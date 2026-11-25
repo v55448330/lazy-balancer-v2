@@ -11,11 +11,14 @@ import { normalizeCrsGroups } from './crsGroups.ts'
 import { crsCategoryLabel } from './crsCategories.ts'
 import { toV4Long, toV6BigInt } from './ipAddress.ts'
 import { tSafe as t } from '../i18n/tSafe.ts'
+import { defaultPresetRowLabel } from './defaultPresets.ts'
 
 interface SecurityStageIPListEntry { value: string; remark?: string }
 export interface SecurityStageIPList {
   id: number
   name?: string
+  /** 预置名单显示名稳定码（威胁情报库/自动封禁名单/默认地址列表才有）。 */
+  name_key?: string
   entry_count?: number
   entries?: SecurityStageIPListEntry[]
 }
@@ -32,6 +35,8 @@ export interface SecurityStageBlockPage {
 export interface SecurityStagePolicy {
   id: number
   name: string
+  /** 预置策略显示名稳定码（默认策略才有；用户自建为空串）。 */
+  name_key?: string
   mode: string
   enabled: boolean
   has_ip_control: boolean
@@ -80,6 +85,8 @@ export interface SecurityStagePolicy {
 export interface SecurityStageBinding {
   policy_id: number
   name: string
+  /** 预置策略显示名稳定码（默认策略才有；用户自建为空串）。 */
+  name_key?: string
   mode: string
   enabled: boolean
   block_page_id?: number
@@ -100,6 +107,8 @@ export interface StagePolicyGroup {
   key: number
   order: number
   name: string
+  /** 预置策略显示名稳定码（随绑定行下发；用户自建策略为空）。 */
+  name_key?: string
   enabled: boolean
   rows: StageRow[]
   // 明细懒加载模型：仅流程抽屉展开时由 attachStageDetails 附着；锁弹框/策略页投影恒 undefined
@@ -702,7 +711,7 @@ export const buildStageModel = (
 
   bindings.forEach((binding, index) => {
     const policy = policies.find((p) => p.id === binding.policy_id)
-    const base = { key: binding.policy_id, order: index + 1, name: binding.name, enabled: binding.enabled }
+    const base = { key: binding.policy_id, order: index + 1, name: binding.name, name_key: binding.name_key, enabled: binding.enabled }
     // 协议随规则行（stagePages）携带：TCP 阶段 1 拦截页行「不支持」口径（L4 断连无页）
     const isTcp = stagePages?.protocol === 'tcp'
 
@@ -849,7 +858,9 @@ const mergeIpEntryDetails = (
       const v = entry.value.trim()
       if (v === '' || seen.has(v)) continue
       seen.add(v)
-      out.push({ value: v, remark: entry.remark || undefined, source: t('common.app.views.stages.sourceList', { name: list.name ?? `#${id}` }) })
+      // 名单来源标注：预置名单按 name_key 渲染（用户自建名单无键 → 原文）。
+      const listName = list.name_key ? defaultPresetRowLabel({ name: list.name ?? '', name_key: list.name_key }, 'name', t) : (list.name ?? `#${id}`)
+      out.push({ value: v, remark: entry.remark || undefined, source: t('common.app.views.stages.sourceList', { name: listName }) })
     }
   }
   return out

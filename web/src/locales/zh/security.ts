@@ -1215,7 +1215,27 @@ export default {
      "statusUnknownTip": "本次操作失败且未返回结果项，无法确认各项默认策略的当前状态；请重试",
      "retry": "重试",
      "loadFailed": "默认策略目录加载失败",
-     "applyFailed": "默认策略创建失败（已创建项可重跑恢复）"
+     "applyFailed": "默认策略创建失败（已创建项可重跑恢复）",
+     "presets": {
+      "trustList": { "name": "信任名单地址列表", "desc": "[默认规则] 内网/可信 IP 网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由「信任名单」策略引用" },
+      "manualBlacklistList": { "name": "手动黑名单地址列表", "desc": "[默认规则] 手动维护的拒绝 IP/网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由「手动黑名单」策略引用" },
+      "trust": { "name": "信任名单", "desc": "[默认规则] 引用「信任名单地址列表」，名单内 IP 跳过全部安全阶段；地址可经安全事件页 IP 快捷弹框快速添加/移除", "content": "名单内 IP 直通上游，跳过全部安全阶段" },
+      "threatIntel": { "name": "威胁情报拦截", "desc": "[默认规则] 拒绝内置威胁情报名单（中科大/FireHOL/ET 失陷主机）中的已知恶意 IP；威胁库可经规则集页面更新", "content": "命中威胁名单 IP 即拒绝（403）" },
+      "manualBlacklist": { "name": "手动黑名单", "desc": "[默认规则] 引用「手动黑名单地址列表」，手动添加需封禁的 IP/网段；地址可经安全事件页 IP 快捷弹框快速添加/移除", "content": "命中名单 IP/网段即拒绝（403）" },
+      "autobanLink": { "name": "自动封禁联动", "desc": "[默认规则] 引用「自动封禁名单」，自动封禁触发的 IP 由本策略拦截；需在安全事件页手动开启自动封禁功能后生效", "content": "命中自动封禁名单即拒绝（403）" },
+      "geoBlock": { "name": "地域拦截", "desc": "[默认规则] 拦截所选海外区域（其他放行）；IP 库可经规则集页面更新；地理库 IPv6 未启用时 IPv6 客户端同样按海外拦截", "content": "海外区域流量拒绝，其他放行" },
+      "basicCC": { "name": "基础 CC 防护", "desc": "[默认规则] 突刺/4xx/多 UA 任一命中即触发人机验证", "content": "突刺/4xx/多 UA 任一命中触发滑块挑战，通过后放行" },
+      "wafRequest": { "name": "WAF 请求防护", "desc": "[默认规则] CRS 阻断模式，全选请求方向规则组；请求体记录默认关闭（命中记录可能含敏感信息，排障期间再开启）", "content": "CRS 请求方向 15 组规则阻断" },
+      "wafResponse": { "name": "WAF 响应防护", "desc": "[默认规则] CRS 阻断模式，全选响应方向规则组；开启响应体检查", "content": "CRS 响应方向 8 组规则阻断，检查响应体" },
+      "systemUstc": { "name": "中科大恶意 IP 名单（USTC）", "desc": "" },
+      "systemFirehol": { "name": "FireHOL Level 1 综合黑名单", "desc": "" },
+      "systemEt": { "name": "Emerging Threats 失陷主机名单", "desc": "" },
+      "systemAutoban": { "name": "自动封禁名单", "desc": "" },
+      "crawlerGoogle": { "name": "Google 官方爬虫 IP（common-crawlers）", "desc": "" },
+      "crawlerOpenai": { "name": "OpenAI 官方爬虫 IP（GPTBot）", "desc": "" },
+      "crawlerBing": { "name": "Bing 官方爬虫 IP（Bingbot）", "desc": "" },
+      "crawler360": { "name": "360 官方爬虫 IP（360Spider）", "desc": "" }
+     }
     },
     "stageName": {
      "s1": "阶段 1",

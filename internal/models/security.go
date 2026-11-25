@@ -141,6 +141,7 @@ type SecurityPolicyIPListIndex struct {
 type SecurityPolicy struct {
 	ID                 int             `json:"id"`
 	Name               string          `json:"name"`
+	NameKey            string          `json:"name_key"` // 预置策略显示名稳定码（只下发、不落库：仅 is_default_policy=1 默认行由服务端按 models.DefaultCatalogPresetIdentities 派生；用户自建策略为空串）
 	Description        string          `json:"description"`
 	Mode               string          `json:"mode"`
 	AnomalyThreshold   int             `json:"anomaly_threshold"`
@@ -253,6 +254,7 @@ type SecurityPolicySummary struct {
 	CCQueueWaitSec       int    `json:"cc_queue_wait_sec"`
 	ID                   int    `json:"id"`
 	Name                 string `json:"name"`
+	NameKey              string `json:"name_key"` // 预置策略显示名稳定码（只下发；用户自建策略为空串）
 	Mode                 string `json:"mode"`
 	Enabled              bool   `json:"enabled"`
 	RuleCount            int    `json:"rule_count"`

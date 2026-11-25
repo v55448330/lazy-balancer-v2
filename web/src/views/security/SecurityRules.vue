@@ -171,7 +171,7 @@
               <template #default="{ row }">
                 <el-tooltip v-if="row.ref_policies.length > 0" placement="top" popper-class="ip-list-refs-popper" :popper-options="popperViewportSafe">
                   <template #content>
-                    <div v-for="p in row.ref_policies" :key="p.id">{{ p.name }}<template v-if="!p.enabled">{{ t('common.app.views.secRules.ipTab.refDisabledNote') }}</template></div>
+                    <div v-for="p in row.ref_policies" :key="p.id">{{ presetName(p) }}<template v-if="!p.enabled">{{ t('common.app.views.secRules.ipTab.refDisabledNote') }}</template></div>
                   </template>
                   <span>{{ row.ref_count }}</span>
                 </el-tooltip>
@@ -215,7 +215,7 @@
             </template>
             <el-table-column prop="name" :label="t('common.app.views.secRules.common.name')" min-width="150">
               <template #default="{ row }">
-                <AccessibleLink type="primary" @click="openIpListDialog(row as IPListRow)">{{ row.name }}</AccessibleLink>
+                <AccessibleLink type="primary" @click="openIpListDialog(row as IPListRow)">{{ presetName(row as IPListRow) }}</AccessibleLink>
                 <el-tag v-if="row.preset_autoban" size="small" type="danger" effect="plain" style="margin-left: 6px;">{{ t('common.app.views.secRules.ipTab.autoBanTag') }}</el-tag>
                 <el-tag v-else-if="row.system" size="small" type="warning" effect="plain" style="margin-left: 6px;">{{ t('common.app.views.secRules.ipTab.builtinTag') }}</el-tag>
               </template>
@@ -238,7 +238,7 @@
               <template #default="{ row }">
                 <el-tooltip v-if="row.ref_policies.length > 0 || row.trusted_proxy_referenced" placement="top" popper-class="ip-list-refs-popper" :popper-options="popperViewportSafe">
                   <template #content>
-                    <div v-for="p in row.ref_policies" :key="p.id">{{ p.name }}<template v-if="!p.enabled">{{ t('common.app.views.secRules.ipTab.refDisabledNote') }}</template></div>
+                    <div v-for="p in row.ref_policies" :key="p.id">{{ presetName(p) }}<template v-if="!p.enabled">{{ t('common.app.views.secRules.ipTab.refDisabledNote') }}</template></div>
                     <div v-if="row.trusted_proxy_referenced">{{ row.trusted_proxy_scope || t('common.app.views.secRules.ipTab.trustedProxyScope') }}</div>
                   </template>
                   <span>{{ row.ref_count }}</span>
@@ -817,6 +817,7 @@ import { computeImportOutcome } from '@/utils/ipListImport'
 import { compileJSRegex } from '@/utils/regexPreview'
 import { popperViewportSafe } from '@/utils/popper'
 import { refDeleteDisclosure, type SecurityRefPolicy } from '@/utils/securityRefs'
+import { defaultPresetRowLabel } from '@/utils/defaultPresets'
 import { activateOnce } from '@/utils/keyboardActivate'
 import { saveBlob } from '@/utils/download'
 import { useAuthStore } from '@/stores/auth'
@@ -1156,7 +1157,7 @@ interface CustomRuleCondition { target: string; operator: string; pattern: strin
 interface CustomRule { id: number; name: string; description: string; conditions: CustomRuleCondition[]; condition_logic: 'and' | 'or'; action: string; score: number; enabled: boolean; ref_count: number; ref_count_enabled: number; ref_policies: SecurityRefPolicy[]; updated_at: string; updated_by: number }
 // 自动封禁名单条目携带加入时间/到期时间（UTC 墙钟串，formatDate 消费）
 interface IPListEntry { value: string; remark: string; created_at?: string; expires_at?: string }
-interface IPListRow { id: number; name: string; description: string; category: string; entries: IPListEntry[]; entry_count: number; ref_count: number; ref_count_enabled?: number; ref_policies: SecurityRefPolicy[]; trusted_proxy_referenced?: boolean; trusted_proxy_scope?: string; created_by: number; created_at: string; updated_by: number; updated_at: string; system: boolean; preset_autoban?: boolean }
+interface IPListRow { id: number; name: string; name_key?: string; description: string; category: string; entries: IPListEntry[]; entry_count: number; ref_count: number; ref_count_enabled?: number; ref_policies: SecurityRefPolicy[]; trusted_proxy_referenced?: boolean; trusted_proxy_scope?: string; created_by: number; created_at: string; updated_by: number; updated_at: string; system: boolean; preset_autoban?: boolean }
 interface CRSUpdateInfo { readonly status: string; readonly trigger: string; readonly started_at: string; readonly finished_at: string; readonly message: string; readonly version: string }
 interface IP2RegionUpdateInfo { readonly status: string; readonly trigger: string; readonly started_at: string; readonly finished_at: string; readonly message: string; readonly version: string }
 interface ThreatUpdateInfo { running: boolean; trigger: string; started_at: string; finished_at: string; outcome: string }
@@ -1312,6 +1313,10 @@ const customActionView = (action: string): { label: string; type: 'danger' | 'in
 // —— 可复用 IP 地址列表（第三个标签页）——
 // 分类预设：与安全策略「提取为列表」共用同一组选项
 
+// 预置内容的显示名：预置名单/默认策略由服务端按身份下发 name_key（语言无关
+// 稳定码，单源 internal/models/default_presets.go），界面按词条渲染；用户自建
+// 名单/策略（无键）显示原文。未知键 fail-visible（见 utils/defaultPresets）。
+const presetName = (row: { name: string; name_key?: string }): string => defaultPresetRowLabel(row, 'name', t)
 const ipLists = ref<IPListRow[]>([])
 const loadingIpLists = ref(false)
 const ipListSearch = ref('')
@@ -1320,7 +1325,7 @@ const ipListPageSize = ref(10)
 const ipListsFiltered = computed(() => {
   const query = ipListSearch.value.trim().toLowerCase()
   if (!query) return ipLists.value
-  return ipLists.value.filter((l) => l.name.toLowerCase().includes(query) || (l.category || '').toLowerCase().includes(query))
+  return ipLists.value.filter((l) => l.name.toLowerCase().includes(query) || presetName(l).toLowerCase().includes(query) || (l.category || '').toLowerCase().includes(query))
 })
 // IP 地址列表同款：删除末页末条后自动回夹——此前仅搜索有
 // 复位 watch，删除路径无收敛，越界 slice 返回空数组呈空白表格。
@@ -1625,7 +1630,7 @@ const saveIpList = async () => {
 // 条数只数策略：受信代理网段的引用不是策略（由 409 文案另行说明）。确认后照常发 DELETE，
 // 以服务端裁决为准（列表可能过期）。
 const ipListDeleteMessage = (row: IPListRow) => {
-  const confirm = t('common.app.views.secRules.msgs.ipListDeleteConfirm', { name: row.name })
+  const confirm = t('common.app.views.secRules.msgs.ipListDeleteConfirm', { name: presetName(row) })
   const enabledCount = row.ref_policies.filter((p) => p.enabled).length
   return enabledCount === 0 ? confirm : h('div', [h('div', confirm), h('p', { class: 'confirm-scope-lead' }, t('common.app.views.secRules.msgs.ipListDeleteRefLead', { n: enabledCount }))])
 }

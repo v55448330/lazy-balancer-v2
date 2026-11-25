@@ -140,7 +140,7 @@
                           :class="{ 'is-compact': stage.groups.length === 1, 'is-disabled': !group.enabled }"
                         >
                           <div class="lock-policy-head">
-                            <span class="lock-policy-name" :title="group.name">{{ group.name }}</span>
+                            <span class="lock-policy-name" :title="defaultPresetRowLabel(group, 'name', t)">{{ defaultPresetRowLabel(group, 'name', t) }}</span>
                           </div>
                           <div v-for="row in group.rows" :key="row.label" class="lock-stage-row">
                             <span class="lock-row-label">{{ row.label }}</span>
@@ -1439,6 +1439,7 @@ import RuleFlowDialog from '@/components/RuleFlowDialog.vue'
 import SecurityBindingEditor from '@/components/SecurityBindingEditor.vue'
 import { builtinBlockPageLabel } from '@/utils/builtinBlockPages'
 import { buildStageModel } from '@/utils/securityStages'
+import { defaultPresetRowLabel } from '@/utils/defaultPresets'
 import type {
   RuleFlowTarget,
   RuleStageModel,

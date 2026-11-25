@@ -1215,7 +1215,27 @@ export default {
      "statusUnknownTip": "This run failed without returning results, so the current state of each default policy is unknown. Please retry.",
      "retry": "Retry",
      "loadFailed": "Failed to load default policy catalog",
-     "applyFailed": "Failed to apply default policies (created items recover on retry)"
+     "applyFailed": "Failed to apply default policies (created items recover on retry)",
+     "presets": {
+      "trustList": { "name": "Trusted list addresses", "desc": "Default rule: internal/trusted IP ranges; add or remove IPs via the quick dialog on the Security Events page; referenced by the \"Trusted list\" policy" },
+      "manualBlacklistList": { "name": "Manual blacklist addresses", "desc": "Default rule: manually maintained blocked IPs/ranges; add or remove IPs via the quick dialog on the Security Events page; referenced by the \"Manual blacklist\" policy" },
+      "trust": { "name": "Trusted list", "desc": "Default rule: references \"Trusted list addresses\"; IPs in the list skip all security stages; addresses are added or removed via the quick IP dialog on the Security Events page", "content": "IPs in the list go straight upstream, skipping all security stages" },
+      "threatIntel": { "name": "Threat intel blocking", "desc": "Default rule: blocks known malicious IPs from the built-in threat lists (USTC/FireHOL/ET compromised hosts); threat lists can be updated on the Ruleset page", "content": "Blocks IPs that match the threat lists (403)" },
+      "manualBlacklist": { "name": "Manual blacklist", "desc": "Default rule: references \"Manual blacklist addresses\"; manually add IPs/ranges to block; addresses are added or removed via the quick IP dialog on the Security Events page", "content": "Blocks IPs/ranges in the list (403)" },
+      "autobanLink": { "name": "Auto-ban enforcement", "desc": "Default rule: references the \"Auto-ban list\"; IPs banned automatically are blocked by this policy; takes effect after enabling auto-ban on the Security Events page", "content": "Blocks IPs on the auto-ban list (403)" },
+      "geoBlock": { "name": "Geo blocking", "desc": "Default rule: blocks the selected overseas regions (everything else is allowed); the IP database can be updated on the Ruleset page; when the IPv6 geo database is not enabled, IPv6 clients are also treated as overseas", "content": "Overseas traffic is blocked, everything else is allowed" },
+      "basicCC": { "name": "Basic CC protection", "desc": "Default rule: human verification triggers when any of burst/4xx/multi-UA is hit", "content": "Burst/4xx/multi-UA triggers a slider challenge; passing requests are allowed" },
+      "wafRequest": { "name": "WAF request protection", "desc": "Default rule: CRS blocking mode with all request-direction rule groups selected; request body logging is off by default (matched records may contain sensitive data; enable it only while troubleshooting)", "content": "CRS blocks on 15 request-direction rule groups" },
+      "wafResponse": { "name": "WAF response protection", "desc": "Default rule: CRS blocking mode with all response-direction rule groups selected; response body inspection enabled", "content": "CRS blocks on 8 response-direction rule groups; inspects response bodies" },
+      "systemUstc": { "name": "USTC malicious IP list", "desc": "" },
+      "systemFirehol": { "name": "FireHOL Level 1 aggregate blacklist", "desc": "" },
+      "systemEt": { "name": "Emerging Threats compromised hosts list", "desc": "" },
+      "systemAutoban": { "name": "Auto-ban list", "desc": "" },
+      "crawlerGoogle": { "name": "Google official crawler IPs (common-crawlers)", "desc": "" },
+      "crawlerOpenai": { "name": "OpenAI official crawler IPs (GPTBot)", "desc": "" },
+      "crawlerBing": { "name": "Bing official crawler IPs (Bingbot)", "desc": "" },
+      "crawler360": { "name": "360 official crawler IPs (360Spider)", "desc": "" }
+     }
     },
     "stageName": {
      "s1": "Stage 1",

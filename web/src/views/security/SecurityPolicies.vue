@@ -55,7 +55,7 @@
         </template>
         <el-table-column prop="name" :label="t('app.security.policies.table.name')" min-width="200">
           <template #default="{ row }">
-            <AccessibleLink type="primary" @click="openDialog(row as PolicySummary)">{{ row.name }}</AccessibleLink>
+            <AccessibleLink type="primary" @click="openDialog(row as PolicySummary)">{{ presetName(row as PolicySummary) }}</AccessibleLink>
           </template>
         </el-table-column>
         <el-table-column :label="t('app.security.policies.table.relatedRules')" width="112" align="center">
@@ -112,7 +112,7 @@
                   class="policy-toggle-switch"
                   :loading="policyTogglingId === row.id"
                   :disabled="isReadOnly || policyTogglingId !== null"
-                  :aria-label="t('app.security.policies.action.toggleAria', { name: row.name })"
+                  :aria-label="t('app.security.policies.action.toggleAria', { name: presetName(row as PolicySummary) })"
                   @change="togglePolicy(row as PolicySummary)"
                 />
               </div>
@@ -152,7 +152,7 @@
     <el-dialog v-model="migrateVisible" class="dialog-body-inset dlg-form" width="min(760px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!migrateSaving" :show-close="!migrateSaving">
       <template #header>
         <DialogHeader :icon="WarningFilled" :title="t('app.security.policies.migrate.title')"
-          :subtitle="t('app.security.policies.migrate.subtitle', { name: migratePolicy?.name })" />
+          :subtitle="t('app.security.policies.migrate.subtitle', { name: migratePolicy ? presetName(migratePolicy) : '' })" />
       </template>
       <div v-if="migratePolicy" class="migrate-preview">
         <div class="migrate-preview-section">
@@ -162,7 +162,7 @@
               <!-- 四阶段恒出（2026-09-21 用户裁定：与查看弹框/流程弹框同口径）——
                    空阶段灰态标注「未启用 · 不生成」，不再整段缺席 -->
               <el-tag v-for="type in (['stage0', 'stage1', 'stage2', 'stage3'] as const)" :key="type" size="small" effect="plain" :type="migrateChildTypes.includes(type) ? 'primary' : 'info'">
-                {{ migrateChildTypes.includes(type) ? t('app.security.policies.migrate.childWithType', { name: migratePolicy.name, type: POLICY_TYPE_SHORT_LABELS[type] }) : t('app.security.policies.migrate.childDisabled', { type: POLICY_TYPE_SHORT_LABELS[type] }) }}
+                {{ migrateChildTypes.includes(type) ? t('app.security.policies.migrate.childWithType', { name: presetName(migratePolicy), type: POLICY_TYPE_SHORT_LABELS[type] }) : t('app.security.policies.migrate.childDisabled', { type: POLICY_TYPE_SHORT_LABELS[type] }) }}
               </el-tag>
             </div>
           </div>
@@ -193,7 +193,7 @@
     <!-- 混合策略只读查看：按阶段分组展示全部内容，零可编辑字段，底部唯一操作=更新迁移 -->
     <el-dialog v-model="viewPolicyVisible" class="dialog-body-inset dlg-form" width="min(760px, 94vw)">
       <template #header>
-        <DialogHeader :icon="Lock" :title="viewPolicyDetail?.name || viewPolicyRow?.name || ''"
+        <DialogHeader :icon="Lock" :title="viewPolicyTitle"
           :subtitle="t('app.security.policies.view.subtitle')" />
       </template>
       <div v-loading="viewPolicyLoading" class="view-policy-body">
@@ -304,7 +304,7 @@
               <el-select v-model="ipWhitelistRefs" multiple filterable :placeholder="t('app.security.policies.common.refListPlaceholder')" style="width: 100%">
                 <!-- 内置威胁名单仅可用于 IP ACL 黑名单（2026-09-24 用户裁定），信任名单不可引用 -->
                 <el-option-group v-if="customIpLists.length > 0" :label="t('app.security.policies.common.groupCustom')">
-                  <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: l.name, count: l.entry_count })" :value="l.id" />
+                  <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
                 </el-option-group>
               </el-select>
             </el-form-item>
@@ -550,7 +550,7 @@
                           class="exclusion-scope-control-list"
                         >
                           <el-option-group v-if="customIpLists.length > 0" :label="t('app.security.policies.common.groupCustom')">
-                  <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: l.name, count: l.entry_count })" :value="l.id" />
+                  <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
                 </el-option-group>
                         </el-select>
                         <el-input
@@ -628,10 +628,10 @@
               <el-form-item :label="t('app.security.policies.common.refListLabel')">
                 <el-select v-model="ipACLListRefs" multiple filterable :placeholder="t('app.security.policies.common.refListPlaceholder')" style="width: 100%">
                   <el-option-group v-if="form.ip_acl_mode === 'deny' && builtinIpLists.length > 0" :label="t('app.security.policies.common.groupBuiltin')">
-                  <el-option v-for="l in builtinIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: l.name, count: l.entry_count })" :value="l.id" />
+                  <el-option v-for="l in builtinIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
                 </el-option-group>
                 <el-option-group v-if="customIpLists.length > 0" :label="t('app.security.policies.common.groupCustom')">
-                  <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: l.name, count: l.entry_count })" :value="l.id" />
+                  <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
                 </el-option-group>
                 </el-select>
               </el-form-item>
@@ -1078,7 +1078,7 @@
       v-model="bindRulesVisible"
       mode="policy"
       :policy-id="bindRulesPolicy?.id ?? null"
-      :policy-name="bindRulesPolicy?.name"
+      :policy-name="bindRulesPolicy ? presetName(bindRulesPolicy) : ''"
       :policies="policies"
       :bindings="securityBindings"
       :rules="allRules"
@@ -1120,23 +1120,23 @@
             >
               <div class="defaults-row-head">
                 <el-icon class="defaults-chevron"><ArrowRight /></el-icon>
-                <span class="defaults-row-name" :title="row.desc">{{ row.name }}</span>
+                <span class="defaults-row-name" :title="defaultPresetRowLabel(row, 'desc', t)">{{ defaultPresetRowLabel(row, 'name', t) }}</span>
                 <el-tag size="small" effect="plain" :type="defaultsStatusTagType(row.status)">{{ t(`app.security.policies.defaults.status.${row.status}`) }}</el-tag>
               </div>
               <div v-if="defaultsExpanded.has(section.key + row.name)" class="defaults-row-detail" @click.stop>
                 <div class="defaults-detail-line">
                   <span class="defaults-detail-label">{{ t('app.security.policies.defaults.detailPurpose') }}</span>
-                  <span class="defaults-detail-text">{{ row.desc }}</span>
+                  <span class="defaults-detail-text">{{ defaultPresetRowLabel(row, 'desc', t) }}</span>
                 </div>
                 <div v-if="row.content" class="defaults-detail-line">
                   <span class="defaults-detail-label">{{ t('app.security.policies.defaults.detailContent') }}</span>
-                  <span class="defaults-detail-text">{{ row.content }}</span>
+                  <span class="defaults-detail-text">{{ defaultPresetRowLabel(row, 'content', t) }}</span>
                 </div>
                 <div v-if="(row.listRefs?.length ?? 0) > 0 || (row.systemRefs?.length ?? 0) > 0" class="defaults-detail-line">
                   <span class="defaults-detail-label">{{ t('app.security.policies.defaults.detailRefs') }}</span>
                   <span class="defaults-detail-refs">
                     <el-tag v-for="r in row.listRefs ?? []" :key="r" size="small" effect="plain">{{ refName(r) }}</el-tag>
-                    <el-tag v-for="r in row.systemRefs ?? []" :key="r" size="small" effect="plain" type="info">{{ r }}</el-tag>
+                    <el-tag v-for="r in row.systemRefs ?? []" :key="r" size="small" effect="plain" type="info">{{ defaultPresetSystemListLabel(r, defaultsCatalog?.system_lists, t) }}</el-tag>
                   </span>
                 </div>
               </div>
@@ -1144,7 +1144,7 @@
           </div>
         </template>
         <div v-if="defaultsPhase === 'done'" class="info-note-bar defaults-done-tip">
-          <span v-if="defaultsApplyFailed && defaultsFailedNames.length" class="info-note-desc">{{ t('app.security.policies.defaults.failedItemsTip', { count: defaultsFailedNames.length }) }}</span>
+          <span v-if="defaultsApplyFailed && defaultsFailedItems.length" class="info-note-desc">{{ t('app.security.policies.defaults.failedItemsTip', { count: defaultsFailedItems.length }) }}</span>
           <span v-else-if="defaultsApplyFailed" class="info-note-desc">{{ t('app.security.policies.defaults.statusUnknownTip') }}</span>
           <span v-else class="info-note-desc">
             {{ t('app.security.policies.defaults.doneBindTip') }}
@@ -1153,8 +1153,8 @@
             <AccessibleLink type="primary" size="small" @click="goToIpLists">{{ t('app.security.policies.defaults.goLists') }}</AccessibleLink>
           </span>
         </div>
-        <div v-if="defaultsPhase === 'done' && defaultsApplyFailed && defaultsFailedNames.length" class="defaults-failed-names">
-          <el-tag v-for="n in defaultsFailedNames" :key="n" size="small" effect="plain" type="danger">{{ n }}</el-tag>
+        <div v-if="defaultsPhase === 'done' && defaultsApplyFailed && defaultsFailedItems.length" class="defaults-failed-names">
+          <el-tag v-for="n in defaultsFailedItems" :key="n.kind + n.name" size="small" effect="plain" type="danger">{{ defaultPresetRowLabel(n, 'name', t) }}</el-tag>
         </div>
       </div>
       <template #footer>
@@ -1184,7 +1184,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { CascaderOption, CascaderProps, LazyLoad } from 'element-plus'
 import { request, ApiRequestError, mfaAwareSuccess } from '@/utils/api'
 import { showSaveResult } from '@/utils/saveResult'
-import { defaultsFlowOpening, defaultsFlowSettled, defaultsFlowStarting, failedDefaultNames } from '@/utils/defaultPolicyApply'
+import { defaultsFlowOpening, defaultsFlowSettled, defaultsFlowStarting, failedDefaultItems, type DefaultFailedItem } from '@/utils/defaultPolicyApply'
+import { defaultPresetRowLabel, defaultPresetSystemListLabel } from '@/utils/defaultPresets'
 import { isCaddyApplyDegraded, mergeBulkResults } from '@/utils/bulkApplyResult'
 import { isValidCidr } from '@/utils/ipAddress'
 import { popperViewportSafe } from '@/utils/popper'
@@ -1214,22 +1215,29 @@ import { buildPolicyPayload, ccDetectWithoutHumanWarning, ccEffectiveAction, ccF
 import { activateOnce } from '@/utils/keyboardActivate'
 
 const { t, locale } = useI18n()
+// 预置内容的显示名：默认策略/预置名单由服务端按身份下发 name_key（语言无关
+// 稳定码，单源 internal/models/default_presets.go），界面按词条渲染；用户自建
+// （无键）显示原文。未知键 fail-visible（见 utils/defaultPresets）。
+const presetName = (row: { name: string; name_key?: string }): string => defaultPresetRowLabel(row, 'name', t)
 
-interface PolicyDetail { id: number; name: string; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number; }
+interface PolicyDetail { id: number; name: string; name_key?: string; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number; }
 // 规则行消费面（关联规则行内执行序/投影数据源；协议与域名等展示字段）
 interface Rule { caddy_id: string; name: string; domain: string; listen_port: number; protocol: string }
 // v2.2.0 多策略绑定：/security/bindings 的值从单 BindingInfo 改为数组（rank 序=执行序；
 // policy_id 仅作遗留 rank=0 行的并列兜底）
-interface BindingInfo { policy_id: number; name: string; mode: string; enabled: boolean; block_page_id?: number; block_status_code?: number }
-interface ChainEntry { policyId: number | null; name: string; enabled: boolean; isSelf: boolean; blockPageId?: number; blockStatusCode?: number }
+interface BindingInfo { policy_id: number; name: string; name_key?: string; mode: string; enabled: boolean; block_page_id?: number; block_status_code?: number }
+interface ChainEntry { policyId: number | null; name: string; name_key?: string; enabled: boolean; isSelf: boolean; blockPageId?: number; blockStatusCode?: number }
 interface BoundRuleRow { caddyId: string; name: string; protocol: string; domain: string; listenPort: number; chain: ChainEntry[]; showPerfTip: boolean }
 interface BlockPage { id: number; name: string; content?: string; name_key?: string }
 
 // ── 默认策略弹框（用户裁定 2026-11-20 第五轮）──
-interface DefaultCatalogList { key: string; name: string; desc: string; category: string; status: string }
-interface DefaultCatalogPolicy { name: string; desc: string; policy_type: string; content: string; status: string; list_refs: string[]; system_list_refs: string[] }
-interface DefaultCatalog { lists: DefaultCatalogList[]; policies: DefaultCatalogPolicy[] }
-interface DefaultApplyItem { kind: string; name: string; stage?: string; status: string; id: number }
+// name_key 是预置内容的语言无关稳定码（internal/models/default_presets.go 单源）：
+// 库内中文名只作身份判据/审计母本，界面按码查词条渲染。
+interface DefaultCatalogList { key: string; name: string; name_key?: string; desc: string; category: string; status: string }
+interface DefaultCatalogPolicy { name: string; name_key?: string; desc: string; policy_type: string; content: string; status: string; list_refs: string[]; system_list_refs: string[] }
+interface DefaultCatalogSystemList { name: string; name_key?: string }
+interface DefaultCatalog { lists: DefaultCatalogList[]; policies: DefaultCatalogPolicy[]; system_lists?: DefaultCatalogSystemList[] }
+interface DefaultApplyItem { kind: string; name: string; name_key?: string; stage?: string; status: string; id: number }
 const defaultsVisible = ref(false)
 const defaultsPhase = ref<'preview' | 'running' | 'done'>('preview')
 const defaultsRunning = computed(() => defaultsPhase.value === 'running')
@@ -1237,7 +1245,7 @@ const defaultsCatalog = ref<DefaultCatalog | null>(null)
 const defaultsItems = ref<DefaultApplyItem[]>([])
 // 应用失败态：失败即完成态（phase=done，弹框可关），但结果区必须显性区分
 // 「全部成功」——单事务失败整体回滚且失败信封不带已建项，故失败面呈现
-// 「状态未知」而非穷举名单（见 utils/defaultPolicyApply.failedDefaultNames）。
+// 「状态未知」而非穷举名单（见 utils/defaultPolicyApply.failedDefaultItems）。
 const defaultsApplyFailed = ref(false)
 // 目录加载态：失败时弹框内必须能重拉（重试按钮），不能只有打开那一次 GET。
 const defaultsLoadFailed = ref(false)
@@ -1253,7 +1261,7 @@ const toggleDefaultsRow = (key: string): void => {
 const DEFAULTS_STAGE_TONE: Record<'stage0' | 'stage1' | 'stage2' | 'stage3', 'primary' | 'success' | 'warning' | 'danger'> = {
   stage0: 'success', stage1: 'primary', stage2: 'warning', stage3: 'danger',
 }
-interface DefaultsRow { name: string; desc: string; content: string; status: string; listRefs: string[]; systemRefs: string[] }
+interface DefaultsRow { name: string; name_key?: string; desc: string; content: string; status: string; listRefs: string[]; systemRefs: string[] }
 interface DefaultsSection { key: string; label: string; tone: 'primary' | 'success' | 'warning' | 'danger'; rows: DefaultsRow[] }
 // apply 结果状态覆盖（created/exists/rebuilt → 行标签实时翻新）
 const defaultsAppliedStatus = computed(() => {
@@ -1265,13 +1273,13 @@ const rowStatus = (kind: string, name: string, catalogStatus: string): string =>
   defaultsAppliedStatus.value.get(kind + name) ?? catalogStatus
 // 失败项=目录里有、结果项里没有的条目（kind+name 复合键，utils 纯函数单源）。
 // 无结果集（单事务回滚/请求失败）时返回空——此时状态未知，不做全目录差集。
-const defaultsFailedNames = computed<string[]>(() =>
-  failedDefaultNames(defaultsCatalog.value, defaultsItems.value))
+const defaultsFailedItems = computed<DefaultFailedItem[]>(() =>
+  failedDefaultItems(defaultsCatalog.value, defaultsItems.value))
 const defaultsSections = computed<DefaultsSection[]>(() => {
   if (!defaultsCatalog.value) return []
   const sections: DefaultsSection[] = []
   const listRows = defaultsCatalog.value.lists.map((l) => ({
-    name: l.name, desc: l.desc, content: '', listRefs: [] as string[], systemRefs: [] as string[],
+    name: l.name, name_key: l.name_key, desc: l.desc, content: '', listRefs: [] as string[], systemRefs: [] as string[],
     status: rowStatus('list', l.name, l.status),
   }))
   if (listRows.length > 0) {
@@ -1291,7 +1299,7 @@ const defaultsSections = computed<DefaultsSection[]>(() => {
       label: opt.label,
       tone: DEFAULTS_STAGE_TONE[opt.value],
       rows: policies.map((pol) => ({
-        name: pol.name, desc: pol.desc, content: pol.content,
+        name: pol.name, name_key: pol.name_key, desc: pol.desc, content: pol.content,
         listRefs: pol.list_refs ?? [], systemRefs: pol.system_list_refs ?? [],
         status: rowStatus('policy', pol.name, pol.status),
       })),
@@ -1299,6 +1307,9 @@ const defaultsSections = computed<DefaultsSection[]>(() => {
   }
   return sections
 })
+// 预置名称渲染单源：库内中文名只作身份判据，界面在模板里按 name_key 查词条
+// （utils/defaultPresets；未知码 fail-visible 原样显示码）；未登记的行
+// （用户自建/旧后端无键）显示后端原文。
 // §15 状态标签语义：未创建/已存在=info·success、创建后=success、需重建/已重建/已禁用=warning
 const defaultsStatusTagType = (status: string): 'success' | 'info' | 'warning' =>
   status === 'missing' || status === 'exists' ? 'info' : status === 'created' ? 'success' : 'warning'
@@ -1319,8 +1330,11 @@ const defaultsDisabledCount = computed(() => {
   return cat.lists.filter((l) => l.status === 'disabled').length
     + cat.policies.filter((p) => p.status === 'disabled').length
 })
-const refName = (ref: string): string =>
-  defaultsCatalog.value?.lists.find((l) => l.key === ref)?.name ?? ref
+// 用户列表引用：按目录 name_key 渲染（预置列表=键化名称；用户自建列表无键=原文）。
+const refName = (ref: string): string => {
+  const row = defaultsCatalog.value?.lists.find((l) => l.key === ref)
+  return defaultPresetRowLabel(row ?? { name: ref }, 'name', t)
+}
 const loadDefaultsCatalog = async (): Promise<void> => {
   defaultsLoading.value = true
   try {
@@ -1406,7 +1420,7 @@ const goToIpLists = () => { window.open(pageUrl('security-rules', { [DEEP_LINK_P
 
 const blockPages = ref<BlockPage[]>([])
 
-interface PolicySummary { id: number; name: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
+interface PolicySummary { id: number; name: string; name_key?: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
 
 
 
@@ -1566,7 +1580,7 @@ const filteredPolicies = computed(() => {
   const typed = policies.value.filter((p) => policyTypeOf(p) === activeTypeTab.value)
   const query = policySearch.value.trim().toLowerCase()
   if (!query) return typed
-  return typed.filter((p) => (p.name || '').toLowerCase().includes(query))
+  return typed.filter((p) => (p.name || '').toLowerCase().includes(query) || presetName(p).toLowerCase().includes(query))
 })
 
 // 客户端分页（与其他表格页同款）：tab/搜索变更回首页；删除后夹紧页码
@@ -1836,6 +1850,12 @@ const viewPolicyVisible = ref(false)
 const viewPolicyLoading = ref(false)
 const viewPolicyRow = ref<PolicySummary | null>(null)
 const viewPolicyDetail = ref<PolicyDetail | null>(null)
+// 查看弹框标题：预置策略按 name_key 渲染，用户自建策略原文。
+const viewPolicyTitle = computed<string>(() => {
+  if (viewPolicyDetail.value) return presetName(viewPolicyDetail.value)
+  if (viewPolicyRow.value) return presetName(viewPolicyRow.value)
+  return ''
+})
 const viewPolicyBindings = ref<string[]>([])
 
 const openViewDialog = async (row: PolicySummary, openSeq: number): Promise<void> => {
@@ -2012,7 +2032,7 @@ const ipWhitelistRefs = ref<number[]>([])
 // v2.3.2 弹框性能重构后续：列表载荷不再内联 entries（大名单 460KB/行）——
 // 条目值按需经 GET /security/ip-lists/:id 拉取，落跨组件共享缓存（见下）；
 // 仅需条数的口径（列表页摘要/向导 hint）一律走 entry_count，不背条目。
-interface IPListRefOption { id: number; name: string; entry_count: number; system?: boolean; entries?: Array<{ value: string; remark: string }> }
+interface IPListRefOption { id: number; name: string; name_key?: string; entry_count: number; system?: boolean; entries?: Array<{ value: string; remark: string }> }
 const ipLists = ref<IPListRefOption[]>([])
 // 引用选择器分组（2026-09-24 用户裁定）：内置威胁名单恒置顶，与自定义列表
 // 分两组展示（el-option-group 自带分隔线+组标题）
@@ -2902,7 +2922,7 @@ const buildDisplayChain = (caddyId: string): ChainEntry[] => {
   const byId = new Map<number, ChainEntry>()
   for (const b of securityBindings.value[caddyId] || []) {
     if (b.policy_id !== editingId.value) {
-      byId.set(b.policy_id, { policyId: b.policy_id, name: b.name, enabled: b.enabled, isSelf: false, blockPageId: b.block_page_id, blockStatusCode: b.block_status_code })
+      byId.set(b.policy_id, { policyId: b.policy_id, name: presetName(b), name_key: b.name_key, enabled: b.enabled, isSelf: false, blockPageId: b.block_page_id, blockStatusCode: b.block_status_code })
     }
   }
   if (editingId.value !== null) {
@@ -2972,7 +2992,7 @@ const peerPolicyViews = computed<PeerPolicyView[]>(() =>
         p.ip_whitelist_enabled !== false,
       )
       // 预建 Set——实时警告随输入逐字符重算，不得每次对万级名单做 includes。
-      return { id: p.id, name: p.name, mode: p.mode, policyType: policyTypeOf(p), trustDetection: p.trust_detection === true, crsGroups: normalizeCrsGroups(parseUnknownStrings(p.crs_rule_groups)), aclAllowSet: new Set(sides.aclAllow), trustSet: new Set(sides.trust), denySet: new Set(sides.deny) }
+      return { id: p.id, name: presetName(p), mode: p.mode, policyType: policyTypeOf(p), trustDetection: p.trust_detection === true, crsGroups: normalizeCrsGroups(parseUnknownStrings(p.crs_rule_groups)), aclAllowSet: new Set(sides.aclAllow), trustSet: new Set(sides.trust), denySet: new Set(sides.deny) }
     }),
 )
 
@@ -3044,7 +3064,10 @@ const entrySourceSuffix = (entry: string, inline: string[], refs: number[]): str
   if (inline.includes(entry)) return ''
   const names = refs
     .filter((id) => (ipListEntries.value[id] || []).some((e) => e.trim() === entry))
-    .map((id) => t('app.security.policies.common.nameQuoted', { name: ipLists.value.find((l) => l.id === id)?.name ?? `#${id}` }))
+    .map((id) => {
+      const list = ipLists.value.find((l) => l.id === id)
+      return t('app.security.policies.common.nameQuoted', { name: list ? presetName(list) : `#${id}` })
+    })
   return names.length > 0 ? t('app.security.policies.conflict.fromRefLists', { names: names.join(t('app.security.policies.common.sep')) }) : ''
 }
 
@@ -3937,7 +3960,7 @@ const deletingPolicyId = ref<number | null>(null)
 // 策略不受影响）。确认框只写明将解除的绑定数量，不列规则名；数量判定走
 // utils/securityPolicyList（纯函数）。
 const policyDeleteMessage = (row: PolicySummary) => {
-  const confirm = t('app.security.policies.msg.deleteConfirm', { name: row.name })
+  const confirm = t('app.security.policies.msg.deleteConfirm', { name: presetName(row) })
   const count = policyDeleteScope(row.rule_count, securityBindingsFailed.value ? 0 : policyBoundRules(row.id).length)
   return count === 0 ? confirm : h('div', [h('div', confirm), h('p', { class: 'confirm-scope-lead' }, t('app.security.policies.msg.deleteScopeLead', { n: count }))])
 }
@@ -3969,7 +3992,7 @@ const togglePolicy = async (row: PolicySummary): Promise<void> => {
   policyTogglingId.value = row.id
   try {
     const action = nextEnabled ? t('app.security.policies.action.enable') : t('app.security.policies.action.disable')
-    await ElMessageBox.confirm(t('app.security.policies.msg.toggleConfirm', { action, name: row.name }), t('app.security.policies.msg.toggleConfirmTitle', { action }), { type: 'warning' })
+    await ElMessageBox.confirm(t('app.security.policies.msg.toggleConfirm', { action, name: presetName(row) }), t('app.security.policies.msg.toggleConfirmTitle', { action }), { type: 'warning' })
     const res = await request.put(`/security/policies/${row.id}`, { enabled: nextEnabled })
     // DB 已提交但 Caddy 应用失败的退化 200 必须可见（否则开关态与实际生效不一致）
     if (isCaddyApplyDegraded(res)) showSaveResult(res, '')

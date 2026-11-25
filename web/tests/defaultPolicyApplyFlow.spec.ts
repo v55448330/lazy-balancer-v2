@@ -14,20 +14,23 @@ import {
   defaultsFlowOpening,
   defaultsFlowSettled,
   defaultsFlowStarting,
-  failedDefaultNames,
+  failedDefaultItems,
 } from '../src/utils/defaultPolicyApply.ts'
 
 const POLICIES = code('src/views/security/SecurityPolicies.vue')
 
 const catalog = {
-  lists: [{ name: '信任名单地址列表' }, { name: '黑名单地址列表' }],
+  lists: [
+    { name: '信任名单地址列表', name_key: 'default_preset.trustList' },
+    { name: '黑名单地址列表' },
+  ],
   policies: [{ name: '信任名单' }, { name: 'URL 黑名单' }, { name: 'CC 防护' }],
 }
 
 test('失败项差集：无结果集=状态未知（返回空，不穷举目录）；有结果集才做缺项差集', () => {
   // 请求失败/事务回滚：后端不带回任何已建项——一项都没建成 ≠ 全目录失败
-  assert.deepEqual(failedDefaultNames(catalog, []), [])
-  assert.deepEqual(failedDefaultNames(null, [{ kind: 'policy', name: '信任名单', status: 'exists' }]), [])
+  assert.deepEqual(failedDefaultItems(catalog, []), [])
+  assert.deepEqual(failedDefaultItems(null, [{ kind: 'policy', name: '信任名单', status: 'exists' }]), [])
 
   // 有结果集：缺项=失败项（kind+name 复合键，列表与策略同名不串）
   const items = [
@@ -35,7 +38,11 @@ test('失败项差集：无结果集=状态未知（返回空，不穷举目录�
     { kind: 'policy', name: '信任名单', status: 'exists' },
     { kind: 'policy', name: 'CC 防护', status: 'rebuilt' },
   ]
-  assert.deepEqual(failedDefaultNames(catalog, items), ['黑名单地址列表', 'URL 黑名单'])
+  // 条目而非纯名字：name_key 随条目带回，界面按语言渲染（预置行有键，用户行无键）
+  assert.deepEqual(failedDefaultItems(catalog, items), [
+    { kind: 'list', name: '黑名单地址列表', name_key: undefined },
+    { kind: 'policy', name: 'URL 黑名单', name_key: undefined },
+  ])
 })
 
 test('重试状态流转：打开重置失败态；开始清失败态进 running；落定后区分成功/失败', () => {
@@ -51,13 +58,13 @@ test('组件接线：失败分支不再读信封 partial（事务回滚无部分
   const fn = member(POLICIES, 'const runApplyDefaults = async')
   assert.doesNotMatch(fn, /e\.data/, '事务整体回滚——失败信封不带已建项，读 e.data 恒空（死代码）')
   assert.doesNotMatch(fn, /partial/, '不得再保留「部分成功」错觉')
-  const failedNames = section(POLICIES, 'const defaultsFailedNames =', '\nconst defaultsSections')
-  assert.match(failedNames, /failedDefaultNames\(/, '失败项差集必须走 utils 纯函数单源')
+  const failedItems = section(POLICIES, 'const defaultsFailedItems =', '\nconst defaultsSections')
+  assert.match(failedItems, /failedDefaultItems\(/, '失败项差集必须走 utils 纯函数单源')
 })
 
 test('组件接线：有失败名单才列名单，否则显示「状态未知」文案；目录失败弹框内可重试', () => {
   assert.match(POLICIES, /statusUnknownTip/, '无结果集的失败必须提示状态未知（不是穷举名单）')
-  assert.match(POLICIES, /v-if="defaultsPhase === 'done' && defaultsApplyFailed && defaultsFailedNames\.length"/)
+  assert.match(POLICIES, /v-if="defaultsPhase === 'done' && defaultsApplyFailed && defaultsFailedItems\.length"/)
   const retryLoad = member(POLICIES, 'const loadDefaultsCatalog = async')
   assert.match(retryLoad, /\/security\/policies\/default-catalog/, '重试必须重拉目录')
   const dialog = section(POLICIES, 'v-model="defaultsVisible"', '</el-dialog>')

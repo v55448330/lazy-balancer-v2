@@ -59,11 +59,11 @@ test('打开弹框先清目录快照再拉取（不残留上一轮状态）；�
 })
 
 test('失败项点名（有结果集时）+ 重试按钮；无结果集回落状态未知文案', () => {
-  assert.match(SRC, /const defaultsFailedNames = computed<string\[\]>\(\(\) =>\s*\n\s*failedDefaultNames\(/, '失败项差集走 utils 纯函数单源')
+  assert.match(SRC, /const defaultsFailedItems = computed<DefaultFailedItem\[\]>\(\(\) =>\s*\n\s*failedDefaultItems\(/, '失败项差集走 utils 纯函数单源')
   assert.doesNotMatch(SRC, /applied\.has\('list' \+ l\.name\)/, '差集实现不得回落到 SFC 内联')
-  assert.match(SRC, /t\('app\.security\.policies\.defaults\.failedItemsTip', \{ count: defaultsFailedNames\.length \}\)/)
+  assert.match(SRC, /t\('app\.security\.policies\.defaults\.failedItemsTip', \{ count: defaultsFailedItems\.length \}\)/)
   assert.match(SRC, /t\('app\.security\.policies\.defaults\.statusUnknownTip'\)/, '无结果集必须提示状态未知，不穷举名单')
-  assert.match(SRC, /v-for="n in defaultsFailedNames"/, '失败项必须逐条展示')
+  assert.match(SRC, /v-for="n in defaultsFailedItems"/, '失败项必须逐条展示')
   assert.match(SRC, /t\('app\.security\.policies\.defaults\.retry'\)/, '必须有重试按钮文案')
 })
 

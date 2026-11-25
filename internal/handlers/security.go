@@ -966,12 +966,23 @@ func (h *Handlers) ListSecurityPolicies(c *gin.Context) {
 	// CRS 陈旧选择检测复用同一份索引（缓存命中零重建；索引键含目录+版本+
 	// 聚合 stat，CRS 更替后自动重判）。
 	crsIndex := services.GetCRSRuleIndex()
+	// 预置策略显示键：身份=库内 is_default_policy=1（同名用户自建策略不在内，
+	// 用户内容不得被翻译）；键来自 models.DefaultCatalogPresetIdentities 单源。
+	loadedIDs := make([]int, len(loadedPolicies))
+	for i := range loadedPolicies {
+		loadedIDs[i] = loadedPolicies[i].p.ID
+	}
+	presetKeys, presetKeyErr := loadDefaultPresetPolicyNameKeys(loadedIDs)
+	if presetKeyErr != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", presetKeyErr))
+		return
+	}
 	for i := range loadedPolicies {
 		p := loadedPolicies[i].p
 		customRulesCount := customRuleCounts[i]
 		hasGeoIP := services.PolicyHasGeoIP(&p)
 		policies = append(policies, models.SecurityPolicySummary{
-			ID: p.ID, Name: p.Name, Mode: p.Mode, Enabled: p.Enabled, RuleCount: bindingCounts[p.ID],
+			ID: p.ID, Name: p.Name, NameKey: presetKeys[p.ID], Mode: p.Mode, Enabled: p.Enabled, RuleCount: bindingCounts[p.ID],
 			HasWAF: p.Mode == "blocking" || p.Mode == "detection", HasIPControl: services.SecurityPolicyHasIPControl(&p),
 			HasGeoIP: hasGeoIP, HasCustomRules: p.Mode != "off" && customRulesCount > 0,
 			AnomalyThreshold: p.AnomalyThreshold,
@@ -1041,6 +1052,12 @@ func (h *Handlers) GetSecurityPolicy(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 		return
 	}
+	detailKeys, detailKeyErr := loadDefaultPresetPolicyNameKeys([]int{p.ID})
+	if detailKeyErr != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", detailKeyErr))
+		return
+	}
+	p.NameKey = detailKeys[p.ID]
 
 	var bindings []string
 	rows, err := db.DB.Query("SELECT rule_caddy_id FROM security_policy_bindings WHERE policy_id=? ORDER BY rule_caddy_id ASC", id)
@@ -6500,7 +6517,7 @@ func (h *Handlers) GetAllSecurityBindings(c *gin.Context) {
 	// 修复前触发 Scan 报错静默丢绑定，而生成路径照常应用该策略。enabled 归一为 0
 	// 而非 schema 默认 1——生成路径以 WHERE enabled=1 把 NULL 当禁用，UI 标签须
 	// 与后端行为一致（区别于 List 详情的 COALESCE(enabled,1)：那里无 WHERE 过滤）。
-	rows, err := db.DB.Query(`SELECT b.rule_caddy_id, p.id, p.name, COALESCE(p.mode,'off'), COALESCE(p.enabled,0), COALESCE(p.block_page_id, 0), CASE WHEN p.block_status_code > 0 THEN p.block_status_code ELSE 403 END
+	rows, err := db.DB.Query(`SELECT b.rule_caddy_id, p.id, p.name, COALESCE(p.mode,'off'), COALESCE(p.enabled,0), COALESCE(p.block_page_id, 0), CASE WHEN p.block_status_code > 0 THEN p.block_status_code ELSE 403 END, COALESCE(p.is_default_policy,0)
 		FROM security_policy_bindings b JOIN security_policies p ON b.policy_id = p.id
 		ORDER BY b.rule_caddy_id ASC, b.rank ASC, b.policy_id ASC`)
 	if err != nil {
@@ -6514,8 +6531,10 @@ func (h *Handlers) GetAllSecurityBindings(c *gin.Context) {
 	// NULL/0 归一 403（CASE WHEN，非 COALESCE——库存未设置为 0 非 NULL）与
 	// 生成路径（buildBlockPageAttributionRoute 的 0→403）同口径。
 	type BindingInfo struct {
-		PolicyID        int    `json:"policy_id"`
-		Name            string `json:"name"`
+		PolicyID int    `json:"policy_id"`
+		Name     string `json:"name"`
+		// NameKey 预置策略显示名稳定码（默认策略才有；用户自建策略为空串）。
+		NameKey         string `json:"name_key"`
 		Mode            string `json:"mode"`
 		Enabled         bool   `json:"enabled"`
 		BlockPageID     int    `json:"block_page_id"`
@@ -6525,12 +6544,14 @@ func (h *Handlers) GetAllSecurityBindings(c *gin.Context) {
 	for rows.Next() {
 		var ruleCaddyID string
 		var b BindingInfo
-		if err := rows.Scan(&ruleCaddyID, &b.PolicyID, &b.Name, &b.Mode, &b.Enabled, &b.BlockPageID, &b.BlockStatusCode); err != nil {
+		var isDefault int
+		if err := rows.Scan(&ruleCaddyID, &b.PolicyID, &b.Name, &b.Mode, &b.Enabled, &b.BlockPageID, &b.BlockStatusCode, &isDefault); err != nil {
 			// 单行扫描失败跳过：不写入零值绑定（policy_id=0/mode="" 会把该规则
 			// 错误呈现为「已绑定到空策略」）；迭代错误由下方 rows.Err() 兜底。
 			services.Logf("warn", "security bindings: 跳过扫描失败行（规则绑定可能缺失）: %v", err)
 			continue
 		}
+		b.NameKey = defaultPresetPolicyKey(isDefault != 0, b.Name)
 		result[ruleCaddyID] = append(result[ruleCaddyID], b)
 	}
 	if err := rows.Err(); err != nil {
@@ -6589,6 +6610,7 @@ func rawJSONString(raw json.RawMessage) string {
 type securityPolicyDetail struct {
 	ID                 int    `json:"id"`
 	Name               string `json:"name"`
+	NameKey            string `json:"name_key"`
 	Description        string `json:"description"`
 	Mode               string `json:"mode"`
 	AnomalyThreshold   int    `json:"anomaly_threshold"`
@@ -6637,6 +6659,7 @@ func newSecurityPolicyDetail(p *models.SecurityPolicy) securityPolicyDetail {
 	return securityPolicyDetail{
 		ID:                  p.ID,
 		Name:                p.Name,
+		NameKey:             p.NameKey,
 		Description:         p.Description,
 		Mode:                p.Mode,
 		AnomalyThreshold:    p.AnomalyThreshold,

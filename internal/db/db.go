@@ -6851,16 +6851,18 @@ func repairPolicyStageMergeV2() error {
 // 删除重建。地址列表只建列表与引用关系，不填条目。
 
 type DefaultApplyItem struct {
-	Kind   string `json:"kind"` // "list" | "policy"
-	Name   string `json:"name"`
-	Stage  string `json:"stage,omitempty"`
-	Status string `json:"status"` // created | exists | rebuilt | disabled
-	ID     int64  `json:"id"`
+	Kind    string `json:"kind"` // "list" | "policy"
+	Name    string `json:"name"`
+	NameKey string `json:"name_key"` // 预置内容的显示键（models.DefaultCatalogPresetIdentities 单源；空=未登记）
+	Stage   string `json:"stage,omitempty"`
+	Status  string `json:"status"` // created | exists | rebuilt | disabled
+	ID      int64  `json:"id"`
 }
 
 type DefaultCatalogList struct {
 	Key      string `json:"key"`
 	Name     string `json:"name"`
+	NameKey  string `json:"name_key"` // 显示键（只下发；客户端提交值一律忽略——身份按 Name 匹配）
 	Desc     string `json:"desc"`
 	Category string `json:"category"`
 	Status   string `json:"status"` // missing | exists
@@ -6868,6 +6870,7 @@ type DefaultCatalogList struct {
 
 type DefaultCatalogPolicy struct {
 	Name           string   `json:"name"`
+	NameKey        string   `json:"name_key"` // 显示键（只下发；身份按 Name + is_default_policy 匹配）
 	Desc           string   `json:"desc"`
 	PolicyType     string   `json:"policy_type"`
 	Content        string   `json:"content"` // 策略内容一行（展开详情）
@@ -6876,9 +6879,17 @@ type DefaultCatalogPolicy struct {
 	SystemListRefs []string `json:"system_list_refs"`
 }
 
+// DefaultCatalogSystemList 内置系统名单的身份（策略 system_list_refs 里
+// "sys:<名>" 的展示键查找表；名字本身是 refs 键的组成部分，不得改动）。
+type DefaultCatalogSystemList struct {
+	Name    string `json:"name"`
+	NameKey string `json:"name_key"`
+}
+
 type DefaultSecurityCatalog struct {
-	Lists    []DefaultCatalogList   `json:"lists"`
-	Policies []DefaultCatalogPolicy `json:"policies"`
+	Lists       []DefaultCatalogList       `json:"lists"`
+	Policies    []DefaultCatalogPolicy     `json:"policies"`
+	SystemLists []DefaultCatalogSystemList `json:"system_lists"`
 }
 
 type defaultPolicySeed struct {
@@ -6975,6 +6986,7 @@ func GetDefaultSecurityCatalog() (DefaultSecurityCatalog, error) {
 	cat := DefaultSecurityCatalog{}
 	for _, l := range defaultIPListSeeds {
 		item := l
+		item.NameKey = models.DefaultCatalogPresetKey(l.Name)
 		item.Status = "missing"
 		found, err := rowExists(DB, `SELECT 1 FROM security_ip_lists WHERE name=? AND system=0`, l.Name)
 		if err != nil {
@@ -6988,7 +7000,7 @@ func GetDefaultSecurityCatalog() (DefaultSecurityCatalog, error) {
 	for _, sd := range defaultPolicySeeds {
 		// ListRefs/SystemListRefs 恒空切片起底——nil 会序列化为 null，
 		// 前端展开 ...null 直接崩渲染（2026-11-20 用户实测）。
-		cp := DefaultCatalogPolicy{Name: sd.name, Desc: sd.desc, PolicyType: sd.ptype, Content: sd.content, ListRefs: []string{}, SystemListRefs: []string{}, Status: "missing"}
+		cp := DefaultCatalogPolicy{Name: sd.name, NameKey: models.DefaultCatalogPresetKey(sd.name), Desc: sd.desc, PolicyType: sd.ptype, Content: sd.content, ListRefs: []string{}, SystemListRefs: []string{}, Status: "missing"}
 		cp.ListRefs = append(cp.ListRefs, sd.ipWLRefKeys...)
 		cp.ListRefs = append(cp.ListRefs, sd.ipACLRefKeys...)
 		var pid int64
@@ -7030,6 +7042,14 @@ func GetDefaultSecurityCatalog() (DefaultSecurityCatalog, error) {
 		cp.ListRefs = userOnly
 		cat.Policies = append(cat.Policies, cp)
 	}
+	// 内置系统名单展示键查找表：策略 system_list_refs 里 "sys:<名>" 的名字本身
+	// 是 refs 键（不改动），界面按本表的 name_key 渲染。来源=实际播种源
+	// （威胁情报库三源 + 自动封禁预置名单），不另立清单。
+	cat.SystemLists = make([]DefaultCatalogSystemList, 0, len(threatSystemLists)+1)
+	for _, sl := range threatSystemLists {
+		cat.SystemLists = append(cat.SystemLists, DefaultCatalogSystemList{Name: sl.Name, NameKey: models.DefaultCatalogPresetKey(sl.Name)})
+	}
+	cat.SystemLists = append(cat.SystemLists, DefaultCatalogSystemList{Name: AutobanPresetListName, NameKey: models.DefaultCatalogPresetKey(AutobanPresetListName)})
 	return cat, nil
 }
 
@@ -7241,7 +7261,7 @@ func applyDefaultSecurityPolicies(actorID int64, reset bool) ([]DefaultApplyItem
 				return fmt.Errorf("inspect list %q: %w", l.Name, err)
 			}
 			listIDs[l.Key] = id
-			items = append(items, DefaultApplyItem{Kind: "list", Name: l.Name, Status: status, ID: id})
+			items = append(items, DefaultApplyItem{Kind: "list", Name: l.Name, NameKey: models.DefaultCatalogPresetKey(l.Name), Status: status, ID: id})
 		}
 		// 2) 策略
 		for _, sd := range defaultPolicySeeds {
@@ -7367,7 +7387,7 @@ func applyDefaultSecurityPolicies(actorID int64, reset bool) ([]DefaultApplyItem
 					}
 				}
 			}
-			items = append(items, DefaultApplyItem{Kind: "policy", Name: sd.name, Stage: sd.ptype, Status: status, ID: existingID})
+			items = append(items, DefaultApplyItem{Kind: "policy", Name: sd.name, NameKey: models.DefaultCatalogPresetKey(sd.name), Stage: sd.ptype, Status: status, ID: existingID})
 		}
 		// 悬空绑定清理（指向已删除策略的历史行——含本批重建残留与更早的孤儿）
 		if _, derr := tx.Exec(`DELETE FROM security_policy_bindings WHERE policy_id NOT IN (SELECT id FROM security_policies)`); derr != nil {

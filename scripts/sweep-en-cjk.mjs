@@ -22,6 +22,10 @@
 // 输出：JSON（stdout 与 --out 文件）。退出码：0 = 英文界面 0 行中文；1 = 有
 // 残留；2 = 环境/登录/CDP 故障（扫描没跑成，不等于干净）。
 //
+// --apply-defaults（写操作，需显式开启）：先 POST 一次「默认策略」创建（幂等：
+// 已存在项复用），再扫策略列表页与 IP 名单页签——预置内容只有创建出来之后才
+// 会以真实数据行的形式出现在列表/绑定面，这条流程是那两处的唯一实测入口。
+//
 // 边界：
 //   - 只读：不改业务数据。唯一写操作是 --template-roundtrip 里创建一个临时
 //     webhook 通道用于验证「中文模板正文不被翻译」，结束时删除。
@@ -254,6 +258,113 @@ const openTarget = async (cdp) => {
   return { targetId, sessionId }
 }
 
+// ── 弹框探针 ──────────────────────────────────────────────────────────────
+//
+// 页面扫描只读 body.innerText，弹框未打开时里面的文案扫不到。默认策略弹框
+// （security-policies 页头部按钮）是「产品预置内容」的展示面：地址列表与阶段
+// 策略的预置名称/用途/策略内容只有在这里可见，英文界面是否漏译必须由探针
+// 打开弹框后才能判定。探针只读：打开→等就绪→采样→关闭，不点任何写按钮。
+const DIALOG_PROBES = {
+  'security-policies': {
+    name: 'default-policies',
+    // 触发器=页头第一个按钮（MagicStick 图标 + 默认策略文案）。只读角色下
+    // header-actions 不渲染：探针报告 opened=false（扫描没跑成≠干净）。
+    open: `(() => {
+      const btn = document.querySelector('.header-actions button');
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`,
+    ready: `(() => !!document.querySelector('.defaults-panel .defaults-row'))()`,
+    close: `(() => {
+      const btn = document.querySelector('.el-dialog__headerbtn');
+      if (btn) btn.click();
+      return true;
+    })()`,
+  },
+}
+
+const runDialogProbe = async (cdp, sessionId, probe) => {
+  const opened = await evaluate(cdp, sessionId, probe.open)
+  if (!opened) {
+    return { name: probe.name, opened: false, error: '触发器不存在（只读角色或页面结构变化）', hanCount: 0, lines: [] }
+  }
+  const deadline = Date.now() + 8000
+  let ready = false
+  while (Date.now() < deadline) {
+    try {
+      if (await evaluate(cdp, sessionId, probe.ready)) { ready = true; break }
+    } catch { /* 渲染中求值会失败，重试 */ }
+    await sleep(150)
+  }
+  if (!ready) {
+    await evaluate(cdp, sessionId, probe.close).catch(() => {})
+    return { name: probe.name, opened: true, error: '弹框未渲染出内容行', hanCount: 0, lines: [] }
+  }
+  await sleep(300)
+  const result = await evaluate(cdp, sessionId, collectHanLines)
+  await evaluate(cdp, sessionId, probe.close).catch(() => {})
+  await sleep(200)
+  return { name: probe.name, opened: true, hanCount: result.lines.length, lines: result.lines }
+}
+
+// ── 预置内容创建流程探测（--apply-defaults） ──────────────────────────────
+//
+// 「默认策略」目录里的预置名称在创建后会以真实数据行出现在策略列表与 IP 名单
+// 页签：这两处的 name_key 渲染只有走完「创建 → 回列表」才看得见。写操作需显式
+// --apply-defaults（apply 幂等：已存在项复用，不删不重建）。
+const waitForSelector = async (cdp, sessionId, selector, timeoutMs = 8000) => {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      if (await evaluate(cdp, sessionId, `(() => !!document.querySelector(${JSON.stringify(selector)}))()`)) return true
+    } catch { /* 渲染中求值会失败，重试 */ }
+    await sleep(150)
+  }
+  return false
+}
+
+const collectPageHan = async (cdp, sessionId) => {
+  await sleep(400)
+  return evaluate(cdp, sessionId, collectHanLines)
+}
+
+const presetCreateFlow = async (cdp, sessionId, token) => {
+  const apply = await apiFetch('/api/v1/security/policies/apply-defaults', { token, method: 'POST', body: {} })
+  const created = Array.isArray(apply.json?.data) ? apply.json.data : []
+  const result = {
+    apply: { status: apply.status, items: created.length, ok: apply.status === 200 },
+    policiesPage: null,
+    defaultsDialog: null,
+    ipListsTab: null,
+  }
+  // 1) 策略列表页（表格行名 = 预置策略真实行）
+  await cdp.send('Page.navigate', { url: `${BASE}/?flow=${Date.now()}#/security-policies` }, sessionId)
+  await waitReady(cdp, sessionId)
+  const policyMounted = await waitAppMounted(cdp, sessionId)
+  await waitStableText(cdp, sessionId)
+  const policyPage = await collectPageHan(cdp, sessionId)
+  result.policiesPage = { mounted: policyMounted, hanCount: policyPage.lines.length, lines: policyPage.lines }
+  // 2) 同一页的默认策略弹框（创建后应全部「已存在」）
+  const dialogProbe = DIALOG_PROBES['security-policies']
+  result.defaultsDialog = await runDialogProbe(cdp, sessionId, dialogProbe)
+  // 3) IP 名单页签（预置地址列表 + 内置系统名单行）
+  await cdp.send('Page.navigate', { url: `${BASE}/?flow=${Date.now()}#/security-rules` }, sessionId)
+  await waitReady(cdp, sessionId)
+  await waitAppMounted(cdp, sessionId)
+  await waitStableText(cdp, sessionId)
+  const tabClicked = await evaluate(cdp, sessionId, `(() => {
+    const tab = document.querySelector('#tab-ip-lists');
+    if (!tab) return false;
+    tab.click();
+    return true;
+  })()`)
+  const tabReady = tabClicked && await waitForSelector(cdp, sessionId, '.ip-list-toolbar')
+  const ipLists = await collectPageHan(cdp, sessionId)
+  result.ipListsTab = { tabFound: tabClicked, ready: tabReady, hanCount: ipLists.lines.length, lines: ipLists.lines }
+  return result
+}
+
 const sweepPages = async (cdp, sessionId, token, pageIds) => {
   // 打开面板 → 种入令牌与英文语言（lb_locale=en；首访跟随浏览器时以显式值覆盖）。
   await cdp.send('Page.navigate', { url: `${BASE}/` }, sessionId)
@@ -285,6 +396,9 @@ const sweepPages = async (cdp, sessionId, token, pageIds) => {
       pages.push({ page, mounted: false, error: 'SPA 未挂载', hanCount: result.lines.length, textLength: result.textLength, lines: result.lines })
       continue
     }
+    const dialogs = []
+    const probe = DIALOG_PROBES[page]
+    if (probe) dialogs.push(await runDialogProbe(cdp, sessionId, probe))
     pages.push({
       mounted: true,
       page,
@@ -293,6 +407,7 @@ const sweepPages = async (cdp, sessionId, token, pageIds) => {
       head: result.head,
       hanCount: result.lines.length,
       lines: result.lines,
+      dialogs,
     })
   }
   return { htmlLang: lang, pages }
@@ -345,7 +460,16 @@ const main = async () => {
     const { ids: pageIds, source: pageListSource } = await loadPageIds()
     const { sessionId } = await openTarget(cdp)
     const sweep = await sweepPages(cdp, sessionId, token, pageIds)
-    const totalHanLines = sweep.pages.reduce((sum, page) => sum + page.hanCount, 0)
+    const presetFlow = flag('apply-defaults') ? await presetCreateFlow(cdp, sessionId, token) : null
+    // 弹框文案与页面文案同口径计入：弹框未开成（触发器缺失/未渲染）也算扫描缺口。
+    const dialogs = sweep.pages.flatMap((page) => page.dialogs ?? [])
+    const flowHanLines = presetFlow
+      ? (presetFlow.policiesPage?.hanCount ?? 0) + (presetFlow.defaultsDialog?.hanCount ?? 0) + (presetFlow.ipListsTab?.hanCount ?? 0)
+      : 0
+    const totalHanLines = sweep.pages.reduce(
+      (sum, page) => sum + page.hanCount + (page.dialogs ?? []).reduce((s, d) => s + d.hanCount, 0),
+      flowHanLines,
+    )
     const report = {
       base: BASE,
       cdp: CDP,
@@ -354,6 +478,9 @@ const main = async () => {
       pageListSource,
       generatedAt: new Date().toISOString(),
       totalHanLines,
+      dialogProbes: dialogs.length,
+      dialogProbeFailures: dialogs.filter((d) => d.error).length,
+      presetCreateFlow: presetFlow,
       pages: sweep.pages,
       templateRoundtrip: flag('template-roundtrip') ? await templateRoundtrip(token) : null,
     }
@@ -364,7 +491,14 @@ const main = async () => {
     }
     console.log(json)
     const unmounted = sweep.pages.filter((page) => page.mounted === false).length
-    process.exitCode = totalHanLines === 0 && unmounted === 0 ? 0 : 1
+    const probeFailures = dialogs.filter((d) => d.error).length
+    const flowFailed = presetFlow !== null && (
+      !presetFlow.apply.ok
+      || presetFlow.policiesPage?.mounted === false
+      || presetFlow.ipListsTab?.ready !== true
+      || presetFlow.defaultsDialog?.opened !== true
+    )
+    process.exitCode = totalHanLines === 0 && unmounted === 0 && probeFailures === 0 && !flowFailed ? 0 : 1
   } finally {
     cdp.close()
   }

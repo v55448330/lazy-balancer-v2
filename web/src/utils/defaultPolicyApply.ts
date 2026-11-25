@@ -5,12 +5,20 @@
 interface DefaultApplyItemLike {
   kind: string
   name: string
+  name_key?: string
   status: string
 }
 
 interface DefaultCatalogNameLike {
-  lists: ReadonlyArray<{ name: string }>
-  policies: ReadonlyArray<{ name: string }>
+  lists: ReadonlyArray<{ name: string; name_key?: string }>
+  policies: ReadonlyArray<{ name: string; name_key?: string }>
+}
+
+/** 失败项（kind+name 是身份，name_key 供界面按语言渲染名称）。 */
+export interface DefaultFailedItem {
+  kind: string
+  name: string
+  name_key?: string
 }
 
 type DefaultsPhase = 'preview' | 'running' | 'done'
@@ -25,17 +33,22 @@ interface DefaultsFlowState {
  * 策略可能同名）。**仅当有结果集时才成立**：apply 是单事务，失败整体回滚且
  * 失败信封不带已建项（后端 Data 恒空），此时「全目录差集」会把「一项都没建」
  * 误报成「全部失败/全部未创建」。无结果集返回空，由调用方呈现「状态未知」。
+ * 返回条目而非纯名字：名称的展示语言由前端词条按 name_key 决定。
  */
-export const failedDefaultNames = (
+export const failedDefaultItems = (
   catalog: DefaultCatalogNameLike | null,
   items: ReadonlyArray<DefaultApplyItemLike>,
-): string[] => {
+): DefaultFailedItem[] => {
   if (!catalog || items.length === 0) return []
   const applied = new Set(items.map((it) => it.kind + it.name))
-  const names: string[] = []
-  for (const l of catalog.lists) if (!applied.has('list' + l.name)) names.push(l.name)
-  for (const p of catalog.policies) if (!applied.has('policy' + p.name)) names.push(p.name)
-  return names
+  const failed: DefaultFailedItem[] = []
+  for (const l of catalog.lists) {
+    if (!applied.has('list' + l.name)) failed.push({ kind: 'list', name: l.name, name_key: l.name_key })
+  }
+  for (const p of catalog.policies) {
+    if (!applied.has('policy' + p.name)) failed.push({ kind: 'policy', name: p.name, name_key: p.name_key })
+  }
+  return failed
 }
 
 /** 打开弹框：回到预览态并清空上一次的失败印记（目录状态可能已变）。 */

@@ -43,6 +43,8 @@ export default {
     malicious: '恶意 IP',
     other: '其他',
     autoban: '自动封禁',
+    intranet: '内网',
+    blacklist: '黑名单',
   },
   taskDesc: {
     autoban: '按固定窗口统计 WAF 安全事件（口径可配：拦截/检测/挑战发放/挑战失败），同一 IP 计数达阈值即写入「自动封禁名单」并在到期后自动解封；默认观察模式仅记录建议不封禁。计数数据源=安全事件采集提交点（仅主节点）',

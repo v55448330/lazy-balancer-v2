@@ -522,6 +522,8 @@ func hasIPListRemarkControlChar(remark string) bool {
 type ipListRefPolicy struct {
 	ID   int    `json:"id"`
 	Name string `json:"name"`
+	// NameKey 预置策略显示名稳定码（is_default_policy=1 才有；用户自建策略为空）。
+	NameKey string `json:"name_key"`
 	// Enabled 引用策略的启用态：引用计数同时覆盖禁用策略（展示面），
 	// 但只有启用的引用会阻止删除（DeleteIPList 409 门只计 enabled=1）——
 	// 前端据此给禁用引用加「已禁用」标注，消除「显示有引用却能删」的落差。
@@ -529,8 +531,11 @@ type ipListRefPolicy struct {
 }
 
 type ipListRow struct {
-	ID          int             `json:"id"`
-	Name        string          `json:"name"`
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	// NameKey 预置名单显示名稳定码（威胁情报库/自动封禁名单/默认地址列表才有；
+	// 用户自建名单为空串，界面按原文渲染）。
+	NameKey     string          `json:"name_key"`
 	Description string          `json:"description"`
 	Category    string          `json:"category"`
 	Entries     json.RawMessage `json:"entries,omitempty"`
@@ -561,18 +566,19 @@ type ipListRow struct {
 // 刻意不用 SQL LIKE（"5" 会命中 "[15]"、"[51]"——15 误报对 5 的假阳性），
 // JSON 解析是唯一精确口径。
 func loadIPListRefPolicies() (map[int64][]ipListRefPolicy, error) {
-	rows, err := db.DB.Query("SELECT id, COALESCE(name,''), COALESCE(enabled,0), COALESCE(ip_acl_list_refs,'[]'), COALESCE(ip_whitelist_refs,'[]'), COALESCE(crs_excluded_rules,'[]') FROM security_policies")
+	rows, err := db.DB.Query("SELECT id, COALESCE(name,''), COALESCE(enabled,0), COALESCE(ip_acl_list_refs,'[]'), COALESCE(ip_whitelist_refs,'[]'), COALESCE(crs_excluded_rules,'[]'), COALESCE(is_default_policy,0) FROM security_policies")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	refs := make(map[int64][]ipListRefPolicy)
 	for rows.Next() {
-		var policyID, enabled int
+		var policyID, enabled, isDefault int
 		var policyName, aclRefs, wlRefs, crsExcluded string
-		if err := rows.Scan(&policyID, &policyName, &enabled, &aclRefs, &wlRefs, &crsExcluded); err != nil {
+		if err := rows.Scan(&policyID, &policyName, &enabled, &aclRefs, &wlRefs, &crsExcluded, &isDefault); err != nil {
 			return nil, err
 		}
+		ref := ipListRefPolicy{ID: policyID, Name: policyName, NameKey: defaultPresetPolicyKey(isDefault != 0, policyName), Enabled: enabled != 0}
 		seenList := make(map[int64]struct{})
 		// 引用计数补排除条目 listRefs 面（409 守卫已覆盖此面，仅补展示口径，
 		// 消除「显示 0 引用可删、点删得 409」的观测缺口）。
@@ -582,7 +588,7 @@ func loadIPListRefPolicies() (map[int64][]ipListRefPolicy, error) {
 					continue
 				}
 				seenList[listID] = struct{}{}
-				refs[listID] = append(refs[listID], ipListRefPolicy{ID: policyID, Name: policyName, Enabled: enabled != 0})
+				refs[listID] = append(refs[listID], ref)
 			}
 		}
 		// 补排除条目 listRefs 面（409 守卫已覆盖，仅补展示口径）。
@@ -591,7 +597,7 @@ func loadIPListRefPolicies() (map[int64][]ipListRefPolicy, error) {
 				continue
 			}
 			seenList[listID] = struct{}{}
-			refs[listID] = append(refs[listID], ipListRefPolicy{ID: policyID, Name: policyName, Enabled: enabled != 0})
+			refs[listID] = append(refs[listID], ref)
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -723,6 +729,7 @@ func (h *Handlers) ListIPLists(c *gin.Context) {
 			}
 		}
 		row.PresetAutoban = row.System && row.Name == services.AutobanPresetListName
+		row.NameKey = defaultPresetIPListKey(row.Name)
 		// 引用面装载与详情同源（applyIPListRefView）。
 		applyIPListRefView(row, refs, trustedProxyRefs)
 	}
@@ -766,6 +773,7 @@ func (h *Handlers) GetIPList(c *gin.Context) {
 	// 预置自动封禁名单（system=1 但条目在 DB）走自定义分支——威胁文件
 	// 读取对该名恒失败（未映射威胁源）会让弹框 500。
 	row.PresetAutoban = row.System && row.Name == services.AutobanPresetListName
+	row.NameKey = defaultPresetIPListKey(row.Name)
 	var entries []ipListDetailEntry
 	if row.System && !row.PresetAutoban && services.IsThreatSystemListName(row.Name) {
 		// RDB 文件化: 威胁名单条目从 .iplist 文件读取；爬虫地址库仍由

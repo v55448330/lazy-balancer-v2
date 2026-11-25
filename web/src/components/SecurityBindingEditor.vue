@@ -41,8 +41,8 @@
           style="width: 100%"
           @update:model-value="section.single ? (section.selection.value = $event == null ? [] : [Number($event)]) : (section.selection.value = $event)"
         >
-          <el-option v-for="policy in section.options" :key="policy.id" :value="policy.id" :label="policy.name" :disabled="section.tcpLocked === true">
-            <span>{{ policy.name }}</span>
+          <el-option v-for="policy in section.options" :key="policy.id" :value="policy.id" :label="defaultPresetRowLabel(policy, 'name', t)" :disabled="section.tcpLocked === true">
+            <span>{{ defaultPresetRowLabel(policy, 'name', t) }}</span>
             <el-tag v-if="policy.acl_empty_allow" size="small" type="warning" effect="light" class="bind-state-tag">{{ t('common.app.views.secBinding.emptyAllowTag') }}</el-tag>
             <el-tag size="small" effect="plain" :type="policy.enabled ? 'success' : 'info'" class="bind-state-tag">{{ policy.enabled ? t('common.app.views.secBinding.enabledTag') : t('common.app.views.secBinding.disabledTag') }}</el-tag>
           </el-option>
@@ -60,7 +60,7 @@
           <span class="bind-stage-count">{{ t('common.app.views.secBinding.countItems', { count: boundMixedPolicies.length }) }}</span>
         </div>
         <div class="bind-mixed-tags">
-          <el-tag v-for="policy in boundMixedPolicies" :key="policy.id" type="warning" size="small" effect="plain">{{ policy.name }}</el-tag>
+          <el-tag v-for="policy in boundMixedPolicies" :key="policy.id" type="warning" size="small" effect="plain">{{ defaultPresetRowLabel(policy, 'name', t) }}</el-tag>
         </div>
         <FormNote :text="t('common.app.views.secBinding.mixedSectionTip')" />
       </div>
@@ -119,7 +119,7 @@
                   size="small"
                   effect="plain"
                   :type="binding.enabled ? 'primary' : 'info'"
-                >{{ binding.name }}</el-tag>
+                >{{ defaultPresetRowLabel(binding, 'name', t) }}</el-tag>
               </span>
             </template>
             <span v-if="(bindings[rule.caddy_id] || []).length === 0" class="picker-bind-none">{{ t('common.app.views.secBinding.noBinding') }}</span>
@@ -196,6 +196,7 @@ import type {
   SecurityStageBinding,
 } from '@/utils/securityStages'
 import { mergeBulkResults } from '@/utils/bulkApplyResult'
+import { defaultPresetRowLabel } from '@/utils/defaultPresets'
 
 const PICKER_PAGE_SIZE = 20
 // 绑定摘要排序严格按处理流程（任务 7）：阶段 0（最高优先）→ 1 → 2 → 3 → mixed
@@ -204,6 +205,8 @@ const STAGE_ORDER: readonly SecurityPolicyType[] = ['stage0', 'stage1', 'stage2'
 interface BindingEditorPolicy extends SecurityPolicyTypeInput {
   id: number
   name: string
+  /** 预置策略显示名稳定码（默认策略才有；用户自建为空串）。 */
+  name_key?: string
   enabled: boolean
   /** ACL 开启、模式 allow、生效条目为零——绑定到规则即全拒（后端摘要单源判定） */
   acl_empty_allow?: boolean
@@ -500,7 +503,7 @@ const submit = async (): Promise<void> => {
     if (needsUnbindAllConfirm(props.bindings[rule.caddy_id], ruleModeTotal.value) && !(await confirmUnbindAll(rule))) return
     if (emptyAllowSelected.value.length > 0) {
       const lead = t('common.app.views.secBinding.emptyAllowRuleLead', { rule: rule.name })
-      if (!(await confirmEmptyAllow(lead, emptyAllowSelected.value.map((policy) => policy.name)))) return
+      if (!(await confirmEmptyAllow(lead, emptyAllowSelected.value.map((policy) => defaultPresetRowLabel(policy, 'name', t))))) return
     }
     saving.value = true
     try {

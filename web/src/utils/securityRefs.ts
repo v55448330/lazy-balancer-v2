@@ -7,6 +7,8 @@
 export interface SecurityRefPolicy {
   id: number
   name: string
+  /** 预置策略显示名稳定码（默认策略 is_default_policy=1 才有；用户自建为空串）。 */
+  name_key?: string
   enabled: boolean
 }
 

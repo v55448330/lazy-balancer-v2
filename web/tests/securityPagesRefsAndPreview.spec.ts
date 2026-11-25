@@ -118,8 +118,8 @@ test('引用策略列｜渲染点：计数 + 悬浮逐条具名 + 零引用占�
   assert.match(column, /<el-tooltip v-if="row\.ref_policies\.length > 0" placement="top" popper-class="ip-list-refs-popper"/, '有引用时计数可悬浮展开')
   assert.match(
     column,
-    /v-for="p in row\.ref_policies" :key="p\.id">\{\{ p\.name \}\}<template v-if="!p\.enabled">\{\{ t\('common\.app\.views\.secRules\.ipTab\.refDisabledNote'\) \}\}<\/template>/,
-    '逐条列出策略名，禁用策略带标注',
+    /v-for="p in row\.ref_policies" :key="p\.id">\{\{ presetName\(p\) \}\}<template v-if="!p\.enabled">\{\{ t\('common\.app\.views\.secRules\.ipTab\.refDisabledNote'\) \}\}<\/template>/,
+    '逐条列出策略名（预置策略按 name_key 渲染），禁用策略带标注',
   )
   assert.match(column, /<span>\{\{ row\.ref_count \}\}<\/span>/, '单元格显示引用总数（含禁用策略）')
   assert.match(column, /<template v-else>\{\{ row\.ref_count \}\}<\/template>/, '零引用显示数字 0（不再显示「未被引用」）')

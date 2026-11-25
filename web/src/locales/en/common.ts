@@ -43,6 +43,8 @@ export default {
     malicious: 'Malicious IP',
     other: 'Other',
     autoban: 'Auto-ban',
+    intranet: 'Intranet',
+    blacklist: 'Blacklist',
   },
   taskDesc: {
     autoban: 'Counts WAF security events per window (scope configurable: block/detect/challenge issued/challenge failed); when one IP reaches the threshold it is written to the auto-ban list and unblocked on expiry. Observation mode only logs suggestions. Source: security event collection (master node only)',

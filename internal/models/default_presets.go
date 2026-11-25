@@ -1,0 +1,71 @@
+package models
+
+// 默认策略目录（「默认策略」预览弹框）里产品预置内容的身份单源。
+//
+// 这些名称是播种/匹配用的库存中文名（列表按 name+system=0、策略按
+// name+is_default_policy=1 认行），属于产品预置内容而不是用户数据：库内中文名
+// 不得改动（审计母本、自愈/导入身份判据、策略 refs 的 sys: 键都按名字匹配），
+// 界面文案由前端按 NameKey 查词条渲染（2026-11-25 多语言架构裁定）。
+
+// 预置条目的类别（决定前端需要哪些字段词条：列表=name/desc，策略=name/desc/content）。
+const (
+	DefaultCatalogPresetKindList       = "list"
+	DefaultCatalogPresetKindPolicy     = "policy"
+	DefaultCatalogPresetKindSystemList = "system_list"
+	// DefaultCatalogPresetKindCrawlerList 内置爬虫地址库名单（services 的
+	// CrawlerSystemListNames 播种，system=1）：名字由引擎注册表产出，
+	// 与该注册表的双向一致性由 services 侧守卫钉住（db 包不依赖 services）。
+	DefaultCatalogPresetKindCrawlerList = "crawler_list"
+)
+
+// DefaultCatalogPresetKeyPrefix 显示键前缀：`default_preset.<后缀>`。
+// 前端词条路径 = app.security.policies.defaults.presets.<后缀>.{name,desc[,content]}。
+const DefaultCatalogPresetKeyPrefix = "default_preset."
+
+// DefaultCatalogPresetIdentity 一条预置内容的身份：中文库存名（身份判据）+ 类别 + 显示键。
+type DefaultCatalogPresetIdentity struct {
+	Name    string
+	Kind    string
+	NameKey string
+}
+
+// DefaultCatalogPresetIdentities 是预置内容身份的唯一清单。
+//
+// 覆盖三类：默认地址列表（defaultIPListSeeds）、阶段策略（defaultPolicySeeds）、
+// 内置系统名单（威胁情报库三源 + 自动封禁预置名单，作为策略 refs 展示）。
+// 清单与各播种源的双向一致性由 internal/db 的守卫测试钉住。
+var DefaultCatalogPresetIdentities = []DefaultCatalogPresetIdentity{
+	// 默认地址列表（security_ip_lists，apply 创建，system=0）
+	{"信任名单地址列表", DefaultCatalogPresetKindList, "default_preset.trustList"},
+	{"手动黑名单地址列表", DefaultCatalogPresetKindList, "default_preset.manualBlacklistList"},
+	// 阶段策略（security_policies，is_default_policy=1）
+	{"信任名单", DefaultCatalogPresetKindPolicy, "default_preset.trust"},
+	{"威胁情报拦截", DefaultCatalogPresetKindPolicy, "default_preset.threatIntel"},
+	{"手动黑名单", DefaultCatalogPresetKindPolicy, "default_preset.manualBlacklist"},
+	{"自动封禁联动", DefaultCatalogPresetKindPolicy, "default_preset.autobanLink"},
+	{"地域拦截", DefaultCatalogPresetKindPolicy, "default_preset.geoBlock"},
+	{"基础 CC 防护", DefaultCatalogPresetKindPolicy, "default_preset.basicCC"},
+	{"WAF 请求防护", DefaultCatalogPresetKindPolicy, "default_preset.wafRequest"},
+	{"WAF 响应防护", DefaultCatalogPresetKindPolicy, "default_preset.wafResponse"},
+	// 内置系统名单（security_ip_lists，system=1；策略 refs "sys:<名>"）
+	{"中科大恶意 IP 名单（USTC）", DefaultCatalogPresetKindSystemList, "default_preset.systemUstc"},
+	{"FireHOL Level 1 综合黑名单", DefaultCatalogPresetKindSystemList, "default_preset.systemFirehol"},
+	{"Emerging Threats 失陷主机名单", DefaultCatalogPresetKindSystemList, "default_preset.systemEt"},
+	{"自动封禁名单", DefaultCatalogPresetKindSystemList, "default_preset.systemAutoban"},
+	// 内置爬虫地址库名单（v2.3.8，system=1；名字=引擎注册表产出）
+	{"Google 官方爬虫 IP（common-crawlers）", DefaultCatalogPresetKindCrawlerList, "default_preset.crawlerGoogle"},
+	{"OpenAI 官方爬虫 IP（GPTBot）", DefaultCatalogPresetKindCrawlerList, "default_preset.crawlerOpenai"},
+	{"Bing 官方爬虫 IP（Bingbot）", DefaultCatalogPresetKindCrawlerList, "default_preset.crawlerBing"},
+	{"360 官方爬虫 IP（360Spider）", DefaultCatalogPresetKindCrawlerList, "default_preset.crawler360"},
+}
+
+// DefaultCatalogPresetKey 按库存名取显示键；未登记的（用户自建/未来新增未登记）
+// 返回空串，前端按原文渲染——不静默猜测键。
+func DefaultCatalogPresetKey(name string) string {
+	for _, identity := range DefaultCatalogPresetIdentities {
+		if identity.Name == name {
+			return identity.NameKey
+		}
+	}
+	return ""
+}

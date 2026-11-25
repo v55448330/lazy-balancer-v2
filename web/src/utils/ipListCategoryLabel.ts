@@ -18,6 +18,10 @@ const IP_LIST_CATEGORY_KEYS: Record<string, string> = {
   '可信地址': 'trust',
   '恶意 IP': 'malicious',
   '自动封禁': 'autoban',
+  // 预置地址列表（apply 创建）沿用的库值：内网=信任名单地址列表、
+  // 黑名单=手动黑名单地址列表。此前无词条 → 英文界面回退中文原名。
+  '内网': 'intranet',
+  '黑名单': 'blacklist',
   '其他': 'other',
 }
 

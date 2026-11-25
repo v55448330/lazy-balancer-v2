@@ -119,7 +119,7 @@ test('策略启停｜状态列开关：加载态、只读禁用并带提示；�
   const confirmAt = fn.indexOf('await ElMessageBox.confirm(')
   const putAt = fn.indexOf('await request.put(`/security/policies/${row.id}`, { enabled: nextEnabled })')
   assert.ok(confirmAt > 0 && putAt > confirmAt, '确认必须早于请求，且只提交 {enabled}')
-  assert.match(fn, /t\('app\.security\.policies\.msg\.toggleConfirm', \{ action, name: row\.name \}\)/, '确认文案一行')
+  assert.match(fn, /t\('app\.security\.policies\.msg\.toggleConfirm', \{ action, name: presetName\(row\) \}\)/, '确认文案一行（预置策略名按 name_key 渲染）')
   assert.match(fn, /if \(isCaddyApplyDegraded\(res\)\) showSaveResult\(res, ''\)/, 'DB 已提交但 Caddy 应用失败必须可见')
   assert.match(fn, /await fetchData\(\)/, '成功后刷新列表')
   const catchBlock = fn.slice(fn.indexOf('} catch'))
@@ -296,13 +296,33 @@ test('叫法统一｜阶段 1 能力名不再出现 ACL 缩写，统一「IP 访
   assert.equal(en('common.app.views.stages.allowDisabledAcl'), 'Whitelist mode · IP access control disabled{suffix}')
 })
 
+/**
+ * 剔除默认策略弹框的 presets 子树：那里的名称/用途/策略内容与库内预置行逐字一致
+ * （后端按名匹配默认行，zh 母本改写会让弹框里的名字与创建出来的行对不上），
+ * 必然出现库名里的「地址列表」与策略内容原文里的「突刺」——它们是库存数据，
+ * 不是可自由措辞的界面文案。该子树的英文侧由 defaultPresetLabels.spec 单独扫。
+ */
+const dropPresetsBlock = (text: string): string => {
+  const start = text.indexOf('"presets": {')
+  if (start < 0) return text
+  let depth = 0
+  for (let i = start + '"presets": {'.length; i < text.length; i++) {
+    if (text[i] === '{') depth++
+    else if (text[i] === '}') {
+      if (depth === 0) return text.slice(0, start) + text.slice(i + 1)
+      depth--
+    }
+  }
+  return text
+}
+
 test('叫法统一｜安全域词条不再出现旧叫法：ACL 缩写、地址列表、突刺、转发规则/负载规则', () => {
   // views.ts 只扫安全域子树（其余子树属别的域，不在此裁定范围）
   const securityViewSubtrees = ['ipAdd', 'secRules', 'stages', 'trigDetail', 'trustAssoc']
   const zhViews = securityViewSubtrees.map((key) => section(code('src/locales/zh/views.ts'), `'${key}': {`, '\n  },')).join('\n')
   const enViews = securityViewSubtrees.map((key) => section(code('src/locales/en/views.ts'), `'${key}': {`, '\n  },')).join('\n')
-  const zhSec = code('src/locales/zh/security.ts')
-  const enSec = code('src/locales/en/security.ts')
+  const zhSec = dropPresetsBlock(code('src/locales/zh/security.ts'))
+  const enSec = dropPresetsBlock(code('src/locales/en/security.ts'))
   const legacyZh: ReadonlyArray<readonly [RegExp, string]> = [
     [/ACL/, 'ACL 缩写'],
     [/地址列表/, '地址列表'],
