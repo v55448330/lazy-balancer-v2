@@ -227,7 +227,7 @@
 
     <el-dialog
       v-model="mcpDocsVisible"
-      class="mcp-docs-dialog dialog-body-inset dlg-form"
+      class="mcp-docs-dialog dlg-form"
       width="min(960px, 94vw)"
       @opened="fetchMCPTools"
     >
@@ -357,7 +357,7 @@
 
     <el-dialog
       v-model="createDialogVisible"
-      class="dialog-body-inset dlg-form"
+      class="dlg-form"
       width="min(640px, 94vw)"
       :close-on-click-modal="false"
       :close-on-press-escape="!creating"
@@ -432,7 +432,7 @@
 
     <el-dialog
       v-model="featureDialogVisible"
-      class="dialog-body-inset dlg-form"
+      class="dlg-form"
       width="min(640px, 94vw)"
       :close-on-click-modal="false"
       :close-on-press-escape="!featureSaving"
@@ -502,7 +502,7 @@
     </el-dialog>
 
     <!-- 密钥详情弹窗：名称点击触发，只读全量信息（前缀/属主/权限/时间） -->
-    <el-dialog v-model="keyDetailVisible" class="dialog-body-inset dlg-form" width="min(640px, 94vw)">
+    <el-dialog v-model="keyDetailVisible" class="dlg-form" width="min(640px, 94vw)">
       <template #header>
         <DialogHeader :icon="Key" :title="t('common.app.views.keys.detailTitle')" :subtitle="keyDetailTarget?.name || ''" />
       </template>
@@ -535,7 +535,7 @@
 
     <el-dialog
       v-model="createdKeyVisible"
-      class="dialog-body-inset dlg-form"
+      class="dlg-form"
       width="min(640px, 94vw)"
       :close-on-click-modal="false"
       :before-close="closeCreatedKey"

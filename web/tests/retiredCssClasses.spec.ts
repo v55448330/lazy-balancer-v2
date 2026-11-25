@@ -8,7 +8,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code, source } from './_helpers.ts'
+import { code } from './_helpers.ts'
 
 test('SecurityRules 退役类零残留（ip-match-result 族、ip2region-source-* 子行族）', () => {
   const page = code('src/views/security/SecurityRules.vue')
@@ -44,16 +44,14 @@ test('main.css 圆角重置组无 tm-detail-desc 退役片段（tm-log-container
   assert.match(css, /\.tm-log-container/)
 })
 
-test('CaddyGlobalSettings tip-nowrap 退役：类名/注释与实现相反，统一 tip-wrap（注释如实）', () => {
+test('CaddyGlobalSettings 行内提示归一：tip-wrap / form-tip-* 全量退场，改走 FormNote', () => {
   const card = code('src/views/settings/CaddyGlobalSettings.vue')
   // 旧类名 tip-nowrap 语义相反（实现=允许换行）：模板与样式双侧退役。
   assert.doesNotMatch(card, /tip-nowrap/, 'tip-nowrap 反语义类名必须退役（含样式定义）')
-  // 新类名正向钉：剩余行内提示消费 + scoped 定义在场，注释如实描述换行语义。
-  // 计数随 DESIGN_SPEC §26-5 下降：超阈值（zh 16 字 / en 40 字符）的同行说明已改
-  // 块级 form-tip-line，只有「MB，超限归档保留 5 份」这一条短后缀仍走行内。
-  const hits = card.match(/class="form-tip-inline tip-wrap"/g) ?? []
-  assert.equal(hits.length, 1, '剩余行内提示必须挂 tip-wrap（块级说明不挂）')
-  assert.match(card, /\.tip-wrap \{ white-space: normal; overflow-wrap: anywhere; \}/)
-  const raw = source('src/views/settings/CaddyGlobalSettings.vue')
-  assert.doesNotMatch(raw, /只加 nowrap/, '旧注释「只加 nowrap」与实现相反，必须如实化')
+  // 2026-11-26 二次修订：说明文字只有 FormNote 两种形态（行内 / 分区块），页面级不再
+  // 保留 form-tip-* 裸类，也不需要「允许换行」的补丁类——折行是标准形态（§26-5）。
+  assert.doesNotMatch(card, /class="[^"]*\bform-tip-(?:line|inline)\b/, 'form-tip-* 裸类必须退役（改 FormNote）')
+  assert.doesNotMatch(card, /\.tip-wrap/, 'tip-wrap 补丁类随之退役（.form-hint-inline 自身已允许折行）')
+  assert.match(card, /<FormNote :text="t\('app\.settings\.caddy\.log\.sizeHint'\)" \/>/, '短后缀说明走行内 FormNote')
+  assert.match(card, /<FormNote block><p>\{\{ t\('app\.settings\.caddy\.trust\.desc'\) \}\}<\/p><\/FormNote>/, '长说明走分区级说明块')
 })

@@ -149,7 +149,7 @@
     </el-card>
     <!-- 混合策略更新迁移预演：确认前展示将创建的子策略/重映射范围/上限风险
          （两个分区标题 + 面板列表 → §26-1 分栏表单 760 档；顶边全局 6vh） -->
-    <el-dialog v-model="migrateVisible" class="dialog-body-inset dlg-form" width="min(760px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!migrateSaving" :show-close="!migrateSaving">
+    <el-dialog v-model="migrateVisible" class="dlg-form" width="min(760px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!migrateSaving" :show-close="!migrateSaving">
       <template #header>
         <DialogHeader :icon="WarningFilled" :title="t('app.security.policies.migrate.title')"
           :subtitle="t('app.security.policies.migrate.subtitle', { name: migratePolicy ? presetName(migratePolicy) : '' })" />
@@ -191,7 +191,7 @@
     </el-dialog>
 
     <!-- 混合策略只读查看：按阶段分组展示全部内容，零可编辑字段，底部唯一操作=更新迁移 -->
-    <el-dialog v-model="viewPolicyVisible" class="dialog-body-inset dlg-form" width="min(760px, 94vw)">
+    <el-dialog v-model="viewPolicyVisible" class="dlg-form" width="min(760px, 94vw)">
       <template #header>
         <DialogHeader :icon="Lock" :title="viewPolicyTitle"
           :subtitle="t('app.security.policies.view.subtitle')" />
@@ -227,7 +227,7 @@
       </template>
     </el-dialog>
     <!-- 策略向导：步骤条 + 分阶段表单（复合编辑 → 960 档；顶边全局 6vh） -->
-    <el-dialog v-model="dialogVisible" class="dialog-body-inset policy-wizard-dialog dlg-form" width="min(960px, 94vw)" :close-on-click-modal="false" :before-close="beforeWizardClose" @close="resetWizard">
+    <el-dialog v-model="dialogVisible" class="policy-wizard-dialog dlg-form" width="min(960px, 94vw)" :close-on-click-modal="false" :before-close="beforeWizardClose" @close="resetWizard">
       <template #header>
         <DialogHeader :icon="Lock" :title="editingId ? (isReadOnly ? t('app.security.policies.editor.titleView') : t('app.security.policies.editor.titleEdit')) : t('app.security.policies.editor.titleCreate')"
           :subtitle="EDITOR_SUBTITLES[editorPolicyType]" tone="primary" />
@@ -702,7 +702,12 @@
             </template>
           </el-form>
         </div>
-        <!-- 阶段 2 · CC 防护：突刺/4xx/多UA 触发、人机挑战与豁免（配额限流已下线） -->
+        <!-- 阶段 2 · CC 防护：突刺/4xx/多UA 触发、人机挑战与豁免（配额限流已下线）。
+             版式（§26-5 / §26-14，2026-11-26 用户实测「CC 防护步骤仍然乱」后重排）：
+             每区 = DialogSectionHeader + 该区唯一一条说明块 + 字段行（短说明走行内）；
+             说明不再用散落的 info-note-bar 冒充，也不再给说明加左右内缩（那会让它
+             与字段列错开 20px）。无标签的字段行由 Element 自动按 labelWidth 缩进，
+             与有标签行同列。 -->
         <div v-show="currentStep === WIZARD_STEP.CC && typeAllowsCC" class="step-content">
           <div class="stage-projection-bar">
             <span class="stage-projection-desc">{{ t('app.security.policies.human.projection') }}</span>
@@ -711,26 +716,29 @@
             </div>
           </div>
           <el-form :model="form" label-width="144px" :disabled="formFrozen">
-            <!-- 何时介入（三档单选，消灭「智能触发 vs CC检测开关」重复）：
+            <!-- 分区 1 · 防护模式（三档单选，消灭「智能触发 vs CC检测开关」重复）：
                  none=off / always=force（恒挑战）/ anomaly=auto+检测开（阈值触发）。 -->
-            <el-form-item :label="t('app.security.policies.human.whenLabel')">
+            <DialogSectionHeader :title="t('app.security.policies.human.whenLabel')" />
+            <FormNote block>
+              <p>{{ t('app.security.policies.human.whenTip') }}</p>
+            </FormNote>
+            <el-form-item>
               <el-radio-group :model-value="ccIntervention" @update:model-value="onInterventionChange">
                 <el-radio-button value="none">{{ t('app.security.policies.human.whenNone') }}</el-radio-button>
                 <el-radio-button value="always">{{ t('app.security.policies.human.whenAlways') }}</el-radio-button>
                 <el-radio-button value="anomaly">{{ t('app.security.policies.human.whenAnomaly') }}</el-radio-button>
               </el-radio-group>
             </el-form-item>
-            <div class="info-note-bar cc-step-note"><span class="info-note-desc">{{ t('app.security.policies.human.whenTip') }}</span></div>
             <template v-if="ccIntervention !== 'none'">
-              <!-- 异常阈值：仅「仅异常流量」展开（always=force 恒挑战，阈值不参与）。 -->
+              <!-- 分区 2 · 异常阈值：仅「智能触发」展开（always=force 恒挑战，阈值不参与）。 -->
               <template v-if="ccIntervention === 'anomaly'">
                 <DialogSectionHeader :title="t('app.security.policies.human.ccSection')" />
-                <!-- 本分区唯一说明块：窗口计数口径（多句）+ 阈值取值参考 -->
+                <!-- 本分区唯一说明块：窗口计数口径（多句）+ 阈值取值参考 + 或关系口径 -->
                 <FormNote block>
                   <p>{{ t('app.security.policies.human.ccRpsExplain', { n: form.cc_rps_limit, sec: form.cc_rps_window, total: ccWindowBudget(form.cc_rps_limit, form.cc_rps_window) }) }}</p>
                   <p>{{ t('app.security.policies.human.ccRpsGuide') }}</p>
+                  <p>{{ t('app.security.policies.human.ccEvalTip') }}</p>
                 </FormNote>
-                <div class="info-note-bar cc-step-note"><span class="info-note-desc">{{ t('app.security.policies.human.ccEvalTip') }}</span></div>
                 <el-form-item :label="t('app.security.policies.human.ccRpsLabel')">
                   <el-input-number v-model="form.cc_rps_limit" :min="1" :max="100000" controls-position="right" style="width: var(--form-control-w-short)" />
                   <FormNote :text="t('app.security.policies.human.ccRpsPer')" />
@@ -748,18 +756,21 @@
                   <FormNote v-if="form.cc_session_anomaly" :text="t('app.security.policies.human.ccSessionTip')" />
                 </el-form-item>
               </template>
-              <DialogSectionHeader :title="t('app.security.policies.human.actionSection')" />
-              <!-- 怎么处置（三档单选，与「何时」正交）：验证方式降为 challenge 子参数，
-                   动作选项不再含「滑块/JS」字样（消除语义重复）。force 恒挑战，选择器隐藏。 -->
-              <el-form-item v-if="ccIntervention === 'anomaly'" :label="t('app.security.policies.human.actionLabel')">
+              <!-- 分区 3 · 触发后动作：三档单选（与「防护模式」正交）；验证方式降为
+                   challenge 子参数，动作选项不再含「滑块/JS」字样；force 恒挑战，选择器隐藏。 -->
+              <DialogSectionHeader :title="t('app.security.policies.human.actionLabel')" />
+              <FormNote block>
+                <p>{{ ccIntervention === 'anomaly' ? t('app.security.policies.human.actionTip') : t('app.security.policies.human.alwaysChallengeTip') }}</p>
+                <p>{{ t('app.security.policies.human.pageInNextStep') }}</p>
+                <p>{{ t('app.security.policies.human.autobanLinkTip') }}<AccessibleLink type="primary" @click="goToAutobanConfig">{{ t('app.security.policies.human.autobanLinkLabel') }}</AccessibleLink></p>
+              </FormNote>
+              <el-form-item v-if="ccIntervention === 'anomaly'">
                 <el-radio-group v-model="form.cc_trigger_action">
                   <el-radio-button value="challenge">{{ t('app.security.policies.human.actionChallenge') }}</el-radio-button>
                   <el-radio-button value="queue">{{ t('app.security.policies.human.actionQueue') }}</el-radio-button>
                   <el-radio-button value="reject">{{ t('app.security.policies.human.actionReject') }}</el-radio-button>
                 </el-radio-group>
               </el-form-item>
-              <div v-if="ccIntervention === 'anomaly'" class="info-note-bar cc-step-note"><span class="info-note-desc">{{ t('app.security.policies.human.actionTip') }}</span></div>
-              <div v-else class="info-note-bar cc-step-note"><span class="info-note-desc">{{ t('app.security.policies.human.alwaysChallengeTip') }}</span></div>
               <!-- challenge 子参数：验证方式 + 通过有效期（仅有效动作=challenge 时显示）。 -->
               <template v-if="ccEffectiveActionValue === 'challenge'">
                 <el-form-item :label="t('app.security.policies.human.typeLabel')">
@@ -778,13 +789,14 @@
                 <el-input-number v-model="form.cc_queue_wait_sec" :min="0" :max="300" controls-position="right" style="width: var(--form-control-w-short)" />
                 <FormNote :text="t('app.security.policies.human.ccQueueWaitTip', { sec: form.cc_rps_window })" />
               </el-form-item>
-              <el-form-item :label="t('app.security.policies.human.exemptPathsLabel')">
+              <!-- 分区 4 · 豁免路径：只跳过人机挑战，其后的 WAF/IP 检查照常。 -->
+              <DialogSectionHeader :title="t('app.security.policies.human.exemptPathsLabel')" />
+              <FormNote block>
+                <p>{{ t('app.security.policies.human.exemptIpGuide') }}</p>
+              </FormNote>
+              <el-form-item>
                 <el-select v-model="form.human_exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.human.exemptPathsTip')" style="width: 100%" />
               </el-form-item>
-              <div class="info-note-bar cc-step-note"><span class="info-note-desc">{{ t('app.security.policies.human.exemptIpGuide') }}</span></div>
-              <!-- 跨步指引：页面在拦截页步配置；反复命中走自动封禁（全局管线）。 -->
-              <div class="info-note-bar cc-step-note"><span class="info-note-desc">{{ t('app.security.policies.human.pageInNextStep') }}</span></div>
-              <div class="info-note-bar cc-step-note"><span class="info-note-desc">{{ t('app.security.policies.human.autobanLinkTip') }}<AccessibleLink type="primary" @click="goToAutobanConfig">{{ t('app.security.policies.human.autobanLinkLabel') }}</AccessibleLink></span></div>
             </template>
           </el-form>
         </div>
@@ -869,21 +881,21 @@
                 </div>
               </div>
             </el-form-item>
-            <!-- 页步骤信息说明（移出 form-item 作兄弟节点，cc-step-note 统一对齐投影条宽度）：
+            <!-- 页步骤信息说明（移出 form-item 作兄弟节点，与字段列同一左边缘）：
                  challenge/queue=组件占位符提示；reject=纯拦截页提示；未配页/管理链接提示。 -->
-            <div v-if="editorPolicyType === 'stage2' && ccEffectiveActionValue !== 'reject'" class="info-note-bar cc-step-note"><span class="info-note-desc">
+            <div v-if="editorPolicyType === 'stage2' && ccEffectiveActionValue !== 'reject'" class="info-note-bar"><span class="info-note-desc">
               {{ t(ccEffectiveActionValue === 'queue' ? 'app.security.policies.human.queuePageTip' : 'app.security.policies.human.challengePageTip') }} <code class="placeholder-code" v-text="challengePagePlaceholder" />
             </span></div>
-            <div v-if="editorPolicyType === 'stage2' && ccEffectiveActionValue === 'reject'" class="info-note-bar cc-step-note"><span class="info-note-desc">
+            <div v-if="editorPolicyType === 'stage2' && ccEffectiveActionValue === 'reject'" class="info-note-bar"><span class="info-note-desc">
               {{ t('app.security.policies.human.rejectPageTip') }}
             </span></div>
-            <div v-if="!challengePageMissingWidget && form.block_page_id === 0" class="info-note-bar cc-step-note"><span class="info-note-desc">{{ t('app.security.policies.bp.noPageTipDefault') }}</span></div>
-            <div v-if="!challengePageMissingWidget && form.block_page_id > 0" class="info-note-bar cc-step-note"><span class="info-note-desc">{{ t('app.security.policies.bp.manageTip') }}<AccessibleLink type="primary" @click="goToBlockPagesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></span></div>
+            <div v-if="!challengePageMissingWidget && form.block_page_id === 0" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.bp.noPageTipDefault') }}</span></div>
+            <div v-if="!challengePageMissingWidget && form.block_page_id > 0" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.bp.manageTip') }}<AccessibleLink type="primary" @click="goToBlockPagesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></span></div>
 
             <!-- 阶段 2 状态码/响应方式由处置动作语义决定（ challenge/queue=200、
                  reject=429；响应自动匹配浏览器 HTML/API JSON），不提供选择器——
                  只读说明解释为何无状态码/响应项（用户裁定补文案）。 -->
-            <div v-if="editorPolicyType === 'stage2'" class="info-note-bar cc-step-note"><span class="info-note-desc">{{ t('app.security.policies.human.ccStatusResponseNote') }}</span></div>
+            <div v-if="editorPolicyType === 'stage2'" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.human.ccStatusResponseNote') }}</span></div>
 
 
             <el-form-item v-if="editorPolicyType !== 'stage2'" :label="t('app.security.policies.bp.statusLabel')">
@@ -969,7 +981,7 @@
     </el-dialog>
 
     <!-- 关联规则选择器（分区标题 + 可滚动规则清单 → 分栏表单 760 档） -->
-    <el-dialog v-model="rulePickerVisible" class="dialog-body-inset dlg-form" width="min(760px, 94vw)" append-to-body>
+    <el-dialog v-model="rulePickerVisible" class="dlg-form" width="min(760px, 94vw)" append-to-body>
       <template #header>
         <DialogHeader :icon="Connection" :title="t('app.security.policies.picker.title')" />
       </template>
@@ -1048,7 +1060,7 @@
     </el-dialog>
 
     <!-- 提取为名单：紧凑表单（4 个字段，无多行/表格）→ 520 档 -->
-    <el-dialog v-model="extractDialogVisible" class="dialog-body-inset dlg-form" width="min(520px, 94vw)" append-to-body :close-on-click-modal="false" :close-on-press-escape="!extracting" :show-close="!extracting">
+    <el-dialog v-model="extractDialogVisible" class="dlg-form" width="min(520px, 94vw)" append-to-body :close-on-click-modal="false" :close-on-press-escape="!extracting" :show-close="!extracting">
       <template #header>
         <DialogHeader :icon="Document" :title="t('app.security.policies.extract.title')" :subtitle="t('app.security.policies.extract.subtitle')" />
       </template>
@@ -1090,7 +1102,7 @@
          用途/策略内容/引用列表）+ 行尾实时状态标签；结果态同构复用行布局。 -->
     <el-dialog
       v-model="defaultsVisible"
-      class="dialog-body-inset dlg-form"
+      class="dlg-form"
       width="min(760px, 94vw)"
       :close-on-click-modal="false"
       :close-on-press-escape="!defaultsRunning"
@@ -4123,9 +4135,9 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 /* 表单项内警示条撑满控件列（flex 子项缺省收缩贴内容）；盒模型走全局
    info-note-bar 规范（padding 8px 12px），此处仅布局不碰样式 */
 .form-item-note-bar { width: 100%; }
-/* CC/拦截页步信息说明：移出 form-item 作兄弟节点，水平内缩 20px 与顶部
-   stage-projection-bar 同宽对齐（用户裁定：描述宽度不超投影条，语言无关）。 */
-.cc-step-note { margin-left: 20px; margin-right: 20px; }
+/* CC/拦截页步信息说明：移出 form-item 作兄弟节点后与字段列同一左边缘（正文留白
+   24 已由「弹框三段式」提供）。旧 .cc-step-note 再内缩 20px 的写法与投影条 / 字段
+   列都错开（2026-11-26 用户实测「CC 防护步骤仍然乱」的错位来源），已删除。 */
 /* 标签行高 32px、small 按钮 24px——按钮下移 4px 使两者中线重合(垂直居中) */
 .exclusion-empty > .el-button { margin-top: 4px; }
 .exclusion-empty-tip { flex: 1; min-width: 0; font-size: 12px; color: #9ca3af; line-height: 1.5; }

@@ -86,7 +86,7 @@
     </el-card>
 
     <!-- 拦截页编辑：表单 + 内容编辑器（复合编辑 → 960 档；顶边全局 6vh） -->
-    <el-dialog v-model="dialogVisible" width="min(960px, 94vw)" class="dialog-body-inset block-page-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
+    <el-dialog v-model="dialogVisible" width="min(960px, 94vw)" class="block-page-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
       <template #header>
         <DialogHeader :icon="Document" :title="dialogTitle" tone="warning"
           :subtitle="t('app.security.blockPages.dialog.subtitle')" />
@@ -146,7 +146,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="previewVisible" width="min(960px, 94vw)" @close="previewContent = ''" class="dialog-body-inset dlg-form">
+    <el-dialog v-model="previewVisible" width="min(960px, 94vw)" @close="previewContent = ''" class="dlg-form">
       <template #header>
         <DialogHeader :icon="Document" :title="t('app.security.blockPages.preview.title')" :subtitle="t('app.security.blockPages.preview.subtitle')" />
       </template>

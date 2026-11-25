@@ -136,7 +136,7 @@
       width="min(760px, 94vw)"
       :close-on-click-modal="false"
       :before-close="beforeConfigDialogClose"
-      class="dialog-body-inset dns-config-dialog dlg-form"
+      class="dns-config-dialog dlg-form"
     >
       <template #header>
         <DialogHeader :icon="Connection" :title="editingId ? t('app.settings.freeCerts.dns.editTitle') : t('app.settings.freeCerts.dns.addTitle')" tone="success"
@@ -193,7 +193,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="caDialogVisible" width="min(760px, 94vw)" :close-on-click-modal="false" :before-close="beforeCADialogClose" class="dialog-body-inset ca-config-dialog dlg-form">
+    <el-dialog v-model="caDialogVisible" width="min(760px, 94vw)" :close-on-click-modal="false" :before-close="beforeCADialogClose" class="ca-config-dialog dlg-form">
       <template #header>
         <DialogHeader :icon="Postcard" :title="t('app.settings.freeCerts.ca.editTitle')" :subtitle="t('app.settings.freeCerts.ca.editSubtitle')" tone="warning" />
       </template>
@@ -243,7 +243,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="dnsVerifyVisible" width="min(520px, 94vw)" class="dialog-body-inset dlg-form" :close-on-click-modal="false" @closed="onDnsVerifyClosed">
+    <el-dialog v-model="dnsVerifyVisible" width="min(520px, 94vw)" class="dlg-form" :close-on-click-modal="false" @closed="onDnsVerifyClosed">
       <template #header>
         <DialogHeader :icon="Connection" :title="t('app.settings.freeCerts.dns.verifyCredentialsBtn')" :subtitle="dnsVerifySubtitle" tone="warning" />
       </template>

@@ -347,7 +347,7 @@
          仅数据源不同。机器人格式协议固定（仅高亮/预览样式）；rule 模式 webhook/邮件格式由内容决定；
          daily 模式 webhook/email 格式可选。 -->
     <!-- 宽度 960 = §26-1「复合编辑」档（代码编辑器 + 预览区 + 分区标题）；顶边由全局 6vh 决定 -->
-    <el-dialog v-model="tplDialogVisible" append-to-body class="dialog-body-inset rule-edit-dialog dlg-form" width="min(960px, 94vw)">
+    <el-dialog v-model="tplDialogVisible" append-to-body class="rule-edit-dialog dlg-form" width="min(960px, 94vw)">
       <template #header>
         <DialogHeader :icon="Bell" :title="t('app.notification.rules.editTemplateTitle')" :subtitle="tplMode === 'rule' ? (tplEditingRule?.title || '') : (tplActiveChannel?.name || '')" tone="primary" />
       </template>

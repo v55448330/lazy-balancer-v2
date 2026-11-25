@@ -1,7 +1,7 @@
 <template>
   <el-dialog
     :model-value="modelValue"
-    class="dialog-body-inset dlg-form"
+    class="dlg-form"
     @update:model-value="emit('update:modelValue', $event)"
     width="min(960px, 94vw)"
     append-to-body

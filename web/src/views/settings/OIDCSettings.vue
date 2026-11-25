@@ -1,7 +1,7 @@
 <template>
   <!-- v2.3.0 OIDC 认证集成:受控弹框(入口在用户列表卡头) -->
   <el-dialog :model-value="modelValue" width="min(760px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving"
-    destroy-on-close append-to-body class="dialog-body-inset oidc-dialog dlg-form" @update:model-value="emit('update:modelValue', $event)">
+    destroy-on-close append-to-body class="oidc-dialog dlg-form" @update:model-value="emit('update:modelValue', $event)">
     <template #header>
       <DialogHeader :icon="Connection" :title="t('app.settings.oidc.title')"
         :subtitle="loadFailed ? t('app.settings.oidc.subtitleLoadFailed') : configured ? (enabled ? t('app.settings.oidc.subtitleEnabled') : t('app.settings.oidc.subtitleDisabled')) : t('app.settings.oidc.subtitleUnconfigured')" />

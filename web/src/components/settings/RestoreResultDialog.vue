@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="visible"
     width="min(640px, 94vw)"
-    class="restore-result-dialog dialog-body-inset"
+    class="restore-result-dialog"
     :close-on-click-modal="false"
     :show-close="false"
     align-center

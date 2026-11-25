@@ -325,7 +325,7 @@
 
     <!-- 自动封禁配置弹框：七项配置（六项基础 + 累犯升级）
          + 口径/窗口变更重置提示 -->
-    <el-dialog v-model="autobanDialogVisible" width="min(760px, 94vw)" append-to-body class="autoban-config-dialog dialog-body-inset dlg-form" :close-on-click-modal="false" :close-on-press-escape="!autobanSaving" :show-close="!autobanSaving">
+    <el-dialog v-model="autobanDialogVisible" width="min(760px, 94vw)" append-to-body class="autoban-config-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!autobanSaving" :show-close="!autobanSaving">
       <template #header>
         <!-- 喂入门=四维统计口径（2026-11-13 多选裁定）：WAF 命中按 blocked/logged
              计数（CRS 与自定义两族，阶段门 autobanStage3Eligible，已验证爬虫豁免
@@ -443,7 +443,7 @@
          双 tab——「正在发生的封禁」与「历史前科记账」正交视图）。
          tab1 当前封禁：名单条目全功能（搜索/来源/剩余时长/解封/分页）；
          tab2 累犯前科：RecidivismTable 共享组件（总览下钻同款）。 -->
-    <el-dialog v-model="banConsoleVisible" width="min(1200px, 94vw)" append-to-body class="ban-console-dialog dialog-body-inset dlg-form" :close-on-click-modal="false">
+    <el-dialog v-model="banConsoleVisible" width="min(1200px, 94vw)" append-to-body class="ban-console-dialog dlg-form" :close-on-click-modal="false">
       <template #header>
         <DialogHeader :icon="Lock" :title="t('app.security.events.banConsoleTitle')" :subtitle="t('app.security.events.banConsoleSubtitle')" />
       </template>
@@ -504,7 +504,7 @@
          信息行而非头行。请求体按契约前缀解析：base64-truncated: →
          base64: → 明文；明文尾部 \n...[TRUNCATED] 标记转为截断横幅；atob 解码失败
          展示原始内容 + 错误说明。宽度/顶距与 crs-event-dialog 一致。 -->
-    <el-dialog v-model="ctxDialogVisible" width="min(760px, 94vw)" append-to-body class="ctx-event-dialog dialog-body-inset dlg-form">
+    <el-dialog v-model="ctxDialogVisible" width="min(760px, 94vw)" append-to-body class="ctx-event-dialog dlg-form">
       <template #header>
         <DialogHeader :icon="Document" :title="t('app.security.events.ctxTitle')"
           :subtitle="ctxSubtitle" />
@@ -1581,8 +1581,9 @@ const refreshPage = (): void => {
 /* 弹框体限高走全局单源（DESIGN_SPEC §26-2）：三个弹框不再各自写 100vh/90vh 公式；
    请求上下文弹框的正文内部滚动由 .ctx-body-pre（320px）承担。 */
 .autoban-config-dialog .info-note-bar { margin-top: 6px; padding: 6px 10px; }
-/* 请求上下文弹框正文 20px 水平留白走全局 .dialog-body-inset（2026-09-25 用户裁定；
-   append-to-body teleport 场景 scoped :deep 不可靠，故类挂弹框、规则在 main.css） */
+/* 请求上下文弹框正文留白由全局三段式统一提供（main.css「弹框三段式」，钉在
+   .el-dialog__body 部件上）——append-to-body teleport 场景 scoped :deep 不可靠，
+   故一律不在组件内写正文 padding（守卫 tests/dialogFormRhythm.spec.ts R6）。 */
 
 /* 触发规则筛选下拉：头部「全选」复选框整行可点（EP 自定义头部官方用法同款排布）；
    padding-left 20px 与选项行（EP 默认 20px）左对齐——默认 header-padding 10px 会

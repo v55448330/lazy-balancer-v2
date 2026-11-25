@@ -416,7 +416,7 @@
 
 
     <!-- 宽度 960 = §26-1「复合编辑」档（向导步骤条 + 上游表格 + 预览）；顶边由全局 6vh 决定 -->
-    <el-dialog v-model="wizardVisible" class="dialog-body-inset dlg-form" width="min(960px, 94vw)" :close-on-click-modal="false" :before-close="beforeWizardClose" @close="resetWizard" @open="wizardDraft.open" @opened="wizardDraft.settle">
+    <el-dialog v-model="wizardVisible" class="dlg-form" width="min(960px, 94vw)" :close-on-click-modal="false" :before-close="beforeWizardClose" @close="resetWizard" @open="wizardDraft.open" @opened="wizardDraft.settle">
       <template #header>
         <DialogHeader :icon="Connection" :title="editingRule ? t('common.app.rules.wizard.editRule') : (isCopyMode ? t('common.app.rules.wizard.copyRule') : t('common.app.rules.wizard.newRule'))"
           :subtitle="t('common.app.rules.list.pageSubtitle')" />
@@ -1134,7 +1134,7 @@
 
     <!-- View Config Dialog -->
     <!-- 查看配置：含表格 + 代码块（复合编辑）→ 960 档；顶边全局 6vh -->
-    <el-dialog v-model="configDialogVisible" width="min(960px, 94vw)" :close-on-click-modal="true" @close="onConfigDialogClosed" class="dialog-body-inset dlg-form">
+    <el-dialog v-model="configDialogVisible" width="min(960px, 94vw)" :close-on-click-modal="true" @close="onConfigDialogClosed" class="dlg-form">
       <template #header>
         <DialogHeader :icon="Document" :title="t('common.app.rules.cfg.caddyConfig')"
           :subtitle="t('common.app.rules.cfg.previewHint')" />
@@ -1254,7 +1254,7 @@
       destroy-on-close
       @opened="onRuleLogDialogOpened"
       @close="onRuleLogDialogClosed"
-     class="dialog-body-inset dlg-form">
+     class="dlg-form">
       <template #header>
         <DialogHeader :icon="Tickets" :title="t('common.app.rules.cfg.accessLogDialogTitle', { ruleName: ruleLogRuleName })" :subtitle="t('common.app.rules.list.accessLogTitle')" />
       </template>
@@ -1332,7 +1332,7 @@
     </el-dialog>
 
     <!-- NTLM 开关确认（参照更新迁移预演范式）：开启=接管清单确认；关闭=恢复默认告知 -->
-    <el-dialog v-model="ntlmConfirmVisible" class="dialog-body-inset dlg-form" width="min(520px, 94vw)" :close-on-click-modal="false">
+    <el-dialog v-model="ntlmConfirmVisible" class="dlg-form" width="min(520px, 94vw)" :close-on-click-modal="false">
       <template #header>
         <DialogHeader :icon="ntlmConfirmMode === 'on' ? WarningFilled : CircleCheckFilled"
           :title="ntlmConfirmMode === 'on' ? t('common.app.rules.wizard.ntlmEnableConfirmTitle') : t('common.app.rules.wizard.ntlmOffNote')"
@@ -1365,7 +1365,7 @@
       </template>
     </el-dialog>
     <!-- 认证网关开关确认（NTLM 同款范式）：开启=行为披露；关闭=确认 -->
-    <el-dialog v-model="faConfirmVisible" class="dialog-body-inset dlg-form" width="min(520px, 94vw)" :close-on-click-modal="false">
+    <el-dialog v-model="faConfirmVisible" class="dlg-form" width="min(520px, 94vw)" :close-on-click-modal="false">
       <template #header>
         <DialogHeader :icon="faConfirmMode === 'on' ? WarningFilled : CircleCheckFilled"
           :title="faConfirmMode === 'on' ? t('common.app.rules.wizard.faEnableConfirmTitle') : t('common.app.rules.wizard.faOffConfirmTitle')"

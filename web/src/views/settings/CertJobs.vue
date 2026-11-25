@@ -141,7 +141,7 @@
   <el-dialog
     v-model="logDialogVisible"
     width="min(960px, 94vw)"
-    class="dialog-body-inset cert-log-dialog dlg-form"
+    class="cert-log-dialog dlg-form"
     destroy-on-close
     @opened="onLogDialogOpened"
     @closed="onLogDialogClosed"

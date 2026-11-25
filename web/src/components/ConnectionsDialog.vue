@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="visible"
     width="min(1200px, 94vw)"
-    class="connections-dialog dialog-body-inset dlg-form"
+    class="connections-dialog dlg-form"
     align-center
     :close-on-click-modal="false"
     @update:model-value="() => emit('close')"

@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code, cssDeclarations, section, source } from './_helpers.ts'
+import { code, cssDeclarations, section } from './_helpers.ts'
 import { i18n } from '../src/i18n/index.ts'
 import { buildStageModel, type SecurityStagePolicy, type SecurityStageBinding } from '../src/utils/securityStages.ts'
 import { autobanScopeLabel } from '../src/utils/autobanStatus.ts'
@@ -17,19 +17,29 @@ const dialogFile = 'src/components/events/TriggerDetailDialog.vue'
 const eventsFile = 'src/views/security/SecurityEvents.vue'
 const overviewFile = 'src/views/security/SecurityOverview.vue'
 
-// ── 弹框正文留白标记类（dialog-body-inset）─────────────────────
-// 消费方遍布全系统（含 append-to-body teleport 弹框，scoped :deep 不可靠），
-// 正文留白必须由全局 main.css 的显式规则承载；「零 padding」的旧注释描述
-// 不得与真实声明并存。
-test('dialog-body-inset：全局显式规则与三段式正文留白同值（20px）', () => {
+// ── 弹框三段留白（2026-11-26 二次修订：钉在 Element 部件上，不依赖组件类名）──
+// 用户实测「编辑消息模板」语言行贴头暴露的分层错误：留白曾挂在 .dlg-form 类上，
+// 未挂类的自定义布局弹框全部裸奔。现在三段 padding 由 main.css 直接钉在
+// .el-dialog__header / __body / __footer 部件上，任何弹框都拿到同一套留白。
+test('弹框三段留白钉在 Element 部件上：header 20/24/16、body 0/24/8、footer 8/24/16', () => {
   const css = code('src/styles/main.css')
-  const inset = cssDeclarations(css, '.dialog-body-inset .el-dialog__body')
-  assert.equal(inset.get('padding'), '20px', '标记类必须有全局定义（消费方 13 文件，零定义=死类）')
-  const globalBody = cssDeclarations(css, '.el-dialog .el-dialog__body')
-  assert.equal(globalBody.get('padding'), '20px', '全局三段式正文留白保持 20px')
-  assert.equal(inset.get('padding'), globalBody.get('padding'), '两处留白必须同值（单一视觉语言）')
-  // 旧注释宣称「dialog-body-inset 的零 padding」——与显式 20px 定义矛盾即红。
-  assert.doesNotMatch(source('src/styles/main.css'), /dialog-body-inset 的零 padding/, '零 padding 旧描述必须与定义同步')
+  assert.equal(
+    cssDeclarations(css, ':is(.el-dialog__header, .el-drawer__header)').get('padding'),
+    'var(--dlg-title-pad-y) var(--dlg-inset) var(--dlg-gap)',
+    '标题区留白必须由全局部件规则提供（token 三段式）',
+  )
+  assert.equal(
+    cssDeclarations(css, '.el-dialog__body').get('padding'),
+    '0 var(--dlg-inset) var(--dlg-body-pad-bottom)',
+    '正文留白必须由全局部件规则提供',
+  )
+  assert.equal(
+    cssDeclarations(css, '.el-dialog__footer').get('padding'),
+    'var(--dlg-body-pad-bottom) var(--dlg-inset) var(--dlg-footer-pad-y)',
+    '页脚留白必须由全局部件规则提供',
+  )
+  // 旧的组件级留白标记类已废止：留白不再依赖任何类名（否则漏挂即裸奔）。
+  assert.doesNotMatch(css, /\.dialog-body-inset\s+\.el-dialog__body/, '.dialog-body-inset 留白规则已废止')
 })
 
 // ── 事件详情 human 分支：CC 新动作四行投影 ─────────────────────

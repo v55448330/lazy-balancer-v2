@@ -1,7 +1,7 @@
 <template>
   <el-dialog
     :model-value="modelValue"
-    class="dialog-body-inset dlg-form"
+    class="dlg-form"
     width="min(760px, 94vw)"
     :close-on-click-modal="false"
     :close-on-press-escape="!saving"

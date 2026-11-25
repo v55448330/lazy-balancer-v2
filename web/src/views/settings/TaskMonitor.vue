@@ -271,7 +271,7 @@
 
     <!-- 任务详情 -->
     <!-- 同类弹框均 min(…,94vw)——固定 720px 在窄屏横向溢出。 -->
-    <el-dialog v-model="detailVisible" width="min(960px, 94vw)" class="dialog-body-inset dlg-form">
+    <el-dialog v-model="detailVisible" width="min(960px, 94vw)" class="dlg-form">
       <template #header>
         <DialogHeader
           :icon="detailIcon" :title="detailTask ? taskDisplayName(detailTask) : ''"
@@ -345,7 +345,7 @@
     </el-dialog>
 
     <!-- 任务日志弹框（与证书日志同款：暗色终端流） -->
-    <el-dialog v-model="logsVisible" width="min(960px, 94vw)" destroy-on-close @closed="closeLogs" class="dialog-body-inset dlg-form">
+    <el-dialog v-model="logsVisible" width="min(960px, 94vw)" destroy-on-close @closed="closeLogs" class="dlg-form">
       <template #header>
         <DialogHeader :icon="Timer" :title="t('app.settings.taskMonitor.logDialogTitle', { name: logsTask ? taskDisplayName(logsTask) : '' })" :subtitle="t('app.settings.taskMonitor.log.subtitle')" />
       </template>

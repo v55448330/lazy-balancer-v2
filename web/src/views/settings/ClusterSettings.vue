@@ -89,7 +89,7 @@
       @save="updateNodeConfig"
     />
 
-    <el-dialog v-model="tokenDialogVisible" width="min(520px, 94vw)" :close-on-click-modal="false" :before-close="closeTokenDialog" @closed="registerToken = null" class="dialog-body-inset register-token-dialog dlg-form">
+    <el-dialog v-model="tokenDialogVisible" width="min(520px, 94vw)" :close-on-click-modal="false" :before-close="closeTokenDialog" @closed="registerToken = null" class="register-token-dialog dlg-form">
       <template #header>
         <DialogHeader :icon="Key" :title="t('app.settings.cluster.token.title')" :subtitle="t('app.settings.cluster.token.subtitle')" tone="warning" />
       </template>
@@ -103,7 +103,7 @@
       <template #footer><el-button type="primary" @click="tokenDialogVisible = false">{{ t('app.settings.cluster.token.savedBtn') }}</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="serviceControlDialogVisible" class="service-control-dialog dialog-body-inset dlg-form" width="min(640px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!serviceControlLoading" :show-close="!serviceControlLoading">
+    <el-dialog v-model="serviceControlDialogVisible" class="service-control-dialog dlg-form" width="min(640px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!serviceControlLoading" :show-close="!serviceControlLoading">
       <template #header>
         <div class="service-control-header">
           <DialogHeader

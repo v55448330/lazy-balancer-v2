@@ -56,7 +56,7 @@ test('秒级刷新主时钟不得标 role=status（读屏每秒播报）', () =>
 test('安全策略三个弹框：正文不再自写限高公式，统一走全局单源', () => {
   const policies = code(POLICIES)
   const dialog = openTagWith(policies, 'el-dialog', /v-model="viewPolicyVisible"/)
-  assert.match(dialog, /class="[^"]*\bdialog-body-inset\b/, '弹框必须显式标记 dialog-body-inset（正文留白单源）')
+  assert.match(dialog, /class="[^"]*\bdlg-form\b/, '只读弹框必须挂 dlg-form（表单行/标签/说明语义）')
   // 2026-11-25 §26-2 裁定：弹框体限高只允许全局 .el-dialog .el-dialog__body 一处，
   // 组件自写的 100vh − 300px 一类公式一律删除——否则同一弹框出现两条滚动区。
   for (const selector of ['.view-policy-body', '.wizard-content', '.defaults-dialog-body']) {

@@ -137,15 +137,21 @@ body {
 }
 
 /* ===== 弹框表单基座（DESIGN_SPEC §26 修订版，2026-11-26；全站单源） =====
- * 只有一套基座：弹框根挂 .dlg-form，内部留白 / 行距 / 标签宽 / 说明形态全部由此
- * 约束，弹框内禁止自写间距（守卫 tests/dialogFormRhythm.spec.ts）。
- *   三段式：标题区 20/24，标题→正文 16，正文 24/底部 8，正文→页脚 16，
- *           页脚 16(上 8)/24，页脚按钮间距 12。
+ * 分层（2026-11-26 二次修订，用户实测「编辑消息模板」语言行贴头后确立）：
+ *   ① 三段留白钉在 Element 部件上（见下方「弹框三段式」）——任何弹框，不论是否
+ *      挂 .dlg-form、是否自带 tabs/编辑器/预览，留白一律一致，不存在「漏挂类就裸奔」；
+ *   ② .dlg-form / .page-form 只表达「表单行 / 标签 / 说明形态」语义（行距 12、分区
+ *      24、标题上距 20、标签 112|144、说明经 FormNote），不再承担内边距；
+ *   ③ 组件内禁止覆写 .el-dialog__header/__body/__footer 的 padding（守卫 R6），
+ *      只允许覆写内部子区域（代码编辑器滚动区等）并写理由注释。
+ * 守卫：tests/dialogFormRhythm.spec.ts。
+ *   三段式：标题区 20/24/16，标题→正文 16（标题区底留白），正文 0/24/8，
+ *           正文→页脚 16，页脚 8/24/16，页脚按钮间距 12。
  *   字段行：行距 12，分区间距 24，分区标题上间距 20，标签宽 112|144（右对齐 +
  *           右内边距 12），控件宽 短 160 / 中 320 / 长满宽。
- *   说明：行内右置为默认（控件右侧 margin-left 8、12px muted、单行省略 + title，
- *         禁止折行）；只有多句 / 含枚举 / 需列表的长说明才降级为分区级全宽虚线块
- *         （12px / 1.6、上下 8），置于分区标题下，每分区最多一条。
+ *   说明：行内右置为默认（控件右侧 margin-left 8、12px muted、最多 2 行折行，
+ *         全文仍在 title）；只有多句 / 含枚举 / 需列表的长说明才降级为分区级全宽
+ *         虚线块（12px / 1.55、上下 8），置于分区标题下，每分区最多一条。
  *   窄屏 <560：标签上置、控件满宽、行距 10。 */
 :root {
   --dlg-inset: 24px;             /* 标题 / 正文 / 页脚左右留白 */
@@ -166,52 +172,74 @@ body {
   --form-control-w-mid: 320px;   /* 选择 / 普通输入 */
 }
 
-/* 弹框三段式（选择器带 .el-dialog 前缀，压过 .dialog-body-inset 的 20px 口径）。 */
-.el-dialog.dlg-form .el-dialog__header {
+/* 弹框三段式：钉在 Element 部件上（不带 .dlg-form 前缀）——未挂类的自定义布局弹框
+ * （自带 tabs / 编辑器 / 预览）同样拿到同一套留白，不可能漏。组件内禁止再覆写这三段
+ * 的 padding（守卫 R6）；只允许覆写内部子区域的滚动/限高。 */
+:is(.el-dialog__header, .el-drawer__header) {
+  margin-right: 0;
   padding: var(--dlg-title-pad-y) var(--dlg-inset) var(--dlg-gap);
+  background: linear-gradient(135deg, rgb(59 130 246 / 7%), rgb(14 165 233 / 2%));
+  border-bottom: 1px solid var(--el-border-color-lighter, #e8edf3);
 }
-.el-dialog.dlg-form .el-dialog__headerbtn { top: var(--dlg-title-pad-y); right: var(--dlg-inset); }
-.el-dialog.dlg-form .el-dialog__body {
-  padding: 0 var(--dlg-inset) var(--dlg-body-pad-bottom);
-}
-.el-dialog.dlg-form .el-dialog__footer {
+/* 关闭按钮：EP 命中区 48×48、图标 16，图标居中 → 左右各有 16 的内建留白。
+ * 要让图标**视觉右边缘**落在 --dlg-inset（24px）上，按钮 right 必须取 24-16=8；
+ * 取 24 会把图标推到离边 41px，与标题左侧 24px 明显不对称（用户实测口径）。 */
+.el-dialog__headerbtn { top: var(--dlg-title-pad-y); right: calc(var(--dlg-inset) - 16px); }
+.el-dialog__body { padding: 0 var(--dlg-inset) var(--dlg-body-pad-bottom); }
+/* 正文首末子元素不留外部间距：留白只由三段式提供，首行不因子元素 margin 变高/贴头。 */
+.el-dialog__body > :first-child { margin-top: 0; }
+.el-dialog__body > :last-child { margin-bottom: 0; }
+.el-dialog__footer {
   padding: var(--dlg-body-pad-bottom) var(--dlg-inset) var(--dlg-footer-pad-y);
+  background: var(--el-fill-color-lighter, #fafbfc);
+  border-top: 1px solid var(--el-border-color-lighter, #edf0f4);
 }
-.el-dialog.dlg-form .el-dialog__footer .el-button + .el-button { margin-left: var(--dlg-btn-gap); }
+.el-dialog__footer .el-button + .el-button { margin-left: var(--dlg-btn-gap); }
 
-/* 字段行：行距只有 --form-row-gap；表单行不再自加左右内缩（正文已有 24）。 */
-.dlg-form .el-form-item { margin-bottom: var(--form-row-gap); padding: 0; }
-.dlg-form .el-form-item:last-child { margin-bottom: 0; }
-.dlg-form .el-form-item .el-form-item__label {
+/* 字段行：行距只有 --form-row-gap；表单行不再自加左右内缩（正文已有 24）。
+ * 同一套规则由弹框（.dlg-form）与页面卡片（.page-form）共用，页面级不留第二套口径。 */
+:is(.dlg-form, .page-form) .el-form-item { margin-bottom: var(--form-row-gap); padding: 0; }
+:is(.dlg-form, .page-form) .el-form-item:last-child { margin-bottom: 0; }
+:is(.dlg-form, .page-form) .el-form-item .el-form-item__label {
   font-size: 13px;
+  line-height: 1.25;          /* 折行标签行高收紧，纵向节奏不被打散 */
   padding-right: var(--form-label-pad);
-  justify-content: flex-end; /* 右对齐（全局 label 是 flex，text-align 不再生效） */
+  justify-content: flex-end;  /* 右对齐（全局 label 是 flex，text-align 不再生效） */
   text-align: right;
-  white-space: nowrap; /* 永不多行标签：放不下走文案精简 / 144 档 / 上置（§26-5） */
+  /* 英文标签允许折行（最多 2 行，守卫 R7 CDP 实测；超过 2 行改整框标签上置），
+     长单词可断开——不再靠压缩文案或 nowrap+省略号掩盖。 */
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 /* 分区标题：上间距 20、与首行控件间距 8；首个子项不留上间距。
    选择器比 DialogSectionHeader 的 scoped 规则多一级，源序无关。 */
-.dlg-form .step-content .dsh-head { margin: var(--form-section-title-gap) 0 var(--form-note-gap); }
-.dlg-form .step-content > .dsh-head:first-child,
-.dlg-form .step-content .el-form > .dsh-head:first-child { margin-top: 0; }
+:is(.dlg-form, .page-form) :is(.step-content, .form-section) .dsh-head {
+  margin: var(--form-section-title-gap) 0 var(--form-note-gap);
+}
+:is(.dlg-form, .page-form) :is(.step-content, .form-section) > .dsh-head:first-child,
+:is(.dlg-form, .page-form) :is(.step-content, .form-section) .el-form > .dsh-head:first-child { margin-top: 0; }
 
-/* 行内说明（默认形态）：控件右侧 8px、12px muted、单行、超宽省略，全文在 title。 */
+/* 行内说明（默认形态）：控件右侧 8px、12px muted、最多 2 行折行，全文在 title。
+ * 不折行成「控件下方说明行」——2 行仍与控件同行右置；再长就降级为分区级说明块。 */
 .form-hint-inline {
   flex: 0 1 auto;
-  min-width: 0;
+  /* 最少 3 个字符宽：同排控件多时不被挤成一条竖排（1 字/行的观感事故）。
+     需要更长的说明请降级为分区级说明块，而不是让行内说明硬挤。 */
+  min-width: 3em;
   margin-left: var(--form-note-gap);
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 1.35;
   color: var(--text-muted, #9ca3af);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 .form-hint-inline.is-warning { color: var(--el-color-warning, #e6a23c); }
 .form-hint-inline.is-error { color: var(--el-color-danger, #f56c6c); }
-/* 带行内说明的行恒为单行：说明省略，不折行成「控件下方说明行」。 */
-.dlg-form .el-form-item__content:has(> .form-hint-inline) { flex-wrap: nowrap; }
+/* 带行内说明的行：控件与说明同行（说明内部折行由自身决定，不外扩成独立行）。 */
+:is(.dlg-form, .page-form) .el-form-item__content:has(> .form-hint-inline) { flex-wrap: nowrap; align-items: baseline; }
 
 /* 分区级长说明块：全宽虚线块，12px / 1.6，上下 8。 */
 .form-note-block {
@@ -230,22 +258,22 @@ body {
 .form-note-block .el-link { font-size: inherit; vertical-align: baseline; }
 
 /* 窄屏 <560：标签上置、控件满宽、行距 10（容器宽度的实际代理=视口）。
- * 行内说明在窄屏没有横向余量，随控件换到下一行且独占整行（仅窄屏生效；宽屏仍恒单行）。 */
+ * 行内说明在窄屏没有横向余量，随控件换到下一行且独占整行（仅窄屏生效；宽屏同行右置）。 */
 @media (max-width: 560px) {
-  .dlg-form .el-form-item { display: block; margin-bottom: var(--form-row-gap-narrow); }
-  .dlg-form .el-form-item .el-form-item__label {
+  :is(.dlg-form, .page-form) .el-form-item { display: block; margin-bottom: var(--form-row-gap-narrow); }
+  :is(.dlg-form, .page-form) .el-form-item .el-form-item__label {
     width: auto !important;
     justify-content: flex-start;
     margin-bottom: var(--form-note-gap);
   }
-  .dlg-form .el-form-item__content,
-  /* 与宽屏的「恒单行」规则同级同源（:has 参与特异性），窄屏才允许换行 */
-  .dlg-form .el-form-item__content:has(> .form-hint-inline) { margin-left: 0 !important; width: 100%; flex-wrap: wrap; }
+  :is(.dlg-form, .page-form) .el-form-item__content,
+  /* 与宽屏的「同行右置」规则同级同源（:has 参与特异性），窄屏才允许换行 */
+  :is(.dlg-form, .page-form) .el-form-item__content:has(> .form-hint-inline) { margin-left: 0 !important; width: 100%; flex-wrap: wrap; }
   /* 控件满宽：模板按内容给了 160/320 的内联宽，窄屏一律覆盖（唯一的 !important 例外）。 */
-  .dlg-form .el-form-item__content > :is(.el-input, .el-input-number, .el-select, .el-cascader) {
+  :is(.dlg-form, .page-form) .el-form-item__content > :is(.el-input, .el-input-number, .el-select, .el-cascader) {
     width: 100% !important;
   }
-  .dlg-form .el-form-item__content > .form-hint-inline {
+  :is(.dlg-form, .page-form) .el-form-item__content > .form-hint-inline {
     flex: 1 1 100%;
     margin-left: 0;
     margin-top: var(--form-note-gap);
@@ -351,19 +379,16 @@ body {
    共享组件）——原写在事件页 scoped 块，子组件内部类名不带父 scopeId 故不生效。 */
 .autoban-warn-bar { margin-top: 10px; }
 .info-note-sub { display: block; font-weight: 400; color: #6b7280; line-height: 1.55; }
-.info-note-bar--inset { margin-left: 20px; margin-right: 20px; }
 /* 连续 info-note-bar 相邻节奏（2026-10-03 用户裁定）：默认 12px，连续 bar
    间收紧到 8px（对齐 SecurityPolicies .stage-projection-bar 相邻节奏）。
    has 收窄前者底距——相邻 margin 塌陷
    取大，仅调后者的 margin-top 压不过前者 12px 底距。 */
 .info-note-bar:has(+ .info-note-bar) { margin-bottom: 8px; }
-/* 弹框正文水平留白：.dialog-body-inset 为显式标记类（定义见下方三段式规范），
-   与全局正文 padding 同值；append-to-body teleport 弹框的 scoped :deep 不可靠，
-   故类挂弹框、规则在全局。 */
+/* 弹框正文水平留白由「弹框三段式」钉在 .el-dialog__body 部件上（见上），组件内
+   不再写正文 padding——append-to-body teleport 弹框的 scoped :deep 本来也不可靠。 */
 
 /* ===== 弹框基础视觉（全系统单源） =====
- * 头部/正文/脚部三段式：与 IP 快捷弹框同一视觉语言。
- * 正文 20px 留白禁止内容贴标题分隔线（.dialog-body-inset 同值显式声明）。 */
+ * 头部/正文/脚部三段式：三段留白定义见上方「弹框三段式」，这里只放视觉常量。 */
 :root {
   --el-dialog-border-radius: 0;
   --el-popover-border-radius: 0;
@@ -520,19 +545,10 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   font-weight: 600;
 }
 
-.el-dialog__header,
-.el-drawer__header {
-  margin-right: 0;
-  padding: 20px;
-  background: linear-gradient(135deg, rgb(59 130 246 / 7%), rgb(14 165 233 / 2%));
-  border-bottom: 1px solid var(--el-border-color-lighter, #e8edf3);
-}
-.el-dialog__headerbtn { top: 20px; right: 20px; }
 /* 弹框体一律限高 + 内部滚动（DESIGN_SPEC §26-2）：页脚始终留在视口内。
- * 组件自写的 100vh − 300px / 90vh − 130px 一类公式一律删除；需要内部子区域
- * 各自滚动的弹框（日志终端等）在组件内覆写该子区域的 max-height。 */
+ * 三段留白（header/body/footer 的 padding）已在上方「弹框三段式」钉死，这里只补
+ * 限高与滚动；组件自写的 100vh − 300px / 90vh − 130px 一类公式一律删除。 */
 .el-dialog .el-dialog__body {
-  padding: 20px;
   scrollbar-gutter: stable;
   max-height: calc(100vh - 260px);
   overflow-y: auto;
@@ -544,20 +560,13 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
  *     见 AppLayout.vue `.layout-aside.is-overlay` / `.sidebar-backdrop`；
  *   - 页脚与侧栏底部用户区不设 z-index、不做固定/粘性定位，恒在遮罩之下。
  * 守卫：tests/layerStacking.spec.ts（本注释与号段约定都可被它证伪）。 */
-/* 正文留白标记类：与上方全局三段式正文 padding 同值（20px）的显式声明——
-   消费方挂此类表达「标准正文留白」语义；全局规则已覆盖全部弹框，本规则
-   不改变渲染，只保证标记类有定义、留白口径单点可查。 */
-.dialog-body-inset .el-dialog__body { padding: 20px; }
+/* 正文留白由上方「弹框三段式」统一提供，.dialog-body-inset 标记类已废止
+   （2026-11-26：留白不再依赖任何组件级类名，否则未挂类的弹框会裸奔）。 */
 /* 拦截页编辑弹框正文限高：弹框 append-to-body，scoped :deep 不穿透 teleport 落点
    （`[data-v] .el-dialog__body` 要求弹框根带父 scopeId）——规则挂全局生效。
    正文自身限高 + overflow:hidden，内容滚动由内部表单区（.block-page-form--scroll）
    承担，弹框整体不超出视口。 */
 .block-page-dialog .el-dialog__body { max-height: calc(96vh - 120px); overflow: hidden; }
-.el-dialog__footer {
-  padding: 14px 20px;
-  background: var(--el-fill-color-lighter, #fafbfc);
-  border-top: 1px solid var(--el-border-color-lighter, #edf0f4);
-}
 
 /* 正文容器直角白名单：只覆盖面板/卡片/代码框，保留 switch/tag/chip 等控件形状。 */
 .el-dialog .el-dialog__body :is(

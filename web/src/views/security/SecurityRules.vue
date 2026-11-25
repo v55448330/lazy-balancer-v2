@@ -267,7 +267,7 @@
     </el-card>
 
     <!-- 规则内容预览：代码高亮只读视图（复合编辑 → 960 档；顶边全局 6vh） -->
-    <el-dialog v-model="contentDialogVisible" width="min(960px, 94vw)" class="dialog-body-inset dlg-form">
+    <el-dialog v-model="contentDialogVisible" width="min(960px, 94vw)" class="dlg-form">
       <template #header>
         <DialogHeader :icon="Notebook" :title="t('common.app.views.secRules.ruleDialog.previewTitle')" :subtitle="currentFilename" />
       </template>
@@ -276,7 +276,7 @@
     </el-dialog>
 
     <!-- 自定义规则编辑：条件行 + 动作（复合编辑 → 960 档；顶边全局 6vh） -->
-    <el-dialog v-model="ruleDialogVisible" width="min(960px, 94vw)" class="dialog-body-inset custom-rule-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!savingRule" :show-close="!savingRule">
+    <el-dialog v-model="ruleDialogVisible" width="min(960px, 94vw)" class="custom-rule-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!savingRule" :show-close="!savingRule">
       <template #header>
         <DialogHeader :icon="Filter" :title="editingRuleId ? (isReadOnly ? t('common.app.views.secRules.ruleDialog.viewCustomRule') : t('common.app.views.secRules.ruleDialog.editCustomRule')) : t('common.app.views.secRules.ruleDialog.newCustomRule')"
           :subtitle="t('common.app.views.secRules.ruleDialog.subtitle')" tone="danger" />
@@ -405,7 +405,7 @@
     </el-dialog>
 
     <!-- IP 名单编辑：表单 + 条目表格（复合编辑 → 960 档；顶边全局 6vh） -->
-    <el-dialog v-model="ipListDialogVisible" width="min(960px, 94vw)" class="dialog-body-inset ip-list-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!savingIpList" :show-close="!savingIpList">
+    <el-dialog v-model="ipListDialogVisible" width="min(960px, 94vw)" class="ip-list-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!savingIpList" :show-close="!savingIpList">
       <template #header>
         <DialogHeader :icon="List" :title="editingIpListId ? (ipListDialogReadOnly ? t('common.app.views.secRules.ipDialog.viewIpList') : t('common.app.views.secRules.ipDialog.editIpList')) : t('common.app.views.secRules.ipDialog.newIpList')"
           :subtitle="t('common.app.views.secRules.ipDialog.subtitle')" />
@@ -526,7 +526,7 @@
     </el-dialog>
 
 <!-- 导入重复条目弹窗（点导入即判定，不写表不执行导入）：简易样式 -->
-<el-dialog v-model="importDuplicateVisible" :title="t('common.app.views.secRules.importDup.title')" width="min(960px, 94vw)" append-to-body :close-on-click-modal="false" class="dialog-body-inset dlg-form">
+<el-dialog v-model="importDuplicateVisible" :title="t('common.app.views.secRules.importDup.title')" width="min(960px, 94vw)" append-to-body :close-on-click-modal="false" class="dlg-form">
   <el-table :data="importDuplicates" size="small" max-height="300">
     <el-table-column :label="t('common.app.views.secRules.importDup.colLineNo')" width="70" align="center">
       <template #default="{ row }">{{ row.lineNo }}</template>
@@ -550,7 +550,7 @@
       destroy-on-close
       @opened="onUpdateDialogOpened"
       @closed="onUpdateDialogClosed"
-     class="dialog-body-inset dlg-form">
+     class="dlg-form">
       <template #header>
         <DialogHeader :icon="Lock" :title="t('common.app.views.secRules.updateDialogs.crsTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.crsSubtitle')" tone-class="lib-icon--crs" />
       </template>
@@ -585,7 +585,7 @@
       destroy-on-close
       @opened="onIP2RegionUpdateDialogOpened"
       @closed="onIP2RegionUpdateDialogClosed"
-     class="dialog-body-inset dlg-form">
+     class="dlg-form">
       <template #header>
         <DialogHeader :icon="Location" :title="t('common.app.views.secRules.updateDialogs.ipTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.ipSubtitle')" tone-class="lib-icon--ip" />
       </template>
@@ -655,7 +655,7 @@
       destroy-on-close
       @opened="onThreatUpdateDialogOpened"
       @closed="onThreatUpdateDialogClosed"
-     class="dialog-body-inset dlg-form">
+     class="dlg-form">
       <template #header>
         <DialogHeader :icon="Aim" :title="t('common.app.views.secRules.updateDialogs.threatTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.threatSubtitle')" tone-class="lib-icon--threat" />
       </template>
@@ -722,7 +722,7 @@
       destroy-on-close
       @opened="onCrawlerUpdateDialogOpened"
       @closed="onCrawlerUpdateDialogClosed"
-     class="dialog-body-inset dlg-form">
+     class="dlg-form">
       <template #header>
         <DialogHeader :icon="Link" :title="t('common.app.views.secRules.updateDialogs.crawlerTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.crawlerSubtitle')" tone-class="lib-icon--crawler" />
       </template>

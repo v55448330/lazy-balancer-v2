@@ -1,9 +1,9 @@
-// 弹框表单基座守卫（web/DESIGN_SPEC.md §26「弹框三段式 / 字段行 / 说明形态」，
-// 2026-11-26 修订：行内说明为默认形态，控件下方成行说明废止）。
+// 弹框表单基座守卫（web/DESIGN_SPEC.md §26「三段留白 / 字段行 / 说明形态」，
+// 2026-11-26 二次修订：留白钉在 Element 部件上；英文超长靠折行解决，不再压缩文案）。
 //
-// 覆盖对象：全站带 <el-dialog> 的 SFC（基座类 .dlg-form 的全部消费方）的弹框模板段
-// 与样式段，外加只在弹框内使用的说明片段组件。页面级（非弹框）的历史 form-tip-*
-// 不属本守卫：扫描面按「弹框段落」切分，页面段落不被当成弹框放过（见 dialogRegions）。
+// 覆盖对象：全站 SFC 的样式段（三段留白不得覆写）+ 带 <el-dialog> 的 SFC 的弹框模板段
+// + 声明折行口径的 main.css 单源规则。页面级表单（.page-form）与弹框共用同一套
+// 字段行 / 标签 / 说明口径，规则在 main.css 由 :is(.dlg-form, .page-form) 承载。
 //
 //   R1 旧写法：弹框内不得出现控件下方成行的说明（form-tip-line / form-tip-inline
 //      裸类），说明只能经 FormNote 渲染（行内默认，block 为分区级块）。
@@ -14,13 +14,17 @@
 //   R4 标签宽：弹框内 label-width 只允许 112px / 144px（不许 $flw 三档、不许 auto）。
 //   R5 颜色：弹框模板内联 style 与节奏选择器样式里不得硬编码 hex（必须走 var()，
 //      允许 var(--x, #hex) 形式的回退值）。
+//   R6 三段留白：任何 SFC 样式段不得给 .el-dialog__header/__body/__footer 写 padding
+//      （留白单源在 main.css，钉在 Element 部件上；要贴边的内容改成内部子元素覆写）。
+//   R7 折行口径：标签不得 nowrap / 省略号，行高 ≤1.3；行内说明不得 nowrap，行高
+//      ≤1.4；两者都允许任意长单词断开（overflow-wrap: anywhere）。
 //
 // 运行：cd web && npm test
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code, webFiles } from './_helpers.ts'
+import { code, cssDeclarations, webFiles } from './_helpers.ts'
 
 interface DialogTarget {
   path: string
@@ -292,6 +296,39 @@ test('R5 弹框内不硬编码 hex 色值（var 回退值除外）', () => {
   }
 })
 
+// —— R6：三段留白不得在组件内覆写 ———————————————————————————————
+// 留白单源 = main.css 的 :is(.el-dialog__header…) / .el-dialog__body / .el-dialog__footer
+// 三条规则（钉在 Element 部件上）。组件覆写一次，该弹框就与全站走形；用户实测
+// 「编辑消息模板」语言行贴头正是分层错误（留白曾挂在 .dlg-form 类上）的直接后果。
+// 例外形态是「覆写内部子区域」（代码编辑器滚动区、表格容器），那条选择器不含
+// __body/__header/__footer，本守卫不拦；真正需要整块贴边的内容应改为子元素承担。
+
+const DIALOG_PART = /el-dialog__(?:header|body|footer)\b/
+const PADDING_DECL = /(?:^|\s|;)(?:padding|padding-(?:top|right|bottom|left))\s*:/
+
+const partPaddingViolations = (css: string): string[] => {
+  const out: string[] = []
+  for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = rule[1]!.trim().split('\n').pop()!.trim()
+    if (!selector || !DIALOG_PART.test(selector)) continue
+    if (PADDING_DECL.test(rule[2]!)) out.push(`${selector} { ${rule[2]!.trim()} }`)
+  }
+  return out
+}
+
+// —— R7：折行口径（main.css 单源）————————————————————————————————
+// 英文长标签不再压缩文案：允许折行到 2 行（line-height 收紧），超过 2 行改标签上置。
+// 说明同理（2 行内同行右置，超过降级为分区说明块）。此处钉样式口径，行数由 CDP 实测
+// 复核（tests/dialogFormRhythm.spec.ts 覆盖的是「允许折行、行高收紧」这条前提）。
+
+const lineHeightOf = (decls: Map<string, string>): number => {
+  const raw = decls.get('line-height')
+  assert.ok(raw, 'line-height 必须显式声明（否则折行行高随 UA/继承漂移）')
+  const value = Number.parseFloat(raw!)
+  assert.ok(Number.isFinite(value) && value > 0, `line-height 无法解析: ${raw}`)
+  return value
+}
+
 // —— 判别自测：守卫本身不得空转（判据在此锚定，源码改动不会把守卫改空） ——
 
 test('判别自测：违规样本必须被抓到', () => {
@@ -307,6 +344,54 @@ test('判别自测：违规样本必须被抓到', () => {
   assert.deepEqual(labelWidthViolations('<el-form label-width="$flw(\'144px\')">'), ['label-width="$flw(\'144px\')"'])
   assert.deepEqual(labelWidthViolations('<el-form label-width="auto">'), ['label-width="auto"'])
   assert.deepEqual(labelWidthViolations('<el-form label-width="144px">'), [])
+  assert.deepEqual(partPaddingViolations('.x .el-dialog__body { padding: 0 16px }'), ['.x .el-dialog__body { padding: 0 16px }'])
+  assert.deepEqual(partPaddingViolations(':deep(.el-dialog__header) { padding-top: 8px }'), [':deep(.el-dialog__header) { padding-top: 8px }'])
+  assert.deepEqual(partPaddingViolations('.el-dialog__body { overflow: hidden }'), [])
+  assert.deepEqual(partPaddingViolations('.block-page-form--scroll { padding-right: 6px }'), [])
   assert.deepEqual(colorViolations('.dlg-form .x { color: #9ca3af }'), ['.dlg-form .x { color: #9ca3af }'])
   assert.deepEqual(colorViolations('.dlg-form .form-hint-inline { color: var(--text-muted, #9ca3af) }'), [])
+})
+
+// —— R6 / R7 用例 ————————————————————————————————————————————————
+
+test('R6 任何 SFC 样式段不得覆写弹框三段 padding（留白单源在 main.css）', () => {
+  const violations: string[] = []
+  for (const path of webFiles('src', ['.vue'])) {
+    for (const css of styleBlocks(path)) {
+      for (const hit of partPaddingViolations(css)) violations.push(`${path}: ${hit}`)
+    }
+  }
+  assert.deepEqual(violations, [], '弹框三段留白只能在 main.css 定义（组件覆写=该弹框与全站走形）')
+})
+
+test('R6 主源三条留白规则存在且用节奏 token（防止有人把单源也改回字面量）', () => {
+  const css = code('src/styles/main.css')
+  for (const [selector, expected] of [
+    [':is(.el-dialog__header, .el-drawer__header)', 'var(--dlg-title-pad-y) var(--dlg-inset) var(--dlg-gap)'],
+    ['.el-dialog__body', '0 var(--dlg-inset) var(--dlg-body-pad-bottom)'],
+    ['.el-dialog__footer', 'var(--dlg-body-pad-bottom) var(--dlg-inset) var(--dlg-footer-pad-y)'],
+  ] as const) {
+    assert.equal(cssDeclarations(css, selector).get('padding'), expected, `${selector} 留白必须走 token`)
+  }
+  // 正文首末子元素不留外部间距（首行贴头 / 末行多空白的另一种来源）
+  assert.equal(cssDeclarations(css, '.el-dialog__body > :first-child').get('margin-top'), '0')
+  assert.equal(cssDeclarations(css, '.el-dialog__body > :last-child').get('margin-bottom'), '0')
+})
+
+test('R7 标签与行内说明允许折行、行高收紧（不得 nowrap / 省略号）', () => {
+  const css = code('src/styles/main.css')
+  const label = cssDeclarations(css, ':is(.dlg-form, .page-form) .el-form-item .el-form-item__label')
+  assert.equal(label.get('white-space'), 'normal', '标签必须允许折行（英文超长不再压缩文案）')
+  assert.equal(label.get('overflow-wrap'), 'anywhere', '长单词必须可断开')
+  assert.ok(!/ellipsis|nowrap/.test(label.get('text-overflow') ?? ''), '标签不得省略号（会藏掉文案）')
+  assert.ok(lineHeightOf(label) <= 1.3, `标签行高必须 ≤1.3（实际 ${label.get('line-height')}）`)
+
+  const hint = cssDeclarations(css, '.form-hint-inline')
+  assert.equal(hint.get('white-space'), 'normal', '行内说明必须允许折行（最多 2 行）')
+  assert.equal(hint.get('overflow-wrap'), 'anywhere')
+  assert.ok(!/ellipsis/.test(hint.get('text-overflow') ?? ''), '行内说明不得省略号')
+  assert.ok(lineHeightOf(hint) <= 1.4, `说明行高必须 ≤1.4（实际 ${hint.get('line-height')}）`)
+
+  // 页面级表单与弹框共用同一套（不得只改弹框、页面留第二套口径）
+  assert.match(css, /:is\(\s*\.dlg-form,\s*\.page-form\s*\)\s*\.el-form-item\s*\{/, '字段行规则必须同时覆盖 .page-form')
 })

@@ -4,7 +4,7 @@
     width="min(640px, 94vw)"
     :close-on-click-modal="false"
     :before-close="beforeClose"
-    class="dialog-body-inset profile-dialog dlg-form"
+    class="profile-dialog dlg-form"
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
     @opened="handleOpen"
   >
@@ -62,6 +62,7 @@
       v-model="mfaCodeDialog"
       append-to-body
       width="min(520px, 94vw)"
+      class="dlg-form"
       :close-on-click-modal="false"
       :close-on-press-escape="!mfaSubmitting"
       :show-close="!mfaSubmitting"

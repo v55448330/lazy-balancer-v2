@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="modelValue"
     width="min(520px, 94vw)"
-    class="dialog-body-inset dlg-form"
+    class="dlg-form"
     append-to-body
     :close-on-click-modal="false"
     :show-close="step !== 2"

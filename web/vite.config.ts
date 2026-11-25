@@ -7,9 +7,11 @@ import { buildStampPlugin } from './build/buildStamp.ts'
 
 // 面板默认 admin_tls_enabled=0；仅开发机明确启用 HTTPS 时设置
 // VITE_DEV_BACKEND_HTTPS=1（secure:false 用于自签证书）。
+// 隔离实例验收（不改主实例）时用 VITE_DEV_BACKEND_PORT 把 /api 代理指到别的容器端口。
+const devBackendPort = process.env.VITE_DEV_BACKEND_PORT || '8000'
 const devBackendTarget = process.env.VITE_DEV_BACKEND_HTTPS === '1'
-  ? 'https://localhost:8000'
-  : 'http://localhost:8000'
+  ? `https://localhost:${devBackendPort}`
+  : `http://localhost:${devBackendPort}`
 
 export default defineConfig({
   plugins: [

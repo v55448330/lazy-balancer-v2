@@ -45,7 +45,7 @@
       :show-close="!loading"
       append-to-body
       destroy-on-close
-     class="dialog-body-inset dlg-form">
+     class="dlg-form">
       <template #header>
         <DialogHeader :icon="Connection" :title="t('common.app.views.cluster.registerDialogTitle')" :subtitle="t('common.app.views.cluster.registerDialogSubtitle')" tone="warning" />
       </template>

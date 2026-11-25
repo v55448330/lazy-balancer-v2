@@ -10,7 +10,7 @@
     </template>
 
     <!-- 英文标签最长 24 字符（Trusted proxy ...）→ 144 档（§26-6） -->
-    <el-form :model="settings" :label-width="$flw('144px')" class="caddy-form" :disabled="formFrozen">
+    <el-form :model="settings" label-width="144px" class="caddy-form page-form" :disabled="formFrozen">
       <DialogSectionHeader :title="t('app.settings.caddy.log.title')" />
       <el-form-item :label="t('app.settings.caddy.log.level')">
         <el-select v-model="settings.caddy_log_level" :disabled="formFrozen" style="width: 140px">
@@ -19,38 +19,38 @@
           <el-option label="warn" value="warn" />
           <el-option label="error" value="error" />
         </el-select>
-        <div class="form-tip-line">{{ t('app.settings.caddy.log.levelHint') }}</div>
+        <FormNote :text="t('app.settings.caddy.log.levelHint')" />
       </el-form-item>
       <el-form-item :label="t('app.settings.caddy.log.size')">
         <el-input-number v-model="settings.caddy_log_size_mb" :disabled="formFrozen" :min="100" :max="10240" controls-position="right" class="number-input" />
-        <span class="form-tip-inline tip-wrap">{{ t('app.settings.caddy.log.sizeHint') }}</span>
+        <FormNote :text="t('app.settings.caddy.log.sizeHint')" />
       </el-form-item>
       <el-form-item :label="t('app.settings.caddy.log.title')" for="caddy-log-view-static">
         <input type="text" id="caddy-log-view-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
         <el-button size="small" :icon="View" @click="openLogDialog">{{ t('app.settings.caddy.log.viewBtn') }}</el-button>
-        <div class="form-tip-line">{{ t('app.settings.caddy.log.viewDesc') }}</div>
+        <FormNote block><p>{{ t('app.settings.caddy.log.viewDesc') }}</p></FormNote>
       </el-form-item>
 
       <DialogSectionHeader :title="t('app.settings.caddy.timeout.title')" />
       <el-form-item :label="t('app.settings.caddy.timeout.bodySize')">
         <el-input-number v-model="settings.request_body_max_size_mb" :disabled="formFrozen" :min="1" :max="1024" controls-position="right" class="number-input" />
-        <div class="form-tip-line">{{ t('app.settings.caddy.timeout.bodySizeHint') }}</div>
+        <FormNote :text="t('app.settings.caddy.timeout.bodySizeHint')" />
       </el-form-item>
       <el-form-item :label="t('app.settings.caddy.timeout.read')">
         <el-input-number v-model="settings.http_read_timeout" :disabled="formFrozen" :min="1" controls-position="right" class="number-input" />
-        <div class="form-tip-line">{{ t('app.settings.caddy.timeout.readHint') }}</div>
+        <FormNote :text="t('app.settings.caddy.timeout.readHint')" />
       </el-form-item>
       <el-form-item :label="t('app.settings.caddy.timeout.write')">
         <el-input-number v-model="settings.http_write_timeout" :disabled="formFrozen" :min="1" controls-position="right" class="number-input" />
-        <div class="form-tip-line">{{ t('app.settings.caddy.timeout.writeHint') }}</div>
+        <FormNote :text="t('app.settings.caddy.timeout.writeHint')" />
       </el-form-item>
       <el-form-item :label="t('app.settings.caddy.timeout.idle')">
         <el-input-number v-model="settings.http_idle_timeout" :disabled="formFrozen" :min="1" controls-position="right" class="number-input" />
-        <div class="form-tip-line">{{ t('app.settings.caddy.timeout.idleHint') }}</div>
+        <FormNote :text="t('app.settings.caddy.timeout.idleHint')" />
       </el-form-item>
       <el-form-item :label="t('app.settings.caddy.timeout.upstreamKeepalive')">
         <el-input-number v-model="settings.upstream_keepalive_timeout" :disabled="formFrozen" :min="0" controls-position="right" class="number-input" />
-        <div class="form-tip-line">{{ t('app.settings.caddy.timeout.upstreamKeepaliveHint') }}</div>
+        <FormNote :text="t('app.settings.caddy.timeout.upstreamKeepaliveHint')" />
       </el-form-item>
 
       <DialogSectionHeader :title="t('app.settings.caddy.proxy.title')" />
@@ -59,14 +59,14 @@
       <DialogSectionHeader :title="t('app.settings.caddy.headers.title')" />
       <el-form-item label="Server Tokens">
         <el-switch v-model="settings.server_tokens_hidden" :disabled="formFrozen" :active-text="t('app.settings.caddy.on')" :inactive-text="t('app.settings.caddy.off')" />
-        <div class="form-tip-line">{{ t('app.settings.caddy.headers.hideServerHint') }}</div>
+        <FormNote :text="t('app.settings.caddy.headers.hideServerHint')" />
       </el-form-item>
 
       <DialogSectionHeader :title="t('app.settings.caddy.security.title')" />
       <el-form-item :label="t('app.settings.caddy.trust.title')">
         <div class="trusted-toggle">
           <el-switch v-model="settings.trusted_proxy_enabled" :disabled="formFrozen" :active-text="t('app.settings.caddy.on')" :inactive-text="t('app.settings.caddy.off')" />
-          <div class="form-tip-line">{{ t('app.settings.caddy.trust.desc') }}</div>
+          <FormNote block><p>{{ t('app.settings.caddy.trust.desc') }}</p></FormNote>
         </div>
       </el-form-item>
       <template v-if="settings.trusted_proxy_enabled">
@@ -91,8 +91,8 @@
               @click="openSaveListDialog"
             >{{ t('app.settings.caddy.trust.saveAsListBtn') }}</el-button>
           </div>
-          <div v-if="trustedRangesError" class="form-tip-line trusted-ranges-error">{{ trustedRangesError }}</div>
-          <div class="form-tip-line">{{ t('app.settings.caddy.trust.headersAcceptedHint') }}{{ trustedPresetRangesDoc }}</div>
+          <FormNote v-if="trustedRangesError" :text="trustedRangesError" tone="error" />
+          <FormNote block><p>{{ t('app.settings.caddy.trust.headersAcceptedHint') }}{{ trustedPresetRangesDoc }}</p></FormNote>
         </el-form-item>
         <div v-if="ipListsLoadError" class="info-note-bar">
           <span class="info-note-desc">{{ t('app.settings.caddy.trust.listLoadWarn') }}</span>
@@ -109,14 +109,14 @@
           >
             <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.settings.caddy.trust.listOptionLabel', { name: l.name, count: l.entry_count })" :value="l.id" />
           </el-select>
-          <div v-if="trustedTotalError" class="form-tip-line trusted-ranges-error">{{ trustedTotalError }}</div>
-          <div v-else-if="trustedTotalWarning" class="form-tip-line">{{ trustedTotalWarning }}</div>
-          <div v-if="trustedReferencedRangesError" class="form-tip-line trusted-ranges-error">{{ trustedReferencedRangesError }}</div>
+          <FormNote v-if="trustedTotalError" :text="trustedTotalError" tone="error" />
+          <FormNote v-else-if="trustedTotalWarning" :text="trustedTotalWarning" tone="warning" />
+          <FormNote v-if="trustedReferencedRangesError" :text="trustedReferencedRangesError" tone="error" />
           <div v-if="refListEntriesRetryIds.length" class="info-note-bar">
             <span class="info-note-desc">{{ t('app.settings.caddy.trust.refListLoadFailHint', { count: refListEntriesRetryIds.length }) }}</span>
             <el-button size="small" type="primary" plain @click="retryRefListEntries">{{ t('app.settings.caddy.trust.reloadEntriesBtn') }}</el-button>
           </div>
-          <div class="form-tip-line">{{ t('app.settings.caddy.trust.mergedEffectHint', { total: trustedRangesTotalCount, cap: TRUSTED_PROXY_MAX_TOTAL_ENTRIES }) }}</div>
+          <FormNote :text="t('app.settings.caddy.trust.mergedEffectHint', { total: trustedRangesTotalCount, cap: TRUSTED_PROXY_MAX_TOTAL_ENTRIES })" />
         </el-form-item>
         <el-form-item :label="t('app.settings.caddy.trust.headersLabel')">
           <el-select
@@ -130,8 +130,8 @@
             class="trusted-field"
             @update:model-value="onTrustedHeadersEdit"
           />
-          <div v-if="trustedHeadersError" class="form-tip-line trusted-ranges-error">{{ trustedHeadersError }}</div>
-          <div class="form-tip-line">{{ t('app.settings.caddy.trust.presetOrderHint') }}{{ trustedPresetNote }}</div>
+          <FormNote v-if="trustedHeadersError" :text="trustedHeadersError" tone="error" />
+          <FormNote block><p>{{ t('app.settings.caddy.trust.presetOrderHint') }}{{ trustedPresetNote }}</p></FormNote>
         </el-form-item>
         <el-form-item :label="t('app.settings.caddy.trust.presetFillLabel')">
           <el-select
@@ -144,12 +144,12 @@
           >
             <el-option v-for="preset in CDN_PRESETS" :key="preset.label" :label="preset.label" :value="preset.label" />
           </el-select>
-          <div class="form-tip-line">{{ t('app.settings.caddy.trust.presetFillHint') }}</div>
+          <FormNote :text="t('app.settings.caddy.trust.presetFillHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.caddy.trust.strictMode')">
           <el-switch v-model="settings.trusted_proxy_strict" :disabled="formFrozen" :active-text="t('app.settings.caddy.on')" :inactive-text="t('app.settings.caddy.off')" />
           <el-tooltip :content="t('app.settings.caddy.trust.strictOffWarn')" placement="top">
-            <div class="form-tip-line">{{ t('app.settings.caddy.trust.strictHint') }}</div>
+            <FormNote :text="t('app.settings.caddy.trust.strictHint')" />
           </el-tooltip>
         </el-form-item>
       </template>
@@ -157,7 +157,7 @@
       <DialogSectionHeader :title="t('app.settings.caddy.accessLog.title')" />
       <el-form-item :label="t('app.settings.caddy.accessLog.customFormat')">
         <el-switch v-model="settings.access_log_json" :disabled="formFrozen" :active-text="t('app.settings.caddy.accessLog.customJson')" inactive-text="Caddy JSON" />
-        <div class="form-tip-line">{{ t('app.settings.caddy.accessLog.customJsonHint') }}</div>
+        <FormNote block><p>{{ t('app.settings.caddy.accessLog.customJsonHint') }}</p></FormNote>
       </el-form-item>
       <el-form-item v-if="settings.access_log_json" :label="t('app.settings.caddy.accessLog.format')">
         <div class="format-field">
@@ -171,15 +171,17 @@
             :placeholder="t('app.settings.caddy.accessLog.mappingPlaceholder')"
           />
           <el-button text type="primary" size="small" :disabled="formFrozen" @click="settings.access_log_format = DEFAULT_ACCESS_LOG_FORMAT">{{ t('app.settings.caddy.accessLog.resetFormatBtn') }}</el-button>
-          <div class="form-tip-line format-tip">
-            <!-- 上限与后端写侧门同源（internal/handlers/caddy.go：16KiB / 200 行，
-                 按 UTF-8 字节计）——超限保存会被拒绝，先在此告知而不是让用户试错 -->
-            <div>{{ t('app.settings.caddy.accessLog.mappingLimitHint') }}</div>
-            {{ t('app.settings.caddy.accessLog.mappingRuleIntro') }} <code>request&gt;remote_ip -&gt; src</code> {{ t('app.settings.caddy.accessLog.orDeleteField') }} <code>request&gt;headers -&gt; delete</code>。
-            {{ t('app.settings.caddy.accessLog.alwaysDelPrefix') }}<code>request&gt;headers&gt;X-Api-Key</code>{{ t('app.settings.caddy.accessLog.alwaysDelSuffix') }}
-            {{ t('app.settings.caddy.accessLog.availableFields') }}<code>request&gt;remote_ip</code> <code>request&gt;client_ip</code> <code>request&gt;method</code> <code>request&gt;host</code> <code>request&gt;uri</code> <code>request&gt;proto</code> <code>request&gt;headers&gt;User-Agent</code> <code>status</code> <code>size</code> <code>duration</code> <code>bytes_read</code> <code>user_id</code> <code>ts</code> <code>resp_headers</code> <code>request&gt;tls</code>。
-            {{ t('app.settings.caddy.accessLog.caddyDocsLabel') }}<a href="https://caddyserver.com/docs/json/apps/http/servers/logs/" target="_blank" rel="noopener noreferrer">{{ t('app.settings.caddy.accessLog.fieldDocsLink') }}</a>
-          </div>
+          <!-- 两段说明块（每分区最多一条，段内分段）：上限口径 + 映射语法参考 -->
+          <FormNote block>
+            <p>{{ t('app.settings.caddy.accessLog.mappingLimitHint') }}</p>
+            <p>
+              <!-- 上限与后端写侧门同源（internal/handlers/caddy.go：16KiB / 200 行，按 UTF-8 字节计） -->
+              {{ t('app.settings.caddy.accessLog.mappingRuleIntro') }} <code>request&gt;remote_ip -&gt; src</code> {{ t('app.settings.caddy.accessLog.orDeleteField') }} <code>request&gt;headers -&gt; delete</code>。
+              {{ t('app.settings.caddy.accessLog.alwaysDelPrefix') }}<code>request&gt;headers&gt;X-Api-Key</code>{{ t('app.settings.caddy.accessLog.alwaysDelSuffix') }}
+              {{ t('app.settings.caddy.accessLog.availableFields') }}<code>request&gt;remote_ip</code> <code>request&gt;client_ip</code> <code>request&gt;method</code> <code>request&gt;host</code> <code>request&gt;uri</code> <code>request&gt;proto</code> <code>request&gt;headers&gt;User-Agent</code> <code>status</code> <code>size</code> <code>duration</code> <code>bytes_read</code> <code>user_id</code> <code>ts</code> <code>resp_headers</code> <code>request&gt;tls</code>。
+              {{ t('app.settings.caddy.accessLog.caddyDocsLabel') }}<a href="https://caddyserver.com/docs/json/apps/http/servers/logs/" target="_blank" rel="noopener noreferrer">{{ t('app.settings.caddy.accessLog.fieldDocsLink') }}</a>
+            </p>
+          </FormNote>
         </div>
       </el-form-item>
       <div class="form-actions">
@@ -192,7 +194,7 @@
   <el-dialog
     v-model="logDialogVisible"
     width="min(960px, 94vw)"
-    class="dialog-body-inset log-dialog dlg-form"
+    class="log-dialog dlg-form"
     destroy-on-close
     @opened="onLogDialogOpened"
     @close="onLogDialogClosed"
@@ -229,7 +231,7 @@
     :close-on-click-modal="false"
     :close-on-press-escape="!savingList"
     :show-close="!savingList"
-   class="dialog-body-inset dlg-form">
+   class="dlg-form">
     <template #header>
       <DialogHeader :icon="Tickets" :title="t('app.settings.caddy.list.title')" :subtitle="t('app.settings.caddy.list.subtitle')" />
     </template>
@@ -262,6 +264,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { RefreshRight, Setting, Tickets, View } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import LogStorageBar from '@/components/LogStorageBar.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLogTailPolling } from '@/composables/useLogTailPolling'
@@ -799,20 +802,12 @@ onUnmounted(() => logTail.stop())
 .trusted-inline-row .trusted-field { flex: 1; max-width: none; }
 .trusted-save-list-btn { flex-shrink: 0; margin-top: 4px; }
 .trusted-preset-field { width: 260px; }
-/* 行内校验提示：复用全局 form-tip-line 排版，仅追加危险色（不重定义全局类） */
-.trusted-ranges-error { color: var(--el-color-danger, #f56c6c); }
 .trusted-toggle { display: flex; flex-direction: column; align-items: flex-start; }
-/* 行内长提示允许折行(2026-09-19 图片报障):white-space:normal 解除单行 +
-   overflow-wrap:anywhere 长词可断,不做溢出裁切(窄屏容忍伸出)。
-   类名如实为 tip-wrap(旧名 tip-nowrap 与实现相反,已退役)。 */
-.tip-wrap { white-space: normal; overflow-wrap: anywhere; }
 .format-field { width: 100%; min-width: 0; }
-/* tip-inline/tip-block 旧式 el-text 已全量归一全局 form-tip-inline/
-   form-tip-line（main.css 唯一事实源，scoped 重复定义删除）；format-tip 仅保留
-   链接/行高补充样式 */
-.format-tip { line-height: 1.5; }
-.format-tip a { color: var(--primary); text-decoration: none; }
-.format-tip a:hover { text-decoration: underline; }
+/* 说明块内的文档链接随正文（.form-note-block 已把 el-link 归一到 inherit；
+   原生 a 同口径）。 */
+.form-note-block a { color: var(--primary); text-decoration: none; }
+.form-note-block a:hover { text-decoration: underline; }
 .form-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
 .log-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .log-viewer { height: 55vh; min-height: 320px; max-height: 700px; overflow: auto; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 13px; line-height: 1.7; background: #0f172a; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 0; white-space: pre-wrap; }

@@ -9,7 +9,7 @@
           </div>
         </div>
       </template>
-        <el-form :model="settings" :label-width="$flw('144px')" class="settings-form" :disabled="formFrozen">
+        <el-form :model="settings" label-width="144px" class="settings-form page-form" :disabled="formFrozen">
           <el-form-item :label="t('app.settings.basic.log.appLogLevel')">
             <el-select v-model="settings.log_level" :disabled="formFrozen" style="width: 140px">
               <el-option label="Debug" value="debug" />
@@ -17,42 +17,43 @@
               <el-option label="Warning" value="warn" />
               <el-option label="Error" value="error" />
             </el-select>
-            <div class="form-tip-line">{{ t('app.settings.basic.log.appLogLevelHint') }}</div>
+            <FormNote :text="t('app.settings.basic.log.appLogLevelHint')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.taskLogSize')">
             <el-input-number v-model="settings.task_log_size_mb" :disabled="formFrozen" :min="1" :max="1024" controls-position="right" style="width: 120px;" />
-            <div class="form-tip-line">{{ t('app.settings.basic.log.taskLogSizeHint') }}</div>
+            <FormNote :text="t('app.settings.basic.log.taskLogSizeHint')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.runLogSize')">
             <el-input-number v-model="settings.runtime_log_size_mb" :disabled="formFrozen" :min="1" :max="1024" controls-position="right" style="width: 120px;" />
-            <span class="form-tip-inline">{{ t('app.settings.basic.log.runLogSizeHint') }}</span>
+            <FormNote :text="t('app.settings.basic.log.runLogSizeHint')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.auditRetention')">
             <el-input-number v-model="settings.audit_retention_months" :disabled="formFrozen" :min="1" :max="12" controls-position="right" style="width: 120px;" />
-            <!-- 中英均超同行阈值（zh 16 字 / en 40 字符），一律块级说明（§26-5） -->
-            <div class="form-tip-line">{{ t('app.settings.basic.log.auditRetentionHint') }}</div>
+            <FormNote :text="t('app.settings.basic.log.auditRetentionHint')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.secEventRetention')">
             <el-input-number v-model="seRetentionDays" :disabled="formFrozen" :min="1" :max="3650" :step="30" controls-position="right" style="width: 120px;" />
-            <span class="form-tip-inline">{{ t('app.settings.basic.log.daysUnit') }}</span>
-            <el-input-number v-model="seRowCap" :disabled="formFrozen" :min="1" :max="100000000" :step="100000" controls-position="right" style="width: 170px; margin-left: 10px;" />
-            <span class="form-tip-inline">{{ t('app.settings.basic.log.rowCap') }}</span>
-            <div class="form-tip-line">{{ t('app.settings.basic.log.secEventCleanupHint') }}</div>
+            <FormNote :text="t('app.settings.basic.log.daysUnit')" />
+          </el-form-item>
+          <el-form-item>
+            <el-input-number v-model="seRowCap" :disabled="formFrozen" :min="1" :max="100000000" :step="100000" controls-position="right" style="width: 170px;" />
+            <FormNote :text="t('app.settings.basic.log.rowCap')" />
+            <FormNote block><p>{{ t('app.settings.basic.log.secEventCleanupHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.notifyRetention')">
             <el-input-number v-model="settings.notification_delivery_retention_days" :disabled="formFrozen" :min="1" :max="3650" :step="30" controls-position="right" style="width: 120px;" />
-            <span class="form-tip-inline">{{ t('app.settings.basic.log.daysUnit') }}</span>
-            <div class="form-tip-line">{{ t('app.settings.basic.log.notifyRetentionHint') }}</div>
+            <FormNote :text="t('app.settings.basic.log.daysUnit')" />
+            <FormNote block><p>{{ t('app.settings.basic.log.notifyRetentionHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.loginExpiry')">
             <el-input-number v-model="settings.jwt_expire_minutes" :disabled="formFrozen" :min="1" :max="1440" controls-position="right" style="width: 120px;" />
-            <span class="form-tip-inline">{{ t('app.settings.basic.log.loginExpiryHint') }}</span>
+            <FormNote :text="t('app.settings.basic.log.loginExpiryHint')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.tz.label')">
             <el-select v-model="settings.timezone" :disabled="formFrozen" filterable allow-create default-first-option class="compact-select">
               <el-option v-for="opt in timezoneOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
             </el-select>
-            <div class="form-tip-line">{{ t('app.settings.basic.tz.hint') }}</div>
+            <FormNote block><p>{{ t('app.settings.basic.tz.hint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.map.siteLocation')">
             <el-select v-model="siteLocationKey" :disabled="formFrozen" filterable clearable :placeholder="t('app.settings.basic.map.siteLocationPlaceholder')" style="width: 260px" @change="applySiteLocation">
@@ -63,8 +64,8 @@
                 <el-option v-for="item in COUNTRY_SITE_CHOICES" :key="item.key" :label="siteChoiceLabel(item)" :value="item.key" />
               </el-option-group>
             </el-select>
-            <div class="form-tip-line">{{ t('app.settings.basic.siteCoord', { lat: (settings.server_map_lat ?? 0).toFixed(4), lng: (settings.server_map_lon ?? 0).toFixed(4) }) }}</div>
-            <div class="form-tip-line">{{ t('app.settings.basic.map.siteLocationHint') }}</div>
+            <FormNote block><p>{{ t('app.settings.basic.siteCoord', { lat: (settings.server_map_lat ?? 0).toFixed(4), lng: (settings.server_map_lon ?? 0).toFixed(4) }) }}</p></FormNote>
+            <FormNote block><p>{{ t('app.settings.basic.map.siteLocationHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.map.visualMode')" for="radio---3">
             <input type="text" id="radio---3" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
@@ -72,14 +73,14 @@
               <el-radio value="map">{{ t('app.settings.basic.map.visualMap') }}</el-radio>
               <el-radio value="globe">{{ t('app.settings.basic.map.visualGlobe') }}</el-radio>
             </el-radio-group>
-            <div class="form-tip-line">{{ t('app.settings.basic.map.visualModeHint') }}</div>
+            <FormNote block><p>{{ t('app.settings.basic.map.visualModeHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.map.trafficSample')">
             <el-select v-model="trafficSampleN" :disabled="formFrozen" style="width: 160px">
               <el-option :label="t('app.settings.basic.map.sampleAdaptive')" :value="-1" />
               <el-option :label="t('app.settings.basic.map.sampleOff')" :value="0" />
             </el-select>
-            <div class="form-tip-line">{{ t('app.settings.basic.map.trafficSampleHint') }}</div>
+            <FormNote block><p>{{ t('app.settings.basic.map.trafficSampleHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.proxy.label')">
             <el-select v-model="githubProxyUrl" :disabled="formFrozen || !githubProxyLoaded" style="width: 160px" :placeholder="githubProxyLoaded ? t('app.settings.basic.proxy.selectPlaceholder') : t('app.settings.basic.proxy.notLoadedShort')">
@@ -90,8 +91,8 @@
                 :value="option.value"
               />
             </el-select>
-            <div v-if="githubProxyLoaded" class="form-tip-line">{{ t('app.settings.basic.proxy.hint') }}</div>
-            <div v-else class="form-tip-line">{{ t('app.settings.basic.proxy.notLoaded') }}</div>
+            <FormNote v-if="githubProxyLoaded" :text="t('app.settings.basic.proxy.hint')" />
+            <FormNote v-else :text="t('app.settings.basic.proxy.notLoaded')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.proxy.accessToken')">
             <el-input
@@ -106,16 +107,16 @@
             />
             <el-button v-if="settings.has_github_token && !githubTokenClearPending" type="danger" link size="small" style="margin-left: 8px" :disabled="formFrozen" @click="clearGithubToken">{{ t('app.settings.basic.proxy.clearBtn') }}</el-button>
             <el-text v-if="githubTokenClearPending" type="danger" size="small" style="margin-left: 8px">{{ t('app.settings.basic.proxy.clearPending') }}</el-text>
-            <div class="form-tip-line">{{ t('app.settings.basic.proxy.tokenHint') }}<el-link type="primary" href="https://github.com/settings/tokens" target="_blank" rel="noopener">{{ t('app.settings.basic.proxy.tokenCreateLink') }}</el-link>{{ t('app.settings.basic.proxy.tokenScopeNote') }}</div>
+            <FormNote block><p>{{ t('app.settings.basic.proxy.tokenHint') }}<el-link type="primary" href="https://github.com/settings/tokens" target="_blank" rel="noopener">{{ t('app.settings.basic.proxy.tokenCreateLink') }}</el-link>{{ t('app.settings.basic.proxy.tokenScopeNote') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.security.mfaLabel')">
             <el-switch v-model="settings.mfa_write_guard" :disabled="formFrozen" />
-            <div class="form-tip-line">{{ t('app.settings.basic.security.mfaHint') }}</div>
+            <FormNote :text="t('app.settings.basic.security.mfaHint')" />
             <AccessibleLink type="info" underline="never" size="small" class="tip-link" style="margin-left: 6px" @click="mfaScopeVisible = true">{{ t('app.settings.basic.security.mfaScopeLink') }}</AccessibleLink>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.security.lockout')">
             <el-switch v-model="settings.mfa_lockout_enabled" :disabled="formFrozen" />
-            <div class="form-tip-line">{{ t('app.settings.basic.security.lockoutHint') }}</div>
+            <FormNote :text="t('app.settings.basic.security.lockoutHint')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.tls.forceLabel')">
             <el-switch v-model="adminTls.enabled" :disabled="formFrozen || !adminTlsLoaded" @change="onAdminTlsToggle" />
@@ -132,7 +133,7 @@
               <el-text type="danger" size="small" style="margin-left: 8px">{{ t('app.settings.basic.tls.readFailUnavailable') }}</el-text>
               <AccessibleLink type="primary" underline="never" size="small" style="margin-left: 6px" @click="retryLoadAdminTls">{{ t('app.settings.basic.actions.retry') }}</AccessibleLink>
             </template>
-            <div v-else class="form-tip-line">{{ t('app.settings.basic.tls.forceHint') }}</div>
+            <FormNote v-else :text="t('app.settings.basic.tls.forceHint')" />
             <!-- 库内证书不可读（fail-visible）：后端以 cert_info_error 显式申报，
                  页面必须消费——否则损坏证书与「未配置证书」在界面上无法区分。 -->
             <div v-if="adminTlsCertBroken" class="info-note-bar">
@@ -144,7 +145,7 @@
           <el-form-item :label="t('app.settings.basic.appLog.label')" for="app-log-view-static">
             <input type="text" id="app-log-view-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
             <el-button size="small" :icon="View" @click="openAppLogDialog">{{ t('app.settings.basic.appLog.viewBtn') }}</el-button>
-            <div class="form-tip-line">{{ t('app.settings.basic.appLog.viewHint') }}</div>
+            <FormNote :text="t('app.settings.basic.appLog.viewHint')" />
           </el-form-item>
           <el-form-item>
             <el-button type="primary" :loading="saving" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">
@@ -204,7 +205,7 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="adminTlsDialogVisible" class="dialog-body-inset dlg-form" width="min(640px, 94vw)" destroy-on-close @closed="onAdminTlsDialogClose">
+    <el-dialog v-model="adminTlsDialogVisible" class="dlg-form" width="min(640px, 94vw)" destroy-on-close @closed="onAdminTlsDialogClose">
       <template #header>
         <DialogHeader :icon="Lock" :title="t('app.settings.basic.tls.title')"
           :subtitle="t('app.settings.basic.tls.subtitle')" />
@@ -266,7 +267,7 @@
     </el-dialog>
     <!-- 检查更新弹框：稳定版/测试版分 tab 展示（无更新内容的 tab 随条目隐藏），
          版本号 + 发布说明列表；说明文字一律插值渲染（textContent，禁 v-html）。 -->
-    <el-dialog v-model="updateDialogVisible" class="dialog-body-inset dlg-form" width="min(640px, 94vw)">
+    <el-dialog v-model="updateDialogVisible" class="dlg-form" width="min(640px, 94vw)">
       <template #header>
         <DialogHeader :icon="RefreshRight" :title="t('app.settings.basic.update.title')" :subtitle="t('app.settings.basic.update.subtitle')" />
       </template>
@@ -308,7 +309,7 @@
     <input ref="tlsCertFileInput" type="file" accept=".crt,.pem,.cer" style="display: none" @change="(e) => onTlsFile(e, 'cert')" />
     <input ref="tlsKeyFileInput" type="file" accept=".key,.pem" style="display: none" @change="(e) => onTlsFile(e, 'key')" />
 
-    <el-dialog v-model="appLogVisible" width="min(960px, 94vw)" destroy-on-close @opened="onAppLogOpened" @closed="onAppLogClosed" class="dialog-body-inset dlg-form">
+    <el-dialog v-model="appLogVisible" width="min(960px, 94vw)" destroy-on-close @opened="onAppLogOpened" @closed="onAppLogClosed" class="dlg-form">
       <template #header>
         <DialogHeader :icon="Document" :title="t('app.settings.basic.appLog.dialogTitle')" :subtitle="t('app.settings.basic.appLog.dialogSubtitle')" />
       </template>
@@ -326,7 +327,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="importDialogVisible" width="min(640px, 94vw)" :close-on-click-modal="false" class="backup-dialog dialog-body-inset dlg-form" @close="onImportDialogClosed">
+    <el-dialog v-model="importDialogVisible" width="min(640px, 94vw)" :close-on-click-modal="false" class="backup-dialog dlg-form" @close="onImportDialogClosed">
       <template #header>
         <DialogHeader :icon="Upload" :title="t('app.settings.basic.import.title')" :subtitle="t('app.settings.basic.import.subtitle')" />
       </template>
@@ -408,7 +409,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="exportDialogVisible" width="min(640px, 94vw)" :close-on-click-modal="false" class="backup-dialog dialog-body-inset dlg-form">
+    <el-dialog v-model="exportDialogVisible" width="min(640px, 94vw)" :close-on-click-modal="false" class="backup-dialog dlg-form">
       <template #header>
         <DialogHeader :icon="Download" :title="t('app.settings.basic.export.title')" :subtitle="t('app.settings.basic.export.subtitle')" />
       </template>
@@ -432,7 +433,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="autoBackupVisible" width="min(960px, 94vw)" :close-on-click-modal="false" class="backup-dialog dialog-body-inset dlg-form" destroy-on-close @opened="onAutoBackupOpened" @close="onAutoBackupClosed">
+    <el-dialog v-model="autoBackupVisible" width="min(960px, 94vw)" :close-on-click-modal="false" class="backup-dialog dlg-form" destroy-on-close @opened="onAutoBackupOpened" @close="onAutoBackupClosed">
       <template #header>
         <DialogHeader :icon="Timer" :title="t('app.settings.basic.autoBackup.title')" :subtitle="t('app.settings.basic.autoBackup.subtitle')" />
       </template>
@@ -546,7 +547,7 @@
        登出（DecideMFAStepUp 仅豁免此二者，setup/activate/disable/恢复码照常
        验码）；WS-05 起「测试」不再一概豁免：证书配置/CA 提供商的 test 会真实
        写 DNS TXT / 申请 EAB）。 -->
-  <el-dialog v-model="mfaScopeVisible" class="dialog-body-inset dlg-form" width="min(640px, 94vw)">
+  <el-dialog v-model="mfaScopeVisible" class="dlg-form" width="min(640px, 94vw)">
     <template #header>
       <DialogHeader :icon="Lock" :title="t('app.settings.basic.mfaScope.title')" :subtitle="t('app.settings.basic.mfaScope.subtitle')" />
     </template>

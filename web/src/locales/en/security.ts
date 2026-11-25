@@ -1032,7 +1032,6 @@ export default {
       "whenAlways": "Always verify",
       "whenAnomaly": "Smart trigger",
       "whenTip": "Off = human verification disabled; Always verify = challenge every new visitor on first visit; Smart trigger = challenge when the anomaly thresholds below hit (request rate / 4xx / multi-UA). Use a Stage 0 trust list to allow by IP",
-      "actionSection": "Action on trigger",
       "actionLabel": "Action on trigger",
       "actionChallenge": "Human verification",
       "actionQueue": "Queue & wait",

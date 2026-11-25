@@ -213,7 +213,7 @@
 
     <!-- 统一确认/输入弹框:重置密码 / 修改密码 / 重置 MFA(替代 ElMessageBox,
          与全站 icon+标题+副标题弹框语言一致)。 -->
-    <el-dialog v-model="lbDialog.visible" width="min(520px, 94vw)" :close-on-click-modal="false" @update:model-value="lbCancel()" class="dialog-body-inset dlg-form">
+    <el-dialog v-model="lbDialog.visible" width="min(520px, 94vw)" :close-on-click-modal="false" @update:model-value="lbCancel()" class="dlg-form">
       <template #header>
         <DialogHeader
           :icon="lbDialog.spec?.icon === 'key' ? Key : lbDialog.spec?.icon === 'warning' ? Warning : Lock"

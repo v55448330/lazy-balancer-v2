@@ -441,7 +441,7 @@
       </el-col>
     </el-row>
 
-    <el-dialog v-model="ruleHistoryVisible" width="min(960px, 94vw)" destroy-on-close class="dialog-body-inset history-dialog dlg-form">
+    <el-dialog v-model="ruleHistoryVisible" width="min(960px, 94vw)" destroy-on-close class="history-dialog dlg-form">
       <template #header>
         <DialogHeader :icon="TrendCharts" :title="t('common.app.dashboard.history')" :subtitle="`${ruleHistoryRule?.name || ''} · ${ruleHistoryRule ? getRuleProtocolLabel(ruleHistoryRule) : ''} · :${ruleHistoryRule?.listen_port}`" />
       </template>

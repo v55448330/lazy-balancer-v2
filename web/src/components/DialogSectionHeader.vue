@@ -18,7 +18,8 @@ withDefaults(defineProps<{
 
 <style scoped>
 /* 分区标题标准（§26 修订版，2026-11-26）：竖条 3×14、标题 14/600；竖条左边缘与
-   字段/卡片内容左边缘对齐（外层留白由 .dlg-form 正文 24px 统一提供）。 */
+   字段/卡片内容左边缘对齐（外层留白由 main.css「弹框三段式」24px / 页面卡片内边距
+   统一提供，不再依赖 .dlg-form 类）。 */
 .dsh-head { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--form-note-gap, 8px); }
 .dsh-head + * { margin-top: 0; }
 .dsh-mark { width: 3px; height: 14px; flex: none; background: var(--el-color-primary, #4d8fe8); }

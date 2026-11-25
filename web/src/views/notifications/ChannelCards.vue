@@ -103,7 +103,7 @@
          webhook 保留 method/headers，email 保留 subject/body_format。
          宽度 760 = §26-1「分栏表单」档（含分区标题的基本信息 / 传输配置两组）；
          顶边由全局 6vh 决定，组件不再写 top。 -->
-    <el-dialog v-model="drawerVisible" class="dialog-body-inset dlg-form" width="min(760px, 94vw)"
+    <el-dialog v-model="drawerVisible" class="dlg-form" width="min(760px, 94vw)"
       :close-on-click-modal="false" @close="resetDrawer">
       <template #header>
         <DialogHeader :icon="editTarget ? Edit : Plus" :title="editTarget ? t('app.notification.channels.edit') : t('app.notification.channels.add')" :subtitle="typeLabel(drawerForm.type)" tone="primary" />

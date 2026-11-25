@@ -1032,7 +1032,6 @@ export default {
       "whenAlways": "始终验证",
       "whenAnomaly": "智能触发",
       "whenTip": "智能触发=命中下方异常阈值时才挑战；始终验证=每个新访客首次即挑战。IP 级放行请用阶段 0 信任名单",
-      "actionSection": "触发后动作",
       "actionLabel": "触发后动作",
       "actionChallenge": "人机验证",
       "actionQueue": "排队等待",

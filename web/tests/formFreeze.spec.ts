@@ -22,7 +22,7 @@ const at = (text: string, needle: string, what: string): number => {
 test('基础设置卡：整卡 formFrozen，卡内不残留只读门', () => {
   const page = code('src/views/settings/BasicSettings.vue')
   assert.match(page, /const formFrozen = computed\(\(\) => isReadOnly\.value \|\| saving\.value\)/)
-  assert.match(page, /<el-form :model="settings" [^>]*class="settings-form" [^>]*:disabled="formFrozen"/)
+  assert.match(page, /<el-form :model="settings" [^>]*class="settings-form page-form" [^>]*:disabled="formFrozen"/)
   const card = section(page, '<el-form :model="settings"', '</el-form>')
   assert.doesNotMatch(card, /:disabled="isReadOnly"/, '内层只读门会遮掉表单级冻结（EP: props.disabled ?? form.disabled）')
 })
@@ -30,7 +30,7 @@ test('基础设置卡：整卡 formFrozen，卡内不残留只读门', () => {
 test('Caddy 全局配置卡：整卡 formFrozen（Caddy 应用可达数秒）', () => {
   const page = code('src/views/settings/CaddyGlobalSettings.vue')
   assert.match(page, /const formFrozen = computed\(\(\) => isReadOnly\.value \|\| saving\.value\)/)
-  assert.match(page, /<el-form :model="settings" [^>]*class="caddy-form" [^>]*:disabled="formFrozen"/)
+  assert.match(page, /<el-form :model="settings" [^>]*class="caddy-form page-form" [^>]*:disabled="formFrozen"/)
   assert.match(page, /<ProxyTimeoutFields[^>]*:disabled="formFrozen"/)
   const card = section(page, '<el-form :model="settings"', '</el-form>')
   assert.doesNotMatch(card, /:disabled="isReadOnly"/)

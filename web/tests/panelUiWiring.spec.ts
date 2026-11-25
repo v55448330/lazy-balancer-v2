@@ -189,12 +189,13 @@ test('Vite 开发代理默认 HTTP，仅显式环境开关使用 HTTPS', () => {
   // 按「臂结构」断言：条件=显式开关、默认臂（: 之后）=HTTP、开关臂（? 之后）
   // =HTTPS。不钉整段文本/缩进/换行——交换两臂或改写条件都会红，等价重构不会。
   const targetExpr = section(text, 'const devBackendTarget =', '\nexport default')
-  const ternary = /const devBackendTarget\s*=\s*([\s\S]*?)\?\s*('[^']*')\s*:\s*('[^']*')\s*$/.exec(targetExpr)
+  const ternary = /const devBackendTarget\s*=\s*([\s\S]*?)\?\s*([`'][^`']*[`'])\s*:\s*([`'][^`']*[`'])\s*$/.exec(targetExpr)
   assert.ok(ternary, `devBackendTarget 必须保持三元形态（实际: ${targetExpr}）`)
   const [, condition, enabledArm, defaultArm] = ternary
   assert.match(condition, /process\.env\.VITE_DEV_BACKEND_HTTPS === '1'/, '条件必须是显式开关')
-  assert.match(enabledArm, /^'https:\/\/localhost:8000'$/, '开关臂必须走 HTTPS')
-  assert.match(defaultArm, /^'http:\/\/localhost:8000'$/, '默认臂必须走 HTTP')
+  // 端口可用 VITE_DEV_BACKEND_PORT 指向隔离实例（默认 8000）；协议臂固定不得漂移。
+  assert.match(enabledArm, /^[`']https:\/\/localhost:\$\{devBackendPort\}[`']$/, '开关臂必须走 HTTPS')
+  assert.match(defaultArm, /^[`']http:\/\/localhost:\$\{devBackendPort\}[`']$/, '默认臂必须走 HTTP')
   // 代理必须消费该表达式，且不得另写内联 target 字符串（绕过开关）
   assert.match(section(text, 'proxy: {', 'secure: false'), /target: devBackendTarget/)
   assert.doesNotMatch(text, /target:\s*'/)
@@ -573,7 +574,11 @@ test('阶段 2 复用拦截页步骤：挑战页选择与页面内滑块/JS 组�
   assert.doesNotMatch(text, /ccResponseLabel/, '响应方式标签已退役')
   assert.match(text, /challengePageTip/, '挑战页需说明验证组件占位符')
   assert.match(text, /<el-form-item :label="t\('app\.security\.policies\.bp\.pageLabel'\)">/, '挑战页选择器')
-  assert.match(text, /<div class="info-note-bar cc-step-note"><span class="info-note-desc">\{\{ t\('app\.security\.policies\.human\.whenTip'\) \}\}<\/span><\/div>/, '何时介入说明使用 info-note-bar 且对齐投影条宽度（cc-step-note）')
+  // 2026-11-26 二次修订：CC 步骤改为「分区标题 + 每区一条说明块 + 字段行」，说明不再
+  // 用 info-note-bar 冒充，也不再自加 20px 内缩（与字段列错开是用户报的「乱」）。
+  assert.match(text, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.whenLabel'\)" \/>/, '分区 1 标题=防护模式')
+  assert.match(text, /<FormNote block>\s*<p>\{\{ t\('app\.security\.policies\.human\.whenTip'\) \}\}<\/p>/, '防护模式说明走分区级说明块')
+  assert.doesNotMatch(text, /cc-step-note/, '说明不得再自加左右内缩（与字段列错位）')
   assert.doesNotMatch(code('src/locales/zh/security.ts'), /\{\{human_verify_widget\}\}/, 'i18n 文案不得内嵌双花括号：vue-i18n 渲染会抛错并吞掉页面选择器')
   assert.match(text, /v-text="challengePagePlaceholder"/, '占位符用 v-text 原样展示（单源 computed）')
   assert.match(text, /human_verify_type === 'js' \? '\{\{human_js_widget\}\}' : '\{\{human_verify_widget\}\}'/, '占位符按验证方式分流：JS→{{human_js_widget}}，滑块→{{human_verify_widget}}')

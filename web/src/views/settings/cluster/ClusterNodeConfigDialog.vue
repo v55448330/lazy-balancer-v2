@@ -5,7 +5,7 @@
     :close-on-click-modal="false"
     :close-on-press-escape="!saving"
     :show-close="!saving"
-    class="dialog-body-inset node-config-dialog dlg-form"
+    class="node-config-dialog dlg-form"
     @update:model-value="handleVisibilityChange"
     @opened="focusInput"
     @closed="resetForm"

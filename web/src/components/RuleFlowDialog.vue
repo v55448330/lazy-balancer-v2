@@ -3,7 +3,7 @@
     :model-value="modelValue"
     width="min(960px, 94vw)"
     destroy-on-close
-    class="dialog-body-inset rule-flow-dialog dlg-form"
+    class="rule-flow-dialog dlg-form"
     @update:model-value="emit('update:modelValue', $event)"
     @open="onDialogOpen"
   >
@@ -17,7 +17,7 @@
     </template>
 
     <div v-if="target" class="flow-body">
-      <div v-if="model?.ruleDisabled" class="info-note-bar info-note-bar--inset">
+      <div v-if="model?.ruleDisabled" class="info-note-bar">
         <span class="info-note-desc">{{ t('common.app.rules.flow.ruleDisabledNote') }}</span>
         <span class="info-note-sub">{{ t('common.app.rules.flow.disabledKeptConfigNote') }}</span>
       </div>
