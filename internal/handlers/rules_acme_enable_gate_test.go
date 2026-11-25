@@ -154,7 +154,7 @@ func TestRespondCAProviderResolveFailure_classification(t *testing.T) {
 			ctx.Params = gin.Params{{Key: "caddy_id", Value: "lb_ca_classify"}}
 			before := auditCountFor(t, "更新失败", "负载规则")
 
-			respondCAProviderResolveFailure(ctx, "更新", tc.err)
+			respondCAProviderResolveFailure(ctx, ruleVerbUpdate, tc.err)
 
 			if recorder.Code != tc.wantStatus {
 				t.Fatalf("status=%d body=%s, want %d", recorder.Code, recorder.Body.String(), tc.wantStatus)

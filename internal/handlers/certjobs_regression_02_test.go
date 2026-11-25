@@ -164,8 +164,8 @@ func TestDeleteCertJob_row_disappearing_before_disable_returns_404(t *testing.T)
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status=%d body=%s, want 404", response.Code, response.Body.String())
 	}
-	if !strings.Contains(response.Body.String(), "Job not found") {
-		t.Fatalf("body=%s, want Job not found", response.Body.String())
+	if !strings.Contains(response.Body.String(), `"message_key":"cert.jobNotFound"`) {
+		t.Fatalf("body=%s, want message_key=cert.jobNotFound", response.Body.String())
 	}
 }
 

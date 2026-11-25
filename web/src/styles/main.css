@@ -113,15 +113,13 @@ body {
 }
 
 /* ===== 表单描述标准样式（全项目统一，禁止组件内重复定义或新写） =====
- * 用法规范（二选一，按描述位置选择）：
- *   form-tip-inline — 与控件同一行的简短后缀描述。
- *     模板：<span class="form-tip-inline">描述文字</span>
- *     场景：单位后缀（"次/秒"）、单行短说明（"越低越严格"）。
- *   form-tip-line — 控件下方独占一行的块级描述。
- *     模板：<div class="form-tip-line">描述文字</div>
- *     场景：解释性长文、含链接的引导（"去创建/编辑"）、开关/多行控件说明。
- * 规则：不要使用 el-text 包裹（垂直对齐不一致）；不要在 scoped CSS 中
- * 重新定义这两个类；需要强调时在 .form-tip-line 内用 el-link。 */
+ * 现行标准（DESIGN_SPEC §26-5，2026-11-26 修订）：说明文字只有两种形态，统一由
+ * components/common/FormNote.vue 渲染，不写裸类名：
+ *   行内右置（默认）  <FormNote :text="…" />        → .form-hint-inline
+ *   分区级说明块      <FormNote block>…</FormNote>  → .form-note-block
+ * 节奏 token 由 .form-rhythm 容器消费（行 12 / 分区 24 / 说明块 8）。
+ * 下方 form-tip-inline / form-tip-line 为 2026-11-25 及更早批次页面的历史类，
+ * 新代码与弹框内一律不用；逐批迁移后删除。 */
 .form-tip-inline {
   font-size: 12px;
   color: #9ca3af;
@@ -136,6 +134,122 @@ body {
   margin-top: 6px;
   line-height: 1.5;
   width: 100%;
+}
+
+/* ===== 弹框表单基座（DESIGN_SPEC §26 修订版，2026-11-26；全站单源） =====
+ * 只有一套基座：弹框根挂 .dlg-form，内部留白 / 行距 / 标签宽 / 说明形态全部由此
+ * 约束，弹框内禁止自写间距（守卫 tests/dialogFormRhythm.spec.ts）。
+ *   三段式：标题区 20/24，标题→正文 16，正文 24/底部 8，正文→页脚 16，
+ *           页脚 16(上 8)/24，页脚按钮间距 12。
+ *   字段行：行距 12，分区间距 24，分区标题上间距 20，标签宽 112|144（右对齐 +
+ *           右内边距 12），控件宽 短 160 / 中 320 / 长满宽。
+ *   说明：行内右置为默认（控件右侧 margin-left 8、12px muted、单行省略 + title，
+ *         禁止折行）；只有多句 / 含枚举 / 需列表的长说明才降级为分区级全宽虚线块
+ *         （12px / 1.6、上下 8），置于分区标题下，每分区最多一条。
+ *   窄屏 <560：标签上置、控件满宽、行距 10。 */
+:root {
+  --dlg-inset: 24px;             /* 标题 / 正文 / 页脚左右留白 */
+  --dlg-title-pad-y: 20px;       /* 标题区上下留白 */
+  --dlg-gap: 16px;               /* 标题→正文、正文→页脚 */
+  --dlg-body-pad-bottom: 8px;    /* 正文底部留白（+ 页脚上 8 = 正文→页脚 16） */
+  --dlg-footer-pad-y: 16px;      /* 页脚下留白 */
+  --dlg-btn-gap: 12px;           /* 页脚按钮间距 */
+  --form-row-gap: 12px;          /* 同分区字段行距 */
+  --form-row-gap-narrow: 10px;   /* 窄屏行距 */
+  --form-section-gap: 24px;      /* 分区间距 */
+  --form-section-title-gap: 20px;/* 分区标题上间距 */
+  --form-note-gap: 8px;          /* 说明块上下、行内说明左间距、说明块内行距 */
+  --form-label-pad: 12px;        /* 标签右内边距 */
+  --form-label-w-1: 112px;       /* 标签宽档一 */
+  --form-label-w-2: 144px;       /* 标签宽档二（长文案；不许第三档） */
+  --form-control-w-short: 160px; /* 数字 / 短输入 */
+  --form-control-w-mid: 320px;   /* 选择 / 普通输入 */
+}
+
+/* 弹框三段式（选择器带 .el-dialog 前缀，压过 .dialog-body-inset 的 20px 口径）。 */
+.el-dialog.dlg-form .el-dialog__header {
+  padding: var(--dlg-title-pad-y) var(--dlg-inset) var(--dlg-gap);
+}
+.el-dialog.dlg-form .el-dialog__headerbtn { top: var(--dlg-title-pad-y); right: var(--dlg-inset); }
+.el-dialog.dlg-form .el-dialog__body {
+  padding: 0 var(--dlg-inset) var(--dlg-body-pad-bottom);
+}
+.el-dialog.dlg-form .el-dialog__footer {
+  padding: var(--dlg-body-pad-bottom) var(--dlg-inset) var(--dlg-footer-pad-y);
+}
+.el-dialog.dlg-form .el-dialog__footer .el-button + .el-button { margin-left: var(--dlg-btn-gap); }
+
+/* 字段行：行距只有 --form-row-gap；表单行不再自加左右内缩（正文已有 24）。 */
+.dlg-form .el-form-item { margin-bottom: var(--form-row-gap); padding: 0; }
+.dlg-form .el-form-item:last-child { margin-bottom: 0; }
+.dlg-form .el-form-item .el-form-item__label {
+  font-size: 13px;
+  padding-right: var(--form-label-pad);
+  justify-content: flex-end; /* 右对齐（全局 label 是 flex，text-align 不再生效） */
+  text-align: right;
+  white-space: nowrap; /* 永不多行标签：放不下走文案精简 / 144 档 / 上置（§26-5） */
+}
+
+/* 分区标题：上间距 20、与首行控件间距 8；首个子项不留上间距。
+   选择器比 DialogSectionHeader 的 scoped 规则多一级，源序无关。 */
+.dlg-form .step-content .dsh-head { margin: var(--form-section-title-gap) 0 var(--form-note-gap); }
+.dlg-form .step-content > .dsh-head:first-child,
+.dlg-form .step-content .el-form > .dsh-head:first-child { margin-top: 0; }
+
+/* 行内说明（默认形态）：控件右侧 8px、12px muted、单行、超宽省略，全文在 title。 */
+.form-hint-inline {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: var(--form-note-gap);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted, #9ca3af);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.form-hint-inline.is-warning { color: var(--el-color-warning, #e6a23c); }
+.form-hint-inline.is-error { color: var(--el-color-danger, #f56c6c); }
+/* 带行内说明的行恒为单行：说明省略，不折行成「控件下方说明行」。 */
+.dlg-form .el-form-item__content:has(> .form-hint-inline) { flex-wrap: nowrap; }
+
+/* 分区级长说明块：全宽虚线块，12px / 1.6，上下 8。 */
+.form-note-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--form-note-gap);
+  width: 100%;
+  margin: var(--form-note-gap) 0;
+  padding-top: var(--form-note-gap);
+  border-top: 1px dashed var(--el-border-color, #dcdfe6);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted, #9ca3af);
+}
+.form-note-block > * { margin: 0; }
+.form-note-block .el-link { font-size: inherit; vertical-align: baseline; }
+
+/* 窄屏 <560：标签上置、控件满宽、行距 10（容器宽度的实际代理=视口）。
+ * 行内说明在窄屏没有横向余量，随控件换到下一行且独占整行（仅窄屏生效；宽屏仍恒单行）。 */
+@media (max-width: 560px) {
+  .dlg-form .el-form-item { display: block; margin-bottom: var(--form-row-gap-narrow); }
+  .dlg-form .el-form-item .el-form-item__label {
+    width: auto !important;
+    justify-content: flex-start;
+    margin-bottom: var(--form-note-gap);
+  }
+  .dlg-form .el-form-item__content,
+  /* 与宽屏的「恒单行」规则同级同源（:has 参与特异性），窄屏才允许换行 */
+  .dlg-form .el-form-item__content:has(> .form-hint-inline) { margin-left: 0 !important; width: 100%; flex-wrap: wrap; }
+  /* 控件满宽：模板按内容给了 160/320 的内联宽，窄屏一律覆盖（唯一的 !important 例外）。 */
+  .dlg-form .el-form-item__content > :is(.el-input, .el-input-number, .el-select, .el-cascader) {
+    width: 100% !important;
+  }
+  .dlg-form .el-form-item__content > .form-hint-inline {
+    flex: 1 1 100%;
+    margin-left: 0;
+    margin-top: var(--form-note-gap);
+  }
 }
 
 /* 说明文字内的行内操作链接随正文字号：el-link 默认比说明文字大一号，混排在

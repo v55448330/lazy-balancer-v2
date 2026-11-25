@@ -137,5 +137,5 @@ test('凭据字段元数据 description 在输入框下方以标准描述样式�
   assert.ok(blockStart > 0 && blockEnd > blockStart, '凭据字段渲染块边界缺失')
   const block = page.slice(blockStart, blockEnd)
   assert.match(block, /field\.description/, '凭据字段渲染块未消费 description')
-  assert.match(block, /form-tip-line/, '描述必须用标准 form-tip-line 样式（禁 placeholder 长文本/禁局部样式）')
+  assert.match(block, /<FormNote [^>]*:text="field\.description"/, '描述必须用标准 FormNote（禁 placeholder 长文本/禁局部样式）')
 })

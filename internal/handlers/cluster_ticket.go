@@ -32,12 +32,12 @@ func (h *Handlers) GenerateClusterLoginTicket(c *gin.Context) {
 			// 本 handler 的每条失败面必须自行补记——票据签发失败（MFA 未启用/
 			// step-up 缺失/节点离线/DB 故障）此前只剩 stdout clusterError 日志。
 			recordAudit(c, "生成失败", "登录票据", services.AuditRawDetail("读取 MFA 状态失败") /* audit-detail raw */)
-			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "读取 MFA 状态失败"})
+			c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "cluster.ticketMfaStatusLoadFailed"))
 			return
 		}
 		if !mfaEnabled {
 			recordAudit(c, "生成失败", "登录票据", services.AuditRawDetail("当前账号未启用 MFA，拒绝登录从节点") /* audit-detail raw */)
-			c.JSON(http.StatusForbidden, gin.H{"code": 403, "message": "登录从节点需先启用 MFA（在「系统设置 → 用户管理」中对自己的账号绑定）"})
+			c.JSON(http.StatusForbidden, apimsg.Envelope(403, "cluster.ticketMfaNotEnabled"))
 			return
 		}
 	}
@@ -51,7 +51,7 @@ func (h *Handlers) GenerateClusterLoginTicket(c *gin.Context) {
 		mfaTs, _ := c.Get("mfa_ts")
 		if ts, ok := mfaTs.(float64); !ok || time.Since(time.Unix(int64(ts), 0)) >= 60*time.Second {
 			recordAudit(c, "生成失败", "登录票据", services.AuditRawDetail("缺少有效的 MFA 验证（step-up 未完成）") /* audit-detail raw */)
-			c.AbortWithStatusJSON(http.StatusPreconditionRequired, gin.H{"code": 428, "message": "MFA_STEP_UP_REQUIRED", "detail": "登录从节点需要 MFA 验证"})
+			c.AbortWithStatusJSON(http.StatusPreconditionRequired, apimsg.Envelope(428, "cluster.ticketMfaStepUpRequired"))
 			return
 		}
 	}

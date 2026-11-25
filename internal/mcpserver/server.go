@@ -25,6 +25,7 @@ import (
 	"lazy-balancer-v2/internal/accesslog"
 	"lazy-balancer-v2/internal/apikey"
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/i18n"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/netutil"
 )
@@ -479,7 +480,7 @@ func newWithVisibilityResolver(baseURL string, client *http.Client, internalAuth
 	}
 	mcpServer := server.NewMCPServer("Lazy Balancer V2", version, server.WithToolCapabilities(false), server.WithInstructions(serverInstructions))
 	mcpServer.AddResource(
-		mcp.NewResource(opsPlaybookURI, "ops-playbook", mcp.WithResourceDescription("Lazy Balancer V2 MCP 完整操作手册（接入/权限范围/工作流/排障/纪律/性能建议）"), mcp.WithMIMEType("text/markdown")),
+		mcp.NewResource(opsPlaybookURI, "ops-playbook", mcp.WithResourceDescription(i18n.T("mcp.opsPlaybookDescription")), mcp.WithMIMEType("text/markdown")),
 		func(context.Context, mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {
 			return []mcp.ResourceContents{mcp.TextResourceContents{URI: opsPlaybookURI, MIMEType: "text/markdown", Text: opsPlaybook}}, nil
 		},
@@ -523,7 +524,7 @@ func forwardInner(ctx context.Context, client *http.Client, baseURL, internalAut
 		// 「可选字段不填」，若照 scalarString 拼进路径会得到 /rules/%3Cnil%3E
 		// → REST 404，错误信息反而不指向真正的缺少参数。
 		if !ok || value == nil {
-			return toolCallError("缺少参数 %s", name)
+			return toolCallError("mcp.missingParam", name)
 		}
 		// 空串（含纯空白）与缺失同义：空值拼出的 `/rules/` 会命中 Gin 默认
 		// RedirectTrailingSlash 的 301，转发器按原方法重放到集合端点，详情
@@ -531,10 +532,10 @@ func forwardInner(ctx context.Context, client *http.Client, baseURL, internalAut
 		// 会把列表首项当成目标对象继续推理。query 侧早已丢弃空串，此处对齐。
 		pathValue := strings.TrimSpace(scalarString(value))
 		if pathValue == "" {
-			return toolCallError("缺少参数 %s", name)
+			return toolCallError("mcp.missingParam", name)
 		}
 		if strings.Contains(pathValue, "/") {
-			return toolCallError("参数非法 %s：路径段不能包含 /", name)
+			return toolCallError("mcp.invalidPathParam", name)
 		}
 		path = strings.ReplaceAll(path, "{"+name+"}", url.PathEscape(pathValue))
 	}
@@ -609,7 +610,7 @@ func forwardInner(ctx context.Context, client *http.Client, baseURL, internalAut
 	if apiKey := apikey.FromHeader(call.Header); apiKey != "" {
 		request.Header.Set(accesslog.APIKeyHeaderName, apiKey)
 	} else {
-		return toolCallError("MCP 请求缺少 API 密钥")
+		return toolCallError("mcp.apiKeyMissing")
 	}
 	if internalAuthSecret != "" {
 		request.Header.Set(InternalAuthHeader, internalAuthSecret)
@@ -632,14 +633,14 @@ func forwardInner(ctx context.Context, client *http.Client, baseURL, internalAut
 		location := response.Header.Get("Location")
 		response.Body.Close()
 		if location == "" {
-			return toolCallError("内部 API 重定向缺少目标地址")
+			return toolCallError("mcp.redirectTargetMissing")
 		}
 		redirectURL, err := request.URL.Parse(location)
 		if err != nil {
-			return toolCallError("解析内部 API 重定向地址: %v", err)
+			return toolCallError("mcp.redirectTargetParseFailed", err)
 		}
 		if !isLoopbackHTTPURL(redirectURL) {
-			return toolCallError("拒绝非回环内部 API 重定向地址")
+			return toolCallError("mcp.redirectTargetNotLoopback")
 		}
 		var retryBody io.Reader
 		if bodyBytes != nil {
@@ -665,7 +666,7 @@ func forwardInner(ctx context.Context, client *http.Client, baseURL, internalAut
 		}
 		if isReplayableRedirectStatus(response.StatusCode) {
 			response.Body.Close()
-			return toolCallError("内部 API 重定向次数超过限制")
+			return toolCallError("mcp.redirectLimitExceeded")
 		}
 	}
 	defer response.Body.Close()
@@ -684,7 +685,7 @@ func forwardInner(ctx context.Context, client *http.Client, baseURL, internalAut
 	// gzip 字节经 NewToolResultText 会以文本形态静默损坏(UTF-8 替换/截断),
 	// 4 MiB 内也必须拒收——给可行动指引而非损坏数据。
 	if spec.name == "export_config" && !strings.HasPrefix(strings.TrimSpace(strings.ToLower(response.Header.Get("Content-Type"))), "application/json") {
-		result := mcp.NewToolResultText("配置备份为 lbbak 二进制压缩包（tar.gz），MCP 通道不支持二进制下载，请经管理面板或 REST /config/export 下载")
+		result := mcp.NewToolResultText(i18n.T("mcp.binaryExportUnsupported"))
 		result.IsError = true
 		return result, nil
 	}
@@ -695,7 +696,8 @@ func forwardInner(ctx context.Context, client *http.Client, baseURL, internalAut
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		result.IsError = true
 	} else if generatedPassword != "" {
-		result = mcp.NewToolResultText(string(responseBody) + "\n（本次密码为系统生成：" + generatedPassword + "，请立即转交用户保存）")
+		notice, _ := i18n.Text("mcp.generatedPasswordNotice", generatedPassword)
+		result = mcp.NewToolResultText(string(responseBody) + notice)
 	}
 	return result, nil
 }
@@ -718,15 +720,16 @@ func transportToolError(err error, generatedPassword string) (*mcp.CallToolResul
 		uncertain = true
 	}
 	if uncertain {
-		message := fmt.Sprintf("内部 API 请求超时或连接中断: %v（操作可能已在服务端生效,请先用查询类工具核对状态再重试）", err)
+		message, _ := i18n.Text("mcp.requestUncertain", err)
 		if generatedPassword != "" {
 			// 同一调用方在成功响应中本就会收到该密码；不确定态交付候选值
 			// 同时覆盖「已提交」与「未提交」两种终态，不扩大权限。
-			message += fmt.Sprintf("\n（本次候选密码为系统生成：%s；密码重置可能已生效，若未生效请继续使用旧密码）", generatedPassword)
+			notice, _ := i18n.Text("mcp.requestUncertainPassword", generatedPassword)
+			message += notice
 		}
 		return mcp.NewToolResultError(message), nil
 	}
-	return toolCallError("内部 API 请求失败: %v", err)
+	return toolCallError("mcp.requestFailed", err)
 }
 
 const randomPasswordCharset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -734,8 +737,13 @@ const randomPasswordCharset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW
 // toolCallError 把可恢复的调用层错误（缺参/缺 Key/传输失败/重定向异常）以
 // IsError 工具结果返回——文档承诺 Agent 只需处理 IsError 分支；仅内部不变量
 // 破坏（地址构造/序列化失败等）才走 handler error（mcp-go 包成 -32603）。
-func toolCallError(format string, args ...any) (*mcp.CallToolResult, error) {
-	return mcp.NewToolResultError(fmt.Sprintf(format, args...)), nil
+//
+// 正文形态「稳定键 + 母本」：键是语言无关契约（MCP 客户端/Agent 可据此分支、
+// 本地化或提示用户），母本落 i18n 目录供人类阅读——MCP 通道没有界面语言，
+// 不按 locale 渲染（2026-11-25 裁定：后端只下发键 + 参数，母本兜底）。
+func toolCallError(key string, args ...any) (*mcp.CallToolResult, error) {
+	text, _ := i18n.Text(key, args...)
+	return mcp.NewToolResultError(key + ": " + text), nil
 }
 
 // generateRandomPassword 用 crypto/rand 生成无偏字母数字密码，供 reset_user_password 注入后端请求体

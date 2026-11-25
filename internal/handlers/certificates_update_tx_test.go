@@ -95,7 +95,7 @@ func TestUpdateCertificateConfig_readsOldRowInsideTransaction(t *testing.T) {
 	router.ServeHTTP(recorder, request)
 
 	// Then 响应不变，且 BEGIN 必须先于旧行 SELECT；不依赖 goroutine 时序。
-	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "unchanged") {
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "cert.configUnchanged") {
 		t.Fatalf("status=%d body=%s, want 200 unchanged", recorder.Code, recorder.Body.String())
 	}
 	order.mu.Lock()

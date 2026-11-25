@@ -37,17 +37,17 @@ const defaultFooterText = "Lazy Balancer V2 · Copyright © 2026 XiaoBao"
 // 配置载入状态:逐字段标注自定义值/默认,主从同路径(从节点文件=同步内容)。
 func StartupBrandingLog(dataDir string) {
 	cfg := loadBrandingConfig(dataDir)
-	field := func(label, value, def string) string {
+	auditFieldLabel := func(label, value, def string) string {
 		if value == "" || value == def {
 			return label + "：默认"
 		}
 		return label + "：自定义「" + value + "」"
 	}
 	detail := services.FormatAuditDetail(
-		services.AuditRawPart(field("产品名", cfg.AppName, defaultBranding.AppName)),
-		services.AuditRawPart(field("页脚", cfg.FooterText, "")),
-		services.AuditRawPart(field("空主机头文案", cfg.LandingText, "")),
-		services.AuditRawPart(field("版本覆盖", cfg.Version, "")),
+		services.AuditRawPart(auditFieldLabel("产品名", cfg.AppName, defaultBranding.AppName)),
+		services.AuditRawPart(auditFieldLabel("页脚", cfg.FooterText, "")),
+		services.AuditRawPart(auditFieldLabel("空主机头文案", cfg.LandingText, "")),
+		services.AuditRawPart(auditFieldLabel("版本覆盖", cfg.Version, "")),
 	)
 	services.Logf("info", "启动：品牌配置载入完成（%s）", detail)
 	services.RecordAuditLog("system", "载入", "品牌配置", detail, "")

@@ -782,6 +782,11 @@ func GetIP2RegionV6EntryCount() int {
 	return entryCountFromXDBHeader(path)
 }
 
+// overseasRegionSentinel 是地域树里「海外」一级条目的哨兵名（v4 树自带，
+// 解析失败/库缺失的 fail-closed 兜底条目）。集中为常量：它同时是数据键与
+// 展示名，散落字面量会让「键/展示」两处改一处漏一处。
+const overseasRegionSentinel = "海外"
+
 // GetIP2RegionProvinces returns the province list from the live searcher, or
 // ["海外"] when no database is loaded.
 // 契约：返回的是记忆化缓存/注入切片的**共享内部视图**（同一底层数组），
@@ -1126,12 +1131,12 @@ func mergeRegionTree(tree *IP2RegionRegionTree, v6 *IP2RegionRegionTree) {
 		countrySet[country] = true
 	}
 	for _, prov := range v6.Provinces {
-		if prov != "海外" {
+		if prov != overseasRegionSentinel {
 			provSet[prov] = true
 		}
 	}
 	// v4 树自带的「海外」哨兵不进排序集（恒由末位追加承载，防双份）。
-	delete(provSet, "海外")
+	delete(provSet, overseasRegionSentinel)
 	for prov, cities := range v6.Cities {
 		set := citySet[prov]
 		if set == nil {

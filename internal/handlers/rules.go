@@ -774,9 +774,98 @@ func (h *Handlers) pinLastGoodAfterCompensation() error {
 // 无法在单测里稳定构造。
 var pinLastGoodForTest func() error
 
+// ruleVerb 是规则写操作的稳定动作码：由路由决定，语言无关。审计动作词、横幅
+// 对象短语与失败响应键都从这里派生——响应实参里因此不再出现中文（后端只下
+// 发状态码 + 稳定键 + 参数，展示文案归前端词条）。
+type ruleVerb string
+
+const (
+	ruleVerbCreate  ruleVerb = "create"
+	ruleVerbUpdate  ruleVerb = "update"
+	ruleVerbDelete  ruleVerb = "delete"
+	ruleVerbEnable  ruleVerb = "enable"
+	ruleVerbDisable ruleVerb = "disable"
+)
+
+// ruleVerbCopy 是一个动作码附带的两种标识：
+//   - auditAction：审计「动作」列与失败相位词（库值恒中文，数据层）；
+//   - applyFailedObject：Caddy 应用失败的失败对象短语（系统审计/横幅正文，
+//     内容层，恒中文）；
+//   - applyFailedKey：无错误详情时的失败响应键（含动作词，前端按语言渲染）。
+//
+// 响应键之所以按动作各有一份：消息模板只做字符串填槽，参数按原样显示——动作
+// 词作为参数无法按界面语言渲染，只能进母本模板。
+type ruleVerbCopy struct {
+	auditAction       string
+	applyFailedObject string
+	applyFailedKey    string
+}
+
+var ruleVerbCopies = map[ruleVerb]ruleVerbCopy{
+	ruleVerbCreate: {
+		auditAction:       "创建",
+		applyFailedObject: "Caddy 配置应用失败，规则未创建",
+		applyFailedKey:    "rule.caddyApplyFailedCreateRuleNotApplied",
+	},
+	ruleVerbUpdate: {
+		auditAction:       "更新",
+		applyFailedObject: "Caddy 配置应用失败，规则未更新",
+		applyFailedKey:    "rule.caddyApplyFailedUpdateRuleNotApplied",
+	},
+	ruleVerbDelete: {
+		auditAction:       "删除",
+		applyFailedObject: "Caddy 配置应用失败，规则未删除",
+		applyFailedKey:    "rule.caddyApplyFailedDeleteRuleNotApplied",
+	},
+	ruleVerbEnable: {
+		auditAction:       "启用",
+		applyFailedObject: "Caddy 配置应用失败，规则未启用",
+		applyFailedKey:    "rule.caddyApplyFailedEnableRuleNotApplied",
+	},
+	ruleVerbDisable: {
+		auditAction:       "禁用",
+		applyFailedObject: "Caddy 配置应用失败，规则未禁用",
+		applyFailedKey:    "rule.caddyApplyFailedDisableRuleNotApplied",
+	},
+}
+
+// respondRuleApplyRejected 写出「配置被拒」400：动作在句子里，键按动作取字面量
+// （apimsg 的传参点槽数守卫要求键在装配点是字面量），错误详情作唯一参数。
+func respondRuleApplyRejected(c *gin.Context, verb ruleVerb, detail string) {
+	switch verb {
+	case ruleVerbCreate:
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "rule.caddyApplyFailedCreateRuleUnchanged", detail))
+	case ruleVerbUpdate:
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "rule.caddyApplyFailedUpdateRuleUnchanged", detail))
+	case ruleVerbDelete:
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "rule.caddyApplyFailedDeleteRuleUnchanged", detail))
+	case ruleVerbEnable:
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "rule.caddyApplyFailedEnableRuleUnchanged", detail))
+	case ruleVerbDisable:
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "rule.caddyApplyFailedDisableRuleUnchanged", detail))
+	default:
+		// 不可达：调用点只传固定五值。防御性兜底仍要写出响应，不得静默吞掉。
+		writeInternalErrorKey(c, http.StatusInternalServerError, "common.serverInternalError", fmt.Errorf("unknown rule verb %q", verb))
+	}
+}
+
+// writeRuleValidationRejected 写出规则载荷/存量校验的 400 响应：配置校验错误
+// 带稳定键时按键 + 参数回传（前端按界面语言渲染）；其余错误回落中文母本
+// ——服务层错误原文属数据层，继续由服务层键化推进。
+func writeRuleValidationRejected(c *gin.Context, err error) {
+	var validationErr *configValidationError
+	if errors.As(err, &validationErr) && validationErr.key != "" {
+		c.JSON(http.StatusBadRequest, apimsg.EnvelopeKeyed(http.StatusBadRequest, validationErr.key, validationErr.params))
+		return
+	}
+	c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+}
+
 // respondRuleApplyError 规则×5 apply 错误统一映射（裁定 2026-09-07）
-// 配置拒绝（CLI/admin 4xx/生成失败）→ 400「Caddy 配置应用失败，规则未<动词>: …」；
-// ErrUnvalidatedApply/传输失败 → 500 同文案。恢复失败并入消息（不改状态码分类）。
+// 配置拒绝（CLI/admin 4xx/生成失败）→ 400；ErrUnvalidatedApply/传输失败 → 500。
+// 恢复失败并入消息（不改状态码分类）。响应走稳定键（动作词在母本里，前端按
+// 界面语言渲染），400 的错误详情作唯一参数；500 不带底层详情（admin 端点地址
+// 只进日志）。
 // 五个调用方的 applyErr 分支均伴随 tx 回滚——applyFromTxNote
 // 的 CLI 预检/事务内应用两轮渲染已按未提交内容重写投影文件（规则×绑定策略的
 // u-*/p<id> 投影），磁盘同步回退到已提交态（零 /load；单一收敛点= 同族
@@ -784,7 +873,7 @@ var pinLastGoodForTest func() error
 //
 // runtimeErr = 运行配置是否已恢复（唯一驱动横幅两态标签）；sideErr = 附带失败
 // （未提交事务回滚 / LKG 钉回），独立留痕，不进标签。
-func (h *Handlers) respondRuleApplyError(c *gin.Context, applyErr, runtimeErr, sideErr error, verb string) {
+func (h *Handlers) respondRuleApplyError(c *gin.Context, applyErr, runtimeErr, sideErr error, verb ruleVerb) {
 	h.caddyService.RollbackIPListProjectionsToCommittedInLock()
 	allErr := errors.Join(applyErr, runtimeErr, sideErr)
 	// 横幅事实源收口（与配置域 UpdateConfig/PutCaddyConfig/finishTxApply
@@ -794,7 +883,7 @@ func (h *Handlers) respondRuleApplyError(c *gin.Context, applyErr, runtimeErr, s
 	// 恢复失败（runtimeErr≠nil）时运行配置状态未知，无条件落横幅；恢复成功
 	// 时横幅为「旧配置已保留」，恢复失败（双失败）改口「状态未知」，不得在
 	// 同一行里既称已保留又称恢复失败。
-	h.recordCompensationSideEffects("Caddy 配置应用失败，规则未"+verb, sideErr)
+	h.recordCompensationSideEffects(ruleVerbCopies[verb].applyFailedObject, sideErr)
 	if !services.IsConfigRejected(applyErr) || runtimeErr != nil {
 		h.recordCaddyApplyFailure(allErr, runtimeErr)
 	}
@@ -804,40 +893,40 @@ func (h *Handlers) respondRuleApplyError(c *gin.Context, applyErr, runtimeErr, s
 	// 审计词条用字面量（词汇表门禁禁止动态 action；动词集合固定为五值）。
 	failureDetail := caddyFailureAuditDetail(services.AuditRawPart("Caddy 配置应用失败"), allErr)
 	switch verb {
-	case "创建":
+	case ruleVerbCreate:
 		recordAudit(c, "创建失败", "负载规则", failureDetail)
-	case "更新":
+	case ruleVerbUpdate:
 		recordAudit(c, "更新失败", "负载规则", failureDetail)
-	case "删除":
+	case ruleVerbDelete:
 		recordAudit(c, "删除失败", "负载规则", failureDetail)
-	case "启用":
+	case ruleVerbEnable:
 		recordAudit(c, "启用失败", "负载规则", failureDetail)
-	case "禁用":
+	case ruleVerbDisable:
 		recordAudit(c, "禁用失败", "负载规则", failureDetail)
 	}
 	if services.IsConfigRejected(applyErr) {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "rule.caddyApplyFailedRuleUnchanged", verb, allErr.Error()))
+		respondRuleApplyRejected(c, verb, allErr.Error())
 		return
 	}
-	writeInternalError(c, http.StatusInternalServerError, "Caddy 配置应用失败，规则未"+verb, nil)
+	writeInternalErrorKey(c, http.StatusInternalServerError, ruleVerbCopies[verb].applyFailedKey, nil)
 }
 
 // respondRuleSnapshotError 规则×5 运行配置快照失败的统一收尾：500 + 操作
 // 审计（这些路由均为 Explicit 审计策略，中间件不补失败留痕）+ 错误详情。
 // 快照失败发生在事务开启前，DB 零变更；失败审计仍必须留痕（与配置域
 // 「Caddy 不可达」同口径）。verb 取固定五值字面量（词汇表门禁禁动态 action）。
-func (h *Handlers) respondRuleSnapshotError(c *gin.Context, verb string, err error) {
+func (h *Handlers) respondRuleSnapshotError(c *gin.Context, verb ruleVerb, err error) {
 	detail := caddyFailureAuditDetail(services.AuditRawPart("备份当前运行配置失败"), err)
 	switch verb {
-	case "创建":
+	case ruleVerbCreate:
 		recordAudit(c, "创建失败", "负载规则", detail)
-	case "更新":
+	case ruleVerbUpdate:
 		recordAudit(c, "更新失败", "负载规则", detail)
-	case "删除":
+	case ruleVerbDelete:
 		recordAudit(c, "删除失败", "负载规则", detail)
-	case "启用":
+	case ruleVerbEnable:
 		recordAudit(c, "启用失败", "负载规则", detail)
-	case "禁用":
+	case ruleVerbDisable:
 		recordAudit(c, "禁用失败", "负载规则", detail)
 	}
 	writeInternalErrorKey(c, http.StatusInternalServerError, "rule.caddyRuntimeConfigBackupFailed", err)
@@ -889,12 +978,12 @@ func recordRuleWriteFailure(c *gin.Context, verb, phase string, err error) {
 //
 // 调用点必须是写前门：在事务提交与 Caddy 应用之前判定，否则一个可写前判定
 // 的前置条件会被拖到提交后以 500 整体回滚（一次真实 apply 白做）。
-func respondCAProviderResolveFailure(c *gin.Context, verb string, resolveErr error) {
+func respondCAProviderResolveFailure(c *gin.Context, verb ruleVerb, resolveErr error) {
 	if errors.Is(resolveErr, sql.ErrNoRows) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "rule.caProviderUnavailable"))
 		return
 	}
-	recordRuleWriteFailure(c, verb, "解析 CA 提供商失败", resolveErr)
+	recordRuleWriteFailure(c, ruleVerbCopies[verb].auditAction, "解析 CA 提供商失败", resolveErr)
 	writeInternalErrorKey(c, http.StatusInternalServerError, "rule.caProviderResolveFailed", resolveErr)
 }
 
@@ -1314,7 +1403,7 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 	// 导入窗口 fast-fail：规则写要等 caddyOpMu（导入全程持有，可达分钟级），
 	// 排队到导入后再按导入后的库校验/落库会让客户端看到「提交的是哪一版」
 	// 漂移（无数据丢失但语义错乱）。门必须先于请求体读取与取锁。
-	if rejectWriteDuringImport(c, "执行规则写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressRuleWrite") {
 		return
 	}
 	// 限制请求体大小防止 OOM（与 config_backup.go limitConfigImportBody 一致策略）。
@@ -1536,7 +1625,7 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 		normalizeForwardAuthValues(req.ForwardAuthEnabled, req.ForwardAuthUpstream, req.ForwardAuthURI, req.ForwardAuthCopyHeaders)
 	features := createRuleFeatures(req)
 	if err := validateRuleFeatures(features); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+		writeRuleValidationRejected(c, err)
 		return
 	}
 	// 后端字段层校验（三层校验第 2 层；Caddy 层由 applyFromTxNote 的 CLI 预检
@@ -1571,7 +1660,7 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 	// 的 CLI 层承担）。
 	runtimeSnapshot, snapErr := h.snapshotImportRuntime([]string{caddyID})
 	if snapErr != nil {
-		h.respondRuleSnapshotError(c, "创建", snapErr)
+		h.respondRuleSnapshotError(c, ruleVerbCreate, snapErr)
 		return
 	}
 	if req.Protocol == "http" && req.EnableTLS && req.TLSSource == "acme_dns" {
@@ -1579,7 +1668,7 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 		if resolveErr != nil {
 			// 单源分类：「跟随默认」解析不到任何启用提供商是可执行的配置状态
 			// （400 + 可操作指引），DB 故障（驱动/IO）才走 500 + 失败审计。
-			respondCAProviderResolveFailure(c, "创建", resolveErr)
+			respondCAProviderResolveFailure(c, ruleVerbCreate, resolveErr)
 			return
 		}
 		req.CAProviderID = resolvedCAProviderID
@@ -1704,7 +1793,7 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 		}
 		runtimeErr := h.restoreImportRuntime(runtimeSnapshot)
 		sideErr = errors.Join(sideErr, h.pinLastGoodAfterCompensation())
-		h.respondRuleApplyError(c, applyErr, runtimeErr, sideErr, "创建")
+		h.respondRuleApplyError(c, applyErr, runtimeErr, sideErr, ruleVerbCreate)
 		return
 	}
 	if err := commitTx(tx); err != nil {
@@ -1815,8 +1904,7 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 				services.AuditRulePart(caddyID), services.AuditRawPart(detail) /* audit-detail raw */, services.AuditResultPart("failure")))
 			// 证书签发任务未运行（队列 paused/inactive）与手工签发
 			// 同口径 409，不再折成 500 误报内部故障。
-			status, message := certEnqueueErrorResponse("创建证书任务失败", err)
-			c.JSON(status, models.APIResponse{Code: status, Message: message})
+			writeCertEnqueueFailure(c, "rule.certJobCreateFailed", err)
 			return
 		}
 	}
@@ -1843,27 +1931,41 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 	c.JSON(http.StatusCreated, models.APIResponse{Code: 0, Message: apimsg.T("rule.created"), MessageKey: "rule.created", Data: createData})
 }
 
-// certEnqueueErrorResponse 证书任务入队失败的状态/文案单源
+// certEnqueueErrorResponse 证书任务入队失败的分类与文案单源
 // 证书签发任务未运行（队列 paused/inactive）→ 409 点名可操作原因，与手工
 // 签发端点同口径；规则当前态守卫拒绝（服务层
 // ErrCertRuleStateConflict——并发禁用/改域/删除，services/certificates.go
 // 明确要求 handler 409、不得折成 500）同样映射 409；规则屏障期
 // （ErrCertRuleBusy——删除/禁用/更新的取消窗口内并发入队）是瞬时冲突，
 // 同样 409 可重试；其余内部失败维持 500。
-func certEnqueueErrorResponse(prefix string, err error) (int, string) {
-	if errors.Is(err, services.ErrCertificateQueueInactive) {
-		return http.StatusConflict, prefix + "：证书签发任务已停止，请先在任务监控中恢复后再试（" + err.Error() + "）"
+//
+// 响应只下发「状态 + 稳定键 + 错误详情参数」，中文母本取自词条目录（只用于
+// 审计/日志口径）；message 是母本按参数渲染的结果，供操作审计逐字留痕。
+func certEnqueueErrorResponse(err error, internalKey string) (status int, key string, params []string, message string) {
+	switch {
+	case errors.Is(err, services.ErrCertificateQueueInactive):
+		return http.StatusConflict, "rule.certQueueInactive", []string{err.Error()},
+			apimsg.Tf("rule.certQueueInactive", err.Error())
+	case errors.Is(err, services.ErrCertRuleStateConflict):
+		return http.StatusConflict, "rule.certRuleStateConflict", []string{err.Error()},
+			apimsg.Tf("rule.certRuleStateConflict", err.Error())
+	case errors.Is(err, services.ErrCertRuleBusy):
+		return http.StatusConflict, "rule.certRuleBusy", []string{err.Error()},
+			apimsg.Tf("rule.certRuleBusy", err.Error())
 	}
-	if errors.Is(err, services.ErrCertRuleStateConflict) {
-		return http.StatusConflict, prefix + "：规则状态已变更，请刷新后重试（" + err.Error() + "）"
-	}
-	if errors.Is(err, services.ErrCertRuleBusy) {
-		return http.StatusConflict, prefix + "：" + err.Error()
-	}
-	// 其余内部失败维持 500：文案只回固定前缀，底层错误（SQL/队列内部态）
+	// 其余内部失败维持 500：响应只回调用方给的固定键，底层错误（SQL/队列内部态）
 	// 只进运行日志——与 business 组 5xx 政策同源。
-	services.Logf("error", "%s: %v", prefix, err)
-	return http.StatusInternalServerError, prefix
+	return http.StatusInternalServerError, internalKey, nil, apimsg.T(internalKey)
+}
+
+// writeCertEnqueueFailure 写出创建/更新提交后「证书任务入队失败」的响应：
+// 409 三类可处置状态带错误详情参数；其余 500 只回 internalKey 的固定文案。
+func writeCertEnqueueFailure(c *gin.Context, internalKey string, err error) {
+	status, key, params, message := certEnqueueErrorResponse(err, internalKey)
+	if status >= http.StatusInternalServerError {
+		services.Logf("error", "证书任务入队失败（%s）: %v", message, err)
+	}
+	c.JSON(status, apimsg.EnvelopeKeyed(status, key, params))
 }
 
 // retireOldDomainCertJobOrAudit：UpdateRule 域名迁移
@@ -2201,7 +2303,7 @@ func init() {
 
 func (h *Handlers) UpdateRule(c *gin.Context) {
 
-	if rejectWriteDuringImport(c, "执行规则写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressRuleWrite") {
 		return
 	}
 	caddyID := c.Param("caddy_id")
@@ -2287,7 +2389,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	if err != nil {
 		// 分判 ErrNoRows 与真实 DB 故障(同 EnableRule 口径)——
 		// 此前任意 DB 错误误报 404「规则不存在」误导排障。
-		if dbQueryNotFound(c, err, "规则不存在", "读取规则") {
+		if dbQueryNotFoundKey(c, err, "rule.ruleNotFound", "UpdateRule query rule") {
 			return
 		}
 		recordRuleWriteFailure(c, "更新", "读取规则失败", err)
@@ -2914,7 +3016,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	features := updateRuleFeatures(req, existingRule)
 	features.Protocol = req.Protocol
 	if err := validateRuleFeatures(features); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+		writeRuleValidationRejected(c, err)
 		return
 	}
 	// 后端字段层校验（三层校验第 2 层，同 CreateRule，裁定 2026-09-06 ④'）。
@@ -2929,13 +3031,13 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	// 变更/DB 故障面。
 	if *req.EnableTLS && req.TLSSource == "acme_dns" && req.Protocol == "http" && req.Domain != "" {
 		if _, resolveErr := services.ResolveCAProviderID(*req.CAProviderID); resolveErr != nil {
-			respondCAProviderResolveFailure(c, "更新", resolveErr)
+			respondCAProviderResolveFailure(c, ruleVerbUpdate, resolveErr)
 			return
 		}
 		// 存量 CA 是提交后迁移比较的输入（判定是否需要重新签发）；它不可解析
 		// 同样属于写前可判定的配置状态（导入还原留下 ca=0 + 零启用提供商）。
 		if _, resolveExistingErr := services.ResolveCAProviderID(existingRule.CAProviderID); resolveExistingErr != nil {
-			respondCAProviderResolveFailure(c, "更新", resolveExistingErr)
+			respondCAProviderResolveFailure(c, ruleVerbUpdate, resolveExistingErr)
 			return
 		}
 	}
@@ -3025,7 +3127,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	runtimeSnapshot, snapErr := h.snapshotImportRuntime([]string{caddyID})
 	if snapErr != nil {
 		services.Logf("error", "UpdateRule runtime snapshot failed for caddy_id=%s: %v", caddyID, snapErr)
-		h.respondRuleSnapshotError(c, "更新", snapErr)
+		h.respondRuleSnapshotError(c, ruleVerbUpdate, snapErr)
 		return
 	}
 
@@ -3343,7 +3445,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 		}
 		runtimeErr := h.restoreImportRuntime(runtimeSnapshot)
 		sideErr = errors.Join(sideErr, h.pinLastGoodAfterCompensation())
-		h.respondRuleApplyError(c, applyErr, runtimeErr, sideErr, "更新")
+		h.respondRuleApplyError(c, applyErr, runtimeErr, sideErr, ruleVerbUpdate)
 		return
 	}
 	if err := commitTx(tx); err != nil {
@@ -3750,8 +3852,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 					writeInternalErrorKey(c, http.StatusInternalServerError, "rule.certJobCreateAndRestoreFailed", nil)
 					return
 				}
-				status, message := certEnqueueErrorResponse("创建证书任务失败", err)
-				c.JSON(status, models.APIResponse{Code: status, Message: message})
+				writeCertEnqueueFailure(c, "rule.certJobCreateFailed", err)
 				return
 			}
 		}
@@ -3808,7 +3909,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 
 func (h *Handlers) DeleteRule(c *gin.Context) {
 
-	if rejectWriteDuringImport(c, "执行规则写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressRuleWrite") {
 		return
 	}
 	caddyID := c.Param("caddy_id")
@@ -3821,7 +3922,7 @@ func (h *Handlers) DeleteRule(c *gin.Context) {
 	var listenPort int
 	var domain string
 	err := db.DB.QueryRow("SELECT COALESCE(caddy_id,''), COALESCE(protocol,''), listen_port, COALESCE(domain,'') FROM lb_rules WHERE caddy_id = ?", caddyID).Scan(&caddyID, &protocol, &listenPort, &domain)
-	if dbQueryNotFound(c, err, "规则不存在", "DeleteRule query rule") {
+	if dbQueryNotFoundKey(c, err, "rule.ruleNotFound", "DeleteRule query rule") {
 		return
 	}
 
@@ -3955,7 +4056,7 @@ func (h *Handlers) DeleteRule(c *gin.Context) {
 	runtimeSnapshot, err := h.snapshotImportRuntime([]string{caddyID})
 	if err != nil {
 		services.Logf("error", "DeleteRule runtime snapshot failed for caddy_id=%s: %v", caddyID, err)
-		h.respondRuleSnapshotError(c, "删除", err)
+		h.respondRuleSnapshotError(c, ruleVerbDelete, err)
 		return
 	}
 	reloadNote, applyErr := h.applyFromTxNote(c, tx, txReloadDetail("rule_delete", caddyID), true)
@@ -3971,7 +4072,7 @@ func (h *Handlers) DeleteRule(c *gin.Context) {
 		if restoreErr := errors.Join(runtimeErr, sideErr); restoreErr != nil {
 			services.Logf("error", "恢复失败: DeleteRule Caddy apply and runtime restore failed for caddy_id=%s: apply=%v restore=%v", caddyID, applyErr, restoreErr)
 		}
-		h.respondRuleApplyError(c, applyErr, runtimeErr, sideErr, "删除")
+		h.respondRuleApplyError(c, applyErr, runtimeErr, sideErr, ruleVerbDelete)
 		return
 	}
 	if err := h.removeRuleCertFiles(caddyID); err != nil {
@@ -4066,7 +4167,7 @@ func (h *Handlers) DeleteRule(c *gin.Context) {
 func (h *Handlers) DuplicateRule(c *gin.Context) {
 	// 导入窗口 fast-fail：复制要等 caddyOpMu（导入全程持有），
 	// 排队到导入后再读源行会复制到导入后的版本（同 CreateRule/UpdateRule）。
-	if rejectWriteDuringImport(c, "执行规则写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressRuleWrite") {
 		return
 	}
 	caddyID := c.Param("caddy_id")
@@ -4644,7 +4745,7 @@ func updateUpstreamTx(ctx context.Context, tx *sql.Tx, row, incoming storedUpstr
 func (h *Handlers) BatchRuleBlockPages(c *gin.Context) {
 	// 导入窗口 fast-fail：批量改页与导入争同一把写锁，排队后按导入后的
 	// 库状态生效会让客户端看到提交漂移（与余下规则写端点同门）。
-	if rejectWriteDuringImport(c, "执行规则写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressRuleWrite") {
 		return
 	}
 	var req struct {
@@ -4783,7 +4884,7 @@ func (h *Handlers) BatchRuleBlockPages(c *gin.Context) {
 }
 
 func (h *Handlers) EnableRule(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行规则写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressRuleWrite") {
 		return
 	}
 	caddyID := c.Param("caddy_id")
@@ -4799,7 +4900,7 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 	err := db.DB.QueryRow(`SELECT IIF(enabled IN ('1',1),1,0), COALESCE(protocol,''), COALESCE(domain,''), listen_port,
 		COALESCE(tls_source,''), COALESCE(enable_tls,0), COALESCE(tls_http_redirect,0), COALESCE(ca_provider_id,0), updated_by, updated_at
 		FROM lb_rules WHERE caddy_id = ?`, caddyID).Scan(&originalEnabled, &ruleProtocol, &ruleDomain, &rulePort, &tlsSource, &enableTLS, &tlsHTTPRedirect, &caProviderID, &originalUpdatedBy, &originalUpdatedAt)
-	if dbQueryNotFound(c, err, "规则不存在", "读取规则") {
+	if dbQueryNotFoundKey(c, err, "rule.ruleNotFound", "EnableRule query rule") {
 		return
 	}
 	if err != nil {
@@ -4831,7 +4932,7 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 		}
 		var validationErr *configValidationError
 		if errors.As(err, &validationErr) {
-			c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(validationErr)})
+			writeRuleValidationRejected(c, validationErr)
 			return
 		}
 		recordRuleWriteFailure(c, "启用", "预校验规则配置失败", err)
@@ -4901,7 +5002,7 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 		// 提交后不再有「解析 CA 提供商失败」分支。
 		resolvedCAProviderID, resolveErr := services.ResolveCAProviderID(caProviderID)
 		if resolveErr != nil {
-			respondCAProviderResolveFailure(c, "启用", resolveErr)
+			respondCAProviderResolveFailure(c, ruleVerbEnable, resolveErr)
 			return
 		}
 		caProviderID = resolvedCAProviderID
@@ -4914,7 +5015,7 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 	}
 	runtimeSnapshot, err := h.snapshotImportRuntime([]string{caddyID})
 	if err != nil {
-		h.respondRuleSnapshotError(c, "启用", err)
+		h.respondRuleSnapshotError(c, ruleVerbEnable, err)
 		return
 	}
 	tx, err := beginCaddyWriteTx(c)
@@ -4994,7 +5095,7 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 		}
 		runtimeErr := h.restoreImportRuntime(runtimeSnapshot)
 		sideErr = errors.Join(sideErr, h.pinLastGoodAfterCompensation())
-		h.respondRuleApplyError(c, applyErr, runtimeErr, sideErr, "启用")
+		h.respondRuleApplyError(c, applyErr, runtimeErr, sideErr, ruleVerbEnable)
 		return
 	}
 	if err := commitTx(tx); err != nil {
@@ -5056,10 +5157,9 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 		return runtimeErr, sideErr
 	}
 	// failEnableRespond 是启用端点提交后失败的统一出口：message 供运行日志与操作
-	// 审计（迁移前中文文案逐字保留），key 非空时响应走键化信封（message 即键的
-	// 中文母本）；key 为空表示该文案由跨文件 certEnqueueErrorResponse 按错误种类
-	// 拼接（409 含可操作详情），无单条键可对应，保留原响应形态。
-	failEnableRespond := func(key, message string, status int, cause error) {
+	// 审计（迁移前中文文案逐字保留），响应走键化信封（key + params；params 只在
+	// 409 可处置状态带错误详情）。
+	failEnableRespond := func(key string, params []string, message string, status int, cause error) {
 		// 启用端点为 Explicit 审计策略，中间件不兜底；此前
 		// 提交后的失败（CA 解析/任务读取/Resume 0 行等）只回滚无操作审计，
 		// 运维无法追溯谁在何时启用了哪条规则以及失败原因。
@@ -5085,29 +5185,19 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 		}
 		recordAudit(c, "启用失败", "负载规则", services.FormatAuditDetail(
 			services.AuditRulePart(caddyID), services.AuditRawPart(detail) /* audit-detail raw */, services.AuditResultPart("failure")))
-		if key == "" {
-			c.JSON(status, models.APIResponse{Code: status, Message: message})
-			return
-		}
-		c.JSON(status, apimsg.Envelope(status, key))
+		c.JSON(status, apimsg.EnvelopeKeyed(status, key, params))
 	}
 	failEnableWithStatus := func(key string, status int, cause error) {
-		failEnableRespond(key, i18n.T(key), status, cause)
+		failEnableRespond(key, nil, i18n.T(key), status, cause)
 	}
 	failEnable := func(key string, cause error) {
 		failEnableWithStatus(key, http.StatusInternalServerError, cause)
 	}
-	// 入队失败按错误种类定状态（证书签发任务未运行 → 409）；文案由跨文件
-	// certEnqueueErrorResponse 按错误种类拼接。500 的文案即前缀本身（等于键的
-	// 中文母本）→ 走键化信封；409 的冲突详情由该 helper 拼装、无单条键可对应，
-	// 保留原响应形态。
+	// 入队失败按错误种类定状态（证书签发任务未运行 → 409）：409 的响应键与
+	// 错误详情参数由共享分类给出，500 仍回调用方的固定键；审计用键的中文母本。
 	failCertEnqueue := func(key string, enqueueErr error) {
-		status, message := certEnqueueErrorResponse(i18n.T(key), enqueueErr)
-		if status == http.StatusInternalServerError {
-			failEnableRespond(key, message, status, enqueueErr)
-			return
-		}
-		failEnableRespond("", message, status, enqueueErr)
+		status, responseKey, params, message := certEnqueueErrorResponse(enqueueErr, key)
+		failEnableRespond(responseKey, params, message, status, enqueueErr)
 	}
 
 	domain := ruleDomain
@@ -5520,7 +5610,7 @@ func abortIfRuleConcurrentlyModifiedAs(c *gin.Context, caddyID, baseline, opName
 }
 
 func (h *Handlers) DisableRule(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行规则写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressRuleWrite") {
 		return
 	}
 	caddyID := c.Param("caddy_id")
@@ -5531,7 +5621,7 @@ func (h *Handlers) DisableRule(c *gin.Context) {
 	var originalEnabled, enableTLS bool
 	var domain, tlsSource string
 	err := db.DB.QueryRow("SELECT IIF(enabled IN ('1',1),1,0), COALESCE(domain,''), COALESCE(tls_source,''), COALESCE(enable_tls,0) FROM lb_rules WHERE caddy_id = ?", caddyID).Scan(&originalEnabled, &domain, &tlsSource, &enableTLS)
-	if dbQueryNotFound(c, err, "规则不存在", "读取规则") {
+	if dbQueryNotFoundKey(c, err, "rule.ruleNotFound", "DisableRule query rule") {
 		return
 	}
 	if err != nil {
@@ -5555,7 +5645,7 @@ func (h *Handlers) DisableRule(c *gin.Context) {
 
 	runtimeSnapshot, err := h.snapshotImportRuntime([]string{caddyID})
 	if err != nil {
-		h.respondRuleSnapshotError(c, "禁用", err)
+		h.respondRuleSnapshotError(c, ruleVerbDisable, err)
 		return
 	}
 	tx, err := beginCaddyWriteTx(c)
@@ -5609,7 +5699,7 @@ func (h *Handlers) DisableRule(c *gin.Context) {
 		}
 		runtimeErr := h.restoreImportRuntime(runtimeSnapshot)
 		sideErr = errors.Join(sideErr, h.pinLastGoodAfterCompensation())
-		h.respondRuleApplyError(c, applyErr, runtimeErr, sideErr, "禁用")
+		h.respondRuleApplyError(c, applyErr, runtimeErr, sideErr, ruleVerbDisable)
 		return
 	}
 	if err := commitTx(tx); err != nil {
@@ -5692,7 +5782,7 @@ func (h *Handlers) ensureRuleExistsForLogs(c *gin.Context, caddyID string) bool 
 	if err == nil {
 		return false
 	}
-	return dbQueryNotFound(c, err, "规则不存在", "读取规则日志前校验规则存在性")
+	return dbQueryNotFoundKey(c, err, "rule.ruleNotFound", "GetRuleLogs query rule")
 }
 
 func (h *Handlers) GetRuleLogStream(c *gin.Context) {

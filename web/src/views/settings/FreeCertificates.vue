@@ -136,14 +136,14 @@
       width="min(760px, 94vw)"
       :close-on-click-modal="false"
       :before-close="beforeConfigDialogClose"
-      class="dns-config-dialog"
+      class="dialog-body-inset dns-config-dialog dlg-form"
     >
       <template #header>
         <DialogHeader :icon="Connection" :title="editingId ? t('app.settings.freeCerts.dns.editTitle') : t('app.settings.freeCerts.dns.addTitle')" tone="success"
           :subtitle="t('app.settings.freeCerts.dns.formHint')" />
       </template>
       <!-- 标签宽 144 档：最长的官方字段名「AccessKey Secret」16 字符，单行不折行（§26-6） -->
-      <el-form :model="form" :label-width="$flw('144px')" class="lb-form" :disabled="savingConfig">
+      <el-form :model="form" label-width="144px" class="lb-form" :disabled="savingConfig">
         <el-form-item :label="t('app.settings.freeCerts.dns.name')" required>
           <el-input v-model="form.name" :placeholder="t('app.settings.freeCerts.dns.namePlaceholder')" maxlength="100" style="width: 320px" />
         </el-form-item>
@@ -151,7 +151,7 @@
           <el-select v-model="form.dns_provider" style="width: 320px" @change="onProviderChange">
             <el-option v-for="p in providers" :key="p.code" :label="p.name" :value="p.code" />
           </el-select>
-          <div class="form-tip-line">{{ t('app.settings.freeCerts.dns.providerHint') }}</div>
+          <FormNote :text="t('app.settings.freeCerts.dns.providerHint')" />
         </el-form-item>
         <template v-if="selectedProvider">
           <DialogSectionHeader :title="t('app.settings.freeCerts.dns.credentials')" />
@@ -177,14 +177,14 @@
                 :show-password="field.type === 'password'"
                 :placeholder="field.placeholder || ''"
               />
-              <div v-if="field.description" class="form-tip-line">{{ field.description }}</div>
+              <FormNote v-if="field.description" :text="field.description" />
             </el-form-item>
           </template>
         </template>
         <DialogSectionHeader :title="t('app.settings.freeCerts.ca.colStatus')" />
         <el-form-item :label="t('app.settings.freeCerts.ca.enabled')">
           <el-switch v-model="form.enabled" />
-          <div class="form-tip-line">{{ t('app.settings.freeCerts.dns.disableNote') }}</div>
+          <FormNote :text="t('app.settings.freeCerts.dns.disableNote')" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -193,11 +193,11 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="caDialogVisible" width="min(760px, 94vw)" :close-on-click-modal="false" :before-close="beforeCADialogClose" class="ca-config-dialog">
+    <el-dialog v-model="caDialogVisible" width="min(760px, 94vw)" :close-on-click-modal="false" :before-close="beforeCADialogClose" class="dialog-body-inset ca-config-dialog dlg-form">
       <template #header>
         <DialogHeader :icon="Postcard" :title="t('app.settings.freeCerts.ca.editTitle')" :subtitle="t('app.settings.freeCerts.ca.editSubtitle')" tone="warning" />
       </template>
-      <el-form :model="caForm" :label-width="$flw('112px')" :disabled="savingCA" class="lb-form">
+      <el-form :model="caForm" label-width="112px" :disabled="savingCA" class="lb-form">
         <el-form-item :label="t('app.settings.freeCerts.ca.colName')">
           <el-input v-model="caForm.name" disabled />
         </el-form-item>
@@ -206,26 +206,26 @@
         </el-form-item>
         <el-form-item label="Directory URL">
           <el-input v-model="caForm.directory_url" disabled />
-          <div class="form-tip-line">{{ t('app.settings.freeCerts.ca.acmeUrlFixed') }}</div>
+          <FormNote :text="t('app.settings.freeCerts.ca.acmeUrlFixed')" />
         </el-form-item>
         <DialogSectionHeader :title="t('app.settings.freeCerts.ca.rateTitle')" />
         <el-form-item :label="t('app.settings.freeCerts.ca.colMaxConcurrent')">
           <el-input-number v-model="caForm.max_concurrent" :min="1" :max="100" controls-position="right" />
-          <div class="form-tip-line">{{ t('app.settings.freeCerts.ca.rateConcurrentHint') }}</div>
+          <FormNote :text="t('app.settings.freeCerts.ca.rateConcurrentHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.ca.minInterval')">
           <el-input-number v-model="caForm.min_interval_ms" :min="1" :max="60000" :step="1000" controls-position="right" />
-          <div class="form-tip-line">{{ t('app.settings.freeCerts.ca.minIntervalHint') }}</div>
+          <FormNote :text="t('app.settings.freeCerts.ca.minIntervalHint')" />
         </el-form-item>
         <template v-if="caForm.provider === 'zerossl'">
           <DialogSectionHeader :title="t('app.settings.freeCerts.ca.eabTitle')" />
           <el-form-item label="EAB KID">
             <el-input v-model="caCreds.eab_kid" :placeholder="t('app.settings.freeCerts.ca.eabPlaceholder')" />
-            <div class="form-tip-line">
-              {{ t('app.settings.freeCerts.ca.eabHelpPrefix') }}
+            <FormNote block>
+  <p>{{ t('app.settings.freeCerts.ca.eabHelpPrefix') }}
               <el-link type="primary" href="https://app.zerossl.com/developer" target="_blank" rel="noopener noreferrer">ZeroSSL Developer</el-link>
-              {{ t('app.settings.freeCerts.ca.eabHelpSuffix') }}
-            </div>
+              {{ t('app.settings.freeCerts.ca.eabHelpSuffix') }}</p>
+</FormNote>
           </el-form-item>
           <el-form-item label="EAB HMAC Key">
             <el-input v-model="caCreds.eab_hmac_key" type="password" :placeholder="t('app.settings.freeCerts.ca.eabPlaceholder')" show-password />
@@ -234,7 +234,7 @@
         <DialogSectionHeader :title="t('app.settings.freeCerts.ca.colStatus')" />
         <el-form-item :label="t('app.settings.freeCerts.ca.enabled')">
           <el-switch v-model="caForm.enabled" />
-          <div class="form-tip-line">{{ t('app.settings.freeCerts.ca.disabledNote') }}</div>
+          <FormNote :text="t('app.settings.freeCerts.ca.disabledNote')" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -243,11 +243,11 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="dnsVerifyVisible" width="min(520px, 94vw)" class="dialog-body-inset" :close-on-click-modal="false" @closed="onDnsVerifyClosed">
+    <el-dialog v-model="dnsVerifyVisible" width="min(520px, 94vw)" class="dialog-body-inset dlg-form" :close-on-click-modal="false" @closed="onDnsVerifyClosed">
       <template #header>
         <DialogHeader :icon="Connection" :title="t('app.settings.freeCerts.dns.verifyCredentialsBtn')" :subtitle="dnsVerifySubtitle" tone="warning" />
       </template>
-      <el-form :label-width="$flw('112px')" @submit.prevent="confirmDnsVerify">
+      <el-form label-width="112px" @submit.prevent="confirmDnsVerify">
         <el-form-item :label="t('app.settings.freeCerts.dns.manageDomainsBtn')" :error="dnsVerifyError">
           <el-input v-model="dnsVerifyDomain" placeholder="example.com" autofocus clearable @keyup.enter="confirmDnsVerify" />
         </el-form-item>
@@ -264,6 +264,7 @@
 import { ref, onMounted, computed, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { request, mfaAwareSuccess } from '@/utils/api'
+import FormNote from '@/components/common/FormNote.vue'
 import { isConfigUnchanged } from '@/utils/saveResult'
 import { useSettingsFormTracker } from '@/composables/useSettingsDraft'
 import { useAuthStore } from '@/stores/auth'

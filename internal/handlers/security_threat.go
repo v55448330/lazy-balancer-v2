@@ -107,7 +107,7 @@ func (h *Handlers) UpdateThreatAutoUpdate(c *gin.Context) {
 	// 窗口内写会被导入静默覆盖或撞写锁 500——与同族 CRS/IP2Region 端点
 	// 同口径 409 fast-fail（见 libAutoUpdate，先于 body 解析）。
 	autoUpdate, ok := h.libAutoUpdate(c, libAutoUpdateSpec{
-		ImportAction:   "修改威胁情报库设置（配置导入进行中）",
+		ImportKey:      "backup.importInProgressUpdateThreatLibSettings",
 		InvalidMessage: "common.invalidRequest",
 	}, services.SetThreatAutoUpdate)
 	if !ok {
@@ -139,12 +139,13 @@ func (h *Handlers) UpdateThreatSourceFlags(c *gin.Context) {
 	updateLibSourceFlags(c, libSourceFlagsSpec{
 		Table:         "security_threat_sources",
 		Family:        "威胁情报库",
+		ImportKey:     "backup.importInProgressUpdateThreatLibSettings",
 		NotFoundKey:   "security.threatSourceNotFound",
-		ReadErrMsg:    "读取威胁库源失败",
-		UpdateErrMsg:  "更新失败",
+		ReadErrKey:    "security.threatSourceReadFailed",
+		UpdateErrKey:  "security.libSourceUpdateFailed",
 		ArmFirstSlots: services.ArmThreatFirstSlots,
-		InternalError: func(message string, err error) models.APIResponse {
-			return models.APIResponse{Code: http.StatusInternalServerError, Message: serverErrMsg(message, err)}
+		InternalError: func(key string, err error) models.APIResponse {
+			return securityErrKeyed(http.StatusInternalServerError, key, err)
 		},
 	})
 }

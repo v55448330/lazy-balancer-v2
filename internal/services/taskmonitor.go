@@ -135,6 +135,11 @@ type TaskRunInfo struct {
 	Operator   string `json:"operator,omitempty"` // 手动触发操作者（manual 触发归人；auto/startup=空）
 	Result     string `json:"result"`             // success/failed/cancelled/skipped/…
 	Message    string `json:"message,omitempty"`
+	// MessageKey/MessageParams 是任务消息的稳定键与槽位参数（证书任务动态行
+	// 取自 cert_jobs.message_key/message_params）：前端按界面语言渲染 Message，
+	// 缺键回落原文。其余任务族来自 task_runs.message（内容层，无键）。
+	MessageKey    string   `json:"message_key,omitempty"`
+	MessageParams []string `json:"message_params,omitempty"`
 }
 
 // collectSystemTasksCalls 任务族聚合调用计数（测试观测单行轮询是否短路任务枚举）。
@@ -209,8 +214,8 @@ func collectCertJobRows() ([]TaskInfo, bool) {
 	var out []TaskInfo
 	for rows.Next() {
 		var id int
-		var ruleID, domain, status, message, createdAt, updatedAt, caAvailableAfter string
-		if err := rows.Scan(&id, &ruleID, &domain, &status, &message, &createdAt, &updatedAt, &caAvailableAfter); err != nil {
+		var ruleID, domain, status, message, messageKey, messageParams, createdAt, updatedAt, caAvailableAfter string
+		if err := rows.Scan(&id, &ruleID, &domain, &status, &message, &messageKey, &messageParams, &createdAt, &updatedAt, &caAvailableAfter); err != nil {
 			// 任务行读失败留痕：单行扫描失败留痕后跳过该行（此前静默 continue）。
 			readFailed = true
 			if lvl := logStateTransition(taskMonitorCertJobsLogKey, true); lvl != "" {
@@ -256,7 +261,8 @@ func collectCertJobRows() ([]TaskInfo, bool) {
 			// 时按主节点处理（与上方行可见性判据同向）。
 			RoleApplicable: isMaster == 1,
 			LastRun: &TaskRunInfo{StartedAt: finishedAt, FinishedAt: finishedAt, DurationMs: 0,
-				Trigger: "queue", Result: CertJobTaskResult(status), Message: message},
+				Trigger: "queue", Result: CertJobTaskResult(status), Message: message,
+				MessageKey: messageKey, MessageParams: ParseJobMessageParams(messageParams)},
 		}
 		ti.Runs24h, ti.Success24h, ti.Fail24h = runs24h, success, fail
 		// 「运行/重试」按钮的冷却：与证书任务列表同口径同源——下发「此刻剩余

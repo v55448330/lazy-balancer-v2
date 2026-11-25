@@ -79,13 +79,13 @@ func newLibSourceFlagsTestRouter(t *testing.T) (*gin.Engine, *int) {
 			Table:        "security_crawler_sources",
 			Family:       "爬虫地址库",
 			NotFoundKey:  "security.crawlerSourceNotFound",
-			ReadErrMsg:   "读取失败",
-			UpdateErrMsg: "更新失败",
+			ReadErrKey:   "security.crawlerSourceReadFailed",
+			UpdateErrKey: "security.libSourceUpdateFailed",
 			ArmFirstSlots: func() {
 				armed++
 			},
-			InternalError: func(message string, err error) models.APIResponse {
-				return models.APIResponse{Code: http.StatusInternalServerError, Message: message + ": " + err.Error()}
+			InternalError: func(key string, err error) models.APIResponse {
+				return models.APIResponse{Code: http.StatusInternalServerError, Message: key + ": " + err.Error()}
 			},
 		})
 	})

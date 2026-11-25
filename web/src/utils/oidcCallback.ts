@@ -114,31 +114,31 @@ export const verifyOidcCallbackToken = (input: {
   return { ok: true, username: typeof payload.username === 'string' ? payload.username : '' }
 }
 
-/** 后端 fail() 会发出的固定文案集合（与 auth_oidc.go 的 fail 调用逐条对表，
- *  web/tests/oidcCallback.spec.ts 有跨栈钉测防漂移）。 */
-const OIDC_BACKEND_MESSAGES: readonly string[] = [
-  'OIDC 配置读取失败',
-  'OIDC 未启用',
-  '登录请求过于频繁，请稍后再试',
-  'OIDC 服务不可达，请检查配置',
-  '生成状态失败',
-  '生成 nonce 失败',
-  '登录状态无效或已过期,请重新登录',
-  '登录状态已过期,请重新登录',
-  '登录状态与当前浏览器不匹配,请重新登录',
-  'OIDC 令牌交换失败，请稍后重试',
-  '提供商未返回 id_token',
-  'ID Token 校验失败，请稍后重试',
-  '解析用户信息失败',
-  'nonce 不匹配(疑似重放)',
-  '提供商未返回用户标识(sub)',
-  '账号不在允许登录的范围，请联系管理员',
-  '账号已被禁用',
-  '查询用户失败',
-  '创建 OIDC 用户失败',
-  '创建 OIDC 用户失败，请稍后重试',
-  '签发登录令牌失败',
-]
+/** 后端 fail() 下传的稳定键 → 界面词条（与 auth_oidc.go 的键集合逐条对表，
+ *  web/tests/oidcCallback.spec.ts 有跨栈钉测防漂移）。后端只给键，英文界面
+ *  不再残留中文；键集合本身仍是安全白名单（任意链接投放的文案不在表内）。 */
+const OIDC_BACKEND_MESSAGES: Record<string, string> = {
+  'auth.oidcConfigReadFailed': 'common.app.oidc.errConfigReadFailed',
+  'auth.oidcNotEnabled': 'common.app.oidc.errNotEnabled',
+  'auth.oidcLoginTooFrequent': 'common.app.oidc.errLoginTooFrequent',
+  'auth.oidcUnreachable': 'common.app.oidc.errUnreachable',
+  'auth.oidcStateGenerateFailed': 'common.app.oidc.errStateGenerateFailed',
+  'auth.oidcNonceGenerateFailed': 'common.app.oidc.errNonceGenerateFailed',
+  'auth.oidcStateBrowserMismatch': 'common.app.oidc.rejectBrowserMismatch',
+  'auth.oidcStateInvalidOrExpired': 'common.app.oidc.rejectStateInvalid',
+  'auth.oidcStateExpired': 'common.app.oidc.rejectStateExpired',
+  'auth.oidcTokenExchangeFailed': 'common.app.oidc.errTokenExchangeFailed',
+  'auth.oidcMissingIdToken': 'common.app.oidc.errMissingIdToken',
+  'auth.oidcIdTokenInvalid': 'common.app.oidc.errIdTokenInvalid',
+  'auth.oidcClaimsParseFailed': 'common.app.oidc.errClaimsParseFailed',
+  'auth.oidcNonceMismatch': 'common.app.oidc.errNonceMismatch',
+  'auth.oidcMissingSubject': 'common.app.oidc.errMissingSubject',
+  'auth.oidcAccountNotAllowed': 'common.app.oidc.errAccountNotAllowed',
+  'auth.oidcAccountDisabled': 'common.app.oidc.errAccountDisabled',
+  'auth.oidcUserProvisionFailed': 'common.app.oidc.errUserProvisionFailed',
+  'auth.oidcUserLookupFailed': 'common.app.oidc.errUserLookupFailed',
+  'auth.oidcTokenSignFailed': 'common.app.oidc.errTokenSignFailed',
+}
 
 /** RFC 6749 / OIDC Core 标准错误码 → 固定中文文案。 */
 const OIDC_STANDARD_ERRORS: Record<string, string> = {
@@ -174,9 +174,9 @@ const OIDC_STANDARD_ERRORS: Record<string, string> = {
 export const oidcErrorMessage = (raw: string): string => {
   const text = raw.trim()
   if (!text) return OIDC_GENERIC_ERROR
-  // 提供商标注形态「提供商拒绝授权: <标准码>」（后端 fallback 只放行标准码）——
-  // 后缀仍按标准码表翻译，表外的后缀不原文透出。
-  const providerPrefix = '提供商拒绝授权'
+  // 提供商标注形态「auth.oidcProviderDenied: <标准码>」（后端 fallback 只放行
+  // 标准码）——后缀仍按标准码表翻译，表外的后缀不原文透出。
+  const providerPrefix = 'auth.oidcProviderDenied'
   if (text === providerPrefix) return OIDC_STANDARD_ERRORS.access_denied
   const prefixed = text.startsWith(`${providerPrefix}: `)
   const code = prefixed ? text.slice(providerPrefix.length + 2).trim().toLowerCase() : text.toLowerCase()
@@ -184,6 +184,7 @@ export const oidcErrorMessage = (raw: string): string => {
   // 否则返回 Object.prototype 上的函数（模板渲染函数源码）。
   if (hasOwn(OIDC_STANDARD_ERRORS, code)) return OIDC_STANDARD_ERRORS[code]
   if (prefixed) return OIDC_STANDARD_ERRORS.access_denied
-  if (OIDC_BACKEND_MESSAGES.includes(text)) return text
+  // 后端稳定键 → 当前语言词条（键不在表内 = 任意链接投放，归一到通用文案）。
+  if (hasOwn(OIDC_BACKEND_MESSAGES, text)) return t(OIDC_BACKEND_MESSAGES[text] as string)
   return OIDC_GENERIC_ERROR
 }

@@ -91,7 +91,9 @@ test('警示样式单源：port-warning 全局类、regex-error-icon 警示色�
   assert.ok(warnAt > tipAt, 'port-warning 必须声明在 form-tip-line 之后（同特异性靠源序覆盖）')
   const rulesScoped = code('src/views/Rules.vue')
   assert.doesNotMatch(rulesScoped, /\.port-warning\s*\{/, 'Rules.vue scoped 重复定义必须移除（禁止组件内重复定义全局类）')
-  assert.match(page, /class="form-tip-line port-warning"/, 'SecurityRules 引用全局类')
+  // §26-5 修订：警示说明改走 FormNote 的 tone，不再拼 form-tip-line + 全局色类
+  assert.match(page, /<FormNote [^>]*patternByteTip[^>]*tone="warning"/, '字段级警示说明用 FormNote tone=warning')
+  assert.doesNotMatch(page, /\.port-warning\s*\{/, 'SecurityRules 不得在 scoped CSS 重定义 port-warning')
 
   const iconDecls = cssDeclarations(page, '.regex-error-icon')
   assert.ok(iconDecls.get('color'), 'regex-error-icon 必须有警示色声明')

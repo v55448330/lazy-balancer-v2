@@ -479,7 +479,7 @@ func (h *Handlers) RunAutoBackupOnce(ctx context.Context, trigger, operator stri
 			services.AuditRawPart("触发："+triggerLabel) /* audit-detail manual */, services.AuditTextPart("audit.backupFilenameGenerateFailed", ferr.Error()), services.AuditResultPart("failed")), "")
 		return autoBackupRowView{}, fmt.Errorf("生成备份文件名: %w", ferr)
 	}
-	fail := func(stage string, err error) error {
+	failStage := func(stage string, err error) error {
 		wrapped := fmt.Errorf("%s: %w", stage, err)
 		if _, ierr := insertAutoBackupRow(ctx, filename, "failed", 0, "[]", trigger, stage+": "+err.Error(), h.cfg.Version); ierr != nil {
 			services.Logf("warn", "自动备份：failed 行落库失败: %v", ierr)
@@ -511,14 +511,14 @@ func (h *Handlers) RunAutoBackupOnce(ctx context.Context, trigger, operator stri
 		if cerr := ctx.Err(); cerr != nil {
 			return autoBackupRowView{}, cerr
 		}
-		return autoBackupRowView{}, fail("读取备份范围", err)
+		return autoBackupRowView{}, failStage("读取备份范围", err)
 	}
 	payload, exportedSections, countsSummary, _, err := h.buildLbbakExport(ctx, sections)
 	if err != nil {
 		if cerr := ctx.Err(); cerr != nil {
 			return autoBackupRowView{}, cerr
 		}
-		return autoBackupRowView{}, fail("备份构建失败", err)
+		return autoBackupRowView{}, failStage("备份构建失败", err)
 	}
 	backupTee("build", fmt.Sprintf("备份构建完成：%s（%d 段）", countsSummary, len(exportedSections)))
 	finalPath := filepath.Join(dir, filename)
@@ -535,7 +535,7 @@ func (h *Handlers) RunAutoBackupOnce(ctx context.Context, trigger, operator stri
 			// 取消发生在写盘阶段——按取消返回，不落 failed 行/审计。
 			return autoBackupRowView{}, cerr
 		}
-		return autoBackupRowView{}, fail("备份文件写入失败", err)
+		return autoBackupRowView{}, failStage("备份文件写入失败", err)
 	}
 	if cerr := ctx.Err(); cerr != nil {
 		// 文件名本次唯一；取消后删除尚未登记的最终文件，维持取消零文件/零行。
@@ -557,7 +557,7 @@ func (h *Handlers) RunAutoBackupOnce(ctx context.Context, trigger, operator stri
 			// 审计——与占名/写盘窗口同口径，task_runs 落 cancelled。
 			return autoBackupRowView{}, fmt.Errorf("备份记录写入失败: %w", err)
 		}
-		return autoBackupRowView{}, fail("备份记录写入失败", err)
+		return autoBackupRowView{}, failStage("备份记录写入失败", err)
 	}
 	// 成功落行后内务裁剪(流程注释「落行→裁剪→审计」的裁剪步, 接线)
 	// success 按 keep 保留、failed 按 autoBackupFailedRowsKeep=20 保留,
@@ -610,8 +610,10 @@ func (h *Handlers) requireAutoBackupMaster(c *gin.Context) bool {
 	isMaster, err := h.clusterService.IsMaster(roleCtx)
 	cancel()
 	return requireMasterResult(c, isMaster, err, masterGateOptions{
-		queryFailure: "节点角色查询失败",
-		forbidden:    "仅主节点支持管理自动备份",
+		queryFailure:    "节点角色查询失败",
+		queryFailureKey: "cluster.roleQueryFailed",
+		forbidden:       "仅主节点支持管理自动备份",
+		forbiddenKey:    "backup.autoBackupMasterOnly",
 	})
 }
 
@@ -815,7 +817,7 @@ func (h *Handlers) UpdateAutoBackupSettings(c *gin.Context) {
 	// 自动备份四列设置与开关都在 global_config 全量替换范围内：导入窗口内的
 	// 提交会被导入静默覆盖（数据丢失），事务开启后则阻塞至 busy_timeout 后
 	// 500——与同族 global_config 写者同口径 409 fast-fail。
-	if rejectWriteDuringImport(c, "保存自动备份设置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSaveAutoBackupSettings") {
 		return
 	}
 	if !h.requireAutoBackupMaster(c) {

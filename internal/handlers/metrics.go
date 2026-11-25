@@ -410,7 +410,7 @@ func (h *Handlers) GetRuleMetrics(c *gin.Context) {
 	// 错误分类走 dbQueryNotFound 单源（errors.Is 支持 %w 包装）——此前直接
 	// 比较 sql.ErrNoRows 并与 500 共用「数据库错误」，包装过的 ErrNoRows 会被
 	// 误判为服务故障，且响应形态与规则历史/证书任务等同族端点分裂。
-	if dbQueryNotFound(c, err, "规则不存在", "GetRuleMetrics query rule") {
+	if dbQueryNotFoundKey(c, err, "rule.ruleNotFound", "GetRuleMetrics query rule") {
 		return
 	}
 
@@ -604,7 +604,7 @@ func (h *Handlers) GetRuleMetricsHistory(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "system.databaseNotInitialized"))
 		return
 	}
-	if err := database.QueryRowContext(c.Request.Context(), "SELECT COALESCE(protocol,'') FROM lb_rules WHERE caddy_id = ?", caddyID).Scan(&protocol); dbQueryNotFound(c, err, "规则不存在", "GetRuleMetricsHistory query rule") {
+	if err := database.QueryRowContext(c.Request.Context(), "SELECT COALESCE(protocol,'') FROM lb_rules WHERE caddy_id = ?", caddyID).Scan(&protocol); dbQueryNotFoundKey(c, err, "rule.ruleNotFound", "GetRuleMetricsHistory query rule") {
 		return
 	}
 	if protocol != "http" {

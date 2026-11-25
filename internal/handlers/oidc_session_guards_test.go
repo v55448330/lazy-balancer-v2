@@ -433,16 +433,16 @@ func TestOIDCCallback_error_param_sanitized(t *testing.T) {
 		return vals.Get("error")
 	}
 
-	if got := callbackError("access_denied"); got != "提供商拒绝授权: access_denied" {
+	if got := callbackError("access_denied"); got != "auth.oidcProviderDenied: access_denied" {
 		t.Fatalf("standard code must be echoed: %q", got)
 	}
-	if got := callbackError("custom-injected-text"); got != "提供商拒绝授权" {
+	if got := callbackError("custom-injected-text"); got != "auth.oidcProviderDenied" {
 		t.Fatalf("non-whitelist value must be swallowed: %q", got)
 	}
-	if got := callbackError(strings.Repeat("a", 65)); got != "提供商拒绝授权" {
+	if got := callbackError(strings.Repeat("a", 65)); got != "auth.oidcProviderDenied" {
 		t.Fatalf("oversized value must be swallowed: %q", got)
 	}
-	if got := callbackError("ACCESS_DENIED"); got != "提供商拒绝授权: ACCESS_DENIED" {
+	if got := callbackError("ACCESS_DENIED"); got != "auth.oidcProviderDenied: ACCESS_DENIED" {
 		t.Fatalf("case-insensitive whitelist match must keep original form: %q", got)
 	}
 }
@@ -529,8 +529,8 @@ func TestOIDCLogin_failureMessageDoesNotLeakProviderDetail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unescape oidc_error: %v", err)
 	}
-	if message != "OIDC 服务不可达，请检查配置" {
-		t.Fatalf("oidc_error=%q, want 固定短句「OIDC 服务不可达，请检查配置」", message)
+	if message != "auth.oidcUnreachable" {
+		t.Fatalf("oidc_error=%q, want 固定短句键「auth.oidcUnreachable」", message)
 	}
 	for _, leaked := range []string{dead.URL, "OIDC 发现失败", "127.0.0.1"} {
 		if strings.Contains(message, leaked) {
@@ -567,8 +567,8 @@ func TestOIDCCallback_failureMessageDoesNotLeakProviderDetail(t *testing.T) {
 	frag = frag[strings.Index(frag, "?")+1:]
 	values, _ := url.ParseQuery(frag)
 	message := values.Get("error")
-	if message != "OIDC 服务不可达，请检查配置" {
-		t.Fatalf("callback error=%q, want 固定短句「OIDC 服务不可达，请检查配置」", message)
+	if message != "auth.oidcUnreachable" {
+		t.Fatalf("callback error=%q, want 固定短句键「auth.oidcUnreachable」", message)
 	}
 	if strings.Contains(message, dead.URL) || strings.Contains(message, "127.0.0.1") {
 		t.Fatalf("callback error 泄露服务端细节: %q", message)

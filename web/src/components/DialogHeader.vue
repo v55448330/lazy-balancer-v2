@@ -37,6 +37,7 @@ const iconClass = computed(() => [props.tone ? `dh-icon--${props.tone}` : '', pr
 .dh-icon--success { background: var(--el-color-success-light-8); color: var(--el-color-success-dark-2); border: 1px solid var(--el-color-success-light-7); }
 .dh-icon--warning { background: var(--el-color-warning-light-8); color: var(--el-color-warning-dark-2); border: 1px solid var(--el-color-warning-light-7); }
 .dh-icon--danger { background: var(--el-color-danger-light-8); color: var(--el-color-danger-dark-2); border: 1px solid var(--el-color-danger-light-7); }
-.dh-title { font-size: 16px; font-weight: 600; color: var(--el-text-color-primary); }
-.dh-sub { font-size: 12.5px; color: var(--el-text-color-secondary); margin-top: 2px; }
+/* 弹框标题标准（§26 修订版，2026-11-26）：标题 18/600、副标题 13 muted，间距 4。 */
+.dh-title { font-size: 18px; font-weight: 600; color: var(--el-text-color-primary); line-height: 1.3; }
+.dh-sub { font-size: 13px; color: var(--text-muted, #9ca3af); margin-top: 4px; }
 </style>

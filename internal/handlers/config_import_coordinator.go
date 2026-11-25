@@ -303,7 +303,7 @@ func configImportBusy() bool {
 // 500——两种形态都比干净 409 差。与 taskmonitor 的调度开关门共用
 // configImportBusy 探测，文案同族。
 func rejectNodeWriteDuringImport(c *gin.Context) bool {
-	return rejectWriteDuringImport(c, "执行节点写操作")
+	return rejectWriteDuringImport(c, "backup.importInProgressNodeWrite")
 }
 
 // rejectWriteDuringImport 导入窗口内通用写端点快筛。
@@ -313,12 +313,16 @@ func rejectNodeWriteDuringImport(c *gin.Context) bool {
 // 同口径 409。证书配置 Create/Update/Delete 与 CA 提供商写端点全族均走本门；
 // Update/Delete 虽取 caddyOpMu，但锁只保证串行不提供 fast-fail——排队到导入
 // 提交后按陈旧 id 落库同样会改写导入结果，故门必须在取锁之前。
-func rejectWriteDuringImport(c *gin.Context, action string) bool {
+//
+// 参数是**稳定词条键**（每个端点动作一个键，如
+// backup.importInProgressRuleWrite），不是动作词：动作词会经 message_params
+// 原样渲染进提示，英文界面就会残留中文（词条模板「暂不能 %s」只做字符串填槽，
+// 参数无法按语言翻译）。
+func rejectWriteDuringImport(c *gin.Context, actionKey string) bool {
 	if !configImportBusy() {
 		return false
 	}
-	action = strings.ReplaceAll(action, "（配置导入进行中）", "")
-	c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "backup.importInProgressActionNotAllowed", action))
+	c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, actionKey))
 	return true
 }
 

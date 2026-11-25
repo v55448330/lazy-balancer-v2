@@ -190,8 +190,7 @@
               <span class="daily-label">{{ t('app.notification.rules.dailySendTime') }}</span>
               <div>
                 <el-time-select v-model="dailyDraft.send_time" start="00:00" end="23:30" step="00:30" size="small" style="width: 120px" />
-                <!-- 18 字超 §26-5 同行阈值（中文 16 字）→ 块级说明 -->
-                <div class="form-tip-line">{{ t('app.notification.rules.dailyTimeHint') }}</div>
+                <FormNote :text="t('app.notification.rules.dailyTimeHint')" />
               </div>
             </div>
             <div class="daily-field">
@@ -202,7 +201,7 @@
                 <el-checkbox-group :model-value="dailyModuleChecked" size="small" class="notif-pick-group daily-items" @update:model-value="toggleDailyModule">
                   <el-checkbox v-for="mod in dailyModules" :key="mod.id" :value="mod.id" border size="small">{{ mod.emoji }} {{ moduleLabel(mod) }}</el-checkbox>
                 </el-checkbox-group>
-                <div class="form-tip-line">{{ t('app.notification.daily.modulesHint') }}</div>
+                <FormNote :text="t('app.notification.daily.modulesHint')" />
               </div>
             </div>
             <div class="daily-field">
@@ -213,7 +212,7 @@
                     {{ ch.name }}（{{ channelTypeLabel(ch.type) }}）
                   </el-checkbox>
                 </el-checkbox-group>
-                <div class="form-tip-line">{{ t('app.notification.rules.channelSelectHint') }}{{ hasDisabledChannels ? '；' + t('app.notification.rules.channelDisabledHint') : '' }}</div>
+                <FormNote :text="t('app.notification.rules.channelSelectHint') + (hasDisabledChannels ? '；' + t('app.notification.rules.channelDisabledHint') : '')" />
                 <span v-if="!userChannels.length" class="ev-more">{{ t('app.notification.rules.noChannelsHint') }}</span>
                 <div class="daily-warn-slot">
                   <div v-if="dailyDraft.channel_ids.length === 0" class="info-note-bar"><span class="info-note-desc">{{ t('app.notification.rules.noDeliveryWarn') }}</span></div>
@@ -348,7 +347,7 @@
          仅数据源不同。机器人格式协议固定（仅高亮/预览样式）；rule 模式 webhook/邮件格式由内容决定；
          daily 模式 webhook/email 格式可选。 -->
     <!-- 宽度 960 = §26-1「复合编辑」档（代码编辑器 + 预览区 + 分区标题）；顶边由全局 6vh 决定 -->
-    <el-dialog v-model="tplDialogVisible" append-to-body class="dialog-body-inset rule-edit-dialog" width="min(960px, 94vw)">
+    <el-dialog v-model="tplDialogVisible" append-to-body class="dialog-body-inset rule-edit-dialog dlg-form" width="min(960px, 94vw)">
       <template #header>
         <DialogHeader :icon="Bell" :title="t('app.notification.rules.editTemplateTitle')" :subtitle="tplMode === 'rule' ? (tplEditingRule?.title || '') : (tplActiveChannel?.name || '')" tone="primary" />
       </template>
@@ -363,7 +362,7 @@
             <el-radio-button value="en">English</el-radio-button>
           </el-radio-group>
           <!-- 26 字超 §26-5 同行阈值 → 块级说明 -->
-          <div class="form-tip-line">{{ t('app.notification.rules.tplLangHint') }}</div>
+          <FormNote :text="t('app.notification.rules.tplLangHint')" />
         </div>
         <div class="tpl-channel-row">
           <span class="tpl-format-label">{{ t('app.notification.rules.tplChannelLabel') }}</span>
@@ -392,20 +391,20 @@
               <el-radio-button value="template">{{ t('app.notification.daily.modeTemplate') }}</el-radio-button>
             </el-radio-group>
             <!-- 模式说明 20/30 字超 §26-5 同行阈值 → 块级说明 -->
-            <div class="form-tip-line">{{ tplDailyMode === 'modules' ? t('app.notification.daily.modeModulesHint') : t('app.notification.daily.modeTemplateHint') }}</div>
+            <FormNote :text="tplDailyMode === 'modules' ? t('app.notification.daily.modeModulesHint') : t('app.notification.daily.modeTemplateHint')" />
           </div>
           <!-- JSON/HTML/Markdown 高亮编辑（CodeEditor 全站单源）；纯文本用 textarea；
                日报模块拼装模式下编辑器只读（模板保留但不生效） -->
           <CodeEditor v-if="tplEditorLang !== 'text'" v-model="tplText" :language="tplEditorLang" height="220px" :aria-label="tplEditorLabel" :readonly="tplMode === 'daily' && tplDailyMode === 'modules'" />
           <el-input v-else v-model="tplText" type="textarea" :rows="7" :placeholder="tplPlaceholder" :readonly="tplMode === 'daily' && tplDailyMode === 'modules'" />
           <div v-if="tplLengthLimit > 0" class="tpl-length-row">
-            <span class="form-tip-inline" :class="{ 'tpl-length-over': tplByteLength > tplLengthLimit }">{{ tplByteLength }} / {{ tplLengthLimit }}</span>
+            <FormNote :text="`${tplByteLength} / ${tplLengthLimit}`" :class="{ 'tpl-length-over': tplByteLength > tplLengthLimit }" />
           </div>
           <div class="ph-row">
             <el-tag v-for="ph in tplActivePh" :key="ph" size="small" effect="plain" class="ph-tag" @click="tplText += ph">{{ ph }}</el-tag>
           </div>
           <div class="tpl-hints">
-            <div v-for="hint in tplHints" :key="hint" class="form-tip-line">{{ hint }}</div>
+            <FormNote v-for="hint in tplHints" :key="hint" :text="hint" />
           </div>
           <div v-if="tplLengthLimit > 0 && tplByteLength > tplLengthLimit" class="info-note-bar"><span class="info-note-desc">{{ tplActiveChannel?.type === 'email' ? t('app.notification.daily.bodyTemplateTooLong') : t('app.notification.daily.templateTooLong') }}</span></div>
         </div>
@@ -419,7 +418,7 @@
                  日报内置模板模式：预览同一端点（/notification/daily/preview）渲染内置成品——
                  与「日报预览」弹框同源（2026-11-22 裁定：预览就该在本弹框里，不再外移提示）。 -->
             <template v-if="tplMode === 'daily' && tplDailyMode === 'modules'">
-              <div class="form-tip-line">{{ t('app.notification.daily.modeModulesPreviewHint') }}</div>
+              <FormNote :text="t('app.notification.daily.modeModulesPreviewHint')" />
               <iframe v-if="tplBuiltinPreviewFmt === 'html'" class="tpl-html-preview" sandbox="" :srcdoc="tplBuiltinPreviewText" :title="t('app.notification.rules.preview')" />
               <div v-else-if="tplBuiltinPreviewFmt === 'markdown'" v-loading="tplBuiltinPreviewLoading" class="tpl-md-preview" v-html="tplBuiltinPreviewHtml"></div>
               <pre v-else v-loading="tplBuiltinPreviewLoading" class="tpl-preview">{{ tplBuiltinPreviewText || t('app.notification.daily.previewEmpty') }}</pre>
@@ -451,6 +450,7 @@ import type { EChartsOption } from 'echarts'
 import VChart from 'vue-echarts'
 import '@/utils/echarts' // 统一注册（副作用，全站单点）
 import { axisChartBase, barSeries, lineSeries, pieChartBase } from '@/utils/chartBase'
+import FormNote from '@/components/common/FormNote.vue'
 import { securityActionColors } from '@/utils/chartTheme'
 import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
 import { hasOwn } from '@/utils/hasOwn'
@@ -1730,7 +1730,7 @@ watch(activeTab, v => {
 .ph-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ph-tag { cursor: pointer; user-select: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .tpl-hints { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
-.tpl-hints .form-tip-line { margin-top: 0; }
+.tpl-hints .form-note-block { margin-top: 0; }
 .tpl-preview { background: #f9fafb; padding: 10px; font-size: 12px; font-family: ui-monospace, monospace; white-space: pre-wrap; margin: 0; height: 360px; max-height: 46vh; overflow: auto; }
 /* Markdown 预览（marked+DOMPurify，2026-11-22 方案 B）完整元素样式集：
    GitHub 风格排版节奏（标题梯度+下划线/段落韵律/列表缩进/斑马纹表格/
@@ -1785,7 +1785,7 @@ watch(activeTab, v => {
 /* 日报预览弹窗 */
 /* 模板长度计数：右对齐贴编辑器；超限红字+info-note-bar 明示（保存侧同口径拦截） */
 .tpl-length-row { display: flex; justify-content: flex-end; margin-top: 4px; }
-.tpl-length-row .form-tip-inline { margin-top: 0; font-variant-numeric: tabular-nums; }
+.tpl-length-row .form-hint-inline { margin-top: 0; font-variant-numeric: tabular-nums; }
 .tpl-length-over { color: #ef4444; font-weight: 600; }
 </style>
 

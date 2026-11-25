@@ -458,7 +458,7 @@ func TestWorkerWriteback_preserves_disabled_job(t *testing.T) {
 		write func(int)
 	}{
 		{name: "rate limit", write: func(jobID int) { handleQueueExecutionError(jobID, &CAProviderRateLimitError{RetryAfter: time.Minute}) }},
-		{name: "failure", write: func(jobID int) { failJob(jobID, "worker failed", false) }},
+		{name: "failure", write: func(jobID int) { failJob(jobID, RawJobMessage("worker failed"), false) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1625,7 +1625,7 @@ func TestCAQueueManager_providerUnavailableFail_skipsCrossProviderTakeover(t *te
 			manager := &CAQueueManager{queues: map[int]*caQueue{7: oldQueue, 8: newQueue}, active: true}
 
 			// When：旧 provider 的延迟失败处置在 B 接管之后到达。
-			manager.failPendingProviderUnavailable([]queueItem{item}, "CA Provider 不可用：配置已禁用或删除（ID 7）")
+			manager.failPendingProviderUnavailable([]queueItem{item}, RawJobMessage("CA Provider 不可用：配置已禁用或删除（ID 7）"))
 
 			// Then：旧尝试不得覆盖新尝试的状态与重试计数。
 			var status string
@@ -1678,7 +1678,7 @@ func TestCAQueueManager_providerUnavailableFail_serializesLaterTakeover(t *testi
 	}
 	drainDone := make(chan struct{})
 	go func() {
-		manager.failPendingProviderUnavailable([]queueItem{item}, "CA Provider 不可用：配置已禁用或删除（ID 7）")
+		manager.failPendingProviderUnavailable([]queueItem{item}, RawJobMessage("CA Provider 不可用：配置已禁用或删除（ID 7）"))
 		close(drainDone)
 	}()
 	<-rechecked
@@ -1772,7 +1772,7 @@ func TestCAQueue_providerUnavailable_fail_skips_reenqueued_job(t *testing.T) {
 	queue.enqueue(queueItem{jobID: int(jobID), ruleID: "lb_queue_test", domains: "example.com"})
 
 	// When：旧的 provider 失效处置路径
-	manager.failPendingProviderUnavailable([]queueItem{{jobID: int(jobID), ruleID: "lb_queue_test", domains: "example.com"}}, "CA Provider 不可用：配置已禁用或删除（ID 1）")
+	manager.failPendingProviderUnavailable([]queueItem{{jobID: int(jobID), ruleID: "lb_queue_test", domains: "example.com"}}, RawJobMessage("CA Provider 不可用：配置已禁用或删除（ID 1）"))
 
 	// Then：新尝试未被误标 failed（attempts 不 +1、状态保持 queued）
 	var status string
@@ -1827,7 +1827,7 @@ func TestCAQueue_providerUnavailable_fail_skips_deleted_or_disabled_job(t *testi
 	manager.failPendingProviderUnavailable([]queueItem{
 		{jobID: int(deletedJobID), ruleID: "lb_deleted", domains: "example.com"},
 		{jobID: int(disabledJobID), ruleID: "lb_disabled", domains: "example.com"},
-	}, "CA Provider 不可用：配置已禁用或删除（ID 1）")
+	}, RawJobMessage("CA Provider 不可用：配置已禁用或删除（ID 1）"))
 
 	// Then：已删行不复活、已禁用行不被改写为 failed
 	var count int
@@ -2057,7 +2057,7 @@ func TestCAQueue_requeueStrandedJobsLogsScanFailure(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(oldWriter) })
 
 	// When
-	manager.requeueStrandedJobs(`j.status='queued'`, "周期巡检发现队列外滞留，重新排队", "test-scan")
+	manager.requeueStrandedJobs(`j.status='queued'`, RawJobMessage("周期巡检发现队列外滞留，重新排队"), "test-scan")
 
 	// Then Scan 失败有 warn 留痕（含 logPrefix——此前静默 continue 零信号）
 	if !strings.Contains(buf.String(), "test-scan") {
@@ -2537,8 +2537,8 @@ func TestFailJob_materialBearingDeploymentJobStaysDeployable(t *testing.T) {
 		t.Fatalf("seed jobs: %v", err)
 	}
 
-	failJob(81, "部署回调 CAS 冲突", true) // 本次执行产出的新材料已落库（部署生命周期）
-	failJob(82, "重签请求失败", false)
+	failJob(81, RawJobMessage("部署回调 CAS 冲突"), true) // 本次执行产出的新材料已落库（部署生命周期）
+	failJob(82, RawJobMessage("重签请求失败"), false)
 
 	var status, message string
 	var window sql.NullString
@@ -2596,17 +2596,17 @@ func TestRuleDeletionCompensationBackoff_exponentialWithTenMinuteCap(t *testing.
 func TestMaxRenewalAttemptsMessage_appendsLimitOnceAndIsIdempotent(t *testing.T) {
 	const base = "ACME 签发失败：连接超时"
 	want := base + "（已达到最大重试次数 5，停止自动重试，可手动重试）"
-	got := maxRenewalAttemptsMessage(base, 5)
-	if got != want {
-		t.Fatalf("message=%q, want %q", got, want)
+	got := maxRenewalAttemptsMessage(RawJobMessage(base), 5)
+	if got.Text() != want {
+		t.Fatalf("message=%q, want %q", got.Text(), want)
 	}
-	if again := maxRenewalAttemptsMessage(got, 5); again != got {
-		t.Fatalf("已含上限标记时二次调用=%q, want 原样 %q", again, got)
+	if again := maxRenewalAttemptsMessage(got, 5); again.Text() != got.Text() {
+		t.Fatalf("已含上限标记时二次调用=%q, want 原样 %q", again.Text(), got.Text())
 	}
-	if again := maxRenewalAttemptsMessage(got, 9); again != got {
-		t.Fatalf("已含上限标记时改用另一上限=%q, want 原样 %q（不得覆盖首次数值）", again, got)
+	if again := maxRenewalAttemptsMessage(got, 9); again.Text() != got.Text() {
+		t.Fatalf("已含上限标记时改用另一上限=%q, want 原样 %q（不得覆盖首次数值）", again.Text(), got.Text())
 	}
-	if empty := maxRenewalAttemptsMessage("", 3); !strings.Contains(empty, "已达到最大重试次数 3") {
-		t.Fatalf("空消息也必须带上限说明: %q", empty)
+	if empty := maxRenewalAttemptsMessage(RawJobMessage(""), 3); !strings.Contains(empty.Text(), "已达到最大重试次数 3") {
+		t.Fatalf("空消息也必须带上限说明: %q", empty.Text())
 	}
 }

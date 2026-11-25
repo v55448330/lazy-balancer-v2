@@ -192,7 +192,7 @@
   <el-dialog
     v-model="logDialogVisible"
     width="min(960px, 94vw)"
-    class="log-dialog"
+    class="dialog-body-inset log-dialog dlg-form"
     destroy-on-close
     @opened="onLogDialogOpened"
     @close="onLogDialogClosed"
@@ -229,11 +229,11 @@
     :close-on-click-modal="false"
     :close-on-press-escape="!savingList"
     :show-close="!savingList"
-  >
+   class="dialog-body-inset dlg-form">
     <template #header>
       <DialogHeader :icon="Tickets" :title="t('app.settings.caddy.list.title')" :subtitle="t('app.settings.caddy.list.subtitle')" />
     </template>
-    <el-form :label-width="$flw('112px')" @submit.prevent :disabled="savingList">
+    <el-form label-width="112px" @submit.prevent :disabled="savingList">
       <el-form-item :label="t('app.settings.caddy.list.source')" for="caddy-trusted-source-static">
         <input type="text" id="caddy-trusted-source-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
         <span>{{ t('app.settings.caddy.trust.currentInlineRanges', { count: trustedRanges.length }) }}</span>

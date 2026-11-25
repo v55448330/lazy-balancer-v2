@@ -31,6 +31,9 @@ type importValidationDeps struct {
 type importWarning struct {
 	key  string
 	args []any
+	// tree 非零表示这条告警是多词条组合句（如自动封禁收敛说明：分句「；」、
+	// 列举「、」），已由产出方拼成结构化节点；此时 key 为空，分桶按「全局提示」。
+	tree i18n.Node
 }
 
 // importWarn 登记一条告警事实（词条登记于 internal/i18n/catalog_manual.go）。
@@ -38,35 +41,43 @@ func importWarn(key string, args ...any) importWarning {
 	return importWarning{key: key, args: args}
 }
 
-// isZero 表示没有告警（与空串文案等价）。
-func (warning importWarning) isZero() bool { return warning.key == "" }
+// importNotice 登记一条已拼好的组合句告警（多词条节点）。
+func importNotice(tree i18n.Node) importWarning {
+	return importWarning{tree: tree}
+}
 
-// render 渲染中文母本文案；参数可以嵌套另一条告警，递归渲染同一份母本。不走
-// apimsg.Tf：其传参点守卫要求键为字符串字面量，而这里的键由事实携带；模板
-// 只使用 fmt 动词，fmt.Sprintf 与 Tf 同序填充。
+// isZero 表示没有告警（与空串文案等价）。
+func (warning importWarning) isZero() bool { return warning.key == "" && warning.tree.IsZero() }
+
+// render 渲染中文母本文案（响应 warnings 兼容字段、审计、日志同一份母本）。
 func (warning importWarning) render() string {
-	if warning.isZero() {
-		return ""
+	return warning.node().Render()
+}
+
+// node 把告警事实转成结构化文案节点：嵌套告警（如证书质量说明）保持为子节点，
+// 前端逐层按键渲染——英文界面不会在英文句子里夹一段中文母本。
+func (warning importWarning) node() i18n.Node {
+	if !warning.tree.IsZero() {
+		return warning.tree
 	}
-	args := warning.args
-	copied := false
-	for index, arg := range warning.args {
-		nested, ok := arg.(importWarning)
-		if !ok {
+	params := make([]i18n.Node, 0, len(warning.args))
+	for _, arg := range warning.args {
+		if nested, ok := arg.(importWarning); ok {
+			params = append(params, nested.node())
 			continue
 		}
-		if !copied {
-			args = make([]any, len(warning.args))
-			copy(args, warning.args)
-			copied = true
-		}
-		args[index] = nested.render()
+		params = append(params, i18n.TextNode(fmt.Sprint(arg)))
 	}
-	return fmt.Sprintf(i18n.T(warning.key), args...)
+	return i18n.MessageNode(warning.key, params...)
 }
 
 // auditPart 把告警事实转成审计明细段（同一条词条键，审计与响应同源）。
 func (warning importWarning) auditPart() services.AuditPart {
+	if !warning.tree.IsZero() {
+		// 组合句没有单一键可做 detail_key，按原文留痕（与自动封禁收敛说明的
+		// 审计口径一致）。
+		return services.AuditRawPart(warning.tree.Render())
+	}
 	args := make([]any, len(warning.args))
 	for index, arg := range warning.args {
 		if nested, ok := arg.(importWarning); ok {
@@ -105,6 +116,63 @@ func (list importWarnings) render() []string {
 	return out
 }
 
+// nodes 逐条转成结构化文案节点；空集合返回空切片（JSON 为 []，不是 null——
+// 前端按「字段必到」消费，缺字段即视为契约破坏）。
+func (list importWarnings) nodes() []i18n.Node {
+	out := make([]i18n.Node, 0, len(list))
+	for _, warning := range list {
+		if warning.isZero() {
+			continue
+		}
+		out = append(out, warning.node())
+	}
+	return out
+}
+
+// ruleScopedImportWarningKeys 规则级告警的键集合：这些告警定位到具体规则，结果弹框
+// 放进「规则警告」区；其余进「重要提示」。
+//
+// 分桶判据是键而不是文案：此前后端把两类混在 data.warnings 平铺，前端用
+// 「以『规则 』开头」的正则猜桶——中文母本改一个字就分错，英文界面更是恒判为
+// 「重要提示」。键是稳定契约，文案改动不影响分桶。
+// 守卫 TestRuleScopedImportWarningKeysCoverCatalog 要求本清单恰为 backup 域内
+// 「定位到具体规则」的词条（中文母本以「规则 」开头），多一个少一个都红。
+var ruleScopedImportWarningKeys = map[string]bool{
+	"backup.importRuleEmptyDomainSkipped":               true,
+	"backup.importRuleCertificateWarning":               true,
+	"backup.validateRuleCertificateWarning":             true,
+	"backup.importV1StrategyUnmappableDefaulted":        true,
+	"backup.importV1RuleDomainInvalidSkipped":           true,
+	"backup.importV1RuleInvalidSkipped":                 true,
+	"backup.importV1RuleProtocolInvalid":                true,
+	"backup.importV1RuleDomainInvalid":                  true,
+	"backup.importV1HttpRuleUpstreamProtocolNormalized": true,
+	"backup.importV1TcpRuleUpstreamProtocolNormalized":  true,
+	"backup.importV1UpstreamProtocolInvalid":            true,
+	"backup.importV1HealthCheckIntervalRaised":          true,
+	"backup.importV1TcpRuleTlsTurnedOff":                true,
+	"backup.importV1RuleTlsWithoutCertSkipped":          true,
+	"backup.importV1DisabledRuleTlsTurnedOff":           true,
+}
+
+// importResultNotices 把告警事实按「规则级 / 全局」分桶，产出结果响应的两个
+// 结构化数组（顺序保持累积顺序）。
+func importResultNotices(notices importWarnings) (global, ruleScoped []i18n.Node) {
+	global = make([]i18n.Node, 0, len(notices))
+	ruleScoped = make([]i18n.Node, 0)
+	for _, notice := range notices {
+		if notice.isZero() {
+			continue
+		}
+		if ruleScopedImportWarningKeys[notice.key] {
+			ruleScoped = append(ruleScoped, notice.node())
+			continue
+		}
+		global = append(global, notice.node())
+	}
+	return global, ruleScoped
+}
+
 // importListSeparator 列举项连接符：中文母本用顿号（后端只出中文母本）。
 func importListSeparator() string {
 	return "、"
@@ -112,12 +180,12 @@ func importListSeparator() string {
 
 // unregisteredThreatWarning 是 manifest 未登记的威胁库条目告警（预览与导入
 // 同文案）：landed 为 true 表示条目随「安全防护」分类落盘。
-func unregisteredThreatWarning(entries []string, landed bool) string {
+func unregisteredThreatWarning(entries []string, landed bool) importWarning {
 	key := "backup.importThreatEntryUnregisteredNotImported"
 	if landed {
 		key = "backup.importThreatEntryUnregisteredLandedUnverified"
 	}
-	return fmt.Sprintf(i18n.T(key), strings.Join(entries, importListSeparator()))
+	return importWarn(key, strings.Join(entries, importListSeparator()))
 }
 
 // importActionKey 按「导入/还原」动作取词条：动作词在句中的形态固定（「导入后」），

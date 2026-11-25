@@ -40,7 +40,7 @@ func (h *Handlers) GetAutobanConfig(c *gin.Context) {
 func (h *Handlers) UpdateAutobanConfig(c *gin.Context) {
 	// 自动封禁用例配置写 global_config，导入全量替换——窗口内提交会被静默
 	// 覆盖（用户以为已改配置）或撞写锁 500，与同族写端点同口径 409。
-	if rejectWriteDuringImport(c, "修改自动封禁配置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressUpdateAutoBanConfig") {
 		return
 	}
 	if !guardConfiguredJSONBody(c) {
@@ -254,7 +254,7 @@ func (h *Handlers) GetAutobanRecidivism(c *gin.Context) {
 // 两者之间落封禁条目）。幂等（identity 不存在也返回成功）；只清历史记账，
 // 不动名单条目。主节点门+导入窗口门同全量重置。
 func (h *Handlers) DeleteAutobanRecidivism(c *gin.Context) {
-	if rejectWriteDuringImport(c, "删除自动封禁累犯记录（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressDeleteAutoBanRepeatOffender") {
 		return
 	}
 	if !requireMasterNode(c) {
@@ -286,7 +286,7 @@ func (h *Handlers) DeleteAutobanRecidivism(c *gin.Context) {
 // UpdateAutobanConfig 同口径）；导入窗口拒绝写（累犯表在 security 节
 // 全量替换清单内）。
 func (h *Handlers) ResetAutobanRecidivism(c *gin.Context) {
-	if rejectWriteDuringImport(c, "重置自动封禁累犯记录（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressResetAutoBanRepeatOffender") {
 		return
 	}
 	if !requireMasterNode(c) {

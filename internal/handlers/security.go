@@ -238,20 +238,6 @@ func validateSecurityCustomRule(rule *models.SecurityCustomRule) error {
 	return nil
 }
 
-// serverErrMsg 500 响应文案单源：错误原文写服务端日志（保留归因），响应只回
-// 调用方给出的泛化文案——SQLite/驱动错误可含表名/列名/SQL 片段，不得外泄给
-// 任意已登录用户（与 ListSecurityEvents「泛化文案 + 服务端留痕」同标准）。
-// 400/404/409 等可判定错误不走此函数（那些文案本就是面向用户的校验结论）。
-//
-// 已键化的出口一律走 securityErrKeyed（keyed_errors.go）；本变体只剩
-// security_threat.go 的未键化调用点（固定文案尚未登记词条、一处文案为入参变量）。
-func serverErrMsg(publicMsg string, err error) string {
-	// 与 system/crawler 同一装配实现（internalError）：本变体保留 string 返回，
-	// 调用点仍可「c.JSON(..., APIResponse{Message: serverErrMsg(...)})」形态；
-	// 语义（固定文案 + 服务端留痕 + err==nil 不重复日志）与 securityErrKeyed 同源。
-	return internalError("安全处理器", publicMsg, err).Message
-}
-
 // securityCustomRuleMaxGlobalCount 自定义规则全局数量上限
 // 常量化——此前 200 以魔数散落在计数判定与文案两处）。与 IP 名单
 // ipListMaxGlobalCount 同阈值的双限额口径。
@@ -271,7 +257,7 @@ const securityBlockPageMaxGlobalCount = 200
 var createSecurityCustomRulePreLockHook func()
 
 func (h *Handlers) CreateSecurityCustomRule(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行自定义规则写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressCustomRuleWrite") {
 		return
 	}
 	var req models.CreateCustomRuleRequest
@@ -336,13 +322,14 @@ func (h *Handlers) CreateSecurityCustomRule(c *gin.Context) {
 		Resource: "自定义规则", AuditAction: "创建",
 		Notify:      &notify.Event{Type: notify.EvtCustomRuleChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "创建了", "3": rule.Name}},
 		AuditDetail: fmt.Sprintf("名称：%s（#%d）", rule.Name, id),
-		SuccessMsg:  "规则创建成功", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用,
+		SuccessMsg:  apimsg.T("security.ruleCreatedSuccess"),
+		MessageKey:  "security.ruleCreatedSuccess",
 		Data:        gin.H{"id": id},
 	})
 }
 
 func (h *Handlers) UpdateSecurityCustomRule(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行自定义规则写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressCustomRuleWrite") {
 		return
 	}
 	id := c.Param("id")
@@ -443,12 +430,13 @@ func (h *Handlers) UpdateSecurityCustomRule(c *gin.Context) {
 		Resource: "自定义规则", AuditAction: "更新",
 		Notify:      &notify.Event{Type: notify.EvtCustomRuleChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "更新了", "3": merged.Name}},
 		AuditDetail: fmt.Sprintf("名称：%s（#%s）", merged.Name, id),
-		SuccessMsg:  "规则已更新", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用,
+		SuccessMsg:  apimsg.T("rule.updated"),
+		MessageKey:  "rule.updated",
 	})
 }
 
 func (h *Handlers) DeleteSecurityCustomRule(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行自定义规则写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressCustomRuleWrite") {
 		return
 	}
 	// 非规范数字 id 一律 400：SQLite 数值亲和使 '5.0' 等
@@ -522,7 +510,8 @@ func (h *Handlers) DeleteSecurityCustomRule(c *gin.Context) {
 		Resource: "自定义规则", AuditAction: "删除",
 		Notify:      &notify.Event{Type: notify.EvtCustomRuleChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "删除了", "3": fmt.Sprintf("#%d", listID)}},
 		AuditDetail: fmt.Sprintf("规则 #%d", listID),
-		SuccessMsg:  "规则已删除", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用
+		SuccessMsg:  apimsg.T("rule.deleted"),
+		MessageKey:  "rule.deleted",
 	})
 }
 
@@ -580,7 +569,7 @@ func (h *Handlers) ListSecurityBlockPages(c *gin.Context) {
 }
 
 func (h *Handlers) CreateSecurityBlockPage(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行拦截页写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressBlockPageWrite") {
 		return
 	}
 	var req models.SecurityBlockPage
@@ -642,13 +631,14 @@ func (h *Handlers) CreateSecurityBlockPage(c *gin.Context) {
 		Resource: "拦截页面", AuditAction: "创建",
 		Notify:      &notify.Event{Type: notify.EvtBlockPageChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "创建了", "3": req.Name}},
 		AuditDetail: fmt.Sprintf("名称：%s（#%d）", req.Name, id),
-		SuccessMsg:  "拦截页面创建成功", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用,
+		SuccessMsg:  apimsg.T("security.blockPageCreated"),
+		MessageKey:  "security.blockPageCreated",
 		Data:        gin.H{"id": id},
 	})
 }
 
 func (h *Handlers) UpdateSecurityBlockPage(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行拦截页写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressBlockPageWrite") {
 		return
 	}
 	id := c.Param("id")
@@ -739,12 +729,13 @@ func (h *Handlers) UpdateSecurityBlockPage(c *gin.Context) {
 		Resource: "拦截页面", AuditAction: "更新",
 		Notify:      &notify.Event{Type: notify.EvtBlockPageChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "更新了", "3": page.Name}},
 		AuditDetail: fmt.Sprintf("名称：%s（#%s）", page.Name, id),
-		SuccessMsg:  "拦截页面已更新", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用,
+		SuccessMsg:  apimsg.T("security.blockPageUpdated"),
+		MessageKey:  "security.blockPageUpdated",
 	})
 }
 
 func (h *Handlers) DeleteSecurityBlockPage(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行拦截页写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressBlockPageWrite") {
 		return
 	}
 	if _, ok := parsePositiveNumericID(c.Param("id")); !ok {
@@ -821,7 +812,8 @@ func (h *Handlers) DeleteSecurityBlockPage(c *gin.Context) {
 		Resource: "拦截页面", AuditAction: "删除",
 		Notify:      &notify.Event{Type: notify.EvtBlockPageChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "删除了", "3": displayNameOrID(pageName, id)}},
 		AuditDetail: fmt.Sprintf("页面 #%s", id),
-		SuccessMsg:  "拦截页面已删除", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用
+		SuccessMsg:  apimsg.T("security.blockPageDeleted"),
+		MessageKey:  "security.blockPageDeleted",
 	})
 }
 
@@ -1308,7 +1300,7 @@ func defaultApplyNotifyEvents(username string, items []db.DefaultApplyItem, rese
 //     apply 内部另有单事务——并发双击不产生重复默认行）；
 //   - 成功后按结果发布 EvtPolicyChanged/EvtIPListChanged。
 func (h *Handlers) ApplyDefaultPolicies(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行安全策略写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyWrite") {
 		return
 	}
 	if !guardConfiguredJSONBody(c) {
@@ -1378,7 +1370,7 @@ func (h *Handlers) ApplyDefaultPolicies(c *gin.Context) {
 }
 
 func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行安全策略写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyWrite") {
 		return
 	}
 	var req models.CreateSecurityPolicyRequest
@@ -1591,7 +1583,8 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		Resource: "安全策略", AuditAction: "创建",
 		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "创建了", "3": req.Name}},
 		AuditDetail: fmt.Sprintf("名称：%s（#%d）", req.Name, id),
-		SuccessMsg:  "安全策略创建成功", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用
+		SuccessMsg:  apimsg.T("security.policyCreated"),
+		MessageKey:  "security.policyCreated",
 		Data:        gin.H{"id": id},
 	})
 }
@@ -2004,7 +1997,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	// 导入窗口 fast-fail：security_policies 在导入全量替换清单内，且 Update
 	// 取 caddyOpMu 只串行不 fast-fail——排队到导入提交后会按陈旧 id 把刚恢复
 	// 的策略覆盖成本请求的旧表单（CRS 组/排除规则/CC 防护/名单引用被静默弱化）。
-	if rejectWriteDuringImport(c, "执行安全策略写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyWrite") {
 		return
 	}
 	id := c.Param("id")
@@ -2810,12 +2803,13 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 		Resource: "安全策略", AuditAction: "更新",
 		AuditDetail: auditDetail,
 		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "更新了", "3": policyName}},
-		SuccessMsg:  "安全策略更新成功", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用
+		SuccessMsg:  apimsg.T("security.policyUpdated"),
+		MessageKey:  "security.policyUpdated",
 	})
 }
 
 func (h *Handlers) DeleteSecurityPolicy(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行安全策略写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyWrite") {
 		return
 	}
 	if _, ok := parsePositiveNumericID(c.Param("id")); !ok {
@@ -2861,7 +2855,8 @@ func (h *Handlers) DeleteSecurityPolicy(c *gin.Context) {
 		Resource: "安全策略", AuditAction: "删除",
 		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "删除了", "3": displayNameOrID(policyDisplayName, id)}},
 		AuditDetail: fmt.Sprintf("策略 #%s", id),
-		SuccessMsg:  "安全策略已删除", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用
+		SuccessMsg:  apimsg.T("security.policyDeleted"),
+		MessageKey:  "security.policyDeleted",
 	})
 }
 
@@ -2882,7 +2877,7 @@ const maxBindingsPerRule = 10
 const maxBatchBindRules = 100
 
 func (h *Handlers) BindRuleToPolicy(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行安全策略绑定操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyBinding") {
 		return
 	}
 	policyID := c.Param("id")
@@ -3016,7 +3011,8 @@ func (h *Handlers) BindRuleToPolicy(c *gin.Context) {
 		Resource: "安全策略", AuditAction: "更新",
 		AuditDetail: fmt.Sprintf("绑定规则 %s 到策略 #%s", req.RuleCaddyID, policyID),
 		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "绑定了规则", "3": fmt.Sprintf("#%s 绑定规则 %s", policyID, req.RuleCaddyID)}},
-		SuccessMsg:  "规则已关联", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用
+		SuccessMsg:  apimsg.T("security.rulePolicyBound"),
+		MessageKey:  "security.rulePolicyBound",
 	})
 }
 
@@ -3024,7 +3020,7 @@ func (h *Handlers) BindRuleToPolicy(c *gin.Context) {
 // 原子替换一规则的全部策略绑定。校验与替换核心在 setRulePoliciesInTx
 // （与批量端点 /security/rules/policies/batch 同源——单实现）。
 func (h *Handlers) SetRuleSecurityPolicies(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行安全策略绑定操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyBinding") {
 		return
 	}
 	ruleCaddyID := c.Param("caddy_id")
@@ -3070,7 +3066,8 @@ func (h *Handlers) SetRuleSecurityPolicies(c *gin.Context) {
 		Resource: "安全策略", AuditAction: "更新",
 		AuditDetail: fmt.Sprintf("设置规则 %s 的安全策略为 [%s]", ruleCaddyID, summary),
 		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "设置了规则绑定", "3": fmt.Sprintf("规则 %s 绑定集", ruleCaddyID)}},
-		SuccessMsg:  "规则安全策略已更新", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用
+		SuccessMsg:  apimsg.T("security.rulePolicyUpdated"),
+		MessageKey:  "security.rulePolicyUpdated",
 	})
 }
 
@@ -3332,7 +3329,7 @@ func normalizeRuleIDs(ids []string) []string {
 // bind 侧与单条 bind/batch-bind 端点同源两道规则级门：maxBindingsPerRule 上限、
 // stage2 唯一绑定。
 func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行安全策略绑定操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyBinding") {
 		return
 	}
 	policyID, err := strconv.Atoi(c.Param("id"))
@@ -3687,7 +3684,8 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 	h.finishTxApply(c, tx, txApplyFinish{
 		Resource: "安全策略", AuditAction: "更新",
 		AuditDetail: auditDetail,
-		SuccessMsg:  "策略绑定批量更新完成", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用
+		SuccessMsg:  apimsg.T("security.policyBindingsBulkUpdated"),
+		MessageKey:  "security.policyBindingsBulkUpdated",
 		Data: gin.H{
 			"bound": boundChanged, "unbound": unboundChanged,
 			"ordered": orderedChanged, "unchanged": orderedUnchanged,
@@ -3708,7 +3706,7 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 // 历史 rule_ids 归一后上限 maxBatchBindRules（100），超限 400
 // 整体拒绝——同族 BulkUpdatePolicyBindings / batch-block-pages 均有上限。
 func (h *Handlers) BatchBindSecurityPolicies(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行安全策略绑定操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyBinding") {
 		return
 	}
 	var req struct {
@@ -3924,7 +3922,8 @@ func (h *Handlers) BatchBindSecurityPolicies(c *gin.Context) {
 		Resource: "安全策略", AuditAction: "更新",
 		AuditDetail: fmt.Sprintf("批量绑定安全策略 [%s]（%s）：成功 %d 条，不变 %d 条，跳过 %d 条", strings.Join(idStrs, ","), req.Mode, bound, unchanged, len(skipped)),
 		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "批量绑定了规则", "3": fmt.Sprintf("批量绑定 [%s]", strings.Join(idStrs, ","))}},
-		SuccessMsg:  "批量绑定完成", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用
+		SuccessMsg:  apimsg.T("security.bulkBindCompleted"),
+		MessageKey:  "security.bulkBindCompleted",
 		Data:        gin.H{"bound": bound, "unchanged": unchanged, "skipped": skipped},
 	})
 }
@@ -4156,7 +4155,7 @@ func resolveSplitChild(ctx context.Context, tx *sql.Tx, p *models.SecurityPolicy
 // 标记）。单事务一次
 // finishTxApply（单渲染）。
 func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行安全策略写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyWrite") {
 		return
 	}
 	// 非规范数字 ID 家族门——SQLite INTEGER 亲和会让
@@ -4551,13 +4550,14 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 		Resource: "安全策略", AuditAction: "更新",
 		AuditDetail: fmt.Sprintf("拆分迁移混合策略「%s」(#%d)：创建 %d 条单职策略（复用首轮 %d 条），重映射 %d 条规则，跳过 %d 条", p.Name, p.ID, len(created), reusedCount, remapped, len(skipped)),
 		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "拆分了混合策略", "3": p.Name}},
-		SuccessMsg:  "拆分迁移完成", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用
+		SuccessMsg:  apimsg.T("security.policySplitMigrated"),
+		MessageKey:  "security.policySplitMigrated",
 		Data:        gin.H{"created": created, "reused": reusedCount, "remapped": remapped, "skipped": skipped, "deleted_original": deletedOriginal},
 	})
 }
 
 func (h *Handlers) UnbindRuleFromPolicy(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行安全策略绑定操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyBinding") {
 		return
 	}
 	policyID := c.Param("id")
@@ -4596,7 +4596,8 @@ func (h *Handlers) UnbindRuleFromPolicy(c *gin.Context) {
 		Resource: "安全策略", AuditAction: "更新",
 		AuditDetail: fmt.Sprintf("解除规则 %s 与策略 #%s 的绑定", ruleCaddyID, policyID),
 		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "解绑了规则", "3": fmt.Sprintf("#%s 解绑规则 %s", policyID, ruleCaddyID)}},
-		SuccessMsg:  "已取消关联", // audit137-A5 豁免:txApplyFinish 内部事务记录字段,无请求上下文 i18n 不适用
+		SuccessMsg:  apimsg.T("security.rulePolicyUnbound"),
+		MessageKey:  "security.rulePolicyUnbound",
 		Data:        gin.H{"changed": true},
 	})
 }
@@ -6078,7 +6079,7 @@ func (h *Handlers) UpdateCRSAutoUpdate(c *gin.Context) {
 	// 窗口内写会被导入覆盖或撞写锁 500——与同族 global_config/版本表写者
 	// 同口径 409 fast-fail（见 libAutoUpdate，先于 body 解析）。
 	autoUpdate, ok := h.libAutoUpdate(c, libAutoUpdateSpec{
-		ImportAction:   "修改规则库自动更新设置（配置导入进行中）",
+		ImportKey:      "backup.importInProgressUpdateRuleLibAutoUpdate",
 		InvalidMessage: "common.invalidRequestParams",
 	}, services.SetCRSAutoUpdate)
 	if !ok {
@@ -6097,7 +6098,7 @@ func (h *Handlers) updateLibSchedule(c *gin.Context, save func([]int, string) er
 	// 三库排程（CRS/IP2Region/威胁库/爬虫库共用骨架）写版本表/源表的排程列，
 	// 均在导入全量替换范围内——窗口内保存会被导入覆盖（用户以为已改排程）
 	// 或撞写锁 500，与同族写端点同口径 409 fast-fail。
-	if rejectWriteDuringImport(c, "修改任务排程（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressUpdateTaskSchedule") {
 		return nil, "", false
 	}
 	var req struct {
@@ -6134,9 +6135,9 @@ func (h *Handlers) updateLibSchedule(c *gin.Context, save func([]int, string) er
 // 对象/明细、错误响应前缀与非法载荷文案。骨架（导入 409 → body 解析 →
 // 主节点门 → 保存 → 审计 → 200）单源，差异全部经此结构表达。
 type libAutoUpdateSpec struct {
-	// ImportAction 导入窗口内的 409 文案动作（「修改…（配置导入进行中）」）。
-	ImportAction string
-	// InvalidMessage body 解析失败/缺字段的 400 文案。
+	// ImportKey 导入窗口内的 409 词条键（响应正文按动作各一键，参数不能是
+	// 动作词——英文界面会残留中文）。
+	ImportKey      string
 	InvalidMessage string
 }
 
@@ -6148,7 +6149,7 @@ type libAutoUpdateSpec struct {
 // security_ip2region_version / security_threat_sources）都在导入全量替换
 // 清单内，窗口内写入要么被导入静默覆盖、要么撞写锁 500，两者都比 409 差。
 func (h *Handlers) libAutoUpdate(c *gin.Context, spec libAutoUpdateSpec, save func(bool) error) (bool, bool) {
-	if rejectWriteDuringImport(c, spec.ImportAction) {
+	if rejectWriteDuringImport(c, spec.ImportKey) {
 		return false, false
 	}
 	var req struct {
@@ -6373,7 +6374,7 @@ func (h *Handlers) SetIP2RegionV6Enabled(c *gin.Context) {
 	// security_ip2region_version 在导入全量替换范围内：窗口内切换会被导入的
 	// 整表替换静默回滚（开关「自己弹回」），或撞写锁 30s 后 500——与同表
 	// auto-update/schedule 端点同族 409 fast-fail。门先于 body 解析。
-	if rejectWriteDuringImport(c, "切换 IPv6 地理库开关") {
+	if rejectWriteDuringImport(c, "backup.importInProgressToggleIPv6GeoDB") {
 		return
 	}
 	var req struct {
@@ -6442,7 +6443,7 @@ func (h *Handlers) UpdateIP2RegionAutoUpdate(c *gin.Context) {
 	// configBackupTables）：窗口内写会被导入静默覆盖（用户以为已关，实际仍
 	// 自动更新，或反之）或撞写锁 30s 后 500——与 CRS/威胁库同族 409 fast-fail。
 	autoUpdate, ok := h.libAutoUpdate(c, libAutoUpdateSpec{
-		ImportAction:   "修改 IP 地址库自动更新设置",
+		ImportKey:      "backup.importInProgressUpdateIPLibraryAutoUpdate",
 		InvalidMessage: "common.invalidRequestParams",
 	}, services.SetIP2RegionAutoUpdate)
 	if !ok {

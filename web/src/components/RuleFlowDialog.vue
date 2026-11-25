@@ -3,7 +3,7 @@
     :model-value="modelValue"
     width="min(960px, 94vw)"
     destroy-on-close
-    class="rule-flow-dialog"
+    class="dialog-body-inset rule-flow-dialog dlg-form"
     @update:model-value="emit('update:modelValue', $event)"
     @open="onDialogOpen"
   >
@@ -292,7 +292,7 @@
                 {{ t('common.app.rules.flow.healthRatio', { a: target.health.healthy, b: target.health.total }) }}
               </el-tag>
             </div>
-            <div v-if="!isTcp" class="flow-kv" style="margin-bottom: 10px;">
+            <div v-if="!isTcp" class="flow-kv" style="margin-bottom: var(--form-row-gap);">
               <span class="flow-kv-label">{{ t('common.app.rules.wizard.backendDomain') }}</span>
               <span class="flow-kv-value">{{ target.hostHeader || t('common.app.rules.wizard.passthroughHost') }}</span>
             </div>

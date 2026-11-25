@@ -34,11 +34,12 @@ import (
 
 // 当前存量（2026-11-25 收尾：后端英文译文已全部删除——catalog 英文列删列，错误模板
 // 翻译机制整体移除，英文唯一来源改为前端词条）。修掉存量后把数字调低；
-// 调高即新增违规。
+// 调高即新增违规。最后一处「响应 Message 直写中文」（导入成功统计拼接）已随
+// 导入结果结构化下发改造清零，基线同步调到 0。
 const (
 	baselineCatalogEnglishRegistrations = 0
 	baselineErrTplRegistrations         = 0
-	baselineLiteralMessageSinks         = 1
+	baselineLiteralMessageSinks         = 0
 )
 
 var backendTextMachineOnlyFiles = map[string]bool{

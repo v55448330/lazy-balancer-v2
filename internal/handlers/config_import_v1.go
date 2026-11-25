@@ -14,6 +14,7 @@ import (
 
 	"lazy-balancer-v2/internal/apimsg"
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/i18n"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
 )
@@ -583,9 +584,12 @@ func validateConvertedV1Rules(rules []convertedRule, portGates ...func(string, i
 }
 
 type importValidateResponse struct {
-	Valid             bool                   `json:"valid"`
-	Type              string                 `json:"type"`
-	Error             string                 `json:"error,omitempty"`
+	Valid bool   `json:"valid"`
+	Type  string `json:"type"`
+	Error string `json:"error,omitempty"`
+	// ErrorNode 是错误文案的结构化节点（键 + 参数）：界面按当前语言渲染；
+	// Error 保留中文母本作兜底（旧客户端与日志口径逐字不变）。
+	ErrorNode         *i18n.Node             `json:"error_node,omitempty"`
 	Summary           map[string]int         `json:"summary,omitempty"`
 	Warnings          []string               `json:"warnings,omitempty"`
 	DisabledConflicts []disabledRuleConflict `json:"disabled_conflicts"`
@@ -681,7 +685,8 @@ func (h *Handlers) ValidateConfigImport(c *gin.Context) {
 	if err := json.Unmarshal(body, &v2Probe); err == nil && v2Probe.Meta.App == "lazy-balancer-v2" {
 		var backup configBackup
 		if err := json.Unmarshal(body, &backup); err != nil {
-			c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: importValidateResponse{Valid: false, Type: "v2", Error: "备份文件格式不正确: " + err.Error()}})
+			node := i18n.MessageNode("backup.importFileFormatInvalidDetail", i18n.TextNode(apimsg.ErrMsg(err)))
+			c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: importValidateResponse{Valid: false, Type: "v2", Error: node.Render(), ErrorNode: &node}})
 			return
 		}
 		// 与 ImportConfigBackup 共用 importValidationSteps 单一门序：完整性 →
@@ -759,7 +764,7 @@ func (h *Handlers) ValidateConfigImport(c *gin.Context) {
 			// manifest 未登记的威胁库条目——预览/导入
 			// 同文案告警（不拒绝，老备份兼容）。
 			if len(payload.UnregisteredThreatEntries) > 0 {
-				validateWarnings = append(validateWarnings, unregisteredThreatWarning(payload.UnregisteredThreatEntries, sectionTables["security_crs_version"]))
+				validateWarnings = append(validateWarnings, unregisteredThreatWarning(payload.UnregisteredThreatEntries, sectionTables["security_crs_version"]).render())
 			}
 		}
 		// 版本表随文件缺失的剔除及其零导入判据已在链内按导入同序完成
@@ -797,7 +802,8 @@ func (h *Handlers) ValidateConfigImport(c *gin.Context) {
 			allWarnings = append(allWarnings, v1CertificateWarnings(r, "")...)
 		}
 		if len(validRules) == 0 {
-			c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: importValidateResponse{Valid: false, Type: "v1", Error: "所有规则均校验失败", Warnings: allWarnings.render()}})
+			node := i18n.MessageNode("backup.validateV1AllRulesFailed")
+			c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: importValidateResponse{Valid: false, Type: "v1", Error: node.Render(), ErrorNode: &node, Warnings: allWarnings.render()}})
 			return
 		}
 		disabledConflicts := disableConvertedRuleConflicts(validRules)
@@ -828,7 +834,8 @@ func (h *Handlers) ValidateConfigImport(c *gin.Context) {
 		}})
 		return
 	}
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: importValidateResponse{Valid: false, Error: "无法识别的备份文件格式（既不是 V2 备份，也不是 V1 备份）"}})
+	node := i18n.MessageNode("backup.importUnrecognizedFileFormat")
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: importValidateResponse{Valid: false, Error: node.Render(), ErrorNode: &node}})
 }
 
 func (h *Handlers) ImportV1Config(c *gin.Context) {
@@ -1021,11 +1028,11 @@ func (h *Handlers) ImportV1Config(c *gin.Context) {
 			// message/warnings 只带阶段说明与真实原因（不重复动作词）——与 v2
 			// 出口共用 importPartialSuccess* 单源（此前 v1 自行内联两份同义文案，
 			// 措辞「，但」与单源的「（部分完成）：」分叉，只改单源会静默漂移）。
-			partialWarnings := append(append([]string{}, allWarnings.render()...), importPartialSuccessWarning(err))
-			c.JSON(http.StatusOK, apimsg.Envelope(0, "backup.importPartialSuccess", "导入", importFailureCause(err)).WithData(gin.H{
-				"imported": imported, "disabled_conflicts": disabledConflicts,
-				"partial": true, "warnings": partialWarnings,
-			}))
+			partialWarnings := append(append(importWarnings{}, allWarnings...), importPartialSuccessWarning(err))
+			partialData := importResultNoticeFields(v1RestoredCounts(imported, upstreamCount, tlsCount, len(validationSkips)), partialWarnings, disabledConflicts, false)
+			partialData["imported"] = imported
+			partialData["partial"] = true
+			c.JSON(http.StatusOK, importPartialSuccessResponse("导入", err).WithData(partialData))
 			return
 		}
 		// message 正文与审计 detail 同源（阶段描述+真实错误）：err.Error() 自带
@@ -1072,10 +1079,30 @@ func (h *Handlers) ImportV1Config(c *gin.Context) {
 	if len(validationSkips) > 0 {
 		skipSuffix = fmt.Sprintf("、跳过 %d 条", len(validationSkips))
 	}
-	// 直写豁免:还原/导入统计长拼接为结构化弹框(RestoreResultDialog)的
-	// 解析消费面——徽章网格按 zh 母本「键 数量」形态解析,en 改模板会破坏解析。
-	// 数据文本双语归后端双语工程(后续/Tier 2 残余),此处登记豁免不迁移。
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Message: fmt.Sprintf("配置导入成功：规则 %d 条、上游 %d 个%s%s", imported, upstreamCount, tlsSuffix, skipSuffix), Data: gin.H{"imported": imported, "disabled_conflicts": disabledConflicts, "warnings": allWarnings.render()}})
+	// 统计徽章与警告全部结构化下发（restored/notices/rule_warnings）：界面按词条
+	// 键渲染，不再解析 message 正文（2026-11-25 裁定：后端只下发稳定键与结构化
+	// 参数，文案由前端按界面语言渲染）。message 保留中文母本作日志/兼容口径。
+	successData := importResultNoticeFields(v1RestoredCounts(imported, upstreamCount, tlsCount, len(validationSkips)), allWarnings, disabledConflicts, false)
+	successData["imported"] = imported
+	// 主文案走键化信封（此前是 Message 直写中文，靠「结构化弹框解析消费面」豁免）：
+	// 界面改读 restored，message 只留作日志/兼容口径，英文界面不再需要它。
+	c.JSON(http.StatusOK, apimsg.Envelope(0, "backup.v1ImportSucceeded", imported, upstreamCount, tlsSuffix, skipSuffix).WithData(successData))
+}
+
+// v1RestoredCounts v1 导入结果的结构化统计（与 message 同一组条数）：v1 只覆盖
+// 规则部分，TLS 规则与跳过条数为 0 时不占徽章位（与 message 的省略同口径）。
+func v1RestoredCounts(imported, upstreams, tlsRules, skipped int) []importRestoredCount {
+	counts := []importRestoredCount{
+		{Key: "backup.restoredRules", Count: imported},
+		{Key: "backup.restoredUpstreams", Count: upstreams},
+	}
+	if tlsRules > 0 {
+		counts = append(counts, importRestoredCount{Key: "backup.restoredTlsRules", Count: tlsRules})
+	}
+	if skipped > 0 {
+		counts = append(counts, importRestoredCount{Key: "backup.restoredSkippedRules", Count: skipped})
+	}
+	return counts
 }
 
 func tlsSource(r convertedRule) string {

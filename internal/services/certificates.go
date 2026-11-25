@@ -533,10 +533,9 @@ func requeueCertJobsSnapshot(ctx context.Context, snapshot CertJobsSnapshot, man
 		deploymentReadyAfter := CanonicalDatetimeValue(time.Now())
 		switch {
 		case materialFastPath && liveStatus != "downloaded":
-			if err := transitionJob(db.DB, job.id, nonTerminalJobStatuses, "downloaded", map[string]any{
-				"message":                    "补偿重排队：证书材料已落库，转快速部署",
-				"deployment_available_after": deploymentReadyAfter,
-			}); err != nil {
+			fields := map[string]any{"deployment_available_after": deploymentReadyAfter}
+			if err := transitionJob(db.DB, job.id, nonTerminalJobStatuses, "downloaded",
+				JobMessage("cert.jobCompensationFastDeploy").Apply(fields)); err != nil {
 				if !errors.Is(err, ErrJobTransitionConflict) {
 					return fmt.Errorf("transition restored certificate job %d to downloaded: %w", job.id, err)
 				}
@@ -548,7 +547,7 @@ func requeueCertJobsSnapshot(ctx context.Context, snapshot CertJobsSnapshot, man
 			// （以 updated_at 为基准）看不到本轮重排，形成「补扫可见但冷却门不可见」
 			// 的半套状态。
 			if _, err := PushCertJobDeploymentWindow(db.DB, job.id, CertJobDeploymentWindowPush{
-				Message: "补偿重排队：证书材料已落库，等待重新部署",
+				Message: JobMessage("cert.jobCompensationWaitRedeploy"),
 				Where:   "status='downloaded'",
 			}); err != nil {
 				return fmt.Errorf("restore deployment window for certificate job %d: %w", job.id, err)
@@ -561,7 +560,7 @@ func requeueCertJobsSnapshot(ctx context.Context, snapshot CertJobsSnapshot, man
 			// requeueWaitingCAJobs / 启动恢复同型；waiting_ca 冷却扫描等并发路径已接管
 			// 该行时 CAS 冲突，按既有语义跳过入队由接管方负责。材料例外见上：仅部署
 			// 生命周期（JobLifecycleDownloaded）+ 材料在身的任务转 'downloaded'。
-			if err := transitionJob(db.DB, job.id, nonTerminalJobStatuses, "queued", map[string]any{"message": "补偿重排队"}); err != nil {
+			if err := transitionJob(db.DB, job.id, nonTerminalJobStatuses, "queued", JobMessage("cert.jobCompensationRequeued").Fields()); err != nil {
 				if !errors.Is(err, ErrJobTransitionConflict) {
 					return fmt.Errorf("transition restored certificate job %d for requeue: %w", job.id, err)
 				}
@@ -1153,7 +1152,7 @@ func (s *CertificateService) requeueLostMaterialCertJob(jobID int, ruleID, domai
 	}
 	_, changed, err := qm.EnqueueIfActive(providerID, jobID, ruleID, domain, func() (int, bool, error) {
 		err := transitionJob(db.DB, jobID, deploymentLifecycleJobStatuses, "queued",
-			map[string]any{"message": "证书材料未落库（签发中断），已重新排队签发"})
+			JobMessage("cert.jobMaterialMissingRequeued").Fields())
 		if errors.Is(err, ErrJobTransitionConflict) {
 			return jobID, false, nil
 		}
@@ -1594,11 +1593,9 @@ func reconcileUncoveredIssuedCertJobs(ctx context.Context) (int, error) {
 				Logf("warn", "cert reconcile: SAN 不覆盖重签达上限后停止重签前写门拦截（job=%d）: %v", candidate.id, gateErr)
 				return requeued, errors.Join(sweepErr, gateErr)
 			}
-			message := fmt.Sprintf("已签发证书连续 %d 次不覆盖当前域名，停止自动重签（请检查 CA 提供商与规则域名后手动重试）", candidate.attempts)
-			failErr := transitionJob(db.DB, candidate.id, []string{"issued"}, "failed", map[string]any{
-				"message":            message,
-				"ca_available_after": nil,
-			})
+			fields := map[string]any{"ca_available_after": nil}
+			failErr := transitionJob(db.DB, candidate.id, []string{"issued"}, "failed",
+				JobMessage("cert.jobSanMismatchCapReached", candidate.attempts).Apply(fields))
 			if failErr != nil {
 				if errors.Is(failErr, ErrJobTransitionConflict) {
 					continue
@@ -1618,12 +1615,13 @@ func reconcileUncoveredIssuedCertJobs(ctx context.Context) (int, error) {
 			// 域守卫单源：复核与迁移之间规则可能改域/停用。
 			// renewal_attempts 不清零（+1 计一次 SAN 重签）——清零会让上限判定
 			// 永远从 1 重新开始（重签上限失效）。
-			return requeueCertJobGuarded(candidate.id, []string{"issued"}, candidate.jobDomain, map[string]any{
-				"message":            "已签发证书不覆盖当前域名，重新排队签发",
+			fields := map[string]any{
 				"renewal_attempts":   candidate.attempts + 1,
 				"ca_available_after": nil,
 				"last_error_code":    nil,
-			})
+			}
+			return requeueCertJobGuarded(candidate.id, []string{"issued"}, candidate.jobDomain,
+				JobMessage("cert.jobSanMismatchRequeued").Apply(fields))
 		})
 		if enqueueErr != nil {
 			sweepErr = errors.Join(sweepErr, fmt.Errorf("重签不覆盖域名的任务 %d: %w", candidate.id, enqueueErr))
@@ -1798,7 +1796,7 @@ func (s *CertificateService) requeueWaitingCAJobs(gates ...func() error) (requeu
 			// 孤儿形态同样收敛到 disabled——from 集合=非终态全集+failed
 			//（nonTerminalJobStatuses 不含终态 failed，直接复用会 0 行命中）。
 			disableFrom := append(slices.Clone(nonTerminalJobStatuses), "failed")
-			if err := transitionJob(db.DB, job.id, disableFrom, "disabled", map[string]any{"message": "关联规则已不再使用当前 ACME 证书任务"}); err != nil {
+			if err := transitionJob(db.DB, job.id, disableFrom, "disabled", JobMessage("cert.jobRuleDetached").Fields()); err != nil {
 				if !errors.Is(err, ErrJobTransitionConflict) {
 					actionErr = errors.Join(actionErr, fmt.Errorf("禁用孤儿 CA 冷却任务 %d: %w", job.id, err))
 					Logf("error", "waiting_ca scan: disable orphaned job %d failed: %v", job.id, err)
@@ -1815,11 +1813,12 @@ func (s *CertificateService) requeueWaitingCAJobs(gates ...func() error) (requeu
 			// 旧值不得跨失败轮残留（UI/导出看到与当前轮矛盾的窗口）。
 			// 域守卫与续期/启动恢复同源（requeueCertJobGuarded）：扫描判定
 			// 通过后规则被改域/停用，本次不得按旧域入队。
-			return requeueCertJobGuarded(job.id, []string{"failed"}, job.domain, map[string]any{
-				"message":            "冷却结束，重新排队签发",
+			fields := map[string]any{
 				"ca_available_after": nil,
 				"last_error_code":    nil,
-			})
+			}
+			return requeueCertJobGuarded(job.id, []string{"failed"}, job.domain,
+				JobMessage("cert.jobCooldownEndedRequeued").Apply(fields))
 		})
 		if err != nil {
 			actionErr = errors.Join(actionErr, fmt.Errorf("重排 CA 冷却任务 %d（规则 %s）: %w", job.id, job.ruleID, err))
@@ -2013,7 +2012,7 @@ func requeueNonTerminalCertJobs(ctx context.Context, deploymentRetry func(int, i
 			job.applicable = certJobRuleApplicable(job.applicable, job.ruleDomain, job.domain)
 		}
 		if !job.applicable {
-			if err := transitionJob(db.DB, job.id, nonTerminalJobStatuses, "disabled", map[string]any{"message": "关联规则已不再使用当前 ACME 证书任务"}); err != nil {
+			if err := transitionJob(db.DB, job.id, nonTerminalJobStatuses, "disabled", JobMessage("cert.jobRuleDetached").Fields()); err != nil {
 				// CAS 冲突=快照后并发写入方已接管该任务（如 worker 恰在
 				// 恢复窗口内迁移状态）——跳过该任务继续恢复其余任务，不得中止
 				// 整个循环（creating_*/downloading 无周期巡检救援，中止即滞留到
@@ -2047,7 +2046,7 @@ func requeueNonTerminalCertJobs(ctx context.Context, deploymentRetry func(int, i
 				canonicalSelected, selectedErr := CanonicalACMEDomains(selection.Candidate.Domain)
 				canonicalRule, ruleErr := CanonicalACMEDomains(job.ruleDomain)
 				if selectedErr == nil && ruleErr == nil && canonicalSelected == canonicalRule && selection.Certificate.NotAfter.After(now.Add(time.Duration(renewalDays)*24*time.Hour)) {
-					if err := transitionJob(db.DB, job.id, nonTerminalJobStatuses, "issued", issuedFinalizeFields(map[string]any{"message": "检测到已有有效证书，跳过恢复签发"})); err != nil {
+					if err := transitionJob(db.DB, job.id, nonTerminalJobStatuses, "issued", issuedFinalizeFields(JobMessage("cert.jobExistingCertSkipIssuance").Fields())); err != nil {
 						// CAS 冲突同样跳过继续（同上 disable 站点语义）。
 						if errors.Is(err, ErrJobTransitionConflict) {
 							continue
@@ -2088,7 +2087,7 @@ func requeueNonTerminalCertJobs(ctx context.Context, deploymentRetry func(int, i
 		_, changed, err := qm.EnqueueIfActive(job.providerID, job.id, job.ruleID, job.domain, func() (int, bool, error) {
 			// 域守卫：扫描装载与本次迁移之间规则可能被改域/停用——旧域任务
 			// 不得按「等待排队签发」重新入队（requeueCertJobGuarded 单源）。
-			return requeueCertJobGuarded(job.id, nonTerminalJobStatuses, job.domain, map[string]any{"message": "等待排队签发"})
+			return requeueCertJobGuarded(job.id, nonTerminalJobStatuses, job.domain, JobMessage("cert.jobWaitingQueueIssuance").Fields())
 		})
 		if err != nil {
 			return fmt.Errorf("enqueue recovered certificate job %d: %w", job.id, err)
@@ -2176,7 +2175,7 @@ func sweepOrphanedCertJobs(ctx context.Context) (int, error) {
 			Logf("warn", "cert sweep: 禁用孤儿任务前写门拦截（job=%d）: %v", job.id, gateErr)
 			return swept, errors.Join(sweepErr, gateErr)
 		}
-		if err := transitionJob(db.DB, job.id, nonTerminalJobStatuses, "disabled", map[string]any{"message": "关联规则已不再使用当前 ACME 证书任务"}); err != nil {
+		if err := transitionJob(db.DB, job.id, nonTerminalJobStatuses, "disabled", JobMessage("cert.jobRuleDetached").Fields()); err != nil {
 			if errors.Is(err, ErrJobTransitionConflict) {
 				continue
 			}
@@ -2645,11 +2644,11 @@ func (s *CertificateService) renewExpiringCertificates(ctx context.Context) erro
 			TaskLogf(certScanTaskID, "scan", "续期中止：CA 队列未初始化，剩余 %d 个任务本轮未入队", len(jobs)-idxRenewalJob)
 			return errors.Join(actionErr, errors.New("CA 队列未初始化"))
 		}
-		message := "等待排队续期"
+		message := JobMessage("cert.jobWaitingQueueRenewal")
 		action := "续签排队"
 		source := "renewal"
 		if !j.ExpiresAt.Valid && j.Status == "failed" {
-			message = "首次签发失败，冷却结束自动重试"
+			message = JobMessage("cert.jobFirstIssuanceRetry")
 			action = "重试排队"
 			source = "first_issuance_retry"
 		}
@@ -2659,11 +2658,11 @@ func (s *CertificateService) renewExpiringCertificates(ctx context.Context) erro
 			// 旧值不得跨失败轮残留（导出/备份/未来消费方看到矛盾字段）。
 			// 域守卫：候选装载与本次迁移之间规则可能被改域/停用——旧域任务
 			// 不得按续期通道入队（与 handlers/certjobs.go 重试路径 EXISTS 同源）。
-			return requeueCertJobGuarded(j.ID, []string{"issued", "failed"}, j.Domain, map[string]any{
-				"message":            message,
+			fields := map[string]any{
 				"ca_available_after": nil,
 				"last_error_code":    nil,
-			})
+			}
+			return requeueCertJobGuarded(j.ID, []string{"issued", "failed"}, j.Domain, message.Apply(fields))
 		})
 		if err != nil {
 			actionErr = errors.Join(actionErr, fmt.Errorf("续期入队任务 %d（规则 %s）: %w", j.ID, j.RuleID, err))

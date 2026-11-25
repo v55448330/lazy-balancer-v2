@@ -212,10 +212,10 @@ func collectAuditWritePoints(t *testing.T) []auditWritePoint {
 	}
 	// 写入口 → (action 参数下标, resource 参数下标)。
 	argIndices := map[string][2]int{
-		"RecordAuditLog":                    {1, 2},
-		"recordAudit":                       {1, 2},
-		"recordSystemAudit":                 {0, 1},
-		"recordAuthenticationSecurityAudit": {1, 2},
+		"RecordAuditLog":                 {1, 2},
+		"recordAudit":                    {1, 2},
+		"recordSystemAudit":              {0, 1},
+		"recordSystemAuditAuthRejection": {1, 2},
 	}
 	literal := func(e ast.Expr) (string, bool) {
 		lit, ok := e.(*ast.BasicLit)

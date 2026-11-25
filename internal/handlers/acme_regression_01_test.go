@@ -45,7 +45,7 @@ func TestRetryCertJob_downloadedJobReschedulesDeployment(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s, want 200", response.Code, response.Body.String())
 	}
-	if !strings.Contains(response.Body.String(), "Deployment retry triggered") {
+	if !strings.Contains(response.Body.String(), `"message_key":"cert.deploymentRetryTriggered"`) {
 		t.Fatalf("body=%s, want 部署重排语义", response.Body.String())
 	}
 	var status, message, certPEM, keyPEM string
@@ -92,7 +92,7 @@ func TestRetryCertJob_downloadedJobWithoutMaterialStillRequeues(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s, want 200（重新入队成功）", response.Code, response.Body.String())
 	}
-	if !strings.Contains(response.Body.String(), "Retry triggered") {
+	if !strings.Contains(response.Body.String(), `"message_key":"cert.retryTriggered"`) {
 		t.Fatalf("body=%s, want 重新入队语义", response.Body.String())
 	}
 	// DB 侧独立证据（不依赖响应文案）：重新入队路径不写
@@ -150,7 +150,7 @@ func TestRetryCertJob_downloadedJobRejectsStoppedService(t *testing.T) {
 	if response.Code != http.StatusConflict {
 		t.Fatalf("status=%d body=%s, want 409 stopped certificate service", response.Code, response.Body.String())
 	}
-	if strings.Contains(response.Body.String(), "Deployment retry triggered") {
+	if strings.Contains(response.Body.String(), `"message_key":"cert.deploymentRetryTriggered"`) {
 		t.Fatalf("body=%s, stopped service must not report a triggered deployment", response.Body.String())
 	}
 	var successAudits int

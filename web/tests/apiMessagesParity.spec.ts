@@ -17,6 +17,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
+import { templateVerbs } from '../src/utils/apiMessage.ts'
+
 import {
   goUnquote,
   loadBackendCatalog,
@@ -62,6 +64,26 @@ test('键集合双向对等：后端每个键都有前端英文，前端词条�
   const frontendEnglish = loadFrontendEnglish()
   assert.equal(Object.keys(frontendEnglish).length, entries.length)
   assert.equal(merged.en.length, entries.length)
+})
+
+test('槽位对等：同一条消息的中英词条占位槽数一一相同', () => {
+  // 后端下发的参数按占位槽顺序逐个填入；中英两侧槽数不同会一侧漏填（露出 %s）
+  // 或一侧多填（参数错位）。结构化文案节点（data.notices/rule_warnings）也按同一
+  // 套槽位渲染，改词条时这条守卫同时守住弹框与提示条。
+  const entries = loadBackendCatalog()
+  const english = loadFrontendEnglish()
+  const offenders: string[] = []
+  for (const entry of entries) {
+    const en = english[entry.key]
+    if (en === undefined) continue // 缺失由「键集合双向对等」报
+    const zhSlots = templateVerbs(entry.zh).length
+    const enSlots = templateVerbs(en).length
+    if (zhSlots !== enSlots) offenders.push(`${entry.key}: zh=${zhSlots} en=${enSlots}`)
+  }
+  assert.deepEqual(offenders, [], `中英词条槽位不对等（${offenders.length} 条）`)
+  // 判别自检：%s/%d/%v/%q 各占一槽，%% 是字面百分号不占槽。
+  assert.equal(templateVerbs('a %s %d %v %q').length, 4)
+  assert.equal(templateVerbs('100%% %s').length, 1)
 })
 
 test('接口消息的英文译文不得残留汉字', () => {

@@ -302,7 +302,7 @@ func (h *Handlers) ListCertificateConfigs(c *gin.Context) {
 
 func (h *Handlers) CreateCertificateConfig(c *gin.Context) {
 	// 导入窗口内写入会被全量替换静默覆盖。
-	if rejectWriteDuringImport(c, "保存证书配置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSaveCertificateConfig") {
 		return
 	}
 
@@ -311,7 +311,7 @@ func (h *Handlers) CreateCertificateConfig(c *gin.Context) {
 		return
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Invalid request"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.invalidRequest"))
 		return
 	}
 
@@ -326,7 +326,7 @@ func (h *Handlers) CreateCertificateConfig(c *gin.Context) {
 	// 保证 dns_provider 非空，兜底不可达；缺字段请求由 400 契约拒绝。
 	provider, ok := dnsproviders.Get(req.DNSProvider)
 	if !ok {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Unknown DNS provider"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.unknownDnsProvider"))
 		return
 	}
 
@@ -366,7 +366,7 @@ func (h *Handlers) CreateCertificateConfig(c *gin.Context) {
 	}
 	recordAudit(c, "创建", "DNS配置", services.FormatAuditDetail(services.AuditTextPart("audit.configNumber", id), services.AuditRawPart(name) /* audit-detail raw */, services.AuditRawPart(req.DNSProvider), services.AuditTextPart("audit.enabledBool", enabled)))
 	publishCertConfigChanged(c, "创建了 DNS 配置", fmt.Sprintf("%s（%s）", name, req.DNSProvider))
-	c.JSON(http.StatusCreated, models.APIResponse{Code: 0, Message: "Config created", Data: gin.H{"id": id}})
+	c.JSON(http.StatusCreated, models.APIResponse{Code: 0, Message: apimsg.T("cert.configCreated"), MessageKey: "cert.configCreated", Data: gin.H{"id": id}})
 }
 
 // publishCertConfigChanged 免费证书域配置变更统一事件（CA 提供商 / DNS 配置 /
@@ -440,13 +440,13 @@ func (h *Handlers) UpdateCertificateConfig(c *gin.Context) {
 	// 导入窗口内写入会被全量替换静默覆盖（本表在导入全量替代表清单内）。
 	// 门必须早于 caddyOpMu：导入事务全程持有该锁，排队等待后再按陈旧 id 落库
 	// 等价于「导入完成后被旧请求改写导入结果」。
-	if rejectWriteDuringImport(c, "保存证书配置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSaveCertificateConfig") {
 		return
 	}
 
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Invalid id parameter"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.invalidIdParam"))
 		return
 	}
 
@@ -455,7 +455,7 @@ func (h *Handlers) UpdateCertificateConfig(c *gin.Context) {
 		return
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Invalid request"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.invalidRequest"))
 		return
 	}
 
@@ -481,7 +481,7 @@ func (h *Handlers) UpdateCertificateConfig(c *gin.Context) {
 
 	var oldName, oldProvider, oldCredentials string
 	var oldEnabled bool
-	if err := tx.QueryRowContext(c.Request.Context(), "SELECT name, dns_provider, COALESCE(dns_credentials,''), COALESCE(enabled,1) FROM certificate_configs WHERE id=?", id).Scan(&oldName, &oldProvider, &oldCredentials, &oldEnabled); dbQueryNotFound(c, err, "Config not found", "UpdateCertificateConfig query config") {
+	if err := tx.QueryRowContext(c.Request.Context(), "SELECT name, dns_provider, COALESCE(dns_credentials,''), COALESCE(enabled,1) FROM certificate_configs WHERE id=?", id).Scan(&oldName, &oldProvider, &oldCredentials, &oldEnabled); dbQueryNotFoundKey(c, err, "cert.configNotFound", "UpdateCertificateConfig query config") {
 		return
 	}
 	effectiveProvider := oldProvider
@@ -566,7 +566,7 @@ func (h *Handlers) UpdateCertificateConfig(c *gin.Context) {
 	}
 	provider, ok := dnsproviders.Get(effectiveProvider)
 	if !ok {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Unknown DNS provider"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.unknownDnsProvider"))
 		return
 	}
 	// 遗留 NULL/空串表示「尚未配置凭据」，不是损坏 JSON：改名、禁用及保持
@@ -662,7 +662,7 @@ func (h *Handlers) UpdateCertificateConfig(c *gin.Context) {
 
 	if len(changed) == 0 {
 		recordAudit(c, "更新", "DNS配置", services.FormatAuditDetail(services.AuditTextPart("audit.configNumber", id), services.AuditTextPart("audit.noChanges")))
-		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Message: "Config unchanged"})
+		c.JSON(http.StatusOK, apimsg.Envelope(0, "cert.configUnchanged"))
 		return
 	}
 
@@ -682,7 +682,7 @@ func (h *Handlers) UpdateCertificateConfig(c *gin.Context) {
 	committed = true
 	recordAudit(c, "更新", "DNS配置", services.FormatAuditDetail(services.AuditTextPart("audit.configNumber", id), services.AuditTextPart("audit.changeSummary", strings.Join(changed, "、"))))
 	publishCertConfigChanged(c, "更新了 DNS 配置", fmt.Sprintf("配置 %d：%s", id, strings.Join(changed, "、")))
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Message: "Config updated"})
+	c.JSON(http.StatusOK, apimsg.Envelope(0, "cert.configUpdated"))
 }
 
 // deleteCertificateConfigPreDeleteHook 测试钩子：在引用查询完成、
@@ -703,13 +703,13 @@ var issueCertificateBatchSnapshotHook func()
 func (h *Handlers) DeleteCertificateConfig(c *gin.Context) {
 	// 与 UpdateCertificateConfig 同门：导入窗口内删除会作用到导入后的同 id
 	// 行（或阻塞至 busy_timeout 后 500），必须 409 fast-fail。
-	if rejectWriteDuringImport(c, "删除证书配置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressDeleteCertificateConfig") {
 		return
 	}
 
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Invalid id parameter"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.invalidIdParam"))
 		return
 	}
 	// 引用查询与 DELETE 必须同一临界区——lb_rules.
@@ -720,7 +720,7 @@ func (h *Handlers) DeleteCertificateConfig(c *gin.Context) {
 	h.caddyOpMu.Lock()
 	defer h.caddyOpMu.Unlock()
 	var name, provider string
-	if err := db.DB.QueryRow("SELECT name, dns_provider FROM certificate_configs WHERE id = ?", id).Scan(&name, &provider); dbQueryNotFound(c, err, "Config not found", "DeleteCertificateConfig query config") {
+	if err := db.DB.QueryRow("SELECT name, dns_provider FROM certificate_configs WHERE id = ?", id).Scan(&name, &provider); dbQueryNotFoundKey(c, err, "cert.configNotFound", "DeleteCertificateConfig query config") {
 		return
 	}
 	// （2026-09-05 证书域审计裁定）：删除前检查规则引用（全部规则，不限
@@ -749,7 +749,7 @@ func (h *Handlers) DeleteCertificateConfig(c *gin.Context) {
 	}
 	recordAudit(c, "删除", "DNS配置", services.FormatAuditDetail(services.AuditTextPart("audit.configNumber", id), services.AuditRawPart(name) /* audit-detail raw */, services.AuditRawPart(provider) /* audit-detail raw */))
 	publishCertConfigChanged(c, "删除了 DNS 配置", fmt.Sprintf("%s（%s）", name, provider))
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Message: "Config deleted"})
+	c.JSON(http.StatusOK, apimsg.Envelope(0, "cert.configDeleted"))
 }
 
 func (h *Handlers) ListDNSProviders(c *gin.Context) {
@@ -801,14 +801,14 @@ func (h *Handlers) TestCertificateConfig(c *gin.Context) {
 		return
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Invalid request"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.invalidRequest"))
 		return
 	}
 
 	idParam := c.Param("id")
 	id, idErr := strconv.Atoi(idParam)
 	if idParam != "" && (idErr != nil || id <= 0) {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Invalid id parameter"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.invalidIdParam"))
 		return
 	}
 	var configName string
@@ -817,7 +817,7 @@ func (h *Handlers) TestCertificateConfig(c *gin.Context) {
 		if errors.Is(err, sql.ErrNoRows) {
 			recordAudit(c, "测试失败", "DNS配置", services.FormatAuditDetail(services.AuditTextPart("audit.configNumber", id), services.AuditResultPart("not_found")))
 		}
-		if dbQueryNotFound(c, err, "Config not found", "TestCertificateConfig query config") {
+		if dbQueryNotFoundKey(c, err, "cert.configNotFound", "TestCertificateConfig query config") {
 			return
 		}
 		// 存储凭证「非空但解析失败」与「凭证填错」是不同故障——
@@ -851,7 +851,7 @@ func (h *Handlers) TestCertificateConfig(c *gin.Context) {
 	p, ok := dnsproviders.Get(provider)
 	if !ok {
 		recordAudit(c, "测试失败", "DNS配置", services.FormatAuditDetail(auditTarget, services.AuditRawPart(configName) /* audit-detail raw */, services.AuditRawPart(provider) /* audit-detail raw */, services.AuditResultPart("unknown_provider")))
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Unknown provider"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.unknownProvider"))
 		return
 	}
 	if err := p.Validate(c.Request.Context(), creds, req.Domain); err != nil {
@@ -974,7 +974,7 @@ func (h *Handlers) IssueCertificate(c *gin.Context) {
 	// 导入窗口 fast-fail：导入全程持有 caddyOpMu（可达分钟级，含 30s 在途
 	// 任务排空等待），签发请求排队到导入后再按导入前快照/导入后库校验会产生
 	// 语义错乱。与 DNS 配置/CA 提供商/任务重试删除共用同一门。
-	if rejectWriteDuringImport(c, "触发证书签发（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressTriggerCertificateIssuance") {
 		return
 	}
 	var req struct {
@@ -1132,7 +1132,7 @@ func (h *Handlers) IssueCertificate(c *gin.Context) {
 				auditFailure("failed", services.AuditTextPart("audit.ruleQueryFailed"))
 			}
 		}
-		if dbQueryNotFound(c, err, "规则不存在", "IssueCertificate query rule") {
+		if dbQueryNotFoundKey(c, err, "rule.ruleNotFound", "IssueCertificate query rule") {
 			return
 		}
 		if !enabled || protocol != "http" || !enableTLS || tlsSource != "acme_dns" {
@@ -1246,8 +1246,8 @@ func (h *Handlers) IssueCertificate(c *gin.Context) {
 			}
 			// 入队族错误（队列暂停/规则屏障）是可行动 409，与规则写/任务重试
 			// 共用 certEnqueueErrorResponse 单源映射；其余才是 500，且响应只回
-			// 固定前缀（底层错误只进运行日志）。
-			statusCode, message := certEnqueueErrorResponse("创建签发任务失败", err)
+			// 固定键（底层错误只进运行日志）。
+			statusCode, responseKey, responseParams, message := certEnqueueErrorResponse(err, "cert.issueTaskCreateFailed")
 			auditMessage := message
 			if changed && forceCAOverride {
 				// changed=true,error 表示冷却窗口已在 provider 解析前清空；
@@ -1265,7 +1265,7 @@ func (h *Handlers) IssueCertificate(c *gin.Context) {
 			} else {
 				auditFailure("failed", services.AuditRawPart(auditMessage))
 			}
-			c.JSON(statusCode, models.APIResponse{Code: statusCode, Message: message})
+			c.JSON(statusCode, apimsg.EnvelopeKeyed(statusCode, responseKey, responseParams))
 			return
 		}
 		if !changed {
@@ -1411,7 +1411,7 @@ func (h *Handlers) IssueCertificate(c *gin.Context) {
 				// 计数与既有契约不变。失败明细恒用映射后的分类文案——err 原文
 				// （SQL/队列内部态）只进运行日志，与全失败 5xx 脱敏口径一致；
 				// certEnqueueErrorResponse 对非冲突错误即返回固定前缀。
-				statusCode, message := certEnqueueErrorResponse("创建签发任务失败", err)
+				statusCode, _, _, message := certEnqueueErrorResponse(err, "cert.issueTaskCreateFailed")
 				if statusCode == http.StatusConflict {
 					enqueueConflict++
 					if enqueueConflictMessage == "" {
@@ -1671,7 +1671,7 @@ func (h *Handlers) ParseCertificate(c *gin.Context) {
 			c.JSON(http.StatusRequestEntityTooLarge, apimsg.Envelope(413, "common.requestBodyTooLarge"))
 			return
 		}
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Invalid request"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.invalidRequest"))
 		return
 	}
 

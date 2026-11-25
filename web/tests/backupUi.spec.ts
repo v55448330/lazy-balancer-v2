@@ -131,14 +131,31 @@ test('0 分类选择保留 chip、隐藏陈旧预览并禁用确认', () => {
   assert.match(page, /const importPreviewSelected = computed<boolean>\(\(\) => importSections\.value\.length > 0\)/)
   assert.match(page, /<template v-if="importValidation && !importValidating">/)
   assert.match(page, /@click="toggleImportSection\(sec\.key\)"/)
-  assert.match(page, /v-if="!importValidation\.valid && importValidation\.error" class="info-note-bar import-alert"/, '预览无效且有具体原因即显示原因')
+  assert.match(
+    page,
+    /v-if="!importValidation\.valid && \(importValidation\.error_node \|\| importValidation\.error\)" class="info-note-bar import-alert"/,
+    '预览无效且有具体原因即显示原因（结构化节点优先，中文母本兜底）',
+  )
+  assert.match(
+    page,
+    /<span class="info-note-desc">\{\{ importValidationErrorText\(importValidation\) \}\}<\/span>/,
+    '原因文案必须经结构化节点渲染单源，不得直出 error 中文母本',
+  )
+  const errorText = section(page, 'const importValidationErrorText', 'const startImportValidation = async')
+  assert.match(errorText, /if \(validation\.error_node\)/, '错误对象带结构化节点时按节点渲染')
+  assert.match(errorText, /const text = renderMessageNode\(validation\.error_node, apiLocale\(\)\)/, '节点渲染入口与响应消息同源')
+  assert.match(errorText, /return validation\.error \?\? ''/, '节点渲染不出时显性回落中文母本（原因不得被吞掉）')
   assert.match(page, /v-else-if="!importValidation\.valid && importPreviewSelected"/)
   assert.match(page, /<template v-if="importValidation\.valid && importPreviewSelected">/)
   assert.match(page, /v-else-if="!importPreviewSelected" class="info-note-bar import-alert"><span class="info-note-desc">\{\{ t\('app\.settings\.basic\.import\.noneSelected'\) \}\}/, '「未选择导入分类」只在没有待显示原因时出现')
   assert.ok(code('src/locales/zh/settings.ts').includes('"noneSelected": "未选择导入分类'), 'zh 母本须保留「未选择导入分类」原文')
   const toggle = section(page, 'const toggleImportSection', 'const toggleExportSection')
   assert.match(toggle, /if \(!importSelectableSections\.value\.includes\(key\)\) return/, '不可选分类（V1 的非规则分类、服务器备份未包含的分类）不可点；V1 取消唯一分类后仍必须允许重新勾选规则')
-  assert.match(toggle, /if \(importSections\.value\.length === 0 && importPreviewSession\) importValidation\.value = \{ \.\.\.validation, error: '' \}/, '取消到 0 个分类时清掉上一轮预览的错误原因')
+  assert.match(
+    toggle,
+    /if \(importSections\.value\.length === 0 && importPreviewSession\) \{\s*importValidation\.value = \{ \.\.\.validation, error: '', error_node: undefined \}\s*\}/,
+    '取消到 0 个分类时清掉上一轮预览的错误原因（中文母本 error 与结构化节点 error_node 一并作废）',
+  )
   const button = section(page, ':disabled="!importValidation?.valid', ':loading="importing"')
   assert.match(button, /!importPreviewSelected/)
   // 与同卡其余写入口同门：只读 ∪ 非主节点（从节点导入必然 403）
@@ -199,35 +216,43 @@ test('分类选择统一走 query，纯 JSON 请求体不被改写', () => {
 // 自动备份还原与导入同口径：冲突自动禁用的规则必须出现在结果弹框里，
 // 否则「还原成功」后流量静默切走。
 test('自动备份还原结果展示冲突自动禁用明细', () => {
-  const body = section(page, 'const submitRestore', 'const confirmImport')
-  assert.ok(body.includes('disabled_conflicts'), '还原必须读取 data.disabled_conflicts')
-  assert.ok(body.includes('formatImportConflict'), '冲突明细必须复用 formatImportConflict')
-  assert.match(body, /t\('app\.settings\.basic\.conflictsDisabled', \{ count: disabledConflicts\.length \}\)/)
+  // 还原与导入共用同一结果状态构造（resultStateFromResponse）：两处入口都必须
+  // 命中，冲突明细才会在「还原成功」后展示，否则流量静默切走。
+  const restoreBody = section(page, 'const submitRestore', 'const confirmImport')
+  assert.match(restoreBody, /restoreResult\.value = resultStateFromResponse\('restore', res\)/, '还原入口走同一结果构造')
+  const importBody = section(page, 'const confirmImport', "const DEFAULT_GITHUB_PROXY_URL")
+  assert.match(importBody, /restoreResult\.value = resultStateFromResponse\('import', res\)/, '导入入口走同一结果构造')
+
+  const builder = section(page, 'const resultStateFromResponse', '\n}\n')
+  assert.ok(builder.includes('disabled_conflicts'), '必须读取 data.disabled_conflicts')
+  assert.ok(builder.includes('formatImportConflict'), '冲突明细必须复用 formatImportConflict')
+  assert.match(builder, /t\('app\.settings\.basic\.conflictsDisabled', \{ count: disabledConflicts\.length \}\)/)
   assert.ok(code('src/locales/zh/settings.ts').includes('"conflictsDisabled": "冲突置为禁用：{count} 条"'), 'zh 母本须保留「冲突置为禁用」原文')
-  assert.match(body, /formatImportConflict\(conflict, true\)/, '还原路径的冲突文案须用已禁用时态')
+  assert.match(builder, /formatImportConflict\(conflict, kind === 'restore'\)/, '还原路径的冲突文案须用已禁用时态')
 })
 
-// 还原结果弹框靠「告警文本包含标记子串」决定按钮是「重新登录」还是「刷新页面」。
-// 会话吊销告警按动作（导入/还原）各登记一条中文母本；英文译文在前端词条
-// （src/locales/apiMessages.en.json，后端不再登记英文）。标记必须同时命中每条的
-// 中、英文案，否则英文界面把「重新登录」降级成「刷新页面」。
-test('会话吊销标记同时命中导入/还原告警的中英文案', () => {
-  const catalog = repoCode('internal/i18n/catalog_manual.go')
-  const english = JSON.parse(repoCode('web/src/locales/apiMessages.en.json')) as Record<string, string>
-  const marks = (['zh', 'en'] as const).map((locale) => {
-    const mark = /"sessionRevokeMark": "([^"]+)"/.exec(code(`src/locales/${locale}/settings.ts`))?.[1]
-    assert.ok(mark, `${locale} 须有 restoreResult.sessionRevokeMark`)
-    return mark
-  })
-  for (const key of ['backup.importSystemDataSessionsRevoked', 'backup.restoreSystemDataSessionsRevoked']) {
-    const line = catalog.split('\n').find((l) => l.includes(`"${key}"`)) ?? ''
-    const texts = [...line.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1])
-    assert.equal(texts.length, 2, `${key} 后端只登记「键, 中文母本」两项`)
-    assert.ok(texts[1]?.includes(marks[0]), `zh 的会话吊销标记须是 ${key} 中文文案的子串`)
-    const en = english[key]
-    assert.ok(en, `${key} 必须在前端英文词条里登记`)
-    assert.ok(en.includes(marks[1]), `en 的会话吊销标记须是 ${key} 英文文案的子串`)
-  }
+// 还原结果弹框的按钮与分桶全部由结构化字段决定：会话吊销是后端
+// data.reauth_required 布尔（语言无关），提示/警告是文案节点数组。此前的实现靠
+// 「告警文本包含标记子串」猜按钮、靠「以『规则 』开头」的正则把告警猜进规则区——
+// 中文母本一改就分错，英文界面必然失效（标记与正则都是中文口径）。
+test('结果弹框的按钮与分桶由结构化字段决定，不解析文案', () => {
+  const page = code('src/views/settings/BasicSettings.vue')
+  assert.match(page, /reauth: data\?\.reauth_required === true/, '会话吊销标记取后端布尔字段')
+  assert.match(page, /notices: data\?\.notices \?\? \[\]/, '重要提示取结构化节点数组')
+  assert.match(page, /ruleWarnings: data\?\.rule_warnings \?\? \[\]/, '规则警告取结构化节点数组')
+  assert.match(page, /restored: data\?\.restored \?\? \[\]/, '统计徽章取结构化数组')
+  assert.doesNotMatch(page, /sessionRevokeMark/, '文案子串判据必须删除')
+  assert.doesNotMatch(page, /warnings\.some\(\(w\) => w\.includes/, '不得再用告警子串判定按钮')
+
+  const dialog = code('src/components/settings/RestoreResultDialog.vue')
+  assert.match(dialog, /props\.reauth \? t\('app\.settings\.basic\.restoreResult\.reloginBtn'\) : t\('app\.settings\.basic\.actions\.reloadPage'\)/, '按钮由 reauth 布尔决定')
+  assert.doesNotMatch(dialog, /RULE_WARNING_RE|\^\('|规则\|Rule|\.split\(/, '组件不得再解析/分割正文')
+  assert.doesNotMatch(dialog, /props\.message|props\.warnings/, '组件不得消费正文与中文平铺警告')
+
+  // 后端：会话吊销词条仍按键下发（结构化 notices），且吊销事实以布尔字段暴露。
+  const go = repoCode('internal/handlers/config_backup.go')
+  assert.match(go, /"backup\.importSystemDataSessionsRevoked", "backup\.restoreSystemDataSessionsRevoked"/, '两条会话吊销词条按键登记')
+  assert.match(go, /"reauth_required":\s+reauthRequired/, '响应必须带 reauth_required 布尔')
 })
 
 // 备份历史的「还原」复用导入弹框：数据源是服务器上的这份备份——文件区显示文件名

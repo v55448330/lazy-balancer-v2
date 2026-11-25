@@ -94,6 +94,8 @@ type certJobListItem struct {
 	CAProviderName    string              `json:"ca_provider_name,omitempty"`
 	Status            string              `json:"status"`
 	Message           string              `json:"message"`
+	MessageKey        string              `json:"message_key,omitempty"`
+	MessageParams     []string            `json:"message_params,omitempty"`
 	Issuer            string              `json:"issuer"`
 	DaysRemaining     int                 `json:"days_remaining"`
 	CertificateStatus string              `json:"certificate_status"`
@@ -121,6 +123,7 @@ const certJobFirstCertBlockSQL = `CASE WHEN INSTR(j.cert_pem,'-----END CERTIFICA
 
 // certJobListSelectSQL 列表/详情共用的列投影与 provider 联表。
 const certJobListSelectSQL = `SELECT j.id, j.rule_id, j.domain, j.status, COALESCE(j.message,'') AS message,
+	COALESCE(j.message_key,'') AS message_key, COALESCE(j.message_params,'') AS message_params,
 	` + certJobFirstCertBlockSQL + ` AS cert_pem,
 	j.expires_at, j.created_at, j.updated_at, COALESCE(j.renewal_attempts,0) AS renewal_attempts, j.ca_available_after, COALESCE(j.last_error_code,'') AS last_error_code, COALESCE(j.ca_provider_id,0) AS ca_provider_id, COALESCE(p.name,'') AS ca_provider_name FROM cert_jobs j LEFT JOIN ca_providers p ON p.id = j.ca_provider_id`
 
@@ -133,12 +136,13 @@ type certJobScanner interface {
 // 剩余天数收敛 services.CertDaysRemaining 单源；状态判定收敛
 // services.CertificateExpiryStatus（天粒度，与 certinfo 截断天数同口径）。
 func (j *certJobListItem) scanFrom(scanner certJobScanner, now time.Time, expiryDays int) error {
-	var certPEM string
-	if err := scanner.Scan(&j.ID, &j.RuleID, &j.Domain, &j.Status, &j.Message, &certPEM,
+	var certPEM, rawMessageParams string
+	if err := scanner.Scan(&j.ID, &j.RuleID, &j.Domain, &j.Status, &j.Message, &j.MessageKey, &rawMessageParams, &certPEM,
 		&j.ExpiresAt, &j.CreatedAt, &j.UpdatedAt, &j.RenewalAttempts, &j.CAAvailableAfter, &j.LastErrorCode, &j.CAProviderID, &j.CAProviderName,
 	); err != nil {
 		return err
 	}
+	j.MessageParams = services.ParseJobMessageParams(rawMessageParams)
 	// 下发「此刻剩余秒」（0=现在即可重试；null=永久不可重试），已按 updated_at
 	// 扣减流逝部分——前端只需比较 >0，不得再按 updated_at 二次扣减。
 	if seconds, retryable := certJobRetryRemainingSeconds(j.Status,
@@ -296,7 +300,7 @@ func (h *Handlers) GetCurrentCertJobs(c *gin.Context) {
 	for i, id := range req.RuleIDs {
 		args[i] = id
 	}
-	rows, err := db.DB.QueryContext(c.Request.Context(), `SELECT j.id, j.rule_id, j.domain, COALESCE(j.ca_provider_id,0), COALESCE(p.name,''), j.status, COALESCE(j.message,''), COALESCE(j.renewal_attempts,0), j.ca_available_after, COALESCE(j.last_error_code,''), j.expires_at, j.created_at, j.updated_at
+	rows, err := db.DB.QueryContext(c.Request.Context(), `SELECT j.id, j.rule_id, j.domain, COALESCE(j.ca_provider_id,0), COALESCE(p.name,''), j.status, COALESCE(j.message,''), COALESCE(j.message_key,''), COALESCE(j.message_params,''), COALESCE(j.renewal_attempts,0), j.ca_available_after, COALESCE(j.last_error_code,''), j.expires_at, j.created_at, j.updated_at
 		FROM cert_jobs j LEFT JOIN ca_providers p ON p.id = j.ca_provider_id
 		WHERE j.rule_id IN (`+placeholders+`) AND j.status <> 'disabled'
 		ORDER BY j.rule_id, j.created_at DESC, j.id DESC`, args...)
@@ -307,10 +311,12 @@ func (h *Handlers) GetCurrentCertJobs(c *gin.Context) {
 	defer rows.Close()
 	for rows.Next() {
 		var job models.CertJob
-		if err := rows.Scan(&job.ID, &job.RuleID, &job.Domain, &job.CAProviderID, &job.CAProviderName, &job.Status, &job.Message, &job.RenewalAttempts, &job.CAAvailableAfter, &job.LastErrorCode, &job.ExpiresAt, &job.CreatedAt, &job.UpdatedAt); err != nil {
+		var rawMessageParams string
+		if err := rows.Scan(&job.ID, &job.RuleID, &job.Domain, &job.CAProviderID, &job.CAProviderName, &job.Status, &job.Message, &job.MessageKey, &rawMessageParams, &job.RenewalAttempts, &job.CAAvailableAfter, &job.LastErrorCode, &job.ExpiresAt, &job.CreatedAt, &job.UpdatedAt); err != nil {
 			writeInternalErrorKey(c, http.StatusInternalServerError, "rule.certJobReadFailed", err)
 			return
 		}
+		job.MessageParams = services.ParseJobMessageParams(rawMessageParams)
 		if result[job.RuleID] == nil {
 			result[job.RuleID] = &job
 		}
@@ -401,7 +407,7 @@ func (h *Handlers) RetryCertJob(c *gin.Context) {
 
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Invalid job ID"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.jobIdInvalid"))
 		return
 	}
 	h.retryCertJobByID(c, id)
@@ -446,7 +452,7 @@ func (h *Handlers) retryCertJobByID(c *gin.Context, id int) {
 	var caProviderID, renewalAttempts int
 	var updatedAt, createdAt, caAvailableAfter sql.NullTime
 	err := db.DB.QueryRow("SELECT rule_id, domain, status, updated_at, created_at, COALESCE(ca_provider_id,0), COALESCE(renewal_attempts,0), ca_available_after FROM cert_jobs WHERE id=?", id).Scan(&ruleID, &domain, &status, &updatedAt, &createdAt, &caProviderID, &renewalAttempts, &caAvailableAfter)
-	if dbQueryNotFound(c, err, "任务不存在", "RetryCertJob query job") {
+	if dbQueryNotFoundKey(c, err, "system.taskNotFound", "RetryCertJob query job") {
 		if err != nil {
 			// 与 DeleteCertJob 同档：ErrNoRows=任务不存在，其余读故障
 			// （SQLITE_BUSY/连接中断/表不可读）归因查询失败——dbQueryNotFound
@@ -526,9 +532,9 @@ func (h *Handlers) retryCertJobByID(c *gin.Context, id int) {
 		// 屏障/服务停止时窗口已推进：DB 文案必须如实描述「等待自动部署」，
 		// 与响应对齐；busy 不动文案（旧回调仍在跑，任务行保持原消息）。
 		if !errors.Is(err, services.ErrCertificateDeploymentRetryBusy) {
-			message := "手动重试未触发，等待自动部署"
+			message := services.JobMessage("cert.jobManualDeployRetryNotTriggered")
 			if errors.Is(err, services.ErrCertificateDeploymentRetryBlocked) {
-				message = "手动重试未触发：规则证书操作被屏障阻塞，等待自动部署"
+				message = services.JobMessage("cert.jobManualDeployRetryBlocked")
 			}
 			// 刻意无 ctx 豁免（覆盖本函数两处写点；登记表=
 			// auth_oidc_write_ctx_guard_test.go）：①失败文案留痕 best-effort——
@@ -536,7 +542,7 @@ func (h *Handlers) retryCertJobByID(c *gin.Context, id int) {
 			// 响应不一致；②下方重入队写点——CA 队列任务函数由队列 worker
 			// 出队时执行，天然脱离请求生命周期，状态推进（queued+账本重置）
 			// 是队列语义，不得随原始请求取消。
-			if _, updateErr := db.DB.Exec(`UPDATE cert_jobs SET message=?, updated_at=datetime('now') WHERE id=? AND status IN (`+services.DeploymentLifecycleJobStatusSQL+`)`, message, id); updateErr != nil {
+			if _, updateErr := db.DB.Exec(`UPDATE cert_jobs SET message=?, message_key=?, message_params=?, updated_at=datetime('now') WHERE id=? AND status IN (`+services.DeploymentLifecycleJobStatusSQL+`)`, message.Text(), services.NullableJobMessageKey(message), services.NullableJobMessageParams(message), id); updateErr != nil {
 				services.Logf("error", "Manual deployment retry message update failed for job %d: %v", id, updateErr)
 			}
 		}
@@ -549,7 +555,7 @@ func (h *Handlers) retryCertJobByID(c *gin.Context, id int) {
 		return
 	} else if rescheduled {
 		recordAudit(c, "重试", "证书任务", services.FormatAuditDetail(services.AuditJobPart(id), services.AuditRulePart(ruleID), services.AuditRawPart(domain) /* audit-detail raw */, services.AuditTextPart("audit.previousState", status), services.AuditResultPart("deployment_retry")))
-		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Message: "Deployment retry triggered"})
+		c.JSON(http.StatusOK, apimsg.Envelope(0, "cert.deploymentRetryTriggered"))
 		return
 	}
 
@@ -605,7 +611,7 @@ func (h *Handlers) retryCertJobByID(c *gin.Context, id int) {
 			// 行被并发删除（DeleteRule/DeleteCertJob）时归因 404 而非 500
 			// （对齐 DeleteCertJob 三分归因）。
 			auditFailureWithRule("job_not_found")
-			c.JSON(http.StatusNotFound, models.APIResponse{Code: 404, Message: "Job not found"})
+			c.JSON(http.StatusNotFound, apimsg.Envelope(404, "cert.jobNotFound"))
 			return
 		}
 		if scanErr != nil {
@@ -656,7 +662,7 @@ func (h *Handlers) retryCertJobByID(c *gin.Context, id int) {
 	auditParts = append(auditParts, services.AuditResultPart("queued"))
 	recordAudit(c, "重试", "证书任务", services.FormatAuditDetail(auditParts...))
 
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Message: "Retry triggered"})
+	c.JSON(http.StatusOK, apimsg.Envelope(0, "cert.retryTriggered"))
 }
 
 // deploymentRetryFailureResponse 把「手动触发部署重试」登记失败映射为
@@ -701,7 +707,9 @@ type certJobDeploymentRetryTarget struct {
 func markDownloadedCertJobDeploymentPending(id int, ruleID, domain string) (bool, error) {
 	reversedDomain := reversedCertJobDomain(domain)
 	rowsAffected, err := services.PushCertJobDeploymentWindow(db.DB, id, services.CertJobDeploymentWindowPush{
-		Message: "等待重新部署", // 直写豁免:内部部署窗口记录字段,无请求上下文,i18n 不适用
+		// 任务消息键化：母本落 message，message_key/message_params 供前端按界面
+		// 语言渲染（历史行与未键化阶段细节无键，前端回落原文）。
+		Message: services.JobMessage("cert.jobDeploymentPending"),
 		Where: `status IN (` + services.DeploymentLifecycleJobStatusSQL + `)
 		  AND ` + services.CertJobMaterialPredicateSQL("") + `
 		  AND EXISTS (
@@ -731,7 +739,8 @@ func registerDownloadedCertJobDeploymentRetry(id int, ruleID string) error {
 		// 自动接管；响应侧同步点明「已登记自动部署」。
 		// 刻意无 ctx 豁免（登记表=auth_oidc_write_ctx_guard_test.go）：
 		// 文案纠偏 best-effort——写失败已 errors.Join 并入响应错误面。
-		if _, updateErr := db.DB.Exec(`UPDATE cert_jobs SET message=?, updated_at=datetime('now') WHERE id=? AND status IN (`+services.DeploymentLifecycleJobStatusSQL+`)`, "部署重试未触发，等待自动部署", id); updateErr != nil {
+		message := services.JobMessage("cert.jobRetryNotTriggered")
+		if _, updateErr := db.DB.Exec(`UPDATE cert_jobs SET message=?, message_key=?, message_params=?, updated_at=datetime('now') WHERE id=? AND status IN (`+services.DeploymentLifecycleJobStatusSQL+`)`, message.Text(), services.NullableJobMessageKey(message), services.NullableJobMessageParams(message), id); updateErr != nil {
 			return errors.Join(err, updateErr)
 		}
 		return err
@@ -854,7 +863,7 @@ func (h *Handlers) DeleteCertJob(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
 		recordAudit(c, "删除失败", "证书任务", services.FormatAuditDetail(services.AuditResultPart("invalid_id")))
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Invalid job ID"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.jobIdInvalid"))
 		return
 	}
 	// 失败出口审计（同 retryCertJobByID）：本路由与重试同为 AuditPolicyExplicit，
@@ -922,7 +931,7 @@ func (h *Handlers) DeleteCertJob(c *gin.Context) {
 			result = "job_not_found"
 		}
 		auditFailure(result)
-		dbQueryNotFound(c, err, "Job not found", "DeleteCertJob query job")
+		dbQueryNotFoundKey(c, err, "system.taskNotFound", "DeleteCertJob query job")
 		return
 	}
 	// 规则仍在自动签发状态时，删除任何未退役
@@ -988,7 +997,7 @@ func (h *Handlers) DeleteCertJob(c *gin.Context) {
 		if errors.Is(scanErr, sql.ErrNoRows) {
 			releaseCaddyOp()
 			auditFailure("job_not_found")
-			c.JSON(http.StatusNotFound, models.APIResponse{Code: 404, Message: "Job not found"})
+			c.JSON(http.StatusNotFound, apimsg.Envelope(404, "cert.jobNotFound"))
 			return
 		}
 		if scanErr != nil {
@@ -1057,7 +1066,7 @@ func (h *Handlers) DeleteCertJob(c *gin.Context) {
 			// 内被并发移离 disabled 时不得覆写其新状态；命中 0 行并入 deleteErr。
 			if n, restoreErr := services.PushCertJobDeploymentWindow(db.DB, id, services.CertJobDeploymentWindowPush{
 				Status:  "downloaded",
-				Message: "删除失败，等待恢复部署", // 直写豁免:同上,内部记录字段
+				Message: services.JobMessage("cert.jobDeploymentRestorePending"),
 				Where:   "status='disabled'",
 			}); restoreErr != nil {
 				deleteErr = errors.Join(deleteErr, restoreErr)
@@ -1087,10 +1096,12 @@ func (h *Handlers) DeleteCertJob(c *gin.Context) {
 			} else {
 				_, changed, restoreErr = qm.EnqueueIfActive(caProviderID, id, ruleID, domain, func() (int, bool, error) {
 					// 刻意无 ctx 豁免：④队列 worker 语境（见上方标记注释）。
-					updateResult, updateErr := db.DB.Exec(`UPDATE cert_jobs SET status='queued', message='删除失败，重新排队签发', updated_at=datetime('now')
+					// 任务消息键化：母本 + 稳定键 + 参数同写（前端按码渲染）。
+					deleteMessage := services.JobMessage("cert.jobDeleteFailedRequeued")
+					updateResult, updateErr := db.DB.Exec(`UPDATE cert_jobs SET status='queued', message=?, message_key=?, message_params=?, updated_at=datetime('now')
 						WHERE id=? AND status='disabled' AND EXISTS (
 							SELECT 1 FROM lb_rules WHERE caddy_id=? AND enabled=1 AND `+enableTLSEnabledSQLPredicate+` AND tls_source='acme_dns' AND lower(replace(domain,' ','')) IN (?,?)
-						)`, id, ruleID, domain, reversedCertJobDomain(domain))
+						)`, deleteMessage.Text(), services.NullableJobMessageKey(deleteMessage), services.NullableJobMessageParams(deleteMessage), id, ruleID, domain, reversedCertJobDomain(domain))
 					if updateErr != nil {
 						return id, false, updateErr
 					}
@@ -1106,7 +1117,8 @@ func (h *Handlers) DeleteCertJob(c *gin.Context) {
 				// 删除窗口内被并发移离 disabled（worker/恢复路径接管）时不得覆写
 				// 其新状态；命中 0 行并入 deleteErr 留痕（500 如实呈现恢复已跳过）。
 				// 刻意无 ctx 豁免：⑤failed 回退补偿（见上方标记注释）。
-				if res, failErr := db.DB.Exec("UPDATE cert_jobs SET status='failed', message='删除失败且恢复队列失败', updated_at=datetime('now') WHERE id=? AND status='disabled'", id); failErr != nil {
+				failMessage := services.JobMessage("cert.jobDeleteFailedQueueRestoreFailed")
+				if res, failErr := db.DB.Exec("UPDATE cert_jobs SET status='failed', message=?, message_key=?, message_params=?, updated_at=datetime('now') WHERE id=? AND status='disabled'", failMessage.Text(), services.NullableJobMessageKey(failMessage), services.NullableJobMessageParams(failMessage), id); failErr != nil {
 					restoreErr = errors.Join(restoreErr, failErr)
 				} else if n, rowsErr := res.RowsAffected(); rowsErr != nil {
 					restoreErr = errors.Join(restoreErr, rowsErr)
@@ -1145,7 +1157,7 @@ func (h *Handlers) DeleteCertJob(c *gin.Context) {
 	}
 	if rowsAffected == 0 {
 		auditFailure("job_not_found")
-		c.JSON(http.StatusNotFound, models.APIResponse{Code: 404, Message: "Job not found"})
+		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "cert.jobNotFound"))
 		return
 	}
 	auditParts := []services.AuditPart{services.AuditJobPart(id), services.AuditRulePart(ruleID), services.AuditRawPart(domain), services.AuditTextPart("audit.previousState", status)}
@@ -1153,20 +1165,20 @@ func (h *Handlers) DeleteCertJob(c *gin.Context) {
 		auditParts = append(auditParts, services.AuditResultPart("deleted_unverified"))
 	}
 	recordAudit(c, "删除", "证书任务", services.FormatAuditDetail(auditParts...))
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Message: "Job deleted"})
+	c.JSON(http.StatusOK, apimsg.Envelope(0, "cert.jobDeleted"))
 }
 
 func (h *Handlers) GetCertJob(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Invalid job ID"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.jobIdInvalid"))
 		return
 	}
 	// 详情与列表共用同一投影（certJobListItem，cert_pem 材料本体除外）——
 	// 此前详情字段是列表的真子集，新消费方取 issuer/冷却码/重试次数会踩空。
 	var j certJobListItem
 	err = j.scanFrom(db.DB.QueryRow(certJobListSelectSQL+" WHERE j.id=?", id), time.Now(), services.GetCertExpiryThreshold())
-	if dbQueryNotFound(c, err, "Job not found", "GetCertJob query job") {
+	if dbQueryNotFoundKey(c, err, "system.taskNotFound", "GetCertJob query job") {
 		return
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: j})
@@ -1175,12 +1187,12 @@ func (h *Handlers) GetCertJob(c *gin.Context) {
 func (h *Handlers) GetCertJobLogs(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: "Invalid job ID"})
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.jobIdInvalid"))
 		return
 	}
 
 	var ruleID string
-	if err := db.DB.QueryRow("SELECT rule_id FROM cert_jobs WHERE id=?", id).Scan(&ruleID); dbQueryNotFound(c, err, "Cert job not found", "GetCertJobLogs query job") {
+	if err := db.DB.QueryRow("SELECT rule_id FROM cert_jobs WHERE id=?", id).Scan(&ruleID); dbQueryNotFoundKey(c, err, "system.taskNotFound", "GetCertJobLogs query job") {
 		return
 	}
 

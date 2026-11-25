@@ -817,7 +817,7 @@ func (h *Handlers) GetIPList(c *gin.Context) {
 func (h *Handlers) CreateIPList(c *gin.Context) {
 	// 导入窗口 fast-fail：security_ip_lists 在导入全量替换清单内，排队到导入
 	// 提交后再写会改写刚恢复的名单（放行/拦截集合被静默改回）。
-	if rejectWriteDuringImport(c, "执行 IP 名单写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressIpListWrite") {
 		return
 	}
 	var req models.CreateIPListRequest
@@ -916,7 +916,7 @@ func (h *Handlers) CreateIPList(c *gin.Context) {
 }
 
 func (h *Handlers) UpdateIPList(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行 IP 名单写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressIpListWrite") {
 		return
 	}
 	id := c.Param("id")
@@ -1150,7 +1150,7 @@ func (h *Handlers) UpdateIPList(c *gin.Context) {
 func (h *Handlers) DeleteIPList(c *gin.Context) {
 	// 门必须先于取锁：导入全程持 caddyOpMu，排队到提交后按陈旧 id 删除会
 	// 删掉刚由导入恢复的名单。
-	if rejectWriteDuringImport(c, "执行 IP 名单写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressIpListWrite") {
 		return
 	}
 	h.caddyOpMu.Lock()
@@ -1292,7 +1292,7 @@ func (h *Handlers) DeleteIPList(c *gin.Context) {
 }
 
 func (h *Handlers) AddIPToList(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行 IP 名单写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressIpListWrite") {
 		return
 	}
 	id := c.Param("id")
@@ -1442,7 +1442,7 @@ func (h *Handlers) AddIPToList(c *gin.Context) {
 // 无害）；成功移除 200 {removed:true}。移除/追加经 finishTxApply 同链触发
 // 引用策略重载。
 func (h *Handlers) RemoveIPFromList(c *gin.Context) {
-	if rejectWriteDuringImport(c, "执行 IP 名单写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressIpListWrite") {
 		return
 	}
 	id := c.Param("id")

@@ -360,10 +360,10 @@ func (h *Handlers) recordCaddyApplySavedNotLive(err error) {
 // （协调器内应用）各自在成功尾部补记，同受契约约束。
 const caddyApplyFailureNotePrefix = "；但 Caddy 配置应用失败："
 
-// caddyLifecycleApplyFailureMessage 组合启停动作与统一失败后缀；note 已含
-// 「但 Caddy 配置应用失败」，调用方不得再拼一份同义句首。
-func caddyLifecycleApplyFailureMessage(action, note string) string {
-	return action + note
+// caddyApplyFailureNote 剥离 note 的动作前缀，只留失败原文（作响应唯一参数）；
+// 键在各调用点以字面量给出（apimsg 槽数对账只认字面量键，helper 传键会判红）。
+func caddyApplyFailureNote(note string) string {
+	return strings.TrimPrefix(note, caddyApplyFailureNotePrefix)
 }
 
 func (h *Handlers) caddyApplyNoteLocked() string {
@@ -635,13 +635,15 @@ func (h *Handlers) finishTxApply(c *gin.Context, tx *sql.Tx, f txApplyFinish) {
 		h.recordCompensationSideEffects("Caddy 应用失败且 CLI 校验不可用", recovery.db)
 		h.recordCaddyApplyFailure(joined, recovery.runtime)
 		recordAudit(c, f.AuditAction+"失败", f.Resource, caddyFailureAuditDetail(services.AuditTextPart("audit.caddyApplyFailedCliUnavailable"), joined))
-		restoreNote := "已回滚到已提交运行配置"
+		// 两态各自成词条：恢复结果（已回退 / 回退失败待人工核对）决定后半句，
+		// 中文母本逐字保留；资源名作为数据参数（与 security.caddyValidationFailedNotSaved 同口径）。
+		unvalidatedKey := "security.caddyUnvalidatedApplyRolledBack"
 		if recovery.runtime != nil {
-			restoreNote = "回滚到已提交运行配置失败，请立即检查 Caddy 状态"
+			unvalidatedKey = "security.caddyUnvalidatedApplyRollbackFailed"
 		}
 		// 5xx 响应只回固定文案（business 组任意登录用户可读）：错误详情
 		// （含 /load 传输错误里的 Caddy admin 地址）由上方日志与审计留痕。
-		writeInternalError(c, http.StatusInternalServerError, "Caddy 应用失败且 CLI 校验不可用，"+f.Resource+"未保存（"+restoreNote+"，恢复 Caddy/CLI 后重试）", joined)
+		c.JSON(http.StatusInternalServerError, internalErrorKeyed("", http.StatusInternalServerError, unvalidatedKey, joined, f.Resource))
 		return
 	}
 	if err := commitTx(tx); err != nil {

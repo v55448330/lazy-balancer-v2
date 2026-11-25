@@ -70,12 +70,12 @@ test('C 三个辅助端点失败有错误态 + 横幅重试（不再仅 console�
   const alert = section(page, 'v-if="auxDataLoadFailed"', '</el-alert>')
   assert.match(alert, /retryAuxData/, '横幅必须带重试')
   // 字段级：ACME 步骤的 DNS 配置下拉失败与「未配置」区分。
-  // ⚠ 与「提示条样式统一（info-note-bar）」联动：本行钉的是当前 form-tip-line
-  // 形态；若该提示迁到 info-note-bar，须在同一提交里同步改这条断言（文案保留），
+  // ⚠ 与「说明形态标准（§26-5）」联动：本行钉的是当前 FormNote 行内形态
+  // （tone=warning）；若说明迁到分区级块，须在同一提交里同步改这条断言（文案保留），
   // 否则纯样式改动会被误判成回归。
   assert.match(
     page,
-    /v-if="certConfigsLoadError" class="form-tip-line port-warning">\{\{ t\('common\.app\.rules\.msgs\.dnsConfigLoadFail'\) \}\}/,
+    /<FormNote v-if="certConfigsLoadError" :text="t\('common\.app\.rules\.msgs\.dnsConfigLoadFail'\)" tone="warning" \/>/,
   )
   // i18n 后双钉:zh 母本钉文案原文(键改名后原断言不至空转)
   assert.ok(
@@ -292,8 +292,14 @@ test('N 统计单飞锁在重试入口移交所有权（重试后不得永久冻
 })
 
 
-test('O PROXY V2 长说明使用块级 form-tip-line（不得行内导致换行错位）', () => {
-  const block = section(page, 'label="PROXY V2"', 'caddyGlobalOverride')
-  assert.match(block, /<div class="form-tip-line">\{\{ t\('common\.app\.rules\.wizard\.proxyV2Hint'\) \}\}<\/div>/)
-  assert.doesNotMatch(block, /form-tip-inline[^\n]*proxyV2Hint/, '长说明不得再用行内后缀样式')
+test('O PROXY V2 长说明走分区级说明块（不得行内导致换行错位）', () => {
+  // §26-5 修订：多句长说明 → 分区级说明块（置于「连接重试」分区标题下、每分区最多
+  // 一条），不再挂在 PROXY V2 字段下方成行。
+  const block = section(page, 'common.app.rules.wizard.connectRetry', 'caddyGlobalOverride')
+  assert.match(block, /<FormNote v-if="wizardForm\.protocol === 'tcp'" block>/)
+  assert.match(block, /<p>\{\{ t\('common\.app\.rules\.wizard\.proxyV2Hint'\) \}\}<\/p>/)
+  assert.doesNotMatch(block, /form-hint-inline[^\n]*proxyV2Hint/, '长说明不得用行内形态')
+  assert.doesNotMatch(block, /form-tip-line/, '控件下方成行说明已废止')
+  const item = section(page, 'label="PROXY V2"', '</el-form-item>')
+  assert.doesNotMatch(item, /FormNote|form-tip/, 'PROXY V2 行内不再挂说明')
 })

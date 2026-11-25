@@ -48,7 +48,10 @@ var jwtAuthenticationQuery func(database *sql.DB, query string, args ...any) *sq
 // 句柄首参：守卫链上必须读装配期注入的库（与角色读取同源），不得回落到包级 db.DB。
 var mfaUserEnabledCheckWith = services.MFAUserEnabledWith
 
-var recordAuthenticationSecurityAudit = services.RecordAuditLog
+// recordSystemAuditAuthRejection 是认证拒绝审计写点：审计明细恒中文（库值/历史
+// 行，属内容层），入口名落在守卫的审计族（recordSystemAudit*）里做显式归类。
+// 仍是 services.RecordAuditLog 的可注入别名——测试替换点与调用契约不变。
+var recordSystemAuditAuthRejection = services.RecordAuditLog
 var authenticationSecurityAuditNow = time.Now
 
 var securityAuditLimiter = authenticationAuditLimiter{events: make(map[string]time.Time)}
@@ -344,7 +347,7 @@ func recordAuthenticationRejection(c *gin.Context, reason string) {
 		return
 	}
 	detail := services.FormatAuditDetail(services.AuditTextPart("audit.path", path), services.AuditTextPart("audit.reasonCategory", reason))
-	recordAuthenticationSecurityAudit("system", "认证拒绝", "安全审计", detail, ipAddress)
+	recordSystemAuditAuthRejection("system", "认证拒绝", "安全审计", detail, ipAddress)
 }
 
 type loginRateBucket struct {
@@ -442,11 +445,11 @@ var loginRateBuckets = struct {
 // loginRateLimit 登录族端点限流（10/min/IP：login/ticket-login/mfa-verify/
 // setup 建号/oidc-login 共用同一桶）。与 clusterRateLimit
 // 桶机制收敛——共享 loginRateBuckets map、1024 容量上限、分钟窗、429 形态全同，
-// 差异仅键形（ip|scope）/限额/文案三个参数；五端点同 scope="login" 共桶语义
+// 差异仅键形（ip|scope）/限额/文案键三个参数；五端点同 scope="login" 共桶语义
 // 不变（内存态无迁移面），oidc-login 共桶钉测试为回归钉。只读的 GET /auth/setup
 // 不在本桶（独立 setup-status 宽桶，见注册处注释）。
 func loginRateLimit() gin.HandlerFunc {
-	return clusterRateLimit("login", 10, "登录尝试过于频繁，请稍后再试")
+	return clusterRateLimit("login", 10, "auth.loginRateLimited")
 }
 
 // getOrCreateRateLimitBucketLocked 取桶并在首次记账时创建；容量满按 LRU 淘汰
@@ -485,7 +488,10 @@ func acquireRateLimitBucket(ip, scope string, now time.Time) *loginRateBucket {
 // UPDATE+审计 INSERT)与 service-control(匿名可达,每尝试 BEGIN IMMEDIATE 写锁+
 // 恒审计 INSERT,写放大更强)——同威胁模型的 login/setup 均有限流,补同等待遇。
 // 按端点独立分桶,宽桶(低频管理操作)。
-func clusterRateLimit(scope string, limit int, message string) gin.HandlerFunc {
+// messageKey 是 429 文案的稳定语义键（目录在 internal/i18n，英文归前端词条）：
+// 本函数只转发键，不在中间件里拼中文——响应经 apimsg.Envelope 构造 message_key
+// 与中文母本。
+func clusterRateLimit(scope string, limit int, messageKey string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		now := time.Now()
 		ip := c.ClientIP()
@@ -509,7 +515,7 @@ func clusterRateLimit(scope string, limit int, message string) gin.HandlerFunc {
 		// 补留痕需新审计动作词+前端色调，影响面大，非缺口。
 		if exceeded {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"code": http.StatusTooManyRequests, "message": message})
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, apimsg.Envelope(http.StatusTooManyRequests, messageKey))
 			return
 		}
 		c.Next()
@@ -517,7 +523,7 @@ func clusterRateLimit(scope string, limit int, message string) gin.HandlerFunc {
 }
 
 func clusterRegisterRateLimit() gin.HandlerFunc {
-	return clusterRateLimit("register", 30, "注册请求过于频繁，请稍后再试")
+	return clusterRateLimit("register", 30, "auth.registerRateLimited")
 }
 
 // MCP 使用双档限流：认证前的 IP 桶只保留 401 失败预算，认证后的 Key 桶按
@@ -903,7 +909,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 		// 登录页就耗尽登录预算（企业 NAT/反代后共享地址场景），正常用户随即
 		// 收到「登录尝试过于频繁」。改为独立宽桶（与 oidc-status 同口径
 		// 60/min/IP），POST /auth/setup（真实建号=爆破相关面）仍留登录桶。
-		v1.GET("/auth/setup", clusterRateLimit("setup-status", 60, "初始化状态查询过于频繁，请稍后再试"), h.GetSetupStatus)
+		v1.GET("/auth/setup", clusterRateLimit("setup-status", 60, "auth.setupStatusRateLimited"), h.GetSetupStatus)
 		v1.POST("/auth/setup", noStoreResponse(), loginRateLimit(), h.SetupAdmin)
 		// OIDC 公开链路(v2.3.0):status=登录页按钮显隐;login=跳转;
 		// callback=授权码回调(失败 302 回前端错误页)。均登录前可达,
@@ -914,16 +920,16 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 		// status 此前无任何限流——公开端点每请求 1 次 global_config 读+
 		// JSON 反序列化，分布式探测可放大 DB 读；挂独立宽桶（60/min/IP，
 		// 不消耗登录额度）。
-		v1.GET("/auth/oidc/status", clusterRateLimit("oidc-status", 60, "OIDC 状态查询过于频繁，请稍后再试"), h.OIDCStatus)
+		v1.GET("/auth/oidc/status", clusterRateLimit("oidc-status", 60, "auth.oidcStatusRateLimited"), h.OIDCStatus)
 		v1.GET("/auth/oidc/login", noStoreResponse(), loginRateLimit(), h.OIDCLogin)
 		// callback 匿名可达且失败分支会写审计行；独立桶限流（不消耗登录
 		// 额度），防止伪造回调线速灌审计库。
-		v1.GET("/auth/oidc/callback", noStoreResponse(), clusterRateLimit("oidc-callback", 60, "OIDC 回调请求过于频繁，请稍后再试"), h.OIDCCallback)
+		v1.GET("/auth/oidc/callback", noStoreResponse(), clusterRateLimit("oidc-callback", 60, "auth.oidcCallbackRateLimited"), h.OIDCCallback)
 		// 品牌配置公开读取：每请求至少 1 次 stat+序列化，指纹变化后的首个
 		// 通过门控请求还会同步做多次 DB 写——匿名方无限速刷会把「每分钟一次」
 		// 的门控放大成并发写尝试。挂独立宽桶（120/min/IP，前端首屏只读一次，
 		// 不受影响），与 oidc 两条公开端点同口径。
-		v1.GET("/branding", clusterRateLimit("branding", 120, "品牌配置查询过于频繁，请稍后再试"), h.GetBranding)
+		v1.GET("/branding", clusterRateLimit("branding", 120, "system.brandingQueryRateLimited"), h.GetBranding)
 		// 注册成功响应含一次性 registration_secret 明文：与 register-tokens/login-ticket
 		// 同口径挂 no-store（命中限流/校验失败的响应同样不得被缓存）。
 		v1.POST("/cluster/register", noStoreResponse(), clusterRegisterRateLimit(), h.RegisterClusterNode)
@@ -938,7 +944,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 		v1.POST("/cluster/node-stats/report", clusterMachineRateLimit("node-stats-report", clusterCredentialFromToken), clusterTokenAuth(db.DB), h.HandleClusterNodeStatsReport)
 		// 从节点服务控制：票据即凭证（主节点签发的一次性 HMAC，与登录票据同
 		// 机制），不走 clusterTokenAuth——主节点无法取回令牌明文（仅存哈希）。
-		v1.POST("/cluster/service-control", clusterRateLimit("service-control", 20, "服务控制请求过于频繁，请稍后再试"), h.ClusterServiceControl)
+		v1.POST("/cluster/service-control", clusterRateLimit("service-control", 20, "cluster.serviceControlRateLimited"), h.ClusterServiceControl)
 
 		v1.Use(apiKeyAuth(db.DB))
 		v1.Use(jwtAuth(db.DB, cfg))
@@ -1578,7 +1584,7 @@ func apiKeyAuth(database *sql.DB) gin.HandlerFunc {
 			// "Invalid API key"，与本认证链其余消息（缺少认证信息/认证格式无效/
 			// 登录状态已过期等）及 serverInstructions 的中文错误约定不一致——
 			// Agent 与前端按中文解析。
-			c.JSON(http.StatusUnauthorized, gin.H{"code": 401, "message": "API 密钥无效"})
+			c.JSON(http.StatusUnauthorized, apimsg.Envelope(401, "apikey.invalid"))
 			c.Abort()
 			return
 		}
@@ -1596,12 +1602,12 @@ func apiKeyAuth(database *sql.DB) gin.HandlerFunc {
 			// 折叠成 401，DB 故障期间表现为密钥无效且日志零线索。
 			if !errors.Is(err, db.ErrAPIKeyNotFound) {
 				services.Logf("error", "api key identity query failed: %v", err)
-				c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "API 密钥校验失败"})
+				c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "apikey.verifyFailed"))
 				c.Abort()
 				return
 			}
 			recordAuthenticationRejection(c, "api_key_invalid")
-			c.JSON(http.StatusUnauthorized, gin.H{"code": 401, "message": "API 密钥无效"})
+			c.JSON(http.StatusUnauthorized, apimsg.Envelope(401, "apikey.invalid"))
 			c.Abort()
 			return
 		}
@@ -1617,7 +1623,7 @@ func apiKeyAuth(database *sql.DB) gin.HandlerFunc {
 		if mcpIPWhitelist != "" && !trustedInternalMCP {
 			var whitelist []string
 			if err := json.Unmarshal([]byte(mcpIPWhitelist), &whitelist); err != nil {
-				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "API Key IP 白名单配置无效"})
+				c.AbortWithStatusJSON(http.StatusInternalServerError, apimsg.Envelope(500, "apikey.ipWhitelistConfigInvalid"))
 				return
 			}
 			cacheKey := strconv.Itoa(keyID) + "|" + mcpIPWhitelist
@@ -1632,7 +1638,7 @@ func apiKeyAuth(database *sql.DB) gin.HandlerFunc {
 				for _, cidr := range whitelist {
 					_, network, err := net.ParseCIDR(cidr)
 					if err != nil {
-						c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "API Key IP 白名单配置无效"})
+						c.AbortWithStatusJSON(http.StatusInternalServerError, apimsg.Envelope(500, "apikey.ipWhitelistConfigInvalid"))
 						return
 					}
 					parsed = append(parsed, network)
@@ -1650,7 +1656,7 @@ func apiKeyAuth(database *sql.DB) gin.HandlerFunc {
 			}
 			if !allowed {
 				recordAuthenticationRejection(c, "api_key_ip_denied")
-				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": 403, "message": "来源 IP 不在白名单"})
+				c.AbortWithStatusJSON(http.StatusForbidden, apimsg.Envelope(403, "apikey.ipNotAllowed"))
 				return
 			}
 		}
@@ -1681,13 +1687,13 @@ func apiKeyAuth(database *sql.DB) gin.HandlerFunc {
 		// JWT 面板会话不经本分支。内部回环（MCP 工具转发）豁免。
 		if !strings.HasPrefix(c.FullPath(), "/api/v1/mcp") && !trustedInternalMCP {
 			if !notify.APIEnabled() {
-				c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"code": http.StatusServiceUnavailable, "message": "REST API 接入已全局停用"})
+				c.AbortWithStatusJSON(http.StatusServiceUnavailable, apimsg.Envelope(http.StatusServiceUnavailable, "apikey.restApiDisabled"))
 				return
 			}
 			// Key 级 API 开关（与 mcp_enabled 对称）：停用时该 Key 的 REST 请求 403
 			if !identity.APIEnabled {
 				recordAuthenticationRejection(c, "api_key_api_disabled")
-				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": 403, "message": "该密钥的 REST API 接入未开启"})
+				c.AbortWithStatusJSON(http.StatusForbidden, apimsg.Envelope(403, "apikey.apiAccessDisabled"))
 				return
 			}
 		}
@@ -1755,7 +1761,7 @@ func apiKeyReadOnlyGuard() gin.HandlerFunc {
 		// 密钥哈希与私钥明文）——只读 Key 不得经 GET 旁路导出，单独设卡。
 		if c.Request.Method == http.MethodGet && sensitiveExportGetRoutes[path] {
 			recordAuthenticationRejection(c, "api_key_read_only")
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": 403, "message": "只读 API Key 不能导出配置备份"})
+			c.AbortWithStatusJSON(http.StatusForbidden, apimsg.Envelope(403, "apikey.readOnlyExportDenied"))
 			return
 		}
 		if !writeMethods[c.Request.Method] {
@@ -1767,7 +1773,7 @@ func apiKeyReadOnlyGuard() gin.HandlerFunc {
 			return
 		}
 		recordAuthenticationRejection(c, "api_key_read_only")
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": 403, "message": "只读 API 密钥禁止写操作"})
+		c.AbortWithStatusJSON(http.StatusForbidden, apimsg.Envelope(403, "apikey.readOnlyWriteDenied"))
 	}
 }
 
@@ -1816,7 +1822,7 @@ func mfaStepUpGuard(database *sql.DB) gin.HandlerFunc {
 			// DB 错误必须 fail-closed（与本文件同类守卫的基建错误 500 中止同口径，
 			// 如 apiKeyAuth 的白名单解析失败）：瞬时 DB 失败落穿此处会让已启用
 			// MFA 的用户整体绕过 step-up（fail-open），等同二因子静默旁路。
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "MFA 状态查询失败"})
+			c.AbortWithStatusJSON(http.StatusInternalServerError, apimsg.Envelope(500, "apikey.mfaStatusQueryFailed"))
 			return
 		}
 		if !decision.Applies {
@@ -1844,12 +1850,12 @@ func mfaStepUpGuard(database *sql.DB) gin.HandlerFunc {
 		// 豁免，本判定影响本将收到 428 的写请求与敏感 GET 导出（从节点敏感 GET 导出现同此短路，直收 403，不再先 428——注释勘正）。
 		var isMaster bool
 		if database == nil {
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "节点角色查询失败"})
+			c.AbortWithStatusJSON(http.StatusInternalServerError, apimsg.Envelope(500, "cluster.roleQueryFailed"))
 			return
 		}
 		var roleErr error
 		if isMaster, roleErr = services.RoleOf(c.Request.Context(), database); roleErr != nil {
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "节点角色查询失败"})
+			c.AbortWithStatusJSON(http.StatusInternalServerError, apimsg.Envelope(500, "cluster.roleQueryFailed"))
 			return
 		}
 		// 从节点短路排除只读门白名单路径——/cluster/*
@@ -1859,10 +1865,13 @@ func mfaStepUpGuard(database *sql.DB) gin.HandlerFunc {
 		// →readOnlyGuard 白名单放行（readonly.go:68-74），链路恢复。
 		if !isMaster && !isReadOnlyGuardWhitelisted(c.Request.URL.Path) {
 			recordAuthenticationRejection(c, "slave_write_denied")
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": 403, "message": "从节点只读，请在主节点操作"})
+			c.AbortWithStatusJSON(http.StatusForbidden, apimsg.Envelope(403, "cluster.slaveReadOnly"))
 			return
 		}
-		c.AbortWithStatusJSON(http.StatusPreconditionRequired, gin.H{"code": 428, "message": "MFA_STEP_UP_REQUIRED", "detail": "此操作需要 MFA 验证"})
+		// 428 走带键信封：message 为中文母本、message_key 供前端按界面语言渲染。
+		// 此前 message 是英文机器常量 MFA_STEP_UP_REQUIRED + 中文 detail，英文界面
+		// 文案没有键可取（前端按 428 状态弹码，不读该字段）。
+		c.AbortWithStatusJSON(http.StatusPreconditionRequired, apimsg.Envelope(428, "auth.mfaStepUpRequired"))
 	}
 }
 
@@ -1877,7 +1886,7 @@ func adminOnly() gin.HandlerFunc {
 		// 双读法与它并存会让 dirty role（users_selfservice 守卫）口径分叉。
 		if c.GetString("role") != "admin" {
 			recordAuthenticationRejection(c, "admin_required")
-			c.JSON(http.StatusForbidden, gin.H{"code": 403, "message": "需要管理员权限"})
+			c.JSON(http.StatusForbidden, apimsg.Envelope(403, "auth.adminRequired"))
 			c.Abort()
 			return
 		}
@@ -1910,13 +1919,13 @@ func adminOrSelfParam() gin.HandlerFunc {
 		}
 		target, self := selfServiceUserTarget(c, c.Param("id"))
 		if target <= 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "用户 ID 无效"})
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "auth.userIdInvalid"))
 			c.Abort()
 			return
 		}
 		if !self {
 			recordAuthenticationRejection(c, "admin_required")
-			c.JSON(http.StatusForbidden, gin.H{"code": 403, "message": "需要管理员权限"})
+			c.JSON(http.StatusForbidden, apimsg.Envelope(403, "auth.adminRequired"))
 			c.Abort()
 			return
 		}

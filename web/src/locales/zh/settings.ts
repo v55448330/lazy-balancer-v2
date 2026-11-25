@@ -670,8 +670,7 @@ export default {
           "statsTitle": "恢复统计",
           "noticesTitle": "重要提示",
           "ruleWarningsTitle": "规则警告（{count} 条）",
-          "reloginBtn": "重新登录并刷新页面",
-          "sessionRevokeMark": "会话已吊销"
+          "reloginBtn": "重新登录并刷新页面"
         },
           "siteCoord": "纬度 {lat} · 经度 {lng}",
         "title": "基础设置",

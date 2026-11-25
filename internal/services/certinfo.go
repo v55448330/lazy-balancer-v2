@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/i18n"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -431,6 +432,8 @@ func missingACMECertInfo(caddyID, ruleDomain string) *models.RuleCertInfo {
 		Source:  "acme_dns",
 		Domains: ruleDomain,
 		Status:  "unknown",
-		Error:   "ACME 证书尚未签发或不存在",
+		Error:   i18n.T("cert.acmeCertNotIssued"),
+		// 稳定键随原文一并下发：英文界面按词条渲染，缺键回落原文。
+		ErrorKey: "cert.acmeCertNotIssued",
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"lazy-balancer-v2/internal/acme"
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/dnsprovider"
+	"lazy-balancer-v2/internal/i18n"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/retryafter"
 
@@ -309,26 +310,26 @@ func deploymentFailureFromStatuses(includeIssued bool) []string {
 // 状态谓词固定为部署生命周期（不含 issued）：补扫只收 downloaded/cleanup_*，
 // 对 issued 行写簿记既不会被任何通道消费，还会让并发胜者已提交的成功任务
 // 背上「部署失败」文案。
-func advanceCertificateDeploymentWindow(jobID, attempt int, message, availableAfter string) {
+func advanceCertificateDeploymentWindow(jobID, attempt int, message CertJobMessage, availableAfter string) {
 	if db.DB == nil {
 		return
 	}
 	from := deploymentLifecycleJobStatuses
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(from)), ",")
-	args := []any{message, attempt, availableAfter, jobID}
+	args := []any{message.text, nullableJobMessageKey(message), nullableJobMessageParams(message), attempt, availableAfter, jobID}
 	for _, status := range from {
 		args = append(args, status)
 	}
-	if _, err := db.DB.Exec("UPDATE cert_jobs SET message=?, deployment_attempts=?, deployment_available_after=?, updated_at=datetime('now') WHERE id=? AND status IN ("+placeholders+")", args...); err != nil {
+	if _, err := db.DB.Exec("UPDATE cert_jobs SET message=?, message_key=?, message_params=?, deployment_attempts=?, deployment_available_after=?, updated_at=datetime('now') WHERE id=? AND status IN ("+placeholders+")", args...); err != nil {
 		Logf("warn", "cert job %d: advance deployment retry window failed (补扫/重启恢复接管): %v", jobID, err)
 	}
 }
 
-func (s *CertIssuer) deploymentFailed(jobID int, material issuedCertificate, message string, err error) error {
+func (s *CertIssuer) deploymentFailed(jobID int, material issuedCertificate, message CertJobMessage, err error) error {
 	return s.deploymentFailedFrom(jobID, material, message, err, deploymentFailureFromStatuses(false))
 }
 
-func (s *CertIssuer) deploymentFailedFrom(jobID int, material issuedCertificate, message string, err error, from []string) error {
+func (s *CertIssuer) deploymentFailedFrom(jobID int, material issuedCertificate, message CertJobMessage, err error, from []string) error {
 	var previousAttempt int
 	// Background 兜底：失败回写是补偿通道，不随 worker 取消中止。
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(from)), ",")
@@ -362,14 +363,19 @@ func (s *CertIssuer) deploymentFailedFrom(jobID int, material issuedCertificate,
 		delay = blockedDeploymentRetryDelay
 	}
 	targetStatus := "downloaded"
-	storedMessage := fmt.Sprintf("部署失败 [attempt=%d/%d]: %s", displayDeploymentAttempt(attempt), maxCertificateDeploymentAttempts, message)
+	storedMessage := JobMessage("cert.jobDeploymentFailed",
+		displayDeploymentAttempt(attempt), maxCertificateDeploymentAttempts, message.Text())
 	if capped {
 		targetStatus = "failed"
-		// 先截断 base 再追加说明（appendJobMessageNote 单源）：base 过长时
-		// 「先追加后截断」会把终态说明整段截掉，语义丢失。
-		storedMessage = appendJobMessageNote(storedMessage, "；证书材料已保留，已停止自动重试（请在证书任务中手动重试）")
+		// 终态说明完整保留：先按「总预算 - 模板余量」截 base（余量用同一模板以
+		// 空详情渲染得到），再组词条——「先追加后截断」会把终态说明整段截掉。
+		suffix, _ := i18n.Text("cert.jobDeploymentFailedMaterialKept",
+			displayDeploymentAttempt(attempt), maxCertificateDeploymentAttempts, "")
+		detail := truncateJobMessageTo(message.Text(), maxJobMessageBytes-len(suffix))
+		storedMessage = JobMessage("cert.jobDeploymentFailedMaterialKept",
+			displayDeploymentAttempt(attempt), maxCertificateDeploymentAttempts, detail)
 	} else {
-		storedMessage = truncateJobMessage(storedMessage)
+		storedMessage.text = truncateJobMessage(storedMessage.text)
 	}
 	availableAfter := CanonicalDatetimeValue(time.Now().Add(delay))
 	// 材料随失败落库——首签发 confirm/persist 瞬时
@@ -377,9 +383,9 @@ func (s *CertIssuer) deploymentFailedFrom(jobID int, material issuedCertificate,
 	// 补扫 hasCertMaterial=0 跳过,永久不可达只能重签烧 CA 配额。
 	// 已持久化场景(材料来自库读)同值重写,幂等无害。
 	fields := map[string]any{
-		"message":             storedMessage,
 		"deployment_attempts": attempt,
 	}
+	storedMessage.Apply(fields)
 	if capped {
 		// 终态不保留部署窗口：补扫/恢复只收 downloaded/cleanup_*，窗口对
 		// failed 行无消费者（保留会让 UI 误示「还会自动重试」）。
@@ -397,7 +403,7 @@ func (s *CertIssuer) deploymentFailedFrom(jobID int, material issuedCertificate,
 	// 部署失败必须落 certjob-*.log（此前部署链零 WriteCertJobLog，
 	// 磁盘日志只剩签发阶段，排障需反查 DB）。ERROR 行业务行恒写；状态回写失败
 	// （CAS 冲突/DB 故障）补 WARN 行，且不改变部署失败语义与签发结果。
-	WriteCertJobLog(jobID, "ERROR", "deployment_failed", storedMessage)
+	WriteCertJobLog(jobID, "ERROR", "deployment_failed", storedMessage.Text())
 	if updateErr != nil {
 		Logf("warn", "cert job %d deployment status writeback failed (status=%s, attempt=%d): %v", jobID, targetStatus, attempt, updateErr)
 		WriteCertJobLog(jobID, "WARN", "deployment_status_update_failed", fmt.Sprintf("部署失败状态回写失败 [attempt=%d/%d]: %v", displayDeploymentAttempt(attempt), maxCertificateDeploymentAttempts, updateErr))
@@ -434,7 +440,7 @@ func (s *CertIssuer) deploymentFailedFrom(jobID int, material issuedCertificate,
 		// 终态化仅一次（此后 from 集合不再包含 failed，后续回调自然 no-op）：
 		// 审计 + 用户可见通知（cert.failed 默认订阅，critical）。
 		RecordAuditLog("system", "部署失败", "证书任务", FormatAuditDetail(AuditJobPart(jobID), AuditResultPart("max_attempts")), "")
-		notifyCertJobOutcome(jobID, "failed", storedMessage)
+		notifyCertJobOutcome(jobID, "failed", storedMessage.Text())
 	}
 	return &certificateDeploymentError{err: errors.Join(err, updateErr)}
 }
@@ -560,7 +566,7 @@ func (s *CertIssuer) Issue(ctx context.Context, jobID int, ruleID, domains strin
 			Logf("warn", "证书任务 %d：任务域名 %q 与规则 %s 当前域名 %q 不匹配，退役旧任务并补建新任务", jobID, jobDomain, ruleID, ruleDomain)
 			// 走 approved 状态写入口（CAS from=issued/downloaded）；并发流转
 			// （如 worker 已推进）不阻断补建尝试。
-			retireErr := transitionJob(db.DB, jobID, []string{"issued", "downloaded"}, "disabled", map[string]any{"message": "规则域名已变更，旧任务不再适用"})
+			retireErr := transitionJob(db.DB, jobID, []string{"issued", "downloaded"}, "disabled", JobMessage("cert.jobDomainChanged").Fields())
 			if retireErr != nil && !errors.Is(retireErr, ErrJobTransitionConflict) {
 				Logf("error", "证书任务 %d：退役域名不匹配的旧任务失败: %v", jobID, retireErr)
 				return fmt.Errorf("disable stale certificate job: %w", retireErr)
@@ -597,7 +603,7 @@ func (s *CertIssuer) Issue(ctx context.Context, jobID int, ruleID, domains strin
 			}
 			Logf("warn", "证书任务 %d：快速路径读取已签发材料失败，转部署重试（不重签）: %v", jobID, materialErr)
 			material := issuedCertificate{ruleID: ruleID, providerID: jobProviderID, deploymentAttempt: deploymentAttempt}
-			return s.deploymentFailed(jobID, material, "读取已签发证书材料失败: "+materialErr.Error(), fmt.Errorf("read issued certificate material: %w", materialErr))
+			return s.deploymentFailed(jobID, material, JobMessage("cert.jobReadIssuedMaterialFailed", materialErr), fmt.Errorf("read issued certificate material: %w", materialErr))
 		}
 		if materialErr == nil && existingCert != "" && existingKey != "" {
 			// 告警 + 非正回退语义收敛于 GetCertRenewalDays。
@@ -648,14 +654,14 @@ func (s *CertIssuer) Issue(ctx context.Context, jobID int, ruleID, domains strin
 		// 全部非终态）作为防御：若 logger.Log 的状态迁移因瞬时 DB 错误未落库，
 		// 精确归因仍能写入，不被 execute 兜底的泛化文案覆盖。
 		// 签发未开始，本次执行零新材料产出。
-		failJob(jobID, fmt.Sprintf("CA 提供商测试失败: %v", err), false)
+		failJob(jobID, JobMessage("cert.jobCaProviderTestFailed", err), false)
 		return fmt.Errorf("CA provider test failed: %w", err)
 	}
 	logger.Log("creating_account", "CA 提供商测试通过")
 
 	// Reset the existing job row (queue manager already created/reused it).
 	// from 集合不含终态——终态不可逆由写点静态保证，不只靠队列在途+CAS 运行时序。
-	if err := transitionJob(db.DB, jobID, nonTerminalJobStatuses, "creating_account", map[string]any{"message": "开始申请证书"}); err != nil {
+	if err := transitionJob(db.DB, jobID, nonTerminalJobStatuses, "creating_account", JobMessage("cert.jobIssuanceStarted").Fields()); err != nil {
 		return fmt.Errorf("update cert job status: %w", err)
 	}
 
@@ -664,7 +670,7 @@ func (s *CertIssuer) Issue(ctx context.Context, jobID int, ruleID, domains strin
 	// 使用 QueryRowContext 以响应 worker 取消信号。
 	err = db.DB.QueryRowContext(ctx, "SELECT COALESCE(acme_config_id,0) FROM lb_rules WHERE caddy_id=?", ruleID).Scan(&acmeConfigID)
 	if err != nil {
-		failJob(jobID, "读取规则 ACME 配置失败", false)
+		failJob(jobID, JobMessage("cert.jobAcmeConfigReadFailed"), false)
 		return fmt.Errorf("read rule acme config: %w", err)
 	}
 
@@ -679,18 +685,18 @@ func (s *CertIssuer) Issue(ctx context.Context, jobID int, ruleID, domains strin
 	if acmeConfigID > 0 {
 		err = db.DB.QueryRowContext(ctx, "SELECT COALESCE(dns_credentials,'') FROM certificate_configs WHERE id=? AND COALESCE(enabled,1)=1", acmeConfigID).Scan(&dnsCredentialsJSON)
 		if err != nil && err != sql.ErrNoRows {
-			failJob(jobID, "读取 DNS 凭证配置失败", false)
+			failJob(jobID, JobMessage("cert.jobDnsCredentialReadFailed"), false)
 			return fmt.Errorf("read certificate config: %w", err)
 		}
 	}
 	if dnsCredentialsJSON == "" {
-		failJob(jobID, "未选择可用的 DNS 提供商，请先在规则中选择 DNS 凭证", false)
+		failJob(jobID, JobMessage("cert.jobDnsProviderMissing"), false)
 		return fmt.Errorf("no enabled DNS provider selected for rule")
 	}
 
 	dnsProvider, err := dnsprovider.NewPersistentProviderFromCredentials(dnsCredentialsJSON, s.dataDir)
 	if err != nil {
-		failJob(jobID, err.Error(), false)
+		failJob(jobID, RawJobMessage(err.Error()), false)
 		return err
 	}
 
@@ -728,7 +734,7 @@ func (s *CertIssuer) Issue(ctx context.Context, jobID int, ruleID, domains strin
 	// Parse certificate expiry
 	notAfter, err := parseCertNotAfter(certPEM)
 	if err != nil {
-		failJob(jobID, err.Error(), false)
+		failJob(jobID, RawJobMessage(err.Error()), false)
 		return err
 	}
 	// 区分 DB 错误与角色变化，避免误报"节点切换为从节点"。
@@ -800,12 +806,13 @@ func (s *CertIssuer) redeployDownloadedInLock(ctx context.Context, jobID int, ma
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := transitionJob(db.DB, jobID, []string{"downloaded", "issued"}, "issued", issuedFinalizeFields(map[string]any{
-			"message":                    "证书已部署，无需重新部署",
+		fields := map[string]any{
 			"expires_at":                 CanonicalDatetimeValue(material.notAfter),
 			"deployment_attempts":        0,
 			"deployment_available_after": nil,
-		})); err != nil {
+		}
+		if err := transitionJob(db.DB, jobID, []string{"downloaded", "issued"}, "issued",
+			issuedFinalizeFields(JobMessage("cert.jobAlreadyDeployed").Apply(fields))); err != nil {
 			return fmt.Errorf("finalize already deployed certificate: %w", err)
 		}
 		RecordAuditLog("system", "签发成功", "证书任务", AuditRawDetail(fmt.Sprintf("规则 %s 证书已部署，无需重新部署", ruleID)) /* audit-detail raw */, "")
@@ -825,13 +832,13 @@ func (s *CertIssuer) redeployDownloadedInLock(ctx context.Context, jobID int, ma
 	redeployFailureStatuses := deploymentFailureFromStatuses(true)
 	snapshot, snapshotErr := SnapshotCertFiles([]string{ruleID})
 	if snapshotErr != nil {
-		return s.deploymentFailedFrom(jobID, material, "读取现有证书文件失败: "+snapshotErr.Error(), fmt.Errorf("snapshot existing certificate files: %w", snapshotErr), redeployFailureStatuses)
+		return s.deploymentFailedFrom(jobID, material, JobMessage("cert.jobSnapshotReadFailed", snapshotErr), fmt.Errorf("snapshot existing certificate files: %w", snapshotErr), redeployFailureStatuses)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := WriteCertFiles(ruleID, existingCert, existingKey); err != nil {
-		return s.deploymentFailedFrom(jobID, material, "已有证书重新部署失败: "+err.Error(), fmt.Errorf("redeploy existing certificate: %w", err), redeployFailureStatuses)
+		return s.deploymentFailedFrom(jobID, material, JobMessage("cert.jobRedeployExistingFailed", err), fmt.Errorf("redeploy existing certificate: %w", err), redeployFailureStatuses)
 	}
 	if err := ctx.Err(); err != nil {
 		return errors.Join(err, restoreCertificateDeployment(snapshot, s.caddyReloader))
@@ -841,7 +848,7 @@ func (s *CertIssuer) redeployDownloadedInLock(ctx context.Context, jobID int, ma
 		// 2026-09-07 裁定：fast-path 重载与主路径（536/:539）统一留痕。
 		s.auditFastPathReload(jobID, material, err)
 		if err != nil {
-			return s.deploymentFailedFrom(jobID, material, "重新部署后重载 Caddy 失败: "+err.Error(), fmt.Errorf("reload Caddy after certificate redeploy: %w", err), redeployFailureStatuses)
+			return s.deploymentFailedFrom(jobID, material, JobMessage("cert.jobReloadAfterRedeployFailed", err), fmt.Errorf("reload Caddy after certificate redeploy: %w", err), redeployFailureStatuses)
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -852,12 +859,13 @@ func (s *CertIssuer) redeployDownloadedInLock(ctx context.Context, jobID int, ma
 	// 的快速路径走到这里时，finalize 的 from-set 必须含 "issued"——
 	// 否则 transitionJob CAS 失败 → errors.Join 恢复 → 磁盘回滚到
 	// 不匹配状态 → 自愈路径断裂（job 保持 issued、磁盘永远错）。
-	err := transitionJob(db.DB, jobID, []string{"downloaded", "issued"}, "issued", issuedFinalizeFields(map[string]any{
-		"message":                    "证书文件重新部署成功",
+	fields := map[string]any{
 		"expires_at":                 CanonicalDatetimeValue(material.notAfter),
 		"deployment_attempts":        0,
 		"deployment_available_after": nil,
-	}))
+	}
+	err := transitionJob(db.DB, jobID, []string{"downloaded", "issued"}, "issued",
+		issuedFinalizeFields(JobMessage("cert.jobRedeployed").Apply(fields)))
 	if err != nil {
 		return errors.Join(fmt.Errorf("finalize certificate redeploy: %w", err), restoreCertificateDeployment(snapshot, s.caddyReloader))
 	}
@@ -886,7 +894,7 @@ func (s *CertIssuer) deployIssuedCertificate(ctx context.Context, jobID int, mat
 		if errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		return s.deploymentFailed(jobID, material, "证书部署确认失败: "+err.Error(), fmt.Errorf("confirm certificate deployment: %w", err))
+		return s.deploymentFailed(jobID, material, JobMessage("cert.jobDeployConfirmFailed", err), fmt.Errorf("confirm certificate deployment: %w", err))
 	}
 
 	err := deploymentPersistenceWriteback(db.DB, jobID, deploymentLifecycleJobStatuses, "downloaded", map[string]any{
@@ -909,9 +917,9 @@ func (s *CertIssuer) deployIssuedCertificate(ctx context.Context, jobID int, mat
 			if statusErr == nil && JobIsTerminal(status) {
 				return fmt.Errorf("persist downloaded certificate: %w", err)
 			}
-			return s.deploymentFailed(jobID, material, "证书部署落库冲突: "+err.Error(), fmt.Errorf("persist downloaded certificate: %w", err))
+			return s.deploymentFailed(jobID, material, JobMessage("cert.jobDeployPersistConflict", err), fmt.Errorf("persist downloaded certificate: %w", err))
 		}
-		return s.deploymentFailed(jobID, material, "证书部署落库失败: "+err.Error(), fmt.Errorf("persist downloaded certificate: %w", err))
+		return s.deploymentFailed(jobID, material, JobMessage("cert.jobDeployPersistFailed", err), fmt.Errorf("persist downloaded certificate: %w", err))
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -919,14 +927,14 @@ func (s *CertIssuer) deployIssuedCertificate(ctx context.Context, jobID int, mat
 
 	snapshot, err := SnapshotCertFiles([]string{material.ruleID})
 	if err != nil {
-		return s.deploymentFailed(jobID, material, "读取现有证书文件失败: "+err.Error(), fmt.Errorf("snapshot existing certificate files: %w", err))
+		return s.deploymentFailed(jobID, material, JobMessage("cert.jobSnapshotReadFailed", err), fmt.Errorf("snapshot existing certificate files: %w", err))
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := WriteCertFiles(material.ruleID, material.certPEM, material.keyPEM); err != nil {
 		RecordAuditLog("system", "写入失败", "证书文件", FormatAuditDetail(AuditJobPart(jobID), AuditRulePart(material.ruleID), AuditResultPart("io_error")), "")
-		return s.deploymentFailed(jobID, material, "证书文件写入失败: "+err.Error(), fmt.Errorf("write certificate files: %w", err))
+		return s.deploymentFailed(jobID, material, JobMessage("cert.jobCertWriteFailed", err), fmt.Errorf("write certificate files: %w", err))
 	}
 	RecordAuditLog("system", "写入", "证书文件", FormatAuditDetail(AuditJobPart(jobID), AuditRulePart(material.ruleID), AuditResultPart("success")), "")
 	if err := ctx.Err(); err != nil {
@@ -936,7 +944,7 @@ func (s *CertIssuer) deployIssuedCertificate(ctx context.Context, jobID int, mat
 	if s.caddyReloader != nil {
 		if err := s.caddyReloader(); err != nil {
 			RecordAuditLog("system", "重载失败", "Caddy服务", FormatAuditDetail(AuditSourcePart("certificate_issued"), AuditJobPart(jobID), AuditRulePart(material.ruleID)), "")
-			return s.deploymentFailed(jobID, material, "Caddy 重载失败: "+err.Error(), fmt.Errorf("reload Caddy after certificate issuance: %w", err))
+			return s.deploymentFailed(jobID, material, JobMessage("cert.jobCaddyReloadFailed", err), fmt.Errorf("reload Caddy after certificate issuance: %w", err))
 		}
 		RecordAuditLog("system", "重载", "Caddy服务", FormatAuditDetail(AuditSourcePart("certificate_issued"), AuditJobPart(jobID), AuditRulePart(material.ruleID), AuditResultPart("success")), "")
 	}
@@ -947,16 +955,15 @@ func (s *CertIssuer) deployIssuedCertificate(ctx context.Context, jobID int, mat
 		// deploymentFailed 重试链（任务回 'downloaded'+退避，兼容 30s 部署
 		// 补扫）。已写入的证书文件就是本次部署目标，重试会重新快照并收敛，
 		// 回滚旧快照只会让首签发场景在重试成功前无证书可用。
-		return s.deploymentFailed(jobID, material, "开启证书事务失败: "+err.Error(), fmt.Errorf("begin certificate transaction: %w", err))
+		return s.deploymentFailed(jobID, material, JobMessage("cert.jobTxBeginFailed", err), fmt.Errorf("begin certificate transaction: %w", err))
 	}
 	defer func() { _ = tx.Rollback() }()
 	// 终态通知延到 commit 成功后发布：事务内直接 transitionJob 会在提交前
 	// 发「签发成功」，回滚（如 SQLITE_BUSY/提交失败）后用户已收到假通知。
-	afterCommitNotify, err := transitionJobDeferringNotification(tx, jobID, deploymentLifecycleJobStatuses, "issued", issuedFinalizeFields(map[string]any{
-		"message":                    "签发成功",
+	afterCommitNotify, err := transitionJobDeferringNotification(tx, jobID, deploymentLifecycleJobStatuses, "issued", issuedFinalizeFields(JobMessage("cert.jobIssued").Apply(map[string]any{
 		"deployment_attempts":        0,
 		"deployment_available_after": nil,
-	}))
+	})))
 	committed := false
 	if err == nil {
 		err = tx.Commit()
@@ -988,7 +995,7 @@ func (s *CertIssuer) deployIssuedCertificate(ctx context.Context, jobID int, mat
 			// true) 允许按部署延迟降级（保持可部署态）；错误以
 			// certificateDeploymentError 上抛，队列出口不再二次改写状态
 			//（避免第二个 failJob 把已降级为部署延迟的行打成终态 failed）。
-			failJob(jobID, "证书部署确认失败: "+err.Error(), true)
+			failJob(jobID, JobMessage("cert.jobDeployConfirmFailed", err), true)
 			return &certificateDeploymentError{err: errors.Join(fmt.Errorf("finalize issued certificate: %w", err), rollbackErr, cleanupErr)}
 		}
 		// 真实 DB 失败（transition/提交出错，如 SQLITE_BUSY）不得走
@@ -996,7 +1003,7 @@ func (s *CertIssuer) deployIssuedCertificate(ctx context.Context, jobID int, mat
 		// downloaded、续期只扫临期，自动恢复通道全部错过（首签发无证书最长
 		// ~60 天，手动重试整轮重签烧配额）。改走与文件写入失败相同的
 		// deploymentFailed 重试链（任务回 'downloaded'+退避，兼容 30s 补扫）。
-		return errors.Join(s.deploymentFailed(jobID, material, "证书部署确认失败: "+err.Error(), fmt.Errorf("finalize issued certificate: %w", err)), rollbackErr)
+		return errors.Join(s.deploymentFailed(jobID, material, JobMessage("cert.jobDeployConfirmFailed", err), fmt.Errorf("finalize issued certificate: %w", err)), rollbackErr)
 	}
 	// 提交已落地：此时才发布「签发成功」终态通知（见上方 deferral 注释）。
 	if afterCommitNotify != nil {

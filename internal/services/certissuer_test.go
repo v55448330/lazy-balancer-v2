@@ -960,7 +960,7 @@ func TestCertIssuer_deploymentFailed_doesNotDowngradeOutsideDeployableLifecycle(
 				return nil
 			}
 
-			_ = issuer.deploymentFailed(jobID, issuedCertificate{ruleID: ruleID, providerID: 1}, "late deployment failure", errors.New("late failure"))
+			_ = issuer.deploymentFailed(jobID, issuedCertificate{ruleID: ruleID, providerID: 1}, RawJobMessage("late deployment failure"), errors.New("late failure"))
 
 			var gotStatus string
 			var attempts int
@@ -1042,7 +1042,7 @@ func TestCertIssuer_deploymentFailed_backsOffThenTerminalAtMaxAttempts(t *testin
 
 	// When：连续打满退避上限，attempt 从 DB 重算（deploymentFailed 同步维护）。
 	for range maxCertificateDeploymentAttempts {
-		_ = issuer.deploymentFailed(jobID, issuedCertificate{ruleID: ruleID, providerID: 1}, "reload failed", errors.New("reload failed"))
+		_ = issuer.deploymentFailed(jobID, issuedCertificate{ruleID: ruleID, providerID: 1}, RawJobMessage("reload failed"), errors.New("reload failed"))
 	}
 
 	// Then：前 9 次按 1s→256s 退避再调度；第 10 次达上限落 failed 终态且
@@ -1509,7 +1509,7 @@ func TestDeploymentFailed_writesCertJobLogWithAttemptAndReason(t *testing.T) {
 	}
 
 	// When：首次部署失败（attempt=1/10）
-	if err := issuer.deploymentFailed(jobID, material, "重载 Caddy 失败: boom", errors.New("boom")); err == nil {
+	if err := issuer.deploymentFailed(jobID, material, RawJobMessage("重载 Caddy 失败: boom"), errors.New("boom")); err == nil {
 		t.Fatal("deploymentFailed returned nil error")
 	}
 
@@ -1541,7 +1541,7 @@ func TestDeploymentFailed_entersTerminalAtMaxAttempts(t *testing.T) {
 		notAfter: time.Now().Add(90 * 24 * time.Hour), providerID: 1,
 	}
 
-	_ = issuer.deploymentFailed(jobID, material, "重载 Caddy 失败: boom", errors.New("boom"))
+	_ = issuer.deploymentFailed(jobID, material, RawJobMessage("重载 Caddy 失败: boom"), errors.New("boom"))
 
 	data, err := os.ReadFile(CertJobLogPath(ruleID))
 	if err != nil {
@@ -1578,7 +1578,7 @@ func TestDeploymentFailed_capsDisplayedAttemptWhileCounterKeepsGrowing(t *testin
 		notAfter: time.Now().Add(90 * 24 * time.Hour), providerID: 1,
 	}
 
-	_ = issuer.deploymentFailed(jobID, material, "重载 Caddy 失败: boom", errors.New("boom"))
+	_ = issuer.deploymentFailed(jobID, material, RawJobMessage("重载 Caddy 失败: boom"), errors.New("boom"))
 
 	data, err := os.ReadFile(CertJobLogPath(ruleID))
 	if err != nil {
@@ -1624,7 +1624,7 @@ func TestDeploymentFailed_warnsWhenStatusWritebackFails(t *testing.T) {
 		notAfter: time.Now().Add(90 * 24 * time.Hour), providerID: 1,
 	}
 
-	if err := issuer.deploymentFailed(jobID, material, "重载 Caddy 失败: boom", errors.New("boom")); err == nil {
+	if err := issuer.deploymentFailed(jobID, material, RawJobMessage("重载 Caddy 失败: boom"), errors.New("boom")); err == nil {
 		t.Fatal("deploymentFailed returned nil error")
 	}
 

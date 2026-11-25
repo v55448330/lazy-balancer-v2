@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="visible"
     width="min(1200px, 94vw)"
-    class="connections-dialog dialog-body-inset"
+    class="connections-dialog dialog-body-inset dlg-form"
     align-center
     :close-on-click-modal="false"
     @update:model-value="() => emit('close')"
@@ -34,8 +34,8 @@
     </div>
 
     <!-- 封顶口径：请求明细触达 500 行上限时总数/分类计数都是封顶值，必须说明 -->
-    <div v-if="reqMon && requestsTruncated" class="form-tip-line">{{ t('app.dashboard.connReqTruncatedNote', { cap: REQ_ROWS }) }}</div>
-    <div v-else-if="!reqMon && connTruncated" class="form-tip-line">{{ t('app.dashboard.connTruncatedNote', { cap: REQ_ROWS }) }}</div>
+    <FormNote v-if="reqMon && requestsTruncated" :text="t('app.dashboard.connReqTruncatedNote', { cap: REQ_ROWS })" />
+    <FormNote v-else-if="!reqMon && connTruncated" :text="t('app.dashboard.connTruncatedNote', { cap: REQ_ROWS })" />
 
     <!-- 工具行：筛选（左）/ 域名聚合+自动刷新+更新时间（右） -->
     <div class="conn-toolbar">
@@ -139,6 +139,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Connection, Refresh, CaretLeft, CaretRight } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import { request } from '@/utils/api'
 import { generalizeUA } from '@/utils/uaGeneralize'
 import { useClampedPagination } from '@/composables/useClampedPagination'

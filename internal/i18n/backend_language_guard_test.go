@@ -128,6 +128,10 @@ var noHanChineseMother = map[string]int{
 	"registration_id：%d": 1,
 	"subject：%s":         1,
 	"%s：%s":              1,
+	// 导入/还原结果统计徽章的名词（backup.restored*）：CA / DNS 是品牌缩写，
+	// 中文界面沿用原样（改造前汇总句就是「CA %d 个」「DNS %d 个」）。
+	"CA":  1,
+	"DNS": 1,
 }
 
 func sortedKeys(counts map[string]int) []string {

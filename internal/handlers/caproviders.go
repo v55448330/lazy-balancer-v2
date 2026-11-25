@@ -92,7 +92,7 @@ func recordCAProviderUpdateFailure(c *gin.Context, id int, reason string) {
 
 func (h *Handlers) UpdateCAProvider(c *gin.Context) {
 	// ca_providers 在导入全量替代表清单内。
-	if rejectWriteDuringImport(c, "保存 CA 提供商（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSaveCAProvider") {
 		return
 	}
 	id, err := strconv.Atoi(c.Param("id"))
@@ -248,7 +248,7 @@ func (h *Handlers) TestCAProvider(c *gin.Context) {
 	// ZeroSSL EAB 测试会写 ca_providers.credentials（账户绑定结果）——与
 	// 导入的整表替换互斥。这里不取 caddyOpMu：测试含网络往返，持全局锁会把
 	// 规则/证书配置写路径拖死（锁只保护本地事务级竞态）。
-	if rejectWriteDuringImport(c, "测试 CA 提供商（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressTestCAProvider") {
 		return
 	}
 	id, err := strconv.Atoi(c.Param("id"))

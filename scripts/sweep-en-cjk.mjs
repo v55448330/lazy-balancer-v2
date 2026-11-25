@@ -1,0 +1,373 @@
+#!/usr/bin/env node
+// 英文界面汉字残留运行期扫描（2026-11-25 裁定：英文界面不得出现中文）。
+//
+// 与静态守卫的分工：
+//   - web/tests/noHardcodedCjk.spec.ts 管「源码里有没有中文字面量」；
+//   - 本脚本管「真实浏览器里英文界面渲染出了多少行中文」——后端下发的正文、
+//     数据库存量内容、模板预设、第三方数据只有在这里才看得见。
+//   两者互补：静态绿 + 运行期绿才算英文界面干净。
+//
+// 零依赖：只用 Node 内置 fetch + WebSocket，直接说 CDP（Chrome DevTools
+// Protocol），不装 playwright/puppeteer。需要先起一个带调试端口的 Chromium：
+//   <chromium> --headless=new --remote-debugging-port=9222 --user-data-dir=$(mktemp -d)
+//
+// 用法：
+//   node scripts/sweep-en-cjk.mjs --base http://127.0.0.1:8012 \
+//     --cdp http://127.0.0.1:9222 --user admin --pass 'secret' \
+//     --out /tmp/sweep-en-cjk.json [--template-roundtrip]
+//
+// 环境变量与命令行等价：SWEEP_BASE / SWEEP_CDP / SWEEP_USER / SWEEP_PASS /
+// SWEEP_TOKEN / SWEEP_OUT。
+//
+// 输出：JSON（stdout 与 --out 文件）。退出码：0 = 英文界面 0 行中文；1 = 有
+// 残留；2 = 环境/登录/CDP 故障（扫描没跑成，不等于干净）。
+//
+// 边界：
+//   - 只读：不改业务数据。唯一写操作是 --template-roundtrip 里创建一个临时
+//     webhook 通道用于验证「中文模板正文不被翻译」，结束时删除。
+//   - "中文行"含用户内容（规则名/用户名/模板正文/审计历史），报告按页面列出
+//     原文，人工判断哪些是内容、哪些是漏译。
+
+import { setTimeout as sleep } from 'node:timers/promises'
+
+// 页面清单单源：直接读 web/src/utils/pageIds.ts 的 PAGE_IDS（含 settings-* 分页）。
+// 该模块只 import 另一个纯 TS 模块，Node 的类型擦除能直接加载；失败时回落到下面
+// 的静态清单（与 PAGE_IDS 同序），并在报告里标 pageListSource。
+const FALLBACK_PAGES = [
+  'dashboard',
+  'rules',
+  'security-policies',
+  'security-rules',
+  'security-block-pages',
+  'security-overview',
+  'security-events',
+  'threat-screen',
+  'caddy',
+  'users',
+  'audit-log',
+  'notifications',
+]
+
+const loadPageIds = async () => {
+  try {
+    const mod = await import(new URL('../web/src/utils/pageIds.ts', import.meta.url).href)
+    if (Array.isArray(mod.PAGE_IDS) && mod.PAGE_IDS.length > FALLBACK_PAGES.length) {
+      return { ids: mod.PAGE_IDS, source: 'web/src/utils/pageIds.ts' }
+    }
+  } catch { /* 回落到静态清单 */ }
+  return { ids: FALLBACK_PAGES, source: 'scripts/sweep-en-cjk.mjs:FALLBACK_PAGES' }
+}
+
+const argOf = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`)
+  if (i >= 0 && i + 1 < process.argv.length) return process.argv[i + 1]
+  const env = process.env[`SWEEP_${name.toUpperCase()}`]
+  return env ?? fallback
+}
+const flag = (name) => process.argv.includes(`--${name}`)
+
+const BASE = argOf('base', 'http://127.0.0.1:8010').replace(/\/$/, '')
+const CDP = argOf('cdp', 'http://127.0.0.1:9222').replace(/\/$/, '')
+const USER = argOf('user', '')
+const PASS = argOf('pass', '')
+const OUT = argOf('out', '')
+
+const die = (message) => {
+  console.error(`[sweep] ${message}`)
+  process.exit(2)
+}
+
+// ── CDP 最小客户端 ────────────────────────────────────────────────────────
+
+class Cdp {
+  constructor(ws) {
+    this.ws = ws
+    this.nextId = 1
+    this.pending = new Map()
+  }
+
+  static async attach(wsUrl) {
+    const ws = new WebSocket(wsUrl)
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', resolve, { once: true })
+      ws.addEventListener('error', () => reject(new Error(`CDP 连接失败: ${wsUrl}`)), { once: true })
+    })
+    const client = new Cdp(ws)
+    ws.addEventListener('message', (event) => {
+      const msg = JSON.parse(event.data)
+      if (msg.id === undefined) return
+      const pending = client.pending.get(msg.id)
+      if (!pending) return
+      client.pending.delete(msg.id)
+      if (msg.error) pending.reject(new Error(`${pending.method}: ${msg.error.message}`))
+      else pending.resolve(msg.result)
+    })
+    return client
+  }
+
+  send(method, params = {}, sessionId) {
+    const id = this.nextId++
+    const payload = { id, method, params }
+    if (sessionId) payload.sessionId = sessionId
+    this.ws.send(JSON.stringify(payload))
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject, method })
+      setTimeout(() => {
+        if (this.pending.delete(id)) reject(new Error(`${method} 超时`))
+      }, 30000)
+    })
+  }
+
+  close() {
+    this.ws.close()
+  }
+}
+
+// ── 登录 ──────────────────────────────────────────────────────────────────
+
+const apiFetch = async (path, { token, method = 'GET', body } = {}) => {
+  const headers = { 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = `Bearer ${token}`
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const text = await res.text()
+  let json = null
+  try { json = text ? JSON.parse(text) : null } catch { /* 非 JSON 响应按原文处理 */ }
+  return { status: res.status, json, text }
+}
+
+const login = async () => {
+  const preset = argOf('token', '')
+  if (preset) {
+    const me = await apiFetch('/api/v1/users/me', { token: preset })
+    if (me.status !== 200) die(`--token 无效（/users/me 返回 ${me.status}）`)
+    return { token: preset, me: me.json?.data ?? me.json?.user ?? null }
+  }
+  if (!USER || !PASS) die('缺少登录凭据：给 --user/--pass 或 --token')
+  const res = await apiFetch('/api/v1/auth/login', { method: 'POST', body: { username: USER, password: PASS } })
+  // 登录响应把 token 放在顶层（models.APIResponse.data 与顶层两种形态都认）。
+  const token = res.json?.token ?? res.json?.data?.token
+  if (res.status !== 200 || !token) {
+    die(`登录失败（HTTP ${res.status}）：${res.text.slice(0, 200)}`)
+  }
+  const me = await apiFetch('/api/v1/users/me', { token })
+  return { token, me: me.json?.data ?? me.json?.user ?? null }
+}
+
+// ── 页面扫描 ──────────────────────────────────────────────────────────────
+
+// 在页面里执行：收集 body.innerText 里含汉字的行（去重、限量）。
+const collectHanLines = `(() => {
+  const HAN = /\\p{Script=Han}/u;
+  const lines = document.body ? document.body.innerText.split('\\n') : [];
+  const seen = new Set();
+  const out = [];
+  for (const raw of lines) {
+    const line = raw.replace(/\\s+/g, ' ').trim();
+    if (!line || !HAN.test(line) || seen.has(line)) continue;
+    seen.add(line);
+    out.push(line.slice(0, 200));
+    if (out.length >= 200) break;
+  }
+  const plain = lines.map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return { url: location.href, title: document.title, lines: out, textLength: document.body ? document.body.innerText.length : 0, head: plain.slice(0, 6) };
+})()`
+
+const evaluate = async (cdp, sessionId, expression) => {
+  const res = await cdp.send('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  }, sessionId)
+  if (res.exceptionDetails) {
+    throw new Error(`页面求值失败: ${res.exceptionDetails.text} ${res.exceptionDetails.exception?.description ?? ''}`)
+  }
+  return res.result.value
+}
+
+const waitReady = async (cdp, sessionId, timeoutMs = 20000) => {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      const state = await evaluate(cdp, sessionId, 'document.readyState')
+      if (state === 'complete') return
+    } catch { /* 导航中求值会失败，重试 */ }
+    await sleep(150)
+  }
+  die(`页面 ${timeoutMs}ms 内未就绪`)
+}
+
+// 等 SPA 挂载完成：readyState complete 只说明文档到了，Vue 还没渲染。判据是
+// #app 下有子节点且正文长度超过一个下限（登录页/骨架屏都不满 600 字符）。
+const waitAppMounted = async (cdp, sessionId, timeoutMs = 20000) => {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      // 判据：Vue 已挂载且正文有内容。登录态由主流程单独确认（见 waitLoggedIn），
+      // 不在这里按密码框判定——设置页自身就有密码输入框。
+      const mounted = await evaluate(cdp, sessionId, `(() => {
+        const app = document.querySelector('#app');
+        if (!app || app.children.length === 0) return false;
+        return (document.body.innerText || '').trim().length > 150;
+      })()`)
+      if (mounted) return true
+    } catch { /* 导航中求值会失败，重试 */ }
+    await sleep(200)
+  }
+  return false
+}
+
+// 确认已登录：主界面有左侧导航容器（登录页没有）。在种入 token 并 reload 后判一次，
+// 之后每页不再重复判（页面自身字段可能含密码框）。
+const waitLoggedIn = async (cdp, sessionId, timeoutMs = 15000) => {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      const ok = await evaluate(cdp, sessionId, `(() => !!document.querySelector('.el-menu, aside.el-aside, [class*="sidebar"]'))()`)
+      if (ok) return true
+    } catch { /* 重试 */ }
+    await sleep(200)
+  }
+  return false
+}
+
+// 等页面正文稳定：连续两次采样相同即认为渲染完成。
+const waitStableText = async (cdp, sessionId, timeoutMs = 8000) => {
+  const deadline = Date.now() + timeoutMs
+  let last = ''
+  while (Date.now() < deadline) {
+    const snapshot = await evaluate(cdp, sessionId, 'document.body ? document.body.innerText.length : 0')
+    if (snapshot === last && snapshot > 0) return
+    last = snapshot
+    await sleep(300)
+  }
+}
+
+const openTarget = async (cdp) => {
+  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
+  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
+  await cdp.send('Page.enable', {}, sessionId)
+  await cdp.send('Runtime.enable', {}, sessionId)
+  return { targetId, sessionId }
+}
+
+const sweepPages = async (cdp, sessionId, token, pageIds) => {
+  // 打开面板 → 种入令牌与英文语言（lb_locale=en；首访跟随浏览器时以显式值覆盖）。
+  await cdp.send('Page.navigate', { url: `${BASE}/` }, sessionId)
+  await waitReady(cdp, sessionId)
+  await evaluate(cdp, sessionId, `(() => {
+    localStorage.setItem('token', ${JSON.stringify(token)});
+    localStorage.setItem('lb_locale', 'en');
+    return true;
+  })()`)
+  await cdp.send('Page.reload', {}, sessionId)
+  await waitReady(cdp, sessionId)
+  if (!await waitAppMounted(cdp, sessionId) || !await waitLoggedIn(cdp, sessionId)) {
+    die('登录后 SPA 未挂载或仍在登录页（前端产物或登录态有问题）：先手工打开面板确认能进主界面')
+  }
+
+  const lang = await evaluate(cdp, sessionId, 'document.documentElement.lang || ""')
+  const pages = []
+  for (const page of pageIds) {
+    // 整页导航：页面键由 auth store 在启动时从 URL hash 读出（运行期改 hash
+    // 不会切页——App.vue 按 store.currentPage 分支渲染）。查询串加随机项是为了
+    // 让每次导航成为「不同 URL」的真加载：只改 fragment 属同文档导航，不重启应用。
+    await cdp.send('Page.navigate', { url: `${BASE}/?sweep=${Date.now()}#/${page}` }, sessionId)
+    await waitReady(cdp, sessionId)
+    const mounted = await waitAppMounted(cdp, sessionId)
+    await waitStableText(cdp, sessionId)
+    const result = await evaluate(cdp, sessionId, collectHanLines)
+    if (!mounted) {
+      // 单页没挂载不冒充"干净"：记一条 error 继续扫其余页面，退出码走非 0。
+      pages.push({ page, mounted: false, error: 'SPA 未挂载', hanCount: result.lines.length, textLength: result.textLength, lines: result.lines })
+      continue
+    }
+    pages.push({
+      mounted: true,
+      page,
+      url: result.url,
+      textLength: result.textLength,
+      head: result.head,
+      hanCount: result.lines.length,
+      lines: result.lines,
+    })
+  }
+  return { htmlLang: lang, pages }
+}
+
+// ── 反向断言：中文模板正文在英文环境下不得被翻译/键化 ──────────────────────
+
+const templateRoundtrip = async (token) => {
+  // webhook 通道的日报正文槽位是 daily_payload_template（JSON 载荷模板字符串）；
+  // QQ/微信才是 daily_content_template。中文放在 JSON 的值里，落库后原样回读。
+  const zhBody = '{"text":"中文正文：这是模板正文，不得翻译"}'
+  // style_config 是对象（后端按 map 解析；传字符串会被拒为样式解析失败）。
+  const style = { daily_payload_template: zhBody }
+  const created = await apiFetch('/api/v1/notification/channels', {
+    token,
+    method: 'POST',
+    body: { type: 'webhook', name: 'sweep-en-cjk temporary channel', target: JSON.stringify({ url: 'https://example.com/sweep' }), style_config: style },
+  })
+  if (created.status !== 200) {
+    return { ok: false, step: 'create', status: created.status, detail: created.text.slice(0, 300) }
+  }
+  const id = created.json?.data?.id
+  try {
+    const list = await apiFetch('/api/v1/notification/channels', { token })
+    const row = (list.json?.data?.channels ?? []).find((ch) => ch.id === id)
+    if (!row) return { ok: false, step: 'list', detail: '创建后列表里找不到该通道' }
+    let style = {}
+    try { style = JSON.parse(row.style_config || '{}') } catch { style = {} }
+    const stored = style.daily_payload_template ?? ''
+    return {
+      ok: stored === zhBody,
+      step: 'readback',
+      expected: zhBody,
+      stored,
+      note: '中文模板正文按原样落库并原样回读（豁免不是把功能改坏：正文语言=消息语言）',
+    }
+  } finally {
+    await apiFetch(`/api/v1/notification/channels/${id}`, { token, method: 'DELETE' })
+  }
+}
+
+// ── 主流程 ────────────────────────────────────────────────────────────────
+
+const main = async () => {
+  const { token, me } = await login()
+  const wsUrl = await fetch(`${CDP}/json/version`).then((r) => r.json()).then((j) => j.webSocketDebuggerUrl).catch(() => null)
+  if (!wsUrl) die(`连不上 CDP（${CDP}/json/version）——先起带 --remote-debugging-port 的 Chromium`)
+  const cdp = await Cdp.attach(wsUrl)
+  try {
+    const { ids: pageIds, source: pageListSource } = await loadPageIds()
+    const { sessionId } = await openTarget(cdp)
+    const sweep = await sweepPages(cdp, sessionId, token, pageIds)
+    const totalHanLines = sweep.pages.reduce((sum, page) => sum + page.hanCount, 0)
+    const report = {
+      base: BASE,
+      cdp: CDP,
+      identity: { username: me?.username ?? null, role: me?.role ?? null },
+      htmlLang: sweep.htmlLang,
+      pageListSource,
+      generatedAt: new Date().toISOString(),
+      totalHanLines,
+      pages: sweep.pages,
+      templateRoundtrip: flag('template-roundtrip') ? await templateRoundtrip(token) : null,
+    }
+    const json = JSON.stringify(report, null, 2)
+    if (OUT) {
+      const { writeFileSync } = await import('node:fs')
+      writeFileSync(OUT, json)
+    }
+    console.log(json)
+    const unmounted = sweep.pages.filter((page) => page.mounted === false).length
+    process.exitCode = totalHanLines === 0 && unmounted === 0 ? 0 : 1
+  } finally {
+    cdp.close()
+  }
+}
+
+main().catch((error) => die(error?.stack ?? String(error)))

@@ -331,13 +331,17 @@ func restoreServerBackup(t *testing.T, h *Handlers, id int64, query string) {
 		t.Fatalf("restore status=%d body=%s", response.Code, response.Body.String())
 	}
 	var envelope struct {
-		Message string `json:"message"`
+		Message    string `json:"message"`
+		MessageKey string `json:"message_key"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &envelope); err != nil {
 		t.Fatalf("decode restore response: %v", err)
 	}
 	if !strings.Contains(envelope.Message, "配置还原成功") {
 		t.Fatalf("restore message=%q, want 配置还原成功", envelope.Message)
+	}
+	if envelope.MessageKey != "backup.restoreSucceeded" {
+		t.Fatalf("restore message_key=%q, want backup.restoreSucceeded（前端按键渲染英文）", envelope.MessageKey)
 	}
 }
 
@@ -376,4 +380,23 @@ func TestRestoreAutoBackup_withoutSectionsRestoresBackupScope(t *testing.T) {
 
 		assertRestoredState(t, 1, 0, 1, 0)
 	})
+}
+
+// 预览错误文案结构化下发：Data.error 保留中文母本，error_node 带稳定键供前端按
+// 界面语言渲染——英文界面不得回落到中文母本。
+func TestValidateConfigImport_unrecognizedFormatCarriesErrorNode(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	preview := decodeImportValidateEnvelope(t, postImportValidateQuery(t, h, "", `{"foo":1}`))
+	if preview.Valid {
+		t.Fatalf("随意 JSON 不应通过预览: %+v", preview)
+	}
+	if preview.ErrorNode == nil {
+		t.Fatal("预览错误缺少 error_node（英文界面只能显示中文母本）")
+	}
+	if preview.ErrorNode.Key != "backup.importUnrecognizedFileFormat" {
+		t.Fatalf("error_node.key=%q, want backup.importUnrecognizedFileFormat", preview.ErrorNode.Key)
+	}
+	if preview.Error == "" || preview.Error != preview.ErrorNode.Render() {
+		t.Fatalf("error 母本与节点渲染不一致: error=%q node=%q", preview.Error, preview.ErrorNode.Render())
+	}
 }

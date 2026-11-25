@@ -18,7 +18,7 @@ func TestPushCertJobDeploymentWindow_writesWindowMessageAndUpdatedAt(t *testing.
 	mustExec(t, database, `UPDATE cert_jobs SET updated_at='2020-01-01 00:00:00', deployment_available_after=NULL WHERE id=?`, jobID)
 
 	rows, err := PushCertJobDeploymentWindow(database, jobID, CertJobDeploymentWindowPush{
-		Message: "等待重新部署",
+		Message: RawJobMessage("等待重新部署"),
 		Where:   "status='downloaded'",
 	})
 	if err != nil {
@@ -39,7 +39,7 @@ func TestPushCertJobDeploymentWindow_statusRestoreCarriesWindow(t *testing.T) {
 
 	rows, err := PushCertJobDeploymentWindow(database, jobID, CertJobDeploymentWindowPush{
 		Status:  "downloaded",
-		Message: "删除失败，等待恢复部署",
+		Message: RawJobMessage("删除失败，等待恢复部署"),
 		Where:   "status='disabled'",
 	})
 	if err != nil {
@@ -58,7 +58,7 @@ func TestPushCertJobDeploymentWindow_statusMismatchWritesNothing(t *testing.T) {
 	mustExec(t, database, `UPDATE cert_jobs SET updated_at='2020-01-01 00:00:00', deployment_available_after=NULL WHERE id=?`, jobID)
 
 	rows, err := PushCertJobDeploymentWindow(database, jobID, CertJobDeploymentWindowPush{
-		Message: "等待重新部署",
+		Message: RawJobMessage("等待重新部署"),
 		Where:   "status='downloaded'",
 	})
 	if err != nil {

@@ -162,21 +162,24 @@ test('复制：入口不再先弹确认，副本域名留空并说明，预览�
   assert.match(copy, /domain: copyRuleDomain\(fullRule\)/, 'HTTP 副本不继承源域名')
   assert.match(page, /t\('common\.app\.rules\.msgs\.copyConfirmTitle'\)/, '保存路径的复制确认仍在')
 
-  const domainItem = elementAround('v-model="wizardForm.domain"', 'el-form-item')
+  // §26-5 修订：域名/端口占满行宽，副本说明归入「基本配置」分区的一条说明块
+  // （不再挂在单字段下方成行）。
+  const basicStep = section(page, 'currentStep === WIZARD_STEP.BASIC', 'currentStep === WIZARD_STEP.TLS')
   assert.match(
-    domainItem,
-    /<div v-if="isCopyMode" class="form-tip-line">\{\{ t\('common\.app\.rules\.wizard\.copyDomainTip'\) \}\}<\/div>/,
+    basicStep,
+    /<FormNote block>[\s\S]*copyDomainTip[\s\S]*<\/FormNote>/,
     'HTTP 副本的域名行必须说明默认禁用与改域名',
   )
-  const portItem = elementAround('v-model="wizardForm.listen_port"', 'el-form-item')
   assert.match(
-    portItem,
-    /<div v-if="isCopyMode && wizardForm\.protocol !== 'http'" class="form-tip-line">\{\{ t\('common\.app\.rules\.wizard\.copyDisabledTip'\) \}\}<\/div>/,
+    basicStep,
+    /<FormNote block>[\s\S]*copyDisabledTip[\s\S]*<\/FormNote>/,
     'TCP 副本无域名行，说明挂在端口行',
   )
-  const statusItem = elementAround("t('common.app.rules.wizard.copyStatusTip')", 'el-descriptions-item')
-  assert.match(statusItem, /:label="t\('common\.app\.rules\.common\.status'\)"/, '提示必须挂在预览的状态行')
-  assert.match(statusItem, /<div v-if="isCopyMode" class="form-tip-line">\{\{ t\('common\.app\.rules\.wizard\.copyStatusTip'\) \}\}<\/div>/)
+  const domainItem = elementAround('v-model="wizardForm.domain"', 'el-form-item')
+  assert.doesNotMatch(domainItem, /form-tip-line/, '域名行不得再挂控件下方说明行')
+  // 预览状态提示同样是分区级块（预览是只读核对面，无字段可挂）
+  const previewStep = section(page, 'currentStep === WIZARD_STEP.PREVIEW', '</div>')
+  assert.match(previewStep, /<FormNote v-if="isCopyMode" block>[\s\S]*copyStatusTip/)
 })
 
 // ── 预览与配置查看器的核对面 ──

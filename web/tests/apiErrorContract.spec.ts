@@ -88,8 +88,10 @@ const ENVELOPE_LITERAL = /^(?:models\.APIResponse\{\s*Code:|gin\.H\{\s*"(?:code|
  * 构造入口形态：`apimsg.Envelope(<业务码>, "键"[, 参数…])`——状态在 `c.JSON`
  * 首实参、业务码在构造函数首实参，二者在同一调用里，配对比字面量更直接。
  * 带键响应统一经此构造（DESIGN_SPEC §25-8），不认它会把 800 余个站点误当非信封站点。
+ * `EnvelopeKeyed` 与 `Envelope` 同构（业务码同为第一实参，键/参数由错误对象携带），
+ * 两形态都必须在扫描面内——只认其一会把键化校验错误站点整体降级成「不可判定」。
  */
-const ENVELOPE_CALL = /^apimsg\.Envelope\(\s*((?:http\.Status[A-Za-z]+)|[A-Za-z_][\w.]*|\d+)\s*,/
+const ENVELOPE_CALL = /^apimsg\.Envelope(?:Keyed)?\(\s*((?:http\.Status[A-Za-z]+)|[A-Za-z_][\w.]*|\d+)\s*,/
 
 type PayloadKind =
   | { envelope: true; code: string }
@@ -182,7 +184,7 @@ interface ScanResult {
   sites: Site[]
 }
 
-const scan = (go: string): ScanResult => {
+const scan = (go: string, helpers: ReadonlyMap<string, string> = new Map()): ScanResult => {
   const pairs: Envelope[] = []
   const sites: Site[] = []
   const calls = [...go.matchAll(CALL_SITE)]
@@ -203,6 +205,16 @@ const scan = (go: string): ScanResult => {
         continue
       }
     }
+    // 信封助手：业务码固定在助手体内（见 collectEnvelopeHelpers），状态仍在
+    // c.JSON 首实参——两处配对与内联构造入口同口径。未入索引的助手仍是
+    // 不可判定站点，必须登记（fail-safe）。
+    if (classified.shape.startsWith('call:')) {
+      const helperCode = helpers.get(classified.shape.slice('call:'.length))
+      if (helperCode !== undefined) {
+        pairs.push({ status, code: helperCode, index })
+        continue
+      }
+    }
     sites.push({ shape: classified.shape, index })
   }
   return { calls: calls.length, pairs, sites }
@@ -216,6 +228,55 @@ const codeValue = (expr: string): number | undefined => {
   if (/^\d+$/.test(expr)) return Number(expr)
   const name = literalStatusName(expr)
   return name === undefined ? undefined : HTTP_STATUS[name]
+}
+
+/**
+ * 跨函数信封助手：`c.JSON(status, helper(...))` 的状态在首实参、业务码则固定在
+ * 助手体内的构造语句里（`apimsg.Envelope(<码>, …)` / `internalErrorKeyed(tag, <码>, …)`）。
+ * 只收「返回类型是信封、体内恰好一种业务码、且该码可判值」的助手；多分支不同码、
+ * 码来自形参、或用了别的装配形态的助手一律不入索引——其调用点仍落进非信封站点，
+ * 必须显式登记（fail-safe，不静默放行）。
+ */
+const HELPER_CODE_FORMS: ReadonlyArray<RegExp> = [
+  /\bapimsg\.Envelope(?:Keyed)?\(\s*((?:http\.Status[A-Za-z]+)|[A-Za-z_][\w.]*|\d+)\s*,/g,
+  /\binternalErrorKeyed\(\s*[^,()]+,\s*((?:http\.Status[A-Za-z]+)|[A-Za-z_][\w.]*|\d+)\s*,/g,
+]
+
+/** 顶层具名函数（返回类型为信封）：方法（`func (h *Handlers) …`）与测试文件不在扫描面。 */
+const ENVELOPE_HELPER_DECL = /^func ([A-Za-z0-9_]+)\([^)]*\)[^\n{]*models\.APIResponse\s*\{/gm
+
+/** 任一顶层函数起点：助手体的终点（方法也结束上一个函数的体，不能漏）。 */
+const TOP_LEVEL_FUNC_AT = /^func /gm
+
+const collectEnvelopeHelpers = (sources: readonly string[]): Map<string, string> => {
+  const codes = new Map<string, Set<string>>()
+  for (const go of sources) {
+    const declarations = [...go.matchAll(ENVELOPE_HELPER_DECL)]
+    const funcStarts = [...go.matchAll(TOP_LEVEL_FUNC_AT)].map((match) => match.index ?? 0)
+    for (const declaration of declarations) {
+      const from = (declaration.index ?? 0) + declaration[0].length
+      // 函数体到下一个顶层函数（含方法）声明为止：`^func` 顶格是 Go 的唯一形态，
+      // 闭包与缩进内的 func 不以顶格 `func ` 出现。
+      const end = funcStarts.find((at) => at > from) ?? go.length
+      const body = go.slice(from, end)
+      const found = new Set<string>()
+      for (const form of HELPER_CODE_FORMS) {
+        for (const match of body.matchAll(form)) found.add(match[1])
+      }
+      if (!found.size) continue
+      const known = codes.get(declaration[1]) ?? new Set<string>()
+      for (const code of found) known.add(code)
+      codes.set(declaration[1], known)
+    }
+  }
+  const helpers = new Map<string, string>()
+  for (const [name, found] of codes) {
+    if (found.size !== 1) continue
+    const [code] = [...found]
+    if (codeValue(code) === undefined) continue
+    helpers.set(name, code)
+  }
+  return helpers
 }
 
 /**
@@ -287,6 +348,9 @@ test('扫描器形态自测：同行/多行、两种方法/信封、字面量/�
     // 构造入口形态：状态与业务码在同一调用里（带键响应统一经它构造）
     'c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "rule.versionConflict"))',
     'c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.importInProgressActionNotAllowed", "开始新的"+action))',
+    // EnvelopeKeyed 与 Envelope 同构（业务码同为第一实参）：键与参数由错误对象携带
+    'c.JSON(http.StatusBadRequest, apimsg.EnvelopeKeyed(http.StatusBadRequest, validationErr.key, validationErr.params))',
+    'c.JSON(status, apimsg.EnvelopeKeyed(status, key, params))',
     // 构造入口藏在变量里：与字面量信封同口径解析
     'resp := apimsg.Envelope(500, "common.databaseError")\n\tc.JSON(http.StatusInternalServerError, resp)',
     // 信封的透明包装：X.WithData(载荷) 按接收变量解析
@@ -322,7 +386,35 @@ test('扫描器形态自测：同行/多行、两种方法/信封、字面量/�
   assert.equal(unresolved.pairs.length, 0)
   assert.deepEqual(unresolved.sites.map((site) => site.shape), ['var:response'])
   const helperPayload = scan('c.JSON(http.StatusInternalServerError, systemInternalFailure("读取失败", err))')
-  assert.deepEqual(helperPayload.sites.map((site) => site.shape), ['call:systemInternalFailure'])
+  assert.deepEqual(helperPayload.sites.map((site) => site.shape), ['call:systemInternalFailure'], '助手未入索引时仍是必须登记的站点（fail-safe）')
+  // 信封助手：业务码固定在助手体内、状态在 c.JSON 首实参——跨函数解析后照常配对。
+  const helpers = collectEnvelopeHelpers([
+    'func failClosed(key string) models.APIResponse {\n\treturn apimsg.Envelope(http.StatusBadGateway, key)\n}',
+    'func partial(code int) models.APIResponse {\n\treturn apimsg.Envelope(code, "x")\n}',
+    'func twoWays() models.APIResponse {\n\tif bad {\n\t\treturn apimsg.Envelope(0, "ok")\n\t}\n\treturn internalErrorKeyed("tag", http.StatusInternalServerError, "k", nil)\n}',
+  ])
+  assert.deepEqual(
+    [...helpers],
+    [['failClosed', 'http.StatusBadGateway']],
+    '只收体内单一可判值业务码的助手：形参码、多分支不同码一律不入索引',
+  )
+  const helperPair = scan('c.JSON(http.StatusBadGateway, failClosed("common.bad"))', helpers)
+  assert.deepEqual(
+    helperPair.pairs.map(({ status, code }) => ({ status, code })),
+    [{ status: 'http.StatusBadGateway', code: 'http.StatusBadGateway' }],
+    '助手形态必须解出业务码',
+  )
+  assert.equal(pairConsistent(helperPair.pairs[0] as Envelope), true, '助手形态的合法配对必须判 true')
+  assert.equal(
+    pairConsistent(scan('c.JSON(http.StatusOK, failClosed("x"))', helpers).pairs[0] as Envelope),
+    false,
+    '助手形态的错配必须判 false（不得因「业务码在别处」而放宽）',
+  )
+  assert.deepEqual(
+    scan('c.JSON(http.StatusOK, partial(0))', helpers).sites.map((site) => site.shape),
+    ['call:partial'],
+    '未入索引的助手仍是必须登记的站点',
+  )
   // 接收者无关的宽口径：非 `c.` 接收者（自定义 *gin.Context 形参名/包装器）必须
   // 被宽口径计入而窄口径不计——两侧计数不等即显式报红，而不是同时少计 1 后
   // 恒等式照旧成立（该站点的业务码⇄状态同值完全没有校验）。
@@ -360,23 +452,21 @@ const SUCCESS_ENVELOPE_WHITELIST: Record<string, true> = {
  * 按「文件#函数#载荷形态 → 站点数」登记：新增站点、形态变化、站点数变化都红。
  * 变量载荷会先尝试解析成信封（见 resolveVariableEnvelope），只有确实不是信封的
  * 站点才允许登记；条目必须命中且耗尽（死条目同样失败）。
+ *
+ * 信封助手（体内造信封、状态在 c.JSON 首实参）不在此登记：它们由
+ * collectEnvelopeHelpers 跨函数解析后进入「可验证信封」，业务码⇄状态照常校验。
  */
 const NON_ENVELOPE_SITES: Record<string, number> = {
   'internal/handlers/auth.go#Login#literal:gin.H': 1,
   'internal/handlers/auth.go#respondLoginWithMFA#literal:models.LoginResponse': 1,
   'internal/handlers/autoban.go#GetAutobanConfig#var:cfg': 1,
   'internal/handlers/cluster_ticket.go#GenerateClusterLoginTicket#var:response': 1,
-  'internal/handlers/crawlerlib.go#GetCrawlerLib#call:crawlerLibInternalError': 4,
   // 威胁库/爬虫库「源开关」端点收敛到共享状态机（门序/三分支错误映射/审计骨架
   // 单源），500 分支的响应体由 spec 注入——三处（读失败/更新失败/审计后重读）
   // 载荷首 token 是函数调用，非可解析信封。
   'internal/handlers/lib_source_flags.go#updateLibSourceFlags#call:spec.InternalError': 5,
   // 行数状态收敛助手：0 行=404、RowsAffected 故障=500，响应体由 spec 注入。
   'internal/handlers/lib_source_flags.go#requireLibSourceFlagRowUpdated#call:spec.InternalError': 1,
-  'internal/handlers/system.go#GetSystemMetrics#call:systemInternalFailure': 1,
-  'internal/handlers/system.go#GetRealtimeTraffic#call:systemInternalFailure': 1,
-  'internal/handlers/system.go#GetConnectionStats#call:systemInternalFailure': 1,
-  'internal/handlers/system.go#GetAppLogs#call:systemInternalFailure': 4,
   // 批量签发全失败：响应体经 internalError 装配后补 Data 计数（保留失败明细），
   // 首 token 是局部变量而非可解析信封；底层原因已在同一分支 Logf 留痕。
   'internal/handlers/certificates.go#IssueCertificate#var:response': 1,
@@ -426,11 +516,17 @@ test('后端信封：每条业务码与 HTTP 状态同义（handlers + middlewar
   const perDir: Record<string, number> = {}
   let pairs = 0
   let calls = 0
+  // 信封助手索引跨文件（caddy.go 调用 handlers.go 的助手），先收全量源码再扫描。
+  const sources = new Map<string, string>()
+  for (const dir of SCAN_DIRS) {
+    for (const file of goFiles(dir)) sources.set(file, repoCode(file))
+  }
+  const helpers = collectEnvelopeHelpers([...sources.values()])
   for (const dir of SCAN_DIRS) {
     let dirPairs = 0
     for (const file of goFiles(dir)) {
-      const go = repoCode(file)
-      const result = scan(go)
+      const go = sources.get(file) ?? repoCode(file)
+      const result = scan(go, helpers)
       // 正向控制：宽口径响应调用点数必须等于已枚举数，任何形态未进面即红。
       const broad = [...go.matchAll(RESPONSE_CALL_SITE)].length
       if (broad !== result.calls) {

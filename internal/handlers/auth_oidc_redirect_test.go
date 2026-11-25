@@ -56,7 +56,7 @@ func TestOIDCCallback_configStatesRedirectToFrontend(t *testing.T) {
 	// 形状一：未启用（零配置）——此前 404 裸 JSON。
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/callback?code=x&state=y", nil))
-	assertOIDCCallbackErrorRedirect(t, rec, "OIDC 未启用")
+	assertOIDCCallbackErrorRedirect(t, rec, "auth.oidcNotEnabled")
 
 	// 形状二：配置读取失败（存储损坏）——此前 500 裸 JSON。
 	if _, err := db.DB.Exec("UPDATE global_config SET oidc_config='{broken' WHERE id=1"); err != nil {
@@ -64,7 +64,7 @@ func TestOIDCCallback_configStatesRedirectToFrontend(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/callback?code=x&state=y", nil))
-	assertOIDCCallbackErrorRedirect(t, rec, "OIDC 配置读取失败")
+	assertOIDCCallbackErrorRedirect(t, rec, "auth.oidcConfigReadFailed")
 }
 
 func TestOIDCCheckRedirect_revalidatesSchemePolicy(t *testing.T) {

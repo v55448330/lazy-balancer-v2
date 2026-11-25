@@ -87,3 +87,83 @@ export const apiMessageText = (envelope: unknown, locale: ApiMessageLocale): str
   if (!Array.isArray(params) || !params.every((param) => typeof param === 'string')) return null
   return formatApiMessage(template, params as string[])
 }
+
+// ---------------------------------------------------------------------------
+// 结构化文案节点（data.notices / data.rule_warnings / data.restored）
+// ---------------------------------------------------------------------------
+//
+// 导入/还原结果不再把一条中文汇总句交给界面解析：后端下发「词条键 + 结构化
+// 参数」的节点树，前端按当前界面语言逐层渲染（web/docs/I18N.md 第 0 节）。
+// 节点三形态（与 Go 侧 i18n.Node 的 MarshalJSON 一一对应）：
+//   - 字符串：数据文本（规则名、域名、错误原文），原样展示；
+//   - {key, params}：词条节点，params 依次填槽，参数本身也可以是节点（嵌套词条）；
+//   - {parts, sep}：拼接节点，子节点按 sep 连接（多词条组合句）。
+
+/** 数据文本参数（规则名/域名/错误原文等，原样展示）。 */
+type MessageTextNode = string
+/** 词条节点：键 + 槽位参数。 */
+interface MessageKeyNode {
+  readonly key: string
+  readonly params?: readonly MessageNode[]
+}
+/** 拼接节点：子节点按 sep 连接（sep 缺省=直接相接）。 */
+interface MessagePartsNode {
+  readonly parts: readonly MessageNode[]
+  readonly sep?: string
+}
+/** 结构化文案节点。 */
+export type MessageNode = MessageTextNode | MessageKeyNode | MessagePartsNode
+
+/** 英文界面的拼接符：中文母本的分句/列举符号在英文句子里换成 ASCII 形态。 */
+const EN_SEPARATORS: Readonly<Record<string, string>> = { '；': '; ', '、': ', ' }
+
+/** 按界面语言取拼接符（中文逐字沿用母本）。 */
+const messageSeparator = (sep: string, locale: ApiMessageLocale): string => {
+  if (locale !== 'en') return sep
+  // 键来自后端（外部字符串）：必须过 hasOwn——'constructor' 这类原型属性名不是拼接符。
+  return Object.prototype.hasOwnProperty.call(EN_SEPARATORS, sep) ? (EN_SEPARATORS[sep] as string) : sep
+}
+
+const isMessageKeyNode = (node: unknown): node is MessageKeyNode =>
+  typeof node === 'object' && node !== null && typeof (node as { key?: unknown }).key === 'string'
+
+const isMessagePartsNode = (node: unknown): node is MessagePartsNode =>
+  typeof node === 'object' && node !== null && Array.isArray((node as { parts?: unknown }).parts)
+
+/**
+ * 节点 → 当前语言的文字。渲染不出（未登记的词条 / 参数与模板槽位不符 / 形态
+ * 不认识）返回 null：调用方必须显性暴露（显示键本身 + console.warn），不得
+ * 静默回落到中文母本——那正是英文界面夹中文的来源。
+ */
+export const renderMessageNode = (node: MessageNode, locale: ApiMessageLocale): string | null => {
+  if (typeof node === 'string') return node
+  if (isMessagePartsNode(node)) {
+    const rendered: string[] = []
+    for (const part of node.parts) {
+      const text = renderMessageNode(part, locale)
+      if (text === null) return null
+      rendered.push(text)
+    }
+    return rendered.join(messageSeparator(node.sep ?? '', locale))
+  }
+  if (isMessageKeyNode(node)) {
+    const dictionary = locale === 'en' ? API_MESSAGE_EN : API_MESSAGE_ZH
+    if (!Object.prototype.hasOwnProperty.call(dictionary, node.key)) return null
+    const template = dictionary[node.key] as string
+    const params = node.params
+    if (params === undefined) {
+      return templateVerbs(template).length === 0 ? template : null
+    }
+    const rendered: string[] = []
+    for (const param of params) {
+      const text = renderMessageNode(param, locale)
+      if (text === null) return null
+      rendered.push(text)
+    }
+    // 槽位对账与 Tf 同口径：参数少于槽位 → 会露出 %s（渲染不出，显性失败）；
+    // 参数多于槽位 → 多余参数忽略（与 Tf 一致）。
+    if (rendered.length < templateVerbs(template).length) return null
+    return formatApiMessage(template, rendered)
+  }
+  return null
+}

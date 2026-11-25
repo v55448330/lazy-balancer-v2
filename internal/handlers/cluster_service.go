@@ -252,7 +252,7 @@ func (h *Handlers) ClusterServiceControl(c *gin.Context) {
 	// 本端点票据校验后的失败路径有审计，窗口 409 分支无，属全局门控有意
 	// 口径而非本端点遗漏（补留痕须改全局门，影响全部写端点）。
 	if req.Action != models.ClusterServiceActionRestartApp {
-		if rejectWriteDuringImport(c, "执行服务控制（配置导入进行中）") {
+		if rejectWriteDuringImport(c, "backup.importInProgressServiceControl") {
 			return
 		}
 	}

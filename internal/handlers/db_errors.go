@@ -13,17 +13,21 @@ import (
 	"lazy-balancer-v2/internal/models"
 )
 
-func dbQueryNotFound(c *gin.Context, err error, notFoundMessage, operation string) bool {
+// dbQueryNotFoundKey 是 404 查询缺行的统一写点：响应带稳定语义键
+// （如 rule.ruleNotFound），前端按界面语言渲染；operation 只作运行日志归因
+// （英文标识，不进响应）。
+//
+// 2026-11-26：无键形态（notFoundMessage 直接回中文原文）的 dbQueryNotFound 已随
+// 全部调用点迁移删除——中文原文会让英文界面残留中文，且 404 与 5xx 的日志归因
+// 口径曾经分叉。
+func dbQueryNotFoundKey(c *gin.Context, err error, notFoundKey, operation string) bool {
 	if err == nil {
 		return false
 	}
 	if errors.Is(err, sql.ErrNoRows) {
-		c.JSON(http.StatusNotFound, models.APIResponse{Code: 404, Message: notFoundMessage})
+		c.JSON(http.StatusNotFound, apimsg.Envelope(http.StatusNotFound, notFoundKey))
 		return true
 	}
-	// 500 分支必须经统一写点的键化形态：operation 归因与固定文案只维护一处，
-	// 未来统一 5xx 策略（trace id / 统一脱敏 / 错误码映射）时不会漏改本函数的
-	// 18 个调用点。
 	writeInternalErrorKey(c, http.StatusInternalServerError, "common.databaseError", fmt.Errorf("%s: %w", operation, err))
 	return true
 }

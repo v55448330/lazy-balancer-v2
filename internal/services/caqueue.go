@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/i18n"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/taskengine"
 )
@@ -659,7 +660,7 @@ func (m *CAQueueManager) resumeIgnoringHold() {
 // 只能靠重启或快照替换；Resume 时补一次显式重入队（EnqueueIfActive 幂等）。
 func (m *CAQueueManager) requeueLifecycleStrandedJobs() {
 	if _, err := m.requeueStrandedJobs(`j.status='queued' OR j.status LIKE 'creating\_%' ESCAPE '\'`,
-		"节点生命周期切换后恢复排队", "CA queue resume"); err != nil {
+		JobMessage("cert.jobLifecycleResumeQueue"), "CA queue resume"); err != nil {
 		// Resume 无 task_runs 承载失败态：读失败必须至少留 error 级痕迹，
 		// 否则恢复窗口内的扫描失败完全静默（下次 Resume/30s 补扫重试）。
 		Logf("error", "CA queue resume: stranded job requeue failed: %v", err)
@@ -674,7 +675,7 @@ func (m *CAQueueManager) requeueLifecycleStrandedJobs() {
 // ——动作计数供 30s 补扫摘要，读失败上抛使补扫轮记失败终态（此前读失败只打
 // 应用日志，任务监控全绿而滞留任务永不重入队）。
 func (m *CAQueueManager) requeueStrandedQueuedJobs(gates ...func() error) (int, error) {
-	return m.requeueStrandedJobs(`j.status='queued'`, "周期巡检发现队列外滞留，重新排队", "CA queue periodic scan", gates...)
+	return m.requeueStrandedJobs(`j.status='queued'`, JobMessage("cert.jobStrandedRequeued"), "CA queue periodic scan", gates...)
 }
 
 // requeueStrandedJobs 是 Resume 与周期巡检共用的滞留任务重入队实现：按 whereClause
@@ -682,7 +683,7 @@ func (m *CAQueueManager) requeueStrandedQueuedJobs(gates ...func() error) (int, 
 // certJobRuleApplicable（孤儿交周期 sweep 禁用）守卫后，以归一化转换 +
 // EnqueueIfActive 重排队。周期巡检传入的 gate 在每个任务的实际写点前复核。
 // 返回本轮实际重入队的任务数。
-func (m *CAQueueManager) requeueStrandedJobs(whereClause, message, logPrefix string, gates ...func() error) (requeued int, err error) {
+func (m *CAQueueManager) requeueStrandedJobs(whereClause string, message CertJobMessage, logPrefix string, gates ...func() error) (requeued int, err error) {
 	if db.DB == nil {
 		return 0, nil
 	}
@@ -756,7 +757,7 @@ func (m *CAQueueManager) requeueStrandedJobs(whereClause, message, logPrefix str
 			if gateErr = runCertWaitingCAWriteGate(gates); gateErr != nil {
 				return job.id, false, gateErr
 			}
-			err := transitionJob(db.DB, job.id, []string{job.status}, "queued", map[string]any{"message": message})
+			err := transitionJob(db.DB, job.id, []string{job.status}, "queued", message.Fields())
 			if errors.Is(err, ErrJobTransitionConflict) {
 				return job.id, false, nil
 			}
@@ -1164,7 +1165,7 @@ func (m *CAQueueManager) resolveEnqueueProvider(providerID int, jobID int, ruleI
 			return models.CAProvider{}, fmt.Errorf("%w: %w", errCAProviderUnavailable, err)
 		}
 		// 准入前失败（尚未开始执行，零新材料产出）。
-		failJob(jobID, fmt.Sprintf("CA Provider 不可用: %v", err), false)
+		failJob(jobID, JobMessage("cert.jobCaProviderUnavailableDetail", err), false)
 		return models.CAProvider{}, fmt.Errorf("%w: %w", errCAProviderUnavailable, err)
 	}
 	Logf("info", "CA queue Enqueue job=%d providerID=%d resolved=%s (%s)", jobID, providerID, provider.Name, provider.Provider)
@@ -1524,7 +1525,7 @@ func (q *caQueue) tick() {
 			delete(q.active, item.jobID)
 		}
 		q.mu.Unlock()
-		message := fmt.Sprintf("CA Provider 不可用：配置已禁用或删除（ID %d）", providerID)
+		message := JobMessage("cert.jobCaProviderUnavailable", providerID)
 		q.manager.failPendingProviderUnavailable(pending, message)
 		return
 	}
@@ -1567,7 +1568,7 @@ func (q *caQueue) refreshProviderLocked() bool {
 			delete(q.active, item.jobID)
 		}
 		q.mu.Unlock()
-		message := fmt.Sprintf("CA Provider 不可用：配置已禁用或删除（ID %d）", providerID)
+		message := JobMessage("cert.jobCaProviderUnavailable", providerID)
 		q.manager.failPendingProviderUnavailable(pending, message)
 		return false
 	}
@@ -1582,7 +1583,7 @@ func (q *caQueue) refreshProviderLocked() bool {
 // 与旧尝试 failJob 必须在同一 m.mu 临界区内完成，并与 EnqueueIfActive 的
 // 「在途判定→状态迁移→入队」串行：若另一 provider（含退役队列/zombie）已经
 // 接管则跳过；若接管在复核后到达，则旧失败先落定，新尝试随后从 failed 重新入队。
-func (m *CAQueueManager) failPendingProviderUnavailable(items []queueItem, message string) {
+func (m *CAQueueManager) failPendingProviderUnavailable(items []queueItem, message CertJobMessage) {
 	// 锁纪律例外（有意违背「锁内禁 IO」纪律，勿按 EnqueueIfActive 先例顺手拆锁）：
 	// 判定（isJobActiveLocked/queuedJobStillExists 复核）与 failJob 落定必须在
 	// 同一临界区——拆锁后 decision→unlock 窗口内并发 EnqueueIfActive 可把同
@@ -1643,7 +1644,7 @@ func (q *caQueue) execute(execution queueExecution) {
 		if r := recover(); r != nil {
 			Logf("error", "CA queue panic for job %d: %v", item.jobID, r)
 			// panic 时执行体状态不可知——保留行状态判据兜底。
-			failJob(item.jobID, fmt.Sprintf("调度器异常: %v", r), true)
+			failJob(item.jobID, JobMessage("cert.jobSchedulerPanic", r), true)
 		}
 		q.mu.Lock()
 		q.running--
@@ -1690,7 +1691,7 @@ func (q *caQueue) handleExecutionCancellation(execution queueExecution) {
 	// q.ctx 分支 requeue，不进入这里。
 	if execution.ctx.Err() != nil {
 		// 取消前执行体可能已产出新材料——保留行状态判据兜底。
-		failJob(execution.item.jobID, "证书任务已取消", true)
+		failJob(execution.item.jobID, JobMessage("cert.jobCanceled"), true)
 	}
 }
 
@@ -1703,14 +1704,13 @@ func (q *caQueue) handleExecutionCancellation(execution queueExecution) {
 // 保持可部署态并立即重排部署（30s 补扫/Resume 同口径接管）；无材料的失败维持
 // failJob 语义。
 func handleExecutionTimeout(jobID int) {
-	const message = "执行超时：证书材料已落库，等待重新部署"
 	// 超时路径无法从执行体回传「是否产出新材料」——以行状态判据兜底
 	//（producedNewMaterial=true 保留既有保护：材料已落库后超时不得终态化，
 	// 否则新证书从全部自动恢复通道摘除）。
-	if deferDeploymentForMaterialBearingJob(jobID, "execution_timeout", message, true) {
+	if deferDeploymentForMaterialBearingJob(jobID, "execution_timeout", JobMessage("cert.jobTimeoutMaterialKept"), true) {
 		return
 	}
-	recordJobFailure(jobID, nonTerminalJobStatuses, "证书签发执行超时", "execution_timeout", 0)
+	recordJobFailure(jobID, nonTerminalJobStatuses, JobMessage("cert.jobIssuanceTimeout"), "execution_timeout", 0)
 }
 
 func (q *caQueue) stop() {
@@ -1763,7 +1763,7 @@ func requeueCanceledJob(jobID int) {
 		if JobLifecycle(liveStatus) == JobLifecycleDownloaded && hasMaterial {
 			// 窗口 + message + updated_at 同写由单源保证（PushCertJobDeploymentWindow）。
 			if _, err := PushCertJobDeploymentWindow(db.DB, jobID, CertJobDeploymentWindowPush{
-				Message:   "节点生命周期切换，等待恢复部署",
+				Message:   JobMessage("cert.jobLifecycleWaitRedeploy"),
 				Where:     "status=?",
 				WhereArgs: []any{liveStatus},
 			}); err != nil {
@@ -1779,7 +1779,7 @@ func requeueCanceledJob(jobID int) {
 	// 本函数随后读到终态行。原实现会把终态无条件拉回 'queued'：issued→整轮
 	// 重签（烧 CA 配额）、failed→终态不复活契约被绕过（导入/对账均以终态为
 	// 不可复活边界）。'disabled' 本就排除，'downloaded' 由上分支保留部署语义。
-	if err := transitionJob(db.DB, jobID, nonTerminalJobStatuses, "queued", map[string]any{"message": "节点生命周期切换，等待恢复签发"}); err != nil && !errors.Is(err, ErrJobTransitionConflict) {
+	if err := transitionJob(db.DB, jobID, nonTerminalJobStatuses, "queued", JobMessage("cert.jobLifecycleWaitReissue").Fields()); err != nil && !errors.Is(err, ErrJobTransitionConflict) {
 		Logf("error", "CA queue: failed to requeue canceled job %d: %v", jobID, err)
 	}
 }
@@ -1807,7 +1807,7 @@ func handleQueueExecutionError(jobID int, err error) {
 	// 产出新材料（材料落库后的失败全部以 certificateDeploymentError/角色错误
 	// 形态在上方拦截）——续签失败不得被「材料在身部署生命周期」判据当成部署
 	// 失败折回 issued，必须落 failed + 阶梯退避窗口。
-	failJob(jobID, fmt.Sprintf("CA 签发失败: %v", err), false)
+	failJob(jobID, JobMessage("cert.jobIssuanceFailed", err), false)
 }
 
 // jobExists returns true if a cert_jobs row with the given id still exists.
@@ -1905,7 +1905,7 @@ func ResolveCAProviderID(id int) (int, error) {
 //     message 追加上限说明；
 //   - 窗口写入成功即唤醒 cert-waiting-ca 补扫（failed+窗口到期重排的唯一
 //     周期属主；达上限不唤醒——没有待消费的窗口）。
-func recordJobFailure(jobID int, fromSet []string, message, errorCode string, retryAfter time.Duration) {
+func recordJobFailure(jobID int, fromSet []string, message CertJobMessage, errorCode string, retryAfter time.Duration) {
 	// 上限只读一次并复用：getCertRenewalAttempts 每次都点查 global_config（含
 	// 越界留痕分支），CA 故障时 N 个任务同轮失败会白读 2N 次并重复写降级告警。
 	// 该函数恒返回正数（无效值降级默认并留痕），故无需再判零。
@@ -1914,14 +1914,13 @@ func recordJobFailure(jobID int, fromSet []string, message, errorCode string, re
 	var window time.Duration
 	if attempts < maxAttempts {
 		window = computeBackoff(attempts, retryAfter)
-		message = truncateJobMessage(message)
+		message.text = truncateJobMessage(message.text)
 	} else {
-		// 上限说明先于截断保留（maxRenewalAttemptsMessage 内部按预算截断 base）：
-		// 「先追加后截断」在 base 过长时会把终态说明整段截掉。
+		// 上限说明先于截断保留（maxRenewalAttemptsMessage 内部以 base 母本为
+		// 槽位重组词条）：「先追加后截断」在 base 过长时会把终态说明整段截掉。
 		message = maxRenewalAttemptsMessage(message, maxAttempts)
 	}
 	fields := map[string]any{
-		"message":          message,
 		"renewal_attempts": attempts,
 		"last_error_code":  errorCode,
 	}
@@ -1933,6 +1932,7 @@ func recordJobFailure(jobID int, fromSet []string, message, errorCode string, re
 	} else {
 		fields["ca_available_after"] = nil
 	}
+	message.Apply(fields)
 	err := transitionJob(db.DB, jobID, fromSet, "failed", fields)
 	if err != nil {
 		if !errors.Is(err, ErrJobTransitionConflict) {
@@ -1955,7 +1955,7 @@ func recordJobFailure(jobID int, fromSet []string, message, errorCode string, re
 			auditDetail = []AuditPart{AuditJobPart(jobID), AuditResultPart("max_attempts")}
 		}
 	}
-	WriteCertJobLog(jobID, level, "failed", message)
+	WriteCertJobLog(jobID, level, "failed", message.Text())
 	// 审计动作必须是字面量（操作日志词汇表单源校验：动态表达式无法核白名单）。
 	switch errorCode {
 	case "429":
@@ -1978,25 +1978,31 @@ func (m *CAQueueManager) StartDispatchForTest(ctx context.Context) {
 // failJobRateLimited 把 CA 限流（429）按统一失败语义落 failed：退避窗口取
 // Retry-After（缺省回落自有阶梯，computeBackoff 内封顶 3h），last_error_code='429'。
 func failJobRateLimited(jobID int, retryAfter time.Duration) {
-	recordJobFailure(jobID, nonTerminalJobStatuses, "CA 频率限制，冷却到期后自动重签", "429", retryAfter)
+	recordJobFailure(jobID, nonTerminalJobStatuses, JobMessage("cert.jobRateLimitedCooldown"), "429", retryAfter)
 }
 
 // maxRenewalAttemptsMessage 在续签失败累计达到上限时追加终态说明，
 // 与 429 路径（failJobRateLimited → recordJobFailure）的「已达到最大重试
 // 次数」口径一致；幂等：已含标记的 message 不再重复追加。
-func maxRenewalAttemptsMessage(message string, maxAttempts int) string {
+func maxRenewalAttemptsMessage(message CertJobMessage, maxAttempts int) CertJobMessage {
 	const marker = "已达到最大重试次数"
-	if strings.Contains(message, marker) {
-		return truncateJobMessage(message)
+	if strings.Contains(message.Text(), marker) {
+		message.text = truncateJobMessage(message.text)
+		return message
 	}
-	return appendJobMessageNote(message, fmt.Sprintf("（%s %d，停止自动重试，可手动重试）", marker, maxAttempts))
+	// 上限说明完整保留：先按「总预算 - 模板余量」截 base（余量用同一模板以空
+	// base 渲染得到，避免手抄标点长度），再组词条——「先追加后截断」会把尾注
+	// 整段截掉，终态语义丢失。
+	note, _ := i18n.Text("cert.jobMaxRenewalAttempts", "", maxAttempts)
+	base := truncateJobMessageTo(message.Text(), maxJobMessageBytes-len(note))
+	return JobMessage("cert.jobMaxRenewalAttempts", base, maxAttempts)
 }
 
 // failJobTransition 是失败终态迁移的共享实现（起
 // failJobFromStatus 无调用方已删除）：统一经 recordJobFailure 落
 // failed——renewal_attempts+1、自有阶梯退避窗口（1h/2h/3h 封顶 3h）、
 // last_error_code/message/任务日志/审计；达上限窗口 NULL。
-func failJobTransition(jobID int, fromSet []string, message string) {
+func failJobTransition(jobID int, fromSet []string, message CertJobMessage) {
 	recordJobFailure(jobID, fromSet, message, "issuance_failed", 0)
 }
 
@@ -2013,8 +2019,9 @@ func failJobTransition(jobID int, fromSet []string, message string) {
 // 只有「本次执行确实产出新材料 ∧ 行处于部署生命周期 ∧ 材料在库」才降级为
 // 部署延迟——带旧材料的续签失败（本次执行零产出）必须落 failed，不得被
 // 当成部署失败折回 issued。
-func failJob(jobID int, message string, producedNewMaterial bool) {
-	if deferDeploymentForMaterialBearingJob(jobID, "deployment_deferred", "部署延迟："+message+"（证书材料已落库，等待重新部署）", producedNewMaterial) {
+func failJob(jobID int, message CertJobMessage, producedNewMaterial bool) {
+	if deferDeploymentForMaterialBearingJob(jobID, "deployment_deferred",
+		JobMessage("cert.jobDeploymentDeferred", message.Text()), producedNewMaterial) {
 		return
 	}
 	failJobTransition(jobID, nonTerminalJobStatuses, message)
@@ -2026,7 +2033,7 @@ func failJob(jobID int, message string, producedNewMaterial bool) {
 // 判据不符返回 false（维持失败语义，不因一次读故障把行留在非终态）。
 // producedNewMaterial 为 false 时直接返回 false：材料是历史/上一轮残留，
 // 失败行必须落 failed 终态（续签失败不是部署失败）。
-func deferDeploymentForMaterialBearingJob(jobID int, logCode, message string, producedNewMaterial bool) bool {
+func deferDeploymentForMaterialBearingJob(jobID int, logCode string, message CertJobMessage, producedNewMaterial bool) bool {
 	if !producedNewMaterial {
 		return false
 	}
@@ -2039,7 +2046,7 @@ func deferDeploymentForMaterialBearingJob(jobID int, logCode, message string, pr
 	}
 	// 消息截断在写库与写任务日志之前完成（单源 helper 内部也会截断，此处保持
 	// 任务日志与库内文案逐字节一致）。
-	message = truncateJobMessage(message)
+	message.text = truncateJobMessage(message.text)
 	// 窗口 + message + updated_at 同写由单源保证（PushCertJobDeploymentWindow）。
 	if _, err := PushCertJobDeploymentWindow(db.DB, jobID, CertJobDeploymentWindowPush{
 		Message:   message,
@@ -2050,7 +2057,7 @@ func deferDeploymentForMaterialBearingJob(jobID int, logCode, message string, pr
 		return false
 	}
 	// 与 deploymentFailed/failJob 同族：非终态收敛必须落 certjob-*.log 业务行。
-	WriteCertJobLog(jobID, "WARN", logCode, message)
+	WriteCertJobLog(jobID, "WARN", logCode, message.Text())
 	return true
 }
 

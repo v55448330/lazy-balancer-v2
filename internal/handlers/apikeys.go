@@ -27,7 +27,7 @@ import (
 
 // requireAPIKeyStepUp 装配 API Key 特权授予的 step-up 决策与响应（创建/更新
 // 两条路径共用单源）：开关读失败/状态查询失败一律 500 中断；已验证时回写
-// X-Mfa-Verified-Seconds-Ago 供前端提示，未验证返回 428 + MFA_STEP_UP_REQUIRED。
+// X-Mfa-Verified-Seconds-Ago 供前端提示，未验证返回 428 + 键 auth.mfaStepUpRequired。
 // 返回 true 表示已写响应，调用方必须立即 return。
 //
 // 判定单源：与 mfaStepUpGuard 共用 DecideMFAStepUp——OIDC 会话短路、只读
@@ -50,7 +50,7 @@ func requireAPIKeyStepUp(c *gin.Context) bool {
 		c.Header("X-Mfa-Verified-Seconds-Ago", strconv.FormatInt(decision.SecondsAgo, 10))
 		return false
 	}
-	c.JSON(http.StatusPreconditionRequired, gin.H{"code": 428, "message": "MFA_STEP_UP_REQUIRED", "detail": "此操作需要 MFA 验证"})
+	c.JSON(http.StatusPreconditionRequired, apimsg.Envelope(428, "auth.mfaStepUpRequired"))
 	return true
 }
 
@@ -167,7 +167,7 @@ func (h *Handlers) DeleteAPIKey(c *gin.Context) {
 func deleteAPIKey(c *gin.Context, scopedUserID int) {
 	// api_keys 在导入全量替代表清单内：窗口内写入会被静默覆盖或阻塞至
 	// busy_timeout——与节点写族同口径 409 fast-fail，先于参数解析。
-	if rejectWriteDuringImport(c, "执行 API 密钥写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressApiKeyWrite") {
 		return
 	}
 	id, err := strconv.Atoi(c.Param("id"))
@@ -185,7 +185,7 @@ func deleteAPIKey(c *gin.Context, scopedUserID int) {
 	// 刻意无 ctx 豁免：上方 name 查询与下方 DELETE 分离两语句、无事务包裹
 	//（与既有已披露的同族分离形态互引）——单行幂等删除，请求取消无
 	// 一致性收益；登记表=auth_oidc_write_ctx_guard_test.go 豁免表。
-	if err := db.DB.QueryRow("SELECT name FROM api_keys WHERE "+where, args...).Scan(&name); dbQueryNotFound(c, err, "API 密钥不存在", "deleteAPIKey query key") {
+	if err := db.DB.QueryRow("SELECT name FROM api_keys WHERE "+where, args...).Scan(&name); dbQueryNotFoundKey(c, err, "apikey.notFound", "deleteAPIKey query key") {
 		return
 	}
 	result, err := db.DB.Exec("DELETE FROM api_keys WHERE "+where, args...)
@@ -263,7 +263,7 @@ func createAPIKeyForUser(c *gin.Context, userID int) {
 		return
 	}
 	// 导入窗口 409，先于解析 body。
-	if rejectWriteDuringImport(c, "执行 API 密钥写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressApiKeyWrite") {
 		return
 	}
 	var req models.CreateAPIKeyRequest
@@ -401,9 +401,10 @@ func createAPIKeyForUser(c *gin.Context, userID int) {
 	notify.Publish(notify.Event{Type: notify.EvtAPIKeyCreated,
 		Fields: map[string]string{"1": c.GetString("username"), "2": req.Name}})
 	c.JSON(http.StatusCreated, models.APIResponse{Code: 0, Data: gin.H{
-		"id":      id,
-		"key":     apiKey,
-		"message": "完整密钥仅显示一次，请妥善保存。",
+		"id":          id,
+		"key":         apiKey,
+		"message":     apimsg.T("apikey.secretShownOnce"),
+		"message_key": "apikey.secretShownOnce",
 	}})
 }
 
@@ -446,7 +447,7 @@ func (h *Handlers) UpdateAPIKeyStatus(c *gin.Context) {
 
 func updateAPIKeyStatus(c *gin.Context, currentUserOnly bool) {
 	// 导入窗口 409，先于参数解析。
-	if rejectWriteDuringImport(c, "执行 API 密钥写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressApiKeyWrite") {
 		return
 	}
 	id, err := strconv.Atoi(c.Param("id"))
@@ -574,7 +575,7 @@ func updateAPIKeyStatus(c *gin.Context, currentUserOnly bool) {
 	var beforeMCPEnabled, beforeAPIEnabled, beforeReadOnly, beforeAPIReadOnly, beforeMCPReadOnly int
 	var beforeWhitelist string
 	var beforeExpires sql.NullTime
-	if err := tx.QueryRowContext(c.Request.Context(), query, args...).Scan(&name, &beforeEnabledRaw, &beforeMCPEnabled, &beforeAPIEnabled, &beforeReadOnly, &beforeAPIReadOnly, &beforeMCPReadOnly, &beforeWhitelist, &beforeExpires); dbQueryNotFound(c, err, "API 密钥不存在", "updateAPIKeyStatus query key") {
+	if err := tx.QueryRowContext(c.Request.Context(), query, args...).Scan(&name, &beforeEnabledRaw, &beforeMCPEnabled, &beforeAPIEnabled, &beforeReadOnly, &beforeAPIReadOnly, &beforeMCPReadOnly, &beforeWhitelist, &beforeExpires); dbQueryNotFoundKey(c, err, "apikey.notFound", "updateAPIKeyStatus query key") {
 		return
 	}
 	beforeEnabled := 0

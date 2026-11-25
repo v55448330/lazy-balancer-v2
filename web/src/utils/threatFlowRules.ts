@@ -2,6 +2,7 @@
 // 口径：攻击类型不区分，只按地域；中国精确到省；同一地区同一秒为一桶。
 import { FLOW_AGGREGATE_THRESHOLD, type FlowArcTier } from './threatTheme.ts'
 import { parseDbDateMs } from './timeZoneFormat.ts'
+import { tSafe } from '../i18n/tSafe.ts'
 
 // DB 墙钟 → epoch 的规范化/解析内核在 timeZoneFormat（与 date.ts 同源）；
 // 本函数只把「解析失败」映射为 NaN（大屏按无效时间丢弃该事件，不抛）。
@@ -212,7 +213,7 @@ function groupFlowEventsForPlan(
   for (const event of events) {
     const rawRegion = flowEventRegion(event)
     if (!rawRegion) continue
-    const region = collapseCountry ? (rawRegion.split('·')[0] || '未知') : rawRegion
+    const region = collapseCountry ? (rawRegion.split('·')[0] || tSafe('common.app.views.trigDetail.unknownRegion')) : rawRegion
     const at = typeof event.at === 'number' && Number.isFinite(event.at) && event.at > 0 ? event.at : now
     const bucket = Math.floor(at / bucketMs)
     const key = `${region}|${bucket}`

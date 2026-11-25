@@ -81,9 +81,10 @@ test('设计守卫：通知/密钥面表头左对齐（设计标准 bearer，禁
 test('设计守卫：通知面标准（描述类/分区竖条/弹框体高度/预览固定/多选去对号）', () => {
   const nc = code('src/views/notifications/NotificationCenter.vue')
   // 描述必须用标准类，禁自写 hint 覆写
-  assert.ok(!/tpl-lang-hint/.test(nc), '描述禁用自写 tpl-lang-hint（应 form-tip-inline）')
-  assert.match(nc, /class="form-tip-inline"/, '同行描述必须用 form-tip-inline')
-  assert.match(nc, /class="form-tip-line"/, '块级描述必须用 form-tip-line')
+  assert.ok(!/tpl-lang-hint/.test(nc), '描述禁用自写 tpl-lang-hint（应 FormNote 行内形态）')
+  // §26-5 修订：说明统一经 FormNote 渲染——行内右置为默认，长说明用 block
+  assert.match(nc, /<FormNote [^>]*:text=/, '同行描述必须用 FormNote（行内形态）')
+  assert.doesNotMatch(nc, /class="[^"]*form-tip-/, '旧 form-tip-* 说明类必须清零')
   // 分区标题彩色竖条：DialogSectionHeader
   assert.match(nc, /import DialogSectionHeader from '@\/components\/DialogSectionHeader\.vue'/, '分区标题必须用 DialogSectionHeader')
   assert.match(nc, /<DialogSectionHeader :title="tplEditorLabel" \/>/, '内容模板分区标题带竖条')

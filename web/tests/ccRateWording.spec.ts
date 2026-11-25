@@ -11,7 +11,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code } from './_helpers.ts'
+import { code, section } from './_helpers.ts'
 import { ccWindowBudget } from '../src/utils/securityStages.ts'
 
 const zhSec = code('src/locales/zh/security.ts')
@@ -41,9 +41,12 @@ test('向导表单：标签表达速率语义，后缀自明单位，窗口内�
   assert.match(enSec, /"ccRpsLabel": "Request rate threshold"/)
   assert.match(enSec, /"ccRpsExplain": "[^"]*\{total\}[^"]*"/)
   assert.match(enSec, /"ccRpsGuide": "/)
-  // 页面：说明行经 ccWindowBudget 给出 total，参考值独占一行块级描述
+  // 页面：说明经 ccWindowBudget 给出 total；两条长说明（窗口口径 + 取值参考）
+  // 同属 CC 分区的一条分区级说明块（§26-5 修订：控件下方成行说明废止）
   assert.match(policies, /human\.ccRpsExplain', \{[^}]*total: ccWindowBudget\(form\.cc_rps_limit, form\.cc_rps_window\)/)
-  assert.match(policies, /class="form-tip-line">\{\{ t\('app\.security\.policies\.human\.ccRpsGuide'\) \}\}<\/div>/)
+  const ccBlock = section(policies, 'human.ccSection', '</el-form-item>')
+  assert.match(ccBlock, /<FormNote block>/, 'CC 分区说明必须是分区级说明块')
+  assert.match(ccBlock, /<p>\{\{ t\('app\.security\.policies\.human\.ccRpsGuide'\) \}\}<\/p>/, '参考值引导必须在说明块内')
 })
 
 test('四处渲染点同口径：列表摘要 / 投影行 / 触发详情都给出 N×W', () => {

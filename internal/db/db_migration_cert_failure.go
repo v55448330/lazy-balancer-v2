@@ -35,12 +35,18 @@ func normalizeWaitingCAWrite() migrationWrite {
 // base 超限），BLOB substr 按字节但 modernc 的 CAST/length 对非法 UTF-8 尾部
 // 不做逐字节替换，边界判定不可靠（实测 v1.56.0）。裸 `message || note` 会让
 // 带外/旧备份的超长 message 绕过上限。
-func expiredCooldownMessageWrite() migrationWrite {
+func expiredCooldownMessageWrite(clearMessageKey bool) migrationWrite {
 	where := "status='failed' AND ca_available_after IS NOT NULL AND datetime(ca_available_after) <= datetime('now')" +
 		" AND (message IS NULL OR message NOT LIKE '%" + certCooldownExpiredNote + "%')"
 	baseBudget := strconv.Itoa(1024 - len(certCooldownExpiredNote))
+	clearKey := ""
+	if clearMessageKey {
+		// 追加说明后原文与 message_key 的模板不再对应：清空键让前端回落完整原文
+		// （历史行/直调迁移形态表可能还没有这两列，调用方按列存在性决定）。
+		clearKey = ", message_key=NULL, message_params=NULL"
+	}
 	write := "UPDATE cert_jobs SET message = CASE WHEN COALESCE(message,'')='' THEN '" + certCooldownExpiredNote + "'" +
-		" ELSE lb_trunc_utf8(message, " + baseBudget + ") || '" + certCooldownExpiredNote + "' END WHERE " + where
+		" ELSE lb_trunc_utf8(message, " + baseBudget + ") || '" + certCooldownExpiredNote + "' END" + clearKey + " WHERE " + where
 	return migrationWrite{table: "cert_jobs", where: where, write: write}
 }
 
@@ -121,7 +127,13 @@ func NormalizeWaitingCACertJobs() (int64, error) {
 // 零命中即跳过。失败上抛。
 func AnnotateExpiredCooldownMessages() (int64, error) {
 	ensureTruncUTF8UDF()
-	result, err := execMigrationWriteIfNeeded(expiredCooldownMessageWrite())
+	clearMessageKey := true
+	var keyColumns int
+	if err := DB.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('cert_jobs') WHERE name='message_key'`).Scan(&keyColumns); err == nil && keyColumns == 0 {
+		// 直调迁移的旧形态表（启动顺序保证生产库先经 ensureNewColumns 补列）。
+		clearMessageKey = false
+	}
+	result, err := execMigrationWriteIfNeeded(expiredCooldownMessageWrite(clearMessageKey))
 	if err != nil {
 		return 0, fmt.Errorf("failed to annotate expired ca cooldown messages: %w", err)
 	}

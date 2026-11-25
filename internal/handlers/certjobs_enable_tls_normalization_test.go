@@ -41,7 +41,7 @@ func TestRetryCertJob_textFormEnableTLSRuleRequeues(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s, want 200（TEXT '1' 规则守卫必须命中）", response.Code, response.Body.String())
 	}
-	if !strings.Contains(response.Body.String(), "Retry triggered") {
+	if !strings.Contains(response.Body.String(), `"message_key":"cert.retryTriggered"`) {
 		t.Fatalf("body=%s, want 重新入队语义", response.Body.String())
 	}
 }
@@ -70,7 +70,7 @@ func TestRetryCertJob_textFormEnableTLSReschedulesDeployment(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s, want 200", response.Code, response.Body.String())
 	}
-	if !strings.Contains(response.Body.String(), "Deployment retry triggered") {
+	if !strings.Contains(response.Body.String(), `"message_key":"cert.deploymentRetryTriggered"`) {
 		t.Fatalf("body=%s, want 部署重排语义（TEXT '1' 规则守卫必须命中）", response.Body.String())
 	}
 	var status, certPEM string

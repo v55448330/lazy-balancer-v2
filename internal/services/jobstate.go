@@ -166,20 +166,8 @@ func truncateJobMessage(message string) string {
 	return string(truncateValidUTF8Tail([]byte(message[:maxJobMessageBytes])))
 }
 
-// appendJobMessageNote 给任务消息追加终态/状态说明（上限说明、慢速重试说明
-// 等）：先截断 base 到「上限-说明长度」预算再追加，说明恒完整保留且整体不超
-// maxJobMessageBytes。此前各写点「先追加后截断」——base 过长时尾部说明被整段
-// 截掉（终态语义丢失，UI 看不出已停止自动重试/已转慢速重试）。
-func appendJobMessageNote(base, note string) string {
-	budget := maxJobMessageBytes - len(note)
-	if budget < 0 {
-		budget = 0
-	}
-	return truncateJobMessageTo(base, budget) + note
-}
-
 // truncateJobMessageTo 按指定字节预算截断并回退合法 UTF-8 边界
-// （truncateJobMessage 的预算参数化单源）。
+// （truncateJobMessage 的预算参数化单源；组合消息先按模板余量截 base 用）。
 func truncateJobMessageTo(message string, budget int) string {
 	if len(message) <= budget {
 		return message

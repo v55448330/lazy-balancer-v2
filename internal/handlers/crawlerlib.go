@@ -14,11 +14,14 @@ import (
 	"lazy-balancer-v2/internal/taskengine"
 )
 
-// crawlerLibInternalError 500 统一装配：固定中文文案回客户端，底层错误
+// crawlerLibErrLogTag 是爬虫地址库 5xx 的日志域标签（只进运行日志）。
+const crawlerLibErrLogTag = "爬虫地址库"
+
+// crawlerLibInternalError 500 统一装配：稳定键 + 中文母本回客户端，底层错误
 // （SQL 文本/表列名等内部结构）只进运行日志——crawler-lib 端点属 business
 // 组，任意登录用户可读，与认证域「固定文案 + 服务端留痕」同口径。
-func crawlerLibInternalError(message string, err error) models.APIResponse {
-	return internalError("爬虫地址库", message, err)
+func crawlerLibInternalError(key string, err error) models.APIResponse {
+	return internalErrorKeyed(crawlerLibErrLogTag, http.StatusInternalServerError, key, err)
 }
 
 // crawlerSourceDTO 爬虫源行（与 threatSourceDTO 同构字段，便于规则库卡片复用渲染）。
@@ -46,7 +49,7 @@ func (h *Handlers) GetCrawlerLib(c *gin.Context) {
 		entry_count, version, update_status, COALESCE(message,''), COALESCE(last_checked,''), COALESCE(next_update,'')
 		FROM security_crawler_sources ORDER BY id`)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, crawlerLibInternalError("读取爬虫源失败", err))
+		c.JSON(http.StatusInternalServerError, crawlerLibInternalError("security.crawlerSourceReadFailed", err))
 		return
 	}
 	defer rows.Close()
@@ -56,7 +59,7 @@ func (h *Handlers) GetCrawlerLib(c *gin.Context) {
 		var s crawlerSourceDTO
 		if err := rows.Scan(&s.ID, &s.Name, &s.DisplayName, &s.URL, &s.Format, &s.UpdateEnabled,
 			&s.EntryCount, &s.Version, &s.UpdateStatus, &s.Message, &s.LastChecked, &s.NextUpdate); err != nil {
-			c.JSON(http.StatusInternalServerError, crawlerLibInternalError("读取爬虫源失败", err))
+			c.JSON(http.StatusInternalServerError, crawlerLibInternalError("security.crawlerSourceReadFailed", err))
 			return
 		}
 		// 活动态只属执行进程：从节点不运行该任务，行内「更新中」是主端镜像
@@ -66,12 +69,12 @@ func (h *Handlers) GetCrawlerLib(c *gin.Context) {
 		total += s.EntryCount
 	}
 	if err := rows.Err(); err != nil {
-		c.JSON(http.StatusInternalServerError, crawlerLibInternalError("读取爬虫源失败", err))
+		c.JSON(http.StatusInternalServerError, crawlerLibInternalError("security.crawlerSourceReadFailed", err))
 		return
 	}
 	listIDs, err := loadSystemListIDs()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, crawlerLibInternalError("读取爬虫源失败", err))
+		c.JSON(http.StatusInternalServerError, crawlerLibInternalError("security.crawlerSourceReadFailed", err))
 		return
 	}
 	for i := range sources {
@@ -121,7 +124,7 @@ func (h *Handlers) UpdateCrawlerAutoUpdate(c *gin.Context) {
 	// 撞写锁 500，与 CRS/IP2Region/威胁库同口径 409 fast-fail（同一骨架，
 	// 门序先于 body 解析）。
 	autoUpdate, ok := h.libAutoUpdate(c, libAutoUpdateSpec{
-		ImportAction:   "修改爬虫地址库设置（配置导入进行中）",
+		ImportKey:      "backup.importInProgressUpdateCrawlerLibSettings",
 		InvalidMessage: "common.invalidRequest",
 	}, services.SetCrawlerAutoUpdate)
 	if !ok {
@@ -175,9 +178,10 @@ func (h *Handlers) UpdateCrawlerLibFlags(c *gin.Context) {
 	updateLibSourceFlags(c, libSourceFlagsSpec{
 		Table:         "security_crawler_sources",
 		Family:        "爬虫地址库",
+		ImportKey:     "backup.importInProgressUpdateCrawlerLibSettings",
 		NotFoundKey:   "security.crawlerSourceNotFound",
-		ReadErrMsg:    "读取爬虫源失败",
-		UpdateErrMsg:  "更新失败",
+		ReadErrKey:    "security.crawlerSourceReadFailed",
+		UpdateErrKey:  "security.libSourceUpdateFailed",
 		ArmFirstSlots: services.ArmCrawlerFirstSlots,
 		InternalError: crawlerLibInternalError,
 	})

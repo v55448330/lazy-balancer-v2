@@ -82,9 +82,9 @@
             <el-option :label="t('common.app.rules.paths.redirect301')" value="redirect" />
           </el-select>
           <!-- 三种响应形态说明均超 §26-5 同行阈值（en 158/168）→ 统一块级说明 -->
-          <div class="form-tip-line" v-if="isForwardResponseMode(rule)">{{ t('common.app.rules.paths.forwardHint') }}</div>
-          <div class="form-tip-line" v-else-if="rule.response_mode === 'static'">{{ t('common.app.rules.paths.staticReturnHint') }}</div>
-          <div class="form-tip-line" v-else>{{ t('common.app.rules.paths.redirect301Hint') }}</div>
+          <FormNote v-if="isForwardResponseMode(rule)" :text="t('common.app.rules.paths.forwardHint')" />
+          <FormNote v-else-if="rule.response_mode === 'static'" :text="t('common.app.rules.paths.staticReturnHint')" />
+          <FormNote v-else :text="t('common.app.rules.paths.redirect301Hint')" />
         </div>
 
         <!-- 直接返回字段行 -->
@@ -127,7 +127,7 @@
           <span class="custom-upstream-title">{{ t('common.app.rules.paths.useCustomUpstream') }}</span>
           <el-switch :model-value="rule.upstreams !== null" @change="toggleCustomUpstreams(rule, $event)" />
           <!-- 关闭态说明 en 55 字符，超 §26-5 同行阈值 → 块级 -->
-          <div class="form-tip-line">{{ t('common.app.rules.paths.customUpstreamOffHint') }}</div>
+          <FormNote :text="t('common.app.rules.paths.customUpstreamOffHint')" />
         </div>
 
         <div v-if="rule.upstreams !== null" class="custom-upstream-editor dialog-panel">
@@ -177,6 +177,7 @@
 import { computed, onMounted } from 'vue'
 import { ArrowDown, ArrowUp, Delete, Plus } from '@element-plus/icons-vue'
 import FieldHelpIcon from '@/components/common/FieldHelpIcon.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import type { PathRule, PathRuleUpstream } from '@/types'
 import { MAX_UPSTREAM_ROWS, normalizeWeights, redistributeWeight } from '@/utils/upstreamWeights'

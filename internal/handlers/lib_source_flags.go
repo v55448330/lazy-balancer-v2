@@ -23,13 +23,18 @@ import (
 // libSourceFlagsSpec 两个源开关端点的差异面。
 // Table 只接受包内常量（不拼用户输入），因此可直接内联进 SQL。
 type libSourceFlagsSpec struct {
-	Table         string
-	Family        string
-	NotFoundKey   string
-	ReadErrMsg    string
-	UpdateErrMsg  string
+	Table string
+	// Family 是内容层的家族名（审计对象/通知正文用，中文母本）。
+	Family string
+	// ImportKey 是导入窗口 409 的词条键（响应正文，按动作各一键）。
+	ImportKey    string
+	NotFoundKey  string
+	ReadErrKey   string
+	UpdateErrKey string
 	ArmFirstSlots func()
-	InternalError func(message string, err error) models.APIResponse
+	// InternalError 以「词条键 + 底层错误」装配 5xx：键进 message_key（前端按
+	// 界面语言渲染）、母本进 message；底层错误只进日志。
+	InternalError func(key string, err error) models.APIResponse
 }
 
 // requireLibSourceFlagRowUpdated 把 0 行更新判为源已消失（404），其余
@@ -37,7 +42,7 @@ type libSourceFlagsSpec struct {
 func requireLibSourceFlagRowUpdated(result sql.Result, c *gin.Context, spec libSourceFlagsSpec) bool {
 	affected, err := result.RowsAffected()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, spec.InternalError(spec.UpdateErrMsg, err))
+		c.JSON(http.StatusInternalServerError, spec.InternalError(spec.UpdateErrKey, err))
 		return false
 	}
 	if affected == 0 {
@@ -57,7 +62,7 @@ func requireLibSourceFlagRowUpdated(result sql.Result, c *gin.Context, spec libS
 func updateLibSourceFlags(c *gin.Context, spec libSourceFlagsSpec) {
 	// 源表在导入全量替代表清单内：窗口内写会被静默覆盖或撞写锁 500——
 	// 与相邻库端点同口径 409 fast-fail，先于 body 解析。
-	if rejectWriteDuringImport(c, fmt.Sprintf("修改%s设置（配置导入进行中）", spec.Family)) {
+	if rejectWriteDuringImport(c, spec.ImportKey) {
 		return
 	}
 	if !guardConfiguredJSONBody(c) {
@@ -86,7 +91,7 @@ func updateLibSourceFlags(c *gin.Context, spec libSourceFlagsSpec) {
 	var wasEnabled int
 	tx, err := db.DB.BeginTx(c.Request.Context(), nil)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, spec.InternalError(spec.ReadErrMsg, err))
+		c.JSON(http.StatusInternalServerError, spec.InternalError(spec.ReadErrKey, err))
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
@@ -97,7 +102,7 @@ func updateLibSourceFlags(c *gin.Context, spec libSourceFlagsSpec) {
 		if errors.Is(err, sql.ErrNoRows) {
 			c.JSON(http.StatusNotFound, apimsg.Envelope(http.StatusNotFound, spec.NotFoundKey))
 		} else {
-			c.JSON(http.StatusInternalServerError, spec.InternalError(spec.ReadErrMsg, err))
+			c.JSON(http.StatusInternalServerError, spec.InternalError(spec.ReadErrKey, err))
 		}
 		return
 	}
@@ -111,7 +116,7 @@ func updateLibSourceFlags(c *gin.Context, spec libSourceFlagsSpec) {
 		}
 		result, err := tx.Exec(query, id)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, spec.InternalError(spec.UpdateErrMsg, err))
+			c.JSON(http.StatusInternalServerError, spec.InternalError(spec.UpdateErrKey, err))
 			return
 		}
 		if !requireLibSourceFlagRowUpdated(result, c, spec) {
@@ -124,7 +129,7 @@ func updateLibSourceFlags(c *gin.Context, spec libSourceFlagsSpec) {
 		// 陈旧）。
 		result, err := tx.Exec(fmt.Sprintf(`UPDATE %s SET update_enabled=0, update_status='idle', message='已关闭自动更新', next_update=NULL, consecutive_failures=0, updated_at=datetime('now') WHERE id=?`, spec.Table), id)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, spec.InternalError(spec.UpdateErrMsg, err))
+			c.JSON(http.StatusInternalServerError, spec.InternalError(spec.UpdateErrKey, err))
 			return
 		}
 		if !requireLibSourceFlagRowUpdated(result, c, spec) {
@@ -134,7 +139,7 @@ func updateLibSourceFlags(c *gin.Context, spec libSourceFlagsSpec) {
 	if err := tx.Commit(); err != nil {
 		// Commit 失败 Tx 已 done，defer Rollback 不触达 driver——池级补发。
 		rollbackLeakedTx()
-		c.JSON(http.StatusInternalServerError, spec.InternalError(spec.UpdateErrMsg, err))
+		c.JSON(http.StatusInternalServerError, spec.InternalError(spec.UpdateErrKey, err))
 		return
 	}
 	// 单源启用即武装首槽——总闸已开且无任何启用源持 next_update 时，仅改开关

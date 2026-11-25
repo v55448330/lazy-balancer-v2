@@ -149,7 +149,7 @@
     </el-card>
     <!-- 混合策略更新迁移预演：确认前展示将创建的子策略/重映射范围/上限风险
          （两个分区标题 + 面板列表 → §26-1 分栏表单 760 档；顶边全局 6vh） -->
-    <el-dialog v-model="migrateVisible" class="dialog-body-inset" width="min(760px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!migrateSaving" :show-close="!migrateSaving">
+    <el-dialog v-model="migrateVisible" class="dialog-body-inset dlg-form" width="min(760px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!migrateSaving" :show-close="!migrateSaving">
       <template #header>
         <DialogHeader :icon="WarningFilled" :title="t('app.security.policies.migrate.title')"
           :subtitle="t('app.security.policies.migrate.subtitle', { name: migratePolicy?.name })" />
@@ -191,7 +191,7 @@
     </el-dialog>
 
     <!-- 混合策略只读查看：按阶段分组展示全部内容，零可编辑字段，底部唯一操作=更新迁移 -->
-    <el-dialog v-model="viewPolicyVisible" class="dialog-body-inset" width="min(760px, 94vw)">
+    <el-dialog v-model="viewPolicyVisible" class="dialog-body-inset dlg-form" width="min(760px, 94vw)">
       <template #header>
         <DialogHeader :icon="Lock" :title="viewPolicyDetail?.name || viewPolicyRow?.name || ''"
           :subtitle="t('app.security.policies.view.subtitle')" />
@@ -227,7 +227,7 @@
       </template>
     </el-dialog>
     <!-- 策略向导：步骤条 + 分阶段表单（复合编辑 → 960 档；顶边全局 6vh） -->
-    <el-dialog v-model="dialogVisible" class="dialog-body-inset policy-wizard-dialog" width="min(960px, 94vw)" :close-on-click-modal="false" :before-close="beforeWizardClose" @close="resetWizard">
+    <el-dialog v-model="dialogVisible" class="dialog-body-inset policy-wizard-dialog dlg-form" width="min(960px, 94vw)" :close-on-click-modal="false" :before-close="beforeWizardClose" @close="resetWizard">
       <template #header>
         <DialogHeader :icon="Lock" :title="editingId ? (isReadOnly ? t('app.security.policies.editor.titleView') : t('app.security.policies.editor.titleEdit')) : t('app.security.policies.editor.titleCreate')"
           :subtitle="EDITOR_SUBTITLES[editorPolicyType]" tone="primary" />
@@ -245,7 +245,7 @@
       <div class="wizard-content">
         <!-- Step 0: 基础信息 -->
         <div v-show="currentStep === WIZARD_STEP.BASIC" class="step-content">
-          <el-form :model="form" :label-width="$flw('144px')" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <!-- 策略类型：新建时选择（决定步骤条与表单裁剪）；编辑时固定展示。
                  与 el-form-item label 完全同构（用户裁定）；radio 不用 el-radio-group
                  包组——组容器 DIV 会被 EP 注册为表单输入 id 触发 Firefox label-for 告警，
@@ -273,7 +273,7 @@
             </el-form-item>
             <el-form-item :label="t('app.security.policies.editor.enabledLabel')">
               <el-switch v-model="form.enabled" />
-              <div class="form-tip-line">{{ t('app.security.policies.editor.enabledTip') }}</div>
+              <FormNote :text="t('app.security.policies.editor.enabledTip')" />
             </el-form-item>
           </el-form>
         </div>
@@ -286,13 +286,19 @@
               <span v-else class="stage-projection-empty">{{ t('app.security.policies.bind.appliesTo', { n: boundRules.length }) }}</span>
             </div>
           </div>
-          <el-form :model="form" :label-width="$flw('144px')" :disabled="formFrozen">
+          <!-- 本分区唯一说明块：信任名单语义（多句）+ 引用冲突警示 + 检测态口径。
+               名单/引用下拉都占满行宽，说明无法行内右置。 -->
+          <FormNote block>
+            <p>{{ t('app.security.policies.stage0.trustTip') }}</p>
+            <p v-if="showWhitelistRefHint" class="port-warning">{{ whitelistRefHint }}</p>
+            <p>{{ form.trust_detection ? t('app.security.policies.stage0.detectOn') : t('app.security.policies.stage0.detectOff') }}</p>
+          </FormNote>
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.stage0.trustIpLabel')">
               <div class="acl-inline-row">
                 <el-select v-model="ipWhitelist" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.common.ipEntryPlaceholder')" class="acl-inline-select" />
                 <el-button v-if="!isReadOnly" link type="primary" class="acl-extract-btn" :disabled="ipWhitelist.length === 0" @click="openExtractDialog('trust')">{{ t('app.security.policies.common.extractAsList') }}</el-button>
               </div>
-              <div class="form-tip-line">{{ t('app.security.policies.stage0.trustTip') }}</div>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.common.refListLabel')">
               <el-select v-model="ipWhitelistRefs" multiple filterable :placeholder="t('app.security.policies.common.refListPlaceholder')" style="width: 100%">
@@ -301,12 +307,11 @@
                   <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: l.name, count: l.entry_count })" :value="l.id" />
                 </el-option-group>
               </el-select>
-              <div v-if="showWhitelistRefHint" class="form-tip-line">{{ whitelistRefHint }}</div>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.stage0.keepDetectLabel')">
               <el-switch v-model="form.trust_detection" />
-              <div class="form-tip-line">{{ form.trust_detection ? t('app.security.policies.stage0.detectOn') : t('app.security.policies.stage0.detectOff') }}</div>
             </el-form-item>
+
             <!-- 信任名单区地址级冲突实时警告（本区条目：信任 IP × 他策略黑名单）：
                  el-form 直接子级（2026-10-03 模板归一），缩进由
                  提示条在表单项内自然对齐控件列（EP label-width 布局，零 CSS 覆盖） -->
@@ -327,7 +332,19 @@
               <span v-else class="stage-projection-empty">{{ t('app.security.policies.bind.appliesTo', { n: boundRules.length }) }}</span>
             </div>
           </div>
-          <el-form :model="form" :label-width="$flw('144px')" :disabled="formFrozen">
+          <!-- 本分区唯一说明块：模式四态 / 阈值计分 / CRS 留空语义 / 排除与自定义规则
+               都是枚举式长说明，收敛到分区标题下一条，不再逐字段各挂一条。 -->
+          <FormNote block>
+            <p>{{ t('app.security.policies.waf.offTip') }}</p>
+            <p>{{ t('app.security.policies.waf.customTip') }}</p>
+            <p>{{ t('app.security.policies.waf.thresholdTip') }}</p>
+            <p>{{ t('app.security.policies.waf.thresholdTip2') }}</p>
+            <p>{{ t('app.security.policies.waf.crsTip') }}</p>
+            <p>{{ t('app.security.policies.waf.crsTip2') }}</p>
+            <p>{{ t('app.security.policies.waf.exclusionTableTip') }}</p>
+            <p>{{ t('app.security.policies.waf.customRulesTip') }}<AccessibleLink type="primary" @click="goToCustomRulesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></p>
+          </FormNote>
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <!-- 原生表单行（2026-10-11 用户裁定：对齐统一走 el-form-item；Firefox
                  label-for 控制台告警为 EP 上游已知形态，非用户可见） -->
             <el-form-item :label="t('app.security.policies.waf.modeLabel')" for="radio-waf--10">
@@ -340,13 +357,11 @@
                 <el-radio value="detection">{{ t('app.security.policies.waf.modeDetection') }}</el-radio>
                 <el-radio value="blocking">{{ t('app.security.policies.waf.modeBlocking') }}</el-radio>
               </el-radio-group>
-              <div class="form-tip-line">{{ t('app.security.policies.waf.offTip') }}</div>
-              <div class="form-tip-line">{{ t('app.security.policies.waf.customTip') }}</div>
+              <FormNote v-if="form.mode === 'off'" :text="t('app.security.policies.waf.offHint')" tone="warning" />
+              <FormNote v-else-if="form.mode === 'custom_only'" :text="t('app.security.policies.waf.customOnlyHint')" tone="warning" />
             </el-form-item>
-            <div v-if="form.mode === 'off'" class="waf-off-hint">{{ t('app.security.policies.waf.offHint') }}</div>
-            <div v-else-if="form.mode === 'custom_only'" class="waf-off-hint">{{ t('app.security.policies.waf.customOnlyHint') }}</div>
             <el-form-item :label="t('app.security.policies.waf.thresholdLabel')">
-              <el-select v-model="form.anomaly_threshold" :disabled="crsFieldsOff || isReadOnly" style="width: 140px">
+              <el-select v-model="form.anomaly_threshold" :disabled="crsFieldsOff || isReadOnly" style="width: var(--form-control-w-mid)">
                 <el-option v-if="[1, 3].includes(form.anomaly_threshold)" :value="1" :label="t('app.security.policies.waf.thStrict', { n: 1 })" disabled />
                 <el-option v-if="form.anomaly_threshold === 3" :value="3" :label="t('app.security.policies.waf.thStrict', { n: 3 })" disabled />
                 <el-option :value="5" :label="t('app.security.policies.waf.thStandard', { n: 5 })" />
@@ -354,8 +369,6 @@
                 <el-option :value="15" :label="t('app.security.policies.waf.thVeryLoose', { n: 15 })" />
                 <el-option :value="20" :label="t('app.security.policies.waf.thUltraLoose', { n: 20 })" />
               </el-select>
-              <div class="form-tip-line">{{ t('app.security.policies.waf.thresholdTip') }}</div>
-              <div class="form-tip-line">{{ t('app.security.policies.waf.thresholdTip2') }}</div>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.waf.crsGroupsLabel')">
               <!-- 懒加载级联多选：一级规则组节点（剔 01/49/59），展开组时才生成该组
@@ -401,8 +414,6 @@
                   @close="removeCrsGroupValue(opt.value)"
                 >{{ opt.label }}</el-tag>
               </div>
-              <div class="form-tip-line">{{ t('app.security.policies.waf.crsTip') }}</div>
-              <div class="form-tip-line">{{ t('app.security.policies.waf.crsTip2') }}</div>
             </el-form-item>
             <!-- 跨策略 CRS 规则组重复实时警告（随当前选择重算）：el-form 直接子级
                  提示条在表单项内自然对齐控件列（EP label-width 布局，零 CSS 覆盖） -->
@@ -412,11 +423,11 @@
             </el-form-item>
             <el-form-item :label="t('app.security.policies.waf.checkResponseBody')">
               <el-switch v-model="form.waf_check_response" :disabled="crsFieldsOff || isReadOnly" />
-              <div class="form-tip-line">{{ t('app.security.policies.waf.checkResponseBodyTip') }}</div>
+              <FormNote :text="t('app.security.policies.waf.checkResponseBodyTip')" />
             </el-form-item>
             <el-form-item :label="t('app.security.policies.waf.logRequestBody')">
               <el-switch v-model="form.log_request_body" :disabled="isReadOnly || form.mode === 'off'" />
-              <div class="form-tip-line">{{ t('app.security.policies.waf.logRequestBodyTip') }}</div>
+              <FormNote :text="t('app.security.policies.waf.logRequestBodyTip')" />
               <!-- 警示条挂在带标签表单项内（EP 无标签项内容从行首渲染，会贴弹框左缘
                    且比控件列宽 ~100px——2026-11-03 用户验收反馈）；撑满走 form-item-note-bar，
                    盒模型样式主体走全局 info-note-bar 规范（padding 8px 12px），零局部覆写 -->
@@ -565,7 +576,7 @@
                   <el-button size="small" type="primary" plain :disabled="crsFieldsOff || isReadOnly || crsExcludedRows.length >= CRS_EXCLUDED_MAX_ROWS" @click="addExcludedRule">{{ t('app.security.policies.waf.addExclusion') }}</el-button>
                   <el-tag size="small" type="info" effect="plain" class="exclusion-count">{{ crsExcludedRows.length }}/{{ CRS_EXCLUDED_MAX_ROWS }}</el-tag>
                 </div>
-                <div class="form-tip-line">{{ t('app.security.policies.waf.exclusionTableTip') }}</div>
+
               </template>
             
               </div></el-form-item>
@@ -575,7 +586,6 @@
               <el-select v-model="selectedCustomRules" :disabled="form.mode === 'off'" multiple filterable :placeholder="t('app.security.policies.waf.customRulesPlaceholder')" style="width: 100%">
                 <el-option v-for="rule in allCustomRules" :key="rule.id" :label="rule.name" :value="rule.id" />
               </el-select>
-              <div class="form-tip-line">{{ t('app.security.policies.waf.customRulesTip') }}<AccessibleLink type="primary" @click="goToCustomRulesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></div>
             </el-form-item>
           </el-form>
         </div>
@@ -589,7 +599,13 @@
             </div>
           </div>
           <DialogSectionHeader :title="t('app.security.policies.acl.divider')" />
-          <el-form :model="form" :label-width="$flw('144px')" :disabled="formFrozen">
+          <!-- 本分区唯一说明块：内联名单语义 + 引用冲突警示 + 引用合并口径（长控件） -->
+          <FormNote block>
+            <p>{{ aclListTip }}</p>
+            <p v-if="showAclRefHint" class="port-warning">{{ aclRefHint }}</p>
+            <p>{{ t('app.security.policies.acl.refTip') }}</p>
+          </FormNote>
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
               <el-switch v-model="form.ip_acl_enabled" />
             </el-form-item>
@@ -608,7 +624,6 @@
                   <el-select v-model="ipACLList" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.common.ipEntryPlaceholder')" class="acl-inline-select" />
                   <el-button v-if="!isReadOnly" link type="primary" class="acl-extract-btn" :disabled="ipACLList.length === 0" @click="openExtractDialog('acl')">{{ t('app.security.policies.common.extractAsList') }}</el-button>
                 </div>
-                <div class="form-tip-line">{{ aclListTip }}</div>
               </el-form-item>
               <el-form-item :label="t('app.security.policies.common.refListLabel')">
                 <el-select v-model="ipACLListRefs" multiple filterable :placeholder="t('app.security.policies.common.refListPlaceholder')" style="width: 100%">
@@ -619,8 +634,6 @@
                   <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: l.name, count: l.entry_count })" :value="l.id" />
                 </el-option-group>
                 </el-select>
-                <div v-if="showAclRefHint" class="form-tip-line">{{ aclRefHint }}</div>
-                <div class="form-tip-line">{{ t('app.security.policies.acl.refTip') }}</div>
               </el-form-item>
               <!-- 访问控制区地址级冲突实时警告（本区条目：ACL 列表 + 黑名单）：
                    el-form 直接子级（2026-10-03 模板归一），缩进由
@@ -630,7 +643,18 @@
             </template>
           </el-form>
           <DialogSectionHeader :title="t('app.security.policies.geo.divider')" />
-          <el-form :model="form" :label-width="$flw('144px')" :disabled="formFrozen">
+          <!-- 本分区唯一说明块：区域解析口径 + 加载失败重试 + 爬虫验证规则（多句）
+               + 「空选=全豁免」显性警示（后端空集语义） -->
+          <FormNote block>
+            <p>{{ t('app.security.policies.geo.regionTip') }}</p>
+            <p v-if="regionsError">
+              {{ t('app.security.policies.geo.loadFailed') }}
+              <AccessibleLink type="primary" size="small" @click="fetchRegions">{{ t('app.security.policies.common.retry') }}</AccessibleLink>
+            </p>
+            <p>{{ t('app.security.policies.geo.crawlerTip') }}</p>
+            <p v-if="form.geoip_crawler_engines.length === 0" class="port-warning">{{ t('app.security.policies.geo.crawlerNoneWarn') }}</p>
+          </FormNote>
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
               <!-- 开关即生效状态：关闭提交 geoip_mode='off'（后端零发射），名单
                    保留不清单（重开即复用）；从 off 重开时控制模式回落 deny。 -->
@@ -664,12 +688,6 @@
                   :placeholder="t('app.security.policies.geo.regionPlaceholder')"
                   style="width: 100%"
                 />
-                <div class="form-tip-line">{{ t('app.security.policies.geo.regionTip') }}</div>
-                <!-- 加载失败显性化+重试；已保存的地域值保留不清空-->
-                <div v-if="regionsError" class="form-tip-line">
-                  <el-text type="danger" size="small">{{ t('app.security.policies.geo.loadFailed') }}</el-text>
-                  <AccessibleLink type="primary" size="small" @click="fetchRegions">{{ t('app.security.policies.common.retry') }}</AccessibleLink>
-                </div>
               </el-form-item>
               <!-- v2.3.8 爬虫豁免（方案 B）：已验证搜索引擎/AI 爬虫跳过地域拦截。
                    验证=UA+PTR 双跳（360=官方 IP 段），伪装 UA 独立记「爬虫伪装」事件。 -->
@@ -679,12 +697,6 @@
                   <el-checkbox-group v-model="form.geoip_crawler_engines" style="margin-left: 12px">
                     <el-checkbox v-for="e in crawlerEngineOptions" :key="e.id" :value="e.id">{{ e.name }}</el-checkbox>
                   </el-checkbox-group>
-                  <div class="form-tip-line">{{ t('app.security.policies.geo.crawlerTip') }}</div>
-                  <!-- 空选=全部引擎（后端空集语义），必须显性说明——否则
-                       用户以为「全不选=不豁免」，实际是全豁免 -->
-                  <div v-if="form.geoip_crawler_engines.length === 0" class="form-tip-line">
-                    <el-text type="warning" size="small">{{ t('app.security.policies.geo.crawlerNoneWarn') }}</el-text>
-                  </div>
                 </template>
               </el-form-item>
             </template>
@@ -698,7 +710,7 @@
               <span class="stage-projection-empty">{{ boundRules.length > 0 ? t('app.security.policies.bind.appliesTo', { n: boundRules.length }) : t('app.security.policies.bind.none') }}</span>
             </div>
           </div>
-          <el-form :model="form" :label-width="$flw('144px')" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <!-- 何时介入（三档单选，消灭「智能触发 vs CC检测开关」重复）：
                  none=off / always=force（恒挑战）/ anomaly=auto+检测开（阈值触发）。 -->
             <el-form-item :label="t('app.security.policies.human.whenLabel')">
@@ -713,24 +725,27 @@
               <!-- 异常阈值：仅「仅异常流量」展开（always=force 恒挑战，阈值不参与）。 -->
               <template v-if="ccIntervention === 'anomaly'">
                 <DialogSectionHeader :title="t('app.security.policies.human.ccSection')" />
+                <!-- 本分区唯一说明块：窗口计数口径（多句）+ 阈值取值参考 -->
+                <FormNote block>
+                  <p>{{ t('app.security.policies.human.ccRpsExplain', { n: form.cc_rps_limit, sec: form.cc_rps_window, total: ccWindowBudget(form.cc_rps_limit, form.cc_rps_window) }) }}</p>
+                  <p>{{ t('app.security.policies.human.ccRpsGuide') }}</p>
+                </FormNote>
                 <div class="info-note-bar cc-step-note"><span class="info-note-desc">{{ t('app.security.policies.human.ccEvalTip') }}</span></div>
                 <el-form-item :label="t('app.security.policies.human.ccRpsLabel')">
-                  <el-input-number v-model="form.cc_rps_limit" :min="1" :max="100000" controls-position="right" style="width: 120px" />
-                  <span class="form-tip-inline">{{ t('app.security.policies.human.ccRpsPer') }}</span>
-                  <el-input-number v-model="form.cc_rps_window" :min="1" :max="3600" controls-position="right" style="width: 100px; margin-left: 6px" />
-                  <span class="form-tip-inline">{{ t('app.security.policies.human.ccRpsSec') }}</span>
+                  <el-input-number v-model="form.cc_rps_limit" :min="1" :max="100000" controls-position="right" style="width: var(--form-control-w-short)" />
+                  <FormNote :text="t('app.security.policies.human.ccRpsPer')" />
+                  <el-input-number v-model="form.cc_rps_window" :min="1" :max="3600" controls-position="right" style="width: var(--form-control-w-short); margin-left: var(--form-note-gap)" />
+                  <FormNote :text="t('app.security.policies.human.ccRpsSec')" />
                 </el-form-item>
-                <div class="form-tip-line">{{ t('app.security.policies.human.ccRpsExplain', { n: form.cc_rps_limit, sec: form.cc_rps_window, total: ccWindowBudget(form.cc_rps_limit, form.cc_rps_window) }) }}</div>
-                <div class="form-tip-line">{{ t('app.security.policies.human.ccRpsGuide') }}</div>
                 <el-form-item :label="t('app.security.policies.human.cc4xxLabel')">
-                  <el-input-number v-model="form.cc_4xx_ratio" :min="0" :max="100" controls-position="right" style="width: 110px" />
-                  <span class="form-tip-inline">%</span>
-                  <div class="form-tip-line">{{ t('app.security.policies.human.cc4xxTip') }}</div>
+                  <el-input-number v-model="form.cc_4xx_ratio" :min="0" :max="100" controls-position="right" style="width: var(--form-control-w-short)" />
+                  <FormNote text="%" />
+                  <FormNote :text="t('app.security.policies.human.cc4xxTip')" />
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.ccSessionLabel')">
                   <el-switch v-model="form.cc_session_anomaly" />
-                  <el-input-number v-if="form.cc_session_anomaly" v-model="form.cc_session_ua_threshold" :min="1" :max="100" controls-position="right" style="width: 100px; margin-left: 10px" />
-                  <div v-if="form.cc_session_anomaly" class="form-tip-line">{{ t('app.security.policies.human.ccSessionTip') }}</div>
+                  <el-input-number v-if="form.cc_session_anomaly" v-model="form.cc_session_ua_threshold" :min="1" :max="100" controls-position="right" style="width: var(--form-control-w-short); margin-left: var(--form-note-gap)" />
+                  <FormNote v-if="form.cc_session_anomaly" :text="t('app.security.policies.human.ccSessionTip')" />
                 </el-form-item>
               </template>
               <DialogSectionHeader :title="t('app.security.policies.human.actionSection')" />
@@ -754,14 +769,14 @@
                   </el-radio-group>
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.ttlLabel')">
-                  <el-input-number v-model="form.human_verify_ttl" :min="1" :max="1440" controls-position="right" style="width: 120px" />
-                  <div class="form-tip-line">{{ t('app.security.policies.human.ttlTip') }}</div>
+                  <el-input-number v-model="form.human_verify_ttl" :min="1" :max="1440" controls-position="right" style="width: var(--form-control-w-short)" />
+                  <FormNote :text="t('app.security.policies.human.ttlTip')" />
                 </el-form-item>
               </template>
               <!-- queue 子参数：等待秒数。 -->
               <el-form-item v-if="ccEffectiveActionValue === 'queue'" :label="t('app.security.policies.human.ccQueueWaitLabel')">
-                <el-input-number v-model="form.cc_queue_wait_sec" :min="0" :max="300" controls-position="right" style="width: 120px" />
-                <div class="form-tip-line">{{ t('app.security.policies.human.ccQueueWaitTip', { sec: form.cc_rps_window }) }}</div>
+                <el-input-number v-model="form.cc_queue_wait_sec" :min="0" :max="300" controls-position="right" style="width: var(--form-control-w-short)" />
+                <FormNote :text="t('app.security.policies.human.ccQueueWaitTip', { sec: form.cc_rps_window })" />
               </el-form-item>
               <el-form-item :label="t('app.security.policies.human.exemptPathsLabel')">
                 <el-select v-model="form.human_exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.human.exemptPathsTip')" style="width: 100%" />
@@ -776,7 +791,7 @@
 
         <!-- Step 4: 关联规则 -->
         <div v-show="currentStep === WIZARD_STEP.BINDINGS" class="step-content">
-          <el-form :model="form" :label-width="$flw('144px')" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.bind.boundLabel')">
               <div class="rule-bind-field">
                 <div class="rule-picker-trigger" role="button" tabindex="0" :class="{ 'is-locked': isReadOnly }" @click="!isReadOnly && openRulePicker()" @keydown.enter.prevent="activateOnce($event, () => !isReadOnly && openRulePicker())" @keydown.space.prevent="activateOnce($event, () => !isReadOnly && openRulePicker())">
@@ -825,22 +840,24 @@
 
         <!-- Step: 拦截页（阶段 1/2/3 策略可配；阶段 2 状态码恒 429——步内隐藏状态码项） -->
         <div v-show="currentStep === WIZARD_STEP.BLOCK_PAGE" class="step-content">
+          <!-- 本分区唯一说明块：响应方式自动判定口径（多句 + 枚举请求头） -->
+          <FormNote block>
+            <p>{{ t('app.security.policies.bp.responseTip') }}</p>
+          </FormNote>
           <div class="stage-projection-bar">
             <span class="stage-projection-desc">{{ t('app.security.policies.bp.projection') }}</span>
             <div class="stage-projection-rules">
               <span v-if="boundRules.length > 0" class="stage-projection-empty">{{ t('app.security.policies.bind.relatedCount', { n: boundRules.length }) }}</span>
             </div>
           </div>
-          <el-form :model="form" :label-width="$flw('144px')" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.bp.pageLabel')">
-              <el-select v-model="form.block_page_id" :placeholder="t('app.security.policies.bp.pagePlaceholder')" style="width: 100%">
+              <el-select v-model="form.block_page_id" :placeholder="t('app.security.policies.bp.pagePlaceholder')" style="width: var(--form-control-w-mid)">
                 <el-option v-if="editorPolicyType !== 'stage2'" :value="0" :label="t('app.security.policies.bp.noPageDefault')" />
                 <el-option v-for="p in ccFilteredBlockPages" :key="p.id" :label="pageLabel(p)" :value="p.id" />
               </el-select>
               <!-- 错误校验保留 form-item 内（is-error 换行体系）；归属汇总卡非 stage2 保留。 -->
-              <div v-if="challengePageMissingWidget" class="form-tip-line is-error">
-                {{ t('app.security.policies.human.challengePageNeedsWidget') }}
-              </div>
+              <FormNote v-if="challengePageMissingWidget" :text="t('app.security.policies.human.challengePageNeedsWidget')" tone="error" />
               <div v-if="blockPageSummary && editorPolicyType !== 'stage2'" class="block-page-summary">
                 <div v-for="line in blockPageSummary.lines" :key="line.text" class="info-note-bar block-page-summary-line" :class="`is-${line.tone}`">
                   <el-icon class="block-page-summary-icon" :size="14">
@@ -870,10 +887,10 @@
 
 
             <el-form-item v-if="editorPolicyType !== 'stage2'" :label="t('app.security.policies.bp.statusLabel')">
-              <el-select v-model="form.block_status_code" style="width: 200px" :disabled="form.block_page_id === 0">
+              <el-select v-model="form.block_status_code" style="width: var(--form-control-w-mid)" :disabled="form.block_page_id === 0">
                 <el-option v-for="opt in STAGE_BLOCK_STATUS_OPTIONS" :key="opt.value" :value="opt.value" :label="opt.label" />
               </el-select>
-              <div class="form-tip-line">{{ form.block_page_id === 0 ? t('app.security.policies.bp.statusTipNoPage') : t('app.security.policies.bp.statusTipDefault') }}</div>
+              <FormNote :text="form.block_page_id === 0 ? t('app.security.policies.bp.statusTipNoPage') : t('app.security.policies.bp.statusTipDefault')" :tone="form.block_page_id === 0 ? 'warning' : undefined" />
             </el-form-item>
 
             <!-- 策略级响应方式：拦截页设置恒为双档（HTML + JSON），具体返回哪种在这里选。 -->
@@ -883,7 +900,6 @@
                 <el-radio-button value="html">{{ t('app.security.policies.bp.responseHtml') }}</el-radio-button>
                 <el-radio-button value="json">{{ t('app.security.policies.bp.responseJson') }}</el-radio-button>
               </el-radio-group>
-              <div class="form-tip-line">{{ t('app.security.policies.bp.responseTip') }}</div>
             </el-form-item>
           </el-form>
         </div>
@@ -953,7 +969,7 @@
     </el-dialog>
 
     <!-- 关联规则选择器（分区标题 + 可滚动规则清单 → 分栏表单 760 档） -->
-    <el-dialog v-model="rulePickerVisible" class="dialog-body-inset" width="min(760px, 94vw)" append-to-body>
+    <el-dialog v-model="rulePickerVisible" class="dialog-body-inset dlg-form" width="min(760px, 94vw)" append-to-body>
       <template #header>
         <DialogHeader :icon="Connection" :title="t('app.security.policies.picker.title')" />
       </template>
@@ -1032,12 +1048,12 @@
     </el-dialog>
 
     <!-- 提取为名单：紧凑表单（4 个字段，无多行/表格）→ 520 档 -->
-    <el-dialog v-model="extractDialogVisible" class="dialog-body-inset" width="min(520px, 94vw)" append-to-body :close-on-click-modal="false" :close-on-press-escape="!extracting" :show-close="!extracting">
+    <el-dialog v-model="extractDialogVisible" class="dialog-body-inset dlg-form" width="min(520px, 94vw)" append-to-body :close-on-click-modal="false" :close-on-press-escape="!extracting" :show-close="!extracting">
       <template #header>
         <DialogHeader :icon="Document" :title="t('app.security.policies.extract.title')" :subtitle="t('app.security.policies.extract.subtitle')" />
       </template>
       <div class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.extract.note') }}</span></div>
-      <el-form :label-width="$flw('112px')" @submit.prevent>
+      <el-form label-width="112px" @submit.prevent>
         <el-form-item :label="t('app.security.policies.extract.sourceLabel')" for="extract-source-static">
           <input type="text" id="extract-source-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
           <span class="extract-source">{{ extractSide === 'acl' ? aclListLabel : t('app.security.policies.stage0.trustIpLabel') }}{{ t('app.security.policies.extract.inlineCount', { n: extractSourceEntries.length }) }}</span>
@@ -1074,7 +1090,7 @@
          用途/策略内容/引用列表）+ 行尾实时状态标签；结果态同构复用行布局。 -->
     <el-dialog
       v-model="defaultsVisible"
-      class="dialog-body-inset"
+      class="dialog-body-inset dlg-form"
       width="min(760px, 94vw)"
       :close-on-click-modal="false"
       :close-on-press-escape="!defaultsRunning"
@@ -1182,6 +1198,7 @@ import SecurityBindingEditor from '@/components/SecurityBindingEditor.vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import { builtinBlockPageLabel, type BlockPageLike } from '@/utils/builtinBlockPages'
 import { POLICY_TYPE_LABELS, POLICY_TYPE_SHORT_LABELS, STAGE_BLOCK_STATUS_OPTIONS, aclProducesBlocking, addressAllowDenyConflictText, blockPageMissing, blockPageStageCanIntercept, buildStageModel, ccWindowBudget, chunkForBulk, customRuleCanBlockInMode, entriesIntersect, ensureSharedEntries, formatAclModeDetail, hasGeoIPControl, hasIPACLControl, hasOtherStage2Binding, hasStage3Features, hasTrustEntries, inferPolicyType, normalizePolicyType, mergeChainOrder, mergeIpEntryCount, mergeIpEntryValues, normalizePolicyChainOrder, parseCrsFilename, parseIPList, parseRefIds, parseUnknownIds, parseUnknownStrings, pickDefaultPolicyTab, sharedEntriesCache, subscribeSharedEntriesCache, trustHitMode, wafModeLabel, IP_LIST_CATEGORIES, MAX_POLICIES_PER_RULE, policySupportsTcp, TCP_BIND_UNSUPPORTED_REASON, SECURITY_BULK_LIMITS, resolveBlockPageAttribution, type BlockPageAttribution, type BlockPageChainPolicy, type BlockPageStage } from '@/utils/securityStages'
@@ -4042,15 +4059,7 @@ onMounted(async () => {
 
 .mode-radio-group :deep(.el-radio__label) { white-space: nowrap; }
 .mode-radio-group { flex-wrap: wrap; row-gap: 4px; }
-.waf-off-hint {
-  padding: 0 30px 0 120px;
-  margin: -10px 0 18px;
-  font-size: 12px;
-  color: #e6a23c;
-  line-height: 1.5;
-}
-
-.wizard-steps { margin-bottom: 24px; }
+.wizard-steps { margin-bottom: var(--form-section-gap); }
 .wizard-steps :deep(.el-step__title) { white-space: nowrap; font-size: 13px; }
 html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 .wizard-steps.is-clickable :deep(.el-step) { cursor: pointer; }
@@ -4067,10 +4076,11 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 /* 弹框内 cascader 弹性兜底：本体不超出控件列宽（CRS 规则组 / 排除行 / 区域选择共用） */
 .wizard-content :deep(.el-cascader) { max-width: 100%; }
 
-.step-content { padding: 8px 0; }
+/* 表单行左右内缩由 .dlg-form 正文 24px 单源承担（§26-5：禁止各行自写间距）。 */
+.step-content { padding: var(--form-note-gap) 0; }
 
 .step-content :deep(.el-form-item) {
-  padding: 0 30px 0 20px;
+  padding: 0;
 }
 
 .wizard-footer {
@@ -4262,14 +4272,14 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 /* 生效投影条（任务 8）：同一信息条左右两段——左=生效说明句、右=关联规则覆盖状态
    列表，同字号（12px）同基线（align-items: baseline） */
 .stage-projection-bar {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
-  margin: 0 20px 12px; padding: 8px 12px;
-  background: #f8fafc; border: 1px dashed #e5e7eb;
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--dlg-gap);
+  margin: 0 0 var(--form-row-gap); padding: var(--form-note-gap) var(--form-row-gap);
+  background: var(--el-fill-color-lighter, #fafbfc); border: 1px dashed var(--el-border-color, #dcdfe6);
   font-size: 12px;
 }
-.stage-projection-desc { font-weight: 600; color: #374151; line-height: 1.8; flex: 0 1 auto; }
+.stage-projection-desc { font-weight: 600; color: var(--el-text-color-regular, #606266); line-height: 1.8; flex: 0 1 auto; }
 .stage-projection-rules { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: flex-end; text-align: right; }
-.stage-projection-empty { color: #9ca3af; line-height: 1.8; }
+.stage-projection-empty { color: var(--text-muted, #9ca3af); line-height: 1.8; }
 
 /* 关联规则行内：执行序上移/下移（暂存随保存提交）+ 归属紧凑标识 */
 .bound-rule-order { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
@@ -4375,7 +4385,6 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 
 <style scoped>
 .placeholder-code { padding: 0 4px; background: var(--el-fill-color-light); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.form-tip-line.is-error { color: var(--el-color-danger); }
 
 /* 默认策略弹框（第六轮：折叠行交互）；正文限高走全局单源（§26-2）。 */
 .defaults-dialog-body .dsh-head { margin-top: 14px; }

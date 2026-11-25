@@ -866,9 +866,10 @@ func replaceSnapshotTx(ctx context.Context, tx *sql.Tx, snapshot models.ClusterS
 	// 证书回插与清空同门（见上方 cert_jobs 清空处注释）。
 	if !skip.disabled["rules"] {
 		for _, cert := range snapshot.Certs {
-			message := "从主节点同步"
+			// 任务消息键化：母本落 message，稳定键 + 参数供前端按界面语言渲染。
+			message := JobMessage("cert.jobSyncedFromMaster")
 			if cert.SourceStatus != "" {
-				message += "，源任务状态：" + cert.SourceStatus
+				message = JobMessage("cert.jobSyncedFromMasterSource", cert.SourceStatus)
 			}
 			// 到期口径收敛：源值优先；源值缺失或**不可被消费侧解析**（旧主节点/
 			// 旧备份行、带外直写异常形态）时从证书材料派生并回填 expires_at。
@@ -888,7 +889,7 @@ func replaceSnapshotTx(ctx context.Context, tx *sql.Tx, snapshot models.ClusterS
 					}
 				}
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO cert_jobs (rule_id,domain,status,message,expires_at,cert_pem,key_pem,ca_provider_id,renewal_attempts,ca_available_after,last_error_code,created_at,updated_at) SELECT ?,COALESCE(NULLIF(?,''),domain),'issued',?,?,?,?,?,?,?,?,COALESCE(NULLIF(?,''),CURRENT_TIMESTAMP),NULLIF(?,'') FROM lb_rules WHERE caddy_id=? AND tls_source='acme_dns'`, cert.RuleID, canonicalSnapshotCertDomain(cert.Domain), message, nullableString(expiresAt), cert.CertPEM, cert.KeyPEM, cert.CAProviderID, cert.RenewalAttempts, nullableTimeFlat(cert.CAAvailableAfter.NullTime), nullableString(cert.LastErrorCode), cert.CreatedAt, cert.UpdatedAt, cert.RuleID); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO cert_jobs (rule_id,domain,status,message,message_key,message_params,expires_at,cert_pem,key_pem,ca_provider_id,renewal_attempts,ca_available_after,last_error_code,created_at,updated_at) SELECT ?,COALESCE(NULLIF(?,''),domain),'issued',?,?,?,?,?,?,?,?,?,?,COALESCE(NULLIF(?,''),CURRENT_TIMESTAMP),NULLIF(?,'') FROM lb_rules WHERE caddy_id=? AND tls_source='acme_dns'`, cert.RuleID, canonicalSnapshotCertDomain(cert.Domain), message.Text(), nullableJobMessageKey(message), nullableJobMessageParams(message), nullableString(expiresAt), cert.CertPEM, cert.KeyPEM, cert.CAProviderID, cert.RenewalAttempts, nullableTimeFlat(cert.CAAvailableAfter.NullTime), nullableString(cert.LastErrorCode), cert.CreatedAt, cert.UpdatedAt, cert.RuleID); err != nil {
 				return fmt.Errorf("写入快照证书 %s: %w", cert.RuleID, err)
 			}
 		}

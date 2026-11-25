@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="modelValue"
     width="min(520px, 94vw)"
-    class="dialog-body-inset"
+    class="dialog-body-inset dlg-form"
     append-to-body
     :close-on-click-modal="false"
     :show-close="step !== 2"
@@ -13,7 +13,7 @@
     <template #header>
       <DialogHeader :icon="Lock" :title="t('common.app.views.mfa.wizardTitle')" :subtitle="t('common.app.views.mfa.wizardSubtitle')" tone="primary" />
     </template>
-    <el-steps :active="step" simple style="margin-bottom: 18px">
+    <el-steps :active="step" simple style="margin-bottom: var(--form-row-gap)">
       <el-step :title="t('common.app.views.mfa.stepScan')" />
       <el-step :title="t('common.app.views.mfa.stepVerify')" />
       <el-step :title="t('common.app.views.mfa.stepRecovery')" />

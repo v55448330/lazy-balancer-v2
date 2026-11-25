@@ -141,7 +141,7 @@
   <el-dialog
     v-model="logDialogVisible"
     width="min(960px, 94vw)"
-    class="cert-log-dialog"
+    class="dialog-body-inset cert-log-dialog dlg-form"
     destroy-on-close
     @opened="onLogDialogOpened"
     @closed="onLogDialogClosed"
@@ -184,6 +184,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import type { APIResponse, CertJobsPage, CertJobListItem } from '@/types'
 import { certJobStatusTone, certJobManualNeeded, certJobRowStatusLabel, certJobStatusHover, certJobCooldownCell, certManualBannerFingerprint, loadCertManualBannerDismissed, saveCertManualBannerDismissed, CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK } from '@/utils/certJobStatus'
+import { storedMessageText } from '@/utils/storedMessage'
 import type { CertJobStatus } from '@/utils/certJobStatus'
 
 const { t } = useI18n()
@@ -237,7 +238,7 @@ const rowStatusLabel = (row: CertJob): string => certJobRowStatusLabel(row, rene
 // 状态 hover：四态走派生单源；其余在途行回落在途说明（message 为 stage 文本，
 // CA 原文只随 failed 形态出现，已被派生口径替代）。
 const statusHover = (row: CertJob): string =>
-  certJobStatusHover(row, renewalAttemptsCap.value, Date.now(), clockHHmm) || row.message || ''
+  certJobStatusHover(row, renewalAttemptsCap.value, Date.now(), clockHHmm) || storedMessageText(row)
 
 // 重试次数列：仅终态失败显示 N（renewal_attempts omitempty 缺失时按无数据显示 -）。
 const attemptsCell = (row: CertJob): string =>

@@ -171,8 +171,6 @@ func decodeAdminTLSInput(c *gin.Context) (*adminTLSInput, error) {
 	}, nil
 }
 
-const adminTLSEnabledWhitelistMessage = "enabled 仅支持 true、1、false 或 0"
-
 // parseAdminTLSEnabledValue 归一 enabled 取值：true/1/false/0 两种通道同一
 // 白名单（multipart 表单字符串与 JSON 布尔/数值字面量归一后同域）。
 func parseAdminTLSEnabledValue(value string) (string, bool) {
@@ -183,9 +181,10 @@ func parseAdminTLSEnabledValue(value string) (string, bool) {
 	return "", false
 }
 
-// adminTLSFileTooLargeError 单文件/单字段 1 MiB 上限的统一文案。
-func adminTLSFileTooLargeError(label string) error {
-	return fmt.Errorf("%s 超过 1 MiB 上限，请裁剪后重试", label)
+// adminTLSFileTooLargeError 单文件/单字段 1 MiB 上限的统一文案（按键化：
+// 文件类别决定词条键，不把中文标签当地语言参数下传）。
+func adminTLSFileTooLargeError(key string) error {
+	return newConfigValidationError(key)
 }
 
 func parseAdminTLSJSONInput(body []byte) (*adminTLSInput, error) {
@@ -196,7 +195,7 @@ func parseAdminTLSJSONInput(body []byte) (*adminTLSInput, error) {
 		KeyFile  string          `json:"key_file"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
-		return nil, errors.New("JSON 解析失败: " + err.Error())
+		return nil, newConfigValidationErrorf("system.adminTlsJsonInvalid", err)
 	}
 	input := &adminTLSInput{
 		jsonMode:  true,
@@ -214,7 +213,7 @@ func parseAdminTLSJSONInput(body []byte) (*adminTLSInput, error) {
 		dec.UseNumber()
 		var raw any
 		if err := dec.Decode(&raw); err != nil {
-			return nil, errors.New("enabled 字段格式无效")
+			return nil, newConfigValidationError("system.adminTlsEnabledFormatInvalid")
 		}
 		switch v := raw.(type) {
 		case bool:
@@ -227,11 +226,11 @@ func parseAdminTLSJSONInput(body []byte) (*adminTLSInput, error) {
 			// 数值形态在此收口：错误文案承诺的 true/1/false/0 域对 JSON 数值
 			// 同样成立，2/1.5 等其余数值显式 400。
 			if _, ok := parseAdminTLSEnabledValue(v.String()); !ok {
-				return nil, errors.New(adminTLSEnabledWhitelistMessage)
+				return nil, newConfigValidationError("system.adminTlsEnabledValueInvalid")
 			}
 			input.enabledValue = v.String()
 		default:
-			return nil, errors.New("enabled 字段须为布尔、字符串或 0/1 数值")
+			return nil, newConfigValidationError("system.adminTlsEnabledTypeInvalid")
 		}
 	}
 	return input, nil
@@ -251,18 +250,18 @@ func (in *adminTLSInput) hasUploadPayload() bool {
 func (in *adminTLSInput) certificatePair() (string, string, error) {
 	if in.jsonMode {
 		if in.certValue == "" {
-			return "", "", errors.New("缺少 cert_file 字段（PEM 字符串）")
+			return "", "", newConfigValidationErrorf("system.adminTlsPemFieldMissing", "cert_file")
 		}
 		if in.keyValue == "" {
-			return "", "", errors.New("缺少 key_file 字段（PEM 字符串）")
+			return "", "", newConfigValidationErrorf("system.adminTlsPemFieldMissing", "key_file")
 		}
 		// 单字段上限与 multipart 单文件同口径（1 MiB）：同一份材料在两条
 		// 通道的接受面必须一致，超限同样显式 400 而非落到「证书与私钥不匹配」。
 		if len(in.certValue) > maxAdminTLSFileBytes {
-			return "", "", adminTLSFileTooLargeError("证书文件")
+			return "", "", adminTLSFileTooLargeError("system.adminTlsCertFileTooLarge")
 		}
 		if len(in.keyValue) > maxAdminTLSFileBytes {
-			return "", "", adminTLSFileTooLargeError("私钥文件")
+			return "", "", adminTLSFileTooLargeError("system.adminTlsKeyFileTooLarge")
 		}
 		return in.certValue, in.keyValue, nil
 	}
@@ -281,6 +280,17 @@ func respondAdminTLSBodyError(c *gin.Context, err error) {
 	c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 }
 
+// respondAdminTLSInputError 写出入参/校验类 400：键化校验错误按键 + 参数下发
+// （前端按界面语言渲染），其余错误回落中文母本。
+func respondAdminTLSInputError(c *gin.Context, err error) {
+	var validationErr *configValidationError
+	if errors.As(err, &validationErr) && validationErr.key != "" {
+		c.JSON(http.StatusBadRequest, apimsg.EnvelopeKeyed(http.StatusBadRequest, validationErr.key, validationErr.params))
+		return
+	}
+	c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+}
+
 // InspectAdminTLSCert parses uploaded cert/key files without saving, so the
 // UI can show what will be installed before the user confirms.
 func (h *Handlers) InspectAdminTLSCert(c *gin.Context) {
@@ -292,7 +302,7 @@ func (h *Handlers) InspectAdminTLSCert(c *gin.Context) {
 	}
 	certPEM, keyPEM, err := input.certificatePair()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+		respondAdminTLSInputError(c, err)
 		return
 	}
 	if _, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM)); err != nil {
@@ -300,7 +310,7 @@ func (h *Handlers) InspectAdminTLSCert(c *gin.Context) {
 		return
 	}
 	if err := validateAdminTLSCertPeriod(certPEM, time.Now()); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+		respondAdminTLSInputError(c, err)
 		return
 	}
 	info, err := parseAdminTLSCertInfo(certPEM)
@@ -325,10 +335,10 @@ func readAdminTLSFiles(c *gin.Context) (string, string, error) {
 	// limit+1 探测：超限必须显式 400——静默截断后的 PEM 进入
 	// tls.X509KeyPair/证书解析只会得到「证书与私钥不匹配」这类误导性材料
 	// 错误，用户无从知道是大小超限。
-	read := func(field, label string) (string, error) {
+	read := func(field, key string) (string, error) {
 		f, _, err := c.Request.FormFile(field)
 		if err != nil {
-			return "", errors.New("请上传" + field + " 文件")
+			return "", newConfigValidationErrorf("system.adminTlsUploadFieldMissing", field)
 		}
 		defer f.Close()
 		data, err := io.ReadAll(io.LimitReader(f, maxAdminTLSFileBytes+1))
@@ -336,15 +346,15 @@ func readAdminTLSFiles(c *gin.Context) (string, string, error) {
 			return "", err
 		}
 		if len(data) > maxAdminTLSFileBytes {
-			return "", adminTLSFileTooLargeError(label)
+			return "", adminTLSFileTooLargeError(key)
 		}
 		return string(data), nil
 	}
-	certPEM, err := read("cert_file", "证书文件")
+	certPEM, err := read("cert_file", "system.adminTlsCertFileTooLarge")
 	if err != nil {
 		return "", "", err
 	}
-	keyPEM, err := read("key_file", "私钥文件")
+	keyPEM, err := read("key_file", "system.adminTlsKeyFileTooLarge")
 	if err != nil {
 		return "", "", err
 	}
@@ -395,7 +405,7 @@ func auditAdminTLSFailure(c *gin.Context, reason string) {
 func (h *Handlers) UpdateAdminTLS(c *gin.Context) {
 	// global_config(admin_tls_*) 写者：导入窗口内提交会被导入静默覆盖，事务
 	// 开启后排队至导入结束——与同族 settings 写者同口径 409 fast-fail。
-	if rejectWriteDuringImport(c, "保存管理面板 HTTPS 配置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSaveAdminTLSConfig") {
 		return
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxAdminTLSBodyBytes)
@@ -461,7 +471,7 @@ func (h *Handlers) UpdateAdminTLS(c *gin.Context) {
 		certPEM, keyPEM, err := input.certificatePair()
 		if err != nil {
 			auditAdminTLSFailure(c, "证书材料读取失败: "+err.Error())
-			c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+			respondAdminTLSInputError(c, err)
 			return
 		}
 		cert, key = certPEM, keyPEM
@@ -489,7 +499,7 @@ func (h *Handlers) UpdateAdminTLS(c *gin.Context) {
 			return
 		}
 		auditAdminTLSFailure(c, "配置校验失败: "+err.Error())
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+		respondAdminTLSInputError(c, err)
 		return
 	}
 	if unchanged {
@@ -511,7 +521,7 @@ func (h *Handlers) UpdateAdminTLS(c *gin.Context) {
 	if mode == "upload" && uploadedCertificate && !enabled {
 		if err := validateUploadCertificatePair(cert, key, time.Now()); err != nil {
 			auditAdminTLSFailure(c, "证书材料校验失败: "+err.Error())
-			c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+			respondAdminTLSInputError(c, err)
 			return
 		}
 	}

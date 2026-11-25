@@ -470,8 +470,8 @@ func TestOIDCCallback_repeat_and_disabled(t *testing.T) {
 	}
 	loc := rec.Header().Get("Location")
 	decoded, _ := url.QueryUnescape(loc)
-	if !strings.Contains(loc, "error=") || strings.Contains(loc, "token=") || !strings.Contains(decoded, "账号已被禁用") {
-		t.Fatalf("disabled callback Location=%q, want error=账号已被禁用 without token", loc)
+	if !strings.Contains(loc, "error=") || strings.Contains(loc, "token=") || !strings.Contains(decoded, "auth.oidcAccountDisabled") {
+		t.Fatalf("disabled callback Location=%q, want error=auth.oidcAccountDisabled without token", loc)
 	}
 }
 
@@ -1184,7 +1184,7 @@ func TestOIDCCallback_nullEnabledIdentityFailsClosed(t *testing.T) {
 
 	front := runOIDCLoginFlow(t, router)
 	decoded, _ := url.QueryUnescape(front)
-	if strings.Contains(front, "token=") || !strings.Contains(decoded, "账号已被禁用") {
+	if strings.Contains(front, "token=") || !strings.Contains(decoded, "auth.oidcAccountDisabled") {
 		t.Fatalf("NULL is_enabled 必须拒登且不签发 token，got redirect: %s", front)
 	}
 }

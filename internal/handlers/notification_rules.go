@@ -647,15 +647,17 @@ func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 // 已取消不得误报成角色查询失败），查询失败响亮 500。
 func requireNotifyMaster(c *gin.Context) bool {
 	if db.DB == nil {
-		clusterError(c, http.StatusInternalServerError, "节点角色查询失败", nil)
+		c.JSON(http.StatusInternalServerError, clusterErrorKeyedResponse(http.StatusInternalServerError, "cluster.roleQueryFailed", nil))
 		return false
 	}
 	roleCtx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 2*time.Second)
 	isMaster, err := services.RoleOf(roleCtx, db.DB)
 	cancel()
 	return requireMasterResult(c, isMaster, err, masterGateOptions{
-		queryFailure: "节点角色查询失败",
-		forbidden:    "通知配置仅主节点生效，请在主节点操作",
+		queryFailure:    "节点角色查询失败",
+		queryFailureKey: "cluster.roleQueryFailed",
+		forbidden:       "通知配置仅主节点生效，请在主节点操作",
+		forbiddenKey:    "notification.masterOnlyOperation",
 	})
 }
 

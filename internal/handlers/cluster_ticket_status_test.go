@@ -172,7 +172,7 @@ func TestGenerateClusterLoginTicket_mfaThreeStateGates(t *testing.T) {
 	if _, err := db.DB.Exec(`UPDATE users SET mfa_enabled=1 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
-	if rec := call(nil); rec.Code != http.StatusPreconditionRequired || !strings.Contains(rec.Body.String(), "MFA_STEP_UP_REQUIRED") {
+	if rec := call(nil); rec.Code != http.StatusPreconditionRequired || !strings.Contains(rec.Body.String(), `"message_key":"cluster.ticketMfaStepUpRequired"`) {
 		t.Fatalf("缺 mfa_ts status=%d body=%s, want 428 step-up", rec.Code, rec.Body.String())
 	}
 

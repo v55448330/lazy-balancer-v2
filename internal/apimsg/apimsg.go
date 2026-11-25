@@ -9,10 +9,7 @@ package apimsg
 
 import (
 	"fmt"
-	"strings"
-)
 
-import (
 	"lazy-balancer-v2/internal/i18n"
 )
 
@@ -28,36 +25,13 @@ func T(key string) string { return i18n.T(key) }
 // (与 i18n.splitTplPlaceholders 同口径):渲染为单个 % 且不消费参数槽,
 // %%s 不得被当成占位符。
 func Tf(key string, args ...any) string {
-	tpl := i18n.T(key)
-	if len(args) == 0 {
-		return tpl
+	params := make([]string, len(args))
+	for index, arg := range args {
+		params[index] = fmt.Sprint(arg)
 	}
-	var out strings.Builder
-	argIdx := 0
-	for i := 0; i < len(tpl); {
-		if i+2 <= len(tpl) && tpl[i:i+2] == "%%" {
-			out.WriteByte('%')
-			i += 2
-			continue
-		}
-		if i+2 <= len(tpl) && (tpl[i:i+2] == "%s" || tpl[i:i+2] == "%d" || tpl[i:i+2] == "%v" || tpl[i:i+2] == "%q") {
-			if argIdx < len(args) {
-				v := fmt.Sprint(args[argIdx])
-				if tpl[i:i+2] == "%q" {
-					v = `"` + v + `"`
-				}
-				out.WriteString(v)
-				argIdx++
-			} else {
-				out.WriteString(tpl[i : i+2])
-			}
-			i += 2
-			continue
-		}
-		out.WriteByte(tpl[i])
-		i++
-	}
-	return out.String()
+	// 槽位规则单源在 i18n.RenderTemplate：结构化文案节点（导入/还原结果）
+	// 与这里的 message 渲染必须逐字一致，否则同一条告警在弹框与审计里不同形。
+	return i18n.RenderTemplate(i18n.T(key), params)
 }
 
 // ErrMsg 服务层错误串原样返回（中文母本兜底）。

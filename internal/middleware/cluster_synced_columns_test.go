@@ -39,6 +39,8 @@ var clusterSyncedColumnExclusions = map[string]map[string]string{
 	"cert_jobs": {
 		"id":                         "节点本地行标识：跨节点以 (rule_id,domain) 关联",
 		"message":                    "运行态消息：随 status 流转重写，非业务配置",
+		"message_key":                "运行态消息的语义键：与 message 同族，随 status 流转重写，非业务配置",
+		"message_params":             "运行态消息的槽位参数：与 message 同族，随 status 流转重写",
 		"deployment_attempts":        "部署重试运行态簿记：节点本地推进",
 		"deployment_available_after": "部署重试冷却窗口：节点本地运行态",
 	},

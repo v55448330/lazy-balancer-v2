@@ -236,7 +236,7 @@ test('区域树加载失败保留旧数据并显性提示+重试', () => {
   const catchClose = matchBrace(fetchRegions, catchOpen)
   assert.ok(catchClose > catchOpen, 'catch 块未闭合')
   assert.doesNotMatch(fetchRegions.slice(catchOpen + 1, catchClose), /regionTree\.value\s*=/, '失败不得清空区域树')
-  const failed = section(text, '<div v-if="regionsError"', '</div>')
+  const failed = section(text, '<p v-if="regionsError"', '</p>')
   assert.match(failed, /@click="fetchRegions"/, '失败提示必须保留重试入口')
 })
 

@@ -18,12 +18,12 @@ import (
 // 内存限流桶也清零，取证完全缺失）。
 func TestClusterAuthMiddlewares_recordAuthRejectionAudit(t *testing.T) {
 	database, _ := newClusterAuthContractDatabase(t)
-	oldRecorder := recordAuthenticationSecurityAudit
+	oldRecorder := recordSystemAuditAuthRejection
 	var recorded []string
-	recordAuthenticationSecurityAudit = func(_ string, _ string, _ string, detail services.AuditDetail, _ string) {
+	recordSystemAuditAuthRejection = func(_ string, _ string, _ string, detail services.AuditDetail, _ string) {
 		recorded = append(recorded, detail.Text())
 	}
-	t.Cleanup(func() { recordAuthenticationSecurityAudit = oldRecorder })
+	t.Cleanup(func() { recordSystemAuditAuthRejection = oldRecorder })
 	securityAuditLimiter.reset()
 	t.Cleanup(securityAuditLimiter.reset)
 

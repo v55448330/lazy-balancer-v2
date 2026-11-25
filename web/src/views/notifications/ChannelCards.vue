@@ -103,13 +103,13 @@
          webhook 保留 method/headers，email 保留 subject/body_format。
          宽度 760 = §26-1「分栏表单」档（含分区标题的基本信息 / 传输配置两组）；
          顶边由全局 6vh 决定，组件不再写 top。 -->
-    <el-dialog v-model="drawerVisible" class="dialog-body-inset" width="min(760px, 94vw)"
+    <el-dialog v-model="drawerVisible" class="dialog-body-inset dlg-form" width="min(760px, 94vw)"
       :close-on-click-modal="false" @close="resetDrawer">
       <template #header>
         <DialogHeader :icon="editTarget ? Edit : Plus" :title="editTarget ? t('app.notification.channels.edit') : t('app.notification.channels.add')" :subtitle="typeLabel(drawerForm.type)" tone="primary" />
       </template>
       <DialogSectionHeader :title="t('app.notification.channels.configSection')" />
-      <el-form :label-width="$flw('112px')" :disabled="saving">
+      <el-form label-width="112px" :disabled="saving">
         <el-form-item :label="t('app.notification.channels.name')" :title="t('app.notification.channels.helpName')">
           <el-input v-model="drawerForm.name" maxlength="100" :placeholder="t('app.notification.channels.namePlaceholder')" />
         </el-form-item>
@@ -130,16 +130,16 @@
             <div class="bind-helper">
               <el-button v-if="bindPhase === 'idle' && !editTarget" size="small" :loading="bindLoading" @click="startBind">{{ t('app.notification.channels.bindGenerate') }}</el-button>
               <el-button v-if="bindPhase === 'idle' && editTarget" size="small" type="primary" plain :loading="rebindStarting" :disabled="writeBlocked" @click="startRebind">{{ t('app.notification.channels.rebindAction') }}</el-button>
-              <div v-if="bindPhase === 'idle' && editTarget" class="form-tip-line bind-tip">{{ t('app.notification.channels.rebindIdleHint') }}</div>
+              <FormNote v-if="bindPhase === 'idle' && editTarget" :text="t('app.notification.channels.rebindIdleHint')" class="bind-tip" />
               <!-- 重绑暂停提示：连接成功前只说暂停+扫码，不提前要求发送「绑定测试」
                    （指令延迟到 awaiting_message 阶段——用户裁定 2026-11-21）。 -->
               <el-alert v-if="rebindActive && bindPhase !== 'awaiting_message' && bindPhase !== 'confirmed'" type="warning" :closable="false" show-icon class="bind-success-alert">
                 <template #title><span v-for="(p, i) in bindParts(t('app.notification.channels.rebindPausedHint'))" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></template>
               </el-alert>
               <img v-if="bindQrImg" :src="bindQrImg" class="bind-qr-img" />
-              <div v-if="bindPhase === 'scanning'" class="form-tip-line bind-tip">{{ t('app.notification.channels.bindScanHint') }}</div>
-              <div v-if="bindPhase === 'scanning' && bindQrExpiresAt" class="form-tip-line bind-tip">{{ t('app.notification.channels.bindQrCountdown', { time: bindCountdownText }) }}</div>
-              <div v-if="bindPhase === 'scanning' && !bindQrExpiresAt" class="form-tip-line bind-tip">{{ t('app.notification.channels.bindQrWxHint') }}</div>
+              <FormNote v-if="bindPhase === 'scanning'" :text="t('app.notification.channels.bindScanHint')" class="bind-tip" />
+              <FormNote v-if="bindPhase === 'scanning' && bindQrExpiresAt" :text="t('app.notification.channels.bindQrCountdown', { time: bindCountdownText })" class="bind-tip" />
+              <FormNote v-if="bindPhase === 'scanning' && !bindQrExpiresAt" :text="t('app.notification.channels.bindQrWxHint')" class="bind-tip" />
               <el-alert v-if="bindPhase === 'expired'" type="error" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindExpiredHint') }}</template>
               </el-alert>
@@ -153,10 +153,14 @@
               <el-alert v-if="bindPhase === 'confirmed'" type="success" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindConfirmed') }}</template>
               </el-alert>
-              <div v-if="bindPhase === 'idle' && drawerForm.type === 'wx_clawbot' && wxAlreadyLoggedIn" class="form-tip-line bind-tip"><span v-for="(p, i) in bindParts(t('app.notification.channels.wxAlreadyLoggedInHint'))" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></div>
-              <div class="form-tip-line bind-tip"><span v-for="(p, i) in bindParts(drawerForm.type === 'qq' ? t('app.notification.channels.qqBindHint') : t('app.notification.channels.wxSendMsgHint'))" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></div>
+              <!-- 本分区唯一说明块：已登录提示（条件行）+ 绑定操作说明，合并在一条块内
+                   （§26-5：每分区最多一条） -->
+              <FormNote block>
+                <p v-if="bindPhase === 'idle' && drawerForm.type === 'wx_clawbot' && wxAlreadyLoggedIn"><span v-for="(p, i) in bindParts(t('app.notification.channels.wxAlreadyLoggedInHint'))" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
+                <p><span v-for="(p, i) in bindParts(drawerForm.type === 'qq' ? t('app.notification.channels.qqBindHint') : t('app.notification.channels.wxSendMsgHint'))" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
+              </FormNote>
             </div>
-            <div v-if="drawerForm.targetValue" class="form-tip-line bind-receiver">{{ t('app.notification.channels.bindReceiverCaptured', { id: drawerForm.targetValue }) }}</div>
+            <FormNote v-if="drawerForm.targetValue" :text="t('app.notification.channels.bindReceiverCaptured', { id: drawerForm.targetValue })" class="bind-receiver" />
           </div>
         </template>
       </el-form>
@@ -165,7 +169,7 @@
            消息正文模板已归通知规则（每通道模板），此处不再编辑模板。 -->
       <template v-if="editTarget && (drawerForm.type === 'webhook' || drawerForm.type === 'email')">
         <DialogSectionHeader :title="t('app.notification.channels.transportSection')" class="ch-form-section" />
-        <el-form :label-width="$flw('112px')" :disabled="saving">
+        <el-form label-width="112px" :disabled="saving">
           <template v-if="drawerForm.type === 'webhook'">
             <el-form-item :label="t('app.notification.channels.styleMethod')" :title="t('app.notification.channels.helpMethod')">
               <div class="field-col">
@@ -173,7 +177,7 @@
                   <el-radio-button value="POST">POST</el-radio-button>
                   <el-radio-button value="GET">GET</el-radio-button>
                 </el-radio-group>
-                <div class="form-tip-line">{{ t('app.notification.channels.styleMethodHint') }}</div>
+                <FormNote :text="t('app.notification.channels.styleMethodHint')" />
               </div>
             </el-form-item>
             <el-form-item :label="t('app.notification.channels.styleHeaders')" class="headers-form-item" :title="t('app.notification.channels.helpHeaders')">
@@ -187,7 +191,7 @@
                 </div>
                 <el-button size="small" link type="primary" :disabled="headerRows.length >= 8" @click="addHeaderRow">+ {{ t('app.notification.channels.styleHeaderAdd') }}</el-button>
                 <!-- 允许头清单超 §26-5 同行阈值（中文 16 字 / 英文 40 字符）→ 块级说明 -->
-                <div class="form-tip-line">{{ t('app.notification.channels.styleHeadersHint') }}</div>
+                <FormNote :text="t('app.notification.channels.styleHeadersHint')" />
               </div>
             </el-form-item>
           </template>
@@ -220,6 +224,7 @@ import { useI18n } from 'vue-i18n'
 import { ChatDotRound, ChatLineRound, Edit, Link, Message, Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { formatDate } from '@/utils/date'
+import FormNote from '@/components/common/FormNote.vue'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { safeLocalStorageGet, safeLocalStorageSet } from '@/utils/safeWebStorage'
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'

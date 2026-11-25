@@ -204,13 +204,13 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="adminTlsDialogVisible" class="dialog-body-inset" width="min(640px, 94vw)" destroy-on-close @closed="onAdminTlsDialogClose">
+    <el-dialog v-model="adminTlsDialogVisible" class="dialog-body-inset dlg-form" width="min(640px, 94vw)" destroy-on-close @closed="onAdminTlsDialogClose">
       <template #header>
         <DialogHeader :icon="Lock" :title="t('app.settings.basic.tls.title')"
           :subtitle="t('app.settings.basic.tls.subtitle')" />
       </template>
       <!-- 标签英文「Certificate source」18 字符，超 14 → 144 档（§26-6） -->
-      <el-form :label-width="$flw('144px')">
+      <el-form label-width="144px">
         <el-form-item :label="t('app.settings.basic.tls.source')" for="radio---4">
           <input type="text" id="radio---4" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
           <el-radio-group v-model="adminTlsForm.mode" :aria-label="t('app.settings.basic.tls.source')">
@@ -266,7 +266,7 @@
     </el-dialog>
     <!-- 检查更新弹框：稳定版/测试版分 tab 展示（无更新内容的 tab 随条目隐藏），
          版本号 + 发布说明列表；说明文字一律插值渲染（textContent，禁 v-html）。 -->
-    <el-dialog v-model="updateDialogVisible" class="dialog-body-inset" width="min(640px, 94vw)">
+    <el-dialog v-model="updateDialogVisible" class="dialog-body-inset dlg-form" width="min(640px, 94vw)">
       <template #header>
         <DialogHeader :icon="RefreshRight" :title="t('app.settings.basic.update.title')" :subtitle="t('app.settings.basic.update.subtitle')" />
       </template>
@@ -308,7 +308,7 @@
     <input ref="tlsCertFileInput" type="file" accept=".crt,.pem,.cer" style="display: none" @change="(e) => onTlsFile(e, 'cert')" />
     <input ref="tlsKeyFileInput" type="file" accept=".key,.pem" style="display: none" @change="(e) => onTlsFile(e, 'key')" />
 
-    <el-dialog v-model="appLogVisible" width="min(960px, 94vw)" destroy-on-close @opened="onAppLogOpened" @closed="onAppLogClosed">
+    <el-dialog v-model="appLogVisible" width="min(960px, 94vw)" destroy-on-close @opened="onAppLogOpened" @closed="onAppLogClosed" class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Document" :title="t('app.settings.basic.appLog.dialogTitle')" :subtitle="t('app.settings.basic.appLog.dialogSubtitle')" />
       </template>
@@ -326,7 +326,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="importDialogVisible" width="min(640px, 94vw)" :close-on-click-modal="false" class="backup-dialog dialog-body-inset" @close="onImportDialogClosed">
+    <el-dialog v-model="importDialogVisible" width="min(640px, 94vw)" :close-on-click-modal="false" class="backup-dialog dialog-body-inset dlg-form" @close="onImportDialogClosed">
       <template #header>
         <DialogHeader :icon="Upload" :title="t('app.settings.basic.import.title')" :subtitle="t('app.settings.basic.import.subtitle')" />
       </template>
@@ -336,14 +336,14 @@
           <span class="import-filename">{{ importFileName }}</span>
           <el-tag v-if="importBackupId !== null" size="small" type="info">{{ t('app.settings.basic.import.serverBackup') }}</el-tag>
         </template>
-        <div v-else class="form-tip-line">{{ t('app.settings.basic.import.formatsHint') }}</div>
+        <FormNote v-else :text="t('app.settings.basic.import.formatsHint')" />
       </div>
       <input ref="importInput" type="file" accept="application/json,.json,.bak,.lbbak,application/gzip" class="import-input" @change="handleImportFile" />
 
       <div v-if="importValidating" v-loading="true" class="import-validating">{{ t('app.settings.basic.import.validating') }}</div>
 
       <template v-if="importValidation && !importValidating">
-        <div v-if="!importValidation.valid && importValidation.error" class="info-note-bar import-alert"><span class="info-note-desc">{{ importValidation.error }}</span></div>
+        <div v-if="!importValidation.valid && (importValidation.error_node || importValidation.error)" class="info-note-bar import-alert"><span class="info-note-desc">{{ importValidationErrorText(importValidation) }}</span></div>
         <!-- 预览无效且带有具体原因就显示原因，与已选分类数、数据源无关：服务器备份的
              可导入分类要等预览成功才知道；本地文件超过大小上限被拒时分类同样为空。
              预览无效时分类 chip 保持可见可用——取消勾选坏行分类后 revalidateImport
@@ -395,7 +395,7 @@
             <!-- 空分类选择不再拼出「将仅覆盖所选分类：，」残句
                  （0 选择的文案已由下方 v-else 分支承担，本块恒有 ≥1 分类） -->
             <div v-if="importValidation.type !== 'v1'" class="info-note-bar import-alert"><span class="info-note-desc">{{ importSections.length === BACKUP_SECTIONS.length ? t('app.settings.basic.import.coverAll') : t('app.settings.basic.import.coverSelected', { list: listJoin(importSections.map((k) => BACKUP_SECTIONS.find((s) => s.key === k)?.label || k)) }) }}</span></div>
-            <div v-else class="info-note-bar" style="margin-top: 4px"><span class="info-note-desc">{{ t('app.settings.basic.import.v1Scope') }}</span></div>
+            <div v-else class="info-note-bar"><span class="info-note-desc">{{ t('app.settings.basic.import.v1Scope') }}</span></div>
           </template>
           <div v-else-if="!importPreviewSelected" class="info-note-bar import-alert"><span class="info-note-desc">{{ t('app.settings.basic.import.noneSelected') }}</span></div>
         </div>
@@ -408,7 +408,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="exportDialogVisible" width="min(640px, 94vw)" :close-on-click-modal="false" class="backup-dialog dialog-body-inset">
+    <el-dialog v-model="exportDialogVisible" width="min(640px, 94vw)" :close-on-click-modal="false" class="backup-dialog dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Download" :title="t('app.settings.basic.export.title')" :subtitle="t('app.settings.basic.export.subtitle')" />
       </template>
@@ -423,7 +423,7 @@
         <el-button text size="small" @click="exportSections = []">{{ t('app.settings.basic.export.noneBtn') }}</el-button>
         <el-button text size="small" @click="exportSections = BACKUP_SECTIONS.map((s) => s.key)">{{ t('app.settings.basic.export.allBtn') }}</el-button>
       </div>
-      <div class="info-note-bar" style="margin-top: 8px"><span class="info-note-desc">{{ t('app.settings.basic.export.packageNote') }}</span></div>
+      <div class="info-note-bar" style="margin-top: var(--form-note-gap)"><span class="info-note-desc">{{ t('app.settings.basic.export.packageNote') }}</span></div>
       <template #footer>
         <el-button @click="exportDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
         <el-button type="primary" :loading="exporting" :disabled="exportSections.length === 0" @click="exportBackup">
@@ -432,15 +432,15 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="autoBackupVisible" width="min(960px, 94vw)" :close-on-click-modal="false" class="backup-dialog dialog-body-inset" destroy-on-close @opened="onAutoBackupOpened" @close="onAutoBackupClosed">
+    <el-dialog v-model="autoBackupVisible" width="min(960px, 94vw)" :close-on-click-modal="false" class="backup-dialog dialog-body-inset dlg-form" destroy-on-close @opened="onAutoBackupOpened" @close="onAutoBackupClosed">
       <template #header>
         <DialogHeader :icon="Timer" :title="t('app.settings.basic.autoBackup.title')" :subtitle="t('app.settings.basic.autoBackup.subtitle')" />
       </template>
       <!-- 英文标签最长 14 字符 → 默认 112 档（§26-6） -->
-      <el-form :label-width="$flw('112px')" class="auto-backup-form">
+      <el-form label-width="112px" class="auto-backup-form">
         <el-form-item :label="t('app.settings.basic.autoBackup.enable')">
           <el-switch v-model="autoBackupForm.enabled" />
-          <div class="form-tip-line">{{ t('app.settings.basic.autoBackup.enableHint') }}</div>
+          <FormNote :text="t('app.settings.basic.autoBackup.enableHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.basic.autoBackup.frequency')" for="radio---5">
           <input type="text" id="radio---5" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
@@ -458,11 +458,11 @@
         </el-form-item>
         <el-form-item :label="t('app.settings.basic.autoBackup.time')">
           <el-time-select v-model="autoBackupForm.time" start="00:00" end="23:30" step="00:30" style="width: 120px" />
-          <div class="form-tip-line">{{ t('app.settings.basic.autoBackup.timeHint') }}</div>
+          <FormNote :text="t('app.settings.basic.autoBackup.timeHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.basic.autoBackup.keep')">
           <el-input-number v-model="autoBackupForm.keep" :min="1" :max="30" controls-position="right" style="width: 120px" />
-          <div class="form-tip-line">{{ t('app.settings.basic.autoBackup.keepHint') }}</div>
+          <FormNote :text="t('app.settings.basic.autoBackup.keepHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.basic.autoBackup.scope')" for="auto-backup-range-static">
           <input type="text" id="auto-backup-range-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
@@ -477,7 +477,7 @@
           <div class="auto-backup-chips-actions">
             <el-button size="small" plain @click="autoBackupSections = []">{{ t('app.settings.basic.export.noneBtn') }}</el-button>
             <el-button size="small" plain @click="autoBackupSections = BACKUP_SECTIONS.map((s) => s.key)">{{ t('app.settings.basic.export.allBtn') }}</el-button>
-            <div class="form-tip-line">{{ t('app.settings.basic.autoBackup.scopeHint') }}</div>
+            <FormNote :text="t('app.settings.basic.autoBackup.scopeHint')" />
           </div>
         </el-form-item>
       </el-form>
@@ -546,7 +546,7 @@
        登出（DecideMFAStepUp 仅豁免此二者，setup/activate/disable/恢复码照常
        验码）；WS-05 起「测试」不再一概豁免：证书配置/CA 提供商的 test 会真实
        写 DNS TXT / 申请 EAB）。 -->
-  <el-dialog v-model="mfaScopeVisible" class="dialog-body-inset" width="min(640px, 94vw)">
+  <el-dialog v-model="mfaScopeVisible" class="dialog-body-inset dlg-form" width="min(640px, 94vw)">
     <template #header>
       <DialogHeader :icon="Lock" :title="t('app.settings.basic.mfaScope.title')" :subtitle="t('app.settings.basic.mfaScope.subtitle')" />
     </template>
@@ -570,11 +570,12 @@
   <RestoreResultDialog
     :visible="restoreResult.visible"
     :kind="restoreResult.kind"
-    :message="restoreResult.message"
-    :warnings="restoreResult.warnings"
+    :restored="restoreResult.restored"
+    :notices="restoreResult.notices"
+    :rule-warnings="restoreResult.ruleWarnings"
     :conflicts-summary="restoreResult.conflictsSummary"
     :conflicts="restoreResult.conflicts"
-    :button-text="restoreResult.buttonText"
+    :reauth="restoreResult.reauth"
     @close="onRestoreResultClose"
   />
 </template>
@@ -583,6 +584,7 @@
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import FormNote from '@/components/common/FormNote.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, mfaAwareSuccess, suspendSessionExpiredHandling } from '@/utils/api'
 import { formatBytes } from '@/utils/formatBytes'
@@ -607,6 +609,7 @@ import { createLatestReadSession } from '@/utils/viewAsyncState'
 import { importFailureLines, importFailureReport } from '@/utils/importFailure'
 import { importSummaryLabel } from '@/utils/importSummaryLabels'
 import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
+import { renderMessageNode, type ApiMessageLocale, type MessageNode } from '@/utils/apiMessage'
 import { saveBlob } from '@/utils/download'
 import { Setting, InfoFilled, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
@@ -725,9 +728,12 @@ const toggleImportSection = (key: string): void => {
   importSections.value = importSections.value.includes(key)
     ? importSections.value.filter((k) => k !== key)
     : [...importSections.value, key]
-  // 取消到 0 个分类：上一轮预览的错误原因随之作废，改由「未选择导入分类」提示
-  // 接管。没有预览会话的失败态（如文件超过大小上限被拒）不经此路径，原因继续显示。
-  if (importSections.value.length === 0 && importPreviewSession) importValidation.value = { ...validation, error: '' }
+  // 取消到 0 个分类：上一轮预览的错误原因随之作废（含结构化节点 error_node 与
+  // 中文母本 error 两个字段），改由「未选择导入分类」提示接管。没有预览会话的
+  // 失败态（如文件超过大小上限被拒）不经此路径，原因继续显示。
+  if (importSections.value.length === 0 && importPreviewSession) {
+    importValidation.value = { ...validation, error: '', error_node: undefined }
+  }
   void revalidateImport()
 }
 
@@ -1077,6 +1083,8 @@ interface ImportValidation {
   type?: string
   has_waf_files?: boolean
   error?: string
+  /** 错误文案的结构化节点（后端 error_node）：按界面语言渲染，error 是中文母本兜底。 */
+  error_node?: MessageNode
   summary?: Record<string, number>
   warnings?: string[]
   disabled_conflicts: DisabledRuleConflict[]
@@ -1095,16 +1103,32 @@ interface DisabledRuleConflict {
   conflicts_with: RuleConflictOpponent[]
 }
 
+// 导入/还原结果的界面数据源全部是结构化字段（后端 config_backup.go 的
+// importResultPayload）：restored=统计徽章、notices=重要提示、rule_warnings=
+// 规则级警告、reauth_required=会话已吊销。warnings/summary 是中文母本平铺
+// （日志/兼容口径），界面不再解析。
 interface ImportResult {
-  imported?: number
-  summary?: string
-  warnings?: string[]
+  restored?: { key: string; count: number }[]
+  notices?: MessageNode[]
+  rule_warnings?: MessageNode[]
+  reauth_required?: boolean
   disabled_conflicts: DisabledRuleConflict[]
 }
 
 interface ImportResponse {
-  message?: string
   data?: ImportResult
+}
+
+// 结果弹框（RestoreResultDialog）的状态：全部字段来自结构化响应，界面按键渲染。
+interface RestoreResultState {
+  visible: boolean
+  kind: 'restore' | 'import'
+  restored: { key: string; count: number }[]
+  notices: MessageNode[]
+  ruleWarnings: MessageNode[]
+  reauth: boolean
+  conflictsSummary: string
+  conflicts: string[]
 }
 
 const importDialogVisible = ref(false)
@@ -1293,6 +1317,19 @@ const handleImportFile = async (event: Event): Promise<void> => {
 const importValidateFailureText = (error: unknown): string =>
   error instanceof Error && error.message ? error.message : t('app.settings.basic.import.validateRequestFail')
 
+const apiLocale = (): ApiMessageLocale => (locale.value === 'en' ? 'en' : 'zh-CN')
+
+// 预览错误优先按结构化节点渲染（后端 error_node）。渲染不出时显性回落中文母本并
+// 告警——后端已键化的错误不得在英文界面静默显示中文。
+const importValidationErrorText = (validation: ImportValidation): string => {
+  if (validation.error_node) {
+    const text = renderMessageNode(validation.error_node, apiLocale())
+    if (text !== null) return text
+    console.warn('[import] error_node 渲染失败，回落中文母本', validation.error_node)
+  }
+  return validation.error ?? ''
+}
+
 // 为当前数据源建立预览会话并发起首轮校验（请求全部分类，后端按备份范围取交集）
 // ——文件导入与服务器备份共用。响应回来时序号已推进（关闭/换源）则丢弃。
 // 首轮默认选择=当前全部可选分类：V1 仅负载规则（锁定），服务器备份仅它实际
@@ -1383,29 +1420,18 @@ const revalidateImport = async (): Promise<void> => {
 const submitRestore = async (backupId: number): Promise<void> => {
   try {
     // 还原走导入 core(config_backup.go importConfigBackupCore),响应同样携带
-    // data.warnings 与 data.disabled_conflicts——与导入弹框同口径展示：冲突
-    // 自动禁用的规则若无提示，业务流量会在「还原成功」后静默切走。
-    const res = await request.post<{ message?: string; data?: { warnings?: string[]; disabled_conflicts?: DisabledRuleConflict[] } }>(`/auto-backup/${backupId}/restore?sections=${encodeURIComponent(importSections.value.join(','))}`, undefined, { timeout: 0 })
+    // 结构化结果(restored/notices/rule_warnings/reauth_required)与
+    // data.disabled_conflicts——与导入弹框同口径展示：冲突自动禁用的规则若无
+    // 提示，业务流量会在「还原成功」后静默切走。
+    const res = await request.post<ImportResponse>(`/auto-backup/${backupId}/restore?sections=${encodeURIComponent(importSections.value.join(','))}`, undefined, { timeout: 0 })
     importDialogVisible.value = false
     autoBackupVisible.value = false
-    const warnings = res.data?.warnings ?? []
-    const disabledConflicts = res.data?.disabled_conflicts ?? []
     // 完成统计走结构化弹框(2026-11 用户需求):统计徽章网格+全局提示+规则警告
-    // 滚动区,替代轻量 alert(内容多时不可读)。会话吊销按钮文案=重新登录。
-    // 会话吊销已发生(系统数据还原):挂起 401 处置,统计弹框不被过期框遮挡、
-    // 不在用户读到结果前被踢回登录;弹框按钮 reload 后挂起态随整页重载消亡
+    // 滚动区,替代轻量 alert(内容多时不可读)。会话吊销已发生(系统数据还原):
+    // 挂起 401 处置,统计弹框不被过期框遮挡、不在用户读到结果前被踢回登录;
+    // 弹框按钮 reload 后挂起态随整页重载消亡。
     suspendSessionExpiredHandling()
-    restoreResult.value = {
-      visible: true,
-      kind: 'restore',
-      message: res.message || t('app.settings.basic.restore.success'),
-      warnings,
-      conflictsSummary: disabledConflicts.length > 0 ? t('app.settings.basic.conflictsDisabled', { count: disabledConflicts.length }) : '',
-      conflicts: disabledConflicts.map((conflict) => formatImportConflict(conflict, true)),
-      buttonText: (warnings.some((w) => w.includes(t('app.settings.basic.restoreResult.sessionRevokeMark'))))
-        ? t('app.settings.basic.restoreResult.reloginBtn')
-        : t('app.settings.basic.actions.reloadPage'),
-    }
+    restoreResult.value = resultStateFromResponse('restore', res)
   } catch (error: unknown) {
     // 分钟级同步请求断连：后端可能仍在提交，必须显性告知并给审计入口——
     // 全局「网络连接失败」会被读成「没执行」。
@@ -1460,22 +1486,10 @@ const confirmImport = async (): Promise<void> => {
       timeout: 0,
     })
     importDialogVisible.value = false
-    const disabledConflicts = res.data?.disabled_conflicts ?? []
-    // 后端 data.warnings(操作账户替换/会话吊销/ACME 悬挂/规则库元数据
-    // 跳过)此前被丢弃——与冲突同级展示,非空时结果至少 warning 级
-    const warnings = res.data?.warnings ?? []
     // 完成统计走结构化弹框(与还原同款,2026-11 用户需求);导入含系统数据分类
     // 同样吊销全部会话——同还原挂起 401 处置,统计弹框不被过期框遮挡/踢回登录
     suspendSessionExpiredHandling()
-    restoreResult.value = {
-      visible: true,
-      kind: 'import',
-      message: res.message || t('app.settings.basic.import.success'),
-      warnings,
-      conflictsSummary: disabledConflicts.length > 0 ? t('app.settings.basic.conflictsDisabled', { count: disabledConflicts.length }) : '',
-      conflicts: disabledConflicts.map((conflict) => formatImportConflict(conflict)),
-      buttonText: t('app.settings.basic.actions.reloadPage'),
-    }
+    restoreResult.value = resultStateFromResponse('import', res)
   } catch (error: unknown) {
     // 分钟级同步请求断连：导入可能仍在后台提交，必须显式告知并给审计入口。
     if (isConnectionInterruption(error)) {
@@ -1665,9 +1679,28 @@ const onRestoreResultClose = (): void => {
   window.location.reload()
 }
 
-const restoreResult = ref<{ visible: boolean; kind: 'restore' | 'import'; message: string; warnings: string[]; conflictsSummary: string; conflicts: string[]; buttonText: string }>({
-  visible: false, kind: 'restore', message: '', warnings: [], conflictsSummary: '', conflicts: [], buttonText: '',
+const restoreResult = ref<RestoreResultState>({
+  visible: false, kind: 'restore', restored: [], notices: [], ruleWarnings: [], reauth: false, conflictsSummary: '', conflicts: [],
 })
+
+// 结果弹框状态：只取结构化字段（后端 config_backup.go 的 importResultPayload）——
+// 统计徽章是「名词键 + 计数」、提示与警告是文案节点树，界面按键渲染；不再解析
+// 后端 message 正文，也不再用文案子串判断按钮。冲突明细由前端渲染（数据：规则名
+// + 原因，非界面文案）。
+const resultStateFromResponse = (kind: 'restore' | 'import', res: ImportResponse): RestoreResultState => {
+  const data = res.data
+  const disabledConflicts = data?.disabled_conflicts ?? []
+  return {
+    visible: true,
+    kind,
+    restored: data?.restored ?? [],
+    notices: data?.notices ?? [],
+    ruleWarnings: data?.rule_warnings ?? [],
+    reauth: data?.reauth_required === true,
+    conflictsSummary: disabledConflicts.length > 0 ? t('app.settings.basic.conflictsDisabled', { count: disabledConflicts.length }) : '',
+    conflicts: disabledConflicts.map((conflict) => formatImportConflict(conflict, kind === 'restore')),
+  }
+}
 
 // 站点位置下拉选项按 locale 映射(2026-11 用户需求):en 下中国省名走 provinces
 // 词条(裸键 fallback 原名);国家名源表 COUNTRY_CENTROIDS 键为中文国名,en 下经

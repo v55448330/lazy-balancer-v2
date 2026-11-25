@@ -74,7 +74,7 @@ test('策略向导 WAF 步骤：排除行撑满内容列，记录请求体警示
   //    i18n 后表单项标签/警示文案抽词:调用点钉键,zh 母本钉原文(任一漂移必红)
   const item = section(page, ':label="t(\'app.security.policies.waf.logRequestBody\')"', '</el-form-item>')
   assert.match(item, /<el-switch v-model="form\.log_request_body"/, '开关必须仍在原表单项')
-  assert.match(item, /class="form-tip-line"/, '控件说明行必须保留')
+  assert.match(item, /<FormNote :text="t\('app\.security\.policies\.waf\.logRequestBodyTip'\)" \/>/, '控件说明（行内形态）必须保留')
   assert.match(item, /v-if="form\.log_request_body"[^>]*class="info-note-bar form-item-note-bar"/, '警示条必须移入带标签表单项内')
   assert.match(item, /t\('app\.security\.policies\.waf\.logRequestBodyWarn'\)/, '警示文案必须保留')
   assert.ok(code('src/locales/zh/security.ts').includes('"logRequestBody": "记录请求体"'), '表单项标签原文必须钉在 logRequestBody 键上（子串包含会被警示/说明词条满足）')

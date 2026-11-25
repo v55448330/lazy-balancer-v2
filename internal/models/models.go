@@ -431,6 +431,9 @@ type RuleCertInfo struct {
 	DaysRemaining int    `json:"days_remaining"`  // days until expiration (negative if expired)
 	Status        string `json:"status"`          // "valid" | "expiring" | "expired" | "unknown"
 	Error         string `json:"error,omitempty"` // error message when parsing fails
+	// ErrorKey 是 Error 的稳定语义键（有键时前端按界面语言渲染，缺键回落 Error
+	// 原文）。2026-11-25 裁定：后端只下发键 + 原文，展示文案归前端词条。
+	ErrorKey string `json:"error_key,omitempty"`
 }
 
 // CertInfoBatchRequest represents a batch cert-info query request
@@ -476,6 +479,10 @@ type CertJob struct {
 	CAProviderName   string       `json:"ca_provider_name,omitempty"`
 	Status           string       `json:"status"`
 	Message          string       `json:"message"`
+	// MessageKey/MessageParams 是任务消息的稳定键与槽位参数（cert_jobs.
+	// message_key/message_params）：前端按界面语言渲染 Message，缺键回落原文。
+	MessageKey    string   `json:"message_key,omitempty"`
+	MessageParams []string `json:"message_params,omitempty"`
 	CertPEM          string       `json:"cert_pem,omitempty"`
 	KeyPEM           string       `json:"key_pem,omitempty"`
 	RenewalAttempts  int          `json:"renewal_attempts,omitempty"`
@@ -897,7 +904,8 @@ type APIResponse struct {
 	MessageKey string `json:"message_key,omitempty"`
 	// MessageParams 模板参数，按 message_key 词条的占位符顺序排列，一律是字符串——
 	// 与 Message 里对应片段逐字相同。前端据键 + 参数按界面语言渲染；无参数不出字段。
-	// 带键响应一律经 apimsg.Envelope 构造，不在调用点手填。
+	// 带键响应一律经 apimsg.Envelope 构造（键由错误值对象携带时用 apimsg.EnvelopeKeyed），
+	// 不在调用点手填。
 	MessageParams []string    `json:"message_params,omitempty"`
 	Data          interface{} `json:"data,omitempty"`
 }

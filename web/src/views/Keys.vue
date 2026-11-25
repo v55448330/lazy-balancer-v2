@@ -227,7 +227,7 @@
 
     <el-dialog
       v-model="mcpDocsVisible"
-      class="mcp-docs-dialog dialog-body-inset"
+      class="mcp-docs-dialog dialog-body-inset dlg-form"
       width="min(960px, 94vw)"
       @opened="fetchMCPTools"
     >
@@ -357,7 +357,7 @@
 
     <el-dialog
       v-model="createDialogVisible"
-      class="dialog-body-inset"
+      class="dialog-body-inset dlg-form"
       width="min(640px, 94vw)"
       :close-on-click-modal="false"
       :close-on-press-escape="!creating"
@@ -367,7 +367,7 @@
       <template #header>
         <DialogHeader :icon="Key" :title="t('common.app.views.keys.createKeyTitle')" :subtitle="t('common.app.views.keys.createKeySubtitle')" tone="warning" />
       </template>
-      <el-form :label-width="$flw('144px')" :disabled="creating || nodeWriteBlocked">
+      <el-form label-width="144px" :disabled="creating || nodeWriteBlocked">
         <el-form-item :label="t('common.app.views.keys.keyName')" :error="createNameError">
           <el-input v-model="createForm.name" maxlength="100" show-word-limit style="width: 320px" :placeholder="t('common.app.views.keys.enterKeyName')" @input="createNameError = ''" />
         </el-form-item>
@@ -432,7 +432,7 @@
 
     <el-dialog
       v-model="featureDialogVisible"
-      class="dialog-body-inset"
+      class="dialog-body-inset dlg-form"
       width="min(640px, 94vw)"
       :close-on-click-modal="false"
       :close-on-press-escape="!featureSaving"
@@ -442,7 +442,7 @@
       <template #header>
         <DialogHeader :icon="Setting" :title="t('common.app.views.keys.featureConfig')" :subtitle="t('common.app.views.keys.featureTargetSubtitle', { name: featureTarget?.name || '' })" />
       </template>
-      <el-form :label-width="$flw('144px')" :disabled="featureSaving || nodeWriteBlocked">
+      <el-form label-width="144px" :disabled="featureSaving || nodeWriteBlocked">
         <div class="form-section-head"><DialogSectionHeader :title="t('common.app.views.keys.permSection')" /></div>
         <div class="perm-grid">
           <div class="perm-col">
@@ -502,7 +502,7 @@
     </el-dialog>
 
     <!-- 密钥详情弹窗：名称点击触发，只读全量信息（前缀/属主/权限/时间） -->
-    <el-dialog v-model="keyDetailVisible" class="dialog-body-inset" width="min(640px, 94vw)">
+    <el-dialog v-model="keyDetailVisible" class="dialog-body-inset dlg-form" width="min(640px, 94vw)">
       <template #header>
         <DialogHeader :icon="Key" :title="t('common.app.views.keys.detailTitle')" :subtitle="keyDetailTarget?.name || ''" />
       </template>
@@ -535,7 +535,7 @@
 
     <el-dialog
       v-model="createdKeyVisible"
-      class="dialog-body-inset"
+      class="dialog-body-inset dlg-form"
       width="min(640px, 94vw)"
       :close-on-click-modal="false"
       :before-close="closeCreatedKey"

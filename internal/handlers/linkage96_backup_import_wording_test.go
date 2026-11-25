@@ -28,7 +28,7 @@ func TestImportPartialSuccess_messageKeepsPhaseOnce(t *testing.T) {
 		err:    errors.New("query non-terminal certificate jobs: database is locked"),
 		action: "导入",
 	}
-	message := importPartialSuccessMessage("导入", queueErr)
+	message := importPartialSuccessResponse("导入", queueErr).Message
 	if got := strings.Count(message, "证书任务恢复失败"); got != 1 {
 		t.Fatalf("message 中阶段描述出现 %d 次, want 1: %s", got, message)
 	}
@@ -38,7 +38,7 @@ func TestImportPartialSuccess_messageKeepsPhaseOnce(t *testing.T) {
 	if !strings.Contains(message, "database is locked") {
 		t.Fatalf("message 丢失真实原因: %s", message)
 	}
-	warning := importPartialSuccessWarning(queueErr)
+	warning := importPartialSuccessWarning(queueErr).render()
 	if got := strings.Count(warning, "证书任务恢复失败"); got != 1 {
 		t.Fatalf("warning 中阶段描述出现 %d 次, want 1: %s", got, warning)
 	}
@@ -48,14 +48,14 @@ func TestImportPartialSuccess_messageKeepsPhaseOnce(t *testing.T) {
 }
 
 // 部分成功响应的阶段描述（「证书任务恢复失败」）只允许出现在单源函数内：
-// 响应主文案/warnings 由 importPartialSuccessMessage/importPartialSuccessWarning
+// 响应主文案/warnings 由 importPartialSuccessResponse/importPartialSuccessWarning
 // 给出，错误正文由协调器的 importFailurePhaseDescription 给出。v1 旧备份导入
 // 曾自行内联两份同义文案（「配置已导入，但…」/「数据库已提交，但…」），措辞与
 // 单源（「（部分完成）：」）分叉——只改单源时 v1 会静默漂移。
 func TestImportPartialSuccess_wordingHasSingleSource(t *testing.T) {
 	const fragment = "证书任务恢复失败"
 	allowed := map[string]bool{
-		"importPartialSuccessMessage":   true,
+		"importPartialSuccessResponse":  true,
 		"importPartialSuccessWarning":   true,
 		"importFailurePhaseDescription": true,
 	}

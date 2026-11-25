@@ -670,8 +670,7 @@ export default {
           "statsTitle": "Restored items",
           "noticesTitle": "Important notices",
           "ruleWarningsTitle": "Rule warnings ({count})",
-          "reloginBtn": "Re-login and refresh",
-          "sessionRevokeMark": "sessions were revoked"
+          "reloginBtn": "Re-login and refresh"
         },
           "siteCoord": "Lat {lat} · Lng {lng}",
         "title": "Basic settings",

@@ -1,7 +1,7 @@
 <template>
   <el-dialog
     :model-value="modelValue"
-    class="dialog-body-inset"
+    class="dialog-body-inset dlg-form"
     @update:model-value="emit('update:modelValue', $event)"
     width="min(960px, 94vw)"
     append-to-body
@@ -118,7 +118,7 @@
             <template v-else>—</template>
           </div>
           <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.ruleMessage') }}</span><span>{{ row?.rule_msg || '—' }}</span></div>
-          <div v-if="!crsIndexLoading && !crsEntry" class="info-note-bar" style="margin-top: 10px">
+          <div v-if="!crsIndexLoading && !crsEntry" class="info-note-bar" style="margin-top: var(--form-note-gap)">
             <span class="info-note-desc">{{ crsIndexReady
               ? t('common.app.views.trigDetail.crsRemovedNote')
               : t('common.app.views.trigDetail.crsIndexFailed') }}</span>

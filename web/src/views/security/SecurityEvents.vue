@@ -325,7 +325,7 @@
 
     <!-- 自动封禁配置弹框：七项配置（六项基础 + 累犯升级）
          + 口径/窗口变更重置提示 -->
-    <el-dialog v-model="autobanDialogVisible" width="min(760px, 94vw)" append-to-body class="autoban-config-dialog dialog-body-inset" :close-on-click-modal="false" :close-on-press-escape="!autobanSaving" :show-close="!autobanSaving">
+    <el-dialog v-model="autobanDialogVisible" width="min(760px, 94vw)" append-to-body class="autoban-config-dialog dialog-body-inset dlg-form" :close-on-click-modal="false" :close-on-press-escape="!autobanSaving" :show-close="!autobanSaving">
       <template #header>
         <!-- 喂入门=四维统计口径（2026-11-13 多选裁定）：WAF 命中按 blocked/logged
              计数（CRS 与自定义两族，阶段门 autobanStage3Eligible，已验证爬虫豁免
@@ -354,7 +354,7 @@
           <span class="autoban-preset-desc">{{ t('app.security.events.preset.' + id + '.desc') }}</span>
         </button>
       </div>
-      <el-form :model="autobanForm" :label-width="$flw('112px')" label-position="top" size="small" :disabled="autobanSaving">
+      <el-form :model="autobanForm" label-width="112px" label-position="top" size="small" :disabled="autobanSaving">
         <!-- 高级参数折叠：两列网格（860px 宽弹框，标签顶部对齐）——短项两两一行，
              口径/升级阶梯跨全列；evidence 条件字段成组保证列对齐（用户裁定）。 -->
         <el-collapse v-model="autobanAdvancedOpen" class="autoban-advanced">
@@ -378,28 +378,28 @@
                     </el-checkbox-group>
                   </div>
                 </div>
-                <div class="form-tip-line">{{ t('app.security.events.scopeHint') }}</div>
+                <FormNote :text="t('app.security.events.scopeHint')" />
               </el-form-item>
               <el-form-item :label="t('app.security.events.windowLabel')">
                 <el-input-number v-model="autobanForm.window_minutes" :min="1" :max="60" :step="5" controls-position="right" class="autoban-num" />
-                <div class="form-tip-line">{{ t('app.security.events.windowHint') }}</div>
+                <FormNote :text="t('app.security.events.windowHint')" />
               </el-form-item>
               <el-form-item :label="t('app.security.events.thresholdLabel')">
                 <el-input-number v-model="autobanForm.threshold" :min="1" :max="10000" :step="10" controls-position="right" class="autoban-num" />
-                <div class="form-tip-line">{{ t('app.security.events.thresholdHint') }}</div>
+                <FormNote :text="t('app.security.events.thresholdHint')" />
               </el-form-item>
               <el-form-item>
                 <template #label><span>{{ t(autobanFormEscalationOn ? 'app.security.events.firstBanDuration' : 'app.security.events.durationLabel') }}</span></template>
                 <el-select v-model="autobanForm.duration" class="autoban-select">
                   <el-option v-for="d in AUTOBAN_DURATIONS" :key="d" :label="autobanDurationLabel(d)" :value="d" />
                 </el-select>
-                <div class="form-tip-line">{{ t('app.security.events.durationHint') }}</div>
+                <FormNote :text="t('app.security.events.durationHint')" />
               </el-form-item>
               <el-form-item :label="t('app.security.events.escalationLabel')">
                 <el-select v-model="autobanForm.escalation" class="autoban-select" :disabled="autobanFormPermanentDuration">
                   <el-option v-for="e in AUTOBAN_ESCALATIONS" :key="e" :label="autobanEscalationLabel(e)" :value="e" />
                 </el-select>
-                <div class="form-tip-line">{{ t(autobanFormPermanentDuration ? 'app.security.events.escalationPermanentDisabledHint' : 'app.security.events.escalationHint') }}</div>
+                <FormNote :text="t(autobanFormPermanentDuration ? 'app.security.events.escalationPermanentDisabledHint' : 'app.security.events.escalationHint')" />
               </el-form-item>
               <!-- 升级阶梯预览：紧跟累犯升级下拉下方（同属升级语义），跨两列；
                    off/永久档隐藏（各次相同时无信息量）。 -->
@@ -412,20 +412,20 @@
                   <el-option value="classic" :label="t('app.security.events.countingClassic')" />
                   <el-option value="evidence" :label="t('app.security.events.countingEvidence')" />
                 </el-select>
-                <div class="form-tip-line">{{ t('app.security.events.countingModeHint') }}</div>
+                <FormNote :text="t('app.security.events.countingModeHint')" />
               </el-form-item>
               <!-- evidence 条件字段：display:contents 组（子项直接参与父网格），
                    order 保证倍数与计数方式同行两列、打底比例次行左列。 -->
               <div v-if="autobanForm.counting_mode === 'evidence'" class="autoban-evidence-group">
                 <el-form-item :label="t('app.security.events.suspicionMultiplierLabel')" class="autoban-multiplier-item">
                   <el-input-number v-model="autobanForm.suspicion_multiplier" :min="AUTOBAN_SUSPICION_MULTIPLIER_MIN" :max="AUTOBAN_SUSPICION_MULTIPLIER_MAX" :step="1" controls-position="right" class="autoban-num" />
-                  <div class="form-tip-line">{{ t('app.security.events.suspicionMultiplierHint', { n: autobanForm.threshold * autobanForm.suspicion_multiplier }) }}</div>
+                  <FormNote :text="t('app.security.events.suspicionMultiplierHint', { n: autobanForm.threshold * autobanForm.suspicion_multiplier })" />
                 </el-form-item>
                 <el-form-item :label="t('app.security.events.confirmFloorLabel')" class="autoban-floor-item">
                   <el-select v-model="autobanForm.confirm_floor_ratio" class="autoban-select">
                     <el-option v-for="f in AUTOBAN_CONFIRM_FLOOR_RATIOS" :key="f" :label="f" :value="f" />
                   </el-select>
-                  <div class="form-tip-line">{{ t('app.security.events.confirmFloorHint', { n: autobanConfirmFloorCount }) }}</div>
+                  <FormNote :text="t('app.security.events.confirmFloorHint', { n: autobanConfirmFloorCount })" />
                 </el-form-item>
               </div>
             </div>
@@ -443,7 +443,7 @@
          双 tab——「正在发生的封禁」与「历史前科记账」正交视图）。
          tab1 当前封禁：名单条目全功能（搜索/来源/剩余时长/解封/分页）；
          tab2 累犯前科：RecidivismTable 共享组件（总览下钻同款）。 -->
-    <el-dialog v-model="banConsoleVisible" width="min(1200px, 94vw)" append-to-body class="ban-console-dialog dialog-body-inset" :close-on-click-modal="false">
+    <el-dialog v-model="banConsoleVisible" width="min(1200px, 94vw)" append-to-body class="ban-console-dialog dialog-body-inset dlg-form" :close-on-click-modal="false">
       <template #header>
         <DialogHeader :icon="Lock" :title="t('app.security.events.banConsoleTitle')" :subtitle="t('app.security.events.banConsoleSubtitle')" />
       </template>
@@ -484,7 +484,7 @@
             </el-table-column>
           </el-table>
           <div class="ban-console-bottom">
-            <div class="form-tip-line">{{ t('app.security.events.banConsoleCountNote', { active: autobanBansActive.length, total: autobanBansFiltered.length }) }}</div>
+            <FormNote :text="t('app.security.events.banConsoleCountNote', { active: autobanBansActive.length, total: autobanBansFiltered.length })" />
             <el-pagination v-model:current-page="banPage" v-model:page-size="banPageSize" :total="autobanBansFiltered.length" :page-sizes="[20, 50, 100]" layout="total, sizes, prev, pager, next" small />
           </div>
         </el-tab-pane>
@@ -504,7 +504,7 @@
          信息行而非头行。请求体按契约前缀解析：base64-truncated: →
          base64: → 明文；明文尾部 \n...[TRUNCATED] 标记转为截断横幅；atob 解码失败
          展示原始内容 + 错误说明。宽度/顶距与 crs-event-dialog 一致。 -->
-    <el-dialog v-model="ctxDialogVisible" width="min(760px, 94vw)" append-to-body class="ctx-event-dialog dialog-body-inset">
+    <el-dialog v-model="ctxDialogVisible" width="min(760px, 94vw)" append-to-body class="ctx-event-dialog dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Document" :title="t('app.security.events.ctxTitle')"
           :subtitle="ctxSubtitle" />
@@ -599,6 +599,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Refresh, Warning, View, Hide, Document, Lock, Search, InfoFilled } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { CheckboxValueType } from 'element-plus'

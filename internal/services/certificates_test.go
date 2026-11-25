@@ -2140,7 +2140,7 @@ func TestRequeueCertJobsSnapshot_midflight_jobs_enter_queue_as_queued_and_surviv
 			drainQueue.pending = nil
 			delete(drainQueue.active, int(jobID))
 			drainQueue.mu.Unlock()
-			manager.failPendingProviderUnavailable([]queueItem{{jobID: int(jobID), ruleID: ruleID, domains: domain}}, "CA Provider 不可用：配置已禁用或删除（ID 7）")
+			manager.failPendingProviderUnavailable([]queueItem{{jobID: int(jobID), ruleID: ruleID, domains: domain}}, RawJobMessage("CA Provider 不可用：配置已禁用或删除（ID 7）"))
 
 			// Then 4：任务被标记 failed 而非跳过（不得滞留至重启）
 			var attempts int
@@ -2849,7 +2849,7 @@ func TestCertIssuer_deploymentFailed_persistsMaterial(t *testing.T) {
 	_ = issuer.deploymentFailed(jobID, issuedCertificate{
 		ruleID: "lb_dep_fail", certPEM: "CERT_PEM", keyPEM: "KEY_PEM",
 		notAfter: notAfter, providerID: 7,
-	}, "persist failed", fmt.Errorf("simulated persist failure"))
+	}, RawJobMessage("persist failed"), fmt.Errorf("simulated persist failure"))
 
 	// Then: 材料已落库(补扫 hasCertMaterial=1 可达)+ downloaded + 退避窗口
 	var certPEM, keyPEM, status, availableAfter string

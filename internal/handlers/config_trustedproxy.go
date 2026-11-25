@@ -434,9 +434,11 @@ func parseTrustedProxyPrefix(value string) (netip.Prefix, error) {
 // trustedProxyListLimit 同族条数门的单一实现：对去重后的规范集合判条数
 // （内联网段与请求头同口径——重复条目不占额度；与 trustedProxyTotalGate 的
 // 「重叠网段只计一次」同源）。
-func trustedProxyListLimit(label string, normalized []string, limit int) error {
+// trustedProxyListLimit 名单条数上限的统一校验：键按名单类别分（网段/请求头），
+// 中文标签不当地语言参数下传；返回键化校验错误，响应按键 + 参数装配。
+func trustedProxyListLimit(key string, normalized []string, limit int) error {
 	if len(normalized) > limit {
-		return fmt.Errorf("%s条数上限 %d（当前 %d）", label, limit, len(normalized))
+		return newConfigValidationErrorf(key, limit, len(normalized))
 	}
 	return nil
 }
@@ -471,7 +473,7 @@ func normalizeTrustedProxyRanges(raw string) (string, error) {
 		seen[prefix.String()] = struct{}{}
 		normalized = append(normalized, prefix.String())
 	}
-	if err := trustedProxyListLimit("受信代理网段", normalized, 64); err != nil {
+	if err := trustedProxyListLimit("security.trustedProxyRangesLimit", normalized, 64); err != nil {
 		return "", err
 	}
 	out, err := json.Marshal(normalized)
@@ -499,7 +501,7 @@ func normalizeTrustedProxyHeaders(raw string) (string, error) {
 		seen[key] = struct{}{}
 		normalized = append(normalized, entry)
 	}
-	if err := trustedProxyListLimit("受信代理请求头", normalized, 8); err != nil {
+	if err := trustedProxyListLimit("security.trustedProxyHeadersLimit", normalized, 8); err != nil {
 		return "", err
 	}
 	out, err := json.Marshal(normalized)

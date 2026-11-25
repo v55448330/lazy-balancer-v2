@@ -30,9 +30,13 @@ func internalErrorKeyed(tag string, status int, key string, cause error, args ..
 	return apimsg.Envelope(status, key, args...)
 }
 
+// securityErrLogTag 是安全处理器 5xx 的日志域标签：只进运行日志，不是界面文案，
+// 以包级常量承载（日志标签属内容层，不参与响应键化）。
+const securityErrLogTag = "安全处理器"
+
 // securityErrKeyed 是 serverErrMsg 的键化形态（域标签「安全处理器」，与 internalError 同源）。
 func securityErrKeyed(status int, key string, cause error, args ...any) models.APIResponse {
-	return internalErrorKeyed("安全处理器", status, key, cause, args...)
+	return internalErrorKeyed(securityErrLogTag, status, key, cause, args...)
 }
 
 // clusterErrorKeyedResponse 是 clusterError 的键化形态：日志口径保持

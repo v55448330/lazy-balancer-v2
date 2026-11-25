@@ -89,7 +89,7 @@
       @save="updateNodeConfig"
     />
 
-    <el-dialog v-model="tokenDialogVisible" width="min(520px, 94vw)" :close-on-click-modal="false" :before-close="closeTokenDialog" @closed="registerToken = null" class="register-token-dialog">
+    <el-dialog v-model="tokenDialogVisible" width="min(520px, 94vw)" :close-on-click-modal="false" :before-close="closeTokenDialog" @closed="registerToken = null" class="dialog-body-inset register-token-dialog dlg-form">
       <template #header>
         <DialogHeader :icon="Key" :title="t('app.settings.cluster.token.title')" :subtitle="t('app.settings.cluster.token.subtitle')" tone="warning" />
       </template>
@@ -99,11 +99,11 @@
           <el-icon><CopyDocument /></el-icon>{{ t('app.settings.cluster.token.copyBtn') }}
         </el-button>
       </div>
-      <div class="form-tip-line token-expiry">{{ t('app.settings.cluster.token.validUntil') }}{{ formatDate(registerToken?.expires_at ?? '') || '-' }}</div>
+      <FormNote :text="t('app.settings.cluster.token.validUntil') + (formatDate(registerToken?.expires_at ?? '') || '-')" class="token-expiry" />
       <template #footer><el-button type="primary" @click="tokenDialogVisible = false">{{ t('app.settings.cluster.token.savedBtn') }}</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="serviceControlDialogVisible" class="service-control-dialog dialog-body-inset" width="min(640px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!serviceControlLoading" :show-close="!serviceControlLoading">
+    <el-dialog v-model="serviceControlDialogVisible" class="service-control-dialog dialog-body-inset dlg-form" width="min(640px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!serviceControlLoading" :show-close="!serviceControlLoading">
       <template #header>
         <div class="service-control-header">
           <DialogHeader
@@ -177,6 +177,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CopyDocument, Key, Monitor, RefreshRight, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { request, mfaAwareSuccess } from '@/utils/api'
@@ -843,7 +844,7 @@ onUnmounted(() => {
 .polling-error-alert { align-self: stretch; }
 /* .polling-error-title/.polling-error-meta 已收敛 main.css*/
 .token-box { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
-.token-expiry { margin-top: 10px; }
+.token-expiry { margin-top: var(--form-note-gap); }
 
 .token-box code { flex: 1; min-width: 0; color: var(--text-primary); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; word-break: break-all; }
 

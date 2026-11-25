@@ -714,47 +714,61 @@ func reconcileAutobanRuntimeLocked(old, new AutobanConfig) func() {
 }
 
 // AutobanConfigReplaceEffectNote 返回「替换十列后运行期收敛动作」的用户可读
-// 说明（导入/还原响应的 warnings 与成功审计单源）。后端只出中文母本，前端按
-// 词条渲染；操作审计明细同文留痕。无收敛动作（十列相同，或仅时长/观察
+// 说明（导入/还原响应的 warnings 兼容字段与成功审计单源）。后端只出中文母本，
+// 前端按词条渲染；操作审计明细同文留痕。无收敛动作（十列相同，或仅时长/观察
 // 模式变化）时返回空串。
+func AutobanConfigReplaceEffectNote(old, new AutobanConfig) string {
+	notice, ok := AutobanConfigReplaceEffectNotice(old, new)
+	if !ok {
+		return ""
+	}
+	return notice.Render()
+}
+
+// AutobanConfigReplaceEffectNotice 返回同一说明的结构化形态（导入/还原结果的
+// 结构化文案字段消费）。中文母本由节点 Render 派生，英文由前端按同一棵树逐层
+// 渲染——后端不再拼一整句中文让界面展示。ok=false 表示无运行期收敛动作。
 //
 // 文案只披露真实变化的因子：清桶是合并判定（窗口 ∪ 口径 ∪ 证据分层参数），
 // 把合并判定写成「统计窗口/口径由 X 改为 X」会在仅改证据分层字段时谎报
 // 窗口/口径变更（判定与文案必须由同一组分项驱动）。
-func AutobanConfigReplaceEffectNote(old, new AutobanConfig) string {
+func AutobanConfigReplaceEffectNotice(old, new AutobanConfig) (i18n.Node, bool) {
 	effect := autobanConfigReplaceEffectsOf(old, new)
-	say := func(key string, args ...any) string {
-		return fmt.Sprintf(i18n.T(key), args...)
+	text := func(value any) i18n.Node { return i18n.TextNode(fmt.Sprint(value)) }
+	say := func(key string, params ...i18n.Node) i18n.Node {
+		return i18n.MessageNode(key, params...)
 	}
-	// 分句与列举项的连接符固定中文母本形态（全角分号/顿号）。
+	// 分句与列举项的连接符：中文母本用全角「；」「、」，前端在英文界面换成
+	// ASCII 形态（拼接符属渲染层，不进词条）。
 	sep, listSep := "；", "、"
-	parts := []string{}
+	parts := []i18n.Node{}
 	if effect.resetCounters {
-		changed := make([]string, 0, 3)
+		changed := make([]i18n.Node, 0, 3)
 		if effect.windowChanged {
-			changed = append(changed, say("security.autoBanStatsWindowChanged", old.WindowMinutes, new.WindowMinutes))
+			changed = append(changed, say("security.autoBanStatsWindowChanged", text(old.WindowMinutes), text(new.WindowMinutes)))
 		}
 		if effect.scopeChanged {
-			changed = append(changed, say("security.autoBanStatsScopeChanged", old.Scope, new.Scope))
+			changed = append(changed, say("security.autoBanStatsScopeChanged", text(old.Scope), text(new.Scope)))
 		}
 		if effect.countingParamsChanged {
-			params := make([]string, 0, 3)
+			params := make([]i18n.Node, 0, 3)
 			if old.CountingMode != new.CountingMode {
-				params = append(params, say("security.autoBanCountingModeChanged", old.CountingMode, new.CountingMode))
+				params = append(params, say("security.autoBanCountingModeChanged", text(old.CountingMode), text(new.CountingMode)))
 			}
 			if old.SuspicionMultiplier != new.SuspicionMultiplier {
 				params = append(params, say("security.autoBanSuspicionMultiplierChanged",
-					old.SuspicionMultiplier, new.SuspicionMultiplier))
+					text(old.SuspicionMultiplier), text(new.SuspicionMultiplier)))
 			}
 			if old.ConfirmFloorRatio != new.ConfirmFloorRatio {
 				params = append(params, say("security.autoBanConfirmFloorRatioChanged",
-					old.ConfirmFloorRatio, new.ConfirmFloorRatio))
+					text(old.ConfirmFloorRatio), text(new.ConfirmFloorRatio)))
 			}
-			changed = append(changed, say("security.autoBanEvidenceTierParamsChanged", strings.Join(params, listSep)))
+			changed = append(changed, say("security.autoBanEvidenceTierParamsChanged", i18n.JoinNode(listSep, params...)))
 		}
-		parts = append(parts, strings.Join(changed, sep)+say("security.autoBanStatsCountersCleared"))
+		// 清桶词条以「，」起头，直接接在变更列举之后（拼接符为空）。
+		parts = append(parts, i18n.JoinNode("", i18n.JoinNode(sep, changed...), say("security.autoBanStatsCountersCleared")))
 	} else if effect.recomputeReached {
-		parts = append(parts, say("security.autoBanThresholdChangedReachedRecomputed", old.Threshold, new.Threshold))
+		parts = append(parts, say("security.autoBanThresholdChangedReachedRecomputed", text(old.Threshold), text(new.Threshold)))
 	}
 	if effect.disableFlushTransition {
 		parts = append(parts, say("security.autoBanDisabledFinalizationDone"))
@@ -764,9 +778,9 @@ func AutobanConfigReplaceEffectNote(old, new AutobanConfig) string {
 		parts = append(parts, say("security.autoBanEnabledSchedulerStarted"))
 	}
 	if len(parts) == 0 {
-		return ""
+		return i18n.Node{}, false
 	}
-	return say("security.autoBanConfigChanged") + strings.Join(parts, sep)
+	return i18n.JoinNode("", say("security.autoBanConfigChanged"), i18n.JoinNode(sep, parts...)), true
 }
 
 // AutobanEnabled 业务开关（EnabledFn 数据源，fail-closed：读库失败=已停止）。

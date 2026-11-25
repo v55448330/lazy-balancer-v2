@@ -440,7 +440,7 @@ func TestAPIDocRoutes_importQueuePartialContract(t *testing.T) {
 	if !strings.Contains(route.Description, "会话进行中") {
 		t.Fatalf("V1 import description lacks concurrent-session 409 contract: %s", route.Description)
 	}
-	for _, field := range []string{"partial", "warnings", "disabled_conflicts"} {
+	for _, field := range []string{"partial", "restored", "notices", "rule_warnings", "reauth_required", "warnings", "disabled_conflicts"} {
 		if !strings.Contains(route.Response, field) {
 			t.Fatalf("V1 import response missing %s: %s", field, route.Response)
 		}
@@ -465,7 +465,9 @@ func TestAPIDocRoutes_documentationContracts(t *testing.T) {
 		t.Errorf("GET /auto-backup/:id/download errors=%v, want 428 mfa_step_up_required", routes["GET /auto-backup/:id/download"].Errors)
 	}
 	importRoute := routes["POST /config/import"]
-	for _, field := range []string{"summary", "disabled_conflicts", "warnings"} {
+	// restored/notices/rule_warnings/reauth_required 是结果弹框的界面数据源
+	// （summary/warnings 只是中文母本平铺）；示例缺它们，客户端就只能去解析正文。
+	for _, field := range []string{"summary", "restored", "notices", "rule_warnings", "reauth_required", "disabled_conflicts", "warnings"} {
 		if !strings.Contains(importRoute.Response, field) {
 			t.Errorf("POST /config/import response example missing data.%s: %s", field, importRoute.Response)
 		}

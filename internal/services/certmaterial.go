@@ -153,8 +153,9 @@ type CertJobDeploymentWindowPush struct {
 	// Status 非空时同时把 status 置为该值——只有「删除失败恢复 disabled→
 	// downloaded」一条路径需要（恢复必须与窗口同写，否则恢复后的行停在无窗口态）。
 	Status string
-	// Message 是要落库的任务消息（按 maxJobMessageBytes 截断）。
-	Message string
+	// Message 是要落库的任务消息（母本按 maxJobMessageBytes 截断；有稳定键时
+	// 同写 message_key/message_params，前端按键渲染）。
+	Message CertJobMessage
 	// Where 是追加在 `id=?` 之后的状态/业务谓词（可含占位符），WhereArgs 为其参数。
 	Where     string
 	WhereArgs []any
@@ -168,8 +169,9 @@ type CertJobDeploymentWindowPush struct {
 // （「补扫可见但冷却门不可见」的半套状态）。部署重排的五个写点曾各写一份内联
 // SQL + 互相引用注释，任一处漏写 updated_at 就会复活该半套状态。
 func PushCertJobDeploymentWindow(exec certJobDeploymentExecutor, jobID int, push CertJobDeploymentWindowPush) (int64, error) {
-	assignments := "deployment_available_after=datetime('now'), message=?, updated_at=datetime('now')"
-	args := []any{truncateJobMessage(push.Message)}
+	push.Message.text = truncateJobMessage(push.Message.text)
+	assignments := "deployment_available_after=datetime('now'), message=?, message_key=?, message_params=?, updated_at=datetime('now')"
+	args := []any{push.Message.text, nullableJobMessageKey(push.Message), nullableJobMessageParams(push.Message)}
 	if push.Status != "" {
 		assignments = "status=?, " + assignments
 		args = append([]any{push.Status}, args...)

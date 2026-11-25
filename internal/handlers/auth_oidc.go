@@ -880,20 +880,22 @@ func (h *Handlers) OIDCLogin(c *gin.Context) {
 	// login 是浏览器整页导航(登录页按钮/链接触发)——失败一律 302
 	// 回前端登录页错误位(oidc_error 经 URL fragment 携带,不发给服务器),
 	// 与回调同型,不渲染裸 JSON。
-	fail := func(msg string) {
-		c.Redirect(http.StatusFound, requestOrigin(c)+"/#/login?oidc_error="+url.QueryEscape(msg))
+	// 下传稳定键而不是中文整句：前端登录页按词条渲染（英文界面不得出现中文），
+	// 白名单机制由「固定文案集合」转为「键集合」，改措辞不再需要跨栈同步。
+	fail := func(msgKey string) {
+		c.Redirect(http.StatusFound, requestOrigin(c)+"/#/login?oidc_error="+url.QueryEscape(msgKey))
 	}
 	cfg, cfgErr := loadOIDCConfig()
 	if cfgErr != nil {
 		services.Logf("warn", "OIDC 登录读取配置失败: %v", cfgErr)
-		fail("OIDC 配置读取失败")
+		fail("auth.oidcConfigReadFailed")
 		return
 	}
 	// 启用门与 status 端点、保存侧启用门同源（usable）：库值可经导入/快照
 	// 绕过保存门，此时 status 已隐藏按钮，公开入口若只判 Enabled+Issuer 非空
 	// 仍会 302 跳 IdP（client_id 为空 → 用户停在 IdP 报错页）。
 	if err := cfg.usable(); err != nil {
-		fail("OIDC 未启用")
+		fail("auth.oidcNotEnabled")
 		return
 	}
 	// 过期清理先行:封顶判定必须在自愈清理之后——
@@ -914,7 +916,7 @@ func (h *Handlers) OIDCLogin(c *gin.Context) {
 	// 改为原子预留（CAS 递增），后续失败路径经 defer 释放——
 	// 检查与入册不再有 TOCTOU 窗口。
 	if !reserveOIDCStateSlot() {
-		fail("登录请求过于频繁，请稍后再试")
+		fail("auth.oidcLoginTooFrequent")
 		return
 	}
 	reserved := true
@@ -929,17 +931,17 @@ func (h *Handlers) OIDCLogin(c *gin.Context) {
 		// 错误（含 IdP 地址/网络细节）此前直接回显；归一为固定短句，原始错误
 		// 仅落日志（管理员侧 test 端点保留详细错误，已 admin 门）。
 		services.Logf("warn", "OIDC 登录服务发现失败: %v", err)
-		fail("OIDC 服务不可达，请检查配置")
+		fail("auth.oidcUnreachable")
 		return
 	}
 	stateRaw := make([]byte, 16)
 	nonceRaw := make([]byte, 16)
 	if _, err := rand.Read(stateRaw); err != nil {
-		fail("生成状态失败")
+		fail("auth.oidcStateGenerateFailed")
 		return
 	}
 	if _, err := rand.Read(nonceRaw); err != nil {
-		fail("生成 nonce 失败")
+		fail("auth.oidcNonceGenerateFailed")
 		return
 	}
 	// PKCE verifier 由 oauth2.GenerateVerifier() 内部自行取随机（历史
@@ -1160,21 +1162,23 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 	// fragment 携带,不渲染裸 JSON)。审计归因用占位用户名:失败路径身份尚未
 	// 验证,不落请求方可控的用户名。fail 必须先于配置读取定义：配置读失败 /
 	// 未启用同样发生在导航链上，返回裸 JSON 会让浏览器停在一个 JSON 页面。
-	fail := func(msg, auditDetail string) {
-		if auditDetail != "" {
-			services.RecordAuditLog("oidc-user", "认证拒绝", "用户认证", services.FormatAuditDetail(services.AuditRawPart(auditDetail) /* audit-detail raw */, services.AuditResultPart("failure")), c.ClientIP())
+	// 响应通道只带稳定键（前端错误页按词条渲染）；审计明细是内容层，保持中文
+	// 母本原文（经 AuditRawDetail 归入审计段，不进响应）。
+	fail := func(msgKey string, auditDetail services.AuditDetail) {
+		if !auditDetail.IsZero() {
+			services.RecordAuditLog("oidc-user", "认证拒绝", "用户认证", services.AppendAuditDetail(auditDetail, services.AuditResultPart("failure")), c.ClientIP())
 		}
-		c.Redirect(http.StatusFound, requestOrigin(c)+"/#/oidc/callback?error="+url.QueryEscape(msg))
+		c.Redirect(http.StatusFound, requestOrigin(c)+"/#/oidc/callback?error="+url.QueryEscape(msgKey))
 	}
 	cfg, cfgErr := loadOIDCConfig()
 	if cfgErr != nil {
 		services.Logf("warn", "OIDC 回调读取配置失败: %v", cfgErr)
-		fail("OIDC 配置读取失败", "")
+		fail("auth.oidcConfigReadFailed", services.AuditDetail{})
 		return
 	}
 	// 同 login：启用门单源（usable），不完整配置下不得继续走到 discovery/换码。
 	if err := cfg.usable(); err != nil {
-		fail("OIDC 未启用", "")
+		fail("auth.oidcNotEnabled", services.AuditDetail{})
 		return
 	}
 	// 先验 state↔浏览器绑定，再消费 state（失败不消耗合法 state 之外
@@ -1183,11 +1187,11 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 	if oidcStateBindingEnabled {
 		bindingCookie, cookieErr := c.Cookie(oidcStateCookieName)
 		if cookieErr != nil || bindingCookie == "" {
-			fail("登录状态与当前浏览器不匹配,请重新登录", "OIDC state 缺少浏览器绑定")
+			fail("auth.oidcStateBrowserMismatch", services.AuditRawDetail("OIDC state 缺少浏览器绑定"))
 			return
 		}
 		if subtle.ConstantTimeCompare([]byte(bindingCookie), []byte(oidcStateBinding(h.cfg.JWTSecret, queryState))) != 1 {
-			fail("登录状态与当前浏览器不匹配,请重新登录", "OIDC state 浏览器绑定不匹配")
+			fail("auth.oidcStateBrowserMismatch", services.AuditRawDetail("OIDC state 浏览器绑定不匹配"))
 			return
 		}
 		clearOIDCStateCookie(c)
@@ -1197,29 +1201,29 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 		oidcStateCount.Add(-1)
 	}
 	if !ok {
-		fail("登录状态无效或已过期,请重新登录", "")
+		fail("auth.oidcStateInvalidOrExpired", services.AuditDetail{})
 		return
 	}
 	entry := stateEntryRaw.(oidcStateEntry)
 	if time.Since(entry.created) > oidcStateTTL {
-		fail("登录状态已过期,请重新登录", "")
+		fail("auth.oidcStateExpired", services.AuditDetail{})
 		return
 	}
 	if errParam := c.Query("error"); errParam != "" {
 		// +:仅回显 OAuth2/OIDC 标准错误码——description 与自造
 		// error 值均为外部可控文本,回显会被登录页当系统提示渲染(社工文案
 		// 注入面);非白名单短码一律吞掉,只保留「提供商拒绝授权」事实。
-		msg := "提供商拒绝授权"
+		msg := "auth.oidcProviderDenied"
 		if code := sanitizeOIDCErrorParam(errParam); code != "" {
 			msg += ": " + code
 		}
-		fail(msg, "OIDC 提供商拒绝授权")
+		fail(msg, services.AuditRawDetail("OIDC 提供商拒绝授权"))
 		return
 	}
 	p, err := oidcProvider(cfg.Issuer)
 	if err != nil {
 		services.Logf("warn", "OIDC 回调服务发现失败: %v", err)
-		fail("OIDC 服务不可达，请检查配置", "OIDC 服务发现失败")
+		fail("auth.oidcUnreachable", services.AuditRawDetail("OIDC 服务发现失败"))
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
@@ -1235,19 +1239,19 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 		// 同族：交换错误含 token_endpoint 地址/HTTP 细节，不得
 		// 回显给未认证浏览器——固定短句 + 原始错误仅日志。
 		services.Logf("warn", "OIDC 令牌交换失败: %v", err)
-		fail("OIDC 令牌交换失败，请稍后重试", "OIDC 令牌交换失败")
+		fail("auth.oidcTokenExchangeFailed", services.AuditRawDetail("OIDC 令牌交换失败"))
 		return
 	}
 	rawIDToken, _ := oauth2Token.Extra("id_token").(string)
 	if rawIDToken == "" {
-		fail("提供商未返回 id_token", "OIDC 缺少 id_token")
+		fail("auth.oidcMissingIdToken", services.AuditRawDetail("OIDC 缺少 id_token"))
 		return
 	}
 	verifier := p.Verifier(&oidc.Config{ClientID: cfg.ClientID})
 	idToken, err := verifier.Verify(ctx, rawIDToken)
 	if err != nil {
 		services.Logf("warn", "OIDC id_token 校验失败: %v", err)
-		fail("ID Token 校验失败，请稍后重试", "OIDC id_token 校验失败")
+		fail("auth.oidcIdTokenInvalid", services.AuditRawDetail("OIDC id_token 校验失败"))
 		return
 	}
 	var claims struct {
@@ -1260,17 +1264,17 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 		Groups            json.RawMessage `json:"groups"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
-		fail("解析用户信息失败", "OIDC claims 解析失败")
+		fail("auth.oidcClaimsParseFailed", services.AuditRawDetail("OIDC claims 解析失败"))
 		return
 	}
 	if claims.Nonce != entry.nonce {
-		fail("nonce 不匹配(疑似重放)", "OIDC nonce 不匹配")
+		fail("auth.oidcNonceMismatch", services.AuditRawDetail("OIDC nonce 不匹配"))
 		return
 	}
 	// sub 是 (issuer,subject) 身份主键，空 sub 会把多个自然人折叠到
 	// oidc_subject='' 同一行——fail-visible，不建空主体身份。
 	if strings.TrimSpace(claims.Sub) == "" {
-		fail("提供商未返回用户标识(sub)", "OIDC 缺少 sub")
+		fail("auth.oidcMissingSubject", services.AuditRawDetail("OIDC 缺少 sub"))
 		return
 	}
 	// 访问白名单（可选，缺省空=不限制）：每次回调都判定（IdP 侧变更即时
@@ -1286,7 +1290,7 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 		Groups:            groups,
 		GroupsMalformed:   groupsMalformed,
 	}); !allowed {
-		fail("账号不在允许登录的范围，请联系管理员", "OIDC 白名单拒绝："+reason)
+		fail("auth.oidcAccountNotAllowed", services.AuditRawDetail("OIDC 白名单拒绝："+reason))
 		return
 	}
 
@@ -1298,7 +1302,7 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 	case err == nil:
 		if ident.isEnabled != 1 {
 			services.RecordAuditLog(ident.username, "登录失败", "用户认证", services.FormatAuditDetail(services.AuditTextPart("audit.oidcLoginDisabled", services.AuditUserPart(ident.id, ident.username)), services.AuditResultPart("failure")), c.ClientIP())
-			fail("账号已被禁用", "")
+			fail("auth.oidcAccountDisabled", services.AuditDetail{})
 			return
 		}
 		// 显示名是 IdP 源属性——重复登录按最新 claims 刷新（否则
@@ -1338,19 +1342,19 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 			// 登录族（含 OIDC 回调）刻意不挂 rejectWriteDuringImport：登录必须在
 			// 任何窗口内可用，写库操作由 DSN busy_timeout 串行等待而非 409 拒绝
 			//（与密码 Login 同口径）。窗口内写锁竞争会让本步超时，故文案明示可重试。
-			fail("创建 OIDC 用户失败，请稍后重试", "OIDC JIT 开户失败")
+			fail("auth.oidcUserProvisionFailed", services.AuditRawDetail("OIDC JIT 开户失败"))
 			return
 		}
 		if ident.isEnabled != 1 {
 			services.RecordAuditLog(ident.username, "登录失败", "用户认证", services.FormatAuditDetail(services.AuditTextPart("audit.oidcLoginDisabled", services.AuditUserPart(ident.id, ident.username)), services.AuditResultPart("failure")), c.ClientIP())
-			fail("账号已被禁用", "")
+			fail("auth.oidcAccountDisabled", services.AuditDetail{})
 			return
 		}
 		if created {
 			services.RecordAuditLog(ident.username, "创建", "用户认证", services.FormatAuditDetail(services.AuditTextPart("audit.oidcFirstLoginProvisioned", cfg.Issuer), services.AuditResultPart("success")), c.ClientIP())
 		}
 	default:
-		fail("查询用户失败", "")
+		fail("auth.oidcUserLookupFailed", services.AuditDetail{})
 		return
 	}
 	userID, username, role, passwordVersion := ident.id, ident.username, ident.role, ident.passwordVersion
@@ -1359,7 +1363,7 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 	// MFA 族功能对 OIDC 用户整体豁免,v2.3.0 用户裁定)。
 	token, expiresAt, err := signSessionJWT(h.cfg.JWTSecret, userID, username, role, passwordVersion, 0, "oidc")
 	if err != nil {
-		fail("签发登录令牌失败", "")
+		fail("auth.oidcTokenSignFailed", services.AuditDetail{})
 		return
 	}
 	services.RecordAuditLog(username, "登录成功", "用户认证", services.FormatAuditDetail(services.AuditTextPart("audit.oidcLogin", services.AuditUserPart(userID, username)), services.AuditResultPart("success")), c.ClientIP())
@@ -1422,7 +1426,7 @@ func (h *Handlers) OIDCSettings(c *gin.Context) {
 func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
 	// oidc_config 是 global_config 列，导入全量替换——窗口内提交会被静默覆盖
 	// （用户以为已启用而实际被清空），与同族 global_config 写者同口径 409。
-	if rejectWriteDuringImport(c, "保存 OIDC 设置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSaveOIDCSettings") {
 		return
 	}
 	var req struct {
@@ -1699,7 +1703,7 @@ func (h *Handlers) OIDCSettingsTest(c *gin.Context) {
 	}
 	if err := p.Claims(&providerClaims); err != nil {
 		recordAudit(c, "测试失败", "OIDC 配置", services.FormatAuditDetail(services.AuditRawPart(issuer) /* audit-detail raw */, services.AuditResultPart("failure")))
-		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"ok": false, "error": "读取发现文档失败: " + err.Error()}})
+		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"ok": false, "error": apimsg.Tf("auth.oidcDiscoveryDocReadFailed", err.Error())}})
 		return
 	}
 	jwksErr := probeOIDCJWKS(providerClaims.JWKSURI, issuer)
@@ -1711,7 +1715,7 @@ func (h *Handlers) OIDCSettingsTest(c *gin.Context) {
 	}
 	if jwksErr != nil {
 		recordAudit(c, "测试失败", "OIDC 配置", services.FormatAuditDetail(services.AuditTextPart("audit.nameWithParenthesis", name, issuer), services.AuditResultPart("failure")))
-		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"ok": false, "error": "JWKS 探测失败: " + jwksErr.Error()}})
+		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"ok": false, "error": apimsg.Tf("auth.oidcJwksProbeFailed", jwksErr.Error())}})
 		return
 	}
 	// 凭证离线校验:client_credentials 探测——invalid_client 即凭证错(secret
@@ -1867,7 +1871,7 @@ func probeClientCredentials(tokenURL, clientID, clientSecret, issuer string) (bo
 func (h *Handlers) OIDCSettingsDelete(c *gin.Context) {
 	// 同 OIDCSettingsUpdate：删除写 global_config.oidc_config，导入窗口内必须
 	// 409 fast-fail（否则清空动作被导入结果静默覆盖或撞写锁 500）。
-	if rejectWriteDuringImport(c, "删除 OIDC 配置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressDeleteOIDCConfig") {
 		return
 	}
 	cfg, cfgErr := loadOIDCConfig()

@@ -781,8 +781,8 @@ func TestRetryCertJob_reread_row_deleted_returns_404(t *testing.T) {
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status=%d body=%s, want 404（并发删除归因为 Job not found）", response.Code, response.Body.String())
 	}
-	if !strings.Contains(response.Body.String(), "Job not found") {
-		t.Fatalf("body=%s, want Job not found", response.Body.String())
+	if !strings.Contains(response.Body.String(), `"message_key":"cert.jobNotFound"`) {
+		t.Fatalf("body=%s, want message_key=cert.jobNotFound", response.Body.String())
 	}
 	if strings.Contains(response.Body.String(), "规则已禁用") || strings.Contains(response.Body.String(), "队列已暂停") {
 		t.Fatalf("body=%s, 不应误指规则禁用或队列暂停", response.Body.String())

@@ -33,3 +33,20 @@ func paramTexts(args []any) []string {
 	}
 	return texts
 }
+
+// EnvelopeKeyed 与 Envelope 同构，但键与参数由错误值对象携带（典型：
+// *handlers.configValidationError 这类「键在构造点决定、再随错误上抛」的校验
+// 错误）。键与参数的槽数对账在构造点完成（那里是字面量键 + Tf），这里只做信封
+// 装配——调用点不重复取键、不手填四个字段。
+func EnvelopeKeyed(code int, key string, params []string) models.APIResponse {
+	response := models.APIResponse{Code: code, Message: T(key), MessageKey: key}
+	if len(params) > 0 {
+		args := make([]any, len(params))
+		for i, param := range params {
+			args[i] = param
+		}
+		response.Message = Tf(key, args...)
+		response.MessageParams = params
+	}
+	return response
+}

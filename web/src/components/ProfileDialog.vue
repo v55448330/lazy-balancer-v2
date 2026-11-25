@@ -4,7 +4,7 @@
     width="min(640px, 94vw)"
     :close-on-click-modal="false"
     :before-close="beforeClose"
-    class="profile-dialog"
+    class="dialog-body-inset profile-dialog dlg-form"
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
     @opened="handleOpen"
   >
@@ -12,7 +12,7 @@
       <DialogHeader :icon="User" :title="t('common.app.views.profile.title')" :subtitle="isOIDCUser ? t('common.app.views.profile.oidcSubtitle') : t('common.app.views.profile.localSubtitle')" />
     </template>
     <div v-if="isReadOnly" class="info-note-bar profile-readonly-note"><span class="info-note-desc">{{ authStore.readOnlyMessage }}</span></div>
-    <el-form :model="profileForm" :label-width="$flw('144px')" class="profile-form" :disabled="saving">
+    <el-form :model="profileForm" label-width="144px" class="profile-form" :disabled="saving">
       <el-form-item :label="t('common.app.views.profile.usernameLabel')">
         <el-input v-model="profileForm.username" disabled style="width: 320px" />
       </el-form-item>
@@ -48,7 +48,7 @@
               <el-button size="small" type="warning" plain :disabled="isReadOnly" @click="startMfaAction('reset')">{{ t('common.app.views.profile.resetMfa') }}</el-button>
             </template>
           </div>
-          <div class="form-tip-line">{{ t('common.app.views.profile.mfaRowTip') }}</div>
+          <FormNote :text="t('common.app.views.profile.mfaRowTip')" />
         </el-form-item>
       </template>
     </el-form>
@@ -69,7 +69,7 @@
       <template #header>
         <DialogHeader :icon="Lock" :title="mfaAction === 'reset' ? t('common.app.views.profile.resetMfa') : t('common.app.views.profile.disableMfa')" />
       </template>
-      <div class="form-tip-line">{{ mfaAction === 'reset' ? t('common.app.views.profile.resetConfirmTip') : t('common.app.views.profile.disableConfirmTip') }}</div>
+      <FormNote :text="mfaAction === 'reset' ? t('common.app.views.profile.resetConfirmTip') : t('common.app.views.profile.disableConfirmTip')" />
       <el-input
         v-if="!mfaWriteGuard"
         v-model="mfaCode"
@@ -103,6 +103,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Lock, User } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import MfaBindingWizard from '@/components/MfaBindingWizard.vue'
 import { request, mfaAwareSuccess, ApiRequestError, sanitizeTotpDigits } from '@/utils/api'
 import { requireData } from '@/utils/requireData'

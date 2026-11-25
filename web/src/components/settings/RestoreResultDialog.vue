@@ -17,7 +17,7 @@
     </template>
 
     <div class="restore-result">
-      <!-- 恢复统计:徽章网格(解析失败回退整段文本) -->
+      <!-- 恢复统计:后端给「名词键 + 计数」，标签按界面语言取词条 -->
       <section v-if="stats.length > 0" class="rr-section">
         <DialogSectionHeader :title="t('app.settings.basic.restoreResult.statsTitle')" tone="success" />
         <div class="rr-stats-grid">
@@ -27,13 +27,12 @@
           </div>
         </div>
       </section>
-      <div v-else class="rr-message-plain">{{ message }}</div>
 
       <!-- 重要提示:全局性变更(封禁/CRS 树/会话吊销/冲突计数) -->
-      <section v-if="notices.length > 0" class="rr-section">
+      <section v-if="noticeLines.length > 0" class="rr-section">
         <DialogSectionHeader :title="t('app.settings.basic.restoreResult.noticesTitle')" tone="warning" />
         <div class="rr-notices">
-          <div v-for="(n, i) in notices" :key="i" class="rr-notice">
+          <div v-for="(n, i) in noticeLines" :key="i" class="rr-notice">
             <el-icon class="rr-notice-icon"><InfoFilled /></el-icon>
             <span>{{ n }}</span>
           </div>
@@ -41,13 +40,13 @@
       </section>
 
       <!-- 规则级警告:逐条可滚动 -->
-      <section v-if="ruleWarnings.length > 0" class="rr-section">
+      <section v-if="warningLines.length > 0" class="rr-section">
         <DialogSectionHeader
-          :title="t('app.settings.basic.restoreResult.ruleWarningsTitle', { count: ruleWarnings.length })"
+          :title="t('app.settings.basic.restoreResult.ruleWarningsTitle', { count: warningLines.length })"
           tone="danger"
         />
         <div class="rr-warnings">
-          <div v-for="(w, i) in ruleWarnings" :key="i" class="rr-warning">
+          <div v-for="(w, i) in warningLines" :key="i" class="rr-warning">
             <el-icon class="rr-warning-icon"><WarningFilled /></el-icon>
             <span class="rr-warning-text">{{ w }}</span>
           </div>
@@ -64,63 +63,71 @@
 </template>
 
 <script setup lang="ts">
+// 还原/导入完成的结果弹框。
+//
+// 界面数据全部是结构化字段：restored（统计徽章）、notices（重要提示）、
+// rule_warnings（规则级警告）、reauth（会话已吊销→按钮改为重新登录）。文案由
+// 前端按界面语言逐层渲染（utils/apiMessage 的 renderMessageNode）——不再解析
+// 后端中文正文，也不再用文案前缀/子串判断分类与按钮（2026-11-25 裁定：
+// 后端只下发稳定键与结构化参数，文案只归前端）。
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CircleCheckFilled, InfoFilled, WarningFilled } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
+import { renderMessageNode, type ApiMessageLocale, type MessageNode } from '@/utils/apiMessage'
 
 const props = withDefaults(defineProps<{
   kind?: 'restore' | 'import'
   visible: boolean
-  /** 后端主统计文案:「配置还原成功：规则 15 条、上游 17 个、…」(en 侧同构英文) */
-  message: string
-  warnings: string[]
-  /** 冲突自动禁用计数行(格式化后) */
+  /** 统计徽章：后端 data.restored（界面名词条键 + 计数） */
+  restored: { key: string; count: number }[]
+  /** 重要提示：后端 data.notices（结构化文案节点） */
+  notices: MessageNode[]
+  /** 规则级警告：后端 data.rule_warnings（结构化文案节点） */
+  ruleWarnings: MessageNode[]
+  /** 冲突自动禁用计数行(前端已渲染) */
   conflictsSummary?: string
-  /** 冲突禁用明细(格式化后,规则级) */
+  /** 冲突禁用明细(前端已渲染,规则级) */
   conflicts?: string[]
-  /** 按钮文案:会话吊销场景=重新登录并刷新,常规=刷新页面 */
-  buttonText?: string
-}>(), { kind: 'restore' })
+  /** 会话已吊销(后端 data.reauth_required)：按钮=重新登录并刷新 */
+  reauth?: boolean
+}>(), { kind: 'restore', reauth: false })
 
 const emit = defineEmits<{ (e: 'close'): void }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const title = computed(() =>
   props.kind === 'import' ? t('app.settings.basic.restoreResult.importTitle') : t('app.settings.basic.restoreResult.title'))
-const hasIssues = computed(() => props.warnings.length > 0 || (props.conflictsSummary ?? '') !== '')
+const hasIssues = computed(() => props.notices.length > 0 || props.ruleWarnings.length > 0 || (props.conflictsSummary ?? '') !== '')
+const buttonText = computed(() =>
+  props.reauth ? t('app.settings.basic.restoreResult.reloginBtn') : t('app.settings.basic.actions.reloadPage'))
 
-// 统计解析:主文案「…：规则 15 条、上游 17 个、…」→ {label,count} 徽章。
-// 分隔符与量词走宽松双语解析(「、」/「,」;个/条/项/源/items);任何环节解析
-// 失败返回空数组,展示层回退整段文本——后端文案变化时永不丢信息。
-interface StatChip { label: string; count: string }
-const stats = computed<StatChip[]>(() => {
-  const m = props.message.match(/[:：]\s*(.+)$/s)
-  if (!m) return []
-  const items = m[1]!.split(/[、,]/).map((x) => x.trim()).filter(Boolean)
-  const out: StatChip[] = []
-  for (const item of items) {
-    const sm = item.match(/^(.+?)\s*(\d+)\s*(个|条|项|源|resources|items|entries)?$/u)
-    if (!sm) return []
-    out.push({ label: sm[1]!.trim(), count: sm[2]! })
-  }
-  return out.length > 0 ? out : []
+const apiLocale = (): ApiMessageLocale => (locale.value === 'en' ? 'en' : 'zh-CN')
+
+// 渲染一个节点或键：渲染不出时显性暴露（显示键本身 + console.warn），不回落
+// 中文母本——静默回落正是英文界面夹中文的来源。
+const renderVisible = (node: MessageNode): string => {
+  const text = renderMessageNode(node, apiLocale())
+  if (text !== null) return text
+  const key = typeof node === 'string' ? node : (node as { key?: string }).key ?? ''
+  console.warn('[restore-result] 词条渲染失败，已显示键原文（请检查前端英文词条/槽位）', node)
+  return key
+}
+
+const stats = computed(() => props.restored.map((item) => ({
+  count: item.count,
+  label: renderVisible({ key: item.key }),
+})))
+
+const noticeLines = computed(() => {
+  const lines = props.notices.map(renderVisible)
+  if (props.conflictsSummary) lines.push(props.conflictsSummary)
+  return lines
 })
 
-// warnings 二分:规则级(「规则 xxx：…」/「Rule xxx: …」开头)进滚动列表;
-// 其余(封禁变更/CRS 树/会话吊销)为全局提示。冲突明细行并入规则警告区。
-const RULE_WARNING_RE = /^(规则|Rule)\s/
-const ruleWarnings = computed(() => [
-  ...props.warnings.filter((w) => RULE_WARNING_RE.test(w.trim())),
-  ...(props.conflicts ?? []),
-])
-const notices = computed(() => {
-  const list = props.warnings.filter((w) => !RULE_WARNING_RE.test(w.trim()))
-  if (props.conflictsSummary) list.push(props.conflictsSummary)
-  return list
-})
+const warningLines = computed(() => [...props.ruleWarnings.map(renderVisible), ...(props.conflicts ?? [])])
 </script>
 
 <style scoped>
@@ -134,8 +141,6 @@ const notices = computed(() => {
 }
 .rr-stat-num { font-size: 20px; font-weight: 700; color: var(--el-color-primary); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .rr-stat-label { font-size: 12px; color: var(--text-regular); }
-
-.rr-message-plain { font-size: 13px; color: var(--text-regular); line-height: 1.6; }
 
 .rr-notices { display: flex; flex-direction: column; gap: 8px; }
 .rr-notice {

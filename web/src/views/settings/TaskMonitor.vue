@@ -271,7 +271,7 @@
 
     <!-- 任务详情 -->
     <!-- 同类弹框均 min(…,94vw)——固定 720px 在窄屏横向溢出。 -->
-    <el-dialog v-model="detailVisible" width="min(960px, 94vw)">
+    <el-dialog v-model="detailVisible" width="min(960px, 94vw)" class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader
           :icon="detailIcon" :title="detailTask ? taskDisplayName(detailTask) : ''"
@@ -312,9 +312,9 @@
           <el-descriptions-item v-if="detailTask.last_run" :label="t('app.settings.taskMonitor.detail.triggerResult')"><span class="tm-inline-flex">{{ triggerLabel(detailTask.last_run.trigger) }} · {{ detailTask.last_run.operator || t('app.settings.taskMonitor.detail.systemOperator') }} · <el-tag size="small" :type="resultTagType(detailTask.last_run.result)">{{ statusResultLabel(detailTask.last_run.result) }}</el-tag></span></el-descriptions-item>
         </el-descriptions>
         </section>
-        <div v-if="detailTask.last_run?.message" class="dialog-panel tm-detail-msg">{{ detailTask.last_run.message }}</div>
+        <div v-if="detailTask.last_run?.message" class="dialog-panel tm-detail-msg">{{ storedMessageText(detailTask.last_run) }}</div>
         <!-- 历史加载失败显性化（原静默呈现为空表，与「无记录」不可区分）-->
-        <el-alert v-if="detailHistoryError" type="error" :closable="false" show-icon :title="t('app.settings.taskMonitor.detail.historyLoadFail')" style="margin-bottom: 12px" />
+        <el-alert v-if="detailHistoryError" type="error" :closable="false" show-icon :title="t('app.settings.taskMonitor.detail.historyLoadFail')" style="margin-bottom: var(--form-row-gap)" />
         <section v-if="history.length" class="tm-history-section">
           <DialogSectionHeader :title="historyTitle" />
           <div class="dialog-panel dialog-panel--flush">
@@ -345,7 +345,7 @@
     </el-dialog>
 
     <!-- 任务日志弹框（与证书日志同款：暗色终端流） -->
-    <el-dialog v-model="logsVisible" width="min(960px, 94vw)" destroy-on-close @closed="closeLogs">
+    <el-dialog v-model="logsVisible" width="min(960px, 94vw)" destroy-on-close @closed="closeLogs" class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Timer" :title="t('app.settings.taskMonitor.logDialogTitle', { name: logsTask ? taskDisplayName(logsTask) : '' })" :subtitle="t('app.settings.taskMonitor.log.subtitle')" />
       </template>
@@ -394,6 +394,7 @@ import { taskRoleScope, type NodeRole, type TaskRoleScope } from '@/utils/taskRo
 import { usePollingTask } from '@/composables/usePollingTask'
 import { useLogTailPolling } from '@/composables/useLogTailPolling'
 import { formatDate } from '@/utils/date'
+import { storedMessageText } from '@/utils/storedMessage'
 import { usePollingErrorState } from '@/composables/usePollingErrorState'
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { createLatestReadSession } from '@/utils/viewAsyncState'
@@ -409,7 +410,7 @@ import type { APIResponse } from '@/types'
 const { t } = useI18n()
 
 
-interface TaskRunInfo { started_at: string; finished_at: string; duration_ms: number; trigger: string; operator?: string; result: string; message?: string }
+interface TaskRunInfo { started_at: string; finished_at: string; duration_ms: number; trigger: string; operator?: string; result: string; message?: string; message_key?: string; message_params?: string[] }
 interface TaskInfo {
   id: string
   // 显示名稳定码（`task.<词条后缀>`，后端 taskDisplayKeys 下发）；动态行（cert-job:<id>）为空。

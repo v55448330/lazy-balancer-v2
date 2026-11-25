@@ -62,7 +62,7 @@ func TestRuleApplyFailure_pinFailureAuditedExactlyOnce(t *testing.T) {
 	installPinFailure(t, errors.New("render committed view failed"))
 	c, _ := newApplyTestContext()
 
-	h.respondRuleApplyError(c, errors.New("apply failed"), nil, h.pinLastGoodAfterCompensation(), "更新")
+	h.respondRuleApplyError(c, errors.New("apply failed"), nil, h.pinLastGoodAfterCompensation(), ruleVerbUpdate)
 
 	if rows := countCompensationAudits(t); rows != 1 {
 		t.Fatalf("补偿失败审计行数=%d, want 1（同一次失败不得双写）", rows)

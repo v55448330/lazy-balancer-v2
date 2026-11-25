@@ -49,7 +49,7 @@ func (h *Handlers) ListUsers(c *gin.Context) {
 func (h *Handlers) CreateUser(c *gin.Context) {
 	// users 在导入全量替代表清单内：窗口内写入会被静默覆盖或阻塞至
 	// busy_timeout——与节点写族同口径 409 fast-fail，先于解析 body。
-	if rejectWriteDuringImport(c, "执行用户写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressUserWrite") {
 		return
 	}
 	var req models.CreateUserRequest
@@ -122,7 +122,7 @@ func revokeMFAChallenges(tx *sql.Tx, userID int) error {
 
 func (h *Handlers) UpdateUser(c *gin.Context) {
 	// 导入窗口 409。
-	if rejectWriteDuringImport(c, "执行用户写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressUserWrite") {
 		return
 	}
 	id, err := strconv.Atoi(c.Param("id"))
@@ -481,7 +481,7 @@ func setupAdminProtected(c *gin.Context, id int) (protected bool, ok bool) {
 
 func (h *Handlers) DeleteUser(c *gin.Context) {
 	// 导入窗口 409。
-	if rejectWriteDuringImport(c, "执行用户写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressUserWrite") {
 		return
 	}
 	id, err := strconv.Atoi(c.Param("id"))
@@ -629,7 +629,7 @@ func (h *Handlers) DeleteUser(c *gin.Context) {
 
 func (h *Handlers) ToggleUserStatus(c *gin.Context) {
 	// 导入窗口 409。
-	if rejectWriteDuringImport(c, "执行用户写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressUserWrite") {
 		return
 	}
 	id, err := strconv.Atoi(c.Param("id"))
@@ -789,7 +789,7 @@ func (h *Handlers) ToggleUserStatus(c *gin.Context) {
 // 决定，不放宽到他人。成功后 pwd_ver 递增、在册 MFA 挑战吊销。
 func (h *Handlers) ResetUserPassword(c *gin.Context) {
 	// 导入窗口 409。
-	if rejectWriteDuringImport(c, "执行用户写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressUserWrite") {
 		return
 	}
 	id, err := strconv.Atoi(c.Param("id"))

@@ -437,7 +437,7 @@ func (h *Handlers) certJobRunHistory(c *gin.Context, taskID string) {
 	var status, message string
 	var createdAt, updatedAt sql.NullString
 	if err := database.QueryRow(`SELECT status, COALESCE(message,''), created_at, updated_at FROM cert_jobs WHERE id=?`, jobID).
-		Scan(&status, &message, &createdAt, &updatedAt); dbQueryNotFound(c, err, "任务不存在", "certJobRunHistory query job") {
+		Scan(&status, &message, &createdAt, &updatedAt); dbQueryNotFoundKey(c, err, "system.taskNotFound", "certJobRunHistory query job") {
 		return
 	}
 	// 时间口径与任务监控列表同源（services.CertJobRunTimes）：started=created_at、

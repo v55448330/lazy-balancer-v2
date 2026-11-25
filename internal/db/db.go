@@ -297,7 +297,7 @@ const TaskRunsLatestPerTaskQuery = `SELECT id, task_id, family, trigger, COALESC
 // DESC）：updated_at 为 NULL 的行走 created_at 回落，改口径即改变展示顺序。
 // 末列 ca_available_after 供任务监控行计算 retry_cooldown_seconds（与证书任务
 // 列表同口径：failed/waiting_ca 行取 CA 退避剩余秒），消费方不得另写一份查询。
-const CertJobsMonitorRowsQuery = `SELECT id, rule_id, domain, status, COALESCE(message,''), COALESCE(created_at,''), COALESCE(updated_at,created_at), COALESCE(ca_available_after,'')
+const CertJobsMonitorRowsQuery = `SELECT id, rule_id, domain, status, COALESCE(message,''), COALESCE(message_key,''), COALESCE(message_params,''), COALESCE(created_at,''), COALESCE(updated_at,created_at), COALESCE(ca_available_after,'')
 		FROM cert_jobs
 		WHERE ?=1 OR COALESCE(message,'') NOT LIKE '从主节点同步%'
 		ORDER BY COALESCE(updated_at,created_at) DESC LIMIT ?`
@@ -833,6 +833,8 @@ func createTables() error {
 		domain VARCHAR(255) NOT NULL,
 		status VARCHAR(20) NOT NULL DEFAULT 'queued' ` + certJobStatusCheckSQL() + `,
 		message TEXT,
+		message_key TEXT,
+		message_params TEXT,
 		expires_at DATETIME,
 		cert_pem TEXT,
 		key_pem TEXT,
@@ -1532,6 +1534,11 @@ var newColumnsRegistry = map[string]string{
 	"cert_jobs.last_error_code":            "VARCHAR(20)",
 	"cert_jobs.deployment_attempts":        "INTEGER DEFAULT 0",
 	"cert_jobs.deployment_available_after": "DATETIME",
+	// 任务消息键化（2026-11-25 裁定）：message 继续写中文母本（历史行/日志/审计
+	// 回落），message_key + message_params 供前端按界面语言渲染。可空无默认：
+	// 存量行与未键化阶段细节保持 NULL，读侧按「无键回落原文」处理。
+	"cert_jobs.message_key":    "TEXT",
+	"cert_jobs.message_params": "TEXT",
 	"users.mfa_enabled":                    "BOOLEAN DEFAULT 0",
 	"users.mfa_secret":                     "TEXT DEFAULT ''",
 	"users.mfa_pending_secret":             "TEXT DEFAULT ''",
@@ -5796,6 +5803,31 @@ func migrateCertJobsStatusConstraint() error {
 		return fmt.Errorf("failed to count unknown cert_jobs statuses: %w", err)
 	}
 
+	// 消息键列可能尚不存在（直调迁移的旧形态表；生产顺序由 ensureNewColumns
+	// 保证建表后立刻补列）。按列存在性选择拷贝投影，缺列时新行键列落 NULL。
+	var messageKeyColumns int
+	if err := DB.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('cert_jobs') WHERE name IN ('message_key','message_params')`).Scan(&messageKeyColumns); err != nil {
+		return fmt.Errorf("failed to inspect cert_jobs message key columns: %w", err)
+	}
+	insertColumns := "id, rule_id, domain, status, message, expires_at, cert_pem, key_pem,\n" +
+		"\t\t\tca_provider_id, renewal_attempts, ca_available_after, last_error_code, deployment_attempts, deployment_available_after,\n" +
+		"\t\t\tcreated_at, updated_at"
+	selectColumns := "id, rule_id, domain,\n" +
+		"\t\t\tCASE WHEN status IN (" + certJobStatusListSQL() + ") THEN status ELSE 'failed' END,\n" +
+		"\t\t\tmessage, expires_at, cert_pem, key_pem,\n" +
+		"\t\t\tca_provider_id, renewal_attempts, ca_available_after, last_error_code, deployment_attempts, deployment_available_after,\n" +
+		"\t\t\tcreated_at, updated_at"
+	if messageKeyColumns == 2 {
+		insertColumns = "id, rule_id, domain, status, message, message_key, message_params, expires_at, cert_pem, key_pem,\n" +
+			"\t\t\tca_provider_id, renewal_attempts, ca_available_after, last_error_code, deployment_attempts, deployment_available_after,\n" +
+			"\t\t\tcreated_at, updated_at"
+		selectColumns = "id, rule_id, domain,\n" +
+			"\t\t\tCASE WHEN status IN (" + certJobStatusListSQL() + ") THEN status ELSE 'failed' END,\n" +
+			"\t\t\tmessage, message_key, message_params, expires_at, cert_pem, key_pem,\n" +
+			"\t\t\tca_provider_id, renewal_attempts, ca_available_after, last_error_code, deployment_attempts, deployment_available_after,\n" +
+			"\t\t\tcreated_at, updated_at"
+	}
+
 	if err := withTableRebuild(context.Background(), "cert_jobs", func(tx *sql.Tx) error {
 		// 旧构建在 RENAME 之后崩溃会留下 cert_jobs_old，本轮 RENAME 即报
 		// already exists；先清残留（cert_jobs 本体存在性由事务提交语义保证）。
@@ -5813,6 +5845,8 @@ func migrateCertJobsStatusConstraint() error {
 			domain VARCHAR(255) NOT NULL,
 			status VARCHAR(20) NOT NULL DEFAULT 'queued' ` + certJobStatusCheckSQL() + `,
 			message TEXT,
+			message_key TEXT,
+			message_params TEXT,
 			expires_at DATETIME,
 			cert_pem TEXT,
 			key_pem TEXT,
@@ -5829,20 +5863,7 @@ func migrateCertJobsStatusConstraint() error {
 			return fmt.Errorf("failed to create new cert_jobs table: %w", err)
 		}
 
-		if _, err := tx.Exec(`
-		INSERT INTO cert_jobs (
-			id, rule_id, domain, status, message, expires_at, cert_pem, key_pem,
-			ca_provider_id, renewal_attempts, ca_available_after, last_error_code, deployment_attempts, deployment_available_after,
-			created_at, updated_at
-		)
-		SELECT
-			id, rule_id, domain,
-			CASE WHEN status IN (` + certJobStatusListSQL() + `) THEN status ELSE 'failed' END,
-			message, expires_at, cert_pem, key_pem,
-			ca_provider_id, renewal_attempts, ca_available_after, last_error_code, deployment_attempts, deployment_available_after,
-			created_at, updated_at
-		FROM cert_jobs_old
-	`); err != nil {
+		if _, err := tx.Exec("INSERT INTO cert_jobs (" + insertColumns + ") SELECT " + selectColumns + " FROM cert_jobs_old"); err != nil {
 			return fmt.Errorf("failed to copy cert_jobs data: %w", err)
 		}
 

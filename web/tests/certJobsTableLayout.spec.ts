@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { section, code, member } from './_helpers.ts'
+import { section, code } from './_helpers.ts'
 import {
   CERT_JOB_COLUMNS_MIN_WIDTH,
   CERT_JOB_COLUMN_WIDTHS,
@@ -66,10 +66,14 @@ test('状态列 hover=派生口径（2026-10-30 裁定）：CA 原文只在「�
   assert.match(status, /:disabled="!statusHover\(row(?: as [A-Za-z]+)?\)"/, '派生 hover 为空时不得挂空 tooltip')
   assert.match(status, /:content="statusHover\(row(?: as [A-Za-z]+)?\)"/)
   assert.match(status, /rowStatusLabel\(row(?: as [A-Za-z]+)?\)/, '标签必须走细分单源包装（失败/续签失败/需人工）')
-  // 脚本侧：四态走 certJobStatusHover 单源，其余在途行保留在途说明（stage 文本）
-  const hoverFn = member(page, 'const statusHover')
+  // 脚本侧：四态走 certJobStatusHover 单源，其余行回落库值消息单源
+  // （message_key/message_params 按界面语言渲染，缺键回落后端 message）。
+  // CA 原文仍只随 failed 形态出现，已由派生口径替代——hover 不得直读 row.message。
+  // 表达式体箭头函数不是 member() 的块体形态，按相邻声明取段。
+  const hoverFn = section(page, 'const statusHover', 'const attemptsCell')
   assert.match(hoverFn, /certJobStatusHover\(/, '四态 hover 必须经 utils 单源派生')
-  assert.match(hoverFn, /row\.message/, '非四态在途行保留在途说明 tooltip')
+  assert.match(hoverFn, /storedMessageText\(row\)/, '派生 hover 为空时按库值消息单源渲染（message_key/message_params）')
+  assert.doesNotMatch(hoverFn, /row\.message/, '状态 hover 不得直出 message 原文（CA 原文只在「日志」对话框）')
 })
 
 test('列宽基线取自 CERT_JOB_COLUMN_WIDTHS 单源（弹性 min-width / 固定 width）', () => {

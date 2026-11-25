@@ -12,17 +12,19 @@
       />
       <!-- 字段说明英文多超 40 字符（§26-5 同行阈值）→ 一律块级说明；
            完整说明（0=继承 + 建议值）仍在 :title 悬浮。 -->
-      <div v-if="fieldOverrides?.[field.key]" class="form-tip-line">
+      <FormNote block v-if="fieldOverrides?.[field.key]">
         <TakeoverBadge v-if="fieldOverrides[field.key]!.badge" :label="fieldOverrides[field.key]!.badge" />
         {{ fieldOverrides[field.key]!.note }}
-      </div>
-      <div v-else class="form-tip-line" :title="fieldFullTip(field)">{{ field.desc }}</div>
+      
+</FormNote>
+      <FormNote v-else :title="fieldFullTip(field)" :text="field.desc" />
     </el-form-item>
   </div>
 </template>
 
 <script setup lang="ts">
 import TakeoverBadge from '@/components/common/TakeoverBadge.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import type { ProxyTimeoutConfig } from '@/types'
 import { PROXY_TIMEOUT_FIELDS } from '@/utils/proxyTimeouts.ts'
 import { useI18n } from 'vue-i18n'

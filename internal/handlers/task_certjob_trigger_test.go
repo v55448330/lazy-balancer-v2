@@ -41,11 +41,11 @@ func TestTriggerSystemTask_certJobRowRetriesFailedJob(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s, want 200（cert-job 行手动调度=重试入队）", response.Code, response.Body.String())
 	}
-	// 确定性契约=响应 200 +「Retry triggered」（仅 transition 成功落库才返回；
-	// 入队后队列工作池毫秒级推进 queued→creating_account→（假 CA）failed，
-	// DB 终态本身竞态，不断言瞬态/回退态）。
-	if !strings.Contains(response.Body.String(), "Retry triggered") {
-		t.Fatalf("body=%s, want 含 Retry triggered（重试被接受）", response.Body.String())
+	// 确定性契约=响应 200 + message_key=cert.retryTriggered（仅 transition 成功
+	// 落库才返回；入队后队列工作池毫秒级推进 queued→creating_account→（假 CA）
+	// failed，DB 终态本身竞态，不断言瞬态/回退态）。
+	if !strings.Contains(response.Body.String(), `"message_key":"cert.retryTriggered"`) {
+		t.Fatalf("body=%s, want message_key=cert.retryTriggered（重试被接受）", response.Body.String())
 	}
 }
 

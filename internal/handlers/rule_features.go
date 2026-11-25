@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode"
 
+	"lazy-balancer-v2/internal/apimsg"
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
@@ -1364,12 +1365,35 @@ func hydrateRuleRelations(ctx context.Context, rules []models.LbRule) error {
 	return nil
 }
 
+// configValidationError 是规则配置校验错误（调用侧映射 400）。
+//   - message：中文母本（Error() 与审计/日志口径，取自词条目录）；
+//   - key：稳定语义键——响应按键 + 参数下发，前端按界面语言渲染。空表示该
+//     构造点尚未键化，响应回落中文母本；
+//   - params：模板参数，按母本占位符顺序（与 message 里对应片段逐字相同）。
 type configValidationError struct {
 	message string
+	key     string
+	params  []string
 }
 
 func (e *configValidationError) Error() string {
 	return e.message
+}
+
+// newConfigValidationError 以稳定键构造校验错误：母本取自语义词条目录，
+// 不手写响应文案（中文母本与英文译文各自单源）。
+func newConfigValidationError(key string) *configValidationError {
+	return &configValidationError{key: key, message: apimsg.T(key)}
+}
+
+// newConfigValidationErrorf 是带槽位参数的构造形态：键 + 参数走同一目录母本，
+// 响应侧按 EnvelopeKeyed 下发（前端按界面语言重装模板）。
+func newConfigValidationErrorf(key string, args ...any) *configValidationError {
+	params := make([]string, len(args))
+	for index, arg := range args {
+		params[index] = fmt.Sprint(arg)
+	}
+	return &configValidationError{key: key, message: apimsg.Tf(key, args...), params: params}
 }
 
 // acmeReferenceInput 汇总共享 ACME 引用校验（validateRuleACMEReferences）所需字段。
@@ -1398,14 +1422,14 @@ func validateRuleACMEReferences(input acmeReferenceInput) error {
 		return nil
 	}
 	if input.ACMEConfigID == 0 {
-		return &configValidationError{message: "使用 ACME 签发时必须选择 DNS 提供商配置"}
+		return newConfigValidationError("rule.acmeDnsProviderRequired")
 	}
 	var configOK bool
 	if err := db.DB.QueryRow("SELECT EXISTS(SELECT 1 FROM certificate_configs WHERE id = ? AND COALESCE(enabled,1) = 1)", input.ACMEConfigID).Scan(&configOK); err != nil {
 		return fmt.Errorf("校验 DNS 提供商配置失败: %v", err)
 	}
 	if !configOK {
-		return &configValidationError{message: "选择的 DNS 提供商配置不存在或已禁用"}
+		return newConfigValidationError("rule.acmeDnsProviderNotFoundOrDisabled")
 	}
 	if input.CAProviderID != 0 {
 		var providerOK bool
@@ -1413,7 +1437,7 @@ func validateRuleACMEReferences(input acmeReferenceInput) error {
 			return fmt.Errorf("校验 CA 提供商失败: %v", err)
 		}
 		if !providerOK {
-			return &configValidationError{message: "指定的 CA 提供商不存在或已禁用"}
+			return newConfigValidationError("rule.caProviderNotFoundOrDisabled")
 		}
 	}
 	return nil
@@ -1507,10 +1531,10 @@ func validateStoredRuleProtocolFields(rule models.LbRule, includeMixedPool bool)
 	}
 	if rule.NTLMCompatible != 0 {
 		if rule.NTLMCompatible != 1 {
-			return &configValidationError{message: "ntlm_compatible 必须为 0 或 1"}
+			return newConfigValidationError("rule.ntlmCompatibleInvalid")
 		}
 		if rule.Strategy != "cookie" {
-			return &configValidationError{message: "NTLM 兼容模式要求负载策略为 Cookie 会话保持"}
+			return newConfigValidationError("rule.ntlmRequiresCookieStrategy")
 		}
 		// 与保存族同源的接管四列一致性门——兜住存量/直改
 		// DB/集群快照落库的不一致行（启动迁移归一前的窗口与运行期旁路）。
@@ -1575,7 +1599,7 @@ func validateStoredRuleConfig(ctx context.Context, caddyID string) error {
 		return &configValidationError{message: msg}
 	}
 	if rule.Protocol == "http" && rule.EnableTLS && rule.TLSSource != "manual" && rule.TLSSource != "acme_dns" {
-		return &configValidationError{message: "启用 TLS 时必须选择证书来源（manual 或 acme_dns）"}
+		return newConfigValidationError("rule.tlsSourceRequired")
 	}
 	// 共享 ACME 引用校验（0 值门 + 存在性/enabled=1），与
 	// Create/Update 写侧 400 口径对齐——导入残留的 acme_dns+0 坏规则与悬挂/禁用
@@ -1588,7 +1612,7 @@ func validateStoredRuleConfig(ctx context.Context, caddyID string) error {
 	}
 	if rule.Protocol == "http" && rule.EnableTLS && rule.TLSSource == "manual" &&
 		(strings.TrimSpace(rule.TLSCert) == "" || strings.TrimSpace(rule.TLSKey) == "") {
-		return &configValidationError{message: "手动证书模式下必须提供 TLS 证书和私钥"}
+		return newConfigValidationError("rule.manualTlsKeyPairRequired")
 	}
 	// 策略白名单、NTLM、TCP dynamic_dns、上游池混布
 	// 与启动/UpdateConfig 聚合门共用同一 helper。
@@ -1867,12 +1891,16 @@ func validateRuleConfigGenerationWithGlobalBody(rule models.LbRule, globalBody i
 	// 动态 DNS 多上游同样哨兵化（ErrDynamicDNSUpstreamCount），
 	// 不再依赖文案 Contains——文案调整即静默漏报。
 	if errors.Is(genErr, services.ErrDynamicDNSUpstreamCount) {
-		return &configValidationError{message: "动态 DNS 模式仅支持一个启用的上游"}
+		return newConfigValidationError("rule.dynamicDnsSingleUpstream")
 	}
 	// 其余生成失败同样源于规则数据/库值（预检输入全部来自
 	// 库行 + 一次全局配置值，生成路径无 DB I/O），按 configValidationError 分类
 	// ——EnableRule 映射 400「可自行修正」而非 500 内部故障，UpdateConfig 的
 	// isPureConfigValidationError 判定同受益；错误文本是渲染层确定性文案，
 	// 不含底层 DB 错误（DB 故障在更早的读行阶段已 500）。
-	return &configValidationError{message: "生成规则配置失败: " + genErr.Error()}
+	return &configValidationError{
+		key:     "rule.configGenerationFailed",
+		message: apimsg.Tf("rule.configGenerationFailed", genErr.Error()),
+		params:  []string{genErr.Error()},
+	}
 }

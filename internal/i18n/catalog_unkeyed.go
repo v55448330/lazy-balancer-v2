@@ -178,7 +178,7 @@ func init() {
 	Register("auth.oidcConfigDeletedUsersLockedOut", "OIDC 配置已删除；%d 个存量 OIDC 用户已无法登录。重新配置同一 issuer 可恢复原身份绑定；改用不同 issuer 会按新身份重新开户。请删除不再需要的残留用户。")
 	Register("backup.exportFailed", "导出失败: %s")
 	Register("backup.importFileTooLarge", "备份文件不能超过 %dMB")
-	Register("backup.importPartialSuccess", "配置已%s（部分完成）：证书任务恢复失败: %s")
+	Register("backup.importPartialSuccess", "配置已导入（部分完成）：证书任务恢复失败: %s")
 	Register("backup.v1ImportCaddyRejected", "备份生成的配置未通过 Caddy 验证，未执行导入: %s")
 	Register("backup.v1ImportFailed", "配置导入失败: %s")
 	Register("caddy.globalConfigLoadFailed", "获取全局配置失败")

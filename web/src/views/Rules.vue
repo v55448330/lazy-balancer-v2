@@ -240,7 +240,7 @@
                 </div>
                 <div class="cert-row" v-if="certInfoMap[row.caddy_id]?.status === 'valid' && certJobMap[row.caddy_id]?.status === 'failed'">
                   <span class="cert-label">{{ t('common.app.rules.list.certLastRenew') }}</span>
-                  <span class="cert-error" :title="certJobMap[row.caddy_id]?.message"> {{ t('common.app.rules.list.failPrefix') }}{{ certJobMap[row.caddy_id]?.message || t('common.app.rules.list.unknownError') }}</span>
+                  <span class="cert-error" :title="storedMessageText(certJobMap[row.caddy_id])"> {{ t('common.app.rules.list.failPrefix') }}{{ storedMessageText(certJobMap[row.caddy_id]) || t('common.app.rules.list.unknownError') }}</span>
                 </div>
               </div>
             </el-popover>
@@ -416,7 +416,7 @@
 
 
     <!-- 宽度 960 = §26-1「复合编辑」档（向导步骤条 + 上游表格 + 预览）；顶边由全局 6vh 决定 -->
-    <el-dialog v-model="wizardVisible" class="dialog-body-inset" width="min(960px, 94vw)" :close-on-click-modal="false" :before-close="beforeWizardClose" @close="resetWizard" @open="wizardDraft.open" @opened="wizardDraft.settle">
+    <el-dialog v-model="wizardVisible" class="dialog-body-inset dlg-form" width="min(960px, 94vw)" :close-on-click-modal="false" :before-close="beforeWizardClose" @close="resetWizard" @open="wizardDraft.open" @opened="wizardDraft.settle">
       <template #header>
         <DialogHeader :icon="Connection" :title="editingRule ? t('common.app.rules.wizard.editRule') : (isCopyMode ? t('common.app.rules.wizard.copyRule') : t('common.app.rules.wizard.newRule'))"
           :subtitle="t('common.app.rules.list.pageSubtitle')" />
@@ -433,7 +433,15 @@
       <div class="wizard-content" @pointerdown.capture="wizardDraft.touch" @keydown.capture="wizardDraft.touch">
         <!-- Step 0: 基本配置 -->
         <div v-show="currentStep === WIZARD_STEP.BASIC" class="step-content">
-          <el-form :model="wizardForm" :label-width="$flw('144px')" :disabled="saving">
+          <!-- 本分区唯一的说明块（§26-5）：域名/端口占满行宽，说明无法行内右置，
+               归入分区标题下的一条块，不再每个字段各挂一条。 -->
+          <FormNote block>
+            <p>{{ t('common.app.rules.wizard.domainsHint') }}</p>
+            <p v-if="isCopyMode">{{ t('common.app.rules.wizard.copyDomainTip') }}</p>
+            <p>{{ t('common.app.rules.wizard.portServerValidationHint') }}</p>
+            <p v-if="isCopyMode && wizardForm.protocol !== 'http'">{{ t('common.app.rules.wizard.copyDisabledTip') }}</p>
+          </FormNote>
+          <el-form :model="wizardForm" label-width="144px" :disabled="saving">
             <el-form-item :label="t('common.app.rules.common.ruleName')" required>
               <el-input v-model="wizardForm.name" :placeholder="t('common.app.rules.wizard.nameExample')" maxlength="100" show-word-limit />
             </el-form-item>
@@ -451,25 +459,20 @@
 
             <el-form-item :label="t('common.app.rules.common.domain')" required v-if="wizardForm.protocol === 'http'" class="domain-item">
               <el-input v-model="wizardForm.domain" :placeholder="t('common.app.rules.wizard.domainsExample')" />
-              <div class="form-tip-line">{{ t('common.app.rules.wizard.domainsHint') }}</div>
-              <!-- 副本默认禁用且不继承源域名（同域名同端口一启用即冲突）：留空并说明原因 -->
-              <div v-if="isCopyMode" class="form-tip-line">{{ t('common.app.rules.wizard.copyDomainTip') }}</div>
             </el-form-item>
 
             <el-form-item :label="t('common.app.rules.wizard.listenPort')" required>
               <el-input-number v-model="wizardForm.listen_port" :min="1" :max="65535" controls-position="right" @change="userExplicitPort = true" />
-              <!-- 端口提示超 §26-5 同行阈值（en 41 / zh 23）→ 块级说明 -->
-              <div v-if="portWarning" class="form-tip-line port-warning">{{ portWarning }}</div>
-              <div v-else-if="wizardForm.protocol === 'http'" class="form-tip-line">{{ t('common.app.rules.wizard.portHintHttp') }}</div>
-              <div v-else class="form-tip-line">{{ t('common.app.rules.wizard.portHintTcp') }}</div>
-              <div class="form-tip-line">{{ t('common.app.rules.wizard.portServerValidationHint') }}</div>
-              <div v-if="isCopyMode && wizardForm.protocol !== 'http'" class="form-tip-line">{{ t('common.app.rules.wizard.copyDisabledTip') }}</div>
+              <!-- 行内右置（§26-5）：端口提示是单句短说明，压在控件右侧、不加行 -->
+              <FormNote v-if="portWarning" :text="portWarning" tone="warning" />
+              <FormNote v-else-if="wizardForm.protocol === 'http'" :text="t('common.app.rules.wizard.portHintHttp')" />
+              <FormNote v-else :text="t('common.app.rules.wizard.portHintTcp')" />
             </el-form-item>
 
             <el-form-item :label="t('common.app.rules.wizard.enableHttps')" v-if="wizardForm.protocol === 'http'">
               <el-switch v-model="wizardForm.enable_tls" :disabled="isCurrentRuleLocked" />
-              <div v-if="isCurrentRuleLocked" class="form-tip-line port-warning">{{ t('common.app.rules.wizard.certJobTlsLockedHint') }}</div>
-              <span v-else class="form-tip-inline">{{ t('common.app.rules.wizard.enableTlsTransport') }}</span>
+              <FormNote v-if="isCurrentRuleLocked" :text="t('common.app.rules.wizard.certJobTlsLockedHint')" tone="warning" />
+              <FormNote v-else :text="t('common.app.rules.wizard.enableTlsTransport')" />
             </el-form-item>
 
             <el-form-item :label="t('common.app.rules.common.description')">
@@ -478,8 +481,9 @@
 
             <el-form-item :label="t('common.app.rules.common.accessLog')" v-if="wizardForm.protocol === 'http'">
               <el-switch v-model="wizardForm.log_enabled" />
-              <div class="form-tip-line">{{ t('common.app.rules.wizard.accessLogHint') }}</div>
+              <FormNote :text="t('common.app.rules.wizard.accessLogHint')" />
             </el-form-item>
+
           </el-form>
         </div>
 
@@ -489,33 +493,33 @@
             <span class="info-note-desc">{{ t('common.app.rules.wizard.certDetailManualBlockNote') }}</span>
             <el-button size="small" type="primary" plain :loading="tlsDetailLoading" @click="retryTlsDetail">{{ t('common.app.rules.cfg.reload') }}</el-button>
           </div>
-          <el-form :model="wizardForm" :label-width="$flw('144px')" v-if="wizardForm.enable_tls && wizardForm.protocol === 'http'" :disabled="saving">
+          <el-form :model="wizardForm" label-width="144px" v-if="wizardForm.enable_tls && wizardForm.protocol === 'http'" :disabled="saving">
             <el-form-item :label="t('common.app.rules.wizard.certSource')" for="radio---1">
               <input type="text" id="radio---1" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
               <el-radio-group v-model="wizardForm.tls_source" :disabled="isCurrentRuleLocked" :aria-label="t('common.app.rules.wizard.certSource')">
                 <el-radio value="manual">{{ t('common.app.rules.wizard.manualUpload') }}</el-radio>
                 <el-radio value="acme_dns">{{ t('common.app.rules.wizard.acmeDnsAuto') }}</el-radio>
               </el-radio-group>
-              <div v-if="isCurrentRuleLocked" class="form-tip-line port-warning">{{ t('common.app.rules.wizard.certJobSourceLockedHint') }}</div>
+              <FormNote v-if="isCurrentRuleLocked" :text="t('common.app.rules.wizard.certJobSourceLockedHint')" tone="warning" />
             </el-form-item>
             <template v-if="wizardForm.tls_source === 'acme_dns'">
               <el-form-item :label="t('common.app.rules.wizard.dnsConfig')">
-                <el-select v-model="wizardForm.acme_config_id" :placeholder="t('common.app.rules.wizard.dnsConfigPlaceholder')" style="width: 100%;">
+                <el-select v-model="wizardForm.acme_config_id" :placeholder="t('common.app.rules.wizard.dnsConfigPlaceholder')" style="width: var(--form-control-w-mid);">
                   <!-- 口径与下方 CA 下拉同源：启用项 ∪ 当前值（已禁用仅回显、置 disabled
                        不可新选；后端写侧要求 enabled=1，选禁用项保存必 400） -->
                   <el-option v-for="cfg in wizardCertConfigOptions" :key="cfg.id" :label="referencedOptionLabel(cfg)" :value="cfg.id" :disabled="!cfg.enabled" />
                 </el-select>
-                <div v-if="certConfigsLoadError" class="form-tip-line port-warning">{{ t('common.app.rules.msgs.dnsConfigLoadFail') }}</div>
-                <div v-else class="form-tip-line">{{ t('common.app.rules.wizard.dnsProviderMissingHint') }}</div>
+                <FormNote v-if="certConfigsLoadError" :text="t('common.app.rules.msgs.dnsConfigLoadFail')" tone="warning" />
+                <FormNote v-else :text="t('common.app.rules.wizard.dnsProviderMissingHint')" />
               </el-form-item>
               <el-form-item :label="t('common.app.rules.wizard.caProvider')">
-                <el-select v-model="wizardForm.ca_provider_id" :placeholder="t('common.app.rules.common.systemDefault')" clearable style="width: 100%">
+                <el-select v-model="wizardForm.ca_provider_id" :placeholder="t('common.app.rules.common.systemDefault')" clearable style="width: var(--form-control-w-mid)">
                   <el-option :label="t('common.app.rules.common.systemDefault')" :value="0" />
                   <!-- 选项=启用 ∪ 当前值（已禁用项仅回显、置 disabled 不可新选；
                        口径单源 utils/caProviderOptions） -->
                   <el-option v-for="p in wizardCAProviderOptions" :key="p.id" :label="referencedOptionLabel(p)" :value="p.id" :disabled="!p.enabled" />
                 </el-select>
-                <div class="form-tip-line">{{ t('common.app.rules.wizard.caProviderHint') }}</div>
+                <FormNote :text="t('common.app.rules.wizard.caProviderHint')" />
               </el-form-item>
             </template>
             <template v-else>
@@ -573,7 +577,7 @@
             </template>
             <el-form-item :label="t('common.app.rules.wizard.httpRedirect')">
               <el-switch v-model="wizardForm.tls_http_redirect" />
-              <div class="form-tip-line">{{ t('common.app.rules.wizard.httpRedirectHint') }}</div>
+              <FormNote :text="t('common.app.rules.wizard.httpRedirectHint')" />
             </el-form-item>
           </el-form>
           <!-- 原「请先在基本配置中启用 HTTPS」说明框已删除：
@@ -584,7 +588,7 @@
 
         <!-- Step 2: 上游服务器 -->
         <div v-show="currentStep === WIZARD_STEP.UPSTREAMS" class="step-content">
-          <el-form :model="wizardForm" :label-width="$flw('144px')" :disabled="saving">
+          <el-form :model="wizardForm" label-width="144px" :disabled="saving">
             <div class="upstream-header">
               <span class="section-title">{{ t('common.app.rules.wizard.upstreamListTitle') }}</span>
               <el-button size="small" type="primary" @click="addUpstream" :disabled="wizardForm.upstreams.length >= MAX_UPSTREAM_ROWS || (wizardForm.dynamic_dns && wizardForm.upstreams.length >= 1)">
@@ -676,15 +680,16 @@
                 </template>
               </el-table-column>
             </el-table>
-            <div v-if="upstreamFieldWarning" class="form-tip-line">
-              <span class="port-warning">{{ upstreamFieldWarning }}</span>
-            </div>
+            <!-- 表格级校验警示：不属于任何单个字段，作本分区唯一说明块 -->
+            <FormNote v-if="upstreamFieldWarning" block>
+              <p class="port-warning">{{ upstreamFieldWarning }}</p>
+            </FormNote>
 
             <template v-if="wizardForm.protocol === 'http'">
               <DialogSectionHeader :title="t('common.app.rules.wizard.routeBackendCompat')" />
               <el-form-item :label="t('common.app.rules.common.customRoutes')">
                 <el-switch v-model="wizardForm.custom_routes_enabled" @change="onCustomRoutesToggle" />
-                <div class="form-tip-line">{{ t('common.app.rules.wizard.customRoutesHint') }}</div>
+                <FormNote :text="t('common.app.rules.wizard.customRoutesHint')" />
               </el-form-item>
               <!-- NTLM 兼容（2026-10-12 用户定稿）：与自定义路由同区（后端兼容域）；
                    开启后以 NTLM 接管形态锁定 7 字段（清单见 onNtlmToggle 弹框） -->
@@ -702,7 +707,7 @@
                   </FieldHelpIcon></span>
                 </template>
                 <el-switch :model-value="ntlmOn" @change="onNtlmToggle" />
-                <div class="form-tip-line">{{ t('common.app.rules.wizard.ntlmHint') }}</div>
+                <FormNote :text="t('common.app.rules.wizard.ntlmHint')" />
               </el-form-item>
 
               <!-- 认证网关（forward_auth，NTLM 同款开关形态）：开启后全部请求
@@ -719,7 +724,7 @@
                   </FieldHelpIcon></span>
                 </template>
                 <el-switch :model-value="forwardAuthOn" @change="onForwardAuthToggle" />
-                <div class="form-tip-line">{{ t('common.app.rules.wizard.authGatewayHint') }}</div>
+                <FormNote :text="t('common.app.rules.wizard.authGatewayHint')" />
               </el-form-item>
 
               <template v-if="forwardAuthOn">
@@ -728,22 +733,21 @@
                     v-model="wizardForm.forward_auth_upstream"
                     :placeholder="t('common.app.rules.wizard.forwardAuthPlaceholder')"
                     clearable
-                    style="max-width: 480px;"
                   />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.authGatewayAddrHint') }}</div>
+                  <FormNote :text="t('common.app.rules.wizard.authGatewayAddrHint')" />
                 </el-form-item>
                 <el-form-item :label="t('common.app.rules.wizard.authPath')">
-                  <el-input v-model="wizardForm.forward_auth_uri" style="max-width: 480px;" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.forwardAuthPathHint') }}</div>
+                  <el-input v-model="wizardForm.forward_auth_uri"  />
+                  <FormNote :text="t('common.app.rules.wizard.forwardAuthPathHint')" />
                 </el-form-item>
                 <el-collapse class="fa-advanced-collapse">
                   <el-collapse-item :title="t('common.app.rules.wizard.identityHeadersAdvanced')" name="headers">
                     <el-input
                       v-model="wizardForm.forward_auth_copy_headers"
                       placeholder="Remote-User,Remote-Groups,Remote-Email,Remote-Name"
-                      style="max-width: 480px;"
+                      
                     />
-                    <div class="form-tip-line">{{ t('common.app.rules.wizard.forwardAuthHeadersHint') }}</div>
+                    <FormNote :text="t('common.app.rules.wizard.forwardAuthHeadersHint')" />
                   </el-collapse-item>
                 </el-collapse>
               </template>
@@ -793,14 +797,14 @@
             <!-- 三个健康阈值控件均不设上限：后端只校验 ≥1（handlers.go），
                  带外合法值（API/MCP 写入 20）不得在编辑触碰控件时被静默夹到 10。 -->
             <el-form-item :label="t('common.app.rules.wizard.failThreshold')">
-              <el-input-number v-model="wizardForm.health_check_unhealthy_threshold" :min="1" controls-position="right" style="width: 120px;" />
-              <div class="form-tip-line">{{ t('common.app.rules.wizard.unhealthyThresholdHint') }}</div>
+              <el-input-number v-model="wizardForm.health_check_unhealthy_threshold" :min="1" controls-position="right" style="width: var(--form-control-w-short);" />
+              <FormNote :text="t('common.app.rules.wizard.unhealthyThresholdHint')" />
             </el-form-item>
 
 
             <el-form-item :label="t('common.app.rules.wizard.checkInterval')">
-              <el-input-number v-model="wizardForm.health_check_interval" :min="RULE_NUMERIC_LIMITS.healthCheckIntervalMin" controls-position="right" style="width: 120px;" />
-              <div class="form-tip-line">{{ t('common.app.rules.wizard.checkIntervalHint') }}</div>
+              <el-input-number v-model="wizardForm.health_check_interval" :min="RULE_NUMERIC_LIMITS.healthCheckIntervalMin" controls-position="right" style="width: var(--form-control-w-short);" />
+              <FormNote :text="t('common.app.rules.wizard.checkIntervalHint')" />
             </el-form-item>
 
             <template v-if="wizardForm.protocol === 'http'">
@@ -808,9 +812,9 @@
                 <div class="active-check-control">
                   <el-switch v-model="wizardForm.enable_active_health_check" :disabled="ntlmOn" />
                   <TakeoverBadge v-if="ntlmOn" />
-                  <div class="form-tip-line">{{ ntlmOn
+                  <FormNote :text="ntlmOn
                     ? t('common.app.rules.wizard.activeCheckNtlmOffHint')
-                    : (wizardForm.enable_active_health_check ? t('common.app.rules.wizard.activeCheckHint') : t('common.app.rules.wizard.passiveOnlyHint')) }}</div>
+                    : (wizardForm.enable_active_health_check ? t('common.app.rules.wizard.activeCheckHint') : t('common.app.rules.wizard.passiveOnlyHint'))" />
                 </div>
               </el-form-item>
 
@@ -823,20 +827,20 @@
 
               <template v-if="wizardForm.enable_active_health_check">
                 <el-form-item :label="t('common.app.rules.wizard.probeTimeout')">
-                  <el-input-number v-model="wizardForm.health_check_timeout" :min="RULE_NUMERIC_LIMITS.healthCheckTimeoutMin" controls-position="right" style="width: 120px;" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.probeTimeoutSuffix') }}</div>
+                  <el-input-number v-model="wizardForm.health_check_timeout" :min="RULE_NUMERIC_LIMITS.healthCheckTimeoutMin" controls-position="right" style="width: var(--form-control-w-short);" />
+                  <FormNote :text="t('common.app.rules.wizard.probeTimeoutSuffix')" />
                 </el-form-item>
                 <el-form-item :label="t('common.app.rules.wizard.checkPath')">
-                  <el-input v-model="wizardForm.health_check_path" :placeholder="t('common.app.rules.paths.defaultSlash')" style="width: 180px;" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.checkPathHint') }}</div>
+                  <el-input v-model="wizardForm.health_check_path" :placeholder="t('common.app.rules.paths.defaultSlash')" style="width: var(--form-control-w-mid);" />
+                  <FormNote :text="t('common.app.rules.wizard.checkPathHint')" />
                 </el-form-item>
                 <el-form-item :label="t('common.app.rules.wizard.healthCheckDomain')">
-                  <el-input v-model="wizardForm.health_check_host" :placeholder="t('common.app.rules.wizard.healthCheckDomainHint')" style="width: 220px;" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.checkHostHint') }}</div>
+                  <el-input v-model="wizardForm.health_check_host" :placeholder="t('common.app.rules.wizard.healthCheckDomainHint')" style="width: var(--form-control-w-mid);" />
+                  <FormNote :text="t('common.app.rules.wizard.checkHostHint')" />
                 </el-form-item>
                 <el-form-item :label="t('common.app.rules.wizard.recoverThreshold')">
-                  <el-input-number v-model="wizardForm.health_check_healthy_threshold" :min="1" controls-position="right" style="width: 120px;" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.recoverSuffix') }}</div>
+                  <el-input-number v-model="wizardForm.health_check_healthy_threshold" :min="1" controls-position="right" style="width: var(--form-control-w-short);" />
+                  <FormNote :text="t('common.app.rules.wizard.recoverSuffix')" />
                 </el-form-item>
               </template>
             </template>
@@ -845,22 +849,22 @@
               <el-form-item :label="t('common.app.rules.wizard.activeCheck')">
                 <div class="active-check-control">
                   <el-switch v-model="wizardForm.enable_active_health_check" />
-                  <div class="form-tip-line">{{ wizardForm.enable_active_health_check ? t('common.app.rules.wizard.upstreamProbeHint') : t('common.app.rules.wizard.passiveOnlyHint') }}</div>
+                  <FormNote :text="wizardForm.enable_active_health_check ? t('common.app.rules.wizard.upstreamProbeHint') : t('common.app.rules.wizard.passiveOnlyHint')" />
                 </div>
               </el-form-item>
 
               <template v-if="wizardForm.enable_active_health_check">
                 <el-form-item :label="t('common.app.rules.wizard.probeTimeout')">
-                  <el-input-number v-model="wizardForm.health_check_timeout" :min="RULE_NUMERIC_LIMITS.healthCheckTimeoutMin" controls-position="right" style="width: 120px;" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.probeTimeoutSuffix') }}</div>
+                  <el-input-number v-model="wizardForm.health_check_timeout" :min="RULE_NUMERIC_LIMITS.healthCheckTimeoutMin" controls-position="right" style="width: var(--form-control-w-short);" />
+                  <FormNote :text="t('common.app.rules.wizard.probeTimeoutSuffix')" />
                 </el-form-item>
                 <el-form-item :label="t('common.app.rules.wizard.checkPort')">
-                  <el-input-number v-model="wizardForm.tcp_health_check_port" :min="0" :max="65535" controls-position="right" style="width: 120px;" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.checkPortHint') }}</div>
+                  <el-input-number v-model="wizardForm.tcp_health_check_port" :min="0" :max="65535" controls-position="right" style="width: var(--form-control-w-short);" />
+                  <FormNote :text="t('common.app.rules.wizard.checkPortHint')" />
                 </el-form-item>
                 <el-form-item :label="t('common.app.rules.wizard.recoverThreshold')">
-                  <el-input-number v-model="wizardForm.health_check_healthy_threshold" :min="1" controls-position="right" style="width: 120px;" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.recoverSuffix') }}</div>
+                  <el-input-number v-model="wizardForm.health_check_healthy_threshold" :min="1" controls-position="right" style="width: var(--form-control-w-short);" />
+                  <FormNote :text="t('common.app.rules.wizard.recoverSuffix')" />
                 </el-form-item>
               </template>
             </template>
@@ -874,21 +878,21 @@
 
         <!-- Step 4: 高级选项 -->
         <div v-show="currentStep === WIZARD_STEP.ADVANCED" class="step-content">
-          <el-form :model="wizardForm" :label-width="$flw('144px')" :disabled="saving">
+          <el-form :model="wizardForm" label-width="144px" :disabled="saving">
             <template v-if="wizardForm.protocol === 'http'">
               <DialogSectionHeader :title="t('common.app.rules.wizard.dnsServers')" />
 
               <el-form-item :label="t('common.app.rules.wizard.enableDns')">
                 <div class="dynamic-dns-content">
                   <el-switch v-model="wizardForm.enable_dns_server" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.dnsForwardHint') }}</div>
+                  <FormNote :text="t('common.app.rules.wizard.dnsForwardHint')" />
                 </div>
               </el-form-item>
 
               <template v-if="wizardForm.enable_dns_server">
                 <el-form-item :label="t('common.app.rules.wizard.dnsServers')">
-                  <el-input v-model="wizardForm.dns_server" :placeholder="t('common.app.rules.wizard.dnsServersPlaceholder')" style="width: 220px;" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.dnsServersHint') }}</div>
+                  <el-input v-model="wizardForm.dns_server" :placeholder="t('common.app.rules.wizard.dnsServersPlaceholder')" style="width: var(--form-control-w-mid);" />
+                  <FormNote :text="t('common.app.rules.wizard.dnsServersHint')" />
                 </el-form-item>
               </template>
 
@@ -897,7 +901,7 @@
               <el-form-item :label="t('common.app.rules.wizard.enableCompression')">
                 <div class="dynamic-dns-content">
                   <el-switch v-model="wizardForm.enable_compress" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.compressionHint') }}</div>
+                  <FormNote :text="t('common.app.rules.wizard.compressionHint')" />
                 </div>
               </el-form-item>
               <el-form-item v-if="wizardForm.enable_compress" :label="t('common.app.rules.wizard.compressionType')" for="radio---2">
@@ -913,7 +917,7 @@
               <el-form-item :label="t('common.app.rules.wizard.enableDynamicUpstreams')">
                 <div class="dynamic-dns-content">
                   <el-switch v-model="wizardForm.dynamic_dns" @change="onDynamicDnsToggle" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.dynamicDnsHint') }}</div>
+                  <FormNote :text="t('common.app.rules.wizard.dynamicDnsHint')" />
                 </div>
               </el-form-item>
 
@@ -937,7 +941,7 @@
                 <div class="active-check-control">
                   <el-switch v-model="wizardForm.upstream_force_http1" :active-value="1" :inactive-value="0" :disabled="ntlmOn" />
                   <TakeoverBadge v-if="ntlmOn" />
-                  <div class="form-tip-line">{{ t('common.app.rules.wizard.http2UpgradeHint') }}</div>
+                  <FormNote :text="t('common.app.rules.wizard.http2UpgradeHint')" />
                 </div>
               </el-form-item>
             </template>
@@ -945,46 +949,57 @@
             <template v-if="wizardForm.protocol === 'http' || wizardForm.protocol === 'tcp'">
               <DialogSectionHeader :title="t('common.app.rules.wizard.connectRetry')" />
 
+              <!-- 本分区唯一说明块：PROXY v2 采信规则是多句长说明 -->
+              <FormNote v-if="wizardForm.protocol === 'tcp'" block>
+                <p>{{ t('common.app.rules.wizard.proxyV2Hint') }}</p>
+              </FormNote>
+
               <el-form-item>
                 <template #label>{{ t('common.app.rules.wizard.retryWindow') }}
                 </template>
-                <el-input-number v-model="wizardForm.tcp_try_duration" :min="ntlmOn ? -1 : 0" :max="60000" controls-position="right" style="width: 120px;" :disabled="ntlmOn" />
-                <div class="form-tip-line"><TakeoverBadge v-if="ntlmOn" />{{ ntlmOn
+                <el-input-number v-model="wizardForm.tcp_try_duration" :min="ntlmOn ? -1 : 0" :max="60000" controls-position="right" style="width: var(--form-control-w-short);" :disabled="ntlmOn" />
+                <TakeoverBadge v-if="ntlmOn" />
+                <FormNote :text="ntlmOn
                   ? t('common.app.rules.wizard.retryWindowNtlmHint')
                   : (wizardForm.protocol === 'tcp'
                       ? t('common.app.rules.wizard.retryWindowTcpHint')
-                      : t('common.app.rules.wizard.retryWindowHint')) }}</div>
+                      : t('common.app.rules.wizard.retryWindowHint'))" />
               </el-form-item>
 
               <el-form-item :label="t('common.app.rules.wizard.retryInterval')">
-                <el-input-number v-model="wizardForm.tcp_try_interval" :min="(wizardForm.tcp_try_duration || 0) > 0 ? 1 : 0" :max="RULE_NUMERIC_LIMITS.tcpTryIntervalMax" controls-position="right" style="width: 120px;" :disabled="ntlmOn || (wizardForm.tcp_try_duration || 0) <= 0" />
-                <div class="form-tip-line"><TakeoverBadge v-if="ntlmOn" />{{ ntlmOn ? t('common.app.rules.wizard.retryDisabledIntervalIgnoredHint') : ((wizardForm.tcp_try_duration || 0) <= 0 ? t('common.app.rules.wizard.retryIntervalOffHint') : t('common.app.rules.wizard.retryIntervalHint')) }}</div>
+                <el-input-number v-model="wizardForm.tcp_try_interval" :min="(wizardForm.tcp_try_duration || 0) > 0 ? 1 : 0" :max="RULE_NUMERIC_LIMITS.tcpTryIntervalMax" controls-position="right" style="width: var(--form-control-w-short);" :disabled="ntlmOn || (wizardForm.tcp_try_duration || 0) <= 0" />
+                <TakeoverBadge v-if="ntlmOn" />
+                <FormNote :text="ntlmOn ? t('common.app.rules.wizard.retryDisabledIntervalIgnoredHint') : ((wizardForm.tcp_try_duration || 0) <= 0 ? t('common.app.rules.wizard.retryIntervalOffHint') : t('common.app.rules.wizard.retryIntervalHint'))" />
               </el-form-item>
 
               <el-form-item v-if="wizardForm.protocol === 'tcp'" label="PROXY V2">
                 <el-switch v-model="wizardForm.tcp_proxy_protocol" />
-                <div class="form-tip-line">{{ t('common.app.rules.wizard.proxyV2Hint') }}</div>
               </el-form-item>
             </template>
 
             <DialogSectionHeader :title="t('common.app.rules.wizard.caddyGlobalOverride')" />
 
             <el-form-item :label="t('common.app.rules.wizard.bodySize')">
-              <el-input-number v-model="wizardForm.request_body_max_size_mb" :min="0" :max="1024" controls-position="right" style="width: 120px;" />
-              <div class="form-tip-line">{{ t('common.app.rules.wizard.bodySizeHint') }}</div>
+              <el-input-number v-model="wizardForm.request_body_max_size_mb" :min="0" :max="1024" controls-position="right" style="width: var(--form-control-w-short);" />
+              <FormNote :text="t('common.app.rules.wizard.bodySizeHint')" />
             </el-form-item>
 
             <el-form-item :label="t('common.app.rules.wizard.keepaliveTimeout')">
               <!-- 不设上限：后端只拒绝负值（rules.go），带外合法值（API/MCP 写入 7200）
                    在编辑时不得被控件静默夹到 3600 —— 与 ProxyTimeoutFields 同口径。 -->
-              <el-input-number v-model="wizardForm.upstream_keepalive_timeout" :min="0" controls-position="right" style="width: 120px;" :disabled="ntlmOn" />
-              <div class="form-tip-line"><TakeoverBadge v-if="ntlmOn" />{{ ntlmOn ? t('common.app.rules.wizard.ntlmLockedNote') : t('common.app.rules.wizard.keepaliveTimeoutHint') }}</div>
+              <el-input-number v-model="wizardForm.upstream_keepalive_timeout" :min="0" controls-position="right" style="width: var(--form-control-w-short);" :disabled="ntlmOn" />
+              <TakeoverBadge v-if="ntlmOn" />
+              <FormNote :text="ntlmOn ? t('common.app.rules.wizard.ntlmLockedNote') : t('common.app.rules.wizard.keepaliveTimeoutHint')" />
             </el-form-item>
           </el-form>
         </div>
 
         <!-- Step 5: 预览保存 -->
         <div v-show="currentStep === WIZARD_STEP.PREVIEW" class="step-content">
+          <!-- 副本默认禁用（同域名/同端口启用即被拦）：分区级说明块 -->
+          <FormNote v-if="isCopyMode" block>
+            <p>{{ t('common.app.rules.wizard.copyStatusTip') }}</p>
+          </FormNote>
           <el-descriptions :title="t('common.app.rules.cfg.previewTitle')" :column="1" border>
             <el-descriptions-item :label="t('common.app.rules.common.ruleName')">{{ wizardForm.name }}</el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.common.protocol')">
@@ -1074,9 +1089,6 @@
             </el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.common.status')">
               <el-tag :type="wizardForm.enabled ? 'success' : 'info'">{{ wizardForm.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}</el-tag>
-              <!-- 副本默认禁用：同域名 / 同端口的副本一启用就会被拦，提示写在状态行旁
-                   （19 汉字 / 69 字符，超 §26-5 同行阈值 → 块级） -->
-              <div v-if="isCopyMode" class="form-tip-line">{{ t('common.app.rules.wizard.copyStatusTip') }}</div>
             </el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.wizard.upstreamServers')" :span="1">
               <el-table :data="wizardForm.upstreams" size="small" border>
@@ -1122,7 +1134,7 @@
 
     <!-- View Config Dialog -->
     <!-- 查看配置：含表格 + 代码块（复合编辑）→ 960 档；顶边全局 6vh -->
-    <el-dialog v-model="configDialogVisible" width="min(960px, 94vw)" :close-on-click-modal="true" @close="onConfigDialogClosed">
+    <el-dialog v-model="configDialogVisible" width="min(960px, 94vw)" :close-on-click-modal="true" @close="onConfigDialogClosed" class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Document" :title="t('common.app.rules.cfg.caddyConfig')"
           :subtitle="t('common.app.rules.cfg.previewHint')" />
@@ -1242,7 +1254,7 @@
       destroy-on-close
       @opened="onRuleLogDialogOpened"
       @close="onRuleLogDialogClosed"
-    >
+     class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Tickets" :title="t('common.app.rules.cfg.accessLogDialogTitle', { ruleName: ruleLogRuleName })" :subtitle="t('common.app.rules.list.accessLogTitle')" />
       </template>
@@ -1320,7 +1332,7 @@
     </el-dialog>
 
     <!-- NTLM 开关确认（参照更新迁移预演范式）：开启=接管清单确认；关闭=恢复默认告知 -->
-    <el-dialog v-model="ntlmConfirmVisible" class="dialog-body-inset" width="min(520px, 94vw)" :close-on-click-modal="false">
+    <el-dialog v-model="ntlmConfirmVisible" class="dialog-body-inset dlg-form" width="min(520px, 94vw)" :close-on-click-modal="false">
       <template #header>
         <DialogHeader :icon="ntlmConfirmMode === 'on' ? WarningFilled : CircleCheckFilled"
           :title="ntlmConfirmMode === 'on' ? t('common.app.rules.wizard.ntlmEnableConfirmTitle') : t('common.app.rules.wizard.ntlmOffNote')"
@@ -1353,7 +1365,7 @@
       </template>
     </el-dialog>
     <!-- 认证网关开关确认（NTLM 同款范式）：开启=行为披露；关闭=确认 -->
-    <el-dialog v-model="faConfirmVisible" class="dialog-body-inset" width="min(520px, 94vw)" :close-on-click-modal="false">
+    <el-dialog v-model="faConfirmVisible" class="dialog-body-inset dlg-form" width="min(520px, 94vw)" :close-on-click-modal="false">
       <template #header>
         <DialogHeader :icon="faConfirmMode === 'on' ? WarningFilled : CircleCheckFilled"
           :title="faConfirmMode === 'on' ? t('common.app.rules.wizard.faEnableConfirmTitle') : t('common.app.rules.wizard.faOffConfirmTitle')"
@@ -1413,10 +1425,12 @@ import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import FieldHelpIcon from '@/components/common/FieldHelpIcon.vue'
 import TakeoverBadge from '@/components/common/TakeoverBadge.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import axios from 'axios'
 import { ansiToHtml } from '@/utils/ansi'
 import { useLogTailPolling } from '@/composables/useLogTailPolling'
+import { storedMessageText } from '@/utils/storedMessage'
 import { updaterName } from '@/utils/updaterName'
 import { DEEP_LINK_PARAMS } from '@/utils/deepLink'
 import { formatDate, parseDbTimeMs } from '@/utils/date'
@@ -4733,29 +4747,29 @@ onUnmounted(() => {
 }
 
 
-.wizard-steps { margin-bottom: 24px; }
+.wizard-steps { margin-bottom: var(--form-section-gap); }
 .wizard-steps.is-clickable :deep(.el-step) { cursor: pointer; }
 
 /* 步骤正文不再自写视口限高公式（§26-2）：弹框体由全局 max-height 单源滚动，
    此处只保留步骤间高度稳定所需的最小高度。 */
-.wizard-content { min-height: 320px; padding-right: 8px; }
+.wizard-content { min-height: 320px; padding-right: var(--form-note-gap); }
 
-.step-content { padding: 8px 0; }
+/* 表单行与说明块共用同一个水平内缩（§26-5：只有 --form-inset 一个值）。 */
+.step-content { padding: var(--form-note-gap) 0; }
 
+/* 表单行左右内缩由 .dlg-form 正文的 24px 单源承担（§26-5：禁止各行自写间距）。 */
 .step-content :deep(.el-form-item) {
-  padding: 0 30px 0 20px;
+  padding: 0;
 }
 
 .upstream-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 16px;
-  margin-bottom: 12px;
-  padding: 0 20px;
+  margin: 0 0 var(--form-note-gap);
 }
 
-.upstream-table { width: 100%; margin-bottom: 8px; }
+.upstream-table { width: 100%; margin-bottom: var(--form-note-gap); }
 /* 上游表紧凑行高：列宽收窄后仍需让两行上游 + 负载策略卡落在首屏内，
    减少纵向滚动条出现概率。 */
 .upstream-table :deep(.el-table__cell) { padding: 4px 0; }
@@ -4780,9 +4794,9 @@ onUnmounted(() => {
 .strategy-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--form-row-gap);
   width: 100%;
-  padding: 8px 20px 10px;
+  padding: 0;
   box-sizing: border-box;
 }
 
@@ -4796,7 +4810,8 @@ onUnmounted(() => {
 
 .strategy-card {
   min-width: 0;
-  padding: 6px 10px;
+  height: 64px;
+  padding: 0 10px;
   border: 1px solid var(--el-border-color);
   background: var(--el-fill-color-blank);
   cursor: pointer;
@@ -4805,7 +4820,6 @@ onUnmounted(() => {
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  min-height: 52px;
   box-sizing: border-box;
 }
 
@@ -4820,19 +4834,19 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
   background: var(--el-fill-color-light);
   color: var(--el-text-color-secondary);
-  font-size: 13px;
+  font-size: 16px;
   transition: background-color 0.18s ease, color 0.18s ease;
 }
 
 .strategy-card-title {
   flex: 1;
   min-width: 0;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--el-text-color-primary);
   font-size: 13px;
   line-height: 18px;
@@ -4856,13 +4870,12 @@ onUnmounted(() => {
 }
 
 .strategy-card-desc {
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-  line-height: 14px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  font-size: 12px;
+  color: var(--text-muted, #9ca3af);
+  line-height: 16px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .strategy-card:hover {

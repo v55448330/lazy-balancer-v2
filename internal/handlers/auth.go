@@ -585,7 +585,7 @@ func validateUsernamePolicy(username string) error {
 func (h *Handlers) UpdateCurrentUser(c *gin.Context) {
 	// users 在导入全量替代表清单内：窗口内写入会被静默覆盖或阻塞至
 	// busy_timeout——与节点写族同口径 409 fast-fail，先于解析 body。
-	if rejectWriteDuringImport(c, "执行用户写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressUserWrite") {
 		return
 	}
 	userID, _ := c.Get("user_id")

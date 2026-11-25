@@ -862,6 +862,11 @@ func writeUpdateConfigValidationFailure(c *gin.Context, err error, auditFailure 
 		writeInternalError(c, http.StatusInternalServerError, errTrustedProxyRead.Error(), cause)
 		return
 	}
+	var validationErr *configValidationError
+	if errors.As(err, &validationErr) && validationErr.key != "" {
+		c.JSON(http.StatusBadRequest, apimsg.EnvelopeKeyed(http.StatusBadRequest, validationErr.key, validationErr.params))
+		return
+	}
 	c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 }
 
@@ -869,7 +874,7 @@ func (h *Handlers) UpdateConfig(c *gin.Context) {
 	// global_config 全量替换的写者：导入窗口内提交会被导入静默覆盖，事务开启
 	// 后则排队至导入结束（客户端早已超时但请求仍在导入后落库）——与同族
 	// settings 写者同口径 409 fast-fail，且必须在取 caddyOpMu 之前早退。
-	if rejectWriteDuringImport(c, "保存基础设置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSaveBasicSettings") {
 		return
 	}
 	var req models.UpdateConfigRequest
@@ -1185,7 +1190,7 @@ func (h *Handlers) UpdateConfig(c *gin.Context) {
 func (h *Handlers) ValidateConfig(c *gin.Context) {
 	// 导入窗口 fast-fail：CLI 不可用回退路径会真实 /load 并回弹配置，
 	// 且全程要等 caddyOpMu（导入持有）——排队到导入后的语义不可接受。
-	if rejectWriteDuringImport(c, "校验 Caddy 配置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressValidateCaddyConfig") {
 		return
 	}
 	// 先读请求体再取写锁（UpdateConfig/PutCaddyConfig 同序）——
@@ -1272,7 +1277,7 @@ func (h *Handlers) ValidateConfig(c *gin.Context) {
 func (h *Handlers) ReloadCaddy(c *gin.Context) {
 	// 导入窗口 fast-fail：手动重载要等 caddyOpMu（导入持有），且会在导入
 	// 事务未提交时按旧库渲染——导入结束再执行已与用户意图脱节。
-	if rejectWriteDuringImport(c, "重载 Caddy 配置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressReloadCaddyConfig") {
 		return
 	}
 	if err := h.applyCaddyConfigE(); err != nil {
@@ -1618,7 +1623,7 @@ func (h *Handlers) PutCaddyConfig(c *gin.Context) {
 	// 导入窗口 fast-fail：原始配置逃生口写 global_config.caddy_config 并
 	// 立即应用；导入全量替换后排队重放会把「按导入前用户意图」的载荷写成
 	// 导入后的运行配置（语义漂移）。
-	if rejectWriteDuringImport(c, "保存原始 Caddy 配置（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressSaveRawCaddyConfig") {
 		return
 	}
 	// 限制请求体大小防止超大 JSON 全量缓冲（与 CreateRule
@@ -1848,7 +1853,7 @@ func (h *Handlers) StartCaddy(c *gin.Context) {
 	}
 	// 导入窗口 fast-fail（与 ReloadCaddy 同门，且必须在取 caddyOpMu 之前）：
 	// 导入全程持锁，排队请求会在导入提交后才执行——启停按陈旧意图落地。
-	if rejectWriteDuringImport(c, "启停 Caddy 服务（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressControlCaddyService") {
 		return
 	}
 	h.caddyOpMu.Lock()
@@ -1866,7 +1871,7 @@ func (h *Handlers) StartCaddy(c *gin.Context) {
 	// would re-lock the non-reentrant mutex and deadlock).
 	if note := h.caddyApplyNoteLocked(); note != "" {
 		notify.Publish(notify.Event{Type: notify.EvtCaddyLifecycle, Fields: map[string]string{"1": c.GetString("username"), "2": "启动", "3": caddyLifecycleApplyFailureResult(note)}})
-		c.JSON(http.StatusInternalServerError, models.APIResponse{Code: 500, Message: caddyLifecycleApplyFailureMessage("Caddy 已启动", note)})
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "caddy.applyFailedAfterStart", caddyApplyFailureNote(note)))
 		return
 	}
 	notify.Publish(notify.Event{Type: notify.EvtCaddyLifecycle, Fields: map[string]string{"1": c.GetString("username"), "2": "启动", "3": "成功"}})
@@ -1879,7 +1884,7 @@ func (h *Handlers) StopCaddy(c *gin.Context) {
 	}
 	// Stop 是不可逆的可用性动作（pause 文件同时抑制监督器自愈）：导入窗口内
 	// 排队到导入提交后再停，会在用户以为「还原成功」的时刻中断全部流量。
-	if rejectWriteDuringImport(c, "启停 Caddy 服务（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressControlCaddyService") {
 		return
 	}
 	h.caddyOpMu.Lock()
@@ -1898,7 +1903,7 @@ func (h *Handlers) RestartCaddy(c *gin.Context) {
 	if h.caddyLifecycleConfigMissing(c) {
 		return
 	}
-	if rejectWriteDuringImport(c, "启停 Caddy 服务（配置导入进行中）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressControlCaddyService") {
 		return
 	}
 	h.caddyOpMu.Lock()
@@ -1917,7 +1922,7 @@ func (h *Handlers) RestartCaddy(c *gin.Context) {
 	// Same as StartCaddy: caller holds caddyOpMu, use the locked variant.
 	if note := h.caddyApplyNoteLocked(); note != "" {
 		notify.Publish(notify.Event{Type: notify.EvtCaddyLifecycle, Fields: map[string]string{"1": c.GetString("username"), "2": "重启", "3": caddyLifecycleApplyFailureResult(note)}})
-		c.JSON(http.StatusInternalServerError, models.APIResponse{Code: 500, Message: caddyLifecycleApplyFailureMessage("Caddy 已重启", note)})
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "caddy.applyFailedAfterRestart", caddyApplyFailureNote(note)))
 		return
 	}
 	notify.Publish(notify.Event{Type: notify.EvtCaddyLifecycle, Fields: map[string]string{"1": c.GetString("username"), "2": "重启", "3": "成功"}})

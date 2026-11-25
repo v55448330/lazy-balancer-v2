@@ -312,13 +312,12 @@ test('日报渲染模式显式开关与消息卡预览样式', () => {
   assert.match(nc, /:readonly="tplMode === 'daily' && tplDailyMode === 'modules'"/, '模块拼装模式编辑器必须只读')
   assert.match(nc, /modeModulesPreviewHint/, '模块拼装预览提示必须在位')
   assert.match(nc, /seedDailyModes/, '弹窗打开必须按存量/显式值播种渲染模式')
-  // 每日摘要卡描述统一 form-tip-line（DESIGN_SPEC §16：块级描述标准类，
-  // form-hint 为遗留类新代码不得再用——2026-11-22 用户引用规范纠偏）：
-  // 模块/投递时间/发送至全部迁移，且模块描述保持单行完整句。
-  assert.match(nc, /<div class="form-tip-line">\{\{ t\('app\.notification\.daily\.modulesHint'\) \}\}<\/div>/, '模块描述=form-tip-line 标准类')
-  // 投递时间描述 18 字超 §26-5 同行阈值（中文 16 字）→ 块级说明；发送至=两条合并单行 form-tip-line
-  assert.match(nc, /<div class="form-tip-line">\{\{ t\('app\.notification\.rules\.dailyTimeHint'\) \}\}<\/div>/, '投递时间描述=form-tip-line 块级说明（§26-5 阈值）')
-  assert.match(nc, /\{\{ t\('app\.notification\.rules\.channelSelectHint'\) \}\}\{\{ hasDisabledChannels \? '；' \+ t\('app\.notification\.rules\.channelDisabledHint'\) : '' \}\}/, '发送至两条描述合并单行（条件拼接）')
+  // 每日摘要卡描述统一走 FormNote（DESIGN_SPEC §26-5 修订：说明只有行内右置与
+  // 分区级块两种形态，旧 form-tip-line/form-hint 一律废止）：
+  // 模块/投递时间/发送至全部迁移，且发送至仍是两条文案合并的单个说明。
+  assert.match(nc, /<FormNote :text="t\('app\.notification\.daily\.modulesHint'\)" \/>/, '模块描述=FormNote 行内形态')
+  assert.match(nc, /<FormNote :text="t\('app\.notification\.rules\.dailyTimeHint'\)" \/>/, '投递时间描述=FormNote 行内形态')
+  assert.match(nc, /t\('app\.notification\.rules\.channelSelectHint'\) \+ \(hasDisabledChannels \? '；' \+ t\('app\.notification\.rules\.channelDisabledHint'\) : ''\)/, '发送至两条描述合并为单条（条件拼接）')
   assert.ok(!/form-hint.*modulesHint/.test(nc), '模块描述禁用遗留 form-hint')
   // QQ 日报预置=内置模板镜像：每日报告标题/数据周期前缀/对齐分隔行/尾部分节线
   assert.match(nc, /`# \$\{L\.dailyHeaderFull\}`/, '预置标题用内置形态（每日报告）')

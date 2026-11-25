@@ -72,7 +72,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <div v-if="isSlaveNode" style="margin-top: 8px;">
+      <div v-if="isSlaveNode" style="margin-top: var(--form-note-gap);">
         <el-tag type="info" size="small" effect="plain">{{ t('common.app.views.secRules.lib.followSlave') }}</el-tag>
       </div>
     </el-card>
@@ -267,7 +267,7 @@
     </el-card>
 
     <!-- 规则内容预览：代码高亮只读视图（复合编辑 → 960 档；顶边全局 6vh） -->
-    <el-dialog v-model="contentDialogVisible" width="min(960px, 94vw)">
+    <el-dialog v-model="contentDialogVisible" width="min(960px, 94vw)" class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Notebook" :title="t('common.app.views.secRules.ruleDialog.previewTitle')" :subtitle="currentFilename" />
       </template>
@@ -276,12 +276,12 @@
     </el-dialog>
 
     <!-- 自定义规则编辑：条件行 + 动作（复合编辑 → 960 档；顶边全局 6vh） -->
-    <el-dialog v-model="ruleDialogVisible" width="min(960px, 94vw)" class="custom-rule-dialog" :close-on-click-modal="false" :close-on-press-escape="!savingRule" :show-close="!savingRule">
+    <el-dialog v-model="ruleDialogVisible" width="min(960px, 94vw)" class="dialog-body-inset custom-rule-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!savingRule" :show-close="!savingRule">
       <template #header>
         <DialogHeader :icon="Filter" :title="editingRuleId ? (isReadOnly ? t('common.app.views.secRules.ruleDialog.viewCustomRule') : t('common.app.views.secRules.ruleDialog.editCustomRule')) : t('common.app.views.secRules.ruleDialog.newCustomRule')"
           :subtitle="t('common.app.views.secRules.ruleDialog.subtitle')" tone="danger" />
       </template>
-      <el-form :model="ruleForm" :label-width="$flw('112px')" label-position="right" :disabled="isReadOnly || savingRule">
+      <el-form :model="ruleForm" label-width="112px" label-position="right" :disabled="isReadOnly || savingRule">
         <!-- 值与后端写侧门同源（internal/handlers/security.go：名称 ≤100 rune、
              描述 ≤500 rune）——超长只能等 400 的旧形态没有字段级定位 -->
         <el-form-item :label="t('common.app.views.secRules.common.name')" required>
@@ -330,15 +330,9 @@
                 </div>
                 <!-- 与后端写侧门同口径：4KiB 按 UTF-8 字节计（中文字符 3 字节），
                      按字符数看不出超限，故给出实时字节数 -->
-                <div v-if="patternOverLimit(cond.pattern)" class="form-tip-line port-warning">
-                  {{ t('common.app.views.secRules.ruleDialog.patternByteTip', { max: CUSTOM_RULE_MAX_PATTERN_BYTES, current: patternByteLength(cond.pattern) }) }}
-                </div>
-                <div v-if="cond.target === 'body'" class="form-tip-line">
-                  {{ t('common.app.views.secRules.ruleDialog.bodyArgsTip') }}
-                </div>
-                <div v-else-if="cond.target === 'headers' && cond.header_name" class="form-tip-line">
-                  {{ t('common.app.views.secRules.ruleDialog.headerValueTip', { name: cond.header_name }) }}
-                </div>
+                <FormNote v-if="patternOverLimit(cond.pattern)" :text="t('common.app.views.secRules.ruleDialog.patternByteTip', { max: CUSTOM_RULE_MAX_PATTERN_BYTES, current: patternByteLength(cond.pattern) })" tone="warning" />
+                <FormNote v-if="cond.target === 'body'" :text="t('common.app.views.secRules.ruleDialog.bodyArgsTip')" />
+                <FormNote v-else-if="cond.target === 'headers' && cond.header_name" :text="t('common.app.views.secRules.ruleDialog.headerValueTip', { name: cond.header_name })" />
               </div>
               <el-button link type="danger" size="small" :disabled="isReadOnly || savingRule" @click="removeCondition(idx)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
                 <div v-if="cond.target === 'user_agent'" class="preset-section">
@@ -375,7 +369,7 @@
                 + {{ t('common.app.views.secRules.ruleDialog.addCondition') }}
               </el-button>
               <!-- 条件数上限与后端 customRuleMaxConditions 同源：超出只能提交后吃 400 -->
-              <span class="form-tip-inline">{{ ruleForm.conditions.length }}/{{ CUSTOM_RULE_MAX_CONDITIONS }}</span>
+              <FormNote :text="`${ruleForm.conditions.length}/${CUSTOM_RULE_MAX_CONDITIONS}`" />
             </div>
           </div>
         </el-form-item>
@@ -388,7 +382,7 @@
             <el-radio value="log">{{ t('common.app.views.secRules.ruleDialog.actionLog') }}</el-radio>
             <el-radio value="pass">{{ t('common.app.views.secRules.ruleDialog.actionPass') }}</el-radio>
           </el-radio-group>
-          <div class="form-tip-line">{{ t('common.app.views.secRules.ruleDialog.actionHint') }}</div>
+          <FormNote :text="t('common.app.views.secRules.ruleDialog.actionHint')" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.secRules.ruleDialog.labelScore')">
           <el-select v-model="ruleForm.score" style="width: 160px">
@@ -398,7 +392,7 @@
             <el-option :value="10" :label="t('common.app.views.secRules.ruleDialog.score10')" />
             <el-option :value="20" :label="t('common.app.views.secRules.ruleDialog.score20')" />
           </el-select>
-          <div class="form-tip-line">{{ t('common.app.views.secRules.ruleDialog.scoreHint') }}</div>
+          <FormNote :text="t('common.app.views.secRules.ruleDialog.scoreHint')" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.secRules.common.enabled')">
           <el-switch v-model="ruleForm.enabled" />
@@ -411,7 +405,7 @@
     </el-dialog>
 
     <!-- IP 名单编辑：表单 + 条目表格（复合编辑 → 960 档；顶边全局 6vh） -->
-    <el-dialog v-model="ipListDialogVisible" width="min(960px, 94vw)" class="ip-list-dialog" :close-on-click-modal="false" :close-on-press-escape="!savingIpList" :show-close="!savingIpList">
+    <el-dialog v-model="ipListDialogVisible" width="min(960px, 94vw)" class="dialog-body-inset ip-list-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!savingIpList" :show-close="!savingIpList">
       <template #header>
         <DialogHeader :icon="List" :title="editingIpListId ? (ipListDialogReadOnly ? t('common.app.views.secRules.ipDialog.viewIpList') : t('common.app.views.secRules.ipDialog.editIpList')) : t('common.app.views.secRules.ipDialog.newIpList')"
           :subtitle="t('common.app.views.secRules.ipDialog.subtitle')" />
@@ -420,7 +414,7 @@
         <span class="info-note-desc">{{ t('common.app.views.secRules.ipDialog.entriesLoadFailBanner') }}</span>
         <el-button size="small" type="primary" plain @click="reloadIpListDetail">{{ t('common.app.views.secRules.common.reload') }}</el-button>
       </div>
-      <el-form :model="ipListForm" :label-width="$flw('112px')" label-position="right" v-loading="loadingIpListDetail" :disabled="savingIpList">
+      <el-form :model="ipListForm" label-width="112px" label-position="right" v-loading="loadingIpListDetail" :disabled="savingIpList">
         <!-- 自动封禁预置名单名称/分类/描述为内置字段（后端 400 守卫同口径），
              前端直接禁用灰态——禁止修改的字段不可输入，而非提交后报 400 -->
         <el-form-item :label="t('common.app.views.secRules.common.name')" required>
@@ -430,7 +424,7 @@
           <el-select v-model="ipListForm.category" allow-create filterable default-first-option :placeholder="t('common.app.views.secRules.ipDialog.categoryPlaceholder')" style="width: 100%" :disabled="ipListDialogReadOnly || editingIpListPreset || savingIpList">
             <el-option v-for="c in IP_LIST_CATEGORIES" :key="c" :label="ipListCategoryLabel(c)" :value="c" />
           </el-select>
-          <div class="form-tip-line">{{ t('common.app.views.secRules.ipDialog.categoryTip') }}</div>
+          <FormNote :text="t('common.app.views.secRules.ipDialog.categoryTip')" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.secRules.common.description')">
           <el-input v-model="ipListForm.description" :placeholder="t('common.app.views.secRules.ipDialog.usagePlaceholder')" maxlength="200" show-word-limit :disabled="ipListDialogReadOnly || editingIpListPreset || savingIpList" />
@@ -505,7 +499,7 @@
               </div>
             </div>
             <input ref="importEntriesInput" type="file" accept=".txt,.csv" class="entries-import-input" @change="onImportEntriesFileChange" />
-            <div class="form-tip-line">{{ t('common.app.views.secRules.ipDialog.entriesTip', { max: IP_LIST_MAX_ENTRIES }) }}</div>
+            <FormNote :text="t('common.app.views.secRules.ipDialog.entriesTip', { max: IP_LIST_MAX_ENTRIES })" />
           </div>
         </el-form-item>
       </el-form>
@@ -527,7 +521,7 @@
     </el-dialog>
 
 <!-- 导入重复条目弹窗（点导入即判定，不写表不执行导入）：简易样式 -->
-<el-dialog v-model="importDuplicateVisible" :title="t('common.app.views.secRules.importDup.title')" width="min(960px, 94vw)" append-to-body :close-on-click-modal="false">
+<el-dialog v-model="importDuplicateVisible" :title="t('common.app.views.secRules.importDup.title')" width="min(960px, 94vw)" append-to-body :close-on-click-modal="false" class="dialog-body-inset dlg-form">
   <el-table :data="importDuplicates" size="small" max-height="300">
     <el-table-column :label="t('common.app.views.secRules.importDup.colLineNo')" width="70" align="center">
       <template #default="{ row }">{{ row.lineNo }}</template>
@@ -551,7 +545,7 @@
       destroy-on-close
       @opened="onUpdateDialogOpened"
       @closed="onUpdateDialogClosed"
-    >
+     class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Lock" :title="t('common.app.views.secRules.updateDialogs.crsTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.crsSubtitle')" tone-class="lib-icon--crs" />
       </template>
@@ -586,7 +580,7 @@
       destroy-on-close
       @opened="onIP2RegionUpdateDialogOpened"
       @closed="onIP2RegionUpdateDialogClosed"
-    >
+     class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Location" :title="t('common.app.views.secRules.updateDialogs.ipTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.ipSubtitle')" tone-class="lib-icon--ip" />
       </template>
@@ -656,7 +650,7 @@
       destroy-on-close
       @opened="onThreatUpdateDialogOpened"
       @closed="onThreatUpdateDialogClosed"
-    >
+     class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Aim" :title="t('common.app.views.secRules.updateDialogs.threatTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.threatSubtitle')" tone-class="lib-icon--threat" />
       </template>
@@ -723,7 +717,7 @@
       destroy-on-close
       @opened="onCrawlerUpdateDialogOpened"
       @closed="onCrawlerUpdateDialogClosed"
-    >
+     class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Link" :title="t('common.app.views.secRules.updateDialogs.crawlerTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.crawlerSubtitle')" tone-class="lib-icon--crawler" />
       </template>
@@ -788,6 +782,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch, h } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
+import FormNote from '@/components/common/FormNote.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories'
 import { useI18n } from 'vue-i18n'
 import { Aim, Filter, List, Location, Lock, Search, Notebook, Plus, WarningFilled, Link, InfoFilled } from '@element-plus/icons-vue'

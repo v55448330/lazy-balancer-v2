@@ -22,7 +22,7 @@ func (h *Handlers) GetClusterSnapshot(c *gin.Context) {
 	// services/cluster_snapshot.go），与配置导入的 nodes 全量替换同表——
 	// 导入窗口内下发会让令牌交付与导入事务交错（被覆盖或阻塞至 busy_timeout）。
 	// 与节点写端点同口径 409 fast-fail；从节点下一同步周期自动重试。
-	if rejectWriteDuringImport(c, "下发集群快照（含节点令牌交付）") {
+	if rejectWriteDuringImport(c, "backup.importInProgressDeliverClusterSnapshot") {
 		return
 	}
 	// 备案:非数字回退 0=拉全量快照,方向安全(宁全勿缺);垃圾参数
@@ -234,7 +234,7 @@ func (h *Handlers) GetClusterWafFiles(c *gin.Context) {
 	// 导入窗口 fast-fail：本端点打包时取 WafFileLock，而导入排空阶段即预持该锁
 	// 至会话结束——不接门会让请求阻塞到导入完成（14MB 级打包后客户端易超时
 	// 截断），与导出端点同口径 409。
-	if rejectWriteDuringImport(c, "下发规则库文件") {
+	if rejectWriteDuringImport(c, "backup.importInProgressDeliverRuleLibraryFile") {
 		return
 	}
 	if !h.requireMaster(c) {

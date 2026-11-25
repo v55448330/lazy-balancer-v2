@@ -45,7 +45,7 @@
       :show-close="!loading"
       append-to-body
       destroy-on-close
-    >
+     class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Connection" :title="t('common.app.views.cluster.registerDialogTitle')" :subtitle="t('common.app.views.cluster.registerDialogSubtitle')" tone="warning" />
       </template>
@@ -57,14 +57,14 @@
           {{ t('common.app.views.cluster.registerWarnPlainHttp') }}
         </el-alert>
       </div>
-      <el-form ref="dialogFormRef" :model="form" :rules="rules" :label-width="$flw('112px')" :disabled="readOnly" style="margin-top: 16px">
+      <el-form ref="dialogFormRef" :model="form" :rules="rules" label-width="112px" :disabled="readOnly" style="margin-top: var(--dlg-gap)">
         <el-form-item :label="t('common.app.views.cluster.masterUrlLabel')" prop="master_url">
           <el-input v-model="form.master_url" placeholder="https://master.example.com:8000" />
-          <div class="form-tip-line">{{ t('common.app.views.cluster.masterUrlTip') }}</div>
+          <FormNote :text="t('common.app.views.cluster.masterUrlTip')" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.cluster.registerTokenLabel')" prop="register_token">
           <el-input v-model="form.register_token" type="password" show-password :placeholder="t('common.app.views.cluster.registerTokenPlaceholder')" />
-          <div class="form-tip-line">{{ t('common.app.views.cluster.registerTokenTip') }}</div>
+          <FormNote :text="t('common.app.views.cluster.registerTokenTip')" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.cluster.nodeNameLabel')" prop="node_name">
           <el-input v-model="form.node_name" :placeholder="t('common.app.views.cluster.nodeNamePlaceholder')" maxlength="100" show-word-limit />
@@ -84,6 +84,7 @@ import { useI18n } from 'vue-i18n'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Connection } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import type { ClusterNodeMode, ClusterRegistrationInput, ClusterStatus } from '@/types'
 import { shouldCloseRegistrationDialog } from '@/utils/clusterRegistration'
 import { validateClusterUrl } from '@/utils/clusterUrl'

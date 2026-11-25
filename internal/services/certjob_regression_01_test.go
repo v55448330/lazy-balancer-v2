@@ -29,7 +29,7 @@ func TestFailJobTruncatesMessage(t *testing.T) {
 	jobID, _ := seedCertificateJob(t, "queued")
 	longDetail := strings.Repeat("中", 400) + strings.Repeat("detail:", 300)
 
-	failJob(jobID, longDetail, false)
+	failJob(jobID, RawJobMessage(longDetail), false)
 
 	var message string
 	if err := db.DB.QueryRow("SELECT message FROM cert_jobs WHERE id=?", jobID).Scan(&message); err != nil {
@@ -56,7 +56,7 @@ func TestDeploymentFailedTruncatesMessage(t *testing.T) {
 	}
 	longDetail := strings.Repeat("中", 400) + strings.Repeat("deploy-error:", 300)
 
-	_ = issuer.deploymentFailed(jobID, material, longDetail, errors.New("reload failed"))
+	_ = issuer.deploymentFailed(jobID, material, RawJobMessage(longDetail), errors.New("reload failed"))
 
 	var message string
 	if err := db.DB.QueryRow("SELECT message FROM cert_jobs WHERE id=?", jobID).Scan(&message); err != nil {
@@ -87,7 +87,7 @@ func TestDeploymentFailedTruncatesMessage_keepsTerminalNoteAtCap(t *testing.T) {
 	}
 	longDetail := strings.Repeat("中", 400) + strings.Repeat("deploy-error:", 300)
 
-	_ = issuer.deploymentFailed(jobID, material, longDetail, errors.New("reload failed"))
+	_ = issuer.deploymentFailed(jobID, material, RawJobMessage(longDetail), errors.New("reload failed"))
 
 	var message string
 	if err := db.DB.QueryRow("SELECT message FROM cert_jobs WHERE id=?", jobID).Scan(&message); err != nil {

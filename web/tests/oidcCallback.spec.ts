@@ -117,23 +117,25 @@ test('nonce 往返：随 return_to 携带并在回调侧剥离（页面导航不
 })
 
 // ── 失败文案白名单（fragment 内容不可信） ─────────────────────
-test('失败文案：后端固定文案原样透出（保留可诊断性）', () => {
-  assert.equal(oidcErrorMessage('账号已被禁用'), '账号已被禁用')
-  assert.equal(oidcErrorMessage('OIDC 令牌交换失败，请稍后重试'), 'OIDC 令牌交换失败，请稍后重试')
+test('失败文案：后端稳定键按当前语言词条渲染（保留可诊断性）', () => {
+  assert.equal(oidcErrorMessage('auth.oidcAccountDisabled'), tSafe('common.app.oidc.errAccountDisabled'))
+  assert.equal(oidcErrorMessage('auth.oidcTokenExchangeFailed'), tSafe('common.app.oidc.errTokenExchangeFailed'))
+  // 已不做原文透出：后端下传的旧中文整句一律落通用文案（键集合是白名单）。
+  assert.equal(oidcErrorMessage('账号已被禁用'), GENERIC)
 })
 
 test('失败文案：RFC 标准错误码映射为固定中文文案', () => {
   assert.equal(oidcErrorMessage('access_denied'), '授权被拒绝')
   assert.equal(oidcErrorMessage('invalid_request'), '请求无效')
   // 后端口径「提供商拒绝授权: <标准码>」只翻译标准码，不原文透出后缀
-  assert.equal(oidcErrorMessage('提供商拒绝授权: access_denied'), '授权被拒绝')
-  assert.equal(oidcErrorMessage('提供商拒绝授权: made-up-code'), '授权被拒绝')
+  assert.equal(oidcErrorMessage('auth.oidcProviderDenied: access_denied'), '授权被拒绝')
+  assert.equal(oidcErrorMessage('auth.oidcProviderDenied: made-up-code'), '授权被拒绝')
   // 码表补齐的 6 码：客户端配置类故障不得被读成「用户拒绝」
-  assert.equal(oidcErrorMessage('提供商拒绝授权: invalid_client'), '客户端凭证无效，请联系管理员检查 OIDC 配置')
-  assert.equal(oidcErrorMessage('提供商拒绝授权: expired_token'), '登录令牌已过期，请重新登录')
+  assert.equal(oidcErrorMessage('auth.oidcProviderDenied: invalid_client'), '客户端凭证无效，请联系管理员检查 OIDC 配置')
+  assert.equal(oidcErrorMessage('auth.oidcProviderDenied: expired_token'), '登录令牌已过期，请重新登录')
   // 兜底文案已键化（oidc.errAccessDenied）：与 zh 母本同值对表——硬编码中文
   // 在词条改文案后空转（notEqual 恒真），「配置故障被读成用户拒绝」不再红。
-  assert.notEqual(oidcErrorMessage('提供商拒绝授权: unsupported_grant_type'), tSafe('common.app.oidc.errAccessDenied'))
+  assert.notEqual(oidcErrorMessage('auth.oidcProviderDenied: unsupported_grant_type'), tSafe('common.app.oidc.errAccessDenied'))
 })
 
 test('失败文案：任意链接投放的陌生文案／HTML／超长串归一到通用文案', () => {

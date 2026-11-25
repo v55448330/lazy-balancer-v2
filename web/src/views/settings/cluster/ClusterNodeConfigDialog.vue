@@ -5,7 +5,7 @@
     :close-on-click-modal="false"
     :close-on-press-escape="!saving"
     :show-close="!saving"
-    class="node-config-dialog"
+    class="dialog-body-inset node-config-dialog dlg-form"
     @update:model-value="handleVisibilityChange"
     @opened="focusInput"
     @closed="resetForm"
@@ -23,9 +23,7 @@
           :disabled="saving"
           @keyup.enter="save"
         />
-        <div class="form-tip-line">
-          {{ form.access_url.trim() ? t('common.app.views.cluster.accessUrlTip') : t('common.app.views.cluster.accessUrlFallbackTip') }}
-        </div>
+        <FormNote :text="form.access_url.trim() ? t('common.app.views.cluster.accessUrlTip') : t('common.app.views.cluster.accessUrlFallbackTip')" />
       </el-form-item>
       <el-form-item :label="t('common.app.views.cluster.siteCoordsLabel')">
         <div class="site-location-row">
@@ -45,10 +43,10 @@
               <el-option v-for="item in COUNTRY_SITE_CHOICES" :key="item.key" :label="siteChoiceLabel(item)" :value="item.key" />
             </el-option-group>
           </el-select>
-          <span class="form-tip-inline">{{ coordSummary }}</span>
+          <FormNote :text="coordSummary" />
           <el-tag v-if="node?.site_inherited" type="info" size="small" effect="plain">{{ t('common.app.views.cluster.masterDefault') }}</el-tag>
         </div>
-        <div class="form-tip-line">{{ t('common.app.views.cluster.siteCoordsTip') }}</div>
+        <FormNote :text="t('common.app.views.cluster.siteCoordsTip')" />
       </el-form-item>
     </el-form>
     <template #footer>
@@ -64,6 +62,7 @@ import { useI18n } from 'vue-i18n'
 import type { FormInstance, FormRules, InputInstance } from 'element-plus'
 import { Setting } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import { validateClusterUrl } from '@/utils/clusterUrl'
 import { CHINA_SITE_CHOICES, COUNTRY_SITE_CHOICES, coordsForSiteLocation, initialNodeSiteForm, nearestSiteLocation, nodeSiteCoordsChanged } from '@/utils/siteLocation'
 import { useSiteChoiceLabel } from '@/composables/useSiteChoiceLabel'

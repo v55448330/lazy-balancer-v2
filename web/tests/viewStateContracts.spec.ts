@@ -60,7 +60,7 @@ test('弹框保存中禁止关闭（遮罩/ESC/关闭按钮与取消一致）', 
     assert.match(text, new RegExp(`:show-close="!${flag}"`), `${path} 缺关闭按钮门`)
   }
   const certs = code('src/views/settings/FreeCertificates.vue')
-  const caDialog = section(certs, 'v-model="caDialogVisible"', 'class="ca-config-dialog"')
+  const caDialog = section(certs, 'v-model="caDialogVisible"', '</el-dialog>')
   assert.match(caDialog, /:close-on-click-modal="false"/, 'CA 弹框编辑中不得误点遮罩丢弃输入')
 })
 

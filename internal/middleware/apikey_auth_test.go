@@ -188,15 +188,15 @@ func TestJWTAuthReportsRevokedBeforeMissingUser(t *testing.T) {
 
 func TestAuthenticationSecurityAuditRateLimitsSameReasonPathAndIP(t *testing.T) {
 	// Given
-	oldRecorder := recordAuthenticationSecurityAudit
+	oldRecorder := recordSystemAuditAuthRejection
 	oldNow := authenticationSecurityAuditNow
 	securityAuditLimiter.reset()
 	now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 	authenticationSecurityAuditNow = func() time.Time { return now }
 	recorded := 0
-	recordAuthenticationSecurityAudit = func(_ string, _ string, _ string, _ services.AuditDetail, _ string) { recorded++ }
+	recordSystemAuditAuthRejection = func(_ string, _ string, _ string, _ services.AuditDetail, _ string) { recorded++ }
 	t.Cleanup(func() {
-		recordAuthenticationSecurityAudit = oldRecorder
+		recordSystemAuditAuthRejection = oldRecorder
 		authenticationSecurityAuditNow = oldNow
 		securityAuditLimiter.reset()
 	})

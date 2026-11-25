@@ -322,7 +322,7 @@ func TestDeploymentFailed_atCapGoesTerminalWithNotification(t *testing.T) {
 		providerID:        1,
 		deploymentAttempt: maxCertificateDeploymentAttempts - 1,
 	}
-	if err := (&CertIssuer{}).deploymentFailed(7, material, "磁盘写失败", errors.New("disk full")); err == nil {
+	if err := (&CertIssuer{}).deploymentFailed(7, material, RawJobMessage("磁盘写失败"), errors.New("disk full")); err == nil {
 		t.Fatal("deploymentFailed must return an error")
 	}
 	var status, message string

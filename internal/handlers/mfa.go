@@ -333,7 +333,7 @@ func (h *Handlers) MFASetup(c *gin.Context) {
 	// users 表在导入全量替代表清单内：MFA 状态列随表替换，窗口内写入会被
 	// 静默覆盖（用户以为 MFA 已启用实被回滚）或阻塞至 busy_timeout——与
 	// users/apikeys 写端点同口径 409 fast-fail，先于一切参数解析与身份判定。
-	if rejectWriteDuringImport(c, "执行 MFA 写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressMfaWrite") {
 		return
 	}
 	// 机器身份门：自助 MFA 仅限 JWT 会话（API Key 等机器身份无自助语义，403）。
@@ -420,7 +420,7 @@ func (h *Handlers) MFASetup(c *gin.Context) {
 // MFAActivate POST /auth/mfa/activate — 验证当前码 → 启用 + 恢复码（仅此一次明文）。
 func (h *Handlers) MFAActivate(c *gin.Context) {
 	// 导入窗口 409（同 MFASetup——五个 MFA 写端点同门，先于身份判定）。
-	if rejectWriteDuringImport(c, "执行 MFA 写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressMfaWrite") {
 		return
 	}
 	if rejectNonJWTSelfServiceMFA(c) {
@@ -508,7 +508,7 @@ func (h *Handlers) MFAActivate(c *gin.Context) {
 // 登录后无密码输入；验码失败只提示不计数，唯一锁定在登录阶段）。
 func (h *Handlers) MFADisable(c *gin.Context) {
 	// 导入窗口 409（同 MFASetup——五个 MFA 写端点同门，先于身份判定）。
-	if rejectWriteDuringImport(c, "执行 MFA 写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressMfaWrite") {
 		return
 	}
 	if rejectNonJWTSelfServiceMFA(c) {
@@ -561,7 +561,7 @@ func (h *Handlers) MFADisable(c *gin.Context) {
 // setup/activate/disable 同为自助端点，targetUserID=0（操作自己，从 JWT 取）。
 func (h *Handlers) MFARecoveryCodes(c *gin.Context) {
 	// 导入窗口 409（同 MFASetup——五个 MFA 写端点同门，先于身份判定）。
-	if rejectWriteDuringImport(c, "执行 MFA 写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressMfaWrite") {
 		return
 	}
 	if rejectNonJWTSelfServiceMFA(c) {
@@ -607,7 +607,7 @@ func (h *Handlers) MFAVerifyStep(c *gin.Context) {
 	// JWT（mfa_ts 刷新）同属写面——导入事务全量替换 users 表，窗口内换发的
 	// 会话可能基于被覆盖的用户行。不构成 428 死锁：step-up 机制本体豁免的是
 	// 「要求验码」（DecideMFAStepUp），不是导入期拒绝写。
-	if rejectWriteDuringImport(c, "执行 MFA 写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressMfaWrite") {
 		return
 	}
 	if rejectNonJWTSelfServiceMFA(c) {
@@ -835,7 +835,7 @@ func mfaRecordVerifyOutcome(userID int, ok bool, verr error) {
 // 可选 {code}。
 func (h *Handlers) MFAResetByAdmin(c *gin.Context) {
 	// 导入窗口 409（同 MFASetup——五个 MFA 写端点同门），先于路径参数解析。
-	if rejectWriteDuringImport(c, "执行 MFA 写操作") {
+	if rejectWriteDuringImport(c, "backup.importInProgressMfaWrite") {
 		return
 	}
 	id, err := strconv.Atoi(c.Param("id"))

@@ -62,8 +62,8 @@ func TestHandlersResponseMessagesAreI18nKeys(t *testing.T) {
 			if exempt {
 				continue
 			}
-			if strings.Contains(line, "serverErrMsg(") || strings.Contains(line, "caddyLifecycleApplyFailureMessage(") || strings.Contains(line, "importPartialSuccessMessage(") {
-				continue // 500 内部错误面(139 处调用点):双语归 Tier 2 残余,已登记豁免
+			if strings.Contains(line, "serverErrMsg(") {
+				continue // 500 内部错误面:双语归 Tier 2 残余,已登记豁免
 			}
 			if direct.MatchString(line) {
 				offenders = append(offenders, f+":"+strings.TrimSpace(line))

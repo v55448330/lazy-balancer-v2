@@ -78,7 +78,7 @@ func TestCertIssuer_deploymentFailed_registersRetryWhenWritebackFails(t *testing
 	}}
 
 	// When
-	err := issuer.deploymentFailed(jobID, deploymentTestMaterial(), "写文件失败", errors.New("disk full"))
+	err := issuer.deploymentFailed(jobID, deploymentTestMaterial(), RawJobMessage("写文件失败"), errors.New("disk full"))
 
 	// Then：仍返回部署类错误
 	var deployErr *certificateDeploymentError
@@ -124,7 +124,7 @@ func TestCertIssuer_deploymentFailedFrom_acceptsIssuedForFastPath(t *testing.T) 
 	}}
 
 	// When：常规链（不含 issued）——CAS 冲突，行不得被改动
-	_ = issuer.deploymentFailed(jobID, deploymentTestMaterial(), "重载失败", errors.New("caddy 503"))
+	_ = issuer.deploymentFailed(jobID, deploymentTestMaterial(), RawJobMessage("重载失败"), errors.New("caddy 503"))
 
 	var status string
 	var availableAfter sql.NullString
@@ -136,7 +136,7 @@ func TestCertIssuer_deploymentFailedFrom_acceptsIssuedForFastPath(t *testing.T) 
 	}
 
 	// When：快速重部署链（含 issued）——必须回落到可重试的部署生命周期
-	_ = issuer.deploymentFailedFrom(jobID, deploymentTestMaterial(), "重载失败", errors.New("caddy 503"), deploymentFailureFromStatuses(true))
+	_ = issuer.deploymentFailedFrom(jobID, deploymentTestMaterial(), RawJobMessage("重载失败"), errors.New("caddy 503"), deploymentFailureFromStatuses(true))
 
 	if err := database.QueryRow("SELECT status, deployment_available_after FROM cert_jobs WHERE id=?", jobID).Scan(&status, &availableAfter); err != nil {
 		t.Fatalf("read job: %v", err)
@@ -167,7 +167,7 @@ func TestCertIssuer_deploymentFailed_recoversActiveIssuanceStatus(t *testing.T) 
 	}}
 
 	// When
-	err := issuer.deploymentFailed(jobID, deploymentTestMaterial(), "部署确认失败", errors.New("confirm failed"))
+	err := issuer.deploymentFailed(jobID, deploymentTestMaterial(), RawJobMessage("部署确认失败"), errors.New("confirm failed"))
 
 	// Then：部署类错误（不当签发失败处理）+ 重试登记 + 材料落库 + 状态转可部署
 	var deployErr *certificateDeploymentError
@@ -205,7 +205,7 @@ func TestCertIssuer_deploymentFailed_logsWhenNoWritableRow(t *testing.T) {
 	useTemporaryCertJobLogDir(t)
 	issuer := &CertIssuer{deploymentRetry: func(int, issuedCertificate, time.Duration) error { return nil }}
 
-	err := issuer.deploymentFailed(jobID, deploymentTestMaterial(), "部署失败", errors.New("disk full"))
+	err := issuer.deploymentFailed(jobID, deploymentTestMaterial(), RawJobMessage("部署失败"), errors.New("disk full"))
 
 	var deployErr *certificateDeploymentError
 	if !errors.As(err, &deployErr) {

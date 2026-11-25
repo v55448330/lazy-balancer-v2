@@ -1,7 +1,7 @@
 <template>
   <el-dialog
     :model-value="modelValue"
-    class="dialog-body-inset"
+    class="dialog-body-inset dlg-form"
     width="min(760px, 94vw)"
     :close-on-click-modal="false"
     :close-on-press-escape="!saving"
@@ -48,9 +48,9 @@
           </el-option>
         </el-select>
         <!-- TCP 规则的阶段 2/3 分区置灰 + 行内原因（L4 无 CC/WAF 引擎面，后端同门 400） -->
-        <div v-if="section.tcpLocked === true" class="form-tip-line">{{ TCP_BIND_UNSUPPORTED_REASON }}</div>
-        <div v-if="section.single" class="form-tip-line">{{ t('common.app.views.secBinding.singleCcPolicyTip') }}</div>
-        <div v-if="section.options.length === 0" class="form-tip-line">{{ t('common.app.views.secBinding.noPoliciesHint') }}</div>
+        <FormNote v-if="section.tcpLocked === true" :text="TCP_BIND_UNSUPPORTED_REASON" />
+        <FormNote v-if="section.single" :text="t('common.app.views.secBinding.singleCcPolicyTip')" />
+        <FormNote v-if="section.options.length === 0" :text="t('common.app.views.secBinding.noPoliciesHint')" />
       </div>
       <!-- 混合策略（兼容旧版）：可选策略中过滤 mixed；当前已绑定的只读展示，不可增减选择。
            存在绑定 mixed 时保存禁用——后端按提交集全量替换绑定，照常提交会静默剥离 mixed -->
@@ -62,7 +62,7 @@
         <div class="bind-mixed-tags">
           <el-tag v-for="policy in boundMixedPolicies" :key="policy.id" type="warning" size="small" effect="plain">{{ policy.name }}</el-tag>
         </div>
-        <div class="form-tip-line">{{ t('common.app.views.secBinding.mixedSectionTip') }}</div>
+        <FormNote :text="t('common.app.views.secBinding.mixedSectionTip')" />
       </div>
     </div>
 
@@ -173,6 +173,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Lock, Search, WarningFilled } from '@element-plus/icons-vue'
 import { request } from '@/utils/api'
+import FormNote from '@/components/common/FormNote.vue'
 import { showSaveResult } from '@/utils/saveResult'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'

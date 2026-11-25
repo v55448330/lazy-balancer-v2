@@ -1,7 +1,7 @@
 <template>
   <!-- v2.3.0 OIDC 认证集成:受控弹框(入口在用户列表卡头) -->
   <el-dialog :model-value="modelValue" width="min(760px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving"
-    destroy-on-close append-to-body class="oidc-dialog" @update:model-value="emit('update:modelValue', $event)">
+    destroy-on-close append-to-body class="dialog-body-inset oidc-dialog dlg-form" @update:model-value="emit('update:modelValue', $event)">
     <template #header>
       <DialogHeader :icon="Connection" :title="t('app.settings.oidc.title')"
         :subtitle="loadFailed ? t('app.settings.oidc.subtitleLoadFailed') : configured ? (enabled ? t('app.settings.oidc.subtitleEnabled') : t('app.settings.oidc.subtitleDisabled')) : t('app.settings.oidc.subtitleUnconfigured')" />
@@ -92,14 +92,14 @@
           <div class="cred-row__label">{{ t('app.settings.oidc.emailDomainsLabel') }}</div>
           <div class="cred-row__field">
             <el-input v-model="form.allowedEmailDomains" :placeholder="t('app.settings.oidc.emailDomainsPlaceholder')" :maxlength="allowListMaxChars" clearable />
-            <div class="form-tip-line">{{ t('app.settings.oidc.emailDomainsHint', { max: OIDC_ALLOW_LIST_MAX_ENTRIES, chars: OIDC_ALLOW_LIST_ENTRY_MAX_CHARS }) }}</div>
+            <FormNote :text="t('app.settings.oidc.emailDomainsHint', { max: OIDC_ALLOW_LIST_MAX_ENTRIES, chars: OIDC_ALLOW_LIST_ENTRY_MAX_CHARS })" />
           </div>
         </div>
         <div class="cred-row">
           <div class="cred-row__label">{{ t('app.settings.oidc.groupsLabel') }}</div>
           <div class="cred-row__field">
             <el-input v-model="form.allowedGroups" :placeholder="t('app.settings.oidc.groupsPlaceholder')" :maxlength="allowListMaxChars" clearable />
-            <div class="form-tip-line">{{ t('app.settings.oidc.groupsHint', { max: OIDC_ALLOW_LIST_MAX_ENTRIES, chars: OIDC_ALLOW_LIST_ENTRY_MAX_CHARS }) }}</div>
+            <FormNote :text="t('app.settings.oidc.groupsHint', { max: OIDC_ALLOW_LIST_MAX_ENTRIES, chars: OIDC_ALLOW_LIST_ENTRY_MAX_CHARS })" />
           </div>
         </div>
       </div>
@@ -131,6 +131,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { CircleCheckFilled, CircleCloseFilled, Connection } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
 import { copyText } from '@/utils/copy'
 import { useAuthStore } from '@/stores/auth'

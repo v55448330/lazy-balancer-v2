@@ -461,7 +461,7 @@ export default {
         editRule: 'Edit rule',
         enableCompression: 'Enable compression',
         enableDns: 'Enable DNS',
-        enableDynamicUpstreams: 'Enable dynamic upstreams',
+        enableDynamicUpstreams: 'Dynamic upstreams',
         enableHttps: 'Enable HTTPS',
         enableTlsTransport: 'Enable TLS encrypted transport',
         expiredDaysAgo: 'Expired {n} days ago',

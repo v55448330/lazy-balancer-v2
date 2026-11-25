@@ -146,14 +146,14 @@ func newJWTContractFixture(t *testing.T, method jwt.SigningMethod, includeExpira
 
 func captureAuthenticationSecurityAudits(t *testing.T) *[]string {
 	t.Helper()
-	oldRecorder := recordAuthenticationSecurityAudit
+	oldRecorder := recordSystemAuditAuthRejection
 	securityAuditLimiter.reset()
 	recorded := make([]string, 0, 1)
-	recordAuthenticationSecurityAudit = func(username string, action string, resource string, detail services.AuditDetail, ipAddress string) {
+	recordSystemAuditAuthRejection = func(username string, action string, resource string, detail services.AuditDetail, ipAddress string) {
 		recorded = append(recorded, strings.Join([]string{username, action, resource, detail.Text(), ipAddress}, " "))
 	}
 	t.Cleanup(func() {
-		recordAuthenticationSecurityAudit = oldRecorder
+		recordSystemAuditAuthRejection = oldRecorder
 		securityAuditLimiter.reset()
 	})
 	return &recorded

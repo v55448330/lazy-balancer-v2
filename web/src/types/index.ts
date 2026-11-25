@@ -245,6 +245,9 @@ export interface CertJobListItem {
   ca_provider_name?: string
   status: CertJobStatus
   message: string
+  // 任务消息的稳定键与槽位参数（前端按界面语言渲染 message，缺键回落原文）。
+  message_key?: string
+  message_params?: string[]
   issuer?: string
   days_remaining: number
   certificate_status: CertJobCertificateStatus

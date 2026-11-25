@@ -504,7 +504,8 @@ func TestImportV1Config_reports_partial_failure_when_certificate_job_recovery_fa
 	if response.Code != http.StatusOK ||
 		!strings.Contains(response.Body.String(), "配置已导入（部分完成）：证书任务恢复失败: requeue failed") ||
 		!strings.Contains(response.Body.String(), "数据库已提交，但证书任务恢复失败: requeue failed") ||
-		!strings.Contains(response.Body.String(), `"partial":true`) {
+		!strings.Contains(response.Body.String(), `"partial":true`) ||
+		!strings.Contains(response.Body.String(), `"message_key":"backup.importPartialSuccess"`) {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
 }

@@ -79,9 +79,9 @@ test('通知三组件：form-hint/bind-hint 清零，标准描述类在位且不
     assert.doesNotMatch(src, /creds-inline-hint/, `${file}: 自写行内 hint 覆写必须删除`)
   }
   const center = code(`${NOTIFICATIONS}/NotificationCenter.vue`)
-  assert.match(center, /class="form-tip-inline"/, '同行描述走 form-tip-inline')
+  assert.match(center, /<FormNote [^>]*:text=/, '同行描述走 FormNote（行内形态）')
   const cards = code(`${NOTIFICATIONS}/ChannelCards.vue`)
-  assert.match(cards, /class="form-tip-line"/, '块级描述走 form-tip-line')
+  assert.match(cards, /<FormNote block>/, '块级描述走 FormNote block')
   const creds = code(`${NOTIFICATIONS}/SystemCredentials.vue`)
   // SMTP 两条开关说明（端口口径 51 字符 / 跳过校验 21 字）超 §26-5 同行阈值 → 块级。
   assert.doesNotMatch(creds, /class="form-tip-inline"/, 'SMTP 开关说明超阈值一律块级（§26-5）')

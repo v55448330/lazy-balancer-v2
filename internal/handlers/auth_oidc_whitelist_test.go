@@ -67,7 +67,7 @@ func TestOIDCCallback_whitelistDomainRejected(t *testing.T) {
 	if !strings.Contains(front, "error=") {
 		t.Fatalf("non-whitelisted domain must be rejected, got redirect: %s", front)
 	}
-	if !strings.Contains(front, url.QueryEscape("账号不在允许登录的范围")) {
+	if !strings.Contains(front, url.QueryEscape("auth.oidcAccountNotAllowed")) {
 		t.Fatalf("rejection message mismatch: %s", front)
 	}
 	var cnt int
@@ -93,7 +93,7 @@ func TestOIDCCallback_whitelistGroupsMissingClaimRejected(t *testing.T) {
 	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allowed_groups":["ops"]}`)
 
 	front := runOIDCLoginFlow(t, router)
-	if !strings.Contains(front, url.QueryEscape("账号不在允许登录的范围")) {
+	if !strings.Contains(front, url.QueryEscape("auth.oidcAccountNotAllowed")) {
 		t.Fatalf("missing groups claim must be rejected (fail-visible), got: %s", front)
 	}
 }

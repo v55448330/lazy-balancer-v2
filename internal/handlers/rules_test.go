@@ -131,20 +131,26 @@ func TestCreateRule_enabledACMECreatesCertJob(t *testing.T) {
 // 证书入队失败映射——规则态冲突（并发禁用/改域/删除）必须 409 且
 // 可操作，不得折成 500「内部故障」。
 func TestCertEnqueueErrorResponse_mapsRuleStateConflictTo409(t *testing.T) {
-	status, message := certEnqueueErrorResponse("创建证书任务失败", services.ErrCertRuleStateConflict)
+	status, key, params, message := certEnqueueErrorResponse(services.ErrCertRuleStateConflict, "rule.certJobCreateFailed")
 	if status != http.StatusConflict {
 		t.Fatalf("status=%d, want 409", status)
+	}
+	if key != "rule.certRuleStateConflict" {
+		t.Fatalf("key=%q, want rule.certRuleStateConflict", key)
 	}
 	if !strings.Contains(message, "规则状态已变更") {
 		t.Fatalf("message=%q, want 状态已变更提示", message)
 	}
+	if len(params) != 1 || params[0] != services.ErrCertRuleStateConflict.Error() {
+		t.Fatalf("params=%v, want 错误原文作详情参数", params)
+	}
 	if wrapped := fmt.Errorf("upsert: %w", services.ErrCertRuleStateConflict); func() int {
-		code, _ := certEnqueueErrorResponse("x", wrapped)
+		code, _, _, _ := certEnqueueErrorResponse(wrapped, "x")
 		return code
 	}() != http.StatusConflict {
 		t.Fatal("包装后的规则态冲突也必须映射 409")
 	}
-	if code, _ := certEnqueueErrorResponse("x", errors.New("boom")); code != http.StatusInternalServerError {
+	if code, _, _, _ := certEnqueueErrorResponse(errors.New("boom"), "x"); code != http.StatusInternalServerError {
 		t.Fatalf("普通错误 status=%d, want 500", code)
 	}
 }
@@ -183,15 +189,18 @@ func TestEnableRule_generationFailureMapsTo400(t *testing.T) {
 // 可重试），不得折成 500「内部故障」——EnqueueIfActive 注释承诺的
 // 「changed=false → handler 409」语义闭环。
 func TestCertEnqueueErrorResponse_mapsRuleBusyTo409(t *testing.T) {
-	status, message := certEnqueueErrorResponse("创建证书任务失败", services.ErrCertRuleBusy)
+	status, key, _, message := certEnqueueErrorResponse(services.ErrCertRuleBusy, "rule.certJobCreateFailed")
 	if status != http.StatusConflict {
 		t.Fatalf("status=%d, want 409（屏障期是瞬时冲突）", status)
+	}
+	if key != "rule.certRuleBusy" {
+		t.Fatalf("key=%q, want rule.certRuleBusy", key)
 	}
 	if !strings.Contains(message, "稍后重试") {
 		t.Fatalf("message=%q, want 可操作的重试提示", message)
 	}
 	if wrapped := fmt.Errorf("create or enqueue cert job: %w", services.ErrCertRuleBusy); func() int {
-		code, _ := certEnqueueErrorResponse("x", wrapped)
+		code, _, _, _ := certEnqueueErrorResponse(wrapped, "x")
 		return code
 	}() != http.StatusConflict {
 		t.Fatal("包装后的屏障期错误也必须映射 409")

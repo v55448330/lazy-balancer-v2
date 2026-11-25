@@ -45,9 +45,8 @@ func restartProcess() {
 func (h *Handlers) RestartService(c *gin.Context) {
 	// 与同族写端点同口径：导入窗口内重启会终止提交前已落盘的 WAF 文件/证书
 	// 回退路径（abort 只存在于进程内），比任何被 409 拦下的写操作更重。
-	// action 只传短动作词——rejectWriteDuringImport 已自带「配置导入进行中，
-	// 暂不能」前缀，再带括号短语会得到重复文案。
-	if rejectWriteDuringImport(c, "执行服务重启") {
+	// 参数是词条键（整句母本已含「配置导入进行中，暂不能」）。
+	if rejectWriteDuringImport(c, "backup.importInProgressRestartService") {
 		return
 	}
 	recordAudit(c, "重启", "系统", services.AuditRawDetail("用户触发服务重启") /* audit-detail raw */)
@@ -109,17 +108,20 @@ func (h *Handlers) GetSystemInfo(c *gin.Context) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: info})
 }
 
-// systemInternalFailure 500 统一装配：固定中文文案回客户端，底层错误
+// systemErrLogTag 是 /system 5xx 的日志域标签（只进运行日志，不是界面文案）。
+const systemErrLogTag = "系统信息"
+
+// systemInternalFailure 500 统一装配：稳定键 + 中文母本回客户端，底层错误
 // （os/gopsutil 路径、命令输出）只进运行日志——/system 指标与运行日志端点
 // 属 business 组，任意登录用户可读，不得把文件布局/内部结构透给客户端。
-func systemInternalFailure(message string, err error) models.APIResponse {
-	return internalError("系统信息", message, err)
+func systemInternalFailure(key string, err error) models.APIResponse {
+	return internalErrorKeyed(systemErrLogTag, http.StatusInternalServerError, key, err)
 }
 
 func (h *Handlers) GetSystemMetrics(c *gin.Context) {
 	metrics, err := getSystemMetrics()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, systemInternalFailure("读取系统指标失败", err))
+		c.JSON(http.StatusInternalServerError, systemInternalFailure("system.metricsReadFailed", err))
 		return
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: metrics})
@@ -128,7 +130,7 @@ func (h *Handlers) GetSystemMetrics(c *gin.Context) {
 func (h *Handlers) GetRealtimeTraffic(c *gin.Context) {
 	traffic, err := getRealtimeTraffic()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, systemInternalFailure("读取实时流量失败", err))
+		c.JSON(http.StatusInternalServerError, systemInternalFailure("system.trafficReadFailed", err))
 		return
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: traffic})
@@ -137,7 +139,7 @@ func (h *Handlers) GetRealtimeTraffic(c *gin.Context) {
 func (h *Handlers) GetConnectionStats(c *gin.Context) {
 	stats, err := getConnectionStats()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, systemInternalFailure("读取连接统计失败", err))
+		c.JSON(http.StatusInternalServerError, systemInternalFailure("system.connectionStatsReadFailed", err))
 		return
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: stats})
@@ -182,9 +184,9 @@ func (h *Handlers) GetAppLogs(c *gin.Context) {
 		case os.IsNotExist(err):
 			c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: map[string]string{"content": ""}})
 		case errors.Is(err, errNonRegularLogFile):
-			c.JSON(http.StatusInternalServerError, systemInternalFailure("读取日志失败", err))
+			c.JSON(http.StatusInternalServerError, systemInternalFailure("system.logReadFailed", err))
 		default:
-			c.JSON(http.StatusInternalServerError, systemInternalFailure("打开日志文件失败", err))
+			c.JSON(http.StatusInternalServerError, systemInternalFailure("system.logOpenFailed", err))
 		}
 		return
 	}
@@ -194,7 +196,7 @@ func (h *Handlers) GetAppLogs(c *gin.Context) {
 		startOffset = info.Size() - maxBytes
 	}
 	if _, err := f.Seek(startOffset, io.SeekStart); err != nil {
-		c.JSON(http.StatusInternalServerError, systemInternalFailure("读取日志失败", err))
+		c.JSON(http.StatusInternalServerError, systemInternalFailure("system.logReadFailed", err))
 		return
 	}
 	// Stat 与读取之间日志增长/文件被替换为 FIFO 时，
@@ -202,7 +204,7 @@ func (h *Handlers) GetAppLogs(c *gin.Context) {
 	// 尾读同口径加上限（窗口本身 ≤128KB）。
 	data, err := io.ReadAll(io.LimitReader(f, maxBytes))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, systemInternalFailure("读取日志失败", err))
+		c.JSON(http.StatusInternalServerError, systemInternalFailure("system.logReadFailed", err))
 		return
 	}
 	// 窗口起点可能落在某行中段——切在多字节

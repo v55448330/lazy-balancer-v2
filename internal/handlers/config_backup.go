@@ -25,6 +25,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/i18n"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/notify"
 	"lazy-balancer-v2/internal/services"
@@ -6002,7 +6003,7 @@ func (h *Handlers) ExportConfigBackup(c *gin.Context) {
 	// 导入窗口门：security 分类导出会取 WafFileLock，而导入从 prelock 到 close
 	// 全程持有该锁——不接门就会在导入期间阻塞至导入结束（排空 30s 上限 + 提交
 	// 渲染/load），客户端易超时截断下载。与同族写者一致 409 fast-fail。
-	if rejectWriteDuringImport(c, "导出配置备份") {
+	if rejectWriteDuringImport(c, "backup.importInProgressExportConfigBackup") {
 		return
 	}
 	qs := c.Query("sections")
@@ -6307,7 +6308,12 @@ func rejectConcurrentConfigImport(c *gin.Context, action string) bool {
 	if !configImportBeginBusy() {
 		return false
 	}
-	c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "backup.importInProgressActionNotAllowed", "开始新的"+action))
+	// 导入/还原各取自有字面量键：动作词不能作为模板参数下传（英文界面会残留中文）。
+	if action == "还原" {
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "backup.importInProgressRestoreBeginNotAllowed"))
+		return true
+	}
+	c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "backup.importInProgressBeginNotAllowed"))
 	return true
 }
 
@@ -7206,12 +7212,12 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	// 执行时机：本函数仍持 caddyOpMu，而禁用收尾要自取 CaddyOpLock（非重入
 	// 锁）——排入 session.postLockActions，在 close() 释放锁之后、调度恢复之前
 	// 执行；响应/审计只披露「将要执行的收敛」，不谎报已落定。
-	autobanRuntimeNote := ""
+	var autobanRuntimeNotice i18n.Node
 	if autobanBeforeKnown {
 		if newAutoban, readErr := services.GetAutobanConfig(); readErr != nil {
 			services.Logf("warn", "配置%s：读取导入后自动封禁配置失败，运行期收敛已跳过: %v", action, readErr)
-		} else if note := services.AutobanConfigReplaceEffectNote(autobanBefore, newAutoban); note != "" {
-			autobanRuntimeNote = note
+		} else if notice, ok := services.AutobanConfigReplaceEffectNotice(autobanBefore, newAutoban); ok {
+			autobanRuntimeNotice = notice
 			before, after := autobanBefore, newAutoban
 			session.postLockActions = append(session.postLockActions, func() {
 				services.ReconcileAutobanRuntimeAfterConfigReplace(before, after)
@@ -7324,10 +7330,10 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	auditParts := []services.AuditPart{services.AuditRawPart("来源：" + auditSource), services.AuditRawPart(counts)}
 	auditParts = append(auditParts, configClampNotes.auditParts()...)
 	auditParts = append(auditParts, autobanClampNotes.auditParts()...)
-	if autobanRuntimeNote != "" {
+	if !autobanRuntimeNotice.IsZero() {
 		// 自动封禁运行期收敛（清桶/禁用收尾/调度联动）是导入的可感知副作用，
 		// 必须与响应 warnings 同源留痕（此前只在 PUT 保存路径有审计）。
-		auditParts = append(auditParts, services.AuditRawPart(autobanRuntimeNote))
+		auditParts = append(auditParts, services.AuditRawPart(autobanRuntimeNotice.Render()))
 	}
 	if len(skipWarnings) > 0 {
 		// 列表现含空域名规则与空内容拦截页两类跳过，标签泛化。
@@ -7376,103 +7382,99 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	if !reseedApplyFailed {
 		h.recordCaddyApplyResult(nil)
 	}
-	responseWarnings := skipWarnings.render()
+	// 结果披露统一累积为「事实」（词条键 + 参数，或多词条组合句）：中文母本、
+	// 操作审计与结构化响应同源。响应不再让界面解析中文正文——restored/notices/
+	// rule_warnings 是界面唯一数据源，warnings 平铺中文母本只留作日志与兼容。
+	responseNotices := append(importWarnings{}, skipWarnings...)
+	appendNotice := func(warning importWarning) {
+		if warning.isZero() {
+			return
+		}
+		responseNotices = append(responseNotices, warning)
+	}
 	if warning := backupProductVersionWarning(backup.Meta, h.cfg.Version); !warning.isZero() {
-		responseWarnings = append(append([]string{}, responseWarnings...), warning.render())
+		appendNotice(warning)
 	}
-	if !brandingWarning.isZero() {
-		responseWarnings = append(append([]string{}, responseWarnings...), brandingWarning.render())
-	}
+	appendNotice(brandingWarning)
 	if ignoredNodeTokens > 0 {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.Tf("backup.importNodeTokenMismatchLocalKept", ignoredNodeTokens))
+		appendNotice(importWarn("backup.importNodeTokenMismatchLocalKept", ignoredNodeTokens))
 	}
 	if attributionMismatches > 0 {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.Tf("backup.importRecordOwnerMismatchNotRewritten", attributionMismatches))
+		appendNotice(importWarn("backup.importRecordOwnerMismatchNotRewritten", attributionMismatches))
 	}
 	if prunedBindings > 0 {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.Tf("backup.importDanglingPolicyBindingsPruned", prunedBindings))
+		appendNotice(importWarn("backup.importDanglingPolicyBindingsPruned", prunedBindings))
 	}
-	if autobanRuntimeNote != "" {
-		responseWarnings = append(append([]string{}, responseWarnings...), autobanRuntimeNote)
-	}
+	appendNotice(importNotice(autobanRuntimeNotice))
 	if customOnlyNormalized > 0 {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.Tf("backup.importWafOffPolicyNormalizedToCustomOnly", customOnlyNormalized))
+		appendNotice(importWarn("backup.importWafOffPolicyNormalizedToCustomOnly", customOnlyNormalized))
 	}
 	// 两档悬挂告警与预览/审计同源（文案单源），不得再各写一份字面量。
-	if dangling := certJobProviderDanglingWarnings(certJobProviderDisabled, certJobProviderMissing); len(dangling) > 0 {
-		responseWarnings = append(append([]string{}, responseWarnings...), dangling.render()...)
-	}
+	responseNotices = append(responseNotices, certJobProviderDanglingWarnings(certJobProviderDisabled, certJobProviderMissing)...)
 	if certJobProviderCountErr != nil {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.Tf("backup.importCertJobDanglingCheckNotCompleted", certJobProviderCountErr))
+		appendNotice(importWarn("backup.importCertJobDanglingCheckNotCompleted", certJobProviderCountErr))
 	}
 	if acmeDanglingCountErr != nil {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.Tf("backup.importAcmeRefDanglingCheckNotCompleted", acmeDanglingCountErr))
+		appendNotice(importWarn("backup.importAcmeRefDanglingCheckNotCompleted", acmeDanglingCountErr))
 	}
 	if droppedTCPBindings > 0 {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.Tf("backup.importTcpRulePolicyBindingsRemoved", droppedTCPBindings))
+		appendNotice(importWarn("backup.importTcpRulePolicyBindingsRemoved", droppedTCPBindings))
 	}
 	if wafMetadataSkipped {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.T("backup.importRuleLibraryVersionRecordsSkippedNoDataFile"))
+		appendNotice(importWarn("backup.importRuleLibraryVersionRecordsSkippedNoDataFile"))
 	}
 	if crsTreeReplaced {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.T("backup.importCrsTreeReplacedPolicyRefsUnverified"))
+		appendNotice(importWarn("backup.importCrsTreeReplacedPolicyRefsUnverified"))
 	}
 	if wafCRSMetadataSkipped {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.T("backup.importCrsVersionRecordSkippedNoDataFile"))
+		appendNotice(importWarn("backup.importCrsVersionRecordSkippedNoDataFile"))
 	}
 	if wafXdbMetadataSkipped {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.T("backup.importIp2RegionVersionRecordSkippedNoDataFile"))
+		appendNotice(importWarn("backup.importIp2RegionVersionRecordSkippedNoDataFile"))
 	}
 	// manifest 未登记的威胁库条目——不拒绝（老备份
 	// 兼容），但响应与审计必须可见「内容未经完整性校验」。
 	if len(lbbakUnregisteredThreat) > 0 {
 		unregisteredLanded := lbbakFiles != nil && sectionTables["security_crs_version"]
-		recordAudit(c, action+"警告", "配置备份", services.AuditRawDetail(unregisteredThreatWarning(lbbakUnregisteredThreat, unregisteredLanded)) /* audit-detail raw */)
-		responseWarnings = append(append([]string{}, responseWarnings...), unregisteredThreatWarning(lbbakUnregisteredThreat, unregisteredLanded))
+		unregisteredNotice := unregisteredThreatWarning(lbbakUnregisteredThreat, unregisteredLanded)
+		recordAudit(c, action+"警告", "配置备份", services.AuditRawDetail(unregisteredNotice.render()) /* audit-detail raw */)
+		appendNotice(unregisteredNotice)
 	}
-	if len(wafApply.Warnings) > 0 {
-		responseWarnings = append(append([]string{}, responseWarnings...), wafApply.Warnings.render()...)
-	}
+	responseNotices = append(responseNotices, wafApply.Warnings...)
 	if operatorReplaced {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.T("backup.importOperatorAccountNotInBackup"))
+		appendNotice(importWarn("backup.importOperatorAccountNotInBackup"))
 	}
 	if oidcConverged {
 		// 双通道：收敛清空会让启用中的 OIDC 登出（用户按备份替换），
 		// 与同函数 custom_only 归一一致——响应 warnings 之外必须落操作审计，
 		// 否则事后只能看到「OIDC 忽然关闭」而无从追溯来源。
 		detail := "备份未携带 OIDC 配置——现有 OIDC 配置已随备份收敛清空（用户数据按备份替换，避免「OIDC 启用但零用户」不一致状态）"
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.T("backup.importOidcConfigClearedToMatchBackup"))
+		appendNotice(importWarn("backup.importOidcConfigClearedToMatchBackup"))
 		recordAudit(c, action+"警告", "配置备份", services.AuditRawDetail(detail))
 	}
 	if revokedSessions && !operatorReplaced {
-		responseWarnings = append(append([]string{}, responseWarnings...), apimsg.T(importActionKey(action, "backup.importSystemDataSessionsRevoked", "backup.restoreSystemDataSessionsRevoked")))
+		appendNotice(importWarn(importActionKey(action, "backup.importSystemDataSessionsRevoked", "backup.restoreSystemDataSessionsRevoked")))
 	}
 	if acmeDanglingRules > 0 {
-		responseWarnings = append(append([]string{}, responseWarnings...), importWarn(importActionKey(action, "backup.importLocalRulesDnsProviderDangling", "backup.restoreLocalRulesDnsProviderDangling"), acmeDanglingRules).render())
+		appendNotice(importWarn(importActionKey(action, "backup.importLocalRulesDnsProviderDangling", "backup.restoreLocalRulesDnsProviderDangling"), acmeDanglingRules))
 	}
 	// 反向悬挂警告(与上方审计同文案族;与 acmeDanglingRules 互斥,
 	// 方向不同:此处为导入规则引用 live 缺失)。
 	if acmeDanglingImported > 0 {
-		responseWarnings = append(append([]string{}, responseWarnings...), importWarn(importActionKey(action, "backup.importBackupRulesDnsProviderDangling", "backup.restoreBackupRulesDnsProviderDangling"), acmeDanglingImported).render())
+		appendNotice(importWarn(importActionKey(action, "backup.importBackupRulesDnsProviderDangling", "backup.restoreBackupRulesDnsProviderDangling"), acmeDanglingImported))
 	}
 	// 证书任务级 CA 提供商悬挂/禁用引用的归一警告（validateV2BackupCertJobs 产出）。
-	if len(certJobProviderWarnings) > 0 {
-		responseWarnings = append(append([]string{}, responseWarnings...), certJobProviderWarnings.render()...)
-	}
+	responseNotices = append(responseNotices, certJobProviderWarnings...)
 	// 证书链/域名警告并入响应(行内容类警告,不阻断)。
-	if len(importCertWarnings) > 0 {
-		responseWarnings = append(append([]string{}, responseWarnings...), importCertWarnings.render()...)
-	}
+	responseNotices = append(responseNotices, importCertWarnings...)
 	// 证书签发任务被用户停止时，导入的非终态任务本窗口不会重排（fail-safe，
 	// 不越过用户停止意图）——必须披露，否则任务列表显示进行中而实际无 worker。
 	// 文案单源在 importQueueRecovery.stalledWarning；操作审计同文留痕。
 	if stalledDetail := session.recovery.stalledWarning(); !stalledDetail.isZero() {
-		responseWarnings = append(append([]string{}, responseWarnings...), stalledDetail.render())
+		appendNotice(stalledDetail)
 		recordAudit(c, action+"警告", "配置备份", services.AuditRawDetail(stalledDetail.render()) /* audit-detail raw */)
 	}
-	if !adminTLSRestartWarning.isZero() {
-		responseWarnings = append(append([]string{}, responseWarnings...), adminTLSRestartWarning.render())
-	}
+	appendNotice(adminTLSRestartWarning)
 	// 导入提交后按库实态统一对齐六个业务驱动任务；off→on 无需重启。
 	// 四族规则库（CRS/IP2Region/威胁库/爬虫库）的「启用且空槽」
 	// 行重新武装首槽——导入替换了版本表行，不重装则 NextSlotFn 永不到期，
@@ -7507,38 +7509,55 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	if crawlerSourcesReplaced || ipListsReplaced {
 		if err := services.RestoreCrawlerIPListSnapshot(); err != nil {
 			recordAudit(c, action+"警告", "配置备份", services.AuditRawDetail("爬虫运行快照重建失败（重启或下次更新后重试）: "+err.Error()) /* audit-detail raw */)
-			responseWarnings = append(append([]string{}, responseWarnings...), apimsg.Tf("backup.importCrawlerRuntimeSnapshotRebuildFailed", err))
+			appendNotice(importWarn("backup.importCrawlerRuntimeSnapshotRebuildFailed", err))
 		}
 	}
 	// api_keys 已随导入整体替换——清空白名单 CIDR
 	// 解析缓存（逐 Key 清扫无法枚举存活 Key；重建廉价）。
 	purgeAllAPIKeyWhitelistCache()
+	resultData := importResultPayload(counts, backup.Tables, responseNotices, disabledConflicts, revokedSessions && !operatorReplaced)
 	if queueRecoveryErr != nil {
 		// 事务已提交（DB/Caddy 已是新配置），队列恢复
 		// 失败属「部分成功」——500 会让前端按「已回滚」处理而不刷新，管理员
 		// 可能重复导入。改为 200 + partial=true，warning 说明失败面。文案单源：
-		// 阶段描述只出现一次（见 importPartialSuccessMessage）。
-		responseWarnings = append(responseWarnings, importPartialSuccessWarning(queueRecoveryErr))
+		// 阶段描述只出现一次（见 importPartialSuccessResponse）。
+		appendNotice(importPartialSuccessWarning(queueRecoveryErr))
+		resultData = importResultPayload(counts, backup.Tables, responseNotices, disabledConflicts, revokedSessions && !operatorReplaced)
+		resultData["partial"] = true
 		notifyImportOutcome(c, action, true, "")
-		c.JSON(http.StatusOK, apimsg.Envelope(0, "backup.importPartialSuccess", action, importFailureCause(queueRecoveryErr)).WithData(gin.H{"summary": counts, "disabled_conflicts": disabledConflicts, "warnings": responseWarnings, "partial": true}))
+		c.JSON(http.StatusOK, importPartialSuccessResponse(action, queueRecoveryErr).WithData(resultData))
 		return
 	}
 	notifyImportOutcome(c, action, true, "")
-	c.JSON(http.StatusOK, apimsg.Envelope(0, "backup.importOrRestoreSucceeded", action, strings.ReplaceAll(counts, "；", "、")).WithData(gin.H{"summary": counts, "disabled_conflicts": disabledConflicts, "warnings": responseWarnings}))
+	c.JSON(http.StatusOK, importSucceededResponse(action, counts).WithData(resultData))
 }
 
-// importPartialSuccessMessage 是「部分成功」（数据库已提交、证书任务恢复失败）
-// 的响应主文案单源：阶段描述由本处给出一次，正文只取 importFailureCause
-// （剥离协调器的「导入部分失败（…）：」前缀，与 v1 同一口径）——直接拼
-// Error() 会让同一句阶段描述在 message 与 warnings 里各出现两次，读者会以为
-// 发生了两起失败。
-func importPartialSuccessMessage(action string, queueRecoveryErr error) string {
-	return "配置已" + action + "（部分完成）：证书任务恢复失败: " + importFailureCause(queueRecoveryErr)
+// importPartialSuccessResponse 是「部分成功」（数据库已提交、证书任务恢复失败）
+// 的响应主文案单源：导入/还原各取自有字面量键（动作词作为模板参数会把中文带进
+// 英文界面），阶段描述只由词条给出一次，正文只取 importFailureCause（剥离协调器
+// 的「导入部分失败（…）：」前缀，与 v1 同一口径）——直接拼 Error() 会让同一句
+// 阶段描述在 message 与 warnings 里各出现两次，读者会以为发生了两起失败。
+func importPartialSuccessResponse(action string, queueRecoveryErr error) models.APIResponse {
+	cause := importFailureCause(queueRecoveryErr)
+	if action == "还原" {
+		return apimsg.Envelope(0, "backup.restorePartialSuccess", cause)
+	}
+	return apimsg.Envelope(0, "backup.importPartialSuccess", cause)
+}
+
+// importSucceededResponse 是导入/还原成功响应的单源：动作词进各自词条，
+// 计数摘要作为数据参数（«；» → «、» 的展示归一与原口径一致）。
+func importSucceededResponse(action, counts string) models.APIResponse {
+	counts = strings.ReplaceAll(counts, "；", "、")
+	if action == "还原" {
+		return apimsg.Envelope(0, "backup.restoreSucceeded", counts)
+	}
+	return apimsg.Envelope(0, "backup.importSucceeded", counts)
 }
 
 // importPartialSuccessWarning 是部分成功响应 warnings 的单条说明（同源口径）。
-func importPartialSuccessWarning(queueRecoveryErr error) string {
-	return apimsg.Tf("backup.importCommittedCertJobRecoveryFailed", importFailureCause(queueRecoveryErr))
+func importPartialSuccessWarning(queueRecoveryErr error) importWarning {
+	return importWarn("backup.importCommittedCertJobRecoveryFailed", importFailureCause(queueRecoveryErr))
 }
 
 // collectImportCertificates 待物化的手动证书材料与质量警告（/
@@ -7699,37 +7718,86 @@ func autoBackupWatermarkEmptyOrStale(raw string) bool {
 // TestImportCountsDetailCoversAllBackupTables 要求 configBackupTables
 // 每张表在此或显式豁免清单（path_rules 随规则计数、security_policy_bindings
 // 为派生数据）——新增备份表漏登记会被当场拦截。
+//
+// key 是界面名词条（结果弹框的统计徽章按键渲染，英文界面不出现中文），unit 是
+// 中文母本汇总句的量词（只进 message/审计，界面不再展示整句）。中文母本
+// 「规则 15 条」由 key 母本 + 计数 + unit 装配，逐字与词条化之前相同。
 var importCountsLabels = []struct {
 	table string
-	label string
+	key   string
+	unit  string
 }{
-	{"lb_rules", "规则 %d 条"},
-	{"upstreams", "上游 %d 个"},
-	{"users", "用户 %d 个"},
-	{"api_keys", "密钥 %d 个"},
-	{"ca_providers", "CA %d 个"},
-	{"certificate_configs", "DNS %d 个"},
-	{"cert_jobs", "任务 %d 个"},
+	{"lb_rules", "backup.restoredRules", "条"},
+	{"upstreams", "backup.restoredUpstreams", "个"},
+	{"users", "backup.restoredUsers", "个"},
+	{"api_keys", "backup.restoredApiKeys", "个"},
+	{"ca_providers", "backup.restoredCaProviders", "个"},
+	{"certificate_configs", "backup.restoredDnsConfigs", "个"},
+	{"cert_jobs", "backup.restoredCertJobs", "个"},
 	// 追加(用户生产观察):安全域用户内容表补入汇总(绑定表为派生数据不加)。
-	{"security_policies", "安全策略 %d 条"},
-	{"security_custom_rules", "自定义规则 %d 条"},
-	{"security_block_pages", "拦截页 %d 个"},
-	{"security_ip_lists", "IP 地址列表 %d 个"},
-	{"security_crs_version", "CRS 版本 %d 条"},
-	{"security_ip2region_version", "IP2Region 版本 %d 条"},
-	{"security_threat_sources", "威胁情报库源 %d 条"},
-	{"security_crawler_sources", "爬虫地址库源 %d 条"},
+	{"security_policies", "backup.restoredSecurityPolicies", "条"},
+	{"security_custom_rules", "backup.restoredCustomRules", "条"},
+	{"security_block_pages", "backup.restoredBlockPages", "个"},
+	{"security_ip_lists", "backup.restoredIpLists", "个"},
+	{"security_crs_version", "backup.restoredCrsVersions", "条"},
+	{"security_ip2region_version", "backup.restoredIp2RegionVersions", "条"},
+	{"security_threat_sources", "backup.restoredThreatSources", "条"},
+	{"security_crawler_sources", "backup.restoredCrawlerSources", "条"},
 	// 节点拓扑分类（nodes）补入汇总——此前仅选「节点拓扑」时
 	// countsSummary 为空串（导入响应尾冒号、自动备份 message 无节点计数）。
-	{"nodes", "节点 %d 个"},
+	{"nodes", "backup.restoredNodes", "个"},
 }
 
 func importCountsDetail(tables map[string][]map[string]any) string {
 	parts := []string{}
 	for _, item := range importCountsLabels {
 		if rows, ok := tables[item.table]; ok {
-			parts = append(parts, fmt.Sprintf(item.label, len(rows)))
+			parts = append(parts, fmt.Sprintf("%s %d %s", i18n.T(item.key), len(rows), item.unit))
 		}
 	}
 	return strings.Join(parts, "；")
+}
+
+// importRestoredCount 结果响应的统计徽章：界面名词条 + 计数。
+type importRestoredCount struct {
+	Key   string `json:"key"`
+	Count int    `json:"count"`
+}
+
+// importRestoredCounts 按备份实含的表产出统计徽章（顺序同 importCountsLabels）。
+// 表在场即报告（含 0 行）——与汇总句同口径。
+func importRestoredCounts(tables map[string][]map[string]any) []importRestoredCount {
+	out := make([]importRestoredCount, 0, len(importCountsLabels))
+	for _, item := range importCountsLabels {
+		if rows, ok := tables[item.table]; ok {
+			out = append(out, importRestoredCount{Key: item.key, Count: len(rows)})
+		}
+	}
+	return out
+}
+
+// importResultPayload 导入/还原成功响应的 data。
+//
+// 界面唯一数据源是结构化字段：restored（统计徽章）、notices（重要提示）、
+// rule_warnings（规则级警告，按词条键分桶）、reauth_required（会话已吊销→
+// 按钮「重新登录」）。summary 与 warnings 是中文母本平铺，只留作日志/审计/
+// 兼容口径——界面不得再解析这两处的正文（2026-11-25 裁定：后端只下发稳定键
+// 与结构化参数，文案由前端按界面语言渲染）。
+func importResultPayload(counts string, tables map[string][]map[string]any, notices importWarnings, conflicts []disabledRuleConflict, reauthRequired bool) gin.H {
+	payload := importResultNoticeFields(importRestoredCounts(tables), notices, conflicts, reauthRequired)
+	payload["summary"] = counts
+	return payload
+}
+
+// importResultNoticeFields 结果响应的结构化字段（v2 与 v1 导入共用同一形态）。
+func importResultNoticeFields(restored []importRestoredCount, notices importWarnings, conflicts []disabledRuleConflict, reauthRequired bool) gin.H {
+	globalNotices, ruleWarnings := importResultNotices(notices)
+	return gin.H{
+		"restored":           restored,
+		"notices":            globalNotices,
+		"rule_warnings":      ruleWarnings,
+		"warnings":           notices.render(),
+		"disabled_conflicts": conflicts,
+		"reauth_required":    reauthRequired,
+	}
 }

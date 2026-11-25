@@ -56,14 +56,14 @@ func TestRuleApplyFailureAudits_redactAdminEndpoint(t *testing.T) {
 
 	// Given/When：apply 失败收尾（横幅 + 操作审计）
 	c, _ := newApplyTestContext()
-	handler.respondRuleApplyError(c, transportErr, nil, nil, "更新")
+	handler.respondRuleApplyError(c, transportErr, nil, nil, ruleVerbUpdate)
 
 	// Then
 	assertNoCaddyAdminEndpoint(t, "规则 apply 失败审计 detail", readLatestRuleFailureDetail(t))
 
 	// Given/When：运行配置快照失败收尾（同一可见面，另一写点）
 	c, _ = newApplyTestContext()
-	handler.respondRuleSnapshotError(c, "更新", transportErr)
+	handler.respondRuleSnapshotError(c, ruleVerbUpdate, transportErr)
 
 	// Then
 	assertNoCaddyAdminEndpoint(t, "规则快照失败审计 detail", readLatestRuleFailureDetail(t))

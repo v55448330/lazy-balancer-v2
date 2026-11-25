@@ -86,12 +86,12 @@
     </el-card>
 
     <!-- 拦截页编辑：表单 + 内容编辑器（复合编辑 → 960 档；顶边全局 6vh） -->
-    <el-dialog v-model="dialogVisible" width="min(960px, 94vw)" class="dialog-body-inset block-page-dialog" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
+    <el-dialog v-model="dialogVisible" width="min(960px, 94vw)" class="dialog-body-inset block-page-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
       <template #header>
         <DialogHeader :icon="Document" :title="dialogTitle" tone="warning"
           :subtitle="t('app.security.blockPages.dialog.subtitle')" />
       </template>
-      <el-form :model="form" :label-width="$flw('112px')" label-position="right" class="block-page-form block-page-form--scroll" :disabled="saving">
+      <el-form :model="form" label-width="112px" label-position="right" class="block-page-form block-page-form--scroll" :disabled="saving">
         <el-form-item :label="t('app.security.blockPages.dialog.labelName')" required>
           <el-input v-model="form.name" :placeholder="t('app.security.blockPages.dialog.placeholderName')" :maxlength="SECURITY_NAME_MAX_RUNES" show-word-limit :readonly="isReadOnly || currentPage?.is_default || currentPage?.is_builtin || saving" />
         </el-form-item>
@@ -121,16 +121,14 @@
                 <SyntaxHighlight v-if="isReadOnly || currentPage?.is_default || currentPage?.is_builtin" :content="form.content" language="markup" height="320px" />
                 <CodeEditor v-else v-model="form.content" language="markup" height="420px" :aria-label="t('app.security.blockPages.dialog.editorAria')" :placeholder="t('app.security.blockPages.dialog.placeholderContent')" :readonly="saving" />
               </div>
-              <div class="form-tip-line">
-                {{ (currentPage?.is_default || currentPage?.is_builtin) ? t('app.security.blockPages.dialog.contentTipReadonly') : t('app.security.blockPages.dialog.contentTipEditable') }}
-              </div>
+              <FormNote :text="(currentPage?.is_default || currentPage?.is_builtin) ? t('app.security.blockPages.dialog.contentTipReadonly') : t('app.security.blockPages.dialog.contentTipEditable')" />
             </el-tab-pane>
             <el-tab-pane :label="t('app.security.blockPages.dialog.labelJson')" name="json">
               <div class="block-content-editor" style="width: 100%">
                 <SyntaxHighlight v-if="isReadOnly || currentPage?.is_default || currentPage?.is_builtin" :content="resolveBlockPageJson(form.json_content, form.content)" language="json" height="220px" />
                 <CodeEditor v-else v-model="form.json_content" language="json" height="220px" :aria-label="t('app.security.blockPages.dialog.labelJson')" :placeholder="resolveBlockPageJson('', form.content)" :readonly="saving" />
               </div>
-              <div class="form-tip-line">{{ t('app.security.blockPages.dialog.jsonTip') }}</div>
+              <FormNote :text="t('app.security.blockPages.dialog.jsonTip')" />
             </el-tab-pane>
           </el-tabs>
         </el-form-item>
@@ -148,7 +146,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="previewVisible" width="min(960px, 94vw)" @close="previewContent = ''">
+    <el-dialog v-model="previewVisible" width="min(960px, 94vw)" @close="previewContent = ''" class="dialog-body-inset dlg-form">
       <template #header>
         <DialogHeader :icon="Document" :title="t('app.security.blockPages.preview.title')" :subtitle="t('app.security.blockPages.preview.subtitle')" />
       </template>
@@ -159,7 +157,7 @@
       <el-tabs v-model="previewTab" class="block-page-preview-tabs">
         <el-tab-pane :label="t('app.security.blockPages.preview.tabHtml')" name="html">
           <div class="dialog-panel dialog-panel--flush">
-            <iframe v-if="previewVisible && previewContent" :srcdoc="previewContent" sandbox="" :key="previewKey" style="width: 100%; aspect-ratio: 16/9; border: 0; background: #fff; display: block" />
+            <iframe v-if="previewVisible && previewContent" :srcdoc="previewContent" sandbox="" :key="previewKey" style="width: 100%; aspect-ratio: 16/9; border: 0; background: var(--el-bg-color, #fff); display: block" />
           </div>
         </el-tab-pane>
         <el-tab-pane :label="t('app.security.blockPages.preview.tabJson')" name="json">
@@ -178,6 +176,7 @@ import { useI18n } from 'vue-i18n'
 import { Plus, Document, InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request } from '@/utils/api'
+import FormNote from '@/components/common/FormNote.vue'
 import { formatBytes } from '@/utils/formatBytes'
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { showSaveResult } from '@/utils/saveResult'
