@@ -1227,14 +1227,17 @@ export default {
       "basicCC": { "name": "Basic CC protection", "desc": "Default rule: human verification triggers when any of burst/4xx/multi-UA is hit", "content": "Burst/4xx/multi-UA triggers a slider challenge; passing requests are allowed" },
       "wafRequest": { "name": "WAF request protection", "desc": "Default rule: CRS blocking mode with all request-direction rule groups selected; request body logging is off by default (matched records may contain sensitive data; enable it only while troubleshooting)", "content": "CRS blocks on 15 request-direction rule groups" },
       "wafResponse": { "name": "WAF response protection", "desc": "Default rule: CRS blocking mode with all response-direction rule groups selected; response body inspection enabled", "content": "CRS blocks on 8 response-direction rule groups; inspects response bodies" },
-      "systemUstc": { "name": "USTC malicious IP list", "desc": "" },
-      "systemFirehol": { "name": "FireHOL Level 1 aggregate blacklist", "desc": "" },
-      "systemEt": { "name": "Emerging Threats compromised hosts list", "desc": "" },
-      "systemAutoban": { "name": "Auto-ban list", "desc": "" },
-      "crawlerGoogle": { "name": "Google official crawler IPs (common-crawlers)", "desc": "" },
-      "crawlerOpenai": { "name": "OpenAI official crawler IPs (GPTBot)", "desc": "" },
-      "crawlerBing": { "name": "Bing official crawler IPs (Bingbot)", "desc": "" },
-      "crawler360": { "name": "360 official crawler IPs (360Spider)", "desc": "" }
+      "systemUstc": { "name": "USTC malicious IP list", "desc": "University of Science and Technology of China malicious IP database (blackip.ustc.edu.cn) — maintained by the threat intelligence update task; read-only" },
+      "systemFirehol": { "name": "FireHOL Level 1 aggregate blacklist", "desc": "FireHOL Level 1 aggregate blacklist (iplists.firehol.org) — maintained by the threat intelligence update task; read-only" },
+      "systemEt": { "name": "Emerging Threats compromised hosts list", "desc": "Emerging Threats Compromised IPs (compromised hosts) — maintained by the threat intelligence update task; read-only" },
+      "systemAutoban": { "name": "Auto-ban list", "desc": "IPs hit by auto-ban (maintained by the auto-ban task; entries can be added or removed manually)" },
+      "crawlerGoogle": { "name": "Google official crawler IPs (common-crawlers)", "desc": "Google official crawler IPs (common-crawlers)" },
+      "crawlerOpenai": { "name": "OpenAI official crawler IPs (GPTBot)", "desc": "OpenAI official crawler IPs (GPTBot)" },
+      "crawlerBing": { "name": "Bing official crawler IPs (Bingbot)", "desc": "Bing official crawler IPs (Bingbot)" },
+      "crawler360": { "name": "360 official crawler IPs (360Spider)", "desc": "360 official crawler IPs (360Spider)" },
+      "sourceUstc": { "name": "USTC malicious IPs" },
+      "sourceFirehol": { "name": "FireHOL Level 1" },
+      "sourceEt": { "name": "Emerging Threats Compromised" }
      }
     },
     "stageName": {

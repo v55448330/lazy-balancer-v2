@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -87,6 +88,17 @@ func localePresetEntry(block, suffix string) (map[string]string, bool) {
 }
 
 func TestDefaultCatalogPresetDisplayKeysAreStableAndLocalized(t *testing.T) {
+	// 内置 system=1 名单的库存描述（名字 → 描述）：威胁名单描述来自 db 播种
+	// 单源；爬虫名单描述与名单名同串（crawlerDisplayName 播种）。
+	seededSystemListDescriptions := map[string]string{}
+	for _, sl := range db.ThreatSystemLists() {
+		seededSystemListDescriptions[sl.Name] = sl.Description
+	}
+	seededSystemListDescriptions[AutobanPresetListName] = autobanPresetListDescription
+	for _, src := range crawlerBotSources {
+		name := crawlerDisplayName(src.Name)
+		seededSystemListDescriptions[name] = name
+	}
 	keys := map[string]bool{}
 	names := map[string]bool{}
 	for _, identity := range models.DefaultCatalogPresetIdentities {
@@ -109,7 +121,8 @@ func TestDefaultCatalogPresetDisplayKeysAreStableAndLocalized(t *testing.T) {
 		}
 		switch identity.Kind {
 		case models.DefaultCatalogPresetKindList, models.DefaultCatalogPresetKindPolicy,
-			models.DefaultCatalogPresetKindSystemList, models.DefaultCatalogPresetKindCrawlerList:
+			models.DefaultCatalogPresetKindSystemList, models.DefaultCatalogPresetKindCrawlerList,
+			models.DefaultCatalogPresetKindThreatSource:
 		default:
 			t.Errorf("预置 %q 的类别 %q 未知", identity.Name, identity.Kind)
 		}
@@ -150,11 +163,24 @@ func TestDefaultCatalogPresetDisplayKeysAreStableAndLocalized(t *testing.T) {
 		if en["name"] == "" {
 			t.Errorf("en 预置 %s 缺名称", suffix)
 		}
-		if (identity.Kind == models.DefaultCatalogPresetKindSystemList || identity.Kind == models.DefaultCatalogPresetKindCrawlerList) && zh["desc"] == "" && en["desc"] == "" {
-			continue // 系统/爬虫名单在界面上只展示名称
+		if identity.Kind == models.DefaultCatalogPresetKindThreatSource {
+			// 规则库更新弹框只展示源名，没有用途段。
+			for field, value := range en {
+				if hanPattern.MatchString(value) {
+					t.Errorf("en 预置 %s.%s 含汉字（英文界面漏译）：%q", suffix, field, value)
+				}
+			}
+			continue
 		}
 		if zh["desc"] == "" || en["desc"] == "" {
 			t.Errorf("预置 %s 缺用途词条（zh=%q en=%q）", suffix, zh["desc"], en["desc"])
+		}
+		// 内置名单（system=1）描述在 IP 名单只读弹框直接展示——zh 必须逐字等于
+		// 播种描述（EnsureSystemIPList 幂等归一的库存母本），否则界面与库内分叉。
+		if seeded, ok := seededSystemListDescriptions[identity.Name]; ok {
+			if zh["desc"] != seeded {
+				t.Errorf("zh 预置 %s 的用途 %q 必须逐字等于播种描述 %q", suffix, zh["desc"], seeded)
+			}
 		}
 		if identity.Kind == models.DefaultCatalogPresetKindPolicy {
 			if zh["content"] == "" || en["content"] == "" {
@@ -190,6 +216,18 @@ func TestCrawlerPresetIdentitiesCoverEngineRegistry(t *testing.T) {
 	for name := range registry {
 		if !seen[name] {
 			t.Errorf("引擎注册表名单 %q 未登记显示键——英文界面会直出中文名", name)
+		}
+	}
+}
+
+// 规则库更新弹框的爬虫源展示名（security_crawler_sources.display_name）与
+// 名单名同一事实源（crawlerDisplayName）：每个内置引擎都必须能查到显示键，
+// 否则英文界面的「爬虫地址库更新」弹框直出中文源名。
+func TestCrawlerSourceDisplayNamesHaveKeys(t *testing.T) {
+	for _, src := range crawlerBotSources {
+		display := crawlerDisplayName(src.Name)
+		if key := models.DefaultCatalogPresetKey(display); key == "" {
+			t.Errorf("爬虫源 %s 的展示名 %q 未登记显示键——英文界面会直出中文", src.Name, display)
 		}
 	}
 }

@@ -20,9 +20,12 @@ import (
 // 不提供任何源的新建/编辑/删除（用户不可删改）。
 
 type threatSourceDTO struct {
-	ID            int    `json:"id"`
-	Name          string `json:"name"`
-	DisplayName   string `json:"display_name"`
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	// NameKey 内置源展示名稳定码（models.DefaultCatalogPresetIdentities 单源；
+	// 空=未登记的源名，前端按 display_name 原文渲染）。
+	NameKey       string `json:"name_key"`
 	URL           string `json:"url"`
 	Format        string `json:"format"`
 	UpdateEnabled bool   `json:"update_enabled"`
@@ -69,6 +72,7 @@ func (h *Handlers) GetThreatLib(c *gin.Context) {
 		// 活动态只属执行进程：从节点不运行该任务，行内「更新中」是主端镜像
 		// 或降级残留，读侧投影为 failed（展示层口径，不写库）。
 		s.UpdateStatus, s.Message = services.ProjectActiveUpdateStatusForLocalRole(s.UpdateStatus, s.Message)
+		s.NameKey = threatSourceDisplayKey(s.Name)
 		sources = append(sources, s)
 		totalEntries += s.EntryCount
 	}

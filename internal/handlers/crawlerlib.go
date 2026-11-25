@@ -26,9 +26,12 @@ func crawlerLibInternalError(key string, err error) models.APIResponse {
 
 // crawlerSourceDTO 爬虫源行（与 threatSourceDTO 同构字段，便于规则库卡片复用渲染）。
 type crawlerSourceDTO struct {
-	ID            int    `json:"id"`
-	Name          string `json:"name"`
-	DisplayName   string `json:"display_name"`
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	// NameKey 内置源展示名稳定码（展示名与内置爬虫名单名同一事实源；
+	// 空=未登记的源名，前端按 display_name 原文渲染）。
+	NameKey       string `json:"name_key"`
 	URL           string `json:"url"`
 	Format        string `json:"format"`
 	UpdateEnabled bool   `json:"update_enabled"`
@@ -65,6 +68,7 @@ func (h *Handlers) GetCrawlerLib(c *gin.Context) {
 		// 活动态只属执行进程：从节点不运行该任务，行内「更新中」是主端镜像
 		// 或降级残留，读侧投影为 failed（展示层口径，不写库）。
 		s.UpdateStatus, s.Message = services.ProjectActiveUpdateStatusForLocalRole(s.UpdateStatus, s.Message)
+		s.NameKey = crawlerSourceDisplayKey(s.Name)
 		sources = append(sources, s)
 		total += s.EntryCount
 	}

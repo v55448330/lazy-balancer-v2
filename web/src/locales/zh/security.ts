@@ -1227,14 +1227,17 @@ export default {
       "basicCC": { "name": "基础 CC 防护", "desc": "[默认规则] 突刺/4xx/多 UA 任一命中即触发人机验证", "content": "突刺/4xx/多 UA 任一命中触发滑块挑战，通过后放行" },
       "wafRequest": { "name": "WAF 请求防护", "desc": "[默认规则] CRS 阻断模式，全选请求方向规则组；请求体记录默认关闭（命中记录可能含敏感信息，排障期间再开启）", "content": "CRS 请求方向 15 组规则阻断" },
       "wafResponse": { "name": "WAF 响应防护", "desc": "[默认规则] CRS 阻断模式，全选响应方向规则组；开启响应体检查", "content": "CRS 响应方向 8 组规则阻断，检查响应体" },
-      "systemUstc": { "name": "中科大恶意 IP 名单（USTC）", "desc": "" },
-      "systemFirehol": { "name": "FireHOL Level 1 综合黑名单", "desc": "" },
-      "systemEt": { "name": "Emerging Threats 失陷主机名单", "desc": "" },
-      "systemAutoban": { "name": "自动封禁名单", "desc": "" },
-      "crawlerGoogle": { "name": "Google 官方爬虫 IP（common-crawlers）", "desc": "" },
-      "crawlerOpenai": { "name": "OpenAI 官方爬虫 IP（GPTBot）", "desc": "" },
-      "crawlerBing": { "name": "Bing 官方爬虫 IP（Bingbot）", "desc": "" },
-      "crawler360": { "name": "360 官方爬虫 IP（360Spider）", "desc": "" }
+      "systemUstc": { "name": "中科大恶意 IP 名单（USTC）", "desc": "中国科学技术大学恶意 IP 库（blackip.ustc.edu.cn）——威胁情报库更新任务维护，只读" },
+      "systemFirehol": { "name": "FireHOL Level 1 综合黑名单", "desc": "FireHOL Level 1 聚合黑名单（iplists.firehol.org）——威胁情报库更新任务维护，只读" },
+      "systemEt": { "name": "Emerging Threats 失陷主机名单", "desc": "Emerging Threats Compromised IPs（失陷主机）——威胁情报库更新任务维护，只读" },
+      "systemAutoban": { "name": "自动封禁名单", "desc": "自动封禁命中 IP（自动封禁任务维护；可手动追加或删除条目）" },
+      "crawlerGoogle": { "name": "Google 官方爬虫 IP（common-crawlers）", "desc": "Google 官方爬虫 IP（common-crawlers）" },
+      "crawlerOpenai": { "name": "OpenAI 官方爬虫 IP（GPTBot）", "desc": "OpenAI 官方爬虫 IP（GPTBot）" },
+      "crawlerBing": { "name": "Bing 官方爬虫 IP（Bingbot）", "desc": "Bing 官方爬虫 IP（Bingbot）" },
+      "crawler360": { "name": "360 官方爬虫 IP（360Spider）", "desc": "360 官方爬虫 IP（360Spider）" },
+      "sourceUstc": { "name": "中科大恶意 IP（USTC）" },
+      "sourceFirehol": { "name": "FireHOL Level 1" },
+      "sourceEt": { "name": "Emerging Threats Compromised" }
      }
     },
     "stageName": {

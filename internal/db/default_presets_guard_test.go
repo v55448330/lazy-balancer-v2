@@ -7,6 +7,7 @@ package db
 //   - 地址列表：defaultIPListSeeds（apply 创建，system=0 行，按名认行）
 //   - 阶段策略：defaultPolicySeeds（apply 创建，is_default_policy=1 行，按名认行）
 //   - 系统名单：ThreatSystemLists() + AutobanPresetListName（system=1 行，策略 refs 的 sys: 键）
+//   - 威胁源展示名：threatSourceSeeds（security_threat_sources.display_name，规则库更新弹框）
 
 import (
 	"testing"
@@ -26,6 +27,9 @@ func TestDefaultCatalogPresetIdentitiesCoverSeedSources(t *testing.T) {
 		seedKind[sl.Name] = models.DefaultCatalogPresetKindSystemList
 	}
 	seedKind[AutobanPresetListName] = models.DefaultCatalogPresetKindSystemList
+	for _, src := range threatSourceSeeds {
+		seedKind[src.DisplayName] = models.DefaultCatalogPresetKindThreatSource
+	}
 
 	seen := map[string]bool{}
 	for _, identity := range models.DefaultCatalogPresetIdentities {

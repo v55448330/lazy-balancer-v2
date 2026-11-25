@@ -1,6 +1,7 @@
 package models
 
-// 默认策略目录（「默认策略」预览弹框）里产品预置内容的身份单源。
+// 产品预置内容的身份单源：默认策略目录（「默认策略」预览弹框）的预置条目 +
+// 规则库内置源的展示名（规则库更新弹框）。
 //
 // 这些名称是播种/匹配用的库存中文名（列表按 name+system=0、策略按
 // name+is_default_policy=1 认行），属于产品预置内容而不是用户数据：库内中文名
@@ -16,6 +17,11 @@ const (
 	// CrawlerSystemListNames 播种，system=1）：名字由引擎注册表产出，
 	// 与该注册表的双向一致性由 services 侧守卫钉住（db 包不依赖 services）。
 	DefaultCatalogPresetKindCrawlerList = "crawler_list"
+	// DefaultCatalogPresetKindThreatSource 威胁情报库内置源的展示名
+	// （security_threat_sources.display_name，种子见 db.threatSourceSeeds）。
+	// 该表只允许改 update_enabled，展示名是产品内容；与 IP 名单名是两组
+	// 不同串（名单名带「名单/综合黑名单/失陷主机名单」后缀）。
+	DefaultCatalogPresetKindThreatSource = "threat_source"
 )
 
 // DefaultCatalogPresetKeyPrefix 显示键前缀：`default_preset.<后缀>`。
@@ -57,6 +63,11 @@ var DefaultCatalogPresetIdentities = []DefaultCatalogPresetIdentity{
 	{"OpenAI 官方爬虫 IP（GPTBot）", DefaultCatalogPresetKindCrawlerList, "default_preset.crawlerOpenai"},
 	{"Bing 官方爬虫 IP（Bingbot）", DefaultCatalogPresetKindCrawlerList, "default_preset.crawlerBing"},
 	{"360 官方爬虫 IP（360Spider）", DefaultCatalogPresetKindCrawlerList, "default_preset.crawler360"},
+	// 威胁情报库内置源的展示名（security_threat_sources；规则库更新弹框）。
+	// 爬虫地址库源的展示名与上组爬虫名单名逐字同串，复用同一显示键。
+	{"中科大恶意 IP（USTC）", DefaultCatalogPresetKindThreatSource, "default_preset.sourceUstc"},
+	{"FireHOL Level 1", DefaultCatalogPresetKindThreatSource, "default_preset.sourceFirehol"},
+	{"Emerging Threats Compromised", DefaultCatalogPresetKindThreatSource, "default_preset.sourceEt"},
 }
 
 // DefaultCatalogPresetKey 按库存名取显示键；未登记的（用户自建/未来新增未登记）

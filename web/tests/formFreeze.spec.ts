@@ -63,7 +63,16 @@ test('安全规则页：自定义规则与 IP 名单表单保存中冻结', () =
   const page = code('src/views/security/SecurityRules.vue')
   assert.match(page, /<el-form :model="ruleForm" [^>]*label-position="right"[^>]*:disabled="isReadOnly \|\| savingRule"/)
   assert.ok(openTags(page, 'el-form').some((tag) => tag.includes('v-loading="loadingIpListDetail"') && tag.includes(':disabled="savingIpList"')))
-  assert.ok(page.includes(':disabled="ipListDialogReadOnly || editingIpListPreset || savingIpList"'), '名称/分类/描述字段必须统一冻结表达式')
+  // 2026-11-26：内置名单（system=1）的名称/描述/分类改为预置码只读展示，可编辑行
+  // 仍是表单输入；两者都必须冻结在保存中（同一个 disabled 表达式，缺一即红）。
+  const fieldInputs = openTags(page, 'el-input').filter((tag) =>
+    tag.includes('v-model="ipListForm.name"') || tag.includes('v-model="ipListForm.description"'))
+  assert.equal(fieldInputs.length, 2, '可编辑行的名称/描述输入必须存在')
+  for (const tag of fieldInputs) {
+    assert.ok(tag.includes(':disabled="ipListDialogReadOnly || savingIpList"'), '名称/描述字段必须统一冻结表达式')
+  }
+  assert.ok(openTags(page, 'el-select').some((tag) =>
+    tag.includes('v-model="ipListForm.category"') && tag.includes(':disabled="ipListDialogReadOnly || savingIpList"')), '分类字段必须同口径冻结')
 })
 
 test('自动封禁名单：最终复核 GET 前进入保存态并在 finally 释放', () => {

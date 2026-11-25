@@ -68,7 +68,7 @@
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.common.actions')" width="170" align="center">
           <template #default="{ row }">
-            <el-button size="small" link type="primary" @click="openLibDialog(row as LibRow)">{{ t('common.app.views.secRules.lib.updateDetail') }}</el-button>
+            <el-button size="small" link type="primary" :data-lib-key="row.key" @click="openLibDialog(row as LibRow)">{{ t('common.app.views.secRules.lib.updateDetail') }}</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -208,7 +208,7 @@
             <el-input v-model="ipListSearch" :placeholder="t('common.app.views.secRules.ipTab.ipSearchPlaceholder')" clearable :prefix-icon="Search" class="search-input" />
             <el-button v-if="!isReadOnly" type="primary" :icon="Plus" @click="openIpListDialog()">{{ t('common.app.views.secRules.ipTab.newList') }}</el-button>
           </div>
-          <el-table :data="ipListsPaged" v-loading="loadingIpLists" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="">
+          <el-table :data="ipListsPaged" v-loading="loadingIpLists" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="" :row-class-name="ipListRowClassName">
             <template #empty>
               <el-empty v-if="!ipListsError" :description="t('common.app.views.secRules.ipTab.emptyIpLists')" :image-size="60" />
               <span v-else class="text-secondary">{{ t('common.app.views.secRules.common.loadFailed') }}</span>
@@ -418,16 +418,21 @@
         <!-- 自动封禁预置名单名称/分类/描述为内置字段（后端 400 守卫同口径），
              前端直接禁用灰态——禁止修改的字段不可输入，而非提交后报 400 -->
         <el-form-item :label="t('common.app.views.secRules.common.name')" required>
-          <el-input v-model="ipListForm.name" :placeholder="t('common.app.views.secRules.ipDialog.listNamePlaceholder')" maxlength="50" show-word-limit :disabled="ipListDialogReadOnly || editingIpListPreset || savingIpList" />
+          <!-- 内置 system=1 名单的名称/描述是产品预置内容：按 name_key 渲染，
+               不直出库内中文（表单内存值保持库存中文，保存原样回传后端校验）。 -->
+          <div v-if="editingIpListSystem" class="ip-list-preset-value">{{ ipListPresetName }}</div>
+          <el-input v-else v-model="ipListForm.name" :placeholder="t('common.app.views.secRules.ipDialog.listNamePlaceholder')" maxlength="50" show-word-limit :disabled="ipListDialogReadOnly || savingIpList" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.secRules.common.category')">
-          <el-select v-model="ipListForm.category" allow-create filterable default-first-option :placeholder="t('common.app.views.secRules.ipDialog.categoryPlaceholder')" style="width: 100%" :disabled="ipListDialogReadOnly || editingIpListPreset || savingIpList">
+          <div v-if="editingIpListSystem" class="ip-list-preset-value">{{ ipListCategoryLabel(ipListForm.category) }}</div>
+          <el-select v-else v-model="ipListForm.category" allow-create filterable default-first-option :placeholder="t('common.app.views.secRules.ipDialog.categoryPlaceholder')" style="width: 100%" :disabled="ipListDialogReadOnly || savingIpList">
             <el-option v-for="c in IP_LIST_CATEGORIES" :key="c" :label="ipListCategoryLabel(c)" :value="c" />
           </el-select>
           <FormNote :text="t('common.app.views.secRules.ipDialog.categoryTip')" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.secRules.common.description')">
-          <el-input v-model="ipListForm.description" :placeholder="t('common.app.views.secRules.ipDialog.usagePlaceholder')" maxlength="200" show-word-limit :disabled="ipListDialogReadOnly || editingIpListPreset || savingIpList" />
+          <div v-if="editingIpListSystem" class="ip-list-preset-value ip-list-preset-value--desc">{{ ipListPresetDescription }}</div>
+          <el-input v-else v-model="ipListForm.description" :placeholder="t('common.app.views.secRules.ipDialog.usagePlaceholder')" maxlength="200" show-word-limit :disabled="ipListDialogReadOnly || savingIpList" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.secRules.ipDialog.labelEntries')" required>
           <div class="entries-block">
@@ -662,7 +667,7 @@
                2026-09-24 用户裁定替代独立更新地址列） -->
           <template #default="{ row }">
             <div class="lib-name-text">
-              <div class="lib-name-main">{{ row.display_name }}</div>
+              <div class="lib-name-main">{{ librarySourceLabel(row as ThreatSource, t) }}</div>
               <div class="lib-name-sub threat-source-url">{{ row.url }}</div>
             </div>
           </template>
@@ -727,7 +732,7 @@
         <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="260">
           <template #default="{ row }">
             <div class="lib-name-text">
-              <div class="lib-name-main">{{ row.display_name }}</div>
+              <div class="lib-name-main">{{ librarySourceLabel(row as ThreatSource, t) }}</div>
               <div class="lib-name-sub threat-source-url">{{ row.url }}</div>
             </div>
           </template>
@@ -817,7 +822,8 @@ import { computeImportOutcome } from '@/utils/ipListImport'
 import { compileJSRegex } from '@/utils/regexPreview'
 import { popperViewportSafe } from '@/utils/popper'
 import { refDeleteDisclosure, type SecurityRefPolicy } from '@/utils/securityRefs'
-import { defaultPresetRowLabel } from '@/utils/defaultPresets'
+import { defaultPresetLabel, defaultPresetRowLabel } from '@/utils/defaultPresets'
+import { librarySourceLabel } from '@/utils/librarySources'
 import { activateOnce } from '@/utils/keyboardActivate'
 import { saveBlob } from '@/utils/download'
 import { useAuthStore } from '@/stores/auth'
@@ -830,7 +836,7 @@ import type { APIResponse, UserListItem } from '@/types'
 const { t } = useI18n()
 // —— 威胁情报库（v2.3.x 第二张规则来源卡）——
 interface ThreatSource {
-  id: number; name: string; display_name: string; url: string; format: string
+  id: number; name: string; display_name: string; name_key?: string; url: string; format: string
   update_enabled: boolean
   entry_count: number; version: string; update_status: string; message: string
   last_checked: string; next_update: string; list_id: number
@@ -880,7 +886,7 @@ const toggleSourceFlag = async (
   if (sourceFlagSaving.value.has(key)) return
   if (!val) {
     try {
-      await ElMessageBox.confirm(t('common.app.views.secRules.lib.autoUpdateOffConfirmSource', { name: row.display_name || row.name }), t('common.app.views.secRules.lib.autoUpdateOffTitle'), {
+      await ElMessageBox.confirm(t('common.app.views.secRules.lib.autoUpdateOffConfirmSource', { name: librarySourceLabel(row, t) }), t('common.app.views.secRules.lib.autoUpdateOffTitle'), {
         type: 'warning', confirmButtonText: t('common.app.views.secRules.lib.confirmOff'), cancelButtonText: t('common.app.views.secRules.common.cancel'),
       })
     } catch { row.update_enabled = !val; return }
@@ -1344,6 +1350,18 @@ const savingIpList = ref(false)
 // 与「用户在弹框里主动删除」——前者必须保留（否则提前解封），后者按用户意图移除。
 const ipListOpenSnapshot = ref<string[]>([])
 const ipListForm = ref<{ name: string; description: string; category: string; entries: IPListEntry[] }>({ name: '', description: '', category: '', entries: [] })
+// 打开的内置名单行（system=1）的预置显示码：名称/描述/分类在弹框里按码渲染。
+// 表单内存值仍是库内中文——自动封禁名单保存时原样回传（后端按内置字段校验）。
+const editingIpListNameKey = ref('')
+const ipListPresetName = computed(() => defaultPresetLabel(editingIpListNameKey.value, 'name', t, ipListForm.value.name))
+const ipListPresetDescription = computed(() => defaultPresetLabel(editingIpListNameKey.value, 'desc', t, ipListForm.value.description))
+// 用户可见的名单名：内置行用本地化名（确认框不再直出库内中文）。
+const ipListDisplayName = computed(() => editingIpListSystem.value ? ipListPresetName.value : ipListForm.value.name.trim())
+// 表格行稳定类：内置行/自动封禁行（sweep 英文残留探针按类定位要打开的弹框）。
+const ipListRowClassName = ({ row }: { row: IPListRow }): string => {
+  if (!row.system) return ''
+  return row.preset_autoban ? 'ip-list-row--system ip-list-row--autoban' : 'ip-list-row--system'
+}
 
 const ipListsError = ref(false)
 const fetchIpLists = async () => {
@@ -1458,6 +1476,7 @@ const openIpListDialog = async (row?: IPListRow) => {
   const requestSeq = ++ipListDetailSeq
   editingIpListSystem.value = row?.system === true
   editingIpListPreset.value = row?.preset_autoban === true
+  editingIpListNameKey.value = row?.name_key ?? ''
   ipListEntryPage.value = 1
   // 弹框切换/重开必须重置查询与导入暂存（2026-11-02 用户反馈：残留上一弹框输入）
   resetIpListQueryState()
@@ -1592,13 +1611,13 @@ const saveIpList = async () => {
   // 已有名单 + 0 条：全量 PUT 会清空——必须二次确认且文案明示
   if (needsEmptyListConfirm(editingIpListId.value, entries.length)) {
     try {
-      await ElMessageBox.confirm(t('common.app.views.secRules.msgs.clearConfirmBody', { name }), t('common.app.views.secRules.msgs.clearConfirmTitle'), { type: 'warning', confirmButtonText: t('common.app.views.secRules.msgs.clearSaveBtn') })
+      await ElMessageBox.confirm(t('common.app.views.secRules.msgs.clearConfirmBody', { name: ipListDisplayName.value }), t('common.app.views.secRules.msgs.clearConfirmTitle'), { type: 'warning', confirmButtonText: t('common.app.views.secRules.msgs.clearSaveBtn') })
     } catch { return }
   }
   const action = editingIpListId.value ? t('common.app.views.secRules.common.save') : t('common.app.views.secRules.common.create')
   const expiredNote = expiredEntryCount > 0 ? t('common.app.views.secRules.msgs.expiredNote', { count: expiredEntryCount }) : ''
   try {
-    await ElMessageBox.confirm(t('common.app.views.secRules.msgs.ipListSaveConfirm', { action, name, count: entries.length, note: expiredNote }), t('common.app.views.secRules.common.confirm'), { type: 'warning' })
+    await ElMessageBox.confirm(t('common.app.views.secRules.msgs.ipListSaveConfirm', { action, name: ipListDisplayName.value, count: entries.length, note: expiredNote }), t('common.app.views.secRules.common.confirm'), { type: 'warning' })
   } catch { return }
   // 并发新增核对必须落在最后一次确认之后。保存占位先于复核取得，
   // 使核对 GET 与 PUT 在途期间表单均保持冻结。
@@ -2281,6 +2300,10 @@ onUnmounted(() => {
 .entries-toolbar-right { margin-left: auto; }
 .entries-import-input { display: none; }
 .ip-entry-text { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 13px; }
+/* 内置名单弹框的预置名称/描述/分类：只读展示（按 name_key 渲染），与表单
+   输入行同视觉基线 */
+.ip-list-preset-value { min-height: 32px; line-height: 32px; color: var(--el-text-color-regular); overflow-wrap: anywhere; }
+.ip-list-preset-value--desc { line-height: 1.6; padding: 5px 0; }
 .entries-head-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
 .entries-head-bar :deep(.dsh-head) { margin: 0; flex: none; }
 .entries-head-bar :deep(.dsh-head h3) { white-space: nowrap; }

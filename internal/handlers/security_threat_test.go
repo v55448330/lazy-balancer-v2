@@ -62,6 +62,7 @@ func TestThreatLib_getListsSourcesWithTotal(t *testing.T) {
 			Sources []struct {
 				Name          string `json:"name"`
 				DisplayName   string `json:"display_name"`
+				NameKey       string `json:"name_key"`
 				URL           string `json:"url"`
 				UpdateEnabled bool   `json:"update_enabled"`
 				EntryCount    int    `json:"entry_count"`
@@ -81,9 +82,17 @@ func TestThreatLib_getListsSourcesWithTotal(t *testing.T) {
 	if payload.Data.TotalEntries != 125 {
 		t.Fatalf("total_entries=%d, want 125", payload.Data.TotalEntries)
 	}
+	wantKeys := map[string]string{
+		"ustc":           "default_preset.sourceUstc",
+		"firehol_l1":     "default_preset.sourceFirehol",
+		"et_compromised": "default_preset.sourceEt",
+	}
 	for _, s := range payload.Data.Sources {
 		if s.ListID == 0 {
 			t.Fatalf("源 %s 的 list_id=0, want 内置名单行 id", s.Name)
+		}
+		if s.NameKey != wantKeys[s.Name] {
+			t.Errorf("源 %s 的 name_key=%q, want %q（英文界面按码渲染展示名）", s.Name, s.NameKey, wantKeys[s.Name])
 		}
 	}
 }

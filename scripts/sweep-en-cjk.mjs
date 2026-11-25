@@ -163,10 +163,13 @@ const login = async () => {
 
 // ── 页面扫描 ──────────────────────────────────────────────────────────────
 
-// 在页面里执行：收集 body.innerText 里含汉字的行（去重、限量）。
-const collectHanLines = `(() => {
+// 在页面里执行：收集 root 的 innerText 里含汉字的行（去重、限量）。
+// rootExpr 是页面内表达式（默认 document.body）；弹框探针传可见遮罩层，
+// 让「弹框内中文」与「页面中文」分开计数、定位到具体弹框。
+const collectHanLinesExpr = (rootExpr) => `(() => {
   const HAN = /\\p{Script=Han}/u;
-  const lines = document.body ? document.body.innerText.split('\\n') : [];
+  const root = ${rootExpr};
+  const lines = root ? root.innerText.split('\\n') : [];
   const seen = new Set();
   const out = [];
   for (const raw of lines) {
@@ -177,8 +180,9 @@ const collectHanLines = `(() => {
     if (out.length >= 200) break;
   }
   const plain = lines.map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  return { url: location.href, title: document.title, lines: out, textLength: document.body ? document.body.innerText.length : 0, head: plain.slice(0, 6) };
+  return { url: location.href, title: document.title, lines: out, textLength: root ? root.innerText.length : 0, head: plain.slice(0, 6) };
 })()`
+const collectHanLines = collectHanLinesExpr('document.body')
 
 const evaluate = async (cdp, sessionId, expression) => {
   const res = await cdp.send('Runtime.evaluate', {
@@ -260,28 +264,100 @@ const openTarget = async (cdp) => {
 
 // ── 弹框探针 ──────────────────────────────────────────────────────────────
 //
-// 页面扫描只读 body.innerText，弹框未打开时里面的文案扫不到。默认策略弹框
-// （security-policies 页头部按钮）是「产品预置内容」的展示面：地址列表与阶段
-// 策略的预置名称/用途/策略内容只有在这里可见，英文界面是否漏译必须由探针
-// 打开弹框后才能判定。探针只读：打开→等就绪→采样→关闭，不点任何写按钮。
+// 页面扫描只读 body.innerText，弹框未打开时里面的文案扫不到。这些弹框是「产品
+// 预置内容」的展示面，英文界面是否漏译必须由探针打开弹框后才能判定：
+//   - security-policies：默认策略目录（地址列表/阶段策略的预置名称/用途/内容）；
+//   - security-rules：规则库更新弹框（威胁情报库/爬虫地址库的内置源展示名）与
+//     IP 名单只读弹框（内置系统名单的名称/描述/分类）。
+// 探针只读：打开→等就绪→采样→关闭，不点任何写按钮。
+//
+// 可见遮罩层表达式：Element Plus 用 v-show 切 display，关闭中的弹框仍在 DOM。
+// 采样限定在可见遮罩层内，弹框内中文与页面中文分开计数、定位到具体弹框。
+const VISIBLE_OVERLAY_EXPR = `([...document.querySelectorAll('.el-overlay')].filter((el) => getComputedStyle(el).display !== 'none').pop())`
+const CLOSE_VISIBLE_DIALOG = `(() => {
+  const overlay = ${VISIBLE_OVERLAY_EXPR};
+  const btn = overlay ? overlay.querySelector('.el-dialog__headerbtn') : null;
+  if (btn) btn.click();
+  return true;
+})()`
+
 const DIALOG_PROBES = {
-  'security-policies': {
-    name: 'default-policies',
-    // 触发器=页头第一个按钮（MagicStick 图标 + 默认策略文案）。只读角色下
-    // header-actions 不渲染：探针报告 opened=false（扫描没跑成≠干净）。
-    open: `(() => {
-      const btn = document.querySelector('.header-actions button');
-      if (!btn) return false;
-      btn.click();
-      return true;
-    })()`,
-    ready: `(() => !!document.querySelector('.defaults-panel .defaults-row'))()`,
-    close: `(() => {
-      const btn = document.querySelector('.el-dialog__headerbtn');
-      if (btn) btn.click();
-      return true;
-    })()`,
-  },
+  'security-policies': [
+    {
+      name: 'default-policies',
+      // 触发器=页头第一个按钮（MagicStick 图标 + 默认策略文案）。只读角色下
+      // header-actions 不渲染：探针报告 opened=false（扫描没跑成≠干净）。
+      open: `(() => {
+        const btn = document.querySelector('.header-actions button');
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`,
+      ready: `(() => {
+        const overlay = ${VISIBLE_OVERLAY_EXPR};
+        return !!(overlay && overlay.querySelector('.defaults-panel .defaults-row'));
+      })()`,
+      root: VISIBLE_OVERLAY_EXPR,
+      close: CLOSE_VISIBLE_DIALOG,
+    },
+  ],
+  'security-rules': [
+    {
+      // 规则库表格「更新详情」按钮带 data-lib-key=库键（threat/crawler）；
+      // 弹框里的源名单元格只有打开后才在 DOM 里。
+      name: 'threat-lib-update',
+      open: `(() => {
+        const btn = document.querySelector('[data-lib-key="threat"]');
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`,
+      ready: `(() => {
+        const overlay = ${VISIBLE_OVERLAY_EXPR};
+        return !!(overlay && overlay.querySelector('.threat-source-table .el-table__row'));
+      })()`,
+      root: VISIBLE_OVERLAY_EXPR,
+      close: CLOSE_VISIBLE_DIALOG,
+    },
+    {
+      name: 'crawler-lib-update',
+      open: `(() => {
+        const btn = document.querySelector('[data-lib-key="crawler"]');
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`,
+      ready: `(() => {
+        const overlay = ${VISIBLE_OVERLAY_EXPR};
+        return !!(overlay && overlay.querySelector('.threat-source-table .el-table__row'));
+      })()`,
+      root: VISIBLE_OVERLAY_EXPR,
+      close: CLOSE_VISIBLE_DIALOG,
+    },
+    {
+      // IP 名单页签 → 第一行内置系统名单（system=1，非自动封禁）的只读弹框：
+      // 名称/描述/分类按预置显示码渲染。表格行类由 SecurityRules 的
+      // ipListRowClassName 提供（ip-list-row--system / --autoban）。
+      name: 'ip-list-system-detail',
+      open: `(async () => {
+        const tab = document.querySelector('#tab-ip-lists');
+        if (!tab) return false;
+        tab.click();
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        const rows = [...document.querySelectorAll('.ip-list-row--system:not(.ip-list-row--autoban)')];
+        const link = rows[0] ? rows[0].querySelector('.el-link') : null;
+        if (!link) return false;
+        link.click();
+        return true;
+      })()`,
+      ready: `(() => {
+        const overlay = ${VISIBLE_OVERLAY_EXPR};
+        return !!(overlay && overlay.querySelector('.ip-list-dialog .ip-list-preset-value'));
+      })()`,
+      root: VISIBLE_OVERLAY_EXPR,
+      close: CLOSE_VISIBLE_DIALOG,
+    },
+  ],
 }
 
 const runDialogProbe = async (cdp, sessionId, probe) => {
@@ -289,7 +365,7 @@ const runDialogProbe = async (cdp, sessionId, probe) => {
   if (!opened) {
     return { name: probe.name, opened: false, error: '触发器不存在（只读角色或页面结构变化）', hanCount: 0, lines: [] }
   }
-  const deadline = Date.now() + 8000
+  const deadline = Date.now() + 12000
   let ready = false
   while (Date.now() < deadline) {
     try {
@@ -301,10 +377,10 @@ const runDialogProbe = async (cdp, sessionId, probe) => {
     await evaluate(cdp, sessionId, probe.close).catch(() => {})
     return { name: probe.name, opened: true, error: '弹框未渲染出内容行', hanCount: 0, lines: [] }
   }
-  await sleep(300)
-  const result = await evaluate(cdp, sessionId, collectHanLines)
+  await sleep(400)
+  const result = await evaluate(cdp, sessionId, collectHanLinesExpr(probe.root ?? 'document.body'))
   await evaluate(cdp, sessionId, probe.close).catch(() => {})
-  await sleep(200)
+  await sleep(500)
   return { name: probe.name, opened: true, hanCount: result.lines.length, lines: result.lines }
 }
 
@@ -346,7 +422,7 @@ const presetCreateFlow = async (cdp, sessionId, token) => {
   const policyPage = await collectPageHan(cdp, sessionId)
   result.policiesPage = { mounted: policyMounted, hanCount: policyPage.lines.length, lines: policyPage.lines }
   // 2) 同一页的默认策略弹框（创建后应全部「已存在」）
-  const dialogProbe = DIALOG_PROBES['security-policies']
+  const [dialogProbe] = DIALOG_PROBES['security-policies']
   result.defaultsDialog = await runDialogProbe(cdp, sessionId, dialogProbe)
   // 3) IP 名单页签（预置地址列表 + 内置系统名单行）
   await cdp.send('Page.navigate', { url: `${BASE}/?flow=${Date.now()}#/security-rules` }, sessionId)
@@ -397,8 +473,9 @@ const sweepPages = async (cdp, sessionId, token, pageIds) => {
       continue
     }
     const dialogs = []
-    const probe = DIALOG_PROBES[page]
-    if (probe) dialogs.push(await runDialogProbe(cdp, sessionId, probe))
+    for (const probe of DIALOG_PROBES[page] ?? []) {
+      dialogs.push(await runDialogProbe(cdp, sessionId, probe))
+    }
     pages.push({
       mounted: true,
       page,

@@ -63,6 +63,7 @@ func TestCrawlerLib_getListsSourcesWithTotal(t *testing.T) {
 			Sources []struct {
 				ID         int    `json:"id"`
 				Name       string `json:"name"`
+				NameKey    string `json:"name_key"`
 				EntryCount int    `json:"entry_count"`
 				Version    string `json:"version"`
 				NextUpdate string `json:"next_update"`
@@ -88,6 +89,54 @@ func TestCrawlerLib_getListsSourcesWithTotal(t *testing.T) {
 	}
 	if payload.Data.Sources[1].ListID != 0 {
 		t.Errorf("gptbot 无名单应 list_id=0，实际 %d", payload.Data.Sources[1].ListID)
+	}
+	// 展示名按注册名派生（不读库内 display_name）：即使测试种子写的是
+	// 「爬虫机器人 googlebot」，内置行的 name_key 仍指向内置名单名的显示键。
+	if payload.Data.Sources[0].NameKey != "default_preset.crawlerGoogle" {
+		t.Errorf("googlebot name_key=%q, want default_preset.crawlerGoogle", payload.Data.Sources[0].NameKey)
+	}
+	if payload.Data.Sources[1].NameKey != "default_preset.crawlerOpenai" {
+		t.Errorf("gptbot name_key=%q, want default_preset.crawlerOpenai", payload.Data.Sources[1].NameKey)
+	}
+}
+
+// 带外未知名源行（不经种子/导入）不是产品内容：即使 display_name 是中文，
+// 也不得被当成内置源翻译——name_key 必须为空、前端按原文渲染。
+func TestCrawlerLib_unknownSourceHasNoDisplayKey(t *testing.T) {
+	router := newCrawlerTestRouter(t)
+	seedCrawlerSource(t, 1, "googlebot", 170)
+	if _, err := db.DB.Exec(`UPDATE security_crawler_sources SET display_name='未知中文展示名' WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`INSERT INTO security_crawler_sources (id,name,display_name,url,format,update_enabled,entry_count)
+		VALUES (9,'acme_bot','某带外爬虫','https://example.com/acme.json','json',1,3)`); err != nil {
+		t.Fatal(err)
+	}
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/security/crawler-lib", nil))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", resp.Code, resp.Body.String())
+	}
+	var payload struct {
+		Data struct {
+			Sources []struct {
+				Name    string `json:"name"`
+				NameKey string `json:"name_key"`
+			} `json:"sources"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]string{}
+	for _, s := range payload.Data.Sources {
+		keys[s.Name] = s.NameKey
+	}
+	if keys["googlebot"] != "default_preset.crawlerGoogle" {
+		t.Errorf("内置行 googlebot 的展示名被库内中文污染：name_key=%q", keys["googlebot"])
+	}
+	if keys["acme_bot"] != "" {
+		t.Errorf("带外未知名 acme_bot 不得被当成内置源翻译：name_key=%q", keys["acme_bot"])
 	}
 }
 

@@ -37,6 +37,38 @@ func TestPresetPolicyKeyIdentity(t *testing.T) {
 	}
 }
 
+// 规则库内置源的展示名键按「源注册名」判身份：库内 display_name 不参与判定
+// （存量库可拖旧、带外行不得被翻译）。
+func TestLibrarySourceDisplayKeyIdentity(t *testing.T) {
+	threatWant := map[string]string{
+		"ustc":           "default_preset.sourceUstc",
+		"firehol_l1":     "default_preset.sourceFirehol",
+		"et_compromised": "default_preset.sourceEt",
+	}
+	for source, want := range threatWant {
+		if got := threatSourceDisplayKey(source); got != want {
+			t.Errorf("威胁源 %s 展示键=%q, want %q", source, got, want)
+		}
+	}
+	if got := threatSourceDisplayKey("acme_threat"); got != "" {
+		t.Errorf("未知名威胁源必须不下发显示键，得到 %q", got)
+	}
+	crawlerWant := map[string]string{
+		"googlebot":   "default_preset.crawlerGoogle",
+		"gptbot":      "default_preset.crawlerOpenai",
+		"bingbot":     "default_preset.crawlerBing",
+		"so360spider": "default_preset.crawler360",
+	}
+	for source, want := range crawlerWant {
+		if got := crawlerSourceDisplayKey(source); got != want {
+			t.Errorf("爬虫源 %s 展示键=%q, want %q", source, got, want)
+		}
+	}
+	if got := crawlerSourceDisplayKey("acme_bot"); got != "" {
+		t.Errorf("未知名爬虫源必须不下发显示键，得到 %q", got)
+	}
+}
+
 // presetNameKeyByID 把列表/绑定响应解析成 id→name_key。
 func policyNameKeysByID(t *testing.T, body []byte, path string) map[int]string {
 	t.Helper()
