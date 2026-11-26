@@ -149,9 +149,9 @@
     <template #header>
       <DialogHeader :icon="Timer" :title="t('app.settings.certJobs.logDialogTitle', { domain: currentJob?.domain || '' })" :subtitle="t('app.settings.certJobs.logDialogSubtitle')" />
     </template>
-    <div ref="logContainerRef" class="dialog-panel log-container">
+    <div ref="logContainerRef" class="log-viewer">
       <!-- 截断披露由前端渲染（后端只给 truncated 标志，内容不再混入中文提示行） -->
-      <div v-if="logTruncated" class="log-truncated">{{ t('common.app.views.logStorage.truncatedNotice') }}</div>
+      <div v-if="logTruncated" class="log-meta">{{ t('common.app.views.logStorage.truncatedNotice') }}</div>
       <pre v-if="logHtml" class="log-content" v-html="logHtml" />
       <EmptyState v-else :description="t('app.settings.certJobs.emptyLogs')" :image-size="60" />
     </div>
@@ -547,28 +547,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.log-container {
-  max-height: 520px;
-  overflow: auto;
-  background: var(--surface-code);
-  border-radius: 0;
-  padding: 12px;
-  border: 1px solid var(--surface-code-soft);
-}
-.log-content {
-  margin: 0;
-  color: var(--text-code);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  font-size: 12px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-}
-.log-truncated {
-  color: var(--warning);
-  font-size: 12px;
-  line-height: 1.6;
-  margin-bottom: 6px;
-}
+/* 日志查看器几何/色彩/等宽字体收敛 main.css（DS-LG 单源）：容器 .log-viewer、
+   正文 .log-content、截断提示 .log-meta；本页不再持有日志面板样式。 */
 
 .cell-text {
   line-height: 1;

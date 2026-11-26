@@ -275,9 +275,9 @@ test('任务日志弹框：自动刷新开关关=停轮询、开=重启并立即
 
 test('截断提示由前端按 truncated 渲染：任务日志与证书任务日志弹框共用同一键', () => {
   assert.match(taskMonitor, /logsTruncated\.value = res\.data\.truncated === true/)
-  assert.match(code('src/views/settings/TaskMonitor.vue'), /<div v-if="logsTruncated" class="tm-log-truncated">\{\{ t\('common\.app\.views\.logStorage\.truncatedNotice'\) \}\}<\/div>/)
+  assert.match(code('src/views/settings/TaskMonitor.vue'), /<div v-if="logsTruncated" class="log-meta">\{\{ t\('common\.app\.views\.logStorage\.truncatedNotice'\) \}\}<\/div>/)
   const certJobs = code('src/views/settings/CertJobs.vue')
-  assert.match(certJobs, /<div v-if="logTruncated" class="log-truncated">\{\{ t\('common\.app\.views\.logStorage\.truncatedNotice'\) \}\}<\/div>/)
+  assert.match(certJobs, /<div v-if="logTruncated" class="log-meta">\{\{ t\('common\.app\.views\.logStorage\.truncatedNotice'\) \}\}<\/div>/)
   assert.match(code('src/views/settings/CertJobs.vue'), /logTruncated\.value = res\.data\?\.truncated === true/)
   // 后端两个 handler 不再把提示行写进内容（Go 行为钉见 handlers 包）。
   for (const file of ['internal/handlers/taskmonitor.go', 'internal/handlers/certjobs.go']) {

@@ -20,7 +20,7 @@
     </el-steps>
     <div v-if="step === 0" class="mfa-step-column">
       <div v-if="!qrError" class="mfa-qr-frame">
-        <canvas ref="qrCanvas" width="220" height="220" />
+        <canvas ref="qrCanvas" width="220" height="220" role="img" :aria-label="t('common.app.views.mfa.scanWithApp')" />
       </div>
       <div v-else class="info-note-bar" role="status">
         <span class="info-note-desc">{{ t('common.app.views.mfa.qrFailedTitle') }}</span>

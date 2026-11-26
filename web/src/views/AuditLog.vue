@@ -37,17 +37,17 @@
           :default-time="[new Date(2000, 0, 1, 0, 0, 0), new Date(2000, 0, 1, 23, 59, 59)]"
           class="audit-filter-date-range"
         />
-        <el-select v-model="filters.username" :placeholder="optionsIncomplete ? t('common.app.views.audit.operatorOptionsFailed') : t('common.app.views.audit.operator')" clearable filterable style="width: 160px">
+        <el-select v-model="filters.username" :placeholder="optionsIncomplete ? t('common.app.views.audit.operatorOptionsFailed') : t('common.app.views.audit.operator')" clearable filterable style="width: var(--filter-w)">
           <el-option v-for="o in usernameOptions" :key="o" :label="o" :value="o" />
         </el-select>
-        <el-select v-model="filters.action" :placeholder="optionsIncomplete ? t('common.app.views.audit.actionOptionsFailed') : t('common.app.views.audit.action')" clearable filterable style="width: 160px">
+        <el-select v-model="filters.action" :placeholder="optionsIncomplete ? t('common.app.views.audit.actionOptionsFailed') : t('common.app.views.audit.action')" clearable filterable style="width: var(--filter-w)">
           <el-option v-for="o in actionOptions" :key="o" :label="auditActionLabel(o)" :value="o" />
         </el-select>
-        <el-select v-model="filters.resource" :placeholder="optionsIncomplete ? t('common.app.views.audit.resourceOptionsFailed') : t('common.app.views.audit.resource')" clearable filterable allow-create style="width: 160px">
+        <el-select v-model="filters.resource" :placeholder="optionsIncomplete ? t('common.app.views.audit.resourceOptionsFailed') : t('common.app.views.audit.resource')" clearable filterable allow-create style="width: var(--filter-w)">
           <el-option v-for="o in resourceOptions" :key="o" :label="auditResourceLabel(o)" :value="o" />
         </el-select>
-        <el-input v-model="filters.ip" placeholder="IP" clearable style="width: 160px" @keyup.enter="applyFilters" />
-        <el-input v-model="filters.keyword" :placeholder="t('common.app.views.audit.keywordPlaceholder')" clearable style="width: 160px" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.ip" placeholder="IP" clearable style="width: var(--filter-w)" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.keyword" :placeholder="t('common.app.views.audit.keywordPlaceholder')" clearable style="width: var(--filter-w)" @keyup.enter="applyFilters" />
         <!-- 检索降级披露（方案 C 第 2/3 步）：键化行按段键名与参数原文命中，
              历史行按 detail 原文命中——两类行都能被搜到，但历史行不参与键渲染。 -->
         <el-text type="info" size="small" class="keyword-hint">{{ t('common.app.views.audit.keywordHistoricalHint') }}</el-text>
@@ -66,7 +66,7 @@
         <template #empty>
           <EmptyState :description="deepPageExceeded ? t('common.app.views.audit.deepPageExceeded', { limit: AUDIT_LOG_DEEP_PAGE_LIMIT }) : (loadError ? t('common.app.views.audit.listLoadFailed') : t('common.app.views.audit.emptyLogs'))" :image-size="60" />
         </template>
-        <el-table-column prop="created_at" :label="t('common.app.views.audit.colTime')" width="190" :formatter="(row: AuditLogEntry) => formatDate(row.created_at)" />
+        <el-table-column prop="created_at" :label="t('common.app.views.audit.colTime')" width="190" sortable :sort-orders="['descending', 'ascending']" :formatter="(row: AuditLogEntry) => formatDate(row.created_at)" />
         <el-table-column :label="t('common.app.views.audit.operator')" width="200">
           <template #default="{ row }">
             <el-tooltip :show-after="200" v-if="row.display_name && row.display_name !== row.username" :content="t('common.app.views.audit.operatorWithUsername', { name: row.display_name, username: row.username })" placement="top">
@@ -295,16 +295,15 @@ onMounted(() => {
 .operator-email { font-size: 11.5px; color: var(--el-text-color-secondary); }
 
 .keyword-hint { white-space: nowrap; }
-.filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; align-items: center; }
+/* .filter-bar / .filter-actions 已收敛 main.css（DS-FT 单源，组件禁写 flex/gap）。 */
 /* .polling-error-alert 已收敛 main.css（三处 scoped 逐字重复删除） */
-.filter-actions { display: flex; gap: 0; margin-left: 8px; }
-.filter-actions .el-button + .el-button { margin-left: 8px; }
 
 /* 日期范围选择器宽度：类名落在子组件根元素上，scoped 的 data-v 会随
-   inheritAttrs 一并落到根节点，故仍用 :global 以免依赖该细节。 */
+   inheritAttrs 一并落到根节点，故仍用 :global 以免依赖该细节。
+   类名保持按页前缀（两页同名非 scoped 全局块会互相覆盖），宽度取 DS-FT 令牌。 */
 :global(.audit-filter-date-range.el-date-editor) {
-  --el-date-editor-width: 360px;
-  width: 360px;
+  --el-date-editor-width: var(--filter-datetime-w);
+  width: var(--filter-datetime-w);
   flex: 0 0 auto;
 }
 

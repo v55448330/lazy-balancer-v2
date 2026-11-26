@@ -2282,9 +2282,9 @@ onUnmounted(() => {
 .regex-test-result.regex-match { color: var(--success); }
 .regex-test-result.regex-nomatch { color: var(--danger); }
 .regex-test-result.regex-invalid { color: var(--warning); }
-/* 工具栏：搜索框与操作按钮同行——显式垂直居中（默认 stretch 会把按钮拉高/错位） */
-.table-toolbar { display: flex; justify-content: flex-end; align-items: center; margin-bottom: 16px; }
-.search-input { width: 280px; }
+/* 工具栏：搜索框与操作按钮同行——对齐/间距由 main.css .table-toolbar（DS-FT 单源）
+   提供，本页只声明搜索框宽度档。 */
+.search-input { width: var(--form-control-w-mid); }
 .ip-list-toolbar { gap: 12px; }
 .entries-block { width: 100%; }
 .entries-toolbar { display: flex; align-items: center; margin-top: 8px; }

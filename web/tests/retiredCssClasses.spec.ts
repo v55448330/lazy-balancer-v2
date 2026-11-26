@@ -36,12 +36,14 @@ test('SecurityPolicies 成功色排位变体零残留（rule-binding-landing--tr
   assert.match(page, /\.rule-binding-landing \{/)
 })
 
-test('main.css 圆角重置组无 tm-detail-desc 退役片段（tm-log-container 仍在组内）', () => {
+test('main.css 圆角重置组无 tm-detail-desc 退役片段（log-viewer 仍在组内）', () => {
   const css = code('src/styles/main.css')
   // 单数片段已退役（TaskMonitor 实际类名为复数 tm-detail-descs，自有 scoped 样式）。
   assert.doesNotMatch(css, /tm-detail-desc/)
-  // 同组成员正向钉：删退役片段不得破坏 :is() 选择器组。
-  assert.match(css, /\.tm-log-container/)
+  // 日志查看器类名已收敛（DS-LG）：旧的三处别名退役，仅 .log-viewer 留在组内。
+  assert.doesNotMatch(css, /\.tm-log-container/)
+  assert.doesNotMatch(css, /\.rule-log-viewer/)
+  assert.match(css, /\.log-viewer/)
 })
 
 test('CaddyGlobalSettings 行内提示归一：tip-wrap / form-tip-* 全量退场，改走 FormNote', () => {

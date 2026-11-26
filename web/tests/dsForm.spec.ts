@@ -29,6 +29,8 @@ const widthTierViolations = (text: string): string[] => {
       const value = m[1].trim()
       if (['160px', '320px', '100%'].includes(value)) continue
       if (/^var\(--form-control-w-(short|mid)\)$/.test(value)) continue
+      // 筛选工具栏统一宽（DS-FT：值 = 160，与短档同值）——令牌消费不算越档。
+      if (value === 'var(--filter-w)') continue
       bad.push(`width: ${value}`)
     }
   }
@@ -39,6 +41,7 @@ test('DS-IN-2：控件内联宽度只允许 160 / 320 / 满宽（或等值令牌
   assert.deepEqual(widthTierViolations('<el-input style="width: 120px" />'), ['width: 120px'])
   assert.deepEqual(widthTierViolations('<el-select style="width: 320px;" />'), [])
   assert.deepEqual(widthTierViolations('<el-input style="width: 100%" />'), [])
+  assert.deepEqual(widthTierViolations('<el-input style="width: var(--filter-w)" />'), [])
   const bad = VUE.flatMap((f) => widthTierViolations(code(f)).map((v) => `${f}: ${v}`))
   assert.deepEqual(bad, [], `输入宽度只有短 160 / 中 320 / 满宽三档：\n${bad.join('\n')}`)
 })

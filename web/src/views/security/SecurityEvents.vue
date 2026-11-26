@@ -141,7 +141,7 @@
       <div v-if="ingestionWarning" class="info-note-bar autoban-warn-bar">
         <span class="info-note-desc">{{ ingestionWarning }}</span>
       </div>
-      <div class="table-toolbar">
+      <div class="filter-bar">
         <el-date-picker
           v-model="filters.timeRange"
           name="event-time-range"
@@ -154,7 +154,7 @@
           :default-time="[new Date(2000, 0, 1, 0, 0, 0), new Date(2000, 0, 1, 23, 59, 59)]"
           class="events-filter-date-range"
         />
-        <el-select v-model="filters.action" :placeholder="t('app.security.events.filterAction')" clearable style="width: 160px">
+        <el-select v-model="filters.action" :placeholder="t('app.security.events.filterAction')" clearable style="width: var(--filter-w)">
           <el-option :label="t('app.security.events.actionBlocked')" value="blocked" />
           <el-option :label="t('app.security.events.actionLogged')" value="logged" />
           <el-option :label="t('app.security.events.actionTrust')" value="trust" />
@@ -162,13 +162,13 @@
         </el-select>
         <!-- 协议类型筛选：TCP（L4 断连事件）/HTTP（waf 口径，含带外 NULL 归并）；
              值原样透传 event_type 查询参数（后端精确匹配） -->
-        <el-select v-model="filters.event_type" :placeholder="t('app.security.events.filterType')" clearable style="width: 160px">
+        <el-select v-model="filters.event_type" :placeholder="t('app.security.events.filterType')" clearable style="width: var(--filter-w)">
           <el-option label="TCP" value="tcp" />
           <el-option label="HTTP" value="waf" />
         </el-select>
         <!-- （用户需求）：规则 ID 筛选替换为三列（负载规则/触发规则/策略）
              服务端筛选（rule_name/rule_triggered/policy_name LIKE）。 -->
-        <el-input v-model="filters.rule_name" :placeholder="t('app.security.events.rulePlaceholder')" clearable style="width: 160px" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.rule_name" :placeholder="t('app.security.events.rulePlaceholder')" clearable style="width: var(--filter-w)" @keyup.enter="applyFilters" />
         <!-- 触发规则筛选：多选 + 头部全选（勾的就是看的，统一正向心智）。
              全选（九类全中且无自定义 tag）或空选 = 不过滤，不发送参数；子集或含
              自定义 tag 时全部选中值英文逗号连接发送 rule_triggered（后端逐段按
@@ -184,7 +184,7 @@
           collapse-tags-tooltip
           :max-collapse-tags="1"
           :placeholder="t('app.security.events.triggeredPlaceholder')"
-          style="width: 160px"
+          style="width: var(--filter-w)"
           popper-class="triggered-filter-popper"
 >
           <template #header>
@@ -209,9 +209,9 @@
                TRIGGERED_CATEGORIES 同名同序。 -->
           <el-option :label="t('app.security.events.stageHuman')" value="CC 防护" :title="t('app.security.events.ccProtectionHint')" />
         </el-select>
-        <el-input v-model="filters.policy_name" :placeholder="t('app.security.events.policyPlaceholder')" clearable style="width: 160px" @keyup.enter="applyFilters" />
-        <el-input v-model="filters.ip" :placeholder="t('app.security.events.ipPlaceholder')" clearable style="width: 160px" @keyup.enter="applyFilters" />
-        <el-input v-model="filters.uri" placeholder="URI" clearable style="width: 160px" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.policy_name" :placeholder="t('app.security.events.policyPlaceholder')" clearable style="width: var(--filter-w)" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.ip" :placeholder="t('app.security.events.ipPlaceholder')" clearable style="width: var(--filter-w)" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.uri" placeholder="URI" clearable style="width: var(--filter-w)" @keyup.enter="applyFilters" />
         <div class="filter-actions">
           <el-button size="default" type="primary" @click="applyFilters">{{ t('app.security.events.apply') }}</el-button>
           <el-button size="default" @click="resetFilters">{{ t('app.security.events.reset') }}</el-button>
@@ -1539,13 +1539,8 @@ const refreshPage = (): void => {
 .autoban-score-confirmed { display: block; font-size: 11px; color: var(--danger); font-weight: 600; }
 .autoban-score-suspicion { display: block; font-size: 11px; color: var(--warning); }
 
-/* 工具行单行排布（1280px 视口全控件 + 筛选/重置一行放下）：nowrap 禁止换行，
-   各控件定宽不收缩，极端窄视口降级为横向滚动而非把按钮顶到第二行 */
-.table-toolbar { display: flex; flex-wrap: nowrap; gap: 8px; justify-content: flex-start; margin-bottom: 16px; align-items: center; overflow-x: auto; }
-.table-toolbar > * { flex: 0 0 auto; }
-.filter-actions { display: flex; gap: 0; }
-.filter-actions .el-button { padding-left: 12px; padding-right: 12px; }
-.filter-actions .el-button + .el-button { margin-left: 8px; }
+/* .table-toolbar/.filter-bar/.filter-actions 已收敛 main.css（DS-FT 单源）。
+   本页筛选行改用 .filter-bar：可换行（原先 nowrap+横向滚动在窄视口藏掉按钮）。 */
 .cell-tip { cursor: help; border-bottom: 1px dashed var(--text-muted); }
 /* TCP 协议徽标与规则名链接的间距（cell inline-flex 全局基线上） */
 .event-proto-tag { margin-right: 6px; }
@@ -1578,8 +1573,8 @@ const refreshPage = (): void => {
 
 <style>
 .events-filter-date-range.el-date-editor {
-  --el-date-editor-width: 320px;
-  width: 320px;
+  --el-date-editor-width: var(--filter-datetime-w);
+  width: var(--filter-datetime-w);
   flex: 0 0 auto;
 }
 

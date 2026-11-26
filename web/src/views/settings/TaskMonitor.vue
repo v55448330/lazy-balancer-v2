@@ -91,9 +91,9 @@
           <!-- 正文空态改按聚合存活计数判定（原只看首页存活行——
                首页均为终态而聚合计数非空时会谎报「空闲」）。 -->
           <template v-else-if="certQueueHasLive(certQueue)">
-            <span v-for="j in certQueue.jobs.slice(0, CERT_QUEUE_VISIBLE_JOBS)" :key="j.id" class="tm-cq-domain-chip">
-              {{ j.domain }}<i :class="'tm-cq-dot tm-cq-dot--' + j.status" />
-            </span>
+            <StatusTag v-for="j in certQueue.jobs.slice(0, CERT_QUEUE_VISIBLE_JOBS)" :key="j.id" tone="info" class="tm-cq-domain-chip">
+              {{ j.domain }}<i :class="'tm-cq-dot tm-cq-dot--' + j.status" aria-hidden="true" />
+            </StatusTag>
             <span v-if="certQueueMoreCount(certQueue) > 0" class="tm-cq-more">+{{ certQueueMoreCount(certQueue) }}</span>
           </template>
           <span v-else class="tm-cq-idle">{{ t('app.settings.taskMonitor.certQueue.idleHint') }}</span>
@@ -193,19 +193,19 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.taskMonitor.col.execTime')" width="180">
+        <el-table-column :label="t('app.settings.taskMonitor.col.execTime')" width="180" sortable :sort-orders="['descending', 'ascending']" :sort-by="(row: TaskInfo) => row.last_run?.started_at || ''">
           <template #default="{ row }">
             <el-tooltip :disabled="!row.last_run" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <template #content>
                 <div class="tm-tip-title">{{ t('app.settings.taskMonitor.detail.lastRun') }}</div>
-                <div>{{ fmtTime(row.last_run?.started_at) || '—' }}<template v-if="row.last_run?.duration_ms > 0">{{ t('app.settings.taskMonitor.durationNote', { time: fmtDuration(row.last_run.duration_ms) }) }}</template></div>
+                <div>{{ fmtTime(row.last_run?.started_at) || '—' }}<template v-if="(row.last_run?.duration_ms ?? 0) > 0">{{ t('app.settings.taskMonitor.durationNote', { time: fmtDuration(row.last_run?.duration_ms ?? 0) }) }}</template></div>
                 <div class="tm-tip-sep"></div>
                 <div class="tm-tip-title">{{ t('app.settings.taskMonitor.detail.finishedAt') }}</div>
                 <div>{{ row.status === 'running' ? t('app.settings.taskMonitor.status.inProgress') : fmtTime(row.last_run?.finished_at) || '—' }}</div>
               </template>
               <!-- 执行时间列=最近执行时刻（全类型统一，含常驻——其执行记录=boot 行）；
                    不再显示「常驻 · 启动于」文案（2026-10-03 用户裁定） -->
-              <span v-if="row.last_run?.started_at">{{ fmtTime(row.last_run.started_at) }}</span>
+              <span v-if="row.last_run?.started_at">{{ fmtTime(row.last_run?.started_at) }}</span>
               <span v-else class="tm-dim">—</span>
             </el-tooltip>
           </template>
@@ -348,14 +348,14 @@
       </template>
       <!-- 日志存储统计栏：task:<id> 逐任务真实文件（含 cert-job 动态行）；后端未含该键时组件自隐。
            显示名由本页拼（任务族显示名 + 词条后缀）——后端 name 是中文母本，不能直出。 -->
-      <div class="tm-log-stats">
+      <div class="log-toolbar">
         <LogStorageBar :log-key="logsTaskStorageKey" :label="logsStorageLabel" style="margin-right: auto" />
       </div>
-      <div ref="logContainerRef" class="dialog-panel tm-log-container">
+      <div ref="logContainerRef" class="log-viewer">
         <!-- 截断披露：提示行由前端渲染（zh/en），后端只给 truncated 标志——内容
              本身不再混入中文提示行（英文界面/机器消费方不再见到中文母本）。 -->
-        <div v-if="logsTruncated" class="tm-log-truncated">{{ t('common.app.views.logStorage.truncatedNotice') }}</div>
-        <pre v-if="logsText" class="tm-log-content">{{ logsText }}</pre>
+        <div v-if="logsTruncated" class="log-meta">{{ t('common.app.views.logStorage.truncatedNotice') }}</div>
+        <pre v-if="logsText">{{ logsText }}</pre>
         <EmptyState v-else :description="t('app.settings.taskMonitor.log.empty')" :image-size="60" />
       </div>
       <template #footer>
@@ -1151,7 +1151,8 @@ const fmtDuration = (ms?: number) => {
 .tm-cq-chip b { font-weight: 700; color: var(--text-primary); margin-left: 2px; }
 .tm-c-run { color: var(--primary) !important; } .tm-c-wait { color: var(--cyan) !important; }
 .tm-cq-banner-live { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
-.tm-cq-domain-chip { font-size: 12px; color: var(--text-regular); background: var(--surface-hover); border-radius: 0; padding: 4px 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+/* 域名 chip 用 StatusTag（DS-TG-9：语义标签只经 StatusTag），此处只留点标记间距 */
+.tm-cq-domain-chip .tm-cq-dot { margin-left: 6px; }
 .tm-cq-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
 .tm-cq-dot--queued, .tm-cq-dot--pending { background: var(--warning); }
 .tm-cq-dot--waiting_ca { background: var(--cyan); }
@@ -1197,12 +1198,9 @@ const fmtDuration = (ms?: number) => {
 .tm-inline-flex { display: inline-flex; align-items: center; gap: 2px; }
 .tm-detail-msg { font-size: 12.5px; color: var(--el-text-color-secondary); }
 
-/* 日志 */
-.tm-log-stats { display: flex; align-items: center; margin-bottom: 12px; }
+/* 日志：容器/工具条/提示行几何与色彩全部收敛 main.css（DS-LG 单源）；
+   本页只保留 footer 内的开关/提示语义类。 */
 .tm-log-auto-refresh { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); margin-right: 12px; }
 .tm-log-refresh-hint { font-size: 12px; color: var(--text-muted); }
-.tm-log-truncated { color: var(--warning); font-size: 12px; line-height: 1.6; margin-bottom: 6px; }
-.tm-log-container { max-height: 60vh; overflow: auto; background: var(--surface-code); border-radius: 0; padding: 12px; border: 1px solid var(--surface-code-soft); }
-.tm-log-content { margin: 0; color: var(--text-code); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
 </style>
 

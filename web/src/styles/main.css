@@ -157,6 +157,20 @@
   --tooltip-max-w: 360px;
   --tooltip-delay: 200ms;
 
+  /* ── 筛选工具栏 / 日志查看器 / 详情 KV（§27.11–§27.15） ──────── */
+  /* 筛选控件内联宽只 160（禁 86/90/100/120/130/150/240 等历史档）； */
+  /* 日期区间 date=320、datetime（秒级）=360——两档由输入精度决定，不再逐页自定。 */
+  --filter-w: 160px;
+  --filter-date-w: 320px;
+  --filter-datetime-w: 360px;
+  /* 日志查看器：高度 55vh 三面（min/max 夹紧），字号单一 13（与正文档一致）。 */
+  --log-h: 55vh;
+  --log-h-min: 320px;
+  --log-h-max: 700px;
+  --log-font: 13px;
+  /* 详情 KV 标签列宽：与表单标签档一（--form-label-w-1）同值，长文案整词换行。 */
+  --kv-label-w: 112px;
+
   /* ── Element Plus 映射（EP 向品牌色对齐；light-N/dark-2 由公式生成，
    *    守卫 tests/dsTokens.spec.ts 重算比对，禁止手改单值） ────────── */
   --el-color-primary: var(--primary);
@@ -978,7 +992,6 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   .history-card,
   .strategy-card,
   .stats-card,
-  .rule-log-viewer,
   .mcp-guide-pre,
   .mcp-schema-pre,
   .created-key-box,
@@ -1000,9 +1013,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   .token-box,
   .service-control-card,
   .oidc-step,
-  .reg-info,
-  .log-container,
-  .tm-log-container
+  .reg-info
 ) {
   border-radius: 0;
 }
@@ -1016,6 +1027,76 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 }
 .el-dialog .dialog-panel + .dialog-panel { margin-top: 12px; }
 .el-dialog .dialog-panel--flush { padding: 0; overflow: hidden; }
+
+/* ===== 筛选工具栏 / 日志查看器（DESIGN_SPEC §27.11，DS-FT / DS-LG 单源）=====
+ * 组件内禁止再写这两类容器的 flex/间距/高度/底色/等宽字体——页面侧只留语义修饰
+ * （如 .keyword-hint）。违规由 tests/dsPatterns.spec.ts 拦截。
+ * .filter-bar    = 筛选行（控件左起、可换行、控件定宽）
+ * .table-toolbar = 卡片动作/工具行（右对齐；搜索框 + 动作按钮）
+ * .log-toolbar   = 日志弹框工具条（开关左、刷新右，恒在两个页签之外） */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+.filter-bar > * { flex: 0 0 auto; }
+.filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+}
+/* EP 按钮间距由容器 gap 提供，避免 8px gap + 12px margin 叠成 20px */
+.filter-actions .el-button + .el-button { margin-left: 0; }
+.table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+/* 日志查看器：几何/色彩/等宽字体全部单源；截断等提示行走 .log-meta */
+.log-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.log-viewer {
+  height: var(--log-h);
+  min-height: var(--log-h-min);
+  max-height: var(--log-h-max);
+  overflow: auto;
+  padding: 12px;
+  background: var(--surface-code);
+  color: var(--text-code);
+  border: 1px solid var(--surface-code-soft);
+  border-radius: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--log-font);
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.log-viewer :is(pre, .log-content) {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  white-space: inherit;
+  word-break: break-all;
+}
+.log-meta {
+  color: var(--warning);
+  font-size: var(--fs-note);
+  line-height: 1.6;
+  margin-bottom: 6px;
+}
+
 
 .el-dialog .el-button,
 .el-popover .el-button,

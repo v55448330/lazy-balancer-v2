@@ -304,7 +304,7 @@
         <el-text v-if="appLogError" type="danger" size="small">{{ t('app.settings.basic.appLog.loadFail') }}</el-text>
         <el-button size="small" :loading="appLogLoading" @click="fetchAppLogs">{{ t('app.settings.basic.actions.refresh') }}</el-button>
       </div>
-      <div ref="appLogContainer" class="dialog-panel log-viewer"><pre>{{ appLogContent || appLogEmptyText }}</pre></div>
+      <div ref="appLogContainer" class="log-viewer"><pre>{{ appLogContent || appLogEmptyText }}</pre></div>
       <template #footer>
         <div style="display: flex; align-items: center;">
           <LogStorageBar log-key="runtime" style="margin-right: auto" />
@@ -344,6 +344,7 @@
               <button
                 v-for="sec in BACKUP_SECTIONS" :key="sec.key"
                 type="button" class="section-chip"
+                :aria-pressed="importSections.includes(sec.key)"
                 :class="{ 'is-active': importSections.includes(sec.key), 'is-disabled': !importSelectableSections.includes(sec.key) }"
                 @click="toggleImportSection(sec.key)"
               >{{ sec.label }}</button>
@@ -402,7 +403,7 @@
       <div class="section-chips">
         <button
           v-for="sec in BACKUP_SECTIONS" :key="sec.key"
-          type="button" class="section-chip" :class="{ 'is-active': exportSections.includes(sec.key) }"
+          type="button" class="section-chip" :aria-pressed="exportSections.includes(sec.key)" :class="{ 'is-active': exportSections.includes(sec.key) }"
           @click="toggleExportSection(sec.key)"
         >{{ sec.label }}</button>
       </div>
@@ -2244,9 +2245,7 @@ const handleSave = async () => {
 .backup-actions { display: flex; align-items: center; gap: 8px; }
 .import-input { display: none; }
 .backup-tip { display: block; margin-top: 8px; line-height: 1.5; }
-.log-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.log-viewer { height: 55vh; min-height: 320px; overflow: auto; padding: 12px; background: var(--surface-code); border-radius: 0; }
-.log-viewer pre { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; line-height: 1.7; color: var(--text-code); white-space: pre-wrap; word-break: break-all; }
+/* .log-toolbar / .log-viewer 已收敛 main.css（DS-LG 单源）。 */
 .import-picker { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .import-filename { font-size: 13px; color: var(--el-text-color-primary); }
 .import-validating { padding: 24px 0; text-align: center; color: var(--el-text-color-secondary); font-size: 13px; }

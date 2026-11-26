@@ -26,10 +26,11 @@ test('定时更新卡片：两输入框严格同高 28px（原生容器锚定 + 
 })
 
 test('IP 地址列表 tab：工具栏 flex 垂直居中（搜索框与新建按钮对齐）', () => {
-  const page = code('src/views/security/SecurityRules.vue')
-  const toolbar = cssDeclarations(page, '.table-toolbar')
+  // 工具栏几何已收敛 main.css（DS-FT 单源），页面不再各自声明。
+  const toolbar = cssDeclarations(code('src/styles/main.css'), '.table-toolbar')
   assert.equal(toolbar.get('align-items'), 'center', '工具栏必须显式垂直居中（默认 stretch 会把按钮拉高错位）')
   assert.equal(toolbar.get('display'), 'flex')
+  const page = code('src/views/security/SecurityRules.vue')
   // 该工具栏确实是 IP 列表 tab 的容器（共用类不得被改名前误伤）
   const ipTab = section(page, 'name="ip-lists"', '</el-tab-pane>')
   assert.match(ipTab, /class="table-toolbar ip-list-toolbar"/)

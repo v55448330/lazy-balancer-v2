@@ -947,10 +947,12 @@ const retryCertInfo = (): void => {
 .flow-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .flow-panel-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .flow-panel-stats { font-size: 12px; color: var(--el-color-primary-dark-2); margin-bottom: 8px; }
-.flow-kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 24px; }
-.flow-kv { display: flex; align-items: baseline; gap: 12px; font-size: 13px; line-height: 1.8; min-width: 0; }
+.flow-kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-8) var(--sp-24); }
+.flow-kv { display: flex; align-items: baseline; gap: var(--sp-12); font-size: var(--fs-body); line-height: 1.8; min-width: 0; }
 .flow-kv--wide { grid-column: 1 / -1; }
-.flow-kv-label { color: var(--text-secondary); flex: 0 0 72px; }
+/* 标签列定宽（DS-NT-10）：所有行标签起点对齐、值列起点对齐；长文案整词换行，
+   不再随标签长短左右漂移（英文长标签曾在 72px 档折成两行且与短标签错位）。 */
+.flow-kv-label { color: var(--text-secondary); flex: 0 0 var(--kv-label-w); word-break: keep-all; overflow-wrap: break-word; }
 .flow-kv-value { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; }
 .flow-kv-value.is-expired { color: var(--el-color-danger); }
 .flow-kv-value.is-danger { color: var(--el-color-danger); }

@@ -1259,7 +1259,7 @@
       </div>
       <el-tabs v-model="ruleLogTab" @tab-change="onRuleLogTabChange">
         <el-tab-pane :label="t('common.app.rules.common.log')" name="log">
-          <div ref="ruleLogContainerRef" class="dialog-panel rule-log-viewer" v-html="ruleLogHtml" />
+          <div ref="ruleLogContainerRef" class="log-viewer" v-html="ruleLogHtml" />
         </el-tab-pane>
         <el-tab-pane :label="t('common.app.rules.common.stats')" name="stats">
           <div v-if="ruleLogStatsLoading || (!ruleLogStats && !ruleLogStatsError)" class="stats-state" aria-live="polite">
@@ -4464,11 +4464,11 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.table-toolbar { display: flex; justify-content: flex-end; margin-bottom: 16px; }
+/* .table-toolbar 已收敛 main.css（DS-FT 单源：右对齐工具行）。 */
 /* 表格密度（列宽重排 2026-09-21）：.cell 水平内边距 12→8px，12 列合计省 96px——
    总最小宽收敛进典型容器宽（消除横向滚动条）的前提项 */
 .rules-table :deep(.el-table .cell) { padding: 0 6px; }
-.search-input { width: 300px; }
+.search-input { width: var(--form-control-w-mid); }
 /* .rules-pagination 已收敛 styles/main.css（四处逐字重复单源化） */
 /* .polling-error-alert 已收敛 main.css（三处 scoped 逐字重复删除） */
 /* .polling-error-title/.polling-error-meta 已收敛 main.css*/
@@ -4932,29 +4932,8 @@ onUnmounted(() => {
 }
 .stats-card { min-width: 0; }
 .stats-count { color: var(--el-color-primary); font-weight: 600; }
-.rule-log-viewer {
-  height: 55vh;
-  min-height: 300px;
-  max-height: 650px;
-  overflow: auto;
-  padding: 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  font-size: 13px;
-  line-height: 1.7;
-  background: var(--surface-code);
-  color: var(--text-code);
-  border: 1px solid var(--surface-code-soft);
-  border-radius: 0;
-  white-space: pre-wrap;
-}
-
-.log-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
+/* 日志查看器几何/色彩/等宽字体收敛 main.css（DS-LG 单源）：容器 .log-viewer、
+   工具条 .log-toolbar；本页不再持有日志面板样式。 */
 .config-empty {
   padding: 20px 0;
 }

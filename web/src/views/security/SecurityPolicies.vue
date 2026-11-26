@@ -4084,7 +4084,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.table-toolbar { display: flex; gap: 12px; justify-content: flex-end; margin-bottom: 16px; }
+/* .table-toolbar 已收敛 main.css（DS-FT 单源：右对齐工具行）。 */
 /* .rules-pagination 已收敛 styles/main.css（四处逐字重复单源化） */
 
 .mode-radio-group :deep(.el-radio__label) { white-space: nowrap; }

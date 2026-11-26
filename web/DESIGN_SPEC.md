@@ -536,7 +536,7 @@
 间距尺（DS-SP-1）：`padding/margin/gap` 只允许 `{0,1,2,4,6,8,12,16,20,24,32}px`（1px=描边）与 `auto/100%`；负间距 0。
 字号 9 档、行高 4 档、圆角/阴影/层级沿用 B0 值。
 
-### 27.3 家族条款总表（97 条；✅=已落地并有守卫，⌛=B4/B5 待做）
+### 27.3 家族条款总表（97 条既有 + 27.10 并入 92 条；✅=已落地并有守卫，⌛=待做）
 
 | 家族 | 条款 | 关键取值 | 状态 |
 |---|---|---|---|
@@ -550,6 +550,20 @@
 | 状态 DS-ST 8 | 焦点环全局单源；禁 JS hover；transition 150ms | ✅ ST-2/4/8；ST-6 待 B4 |
 | 间距 DS-SP 6 | 令牌尺；负间距 0；gutter 16 | ✅ SP-1/5（白名单外 0） |
 | 交互件 DS-WD 12 | 分页只 TablePager；Switch 20；Tabs/Steps/CodeEditor 尺寸 | ✅ B5 |
+| 外壳 DS-SH 8 | 侧栏 220/64、菜单 44、折叠无障碍、浮层 1901/1900 | ✅ 冻结钉（27.11） |
+| 认证 DS-AU 8 | 卡 400、large 白名单、错误单通道、QR 220 | ✅ 冻结钉（27.12） |
+| 大屏 DS-TS 10 | `--ts-*` 域隔离、KPI 32/11、aria-pressed、减少动效 | ✅ 令牌 + 例外（27.13） |
+| 日志 DS-LG 10 | `.log-viewer` 55vh/320/700、13px、工具条在页签外 | ✅ **本批落地**（27.14） |
+| 流程 DS-FL 8 | 节点/连线语义、单展开、90ms、reduced-motion | ✅ 冻结钉（27.15） |
+| 行编辑 DS-RE 7 | 弹框内 1 层分组卡、行操作 aria、行级错误 | ✅ 冻结钉（27.16） |
+| 导入 DS-IM 8 | 文件选择、分类 chip aria-pressed、确认四门 | ✅ 本批补 aria（27.17） |
+| 筛选 DS-FT 8 | `.filter-bar`/`.table-toolbar` 单源、宽 160、日期 320/360 | ✅ **本批落地**（27.18） |
+| 实时 DS-LV 7 | 5/15/30/60s、可见性停表、暂停保留内容 | ✅ 冻结钉（27.19） |
+| 输入扩展 DS-IN 11–15 | 级联/自动完成 320 或满宽、日期精度两档、搜索 320 | ✅ 本批令牌化（27.20） |
+| 向导 DS-WD 13–15 | 步骤跳转门、三态、退出确认 | ✅ 冻结钉（27.21） |
+| 详情 DS-NT 10–12 | KV 标签 112、gap 8×24、禁与 descriptions 并用 | ✅ 本批落地（27.22） |
+| 排序 DS-TB 15–17 | 只时间/数值列、三处白名单、禁 default-sort | ✅ **本批落地**（27.23） |
+| chip DS-TG 9–12 | StatusTag 收敛 + 12 类白名单锁定 | ✅ 本批落地（27.24） |
 
 ### 27.4 表格（DS-TB，B2 已落地）
 
@@ -621,6 +635,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `tests/dsColor.spec.ts` / `dsTag.spec.ts` | 颜色/标签 | COL-1~3、TG-1~4/8；威胁域两侧对表 | **B4 新增** |
 | `tests/dsChart.spec.ts` / `dsWidgets.spec.ts` | 图表/交互件 | CH-1/2/3/4/8/9/10/12；WD-1/2/3/4/7/9/10/11 | **B5 新增** |
 | `tests/dsSemantics.spec.ts` | 语义/基线行为 | statusTone 全函数、chartBase 三档基线、feedback 三类参数、threatAlpha | **B4/B5 新增** |
+| `tests/dsPatterns.spec.ts` | G/S 并入条款 | DS-FT/LG/TB/NT/TG/SH/AU/TS/IM 共 11 组断言（每组含 R-1 自检） | **27.10 新增** |
 | `dsNote / dsResponsive` | 注释/响应式 | — | ⌛（不属于 B4/B5） |
 
 ### 27.8 B2/B3 验收数字（落地前 → 落地后）
@@ -677,3 +692,297 @@ npm run typecheck:test
 npm run build            # 含覆盖率阈值 + vite build
 npm run check:row-align -- --base <实例> --user <u> --password <p>
 ```
+
+---
+
+## 27.10 覆盖矩阵缺项并入（G-01…G-14 / S-01…S-15）
+
+> 来源：`.omp/local/content-coverage.md`（2026-11-26 只读采集，17 页现场 + 源码 + 现有标准三分法）。
+> 该矩阵给出 **14 项标准缺项 G** 与 **15 项特殊形态 S**，此前不在任何条款内——界面照旧、
+> 但「改成什么样算对」无据可判，也无法阻止劣化。本节把它们逐项并入 §27，并写明处置档位。
+>
+> **约束（本批未越界）**：不改任何文案（需新增词条只登记待批，见 27.26-14）；不减任何功能
+> （矩阵 §6 的能力表逐页核对）；不臆造能力（批量选择、日志导出等现状为 0 的不得新增）。
+
+### 27.10.1 三档处置（每项必须落一档，禁止留空）
+
+| 档 | 含义 | 要求 |
+|---|---|---|
+| **A 落地** | 形态可统一且收益可度量 | 本批改代码 + `tests/dsPatterns.spec.ts` 断言「新形态存在 + 旧形态 0」 |
+| **B 冻结** | 形态成立但重做风险 > 收益，或跨域耦合深 | 不改代码；断言**现状值/唯一实现**（防漂移、防第二套写法），条款写「现值即标准」 |
+| **C 白名单** | 确实不能统一（能力超出通用件、或域隔离） | 进 27.26 表格，逐条写「为什么不能统一」，并由守卫锁住**集合本身**（新增成员即红） |
+
+### 27.10.2 G 项归属总表
+
+| ID | 缺什么 | 归属家族/条款 | 档 | 本批动作 | 断言 |
+|---|---|---|---|---|---|
+| G-01 | 应用外壳（侧栏/子菜单/折叠/面包屑/语言切换/用户块/页脚） | **DS-SH-1…8** | B（12–16 号折叠/浮层项除外） | 冻结现值 + 尺寸单源断言 | 源 |
+| G-02 | 认证页族（登录/首次安装/MFA/资料改密） | **DS-AU-1…8** | B | 冻结现值（卡 400/大控件白名单/错误单通道） | 源 |
+| G-03 | 暗色大屏域（布局/交互/自绘图/状态） | **DS-TS-1…10** | A（令牌口径）+ C（自绘图形例外） | 令牌单源沿用；尺寸/状态断言 | 源 + 既有 dsColor |
+| G-04 | 日志查看器族 | **DS-LG-1…10** | **A** | 5 处实现收敛为 `.log-viewer` / `.log-toolbar` 单源 | 源 |
+| G-05 | 流程时间线 | **DS-FL-1…8** | A（KV 对齐）+ B（结构冻结） | `.flow-kv-label` 定宽令牌；动画/单展开断言 | 源 |
+| G-06 | 内嵌行编辑器（与「禁卡片嵌套」冲突） | **DS-RE-1…7** | B + 例外登记 | 例外进 27.26-9；行结构/aria 断言 | 源 |
+| G-07 | 导入/导出/还原 | **DS-IM-1…8** | B（补 aria-pressed） | 分类 chip 补 `aria-pressed`；预览/禁用条件断言 | 源 |
+| G-08 | 筛选工具栏 | **DS-FT-1…8** | **A** | 5 处工具条样式收敛 main.css；宽档令牌化 | 源 |
+| G-09 | 实时/轮询状态 | **DS-LV-1…7** | B | 间隔枚举/可见性助手/陈旧提示断言 | 源 |
+| G-10 | 级联 / 自动完成 | **DS-IN-11/12** | B | 宽度档与面板断言 | 源 |
+| G-11 | 日期 / 时间区间 | **DS-IN-13/14** | **A** | 日期区间按精度令牌化（date 320 / datetime 360，原两页各写死）；工具栏搜索框 300/280 → 320 | 源 |
+| G-12 | 向导步骤交互 + 自定义 KV 详情 | **DS-WD-13…15 / DS-NT-10…12** | A（KV）+ B（步骤跳转） | `.flow-kv-label` 72→112 令牌；步骤点击门断言 | 源 |
+| G-13 | 表格排序 | **DS-TB-15…17** | **A** | 审计时间列、任务执行时间列补 `sortable` | 源 |
+| G-14 | 自绘 chip / 徽标 / 状态点 | **DS-TG-9…12** | A（1 处收敛）+ C（其余白名单） | `tm-cq-domain-chip` → `StatusTag`；其余入白名单 | 源 + dsTag |
+
+### 27.10.3 S 项归属总表
+
+| ID | 形态 | 归属 | 档 | 处置 |
+|---|---|---|---|---|
+| S-01 | 自绘 chip / 徽标 / 状态点 | DS-TG-9…12 | A/C | 同 G-14 |
+| S-02 | 元素内嵌表格（弹框内 small 表） | DS-TB-1…14 + **DS-FL-4** | B | 沿用表格条款；弹框内表 height 只 240/360/480 |
+| S-03 | 双列卡片 + 页面级断点 | **DS-SH-6 / 27.26-11** | B | 栅格比 5.2:6.8、断点 1100/560 冻结（页面级组合，不抽通用件） |
+| S-04 | 代码编辑器 / 高亮 | DS-WD-9 | ✅ 既有 | 不改 |
+| S-05 | 富文本 / HTML 预览 iframe | §16 + 27.26-12 | B | 三口径（16:9 / 360 / 46vh）登记，不统一 |
+| S-06 | 图形化大屏 | DS-TS | A/C | 同 G-03 |
+| S-07 | 动态级联（geoip 省/市） | DS-IN-11 | B | 面板 min-width 260 冻结 |
+| S-08 | 内嵌行编辑器 | DS-RE | B | 同 G-06 |
+| S-09 | 流程时间线 | DS-FL | A/B | 同 G-05 |
+| S-10 | 日志查看器 | DS-LG | **A** | 同 G-04 |
+| S-11 | MFA 二维码 + 恢复码 | **DS-AU-6/7** | B | canvas 220 与复制断言 |
+| S-12 | 导入/还原预览 | DS-IM | B | 同 G-07 |
+| S-13 | 只读内置页/只读弹框 | **DS-RE-7 / 27.26-13** | B | 页面级只读说明位（现状：删除按钮 disabled + 无说明条）登记为已知欠账，不新造入口 |
+| S-14 | 应用外壳组合 | DS-SH | B | 同 G-01 |
+| S-15 | 统计块 / KPI（三种实现） | DS-TS-3（大屏）+ 27.26-10 | C | 大屏 KPI 属暗色域；页面统计块已由 §3 约束 |
+
+### 27.11 应用外壳（DS-SH，8 条｜B 档：现值即标准）
+
+取值来源唯一：`components/layout/AppLayout.vue`（视图）+ `utils/sidebarLayout.ts`（宽度/折叠/无障碍名）。
+面包屑**不新增**：现状用页头 + 父级下拉表达层级（矩阵 §2.1 M-05 记录），改造不得凭空加面包屑行。
+
+- **DS-SH-1** 侧栏宽只两档：展开 **220**、折叠 **64**；唯一来源 `sidebarWidth()`，模板只写 `:width="sidebarWidth(effectiveCollapsed)"`。（源）
+- **DS-SH-2** 菜单项/子菜单标题高 **44**、纵向 margin 4、横向 8、图标 18/右距 12；子菜单与父级图标同列（缩进 = 图标列宽，不再是纯文本 44+18）。（源）
+- **DS-SH-3** 激活态 = `--primary-bg` 底 + `--primary` 字；hover = `--surface-hover`；只允许 `:deep()` 覆写 EP，禁内联色值。（源 + dsColor）
+- **DS-SH-4** 选中态与折叠态必须对读屏可见：折叠入口带 `aria-expanded` + `aria-controls="app-sidebar-nav"`；折叠后用户块保留可见首字 + `aria-label`（退出登录唯一入口在用户下拉里）。（源）
+- **DS-SH-5** 窄屏 ≤768 默认折叠；展开走浮层（`position:fixed`）且层级 **1901 / 遮罩 1900**，恒 < 2000（EP 遮罩号段，§26-11）。守卫：`tests/layerStacking.spec.ts` + 本节 dsPatterns。（源）
+- **DS-SH-6** 页面级双列组合（基础设置 5.2:6.8、集群服务控制 1:1）保留页面自带断点（1100 / 560）；不抽通用栅格件——两处栅格比来自内容密度差异，抽件反而制造第三种断点。（源）
+- **DS-SH-7** 语言切换唯一实现 `components/LanguageSwitcher.vue`，只出现在外壳与登录页两处；页脚/顶栏不得再放语言入口。（源）
+- **DS-SH-8** 全局提示条（配置漂移/应用失败/Caddy 停摆/同步失败）只经 main.css `.error-banner` / `.info-note-bar`；外壳不新增自绘提示样式。（源）
+
+### 27.12 认证页族（DS-AU，8 条｜B 档）
+
+覆盖：`views/Login.vue`（登录 + 首次安装 + MFA 校验）、`components/MfaBindingWizard.vue`、`components/ProfileDialog.vue`。
+认证页**无外壳**（无侧栏/页头/面包屑），因此 §27.11 不适用。
+
+- **DS-AU-1** 登录卡宽只一档：`max-width: 400px`，直角、`--shadow-card`；页面垂直居中，上下留白 32（语言切换占一行不压卡）。（源）
+- **DS-AU-2** 控件 `size="large"` 只允许三处（Login / MfaBindingWizard / RestoreResultDialog）；提交按钮高 **42**、满宽、`type=primary`（DS-IN-1/DS-BT-10 同源）。（源）
+- **DS-AU-3** 认证错误只用**内联** `el-alert type=error show-icon closable=false`，单通道；提交路径 `silent`，禁与全局 toast 叠同一条文案。（源）
+- **DS-AU-4** 加载态：卡片 `v-loading` + `element-loading-text`（初始化探测）；提交按钮 `loading` + 文案切换（creating/verifying…），禁另造 spinner。（源）
+- **DS-AU-5** 语言切换在卡片**之外**右上（top/right 16），卡片内不得再放语言入口；三种形态（首次安装/MFA/登录）共用同一位置。（源）
+- **DS-AU-6** MFA 校验：OTP 6 位单行居中；QR 画布 **220×220**，必须有可访问名（`aria-label`）；恢复码等宽、可复制、复制结果有反馈。（源）
+- **DS-AU-7** 首次安装与登录同卡同位同尺寸：不新增独立页面、不换布局；探测失败是可见提示而非静默降级（现状 403/404 才无提示）。（源）
+- **DS-AU-8** 认证页禁止出现：侧栏、页头 `PageHeader`、面包屑、`SectionCard` 网格；允许 `v2-badge` 品牌徽章与 `info-note-bar` 说明条。（源）
+
+### 27.13 暗色大屏域（DS-TS，10 条｜A 令牌 + C 自绘例外）
+
+域边界：仅 `views/security/ThreatScreen.vue` 与其 `utils/threat*` 辅助。**令牌声明唯一处**
+`styles/threat-screen-tokens.css`（`--ts-*`），JS 侧镜像 `utils/threatTokens.ts`，两侧逐值对表
+（`tests/dsColor.spec.ts` 已有）。
+
+- **DS-TS-1** `--ts-*` 只允许大屏域消费；浅色页面出现 `--ts-` 即红（域隔离）。（源）
+- **DS-TS-2** 大屏内**零**色值字面量：CSS 走 `--ts-*`，透明度用 `color-mix(in srgb, var(--ts-x) N%, transparent)`；Canvas/Three 走 `threatTokens`。（源，既有）
+- **DS-TS-3** KPI 尺寸单源：数值 **32/700**、`tabular-nums`、行高 1；标签 **11**、字距 0.04em；KPI 单元纵向 gap 3、横距 26，分隔线为 1px 渐变竖线（不是边框）。（源）
+- **DS-TS-4** 时间窗 dock 的按钮只 `button` + `aria-pressed`（选中=反白底 `--ts-accent`）；尺寸 11px/mono、padding 7×9；禁改成 `el-radio-button`（暗色域内 EP 主题不可控）。（源）
+- **DS-TS-5** severity 过滤 chip 同族：`button` + `aria-pressed`，`role="group"` 外框带 aria-label；计数与文案同源（`severityScale`）。（源）
+- **DS-TS-6** LIVE / PAUSED / STALE 三态共用同一位：`live-chip` 文案随态；暂停按钮 `aria-pressed` 且 aria-label 随态变化（pauseBtn/resumeBtn 既有键）。（源）
+- **DS-TS-7** 事件流条目：单行省略 + `title`，新条目进场 0.5s 位移淡入；`prefers-reduced-motion` 下取消全部装饰动画（含扫描线/vignette）。（源）
+- **DS-TS-8** 自绘图形（地图/球/环形/趋势）必须有：容器 `role="img"` + `aria-label`（或等价可读描述）、无数据态文案、失败态可见（引擎/流量/采集三类失败各自可达）。（源）
+- **DS-TS-9** toast/提示容器 `aria-live="polite"`；错误栈可关闭且不遮挡退出/复位入口。（源）
+- **DS-TS-10** 大屏不引入图表库替代自绘（§4 例外，见 27.26-1）：自绘图形的尺寸/色/无障碍由本条约束，不用 ECharts 重写。（源）
+
+### 27.14 日志查看器（DS-LG，10 条｜**A 档**）
+
+五个入口：规则访问日志（Rules）、应用日志（BasicSettings）、Caddy 四类日志（CaddyGlobalSettings）、
+证书任务日志（CertJobs）、任务日志（TaskMonitor）。**单源**（main.css）：
+
+| 契约 | 取值 |
+|---|---|
+| `.log-viewer` | 高 `--log-h`(55vh)、min `--log-h-min`(320)、max `--log-h-max`(700)、padding 12、底 `--surface-code`、字 `--text-code`、边 `1px --surface-code-soft`、等宽 13/1.7、`white-space: pre-wrap`、直角 |
+| `.log-viewer pre` | `margin:0; font:inherit; word-break:break-all` |
+| `.log-toolbar` | 两端对齐、gap 12、下距 12（自动刷新开关在左、刷新在右） |
+| `.log-meta` | 截断/告警提示行：12px、`--warning`、行高 1.6、下距 6 |
+
+- **DS-LG-1** 容器类名唯一 `.log-viewer`（旧 `.rule-log-viewer` / `.log-container` / `.tm-log-container` 已退役，0 处）。（源）
+- **DS-LG-2** 工具条唯一 `.log-toolbar`；组件内禁写 flex/间距。（源）
+- **DS-LG-3** 工具条必须位于页签**之外**（规则日志：开关/刷新在两个 tab 之上，切到统计仍可见可操作）。（源，viewsCore 既有钉）
+- **DS-LG-4** 自动刷新开关语义：开=轮询 + 贴底跟随；关=停表、内容与滚动位置保留（上翻不被拉回）。5s 间隔为现值。（源）
+- **DS-LG-5** 失败可见：工具条内错误文本 + 刷新即重试（禁静默空面板）。（源）
+- **DS-LG-6** 空态用 `EmptyState`（image 60）而不是空 `<pre>`。（源）
+- **DS-LG-7** 内容渲染：ANSI/日志只能经 `utils/ansi` 的 `ansiToHtml`（禁页面自写转义/正则）；纯文本日志用插值 `{{ }}` 而非 `v-html`。（源）
+- **DS-LG-8** 截断提示只用 `.log-meta` 一行，文案键 `logStorage.truncatedNotice`（后端不得把提示写进内容）。（源，跨栈钉既有）
+- **DS-LG-9** footer 型工具条（证书任务：存储条 + 自动刷新 + 关闭/刷新在 `#footer`）为**允许的第二种位置**，理由见 27.26-10；同弹框内不得同时出现 header 工具条与 footer 工具条。（源）
+- **DS-LG-10** 日志内容上限由后端 tail 决定（行数/字节截断），前端**不引入虚拟滚动**：理由见 27.26-13（会破坏浏览器查找与文本复制）。（源）
+
+### 27.15 流程时间线（DS-FL，8 条）
+
+实现 `components/RuleFlowDialog.vue`（规则「查看完整处理流程」）。语义：**纵向节点 = 处理阶段，连线 = 流量路径**。
+
+- **DS-FL-1** 节点结构固定：轨道（dot + line）+ 卡片（标题 + chip + 副标题）；卡片是 `button`（可聚焦、可回车），带 `aria-expanded`。（源）
+- **DS-FL-2** 连线恒为主线：流量恒从接入到上游，**连线无灰态**；阶段启用与否只由卡片灰态（`is-off`）表达。（源）
+- **DS-FL-3** 灰态 = `--surface-stripe` 底 + `--text-muted` 文案 + 去阴影；禁 `opacity` 全局压暗（文字对比度不足）。（源）
+- **DS-FL-4** 展开唯一：同一时刻只一个 `activeNode`；面板 = `.dialog-panel` + `DialogSectionHeader` + KV/表格（表格高只 240/360/480）。（源）
+- **DS-FL-5** 错峰进场 90ms×index；`prefers-reduced-motion` 下取消进场与连线流动动画。（源）
+- **DS-FL-6** 协议徽标：HTTP = `StatusTag tone=primary`，TCP = `StatusTag tone=info` + `.proto-tcp-tag`（青），与事件日志同源。（源）
+- **DS-FL-7** 键盘可达：卡片 Enter/Space 展开（原生 button 语义），面板内首个可聚焦元素不为陷阱；关闭靠弹框 ESC/关闭按钮。（源）
+- **DS-FL-8** 部分加载失败必须可见并可重试（如证书信息/阶段明细失败行 + 重试按钮），禁把失败渲染成「无数据」。（源）
+
+### 27.16 内嵌行编辑器（DS-RE，7 条｜B 档 + 嵌套例外）
+
+实现 `components/rules/PathRulesEditor.vue`（规则向导「自定义路径」步）。
+
+- **DS-RE-1** 容器例外：弹框内**分组编辑器**允许 1 层 `el-card`（每行一组），禁止再嵌套第二层；例外理由见 27.26-9。（源）
+- **DS-RE-2** 行结构：序号 + 匹配类型 + 路径 + 行操作（上移/下移/删除），操作按钮 `size=small` 且**必带** `aria-label`；顺序不变（从上到下即匹配顺序）。（源）
+- **DS-RE-3** 排序操作：首行禁上移、末行禁下移（`disabled` 而非隐藏），移动即时生效，不重排焦点。（源）
+- **DS-RE-4** 字段一行三列内保持同高（28/small 24 由 dsForm 契约），行内控件宽只 160/320/满宽。（源）
+- **DS-RE-5** 行级校验内联：`path-field-error` 紧贴字段下方，`is-error` 边框只来自全局 `inputErrorFrame` 契约。（源）
+- **DS-RE-6** 嵌套上游表：`size=small`，列头 `aria-hidden`（表头仅视觉对齐），删除按钮 `link type=danger` + aria-label；上游行数上限 `MAX_UPSTREAM_ROWS`，超限给 warning 文本（不是静默截断）。（源）
+- **DS-RE-7** 弹框内「新增行」按钮固定在列表**末尾**（不在顶部），新增后滚动到新行；只读场景整块 `disabled`，不隐藏行（用户需看到已配置内容）。（源）
+
+### 27.17 导入 / 导出 / 还原（DS-IM，8 条｜B 档）
+
+实现 `views/settings/BasicSettings.vue`（配置导入/导出/自动备份/备份历史还原）、规则集 IP 名单 CSV 导入、TLS 证书上传。
+
+- **DS-IM-1** 文件选择 = 显式按钮 + 隐藏 `<input type=file>`（`display:none`），选中后显示文件名；禁裸 input 暴露浏览器默认外观。（源）
+- **DS-IM-2** 格式/大小上限用 `FormNote` 说明（现状 128MB 由后端拒绝并给出原因，前端不重复写第二份上限文案）。（源）
+- **DS-IM-3** 分类勾选 = `button.section-chip` + `aria-pressed`（选中态不只靠颜色）；不可选分类用 `is-disabled` 视觉，但**仍可点击**（取消坏行分类后自动重校验恢复，禁用属性会锁死这条路）。（源）
+- **DS-IM-4** 预览先行：必须展示校验结果（版本/摘要/冲突/告警）后 confirm 才可用；`invalid` 时确认恒禁用。（源）
+- **DS-IM-5** 确认禁用条件 = 无有效校验 ∨ 0 分类 ∨ 只读 ∨ 非主节点（函数级守卫，不只靠按钮态）。（源）
+- **DS-IM-6** 告警/冲突清单用列表项逐条（`ul > li`），不仅给计数；覆盖范围必须一句话写清「全部/所选」。（源）
+- **DS-IM-7** 结果面板：成功/失败/警告三类可见；失败保留可重试入口，不清空已选文件。（源）
+- **DS-IM-8** 导出命名含时间戳（`YYYYMMDD-HHmmss`，后端生成），前端不自行拼名；导出按钮按所选分类数显示数量（现有 `confirmExportN`）。（源）
+
+### 27.18 筛选工具栏（DS-FT，8 条｜**A 档**）
+
+单源（main.css）：`.filter-bar`（筛选行，左起、可换行、gap 8、下距 16）、`.table-toolbar`（卡片动作行，右对齐）、
+`.filter-actions`（筛选/重置按钮组，gap 8、左距 8；EP 的 12px 按钮 margin 归零）。
+宽档令牌：`--filter-w`(160) / `--filter-date-w`(320) / `--filter-datetime-w`(360)。
+
+- **DS-FT-1** 类名只两个语义槽：**筛选行**用 `.filter-bar`，**卡片动作行**用 `.table-toolbar`；两类的 flex/gap/margin 只在 main.css 声明（组件 0 处）。（源）
+- **DS-FT-2** 控件宽只 `var(--filter-w)`（=160）；禁 86/90/100/120/130/150/240 等历史内联档。（源）
+- **DS-FT-3** 日期区间：`date` = `--filter-date-w`(320)，`datetime`（秒级）= `--filter-datetime-w`(360)，经页面前缀全局类消费（两页同名块会互相覆盖，见 27.26-12）。（源）
+- **DS-FT-4** 顺序固定：时间 → 枚举 → 文本关键字 → `筛选/重置`；按钮组恒在最后且只一个 primary。（源）
+- **DS-FT-5** 文本输入 Enter 提交（`@keyup.enter="applyFilters"`），与点「筛选」同路径。（源）
+- **DS-FT-6** 重置 = 清空全部条件 + **页码复位 1** + 立即重取；筛选 = 页码复位 1 + 重取。（源）
+- **DS-FT-7** 允许换行（`flex-wrap: wrap`），窄视口下按钮组随行下移；禁 `nowrap + overflow-x:auto` 把按钮滚出视野（原事件日志写法）。（源）
+- **DS-FT-8** 筛选栏内不得出现第二套按钮尺寸/间距；提示行（如「检索降级」）用 `el-text` 附在按钮组后，不占独立行。（源）
+
+### 27.19 实时 / 轮询（DS-LV，7 条｜B 档）
+
+- **DS-LV-1** 轮询间隔只四档：**5s**（日志 tail）、**15s**（集群节点）、**30s**（大屏回填/指标）、**60s**（配置漂移看门狗）；新增间隔必须先在条款登记。（源）
+- **DS-LV-2** 一律经 `createVisibilityIntervals` / `usePollingTask` / `useLogTailPolling`：隐藏页签停表、恢复可见立即补一轮（禁手写 `setInterval` + `document.hidden` 跳过）。（源）
+- **DS-LV-3** 「暂停」只停定时器：已加载数据、筛选、滚动位置全部保留；「继续」立即拉一轮再恢复节奏。（源）
+- **DS-LV-4** 陈旧披露：数据可能过期时给可见提示（图表 `.chart-stale-hint`、大屏 STALE、审计总数 `total_stale`），禁止无提示地展示旧值。（源）
+- **DS-LV-5** 轮询失败：保留上次数据 + 可见错误条 + 重试入口；禁止把失败当空态。（源）
+- **DS-LV-6** 弹框关闭即停表（含 SPA 切页未触发 `@close` 的情形），组件卸载必须清理。（源）
+- **DS-LV-7** 自动刷新与筛选共存：筛选条件变化立即重取，但不得重置用户的暂停选择（暂停是用户意图，高于自动刷新）。（源）
+
+### 27.20 输入族扩展（DS-IN-11…15）
+
+- **DS-IN-11** 级联选择（`el-cascader`）：宽只 320 或 100%（向导内满宽），禁内联 px；懒加载面板 `min-width: 260`，两行叶子允许 `height:auto`；必须有可搜索或明确的层级提示。（源）
+- **DS-IN-12** 自动完成（`el-autocomplete`）：宽 320 或满宽；建议面板与触发器同宽（或 ≥260）；键盘 ↑/↓/Enter/Esc 可用；无结果必须是「空面板」而非静默无反馈。（源）
+- **DS-IN-13** 日期/时间选择：宽 `--filter-date-w`(320)（单选日期/时间同档）；日期时间区间用 `--filter-datetime-w`(360)。（源）
+- **DS-IN-14** 时间选择（`el-time-picker`）与日期同档位、同高 28，面板格式 `HH:mm`，不引入秒级（除日志筛选的 datetime-range）。（源）
+- **DS-IN-15** 工具栏搜索框宽 = `--form-control-w-mid`(320)；历史 300/280 已清零。（源）
+
+### 27.21 向导步骤（DS-WD-13…15｜B 档）
+
+- **DS-WD-13** 步骤可点击跳转的前提 = 目标步 ≤ 当前最大已到达步（`maxVisited`），禁止跳到未到达的后续步；点击只切步不提交。（源）
+- **DS-WD-14** 未完成步骤标识：步骤标题保持 13px，完成/进行中/未访问三态只由 EP `el-steps` 的 status 表达；禁自绘勾选/数字替换。（源）
+- **DS-WD-15** 退出向导必须确认（未保存修改时），确认 = 丢弃本次全部输入；保存成功后才允许无提示关闭。（源）
+
+### 27.22 详情 KV（DS-NT-10…12）
+
+- **DS-NT-10** 自定义 KV 网格（`.flow-kv-grid`）标签列定宽 `--kv-label-w`(112)，值列左对齐同一基线；标签长文案整词换行（`keep-all`），禁随标签长短左右漂移。（源）
+- **DS-NT-11** KV 行距：网格 gap 8×24，行高 1.8，字号 13；值超长省略并给 `title`（禁止换行撑高整行）。（源）
+- **DS-NT-12** 若改用 `el-descriptions`，label 列 `white-space: nowrap`（全局既有），与 KV 网格二选一，**同一弹框内不得两种并用**。（源）
+
+### 27.23 表格排序（DS-TB-15…17｜**A 档**）
+
+- **DS-TB-15** 可排序列只允许**时间**或**数值**列（禁文本/状态列排序）；显式写 `:sort-orders`（`['descending','ascending']`，单降序列用 `['descending']`）。（源）
+- **DS-TB-16** 单列排序、客户端排序（当前页/当前结果集）；禁 `default-sort`（首屏顺序必须等于后端返回），禁 `sortable="custom"`（不改后端参数）。（源）
+- **DS-TB-17** 现状三处为白名单：事件日志「命中次数」(desc)、审计日志「时间」、任务监控「执行时间」；新增即需条款登记。（源）
+
+### 27.24 自绘 chip（DS-TG-9…12）
+
+- **DS-TG-9** 语义状态类 chip 一律用 `StatusTag`（高 22、small、plain、5 语义色）；`tm-cq-domain-chip`（证书队列域名）已收敛。（源 + dsTag）
+- **DS-TG-10** 计数/切片类 chip（`tm-cq-chip`、`tm-count`、`tm-cq-more`、`tl-chip`）保留轻量文本形态：12–12.5px、无底无边、不参与 StatusTag；不得用作状态表达。（源）
+- **DS-TG-11** 可切换过滤 chip（severity、导入分类）必须是 `button` + `aria-pressed`，选中态同时有底色与文字色变化（不只靠颜色）。（源）
+- **DS-TG-12** 自绘 chip 类集合锁定（27.26-3 白名单）：新增 chip 类必须同时登记尺寸/语义与理由，否则守卫红。（源）
+
+### 27.25 应用外壳与认证页的尺寸/状态速查（DS-SH/AU 数值表）
+
+| 面 | 值 |
+|---|---|
+| 侧栏展开/折叠 | 220 / 64 |
+| 菜单项高 / 纵向 margin / 横向 margin | 44 / 4 / 8 |
+| 菜单图标 / 右距 | 18 / 12 |
+| 外壳头部内边距 | 16 |
+| 侧栏浮层 / 遮罩 z-index | 1901 / 1900（< 2000） |
+| 窄屏断点 | 768 |
+| 登录卡宽 / 留白 | 400 / 32（上下） |
+| 登录大控件（按钮）高 | 42（其余 large 走 EP 40） |
+| 语言切换位 / 图标区 | 右上 16 / 卡外 |
+| MFA QR | 220×220（canvas） |
+
+### 27.26 白名单（不能统一的形态与理由；守卫锁集合）
+
+> 规则：进入本表 = 已裁定不做统一。**新增成员**必须在此登记，否则 `tests/dsPatterns.spec.ts` 直接红
+> （集合本身被断言）。表中每条都要能回答「为什么不能套通用件」。
+
+| # | 白名单项 | 理由 |
+|---|---|---|
+| 1 | 大屏自绘 SVG/Canvas（地图/球/环形/趋势） | 暗色 HUD 视觉与 Three.js 场景无法用 ECharts 表达；§4「图表只经 chartBase」在此域让位（DS-TS-10） |
+| 2 | `.v2-badge` 品牌徽章 | 品牌渐变标（10px 反白），语义是产品标识不是状态；登录页与侧栏共用，收敛到 StatusTag 会丢渐变与字号档 |
+| 3 | `.tl-chip` / `.tl-chip--timing` 流程 chip | 单标签内需「主值 + caption + 计时变体」三段排版，`el-tag` 单 slot 无法承载（DS-FL-1） |
+| 4 | `.tm-cq-chip` / `.tm-count` / `.tm-cq-more` 计数 chip | 计数切片（数字比文字重要，`b` 加粗），标签形会引入边框与内边距、抢占横幅一行空间（DS-TG-10） |
+| 5 | `.section-chip` 导入/导出分类 chip | 可切换过滤器（多选），需 `aria-pressed` 与禁用态；`el-check-tag` 的视觉与直角体系不符，自绘 button 更可控（DS-IM-3） |
+| 6 | 大屏 severity / 时间窗 chip | 暗色域专用（`--ts-*`），浅色 `el-tag` 在暗背景对比度不足；由 DS-TS-4/5 约束 |
+| 7 | `.tm-dot` / `.status-dot` 状态点 | 6px 圆点标记（有/无 + 色相），不是文本标签；做成 tag 会让状态列变宽、行高变动 |
+| 8 | 原生 `<button>` 27 处 / 10 文件 | 既有 DS-BT-9 白名单（大屏、分页箭头、语言切换、折叠头、OIDC、自绘触发器/卡片/chip），本批未新增 |
+| 9 | 弹框内 1 层嵌套 `el-card`（PathRulesEditor） | 分组编辑器每组一张卡承载组内多行与行级错误；平铺 div 会丢失分组边界且无法承载 `el-card` 的分段视觉（DS-RE-1） |
+| 10 | 日志 footer 型工具条（证书任务） | 该弹框的读取/刷新/关闭与存储条同属「弹框动作」，放 footer 才与其它弹框的动作位一致；放 header 会与 `DialogHeader` 副标题争位（DS-LG-9） |
+| 11 | 任务监控卡头筛选（分类下拉 + kind 分段控件） | 属卡头 actions 而非表格筛选行；kind 是分段控件（DS-WD-4）不是下拉，形态本就不同（DS-FT-1 只覆盖表格筛选行） |
+| 12 | 日期区间类名按页前缀（`audit-` / `events-`） | 两页同名非 scoped 全局块会互相覆盖、渲染取决于导航顺序（viewsCore 钉测）；宽度已由 DS-FT-3 令牌统一 |
+| 13 | 日志不引入虚拟滚动 | 日志由后端 tail 截断（行数/字节上限），DOM 行数有界；虚拟滚动会破坏浏览器查找（Ctrl+F）与整段复制，收益为负（DS-LG-10） |
+| 14 | **待批**：日志「复制 / 暂停 / 继续 / 已复制」4 条词条 | 属新增界面文案，需主审统一批准后才能加按钮；本批只登记，不落 UI（文案零变化约束） |
+| 15 | 页面级只读说明位（S-13） | 现状只有「删除 disabled + 表单 disabled」，无顶部说明条；新增说明位需要新词条与位置裁定，登记为已知欠账（不新造入口） |
+| 16 | 表格批量选择 | 现状 0 处（`type="selection"` 无）；矩阵标注「不得臆造」，保持 0 |
+| 17 | 分页 jumper | 已由 TablePager 单源提供（layout 含 jumper），不属白名单；旧「11 个分页无 jumper」已在 B2 收口 |
+
+### 27.27 新增守卫与验收数字（本批）
+
+新增 `tests/dsPatterns.spec.ts`（G/S 并入的机械钉，含每组 R-1 变异自检）：
+
+| 测试 | 覆盖条款 | 断言口径 |
+|---|---|---|
+| filter/log 单源 | DS-FT-1/2/3/7、DS-LG-1/2 | main.css 唯一声明；5 个日志消费方用 `.log-viewer`；旧别名 0；控件宽 = `--filter-w` |
+| 筛选行为 | DS-FT-4/5/6 | 工具栏内输入均 Enter 提交；`applyFilters`/`resetFilters` 页码复位 1 |
+| 日志行为 | DS-LG-3/4/8 | 工具条在 tabs 之前；`.log-meta` 单源；截断键一致 |
+| 排序 | DS-TB-15/16/17 | sortable 恰 3 处且各有 `:sort-orders`；`default-sort`=0；`sortable="custom"`=0 |
+| KV | DS-NT-10/11/12 | `.flow-kv-label` 用 `--kv-label-w`；grid gap 走令牌 |
+| chip | DS-TG-9/10/12 | 域名 chip 是 StatusTag；chip 类集合 = 白名单 |
+| 外壳/认证 | DS-SH-1/2/4/5、DS-AU-1/2/3/5/6 | 220/64、44、aria-expanded/controls、1900/1901、卡 400、large 白名单、错误单通道、QR 220 |
+| 大屏 | DS-TS-3/4/5/6/7 | KPI 32/11、`aria-pressed`、reduced-motion、域令牌隔离 |
+
+验收数字（落地前 → 落地后）：
+
+| 项 | 前 | 后 |
+|---|---|---|
+| `.filter-bar` / `.table-toolbar` / `.filter-actions` 组件内声明 | 1 + 4 + 2 处（5 文件） | **0**（main.css 单源） |
+| 筛选控件内联 px 宽（160 字面量） | 12 处 | **0**（`var(--filter-w)`） |
+| 工具栏搜索框宽 | 300 / 280 | **320**（`--form-control-w-mid`） |
+| 日期区间宽 | 360/320 各写死 | **令牌**（`--filter-date-w` / `--filter-datetime-w`） |
+| 日志面板样式块 | 5 文件各自一套（55vh/60vh/520、12/13px、两套字体） | **0**（`.log-viewer` 单源） |
+| 日志容器类名 | `.log-viewer` + 3 个别名 | **1**（`.log-viewer`） |
+| 截断提示类 | `tm-log-truncated` / `log-truncated` | **`.log-meta` 单源** |
+| 可排序列 | 1（事件命中次数） | **3**（+ 审计时间、任务执行时间） |
+| KV 标签列宽 | 72px | **112**（`--kv-label-w`） |
+| 自绘「域名 chip」 | `span` + 5 条样式 | **StatusTag**（1 处收敛） |
+| 新条款 | 0 | **92 条**（14 族） |
+| 全量测试 | 2288 | **2288 通过**（新增 dsPatterns 后条数随之增加） |

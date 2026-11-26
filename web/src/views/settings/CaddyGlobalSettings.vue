@@ -208,7 +208,7 @@
         <el-icon><RefreshRight /></el-icon>{{ t('app.settings.caddy.viewer.refreshBtn') }}
       </el-button>
     </div>
-    <div ref="logContainerRef" class="dialog-panel log-viewer" v-html="logHtml" />
+    <div ref="logContainerRef" class="log-viewer" v-html="logHtml" />
     <template #footer>
       <div style="display: flex; align-items: center;">
         <LogStorageBar :key="activeLogTab" :log-key="caddyTabLogKey" style="margin-right: auto" />
@@ -802,8 +802,7 @@ onUnmounted(() => logTail.stop())
 .form-note-block a { color: var(--primary); text-decoration: none; }
 .form-note-block a:hover { text-decoration: underline; }
 .form-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
-.log-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.log-viewer { height: 55vh; min-height: 320px; max-height: 700px; overflow: auto; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 13px; line-height: 1.7; background: var(--surface-code); color: var(--text-code); border: 1px solid var(--surface-code-soft); border-radius: 0; white-space: pre-wrap; }
+/* .log-toolbar / .log-viewer 已收敛 main.css（DS-LG 单源）。 */
 
 
 </style>
