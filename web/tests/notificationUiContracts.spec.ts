@@ -83,9 +83,9 @@ test('通知三组件：form-hint/bind-hint 清零，标准描述类在位且不
   const cards = code(`${NOTIFICATIONS}/ChannelCards.vue`)
   assert.match(cards, /<FormNote block>/, '块级描述走 FormNote block')
   const creds = code(`${NOTIFICATIONS}/SystemCredentials.vue`)
-  // SMTP 两条开关说明（端口口径 51 字符 / 跳过校验 21 字）超 §26-5 同行阈值 → 块级。
-  assert.doesNotMatch(creds, /form-tip-/, 'SMTP 开关说明超阈值一律块级（§26-5），legacy 类已删除')
-  assert.match(creds, /<FormNote block>/, 'SMTP 块级描述走 FormNote block')
+  // 2026-11-26 三次修订：短/中档控件旁的说明走行内右置，满宽控件走 hint-layout="below"。
+  assert.doesNotMatch(creds, /form-tip-/, 'SMTP 说明一律走 FormNote，legacy 类已删除')
+  assert.match(creds, /<FormNote [^>]*:text=/, 'SMTP 行内描述走 FormNote')
 })
 
 // ── tab 重入刷新：defineExpose 真实消费 ──

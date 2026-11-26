@@ -21,7 +21,7 @@
       <el-form-item :label="t('app.settings.caddy.log.title')" for="caddy-log-view-static">
         <input type="text" id="caddy-log-view-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
         <el-button size="small" :icon="View" @click="openLogDialog">{{ t('app.settings.caddy.log.viewBtn') }}</el-button>
-        <FormNote block><p>{{ t('app.settings.caddy.log.viewDesc') }}</p></FormNote>
+        <FormNote block scope="field"><p>{{ t('app.settings.caddy.log.viewDesc') }}</p></FormNote>
       </el-form-item>
 
       <DialogSectionHeader :title="t('app.settings.caddy.timeout.title')" />
@@ -57,10 +57,8 @@
 
       <DialogSectionHeader :title="t('app.settings.caddy.security.title')" />
       <el-form-item :label="t('app.settings.caddy.trust.title')">
-        <div class="trusted-toggle">
-          <el-switch v-model="settings.trusted_proxy_enabled" :disabled="formFrozen" :active-text="t('app.settings.caddy.on')" :inactive-text="t('app.settings.caddy.off')" />
-          <FormNote block><p>{{ t('app.settings.caddy.trust.desc') }}</p></FormNote>
-        </div>
+        <el-switch v-model="settings.trusted_proxy_enabled" :disabled="formFrozen" :active-text="t('app.settings.caddy.on')" :inactive-text="t('app.settings.caddy.off')" />
+        <FormNote block scope="field"><p>{{ t('app.settings.caddy.trust.desc') }}</p></FormNote>
       </el-form-item>
       <template v-if="settings.trusted_proxy_enabled">
         <el-form-item :label="t('app.settings.caddy.trust.ranges')">
@@ -85,7 +83,7 @@
             >{{ t('app.settings.caddy.trust.saveAsListBtn') }}</el-button>
           </div>
           <FormNote v-if="trustedRangesError" :text="trustedRangesError" tone="error" />
-          <FormNote block><p>{{ t('app.settings.caddy.trust.headersAcceptedHint') }}{{ trustedPresetRangesDoc }}</p></FormNote>
+          <FormNote block scope="field"><p>{{ t('app.settings.caddy.trust.headersAcceptedHint') }}{{ trustedPresetRangesDoc }}</p></FormNote>
         </el-form-item>
         <div v-if="ipListsLoadError" class="info-note-bar">
           <span class="info-note-desc">{{ t('app.settings.caddy.trust.listLoadWarn') }}</span>
@@ -124,7 +122,7 @@
             @update:model-value="onTrustedHeadersEdit"
           />
           <FormNote v-if="trustedHeadersError" :text="trustedHeadersError" tone="error" />
-          <FormNote block><p>{{ t('app.settings.caddy.trust.presetOrderHint') }}{{ trustedPresetNote }}</p></FormNote>
+          <FormNote block scope="field"><p>{{ t('app.settings.caddy.trust.presetOrderHint') }}{{ trustedPresetNote }}</p></FormNote>
         </el-form-item>
         <el-form-item :label="t('app.settings.caddy.trust.presetFillLabel')">
           <el-select
@@ -150,7 +148,7 @@
       <DialogSectionHeader :title="t('app.settings.caddy.accessLog.title')" />
       <el-form-item :label="t('app.settings.caddy.accessLog.customFormat')">
         <el-switch v-model="settings.access_log_json" :disabled="formFrozen" :active-text="t('app.settings.caddy.accessLog.customJson')" inactive-text="Caddy JSON" />
-        <FormNote block><p>{{ t('app.settings.caddy.accessLog.customJsonHint') }}</p></FormNote>
+        <FormNote block scope="field"><p>{{ t('app.settings.caddy.accessLog.customJsonHint') }}</p></FormNote>
       </el-form-item>
       <el-form-item v-if="settings.access_log_json" :label="t('app.settings.caddy.accessLog.format')">
         <div class="format-field">
@@ -165,7 +163,7 @@
           />
           <el-button link type="primary" size="small" :disabled="formFrozen" @click="settings.access_log_format = DEFAULT_ACCESS_LOG_FORMAT">{{ t('app.settings.caddy.accessLog.resetFormatBtn') }}</el-button>
           <!-- 两段说明块（每分区最多一条，段内分段）：上限口径 + 映射语法参考 -->
-          <FormNote block>
+          <FormNote block scope="field">
             <p>{{ t('app.settings.caddy.accessLog.mappingLimitHint') }}</p>
             <p>
               <!-- 上限与后端写侧门同源（internal/handlers/caddy.go：16KiB / 200 行，按 UTF-8 字节计） -->
@@ -795,7 +793,6 @@ onUnmounted(() => logTail.stop())
 .trusted-inline-row .trusted-field { flex: 1; max-width: none; }
 .trusted-save-list-btn { flex-shrink: 0; margin-top: 4px; }
 .trusted-preset-field { width: 260px; }
-.trusted-toggle { display: flex; flex-direction: column; align-items: flex-start; }
 .format-field { width: 100%; min-width: 0; }
 /* 说明块内的文档链接随正文（.form-note-block 已把 el-link 归一到 inherit；
    原生 a 同口径）。 */

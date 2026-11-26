@@ -9,7 +9,7 @@
 //   node scripts/check-layout-standards.mjs \
 //     --base http://127.0.0.1:8010 --user uiaudit --password '…' \
 //     [--token-file /tmp/lb-token.txt] [--cdp http://127.0.0.1:9333] [--lang zh|en]
-//     [--json /tmp/layout.json] [--settle 1800]
+//     [--json /tmp/layout.json] [--settle 1800] [--only 名称子串]
 //
 // 判定：exit 0 全部通过；1 有违例；2 环境/驱动错误。缺数据（无行、无触发器）记 skipped，
 // 不记通过——报告里必须能看到「哪些面这次没验到」。
@@ -53,6 +53,7 @@ const LANG = args.get('lang') || 'zh'
 const JSON_OUT = args.get('json')
 const SETTLE_MS = Number(args.get('settle') || 1800)
 const MAX_DY = 0.5
+const ONLY = args.get('only')
 const MIN_GAP = 16
 
 if (!TOKEN_FILE && (!USER || !PASSWORD)) {
@@ -99,7 +100,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const main = async () => {
   const version = await httpJson('/json/version')
   const list = await httpJson('/json/list')
-  const page = list.find((t) => t.type === 'page')
+  const page = list.find((t) => t.type === 'page' && t.url.startsWith(BASE)) || list.find((t) => t.type === 'page')
   if (!page) throw new Error('没有可用的 page target（先打开一个标签页）')
   const cdp = await connect(page.webSocketDebuggerUrl)
   await cdp.send('Page.enable')
@@ -127,6 +128,16 @@ const main = async () => {
     await goto(`${BASE}/#/${pageId}`)
     await cdp.send('Page.reload', {})
     await sleep(SETTLE_MS)
+  }
+
+  /** 等待选择器出现（异步数据渲染的稳定点；超时返回 false，由判据记 skipped）。 */
+  const waitFor = async (selector, timeoutMs = 6000) => {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      if (await evaluate(`!!document.querySelector(${JSON.stringify(selector)})`).catch(() => false)) return true
+      await sleep(200)
+    }
+    return false
   }
 
   const clickText = (words, selector = 'button, .el-button, .el-link, a, .el-step') =>
@@ -168,6 +179,10 @@ const main = async () => {
   const details = {}
 
   const run = async (name, fn) => {
+    if (ONLY && !name.includes(ONLY)) {
+      console.log(`- ${name}（--only 过滤）`)
+      return
+    }
     try {
       const result = await fn()
       details[name] = result
@@ -261,8 +276,14 @@ const main = async () => {
       const lab = it.querySelector(':scope > .el-form-item__label')
       const content = it.querySelector(':scope > .el-form-item__content')
       if (!lab || !content) return null
-      const ctrl = [...content.children].find((c) => vis(c) && !c.className?.toString().includes('form-hint') && !c.className?.toString().includes('form-note') && getComputedStyle(c).display !== 'contents')
+      const KNOWN = '.el-switch, .el-input, .el-select, .el-input-number, .el-date-editor, .el-checkbox-group, .el-radio-group, .el-button, .el-cascader'
+      let ctrl = [...content.children].find((c) => vis(c) && !c.className?.toString().includes('form-hint') && !c.className?.toString().includes('form-note') && getComputedStyle(c).display !== 'contents')
       if (!ctrl) return null
+      // 包裹层（div.custom-upstream-toggle 等）：取其中首个真实控件，避免用容器中心当控件中心
+      if (!ctrl.matches(KNOWN)) {
+        const inner = ctrl.querySelector?.(KNOWN)
+        if (inner && vis(inner) && R(inner).h <= 40) ctrl = inner
+      }
       const multiline = !!content.querySelector('textarea') || R(ctrl).h > 40
       return {
         label: (lab.innerText || '').trim().slice(0, 16),
@@ -271,13 +292,56 @@ const main = async () => {
         hasLabel: true,
       }
     }).filter(Boolean)
-    const noteSelector = '.form-note-block, .info-note-bar, .autoban-section-desc'
-    const noteHosts = [body, ...body.querySelectorAll('.step-content, .el-form')]
-    const notes = noteHosts.flatMap((host) =>
-      [...host.children]
-        .filter((k) => vis(k) && k.matches(noteSelector))
-        .map((k) => ({ cls: String(k.className).split(' ')[0], l: R(k).l })),
-    )
+    // 说明块两档（§26-5 三次修订）：分区级=正文内边距左缘、≥90% 内容宽；
+    // 字段级=控件列左缘。行内/下置说明单独校验位置与控件档一致。
+    const bodyContentLeft = +(bodyR.l + padL).toFixed(1)
+    const bodyContentW = +(bodyR.w - padL - (Number.parseFloat(bodyStyle.paddingRight) || 0)).toFixed(1)
+    const notes = [...body.querySelectorAll('.form-note-block, .info-note-bar, .autoban-section-desc')].filter(vis).map((k) => {
+      const cls = String(k.className)
+      const formItem = k.closest('.el-form-item')
+      const content = formItem ? formItem.querySelector(':scope > .el-form-item__content') : null
+      // 分区级说明的左缘基准 = 同一容器内的分区标题左缘（无标题时取正文内缘）
+      const host = k.parentElement
+      const heading = host
+        ? [...host.children].find((x) => x !== k && /dsh-head|step-title|form-section-head|section-title/.test(String(x.className)))
+        : null
+      return {
+        cls: cls.split(' ')[0],
+        scope: cls.includes('is-field') ? 'field' : cls.includes('is-section') ? 'section' : (formItem ? 'field' : 'section'),
+        inFormItem: !!formItem,
+        l: R(k).l,
+        w: R(k).w,
+        contentLeft: content ? +R(content).l.toFixed(1) : null,
+        sectionLeft: heading ? +R(heading).l.toFixed(1) : bodyContentLeft,
+        hostW: host ? +(R(host).w - (Number.parseFloat(getComputedStyle(host).paddingLeft) || 0) - (Number.parseFloat(getComputedStyle(host).paddingRight) || 0)).toFixed(1) : bodyContentW,
+      }
+    })
+    // 横向溢出：任何可见后代右缘越过正文内容右缘 >1px（#1/#2/#4/#6）
+    const limitRight = bodyR.r - (Number.parseFloat(bodyStyle.paddingRight) || 0)
+    const overflow = [...body.querySelectorAll('*')].filter(vis).map((el) => {
+      const r = R(el)
+      return r.r > limitRight + 1 ? { tag: el.tagName.toLowerCase(), cls: String(el.className).split(' ').slice(0, 2).join('.'), over: +(r.r - limitRight).toFixed(1) } : null
+    }).filter(Boolean)
+    // FormRow 行（自绘行的唯一形态）：标签与首控件同带居中；说明位置由宽度档决定
+    const formRows = [...body.querySelectorAll('.form-row')].filter(vis).map((row) => {
+      const lab = row.querySelector(':scope > .fr-label')
+      const ctrl = row.querySelector(':scope > .fr-field > .fr-line .fr-control > *')
+      const full = !!row.querySelector(':scope > .fr-field > .fr-line .fr-control.is-full')
+      const inline = !!row.querySelector(':scope > .fr-field > .fr-line .form-hint-inline')
+      const below = !!row.querySelector(':scope > .fr-field > .form-hint-below')
+      return { label: (lab?.innerText || '').trim().slice(0, 14), dy: lab && ctrl ? +(R(ctrl).cy - R(lab).cy).toFixed(2) : null, full, inline, below }
+    })
+    // 自绘开关行：不在 el-form-item / 表格 / FormRow 内的 el-switch，且同行有文字标签
+    const nakedSwitches = [...body.querySelectorAll('.el-switch')].filter(vis).filter((sw) => {
+      if (sw.closest('.el-form-item') || sw.closest('td') || sw.closest('.form-row')) return false
+      if (sw.closest('.autoban-dryrun-inline')) return false // 用户裁定：预设说明行内紧凑开关（已居中）
+      const row = sw.parentElement
+      if (!row) return false
+      const siblings = [...row.children].filter((x) => x !== sw && vis(x) && (x.innerText || '').trim())
+      if (!siblings.length) return false
+      // 自绘开关行：标签与开关中线偏差 >1px 才算违例（居中者视为既有紧凑形态）
+      return siblings.some((x) => Math.abs(R(sw).cy - R(x).cy) > 1)
+    }).map((sw) => ({ rowCls: String(sw.parentElement.className).slice(0, 40), dy: +(R(sw).cy - R(sw.parentElement).cy).toFixed(2) }))
     // 字段列左缘
     const contentLeft = firstContent ? R(firstContent).l : null
     const expectedNoteLeft = labelPosTop || contentLeft === null ? +(bodyR.l + padL).toFixed(1) : +contentLeft.toFixed(1)
@@ -285,6 +349,13 @@ const main = async () => {
     const lastBottomInScroll = last ? R(last).b - bodyR.t + body.scrollTop : null
     const tailGap = lastBottomInScroll === null ? null : +(body.scrollHeight - lastBottomInScroll).toFixed(1)
     return {
+      bodyContentLeft,
+      bodyContentW,
+      scrollW: body.scrollWidth,
+      clientW: body.clientWidth,
+      overflow,
+      nakedSwitches,
+      formRows,
       title: (d.querySelector('.el-dialog__title')?.innerText || body.innerText.slice(0, 20)).trim().slice(0, 20),
       headBottom: headR.b,
       bodyTop: bodyR.t,
@@ -309,7 +380,21 @@ const main = async () => {
     if (m.topGap !== null && m.topGap < MIN_GAP - 0.5) out.push({ reason: `${label}: 首元素距标题 ${m.topGap}px（<16，贴头）` })
     if (m.bottomGap !== null && m.bottomGap < MIN_GAP - 0.5) out.push({ reason: `${label}: 末元素距正文底 ${m.bottomGap}px（<16，贴底）` })
     for (const n of m.notes) {
-      if (Math.abs(n.l - m.expectedNoteLeft) > 1) out.push({ reason: `${label}: 说明 ${n.cls} 左缘 ${n.l} ≠ 字段列 ${m.expectedNoteLeft}` })
+      if (n.scope === 'field') {
+        if (n.contentLeft !== null && Math.abs(n.l - n.contentLeft) > 1) out.push({ reason: `${label}: 字段级说明 ${n.cls} 左缘 ${n.l} ≠ 控件列 ${n.contentLeft}` })
+      } else if (n.scope === 'section') {
+        if (Math.abs(n.l - n.sectionLeft) > 1) out.push({ reason: `${label}: 分区级说明 ${n.cls} 左缘 ${n.l} ≠ 分区标题左缘 ${n.sectionLeft}` })
+        if (n.w < n.hostW * 0.9 - 1) out.push({ reason: `${label}: 分区级说明 ${n.cls} 宽 ${n.w} < 容器 90%（${(n.hostW * 0.9).toFixed(0)}）` })
+        if (n.inFormItem) out.push({ reason: `${label}: 分区级说明 ${n.cls} 位于 el-form-item 内（应移出为整宽块）` })
+      }
+    }
+    if (m.scrollW > m.clientW + 1) out.push({ reason: `${label}: 正文横向溢出 ${m.scrollW - m.clientW}px（${m.scrollW} > ${m.clientW}）` })
+    for (const o of m.overflow.slice(0, 3)) out.push({ reason: `${label}: 溢出元素 ${o.tag}.${o.cls} 超出正文 ${o.over}px` })
+    for (const sw of m.nakedSwitches) out.push({ reason: `${label}: 自绘开关行 ${sw.rowCls}（不在 el-form-item/FormRow 内）` })
+    for (const r of m.formRows ?? []) {
+      if (r.dy !== null && Math.abs(r.dy) > 1) out.push({ reason: `${label}: FormRow「${r.label}」控件中线偏 ${r.dy}px` })
+      if (r.full && r.inline) out.push({ reason: `${label}: FormRow「${r.label}」满宽控件用了行内说明（应下置）` })
+      if (!r.full && r.below) out.push({ reason: `${label}: FormRow「${r.label}」短/中控件用了下置说明（应行内右置）` })
     }
     for (const it of m.items) {
       if (it.dy === null) continue
@@ -462,7 +547,8 @@ const main = async () => {
     m.rows.forEach((row, i) => {
       const right = Math.max(...row.items.map((x) => x.r))
       const used = right - Math.min(...row.items.map((x) => x.l))
-      if (barRightGap(m, right) > 40) out.push({ reason: `筛选行第 ${i + 1} 行右侧空白 ${barRightGap(m, right).toFixed(0)}px` })
+      // 只有末行必须用满（动作组右吸附）；中间行因下一个槽放不下而留白是正常的换行结果。
+      if (i === m.rows.length - 1 && barRightGap(m, right) > 40) out.push({ reason: `筛选行末行右侧空白 ${barRightGap(m, right).toFixed(0)}px` })
       if (m.rows.length > 1 && row.items.filter((x) => !x.cls.includes('filter-actions')).length === 1) {
         out.push({ reason: `筛选行第 ${i + 1} 行只有 1 个控件（孤儿行）` })
       }
@@ -533,6 +619,201 @@ const main = async () => {
     })()`)
     if (!m) return { skipped: '页面描述不存在', violations: [] }
     return { violations: m.ratio < 4.5 ? [{ reason: `页面说明对比度 ${m.ratio}:1（<4.5）` }] : [], metrics: m }
+  })
+
+
+  // ── 说明作用域 / 开关行 / 溢出：API 密钥、注册从节点、OIDC ─────────────
+  await run('DG 说明作用域+溢出（创建 API 密钥）', async () => {
+    await nav('settings-apikeys')
+    await clickText(['密钥', 'Keys'], '.el-tabs__item')
+    await sleep(900)
+    const opened = await clickText(['创建密钥', 'Create key'])
+    if (opened === 'NOTFOUND') return { skipped: '创建密钥入口未找到', violations: [] }
+    await sleep(1200)
+    const m = await evaluate(`(${MEASURE_DIALOG})()`)
+    await closeDialog()
+    return dialogViolations(m, '创建 API 密钥弹框')
+  })
+
+  await run('DG 说明作用域+溢出（注册为从节点）', async () => {
+    await nav('settings-cluster')
+    // 入口=集群模式卡的单选「从节点」（选中即打开注册弹框），不是按钮文案
+    let opened = await clickText(['从节点', 'Slave node', 'Slave'], '.el-radio, .el-radio-button')
+    if (opened === 'NOTFOUND') opened = await clickText(['注册为从节点', 'Register as slave'])
+    if (opened === 'NOTFOUND') return { skipped: '注册从节点入口未找到', violations: [] }
+    await sleep(1400)
+    const m = await evaluate(`(${MEASURE_DIALOG})()`)
+    await closeDialog()
+    return dialogViolations(m, '注册为从节点弹框')
+  })
+
+  await run('DG 说明作用域+溢出（OIDC）', async () => {
+    await nav('users')
+    const opened = await clickText(['OIDC 配置', '配置 OIDC', 'OIDC 设置', 'Configure OIDC', 'OIDC settings'])
+    if (opened === 'NOTFOUND') return { skipped: 'OIDC 入口未找到', violations: [] }
+    await sleep(1400)
+    const m = await evaluate(`(${MEASURE_DIALOG})()`)
+    await closeDialog()
+    return dialogViolations(m, 'OIDC 配置弹框')
+  })
+
+  await run('DG 说明作用域+溢出（策略向导 · 阶段3 / 拦截页）', async () => {
+    await nav('security-policies')
+    const opened = await clickText(['新建策略', 'New policy', '新建', 'New'])
+    if (opened === 'NOTFOUND') return { skipped: '新建策略入口未找到', violations: [] }
+    await sleep(1400)
+    await evaluate(`(() => {
+      const rs = [...document.querySelectorAll('.policy-type-radio-list .el-radio')].filter((r) => r.offsetParent)
+      const hit = rs.find((r) => /阶段 3|Stage 3/.test(r.innerText || ''))
+      hit?.click()
+      return !!hit
+    })()`)
+    await sleep(500)
+    await evaluate(`(() => {
+      const dlg = [...document.querySelectorAll('.el-dialog')].filter((d) => d.offsetParent)[0]
+      const inp = dlg && dlg.querySelector('.el-form input.el-input__inner')
+      if (!inp) return false
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+      setter.call(inp, 'audit-probe'); inp.dispatchEvent(new Event('input', { bubbles: true }))
+      return true
+    })()`)
+    const out = []
+    const metrics = []
+    // 依次进入后续步骤（步骤条点击 + 下一步兜底），每步量正文溢出/说明作用域
+    for (let i = 1; i <= 3; i++) {
+      await evaluate(`(() => { const s=[...document.querySelectorAll('.wizard-steps .el-step')][${i}]; s?.click(); return !!s })()`)
+      await sleep(200)
+      await clickText(['下一步', 'Next'])
+      await sleep(1100)
+      const m = await evaluate(`(${MEASURE_DIALOG})()`)
+      metrics.push({ step: i, title: m?.title, scrollW: m?.scrollW, clientW: m?.clientW, notes: m?.notes?.map((n) => `${n.cls}:${n.scope}`) })
+      const res = dialogViolations(m, `策略向导步 ${i}`)
+      out.push(...(res.violations ?? []))
+    }
+    await closeDialog()
+    return { violations: out, metrics }
+  })
+
+  // ── FM-6：设置页开关行中线 + 自绘开关行 ────────────────────────────────
+  await run('FM 设置页开关/控件中线（无自绘行）', async () => {
+    const pages = ['settings-basic', 'settings-certificates', 'settings-cluster', 'settings-apikeys', 'settings-tasks', 'users', 'security-policies', 'security-events']
+    const out = []
+    const metrics = {}
+    for (const pageId of pages) {
+      await nav(pageId)
+      const m = await evaluate(`(() => {
+        const R = (el) => { const r = el.getBoundingClientRect(); return { cy: +(r.top + r.height / 2).toFixed(2), h: +r.height.toFixed(2) } }
+        const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' }
+        const boxCy = (el) => { const r = el.getBoundingClientRect(); return +(r.top + r.height / 2).toFixed(2) }
+        const misaligned = []
+        for (const it of [...document.querySelectorAll('.el-form-item')].filter(vis)) {
+          const lab = it.querySelector(':scope > .el-form-item__label')
+          const c = it.querySelector(':scope > .el-form-item__content')
+          if (!lab || !c) continue
+          // 首个真实控件：跳过包裹层（div.trusted-toggle 等容器内含说明块，其中心不是控件中心）
+          const CTRL_SEL = ':scope > .el-switch, :scope > .el-input, :scope > .el-select, :scope > .el-input-number, :scope > .el-date-editor, :scope > .el-checkbox-group, :scope > .el-radio-group, :scope > .el-button, :scope > .el-cascader'
+          const ctrl = c.querySelector(CTRL_SEL) || [...c.children].find((x) => vis(x))
+          if (!ctrl) continue
+          if (c.querySelector('textarea') || c.querySelector('.el-table') || R(ctrl).h > 40) continue
+          const lt = boxCy(lab)
+          const dy = +(R(ctrl).cy - lt).toFixed(2)
+          if (Math.abs(dy) > 1) misaligned.push({ label: (lab.innerText || '').trim().slice(0, 14), dy, ctrl: String(ctrl.className).split(' ')[0] })
+        }
+        const naked = [...document.querySelectorAll('.el-switch')].filter(vis).filter((sw) => {
+          if (sw.closest('.el-form-item') || sw.closest('td') || sw.closest('.form-row')) return false
+          if (sw.closest('.autoban-dryrun-inline')) return false
+          const row = sw.parentElement
+          if (!row) return false
+          return [...row.children].some((x) => x !== sw && vis(x) && (x.innerText || '').trim() && Math.abs(R(sw).cy - R(x).cy) > 1)
+        }).length
+        // 卡片内说明块铺满（#12）：分区级说明宽 ≥ 卡片内容 90%，且不横向溢出
+        const cardNotes = []
+        for (const card of [...document.querySelectorAll('.ds-card')].filter(vis)) {
+          const body = card.querySelector('.el-card__body')
+          if (!body) continue
+          const bs = getComputedStyle(body)
+          const innerW = R(body).h && (body.getBoundingClientRect().width - (Number.parseFloat(bs.paddingLeft) || 0) - (Number.parseFloat(bs.paddingRight) || 0))
+          for (const n of [...body.querySelectorAll('.form-note-block')].filter(vis)) {
+            if (!n.classList.contains('is-section')) continue
+            const nr = n.getBoundingClientRect()
+            const lh = Number.parseFloat(getComputedStyle(n).lineHeight) || (Number.parseFloat(getComputedStyle(n).fontSize) || 12) * 1.6
+            const lines = Math.round(n.height / lh)
+            cardNotes.push({ w: +nr.width.toFixed(1), innerW: +innerW.toFixed(1), lines, len: (n.innerText || '').trim().length, over: +(nr.right - (body.getBoundingClientRect().right - (Number.parseFloat(bs.paddingRight) || 0))).toFixed(1) })
+          }
+        }
+        return { misaligned, naked, cardNotes }
+      })()`)
+      metrics[pageId] = m
+      for (const x of m.misaligned) out.push({ reason: `${pageId}: 字段「${x.label}」控件中线偏 ${x.dy}px（${x.ctrl}）` })
+      if (m.naked) out.push({ reason: `${pageId}: ${m.naked} 个自绘开关行（应走 el-form-item / FormRow）` })
+      for (const n of m.cardNotes ?? []) {
+        if (n.over > 1) out.push({ reason: `${pageId}: 卡片说明块横向溢出 ${n.over}px` })
+        if (n.innerW >= 480 && n.w < n.innerW * 0.9 - 1) out.push({ reason: `${pageId}: 卡片说明块宽 ${n.w} < 卡片内容 90%（${(n.innerW * 0.9).toFixed(0)}）` })
+        if (n.innerW >= 480 && n.len <= 60 && n.lines > 2) out.push({ reason: `${pageId}: 短说明（${n.len} 字）在 ${n.w}px 容器折成 ${n.lines} 行` })
+      }
+    }
+    return { violations: out, metrics }
+  })
+
+  // ── FT-11：筛选行槽位（定宽不拉伸，URI 占余） ─────────────────────────
+  await run('FT 筛选行槽位定宽（事件日志）', async () => {
+    await nav('security-events')
+    if (!(await waitFor('.filter-bar'))) return { skipped: '筛选行未渲染（异步数据未完成）', violations: [] }
+    const m = await evaluate(`(() => {
+      const R = (el) => { const r = el.getBoundingClientRect(); return { l: +r.left.toFixed(1), r: +r.right.toFixed(1), w: +r.width.toFixed(1) } }
+      const bar = document.querySelector('.filter-bar')
+      if (!bar) return null
+      const kids = [...bar.children].map((k) => ({ cls: String(k.className).split(' ')[0], tag: k.tagName.toLowerCase(), ...R(k) }))
+      const uri = bar.querySelector('.filter-uri')
+      return { barRight: +R(bar).r.toFixed(1), kids, uriW: uri ? +R(uri).w.toFixed(1) : null }
+    })()`)
+    if (!m) return { skipped: '筛选行不存在', violations: [] }
+    const out = []
+    const slots = { 'filter-select': 200, 'filter-input': 240 }
+    for (const k of m.kids) {
+      const expect = slots[k.cls]
+      if (expect !== undefined && Math.abs(k.w - expect) > 1) out.push({ reason: `筛选槽 ${k.cls} 宽 ${k.w}px（应定宽 ${expect}，禁止拉伸）` })
+      if (k.cls === 'filter-range' && Math.abs(k.w - 360) > 1) out.push({ reason: `日期区间宽 ${k.w}px（应 360）` })
+    }
+    if (m.uriW === null) out.push({ reason: '缺 .filter-uri 槽' })
+    else if (m.uriW < 240) out.push({ reason: `URI 槽宽 ${m.uriW}px（<240）` })
+    return { violations: out, metrics: m }
+  })
+
+  // ── TB-21：全页面表格操作列不裁 / 无横向滚动 ─────────────────────────
+  await run('TB 全页面表格操作列/横向滚动', async () => {
+    const pages = ['rules', 'security-events', 'security-policies', 'security-rules', 'users', 'settings-tasks', 'audit-log']
+    const out = []
+    for (const pageId of pages) {
+      await nav(pageId)
+      const m = await evaluate(`(() => {
+        const R = (el) => { const r = el.getBoundingClientRect(); return { w: +r.width.toFixed(1) } }
+        const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' }
+        const res = []
+        for (const tb of [...document.querySelectorAll('.el-table')].filter(vis)) {
+          const heads = [...tb.querySelectorAll('.el-table__header-wrapper th.el-table__cell')].filter(vis)
+          if (!heads.length) continue
+          const bw = tb.querySelector('.el-table__body-wrapper')
+          const row = [...tb.querySelectorAll('.el-table__body tr.el-table__row')].find(vis)
+          const tds = row ? [...row.querySelectorAll('td.el-table__cell')].filter(vis) : []
+          const act = heads.findIndex((h) => /操作|Actions/i.test(h.innerText || ''))
+          const ra = act >= 0 && tds[act] ? tds[act].querySelector('.row-actions') : null
+          res.push({
+            actIdx: act,
+            actClip: ra ? ra.scrollWidth - ra.clientWidth : null,
+            actW: ra ? +R(ra).w.toFixed(1) : null,
+            over: bw ? bw.scrollWidth - bw.clientWidth : 0,
+            minSum: heads.reduce((sum, h) => sum + (Number.parseFloat(getComputedStyle(h).minWidth) || 0), 0),
+          })
+        }
+        return res
+      })()`)
+      for (const [i, t] of m.entries()) {
+        if (t.actClip !== null && t.actClip > 1) out.push({ reason: `${pageId} 表${i}: 操作列被裁 ${t.actClip}px` })
+        if (t.over > 1 && t.minSum === 0) out.push({ reason: `${pageId} 表${i}: 横向滚动 ${t.over}px（列宽未超出，应铺满）` })
+      }
+    }
+    return { violations: out }
   })
 
   cdp.close()

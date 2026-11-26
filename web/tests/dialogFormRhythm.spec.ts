@@ -148,7 +148,7 @@ const blocksPerSectionViolations = (region: string): string[] => {
 // 注意：这里不列裸 .dsh-head —— 其它弹框（默认策略弹框等）也在用该组件，属后续
 // 批次；弹框内分区标题的间距由 .dlg-form/.step-content 前缀规则约束。
 const RHYTHM_SELECTOR =
-  /(?:\.dlg-form|\.step-content|\.wizard-|\.form-hint|\.form-note|\.upstream-header|\.strategy-card|\.dynamic-dns-content|\.active-check-control|\.stage-projection|\.acl-inline-row)/
+  /(?:\.dlg-form|\.step-content|\.wizard-|\.form-hint|\.form-note|\.upstream-header|\.strategy-card|\.active-check-control|\.stage-projection|\.acl-inline-row)/
 
 const VERTICAL_LONGHAND = /^(?:margin|padding)-(?:top|bottom)$/
 const VERTICAL_SHORTHAND = /^(?:margin|padding)$/

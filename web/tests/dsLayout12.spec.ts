@@ -97,31 +97,39 @@ test('DS-DG-3：弹框正文上下留白 ≥16，页脚上距 8（正文→页�
   assert.equal(token('dlg-body-pad-bottom'), '16px')
 })
 
-test('DS-DG-2：弹框说明/说明块与字段内容列左对齐（无左标签时为 0）', () => {
+test('DS-DG-2：弹框说明两档作用域（分区级=正文内缘整宽 / 字段级=控件列）', () => {
   const css = code('src/styles/main.css')
-  assert.equal(cssDeclarations(css, '.el-dialog').get('--dlg-label-w'), '0px')
-  assert.equal(cssDeclarations(css, '.el-dialog:has(.el-form-item__label[style*="112px"])').get('--dlg-label-w'), '112px')
-  assert.equal(cssDeclarations(css, '.el-dialog:has(.el-form-item__label[style*="144px"])').get('--dlg-label-w'), '144px')
-  // 说明条 / 说明块在正文、步骤、表单三种直属位置都按字段列缩进。
-  const rule = /\.el-dialog :is\(\.el-dialog__body, \.step-content, \.el-form\) > :is\(([^)]*)\)\s*\{([^}]*)\}/.exec(css)
-  assert.ok(rule, '缺少弹框说明左缘对齐规则')
-  assert.match(rule[1]!, /\.form-note-block/)
-  assert.match(rule[1]!, /\.info-note-bar/)
-  assert.match(rule[2]!, /margin-left:\s*var\(--dlg-label-w, 0px\)/)
+  // 用户裁定（2026-11-26）：按标签宽整体左缩进的旧规则已删除（右移 + 横向溢出）。
+  assert.doesNotMatch(css, /margin-left:\s*var\(--dlg-label-w/, '说明不得再按标签宽左缩进')
+  // 分区级说明块：整宽、左缘=正文内缘（无额外缩进）、正文禁横向溢出。
+  const section = /\.form-note-block\.is-section\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+  assert.match(section, /margin-left:\s*0/, '分区级说明左缘 = 正文内缘')
+  assert.match(css, /\.el-dialog__body\s*\{\s*overflow-x:\s*hidden/, '弹框正文必须禁横向溢出')
+  assert.match(css, /\.el-dialog__body\s*>\s*\*\s*\{[^}]*max-width:\s*100%/, '正文直接子级 max-width:100%')
+  // 字段级说明块位于控件列内（宽度由内容列决定），并有 scope 类名可判。
+  assert.match(css, /\.form-note-block\.is-field\s*\{/)
+  // 可读行宽 70ch（盒宽不缩短）。
+  assert.match(css, /max-width:\s*70ch/)
 })
 
 // ── 表单行中线对齐（DS-FM-1/2） ─────────────────────────────────────
 
-test('DS-FM-1：控件/开关/单选/行内说明中线对齐（align-items 单源，无 baseline）', () => {
+test('DS-FM-1：控件/开关/单选/行内说明中线对齐（32px 行高带单源，无 baseline）', () => {
   const css = code('src/styles/main.css')
   const content = cssDeclarations(css, '.el-form-item__content')
   assert.equal(content.get('align-items'), 'center')
-  assert.equal(content.get('min-height'), 'var(--control-h)')
+  assert.equal(content.get('min-height'), '32px')
+  // 首行行高带载体：零宽 32px 伪元素（否则 20px 开关贴内容区顶边，偏上 6px）。
+  assert.match(css, /\.el-form-item > \.el-form-item__content::before\s*\{[^}]*height:\s*32px/)
+  // 标签盒 32 高 + flex 居中：旧 height:var(--control-h)=28 让开关偏上 4px。
+  const label = cssDeclarations(css, '.el-form-item > .el-form-item__label')
+  assert.equal(label.get('min-height'), '32px')
+  assert.equal(label.get('align-items'), 'center')
+  assert.notEqual(label.get('height'), 'var(--control-h)')
   // 多行字段例外：textarea / 代码编辑器 / 表格内容顶对齐。
   const exception = /\.el-form-item__content:has\(> \.el-textarea\)[\s\S]*?\{([^}]*)\}/.exec(css)?.[1] ?? ''
   assert.match(exception, /align-items:\s*flex-start/)
-  // 旧写法（baseline）不得回潮：它让 28px 控件偏上 2px、20px 开关偏上 6px。
-  assert.doesNotMatch(css, /\.el-form-item__content:has\(> \.form-hint-inline\)\s*\{[^}]*baseline/)
+  assert.doesNotMatch(css, /\.el-form-item__content[^{]*\{[^}]*baseline/)
 })
 
 test('DS-FM-2：行内说明空间不足时换行占满控件列（不再 shrink 成窄柱）', () => {
@@ -178,7 +186,7 @@ test('DS-DG-5：自动封禁口径两组等宽两列，共享说明为分区块�
   assert.match(rule, /display:\s*grid/)
   assert.match(rule, /grid-template-columns:\s*1fr 1fr/)
   // 共享口径说明（scopeHint）是字段级块，不是挤在右侧的行内说明。
-  assert.match(events, /<FormNote block><p>\{\{ t\('app\.security\.events\.scopeHint'\) \}\}<\/p><\/FormNote>/)
+  assert.match(events, /<FormNote block scope="field"><p>\{\{ t\('app\.security\.events\.scopeHint'\) \}\}<\/p><\/FormNote>/)
   // 顶部说明只保留一段（sectionBanDesc），不得出现第二段独立描述。
   assert.equal((events.match(/class="autoban-section-desc"/g) ?? []).length, 1)
 })

@@ -12,7 +12,7 @@
       />
       <!-- 字段说明英文多超 40 字符（§26-5 同行阈值）→ 一律块级说明；
            完整说明（0=继承 + 建议值）仍在 :title 悬浮。 -->
-      <FormNote block v-if="fieldOverrides?.[field.key]">
+      <FormNote block scope="field" v-if="fieldOverrides?.[field.key]">
         <TakeoverBadge v-if="fieldOverrides[field.key]!.badge" :label="fieldOverrides[field.key]!.badge" />
         {{ fieldOverrides[field.key]!.note }}
       

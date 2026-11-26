@@ -369,7 +369,7 @@
             </el-form-item>
           </div>
         </div>
-        <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.keys.permHint') }}</span></div>
+        <FormNote block>{{ t('common.app.views.keys.permHint') }}</FormNote>
         <div v-if="!isAdmin" class="info-note-bar readonly-alert"><span class="info-note-desc">{{ t('common.app.views.keys.readOnlyOnlyTip') }}</span></div>
         <div class="form-section-head"><DialogSectionHeader :title="t('common.app.views.keys.expirySourceSection')" /></div>
         <el-form-item :label="t('common.app.views.keys.expiresAt')" :error="createExpiresError">
@@ -393,8 +393,8 @@
             :placeholder="t('common.app.views.keys.whitelistPlaceholder')"
             @input="createWhitelistError = ''"
           />
+          <FormNote block scope="field">{{ t('common.app.views.keys.whitelistNote') }}</FormNote>
         </el-form-item>
-        <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.keys.whitelistNote') }}</span></div>
       </el-form>
       <template #footer>
         <el-button size="default" :disabled="creating" @click="createDialogVisible = false">{{ t('common.app.views.keys.cancel') }}</el-button>
@@ -440,7 +440,7 @@
             </el-form-item>
           </div>
         </div>
-        <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.keys.permHint') }}</span></div>
+        <FormNote block>{{ t('common.app.views.keys.permHint') }}</FormNote>
         <div v-if="!isAdmin" class="info-note-bar readonly-alert"><span class="info-note-desc">{{ t('common.app.views.keys.readOnlyOnlyTip') }}</span></div>
         <div class="form-section-head"><DialogSectionHeader :title="t('common.app.views.keys.expirySourceSection')" /></div>
         <el-form-item :label="t('common.app.views.keys.expiresAt')" :error="featureExpiresError">
@@ -464,8 +464,8 @@
             :placeholder="t('common.app.views.keys.whitelistPlaceholder')"
             @input="featureWhitelistError = ''"
           />
+          <FormNote block scope="field">{{ t('common.app.views.keys.whitelistNote') }}</FormNote>
         </el-form-item>
-        <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.keys.whitelistNote') }}</span></div>
       </el-form>
       <template #footer>
         <el-button size="default" :disabled="featureSaving" @click="featureDialogVisible = false">{{ t('common.app.views.keys.cancel') }}</el-button>
@@ -546,6 +546,7 @@ import type { APIKey, APIResponse, CreateAPIKeyInput, MCPToolSpec, UpdateAPIKeyI
 import type { McpStats, McpStatsResponse } from '@/types/notifications.ts'
 import { useI18n } from 'vue-i18n'
 import DialogHeader from '@/components/DialogHeader.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import McpSessionsCard from './settings/McpSessionsCard.vue'

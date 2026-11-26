@@ -876,10 +876,9 @@
               <DialogSectionHeader :title="t('common.app.rules.wizard.dnsServers')" />
 
               <el-form-item :label="t('common.app.rules.wizard.enableDns')">
-                <div class="dynamic-dns-content">
                   <el-switch v-model="wizardForm.enable_dns_server" />
                   <FormNote :text="t('common.app.rules.wizard.dnsForwardHint')" />
-                </div>
+
               </el-form-item>
 
               <template v-if="wizardForm.enable_dns_server">
@@ -892,10 +891,9 @@
               <DialogSectionHeader :title="t('common.app.rules.wizard.compressionTitle')" />
 
               <el-form-item :label="t('common.app.rules.wizard.enableCompression')">
-                <div class="dynamic-dns-content">
                   <el-switch v-model="wizardForm.enable_compress" />
                   <FormNote :text="t('common.app.rules.wizard.compressionHint')" />
-                </div>
+
               </el-form-item>
               <el-form-item v-if="wizardForm.enable_compress" :label="t('common.app.rules.wizard.compressionType')" for="radio---2">
                 <input type="text" id="radio---2" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
@@ -908,10 +906,9 @@
               <DialogSectionHeader :title="t('common.app.rules.wizard.dynamicUpstreams')" />
 
               <el-form-item :label="t('common.app.rules.wizard.enableDynamicUpstreams')">
-                <div class="dynamic-dns-content">
                   <el-switch v-model="wizardForm.dynamic_dns" @change="onDynamicDnsToggle" />
                   <FormNote :text="t('common.app.rules.wizard.dynamicDnsHint')" />
-                </div>
+
               </el-form-item>
 
               <template v-if="wizardForm.dynamic_dns">
@@ -4620,11 +4617,6 @@ onUnmounted(() => {
 /* 操作列版式走全局 .row-actions（DESIGN_SPEC §26-16，表格行内垂直居中标准）；
    组件内不再自定义操作列间距/高度。 */
 
-.dynamic-dns-content {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 /* Description input */
 .description-input :deep(.el-textarea__inner) {
   min-height: 80px !important;

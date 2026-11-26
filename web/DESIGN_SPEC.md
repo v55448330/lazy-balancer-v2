@@ -1077,8 +1077,9 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 - **DS-FT-9** 控件按语义槽取宽（令牌单源）：`.filter-range`（datetime 360 / date 320）、
   `.filter-time`（160）、`.filter-select`（200）、`.filter-input`（240）、`.filter-uri`（满宽剩余，
   基准 240）。页面禁再写内联 `width`。
-- **DS-FT-10** 每行按 flex 基准宽分配、控件 `flex-grow` 填满，按钮组 `margin-left:auto` 右吸附：
-  末行不得留尾随空白；不得出现单控件孤儿行（除非全行只有一行）。
+- **DS-FT-10** 非 URI 槽一律定宽（`flex:0 0 槽宽`：下拉 200 / 文本 240 / 日期区间 360，`box-sizing:border-box`），
+  禁止随行拉伸（旧 `flex-grow` 让 200 被拉到 211.5、换行后 240 被拉到 325）；只有 URI 槽吸收本行剩余宽度
+  （`flex:1 1 240px`，最小 240）；按钮组 `margin-left:auto` 右吸附，末行不得留尾随空白。
 - **DS-FT-11** 行数容量：同一筛选行内控件数 ≥2 才换行；URI 必须在首行或与其它控件同行，
   不得被挤成独立一行、宽度不得 <200。
 
@@ -1107,3 +1108,45 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
   + `dsPatterns`（筛选槽位）+ `dialogFormRhythm`/`securityViewsProjection`（留白单源）。
 - 几何：`npm run check:layout -- --base … --user … --password …`（真实 Chromium；缺数据记 skipped）。
 - 门禁：`npm test` 全绿；`npm run build` exit 0；`npm run check:row-align` 中英各 11 页绿。
+
+
+## 27.29 说明两档作用域 / FormRow / 弹框溢出（2026-11-26 用户实测 13 项）
+
+### 27.29.1 说明块两档作用域（DS-NS-1…6）
+
+说明块（`<FormNote block>`）由**位置 + 主语**决定作用域，不再「一律按标签宽缩进」：
+
+| 档 | 适用 | 位置 | 左缘 | 宽度 |
+|---|---|---|---|---|
+| `scope="section"`（默认） | 描述整个分区/分组、多句/含枚举/整段规则 | 分区标题下、字段组前/后 | 分区标题左缘（正文内边距 24） | 内容区全宽，文字最大行宽 70ch（盒宽不缩） |
+| `scope="field"` | 只解释某个字段取值 | 该字段 `el-form-item__content` 内 | 控件列左缘 | 控件列宽 |
+
+- 归属判定：主语是「本分区 / 整组规则」→ section；主语是单个字段取值 → field。禁止把 section 块塞进
+  `el-form-item__content`（AST 断言）；禁止按 `--dlg-label-w` 给正文说明整体左缩进（既右移又横向溢出）。
+- 行内/下置（`FormNote` 默认 / `hintLayout="below"`，由 FormRow 按控件宽度档自动选用）：
+  短/中档控件（160/320）→ 行内右置 8px；满宽控件 → 下置 4px、左缘=控件左缘、12/1.35。同档必须同位置。
+
+### 27.29.2 FormRow（DS-FR-1）
+
+自绘行（label + 控件 + 单位/说明，非 `el-form-item`）唯一形态：`components/common/FormRow.vue`。
+组件保证：标签 112/144 右对齐且盒 32 高、文字 flex 居中；首行 32px 行高带内居中（20px 开关 /
+24px 按钮 / 28px 紧凑控件 / 32px 默认控件同中线）；单位文本（#unit）与控件中线对齐；说明位置由
+`width` 档决定。设置页/弹框内出现「非 FormRow/el-form-item 的开关行」= CDP 违例（居中者除外，
+历史裁定的紧凑行内开关 `.autoban-dryrun-inline` 在豁免表）。
+
+### 27.29.3 弹框禁横向溢出（DS-DG-7）
+
+`.el-dialog__body { overflow-x:hidden }` + 直接子级 `max-width:100%`；内部表格/代码区自带滚动。
+CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出右缘越界的元素。
+
+### 27.29.4 卡片说明铺满（DS-C-7）
+
+卡片内容区宽 100%；分区级说明块 `width ≥ 卡片内容 90%` 且不横向溢出；短说明（≤60 字）在 ≥480px
+容器内不得折成 >2 行（行宽足够时不折行；折行须因容器真的窄）。
+
+### 27.29.5 守卫
+
+- 静态：`tests/dsFormScope.spec.ts`（作用域显式 + 位置一致、无 dlg-label-w 缩进、body overflow-x、
+  筛选定宽、70ch、FormRow 32 带、标签 32 带）。
+- 几何：`npm run check:layout` 新增 DG 说明作用域/溢出（API 密钥、注册从节点、OIDC、策略向导阶段3/拦截页）、
+  FM 设置页开关中线 + 自绘行 + 卡片说明、FT 槽位定宽、TB 全页面操作列。

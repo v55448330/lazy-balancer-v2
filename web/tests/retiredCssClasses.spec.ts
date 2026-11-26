@@ -55,5 +55,5 @@ test('CaddyGlobalSettings 行内提示归一：tip-wrap / form-tip-* 全量退�
   assert.doesNotMatch(card, /class="[^"]*\bform-tip-(?:line|inline)\b/, 'form-tip-* 裸类必须退役（改 FormNote）')
   assert.doesNotMatch(card, /\.tip-wrap/, 'tip-wrap 补丁类随之退役（.form-hint-inline 自身已允许折行）')
   assert.match(card, /<FormNote :text="t\('app\.settings\.caddy\.log\.sizeHint'\)" \/>/, '短后缀说明走行内 FormNote')
-  assert.match(card, /<FormNote block><p>\{\{ t\('app\.settings\.caddy\.trust\.desc'\) \}\}<\/p><\/FormNote>/, '长说明走分区级说明块')
+  assert.match(card, /<FormNote block scope="field"><p>\{\{ t\('app\.settings\.caddy\.trust\.desc'\) \}\}<\/p><\/FormNote>/, '长说明走说明块（字段级 scope=field）')
 })

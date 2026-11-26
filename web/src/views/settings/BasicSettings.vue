@@ -31,13 +31,13 @@
           <el-form-item>
             <el-input-number v-model="seRowCap" :disabled="formFrozen" :min="1" :max="100000000" :step="100000" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.rowCap')" />
-            <FormNote block><p>{{ t('app.settings.basic.log.secEventCleanupHint') }}</p></FormNote>
           </el-form-item>
+          <FormNote block><p>{{ t('app.settings.basic.log.secEventCleanupHint') }}</p></FormNote>
           <el-form-item :label="t('app.settings.basic.log.notifyRetention')">
             <el-input-number v-model="settings.notification_delivery_retention_days" :disabled="formFrozen" :min="1" :max="3650" :step="30" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.daysUnit')" />
-            <FormNote block><p>{{ t('app.settings.basic.log.notifyRetentionHint') }}</p></FormNote>
           </el-form-item>
+          <FormNote block><p>{{ t('app.settings.basic.log.notifyRetentionHint') }}</p></FormNote>
           <el-form-item :label="t('app.settings.basic.log.loginExpiry')">
             <el-input-number v-model="settings.jwt_expire_minutes" :disabled="formFrozen" :min="1" :max="1440" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.loginExpiryHint')" />
@@ -46,8 +46,8 @@
             <el-select v-model="settings.timezone" :disabled="formFrozen" filterable allow-create default-first-option class="compact-select">
               <el-option v-for="opt in timezoneOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
             </el-select>
-            <FormNote block><p>{{ t('app.settings.basic.tz.hint') }}</p></FormNote>
           </el-form-item>
+          <FormNote block><p>{{ t('app.settings.basic.tz.hint') }}</p></FormNote>
           <el-form-item :label="t('app.settings.basic.map.siteLocation')">
             <el-select v-model="siteLocationKey" :disabled="formFrozen" filterable clearable :placeholder="t('app.settings.basic.map.siteLocationPlaceholder')" style="width: 320px" @change="applySiteLocation">
               <el-option-group :label="t('app.settings.basic.map.chinaProvincesGroup')">
@@ -57,8 +57,8 @@
                 <el-option v-for="item in COUNTRY_SITE_CHOICES" :key="item.key" :label="siteChoiceLabel(item)" :value="item.key" />
               </el-option-group>
             </el-select>
-            <FormNote block><p>{{ t('app.settings.basic.siteCoord', { lat: (settings.server_map_lat ?? 0).toFixed(4), lng: (settings.server_map_lon ?? 0).toFixed(4) }) }}</p></FormNote>
-            <FormNote block><p>{{ t('app.settings.basic.map.siteLocationHint') }}</p></FormNote>
+            <FormNote block scope="field"><p>{{ t('app.settings.basic.siteCoord', { lat: (settings.server_map_lat ?? 0).toFixed(4), lng: (settings.server_map_lon ?? 0).toFixed(4) }) }}</p></FormNote>
+            <FormNote block scope="field"><p>{{ t('app.settings.basic.map.siteLocationHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.map.visualMode')" for="radio---3">
             <input type="text" id="radio---3" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
@@ -66,14 +66,14 @@
               <el-radio value="map">{{ t('app.settings.basic.map.visualMap') }}</el-radio>
               <el-radio value="globe">{{ t('app.settings.basic.map.visualGlobe') }}</el-radio>
             </el-radio-group>
-            <FormNote block><p>{{ t('app.settings.basic.map.visualModeHint') }}</p></FormNote>
+            <FormNote block scope="field"><p>{{ t('app.settings.basic.map.visualModeHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.map.trafficSample')">
             <el-select v-model="trafficSampleN" :disabled="formFrozen" style="width: 160px">
               <el-option :label="t('app.settings.basic.map.sampleAdaptive')" :value="-1" />
               <el-option :label="t('app.settings.basic.map.sampleOff')" :value="0" />
             </el-select>
-            <FormNote block><p>{{ t('app.settings.basic.map.trafficSampleHint') }}</p></FormNote>
+            <FormNote block scope="field"><p>{{ t('app.settings.basic.map.trafficSampleHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.proxy.label')">
             <el-select v-model="githubProxyUrl" :disabled="formFrozen || !githubProxyLoaded" style="width: 160px" :placeholder="githubProxyLoaded ? t('app.settings.basic.proxy.selectPlaceholder') : t('app.settings.basic.proxy.notLoadedShort')">
@@ -100,8 +100,8 @@
             />
             <el-button v-if="settings.has_github_token && !githubTokenClearPending" type="danger" link size="small" style="margin-left: 8px" :disabled="formFrozen" @click="clearGithubToken">{{ t('app.settings.basic.proxy.clearBtn') }}</el-button>
             <el-text v-if="githubTokenClearPending" type="danger" size="small" style="margin-left: 8px">{{ t('app.settings.basic.proxy.clearPending') }}</el-text>
-            <FormNote block><p>{{ t('app.settings.basic.proxy.tokenHint') }}<el-link type="primary" href="https://github.com/settings/tokens" target="_blank" rel="noopener">{{ t('app.settings.basic.proxy.tokenCreateLink') }}</el-link>{{ t('app.settings.basic.proxy.tokenScopeNote') }}</p></FormNote>
           </el-form-item>
+          <FormNote block><p>{{ t('app.settings.basic.proxy.tokenHint') }}<el-link type="primary" href="https://github.com/settings/tokens" target="_blank" rel="noopener">{{ t('app.settings.basic.proxy.tokenCreateLink') }}</el-link>{{ t('app.settings.basic.proxy.tokenScopeNote') }}</p></FormNote>
           <el-form-item :label="t('app.settings.basic.security.mfaLabel')">
             <el-switch v-model="settings.mfa_write_guard" :disabled="formFrozen" />
             <FormNote :text="t('app.settings.basic.security.mfaHint')" />

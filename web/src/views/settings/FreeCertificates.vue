@@ -15,20 +15,20 @@
       <el-form :model="global" :label-width="'144px'" :disabled="isReadOnly || savingGlobal">
         <el-form-item :label="t('app.settings.freeCerts.acme.email')" required>
           <el-input v-model="global.acme_email" placeholder="your@email.com" style="width: 320px;" />
-          <FormNote block>{{ t('app.settings.freeCerts.acme.emailHint') }}</FormNote>
+          <FormNote block scope="field">{{ t('app.settings.freeCerts.acme.emailHint') }}</FormNote>
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.expiryWarnDays')">
           <el-input-number v-model="global.cert_expiry_days" :min="1" :max="365" controls-position="right" />
-          <FormNote block>{{ t('app.settings.freeCerts.acme.expiryWarnHint') }}</FormNote>
+          <FormNote block scope="field">{{ t('app.settings.freeCerts.acme.expiryWarnHint') }}</FormNote>
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.renewalTime')">
           <el-input-number v-model="global.cert_renewal_days" :min="1" :max="CERT_RENEWAL_DAYS_MAX" controls-position="right" />
           <!-- 续签窗口收敛说明 47 字超 §26-5 同行阈值 → 块级说明（长尾细节仍在 title 里） -->
-          <FormNote block :title="t('app.settings.freeCerts.acme.renewalTimeTitle')">{{ t('app.settings.freeCerts.acme.renewalTimeHint', { max: CERT_RENEWAL_DAYS_MAX }) }}</FormNote>
+          <FormNote block scope="field" :title="t('app.settings.freeCerts.acme.renewalTimeTitle')">{{ t('app.settings.freeCerts.acme.renewalTimeHint', { max: CERT_RENEWAL_DAYS_MAX }) }}</FormNote>
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.renewalAttempts')">
           <el-input-number v-model="global.cert_renewal_attempts" :min="1" :max="10" controls-position="right" />
-          <FormNote block>{{ t('app.settings.freeCerts.acme.renewalAttemptsHint') }}</FormNote>
+          <FormNote block scope="field">{{ t('app.settings.freeCerts.acme.renewalAttemptsHint') }}</FormNote>
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.caProvider')" required>
           <el-select v-model="global.default_ca_provider_id" style="width: 320px;" :placeholder="t('app.settings.freeCerts.acme.caProviderPlaceholder')">
@@ -36,7 +36,7 @@
                  原口径下存量指向已禁用 CA 时显示裸数字 id 但校验照过，自相矛盾） -->
             <el-option v-for="p in defaultCAProviderOptions" :key="p.id" :label="referencedOptionLabel(p)" :value="p.id" :disabled="!p.enabled" />
           </el-select>
-          <FormNote block>{{ t('app.settings.freeCerts.acme.caProviderHint') }}</FormNote>
+          <FormNote block scope="field">{{ t('app.settings.freeCerts.acme.caProviderHint') }}</FormNote>
         </el-form-item>
           <el-form-item>
             <el-button size="default" type="primary" :loading="savingGlobal" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">
@@ -126,7 +126,7 @@
           <el-select v-model="form.dns_provider" style="width: 320px" @change="onProviderChange">
             <el-option v-for="p in providers" :key="p.code" :label="p.name" :value="p.code" />
           </el-select>
-          <FormNote block><p>{{ t('app.settings.freeCerts.dns.providerHint') }}</p></FormNote>
+          <FormNote block scope="field"><p>{{ t('app.settings.freeCerts.dns.providerHint') }}</p></FormNote>
         </el-form-item>
         <template v-if="selectedProvider">
           <DialogSectionHeader :title="t('app.settings.freeCerts.dns.credentials')" />
@@ -152,7 +152,7 @@
                 :show-password="field.type === 'password'"
                 :placeholder="field.placeholder || ''"
               />
-              <FormNote v-if="field.description" :text="field.description" />
+              <FormNote v-if="field.description" :text="field.description" hint-layout="below" />
             </el-form-item>
           </template>
         </template>
@@ -181,7 +181,7 @@
         </el-form-item>
         <el-form-item label="Directory URL">
           <el-input v-model="caForm.directory_url" disabled />
-          <FormNote :text="t('app.settings.freeCerts.ca.acmeUrlFixed')" />
+          <FormNote :text="t('app.settings.freeCerts.ca.acmeUrlFixed')" hint-layout="below" />
         </el-form-item>
         <DialogSectionHeader :title="t('app.settings.freeCerts.ca.rateTitle')" />
         <el-form-item :label="t('app.settings.freeCerts.ca.colMaxConcurrent')">
@@ -196,7 +196,7 @@
           <DialogSectionHeader :title="t('app.settings.freeCerts.ca.eabTitle')" />
           <el-form-item label="EAB KID">
             <el-input v-model="caCreds.eab_kid" :placeholder="t('app.settings.freeCerts.ca.eabPlaceholder')" />
-            <FormNote block>
+            <FormNote block scope="field">
   <p>{{ t('app.settings.freeCerts.ca.eabHelpPrefix') }}
               <el-link type="primary" href="https://app.zerossl.com/developer" target="_blank" rel="noopener noreferrer">ZeroSSL Developer</el-link>
               {{ t('app.settings.freeCerts.ca.eabHelpSuffix') }}</p>

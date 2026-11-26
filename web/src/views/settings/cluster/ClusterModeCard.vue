@@ -11,7 +11,7 @@
           <el-radio value="master">{{ t('common.app.views.cluster.master') }}</el-radio>
           <el-radio value="slave">{{ t('common.app.views.cluster.slave') }}</el-radio>
         </el-radio-group>
-        <FormNote block>{{ t('common.app.views.cluster.modeTip') }}</FormNote>
+        <FormNote block scope="field">{{ t('common.app.views.cluster.modeTip') }}</FormNote>
       </el-form-item>
 
       <el-form-item :label="t('common.app.views.cluster.syncIntervalLabel')">
@@ -22,7 +22,7 @@
           <FormNote :text="t('common.app.views.cluster.unitSeconds')" style="margin-left: 0" />
           <el-button v-if="!isSlave" size="small" :loading="intervalSaving" :disabled="intervalDisabled || !syncIntervalValid || syncInterval === status?.sync_interval" @click="saveSyncInterval">{{ t('common.app.views.cluster.save') }}</el-button>
         </div>
-        <FormNote block>
+        <FormNote block scope="field">
           <span v-if="!syncIntervalValid">{{ t('common.app.views.cluster.intervalInvalid') }}</span>
           <span v-else>{{ isSlave ? t('common.app.views.cluster.intervalSlaveTip') : t('common.app.views.cluster.intervalMasterTip') }}</span>
         </FormNote>
@@ -53,11 +53,11 @@
       <el-form ref="dialogFormRef" :model="form" :rules="rules" label-width="112px" :disabled="readOnly" style="margin-top: var(--dlg-gap)">
         <el-form-item :label="t('common.app.views.cluster.masterUrlLabel')" prop="master_url">
           <el-input v-model="form.master_url" placeholder="https://master.example.com:8000" />
-          <FormNote :text="t('common.app.views.cluster.masterUrlTip')" />
+          <FormNote :text="t('common.app.views.cluster.masterUrlTip')" hint-layout="below" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.cluster.registerTokenLabel')" prop="register_token">
           <el-input v-model="form.register_token" type="password" show-password :placeholder="t('common.app.views.cluster.registerTokenPlaceholder')" />
-          <FormNote :text="t('common.app.views.cluster.registerTokenTip')" />
+          <FormNote :text="t('common.app.views.cluster.registerTokenTip')" hint-layout="below" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.cluster.nodeNameLabel')" prop="node_name">
           <el-input v-model="form.node_name" :placeholder="t('common.app.views.cluster.nodeNamePlaceholder')" maxlength="100" show-word-limit />

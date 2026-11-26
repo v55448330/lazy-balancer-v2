@@ -62,21 +62,16 @@
       <div class="oidc-step-body">
       <div class="step-title">{{ t('app.settings.oidc.steps.credentials') }}</div>
       <div class="cred-form">
-        <div class="cred-row">
-          <div class="cred-row__label">Client ID</div>
-          <div class="cred-row__field"><el-input v-model="form.clientId" :placeholder="t('app.settings.oidc.clientIdPlaceholder')" clearable /></div>
-        </div>
-        <div class="cred-row">
-          <div class="cred-row__label">Client Secret</div>
-          <div class="cred-row__field">
-            <el-input v-model="form.clientSecret" type="password" show-password
-              :placeholder="hasSecret ? t('app.settings.oidc.clientSecretSavedPlaceholder') : t('app.settings.oidc.clientSecretPlaceholder')" />
-          </div>
-        </div>
-        <div class="cred-row">
-          <div class="cred-row__label">{{ t('app.settings.oidc.displayNameLabel') }}</div>
-          <div class="cred-row__field"><el-input v-model="form.displayName" :placeholder="t('app.settings.oidc.displayNamePlaceholder')" maxlength="30" /></div>
-        </div>
+        <FormRow label="Client ID" label-width="144px" width="full">
+          <el-input v-model="form.clientId" :placeholder="t('app.settings.oidc.clientIdPlaceholder')" clearable />
+        </FormRow>
+        <FormRow label="Client Secret" label-width="144px" width="full">
+          <el-input v-model="form.clientSecret" type="password" show-password
+            :placeholder="hasSecret ? t('app.settings.oidc.clientSecretSavedPlaceholder') : t('app.settings.oidc.clientSecretPlaceholder')" />
+        </FormRow>
+        <FormRow :label="t('app.settings.oidc.displayNameLabel')" label-width="144px" width="full">
+          <el-input v-model="form.displayName" :placeholder="t('app.settings.oidc.displayNamePlaceholder')" maxlength="30" />
+        </FormRow>
       </div>
       </div>
     </div>
@@ -88,22 +83,16 @@
       <div class="oidc-step-body">
       <div class="step-title">{{ t('app.settings.oidc.steps.allowList') }}</div>
       <div class="cred-form">
-        <div class="cred-row">
-          <div class="cred-row__label">{{ t('app.settings.oidc.emailDomainsLabel') }}</div>
-          <div class="cred-row__field">
-            <el-input v-model="form.allowedEmailDomains" :placeholder="t('app.settings.oidc.emailDomainsPlaceholder')" :maxlength="allowListMaxChars" clearable />
-            <FormNote :text="t('app.settings.oidc.emailDomainsHint', { max: OIDC_ALLOW_LIST_MAX_ENTRIES, chars: OIDC_ALLOW_LIST_ENTRY_MAX_CHARS })" />
-          </div>
-        </div>
-        <div class="cred-row">
-          <div class="cred-row__label">{{ t('app.settings.oidc.groupsLabel') }}</div>
-          <div class="cred-row__field">
-            <el-input v-model="form.allowedGroups" :placeholder="t('app.settings.oidc.groupsPlaceholder')" :maxlength="allowListMaxChars" clearable />
-            <FormNote :text="t('app.settings.oidc.groupsHint', { max: OIDC_ALLOW_LIST_MAX_ENTRIES, chars: OIDC_ALLOW_LIST_ENTRY_MAX_CHARS })" />
-          </div>
-        </div>
+        <FormRow :label="t('app.settings.oidc.emailDomainsLabel')" label-width="144px" width="full"
+          :hint="t('app.settings.oidc.emailDomainsHint', { max: OIDC_ALLOW_LIST_MAX_ENTRIES, chars: OIDC_ALLOW_LIST_ENTRY_MAX_CHARS })">
+          <el-input v-model="form.allowedEmailDomains" :placeholder="t('app.settings.oidc.emailDomainsPlaceholder')" :maxlength="allowListMaxChars" clearable />
+        </FormRow>
+        <FormRow :label="t('app.settings.oidc.groupsLabel')" label-width="144px" width="full"
+          :hint="t('app.settings.oidc.groupsHint', { max: OIDC_ALLOW_LIST_MAX_ENTRIES, chars: OIDC_ALLOW_LIST_ENTRY_MAX_CHARS })">
+          <el-input v-model="form.allowedGroups" :placeholder="t('app.settings.oidc.groupsPlaceholder')" :maxlength="allowListMaxChars" clearable />
+        </FormRow>
       </div>
-      <div class="info-note-bar"><span class="info-note-desc">{{ t('app.settings.oidc.bothRequiredNote') }}</span></div>
+      <FormNote block>{{ t('app.settings.oidc.bothRequiredNote') }}</FormNote>
       </div>
     </div>
     </el-form>
@@ -132,6 +121,7 @@ import { ElMessageBox } from 'element-plus'
 import { CircleCheckFilled, CircleCloseFilled, Connection } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
+import FormRow from '@/components/common/FormRow.vue'
 import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
 import { copyText } from '@/utils/copy'
 import { useAuthStore } from '@/stores/auth'
@@ -469,10 +459,7 @@ const copy = async (text: string) => {
 .oidc-step-body { flex: 1; min-width: 0; padding-right: 32px; }
 .step-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .cred-form { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; }
-.cred-row { display: flex; align-items: flex-start; gap: 12px; }
 /* 标签宽 144 档：最长标签「Email domains allow list」24 字符（§26-6） */
-.cred-row__label { width: 144px; flex-shrink: 0; white-space: nowrap; font-size: 13px; color: var(--el-text-color-regular); line-height: 32px; text-align: right; }
-.cred-row__field { flex: 1; min-width: 0; }
 .probe-ok { margin-top: 6px; font-size: 12.5px; color: var(--el-color-success); }
 .probe-err { margin-top: 6px; font-size: 12.5px; color: var(--el-color-danger); }
 .reg-info { margin-top: 4px; }

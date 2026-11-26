@@ -375,28 +375,28 @@
                     </el-checkbox-group>
                   </div>
                 </div>
-                <FormNote block><p>{{ t('app.security.events.scopeHint') }}</p></FormNote>
+                <FormNote block scope="field"><p>{{ t('app.security.events.scopeHint') }}</p></FormNote>
               </el-form-item>
               <el-form-item :label="t('app.security.events.windowLabel')">
                 <el-input-number v-model="autobanForm.window_minutes" :min="1" :max="60" :step="5" controls-position="right" class="autoban-num" />
-                <FormNote block><p>{{ t('app.security.events.windowHint') }}</p></FormNote>
+                <FormNote block scope="field"><p>{{ t('app.security.events.windowHint') }}</p></FormNote>
               </el-form-item>
               <el-form-item :label="t('app.security.events.thresholdLabel')">
                 <el-input-number v-model="autobanForm.threshold" :min="1" :max="10000" :step="10" controls-position="right" class="autoban-num" />
-                <FormNote block><p>{{ t('app.security.events.thresholdHint') }}</p></FormNote>
+                <FormNote block scope="field"><p>{{ t('app.security.events.thresholdHint') }}</p></FormNote>
               </el-form-item>
               <el-form-item>
                 <template #label><span>{{ t(autobanFormEscalationOn ? 'app.security.events.firstBanDuration' : 'app.security.events.durationLabel') }}</span></template>
                 <el-select v-model="autobanForm.duration" class="autoban-select">
                   <el-option v-for="d in AUTOBAN_DURATIONS" :key="d" :label="autobanDurationLabel(d)" :value="d" />
                 </el-select>
-                <FormNote block><p>{{ t('app.security.events.durationHint') }}</p></FormNote>
+                <FormNote block scope="field"><p>{{ t('app.security.events.durationHint') }}</p></FormNote>
               </el-form-item>
               <el-form-item :label="t('app.security.events.escalationLabel')">
                 <el-select v-model="autobanForm.escalation" class="autoban-select" :disabled="autobanFormPermanentDuration">
                   <el-option v-for="e in AUTOBAN_ESCALATIONS" :key="e" :label="autobanEscalationLabel(e)" :value="e" />
                 </el-select>
-                <FormNote block><p>{{ t(autobanFormPermanentDuration ? 'app.security.events.escalationPermanentDisabledHint' : 'app.security.events.escalationHint') }}</p></FormNote>
+                <FormNote block scope="field"><p>{{ t(autobanFormPermanentDuration ? 'app.security.events.escalationPermanentDisabledHint' : 'app.security.events.escalationHint') }}</p></FormNote>
               </el-form-item>
               <!-- 升级阶梯预览：紧跟累犯升级下拉下方（同属升级语义），跨两列；
                    off/永久档隐藏（各次相同时无信息量）。 -->
@@ -409,20 +409,20 @@
                   <el-option value="classic" :label="t('app.security.events.countingClassic')" />
                   <el-option value="evidence" :label="t('app.security.events.countingEvidence')" />
                 </el-select>
-                <FormNote block><p>{{ t('app.security.events.countingModeHint') }}</p></FormNote>
+                <FormNote block scope="field"><p>{{ t('app.security.events.countingModeHint') }}</p></FormNote>
               </el-form-item>
               <!-- evidence 条件字段：display:contents 组（子项直接参与父网格），
                    order 保证倍数与计数方式同行两列、打底比例次行左列。 -->
               <div v-if="autobanForm.counting_mode === 'evidence'" class="autoban-evidence-group">
                 <el-form-item :label="t('app.security.events.suspicionMultiplierLabel')" class="autoban-multiplier-item">
                   <el-input-number v-model="autobanForm.suspicion_multiplier" :min="AUTOBAN_SUSPICION_MULTIPLIER_MIN" :max="AUTOBAN_SUSPICION_MULTIPLIER_MAX" :step="1" controls-position="right" class="autoban-num" />
-                  <FormNote block><p>{{ t('app.security.events.suspicionMultiplierHint', { n: autobanForm.threshold * autobanForm.suspicion_multiplier }) }}</p></FormNote>
+                  <FormNote block scope="field"><p>{{ t('app.security.events.suspicionMultiplierHint', { n: autobanForm.threshold * autobanForm.suspicion_multiplier }) }}</p></FormNote>
                 </el-form-item>
                 <el-form-item :label="t('app.security.events.confirmFloorLabel')" class="autoban-floor-item">
                   <el-select v-model="autobanForm.confirm_floor_ratio" class="autoban-select">
                     <el-option v-for="f in AUTOBAN_CONFIRM_FLOOR_RATIOS" :key="f" :label="f" :value="f" />
                   </el-select>
-                  <FormNote block><p>{{ t('app.security.events.confirmFloorHint', { n: autobanConfirmFloorCount }) }}</p></FormNote>
+                  <FormNote block scope="field"><p>{{ t('app.security.events.confirmFloorHint', { n: autobanConfirmFloorCount }) }}</p></FormNote>
                 </el-form-item>
               </div>
             </div>

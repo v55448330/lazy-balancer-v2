@@ -42,19 +42,19 @@
       <el-form-item :label="t('app.notification.creds.smtpTls')">
         <el-switch v-model="form.smtpTls" />
         <!-- 端口口径说明超 §26-5 同行阈值（含 5 个拉丁词，en 59 字符）→ 块级说明 -->
-        <FormNote block>{{ t('app.notification.creds.smtpTlsHint') }}</FormNote>
+        <FormNote :text="t('app.notification.creds.smtpTlsHint')" />
       </el-form-item>
       <el-form-item :label="t('app.notification.creds.smtpInsecure')">
         <el-switch v-model="form.smtpInsecure" :disabled="nodeWriteBlocked || !form.smtpTls" />
         <!-- 21 字超 §26-5 同行阈值 → 块级说明 -->
-        <FormNote block>{{ t('app.notification.creds.smtpInsecureHint') }}</FormNote>
+        <FormNote :text="t('app.notification.creds.smtpInsecureHint')" />
       </el-form-item>
       <el-form-item :label="t('app.notification.creds.smtpTestTo')">
         <div class="smtp-test-row">
           <el-input v-model="form.smtpTestTo" class="creds-input" :placeholder="t('app.notification.creds.smtpTestToHint')" />
           <el-button size="small" :loading="smtpTesting" :disabled="!form.smtpHost || nodeWriteBlocked" @click="testSMTP">{{ t('app.notification.creds.smtpTest') }}</el-button>
         </div>
-        <FormNote block>{{ t('app.notification.creds.smtpTestHint') }}</FormNote>
+        <FormNote :text="t('app.notification.creds.smtpTestHint')" hint-layout="below" />
       </el-form-item>
       <el-form-item>
         <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
@@ -64,7 +64,7 @@
             </el-button>
           </div>
         </el-tooltip>
-        <FormNote v-if="smtpDirty && !smtpTestOk" block>{{ t('app.notification.creds.smtpSaveGateHint') }}</FormNote>
+        <FormNote v-if="smtpDirty && !smtpTestOk" block scope="field">{{ t('app.notification.creds.smtpSaveGateHint') }}</FormNote>
       </el-form-item>
     </el-form>
   </SectionCard>

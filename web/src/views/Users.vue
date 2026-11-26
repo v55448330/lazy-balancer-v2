@@ -49,8 +49,8 @@
                   <StatusTag tone="info">{{ t('common.app.views.users.roleUser') }}</StatusTag>
                 </el-option>
               </el-select>
-              <FormNote block v-if="editingUser?.is_setup_admin && !editingSelf">{{ t('common.app.views.users.setupAdminNoDemote') }}</FormNote>
-              <FormNote block v-else-if="editingSelf">{{ t('common.app.views.users.cantChangeOwnRole') }}</FormNote>
+              <FormNote block scope="field" v-if="editingUser?.is_setup_admin && !editingSelf">{{ t('common.app.views.users.setupAdminNoDemote') }}</FormNote>
+              <FormNote block scope="field" v-else-if="editingSelf">{{ t('common.app.views.users.cantChangeOwnRole') }}</FormNote>
             </el-form-item>
           </el-col>
           <el-col :span="12">

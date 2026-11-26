@@ -109,7 +109,7 @@ test('DS-FT-2/3/9/10：筛选控件走语义槽令牌，日期区间走精度令
   assert.match(css, /^\s*--filter-datetime-w:\s*360px;/m)
   for (const [slot, token] of [['filter-select', '--filter-select-w'], ['filter-input', '--filter-input-w']] as const) {
     const rule = new RegExp(`\\.filter-bar > \\.${slot}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
-    assert.match(rule, new RegExp(`flex:\\s*1 1 var\\(${token}\\)`), `.${slot} 必须按基准宽参与整行分配（flex-grow）`)
+    assert.match(rule, new RegExp(`flex:\\s*0 0 var\\(${token}\\)`), `.${slot} 必须定宽不拉伸（flex:0 0，用户实测 #8）`)
   }
   const actionsRule = /\.filter-bar > \.filter-actions\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
   assert.match(actionsRule, /margin-left:\s*auto/, '筛选按钮组恒在行尾（右侧吸附），最后一行不留尾随空白')

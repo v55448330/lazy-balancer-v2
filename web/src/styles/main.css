@@ -399,16 +399,18 @@ body {
 /* 正文首末子元素不留外部间距：留白只由三段式提供，首行不因子元素 margin 变高/贴头。 */
 .el-dialog__body > :first-child { margin-top: 0; }
 .el-dialog__body > :last-child { margin-bottom: 0; }
-/* 说明归属（§27.28 DS-DG-2）：弹框正文里的说明条/分区说明块必须与**字段内容区**
- * 左对齐（左标签表单 = 标签宽 + 控件列起点），不得贴弹框左边框。
- * 标签宽由 Element 写在每个 label 的内联 style 上（112/144 两档，§26-6），这里用
- * :has() 读取后作为局部变量；无左标签（label-position=top / 无表单）时为 0。 */
+/* 弹框正文一律禁止横向溢出（2026-11-26 用户裁定 #1/#2/#4/#6）：说明块/表格容器/
+ * 步骤条/网格越界时只能内部滚动或换行，不得把正文撑宽。内部可横滚区域（表格
+ * body wrapper、代码查看器）自带 overflow-x:auto，不受此条影响。 */
+.el-dialog__body { overflow-x: hidden; }
+/* 正文直接子元素不得超过正文内容宽（max-width 兜底，配合 overflow-x:hidden）。 */
+.el-dialog__body > * { max-width: 100%; box-sizing: border-box; }
+/* 说明归属（§27.28 DS-DG-2 / §26-5 三次修订）：说明块/警示条按作用域定宽——
+ *   分区级（默认）= 正文内容全宽，左缘 = 正文内边距（24），与分区标题同缘；
+ *   字段级 = 位于 el-form-item__content 内（左缘=控件列，宽度=控件列）。
+ * 旧规则给正文直接子级的说明统一加 margin-left: 标签宽（112/144），导致说明右移
+ * 且横向溢出（API 密钥弹框两段说明实测左缘 649 / 宽 440，正文宽 632）——已删除。 */
 .el-dialog { --dlg-label-w: 0px; }
-.el-dialog:has(.el-form-item__label[style*="112px"]) { --dlg-label-w: 112px; }
-.el-dialog:has(.el-form-item__label[style*="144px"]) { --dlg-label-w: 144px; }
-.el-dialog :is(.el-dialog__body, .step-content, .el-form) > :is(.form-note-block, .info-note-bar, .autoban-section-desc) {
-  margin-left: var(--dlg-label-w, 0px);
-}
 .el-dialog__footer {
   padding: var(--form-note-gap) var(--dlg-inset) var(--dlg-footer-pad-y);
   background: var(--el-fill-color-lighter, #fafbfc);
@@ -446,7 +448,35 @@ body {
  * §27.28 DS-FM-1/2：控件、开关、复选/单选、行内说明一律中线对齐（原 baseline
  * 让 28px 控件偏上 2px、20px 开关偏上 6px，用户实测）。align-items 单源在此，
  * 行内说明空间不足时整条换到下一行并占满控件列（不再被压成窄柱）。 */
-.el-form-item__content { align-items: center; min-height: var(--control-h); }
+/* 中线对齐的几何前提（2026-11-26 三次修订）：标签与首个控件必须共享同一条「控件行
+ * 高带」。旧实现给标签写死 height:28，而行内控件实为 EP 默认 32、开关 20、compact
+ * select 28 —— 同一行出现 28/32 两种标签带，开关偏上 4px、32px 控件偏下 2px（用户
+ * 实测 #10/#11/#13）。现统一为 32px 带：标签盒 32 高、文字 flex 居中；内容区
+ * min-height 32 且 align-items:center → 任何高度的首控件（20/24/28/32）都在带内居中，
+ * 与标签文字中线恒等。多行控件仍顶对齐（标签文字落在首行 32px 带内）。 */
+.el-form-item { align-items: flex-start; }
+.el-form-item > .el-form-item__label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: auto;
+  min-height: 32px;
+  line-height: 1.25;
+}
+.el-form-item__content { align-items: center; min-height: 32px; }
+/* 首行 32px 行高带的几何载体：零宽 32px 伪元素参与首行，使 20px 开关 / 24px 按钮 /
+ * 28px 紧凑控件在带内居中，而不是贴内容区顶边（flex-wrap 的 align-items 是逐行生效，
+ * 容器 min-height 不会把首行撑到 32——这正是开关偏上 6px 的直接原因）。
+ * 零宽 + flex-basis 0 不占横向空间；内容区无 gap，不会产生额外间距。 */
+/* 标签折行（≤2 行）时行高由标签决定：内容区拉伸到行高并在其中居中首行，使控件与
+ * 折行标签的中心仍然同轴（en 长标签实测偏 -3.59px）。说明块让内容区本就更高时不生效。 */
+.el-form-item > .el-form-item__content { align-self: stretch; align-content: center; }
+.el-form-item > .el-form-item__content::before {
+  content: '';
+  flex: 0 0 0;
+  width: 0;
+  height: 32px;
+}
 /* 多行字段（textarea / 代码编辑器 / 表格）标签顶对齐：控件首行与标签首行同基线。 */
 .el-form-item__content:has(> .el-textarea),
 .el-form-item__content:has(> .code-editor),
@@ -470,19 +500,19 @@ body {
 :is(.dlg-form, .page-form) .el-form-item__content:has(> .form-hint-inline) { flex-wrap: wrap; }
 :is(.ds-table, .el-table) th.el-table__cell.is-right { text-align: right; }
 
-/* 带分区级说明块的行：容器允许换行（块级说明 basis 100% 独占一行）。 */
+/* 带说明块的行：容器允许换行（块级说明 basis 100% 独占一行）。标签/控件的 32px 带
+ * 由上面的全局规则保证——2026-11-26 三次修订删除了旧的「标签 height:28 + 整行
+ * flex-start」，那正是开关偏上 4px、说明行标签错位的根因。 */
 :is(.dlg-form, .page-form) .el-form-item__content:has(> .form-note-block) { flex-wrap: wrap; }
-/* 带分区级说明块的行（说明在控件下方）：整行按首行对齐——标签与控件首行同中线，
- * 说明块在下方独占一行。否则多行内容会把 28px 控件在行高里垂直居中，与标签错开 2px
- * （DNS 配置「提供商」实测；§27.28 DS-FM-3/4）。 */
-.el-form-item:has(> .el-form-item__content > .form-note-block) { align-items: flex-start; }
-.el-form-item:has(> .el-form-item__content > .form-note-block) > .el-form-item__label {
-  align-self: flex-start;
-  height: var(--control-h);
-}
-.el-form-item__content:has(> .form-note-block) { align-items: flex-start; }
 
-/* 分区级长说明块：全宽虚线块，12px / 1.6，上下 8。 */
+/* 说明块两档作用域（2026-11-26 用户裁定，DESIGN_SPEC §26-5 三次修订）：
+ *   分区级（默认，scope=section）：描述整个分区/分组 → 整宽块，左缘 = 分区标题左缘
+ *     （正文内边距 24），宽度 = 内容区全宽（不是控件列宽）；文字最大行宽 70ch，
+ *     盒宽不缩短（长句自然换行）。放在分区标题下、字段组前/后。
+ *   字段级（scope=field）：只解释某个字段 → 位于 el-form-item 内容列内（左缘 =
+ *     控件列左缘），宽度 = 该字段控件列宽；或直接行内。
+ * 旧实现把弹框正文里的说明块统一按标签宽左缩进——既右移又使 width:100% 超出
+ * 正文 130px（阶段 3 / 拦截页步骤实测横向溢出），该规则已删除。 */
 .form-note-block {
   display: flex;
   flex-direction: column;
@@ -491,6 +521,7 @@ body {
    * 压缩到「控件右侧剩余宽度」（英文长说明被挤成 5–7 行的窄柱）。basis 100% 强制换行。 */
   flex: 0 0 100%;
   width: 100%;
+  max-width: 100%;
   margin: var(--form-note-gap) 0;
   padding-top: var(--form-note-gap);
   border-top: 1px dashed var(--el-border-color, #dcdfe6);
@@ -498,8 +529,40 @@ body {
   line-height: 1.6;
   color: var(--text-muted, #6b7280);
 }
+/* 分区级说明块：整宽、左缘与分区标题同缘（正文 24 内边距，无额外缩进）。 */
+.form-note-block.is-section { margin-left: 0; margin-right: 0; }
+/* 字段级说明块：位于控件列内，宽度由控件列决定；不额外撑满正文。 */
+.form-note-block.is-field { margin-left: 0; margin-right: 0; }
+/* 可读行宽：文字最多 70ch，盒宽保持全宽（用户裁定：不缩短盒宽，文字自然换行）。 */
+.form-note-block > :is(p, li, span:not(.el-link)) { max-width: 70ch; }
 .form-note-block > * { margin: 0; }
 .form-note-block .el-link { font-size: inherit; vertical-align: baseline; }
+
+/* 下置形态（满宽控件旁）：紧贴控件下方 4px、左缘 = 控件左缘、12/1.35。
+ * 与行内形态同源（FormNote layout prop / FormRow 按 width 档自动选用）。 */
+.form-hint-below {
+  flex: 0 0 100%;
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-muted, #6b7280);
+  overflow-wrap: anywhere;
+}
+.form-hint-below.is-warning { color: var(--warning); }
+.form-hint-below.is-error { color: var(--danger); }
+
+/* 满宽控件（width:100%）旁的说明一律「下置」：紧贴控件下方 4px、左缘与控件左缘
+ * 对齐、12/1.35（2026-11-26 用户裁定：按控件宽度档决定位置，同档同位置）。
+ * 短/中档（160/320）保持行内右置（.form-hint-inline 的默认形态）。
+ * FormRow 组件按 width 档显式给出上面两种形态；这里兜住未迁到 FormRow 的
+ * el-form-item 满宽行（首个控件内联 width:100%）。 */
+:is(.dlg-form, .page-form) .el-form-item__content > :first-child[style*="width: 100%"] + .form-hint-inline,
+:is(.dlg-form, .page-form) .el-form-item__content > :first-child[style*="width:100%"] + .form-hint-inline {
+  flex: 0 0 100%;
+  margin-left: 0;
+  margin-top: 4px;
+  line-height: 1.35;
+}
 
 /* 窄屏 <560：标签上置、控件满宽、行距 10（容器宽度的实际代理=视口）。
  * 行内说明在窄屏没有横向余量，随控件换到下一行且独占整行（仅窄屏生效；宽屏同行右置）。 */
@@ -1089,12 +1152,23 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   margin-bottom: 16px;
   min-width: 0;
 }
-.filter-bar > .filter-range { flex: 0 0 var(--filter-datetime-w); --el-date-editor-width: var(--filter-datetime-w); }
+.filter-bar > .filter-range {
+  flex: 0 0 var(--filter-datetime-w);
+  --el-date-editor-width: var(--filter-datetime-w);
+  width: var(--filter-datetime-w);
+  min-width: 0;
+  max-width: var(--filter-datetime-w);
+  box-sizing: border-box;
+}
 .filter-bar > .filter-date { flex: 0 0 var(--filter-date-w); --el-date-editor-width: var(--filter-date-w); }
 .filter-bar > .filter-time { flex: 0 0 var(--filter-w); }
-.filter-bar > .filter-select { flex: 1 1 var(--filter-select-w); min-width: calc(var(--filter-select-w) - 40px); }
-.filter-bar > .filter-input { flex: 1 1 var(--filter-input-w); min-width: calc(var(--filter-input-w) - 40px); }
-.filter-bar > .filter-uri { flex: 3 1 var(--filter-input-w); min-width: 200px; }
+/* 筛选行槽位（2026-11-26 三次修订，用户实测 #8）：非 URI 槽一律定宽不参与拉伸
+ * （旧 flex-grow:1 让 200 的选择器在宽屏被拉到 211.5、换行后输入被拉到 325），
+ * 只有 URI 槽吸收本行剩余宽度；动作组在末行右吸附，末行不留大片空白。
+ * 槽宽：日期区间 360 / 下拉 200 / 文本 240 / URI ≥240（占余）。 */
+.filter-bar > .filter-select { flex: 0 0 var(--filter-select-w); width: var(--filter-select-w); min-width: 0; }
+.filter-bar > .filter-input { flex: 0 0 var(--filter-input-w); width: var(--filter-input-w); min-width: 0; }
+.filter-bar > .filter-uri { flex: 1 1 var(--filter-input-w); min-width: var(--filter-input-w); }
 .filter-actions {
   display: flex;
   align-items: center;
