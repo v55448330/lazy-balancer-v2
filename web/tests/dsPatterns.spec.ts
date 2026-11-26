@@ -53,9 +53,12 @@ test('DS-FT-1 / DS-LG-1/2：工具栏与日志容器样式只在 main.css 声明
     assert.match(css, new RegExp(`^\\s*\\.${cls}\\s*\\{`, 'm'), `main.css 缺 .${cls} 契约`)
   }
   // 主源值（DS-FT/DS-LG 表格）
+  // DS-FT-12（2026-11-26）：日期区间 300、下拉/文本 160（可压缩 96）——单行预算。
   assert.match(css, /^\s*--filter-w:\s*160px;/m)
-  assert.match(css, /^\s*--filter-date-w:\s*320px;/m)
-  assert.match(css, /^\s*--filter-datetime-w:\s*360px;/m)
+  assert.match(css, /^\s*--filter-date-w:\s*260px;/m)
+  assert.match(css, /^\s*--filter-datetime-w:\s*300px;/m)
+  assert.match(css, /^\s*--filter-select-w:\s*160px;/m)
+  assert.match(css, /^\s*--filter-input-w:\s*160px;/m)
   assert.match(css, /^\s*--log-h:\s*55vh;/m)
   assert.match(css, /^\s*--log-h-min:\s*320px;/m)
   assert.match(css, /^\s*--log-h-max:\s*700px;/m)
@@ -101,15 +104,16 @@ test('DS-FT-2/3/9/10：筛选控件走语义槽令牌，日期区间走精度令
   // URI 只在事件页存在：它是行尾的满宽槽，吸收整行剩余宽度（不得回退成 160 定宽）。
   assert.match(filterRegion(events), /class="[^"]*\bfilter-uri\b/, 'SecurityEvents: URI 必须用 .filter-uri 槽（吸收整行剩余宽度）')
 
-  // 槽位宽：下拉 200 / 输入 240（--filter-time 用兼容档 160）。
+  // 槽位宽（DS-FT-12，2026-11-26）：下拉/输入 160（可压缩 96）、日期区间 300。
   const css = code('src/styles/main.css')
-  assert.match(css, /^\s*--filter-select-w:\s*200px;/m)
-  assert.match(css, /^\s*--filter-input-w:\s*240px;/m)
-  assert.match(css, /^\s*--filter-date-w:\s*320px;/m)
-  assert.match(css, /^\s*--filter-datetime-w:\s*360px;/m)
-  for (const [slot, token] of [['filter-select', '--filter-select-w'], ['filter-input', '--filter-input-w']] as const) {
+  assert.match(css, /^\s*--filter-select-w:\s*160px;/m)
+  assert.match(css, /^\s*--filter-input-w:\s*160px;/m)
+  assert.match(css, /^\s*--filter-date-w:\s*260px;/m)
+  assert.match(css, /^\s*--filter-datetime-w:\s*300px;/m)
+  for (const [slot, token, min] of [['filter-select', '--filter-select-w', '--filter-select-min'], ['filter-input', '--filter-input-w', '--filter-input-min']] as const) {
     const rule = new RegExp(`\\.filter-bar > \\.${slot}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
-    assert.match(rule, new RegExp(`flex:\\s*0 0 var\\(${token}\\)`), `.${slot} 必须定宽不拉伸（flex:0 0，用户实测 #8）`)
+    assert.match(rule, new RegExp(`flex:\\s*0 1 var\\(${token}\\)`), `.${slot} 必须基准定宽、可压缩（flex:0 1）`)
+    assert.match(rule, new RegExp(`min-width:\\s*var\\(${min}\\)`), `.${slot} 压缩下限取 ${min}`)
   }
   const actionsRule = /\.filter-bar > \.filter-actions\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
   assert.match(actionsRule, /margin-left:\s*auto/, '筛选按钮组恒在行尾（右侧吸附），最后一行不留尾随空白')
@@ -120,8 +124,9 @@ test('DS-FT-2/3/9/10：筛选控件走语义槽令牌，日期区间走精度令
     assert.match(rule, /width:\s*var\(--filter-datetime-w\)/, `${cls} 宽度取 --filter-datetime-w`)
     assert.match(rule, /--el-date-editor-width:\s*var\(--filter-datetime-w\)/)
   }
-  // 换行：全局 .filter-bar 必须 wrap，页面不得再用 nowrap + 横向滚动藏按钮。
-  assert.match(css, /^\.filter-bar\s*\{[^}]*flex-wrap:\s*wrap;/m)
+  // 换行（DS-FT-12）：≥1440 单行 nowrap，只有窄屏媒体查询里才 wrap。
+  assert.match(css, /^\.filter-bar\s*\{[^}]*flex-wrap:\s*nowrap;/m)
+  assert.match(css, /@media \(max-width: 1439px\) \{\s*\.filter-bar \{ flex-wrap: wrap; \}/, '窄屏才允许换行')
   assert.doesNotMatch(events, /\.table-toolbar\s*\{[^}]*nowrap/)
 })
 

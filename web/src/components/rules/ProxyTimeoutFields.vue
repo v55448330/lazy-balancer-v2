@@ -10,13 +10,12 @@
         class="number-input"
         @update:model-value="update(field.key, $event)"
       />
-      <!-- 字段说明英文多超 40 字符（§26-5 同行阈值）→ 一律块级说明；
-           完整说明（0=继承 + 建议值）仍在 :title 悬浮。 -->
-      <FormNote block scope="field" v-if="fieldOverrides?.[field.key]">
+      <!-- 被接管字段：标签在控件右缘（gap 8），说明行内右置、单行不换行
+           （2026-11-26 用户裁定：原先标签塞进块级说明导致「刷新间隔」三行错乱）。 -->
+      <template v-if="fieldOverrides?.[field.key]">
         <TakeoverBadge v-if="fieldOverrides[field.key]!.badge" :label="fieldOverrides[field.key]!.badge" />
-        {{ fieldOverrides[field.key]!.note }}
-      
-</FormNote>
+        <FormNote hint-layout="inline" :text="fieldOverrides[field.key]!.note" />
+      </template>
       <FormNote v-else :title="fieldFullTip(field)" :text="field.desc" />
     </el-form-item>
   </div>

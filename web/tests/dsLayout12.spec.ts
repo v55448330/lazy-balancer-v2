@@ -243,7 +243,8 @@ test('DS-P-8：一级页页头唯一 PageHeader，且 Settings 不得再包一�
 // 更新时间列 144/96 → 168（2026-11-26 用户裁定：时间/日期列禁止截断，宽度按完整时间戳
 // 预算）；差额从域名列（132→104）、更新者列（88→68）、英文操作列（224→252）让出。
 const RULE_WIDTHS_WIDE = [120, 104, 84, 84, 52, 104, 80, 76, 68, 168, 72, 252] as const
-const RULE_WIDTHS_NARROW = [80, 80, 76, 60, 44, 76, 64, 76, 64, 168, 56, 120] as const
+// 2026-11-26：时间列改内容自适应定宽（≈140），域名列吸收剩余（宽 200 / 窄 120）。
+const RULE_WIDTHS_NARROW = [80, 120, 76, 60, 44, 76, 64, 76, 64, 140, 56, 120] as const
 const CONTENT_1568 = 1266
 const CONTENT_1280 = 978
 
@@ -251,14 +252,14 @@ test('DS-TB-20：规则表列宽预算（宽/窄两档均不横滚，且不隐�
   const rules = code('src/views/Rules.vue')
   const expected = [
     ':min-width="narrowTable ? 80 : 120"',
-    ':min-width="narrowTable ? 80 : 104"',
+    ':min-width="narrowTable ? 120 : 200"',
     ':width="narrowTable ? 76 : 84"',
     ':width="narrowTable ? 60 : 84"',
     ':width="narrowTable ? 44 : 52"',
     ':width="narrowTable ? 76 : (isEn ? 104 : 76)"',
     ':width="narrowTable ? 64 : (isEn ? 80 : 76)"',
     ':width="narrowTable ? 64 : 68"',
-    'class-name="is-time" min-width="168"',
+    'class-name="is-time" :width="updatedAtColumnWidth"',
     ':width="narrowTable ? 56 : 72"',
     ':width="narrowTable ? 120 : (isEn ? 252 : 200)"',
   ]

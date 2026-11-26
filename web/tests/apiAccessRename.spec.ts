@@ -91,7 +91,7 @@ test('接入仪表盘：REST/MCP 指标对称（今日调用/活跃维度/错误
   // 仪表盘形态：ECharts 趋势（共享基线）+ Dashboard stat-item 网格，非 div bar
   assert.match(text, /v-chart/, '趋势必须用 ECharts（全站图表规范）')
   assert.match(text, /axisChartBase/, '图表必须经共享基线构建')
-  assert.match(text, /class="stat-item"/, '统计必须 Dashboard stat-item 同构')
+  assert.match(text, /<StatCard/, '统计必须走 StatsCard 单源（Dashboard 同构）')
   assert.doesNotMatch(text, /trend-bar-track/, '旧 div 横条形态禁止回潮')
 })
 

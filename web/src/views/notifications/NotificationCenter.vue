@@ -1628,8 +1628,8 @@ watch(activeTab, v => {
 :deep(.el-tabs__content) { overflow: visible; }
 .chart-icon { color: var(--warning); }
 .pie-icon { color: var(--accent); }
-.stat-item { display: flex; align-items: center; gap: 16px; padding: 16px; background: var(--surface-head); border-radius: 8px; }
-.stat-icon { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.stat-item { display: flex; align-items: center; gap: 16px; padding: 16px; background: var(--surface-head); border-radius: 0; }
+.stat-icon { width: 40px; height: 40px; border-radius: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; }
 .stat-blue { background: var(--primary-bg); color: var(--primary); }
 .stat-purple { background: var(--accent-bg); color: var(--accent); }
 .stat-green { background: var(--success-bg); color: var(--success); }

@@ -1545,7 +1545,7 @@ const refreshPage = (): void => {
 .cell-tip { cursor: help; border-bottom: 1px dashed var(--text-muted); }
 /* TCP 协议徽标与规则名链接的间距（cell inline-flex 全局基线上） */
 .event-proto-tag { margin-right: 6px; }
-.cell-tip:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 2px; }
+.cell-tip:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 0; }
 
 
 /* —— 请求上下文详情弹框 —— */
@@ -1606,7 +1606,7 @@ const refreshPage = (): void => {
 .autoban-confirm-sub { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular, var(--text-regular)); }
 .autoban-confirm-notes { margin: 0 0 16px; padding: 12px 16px; background: var(--el-fill-color-light, var(--surface-head)); border: 1px solid var(--el-border-color-lighter, var(--border)); }
 .autoban-confirm-note { display: flex; align-items: baseline; gap: 12px; font-size: 12.5px; line-height: 2; color: var(--el-text-color-regular, var(--text-regular)); }
-.autoban-confirm-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--el-color-warning, var(--warning)); transform: translateY(-2px); }
+.autoban-confirm-dot { flex: none; width: 8px; height: 8px; border-radius: 0; background: var(--el-color-warning, var(--warning)); transform: translateY(-2px); }
 .autoban-confirm-howto { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; line-height: 1.7; color: var(--el-text-color-secondary, var(--text-secondary)); }
 .autoban-confirm-howto-label { flex: none; font-size: 11px; padding: 1px 8px; color: var(--el-color-primary, var(--primary)); background: var(--el-color-primary-light-9, var(--primary-bg)); }
 /* MessageBox 四区统一版式：外框零内边距，标题/正文/按钮区各自 24px 侧距——

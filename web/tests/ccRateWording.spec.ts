@@ -45,7 +45,7 @@ test('向导表单：标签表达速率语义，后缀自明单位，窗口内�
   // 同属 CC 分区的一条分区级说明块（§26-5 修订：控件下方成行说明废止）
   assert.match(policies, /human\.ccRpsExplain', \{[^}]*total: ccWindowBudget\(form\.cc_rps_limit, form\.cc_rps_window\)/)
   const ccBlock = section(policies, 'human.ccSection', '</el-form-item>')
-  assert.match(ccBlock, /<FormNote block>/, 'CC 分区说明必须是分区级说明块')
+  assert.match(ccBlock, /<FormNote block wide/, 'CC 分区说明必须是分区级说明块（wide 用满剩余宽）')
   assert.match(ccBlock, /<p>\{\{ t\('app\.security\.policies\.human\.ccRpsGuide'\) \}\}<\/p>/, '参考值引导必须在说明块内')
 })
 

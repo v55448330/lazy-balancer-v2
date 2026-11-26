@@ -45,10 +45,12 @@
             <StatusTag :tone="boolTone(policy.enabled)" class="bind-state-tag">{{ policy.enabled ? t('common.app.views.secBinding.enabledTag') : t('common.app.views.secBinding.disabledTag') }}</StatusTag>
           </el-option>
         </el-select>
-        <!-- TCP 规则的阶段 2/3 分区置灰 + 行内原因（L4 无 CC/WAF 引擎面，后端同门 400） -->
-        <FormNote v-if="section.tcpLocked === true" :text="TCP_BIND_UNSUPPORTED_REASON" />
-        <FormNote v-if="section.single" :text="t('common.app.views.secBinding.singleCcPolicyTip')" />
-        <FormNote v-if="section.options.length === 0" :text="t('common.app.views.secBinding.noPoliciesHint')" />
+        <!-- TCP 规则的阶段 2/3 分区置灰 + 行内原因（L4 无 CC/WAF 引擎面，后端同门 400）。
+             说明一律块级左对齐（左缘=分区标题/选择框左缘）、彼此 gap 4、12px；
+             TCP 原因用 warning 色（2026-11-26 用户裁定：原先多条 inline 说明重叠、无间距）。 -->
+        <FormNote v-if="section.tcpLocked === true" class="bind-stage-note is-warning" :text="TCP_BIND_UNSUPPORTED_REASON" />
+        <FormNote v-if="section.single" class="bind-stage-note" :text="t('common.app.views.secBinding.singleCcPolicyTip')" />
+        <FormNote v-if="section.options.length === 0" class="bind-stage-note" :text="t('common.app.views.secBinding.noPoliciesHint')" />
       </div>
       <!-- 混合策略（兼容旧版）：可选策略中过滤 mixed；当前已绑定的只读展示，不可增减选择。
            存在绑定 mixed 时保存禁用——后端按提交集全量替换绑定，照常提交会静默剥离 mixed -->
@@ -60,7 +62,7 @@
         <div class="bind-mixed-tags">
           <StatusTag v-for="policy in boundMixedPolicies" :key="policy.id" tone="warning">{{ defaultPresetRowLabel(policy, 'name', t) }}</StatusTag>
         </div>
-        <FormNote :text="t('common.app.views.secBinding.mixedSectionTip')" />
+        <FormNote class="bind-stage-note" :text="t('common.app.views.secBinding.mixedSectionTip')" />
       </div>
     </div>
 
@@ -592,6 +594,15 @@ const submit = async (): Promise<void> => {
 
 <style scoped>
 .bind-stage-groups { display: flex; flex-direction: column; }
+/* 分区说明块：块级、左对齐、彼此 4px（不再按 inline 并排导致重叠/缩进漂移）。 */
+.bind-stage-note.form-hint-below,
+.bind-stage-note.form-hint-inline {
+  display: block;
+  margin: var(--form-note-gap) 0 0;
+  white-space: normal;
+}
+.bind-stage-note.is-warning.form-hint-below,
+.bind-stage-note.is-warning.form-hint-inline { color: var(--warning); }
 .bind-stage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .bind-stage-count { font-size: 12px; color: var(--text-secondary); }
 .bind-stage-head-meta { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 12px; }

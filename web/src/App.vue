@@ -201,7 +201,7 @@ onMounted(async () => {
   height: 48px;
   border: 4px solid var(--primary);
   border-top-color: transparent;
-  border-radius: 50%;
+  border-radius: 0;
   animation: app-loading-spin 0.8s linear infinite;
 }
 .app-loading__text {

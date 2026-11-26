@@ -38,8 +38,8 @@ test('24h 失败 KPI 不再挂只读锁图标', () => {
   // 整串字面属性作切片起点（`<div class="tm-kpi-num" :class="{ … }">`）在加/删
   // 一个属性时就假红。按属性集定位 24h 失败数字块，再取其所在 KPI 卡整段
   // （原缺陷的 Lock 挂在卡内 label div 上，只切数字 div 会漏掉回归点）。
-  const numTag = openTags(page, 'div').find((tag) => tag.includes('tm-kpi-num') && tag.includes('fail24h'))
-  assert.ok(numTag !== undefined, '24h 失败 KPI 数字块缺失')
+  const numTag = openTags(page, 'StatCard').find((tag) => tag.includes(':value="fail24h"'))
+  assert.ok(numTag !== undefined, '24h 失败 KPI 数字块缺失（StatCard 统一）')
   // 四张 KPI 卡共用同一开标签字面串，不能按串回搜位置——取数字块之前最近
   // 的 <el-card 开标签（elementAt 同款「offset 之前最近开启者」语义）。
   const numAt = page.indexOf(numTag)

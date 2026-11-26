@@ -681,8 +681,8 @@ onMounted(() => {
 .user-avatar {
   width: 36px;
   height: 36px;
-  /* 头像属 §26-10 白名单（真正的头像保留圆形），与侧栏账户头像同一形状。 */
-  border-radius: 50%;
+  /* 全站零圆角（2026-11-26 用户裁定）：头像同为方形，与侧栏账户头像同形状。 */
+  border-radius: 0;
   display: flex;
   align-items: center;
   justify-content: center;

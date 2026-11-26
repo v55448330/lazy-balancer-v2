@@ -339,9 +339,10 @@
       <template #header>
         <DialogHeader :icon="Key" :title="t('common.app.views.keys.createKeyTitle')" :subtitle="t('common.app.views.keys.createKeySubtitle')" tone="warning" />
       </template>
-      <el-form label-width="112px" class="key-create-form" :disabled="creating || nodeWriteBlocked">
-        <!-- 顶部分区标题（2026-11-26 用户裁定：权限/有效期与来源限制已有标题，首段缺标题）：
-             标题用既有「密钥名称」词条，字段不再重复标签；输入行与下方字段同一内容列。 -->
+      <!-- 单列布局（2026-11-26 用户裁定）：标签上置，标签/控件/说明左缘统一；
+           密钥名称 320 → 权限两列小卡 480（说明整宽）→ 过期时间 320 + IP 白名单满宽。
+           旧实现用 112px 右标签列，控件整体右移且形成「中間漂浮的窄列」。 -->
+      <el-form label-position="top" class="key-create-form" :disabled="creating || nodeWriteBlocked">
         <div class="form-section-head"><DialogSectionHeader :title="t('common.app.views.keys.keyName')" /></div>
         <el-form-item class="key-name-field" :error="createNameError">
           <el-input v-model="createForm.name" maxlength="100" show-word-limit :placeholder="t('common.app.views.keys.enterKeyName')" @input="createNameError = ''" />
@@ -383,7 +384,7 @@
             format="YYYY-MM-DD HH:mm:ss"
             :disabled-date="disablePastDate"
             :placeholder="t('common.app.views.keys.expiresPlaceholder')"
-            style="width: 100%"
+            style="width: var(--form-control-w-mid)"
             @change="createExpiresError = ''"
           />
         </el-form-item>
@@ -454,7 +455,7 @@
             format="YYYY-MM-DD HH:mm:ss"
             :disabled-date="disablePastDate"
             :placeholder="t('common.app.views.keys.expiresPlaceholder')"
-            style="width: 100%"
+            style="width: var(--form-control-w-mid)"
             @change="featureExpiresError = ''"
           />
         </el-form-item>
@@ -1091,11 +1092,14 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 /* 创建/功能配置弹框：权限两卡与下方字段共用同一内容列（label 112 之后），
    两卡各占 50%。旧实现 perm-grid 从表单左缘起、撑满整宽，与 320 宽的字段
    形成「一张很宽一张很窄」的错位（用户实测）。 */
+/* 创建/功能配置弹框：单列（label-position=top），标签/控件/说明同一条左缘。 */
 .key-create-form .perm-grid,
-.key-feature-form .perm-grid { margin-left: var(--form-label-w-1); }
-.key-name-field :deep(.el-form-item__content) { padding-left: var(--form-label-w-1); }
+.key-feature-form .perm-grid { width: 480px; max-width: 100%; }
+.key-create-form .key-name-field .el-input { width: var(--form-control-w-mid); max-width: 100%; }
 .perm-col .el-form-item__label { width: 96px !important; padding-right: 8px; }
 .perm-col { border: 1px solid var(--surface-hover); padding: 12px 16px 4px; }
+/* 上置标签：标签与控件左缘一致，字段间距压缩（单列紧凑）。 */
+.key-create-form .el-form-item__label { padding-bottom: 4px; }
 .perm-col-title { font-size: 13px; font-weight: 600; color: var(--text-regular); margin-bottom: 12px; }
 .form-section-head { margin-top: 24px; }
 .section-label { font-size: 14px; font-weight: 600; color: var(--text-regular); margin: 20px 0 12px; }

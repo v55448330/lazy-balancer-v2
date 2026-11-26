@@ -77,6 +77,10 @@ const dateColViolations = (text: string): string[] =>
       return DATE_LABEL_KEYS.includes(labelKey) || DATE_PROPS.includes(prop)
     })
     .filter((tag) => {
+      // 内容自适应列（:width 绑定）按预算通过：宽度在渲染期由文本+内边距决定。
+      if (/:width="(?:updatedAtColumnWidth|autoColumnWidth)/.test(tag)) {
+        return !/\sclass-name\s*=\s*["'][^"']*\bis-time\b/.test(tag) || /\sshow-overflow-tooltip\b/.test(tag)
+      }
       const width = Number(/\b(?:min-)?width="(\d+)"/.exec(tag)?.[1] ?? 0)
       // 时钟列（prop="time" 只放 HH:mm:ss）按 8 位 + 内边距预算，其余按完整时间戳。
       const minWidth = /\bprop="time"/.test(tag) ? 96 : DATE_COL_MIN_W
@@ -241,17 +245,17 @@ test('DS-TB-8：操作列全部包 .row-actions，且定义只在 main.css', () 
   assert.deepEqual(legacy, [], `.op-buttons 已收敛到 .row-actions：${legacy.join(', ')}`)
 })
 
-test('DS-TB-10：表格高度 ∈ {240,360,480} 或 TABLE_HEIGHT 常量', () => {
+test('DS-TB-10：表格高度 ∈ {240,360,480,600} 或 TABLE_HEIGHT 常量（600=任务历史 ≥10 行）', () => {
   const bad: string[] = []
   for (const f of VUE) {
     for (const tag of openTagOf(code(f), 'el-table')) {
       for (const m of tag.matchAll(/\s:?(?:max-)?height\s*=\s*"([^"]*)"/g)) {
         const value = m[1]
-        if (/^\d+$/.test(value) && !['240', '360', '480'].includes(value)) bad.push(`${f}: height="${value}"`)
+        if (/^\d+$/.test(value) && !['240', '360', '480', '600'].includes(value)) bad.push(`${f}: height="${value}"`)
         if (value === 'TABLE_HEIGHT' || /^\{\{/.test(value)) continue
         if (!/^\d+$/.test(value) && value !== 'TABLE_HEIGHT') bad.push(`${f}: height="${value}"`)
       }
     }
   }
-  assert.deepEqual(bad, [], `表格高度只允许 240/360/480 三档：\n${bad.join('\n')}`)
+  assert.deepEqual(bad, [], `表格高度只允许 240/360/480/600 四档：\n${bad.join('\n')}`)
 })

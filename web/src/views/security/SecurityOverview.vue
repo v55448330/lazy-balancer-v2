@@ -961,12 +961,12 @@ onMounted(() => { void reloadAll() })
 /* 「昨日」文案加粗（用户裁定）：数值保持常规粗细，仅标签词加重提升对比 */
 .strip-sub-label { font-weight: 700; }
 .proto-split-item { display: inline-flex; align-items: center; gap: 4px; }
-.proto-dot { width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; }
+.proto-dot { width: 8px; height: 8px; border-radius: 0; margin-right: 4px; }
 .proto-dot--http { background: var(--primary); }
 .proto-dot--tcp { background: var(--cyan); }
 .status-lib { flex: 0 0 430px; border-left: 1px solid var(--surface-hover); padding-left: 32px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
 .lib-row { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
-.status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.status-dot { width: 8px; height: 8px; border-radius: 0; flex-shrink: 0; }
 .status-dot.is-up { background: var(--success); }
 .status-dot.is-down { background: var(--danger); }
 .lib-name { color: var(--text-secondary); flex-shrink: 0; }

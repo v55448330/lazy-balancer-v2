@@ -82,12 +82,13 @@ test('重启入口统一为进程口径并说明中断范围', () => {
 })
 
 test('概览七张指标卡各带口径副标题', () => {
+  // 2026-11-26：七卡统一走 StatCard，口径副标题由 hint 属性承载（三级字号契约）。
   const occurrences = (marker: string): number => dashboard.split(marker).length - 1
-  assert.equal(occurrences("stat-scope\">{{ t('common.app.dashboard.totalRequestsScope') }}"), 1)
-  assert.equal(occurrences("stat-scope\">{{ t('common.app.dashboard.inFlightScope') }}"), 1)
-  assert.equal(occurrences("stat-scope\">{{ t('common.app.dashboard.domainCountScope') }}"), 1)
-  assert.equal(occurrences("stat-scope\">{{ t('common.app.dashboard.reqRateScope') }}"), 1)
-  assert.equal(occurrences("stat-scope\">{{ t('common.app.dashboard.latencyScope') }}"), 3)
+  assert.equal(occurrences(":hint=\"t('common.app.dashboard.totalRequestsScope')\""), 1)
+  assert.equal(occurrences(":hint=\"t('common.app.dashboard.inFlightScope')\""), 1)
+  assert.equal(occurrences(":hint=\"t('common.app.dashboard.domainCountScope')\""), 1)
+  assert.equal(occurrences(":hint=\"t('common.app.dashboard.reqRateScope')\""), 1)
+  assert.equal(occurrences(":hint=\"t('common.app.dashboard.latencyScope')\""), 3)
 })
 
 test('新增披露文案 zh/en 成对非空且口径用词一致', () => {

@@ -1,5 +1,5 @@
 <template>
-  <div v-if="block" class="form-note-block" :class="scopeClass">
+  <div v-if="block" class="form-note-block" :class="[scopeClass, { 'is-wide': wide }]">
     <p v-if="text" class="form-note-text">{{ text }}</p>
     <slot />
   </div>
@@ -26,8 +26,10 @@ const props = withDefaults(
     scope?: 'section' | 'field'
     /** auto=测量决定；inline/below=调用方强制（FormRow 满宽档显式 below）。 */
     hintLayout?: 'auto' | 'inline' | 'below'
+    /** 说明块用满剩余宽（取消 70ch 可读行宽上限；多句长口径按容器自然折行）。 */
+    wide?: boolean
   }>(),
-  { text: '', tone: undefined, block: false, scope: 'section', hintLayout: 'auto' },
+  { text: '', tone: undefined, block: false, scope: 'section', hintLayout: 'auto', wide: false },
 )
 
 const scopeClass = computed(() => `is-${props.scope}`)

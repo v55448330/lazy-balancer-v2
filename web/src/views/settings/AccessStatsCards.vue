@@ -1,6 +1,6 @@
 <template>
   <div class="page-stack">
-    <!-- 统计卡（Dashboard 同构：el-card + card-header + stat-item 网格） -->
+    <!-- 统计卡（统一走 StatCard，DESIGN_SPEC §27.31 DS-SC） -->
     <SectionCard class="access-stats-card" :title="t('app.notification.keysAccess.statsCardTitle')">
       <template #icon><el-icon><DataAnalysis /></el-icon></template>
       <template #actions>
@@ -8,58 +8,52 @@
       </template>
       <el-row :gutter="16">
         <el-col :xs="12" :sm="8" :md="4">
-          <div class="stat-item">
-            <div class="stat-icon stat-blue"><el-icon><Pointer /></el-icon></div>
-            <div class="stat-content">
-              <div class="stat-value">{{ restStats?.today_calls ?? 0 }}</div>
-              <div class="stat-label">{{ t('app.notification.keysUsage.statTodayCalls') }} (REST)</div>
-            </div>
-          </div>
+          <StatCard
+            :icon="Pointer"
+            tone="blue"
+            :value="restStats?.today_calls ?? 0"
+            :label="t('app.notification.keysUsage.statTodayCalls') + ' (REST)'"
+          />
         </el-col>
         <el-col :xs="12" :sm="8" :md="4">
-          <div class="stat-item">
-            <div class="stat-icon stat-purple"><el-icon><Connection /></el-icon></div>
-            <div class="stat-content">
-              <div class="stat-value">{{ mcpStats?.today_calls ?? 0 }}</div>
-              <div class="stat-label">{{ t('app.notification.keysUsage.statTodayCalls') }} (MCP)</div>
-            </div>
-          </div>
+          <StatCard
+            :icon="Connection"
+            tone="purple"
+            :value="mcpStats?.today_calls ?? 0"
+            :label="t('app.notification.keysUsage.statTodayCalls') + ' (MCP)'"
+          />
         </el-col>
         <el-col :xs="12" :sm="8" :md="4">
-          <div class="stat-item">
-            <div class="stat-icon stat-blue"><el-icon><Key /></el-icon></div>
-            <div class="stat-content">
-              <div class="stat-value">{{ apiKeyStats.active7d }}</div>
-              <div class="stat-label">{{ t('app.notification.keysAccess.statActive7d') }}</div>
-            </div>
-          </div>
+          <StatCard
+            :icon="Key"
+            tone="blue"
+            :value="apiKeyStats.active7d"
+            :label="t('app.notification.keysAccess.statActive7d')"
+          />
         </el-col>
         <el-col :xs="12" :sm="8" :md="4">
-          <div class="stat-item">
-            <div class="stat-icon stat-purple"><el-icon><Monitor /></el-icon></div>
-            <div class="stat-content">
-              <div class="stat-value">{{ mcpStats?.active_sessions ?? 0 }}</div>
-              <div class="stat-label">{{ t('app.notification.keysUsage.statActiveSessions') }}</div>
-            </div>
-          </div>
+          <StatCard
+            :icon="Monitor"
+            tone="purple"
+            :value="mcpStats?.active_sessions ?? 0"
+            :label="t('app.notification.keysUsage.statActiveSessions')"
+          />
         </el-col>
         <el-col :xs="12" :sm="8" :md="4">
-          <div class="stat-item">
-            <div class="stat-icon" :class="(restStats?.error_rate ?? 0) > 0.05 ? 'stat-red' : 'stat-green'"><el-icon><CircleCheck /></el-icon></div>
-            <div class="stat-content">
-              <div class="stat-value">{{ fmtRate(restStats?.error_rate ?? 0) }}</div>
-              <div class="stat-label">{{ t('app.notification.keysUsage.statErrorRate') }} (REST)</div>
-            </div>
-          </div>
+          <StatCard
+            :icon="CircleCheck"
+            :tone="(restStats?.error_rate ?? 0) > 0.05 ? 'red' : 'green'"
+            :value="fmtRate(restStats?.error_rate ?? 0)"
+            :label="t('app.notification.keysUsage.statErrorRate') + ' (REST)'"
+          />
         </el-col>
         <el-col :xs="12" :sm="8" :md="4">
-          <div class="stat-item">
-            <div class="stat-icon" :class="(mcpStats?.error_rate ?? 0) > 0.05 ? 'stat-red' : 'stat-green'"><el-icon><Warning /></el-icon></div>
-            <div class="stat-content">
-              <div class="stat-value">{{ fmtRate(mcpStats?.error_rate ?? 0) }}</div>
-              <div class="stat-label">{{ t('app.notification.keysUsage.statErrorRate') }} (MCP)</div>
-            </div>
-          </div>
+          <StatCard
+            :icon="Warning"
+            :tone="(mcpStats?.error_rate ?? 0) > 0.05 ? 'red' : 'green'"
+            :value="fmtRate(mcpStats?.error_rate ?? 0)"
+            :label="t('app.notification.keysUsage.statErrorRate') + ' (MCP)'"
+          />
         </el-col>
       </el-row>
     </SectionCard>
@@ -134,6 +128,7 @@ import { axisChartBase, lineSeries, chartColors } from '@/utils/chartBase'
 import type { McpStats } from '@/types/notifications.ts'
 import SectionCard from '@/components/common/SectionCard.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
+import StatCard from '@/components/common/StatCard.vue'
 import { codeTone } from '@/utils/statusTone'
 
 const props = defineProps<{
@@ -164,13 +159,5 @@ const mcpTrendOption = computed<EChartsOption>(() => trendOption(mcpTrend.value,
 .chart-icon { color: var(--warning); }
 .pie-icon { color: var(--accent); }
 .card-subtitle { font-size: 12px; color: var(--text-secondary); font-weight: 400; }
-.stat-item { display: flex; align-items: center; gap: 16px; padding: 16px; background: var(--surface-head); border-radius: 8px; }
-.stat-icon { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex: none; }
-.stat-blue { background: var(--primary-bg); color: var(--primary); }
-.stat-purple { background: var(--accent-bg); color: var(--accent); }
-.stat-green { background: var(--success-bg); color: var(--success); }
-.stat-red { background: var(--danger-bg); color: var(--danger); }
-.stat-value { font-size: 20px; font-weight: 600; color: var(--text-primary); line-height: 1.2; }
-.stat-label { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
 .chart-card :deep(.el-card__body) { padding: 16px; box-sizing: border-box; }
 </style>

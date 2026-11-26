@@ -18,7 +18,8 @@ import assert from 'node:assert/strict'
 
 import { code, openTags, webFiles } from './_helpers.ts'
 
-const CANONICAL_DIALOG_WIDTH = /^min\((520|640|760|960|1200)px, 94vw\)$/
+// 内容自适应（fit-content）是 §27.31 新增的合法写法（任务详情按内容收缩）。
+const CANONICAL_DIALOG_WIDTH = /^(?:min\((520|640|760|960|1200)px, 94vw\)|fit-content)$/
 
 /** 弹框开标签里不合规的宽度写法。 */
 const nonCanonicalDialogWidths = (tag: string): string[] => {

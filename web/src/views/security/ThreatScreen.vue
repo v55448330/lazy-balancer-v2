@@ -1461,7 +1461,7 @@ onBeforeUnmount(() => {
 .panel-head .meta { font-size: 11px; color: var(--ts-text-dim); white-space: nowrap; }
 .panel-head .meta b { font-size: 16px; color: var(--ts-gold); font-weight: 700; }
 .live-chip { display: inline-flex; align-items: center; gap: 6px; font-family: 'Share Tech Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: 0.15em; color: var(--ts-red); }
-.live-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--ts-red); animation: tw-pulse 1.4s ease-out infinite; }
+.live-chip i { width: 8px; height: 8px; border-radius: 0; background: var(--ts-red); animation: tw-pulse 1.4s ease-out infinite; }
 @keyframes tw-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ts-red) 70%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
 .is-paused .live-chip { color: var(--ts-text-mute); }
 .is-paused .live-chip i { animation: none; background: var(--ts-text-mute); }

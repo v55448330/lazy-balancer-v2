@@ -744,22 +744,30 @@
             <template v-if="ccIntervention !== 'none'">
               <!-- 分区 2 · 异常阈值：仅「智能触发」展开（always=force 恒挑战，阈值不参与）。 -->
               <template v-if="ccIntervention === 'anomaly'">
-                <DialogSectionHeader :title="t('app.security.policies.human.ccSection')" />
-                <!-- 本分区唯一说明块：窗口计数口径（多句）+ 阈值取值参考 + 或关系口径 -->
-                <FormNote block>
+                <!-- 分区间分隔线（单源 .dlg-region-divider；2026-11-26 用户裁定：CC 步骤
+                     各分区之间必须有线，标题与内容间距 24）。 -->
+                <div class="dlg-region-divider" role="separator" />
+                <DialogSectionHeader class="cc-section-head" :title="t('app.security.policies.human.ccSection')" />
+                <!-- 本分区唯一说明块：窗口计数口径（多句）+ 阈值取值参考 + 或关系口径。
+                     wide=用满剩余宽（不再按 70ch 提前折行）。 -->
+                <FormNote block wide class="cc-wide-note">
                   <p>{{ t('app.security.policies.human.ccRpsExplain', { n: form.cc_rps_limit, sec: form.cc_rps_window, total: ccWindowBudget(form.cc_rps_limit, form.cc_rps_window) }) }}</p>
                   <p>{{ t('app.security.policies.human.ccRpsGuide') }}</p>
                   <p>{{ t('app.security.policies.human.ccEvalTip') }}</p>
                 </FormNote>
+                <!-- 数字与单位同行：速率 + 窗口合成一行（单位不参与 flex 增长，
+                     否则「秒窗口」会被挤到下一条——用户实测的断行根因）。 -->
                 <el-form-item :label="t('app.security.policies.human.ccRpsLabel')">
-                  <el-input-number v-model="form.cc_rps_limit" :min="1" :max="100000" controls-position="right" style="width: var(--form-control-w-short)" />
-                  <FormNote :text="t('app.security.policies.human.ccRpsPer')" />
-                  <el-input-number v-model="form.cc_rps_window" :min="1" :max="3600" controls-position="right" style="width: var(--form-control-w-short); margin-left: var(--form-note-gap)" />
-                  <FormNote :text="t('app.security.policies.human.ccRpsSec')" />
+                  <div class="cc-rate-row">
+                    <el-input-number v-model="form.cc_rps_limit" :min="1" :max="100000" controls-position="right" style="width: var(--form-control-w-short)" />
+                    <FormNote class="cc-unit" hint-layout="inline" :text="t('app.security.policies.human.ccRpsPer')" />
+                    <el-input-number v-model="form.cc_rps_window" :min="1" :max="3600" controls-position="right" style="width: var(--form-control-w-short)" />
+                    <FormNote class="cc-unit" hint-layout="inline" :text="t('app.security.policies.human.ccRpsSec')" />
+                  </div>
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.cc4xxLabel')">
                   <el-input-number v-model="form.cc_4xx_ratio" :min="0" :max="100" controls-position="right" style="width: var(--form-control-w-short)" />
-                  <FormNote text="%" />
+                  <span class="cc-unit-text">%</span>
                   <FormNote :text="t('app.security.policies.human.cc4xxTip')" />
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.ccSessionLabel')">
@@ -770,6 +778,7 @@
               </template>
               <!-- 分区 3 · 触发后动作：三档单选（与「防护模式」正交）；验证方式降为
                    challenge 子参数，动作选项不再含「滑块/JS」字样；force 恒挑战，选择器隐藏。 -->
+              <div class="dlg-region-divider" role="separator" />
               <el-form-item class="cc-segmented-row" :label="t('app.security.policies.human.actionLabel')">
                 <el-radio-group v-if="ccIntervention === 'anomaly'" v-model="form.cc_trigger_action">
                   <el-radio-button value="challenge">{{ t('app.security.policies.human.actionChallenge') }}</el-radio-button>
@@ -820,7 +829,9 @@
                   <el-icon class="rule-picker-arrow"><ArrowDown /></el-icon>
                 </div>
                 <div v-if="boundRuleWarnPerf" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.bind.perfWarn') }}</span></div>
-                <div v-if="hasTcpBoundRule" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.bind.tcpWarn') }}</span></div>
+                <!-- TCP 规则提示：与下方行首协议标签同左缘（卡片边框 1 + 内边距 12）、
+                     12px warning、与列表间距 4（2026-11-26 用户裁定：原先不同左缘且无间距）。 -->
+                <div v-if="hasTcpBoundRule" class="tcp-warn-note" role="note">{{ t('app.security.policies.bind.tcpWarn') }}</div>
                 <div v-if="boundRuleRows.length > 0" class="bound-rule-list">
                   <div v-for="row in boundRuleRows" :key="row.caddyId" class="bound-rule-row">
                     <div class="bound-rule-head">
@@ -860,10 +871,6 @@
 
         <!-- Step: 拦截页（阶段 1/2/3 策略可配；阶段 2 状态码恒 429——步内隐藏状态码项） -->
         <div v-show="currentStep === WIZARD_STEP.BLOCK_PAGE" class="step-content">
-          <!-- 本分区唯一说明块：响应方式自动判定口径（多句 + 枚举请求头） -->
-          <FormNote block>
-            <p>{{ t('app.security.policies.bp.responseTip') }}</p>
-          </FormNote>
           <div class="stage-projection-bar">
             <span class="stage-projection-desc">{{ t('app.security.policies.bp.projection') }}</span>
             <div class="stage-projection-rules">
@@ -920,6 +927,11 @@
                 <el-radio-button value="html">{{ t('app.security.policies.bp.responseHtml') }}</el-radio-button>
                 <el-radio-button value="json">{{ t('app.security.policies.bp.responseJson') }}</el-radio-button>
               </el-radio-group>
+              <!-- 「自动」的判定口径（枚举请求头）是「拦截响应」字段的字段级说明：
+                   贴在控件列左缘、用满剩余宽，不再孤立悬挂在步骤顶部（2026-11-26 用户裁定）。 -->
+              <FormNote block scope="field" wide>
+                <p>{{ t('app.security.policies.bp.responseTip') }}</p>
+              </FormNote>
             </el-form-item>
           </el-form>
         </div>
@@ -4107,6 +4119,15 @@ onMounted(async () => {
 
 .mode-radio-group :deep(.el-radio__label) { white-space: nowrap; }
 .mode-radio-group { flex-wrap: wrap; row-gap: 4px; }
+/* CC 步骤（2026-11-26 用户裁定）：
+ * - 段内标题/说明与配置控件同左缘（标签列 144 之后），不再偏左悬挂；
+ * - 标题与内容间距 24；说明用满剩余宽（wide，不按 70ch 提前折行）。
+ * 分区分隔线 .dlg-region-divider 仍是整宽单源。 */
+.cc-section-head { margin-left: var(--form-label-w-2); margin-bottom: 24px; }
+.cc-wide-note { margin-left: var(--form-label-w-2); width: calc(100% - var(--form-label-w-2)); }
+.cc-rate-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
+.cc-rate-row :deep(.cc-unit) { flex: 0 0 auto; margin-left: 0; white-space: nowrap; }
+.cc-unit-text { flex: 0 0 auto; margin-left: 8px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
 .wizard-steps { margin-bottom: var(--form-section-gap); }
 .wizard-steps :deep(.el-step__title) { white-space: nowrap; font-size: 13px; }
 .wizard-steps.is-clickable :deep(.el-step) { cursor: pointer; }
@@ -4220,7 +4241,8 @@ onMounted(async () => {
 .rule-picker-placeholder { color: var(--text-muted); }
 .rule-picker-arrow { color: var(--text-muted); font-size: 12px; }
 
-.bound-rule-list { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.bound-rule-list { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.tcp-warn-note { margin: 8px 0 0 12px; font-size: 12px; line-height: 1.35; color: var(--warning); white-space: nowrap; }
 /* 关联规则步骤：列表定高自滚——本步唯一滚动容器，弹框 body 不再出第二条滚动条 */
 .policy-wizard-dialog .bound-rule-list { max-height: 40vh; min-height: 200px; overflow-y: auto; padding-right: 4px; }
 .bound-rule-row { border: 1px solid var(--border); padding: 12px; }

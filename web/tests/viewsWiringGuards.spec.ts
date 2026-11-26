@@ -380,8 +380,11 @@ test('任务监控三份轮询请求缺 data 一律抛 TypeError（进入契约�
 
 test('任务详情弹框适配窄屏：优先实时行，退役行保留打开时快照', () => {
   const page = code('src/views/settings/TaskMonitor.vue')
-  // 宽度钉 §26-1「复合编辑」档（含历史表格）；视口上限 94vw 是窄屏适配的判据本身。
-  assert.match(page, /<el-dialog v-model="detailVisible" width="min\(960px, 94vw\)"/)
+  // 2026-11-26 用户裁定：宽度按内容收缩（fit-content + max-width 94vw），高 80vh，
+  // 运行历史内部滚动且 ≥10 行可见。
+  assert.match(page, /<el-dialog v-model="detailVisible" width="fit-content" class="dlg-form tm-detail-dialog"/)
+  assert.match(page, /\.tm-detail-dialog \.el-dialog \{[^}]*height: 80vh/)
+  assert.match(page, /max-height="600"/, '历史表视口须容纳 ≥10 行（600px）')
   const block = section(page, 'const detailTask = computed<TaskInfo | null>', 'const history = ref')
   const live = block.indexOf('tasks.value.find(t => t.id === id)')
   const fallback = block.indexOf('?? detailSeed.value')

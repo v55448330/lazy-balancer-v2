@@ -74,20 +74,21 @@ test('COR-3：高级选项单列（无双列栅格）+ 行距 12 / 分区 24 + �
 
 // ── COR-4 接管标记 = 控件右侧注释 ───────────────────────────────────────────
 
-test('COR-4：接管类标记是控件右侧注释（gap 8 / 12px / muted / 无盒）', () => {
+test('COR-4：接管标记是 StatusTag 样式标签（控件右缘 gap 8）', () => {
+  // 2026-11-26 用户裁定（取代 COR-4 的纯文本注释）：接管标记改为 StatusTag 样式标签；
+  // 同一字段只保留一处解释（重复的「NTLM 模式锁定」句已删）。
   const badge = code('src/components/common/TakeoverBadge.vue')
+  assert.match(badge, /<StatusTag class="takeover-badge" tone="info">/, '接管标记必须走 StatusTag（标签样式）')
   const css = slice(badge, '.takeover-badge {', '}')
-  assert.match(css, /margin-left: 8px;/, '与控件间距 8（旧 6px 贴边 + margin-right 方向错）')
-  assert.match(css, /font-size: 12px;/, '注释字号 12')
-  assert.match(css, /color: var\(--text-muted\);/, '注释使用 muted')
-  assert.match(css, /border: 0;/, '不是 addon：无边框')
-  assert.match(css, /background: none;/, '不是 addon：无底色')
-  assert.match(code('src/components/common/FormNote.vue'), /form-hint\|form-note\|takeover-badge/, '说明测宽必须跳过注释元素')
-  assert.ok(!/advanced-grid[^}]*active-check-control[^}]*padding-top/.test(code('src/styles/main.css')), '删除把开关压低的 padding-top:6 覆写')
+  assert.match(css, /margin-left: 8px;/, '与控件间距 8')
+  const zh = code('src/locales/zh/rules.ts')
+  assert.doesNotMatch(zh, /ntlmLockedNote: '[^']*NTLM 模式锁定/, 'Keepalive 说明不得重复「NTLM 模式锁定」')
+  assert.doesNotMatch(zh, /retryWindowNtlmHint: '[^']*NTLM 模式锁定/, '重试窗口说明不得重复「NTLM 模式锁定」')
+  assert.match(code('src/components/rules/ProxyTimeoutFields.vue'), /hint-layout="inline"/, '被接管字段说明必须行内、不换行')
 
-  // 判别自测：旧徽标形态必须被同一组判据判红。
-  const old = '.takeover-badge { margin-right: 6px; padding: 0 6px; border: 1px solid; background: var(--t); font-size: 11px; }'
-  assert.ok(!/margin-left: 8px/.test(old) && /border: 1px/.test(old), '旧形态不得满足新判据')
+  // 判别自测：纯文本注释（无 StatusTag）必须被同一判据判红。
+  const old = '<span class="takeover-badge"><slot>{{ label }}</slot></span>'
+  assert.doesNotMatch(old, /<StatusTag/, '旧纯文本形态不得满足新判据')
 })
 
 // ── COR-5 关联规则选择器 ───────────────────────────────────────────────────

@@ -73,7 +73,7 @@ const donutSeries = (
   type: 'pie',
   radius: ['45%', '68%'],
   center: ['50%', '44%'],
-  itemStyle: { borderRadius: 4, borderColor: tokens.surfaceCard, borderWidth: 2 },
+  itemStyle: { borderRadius: 0, borderColor: tokens.surfaceCard, borderWidth: 2 },
   label: { show: false },
   data,
   ...extra,
@@ -95,6 +95,7 @@ export const axisChartBase = (
   tooltip: opts?.tooltipFormatter ? { ...chartTooltip, formatter: opts.tooltipFormatter } : chartTooltip,
   legend: {
     data: legend,
+    icon: 'rect',
     type: legend.length > 6 ? 'scroll' : 'plain',
     ...(opts?.legendTop
       ? { top: 0, itemGap: 24, textStyle: { fontSize: 11, color: tokens.textSecondary } }
@@ -116,7 +117,7 @@ export const horizontalAxisChartBase = (
   opts?: { xExtra?: Record<string, unknown> },
 ): EChartsOption => ({
   tooltip: chartTooltip,
-  legend: { data: legend, type: legend.length > 6 ? 'scroll' : 'plain', bottom: 0, textStyle: { fontSize: 11, color: tokens.textSecondary } },
+  legend: { data: legend, icon: 'rect', type: legend.length > 6 ? 'scroll' : 'plain', bottom: 0, textStyle: { fontSize: 11, color: tokens.textSecondary } },
   grid: { left: 8, right: 24, top: 15, bottom: 32, containLabel: true },
   xAxis: { type: 'value', axisLine: { show: false }, axisLabel: { fontSize: 10, color: tokens.textMuted }, splitLine: { lineStyle: { color: tokens.borderSubtle } }, ...opts?.xExtra },
   yAxis: { type: 'category', data: categories, axisLine: { lineStyle: { color: tokens.border } }, axisLabel: { fontSize: 10, color: tokens.textSecondary, width: 90, overflow: 'truncate' } },

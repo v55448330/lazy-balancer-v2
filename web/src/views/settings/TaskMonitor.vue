@@ -15,26 +15,22 @@
     <el-row :gutter="20" class="tm-kpis">
       <el-col :xs="12" :md="6">
         <el-card class="ds-card tm-kpi">
-          <div class="tm-kpi-num">{{ taskFamilyCount }}</div>
-          <div class="tm-kpi-label" :title="t('app.settings.taskMonitor.kpi.taskFamiliesTip')">{{ t('app.settings.taskMonitor.kpi.taskFamilies') }}</div>
+          <StatCard plain centered :value="taskFamilyCount" :label="t('app.settings.taskMonitor.kpi.taskFamilies')" :hint-title="t('app.settings.taskMonitor.kpi.taskFamiliesTip')" />
         </el-card>
       </el-col>
       <el-col :xs="12" :md="6">
         <el-card class="ds-card tm-kpi">
-          <div class="tm-kpi-num tm-kpi-run">{{ runningCount }}</div>
-          <div class="tm-kpi-label" :title="t('app.settings.taskMonitor.kpi.runningTip')">{{ t('app.settings.taskMonitor.status.running') }}</div>
+          <StatCard plain centered value-tone="blue" :value="runningCount" :label="t('app.settings.taskMonitor.status.running')" :hint-title="t('app.settings.taskMonitor.kpi.runningTip')" />
         </el-card>
       </el-col>
       <el-col :xs="12" :md="6">
         <el-card class="ds-card tm-kpi">
-          <div class="tm-kpi-num">{{ total24h }}</div>
-          <div class="tm-kpi-label">{{ t('app.settings.taskMonitor.kpi.runs24h') }}</div>
+          <StatCard plain centered :value="total24h" :label="t('app.settings.taskMonitor.kpi.runs24h')" />
         </el-card>
       </el-col>
       <el-col :xs="12" :md="6">
         <el-card class="ds-card tm-kpi">
-          <div class="tm-kpi-num" :class="{ 'tm-kpi-bad': fail24h > 0 }">{{ fail24h }}</div>
-          <div class="tm-kpi-label">{{ t('app.settings.taskMonitor.kpi.fails24h') }}</div>
+          <StatCard plain centered :value-tone="fail24h > 0 ? 'red' : undefined" :value="fail24h" :label="t('app.settings.taskMonitor.kpi.fails24h')" />
         </el-card>
       </el-col>
     </el-row>
@@ -267,9 +263,9 @@
       </div>
     </SectionCard>
 
-    <!-- 任务详情 -->
-    <!-- 同类弹框均 min(…,94vw)——固定 720px 在窄屏横向溢出。 -->
-    <el-dialog v-model="detailVisible" width="min(960px, 94vw)" class="dlg-form">
+    <!-- 任务详情：宽度按内容收缩（fit-content，列宽自适应），高度 80vh、正文内部滚动；
+         运行历史区至少可见 10 行（2026-11-26 用户裁定：原 960×303 太宽又太矮）。 -->
+    <el-dialog v-model="detailVisible" width="fit-content" class="dlg-form tm-detail-dialog">
       <template #header>
         <DialogHeader
           :icon="detailIcon" :title="detailTask ? taskDisplayName(detailTask) : ''"
@@ -316,7 +312,7 @@
         <section v-if="history.length" class="tm-history-section">
           <DialogSectionHeader :title="historyTitle" />
           <div class="dialog-panel dialog-panel--flush">
-            <el-table :data="history" size="small" max-height="240" class="ds-table tm-nowrap-table">
+            <el-table :data="history" size="small" max-height="600" class="ds-table tm-nowrap-table tm-history-table">
               <el-table-column prop="started_at" :label="t('app.settings.taskMonitor.col.start')" class-name="is-time" min-width="176">
                 <template #default="{ row }">{{ fmtTime(row.started_at) }}</template>
               </el-table-column>
@@ -408,6 +404,7 @@ import { axisChartBase, chartPalette, lineSeries, pieChartBase } from '@/utils/c
 import { businessTaskRecoveryTargetKey } from '@/utils/businessTaskRecovery'
 import { CERT_QUEUE_VISIBLE_JOBS, certQueueHasLive, certQueueIsBusy, certQueueMoreCount } from '@/utils/certQueue'
 import DialogHeader from '@/components/DialogHeader.vue'
+import StatCard from '@/components/common/StatCard.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import LogStorageBar from '@/components/LogStorageBar.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
@@ -1148,10 +1145,6 @@ const fmtDuration = (ms?: number) => {
 .tm-kpis { margin-bottom: 0; }
 .tm-kpi { text-align: center; }
 .tm-kpi :deep(.el-card__body) { padding: 16px 12px; }
-.tm-kpi-num { font-size: 30px; font-weight: 800; color: var(--text-primary); line-height: 1.1; }
-.tm-kpi-run { color: var(--primary); }
-.tm-kpi-bad { color: var(--danger); }
-.tm-kpi-label { font-size: 12.5px; color: var(--text-secondary); margin-top: 6px; }
 
 /* 队列横幅 */
 .tm-cq-banner :deep(.el-card__body) { padding: 12px 20px; }
@@ -1164,7 +1157,7 @@ const fmtDuration = (ms?: number) => {
 .tm-cq-banner-live { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
 /* 域名 chip 用 StatusTag（DS-TG-9：语义标签只经 StatusTag），此处只留点标记间距 */
 .tm-cq-domain-chip .tm-cq-dot { margin-left: 6px; }
-.tm-cq-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+.tm-cq-dot { width: 8px; height: 8px; border-radius: 0; background: var(--primary); }
 .tm-cq-dot--queued, .tm-cq-dot--pending { background: var(--warning); }
 .tm-cq-dot--waiting_ca { background: var(--cyan); }
 .tm-cq-idle { font-size: 12.5px; color: var(--text-muted); }
@@ -1183,7 +1176,7 @@ const fmtDuration = (ms?: number) => {
 .tm-op-trigger { display: inline-flex; align-items: center; }
 .tm-task-name { font-weight: 500; }
 .tm-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
-.tm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tm-c, var(--text-muted)); box-shadow: 0 0 6px var(--tm-c, transparent); }
+.tm-dot { width: 8px; height: 8px; border-radius: 0; background: var(--tm-c, var(--text-muted)); box-shadow: 0 0 6px var(--tm-c, transparent); }
 .tm-status[data-status="running"] { --tm-c: var(--primary); }
 .tm-status[data-status="failed"] { --tm-c: var(--danger); }
 .tm-status[data-status="idle"] { --tm-c: var(--text-muted); }
@@ -1201,6 +1194,12 @@ const fmtDuration = (ms?: number) => {
 .tm-tip-desc { font-size: 12px; line-height: 1.6; }
 .tm-tip-sep { height: 6px; }
 
+/* 详情弹框：宽度随内容收缩、高 80vh（正文自滚，历史区 ≥10 行）。 */
+.tm-detail-dialog .el-dialog { width: fit-content !important; max-width: min(94vw, 960px); display: flex; flex-direction: column; height: 80vh; }
+.tm-detail-dialog .el-dialog__body { flex: 1 1 auto; min-height: 0; max-height: none; }
+.tm-detail-dialog .tm-detail { min-height: 0; }
+/* 运行历史表：内部滚动，视口高度 ≥10 行（单行 52px + 表头 44）。 */
+.tm-history-table { flex: 0 0 auto; }
 /* 详情 */
 .tm-detail { display: flex; flex-direction: column; gap: 12px; }
 .tm-detail > .dialog-panel + .dialog-panel { margin-top: 0; }

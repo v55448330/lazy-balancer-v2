@@ -158,14 +158,17 @@
   --tooltip-delay: 200ms;
 
   /* ── 筛选工具栏 / 日志查看器 / 详情 KV（§27.11–§27.15） ──────── */
-  /* 筛选行控件宽：按控件类型单源（§27.28 DS-FT-9），不再逐页写 160 字面量。
-   * 下拉 200、输入 240、日期区间 date=320 / datetime（秒级）=360、时间 160；
-   * 控件用 flex 基准宽度参与整行分配，见 .filter-bar 一节。 */
+  /* 筛选行控件宽：按控件类型单源（§27.31 DS-FT-12，2026-11-26 用户裁定：单行）。
+   * 日期区间 300（不参与压缩）、下拉/文本 160（可压缩到 96）、URI/关键词 grow；
+   * 1568 视口（含事件页 8 控件）必须一行放得下，<1280 才允许换行。 */
   --filter-w: 160px;          /* 时间/短单选（兼容档，筛选行外仍可用） */
-  --filter-select-w: 200px;
-  --filter-input-w: 240px;
-  --filter-date-w: 320px;
-  --filter-datetime-w: 360px;
+  --filter-select-w: 160px;
+  --filter-input-w: 160px;
+  --filter-select-min: 96px;
+  --filter-input-min: 96px;
+  --filter-uri-min: 120px;
+  --filter-date-w: 260px;
+  --filter-datetime-w: 300px;
   /* 日志查看器：高度 55vh 三面（min/max 夹紧），字号单一 13（与正文档一致）。 */
   --log-h: 55vh;
   --log-h-min: 320px;
@@ -304,7 +307,7 @@ body {
 
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
-  border-radius: 3px;
+  border-radius: 0;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -543,6 +546,9 @@ body {
 .form-note-block.is-field { margin-left: 0; margin-right: 0; }
 /* 可读行宽：文字最多 70ch，盒宽保持全宽（用户裁定：不缩短盒宽，文字自然换行）。 */
 .form-note-block > :is(p, li, span:not(.el-link)) { max-width: 70ch; }
+/* 宽版说明块（多句口径/枚举请求头）：用满剩余宽，不按 70ch 提前折行
+ * （2026-11-26 用户裁定：CC 异常阈值/拦截响应说明宽度用满（min 240））。 */
+.form-note-block.is-wide > :is(p, li, span:not(.el-link)) { max-width: none; }
 .form-note-block > * { margin: 0; }
 .form-note-block .el-link { font-size: inherit; vertical-align: baseline; }
 
@@ -656,6 +662,14 @@ body {
   height: 0;
   border-top: 1px solid var(--border);
   margin: 8px 0 4px;
+}
+/* 弹框/向导内的分区分隔线（唯一来源，2026-11-26 用户裁定：分区间加分隔线）。
+ * 与 settings-region-divider 同口径（1px --border），只用于「功能区域之间」；
+ * 字段与其说明之间仍禁用横线。 */
+.dlg-region-divider {
+  height: 0;
+  border-top: 1px solid var(--border);
+  margin: 20px 0;
 }
 /* 分区标题作为区域起点：与上一区域拉开 20，且带一条分隔线。 */
 .settings-grid > .dsh-head:not(:first-child) {
@@ -1007,6 +1021,42 @@ body .el-switch .el-switch__core,
 body .el-switch__core,
 body .el-switch__core .el-switch__action { border-radius: 0 !important; }
 
+/* 全站零圆角（2026-11-26 用户裁定：取消一切圆角白名单，任何非 0 圆角即违例）。
+ * 这里兜住 Element Plus 皮肤层：进度条轨道/填充、单选内点、复选、滑块、骨架、
+ * 头像、加载圈等都是组件内部写死 100%/50%，变量覆盖不到，统一 !important 归零。
+ * 守卫 tests/zeroRadius.spec.ts（静态零容忍）+ scripts/check-layout-standards.mjs
+ * （CDP 抽样 computed border-radius 全 0）。 */
+:root {
+  --el-border-radius-circle: 0;
+  --el-border-radius-base: 0;
+  --el-border-radius-small: 0;
+  --el-border-radius-round: 0;
+  --el-card-border-radius: 0;
+}
+body :is(
+  .el-progress-bar__outer,
+  .el-progress-bar__inner,
+  .el-progress-circle,
+  .el-slider__runway,
+  .el-slider__bar,
+  .el-slider__button,
+  .el-radio__inner,
+  .el-checkbox__inner,
+  .el-avatar,
+  .el-skeleton__item,
+  .el-loading-spinner,
+  .el-image,
+  .el-textarea__inner,
+  .el-input__wrapper,
+  .el-select__wrapper,
+  .el-card,
+  .el-alert,
+  .el-popper,
+  .el-message,
+  .el-notification,
+  .el-drawer
+) { border-radius: 0 !important; }
+
 .el-dialog .el-dialog__body :is(
   .rule-picker-trigger,
   .binding-order-chip,
@@ -1213,7 +1263,9 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
  * 也不会出现单个控件独占一行的孤儿（DS-FT-10）。 */
 .filter-bar {
   display: flex;
-  flex-wrap: wrap;
+  /* 单行不换行（DS-FT-12，2026-11-26 用户裁定）：1568 视口下列表/日志页筛选行
+   * 恒为一行；只有视口 <1280 才允许换行，且换行后末行不得是单个孤儿控件。 */
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 16px;
@@ -1223,19 +1275,23 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   flex: 0 0 var(--filter-datetime-w);
   --el-date-editor-width: var(--filter-datetime-w);
   width: var(--filter-datetime-w);
-  min-width: 0;
+  min-width: var(--filter-datetime-w);
   max-width: var(--filter-datetime-w);
   box-sizing: border-box;
 }
 .filter-bar > .filter-date { flex: 0 0 var(--filter-date-w); --el-date-editor-width: var(--filter-date-w); }
 .filter-bar > .filter-time { flex: 0 0 var(--filter-w); }
-/* 筛选行槽位（2026-11-26 三次修订，用户实测 #8）：非 URI 槽一律定宽不参与拉伸
- * （旧 flex-grow:1 让 200 的选择器在宽屏被拉到 211.5、换行后输入被拉到 325），
- * 只有 URI 槽吸收本行剩余宽度；动作组在末行右吸附，末行不留大片空白。
- * 槽宽：日期区间 360 / 下拉 200 / 文本 240 / URI ≥240（占余）。 */
-.filter-bar > .filter-select { flex: 0 0 var(--filter-select-w); width: var(--filter-select-w); min-width: 0; }
-.filter-bar > .filter-input { flex: 0 0 var(--filter-input-w); width: var(--filter-input-w); min-width: 0; }
-.filter-bar > .filter-uri { flex: 1 1 var(--filter-input-w); min-width: var(--filter-input-w); }
+/* 槽位（DS-FT-12）：日期区间定宽；下拉/文本可压缩（min 96）以在窄内容宽下维持单行；
+ * 只有 URI/关键词槽吸收剩余宽度。动作组固定右缘。 */
+.filter-bar > .filter-select { flex: 0 1 var(--filter-select-w); width: var(--filter-select-w); min-width: var(--filter-select-min); }
+.filter-bar > .filter-input { flex: 0 1 var(--filter-input-w); width: var(--filter-input-w); min-width: var(--filter-input-min); }
+.filter-bar > .filter-uri { flex: 1 1 var(--filter-input-w); min-width: var(--filter-uri-min); }
+/* 只有 <1280 允许换行（用户裁定阈值）；动作组在末行右吸附。 */
+@media (max-width: 1439px) {
+  .filter-bar { flex-wrap: wrap; }
+}
+/* 筛选说明行（日志检索口径等）：在筛选行之外、与内容左缘对齐（不占筛选行预算）。 */
+.filter-hint-bar { margin: 0 0 12px; font-size: 12px; line-height: 1.35; color: var(--text-muted); }
 .filter-actions {
   display: flex;
   align-items: center;

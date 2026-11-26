@@ -101,9 +101,10 @@ test('DS-NS-4：弹框正文禁横向溢出', () => {
 
 test('DS-NS-5：筛选行非 URI 槽定宽不拉伸', () => {
   const css = code('src/styles/main.css')
-  assert.match(css, /\.filter-bar\s*>\s*\.filter-select\s*\{\s*flex:\s*0\s+0/, '筛选下拉必须定宽（flex:0 0），不得 grow')
-  assert.match(css, /\.filter-bar\s*>\s*\.filter-input\s*\{\s*flex:\s*0\s+0/, '筛选文本槽必须定宽（flex:0 0）')
-  assert.match(css, /\.filter-bar\s*>\s*\.filter-uri\s*\{[^}]*min-width:\s*var\(--filter-input-w\)/, 'URI 槽最小宽 = 文本槽宽')
+  // DS-FT-12（2026-11-26 用户裁定）：基准 160 可压缩到 96（单行预算），不 grow；URI 占余。
+  assert.match(css, /\.filter-bar\s*>\s*\.filter-select\s*\{\s*flex:\s*0\s+1\s+var\(--filter-select-w\)/, '筛选下拉必须基准定宽（flex:0 1），不得 grow')
+  assert.match(css, /\.filter-bar\s*>\s*\.filter-input\s*\{\s*flex:\s*0\s+1\s+var\(--filter-input-w\)/, '筛选文本槽必须基准定宽（flex:0 1）')
+  assert.match(css, /\.filter-bar\s*>\s*\.filter-uri\s*\{[^}]*min-width:\s*var\(--filter-uri-min\)/, 'URI 槽最小宽 = URI 令牌')
 })
 
 test('DS-NS-6：说明块可读行宽 70ch 且盒宽不缩短', () => {

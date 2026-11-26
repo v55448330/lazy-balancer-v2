@@ -94,90 +94,65 @@
           </template>
           <el-row :gutter="16">
             <el-col :span="8">
-              <div class="stat-item">
-                <div class="stat-icon stat-blue">
-                  <el-icon><Document /></el-icon>
-                </div>
-                <div class="stat-content">
-                  <div class="stat-value">{{ caddyMetricsUnavailable ? t('common.app.dashboard.loadFailed') : caddyMetrics ? formatInt(caddyMetrics.requests_total) : '-' }}</div>
-                  <div class="stat-label" :title="METRIC_RELOAD_RESET_NOTE">{{ t('common.app.dashboard.totalRequests') }}</div>
-                  <div class="stat-scope">{{ t('common.app.dashboard.totalRequestsScope') }}</div>
-                </div>
-              </div>
+              <StatCard
+                :icon="Document"
+                tone="blue"
+                :value="caddyMetricsUnavailable ? t('common.app.dashboard.loadFailed') : caddyMetrics ? formatInt(caddyMetrics.requests_total) : '-'"
+                :label="t('common.app.dashboard.totalRequests')" :hint-title="METRIC_RELOAD_RESET_NOTE" :hint="t('common.app.dashboard.totalRequestsScope')"
+              />
             </el-col>
             <el-col :span="8">
-              <div class="stat-item">
-                <div class="stat-icon stat-purple">
-                  <el-icon><Loading /></el-icon>
-                </div>
-                <div class="stat-content">
-                  <div class="stat-value">{{ caddyMetricsUnavailable ? t('common.app.dashboard.loadFailed') : caddyMetrics ? caddyMetrics.requests_in_flight : '-' }}</div>
-                  <div class="stat-label">{{ t('common.app.dashboard.inFlightRequests') }}</div>
-                  <div class="stat-scope">{{ t('common.app.dashboard.inFlightScope') }}</div>
-                </div>
-              </div>
+              <StatCard
+                :icon="Loading"
+                tone="purple"
+                :value="caddyMetricsUnavailable ? t('common.app.dashboard.loadFailed') : caddyMetrics ? caddyMetrics.requests_in_flight : '-'"
+                :label="t('common.app.dashboard.inFlightRequests')" :hint="t('common.app.dashboard.inFlightScope')"
+              />
             </el-col>
             <el-col :span="8">
-              <div class="stat-item">
-                <div class="stat-icon stat-green">
-                  <el-icon><CircleCheck /></el-icon>
-                </div>
-                <div class="stat-content">
-                  <div class="stat-value">{{ hostMetricsUnavailable ? t('common.app.dashboard.loadFailed') : hostMetrics ? hostMetrics.length : '-' }}</div>
-                  <div class="stat-label">{{ t('common.app.dashboard.domainCount') }}</div>
-                  <div class="stat-scope">{{ t('common.app.dashboard.domainCountScope') }}</div>
-                </div>
-              </div>
+              <StatCard
+                :icon="CircleCheck"
+                tone="green"
+                :value="hostMetricsUnavailable ? t('common.app.dashboard.loadFailed') : hostMetrics ? hostMetrics.length : '-'"
+                :label="t('common.app.dashboard.domainCount')" :hint="t('common.app.dashboard.domainCountScope')"
+              />
             </el-col>
           </el-row>
           <el-row :gutter="16" style="margin-top: var(--sp-16);">
             <el-col :span="6">
-              <div class="stat-item">
-                <div class="stat-icon stat-blue">
-                  <el-icon><TrendCharts /></el-icon>
-                </div>
-                <div class="stat-content">
-                  <div class="stat-value">{{ overviewUnavailable ? t('common.app.dashboard.loadFailed') : overview ? overview.requests_per_sec.toFixed(2) : '-' }}</div>
-                  <div class="stat-label">{{ t('common.app.dashboard.reqRate') }}</div>
-                  <div class="stat-scope">{{ t('common.app.dashboard.reqRateScope') }}</div>
-                </div>
-              </div>
+              <StatCard
+                :icon="TrendCharts"
+                tone="blue"
+                :value="overviewUnavailable ? t('common.app.dashboard.loadFailed') : overview ? overview.requests_per_sec.toFixed(2) : '-'"
+                :label="t('common.app.dashboard.reqRate')" :hint="t('common.app.dashboard.reqRateScope')"
+              />
             </el-col>
             <el-col :span="6">
-              <div class="stat-item">
-                <div class="stat-icon stat-purple">
-                  <el-icon><Odometer /></el-icon>
-                </div>
-                <div class="stat-content">
-                  <div class="stat-value">{{ overviewUnavailable ? t('common.app.dashboard.loadFailed') : overview ? `${overview.latency_p50}ms` : '-' }}</div>
-                  <div class="stat-label">{{ t('common.app.dashboard.latencyP50') }}</div>
-                  <div class="stat-scope">{{ t('common.app.dashboard.latencyScope') }}</div>
-                </div>
-              </div>
+              <StatCard
+                :icon="Odometer"
+                tone="purple"
+                unit="ms"
+                :value="overviewUnavailable ? t('common.app.dashboard.loadFailed') : overview ? overview.latency_p50 : '-'"
+                :label="t('common.app.dashboard.latencyP50')" :hint="t('common.app.dashboard.latencyScope')"
+              />
             </el-col>
             <el-col :span="6">
-              <div class="stat-item">
-                <div class="stat-icon stat-purple">
-                  <el-icon><Odometer /></el-icon>
-                </div>
-                <div class="stat-content">
-                  <div class="stat-value">{{ overviewUnavailable ? t('common.app.dashboard.loadFailed') : overview ? `${overview.latency_p95}ms` : '-' }}</div>
-                  <div class="stat-label">{{ t('common.app.dashboard.latencyP95') }}</div>
-                  <div class="stat-scope">{{ t('common.app.dashboard.latencyScope') }}</div>
-                </div>
-              </div>
+              <StatCard
+                :icon="Odometer"
+                tone="purple"
+                unit="ms"
+                :value="overviewUnavailable ? t('common.app.dashboard.loadFailed') : overview ? overview.latency_p95 : '-'"
+                :label="t('common.app.dashboard.latencyP95')" :hint="t('common.app.dashboard.latencyScope')"
+              />
             </el-col>
             <el-col :span="6">
-              <div class="stat-item">
-                <div class="stat-icon stat-purple">
-                  <el-icon><Odometer /></el-icon>
-                </div>
-                <div class="stat-content">
-                  <div class="stat-value">{{ overviewUnavailable ? t('common.app.dashboard.loadFailed') : overview ? `${overview.latency_p99}ms` : '-' }}</div>
-                  <div class="stat-label">{{ t('common.app.dashboard.latencyP99') }}</div>
-                  <div class="stat-scope">{{ t('common.app.dashboard.latencyScope') }}</div>
-                </div>
-              </div>
+              <StatCard
+                :icon="Odometer"
+                tone="purple"
+                unit="ms"
+                :value="overviewUnavailable ? t('common.app.dashboard.loadFailed') : overview ? overview.latency_p99 : '-'"
+                :label="t('common.app.dashboard.latencyP99')" :hint="t('common.app.dashboard.latencyScope')"
+              />
             </el-col>
           </el-row>
         </SectionCard>
@@ -196,57 +171,53 @@
               <span>{{ t('common.app.dashboard.degradedNote') }}</span>
             </div>
             <div class="resource-grid">
-              <div class="resource-item">
-                <div class="resource-header">
-                  <span class="resource-label">{{ t('common.app.dashboard.cpuUsage') }}</span>
-                  <span class="resource-value text-blue">
-                    {{ degradedSystemParts.has('cpu') ? t('common.app.dashboard.loadFailed') : `${systemMetrics.cpu_percent.toFixed(1)}%` }}
-                  </span>
-                </div>
+              <StatCard
+                plain
+                split
+                :label="t('common.app.dashboard.cpuUsage')"
+                :value="degradedSystemParts.has('cpu') ? t('common.app.dashboard.loadFailed') : `${systemMetrics.cpu_percent.toFixed(1)}`"
+                unit="%"
+                value-tone="blue"
+              >
                 <el-progress v-if="cpuProgressPercent !== null" :percentage="cpuProgressPercent" :stroke-width="6" color="var(--primary)" :show-text="false" />
-              </div>
-              <div class="resource-item">
-                <div class="resource-header">
-                  <span class="resource-label">{{ t('common.app.dashboard.memoryUsage') }}</span>
-                  <span class="resource-value text-purple">
-                    <template v-if="degradedSystemParts.has('memory')">{{ t('common.app.dashboard.loadFailed') }}</template>
-                    <template v-else>
-                      {{ formatBytes(systemMetrics.memory_used) }}
-                      <span class="resource-total">/ {{ formatBytes(systemMetrics.memory_total) }}</span>
-                    </template>
-                  </span>
-                </div>
+              </StatCard>
+              <StatCard
+                plain
+                split
+                :label="t('common.app.dashboard.memoryUsage')"
+                :value="degradedSystemParts.has('memory') ? t('common.app.dashboard.loadFailed') : formatBytes(systemMetrics.memory_used)"
+                value-tone="purple"
+              >
+                <template #value-extra>
+                  <span v-if="!degradedSystemParts.has('memory')" class="sc-total">/ {{ formatBytes(systemMetrics.memory_total) }}</span>
+                </template>
                 <el-progress v-if="memoryProgressPercent !== null" :percentage="memoryProgressPercent" :stroke-width="6" color="var(--accent)" :show-text="false" />
-              </div>
-              <div class="resource-item">
-                <div class="resource-header">
-                  <span class="resource-label">{{ t('common.app.dashboard.diskUsage') }}</span>
-                  <span class="resource-value text-cyan">
-                    <template v-if="degradedSystemParts.has('disk')">{{ t('common.app.dashboard.loadFailed') }}</template>
-                    <template v-else>
-                      {{ formatBytes(systemMetrics.disk_used) }}
-                      <span class="resource-total">/ {{ formatBytes(systemMetrics.disk_total) }}</span>
-                    </template>
-                  </span>
-                </div>
+              </StatCard>
+              <StatCard
+                plain
+                split
+                :label="t('common.app.dashboard.diskUsage')"
+                :value="degradedSystemParts.has('disk') ? t('common.app.dashboard.loadFailed') : formatBytes(systemMetrics.disk_used)"
+                value-tone="cyan"
+              >
+                <template #value-extra>
+                  <span v-if="!degradedSystemParts.has('disk')" class="sc-total">/ {{ formatBytes(systemMetrics.disk_total) }}</span>
+                </template>
                 <el-progress v-if="diskProgressPercent !== null" :percentage="diskProgressPercent" :stroke-width="6" color="var(--cyan)" :show-text="false" />
-              </div>
-              <div class="resource-item">
-                <div class="resource-header">
-                  <span class="resource-label-group">
-                    <span class="resource-label">{{ t('common.app.dashboard.pidsQuota') }}</span>
-                    <FieldHelpIcon :content="pidsTooltip" />
-                  </span>
-                  <span class="resource-value-group">
-                    <template v-if="degradedSystemParts.has('pids')">{{ t('common.app.dashboard.loadFailed') }}</template>
-                    <template v-else>
-                      <span class="resource-value" :class="pidsValueClass">{{ pidsUsageParts.current }}</span>
-                      <span class="resource-total">/ {{ pidsUsageParts.maxPart }}<template v-if="systemMetrics.pids_max > 0"> ({{ pidsPercentLabel(systemMetrics.pids_percent) }}%)</template></span>
-                    </template>
-                  </span>
-                </div>
+              </StatCard>
+              <StatCard
+                plain
+                split
+                :label="t('common.app.dashboard.pidsQuota')"
+                :value="degradedSystemParts.has('pids') ? t('common.app.dashboard.loadFailed') : pidsUsageParts.current"
+                :value-tone="pidsValueToneClass"
+              >
+                <template #label><span class="resource-label-group">{{ t('common.app.dashboard.pidsQuota') }}<FieldHelpIcon :content="pidsTooltip" /></span></template>
+                <template #value-extra>
+                  <span v-if="!degradedSystemParts.has('pids')" class="sc-total">/ {{ pidsUsageParts.maxPart }}<template v-if="systemMetrics.pids_max > 0"> ({{ pidsPercentLabel(systemMetrics.pids_percent) }}%)</template></span>
+                </template>
                 <el-progress v-if="pidsProgressPercentValue !== null" :percentage="pidsProgressPercentValue" :stroke-width="6" :color="pidsProgressColor" :show-text="false" />
-              </div>
+              </StatCard>
             </div>
           </template>
           <div v-else class="collection-state">-</div>
@@ -491,6 +462,7 @@ import { useI18n } from 'vue-i18n'
 import PageHeader from '@/components/common/PageHeader.vue'
 import { tokens } from '@/designTokens'
 import StatusTag from '@/components/common/StatusTag.vue'
+import StatCard from '@/components/common/StatCard.vue'
 import { caddyStatusTone, nodeModeTone, protocolTone, boolTone } from '@/utils/statusTone'
 
 
@@ -563,11 +535,6 @@ const systemMetricsUnavailable = ref(false)
 const degradedSystemParts = computed(() => degradedMetricParts(systemMetrics.value?.degraded))
 const degradedSystemLabels = computed(() => degradedMetricLabels(systemMetrics.value?.degraded))
 const pidsToneValue = computed(() => pidsValueTone(systemMetrics.value?.pids_percent ?? 0, degradedSystemParts.value.has('pids')))
-const pidsValueClass = computed(() => ({
-  'text-green': pidsToneValue.value === 'normal',
-  'text-amber': pidsToneValue.value === 'warning',
-  'text-red': pidsToneValue.value === 'critical',
-}))
 const cpuProgressPercent = computed(() => metricProgressPercent(systemMetrics.value?.cpu_percent ?? 0, degradedSystemParts.value.has('cpu')))
 const memoryProgressPercent = computed(() => metricProgressPercent(systemMetrics.value?.memory_percent ?? 0, degradedSystemParts.value.has('memory')))
 const diskProgressPercent = computed(() => metricProgressPercent(systemMetrics.value?.disk_percent ?? 0, degradedSystemParts.value.has('disk')))
@@ -575,6 +542,7 @@ const pidsProgressPercentValue = computed(() => pidsProgressPercent(systemMetric
 // 「已用 / 上限」文案单源 pidsUsageLabel：上限 0→「不限」与负值夹取都由该函数
 // 持有（原模板内联 `max > 0 ? max : '不限'` 双份文案且丢负值夹取）。返回串按
 // ' / ' 拆回两段维持「当前值着色 / 总量灰化」的双 span 视觉。
+const pidsValueToneClass = computed(() => pidsToneValue.value === 'critical' ? 'red' : pidsToneValue.value === 'warning' ? 'amber' : 'green')
 const pidsUsageParts = computed(() => {
   const [current = '', maxPart = ''] = pidsUsageLabel(systemMetrics.value?.pids_current ?? 0, systemMetrics.value?.pids_max ?? 0).split(' / ')
   return { current, maxPart }
@@ -1226,33 +1194,6 @@ onUnmounted(() => {
 .network-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .network-tag { background: var(--surface-hover); }
 
-.stat-item {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 16px;
-  background: var(--surface-head);
-  border-radius: 8px;
-}
-
-.stat-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-}
-
-.stat-blue { background: var(--primary-bg); color: var(--primary); }
-.stat-purple { background: var(--accent-bg); color: var(--accent); }
-.stat-green { background: var(--success-bg); color: var(--success); }
-
-.stat-value { font-size: 20px; font-weight: 600; color: var(--text-primary); line-height: 1.2; }
-.stat-label { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
-.stat-scope { font-size: 11px; color: var(--text-muted); margin-top: 1px; line-height: 1.3; }
-
 .resource-grid {
   display: grid;
   /* 四列等宽 + minmax(0,1fr)：数值不换行时压缩间距而不是折行 */
@@ -1262,18 +1203,7 @@ onUnmounted(() => {
 .resource-item { padding: 4px 0; min-width: 0; }
 /* i18n:英文标签比中文宽 30-80%（Process quota 等）——标头允许换行（label 与数值分两行），
    数值组自身仍 nowrap 不拆数；禁止整组溢出撑破 minmax(0,1fr) 网格列。 */
-.resource-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; margin-bottom: 12px; }
 .resource-label-group { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
-.resource-label { color: var(--text-regular); font-size: 13px; white-space: nowrap; }
-.resource-value-group { display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; }
-.resource-value { font-size: 14px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.text-blue { color: var(--primary); }
-.text-purple { color: var(--accent); }
-.text-cyan { color: var(--cyan); }
-.text-green { color: var(--el-color-success-dark-2); }
-.text-amber { color: var(--el-color-warning-dark-2); }
-.text-red { color: var(--el-color-danger-dark-2); }
-.resource-total { font-size: 12px; color: var(--text-muted); font-weight: 400; }
 @media (max-width: 1280px) {
   .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

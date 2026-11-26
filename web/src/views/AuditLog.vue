@@ -47,10 +47,7 @@
           <el-option v-for="o in resourceOptions" :key="o" :label="auditResourceLabel(o)" :value="o" />
         </el-select>
         <el-input v-model="filters.ip" placeholder="IP" clearable class="filter-input" @keyup.enter="applyFilters" />
-        <el-input v-model="filters.keyword" :placeholder="t('common.app.views.audit.keywordPlaceholder')" clearable class="filter-input" @keyup.enter="applyFilters" />
-        <!-- 检索降级披露（方案 C 第 2/3 步）：键化行按段键名与参数原文命中，
-             历史行按 detail 原文命中——两类行都能被搜到，但历史行不参与键渲染。 -->
-        <el-text type="info" size="small" class="keyword-hint">{{ t('common.app.views.audit.keywordHistoricalHint') }}</el-text>
+        <el-input v-model="filters.keyword" :placeholder="t('common.app.views.audit.keywordPlaceholder')" clearable class="filter-uri" @keyup.enter="applyFilters" />
         <div class="filter-actions">
           <el-button size="default" type="primary" @click="applyFilters">{{ t('common.app.views.audit.filter') }}</el-button>
           <el-button size="default" @click="resetFilters">{{ t('common.app.views.audit.reset') }}</el-button>
@@ -62,6 +59,10 @@
           <el-button link type="warning" size="small" @click="fetchOptions">{{ t('common.app.views.audit.retry') }}</el-button>
         </el-text>
       </div>
+      <!-- 检索降级披露（方案 C 第 2/3 步）：键化行按段键名与参数原文命中，历史行按
+           detail 原文命中——两类行都能被搜到，但历史行不参与键渲染。该说明在筛选行
+           之外（不占单行预算；2026-11-26 用户裁定筛选行必须单行）。 -->
+      <div class="filter-hint-bar">{{ t('common.app.views.audit.keywordHistoricalHint') }}</div>
       <el-table class="ds-table" :data="logs" v-loading="loading" stripe :tooltip-options="{ popperClass: 'log-overflow-popper' }">
         <template #empty>
           <EmptyState :description="deepPageExceeded ? t('common.app.views.audit.deepPageExceeded', { limit: AUDIT_LOG_DEEP_PAGE_LIMIT }) : (loadError ? t('common.app.views.audit.listLoadFailed') : t('common.app.views.audit.emptyLogs'))" :image-size="60" />
@@ -294,7 +295,6 @@ onMounted(() => {
 }
 .operator-email { font-size: 11.5px; color: var(--el-text-color-secondary); }
 
-.keyword-hint { white-space: nowrap; }
 /* .filter-bar / .filter-actions 已收敛 main.css（DS-FT 单源，组件禁写 flex/gap）。 */
 /* .polling-error-alert 已收敛 main.css（三处 scoped 逐字重复删除） */
 

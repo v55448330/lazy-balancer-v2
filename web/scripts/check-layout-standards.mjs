@@ -460,6 +460,114 @@ const main = async () => {
     return { violations: out }
   })
 
+  // ── TB-23：规则表时间列按内容自适应（2026-11-26 用户裁定 #1） ──────────
+  // 判据：时间列「列宽 -（文本自然宽 + 单元格左右内边距）」≤24（无多余留白）；
+  // 域名列吃掉 ≥60% 的剩余宽度（定宽列之和之外的差额）。
+  await run('TB-23 规则表时间列自适应 + 域名吸收剩余宽', async () => {
+    const out = []
+    for (const width of [1568, 1280]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false })
+      await nav('rules')
+      const m = await evaluate(`(() => {
+        ${HELPERS}
+        const tb = [...document.querySelectorAll('.rules-table')].find(vis)
+        if (!tb) return null
+        const heads = [...tb.querySelectorAll('th.el-table__cell')].filter(vis)
+        const row = [...tb.querySelectorAll('tr.el-table__row')].find(vis)
+        const tds = row ? [...row.querySelectorAll('td')].filter(vis) : []
+        const timeIdx = heads.findIndex((h) => /更新时间|Updated/.test((h.innerText || '').trim()))
+        const domainIdx = heads.findIndex((h) => /域名|Domain/.test((h.innerText || '').trim()))
+        const cell = tds[timeIdx]?.querySelector('.cell')
+        if (!cell || domainIdx < 0) return null
+        const cs = getComputedStyle(cell)
+        const range = document.createRange()
+        range.selectNodeContents(cell)
+        const textW = range.getBoundingClientRect().width
+        const pad = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0)
+        const cells = tds.map((td) => +R(td).w.toFixed(1))
+        return {
+          tableW: +R(tb).w.toFixed(1),
+          timeW: cells[timeIdx],
+          textW: +textW.toFixed(1),
+          pad,
+          domainW: cells[domainIdx],
+          nameW: cells[0],
+          slack: +(cells[timeIdx] - textW - pad).toFixed(1),
+        }
+      })()`)
+      await cdp.send('Emulation.clearDeviceMetricsOverride')
+      if (!m) { out.push({ reason: `规则表 ${width}: 无数据行/表不存在` }); continue }
+      if (m.slack > 24) out.push({ reason: `规则表 ${width}: 时间列留白 ${m.slack}px（>24；列宽 ${m.timeW}，文本 ${m.textW}+内边距 ${m.pad}）` })
+      if (m.slack < -1) out.push({ reason: `规则表 ${width}: 时间列被压缩 ${m.slack}px（文本溢出）` })
+      // 剩余宽 = 表宽 - 其它所有列宽；域名列宽 - 其基准 200/120 应占剩余的 ≥60%
+      const domainBase = width < 1562 ? 120 : 200
+      const otherSum = +(m.tableW - m.domainW - m.nameW).toFixed(1)
+      const spare = +(m.tableW - m.nameW - m.domainW - otherSum).toFixed(1) // 恒 0，仅占位
+      const extra = +(m.domainW - domainBase + m.nameW - (width < 1562 ? 80 : 120)).toFixed(1)
+      const domainShare = extra > 0 ? +(((m.domainW - domainBase) / extra) * 100).toFixed(1) : null
+      if (domainShare !== null && domainShare < 60) out.push({ reason: `规则表 ${width}: 域名列只吃掉剩余宽的 ${domainShare}%（应 ≥60%）` })
+    }
+    return { violations: out }
+  })
+
+  // ── RAD-0：全站零圆角（2026-11-26 用户裁定 #12/#14） ──────────────────
+  await run('RAD-0 零圆角（12 类元素 computed radius=0）', async () => {
+    await nav('dashboard')
+    const m = await evaluate(`(() => {
+      const pick = [
+        ['number', '.stat-card .sc-value'],
+        ['switch', '.el-switch__action'],
+        ['switch-core', '.el-switch__core'],
+        ['progress-outer', '.el-progress-bar__outer'],
+        ['progress-inner', '.el-progress-bar__inner'],
+        ['card', '.ds-card'],
+        ['kpi-card', '.stat-card'],
+        ['skeleton', '.el-skeleton__item'],
+      ]
+      const out = []
+      for (const [k, sel] of pick) {
+        const el = document.querySelector(sel)
+        if (!el) { out.push({ k, sel, missing: true }); continue }
+        out.push({ k, sel, radius: getComputedStyle(el).borderRadius })
+      }
+      const dot = document.querySelector('.status-dot, .tm-dot, .proto-dot')
+      if (dot) {
+        const r = dot.getBoundingClientRect()
+        out.push({ k: 'dot', sel: String(dot.className), radius: getComputedStyle(dot).borderRadius, w: r.width, h: r.height })
+      }
+      const avatar = document.querySelector('.user-avatar')
+      if (avatar) out.push({ k: 'avatar', radius: getComputedStyle(avatar).borderRadius })
+      return out
+    })()`)
+    const out = []
+    for (const x of m) {
+      if (x.missing) continue
+      if (x.radius !== '0px') out.push({ reason: `RAD-0 ${x.k}（${x.sel}）border-radius=${x.radius}（应 0px）` })
+      if (x.k === 'dot' && (Math.abs(x.w - 8) > 0.5 || Math.abs(x.h - 8) > 0.5)) out.push({ reason: `RAD-0 状态点 ${x.w}×${x.h}px（应 8×8）` })
+    }
+    return { violations: out, metrics: m }
+  })
+
+  // ── SC-1：KPI 三层字号（2026-11-26 用户裁定 #11） ─────────────────────
+  await run('SC-1 KPI 三层字号（20/600 · 13/600 · 13/500 · 12）', async () => {
+    await nav('dashboard')
+    const m = await evaluate(`(() => {
+      const g = (sel, prop) => { const el = document.querySelector(sel); return el ? getComputedStyle(el)[prop] : null }
+      return {
+        valueFs: g('.sc-value', 'fontSize'), valueFw: g('.sc-value', 'fontWeight'), valueFv: g('.sc-value', 'fontVariantNumeric'),
+        labelFs: g('.sc-label', 'fontSize'), labelFw: g('.sc-label', 'fontWeight'),
+        hintFs: g('.sc-hint', 'fontSize'),
+      }
+    })()`)
+    const out = []
+    if (m.valueFs !== '20px') out.push({ reason: `数值字号 ${m.valueFs}（应 20px）` })
+    if (Number(m.valueFw) < 600) out.push({ reason: `数值字重 ${m.valueFw}（应 600）` })
+    if (m.labelFs !== '13px') out.push({ reason: `指标名字号 ${m.labelFs}（应 13px）` })
+    if (Number(m.labelFw) < 500) out.push({ reason: `指标名字重 ${m.labelFw}（应 500）` })
+    if (m.hintFs !== '12px') out.push({ reason: `辅助说明字号 ${m.hintFs}（应 12px）` })
+    return { violations: out, metrics: m }
+  })
+
   await run('TB 事件表列宽/对齐/省略', async () => {
     await nav('security-events')
     const m = await evaluate(`(${MEASURE_TABLE})(0)`)
@@ -563,41 +671,54 @@ const main = async () => {
     return dialogViolations(m, '规则向导（高级选项/代理超时）')
   })
 
-  // ── FT-10：事件筛选行 ──────────────────────────────────────────────────
-  await run('FT 筛选行栅格（事件日志）', async () => {
-    await nav('security-events')
-    const m = await evaluate(`(() => {
-      ${HELPERS}
-      const bar = document.querySelector('.filter-bar')
-      if (!bar || !vis(bar)) return null
-      const barR = R(bar)
-      const kids = [...bar.children].filter(vis)
-      const rows = []
-      for (const k of kids) {
-        const r = R(k)
-        const row = rows.find((x) => Math.abs(x.top - r.t) <= 4)
-        if (row) row.items.push({ cls: String(k.className).split(' ')[0], w: r.w, l: r.l, r: r.r })
-        else rows.push({ top: r.t, items: [{ cls: String(k.className).split(' ')[0], w: r.w, l: r.l, r: r.r }] })
-      }
-      const uri = [...bar.querySelectorAll('.filter-uri')][0]
-      return { barW: barR.w, barRight: barR.r, rows, uriW: uri ? R(uri).w : null }
-    })()`)
-    if (!m) return { skipped: '筛选行不存在', violations: [] }
-    const out = []
-    if (m.uriW === null) out.push({ reason: '事件筛选行缺 .filter-uri 槽' })
-    else if (m.uriW < 200) out.push({ reason: `URI 槽宽 ${m.uriW}px（<200，被挤成窄输入）` })
-    m.rows.forEach((row, i) => {
-      const right = Math.max(...row.items.map((x) => x.r))
-      const used = right - Math.min(...row.items.map((x) => x.l))
-      // 只有末行必须用满（动作组右吸附）；中间行因下一个槽放不下而留白是正常的换行结果。
-      if (i === m.rows.length - 1 && barRightGap(m, right) > 40) out.push({ reason: `筛选行末行右侧空白 ${barRightGap(m, right).toFixed(0)}px` })
-      if (m.rows.length > 1 && row.items.filter((x) => !x.cls.includes('filter-actions')).length === 1) {
-        out.push({ reason: `筛选行第 ${i + 1} 行只有 1 个控件（孤儿行）` })
-      }
-      if (used > m.barW + 1) out.push({ reason: `筛选行第 ${i + 1} 行超出容器 ${(used - m.barW).toFixed(0)}px` })
+  // ── FT-12：筛选行单行（2026-11-26 用户裁定：1568 视口必须一行） ────────
+  // 判据：1568 下「筛选行数 == 1」且各控件宽+间距 ≤ 内容宽；1280 下 ≤2 行且末行
+  // 不得出现单个孤儿控件。覆盖事件日志与操作日志两页（其余页无 .filter-bar）。
+  const FT_PAGES = ['security-events', 'audit-log']
+  const MEASURE_FILTER_ROWS = `(() => {
+    ${HELPERS}
+    const bar = document.querySelector('.filter-bar')
+    if (!bar || !vis(bar)) return null
+    const barR = R(bar)
+    const kids = [...bar.children].filter(vis)
+    const rows = []
+    for (const k of kids) {
+      const r = R(k)
+      const row = rows.find((x) => Math.abs(x.top - r.t) <= 4)
+      const item = { cls: String(k.className).split(' ')[0], w: +r.w.toFixed(1), l: +r.l.toFixed(1), r: +r.r.toFixed(1) }
+      if (row) row.items.push(item)
+      else rows.push({ top: r.t, items: [item] })
+    }
+    const sumW = kids.reduce((n, k) => n + R(k).w, 0)
+    const gaps = Math.max(0, kids.length - 1) * 8
+    return { barW: +barR.w.toFixed(1), rows: rows.map((r) => r.items.map((i) => i.cls)), rowCount: rows.length, sumW: +sumW.toFixed(1), budget: +(sumW + gaps).toFixed(1) }
+  })()`
+  for (const pageId of FT_PAGES) {
+    await run(`FT-12 筛选行单行（${pageId} @1568）`, async () => {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1568, height: 1000, deviceScaleFactor: 1, mobile: false })
+      await nav(pageId)
+      const m = await evaluate(MEASURE_FILTER_ROWS)
+      await cdp.send('Emulation.clearDeviceMetricsOverride')
+      if (!m) return { skipped: '筛选行不存在', violations: [] }
+      const out = []
+      if (m.rowCount !== 1) out.push({ reason: `${pageId}: 筛选行 ${m.rowCount} 行（1568 必须单行）` })
+      if (m.budget > m.barW + 1) out.push({ reason: `${pageId}: 控件总宽 ${m.budget} > 内容宽 ${m.barW}` })
+      return { violations: out, metrics: m }
     })
-    return { violations: out, metrics: m }
-  })
+    await run(`FT-12 筛选行换行（${pageId} @1280：≤2 行且末行无孤儿）`, async () => {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false })
+      await nav(pageId)
+      const m = await evaluate(MEASURE_FILTER_ROWS)
+      await cdp.send('Emulation.clearDeviceMetricsOverride')
+      if (!m) return { skipped: '筛选行不存在', violations: [] }
+      const out = []
+      if (m.rowCount > 2) out.push({ reason: `${pageId}@1280: 筛选行 ${m.rowCount} 行（>2）` })
+      const last = m.rows[m.rows.length - 1] ?? []
+      const lastCtrls = last.filter((c) => c !== 'filter-actions')
+      if (m.rowCount > 1 && lastCtrls.length === 1) out.push({ reason: `${pageId}@1280: 末行只有 1 个控件（孤儿）` })
+      return { violations: out, metrics: m }
+    })
+  }
 
   // ── C-6：接入方式两卡等高 ───────────────────────────────────────────────
   await run('C 接入方式两卡等高', async () => {
@@ -811,14 +932,16 @@ const main = async () => {
     })()`)
     if (!m) return { skipped: '筛选行不存在', violations: [] }
     const out = []
-    const slots = { 'filter-select': 200, 'filter-input': 240 }
+    // DS-FT-12：下拉/文本基准 160、可压缩到 96（单行预算）；日期区间 300；URI ≥120 且占余。
     for (const k of m.kids) {
-      const expect = slots[k.cls]
-      if (expect !== undefined && Math.abs(k.w - expect) > 1) out.push({ reason: `筛选槽 ${k.cls} 宽 ${k.w}px（应定宽 ${expect}，禁止拉伸）` })
-      if (k.cls === 'filter-range' && Math.abs(k.w - 360) > 1) out.push({ reason: `日期区间宽 ${k.w}px（应 360）` })
+      if (k.cls === 'filter-select' || k.cls === 'filter-input') {
+        if (k.w > 161) out.push({ reason: `筛选槽 ${k.cls} 宽 ${k.w}px（>160，超基准宽）` })
+        if (k.w < 95) out.push({ reason: `筛选槽 ${k.cls} 宽 ${k.w}px（<96，被过度压缩）` })
+      }
+      if (k.cls === 'filter-range' && Math.abs(k.w - 300) > 1) out.push({ reason: `日期区间宽 ${k.w}px（应 300）` })
     }
     if (m.uriW === null) out.push({ reason: '缺 .filter-uri 槽' })
-    else if (m.uriW < 240) out.push({ reason: `URI 槽宽 ${m.uriW}px（<240）` })
+    else if (m.uriW < 120) out.push({ reason: `URI 槽宽 ${m.uriW}px（<120）` })
     return { violations: out, metrics: m }
   })
 

@@ -155,7 +155,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 80 : 104" show-overflow-tooltip>
+        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 120 : 200" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="domain">{{ row.domain || '-' }}</span>
           </template>
@@ -320,7 +320,7 @@
         </el-table-column>
         <!-- 时间列禁止截断（2026-11-26 用户裁定）：宽度按完整时间戳预算（无 min 折行），
              时间列不吃 show-overflow-tooltip（声明式省略只允许名称/域名列）。 -->
-        <el-table-column :label="t('common.app.rules.list.updatedAt')" class-name="is-time" min-width="168">
+        <el-table-column :label="t('common.app.rules.list.updatedAt')" class-name="is-time" :width="updatedAtColumnWidth">
           <template #default="{ row }">
             <span class="updated-time">{{ formatUpdatedTime(row.updated_at) }}</span>
           </template>
@@ -1496,6 +1496,7 @@ import { usePollingErrorState } from '@/composables/usePollingErrorState'
 import { useI18n } from 'vue-i18n'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
+import { autoColumnWidth } from '@/utils/autoColumnWidth'
 import { boolTone, certExpiryTone, certSourceTone, dynamicDnsTone, protocolTone, ruleHealthSummaryTone, tlsTone, upstreamProtocolTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
 
@@ -1508,6 +1509,14 @@ const isEn = computed(() => locale.value === 'en')
 // 合计 892，操作列 fixed="right" 常驻可见。不隐藏任何列。
 const { width: viewportWidth } = useWindowSize()
 const narrowTable = computed(() => viewportWidth.value < 1562)
+
+// 更新时间列按内容自适应（2026-11-26 用户裁定）：只给「表头/完整时间戳的自然宽 +
+// 单元格内边距」，不再用 min-width 让它在表格剩余宽度里继续变宽（实测 218px 里
+// 有 ~85px 是纯留白）；省下的宽度由域名列（min-width，吸收 ≥60% 剩余）与规则名吸收。
+const updatedAtColumnWidth = computed(() => autoColumnWidth(
+  [t('common.app.rules.list.updatedAt'), '2026-12-31 23:59:59'],
+  { min: 128 },
+))
 
 interface RuleForm extends Omit<CreateRuleRequest, 'dns_family' | 'upstreams' | 'acme_config_id' | 'ca_provider_id' | 'compress_types' | 'host_header'> {
   dns_family: string[]
