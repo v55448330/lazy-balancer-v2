@@ -49,7 +49,7 @@
             <div class="reg-label">{{ node.label }}</div>
             <div class="reg-value-row">
               <code class="reg-value">{{ node.url }}</code>
-              <el-button size="small" text type="primary" @click="copy(node.url)">{{ t('app.settings.oidc.copyBtn') }}</el-button>
+              <el-button size="small" link type="primary" @click="copy(node.url)">{{ t('app.settings.oidc.copyBtn') }}</el-button>
             </div>
           </div>
         </div>
@@ -116,10 +116,10 @@
     <template #footer>
       <!-- §26-3：辅助动作（连接测试）在左，右侧「暂停 / 删除 / 主操作」 -->
       <div class="dialog-footer">
-        <el-button class="footer-aux" :loading="testing" :disabled="isReadOnly || saving" @click="test">{{ t('app.settings.oidc.testBtn') }}</el-button>
-        <el-button v-if="enabled" plain type="warning" :loading="saving" :disabled="isReadOnly" @click="toggleEnabled(false)">{{ t('app.settings.oidc.pauseBtn') }}</el-button>
-        <el-button v-if="configured" plain type="danger" :disabled="saving || isReadOnly" @click="remove">{{ t('app.settings.oidc.deleteBtn') }}</el-button>
-        <el-button type="primary" :loading="saving" :disabled="isReadOnly" @click="save">{{ enabled ? t('app.settings.oidc.updateBtn') : t('app.settings.oidc.saveEnableBtn') }}</el-button>
+        <el-button size="default" class="footer-aux" :loading="testing" :disabled="isReadOnly || saving" @click="test">{{ t('app.settings.oidc.testBtn') }}</el-button>
+        <el-button size="default" v-if="enabled" plain type="warning" :loading="saving" :disabled="isReadOnly" @click="toggleEnabled(false)">{{ t('app.settings.oidc.pauseBtn') }}</el-button>
+        <el-button size="default" v-if="configured" plain type="danger" :disabled="saving || isReadOnly" @click="remove">{{ t('app.settings.oidc.deleteBtn') }}</el-button>
+        <el-button size="default" type="primary" :loading="saving" :disabled="isReadOnly" @click="save">{{ enabled ? t('app.settings.oidc.updateBtn') : t('app.settings.oidc.saveEnableBtn') }}</el-button>
       </div>
     </template>
   </el-dialog>
@@ -454,9 +454,9 @@ const copy = async (text: string) => {
 <style scoped>
 .mb12 { margin-bottom: 12px; }
 .oidc-step {
-  display: flex; gap: 10px;
+  display: flex; gap: 12px;
   border: 1px solid var(--el-border-color-lighter); border-radius: 0;
-  padding: 12px; margin-bottom: 14px;
+  padding: 12px; margin-bottom: 16px;
   background: var(--el-fill-color-blank);
 }
 .oidc-step-badge {
@@ -465,9 +465,9 @@ const copy = async (text: string) => {
   background: var(--el-color-primary); color: #fff;
   font-size: 13px; font-weight: 600;
 }
-.oidc-step-body { flex: 1; min-width: 0; padding-right: 34px; }
+.oidc-step-body { flex: 1; min-width: 0; padding-right: 32px; }
 .step-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
-.cred-form { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.cred-form { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; }
 .cred-row { display: flex; align-items: flex-start; gap: 12px; }
 /* 标签宽 144 档：最长标签「Email domains allow list」24 字符（§26-6） */
 .cred-row__label { width: 144px; flex-shrink: 0; white-space: nowrap; font-size: 13px; color: var(--el-text-color-regular); line-height: 32px; text-align: right; }

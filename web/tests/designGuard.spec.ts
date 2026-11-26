@@ -167,7 +167,7 @@ test('设计守卫：全局 API / MCP 接入开关关闭必须披露后果且从
   for (const sw of switches) {
     assert.match(sw, /:disabled="switchSaving \|\| nodeWriteBlocked"/, '接入开关在从节点必须禁用')
   }
-  assert.equal((keys.match(/<el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">\s*<div>\s*<el-switch v-if="isAdmin"/g) ?? []).length, 2, '两个开关都必须带禁用原因提示')
+  assert.equal((keys.match(/<el-tooltip[^>]*:disabled="!nodeWriteBlocked"[^>]*:content="nodeWriteBlockedReason"[^>]*>\s*<div>\s*<el-switch v-if="isAdmin"/g) ?? []).length, 2, '两个开关都必须带禁用原因提示')
 })
 
 test('设计守卫：空白名单策略绑定入口必须警示并确认', () => {
@@ -185,7 +185,10 @@ test('设计守卫：空白名单策略绑定入口必须警示并确认', () =>
 
 test('设计守卫：说明块内的行内链接随正文字号（DESIGN_SPEC §21-1）', () => {
   const css = code('src/styles/main.css')
-  assert.match(css, /\.form-tip-line \.el-link,\n\.form-tip-inline \.el-link,\n\.info-note-bar \.el-link \{\s*font-size: inherit;\s*vertical-align: baseline;\s*\}/, '三个说明块内的 el-link 必须 font-size: inherit')
+  // 说明形态收敛后只剩两种容器：FormNote 块（.form-note-block）与页面级信息条。
+  assert.match(css, /\.form-note-block \.el-link \{[^}]*font-size: inherit;/, '说明块内的 el-link 必须 font-size: inherit')
+  assert.match(css, /\.info-note-bar \.el-link \{[^}]*font-size: inherit;/, '信息条内的 el-link 必须 font-size: inherit')
+  assert.doesNotMatch(css, /\.form-tip-(?:line|inline) \{/, 'legacy form-tip-* 声明必须删除（DS-NT-1）')
 })
 
 test('设计守卫：证书有效期文案单源，负数天数不上屏（DESIGN_SPEC §21-2）', () => {
@@ -214,11 +217,11 @@ test('设计守卫：从节点 / 只读页面的写表单整体禁用（DESIGN_S
 
 test('设计守卫：规则选择器次行提示对齐与间距（DESIGN_SPEC §21-4）', () => {
   const policies = code('src/views/security/SecurityPolicies.vue')
-  assert.match(policies, /\.rule-binding-preview \{[^}]*margin: 2px 0 4px 22px; \}/, '预览行左边缘必须等于协议标签左边缘（22px）')
+  assert.match(policies, /\.rule-binding-preview \{[^}]*margin: 2px 0 4px 24px; \}/, '预览行左边缘对齐标签列（24px，间距令牌尺）')
   assert.match(policies, /\.rule-binding-preview\.is-empty \{ margin-top: 8px; \}/, '无已绑策略时必须留出间距')
   assert.match(policies, /class="rule-binding-preview" :class="\{ 'is-empty': pickerMeta\(rule\)\.blockReason === '' && pickerMeta\(rule\)\.chain\.length === 0 \}"/, '空态必须落 is-empty')
   const editor = code('src/components/SecurityBindingEditor.vue')
-  assert.match(editor, /\.picker-rule-detail \{[^}]*margin: 2px 0 2px 22px; \}/, '绑定规则弹框明细行左边缘必须等于协议标签左边缘（22px）')
+  assert.match(editor, /\.picker-rule-detail \{[^}]*margin: 2px 0 2px 24px; \}/, '绑定规则弹框明细行左边缘对齐标签列（24px）')
   assert.match(editor, /\.picker-rule-detail\.is-empty \{ margin-top: 8px; \}/, '绑定规则弹框空态必须留出间距')
   assert.match(editor, /class="picker-rule-detail" :class="\{ 'is-empty': \(bindings\[rule\.caddy_id\] \|\| \[\]\)\.length === 0 \}"/, '绑定规则弹框空态必须落 is-empty')
 })

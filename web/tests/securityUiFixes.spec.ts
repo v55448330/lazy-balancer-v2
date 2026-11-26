@@ -9,7 +9,7 @@ test('任务监控：筛选组右对齐、操作列单行、运行按钮冷却 t
   // 属性顺序调整时都会假红/截断，而界面没变（声明集与排版形态无关）。
   assert.deepEqual(
     Object.fromEntries(cssDeclarations(page, '.tm-filter-group')),
-    { display: 'flex', 'align-items': 'center', gap: '10px', 'margin-left': 'auto' },
+    { display: 'flex', 'align-items': 'center', gap: '12px', 'margin-left': 'auto' },
     '筛选组必须靠右对齐并单行排布',
   )
   const opCell = cssDeclarations(page, ':deep(.tm-nowrap-table .tm-op-cell .cell)')

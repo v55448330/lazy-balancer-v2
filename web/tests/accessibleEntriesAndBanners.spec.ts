@@ -37,7 +37,7 @@ test('AccessibleLink：role/tabindex/Enter+Space 激活 + 焦点可见', () => {
   assert.match(wrapper, /@keydown\.enter\.prevent="activate"/)
   assert.match(wrapper, /@keydown\.space\.prevent="activate"/)
   assert.match(wrapper, /target\.click\(\)/, '键盘激活必须复用调用方的 @click')
-  assert.match(code('src/components/common/AccessibleLink.vue'), /\.el-link:focus-visible/)
+  assert.doesNotMatch(wrapper, /:focus-visible/, '焦点环走 main.css 全局单源（DS-ST-2）')
 })
 
 test('AccessibleLink 复用键盘激活去重单源', () => {
@@ -139,10 +139,10 @@ test('规则列表锁图标：Enter/Space 打开流程弹框，不依赖 telepor
   // EP 默认把 Enter/Space 绑成 popover 开关——必须置空，否则同键既开弹框又弹只读面板
   const popover = section(rules, '<el-popover', 'popper-class="rule-lock-popper"')
   assert.match(popover, /:trigger-keys="\[\]"/)
-  assert.match(code('src/views/Rules.vue'), /\.acl-lock-icon:focus-visible \{ outline:/)
-  // 点击区 24×24：图标仍 14px，靠 ::after 外扩 5px（不占位）。单元格 overflow:hidden 会裁掉
-  // 行盒外的部分，名称行因此不得矮于 24px（状态列的开关更高，行高不变）
-  assert.match(reference, /:size="14"/, '图标大小不变')
+  assert.doesNotMatch(code('src/views/Rules.vue'), /\.acl-lock-icon:focus-visible/, '焦点环走 main.css 全局单源（DS-ST-2）')
+  // 点击区靠 ::after 外扩（不占位）：图标取 --icon-sm 16px（DS-IC-1 三档），
+  // 单元格 overflow:hidden 会裁掉行盒外的部分，名称行因此不得矮于 24px。
+  assert.match(reference, /font-size: var\(--icon-sm\)/, '图标尺寸走令牌（16/20/24 三档）')
   const hit = cssDeclarations(rules, '.acl-lock-icon::after')
   assert.equal(hit.get('position'), 'absolute', '外扩层必须绝对定位，不占位')
   assert.equal(hit.get('inset'), '-5px', '点击区 = 图标 14px + 两侧各 5px = 24px')

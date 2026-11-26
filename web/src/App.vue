@@ -24,12 +24,13 @@
       <AuditLog v-else-if="currentPage === 'audit-log'" />
       <NotificationCenter v-else-if="currentPage === 'notifications'" />
       <!-- 兜底：PAGE_IDS 新增键但漏接线（或深链带旧键）时给出可见提示，不留白屏 -->
-      <el-empty v-else :description="t('common.app.pageNotFound')" />
+      <EmptyState v-else :description="t('common.app.pageNotFound')" />
     </AppLayout>
   </el-config-provider>
 </template>
 
 <script setup lang="ts">
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, computed, defineAsyncComponent } from 'vue'
 import type { AsyncComponentLoader } from 'vue'
 import { useAuthStore } from '@/stores/auth'

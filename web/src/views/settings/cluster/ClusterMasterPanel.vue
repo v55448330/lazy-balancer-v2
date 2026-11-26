@@ -4,7 +4,7 @@
     <template #actions>
       <el-button type="primary" size="small" :loading="tokenLoading" :disabled="readOnly" @click="$emit('generate-token')">{{ t('common.app.views.cluster.generateToken') }}</el-button>
     </template>
-    <el-form :label-width="$flw('112px')" class="settings-form" :disabled="readOnly">
+    <el-form :label-width="'112px'" class="settings-form" :disabled="readOnly">
       <el-form-item v-for="item in syncSwitchItems" :key="item.key" :label="item.label">
         <el-switch
           :model-value="item.locked ? true : status[item.key]"
@@ -12,7 +12,7 @@
           :loading="settingsLoading"
           @change="(v: string | number | boolean) => handleSwitchChange(item.key, v)"
         />
-        <span class="sync-tip-row"><span class="form-tip-inline switch-tip-nowrap" :title="item.tip">{{ item.tip }}</span><FieldHelpIcon :content="syncSwitchFreezeHint" /></span>
+        <span class="sync-tip-row"><FormNote :text="item.tip" class="switch-tip-nowrap" /><FieldHelpIcon :content="syncSwitchFreezeHint" /></span>
       </el-form-item>
     </el-form>
   </SectionCard>
@@ -24,19 +24,19 @@
     </template>
 
     <!-- el-table 的 data 只接受可变数组；这里只读投影（组件不会写回），断言仅抹平 readonly 修饰 -->
-      <el-table :data="nodes as ClusterNodeWithSyncError[]" row-key="id" v-loading="loading" stripe :header-cell-style="{ background: 'var(--bg-secondary)' }" empty-text="">
+      <el-table class="ds-table" :data="nodes as ClusterNodeWithSyncError[]" row-key="id" v-loading="loading" stripe>
       <el-table-column prop="name" :label="t('common.app.views.cluster.colName')" min-width="90" show-overflow-tooltip />
       <el-table-column :label="t('common.app.views.cluster.colAddress')" min-width="130" show-overflow-tooltip>
         <template #default="{ row }"><span class="mono-value">{{ row.ip_address }}:{{ row.port }}</span></template>
       </el-table-column>
-      <el-table-column :label="t('common.app.views.cluster.colStatus')" width="70" align="center" class-name="node-status-col">
+      <el-table-column :label="t('common.app.views.cluster.colStatus')" width="70" class-name="node-status-col">
         <template #default="{ row }">
-          <el-tooltip v-if="versionIncompatibilityError(row as ClusterNodeWithSyncError)" :content="versionIncompatibilityError(row as ClusterNodeWithSyncError)" placement="top">
+          <el-tooltip :show-after="200" v-if="versionIncompatibilityError(row as ClusterNodeWithSyncError)" :content="versionIncompatibilityError(row as ClusterNodeWithSyncError)" placement="top">
             <el-tag type="danger" size="small">{{ t('common.app.views.cluster.versionIncompatible') }}</el-tag>
           </el-tooltip>
           <!-- 状态 hover 展示从节点四个规则库版本（跟随主节点同步，名称与
                规则库列表严格一致；缺失显示「—」） -->
-          <el-tooltip v-else-if="nodeLibraryVersions(row as ClusterNodeWithSyncError)" placement="top">
+          <el-tooltip :show-after="200" v-else-if="nodeLibraryVersions(row as ClusterNodeWithSyncError)" placement="top">
             <template #content>
               <div v-for="item in nodeLibraryVersions(row as ClusterNodeWithSyncError)" :key="item.label">{{ item.label }}：{{ item.version }}</div>
             </template>
@@ -87,27 +87,29 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column v-if="showHealthColumn" :label="t('common.app.views.cluster.colHealth')" width="90" align="center">
+      <el-table-column v-if="showHealthColumn" :label="t('common.app.views.cluster.colHealth')" width="90">
         <template #default="{ row }">
-          <el-tooltip v-if="row.health" :content="healthSummary(row.health)" placement="top">
+          <el-tooltip :show-after="200" v-if="row.health" :content="healthSummary(row.health)" placement="top">
             <el-tag :type="row.health.caddy_ok ? 'success' : 'danger'" size="small">
               {{ row.health.caddy_ok ? t('common.app.views.cluster.healthy') : t('common.app.views.cluster.abnormal') }}
             </el-tag>
           </el-tooltip>
-          <span v-else class="form-tip-line">{{ t('common.app.views.cluster.notAvailable') }}</span>
+          <FormNote v-else :text="t('common.app.views.cluster.notAvailable')" />
         </template>
       </el-table-column>
       <el-table-column v-if="showLastSeenColumn" :label="t('common.app.views.cluster.colLastSeen')" min-width="130">
         <template #default="{ row }">{{ formatDate(row.last_seen) || '-' }}</template>
       </el-table-column>
-      <el-table-column :label="t('common.app.views.cluster.colActions')" width="300" :fixed="operationColumnFixed" align="center">
+      <el-table-column :label="t('common.app.views.cluster.colActions')" width="300" :fixed="operationColumnFixed">
         <template #default="{ row }">
           <template v-if="row.status === 'pending' || !row.is_approved">
+            <div class="row-actions">
             <el-button link type="primary" size="small" :loading="pendingNodeId === row.id" :disabled="readOnly || pendingNodeId !== null" @click="$emit('approve', row as ClusterNodeWithSyncError)">{{ t('common.app.views.cluster.approve') }}</el-button>
             <el-button link type="danger" size="small" :disabled="readOnly || pendingNodeId !== null" @click="$emit('reject', row as ClusterNodeWithSyncError)">{{ t('common.app.views.cluster.reject') }}</el-button>
+            </div>
           </template>
           <template v-else>
-            <div class="op-buttons">
+            <div class="row-actions">
               <el-button v-if="!readOnly" link type="primary" size="small" @click="$emit('edit-config', row as ClusterNodeWithSyncError)">{{ t('common.app.views.cluster.configure') }}</el-button>
               <el-button v-if="!readOnly" link type="primary" size="small" :loading="loginNodeId === row.id" :disabled="row.status !== 'online' || loginNodeId !== null" @click="$emit('login', row as ClusterNodeWithSyncError)">{{ t('common.app.views.cluster.login') }}</el-button>
               <el-button v-if="!readOnly && row.status === 'online'" link type="warning" size="small" @click="$emit('service-control', row as ClusterNodeWithSyncError)">{{ t('common.app.views.cluster.service') }}</el-button>
@@ -116,12 +118,14 @@
           </template>
         </template>
       </el-table-column>
-      <template #empty><el-empty :description="t('common.app.views.cluster.emptyNodes')" :image-size="60" /></template>
+      <template #empty><EmptyState :description="t('common.app.views.cluster.emptyNodes')" :image-size="60" /></template>
     </el-table>
   </SectionCard>
 </template>
 
 <script setup lang="ts">
+import FormNote from '@/components/common/FormNote.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { computed } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -282,9 +286,7 @@ const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => 
 .section-sync-label { color: var(--text-primary); }
 .section-sync-hash { font-size: 11px; color: #9ca3af; word-break: break-all; line-height: 1.5; }
 .section-sync-hash-master { color: var(--el-color-warning); }
-.op-buttons { display: inline-flex; align-items: center; }
-.op-buttons .el-button + .el-button { margin-left: 4px; }
-.op-buttons .el-button { padding-left: 6px; padding-right: 6px; }
+/* 操作列版式走全局 .row-actions（DESIGN_SPEC §27 / DS-TB-8）。 */
 
 
 </style>

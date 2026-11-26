@@ -95,7 +95,7 @@ test('自动封禁取消：CIDR 条目同路径可解禁 + 写成功通知宿主
   // 移除，请先取消封禁」的指引对 v6 必须成立（旧实现 CIDR 只给编辑跳转，
   // unbanAutoban 对 CIDR 直接 return，指引落空）。
   assert.doesNotMatch(action, /if \(!hit \|\| !listId \|\| autobanHitIsCidr\.value/, 'unbanAutoban 不得再按 CIDR 拒绝解禁')
-  assert.match(action, /<button type="button" class="ipm-remove" :disabled="autobanUnbanning" @click="unbanAutoban">/, '取消封禁按钮必须对全部条目形态在场（无 v-else 门）')
+  assert.match(action, /<el-button[^>]*class="ipm-remove"[^>]*:disabled="autobanUnbanning"[^>]*@click="unbanAutoban"/, '取消封禁按钮必须对全部条目形态在场（无 v-else 门）')
   assert.match(action, /confirmTextCidr/, 'CIDR 整段解封必须用网段口径确认文案')
   // 取消封禁成功 → emit('changed')（与加名单同族），宿主累犯弹框
   // ban_status/移除禁用态即时刷新。

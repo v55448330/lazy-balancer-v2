@@ -21,16 +21,9 @@ window.addEventListener('unhandledrejection', (event) => reportGlobalError('unha
 
 app.use(pinia)
 app.use(i18n)
-app.config.globalProperties.$flw = (zhWidth: string): string => {
-  // 表单 label 宽度语言感知:zh=设计固定宽;en=设计宽×1.3(下限 120px)——
-  // 英文文案较中文长 30-80%,适度加宽消除临界误折(Custom routes 等),
-  // 超长 label 仍按裁定整词换行两行(非单行化/非 auto 拉宽)。
-  // 语言取 i18n 实例的当前 locale(首访跟随浏览器时存储里没有偏好,读存储键
-  // 会把英文界面判成中文,英文标签按中文窄宽度排版)。
-  if (i18n.global.locale.value !== 'en') return zhWidth
-  const n = parseInt(zhWidth)
-  return `${Math.max(Math.round(n * 1.3), 120)}px`
-}
+// 表单 label 宽度：全语言固定两档 112/144（DESIGN_SPEC §27 / DS-IN-2 标签口径），
+// 英文长标签按整词折行（最多 2 行），不再按语言运行时加宽——$flw helper 已删除
+// （B3 表单批：语言无关的宽度档由机制保证，`data-locale` 只影响文案不改变布局）。
 // 首屏优先：branding 是装饰性请求（含 30s 全局超时），
 // 原 `void loadBranding().finally(() => app.mount('#app'))` 让后端抖动/超时
 // 时白屏最长 30s。现先挂载（品牌名/版本到达后由响应式状态自然刷新）。

@@ -275,7 +275,7 @@ test('条数口径行即使字节文件为空也不进入空态（安全事件�
 test('无统计数据时渲染显式提示（不是把统计条藏起来）', () => {
   const bar = code('src/components/LogStorageBar.vue')
   // i18n 后双钉：调用点钉键，zh 母本钉原文
-  assert.match(bar, /v-else-if="unavailable" class="form-tip-line">\{\{ t\('common\.app\.views\.logStorage\.noStatsForLine'\) \}\}</, '缺行必须有可见归宿')
+  assert.match(bar, /<FormNote v-else-if="unavailable" block>\{\{ t\('common\.app\.views\.logStorage\.noStatsForLine'\) \}\}<\/FormNote>/, '缺行必须有可见归宿（FormNote 块级）')
   assert.ok(zhViews().includes('该日志暂无统计数据'), '缺行提示文案必须在 zh 母本词条中')
 })
 

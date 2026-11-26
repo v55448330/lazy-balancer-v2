@@ -1,7 +1,7 @@
 <template>
   <div class="dh-header">
     <div class="dh-icon" :class="iconClass">
-      <el-icon :size="18"><component :is="icon" /></el-icon>
+      <el-icon style="font-size: var(--icon-md)"><component :is="icon" /></el-icon>
     </div>
     <div>
       <div class="dh-title">{{ title }}</div>

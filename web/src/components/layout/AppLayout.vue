@@ -142,7 +142,7 @@
           </el-breadcrumb>
         </div>
         <div class="header-right">
-          <el-tooltip v-if="authStore.readOnlyReason" :content="authStore.readOnlyMessage" placement="bottom">
+          <el-tooltip :show-after="200" v-if="authStore.readOnlyReason" :content="authStore.readOnlyMessage" placement="bottom">
             <el-tag type="warning" size="small" effect="plain" class="readonly-tag">{{ t('common.app.views.layout.readOnlyTag') }}</el-tag>
           </el-tooltip>
           <LanguageSwitcher />
@@ -166,7 +166,7 @@
         <template #title>
           <div class="polling-error-title">
             <span>{{ t('common.app.views.layout.caddyStoppedBanner') }}</span>
-            <el-button v-if="authStore.readOnlyReason === null" link type="danger" :loading="restarting" @click="handleRestartForDrift">{{ t('common.app.views.layout.restartServiceBtn') }}</el-button>
+            <el-button size="default" v-if="authStore.readOnlyReason === null" link type="danger" :loading="restarting" @click="handleRestartForDrift">{{ t('common.app.views.layout.restartServiceBtn') }}</el-button>
           </div>
         </template>
       </el-alert>
@@ -181,7 +181,7 @@
         <template #title>
           <div class="polling-error-title">
             <span class="drift-text">{{ t('common.app.views.layout.driftTitle', { detail: configDrift }) }}</span>
-            <el-button v-if="authStore.readOnlyReason === null" link type="danger" :loading="restarting" @click="handleRestartForDrift">{{ t('common.app.views.layout.restartRestoreBtn') }}</el-button>
+            <el-button size="default" v-if="authStore.readOnlyReason === null" link type="danger" :loading="restarting" @click="handleRestartForDrift">{{ t('common.app.views.layout.restartRestoreBtn') }}</el-button>
           </div>
           <!-- 高度稳定（2026-09-25：安全总览偶发 43px 塌缩实证）——Since 未回填的瞬时窗口
                meta 行不卸载，横幅恒两行，杜绝跨页/轮询周期内的高度跳变 -->
@@ -495,7 +495,7 @@ onUnmounted(() => {
 
 .layout-menu :deep(.el-menu-item .el-icon),
 .layout-menu :deep(.el-sub-menu__title .el-icon) {
-  margin-right: 10px;
+  margin-right: 12px;
   font-size: 18px;
   width: 18px;
   text-align: center;
@@ -585,7 +585,7 @@ onUnmounted(() => {
 .user-info {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
   box-sizing: border-box;
   padding: 12px 16px;
@@ -658,7 +658,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 6px 14px;
+  padding: 6px 16px;
   border-radius: 0;
   font-size: 13px;
   font-weight: 500;

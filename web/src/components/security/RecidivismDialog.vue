@@ -8,7 +8,7 @@
     </template>
     <RecidivismTable :active="modelValue" :writable="writable" :blocked-reason="blockedReason" :duration="duration" :escalation="escalation" @reset="emit('reset')" />
     <template #footer>
-      <el-button @click="emit('update:modelValue', false)">{{ t('app.security.overview.autoban.recidivismClose') }}</el-button>
+      <el-button size="default" @click="emit('update:modelValue', false)">{{ t('app.security.overview.autoban.recidivismClose') }}</el-button>
     </template>
   </el-dialog>
 </template>

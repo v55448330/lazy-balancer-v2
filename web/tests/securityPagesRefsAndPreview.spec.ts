@@ -115,7 +115,7 @@ test('引用策略列｜渲染点：计数 + 悬浮逐条具名 + 零引用占�
   const columnTag = openTags(customTab, 'el-table-column').find((tag) => tag.includes("t('common.app.views.secRules.customTab.colPolicyRefs')"))
   assert.ok(columnTag, '自定义规则表必须有「引用策略」列')
   const column = elementSlice(customTab, customTab.indexOf(columnTag), 'el-table-column')
-  assert.match(column, /<el-tooltip v-if="row\.ref_policies\.length > 0" placement="top" popper-class="ip-list-refs-popper"/, '有引用时计数可悬浮展开')
+  assert.match(column, /<el-tooltip[^>]*v-if="row\.ref_policies\.length > 0"[^>]*placement="top"[^>]*popper-class="ip-list-refs-popper"/, '有引用时计数可悬浮展开')
   assert.match(
     column,
     /v-for="p in row\.ref_policies" :key="p\.id">\{\{ presetName\(p\) \}\}<template v-if="!p\.enabled">\{\{ t\('common\.app\.views\.secRules\.ipTab\.refDisabledNote'\) \}\}<\/template>/,

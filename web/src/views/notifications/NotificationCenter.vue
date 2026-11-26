@@ -16,7 +16,7 @@
             <template #title>
               <div class="polling-error-title">
                 <span>{{ t('app.notification.rules.overviewLoadFailed') }}</span>
-                <el-button link type="danger" @click="() => loadOverview()">{{ t('common.app.views.audit.retryNow') }}</el-button>
+                <el-button size="default" link type="danger" @click="() => loadOverview()">{{ t('common.app.views.audit.retryNow') }}</el-button>
               </div>
             </template>
           </el-alert>
@@ -66,7 +66,7 @@
               <template #icon><el-icon><TrendCharts /></el-icon></template>
               <div class="chart-container">
                 <v-chart v-if="trendData.length" :option="trendChartOption" autoresize />
-                <el-empty v-else :description="t('app.notification.rules.trendEmpty')" :image-size="60" />
+                <EmptyState v-else :description="t('app.notification.rules.trendEmpty')" :image-size="60" />
               </div>
             </SectionCard>
           </el-col>
@@ -75,7 +75,7 @@
               <template #icon><el-icon><ChatDotRound /></el-icon></template>
               <div class="chart-container">
                 <v-chart v-if="channelDist.length" :option="channelDistOption" autoresize />
-                <el-empty v-else :description="t('app.notification.rules.channelDistEmpty')" :image-size="60" />
+                <EmptyState v-else :description="t('app.notification.rules.channelDistEmpty')" :image-size="60" />
               </div>
             </SectionCard>
           </el-col>
@@ -88,7 +88,7 @@
               <template #icon><el-icon><ChatDotRound /></el-icon></template>
               <div class="chart-container">
                 <v-chart v-if="deliveryStats.by_channel.length" :option="byChannelOption" autoresize />
-                <el-empty v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
+                <EmptyState v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
               </div>
             </SectionCard>
           </el-col>
@@ -97,7 +97,7 @@
               <template #icon><el-icon><Odometer /></el-icon></template>
               <div class="chart-container">
                 <v-chart v-if="deliveryStats.by_type.length" :option="rateByTypeOption" autoresize />
-                <el-empty v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
+                <EmptyState v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
               </div>
             </SectionCard>
           </el-col>
@@ -106,7 +106,7 @@
               <template #icon><el-icon><Bell /></el-icon></template>
               <div class="chart-container">
                 <v-chart v-if="deliveryStats.by_event.length" :option="byEventOption" autoresize />
-                <el-empty v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
+                <EmptyState v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
               </div>
             </SectionCard>
           </el-col>
@@ -183,7 +183,7 @@
             </template>
             <div v-if="isAdmin" class="user-pick">
               <span class="user-pick-label">{{ t('app.notification.rules.userLabel') }}</span>
-              <el-select v-model="rulesUserId" size="small" style="width:160px" @change="() => fetchRules(true)">
+              <el-select v-model="rulesUserId" size="small" style="width: 160px" @change="() => fetchRules(true)">
                 <el-option v-for="u in adminUsers" :key="u.id" :value="u.id" :label="u.username" />
               </el-select>
             </div>
@@ -192,11 +192,11 @@
             <template #title>
               <div class="polling-error-title">
                 <span>{{ t('app.notification.rules.rulesLoadFailed') }}</span>
-                <el-button link type="danger" @click="() => fetchRules(false)">{{ t('common.app.views.audit.retryNow') }}</el-button>
+                <el-button size="default" link type="danger" @click="() => fetchRules(false)">{{ t('common.app.views.audit.retryNow') }}</el-button>
               </div>
             </template>
           </el-alert>
-          <el-table :data="eventRules" v-loading="loading" stripe :header-cell-style="{ background: '#f9fafb', color: '#374151', fontWeight: 600 }">
+          <el-table class="ds-table" :data="eventRules" v-loading="loading" stripe>
             <el-table-column :label="t('app.notification.rules.trigger')" width="90">
               <template #default="{ row }">
                 <span class="rule-name-text">{{ eventGroup(row.title) }}</span>
@@ -216,7 +216,7 @@
                       <div v-for="sec in eventLevelSections(asRule(row))" :key="sec.level" class="notif-level-section" :class="`is-${sec.level}`">
                         <div class="notif-level-head">{{ t(`app.notification.subs.levels.${sec.level}`) }}</div>
                         <div class="notif-level-items">
-                          <el-tooltip v-for="ev in sec.events" :key="ev" :content="eventDescription(asRule(row), ev)" placement="top" :show-after="250">
+                          <el-tooltip v-for="ev in sec.events" :key="ev" :content="eventDescription(asRule(row), ev)" placement="top" :show-after="200">
                             <el-checkbox :value="ev" border size="small">{{ eventTitle(asRule(row), ev) }}</el-checkbox>
                           </el-tooltip>
                         </div>
@@ -261,12 +261,14 @@
             </el-table-column>
             <el-table-column :label="t('app.notification.rules.actions')" width="150" fixed="right">
               <template #default="{ row }">
+                <div class="row-actions">
                 <el-button size="small" link type="primary" @click="editTemplate(asRule(row))">{{ t('app.notification.daily.editTemplate') }}</el-button>
                 <el-button size="small" link type="primary" :loading="testingRuleId === row.id" @click="testRule(asRule(row))">{{ t('app.notification.rules.test') }}</el-button>
+                </div>
               </template>
             </el-table-column>
           </el-table>
-          <el-empty v-if="!loading && eventRules.length === 0" :description="t('app.notification.rules.emptyText')" :image-size="80" />
+          <EmptyState v-if="!loading && eventRules.length === 0" :description="t('app.notification.rules.emptyText')" :image-size="80" />
         </SectionCard>
       </el-tab-pane>
 
@@ -319,7 +321,7 @@
           <div class="tpl-format-row">
             <span class="tpl-format-label">{{ t('app.notification.rules.tplFormatLabel') }}</span>
             <el-tag v-if="tplMode === 'rule' || isBotChannel(tplActiveChannel?.type || '')" size="small" effect="plain">{{ dailyFormatLabel(tplActiveFormat) }}</el-tag>
-            <el-select v-else :model-value="tplFormatSelectValue" size="small" style="width: 170px" @change="onTplFormatChange">
+            <el-select v-else :model-value="tplFormatSelectValue" size="small" style="width: 160px" @change="onTplFormatChange">
               <el-option v-for="f in dailyFormatOptions" :key="f.value" :value="f.value" :label="f.label" />
             </el-select>
           </div>
@@ -336,7 +338,7 @@
           <!-- JSON/HTML/Markdown 高亮编辑（CodeEditor 全站单源）；纯文本用 textarea；
                日报模块拼装模式下编辑器只读（模板保留但不生效） -->
           <CodeEditor v-if="tplEditorLang !== 'text'" v-model="tplText" :language="tplEditorLang" height="220px" :aria-label="tplEditorLabel" :readonly="tplMode === 'daily' && tplDailyMode === 'modules'" />
-          <el-input v-else v-model="tplText" type="textarea" :rows="7" :placeholder="tplPlaceholder" :readonly="tplMode === 'daily' && tplDailyMode === 'modules'" />
+          <el-input v-else v-model="tplText" type="textarea" :rows="6" :placeholder="tplPlaceholder" :readonly="tplMode === 'daily' && tplDailyMode === 'modules'" />
           <div v-if="tplLengthLimit > 0" class="tpl-length-row">
             <FormNote :text="`${tplByteLength} / ${tplLengthLimit}`" :class="{ 'tpl-length-over': tplByteLength > tplLengthLimit }" />
           </div>
@@ -369,11 +371,11 @@
           </el-collapse-item>
         </el-collapse>
       </template>
-      <el-empty v-else :description="t('app.notification.rules.noChannelsHint')" :image-size="60" />
+      <EmptyState v-else :description="t('app.notification.rules.noChannelsHint')" :image-size="60" />
 
       <template #footer>
-        <el-button @click="tplDialogVisible = false">{{ t('app.notification.rules.cancel') }}</el-button>
-        <el-button type="primary" :loading="tplSaving" @click="saveTplDialog">{{ t('app.notification.rules.save') }}</el-button>
+        <el-button size="default" @click="tplDialogVisible = false">{{ t('app.notification.rules.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="tplSaving" @click="saveTplDialog">{{ t('app.notification.rules.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -381,6 +383,7 @@
 </template>
 
 <script setup lang="ts">
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, computed, onMounted, watch, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { watchDebounced } from '@vueuse/core'
@@ -1622,10 +1625,10 @@ watch(activeTab, v => {
 /* Dashboard 卡片规范同构（DESIGN_SPEC.md §2：边框 #ebeef5）。
  * tab 内容区 overflow:hidden 会裁剪卡片四周阴影——padding 留出阴影空间。 */
 :deep(.el-tabs__content) { overflow: visible; }
-.el-tab-pane { padding: 6px; margin: -6px; }
+.el-tab-pane { padding: 6px; margin: 0px; }
 .chart-icon { color: #f59e0b; }
 .pie-icon { color: #8b5cf6; }
-.stat-item { display: flex; align-items: center; gap: 14px; padding: 16px; background: #f9fafb; border-radius: 8px; }
+.stat-item { display: flex; align-items: center; gap: 16px; padding: 16px; background: #f9fafb; border-radius: 8px; }
 .stat-icon { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
 .stat-blue { background: #eff6ff; color: #3b82f6; }
 .stat-purple { background: #f5f3ff; color: #8b5cf6; }
@@ -1650,7 +1653,7 @@ watch(activeTab, v => {
   font-family: inherit; font-size: 12px; line-height: 1; cursor: pointer; text-align: left;
 }
 .pick-trigger:hover { border-color: #409eff; }
-.pick-trigger:focus-visible { border-color: #409eff; outline: 2px solid #c6e2ff; outline-offset: 0; }
+/* 焦点环走 main.css 全局单源（DS-ST-2）。 */
 /* 触发器 min-width 与浮层面板同宽（事件=340、发送至=300）：摘要与面板对齐不截断 */
 .pick-trigger--events { min-width: 340px; }
 .pick-trigger--channels { min-width: 300px; }
@@ -1668,35 +1671,35 @@ watch(activeTab, v => {
 .ph-tag { cursor: pointer; user-select: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .tpl-hints { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 .tpl-hints .form-note-block { margin-top: 0; }
-.tpl-preview { background: #f9fafb; padding: 10px; font-size: 12px; font-family: ui-monospace, monospace; white-space: pre-wrap; margin: 0; height: 360px; max-height: 46vh; overflow: auto; }
+.tpl-preview { background: #f9fafb; padding: 12px; font-size: 12px; font-family: ui-monospace, monospace; white-space: pre-wrap; margin: 0; height: 360px; max-height: 46vh; overflow: auto; }
 /* Markdown 预览（marked+DOMPurify，2026-11-22 方案 B）完整元素样式集：
    GitHub 风格排版节奏（标题梯度+下划线/段落韵律/列表缩进/斑马纹表格/
    引用条/代码底色），直角对齐设计规范（禁 border-radius），主题变量随明暗。 */
 .tpl-md-preview { background: var(--el-fill-color-light); padding: 16px; font-size: 13px; line-height: 1.75; color: var(--el-text-color-primary); border: 1px solid var(--el-border-color-lighter); height: 360px; max-height: 46vh; overflow: auto; }
 .tpl-md-preview :deep(h1) { font-size: 18px; font-weight: 600; margin: 6px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--el-border-color-lighter); }
-.tpl-md-preview :deep(h2) { font-size: 16px; font-weight: 600; margin: 14px 0 10px; padding-bottom: 4px; border-bottom: 1px solid var(--el-border-color-lighter); }
+.tpl-md-preview :deep(h2) { font-size: 16px; font-weight: 600; margin: 16px 0 12px; padding-bottom: 4px; border-bottom: 1px solid var(--el-border-color-lighter); }
 .tpl-md-preview :deep(h3) { font-size: 14px; font-weight: 600; margin: 12px 0 8px; }
-.tpl-md-preview :deep(h4) { font-size: 13px; font-weight: 600; margin: 10px 0 6px; }
+.tpl-md-preview :deep(h4) { font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
 .tpl-md-preview :deep(h5), .tpl-md-preview :deep(h6) { font-size: 13px; font-weight: 600; margin: 8px 0 4px; }
 .tpl-md-preview :deep(p) { margin: 6px 0; }
 .tpl-md-preview :deep(strong) { font-weight: 600; }
 .tpl-md-preview :deep(em) { color: var(--el-text-color-regular); }
 .tpl-md-preview :deep(a) { color: var(--el-color-primary); text-decoration: none; }
 .tpl-md-preview :deep(a:hover) { text-decoration: underline; }
-.tpl-md-preview :deep(ul), .tpl-md-preview :deep(ol) { margin: 6px 0; padding-left: 22px; }
-.tpl-md-preview :deep(li) { margin: 3px 0; }
+.tpl-md-preview :deep(ul), .tpl-md-preview :deep(ol) { margin: 6px 0; padding-left: 24px; }
+.tpl-md-preview :deep(li) { margin: 4px 0; }
 .tpl-md-preview :deep(li ul), .tpl-md-preview :deep(li ol) { margin: 2px 0; }
 .tpl-md-preview :deep(hr) { border: none; border-top: 1px solid var(--el-border-color-lighter); margin: 12px 0; }
-.tpl-md-preview :deep(blockquote) { border-left: 3px solid var(--el-border-color); background: var(--el-fill-color-blank); margin: 10px 0; padding: 6px 14px; color: var(--el-text-color-secondary); }
+.tpl-md-preview :deep(blockquote) { border-left: 3px solid var(--el-border-color); background: var(--el-fill-color-blank); margin: 12px 0; padding: 6px 16px; color: var(--el-text-color-secondary); }
 .tpl-md-preview :deep(blockquote p) { margin: 2px 0; }
-.tpl-md-preview :deep(table) { width: 100%; border-collapse: collapse; font-size: 12px; margin: 10px 0; background: var(--el-fill-color-blank); }
+.tpl-md-preview :deep(table) { width: 100%; border-collapse: collapse; font-size: 12px; margin: 12px 0; background: var(--el-fill-color-blank); }
 .tpl-md-preview :deep(th), .tpl-md-preview :deep(td) { border: 1px solid var(--el-border-color); padding: 6px 12px; }
 /* 表头/斑马纹用可辨档位：fill-color-light(#f5f7fa) 与 lighter(#fafafa) 对白底
    差 2-5/255 人眼不可辨（用户两轮反馈表格存在感不足），升 dark/regular。 */
 .tpl-md-preview :deep(th) { background: var(--el-fill-color-dark); font-weight: 600; }
 .tpl-md-preview :deep(tbody tr:nth-child(even) td) { background: var(--el-fill-color-light); }
 .tpl-md-preview :deep(code) { background: var(--el-fill-color); padding: 2px 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.tpl-md-preview :deep(pre) { background: var(--el-fill-color); padding: 10px 12px; margin: 8px 0; overflow-x: auto; }
+.tpl-md-preview :deep(pre) { background: var(--el-fill-color); padding: 12px 12px; margin: 8px 0; overflow-x: auto; }
 .tpl-md-preview :deep(pre code) { background: none; padding: 0; font-size: 12px; }
 /* HTML 预览 iframe（模板弹框预览专用；独立日报预览弹框已下线）。 */
 .tpl-html-preview { width: 100%; height: 300px; max-height: 46vh; border: 1px solid #e5e7eb; background: #fff; }
@@ -1732,13 +1735,13 @@ watch(activeTab, v => {
  * 自适应容器宽度换行（无固定 max-width），长标签换行不撑破浮层。 */
 .notif-pick-group { display: flex; flex-wrap: wrap; gap: 8px; }
 .notif-pick-group .el-checkbox { margin-right: 0; margin-bottom: 0; }
-.notif-pick-group .el-checkbox.is-bordered { height: auto; min-height: 24px; padding: 2px 10px; margin: 0; }
+.notif-pick-group .el-checkbox.is-bordered { height: auto; min-height: 24px; padding: 2px 12px; margin: 0; }
 .notif-pick-group .el-checkbox.is-bordered .el-checkbox__label { padding-left: 0; white-space: normal; line-height: 1.35; word-break: break-word; }
 .notif-pick-panel { display: flex; flex-direction: column; gap: 12px; max-height: 380px; overflow-y: auto; padding-top: 2px; }
 .notif-pick-hint { font-size: 12px; color: #6b7280; line-height: 1.5; }
-.nd-pick-popper.el-popover { padding: 18px 16px 14px; box-sizing: border-box; }
+.nd-pick-popper.el-popover { padding: 16px 16px 16px; box-sizing: border-box; }
 /* 事件浮层按级别分区（严重/警告/信息）：中性样式，仅节标题分组，不着色 */
-.notif-pick-group.notif-pick-sections { display: flex; flex-direction: column; gap: 14px; }
+.notif-pick-group.notif-pick-sections { display: flex; flex-direction: column; gap: 16px; }
 .notif-level-section { display: flex; flex-direction: column; gap: 8px; }
 .notif-level-section + .notif-level-section { border-top: 1px dashed #eef2f7; padding-top: 12px; }
 .notif-level-head { position: relative; padding-left: 12px; font-size: 12px; font-weight: 600; color: #6b7280; line-height: 1.4; margin-bottom: 2px; }

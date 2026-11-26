@@ -12,7 +12,7 @@
          只能整页刷新 -->
     <el-alert v-if="configBannerVisible" type="error" :closable="false" show-icon class="error-banner">
       <template #title>
-        {{ t('app.settings.page.configLoadFailBanner') }}<el-button link type="danger" @click="fetchSettings">{{ t('app.settings.page.retry') }}</el-button>
+        {{ t('app.settings.page.configLoadFailBanner') }}<el-button size="default" link type="danger" @click="fetchSettings">{{ t('app.settings.page.retry') }}</el-button>
       </template>
     </el-alert>
 

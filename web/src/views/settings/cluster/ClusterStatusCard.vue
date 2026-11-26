@@ -38,11 +38,12 @@
       </template>
     </el-descriptions>
     <!-- 拉取失败且无数据时改「加载失败」，与父级错误横幅口径一致。-->
-    <el-empty v-else :description="error ? t('common.app.views.cluster.loadFailed') : t('common.app.views.cluster.noNodeStatus')" :image-size="60" />
+    <EmptyState v-else :description="error ? t('common.app.views.cluster.loadFailed') : t('common.app.views.cluster.noNodeStatus')" :image-size="60" />
   </SectionCard>
 </template>
 
 <script setup lang="ts">
+import EmptyState from '@/components/common/EmptyState.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatDate } from '@/utils/date'

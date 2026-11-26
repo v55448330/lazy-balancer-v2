@@ -37,7 +37,7 @@ const ruleLogEntryViolations = (source: string): string[] => {
   const out: string[] = []
   const actions = between(source, `<el-table-column :label="t('common.app.rules.common.actions')"`, '</el-table-column>')
   const buttons = openTags(actions, 'el-button')
-  const viewButton = buttons.find((tag) => /^<el-button v-if="row\.log_enabled"/.test(tag))
+  const viewButton = buttons.find((tag) => /v-if="row\.log_enabled"/.test(tag))
   if (!viewButton) out.push('缺「已开启→查看日志」入口（v-if="row.log_enabled"）')
   else {
     if (!viewButton.includes('@click="openRuleLogDialog(row as Rule)"')) out.push('查看日志入口必须打开访问日志弹框')
@@ -49,7 +49,7 @@ const ruleLogEntryViolations = (source: string): string[] => {
     if (blockedTip.includes('isReadOnly')) out.push('禁用态 tooltip 不得再按只读给原因')
     if (!/v-else(?!-if)/.test(blockedTip)) out.push('禁用态分支必须是兜底 v-else')
   }
-  const blockedButton = buttons.find((tag) => /^<el-button type="primary" link size="small" disabled>/.test(tag))
+  const blockedButton = buttons.find((tag) => tag.includes('type="primary"') && tag.includes('link') && tag.includes('size="small"') && /\sdisabled(\s|>)/.test(tag))
   if (!blockedButton) out.push('兜底分支的「日志」按钮必须恒禁用')
   const health = between(source, "<el-table-column :label=\"t('common.app.rules.common.health')\"", "<el-table-column :label=\"t('common.app.rules.list.updatedBy')\"")
   const unpublished = between(health, '<el-tooltip', '</el-tooltip>')
@@ -64,7 +64,7 @@ test('规则行：访问日志入口两态与「未发布」提示接线（接�
 test('判据自检：访问日志入口被改坏时判据必须报出违例', () => {
   assertMutationCaught(rulesCode, ruleLogEntryViolations, [
     ['查看入口按只读禁用', (s) => s.replace(/(<el-button v-if="row\.log_enabled")/, '$1 :disabled="isReadOnly"'), /不得按只读禁用/],
-    ['禁用态 tooltip 仍按只读给原因', (s) => s.replace(`<el-tooltip v-else :content="t('common.app.rules.list.logDisabledTooltip')">`, `<el-tooltip v-else :content="isReadOnly ? readOnlyMessage : t('common.app.rules.list.logDisabledTooltip')">`), /不得再按只读给原因/],
+    ['禁用态 tooltip 仍按只读给原因', (s) => s.replace(`<el-tooltip :show-after="200" v-else :content="t('common.app.rules.list.logDisabledTooltip')">`, `<el-tooltip v-else :content="isReadOnly ? readOnlyMessage : t('common.app.rules.list.logDisabledTooltip')">`), /不得再按只读给原因/],
     ['禁用态不再恒禁用', (s) => s.replace('<el-button type="primary" link size="small" disabled>', '<el-button type="primary" link size="small">'), /必须恒禁用/],
   ])
 })
@@ -97,7 +97,7 @@ const flowEntryViolations = (source: string, flow: string): string[] => {
     if (!lock.includes('tabindex="0"')) out.push('处理流程入口必须可键盘聚焦')
     if (!lock.includes(`:aria-label="t('common.app.rules.list.viewFlowAria', { ruleName: row.name })"`)) out.push('处理流程入口必须有「查看安全处理流程」aria-label')
   }
-  if (!/\.acl-lock-icon:focus-visible \{ outline:/.test(source)) out.push('处理流程入口必须有可见焦点环')
+  if (/\.acl-lock-icon:focus-visible/.test(source)) out.push('焦点环必须走 main.css 全局单源')
   if (!flow.includes('stagePolicyCountText(typedStageByKey(node.key)!.stage, typedStageByKey(node.key)!.groups.length)')) out.push('流程弹框阶段 2 区必须给出本规则的策略计数与说明')
   return out
 }

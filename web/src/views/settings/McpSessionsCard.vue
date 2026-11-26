@@ -13,17 +13,17 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('app.notification.keysSessions.loadFailed') }}</span>
-          <el-button link type="danger" @click="fetchSessions">{{ t('common.app.views.audit.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" @click="fetchSessions">{{ t('common.app.views.audit.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
 
-    <el-table v-loading="loading" :data="sessions" stripe :header-cell-style="{ background: '#f9fafb' }" :empty-text="t('app.notification.keysSessions.emptyText')">
+    <el-table class="ds-table" v-loading="loading" :data="sessions" stripe :empty-text="t('app.notification.keysSessions.emptyText')">
       <el-table-column prop="username" :label="t('app.notification.keysSessions.colUser')" min-width="130" show-overflow-tooltip />
       <el-table-column prop="key_name" :label="t('app.notification.keysSessions.colKey')" min-width="140" show-overflow-tooltip />
       <el-table-column prop="ip" :label="t('common.app.views.keys.colSourceIp')" width="140" show-overflow-tooltip />
       <el-table-column prop="user_agent" label="User-Agent" min-width="180" show-overflow-tooltip />
-      <el-table-column :label="t('app.notification.keysSessions.colStatus')" width="100" align="center">
+      <el-table-column :label="t('app.notification.keysSessions.colStatus')" width="100">
         <template #default="scope">
           <el-tag :type="scope.row.online ? 'success' : 'info'" size="small">
             {{ scope.row.online ? t('app.notification.keysSessions.online') : t('app.notification.keysSessions.offline') }}
@@ -33,8 +33,9 @@
       <el-table-column :label="t('app.notification.keysSessions.colLastSeen')" width="170">
         <template #default="scope">{{ formatDate(scope.row.last_seen) || '-' }}</template>
       </el-table-column>
-      <el-table-column v-if="isAdmin" :label="t('app.notification.deliveries.colAction')" width="120" align="center">
+      <el-table-column v-if="isAdmin" :label="t('app.notification.deliveries.colAction')" width="120">
         <template #default="scope">
+          <div class="row-actions">
           <el-button
             size="small"
             type="danger"
@@ -46,6 +47,7 @@
 >
             {{ t('app.notification.keysSessions.disconnect') }}
           </el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>

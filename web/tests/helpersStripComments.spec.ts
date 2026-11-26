@@ -290,6 +290,12 @@ test('脚本存在性断言文件禁止裸 source()/repoSource() 回流', () => 
     // 结构判定，行级 code() 文本无法表达）；main.css 的 .ds-card 基线走
     // cssDeclarations 读原始 CSS。断言对象是结构而非「某段代码仍存在」。
     'dsPageSkeleton.spec.ts',
+    // B2/B3 设计契约值断言（令牌/几何/分页/空态槽/间距尺/焦点环）：对象是 CSS 声明
+    // 与模板结构，不是「某段代码仍存在」，与 dsTokens/dsPageSkeleton 同族。
+    'dsTable.spec.ts',
+    'dsForm.spec.ts',
+    'dsControls.spec.ts',
+    'dsSpaceFocus.spec.ts',
   ])
   // 本文件自身含判据的合成样本字符串（非真实导入），排除自扫描。
   const offenders = specFiles.filter((name) => name !== 'helpersStripComments.spec.ts' && rawImport.test(readSpec(name)) && !allowedRaw.has(name))

@@ -4,7 +4,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('app.settings.freeCerts.loadFailBanner') }}</span>
-          <el-button link type="danger" @click="retryLoad">{{ t('app.settings.freeCerts.actions.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" @click="retryLoad">{{ t('app.settings.freeCerts.actions.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
@@ -12,37 +12,34 @@
     <SectionCard :title="t('app.settings.freeCerts.acme.title')">
       <template #icon><el-icon><Setting /></el-icon></template>
       <!-- 英文标签最长 19 字符 → 144 档（§26-6） -->
-      <el-form :model="global" :label-width="$flw('144px')" :disabled="isReadOnly || savingGlobal">
+      <el-form :model="global" :label-width="'144px'" :disabled="isReadOnly || savingGlobal">
         <el-form-item :label="t('app.settings.freeCerts.acme.email')" required>
-          <el-input v-model="global.acme_email" placeholder="your@email.com" style="width: 240px;" />
-          <div class="form-tip-line">{{ t('app.settings.freeCerts.acme.emailHint') }}</div>
+          <el-input v-model="global.acme_email" placeholder="your@email.com" style="width: 320px;" />
+          <FormNote block>{{ t('app.settings.freeCerts.acme.emailHint') }}</FormNote>
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.expiryWarnDays')">
           <el-input-number v-model="global.cert_expiry_days" :min="1" :max="365" controls-position="right" />
-          <div class="form-tip-line">{{ t('app.settings.freeCerts.acme.expiryWarnHint') }}</div>
+          <FormNote block>{{ t('app.settings.freeCerts.acme.expiryWarnHint') }}</FormNote>
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.renewalTime')">
           <el-input-number v-model="global.cert_renewal_days" :min="1" :max="CERT_RENEWAL_DAYS_MAX" controls-position="right" />
           <!-- 续签窗口收敛说明 47 字超 §26-5 同行阈值 → 块级说明（长尾细节仍在 title 里） -->
-          <div
-            class="form-tip-line"
-            :title="t('app.settings.freeCerts.acme.renewalTimeTitle')"
-          >{{ t('app.settings.freeCerts.acme.renewalTimeHint', { max: CERT_RENEWAL_DAYS_MAX }) }}</div>
+          <FormNote block :title="t('app.settings.freeCerts.acme.renewalTimeTitle')">{{ t('app.settings.freeCerts.acme.renewalTimeHint', { max: CERT_RENEWAL_DAYS_MAX }) }}</FormNote>
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.renewalAttempts')">
           <el-input-number v-model="global.cert_renewal_attempts" :min="1" :max="10" controls-position="right" />
-          <div class="form-tip-line">{{ t('app.settings.freeCerts.acme.renewalAttemptsHint') }}</div>
+          <FormNote block>{{ t('app.settings.freeCerts.acme.renewalAttemptsHint') }}</FormNote>
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.caProvider')" required>
-          <el-select v-model="global.default_ca_provider_id" style="width: 240px;" :placeholder="t('app.settings.freeCerts.acme.caProviderPlaceholder')">
+          <el-select v-model="global.default_ca_provider_id" style="width: 320px;" :placeholder="t('app.settings.freeCerts.acme.caProviderPlaceholder')">
             <!-- 选项=启用 ∪ 当前值（已禁用项仅回显、置 disabled 不可新选——
                  原口径下存量指向已禁用 CA 时显示裸数字 id 但校验照过，自相矛盾） -->
             <el-option v-for="p in defaultCAProviderOptions" :key="p.id" :label="referencedOptionLabel(p)" :value="p.id" :disabled="!p.enabled" />
           </el-select>
-          <div class="form-tip-line">{{ t('app.settings.freeCerts.acme.caProviderHint') }}</div>
+          <FormNote block>{{ t('app.settings.freeCerts.acme.caProviderHint') }}</FormNote>
         </el-form-item>
           <el-form-item>
-            <el-button type="primary" :loading="savingGlobal" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">
+            <el-button size="default" type="primary" :loading="savingGlobal" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">
               <el-icon><Check /></el-icon>
               <span class="btn-text">{{ t('app.settings.freeCerts.actions.save') }}</span>
             </el-button>
@@ -52,25 +49,27 @@
 
     <SectionCard :title="t('app.settings.freeCerts.acme.caProvider')">
       <template #icon><el-icon><OfficeBuilding /></el-icon></template>
-      <el-table v-if="caProviders.length > 0" :data="caProviders" size="small" v-loading="loadingCAProviders">
+      <el-table class="ds-table" v-if="caProviders.length > 0" :data="caProviders" size="small" v-loading="loadingCAProviders">
         <el-table-column prop="name" :label="t('app.settings.freeCerts.ca.colName')" />
         <el-table-column prop="provider" :label="t('app.settings.freeCerts.ca.colType')" />
         <el-table-column prop="directory_url" label="Directory URL" show-overflow-tooltip />
         <el-table-column prop="max_concurrent" :label="t('app.settings.freeCerts.ca.colMaxConcurrent')" width="90" />
         <el-table-column prop="min_interval_ms" :label="t('app.settings.freeCerts.ca.colMinInterval')" width="120" />
-        <el-table-column prop="enabled" :label="t('app.settings.freeCerts.ca.colStatus')" width="80" align="center">
+        <el-table-column prop="enabled" :label="t('app.settings.freeCerts.ca.colStatus')" width="80">
           <template #default="{ row }">
             <el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="140" align="center">
+        <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="140">
           <template #default="{ row }">
+            <div class="row-actions">
             <el-button link type="primary" size="small" :loading="testingCAId === row.id" :disabled="isReadOnly || isTesting" @click="testCAProvider(row as CAProvider)">{{ t('app.settings.freeCerts.ca.testBtn') }}</el-button>
             <el-button link type="primary" size="small" :disabled="isReadOnly || savingCA" @click="openCAProviderDialog(row as CAProvider)">{{ t('app.settings.freeCerts.ca.editBtn') }}</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
-      <el-empty v-else :description="t('app.settings.freeCerts.ca.empty')" :image-size="60" />
+      <EmptyState v-else :description="t('app.settings.freeCerts.ca.empty')" :image-size="60" />
     </SectionCard>
 
     <SectionCard :title="t('app.settings.freeCerts.dns.title')">
@@ -81,23 +80,25 @@
               <span class="btn-text">{{ t('app.settings.freeCerts.dns.addBtn') }}</span>
             </el-button>
       </template>
-      <el-table v-if="configs.length > 0" :data="configs" size="small">
+      <el-table class="ds-table" v-if="configs.length > 0" :data="configs" size="small">
         <el-table-column prop="name" :label="t('app.settings.freeCerts.ca.colName')" />
         <el-table-column prop="dns_provider" :label="t('app.settings.freeCerts.dns.colProvider')" />
-        <el-table-column prop="enabled" :label="t('app.settings.freeCerts.ca.colStatus')" width="80" align="center">
+        <el-table-column prop="enabled" :label="t('app.settings.freeCerts.ca.colStatus')" width="80">
           <template #default="{ row }">
             <el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="180" align="center">
+        <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="180">
           <template #default="{ row }">
+            <div class="row-actions">
             <el-button link type="primary" size="small" :loading="testingId === row.id" :disabled="isReadOnly || isTesting" @click="testConfig(row as CertConfig)">{{ t('app.settings.freeCerts.ca.testBtn') }}</el-button>
             <el-button link type="primary" size="small" :disabled="isReadOnly || savingConfig" @click="openConfigDialog(row as CertConfig)">{{ t('app.settings.freeCerts.ca.editBtn') }}</el-button>
             <el-button link type="danger" size="small" :loading="deletingId === row.id" :disabled="isReadOnly || deletingId !== null" @click="deleteConfig(row as CertConfig)">{{ t('app.settings.freeCerts.dns.deleteBtn') }}</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
-      <el-empty v-else :description="t('app.settings.freeCerts.dns.empty')" :image-size="60" />
+      <EmptyState v-else :description="t('app.settings.freeCerts.dns.empty')" :image-size="60" />
     </SectionCard>
 
     <SectionCard :title="t('app.settings.freeCerts.jobs.title')">
@@ -162,8 +163,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button :disabled="savingConfig" @click="closeConfigDialog">{{ t('app.settings.freeCerts.actions.cancel') }}</el-button>
-        <el-button type="primary" :loading="savingConfig" :disabled="savingConfig" @click="saveConfig">{{ t('app.settings.freeCerts.actions.save') }}</el-button>
+        <el-button size="default" :disabled="savingConfig" @click="closeConfigDialog">{{ t('app.settings.freeCerts.actions.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="savingConfig" :disabled="savingConfig" @click="saveConfig">{{ t('app.settings.freeCerts.actions.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -212,8 +213,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button :disabled="savingCA" @click="closeCADialog">{{ t('app.settings.freeCerts.actions.cancel') }}</el-button>
-        <el-button type="primary" :loading="savingCA" :disabled="savingCA" @click="saveCAProvider">{{ t('app.settings.freeCerts.actions.save') }}</el-button>
+        <el-button size="default" :disabled="savingCA" @click="closeCADialog">{{ t('app.settings.freeCerts.actions.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="savingCA" :disabled="savingCA" @click="saveCAProvider">{{ t('app.settings.freeCerts.actions.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -227,14 +228,15 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dnsVerifyVisible = false">{{ t('app.settings.freeCerts.actions.cancel') }}</el-button>
-        <el-button type="primary" @click="confirmDnsVerify">{{ dnsVerifyIsSave ? t('app.settings.freeCerts.dns.verifyAndSaveBtn') : t('app.settings.freeCerts.dns.verifyBtn') }}</el-button>
+        <el-button size="default" @click="dnsVerifyVisible = false">{{ t('app.settings.freeCerts.actions.cancel') }}</el-button>
+        <el-button size="default" type="primary" @click="confirmDnsVerify">{{ dnsVerifyIsSave ? t('app.settings.freeCerts.dns.verifyAndSaveBtn') : t('app.settings.freeCerts.dns.verifyBtn') }}</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, computed, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { request, mfaAwareSuccess } from '@/utils/api'
@@ -922,6 +924,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.lb-form :deep(.el-form-item) { margin-bottom: 18px; }
+.lb-form :deep(.el-form-item) { margin-bottom: 16px; }
 .btn-text { margin-left: 4px; }
 </style>

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code, cssDeclarations, elementSlice, enclosingDecl, member, openTags, repoCode, section, stripComments, source } from './_helpers.ts'
+import { code, elementSlice, enclosingDecl, member, openTags, repoCode, section, stripComments, source } from './_helpers.ts'
 
 test('当前密码错误在页面本地 toast，拦截器复用精确分类', () => {
   const profile = code('src/components/ProfileDialog.vue')
@@ -88,7 +88,7 @@ test('混合策略只读视图复用独立黑名单生效谓词', () => {
 
 test('只读态隐藏迁移入口并保留函数级守卫', () => {
   const text = code('src/views/security/SecurityPolicies.vue')
-  assert.match(text, /<el-button v-if="!isReadOnly" type="warning" @click="openMigrateFromView">/)
+  assert.match(text, /<el-button[^>]*v-if="!isReadOnly"[^>]*type="warning"[^>]*@click="openMigrateFromView"/)
   assert.match(section(text, 'const openMigrateDialog', 'const submitMigrate'), /if \(isReadOnly\.value\) return/)
   assert.match(section(text, 'const submitMigrate', 'const viewPolicyVisible'), /if \(isReadOnly\.value \|\| migrateSaving\.value\) return/)
 })
@@ -335,12 +335,12 @@ test('库状态未知时自动更新开关显示「—」而非默认开', () =>
 test('分页器形态收敛 main.css，四个视图不得再本地重定义', () => {
   const main = code('src/styles/main.css')
   // 选择器块内逐条匹配（不依赖单行排版：引入格式化工具不应批量假红）
-  const rule = section(main, '.rules-pagination {', '}')
+  const rule = section(main, '.ds-table__pager {', '}')
   assert.match(rule, /display:\s*flex/)
   assert.match(rule, /justify-content:\s*flex-end/)
-  assert.match(rule, /margin-top:\s*16px/)
+  assert.match(rule, /margin-top:\s*var\(--sp-16\)/)
   for (const file of ['src/views/Rules.vue', 'src/views/security/SecurityRules.vue', 'src/views/security/SecurityPolicies.vue', 'src/views/security/SecurityBlockPages.vue']) {
-    assert.doesNotMatch(code(file), /\.rules-pagination\s*\{/, `${file} 仍保留本地 .rules-pagination 定义`)
+    assert.doesNotMatch(code(file), /\.ds-table__pager\s*\{/, `${file} 仍保留本地分页容器定义`)
   }
 })
 
@@ -353,7 +353,7 @@ test('自定义规则列表：条件关系独立成列、条件列加宽且长�
   assert.ok(descriptionTag !== undefined, '「描述」列开标签缺失')
   const table = section(text.slice(text.indexOf(descriptionTag)), descriptionTag, `<el-table-column :label="t('common.app.views.secRules.customTab.colAction')"`)
   // 条件关系（AND/OR）独立窄列：与条件内容同列时标签挤占文本宽度
-  assert.match(table, /<el-table-column :label="t\('common\.app\.views\.secRules\.customTab\.colConditionLogic'\)" width="140" align="center">/)
+  assert.match(table, /<el-table-column :label="t\('common\.app\.views\.secRules\.customTab\.colConditionLogic'\)" width="140">/)
   // 条件列显著加宽（原 250）并保留专用 class-name 供全局样式命中
   assert.match(table, /<el-table-column :label="t\('common\.app\.views\.secRules\.customTab\.colConditions'\)" min-width="320" class-name="rule-cond-cell">/)
   // 每条条件一个单行 chip + tooltip 全文
@@ -403,7 +403,7 @@ test('总览总量卡片按 includes_reserved 切换口径 tooltip（重设计�
   assert.match(text, /t\('app\.security\.overview\.status\.tipRollup'\)/)
   assert.ok(code('src/locales/zh/security.ts').includes('总量含私网/保留地址事件'), '含保留地址口径原文必须在 zh 母本词条中')
   assert.ok(code('src/locales/zh/security.ts').includes('与大屏同口径（分钟汇总）'), '与大屏同口径原文必须在 zh 母本词条中')
-  assert.equal([...text.matchAll(/<el-tooltip :content="todayCountTip"/g)].length, 1, '重设计后仅拦截列保留口径 tooltip')
+  assert.equal([...text.matchAll(/<el-tooltip[^>]*:content="todayCountTip"/g)].length, 1, '重设计后仅拦截列保留口径 tooltip')
 })
 
 test('自动封禁预置名单条目数标注含已到期条目', () => {
@@ -536,7 +536,7 @@ test('辅助端点部分失败必须有可见横幅', () => {
   // i18n 后双钉:调用点钉键,zh 母本钉横幅原文(任一漂移必红);条目分隔符亦走单源 sep 键
   assert.match(text, /t\('app\.security\.policies\.list\.auxFailBanner', \{ items: auxLoadFailures\.join\(t\('app\.security\.policies\.common\.sep'\)\) \}\)/)
   assert.ok(code('src/locales/zh/security.ts').includes('部分辅助数据加载失败'), '辅助失败横幅原文必须在 zh 母本词条中')
-  assert.match(text, /<el-button link type="warning"[^>]*@click="fetchData">\{\{ t\('app\.security\.policies\.common\.reload'\) \}\}<\/el-button>/)
+  assert.match(text, /<el-button[^>]*link[^>]*type="warning"[^>]*@click="fetchData"[^>]*>\{\{ t\('app\.security\.policies\.common\.reload'\) \}\}<\/el-button>/)
   // i18n 后双钉:失败源标签走 aux.* 键(调用点钉键,zh 母本钉标签原文)
   const auxLabels: Array<[string, string]> = [
     ['rules', '规则列表'], ['crsOptions', 'CRS 规则选项'], ['blockPages', '拦截页面'], ['customRules', '自定义规则'],
@@ -600,13 +600,10 @@ test('安全规则预设项可键盘操作（折叠头 button + 标签/模板键
   const presetButton = openTags(text, 'el-button').find((tag) => tag.includes('v-for="p in REGEX_PRESETS"'))
   assert.ok(presetButton !== undefined, 'REGEX_PRESETS 必须逐个渲染为 el-button')
   assert.match(presetButton, /\bclass="regex-preset-link"/, '预设按钮必须复用 regex-preset-link 样式')
-  // 焦点环：三个可键盘操作的控件共用同一条规则——选择器逐个列名，声明按属性集比对
-  // （不钉选择器书写顺序与单行排版）。
-  const focusSelectors = section(text, '.preset-header:focus-visible,', '.regex-preset-link:focus-visible')
-  for (const selector of ['.preset-header:focus-visible', '.preset-tag:focus-visible']) {
-    assert.ok(focusSelectors.includes(selector), `焦点规则必须覆盖 ${selector}（键盘用户看不到焦点位置）`)
-  }
-  assert.equal(cssDeclarations(text, '.regex-preset-link:focus-visible').get('outline'), '2px solid #409eff')
+  // 焦点环：DS-ST-2 收敛后三个可键盘操作控件共用 main.css 的全局 :focus-visible，
+  // 组件内不得再自写（否则不同页面焦点环不一致）。
+  assert.doesNotMatch(text, /\.(preset-header|preset-tag|regex-preset-link):focus-visible/, '焦点环走全局单源')
+  assert.match(code('src/styles/main.css'), /:focus-visible \{[^}]*outline: var\(--focus-ring\)/)
 })
 
 test('两引擎共享国家点阵空间网格', () => {

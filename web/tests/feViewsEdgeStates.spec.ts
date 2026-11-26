@@ -231,7 +231,8 @@ test('TCP 锁图标有名称、规则开关有名称', () => {
 test('CRS 源码折叠暴露展开态与焦点环', () => {
   const dialog = code('src/components/events/TriggerDetailDialog.vue')
   assert.match(dialog, /class="crs-snippet-toggle" role="button" tabindex="0" :aria-expanded="crsSnippetExpanded"/)
-  assert.match(dialog, /\.crs-snippet-toggle:focus-visible \{ outline: 2px solid var\(--el-color-primary\)/)
+  assert.doesNotMatch(dialog, /\.crs-snippet-toggle:focus-visible/, '组件内不再自写焦点环（main.css 全局单源）')
+  assert.match(code('src/styles/main.css'), /:focus-visible \{[^}]*outline: var\(--focus-ring\)/, '全局焦点环单源')
 })
 
 test('关联规则 drill-down 与触发明细 tooltip 键盘可达', () => {
@@ -245,7 +246,7 @@ test('关联规则 drill-down 与触发明细 tooltip 键盘可达', () => {
   assert.ok(code('src/locales/zh/security.ts').includes('关联规则'), '关联规则可访问名原文必须在 zh 母本词条中')
   assert.match(policies, /<el-dropdown-item v-for="rule in policyBoundRules\(row\.id\)"/, '菜单项须逐条具名')
   assert.match(policies, /@command="openRuleInNewTab"/, '菜单命令必须接到跳转动作')
-  assert.match(policies, /\.policy-rule-count:focus-visible/)
+  assert.doesNotMatch(policies, /\.policy-rule-count:focus-visible/, '焦点环走全局单源')
   assert.doesNotMatch(policies, /role="button" tabindex="0" :aria-label="`关联规则/, '不得回流无激活行为的假按钮')
 
   const events = code('src/views/security/SecurityEvents.vue')

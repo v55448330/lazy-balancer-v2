@@ -1,6 +1,6 @@
 <template>
   <div v-if="info" class="log-storage-bar">
-    <el-tooltip :content="tooltipContent" placement="top">
+    <el-tooltip :show-after="200" :content="tooltipContent" placement="top">
       <div class="bar-body">
         <span class="name">{{ displayName }}</span>
         <span v-if="isEmpty" class="note">{{ t('common.app.views.logStorage.empty') }}</span>
@@ -23,11 +23,12 @@
   </div>
   <!-- 从未取到统计时不留空白：先说明取数失败，再说明「请求成功但该日志无统计」
        ——三者（有值/失败/无统计）都必须有可见归宿，否则整条统计会静默消失 -->
-  <div v-else-if="error" class="form-tip-line">{{ t('common.app.views.logStorage.statsUnavailable') }}</div>
-  <div v-else-if="unavailable" class="form-tip-line">{{ t('common.app.views.logStorage.noStatsForLine') }}</div>
+  <FormNote v-else-if="error" block>{{ t('common.app.views.logStorage.statsUnavailable') }}</FormNote>
+  <FormNote v-else-if="unavailable" block>{{ t('common.app.views.logStorage.noStatsForLine') }}</FormNote>
 </template>
 
 <script setup lang="ts">
+import FormNote from '@/components/common/FormNote.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatBytes } from '@/utils/formatBytes'

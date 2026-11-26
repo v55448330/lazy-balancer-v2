@@ -106,7 +106,7 @@ test('自动封禁配置弹框：保存中禁 ESC/X/取消并冻结表单', () =
   const page = code('src/views/security/SecurityEvents.vue')
   assert.ok(openTags(page, 'el-dialog').some((tag) => tag.includes(':close-on-press-escape="!autobanSaving"') && tag.includes(':show-close="!autobanSaving"')))
   assert.ok(openTags(page, 'el-form').some((tag) => tag.includes(':model="autobanForm"') && tag.includes(':disabled="autobanSaving"')))
-  assert.match(page, /<el-button :disabled="autobanSaving" @click="autobanDialogVisible = false">\{\{ t\('app\.security\.events\.cancel'\) \}\}<\/el-button>/)
+  assert.match(page, /<el-button[^>]*:disabled="autobanSaving"[^>]*@click="autobanDialogVisible = false"[^>]*>\{\{ t\('app\.security\.events\.cancel'\) \}\}<\/el-button>/)
 })
 
 test('自动封禁禁用：占位先于确认并在 finally 释放', () => {
@@ -129,8 +129,8 @@ test('规则向导：保存中各步表单冻结、步骤条与前进/后退锁�
   for (const form of forms) assert.match(form, /:disabled="saving"/, `表单未冻结：${form}`)
   assert.match(page, /const stepsClickable = computed\(\(\) => editingRule\.value !== null && !saving\.value\)/)
   assert.match(section(page, 'const moveToAdjacentWizardStep = ', 'const findDuplicateUpstream'), /if \(saving\.value\) return/)
-  assert.match(page, /<el-button v-if="hasPreviousStep" :disabled="saving" @click="prevStep">/)
-  assert.match(page, /<el-button v-if="hasNextStep" type="primary" :disabled="saving" @click="nextStep">/)
+  assert.match(page, /<el-button[^>]*v-if="hasPreviousStep"[^>]*:disabled="saving"[^>]*@click="prevStep"/)
+  assert.match(page, /<el-button[^>]*v-if="hasNextStep"[^>]*type="primary"[^>]*:disabled="saving"[^>]*@click="nextStep"/)
   // 策略卡片选择同样在保存中冻结
   assert.match(section(page, 'const selectStrategy = ', 'const applyNtlmTakeover'), /if \(ntlmOn\.value \|\| saving\.value\) return/)
 })

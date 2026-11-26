@@ -111,7 +111,7 @@ test('安全策略绑定横幅重试按钮绑定绑定数据自身的在途状�
   assert.ok(code('src/locales/zh/rules.ts').includes("reload: '重新加载'"), '重新加载原文必须在 zh 母本词条中')
   assert.match(
     rules,
-    /<el-button link type="warning" :loading="securityBindingsLoading" @click="retrySecurityBindings">\{\{ t\('common\.app\.rules\.cfg\.reload'\) \}\}<\/el-button>/,
+    /<el-button[^>]*link[^>]*type="warning"[^>]*:loading="securityBindingsLoading"[^>]*@click="retrySecurityBindings"[^>]*>\{\{ t\('common\.app\.rules\.cfg\.reload'\) \}\}<\/el-button>/,
     '重试按钮必须绑定 securityBindingsLoading',
   )
   const fetch = section(rules, 'const fetchSecurityBindings =', 'const retrySecurityBindings')

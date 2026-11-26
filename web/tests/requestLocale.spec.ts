@@ -9,7 +9,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code } from './_helpers.ts'
+import { code, webFiles } from './_helpers.ts'
 
 test('请求模块不发送 Accept-Language（响应与请求语言无关）', () => {
   const api = code('src/utils/api.ts')
@@ -17,8 +17,11 @@ test('请求模块不发送 Accept-Language（响应与请求语言无关）', (
   assert.doesNotMatch(api, /lb_locale/, '请求模块不得直接读语言存储键')
 })
 
-test('表单标签宽度的语言判断取界面语言实例的当前值', () => {
+test('表单标签宽固定两档（$flw 运行时语言加宽已删除，DS-IN-2）', () => {
   const main = code('src/main.ts')
-  assert.match(main, /if \(i18n\.global\.locale\.value !== 'en'\) return zhWidth/, '标签宽度按生效语言判定')
+  // B3：标签宽 112/144 与语言无关；英文长标签靠整词折行，不再按 locale 改宽度。
+  assert.doesNotMatch(main, /\$flw/, '$flw helper 必须删除')
   assert.doesNotMatch(main, /lb_locale/, '入口不得直接读语言存储键')
+  const flw = webFiles('src', ['.vue']).filter((file) => code(file).includes('$flw'))
+  assert.deepEqual(flw, [], '$flw 不得在任何视图回流')
 })

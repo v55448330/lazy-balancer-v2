@@ -3,9 +3,9 @@
     <PageHeader :title="t('common.app.views.users.pageTitle')" :desc="t('common.app.views.users.pageDesc')">
       <template #icon><el-icon><UserFilled /></el-icon></template>
       <template #actions>
-        <el-tooltip :disabled="!isReadOnly" :content="readOnlyMessage">
+        <el-tooltip :show-after="200" :disabled="!isReadOnly" :content="readOnlyMessage">
                     <div>
-                      <el-button type="primary" :disabled="isReadOnly || submitting" @click="openCreateForm">
+                      <el-button size="default" type="primary" :disabled="isReadOnly || submitting" @click="openCreateForm">
                         <el-icon><Plus /></el-icon>
                         {{ t('common.app.views.users.createUser') }}
                       </el-button>
@@ -18,14 +18,14 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('common.app.views.users.loadErrorBanner') }}</span>
-          <el-button link type="danger" @click="fetchUsers">{{ t('common.app.views.users.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" @click="fetchUsers">{{ t('common.app.views.users.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
 
     <SectionCard v-if="showForm" class="form-card" :title="editingUser ? t('common.app.views.users.editTitle') : t('common.app.views.users.createTitle')">
       <template #icon><el-icon><User /></el-icon></template>
-      <el-form :model="form" :label-width="$flw('144px')" :disabled="isReadOnly || submitting">
+      <el-form :model="form" :label-width="'144px'" :disabled="isReadOnly || submitting">
         <!-- 2026-09-19 用户裁定布局:左列 用户名/显示名称/角色;右列 密码组
              (编辑=新密码+确认新密码,创建=密码+确认密码);OIDC 用户右列示数据来源 -->
         <el-row :gutter="16">
@@ -49,8 +49,8 @@
                   <el-tag type="info" size="small">{{ t('common.app.views.users.roleUser') }}</el-tag>
                 </el-option>
               </el-select>
-              <div v-if="editingUser?.is_setup_admin && !editingSelf" class="form-tip-line">{{ t('common.app.views.users.setupAdminNoDemote') }}</div>
-              <div v-else-if="editingSelf" class="form-tip-line">{{ t('common.app.views.users.cantChangeOwnRole') }}</div>
+              <FormNote block v-if="editingUser?.is_setup_admin && !editingSelf">{{ t('common.app.views.users.setupAdminNoDemote') }}</FormNote>
+              <FormNote block v-else-if="editingSelf">{{ t('common.app.views.users.cantChangeOwnRole') }}</FormNote>
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -70,8 +70,8 @@
           </el-col>
         </el-row>
         <el-form-item>
-          <el-button type="primary" :loading="submitting" :disabled="submitting" @click="handleSubmit">{{ t('common.app.views.users.save') }}</el-button>
-          <el-button :disabled="submitting" @click="closeForm">{{ t('common.app.views.users.cancel') }}</el-button>
+          <el-button size="default" type="primary" :loading="submitting" :disabled="submitting" @click="handleSubmit">{{ t('common.app.views.users.save') }}</el-button>
+          <el-button size="default" :disabled="submitting" @click="closeForm">{{ t('common.app.views.users.cancel') }}</el-button>
         </el-form-item>
       </el-form>
     </SectionCard>
@@ -83,11 +83,11 @@
               <el-tag v-if="oidcEnabled" type="success" size="small" effect="light">{{ t('common.app.views.users.oidcEnabledTag') }}</el-tag>
               <el-tag v-else-if="oidcConfigured" type="info" size="small" effect="plain">{{ t('common.app.views.users.oidcConfiguredTag') }}</el-tag>
               <el-tag v-if="oidcStatusError" type="info" size="small" effect="plain">{{ t('common.app.views.users.oidcStatusErrorTag') }}</el-tag>
-              <el-button v-if="oidcStatusError" size="small" text @click="fetchOIDCStatus()">{{ t('common.app.views.users.retry') }}</el-button>
-              <el-button size="small" text type="primary" :disabled="isReadOnly" @click="oidcOpen = true">{{ oidcConfigured ? t('common.app.views.users.oidcSettings') : t('common.app.views.users.configureOidc') }}</el-button>
+              <el-button v-if="oidcStatusError" size="small" link @click="fetchOIDCStatus()">{{ t('common.app.views.users.retry') }}</el-button>
+              <el-button size="small" link type="primary" :disabled="isReadOnly" @click="oidcOpen = true">{{ oidcConfigured ? t('common.app.views.users.oidcSettings') : t('common.app.views.users.configureOidc') }}</el-button>
             </div>
       </template>
-      <el-table :data="paginatedUsers" stripe :header-cell-style="{ background: '#f9fafb' }">
+      <el-table class="ds-table" :data="paginatedUsers" stripe>
         <el-table-column :label="t('common.app.views.users.user')" min-width="160">
           <template #default="{ row }">
             <div class="user-cell">
@@ -108,10 +108,10 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.users.status')" width="80" align="center">
+        <el-table-column :label="t('common.app.views.users.status')" width="80">
           <template #default="{ row }">
             <!-- 只读态全部渲染但禁用，tooltip 显示原因（与规则页同构） -->
-            <el-tooltip :disabled="!isReadOnly && !row.is_setup_admin" :content="row.is_setup_admin ? t('common.app.views.users.setupAdminNoDisable') : readOnlyMessage">
+            <el-tooltip :show-after="200" :disabled="!isReadOnly && !row.is_setup_admin" :content="row.is_setup_admin ? t('common.app.views.users.setupAdminNoDisable') : readOnlyMessage">
               <div>
                 <el-switch
                   v-model="row.is_enabled"
@@ -134,16 +134,16 @@
             <span class="text-secondary">{{ formatDate(row.last_login) || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.users.source')" width="90" align="center">
+        <el-table-column :label="t('common.app.views.users.source')" width="90">
           <template #default="{ row }">
             <el-tag :type="row.auth_provider === 'oidc' ? 'warning' : 'info'" size="small" effect="plain">{{ row.auth_provider === 'oidc' ? 'OIDC' : t('common.app.views.users.localSource') }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="MFA" width="110" align="center">
+        <el-table-column label="MFA" width="110">
           <template #default="{ row }">
             <!-- 用户页只做账户管理（重置 MFA）；启用/关闭/重置的个人自助在个人资料弹框。
                  只读态保留操作位并禁用，不隐藏。 -->
-            <el-tooltip :disabled="!isReadOnly && row.auth_provider !== 'oidc' && row.mfa_enabled" :content="row.auth_provider === 'oidc' ? t('common.app.views.users.oidcMfaManaged') : (!row.mfa_enabled ? t('common.app.views.users.mfaNotEnabled') : readOnlyMessage)">
+            <el-tooltip :show-after="200" :disabled="!isReadOnly && row.auth_provider !== 'oidc' && row.mfa_enabled" :content="row.auth_provider === 'oidc' ? t('common.app.views.users.oidcMfaManaged') : (!row.mfa_enabled ? t('common.app.views.users.mfaNotEnabled') : readOnlyMessage)">
               <div class="row-actions">
                 <el-button type="warning" link size="small" :disabled="isReadOnly || row.auth_provider === 'oidc' || !row.mfa_enabled || submitting || submittingUserId === row.id || operatingUserIds.has(row.id) || switchingIds.has(row.id)" @click="resetMfa(row as UserListItem)">
                   {{ t('common.app.views.users.resetMfa') }}
@@ -152,24 +152,24 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.users.actions')" width="200" fixed="right" align="center">
+        <el-table-column :label="t('common.app.views.users.actions')" width="200" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
-            <el-tooltip :disabled="!isReadOnly" :content="readOnlyMessage">
+            <el-tooltip :show-after="200" :disabled="!isReadOnly" :content="readOnlyMessage">
               <div>
                 <el-button type="primary" link size="small" :disabled="isReadOnly || submitting" @click="editUser(row as UserListItem)">
                   {{ t('common.app.views.users.edit') }}
                 </el-button>
               </div>
             </el-tooltip>
-            <el-tooltip :disabled="!isReadOnly && row.auth_provider !== 'oidc'" :content="row.auth_provider === 'oidc' ? t('common.app.views.users.oidcPwdManaged') : readOnlyMessage">
+            <el-tooltip :show-after="200" :disabled="!isReadOnly && row.auth_provider !== 'oidc'" :content="row.auth_provider === 'oidc' ? t('common.app.views.users.oidcPwdManaged') : readOnlyMessage">
               <div>
                 <el-button type="warning" link size="small" :disabled="isReadOnly || row.auth_provider === 'oidc' || submitting || submittingUserId === row.id || operatingUserIds.has(row.id) || switchingIds.has(row.id)" @click="resetPassword(row as UserListItem)">
                   {{ t('common.app.views.users.resetPassword') }}
                 </el-button>
               </div>
             </el-tooltip>
-            <el-tooltip :disabled="!isReadOnly && row.id !== authStore.user?.id && !row.is_setup_admin" :content="row.is_setup_admin ? t('common.app.views.users.setupAdminNoDelete') : (row.id === authStore.user?.id ? t('common.app.views.users.cantDeleteSelf') : readOnlyMessage)">
+            <el-tooltip :show-after="200" :disabled="!isReadOnly && row.id !== authStore.user?.id && !row.is_setup_admin" :content="row.is_setup_admin ? t('common.app.views.users.setupAdminNoDelete') : (row.id === authStore.user?.id ? t('common.app.views.users.cantDeleteSelf') : readOnlyMessage)">
               <div>
                 <el-button type="danger" link size="small" :disabled="isReadOnly || row.is_setup_admin || row.id === authStore.user?.id || submitting || submittingUserId === row.id || operatingUserIds.has(row.id) || switchingIds.has(row.id)" @click="deleteUser(row as UserListItem)">
                   {{ t('common.app.views.users.delete') }}
@@ -181,12 +181,10 @@
         </el-table-column>
       </el-table>
       <div style="margin-top: var(--sp-16); display: flex; justify-content: flex-end;">
-        <el-pagination
+        <TablePager
           v-model:current-page="currentPage"
           v-model:page-size="pageSize"
           :total="users.length"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
           background
         />
       </div>
@@ -223,14 +221,16 @@
         </div>
       </div>
       <template #footer>
-        <el-button @click="lbCancel">{{ t('common.app.views.users.cancel') }}</el-button>
-        <el-button type="primary" @click="lbConfirm">{{ lbDialog.spec?.confirmText || t('common.app.views.users.ok') }}</el-button>
+        <el-button size="default" @click="lbCancel">{{ t('common.app.views.users.cancel') }}</el-button>
+        <el-button size="default" type="primary" @click="lbConfirm">{{ lbDialog.spec?.confirmText || t('common.app.views.users.ok') }}</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import FormNote from '@/components/common/FormNote.vue'
+import TablePager from '@/components/common/TablePager.vue'
 import OIDCSettings from '@/views/settings/OIDCSettings.vue'
 import { computed, reactive, ref, watch, onMounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
@@ -665,7 +665,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.lb-fields { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+.lb-fields { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
 .lb-field__label { font-size: 13px; color: var(--text-regular, #374151); margin-bottom: 6px; }
 .oidc-entry-inline { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 

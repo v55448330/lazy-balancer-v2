@@ -42,12 +42,12 @@
         <SectionCard class="caddy-card" :title="t('common.app.dashboard.caddyStatus')">
           <template #icon><el-icon><Cpu /></el-icon></template>
           <template #title-extra>
-            <el-tooltip v-if="caddyApplyError && !caddyStatusUnavailable" placement="bottom" :content="caddyApplyError">
+            <el-tooltip :show-after="200" v-if="caddyApplyError && !caddyStatusUnavailable" placement="bottom" :content="caddyApplyError">
                     <el-tag type="danger" size="small" effect="plain" style="margin-left: 8px">{{ t('common.app.dashboard.applyFailedTag') }}</el-tag>
                   </el-tooltip>
                   <!-- 审计项：后台数据类重载（证书部署/CRS/IP库/威胁库/自动封禁）失败
                        独立横幅——库已更新但运行配置未收敛，与写路径「保存失败」区分。 -->
-                  <el-tooltip v-if="caddyBackgroundApplyError && !caddyStatusUnavailable" placement="bottom" :content="caddyBackgroundApplyError" :popper-style="{ maxWidth: '420px' }">
+                  <el-tooltip :show-after="200" v-if="caddyBackgroundApplyError && !caddyStatusUnavailable" placement="bottom" :content="caddyBackgroundApplyError" :popper-style="{ maxWidth: '420px' }">
                     <el-tag type="warning" size="small" effect="plain" style="margin-left: 8px">{{ t('common.app.dashboard.bgReloadFailedTag') }}</el-tag>
                   </el-tooltip>
           </template>
@@ -71,14 +71,14 @@
                        角色未知窗口（nodeMode===null：/config 首拉失败或 15s 重试期）
                        同样不得宣告「配置正常」——此时 configConsistent 是上一轮/
                        默认值，展示层必须 fail-closed 声明角色未知。 -->
-                  <el-tooltip v-if="authStore.isSlaveNode" placement="bottom" :content="t('common.app.dashboard.slaveConsistencyNote')" :popper-style="{ maxWidth: '360px' }">
+                  <el-tooltip :show-after="200" v-if="authStore.isSlaveNode" placement="bottom" :content="t('common.app.dashboard.slaveConsistencyNote')">
                     <el-tag type="info" size="small" effect="plain">{{ t('common.app.dashboard.masterAuthoritative') }}</el-tag>
                   </el-tooltip>
-                  <el-tooltip v-else-if="nodeModeRole === 'unknown'" placement="bottom" :content="t('common.app.dashboard.roleUnknownNote')" :popper-style="{ maxWidth: '360px' }">
+                  <el-tooltip :show-after="200" v-else-if="nodeModeRole === 'unknown'" placement="bottom" :content="t('common.app.dashboard.roleUnknownNote')">
                     <el-tag type="info" size="small" effect="plain">{{ t('common.app.dashboard.roleUnknown') }}</el-tag>
                   </el-tooltip>
                   <el-tag v-else-if="configConsistent === 'true' && !caddyStatusUnavailable" type="success" size="small" effect="plain">{{ t('common.app.dashboard.configOk') }}</el-tag>
-                  <el-tooltip v-else-if="configConsistent === 'false' && !caddyStatusUnavailable" placement="bottom" :content="configDrift" :popper-style="{ maxWidth: '360px' }">
+                  <el-tooltip :show-after="200" v-else-if="configConsistent === 'false' && !caddyStatusUnavailable" placement="bottom" :content="configDrift">
                     <el-tag type="danger" size="small" effect="plain">{{ t('common.app.dashboard.configBad') }}</el-tag>
                   </el-tooltip>
                   <div v-if="authStore.readOnlyReason === null && !caddyStatusUnavailable" class="caddy-actions">
@@ -305,13 +305,12 @@
               </el-radio-group>
               <span class="rules-count" :title="t('common.app.dashboard.rulesCountTitle', { n: rules.length })">{{ rules.length }}</span>
           </template>
-          <el-table
+          <el-table class="ds-table"
             v-loading="initialLoading"
             :element-loading-text="t('common.app.dashboard.loading')"
             :data="sortedRules"
             row-key="caddy_id"
             stripe
-            :header-cell-style="{ background: '#f9fafb' }"
 >
             <!-- 宽度二调（用户实测 458/230 失调）：min-width 弹性列按
                  值比例分配剩余空间（260:130 把 2/3 剩余给了状态码列）——改固定 width
@@ -403,10 +402,10 @@
               </template>
             </el-table-column>
             <template #empty>
-              <el-empty :description="rulesEmptyText" :image-size="80" />
+              <EmptyState :description="rulesEmptyText" :image-size="80" />
             </template>
           </el-table>
-          <div v-if="ruleCardOverflow" class="rules-card-footer form-tip-line"><span>{{ t('common.app.dashboard.rulesOverflowHint', { shown: ruleCardOverflow.shown, total: ruleCardOverflow.total }) }}</span></div>
+          <FormNote v-if="ruleCardOverflow" block class="rules-card-footer"><span>{{ t('common.app.dashboard.rulesOverflowHint', { shown: ruleCardOverflow.shown, total: ruleCardOverflow.total }) }}</span></FormNote>
         </SectionCard>
       </el-col>
     </el-row>
@@ -423,7 +422,7 @@
           <el-radio-button value="7d">{{ t('common.app.dashboard.last7d') }}</el-radio-button>
         </el-radio-group>
       </div>
-      <el-empty v-if="ruleHistoryUnsupported" :description="t('common.app.dashboard.tcpNoHistory')" :image-size="60" />
+      <EmptyState v-if="ruleHistoryUnsupported" :description="t('common.app.dashboard.tcpNoHistory')" :image-size="60" />
       <template v-else>
         <!-- 加载失败 ≠ 该时间范围无数据——失败态与空态分文案（同页
              「采集失败 ≠ 无数据」固化口径），并提供重试。-->
@@ -431,12 +430,12 @@
           <template #title>
             <div class="polling-error-title">
               <span>{{ t('common.app.dashboard.historyLoadFailed') }}</span>
-              <el-button link type="danger" @click="fetchRuleHistory">{{ t('common.app.dashboard.retryNow') }}</el-button>
+              <el-button size="default" link type="danger" @click="fetchRuleHistory">{{ t('common.app.dashboard.retryNow') }}</el-button>
             </div>
           </template>
         </el-alert>
         <template v-else>
-          <el-empty v-if="!ruleHistoryLoading && ruleHistoryDeltas.deltas.length === 0" :description="t('common.app.dashboard.noDataInRange')" :image-size="60" />
+          <EmptyState v-if="!ruleHistoryLoading && ruleHistoryDeltas.deltas.length === 0" :description="t('common.app.dashboard.noDataInRange')" :image-size="60" />
           <div v-else v-loading="ruleHistoryLoading">
             <section class="dialog-panel history-card">
               <DialogSectionHeader :title="t('common.app.dashboard.reqAndCodes')" />
@@ -456,6 +455,8 @@
 </template>
 
 <script setup lang="ts">
+import FormNote from '@/components/common/FormNote.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import ConnectionsDialog from '@/components/ConnectionsDialog.vue'
 import { formatDate, formatChartTimeInConfigTz, formatEpochStatLabel } from '@/utils/date'
@@ -1253,14 +1254,14 @@ onUnmounted(() => {
 }
 
 .network-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid #f3f4f6; }
-.section-label { font-size: 13px; color: #6b7280; margin-bottom: 10px; }
+.section-label { font-size: 13px; color: #6b7280; margin-bottom: 12px; }
 .network-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .network-tag { background: #f3f4f6; }
 
 .stat-item {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   padding: 16px;
   background: #f9fafb;
   border-radius: 8px;
@@ -1293,7 +1294,7 @@ onUnmounted(() => {
 .resource-item { padding: 4px 0; min-width: 0; }
 /* i18n:英文标签比中文宽 30-80%（Process quota 等）——标头允许换行（label 与数值分两行），
    数值组自身仍 nowrap 不拆数；禁止整组溢出撑破 minmax(0,1fr) 网格列。 */
-.resource-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; margin-bottom: 10px; }
+.resource-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; margin-bottom: 12px; }
 .resource-label-group { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .resource-label { color: #4b5563; font-size: 13px; white-space: nowrap; }
 .resource-value-group { display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; }

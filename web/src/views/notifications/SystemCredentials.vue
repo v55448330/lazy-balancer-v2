@@ -6,12 +6,12 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('app.notification.creds.loadFailed') }}</span>
-          <el-button link type="danger" @click="fetchSettings">{{ t('common.app.views.audit.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" @click="fetchSettings">{{ t('common.app.views.audit.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
 
-    <el-form v-if="!loadError" :label-width="$flw('112px')" :disabled="saving || nodeWriteBlocked" class="creds-form">
+    <el-form v-if="!loadError" :label-width="'112px'" :disabled="saving || nodeWriteBlocked" class="creds-form">
       <el-form-item :label="t('app.notification.creds.smtpHost')">
         <el-input v-model="form.smtpHost" class="creds-input" />
       </el-form-item>
@@ -42,35 +42,36 @@
       <el-form-item :label="t('app.notification.creds.smtpTls')">
         <el-switch v-model="form.smtpTls" />
         <!-- 端口口径说明超 §26-5 同行阈值（含 5 个拉丁词，en 59 字符）→ 块级说明 -->
-        <div class="form-tip-line">{{ t('app.notification.creds.smtpTlsHint') }}</div>
+        <FormNote block>{{ t('app.notification.creds.smtpTlsHint') }}</FormNote>
       </el-form-item>
       <el-form-item :label="t('app.notification.creds.smtpInsecure')">
         <el-switch v-model="form.smtpInsecure" :disabled="nodeWriteBlocked || !form.smtpTls" />
         <!-- 21 字超 §26-5 同行阈值 → 块级说明 -->
-        <div class="form-tip-line">{{ t('app.notification.creds.smtpInsecureHint') }}</div>
+        <FormNote block>{{ t('app.notification.creds.smtpInsecureHint') }}</FormNote>
       </el-form-item>
       <el-form-item :label="t('app.notification.creds.smtpTestTo')">
         <div class="smtp-test-row">
           <el-input v-model="form.smtpTestTo" class="creds-input" :placeholder="t('app.notification.creds.smtpTestToHint')" />
           <el-button size="small" :loading="smtpTesting" :disabled="!form.smtpHost || nodeWriteBlocked" @click="testSMTP">{{ t('app.notification.creds.smtpTest') }}</el-button>
         </div>
-        <div class="form-tip-line">{{ t('app.notification.creds.smtpTestHint') }}</div>
+        <FormNote block>{{ t('app.notification.creds.smtpTestHint') }}</FormNote>
       </el-form-item>
       <el-form-item>
-        <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
+        <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
           <div>
-            <el-button type="primary" :loading="saving" :disabled="!canSave || nodeWriteBlocked" @click="saveSettings">
+            <el-button size="default" type="primary" :loading="saving" :disabled="!canSave || nodeWriteBlocked" @click="saveSettings">
               {{ t('app.notification.creds.save') }}
             </el-button>
           </div>
         </el-tooltip>
-        <div v-if="smtpDirty && !smtpTestOk" class="form-tip-line">{{ t('app.notification.creds.smtpSaveGateHint') }}</div>
+        <FormNote v-if="smtpDirty && !smtpTestOk" block>{{ t('app.notification.creds.smtpSaveGateHint') }}</FormNote>
       </el-form-item>
     </el-form>
   </SectionCard>
 </template>
 
 <script setup lang="ts">
+import FormNote from '@/components/common/FormNote.vue'
 // 邮件凭据（SMTP）：通知中心唯一保留的手工凭据面。QQ/微信凭据单源=
 // 扫码绑定自动落库（通道向导承载，本页不再展示）；MCP 全局开关归
 // MCP 会话卡（API 接入页）。
@@ -233,6 +234,6 @@ defineExpose({ fetchSettings })
 .creds-form { max-width: 640px; }
 .creds-input { width: 100%; max-width: 420px; }
 .creds-port { width: 160px; }
-.creds-pass-row { display: flex; align-items: center; gap: 10px; width: 100%; }
+.creds-pass-row { display: flex; align-items: center; gap: 12px; width: 100%; }
 .smtp-test-row { display: flex; gap: 8px; width: 100%; align-items: center; }
 </style>

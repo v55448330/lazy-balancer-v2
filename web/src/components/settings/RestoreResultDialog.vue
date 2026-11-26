@@ -131,13 +131,13 @@ const warningLines = computed(() => [...props.ruleWarnings.map(renderVisible), .
 </script>
 
 <style scoped>
-.restore-result { display: flex; flex-direction: column; gap: 18px; }
+.restore-result { display: flex; flex-direction: column; gap: 16px; }
 
 /* 统计徽章/提示条/警告条一律直角（DESIGN_SPEC §26-10：徽章、提示条 0 圆角）。 */
 .rr-stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .rr-stat-chip {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
-  background: var(--el-fill-color-light); padding: 10px 4px 8px;
+  background: var(--el-fill-color-light); padding: 12px 4px 8px;
 }
 .rr-stat-num { font-size: 20px; font-weight: 700; color: var(--el-color-primary); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .rr-stat-label { font-size: 12px; color: var(--text-regular); }
@@ -146,9 +146,9 @@ const warningLines = computed(() => [...props.ruleWarnings.map(renderVisible), .
 .rr-notice {
   display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.55;
   color: var(--text-regular); background: var(--el-color-info-light-9);
-  border-left: 3px solid var(--el-color-info-light-5); padding: 8px 10px;
+  border-left: 3px solid var(--el-color-info-light-5); padding: 8px 12px;
 }
-.rr-notice-icon { flex: none; margin-top: 3px; color: var(--el-color-info); font-size: 15px; }
+.rr-notice-icon { flex: none; margin-top: 4px; color: var(--el-color-info); font-size: 15px; }
 
 .rr-warnings {
   display: flex; flex-direction: column; gap: 6px;
@@ -157,7 +157,7 @@ const warningLines = computed(() => [...props.ruleWarnings.map(renderVisible), .
 .rr-warning {
   display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5;
   color: var(--text-regular); background: var(--el-color-warning-light-9);
-  border-left: 3px solid var(--el-color-warning-light-5); padding: 7px 10px;
+  border-left: 3px solid var(--el-color-warning-light-5); padding: 8px 12px;
 }
 .rr-warning-icon { flex: none; margin-top: 2px; color: var(--el-color-warning); font-size: 15px; }
 .rr-warning-text { word-break: break-word; }

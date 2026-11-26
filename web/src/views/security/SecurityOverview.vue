@@ -3,7 +3,7 @@
     <PageHeader :title="t('app.security.overview.page.title')" :desc="t('app.security.overview.page.desc')">
       <template #icon><el-icon><DataAnalysis /></el-icon></template>
       <template #actions>
-        <el-button type="primary" plain @click="openThreatScreen">
+        <el-button size="default" type="primary" plain @click="openThreatScreen">
                     <el-icon style="margin-right: 6px"><Monitor /></el-icon>
                     {{ t('app.security.overview.page.threatScreen') }}
                   </el-button>
@@ -20,7 +20,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('app.security.overview.page.loadFailed') }}</span>
-          <el-button link type="danger" :loading="reloading" @click="reloadAll">{{ t('app.security.overview.page.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" :loading="reloading" @click="reloadAll">{{ t('app.security.overview.page.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
@@ -39,7 +39,7 @@
           <div class="guard-item">
             <div class="strip-label">
               {{ t('app.security.overview.status.blocked') }}
-              <el-tooltip :content="todayCountTip" placement="top">
+              <el-tooltip :show-after="200" :content="todayCountTip" placement="top">
                 <el-icon><InfoFilled /></el-icon>
               </el-tooltip>
             </div>
@@ -66,7 +66,7 @@
         <div class="strip-divider"></div>
           <div class="guard-item">
             <div class="strip-label">{{ t('app.security.overview.status.normal') }}
-              <el-tooltip :content="t('app.security.overview.status.normalTip')" placement="top">
+              <el-tooltip :show-after="200" :content="t('app.security.overview.status.normalTip')" placement="top">
                 <el-icon><InfoFilled /></el-icon>
               </el-tooltip>
             </div>
@@ -119,7 +119,7 @@
           <template #icon><el-icon><TrendCharts /></el-icon></template>
           <div class="chart-container">
             <v-chart v-if="overview.trend.length > 0" :option="trendChartOption" autoresize style="height: 260px" />
-            <el-empty v-else :description="t('app.security.overview.trend.empty')" :image-size="80" style="height: 260px; display: flex; align-items: center; justify-content: center" />
+            <EmptyState v-else :description="t('app.security.overview.trend.empty')" :image-size="80" style="height: 260px; display: flex; align-items: center; justify-content: center" />
           </div>
         </SectionCard>
       </el-col>
@@ -131,7 +131,7 @@
           </template>
           <div class="chart-container">
             <v-chart v-if="(attackByStage ? overview.attack_types_stage : overview.attack_types).length > 0" :option="attackChartOption" autoresize style="height: 260px" />
-            <el-empty v-else :description="t('app.security.overview.trend.emptyAttack')" :image-size="80" style="height: 260px; display: flex; align-items: center; justify-content: center" />
+            <EmptyState v-else :description="t('app.security.overview.trend.emptyAttack')" :image-size="80" style="height: 260px; display: flex; align-items: center; justify-content: center" />
           </div>
         </SectionCard>
       </el-col>
@@ -164,8 +164,8 @@
           <el-radio-button value="recent">{{ t('app.security.overview.cc.liveScopeRecent') }}</el-radio-button>
         </el-radio-group>
       </div>
-      <el-table :data="challengeEvents" v-loading="challengeLiveLoading" size="small" height="430" row-key="id" :empty-text="challengeLiveScope === 'active' ? t('app.security.overview.cc.liveEmptyActive') : t('app.security.overview.cc.liveEmptyRecent')">
-        <el-table-column :label="t('app.security.overview.cc.liveColStatus')" width="112" align="center">
+      <el-table class="ds-table" :data="challengeEvents" v-loading="challengeLiveLoading" size="small" height="480" row-key="id" :empty-text="challengeLiveScope === 'active' ? t('app.security.overview.cc.liveEmptyActive') : t('app.security.overview.cc.liveEmptyRecent')">
+        <el-table-column :label="t('app.security.overview.cc.liveColStatus')" width="112">
           <template #default="{ row }">
             <div class="challenge-live-status">
               <el-tag size="small" :type="challengeStatusTone(row as ChallengeEvent)" effect="light">{{ challengeStatusText(row as ChallengeEvent) }}</el-tag>
@@ -224,12 +224,12 @@
             <template #title>
               <div class="polling-error-title">
                 <span>{{ t('app.security.overview.events.loadFailed') }}</span>
-                <el-button link type="danger" :loading="reloading" @click="reloadAll">{{ t('app.security.overview.page.retryNow') }}</el-button>
+                <el-button size="default" link type="danger" :loading="reloading" @click="reloadAll">{{ t('app.security.overview.page.retryNow') }}</el-button>
               </div>
             </template>
           </el-alert>
-          <el-table v-else :data="blockedEvents" stripe :header-cell-style="{ background: '#f9fafb', textAlign: 'left' }" :cell-style="{ textAlign: 'left' }" empty-text="">
-            <template #empty><el-empty :description="t('app.security.overview.events.empty')" :image-size="60" /></template>
+          <el-table class="ds-table" v-else :data="blockedEvents" stripe :cell-style="{ textAlign: 'left' }">
+            <template #empty><EmptyState :description="t('app.security.overview.events.empty')" :image-size="60" /></template>
             <el-table-column prop="event_time" :label="t('app.security.overview.events.colTime')" width="170" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
             <el-table-column :label="t('app.security.overview.events.colSourceIp')" min-width="150">
               <template #default="{ row }">
@@ -337,31 +337,31 @@
       <div class="autoban-body">
         <div class="autoban-stats">
           <div class="autoban-stat">
-            <el-tooltip :content="t('app.security.overview.autoban.bannedTodayTip')" placement="top">
+            <el-tooltip :show-after="200" :content="t('app.security.overview.autoban.bannedTodayTip')" placement="top">
               <div class="autoban-stat-label">{{ t('app.security.overview.autoban.bannedToday') }}</div>
             </el-tooltip>
             <div class="autoban-stat-value is-ban">{{ autobanStatValue(autobanError, autobanStatus?.banned_today ?? 0) }}</div>
           </div>
           <div class="autoban-stat">
-            <el-tooltip :content="t('app.security.overview.autoban.listEntriesTip')" placement="top">
+            <el-tooltip :show-after="200" :content="t('app.security.overview.autoban.listEntriesTip')" placement="top">
               <div class="autoban-stat-label">{{ t('app.security.overview.autoban.listEntries') }}</div>
             </el-tooltip>
             <div class="autoban-stat-value">{{ autobanStatValue(autobanError, autobanStatus?.list_entries ?? 0) }}</div>
           </div>
           <div class="autoban-stat">
-            <el-tooltip :content="t('app.security.overview.autoban.trackedIpsTip')" placement="top">
+            <el-tooltip :show-after="200" :content="t('app.security.overview.autoban.trackedIpsTip')" placement="top">
               <div class="autoban-stat-label">{{ t('app.security.overview.autoban.trackedIps') }}</div>
             </el-tooltip>
             <div class="autoban-stat-value">{{ autobanStatValue(autobanError, autobanStatus?.tracked_ips ?? 0) }}</div>
           </div>
           <div class="autoban-stat">
-            <el-tooltip :content="t('app.security.overview.autoban.escalatedCountTip')" placement="top">
+            <el-tooltip :show-after="200" :content="t('app.security.overview.autoban.escalatedCountTip')" placement="top">
               <div class="autoban-stat-label">{{ t('app.security.overview.autoban.escalatedCount') }}</div>
             </el-tooltip>
             <!-- 累犯升级可点击下钻：共享弹框查看逐身份累犯历史（计数/上次封禁/
                  下次封禁预期），并可重置全部历史（二次确认）；加载中/加载失败态
                  禁用（与事件页封禁控制台入口同口径，数值为「—」不可下钻） -->
-            <el-button link type="primary" class="autoban-stat-link" :disabled="autobanStatus === null || autobanError" @click="recidivismDialogVisible = true">
+            <el-button size="default" link type="primary" class="autoban-stat-link" :disabled="autobanStatus === null || autobanError" @click="recidivismDialogVisible = true">
               <span class="autoban-stat-value">{{ autobanStatValue(autobanError, autobanStatus?.escalated_count ?? 0) }}</span>
             </el-button>
           </div>
@@ -372,19 +372,19 @@
           </div>
         </div>
         <div class="autoban-suggestions">
-          <el-tooltip :content="t('app.security.overview.autoban.suggestionsTitle')" placement="top">
+          <el-tooltip :show-after="200" :content="t('app.security.overview.autoban.suggestionsTitle')" placement="top">
             <div class="autoban-suggestions-title">{{ t('app.security.overview.autoban.suggestionsTitle') }}</div>
           </el-tooltip>
-          <el-table v-if="autobanSuggestions.length > 0" :data="autobanSuggestions" size="small">
+          <el-table class="ds-table" v-if="autobanSuggestions.length > 0" :data="autobanSuggestions" size="small">
             <el-table-column :label="t('app.security.overview.autoban.colIdentity')" min-width="150">
               <template #default="{ row }">
                 <IPLocationAction :ip="row.ip" :location="row.ip_location" />
               </template>
             </el-table-column>
-            <el-table-column width="84" align="right">
+            <el-table-column header-align="left" class-name="is-num" width="84" align="right">
               <template #default="{ row }"><el-tag :type="autobanSuggestionTone(row.count)" size="small" effect="light">{{ row.count }} {{ t('app.security.overview.autoban.times') }}</el-tag></template>
             </el-table-column>
-            <el-table-column :label="t('app.security.overview.autoban.colEscalation')" width="136" align="center">
+            <el-table-column :label="t('app.security.overview.autoban.colEscalation')" width="136">
               <template #default>
                 <!-- 状态级累犯档（配置口径）：/status 建议行不携带逐身份
                      offense_count，逐行档位不得虚构——每行都是同一份全局配置，
@@ -412,26 +412,26 @@
 
     <SectionCard :title="t('app.security.overview.topIps.title')">
       <template #icon><el-icon><Location /></el-icon></template>
-      <el-table :data="overview.top_ips" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="">
-        <template #empty><el-empty :description="t('app.security.overview.topIps.empty')" :image-size="60" /></template>
+      <el-table class="ds-table" :data="overview.top_ips" stripe>
+        <template #empty><EmptyState :description="t('app.security.overview.topIps.empty')" :image-size="60" /></template>
         <el-table-column :label="t('app.security.overview.topIps.colIp')" min-width="160">
           <template #default="{ row }">
             <IPLocationAction :ip="row.ip" :location="row.ip_location" />
           </template>
         </el-table-column>
-        <el-table-column prop="blocked" :label="t('app.security.overview.status.blocked')" width="100" align="center">
+        <el-table-column align="right" header-align="left" class-name="is-num" prop="blocked" :label="t('app.security.overview.status.blocked')" width="100">
           <template #default="{ row }"><el-tag type="danger" size="small" effect="plain">{{ row.blocked }}</el-tag></template>
         </el-table-column>
-        <el-table-column prop="detected" :label="t('app.security.overview.status.detected')" width="100" align="center">
+        <el-table-column align="right" header-align="left" class-name="is-num" prop="detected" :label="t('app.security.overview.status.detected')" width="100">
           <template #default="{ row }"><el-tag type="warning" size="small" effect="plain">{{ row.detected }}</el-tag></template>
         </el-table-column>
-        <el-table-column prop="recent_10m" :label="t('app.security.overview.topIps.colRecent10m')" width="120" align="center">
+        <el-table-column align="right" header-align="left" class-name="is-num" prop="recent_10m" :label="t('app.security.overview.topIps.colRecent10m')" width="120">
           <template #default="{ row }"><span style="color:#059669;font-weight:600">{{ row.recent_10m }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
         </el-table-column>
-        <el-table-column prop="recent_1h" :label="t('app.security.overview.topIps.colRecent1h')" width="128" align="center">
+        <el-table-column align="right" header-align="left" class-name="is-num" prop="recent_1h" :label="t('app.security.overview.topIps.colRecent1h')" width="128">
           <template #default="{ row }"><span style="color:#059669;font-weight:600">{{ row.recent_1h }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
         </el-table-column>
-        <el-table-column prop="recent_24h" :label="t('app.security.overview.topIps.colRecent24h')" width="110" align="center">
+        <el-table-column align="right" header-align="left" class-name="is-num" prop="recent_24h" :label="t('app.security.overview.topIps.colRecent24h')" width="110">
           <template #default="{ row }"><span style="color:#059669;font-weight:600">{{ row.recent_24h }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
         </el-table-column>
         <el-table-column :label="t('app.security.overview.topIps.colAttackType')" min-width="140" show-overflow-tooltip>
@@ -446,6 +446,7 @@
 </template>
 
 <script setup lang="ts">
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { DataAnalysis, TrendCharts, PieChart, Location, Warning, Odometer, Monitor, InfoFilled, Stopwatch, Lock, Tickets } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
@@ -957,7 +958,7 @@ onMounted(() => { void reloadAll() })
 .guard-item {
   flex: 1 1 0;
   min-width: 0;
-  padding: 2px 28px 0;
+  padding: 2px 24px 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -978,7 +979,7 @@ onMounted(() => { void reloadAll() })
 .strip-value.is-danger { color: #f56c6c; }
 .strip-value.is-warning { color: #e6a23c; }
 .strip-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.strip-sub .proto-split-item--tcp { margin-left: 10px; }
+.strip-sub .proto-split-item--tcp { margin-left: 12px; }
 .strip-sub-num { color: var(--text-secondary); }
 .strip-sub:first-of-type { margin-top: 2px; }
 .strip-sub + .strip-sub { margin-top: 4px; }
@@ -986,10 +987,10 @@ onMounted(() => { void reloadAll() })
 /* 「昨日」文案加粗（用户裁定）：数值保持常规粗细，仅标签词加重提升对比 */
 .strip-sub-label { font-weight: 700; }
 .proto-split-item { display: inline-flex; align-items: center; gap: 4px; }
-.proto-dot { width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; }
+.proto-dot { width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; }
 .proto-dot--http { background: #409eff; }
 .proto-dot--tcp { background: #0e7490; }
-.status-lib { flex: 0 0 430px; border-left: 1px solid #f0f0f0; padding-left: 32px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.status-lib { flex: 0 0 430px; border-left: 1px solid #f0f0f0; padding-left: 32px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
 .lib-row { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .status-dot.is-up { background: #67c23a; }
@@ -1036,7 +1037,7 @@ onMounted(() => { void reloadAll() })
 .challenge-live-countdown span { font-size: 11px; color: var(--text-secondary); }
 /* 已通过行的放行倒计时用绿色（与通过图例/圆环通过段同色），区别于等待验证的蓝色。 */
 .challenge-live-countdown.is-pass strong { color: #15803d; }
-.challenge-live-status { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.challenge-live-status { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .challenge-live-attempts { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .challenge-live-attribution { display: flex; flex-direction: column; line-height: 1.3; }
 .challenge-live-attribution span:last-child { font-size: 11px; color: var(--text-secondary); }
@@ -1051,8 +1052,8 @@ onMounted(() => { void reloadAll() })
 .cc-donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: #303133; }
 .cc-rate-value { font-size: 22px; font-weight: 700; line-height: 1; }
 .cc-rate-label { font-size: 10px; color: var(--text-secondary); line-height: 1.4; }
-.cc-meta { display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1; }
-.cc-meta-row { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 12px; border-radius: 0; background: #f7f9fc; }
+.cc-meta { display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 1; }
+.cc-meta-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 12px; border-radius: 0; background: #f7f9fc; }
 .cc-meta-label { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
 .cc-meta-value { font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .cc-meta-value.is-primary { color: #409eff; }
@@ -1067,8 +1068,8 @@ onMounted(() => { void reloadAll() })
 .cc-stack-pass { background: #67c23a; }
 .cc-stack-fail { background: #f56c6c; }
 .cc-stack-pending { background: #cbd5e1; }
-.cc-legend { display: flex; flex-wrap: wrap; gap: 10px 14px; padding: 0 4px; font-size: 12px; color: var(--text-secondary); }
-.cc-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.cc-legend { display: flex; flex-wrap: wrap; gap: 12px 16px; padding: 0 4px; font-size: 12px; color: var(--text-secondary); }
+.cc-legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .cc-legend-item i { width: 8px; height: 8px; border-radius: 0; display: inline-block; }
 .cc-legend-item i.is-pass { background: #67c23a; }
 .cc-legend-item i.is-fail { background: #f56c6c; }
@@ -1083,7 +1084,7 @@ onMounted(() => { void reloadAll() })
 .autoban-alert + .autoban-alert { margin-bottom: 8px; }
 /* 四统计卡恒一行（桌面）：grid 4 列；配置摘要独占次行 */
 .autoban-stats { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: stretch; align-content: flex-start; }
-.autoban-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 16px; border-radius: 0; background: #f7f9fc; min-width: 0; }
+.autoban-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px; border-radius: 0; background: #f7f9fc; min-width: 0; }
 .autoban-stat-label { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .autoban-stat-value { font-size: 24px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: #303133; }
 .autoban-stat-value.is-ban { color: #f56c6c; }

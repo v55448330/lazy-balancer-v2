@@ -248,7 +248,7 @@ test('累犯表格共享组件：端点/八列/状态三态/移除打断/封禁�
   assert.match(dialog, /total: res\.data\?\.total \|\| 0/, 'total 必须取响应（筛选后总数）')
   assert.ok(!dialog.includes('filteredRecords') && !dialog.includes('pagedRecords'), '不得残留前端兜底筛选/切片')
   assert.match(dialog, /:data="records"/, '表格必须直渲服务端页（无二次切片）')
-  assert.match(dialog, /<el-pagination/, '必须有分页控件')
+  assert.match(dialog, /<TablePager/, '必须有分页控件（TablePager 单源）')
   assert.match(dialog, /:height="TABLE_HEIGHT"/, '表格必须固定高度')
   // IP 列复用 IP 快捷弹框（用户裁定：与事件页同逻辑）——身份经 CIDR 形态单源
   // 传入（后端 AutobanEntryIdentity 归一后清累犯行），写完成回调重取列表并
@@ -269,7 +269,7 @@ test('累犯表格共享组件：端点/八列/状态三态/移除打断/封禁�
   // 底部行：破坏性操作（重置）左对齐分离、分页右对齐（flex justify-between）
   const bottom = section(dialog, '<div class="recid-bottom">', '</div>')
   assert.ok(bottom.includes('recidivismReset'), '底部行必须有重置按钮')
-  assert.ok(bottom.indexOf('recidivismReset') < bottom.indexOf('el-pagination'), '重置必须在分页之前（左→右）')
+  assert.ok(bottom.indexOf('recidivismReset') < bottom.indexOf('TablePager'), '重置必须在分页之前（左→右）')
   const bottomCss = section(dialog, '.recid-bottom {', '}')
   assert.match(bottomCss, /justify-content: space-between/, '底部行必须两端对齐')
   // active 翻转即复位筛选并拉取（每次可见取最新历史，不沿用陈旧快照/筛选）

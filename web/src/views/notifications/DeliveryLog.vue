@@ -15,16 +15,15 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('app.notification.deliveries.loadFailed') }}</span>
-          <el-button link type="danger" @click="fetchDeliveries">{{ t('common.app.views.audit.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" @click="fetchDeliveries">{{ t('common.app.views.audit.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
 
-    <el-table
+    <el-table class="ds-table"
       v-loading="loading"
       :data="deliveries"
       stripe
-      :header-cell-style="{ background: '#f9fafb' }"
       :empty-text="t('app.notification.deliveries.emptyText')"
 >
       <!-- 展开行：分通道投递结果（失败原因与通道一一对应，替代仅 tooltip 的弱关联） -->
@@ -88,6 +87,7 @@
       </el-table-column>
       <el-table-column :label="t('app.notification.deliveries.colAction')" width="110">
         <template #default="scope">
+          <div class="row-actions">
           <el-button
             v-if="isResendable(scope.row as NotificationDelivery)"
             size="small"
@@ -98,18 +98,16 @@
 >
             {{ t('app.notification.deliveries.resend') }}
           </el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
 
     <div class="deliveries-footer">
-      <el-pagination
-        class="deliveries-pagination"
+      <TablePager
         v-model:current-page="page"
         v-model:page-size="pageSize"
         :total="total"
-        :page-sizes="[20, 50, 100]"
-        layout="total, sizes, prev, pager, next"
         @size-change="handleSizeChange"
         @current-change="fetchDeliveries"
       />
@@ -118,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import TablePager from '@/components/common/TablePager.vue'
 import { ref, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { List } from '@element-plus/icons-vue'
@@ -285,14 +284,13 @@ defineExpose({ fetchDeliveries })
 .el-card { --el-card-border-color: #ebeef5; }
 .status-select { width: 130px; }
 .deliveries-footer { margin-top: 16px; display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex-wrap: nowrap; }
-.deliveries-pagination { flex: 0 0 auto; white-space: nowrap; }
 .ch-result { font-size: 13px; font-weight: 600; }
 .ch-result .ch-ok { color: #10b981; }
 .ch-result .ch-sep { color: #9ca3af; margin: 0 2px; }
 .ch-result .ch-fail { color: #ef4444; }
 .ev-more { font-size: 11px; color: #6b7280; }
 /* 展开行：分通道投递结果（通道-状态-错误一一对应） */
-.ch-expand { padding: 4px 12px 8px 36px; display: flex; flex-direction: column; gap: 6px; }
+.ch-expand { padding: 4px 12px 8px 32px; display: flex; flex-direction: column; gap: 6px; }
 .ch-expand-row { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .ch-expand-name { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .ch-expand-dur { flex: none; color: #6b7280; font-size: 12px; font-variant-numeric: tabular-nums; }

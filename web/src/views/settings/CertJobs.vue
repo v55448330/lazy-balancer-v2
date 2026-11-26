@@ -3,7 +3,7 @@
     <template #title>
       <div class="polling-error-title">
         <span>{{ t('app.settings.certJobs.certLoadFailPrefix') }}{{ jobsPollingError.errorMessage.value }}</span>
-        <el-button link type="danger" :loading="loading" @click="retryJobsPolling">{{ t('app.settings.certJobs.retryNowBtn') }}</el-button>
+        <el-button size="default" link type="danger" :loading="loading" @click="retryJobsPolling">{{ t('app.settings.certJobs.retryNowBtn') }}</el-button>
       </div>
     </template>
     <div class="polling-error-meta">{{ jobsPollingErrorDescription }}</div>
@@ -15,14 +15,14 @@
     <template #title>
       <div class="polling-error-title">
         <span>{{ t('app.settings.certJobs.manualBanner', { count: manualBannerRows.length }) }}</span>
-        <el-button link type="warning" @click="showManualOnly">{{ t('app.settings.certJobs.viewBtn') }}</el-button>
+        <el-button size="default" link type="warning" @click="showManualOnly">{{ t('app.settings.certJobs.viewBtn') }}</el-button>
       </div>
     </template>
   </el-alert>
   <!-- 查看后的筛选态：仅显示本页命中的需人工行（服务端分页不动），可清除 -->
   <div v-if="manualFilterActive" class="info-note-bar">
     <span class="info-note-desc">{{ t('app.settings.certJobs.filteredNote', { count: manualRows.length }) }}</span>
-    <el-button link type="primary" @click="manualFilterActive = false">{{ t('app.settings.certJobs.clearFilterBtn') }}</el-button>
+    <el-button size="default" link type="primary" @click="manualFilterActive = false">{{ t('app.settings.certJobs.clearFilterBtn') }}</el-button>
   </div>
   <!-- 宽度观测容器：容器变窄时按优先级隐藏低价值列（见 utils/certJobColumns）。
        收敛下限 CERT_JOB_COLUMNS_MIN_WIDTH（不可让位列合计，由列宽派生）；更窄时切 overflow-x:auto——「日志/重签」
@@ -34,7 +34,7 @@
     row-key="id"
     size="small"
     v-loading="loading"
-    class="cert-jobs-table"
+    class="ds-table cert-jobs-table"
     :fit="true"
 >
     <el-table-column v-if="visibleColumns.has('rule_id')" prop="rule_id" :label="t('app.settings.certJobs.colRuleId')" min-width="116" show-overflow-tooltip />
@@ -42,18 +42,18 @@
       <template #default="{ row }">
         <!-- 多域名规则可能超长：单元格内尽量显示，hover 看完整域名。
              规则 ID 列让位后并入副行，信息不丢失 -->
-        <el-tooltip :content="row.domain">
+        <el-tooltip :show-after="200" :content="row.domain">
           <span class="cell-text">{{ row.domain }}</span>
         </el-tooltip>
         <span v-if="!visibleColumns.has('rule_id')" class="cell-sub">#{{ row.rule_id }}</span>
       </template>
     </el-table-column>
-    <el-table-column prop="status" :label="t('app.settings.certJobs.colStatus')" width="84" align="center">
+    <el-table-column prop="status" :label="t('app.settings.certJobs.colStatus')" width="84">
       <template #default="{ row }">
         <!-- hover=派生口径（2026-10-30 裁定：旧证书/失败次数/下次重试，实现单源
              utils/certJobStatus）；CA 原文（message）只在「日志」对话框呈现，
              不再挂状态标签。在途行回落在途说明（stage 文本）。 -->
-        <el-tooltip :disabled="!statusHover(row as CertJob)" :content="statusHover(row as CertJob)">
+        <el-tooltip :show-after="200" :disabled="!statusHover(row as CertJob)" :content="statusHover(row as CertJob)">
           <span><el-tag :type="statusType(row.status)" size="small">{{ rowStatusLabel(row as CertJob) }}</el-tag></span>
         </el-tooltip>
       </template>
@@ -71,7 +71,7 @@
              门用后端派生的 not_after（expires_at 缺失时按 PEM 解析）：只判
              expires_at 会让导入/集群回插的 NULL 有效期行显示「-」，而规则页
              同一证书显示「N 天后」。 -->
-        <el-tooltip v-if="row.status === 'issued' && effectiveNotAfter(row as CertJobListItem)" :content="formatDate(effectiveNotAfter(row as CertJobListItem))">
+        <el-tooltip :show-after="200" v-if="row.status === 'issued' && effectiveNotAfter(row as CertJobListItem)" :content="formatDate(effectiveNotAfter(row as CertJobListItem))">
           <span :class="['cert-days', certExpiryConclusion(row.days_remaining, row.certificate_status === 'expired').tone]">{{ formatDateShort(effectiveNotAfter(row as CertJobListItem)) }} · {{ certExpiryConclusion(row.days_remaining, row.certificate_status === 'expired').text }}</span>
         </el-tooltip>
         <span v-else class="cell-empty">-</span>
@@ -81,7 +81,7 @@
       <template #default="{ row }">
         <!-- 收敛提示：配置窗口超出寿命可执行区间时按「到期前 7 天」续签，
              列值不能被读成「配置的 88 天」 -->
-        <el-tooltip :disabled="!renewalConverged" :content="renewalConvergedNote">
+        <el-tooltip :show-after="200" :disabled="!renewalConverged" :content="renewalConvergedNote">
           <span v-if="row.status === 'issued' && renewalAt(row as CertJobListItem)" class="cell-text">{{ formatDate(renewalAt(row as CertJobListItem)) }}</span>
           <span v-else class="cell-empty">-</span>
         </el-tooltip>
@@ -93,11 +93,11 @@
         <span v-else class="cell-empty">-</span>
       </template>
     </el-table-column>
-    <el-table-column :label="t('app.settings.certJobs.colRetries')" width="80" align="center">
+    <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.settings.certJobs.colRetries')" width="80">
       <template #default="{ row }">
         <!-- 仅终态失败显示 N（= renewal_attempts，上限=续签重试次数配置）；
              在途/成功/禁用显示 -。冷却列让位时，等待 CA 的冷却值并入本格 tooltip -->
-        <el-tooltip :disabled="visibleColumns.has('cooling') || !coolingHint(row as CertJob)" :content="coolingHint(row as CertJob)">
+        <el-tooltip :show-after="200" :disabled="visibleColumns.has('cooling') || !coolingHint(row as CertJob)" :content="coolingHint(row as CertJob)">
           <span v-if="attemptsCell(row as CertJob)" class="cell-text">{{ attemptsCell(row as CertJob) }}</span>
           <span v-else class="cell-empty">-</span>
         </el-tooltip>
@@ -111,28 +111,28 @@
         <span v-else class="cell-empty">-</span>
       </template>
     </el-table-column>
-    <el-table-column :label="t('app.settings.certJobs.colActions')" width="130" align="center">
+    <el-table-column :label="t('app.settings.certJobs.colActions')" width="130">
       <template #default="{ row }">
+        <div class="row-actions">
         <el-button link type="primary" size="small" @click="viewLogs(row as CertJobListItem)">{{ t('app.settings.certJobs.logBtn') }}</el-button>
-        <el-tooltip :disabled="!retryDisabledReason(row as CertJobListItem)" :content="retryDisabledReason(row as CertJobListItem)">
+        <el-tooltip :show-after="200" :disabled="!retryDisabledReason(row as CertJobListItem)" :content="retryDisabledReason(row as CertJobListItem)">
           <span>
             <el-button link type="primary" size="small" :loading="retryingJobIds.has(row.id)" :disabled="isReadOnly || !canRetry(row as CertJobListItem) || retryingJobIds.has(row.id)" @click="retryJob(row as CertJobListItem)">{{ t('app.settings.certJobs.renewBtn') }}</el-button>
           </span>
         </el-tooltip>
+        </div>
       </template>
     </el-table-column>
   </el-table>
   </div>
   <!-- 首拉失败且无数据时改「加载失败」，与顶部错误横幅口径一致，避免误
        导作「暂无签发任务」（有数据时保留最后列表，此空态不渲染）。-->
-  <el-empty v-if="!loading && jobs.length === 0" :description="jobsPollingError.errorMessage.value ? t('app.settings.certJobs.emptyFail') : t('app.settings.certJobs.emptyNone')" :image-size="60" />
-  <div v-if="jobs.length > 0 || currentPage > 1" class="cert-jobs-pagination">
-    <el-pagination
+  <EmptyState v-if="!loading && jobs.length === 0" :description="jobsPollingError.errorMessage.value ? t('app.settings.certJobs.emptyFail') : t('app.settings.certJobs.emptyNone')" :image-size="60" />
+  <div v-if="jobs.length > 0 || currentPage > 1">
+    <TablePager
       v-model:current-page="currentPage"
       v-model:page-size="pageSize"
-      :page-sizes="[10, 20, 50, 100]"
       :total="total"
-      layout="total, sizes, prev, pager, next"
       @current-change="jobsPolling.run"
       @size-change="onPageSizeChange"
     />
@@ -153,7 +153,7 @@
       <!-- 截断披露由前端渲染（后端只给 truncated 标志，内容不再混入中文提示行） -->
       <div v-if="logTruncated" class="log-truncated">{{ t('common.app.views.logStorage.truncatedNotice') }}</div>
       <pre v-if="logHtml" class="log-content" v-html="logHtml" />
-      <el-empty v-else :description="t('app.settings.certJobs.emptyLogs')" :image-size="60" />
+      <EmptyState v-else :description="t('app.settings.certJobs.emptyLogs')" :image-size="60" />
     </div>
     <template #footer>
       <div style="display: flex; align-items: center; gap: 10px;">
@@ -162,14 +162,16 @@
           <span>{{ t('app.settings.certJobs.autoRefresh') }}</span>
           <el-switch v-model="logAutoRefresh" size="small" />
         </div>
-        <el-button @click="logDialogVisible = false">{{ t('app.settings.certJobs.closeBtn') }}</el-button>
-        <el-button type="primary" :loading="logLoading" @click="refreshLogs">{{ t('app.settings.certJobs.refreshBtn') }}</el-button>
+        <el-button size="default" @click="logDialogVisible = false">{{ t('app.settings.certJobs.closeBtn') }}</el-button>
+        <el-button size="default" type="primary" :loading="logLoading" @click="refreshLogs">{{ t('app.settings.certJobs.refreshBtn') }}</el-button>
       </div>
     </template>
   </el-dialog>
 </template>
 
 <script setup lang="ts">
+import TablePager from '@/components/common/TablePager.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Timer } from '@element-plus/icons-vue'
@@ -606,7 +608,6 @@ onUnmounted(() => {
   line-height: 1.2;
   color: #9ca3af;
 }
-.cert-jobs-pagination { display: flex; justify-content: flex-end; margin-top: 16px; }
 /* .polling-error-alert 已收敛 main.css（三处 scoped 逐字重复删除） */
 /* .polling-error-title/.polling-error-meta 已收敛 main.css*/
 .cert-jobs-table :deep(.el-table__cell) {

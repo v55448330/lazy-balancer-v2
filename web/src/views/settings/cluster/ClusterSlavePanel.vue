@@ -25,17 +25,17 @@
     />
 
     <div class="actions">
-      <el-button type="primary" :loading="syncing" :disabled="readOnly || !status.cluster_active || promoting" @click="$emit('sync')">
+      <el-button size="default" type="primary" :loading="syncing" :disabled="readOnly || !status.cluster_active || promoting" @click="$emit('sync')">
         <el-icon><Refresh /></el-icon>{{ t('common.app.views.cluster.syncNow') }}
       </el-button>
       <!-- PinMismatch 补救——主节点更换管理面板证书后同步持续指纹不匹配，
            「重新注册」复用同一 TOFU transport 无法自救；清空本节点 TOFU 指纹钉
            （POST /cluster/forget-pins）后，下一同步周期按主节点当前证书重新钉扎。 -->
-      <el-button v-if="status.sync_error_code === 'pin_mismatch'" type="danger" plain :loading="forgettingPins" :disabled="readOnly || forgettingPins" @click="$emit('forget-pins')">
+      <el-button size="default" v-if="status.sync_error_code === 'pin_mismatch'" type="danger" plain :loading="forgettingPins" :disabled="readOnly || forgettingPins" @click="$emit('forget-pins')">
         {{ t('common.app.views.cluster.forgetPinsAndReregister') }}
       </el-button>
-      <el-button :disabled="readOnly || syncing || promoting" @click="$emit('reregister')">{{ t('common.app.views.cluster.reregister') }}</el-button>
-      <el-button type="danger" plain :loading="promoting" :disabled="readOnly || syncing" @click="$emit('promote')">{{ t('common.app.views.cluster.promoteToMaster') }}</el-button>
+      <el-button size="default" :disabled="readOnly || syncing || promoting" @click="$emit('reregister')">{{ t('common.app.views.cluster.reregister') }}</el-button>
+      <el-button size="default" type="danger" plain :loading="promoting" :disabled="readOnly || syncing" @click="$emit('promote')">{{ t('common.app.views.cluster.promoteToMaster') }}</el-button>
       <span class="promote-tip">{{ t('common.app.views.cluster.promoteTip') }}</span>
     </div>
   </SectionCard>

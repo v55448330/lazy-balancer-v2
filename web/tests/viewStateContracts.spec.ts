@@ -453,8 +453,8 @@ test('策略向导保存中冻结表单与步骤导航（payload 组装窗口内
   assert.deepEqual([...new Set(forms)], ['formFrozen'], '所有步骤表单必须同门（漏一处即可在途编辑）')
   assert.match(policies, /:class="\{ 'is-clickable': stepsClickable && !saving \}"/)
   assert.match(policies, /const jumpToStep = \(step: WizardStep\): void => \{\s*if \(!stepsClickable\.value \|\| saving\.value\) return/)
-  assert.match(policies, /<el-button v-if="hasPreviousStep" :disabled="saving" @click="prevStep">/)
-  assert.match(policies, /<el-button v-if="hasNextStep" type="primary" :disabled="saving" @click="nextStep">/)
+  assert.match(policies, /<el-button[^>]*v-if="hasPreviousStep"[^>]*:disabled="saving"[^>]*@click="prevStep"/)
+  assert.match(policies, /<el-button[^>]*v-if="hasNextStep"[^>]*type="primary"[^>]*:disabled="saving"[^>]*@click="nextStep"/)
 })
 
 test('用户编辑弹框锁定态不得把所选角色发给后端', () => {

@@ -22,7 +22,7 @@ import {
 } from '../src/utils/certJobColumns.ts'
 
 const page = code('src/views/settings/CertJobs.vue')
-const tableBody = section(page, 'class="cert-jobs-table"', '</el-table>')
+const tableBody = section(page, 'cert-jobs-table', '</el-table>')
 
 test('模板列宽必须取自单源表（列数与总宽基线由表布局用例承担）', () => {
   for (const id of CERT_JOB_COLUMNS) {

@@ -4,11 +4,11 @@
       <template #icon><el-icon><Lock /></el-icon></template>
       <template #actions>
         <div v-if="!isReadOnly" class="header-actions">
-                    <el-button :disabled="loading" @click="openDefaultsDialog">
+                    <el-button size="default" :disabled="loading" @click="openDefaultsDialog">
                       <el-icon><MagicStick /></el-icon>
                       <span>{{ t('app.security.policies.defaults.btn') }}</span>
                     </el-button>
-                    <el-button type="primary" :disabled="loading" @click="openDialog()">
+                    <el-button size="default" type="primary" :disabled="loading" @click="openDialog()">
                       <el-icon><Plus /></el-icon>
                       <span>{{ t('app.security.policies.page.create') }}</span>
                     </el-button>
@@ -22,7 +22,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('app.security.policies.list.loadFailedBanner') }}</span>
-          <el-button link type="danger" :loading="loading" @click="fetchData">{{ t('app.security.policies.common.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" :loading="loading" @click="fetchData">{{ t('app.security.policies.common.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
@@ -32,7 +32,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('app.security.policies.list.auxFailBanner', { items: auxLoadFailures.join(t('app.security.policies.common.sep')) }) }}</span>
-          <el-button link type="warning" :loading="loading" @click="fetchData">{{ t('app.security.policies.common.reload') }}</el-button>
+          <el-button size="default" link type="warning" :loading="loading" @click="fetchData">{{ t('app.security.policies.common.reload') }}</el-button>
         </div>
       </template>
     </el-alert>
@@ -42,11 +42,11 @@
         <el-tab-pane v-for="tab in policyTypeTabs" :key="tab.type" :label="t('app.security.policies.list.tabLabel', { label: tab.label, count: tab.count })" :name="tab.type" />
       </el-tabs>
       <div class="table-toolbar">
-        <el-input v-model="policySearch" :placeholder="t('app.security.policies.list.searchPlaceholder')" clearable :prefix-icon="Search" style="width: 240px" />
+        <el-input v-model="policySearch" :placeholder="t('app.security.policies.list.searchPlaceholder')" clearable :prefix-icon="Search" style="width: 320px" />
       </div>
-      <el-table :data="pagedPolicies" v-loading="loading" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="">
+      <el-table class="ds-table" :data="pagedPolicies" v-loading="loading" stripe>
         <template #empty>
-          <el-empty v-if="!policiesLoadError" :description="t('app.security.policies.list.empty')" :image-size="60" />
+          <EmptyState v-if="!policiesLoadError" :description="t('app.security.policies.list.empty')" :image-size="60" />
           <span v-else class="text-secondary">{{ t('app.security.policies.list.loadFailedHint') }}</span>
         </template>
         <el-table-column prop="name" :label="t('app.security.policies.table.name')" min-width="200">
@@ -54,7 +54,7 @@
             <AccessibleLink type="primary" @click="openDialog(row as PolicySummary)">{{ presetName(row as PolicySummary) }}</AccessibleLink>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.policies.table.relatedRules')" width="112" align="center">
+        <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.policies.table.relatedRules')" width="112">
           <template #default="{ row }">
             <!-- 关联规则 drill-down 必须键盘可达：hover-only tooltip 里的 div 既开不了
                  也点不到，而 role="button" 的 span 没有任何激活行为=假按钮。改用
@@ -93,15 +93,15 @@
              历史（用户反馈）92→108（大数字标签留白不足），差额从内容摘要 min-width 340→324 划出。
              disable-transitions：el-tag 内置 <Transition name="el-zoom-in-center" appear>，切阶段 tab 时
              行重建会重播缩放淡入，居中缩放令标签左缘从中心外起步再回位（视觉上「数字先右偏再归位」）。 -->
-        <el-table-column :label="t('app.security.policies.table.trigger24h')" width="108" align="center">
+        <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.policies.table.trigger24h')" width="108">
           <template #default="{ row }">
             <el-tag v-if="(row.trigger_24h ?? 0) > 0" disable-transitions size="small" type="danger" effect="plain" class="policy-trigger-tag">{{ row.trigger_24h }}</el-tag>
             <el-tag v-else disable-transitions size="small" type="info" effect="plain" class="policy-trigger-tag">0</el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.policies.table.status')" width="72" align="center">
+        <el-table-column :label="t('app.security.policies.table.status')" width="72">
           <template #default="{ row }">
-            <el-tooltip :disabled="!isReadOnly" :content="readOnlyMessage">
+            <el-tooltip :show-after="200" :disabled="!isReadOnly" :content="readOnlyMessage">
               <div>
                 <el-switch
                   v-model="row.enabled"
@@ -115,30 +115,30 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.policies.table.updatedAt')" width="170" align="center">
+        <el-table-column :label="t('app.security.policies.table.updatedAt')" width="170">
           <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
         </el-table-column>
-        <el-table-column :label="t('app.security.policies.table.updatedBy')" width="110" align="center">
+        <el-table-column :label="t('app.security.policies.table.updatedBy')" width="110">
           <template #default="{ row }">{{ getUpdaterName(row.updated_by) }}</template>
         </el-table-column>
         <el-table-column v-if="!isReadOnly" :label="t('app.security.policies.table.actions')" min-width="230" fixed="right">
           <template #default="{ row }">
+            <div class="row-actions">
             <el-button size="small" link type="primary" @click="openDialog(row as PolicySummary)">{{ policyTypeOf(row as PolicySummary) === 'mixed' ? t('app.security.policies.action.view') : t('app.security.policies.action.edit') }}</el-button>
             <el-button v-if="policyTypeOf(row as PolicySummary) !== 'mixed'" size="small" link type="primary" :disabled="securityBindingsLoading || securityBindingsFailed || bindRulesOpening" :title="securityBindingsLoading ? t('app.security.policies.bind.loadingTitle') : securityBindingsFailed ? t('app.security.policies.bind.failedTitle') : ''" @click="openBindRulesDialog(row as PolicySummary)">{{ t('app.security.policies.action.bindRules') }}</el-button>
             <el-button v-if="policyTypeOf(row as PolicySummary) === 'mixed'" size="small" link type="warning" @click="openMigrateDialog(row as PolicySummary)">{{ t('app.security.policies.action.migrate') }}</el-button>
             <el-button size="small" link type="danger" @click="handleDelete(row as PolicySummary)">{{ t('app.security.policies.common.delete') }}</el-button>
+            </div>
           </template>
         </el-table-column>
 
       </el-table>
       <!-- 与其他表格页同款分页器（2026-09-25 用户裁定）：右对齐 + 16px 上距 -->
-      <div class="rules-pagination">
-        <el-pagination
+      <div>
+        <TablePager
           v-model:current-page="policyPage"
           v-model:page-size="policyPageSize"
-          :page-sizes="[10, 20, 50]"
           :total="filteredPolicies.length"
-          layout="total, sizes, prev, pager, next"
           @size-change="policyPage = 1"
         />
       </div>
@@ -181,8 +181,8 @@
         <div class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.migrate.deleteNote') }}</span></div>
       </div>
       <template #footer>
-        <el-button :disabled="migrateSaving" @click="cancelMigrate">{{ t('app.security.policies.common.cancel') }}</el-button>
-        <el-button type="warning" :loading="migrateSaving" :disabled="migrateSaving" @click="submitMigrate">{{ t('app.security.policies.migrate.confirm') }}</el-button>
+        <el-button size="default" :disabled="migrateSaving" @click="cancelMigrate">{{ t('app.security.policies.common.cancel') }}</el-button>
+        <el-button size="default" type="warning" :loading="migrateSaving" :disabled="migrateSaving" @click="submitMigrate">{{ t('app.security.policies.migrate.confirm') }}</el-button>
       </template>
     </el-dialog>
 
@@ -218,8 +218,8 @@
         </template>
       </div>
       <template #footer>
-        <el-button @click="viewPolicyVisible = false">{{ t('app.security.policies.common.close') }}</el-button>
-        <el-button v-if="!isReadOnly" type="warning" @click="openMigrateFromView">{{ t('app.security.policies.action.migrate') }}</el-button>
+        <el-button size="default" @click="viewPolicyVisible = false">{{ t('app.security.policies.common.close') }}</el-button>
+        <el-button size="default" v-if="!isReadOnly" type="warning" @click="openMigrateFromView">{{ t('app.security.policies.action.migrate') }}</el-button>
       </template>
     </el-dialog>
     <!-- 策略向导：步骤条 + 分阶段表单（复合编辑 → 960 档；顶边全局 6vh） -->
@@ -293,7 +293,7 @@
             <el-form-item :label="t('app.security.policies.stage0.trustIpLabel')">
               <div class="acl-inline-row">
                 <el-select v-model="ipWhitelist" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.common.ipEntryPlaceholder')" class="acl-inline-select" />
-                <el-button v-if="!isReadOnly" link type="primary" class="acl-extract-btn" :disabled="ipWhitelist.length === 0" @click="openExtractDialog('trust')">{{ t('app.security.policies.common.extractAsList') }}</el-button>
+                <el-button size="default" v-if="!isReadOnly" link type="primary" class="acl-extract-btn" :disabled="ipWhitelist.length === 0" @click="openExtractDialog('trust')">{{ t('app.security.policies.common.extractAsList') }}</el-button>
               </div>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.common.refListLabel')">
@@ -453,7 +453,7 @@
                 <span class="exclusion-empty-tip">{{ t('app.security.policies.waf.exclusionEmptyTip') }}</span>
               </div>
               <template v-else>
-                <el-table :data="crsExcludedRows" size="small" class="exclusion-table" :max-height="260">
+                <el-table :data="crsExcludedRows" size="small" class="ds-table exclusion-table" :max-height="240">
                   <!-- 单行合并列：目标规则 × 作用域 × 条件，一条排除规则一行呈现——
                        左起：目标自动补全输入（弹性占满剩余，min 200px）+ ghost 内联标签 +
                        冲突警告图标（tooltip 悬浮）→ 作用域 radios（自然宽）→ 条件控件
@@ -562,7 +562,7 @@
                       </div>
                     </template>
                   </el-table-column>
-                  <el-table-column label="" width="60" align="center">
+                  <el-table-column label="" width="60">
                     <template #default="{ $index }">
                       <el-button link type="danger" size="small" :disabled="crsFieldsOff || isReadOnly" @click="removeExcludedRule($index)">{{ t('app.security.policies.common.delete') }}</el-button>
                     </template>
@@ -618,7 +618,7 @@
               <el-form-item :label="aclListLabel">
                 <div class="acl-inline-row">
                   <el-select v-model="ipACLList" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.common.ipEntryPlaceholder')" class="acl-inline-select" />
-                  <el-button v-if="!isReadOnly" link type="primary" class="acl-extract-btn" :disabled="ipACLList.length === 0" @click="openExtractDialog('acl')">{{ t('app.security.policies.common.extractAsList') }}</el-button>
+                  <el-button size="default" v-if="!isReadOnly" link type="primary" class="acl-extract-btn" :disabled="ipACLList.length === 0" @click="openExtractDialog('acl')">{{ t('app.security.policies.common.extractAsList') }}</el-button>
                 </div>
               </el-form-item>
               <el-form-item :label="t('app.security.policies.common.refListLabel')">
@@ -868,7 +868,7 @@
               <FormNote v-if="challengePageMissingWidget" :text="t('app.security.policies.human.challengePageNeedsWidget')" tone="error" />
               <div v-if="blockPageSummary && editorPolicyType !== 'stage2'" class="block-page-summary">
                 <div v-for="line in blockPageSummary.lines" :key="line.text" class="info-note-bar block-page-summary-line" :class="`is-${line.tone}`">
-                  <el-icon class="block-page-summary-icon" :size="14">
+                  <el-icon class="block-page-summary-icon" style="font-size: var(--icon-sm)">
                     <CircleCheckFilled v-if="line.tone === 'active'" />
                     <WarningFilled v-else-if="line.tone === 'warning'" />
                     <InfoFilled v-else />
@@ -963,13 +963,13 @@
 
       <template #footer>
         <div class="wizard-footer">
-          <el-button v-if="hasPreviousStep" :disabled="saving" @click="prevStep">
+          <el-button size="default" v-if="hasPreviousStep" :disabled="saving" @click="prevStep">
             <el-icon><ArrowLeft /></el-icon>{{ t('app.security.policies.common.prevStep') }}
           </el-button>
-          <el-button v-if="hasNextStep" type="primary" :disabled="saving" @click="nextStep">
+          <el-button size="default" v-if="hasNextStep" type="primary" :disabled="saving" @click="nextStep">
             {{ t('app.security.policies.common.nextStep') }}<el-icon><ArrowRight /></el-icon>
           </el-button>
-          <el-button v-if="currentStep === WIZARD_STEP.PREVIEW" type="primary" :disabled="isReadOnly" :loading="saving" @click="handleSave">
+          <el-button size="default" v-if="currentStep === WIZARD_STEP.PREVIEW" type="primary" :disabled="isReadOnly" :loading="saving" @click="handleSave">
             <span>{{ t('app.security.policies.common.savePolicy') }}</span><el-icon style="margin-left: 6px;"><Check /></el-icon>
           </el-button>
         </div>
@@ -1032,24 +1032,22 @@
               </div>
             </div>
           </el-checkbox-group>
-          <el-empty v-if="pickerPagedRules.length === 0" :description="t('app.security.policies.picker.noMatch')" :image-size="60" />
+          <EmptyState v-if="pickerPagedRules.length === 0" :description="t('app.security.policies.picker.noMatch')" :image-size="60" />
         </div>
       </div>
-      <el-pagination
+      <TablePager
         v-model:current-page="pickerPage"
         :page-size="PICKER_PAGE_SIZE"
         :total="pickerFilteredRules.length"
-        layout="total, prev, pager, next"
         small
-        class="rule-picker-pagination"
       />
       <template #footer>
         <div class="picker-footer">
           <span class="picker-count">{{ t('app.security.policies.common.selectedCount', { n: pickerSelected.length }) }}</span>
           <div class="picker-footer-buttons">
-            <el-button :disabled="pickerSelected.length === 0" @click="pickerSelected = []">{{ t('app.security.policies.common.clear') }}</el-button>
-            <el-button @click="rulePickerVisible = false">{{ t('app.security.policies.common.cancel') }}</el-button>
-            <el-button type="primary" @click="confirmRulePicker">{{ t('app.security.policies.common.confirm') }}</el-button>
+            <el-button size="default" :disabled="pickerSelected.length === 0" @click="pickerSelected = []">{{ t('app.security.policies.common.clear') }}</el-button>
+            <el-button size="default" @click="rulePickerVisible = false">{{ t('app.security.policies.common.cancel') }}</el-button>
+            <el-button size="default" type="primary" @click="confirmRulePicker">{{ t('app.security.policies.common.confirm') }}</el-button>
           </div>
         </div>
       </template>
@@ -1076,8 +1074,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="extractDialogVisible = false" :disabled="extracting">{{ t('app.security.policies.common.cancel') }}</el-button>
-        <el-button type="primary" :loading="extracting" @click="confirmExtract">{{ t('app.security.policies.extract.confirm') }}</el-button>
+        <el-button size="default" @click="extractDialogVisible = false" :disabled="extracting">{{ t('app.security.policies.common.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="extracting" @click="confirmExtract">{{ t('app.security.policies.extract.confirm') }}</el-button>
       </template>
     </el-dialog>
 
@@ -1167,22 +1165,24 @@
       </div>
       <template #footer>
         <template v-if="!defaultsCatalog && defaultsLoadFailed">
-          <el-button :disabled="defaultsLoading" @click="defaultsVisible = false">{{ t('app.security.policies.common.cancel') }}</el-button>
-          <el-button type="primary" :loading="defaultsLoading" @click="loadDefaultsCatalog">{{ t('app.security.policies.defaults.retry') }}</el-button>
+          <el-button size="default" :disabled="defaultsLoading" @click="defaultsVisible = false">{{ t('app.security.policies.common.cancel') }}</el-button>
+          <el-button size="default" type="primary" :loading="defaultsLoading" @click="loadDefaultsCatalog">{{ t('app.security.policies.defaults.retry') }}</el-button>
         </template>
         <template v-else-if="defaultsPhase !== 'done'">
-          <el-button :disabled="defaultsRunning" @click="defaultsVisible = false">{{ t('app.security.policies.common.cancel') }}</el-button>
-          <el-button type="primary" :loading="defaultsRunning" :disabled="!defaultsCatalog" @click="runApplyDefaults">{{ t(defaultsAllExist ? 'app.security.policies.defaults.reCreate' : 'app.security.policies.defaults.start') }}</el-button>
+          <el-button size="default" :disabled="defaultsRunning" @click="defaultsVisible = false">{{ t('app.security.policies.common.cancel') }}</el-button>
+          <el-button size="default" type="primary" :loading="defaultsRunning" :disabled="!defaultsCatalog" @click="runApplyDefaults">{{ t(defaultsAllExist ? 'app.security.policies.defaults.reCreate' : 'app.security.policies.defaults.start') }}</el-button>
         </template>
         <template v-else>
-          <el-button v-if="defaultsApplyFailed" :loading="defaultsRunning" @click="runApplyDefaults">{{ t('app.security.policies.defaults.retry') }}</el-button>
-          <el-button type="primary" @click="defaultsVisible = false">{{ t('app.security.policies.common.close') }}</el-button>
+          <el-button size="default" v-if="defaultsApplyFailed" :loading="defaultsRunning" @click="runApplyDefaults">{{ t('app.security.policies.defaults.retry') }}</el-button>
+          <el-button size="default" type="primary" @click="defaultsVisible = false">{{ t('app.security.policies.common.close') }}</el-button>
         </template>
       </template>
     </el-dialog>
 </template>
 
 <script setup lang="ts">
+import TablePager from '@/components/common/TablePager.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, onUnmounted, computed, watch, h } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import { cityEnName } from '@/utils/cityEnNames'
@@ -4198,11 +4198,11 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
   transition: border-color 0.2s ease;
 }
 .rule-picker-trigger:hover { border-color: #c0c4cc; }
-.rule-picker-trigger:focus-visible { border-color: #3b82f6; outline: none; }
+/* 焦点环走 main.css 全局单源（DS-ST-2）。 */
 .rule-picker-placeholder { color: #a8abb2; }
 .rule-picker-arrow { color: #a8abb2; font-size: 12px; }
 
-.bound-rule-list { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.bound-rule-list { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 /* 关联规则步骤：列表定高自滚——本步唯一滚动容器，弹框 body 不再出第二条滚动条 */
 .policy-wizard-dialog .bound-rule-list { max-height: 40vh; min-height: 200px; overflow-y: auto; padding-right: 4px; }
 .bound-rule-row { border: 1px solid #ebeef5; padding: 12px; }
@@ -4216,7 +4216,7 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
    统一为 el-form-item 包裹（EP label-width 自动对齐控件列，零 CSS 覆盖）
    单条缩进规则（宽度随容器自适应，无第二种弹框样式）。 */
 
-.binding-order-chip { font-size: 12px; padding: 0 7px; background: #f3f4f6; color: #4b5563; border: 1px solid #e5e7eb; display: inline-flex; align-items: center; line-height: 18px; vertical-align: middle; }
+.binding-order-chip { font-size: 12px; padding: 0 8px; background: #f3f4f6; color: #4b5563; border: 1px solid #e5e7eb; display: inline-flex; align-items: center; line-height: 18px; vertical-align: middle; }
 .binding-order-chip.is-self { font-weight: 700; box-shadow: inset 0 0 0 1px currentColor; }
 .binding-order-chip.is-disabled { opacity: 0.55; text-decoration: line-through; }
 /* 同阶段同色（阶段语义靠颜色区分，文案只保留序号）。 */
@@ -4229,7 +4229,7 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 /* 拦截页归属汇总卡（用户验收裁定：逐条重复提示收敛为主行+例外分面；
    info-note 全局规范 + tone 修饰，禁局部 hack） */
 .block-page-summary { margin-top: 8px; width: 100%; }
-.block-page-summary-line { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0 0; padding: 6px 10px; }
+.block-page-summary-line { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0 0; padding: 6px 12px; }
 .block-page-summary-line:first-child { margin-top: 0; }
 .block-page-summary-line .info-note-desc { font-weight: 500; }
 .block-page-summary-icon { flex: none; margin-top: 2px; color: var(--el-color-info); }
@@ -4243,7 +4243,7 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 /* 绑定预览行的左边缘 = 上方协议标签的左边缘（复选框 14px + 标签内边距 8px = 22px；
    原 24px 比协议标签右偏 2px）。首个 chips 的文字列（1px 边框 + 7px 内边距）与协议
    标签的文字列同列。无已绑策略时只有一行落点文字，与标题行之间留出间距。 */
-.rule-binding-preview { margin: 2px 0 4px 22px; }
+.rule-binding-preview { margin: 2px 0 4px 24px; }
 .rule-binding-preview.is-empty { margin-top: 8px; }
 .rule-binding-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 /* 落点提示恒独占一行、位于标签区下方，与标签之间留稳定间距（标签占满整行把提示挤到
@@ -4286,7 +4286,6 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 .rule-picker-proto { margin: 0; flex-shrink: 0; }
 .rule-picker-meta { margin-left: 8px; font-size: 12px; color: #9ca3af; font-family: monospace; }
 
-.rule-picker-pagination { display: flex; justify-content: flex-end; margin-top: 12px; }
 
 .picker-footer { display: flex; align-items: center; justify-content: space-between; }
 .picker-count { font-size: 13px; color: #6b7280; }
@@ -4331,7 +4330,7 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 .preview-row-detail { color: #1f2937; text-align: right; overflow: hidden; text-overflow: ellipsis; }
 .preview-stage-footnote { margin-top: 6px; font-size: 12px; color: #9ca3af; }
 
-.migrate-preview { display: flex; flex-direction: column; gap: 14px; }
+.migrate-preview { display: flex; flex-direction: column; gap: 16px; }
 
 .migrate-preview-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .migrate-preview-rule { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.8; }
@@ -4368,8 +4367,8 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 60px);
-  margin-top: 30px !important;
-  margin-bottom: 30px !important;
+  margin-top: 32px !important;
+  margin-bottom: 32px !important;
   overflow: hidden;
 }
 .policy-wizard-dialog .el-dialog__header,
@@ -4397,20 +4396,19 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
   font: inherit;
   cursor: pointer;
 }
-.policy-rule-count:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 2px; }
 
 /* el-cascader 懒加载面板（teleported 到 body）：菜单放宽，给两行规则叶与组 label 留足宽度 */
 .crs-rule-popper .el-cascader-menu { min-width: 260px; }
 /* 排除目标自动补全（el-autocomplete，面板 teleported 到 body）：两列建议——左列
    规则 ID 定宽等宽字体，右列「描述（文件名）」单行省略；item 内建 title 悬浮全文 */
-.crs-rule-popper .crs-rule-suggestion { display: flex; align-items: baseline; gap: 10px; padding: 2px 0; }
+.crs-rule-popper .crs-rule-suggestion { display: flex; align-items: baseline; gap: 12px; padding: 2px 0; }
 .crs-rule-popper .crs-rule-suggestion-id { flex: 0 0 auto; min-width: 52px; font-family: monospace; font-size: 13px; color: #1f2937; }
 .crs-rule-popper .crs-rule-suggestion-desc { flex: 1 1 auto; min-width: 0; font-size: 12px; color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 两行规则叶节点：el-cascader-node 默认 34px 定高 / label 单行省略会裁切副行——
    含 .crs-rule-option 的节点覆写为高度自适应 + label 允许换行；单行组节点不受影响 */
-.crs-rule-popper .el-cascader-node:has(.crs-rule-option) { height: auto; line-height: 1.4; padding-top: 5px; padding-bottom: 5px; }
+.crs-rule-popper .el-cascader-node:has(.crs-rule-option) { height: auto; line-height: 1.4; padding-top: 4px; padding-bottom: 4px; }
 .crs-rule-popper .el-cascader-node:has(.crs-rule-option) .el-cascader-node__label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.4; }
-.crs-rule-option { display: flex; flex-direction: column; line-height: 1.4; padding: 4px 0 5px; }
+.crs-rule-option { display: flex; flex-direction: column; line-height: 1.4; padding: 4px 0 4px; }
 .crs-rule-option-label { font-size: 13px; }
 .crs-rule-option-meta { font-size: 12px; color: #9ca3af; }
 </style>
@@ -4419,19 +4417,19 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 .placeholder-code { padding: 0 4px; background: var(--el-fill-color-light); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 
 /* 默认策略弹框（第六轮：折叠行交互）；正文限高走全局单源（§26-2）。 */
-.defaults-dialog-body .dsh-head { margin-top: 14px; }
+.defaults-dialog-body .dsh-head { margin-top: 16px; }
 .defaults-dialog-body .dsh-head:first-of-type { margin-top: 0; }
 .defaults-panel { padding: 4px 0; }
 .defaults-row { padding: 0; cursor: pointer; transition: background-color 0.15s; }
 .defaults-row:hover { background: var(--el-fill-color-light, #f5f7fa); }
 .defaults-row.is-open { background: var(--el-fill-color-lighter, #fafafa); }
 .defaults-row + .defaults-row { border-top: 1px solid var(--el-border-color-lighter, #e9edf2); }
-.defaults-row-head { display: flex; align-items: center; gap: 8px; padding: 5px 12px; min-height: 32px; }
+.defaults-row-head { display: flex; align-items: center; gap: 8px; padding: 4px 12px; min-height: 32px; }
 .defaults-chevron { font-size: 12px; color: var(--el-text-color-secondary); transition: transform 0.2s; }
 .defaults-row.is-open .defaults-chevron { transform: rotate(90deg); }
 .defaults-row-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--el-text-color-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.defaults-row-detail { padding: 2px 12px 10px 32px; display: flex; flex-direction: column; gap: 6px; }
-.defaults-detail-line { display: flex; align-items: flex-start; gap: 10px; }
+.defaults-row-detail { padding: 2px 12px 12px 32px; display: flex; flex-direction: column; gap: 6px; }
+.defaults-detail-line { display: flex; align-items: flex-start; gap: 12px; }
 .defaults-detail-label { flex: none; font-size: 12px; color: var(--el-text-color-secondary); }
 .defaults-detail-text { font-size: 12px; color: var(--el-text-color-primary); line-height: 1.6; }
 .defaults-detail-refs { display: flex; flex-wrap: wrap; gap: 4px; }

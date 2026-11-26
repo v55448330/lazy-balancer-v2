@@ -80,7 +80,7 @@ test('拦截页刷新失败横幅区分旧快照与空列表', () => {
 test('安全总览今日计数 tooltip 仅拦截列保留（同一计算文案单源）', () => {
   const page = code('src/views/security/SecurityOverview.vue')
   assert.match(page, /const todayCountTip = computed\(/)
-  assert.equal((page.match(/<el-tooltip :content="todayCountTip"/g) ?? []).length, 1, '重设计后仅拦截列保留口径 tooltip')
+  assert.equal((page.match(/<el-tooltip[^>]*:content="todayCountTip"/g) ?? []).length, 1, '重设计后仅拦截列保留口径 tooltip')
   // i18n 后双钉:调用点钉键(全页仅一处),zh 母本钉原文(任一漂移必红)
   assert.equal((page.match(/t\('app\.security\.overview\.status\.tipReserved'\)/g) ?? []).length, 1, '完整口径文案只能保留一份')
   assert.ok(code('src/locales/zh/security.ts').includes('总量含私网/保留地址事件'), '完整口径原文必须在 zh 母本词条中')

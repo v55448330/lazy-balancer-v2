@@ -112,6 +112,28 @@
   --card-pad: 20px;
   --card-head-pad-y: 16px;
 
+  /* ── 表格几何（DESIGN_SPEC §27 / DS-TB-4） ───────────────────── */
+  /* 行高 52 = 操作列 28（.row-actions）+ 2×12（--cell-pad-y）——操作列不再撑高； */
+  /* 表头 44；单元格纵横内边距 12/16。全站唯一来源，组件内禁止再写行高/内边距。 */
+  --row-h: 52px;
+  --row-h-head: 44px;
+  --cell-pad-y: 12px;
+  --cell-pad-x: 16px;
+  --tag-h: 22px;
+  --table-h-sm: 240px;
+  --table-h-md: 360px;
+  --table-h-lg: 480px;
+
+  /* ── 图标 / 焦点 / 动效 / 提示（DS-IC、DS-ST、DS-NT） ─────────── */
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 24px;
+  --icon-btn: 28px;
+  --focus-ring: 2px solid var(--primary);
+  --motion-fast: 150ms ease;
+  --tooltip-max-w: 360px;
+  --tooltip-delay: 200ms;
+
   /* ── Element Plus 映射（EP 向品牌色对齐；light-N/dark-2 由公式生成，
    *    守卫 tests/dsTokens.spec.ts 重算比对，禁止手改单值） ────────── */
   --el-color-primary: var(--primary);
@@ -179,7 +201,7 @@
   --el-box-shadow-lighter: var(--shadow-card);
 
 /* 弹框与表单节奏令牌（DESIGN_SPEC §26-14，2026-11-26；62 处弹框消费）：
- * 语义别名，值集中在 --sp-* 集合内（唯一例外 --form-row-gap-narrow: 10px 只在 <560 生效）。
+ * 语义别名，值集中在 --sp-* 集合内（唯一例外 --form-row-gap-narrow: 12px 只在 <560 生效）。
  * 语义：三段式留白 20/24/16 · 字段行距 12 · 分区间距 24 · 标签宽 112|144 ·
  * 控件宽 短 160 / 中 320 / 长满宽 · 说明块上下 8。 */
   --dlg-inset: 24px;             /* 标题 / 正文 / 页脚左右留白 */
@@ -189,7 +211,7 @@
   --dlg-footer-pad-y: 16px;      /* 页脚下留白 */
   --dlg-btn-gap: 12px;           /* 页脚按钮间距 */
   --form-row-gap: 12px;          /* 同分区字段行距 */
-  --form-row-gap-narrow: 10px;   /* 窄屏行距 */
+  --form-row-gap-narrow: 12px;   /* 窄屏行距 */
   --form-section-gap: 24px;      /* 分区间距 */
   --form-section-title-gap: 20px;/* 分区标题上间距 */
   --form-note-gap: 8px;          /* 说明块上下、行内说明左间距、说明块内行距 */
@@ -298,23 +320,8 @@ body {
  *   行内右置（默认）  <FormNote :text="…" />        → .form-hint-inline
  *   分区级说明块      <FormNote block>…</FormNote>  → .form-note-block
  * 节奏 token 由 .form-rhythm 容器消费（行 12 / 分区 24 / 说明块 8）。
- * 下方 form-tip-inline / form-tip-line 为 2026-11-25 及更早批次页面的历史类，
- * 新代码与弹框内一律不用；逐批迁移后删除。 */
-.form-tip-inline {
-  font-size: 12px;
-  color: #9ca3af;
-  margin-left: 8px;
-  vertical-align: middle;
-  line-height: 1;
-}
-
-.form-tip-line {
-  font-size: 12px;
-  color: #9ca3af;
-  margin-top: 6px;
-  line-height: 1.5;
-  width: 100%;
-}
+ * 历史裸类 form-tip-inline / form-tip-line 已于 2026-11-26（B3）全部迁移到
+ * FormNote 并删除声明——守卫 tests/dsForm.spec.ts 断言二者出现次数为 0。 */
 
 /* ===== 弹框表单基座（DESIGN_SPEC §26 修订版，2026-11-26；全站单源） =====
  * 分层（2026-11-26 二次修订，用户实测「编辑消息模板」语言行贴头后确立）：
@@ -402,12 +409,18 @@ body {
 .form-hint-inline.is-error { color: var(--el-color-danger, #f56c6c); }
 /* 带行内说明的行：控件与说明同行（说明内部折行由自身决定，不外扩成独立行）。 */
 :is(.dlg-form, .page-form) .el-form-item__content:has(> .form-hint-inline) { flex-wrap: nowrap; align-items: baseline; }
+/* 同一行还带分区级说明块时必须允许换行：上面的 nowrap 只服务「控件 + 行内说明」同行，
+ * 若容器里还有 100% 宽的块级说明，nowrap 会让块溢出到卡片右边界之外（英文长说明实测）。 */
+:is(.dlg-form, .page-form) .el-form-item__content:has(> .form-note-block) { flex-wrap: wrap; }
 
 /* 分区级长说明块：全宽虚线块，12px / 1.6，上下 8。 */
 .form-note-block {
   display: flex;
   flex-direction: column;
   gap: var(--form-note-gap);
+  /* 全宽独占一行：EP 表单内容区是 flex-wrap 容器，只写 width:100% 会被 flex-shrink
+   * 压缩到「控件右侧剩余宽度」（英文长说明被挤成 5–7 行的窄柱）。basis 100% 强制换行。 */
+  flex: 0 0 100%;
   width: 100%;
   margin: var(--form-note-gap) 0;
   padding-top: var(--form-note-gap);
@@ -444,8 +457,6 @@ body {
 
 /* 说明文字内的行内操作链接随正文字号：el-link 默认比说明文字大一号，混排在
    描述里会显得突出（用户实测：「去创建/编辑」与描述文字大小不一致）。 */
-.form-tip-line .el-link,
-.form-tip-inline .el-link,
 .info-note-bar .el-link {
   font-size: inherit;
   vertical-align: baseline;
@@ -453,8 +464,7 @@ body {
 
 /* 警示文案色（表单行内警示：端口冲突/证书申请锁定/正则超限等）。原为 Rules.vue
    scoped 定义，SecurityRules 跨组件引用不生效（scoped 属性选择器不匹配）——收敛
-   全局单源，Rules/SecurityRules 两视图共用。声明必须在 .form-tip-line 之后（同
-   特异性 0,1,0 靠源序覆盖其灰字色）。 */
+   全局单源，Rules/SecurityRules 两视图共用。 */
 .port-warning { color: #eab308; }
 
 /* 输入框校验红框全局单源：手动挂 is-error 的 el-input/el-input-number 由此渲染
@@ -509,9 +519,77 @@ body {
 /* 长正则不省略：chip 内换行完整展示（tooltip 仍保留全文），条件行随内容增高。 */
 .cond-chip .el-tag__content { display: block; min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.45; }
 
-/* 列表分页器通用形态：Rules / SecurityRules / SecurityPolicies /
-   SecurityBlockPages 四处逐字重复的本地定义收敛于此（右对齐 + 16px 上距）。 */
-.rules-pagination { display: flex; justify-content: flex-end; margin-top: 16px; }
+/* ===== 表格单源（DESIGN_SPEC §27 / DS-TB-1~4、TB-7~10） =====
+ * 表头/行/单元格的几何与配色只在本节声明：
+ *   · 表头 44（--row-h-head）、13px/600、左对齐、底 --surface-head；
+ *   · 行 52（--row-h）= 操作列 28（.row-actions）+ 2×12（--cell-pad-y），
+ *     单元格 .cell 纵横 12×16，文本 13/1.5；
+ *   · 数值列 align="right" + header-align="left" + class-name="is-num"（tabular-nums）；
+ *     表头永远左对齐，align="center" 全站禁止；
+ *   · 组件内禁止 header-cell-style 字面量与 .el-table th/td 视觉覆写。
+ * .ds-table 是契约类名（新代码显式挂）；为不逐表改 48 处，同一套规则也作用于
+ * 全部 .el-table。守卫：tests/dsTable.spec.ts。 */
+:is(.ds-table, .el-table) {
+  --el-table-header-bg-color: var(--surface-head);
+  --el-table-header-text-color: var(--text-regular);
+  --el-table-row-hover-bg-color: var(--surface-hover);
+  --el-table-current-row-bg-color: var(--surface-hover);
+  --el-table-border-color: var(--border);
+  --el-table-text-color: var(--text-regular);
+  --el-table-bg-color: var(--surface-card);
+  --el-table-tr-bg-color: var(--surface-card);
+  --el-fill-color-lighter: var(--surface-stripe);
+}
+
+:is(.ds-table, .el-table) th.el-table__cell {
+  height: var(--row-h-head);
+  padding: 0;
+  background: var(--surface-head);
+  color: var(--text-regular);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  text-align: left;
+  vertical-align: middle;
+}
+
+:is(.ds-table, .el-table) th.el-table__cell > .cell {
+  padding: 0 var(--cell-pad-x);
+  line-height: var(--lh-base);
+}
+
+:is(.ds-table, .el-table) td.el-table__cell {
+  height: var(--row-h);
+  padding: 0;
+  font-size: var(--fs-body);
+  vertical-align: middle;
+}
+
+:is(.ds-table, .el-table) td.el-table__cell > .cell {
+  padding: var(--cell-pad-y) var(--cell-pad-x);
+  line-height: var(--lh-base);
+  color: var(--text-regular);
+}
+
+/* 数值列：右对齐 + 等宽数字（表头仍左对齐，见上方 th 规则）。 */
+:is(.ds-table, .el-table) th.is-num > .cell,
+:is(.ds-table, .el-table) td.is-num > .cell { font-variant-numeric: tabular-nums; text-align: right; }
+
+/* 排序图标：颜色跟随表头，激活列取 primary（排序列白名单见守卫）。 */
+:is(.ds-table, .el-table) th.el-table__cell .caret-wrapper { width: 12px; height: 16px; }
+:is(.ds-table, .el-table) th.el-table__cell .sort-caret.ascending { border-bottom-color: var(--text-muted); }
+:is(.ds-table, .el-table) th.el-table__cell .sort-caret.descending { border-top-color: var(--text-muted); }
+:is(.ds-table, .el-table) th.el-table__cell.ascending .sort-caret.ascending { border-bottom-color: var(--primary); }
+:is(.ds-table, .el-table) th.el-table__cell.descending .sort-caret.descending { border-top-color: var(--primary); }
+
+/* 分页唯一容器：右对齐、上距 16（TablePager.vue 是唯一实现）。 */
+.ds-table__pager { display: flex; justify-content: flex-end; margin-top: var(--sp-16); }
+
+/* 加载态统一：EP 遮罩底色全站一致，页面不再自写 loading 底色。 */
+.el-loading-mask { background-color: rgb(255 255 255 / 85%); }
+
+/* tooltip 宽度单源：默认 360（--tooltip-max-w）；错误详情 420 由调用点
+ * popper-style 覆写并在守卫白名单登记。延迟 200ms 由调用点 show-after 统一。 */
+body > .el-popper[role='tooltip'] { max-width: var(--tooltip-max-w); }
 
 /* 全局错误提示横幅统一模式（2026-09-25 用户裁定）：各页错误 alert 同垂直留白
    （12px）同行高（1.5），消除「有的高有的低」；布局 AppLayout config-drift-banner
@@ -533,13 +611,13 @@ body {
    浅灰底、12px 600 主文字、无图标；语义同 SecurityPolicies .stage-projection-bar */
 .info-note-bar { margin: 8px 0 12px; padding: 8px 12px; background: #f8fafc; border: 1px dashed #e5e7eb; font-size: 12px; line-height: 1.55; }
 .info-note-bar:has(.info-note-dismiss) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.info-note-bar .info-note-dismiss { flex: none; border: 1px solid #d0d7e2; background: #fff; color: #2563eb; font-size: 12px; cursor: pointer; padding: 2px 10px; }
+.info-note-bar .info-note-dismiss { flex: none; border: 1px solid #d0d7e2; background: #fff; color: #2563eb; font-size: 12px; cursor: pointer; padding: 2px 12px; }
 .info-note-bar .info-note-dismiss:hover { border-color: #2563eb; background: #eef4ff; }
 .info-note-bar:first-child { margin-top: 0; }
 .info-note-desc { font-weight: 600; color: #374151; line-height: 1.55; }
 /* 自动封禁状态卡分区黄条：跨组件共享（SecurityEvents 多处分区 + RecidivismTable
    共享组件）——原写在事件页 scoped 块，子组件内部类名不带父 scopeId 故不生效。 */
-.autoban-warn-bar { margin-top: 10px; }
+.autoban-warn-bar { margin-top: 12px; }
 .info-note-sub { display: block; font-weight: 400; color: #6b7280; line-height: 1.55; }
 /* 连续 info-note-bar 相邻节奏（2026-10-03 用户裁定）：默认 12px，连续 bar
    间收紧到 8px（对齐 SecurityPolicies .stage-projection-bar 相邻节奏）。
@@ -689,7 +767,26 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 ) { border-radius: 0; }
 
 #app .threat-screen :is(.chip, .act, .empty-state) { border-radius: 0; }
-#app *:focus-visible { border-radius: 0; }
+/* 焦点环全站单源（DESIGN_SPEC §27 / DS-ST-2）：键盘焦点只此一条
+ * （outline 取 --focus-ring = 2px solid --primary，偏移 2px）。
+ * 选择器不带 #app 前缀：弹框/抽屉 teleport 到 body，前缀会漏掉它们。
+ * 组件内禁止再写 :focus-visible 的 outline/box-shadow——白名单只有暗色大屏
+ * （ThreatScreen 画布）、代码编辑器（CodeEditor 内部滚动区裁切）
+ * 与表格 cell-tip 内嵌层。守卫：tests/dsSpaceFocus.spec.ts。 */
+:focus-visible {
+  border-radius: 0;
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* EP 表单控件的焦点由 wrapper 的内边框 + 外环承担（DS-ST 取值表「表单控件额外
+ * 1px primary 内边框」）：内部 input 不再叠 outline，避免双环。这是 DS-ST-8
+ * 「outline:none 只允许有替代焦点环」的登记例外。 */
+.el-input__inner:focus-visible,
+.el-textarea__inner:focus-visible,
+.el-select__input:focus-visible {
+  outline: none;
+}
 
 .el-dialog__title,
 .el-message-box__title,
@@ -832,7 +929,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 .el-message-box { padding: 0; }
 .el-message-box__header { padding: 20px 20px 12px; }
 .el-message-box__container { padding: 0 20px; }
-.el-message-box__btns { padding: 18px 20px 20px; }
+.el-message-box__btns { padding: 16px 20px 20px; }
 /* 保存/删除确认的后果清单（DESIGN_SPEC §20 单源）——组件内禁止另写列表样式 */
 .confirm-scope-lead {
   margin: 12px 0 0;
@@ -891,10 +988,7 @@ html[data-locale='en'] .el-table .cell .el-button.is-link { white-space: normal;
 html[data-locale='en'] .el-form-item__label { word-break: keep-all; overflow-wrap: break-word; }
 /* en 与 zh 同构:label 两行整词换行规整化(行距 1.4,不裁剪不断词) */
 html[data-locale='en'] .el-form-item__label { white-space: normal; line-height: 1.4; }
-/* en tip:行内样式为默认(放得下单行紧贴控件);长文案自然折行对齐
-   (旧 tip-nowrap 类已退役为组件内 tip-wrap,全 locale 生效,此处不再重复) */
-html[data-locale='en'] .form-tip-inline { white-space: normal; line-height: 1.5; }
-html[data-locale='en'] .form-tip-inline { margin: 4px 0 4px 8px; }
+/* en 说明文字折行由 FormNote 的全局形态承担（.form-hint-inline 已 white-space: normal）。 */
 
 /* descriptions 预览表 label 列不换行(整词单行,列宽自动让位) */
 .el-descriptions__label { white-space: nowrap; }
@@ -915,6 +1009,5 @@ html[data-locale='en'] .form-tip-inline { margin: 4px 0 4px 8px; }
   word-break: keep-all;
   overflow-wrap: break-word;
 }
-/* en 表格列头字号收紧(英文列头较中文长,缩字号减少断行/省略) */
-html[data-locale='en'] .el-table th.el-table__cell .cell { font-size: 12px; }
+/* 英文列头不缩字号（DS-TB-13）：列头字号全语言 13，宽度靠列宽/整词换行解决。 */
 

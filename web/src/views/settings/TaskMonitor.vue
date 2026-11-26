@@ -6,7 +6,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('app.settings.taskMonitor.loadFailPrefix') }}{{ pollingError.errorMessage.value }}</span>
-          <el-button link type="danger" :loading="refreshing" @click="retryPolling">{{ t('app.settings.taskMonitor.retryNowBtn') }}</el-button>
+          <el-button size="default" link type="danger" :loading="refreshing" @click="retryPolling">{{ t('app.settings.taskMonitor.retryNowBtn') }}</el-button>
         </div>
       </template>
       <div class="polling-error-meta">{{ pollingErrorDescription }}</div>
@@ -47,7 +47,7 @@
           <template #actions>
             <!-- 口径显性化：本图是「列表全部任务行」的分布，与只数引擎族的 KPI
                      不同源（cert-job 动态行最多 100 条会主导占比）。 -->
-                <span class="form-tip-inline">{{ t('app.settings.taskMonitor.chart.distHint') }}</span>
+                <FormNote :text="t('app.settings.taskMonitor.chart.distHint')" />
           </template>
           <v-chart v-if="loaded" :option="statusPieOption" autoresize class="tm-chart" />
           <div v-else class="tm-chart tm-skeleton"></div>
@@ -57,14 +57,14 @@
         <SectionCard :title="t('app.settings.taskMonitor.chart.runs24hTitle')">
           <template #icon><el-icon><DataLine /></el-icon></template>
           <template #actions>
-            <el-button :icon="Refresh" circle size="small" :loading="refreshing" @click="() => refreshNow()" :title="t('app.settings.taskMonitor.chart.refreshBtn')" />
+            <IconButton :icon="Refresh" :label="t('app.settings.taskMonitor.chart.refreshBtn')" :loading="refreshing" @click="refreshNow" />
           </template>
           <!-- 数据就位后再挂载（vue-echarts 8 增量规划对「空 option 挂载→数据后到达」
                的 series/legend 合并不稳——实证轴渲染而序列/图例缺失；挂载即完整
                option 与独立 echarts 实证一致） -->
           <div v-if="seriesStale && series24h.length" class="chart-stale-hint">{{ t('app.settings.taskMonitor.chart.staleHint') }}</div>
           <v-chart v-if="loaded && series24h.length" :option="statsBarOption" :update-options="{ notMerge: true }" autoresize class="tm-chart" />
-          <el-empty v-else-if="loaded && !series24h.length" :description="t('app.settings.taskMonitor.chart.emptyRange')" :image-size="60" />
+          <EmptyState v-else-if="loaded && !series24h.length" :description="t('app.settings.taskMonitor.chart.emptyRange')" :image-size="60" />
           <div v-else class="tm-chart tm-skeleton"></div>
         </SectionCard>
       </el-col>
@@ -126,10 +126,10 @@
               </el-radio-group>
             </div>
       </template>
-      <el-table :data="pagedTasks" v-loading="!loaded" size="default" row-key="id" class="tm-nowrap-table">
+      <el-table :data="pagedTasks" v-loading="!loaded" size="default" row-key="id" class="ds-table tm-nowrap-table">
         <el-table-column :label="t('app.settings.taskMonitor.col.task')" min-width="128" show-overflow-tooltip>
           <template #default="{ row }">
-            <el-tooltip :disabled="!row.description" placement="top" :offset="8" :show-after="150" :show-arrow="false" popper-class="tm-name-tip">
+            <el-tooltip :disabled="!row.description" placement="top" :offset="8" :show-after="200" :show-arrow="false" popper-class="tm-name-tip">
               <template #content>
                 <div class="tm-tip-title">{{ taskDisplayName(row as TaskInfo) }}</div>
                 <div v-if="row.cadence" class="tm-tip-cadence">{{ t('app.settings.taskMonitor.cadencePrefix') }}{{ cadenceText(row.cadence) }}</div>
@@ -168,13 +168,13 @@
                  唤醒——开关上加 tooltip 说明自动唤醒语义（页内既有 tooltip 范式） -->
             <!-- 角色不适用（从节点上的 master-only 族）：调度开关在本节点
                  不可用——显性标注原因，避免把「永不投递」误读为开关故障 -->
-            <el-tooltip v-if="roleScopeOf(row as TaskInfo) !== 'any'" :content="roleScopeTip(row as TaskInfo)" placement="top" :offset="8" :show-after="150" :show-arrow="false">
+            <el-tooltip v-if="roleScopeOf(row as TaskInfo) !== 'any'" :content="roleScopeTip(row as TaskInfo)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <el-tag size="small" type="info" effect="plain">{{ roleScopeTag(row as TaskInfo) }}</el-tag>
             </el-tooltip>
-            <el-tooltip v-else-if="row.id === 'cert-waiting-ca'" :content="scheduleStoppedTip(row as TaskInfo) || t('app.settings.taskMonitor.schedule.certWakeHint')" placement="top" :offset="8" :show-after="150" :show-arrow="false">
+            <el-tooltip v-else-if="row.id === 'cert-waiting-ca'" :content="scheduleStoppedTip(row as TaskInfo) || t('app.settings.taskMonitor.schedule.certWakeHint')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <el-switch :model-value="!!row.loop_on" :disabled="!canOperate" @change="(v: string | number | boolean) => onToggle(row as TaskInfo, !!v)" />
             </el-tooltip>
-            <el-tooltip v-else-if="row.kind !== 'oneshot'" :content="scheduleStoppedTip(row as TaskInfo) || (isBusinessDrivenTask(row as TaskInfo) ? t('app.settings.taskMonitor.schedule.businessDriven') : t('app.settings.taskMonitor.schedule.toggle'))" placement="top" :offset="8" :show-after="150" :show-arrow="false">
+            <el-tooltip v-else-if="row.kind !== 'oneshot'" :content="scheduleStoppedTip(row as TaskInfo) || (isBusinessDrivenTask(row as TaskInfo) ? t('app.settings.taskMonitor.schedule.businessDriven') : t('app.settings.taskMonitor.schedule.toggle'))" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <!-- 引擎自行停调（连续失败未推进排程槽）与用户主动停止必须可区分：
                    「已停调」红标对两类任务都显示，否则非业务驱动任务的关态开关会被
                    读成用户自己的操作。业务驱动任务的开关在本页只读（恢复入口在业务
@@ -186,14 +186,14 @@
             </el-tooltip>
             <!-- 触发类（含 cert-job 动态行）：统一显示禁用开关保持页面一致性——
                  仅手动/代码触发执行（2026-10-01 用户裁定；cert-job 特例已消除） -->
-            <el-tooltip v-else :content="t('app.settings.taskMonitor.schedule.oneshotTip')" placement="top" :offset="8" :show-after="150" :show-arrow="false">
+            <el-tooltip v-else :content="t('app.settings.taskMonitor.schedule.oneshotTip')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <el-switch :model-value="false" disabled />
             </el-tooltip>
           </template>
         </el-table-column>
         <el-table-column :label="t('app.settings.taskMonitor.col.execTime')" width="180">
           <template #default="{ row }">
-            <el-tooltip :disabled="!row.last_run" placement="top" :offset="8" :show-after="150" :show-arrow="false">
+            <el-tooltip :disabled="!row.last_run" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <template #content>
                 <div class="tm-tip-title">{{ t('app.settings.taskMonitor.detail.lastRun') }}</div>
                 <div>{{ fmtTime(row.last_run?.started_at) || '—' }}<template v-if="row.last_run?.duration_ms > 0">{{ t('app.settings.taskMonitor.durationNote', { time: fmtDuration(row.last_run.duration_ms) }) }}</template></div>
@@ -216,7 +216,7 @@
         </el-table-column>
         <el-table-column width="140">
           <template #header>
-            <el-tooltip :content="t('app.settings.taskMonitor.col.successFailTip')" placement="top" :show-arrow="false">
+            <el-tooltip :show-after="200" :content="t('app.settings.taskMonitor.col.successFailTip')" placement="top" :show-arrow="false">
               <span>{{ t('app.settings.taskMonitor.col.successFail') }}</span>
             </el-tooltip>
           </template>
@@ -227,7 +227,7 @@
         <el-table-column :label="t('app.settings.taskMonitor.col.actions')" width="250" fixed="right" class-name="tm-op-cell">
           <template #default="{ row }">
               <div class="row-actions">
-            <el-tooltip v-if="row.triggerable" :disabled="!runCooldownReason(row as TaskInfo)" :content="runCooldownReason(row as TaskInfo)">
+            <el-tooltip :show-after="200" v-if="row.triggerable" :disabled="!runCooldownReason(row as TaskInfo)" :content="runCooldownReason(row as TaskInfo)">
               <span class="tm-op-trigger">
                 <el-button
                   link type="primary" size="small"
@@ -254,13 +254,11 @@
             </template>
         </el-table-column>
       </el-table>
-      <div class="tm-pagination">
-        <el-pagination
+      <div>
+        <TablePager
           v-model:current-page="page"
           :page-size="pageSize"
-          :page-sizes="[10, 20, 50]"
           :total="filteredTasks.length"
-          layout="total, sizes, prev, pager, next"
           @size-change="(s: number) => { pageSize = s; page = 1 }"
         />
       </div>
@@ -287,7 +285,7 @@
             <el-tag size="small" :type="roleScopeOf(detailTask) === 'any' ? 'success' : 'info'" effect="plain">{{ roleScopeLabel(detailTask) }}</el-tag>
           </el-descriptions-item>
           <el-descriptions-item :label="t('app.settings.taskMonitor.detail.scheduleSwitch')">
-            <el-tooltip :content="t('app.settings.taskMonitor.detail.scheduleSwitchTip')" placement="top" :offset="8" :show-after="150" :show-arrow="false">
+            <el-tooltip :content="t('app.settings.taskMonitor.detail.scheduleSwitchTip')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <el-tag v-if="roleScopeOf(detailTask) !== 'any'" size="small" type="info" effect="plain">{{ roleScopeEffect(detailTask) }}</el-tag>
               <el-tag v-else-if="detailTask.kind !== 'oneshot'" size="small" :type="detailTask.loop_on ? 'success' : 'warning'" effect="plain">{{ detailTask.loop_on ? t('app.settings.taskMonitor.schedule.on') : t('app.settings.taskMonitor.schedule.off') }}</el-tag>
               <el-tag v-else size="small" type="info" effect="plain">{{ t('app.settings.taskMonitor.schedule.notSchedulable') }}</el-tag>
@@ -315,7 +313,7 @@
         <section v-if="history.length" class="tm-history-section">
           <DialogSectionHeader :title="historyTitle" />
           <div class="dialog-panel dialog-panel--flush">
-            <el-table :data="history" size="small" max-height="240" class="tm-nowrap-table">
+            <el-table :data="history" size="small" max-height="240" class="ds-table tm-nowrap-table">
               <el-table-column prop="started_at" :label="t('app.settings.taskMonitor.col.start')" width="152">
                 <template #default="{ row }">{{ fmtTime(row.started_at) }}</template>
               </el-table-column>
@@ -356,7 +354,7 @@
              本身不再混入中文提示行（英文界面/机器消费方不再见到中文母本）。 -->
         <div v-if="logsTruncated" class="tm-log-truncated">{{ t('common.app.views.logStorage.truncatedNotice') }}</div>
         <pre v-if="logsText" class="tm-log-content">{{ logsText }}</pre>
-        <el-empty v-else :description="t('app.settings.taskMonitor.log.empty')" :image-size="60" />
+        <EmptyState v-else :description="t('app.settings.taskMonitor.log.empty')" :image-size="60" />
       </div>
       <template #footer>
         <div style="display: flex; align-items: center;">
@@ -369,7 +367,7 @@
             <el-switch v-model="logAutoRefresh" size="small" />
           </span>
           <span v-if="logAutoRefresh" class="tm-log-refresh-hint">{{ t('app.settings.taskMonitor.log.autoRefresh5s') }}</span>
-          <el-button style="margin-left: auto" @click="logsVisible = false">{{ t('app.settings.taskMonitor.actions.close') }}</el-button>
+          <el-button size="default" style="margin-left: auto" @click="logsVisible = false">{{ t('app.settings.taskMonitor.actions.close') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -377,6 +375,10 @@
 </template>
 
 <script setup lang="ts">
+import FormNote from '@/components/common/FormNote.vue'
+import IconButton from '@/components/common/IconButton.vue'
+import TablePager from '@/components/common/TablePager.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import '@/utils/echarts' // 统一注册（含 LineChart——直刷本页不再依赖先到 Dashboard）
@@ -1140,14 +1142,14 @@ const fmtDuration = (ms?: number) => {
 
 <style scoped>
 .tm-category-filter { width: 150px; }
-.tm-filter-group { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.tm-filter-group { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 /* 卡片/横幅标题图标 16px——不得写裸 .title-icon（会压小全局 20px 页头图标，
    与 page-desc 缩进错位，同类事故见 SecurityOverview）；限定到本页容器内。 */
 
 /* KPI 四卡 */
 .tm-kpis { margin-bottom: 0; }
 .tm-kpi { text-align: center; }
-.tm-kpi :deep(.el-card__body) { padding: 18px 12px; }
+.tm-kpi :deep(.el-card__body) { padding: 16px 12px; }
 .tm-kpi-num { font-size: 30px; font-weight: 800; color: #111827; line-height: 1.1; }
 .tm-kpi-run { color: #3b82f6; }
 .tm-kpi-bad { color: #f87171; }
@@ -1162,7 +1164,7 @@ const fmtDuration = (ms?: number) => {
 .tm-cq-chip b { font-weight: 700; color: #111827; margin-left: 2px; }
 .tm-c-run { color: #4f8cff !important; } .tm-c-wait { color: #38e1ff !important; }
 .tm-cq-banner-live { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
-.tm-cq-domain-chip { font-size: 12px; color: #374151; background: #f3f4f6; border-radius: 0; padding: 3px 10px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.tm-cq-domain-chip { font-size: 12px; color: #374151; background: #f3f4f6; border-radius: 0; padding: 4px 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 .tm-cq-dot { width: 6px; height: 6px; border-radius: 50%; background: #4f8cff; }
 .tm-cq-dot--queued, .tm-cq-dot--pending { background: #fbbf24; }
 .tm-cq-dot--waiting_ca { background: #38e1ff; }
@@ -1202,7 +1204,6 @@ const fmtDuration = (ms?: number) => {
 .tm-dim { color: var(--el-text-color-placeholder); }
 .tm-ok { color: #34d399; font-weight: 600; }
 .tm-bad { color: #f87171; font-weight: 600; }
-.tm-pagination { display: flex; justify-content: flex-end; margin-top: 12px; }
 /* 调度列：停调红标与恢复开关同一行（标签只在引擎停调时出现，开关由业务驱动
    与否决定——业务驱动行的恢复入口在业务页，本页只读） */
 .tm-schedule-cell { display: inline-flex; align-items: center; gap: 6px; }
@@ -1223,7 +1224,7 @@ const fmtDuration = (ms?: number) => {
 .tm-detail-msg { font-size: 12.5px; color: var(--el-text-color-secondary); }
 
 /* 日志 */
-.tm-log-stats { display: flex; align-items: center; margin-bottom: 10px; }
+.tm-log-stats { display: flex; align-items: center; margin-bottom: 12px; }
 .tm-log-auto-refresh { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #6b7280; margin-right: 12px; }
 .tm-log-refresh-hint { font-size: 12px; color: #9aa0b5; }
 .tm-log-truncated { color: #fbbf24; font-size: 12px; line-height: 1.6; margin-bottom: 6px; }

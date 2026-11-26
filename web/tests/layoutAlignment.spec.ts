@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { code, cssDeclarations, section } from './_helpers.ts'
 
-test('定时更新卡片：两输入框严格同高 32px（原生容器锚定 + 特异性 ≥ 全局输入壳规则）', () => {
+test('定时更新卡片：两输入框严格同高 28px（原生容器锚定 + 特异性 ≥ 全局输入壳规则）', () => {
   const editor = code('src/components/RuleLibScheduleEditor.vue')
   const controls = cssDeclarations(editor, '.schedule-editor__controls')
   assert.equal(controls.get('align-items'), 'center', '控件行垂直居中')
@@ -19,9 +19,9 @@ test('定时更新卡片：两输入框严格同高 32px（原生容器锚定 + 
   //   .el-input.el-input:not(--large) .el-input__wrapper=28px 且特异性 (0,4,0)，
   //   覆写必须 (0,4,0)+（.schedule-editor 前缀）且后源注入。
   const selWrap = cssDeclarations(editor, '.schedule-editor .schedule-editor__controls :deep(.el-select__wrapper)')
-  assert.equal(selWrap.get('height'), '32px', '多选壳钉 32px（与时间框自然同高）')
+  assert.equal(selWrap.get('height'), '28px', '多选壳钉 28px（DS-IN-1 控件高度，与时间框同高）')
   const inputWrap = cssDeclarations(editor, '.schedule-editor .schedule-editor__controls :deep(.el-input__wrapper)')
-  assert.equal(inputWrap.get('height'), '32px', '时间输入壳覆写回 32px（全局 28px 顶对齐分叉根因）')
+  assert.equal(inputWrap.get('height'), '28px', '时间输入壳与全局输入壳同高 28px（DS-IN-1）')
   assert.ok(!/schedule-editor__time[^{]*:deep/.test(editor), ':deep 不得锚在组件根 class（无 data-v，恒不匹配）')
 })
 
@@ -41,7 +41,7 @@ test('自定义规则条件行：删除按钮高度=输入框高度（24px small
   const page = code('src/views/security/SecurityRules.vue')
   const button = cssDeclarations(page, '.rule-condition-row .el-button--danger')
   assert.equal(button.get('align-self'), 'flex-start', '按钮与第一行输入框顶端对齐')
-  assert.equal(button.get('height'), '24px', 'link 按钮默认 height:auto（22px）与 small 输入框 24px 错位')
+  assert.equal(button.get('height'), 'var(--btn-h-sm)', 'link 按钮默认 height:auto（22px）与 small 输入框 24px 错位（走 --btn-h-sm 令牌）')
   assert.equal(button.get('padding'), '0 2px')
   // 条件行输入控件确为 small（24px）档位
   const row = section(page, 'class="rule-condition-row"', 'class="add-condition-row"')

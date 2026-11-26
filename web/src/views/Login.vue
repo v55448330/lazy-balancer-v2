@@ -80,7 +80,7 @@
         <template v-else>
           <div v-if="oidcStatusError" class="oidc-status-error">
             <el-alert :title="oidcStatusError" type="error" show-icon :closable="false" class="login-error" />
-            <el-button text type="primary" :loading="oidcStatusLoading" @click="loadOidcStatus">{{ t('common.app.login.retry') }}</el-button>
+            <el-button size="default" link type="primary" :loading="oidcStatusLoading" @click="loadOidcStatus">{{ t('common.app.login.retry') }}</el-button>
           </div>
           <!-- v2.3.0 OIDC:品牌主按钮;本地账号次级入口,可双向切换 -->
           <div v-if="oidcEnabled && !showLocalForm" class="oidc-login">
@@ -89,7 +89,7 @@
               <span class="oidc-sso-sub">{{ t('common.app.login.ssoSubtitle') }}</span>
             </button>
             <div class="login-alt-divider"><span>{{ t('common.app.login.or') }}</span></div>
-            <el-button text size="default" class="local-toggle" :icon="User" @click="showLocalForm = true">{{ t('common.app.login.useLocalAccount') }}</el-button>
+            <el-button link size="default" class="local-toggle" :icon="User" @click="showLocalForm = true">{{ t('common.app.login.useLocalAccount') }}</el-button>
           </div>
           <template v-else>
           <el-form v-show="!oidcEnabled || showLocalForm" ref="formRef" :model="form" :rules="rules" @submit.prevent="handleLogin" class="login-form">
@@ -134,7 +134,7 @@
           </el-form-item>
           </el-form>
             <div v-if="oidcEnabled" class="back-to-oidc">
-              <el-button text size="small" @click="showLocalForm = false">
+              <el-button link size="small" @click="showLocalForm = false">
                 <el-icon><ArrowLeft /></el-icon>
                 {{ t('common.app.login.backToSso', { name: oidcDisplayName }) }}
               </el-button>
@@ -485,7 +485,7 @@ onMounted(async () => {
   background: linear-gradient(135deg, #f0f4f8 0%, #e2e8f0 100%);
   position: relative;
   /* 上下对称留出右上角语言切换所在的一行：卡片仍在页面居中，矮视口下入口不压卡片 */
-  padding: 56px 20px;
+  padding: 32px 20px;
 }
 
 /* 页面右上角的语言切换（与主界面顶栏共用 LanguageSwitcher） */
@@ -504,7 +504,7 @@ onMounted(async () => {
 
 .login-header {
   text-align: center;
-  margin-bottom: 28px;
+  margin-bottom: 24px;
 }
 
 /* 直角标识：外层半径会把 SVG 方块的四角裁圆，必须与 AppLogo 的 rx=0 同口径。 */
@@ -556,7 +556,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 14px 18px;
+  padding: 16px 16px;
   border: none;
   border-radius: 0;
   cursor: pointer;
@@ -582,7 +582,7 @@ onMounted(async () => {
   content: ''; flex: 1; height: 1px; background: #e5e7eb;
 }
 .local-toggle { margin-top: 6px; color: #4b5563; font-weight: 500; }
-.back-to-oidc { margin-top: 14px; text-align: center; }
+.back-to-oidc { margin-top: 16px; text-align: center; }
 
 .login-footer {
   text-align: center;

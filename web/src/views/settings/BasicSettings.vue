@@ -4,7 +4,7 @@
       <template #icon><el-icon><Setting /></el-icon></template>
         <el-form :model="settings" label-width="144px" class="settings-form page-form" :disabled="formFrozen">
           <el-form-item :label="t('app.settings.basic.log.appLogLevel')">
-            <el-select v-model="settings.log_level" :disabled="formFrozen" style="width: 140px">
+            <el-select v-model="settings.log_level" :disabled="formFrozen" style="width: 160px">
               <el-option label="Debug" value="debug" />
               <el-option label="Info" value="info" />
               <el-option label="Warning" value="warn" />
@@ -13,33 +13,33 @@
             <FormNote :text="t('app.settings.basic.log.appLogLevelHint')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.taskLogSize')">
-            <el-input-number v-model="settings.task_log_size_mb" :disabled="formFrozen" :min="1" :max="1024" controls-position="right" style="width: 120px;" />
+            <el-input-number v-model="settings.task_log_size_mb" :disabled="formFrozen" :min="1" :max="1024" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.taskLogSizeHint')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.runLogSize')">
-            <el-input-number v-model="settings.runtime_log_size_mb" :disabled="formFrozen" :min="1" :max="1024" controls-position="right" style="width: 120px;" />
+            <el-input-number v-model="settings.runtime_log_size_mb" :disabled="formFrozen" :min="1" :max="1024" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.runLogSizeHint')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.auditRetention')">
-            <el-input-number v-model="settings.audit_retention_months" :disabled="formFrozen" :min="1" :max="12" controls-position="right" style="width: 120px;" />
+            <el-input-number v-model="settings.audit_retention_months" :disabled="formFrozen" :min="1" :max="12" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.auditRetentionHint')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.secEventRetention')">
-            <el-input-number v-model="seRetentionDays" :disabled="formFrozen" :min="1" :max="3650" :step="30" controls-position="right" style="width: 120px;" />
+            <el-input-number v-model="seRetentionDays" :disabled="formFrozen" :min="1" :max="3650" :step="30" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.daysUnit')" />
           </el-form-item>
           <el-form-item>
-            <el-input-number v-model="seRowCap" :disabled="formFrozen" :min="1" :max="100000000" :step="100000" controls-position="right" style="width: 170px;" />
+            <el-input-number v-model="seRowCap" :disabled="formFrozen" :min="1" :max="100000000" :step="100000" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.rowCap')" />
             <FormNote block><p>{{ t('app.settings.basic.log.secEventCleanupHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.notifyRetention')">
-            <el-input-number v-model="settings.notification_delivery_retention_days" :disabled="formFrozen" :min="1" :max="3650" :step="30" controls-position="right" style="width: 120px;" />
+            <el-input-number v-model="settings.notification_delivery_retention_days" :disabled="formFrozen" :min="1" :max="3650" :step="30" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.daysUnit')" />
             <FormNote block><p>{{ t('app.settings.basic.log.notifyRetentionHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.loginExpiry')">
-            <el-input-number v-model="settings.jwt_expire_minutes" :disabled="formFrozen" :min="1" :max="1440" controls-position="right" style="width: 120px;" />
+            <el-input-number v-model="settings.jwt_expire_minutes" :disabled="formFrozen" :min="1" :max="1440" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.loginExpiryHint')" />
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.tz.label')">
@@ -49,7 +49,7 @@
             <FormNote block><p>{{ t('app.settings.basic.tz.hint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.map.siteLocation')">
-            <el-select v-model="siteLocationKey" :disabled="formFrozen" filterable clearable :placeholder="t('app.settings.basic.map.siteLocationPlaceholder')" style="width: 260px" @change="applySiteLocation">
+            <el-select v-model="siteLocationKey" :disabled="formFrozen" filterable clearable :placeholder="t('app.settings.basic.map.siteLocationPlaceholder')" style="width: 320px" @change="applySiteLocation">
               <el-option-group :label="t('app.settings.basic.map.chinaProvincesGroup')">
                 <el-option v-for="item in CHINA_SITE_CHOICES" :key="item.key" :label="siteChoiceLabel(item)" :value="item.key" />
               </el-option-group>
@@ -141,7 +141,7 @@
             <FormNote :text="t('app.settings.basic.appLog.viewHint')" />
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" :loading="saving" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">
+            <el-button size="default" type="primary" :loading="saving" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">
               <el-icon><Check /></el-icon>
               <span class="btn-text">{{ t('app.settings.basic.actions.save') }}</span>
             </el-button>
@@ -171,13 +171,13 @@
         <div class="info-item">
           <span class="info-label">{{ t('app.settings.basic.system.backup') }}</span>
           <div class="backup-actions">
-            <el-tooltip :disabled="!backupDisabled" :content="t('app.settings.basic.system.backupDisabledTip')">
+            <el-tooltip :show-after="200" :disabled="!backupDisabled" :content="t('app.settings.basic.system.backupDisabledTip')">
               <div><el-button size="small" :icon="Download" :disabled="backupDisabled" :loading="exporting" @click="openExportDialog">{{ t('app.settings.basic.system.export') }}</el-button></div>
             </el-tooltip>
-            <el-tooltip :disabled="!backupDisabled" :content="t('app.settings.basic.system.backupDisabledTip')">
+            <el-tooltip :show-after="200" :disabled="!backupDisabled" :content="t('app.settings.basic.system.backupDisabledTip')">
               <div><el-button size="small" :icon="Upload" :disabled="backupDisabled" @click="triggerImport()">{{ t('app.settings.basic.system.import') }}</el-button></div>
             </el-tooltip>
-            <el-tooltip :disabled="!backupDisabled" :content="t('app.settings.basic.system.backupDisabledTip')">
+            <el-tooltip :show-after="200" :disabled="!backupDisabled" :content="t('app.settings.basic.system.backupDisabledTip')">
               <div><el-button size="small" :icon="Timer" :disabled="backupDisabled" @click="openAutoBackupDialog">{{ t('app.settings.basic.autoBackup.title') }}</el-button></div>
             </el-tooltip>
           </div>
@@ -247,8 +247,8 @@
         <div v-if="adminTlsForm.mode === 'selfsigned'" class="info-note-bar"><span class="info-note-desc">{{ t('app.settings.basic.tls.selfsignedNote') }}</span></div>
       </el-form>
       <template #footer>
-        <el-button @click="adminTlsDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
-        <el-button type="primary" :disabled="adminTlsConfirmBlocked" @click="confirmAdminTls">{{ t('app.settings.basic.actions.confirm') }}</el-button>
+        <el-button size="default" @click="adminTlsDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
+        <el-button size="default" type="primary" :disabled="adminTlsConfirmBlocked" @click="confirmAdminTls">{{ t('app.settings.basic.actions.confirm') }}</el-button>
       </template>
     </el-dialog>
     <!-- 检查更新弹框：稳定版/测试版分 tab 展示（无更新内容的 tab 随条目隐藏），
@@ -286,7 +286,7 @@
       <template #footer>
         <div class="release-footer">
           <el-link type="primary" href="https://www.lazybalancer.org/docs.html#changelog" target="_blank" rel="noopener">{{ t('app.settings.basic.update.changelogLink') }}</el-link>
-          <el-button @click="updateDialogVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
+          <el-button size="default" @click="updateDialogVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -308,7 +308,7 @@
       <template #footer>
         <div style="display: flex; align-items: center;">
           <LogStorageBar log-key="runtime" style="margin-right: auto" />
-          <el-button @click="appLogVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
+          <el-button size="default" @click="appLogVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -318,7 +318,7 @@
         <DialogHeader :icon="Upload" :title="t('app.settings.basic.import.title')" :subtitle="t('app.settings.basic.import.subtitle')" />
       </template>
       <div class="import-picker">
-        <el-button v-if="importBackupId === null" :icon="Upload" @click="chooseImportFile">{{ t('app.settings.basic.import.chooseFile') }}</el-button>
+        <el-button size="default" v-if="importBackupId === null" :icon="Upload" @click="chooseImportFile">{{ t('app.settings.basic.import.chooseFile') }}</el-button>
         <template v-if="importFileName">
           <span class="import-filename">{{ importFileName }}</span>
           <el-tag v-if="importBackupId !== null" size="small" type="info">{{ t('app.settings.basic.import.serverBackup') }}</el-tag>
@@ -389,9 +389,9 @@
       </template>
 
       <template #footer>
-        <el-button @click="importDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
+        <el-button size="default" @click="importDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
         <!-- 未选分类、无有效校验、只读或非主节点一律置灰（函数级守卫见 confirmImport）-->
-        <el-button type="primary" :disabled="!importValidation?.valid || !importPreviewSelected || backupDisabled" :loading="importing" @click="confirmImport">{{ t('app.settings.basic.import.confirmBtn') }}</el-button>
+        <el-button size="default" type="primary" :disabled="!importValidation?.valid || !importPreviewSelected || backupDisabled" :loading="importing" @click="confirmImport">{{ t('app.settings.basic.import.confirmBtn') }}</el-button>
       </template>
     </el-dialog>
 
@@ -407,13 +407,13 @@
         >{{ sec.label }}</button>
       </div>
       <div class="backup-dialog-actions">
-        <el-button text size="small" @click="exportSections = []">{{ t('app.settings.basic.export.noneBtn') }}</el-button>
-        <el-button text size="small" @click="exportSections = BACKUP_SECTIONS.map((s) => s.key)">{{ t('app.settings.basic.export.allBtn') }}</el-button>
+        <el-button link size="small" @click="exportSections = []">{{ t('app.settings.basic.export.noneBtn') }}</el-button>
+        <el-button link size="small" @click="exportSections = BACKUP_SECTIONS.map((s) => s.key)">{{ t('app.settings.basic.export.allBtn') }}</el-button>
       </div>
       <div class="info-note-bar" style="margin-top: var(--form-note-gap)"><span class="info-note-desc">{{ t('app.settings.basic.export.packageNote') }}</span></div>
       <template #footer>
-        <el-button @click="exportDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
-        <el-button type="primary" :loading="exporting" :disabled="exportSections.length === 0" @click="exportBackup">
+        <el-button size="default" @click="exportDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="exporting" :disabled="exportSections.length === 0" @click="exportBackup">
           {{ exportSections.length ? t('app.settings.basic.export.confirmExportN', { count: exportSections.length, total: BACKUP_SECTIONS.length }) : t('app.settings.basic.export.confirmExport') }}
         </el-button>
       </template>
@@ -436,10 +436,10 @@
             <el-radio value="weekly">{{ t('app.settings.basic.autoBackup.weekly') }}</el-radio>
             <el-radio value="monthly">{{ t('app.settings.basic.autoBackup.monthly') }}</el-radio>
           </el-radio-group>
-          <el-select v-if="autoBackupForm.frequency === 'weekly'" v-model="autoBackupForm.day" size="small" style="width: 110px; margin-left: 12px">
+          <el-select v-if="autoBackupForm.frequency === 'weekly'" v-model="autoBackupForm.day" size="small" style="width: 160px; margin-left: 12px">
             <el-option v-for="(label, idx) in AUTO_BACKUP_WEEKDAYS" :key="label" :value="idx + 1" :label="label" />
           </el-select>
-          <el-select v-else-if="autoBackupForm.frequency === 'monthly'" v-model="autoBackupForm.day" size="small" style="width: 110px; margin-left: 12px">
+          <el-select v-else-if="autoBackupForm.frequency === 'monthly'" v-model="autoBackupForm.day" size="small" style="width: 160px; margin-left: 12px">
             <el-option v-for="d in 28" :key="d" :value="d" :label="t('app.settings.basic.autoBackup.dayLabel', { day: d })" />
           </el-select>
         </el-form-item>
@@ -448,7 +448,7 @@
           <FormNote :text="t('app.settings.basic.autoBackup.timeHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.basic.autoBackup.keep')">
-          <el-input-number v-model="autoBackupForm.keep" :min="1" :max="30" controls-position="right" style="width: 120px" />
+          <el-input-number v-model="autoBackupForm.keep" :min="1" :max="30" controls-position="right" style="width: 160px" />
           <FormNote :text="t('app.settings.basic.autoBackup.keepHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.basic.autoBackup.scope')" for="auto-backup-range-static">
@@ -475,7 +475,7 @@
         />
         <el-alert v-if="autoBackupTruncated" type="warning" show-icon :closable="false" class="auto-backup-truncated" :title="t('app.settings.basic.autoBackup.historyTruncated')" />
         <div class="dialog-panel dialog-panel--flush auto-backup-list">
-        <el-table v-loading="autoBackupLoading" :data="autoBackupRows" size="small" :max-height="320">
+        <el-table class="ds-table" v-loading="autoBackupLoading" :data="autoBackupRows" size="small" :max-height="360">
           <el-table-column :label="t('app.settings.basic.autoBackup.time')" width="170">
             <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
           </el-table-column>
@@ -492,7 +492,7 @@
           <!-- 内容列只显备份范围（2026-09-21 用户裁定）；各表行数明细+触发方式移入 hover -->
           <el-table-column :label="t('app.settings.basic.autoBackup.colContent')" width="230" class-name="auto-backup-scope-cell">
             <template #default="{ row }">
-              <el-tooltip :content="autoBackupDetailTip(row as AutoBackupRow)" placement="top" :show-after="150">
+              <el-tooltip :content="autoBackupDetailTip(row as AutoBackupRow)" placement="top" :show-after="200">
                 <span class="auto-backup-scope-text" :class="{ 'is-warning': row.sections_error }">{{ autoBackupScopeText(row as AutoBackupRow) }}</span>
               </el-tooltip>
             </template>
@@ -500,25 +500,27 @@
           <el-table-column :label="t('app.settings.basic.autoBackup.colSize')" width="90">
             <template #default="{ row }">{{ formatBackupSize(row.size_bytes) }}</template>
           </el-table-column>
-          <el-table-column :label="t('app.settings.basic.autoBackup.colActions')" width="205" align="center">
+          <el-table-column :label="t('app.settings.basic.autoBackup.colActions')" width="205">
             <template #default="{ row }">
+              <div class="row-actions">
               <el-button v-if="row.status === 'success'" link type="primary" size="small" :disabled="autoBackupActionBusy" @click="downloadAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.download') }}</el-button>
               <el-button v-if="row.status === 'success'" link type="warning" size="small" :loading="restoringBackupId === row.id" :disabled="autoBackupActionBusy || backupDisabled" @click="restoreAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.restore') }}</el-button>
               <el-button link type="danger" size="small" :loading="deletingBackupId === row.id" :disabled="autoBackupActionBusy || backupDisabled" @click="deleteAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.delete') }}</el-button>
+              </div>
             </template>
           </el-table-column>
-          <template #empty><el-empty :description="t('app.settings.basic.autoBackup.empty')" :image-size="70" /></template>
+          <template #empty><EmptyState :description="t('app.settings.basic.autoBackup.empty')" :image-size="70" /></template>
         </el-table>
         </div>
       </section>
       <template #footer>
         <!-- §26-3：辅助动作（立即备份）放左侧，右侧「取消 + 主操作」 -->
         <div class="auto-backup-footer">
-          <el-button plain :loading="autoBackupRunning" :disabled="!autoBackupCanRunNow" :title="t('app.settings.basic.autoBackup.runNowTip')" @click="runAutoBackupNow">
+          <el-button size="default" plain :loading="autoBackupRunning" :disabled="!autoBackupCanRunNow" :title="t('app.settings.basic.autoBackup.runNowTip')" @click="runAutoBackupNow">
             {{ t('app.settings.basic.autoBackup.runNow') }}
           </el-button>
-          <el-button @click="autoBackupVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
-          <el-button type="primary" :loading="autoBackupSaving" :disabled="!autoBackupSectionsValid || !autoBackupLoaded || autoBackupLoading" @click="saveAutoBackupSettings">
+          <el-button size="default" @click="autoBackupVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
+          <el-button size="default" type="primary" :loading="autoBackupSaving" :disabled="!autoBackupSectionsValid || !autoBackupLoaded || autoBackupLoading" @click="saveAutoBackupSettings">
             {{ t('app.settings.basic.autoBackup.saveSettings') }}
           </el-button>
         </div>
@@ -550,7 +552,7 @@
     </div>
     <!-- 只读弹框只给「关闭」（§26-3） -->
     <template #footer>
-      <el-button @click="mfaScopeVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
+      <el-button size="default" @click="mfaScopeVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
     </template>
   </el-dialog>
 
@@ -568,6 +570,7 @@
 </template>
 
 <script setup lang="ts">
+import EmptyState from '@/components/common/EmptyState.vue'
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -2195,7 +2198,7 @@ const handleSave = async () => {
   background: var(--el-fill-color-blank);
   color: var(--el-text-color-regular);
   font-size: 12.5px;
-  padding: 5px 14px;
+  padding: 4px 16px;
   cursor: pointer;
   transition: all .15s ease;
 }
@@ -2216,9 +2219,9 @@ const handleSave = async () => {
 .import-summary-chip.is-zero { opacity: .45; }
 .import-v1-hint { margin-top: 6px; display: inline-block; }
 /* 全选/全不选与告警条之间留出间距;chips 单行不换行(弹框 720px) */
-.backup-dialog-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 8px; margin-bottom: 14px; }
+.backup-dialog-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 8px; margin-bottom: 16px; }
 .backup-dialog .section-chips, .import-sections .section-chips { flex-wrap: wrap; }
-.import-sections { border: 1px solid var(--el-border-color-lighter); border-radius: 0; padding: 10px 12px; margin-bottom: 12px; }
+.import-sections { border: 1px solid var(--el-border-color-lighter); border-radius: 0; padding: 12px 12px; margin-bottom: 12px; }
 .import-sections-label { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 
 .compact-select { width: 240px; max-width: 100%; }
@@ -2246,7 +2249,7 @@ const handleSave = async () => {
 .import-validating { padding: 24px 0; text-align: center; color: var(--el-text-color-secondary); font-size: 13px; }
 .import-result { display: flex; flex-direction: column; gap: 12px; }
 .import-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--el-text-color-primary); }
-.import-warnings { margin: 0; padding-left: 18px; font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.8; }
+.import-warnings { margin: 0; padding-left: 16px; font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.8; }
 .import-conflicts { color: var(--el-color-warning-dark-2); }
 .import-alert { margin-top: 4px; }
 
@@ -2267,7 +2270,7 @@ const handleSave = async () => {
 
 /* 自动备份弹框 */
 .auto-backup-form { padding: 4px 0; }
-.auto-backup-form :deep(.el-form-item) { margin-bottom: 14px; }
+.auto-backup-form :deep(.el-form-item) { margin-bottom: 16px; }
 .auto-backup-chips { flex-wrap: wrap; }
 /* 全选/全不选与提示换行置于分类选项下方,左对齐(el-form-item__content 为
  * flex 行,flex-basis:100% 强制换行;2026-09-19 用户样式裁定) */
@@ -2290,7 +2293,7 @@ const handleSave = async () => {
  * .form-radio-row / -label / -content 死 CSS 一并删除。 */
 
 /* HTTPS 证书配置弹框：文件选择=按钮+文件名展示；证书信息使用共享详情面板。 */
-.tls-file-field { display: flex; align-items: center; gap: 10px; width: 100%; }
+.tls-file-field { display: flex; align-items: center; gap: 12px; width: 100%; }
 .tls-file-name { font-size: 12px; color: #374151; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tls-file-name.is-empty { color: #9ca3af; }
 .tls-cert-info { display: flex; flex-direction: column; gap: 2px; width: 100%; font-size: 12px; line-height: 1.8; }
@@ -2305,8 +2308,8 @@ const handleSave = async () => {
 .release-version-row { display: flex; align-items: center; gap: 8px; }
 .release-version { font-size: 20px; font-weight: 600; color: var(--el-text-color-primary); }
 .release-theme { margin: 6px 0 0; font-size: 12.5px; color: var(--el-text-color-secondary); line-height: 1.6; }
-.release-notes { margin: 10px 0 0; padding: 0; list-style: none; max-height: 300px; overflow-y: auto; }
-.release-notes li { padding: 7px 0; font-size: 12.5px; color: var(--el-text-color-regular); line-height: 1.65; border-bottom: 1px dashed var(--el-border-color-lighter, #e5e7eb); }
+.release-notes { margin: 12px 0 0; padding: 0; list-style: none; max-height: 300px; overflow-y: auto; }
+.release-notes li { padding: 8px 0; font-size: 12.5px; color: var(--el-text-color-regular); line-height: 1.65; border-bottom: 1px dashed var(--el-border-color-lighter, #e5e7eb); }
 .release-notes li:last-child { border-bottom: none; }
 .release-footer { display: flex; align-items: center; justify-content: space-between; }
 </style>

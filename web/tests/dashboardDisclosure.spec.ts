@@ -53,8 +53,8 @@ test('规则卡底部只披露截断口径，不提供跳转规则列表的入�
   assert.match(dashboard, /ruleCardOverflowHint\(rules\.value\.length, sortedRules\.value\.length\)/)
   assert.match(
     dashboard,
-    /class="rules-card-footer form-tip-line"><span>\{\{ t\('common\.app\.dashboard\.rulesOverflowHint', \{ shown: ruleCardOverflow\.shown, total: ruleCardOverflow\.total \}\) \}\}<\/span><\/div>/,
-    '「仅显示前 N 条，共 M 条」的说明保留',
+    /<FormNote v-if="ruleCardOverflow" block class="rules-card-footer"><span>\{\{ t\('common\.app\.dashboard\.rulesOverflowHint', \{ shown: ruleCardOverflow\.shown, total: ruleCardOverflow\.total \}\) \}\}<\/span><\/FormNote>/,
+    '「仅显示前 N 条，共 M 条」的说明保留（说明只经 FormNote）',
   )
   assert.doesNotMatch(dashboard, /openAllRules|viewAllRules|pageUrl/, '入口、处理函数与其 deepLink 依赖一并移除')
   for (const locale of ['zh', 'en'] as const) {

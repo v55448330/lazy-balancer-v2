@@ -4,7 +4,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('app.settings.cluster.statusLoadFailPrefix') }}{{ clusterPollingError.errorMessage.value }}</span>
-          <el-button link type="danger" :loading="clusterRetrying" @click="retryClusterPolling">{{ t('app.settings.cluster.retryNowBtn') }}</el-button>
+          <el-button size="default" link type="danger" :loading="clusterRetrying" @click="retryClusterPolling">{{ t('app.settings.cluster.retryNowBtn') }}</el-button>
         </div>
       </template>
       <div class="polling-error-meta">{{ clusterPollingErrorDescription }}</div>
@@ -95,12 +95,12 @@
       </template>
       <div class="dialog-panel token-box">
         <code>{{ registerToken?.token }}</code>
-        <el-button type="primary" @click="copyRegisterToken">
+        <el-button size="default" type="primary" @click="copyRegisterToken">
           <el-icon><CopyDocument /></el-icon>{{ t('app.settings.cluster.token.copyBtn') }}
         </el-button>
       </div>
       <FormNote :text="t('app.settings.cluster.token.validUntil') + (formatDate(registerToken?.expires_at ?? '') || '-')" class="token-expiry" />
-      <template #footer><el-button type="primary" @click="tokenDialogVisible = false">{{ t('app.settings.cluster.token.savedBtn') }}</el-button></template>
+      <template #footer><el-button size="default" type="primary" @click="tokenDialogVisible = false">{{ t('app.settings.cluster.token.savedBtn') }}</el-button></template>
     </el-dialog>
 
     <el-dialog v-model="serviceControlDialogVisible" class="service-control-dialog dlg-form" width="min(640px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!serviceControlLoading" :show-close="!serviceControlLoading">
@@ -131,7 +131,7 @@
           @keydown.space.prevent="activateOnce($event, () => selectServiceAction(item.value))"
 >
           <div class="service-control-card-icon">
-            <el-icon :size="22"><component :is="item.icon" /></el-icon>
+            <el-icon style="font-size: var(--icon-md)"><component :is="item.icon" /></el-icon>
           </div>
           <div class="service-control-card-body">
             <div class="service-control-card-title">{{ item.label }}</div>
@@ -158,8 +158,8 @@
       </transition>
 
       <template #footer>
-        <el-button :disabled="serviceControlLoading" @click="serviceControlDialogVisible = false">{{ t('app.settings.cluster.actions.cancel') }}</el-button>
-        <el-button
+        <el-button size="default" :disabled="serviceControlLoading" @click="serviceControlDialogVisible = false">{{ t('app.settings.cluster.actions.cancel') }}</el-button>
+        <el-button size="default"
           :type="serviceControlAction === 'stop_caddy' || serviceControlAction === 'restart_app' ? 'danger' : 'primary'"
           :loading="serviceControlLoading"
           :disabled="!serviceControlAction"
@@ -851,14 +851,14 @@ onUnmounted(() => {
 .service-control-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .service-control-status { flex: none; }
 
-.service-control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.service-control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
 .service-control-card {
-  display: flex; align-items: flex-start; gap: 12px; padding: 14px;
+  display: flex; align-items: flex-start; gap: 12px; padding: 16px;
   border: 1px solid var(--border-color, #dcdfe6); border-radius: 0;
   cursor: pointer; transition: all 0.2s ease; position: relative; background: var(--bg-primary, #fff);
 }
 .service-control-card:hover { border-color: var(--el-color-primary-light-5, #a0cfff); box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
-.service-control-card:focus-visible { border-color: var(--el-color-primary, #409eff); outline: none; }
+/* 焦点环走 main.css 全局单源（DS-ST-2）。 */
 .service-control-card.is-active { border-color: var(--el-color-primary, #409eff); background: var(--el-color-primary-light-9, #ecf5ff); }
 .service-control-card.is-active.is-success { border-color: var(--el-color-success, #67c23a); background: var(--el-color-success-light-9, #f0f9eb); }
 .service-control-card.is-active.is-danger { border-color: var(--el-color-danger, #f56c6c); background: var(--el-color-danger-light-9, #fef0f0); }
@@ -878,7 +878,7 @@ onUnmounted(() => {
 .is-danger .service-control-card-check { color: var(--el-color-danger, #f56c6c); }
 .is-warning .service-control-card-check { color: var(--el-color-warning, #e6a23c); }
 
-.service-control-warning { margin-top: 14px; }
+.service-control-warning { margin-top: 16px; }
 
 @media (max-width: 560px) {
   .service-control-grid { grid-template-columns: 1fr; }

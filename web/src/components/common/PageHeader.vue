@@ -68,7 +68,7 @@ defineProps<{
 
 /* 有图标时描述与标题左缘对齐（图标 20 + gap 8） */
 .ds-page-head.has-icon .ds-page-desc {
-  margin-left: 28px;
+  margin-left: 24px;
 }
 
 .ds-page-actions {

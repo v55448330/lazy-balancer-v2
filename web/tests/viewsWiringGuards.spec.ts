@@ -487,7 +487,7 @@ test('各写函数入口自带只读/在途守卫（纵深防御）', () => {
   }
   // 导入是全卡破坏性最强的动作：确认与「勾分类重校验」都要节点模式门（从节点上
   // 两条端点必然 403 master_required），入口按钮同口径，不得只判只读。
-  assert.match(basic, /<el-button type="primary" :disabled="!importValidation\?\.valid \|\| !importPreviewSelected \|\| backupDisabled" :loading="importing" @click="confirmImport">\{\{ t\('app\.settings\.basic\.import\.confirmBtn'\) \}\}<\/el-button>/, '确认导入按钮必须含节点模式门')
+  assert.match(basic, /<el-button[^>]*type="primary"[^>]*:disabled="!importValidation\?\.valid \|\| !importPreviewSelected \|\| backupDisabled"[^>]*:loading="importing"[^>]*@click="confirmImport"[^>]*>\{\{ t\('app\.settings\.basic\.import\.confirmBtn'\) \}\}<\/el-button>/, '确认导入按钮必须含节点模式门')
   assert.ok(code('src/locales/zh/settings.ts').includes('"confirmBtn": "确认导入"'), '确认导入文案原文必须在 zh 母本词条中')
   assert.match(section(basic, 'const revalidateImport = async', '\nconst '), /if \(backupDisabled\.value\) \{/, '勾分类重校验必须早退（从节点必 403）')
   const caddy = code('src/views/settings/CaddyGlobalSettings.vue')

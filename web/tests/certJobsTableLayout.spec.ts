@@ -17,7 +17,7 @@ import type { CertJobColumnId } from '../src/utils/certJobColumns.ts'
 
 const page = code('src/views/settings/CertJobs.vue')
 
-const tableBody = section(page, 'class="cert-jobs-table"', '</el-table>')
+const tableBody = section(page, 'cert-jobs-table', '</el-table>')
 
 const columnTags = (): string[] => [...tableBody.matchAll(/<el-table-column\b[^>]*>/g)].map((m) => m[0])
 

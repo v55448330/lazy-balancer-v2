@@ -16,7 +16,7 @@
 - **卡头**：`card-header`（flex space-between，flex-wrap，row-gap 8px）+ `card-title`（图标+14px/600/#111827）+ `title-icon`（16px，主色 #3b82f6；图表卡 #f59e0b，分布卡 #8b5cf6）。
 - **卡头右侧**：操作/筛选放 `card-header-actions`（flex gap 12px）。
 - **禁止**：卡片嵌套卡片（list-card 套自带卡组件）；空态用 el-empty 直接放卡内，不再包 empty-card。
-- **表格卡**：`el-card.list-card` + 卡头标题；表格 `stripe` + `:header-cell-style="{ background: '#f9fafb' }"`。
+- **表格卡**：`el-card.list-card` + 卡头标题；表格 `stripe`。（**表头视觉已由 §27 DS-TB-1 取代**：只来自 `.ds-table` 契约，禁 `header-cell-style`。）
 - **图表卡**：`chart-card`，body 定高（240-280px）+ padding 16px；容器 `.chart-container` 定高，v-chart autoresize。
 
 ## 3. 统计项（stat-item，Dashboard 单源）
@@ -34,7 +34,7 @@
 - 注册：`import '@/utils/echarts'`（全站单点副作用注册）+ `VChart from 'vue-echarts'`。
 - 构建：MUST 经 `axisChartBase / pieChartBase / lineSeries / barSeries / chartColors`；禁止手搓 div bar、禁止各持一套轴色值。
 - 视觉基线：tooltip 白底 95%/灰边 #e5e7eb/12px #374151；类目轴轴线 #e5e7eb、标签 10px #9ca3af；数值轴无轴线、分隔线 #f3f4f6；折线 smooth/2px/10% 面积；饼环形 45%-68%、白描边 2px、扇区圆角 4px；legend 11px #6b7280（轴图底部或顶部 itemGap 24，饼图底部 scroll）。
-- 空态：数据为空渲染 el-empty（image-size 60），不渲染空坐标系。
+- 空态：数据为空渲染 `EmptyState`（§27 DS-TB-6/DS-CH-8），不渲染空坐标系。（原「裸 el-empty」口径已取代。）
 - 语义色：成功 #10b981、失败 #ef4444、主序列 #3b82f6、次序列 #8b5cf6、警示 #f59e0b。
 
 ## 5. 页头与页签
@@ -46,6 +46,8 @@
 - 单 tab 无实质内容时合并入相邻页签（保留功能，去掉空壳 tab）。
 
 ## 6. 表格
+> ⚠ 本节表格口径已由 **§27 DS-TB** 取代（表头 44 左对齐、行 52、单元格 12×16、禁 `align="center"`、禁
+> `header-cell-style`、空态 `EmptyState`、控件宽 160/320、分页 `TablePager`）。以下条目仅保留历史语义。
 - stripe + 表头底色 #f9fafb + 操作列 `size=small link type=primary`（或小型 plain 按钮组）。
 - 列内控件紧凑：级别/枚举选择用 el-select（宽 ≤120px），禁止 radio-button 组在窄列竖排堆叠。
 - 列头文案必须是名词性标题（「事件」不是「个事件」）；列内容与列名语义一致（级别列不放预览按钮）。
@@ -493,3 +495,159 @@
     - 守卫：`tests/dialogFormRhythm.spec.ts`（R1 旧写法 / R2 每分区一条块 / R3 间距 token /
       R4 标签宽两档 / R5 无硬编码 hex / **R6 三段留白不得在组件内覆写** / **R7 标签与行内
       说明允许折行、行高收紧、不得 nowrap 或省略号**，均含判别自测）。
+
+
+## 27. 全站设计系统 v1.1（10 家族覆盖；**取代** §2/§3/§4/§6 与旧表格/按钮口径）
+
+> 来源：`.omp/local/design-system-v11.md`（草案，2026-11-26）。本节是该方案并入仓库的**权威落地版**：
+> 条款编号 `DS-<域>-<n>` 与守卫一一对应，未落地部分显式标 **待做（B4/B5）**。
+> **落地状态**：B0 令牌 ✅、B1 骨架/卡片 ✅、B2 表格 ✅、B3 表单与控件 ✅；B4 颜色与语义、B5 图表与交互件待做。
+> 本节新增/修订的条目优先于 §1–§26 的同主题旧文；冲突时以本节为准（下方「取代清单」逐条列明）。
+
+### 27.1 取代清单（旧文失效，保留供溯源）
+
+| 旧条目 | 本节裁定 | 原因 |
+|---|---|---|
+| §2 卡片「表格卡必须 `:header-cell-style`」 | **删除**；表头视觉只来自 main.css 表格契约（27.4） | 23 处分叉表头字面量，颜色/字重各写一套 |
+| §4 图表「空态渲染 `el-empty`」「body 定高 240–280」 | 空态走 `EmptyState`；高度只 280/360/480（B5） | 裸 el-empty 53 处、5 种高度 |
+| §6 表格整节（stripe/header-cell-style/`el-select` 宽 ≤120/空态裸 el-empty） | 由 27.4 DS-TB 取代：表头 44 左对齐、行 52、单元格 12×16、控件宽 160/320、空态 EmptyState | 87 处 `align="center"`、12 处空串空态 |
+| §10 按钮一致性（按页各定尺寸） | 由 27.5 DS-BT 取代：位置→尺寸矩阵、size 显式、text 废止 | 186 个无 size 按钮、10 个 text |
+| §8 表单「控件宽度按需」 | 由 27.5 DS-IN 取代：只 160/320/满宽，标签只 112/144 | 19 种内联宽、38 处越档、`$flw` 运行时加宽 |
+| v1 §3.3 DataTable「td padding 8 / 行高 38–46」 | **行高 52、单元格 12×16、表头 44** | 52 = 操作列 28 + 2×12，操作列不再撑行 |
+| v1 §5.4 行高 CDP 断言 38–46 | **52** | 同上 |
+| §2.2 卡片边框 `#e5e7eb` | **`#ebeef5`（现值）** | B0 落地值与 designTokens 同值；改色属视觉变更 |
+
+### 27.2 令牌（唯一声明处：`src/styles/main.css :root`；颜色区由 `tests/dsTokens.spec.ts` 与 `src/designTokens.ts` 逐值对表）
+
+几何/控件/交互令牌（本节新增，均在 `:root`，组件禁再写字面量）：
+
+| 令牌 | 值 | 用途 |
+|---|---|---|
+| `--row-h` / `--row-h-head` | 52 / 44 | 表格行高 / 表头高 |
+| `--cell-pad-y` / `--cell-pad-x` | 12 / 16 | 单元格纵横内边距 |
+| `--tag-h` | 22 | 标签高度 |
+| `--table-h-sm/md/lg` | 240/360/480 | 表格容器高度三档 |
+| `--icon-sm/md/lg` | 16/20/24 | 图标三档（禁 `<el-icon :size>`） |
+| `--icon-btn` | 28 | 纯图标按钮正方形 |
+| `--focus-ring` | `2px solid var(--primary)` | 全局焦点环 |
+| `--motion-fast` | `150ms ease` | 交互过渡 |
+| `--tooltip-max-w` / `--tooltip-delay` | 360px / 200ms | tooltip 宽度/延迟单源 |
+
+间距尺（DS-SP-1）：`padding/margin/gap` 只允许 `{0,1,2,4,6,8,12,16,20,24,32}px`（1px=描边）与 `auto/100%`；负间距 0。
+字号 9 档、行高 4 档、圆角/阴影/层级沿用 B0 值。
+
+### 27.3 家族条款总表（97 条；✅=已落地并有守卫，⌛=B4/B5 待做）
+
+| 家族 | 条款 | 关键取值 | 状态 |
+|---|---|---|---|
+| 图表 DS-CH 12 | 只经 `v-chart`+`chartBase`；3 档高 280/360/480；色序 c1–c6；空态 EmptyState；骨架加载 | ⌛ B5 |
+| 图标 DS-IC 8 | 尺寸 16/20/24；纯图标按钮=IconButton 28；装饰 `aria-hidden` | ✅ IC-1/4/5 守卫 |
+| 按钮 DS-BT 10 | 位置→尺寸矩阵；每容器 ≤1 primary；`text` 废止；原生 button 白名单 | ✅ B3 |
+| 输入 DS-IN 10 | 高 28；宽 160/320/满宽；标签 112/144；rows 3–6；large 白名单 | ✅ B3 |
+| 标签 DS-TG 8 | 高 22、`small`、`plain`、5 语义色单源 `statusTone` | ⌛ B4（高度/尺寸已在 main.css 待接线） |
+| 表格 DS-TB 14 | 表头 44 左对齐；行 52；单元格 12×16；空态 EmptyState；分页单源 | ✅ B2 |
+| 注释 DS-NT 9 | 说明只经 FormNote；tooltip 延迟 200/宽 360；警示条四型 el-alert | ✅ NT-1/5/6/7；NT-2/3/4 待 CDP |
+| 状态 DS-ST 8 | 焦点环全局单源；禁 JS hover；transition 150ms | ✅ ST-2/4/8；ST-6 待 B4 |
+| 间距 DS-SP 6 | 令牌尺；负间距 0；gutter 16 | ✅ SP-1/5（白名单外 0） |
+| 交互件 DS-WD 12 | 分页只 TablePager；Switch 20；Tabs/Steps/CodeEditor 尺寸 | ⌛ B5（WD-6 已由 TablePager 落地） |
+
+### 27.4 表格（DS-TB，B2 已落地）
+
+取值：表头 44（13px/600/`--text-regular`/`--surface-head`/**左对齐**）、行 52、单元格 `.cell` 12×16、
+文字 13/1.5；数值列 `align="right" + header-align="left" + class-name="is-num"`（tabular-nums）；
+操作列统一 `.row-actions`（flex/center/gap 8/28，包裹层同 28）；空态 `EmptyState`；
+分页唯一实现 `components/common/TablePager.vue`（layout=`total, sizes, prev, pager, next, jumper`，
+page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）；表格高度只 240/360/480 或 `TABLE_HEIGHT`。
+
+- **DS-TB-1** 表头视觉只来自 main.css `.ds-table` 契约；组件 `header-cell-style` = 0。✅
+- **DS-TB-2** 表头左对齐；`align="center"` 全站 0。✅
+- **DS-TB-3** 每个 `align="right"` 同标签含 `header-align="left"` + `is-num`。✅
+- **DS-TB-4** 行高 52、单元格 12×16、表头 44（CDP 断言见 `check:row-align`）。✅
+- **DS-TB-5** 列表表 stripe；键值详情表可 `ds-table--plain`（未强制改造，⌛ 随 B4）。⌛
+- **DS-TB-6** 空态必须 `EmptyState`；禁裸 `<el-empty>` 与 `empty-text=""`。✅
+- **DS-TB-7** 分页单源（`<el-pagination>` 只在 TablePager；无自建 `*-pagination` 容器类）。✅
+- **DS-TB-8** 操作列必须 `.row-actions`，定义只在 main.css；`.op-buttons` 已删除。✅
+- **DS-TB-9** 加载态统一 EP `v-loading`；遮罩底色单源 main.css，组件禁写。✅
+- **DS-TB-10** 高度 ∈ {240,360,480} 或 `TABLE_HEIGHT`。✅
+- **DS-TB-11/12** 排序仅数值/时间列、单列、无 `default-sort`；固定列只右（本批未新增改造）。⌛
+- **DS-TB-13** 表格字号 13，英文不缩小（12px 特例已删）。✅
+- **DS-TB-14** 表格内控件不改变行高（switch 20/tag 22/button 28）。✅ CDP 随 `check:row-align`。
+
+### 27.5 表单与控件（DS-IN / DS-BT / DS-IC / DS-NT / DS-ST，B3 已落地）
+
+- **DS-IN-1** 输入/选择/数字框高 28（`large` 白名单：Login/MfaBindingWizard/RestoreResultDialog）。✅
+- **DS-IN-2** 控件内联宽只 160 / 320 / 100%（或 `--form-control-w-short|mid`）；标签宽只 112/144，`$flw` 已删除（语言无关）。✅
+- **DS-IN-3/10** 控件 size 只 default/small；行内按钮 24。✅
+- **DS-IN-5/6** 数字走 `el-input-number`；文本域 rows 3–6。✅
+- **DS-IN-7** 日期/时间宽 320，无内联宽。✅
+- **DS-IN-8/9** 聚焦/错误/禁用/只读走 EP 令牌；多选高度 auto。✅
+- **DS-BT-1/2** 位置→尺寸矩阵；每容器 ≤1 primary。✅（CDP 页头 32/卡头 24/行内 28 随实拍）
+- **DS-BT-3** `<el-button text>` = 0（全部 `link`）。✅
+- **DS-BT-4** 组件不给 `.el-button` 写字面高度（走 `--btn-h-sm` 等令牌）。✅
+- **DS-BT-9** 原生 `<button>` 仅 10 个文件/27 处白名单（暗色大屏、分页箭头、语言切换、折叠头、OIDC、自绘触发器/卡片/chip），逐类理由见 `tests/dsControls.spec.ts`。✅
+- **DS-BT-10** `size="large"` 只在 Login / MfaBindingWizard / RestoreResultDialog。✅
+- **DS-IC-1/4** 图标尺寸走 `--icon-*`（禁 `:size`）；纯图标按钮用 `IconButton`（28×28、`label` 必填、aria-label）。✅
+- **DS-NT-1** 说明只经 `FormNote`；legacy `form-tip-inline/line` = 0。✅
+- **DS-NT-5/6** tooltip `:show-after="200"` 唯一；宽度全局 360（错误详情 420，`popper-style` 白名单）。✅
+- **DS-NT-7** 警示条只 `el-alert` 四型（error/warning/success/info）；`closable=true` = 0。✅
+- **DS-ST-2** `:focus-visible` 全局单源（main.css 一条，`--focus-ring`，不带 `#app` 前缀以覆盖 teleport 弹框）；组件侧只留 `.cell-tip` / CodeEditor / ThreatScreen 白名单。✅
+- **DS-ST-8** `outline:none` 只允许有替代焦点环（EP 表单控件内层、代码编辑器、暗色画布）。✅
+- **DS-SP-1/5** 间距令牌尺，负间距白名单外 0（ThreatScreen 32 条随 B4；AccessibleLink/IPLocationAction 命中区扩展 2 条登记）。✅
+
+### 27.6 组件层（`src/components/common/`）
+
+| 件 | 状态 | 契约 |
+|---|---|---|
+| `PageHeader` | ✅ B1 | 标题 18/600、desc 13/单句；操作 32；纵向节奏由 `.page` gap 提供 |
+| `SectionCard` | ✅ B1 | 卡头 48、标题 14/600、图标 16、操作 24；`flush` 表格卡 |
+| `FormNote` | ✅ 既有 | 行内右置（≤2 行）/ 分区块（每区 ≤1） |
+| `EmptyState` | ✅ B2 | `variant: page/card/table/inline`；包 `el-empty`；禁裸用 |
+| `TablePager` | ✅ B2 | 分页唯一实现（layout/page-sizes 单源；其余属性透传） |
+| `IconButton` | ✅ B3 | 28×28、图标 16、`label` 必填、disabled 无 hover |
+| `DataTable` / `FormRow` / `StatCard` | ⌛ | 待 B4/B5 按 §27.3 抽取（当前由全局契约 + 页面组合承担） |
+| `StatusTag` + `utils/statusTone.ts` | ⌛ B4 | 5 语义 tone 单源；`el-tag` 高度 22/plain/small |
+
+### 27.7 守卫映射（`npm test` 必跑；R-1 变异自检内建）
+
+| spec | 覆盖 | 说明 |
+|---|---|---|
+| `tests/dsTokens.spec.ts` | 颜色/面/线令牌、EP 公式 | B0 |
+| `tests/dsPageSkeleton.spec.ts` | 页面骨架/卡片/PageHeader | B1 |
+| `tests/tableRowActions.spec.ts` + `npm run check:row-align` | `.row-actions` 单源 + 真实几何 dy ≤0.5px、说明 ≤2 行 | 既有 + B2 |
+| `tests/dsTable.spec.ts` | DS-TB-1/2/3/4/6/7/8/9/10/13 | **B2 新增** |
+| `tests/dsForm.spec.ts` | DS-IN-1/2/6、标签两档、`$flw` 删除、form-tip=0 | **B3 新增** |
+| `tests/dsControls.spec.ts` | DS-BT-1/3/4/9/10、DS-IC-1/4、tooltip 200/360、警示条四型 | **B3 新增** |
+| `tests/dsSpaceFocus.spec.ts` | DS-SP-1/5、DS-ST-2/4/8 | **B3 新增** |
+| `dsColor / dsTag / dsChart / dsNote / dsWidgets / dsResponsive` | B4/B5 | ⌛ |
+
+### 27.8 B2/B3 验收数字（落地前 → 落地后）
+
+| 项 | 前 | 后 |
+|---|---|---|
+| `align="center"` | 87 | **0** |
+| `header-cell-style` | 23 | **0** |
+| `empty-text=""` / 裸 `<el-empty>` | 12 / 53 | **0 / 0**（54 处 EmptyState） |
+| 直写 `<el-pagination>` | 18 | **0**（18 处 TablePager；唯一实现内 1 处） |
+| 操作列 `.row-actions` | 7 列 | **21 列**（14 列补包裹） |
+| 原生 `<button>` | 34 / 11 文件 | **27 / 10 文件**（IP 弹层 7 处改 el-button；其余逐类白名单） |
+| 无 `size` 的 `<el-button>` | 186 | **0**（IconButton 内部 1 处由组件固定 28） |
+| `text` / `circle` 按钮 | 10 / 1 | **0 / 0** |
+| 控件内联宽越档 | 38 / 19 值 | **0**（160/320/100% 三档） |
+| 控件高度越档（32px 覆写） | 1 | **0**（28） |
+| legacy `form-tip-*` | 24 使用 / 10 文件 + 4 条 CSS | **0** |
+| tooltip 无延迟 / 非 200 延迟 | 86 / 10 | **0 / 0**（全 200）；宽 360 全局 + 420 错误详情 |
+| 本地 `:focus-visible` | 16 / 11 文件 | **1**（`.cell-tip` 白名单）+ main.css 全局 1 条 |
+| `outline:none` | 4 | **2**（CodeEditor / ThreatScreen 画布）+ main.css EP 控件例外 |
+| 间距越档声明 | 211 | **35**（全部白名单：ThreatScreen 32 随 B4、命中区 3） |
+| 块级说明（FormNote block）在 flex 行内的宽度 | 被压成控件右侧窄柱/溢出卡片（英文 5–7 行） | **basis 100% + 容器 wrap**，独占一行（守卫 dsForm DS-NT-3） |
+
+### 27.9 门禁命令（每批必跑）
+
+```bash
+cd web
+npm test                 # 全量 spec（含本节全部守卫）
+npm run typecheck:src
+npm run typecheck:test
+npm run build            # 含覆盖率阈值 + vite build
+npm run check:row-align -- --base <实例> --user <u> --password <p>
+```

@@ -16,13 +16,13 @@
         <div class="path-rule-head">
           <span class="path-rule-order">{{ t('common.app.rules.paths.ruleN', { n: index + 1 }) }}</span>
           <div class="path-rule-actions">
-            <el-tooltip :content="t('common.app.rules.paths.moveUp')" placement="top">
+            <el-tooltip :show-after="200" :content="t('common.app.rules.paths.moveUp')" placement="top">
               <el-button :icon="ArrowUp" size="small" plain :disabled="index === 0" :aria-label="t('common.app.rules.paths.moveUpTitle')" @click="moveRule(index, -1)" />
             </el-tooltip>
-            <el-tooltip :content="t('common.app.rules.paths.moveDown')" placement="top">
+            <el-tooltip :show-after="200" :content="t('common.app.rules.paths.moveDown')" placement="top">
               <el-button :icon="ArrowDown" size="small" plain :disabled="index === pathRules.length - 1" :aria-label="t('common.app.rules.paths.moveDownTitle')" @click="moveRule(index, 1)" />
             </el-tooltip>
-            <el-tooltip :content="t('common.app.rules.common.delete')" placement="top">
+            <el-tooltip :show-after="200" :content="t('common.app.rules.common.delete')" placement="top">
               <el-button :icon="Delete" size="small" type="danger" plain :aria-label="t('common.app.rules.paths.deletePathRule')" @click="removeRule(index)" />
             </el-tooltip>
           </div>
@@ -92,13 +92,13 @@
           <label class="rule-field">
             <span class="rule-field-label">{{ t('common.app.rules.paths.statusCode') }}</span>
             <!-- 标准全称显示（2026-10-10 用户裁定）：值仍为数字状态码 -->
-            <el-select v-model="rule.response_status" size="small" style="width: 210px;" :aria-label="t('common.app.rules.paths.statusCode')">
+            <el-select v-model="rule.response_status" size="small" style="width: 320px;" :aria-label="t('common.app.rules.paths.statusCode')">
               <el-option v-for="code in STATIC_RESPONSE_STATUSES" :key="code" :label="`${code} ${STATIC_RESPONSE_STATUS_REASONS[code]}`" :value="code" />
             </el-select>
           </label>
           <label class="rule-field">
             <span class="rule-field-label">{{ t('common.app.rules.paths.formatLabel') }}</span>
-            <el-select v-model="rule.response_content_type" size="small" style="width: 130px;" :aria-label="t('common.app.rules.paths.responseFormat')">
+            <el-select v-model="rule.response_content_type" size="small" style="width: 160px;" :aria-label="t('common.app.rules.paths.responseFormat')">
               <el-option :label="t('common.app.rules.paths.plainText')" value="text/plain" />
               <el-option label="JSON" value="application/json" />
               <el-option label="HTML" value="text/html" />
@@ -160,7 +160,7 @@
                 <template #suffix>%</template>
               </el-input>
             </label>
-            <el-button :icon="Delete" type="danger" link :aria-label="t('common.app.rules.paths.deleteCustomUpstream')" @click="removeUpstream(rule, upstreamIndex)" />
+            <el-button size="default" :icon="Delete" type="danger" link :aria-label="t('common.app.rules.paths.deleteCustomUpstream')" @click="removeUpstream(rule, upstreamIndex)" />
           </div>
           <div class="add-upstream-actions">
             <el-button class="add-upstream-button" size="small" plain :icon="Plus" :disabled="rule.upstreams.length >= MAX_UPSTREAM_ROWS" @click="addUpstream(rule)">{{ t('common.app.rules.paths.addUpstream') }}</el-button>
@@ -306,7 +306,7 @@ const onWeightChange = (rule: PathRule, index: number): void => {
 .match-type-select { width: 128px; }
 /* 报错间距恒定预留（2026-09-21 用户裁定）：错误/提示文案绝对定位于字段下方预留带内,
    出现与否不改变任何兄弟区块位置,三字段基线对齐恒定 */
-.rule-field-control { position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; margin-bottom: 18px; }
+.rule-field-control { position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; margin-bottom: 16px; }
 .path-rule-actions { display: flex; align-items: center; gap: 4px; }
 .path-rule-actions :deep(.el-button + .el-button) { margin-left: 0; }
 /* 响应方式行 + 直接返回/301 跳转字段行（2026-10-10） */
@@ -315,7 +315,7 @@ const onWeightChange = (rule: PathRule, index: number): void => {
 /* 层次二/三：开关行单句说明 + 满宽次级卡片（左右贴齐外层卡片内容缘，双侧同 padding），行距统一 12px */
 .custom-upstream-toggle { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .custom-upstream-title { color: var(--el-text-color-regular); font-size: 13px; }
-.custom-upstream-editor { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.custom-upstream-editor { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .upstream-grid { display: grid; grid-template-columns: minmax(0, 0.45fr) minmax(0, 1fr) minmax(0, 0.4fr) minmax(0, 0.4fr) 48px; align-items: center; gap: 8px; }
 .upstream-grid-header { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
 .upstream-field { display: flex; min-width: 0; flex-direction: column; gap: 4px; }

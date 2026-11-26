@@ -29,14 +29,14 @@
           <div class="ipm-ip">{{ trimmedIp }}</div>
           <div v-if="location" class="ipm-location">{{ location }}</div>
         </div>
-        <el-tooltip v-if="eventCount !== null" :content="t('app.security.ipLocation.header.eventCountTip')" placement="top">
+        <el-tooltip :show-after="200" v-if="eventCount !== null" :content="t('app.security.ipLocation.header.eventCountTip')" placement="top">
           <span class="ipm-event-count"><strong>{{ eventCount }}</strong> {{ t('app.security.ipLocation.header.eventCountUnit') }}</span>
         </el-tooltip>
       </header>
 
       <div v-if="loadError" class="ipm-error" role="alert">
         <span>{{ t('app.security.ipLocation.loadError.incomplete') }}</span>
-        <button type="button" @click="retryAll">{{ t('app.security.ipLocation.loadError.reload') }}</button>
+        <el-button link size="small" @click="retryAll">{{ t('app.security.ipLocation.loadError.reload') }}</el-button>
       </div>
 
       <main class="ipm-body">
@@ -47,15 +47,15 @@
               <h3>{{ section.title }}</h3>
               <p>{{ section.description }}</p>
             </div>
-            <button
-              type="button"
+            <el-button
+              size="small"
               class="ipm-add"
               :disabled="writeUnavailable"
               @click="openAdd(section.side)"
 >
               <el-icon><Plus /></el-icon>
               {{ t('app.security.ipLocation.sections.add') }}
-            </button>
+            </el-button>
           </div>
 
           <div v-if="activeAddSide === section.side" class="ipm-target-panel">
@@ -74,15 +74,16 @@
                 </span>
               </label>
               <div class="ipm-target-actions">
-                <button type="button" class="ipm-button is-quiet" @click="activeAddSide = null">{{ t('app.security.ipLocation.sections.cancel') }}</button>
-                <button
-                  type="button"
+                <el-button size="small" class="ipm-button is-quiet" @click="activeAddSide = null">{{ t('app.security.ipLocation.sections.cancel') }}</el-button>
+                <el-button
+                  size="small"
+                  type="primary"
                   class="ipm-button is-primary"
                   :disabled="!selectedTargetKey || actionBusy"
                   @click="executeAdd"
 >
                   {{ actionBusy ? t('app.security.ipLocation.sections.writing') : t('app.security.ipLocation.sections.confirmAdd') }}
-                </button>
+                </el-button>
               </div>
             </template>
             <div v-else class="ipm-no-target">
@@ -121,15 +122,17 @@
               </div>
               <div class="ipm-source-actions">
                 <a v-if="!source.exact" class="ipm-text-button" href="#/security-rules" @click.stop.prevent="goEditSource(source)">{{ t('app.security.ipLocation.sections.edit') }}</a>
-                <button
+                <el-button
                   v-else
-                  type="button"
+                  size="small"
+                  type="danger"
+                  plain
                   class="ipm-remove"
                   @click.stop="removeSource(section.side, source)"
                   :disabled="writeUnavailable || actionBusy"
 >
                   {{ t('app.security.ipLocation.sections.remove') }}
-                </button>
+                </el-button>
               </div>
             </article>
           </div>
@@ -146,7 +149,7 @@
           <div v-if="autobanLoading" class="ipm-empty">{{ t('app.security.ipLocation.autoban.loadingStatus') }}</div>
           <div v-else-if="autobanError" class="ipm-autoban-error">
             {{ t('app.security.ipLocation.autoban.loadFailed') }}
-            <button type="button" class="ipm-text-button" @click="retryAutoban">{{ t('app.security.ipLocation.autoban.retry') }}</button>
+            <el-button link size="small" class="ipm-text-button" @click="retryAutoban">{{ t('app.security.ipLocation.autoban.retry') }}</el-button>
           </div>
           <div v-else-if="!autobanHit" class="ipm-empty">{{ t('app.security.ipLocation.autoban.none') }}</div>
           <article v-else class="ipm-source ipm-autoban-hit">
@@ -163,9 +166,9 @@
             </div>
             <div class="ipm-source-actions">
               <a v-if="autobanHitIsCidr" class="ipm-text-button" href="#/security-rules" @click.prevent="goSecurityRulesIpLists">{{ t('app.security.ipLocation.sections.edit') }}</a>
-              <button type="button" class="ipm-remove" :disabled="autobanUnbanning" @click="unbanAutoban">
+              <el-button size="small" type="danger" plain class="ipm-remove" :disabled="autobanUnbanning" @click="unbanAutoban">
                 {{ autobanExpired ? t('app.security.ipLocation.autoban.clear') : t('app.security.ipLocation.autoban.removeBan') }}
-              </button>
+              </el-button>
             </div>
           </article>
         </section>
@@ -498,11 +501,10 @@ const retryAll = (): void => { void loadAll() }
 
 <style scoped>
 .ip-cell { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; vertical-align: middle; }
-.ip-clickable { cursor: pointer; padding: 1px 3px; margin: -1px -3px; transition: background 0.15s, color 0.15s; }
+.ip-clickable { cursor: pointer; padding: 1px 4px; margin: -1px -3px; transition: background 0.15s, color 0.15s; }
 .ip-clickable:hover { background: var(--el-color-primary-light-9, #ecf5ff); }
 .ip-clickable:hover .ip-text { color: var(--el-color-primary, #409eff); }
 .ip-clickable:active { background: var(--el-color-primary-light-8, #d9ecff); }
-.ip-clickable:focus-visible { outline: 2px solid var(--el-color-primary, #409eff); outline-offset: 2px; }
 .ip-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .ip-loc { font-size: 11px; color: var(--text-secondary, #909399); white-space: nowrap; max-width: 72px; overflow: hidden; text-overflow: ellipsis; flex: none; }
 </style>
@@ -525,12 +527,12 @@ const retryAll = (): void => { void loadAll() }
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 20px 17px;
+  padding: 20px 20px 16px;
   background: linear-gradient(135deg, rgb(59 130 246 / 7%), rgb(14 165 233 / 2%));
   border-bottom: 1px solid var(--el-border-color-lighter, #e8edf3);
 }
 .ip-quick-popper .ipm-kicker {
-  margin-bottom: 5px;
+  margin-bottom: 4px;
   color: var(--el-text-color-secondary, #7a8699);
   font-size: 11px;
   font-weight: 600;
@@ -544,10 +546,10 @@ const retryAll = (): void => { void loadAll() }
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.ip-quick-popper .ipm-location { margin-top: 5px; color: var(--el-text-color-secondary, #778196); }
+.ip-quick-popper .ipm-location { margin-top: 4px; color: var(--el-text-color-secondary, #778196); }
 .ip-quick-popper .ipm-event-count {
   flex: none;
-  padding: 6px 9px;
+  padding: 6px 8px;
   color: var(--el-text-color-secondary, #6f7b8f);
   background: rgb(255 255 255 / 70%);
   border: 1px solid rgb(148 163 184 / 22%);
@@ -555,10 +557,10 @@ const retryAll = (): void => { void loadAll() }
   white-space: nowrap;
 }
 .ip-quick-popper .ipm-event-count strong { margin-right: 2px; color: var(--el-color-primary, #3b82f6); font-size: 15px; }
-.ip-quick-popper .ipm-body { max-height: min(620px, 66vh); padding: 8px 14px; overflow-y: auto; }
-.ip-quick-popper .ipm-section { padding: 13px 6px 12px; border-bottom: 1px solid var(--el-border-color-lighter, #edf0f4); }
+.ip-quick-popper .ipm-body { max-height: min(620px, 66vh); padding: 8px 16px; overflow-y: auto; }
+.ip-quick-popper .ipm-section { padding: 12px 6px 12px; border-bottom: 1px solid var(--el-border-color-lighter, #edf0f4); }
 .ip-quick-popper .ipm-section:last-child { border-bottom: 0; }
-.ip-quick-popper .ipm-section-head { display: flex; align-items: center; gap: 9px; }
+.ip-quick-popper .ipm-section-head { display: flex; align-items: center; gap: 8px; }
 .ip-quick-popper .ipm-section-mark { width: 7px; height: 24px; flex: none; border-radius: 0; background: #94a3b8; }
 .ip-quick-popper .is-deny .ipm-section-mark { background: #e06565; }
 .ip-quick-popper .is-allow .ipm-section-mark { background: #4d8fe8; }
@@ -572,7 +574,7 @@ const retryAll = (): void => { void loadAll() }
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 5px 9px;
+  padding: 4px 8px;
   color: var(--el-color-primary, #357cd8);
   background: transparent;
   border: 1px solid rgb(53 124 216 / 22%);
@@ -582,13 +584,13 @@ const retryAll = (): void => { void loadAll() }
 }
 .ip-quick-popper .ipm-add:hover:not(:disabled) { background: rgb(53 124 216 / 7%); border-color: rgb(53 124 216 / 40%); }
 .ip-quick-popper .ipm-add:disabled, .ip-quick-popper .ipm-remove:disabled, .ip-quick-popper .ipm-button:disabled { opacity: .45; cursor: not-allowed; }
-.ip-quick-popper .ipm-empty { padding: 11px 0 2px 16px; color: var(--el-text-color-secondary, #98a1af); }
-.ip-quick-popper .ipm-source-list { display: grid; gap: 7px; padding-top: 10px; }
+.ip-quick-popper .ipm-empty { padding: 12px 0 2px 16px; color: var(--el-text-color-secondary, #98a1af); }
+.ip-quick-popper .ipm-source-list { display: grid; gap: 8px; padding-top: 12px; }
 .ip-quick-popper .ipm-source {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 10px 11px;
+  gap: 12px;
+  padding: 12px 12px;
   background: var(--el-fill-color-lighter, #f8fafc);
   border: 1px solid var(--el-border-color-lighter, #e9edf2);
   border-radius: 0;
@@ -596,14 +598,13 @@ const retryAll = (): void => { void loadAll() }
 }
 .ip-quick-popper .ipm-source:hover { background: var(--el-bg-color, #fff); border-color: var(--el-border-color, #d7dee8); }
 .ip-quick-popper .ipm-source.is-clickable { cursor: pointer; }
-.ip-quick-popper .ipm-source.is-clickable:focus-visible { outline: 2px solid var(--el-color-primary, #3b82f6); outline-offset: 2px; }
 .ip-quick-popper .ipm-source-main { min-width: 0; flex: 1; }
 .ip-quick-popper .ipm-source-name { overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .ip-quick-popper .ipm-source-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; color: var(--el-text-color-secondary, #8792a3); font-size: 11px; }
 .ip-quick-popper .ipm-cidr { color: var(--el-color-warning, #b57b24); }
-.ip-quick-popper .ipm-source-actions { display: flex; flex: none; align-self: flex-start; align-items: center; gap: 5px; }
+.ip-quick-popper .ipm-source-actions { display: flex; flex: none; align-self: flex-start; align-items: center; gap: 4px; }
 .ip-quick-popper .ipm-remove, .ip-quick-popper .ipm-text-button {
-  padding: 3px 5px;
+  padding: 4px 4px;
   color: var(--el-text-color-secondary, #778296);
   background: transparent;
   border: 0;
@@ -616,24 +617,24 @@ const retryAll = (): void => { void loadAll() }
 .ip-quick-popper .ipm-ref-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .ip-quick-popper .ipm-ref-title { flex-basis: 100%; color: var(--el-text-color-secondary, #8a94a6); font-size: 10px; }
 .ip-quick-popper .ipm-ref-list span { padding: 2px 6px; background: var(--el-bg-color, #fff); border: 1px solid var(--el-border-color-lighter, #e5eaf0); border-radius: 0; color: var(--el-text-color-secondary, #6f7b8c); font-size: 10px; }
-.ip-quick-popper .ipm-target-panel { margin: 11px 0 3px; padding: 11px; background: rgb(59 130 246 / 4%); border: 1px solid rgb(59 130 246 / 14%); border-radius: 0; }
-.ip-quick-popper .ipm-target-title { margin-bottom: 7px; color: var(--el-text-color-secondary, #718096); font-size: 11px; }
+.ip-quick-popper .ipm-target-panel { margin: 12px 0 4px; padding: 12px; background: rgb(59 130 246 / 4%); border: 1px solid rgb(59 130 246 / 14%); border-radius: 0; }
+.ip-quick-popper .ipm-target-title { margin-bottom: 8px; color: var(--el-text-color-secondary, #718096); font-size: 11px; }
 .ip-quick-popper .ipm-target { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid transparent; border-radius: 0; cursor: pointer; }
 .ip-quick-popper .ipm-target.is-selected { background: var(--el-bg-color, #fff); border-color: rgb(59 130 246 / 24%); }
 .ip-quick-popper .ipm-target input { accent-color: var(--el-color-primary, #3b82f6); }
 .ip-quick-popper .ipm-target-copy { display: grid; min-width: 0; gap: 2px; }
 .ip-quick-popper .ipm-target-copy strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .ip-quick-popper .ipm-target-copy small { color: var(--el-text-color-secondary, #8490a2); }
-.ip-quick-popper .ipm-target-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 9px; }
-.ip-quick-popper .ipm-button { padding: 5px 11px; border: 1px solid var(--el-border-color, #d5dce6); border-radius: 0; cursor: pointer; }
+.ip-quick-popper .ipm-target-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.ip-quick-popper .ipm-button { padding: 4px 12px; border: 1px solid var(--el-border-color, #d5dce6); border-radius: 0; cursor: pointer; }
 .ip-quick-popper .ipm-button.is-quiet { color: var(--el-text-color-secondary, #6f7b8c); background: var(--el-bg-color, #fff); }
 .ip-quick-popper .ipm-button.is-primary { color: #fff; background: var(--el-color-primary, #3b82f6); border-color: var(--el-color-primary, #3b82f6); }
 .ip-quick-popper .ipm-no-target { display: grid; gap: 4px; color: var(--el-text-color-secondary, #7c8798); line-height: 1.6; }
 .ip-quick-popper .ipm-no-target a { display: inline-block; margin-left: 0; color: var(--el-color-primary, #3b82f6); }
-.ip-quick-popper .ipm-ban-state { margin-left: 6px; padding: 2px 5px; color: #a76a16; background: rgb(217 154 61 / 10%); border-radius: 0; font-size: 10px; font-weight: 500; }
+.ip-quick-popper .ipm-ban-state { margin-left: 6px; padding: 2px 4px; color: #a76a16; background: rgb(217 154 61 / 10%); border-radius: 0; font-size: 10px; font-weight: 500; }
 .ip-quick-popper .ipm-autoban-hit { background: rgb(217 154 61 / 5%); border-color: rgb(217 154 61 / 18%); }
-.ip-quick-popper .ipm-autoban-error { display: flex; justify-content: space-between; padding: 10px 0 0 16px; color: var(--el-color-warning, #b57b24); }
-.ip-quick-popper .ipm-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 20px; color: var(--el-color-warning, #a86c17); background: rgb(217 154 61 / 8%); }
+.ip-quick-popper .ipm-autoban-error { display: flex; justify-content: space-between; padding: 12px 0 0 16px; color: var(--el-color-warning, #b57b24); }
+.ip-quick-popper .ipm-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 20px; color: var(--el-color-warning, #a86c17); background: rgb(217 154 61 / 8%); }
 .ip-quick-popper .ipm-error button { padding: 0; color: inherit; background: none; border: 0; text-decoration: underline; cursor: pointer; }
-.ip-quick-popper .ipm-footer { padding: 10px 20px; color: var(--el-text-color-secondary, #98a1af); background: var(--el-fill-color-lighter, #fafbfc); border-top: 1px solid var(--el-border-color-lighter, #edf0f4); font-size: 11px; text-align: center; }
+.ip-quick-popper .ipm-footer { padding: 12px 20px; color: var(--el-text-color-secondary, #98a1af); background: var(--el-fill-color-lighter, #fafbfc); border-top: 1px solid var(--el-border-color-lighter, #edf0f4); font-size: 11px; text-align: center; }
 </style>

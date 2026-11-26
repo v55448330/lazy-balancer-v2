@@ -174,7 +174,7 @@
       </div>
     </div>
     <template #footer>
-      <el-button @click="emit('update:modelValue', false)">{{ t('common.app.views.trigDetail.close') }}</el-button>
+      <el-button size="default" @click="emit('update:modelValue', false)">{{ t('common.app.views.trigDetail.close') }}</el-button>
     </template>
   </el-dialog>
 </template>
@@ -942,13 +942,13 @@ watch(() => props.modelValue, (v) => {
 .trg-hero.trg-source--other { border-color: var(--el-color-info-light-7); background: var(--el-color-info-light-9); }
 .trg-source-geo { color: var(--el-text-color-secondary); font-size: 12px; }
 /* ② 信息卡：KV 行 */
-.trg-kv { display: flex; gap: 8px; font-size: 13px; padding: 3px 0; }
+.trg-kv { display: flex; gap: 8px; font-size: 13px; padding: 4px 0; }
 .trg-kv .k { color: var(--el-text-color-secondary); flex-shrink: 0; width: 96px; }
 .trg-cond { font-size: 13px; }
 /* CRS 源码折叠 + 排除组（自 SecurityEvents 迁入，风格对齐卡片） */
 .crs-snippet-toggle { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--el-color-primary); cursor: pointer; margin-top: 8px; }
 /* 折叠头是键盘入口（Enter/Space）：焦点必须可见 */
-.crs-snippet-toggle:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 2px; }
+/* 焦点环走 main.css 全局单源（DS-ST-2）。 */
 .crs-snippet-toggle-icon { transition: transform .2s; }
 .crs-snippet-toggle-icon.is-expanded { transform: rotate(90deg); }
 .crs-snippet-toggle-file { color: var(--el-text-color-secondary); }

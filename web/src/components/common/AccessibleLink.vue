@@ -45,5 +45,5 @@ const activate = (event: KeyboardEvent): void => {
 .el-link:hover { background: var(--el-color-primary-light-9, #ecf5ff); text-decoration: none; }
 .el-link--primary:hover, .el-link--danger:hover { color: var(--el-color-primary, #409eff); }
 .el-link:active { background: var(--el-color-primary-light-8, #d9ecff); }
-.el-link:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 2px; }
+/* 焦点环走 main.css 全局单源（DS-ST-2），组件不再自写。 */
 </style>

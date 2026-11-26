@@ -50,8 +50,8 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :disabled="saving" @click="close">{{ t('common.app.views.cluster.cancel') }}</el-button>
-      <el-button type="primary" :loading="saving" @click="save">{{ t('common.app.views.cluster.save') }}</el-button>
+      <el-button size="default" :disabled="saving" @click="close">{{ t('common.app.views.cluster.cancel') }}</el-button>
+      <el-button size="default" type="primary" :loading="saving" @click="save">{{ t('common.app.views.cluster.save') }}</el-button>
     </template>
   </el-dialog>
 </template>

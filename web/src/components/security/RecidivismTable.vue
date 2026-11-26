@@ -23,8 +23,8 @@
         <span>{{ t('app.security.overview.autoban.recidivismCleanupNote') }}</span>
       </div>
     </div>
-    <el-table v-loading="loading" :data="records" size="small" :height="TABLE_HEIGHT" :header-cell-style="{ background: '#f9fafb' }">
-      <template #empty><el-empty :description="t('app.security.overview.autoban.recidivismEmpty')" :image-size="60" /></template>
+    <el-table class="ds-table" v-loading="loading" :data="records" size="small" :height="TABLE_HEIGHT">
+      <template #empty><EmptyState :description="t('app.security.overview.autoban.recidivismEmpty')" :image-size="60" /></template>
       <!-- IP 地址列：身份键 CIDR 形态单源 + IP 快捷弹框处置（popover teleport
            到 body 无嵌套冲突）；changed 回调重取列表并 emit('reset') 联动宿主。 -->
       <el-table-column :label="t('app.security.overview.autoban.recidivismColIdentity')" min-width="240">
@@ -33,19 +33,19 @@
         </template>
       </el-table-column>
       <!-- 当前状态列：join 名单生效条目三态；限时 tooltip 披露到期时刻。 -->
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColStatus')" width="150" align="center">
+      <el-table-column :label="t('app.security.overview.autoban.recidivismColStatus')" width="150">
         <template #default="{ row }">
           <el-tag v-if="row.ban_status === 'permanent'" type="danger" size="small" effect="light">{{ t('app.security.ipLocation.autoban.permanent') }}</el-tag>
-          <el-tooltip v-else-if="row.ban_status === 'timed'" :content="formatDate(row.ban_expires_at)" placement="top">
+          <el-tooltip :show-after="200" v-else-if="row.ban_status === 'timed'" :content="formatDate(row.ban_expires_at)" placement="top">
             <el-tag type="warning" size="small" effect="light">{{ t('app.security.ipLocation.autoban.stateActive') }} · {{ autobanEntryRemaining(row.ban_expires_at || '') }}</el-tag>
           </el-tooltip>
           <el-tag v-else type="info" size="small" effect="plain">{{ t('app.security.overview.autoban.recidivismStatusNone') }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColHits24h')" width="90" align="center">
+      <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.overview.autoban.recidivismColHits24h')" width="90">
         <template #default="{ row }">{{ row.hits_24h ?? 0 }}</template>
       </el-table-column>
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColOffenses')" width="100" align="center">
+      <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.overview.autoban.recidivismColOffenses')" width="100">
         <template #default="{ row }">{{ row.offense_count }} {{ t('app.security.overview.autoban.times') }}</template>
       </el-table-column>
       <el-table-column :label="t('app.security.overview.autoban.recidivismColLastBan')" width="160">
@@ -53,9 +53,9 @@
       </el-table-column>
       <!-- 「下次封禁」=当前档位+累计次数推算（autobanNextBanDuration 单源）；
            tooltip 披露上次实际执法时长。 -->
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColNextBan')" width="110" align="center">
+      <el-table-column :label="t('app.security.overview.autoban.recidivismColNextBan')" width="110">
         <template #default="{ row }">
-          <el-tooltip :content="t('app.security.overview.autoban.recidivismLastDurationTip', { duration: autobanDurationLabel(row.escalated_duration) })" placement="top">
+          <el-tooltip :show-after="200" :content="t('app.security.overview.autoban.recidivismLastDurationTip', { duration: autobanDurationLabel(row.escalated_duration) })" placement="top">
             <span class="recid-next-duration">{{ autobanDurationLabel(nextBanDurationOf(row as RecidivismRecord)) }}</span>
           </el-tooltip>
         </template>
@@ -64,31 +64,35 @@
         <template #default="{ row }">{{ row.last_event_at ? formatDate(row.last_event_at) : '—' }}</template>
       </el-table-column>
       <!-- 操作列：移除单条记账（封禁中禁用，须先取消封禁）。 -->
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColActions')" width="100" align="center">
+      <el-table-column :label="t('app.security.overview.autoban.recidivismColActions')" width="100">
         <template #default="{ row }">
-          <el-tooltip :content="row.ban_status && row.ban_status !== 'none' ? t('app.security.overview.autoban.recidivismRemoveBannedTip') : blockedReason" :disabled="writable && (!row.ban_status || row.ban_status === 'none')" placement="top">
+          <div class="row-actions">
+          <el-tooltip :show-after="200" :content="row.ban_status && row.ban_status !== 'none' ? t('app.security.overview.autoban.recidivismRemoveBannedTip') : blockedReason" :disabled="writable && (!row.ban_status || row.ban_status === 'none')" placement="top">
             <span>
               <el-button size="small" type="danger" plain :disabled="!writable || (row.ban_status && row.ban_status !== 'none') || removingIdentity !== null" :loading="removingIdentity === row.identity" @click="removeRecord(row as RecidivismRecord)">{{ t('app.security.overview.autoban.recidivismRemove') }}</el-button>
             </span>
           </el-tooltip>
+          </div>
         </template>
       </el-table-column>
     </el-table>
     <div class="recid-bottom">
       <!-- 破坏性操作（重置）左对齐分离，分页右对齐（弹框 footer 惯例内联化）。 -->
-      <el-tooltip :content="blockedReason" :disabled="writable" placement="top">
+      <el-tooltip :show-after="200" :content="blockedReason" :disabled="writable" placement="top">
         <span>
           <el-button type="danger" plain size="small" :disabled="!writable || resetting" :loading="resetting" @click="resetRecords">{{ t('app.security.overview.autoban.recidivismReset') }}</el-button>
         </span>
       </el-tooltip>
       <!-- 翻页/改页大小由 composable 的 watch([hidePermanent,page,pageSize]) 统一携参
            重取（含首页回夹）——不再挂 @current-change，否则翻页会双发请求。 -->
-      <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :total="total" :page-sizes="[20, 50, 100]" layout="total, sizes, prev, pager, next" small @size-change="onPageSizeChange" />
+      <TablePager v-model:current-page="page" v-model:page-size="pageSize" :total="total" small @size-change="onPageSizeChange" />
     </div>
   </template>
 </template>
 
 <script setup lang="ts">
+import TablePager from '@/components/common/TablePager.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Search, InfoFilled } from '@element-plus/icons-vue'
@@ -190,7 +194,7 @@ const removeRecord = async (row: RecidivismRecord): Promise<void> => {
 <style scoped>
 /* 工具行：筛选（左）/ 定期清理披露（右），窄视口换行不挤压。 */
 .recid-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-.recid-filters { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.recid-filters { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .recid-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-regular); white-space: nowrap; }
 .recid-ip-input { width: 220px; }
 .recid-cleanup { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); min-width: 0; line-height: 1.5; }

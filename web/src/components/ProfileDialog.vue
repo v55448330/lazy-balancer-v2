@@ -54,8 +54,8 @@
     </el-form>
     <div v-if="isOIDCUser" class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.profile.oidcManagedNote') }}</span></div>
     <template #footer>
-      <el-button :disabled="saving" @click="closeProfile">{{ t('common.app.views.profile.cancel') }}</el-button>
-      <el-button v-if="!isOIDCUser" type="primary" :loading="saving" :disabled="isReadOnly || saving" @click="saveProfile">{{ t('common.app.views.profile.save') }}</el-button>
+      <el-button size="default" :disabled="saving" @click="closeProfile">{{ t('common.app.views.profile.cancel') }}</el-button>
+      <el-button size="default" v-if="!isOIDCUser" type="primary" :loading="saving" :disabled="isReadOnly || saving" @click="saveProfile">{{ t('common.app.views.profile.save') }}</el-button>
     </template>
     <!-- 关闭/重置 MFA 前的动态码确认：与全站 MFA 写操作同一验证语义 -->
     <el-dialog
@@ -81,8 +81,8 @@
         @input="mfaCode = sanitizeTotpDigits(mfaCode)"
       />
       <template #footer>
-        <el-button :disabled="mfaSubmitting" @click="mfaCodeDialog = false">{{ t('common.app.views.profile.cancel') }}</el-button>
-        <el-button type="primary" :loading="mfaSubmitting" :disabled="!mfaWriteGuard && mfaCode.length !== 6" @click="confirmMfaAction">
+        <el-button size="default" :disabled="mfaSubmitting" @click="mfaCodeDialog = false">{{ t('common.app.views.profile.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="mfaSubmitting" :disabled="!mfaWriteGuard && mfaCode.length !== 6" @click="confirmMfaAction">
           {{ mfaAction === 'reset' ? (mfaWriteGuard ? t('common.app.views.profile.confirmReset') : t('common.app.views.profile.verifyAndReset')) : (mfaWriteGuard ? t('common.app.views.profile.confirmDisable') : t('common.app.views.profile.verifyAndDisable')) }}
         </el-button>
       </template>
@@ -265,10 +265,10 @@ const onMfaActivated = async (): Promise<void> => {
 </script>
 
 <style scoped>
-.profile-form { padding: 4px 28px 0; }
+.profile-form { padding: 4px 24px 0; }
 .profile-form :deep(.el-form-item) { margin-bottom: 20px; }
 .profile-form :deep(.el-form-item__label) { color: var(--el-text-color-regular); }
-.profile-readonly-note { margin: 0 28px 12px; }
+.profile-readonly-note { margin: 0 24px 12px; }
 .mfa-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 32px; }
 .mfa-code-field { margin-top: 4px; }
 </style>

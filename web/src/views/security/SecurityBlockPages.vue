@@ -3,7 +3,7 @@
     <PageHeader :title="t('app.security.blockPages.page.title')" :desc="t('app.security.blockPages.page.desc')">
       <template #icon><el-icon><Document /></el-icon></template>
       <template #actions>
-        <el-button v-if="!isReadOnly" type="primary" :disabled="loading" @click="openDialog()">
+        <el-button size="default" v-if="!isReadOnly" type="primary" :disabled="loading" @click="openDialog()">
                     <el-icon><Plus /></el-icon>
                     {{ t('app.security.blockPages.page.newPage') }}
                   </el-button>
@@ -14,15 +14,15 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ pages.length > 0 ? t('app.security.blockPages.alert.loadFailedStale') : t('app.security.blockPages.alert.loadFailedEmpty') }}</span>
-          <el-button link type="danger" :loading="loading" @click="fetchData">{{ t('app.security.blockPages.alert.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" :loading="loading" @click="fetchData">{{ t('app.security.blockPages.alert.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
 
     <el-card class="ds-card">
-      <el-table :data="pagedPages" v-loading="loading" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="">
+      <el-table class="ds-table" :data="pagedPages" v-loading="loading" stripe>
         <template #empty>
-          <el-empty v-if="!loadError" :description="t('app.security.blockPages.table.empty')" :image-size="60" />
+          <EmptyState v-if="!loadError" :description="t('app.security.blockPages.table.empty')" :image-size="60" />
           <span v-else class="text-secondary">{{ t('app.security.blockPages.table.loadFailed') }}</span>
         </template>
         <el-table-column prop="name" :label="t('app.security.blockPages.table.colName')" min-width="180">
@@ -31,14 +31,14 @@
             <el-tag v-if="row.is_default || row.is_builtin" size="small" type="info" effect="plain" style="margin-left: 8px">{{ t('app.security.blockPages.table.builtin') }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.blockPages.table.contentType')" width="105" align="center">
+        <el-table-column :label="t('app.security.blockPages.table.contentType')" width="105">
           <template #default="{ row }">
             <el-tag size="small" :type="contentTypeTagType(row.content_type)" effect="plain">{{ contentTypeLabel(row.content_type) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.blockPages.table.size')" width="90" align="center">
+        <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.blockPages.table.size')" width="90">
           <template #default="{ row }">
-            <el-tooltip :content="t('app.security.blockPages.table.sizeTip')" placement="top">
+            <el-tooltip :show-after="200" :content="t('app.security.blockPages.table.sizeTip')" placement="top">
               <span>{{ contentSizes.get(row.id) }}</span>
             </el-tooltip>
           </template>
@@ -46,36 +46,36 @@
         <el-table-column :label="t('app.security.blockPages.table.description')" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">{{ pageDesc(row as BlockPage) }}</template>
         </el-table-column>
-        <el-table-column :label="t('app.security.blockPages.table.ruleRefs')" width="120" align="center">
+        <el-table-column :label="t('app.security.blockPages.table.ruleRefs')" width="120">
           <template #default="{ row }">
-            <el-tooltip :disabled="!row.rule_ref_count" :content="t('app.security.blockPages.table.ruleRefsTip')" placement="top">
+            <el-tooltip :show-after="200" :disabled="!row.rule_ref_count" :content="t('app.security.blockPages.table.ruleRefsTip')" placement="top">
               <span>{{ row.rule_ref_count ?? 0 }}</span>
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.blockPages.table.updatedAt')" width="170" align="center">
+        <el-table-column :label="t('app.security.blockPages.table.updatedAt')" width="170">
           <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
         </el-table-column>
-        <el-table-column :label="t('app.security.blockPages.table.updatedBy')" width="100" align="center">
+        <el-table-column :label="t('app.security.blockPages.table.updatedBy')" width="100">
           <template #default="{ row }">{{ getUpdaterName(row.updated_by) }}</template>
         </el-table-column>
         <el-table-column :label="t('app.security.blockPages.table.actions')" width="200" fixed="right">
           <template #default="{ row }">
+            <div class="row-actions">
             <el-button size="small" link type="primary" @click="previewPage(row as BlockPage)">{{ t('app.security.blockPages.rowActions.preview') }}</el-button>
             <el-button size="small" link :type="row.is_default || row.is_builtin || isReadOnly ? 'info' : 'primary'" @click="openDialog(row as BlockPage)">{{ row.is_default || row.is_builtin || isReadOnly ? t('app.security.blockPages.rowActions.view') : t('app.security.blockPages.rowActions.edit') }}</el-button>
             <el-button size="small" link type="danger" :loading="deletingId === row.id" :disabled="row.is_default || row.is_builtin || isReadOnly || deletingId !== null" @click="handleDelete(row as BlockPage)">{{ t('app.security.blockPages.rowActions.delete') }}</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
       <!-- 与其他表格页同款分页器（2026-09-25 用户裁定）：右对齐 + 16px 上距，同
            Rules/SecurityRules 的 .rules-pagination 范式 -->
-      <div class="rules-pagination">
-        <el-pagination
+      <div>
+        <TablePager
           v-model:current-page="page"
           v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50]"
           :total="pages.length"
-          layout="total, sizes, prev, pager, next"
           @size-change="page = 1"
         />
       </div>
@@ -133,10 +133,10 @@
       <template #footer>
         <div class="block-page-footer">
           <!-- 辅助动作（预览草稿）放左侧，右侧恒为「取消 + 保存」（§26-3） -->
-          <el-button v-if="!currentPage?.is_default && !currentPage?.is_builtin && !isReadOnly" :disabled="saving" @click="previewDraft">{{ t('app.security.blockPages.dialog.preview') }}</el-button>
+          <el-button size="default" v-if="!currentPage?.is_default && !currentPage?.is_builtin && !isReadOnly" :disabled="saving" @click="previewDraft">{{ t('app.security.blockPages.dialog.preview') }}</el-button>
           <div class="block-page-footer-main">
-            <el-button :disabled="saving" @click="dialogVisible = false">{{ t('app.security.blockPages.dialog.cancel') }}</el-button>
-            <el-button v-if="!currentPage?.is_default && !currentPage?.is_builtin && !isReadOnly" type="primary" :loading="saving" :disabled="saving" @click="handleSave">{{ t('app.security.blockPages.dialog.save') }}</el-button>
+            <el-button size="default" :disabled="saving" @click="dialogVisible = false">{{ t('app.security.blockPages.dialog.cancel') }}</el-button>
+            <el-button size="default" v-if="!currentPage?.is_default && !currentPage?.is_builtin && !isReadOnly" type="primary" :loading="saving" :disabled="saving" @click="handleSave">{{ t('app.security.blockPages.dialog.save') }}</el-button>
           </div>
         </div>
       </template>
@@ -167,6 +167,8 @@
 </template>
 
 <script setup lang="ts">
+import TablePager from '@/components/common/TablePager.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus, Document, InfoFilled } from '@element-plus/icons-vue'

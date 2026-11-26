@@ -8,7 +8,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('common.app.views.keys.loadErrorBanner') }}</span>
-          <el-button link type="danger" @click="fetchKeys">{{ t('common.app.views.keys.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" @click="fetchKeys">{{ t('common.app.views.keys.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
@@ -25,7 +25,7 @@
             <SectionCard class="access-card" :title="t('app.notification.keysAccess.apiCardTitle')">
               <template #icon><el-icon><Key /></el-icon></template>
               <template #actions>
-                  <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
+                  <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
                     <div>
                       <el-switch v-if="isAdmin" v-model="apiEnabled" size="small" :disabled="switchSaving || nodeWriteBlocked" :active-text="t('app.notification.keysAccess.apiEnabled')" @update:model-value="(val: string | number | boolean) => toggleApi(val === true)" />
                     </div>
@@ -38,7 +38,7 @@
                 <div class="access-row">
                   <span class="access-row-label">{{ t('app.notification.keysAccess.rowEndpoint') }}</span>
                   <code class="access-row-value">{{ restBaseURL }}</code>
-                  <el-tooltip :content="t('common.app.views.keys.copy')" placement="top">
+                  <el-tooltip :show-after="200" :content="t('common.app.views.keys.copy')" placement="top">
                     <el-button size="small" link :aria-label="t('common.app.views.keys.copy')" @click="copyRestBase">
                       <el-icon><CopyDocument /></el-icon>
                     </el-button>
@@ -62,7 +62,7 @@
             <SectionCard class="access-card" :title="t('app.notification.keysAccess.mcpCardTitle')">
               <template #icon><el-icon><Connection /></el-icon></template>
               <template #actions>
-                  <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
+                  <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
                     <div>
                       <el-switch v-if="isAdmin" v-model="mcpEnabled" size="small" :disabled="switchSaving || nodeWriteBlocked" :active-text="t('app.notification.creds.mcpEnabled')" @update:model-value="(val: string | number | boolean) => toggleMcp(val === true)" />
                     </div>
@@ -75,7 +75,7 @@
                 <div class="access-row">
                   <span class="access-row-label">{{ t('app.notification.keysAccess.rowEndpoint') }}</span>
                   <code class="access-row-value">{{ mcpServiceURL }}</code>
-                  <el-tooltip :content="t('common.app.views.keys.copyMcpUrlAria')" placement="top">
+                  <el-tooltip :show-after="200" :content="t('common.app.views.keys.copyMcpUrlAria')" placement="top">
                     <el-button size="small" link :aria-label="t('common.app.views.keys.copyMcpUrlAria')" @click="copyMCPServiceURL">
                       <el-icon><CopyDocument /></el-icon>
                     </el-button>
@@ -105,7 +105,7 @@
           <template #icon><el-icon><Key /></el-icon></template>
           <template #actions>
               <el-switch v-if="isAdmin" v-model="keysMineOnly" size="small" :active-text="t('app.notification.keysAccess.mineOnly')" @change="fetchKeys" />
-              <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
+              <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
                 <div>
                   <el-button type="primary" size="small" :disabled="nodeWriteBlocked || creating" @click="openCreateDialog">
                     <el-icon><Plus /></el-icon>
@@ -121,19 +121,18 @@
       v-loading="loading"
       :data="tableKeys"
       stripe
-      :header-cell-style="{ background: '#f9fafb' }"
-      class="keys-table"
+      class="ds-table keys-table"
       :empty-text="t('common.app.views.keys.emptyText')"
 >
       <el-table-column :label="t('common.app.views.keys.name')" min-width="120">
         <template #default="scope">
-          <el-button link type="primary" class="key-name-cell" @click="openKeyDetail(asKey(scope.row))">{{ scope.row.name }}</el-button>
+          <el-button size="default" link type="primary" class="key-name-cell" @click="openKeyDetail(asKey(scope.row))">{{ scope.row.name }}</el-button>
         </template>
       </el-table-column>
       <el-table-column :label="t('common.app.views.keys.status')" width="90">
         <template #default="scope">
           <div class="status-cell">
-            <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
+            <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
               <div>
                 <!-- 受控绑定（:model-value 而非 v-model）：确认取消/请求失败时数据未变，开关自动保持原态，无需乐观翻转+回滚 -->
                 <el-switch
@@ -154,7 +153,7 @@
           <div class="feature-tags">
             <el-tag :type="apiFeatureTag(asKey(scope.row)).type" size="small" effect="plain">{{ apiFeatureTag(asKey(scope.row)).text }}</el-tag>
             <el-tag :type="mcpFeatureTag(asKey(scope.row)).type" size="small" effect="plain">{{ mcpFeatureTag(asKey(scope.row)).text }}</el-tag>
-            <el-tooltip v-if="whitelistEntries(asKey(scope.row).mcp_ip_whitelist).length" :content="whitelistSummary(asKey(scope.row).mcp_ip_whitelist)" placement="top">
+            <el-tooltip :show-after="200" v-if="whitelistEntries(asKey(scope.row).mcp_ip_whitelist).length" :content="whitelistSummary(asKey(scope.row).mcp_ip_whitelist)" placement="top">
               <el-tag type="warning" size="small" effect="plain">{{ t('common.app.views.keys.ipWhitelist') }}</el-tag>
             </el-tooltip>
           </div>
@@ -168,7 +167,7 @@
       </el-table-column>
       <el-table-column :label="t('common.app.views.keys.expiresAt')" width="120">
         <template #default="scope">
-          <el-tooltip :disabled="!scope.row.expires_at" :content="formatDate(scope.row.expires_at)" placement="top">
+          <el-tooltip :show-after="200" :disabled="!scope.row.expires_at" :content="formatDate(scope.row.expires_at)" placement="top">
             <el-tag :type="expiryTag(asKey(scope.row)).type" size="small" effect="plain">{{ expiryTag(asKey(scope.row)).text }}</el-tag>
           </el-tooltip>
         </template>
@@ -181,7 +180,7 @@
       </el-table-column>
       <el-table-column :label="t('app.notification.deliveries.colAction')" width="165" fixed="right">
         <template #default="scope">
-          <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
+          <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
             <div class="row-actions">
               <el-button size="small" link type="primary" :disabled="nodeWriteBlocked || togglePendingId === scope.row.id || deletingIds.has(scope.row.id)" @click="openFeatureDialog(asKey(scope.row))">
                 {{ t('common.app.views.keys.featureConfig') }}
@@ -213,7 +212,7 @@
         <el-form-item :label="t('common.app.views.keys.mcpUrlLabel')">
           <el-input :model-value="mcpServiceURL" readonly>
             <template #append>
-              <el-button :aria-label="t('common.app.views.keys.copyMcpUrlAria')" @click="copyMCPServiceURL">
+              <el-button size="default" :aria-label="t('common.app.views.keys.copyMcpUrlAria')" @click="copyMCPServiceURL">
                 <el-icon><CopyDocument /></el-icon>
                 {{ t('common.app.views.keys.copy') }}
               </el-button>
@@ -227,7 +226,7 @@
               type="textarea"
               :model-value="mcpConfigJSON"
               readonly
-              :rows="13"
+              :rows="6"
             />
             <div class="mcp-config-toolbar">
               <el-button size="small" @click="copyMCPConfig">
@@ -290,7 +289,7 @@
               <span class="info-note-sub"><el-button size="small" @click="fetchMCPTools">{{ t('common.app.views.keys.reload') }}</el-button></span>
             </div>
             <div v-else class="dialog-panel dialog-panel--flush">
-            <el-table :data="mcpTools" stripe max-height="38vh" :empty-text="t('common.app.views.keys.noTools')">
+            <el-table class="ds-table" :data="mcpTools" stripe max-height="360" :empty-text="t('common.app.views.keys.noTools')">
               <el-table-column type="expand">
                 <template #default="scope">
                   <div class="mcp-tool-expand">
@@ -353,7 +352,7 @@
               <el-switch v-model="createForm.api_enabled" />
             </el-form-item>
             <el-form-item :label="t('common.app.views.keys.readOnlyMode')">
-              <el-tooltip :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
+              <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
                 <el-switch v-model="createForm.api_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
               </el-tooltip>
             </el-form-item>
@@ -364,7 +363,7 @@
               <el-switch v-model="createForm.mcp_enabled" />
             </el-form-item>
             <el-form-item :label="t('common.app.views.keys.readOnlyMode')">
-              <el-tooltip :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
+              <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
                 <el-switch v-model="createForm.mcp_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
               </el-tooltip>
             </el-form-item>
@@ -398,8 +397,8 @@
         <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.keys.whitelistNote') }}</span></div>
       </el-form>
       <template #footer>
-        <el-button :disabled="creating" @click="createDialogVisible = false">{{ t('common.app.views.keys.cancel') }}</el-button>
-        <el-button type="primary" :loading="creating" @click="createKey">{{ t('common.app.views.keys.createBtn') }}</el-button>
+        <el-button size="default" :disabled="creating" @click="createDialogVisible = false">{{ t('common.app.views.keys.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="creating" @click="createKey">{{ t('common.app.views.keys.createBtn') }}</el-button>
       </template>
     </el-dialog>
 
@@ -424,7 +423,7 @@
               <el-switch v-model="featureForm.api_enabled" />
             </el-form-item>
             <el-form-item :label="t('common.app.views.keys.readOnlyMode')">
-              <el-tooltip :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
+              <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
                 <el-switch v-model="featureForm.api_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
               </el-tooltip>
             </el-form-item>
@@ -435,7 +434,7 @@
               <el-switch v-model="featureForm.mcp_enabled" />
             </el-form-item>
             <el-form-item :label="t('common.app.views.keys.readOnlyMode')">
-              <el-tooltip :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
+              <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
                 <el-switch v-model="featureForm.mcp_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
               </el-tooltip>
             </el-form-item>
@@ -469,8 +468,8 @@
         <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.keys.whitelistNote') }}</span></div>
       </el-form>
       <template #footer>
-        <el-button :disabled="featureSaving" @click="featureDialogVisible = false">{{ t('common.app.views.keys.cancel') }}</el-button>
-        <el-button type="primary" :loading="featureSaving" @click="saveFeatures">{{ t('common.app.views.keys.save') }}</el-button>
+        <el-button size="default" :disabled="featureSaving" @click="featureDialogVisible = false">{{ t('common.app.views.keys.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="featureSaving" @click="saveFeatures">{{ t('common.app.views.keys.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -501,8 +500,8 @@
         <el-descriptions-item :label="t('common.app.views.keys.expiresAt')">{{ formatDate(keyDetailTarget.expires_at) || t('common.app.views.keys.neverExpires') }}</el-descriptions-item>
       </el-descriptions>
       <template #footer>
-        <el-button @click="keyDetailVisible = false">{{ t('common.app.views.keys.close') }}</el-button>
-        <el-button type="primary" :disabled="nodeWriteBlocked" @click="keyDetailVisible = false; openFeatureDialog(keyDetailTarget!)">{{ t('common.app.views.keys.featureConfig') }}</el-button>
+        <el-button size="default" @click="keyDetailVisible = false">{{ t('common.app.views.keys.close') }}</el-button>
+        <el-button size="default" type="primary" :disabled="nodeWriteBlocked" @click="keyDetailVisible = false; openFeatureDialog(keyDetailTarget!)">{{ t('common.app.views.keys.featureConfig') }}</el-button>
       </template>
     </el-dialog>
 
@@ -520,13 +519,13 @@
       <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.keys.createdNote') }}</span></div>
       <div class="dialog-panel created-key-box">
         <code class="created-key-text">{{ createdKey }}</code>
-        <el-button type="primary" @click="copyCreatedKey">
+        <el-button size="default" type="primary" @click="copyCreatedKey">
           <el-icon><CopyDocument /></el-icon>
           {{ t('common.app.views.keys.copyKey') }}
         </el-button>
       </div>
       <template #footer>
-        <el-button type="primary" @click="createdKeyVisible = false">{{ t('common.app.views.keys.savedAck') }}</el-button>
+        <el-button size="default" type="primary" @click="createdKeyVisible = false">{{ t('common.app.views.keys.savedAck') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -1059,7 +1058,7 @@ onMounted(() => {
 /* 卡片规范（DESIGN_SPEC.md §2）：边框 #ebeef5 与安全总览一致。
  * tab 内容区 overflow:hidden 裁剪卡片四周阴影——padding 留出阴影空间。 */
 :deep(.el-tabs__content) { overflow: visible; }
-.el-tab-pane { padding: 6px; margin: -6px; }
+.el-tab-pane { padding: 6px; margin: 0px; }
 .el-card { --el-card-border-color: #ebeef5; }
 .keys-table { width: 100%; margin-bottom: 4px; }
 .key-name-cell { font-weight: 600; padding: 0; height: auto; max-width: 100%; }
@@ -1069,24 +1068,24 @@ onMounted(() => {
 .cell-time { color: #6b7280; font-size: 13px; }
 /* 操作列版式走全局 .row-actions（DESIGN_SPEC §26-16）。 */
 /* API/MCP 接入卡（双协议同构：端点/鉴权/用途三行） */
-.access-card :deep(.el-card__body) { padding: 14px 16px; }
+.access-card :deep(.el-card__body) { padding: 16px 16px; }
 .access-proto { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .access-proto-icon { color: var(--el-color-primary); font-size: 16px; }
-.access-rows { display: flex; flex-direction: column; gap: 10px; }
-.access-row { display: flex; align-items: baseline; gap: 10px; }
+.access-rows { display: flex; flex-direction: column; gap: 12px; }
+.access-row { display: flex; align-items: baseline; gap: 12px; }
 .access-row-label { flex: none; width: 64px; font-size: 12px; color: var(--text-secondary, #6b7280); }
 .access-row-value { font-size: 13px; word-break: break-all; }
-code.access-row-value { padding: 3px 8px; background: var(--el-fill-color-light); }
+code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light); }
 .access-row-desc .access-row-value { color: var(--text-secondary, #6b7280); font-size: 12px; line-height: 1.6; }
 /* 停用提示占位槽：两卡常驻等高（提示出现/消失不改变卡片高度） */
 .access-note-slot { min-height: 46px; }
 .access-note-slot .info-note-bar { margin: 8px 0 0; }
 .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.perm-col { border: 1px solid #f3f4f6; padding: 12px 14px 4px; }
-.perm-col-title { font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 10px; }
+.perm-col { border: 1px solid #f3f4f6; padding: 12px 16px 4px; }
+.perm-col-title { font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 12px; }
 .form-section-head { margin-top: 24px; }
 .section-label { font-size: 14px; font-weight: 600; color: #374151; margin: 20px 0 12px; }
-.switch-hint { margin-left: 10px; font-size: 12px; color: var(--text-secondary, #6b7280); }
+.switch-hint { margin-left: 12px; font-size: 12px; color: var(--text-secondary, #6b7280); }
 .header-actions { display: flex; gap: 8px; }
 .header-actions :deep(a.el-button) { text-decoration: none; }
 .header-actions :deep(.el-button .el-icon) { margin-right: 4px; }
@@ -1105,7 +1104,7 @@ code.access-row-value { padding: 3px 8px; background: var(--el-fill-color-light)
 .key-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .key-actions :deep(.el-icon) { margin-right: 4px; }
 
-.readonly-alert { margin: -2px 0 18px; }
+.readonly-alert { margin: 0px 0 16px; }
 
 .mcp-agent-guide { margin-bottom: 20px; }
 .mcp-guide-text { color: var(--el-text-color-regular); font-size: 13px; line-height: 1.6; }
@@ -1114,7 +1113,7 @@ code.access-row-value { padding: 3px 8px; background: var(--el-fill-color-light)
 .mcp-config-json { margin-top: 12px; }
 .mcp-config-json :deep(textarea) { font-family: 'SF Mono', Menlo, monospace; font-size: 12px; }
 .mcp-config-toolbar { display: flex; justify-content: flex-end; margin-top: 8px; }
-.mcp-tool-expand { padding: 4px 12px 10px; }
+.mcp-tool-expand { padding: 4px 12px 12px; }
 .mcp-tool-usage { font-size: 13px; line-height: 1.6; margin-bottom: 8px; }
 .mcp-expand-label { font-weight: 600; }
 .mcp-table-scroll-hint { display: none; }
@@ -1136,6 +1135,6 @@ code.access-row-value { padding: 3px 8px; background: var(--el-fill-color-light)
 }
 
 @media (max-width: 1023px) {
-  .mcp-table-scroll-hint { display: block; margin: -4px 0 8px; }
+  .mcp-table-scroll-hint { display: block; margin: 0px 0 8px; }
 }
 </style>

@@ -10,7 +10,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('common.app.views.audit.loadFailedBanner') }}</span>
-          <el-button link type="danger" @click="fetchLogs">{{ t('common.app.views.audit.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" @click="fetchLogs">{{ t('common.app.views.audit.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
@@ -37,23 +37,23 @@
           :default-time="[new Date(2000, 0, 1, 0, 0, 0), new Date(2000, 0, 1, 23, 59, 59)]"
           class="audit-filter-date-range"
         />
-        <el-select v-model="filters.username" :placeholder="optionsIncomplete ? t('common.app.views.audit.operatorOptionsFailed') : t('common.app.views.audit.operator')" clearable filterable style="width: 130px">
+        <el-select v-model="filters.username" :placeholder="optionsIncomplete ? t('common.app.views.audit.operatorOptionsFailed') : t('common.app.views.audit.operator')" clearable filterable style="width: 160px">
           <el-option v-for="o in usernameOptions" :key="o" :label="o" :value="o" />
         </el-select>
-        <el-select v-model="filters.action" :placeholder="optionsIncomplete ? t('common.app.views.audit.actionOptionsFailed') : t('common.app.views.audit.action')" clearable filterable style="width: 120px">
+        <el-select v-model="filters.action" :placeholder="optionsIncomplete ? t('common.app.views.audit.actionOptionsFailed') : t('common.app.views.audit.action')" clearable filterable style="width: 160px">
           <el-option v-for="o in actionOptions" :key="o" :label="auditActionLabel(o)" :value="o" />
         </el-select>
-        <el-select v-model="filters.resource" :placeholder="optionsIncomplete ? t('common.app.views.audit.resourceOptionsFailed') : t('common.app.views.audit.resource')" clearable filterable allow-create style="width: 150px">
+        <el-select v-model="filters.resource" :placeholder="optionsIncomplete ? t('common.app.views.audit.resourceOptionsFailed') : t('common.app.views.audit.resource')" clearable filterable allow-create style="width: 160px">
           <el-option v-for="o in resourceOptions" :key="o" :label="auditResourceLabel(o)" :value="o" />
         </el-select>
-        <el-input v-model="filters.ip" placeholder="IP" clearable style="width: 120px" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.ip" placeholder="IP" clearable style="width: 160px" @keyup.enter="applyFilters" />
         <el-input v-model="filters.keyword" :placeholder="t('common.app.views.audit.keywordPlaceholder')" clearable style="width: 160px" @keyup.enter="applyFilters" />
         <!-- 检索降级披露（方案 C 第 2/3 步）：键化行按段键名与参数原文命中，
              历史行按 detail 原文命中——两类行都能被搜到，但历史行不参与键渲染。 -->
         <el-text type="info" size="small" class="keyword-hint">{{ t('common.app.views.audit.keywordHistoricalHint') }}</el-text>
         <div class="filter-actions">
-          <el-button type="primary" @click="applyFilters">{{ t('common.app.views.audit.filter') }}</el-button>
-          <el-button @click="resetFilters">{{ t('common.app.views.audit.reset') }}</el-button>
+          <el-button size="default" type="primary" @click="applyFilters">{{ t('common.app.views.audit.filter') }}</el-button>
+          <el-button size="default" @click="resetFilters">{{ t('common.app.views.audit.reset') }}</el-button>
         </div>
         <!-- 消费后端 partial=true（部分下拉）与整体失败——下拉缺项必须可见，
              且不得与「真空库」混淆。 -->
@@ -62,14 +62,14 @@
           <el-button link type="warning" size="small" @click="fetchOptions">{{ t('common.app.views.audit.retry') }}</el-button>
         </el-text>
       </div>
-      <el-table :data="logs" v-loading="loading" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="" :tooltip-options="{ popperClass: 'log-overflow-popper' }">
+      <el-table class="ds-table" :data="logs" v-loading="loading" stripe :tooltip-options="{ popperClass: 'log-overflow-popper' }">
         <template #empty>
-          <el-empty :description="deepPageExceeded ? t('common.app.views.audit.deepPageExceeded', { limit: AUDIT_LOG_DEEP_PAGE_LIMIT }) : (loadError ? t('common.app.views.audit.listLoadFailed') : t('common.app.views.audit.emptyLogs'))" :image-size="60" />
+          <EmptyState :description="deepPageExceeded ? t('common.app.views.audit.deepPageExceeded', { limit: AUDIT_LOG_DEEP_PAGE_LIMIT }) : (loadError ? t('common.app.views.audit.listLoadFailed') : t('common.app.views.audit.emptyLogs'))" :image-size="60" />
         </template>
         <el-table-column prop="created_at" :label="t('common.app.views.audit.colTime')" width="190" :formatter="(row: AuditLogEntry) => formatDate(row.created_at)" />
         <el-table-column :label="t('common.app.views.audit.operator')" width="200">
           <template #default="{ row }">
-            <el-tooltip v-if="row.display_name && row.display_name !== row.username" :content="t('common.app.views.audit.operatorWithUsername', { name: row.display_name, username: row.username })" placement="top">
+            <el-tooltip :show-after="200" v-if="row.display_name && row.display_name !== row.username" :content="t('common.app.views.audit.operatorWithUsername', { name: row.display_name, username: row.username })" placement="top">
               <span class="operator-cell">{{ row.display_name }}<span class="operator-email">{{ t('common.app.views.audit.usernameSuffix', { username: row.username }) }}</span></span>
             </el-tooltip>
             <span v-else class="operator-cell">{{ row.username || '-' }}</span>
@@ -104,12 +104,10 @@
         <el-text v-if="deepPageCapped" type="warning" size="small" style="margin-right: 12px">
           {{ t('common.app.views.audit.deepPageCapped', { limit: AUDIT_LOG_DEEP_PAGE_LIMIT }) }}
         </el-text>
-        <el-pagination
+        <TablePager
           v-model:current-page="page"
           v-model:page-size="pageSize"
           :total="paginationTotal"
-          :page-sizes="[20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
           @size-change="onPageSizeChange"
           @current-change="onCurrentPageChange"
         />
@@ -119,6 +117,8 @@
 </template>
 
 <script setup lang="ts">
+import TablePager from '@/components/common/TablePager.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { request } from '@/utils/api'
@@ -294,7 +294,7 @@ onMounted(() => {
 .operator-email { font-size: 11.5px; color: var(--el-text-color-secondary); }
 
 .keyword-hint { white-space: nowrap; }
-.filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+.filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; align-items: center; }
 /* .polling-error-alert 已收敛 main.css（三处 scoped 逐字重复删除） */
 .filter-actions { display: flex; gap: 0; margin-left: 8px; }
 .filter-actions .el-button + .el-button { margin-left: 8px; }

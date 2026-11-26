@@ -3,7 +3,7 @@
     <PageHeader :title="t('common.app.rules.list.pageTitle')" :desc="t('common.app.rules.list.pageDescription')">
       <template #icon><el-icon><Operation /></el-icon></template>
       <template #actions>
-        <el-button type="primary" :disabled="isReadOnly || saving" @click="openWizard()">
+        <el-button size="default" type="primary" :disabled="isReadOnly || saving" @click="openWizard()">
                     <el-icon><Plus /></el-icon>
                     {{ t('common.app.rules.wizard.newRule') }}
                   </el-button>
@@ -14,7 +14,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('common.app.rules.list.certLoadFailPrefix') }}{{ certPollingError.errorMessage.value }}</span>
-          <el-button link type="danger" :loading="certRetryLoading" @click="retryCertPolling">{{ t('common.app.rules.list.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" :loading="certRetryLoading" @click="retryCertPolling">{{ t('common.app.rules.list.retryNow') }}</el-button>
         </div>
       </template>
       <div class="polling-error-meta">{{ certPollingErrorDescription }}</div>
@@ -24,7 +24,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('common.app.rules.list.certDetailFailBanner') }}</span>
-          <el-button link type="danger" :loading="certInfoRetryLoading" @click="retryCertInfo">{{ t('common.app.rules.list.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" :loading="certInfoRetryLoading" @click="retryCertInfo">{{ t('common.app.rules.list.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
@@ -33,7 +33,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('common.app.rules.list.healthLoadFailPrefix') }}{{ healthPollingError.errorMessage.value }}</span>
-          <el-button link type="danger" :loading="healthRetryLoading" @click="retryHealthPolling">{{ t('common.app.rules.list.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" :loading="healthRetryLoading" @click="retryHealthPolling">{{ t('common.app.rules.list.retryNow') }}</el-button>
         </div>
       </template>
       <div class="polling-error-meta">{{ healthPollingErrorDescription }}</div>
@@ -43,7 +43,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('common.app.rules.list.loadFailBanner') }}</span>
-          <el-button link type="danger" :loading="loading" @click="fetchRules()">{{ t('common.app.rules.list.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" :loading="loading" @click="fetchRules()">{{ t('common.app.rules.list.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
@@ -56,7 +56,7 @@
             certConfigsLoadError ? t('common.app.rules.wizard.dnsConfigSelectorNote') : '',
             caProvidersLoadError ? t('common.app.rules.wizard.caProviderSelectorNote') : '',
           ].filter(Boolean).join(t('common.app.rules.list.auxLoadFailJoin')) }}{{ t('common.app.rules.list.auxLoadFailSuffix') }}</span>
-          <el-button link type="danger" :loading="auxDataRetryLoading" @click="retryAuxData">{{ t('common.app.rules.list.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" :loading="auxDataRetryLoading" @click="retryAuxData">{{ t('common.app.rules.list.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
@@ -65,7 +65,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('common.app.rules.list.securityBindingsFailHint') }}</span>
-          <el-button link type="warning" :loading="securityBindingsLoading" @click="retrySecurityBindings">{{ t('common.app.rules.cfg.reload') }}</el-button>
+          <el-button size="default" link type="warning" :loading="securityBindingsLoading" @click="retrySecurityBindings">{{ t('common.app.rules.cfg.reload') }}</el-button>
         </div>
       </template>
     </el-alert>
@@ -74,7 +74,7 @@
       <div class="table-toolbar">
         <el-input v-model="searchQuery" :placeholder="t('common.app.rules.list.searchPlaceholder')" clearable :prefix-icon="Search" class="search-input" />
       </div>
-      <el-table :data="pagedRules" row-key="caddy_id" v-loading="loading" stripe class="rules-table" :header-cell-style="{ background: '#f9fafb' }" empty-text="">
+      <el-table :data="pagedRules" row-key="caddy_id" v-loading="loading" stripe class="ds-table rules-table">
         <el-table-column prop="name" :label="t('common.app.rules.common.ruleName')" min-width="130">
           <template #default="{ row }">
             <div class="rule-name-cell">
@@ -98,7 +98,7 @@
 >
                 <template #reference>
                   <el-icon
-                    :size="14"
+                    style="font-size: var(--icon-sm)"
                     class="acl-lock-icon"
                     :class="ruleStageModel(row as Rule).ruleDisabled ? 'is-unbound' : ruleStageModel(row as Rule).hasAnyPolicy ? 'is-allow' : 'is-unbound'"
                     role="button"
@@ -146,7 +146,7 @@
                       </template>
                     </div>
                   </template>
-                  <div class="lock-summary-hint"><el-button link type="primary" @click="openFlowFromLock(row as Rule)">{{ t('common.app.rules.list.viewFullFlow') }}</el-button></div>
+                  <div class="lock-summary-hint"><el-button size="default" link type="primary" @click="openFlowFromLock(row as Rule)">{{ t('common.app.rules.list.viewFullFlow') }}</el-button></div>
                 </div>
               </el-popover>
               <!-- 规则名入口复用 AccessibleLink：手写 <a role=button> 缺按键自动重复
@@ -167,24 +167,24 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.lbPolicy')" width="101" align="center" show-overflow-tooltip>
+        <el-table-column :label="t('common.app.rules.common.lbPolicy')" width="101" show-overflow-tooltip>
           <template #default="{ row }">
             <span>{{ getStrategyLabel(row.strategy) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="listen_port" :label="t('common.app.rules.common.port')" width="67" align="center">
+        <el-table-column align="right" header-align="left" class-name="is-num" prop="listen_port" :label="t('common.app.rules.common.port')" width="67">
           <template #default="{ row }">
             <span class="port">{{ row.listen_port }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.upstreamType')" min-width="88" align="center">
+        <el-table-column :label="t('common.app.rules.common.upstreamType')" min-width="88">
           <template #default="{ row }">
             <el-tag :type="row.dynamic_dns ? 'primary' : 'success'" size="small" effect="plain">
               {{ row.dynamic_dns ? t('common.app.rules.list.dnsDynamic') : t('common.app.rules.list.dnsStatic') }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="TLS" width="106" align="center">
+        <el-table-column label="TLS" width="106">
           <template #default="{ row }">
             <el-popover
               v-if="row.enable_tls"
@@ -243,11 +243,11 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.health')" :width="isEn ? 86 : 64" align="center">
+        <el-table-column :label="t('common.app.rules.common.health')" :width="isEn ? 86 : 64">
           <template #default="{ row }">
             <!-- 零启用上游的启用态规则：渲染层跳过（不发路由/不注册 logger），
                  与「已禁用」的「-」同形会让用户无法从列表区分「未发布」。 -->
-            <el-tooltip
+            <el-tooltip :show-after="200"
               v-if="row.enabled && Array.isArray(row.upstreams) && getEnabledUpstreams(row as Rule).length === 0"
               :content="t('common.app.rules.list.unpublishedHint')"
               placement="top"
@@ -265,7 +265,7 @@
                 <template v-if="row.dynamic_dns">
                   <div v-for="(status, address) in healthStatus[row.caddy_id]?.upstreams || {}" :key="address" class="upstream-item">
                     <span class="upstream-address">{{ address }}</span>
-                    <el-tooltip v-if="status.unknown && status.dynamic" :content="t('common.app.rules.list.healthUnobservable')" placement="top"><span class="upstream-na">{{ t('common.app.rules.common.notApplicable') }}</span></el-tooltip>
+                    <el-tooltip :show-after="200" v-if="status.unknown && status.dynamic" :content="t('common.app.rules.list.healthUnobservable')" placement="top"><span class="upstream-na">{{ t('common.app.rules.common.notApplicable') }}</span></el-tooltip>
                     <el-tag v-else-if="status.unknown" size="small" effect="plain" type="info">{{ t('common.app.rules.list.enabledPending') }}</el-tag>
                     <el-icon v-else-if="status.degraded" class="upstream-degraded"><WarningFilled /></el-icon>
                     <el-icon v-else-if="status.healthy" class="upstream-healthy"><CircleCheckFilled /></el-icon>
@@ -277,7 +277,7 @@
                     <div class="upstream-item-row">
                       <span class="upstream-address">{{ upstream.host }}:{{ upstream.port }}</span>
                       <span class="upstream-status">
-                        <el-tooltip v-if="getUpstreamHealthStatus(row.caddy_id, upstream).unknown && (getUpstreamHealthStatus(row.caddy_id, upstream).dynamic || (row.protocol === 'tcp' && !row.enable_active_health_check))" :content="t('common.app.rules.list.healthUnobservable')" placement="top"><span class="upstream-na">{{ t('common.app.rules.common.notApplicable') }}</span></el-tooltip>
+                        <el-tooltip :show-after="200" v-if="getUpstreamHealthStatus(row.caddy_id, upstream).unknown && (getUpstreamHealthStatus(row.caddy_id, upstream).dynamic || (row.protocol === 'tcp' && !row.enable_active_health_check))" :content="t('common.app.rules.list.healthUnobservable')" placement="top"><span class="upstream-na">{{ t('common.app.rules.common.notApplicable') }}</span></el-tooltip>
                         <el-tag v-else-if="getUpstreamHealthStatus(row.caddy_id, upstream).unknown" size="small" effect="plain" type="info">{{ t('common.app.rules.list.enabledPending') }}</el-tag>
                         <el-icon v-else-if="getUpstreamHealthStatus(row.caddy_id, upstream).degraded" class="upstream-degraded"><WarningFilled /></el-icon>
                         <el-icon v-else-if="getUpstreamHealthStatus(row.caddy_id, upstream).healthy" class="upstream-healthy"><CircleCheckFilled /></el-icon>
@@ -296,7 +296,7 @@
                       <div class="upstream-item-row">
                         <span class="upstream-address">{{ pu.address }}:{{ pu.port }}</span>
                         <span class="upstream-status">
-                          <el-tooltip v-if="getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).unknown && getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).dynamic" :content="t('common.app.rules.list.healthUnobservable')" placement="top"><span class="upstream-na">{{ t('common.app.rules.common.notApplicable') }}</span></el-tooltip>
+                          <el-tooltip :show-after="200" v-if="getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).unknown && getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).dynamic" :content="t('common.app.rules.list.healthUnobservable')" placement="top"><span class="upstream-na">{{ t('common.app.rules.common.notApplicable') }}</span></el-tooltip>
                           <el-tag v-else-if="getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).unknown" size="small" effect="plain" type="info">{{ t('common.app.rules.list.enabledPending') }}</el-tag>
                           <el-icon v-else-if="getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).degraded" class="upstream-degraded"><WarningFilled /></el-icon>
                           <el-icon v-else-if="getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).healthy" class="upstream-healthy"><CircleCheckFilled /></el-icon>
@@ -313,19 +313,19 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="isEn ? 104 : 66" align="center" show-overflow-tooltip>
+        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="isEn ? 104 : 66" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="updater-name">{{ getUpdaterName(row.updated_by || row.created_by) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.list.updatedAt')" width="164" align="center" show-overflow-tooltip>
+        <el-table-column :label="t('common.app.rules.list.updatedAt')" width="164" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="updated-time">{{ formatUpdatedTime(row.updated_at) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.status')" :width="isEn ? 110 : 64" align="center">
+        <el-table-column :label="t('common.app.rules.common.status')" :width="isEn ? 110 : 64">
           <template #default="{ row }">
-            <el-tooltip
+            <el-tooltip :show-after="200"
               :disabled="!isReadOnly && !isCertJobActive(certJobMap[row.caddy_id]?.status) && !ruleTogglePending[row.caddy_id]"
               :content="isReadOnly ? readOnlyMessage : ruleTogglePending[row.caddy_id] ? t('common.app.rules.list.togglePendingTooltip') : certJobLockTooltip(row as Rule, t('common.app.rules.list.certJobToggleLockTooltip'))"
 >
@@ -342,11 +342,11 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.actions')" :width="isEn ? 250 : 172" fixed="right" align="center">
+        <el-table-column :label="t('common.app.rules.common.actions')" :width="isEn ? 250 : 172" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
               <!-- 只读态（从节点/非管理员）全部渲染但禁用，tooltip 显示原因（authStore.readOnlyMessage 同构） -->
-              <el-tooltip
+              <el-tooltip :show-after="200"
                 :disabled="!isReadOnly && canEditRule(row as Rule)"
                 :content="isReadOnly ? readOnlyMessage : certJobLockTooltip(row as Rule, t('common.app.rules.list.certJobEditLockTooltip'))"
 >
@@ -356,7 +356,7 @@
                   </el-button>
                 </div>
               </el-tooltip>
-              <el-tooltip :disabled="!isReadOnly" :content="readOnlyMessage">
+              <el-tooltip :show-after="200" :disabled="!isReadOnly" :content="readOnlyMessage">
                 <div>
                 <el-button type="primary" link size="small" :disabled="isReadOnly || saving" @click="duplicateRule(row as Rule)">
                   {{ t('common.app.rules.common.copy') }}
@@ -368,7 +368,7 @@
               <el-button v-if="row.log_enabled" type="primary" link size="small" @click="openRuleLogDialog(row as Rule)">
                 {{ t('common.app.rules.common.log') }}
               </el-button>
-              <el-tooltip v-else :content="t('common.app.rules.list.logDisabledTooltip')">
+              <el-tooltip :show-after="200" v-else :content="t('common.app.rules.list.logDisabledTooltip')">
                 <div>
                 <el-button type="primary" link size="small" disabled>
                   {{ t('common.app.rules.common.log') }}
@@ -376,14 +376,14 @@
                 </div>
               </el-tooltip>
               <!-- TCP（阶段 0/1）与 HTTP 同入口；含 2/3 特征策略的拒绝由编辑器选择侧置灰 + 后端 400 承接 -->
-              <el-tooltip :disabled="!isReadOnly && !securityBindingsLoading && !securityBindingsError" :content="securityBindingsLoading ? t('common.app.rules.list.securityBindingsLoadingTip') : securityBindingsError ? t('common.app.rules.list.securityBindingsFailReloadTip') : readOnlyMessage">
+              <el-tooltip :show-after="200" :disabled="!isReadOnly && !securityBindingsLoading && !securityBindingsError" :content="securityBindingsLoading ? t('common.app.rules.list.securityBindingsLoadingTip') : securityBindingsError ? t('common.app.rules.list.securityBindingsFailReloadTip') : readOnlyMessage">
                 <div>
                 <el-button type="primary" link size="small" :disabled="isReadOnly || saving || securityBindingsLoading || securityBindingsError || bindDialogOpening" @click="openBindDialog(row as Rule)">
                   {{ t('common.app.rules.common.security') }}
                 </el-button>
                 </div>
               </el-tooltip>
-              <el-tooltip
+              <el-tooltip :show-after="200"
                 :disabled="!isReadOnly && canDeleteRule(row as Rule) && certJobStatusOf(row as Rule) !== 'waiting_ca'"
                 :content="isReadOnly ? readOnlyMessage : certJobLockTooltip(row as Rule, t('common.app.rules.list.certJobDeleteLockTooltip'))"
 >
@@ -397,16 +397,13 @@
           </template>
         </el-table-column>
         <template #empty>
-          <el-empty :description="t('common.app.rules.list.empty')" :image-size="80" />
+          <EmptyState :description="t('common.app.rules.list.empty')" :image-size="80" />
         </template>
       </el-table>
-      <el-pagination
+      <TablePager
         v-model:current-page="currentPage"
         v-model:page-size="pageSize"
         :total="filteredRules.length"
-        :page-sizes="[10, 20, 30, 50]"
-        layout="total, sizes, prev, pager, next"
-        class="rules-pagination"
       />
     </el-card>
 
@@ -524,7 +521,7 @@
                   <el-input 
                     v-model="wizardForm.tls_cert" 
                     type="textarea" 
-                    :rows="8" 
+                    :rows="6" 
                     placeholder="-----BEGIN CERTIFICATE-----..." 
                     class="cert-textarea"
                     @blur="validateCertificate"
@@ -539,7 +536,7 @@
                   <el-input 
                     v-model="wizardForm.tls_key" 
                     type="textarea" 
-                    :rows="8" 
+                    :rows="6" 
                     :placeholder="wizardForm.tlsKeySet && !wizardForm.tls_key.trim() ? t('common.app.rules.wizard.keyHiddenPlaceholder') : '-----BEGIN PRIVATE KEY-----...'"
                     class="cert-textarea"
                     @blur="validateCertificate"
@@ -593,7 +590,7 @@
             </div>
             <div v-if="wizardForm.dynamic_dns" class="info-note-bar"><span class="info-note-desc">{{ t('common.app.rules.wizard.dynamicUpstreamHint') }}</span></div>
 
-            <el-table :data="wizardForm.upstreams" border class="upstream-table" :fit="true">
+            <el-table :data="wizardForm.upstreams" border class="ds-table upstream-table" :fit="true">
               <el-table-column :label="t('common.app.rules.wizard.hostAddressRequired')" min-width="150">
                 <template #default="{ row, $index }">
                   <el-input 
@@ -631,7 +628,7 @@
                   {{ t('common.app.rules.wizard.originHostDomain') }}<FieldHelpIcon :content="t('common.app.rules.wizard.hostHeaderHint')" />
                 </template>
                 <template #default="{ row, $index }">
-                  <el-tooltip placement="top" :disabled="!wizardForm.dynamic_dns" :content="t('common.app.rules.msgs.duHostHeaderUnsupported')">
+                  <el-tooltip :show-after="200" placement="top" :disabled="!wizardForm.dynamic_dns" :content="t('common.app.rules.msgs.duHostHeaderUnsupported')">
                     <el-input
                       v-model="row.origin_domain"
                       :placeholder="t('common.app.rules.wizard.hostHeaderLeaveEmpty')"
@@ -658,17 +655,17 @@
                     : t('common.app.rules.wizard.maxRequestsHttpHint')" />
                 </template>
                 <template #default="{ row, $index }">
-                  <el-tooltip placement="top" :disabled="!wizardForm.dynamic_dns" :content="t('common.app.rules.wizard.duLimitNA', { field: wizardForm.protocol === 'tcp' ? t('common.app.rules.wizard.maxConnections') : t('common.app.rules.wizard.maxRequests') })">
+                  <el-tooltip :show-after="200" placement="top" :disabled="!wizardForm.dynamic_dns" :content="t('common.app.rules.wizard.duLimitNA', { field: wizardForm.protocol === 'tcp' ? t('common.app.rules.wizard.maxConnections') : t('common.app.rules.wizard.maxRequests') })">
                     <el-input-number v-model="row.max_connections" :min="RULE_NUMERIC_LIMITS.maxConnectionsMin" size="small" controls-position="right" class="upstream-input-small" :aria-label="t('common.app.rules.wizard.upRowField', { row: $index + 1, field: wizardForm.protocol === 'tcp' ? t('common.app.rules.wizard.maxConnections') : t('common.app.rules.wizard.maxRequests') })" :disabled="wizardForm.dynamic_dns" />
                   </el-tooltip>
                 </template>
               </el-table-column>
-              <el-table-column :label="t('common.app.rules.list.enabledCol')" width="52" align="center">
+              <el-table-column :label="t('common.app.rules.list.enabledCol')" width="52">
                 <template #default="{ row, $index }">
                   <el-switch v-model="row.enabled" size="small" :aria-label="t('common.app.rules.wizard.upstreamRowEnable', { rowNumber: $index + 1 })" @change="onWeightChange($index)" />
                 </template>
               </el-table-column>
-              <el-table-column width="48" align="center">
+              <el-table-column width="48">
                 <template #default="{ $index }">
                   <el-button type="danger" link size="small" :aria-label="t('common.app.rules.wizard.deleteUpstreamRow', { rowNumber: $index + 1 })" @click="removeUpstream($index)">
                     <el-icon><Delete /></el-icon>
@@ -752,7 +749,7 @@
             <DialogSectionHeader :title="t('common.app.rules.common.lbPolicy')" />
 
             <div class="strategy-cards" role="radiogroup" :aria-label="t('common.app.rules.common.lbPolicy')">
-              <el-tooltip
+              <el-tooltip :show-after="200"
                 v-for="card in strategyCardOptions"
                 :key="card.value"
                 placement="top"
@@ -1087,7 +1084,7 @@
               <el-tag :type="wizardForm.enabled ? 'success' : 'info'">{{ wizardForm.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}</el-tag>
             </el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.wizard.upstreamServers')" :span="1">
-              <el-table :data="wizardForm.upstreams" size="small" border>
+              <el-table class="ds-table" :data="wizardForm.upstreams" size="small" border>
                 <el-table-column prop="host" :label="t('common.app.rules.wizard.host')" />
                 <el-table-column prop="port" :label="t('common.app.rules.common.port')" width="80" />
                 <el-table-column prop="protocol" :label="t('common.app.rules.common.protocol')" width="80">
@@ -1115,13 +1112,13 @@
 
       <template #footer>
         <div class="wizard-footer">
-          <el-button v-if="hasPreviousStep" :disabled="saving" @click="prevStep">
+          <el-button size="default" v-if="hasPreviousStep" :disabled="saving" @click="prevStep">
             <el-icon><ArrowLeft /></el-icon>{{ t('common.app.rules.wizard.prevStep') }}
           </el-button>
-          <el-button v-if="hasNextStep" type="primary" :disabled="saving" @click="nextStep">
+          <el-button size="default" v-if="hasNextStep" type="primary" :disabled="saving" @click="nextStep">
             {{ t('common.app.rules.wizard.nextStep') }}<el-icon><ArrowRight /></el-icon>
           </el-button>
-          <el-button v-if="currentStep === WIZARD_STEP.PREVIEW" type="primary" :loading="saving" :disabled="tlsDetailError && wizardForm.tls_source === 'manual'" :title="tlsDetailError && wizardForm.tls_source === 'manual' ? t('common.app.rules.msgs.certDetailReloadTitleHint') : ''" @click="submitWizard">
+          <el-button size="default" v-if="currentStep === WIZARD_STEP.PREVIEW" type="primary" :loading="saving" :disabled="tlsDetailError && wizardForm.tls_source === 'manual'" :title="tlsDetailError && wizardForm.tls_source === 'manual' ? t('common.app.rules.msgs.certDetailReloadTitleHint') : ''" @click="submitWizard">
             <span>{{ t('common.app.rules.wizard.saveRule') }}</span><el-icon style="margin-left: 6px;"><Check /></el-icon>
           </el-button>
         </div>
@@ -1137,7 +1134,7 @@
       </template>
       <div v-if="configLoading" v-loading="configLoading" style="min-height: 200px;"></div>
       <el-result v-else-if="configLoadError" icon="error" :title="t('common.app.rules.cfg.caddyConfigLoadFail')" :sub-title="configLoadError">
-        <template #extra><el-button type="primary" @click="retryViewConfig">{{ t('common.app.rules.common.retry') }}</el-button></template>
+        <template #extra><el-button size="default" type="primary" @click="retryViewConfig">{{ t('common.app.rules.common.retry') }}</el-button></template>
       </el-result>
       <div v-else-if="ruleConfig" class="config-view">
         <section class="dialog-panel">
@@ -1209,22 +1206,22 @@
 
         <section class="dialog-panel">
           <DialogSectionHeader :title="t('common.app.rules.wizard.upstreamServers')" />
-        <el-table :data="ruleConfig.upstreams" size="small" border v-if="ruleConfig.upstreams?.length">
+        <el-table class="ds-table" :data="ruleConfig.upstreams" size="small" border v-if="ruleConfig.upstreams?.length">
           <el-table-column prop="host" :label="t('common.app.rules.wizard.hostAddress')" />
-          <el-table-column prop="port" :label="t('common.app.rules.common.port')" align="center" />
-          <el-table-column prop="protocol" :label="t('common.app.rules.common.protocol')" align="center">
+          <el-table-column align="right" header-align="left" class-name="is-num" prop="port" :label="t('common.app.rules.common.port')" />
+          <el-table-column prop="protocol" :label="t('common.app.rules.common.protocol')">
             <template #default="{ row }">
               <el-tag size="small" :type="row.protocol === 'https' ? 'warning' : 'primary'">{{ row.protocol || 'http' }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column :label="t('common.app.rules.common.weight')" align="center">
+          <el-table-column :label="t('common.app.rules.common.weight')">
             <template #default="{ row }">{{ weightPercent(ruleConfig?.upstreams, row) }}%</template>
           </el-table-column>
-          <el-table-column prop="max_connections" :label="ruleConfig?.protocol === 'http' ? t('common.app.rules.wizard.maxRequests') : t('common.app.rules.wizard.maxConnections')" align="center" />
-          <el-table-column v-if="ruleConfig?.protocol === 'http'" :label="t('common.app.rules.wizard.originHostDomain')" align="center">
+          <el-table-column align="right" header-align="left" class-name="is-num" prop="max_connections" :label="ruleConfig?.protocol === 'http' ? t('common.app.rules.wizard.maxRequests') : t('common.app.rules.wizard.maxConnections')" />
+          <el-table-column v-if="ruleConfig?.protocol === 'http'" :label="t('common.app.rules.wizard.originHostDomain')">
             <template #default="{ row }">{{ row.origin_domain || '-' }}</template>
           </el-table-column>
-          <el-table-column prop="enabled" :label="t('common.app.rules.common.status')" align="center">
+          <el-table-column prop="enabled" :label="t('common.app.rules.common.status')">
             <template #default="{ row }">
               <el-tag size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}</el-tag>
             </template>
@@ -1234,12 +1231,12 @@
 
         <section class="dialog-panel">
           <DialogSectionHeader :title="t('common.app.rules.cfg.caddyConfigJson')" />
-          <el-empty v-if="ruleConfig.config_not_exists" :description="t('common.app.rules.msgs.configMissing')" :image-size="60" />
+          <EmptyState v-if="ruleConfig.config_not_exists" :description="t('common.app.rules.msgs.configMissing')" :image-size="60" />
           <SyntaxHighlight v-else :content="JSON.stringify(ruleConfig.config, null, 2)" language="json" />
         </section>
       </div>
       <div v-else class="config-empty">
-        <el-empty :description="t('common.app.rules.cfg.noRuleConfig')" :image-size="60" />
+        <EmptyState :description="t('common.app.rules.cfg.noRuleConfig')" :image-size="60" />
       </div>
     </el-dialog>
 
@@ -1276,7 +1273,7 @@
             :sub-title="ruleLogStatsError"
 >
             <template #extra>
-              <el-button type="primary" @click="startLogStats">{{ t('common.app.rules.common.retry') }}</el-button>
+              <el-button size="default" type="primary" @click="startLogStats">{{ t('common.app.rules.common.retry') }}</el-button>
             </template>
           </el-result>
           <template v-else-if="ruleLogStats">
@@ -1287,32 +1284,32 @@
             <div class="stats-grid">
               <section class="dialog-panel stats-card">
                 <DialogSectionHeader :title="t('common.app.rules.cfg.ipTop')" />
-                <el-table :data="ruleLogStats.top_ips" size="small" :show-header="false">
+                <el-table class="ds-table" :data="ruleLogStats.top_ips" size="small" :show-header="false">
                   <el-table-column prop="value" show-overflow-tooltip />
-                  <el-table-column prop="count" width="70" align="right">
+                  <el-table-column header-align="left" class-name="is-num" prop="count" width="70" align="right">
                     <template #default="{ row }"><span class="stats-count">{{ row.count }}</span></template>
                   </el-table-column>
-                  <template #empty><el-empty :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
+                  <template #empty><EmptyState :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
                 </el-table>
               </section>
               <section class="dialog-panel stats-card">
                 <DialogSectionHeader :title="t('common.app.rules.cfg.clientTop')" />
-                <el-table :data="ruleLogStats.top_uas" size="small" :show-header="false">
+                <el-table class="ds-table" :data="ruleLogStats.top_uas" size="small" :show-header="false">
                   <el-table-column prop="value" show-overflow-tooltip />
-                  <el-table-column prop="count" width="70" align="right">
+                  <el-table-column header-align="left" class-name="is-num" prop="count" width="70" align="right">
                     <template #default="{ row }"><span class="stats-count">{{ row.count }}</span></template>
                   </el-table-column>
-                  <template #empty><el-empty :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
+                  <template #empty><EmptyState :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
                 </el-table>
               </section>
               <section class="dialog-panel stats-card">
                 <DialogSectionHeader :title="t('common.app.rules.cfg.uriTop')" />
-                <el-table :data="ruleLogStats.top_uris" size="small" :show-header="false">
+                <el-table class="ds-table" :data="ruleLogStats.top_uris" size="small" :show-header="false">
                   <el-table-column prop="value" show-overflow-tooltip />
-                  <el-table-column prop="count" width="70" align="right">
+                  <el-table-column header-align="left" class-name="is-num" prop="count" width="70" align="right">
                     <template #default="{ row }"><span class="stats-count">{{ row.count }}</span></template>
                   </el-table-column>
-                  <template #empty><el-empty :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
+                  <template #empty><EmptyState :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
                 </el-table>
               </section>
             </div>
@@ -1322,7 +1319,7 @@
       <template #footer>
         <div style="display: flex; align-items: center;">
           <LogStorageBar log-key="rule_access" :caddy-id="ruleLogCaddyId" style="margin-right: auto" />
-          <el-button @click="ruleLogDialogVisible = false">{{ t('common.app.rules.common.close') }}</el-button>
+          <el-button size="default" @click="ruleLogDialogVisible = false">{{ t('common.app.rules.common.close') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -1355,9 +1352,9 @@
         </ul>
       </div>
       <template #footer>
-        <el-button v-if="ntlmConfirmMode === 'on'" @click="ntlmConfirmVisible = false">{{ t('common.app.rules.common.cancel') }}</el-button>
-        <el-button v-if="ntlmConfirmMode === 'on'" type="warning" @click="confirmNtlmToggle">{{ t('common.app.rules.common.turnOn') }}</el-button>
-        <el-button v-else type="primary" @click="confirmNtlmToggle">{{ t('common.app.rules.msgs.closeConfirm') }}</el-button>
+        <el-button size="default" v-if="ntlmConfirmMode === 'on'" @click="ntlmConfirmVisible = false">{{ t('common.app.rules.common.cancel') }}</el-button>
+        <el-button size="default" v-if="ntlmConfirmMode === 'on'" type="warning" @click="confirmNtlmToggle">{{ t('common.app.rules.common.turnOn') }}</el-button>
+        <el-button size="default" v-else type="primary" @click="confirmNtlmToggle">{{ t('common.app.rules.msgs.closeConfirm') }}</el-button>
       </template>
     </el-dialog>
     <!-- 认证网关开关确认（NTLM 同款范式）：开启=行为披露；关闭=确认 -->
@@ -1388,9 +1385,9 @@
         </ul>
       </div>
       <template #footer>
-        <el-button v-if="faConfirmMode === 'on'" @click="faConfirmVisible = false">{{ t('common.app.rules.common.cancel') }}</el-button>
-        <el-button v-if="faConfirmMode === 'on'" type="warning" @click="confirmForwardAuthToggle">{{ t('common.app.rules.common.turnOn') }}</el-button>
-        <el-button v-else type="primary" @click="confirmForwardAuthToggle">{{ t('common.app.rules.msgs.closeConfirm') }}</el-button>
+        <el-button size="default" v-if="faConfirmMode === 'on'" @click="faConfirmVisible = false">{{ t('common.app.rules.common.cancel') }}</el-button>
+        <el-button size="default" v-if="faConfirmMode === 'on'" type="warning" @click="confirmForwardAuthToggle">{{ t('common.app.rules.common.turnOn') }}</el-button>
+        <el-button size="default" v-else type="primary" @click="confirmForwardAuthToggle">{{ t('common.app.rules.msgs.closeConfirm') }}</el-button>
       </template>
     </el-dialog>
     <SecurityBindingEditor
@@ -1408,6 +1405,8 @@
 </template>
 
 <script setup lang="ts">
+import TablePager from '@/components/common/TablePager.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, reactive, onMounted, onUnmounted, computed, watch, h } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
@@ -4506,7 +4505,7 @@ onUnmounted(() => {
 .acl-lock-icon { flex: 0 0 auto; cursor: pointer; position: relative; z-index: 1; }
 .acl-lock-icon::after { content: ''; position: absolute; inset: -5px; }
 /* 键盘焦点可见：锁图标是流程弹框的键盘入口（Enter/Space），默认 el-icon 无焦点环 */
-.acl-lock-icon:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 2px; }
+/* 焦点环走 main.css 全局单源（DS-ST-2）。 */
 .acl-lock-icon.is-allow { color: var(--el-color-success); }
 .acl-lock-icon.is-unbound { color: var(--el-color-warning); }
 .rule-name-link { 
@@ -4530,7 +4529,7 @@ onUnmounted(() => {
    .rules-table :deep(.el-table .cell)（0 6px）覆盖，两套密度为有意分层
    （主表 12 列宽收敛 vs 次表宽松，历史 B3 裁定保留并注明）*/
 :deep(.el-table .cell) {
-  padding: 0 10px;
+  padding: 0 12px;
 }
 
 /* Updater column */
@@ -4800,7 +4799,7 @@ onUnmounted(() => {
 .strategy-card {
   min-width: 0;
   height: 64px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--el-border-color);
   background: var(--el-fill-color-blank);
   cursor: pointer;
@@ -4944,9 +4943,9 @@ onUnmounted(() => {
   width: 70% !important;
 }
 
-.stats-summary { margin-bottom: 14px; display: flex; align-items: center; }
+.stats-summary { margin-bottom: 16px; display: flex; align-items: center; }
 .stats-state { min-height: 280px; display: flex; flex-direction: column; gap: 16px; padding: 12px 4px; }
-.stats-grid { display: grid; grid-template-columns: 1fr 1.5fr 1.5fr; gap: 14px; }
+.stats-grid { display: grid; grid-template-columns: 1fr 1.5fr 1.5fr; gap: 16px; }
 .stats-grid > .dialog-panel + .dialog-panel { margin-top: 0; }
 @media (max-width: 767px) {
   .stats-grid { grid-template-columns: 1fr; }
@@ -5043,10 +5042,10 @@ onUnmounted(() => {
 <style>
 
 /* 锁 hover 阶段摘要：卡片化分组 + 阶段色阶标题行 */
-.rule-lock-popper { padding: 10px 12px !important; max-height: 62vh; overflow-y: auto; }
+.rule-lock-popper { padding: 12px 12px !important; max-height: 62vh; overflow-y: auto; }
 .rule-lock-popper .lock-summary { display: flex; flex-direction: column; gap: 8px; }
-.rule-lock-popper .lock-stage { border: 1px solid #ebeef5; padding: 6px 10px; background: #fff; }
-.rule-lock-popper .lock-stage-head { font-size: 12px; font-weight: 600; margin-bottom: 3px; }
+.rule-lock-popper .lock-stage { border: 1px solid #ebeef5; padding: 6px 12px; background: #fff; }
+.rule-lock-popper .lock-stage-head { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
 .rule-lock-popper .lock-stage-head--s0 { color: var(--el-color-success); }
 .rule-lock-popper .lock-stage-head--s1 { color: var(--el-color-primary); }
 .rule-lock-popper .lock-stage-head--s2 { color: var(--el-color-warning); }
@@ -5054,7 +5053,7 @@ onUnmounted(() => {
 .rule-lock-popper .lock-stage-line { font-size: 12px; color: #374151; line-height: 1.8; }
 .rule-lock-popper .lock-stage-empty { color: #b1b5bd; }
 /* 策略小组：多策略同阶段时框式分区；单策略（is-compact）免框保持紧凑不加重层级 */
-.rule-lock-popper .lock-policy-group { border: 1px solid #f3f4f6; padding: 5px 8px; }
+.rule-lock-popper .lock-policy-group { border: 1px solid #f3f4f6; padding: 4px 8px; }
 .rule-lock-popper .lock-policy-group + .lock-policy-group { margin-top: 6px; }
 .rule-lock-popper .lock-policy-group.is-compact { border: none; padding: 0; }
 .rule-lock-popper .lock-policy-group.is-disabled { opacity: 0.45; }
@@ -5065,10 +5064,9 @@ onUnmounted(() => {
 .rule-lock-popper .lock-row-detail { min-width: 0; color: #374151; word-break: break-all; }
 .rule-lock-popper .lock-summary-hint { font-size: 12px; color: #9ca3af; border-top: 1px dashed #e5e7eb; padding-top: 6px; }
 /* NTLM 帮助 tooltip：popper 挂 body，须非 scoped */
-.ntlm-help-popper { max-width: 360px; }
 .ntlm-help-popper .ntlm-help-line { font-size: 12px; line-height: 1.7; }
 .ntlm-confirm-body { padding: 2px 4px; }
 .ntlm-confirm-title { font-size: 13px; color: var(--el-text-color-regular); margin-bottom: 6px; }
-.ntlm-confirm-list { margin: 0 0 4px; padding-left: 18px; font-size: 13px; line-height: 2; color: var(--el-text-color-regular); }
+.ntlm-confirm-list { margin: 0 0 4px; padding-left: 16px; font-size: 13px; line-height: 2; color: var(--el-text-color-regular); }
 .ntlm-confirm-list b { color: var(--el-text-color-primary); }
 </style>

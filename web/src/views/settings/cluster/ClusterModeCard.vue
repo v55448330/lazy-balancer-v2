@@ -2,7 +2,7 @@
   <SectionCard :title="t('common.app.views.cluster.modeTitle')">
     <template #icon><el-icon><Connection /></el-icon></template>
 
-    <el-form :model="form" :label-width="$flw('112px')" class="settings-form" :disabled="readOnly">
+    <el-form :model="form" :label-width="'112px'" class="settings-form" :disabled="readOnly">
       <!-- 原生表单行（2026-10-11 用户裁定：对齐统一走 el-form-item，弃自管标签行；
            Firefox label-for 控制台告警为 EP 上游已知形态，非用户可见） -->
       <el-form-item :label="t('common.app.views.cluster.modeLabel')" for="radio---6">
@@ -11,7 +11,7 @@
           <el-radio value="master">{{ t('common.app.views.cluster.master') }}</el-radio>
           <el-radio value="slave">{{ t('common.app.views.cluster.slave') }}</el-radio>
         </el-radio-group>
-        <div class="form-tip-line">{{ t('common.app.views.cluster.modeTip') }}</div>
+        <FormNote block>{{ t('common.app.views.cluster.modeTip') }}</FormNote>
       </el-form-item>
 
       <el-form-item :label="t('common.app.views.cluster.syncIntervalLabel')">
@@ -19,13 +19,13 @@
           <el-input-number v-model="syncInterval" :min="10" :max="86400" :disabled="intervalDisabled" controls-position="right" />
           <!-- 单位后缀归一全局 form-tip-inline（原自管.interval-unit
                与全局类仅色差/字号差）；行内 gap 已提供间距，左侧外边距置零 -->
-          <span class="form-tip-inline" style="margin-left: 0">{{ t('common.app.views.cluster.unitSeconds') }}</span>
+          <FormNote :text="t('common.app.views.cluster.unitSeconds')" style="margin-left: 0" />
           <el-button v-if="!isSlave" size="small" :loading="intervalSaving" :disabled="intervalDisabled || !syncIntervalValid || syncInterval === status?.sync_interval" @click="saveSyncInterval">{{ t('common.app.views.cluster.save') }}</el-button>
         </div>
-        <div class="form-tip-line">
+        <FormNote block>
           <span v-if="!syncIntervalValid">{{ t('common.app.views.cluster.intervalInvalid') }}</span>
           <span v-else>{{ isSlave ? t('common.app.views.cluster.intervalSlaveTip') : t('common.app.views.cluster.intervalMasterTip') }}</span>
-        </div>
+        </FormNote>
       </el-form-item>
 
     </el-form>
@@ -64,8 +64,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button :disabled="loading || readOnly" @click="closeRegistration">{{ t('common.app.views.cluster.cancel') }}</el-button>
-        <el-button type="primary" :loading="loading" :disabled="readOnly" @click="submitRegistration">{{ t('common.app.views.cluster.registerAndSwitch') }}</el-button>
+        <el-button size="default" :disabled="loading || readOnly" @click="closeRegistration">{{ t('common.app.views.cluster.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="loading" :disabled="readOnly" @click="submitRegistration">{{ t('common.app.views.cluster.registerAndSwitch') }}</el-button>
       </template>
     </el-dialog>
   </SectionCard>
@@ -249,7 +249,7 @@ const submitRegistration = async (): Promise<void> => {
 .registration-warnings {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 /* el-form-item 内的原生弹性行：输入框、单位与帮助图标水平对齐；

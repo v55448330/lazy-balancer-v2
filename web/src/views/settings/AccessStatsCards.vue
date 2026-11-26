@@ -71,7 +71,7 @@
           <template #icon><el-icon><TrendCharts /></el-icon></template>
           <div class="chart-container">
             <v-chart v-if="restTrend.length" :option="restTrendOption" autoresize />
-            <el-empty v-else :description="t('app.notification.keysAccess.trendEmpty')" :image-size="60" />
+            <EmptyState v-else :description="t('app.notification.keysAccess.trendEmpty')" :image-size="60" />
           </div>
         </SectionCard>
       </el-col>
@@ -80,7 +80,7 @@
           <template #icon><el-icon><TrendCharts /></el-icon></template>
           <div class="chart-container">
             <v-chart v-if="mcpTrend.length" :option="mcpTrendOption" autoresize />
-            <el-empty v-else :description="t('app.notification.keysAccess.trendEmpty')" :image-size="60" />
+            <EmptyState v-else :description="t('app.notification.keysAccess.trendEmpty')" :image-size="60" />
           </div>
         </SectionCard>
       </el-col>
@@ -91,30 +91,30 @@
       <el-col :xs="24" :md="14">
         <SectionCard :title="t('app.notification.keysAccess.recentCallsTitle')">
           <template #icon><el-icon><List /></el-icon></template>
-          <el-table v-if="restStats?.recent_calls?.length" :data="restStats.recent_calls" size="small" max-height="260" stripe :header-cell-style="{ background: '#f9fafb' }">
+          <el-table class="ds-table" v-if="restStats?.recent_calls?.length" :data="restStats.recent_calls" size="small" max-height="240" stripe>
             <el-table-column prop="time" :label="t('app.notification.deliveries.colTime')" width="105" />
             <el-table-column prop="key_name" :label="t('app.notification.keysSessions.colKey')" min-width="100" show-overflow-tooltip />
             <el-table-column prop="method" :label="t('common.app.views.keys.colMethod')" width="76" />
             <el-table-column prop="path" :label="t('common.app.views.keys.colPath')" min-width="160" show-overflow-tooltip />
             <el-table-column prop="ip" :label="t('common.app.views.keys.colSourceIp')" width="120" show-overflow-tooltip />
-            <el-table-column :label="t('common.app.views.keys.colStatusCode')" width="70" align="center">
+            <el-table-column align="right" header-align="left" class-name="is-num" :label="t('common.app.views.keys.colStatusCode')" width="70">
               <template #default="scope">
                 <el-tag :type="scope.row.status < 400 ? 'success' : 'danger'" size="small" effect="dark">{{ scope.row.status }}</el-tag>
               </template>
             </el-table-column>
           </el-table>
-          <el-empty v-else :description="t('app.notification.keysAccess.recentCallsEmpty')" :image-size="60" />
+          <EmptyState v-else :description="t('app.notification.keysAccess.recentCallsEmpty')" :image-size="60" />
         </SectionCard>
       </el-col>
       <el-col :xs="24" :md="10">
         <SectionCard :title="t('app.notification.keysAccess.topToolsTitle')">
           <template #icon><el-icon><Histogram /></el-icon></template>
-          <el-table v-if="mcpStats?.top_tools?.length" :data="mcpStats.top_tools" size="small" max-height="260" stripe :header-cell-style="{ background: '#f9fafb' }">
-            <el-table-column type="index" width="40" align="center" />
+          <el-table class="ds-table" v-if="mcpStats?.top_tools?.length" :data="mcpStats.top_tools" size="small" max-height="240" stripe>
+            <el-table-column type="index" width="40" />
             <el-table-column prop="tool" :label="t('app.notification.keysUsage.colTool')" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="calls" :label="t('app.notification.keysUsage.colCalls')" width="80" align="right" />
+            <el-table-column header-align="left" class-name="is-num" prop="calls" :label="t('app.notification.keysUsage.colCalls')" width="80" align="right" />
           </el-table>
-          <el-empty v-else :description="t('app.notification.keysAccess.topToolsEmpty')" :image-size="60" />
+          <EmptyState v-else :description="t('app.notification.keysAccess.topToolsEmpty')" :image-size="60" />
         </SectionCard>
       </el-col>
     </el-row>
@@ -122,6 +122,7 @@
 </template>
 
 <script setup lang="ts">
+import EmptyState from '@/components/common/EmptyState.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CircleCheck, Connection, DataAnalysis, Histogram, Key, List, Monitor, Pointer, TrendCharts, Warning } from '@element-plus/icons-vue'
@@ -160,7 +161,7 @@ const mcpTrendOption = computed<EChartsOption>(() => trendOption(mcpTrend.value,
 .chart-icon { color: #f59e0b; }
 .pie-icon { color: #8b5cf6; }
 .card-subtitle { font-size: 12px; color: #6b7280; font-weight: 400; }
-.stat-item { display: flex; align-items: center; gap: 14px; padding: 16px; background: #f9fafb; border-radius: 8px; }
+.stat-item { display: flex; align-items: center; gap: 16px; padding: 16px; background: #f9fafb; border-radius: 8px; }
 .stat-icon { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex: none; }
 .stat-blue { background: #eff6ff; color: #3b82f6; }
 .stat-purple { background: #f5f3ff; color: #8b5cf6; }

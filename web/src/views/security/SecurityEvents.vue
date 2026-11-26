@@ -5,7 +5,7 @@
       <template #actions>
         <!-- 刷新联动自动封禁状态卡——建议列表/今日封禁/名单数不再
                        停留在进入页面时的快照 -->
-                  <el-button :icon="Refresh" @click="refreshPage">{{ t('app.security.events.refresh') }}</el-button>
+                  <el-button size="default" :icon="Refresh" @click="refreshPage">{{ t('app.security.events.refresh') }}</el-button>
       </template>
     </PageHeader>
 
@@ -88,23 +88,23 @@
           <span class="info-note-desc">{{ t('app.security.events.suggestionSummary', { minutes: autobanStatus.window_minutes, times: autobanStatus.threshold }) }}</span>
           <el-button v-if="autobanWritable" size="small" type="warning" plain :loading="autobanEnforcing" @click="startAutobanEnforcement">{{ t('app.security.events.enforceAction') }}</el-button>
         </div>
-        <el-table :data="autobanStatus.suggestions" size="small" max-height="320" :header-cell-style="{ background: '#f9fafb' }">
+        <el-table class="ds-table" :data="autobanStatus.suggestions" size="small" max-height="360">
           <el-table-column :label="t('app.security.overview.autoban.colIdentity')" min-width="230">
             <template #default="{ row }">
               <IPLocationAction :ip="row.ip" :location="row.ip_location || ''" />
             </template>
           </el-table-column>
-          <el-table-column :label="t('app.security.events.colHitCount')" width="110" align="center" sortable :sort-by="'count'" :sort-orders="['descending']">
+          <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.events.colHitCount')" width="110" sortable :sort-by="'count'" :sort-orders="['descending']">
             <template #default="{ row }"><span :style="suggestionCountStyle(row.count)">{{ row.count }}</span></template>
           </el-table-column>
           <!-- evidence 双分数列（classic 不渲染）：确证/嫌疑拆分。 -->
-          <el-table-column v-if="autobanIsEvidence" :label="t('app.security.events.colEvidenceSplit')" width="130" align="center">
+          <el-table-column v-if="autobanIsEvidence" :label="t('app.security.events.colEvidenceSplit')" width="130">
             <template #default="{ row }">
               <span class="autoban-score-confirmed">{{ t('app.security.events.scoreConfirmed', { n: row.confirmed_count ?? row.count }) }}</span>
               <span class="autoban-score-suspicion">{{ t('app.security.events.scoreSuspicion', { n: row.suspicion_count ?? 0 }) }}</span>
             </template>
           </el-table-column>
-          <el-table-column :label="t('app.security.events.colThresholdRatio')" min-width="150" align="center">
+          <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.events.colThresholdRatio')" min-width="150">
             <template #default="{ row }">
               <el-progress :percentage="Math.min(100, Math.round(row.count / Math.max(1, autobanStatus.threshold) * 100))" :stroke-width="8" :show-text="false" :color="suggestionProgressColor(row.count)" style="max-width: 130px; display: inline-block; vertical-align: middle;" />
               <span class="text-secondary" style="margin-left: 6px;">{{ (row.count / Math.max(1, autobanStatus.threshold)).toFixed(1) }}×</span>
@@ -113,23 +113,25 @@
           <el-table-column :label="t('app.security.events.colWindowSpan')" min-width="190">
             <template #default="{ row }"><span class="text-secondary">{{ suggestionWindowSpan(row as AutobanSuggestion) }}</span></template>
           </el-table-column>
-          <el-table-column :label="t('app.security.events.colSuggestedDuration')" width="130" align="center">
+          <el-table-column :label="t('app.security.events.colSuggestedDuration')" width="130">
             <template #default>
               <!-- 建议时长=配置时长（升级档开启时 tooltip 披露「按累犯档升档」，
                    dry-run 候选无逐行累犯记账） -->
-              <el-tooltip :content="t('app.security.overview.autoban.durationEscalatesTip')" :disabled="!autobanStatusEscalationOn" placement="top">
+              <el-tooltip :show-after="200" :content="t('app.security.overview.autoban.durationEscalatesTip')" :disabled="!autobanStatusEscalationOn" placement="top">
                 <el-tag size="small" effect="plain" type="warning">{{ t(autobanSuggestedDurationKey(autobanStatus.duration)) }}</el-tag>
               </el-tooltip>
             </template>
           </el-table-column>
           <!-- 观察闭环：候选行封禁（复用 useIpListAdd 处置链）。 -->
-          <el-table-column v-if="autobanWritable" :label="t('app.security.events.colAction')" width="90" align="center">
+          <el-table-column v-if="autobanWritable" :label="t('app.security.events.colAction')" width="90">
             <template #default="{ row }">
+              <div class="row-actions">
               <el-button size="small" type="danger" plain @click="banSuggestion(row as AutobanSuggestion)">{{ t('app.security.events.banVerb') }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
-        <div class="form-tip-line" v-if="(autobanStatus.suggestions?.length ?? 0) >= 50">{{ t('app.security.events.suggestionsLimit') }}</div>
+        <FormNote v-if="(autobanStatus.suggestions?.length ?? 0) >= 50" block>{{ t('app.security.events.suggestionsLimit') }}</FormNote>
       </template>
       <!-- 当前封禁折叠区块已并入「封禁与累犯」合并弹框（用户裁定：两视图
            入口收敛，卡片不再内嵌表格）。 -->
@@ -152,7 +154,7 @@
           :default-time="[new Date(2000, 0, 1, 0, 0, 0), new Date(2000, 0, 1, 23, 59, 59)]"
           class="events-filter-date-range"
         />
-        <el-select v-model="filters.action" :placeholder="t('app.security.events.filterAction')" clearable style="width: 90px">
+        <el-select v-model="filters.action" :placeholder="t('app.security.events.filterAction')" clearable style="width: 160px">
           <el-option :label="t('app.security.events.actionBlocked')" value="blocked" />
           <el-option :label="t('app.security.events.actionLogged')" value="logged" />
           <el-option :label="t('app.security.events.actionTrust')" value="trust" />
@@ -160,13 +162,13 @@
         </el-select>
         <!-- 协议类型筛选：TCP（L4 断连事件）/HTTP（waf 口径，含带外 NULL 归并）；
              值原样透传 event_type 查询参数（后端精确匹配） -->
-        <el-select v-model="filters.event_type" :placeholder="t('app.security.events.filterType')" clearable style="width: 86px">
+        <el-select v-model="filters.event_type" :placeholder="t('app.security.events.filterType')" clearable style="width: 160px">
           <el-option label="TCP" value="tcp" />
           <el-option label="HTTP" value="waf" />
         </el-select>
         <!-- （用户需求）：规则 ID 筛选替换为三列（负载规则/触发规则/策略）
              服务端筛选（rule_name/rule_triggered/policy_name LIKE）。 -->
-        <el-input v-model="filters.rule_name" :placeholder="t('app.security.events.rulePlaceholder')" clearable style="width: 100px" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.rule_name" :placeholder="t('app.security.events.rulePlaceholder')" clearable style="width: 160px" @keyup.enter="applyFilters" />
         <!-- 触发规则筛选：多选 + 头部全选（勾的就是看的，统一正向心智）。
              全选（九类全中且无自定义 tag）或空选 = 不过滤，不发送参数；子集或含
              自定义 tag 时全部选中值英文逗号连接发送 rule_triggered（后端逐段按
@@ -182,7 +184,7 @@
           collapse-tags-tooltip
           :max-collapse-tags="1"
           :placeholder="t('app.security.events.triggeredPlaceholder')"
-          style="width: 170px"
+          style="width: 160px"
           popper-class="triggered-filter-popper"
 >
           <template #header>
@@ -207,12 +209,12 @@
                TRIGGERED_CATEGORIES 同名同序。 -->
           <el-option :label="t('app.security.events.stageHuman')" value="CC 防护" :title="t('app.security.events.ccProtectionHint')" />
         </el-select>
-        <el-input v-model="filters.policy_name" :placeholder="t('app.security.events.policyPlaceholder')" clearable style="width: 90px" @keyup.enter="applyFilters" />
-        <el-input v-model="filters.ip" :placeholder="t('app.security.events.ipPlaceholder')" clearable style="width: 115px" @keyup.enter="applyFilters" />
-        <el-input v-model="filters.uri" placeholder="URI" clearable style="width: 115px" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.policy_name" :placeholder="t('app.security.events.policyPlaceholder')" clearable style="width: 160px" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.ip" :placeholder="t('app.security.events.ipPlaceholder')" clearable style="width: 160px" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.uri" placeholder="URI" clearable style="width: 160px" @keyup.enter="applyFilters" />
         <div class="filter-actions">
-          <el-button type="primary" @click="applyFilters">{{ t('app.security.events.apply') }}</el-button>
-          <el-button @click="resetFilters">{{ t('app.security.events.reset') }}</el-button>
+          <el-button size="default" type="primary" @click="applyFilters">{{ t('app.security.events.apply') }}</el-button>
+          <el-button size="default" @click="resetFilters">{{ t('app.security.events.reset') }}</el-button>
         </div>
       </div>
 
@@ -220,15 +222,15 @@
         <template #title>
           <div class="polling-error-title">
             <span>{{ events.length > 0 ? t('app.security.events.loadErrorStale') : t('app.security.events.loadErrorEmpty') }}</span>
-            <el-button link type="danger" :loading="loading" @click="fetchEvents">{{ t('app.security.events.retryNow') }}</el-button>
+            <el-button size="default" link type="danger" :loading="loading" @click="fetchEvents">{{ t('app.security.events.retryNow') }}</el-button>
           </div>
         </template>
       </el-alert>
 
-      <el-table :data="events" v-loading="loading" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="">
-        <template #empty><el-empty :description="t('app.security.events.empty')" :image-size="60" /></template>
+      <el-table class="ds-table" :data="events" v-loading="loading" stripe>
+        <template #empty><EmptyState :description="t('app.security.events.empty')" :image-size="60" /></template>
         <el-table-column prop="event_time" :label="t('app.security.events.colTime')" width="190" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
-        <el-table-column :label="t('app.security.events.colAction')" width="85" align="center">
+        <el-table-column :label="t('app.security.events.colAction')" width="85">
           <template #default="{ row }">
             <el-tag :type="eventActionTone(row.action, row.rule_triggered)" size="small" effect="light">{{ eventActionShort(row.action, row.rule_triggered) }}</el-tag>
           </template>
@@ -271,7 +273,7 @@
         <!-- OPTIONS 为最长方法名(7 字符),90 定宽 -->
         <!-- 方法列统一徽标（用户裁定：两协议都加，样式=el-tag 上一版）；
              disable-transitions 根治翻页时挂载动画引发的行内右飘（用户实测 bug）。 -->
-        <el-table-column prop="method" :label="t('app.security.events.colMethod')" width="90" align="center">
+        <el-table-column prop="method" :label="t('app.security.events.colMethod')" width="90">
           <template #default="{ row }">
             <el-tag v-if="row.event_type === 'tcp'" size="small" effect="plain" disable-transitions class="proto-tcp-tag">TCP</el-tag>
             <el-tag v-else size="small" effect="plain" type="primary" disable-transitions>{{ row.method || '—' }}</el-tag>
@@ -282,7 +284,7 @@
              anomaly_score（后端已返回，此前未展示）；按分数着色便于快速识别高威胁。
              分档与大屏定级同源（utils/severityScale：≥12 高 / ≥6 中）——
              原列表 ≥15/≥5 与大屏 ≥12/≥6 双口径，同分不同色结论打架。 -->
-        <el-table-column :label="t('app.security.events.colScore')" width="80" align="center">
+        <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.events.colScore')" width="80">
           <template #default="{ row }">
             <el-tag v-if="row.anomaly_score >= ANOMALY_SCORE_HIGH" type="danger" size="small" effect="plain">{{ row.anomaly_score }}</el-tag>
             <el-tag v-else-if="row.anomaly_score >= ANOMALY_SCORE_MID" type="warning" size="small" effect="plain">{{ row.anomaly_score }}</el-tag>
@@ -292,7 +294,9 @@
         </el-table-column>
         <el-table-column :label="t('app.security.events.colOps')" width="70" fixed="right">
           <template #default="{ row }">
+            <div class="row-actions">
             <el-button size="small" link type="primary" @click="openCtxDialog(row as SecurityEvent)">{{ t('app.security.events.detail') }}</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -302,13 +306,10 @@
              缓存条数（IPC 正常时恒为 0）与库体量；audit.log 文件体量不再当作
              该行容量展示（写入侧同文件、随轮转与缓存漂移，会误导容量判断）。 -->
         <LogStorageBar log-key="security_events" :refresh-key="logStorageRefreshKey" class="events-storage" />
-        <el-pagination
-          class="events-pagination"
+        <TablePager
           v-model:current-page="page"
           v-model:page-size="pageSize"
           :total="total"
-          :page-sizes="[20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
           @size-change="handleSizeChange"
           @current-change="fetchEvents"
         />
@@ -430,8 +431,8 @@
       </el-form>
       <div class="info-note-bar"><span class="info-note-desc">{{ t('app.security.events.counterResetNotice') }}</span></div>
       <template #footer>
-        <el-button :disabled="autobanSaving" @click="autobanDialogVisible = false">{{ t('app.security.events.cancel') }}</el-button>
-        <el-button type="primary" :loading="autobanSaving" :disabled="!autobanWritable" @click="saveAutobanConfig">{{ t('app.security.events.save') }}</el-button>
+        <el-button size="default" :disabled="autobanSaving" @click="autobanDialogVisible = false">{{ t('app.security.events.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="autobanSaving" :disabled="!autobanWritable" @click="saveAutobanConfig">{{ t('app.security.events.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -451,21 +452,21 @@
             </div>
             <el-button size="small" :loading="autobanBansLoading" @click="fetchAutobanBans">{{ t('app.security.events.banRefresh') }}</el-button>
           </div>
-          <el-table v-loading="autobanBansLoading" :data="autobanBansPaged" size="small" :height="480" :header-cell-style="{ background: '#f9fafb' }">
-            <template #empty><el-empty :description="t('app.security.events.bansEmpty')" :image-size="60" /></template>
+          <el-table class="ds-table" v-loading="autobanBansLoading" :data="autobanBansPaged" size="small" :height="480">
+            <template #empty><EmptyState :description="t('app.security.events.bansEmpty')" :image-size="60" /></template>
             <el-table-column :label="t('app.security.overview.autoban.colIdentity')" min-width="240">
               <template #default="{ row }"><IPLocationAction :ip="row.value" :location="''" @changed="onBanIpChanged" /></template>
             </el-table-column>
-            <el-table-column :label="t('app.security.events.banSource')" width="110" align="center">
+            <el-table-column :label="t('app.security.events.banSource')" width="110">
               <template #default="{ row }">
                 <el-tag size="small" effect="plain" :type="isAutomaticBanEntry(row) ? 'warning' : 'info'">{{ isAutomaticBanEntry(row) ? t('app.security.events.banSourceAuto') : t('app.security.events.banSourceManual') }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="t('app.security.events.banRemaining')" width="170" align="center">
+            <el-table-column :label="t('app.security.events.banRemaining')" width="170">
               <template #default="{ row }">
                 <el-tag v-if="!row.expires_at" size="small" effect="plain" type="danger">{{ t('app.security.events.banPermanent') }}</el-tag>
                 <el-tag v-else-if="autobanEntryExpired(row.expires_at)" size="small" effect="plain" type="info">{{ t('app.security.events.banExpired') }}</el-tag>
-                <el-tooltip v-else :content="formatDate(row.expires_at)" placement="top">
+                <el-tooltip :show-after="200" v-else :content="formatDate(row.expires_at)" placement="top">
                   <span class="text-secondary">{{ autobanEntryRemaining(row.expires_at) }}</span>
                 </el-tooltip>
               </template>
@@ -473,15 +474,17 @@
             <el-table-column :label="t('app.security.events.banCreatedAt')" width="170">
               <template #default="{ row }">{{ row.created_at ? formatDate(row.created_at) : '—' }}</template>
             </el-table-column>
-            <el-table-column v-if="autobanWritable" :label="t('app.security.events.colAction')" width="100" align="center">
+            <el-table-column v-if="autobanWritable" :label="t('app.security.events.colAction')" width="100">
               <template #default="{ row }">
+                <div class="row-actions">
                 <el-button size="small" type="primary" plain :disabled="autobanUnbanning" @click="unbanAutobanEntry(row as AutobanBanEntry)">{{ t('app.security.events.banRemoveVerb') }}</el-button>
+                </div>
               </template>
             </el-table-column>
           </el-table>
           <div class="ban-console-bottom">
             <FormNote :text="t('app.security.events.banConsoleCountNote', { active: autobanBansActive.length, total: autobanBansFiltered.length })" />
-            <el-pagination v-model:current-page="banPage" v-model:page-size="banPageSize" :total="autobanBansFiltered.length" :page-sizes="[20, 50, 100]" layout="total, sizes, prev, pager, next" small />
+            <TablePager v-model:current-page="banPage" v-model:page-size="banPageSize" :total="autobanBansFiltered.length" small />
           </div>
         </el-tab-pane>
         <el-tab-pane :label="t('app.security.events.banConsoleTabRecid')" name="recid">
@@ -489,7 +492,7 @@
         </el-tab-pane>
       </el-tabs>
       <template #footer>
-        <el-button @click="banConsoleVisible = false">{{ t('app.security.overview.autoban.recidivismClose') }}</el-button>
+        <el-button size="default" @click="banConsoleVisible = false">{{ t('app.security.overview.autoban.recidivismClose') }}</el-button>
       </template>
     </el-dialog>
 
@@ -546,7 +549,7 @@
             <div class="dialog-panel" :class="{ 'dialog-panel--flush': ctxHeadersParsed.rows.length > 0 }">
               <div v-if="ctxHeadersParsed.dropped > 0" class="ctx-info-line">{{ t('app.security.events.ctxHeadersDropped', { count: ctxHeadersParsed.dropped }) }}</div>
               <div v-if="ctxHeadersParsed.listDropped > 0" class="ctx-info-line">{{ t('app.security.events.ctxHeadersListDropped', { count: ctxHeadersParsed.listDropped }) }}</div>
-              <el-table v-if="ctxHeadersParsed.rows.length > 0" :data="ctxHeadersParsed.rows" size="small" :max-height="260" :header-cell-style="{ background: '#f9fafb' }">
+              <el-table class="ds-table" v-if="ctxHeadersParsed.rows.length > 0" :data="ctxHeadersParsed.rows" size="small" :max-height="240">
                 <el-table-column prop="name" :label="t('app.security.events.ctxHeaderName')" width="200" show-overflow-tooltip />
                 <el-table-column :label="t('app.security.events.ctxHeaderValue')" min-width="380">
                   <template #default="{ row }">
@@ -584,13 +587,15 @@
         </section>
       </template>
       <template #footer>
-        <el-button @click="ctxDialogVisible = false">{{ t('app.security.events.close') }}</el-button>
+        <el-button size="default" @click="ctxDialogVisible = false">{{ t('app.security.events.close') }}</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import TablePager from '@/components/common/TablePager.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Refresh, Warning, View, Hide, Document, Lock, Search, InfoFilled } from '@element-plus/icons-vue'
@@ -1460,20 +1465,19 @@ const refreshPage = (): void => {
 </script>
 
 <style scoped>
-.autoban-section-desc { font-size: 13px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 10px; }
+.autoban-section-desc { font-size: 13px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 12px; }
 /* 自动封禁状态卡——*/
 .autoban-card { margin-bottom: 16px; }
 .autoban-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 /* 卡片主体=配置入口（2026-10-14 裁定）：标题/参数区可点，hover 灰底+pointer 反馈；
    padding+负 margin 扩大热区而不改变行内布局 */
-.autoban-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 1; min-width: 0; cursor: pointer; padding: 4px; margin: -4px; }
+.autoban-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 1; min-width: 0; cursor: pointer; padding: 4px; margin: 0px; }
 .autoban-main:hover { background: #f9fafb; }
 .autoban-main.is-disabled { cursor: default; }
 .autoban-main.is-disabled:hover { background: transparent; }
-.autoban-main:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
 .autoban-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #111827; flex-shrink: 0; }
 .autoban-title .autoban-icon { font-size: 16px; color: var(--primary); }
-.autoban-stats { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; font-size: 12px; color: var(--text-secondary, #6b7280); }
+.autoban-stats { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; font-size: 12px; color: var(--text-secondary, #6b7280); }
 .autoban-stat b { color: #111827; font-weight: 600; margin-left: 2px; }
 .autoban-danger { color: #f56c6c !important; }
 /* 累犯记录入口与禁用/编辑按钮同组同规格（small plain），间距由组 gap 统一 */
@@ -1487,8 +1491,8 @@ const refreshPage = (): void => {
 .autoban-dryrun-inline { display: inline-flex; align-items: center; gap: 6px; }
 .autoban-dryrun-label { font-size: 13px; font-weight: 500; color: var(--text-primary, #374151); }
 .autoban-dryrun-info { font-size: 14px; color: var(--text-secondary, #9ca3af); cursor: help; }
-.autoban-preset-row { display: flex; gap: 10px; align-items: stretch; margin-bottom: 12px; }
-.autoban-preset-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 10px 12px; border: 1px solid var(--el-border-color, #dcdfe6); border-radius: 0; background: var(--el-fill-color-blank, #fff); cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.autoban-preset-row { display: flex; gap: 12px; align-items: stretch; margin-bottom: 12px; }
+.autoban-preset-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 12px 12px; border: 1px solid var(--el-border-color, #dcdfe6); border-radius: 0; background: var(--el-fill-color-blank, #fff); cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
 .autoban-preset-card:hover { border-color: var(--el-color-primary, #409eff); box-shadow: 0 1px 4px rgba(64, 158, 255, .12); }
 .autoban-preset-card.active { border-color: var(--el-color-primary, #409eff); background: var(--el-color-primary-light-9, #ecf5ff); box-shadow: inset 0 0 0 1px var(--el-color-primary, #409eff); }
 .autoban-preset-card:disabled { cursor: default; opacity: .6; }
@@ -1504,7 +1508,7 @@ const refreshPage = (): void => {
 .autoban-grid-full { grid-column: 1 / -1; }
 .autoban-grid .el-form-item { margin-bottom: 12px; }
 .autoban-grid :deep(.el-form-item__label) { padding-bottom: 2px; line-height: 1.4; font-size: 13px; font-weight: 500; color: var(--text-primary, #374151); }
-.autoban-grid .form-tip-line { font-size: 12px; line-height: 1.45; margin-top: 2px; color: var(--text-secondary, #6b7280); }
+/* 说明块走 FormNote 全局形态（.form-note-block），不再有 scoped 覆写。 */
 /* evidence 条件字段组：display:contents 让子项直接参与父两列网格（组自身
    不占格）；order 保证倍数与计数方式同行（计数 col1/倍数 col2），打底比例
    次行左列（不再独占整行）。 */
@@ -1517,7 +1521,7 @@ const refreshPage = (): void => {
 /* 口径分组：两组横向并排（标签顶部对齐，各占半宽），checkbox 行内紧凑。 */
 .autoban-scope-groups { display: flex; gap: 32px; flex-wrap: wrap; }
 .autoban-scope-group { margin-bottom: 4px; }
-.autoban-scope-group-label { font-size: 13px; font-weight: 600; color: var(--text-primary, #374151); margin-bottom: 3px; }
+.autoban-scope-group-label { font-size: 13px; font-weight: 600; color: var(--text-primary, #374151); margin-bottom: 4px; }
 .autoban-scope-group :deep(.el-checkbox) { height: 28px; margin-right: 16px; }
 /* 升级阶梯预览：跨全列独立行，单行紧凑徽标（直角，无负 margin）。 */
 .autoban-ladder { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
@@ -1527,7 +1531,7 @@ const refreshPage = (): void => {
 .ban-query-input { width: 240px; }
 .ban-console-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
 .recid-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-.recid-filters { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.recid-filters { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .autoban-score-confirmed { display: block; font-size: 11px; color: #f56c6c; font-weight: 600; }
 .autoban-score-suspicion { display: block; font-size: 11px; color: #e6a23c; }
 
@@ -1577,7 +1581,7 @@ const refreshPage = (): void => {
 
 /* 弹框体限高走全局单源（DESIGN_SPEC §26-2）：三个弹框不再各自写 100vh/90vh 公式；
    请求上下文弹框的正文内部滚动由 .ctx-body-pre（320px）承担。 */
-.autoban-config-dialog .info-note-bar { margin-top: 6px; padding: 6px 10px; }
+.autoban-config-dialog .info-note-bar { margin-top: 6px; padding: 6px 12px; }
 /* 请求上下文弹框正文留白由全局三段式统一提供（main.css「弹框三段式」，钉在
    .el-dialog__body 部件上）——append-to-body teleport 场景 scoped :deep 不可靠，
    故一律不在组件内写正文 padding（守卫 tests/dialogFormRhythm.spec.ts R6）。 */
@@ -1596,12 +1600,12 @@ const refreshPage = (): void => {
    MessageBox 挂 body，scoped 样式不可达 → 全局作用域。两段式（启用前须知四条
    列表 + 使用建议正文），13px 正文紧凑排布，弹框宽 540px（customStyle 指定） */
 .autoban-confirm { text-align: left; }
-.autoban-confirm-hero { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+.autoban-confirm-hero { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
 .autoban-confirm-icon { flex: none; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; background: var(--el-color-warning-light-9, #fdf6ec); color: var(--el-color-warning, #e6a23c); }
 .autoban-confirm-heading { font-size: 15px; font-weight: 600; color: var(--el-text-color-primary, #303133); line-height: 1.5; }
 .autoban-confirm-sub { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular, #606266); }
-.autoban-confirm-notes { margin: 0 0 14px; padding: 12px 16px; background: var(--el-fill-color-light, #f5f7fa); border: 1px solid var(--el-border-color-lighter, #ebeef5); }
-.autoban-confirm-note { display: flex; align-items: baseline; gap: 10px; font-size: 12.5px; line-height: 2; color: var(--el-text-color-regular, #606266); }
+.autoban-confirm-notes { margin: 0 0 16px; padding: 12px 16px; background: var(--el-fill-color-light, #f5f7fa); border: 1px solid var(--el-border-color-lighter, #ebeef5); }
+.autoban-confirm-note { display: flex; align-items: baseline; gap: 12px; font-size: 12.5px; line-height: 2; color: var(--el-text-color-regular, #606266); }
 .autoban-confirm-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--el-color-warning, #e6a23c); transform: translateY(-2px); }
 .autoban-confirm-howto { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; line-height: 1.7; color: var(--el-text-color-secondary, #909399); }
 .autoban-confirm-howto-label { flex: none; font-size: 11px; padding: 1px 8px; color: var(--el-color-primary, #409eff); background: var(--el-color-primary-light-9, #ecf5ff); }
@@ -1614,10 +1618,9 @@ const refreshPage = (): void => {
 .autoban-confirm-box .el-message-box__title { padding: 0; font-size: 16px; font-weight: 600; }
 .autoban-confirm-box .el-message-box__container { padding: 0 24px; }
 .autoban-confirm-box .el-message-box__message { display: block; padding: 4px 0 0; }
-.autoban-confirm-box .el-message-box__btns { padding: 18px 24px 20px 0; }
+.autoban-confirm-box .el-message-box__btns { padding: 16px 24px 20px 0; }
 
 /* 日志统计与分页固定同一行：统计占满剩余宽度并在内部省略，分页不换行、不被挤压。 */
 .events-footer { margin-top: 16px; display: flex; align-items: center; gap: 16px; flex-wrap: nowrap; }
 .events-storage { flex: 1 1 auto; min-width: 0; }
-.events-pagination { flex: 0 0 auto; white-space: nowrap; }
 </style>

@@ -16,7 +16,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('app.dashboard.connLoadFailPrefix') }}{{ loadError.errorMessage.value }}</span>
-          <el-button link type="danger" :loading="loading" @click="refreshNow">{{ t('app.dashboard.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" :loading="loading" @click="refreshNow">{{ t('app.dashboard.retryNow') }}</el-button>
         </div>
       </template>
       <div class="polling-error-meta">{{ loadFailMeta }}</div>
@@ -63,14 +63,14 @@
         <span class="conn-toolbar-divider"></span>
         <span class="conn-toolbar-label">{{ t('app.dashboard.connAutoRefresh') }}</span>
         <el-switch v-model="autoRefresh" size="small" />
-        <el-button size="small" text type="primary" :icon="Refresh" :loading="loading" class="conn-refresh-btn" @click="refreshNow">{{ t('app.dashboard.connRefreshNow') }}</el-button>
+        <el-button size="small" link type="primary" :icon="Refresh" :loading="loading" class="conn-refresh-btn" @click="refreshNow">{{ t('app.dashboard.connRefreshNow') }}</el-button>
         <span v-if="lastUpdated" class="conn-toolbar-updated">{{ t('app.dashboard.connUpdatedAt', { time: lastUpdated }) }}</span>
       </div>
     </div>
 
     <!-- 请求视图（lb_reqmon 内存观测，恒可用） -->
     <template v-if="reqMon">
-      <el-table :data="pagedEntries" size="small" class="conn-table" :height="TABLE_HEIGHT" :empty-text="t('app.dashboard.connEmptyReq')">
+      <el-table :data="pagedEntries" size="small" class="ds-table conn-table" :height="TABLE_HEIGHT" :empty-text="t('app.dashboard.connEmptyReq')">
         <el-table-column :label="t('app.dashboard.connColTime')" width="140">
           <template #default="{ row }">{{ fmtTime(row.ts) }}</template>
         </el-table-column>
@@ -112,7 +112,7 @@
     </template>
 
     <!-- 连接视图（Caddy 反代连接） -->
-    <el-table v-else :data="pagedEntries" size="small" class="conn-table" :height="TABLE_HEIGHT" :empty-text="t('app.dashboard.connEmpty')">
+    <el-table v-else :data="pagedEntries" size="small" class="ds-table conn-table" :height="TABLE_HEIGHT" :empty-text="t('app.dashboard.connEmpty')">
       <el-table-column prop="proto" :label="t('app.dashboard.connColProto')" width="64" />
       <el-table-column prop="local" :label="t('app.dashboard.connColLocal')" width="140">
         <template #default="{ row }"><span class="conn-mono">{{ row.local }}</span></template>
@@ -128,13 +128,14 @@
       </el-table-column>
     </el-table>
 
-    <div class="conn-pagination">
-      <el-pagination v-model:current-page="page" :page-size="pageSize" :total="filteredEntries.length" layout="prev, pager, next, total" small />
+    <div>
+      <TablePager v-model:current-page="page" :page-size="pageSize" :total="filteredEntries.length" small />
     </div>
   </el-dialog>
 </template>
 
 <script setup lang="ts">
+import TablePager from '@/components/common/TablePager.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Connection, Refresh, CaretLeft, CaretRight } from '@element-plus/icons-vue'
@@ -188,7 +189,7 @@ interface DomainStat { host: string; requests: number; in_flight: number; status
 
 // 表格固定高度（用户裁定：固定定值、可表格内垂直滚动、杜绝水平滚动与
 // 弹框高度超出屏幕）——520px 定值，行多表格内滚动，行少留白尺寸恒定。
-const TABLE_HEIGHT = 520
+const TABLE_HEIGHT = 480
 
 const loading = ref(false)
 const autoRefresh = ref(true)
@@ -350,7 +351,7 @@ defineExpose({ refreshNow })
 /* 全站直角口径：本弹框所有块 border-radius 0 */
 
 /* 统计行：四卡等宽满行，卡内纵排左对齐（标签上/数字下），左色条锚定语义 */
-.conn-stats { display: flex; gap: 12px; margin-bottom: 14px; }
+.conn-stats { display: flex; gap: 12px; margin-bottom: 16px; }
 .conn-stat {
   flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
   background: var(--el-fill-color-light); border-radius: 0; padding: 12px 16px;
@@ -369,7 +370,7 @@ defineExpose({ refreshNow })
 /* 工具行：筛选（左）/ 域名聚合+刷新+更新时间（右），单行 space-between */
 .conn-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .conn-filter { flex-shrink: 0; }
-.conn-toolbar-right { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; overflow: hidden; }
+.conn-toolbar-right { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; overflow: hidden; }
 .conn-toolbar-label { font-size: 12px; color: var(--text-secondary); }
 .conn-toolbar-updated { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .conn-toolbar-divider { width: 1px; height: 14px; background: var(--el-border-color); }
@@ -397,7 +398,7 @@ defineExpose({ refreshNow })
 .conn-filter-btn {
   border: 1px solid var(--el-border-color); border-left-width: 0; border-radius: 0;
   background: transparent; color: var(--text-regular); font-size: 12px;
-  padding: 5px 14px; cursor: pointer; line-height: 1.4;
+  padding: 4px 16px; cursor: pointer; line-height: 1.4;
 }
 .conn-filter-btn:first-child { border-left-width: 1px; }
 .conn-filter-btn.is-active { background: var(--el-color-primary); border-color: var(--el-color-primary); color: #fff; }
@@ -418,5 +419,4 @@ defineExpose({ refreshNow })
 .conn-status.is-3xx { color: var(--el-color-info); }
 .conn-status.is-4xx { color: var(--el-color-warning); }
 .conn-status.is-5xx { color: var(--el-color-danger); }
-.conn-pagination { display: flex; justify-content: flex-end; margin-top: 8px; }
 </style>

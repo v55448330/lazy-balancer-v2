@@ -1,0 +1,194 @@
+// 表格单源守卫（DESIGN_SPEC §27 / 设计系统 v1.1 §2.6 DS-TB-1~14，B2 批）。
+//
+// 条款 → 断言映射（§5.5 要求守卫内维护，未映射视为未落地）：
+//   DS-TB-1 表头视觉只来自 .ds-table      → test 3（main.css 契约节 + 组件内 header-cell-style = 0）
+//   DS-TB-2 表头左对齐、align="center" 全禁 → test 1（全仓 align="center" = 0）
+//   DS-TB-3 数值列右对齐必须配表头左 + is-num → test 2（每个 align="right" 同标签含二者）
+//   DS-TB-4 行高 52 / 单元格 12×16         → test 3（令牌 + th/td 规则逐值比对）
+//   DS-TB-5/6 空态走 EmptyState            → test 4（裸 el-empty / empty-text="" = 0；#empty 必须 EmptyState）
+//   DS-TB-7 分页单源                       → test 5（el-pagination 只在 TablePager；layout/page-sizes/容器类 = 0）
+//   DS-TB-8 操作列 .row-actions            → test 6（操作列切片必须含 row-actions；定义只在 main.css）
+//   DS-TB-9 加载态统一                     → test 3（.el-loading-mask 单一规则在 main.css）
+//   DS-TB-10 表格高度三档 + auto           → test 7（字面高度 ∈ {240,360,480} 或 TABLE_HEIGHT 常量）
+//
+// 运行：cd web && npm test
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { code, source, webFiles } from './_helpers.ts'
+
+const VUE = webFiles('src', ['.vue'])
+
+/** 开标签扫描：`<tag` 后必须是空白、`/` 或 `>`（避免 el-table 命中 el-table-column）。 */
+const openTagOf = (text: string, tag: string): string[] =>
+  [...text.matchAll(new RegExp(`<${tag}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, 'g'))].map((m) => m[0])
+
+/** 同名标签完整切片（引号内 `>` 不截断；自闭合即自身）。 */
+const sliceOf = (text: string, start: number, tag: string): string => {
+  const scanner = new RegExp(`<${tag}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*?/?>|</${tag}>`, 'g')
+  scanner.lastIndex = start
+  let depth = 0
+  for (let m = scanner.exec(text); m !== null; m = scanner.exec(text)) {
+    if (m[0].startsWith('</')) {
+      depth -= 1
+      if (depth === 0) return text.slice(start, m.index + m[0].length)
+      continue
+    }
+    if (depth === 0 && m[0].endsWith('/>')) return m[0]
+    depth += 1
+  }
+  throw new Error(`<${tag}> 在偏移 ${start} 处不平衡`)
+}
+
+/** align="center" 违规行（判据单源：自检与全仓断言共用）。 */
+const centerAlignViolations = (text: string): string[] =>
+  openTagOf(text, 'el-table-column').filter((tag) => /\salign\s*=\s*["']center["']/.test(tag))
+
+/** align="right" 缺配套（header-align="left" + class-name 含 is-num）的列。 */
+const rightAlignViolations = (text: string): string[] =>
+  openTagOf(text, 'el-table-column').filter((tag) => {
+    if (!/\salign\s*=\s*["']right["']/.test(tag)) return false
+    const headerLeft = /\sheader-align\s*=\s*["']left["']/.test(tag)
+    const isNum = /\sclass-name\s*=\s*["'][^"']*\bis-num\b[^"']*["']/.test(tag)
+    return !(headerLeft && isNum)
+  })
+
+/** 操作列切片：label 键含 actions/colAction/colOps 或列上带 tm-op-cell。 */
+const actionColumnSlices = (text: string): string[] => {
+  const slices: string[] = []
+  const re = /<el-table-column(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/g
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+    const tag = m[0]
+    if (!/(actions|colAction|colOps|tm-op-cell)/i.test(tag)) continue
+    slices.push(sliceOf(text, m.index, 'el-table-column'))
+  }
+  return slices
+}
+
+test('DS-TB-1/2：全仓无 header-cell-style、无 align="center"', () => {
+  // 判别自测：合成违规必须被同一个检测器抓到（不是靠正则巧合）。
+  assert.deepEqual(centerAlignViolations('<el-table-column prop="x" align="center" />').length, 1)
+  assert.equal(centerAlignViolations('<el-table-column prop="x" align="left" />').length, 0)
+  const bad = VUE.filter((f) => code(f).includes('header-cell-style'))
+  assert.deepEqual(bad, [], `组件内禁止 header-cell-style 字面量（表头只来自 .ds-table）：${bad.join(', ')}`)
+  const centers = VUE.flatMap((f) => centerAlignViolations(code(f)).map((tag) => `${f}: ${tag}`))
+  assert.deepEqual(centers, [], `align="center" 全站禁止（表头永远左对齐）：\n${centers.join('\n')}`)
+})
+
+test('DS-TB-3：每个 align="right" 列必须 header-align="left" + class-name 含 is-num', () => {
+  assert.equal(rightAlignViolations('<el-table-column align="right" />').length, 1)
+  assert.equal(rightAlignViolations('<el-table-column align="right" header-align="left" class-name="is-num" />').length, 0)
+  const bad = VUE.flatMap((f) => rightAlignViolations(code(f)).map((tag) => `${f}: ${tag}`))
+  assert.deepEqual(bad, [], `数值列右对齐必须配表头左对齐 + 等宽数字：\n${bad.join('\n')}`)
+})
+
+test('DS-TB-1/4/9：main.css 表格契约（表头 44 / 行 52 / 单元格 12×16 / 单一加载遮罩）', () => {
+  const css = source('src/styles/main.css')
+  const token = (name: string): string => {
+    const m = new RegExp(`--${name}\\s*:\\s*([^;]+);`).exec(css)
+    assert.ok(m, `缺少令牌 --${name}`)
+    return m[1].trim()
+  }
+  assert.equal(token('row-h'), '52px')
+  assert.equal(token('row-h-head'), '44px')
+  assert.equal(token('cell-pad-y'), '12px')
+  assert.equal(token('cell-pad-x'), '16px')
+
+  const block = (marker: string): string => {
+    const at = css.indexOf(marker)
+    assert.ok(at >= 0, `缺少规则：${marker}`)
+    const end = css.indexOf('}', at)
+    assert.ok(end > at, `规则未闭合：${marker}`)
+    return css.slice(at, end + 1)
+  }
+
+  const head = block('th.el-table__cell {\n  height: var(--row-h-head)')
+  assert.match(head, /font-weight:\s*600/)
+  assert.match(head, /text-align:\s*left/)
+  assert.match(head, /background:\s*var\(--surface-head\)/)
+  assert.match(block('td.el-table__cell {\n  height: var(--row-h)'), /padding:\s*0/)
+  assert.match(block('td.el-table__cell > .cell {'), /padding:\s*var\(--cell-pad-y\) var\(--cell-pad-x\)/)
+  assert.match(css, /\.ds-table__pager\s*\{[^}]*justify-content:\s*flex-end/)
+  assert.match(css, /\.ds-table__pager\s*\{[^}]*margin-top:\s*var\(--sp-16\)/)
+  // 加载遮罩单一来源：全仓只有 main.css 一条 .el-loading-mask 底色规则。
+  const loadingInVue = VUE.filter((f) => code(f).includes('.el-loading-mask'))
+  assert.deepEqual(loadingInVue, [], `加载态样式禁止写在组件内：${loadingInVue.join(', ')}`)
+})
+
+test('DS-TB-5/6：空态只经 EmptyState；禁裸 el-empty 与 empty-text=""', () => {
+  const naked = VUE.filter((f) => f !== 'src/components/common/EmptyState.vue' && code(f).includes('<el-empty'))
+  assert.deepEqual(naked, [], `裸 <el-empty> 只允许出现在 EmptyState.vue：${naked.join(', ')}`)
+  const empties = VUE.filter((f) => code(f).includes('empty-text=""'))
+  assert.deepEqual(empties, [], `empty-text="" 已废止（改用 EmptyState 空态）：${empties.join(', ')}`)
+
+  // 判别自测：合成表格空态槽必须被识别为「未走 EmptyState」。
+  const violations: string[] = []
+  for (const f of VUE) {
+    const text = code(f)
+    const re = /<template\s+#empty>/g
+    for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+      const slice = sliceOf(text, m.index, 'template')
+      if (!slice.includes('<EmptyState')) violations.push(`${f}: ${slice.slice(0, 60)}`)
+    }
+  }
+  assert.ok(VUE.some((f) => code(f).includes('<template #empty>\n          <EmptyState')), '自测前提：至少一个表格使用 EmptyState 空态槽')
+  assert.deepEqual(violations, [], `表格空态槽必须使用 EmptyState：\n${violations.join('\n')}`)
+})
+
+test('DS-TB-7：分页单源（el-pagination 只在 TablePager；layout/page-sizes/自建容器类 = 0）', () => {
+  const pagerFile = 'src/components/common/TablePager.vue'
+  const stray = VUE.filter((f) => f !== pagerFile && code(f).includes('<el-pagination'))
+  assert.deepEqual(stray, [], `分页唯一实现是 TablePager.vue：${stray.join(', ')}`)
+  const customLayout = VUE.filter((f) => f !== pagerFile && /\slayout\s*=/.test(code(f)))
+  assert.deepEqual(customLayout, [], `分页 layout 不得在调用点覆写：${customLayout.join(', ')}`)
+  const customSizes = VUE.filter((f) => f !== pagerFile && code(f).includes(':page-sizes'))
+  assert.deepEqual(customSizes, [], `page-sizes 单源在 TablePager：${customSizes.join(', ')}`)
+  const usages = VUE.flatMap((f) => openTagOf(code(f), 'TablePager').map((tag) => `${f}: ${tag}`))
+  assert.ok(usages.length >= 17, `TablePager 调用点应覆盖既有 18 个分页（实际 ${usages.length}）`)
+  assert.deepEqual(
+    usages.filter((tag) => !/\s:?total\s*=/.test(tag)),
+    [],
+    '每个 TablePager 必须传 :total',
+  )
+  const customClasses = VUE.filter((f) => /\.[a-z-]+-pagination\s*\{/.test(code(f)))
+  assert.deepEqual(customClasses, [], `自建 *-pagination 容器类已废止（统一 .ds-table__pager）：${customClasses.join(', ')}`)
+})
+
+test('DS-TB-8：操作列全部包 .row-actions，且定义只在 main.css', () => {
+  // 判别自测：无包裹的操作列切片必须被判违规。
+  const slice = '<template #default="{ row }"><el-button>删</el-button></template>'
+  assert.equal(/row-actions/.test(slice), false)
+  const violations: string[] = []
+  const notSmall: string[] = []
+  for (const f of VUE) {
+    for (const sl of actionColumnSlices(code(f))) {
+      if (/<el-button|<el-switch/.test(sl) && !/row-actions/.test(sl)) violations.push(`${f}: ${sl.slice(0, 70).replace(/\s+/g, ' ')}`)
+      for (const tag of sl.match(/<el-button(?=[\s>])(?:[^>"']|"[^"]*"|'[^']*')*>/g) ?? []) {
+        if (!/\ssize="small"/.test(tag)) notSmall.push(`${f}: ${tag.slice(0, 80)}`)
+      }
+    }
+  }
+  assert.deepEqual(violations, [], `操作列必须包 .row-actions：\n${violations.join('\n')}`)
+  assert.deepEqual(notSmall, [], `操作列按钮必须 size="small"（行内组 24/28）：\n${notSmall.join('\n')}`)
+  const defs = VUE.filter((f) => /\.row-actions\s*\{/.test(code(f)))
+  assert.deepEqual(defs, [], `.row-actions 定义只允许在 main.css：${defs.join(', ')}`)
+  assert.match(source('src/styles/main.css'), /\.row-actions\s*\{[\s\S]*?height:\s*28px/)
+  const legacy = VUE.filter((f) => code(f).includes('op-buttons'))
+  assert.deepEqual(legacy, [], `.op-buttons 已收敛到 .row-actions：${legacy.join(', ')}`)
+})
+
+test('DS-TB-10：表格高度 ∈ {240,360,480} 或 TABLE_HEIGHT 常量', () => {
+  const bad: string[] = []
+  for (const f of VUE) {
+    for (const tag of openTagOf(code(f), 'el-table')) {
+      for (const m of tag.matchAll(/\s:?(?:max-)?height\s*=\s*"([^"]*)"/g)) {
+        const value = m[1]
+        if (/^\d+$/.test(value) && !['240', '360', '480'].includes(value)) bad.push(`${f}: height="${value}"`)
+        if (value === 'TABLE_HEIGHT' || /^\{\{/.test(value)) continue
+        if (!/^\d+$/.test(value) && value !== 'TABLE_HEIGHT') bad.push(`${f}: height="${value}"`)
+      }
+    }
+  }
+  assert.deepEqual(bad, [], `表格高度只允许 240/360/480 三档：\n${bad.join('\n')}`)
+})

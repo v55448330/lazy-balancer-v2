@@ -1,5 +1,5 @@
 <template>
-  <el-tooltip placement="top" :popper-class="popperClass" :disabled="!content && !$slots.content">
+  <el-tooltip :show-after="200" placement="top" :popper-class="popperClass" :disabled="!content && !$slots.content">
     <template #content>
       <slot name="content">{{ content }}</slot>
     </template>
@@ -35,9 +35,5 @@ withDefaults(defineProps<{
   color: #9ca3af;
   font-size: 14px;
 }
-.field-help-icon:focus-visible {
-  outline: 2px solid #3b82f6;
-  outline-offset: 2px;
-  border-radius: 2px;
-}
+/* 焦点环走 main.css 全局单源（DS-ST-2）。 */
 </style>

@@ -52,12 +52,12 @@
          三步互斥（v-if），所以文档序里「上一步 / 复制恢复码」也必须排在所有
          primary 之前，才不会在任一可见步里出现在主操作右侧。 -->
     <template #footer>
-      <el-button v-if="step === 0" :disabled="loading" @click="emit('update:modelValue', false)">{{ t('common.app.views.mfa.cancel') }}</el-button>
-      <el-button v-if="step === 1" :disabled="loading" @click="step = 0">{{ t('common.app.views.mfa.prev') }}</el-button>
-      <el-button v-if="step === 2" @click="copyRecovery">{{ t('common.app.views.mfa.copyAll') }}</el-button>
-      <el-button v-if="step === 0" type="primary" @click="step = 1">{{ t('common.app.views.mfa.next') }}</el-button>
-      <el-button v-if="step === 1" type="primary" :loading="loading" :disabled="code.length !== 6" @click="activate">{{ t('common.app.views.mfa.verifyActivate') }}</el-button>
-      <el-button v-if="step === 2" type="primary" @click="confirmRecoverySaved">{{ t('common.app.views.mfa.savedButton') }}</el-button>
+      <el-button size="default" v-if="step === 0" :disabled="loading" @click="emit('update:modelValue', false)">{{ t('common.app.views.mfa.cancel') }}</el-button>
+      <el-button size="default" v-if="step === 1" :disabled="loading" @click="step = 0">{{ t('common.app.views.mfa.prev') }}</el-button>
+      <el-button size="default" v-if="step === 2" @click="copyRecovery">{{ t('common.app.views.mfa.copyAll') }}</el-button>
+      <el-button size="default" v-if="step === 0" type="primary" @click="step = 1">{{ t('common.app.views.mfa.next') }}</el-button>
+      <el-button size="default" v-if="step === 1" type="primary" :loading="loading" :disabled="code.length !== 6" @click="activate">{{ t('common.app.views.mfa.verifyActivate') }}</el-button>
+      <el-button size="default" v-if="step === 2" type="primary" @click="confirmRecoverySaved">{{ t('common.app.views.mfa.savedButton') }}</el-button>
     </template>
   </el-dialog>
 </template>
@@ -184,9 +184,9 @@ const confirmRecoverySaved = async (): Promise<void> => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
-.mfa-step-column--verify { gap: 14px; }
+.mfa-step-column--verify { gap: 16px; }
 .mfa-qr-frame {
   background: #fff;
   padding: 8px;
@@ -195,7 +195,7 @@ const confirmRecoverySaved = async (): Promise<void> => {
 .mfa-secret {
   font-family: monospace;
   background: var(--el-fill-color-light);
-  padding: 4px 10px;
+  padding: 4px 12px;
 }
 .mfa-code-input {
   width: 240px;
@@ -206,7 +206,7 @@ const confirmRecoverySaved = async (): Promise<void> => {
 .mfa-recovery-column {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .mfa-recovery-grid {
   display: grid;
@@ -218,7 +218,7 @@ const confirmRecoverySaved = async (): Promise<void> => {
   font-family: monospace;
   font-size: 14px;
   background: var(--el-fill-color-light);
-  padding: 6px 10px;
+  padding: 6px 12px;
   text-align: center;
   user-select: all;
 }

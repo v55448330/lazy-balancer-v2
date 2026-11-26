@@ -97,12 +97,12 @@ const emitSave = () => {
 
 <style scoped>
 .schedule-editor {
-  margin-bottom: 14px;
-  padding: 12px 14px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
   border: 1px solid #ebeef5;
   background: #f9fafb;
 }
-.schedule-editor__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.schedule-editor__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .schedule-editor__title { font-size: 13px; font-weight: 600; color: #1f2937; }
 .schedule-editor__hint { font-size: 12px; color: #909399; }
 /* 控件行两输入框严格同高（2026-11-22 用户裁定：「不接受一行两个输入框一高一低」）：
@@ -116,10 +116,10 @@ const emitSave = () => {
 .schedule-editor__time { width: 110px; }
 /* 锚定必须用**原生元素**（controls 容器有 data-v）：el-time-picker/el-select
  * 组件根只透传 class 不带 scoped attr——挂在 .schedule-editor__time[data-v]
- * 上的 :deep 规则从不匹配（历轮修复全灭的最终根因）。统一 32px 自然同高。 */
-.schedule-editor .schedule-editor__controls :deep(.el-select__wrapper) { height: 32px; min-height: 32px; }
+ * 上的 :deep 规则从不匹配（历轮修复全灭的最终根因）。统一 28px（DS-IN-1 控件高度）自然同高。 */
+.schedule-editor .schedule-editor__controls :deep(.el-select__wrapper) { height: 28px; min-height: 28px; }
 .schedule-editor__controls :deep(.el-select__selection) { flex-wrap: nowrap; overflow: hidden; }
-.schedule-editor .schedule-editor__controls :deep(.el-input__wrapper) { height: 32px; box-sizing: border-box; }
+.schedule-editor .schedule-editor__controls :deep(.el-input__wrapper) { height: 28px; box-sizing: border-box; }
 .schedule-editor__tip { margin-top: 8px; font-size: 12px; color: #909399; line-height: 1.6; }
 .schedule-editor__tip--error { color: var(--el-color-danger); }
 </style>

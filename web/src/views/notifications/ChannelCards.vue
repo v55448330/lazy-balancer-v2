@@ -8,10 +8,10 @@
             <el-radio-button value="">{{ t('app.notification.channels.filterAll') }}</el-radio-button>
             <el-radio-button v-for="typ in CHANNEL_TYPES" :key="typ" :value="typ">{{ typeLabel(typ) }}</el-radio-button>
           </el-radio-group>
-          <el-select v-if="isAdminUser" v-model="filterUserId" size="small" clearable :placeholder="t('app.notification.channels.allUsers')" style="width:140px" @change="fetchChannels">
+          <el-select v-if="isAdminUser" v-model="filterUserId" size="small" clearable :placeholder="t('app.notification.channels.allUsers')" style="width: 160px" @change="fetchChannels">
             <el-option v-for="u in userList" :key="u.id" :value="u.id" :label="u.username" />
           </el-select>
-          <el-tooltip :disabled="!writeBlocked" :content="writeBlockedReason">
+          <el-tooltip :show-after="200" :disabled="!writeBlocked" :content="writeBlockedReason">
             <div>
               <el-button type="primary" size="small" :disabled="writeBlocked || drawerVisible" @click="openCreate">
                 <el-icon><Plus /></el-icon>
@@ -27,7 +27,7 @@
           <el-card class="ds-card ch-card" :class="[`ch-${ch.type}`, { 'ch-disabled': !ch.enabled }]">
             <div class="ch-card-head">
               <div class="ch-icon" :class="`ch-icon-${ch.type}`">
-                <el-icon :size="20"><component :is="typeIcon(ch.type)" /></el-icon>
+                <el-icon style="font-size: var(--icon-md)"><component :is="typeIcon(ch.type)" /></el-icon>
               </div>
               <div class="ch-head-info">
                 <div class="ch-name" :title="ch.name">{{ ch.name }}</div>
@@ -60,7 +60,7 @@
               <el-button size="small" link type="primary" :disabled="writeBlocked" @click="openEdit(ch)">{{ t('app.notification.channels.rebindRetry') }}</el-button>
             </div>
             <div class="ch-foot">
-              <el-tooltip :content="channelHealthTip(ch)" placement="top">
+              <el-tooltip :show-after="200" :content="channelHealthTip(ch)" placement="top">
                 <el-tag size="small" effect="plain" :type="channelHealth(ch).type">{{ channelHealth(ch).label }}</el-tag>
               </el-tooltip>
               <span class="ch-verified">{{ ch.last_test_at ? formatDate(ch.last_test_at) : t('app.notification.channels.healthNeverVerified') }}</span>
@@ -83,11 +83,11 @@
         <template #title>
           <div class="polling-error-title">
             <span>{{ t('app.notification.channels.loadFailed') }}</span>
-            <el-button link type="danger" @click="fetchChannels()">{{ t('common.app.views.audit.retryNow') }}</el-button>
+            <el-button size="default" link type="danger" @click="fetchChannels()">{{ t('common.app.views.audit.retryNow') }}</el-button>
           </div>
         </template>
       </el-alert>
-      <el-empty v-if="!loading && filteredChannels.length === 0 && !loadError"
+      <EmptyState v-if="!loading && filteredChannels.length === 0 && !loadError"
         :description="t('app.notification.channels.emptyText')" :image-size="80" />
     </SectionCard>
 
@@ -204,14 +204,15 @@
       </template>
       <div v-else-if="editTarget" class="info-note-bar"><span class="info-note-desc">{{ t('app.notification.channels.botProtocolHint') }}</span></div>
       <template #footer>
-        <el-button @click="drawerVisible = false">{{ t('app.notification.channels.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" :disabled="!canSave || rebindActive" @click="saveDrawer">{{ t('app.notification.channels.save') }}</el-button>
+        <el-button size="default" @click="drawerVisible = false">{{ t('app.notification.channels.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="saving" :disabled="!canSave || rebindActive" @click="saveDrawer">{{ t('app.notification.channels.save') }}</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import EmptyState from '@/components/common/EmptyState.vue'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChatDotRound, ChatLineRound, Edit, Link, Message, Plus } from '@element-plus/icons-vue'
@@ -966,7 +967,7 @@ defineExpose({ fetchChannels })
 
 .ch-target {
   display: flex; align-items: baseline; gap: 8px;
-  padding: 7px 10px;
+  padding: 8px 12px;
   background: var(--el-fill-color-extra-light);
   border-radius: 0;
 }
@@ -988,10 +989,10 @@ defineExpose({ fetchChannels })
 
 /* 编辑弹窗：绑定辅助区 + 传输配置分组 */
 .ch-form-section { margin-top: 4px; }
-.bind-area { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 16px; border: 1px dashed var(--el-border-color); width: 100%; box-sizing: border-box; }
+.bind-area { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; border: 1px dashed var(--el-border-color); width: 100%; box-sizing: border-box; }
 .bind-helper { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .bind-qr-img { width: 200px; height: 200px; }
-/* 绑定辅助区描述走 §16 标准类 form-tip-line（块级），此处仅补居中摆放 */
+/* 绑定辅助区描述走 FormNote 块级形态（§26-5），此处仅补居中摆放 */
 .bind-tip { text-align: center; }
 .bind-center { align-items: center; text-align: center; }
 .bind-receiver { text-align: center; word-break: break-all; color: #059669; }

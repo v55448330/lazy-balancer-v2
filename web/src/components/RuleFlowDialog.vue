@@ -26,7 +26,7 @@
       <template v-for="(node, index) in flowNodes" :key="node.key">
         <div class="tl-row" :class="{ 'is-off': node.disabled }" :style="{ animationDelay: `${index * 90}ms` }">
           <div class="tl-rail">
-            <span class="tl-dot" :class="`tl-dot--${node.tone}`"><el-icon :size="14"><component :is="node.icon" /></el-icon></span>
+            <span class="tl-dot" :class="`tl-dot--${node.tone}`"><el-icon style="font-size: var(--icon-sm)"><component :is="node.icon" /></el-icon></span>
             <span v-if="index < flowNodes.length - 1" class="tl-line" aria-hidden="true" />
           </div>
           <div class="tl-main">
@@ -296,20 +296,20 @@
               <span class="flow-kv-label">{{ t('common.app.rules.wizard.backendDomain') }}</span>
               <span class="flow-kv-value">{{ target.hostHeader || t('common.app.rules.wizard.passthroughHost') }}</span>
             </div>
-            <el-table v-if="target.upstreams && target.upstreams.length > 0" :data="target.upstreams" size="small" class="flow-upstream-table">
+            <el-table v-if="target.upstreams && target.upstreams.length > 0" :data="target.upstreams" size="small" class="ds-table flow-upstream-table">
               <el-table-column :label="t('common.app.rules.common.upstream')" min-width="170">
                 <template #default="{ row }"><span class="flow-upstream-addr">{{ row.host }}:{{ row.port }}</span></template>
               </el-table-column>
-              <el-table-column :label="t('common.app.rules.common.protocol')" width="70" align="center">
+              <el-table-column :label="t('common.app.rules.common.protocol')" width="70">
                 <template #default="{ row }"><el-tag size="small" effect="plain" :type="row.protocol === 'https' || row.protocol === 'tls' ? 'warning' : 'primary'">{{ (row.protocol || 'http').toUpperCase() }}</el-tag></template>
               </el-table-column>
-              <el-table-column :label="t('common.app.rules.paths.weightPercent')" width="86" align="center">
+              <el-table-column align="right" header-align="left" class-name="is-num" :label="t('common.app.rules.paths.weightPercent')" width="86">
                 <template #default="{ row }">{{ weightPercent(target.upstreams ?? [], row) }}</template>
               </el-table-column>
-              <el-table-column prop="max_connections" :label="isTcp ? t('common.app.rules.wizard.maxConnections') : t('common.app.rules.wizard.maxRequests')" width="118" align="center">
+              <el-table-column align="right" header-align="left" class-name="is-num" prop="max_connections" :label="isTcp ? t('common.app.rules.wizard.maxConnections') : t('common.app.rules.wizard.maxRequests')" width="118">
                 <template #default="{ row }">{{ row.max_connections > 0 ? row.max_connections : t('common.app.rules.flow.unlimited') }}</template>
               </el-table-column>
-              <el-table-column :label="t('common.app.rules.common.status')" width="110" align="center">
+              <el-table-column :label="t('common.app.rules.common.status')" width="110">
                 <template #default="{ row }">
                   <el-tag size="small" effect="plain" :type="upstreamStateType(row as Pick<RuleFlowUpstream, 'host' | 'port' | 'enabled'>)">{{ upstreamStateText(row as Pick<RuleFlowUpstream, 'host' | 'port' | 'enabled'>) }}</el-tag>
                 </template>
@@ -864,7 +864,7 @@ const retryCertInfo = (): void => {
 .flow-body { display: flex; flex-direction: column; gap: 0; }
 
 /* 头部协议徽标：HTTP 蓝（el-tag primary）/ TCP 青（全局 proto-tcp-tag 单源） */
-.flow-header { display: flex; align-items: center; gap: 10px; }
+.flow-header { display: flex; align-items: center; gap: 12px; }
 .flow-proto-badge { flex-shrink: 0; }
 
 /* ── 纵向时间线：图标圆点 + 阶段色阶 + 竖向连接线流动粒子 + 错峰进场 ── */
@@ -910,9 +910,9 @@ const retryCertInfo = (): void => {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
-  margin-bottom: 14px;
-  padding: 10px 14px;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
   background: #fff;
   border: 1px solid #e5e7eb;
   box-shadow: var(--el-box-shadow-light);
@@ -947,11 +947,11 @@ const retryCertInfo = (): void => {
    在行间时连接线断开——面板必须是行内成员才能让 flex 轨道线贯穿） */
 .tl-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 /* 选中节点下方展开面板（与卡片同列，负顶边距吸收卡片下间距） */
-.tl-panel { margin: -6px 0 14px 0; }
+.tl-panel { margin: 0px 0 16px 0; }
 
 /* ── 信息区：定义列表双列栅格 + 字级层次 ── */
 .flow-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.flow-panel-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.flow-panel-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .flow-panel-stats { font-size: 12px; color: #1f6fbd; margin-bottom: 8px; }
 .flow-kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 24px; }
 .flow-kv { display: flex; align-items: baseline; gap: 12px; font-size: 13px; line-height: 1.8; min-width: 0; }
@@ -962,7 +962,7 @@ const retryCertInfo = (): void => {
 .flow-kv-value.is-danger { color: var(--el-color-danger); }
 .flow-kv-value.is-warning { color: var(--el-color-warning); }
 .flow-domain-chip { margin: 0 6px 4px 0; }
-.flow-cert-section { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e5e7eb; }
+.flow-cert-section { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e5e7eb; }
 .flow-cert-loading { margin-top: 12px; }
 .flow-policy-block + .flow-policy-block { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e5e7eb; }
 .flow-policy-block.is-disabled { opacity: 0.45; }
@@ -985,7 +985,7 @@ const retryCertInfo = (): void => {
 .flow-route-targets { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
 .flow-route-target { display: inline-flex; align-items: center; gap: 4px; }
 .flow-route-none { color: #9ca3af; }
-.flow-route-group { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e5e7eb; }
+.flow-route-group { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e5e7eb; }
 .flow-route-group .flow-route-row + .flow-route-row { margin-top: 2px; }
 
 /* ── 二级明细区（max-height 滚动） ── */

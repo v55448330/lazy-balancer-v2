@@ -6,7 +6,7 @@
     <el-form :model="settings" label-width="144px" class="caddy-form page-form" :disabled="formFrozen">
       <DialogSectionHeader :title="t('app.settings.caddy.log.title')" />
       <el-form-item :label="t('app.settings.caddy.log.level')">
-        <el-select v-model="settings.caddy_log_level" :disabled="formFrozen" style="width: 140px">
+        <el-select v-model="settings.caddy_log_level" :disabled="formFrozen" style="width: 160px">
           <el-option label="debug" value="debug" />
           <el-option label="info" value="info" />
           <el-option label="warn" value="warn" />
@@ -75,7 +75,7 @@
               :placeholder="t('app.settings.caddy.trust.rangesPlaceholder')"
               class="trusted-field"
             />
-            <el-button
+            <el-button size="default"
               v-if="!isReadOnly"
               link
               type="primary"
@@ -141,7 +141,7 @@
         </el-form-item>
         <el-form-item :label="t('app.settings.caddy.trust.strictMode')">
           <el-switch v-model="settings.trusted_proxy_strict" :disabled="formFrozen" :active-text="t('app.settings.caddy.on')" :inactive-text="t('app.settings.caddy.off')" />
-          <el-tooltip :content="t('app.settings.caddy.trust.strictOffWarn')" placement="top">
+          <el-tooltip :show-after="200" :content="t('app.settings.caddy.trust.strictOffWarn')" placement="top">
             <FormNote :text="t('app.settings.caddy.trust.strictHint')" />
           </el-tooltip>
         </el-form-item>
@@ -157,13 +157,13 @@
           <el-input
             v-model="settings.access_log_format"
             type="textarea"
-            :rows="8"
+            :rows="6"
             maxlength="16384"
             show-word-limit
             :disabled="formFrozen"
             :placeholder="t('app.settings.caddy.accessLog.mappingPlaceholder')"
           />
-          <el-button text type="primary" size="small" :disabled="formFrozen" @click="settings.access_log_format = DEFAULT_ACCESS_LOG_FORMAT">{{ t('app.settings.caddy.accessLog.resetFormatBtn') }}</el-button>
+          <el-button link type="primary" size="small" :disabled="formFrozen" @click="settings.access_log_format = DEFAULT_ACCESS_LOG_FORMAT">{{ t('app.settings.caddy.accessLog.resetFormatBtn') }}</el-button>
           <!-- 两段说明块（每分区最多一条，段内分段）：上限口径 + 映射语法参考 -->
           <FormNote block>
             <p>{{ t('app.settings.caddy.accessLog.mappingLimitHint') }}</p>
@@ -178,8 +178,8 @@
         </div>
       </el-form-item>
       <div class="form-actions">
-        <el-button type="primary" :loading="saving" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">{{ t('app.settings.caddy.actions.save') }}</el-button>
-        <el-button type="warning" :loading="reloading" :disabled="formFrozen || reloading" @click="handleReloadCaddy">{{ t('app.settings.caddy.actions.reloadCaddy') }}</el-button>
+        <el-button size="default" type="primary" :loading="saving" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">{{ t('app.settings.caddy.actions.save') }}</el-button>
+        <el-button size="default" type="warning" :loading="reloading" :disabled="formFrozen || reloading" @click="handleReloadCaddy">{{ t('app.settings.caddy.actions.reloadCaddy') }}</el-button>
       </div>
     </el-form>
   </SectionCard>
@@ -212,7 +212,7 @@
     <template #footer>
       <div style="display: flex; align-items: center;">
         <LogStorageBar :key="activeLogTab" :log-key="caddyTabLogKey" style="margin-right: auto" />
-        <el-button @click="logDialogVisible = false">{{ t('app.settings.caddy.viewer.closeBtn') }}</el-button>
+        <el-button size="default" @click="logDialogVisible = false">{{ t('app.settings.caddy.viewer.closeBtn') }}</el-button>
       </div>
     </template>
   </el-dialog>
@@ -243,8 +243,8 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="saveListDialogVisible = false" :disabled="savingList">{{ t('app.settings.caddy.actions.cancel') }}</el-button>
-      <el-button type="primary" :loading="savingList" @click="confirmSaveAsList">{{ t('app.settings.caddy.list.createAndUseBtn') }}</el-button>
+      <el-button size="default" @click="saveListDialogVisible = false" :disabled="savingList">{{ t('app.settings.caddy.actions.cancel') }}</el-button>
+      <el-button size="default" type="primary" :loading="savingList" @click="confirmSaveAsList">{{ t('app.settings.caddy.list.createAndUseBtn') }}</el-button>
     </template>
   </el-dialog>
 </template>

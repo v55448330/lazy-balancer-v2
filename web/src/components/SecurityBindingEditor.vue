@@ -102,7 +102,7 @@
               <span class="picker-rule-name">{{ rule.name }}</span>
               <span class="picker-rule-meta">{{ rule.domain || '-' }}:{{ rule.listen_port }}</span>
             </el-checkbox>
-            <el-tooltip v-if="pickerWouldExceed(rule)" :content="rowBlockReasons.get(rule.caddy_id) ?? ''" placement="top">
+            <el-tooltip :show-after="200" v-if="pickerWouldExceed(rule)" :content="rowBlockReasons.get(rule.caddy_id) ?? ''" placement="top">
               <el-icon class="picker-cap-icon"><WarningFilled /></el-icon>
             </el-tooltip>
           </div>
@@ -126,16 +126,14 @@
             </template>
           </div>
         </div>
-        <el-empty v-if="pickerFilteredRules.length === 0" :description="t('common.app.views.secBinding.noRules')" :image-size="60" />
+        <EmptyState v-if="pickerFilteredRules.length === 0" :description="t('common.app.views.secBinding.noRules')" :image-size="60" />
       </div>
-      <el-pagination
+      <TablePager
         v-model:current-page="pickerPage"
         :page-size="PICKER_PAGE_SIZE"
         :total="pickerFilteredRules.length"
-        layout="prev, pager, next"
         small
         :disabled="saving"
-        class="picker-pagination"
       />
     </template>
 
@@ -146,14 +144,14 @@
         </span>
         <span v-else class="bind-total">{{ t('common.app.views.secBinding.selectedRulesCount', { count: pickerSelected.length }) }}</span>
         <div class="bind-footer-buttons">
-          <el-button :disabled="saving" @click="emit('update:modelValue', false)">{{ t('common.app.views.secBinding.cancel') }}</el-button>
-          <el-tooltip
+          <el-button size="default" :disabled="saving" @click="emit('update:modelValue', false)">{{ t('common.app.views.secBinding.cancel') }}</el-button>
+          <el-tooltip :show-after="200"
             :disabled="!(mode === 'rule' && boundMixedPolicies.length > 0)"
             :content="t('common.app.views.secBinding.mixedBlockTooltip')"
             placement="top"
           >
             <span>
-              <el-button
+              <el-button size="default"
                 type="primary"
                 :loading="saving"
                 :disabled="mode === 'rule' && (ruleModeTotal > MAX_POLICIES_PER_RULE || boundMixedPolicies.length > 0)"
@@ -168,6 +166,8 @@
 </template>
 
 <script setup lang="ts">
+import TablePager from '@/components/common/TablePager.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -595,11 +595,11 @@ const submit = async (): Promise<void> => {
 .bind-stage-groups { display: flex; flex-direction: column; }
 .bind-stage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .bind-stage-count { font-size: 12px; color: #6b7280; }
-.bind-stage-head-meta { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.bind-stage-head-meta { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .bind-state-tag { margin-left: 8px; }
 
 .picker-search { margin-bottom: 0; flex: 1; }
-.picker-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.picker-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .picker-proto-filter { width: 104px; flex-shrink: 0; }
 .picker-header { display: flex; align-items: center; gap: 12px; padding: 6px 4px; border-bottom: 1px solid #f0f1f3; }
 .picker-header-meta { font-size: 12px; color: #9ca3af; }
@@ -615,12 +615,11 @@ const submit = async (): Promise<void> => {
 .picker-rule-block { color: #e6a23c; }
 /* 明细行左边缘 = 上方协议标签的左边缘（复选框 14px + 标签内边距 8px = 22px；原 24px
    右偏 2px）。无已绑策略时只有一行「未绑定策略」文字，与标题行之间留出间距。 */
-.picker-rule-detail { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 2px 0 2px 22px; }
+.picker-rule-detail { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 2px 0 2px 24px; }
 .picker-rule-detail.is-empty { margin-top: 8px; }
 .picker-bind-group { display: inline-flex; align-items: center; gap: 4px; }
 .picker-bind-stage { font-style: normal; font-size: 12px; color: #6b7280; }
 .picker-bind-none { font-size: 12px; color: #c0c4cc; }
-.picker-pagination { display: flex; justify-content: flex-end; margin-top: 8px; }
 
 .bind-editor-footer { display: flex; align-items: center; justify-content: space-between; }
 .bind-total { font-size: 13px; color: #6b7280; }

@@ -13,11 +13,11 @@
           <span v-if="libSummaryWarn" class="lib-summary-warn-text">{{ t('common.app.views.secRules.lib.allPausedWarn') }}</span>
         </div>
       </template>
-      <el-table :data="libRows" size="small" class="lib-table">
+      <el-table :data="libRows" size="small" class="ds-table lib-table">
         <el-table-column :label="t('common.app.views.secRules.common.name')" min-width="340">
           <template #default="{ row }">
             <div class="lib-name">
-              <span class="lib-icon" :class="row.iconClass"><el-icon :size="15"><component :is="row.icon" /></el-icon></span>
+              <span class="lib-icon" :class="row.iconClass"><el-icon style="font-size: var(--icon-sm)"><component :is="row.icon" /></el-icon></span>
               <div class="lib-name-text">
                 <div class="lib-name-main">{{ row.name }}</div>
                 <div v-if="row.sub" class="lib-name-sub">{{ row.sub }}</div>
@@ -30,7 +30,7 @@
         </el-table-column>
         <!-- 本列对 CRS/威胁/爬虫是条目数，对 IP 地理库是库文件大小——
              列名必须两义都覆盖，否则字节数会被读成条目数 -->
-        <el-table-column :label="t('common.app.views.secRules.lib.colCountSize')" width="120" align="right">
+        <el-table-column header-align="left" class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" width="120" align="right">
           <template #default="{ row }"><span class="lib-count">{{ row.count }}</span></template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
@@ -41,7 +41,7 @@
             <span v-else class="text-secondary">—</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90" align="center">
+        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
           <template #default="{ row }">
             <!-- 库状态读取失败/首次响应未落地时开关态不可信——显示「—」并禁用，
                  不得按本地默认 true 冒充「已开启」 -->
@@ -55,7 +55,7 @@
         <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colNextUpdate')" width="150">
           <template #default="{ row }">{{ row.nextUpdate }}</template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.common.actions')" width="170" align="center">
+        <el-table-column :label="t('common.app.views.secRules.common.actions')" width="170">
           <template #default="{ row }">
               <div class="row-actions">
             <el-button size="small" link type="primary" :data-lib-key="row.key" @click="openLibDialog(row as LibRow)">{{ t('common.app.views.secRules.lib.updateDetail') }}</el-button>
@@ -72,7 +72,7 @@
       <template #title>
         <div class="polling-error-title">
           <span>{{ rules.length === 0 ? t('common.app.views.secRules.rulesTab.crsLoadFailEmpty') : t('common.app.views.secRules.rulesTab.crsLoadFailStale') }}</span>
-          <el-button link type="danger" :loading="loadingRules" @click="fetchRules">{{ t('common.app.views.secRules.common.retryNow') }}</el-button>
+          <el-button size="default" link type="danger" :loading="loadingRules" @click="fetchRules">{{ t('common.app.views.secRules.common.retryNow') }}</el-button>
         </div>
       </template>
     </el-alert>
@@ -83,24 +83,24 @@
           <div class="table-toolbar">
             <el-input v-model="searchQuery" :placeholder="t('common.app.views.secRules.rulesTab.searchPlaceholder')" clearable :prefix-icon="Search" class="search-input" @clear="searchRules" @keyup.enter="searchRules" />
           </div>
-          <el-table :data="rules" v-loading="loadingRules" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="" @row-click="openRuleContent" style="cursor: pointer">
-            <template #empty><el-empty :description="rulesLoadError ? t('common.app.views.secRules.rulesTab.loadFailRetry') : t('common.app.views.secRules.rulesTab.emptyRules')" :image-size="60" /></template>
+          <el-table class="ds-table" :data="rules" v-loading="loadingRules" stripe @row-click="openRuleContent" style="cursor: pointer">
+            <template #empty><EmptyState :description="rulesLoadError ? t('common.app.views.secRules.rulesTab.loadFailRetry') : t('common.app.views.secRules.rulesTab.emptyRules')" :image-size="60" /></template>
             <el-table-column prop="filename" :label="t('common.app.views.secRules.rulesTab.colFilename')" min-width="320" show-overflow-tooltip />
             <el-table-column prop="category" :label="t('common.app.views.secRules.common.category')" min-width="210">
               <template #default="{ row }"><el-tag size="small" effect="plain" type="info">{{ crsCategoryLabel(row.category) }}</el-tag></template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.rulesTab.colSize')" width="100" align="right">
+            <el-table-column header-align="left" class-name="is-num" :label="t('common.app.views.secRules.rulesTab.colSize')" width="100" align="right">
               <template #default="{ row }">{{ formatSize(row.size) }}</template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.common.updateTime')" width="170">
               <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
             </el-table-column>
-            <el-table-column label="" width="80" align="center">
+            <el-table-column label="" width="80">
               <template #default><div class="row-actions"><el-button link type="primary" size="small">{{ t('common.app.views.secRules.common.view') }}</el-button></div></template>
             </el-table-column>
           </el-table>
-          <div class="rules-pagination">
-            <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[10, 20, 50]" :total="total" layout="total, sizes, prev, pager, next" @current-change="fetchRules" @size-change="onRulesSizeChange" />
+          <div>
+            <TablePager v-model:current-page="page" v-model:page-size="pageSize" :total="total" @current-change="fetchRules" @size-change="onRulesSizeChange" />
           </div>
         </el-tab-pane>
       <el-tab-pane :label="t('common.app.views.secRules.customTab.tabCustom')" name="custom">
@@ -108,16 +108,16 @@
               <template #title>
                 <div class="polling-error-title">
                   <span>{{ customRulesError ? t('common.app.views.secRules.customTab.customLoadFailEmpty') : t('common.app.views.secRules.customTab.rosterLoadFailNote') }}</span>
-                  <el-button link type="danger" :loading="loadingCustom" @click="retryCustomRules">{{ t('common.app.views.secRules.common.retryNow') }}</el-button>
+                  <el-button size="default" link type="danger" :loading="loadingCustom" @click="retryCustomRules">{{ t('common.app.views.secRules.common.retryNow') }}</el-button>
                 </div>
               </template>
             </el-alert>
             <div class="table-toolbar">
-              <el-button v-if="!isReadOnly" type="primary" :icon="Plus" @click="openRuleDialog()">{{ t('common.app.views.secRules.customTab.newRule') }}</el-button>
+              <el-button size="default" v-if="!isReadOnly" type="primary" :icon="Plus" @click="openRuleDialog()">{{ t('common.app.views.secRules.customTab.newRule') }}</el-button>
             </div>
-            <el-table :data="customRulesPaged" v-loading="loadingCustom" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="">
+            <el-table class="ds-table" :data="customRulesPaged" v-loading="loadingCustom" stripe>
             <template #empty>
-              <el-empty v-if="!customRulesError" :description="t('common.app.views.secRules.customTab.emptyCustomRules')" :image-size="60" />
+              <EmptyState v-if="!customRulesError" :description="t('common.app.views.secRules.customTab.emptyCustomRules')" :image-size="60" />
               <span v-else class="text-secondary">{{ t('common.app.views.secRules.common.loadFailed') }}</span>
             </template>
             <el-table-column prop="name" :label="t('common.app.views.secRules.customTab.colRuleName')" min-width="150">
@@ -128,7 +128,7 @@
             <el-table-column prop="description" :label="t('common.app.views.secRules.common.description')" min-width="200" show-overflow-tooltip />
             <!-- 条件关系（AND/OR）独立成窄列：与条件内容同列时标签挤占文本宽度，
                  长正则被压成折行/错位（2026-10-27 用户裁定）。 -->
-            <el-table-column :label="t('common.app.views.secRules.customTab.colConditionLogic')" width="140" align="center">
+            <el-table-column :label="t('common.app.views.secRules.customTab.colConditionLogic')" width="140">
               <template #default="{ row }">
                 <el-tag size="small" effect="light" :type="row.condition_logic === 'or' ? 'warning' : 'info'">{{ row.condition_logic === 'or' ? t('common.app.views.secRules.customTab.condOr') : t('common.app.views.secRules.customTab.condAnd') }}</el-tag>
               </template>
@@ -144,14 +144,14 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.customTab.colAction')" width="80" align="center">
+            <el-table-column :label="t('common.app.views.secRules.customTab.colAction')" width="80">
               <template #default="{ row }">
                 <!-- 三态映射与编辑器（拦截/仅记录/放行计分）语义对齐——
                      pass 会累加异常分参与 949 评分拦截，与 log（仅记录）不可混示 -->
                 <el-tag :type="customActionView(row.action).type" size="small" effect="light">{{ customActionView(row.action).label }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.common.status')" width="80" align="center">
+            <el-table-column :label="t('common.app.views.secRules.common.status')" width="80">
               <template #default="{ row }">
                 <el-tag :type="row.enabled ? 'success' : 'info'" size="small" effect="light">{{ row.enabled ? t('common.app.views.secRules.common.enabled') : t('common.app.views.secRules.common.disabled') }}</el-tag>
               </template>
@@ -160,7 +160,7 @@
                  仅启用策略的引用会阻止删除（删除确认与后端 409 同口径）。 -->
             <el-table-column :label="t('common.app.views.secRules.customTab.colPolicyRefs')" width="120">
               <template #default="{ row }">
-                <el-tooltip v-if="row.ref_policies.length > 0" placement="top" popper-class="ip-list-refs-popper" :popper-options="popperViewportSafe">
+                <el-tooltip :show-after="200" v-if="row.ref_policies.length > 0" placement="top" popper-class="ip-list-refs-popper" :popper-options="popperViewportSafe">
                   <template #content>
                     <div v-for="p in row.ref_policies" :key="p.id">{{ presetName(p) }}<template v-if="!p.enabled">{{ t('common.app.views.secRules.ipTab.refDisabledNote') }}</template></div>
                   </template>
@@ -184,8 +184,8 @@
               </template>
             </el-table-column>
           </el-table>
-          <div class="rules-pagination">
-            <el-pagination v-model:current-page="customPage" v-model:page-size="customPageSize" :total="customRules.length" layout="total, sizes, prev, pager, next" @size-change="customPage = 1" />
+          <div>
+            <TablePager v-model:current-page="customPage" v-model:page-size="customPageSize" :total="customRules.length" @size-change="customPage = 1" />
           </div>
         </el-tab-pane>
         <el-tab-pane :label="t('common.app.views.secRules.ipTab.tabIpLists')" name="ip-lists">
@@ -193,17 +193,17 @@
               <template #title>
                 <div class="polling-error-title">
                   <span>{{ t('common.app.views.secRules.ipTab.ipListsLoadFail') }}</span>
-                  <el-button link type="danger" :loading="loadingIpLists" @click="retryIpLists">{{ t('common.app.views.secRules.common.retryNow') }}</el-button>
+                  <el-button size="default" link type="danger" :loading="loadingIpLists" @click="retryIpLists">{{ t('common.app.views.secRules.common.retryNow') }}</el-button>
                 </div>
               </template>
             </el-alert>
           <div class="table-toolbar ip-list-toolbar">
             <el-input v-model="ipListSearch" :placeholder="t('common.app.views.secRules.ipTab.ipSearchPlaceholder')" clearable :prefix-icon="Search" class="search-input" />
-            <el-button v-if="!isReadOnly" type="primary" :icon="Plus" @click="openIpListDialog()">{{ t('common.app.views.secRules.ipTab.newList') }}</el-button>
+            <el-button size="default" v-if="!isReadOnly" type="primary" :icon="Plus" @click="openIpListDialog()">{{ t('common.app.views.secRules.ipTab.newList') }}</el-button>
           </div>
-          <el-table :data="ipListsPaged" v-loading="loadingIpLists" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="" :row-class-name="ipListRowClassName">
+          <el-table class="ds-table" :data="ipListsPaged" v-loading="loadingIpLists" stripe :row-class-name="ipListRowClassName">
             <template #empty>
-              <el-empty v-if="!ipListsError" :description="t('common.app.views.secRules.ipTab.emptyIpLists')" :image-size="60" />
+              <EmptyState v-if="!ipListsError" :description="t('common.app.views.secRules.ipTab.emptyIpLists')" :image-size="60" />
               <span v-else class="text-secondary">{{ t('common.app.views.secRules.common.loadFailed') }}</span>
             </template>
             <el-table-column prop="name" :label="t('common.app.views.secRules.common.name')" min-width="150">
@@ -222,14 +222,14 @@
             <el-table-column :label="t('common.app.views.secRules.common.entryCount')" width="100">
               <template #default="{ row }">
                 {{ row.entry_count }}
-                <el-tooltip v-if="row.preset_autoban" :content="t('common.app.views.secRules.ipTab.presetExpiryTip')" placement="top">
+                <el-tooltip :show-after="200" v-if="row.preset_autoban" :content="t('common.app.views.secRules.ipTab.presetExpiryTip')" placement="top">
                   <el-icon class="count-tip"><InfoFilled /></el-icon>
                 </el-tooltip>
               </template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.ipTab.colRef')" width="140">
               <template #default="{ row }">
-                <el-tooltip v-if="row.ref_policies.length > 0 || row.trusted_proxy_referenced" placement="top" popper-class="ip-list-refs-popper" :popper-options="popperViewportSafe">
+                <el-tooltip :show-after="200" v-if="row.ref_policies.length > 0 || row.trusted_proxy_referenced" placement="top" popper-class="ip-list-refs-popper" :popper-options="popperViewportSafe">
                   <template #content>
                     <div v-for="p in row.ref_policies" :key="p.id">{{ presetName(p) }}<template v-if="!p.enabled">{{ t('common.app.views.secRules.ipTab.refDisabledNote') }}</template></div>
                     <div v-if="row.trusted_proxy_referenced">{{ row.trusted_proxy_scope || t('common.app.views.secRules.ipTab.trustedProxyScope') }}</div>
@@ -254,8 +254,8 @@
               </template>
             </el-table-column>
           </el-table>
-          <div class="rules-pagination">
-            <el-pagination v-model:current-page="ipListPage" v-model:page-size="ipListPageSize" :total="ipListsFiltered.length" layout="total, sizes, prev, pager, next" @size-change="ipListPage = 1" />
+          <div>
+            <TablePager v-model:current-page="ipListPage" v-model:page-size="ipListPageSize" :total="ipListsFiltered.length" @size-change="ipListPage = 1" />
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -295,14 +295,14 @@
         <el-form-item :label="t('common.app.views.secRules.customTab.colConditions')">
           <div style="width: 100%">
             <div v-for="(cond, idx) in ruleForm.conditions" :key="idx" class="rule-condition-row">
-              <el-select v-model="cond.target" style="width: 120px" size="small" @change="onConditionTargetChange(cond)">
+              <el-select v-model="cond.target" style="width: 160px" size="small" @change="onConditionTargetChange(cond)">
                 <el-option :label="t('common.app.views.secRules.ruleDialog.targetUri')" value="uri" />
                 <el-option :label="t('common.app.views.secRules.ruleDialog.targetArgs')" value="args" />
                 <el-option :label="t('common.app.views.secRules.ruleDialog.targetHeaders')" value="headers" />
                 <el-option :label="t('common.app.views.secRules.ruleDialog.targetBody')" value="body" />
                 <el-option label="User-Agent" value="user_agent" />
               </el-select>
-              <el-select v-model="cond.operator" style="width: 110px" size="small">
+              <el-select v-model="cond.operator" style="width: 160px" size="small">
                 <el-option :label="t('common.app.views.secRules.ruleDialog.opContains')" value="contains" />
                 <el-option :label="t('common.app.views.secRules.ruleDialog.opRegex')" value="regex" />
                 <el-option :label="t('common.app.views.secRules.ruleDialog.opEquals')" value="equals" />
@@ -394,8 +394,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button :disabled="savingRule" @click="ruleDialogVisible = false">{{ t('common.app.views.secRules.common.cancel') }}</el-button>
-        <el-button type="primary" :disabled="isReadOnly || savingRule" :loading="savingRule" @click="saveCustomRule">{{ t('common.app.views.secRules.common.save') }}</el-button>
+        <el-button size="default" :disabled="savingRule" @click="ruleDialogVisible = false">{{ t('common.app.views.secRules.common.cancel') }}</el-button>
+        <el-button size="default" type="primary" :disabled="isReadOnly || savingRule" :loading="savingRule" @click="saveCustomRule">{{ t('common.app.views.secRules.common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -443,9 +443,9 @@
             </div>
             </div>
             <div class="dialog-panel dialog-panel--flush">
-              <el-table :data="ipListEntriesPaged" size="small" max-height="360" empty-text="">
-              <template #empty><el-empty :description="t('common.app.views.secRules.ipDialog.emptyEntriesAdd')" :image-size="50" /></template>
-              <el-table-column label="#" width="50" align="right">
+              <el-table class="ds-table" :data="ipListEntriesPaged" size="small" max-height="360">
+              <template #empty><EmptyState :description="t('common.app.views.secRules.ipDialog.emptyEntriesAdd')" :image-size="50" /></template>
+              <el-table-column header-align="left" class-name="is-num" label="#" width="50" align="right">
                 <template #default="{ $index }"><span class="ip-entry-index">{{ (ipListPagedIndexes[$index] ?? 0) + 1 }}</span></template>
               </el-table-column>
               <el-table-column label="IP / CIDR" min-width="230">
@@ -462,10 +462,10 @@
               </el-table-column>
               <!-- 自动封禁名单条目展示加入时间/剩余（到期时间由剩余列表达；删除条目即解封）-->
               <template v-if="editingIpListPreset">
-                <el-table-column :label="t('common.app.views.secRules.ipDialog.colJoinedAt')" width="170" align="center" class-name="ip-entry-created">
+                <el-table-column :label="t('common.app.views.secRules.ipDialog.colJoinedAt')" width="170" class-name="ip-entry-created">
                   <template #default="{ row }">{{ formatDate(row.created_at) || '—' }}</template>
                 </el-table-column>
-                <el-table-column :label="t('common.app.views.secRules.ipDialog.colRemaining')" width="90" align="center">
+                <el-table-column :label="t('common.app.views.secRules.ipDialog.colRemaining')" width="90">
                   <template #default="{ row }">
                     <el-tag v-if="!row.expires_at" size="small" effect="plain" type="info">{{ t('common.app.views.secRules.ipDialog.permanent') }}</el-tag>
                     <el-tag v-else-if="autobanEntryExpired(row.expires_at)" size="small" effect="plain" type="info">{{ t('common.app.views.secRules.ipDialog.expiredTag') }}</el-tag>
@@ -473,19 +473,18 @@
                   </template>
                 </el-table-column>
               </template>
-              <el-table-column v-if="!ipListDialogReadOnly" label="" width="60" align="center">
+              <el-table-column v-if="!ipListDialogReadOnly" label="" width="60">
                 <template #default="{ $index }">
                   <el-button link type="danger" size="small" :disabled="savingIpList" @click="removeIpListEntry(ipListPagedIndexes[$index] ?? -1)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
                 </template>
               </el-table-column>
               </el-table>
             </div>
-            <div v-if="ipListForm.entries.length > ipListEntryPageSize" class="entries-pagination">
-              <el-pagination
+            <div v-if="ipListForm.entries.length > ipListEntryPageSize">
+              <TablePager
                 v-model:current-page="ipListEntryPage"
                 :page-size="ipListEntryPageSize"
                 :total="ipListForm.entries.length"
-                layout="total, prev, pager, next"
                 size="small"
               />
             </div>
@@ -505,25 +504,25 @@
       </el-form>
       <template #footer>
         <template v-if="ipListDialogReadOnly">
-          <el-button :disabled="savingIpList" @click="ipListDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
+          <el-button size="default" :disabled="savingIpList" @click="ipListDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
         </template>
         <template v-else>
-          <el-button :disabled="savingIpList" @click="ipListDialogVisible = false">{{ t('common.app.views.secRules.common.cancel') }}</el-button>
-          <el-tooltip v-if="ipListDetailFailed" :content="t('common.app.views.secRules.ipDialog.saveDisabledTip')" placement="top">
+          <el-button size="default" :disabled="savingIpList" @click="ipListDialogVisible = false">{{ t('common.app.views.secRules.common.cancel') }}</el-button>
+          <el-tooltip :show-after="200" v-if="ipListDetailFailed" :content="t('common.app.views.secRules.ipDialog.saveDisabledTip')" placement="top">
             <span>
-              <el-button type="primary" disabled>{{ t('common.app.views.secRules.common.save') }}</el-button>
+              <el-button size="default" type="primary" disabled>{{ t('common.app.views.secRules.common.save') }}</el-button>
             </span>
           </el-tooltip>
 
-          <el-button v-else type="primary" :loading="savingIpList" :disabled="!canSaveIpList(loadingIpListDetail, ipListDetailFailed)" @click="saveIpList">{{ t('common.app.views.secRules.common.save') }}</el-button>
+          <el-button size="default" v-else type="primary" :loading="savingIpList" :disabled="!canSaveIpList(loadingIpListDetail, ipListDetailFailed)" @click="saveIpList">{{ t('common.app.views.secRules.common.save') }}</el-button>
         </template>
       </template>
     </el-dialog>
 
 <!-- 导入重复条目弹窗（点导入即判定，不写表不执行导入）：简易样式 -->
 <el-dialog v-model="importDuplicateVisible" :title="t('common.app.views.secRules.importDup.title')" width="min(960px, 94vw)" append-to-body :close-on-click-modal="false" class="dlg-form">
-  <el-table :data="importDuplicates" size="small" max-height="300">
-    <el-table-column :label="t('common.app.views.secRules.importDup.colLineNo')" width="70" align="center">
+  <el-table class="ds-table" :data="importDuplicates" size="small" max-height="240">
+    <el-table-column align="right" header-align="left" class-name="is-num" :label="t('common.app.views.secRules.importDup.colLineNo')" width="70">
       <template #default="{ row }">{{ row.lineNo }}</template>
     </el-table-column>
     <el-table-column :label="t('common.app.views.secRules.importDup.colAddress')" min-width="180">
@@ -535,7 +534,7 @@
   </el-table>
   <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.secRules.importDup.summary', { count: importDuplicates.length }) }}{{ pendingInvalidCount ? t('common.app.views.secRules.importDup.invalidSuffix', { count: pendingInvalidCount, lines: pendingInvalidLineNos }) : '' }}。</span></div>
   <template #footer>
-    <el-button type="primary" @click="importDuplicateVisible = false">{{ t('common.app.views.secRules.common.gotIt') }}</el-button>
+    <el-button size="default" type="primary" @click="importDuplicateVisible = false">{{ t('common.app.views.secRules.common.gotIt') }}</el-button>
   </template>
 </el-dialog>
 
@@ -562,14 +561,14 @@
       <div class="dialog-panel dialog-panel--flush">
         <div ref="updateLogRef" class="update-log-container">
           <pre v-if="updateLog" class="update-log-content">{{ updateLog }}</pre>
-          <el-empty v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
+          <EmptyState v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
         </div>
       </div>
       <template #footer>
         <div style="display: flex; align-items: center;">
           <LogStorageBar log-key="crs_update" style="margin-right: auto" />
-          <el-button @click="updateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
-        <el-button v-if="!crsUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingUpdate" @click="confirmUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
+          <el-button size="default" @click="updateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
+        <el-button size="default" v-if="!crsUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingUpdate" @click="confirmUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -587,7 +586,7 @@
 
       <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.dataSource')" />
       <div class="dialog-panel dialog-panel--flush library-sources-panel">
-        <el-table :data="ip2regionSourceRows" size="small" class="threat-source-table">
+        <el-table :data="ip2regionSourceRows" size="small" class="ds-table threat-source-table">
           <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="260">
             <template #default="{ row }">
               <div class="lib-name-text">
@@ -596,7 +595,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column :label="t('common.app.views.secRules.lib.colCountSize')" width="120" align="right">
+          <el-table-column header-align="left" class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" width="120" align="right">
             <template #default="{ row }">{{ row.size ? formatSize(row.size) : '—' }}</template>
           </el-table-column>
           <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">
@@ -608,7 +607,7 @@
               <el-tag v-else :type="ip2regionSourceTagType(row.status)" size="small" effect="light">{{ ip2regionSourceLabel(row.status) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90" align="center">
+          <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
             <template #default="{ row }">
               <el-switch v-if="row.kind === 'v4'" :model-value="row.enabled" :disabled="isReadOnly || isSlaveNode" @change="(v: string | number | boolean) => toggleLibAutoUpdate(ipLibraryLibRow, v === true)" />
               <el-switch v-else :model-value="row.enabled" :disabled="isReadOnly || isSlaveNode || savingIP2RegionV6" :loading="savingIP2RegionV6" @change="(v: string | number | boolean) => toggleIP2RegionV6(v === true)" />
@@ -632,14 +631,14 @@
       <div class="dialog-panel dialog-panel--flush">
         <div ref="ip2regionUpdateLogRef" class="update-log-container">
           <pre v-if="ip2regionUpdateLog" class="update-log-content">{{ ip2regionUpdateLog }}</pre>
-          <el-empty v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
+          <EmptyState v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
         </div>
       </div>
       <template #footer>
         <div style="display: flex; align-items: center;">
           <LogStorageBar log-key="ip2region_update" style="margin-right: auto" />
-          <el-button @click="ip2regionUpdateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
-        <el-button v-if="!ip2regionUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingIP2RegionUpdate" @click="confirmIP2RegionUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
+          <el-button size="default" @click="ip2regionUpdateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
+        <el-button size="default" v-if="!ip2regionUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingIP2RegionUpdate" @click="confirmIP2RegionUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -656,7 +655,7 @@
       </template>
       <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.threatSourceSection')" />
       <div class="dialog-panel dialog-panel--flush library-sources-panel">
-        <el-table :data="threatSources" size="small" class="threat-source-table">
+        <el-table :data="threatSources" size="small" class="ds-table threat-source-table">
         <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="260">
           <!-- 标题加粗 + 更新地址次行（与规则库表格「名称+描述」两行同构，
                2026-09-24 用户裁定替代独立更新地址列） -->
@@ -667,7 +666,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.common.entryCount')" width="100" align="right">
+        <el-table-column header-align="left" class-name="is-num" :label="t('common.app.views.secRules.common.entryCount')" width="100" align="right">
           <template #default="{ row }">{{ row.entry_count ? formatInt(row.entry_count) : '—' }}</template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">
@@ -679,7 +678,7 @@
             <el-tag v-else :type="libraryStatusTagType(row.update_status)" size="small" effect="light">{{ libraryStatusLabel(row.update_status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90" align="center">
+        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
           <template #default="{ row }">
             <el-switch v-model="row.update_enabled" :loading="sourceFlagPending('threat', row.id)" :disabled="isReadOnly || isSlaveNode || sourceFlagPending('threat', row.id)" @change="(v: string | number | boolean) => toggleThreatFlag(row as ThreatSource, v === true)" />
           </template>
@@ -699,14 +698,14 @@
       <div class="dialog-panel dialog-panel--flush">
         <div ref="threatUpdateLogRef" class="update-log-container update-log-container--compact">
           <pre v-if="threatUpdateLog" class="update-log-content">{{ threatUpdateLog }}</pre>
-          <el-empty v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
+          <EmptyState v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
         </div>
       </div>
       <template #footer>
         <div style="display: flex; align-items: center;">
           <LogStorageBar log-key="threat_update" style="margin-right: auto" />
-          <el-button @click="threatUpdateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
-          <el-button v-if="!threatUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingThreatUpdate" @click="confirmThreatUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
+          <el-button size="default" @click="threatUpdateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
+          <el-button size="default" v-if="!threatUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingThreatUpdate" @click="confirmThreatUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -723,7 +722,7 @@
       </template>
       <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.crawlerSourceSection')" />
       <div class="dialog-panel dialog-panel--flush library-sources-panel">
-        <el-table :data="crawlerSources" size="small" class="threat-source-table">
+        <el-table :data="crawlerSources" size="small" class="ds-table threat-source-table">
         <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="260">
           <template #default="{ row }">
             <div class="lib-name-text">
@@ -732,7 +731,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.common.entryCount')" width="100" align="right">
+        <el-table-column header-align="left" class-name="is-num" :label="t('common.app.views.secRules.common.entryCount')" width="100" align="right">
           <template #default="{ row }">{{ row.entry_count ? formatInt(row.entry_count) : '—' }}</template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">
@@ -744,7 +743,7 @@
             <el-tag v-else :type="libraryStatusTagType(row.update_status)" size="small" effect="light">{{ libraryStatusLabel(row.update_status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90" align="center">
+        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
           <template #default="{ row }">
             <el-switch v-model="row.update_enabled" :loading="sourceFlagPending('crawler', row.id)" :disabled="isReadOnly || isSlaveNode || sourceFlagPending('crawler', row.id)" @change="(v: string | number | boolean) => toggleCrawlerFlag(row as ThreatSource, v === true)" />
           </template>
@@ -764,14 +763,14 @@
       <div class="dialog-panel dialog-panel--flush">
         <div ref="crawlerUpdateLogRef" class="update-log-container update-log-container--compact">
           <pre v-if="crawlerUpdateLog" class="update-log-content">{{ crawlerUpdateLog }}</pre>
-          <el-empty v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
+          <EmptyState v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
         </div>
       </div>
       <template #footer>
         <div style="display: flex; align-items: center;">
           <LogStorageBar log-key="crawlerbot_update" style="margin-right: auto" />
-          <el-button @click="crawlerUpdateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
-          <el-button v-if="!crawlerUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingCrawlerUpdate" @click="confirmCrawlerUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
+          <el-button size="default" @click="crawlerUpdateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
+          <el-button size="default" v-if="!crawlerUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingCrawlerUpdate" @click="confirmCrawlerUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -780,6 +779,8 @@
 </template>
 
 <script setup lang="ts">
+import TablePager from '@/components/common/TablePager.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, onUnmounted, computed, watch, h } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import FormNote from '@/components/common/FormNote.vue'
@@ -2239,14 +2240,14 @@ onUnmounted(() => {
    本页不再保留本地覆盖。 */
 
 .rule-condition-row {
-  display: flex; gap: 10px; margin-bottom: 10px; align-items: flex-start; flex-wrap: wrap;
+  display: flex; gap: 12px; margin-bottom: 12px; align-items: flex-start; flex-wrap: wrap;
   padding: 12px; background: #f9fafb; border: 1px solid #e5e7eb;
   position: relative; transition: border-color 0.2s;
 }
 .rule-condition-row:hover { border-color: #d1d5db; }
 /* 删除按钮与左侧输入框垂直对齐：link 按钮默认 height:auto（约 22px）与 small
  * 输入框 24px 错位——显式 24px 高度+零垂直内边距，内容在框内居中。 */
-.rule-condition-row .el-button--danger { margin-left: auto; align-self: flex-start; height: 24px; padding: 0 2px; }
+.rule-condition-row .el-button--danger { margin-left: auto; align-self: flex-start; height: var(--btn-h-sm); padding: 0 2px; }
 
 /* 弹框头库专属色（DialogHeader tone-class 透传；:deep 穿透子组件——本页弹框未 append-to-body） */
 :deep(.dh-icon.lib-icon--crs) { background: #eff6ff; color: #3b82f6; }
@@ -2267,9 +2268,7 @@ onUnmounted(() => {
   display: inline-flex; align-items: center; width: 100%;
   background: none; border: 0; font: inherit; text-align: left;
 }
-.preset-header:focus-visible,
-.preset-tag:focus-visible,
-.regex-preset-link:focus-visible { outline: 2px solid #409eff; outline-offset: 2px; border-radius: 2px; }
+/* 焦点环走 main.css 全局单源（DS-ST-2）。 */
 .preset-toggle { font-size: 12px; color: #6b7280; }
 .preset-tags-block { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: #fff; border: 1px dashed #e5e7eb; margin-left: 0; }
 .preset-group { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
@@ -2298,15 +2297,14 @@ onUnmounted(() => {
 /* 内置名单弹框的预置名称/描述/分类：只读展示（按 name_key 渲染），与表单
    输入行同视觉基线 */
 .ip-list-preset-value { min-height: 32px; line-height: 32px; color: var(--el-text-color-regular); overflow-wrap: anywhere; }
-.ip-list-preset-value--desc { line-height: 1.6; padding: 5px 0; }
+.ip-list-preset-value--desc { line-height: 1.6; padding: 4px 0; }
 .entries-head-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
 .entries-head-bar :deep(.dsh-head) { margin: 0; flex: none; }
 .entries-head-bar :deep(.dsh-head h3) { white-space: nowrap; }
-.ip-query-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 0; margin-left: auto; min-width: 0; }
+.ip-query-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 0; margin-left: auto; min-width: 0; }
 .ip-query-bar .ip-query-input { width: 260px; flex: none; }
 .ip-query-bar .el-radio-group, .ip-query-bar .el-button { flex: none; }
 .ip-entry-index { color: #9ca3af; font-variant-numeric: tabular-nums; }
-.entries-pagination { display: flex; justify-content: flex-end; margin-top: 8px; }
 /* 名单条目非法红框由 main.css 全局 .el-input.is-error 规则承担 */
 /* .rules-pagination 已收敛 styles/main.css（四处逐字重复单源化） */
 .threat-source-url {
@@ -2325,13 +2323,13 @@ onUnmounted(() => {
 .library-sources-panel { margin-bottom: 12px; }
 .update-log-container { min-height: 320px; max-height: 480px; overflow: auto; background: #1e293b; padding: 12px; }
 
-.ip2region-sources { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.ip2region-sources { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
 .lib-summary-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .lib-health-tag { margin: 0; }
 .lib-summary-warn-text { color: #dc2626; font-weight: 600; font-size: 12px; margin-left: 4px; }
 
 .lib-summary { color: #909399; font-size: 12px; font-weight: 400; }
-.lib-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lib-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .lib-icon { flex-shrink: 0; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
 .lib-icon--crs { background: #eff6ff; color: #3b82f6; }
 .lib-icon--ip { background: #f0fdfa; color: #0d9488; }
@@ -2349,7 +2347,7 @@ onUnmounted(() => {
 <!-- el-tooltip popper 挂载到 body，scoped 样式无法命中，单独非 scoped 块 -->
 <style>
 /* .rules-pagination 已收敛 styles/main.css（四处逐字重复单源化） */
-.ip-list-refs-popper { line-height: 1.6; max-width: 280px; }
+.ip-list-refs-popper { line-height: 1.6; max-width: var(--tooltip-max-w); }
 /* 自动封禁名单「加入时间」单元格不换行：formatDate 输出 "YYYY-MM-DD HH:mm:ss"，
    列宽不足时 el-table 单元格会折成两行（2026-10-28 用户反馈）。单元格 td 由
    el-table 内部渲染、dialog class 又经 attrs 绑定，scoped 选择器命不中，故放
