@@ -341,7 +341,7 @@
                         <StatusTag v-for="t in g.values" :key="t.value" class="preset-tag" role="button" tabindex="0" @click="cond.pattern = t.value" @keydown.enter.prevent="activateOnce($event, () => { cond.pattern = t.value })" @keydown.space.prevent="activateOnce($event, () => { cond.pattern = t.value })" tone="info">{{ t.label }}</StatusTag>
                       </div>
                     </div>
-                    <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.secRules.ruleDialog.uaPresetNote') }}</span></div>
+                    <FormNote block scope="field">{{ t('common.app.views.secRules.ruleDialog.uaPresetNote') }}</FormNote>
                   </div>
                 </div>
                 <div v-if="cond.operator === 'regex'" class="preset-section">
@@ -519,8 +519,11 @@
       </template>
     </el-dialog>
 
-<!-- 导入重复条目弹窗（点导入即判定，不写表不执行导入）：简易样式 -->
-<el-dialog v-model="importDuplicateVisible" :title="t('common.app.views.secRules.importDup.title')" width="min(960px, 94vw)" append-to-body :close-on-click-modal="false" class="dlg-form">
+<!-- 导入重复条目弹窗（点导入即判定，不写表不执行导入）：标准弹框头 + 表格 + 说明条 -->
+<el-dialog v-model="importDuplicateVisible" width="min(960px, 94vw)" append-to-body :close-on-click-modal="false" class="dlg-form">
+  <template #header>
+    <DialogHeader :icon="List" :title="t('common.app.views.secRules.importDup.title')" tone="warning" />
+  </template>
   <el-table class="ds-table" :data="importDuplicates" size="small" max-height="240">
     <el-table-column class-name="is-num" :label="t('common.app.views.secRules.importDup.colLineNo')" width="70">
       <template #default="{ row }">{{ row.lineNo }}</template>
@@ -2252,6 +2255,7 @@ onUnmounted(() => {
 :deep(.dh-icon.lib-icon--threat) { background: var(--danger-bg); color: var(--danger); }
 :deep(.dh-icon.lib-icon--crawler) { background: var(--warning-bg); color: var(--el-color-warning-dark-2); }
 .add-condition-row { display: flex; align-items: center; gap: 8px; }
+.add-condition-row > .form-hint-inline { margin-left: 0; }
 .add-condition-btn { margin-top: 4px; }
 .pattern-col { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
 .pattern-input-row { display: flex; align-items: center; gap: 6px; }

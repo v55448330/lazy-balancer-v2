@@ -245,17 +245,18 @@ test('DS-TB-8：操作列全部包 .row-actions，且定义只在 main.css', () 
   assert.deepEqual(legacy, [], `.op-buttons 已收敛到 .row-actions：${legacy.join(', ')}`)
 })
 
-test('DS-TB-10：表格高度 ∈ {240,360,480,600} 或 TABLE_HEIGHT 常量（600=任务历史 ≥10 行）', () => {
+test('DS-TB-10：表格高度 ∈ {240,360,440,480,484,600} 或 TABLE_HEIGHT 常量（484=任务历史 10×44+表头）', () => {
   const bad: string[] = []
+  const ALLOWED = ['240', '360', '440', '480', '484', '600']
   for (const f of VUE) {
     for (const tag of openTagOf(code(f), 'el-table')) {
       for (const m of tag.matchAll(/\s:?(?:max-)?height\s*=\s*"([^"]*)"/g)) {
         const value = m[1]
-        if (/^\d+$/.test(value) && !['240', '360', '480', '600'].includes(value)) bad.push(`${f}: height="${value}"`)
+        if (/^\d+$/.test(value) && !ALLOWED.includes(value)) bad.push(`${f}: height="${value}"`)
         if (value === 'TABLE_HEIGHT' || /^\{\{/.test(value)) continue
         if (!/^\d+$/.test(value) && value !== 'TABLE_HEIGHT') bad.push(`${f}: height="${value}"`)
       }
     }
   }
-  assert.deepEqual(bad, [], `表格高度只允许 240/360/480/600 四档：\n${bad.join('\n')}`)
+  assert.deepEqual(bad, [], `表格高度只允许 240/440/480/484/600 档：\n${bad.join('\n')}`)
 })

@@ -1005,6 +1005,8 @@ defineExpose({ fetchChannels })
 .headers-form-item { align-items: flex-start; }
 .headers-form-item :deep(.el-form-item__label) { line-height: 24px; }
 .header-rows { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+/* 间距单源（§27.33）：容器 gap 已提供 8px，下置说明不再叠 margin-top。 */
+.header-rows > .form-hint-below { margin-top: 0; }
 .header-row { display: grid; grid-template-columns: 180px 1fr auto; gap: 8px; align-items: center; }
 .header-name { width: 100%; }
 .header-value { width: 100%; }

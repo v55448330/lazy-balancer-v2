@@ -162,13 +162,13 @@
    * 日期区间 300（不参与压缩）、下拉/文本 160（可压缩到 96）、URI/关键词 grow；
    * 1568 视口（含事件页 8 控件）必须一行放得下，<1280 才允许换行。 */
   --filter-w: 160px;          /* 时间/短单选（兼容档，筛选行外仍可用） */
-  --filter-select-w: 160px;
+  --filter-select-w: 140px;
   --filter-input-w: 160px;
   --filter-select-min: 96px;
   --filter-input-min: 96px;
   --filter-uri-min: 120px;
   --filter-date-w: 260px;
-  --filter-datetime-w: 300px;
+  --filter-datetime-w: 280px;
   /* 日志查看器：高度 55vh 三面（min/max 夹紧），字号单一 13（与正文档一致）。 */
   --log-h: 55vh;
   --log-h-min: 320px;
@@ -449,11 +449,11 @@ body {
 :is(.dlg-form, .page-form) :is(.step-content, .form-section) > .dsh-head:first-child,
 :is(.dlg-form, .page-form) :is(.step-content, .form-section) .el-form > .dsh-head:first-child { margin-top: 0; }
 
-/* 行内说明（默认形态）：控件右侧 8px、12px muted、最多 2 行折行，全文在 title。
- * 不折行成「控件下方说明行」——2 行仍与控件同行右置；再长就降级为分区级说明块。
+/* 行内说明（§27.32，2026-11-26 用户裁定）：**只允许单行**——放得下（不折行）就与控件
+ * 同行右置；放不下由 FormNote 实测改为下置整宽块（.form-hint-below）。位置判定在组件内，
+ * 这里只给几何：同行 8px、12px muted、不折行（万一测量竞态折行，视觉上也不截断）。
  * §27.28 DS-FM-1/2：控件、开关、复选/单选、行内说明一律中线对齐（原 baseline
- * 让 28px 控件偏上 2px、20px 开关偏上 6px，用户实测）。align-items 单源在此，
- * 行内说明空间不足时整条换到下一行并占满控件列（不再被压成窄柱）。 */
+ * 让 28px 控件偏上 2px、20px 开关偏上 6px，用户实测）。align-items 单源在此。 */
 /* 中线对齐的几何前提（2026-11-26 三次修订）：标签与首个控件必须共享同一条「控件行
  * 高带」。旧实现给标签写死 height:28，而行内控件实为 EP 默认 32、开关 20、compact
  * select 28 —— 同一行出现 28/32 两种标签带，开关偏上 4px、32px 控件偏下 2px（用户
@@ -487,12 +487,42 @@ body {
 .el-form-item__content:has(> .el-textarea),
 .el-form-item__content:has(> .code-editor),
 .el-form-item__content:has(> .el-table) { align-items: flex-start; }
+
+/* ── 表单形态唯一口径（DESIGN_SPEC §27.32，2026-11-26 用户裁定）────────────────
+ *   弹框内表单（.dlg-form）  ：label 在上（13/500 muted、与控件 gap 6），主单列；
+ *                             成对短字段可两列（列宽等分，见消费方栅格）。
+ *   页面卡片表单（.page-form）：label 在左（112/144 右对齐），说明规则相同。
+ * 同一区域不得混用两种形态（守卫 tests/dsFormShape.spec.ts）。
+ * EP 的 .el-form--label-top 自带 display:flex（表单变成横向 flex 容器、表单项并排），
+ * 这里改回 block —— 主单列是本口径的第一条。 */
+.el-form--label-top { display: block; }
+:is(.dlg-form, .page-form) .el-form-item--label-top > .el-form-item__label,
+.el-form-item--label-top > .el-form-item__label {
+  display: block;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  margin-bottom: 6px;
+  padding-right: 0;
+  text-align: left;
+  justify-content: flex-start;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+/* 上置标签不再有左标签列：内容列左缘 = 正文/控件列左缘（控件不右移）。 */
+.el-form-item--label-top > .el-form-item__content { margin-left: 0; align-items: center; min-height: 0; }
+/* 上置标签的表单项不需要 32px 行高带（那是左标签的中线对齐载体）：去掉零宽伪元素，
+   标签与控件之间就是 6px（否则开关类控件先被带居中、再叠 6px → 实测 12）。 */
+.el-form-item--label-top > .el-form-item__content::before { display: none; }
+/* 上置标签的必填星号在标签文字前（EP 默认在冒号前），与文字同色阶。 */
+.el-form-item--label-top.is-required > .el-form-item__label::before { color: var(--danger); }
 .form-hint-inline {
-  /* basis 0：说明与控件同排优先（在剩余宽度里折行 ≤2 行），不再因为自然宽
-     超过剩余宽就整条换到下一行——那正是「说明全部下置」的根因。 */
+  /* basis 0：说明占控件右侧剩余宽度（FormNote 已保证「放得下才行内」= 单行），
+     不再因为自然宽超过剩余宽就整条换行——那种情况现在由组件下置为整宽块。 */
   flex: 1 1 0;
-  /* 最少 3 个字符宽：同排控件多时不被挤成一条竖排（1 字/行的观感事故）。
-     需要更长的说明请降级为分区级说明块，而不是让行内说明硬挤。 */
+  /* 最少 3 个字符宽：同行控件多时不被挤成一条竖排（1 字/行的观感事故）。 */
   min-width: 3em;
   margin-left: var(--form-note-gap);
   font-size: 12px;
@@ -513,11 +543,17 @@ body {
  * 由上面的全局规则保证——2026-11-26 三次修订删除了旧的「标签 height:28 + 整行
  * flex-start」，那正是开关偏上 4px、说明行标签错位的根因。 */
 :is(.dlg-form, .page-form) .el-form-item__content:has(> .form-note-block) { flex-wrap: wrap; }
+/* 带下置说明的字段行（§27.33 DS-DESC-1）：内容区是多行 flex，不能整体垂直居中——
+ * 否则首行控件被说明高度顶下去（实测开关中线偏 10px）。标签与首行控件同带：
+ * 标签 32 高带自身居中、内容区从顶部起排。 */
+:is(.dlg-form, .page-form) .el-form-item:has(> .el-form-item__content > .form-hint-below) { align-items: flex-start; }
+:is(.dlg-form, .page-form) .el-form-item:has(> .el-form-item__content > .form-hint-below) > .el-form-item__label { align-self: flex-start; }
+:is(.dlg-form, .page-form) .el-form-item:has(> .el-form-item__content > .form-hint-below) > .el-form-item__content { align-content: flex-start; }
 
-/* 说明块两档作用域（2026-11-26 用户裁定，DESIGN_SPEC §26-5 三次修订）：
+/* 说明块两档作用域（DESIGN_SPEC §27.32，2026-11-26 用户裁定）：
  *   分区级（默认，scope=section）：描述整个分区/分组 → 整宽块，左缘 = 分区标题左缘
- *     （正文内边距 24），宽度 = 内容区全宽（不是控件列宽）；文字最大行宽 70ch，
- *     盒宽不缩短（长句自然换行）。放在分区标题下、字段组前/后。
+ *     （正文内边距 24），宽度 = 内容区全宽；**用满剩余宽**（70ch 可读宽上限已废止——
+ *     用户实测「说明提前折行/像被截断」）。放在分区标题下、字段组前/后。
  *   字段级（scope=field）：只解释某个字段 → 位于 el-form-item 内容列内（左缘 =
  *     控件列左缘），宽度 = 该字段控件列宽；或直接行内。
  * 旧实现把弹框正文里的说明块统一按标签宽左缩进——既右移又使 width:100% 超出
@@ -525,7 +561,8 @@ body {
 .form-note-block {
   display: flex;
   flex-direction: column;
-  gap: var(--form-note-gap);
+  /* 块内多句紧排：4px（与下置形态同口径，§27.32）。 */
+  gap: 4px;
   /* 全宽独占一行：EP 表单内容区是 flex-wrap 容器，只写 width:100% 会被 flex-shrink
    * 压缩到「控件右侧剩余宽度」（英文长说明被挤成 5–7 行的窄柱）。basis 100% 强制换行。 */
   flex: 0 0 100%;
@@ -534,27 +571,23 @@ body {
   /* 分隔线只属于「功能区域之间」（§27.29.6）：配置项与其说明之间不得出现横线，
    * 字段之间靠行距 12 区分。旧实现给每个说明块画 border-top dashed，基础设置/
    * ACME 卡因此变成「每项一条虚线」，用户实测指为把配置项和它的描述割开。 */
-  margin: var(--form-note-gap) 0 0;
+  margin: 4px 0 0;
   padding-top: 0;
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 1.35;
   color: var(--text-muted, #6b7280);
 }
 /* 分区级说明块：整宽、左缘与分区标题同缘（正文 24 内边距，无额外缩进）。 */
 .form-note-block.is-section { margin-left: 0; margin-right: 0; }
 /* 字段级说明块：位于控件列内，宽度由控件列决定；不额外撑满正文。 */
 .form-note-block.is-field { margin-left: 0; margin-right: 0; }
-/* 可读行宽：文字最多 70ch，盒宽保持全宽（用户裁定：不缩短盒宽，文字自然换行）。 */
-.form-note-block > :is(p, li, span:not(.el-link)) { max-width: 70ch; }
-/* 宽版说明块（多句口径/枚举请求头）：用满剩余宽，不按 70ch 提前折行
- * （2026-11-26 用户裁定：CC 异常阈值/拦截响应说明宽度用满（min 240））。 */
-.form-note-block.is-wide > :is(p, li, span:not(.el-link)) { max-width: none; }
 .form-note-block > * { margin: 0; }
 .form-note-block .el-link { font-size: inherit; vertical-align: baseline; }
 
 /* 下置形态（满宽控件旁）：紧贴控件下方 4px、左缘 = 控件左缘、12/1.35。
  * 与行内形态同源（FormNote layout prop / FormRow 按 width 档自动选用）。 */
 .form-hint-below {
+  display: block;
   flex: 0 0 100%;
   margin: 4px 0 0;
   font-size: 12px;
@@ -564,6 +597,9 @@ body {
 }
 .form-hint-below.is-warning { color: var(--warning); }
 .form-hint-below.is-error { color: var(--danger); }
+/* 下置说明的直接父容器必须可换行：basis:100% 在 nowrap 的 flex 行里会被挤在控件
+   右侧（实测主动检查行：间距 -16px、左缘右移 48px）。非 flex 元素上该属性无效。 */
+:has(> .form-hint-below) { flex-wrap: wrap; }
 
 /* 满宽控件（width:100%）旁的说明一律「下置」：紧贴控件下方 4px、左缘与控件左缘
  * 对齐、12/1.35（2026-11-26 用户裁定：按控件宽度档决定位置，同档同位置）。
@@ -907,7 +943,7 @@ body .el-radio-button .el-radio-button__inner {
 
 /* 信息说明横幅统一模式（2026-09-25 用户裁定）：全站信息说明框同形——虚线边框
    浅灰底、12px 600 主文字、无图标；语义同 SecurityPolicies .stage-projection-bar */
-.info-note-bar { margin: 8px 0 12px; padding: 8px 12px; background: var(--surface-note); border: 1px dashed var(--border); font-size: 12px; line-height: 1.55; }
+.info-note-bar { box-sizing: border-box; margin: 8px 0 12px; padding: 8px 12px; background: var(--surface-note); border: 1px dashed var(--border); font-size: 12px; line-height: 1.55; }
 .info-note-bar:has(.info-note-dismiss) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .info-note-bar .info-note-dismiss { flex: none; border: 1px solid var(--border-strong); background: var(--surface-card); color: var(--primary); font-size: 12px; cursor: pointer; padding: 2px 12px; }
 .info-note-bar .info-note-dismiss:hover { border-color: var(--primary); background: var(--primary-bg); }
@@ -1289,9 +1325,10 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 /* 只有 <1280 允许换行（用户裁定阈值）；动作组在末行右吸附。 */
 @media (max-width: 1439px) {
   .filter-bar { flex-wrap: wrap; }
-  /* 窄屏把文本槽基准调到 200：首行放不下 IP/关键词之一，换行后末行至少 2 个
-     筛选控件（DS-FT-12 末行孤儿判据；2026-11-26 收口）。 */
-  .filter-bar > .filter-input { flex: 0 0 200px; width: 200px; }
+  /* 窄屏把文本槽基准调到 250：首行放不下 IP/关键词之一，换行后末行至少 2 个
+     筛选控件（DS-FT-12 末行孤儿判据；2026-11-26 收口）。200 时 1280 下第三个
+     输入会挤进首行、末行只剩 1 个输入（审计日志实测孤儿）。 */
+  .filter-bar > .filter-input { flex: 0 0 250px; width: 250px; }
 }
 /* 筛选说明行（日志检索口径等）：在筛选行之外、与内容左缘对齐（不占筛选行预算）。 */
 .filter-hint-bar { margin: 0 0 12px; font-size: 12px; line-height: 1.35; color: var(--text-muted); }

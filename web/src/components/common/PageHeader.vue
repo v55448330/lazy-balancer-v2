@@ -68,10 +68,9 @@ defineProps<{
   color: var(--text-secondary);
 }
 
-/* 有图标时描述与标题左缘对齐（图标 20 + gap 8） */
-.ds-page-head.has-icon .ds-page-desc {
-  margin-left: 24px;
-}
+/* 副标题左缘 = 标题文字左缘（同一 .ds-page-copy 内，天然同缘）。
+   旧实现给带图标的页面再加 margin-left:24 —— 在「图标 20 + gap 8」之外又推一次，
+   实测副标题比标题右移 24px（用户看到的「多一个左缩进」）。§27.32 DS-P-9：不得叠缩进。 */
 
 .ds-page-actions {
   display: flex;
@@ -89,10 +88,6 @@ defineProps<{
 
   .ds-page-actions {
     justify-content: flex-start;
-  }
-
-  .ds-page-head.has-icon .ds-page-desc {
-    margin-left: 0;
   }
 }
 </style>

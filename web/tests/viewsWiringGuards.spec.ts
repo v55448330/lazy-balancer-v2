@@ -380,11 +380,14 @@ test('任务监控三份轮询请求缺 data 一律抛 TypeError（进入契约�
 
 test('任务详情弹框适配窄屏：优先实时行，退役行保留打开时快照', () => {
   const page = code('src/views/settings/TaskMonitor.vue')
-  // 2026-11-26 用户裁定：宽度按内容收缩（fit-content + max-width 94vw），高 80vh，
-  // 运行历史内部滚动且 ≥10 行可见。
+  // 2026-11-26 第四轮用户裁定：宽度按内容收缩（fit-content + max-width 900）、高 80vh，
+  // 运行历史视口 10 行 ×44、行高 44。class 落在 .el-dialog 本体上，必须 :global 命中
+  // （旧 `.tm-detail-dialog .el-dialog` 选择器从未匹配，实测 1185×287）。
   assert.match(page, /<el-dialog v-model="detailVisible" width="fit-content" class="dlg-form tm-detail-dialog"/)
-  assert.match(page, /\.tm-detail-dialog \.el-dialog \{[^}]*height: 80vh/)
-  assert.match(page, /max-height="600"/, '历史表视口须容纳 ≥10 行（600px）')
+  assert.match(page, /:global\(\.tm-detail-dialog\) \{[^}]*max-width: min\(94vw, 900px\)/, '详情弹框 max-width 900（:global 命中本体）')
+  assert.match(page, /:global\(\.tm-detail-dialog\) \{[^}]*height: 80vh/, '详情弹框高 80vh')
+  assert.match(page, /max-height="484"/, '历史表视口须容纳 10 行 ×44 + 表头（484）')
+  assert.match(page, /\.tm-history-table \{[^}]*--row-h: 44px/, '历史行高 44')
   const block = section(page, 'const detailTask = computed<TaskInfo | null>', 'const history = ref')
   const live = block.indexOf('tasks.value.find(t => t.id === id)')
   const fallback = block.indexOf('?? detailSeed.value')

@@ -1,5 +1,5 @@
 <template>
-  <div v-if="block" class="form-note-block" :class="[scopeClass, { 'is-wide': wide }]">
+  <div v-if="block" class="form-note-block" :class="scopeClass">
     <p v-if="text" class="form-note-text">{{ text }}</p>
     <slot />
   </div>
@@ -7,15 +7,16 @@
     v-else
     ref="noteEl"
     :class="[below ? 'form-hint-below' : 'form-hint-inline', toneClass]"
-    :title="text"
   >{{ text }}</span>
 </template>
 
 <script setup lang="ts">
-// 说明文字单源（DESIGN_SPEC §26-5 / §27.29.8，2026-11-26 用户裁定）。
-// 行内优先：默认与控件同行右侧；只有 (a) 控件满宽 或 (b) 行内剩余空间不足
-// （整条被挤到下一行 / 折行 >2 行）才下置。判定用实际测量（rect + 行高），
-// 不用固定阈值猜列宽。block 形态保持两档作用域（section / field）。
+// 说明文字单源（DESIGN_SPEC §27.32，2026-11-26 用户裁定）。
+// 位置口径（唯一判据，实测）：**行内只允许单行**——放得下（不折行、不截断）就与控件同行
+// 右置；放不下就整条下置为整宽块（控件下方 4px、12/1.35），不做行内折行、不做省略号截断。
+// 旧「行内优先、可折 2 行」口径已废止（用户实测：多行行内说明挤在控件右侧既难读又被
+// 误认为截断）。判定用真实测量（rect + 克隆探针量折行数），不写死列宽阈值。
+// block 形态保持两档作用域（section / field），是「多句/整段」说明块的唯一写法。
 import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
 
 const props = withDefaults(
@@ -24,12 +25,10 @@ const props = withDefaults(
     tone?: 'warning' | 'error'
     block?: boolean
     scope?: 'section' | 'field'
-    /** auto=测量决定；inline/below=调用方强制（FormRow 满宽档显式 below）。 */
+    /** auto=测量决定；inline/below=调用方强制（仅在语义上确定单行/必须下置时使用）。 */
     hintLayout?: 'auto' | 'inline' | 'below'
-    /** 说明块用满剩余宽（取消 70ch 可读行宽上限；多句长口径按容器自然折行）。 */
-    wide?: boolean
   }>(),
-  { text: '', tone: undefined, block: false, scope: 'section', hintLayout: 'auto', wide: false },
+  { text: '', tone: undefined, block: false, scope: 'section', hintLayout: 'auto' },
 )
 
 const scopeClass = computed(() => `is-${props.scope}`)
@@ -37,6 +36,10 @@ const toneClass = computed(() => (props.tone ? `is-${props.tone}` : undefined))
 const noteEl = ref<HTMLElement | null>(null)
 const below = ref(false)
 let scheduled = false
+let settleTimer: ReturnType<typeof setTimeout> | null = null
+// 下置时的可用宽度：只有容器明显变宽（+8px）才重新评估「能否回到行内」。
+// 否则 below → 探针可单行 → inline → 实际又折 2 行 → below 会形成递归更新风暴。
+let belowAtWidth = 0
 
 const measure = (): void => {
   if (props.block) return
@@ -46,6 +49,10 @@ const measure = (): void => {
   const content = el?.parentElement
   if (!el || !content) return
   const contentRect = content.getBoundingClientRect()
+  // 已在行内且实际折行时，下面用探针判定；已在行下且宽度未变则保持（防抖动）。
+  // 块级容器（非 flex）：行内形态没有「控件右侧剩余宽度」可言，直接下置整宽。
+  const contentDisplay = getComputedStyle(content).display
+  if (contentDisplay !== 'flex' && contentDisplay !== 'inline-flex') { below.value = true; return }
   // 控件 = 说明之前最近的可见非说明兄弟。
   let control: HTMLElement | null = el.previousElementSibling as HTMLElement | null
   // 跳过说明兄弟与「接管」注释（TakeoverBadge 是控件右侧注释，不是控件本体）。
@@ -57,7 +64,17 @@ const measure = (): void => {
   const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || 16
   // 用克隆按「行内可用宽度」量折行数：直接量当前元素会被已下置的整宽状态污染，
   // 造成 once-below-always-below 的翻转回滞。
-  const available = controlRect ? contentRect.right - controlRect.right - 8 : contentRect.width
+  // 行内可用宽度还要扣掉说明之后的兄弟（如「范围说明」el-link）：它们与说明同排，
+  // 只按控件右缘算会把整句宽度估大，导致「行内本会折行却判成单行」。
+  let trailing = 0
+  for (let sib = el.nextElementSibling; sib; sib = sib.nextElementSibling) {
+    const sr = sib.getBoundingClientRect()
+    // 只扣「同一行」的兄弟：块级说明/下置说明会独占行，不占行内宽度。
+    const ss = getComputedStyle(sib)
+    const ownLine = /form-note-block|form-hint-below/.test(String(sib.className)) || ss.flexBasis === '100%' || ss.display === 'block'
+    if (sr.width > 0 && !ownLine) trailing += sr.width + 8
+  }
+  const available = controlRect ? contentRect.right - controlRect.right - 8 - trailing : contentRect.width
   let lines = 1
   if (controlRect && available > 0) {
     const probe = el.cloneNode(true) as HTMLElement
@@ -68,7 +85,17 @@ const measure = (): void => {
     lines = Math.max(1, Math.round(probe.getBoundingClientRect().height / lineHeight))
     probe.remove()
   }
-  below.value = fullWidth || available < 24 || lines > 2
+  if (below.value && available <= belowAtWidth + 8) return
+  // §27.32：行内只允许单行；满宽控件、剩余宽度不足、或会折到第 2 行 → 下置整宽块。
+  let next = fullWidth || available < 24 || lines > 1
+  // 兜底校验：探针宽度与实际可用宽度可能有 1-2px 竞态（滚动条/字体加载/边框），
+  // 已经渲染成行内但实际折了 2 行时直接改为下置——「行内多行」是硬违例（D-1/NOTE）。
+  if (!next && el.classList.contains('form-hint-inline')) {
+    const rendered = el.getBoundingClientRect().height
+    if (rendered > lineHeight * 1.4) next = true
+  }
+  if (next && !below.value) belowAtWidth = available
+  below.value = next
 }
 
 const schedule = (): void => {
@@ -76,7 +103,9 @@ const schedule = (): void => {
   scheduled = true
   void nextTick(() => {
     scheduled = false
-    requestAnimationFrame(measure)
+    // 直接在 nextTick 里量（不 defer 到 rAF）：后台标签页/无头驱动的 rAF 会被节流或
+    // 不触发，说明会停留在首帧的临时宽度判定上（实测：设置页行内说明折 2 行不下置）。
+    measure()
   })
 }
 
@@ -86,8 +115,14 @@ onMounted(() => {
   if (typeof ResizeObserver !== 'undefined' && noteEl.value?.parentElement) {
     ro = new ResizeObserver(schedule)
     ro.observe(noteEl.value.parentElement)
+    // 说明自身的宽度变化也要复查：控件/栅格在异步数据到达后变宽，父盒尺寸可能没变，
+    // 只观察父盒会漏掉「先单行后折两行」的布局（设置页 2 行行内说明的成因）。
+    if (noteEl.value) ro.observe(noteEl.value)
   }
+  // 字体/栅格在首帧之后才稳定：延迟一次复查，避免首帧按临时宽度判定为「行内单行」。
+  settleTimer = setTimeout(schedule, 350)
+  document.fonts?.ready.then(() => schedule()).catch(() => {})
 })
 onUpdated(schedule)
-onBeforeUnmount(() => { ro?.disconnect(); ro = null })
+onBeforeUnmount(() => { ro?.disconnect(); ro = null; if (settleTimer) clearTimeout(settleTimer) })
 </script>

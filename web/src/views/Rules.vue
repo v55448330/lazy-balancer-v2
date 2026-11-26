@@ -4816,8 +4816,10 @@ onUnmounted(() => {
 
 .strategy-card {
   min-width: 0;
-  height: 64px;
-  padding: 0 12px;
+  /* 高度按内容自适应（§27.33 禁截断）：固定 64px + 说明 nowrap/ellipsis 会把英文说明
+     截成省略号。栅格默认 stretch，同排卡片仍然等高。 */
+  min-height: 64px;
+  padding: var(--form-note-gap) 12px;
   border: 1px solid var(--el-border-color);
   background: var(--el-fill-color-blank);
   cursor: pointer;
@@ -4879,9 +4881,9 @@ onUnmounted(() => {
   font-size: 12px;
   color: var(--text-muted);
   line-height: 16px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* 说明允许折行、不截断（D-4）；最长 EN 说明 2 行。 */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .strategy-card:hover {
@@ -4921,8 +4923,11 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
 }
-/* 该行已由 flex gap 提供 8px：接管注释不再叠 margin（否则控件与注释相距 16px）。 */
+/* 该行已由 flex gap 提供 8px：接管注释与行内说明都不再叠 margin（否则相距 16px）。 */
 .active-check-control > :deep(.takeover-badge) { margin-left: 0; }
+.active-check-control > .form-hint-inline { margin-left: 0; }
+/* 该行 gap 8 已提供下置说明与控件的间距：不再叠 margin-top（否则本轮 12px 判违例）。 */
+.active-check-control > .form-hint-below { margin-top: 0; }
 
 .wizard-footer {
   display: flex;

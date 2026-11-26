@@ -118,6 +118,10 @@ withDefaults(defineProps<{
   min-width: 0;
 }
 .stat-card.is-split .sc-label { margin-top: 0; white-space: nowrap; }
+/* 数值行与进度条之间 8（DESIGN_SPEC §27.32 第三条，2026-11-26 用户裁定：
+   实测 0 间距「文字与进度条贴在一起」）。进度条与下一项之间的间隔由消费方栅格
+   （.resource-grid gap 24）承担，组件不再叠加外边距。 */
+.stat-card.is-split :deep(.el-progress) { margin-top: 8px; }
 .stat-card.is-centered .sc-value { font-size: 20px; }
 .sc-hint { font-size: 12px; line-height: 1.35; color: var(--text-muted); margin-top: 2px; }
 </style>

@@ -53,11 +53,11 @@ test('DS-FT-1 / DS-LG-1/2：工具栏与日志容器样式只在 main.css 声明
     assert.match(css, new RegExp(`^\\s*\\.${cls}\\s*\\{`, 'm'), `main.css 缺 .${cls} 契约`)
   }
   // 主源值（DS-FT/DS-LG 表格）
-  // DS-FT-12（2026-11-26）：日期区间 300、下拉/文本 160（可压缩 96）——单行预算。
+  // DS-FT-12（2026-11-26 收口）：日期区间 280、下拉 140、文本 160（可压缩 96）——单行预算。
   assert.match(css, /^\s*--filter-w:\s*160px;/m)
   assert.match(css, /^\s*--filter-date-w:\s*260px;/m)
-  assert.match(css, /^\s*--filter-datetime-w:\s*300px;/m)
-  assert.match(css, /^\s*--filter-select-w:\s*160px;/m)
+  assert.match(css, /^\s*--filter-datetime-w:\s*280px;/m)
+  assert.match(css, /^\s*--filter-select-w:\s*140px;/m)
   assert.match(css, /^\s*--filter-input-w:\s*160px;/m)
   assert.match(css, /^\s*--log-h:\s*55vh;/m)
   assert.match(css, /^\s*--log-h-min:\s*320px;/m)
@@ -104,12 +104,12 @@ test('DS-FT-2/3/9/10：筛选控件走语义槽令牌，日期区间走精度令
   // URI 只在事件页存在：它是行尾的满宽槽，吸收整行剩余宽度（不得回退成 160 定宽）。
   assert.match(filterRegion(events), /class="[^"]*\bfilter-uri\b/, 'SecurityEvents: URI 必须用 .filter-uri 槽（吸收整行剩余宽度）')
 
-  // 槽位宽（DS-FT-12，2026-11-26）：下拉/输入 160（可压缩 96）、日期区间 300。
+  // 槽位宽（DS-FT-12，2026-11-26 收口）：下拉 140 / 文本 160（可压缩 96）、日期区间 280。
   const css = code('src/styles/main.css')
-  assert.match(css, /^\s*--filter-select-w:\s*160px;/m)
+  assert.match(css, /^\s*--filter-select-w:\s*140px;/m)
   assert.match(css, /^\s*--filter-input-w:\s*160px;/m)
   assert.match(css, /^\s*--filter-date-w:\s*260px;/m)
-  assert.match(css, /^\s*--filter-datetime-w:\s*300px;/m)
+  assert.match(css, /^\s*--filter-datetime-w:\s*280px;/m)
   for (const [slot, token, min] of [['filter-select', '--filter-select-w', '--filter-select-min'], ['filter-input', '--filter-input-w', '--filter-input-min']] as const) {
     const rule = new RegExp(`\\.filter-bar > \\.${slot}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
     assert.match(rule, new RegExp(`flex:\\s*0 1 var\\(${token}\\)`), `.${slot} 必须基准定宽、可压缩（flex:0 1）`)

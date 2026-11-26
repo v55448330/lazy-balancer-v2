@@ -1,5 +1,7 @@
 <template>
-  <div class="page">
+  <!-- 设置分页的 .page 根由 Settings.vue 提供（§27.28 DS-P-8 单根）：本页不得再包一层
+       ——双层 .page 会叠两份 padding/max-width，页头与其它一级页间距不一致。 -->
+  <div class="page-stack">
     <!-- 轮询失败横幅（照 CertJobs 形态；行内件样式复用 main.css
          .polling-error-*/.error-banner，家族收敛第 4 点） -->
     <el-alert v-if="pollingError.errorMessage.value" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
@@ -312,21 +314,23 @@
         <section v-if="history.length" class="tm-history-section">
           <DialogSectionHeader :title="historyTitle" />
           <div class="dialog-panel dialog-panel--flush">
-            <el-table :data="history" size="small" max-height="600" class="ds-table tm-nowrap-table tm-history-table">
-              <el-table-column prop="started_at" :label="t('app.settings.taskMonitor.col.start')" class-name="is-time" min-width="176">
+            <!-- 运行历史：列宽按内容（开始 176 定长时间戳、其余按文本自然宽），
+                 视口 484 = 10 行 ×44 + 表头 44（DS-DG-9），更多行走表内滚动。 -->
+            <el-table :data="history" size="small" max-height="484" class="ds-table tm-nowrap-table tm-history-table">
+              <el-table-column prop="started_at" :label="t('app.settings.taskMonitor.col.start')" class-name="is-time" width="176">
                 <template #default="{ row }">{{ fmtTime(row.started_at) }}</template>
               </el-table-column>
-              <el-table-column prop="duration_ms" :label="t('app.settings.taskMonitor.col.duration')" width="78">
+              <el-table-column prop="duration_ms" :label="t('app.settings.taskMonitor.col.duration')" width="88">
                 <template #default="{ row }">{{ fmtDuration(row.duration_ms) }}</template>
               </el-table-column>
-              <el-table-column prop="trigger" :label="t('app.settings.taskMonitor.col.trigger')" width="72">
+              <el-table-column prop="trigger" :label="t('app.settings.taskMonitor.col.trigger')" width="88">
                 <template #default="{ row }">{{ triggerLabel(row.trigger) }}</template>
               </el-table-column>
               <el-table-column :label="t('app.settings.taskMonitor.col.operator')" width="120" show-overflow-tooltip>
                 <!-- operator 为空=自动/排程/启动等系统触发（后端 auto/startup/legacy 恒空） -->
                 <template #default="{ row }">{{ row.operator || t('app.settings.taskMonitor.detail.systemOperator') }}</template>
               </el-table-column>
-              <el-table-column prop="status" :label="t('app.settings.taskMonitor.col.result')" width="88">
+              <el-table-column prop="status" :label="t('app.settings.taskMonitor.col.result')" width="96">
                 <template #default="{ row }">
                   <StatusTag :tone="taskResultTone(row.status)">{{ statusResultLabel(row.status) }}</StatusTag>
                 </template>
@@ -1194,12 +1198,23 @@ const fmtDuration = (ms?: number) => {
 .tm-tip-desc { font-size: 12px; line-height: 1.6; }
 .tm-tip-sep { height: 6px; }
 
-/* 详情弹框：宽度随内容收缩、高 80vh（正文自滚，历史区 ≥10 行）。 */
-.tm-detail-dialog .el-dialog { width: fit-content !important; max-width: min(94vw, 960px); display: flex; flex-direction: column; height: 80vh; }
-.tm-detail-dialog .el-dialog__body { flex: 1 1 auto; min-height: 0; max-height: none; }
-.tm-detail-dialog .tm-detail { min-height: 0; }
-/* 运行历史表：内部滚动，视口高度 ≥10 行（单行 52px + 表头 44）。 */
-.tm-history-table { flex: 0 0 auto; }
+/* 详情弹框（DESIGN_SPEC §27.32 / DS-DG-9，2026-11-26 第四轮用户裁定）：
+ * 宽=按内容收缩（fit-content，上限 900）、高 80vh（正文自滚）、运行历史视口 ≥10 行。
+ * class 落在 .el-dialog 本体上（不是它的祖先、也不是本组件根元素），而 scoped 样式
+ * 只给根元素加 data-v —— 必须用 :global 命中；旧写法 `.tm-detail-dialog .el-dialog`
+ * 一条都没命中（实测展开到 1185×287：max-width / 80vh 全失效）。 */
+:global(.tm-detail-dialog) {
+  width: fit-content !important;
+  max-width: min(94vw, 900px);
+  display: flex;
+  flex-direction: column;
+  height: 80vh;
+}
+:global(.tm-detail-dialog .el-dialog__body) { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
+:global(.tm-detail-dialog .tm-detail) { min-height: 0; }
+/* 运行历史表：视口 10 行（10×44 + 表头 44 = 484），更多行走表内滚动；
+   行高 44 用表格令牌覆盖（--row-h 全站 52，此处紧凑一档）。 */
+.tm-history-table { flex: 0 0 auto; --row-h: 44px; --cell-pad-y: 10px; }
 /* 详情 */
 .tm-detail { display: flex; flex-direction: column; gap: 12px; }
 .tm-detail > .dialog-panel + .dialog-panel { margin-top: 0; }

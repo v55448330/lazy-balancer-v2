@@ -140,24 +140,19 @@
     <!-- 实时挑战列表：表格 + 筛选（数据控制台 → 1200 档；顶边全局 6vh） -->
     <el-dialog :model-value="challengeLiveVisible" width="min(1200px, 94vw)" class="challenge-live-dialog dlg-form" @update:model-value="onChallengeVisibleChange">
       <template #header>
-        <div class="challenge-live-head">
-          <div class="challenge-live-title">
-            <el-icon><Odometer /></el-icon>
-            <span>{{ t('app.security.overview.cc.liveTitle') }}</span>
-          </div>
-          <div class="challenge-live-tools">
-            <span v-if="challengeLiveUpdated" class="challenge-live-updated">{{ t('app.security.overview.cc.liveUpdated', { time: challengeLiveUpdated }) }}</span>
-            <el-switch v-model="challengeAutoRefresh" @change="syncChallengeTimer" />
-            <span class="challenge-live-auto-label">{{ t('app.security.overview.cc.liveAuto') }}</span>
-            <el-button size="small" link :loading="challengeLiveLoading" @click="fetchChallengeLive">{{ t('app.security.overview.page.retryNow') }}</el-button>
-          </div>
-        </div>
+        <DialogHeader :icon="Odometer" :title="t('app.security.overview.cc.liveTitle')" tone="primary" />
       </template>
       <el-alert v-if="challengeLiveError" type="error" show-icon :closable="false" class="challenge-live-alert" :title="t('app.security.overview.events.loadFailed')" />
       <div class="challenge-live-toolbar">
         <div class="challenge-live-counter" :class="{ 'is-active': challengeLiveActiveCount > 0 }">
           <span>{{ t('app.security.overview.cc.liveActiveCount') }}</span>
           <strong>{{ challengeLiveActiveCount }}</strong>
+        </div>
+        <div class="challenge-live-tools">
+          <span v-if="challengeLiveUpdated" class="challenge-live-updated">{{ t('app.security.overview.cc.liveUpdated', { time: challengeLiveUpdated }) }}</span>
+          <el-switch v-model="challengeAutoRefresh" @change="syncChallengeTimer" />
+          <span class="challenge-live-auto-label">{{ t('app.security.overview.cc.liveAuto') }}</span>
+          <el-button size="small" link :loading="challengeLiveLoading" @click="fetchChallengeLive">{{ t('app.security.overview.page.retryNow') }}</el-button>
         </div>
         <el-radio-group v-model="challengeLiveScope" size="small" @change="fetchChallengeLive">
           <el-radio-button value="active">{{ t('app.security.overview.cc.liveScopeActive') }}</el-radio-button>
@@ -468,6 +463,7 @@ import { axisChartBase, barSeries, pieChartBase } from '@/utils/chartBase'
 import { ingestionWarningMessage, type IngestionHealth } from '@/utils/ingestionHealth'
 import { autobanStateLabel, autobanStatValue, isAutobanIneffective, autobanEscalationShortKey, autobanDurationLabel, autobanScopeLabel, isAutobanScopeMember, autobanMissingPolicyId, isAutobanBoundWithoutTraffic } from '@/utils/autobanStatus'
 import PageHeader from '@/components/common/PageHeader.vue'
+import DialogHeader from '@/components/DialogHeader.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { autobanRuntimeTone, autobanSuggestionTone, challengeTone, libraryTone } from '@/utils/statusTone'
 
@@ -993,10 +989,7 @@ onMounted(() => { void reloadAll() })
 .cc-card { display: flex; flex-direction: column; }
 .cc-card :deep(.el-card__body) { flex: 1; display: flex; flex-direction: column; }
 .challenge-live-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-/* 实时挑战弹框头（原借用 .card-header/.card-title/.title-icon，卡头类名已废止）：卡头 14/600 + 16px 主色图标，操作区右置 */
-.challenge-live-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.challenge-live-title { display: flex; align-items: center; gap: 8px; font-size: var(--fs-base); font-weight: 600; color: var(--text-primary); }
-.challenge-live-title .el-icon { font-size: var(--fs-heading); color: var(--primary); }
+/* 实时挑战弹框：头部走 DialogHeader（§27.33 DD-1）；刷新开关/更新时间/重试与计数、范围同一工具行。 */
 .challenge-live-updated { font-size: 12px; color: var(--text-secondary); }
 .challenge-live-auto-label { font-size: 12px; color: var(--text-secondary); }
 .challenge-live-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }

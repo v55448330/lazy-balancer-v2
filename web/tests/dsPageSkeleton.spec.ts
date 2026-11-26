@@ -35,11 +35,14 @@ const PAGE_VIEWS = [
 /**
  * 整页视图但页头由布局层承担（无 PageHeader）：任务监控页的标题/入口在
  * 顶栏面包屑与页内筛选条，B1 不新增视觉元素（方案 §6 B1 文件清单未含本页）。
+ * 它是 Settings 页签的子页，`.page` 根由 Settings.vue 提供（§27.32 DS-P-8 复核：
+ * 子页不得再包一层 .page，否则叠两份 padding/max-width）。
  */
-const HEADERLESS_PAGES = ['src/views/settings/TaskMonitor.vue']
+const HEADERLESS_PAGES: string[] = []
 
 /** 页签内多区块子视图：根必须是 .page-stack（区块间距与 .page 同源，DS-P-7）。 */
 const STACK_VIEWS = [
+  'src/views/settings/TaskMonitor.vue',
   'src/views/notifications/ChannelCards.vue',
   'src/views/settings/AccessStatsCards.vue',
   'src/views/settings/BasicSettings.vue',
@@ -74,6 +77,8 @@ const UNCONSTRAINED_VIEWS: Record<string, true> = {
 const isTeleportedRoot = (tag: string): boolean => /(?:^el-)?(?:dialog|drawer)$/.test(tag) || /(?:dialog|drawer)$/i.test(tag)
 
 const NON_PAGE_VIEWS: Record<string, true> = {
+  // 任务监控是 Settings 页签的子页：`.page` 根由 Settings.vue 提供，自身只能是 .page-stack。
+  'src/views/settings/TaskMonitor.vue': true,
   'src/views/Login.vue': true,
   'src/views/security/ThreatScreen.vue': true,
   'src/views/AsyncPageError.vue': true,

@@ -108,21 +108,28 @@ test('COR-5：关联规则弹框——描述与协议徽标同缩进 16、无分
   assert.equal(/<TablePager/.test('<TablePager v-model:current-page="p" />'), true)
 })
 
-// ── COR-6 CC 步骤必带 label ────────────────────────────────────────────────
+// ── COR-6 / DS-CC-1 CC 步骤结构（§27.32 第四轮修订） ─────────────────────
 
-test('COR-6：CC 步骤每个控件行都有 label（结构统一）', () => {
+test('COR-6/DS-CC-1：CC 步骤防护模式与触发后动作是彩条分区标题，控件不右移', () => {
   const cc = slice(POLICIES, "currentStep === WIZARD_STEP.CC && typeAllowsCC", 'currentStep === WIZARD_STEP.BINDINGS')
-  const items = openTags(cc, 'el-form-item')
-  assert.ok(items.length >= 6, `CC 步骤字段行数量异常：${items.length}`)
-  const missing = items.filter((tag) => !/:label=/.test(tag))
-  assert.deepEqual(missing, [], `CC 步骤存在无标签控件行：\n${missing.join('\n')}`)
-  // 三个曾以「大标题命名控件」的区已改为标准行标签，不再用分区标题重复命名。
-  for (const key of ['whenLabel', 'actionLabel', 'exemptPathsLabel']) {
-    assert.doesNotMatch(cc, new RegExp(`DialogSectionHeader[^>]*${key}`), `${key} 不得再作为分区标题（与行标签重复）`)
-    assert.match(cc, new RegExp(`:label="t\\('app\\.security\\.policies\\.human\\.${key}'\\)"`), `${key} 必须成为字段行 label`)
+  // 2026-11-26 第四轮用户裁定：这两项升级为分区标题（带竖条），控件左缘与标题同缘。
+  // 旧口径（COR-6 第二轮：三个区都用行 label）已被本轮取代——只保留可访问名称。
+  for (const key of ['whenLabel', 'actionLabel']) {
+    assert.match(cc, new RegExp(`<DialogSectionHeader :title="t\\('app\\.security\\.policies\\.human\\.${key}'\\)" />`), `${key} 必须是分区标题`)
+    assert.doesNotMatch(cc, new RegExp(`:label="t\\('app\\.security\\.policies\\.human\\.${key}'\\)"`), `${key} 不得再作行 label（控件会被 144px 标签列推到右边）`)
   }
-  // 判别自测：无标签行必须被判红。
-  assert.equal(['<el-form-item class="x">', '<el-form-item :label="t(\'a\')">'].filter((t) => !/:label=/.test(t)).length, 1)
+  // 控件无可视 label 时必须由 aria-label 承担可访问名称（不重复分区标题）。
+  assert.match(cc, /<el-radio-group class="cc-choice-group" :model-value="ccIntervention" :aria-label="t\('app\.security\.policies\.human\.whenLabel'\)"/)
+  assert.match(cc, /<el-radio-group v-if="ccIntervention === 'anomaly'" class="cc-choice-group" v-model="form\.cc_trigger_action" :aria-label="t\('app\.security\.policies\.human\.actionLabel'\)"/)
+  // 右上「将应用于 N 条已关联规则」投影条已撤销（关联规则步骤有同一信息）。
+  assert.doesNotMatch(cc, /stage-projection-bar/, 'CC 步骤不得再渲染投影条')
+  // 其余字段行仍是标准 label 行（不是被删掉的控件）。
+  const items = openTags(cc, 'el-form-item')
+  assert.ok(items.length >= 4, `CC 步骤字段行数量异常：${items.length}`)
+  assert.deepEqual(items.filter((tag) => !/:label=/.test(tag)), [], 'CC 步骤普通字段行必须带 label')
+  // 判别自测：把分区标题换回行 label 的旧形态必须被判红。
+  assert.match('<el-form-item :label="t(\'x\')">', /:label=/)
+  assert.doesNotMatch('<el-form-item :label="t(\'x\')">', /<DialogSectionHeader/)
 })
 
 // ── COR-7 区域控制 ─────────────────────────────────────────────────────────
@@ -131,7 +138,7 @@ test('COR-7：区域控制——启用开关说明同行、区域之间分隔线
   const acl = slice(POLICIES, "currentStep === WIZARD_STEP.IP_ACL", "currentStep === WIZARD_STEP.CC")
   assert.match(acl, /<div class="settings-region-divider" \/>\s*<DialogSectionHeader :title="t\('app\.security\.policies\.geo\.divider'\)" \/>/, '区域之间必须有分隔线')
   const geoSwitch = slice(acl, 'v-model="form.geoip_enabled"', '</el-form-item>')
-  assert.match(geoSwitch, /<FormNote :text="t\(geoV6Enabled/, '启用开关的说明必须在同一行（不得独占下一行）')
+  assert.match(geoSwitch, /<FormNote[^>]*:text="t\(geoV6Enabled/, '启用开关的说明必须在同一行（不得独占下一行）')
   assert.doesNotMatch(geoSwitch, /info-note-bar/, '旧的下置说明条已移除')
 
   // 判别自测：说明自成一行（独立 form-item）必须被判红。

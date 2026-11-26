@@ -2255,7 +2255,9 @@ const handleSave = async () => {
 .import-input { display: none; }
 .backup-tip { display: block; margin-top: 8px; line-height: 1.5; }
 /* .log-toolbar / .log-viewer 已收敛 main.css（DS-LG 单源）。 */
-.import-picker { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.import-picker { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+/* 间距单源（§27.33）：容器已有 gap，行内说明不再叠 margin-left。 */
+.import-picker > .form-hint-inline, .auto-backup-chips-actions > .form-hint-inline { margin-left: 0; }
 .import-filename { font-size: 13px; color: var(--el-text-color-primary); }
 .import-validating { padding: 24px 0; text-align: center; color: var(--el-text-color-secondary); font-size: 13px; }
 .import-result { display: flex; flex-direction: column; gap: 12px; }

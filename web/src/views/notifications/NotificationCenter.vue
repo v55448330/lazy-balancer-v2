@@ -325,16 +325,18 @@
               <el-option v-for="f in dailyFormatOptions" :key="f.value" :value="f.value" :label="f.label" />
             </el-select>
           </div>
-          <!-- 日报渲染模式显式开关（2026-11-22 裁定）：模块拼装/自定义模板二选一可见可切 -->
-          <div v-if="tplMode === 'daily'" class="tpl-format-row">
-            <span class="tpl-format-label">{{ t('app.notification.daily.renderMode') }}</span>
-            <el-radio-group v-model="tplDailyMode" size="small">
-              <el-radio-button value="modules">{{ t('app.notification.daily.modeModules') }}</el-radio-button>
-              <el-radio-button value="template">{{ t('app.notification.daily.modeTemplate') }}</el-radio-button>
-            </el-radio-group>
-            <!-- 模式说明 20/30 字超 §26-5 同行阈值 → 块级说明 -->
-            <FormNote :text="tplDailyMode === 'modules' ? t('app.notification.daily.modeModulesHint') : t('app.notification.daily.modeTemplateHint')" />
-          </div>
+          <!-- 日报渲染模式显式开关（2026-11-22 裁定）：模块拼装/自定义模板二选一可见可切。
+               §27.33：单选组是字段控件 → 用字段行（label 在上）+ 字段级说明块；
+               分区级块会与该分区其它块抢占唯一名额（R2），且行内英文折 2 行（D-1）。 -->
+          <el-form v-if="tplMode === 'daily'" label-position="top" class="tpl-mode-form">
+            <el-form-item :label="t('app.notification.daily.renderMode')">
+              <el-radio-group v-model="tplDailyMode" size="small">
+                <el-radio-button value="modules">{{ t('app.notification.daily.modeModules') }}</el-radio-button>
+                <el-radio-button value="template">{{ t('app.notification.daily.modeTemplate') }}</el-radio-button>
+              </el-radio-group>
+              <FormNote block scope="field" :text="tplDailyMode === 'modules' ? t('app.notification.daily.modeModulesHint') : t('app.notification.daily.modeTemplateHint')" />
+            </el-form-item>
+          </el-form>
           <!-- JSON/HTML/Markdown 高亮编辑（CodeEditor 全站单源）；纯文本用 textarea；
                日报模块拼装模式下编辑器只读（模板保留但不生效） -->
           <CodeEditor v-if="tplEditorLang !== 'text'" v-model="tplText" :language="tplEditorLang" height="240px" :aria-label="tplEditorLabel" :readonly="tplMode === 'daily' && tplDailyMode === 'modules'" />
@@ -345,9 +347,9 @@
           <div class="ph-row">
             <StatusTag v-for="ph in tplActivePh" :key="ph" class="ph-tag" @click="tplText += ph" tone="info">{{ ph }}</StatusTag>
           </div>
-          <div class="tpl-hints">
-            <FormNote v-for="hint in tplHints" :key="hint" :text="hint" />
-          </div>
+          <FormNote block class="tpl-hints">
+            <p v-for="hint in tplHints" :key="hint">{{ hint }}</p>
+          </FormNote>
           <div v-if="tplLengthLimit > 0 && tplByteLength > tplLengthLimit" class="info-note-bar"><span class="info-note-desc">{{ tplActiveChannel?.type === 'email' ? t('app.notification.daily.bodyTemplateTooLong') : t('app.notification.daily.templateTooLong') }}</span></div>
         </div>
 
@@ -360,7 +362,7 @@
                  日报内置模板模式：预览同一端点（/notification/daily/preview）渲染内置成品——
                  与「日报预览」弹框同源（2026-11-22 裁定：预览就该在本弹框里，不再外移提示）。 -->
             <template v-if="tplMode === 'daily' && tplDailyMode === 'modules'">
-              <FormNote :text="t('app.notification.daily.modeModulesPreviewHint')" />
+              <FormNote block :text="t('app.notification.daily.modeModulesPreviewHint')" />
               <iframe v-if="tplBuiltinPreviewFmt === 'html'" class="tpl-html-preview" sandbox="" :srcdoc="tplBuiltinPreviewText" :title="t('app.notification.rules.preview')" />
               <div v-else-if="tplBuiltinPreviewFmt === 'markdown'" v-loading="tplBuiltinPreviewLoading" class="tpl-md-preview md-preview" v-html="tplBuiltinPreviewHtml"></div>
               <pre v-else v-loading="tplBuiltinPreviewLoading" class="tpl-preview">{{ tplBuiltinPreviewText || t('app.notification.daily.previewEmpty') }}</pre>
@@ -1659,6 +1661,9 @@ watch(activeTab, v => {
 .pick-summary.is-empty { color: var(--text-muted); }
 .pick-caret { flex: none; font-size: 12px; color: var(--text-secondary); }
 .tpl-lang-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+/* 间距单源（§27.33 DS-DESC-1）：容器已有 8px gap 时，行内说明不再叠加自身 8px margin
+   （否则实测 16px）。 */
+.tpl-lang-row > .form-hint-inline, .tpl-format-row > .form-hint-inline { margin-left: 0; }
 
 .tpl-channel-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .tpl-field { margin-bottom: 12px; }
@@ -1667,8 +1672,10 @@ watch(activeTab, v => {
 .tpl-format-label { flex: none; font-size: 12px; color: var(--text-secondary); }
 .ph-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ph-tag { cursor: pointer; user-select: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.tpl-hints { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
-.tpl-hints .form-note-block { margin-top: 0; }
+.tpl-hints { margin-top: 6px; }
+/* 渲染模式字段行：与上方格式行同节奏（12px）。 */
+.tpl-mode-form { margin-bottom: var(--form-row-gap); }
+.tpl-mode-form .el-form-item { margin-bottom: 0; }
 .tpl-preview { background: var(--surface-head); padding: 12px; font-size: 12px; font-family: ui-monospace, monospace; white-space: pre-wrap; margin: 0; height: 360px; max-height: 46vh; overflow: auto; }
 /* Markdown 预览（marked+DOMPurify）：容器只负责布局（底色/边框/高度/滚动），
    正文/标题/表格/引用的排版单源 main.css .md-preview（DS-WD Markdown 预览）。 */

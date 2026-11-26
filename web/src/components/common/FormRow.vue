@@ -11,10 +11,11 @@
           <slot />
         </div>
         <span v-if="$slots.unit" class="fr-unit"><slot name="unit" /></span>
-        <FormNote v-if="showInlineHint" class="fr-hint-inline" :text="hint" :tone="hintTone" />
+        <!-- 短/中档说明：FormNote 实测决定（放得下单行才行内，否则自动下置整宽块）。 -->
+        <FormNote v-if="hint && !forceBelow" class="fr-hint-inline" :text="hint" :tone="hintTone" />
         <slot name="inline" />
       </div>
-      <FormNote v-if="showBelowHint" class="fr-hint-below" block scope="field" :text="hint" :tone="hintTone" />
+      <FormNote v-if="hint && forceBelow" class="fr-hint-below" block scope="field" :text="hint" :tone="hintTone" />
       <slot name="below" />
     </div>
   </div>
@@ -31,10 +32,9 @@
 //   · 多行控件（multiline 或内含 textarea）→ 标签顶对齐，文字中心落在首行 32 带；
 //   · 单位文本（#unit）与控件中线对齐：同行 flex、12px、不参与折行挤压。
 //
-// 说明位置由控件宽度档自动决定（用户裁定：同档同位置，禁止每弹框自选）：
-//   width = short(160) / mid(320) → 行内右置（8px、≤2 行折行）；
-//   width = full（满宽）          → 下置（紧贴控件下方 4px、左缘=控件左缘、12/1.35）。
-//   多句/整段规则说明仍走分区级 <FormNote block>（整宽、左缘=分区标题），不塞进本组件。
+// 说明位置（DESIGN_SPEC §27.32）：满宽控件 → 下置整宽块；短/中档 → 交给 FormNote
+// 实测：放得下单行才与控件同行右置，放不下自动下置（不再按宽度档固定位置，也不再
+// 行内折行 2 行）。调用方只在语义上确定必须下置时才用 hintPosition="below"。
 import { computed } from 'vue'
 import FormNote from '@/components/common/FormNote.vue'
 
@@ -57,9 +57,7 @@ const props = withDefaults(
   { labelWidth: '112px', width: 'mid', hint: '', hintTone: undefined, hintPosition: undefined, multiline: false, required: false },
 )
 
-const position = computed(() => props.hintPosition ?? (props.width === 'full' ? 'below' : 'inline'))
-const showInlineHint = computed(() => !!props.hint && position.value === 'inline')
-const showBelowHint = computed(() => !!props.hint && position.value === 'below')
+const forceBelow = computed(() => props.hintPosition === 'below' || props.width === 'full')
 </script>
 
 <style scoped>

@@ -107,20 +107,25 @@ test('DS-NS-5：筛选行非 URI 槽定宽不拉伸', () => {
   assert.match(css, /\.filter-bar\s*>\s*\.filter-uri\s*\{[^}]*min-width:\s*var\(--filter-uri-min\)/, 'URI 槽最小宽 = URI 令牌')
 })
 
-test('DS-NS-6：说明块可读行宽 70ch 且盒宽不缩短', () => {
+test('DS-NS-6：说明块用满内容宽（70ch 上限已废止）', () => {
   const css = code('src/styles/main.css')
-  assert.match(css, /max-width:\s*70ch/, '说明正文行宽上限 70ch')
-  assert.match(css, /\.form-note-block\s*>\s*:is\(p,\s*li,\s*span:not\(\.el-link\)\)\s*\{/, '可读行宽规则必须挂在分区级说明块正文上')
+  assert.doesNotMatch(css, /max-width:\s*70ch/, '说明正文不得再有 70ch 行宽上限（§27.32：用满剩余宽）')
+  assert.doesNotMatch(css, /\.form-note-block\.is-wide/, 'wide 变体已删除（所有说明块都整宽）')
   const blockRule = /\.form-note-block\s*\{[^}]*\}/.exec(css)
   assert.ok(blockRule, '缺少 .form-note-block 声明')
   assert.match(blockRule![0], /width:\s*100%/, '说明块盒宽保持 100%')
+  assert.match(blockRule![0], /line-height:\s*1\.35/, '说明块 12/1.35（§27.32 下置整宽块口径）')
+  assert.match(blockRule![0], /gap:\s*4px/, '说明块内多句 gap 4')
 })
 
-test('DS-FR-1：FormRow 保证 32px 行高带与说明按档定位', () => {
+test('DS-FR-1：FormRow 保证 32px 行高带，说明位置交给 FormNote 实测/满宽下置', () => {
   const row = code('src/components/common/FormRow.vue')
   assert.match(row, /min-height:\s*32px/, 'FormRow 首行必须是 32px 行高带')
   assert.match(row, /align-items:\s*center/, 'FormRow 首行控件与说明垂直居中')
-  assert.match(row, /width === 'full' \? 'below' : 'inline'/, '说明位置必须由控件宽度档自动决定')
+  // §27.32：位置不再由宽度档硬编码「short/mid=行内」——短/中档交给 FormNote 实测
+  // （单行才行内），只有满宽档强制下置。
+  assert.match(row, /props\.hintPosition === 'below' \|\| props\.width === 'full'/, '只有满宽（或调用方显式）才强制下置')
+  assert.doesNotMatch(row, /width === 'full' \? 'below' : 'inline'/, '不得再按宽度档硬编码行内/下置')
   assert.match(row, /\.fr-unit\s*\{[^}]*align-items:\s*center/, '单位文本与控件中线对齐')
 })
 
@@ -134,24 +139,27 @@ test('DS-FM-1：标签行高带统一 32px（开关不再偏上）', () => {
   assert.ok(!/height:\s*var\(--control-h\)/.test(labelRule![0]), '标签不得再写死 height:var(--control-h)')
 })
 
-// ── 行内优先（§27.29.8，2026-11-26 用户裁定）──────────────────────────────
-// 判定必须实测（FormNote 克隆探针量折行数），不得写死列宽阈值；行内 basis 0
-// 保证「说明与控件同排、剩余宽度内折行 ≤2」，不再整条下置。
-const inlineFirstViolations = (note: string, css: string): string[] => {
+// ── 说明位置（§27.32，2026-11-26 第四轮用户裁定）──────────────────────────────
+// 行内**只允许单行**：放得下（不折行、不截断）与控件同行右置，否则下置整宽块。
+// 判定必须实测（FormNote 克隆探针量折行数）；旧「行内优先、可折 2 行」口径已废止。
+const notePlacementViolations = (note: string, css: string): string[] => {
   const out: string[] = []
   if (!/cloneNode\(true\)/.test(note)) out.push('FormNote 缺少实测探针（cloneNode 量折行数）')
   if (!/hintLayout[^\n]*\'auto\'/.test(note)) out.push('FormNote 默认必须是 auto（测量决定）')
-  if (!/below\.value = fullWidth \|\| available < 24 \|\| lines > 2/.test(note)) out.push('下置条件必须为「满宽 / 剩余不足 / >2 行」')
-  if (!/\.form-hint-inline\s*\{[^}]*flex:\s*1 1 0/.test(css)) out.push('.form-hint-inline 必须 basis 0（同行折行，不整条下置）')
+  if (!/let next = fullWidth \|\| available < 24 \|\| lines > 1/.test(note)) out.push('下置条件必须为「满宽 / 剩余不足 / >1 行」')
+  if (!/below\.value = next/.test(note)) out.push('下置判定必须落到 below.value')
+  if (!/rendered > lineHeight \* 1\.4/.test(note)) out.push('必须有「已渲染为行内却折行 → 下置」的兜底校验')
+  if (!/\.form-hint-inline\s*\{[^}]*flex:\s*1 1 0/.test(css)) out.push('.form-hint-inline 必须 basis 0（占控件右侧剩余宽）')
+  if (!/\.form-hint-below\s*\{[^}]*line-height:\s*1\.35/.test(css)) out.push('下置块必须 12/1.35')
   return out
 }
 
-test('NOTE-1：行内优先（实测探针 + basis 0 + 下置三条件）', () => {
+test('NOTE-1：说明行内只允许单行（实测探针 + basis 0 + 下置条件 >1 行）', () => {
   const note = code('src/components/common/FormNote.vue')
   const css = code('src/styles/main.css')
-  assert.deepEqual(inlineFirstViolations(note, css), [])
-  // R-1 变异：去掉探针 / 改回 basis auto / 放宽下置条件，必须各自报红。
-  assert.ok(inlineFirstViolations(note.replace('cloneNode(true)', 'cloneNode()'), css).length >= 1)
-  assert.ok(inlineFirstViolations(note, css.replaceAll('flex: 1 1 0', 'flex: 0 1 auto')).length >= 1)
-  assert.ok(inlineFirstViolations(note.replace('lines > 2', 'lines > 99'), css).length >= 1)
+  assert.deepEqual(notePlacementViolations(note, css), [])
+  // R-1 变异：去掉探针 / 改回 basis auto / 放宽下置条件到 2 行，必须各自报红。
+  assert.ok(notePlacementViolations(note.replace('cloneNode(true)', 'cloneNode()'), css).length >= 1)
+  assert.ok(notePlacementViolations(note, css.replaceAll('flex: 1 1 0', 'flex: 0 1 auto')).length >= 1)
+  assert.ok(notePlacementViolations(note.replace("lines > 1", "lines > 2"), css).length >= 1)
 })

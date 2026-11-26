@@ -265,7 +265,9 @@ const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => 
 /* i18n:zh 短文案的设计 nowrap 在 en 长文案下全部裁切——统一解除,恢复自然折行(对齐控件列) */
 .settings-form :deep(.el-form-item__label) { white-space: normal; word-break: keep-all; overflow-wrap: break-word; }
 .settings-form :deep(.el-form-item__content) { flex-wrap: wrap; }
-.settings-form .sync-tip-row { display: inline; }
+/* 开关说明整行独占（§27.33）：与开关同排会把 52px 高的说明盒并进首行，开关被
+   垂直居中到 26px 处，和标签中线差 10px。basis 100% 强制换行后首行只有开关。 */
+.settings-form .sync-tip-row { flex: 0 0 100%; }
 .settings-form .switch-tip-nowrap { white-space: normal; overflow-wrap: anywhere; }
 .mono-value { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 .version-cell { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }

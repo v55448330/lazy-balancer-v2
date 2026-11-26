@@ -99,9 +99,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const main = async () => {
   const version = await httpJson('/json/version')
-  const list = await httpJson('/json/list')
-  const page = list.find((t) => t.type === 'page' && t.url.startsWith(BASE)) || list.find((t) => t.type === 'page')
-  if (!page) throw new Error('没有可用的 page target（先打开一个标签页）')
+  // 独占一个 target：共享无头浏览器可能同时被其它门禁/代理驱动（它们会改当前页 URL），
+  // 复用现有 target 会出现「导航后被别人切走」的假失败。用完即关，不影响用户标签页。
+  const created = await (await fetch(`${CDP}/json/new?${encodeURIComponent(`${BASE}/`)}`, { method: 'PUT' })).json()
+  const page = created?.webSocketDebuggerUrl ? created : (await httpJson('/json/list')).find((t) => t.type === 'page')
+  if (!page) throw new Error('无法创建/获取 page target（先确认 --cdp 可用）')
   const cdp = await connect(page.webSocketDebuggerUrl)
   await cdp.send('Page.enable')
   await cdp.send('Runtime.enable')
@@ -140,6 +142,15 @@ const main = async () => {
     return false
   }
 
+  const clickTab = (words) => evaluate(`(() => {
+    const n = (s) => (s || '').replace(/\\s+/g, ' ').trim()
+    const els = [...document.querySelectorAll('.el-tabs__item, [role="tab"]')].filter((e) => e.offsetParent)
+    const hit = els.find((e) => ${JSON.stringify(words)}.some((w) => n(e.innerText) === w || n(e.innerText).startsWith(w)))
+    if (!hit) return 'NOTFOUND'
+    hit.click()
+    return 'OK'
+  })()`)
+
   const clickText = (words, selector = 'button, .el-button, .el-link, a, .el-step') =>
     evaluate(`(() => {
       const words = ${JSON.stringify(words)}
@@ -171,11 +182,13 @@ const main = async () => {
   if (login !== 'OK') {
     console.error(`登录失败：${login}`)
     cdp.close()
+    if (created?.id) await fetch(`${CDP}/json/close/${created.id}`).catch(() => {})
     exit(2)
   }
 
   const violations = []
   const skipped = []
+  const uncovered = []
   const details = {}
 
   const run = async (name, fn) => {
@@ -186,9 +199,17 @@ const main = async () => {
     try {
       const result = await fn()
       details[name] = result
+      // 「缺数据/入口不可达」与「违例」是两件事：skipped / uncovered 只记账、不算失败，
+      // 末尾单独列出；exit 只由真违例决定。
       if (result?.skipped) skipped.push({ check: name, reason: result.skipped })
-      for (const v of result?.violations ?? []) violations.push({ check: name, ...v })
-      console.log(`${result?.violations?.length ? '✗' : '✓'} ${name}${result?.skipped ? `（跳过：${result.skipped}）` : ''}`)
+      for (const u of result?.uncovered ?? []) uncovered.push({ check: name, name: u })
+      for (const v of result?.violations ?? []) {
+        // 说明类检查组（D-*）返回的是纯字符串；直接展开会把字符当成数字键、reason 变
+        // undefined（日志只见「D-1 …：undefined」）。统一收敛成 { reason }。
+        violations.push(typeof v === 'string' ? { check: name, reason: v } : { check: name, ...v })
+      }
+      const extra = result?.skipped ? `（跳过：${result.skipped}）` : (result?.uncovered?.length ? `（未采样 ${result.uncovered.length} 个入口，见末尾）` : '')
+      console.log(`${result?.violations?.length ? '✗' : '✓'} ${name}${extra}`)
     } catch (err) {
       violations.push({ check: name, reason: `驱动失败：${err.message}` })
       console.log(`✗ ${name}：${err.message}`)
@@ -328,13 +349,14 @@ const main = async () => {
       const r = R(el)
       return r.r > limitRight + 1 ? { tag: el.tagName.toLowerCase(), cls: String(el.className).split(' ').slice(0, 2).join('.'), over: +(r.r - limitRight).toFixed(1) } : null
     }).filter(Boolean)
-    // FormRow 行（自绘行的唯一形态）：标签与首控件同带居中；说明位置由宽度档决定
+    // FormRow 行（自绘行的唯一形态）：标签与首控件同带居中；说明位置交给 FormNote
+    // （§27.32：行内只允许单行，放不下自动下置），这里只抓「满宽控件还用了行内说明」。
     const formRows = [...body.querySelectorAll('.form-row')].filter(vis).map((row) => {
       const lab = row.querySelector(':scope > .fr-label')
       const ctrl = row.querySelector(':scope > .fr-field > .fr-line .fr-control > *')
       const full = !!row.querySelector(':scope > .fr-field > .fr-line .fr-control.is-full')
       const inline = !!row.querySelector(':scope > .fr-field > .fr-line .form-hint-inline')
-      const below = !!row.querySelector(':scope > .fr-field > .form-hint-below')
+      const below = !!row.querySelector(':scope > .fr-field > .fr-line .form-hint-below, :scope > .fr-field > .form-hint-below')
       return { label: (lab?.innerText || '').trim().slice(0, 14), dy: lab && ctrl ? +(R(ctrl).cy - R(lab).cy).toFixed(2) : null, full, inline, below }
     })
     // 自绘开关行：不在 el-form-item / 表格 / FormRow 内的 el-switch，且同行有文字标签
@@ -400,7 +422,7 @@ const main = async () => {
     for (const r of m.formRows ?? []) {
       if (r.dy !== null && Math.abs(r.dy) > 1) out.push({ reason: `${label}: FormRow「${r.label}」控件中线偏 ${r.dy}px` })
       if (r.full && r.inline) out.push({ reason: `${label}: FormRow「${r.label}」满宽控件用了行内说明（应下置）` })
-      if (!r.full && r.below) out.push({ reason: `${label}: FormRow「${r.label}」短/中控件用了下置说明（应行内右置）` })
+      // 短/中控件的下置不再判违例：§27.32 由 FormNote 实测「单行才允许行内」，长说明下置是正确形态。
     }
     for (const it of m.items) {
       if (it.dy === null) continue
@@ -671,6 +693,268 @@ const main = async () => {
     return dialogViolations(m, '规则向导（高级选项/代理超时）')
   })
 
+  // ── D-1…D-6：全弹框说明布局（DESIGN_SPEC §27.33，2026-11-26 全量审计）────────
+  // 判据（与 tests/dsDialogDescriptions.spec.ts 的静态部分互补）：
+  //   D-1 形态与选择：行内只允许单行且必须紧邻控件（8px）；下置紧贴控件（4-8px）且宽≈控件；
+  //       分区级块用满容器（≥90%）、不得塞在字段壳内；字段级块占控件列。
+  //   D-2 左缘归属：行内=控件右缘；下置/字段块=控件左缘；分区块=分区标题或面板内缘。
+  //   D-3 行数上限：行内 1 行；下置 ≤3 行；字段块 ≤6 行；分区块不限但不得截断。
+  //   D-4 禁截断：scrollWidth/Height ≤ client+2（禁 ellipsis/line-clamp/限高）。
+  //   D-5 禁重叠：说明矩形与任何可见控件/其它说明不得相交（屏外元素不计）。
+  //   D-6 label 必填 + 同弹框表单形态唯一。
+
+  const MEASURE_DESC = `() => {
+    ${HELPERS}
+    const dlgs = [...document.querySelectorAll('.el-dialog')].filter(vis)
+    const d = dlgs[dlgs.length - 1]
+    if (!d) return null
+    const body = d.querySelector('.el-dialog__body')
+    if (!body) return null
+    const bs = getComputedStyle(body)
+    const padL = parseFloat(bs.paddingLeft) || 0, padR = parseFloat(bs.paddingRight) || 0
+    const br = R(body)
+    const contentLeft = +(br.l + padL).toFixed(1), contentRight = +(br.r - padR).toFixed(1)
+    const contentW = +(contentRight - contentLeft).toFixed(1)
+    const forms = [...d.querySelectorAll('.el-form')].filter(vis).map((f) => ({
+      top: f.classList.contains('el-form--label-top'),
+      left: /label-width/.test(f.getAttribute('style') || '') || !!f.querySelector(':scope > .el-form-item:not(.el-form-item--label-top)') && !f.classList.contains('el-form--label-top'),
+    }))
+    const canonical = '.form-hint-inline, .form-hint-below, .form-note-block, .info-note-bar, .el-alert, .dsh-copy p'
+    const ADHOC = 'autoban-section-desc, autoban-preset-desc, stage-projection-desc, crs-rule-suggestion-desc, exclusion-empty-tip, ip-list-preset-value--desc, service-control-card-desc, tcp-warn-note, preview-meta-desc, preview-stage-footnote, cert-fact-note, import-v1-hint, import-waf-hint, bind-tip, bind-helper, profile-readonly-note, rebind-note, strategy-card-desc, defaults-disabled-tip, defaults-done-tip, mcp-table-scroll-hint'
+    const adhoc = ADHOC.split(',').map((c) => '.' + c.trim()).join(',')
+    const notes = [...d.querySelectorAll(canonical)].filter((el) => vis(el) && el.closest('.el-dialog') === d)
+      .concat([...d.querySelectorAll(adhoc)].filter((el) => vis(el) && el.closest('.el-dialog') === d && !el.matches(canonical) && (el.innerText || '').trim().length > 4))
+      .map((el) => {
+        const cls = String(el.className)
+        const kind = cls.includes('form-hint-inline') ? 'inline'
+          : cls.includes('form-hint-below') ? 'below'
+          : cls.includes('form-note-block') ? (el.classList.contains('is-field') ? 'field-block' : 'section-block')
+          : cls.includes('info-note-bar') ? 'info-bar'
+          : cls.includes('el-alert') ? 'alert'
+          : el.matches('.dsh-copy p') ? 'dsh-desc'
+          : 'custom-desc'
+        const s = getComputedStyle(el), r = R(el)
+        const lh = parseFloat(s.lineHeight) || 16
+        const fi = el.closest('.el-form-item')
+        const content = fi ? fi.querySelector(':scope > .el-form-item__content') : null
+        const cr = content ? R(content) : null
+        let ctrl = el.previousElementSibling
+        while (ctrl && (/form-hint|form-note|takeover-badge/.test(String(ctrl.className)) || !vis(ctrl))) ctrl = ctrl.previousElementSibling
+        const KNOWN = '.el-input, .el-select, .el-input-number, .el-switch, .el-radio-group, .el-checkbox-group, .el-cascader, .el-date-editor, .el-button, .el-textarea'
+        if (ctrl && !ctrl.matches(KNOWN)) {
+          const inner = ctrl.querySelector(KNOWN)
+          if (inner && vis(inner) && R(inner).w < R(ctrl).w * 0.97) ctrl = inner
+        }
+        const kr = ctrl ? R(ctrl) : null
+        let heading = null, host = el.parentElement
+        for (let hop = 0; hop < 4 && host && host !== body; hop++) {
+          const h = host.querySelector(':scope > .dsh-head, :scope > .step-title')
+          if (h && R(h).t <= r.t + 2) { heading = R(h); break }
+          host = host.parentElement
+        }
+        let panelLeft = contentLeft, panelW = contentW, host2 = el.parentElement
+        while (host2 && host2 !== body) {
+          if (/(dialog-panel|step-content|form-section|section-card|settings-card|oidc-step-body|el-card)/.test(String(host2.className))) {
+            const cs2 = getComputedStyle(host2)
+            panelLeft = +(R(host2).l + (parseFloat(cs2.paddingLeft) || 0)).toFixed(1)
+            panelW = +(R(host2).w - (parseFloat(cs2.paddingLeft) || 0) - (parseFloat(cs2.paddingRight) || 0)).toFixed(1)
+            break
+          }
+          host2 = host2.parentElement
+        }
+        let parentLeft = contentLeft, parentW = contentW
+        if (el.parentElement && el.parentElement !== body) {
+          const ph = el.parentElement, pcs = getComputedStyle(ph)
+          parentLeft = +(R(ph).l + (parseFloat(pcs.paddingLeft) || 0)).toFixed(1)
+          parentW = +(R(ph).w - (parseFloat(pcs.paddingLeft) || 0) - (parseFloat(pcs.paddingRight) || 0)).toFixed(1)
+        }
+        return {
+          kind, cls: cls.split(' ')[0], text: (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 60),
+          l: r.l, t: r.t, r: r.r, b: r.b, w: r.w, h: r.h, lines: Math.max(1, Math.round(r.h / lh)),
+          // 只有「实际被裁」（overflow 非 visible 且内容超出）才算截断：行内排版的
+          // scrollWidth 会多算尾随空白/字距，肉眼并未截断。
+          truncated: ((s.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 2) || (s.overflowY !== 'visible' && el.scrollHeight > el.clientHeight + 2) || (s.whiteSpace === 'nowrap' && el.scrollWidth > el.clientWidth + 2)),
+          inFormItem: !!fi || !!el.closest('.form-row'),
+          inFieldBar: cls.includes('form-item-note-bar'),
+          contentLeft: cr ? cr.l : null, contentW: cr ? cr.w : null,
+          ctrlLeft: kr ? kr.l : null, ctrlRight: kr ? kr.r : null,
+          gap: kr ? +(r.l - kr.r).toFixed(1) : null,
+          belowGap: kr ? +(r.t - kr.b).toFixed(1) : null,
+          headingLeft: heading ? heading.l : null,
+          panelLeft, panelW, parentLeft, parentW,
+          offscreen: r.b < br.t - 1 || r.t > br.b + 1,
+        }
+      })
+    const ctrlSel = '.el-input, .el-select, .el-input-number, .el-switch, .el-radio-group, .el-checkbox-group, .el-cascader, .el-table, .el-textarea, .el-date-editor, .el-button'
+    const controls = [...d.querySelectorAll(ctrlSel)].filter((el) => vis(el) && el.closest('.el-dialog') === d)
+    const overlaps = []
+    for (const n of notes.filter((x) => !x.offscreen)) {
+      // 只比较「正文可视区」内的部分：超出 body 滚动区的布局位置不构成可见重叠。
+      const nr = { l: Math.max(n.l, br.l), r: Math.min(n.r, br.r), t: Math.max(n.t, br.t), b: Math.min(n.b, br.b) }
+      if (nr.b - nr.t < 2 || nr.r - nr.l < 2) continue
+      for (const c of controls) {
+        if (String(c.className).includes('form-hint')) continue
+        const cr = R(c)
+        if (!(nr.r <= cr.l + 0.5 || cr.r <= nr.l + 0.5 || nr.b <= cr.t + 0.5 || cr.b <= nr.t + 0.5)) {
+          const owner = c.closest('.el-form-item, .form-row, .el-dialog__footer, .dialog-footer')
+          if (owner && owner.querySelector('.form-hint-inline, .form-hint-below, .form-note-block, .info-note-bar') === null) overlaps.push({ note: n.text.slice(0, 24), ctrl: String(c.className).split(' ').slice(0, 2).join('.') })
+        }
+      }
+    }
+    const noLabel = [...body.querySelectorAll('.el-form-item')].filter(vis).filter((it) => {
+      const lab = it.querySelector(':scope > .el-form-item__label')
+      if (!it.querySelector(':scope > .el-form-item__content')) return false
+      return !lab || !(lab.innerText || '').trim()
+    }).map((it) => (it.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 30))
+    const steps = [...d.querySelectorAll('.el-steps .el-step')].filter(vis).map((s) => (s.querySelector('.el-step__title')?.innerText || '').trim())
+    return {
+      title: (d.querySelector('.dh-title')?.innerText || body.innerText || '').trim().slice(0, 24),
+      contentLeft, contentRight, contentW, scrollW: body.scrollWidth, clientW: body.clientWidth,
+      posTop: forms.filter((f) => f.top).length, posLeft: forms.filter((f) => f.left).length,
+      notes, overlaps, noLabel, steps,
+    }
+  }`
+
+  /** 弹框采样 recipe：每条 = 页面 + 打开文案（可选步进/展开）。 */
+  const DESC_RECIPES = [
+    { id: '规则向导（编辑）', page: 'rules', open: [['编辑', 'Edit']], steps: true },
+    { id: '策略向导（编辑）', page: 'security-policies', open: [['编辑', 'Edit']], steps: true },
+    { id: '自定义规则', page: 'security-rules', tab: ['自定义规则', 'Custom Rules', 'Custom rules'], open: [['新建规则', 'New rule']] },
+    { id: 'IP 名单', page: 'security-rules', tab: ['IP 名单', 'IP Lists', 'IP lists'], open: [['新建 IP 名单', 'New list', '新建', 'New']] },
+    { id: '拦截页编辑', page: 'security-block-pages', open: [['新建', 'New']] },
+    { id: '拦截页预览', page: 'security-block-pages', open: [['预览', 'Preview']] },
+    { id: '自动封禁配置', page: 'security-events', open: [['启用', 'Enable'], ['编辑', 'Edit']], expand: true },
+    { id: '事件详情', page: 'security-events', open: [['详情', 'Detail']] },
+    { id: '通知渠道', page: 'notifications', tab: ['通道管理', 'Channels'], open: [['编辑', 'Edit']] },
+    { id: '消息模板', page: 'notifications', tab: ['通知规则', 'Rules', 'Notification rules'], open: [['编辑模板', 'Edit template']], expand: true },
+    { id: 'OIDC 登录认证', page: 'users', open: [['登录认证', 'OIDC']] },
+    { id: '备份与还原', page: 'settings-basic', open: [['备份与还原', 'Backup']] },
+    { id: 'DNS 提供商', page: 'settings-certificates', open: [['添加', 'Add']] },
+    { id: 'CA 提供商', page: 'settings-certificates', open: [['编辑', 'Edit']] },
+    { id: 'MCP 接入文档', page: 'settings-apikeys', open: [['MCP 接入文档', 'MCP docs', 'MCP']] },
+    { id: '创建 API 密钥', page: 'settings-apikeys', open: [['创建', 'Create']] },
+    { id: '任务详情', page: 'settings-tasks', open: [['详情', 'Detail']] },
+    { id: '任务日志', page: 'settings-tasks', open: [['日志', 'Logs']] },
+  ]
+  let descSamples = null
+  const collectDescSamples = async () => {
+    if (descSamples) return descSamples
+    const samples = []
+    const closeAll = async () => {
+      await closeDialog()
+      await evaluate(`(() => { const b = [...document.querySelectorAll('.el-message-box button')].filter((x) => x.offsetParent); const t = b.find((x) => /放弃|离开|Discard|Leave/.test(x.innerText)); if (t) t.click(); return !!t })()`)
+      await sleep(250)
+    }
+    for (const rec of DESC_RECIPES) {
+      await nav(rec.page)
+      if (rec.tab) { await waitFor('.el-tabs__item', 4000); await clickTab(rec.tab) }
+      await sleep(600)
+      let opened = 'NOTFOUND'
+      for (const words of rec.open) {
+        opened = await clickText(words)
+        if (opened === 'OK') break
+      }
+      if (opened === 'NOTFOUND') {
+        console.log(`  · 弹框入口未找到：${rec.id}（${rec.page}）`)
+        samples.push({ id: rec.id, skipped: '入口未找到' }); continue
+      }
+      await sleep(1600)
+      const grab = async (label) => {
+        const m = await evaluate(`(${MEASURE_DESC})()`)
+        if (m) samples.push({ id: rec.id + label, ...m })
+      }
+      if (rec.expand) {
+        await evaluate(`(() => { const hs = [...document.querySelectorAll('.el-dialog .el-collapse-item__header')].filter((e) => e.offsetParent); hs.forEach((h) => { if (!h.classList.contains('is-active')) h.click() }); return hs.length })()`)
+        await sleep(500)
+      }
+      await grab('')
+      if (rec.steps) {
+        const count = await evaluate(`[...document.querySelectorAll('.el-dialog .el-steps .el-step')].filter((e) => e.offsetParent).length`)
+        for (let s = 1; s < count; s++) {
+          await evaluate(`(() => { const st = [...document.querySelectorAll('.el-dialog .el-steps .el-step')].filter((e) => e.offsetParent)[${s}]; if (!st) return false; st.dispatchEvent(new MouseEvent('click', { bubbles: true })); return true })()`)
+          await sleep(600)
+          await grab(' · 步骤' + s)
+        }
+      }
+      await closeAll()
+    }
+    descSamples = samples
+    return samples
+  }
+
+  const descViol = (s, code) => {
+    const out = []
+    if (!s || s.skipped) return out
+    for (const n of s.notes) {
+      if (code === 'D-1') {
+        if (n.kind === 'inline') {
+          if (n.lines > 1) out.push(`${s.id}: 行内说明折 ${n.lines} 行（只允许单行）：「${n.text}」`)
+          if (n.ctrlLeft === null || n.ctrlRight - n.ctrlLeft < 4) out.push(`${s.id}: 行内说明旁无控件：「${n.text}」`)
+        }
+        if (n.kind === 'below') {
+          if (n.belowGap === null || n.belowGap < 1 || n.belowGap > 10) out.push(`${s.id}: 下置说明未紧贴控件（${n.belowGap}px）：「${n.text}」`)
+          // 下置形态占满控件列（FormNote 的 basis 100%）：宽度下限 240 或控件列 90% 取小者。
+          const floor = Math.min(240, (n.contentW ?? 240) * 0.9)
+          if (n.w < floor) out.push(`${s.id}: 下置说明宽 ${n.w} < 下限 ${floor.toFixed(0)}（应占控件列）：「${n.text}」`)
+        }
+        if (n.kind === 'section-block' || n.kind === 'info-bar') {
+          if (n.inFormItem && !n.inFieldBar) out.push(`${s.id}: 分区级说明位于字段壳内：「${n.text}」`)
+          const hostW = Math.min(s.contentW, n.panelW ?? s.contentW)
+          if (n.w < hostW * 0.9 - 1) out.push(`${s.id}: 分区级说明宽 ${n.w} < 容器 90%（${(hostW * 0.9).toFixed(0)}）：「${n.text}」`)
+        }
+        if (n.kind === 'field-block' && n.contentW && n.w < n.contentW * 0.9 - 1) out.push(`${s.id}: 字段级说明宽 ${n.w} < 控件列 90%（${(n.contentW * 0.9).toFixed(0)}）：「${n.text}」`)
+      }
+      if (code === 'D-2') {
+        if (n.kind === 'inline' && n.gap !== null && (n.gap < 5 || n.gap > 11)) out.push(`${s.id}: 行内说明距控件 ${n.gap}px（应 8）：「${n.text}」`)
+        if (n.kind === 'below' && n.ctrlLeft !== null && Math.abs(n.l - n.ctrlLeft) > 1) out.push(`${s.id}: 下置说明左缘 ${n.l} ≠ 控件左缘 ${n.ctrlLeft}：「${n.text}」`)
+        if (n.kind === 'field-block' && n.contentLeft !== null && Math.abs(n.l - n.contentLeft) > 1) out.push(`${s.id}: 字段级说明左缘 ${n.l} ≠ 控件列 ${n.contentLeft}：「${n.text}」`)
+        if (n.kind === 'section-block' || n.kind === 'info-bar') {
+          if (n.inFormItem && n.inFieldBar) continue
+          const exp = n.headingLeft ?? n.panelLeft
+          if (Math.abs(n.l - exp) > 1.5) out.push(`${s.id}: 分区级说明左缘 ${n.l} ≠ ${n.headingLeft !== null ? '分区标题' : '面板内缘'} ${exp}：「${n.text}」`)
+        }
+        // DS-CC-2：TCP 说明与协议徽标同左缘（13px 缩进）——按徽标列对齐，不与容器内缘比。
+        if (n.kind === 'custom-desc' && n.cls !== 'tcp-warn-note' && Math.abs(n.l - n.parentLeft) > 1.5) out.push(`${s.id}: 局部说明左缘 ${n.l} ≠ 容器内缘 ${n.parentLeft}：「${n.text}」`)
+        if (n.kind === 'dsh-desc' && n.headingLeft !== null && Math.abs(n.l - (n.headingLeft + 11)) > 2) out.push(`${s.id}: 分区标题说明左缘 ${n.l} ≠ 标题文字列 ${(n.headingLeft + 11).toFixed(1)}`)
+      }
+      if (code === 'D-3') {
+        if (n.kind === 'inline' && n.lines > 1) out.push(`${s.id}: 行内说明 ${n.lines} 行（上限 1）：「${n.text}」`)
+        if (n.kind === 'below' && n.lines > 3) out.push(`${s.id}: 下置说明 ${n.lines} 行（上限 3，超出改分区级块）：「${n.text}」`)
+        if (n.kind === 'field-block' && n.lines > 6) out.push(`${s.id}: 字段级说明 ${n.lines} 行（上限 6）：「${n.text}」`)
+      }
+      if (code === 'D-4' && n.truncated) out.push(`${s.id}: 说明被截断：「${n.text}」`)
+      if (code === 'D-8' && n.r > s.contentRight + 1) out.push(`${s.id}: 说明右缘 ${n.r} 超出正文 ${s.contentRight}：「${n.text}」`)
+    }
+    if (code === 'D-5') for (const o of s.overlaps.slice(0, 3)) out.push(`${s.id}: 说明「${o.note}」与控件 ${o.ctrl} 重叠`)
+    if (code === 'D-6') {
+      for (const x of s.noLabel.slice(0, 3)) out.push(`${s.id}: 字段无标签「${x}」`)
+      if (s.posTop > 0 && s.posLeft > 0) out.push(`${s.id}: 同弹框混用标签在上/在左（${s.posTop}/${s.posLeft}）`)
+    }
+    return out
+  }
+
+  const descGroup = (code, label) => async () => {
+    const samples = await collectDescSamples()
+    const usable = samples.filter((s) => !s.skipped)
+    const out = []
+    for (const s of usable) for (const reason of descViol(s, code)) out.push({ reason })
+    const miss = samples.filter((s) => s.skipped).map((s) => s.id)
+    const res = { violations: out, metrics: { dialogs: usable.length, uncovered: miss.length } }
+    // 只有「一个弹框都没采到」才记 skipped（该组无验证力）；部分入口缺失记 uncovered，
+    // 不降低已验部分的结论，也不把缺数据伪装成通过。
+    if (!usable.length) res.skipped = `${label}: 没有可采样的弹框`
+    else if (miss.length) res.uncovered = miss
+    return res
+  }
+
+  await run('D-1 说明形态与选择', descGroup('D-1', 'D-1'))
+  await run('D-2 说明左缘归属', descGroup('D-2', 'D-2'))
+  await run('D-3 说明行数上限', descGroup('D-3', 'D-3'))
+  await run('D-4 说明禁截断', descGroup('D-4', 'D-4'))
+  await run('D-5 说明禁重叠', descGroup('D-5', 'D-5'))
+  await run('D-6 字段标签与同弹框形态唯一', descGroup('D-6', 'D-6'))
+  await run('D-8 弹框正文禁横向溢出（说明）', descGroup('D-8', 'D-8'))
+
   // ── FT-12：筛选行单行（2026-11-26 用户裁定：1568 视口必须一行） ────────
   // 判据：1568 下「筛选行数 == 1」且各控件宽+间距 ≤ 内容宽；1280 下 ≤2 行且末行
   // 不得出现单个孤儿控件。覆盖事件日志与操作日志两页（其余页无 .filter-bar）。
@@ -684,10 +968,12 @@ const main = async () => {
     const rows = []
     for (const k of kids) {
       const r = R(k)
-      const row = rows.find((x) => Math.abs(x.top - r.t) <= 4)
+      // 按垂直中心聚类：多选/标签类控件更高（58 vs 28），用 top 会把同一行误判成两行。
+      const cy = r.t + r.h / 2
+      const row = rows.find((x) => Math.abs(x.cy - cy) <= Math.max(6, r.h / 2))
       const item = { cls: String(k.className).split(' ')[0], w: +r.w.toFixed(1), l: +r.l.toFixed(1), r: +r.r.toFixed(1) }
       if (row) row.items.push(item)
-      else rows.push({ top: r.t, items: [item] })
+      else rows.push({ cy, items: [item] })
     }
     const sumW = kids.reduce((n, k) => n + R(k).w, 0)
     const gaps = Math.max(0, kids.length - 1) * 8
@@ -735,8 +1021,8 @@ const main = async () => {
     return { violations: diff > 0.5 ? [{ reason: `同排卡片高度差 ${diff.toFixed(1)}px` }] : [], metrics: m }
   })
 
-  // ── P-8 / COL-4：页头与说明文字对比度 ───────────────────────────────────
-  await run('P 页头一致性（规则页 vs API 接入页）', async () => {
+  // ── P-8 / DS-P-9：页头一致性 + 标题/副标题左缘（全页面） ────────────────
+  await run('P 页头一致性 + 标题/描述左缘（全页面）', async () => {
     const measure = async (pageId) => {
       await nav(pageId)
       return evaluate(`(() => {
@@ -745,24 +1031,41 @@ const main = async () => {
         const t = document.querySelector('.ds-page-title')
         const d = document.querySelector('.ds-page-desc')
         if (!h || !t || !d) return null
-        const page = document.querySelectorAll('.page')
+        const page = [...document.querySelectorAll('.page')].filter(vis)
         const first = [...h.parentElement.children].find((c) => c !== h && vis(c))
-        return { titleLeft: R(t).l, descLeft: R(d).l, titleFs: getComputedStyle(t).fontSize, descFs: getComputedStyle(d).fontSize, gap: first ? +(R(first).t - R(h).b).toFixed(1) : null, pageRoots: page.length }
+        const icon = h.querySelector('.ds-page-icon')
+        return {
+          titleLeft: R(t).l,
+          descLeft: R(d).l,
+          titleFs: getComputedStyle(t).fontSize,
+          descFs: getComputedStyle(d).fontSize,
+          gap: first ? +(R(first).t - R(h).b).toFixed(1) : null,
+          pageRoots: page.length,
+          hasIcon: !!icon,
+          iconRight: icon ? R(icon).r : null,
+          descMarginLeft: getComputedStyle(d).marginLeft,
+        }
       })()`)
     }
-    const rules = await measure('rules')
-    const keys = await measure('settings-apikeys')
-    if (!rules || !keys) return { skipped: '页头元素缺失', violations: [] }
+    const PAGES = ['dashboard', 'rules', 'security-policies', 'security-events', 'security-rules', 'users', 'audit-log', 'notifications', 'settings-basic', 'settings-apikeys', 'settings-tasks']
+    const metrics = {}
     const out = []
-    for (const [name, m] of [['规则页', rules], ['API 接入页', keys]]) {
-      if (m.titleFs !== '18px') out.push({ reason: `${name}: 标题字号 ${m.titleFs}（应 18）` })
-      if (m.descFs !== '13px') out.push({ reason: `${name}: 描述字号 ${m.descFs}（应 13）` })
-      if (m.gap !== null && Math.abs(m.gap - 20) > 1) out.push({ reason: `${name}: 页头→首区块 ${m.gap}px（应 20）` })
-      if (m.pageRoots !== 1) out.push({ reason: `${name}: .page 根数量 ${m.pageRoots}（应 1）` })
+    for (const pageId of PAGES) {
+      const m = await measure(pageId)
+      if (!m) { out.push({ reason: `${pageId}: 页头元素缺失` }); continue }
+      metrics[pageId] = m
+      if (m.titleFs !== '18px') out.push({ reason: `${pageId}: 标题字号 ${m.titleFs}（应 18）` })
+      if (m.descFs !== '13px') out.push({ reason: `${pageId}: 描述字号 ${m.descFs}（应 13）` })
+      if (m.gap !== null && Math.abs(m.gap - 20) > 1) out.push({ reason: `${pageId}: 页头→首区块 ${m.gap}px（应 20）` })
+      if (m.pageRoots !== 1) out.push({ reason: `${pageId}: .page 根数量 ${m.pageRoots}（应 1）` })
+      // DS-P-9（2026-11-26 用户裁定）：副标题左缘 = 标题文字左缘（≤1px）。
+      // 带图标时两者同在 .ds-page-copy 内（图标 20 + gap 8 之后），不得再叠缩进。
+      if (Math.abs(m.descLeft - m.titleLeft) > 1) {
+        out.push({ reason: `${pageId}: 副标题左缘 ${m.descLeft} ≠ 标题左缘 ${m.titleLeft}（差 ${(m.descLeft - m.titleLeft).toFixed(1)}px，margin-left=${m.descMarginLeft}）` })
+      }
+      if (m.hasIcon && !(m.titleLeft >= m.iconRight - 1)) out.push({ reason: `${pageId}: 标题未在图标右侧（icon right ${m.iconRight} / title ${m.titleLeft}）` })
     }
-    if (rules.titleLeft !== keys.titleLeft) out.push({ reason: `标题左缘 ${rules.titleLeft} vs ${keys.titleLeft}` })
-    if (rules.descLeft !== keys.descLeft) out.push({ reason: `描述左缘 ${rules.descLeft} vs ${keys.descLeft}` })
-    return { violations: out, metrics: { rules, keys } }
+    return { violations: out, metrics }
   })
 
   await run('COL 说明文字对比度（≥4.5）', async () => {
@@ -1009,13 +1312,22 @@ const main = async () => {
               if (gap < 6.5 || gap > 10.5) out.push({ reason: '行内说明左缘与控件右缘差 ' + gap.toFixed(1) + 'px（应为 8）' })
               const lh = Number.parseFloat(getComputedStyle(note).lineHeight) || 16
               const lines = Math.round(nR.h / lh)
-              if (lines > 2) out.push({ reason: '行内说明折行 ' + lines + ' 行（>2 应下置）' })
+              // §27.32：行内只允许单行——折到第 2 行就应该下置为整宽块。
+              if (lines > 1) out.push({ reason: '行内说明折行 ' + lines + ' 行（>1 应下置为整宽块）' })
             } else if (isBelow) {
-              // 下置只允许：满宽控件 或 行内可用宽度下会折 >2 行（用户裁定 (a)(b)）。
+              // 下置只允许：满宽控件 或 行内可用宽度下会折行（>1 行）。
               const full = cR.w >= contentR.w * 0.95
               let wouldLines = 1
               if (!full) {
-                const avail = contentR.r - cR.r - 8
+                // 说明之后的同排兄弟（el-link 等）也占宽：不减会把可用宽度估大。
+                let trailing = 0
+                for (let sib = note.nextElementSibling; sib; sib = sib.nextElementSibling) {
+                  const sr = sib.getBoundingClientRect()
+                  const ss = getComputedStyle(sib)
+                  const ownLine = /form-note-block|form-hint-below/.test(String(sib.className)) || ss.flexBasis === '100%' || ss.display === 'block'
+                  if (sr.width > 0 && !ownLine) trailing += sr.width + 8
+                }
+                const avail = contentR.r - cR.r - 8 - trailing
                 const probe = note.cloneNode(true)
                 probe.className = 'form-hint-inline'
                 probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:' + Math.max(0, avail) + 'px;max-width:none;flex:none;margin:0;min-width:0'
@@ -1024,7 +1336,7 @@ const main = async () => {
                 wouldLines = Math.max(1, Math.round(probe.getBoundingClientRect().height / lh))
                 probe.remove()
               }
-              if (!full && wouldLines <= 2) out.push({ reason: '可用宽度可容 ≤2 行却下置（' + cR.w.toFixed(0) + '/' + contentR.w.toFixed(0) + '）' })
+              if (!full && wouldLines <= 1) out.push({ reason: '可用宽度可容单行却下置（' + cR.w.toFixed(0) + '/' + contentR.w.toFixed(0) + '）' })
             }
           }
           for (let i = 0; i < boxes.length; i++) {
@@ -1042,14 +1354,25 @@ const main = async () => {
   }
 
   cdp.close()
-  if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ lang: LANG, violations, skipped, details }, null, 1))
+  if (created?.id) await fetch(`${CDP}/json/close/${created.id}`).catch(() => {})
+  if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ lang: LANG, violations, skipped, uncovered, details }, null, 1))
+
+  // 跳过的组与未采到的入口单独成段（不参与退出码）：报告里必须能看到「哪些面没验到」。
+  if (skipped.length) {
+    console.log(`\n跳过 ${skipped.length} 组（缺数据，不计失败）：`)
+    for (const s of skipped) console.log(`  · ${s.check}：${s.reason}`)
+  }
+  if (uncovered.length) {
+    const names = [...new Set(uncovered.map((u) => u.name))]
+    console.log(`\n未采样入口 ${names.length} 个（入口依赖数据，不计失败）：${names.join('、')}`)
+  }
 
   if (violations.length) {
     console.error(`\n违例 ${violations.length} 条：`)
     for (const v of violations) console.error(`  ✗ ${v.check}：${v.reason}`)
     exit(1)
   }
-  console.log(`\n全部通过（${LANG}）：${Object.keys(details).length} 组几何判据${skipped.length ? `；跳过 ${skipped.length} 组（见输出 JSON）` : ''}`)
+  console.log(`\n全部通过（${LANG}）：${Object.keys(details).length} 组几何判据${skipped.length ? `；跳过 ${skipped.length} 组（缺数据，不计失败）` : ''}${uncovered.length ? `；未采样入口 ${new Set(uncovered.map((u) => u.name)).size} 个（不计失败）` : ''}`)
 }
 
 /** 行右缘到筛选栏右缘的距离（浮点容差）。 */

@@ -109,8 +109,9 @@ test('DS-DG-2：弹框说明两档作用域（分区级=正文内缘整宽 / 字
   assert.match(css, /\.el-dialog__body\s*>\s*\*\s*\{[^}]*max-width:\s*100%/, '正文直接子级 max-width:100%')
   // 字段级说明块位于控件列内（宽度由内容列决定），并有 scope 类名可判。
   assert.match(css, /\.form-note-block\.is-field\s*\{/)
-  // 可读行宽 70ch（盒宽不缩短）。
-  assert.match(css, /max-width:\s*70ch/)
+  // §27.32（2026-11-26 第四轮用户裁定）：70ch 可读行宽上限废止——说明块用满内容宽
+  // （它让长说明提前折行，实测「像被截断」）。
+  assert.doesNotMatch(css, /max-width:\s*70ch/, '说明块不得再有 70ch 行宽上限')
 })
 
 // ── 表单行中线对齐（DS-FM-1/2） ─────────────────────────────────────

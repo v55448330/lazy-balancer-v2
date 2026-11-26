@@ -65,10 +65,11 @@ const httpJson = async (path) => {
 
 const pickTarget = async () => {
   const version = await httpJson('/json/version')
-  const list = await httpJson('/json/list')
-  const page = list.find((t) => t.type === 'page')
-  if (!page) throw new Error('没有可用的 page target（先打开一个标签页）')
-  return { wsUrl: page.webSocketDebuggerUrl, browser: version.Browser }
+  // 独占 target（共享无头浏览器可能同时被其它门禁驱动改 URL）；用完即关。
+  const created = await (await fetch(`${CDP}/json/new?${encodeURIComponent(`${BASE}/`)}`, { method: 'PUT' })).json()
+  const page = created?.webSocketDebuggerUrl ? created : (await httpJson('/json/list')).find((t) => t.type === 'page')
+  if (!page) throw new Error('无法创建/获取 page target')
+  return { wsUrl: page.webSocketDebuggerUrl, browser: version.Browser, id: page.id }
 }
 
 const connect = (wsUrl) =>
@@ -182,7 +183,7 @@ const MEASURE_FORM = `(() => {
 // ── 主流程 ────────────────────────────────────────────────────────────────
 
 const main = async () => {
-  const { wsUrl, browser } = await pickTarget()
+  const { wsUrl, browser, id: targetId } = await pickTarget()
   console.log(`CDP: ${CDP} (${browser}) · 语言 ${LANG}`)
   const cdp = await connect(wsUrl)
   await cdp.send('Page.enable')
@@ -233,6 +234,7 @@ const main = async () => {
   }
 
   cdp.close()
+  if (targetId) await fetch(`${CDP}/json/close/${targetId}`).catch(() => {})
   if (failures.length) {
     console.error(`\n失败 ${failures.length}/${PAGES.length} 个页面（判据：行中心偏差 ≤ ${MAX_DY}px，标签/说明折行 ≤ ${MAX_LINES} 行）`)
     exit(1)
