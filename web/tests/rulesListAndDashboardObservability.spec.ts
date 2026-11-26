@@ -82,7 +82,7 @@ const flowCode: string = code('src/components/RuleFlowDialog.vue')
 
 const upstreamColumnViolations = (source: string): string[] => {
   const out: string[] = []
-  if (!source.includes(`<el-table-column v-if="showUpstreamTypeColumn" :label="t('common.app.rules.common.upstreamType')"`)) out.push('「上游」列显示的是静态/动态，列头必须是「上游类型」')
+  if (!source.includes(`<el-table-column :label="t('common.app.rules.common.upstreamType')"`)) out.push('「上游」列显示的是静态/动态，列头必须是「上游类型」')
   if (/N\/A/.test(source)) out.push('N/A 字面量未走词条（notApplicable）')
   return out
 }

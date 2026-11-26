@@ -132,3 +132,25 @@ test('DS-FM-1：标签行高带统一 32px（开关不再偏上）', () => {
   assert.ok(contentRule, '内容区必须 align-items:center; min-height:32px')
   assert.ok(!/height:\s*var\(--control-h\)/.test(labelRule![0]), '标签不得再写死 height:var(--control-h)')
 })
+
+// ── 行内优先（§27.29.8，2026-11-26 用户裁定）──────────────────────────────
+// 判定必须实测（FormNote 克隆探针量折行数），不得写死列宽阈值；行内 basis 0
+// 保证「说明与控件同排、剩余宽度内折行 ≤2」，不再整条下置。
+const inlineFirstViolations = (note: string, css: string): string[] => {
+  const out: string[] = []
+  if (!/cloneNode\(true\)/.test(note)) out.push('FormNote 缺少实测探针（cloneNode 量折行数）')
+  if (!/hintLayout[^\n]*\'auto\'/.test(note)) out.push('FormNote 默认必须是 auto（测量决定）')
+  if (!/below\.value = fullWidth \|\| available < 24 \|\| lines > 2/.test(note)) out.push('下置条件必须为「满宽 / 剩余不足 / >2 行」')
+  if (!/\.form-hint-inline\s*\{[^}]*flex:\s*1 1 0/.test(css)) out.push('.form-hint-inline 必须 basis 0（同行折行，不整条下置）')
+  return out
+}
+
+test('NOTE-1：行内优先（实测探针 + basis 0 + 下置三条件）', () => {
+  const note = code('src/components/common/FormNote.vue')
+  const css = code('src/styles/main.css')
+  assert.deepEqual(inlineFirstViolations(note, css), [])
+  // R-1 变异：去掉探针 / 改回 basis auto / 放宽下置条件，必须各自报红。
+  assert.ok(inlineFirstViolations(note.replace('cloneNode(true)', 'cloneNode()'), css).length >= 1)
+  assert.ok(inlineFirstViolations(note, css.replaceAll('flex: 1 1 0', 'flex: 0 1 auto')).length >= 1)
+  assert.ok(inlineFirstViolations(note.replace('lines > 2', 'lines > 99'), css).length >= 1)
+})

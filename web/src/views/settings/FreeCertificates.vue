@@ -119,7 +119,7 @@
           :subtitle="t('app.settings.freeCerts.dns.formHint')" />
       </template>
       <!-- 标签宽 144 档：最长的官方字段名「AccessKey Secret」16 字符，单行不折行（§26-6） -->
-      <el-form :model="form" label-width="144px" class="lb-form" :disabled="savingConfig">
+      <el-form :model="form" label-width="144px" class="lb-form settings-grid settings-grid--notes" :disabled="savingConfig">
         <el-form-item :label="t('app.settings.freeCerts.dns.name')" required>
           <el-input v-model="form.name" :placeholder="t('app.settings.freeCerts.dns.namePlaceholder')" maxlength="100" style="width: 320px" />
         </el-form-item>

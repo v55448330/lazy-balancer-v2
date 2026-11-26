@@ -240,43 +240,39 @@ test('DS-P-8：一级页页头唯一 PageHeader，且 Settings 不得再包一�
 /** 列宽预算（2026-11-26 用户裁定：1568/1280 视口均不得出现横向滚动）。
  *  en 全量合计 1260 ≤ 1568 视口下卡片内容宽 1266；1280 视口（内容宽 978）收起
  *  更新时间/更新者/健康三列后合计 952。 */
-const RULE_COLUMN_WIDTHS_EN = [120, 132, 84, 84, 52, 104, 80, 76, 88, 144, 72, 224] as const
-const RULE_COLUMN_WIDTHS_EN_NARROW = 952
-const RULE_TABLE_CONTAINER_1568 = 1266
-const RULE_TABLE_CONTAINER_1280 = 978
+const RULE_WIDTHS_WIDE = [120, 132, 84, 84, 52, 104, 80, 76, 88, 144, 72, 224] as const
+const RULE_WIDTHS_NARROW = [80, 80, 76, 60, 44, 76, 64, 76, 64, 96, 56, 120] as const
+const CONTENT_1568 = 1266
+const CONTENT_1280 = 978
 
-test('DS-TB-20：规则表短列/操作列按内容预算设宽（禁止无声明省略）', () => {
+test('DS-TB-20：规则表列宽预算（宽/窄两档均不横滚，且不隐藏列）', () => {
   const rules = code('src/views/Rules.vue')
   const expected = [
-    'min-width="120"',
-    'min-width="132"',
-    'width="84"',
-    'width="84"',
-    'width="52"',
-    ':width="isEn ? 104 : 76"',
-    ':width="isEn ? 80 : 76"',
-    'width="76"',
-    'width="88"',
-    'width="144"',
-    'width="72"',
-    ':width="isEn ? 224 : 200"',
+    ':min-width="narrowTable ? 80 : 120"',
+    ':min-width="narrowTable ? 80 : 132"',
+    ':width="narrowTable ? 76 : 84"',
+    ':width="narrowTable ? 60 : 84"',
+    ':width="narrowTable ? 44 : 52"',
+    ':width="narrowTable ? 76 : (isEn ? 104 : 76)"',
+    ':width="narrowTable ? 64 : (isEn ? 80 : 76)"',
+    ':width="narrowTable ? 64 : 88"',
+    ':width="narrowTable ? 96 : 144"',
+    ':width="narrowTable ? 56 : 72"',
+    ':width="narrowTable ? 120 : (isEn ? 224 : 200)"',
   ]
   const missing = expected.filter((item) => !rules.includes(item))
   assert.deepEqual(missing, [], `规则表列宽必须与预算一致：\n${missing.join('\n')}`)
 
-  // 总宽预算：全量 ≤1568 容器；收三列后 ≤1280 容器。
-  const total = RULE_COLUMN_WIDTHS_EN.reduce((a, b) => a + b, 0)
-  assert.ok(total <= RULE_TABLE_CONTAINER_1568, `规则表列宽合计 ${total} > ${RULE_TABLE_CONTAINER_1568}（16 处列宽回归会出横向滚动）`)
-  assert.ok(RULE_COLUMN_WIDTHS_EN_NARROW <= RULE_TABLE_CONTAINER_1280, '1280 视口列宽预算超容器')
-
-  // R-1 变异：把操作列改回旧的 260 必须触发总宽超预算（判别器不是常量摆设）。
-  const mutated = RULE_COLUMN_WIDTHS_EN.map((w, i) => (i === 11 ? 260 : w)).reduce((a, b) => a + b, 0)
-  assert.ok(mutated > RULE_TABLE_CONTAINER_1568, '判别自测：旧 260 操作列应超预算')
-
-  // 响应式收列由显式布尔门控（不是 CSS 隐藏后仍占列宽）。
-  for (const gate of ['showMetaColumns', 'showHealthColumn', 'showUpstreamTypeColumn', 'showTlsColumn', 'showPortColumn', 'showPolicyColumn']) {
-    assert.ok(rules.includes(gate), `缺少响应式收列门控：${gate}`)
-  }
+  const wide = RULE_WIDTHS_WIDE.reduce((a, b) => a + b, 0)
+  const narrow = RULE_WIDTHS_NARROW.reduce((a, b) => a + b, 0)
+  assert.ok(wide <= CONTENT_1568, `宽档列宽合计 ${wide} > ${CONTENT_1568}`)
+  assert.ok(narrow <= CONTENT_1280, `窄档列宽合计 ${narrow} > ${CONTENT_1280}`)
+  // 不隐藏列：12 列无 v-if 门控（旧的 showXxxColumn 已撤销）。
+  assert.doesNotMatch(rules, /showMetaColumns|showHealthColumn|showUpstreamTypeColumn|showTlsColumn|showPortColumn|showPolicyColumn/)
+  assert.match(rules, /fixed="right"/, '操作列必须右固定')
+  // 判别自测：旧宽档操作列 260 会超 1568 容器。
+  const mutated = RULE_WIDTHS_WIDE.map((w, i) => (i === 11 ? 260 : w)).reduce((a, b) => a + b, 0)
+  assert.ok(mutated > CONTENT_1568, '变异自测：旧 260 操作列应超预算')
 
   // 事件表（zh 定宽）总宽 ≤ 容器（1600 视口下内容区 1298），不出横向滚动/固定列遮挡。
   const events = code('src/views/security/SecurityEvents.vue')

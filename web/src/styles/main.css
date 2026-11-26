@@ -485,7 +485,9 @@ body {
 .el-form-item__content:has(> .code-editor),
 .el-form-item__content:has(> .el-table) { align-items: flex-start; }
 .form-hint-inline {
-  flex: 0 1 auto;
+  /* basis 0：说明与控件同排优先（在剩余宽度里折行 ≤2 行），不再因为自然宽
+     超过剩余宽就整条换到下一行——那正是「说明全部下置」的根因。 */
+  flex: 1 1 0;
   /* 最少 3 个字符宽：同排控件多时不被挤成一条竖排（1 字/行的观感事故）。
      需要更长的说明请降级为分区级说明块，而不是让行内说明硬挤。 */
   min-width: 3em;
@@ -639,7 +641,7 @@ body {
 }
 @media (min-width: 720px) {
   .settings-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
-  .settings-grid--notes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); }
+  .settings-grid--notes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 760px), 1fr)); }
 }
 .settings-grid > .el-form-item { margin-bottom: 0; min-width: 0; }
 .settings-grid > :is(.dsh-head, .form-actions, .info-note-bar, .import-warnings, .settings-region-divider),
@@ -668,10 +670,11 @@ body {
 /* 栅格内标签对"首行"而非整行高度居中：说明在控件右侧换行时行会变高，
    标签若按整行居中会与首个控件中心错开（高级选项「强制 HTTP/1.1」实测 +32px）。 */
 .advanced-grid .el-form-item > .el-form-item__label,
-.settings-grid .el-form-item > .el-form-item__label { align-self: flex-start; }
+.settings-grid .el-form-item > .el-form-item__label { align-self: flex-start; height: 32px; min-height: 32px; max-height: 32px; }
+.advanced-grid .el-form-item__content > .active-check-control { align-items: flex-start; padding-top: 6px; }
 .advanced-grid .el-form-item__content > .active-check-control { width: 100%; min-width: 0; }
-/* 栅格内行内说明：同一行右置，空间够时不折行（max-content 参与分配）。 */
-.settings-grid .form-hint-inline { flex: 1 1 auto; }
+/* 栅格内行内说明：同一行右置（basis 0，剩余宽度内折行）。 */
+.settings-grid .form-hint-inline { flex: 1 1 0; }
 
 
 /* 428 MFA step-up 弹码弹框（api.ts promptMfaCode，teleport 到 body 需全局样式）：

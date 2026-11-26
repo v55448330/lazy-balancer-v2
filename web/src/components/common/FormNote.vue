@@ -3,41 +3,88 @@
     <p v-if="text" class="form-note-text">{{ text }}</p>
     <slot />
   </div>
-  <span v-else-if="hintLayout === 'below'" class="form-hint-below" :class="tone ? `is-${tone}` : undefined">{{ text }}</span>
-  <span v-else class="form-hint-inline" :class="tone ? `is-${tone}` : undefined" :title="text">{{ text }}</span>
+  <span
+    v-else
+    ref="noteEl"
+    :class="[below ? 'form-hint-below' : 'form-hint-inline', toneClass]"
+    :title="text"
+  >{{ text }}</span>
 </template>
 
 <script setup lang="ts">
-// 说明文字单源（DESIGN_SPEC §26-5，2026-11-26 三次修订）。三种形态，不写裸类名：
-//   ① 行内右置（默认）：<FormNote :text="…" /> —— 短/中宽度控件（160/320）旁，
-//      控件右侧 8px、12px、单行或 ≤2 行折行，全文在 title。
-//   ② 下置（满宽控件）：由 FormRow 在控件档 = full 时自动选用（间距 4px、左缘与
-//      控件左缘对齐、12/1.35）；不要在满宽控件旁手写行内形态。
-//   ③ 说明块两种作用域（block）：
-//      scope="section"（默认）—— 描述整个分区/分组，放在分区标题下、字段组前/后，
-//        整宽、左缘 = 分区标题左缘（正文 24 内边距），文字最大行宽 70ch；
-//        **禁止放进 el-form-item__content**（守卫 tests/dsFormScope.spec.ts）。
-//      scope="field" —— 只解释某个字段，放在该字段 el-form-item 内容列内，
-//        左缘 = 控件列左缘、宽度 = 控件列宽。
-// 归属判定（用户裁定）：主语是「本分区 / 整组规则」→ section；主语是单个字段取值 → field。
-import { computed } from 'vue'
+// 说明文字单源（DESIGN_SPEC §26-5 / §27.29.8，2026-11-26 用户裁定）。
+// 行内优先：默认与控件同行右侧；只有 (a) 控件满宽 或 (b) 行内剩余空间不足
+// （整条被挤到下一行 / 折行 >2 行）才下置。判定用实际测量（rect + 行高），
+// 不用固定阈值猜列宽。block 形态保持两档作用域（section / field）。
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
 
 const props = withDefaults(
   defineProps<{
-    /** 说明正文。行内形态必填（同 title）；block 形态可选（也可用默认插槽写多段 <p>）。 */
     text?: string
-    /** 语气色：warning 警示 / error 错误；默认 muted。 */
     tone?: 'warning' | 'error'
-    /** 说明块形态。 */
     block?: boolean
-    /** 说明块作用域：section=分区级整宽 / field=字段级跟随控件列。 */
     scope?: 'section' | 'field'
-    /** 行内形态的位置：inline=控件右侧（短/中档控件）/ below=控件下方（满宽控件）。
-     *  由控件宽度档决定（用户裁定），FormRow 自动选用。 */
-    hintLayout?: 'inline' | 'below'
+    /** auto=测量决定；inline/below=调用方强制（FormRow 满宽档显式 below）。 */
+    hintLayout?: 'auto' | 'inline' | 'below'
   }>(),
-  { text: '', tone: undefined, block: false, scope: 'section', hintLayout: 'inline' },
+  { text: '', tone: undefined, block: false, scope: 'section', hintLayout: 'auto' },
 )
 
 const scopeClass = computed(() => `is-${props.scope}`)
+const toneClass = computed(() => (props.tone ? `is-${props.tone}` : undefined))
+const noteEl = ref<HTMLElement | null>(null)
+const below = ref(false)
+let scheduled = false
+
+const measure = (): void => {
+  if (props.block) return
+  if (props.hintLayout === 'inline') { below.value = false; return }
+  if (props.hintLayout === 'below') { below.value = true; return }
+  const el = noteEl.value
+  const content = el?.parentElement
+  if (!el || !content) return
+  const contentRect = content.getBoundingClientRect()
+  // 控件 = 说明之前最近的可见非说明兄弟。
+  let control: HTMLElement | null = el.previousElementSibling as HTMLElement | null
+  while (control && /form-hint|form-note/.test(control.className?.toString() || '')) {
+    control = control.previousElementSibling as HTMLElement | null
+  }
+  const controlRect = control?.getBoundingClientRect()
+  const fullWidth = !!controlRect && controlRect.width >= contentRect.width * 0.97
+  const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || 16
+  // 用克隆按「行内可用宽度」量折行数：直接量当前元素会被已下置的整宽状态污染，
+  // 造成 once-below-always-below 的翻转回滞。
+  const available = controlRect ? contentRect.right - controlRect.right - 8 : contentRect.width
+  let lines = 1
+  if (controlRect && available > 0) {
+    const probe = el.cloneNode(true) as HTMLElement
+    probe.classList.remove('form-hint-below')
+    probe.classList.add('form-hint-inline')
+    probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;width:${available}px;max-width:none;flex:none;margin:0;min-width:0`
+    content.appendChild(probe)
+    lines = Math.max(1, Math.round(probe.getBoundingClientRect().height / lineHeight))
+    probe.remove()
+  }
+  below.value = fullWidth || available < 24 || lines > 2
+}
+
+const schedule = (): void => {
+  if (scheduled) return
+  scheduled = true
+  void nextTick(() => {
+    scheduled = false
+    requestAnimationFrame(measure)
+  })
+}
+
+let ro: ResizeObserver | null = null
+onMounted(() => {
+  schedule()
+  if (typeof ResizeObserver !== 'undefined' && noteEl.value?.parentElement) {
+    ro = new ResizeObserver(schedule)
+    ro.observe(noteEl.value.parentElement)
+  }
+})
+onUpdated(schedule)
+onBeforeUnmount(() => { ro?.disconnect(); ro = null })
 </script>

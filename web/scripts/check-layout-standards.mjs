@@ -838,6 +838,66 @@ const main = async () => {
     return { violations: out }
   })
 
+  // ── NOTE：行内优先 / 下置例外 / 卡片内文本不相交（§27.29.8） ────────────
+  const NOTE_PAGES = ['settings-certificates', 'settings-basic', 'settings-cluster', 'notifications']
+  for (const pageId of NOTE_PAGES) {
+    await run(`NOTE 行内说明与重叠（${pageId}）`, async () => {
+      await nav(pageId)
+      const res = await evaluate(`(() => {
+        ${HELPERS}
+        const out = []
+        const cards = [...document.querySelectorAll('.el-card')].filter(vis)
+        for (const card of cards) {
+          const boxes = []
+          for (const item of [...card.querySelectorAll('.el-form-item')].filter(vis)) {
+            const lab = item.querySelector('.el-form-item__label')
+            const content = item.querySelector('.el-form-item__content')
+            if (!content) continue
+            const control = [...content.children].find((c) => vis(c) && !/form-hint|form-note/.test(String(c.className)))
+            const note = content.querySelector(':scope > .form-hint-inline, :scope > .form-hint-below')
+            if (lab) boxes.push({ k: 'label', e: lab })
+            if (control) boxes.push({ k: 'control', e: control })
+            if (note) boxes.push({ k: 'note', e: note })
+            if (!note || !control) continue
+            const cR = R(control), nR = R(note), contentR = R(content)
+            const isBelow = note.classList.contains('form-hint-below')
+            if (note.classList.contains('form-hint-inline')) {
+              const gap = nR.l - cR.r
+              if (gap < 6.5 || gap > 10.5) out.push({ reason: '行内说明左缘与控件右缘差 ' + gap.toFixed(1) + 'px（应为 8）' })
+              const lh = Number.parseFloat(getComputedStyle(note).lineHeight) || 16
+              const lines = Math.round(nR.h / lh)
+              if (lines > 2) out.push({ reason: '行内说明折行 ' + lines + ' 行（>2 应下置）' })
+            } else if (isBelow) {
+              // 下置只允许：满宽控件 或 行内可用宽度下会折 >2 行（用户裁定 (a)(b)）。
+              const full = cR.w >= contentR.w * 0.95
+              let wouldLines = 1
+              if (!full) {
+                const avail = contentR.r - cR.r - 8
+                const probe = note.cloneNode(true)
+                probe.className = 'form-hint-inline'
+                probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:' + Math.max(0, avail) + 'px;max-width:none;flex:none;margin:0;min-width:0'
+                content.appendChild(probe)
+                const lh = Number.parseFloat(getComputedStyle(probe).lineHeight) || 16
+                wouldLines = Math.max(1, Math.round(probe.getBoundingClientRect().height / lh))
+                probe.remove()
+              }
+              if (!full && wouldLines <= 2) out.push({ reason: '可用宽度可容 ≤2 行却下置（' + cR.w.toFixed(0) + '/' + contentR.w.toFixed(0) + '）' })
+            }
+          }
+          for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+              const a = R(boxes[i].e), b = R(boxes[j].e)
+              const inter = !(a.r <= b.l + 1 || b.r <= a.l + 1 || a.b <= b.t + 1 || b.b <= a.t + 1)
+              if (inter) out.push({ reason: '卡片内文本矩形相交：' + boxes[i].k + ' × ' + boxes[j].k })
+            }
+          }
+        }
+        return out
+      })()`)
+      return { violations: res }
+    })
+  }
+
   cdp.close()
   if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ lang: LANG, violations, skipped, details }, null, 1))
 
