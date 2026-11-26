@@ -196,7 +196,7 @@ test('缓动/涟漪/浮签字色四组跨引擎重复实现收敛到 threatTheme
   const theme = code('src/utils/threatTheme.ts')
   // 单源定义在本文件，两引擎只导入
   assert.match(theme, /export function easeOutCubic\(/)
-  assert.match(theme, /export const FLOW_HOVER_TIP_COLOR = '#/)
+  assert.match(theme, /export const FLOW_HOVER_TIP_COLOR = threatTokens\./)
   assert.match(theme, /export const FLOW_RIPPLE_SECONDS = 1\.8/)
   assert.match(theme, /export const FLOW_RIPPLE_START_RADIUS = 3/)
   assert.match(theme, /export const FLOW_RIPPLE_GROWTH_RADIUS = 26/)

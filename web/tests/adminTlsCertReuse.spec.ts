@@ -84,7 +84,7 @@ test('组件接线：确定按钮与 confirmAdminTls 共用同一门', () => {
   // 只查标识符出现无法区分「认库内证书」与「反着认」：把条件反转（`!adminTlsHasCert`
   // → `adminTlsHasCert`）或删掉该合取项都仍命中。故按合取项逐个断言，且前缀 `!`
   // 必须是拦截语义（放行条件写成取反即红）。
-  const gate = section(save, 'if (tlsPending', 'ElMessage.warning')
+  const gate = section(save, 'if (tlsPending', 'toast.warning')
   assert.match(gate, /adminTls\.value\.enabled/, '保存门只在启用态要求材料')
   assert.match(gate, /adminTls\.value\.mode === 'upload'/, '保存门只对上传来源要求材料')
   assert.match(gate, /!stagedAdminTlsCert\.value/, '无暂存材料才拦截')

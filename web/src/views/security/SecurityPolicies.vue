@@ -95,8 +95,8 @@
              行重建会重播缩放淡入，居中缩放令标签左缘从中心外起步再回位（视觉上「数字先右偏再归位」）。 -->
         <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.policies.table.trigger24h')" width="108">
           <template #default="{ row }">
-            <el-tag v-if="(row.trigger_24h ?? 0) > 0" disable-transitions size="small" type="danger" effect="plain" class="policy-trigger-tag">{{ row.trigger_24h }}</el-tag>
-            <el-tag v-else disable-transitions size="small" type="info" effect="plain" class="policy-trigger-tag">0</el-tag>
+            <StatusTag v-if="(row.trigger_24h ?? 0) > 0" disable-transitions tone="danger" class="policy-trigger-tag">{{ row.trigger_24h }}</StatusTag>
+            <StatusTag v-else disable-transitions tone="info" class="policy-trigger-tag">0</StatusTag>
           </template>
         </el-table-column>
         <el-table-column :label="t('app.security.policies.table.status')" width="72">
@@ -157,9 +157,9 @@
             <div class="migrate-preview-tags">
               <!-- 四阶段恒出（2026-09-21 用户裁定：与查看弹框/流程弹框同口径）——
                    空阶段灰态标注「未启用 · 不生成」，不再整段缺席 -->
-              <el-tag v-for="type in (['stage0', 'stage1', 'stage2', 'stage3'] as const)" :key="type" size="small" effect="plain" :type="migrateChildTypes.includes(type) ? 'primary' : 'info'">
+              <StatusTag v-for="type in (['stage0', 'stage1', 'stage2', 'stage3'] as const)" :key="type" :tone="migrateChildTone(migrateChildTypes.includes(type))">
                 {{ migrateChildTypes.includes(type) ? t('app.security.policies.migrate.childWithType', { name: presetName(migratePolicy), type: POLICY_TYPE_SHORT_LABELS[type] }) : t('app.security.policies.migrate.childDisabled', { type: POLICY_TYPE_SHORT_LABELS[type] }) }}
-              </el-tag>
+              </StatusTag>
             </div>
           </div>
         </div>
@@ -170,7 +170,7 @@
               <div v-for="rule in migrateBoundRules" :key="rule.caddy_id" class="migrate-preview-rule">
                 <span class="migrate-preview-rule-name">{{ rule.name }}</span>
                 <span class="migrate-preview-rule-meta">{{ rule.domain || '-' }}:{{ rule.listen_port }}</span>
-                <el-tag v-if="migrateStage2SkipRisk.some((r) => r.caddy_id === rule.caddy_id)" size="small" type="warning" effect="plain">{{ t('app.security.policies.migrate.willSkip') }}</el-tag>
+                <StatusTag v-if="migrateStage2SkipRisk.some((r) => r.caddy_id === rule.caddy_id)" tone="warning">{{ t('app.security.policies.migrate.willSkip') }}</StatusTag>
               </div>
             </template>
             <div v-else class="migrate-preview-empty">{{ t('app.security.policies.migrate.noBindings') }}</div>
@@ -259,7 +259,7 @@
             </el-form-item>
             <el-form-item v-else :label="t('app.security.policies.editor.typeLabel')" for="policy-type-static">
               <input type="text" id="policy-type-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-              <el-tag :type="editorPolicyType === 'mixed' ? 'warning' : 'primary'" effect="plain">{{ POLICY_TYPE_LABELS[editorPolicyType] }}</el-tag>
+              <StatusTag :tone="policyTypeTone(editorPolicyType)">{{ POLICY_TYPE_LABELS[editorPolicyType] }}</StatusTag>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.editor.nameLabel')" required>
               <el-input v-model="form.name" :placeholder="t('app.security.policies.editor.namePlaceholder')" :maxlength="SECURITY_NAME_MAX_RUNES" show-word-limit />
@@ -398,17 +398,15 @@
               <!-- ghost 标签：CRS 更新后消失的规则 ID / 遗留文件名形态（级联无法映射
                    路径），可读展示（「942100 —（当前 CRS 已无此规则）」式）且可删除 -->
               <div v-if="crsGroupGhostTags.length > 0" class="crs-ghost-tags">
-                <el-tag
+                <StatusTag
                   v-for="opt in crsGroupGhostTags"
                   :key="opt.value"
-                  size="small"
-                  type="info"
-                  effect="plain"
+                  tone="info"
                   :closable="!crsFieldsOff && !isReadOnly"
                   :disable-transitions="true"
                   :title="opt.title"
                   @close="removeCrsGroupValue(opt.value)"
-                >{{ opt.label }}</el-tag>
+                >{{ opt.label }}</StatusTag>
               </div>
             </el-form-item>
             <!-- 跨策略 CRS 规则组重复实时警告（随当前选择重算）：el-form 直接子级
@@ -490,17 +488,15 @@
                             </div>
                           </template>
                         </el-autocomplete>
-                        <el-tag
+                        <StatusTag
                           v-if="exclusionRowGhostLabel(row.target) !== ''"
-                          size="small"
-                          type="info"
-                          effect="plain"
+                          tone="info"
                           class="exclusion-target-ghost"
                           :title="exclusionRowGhostTitle(row.target)"
                           :closable="!crsFieldsOff && !isReadOnly"
                           :disable-transitions="true"
                           @close="row.target = ''"
-                        >{{ exclusionRowGhostLabel(row.target) }}</el-tag>
+                        >{{ exclusionRowGhostLabel(row.target) }}</StatusTag>
                         <!-- 行级矛盾提示：目标同时出现在规则组正选与排除清单（单条 ID 矛盾 /
                              整组冗余），排除恒优先——提示而非阻断。行内警告图标 +
                              tooltip 悬浮展示全文，不占布局流 -->
@@ -570,7 +566,7 @@
                 </el-table>
                 <div class="exclusion-toolbar">
                   <el-button size="small" type="primary" plain :disabled="crsFieldsOff || isReadOnly || crsExcludedRows.length >= CRS_EXCLUDED_MAX_ROWS" @click="addExcludedRule">{{ t('app.security.policies.waf.addExclusion') }}</el-button>
-                  <el-tag size="small" type="info" effect="plain" class="exclusion-count">{{ crsExcludedRows.length }}/{{ CRS_EXCLUDED_MAX_ROWS }}</el-tag>
+                  <StatusTag tone="info" class="exclusion-count">{{ crsExcludedRows.length }}/{{ CRS_EXCLUDED_MAX_ROWS }}</StatusTag>
                 </div>
 
               </template>
@@ -811,14 +807,14 @@
                 <div v-if="boundRuleRows.length > 0" class="bound-rule-list">
                   <div v-for="row in boundRuleRows" :key="row.caddyId" class="bound-rule-row">
                     <div class="bound-rule-head">
-                      <el-tag v-if="row.protocol === 'tcp'" size="small" effect="plain" class="proto-tcp-tag rule-proto-badge">TCP</el-tag>
-                      <el-tag v-else size="small" type="primary" effect="plain" class="rule-proto-badge">HTTP</el-tag>
+                      <StatusTag v-if="row.protocol === 'tcp'" class="proto-tcp-tag rule-proto-badge" tone="info">TCP</StatusTag>
+                      <StatusTag v-else tone="primary" class="rule-proto-badge">HTTP</StatusTag>
                       <span class="bound-rule-name" :title="boundRuleTitle(row)">{{ row.name }}</span>
                       <!-- 策略顺序=执行序（用户裁定）：上移/下移调整本策略在该规则绑定链中的
                            位置，只暂存（bindingOrderEdits），随「保存」按新序整链提交；
                            与页面显示无关（拦截页按触发策略归因，见拦截页步骤注记）。 -->
                       <span class="bound-rule-order">
-                        <el-tag v-if="bindingOrderPending(row.caddyId)" type="primary" size="small" effect="plain" disable-transitions class="bound-rule-order-tag">{{ t('app.security.policies.bind.orderPending') }}</el-tag>
+                        <StatusTag v-if="bindingOrderPending(row.caddyId)" tone="primary" disable-transitions class="bound-rule-order-tag">{{ t('app.security.policies.bind.orderPending') }}</StatusTag>
                         <el-button v-if="!isReadOnly" size="small" link :disabled="saving || !canMoveSelf(row.caddyId, -1)" @click="moveSelfInChain(row.caddyId, -1)">{{ t('app.security.policies.common.moveUp') }}</el-button>
                         <el-button v-if="!isReadOnly" size="small" link :disabled="saving || !canMoveSelf(row.caddyId, 1)" @click="moveSelfInChain(row.caddyId, 1)">{{ t('app.security.policies.common.moveDown') }}</el-button>
                       </span>
@@ -916,8 +912,8 @@
         <div v-show="currentStep === WIZARD_STEP.PREVIEW" class="step-content">
           <div class="preview-meta">
             <span class="preview-meta-name">{{ form.name || '-' }}</span>
-            <el-tag :type="editorPolicyType === 'mixed' ? 'warning' : 'primary'" size="small" effect="plain">{{ POLICY_TYPE_LABELS[editorPolicyType] }}</el-tag>
-            <el-tag :type="form.enabled ? 'success' : 'info'" size="small" effect="light">{{ form.enabled ? t('app.security.policies.status.enabled') : t('app.security.policies.status.disabled') }}</el-tag>
+            <StatusTag :tone="policyTypeTone(editorPolicyType)">{{ POLICY_TYPE_LABELS[editorPolicyType] }}</StatusTag>
+            <StatusTag :tone="boolTone(form.enabled)" effect="light">{{ form.enabled ? t('app.security.policies.status.enabled') : t('app.security.policies.status.disabled') }}</StatusTag>
             <span v-if="form.description" class="preview-meta-desc" :title="form.description">{{ form.description }}</span>
           </div>
           <div class="preview-pipeline">
@@ -1006,8 +1002,8 @@
             <div v-for="rule in pickerPagedRules" :key="rule.caddy_id" class="rule-picker-item">
               <el-checkbox :value="rule.caddy_id" :disabled="pickerMeta(rule).blockReason !== ''">
                 <!-- 行协议徽标在规则名左（用户裁定）：TCP 青/HTTP 蓝 = 事件日志方法列同款 el-tag 单源 -->
-                <el-tag v-if="rule.protocol === 'tcp'" size="small" effect="plain" class="proto-tcp-tag rule-picker-proto">TCP</el-tag>
-                <el-tag v-else size="small" type="primary" effect="plain" class="rule-picker-proto">HTTP</el-tag>
+                <StatusTag v-if="rule.protocol === 'tcp'" class="proto-tcp-tag rule-picker-proto" tone="info">TCP</StatusTag>
+                <StatusTag v-else tone="primary" class="rule-picker-proto">HTTP</StatusTag>
                 <span class="rule-picker-name">{{ rule.name }}</span>
                 <span class="rule-picker-meta">{{ rule.domain || '-' }}:{{ rule.listen_port }}</span>
               </el-checkbox>
@@ -1127,7 +1123,7 @@
               <div class="defaults-row-head">
                 <el-icon class="defaults-chevron"><ArrowRight /></el-icon>
                 <span class="defaults-row-name" :title="defaultPresetRowLabel(row, 'desc', t)">{{ defaultPresetRowLabel(row, 'name', t) }}</span>
-                <el-tag size="small" effect="plain" :type="defaultsStatusTagType(row.status)">{{ t(`app.security.policies.defaults.status.${row.status}`) }}</el-tag>
+                <StatusTag :tone="defaultsPolicyTone(row.status)">{{ t(`app.security.policies.defaults.status.${row.status}`) }}</StatusTag>
               </div>
               <div v-if="defaultsExpanded.has(section.key + row.name)" class="defaults-row-detail" @click.stop>
                 <div class="defaults-detail-line">
@@ -1141,8 +1137,8 @@
                 <div v-if="(row.listRefs?.length ?? 0) > 0 || (row.systemRefs?.length ?? 0) > 0" class="defaults-detail-line">
                   <span class="defaults-detail-label">{{ t('app.security.policies.defaults.detailRefs') }}</span>
                   <span class="defaults-detail-refs">
-                    <el-tag v-for="r in row.listRefs ?? []" :key="r" size="small" effect="plain">{{ refName(r) }}</el-tag>
-                    <el-tag v-for="r in row.systemRefs ?? []" :key="r" size="small" effect="plain" type="info">{{ defaultPresetSystemListLabel(r, defaultsCatalog?.system_lists, t) }}</el-tag>
+                    <StatusTag v-for="r in row.listRefs ?? []" :key="r" tone="info">{{ refName(r) }}</StatusTag>
+                    <StatusTag v-for="r in row.systemRefs ?? []" :key="r" tone="info">{{ defaultPresetSystemListLabel(r, defaultsCatalog?.system_lists, t) }}</StatusTag>
                   </span>
                 </div>
               </div>
@@ -1160,7 +1156,7 @@
           </span>
         </div>
         <div v-if="defaultsPhase === 'done' && defaultsApplyFailed && defaultsFailedItems.length" class="defaults-failed-names">
-          <el-tag v-for="n in defaultsFailedItems" :key="n.kind + n.name" size="small" effect="plain" type="danger">{{ defaultPresetRowLabel(n, 'name', t) }}</el-tag>
+          <StatusTag v-for="n in defaultsFailedItems" :key="n.kind + n.name" tone="danger">{{ defaultPresetRowLabel(n, 'name', t) }}</StatusTag>
         </div>
       </div>
       <template #footer>
@@ -1188,7 +1184,7 @@ import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import { cityEnName } from '@/utils/cityEnNames'
 import { useI18n } from 'vue-i18n'
 import { Plus, Lock, InfoFilled, CircleCheckFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document, MagicStick } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import type { CascaderOption, CascaderProps, LazyLoad } from 'element-plus'
 import { request, ApiRequestError, mfaAwareSuccess } from '@/utils/api'
 import { showSaveResult } from '@/utils/saveResult'
@@ -1222,6 +1218,9 @@ import { policyDeleteScope } from '@/utils/securityPolicyList'
 import { buildPolicyPayload, ccDetectWithoutHumanWarning, ccEffectiveAction, ccFormFromIntervention, ccInterventionFromForm, ccStage2PageOptions, challengePageMissingWidget as challengePageNeedsWidgetCheck, crawlerExemptionNeedsEngines, trustEnabledForPolicyType, type CCIntervention } from '@/utils/policyPayload'
 import { activateOnce } from '@/utils/keyboardActivate'
 import PageHeader from '@/components/common/PageHeader.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { boolTone, defaultsPolicyTone, migrateChildTone, policyTypeTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t, locale } = useI18n()
 // 预置内容的显示名：默认策略/预置名单由服务端按身份下发 name_key（语言无关
@@ -1320,7 +1319,6 @@ const defaultsSections = computed<DefaultsSection[]>(() => {
 // （utils/defaultPresets；未知码 fail-visible 原样显示码）；未登记的行
 // （用户自建/旧后端无键）显示后端原文。
 // §15 状态标签语义：未创建/已存在=info·success、创建后=success、需重建/已重建/已禁用=warning
-const defaultsStatusTagType = (status: string): 'success' | 'info' | 'warning' =>
   status === 'missing' || status === 'exists' ? 'info' : status === 'created' ? 'success' : 'warning'
 // disabled=行存在但 enabled=0（用户手动禁用）。apply（非 reset）不改写它——既不算
 // exists 也不算 missing；reset 才删除重建恢复 enabled=1。故「可执行动作」判据必须
@@ -1353,7 +1351,7 @@ const loadDefaultsCatalog = async (): Promise<void> => {
   } catch {
     defaultsCatalog.value = null
     defaultsLoadFailed.value = true
-    ElMessage.error(t('app.security.policies.defaults.loadFailed'))
+    toast.error(t('app.security.policies.defaults.loadFailed'))
   } finally {
     defaultsLoading.value = false
   }
@@ -1412,7 +1410,7 @@ const runApplyDefaults = async (): Promise<void> => {
     const settled = defaultsFlowSettled(false)
     defaultsPhase.value = settled.phase
     defaultsApplyFailed.value = settled.failed
-    ElMessage.error(t('app.security.policies.defaults.applyFailed'))
+    toast.error(t('app.security.policies.defaults.applyFailed'))
   } finally {
     // 兜底：任何未走到 done 的路径都必须退出 running（失败即完成态，可关框、
     // 可重试）。否则 running 会永久锁死弹框（show-close / escape / 取消全被禁）。
@@ -1749,7 +1747,7 @@ const moveSelfInChain = (caddyId: string, direction: -1 | 1): void => {
   // 阶段 0 置顶归一还原（触发顺序不变）——保留现状行为（不硬禁用、暂存照常
   // 写入），给 info 反馈代替零反馈的无效点击。
   if (JSON.stringify(normalizeOrder(next)) === JSON.stringify(normalizeOrder(order))) {
-    ElMessage.info(t('app.security.policies.msg.swapNoop'))
+    toast.info(t('app.security.policies.msg.swapNoop'))
   }
   bindingOrderEdits.value = { ...bindingOrderEdits.value, [caddyId]: next }
 }
@@ -1838,7 +1836,7 @@ const submitMigrate = async (): Promise<void> => {
     // （messageKey 优先，zh 标记兜底）；有退化才弹，无退化不重复 toast。
     if (isCaddyApplyDegraded(res)) showSaveResult(res, '')
     if (data && data.skipped.length > 0) {
-      ElMessage.warning(t('app.security.policies.msg.migrateSkipped', { n: data.skipped.length, reasons: data.skipped.map((s) => s.reason).join(t('app.security.policies.common.sepSemi')) }))
+      toast.warning(t('app.security.policies.msg.migrateSkipped', { n: data.skipped.length, reasons: data.skipped.map((s) => s.reason).join(t('app.security.policies.common.sepSemi')) }))
     }
     migrateVisible.value = false
     await fetchData()
@@ -2011,14 +2009,14 @@ const refreshBindingsSnapshot = async (): Promise<boolean> => {
 
 const openBindRulesDialog = async (row: PolicySummary): Promise<void> => {
   if (securityBindingsLoading.value || securityBindingsFailed.value || bindRulesOpening.value) {
-    ElMessage.warning(securityBindingsLoading.value ? t('app.security.policies.msg.bindingsLoading') : t('app.security.policies.msg.bindingsFailedReload'))
+    toast.warning(securityBindingsLoading.value ? t('app.security.policies.msg.bindingsLoading') : t('app.security.policies.msg.bindingsFailedReload'))
     return
   }
   bindRulesOpening.value = true
   try {
     // 打开前重取一次快照（保存是全量替换，旧快照的 delta 不等于当前真实绑定集）
     if (!(await refreshBindingsSnapshot())) {
-      ElMessage.error(t('app.security.policies.msg.bindingsRefreshFailed'))
+      toast.error(t('app.security.policies.msg.bindingsRefreshFailed'))
       return
     }
     bindRulesPolicy.value = row
@@ -2577,7 +2575,7 @@ const removeExcludedRule = (idx: number): void => {
 const onExclusionIpsChange = (row: CrsExcludedRow, value: string[]): void => {
   const invalid = value.find((entry) => !isValidCidr(entry))
   if (invalid !== undefined) {
-    ElMessage.error(t('app.security.policies.msg.invalidCidr', { items: invalid }))
+    toast.error(t('app.security.policies.msg.invalidCidr', { items: invalid }))
     row.ips = value.filter((entry) => isValidCidr(entry))
     return
   }
@@ -2641,32 +2639,32 @@ const validateExcludedRules = (): boolean => {
     const row = crsExcludedRows.value[i]
     if (!row || !isFilledExclusionRow(row)) continue
     if (row.target.trim() === '') {
-      ElMessage.error(t('app.security.policies.msg.exclusionNoTarget', { n: i + 1 }))
+      toast.error(t('app.security.policies.msg.exclusionNoTarget', { n: i + 1 }))
       return false
     }
     if (row.scope === 'ip' && row.ips.length === 0) {
-      ElMessage.error(t('app.security.policies.msg.exclusionNoIp', { n: i + 1 }))
+      toast.error(t('app.security.policies.msg.exclusionNoIp', { n: i + 1 }))
       return false
     }
     if (row.scope === 'list' && row.listRefs.length === 0) {
-      ElMessage.error(t('app.security.policies.msg.exclusionNoList', { n: i + 1 }))
+      toast.error(t('app.security.policies.msg.exclusionNoList', { n: i + 1 }))
       return false
     }
     if (row.scope === 'path') {
       const p = row.path.trim()
       if (p === '') {
-        ElMessage.error(t('app.security.policies.msg.exclusionNoPath', { n: i + 1 }))
+        toast.error(t('app.security.policies.msg.exclusionNoPath', { n: i + 1 }))
         return false
       }
       // 与后端 400 规则同口径前置拦截（后端 400 为最终裁决，此处避免保存卡死）：
       // 必须以 / 开头；≤256 字符（输入框 maxlength 已限，此处兜底）；
       // 无空白/控制字符/双引号/反斜杠（渲染为 @beginsWith 字面量，含引号会破配置）
       if (!p.startsWith('/')) {
-        ElMessage.error(t('app.security.policies.msg.exclusionPathSlash', { n: i + 1 }))
+        toast.error(t('app.security.policies.msg.exclusionPathSlash', { n: i + 1 }))
         return false
       }
       if (p.length > 256 || /[\s"'\\]/.test(p) || /[\u0000-\u0008\u000e-\u001f\u007f]/.test(p)) {
-        ElMessage.error(t('app.security.policies.msg.exclusionPathChars', { n: i + 1 }))
+        toast.error(t('app.security.policies.msg.exclusionPathChars', { n: i + 1 }))
         return false
       }
     }
@@ -2724,7 +2722,7 @@ watch(() => form.value.ip_acl_mode, (mode) => {
   const kept = ipACLListRefs.value.filter((id) => !builtinIds.has(id))
   if (kept.length !== ipACLListRefs.value.length) {
     ipACLListRefs.value = kept
-    ElMessage.warning(t('app.security.policies.msg.builtinDenyOnly'))
+    toast.warning(t('app.security.policies.msg.builtinDenyOnly'))
   }
 })
 
@@ -2798,19 +2796,19 @@ const validateIpAclList = (): boolean => {
   if (form.value.ip_acl_enabled) {
     const invalidEntry = ipACLList.value.find((entry) => !isValidCidr(entry))
     if (invalidEntry) {
-      ElMessage.error(t('app.security.policies.msg.invalidCidr', { items: invalidEntry }))
+      toast.error(t('app.security.policies.msg.invalidCidr', { items: invalidEntry }))
       return false
     }
   }
   if (ipWhitelistEnabled.value) {
     const invalidTrustEntry = ipWhitelist.value.find((entry) => !isValidCidr(entry))
     if (invalidTrustEntry) {
-      ElMessage.error(t('app.security.policies.msg.invalidTrustCidr', { items: invalidTrustEntry }))
+      toast.error(t('app.security.policies.msg.invalidTrustCidr', { items: invalidTrustEntry }))
       return false
     }
   }
   if (form.value.geoip_enabled && geoipCountries.value.length === 0) {
-    ElMessage.error(t('app.security.policies.msg.regionRequired'))
+    toast.error(t('app.security.policies.msg.regionRequired'))
     return false
   }
   return true
@@ -2819,7 +2817,7 @@ const validateIpAclList = (): boolean => {
 const nextStep = (): void => {
   if (currentStep.value === WIZARD_STEP.BASIC) {
     if (!form.value.name.trim()) {
-      ElMessage.warning(t('app.security.policies.msg.nameRequired'))
+      toast.warning(t('app.security.policies.msg.nameRequired'))
       return
     }
     moveToAdjacentWizardStep(1)
@@ -3382,12 +3380,12 @@ const openExtractDialog = (side: 'acl' | 'trust'): void => {
 const confirmExtract = async (): Promise<void> => {
   if (extracting.value) return
   const name = extractForm.value.name.trim()
-  if (!name) { ElMessage.warning(t('app.security.policies.msg.listNameRequired')); return }
-  if (name.length > 50) { ElMessage.warning(t('app.security.policies.msg.listNameTooLong')); return }
-  if (extractForm.value.category.length > 32) { ElMessage.warning(t('app.security.policies.msg.categoryTooLong')); return }
+  if (!name) { toast.warning(t('app.security.policies.msg.listNameRequired')); return }
+  if (name.length > 50) { toast.warning(t('app.security.policies.msg.listNameTooLong')); return }
+  if (extractForm.value.category.length > 32) { toast.warning(t('app.security.policies.msg.categoryTooLong')); return }
   const sourceEntries = extractSourceEntries.value.map((value) => value.trim()).filter((value) => value !== '')
-  if (sourceEntries.length === 0) { ElMessage.warning(t('app.security.policies.msg.extractEmpty')); return }
-  if (sourceEntries.length > 2000) { ElMessage.warning(t('app.security.policies.msg.extractMax')); return }
+  if (sourceEntries.length === 0) { toast.warning(t('app.security.policies.msg.extractEmpty')); return }
+  if (sourceEntries.length > 2000) { toast.warning(t('app.security.policies.msg.extractMax')); return }
   try {
     await ElMessageBox.confirm(t('app.security.policies.msg.extractConfirm', { name, n: sourceEntries.length }), t('app.security.policies.common.confirmTitle'), { type: 'warning' })
   } catch { return }
@@ -3527,10 +3525,10 @@ async function openDialog(row?: PolicySummary) {
       if (form.value.block_page_id > 0 && blockPagesFresh) {
         if (!blockPages.value.some((p) => p.id === form.value.block_page_id)) {
           form.value.block_page_id = blockPages.value.find((p) => p.id === 1)?.id ?? blockPages.value[0]?.id ?? 0
-          ElMessage.warning(t('app.security.policies.msg.pageResetDefault'))
+          toast.warning(t('app.security.policies.msg.pageResetDefault'))
         }
       } else if (form.value.block_page_id > 0 && !blockPagesFresh) {
-        ElMessage.warning(t('app.security.policies.msg.pageRefreshFailed'))
+        toast.warning(t('app.security.policies.msg.pageRefreshFailed'))
       }
     } catch (error: unknown) {
       // catch 路径也要先比对序列号——GET 失败的过期请求会清空
@@ -3685,24 +3683,24 @@ const challengePageMissingWidget = computed<boolean>(() => challengePageNeedsWid
 const handleSave = async () => {
   if (saving.value) return
   if (!form.value.name.trim()) {
-    ElMessage.warning(t('app.security.policies.msg.nameRequired'))
+    toast.warning(t('app.security.policies.msg.nameRequired'))
     currentStep.value = WIZARD_STEP.BASIC
     return
   }
   if (editorPolicyType.value === 'stage2' && challengePageMissingWidget.value) {
-    ElMessage.error(t('app.security.policies.human.challengePageNeedsWidget'))
+    toast.error(t('app.security.policies.human.challengePageNeedsWidget'))
     currentStep.value = WIZARD_STEP.BLOCK_PAGE
     return
   }
   // CC-only 警告（非阻断）：CC 检测开启但人机验证关闭 → CC 阈值永不
   // 生效（仅挑战页判定攻击性行为）。就近 warning 提示后照常保存，不 return。
   if (ccDetectWithoutHumanWarning({ policyType: editorPolicyType.value, ccDetectEnabled: form.value.cc_detect_enabled, humanVerifyMode: form.value.human_verify_mode })) {
-    ElMessage.warning(t('app.security.policies.human.ccNeedsHuman'))
+    toast.warning(t('app.security.policies.human.ccNeedsHuman'))
   }
   // 类型裁剪后的阶段不参与校验（步骤已被裁剪，校验跳转目标不存在）
   // 阶段 0 信任名单策略：名单（内联∪引用合并口径）必须非空
   if (typeAllowsStage(0) && whitelistSaveCount.value === 0) {
-    ElMessage.error(t('app.security.policies.msg.stage0NeedsIp'))
+    toast.error(t('app.security.policies.msg.stage0NeedsIp'))
     currentStep.value = WIZARD_STEP.TRUST
     return
   }
@@ -3711,7 +3709,7 @@ const handleSave = async () => {
   if (typeAllowsStage(0)) {
     const bad = ipWhitelist.value.find((v) => !isValidCidr(v))
     if (bad !== undefined) {
-      ElMessage.error(t('app.security.policies.msg.invalidTrustEntry', { entry: bad }))
+      toast.error(t('app.security.policies.msg.invalidTrustEntry', { entry: bad }))
       currentStep.value = WIZARD_STEP.TRUST
       return
     }
@@ -3728,7 +3726,7 @@ const handleSave = async () => {
   // （crawlerEngineSelected: len==0 → true，为兼容存量不允许改），而 UI 复选框
   // 「全不选」的直觉语义是「不豁免任何引擎」——两者相反，必须阻止静默放宽。
   if (typeAllowsStage(1) && crawlerExemptionNeedsEngines({ geoipEnabled: form.value.geoip_enabled, crawlerExempt: form.value.geoip_crawler_exempt, engines: form.value.geoip_crawler_engines })) {
-    ElMessage.error(t('app.security.policies.msg.crawlerNoneSelected'))
+    toast.error(t('app.security.policies.msg.crawlerNoneSelected'))
     currentStep.value = WIZARD_STEP.IP_ACL
     return
   }
@@ -3761,7 +3759,7 @@ const handleSave = async () => {
     })
     if (overLimit.length > 0) {
       const names = overLimit.map((id) => allRules.value.find((r) => r.caddy_id === id)?.name || id).join(t('app.security.policies.common.sep'))
-      ElMessage.error(t('app.security.policies.msg.capReached', { max: MAX_POLICIES_PER_RULE, names }))
+      toast.error(t('app.security.policies.msg.capReached', { max: MAX_POLICIES_PER_RULE, names }))
       currentStep.value = WIZARD_STEP.BINDINGS
       return
     }
@@ -3776,7 +3774,7 @@ const handleSave = async () => {
       : []
     if (stage2Conflict.length > 0) {
       const names = stage2Conflict.map((id) => allRules.value.find((r) => r.caddy_id === id)?.name || id).join(t('app.security.policies.common.sep'))
-      ElMessage.error(t('app.security.policies.msg.stage2Conflict', { names }))
+      toast.error(t('app.security.policies.msg.stage2Conflict', { names }))
       currentStep.value = WIZARD_STEP.BINDINGS
       return
     }
@@ -3874,7 +3872,7 @@ const handleSave = async () => {
       // 业务校验失败（400：绑定上限/CC 防护唯一门/规则不存在等）是结构性拒绝——
       // 原样重试必然再失败，不能承诺「可重试」；其余（网络/5xx）幂等重试安全。
       console.error('Failed to sync policy bindings:', error)
-      ElMessage.warning(error instanceof ApiRequestError && error.status === 400
+      toast.warning(error instanceof ApiRequestError && error.status === 400
         ? t('app.security.policies.msg.bindRejected')
         : t('app.security.policies.msg.bindPartialFail'))
       return
@@ -3928,14 +3926,14 @@ const handleSave = async () => {
         // 失败不静默：整片保持暂存，对话框保持打开以便重试（与绑定同步失败同款
         // 处理：结构性 400 不承诺可重试，其余幂等重试安全）。
         console.error('apply binding order failed', error)
-        ElMessage.warning(error instanceof ApiRequestError && error.status === 400
+        toast.warning(error instanceof ApiRequestError && error.status === 400
           ? t('app.security.policies.msg.orderRejected')
           : t('app.security.policies.msg.orderPartialFail'))
         return
       }
     }
     if (skippedOrderNotes.length > 0) {
-      ElMessage.warning(t('app.security.policies.msg.orderSkipped', { notes: skippedOrderNotes.join(t('app.security.policies.common.sepSemi')) }))
+      toast.warning(t('app.security.policies.msg.orderSkipped', { notes: skippedOrderNotes.join(t('app.security.policies.common.sepSemi')) }))
     }
     // 保存结果单条呈现：服务端 message 与退化语义键原样保留（语言无关判定）。
     showSaveResult(
@@ -3959,7 +3957,7 @@ const handleSave = async () => {
     // (本地 throw)在此提示。
   } catch (error) {
     if (!(error instanceof ApiRequestError)) {
-      ElMessage.error(error instanceof Error ? error.message : t('app.security.policies.msg.saveFailed'))
+      toast.error(error instanceof Error ? error.message : t('app.security.policies.msg.saveFailed'))
     }
   } finally { saving.value = false }
 }
@@ -4041,7 +4039,7 @@ const fetchRegions = async () => {
     regionsError.value = false
   } catch {
     regionsError.value = true
-    ElMessage.error(t('app.security.policies.msg.regionLoadFailed'))
+    toast.error(t('app.security.policies.msg.regionLoadFailed'))
   }
 }
 
@@ -4079,7 +4077,7 @@ onMounted(async () => {
     // toast，这里不再叠加误导性的「已被删除」提示。
     const row = policies.value.find((p) => p.id === focusId)
     if (row) openDialog(row)
-    else ElMessage.warning(t('app.security.policies.msg.policyDeleted', { id: focusId }))
+    else toast.warning(t('app.security.policies.msg.policyDeleted', { id: focusId }))
   }
   fetchRegions()
 })
@@ -4093,7 +4091,6 @@ onMounted(async () => {
 .mode-radio-group { flex-wrap: wrap; row-gap: 4px; }
 .wizard-steps { margin-bottom: var(--form-section-gap); }
 .wizard-steps :deep(.el-step__title) { white-space: nowrap; font-size: 13px; }
-html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 .wizard-steps.is-clickable :deep(.el-step) { cursor: pointer; }
 
 /* 内联名单行：select 占满剩余宽度，「提取为列表」链接按钮贴右侧（仅内联非空时出现） */
@@ -4101,7 +4098,7 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 .acl-inline-row .acl-inline-select { flex: 1; min-width: 0; }
 .acl-extract-btn { flex-shrink: 0; margin-left: auto; }
 
-.extract-source { font-size: 13px; color: #6b7280; }
+.extract-source { font-size: 13px; color: var(--text-secondary); }
 
 /* 步骤正文不再自写视口限高公式（§26-2）：弹框体由全局 max-height 单源滚动。 */
 .wizard-content { min-height: 360px; padding-right: 8px; }
@@ -4137,7 +4134,7 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
    列都错开（2026-11-26 用户实测「CC 防护步骤仍然乱」的错位来源），已删除。 */
 /* 标签行高 32px、small 按钮 24px——按钮下移 4px 使两者中线重合(垂直居中) */
 .exclusion-empty > .el-button { margin-top: 4px; }
-.exclusion-empty-tip { flex: 1; min-width: 0; font-size: 12px; color: #9ca3af; line-height: 1.5; }
+.exclusion-empty-tip { flex: 1; min-width: 0; font-size: 12px; color: var(--text-muted); line-height: 1.5; }
 /* 条目多时限高内部滚动（:max-height 由 el-table 实现表头 sticky 固定），不撑高弹框 */
 .exclusion-table { flex: 1 1 auto; min-width: 0; }
 /* 行内两列顶部对齐：td 统一顶部对齐，合并列（单行控件组 ~32px）与删除列（24px
@@ -4156,7 +4153,7 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 .exclusion-row-cell :deep(.exclusion-target-ghost .el-tag__content) { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 行级矛盾提示（与规则组选择冲突/冗余）：不占布局流的行内警告图标，tooltip 悬浮
    展示全文；固定 16px 宽度占位稳定，出现/消失不推移其他控件 */
-.exclusion-row-cell :deep(.exclusion-conflict-icon) { flex: 0 0 auto; font-size: 16px; color: #e6a23c; cursor: help; vertical-align: middle; }
+.exclusion-row-cell :deep(.exclusion-conflict-icon) { flex: 0 0 auto; font-size: 16px; color: var(--warning); cursor: help; vertical-align: middle; }
 /* 作用域 radios 自然紧凑宽；条件控件内联其后，条件区为恒定槽位——四态（ip 标签
    输入 / list 选择器 / path 前缀输入 / all 灰字短提示）同 flex 规格（1 1 200、
    min 160；ip/path max 300、list/all max 240），切换作用域不改变剩余空间分配，
@@ -4171,7 +4168,7 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 .exclusion-row-cell :deep(.exclusion-scope-control-list) { flex: 1 1 200px; min-width: 160px; max-width: 240px; }
 /* path 前缀输入与 ip 标签输入同一 flex 规格（四态条件区同槽位，切换作用域不抖动） */
 .exclusion-row-cell :deep(.exclusion-scope-control-path) { flex: 1 1 200px; min-width: 160px; max-width: 300px; }
-.exclusion-row-cell :deep(.exclusion-scope-all) { flex: 1 1 200px; min-width: 160px; max-width: 240px; font-size: 12px; color: #9ca3af; white-space: nowrap; }
+.exclusion-row-cell :deep(.exclusion-scope-all) { flex: 1 1 200px; min-width: 160px; max-width: 240px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
 /* ghost 兜底标签容器（crs_rule_groups 下方，普通 div） */
 .crs-ghost-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .crs-ghost-tags :deep(.el-tag__content) { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4189,25 +4186,25 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
   width: 100%;
   height: 32px;
   padding: 0 12px;
-  border: 1px solid #dcdfe6;
-  background: #ffffff;
+  border: 1px solid var(--border);
+  background: var(--surface-card);
   cursor: pointer;
   font-size: 13px;
-  color: #374151;
+  color: var(--text-regular);
   box-sizing: border-box;
   transition: border-color 0.2s ease;
 }
-.rule-picker-trigger:hover { border-color: #c0c4cc; }
+.rule-picker-trigger:hover { border-color: var(--text-muted); }
 /* 焦点环走 main.css 全局单源（DS-ST-2）。 */
-.rule-picker-placeholder { color: #a8abb2; }
-.rule-picker-arrow { color: #a8abb2; font-size: 12px; }
+.rule-picker-placeholder { color: var(--text-muted); }
+.rule-picker-arrow { color: var(--text-muted); font-size: 12px; }
 
 .bound-rule-list { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 /* 关联规则步骤：列表定高自滚——本步唯一滚动容器，弹框 body 不再出第二条滚动条 */
 .policy-wizard-dialog .bound-rule-list { max-height: 40vh; min-height: 200px; overflow-y: auto; padding-right: 4px; }
-.bound-rule-row { border: 1px solid #ebeef5; padding: 12px; }
+.bound-rule-row { border: 1px solid var(--border); padding: 12px; }
 .bound-rule-head { display: flex; align-items: center; gap: 8px; }
-.bound-rule-name { font-weight: 500; color: #1f2937; font-size: 13px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bound-rule-name { font-weight: 500; color: var(--text-primary); font-size: 13px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bound-rule-remove { margin-left: 6px; }
 .bound-rule-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 
@@ -4216,15 +4213,15 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
    统一为 el-form-item 包裹（EP label-width 自动对齐控件列，零 CSS 覆盖）
    单条缩进规则（宽度随容器自适应，无第二种弹框样式）。 */
 
-.binding-order-chip { font-size: 12px; padding: 0 8px; background: #f3f4f6; color: #4b5563; border: 1px solid #e5e7eb; display: inline-flex; align-items: center; line-height: 18px; vertical-align: middle; }
+.binding-order-chip { font-size: 12px; padding: 0 8px; background: var(--surface-hover); color: var(--text-regular); border: 1px solid var(--border); display: inline-flex; align-items: center; line-height: 18px; vertical-align: middle; }
 .binding-order-chip.is-self { font-weight: 700; box-shadow: inset 0 0 0 1px currentColor; }
 .binding-order-chip.is-disabled { opacity: 0.55; text-decoration: line-through; }
 /* 同阶段同色（阶段语义靠颜色区分，文案只保留序号）。 */
-.binding-order-chip.stage-0 { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
-.binding-order-chip.stage-1 { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
-.binding-order-chip.stage-2 { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
-.binding-order-chip.stage-3 { background: #ecfeff; color: #0e7490; border-color: #a5f3fc; }
-.binding-order-chip.stage-mixed { background: #f3f4f6; color: #4b5563; border-color: #e5e7eb; }
+.binding-order-chip.stage-0 { background: var(--success-bg); color: var(--el-color-success-dark-2); border-color: var(--el-color-success-light-5); }
+.binding-order-chip.stage-1 { background: var(--primary-bg); color: var(--el-color-primary-dark-2); border-color: var(--el-color-primary-light-5); }
+.binding-order-chip.stage-2 { background: var(--accent-bg); color: var(--accent-strong); border-color: var(--accent-soft); }
+.binding-order-chip.stage-3 { background: var(--cyan-bg); color: var(--cyan); border-color: var(--cyan-border); }
+.binding-order-chip.stage-mixed { background: var(--surface-hover); color: var(--text-regular); border-color: var(--border); }
 
 /* 拦截页归属汇总卡（用户验收裁定：逐条重复提示收敛为主行+例外分面；
    info-note 全局规范 + tone 修饰，禁局部 hack） */
@@ -4248,9 +4245,9 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 .rule-binding-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 /* 落点提示恒独占一行、位于标签区下方，与标签之间留稳定间距（标签占满整行把提示挤到
    第二行时不再紧贴标签）；无已绑策略时不叠加该间距（行距由 .is-empty 承担）。 */
-.rule-binding-landing { display: block; margin-top: 8px; font-size: 12px; color: #6b7280; }
+.rule-binding-landing { display: block; margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
 .rule-binding-preview.is-empty .rule-binding-landing { margin-top: 0; }
-.rule-binding-limit { font-size: 12px; color: #e6a23c; }
+.rule-binding-limit { font-size: 12px; color: var(--warning); }
 
 .rule-picker-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .rule-picker-toolbar .rule-picker-search { flex: 1; margin-bottom: 0; }
@@ -4263,13 +4260,13 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
   margin-bottom: 8px;
   padding: 0 4px;
 }
-.rule-picker-header-meta { font-size: 12px; color: #9ca3af; }
+.rule-picker-header-meta { font-size: 12px; color: var(--text-muted); }
 
 .rule-picker-list {
   min-height: 120px;
   max-height: 320px;
   overflow-y: auto;
-  background: #fff;
+  background: var(--surface-card);
 }
 
 .rule-picker-item {
@@ -4277,25 +4274,25 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
   flex-direction: column;
   align-items: stretch;
   padding: 4px 12px;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid var(--surface-hover);
 }
 .rule-picker-item:last-child { border-bottom: none; }
 .rule-picker-item :deep(.el-checkbox) { width: 100%; height: auto; padding: 4px 0; }
-.rule-picker-name { font-weight: 500; color: #1f2937; }
+.rule-picker-name { font-weight: 500; color: var(--text-primary); }
 .rule-picker-item :deep(.el-checkbox__label) { display: inline-flex; align-items: center; gap: 8px; }
 .rule-picker-proto { margin: 0; flex-shrink: 0; }
-.rule-picker-meta { margin-left: 8px; font-size: 12px; color: #9ca3af; font-family: monospace; }
+.rule-picker-meta { margin-left: 8px; font-size: 12px; color: var(--text-muted); font-family: monospace; }
 
 
 .picker-footer { display: flex; align-items: center; justify-content: space-between; }
-.picker-count { font-size: 13px; color: #6b7280; }
+.picker-count { font-size: 13px; color: var(--text-secondary); }
 .picker-footer-buttons { display: flex; gap: 12px; }
 
 /* ── 实体单职化：类型 tab / 阶段 chips / 生效投影 / 行内阶段页编辑 / 流水线预览 ── */
 .policy-type-tabs { margin-bottom: 4px; }
 .policy-type-tabs :deep(.el-tabs__header) { margin-bottom: 12px; }
 .policy-summary-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.policy-summary-text { font-size: 13px; color: #1f2937; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.policy-summary-text { font-size: 13px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .policy-trigger-tag { font-variant-numeric: tabular-nums; }
 /* 状态列启停开关：与规则列表状态开关同形（默认尺寸、开关核心无外边距） */
 .policy-toggle-switch :deep(.el-switch__core) { margin: 0; }
@@ -4305,12 +4302,12 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 .stage-projection-bar {
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--dlg-gap);
   margin: 0 0 var(--form-row-gap); padding: var(--form-note-gap) var(--form-row-gap);
-  background: var(--el-fill-color-lighter, #fafbfc); border: 1px dashed var(--el-border-color, #dcdfe6);
+  background: var(--el-fill-color-lighter, var(--surface-head)); border: 1px dashed var(--el-border-color, var(--border));
   font-size: 12px;
 }
-.stage-projection-desc { font-weight: 600; color: var(--el-text-color-regular, #606266); line-height: 1.8; flex: 0 1 auto; }
+.stage-projection-desc { font-weight: 600; color: var(--el-text-color-regular, var(--text-regular)); line-height: 1.8; flex: 0 1 auto; }
 .stage-projection-rules { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: flex-end; text-align: right; }
-.stage-projection-empty { color: var(--text-muted, #9ca3af); line-height: 1.8; }
+.stage-projection-empty { color: var(--text-muted); line-height: 1.8; }
 
 /* 关联规则行内：执行序上移/下移（暂存随保存提交）+ 归属紧凑标识 */
 .bound-rule-order { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
@@ -4318,40 +4315,40 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 
 /* 配置预览：三阶段投影（策略视角） */
 .preview-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 20px 12px; }
-.preview-meta-name { font-size: 15px; font-weight: 600; color: #1f2937; }
-.preview-meta-desc { font-size: 12px; color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
+.preview-meta-name { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+.preview-meta-desc { font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
 .preview-pipeline { display: flex; flex-direction: column; gap: 12px; margin: 0 20px; }
 .preview-bindings-card { margin: 12px 20px 0; }
-.preview-stage-card.is-disabled > .dialog-panel { background: #fafafa; border-style: dashed; }
-.preview-stage-empty { font-size: 12px; color: #9ca3af; }
+.preview-stage-card.is-disabled > .dialog-panel { background: var(--surface-stripe); border-style: dashed; }
+.preview-stage-empty { font-size: 12px; color: var(--text-muted); }
 .preview-policy-rows { margin-top: 0; }
 .preview-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: 13px; line-height: 1.8; }
-.preview-row-label { color: #6b7280; flex-shrink: 0; }
-.preview-row-detail { color: #1f2937; text-align: right; overflow: hidden; text-overflow: ellipsis; }
-.preview-stage-footnote { margin-top: 6px; font-size: 12px; color: #9ca3af; }
+.preview-row-label { color: var(--text-secondary); flex-shrink: 0; }
+.preview-row-detail { color: var(--text-primary); text-align: right; overflow: hidden; text-overflow: ellipsis; }
+.preview-stage-footnote { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
 
 .migrate-preview { display: flex; flex-direction: column; gap: 16px; }
 
 .migrate-preview-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .migrate-preview-rule { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.8; }
-.migrate-preview-rule-name { color: #1f2937; font-weight: 500; }
+.migrate-preview-rule-name { color: var(--text-primary); font-weight: 500; }
 
 /* 策略类型：与 el-form-item 完全同构的纵向独立 radio 列表（首行 32px 与输入框基线对齐） */
 .policy-type-radio-list { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; }
 .policy-type-radio-list :deep(.el-radio) { margin-right: 0; height: 32px; }
 .policy-type-radio-list :deep(.el-radio__label) { white-space: normal; }
 .policy-type-tabs :deep(.el-tabs__item) { white-space: nowrap; }
-.migrate-preview-rule-meta { color: #9ca3af; font-size: 12px; }
-.migrate-preview-empty { font-size: 12px; color: #9ca3af; }
+.migrate-preview-rule-meta { color: var(--text-muted); font-size: 12px; }
+.migrate-preview-empty { font-size: 12px; color: var(--text-muted); }
 
 /* 混合策略只读查看（共享分区头 + 详情面板） */
 /* 查看弹框正文不再自写限高（§26-2）：全局弹框体 max-height 单源滚动。 */
 .view-policy-body { min-height: 120px; }
 .view-policy-section { margin-bottom: 12px; }
 .view-policy-row { display: flex; align-items: baseline; gap: 12px; font-size: 13px; line-height: 1.9; }
-.view-policy-label { color: #6b7280; flex: 0 0 96px; }
-.view-policy-value { color: #1f2937; overflow: hidden; text-overflow: ellipsis; }
-.view-policy-empty { font-size: 12px; color: #9ca3af; }
+.view-policy-label { color: var(--text-secondary); flex: 0 0 96px; }
+.view-policy-value { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; }
+.view-policy-empty { font-size: 12px; color: var(--text-muted); }
 </style>
 
 <!-- el-tooltip popper 挂载到 body， scoped 样式无法命中，单独非 scoped 块 -->
@@ -4402,15 +4399,15 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 /* 排除目标自动补全（el-autocomplete，面板 teleported 到 body）：两列建议——左列
    规则 ID 定宽等宽字体，右列「描述（文件名）」单行省略；item 内建 title 悬浮全文 */
 .crs-rule-popper .crs-rule-suggestion { display: flex; align-items: baseline; gap: 12px; padding: 2px 0; }
-.crs-rule-popper .crs-rule-suggestion-id { flex: 0 0 auto; min-width: 52px; font-family: monospace; font-size: 13px; color: #1f2937; }
-.crs-rule-popper .crs-rule-suggestion-desc { flex: 1 1 auto; min-width: 0; font-size: 12px; color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crs-rule-popper .crs-rule-suggestion-id { flex: 0 0 auto; min-width: 52px; font-family: monospace; font-size: 13px; color: var(--text-primary); }
+.crs-rule-popper .crs-rule-suggestion-desc { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 两行规则叶节点：el-cascader-node 默认 34px 定高 / label 单行省略会裁切副行——
    含 .crs-rule-option 的节点覆写为高度自适应 + label 允许换行；单行组节点不受影响 */
 .crs-rule-popper .el-cascader-node:has(.crs-rule-option) { height: auto; line-height: 1.4; padding-top: 4px; padding-bottom: 4px; }
 .crs-rule-popper .el-cascader-node:has(.crs-rule-option) .el-cascader-node__label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.4; }
 .crs-rule-option { display: flex; flex-direction: column; line-height: 1.4; padding: 4px 0 4px; }
 .crs-rule-option-label { font-size: 13px; }
-.crs-rule-option-meta { font-size: 12px; color: #9ca3af; }
+.crs-rule-option-meta { font-size: 12px; color: var(--text-muted); }
 </style>
 
 <style scoped>
@@ -4421,9 +4418,9 @@ html[data-locale='en'] .wizard-steps :deep(.el-step__title) { font-size: 14px; }
 .defaults-dialog-body .dsh-head:first-of-type { margin-top: 0; }
 .defaults-panel { padding: 4px 0; }
 .defaults-row { padding: 0; cursor: pointer; transition: background-color 0.15s; }
-.defaults-row:hover { background: var(--el-fill-color-light, #f5f7fa); }
-.defaults-row.is-open { background: var(--el-fill-color-lighter, #fafafa); }
-.defaults-row + .defaults-row { border-top: 1px solid var(--el-border-color-lighter, #e9edf2); }
+.defaults-row:hover { background: var(--el-fill-color-light, var(--surface-head)); }
+.defaults-row.is-open { background: var(--el-fill-color-lighter, var(--surface-stripe)); }
+.defaults-row + .defaults-row { border-top: 1px solid var(--el-border-color-lighter, var(--border)); }
 .defaults-row-head { display: flex; align-items: center; gap: 8px; padding: 4px 12px; min-height: 32px; }
 .defaults-chevron { font-size: 12px; color: var(--el-text-color-secondary); transition: transform 0.2s; }
 .defaults-row.is-open .defaults-chevron { transform: rotate(90deg); }

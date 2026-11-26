@@ -62,7 +62,7 @@
         </span>
         <span class="conn-toolbar-divider"></span>
         <span class="conn-toolbar-label">{{ t('app.dashboard.connAutoRefresh') }}</span>
-        <el-switch v-model="autoRefresh" size="small" />
+        <el-switch v-model="autoRefresh" />
         <el-button size="small" link type="primary" :icon="Refresh" :loading="loading" class="conn-refresh-btn" @click="refreshNow">{{ t('app.dashboard.connRefreshNow') }}</el-button>
         <span v-if="lastUpdated" class="conn-toolbar-updated">{{ t('app.dashboard.connUpdatedAt', { time: lastUpdated }) }}</span>
       </div>
@@ -401,7 +401,7 @@ defineExpose({ refreshNow })
   padding: 4px 16px; cursor: pointer; line-height: 1.4;
 }
 .conn-filter-btn:first-child { border-left-width: 1px; }
-.conn-filter-btn.is-active { background: var(--el-color-primary); border-color: var(--el-color-primary); color: #fff; }
+.conn-filter-btn.is-active { background: var(--el-color-primary); border-color: var(--el-color-primary); color: var(--surface-card); }
 
 .conn-table { width: 100%; }
 .conn-table :deep(.cell) { white-space: nowrap; }

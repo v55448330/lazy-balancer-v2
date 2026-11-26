@@ -128,7 +128,7 @@ test('展开行错误文案形态：失败无错误=未记录原因，成功/等
 test('投递展开行接线：错误文案/状态标签单源化，两条死 CSS 清零', () => {
   const log = code(`${NOTIFICATIONS}/DeliveryLog.vue`)
   assert.match(log, /\{\{ channelErrorText\(ch\) \}\}/, '错误列必须走单源文案（区分未记录原因）')
-  assert.match(log, /:type="channelStatusTagType\(ch\.status\)"/, '通道状态标签类型必须走单源判据')
+  assert.match(log, /:tone="channelStatusTone\(ch\.status\)"/, '通道状态标签类型必须走单源判据')
   assert.match(log, /expandErrorMissing/, '失败无错误必须有专门文案（不得显示「无错误」）')
   assert.doesNotMatch(log, /ch\.error \|\| t\('app\.notification\.deliveries\.expandNoError'\)/, '「失败但无错误」不得落成「无错误」')
   assert.doesNotMatch(log, /^\.delivery-filters \{/m, '死类 .delivery-filters 必须清零')

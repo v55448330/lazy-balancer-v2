@@ -254,6 +254,13 @@ test('脚本存在性断言文件禁止裸 source()/repoSource() 回流', () => 
     // 全体断言为模板文案/文档注释钉（用例名标注「文档钉」）；代码存在性断言
     // 一律走 code()/repoCode()，注释掉实现必须能红。
     'frontendWiringContracts.spec.ts',
+    // B4/B5 设计守卫：断言对象是**令牌声明/契约文本**（main.css 令牌区、
+    // threat-screen-tokens.css 声明、StatusTag 模板形态），不是代码存在性；
+    // 代码存在性断言在四个 spec 内一律走 code()。
+    'dsColor.spec.ts',
+    'dsTag.spec.ts',
+    'dsChart.spec.ts',
+    'dsWidgets.spec.ts',
     'infraWiring.spec.ts',
     'securityStagesPure.spec.ts',
     // 面板边界 marker 是 HTML 注释：先在 raw 上切片、再剥注释做代码断言。

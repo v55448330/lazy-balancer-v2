@@ -240,7 +240,7 @@ test('渲染钉：列宽语言策略在位（en 加宽防断词，zh 固定设�
 })
 
 test('渲染钉：色调函数仍吃库值原样（actionTagType 输入不词条化）', () => {
-  assert.match(vue, /actionTagType\(row\.action\)/, '色调派生必须基于库值（词表键=库值）')
+  assert.match(vue, /auditTone\(row\.action\)/, '色调派生必须基于库值（词表键=库值）')
 })
 
 // ── 4) 行为钉 ────────────────────────────────────────────────────────

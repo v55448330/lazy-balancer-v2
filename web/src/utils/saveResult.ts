@@ -1,6 +1,7 @@
-import { ElMessage } from 'element-plus'
+
 import { mfaAwareSuccess } from '@/utils/api'
 import { isCaddyApplyDegraded } from '@/utils/bulkApplyResult'
+import { toast } from '@/utils/feedback'
 
 interface SaveResultLike {
   message?: string
@@ -27,7 +28,7 @@ export const isConfigUnchanged = (res: SaveResultLike | undefined | void): boole
 export function showSaveResult(res: SaveResultLike | undefined | void, fallback: string): void {
   const message = res?.message || fallback
   if (isCaddyApplyDegraded(res ? { message, messageKey: res.messageKey } : undefined)) {
-    ElMessage({ type: 'warning', message, duration: 0, showClose: true })
+    toast.block(message)
     return
   }
   // →十八次：统一走 mfaAwareSuccess（全站写事件同口径）。

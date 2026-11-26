@@ -64,7 +64,7 @@
           <el-col :xs="24" :md="14">
             <SectionCard class="chart-card" :title="t('app.notification.rules.trendTitle')">
               <template #icon><el-icon><TrendCharts /></el-icon></template>
-              <div class="chart-container">
+              <div class="chart-body chart-body--sm">
                 <v-chart v-if="trendData.length" :option="trendChartOption" autoresize />
                 <EmptyState v-else :description="t('app.notification.rules.trendEmpty')" :image-size="60" />
               </div>
@@ -73,7 +73,7 @@
           <el-col :xs="24" :md="10">
             <SectionCard class="chart-card" :title="t('app.notification.rules.channelDistTitle')">
               <template #icon><el-icon><ChatDotRound /></el-icon></template>
-              <div class="chart-container">
+              <div class="chart-body chart-body--sm">
                 <v-chart v-if="channelDist.length" :option="channelDistOption" autoresize />
                 <EmptyState v-else :description="t('app.notification.rules.channelDistEmpty')" :image-size="60" />
               </div>
@@ -86,7 +86,7 @@
           <el-col :xs="24" :md="8">
             <SectionCard class="chart-card" :title="t('app.notification.rules.distByChannelTitle')">
               <template #icon><el-icon><ChatDotRound /></el-icon></template>
-              <div class="chart-container">
+              <div class="chart-body chart-body--sm">
                 <v-chart v-if="deliveryStats.by_channel.length" :option="byChannelOption" autoresize />
                 <EmptyState v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
               </div>
@@ -95,7 +95,7 @@
           <el-col :xs="24" :md="8">
             <SectionCard class="chart-card" :title="t('app.notification.rules.distRateTitle')">
               <template #icon><el-icon><Odometer /></el-icon></template>
-              <div class="chart-container">
+              <div class="chart-body chart-body--sm">
                 <v-chart v-if="deliveryStats.by_type.length" :option="rateByTypeOption" autoresize />
                 <EmptyState v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
               </div>
@@ -104,7 +104,7 @@
           <el-col :xs="24" :md="8">
             <SectionCard class="chart-card" :title="t('app.notification.rules.distByEventTitle')">
               <template #icon><el-icon><Bell /></el-icon></template>
-              <div class="chart-container">
+              <div class="chart-body chart-body--sm">
                 <v-chart v-if="deliveryStats.by_event.length" :option="byEventOption" autoresize />
                 <EmptyState v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
               </div>
@@ -130,7 +130,7 @@
             </template>
             <el-button size="small" link type="primary" @click="openDailyTpl">{{ t('app.notification.daily.editTemplate') }}</el-button>
             <el-button size="small" link type="primary" :loading="testingDaily" @click="testDaily">{{ t('app.notification.daily.testSend') }}</el-button>
-            <el-switch v-model="dailyRule.enabled" size="small" @change="toggleRule(dailyRule)" />
+            <el-switch v-model="dailyRule.enabled" @change="toggleRule(dailyRule)" />
           </template>
           <div v-if="dailyDraft" class="daily-body">
             <div class="daily-field">
@@ -257,7 +257,7 @@
               <template #default="{ row }">{{ formatDate(row.updated_at) || '—' }}</template>
             </el-table-column>
             <el-table-column :label="t('app.notification.rules.enabled')" width="65">
-              <template #default="{ row }"><el-switch v-model="row.enabled" size="small" @change="toggleRule(asRule(row))" /></template>
+              <template #default="{ row }"><el-switch v-model="row.enabled" @change="toggleRule(asRule(row))" /></template>
             </el-table-column>
             <el-table-column :label="t('app.notification.rules.actions')" width="150" fixed="right">
               <template #default="{ row }">
@@ -320,7 +320,7 @@
             </div>
           <div class="tpl-format-row">
             <span class="tpl-format-label">{{ t('app.notification.rules.tplFormatLabel') }}</span>
-            <el-tag v-if="tplMode === 'rule' || isBotChannel(tplActiveChannel?.type || '')" size="small" effect="plain">{{ dailyFormatLabel(tplActiveFormat) }}</el-tag>
+            <StatusTag v-if="tplMode === 'rule' || isBotChannel(tplActiveChannel?.type || '')" tone="info">{{ dailyFormatLabel(tplActiveFormat) }}</StatusTag>
             <el-select v-else :model-value="tplFormatSelectValue" size="small" style="width: 160px" @change="onTplFormatChange">
               <el-option v-for="f in dailyFormatOptions" :key="f.value" :value="f.value" :label="f.label" />
             </el-select>
@@ -337,13 +337,13 @@
           </div>
           <!-- JSON/HTML/Markdown 高亮编辑（CodeEditor 全站单源）；纯文本用 textarea；
                日报模块拼装模式下编辑器只读（模板保留但不生效） -->
-          <CodeEditor v-if="tplEditorLang !== 'text'" v-model="tplText" :language="tplEditorLang" height="220px" :aria-label="tplEditorLabel" :readonly="tplMode === 'daily' && tplDailyMode === 'modules'" />
+          <CodeEditor v-if="tplEditorLang !== 'text'" v-model="tplText" :language="tplEditorLang" height="240px" :aria-label="tplEditorLabel" :readonly="tplMode === 'daily' && tplDailyMode === 'modules'" />
           <el-input v-else v-model="tplText" type="textarea" :rows="6" :placeholder="tplPlaceholder" :readonly="tplMode === 'daily' && tplDailyMode === 'modules'" />
           <div v-if="tplLengthLimit > 0" class="tpl-length-row">
             <FormNote :text="`${tplByteLength} / ${tplLengthLimit}`" :class="{ 'tpl-length-over': tplByteLength > tplLengthLimit }" />
           </div>
           <div class="ph-row">
-            <el-tag v-for="ph in tplActivePh" :key="ph" size="small" effect="plain" class="ph-tag" @click="tplText += ph">{{ ph }}</el-tag>
+            <StatusTag v-for="ph in tplActivePh" :key="ph" class="ph-tag" @click="tplText += ph" tone="info">{{ ph }}</StatusTag>
           </div>
           <div class="tpl-hints">
             <FormNote v-for="hint in tplHints" :key="hint" :text="hint" />
@@ -362,11 +362,11 @@
             <template v-if="tplMode === 'daily' && tplDailyMode === 'modules'">
               <FormNote :text="t('app.notification.daily.modeModulesPreviewHint')" />
               <iframe v-if="tplBuiltinPreviewFmt === 'html'" class="tpl-html-preview" sandbox="" :srcdoc="tplBuiltinPreviewText" :title="t('app.notification.rules.preview')" />
-              <div v-else-if="tplBuiltinPreviewFmt === 'markdown'" v-loading="tplBuiltinPreviewLoading" class="tpl-md-preview" v-html="tplBuiltinPreviewHtml"></div>
+              <div v-else-if="tplBuiltinPreviewFmt === 'markdown'" v-loading="tplBuiltinPreviewLoading" class="tpl-md-preview md-preview" v-html="tplBuiltinPreviewHtml"></div>
               <pre v-else v-loading="tplBuiltinPreviewLoading" class="tpl-preview">{{ tplBuiltinPreviewText || t('app.notification.daily.previewEmpty') }}</pre>
             </template>
             <iframe v-else-if="tplEditorLang === 'markup'" class="tpl-html-preview" sandbox="" :srcdoc="previewText" :title="t('app.notification.rules.preview')" />
-            <div v-else-if="tplEditorLang === 'markdown'" class="tpl-md-preview" v-html="tplPreviewHtml"></div>
+            <div v-else-if="tplEditorLang === 'markdown'" class="tpl-md-preview md-preview" v-html="tplPreviewHtml"></div>
             <pre v-else class="tpl-preview">{{ previewText }}</pre>
           </el-collapse-item>
         </el-collapse>
@@ -388,13 +388,14 @@ import { ref, computed, onMounted, watch, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { watchDebounced } from '@vueuse/core'
 import { ArrowDown, Calendar, Bell, ChatDotRound, CircleCheckFilled, DataAnalysis, Odometer, TrendCharts } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import type { EChartsOption } from 'echarts'
 import VChart from 'vue-echarts'
 import '@/utils/echarts' // 统一注册（副作用，全站单点）
-import { axisChartBase, barSeries, lineSeries, pieChartBase } from '@/utils/chartBase'
+import { axisChartBase, barSeries, chartPalette, horizontalAxisChartBase, lineSeries, pieChartBase, valueAxis } from '@/utils/chartBase'
 import FormNote from '@/components/common/FormNote.vue'
 import { securityActionColors } from '@/utils/chartTheme'
+import { mailTheme } from '@/utils/mailTheme'
 import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
 import { hasOwn } from '@/utils/hasOwn'
 import type { NotificationChannel, NotificationChannelsResponse } from '@/types/notifications.ts'
@@ -420,6 +421,8 @@ import { formatDate } from '@/utils/date'
 import ChannelCards from './ChannelCards.vue'
 import SystemCredentials from './SystemCredentials.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { toast } from '@/utils/feedback'
 
 const { t, tm, locale } = useI18n()
 const authStore = useAuthStore()
@@ -554,16 +557,16 @@ const squareChartCorners = (opt: EChartsOption): EChartsOption => {
   return opt
 }
 
-// 概览图表柔和色板（对齐全站降饱和裁定：Element 柔和色族 + SecurityOverview
-// 语义色单源，替换 vivid tailwind chartColors；红=拦截色、橙=检出色）。
+// 概览图表色序：全站 c1–c6（designTokens.chart）；拦截=危险、检出=警示走语义色
+// 别名（securityActionColors 已指向 c4/c5）。
 const softChartColors = {
-  blue: '#409eff',
-  green: '#059669',
-  teal: '#0e7490',
+  blue: chartPalette[0],
+  green: chartPalette[1],
+  teal: chartPalette[5],
   orange: securityActionColors.detected,
   red: securityActionColors.blocked,
 } as const
-const softPiePalette = [softChartColors.blue, softChartColors.green, softChartColors.orange, softChartColors.teal, softChartColors.red]
+const softPiePalette = chartPalette
 
 const trendChartOption = computed<EChartsOption>(() => {
   const rows = trendData.value
@@ -582,8 +585,8 @@ const trendChartOption = computed<EChartsOption>(() => {
     { legendTop: true, yExtra: { minInterval: 1 } },
   )
   // 成功率右轴（0-100%）：单轴基线上追加第二数值轴
-  const base = (Array.isArray(opt.yAxis) ? opt.yAxis : [opt.yAxis]).filter((a): a is NonNullable<typeof a> => a != null)
-  return squareChartCorners({ ...opt, yAxis: [...base, { type: 'value' as const, min: 0, max: 100, axisLine: { show: false }, axisLabel: { fontSize: 10, color: '#9ca3af', formatter: '{value}%' }, splitLine: { show: false } }] })
+  const base = (Array.isArray(opt.yAxis) ? opt.yAxis : [opt.yAxis]).filter((a) => a != null) as Record<string, unknown>[]
+  return squareChartCorners({ ...opt, yAxis: [...base, valueAxis({ min: 0, max: 100, splitLine: { show: false }, axisLabel: { formatter: '{value}%' } })] as EChartsOption['yAxis'] })
 })
 
 const channelTypeLabel = (typ: string): string => {
@@ -613,16 +616,14 @@ const rateByTypeOption = computed<EChartsOption>(() => {
   const name = t('app.notification.rules.trendRate')
   return squareChartCorners(axisChartBase([name], rows.map(d => channelTypeLabel(d.type)), [
     barSeries(name, softChartColors.blue, rows.map(d => Math.round(d.rate * 100)), { barMaxWidth: 36 }),
-  ], { yExtra: { min: 0, max: 100, axisLabel: { fontSize: 10, color: '#9ca3af', formatter: '{value}%' } } }))
+  ], { yExtra: { min: 0, max: 100, axisLabel: { formatter: '{value}%' } } }))
 })
 const byEventOption = computed<EChartsOption>(() => {
   const rows = deliveryStats.value.by_event
   const name = t('app.notification.rules.statDeliveries')
-  const opt = axisChartBase([name], rows.map(d => d.title), [
+  return squareChartCorners(horizontalAxisChartBase([name], rows.map(d => d.title), [
     barSeries(name, softChartColors.teal, rows.map(d => d.total), { barMaxWidth: 18 }),
-  ], { yExtra: { minInterval: 1 } })
-  // 横向条形（事件标题长，类目轴换 y）：grid 左侧留白给标题
-  return squareChartCorners({ ...opt, grid: { left: 8, right: 24, top: 15, bottom: 32, containLabel: true }, xAxis: { type: 'value', minInterval: 1, axisLine: { show: false }, axisLabel: { fontSize: 10, color: '#9ca3af' }, splitLine: { lineStyle: { color: '#f3f4f6' } } }, yAxis: { type: 'category', data: rows.map(d => d.title), axisLine: { lineStyle: { color: '#e5e7eb' } }, axisLabel: { fontSize: 10, color: '#6b7280', width: 90, overflow: 'truncate' } } })
+  ], { xExtra: { minInterval: 1 } }))
 })
 const fetchDeliveryStats = async (): Promise<boolean> => {
   try {
@@ -851,23 +852,23 @@ const tplLabelsFor = (lang: TplLang): Record<string, string> => TPL_LABELS[lang]
 // 邮件卡片统一版式（事件/日报同族）：max-width 640、深色品牌头+级别徽章、标题、
 // 元信息 table、正文、品牌时间署名。内联样式+table 布局（邮件客户端兼容），直角对齐全站设计语言。
 const emailCardTpl = (titleTpl: string, bodyHtml: string, metaRows: [string, string][], footer: string): string => {
-  const meta = metaRows.map(([k, v]) => `      <tr><td style="padding:6px 0;color:#64748b;">${k}</td><td style="padding:6px 0;text-align:right;color:#334155;">${v}</td></tr>`).join('\n')
+  const meta = metaRows.map(([k, v]) => `      <tr><td style="padding:6px 0;color:${mailTheme.muted};">${k}</td><td style="padding:6px 0;text-align:right;color:${mailTheme.body};">${v}</td></tr>`).join('\n')
   return [
     '<div style="max-width:640px;margin:0 auto;font-family:\'Helvetica Neue\',Arial,\'PingFang SC\',\'Microsoft YaHei\',sans-serif;">',
-    '  <div style="background:#1e293b;padding:16px 24px;">',
+    `  <div style="background:${mailTheme.headerBg};padding:16px 24px;">`,
     '    <table style="width:100%;border-collapse:collapse;"><tr>',
-    '      <td style="color:#f8fafc;font-size:16px;font-weight:600;">{{brand}}</td>',
-    '      <td style="text-align:right;"><span style="background:#3b82f6;color:#fff;font-size:11px;padding:2px 10px;">{{level}}</span></td>',
+    `      <td style="color:${mailTheme.headerText};font-size:16px;font-weight:600;">{{brand}}</td>`,
+    `      <td style="text-align:right;"><span style="background:${mailTheme.accent};color:${mailTheme.onAccent};font-size:11px;padding:2px 10px;">{{level}}</span></td>`,
     '    </tr></table>',
     '  </div>',
-    '  <div style="border:1px solid #e2e8f0;border-top:none;padding:24px;">',
-    `    <h2 style="margin:0 0 16px;font-size:18px;color:#0f172a;">${titleTpl}</h2>`,
+    `  <div style="border:1px solid ${mailTheme.border};border-top:none;padding:24px;">`,
+    `    <h2 style="margin:0 0 16px;font-size:18px;color:${mailTheme.title};">${titleTpl}</h2>`,
     bodyHtml,
-    '    <table style="width:100%;font-size:12px;border-top:1px solid #f1f5f9;margin-top:16px;border-collapse:collapse;">',
+    `    <table style="width:100%;font-size:12px;border-top:1px solid ${mailTheme.divider};margin-top:16px;border-collapse:collapse;">`,
     meta,
     '    </table>',
     '  </div>',
-    `  <p style="text-align:center;font-size:11px;color:#94a3b8;margin:16px 0;">${footer}</p>`,
+    `  <p style="text-align:center;font-size:11px;color:${mailTheme.footnote};margin:16px 0;">${footer}</p>`,
     '</div>',
   ].join('\n')
 }
@@ -875,7 +876,7 @@ const defaultTplFor = (typ: string, lang: TplLang): string => {
   const L = tplLabelsFor(lang)
   if (typ === 'webhook') return JSON.stringify({ level: '{{level}}', time: '{{time}}', node: '{{node}}', title: '{{title}}', body: '{{body}}', event: '{{event}}' }, null, 2)
   if (typ === 'email') return emailCardTpl('{{title}}',
-    '    <div style="font-size:14px;line-height:1.7;color:#334155;white-space:pre-wrap;">{{body}}</div>',
+    `    <div style="font-size:14px;line-height:1.7;color:${mailTheme.body};white-space:pre-wrap;">{{body}}</div>`,
     [[L.event, '{{event_title}}'], [L.node, '{{node}}'], [L.time, '{{time}}']],
     L.signature)
   // 事件缺省模板（QQ markdown / 微信纯文本）与后端 notify.defaultEventTemplate
@@ -1009,7 +1010,7 @@ const toggleRule = async (rule: Rule): Promise<void> => {
     await fetchRules(false) // 刷新启用态与更新用户/时间
   } catch (e) {
     rule.enabled = !rule.enabled
-    if (!(e instanceof ApiRequestError)) ElMessage.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
+    if (!(e instanceof ApiRequestError)) toast.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
   }
 }
 
@@ -1123,7 +1124,7 @@ const saveAllRuleDrafts = async (): Promise<void> => {
     mfaAwareSuccess(t('app.notification.rules.saved'))
     await fetchRules(true) // 刷新更新用户/更新时间与草稿基线
   } catch (e) {
-    if (!(e instanceof ApiRequestError)) ElMessage.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
+    if (!(e instanceof ApiRequestError)) toast.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
   } finally { savingAllRules.value = false }
 }
 const cancelAllRuleDrafts = (): void => {
@@ -1137,7 +1138,7 @@ const saveDailyDraft = async (): Promise<void> => {
   const r = dailyRule.value
   const d = dailyDraft.value
   if (!r || !d || savingDaily.value) return
-  if (d.items.length === 0) { ElMessage.warning(t('app.notification.daily.itemsRequired')); return }
+  if (d.items.length === 0) { toast.warning(t('app.notification.daily.itemsRequired')); return }
   try { await ElMessageBox.confirm(t('app.notification.daily.saveDailyConfirm'), t('app.notification.rules.confirmTitle'), { type: 'warning' }) }
   catch { return }
   savingDaily.value = true
@@ -1149,7 +1150,7 @@ const saveDailyDraft = async (): Promise<void> => {
     mfaAwareSuccess(t('app.notification.rules.saved'))
     await fetchRules(true) // 刷新摘要更新用户/更新时间
   } catch (e) {
-    if (!(e instanceof ApiRequestError)) ElMessage.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
+    if (!(e instanceof ApiRequestError)) toast.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
   } finally { savingDaily.value = false }
 }
 const cancelDailyDraft = (): void => {
@@ -1172,7 +1173,7 @@ const saveDailyFormat = async (rule: Rule | null, channelType: string, format: s
     mfaAwareSuccess(t('app.notification.rules.saved'))
   } catch (e) {
     rule.formats = prev
-    if (!(e instanceof ApiRequestError)) ElMessage.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
+    if (!(e instanceof ApiRequestError)) toast.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
   }
 }
 const dailyFormatOf = (rule: Rule | null, channelType: string): string => rule?.formats?.[channelType] || 'auto'
@@ -1195,7 +1196,7 @@ const testDaily = async (): Promise<void> => {
     await request.post('/notification/daily/test', {})
     mfaAwareSuccess(t('app.notification.daily.testSent'))
   } catch (e) {
-    if (!(e instanceof ApiRequestError)) ElMessage.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
+    if (!(e instanceof ApiRequestError)) toast.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
   } finally { testingDaily.value = false }
 }
 
@@ -1217,7 +1218,7 @@ const defaultDailyTplFor = (typ: string, lang: TplLang): string => {
   const c = L.colon
   const row = (label: string, key: string): string => `| ${label} | {{${key}}} |`
   if (typ === 'email') return emailCardTpl(L.emailDailyTitle,
-    '    <div style="font-size:14px;line-height:1.7;color:#334155;">{{body}}</div>',
+    `    <div style="font-size:14px;line-height:1.7;color:${mailTheme.body};">{{body}}</div>`,
     [[L.date, '{{date}}'], [L.time, '{{time}}']],
     L.signature)
   // QQ 日报预置=内置模板（模块拼装渲染形态）逐字镜像：标题/数据周期前缀/
@@ -1454,8 +1455,8 @@ const saveDailyTplFromDialog = async (): Promise<void> => {
     const full = dailyFullChannels.value.find(c => c.id === ch.id)
     if (!full) continue
     const draft = tplTexts.value[String(ch.id)] ?? ''
-    if (isBotChannel(ch.type) && utf8ByteLength(draft) > 2000) { ElMessage.error(t('app.notification.daily.templateTooLong')); return }
-    if (ch.type === 'email' && utf8ByteLength(draft) > 4000) { ElMessage.error(t('app.notification.daily.bodyTemplateTooLong')); return }
+    if (isBotChannel(ch.type) && utf8ByteLength(draft) > 2000) { toast.error(t('app.notification.daily.templateTooLong')); return }
+    if (ch.type === 'email' && utf8ByteLength(draft) > 4000) { toast.error(t('app.notification.daily.bodyTemplateTooLong')); return }
     const plan = planDailyChannelStyle({
       raw: full.style_config,
       type: ch.type,
@@ -1465,7 +1466,7 @@ const saveDailyTplFromDialog = async (): Promise<void> => {
     })
     if (plan.changed) plans.push({ ch, style: plan.style })
   }
-  if (!plans.length) { ElMessage.info(t('app.notification.daily.templateNoChanges')); return }
+  if (!plans.length) { toast.info(t('app.notification.daily.templateNoChanges')); return }
   try {
     await ElMessageBox.confirm(
       t('app.notification.daily.saveTplConfirmAll', { count: plans.length }),
@@ -1485,8 +1486,8 @@ const saveDailyTplFromDialog = async (): Promise<void> => {
     mfaAwareSuccess(t('app.notification.daily.templateSavedAll', { count: saved }))
     tplDialogVisible.value = false
   } catch (e) {
-    if (saved > 0) ElMessage.warning(t('app.notification.daily.templateSavePartial', { saved, total: plans.length }))
-    else if (!(e instanceof ApiRequestError)) ElMessage.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
+    if (saved > 0) toast.warning(t('app.notification.daily.templateSavePartial', { saved, total: plans.length }))
+    else if (!(e instanceof ApiRequestError)) toast.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
     // 部分保存/失败：弹框保持打开（未落库 tab 的编辑不得被关闭丢弃）
   } finally { savingDailyTpl.value = false }
 }
@@ -1523,7 +1524,7 @@ const saveTemplate = async (): Promise<void> => {
     const limit = channelTemplateByteLimit(ch.type)
     if (limit && utf8ByteLength(tplTexts.value[String(ch.id)] ?? '') > limit) {
       tplChannelTab.value = String(ch.id)
-      ElMessage.error(t('app.notification.rules.ruleTemplateTooLong'))
+      toast.error(t('app.notification.rules.ruleTemplateTooLong'))
       return
     }
   }
@@ -1554,7 +1555,7 @@ const saveTemplate = async (): Promise<void> => {
     tplDialogVisible.value = false
     await fetchRules(false)
   } catch (e) {
-    if (!(e instanceof ApiRequestError)) ElMessage.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
+    if (!(e instanceof ApiRequestError)) toast.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
   } finally { savingTpl.value = false }
 }
 
@@ -1569,9 +1570,9 @@ const testRule = async (rule: Rule): Promise<void> => {
     const url = base.includes('?') ? base.replace('?', '/test?') : base + '/test'
     const res = await request.post<{ code: number; message?: string }>(url, {}, { silent: true })
     if (res.code === 0) mfaAwareSuccess(res.message || t('app.notification.rules.testSent'))
-    else ElMessage.error(res.message || t('app.notification.rules.testFailed'))
+    else toast.error(res.message || t('app.notification.rules.testFailed'))
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : t('app.notification.rules.testFailed'))
+    toast.error(e instanceof Error ? e.message : t('app.notification.rules.testFailed'))
   } finally { testingRuleId.value = null }
 }
 
@@ -1622,101 +1623,72 @@ watch(activeTab, v => {
 </script>
 
 <style scoped>
-/* Dashboard 卡片规范同构（DESIGN_SPEC.md §2：边框 #ebeef5）。
+/* Dashboard 卡片规范同构（DESIGN_SPEC.md §2：边框 var(--border)）。
  * tab 内容区 overflow:hidden 会裁剪卡片四周阴影——padding 留出阴影空间。 */
 :deep(.el-tabs__content) { overflow: visible; }
-.el-tab-pane { padding: 6px; margin: 0px; }
-.chart-icon { color: #f59e0b; }
-.pie-icon { color: #8b5cf6; }
-.stat-item { display: flex; align-items: center; gap: 16px; padding: 16px; background: #f9fafb; border-radius: 8px; }
+.chart-icon { color: var(--warning); }
+.pie-icon { color: var(--accent); }
+.stat-item { display: flex; align-items: center; gap: 16px; padding: 16px; background: var(--surface-head); border-radius: 8px; }
 .stat-icon { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
-.stat-blue { background: #eff6ff; color: #3b82f6; }
-.stat-purple { background: #f5f3ff; color: #8b5cf6; }
-.stat-green { background: #ecfdf5; color: #10b981; }
-.stat-orange { background: #fff7ed; color: #f59e0b; }
-.stat-value { font-size: 20px; font-weight: 600; color: #111827; line-height: 1.2; }
-.stat-label { font-size: 12px; color: #6b7280; margin-top: 2px; }
+.stat-blue { background: var(--primary-bg); color: var(--primary); }
+.stat-purple { background: var(--accent-bg); color: var(--accent); }
+.stat-green { background: var(--success-bg); color: var(--success); }
+.stat-orange { background: var(--warning-bg); color: var(--warning); }
+.stat-value { font-size: 20px; font-weight: 600; color: var(--text-primary); line-height: 1.2; }
+.stat-label { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
 .overview-card { margin-bottom: 16px; }
 .overview-charts { margin-bottom: 16px; }
-.chart-card :deep(.el-card__body) { height: 280px; padding: 16px; box-sizing: border-box; }
-.chart-container { height: 248px; }
-.chart-container .echarts { height: 100%; }
+.chart-card :deep(.el-card__body) { padding: 16px; box-sizing: border-box; }
 .user-pick { display: inline-flex; align-items: center; gap: 8px; }
-.user-pick-label { font-size: 13px; color: #4b5563; }
+.user-pick-label { font-size: 13px; color: var(--text-regular); }
 .rule-name-text { font-weight: 600; }
-.ev-more { font-size: 11px; color: #6b7280; }
+.ev-more { font-size: 11px; color: var(--text-secondary); }
 /* 表格多选触发器（事件/发送至）：摘要 + 展开箭头，点击弹 bordered 复选组 */
 .pick-trigger {
   display: flex; align-items: center; gap: 6px; width: 100%; max-width: 100%;
-  height: 24px; padding: 0 8px; background: #fff;
-  border: 1px solid #dcdfe6; border-radius: 0; color: #303133;
+  height: 24px; padding: 0 8px; background: var(--surface-card);
+  border: 1px solid var(--border); border-radius: 0; color: var(--text-primary);
   font-family: inherit; font-size: 12px; line-height: 1; cursor: pointer; text-align: left;
 }
-.pick-trigger:hover { border-color: #409eff; }
+.pick-trigger:hover { border-color: var(--primary); }
 /* 焦点环走 main.css 全局单源（DS-ST-2）。 */
 /* 触发器 min-width 与浮层面板同宽（事件=340、发送至=300）：摘要与面板对齐不截断 */
 .pick-trigger--events { min-width: 340px; }
 .pick-trigger--channels { min-width: 300px; }
 .pick-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pick-summary.is-empty { color: #9ca3af; }
-.pick-caret { flex: none; font-size: 12px; color: #909399; }
+.pick-summary.is-empty { color: var(--text-muted); }
+.pick-caret { flex: none; font-size: 12px; color: var(--text-secondary); }
 .tpl-lang-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 
 .tpl-channel-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .tpl-field { margin-bottom: 12px; }
 .tpl-section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .tpl-format-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.tpl-format-label { flex: none; font-size: 12px; color: #6b7280; }
+.tpl-format-label { flex: none; font-size: 12px; color: var(--text-secondary); }
 .ph-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ph-tag { cursor: pointer; user-select: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .tpl-hints { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 .tpl-hints .form-note-block { margin-top: 0; }
-.tpl-preview { background: #f9fafb; padding: 12px; font-size: 12px; font-family: ui-monospace, monospace; white-space: pre-wrap; margin: 0; height: 360px; max-height: 46vh; overflow: auto; }
-/* Markdown 预览（marked+DOMPurify，2026-11-22 方案 B）完整元素样式集：
-   GitHub 风格排版节奏（标题梯度+下划线/段落韵律/列表缩进/斑马纹表格/
-   引用条/代码底色），直角对齐设计规范（禁 border-radius），主题变量随明暗。 */
-.tpl-md-preview { background: var(--el-fill-color-light); padding: 16px; font-size: 13px; line-height: 1.75; color: var(--el-text-color-primary); border: 1px solid var(--el-border-color-lighter); height: 360px; max-height: 46vh; overflow: auto; }
-.tpl-md-preview :deep(h1) { font-size: 18px; font-weight: 600; margin: 6px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--el-border-color-lighter); }
-.tpl-md-preview :deep(h2) { font-size: 16px; font-weight: 600; margin: 16px 0 12px; padding-bottom: 4px; border-bottom: 1px solid var(--el-border-color-lighter); }
-.tpl-md-preview :deep(h3) { font-size: 14px; font-weight: 600; margin: 12px 0 8px; }
-.tpl-md-preview :deep(h4) { font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
-.tpl-md-preview :deep(h5), .tpl-md-preview :deep(h6) { font-size: 13px; font-weight: 600; margin: 8px 0 4px; }
-.tpl-md-preview :deep(p) { margin: 6px 0; }
-.tpl-md-preview :deep(strong) { font-weight: 600; }
-.tpl-md-preview :deep(em) { color: var(--el-text-color-regular); }
-.tpl-md-preview :deep(a) { color: var(--el-color-primary); text-decoration: none; }
-.tpl-md-preview :deep(a:hover) { text-decoration: underline; }
-.tpl-md-preview :deep(ul), .tpl-md-preview :deep(ol) { margin: 6px 0; padding-left: 24px; }
-.tpl-md-preview :deep(li) { margin: 4px 0; }
-.tpl-md-preview :deep(li ul), .tpl-md-preview :deep(li ol) { margin: 2px 0; }
-.tpl-md-preview :deep(hr) { border: none; border-top: 1px solid var(--el-border-color-lighter); margin: 12px 0; }
-.tpl-md-preview :deep(blockquote) { border-left: 3px solid var(--el-border-color); background: var(--el-fill-color-blank); margin: 12px 0; padding: 6px 16px; color: var(--el-text-color-secondary); }
-.tpl-md-preview :deep(blockquote p) { margin: 2px 0; }
-.tpl-md-preview :deep(table) { width: 100%; border-collapse: collapse; font-size: 12px; margin: 12px 0; background: var(--el-fill-color-blank); }
-.tpl-md-preview :deep(th), .tpl-md-preview :deep(td) { border: 1px solid var(--el-border-color); padding: 6px 12px; }
-/* 表头/斑马纹用可辨档位：fill-color-light(#f5f7fa) 与 lighter(#fafafa) 对白底
-   差 2-5/255 人眼不可辨（用户两轮反馈表格存在感不足），升 dark/regular。 */
-.tpl-md-preview :deep(th) { background: var(--el-fill-color-dark); font-weight: 600; }
-.tpl-md-preview :deep(tbody tr:nth-child(even) td) { background: var(--el-fill-color-light); }
-.tpl-md-preview :deep(code) { background: var(--el-fill-color); padding: 2px 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.tpl-md-preview :deep(pre) { background: var(--el-fill-color); padding: 12px 12px; margin: 8px 0; overflow-x: auto; }
-.tpl-md-preview :deep(pre code) { background: none; padding: 0; font-size: 12px; }
+.tpl-preview { background: var(--surface-head); padding: 12px; font-size: 12px; font-family: ui-monospace, monospace; white-space: pre-wrap; margin: 0; height: 360px; max-height: 46vh; overflow: auto; }
+/* Markdown 预览（marked+DOMPurify）：容器只负责布局（底色/边框/高度/滚动），
+   正文/标题/表格/引用的排版单源 main.css .md-preview（DS-WD Markdown 预览）。 */
+.tpl-md-preview { background: var(--surface-head); padding: 16px; border: 1px solid var(--border); height: 360px; max-height: 46vh; overflow: auto; }
 /* HTML 预览 iframe（模板弹框预览专用；独立日报预览弹框已下线）。 */
-.tpl-html-preview { width: 100%; height: 300px; max-height: 46vh; border: 1px solid #e5e7eb; background: #fff; }
+.tpl-html-preview { width: 100%; height: 300px; max-height: 46vh; border: 1px solid var(--border); background: var(--surface-card); }
 /* 预览折叠区：默认折叠防超屏；头仿节标题形态，去默认边框 */
 .tpl-preview-collapse { border: none; --el-collapse-header-height: 36px; }
-.tpl-preview-collapse :deep(.el-collapse-item__header) { font-size: 13px; font-weight: 600; color: #374151; border-bottom: none; }
+.tpl-preview-collapse :deep(.el-collapse-item__header) { font-size: 13px; font-weight: 600; color: var(--text-regular); border-bottom: none; }
 .tpl-preview-collapse :deep(.el-collapse-item__wrap) { border-bottom: none; }
 .tpl-preview-collapse :deep(.el-collapse-item__content) { padding-bottom: 0; }
-.scope-hint { font-size: 12px; color: #9ca3af; }
+.scope-hint { font-size: 12px; color: var(--text-muted); }
 .daily-card { margin-bottom: 16px; }
-.daily-icon { color: #8b5cf6; }
+.daily-icon { color: var(--accent); }
 .daily-body { display: flex; flex-direction: column; gap: 12px; }
-.daily-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #6b7280; }
-.daily-meta b { font-weight: 600; color: #111827; }
-.daily-meta-sep { color: #d1d5db; }
+.daily-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.daily-meta b { font-weight: 600; color: var(--text-primary); }
+.daily-meta-sep { color: var(--border-strong); }
 .daily-field { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.daily-label { font-size: 13px; color: #4b5563; flex: none; width: 70px; line-height: 24px; }
+.daily-label { font-size: 13px; color: var(--text-regular); flex: none; width: 70px; line-height: 24px; }
 .daily-items { flex: 1; min-width: 0; }
 .daily-ch-select { flex: 1; min-width: 0; }
 /* 空选警告常驻占位槽（DESIGN_SPEC §13：条件提示 min-height 保证卡片等高） */
@@ -1726,7 +1698,7 @@ watch(activeTab, v => {
 /* 模板长度计数：右对齐贴编辑器；超限红字+info-note-bar 明示（保存侧同口径拦截） */
 .tpl-length-row { display: flex; justify-content: flex-end; margin-top: 4px; }
 .tpl-length-row .form-hint-inline { margin-top: 0; font-variant-numeric: tabular-nums; }
-.tpl-length-over { color: #ef4444; font-weight: 600; }
+.tpl-length-over { color: var(--danger); font-weight: 600; }
 </style>
 
 <style>
@@ -1738,18 +1710,18 @@ watch(activeTab, v => {
 .notif-pick-group .el-checkbox.is-bordered { height: auto; min-height: 24px; padding: 2px 12px; margin: 0; }
 .notif-pick-group .el-checkbox.is-bordered .el-checkbox__label { padding-left: 0; white-space: normal; line-height: 1.35; word-break: break-word; }
 .notif-pick-panel { display: flex; flex-direction: column; gap: 12px; max-height: 380px; overflow-y: auto; padding-top: 2px; }
-.notif-pick-hint { font-size: 12px; color: #6b7280; line-height: 1.5; }
+.notif-pick-hint { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
 .nd-pick-popper.el-popover { padding: 16px 16px 16px; box-sizing: border-box; }
 /* 事件浮层按级别分区（严重/警告/信息）：中性样式，仅节标题分组，不着色 */
 .notif-pick-group.notif-pick-sections { display: flex; flex-direction: column; gap: 16px; }
 .notif-level-section { display: flex; flex-direction: column; gap: 8px; }
-.notif-level-section + .notif-level-section { border-top: 1px dashed #eef2f7; padding-top: 12px; }
-.notif-level-head { position: relative; padding-left: 12px; font-size: 12px; font-weight: 600; color: #6b7280; line-height: 1.4; margin-bottom: 2px; }
+.notif-level-section + .notif-level-section { border-top: 1px dashed var(--border-subtle); padding-top: 12px; }
+.notif-level-head { position: relative; padding-left: 12px; font-size: 12px; font-weight: 600; color: var(--text-secondary); line-height: 1.4; margin-bottom: 2px; }
 .notif-level-items { display: flex; flex-wrap: wrap; gap: 8px; }
-.notif-level-head::before { content: ''; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; background: var(--el-color-primary, #409eff); }
-.notif-level-section.is-critical .notif-level-head::before { background: var(--el-color-danger, #f56c6c); }
-.notif-level-section.is-warn .notif-level-head::before { background: var(--el-color-warning, #e6a23c); }
-.notif-level-section.is-info .notif-level-head::before { background: var(--el-color-primary, #409eff); }
+.notif-level-head::before { content: ''; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; background: var(--el-color-primary, var(--primary)); }
+.notif-level-section.is-critical .notif-level-head::before { background: var(--el-color-danger, var(--danger)); }
+.notif-level-section.is-warn .notif-level-head::before { background: var(--el-color-warning, var(--warning)); }
+.notif-level-section.is-info .notif-level-head::before { background: var(--el-color-primary, var(--primary)); }
 /* 弹框体限高与内部滚动走全局单源（DESIGN_SPEC §26-2，main.css 的
    .el-dialog .el-dialog__body）。此处只补「预览弹框禁横向滚动条」（§16）——
    自写 max-height 公式（曾为 100dvh − 180px / 100vh − 300px）一律废止。 */
@@ -1757,6 +1729,6 @@ watch(activeTab, v => {
 .notif-pick-group .el-checkbox.is-bordered .el-checkbox__inner { display: none; }
 .daily-items .el-checkbox.is-bordered .el-checkbox__inner { display: none; }
 .daily-items .el-checkbox.is-bordered .el-checkbox__label { padding-left: 0; }
-.notif-pick-group .el-checkbox.is-bordered.is-disabled { border-color: #e4e7ed; }
-.notif-pick-group .el-checkbox.is-bordered.is-disabled .el-checkbox__label { color: #a8abb2; }
+.notif-pick-group .el-checkbox.is-bordered.is-disabled { border-color: var(--border); }
+.notif-pick-group .el-checkbox.is-bordered.is-disabled .el-checkbox__label { color: var(--text-muted); }
 </style>

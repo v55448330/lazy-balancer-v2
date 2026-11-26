@@ -111,7 +111,7 @@
             :title="t('app.settings.cluster.actions.title')"
             :subtitle="serviceControlNodeLive ? `${serviceControlNodeLive.name} · ${serviceControlNodeLive.access_url || `${serviceControlNodeLive.ip_address}:${serviceControlNodeLive.port}`}` : undefined"
           />
-          <el-tag v-if="serviceControlNodeLive" class="service-control-status" :type="serviceControlNodeLive.status === 'online' ? 'success' : 'info'" size="small">{{ serviceControlNodeLive.status === 'online' ? t('app.settings.cluster.statusOnline') : t('app.settings.cluster.statusOffline') }}</el-tag>
+          <StatusTag v-if="serviceControlNodeLive" class="service-control-status" :tone="serviceLiveTone(serviceControlNodeLive.status)">{{ serviceControlNodeLive.status === 'online' ? t('app.settings.cluster.statusOnline') : t('app.settings.cluster.statusOffline') }}</StatusTag>
         </div>
       </template>
 
@@ -178,7 +178,7 @@ import { useI18n } from 'vue-i18n'
 import { CopyDocument, Key, Monitor, RefreshRight, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { copyText } from '@/utils/copy'
@@ -208,6 +208,9 @@ const { t } = useI18n()
 import { activateOnce } from '@/utils/keyboardActivate'
 import { hasOwn } from '@/utils/hasOwn'
 import { nextRadioValue, rovingTabindex } from '@/utils/rovingRadio'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { serviceLiveTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 interface ActionResponse {
   readonly code: number
@@ -317,7 +320,7 @@ const executeServiceControl = async (): Promise<void> => {
   if (!serviceControlNode.value || !serviceControlAction.value) return
   // 占位先于确认——双击「执行操作」不再叠加两个确认框/重复下发。
   if (serviceControlLoading.value) {
-    ElMessage.warning(t('app.settings.cluster.actions.busy'))
+    toast.warning(t('app.settings.cluster.actions.busy'))
     return
   }
   serviceControlLoading.value = true
@@ -490,7 +493,7 @@ const syncNow = async (): Promise<void> => {
   if (isReadOnlyProp.value) return
   // 占位先于确认——双击「立即同步」不再叠加确认框或重复拉取。
   if (syncing.value) {
-    ElMessage.warning(t('app.settings.cluster.sync.busy'))
+    toast.warning(t('app.settings.cluster.sync.busy'))
     return
   }
   if (clusterModeChanging.value) return
@@ -522,7 +525,7 @@ const forgetPins = async (): Promise<void> => {
   if (isReadOnlyProp.value) return
   // 占位先于确认（原确认后才置位——双击叠加确认框/重复请求）
   if (forgettingPins.value) {
-    ElMessage.warning(t('app.settings.cluster.pin.clearBusy'))
+    toast.warning(t('app.settings.cluster.pin.clearBusy'))
     return
   }
   forgettingPins.value = true
@@ -571,7 +574,7 @@ const copyRegisterToken = async (): Promise<void> => {
   if (ok) {
     mfaAwareSuccess(t('app.settings.cluster.token.copied'))
   } else {
-    ElMessage.error(t('app.settings.cluster.token.copyFail'))
+    toast.error(t('app.settings.cluster.token.copyFail'))
   }
 }
 
@@ -586,7 +589,7 @@ const updateSyncField = async (field: string, value: boolean): Promise<void> => 
   // 占位先于确认（双击开关不再叠加确认框/重复 PUT）；取消路径回读状态
   // 复位开关显示。
   if (clusterSettingsSaving.value) {
-    ElMessage.warning(t('app.settings.cluster.sync.savingBusy'))
+    toast.warning(t('app.settings.cluster.sync.savingBusy'))
     return
   }
   const label = hasOwn(syncSwitchLabels, field) ? syncSwitchLabels[field] : field
@@ -618,12 +621,12 @@ const updateSyncInterval = async (value: number | null | undefined): Promise<voi
   // 空值不得直发：后端把缺失的 sync_interval 当成「未提供」（保持现值）并回
   // 200——界面会提示「同步间隔已更新」而实际未改。写侧与卡片提交门同口径拒绝。
   if (typeof value !== 'number' || !Number.isFinite(value)) {
-    ElMessage.warning(t('app.settings.cluster.sync.intervalRange'))
+    toast.warning(t('app.settings.cluster.sync.intervalRange'))
     return
   }
   // 与开关保存共用同一写通道门（并发落库会互相覆盖 sync_interval/开关字段）
   if (clusterSettingsSaving.value) {
-    ElMessage.warning(t('app.settings.cluster.sync.savingBusy'))
+    toast.warning(t('app.settings.cluster.sync.savingBusy'))
     return
   }
   clusterSettingsSaving.value = true
@@ -673,7 +676,7 @@ const confirmAndRunNodeAction = async (
 ): Promise<void> => {
   if (isReadOnlyProp.value) return
   if (pendingNodeId.value !== null) {
-    ElMessage.warning(t('app.settings.cluster.nodes.busy'))
+    toast.warning(t('app.settings.cluster.nodes.busy'))
     return
   }
   pendingNodeId.value = node.id
@@ -707,7 +710,7 @@ const loginNode = async (node: ClusterNode): Promise<void> => {
   // v2.3.0:OIDC 会话豁免(与后端 cluster_ticket 两道门同口径)——二因子
   // 由 IdP 承担,本地 MFA 概念不适用。
   if (!authStore.user?.mfa_enabled && authStore.user?.auth_provider !== 'oidc') {
-    ElMessage.warning(t('app.settings.cluster.nodes.mfaRequired'))
+    toast.warning(t('app.settings.cluster.nodes.mfaRequired'))
     return
   }
   loginNodeId.value = node.id
@@ -726,7 +729,7 @@ const loginNode = async (node: ClusterNode): Promise<void> => {
     // target 页面自身 Cross-Origin-Opener-Policy 兜底,登录票据一次性)。
     const loginWindow = window.open(target.toString(), '_blank')
     if (!loginWindow) {
-      ElMessage.warning(t('app.settings.cluster.nodes.popupBlocked'))
+      toast.warning(t('app.settings.cluster.nodes.popupBlocked'))
       return
     }
     loginWindow.opener = null
@@ -734,7 +737,7 @@ const loginNode = async (node: ClusterNode): Promise<void> => {
     // 取消弹码的场景已由全局拦截器统一提示「已取消 MFA 验证，操作未执行」，
     // 这里只处理其余错误（网络/节点不可达等）。
     if (!(error instanceof Error && (error.message.includes('MFA') || error.message.includes(t('app.settings.cluster.actions.cancel'))))) {
-      ElMessage.error(error instanceof Error ? error.message : t('app.settings.cluster.nodes.loginFail'))
+      toast.error(error instanceof Error ? error.message : t('app.settings.cluster.nodes.loginFail'))
     }
   } finally {
     loginNodeId.value = null
@@ -854,29 +857,29 @@ onUnmounted(() => {
 .service-control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
 .service-control-card {
   display: flex; align-items: flex-start; gap: 12px; padding: 16px;
-  border: 1px solid var(--border-color, #dcdfe6); border-radius: 0;
-  cursor: pointer; transition: all 0.2s ease; position: relative; background: var(--bg-primary, #fff);
+  border: 1px solid var(--border-color, var(--border)); border-radius: 0;
+  cursor: pointer; transition: all 0.2s ease; position: relative; background: var(--bg-primary, var(--surface-card));
 }
-.service-control-card:hover { border-color: var(--el-color-primary-light-5, #a0cfff); box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+.service-control-card:hover { border-color: var(--el-color-primary-light-5); box-shadow: var(--shadow-card); }
 /* 焦点环走 main.css 全局单源（DS-ST-2）。 */
-.service-control-card.is-active { border-color: var(--el-color-primary, #409eff); background: var(--el-color-primary-light-9, #ecf5ff); }
-.service-control-card.is-active.is-success { border-color: var(--el-color-success, #67c23a); background: var(--el-color-success-light-9, #f0f9eb); }
-.service-control-card.is-active.is-danger { border-color: var(--el-color-danger, #f56c6c); background: var(--el-color-danger-light-9, #fef0f0); }
-.service-control-card.is-active.is-warning { border-color: var(--el-color-warning, #e6a23c); background: var(--el-color-warning-light-9, #fdf6ec); }
+.service-control-card.is-active { border-color: var(--el-color-primary, var(--primary)); background: var(--el-color-primary-light-9, var(--primary-bg)); }
+.service-control-card.is-active.is-success { border-color: var(--el-color-success, var(--success)); background: var(--el-color-success-light-9, var(--success-bg)); }
+.service-control-card.is-active.is-danger { border-color: var(--el-color-danger, var(--danger)); background: var(--el-color-danger-light-9, var(--danger-bg)); }
+.service-control-card.is-active.is-warning { border-color: var(--el-color-warning, var(--warning)); background: var(--el-color-warning-light-9, var(--warning-bg)); }
 
 .service-control-card-icon { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 0; }
-.is-success .service-control-card-icon { color: var(--el-color-success, #67c23a); background: var(--el-color-success-light-9, #f0f9eb); }
-.is-danger .service-control-card-icon { color: var(--el-color-danger, #f56c6c); background: var(--el-color-danger-light-9, #fef0f0); }
-.is-warning .service-control-card-icon { color: var(--el-color-warning, #e6a23c); background: var(--el-color-warning-light-9, #fdf6ec); }
+.is-success .service-control-card-icon { color: var(--el-color-success, var(--success)); background: var(--el-color-success-light-9, var(--success-bg)); }
+.is-danger .service-control-card-icon { color: var(--el-color-danger, var(--danger)); background: var(--el-color-danger-light-9, var(--danger-bg)); }
+.is-warning .service-control-card-icon { color: var(--el-color-warning, var(--warning)); background: var(--el-color-warning-light-9, var(--warning-bg)); }
 
 .service-control-card-body { flex: 1; min-width: 0; }
 .service-control-card-title { font-size: 14px; font-weight: 500; color: var(--text-primary); line-height: 1.4; }
-.service-control-card-desc { font-size: 12px; color: var(--text-tertiary, #909399); line-height: 1.4; margin-top: 2px; }
+.service-control-card-desc { font-size: 12px; color: var(--text-tertiary, var(--text-secondary)); line-height: 1.4; margin-top: 2px; }
 
-.service-control-card-check { position: absolute; top: 8px; right: 8px; color: var(--el-color-primary, #409eff); font-size: 14px; }
-.is-success .service-control-card-check { color: var(--el-color-success, #67c23a); }
-.is-danger .service-control-card-check { color: var(--el-color-danger, #f56c6c); }
-.is-warning .service-control-card-check { color: var(--el-color-warning, #e6a23c); }
+.service-control-card-check { position: absolute; top: 8px; right: 8px; color: var(--el-color-primary, var(--primary)); font-size: 14px; }
+.is-success .service-control-card-check { color: var(--el-color-success, var(--success)); }
+.is-danger .service-control-card-check { color: var(--el-color-danger, var(--danger)); }
+.is-warning .service-control-card-check { color: var(--el-color-warning, var(--warning)); }
 
 .service-control-warning { margin-top: 16px; }
 

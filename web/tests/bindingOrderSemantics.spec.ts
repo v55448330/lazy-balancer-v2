@@ -25,7 +25,7 @@ test('归一还原反馈 moveSelfInChain：归一还原分支给 info 反馈，�
   // 归一还原检测：交换后 normalizeOrder 逐位比较未变 = 相邻 stage0×非 stage0
   assert.match(move, /JSON\.stringify\(normalizeOrder\(next\)\) === JSON\.stringify\(normalizeOrder\(order\)\)/)
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
-  assert.match(move, /ElMessage\.info\(t\('app\.security\.policies\.msg\.swapNoop'\)\)/)
+  assert.match(move, /toast\.info\(t\('app\.security\.policies\.msg\.swapNoop'\)\)/)
   assert.ok(code('src/locales/zh/security.ts').includes('相邻为信任名单策略（阶段 0 恒置顶），交换不改变触发顺序'), '归一还原反馈原文必须在 zh 母本词条中')
   // 保留现状行为：暂存照常写入（不硬禁用按钮、不阻断操作）
   assert.match(move, /bindingOrderEdits\.value = \{ \.\.\.bindingOrderEdits\.value, \[caddyId\]: next \}/)

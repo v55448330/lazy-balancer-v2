@@ -32,14 +32,14 @@
               <div class="ch-head-info">
                 <div class="ch-name" :title="ch.name">{{ ch.name }}</div>
                 <div class="ch-tags">
-                  <el-tag size="small" effect="plain" type="info">{{ typeLabel(ch.type) }}</el-tag>
-                  <el-tag v-if="ch.type === 'wx_clawbot'" size="small" effect="plain" type="warning">{{ t('app.notification.channels.betaBadge') }}</el-tag>
-                  <el-tag v-if="!isMine(ch)" size="small" effect="plain">{{ t('app.notification.channels.ownerTag', { id: ch.user_id }) }}</el-tag>
-                  <el-tag v-if="rebindIncompleteIds.has(ch.id)" size="small" effect="plain" type="danger">{{ t('app.notification.channels.rebindIncompleteTag') }}</el-tag>
-                  <el-tag v-if="!ch.enabled" size="small" effect="plain" type="warning">{{ t('app.notification.channels.disabledTag') }}</el-tag>
+                  <StatusTag tone="info">{{ typeLabel(ch.type) }}</StatusTag>
+                  <StatusTag v-if="ch.type === 'wx_clawbot'" tone="warning">{{ t('app.notification.channels.betaBadge') }}</StatusTag>
+                  <StatusTag v-if="!isMine(ch)" tone="info">{{ t('app.notification.channels.ownerTag', { id: ch.user_id }) }}</StatusTag>
+                  <StatusTag v-if="rebindIncompleteIds.has(ch.id)" tone="danger">{{ t('app.notification.channels.rebindIncompleteTag') }}</StatusTag>
+                  <StatusTag v-if="!ch.enabled" tone="warning">{{ t('app.notification.channels.disabledTag') }}</StatusTag>
                 </div>
               </div>
-              <el-switch v-model="ch.enabled" size="small" :disabled="writeBlocked" @change="toggleEnabled(ch)" />
+              <el-switch v-model="ch.enabled" :disabled="writeBlocked" @change="toggleEnabled(ch)" />
             </div>
             <div class="ch-info">
               <div class="ch-target">
@@ -61,7 +61,7 @@
             </div>
             <div class="ch-foot">
               <el-tooltip :show-after="200" :content="channelHealthTip(ch)" placement="top">
-                <el-tag size="small" effect="plain" :type="channelHealth(ch).type">{{ channelHealth(ch).label }}</el-tag>
+                <StatusTag :tone="channelHealth(ch).tone">{{ channelHealth(ch).label }}</StatusTag>
               </el-tooltip>
               <span class="ch-verified">{{ ch.last_test_at ? formatDate(ch.last_test_at) : t('app.notification.channels.healthNeverVerified') }}</span>
               <div class="ch-actions">
@@ -216,7 +216,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChatDotRound, ChatLineRound, Edit, Link, Message, Plus } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { formatDate } from '@/utils/date'
 import FormNote from '@/components/common/FormNote.vue'
 import { request, mfaAwareSuccess } from '@/utils/api'
@@ -232,6 +232,9 @@ import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import type { NotificationChannel, NotificationChannelType, NotificationChannelsResponse } from '@/types/notifications.ts'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { channelHealthTone, type Tone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -363,16 +366,16 @@ const bindParts = (s: string): { text: string; bold: boolean }[] => {
 // disabled > link_down > session_stale(wx) > unverified > test_failed > ready
 // 判定逻辑单源在 utils/channelHealth（未验证必须早于验证失败：后端
 // last_test_ok 默认 0，从未测试的通道此前被误报「验证失败」）。
-type HealthTag = { state: ChannelHealthState; label: string; type: 'info' | 'success' | 'warning' | 'danger' }
+type HealthTag = { state: ChannelHealthState; label: string; tone: Tone }
 const healthTagOf = (state: ChannelHealthState): HealthTag => {
-  switch (state) {
-    case 'disabled': return { state, label: t('app.notification.channels.healthDisabled'), type: 'info' }
-    case 'link_down': return { state, label: t('app.notification.channels.healthLinkDown'), type: 'danger' }
-    case 'session_stale': return { state, label: t('app.notification.channels.healthSessionStale'), type: 'warning' }
-    case 'unverified': return { state, label: t('app.notification.channels.healthUnverified'), type: 'info' }
-    case 'test_failed': return { state, label: t('app.notification.channels.healthTestFailed'), type: 'danger' }
-    default: return { state, label: t('app.notification.channels.healthReady'), type: 'success' }
-  }
+  const label = {
+    disabled: t('app.notification.channels.healthDisabled'),
+    link_down: t('app.notification.channels.healthLinkDown'),
+    session_stale: t('app.notification.channels.healthSessionStale'),
+    unverified: t('app.notification.channels.healthUnverified'),
+    test_failed: t('app.notification.channels.healthTestFailed'),
+  } as const
+  return { state, label: state === 'ready' ? t('app.notification.channels.healthReady') : label[state], tone: channelHealthTone(state) }
 }
 const channelHealth = (ch: NotificationChannel): HealthTag => healthTagOf(channelHealthState(ch))
 const channelHealthTip = (ch: NotificationChannel): string => {
@@ -697,14 +700,14 @@ const revertRebind = async (rb: RebindState): Promise<void> => {
     } catch (e) {
       console.error(e)
       markRebindIncomplete(rb.channelId, true)
-      ElMessage.error(t('app.notification.channels.rebindRollbackFailed'))
+      toast.error(t('app.notification.channels.rebindRollbackFailed'))
     }
   } else {
     try {
       await request.put(`/notification/channels/${rb.channelId}`, { enabled: false })
     } catch (e) { console.error(e) }
     markRebindIncomplete(rb.channelId, true)
-    ElMessage.warning(t('app.notification.channels.rebindIncompleteWarn'))
+    toast.warning(t('app.notification.channels.rebindIncompleteWarn'))
   }
   await fetchChannels(true)
 }
@@ -732,7 +735,7 @@ const verifyReboundChannel = async (channelId: number): Promise<void> => {
     await request.post(`/notification/channels/${ch.id}/test`, {}, { silent: true })
     mfaAwareSuccess(t('app.notification.channels.rebindSuccess'))
   } catch {
-    ElMessage.error(t('app.notification.channels.testFailed'))
+    toast.error(t('app.notification.channels.testFailed'))
   } finally {
     testingId.value = null
     await fetchChannels(true)
@@ -758,7 +761,7 @@ const finalizeRebind = async (): Promise<void> => {
     await verifyReboundChannel(rb.channelId)
   } catch (e) {
     console.error(e)
-    ElMessage.error(t('app.notification.channels.rebindSaveFailed'))
+    toast.error(t('app.notification.channels.rebindSaveFailed'))
     await abortRebind()
   } finally { rebindFinalizing = false }
 }
@@ -773,7 +776,7 @@ const startRebind = async (): Promise<void> => {
     readable = typeof parsed[targetField(ch.type)] === 'string'
   } catch { readable = false }
   if (!readable) {
-    ElMessage.error(t('app.notification.channels.rebindTargetUnreadable'))
+    toast.error(t('app.notification.channels.rebindTargetUnreadable'))
     return
   }
   try {
@@ -788,12 +791,12 @@ const startRebind = async (): Promise<void> => {
     rebindTimer = setTimeout(() => { void abortRebind() }, 600000)
     const started = await startBind()
     if (!started) {
-      ElMessage.error(t('app.notification.channels.rebindQrFailed'))
+      toast.error(t('app.notification.channels.rebindQrFailed'))
       await abortRebind()
     }
   } catch (e) {
     console.error(e)
-    ElMessage.error(t('app.notification.channels.rebindPauseFailed'))
+    toast.error(t('app.notification.channels.rebindPauseFailed'))
     // 请求结果不确定（可能已在服务端生效）：按旧 bot 可用性对账回滚/标记。
     await abortRebind()
   } finally { rebindStarting.value = false }
@@ -883,7 +886,7 @@ const doTestChannel = async (ch: NotificationChannel): Promise<void> => {
     await request.post(`/notification/channels/${ch.id}/test`, {}, { silent: true })
     mfaAwareSuccess(t('app.notification.channels.testSuccess'))
   } catch {
-    ElMessage.error(t('app.notification.channels.testFailed'))
+    toast.error(t('app.notification.channels.testFailed'))
   } finally {
     testingId.value = null
     await fetchChannels()
@@ -938,7 +941,7 @@ defineExpose({ fetchChannels })
 </script>
 
 <style scoped>
-.el-card { --el-card-border-color: #ebeef5; }
+.el-card { --el-card-border-color: var(--border); }
 
 /* 通道卡片：等高网格（flex 列齐高），统一间距/层级，全站直角 */
 .ch-col { margin-bottom: 16px; display: flex; }
@@ -953,13 +956,13 @@ defineExpose({ fetchChannels })
   flex: none;
 }
 .ch-beta-badge { margin-left: 6px; padding: 0 4px; border: 1px solid var(--el-color-warning); border-radius: 0; color: var(--el-color-warning); font-size: 10px; line-height: 14px; vertical-align: 1px; }
-.ch-icon-webhook { background: #eff6ff; color: #3b82f6; }
-.ch-icon-email { background: #ecfdf5; color: #10b981; }
-.ch-icon-qq { background: #eff6ff; color: #3b82f6; }
-.ch-icon-wx_clawbot { background: #f0fdf4; color: #22c55e; }
+.ch-icon-webhook { background: var(--primary-bg); color: var(--primary); }
+.ch-icon-email { background: var(--success-bg); color: var(--success); }
+.ch-icon-qq { background: var(--primary-bg); color: var(--primary); }
+.ch-icon-wx_clawbot { background: var(--success-bg); color: var(--success); }
 
 .ch-head-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.ch-name { font-size: 14px; font-weight: 600; color: #111827; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-name { font-size: 14px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-tags { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 
 /* 信息区：接收者+传输摘要两行紧凑排布，间距统一 */
@@ -972,14 +975,14 @@ defineExpose({ fetchChannels })
   border-radius: 0;
 }
 .ch-target-label { flex: none; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
-.ch-target-value { font-size: 12px; color: #374151; word-break: break-all; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-target-value { font-size: 12px; color: var(--text-regular); word-break: break-all; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-transport { display: flex; align-items: baseline; gap: 8px; }
 .ch-transport-label { flex: none; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
-.ch-transport-value { font-size: 12px; color: #374151; }
+.ch-transport-value { font-size: 12px; color: var(--text-regular); }
 
 /* 底栏：测试态（左）+文字操作（右），分隔线收口，margin-top:auto 齐高 */
 .ch-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--el-border-color-extra-light); padding-top: 8px; margin-top: auto; }
-.ch-verified { font-size: 12px; color: #6b7280; margin-right: auto; }
+.ch-verified { font-size: 12px; color: var(--text-secondary); margin-right: auto; }
 
 .ch-actions { display: flex; align-items: center; gap: 4px; }
 
@@ -995,7 +998,7 @@ defineExpose({ fetchChannels })
 /* 绑定辅助区描述走 FormNote 块级形态（§26-5），此处仅补居中摆放 */
 .bind-tip { text-align: center; }
 .bind-center { align-items: center; text-align: center; }
-.bind-receiver { text-align: center; word-break: break-all; color: #059669; }
+.bind-receiver { text-align: center; word-break: break-all; color: var(--el-color-success-dark-2); }
 .bind-success-alert { margin-bottom: 8px; }
 .field-col { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 /* 自定义请求头：label 与右侧第一行输入框（无行时与添加按钮）垂直对齐 */

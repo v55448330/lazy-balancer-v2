@@ -41,5 +41,5 @@ test('调度列与详情经 scope 渲染（不再硬编码「仅主节点」方�
   assert.ok(!/masterOnlyTip/.test(scheduleColumn), '调度列不得直写 master-only 文案（方向由 scope 决定）')
   const detail = section(vue, "t('app.settings.taskMonitor.detail.roleApplicability')", '</el-descriptions-item>')
   assert.match(detail, /\{\{ roleScopeLabel\(detailTask\) \}\}/)
-  assert.match(detail, /roleScopeOf\(detailTask\) === 'any' \? 'success' : 'info'/)
+  assert.match(detail, /roleScopeTone\(roleScopeOf\(detailTask\)\)/)
 })

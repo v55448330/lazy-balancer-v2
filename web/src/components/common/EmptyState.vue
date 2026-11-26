@@ -7,6 +7,8 @@
   </div>
 </template>
 
+import { tokens } from '@/designTokens'
+import { tokens } from '@/designTokens'
 <script setup lang="ts">
 // 空态唯一形态（DESIGN_SPEC §27 / DS-TB-6、DS-CH-8）。
 //   表格空态：#empty 槽内放 <EmptyState variant="table" :description="…" />

@@ -25,9 +25,9 @@
       <el-table-column prop="user_agent" label="User-Agent" min-width="180" show-overflow-tooltip />
       <el-table-column :label="t('app.notification.keysSessions.colStatus')" width="100">
         <template #default="scope">
-          <el-tag :type="scope.row.online ? 'success' : 'info'" size="small">
+          <StatusTag :tone="boolTone(scope.row.online)">
             {{ scope.row.online ? t('app.notification.keysSessions.online') : t('app.notification.keysSessions.offline') }}
-          </el-tag>
+          </StatusTag>
         </template>
       </el-table-column>
       <el-table-column :label="t('app.notification.keysSessions.colLastSeen')" width="170">
@@ -64,6 +64,8 @@ import { useAuthStore } from '@/stores/auth'
 import { formatDate } from '@/utils/date'
 import type { McpSession, McpSessionsResponse } from '@/types/notifications.ts'
 import SectionCard from '@/components/common/SectionCard.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { boolTone } from '@/utils/statusTone'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -135,6 +137,6 @@ defineExpose({ fetchSessions })
 </script>
 
 <style scoped>
-.el-card { --el-card-border-color: #ebeef5; }
+.el-card { --el-card-border-color: var(--border); }
 .header-side { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 </style>

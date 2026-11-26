@@ -253,7 +253,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { RefreshRight, Setting, Tickets, View } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
@@ -274,6 +274,7 @@ import { IP_LIST_CATEGORIES, parseIPList, parseRefIds } from '@/utils/securitySt
 import type { APIResponse, ProxyTimeoutConfig } from '@/types'
 import ProxyTimeoutFields from '@/components/rules/ProxyTimeoutFields.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
+import { toast } from '@/utils/feedback'
 
 const { t, locale } = useI18n()
 
@@ -573,11 +574,11 @@ const confirmSaveAsList = async (): Promise<void> => {
   // 创建名单是写操作——弹框打开期间角色/节点模式变化时函数级拦截。
   if (isReadOnly.value || savingList.value) return
   const name = saveListForm.value.name.trim()
-  if (!name) { ElMessage.warning(t('app.settings.caddy.list.nameRequired')); return }
-  if (name.length > 50) { ElMessage.warning(t('app.settings.caddy.list.nameTooLong')); return }
-  if (saveListForm.value.category.length > 32) { ElMessage.warning(t('app.settings.caddy.list.categoryTooLong')); return }
+  if (!name) { toast.warning(t('app.settings.caddy.list.nameRequired')); return }
+  if (name.length > 50) { toast.warning(t('app.settings.caddy.list.nameTooLong')); return }
+  if (saveListForm.value.category.length > 32) { toast.warning(t('app.settings.caddy.list.categoryTooLong')); return }
   const sourceEntries = trustedRanges.value.map((value) => value.trim()).filter((value) => value !== '')
-  if (sourceEntries.length === 0) { ElMessage.warning(t('app.settings.caddy.list.emptyRanges')); return }
+  if (sourceEntries.length === 0) { toast.warning(t('app.settings.caddy.list.emptyRanges')); return }
   savingList.value = true
   try {
     const res = await request.post<APIResponse<{ id: number }>>('/security/ip-lists', {
@@ -650,7 +651,7 @@ const updateProxyTimeout = (field: keyof ProxyTimeoutConfig, value: number): voi
 const handleSave = async (): Promise<void> => {
   // 配置未加载完成时表单为默认值——保存即整体覆盖真实配置
   if (!props.configLoaded) {
-    ElMessage.warning(t('app.settings.caddy.messages.configNotLoaded'))
+    toast.warning(t('app.settings.caddy.messages.configNotLoaded'))
     return
   }
   if (isReadOnly.value || saving.value) return
@@ -659,26 +660,26 @@ const handleSave = async (): Promise<void> => {
   if (settings.value.trusted_proxy_enabled) {
     // 非法/过宽网段在表单内即拦下（后端 PUT/preview 同样拒绝，但不点名具体条目）
     if (trustedRangesError.value) {
-      ElMessage.warning(trustedRangesError.value)
+      toast.warning(trustedRangesError.value)
       return
     }
     // 引用名单条目与内联网段同判据（最小前缀/全空间），保存前一并拦下
     if (trustedReferencedRangesError.value) {
-      ElMessage.warning(trustedReferencedRangesError.value)
+      toast.warning(trustedReferencedRangesError.value)
       return
     }
     // 请求头（条数/字符集）与「内联 + 引用展开」总量同源同门
     if (trustedHeadersError.value) {
-      ElMessage.warning(trustedHeadersError.value)
+      toast.warning(trustedHeadersError.value)
       return
     }
     if (trustedTotalError.value) {
-      ElMessage.warning(trustedTotalError.value)
+      toast.warning(trustedTotalError.value)
       return
     }
     // 估算合计越限但无法证明真实并集超限（引用条目未加载，重叠未去重）：
     // 提示后继续保存，判定以后端去重后的集合为准——前端不得以估算否掉合法配置。
-    if (trustedTotalWarning.value) ElMessage.warning(trustedTotalWarning.value)
+    if (trustedTotalWarning.value) toast.warning(trustedTotalWarning.value)
   }
   saving.value = true
   try {
@@ -726,7 +727,7 @@ const handleSave = async (): Promise<void> => {
     // t(noChanges) 前缀比较，en 下与后端 en 文案虽同源但耦合译文、zh 下亦然——
     // 语义键是稳定判据）。
     if (!changed || isConfigUnchanged(saved as unknown as { message?: string; messageKey?: string })) {
-      ElMessage.info(t('app.settings.caddy.messages.noChanges'))
+      toast.info(t('app.settings.caddy.messages.noChanges'))
     } else {
       mfaAwareSuccess(savedMessage || t('app.settings.caddy.messages.saved'))
     }
@@ -802,7 +803,7 @@ onUnmounted(() => logTail.stop())
 .form-note-block a:hover { text-decoration: underline; }
 .form-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
 .log-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.log-viewer { height: 55vh; min-height: 320px; max-height: 700px; overflow: auto; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 13px; line-height: 1.7; background: #0f172a; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 0; white-space: pre-wrap; }
+.log-viewer { height: 55vh; min-height: 320px; max-height: 700px; overflow: auto; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 13px; line-height: 1.7; background: var(--surface-code); color: var(--text-code); border: 1px solid var(--surface-code-soft); border-radius: 0; white-space: pre-wrap; }
 
 
 </style>

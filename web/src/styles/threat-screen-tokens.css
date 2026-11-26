@@ -1,0 +1,64 @@
+/* 威胁大屏暗色域（DESIGN_SPEC §27 / DS-CH：大屏自绘 SVG/Canvas 保留，颜色只取域令牌）。
+ *
+ * 为什么独立成域：大屏是暗背景视觉域，浅色令牌（--text-primary 等）对比度不足；
+ * 独立前缀 --ts-* 与服务端/面板浅色令牌物理隔离，避免互相误用。本文件是**唯一**
+ * 声明处；JS 侧（Canvas/Three.js 取不到 CSS 变量）用 src/utils/threatTokens.ts 的
+ * 同名镜像，两侧由 tests/dsColor.spec.ts 逐值对表（缺键/值漂移即红）。
+ *
+ * 透明度变体不建令牌：CSS 侧一律 color-mix(in srgb, var(--ts-x) N%, transparent)；
+ * 只有无法由基色派生的暗色渐层/阴影保留 rgba 令牌（--ts-glow-* / --ts-panel-* 等）。
+ */
+
+:root {
+  /* 底色与面 */
+  --ts-bg: #020713;
+  --ts-bg-deep: #030a1c;
+  --ts-ink: #03101f;
+  --ts-hud-bg: rgba(10, 25, 47, 0.72);
+  --ts-panel-a: rgba(10, 30, 70, 0.8);
+  --ts-panel-b: rgba(5, 16, 40, 0.82);
+  --ts-row-a: rgba(20, 44, 92, 0.75);
+  --ts-row-b: rgba(10, 26, 60, 0.55);
+  --ts-overlay: rgba(4, 12, 32, 0.92);
+  --ts-toast-base: rgba(10, 20, 48, 0.9);
+  --ts-vignette: rgba(1, 4, 12, 0.85);
+  --ts-glow-blue: rgba(30, 90, 200, 0.28);
+  --ts-glow-blue-dim: rgba(30, 90, 200, 0.22);
+
+  /* 派生基色（透明度一律 color-mix 派生，见文件头） */
+  --ts-edge: #50aaff;
+  --ts-scan: #78beff;
+  --ts-glow: #2a7bff;
+
+  /* 文字四阶 + 反白 */
+  --ts-text: #e2ecff;
+  --ts-text-strong: #ffffff;
+  --ts-text-dim: #8ea7d6;
+  --ts-text-mute: #56709f;
+  --ts-text-faint: #7d93b8;
+  --ts-text-slate: #6b7fa8;
+  --ts-line: #e2e8f0;
+
+  /* 主强调（青） */
+  --ts-accent: #3ad1ff;
+  --ts-accent-soft: #9fdcff;
+  --ts-accent-bright: #e0f7ff;
+  --ts-accent-mid: #8fe6ff;
+  --ts-sky: #7dd3fc;
+  --ts-blue: #38bdf8;
+  --ts-cyan: #5fe1ff;
+
+  /* 语义（金=提示 / 橙=聚合 / 红=高危 / 琥珀=中危 / 绿=低危） */
+  --ts-gold: #ffd166;
+  --ts-gold-soft: #fff3c4;
+  --ts-orange: #ff9f1c;
+  --ts-orange-hot: #ff7a2f;
+  --ts-red: #ff4d5e;
+  --ts-red-alt: #ff4d4d;
+  --ts-red-warm: #e25454;
+  --ts-red-hot: #ff3b6b;
+  --ts-rose: #ff8f9a;
+  --ts-rose-light: #ff7a7a;
+  --ts-amber: #ffb020;
+  --ts-green: #3ddc84;
+}

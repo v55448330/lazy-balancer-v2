@@ -14,17 +14,19 @@ registerModuleHooks({ 'element-plus': STUB_SAVE_RESULT_DEPS, '@/utils/api': STUB
 // 模块钩子须先于被测模块加载；静态 import 会在替身安装前执行依赖。
 const { showSaveResult } = await import('../src/utils/saveResult.ts')
 const { CADDY_APPLY_FAILED_MARKER } = await import('../src/utils/bulkApplyResult.ts')
+// 阻塞形态（duration:0/showClose）由 utils/feedback.toast.block 单源保证，
+// 见 tests/dsWidgets.spec.ts；此处钉「退化必走常驻警告通道」的调用面。
 test('en 退化 200（messageKey 判定）：无 zh 标记也必须常驻警告', () => {
   resetCalls()
   const message = 'Policy saved; but Caddy config apply failed: reload timeout'
   showSaveResult({ message, messageKey: 'security.savedButCaddyApplyFailed' }, 'Saved')
-  assert.deepEqual(calls, [{ fn: 'ElMessage', arg: { type: 'warning', message, duration: 0, showClose: true } }])
+  assert.deepEqual(calls, [{ fn: 'ElMessage.warning', arg: message }])
 })
 test('zh 标记兜底（无 messageKey 的旧响应）：仍走常驻警告', () => {
   resetCalls()
   const message = `已保存；但${CADDY_APPLY_FAILED_MARKER}：reload 超时`
   showSaveResult({ message }, '保存成功')
-  assert.deepEqual(calls, [{ fn: 'ElMessage', arg: { type: 'warning', message, duration: 0, showClose: true } }])
+  assert.deepEqual(calls, [{ fn: 'ElMessage.warning', arg: message }])
 })
 test('普通成功（en 文案 + 非退化 key）走 mfaAwareSuccess', () => {
   resetCalls()
@@ -34,5 +36,5 @@ test('普通成功（en 文案 + 非退化 key）走 mfaAwareSuccess', () => {
 test('退化 key + 空 message：回落文案仍按退化呈现（不静默）', () => {
   resetCalls()
   showSaveResult({ messageKey: 'security.savedButCaddyApplyFailed' }, 'Saved')
-  assert.deepEqual(calls, [{ fn: 'ElMessage', arg: { type: 'warning', message: 'Saved', duration: 0, showClose: true } }])
+  assert.deepEqual(calls, [{ fn: 'ElMessage.warning', arg: 'Saved' }])
 })

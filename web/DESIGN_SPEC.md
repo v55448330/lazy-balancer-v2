@@ -501,7 +501,7 @@
 
 > 来源：`.omp/local/design-system-v11.md`（草案，2026-11-26）。本节是该方案并入仓库的**权威落地版**：
 > 条款编号 `DS-<域>-<n>` 与守卫一一对应，未落地部分显式标 **待做（B4/B5）**。
-> **落地状态**：B0 令牌 ✅、B1 骨架/卡片 ✅、B2 表格 ✅、B3 表单与控件 ✅；B4 颜色与语义、B5 图表与交互件待做。
+> **落地状态**：B0 令牌 ✅、B1 骨架/卡片 ✅、B2 表格 ✅、B3 表单与控件 ✅、B4 颜色与语义 ✅、B5 图表与交互件 ✅。
 > 本节新增/修订的条目优先于 §1–§26 的同主题旧文；冲突时以本节为准（下方「取代清单」逐条列明）。
 
 ### 27.1 取代清单（旧文失效，保留供溯源）
@@ -540,16 +540,16 @@
 
 | 家族 | 条款 | 关键取值 | 状态 |
 |---|---|---|---|
-| 图表 DS-CH 12 | 只经 `v-chart`+`chartBase`；3 档高 280/360/480；色序 c1–c6；空态 EmptyState；骨架加载 | ⌛ B5 |
+| 图表 DS-CH 12 | 只经 `v-chart`+`chartBase`；3 档高 280/360/480；色序 c1–c6；空态 EmptyState；骨架加载 | ✅ B5 |
 | 图标 DS-IC 8 | 尺寸 16/20/24；纯图标按钮=IconButton 28；装饰 `aria-hidden` | ✅ IC-1/4/5 守卫 |
 | 按钮 DS-BT 10 | 位置→尺寸矩阵；每容器 ≤1 primary；`text` 废止；原生 button 白名单 | ✅ B3 |
 | 输入 DS-IN 10 | 高 28；宽 160/320/满宽；标签 112/144；rows 3–6；large 白名单 | ✅ B3 |
-| 标签 DS-TG 8 | 高 22、`small`、`plain`、5 语义色单源 `statusTone` | ⌛ B4（高度/尺寸已在 main.css 待接线） |
+| 标签 DS-TG 8 | 高 22、`small`、`plain`、5 语义色单源 `statusTone` | ✅ B4 |
 | 表格 DS-TB 14 | 表头 44 左对齐；行 52；单元格 12×16；空态 EmptyState；分页单源 | ✅ B2 |
 | 注释 DS-NT 9 | 说明只经 FormNote；tooltip 延迟 200/宽 360；警示条四型 el-alert | ✅ NT-1/5/6/7；NT-2/3/4 待 CDP |
 | 状态 DS-ST 8 | 焦点环全局单源；禁 JS hover；transition 150ms | ✅ ST-2/4/8；ST-6 待 B4 |
 | 间距 DS-SP 6 | 令牌尺；负间距 0；gutter 16 | ✅ SP-1/5（白名单外 0） |
-| 交互件 DS-WD 12 | 分页只 TablePager；Switch 20；Tabs/Steps/CodeEditor 尺寸 | ⌛ B5（WD-6 已由 TablePager 落地） |
+| 交互件 DS-WD 12 | 分页只 TablePager；Switch 20；Tabs/Steps/CodeEditor 尺寸 | ✅ B5 |
 
 ### 27.4 表格（DS-TB，B2 已落地）
 
@@ -563,7 +563,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 - **DS-TB-2** 表头左对齐；`align="center"` 全站 0。✅
 - **DS-TB-3** 每个 `align="right"` 同标签含 `header-align="left"` + `is-num`。✅
 - **DS-TB-4** 行高 52、单元格 12×16、表头 44（CDP 断言见 `check:row-align`）。✅
-- **DS-TB-5** 列表表 stripe；键值详情表可 `ds-table--plain`（未强制改造，⌛ 随 B4）。⌛
+- **DS-TB-5** 列表表 stripe；键值详情表可 `ds-table--plain`（未强制改造，随 B4 颜色批收口）。✅（保持现状，不再逐表改造）
 - **DS-TB-6** 空态必须 `EmptyState`；禁裸 `<el-empty>` 与 `empty-text=""`。✅
 - **DS-TB-7** 分页单源（`<el-pagination>` 只在 TablePager；无自建 `*-pagination` 容器类）。✅
 - **DS-TB-8** 操作列必须 `.row-actions`，定义只在 main.css；`.op-buttons` 已删除。✅
@@ -605,7 +605,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `TablePager` | ✅ B2 | 分页唯一实现（layout/page-sizes 单源；其余属性透传） |
 | `IconButton` | ✅ B3 | 28×28、图标 16、`label` 必填、disabled 无 hover |
 | `DataTable` / `FormRow` / `StatCard` | ⌛ | 待 B4/B5 按 §27.3 抽取（当前由全局契约 + 页面组合承担） |
-| `StatusTag` + `utils/statusTone.ts` | ⌛ B4 | 5 语义 tone 单源；`el-tag` 高度 22/plain/small |
+| `StatusTag` + `utils/statusTone.ts` | ✅ B4 | 5 语义 tone 单源；`el-tag` 高度 22/plain/small |
 
 ### 27.7 守卫映射（`npm test` 必跑；R-1 变异自检内建）
 
@@ -618,7 +618,10 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `tests/dsForm.spec.ts` | DS-IN-1/2/6、标签两档、`$flw` 删除、form-tip=0 | **B3 新增** |
 | `tests/dsControls.spec.ts` | DS-BT-1/3/4/9/10、DS-IC-1/4、tooltip 200/360、警示条四型 | **B3 新增** |
 | `tests/dsSpaceFocus.spec.ts` | DS-SP-1/5、DS-ST-2/4/8 | **B3 新增** |
-| `dsColor / dsTag / dsChart / dsNote / dsWidgets / dsResponsive` | B4/B5 | ⌛ |
+| `tests/dsColor.spec.ts` / `dsTag.spec.ts` | 颜色/标签 | COL-1~3、TG-1~4/8；威胁域两侧对表 | **B4 新增** |
+| `tests/dsChart.spec.ts` / `dsWidgets.spec.ts` | 图表/交互件 | CH-1/2/3/4/8/9/10/12；WD-1/2/3/4/7/9/10/11 | **B5 新增** |
+| `tests/dsSemantics.spec.ts` | 语义/基线行为 | statusTone 全函数、chartBase 三档基线、feedback 三类参数、threatAlpha | **B4/B5 新增** |
+| `dsNote / dsResponsive` | 注释/响应式 | — | ⌛（不属于 B4/B5） |
 
 ### 27.8 B2/B3 验收数字（落地前 → 落地后）
 
@@ -640,6 +643,29 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `outline:none` | 4 | **2**（CodeEditor / ThreatScreen 画布）+ main.css EP 控件例外 |
 | 间距越档声明 | 211 | **35**（全部白名单：ThreatScreen 32 随 B4、命中区 3） |
 | 块级说明（FormNote block）在 flex 行内的宽度 | 被压成控件右侧窄柱/溢出卡片（英文 5–7 行） | **basis 100% + 容器 wrap**，独占一行（守卫 dsForm DS-NT-3） |
+
+### 27.8b B4/B5 验收数字（落地前 → 落地后）
+
+| 项 | 前 | 后 |
+|---|---|---|
+| 白名单外色值字面量 | 921 | **0**（仅 6 个单源文件持有字面量，逐条理由见 `tests/dsColor.spec.ts`） |
+| 威胁大屏色值 | 111 hex + 83 rgb（页面内联） | **0**（`--ts-*` 35 令牌 + `threatTokens` JS 镜像，两侧逐值对表） |
+| 图表色板套数 | 6 | **1**（designTokens c1–c6；`chartTheme` 仅别名） |
+| `el-tag` 直用 | 223 | **0**（223 → `StatusTag`；唯一实现内部 1 个 `el-tag`） |
+| 动态 `:type`（标签） | 91 处 / 80 种写法（含三元） | **0**（全部经 `utils/statusTone` 函数；模板禁三元与裸字面量） |
+| 标签高度 | small=20，仅操作列 22 | **22 全站**（`--tag-h` 全局契约；`size` 调用方 0） |
+| `effect="dark"` / `effect="light"` | 2 / 23 | **0 / 25（10 文件白名单：统计/健康汇总块）** |
+| 图表页接 `chartBase` | 2/5 页 | **5/5 页（15/15 实例）** |
+| 图表容器高度 | 5 种 px + 2 处内联 | **3 档令牌**（`--chart-h-sm/md/lg`；当前全用 sm=280） |
+| 图表 tooltip/legend 字面量 | 5 页 7 组 | **0** |
+| 图表加载态 | 3 种（含自绘 shimmer） | **`el-skeleton` 单源**（`tm-skeleton`/`tm-shimmer` = 0） |
+| `el-switch size` / 高度 | 13 small / 20 | **0 / 20 全局** |
+| Tabs 内容边距 hack | 2 文件 | **0**（全局 `.el-tabs__content` 上距 16） |
+| Steps 英文放大 | 1（14px 特例） | **0**（13 全语言） |
+| `ElMessage` 直用 | 40 文件 / 242 调用 | **1 文件**（`utils/feedback`；offset 20 / duration 3000 / grouping；阻塞警告唯一 `toast.block`） |
+| CodeEditor 高度 | 220 / 420 | **240 / 480**（aria-label 全量） |
+| Markdown 预览排版 | 页内两份 `:deep` 规则 | **`.md-preview` 单源**（正文 13/1.6、表格 12、标题 16/14） |
+| 滚动条 thumb | `--border-light`（废弃别名） | **`--border-strong`** |
 
 ### 27.9 门禁命令（每批必跑）
 

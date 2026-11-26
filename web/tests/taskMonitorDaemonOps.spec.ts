@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { code, member, openTags, section } from './_helpers.ts'
+import { code, openTags, section } from './_helpers.ts'
 
 // 任务监控常驻（daemon）行操作矩阵：操作面完全由后端派生字段驱动——
 // controllable→「重启」（POST /system/tasks/:id/control，action=restart）；
@@ -32,7 +32,7 @@ test('business_driven 行：调度开关只读；引擎停调以「已停调」�
   assert.match(scheduleSwitches[0]!, /v-if="!isBusinessDrivenTask\(row as TaskInfo\)"/, '业务驱动任务不渲染调度开关（业务页单源=只读；停调行自然只剩标签）')
   assert.match(
     scheduleBranch,
-    /<el-tag v-if="row\.schedule_stopped_reason"[^>]*>\{\{ t\('app\.settings\.taskMonitor\.schedule\.stoppedTag'\) \}\}<\/el-tag>/,
+    /<StatusTag v-if="row\.schedule_stopped_reason"[^>]*>\{\{ t\('app\.settings\.taskMonitor\.schedule\.stoppedTag'\) \}\}<\/StatusTag>/,
     '引擎停调的 business_driven 行显示「已停调」标签',
   )
 })
@@ -58,6 +58,6 @@ test('结果标签=引擎结果域自有映射；未知值显「未知」，不�
   }
   assert.match(vue, /t\('app\.settings\.taskMonitor\.status\.running'\)/, '引擎结果词表缺 status.running(运行中)')
   assert.match(vue, /hasOwn\(resultLabels, r\) \? resultLabels\[r\]! : t\('app\.settings\.taskMonitor\.status\.unknown'\)/, '未知值回显「未知」键，不做证书词表兜底')
-  const resultTagType = member(vue, 'const resultTagType')
-  assert.doesNotMatch(resultTagType, /issued/, '结果色调不得保留证书业务态分支')
+  assert.match(vue, /taskResultTone\(/, '结果色调必须走 statusTone 单源')
+  assert.doesNotMatch(vue, /certJobStatusLabel\(.*result/, '结果色调不得保留证书业务态分支')
 })

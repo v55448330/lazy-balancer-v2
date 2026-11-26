@@ -77,7 +77,7 @@
         </el-table-column>
         <el-table-column prop="action" :label="t('common.app.views.audit.action')" :width="isEn ? 170 : 90">
           <template #default="{ row }">
-            <el-tag :type="actionTagType(row.action)" size="small">{{ auditActionLabel(row.action) }}</el-tag>
+            <StatusTag :tone="auditTone(row.action)">{{ auditActionLabel(row.action) }}</StatusTag>
           </template>
         </el-table-column>
         <!-- 对象枚举词条化（en 翻译/zh 原样）；en 最长 'Certificate fingerprint' 需 190 -->
@@ -127,13 +127,14 @@ import { Document } from '@element-plus/icons-vue'
 import LogStorageBar from '@/components/LogStorageBar.vue'
 
 import { buildAuditLogParams } from '@/utils/auditLogFilters'
-import { actionTagType } from '@/utils/auditActionTone'
 import { auditDetailText } from '@/utils/auditDetail'
 import { AUDIT_LOG_DEEP_PAGE_LIMIT, auditLogDeepPageExceeded, auditLogPaginationTotal, isAuditLogDeepPageError } from '@/utils/auditLogPaging'
 // 动作/对象枚举词条（audit-i18n 方案 C 第 1 步）：en 词条渲染、zh 原样；
 // 表外值回落库值原文。枚举钉 tests/auditVocabularyPairs.spec.ts。
 import { auditActionLabel, auditResourceLabel } from '@/utils/auditVocabulary'
 import PageHeader from '@/components/common/PageHeader.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { auditTone } from '@/utils/statusTone'
 
 // 页面文案走 i18n（批次 D audit 域，common.app.views.audit.*）。
 const { t, locale } = useI18n()

@@ -23,9 +23,9 @@
         class="layout-menu"
         :collapse="effectiveCollapsed"
         :collapse-transition="false"
-        background-color="#ffffff"
-        text-color="#6b7280"
-        active-text-color="#3b82f6"
+        background-color="var(--surface-card)"
+        text-color="var(--text-secondary)"
+        active-text-color="var(--primary)"
       >
         <el-menu-item index="dashboard" @click="goPage('dashboard')">
           <el-icon><DataAnalysis /></el-icon>
@@ -117,7 +117,7 @@
                   <span class="user-name-text">{{ menuDisplayName }}</span>
                   <!-- v2.3.0:来源标签——与用户列表列同款(warning/OIDC、info/本地);
                        flex 同行居中,缩放用字号而非 transform(避免基线漂移) -->
-                  <el-tag :type="isOIDCUser ? 'warning' : 'info'" size="small" effect="plain" class="user-source-tag">{{ isOIDCUser ? 'OIDC' : t('common.app.views.layout.userSourceLocal') }}</el-tag>
+                  <StatusTag :tone="authSourceTone(isOIDCUser)" class="user-source-tag">{{ isOIDCUser ? 'OIDC' : t('common.app.views.layout.userSourceLocal') }}</StatusTag>
                 </div>
                 <div v-if="hasCustomDisplayName" class="user-role">{{ authStore.user?.username || '-' }}</div>
               </div>
@@ -143,7 +143,7 @@
         </div>
         <div class="header-right">
           <el-tooltip :show-after="200" v-if="authStore.readOnlyReason" :content="authStore.readOnlyMessage" placement="bottom">
-            <el-tag type="warning" size="small" effect="plain" class="readonly-tag">{{ t('common.app.views.layout.readOnlyTag') }}</el-tag>
+            <StatusTag tone="warning" class="readonly-tag">{{ t('common.app.views.layout.readOnlyTag') }}</StatusTag>
           </el-tooltip>
           <LanguageSwitcher />
           <div class="node-tag" :class="authStore.nodeMode">
@@ -236,6 +236,8 @@ import { confirmLeavingSettingsPage } from '@/composables/useSettingsLeaveGuard'
 import { activateOnce } from '@/utils/keyboardActivate'
 import { hasOwn } from '@/utils/hasOwn'
 import { useI18n } from 'vue-i18n'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { authSourceTone } from '@/utils/statusTone'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -422,8 +424,8 @@ onUnmounted(() => {
 .config-drift-banner .drift-text { font-weight: 500; }
 
 .layout-aside {
-  background: #ffffff;
-  border-right: 1px solid #e5e7eb;
+  background: var(--surface-card);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   transition: width 0.2s;
@@ -441,19 +443,19 @@ onUnmounted(() => {
   bottom: 0;
   left: 0;
   z-index: 1901;
-  box-shadow: 0 8px 24px rgba(17, 24, 39, 0.16);
+  box-shadow: 0 8px 24px var(--shadow-card);
 }
 
 .sidebar-backdrop {
   position: fixed;
   inset: 0;
   z-index: 1900;
-  background: rgba(17, 24, 39, 0.32);
+  background: var(--backdrop-bg);
 }
 
 .aside-header {
   padding: 16px;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid var(--surface-hover);
 }
 
 .logo-area {
@@ -466,7 +468,7 @@ onUnmounted(() => {
 .logo-text {
   font-size: 16px;
   font-weight: 600;
-  color: #111827;
+  color: var(--text-primary);
   white-space: nowrap;
   display: flex;
   align-items: center;
@@ -514,17 +516,17 @@ onUnmounted(() => {
 }
 
 .layout-menu :deep(.el-menu-item.is-active) {
-  background: #eff6ff !important;
-  color: #3b82f6;
+  background: var(--primary-bg) !important;
+  color: var(--primary);
 }
 
 .layout-menu :deep(.el-menu-item:hover),
 .layout-menu :deep(.el-sub-menu__title:hover) {
-  background: #f9fafb;
+  background: var(--surface-head);
 }
 
 .layout-menu :deep(.el-sub-menu.is-active .el-sub-menu__title) {
-  color: #3b82f6;
+  color: var(--primary);
 }
 
 .layout-menu :deep(.el-sub-menu .el-menu) {
@@ -568,7 +570,7 @@ onUnmounted(() => {
 
 .aside-footer {
   padding: 0;
-  border-top: 1px solid #f3f4f6;
+  border-top: 1px solid var(--surface-hover);
 }
 
 .aside-footer :deep(.el-dropdown) {
@@ -595,7 +597,7 @@ onUnmounted(() => {
 }
 
 .user-info:hover {
-  background: #f9fafb;
+  background: var(--surface-head);
 }
 
 /* 折叠态：只余头像标识，水平居中（原实现是无内容的热区） */
@@ -609,8 +611,8 @@ onUnmounted(() => {
   height: 32px;
   flex: 0 0 32px;
   border-radius: 50%;
-  background: #eff6ff;
-  color: #3b82f6;
+  background: var(--primary-bg);
+  color: var(--primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -628,22 +630,22 @@ onUnmounted(() => {
   min-width: 0;
   font-size: 14px;
   font-weight: 500;
-  color: #111827;
+  color: var(--text-primary);
   line-height: 1.3;
 }
 
 .user-role {
   font-size: 12px;
-  color: #9ca3af;
+  color: var(--text-muted);
   line-height: 1.3;
   margin-top: 0;
 }
 
-.main-container { background: #f3f4f6; }
+.main-container { background: var(--surface-hover); }
 
 .layout-header {
-  background: #ffffff;
-  border-bottom: 1px solid #e5e7eb;
+  background: var(--surface-card);
+  border-bottom: 1px solid var(--border);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -666,15 +668,15 @@ onUnmounted(() => {
 }
 
 .node-tag.master {
-  background: #ecfdf5;
-  color: #047857;
-  border-color: #a7f3d0;
+  background: var(--success-bg);
+  color: var(--el-color-success-dark-2);
+  border-color: var(--el-color-success-light-5);
 }
 
 .node-tag.slave {
-  background: #fffbeb;
-  color: #b45309;
-  border-color: #fed7aa;
+  background: var(--warning-bg);
+  color: var(--el-color-warning-dark-2);
+  border-color: var(--el-color-warning-light-5);
 }
 
 .node-tag .el-icon {
@@ -695,7 +697,7 @@ onUnmounted(() => {
   color: var(--el-text-color-regular);
   letter-spacing: 0.2px;
   flex-shrink: 0;
-  background-color: #ffffff;
+  background-color: var(--surface-card);
 }
 
 .footer-text :deep(.footer-link) {

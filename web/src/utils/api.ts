@@ -3,7 +3,7 @@ const t = i18n.global.t
 import axios from 'axios'
 import type { AxiosError, AxiosInstance, AxiosRequestConfig } from 'axios'
 import { h, nextTick, ref } from 'vue'
-import { ElInputOtp, ElMessage, ElMessageBox } from 'element-plus'
+import { ElInputOtp, ElMessageBox } from 'element-plus'
 import type { InputOtpInstance } from 'element-plus'
 import 'element-plus/es/components/input-otp/style/css'
 import type {
@@ -21,6 +21,7 @@ import { safeLocalStorageGet, safeLocalStorageRemove } from '@/utils/safeWebStor
 import { currentSessionGeneration } from '@/utils/sessionIdentity'
 import { decodeJwtPayload } from '@/utils/jwt'
 import { apiMessageText, type ApiMessageLocale } from '@/utils/apiMessage'
+import { toast } from '@/utils/feedback'
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -69,10 +70,10 @@ const apiLocale = (): ApiMessageLocale => i18n.global.locale.value as ApiMessage
 // MFA step-up，直接 ElMessage.success 即可——该豁免是契约的一部分。
 export const mfaAwareSuccess = (message: string): void => {
   if (mfaGrace.consumeGraceForSuccess(Date.now())) {
-    ElMessage.success(t('common.app.api.mfaGracePrefix', { msg: message }))
+    toast.success(t('common.app.api.mfaGracePrefix', { msg: message }))
     return
   }
-  ElMessage.success(message)
+  toast.success(message)
 }
 // 双口径（用户裁决 N+10）：登录（Login.vue）与重置 MFA（Users.vue resetMfa）
 // 走「归一化 + 6-16 位恢复码契约」的宽口径；step-up 写守卫链（含配置导入等
@@ -128,7 +129,7 @@ const showMfaPrompt = (): Promise<string | null> =>
         ]),
       beforeClose: (action, _instance, done) => {
         if (action === 'confirm' && !validateTotpInput(otpCode.value)) {
-          ElMessage.error(t('common.app.api.mfaInvalid'))
+          toast.error(t('common.app.api.mfaInvalid'))
           return
         }
         done()
@@ -257,14 +258,14 @@ service.interceptors.response.use(
       mfaGrace.onGraceResponse(
         !!response.config?.silent,
         Date.now(),
-        () => ElMessage.info(t('common.app.api.mfaGraceInfo')),
+        () => toast.info(t('common.app.api.mfaGraceInfo')),
       )
     }
     if (res.code !== undefined && res.code !== 0 && res.code !== 200) {
       // 提示文字：前端按 message_key 渲染 → 回落后端 message → 回落通用兜底。
       const shown = apiMessageText(res, apiLocale()) || res.message || t('common.app.api.requestFailed')
       if (!response.config.silent) {
-        ElMessage.error(shown)
+        toast.error(shown)
       }
       // 业务码失败与 HTTP 失败统一错误类型：调用方按
       // instanceof ApiRequestError 判别（如 409/业务码分支）时不再漏判。
@@ -409,12 +410,12 @@ service.interceptors.response.use(
         }
         // 取消弹码（共享 Promise resolve null 即用户真取消）：温和提示，不暴露 428 英文常量。
         if (!error.config?.silent) {
-          ElMessage.warning(t('common.app.api.mfaCancelled'))
+          toast.warning(t('common.app.api.mfaCancelled'))
         }
         return Promise.reject(new ApiRequestError(t('common.app.api.mfaCancelled'), status))
       } catch (stepError: unknown) {
         // verify-step 失败给出可见反馈；下游 catch 可据标记跳过二次弹窗。
-        ElMessage.error(stepError instanceof Error ? stepError.message : t('common.app.api.mfaIncomplete'))
+        toast.error(stepError instanceof Error ? stepError.message : t('common.app.api.mfaIncomplete'))
         if (stepError instanceof Error) {
           ;(stepError as Error & { mfaSurfaced?: boolean }).mfaSurfaced = true
         }
@@ -422,7 +423,7 @@ service.interceptors.response.use(
       }
     } else if (!isLoginRequest) {
       if (!error.config?.silent) {
-        ElMessage.error(message)
+        toast.error(message)
       }
     }
     return Promise.reject(new ApiRequestError(message, status, error.response?.data))

@@ -124,7 +124,7 @@ test('API 最近调用列表头自明：时间/密钥/方法/路径/来源 IP/�
     { prop: null, label: "t('common.app.views.keys.colStatusCode')" },
   ])
   // 状态码单元格仍按 <400 成功/其余失败着色
-  assert.match(table, /scope\.row\.status < 400 \? 'success' : 'danger'/, '状态码标签语义不得漂移')
+  assert.match(table, /codeTone\(scope\.row\.status\)/, '状态码标签语义不得漂移')
 })
 
 test('MCP 侧列头：TOP 工具表「工具」列保留，会话卡来源列头与 REST 最近调用同键', () => {

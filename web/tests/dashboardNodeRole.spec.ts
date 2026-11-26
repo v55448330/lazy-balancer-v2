@@ -21,7 +21,7 @@ test('角色未知分支位于配置正常/异常之前，且文案与 tag 形�
   // i18n 后双钉:调用点钉键,zh 母本钉「角色未知」原文(任一漂移必红)
   assert.match(unknownBranch, /t\('common\.app\.dashboard\.roleUnknown'\)/)
   assert.ok(code('src/locales/zh/common.ts').includes('"roleUnknown": "角色未知"'), '角色未知文案必须在 zh 母本词条中')
-  assert.match(unknownBranch, /<el-tag type="info" size="small" effect="plain">/)
+  assert.match(unknownBranch, /<StatusTag tone="info">/)
   // 批次 D:resolveNodeRole 的 label 已词条化(cluster.roleUnknown 等,经 utils/nodeRole
   // 单源流转);本视图 nodeModeLabel 不得自带第二份文案。cluster zh 母本钉于 nodeRole.spec。
   assert.ok(code('src/locales/zh/views.ts').includes('节点角色未知'), 'cluster.roleUnknown zh 原文必须在 views 母本词条中')
@@ -33,9 +33,9 @@ test('三态节点角色派生单源：判据在 utils/nodeRole，视图只消�
   assert.match(dashboard, /const nodeRoleView = computed\(\(\) => resolveNodeRole\(authStore\.nodeMode\)\)/, '视图必须消费单源派生')
   assert.match(dashboard, /const nodeModeRole = computed\(\(\) => nodeRoleView\.value\.role\)/)
   assert.match(dashboard, /const nodeModeLabel = computed\(\(\) => nodeRoleView\.value\.label\)/)
-  assert.match(dashboard, /const nodeModeTagType = computed\(\(\) => nodeRoleView\.value\.tagType\)/)
+  assert.match(dashboard, /:tone=\"nodeModeTone\(nodeModeRole\)\"/)
   assert.doesNotMatch(dashboard, /nodeMode === 'master'/, '判据不得回流到视图（第二份口径）')
-  assert.match(dashboard, /:type="nodeModeTagType"/, '模板必须消费派生 tag 类型')
+  assert.match(dashboard, /:tone="nodeModeTone\(nodeModeRole\)"/, '模板必须消费 statusTone 单源')
   // 文案/tag 方向由 nodeRole.spec.ts 的四态期望钉住；视图里不得再出现第二份
   // '主节点'/'从节点' 文案映射（写在这里就会与单源分叉）。
   assert.doesNotMatch(dashboard, /nodeModeRole\.value === 'master'/, '视图不得按角色值再派生一次')

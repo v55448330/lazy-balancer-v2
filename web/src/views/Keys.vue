@@ -27,7 +27,7 @@
               <template #actions>
                   <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
                     <div>
-                      <el-switch v-if="isAdmin" v-model="apiEnabled" size="small" :disabled="switchSaving || nodeWriteBlocked" :active-text="t('app.notification.keysAccess.apiEnabled')" @update:model-value="(val: string | number | boolean) => toggleApi(val === true)" />
+                      <el-switch v-if="isAdmin" v-model="apiEnabled" :disabled="switchSaving || nodeWriteBlocked" :active-text="t('app.notification.keysAccess.apiEnabled')" @update:model-value="(val: string | number | boolean) => toggleApi(val === true)" />
                     </div>
                   </el-tooltip>
                   <el-button size="small" tag="a" href="/api/v1/docs" target="_blank" rel="noopener noreferrer">
@@ -64,7 +64,7 @@
               <template #actions>
                   <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
                     <div>
-                      <el-switch v-if="isAdmin" v-model="mcpEnabled" size="small" :disabled="switchSaving || nodeWriteBlocked" :active-text="t('app.notification.creds.mcpEnabled')" @update:model-value="(val: string | number | boolean) => toggleMcp(val === true)" />
+                      <el-switch v-if="isAdmin" v-model="mcpEnabled" :disabled="switchSaving || nodeWriteBlocked" :active-text="t('app.notification.creds.mcpEnabled')" @update:model-value="(val: string | number | boolean) => toggleMcp(val === true)" />
                     </div>
                   </el-tooltip>
                   <el-button size="small" @click="mcpDocsVisible = true">
@@ -104,7 +104,7 @@
         <SectionCard :title="t('app.notification.keysAccess.keysTab')">
           <template #icon><el-icon><Key /></el-icon></template>
           <template #actions>
-              <el-switch v-if="isAdmin" v-model="keysMineOnly" size="small" :active-text="t('app.notification.keysAccess.mineOnly')" @change="fetchKeys" />
+              <el-switch v-if="isAdmin" v-model="keysMineOnly" :active-text="t('app.notification.keysAccess.mineOnly')" @change="fetchKeys" />
               <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
                 <div>
                   <el-button type="primary" size="small" :disabled="nodeWriteBlocked || creating" @click="openCreateDialog">
@@ -151,10 +151,10 @@
       <el-table-column :label="t('common.app.views.keys.features')" width="290">
         <template #default="scope">
           <div class="feature-tags">
-            <el-tag :type="apiFeatureTag(asKey(scope.row)).type" size="small" effect="plain">{{ apiFeatureTag(asKey(scope.row)).text }}</el-tag>
-            <el-tag :type="mcpFeatureTag(asKey(scope.row)).type" size="small" effect="plain">{{ mcpFeatureTag(asKey(scope.row)).text }}</el-tag>
+            <StatusTag :tone="apiFeatureTag(asKey(scope.row)).tone">{{ apiFeatureTag(asKey(scope.row)).text }}</StatusTag>
+            <StatusTag :tone="mcpFeatureTag(asKey(scope.row)).tone">{{ mcpFeatureTag(asKey(scope.row)).text }}</StatusTag>
             <el-tooltip :show-after="200" v-if="whitelistEntries(asKey(scope.row).mcp_ip_whitelist).length" :content="whitelistSummary(asKey(scope.row).mcp_ip_whitelist)" placement="top">
-              <el-tag type="warning" size="small" effect="plain">{{ t('common.app.views.keys.ipWhitelist') }}</el-tag>
+              <StatusTag tone="warning">{{ t('common.app.views.keys.ipWhitelist') }}</StatusTag>
             </el-tooltip>
           </div>
         </template>
@@ -168,13 +168,13 @@
       <el-table-column :label="t('common.app.views.keys.expiresAt')" width="120">
         <template #default="scope">
           <el-tooltip :show-after="200" :disabled="!scope.row.expires_at" :content="formatDate(scope.row.expires_at)" placement="top">
-            <el-tag :type="expiryTag(asKey(scope.row)).type" size="small" effect="plain">{{ expiryTag(asKey(scope.row)).text }}</el-tag>
+            <StatusTag :tone="expiryTag(asKey(scope.row)).tone">{{ expiryTag(asKey(scope.row)).text }}</StatusTag>
           </el-tooltip>
         </template>
       </el-table-column>
       <el-table-column :label="t('common.app.views.keys.lastUsed')" width="170">
         <template #default="scope">
-          <el-tag v-if="!scope.row.last_used" type="info" size="small" effect="plain">{{ t('common.app.views.keys.neverUsed') }}</el-tag>
+          <StatusTag v-if="!scope.row.last_used" tone="info">{{ t('common.app.views.keys.neverUsed') }}</StatusTag>
           <span v-else class="cell-time">{{ formatDate(scope.row.last_used) }}</span>
         </template>
       </el-table-column>
@@ -315,9 +315,9 @@
               </el-table-column>
               <el-table-column :label="t('common.app.views.keys.typeCol')" width="90">
                 <template #default="scope">
-                  <el-tag :type="scope.row.read_only ? 'success' : 'warning'" size="small">
+                  <StatusTag :tone="readOnlyTone(scope.row.read_only)">
                     {{ scope.row.read_only ? t('common.app.views.keys.readOnly') : t('common.app.views.keys.write') }}
-                  </el-tag>
+                  </StatusTag>
                 </template>
               </el-table-column>
             </el-table>
@@ -482,14 +482,14 @@
         <el-descriptions-item :label="t('common.app.views.keys.name')">{{ keyDetailTarget.name }}</el-descriptions-item>
         <el-descriptions-item :label="t('common.app.views.keys.keyPrefix')"><code>{{ keyDetailTarget.key_prefix || '-' }}</code></el-descriptions-item>
         <el-descriptions-item :label="t('common.app.views.keys.status')">
-          <el-tag v-if="keyExpired(keyDetailTarget)" type="danger" size="small">{{ t('common.app.views.keys.expiredTag') }}</el-tag>
-          <el-tag v-else :type="keyDetailTarget.is_enabled ? 'success' : 'info'" size="small">{{ keyDetailTarget.is_enabled ? t('common.app.views.keys.enabledTag') : t('common.app.views.keys.disabledTag') }}</el-tag>
+          <StatusTag v-if="keyExpired(keyDetailTarget)" tone="danger">{{ t('common.app.views.keys.expiredTag') }}</StatusTag>
+          <StatusTag v-else :tone="boolTone(keyDetailTarget.is_enabled)">{{ keyDetailTarget.is_enabled ? t('common.app.views.keys.enabledTag') : t('common.app.views.keys.disabledTag') }}</StatusTag>
         </el-descriptions-item>
         <el-descriptions-item :label="t('common.app.views.keys.owner')">{{ keyDetailTarget.display_name || keyDetailTarget.username || ('#' + keyDetailTarget.created_by) }}</el-descriptions-item>
         <el-descriptions-item :label="t('common.app.views.keys.features')">
           <div class="feature-tags">
-            <el-tag :type="apiFeatureTag(keyDetailTarget).type" size="small" effect="plain">{{ apiFeatureTag(keyDetailTarget).text }}</el-tag>
-            <el-tag :type="mcpFeatureTag(keyDetailTarget).type" size="small" effect="plain">{{ mcpFeatureTag(keyDetailTarget).text }}</el-tag>
+            <StatusTag :tone="apiFeatureTag(keyDetailTarget).tone">{{ apiFeatureTag(keyDetailTarget).text }}</StatusTag>
+            <StatusTag :tone="mcpFeatureTag(keyDetailTarget).tone">{{ mcpFeatureTag(keyDetailTarget).text }}</StatusTag>
           </div>
         </el-descriptions-item>
         <el-descriptions-item :label="t('common.app.views.keys.ipWhitelist')">{{ whitelistEntries(keyDetailTarget.mcp_ip_whitelist).length ? whitelistSummary(keyDetailTarget.mcp_ip_whitelist) : t('common.app.views.keys.whitelistNone') }}</el-descriptions-item>
@@ -540,7 +540,7 @@ import { parseWhitelist, serializeWhitelist } from '@/utils/apiKeyWhitelist'
 import { copyText } from '@/utils/copy'
 import { createOneTimeSecretCloseGuard } from '@/utils/oneTimeSecretGuard'
 import { saveBlob } from '@/utils/download'
-import { ElMessageBox, ElMessage } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { CircleCheckFilled, Connection, CopyDocument, Key, Plus, Setting, SetUp } from '@element-plus/icons-vue'
 import type { APIKey, APIResponse, CreateAPIKeyInput, MCPToolSpec, UpdateAPIKeyInput } from '@/types'
 import type { McpStats, McpStatsResponse } from '@/types/notifications.ts'
@@ -551,6 +551,9 @@ import SectionCard from '@/components/common/SectionCard.vue'
 import McpSessionsCard from './settings/McpSessionsCard.vue'
 import AccessStatsCards from './settings/AccessStatsCards.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { boolTone, readOnlyTone, featureTone, keyExpiryTone, type Tone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
 
@@ -722,10 +725,10 @@ const mcpConfigJSON = computed(() => JSON.stringify({
 }, null, 2))
 const copyMCPConfig = async (): Promise<void> => {
   if (await copyText(mcpConfigJSON.value)) {
-    ElMessage.success(t('common.app.views.keys.mcpConfigCopied'))
+    toast.success(t('common.app.views.keys.mcpConfigCopied'))
     return
   }
-  ElMessage.error(t('common.app.views.keys.copyConfigFailed'))
+  toast.error(t('common.app.views.keys.copyConfigFailed'))
 }
 const formatSchema = (schema: Record<string, unknown>): string => JSON.stringify(schema, null, 2)
 const mcpPlaybookDownloading = ref(false)
@@ -794,23 +797,24 @@ const keyExpired = (key: APIKey): boolean => {
 
 // 过期状态标签（过期时间列统一彩色标签）：无过期=success 永不过期；已过期=danger；
 // 7 天内到期=warning 即将过期；其余=success 有效。与 keyExpired 同口径。
-const expiryTag = (key: APIKey): { type: 'success' | 'warning' | 'info' | 'danger'; text: string } => {
-  if (!key.expires_at) return { type: 'success', text: t('common.app.views.keys.neverExpires') }
+const expiryTag = (key: APIKey): { tone: Tone; text: string } => {
+  const tone = keyExpiryTone(key.expires_at)
+  if (!key.expires_at) return { tone, text: t('common.app.views.keys.neverExpires') }
   const expiresAt = new Date(key.expires_at).getTime()
-  if (!Number.isFinite(expiresAt)) return { type: 'info', text: t('common.app.views.keys.neverExpires') }
-  if (expiresAt < Date.now()) return { type: 'danger', text: t('common.app.views.keys.expiredTag') }
-  if (expiresAt - Date.now() < 7 * 24 * 3600 * 1000) return { type: 'warning', text: t('common.app.views.keys.expirySoon') }
-  return { type: 'success', text: t('common.app.views.keys.expiryActive') }
+  if (!Number.isFinite(expiresAt)) return { tone, text: t('common.app.views.keys.neverExpires') }
+  if (expiresAt < Date.now()) return { tone, text: t('common.app.views.keys.expiredTag') }
+  if (expiresAt - Date.now() < 7 * 24 * 3600 * 1000) return { tone, text: t('common.app.views.keys.expirySoon') }
+  return { tone, text: t('common.app.views.keys.expiryActive') }
 }
 
 // 功能标签单 tag 每协议（开关+读写合并呈现，省列宽）：表格与详情弹框共用同一口径。
 // 颜色沿用合并前语义——只读=warning、读写=success、协议关闭=info。
-const apiFeatureTag = (key: APIKey): { type: 'success' | 'warning' | 'info'; text: string } => key.api_enabled
-  ? { type: key.api_read_only ? 'warning' : 'success', text: t(key.api_read_only ? 'common.app.views.keys.apiOnReadOnly' : 'common.app.views.keys.apiOnReadWrite') }
-  : { type: 'info', text: t('common.app.views.keys.apiOff') }
-const mcpFeatureTag = (key: APIKey): { type: 'success' | 'warning' | 'info'; text: string } => key.mcp_enabled
-  ? { type: key.mcp_read_only ? 'warning' : 'success', text: t(key.mcp_read_only ? 'common.app.views.keys.mcpOnReadOnly' : 'common.app.views.keys.mcpOnReadWrite') }
-  : { type: 'info', text: t('common.app.views.keys.mcpOff') }
+const apiFeatureTag = (key: APIKey): { tone: Tone; text: string } => key.api_enabled
+  ? { tone: featureTone(true, key.api_read_only), text: t(key.api_read_only ? 'common.app.views.keys.apiOnReadOnly' : 'common.app.views.keys.apiOnReadWrite') }
+  : { tone: featureTone(false, false), text: t('common.app.views.keys.apiOff') }
+const mcpFeatureTag = (key: APIKey): { tone: Tone; text: string } => key.mcp_enabled
+  ? { tone: featureTone(true, key.mcp_read_only), text: t(key.mcp_read_only ? 'common.app.views.keys.mcpOnReadOnly' : 'common.app.views.keys.mcpOnReadWrite') }
+  : { tone: featureTone(false, false), text: t('common.app.views.keys.mcpOff') }
 
 const disablePastDate = (date: Date): boolean => {
   const today = new Date()
@@ -865,7 +869,7 @@ async function createKey() {
     // 先报成功再关框——密钥已入库（列表会多一条），明文却永久不可得，用户只能
     // 删除重建。缺 key 即显性报错、保持创建框并刷新列表，把违约形态摆到眼前。
     if (!res.data?.key) {
-      ElMessage.error(t('common.app.views.keys.createNoKeyError'))
+      toast.error(t('common.app.views.keys.createNoKeyError'))
       await fetchKeys()
       return
     }
@@ -1001,10 +1005,10 @@ const toggleKey = async (key: APIKey, isEnabled: boolean) => {
 
 const copyCreatedKey = async () => {
   if (await copyText(createdKey.value)) {
-    ElMessage.success(t('common.app.views.keys.keyCopied'))
+    toast.success(t('common.app.views.keys.keyCopied'))
     return
   }
-  ElMessage.error(t('common.app.views.keys.copyKeyFailed'))
+  toast.error(t('common.app.views.keys.copyKeyFailed'))
 }
 
 const fetchMCPTools = async (): Promise<void> => {
@@ -1033,18 +1037,18 @@ const fetchMCPTools = async (): Promise<void> => {
 
 const copyRestBase = async (): Promise<void> => {
   if (await copyText(restBaseURL)) {
-    ElMessage.success(t('common.app.views.keys.mcpUrlCopied'))
+    toast.success(t('common.app.views.keys.mcpUrlCopied'))
     return
   }
-  ElMessage.error(t('common.app.views.keys.copyUrlFailed'))
+  toast.error(t('common.app.views.keys.copyUrlFailed'))
 }
 
 const copyMCPServiceURL = async (): Promise<void> => {
   if (await copyText(mcpServiceURL)) {
-    ElMessage.success(t('common.app.views.keys.mcpUrlCopied'))
+    toast.success(t('common.app.views.keys.mcpUrlCopied'))
     return
   }
-  ElMessage.error(t('common.app.views.keys.copyUrlFailed'))
+  toast.error(t('common.app.views.keys.copyUrlFailed'))
 }
 
 onMounted(() => {
@@ -1055,17 +1059,16 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* 卡片规范（DESIGN_SPEC.md §2）：边框 #ebeef5 与安全总览一致。
+/* 卡片规范（DESIGN_SPEC.md §2）：边框 var(--border) 与安全总览一致。
  * tab 内容区 overflow:hidden 裁剪卡片四周阴影——padding 留出阴影空间。 */
 :deep(.el-tabs__content) { overflow: visible; }
-.el-tab-pane { padding: 6px; margin: 0px; }
-.el-card { --el-card-border-color: #ebeef5; }
+.el-card { --el-card-border-color: var(--border); }
 .keys-table { width: 100%; margin-bottom: 4px; }
 .key-name-cell { font-weight: 600; padding: 0; height: auto; max-width: 100%; }
 .key-name-cell :deep(> span) { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .status-cell { display: inline-flex; align-items: center; gap: 6px; }
 .cell-tags { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.cell-time { color: #6b7280; font-size: 13px; }
+.cell-time { color: var(--text-secondary); font-size: 13px; }
 /* 操作列版式走全局 .row-actions（DESIGN_SPEC §26-16）。 */
 /* API/MCP 接入卡（双协议同构：端点/鉴权/用途三行） */
 .access-card :deep(.el-card__body) { padding: 16px 16px; }
@@ -1073,19 +1076,19 @@ onMounted(() => {
 .access-proto-icon { color: var(--el-color-primary); font-size: 16px; }
 .access-rows { display: flex; flex-direction: column; gap: 12px; }
 .access-row { display: flex; align-items: baseline; gap: 12px; }
-.access-row-label { flex: none; width: 64px; font-size: 12px; color: var(--text-secondary, #6b7280); }
+.access-row-label { flex: none; width: 64px; font-size: 12px; color: var(--text-secondary); }
 .access-row-value { font-size: 13px; word-break: break-all; }
 code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light); }
-.access-row-desc .access-row-value { color: var(--text-secondary, #6b7280); font-size: 12px; line-height: 1.6; }
+.access-row-desc .access-row-value { color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
 /* 停用提示占位槽：两卡常驻等高（提示出现/消失不改变卡片高度） */
 .access-note-slot { min-height: 46px; }
 .access-note-slot .info-note-bar { margin: 8px 0 0; }
 .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.perm-col { border: 1px solid #f3f4f6; padding: 12px 16px 4px; }
-.perm-col-title { font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 12px; }
+.perm-col { border: 1px solid var(--surface-hover); padding: 12px 16px 4px; }
+.perm-col-title { font-size: 13px; font-weight: 600; color: var(--text-regular); margin-bottom: 12px; }
 .form-section-head { margin-top: 24px; }
-.section-label { font-size: 14px; font-weight: 600; color: #374151; margin: 20px 0 12px; }
-.switch-hint { margin-left: 12px; font-size: 12px; color: var(--text-secondary, #6b7280); }
+.section-label { font-size: 14px; font-weight: 600; color: var(--text-regular); margin: 20px 0 12px; }
+.switch-hint { margin-left: 12px; font-size: 12px; color: var(--text-secondary); }
 .header-actions { display: flex; gap: 8px; }
 .header-actions :deep(a.el-button) { text-decoration: none; }
 .header-actions :deep(.el-button .el-icon) { margin-right: 4px; }
@@ -1108,7 +1111,7 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 
 .mcp-agent-guide { margin-bottom: 20px; }
 .mcp-guide-text { color: var(--el-text-color-regular); font-size: 13px; line-height: 1.6; }
-.mcp-guide-pre, .mcp-schema-pre { background: #f6f8fa; border-radius: 0; padding: 12px; font-family: 'SF Mono', Menlo, monospace; font-size: 12px; line-height: 1.55; overflow-x: auto; white-space: pre; }
+.mcp-guide-pre, .mcp-schema-pre { background: var(--surface-head); border-radius: 0; padding: 12px; font-family: 'SF Mono', Menlo, monospace; font-size: 12px; line-height: 1.55; overflow-x: auto; white-space: pre; }
 .mcp-schema-pre { max-height: 320px; overflow-y: auto; }
 .mcp-config-json { margin-top: 12px; }
 .mcp-config-json :deep(textarea) { font-family: 'SF Mono', Menlo, monospace; font-size: 12px; }
@@ -1125,7 +1128,7 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 
 .created-key-box { display: flex; align-items: center; gap: 12px; margin-top: 20px; }
 
-.created-key-text { flex: 1; min-width: 0; color: #111827; font-family: 'SF Mono', monospace; font-size: 12px; word-break: break-all; }
+.created-key-text { flex: 1; min-width: 0; color: var(--text-primary); font-family: 'SF Mono', monospace; font-size: 12px; word-break: break-all; }
 
 
 @media (max-width: 767px) {

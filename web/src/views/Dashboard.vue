@@ -9,9 +9,9 @@
         <SectionCard class="system-card" :title="t('common.app.dashboard.systemOverview')">
           <template #icon><el-icon><Monitor /></el-icon></template>
           <template #actions>
-            <el-tag :type="nodeModeTagType" size="small" effect="plain">
+            <StatusTag :tone="nodeModeTone(nodeModeRole)">
                   {{ nodeModeLabel }}
-                </el-tag>
+                </StatusTag>
           </template>
           <el-descriptions :column="6" border>
             <el-descriptions-item :label="t('common.app.dashboard.hostname')">
@@ -21,16 +21,16 @@
             <el-descriptions-item :label="t('common.app.dashboard.kernel')">{{ systemInfoUnavailable ? t('common.app.dashboard.loadFailed') : systemInfo?.kernel || '-' }}</el-descriptions-item>
             <el-descriptions-item :label="t('common.app.dashboard.arch')">{{ systemInfoUnavailable ? t('common.app.dashboard.loadFailed') : systemInfo?.architecture || '-' }}</el-descriptions-item>
             <el-descriptions-item :label="t('common.app.dashboard.caddyVersion')">
-              <el-tag type="info" size="small">{{ systemInfoUnavailable ? t('common.app.dashboard.loadFailed') : systemInfo?.caddy_version || '-' }}</el-tag>
+              <StatusTag tone="info">{{ systemInfoUnavailable ? t('common.app.dashboard.loadFailed') : systemInfo?.caddy_version || '-' }}</StatusTag>
             </el-descriptions-item>
             <el-descriptions-item :label="t('common.app.dashboard.uptime')">{{ systemInfoUnavailable ? t('common.app.dashboard.loadFailed') : formatUptime(systemInfo?.uptime) }}</el-descriptions-item>
           </el-descriptions>
           <div v-if="ipList.length > 0" class="network-section">
             <div class="section-label">{{ t('common.app.dashboard.networkInterfaces') }}</div>
             <div class="network-tags">
-              <el-tag v-for="item in ipList" :key="item.iface" size="small" effect="plain" class="network-tag">
+              <StatusTag v-for="item in ipList" :key="item.iface" class="network-tag" tone="info">
                 {{ item.iface }}: {{ item.ip }}
-              </el-tag>
+              </StatusTag>
             </div>
           </div>
         </SectionCard>
@@ -43,26 +43,24 @@
           <template #icon><el-icon><Cpu /></el-icon></template>
           <template #title-extra>
             <el-tooltip :show-after="200" v-if="caddyApplyError && !caddyStatusUnavailable" placement="bottom" :content="caddyApplyError">
-                    <el-tag type="danger" size="small" effect="plain" style="margin-left: 8px">{{ t('common.app.dashboard.applyFailedTag') }}</el-tag>
+                    <StatusTag tone="danger" style="margin-left: 8px">{{ t('common.app.dashboard.applyFailedTag') }}</StatusTag>
                   </el-tooltip>
                   <!-- 审计项：后台数据类重载（证书部署/CRS/IP库/威胁库/自动封禁）失败
                        独立横幅——库已更新但运行配置未收敛，与写路径「保存失败」区分。 -->
                   <el-tooltip :show-after="200" v-if="caddyBackgroundApplyError && !caddyStatusUnavailable" placement="bottom" :content="caddyBackgroundApplyError" :popper-style="{ maxWidth: '420px' }">
-                    <el-tag type="warning" size="small" effect="plain" style="margin-left: 8px">{{ t('common.app.dashboard.bgReloadFailedTag') }}</el-tag>
+                    <StatusTag tone="warning" style="margin-left: 8px">{{ t('common.app.dashboard.bgReloadFailedTag') }}</StatusTag>
                   </el-tooltip>
           </template>
           <template #actions>
             <div class="header-actions">
-                  <el-tag v-if="caddyStatusUnavailable" type="info" size="small" effect="plain">{{ t('common.app.dashboard.statusLoadFailed') }}</el-tag>
-                  <el-tag
+                  <StatusTag v-if="caddyStatusUnavailable" tone="info">{{ t('common.app.dashboard.statusLoadFailed') }}</StatusTag>
+                  <StatusTag
                     v-else
-                    :type="caddyStatus === 'running' ? 'success' : caddyStatus === 'stopped' ? 'danger' : 'info'"
-                    size="small"
-                    effect="plain"
+                    :tone="caddyStatusTone(caddyStatus)"
                     :class="['status-tag', caddyStatusClass]"
 >
                     {{ caddyStatus === 'running' ? (caddyPid !== '0' && caddyPid !== '' ? t('common.app.dashboard.runningPid', { pid: caddyPid }) : t('common.app.dashboard.running')) : caddyStatus === 'stopped' ? t('common.app.dashboard.stopped') : t('common.app.dashboard.unknown') }}
-                  </el-tag>
+                  </StatusTag>
                   <!-- 连接详情入口已移至连接统计卡片标题右侧（用户裁定：
                        状态行按钮位置不合理） -->
                   <!-- 审计项：从节点不执行独立的配置一致性检查（配置由主节点快照
@@ -72,14 +70,14 @@
                        同样不得宣告「配置正常」——此时 configConsistent 是上一轮/
                        默认值，展示层必须 fail-closed 声明角色未知。 -->
                   <el-tooltip :show-after="200" v-if="authStore.isSlaveNode" placement="bottom" :content="t('common.app.dashboard.slaveConsistencyNote')">
-                    <el-tag type="info" size="small" effect="plain">{{ t('common.app.dashboard.masterAuthoritative') }}</el-tag>
+                    <StatusTag tone="info">{{ t('common.app.dashboard.masterAuthoritative') }}</StatusTag>
                   </el-tooltip>
                   <el-tooltip :show-after="200" v-else-if="nodeModeRole === 'unknown'" placement="bottom" :content="t('common.app.dashboard.roleUnknownNote')">
-                    <el-tag type="info" size="small" effect="plain">{{ t('common.app.dashboard.roleUnknown') }}</el-tag>
+                    <StatusTag tone="info">{{ t('common.app.dashboard.roleUnknown') }}</StatusTag>
                   </el-tooltip>
-                  <el-tag v-else-if="configConsistent === 'true' && !caddyStatusUnavailable" type="success" size="small" effect="plain">{{ t('common.app.dashboard.configOk') }}</el-tag>
+                  <StatusTag v-else-if="configConsistent === 'true' && !caddyStatusUnavailable" tone="success">{{ t('common.app.dashboard.configOk') }}</StatusTag>
                   <el-tooltip :show-after="200" v-else-if="configConsistent === 'false' && !caddyStatusUnavailable" placement="bottom" :content="configDrift">
-                    <el-tag type="danger" size="small" effect="plain">{{ t('common.app.dashboard.configBad') }}</el-tag>
+                    <StatusTag tone="danger">{{ t('common.app.dashboard.configBad') }}</StatusTag>
                   </el-tooltip>
                   <div v-if="authStore.readOnlyReason === null && !caddyStatusUnavailable" class="caddy-actions">
                     <el-button v-if="caddyStatus === 'running'" type="warning" size="small" :title="t('common.app.dashboard.restartScopeNote')" @click="controlCaddy('restart')" :loading="caddyLoading">
@@ -205,7 +203,7 @@
                     {{ degradedSystemParts.has('cpu') ? t('common.app.dashboard.loadFailed') : `${systemMetrics.cpu_percent.toFixed(1)}%` }}
                   </span>
                 </div>
-                <el-progress v-if="cpuProgressPercent !== null" :percentage="cpuProgressPercent" :stroke-width="6" color="#3b82f6" :show-text="false" />
+                <el-progress v-if="cpuProgressPercent !== null" :percentage="cpuProgressPercent" :stroke-width="6" color="var(--primary)" :show-text="false" />
               </div>
               <div class="resource-item">
                 <div class="resource-header">
@@ -218,7 +216,7 @@
                     </template>
                   </span>
                 </div>
-                <el-progress v-if="memoryProgressPercent !== null" :percentage="memoryProgressPercent" :stroke-width="6" color="#8b5cf6" :show-text="false" />
+                <el-progress v-if="memoryProgressPercent !== null" :percentage="memoryProgressPercent" :stroke-width="6" color="var(--accent)" :show-text="false" />
               </div>
               <div class="resource-item">
                 <div class="resource-header">
@@ -231,7 +229,7 @@
                     </template>
                   </span>
                 </div>
-                <el-progress v-if="diskProgressPercent !== null" :percentage="diskProgressPercent" :stroke-width="6" color="#06b6d4" :show-text="false" />
+                <el-progress v-if="diskProgressPercent !== null" :percentage="diskProgressPercent" :stroke-width="6" color="var(--cyan)" :show-text="false" />
               </div>
               <div class="resource-item">
                 <div class="resource-header">
@@ -261,8 +259,10 @@
         <SectionCard class="chart-card" :title="t('common.app.dashboard.trafficMonitor')">
           <template #icon><el-icon><TrendCharts /></el-icon></template>
           <el-skeleton v-if="initialLoading" :rows="4" animated class="chart-skeleton" />
-          <div v-else-if="trafficUnavailable && trafficTimestamps.length === 0" class="chart-container collection-state">{{ t('common.app.dashboard.loadFailed') }}</div>
-          <div v-else class="chart-container">
+          <div v-else-if="trafficUnavailable && trafficTimestamps.length === 0" class="chart-body chart-body--sm">
+            <EmptyState :description="t('common.app.dashboard.loadFailed')" />
+          </div>
+          <div v-else class="chart-body chart-body--sm">
             <div v-if="trafficUnavailable" class="chart-stale-hint">{{ t('common.app.dashboard.staleHint') }}</div>
             <v-chart :option="trafficChartOption" autoresize />
           </div>
@@ -281,8 +281,10 @@
                 >{{ t('common.app.dashboard.connDetailBtn') }}</el-button>
           </template>
           <el-skeleton v-if="initialLoading" :rows="4" animated class="chart-skeleton" />
-          <div v-else-if="connectionsUnavailable && connTimestamps.length === 0" class="chart-container collection-state">{{ t('common.app.dashboard.loadFailed') }}</div>
-          <div v-else class="chart-container">
+          <div v-else-if="connectionsUnavailable && connTimestamps.length === 0" class="chart-body chart-body--sm">
+            <EmptyState :description="t('common.app.dashboard.loadFailed')" />
+          </div>
+          <div v-else class="chart-body chart-body--sm">
             <div v-if="connectionsUnavailable" class="chart-stale-hint">{{ t('common.app.dashboard.staleHint') }}</div>
             <v-chart :option="connChartOption" autoresize />
           </div>
@@ -297,8 +299,8 @@
           <template #actions>
               <!-- 刷新失败但有缓存时必须明示陈旧：表格仍渲染上一次结果，与
                    新鲜的指标列混排，不提示会被误读为当前真实规则集 -->
-              <el-tag v-if="rulesUnavailable && rules.length > 0" type="warning" size="small" effect="plain" :title="t('common.app.dashboard.rulesStaleTitle')">{{ t('common.app.dashboard.rulesStaleTag') }}</el-tag>
-              <el-tag v-if="ruleMetricsEpochSeconds" class="epoch-tag" type="info" size="small" effect="plain" :title="METRIC_RELOAD_RESET_NOTE">{{ ruleMetricsEpochLabel() }}</el-tag>
+              <StatusTag v-if="rulesUnavailable && rules.length > 0" tone="warning" :title="t('common.app.dashboard.rulesStaleTitle')">{{ t('common.app.dashboard.rulesStaleTag') }}</StatusTag>
+              <StatusTag v-if="ruleMetricsEpochSeconds" class="epoch-tag" tone="info" :title="METRIC_RELOAD_RESET_NOTE">{{ ruleMetricsEpochLabel() }}</StatusTag>
               <el-radio-group v-model="rankBy" size="small" :aria-label="t('common.app.dashboard.sortRulesBy')">
                 <el-radio-button value="requests">{{ t('common.app.dashboard.byRequests') }}</el-radio-button>
                 <el-radio-button value="bytes">{{ t('common.app.dashboard.byTraffic') }}</el-radio-button>
@@ -326,9 +328,9 @@
             </el-table-column>
             <el-table-column :label="t('common.app.dashboard.protocol')" width="85">
               <template #default="{ row }">
-                <el-tag :type="getRuleProtocolTagType(row as Rule)" size="small" effect="plain">
+                <StatusTag :tone="protocolTone(row.protocol, row.enable_tls)">
                   {{ getRuleProtocolLabel(row as Rule) }}
-                </el-tag>
+                </StatusTag>
               </template>
             </el-table-column>
             <el-table-column prop="listen_port" :label="t('common.app.dashboard.port')" width="70" />
@@ -339,9 +341,9 @@
             </el-table-column>
             <el-table-column :label="t('common.app.dashboard.status')" width="70">
               <template #default="{ row }">
-                <el-tag :type="row.enabled ? 'success' : 'info'" size="small" effect="plain">
+                <StatusTag :tone="boolTone(row.enabled)">
                   {{ row.enabled ? t('common.app.dashboard.enabled') : t('common.app.dashboard.disabled') }}
-                </el-tag>
+                </StatusTag>
               </template>
             </el-table-column>
             <el-table-column :label="t('common.app.dashboard.requestsCol')" width="110">
@@ -394,11 +396,11 @@
             </el-table-column>
             <el-table-column :label="t('common.app.dashboard.health')" width="80">
               <template #default="{ row }">
-                <el-tag v-if="!row.enabled" type="info" size="small" effect="plain">-</el-tag>
-                <el-tag v-else-if="ruleHealthUnavailable || !ruleHealth[row.caddy_id] || ruleHealth[row.caddy_id] === 'unknown'" type="info" size="small" effect="plain">-</el-tag>
-                <el-tag v-else-if="ruleHealth[row.caddy_id] === 'unhealthy'" type="danger" size="small" effect="plain">{{ t('common.app.dashboard.unhealthy') }}</el-tag>
-                <el-tag v-else-if="ruleHealth[row.caddy_id] === 'degraded'" type="warning" size="small" effect="plain">{{ t('common.app.dashboard.degraded') }}</el-tag>
-                <el-tag v-else type="success" size="small" effect="plain">{{ t('common.app.dashboard.healthy') }}</el-tag>
+                <StatusTag v-if="!row.enabled" tone="info">-</StatusTag>
+                <StatusTag v-else-if="ruleHealthUnavailable || !ruleHealth[row.caddy_id] || ruleHealth[row.caddy_id] === 'unknown'" tone="info">-</StatusTag>
+                <StatusTag v-else-if="ruleHealth[row.caddy_id] === 'unhealthy'" tone="danger">{{ t('common.app.dashboard.unhealthy') }}</StatusTag>
+                <StatusTag v-else-if="ruleHealth[row.caddy_id] === 'degraded'" tone="warning">{{ t('common.app.dashboard.degraded') }}</StatusTag>
+                <StatusTag v-else tone="success">{{ t('common.app.dashboard.healthy') }}</StatusTag>
               </template>
             </el-table-column>
             <template #empty>
@@ -439,11 +441,11 @@
           <div v-else v-loading="ruleHistoryLoading">
             <section class="dialog-panel history-card">
               <DialogSectionHeader :title="t('common.app.dashboard.reqAndCodes')" />
-              <v-chart :option="ruleRequestsChartOption" autoresize style="height: 260px;" />
+              <div class="chart-body chart-body--sm"><v-chart :option="ruleRequestsChartOption" autoresize /></div>
             </section>
             <section class="dialog-panel history-card">
               <DialogSectionHeader :title="t('common.app.dashboard.trafficInOut')" />
-              <v-chart :option="ruleBytesChartOption" autoresize style="height: 260px;" />
+              <div class="chart-body chart-body--sm"><v-chart :option="ruleBytesChartOption" autoresize /></div>
             </section>
           </div>
         </template>
@@ -477,6 +479,7 @@ import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import { usePollingTask } from '@/composables/usePollingTask'
 import { httpStatusColors } from '@/utils/chartTheme'
+import { axisChartBase, chartColors, lineSeries } from '@/utils/chartBase'
 import { resolveNodeRole } from '@/utils/nodeRole'
 import { buildRuleMetricsUnavailable, METRIC_RELOAD_RESET_NOTE, ruleMetricCellTitle } from '@/utils/dashboardMetrics'
 import { ruleCardOverflowHint } from '@/utils/dashboardHints'
@@ -486,6 +489,9 @@ import FieldHelpIcon from '@/components/common/FieldHelpIcon.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import { useI18n } from 'vue-i18n'
 import PageHeader from '@/components/common/PageHeader.vue'
+import { tokens } from '@/designTokens'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { caddyStatusTone, nodeModeTone, protocolTone, boolTone } from '@/utils/statusTone'
 
 
 const authStore = useAuthStore()
@@ -575,9 +581,9 @@ const pidsUsageParts = computed(() => {
 })
 const pidsTooltip = computed(() => pidsTooltipText(systemMetrics.value?.nproc_limit ?? 0))
 const pidsProgressColor = computed(() => {
-  if (pidsToneValue.value === 'critical') return '#ef4444'
-  if (pidsToneValue.value === 'warning') return '#f59e0b'
-  return '#10b981'
+  if (pidsToneValue.value === 'critical') return tokens.danger
+  if (pidsToneValue.value === 'warning') return tokens.warning
+  return tokens.success
 })
 // 「已落地」与「可用」分离：/rules 可能先于 /metrics/dashboard 落地，
 // 此时不能把「指标尚未到达」当成「采集失败」——首轮逐规则列会全部闪「采集失败」。
@@ -605,7 +611,6 @@ const connTimestamps = ref<number[]>([])
 const nodeRoleView = computed(() => resolveNodeRole(authStore.nodeMode))
 const nodeModeRole = computed(() => nodeRoleView.value.role)
 const nodeModeLabel = computed(() => nodeRoleView.value.label)
-const nodeModeTagType = computed(() => nodeRoleView.value.tagType)
 
 // caddyStatus 取值 running/stopped/unknown，样式类须映射——原先直接拼
 // caddyStatus 使 `.status-tag.info`（未知态灰底）零命中。
@@ -749,30 +754,26 @@ const ruleHistoryDeltas = computed(() => {
   return { labels, deltas }
 })
 
-const historyChartBase = (legend: string[], series: LineSeriesOption[], valueFormatter?: (value: number) => string): EChartsOption => ({
-  tooltip: { trigger: 'axis', backgroundColor: 'rgba(255,255,255,0.95)', borderColor: '#e5e7eb', textStyle: { color: '#374151', fontSize: 12 } },
-  legend: { data: legend, bottom: 0, textStyle: { fontSize: 11, color: '#6b7280' } },
-  grid: { left: 55, right: 15, top: 15, bottom: 40 },
-  xAxis: { type: 'category', data: ruleHistoryDeltas.value.labels, axisLine: { lineStyle: { color: '#e5e7eb' } }, axisLabel: { fontSize: 10, color: '#9ca3af', interval: ruleHistoryBucketSeconds.value >= 900 ? 'auto' : undefined } },
-  yAxis: { type: 'value', axisLine: { show: false }, axisLabel: { fontSize: 10, color: '#9ca3af', ...(valueFormatter ? { formatter: valueFormatter } : {}) }, splitLine: { lineStyle: { color: '#f3f4f6' } } },
-  series,
-})
-
 const ruleRequestsChartOption = computed<EChartsOption>(() => {
-  const mk = (name: string, key: keyof RuleHistoryDelta, color: string): LineSeriesOption => ({ name, type: 'line', color, data: ruleHistoryDeltas.value.deltas.map((row) => row === null ? null : row[key]), sampling: 'lttb', connectNulls: false, smooth: true, showSymbol: false, lineStyle: { color, width: 2 }, areaStyle: { color: `${color}1a` } })
-  return historyChartBase([t('common.app.dashboard.legendTotal'), '2xx', '3xx', '4xx', '5xx', 'Block'], [
+  const mk = (name: string, key: keyof RuleHistoryDelta, color: string): LineSeriesOption =>
+    lineSeries(name, color, ruleHistoryDeltas.value.deltas.map((row) => row === null ? null : row[key]), { sampling: 'lttb', connectNulls: false })
+  return axisChartBase([t('common.app.dashboard.legendTotal'), '2xx', '3xx', '4xx', '5xx', 'Block'], ruleHistoryDeltas.value.labels, [
     mk(t('common.app.dashboard.legendTotal'), 'requests', httpStatusColors.requests),
     mk('2xx', 'status2xx', httpStatusColors.s2xx),
     mk('3xx', 'status3xx', httpStatusColors.s3xx),
     mk('4xx', 'status4xx', httpStatusColors.s4xx),
     mk('5xx', 'status5xx', httpStatusColors.s5xx),
     mk('Block', 'blocked', httpStatusColors.blocked),
-  ])
+  ], { xAxisExtra: { interval: ruleHistoryBucketSeconds.value >= 900 ? 'auto' : undefined } })
 })
 
 const ruleBytesChartOption = computed<EChartsOption>(() => {
-  const mk = (name: string, key: 'bytesIn' | 'bytesOut', color: string): LineSeriesOption => ({ name, type: 'line', color, data: ruleHistoryDeltas.value.deltas.map((row) => row === null ? null : row[key]), sampling: 'lttb', connectNulls: false, smooth: true, showSymbol: false, lineStyle: { color, width: 2 }, areaStyle: { color: `${color}1a` } })
-  return historyChartBase([t('common.app.dashboard.legendInbound'), t('common.app.dashboard.legendOutbound')], [mk(t('common.app.dashboard.legendInbound'), 'bytesIn', '#3b82f6'), mk(t('common.app.dashboard.legendOutbound'), 'bytesOut', '#10b981')], formatBytes)
+  const mk = (name: string, key: 'bytesIn' | 'bytesOut', color: string): LineSeriesOption =>
+    lineSeries(name, color, ruleHistoryDeltas.value.deltas.map((row) => row === null ? null : row[key]), { sampling: 'lttb', connectNulls: false })
+  return axisChartBase([t('common.app.dashboard.legendInbound'), t('common.app.dashboard.legendOutbound')], ruleHistoryDeltas.value.labels, [
+    mk(t('common.app.dashboard.legendInbound'), 'bytesIn', chartColors.blue),
+    mk(t('common.app.dashboard.legendOutbound'), 'bytesOut', chartColors.green),
+  ], { yExtra: { formatter: formatBytes }, xAxisExtra: { interval: ruleHistoryBucketSeconds.value >= 900 ? 'auto' : undefined } })
 })
 
 const ruleRankValue = (caddyId: string): number => {
@@ -836,22 +837,20 @@ const getRuleProtocolLabel = (rule: Rule): 'HTTP' | 'HTTPS' | 'TCP' => {
   return rule.enable_tls ? 'HTTPS' : 'HTTP'
 }
 
-const getRuleProtocolTagType = (rule: Rule): 'primary' | 'success' | 'warning' => {
-  if (rule.protocol === 'tcp') return 'warning'
-  return rule.enable_tls ? 'success' : 'primary'
-}
-
 // /metrics/realtime 的 bytes_in/bytes_out 是每秒速率；图表必须按速率口径显示，
 // 与同页「请求速率 /s」一致，避免把 1.2 MB/s 读成上一轮新增 1.2 MB。
 const formatTrafficRate = (value: number): string => `${formatBytes(value)}/s`
 
-const trafficChartOption = computed<EChartsOption>(() => ({
-  tooltip: { 
-    trigger: 'axis', 
-    backgroundColor: 'rgba(255,255,255,0.95)', 
-    borderColor: '#e5e7eb', 
-    textStyle: { color: '#374151', fontSize: 12 },
-    formatter: (params: TooltipComponentFormatterCallbackParams) => {
+const trafficChartOption = computed<EChartsOption>(() => axisChartBase(
+  [t('common.app.dashboard.legendInbound'), t('common.app.dashboard.legendOutbound')],
+  trafficTimestamps.value.map((ts) => formatChartTime(ts)),
+  [
+    lineSeries(t('common.app.dashboard.legendInbound'), chartColors.blue, trafficInHistory.value, { showSymbol: trafficInHistory.value.length < 2 }),
+    lineSeries(t('common.app.dashboard.legendOutbound'), chartColors.green, trafficOutHistory.value, { showSymbol: trafficOutHistory.value.length < 2 }),
+  ],
+  {
+    yExtra: { formatter: formatTrafficRate },
+    tooltipFormatter: (params: TooltipComponentFormatterCallbackParams) => {
       const items = Array.isArray(params) ? params : [params]
       let result = `${items[0]?.name ?? ''}<br/>`
       items.forEach((item) => {
@@ -859,49 +858,18 @@ const trafficChartOption = computed<EChartsOption>(() => ({
         result += `${item.marker} ${item.seriesName}: ${formatTrafficRate(value)}<br/>`
       })
       return result
-    }
+    },
   },
-  legend: { data: [t('common.app.dashboard.legendInbound'), t('common.app.dashboard.legendOutbound')], bottom: 0, textStyle: { fontSize: 11, color: '#6b7280' } },
-  grid: { left: 45, right: 15, top: 15, bottom: 40 },
-  xAxis: { 
-    type: 'category', 
-     data: trafficTimestamps.value.map(t => formatChartTime(t)),
-    axisLine: { lineStyle: { color: '#e5e7eb' } },
-    axisLabel: { fontSize: 10, color: '#9ca3af' }
-  },
-  yAxis: { 
-    type: 'value', 
-    axisLine: { show: false },
-    axisLabel: { fontSize: 10, color: '#9ca3af', formatter: formatTrafficRate },
-    splitLine: { lineStyle: { color: '#f3f4f6' } }
-  },
-  series: [
-    { name: t('common.app.dashboard.legendInbound'), type: 'line', color: '#3b82f6', data: trafficInHistory.value, smooth: true, showSymbol: trafficInHistory.value.length < 2, lineStyle: { color: '#3b82f6', width: 2 }, areaStyle: { color: 'rgba(59,130,246,0.1)' } },
-    { name: t('common.app.dashboard.legendOutbound'), type: 'line', color: '#10b981', data: trafficOutHistory.value, smooth: true, showSymbol: trafficOutHistory.value.length < 2, lineStyle: { color: '#10b981', width: 2 }, areaStyle: { color: 'rgba(16,185,129,0.1)' } },
-  ],
-}))
+))
 
-const connChartOption = computed<EChartsOption>(() => ({
-  tooltip: { trigger: 'axis', backgroundColor: 'rgba(255,255,255,0.95)', borderColor: '#e5e7eb', textStyle: { color: '#374151', fontSize: 12 } },
-  legend: { data: [t('common.app.dashboard.legendEstablished'), t('common.app.dashboard.legendWaitRelease')], bottom: 0, textStyle: { fontSize: 11, color: '#6b7280' } },
-  grid: { left: 45, right: 15, top: 15, bottom: 40 },
-  xAxis: { 
-    type: 'category', 
-     data: connTimestamps.value.map(t => formatChartTime(t)),
-    axisLine: { lineStyle: { color: '#e5e7eb' } },
-    axisLabel: { fontSize: 10, color: '#9ca3af' }
-  },
-  yAxis: { 
-    type: 'value', 
-    axisLine: { show: false },
-    axisLabel: { fontSize: 10, color: '#9ca3af' },
-    splitLine: { lineStyle: { color: '#f3f4f6' } }
-  },
-  series: [
-    { name: t('common.app.dashboard.legendEstablished'), type: 'line', color: '#10b981', data: connEstablishedHistory.value, smooth: true, showSymbol: connEstablishedHistory.value.length < 2, lineStyle: { color: '#10b981', width: 2 } },
-    { name: t('common.app.dashboard.legendWaitRelease'), type: 'line', color: '#f59e0b', data: connTimeWaitHistory.value, smooth: true, showSymbol: connTimeWaitHistory.value.length < 2, lineStyle: { color: '#f59e0b', width: 2 } },
+const connChartOption = computed<EChartsOption>(() => axisChartBase(
+  [t('common.app.dashboard.legendEstablished'), t('common.app.dashboard.legendWaitRelease')],
+  connTimestamps.value.map((ts) => formatChartTime(ts)),
+  [
+    lineSeries(t('common.app.dashboard.legendEstablished'), chartColors.green, connEstablishedHistory.value, { showSymbol: connEstablishedHistory.value.length < 2, areaStyle: undefined }),
+    lineSeries(t('common.app.dashboard.legendWaitRelease'), chartColors.orange, connTimeWaitHistory.value, { showSymbol: connTimeWaitHistory.value.length < 2, areaStyle: undefined }),
   ],
-}))
+))
 
 let statusRefreshTimer: number | null = null
 let statusConfirmTimer: number | null = null
@@ -1229,10 +1197,10 @@ onUnmounted(() => {
 
 
 
-.caddy-icon { color: #10b981; }
-.resource-icon { color: #8b5cf6; }
-.chart-icon { color: #f59e0b; }
-.rules-icon { color: #3b82f6; }
+.caddy-icon { color: var(--success); }
+.resource-icon { color: var(--accent); }
+.chart-icon { color: var(--warning); }
+.rules-icon { color: var(--primary); }
 
 .header-actions { display: flex; align-items: center; gap: 12px; }
 
@@ -1242,9 +1210,9 @@ onUnmounted(() => {
   font-weight: 500;
 }
 
-.status-tag.running { background: #ecfdf5; border-color: #a7f3d0; }
-.status-tag.stopped { background: #fef2f2; border-color: #fecaca; }
-.status-tag.info { background: #f3f4f6; border-color: #e5e7eb; }
+.status-tag.running { background: var(--success-bg); border-color: var(--el-color-success-light-5); }
+.status-tag.stopped { background: var(--danger-bg); border-color: var(--el-color-danger-light-5); }
+.status-tag.info { background: var(--surface-hover); border-color: var(--border); }
 
 .caddy-actions { display: flex; gap: 2px; }
 
@@ -1253,17 +1221,17 @@ onUnmounted(() => {
   padding: 8px 12px;
 }
 
-.network-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid #f3f4f6; }
-.section-label { font-size: 13px; color: #6b7280; margin-bottom: 12px; }
+.network-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--surface-hover); }
+.section-label { font-size: 13px; color: var(--text-secondary); margin-bottom: 12px; }
 .network-tags { display: flex; flex-wrap: wrap; gap: 8px; }
-.network-tag { background: #f3f4f6; }
+.network-tag { background: var(--surface-hover); }
 
 .stat-item {
   display: flex;
   align-items: center;
   gap: 16px;
   padding: 16px;
-  background: #f9fafb;
+  background: var(--surface-head);
   border-radius: 8px;
 }
 
@@ -1277,13 +1245,13 @@ onUnmounted(() => {
   font-size: 18px;
 }
 
-.stat-blue { background: #eff6ff; color: #3b82f6; }
-.stat-purple { background: #f5f3ff; color: #8b5cf6; }
-.stat-green { background: #ecfdf5; color: #10b981; }
+.stat-blue { background: var(--primary-bg); color: var(--primary); }
+.stat-purple { background: var(--accent-bg); color: var(--accent); }
+.stat-green { background: var(--success-bg); color: var(--success); }
 
-.stat-value { font-size: 20px; font-weight: 600; color: #111827; line-height: 1.2; }
-.stat-label { font-size: 12px; color: #6b7280; margin-top: 2px; }
-.stat-scope { font-size: 11px; color: #9ca3af; margin-top: 1px; line-height: 1.3; }
+.stat-value { font-size: 20px; font-weight: 600; color: var(--text-primary); line-height: 1.2; }
+.stat-label { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.stat-scope { font-size: 11px; color: var(--text-muted); margin-top: 1px; line-height: 1.3; }
 
 .resource-grid {
   display: grid;
@@ -1296,16 +1264,16 @@ onUnmounted(() => {
    数值组自身仍 nowrap 不拆数；禁止整组溢出撑破 minmax(0,1fr) 网格列。 */
 .resource-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; margin-bottom: 12px; }
 .resource-label-group { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
-.resource-label { color: #4b5563; font-size: 13px; white-space: nowrap; }
+.resource-label { color: var(--text-regular); font-size: 13px; white-space: nowrap; }
 .resource-value-group { display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; }
 .resource-value { font-size: 14px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.text-blue { color: #3b82f6; }
-.text-purple { color: #8b5cf6; }
-.text-cyan { color: #0891b2; }
-.text-green { color: #059669; }
-.text-amber { color: #d97706; }
-.text-red { color: #dc2626; }
-.resource-total { font-size: 12px; color: #9ca3af; font-weight: 400; }
+.text-blue { color: var(--primary); }
+.text-purple { color: var(--accent); }
+.text-cyan { color: var(--cyan); }
+.text-green { color: var(--el-color-success-dark-2); }
+.text-amber { color: var(--el-color-warning-dark-2); }
+.text-red { color: var(--el-color-danger-dark-2); }
+.resource-total { font-size: 12px; color: var(--text-muted); font-weight: 400; }
 @media (max-width: 1280px) {
   .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1313,14 +1281,13 @@ onUnmounted(() => {
   .resource-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-.chart-card :deep(.el-card__body) { height: 264px; padding: 16px; box-sizing: border-box; }
-.chart-container { height: 200px; }
-.chart-skeleton { height: 200px; }
+/* 图表容器高度/骨架高度由全局 chart-body--* 与 chart-skeleton 契约提供（DS-CH-4/12）。 */
+.chart-card :deep(.el-card__body) { padding: 16px; box-sizing: border-box; }
 .rules-card-footer { margin-top: 8px; }
-.collection-state { display: flex; align-items: center; justify-content: center; min-height: 80px; color: #909399; }
+.collection-state { display: flex; align-items: center; justify-content: center; min-height: 80px; color: var(--text-secondary); }
 
-.text-primary { color: #111827; }
-.text-secondary { color: #6b7280; }
+.text-primary { color: var(--text-primary); }
+.text-secondary { color: var(--text-secondary); }
 
 .status-codes {
   display: flex;
@@ -1336,12 +1303,12 @@ onUnmounted(() => {
   white-space: nowrap;
   flex-shrink: 0;
 }
-.status-2xx { background: #ecfdf5; color: #059669; }
-.status-3xx { background: #eff6ff; color: #2563eb; }
-.status-4xx { background: #fffbeb; color: #d97706; }
-.status-5xx { background: #fef2f2; color: #dc2626; }
-.status-blocked { background: #f3e8ff; color: #7c3aed; }
-.history-toolbar { display: flex; justify-content: flex-end; margin-top: 8px; padding-bottom: 16px; border-bottom: 1px solid var(--border-lighter); margin-bottom: 20px; }
+.status-2xx { background: var(--success-bg); color: var(--el-color-success-dark-2); }
+.status-3xx { background: var(--primary-bg); color: var(--el-color-primary-dark-2); }
+.status-4xx { background: var(--warning-bg); color: var(--el-color-warning-dark-2); }
+.status-5xx { background: var(--danger-bg); color: var(--el-color-danger-dark-2); }
+.status-blocked { background: var(--accent-bg); color: var(--accent); }
+.history-toolbar { display: flex; justify-content: flex-end; margin-top: 8px; padding-bottom: 16px; border-bottom: 1px solid var(--border-subtle); margin-bottom: 20px; }
 .history-error-alert { margin-bottom: 16px; }
 
 </style>

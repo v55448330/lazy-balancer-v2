@@ -54,7 +54,7 @@
              utils/certJobStatus）；CA 原文（message）只在「日志」对话框呈现，
              不再挂状态标签。在途行回落在途说明（stage 文本）。 -->
         <el-tooltip :show-after="200" :disabled="!statusHover(row as CertJob)" :content="statusHover(row as CertJob)">
-          <span><el-tag :type="statusType(row.status)" size="small">{{ rowStatusLabel(row as CertJob) }}</el-tag></span>
+          <span><StatusTag :tone="certJobTone(row.status)">{{ rowStatusLabel(row as CertJob) }}</StatusTag></span>
         </el-tooltip>
       </template>
     </el-table-column>
@@ -160,7 +160,7 @@
         <LogStorageBar v-if="currentJob" :key="currentJob.rule_id" log-key="certjob" :caddy-id="String(currentJob.rule_id)" style="margin-right: auto" />
         <div class="log-auto-refresh" :title="t('app.settings.certJobs.autoRefreshStopTip')">
           <span>{{ t('app.settings.certJobs.autoRefresh') }}</span>
-          <el-switch v-model="logAutoRefresh" size="small" />
+          <el-switch v-model="logAutoRefresh" />
         </div>
         <el-button size="default" @click="logDialogVisible = false">{{ t('app.settings.certJobs.closeBtn') }}</el-button>
         <el-button size="default" type="primary" :loading="logLoading" @click="refreshLogs">{{ t('app.settings.certJobs.refreshBtn') }}</el-button>
@@ -182,18 +182,20 @@ import LogStorageBar from '@/components/LogStorageBar.vue'
 import { formatDate, formatDateShort } from '@/utils/date'
 import { CERT_JOB_COLUMNS_MIN_WIDTH, pickVisibleCertJobColumns } from '@/utils/certJobColumns'
 import { escapeHtml } from '@/utils/escape'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import type { APIResponse, CertJobsPage, CertJobListItem } from '@/types'
-import { certJobStatusTone, certJobManualNeeded, certJobRowStatusLabel, certJobStatusHover, certJobCooldownCell, certManualBannerFingerprint, loadCertManualBannerDismissed, saveCertManualBannerDismissed, CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK } from '@/utils/certJobStatus'
+import { certJobManualNeeded, certJobRowStatusLabel, certJobStatusHover, certJobCooldownCell, certManualBannerFingerprint, loadCertManualBannerDismissed, saveCertManualBannerDismissed, CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK } from '@/utils/certJobStatus'
 import { storedMessageText } from '@/utils/storedMessage'
-import type { CertJobStatus } from '@/utils/certJobStatus'
 
 const { t } = useI18n()
 import { certJobEffectiveNotAfter, certJobRenewalAt, certRenewalWindowConverged, certRenewalWindowDays } from '@/utils/certJobExpiry'
 import { certExpiryConclusion } from '@/utils/certExpiry'
 import { usePollingTask } from '@/composables/usePollingTask'
 import { usePollingErrorState } from '@/composables/usePollingErrorState'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { certJobTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 // 视图类型收敛 types/index.ts 的 CertJobListItem（后端 certJobListItem 投影单源）。
 type CertJob = CertJobListItem
@@ -305,10 +307,10 @@ const logContainerRef = ref<HTMLDivElement | null>(null)
 const logHtml = computed(() => {
   if (!logContent.value) return ''
   return escapeHtml(logContent.value)
-    .replace(/\[INFO\]/g, '<span style="color:#3b82f6">$&</span>')
-    .replace(/\[WARN\]/g, '<span style="color:#eab308">$&</span>')
-    .replace(/\[ERROR\]/g, '<span style="color:#ef4444">$&</span>')
-    .replace(/\[DEBUG\]/g, '<span style="color:#a855f7">$&</span>')
+    .replace(/\[INFO\]/g, '<span style="color:tokens.primary">$&</span>')
+    .replace(/\[WARN\]/g, '<span style="color:tokens.warning">$&</span>')
+    .replace(/\[ERROR\]/g, '<span style="color:tokens.danger">$&</span>')
+    .replace(/\[DEBUG\]/g, '<span style="color:tokens.accent">$&</span>')
 })
 
 // 日志尾轮询收敛 useLogTailPolling 单源（后台标签页暂停/单飞/会话
@@ -334,13 +336,12 @@ const logTail = useLogTailPolling({
     const now = Date.now()
     if (now - lastLogErrorToastAt > 30_000) {
       lastLogErrorToastAt = now
-      ElMessage.error(t('app.settings.certJobs.fetchLogsFail'))
+      toast.error(t('app.settings.certJobs.fetchLogsFail'))
     }
   },
 })
 const logLoading = logTail.loading
 
-const statusType = (status: CertJobStatus) => certJobStatusTone(status)
 
 // 2026-11-02 用户裁定：手动「重签」不受失败冷却限制（冷却只约束自动通道与
 // 批量全量重签）——冷却中可点，确认弹框明示 CA 配额消耗。禁用面只剩只读与
@@ -549,21 +550,21 @@ onUnmounted(() => {
 .log-container {
   max-height: 520px;
   overflow: auto;
-  background: #0f172a;
+  background: var(--surface-code);
   border-radius: 0;
   padding: 12px;
-  border: 1px solid #1e293b;
+  border: 1px solid var(--surface-code-soft);
 }
 .log-content {
   margin: 0;
-  color: #e2e8f0;
+  color: var(--text-code);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   font-size: 12px;
   line-height: 1.7;
   white-space: pre-wrap;
 }
 .log-truncated {
-  color: #fbbf24;
+  color: var(--warning);
   font-size: 12px;
   line-height: 1.6;
   margin-bottom: 6px;
@@ -573,7 +574,7 @@ onUnmounted(() => {
   line-height: 1;
 }
 .cell-empty {
-  color: #9ca3af;
+  color: var(--text-muted);
   line-height: 1;
 }
 .cert-days {
@@ -581,14 +582,14 @@ onUnmounted(() => {
   font-weight: 500;
 }
 .cert-days.is-success {
-  color: #10b981;
+  color: var(--success);
 }
 /* 色阶修饰类与规则列表同一套（结论单源 utils/certExpiry） */
 .cert-days.is-warning {
-  color: #f59e0b;
+  color: var(--warning);
 }
 .cert-days.is-danger {
-  color: #ef4444;
+  color: var(--danger);
 }
 .cert-jobs-wrap {
   /* 表格自身按列宽自适应；宽于最小集时容器裁掉任何溢出，杜绝页面级/卡片级横向滚动 */
@@ -606,7 +607,7 @@ onUnmounted(() => {
   margin-top: 2px;
   font-size: 11px;
   line-height: 1.2;
-  color: #9ca3af;
+  color: var(--text-muted);
 }
 /* .polling-error-alert 已收敛 main.css（三处 scoped 逐字重复删除） */
 /* .polling-error-title/.polling-error-meta 已收敛 main.css*/
@@ -631,7 +632,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--text-secondary, #909399);
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 </style>

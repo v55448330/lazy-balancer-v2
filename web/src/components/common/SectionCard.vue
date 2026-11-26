@@ -16,6 +16,8 @@
   </el-card>
 </template>
 
+import { tokens } from '@/designTokens'
+import { tokens } from '@/designTokens'
 <script setup lang="ts">
 // 页面/弹框卡片唯一形态（DESIGN_SPEC §27 / DS-C-1~5）。取代 28 处 .card-header +
 // 19 处 .card-title + 10 处 .title-icon 局部定义。

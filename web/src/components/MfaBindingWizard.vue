@@ -65,7 +65,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { Lock } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
 import DialogHeader from '@/components/DialogHeader.vue'
@@ -74,6 +74,7 @@ import { copyText } from '@/utils/copy'
 import { createOneTimeSecretCloseGuard } from '@/utils/oneTimeSecretGuard'
 import { requireData } from '@/utils/requireData'
 import type { APIResponse } from '@/types'
+import { toast } from '@/utils/feedback'
 
 // MFA 绑定/换绑向导（个人自助）：父组件负责在打开前取到 pending secret/uri
 // （换绑需先验当前动态码），本组件只承担「扫码 → 验证 → 恢复码」三步与
@@ -157,7 +158,7 @@ const activate = async (): Promise<void> => {
     mfaAwareSuccess(t('common.app.views.mfa.enabledToast'))
     emit('activated')
   } catch (error: unknown) {
-    ElMessage.error(error instanceof Error ? error.message : t('common.app.views.mfa.verifyFailed'))
+    toast.error(error instanceof Error ? error.message : t('common.app.views.mfa.verifyFailed'))
   } finally {
     loading.value = false
   }
@@ -165,8 +166,8 @@ const activate = async (): Promise<void> => {
 
 const copyRecovery = async (): Promise<void> => {
   const ok = await copyText(recoveryCodes.value.join('\n'))
-  if (ok) ElMessage.success(t('common.app.views.mfa.copiedToast'))
-  else ElMessage.warning(t('common.app.views.mfa.copyFailedToast'))
+  if (ok) toast.success(t('common.app.views.mfa.copiedToast'))
+  else toast.warning(t('common.app.views.mfa.copyFailedToast'))
 }
 
 const confirmRecoverySaved = async (): Promise<void> => {
@@ -188,7 +189,7 @@ const confirmRecoverySaved = async (): Promise<void> => {
 }
 .mfa-step-column--verify { gap: 16px; }
 .mfa-qr-frame {
-  background: #fff;
+  background: var(--surface-card);
   padding: 8px;
   border: 1px solid var(--el-border-color-lighter);
 }

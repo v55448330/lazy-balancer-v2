@@ -3,6 +3,7 @@
 // （未保存草稿）共用同一组装——预览看到的就是保存后客户端收到的内容。
 
 import { escapeHtml } from './escape.ts'
+import { tokens } from '../designTokens.ts'
 
 /**
  * 预览「API · JSON」页签的内容：页面配置了 JSON 时原样展示；未配置时展示引擎
@@ -28,7 +29,7 @@ export const resolveBlockPageJson = (json: string, html: string): string => {
 export const blockPagePreviewHtml = (content: string, contentType: string | undefined, emptyMessage: string): string => {
   const text = content || ''
   if (!text.trim()) {
-    return `<p style="color: #999; padding: 20px; text-align: center">${escapeHtml(emptyMessage)}</p>`
+    return `<p style="color: ${tokens.textMuted}; padding: 20px; text-align: center">${escapeHtml(emptyMessage)}</p>`
   }
   const isHtml = !contentType || contentType.startsWith('text/html')
   return isHtml

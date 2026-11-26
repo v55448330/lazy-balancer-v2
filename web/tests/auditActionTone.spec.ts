@@ -75,7 +75,7 @@ test('未命中动作词只告警一次（去重）', () => {
 
 test('视图消费单源（不再自带百行字面量表）', () => {
   const page = code('src/views/AuditLog.vue')
-  assert.match(page, /import \{ actionTagType \} from '@\/utils\/auditActionTone'/)
+  assert.match(page, /import \{ auditTone \} from '@\/utils\/statusTone'/)
   assert.doesNotMatch(page, /ACTION_TAG_TABLE/)
 })
 
@@ -101,7 +101,7 @@ test('审计页文案走 i18n 键(调用点钉键),动作词色调键不词条�
   // 动作词是后端审计词表的匹配键/数据原文,不是 UI 文案:actionTagType(row.action)
   // 色调派生保持原文;el-tag 展示内插值经枚举词条函数(en 翻译/zh 原样,表外值
   // 回落原文——audit-i18n 方案 C 第 1 步,枚举钉见 auditVocabularyPairs.spec.ts)。
-  assert.match(page, /:type="actionTagType\(row\.action\)"/)
+  assert.match(page, /:tone="auditTone\(row\.action\)"/)
   assert.match(page, /\{\{ auditActionLabel\(row\.action\) \}\}/)
   assert.doesNotMatch(page, /\{\{ row\.action \}\}/, '动作展示不得回退渲染库值原样')
 })

@@ -17,6 +17,8 @@
   </div>
 </template>
 
+import { tokens } from '@/designTokens'
+import { tokens } from '@/designTokens'
 <script setup lang="ts">
 // 分页唯一形态（DESIGN_SPEC §27 / DS-TB-7、DS-WD-6）。
 //   · layout 只有一种：total, sizes, prev, pager, next, jumper（含跳页）；

@@ -55,16 +55,16 @@ test('AccessibleLink：统一浅底，只有 primary/danger 在 hover 时使用�
   assert.doesNotMatch(wrapper, /readonly underline\?: boolean/)
   // CSS 断言走声明表：属性序/换行重排不假红，缺声明或改值仍红。
   const hover = cssDeclarations(wrapper, '.el-link:hover')
-  assert.equal(hover.get('background'), 'var(--el-color-primary-light-9, #ecf5ff)')
+  assert.equal(hover.get('background'), 'var(--el-color-primary-light-9, var(--primary-bg))')
   assert.equal(hover.get('text-decoration'), 'none')
   assert.ok(!hover.has('color'), 'info/success/warning/default 必须保留 Element Plus 类型色')
   assert.equal(
     cssDeclarations(wrapper, '.el-link--primary:hover, .el-link--danger:hover').get('color'),
-    'var(--el-color-primary, #409eff)',
+    'var(--el-color-primary, var(--primary))',
   )
   assert.equal(
     cssDeclarations(wrapper, '.el-link:active').get('background'),
-    'var(--el-color-primary-light-8, #d9ecff)',
+    'var(--el-color-primary-light-8)',
   )
 })
 
@@ -195,9 +195,9 @@ test('WAF 模式词单源：单词表 + 消费方不各自内联、不裸下标�
 test('ACME 全局设置保存：CA 列表未就绪先报加载态，不误报「默认 CA 不存在」', () => {
   const page = code('src/views/settings/FreeCertificates.vue')
   const gate = section(page, 'if (loadingCAProviders.value) {', 'const defaultCA =')
-  assert.match(gate, /ElMessage\.warning\(t\('app\.settings\.freeCerts\.messages\.caListLoading'\)\)/)
+  assert.match(gate, /toast\.warning\(t\('app\.settings\.freeCerts\.messages\.caListLoading'\)\)/)
   assert.match(gate, /if \(caProvidersError\.value\) \{/)
-  assert.match(gate, /ElMessage\.warning\(t\('app\.settings\.freeCerts\.messages\.caListLoadFail'\)\)/)
+  assert.match(gate, /toast\.warning\(t\('app\.settings\.freeCerts\.messages\.caListLoadFail'\)\)/)
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   for (const text of ['CA 提供商列表加载中，请稍后再保存', 'CA 提供商列表加载失败，请点顶部「立即重试」后再保存', '默认 CA 提供商不存在，请重新选择']) {
     assert.ok(code('src/locales/zh/settings.ts').includes(text), `CA 前置门文案原文必须在 zh 母本词条中：${text}`)

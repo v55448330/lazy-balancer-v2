@@ -22,7 +22,7 @@ test('TaskMonitor 按后端稳定码渲染（不再以中文任务名为键）',
 test('IP 名单查询成功提示走 ElMessage.success（只读查询不走 MFA 宽限提示）', () => {
   const sec = code('src/views/security/SecurityRules.vue')
   const fn = member(sec, 'const applyIpListQuery =')
-  assert.match(fn, /ElMessage\.success\(/, '查询成功提示必须为普通成功提示')
+  assert.match(fn, /toast\.success\(/, '查询成功提示必须为普通成功提示')
   assert.doesNotMatch(fn, /mfaAwareSuccess/, '只读查询不得消费 MFA 宽限提示')
 })
 

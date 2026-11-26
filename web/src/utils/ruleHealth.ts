@@ -15,7 +15,7 @@ export interface RuleHealthSummary {
 
 export type RuleHealthLevel = 'unhealthy' | 'degraded' | 'unknown' | 'not_applicable' | 'healthy'
 
-export type RuleHealthTagType = 'danger' | 'warning' | 'info' | 'success'
+type RuleHealthTagType = 'danger' | 'warning' | 'info' | 'success'
 
 /** ruleHealthLevel 把健康汇总收敛成一个级别（规则页既有口径）。 */
 export const ruleHealthLevel = (status: RuleHealthSummary): RuleHealthLevel => {

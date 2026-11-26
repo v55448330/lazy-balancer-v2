@@ -32,7 +32,7 @@ withDefaults(defineProps<{
 
 <style scoped>
 .field-help-icon {
-  color: #9ca3af;
+  color: var(--text-muted);
   font-size: 14px;
 }
 /* 焦点环走 main.css 全局单源（DS-ST-2）。 */

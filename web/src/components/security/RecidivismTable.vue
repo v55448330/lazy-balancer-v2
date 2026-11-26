@@ -13,7 +13,7 @@
     <div class="recid-toolbar">
       <div class="recid-filters">
         <span class="recid-toggle">
-          <el-switch v-model="hidePermanent" size="small" />
+          <el-switch v-model="hidePermanent" />
           <span>{{ t('app.security.overview.autoban.recidivismHidePermanent') }}</span>
         </span>
         <el-input v-model="ipQuery" class="recid-ip-input" size="small" :prefix-icon="Search" clearable :placeholder="t('app.security.overview.autoban.recidivismIpPlaceholder')" @keyup.enter="fetchRecords" />
@@ -35,11 +35,11 @@
       <!-- 当前状态列：join 名单生效条目三态；限时 tooltip 披露到期时刻。 -->
       <el-table-column :label="t('app.security.overview.autoban.recidivismColStatus')" width="150">
         <template #default="{ row }">
-          <el-tag v-if="row.ban_status === 'permanent'" type="danger" size="small" effect="light">{{ t('app.security.ipLocation.autoban.permanent') }}</el-tag>
+          <StatusTag v-if="row.ban_status === 'permanent'" tone="danger" effect="light">{{ t('app.security.ipLocation.autoban.permanent') }}</StatusTag>
           <el-tooltip :show-after="200" v-else-if="row.ban_status === 'timed'" :content="formatDate(row.ban_expires_at)" placement="top">
-            <el-tag type="warning" size="small" effect="light">{{ t('app.security.ipLocation.autoban.stateActive') }} · {{ autobanEntryRemaining(row.ban_expires_at || '') }}</el-tag>
+            <StatusTag tone="warning" effect="light">{{ t('app.security.ipLocation.autoban.stateActive') }} · {{ autobanEntryRemaining(row.ban_expires_at || '') }}</StatusTag>
           </el-tooltip>
-          <el-tag v-else type="info" size="small" effect="plain">{{ t('app.security.overview.autoban.recidivismStatusNone') }}</el-tag>
+          <StatusTag v-else tone="info">{{ t('app.security.overview.autoban.recidivismStatusNone') }}</StatusTag>
         </template>
       </el-table-column>
       <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.overview.autoban.recidivismColHits24h')" width="90">
@@ -104,6 +104,7 @@ import { autobanDurationLabel, autobanIdentityDisplay, autobanNextBanDuration } 
 import IPLocationAction from '@/views/security/IPLocationAction.vue'
 import { useRecidivismList, type RecidivismRecord } from '@/composables/useRecidivismList'
 import type { APIResponse } from '@/types'
+import StatusTag from '@/components/common/StatusTag.vue'
 
 // 宿主契约：writable/blockedReason 与宿主 autoban 写门同口径；duration/escalation
 // 为当前配置实态（「下次封禁」预期按此推算）；active=宿主可见性（弹框开关/tab
@@ -199,7 +200,7 @@ const removeRecord = async (row: RecidivismRecord): Promise<void> => {
 .recid-ip-input { width: 220px; }
 .recid-cleanup { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); min-width: 0; line-height: 1.5; }
 .recid-cleanup .el-icon { flex: none; }
-.recid-next-duration { cursor: help; border-bottom: 1px dashed #c0c4cc; }
+.recid-next-duration { cursor: help; border-bottom: 1px dashed var(--text-muted); }
 .recid-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
 @media (max-width: 768px) {
   .recid-toolbar { align-items: flex-start; }

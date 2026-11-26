@@ -170,12 +170,12 @@ test('停调恢复提示接线：业务驱动行按 id 取入口，未登记回�
 
 test('调度列：停调红标对所有任务显示；业务驱动停调行无开关，其余停调行保留开关', () => {
   const scheduleColumn = section(taskMonitor, '<el-table-column :label="t(\'app.settings.taskMonitor.col.schedule\')"', '</el-table-column>')
-  const stoppedTags = openTags(scheduleColumn, 'el-tag').filter((tag) => tag.includes('v-if="row.schedule_stopped_reason"'))
+  const stoppedTags = openTags(scheduleColumn, 'StatusTag').filter((tag) => tag.includes('v-if="row.schedule_stopped_reason"'))
   assert.equal(stoppedTags.length, 1, '「已停调」标签必须渲染且仅一处')
-  assert.match(stoppedTags[0]!, /type="danger"/, '停调是警示态')
+  assert.match(stoppedTags[0]!, /tone="danger"/, '停调是警示态')
   assert.match(
     scheduleColumn,
-    /<el-tag v-if="row\.schedule_stopped_reason"[^>]*>\{\{ t\('app\.settings\.taskMonitor\.schedule\.stoppedTag'\) \}\}<\/el-tag>/,
+    /<StatusTag v-if="row\.schedule_stopped_reason"[^>]*>\{\{ t\('app\.settings\.taskMonitor\.schedule\.stoppedTag'\) \}\}<\/StatusTag>/,
     '标签只以引擎停调为门——非业务驱动任务停调同样显示「已停调」',
   )
   // 标签所在 tooltip 的通用分支：开关的唯一门是「非业务驱动」，停调不再隐藏开关。

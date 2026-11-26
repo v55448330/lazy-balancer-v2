@@ -17,18 +17,18 @@
         <div class="trg-hero-row">
           <!-- 规则协议徽标（数据源=event_type；字段缺失不显示——防御式）：
                TCP 青 = 全局 proto-tcp-tag 单源，HTTP 蓝 = el-tag primary -->
-          <el-tag v-if="row?.event_type === 'tcp'" size="small" effect="plain" class="proto-tcp-tag">TCP</el-tag>
-          <el-tag v-else-if="row?.event_type" size="small" type="primary" effect="plain">HTTP</el-tag>
-          <el-tag size="small" :type="sourceTagType" effect="dark">{{ categoryLabel }}</el-tag>
+          <StatusTag v-if="row?.event_type === 'tcp'" class="proto-tcp-tag" tone="info">TCP</StatusTag>
+          <StatusTag v-else-if="row?.event_type" tone="primary">HTTP</StatusTag>
+          <StatusTag :tone="sourceTone(kind)" effect="light">{{ categoryLabel }}</StatusTag>
           <span class="trg-hero-stage">{{ heroStage }}</span>
 
           <!-- geoLabel 回退已移至 trg-hero-ip-row（归属地优先、区域清单兜底） -->
         </div>
         <div class="trg-hero-policy">
           <span class="trg-hero-policy-name">{{ policy?.name ?? (loading ? t('common.app.views.trigDetail.loading') : noPolicyAttribution ? t('common.app.views.trigDetail.noAttribution') : policyMissing ? t('common.app.views.trigDetail.policyDeletedParen') : t('common.app.views.trigDetail.policyUnavailableParen')) }}</span>
-          <el-tag size="small" :type="policyStatusTag.type" effect="plain">
+          <StatusTag :tone="policyStatusTag.tone">
             {{ policyStatusTag.label }}
-          </el-tag>
+          </StatusTag>
         </div>
         <div class="trg-hero-ip-row">
           <span class="trg-hero-ip">{{ row?.client_ip }}</span>
@@ -41,9 +41,9 @@
         <div v-if="row?.event_time" class="trg-hero-time">{{ t('common.app.views.trigDetail.eventTime', { time: formatTriggerTime(row.event_time) }) }}</div>
         <div class="trg-hero-meta">
           <span v-if="(row?.duration_us ?? 0) > 0"><template v-if="isWafFamily">{{ t('common.app.views.trigDetail.wafDuration', { total: formatDurationUs((row?.duration_us ?? 0) + (row?.precheck_us ?? 0)) }) }}<template v-if="(row?.precheck_us ?? 0) > 0">{{ t('common.app.views.trigDetail.wafDurationSplit', { precheck: formatDurationUs(row?.precheck_us), waf: formatDurationUs(row?.duration_us) }) }}</template></template><template v-else>{{ t('common.app.views.trigDetail.precheckDuration', { total: formatDurationUs(row?.duration_us ?? 0) }) }}</template></span>
-          <el-tag size="small" :type="eventActionTone(row?.action, row?.rule_triggered)" effect="plain">
+          <StatusTag :tone="eventActionTone(row?.action, row?.rule_triggered)">
             {{ eventActionFull(row?.action, row?.rule_triggered) }}
-          </el-tag>
+          </StatusTag>
           <span v-if="detectionNote">{{ detectionNote }}</span>
         </div>
       </div>
@@ -70,7 +70,7 @@
         <template v-if="kind === 'acl' || kind === 'geo'">
           <div v-for="m in allHitLists" :key="m.id" class="trg-kv">
             <span class="k">{{ t('common.app.views.trigDetail.hitLists') }}</span>
-            <span>{{ m.name }}<el-tag v-if="m.system" size="small" effect="plain" style="margin-left: 6px">{{ t('common.app.views.trigDetail.builtinReadonly') }}</el-tag></span>
+            <span>{{ m.name }}<StatusTag v-if="m.system" style="margin-left: 6px" tone="info">{{ t('common.app.views.trigDetail.builtinReadonly') }}</StatusTag></span>
           </div>
           <div v-if="inlineAclHit" class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.hitPosition') }}</span><span>{{ t('common.app.views.trigDetail.inlineAclList', { mode: aclModeWord }) }}</span></div>
           <div v-if="trustHitNote" class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.trustExemption') }}</span><span>{{ trustHitNote }}</span></div>
@@ -190,7 +190,7 @@ import { request } from '@/utils/api'
 import { formatDate } from '@/utils/date'
 import { hasOwn } from '@/utils/hasOwn'
 import { conditionTargetLabel } from '@/utils/customRuleLimits'
-import { eventActionFull, eventActionTone } from '@/utils/eventAction'
+import { eventActionFull } from '@/utils/eventAction'
 import { parseIPList, parseRefIds, createIpMatcher, triggerStageFamily, customRuleEventDbID, sharedEntriesCache, subscribeSharedEntriesCache, ensureSharedEntries, missingSharedEntryIds, formatDurationUs, eventDetailRefIds, detectionModeExplains, isTrustExemptionCandidate, trustHitMode, isWafDurationFamily, extractCrsRuleSnippet, buildStageModel, ccWindowBudget, wafModeLabel } from '@/utils/securityStages'
 import type { SecurityStagePolicy } from '@/utils/securityStages'
 import { normalizeCrsGroups } from '@/utils/crsGroups'
@@ -199,6 +199,8 @@ import { activateOnce } from '@/utils/keyboardActivate'
 import { useCountryNamesCn, countryLabel } from '@/composables/useCountryNamesCn'
 import type { APIResponse } from '@/types'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { boolTone, eventActionTone, sourceTone, type Tone } from '@/utils/statusTone'
 
 // 历史（用户裁定）：统一触发详情弹框——全部触发类型（IP 黑白名单/地域/威胁
 // 情报库/信任/WAF·CRS/WAF·自定义/请求体异常）共用同一风格与交互；信息优先，
@@ -282,12 +284,7 @@ const categoryLabel = computed(() => {
     default: return t('common.app.views.trigDetail.categoryAcl')
   }
 })
-const sourceTagType = computed(() =>
-  kind.value === 'geo' ? 'warning'
-    : kind.value === 'crawler' ? 'info'
-      : kind.value === 'waf-crs' ? 'danger'
-        : kind.value === 'trust' ? 'success'
-          : kind.value === 'waf-custom' || kind.value === 'acl' ? 'danger' : 'info')
+// 命中源 → 色调（单源 utils/statusTone.sourceTone）
 
 // 命中概览（用户裁定：一眼可读）——阶段名 / 命中源
 const formatTriggerTime = (v: string): string => formatDate(v)
@@ -426,16 +423,16 @@ const isNotFoundError = (err: unknown): boolean => {
 const noPolicyAttribution = computed(() => (props.row?.policy_id ?? 0) <= 0)
 // hero 状态标签四态：加载/无归属/已删除/加载失败 不得都显示「已禁用」
 // （「已禁用」会被读成「策略存在但关闭」，与同屏「策略已删除/信息不可用」矛盾）。
-const policyStatusTag = computed<{ label: string; type: 'success' | 'info' }>(() => {
-  if (loading.value) return { label: '…', type: 'info' }
+const policyStatusTag = computed<{ label: string; tone: Tone }>(() => {
+  if (loading.value) return { label: '…', tone: boolTone(false) }
   if (!policy.value) {
-    if (noPolicyAttribution.value) return { label: '—', type: 'info' }
-    if (policyMissing.value) return { label: t('common.app.views.trigDetail.statusPolicyDeleted'), type: 'info' }
-    return { label: t('common.app.views.trigDetail.statusUnknown'), type: 'info' }
+    if (noPolicyAttribution.value) return { label: '—', tone: boolTone(false) }
+    if (policyMissing.value) return { label: t('common.app.views.trigDetail.statusPolicyDeleted'), tone: boolTone(false) }
+    return { label: t('common.app.views.trigDetail.statusUnknown'), tone: boolTone(false) }
   }
   return policy.value.enabled
-    ? { label: t('common.app.views.trigDetail.statusEnabled'), type: 'success' }
-    : { label: t('common.app.views.trigDetail.statusDisabled'), type: 'info' }
+    ? { label: t('common.app.views.trigDetail.statusEnabled'), tone: boolTone(true) }
+    : { label: t('common.app.views.trigDetail.statusDisabled'), tone: boolTone(false) }
 })
 // 弹框会话序号：快速关开换行时丢弃在途响应（同文件 crsDialogSeq
 // / IPLocationAction loadPoliciesSeq 同仓模式）

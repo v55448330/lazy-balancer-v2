@@ -359,7 +359,7 @@ test('自定义规则列表：条件关系独立成列、条件列加宽且长�
   // 每条条件一个单行 chip + tooltip 全文
   assert.match(table, /<div class="cond-chip-list">/)
   assert.match(table, /<el-tooltip v-for="cond in row\.conditions" :key="`\$\{cond\.target\} \$\{cond\.header_name \?\? ''\} \$\{cond\.operator\} \$\{cond\.pattern\}`" :content="`\$\{conditionTargetLabel\(cond\.target, cond\.header_name\)\} \$\{cond\.operator\} \$\{cond\.pattern\}`"/)
-  assert.match(table, /<el-tag size="small" effect="plain" class="cond-chip">/)
+  assert.match(table, /<StatusTag class="cond-chip" tone=/)
   // 组件侧不得再写局部覆盖（复用全局样式）
   assert.doesNotMatch(text, /:deep\(\.el-table \.cell:has\(\.el-tag\)\)/, '页级全局覆盖必须退役')
   assert.doesNotMatch(text, /\.el-table \.rule-cond-cell \.cell/, '条件列样式必须收敛到 styles/main.css')
@@ -771,7 +771,7 @@ test('流程弹框 TCP：协议徽标、阶段 0/1 明细、阶段 2/3 整组灰
   const dialog = code('src/components/RuleFlowDialog.vue')
   // 标题旁协议徽标：TCP 青（全局 proto-tcp-tag），HTTP 蓝（el-tag primary）
   assert.match(dialog, /proto-tcp-tag/)
-  assert.match(dialog, /<el-tag v-else[^>]*type="primary"/)
+  assert.match(dialog, /<StatusTag v-else[^>]*tone="primary"/)
   // 阶段 0 标注信任双模式语义（直通=零事件；保留检测=记录为检测后直达上游，
   // 与 HTTP 一致）、阶段 1 拒绝动作=断连、阶段 2/3 整组灰态
   // i18n 后双钉:调用点钉键,zh 母本钉文案原文(任一漂移必红)
@@ -811,7 +811,7 @@ test('安全总览 TCP：今日拦截协议双胶囊 + 最近事件独立协议�
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.match(overview, /:label="t\('app\.security\.overview\.events\.colProtocol'\)"/)
   assert.ok(code('src/locales/zh/security.ts').includes('协议'), '协议列名原文必须在 zh 母本词条中')
-  assert.match(overview, /proto-tcp-tag">TCP<\/el-tag>/)
+  assert.match(overview, /proto-tcp-tag[^>]*>TCP<\/StatusTag>/)
   // 死类负钉：event-proto-tag 定义仅在 SecurityEvents scoped（data-v 不匹配
   // 总览实例），总览消费即死类——删除后不得回流。
   assert.doesNotMatch(overview, /event-proto-tag/, 'event-proto-tag 跨组件 scoped 死类必须删除')
@@ -860,7 +860,7 @@ test('IPv6 地理库开关：退化 200 按 messageKey 判定（语言无关）�
   const toggle = member(rules, 'const toggleIP2RegionV6 = async')
   // 信封层读取（拦截器已解包）：res.messageKey，不是 res.data?.message（恒 undefined）
   assert.match(toggle, /res\.messageKey === 'security.savedButCaddyReloadFailed'/, '退化判定必须走稳定语义键（语言无关）')
-  assert.match(toggle, /ElMessage\.warning\(res\.message \|\| t\('common\.app\.views\.secRules\.lib\.v6ReloadFailed'\)\)/, '退化 200 必须显性警告（后端文案优先，词条兜底）')
+  assert.match(toggle, /toast\.warning\(res\.message \|\| t\('common\.app\.views\.secRules\.lib\.v6ReloadFailed'\)\)/, '退化 200 必须显性警告（后端文案优先，词条兜底）')
   assert.doesNotMatch(toggle, /res\.data\?\.message|res\.data\.message/, '不得读载荷层 message（信封误读=退化被吞）')
   assert.doesNotMatch(toggle, /重载失败'|重载 Caddy 配置失败/, '不得用 zh 字面量比较（en 响应漏判）')
   // 成功路径仍走 mfaAwareSuccess + 状态词条；失败后回读权威值

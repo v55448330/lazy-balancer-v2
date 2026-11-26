@@ -22,7 +22,7 @@
         </el-form-item>
         <el-form-item :label="t('common.app.views.profile.authMethodLabel')" for="policy-auth-mode-static">
           <input type="text" id="policy-auth-mode-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-          <el-tag type="primary" effect="plain" size="small">{{ t('common.app.views.profile.oidcTag') }}</el-tag>
+          <StatusTag tone="primary">{{ t('common.app.views.profile.oidcTag') }}</StatusTag>
         </el-form-item>
       </template>
       <template v-else>
@@ -41,7 +41,7 @@
         <el-form-item :label="t('common.app.views.profile.twoFactorLabel')" for="profile-mfa-static">
           <input type="text" id="profile-mfa-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
           <div class="mfa-row">
-            <el-tag :type="mfaEnabled ? 'success' : 'info'" size="small" effect="plain">{{ mfaEnabled ? t('common.app.views.profile.mfaOn') : t('common.app.views.profile.mfaOff') }}</el-tag>
+            <StatusTag :tone="mfaTone(mfaEnabled)">{{ mfaEnabled ? t('common.app.views.profile.mfaOn') : t('common.app.views.profile.mfaOff') }}</StatusTag>
             <el-button v-if="!mfaEnabled" size="small" type="primary" plain :disabled="isReadOnly" @click="startEnable">{{ t('common.app.views.profile.enableMfa') }}</el-button>
             <template v-else>
               <el-button size="small" :disabled="isReadOnly" @click="startMfaAction('disable')">{{ t('common.app.views.profile.disableMfa') }}</el-button>
@@ -101,7 +101,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { Lock, User } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
@@ -112,6 +112,9 @@ import { isCurrentPasswordRejection } from '@/utils/profileUpdate'
 import { missingNewPasswordMessage, validatePassword } from '@/utils/credentials'
 import { useAuthStore } from '@/stores/auth'
 import type { APIResponse } from '@/types'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { mfaTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
 const props = defineProps<{ modelValue: boolean }>()
@@ -219,7 +222,7 @@ const startEnable = async (): Promise<void> => {
     pendingUri.value = data.uri
     wizardVisible.value = true
   } catch (error: unknown) {
-    ElMessage.error(error instanceof Error ? error.message : t('common.app.views.profile.mfaSetupFailed'))
+    toast.error(error instanceof Error ? error.message : t('common.app.views.profile.mfaSetupFailed'))
   } finally {
     mfaSubmitting.value = false
   }
@@ -253,7 +256,7 @@ const confirmMfaAction = async (): Promise<void> => {
     pendingUri.value = data.uri
     wizardVisible.value = true
   } catch (error: unknown) {
-    ElMessage.error(error instanceof Error ? error.message : t('common.app.views.profile.actionFailed'))
+    toast.error(error instanceof Error ? error.message : t('common.app.views.profile.actionFailed'))
   } finally {
     mfaSubmitting.value = false
   }

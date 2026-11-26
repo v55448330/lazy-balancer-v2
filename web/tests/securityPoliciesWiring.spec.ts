@@ -246,6 +246,6 @@ test('规则选择器落点提示独占一行：标签区与提示是兄弟块�
   assert.match(page, /<span\s+v-for="\(entry, idx\) in pickerMeta\(rule\)\.chain"[\s\S]{0,200}?class="binding-order-chip"/, '前置：执行序标签在标签区容器内')
   assert.match(page, /\.rule-binding-preview \{ margin: 2px 0 4px 24px; \}/, '预览行只是块容器（不再是自动换行的 flex 容器；左距取令牌尺 24px）')
   assert.match(page, /\.rule-binding-chips \{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; \}/, '标签区自带换行与间距')
-  assert.match(page, /\.rule-binding-landing \{ display: block; margin-top: 8px; font-size: 12px; color: #6b7280; \}/, '提示块级独占一行，与标签区留稳定 8px')
+  assert.match(page, /\.rule-binding-landing \{ display: block; margin-top: 8px; font-size: 12px; color: var\(--text-secondary\); }/, '提示块级独占一行，与标签区留稳定 8px')
   assert.match(page, /\.rule-binding-preview\.is-empty \.rule-binding-landing \{ margin-top: 0; \}/, '无已绑策略时不叠加间距（行距由 .is-empty 承担）')
 })

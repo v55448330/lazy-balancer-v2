@@ -153,7 +153,7 @@
 
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+
 import { useAuthStore } from '@/stores/auth'
 import { ApiRequestError, normalizeMfaCodeInput, request } from '@/utils/api'
 import { User, Lock, Postcard, Key, ArrowLeft } from '@element-plus/icons-vue'
@@ -165,6 +165,7 @@ import { validatePassword, validateUsername } from '@/utils/credentials'
 import { OIDC_APP_NONCE_KEY, createOidcAppNonce, withOidcAppNonce } from '@/utils/oidcCallback'
 import { useI18n } from 'vue-i18n'
 import type { FormInstance, FormRules, InputOtpInstance } from 'element-plus'
+import { toast } from '@/utils/feedback'
 
 interface SetupStatusResponse {
   code: number
@@ -466,7 +467,7 @@ onMounted(async () => {
     setupMode.value = false
     const status = caught instanceof ApiRequestError ? caught.status : undefined
     if (status !== 403 && status !== 404) {
-      ElMessage.error(t('common.app.login.setupStatusUnknown'))
+      toast.error(t('common.app.login.setupStatusUnknown'))
     }
   } finally {
     checkingSetup.value = false
@@ -482,7 +483,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #f0f4f8 0%, #e2e8f0 100%);
+  background: linear-gradient(135deg, var(--surface-head) 0%, var(--text-code) 100%);
   position: relative;
   /* 上下对称留出右上角语言切换所在的一行：卡片仍在页面居中，矮视口下入口不压卡片 */
   padding: 32px 20px;
@@ -499,7 +500,7 @@ onMounted(async () => {
   width: 100%;
   max-width: 400px;
   border-radius: 0;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-card);
 }
 
 .login-header {
@@ -514,13 +515,13 @@ onMounted(async () => {
   margin: 0 auto 16px;
   border-radius: 0;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25);
+  box-shadow: var(--shadow-card);
 }
 
 .login-title {
   font-size: 22px;
   font-weight: 600;
-  color: #111827;
+  color: var(--text-primary);
   margin: 0 0 6px;
   display: flex;
   align-items: center;
@@ -531,7 +532,7 @@ onMounted(async () => {
 
 .login-subtitle {
   font-size: 14px;
-  color: #6b7280;
+  color: var(--text-secondary);
   margin: 0;
 }
 
@@ -560,12 +561,12 @@ onMounted(async () => {
   border: none;
   border-radius: 0;
   cursor: pointer;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
-  color: #fff;
+  background: linear-gradient(135deg, var(--primary) 0%, var(--el-color-primary-dark-2) 100%);
+  box-shadow: 0 4px 14px var(--shadow-card);
+  color: var(--surface-card);
   transition: transform .15s ease, box-shadow .15s ease;
 }
-.oidc-sso-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(37, 99, 235, 0.36); }
+.oidc-sso-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px var(--shadow-popover); }
 .oidc-sso-btn:active:not(:disabled) { transform: translateY(0); }
 .oidc-sso-btn:disabled { opacity: .75; cursor: default; }
 
@@ -576,24 +577,24 @@ onMounted(async () => {
 .login-alt-divider {
   display: flex; align-items: center; gap: 12px;
   margin: 20px 0 6px;
-  color: #9ca3af; font-size: 12.5px;
+  color: var(--text-muted); font-size: 12.5px;
 }
 .login-alt-divider::before, .login-alt-divider::after {
-  content: ''; flex: 1; height: 1px; background: #e5e7eb;
+  content: ''; flex: 1; height: 1px; background: var(--border);
 }
-.local-toggle { margin-top: 6px; color: #4b5563; font-weight: 500; }
+.local-toggle { margin-top: 6px; color: var(--text-regular); font-weight: 500; }
 .back-to-oidc { margin-top: 16px; text-align: center; }
 
 .login-footer {
   text-align: center;
   margin-top: 20px;
   padding-top: 16px;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--border);
 }
 
 .version {
   font-size: 12px;
-  color: #9ca3af;
+  color: var(--text-muted);
 }
 
 .mfa-step-title {

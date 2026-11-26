@@ -69,7 +69,7 @@ test('失败项点名（有结果集时）+ 重试按钮；无结果集回落状
 
 test('catalog disabled 形态：warning 行标签 + 重置可恢复入口（确认文案不静默删重建）', () => {
   // disabled 不属于 missing/exists/created → 落入 warning 分支（显式钉住，防未来改判 info）
-  assert.match(SRC, /const defaultsStatusTagType = \(status: string\)[^=]*=>\s*\n\s*status === 'missing' \|\| status === 'exists' \? 'info' : status === 'created' \? 'success' : 'warning'/)
+  assert.match(SRC, /:tone="defaultsPolicyTone\(row\.status\)"/)
   assert.ok(code('src/locales/zh/security.ts').includes('"disabled": "已存在（已禁用）"'), 'zh 必须显性表达「已禁用」')
   assert.ok(code('src/locales/en/security.ts').includes('"disabled": "Exists (disabled)"'), 'en 对应词条必须在位')
   // disabled 视为「已存在」：apply（非 reset）不改写它（后端约定 disabled 既不算

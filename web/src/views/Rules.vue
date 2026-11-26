@@ -162,9 +162,9 @@
         </el-table-column>
         <el-table-column :label="t('common.app.rules.common.protocol')" width="80">
           <template #default="{ row }">
-            <el-tag :type="row.protocol === 'tcp' ? 'warning' : (row.enable_tls ? 'success' : 'primary')" size="small" effect="plain">
+            <StatusTag :tone="protocolTone(row.protocol, row.enable_tls)">
               {{ row.protocol === 'tcp' ? 'TCP' : (row.enable_tls ? 'HTTPS' : 'HTTP') }}
-            </el-tag>
+            </StatusTag>
           </template>
         </el-table-column>
         <el-table-column :label="t('common.app.rules.common.lbPolicy')" width="101" show-overflow-tooltip>
@@ -179,9 +179,9 @@
         </el-table-column>
         <el-table-column :label="t('common.app.rules.common.upstreamType')" min-width="88">
           <template #default="{ row }">
-            <el-tag :type="row.dynamic_dns ? 'primary' : 'success'" size="small" effect="plain">
+            <StatusTag :tone="dynamicDnsTone(row.dynamic_dns)">
               {{ row.dynamic_dns ? t('common.app.rules.list.dnsDynamic') : t('common.app.rules.list.dnsStatic') }}
-            </el-tag>
+            </StatusTag>
           </template>
         </el-table-column>
         <el-table-column label="TLS" width="106">
@@ -195,17 +195,17 @@
               :disabled="!certInfoMap[row.caddy_id]"
 >
               <template #reference>
-                <el-tag :type="tlsTagType(row as Rule)" size="small" effect="plain" class="tls-tag">
+                <StatusTag :tone="tlsTone({ tlsSource: row.tls_source, certStatus: certInfoMap[row.caddy_id]?.status, hasCertInfo: certInfoMap[row.caddy_id] !== undefined, certInfoError, jobStatus: certJobMap[row.caddy_id]?.status })" class="tls-tag">
                   {{ tlsTagLabel(row as Rule) }}
-                </el-tag>
+                </StatusTag>
               </template>
               <div class="cert-tooltip" v-if="certInfoMap[row.caddy_id]">
                 <div class="popover-title">{{ t('common.app.rules.list.certInfoTitle') }}</div>
                 <div class="cert-row">
                   <span class="cert-label">{{ t('common.app.rules.list.certSourceLabel') }}</span>
-                  <el-tag size="small" :type="certInfoMap[row.caddy_id]?.source === 'manual' ? 'primary' : 'success'">
+                  <StatusTag :tone="certSourceTone(certInfoMap[row.caddy_id]?.source)">
                     {{ certInfoMap[row.caddy_id]?.source === 'manual' ? t('common.app.rules.wizard.manualUpload') : t('common.app.rules.wizard.acmeAuto') }}
-                  </el-tag>
+                  </StatusTag>
                 </div>
                 <div class="cert-row">
                   <span class="cert-label">{{ t('common.app.rules.common.domain') }}</span>
@@ -252,13 +252,13 @@
               :content="t('common.app.rules.list.unpublishedHint')"
               placement="top"
 >
-              <el-tag type="warning" size="small" effect="plain">{{ t('common.app.rules.list.statusUnpublished') }}</el-tag>
+              <StatusTag tone="warning">{{ t('common.app.rules.list.statusUnpublished') }}</StatusTag>
             </el-tooltip>
             <el-popover v-else-if="row.enabled && healthStatus[row.caddy_id]" placement="top" trigger="hover" :width="240" :popper-options="popperViewportSafe">
               <template #reference>
-                <el-tag :type="getHealthTagType(healthStatus[row.caddy_id])" size="small" effect="plain" class="health-tag">
+                <StatusTag :tone="ruleHealthSummaryTone(healthStatus[row.caddy_id])" class="health-tag">
                   {{ getHealthLabel(healthStatus[row.caddy_id]) }}
-                </el-tag>
+                </StatusTag>
               </template>
               <div class="health-tooltip">
                 <div class="popover-title">{{ t('common.app.rules.list.upstreamStatusTitle') }}</div>
@@ -266,7 +266,7 @@
                   <div v-for="(status, address) in healthStatus[row.caddy_id]?.upstreams || {}" :key="address" class="upstream-item">
                     <span class="upstream-address">{{ address }}</span>
                     <el-tooltip :show-after="200" v-if="status.unknown && status.dynamic" :content="t('common.app.rules.list.healthUnobservable')" placement="top"><span class="upstream-na">{{ t('common.app.rules.common.notApplicable') }}</span></el-tooltip>
-                    <el-tag v-else-if="status.unknown" size="small" effect="plain" type="info">{{ t('common.app.rules.list.enabledPending') }}</el-tag>
+                    <StatusTag v-else-if="status.unknown" tone="info">{{ t('common.app.rules.list.enabledPending') }}</StatusTag>
                     <el-icon v-else-if="status.degraded" class="upstream-degraded"><WarningFilled /></el-icon>
                     <el-icon v-else-if="status.healthy" class="upstream-healthy"><CircleCheckFilled /></el-icon>
                     <el-icon v-else class="upstream-unhealthy"><CircleCloseFilled /></el-icon>
@@ -278,7 +278,7 @@
                       <span class="upstream-address">{{ upstream.host }}:{{ upstream.port }}</span>
                       <span class="upstream-status">
                         <el-tooltip :show-after="200" v-if="getUpstreamHealthStatus(row.caddy_id, upstream).unknown && (getUpstreamHealthStatus(row.caddy_id, upstream).dynamic || (row.protocol === 'tcp' && !row.enable_active_health_check))" :content="t('common.app.rules.list.healthUnobservable')" placement="top"><span class="upstream-na">{{ t('common.app.rules.common.notApplicable') }}</span></el-tooltip>
-                        <el-tag v-else-if="getUpstreamHealthStatus(row.caddy_id, upstream).unknown" size="small" effect="plain" type="info">{{ t('common.app.rules.list.enabledPending') }}</el-tag>
+                        <StatusTag v-else-if="getUpstreamHealthStatus(row.caddy_id, upstream).unknown" tone="info">{{ t('common.app.rules.list.enabledPending') }}</StatusTag>
                         <el-icon v-else-if="getUpstreamHealthStatus(row.caddy_id, upstream).degraded" class="upstream-degraded"><WarningFilled /></el-icon>
                         <el-icon v-else-if="getUpstreamHealthStatus(row.caddy_id, upstream).healthy" class="upstream-healthy"><CircleCheckFilled /></el-icon>
                         <el-icon v-else class="upstream-unhealthy"><CircleCloseFilled /></el-icon>
@@ -297,7 +297,7 @@
                         <span class="upstream-address">{{ pu.address }}:{{ pu.port }}</span>
                         <span class="upstream-status">
                           <el-tooltip :show-after="200" v-if="getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).unknown && getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).dynamic" :content="t('common.app.rules.list.healthUnobservable')" placement="top"><span class="upstream-na">{{ t('common.app.rules.common.notApplicable') }}</span></el-tooltip>
-                          <el-tag v-else-if="getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).unknown" size="small" effect="plain" type="info">{{ t('common.app.rules.list.enabledPending') }}</el-tag>
+                          <StatusTag v-else-if="getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).unknown" tone="info">{{ t('common.app.rules.list.enabledPending') }}</StatusTag>
                           <el-icon v-else-if="getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).degraded" class="upstream-degraded"><WarningFilled /></el-icon>
                           <el-icon v-else-if="getUpstreamHealthStatus(row.caddy_id, pathUpstreamRef(pu)).healthy" class="upstream-healthy"><CircleCheckFilled /></el-icon>
                           <el-icon v-else class="upstream-unhealthy"><CircleCloseFilled /></el-icon>
@@ -309,7 +309,7 @@
                 </template>
               </div>
             </el-popover>
-            <el-tag v-else-if="!row.enabled" type="info" size="small" effect="plain">-</el-tag>
+            <StatusTag v-else-if="!row.enabled" tone="info">-</StatusTag>
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
@@ -558,7 +558,7 @@
                     </div>
                     <div class="cert-fact">
                       <dt>{{ t('common.app.rules.wizard.certExpiryLabel') }}</dt>
-                      <dd>{{ certInfo.expiryDate }}<span class="cert-fact-note" :class="certExpiryTone">{{ certExpiryText }}</span></dd>
+                      <dd>{{ certInfo.expiryDate }}<span class="cert-fact-note" :class="certExpiryMood">{{ certExpiryText }}</span></dd>
                     </div>
                   </dl>
                   <ul v-if="certWarnings.length > 0" class="cert-warn-list">
@@ -662,7 +662,7 @@
               </el-table-column>
               <el-table-column :label="t('common.app.rules.list.enabledCol')" width="52">
                 <template #default="{ row, $index }">
-                  <el-switch v-model="row.enabled" size="small" :aria-label="t('common.app.rules.wizard.upstreamRowEnable', { rowNumber: $index + 1 })" @change="onWeightChange($index)" />
+                  <el-switch v-model="row.enabled" :aria-label="t('common.app.rules.wizard.upstreamRowEnable', { rowNumber: $index + 1 })" @change="onWeightChange($index)" />
                 </template>
               </el-table-column>
               <el-table-column width="48">
@@ -996,9 +996,9 @@
           <el-descriptions :title="t('common.app.rules.cfg.previewTitle')" :column="1" border>
             <el-descriptions-item :label="t('common.app.rules.common.ruleName')">{{ wizardForm.name }}</el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.common.protocol')">
-              <el-tag :type="wizardForm.protocol === 'tcp' ? 'warning' : (wizardForm.enable_tls ? 'success' : 'primary')">
+              <StatusTag :tone="protocolTone(wizardForm.protocol, wizardForm.enable_tls)">
                 {{ wizardForm.protocol === 'tcp' ? 'TCP' : (wizardForm.enable_tls ? 'HTTPS' : 'HTTP') }}
-              </el-tag>
+              </StatusTag>
             </el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.common.domain')" v-if="wizardForm.protocol === 'http'">{{ wizardForm.domain || '-' }}</el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.wizard.listenPort')">{{ wizardForm.listen_port }}</el-descriptions-item>
@@ -1071,9 +1071,9 @@
               <div v-else class="cert-preview-row">
                 <span>{{ certTypeLabels.manual }}</span>
                 <template v-if="certInfo.valid">
-                  <el-tag size="small" :type="certTagType">{{ certInfo.domain }}</el-tag>
+                  <StatusTag :tone="certExpiryTone(certInfo.daysUntilExpiry, certInfo.warning)">{{ certInfo.domain }}</StatusTag>
                   <span class="cert-preview-expiry">{{ t('common.app.rules.wizard.expiresColon') }}{{ certInfo.expiryDate }}</span>
-                  <span class="cert-fact-note" :class="certExpiryTone">{{ certExpiryText }}</span>
+                  <span class="cert-fact-note" :class="certExpiryMood">{{ certExpiryText }}</span>
                 </template>
               </div>
             </el-descriptions-item>
@@ -1081,7 +1081,7 @@
               {{ wizardForm.tls_http_redirect ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}
             </el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.common.status')">
-              <el-tag :type="wizardForm.enabled ? 'success' : 'info'">{{ wizardForm.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}</el-tag>
+              <StatusTag :tone="boolTone(wizardForm.enabled)">{{ wizardForm.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}</StatusTag>
             </el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.wizard.upstreamServers')" :span="1">
               <el-table class="ds-table" :data="wizardForm.upstreams" size="small" border>
@@ -1145,9 +1145,9 @@
           <el-descriptions-item :label="t('common.app.rules.common.domain')">{{ ruleConfig.domain || '-' }}</el-descriptions-item>
           <el-descriptions-item :label="t('common.app.rules.common.port')">{{ ruleConfig.listen_port }}</el-descriptions-item>
           <el-descriptions-item :label="t('common.app.rules.common.protocol')">
-            <el-tag :type="ruleConfig.protocol === 'tcp' ? 'warning' : (ruleConfig.enable_tls ? 'success' : 'primary')" size="small">
+            <StatusTag :tone="protocolTone(ruleConfig.protocol, ruleConfig.enable_tls)">
               {{ ruleConfig.protocol === 'tcp' ? 'TCP' : (ruleConfig.enable_tls ? 'HTTPS' : 'HTTP') }}
-            </el-tag>
+            </StatusTag>
           </el-descriptions-item>
           <el-descriptions-item :label="t('common.app.rules.common.lbPolicy')">{{ getStrategyLabel(ruleConfig.strategy) }}</el-descriptions-item>
           <el-descriptions-item :label="t('common.app.rules.wizard.dynamicUpstreams')">{{ ruleConfig.dynamic_dns ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}</el-descriptions-item>
@@ -1199,7 +1199,7 @@
           <el-descriptions-item :label="t('common.app.rules.wizard.bodySize')">{{ (ruleConfig.request_body_max_size_mb || 0) > 0 ? ruleConfig.request_body_max_size_mb + 'MB' : t('common.app.rules.common.globalDefault') }}</el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.wizard.keepaliveTimeout')">{{ (ruleConfig.upstream_keepalive_timeout || 0) > 0 ? ruleConfig.upstream_keepalive_timeout + 's' : t('common.app.rules.common.globalDefault') }}</el-descriptions-item>
           <el-descriptions-item :label="t('common.app.rules.common.status')">
-            <el-tag :type="ruleConfig.enabled ? 'success' : 'info'" size="small">{{ ruleConfig.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}</el-tag>
+            <StatusTag :tone="boolTone(ruleConfig.enabled)">{{ ruleConfig.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}</StatusTag>
           </el-descriptions-item>
         </el-descriptions>
         </section>
@@ -1211,7 +1211,7 @@
           <el-table-column align="right" header-align="left" class-name="is-num" prop="port" :label="t('common.app.rules.common.port')" />
           <el-table-column prop="protocol" :label="t('common.app.rules.common.protocol')">
             <template #default="{ row }">
-              <el-tag size="small" :type="row.protocol === 'https' ? 'warning' : 'primary'">{{ row.protocol || 'http' }}</el-tag>
+              <StatusTag :tone="upstreamProtocolTone(row.protocol)">{{ row.protocol || 'http' }}</StatusTag>
             </template>
           </el-table-column>
           <el-table-column :label="t('common.app.rules.common.weight')">
@@ -1223,7 +1223,7 @@
           </el-table-column>
           <el-table-column prop="enabled" :label="t('common.app.rules.common.status')">
             <template #default="{ row }">
-              <el-tag size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}</el-tag>
+              <StatusTag :tone="boolTone(row.enabled)">{{ row.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}</StatusTag>
             </template>
           </el-table-column>
         </el-table>
@@ -1278,7 +1278,7 @@
           </el-result>
           <template v-else-if="ruleLogStats">
             <div class="stats-summary">
-              <el-tag size="small" type="info" effect="plain">{{ t('common.app.rules.cfg.totalRequests', { n: ruleLogStats.total }) }}</el-tag>
+              <StatusTag tone="info">{{ t('common.app.rules.cfg.totalRequests', { n: ruleLogStats.total }) }}</StatusTag>
               <el-text type="info" size="small" style="margin-left: 8px;">{{ t('common.app.rules.cfg.logCoverageNote', { since: ruleLogStats.started_at }) }}</el-text>
             </div>
             <div class="stats-grid">
@@ -1421,7 +1421,7 @@ import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import FieldHelpIcon from '@/components/common/FieldHelpIcon.vue'
 import TakeoverBadge from '@/components/common/TakeoverBadge.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import { ElMessageBox, ElMessage } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import axios from 'axios'
 import { ansiToHtml } from '@/utils/ansi'
 import { useLogTailPolling } from '@/composables/useLogTailPolling'
@@ -1470,7 +1470,7 @@ import { getStrategyLabel, strategyCardsForProtocol, strategyValuesForProtocol }
 import { selectableReferencedOptions, referencedOptionLabel } from '@/utils/caProviderOptions'
 import { popperViewportSafe } from '@/utils/popper'
 import { hostPortKey, upstreamDedupeKey } from '@/utils/upstreamKeys'
-import { RULE_HEALTH_LABEL_KEY, RULE_HEALTH_TAG_TYPE, ruleHealthLevel, type RuleHealthSummary, type RuleHealthTagType } from '@/utils/ruleHealth'
+import { RULE_HEALTH_LABEL_KEY, ruleHealthLevel, type RuleHealthSummary } from '@/utils/ruleHealth'
 import { certExpiryConclusion, type CertExpiryConclusion } from '@/utils/certExpiry'
 import { MAX_UPSTREAM_ROWS, normalizeWeights, payloadWeight, redistributeWeight, weightPercent } from '@/utils/upstreamWeights'
 import { projectRuleFlowPath } from '@/utils/ruleFlow'
@@ -1492,6 +1492,9 @@ import { useClampedPagination } from '@/composables/useClampedPagination'
 import { usePollingErrorState } from '@/composables/usePollingErrorState'
 import { useI18n } from 'vue-i18n'
 import PageHeader from '@/components/common/PageHeader.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { boolTone, certExpiryTone, certSourceTone, dynamicDnsTone, protocolTone, ruleHealthSummaryTone, tlsTone, upstreamProtocolTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t, locale } = useI18n()
 const isEn = computed(() => locale.value === 'en')
@@ -1986,27 +1989,6 @@ const canDeleteRule = (row: Rule) => {
   return true
 }
 
-const tlsTagType = (row: Rule) => {
-  const cert = certInfoMap.value[row.caddy_id]
-  // 详情加载失败且无缓存 → danger（不得回落为「未签发/手动」正常态）
-  if (certInfoError.value && cert === undefined) return 'danger'
-  const jobStatus = certJobMap.value[row.caddy_id]?.status
-  // 重新签发进行中（含切换 CA）优先呈现活动态——在役证书 valid 不再抢先显示
-  //「已签发」（用户报告：签发任务执行中标签无变化）。
-  if (row.tls_source === 'acme_dns' && jobStatus && (isCertJobActive(jobStatus) || jobStatus === 'waiting_ca')) return 'warning'
-  if (cert?.status === 'expired') return 'danger'
-  if (cert?.status === 'expiring') return 'warning'
-  if (cert?.status === 'valid') return 'success'
-  if (row.tls_source === 'acme_dns') {
-    if (jobStatus === 'issued') return 'success'
-    if (jobStatus === 'failed') return 'danger'
-    if (jobStatus === 'disabled') return 'info'
-    if (jobStatus) return 'warning'
-    return 'info'
-  }
-  return 'primary'
-}
-
 const tlsTagLabel = (row: Rule) => {
   const cert = certInfoMap.value[row.caddy_id]
   if (certInfoError.value && cert === undefined) return t('common.app.rules.list.certLoadFailBadge')
@@ -2140,7 +2122,6 @@ const healthPathRules = (rule: Rule): PathRule[] => (rule.custom_routes_enabled 
 // PathRuleUpstream.address 即主机（该类型无 enabled 标志，列出即生效上游），适配既有健康/指标查询入参
 const pathUpstreamRef = (upstream: PathRuleUpstream): { host: string; port: number } => ({ host: upstream.address, port: upstream.port })
 
-const getHealthTagType = (status: HealthSummary): RuleHealthTagType => RULE_HEALTH_TAG_TYPE[ruleHealthLevel(status)]
 
 const getHealthLabel = (status: HealthSummary): string => t(RULE_HEALTH_LABEL_KEY[ruleHealthLevel(status)])
 
@@ -2311,7 +2292,7 @@ let tlsDetailSeq = 0
 function markTlsDetailFailed(caddyId: string): void {
   tlsDetailError.value = true
   tlsDetailRuleId.value = caddyId
-  ElMessage.warning(t('common.app.rules.msgs.certDetailBlockSaveReloadHint'))
+  toast.warning(t('common.app.rules.msgs.certDetailBlockSaveReloadHint'))
 }
 
 /** TLS 步重试：只回填证书相关字段（不重水合整表单，避免覆盖用户已改内容）。 */
@@ -2335,7 +2316,7 @@ async function retryTlsDetail(): Promise<void> {
     const resp = await request.get<APIResponse<Rule>>(`/rules/${encodeURIComponent(caddyId)}`)
     if (!sessionAlive()) return
     if (resp.code !== 0 || !resp.data) {
-      ElMessage.warning(t('common.app.rules.msgs.certDetailStillUnavailable'))
+      toast.warning(t('common.app.rules.msgs.certDetailStillUnavailable'))
       return
     }
     wizardForm.tls_cert = resp.data.tls_cert || ''
@@ -2348,11 +2329,11 @@ async function retryTlsDetail(): Promise<void> {
     // validateCertificate 自带 certValidationSeq/会话序号守卫，换表单/关向导后
     // 的迟到响应不会写回。
     void validateCertificate()
-    ElMessage.success(t('common.app.rules.msgs.certDetailReloaded'))
+    toast.success(t('common.app.rules.msgs.certDetailReloaded'))
   } catch (error: unknown) {
     if (!sessionAlive()) return
     console.warn('[retryTlsDetail] failed', error)
-    ElMessage.warning(t('common.app.rules.msgs.certDetailLoadFailRetry'))
+    toast.warning(t('common.app.rules.msgs.certDetailLoadFailRetry'))
   } finally {
     // 仅当前会话负责收尾 loading；会话已被新一代接管时由新一代自行管理
     if (sessionSeq === tlsDetailSeq) tlsDetailLoading.value = false
@@ -2374,8 +2355,7 @@ const resetCertInfo = (): void => {
 // （utils/certExpiry）：过期「已过期 N 天」、当天「今天到期」、否则「N 天后」；
 // 带符号的剩余天数不直接上屏。
 const certExpiryText = computed(() => certExpiryConclusion(certInfo.daysUntilExpiry).text)
-const certExpiryTone = computed(() => certExpiryConclusion(certInfo.daysUntilExpiry).tone)
-const certTagType = computed(() => (certInfo.daysUntilExpiry < 0 ? 'danger' : certInfo.warning ? 'warning' : 'success'))
+const certExpiryMood = computed(() => certExpiryConclusion(certInfo.daysUntilExpiry).tone)
 // 后端警告按「；」拆成条目逐行列出；过期类警告尾部的「(过期时间: …)」与上方已展示的
 // 过期时间重复，上屏前去掉。
 const certWarnings = computed(() => certInfo.warning
@@ -2451,7 +2431,7 @@ const showTlsHint = (message: string) => {
   const now = Date.now()
   if (now - lastTlsHintAt <= 3000) return
   lastTlsHintAt = now
-  ElMessage.info(message)
+  toast.info(message)
 }
 // 用户是否显式/已提交过监听端口：置位后停止 80↔443/8080 的自动联动，避免静默改回默认端口。
 // 编辑态打开即置位（DB 中的 listen_port 就是用户已提交的显式配置）；联动仅保留 create/复制流的默认便捷。
@@ -2497,7 +2477,7 @@ watch(() => wizardForm.protocol, (newVal, oldVal) => {
     // 无条件迁移：DB 中不存在 TCP:80/443 存量规则（后端无条件拒绝），编辑态无需保留该值
     if (wizardForm.listen_port === 80 || wizardForm.listen_port === 443) {
       wizardForm.listen_port = 8080
-      ElMessage.info(t('common.app.rules.msgs.switchedToTcpPort8080'))
+      toast.info(t('common.app.rules.msgs.switchedToTcpPort8080'))
     }
     wizardForm.enable_tls = false
     if (wizardForm.strategy === 'cookie') wizardForm.strategy = 'weighted_round_robin'
@@ -2923,7 +2903,7 @@ const pasteFromFile = (type: 'cert' | 'key'): void => {
     const file = (e.target as HTMLInputElement).files?.[0]
     if (!file) return
     if (file.size > CERT_FILE_MAX_BYTES) {
-      ElMessage.error(t('common.app.rules.msgs.fileTooLargePaste', { maxKb: Math.round(CERT_FILE_MAX_BYTES / 1024) }))
+      toast.error(t('common.app.rules.msgs.fileTooLargePaste', { maxKb: Math.round(CERT_FILE_MAX_BYTES / 1024) }))
       return
     }
 
@@ -2931,7 +2911,7 @@ const pasteFromFile = (type: 'cert' | 'key'): void => {
     reader.onload = (event) => {
       const content = event.target?.result
       if (typeof content !== 'string') {
-        ElMessage.error(t('common.app.rules.msgs.fileReadFail'))
+        toast.error(t('common.app.rules.msgs.fileReadFail'))
         return
       }
       if (type === 'cert') {
@@ -2939,7 +2919,7 @@ const pasteFromFile = (type: 'cert' | 'key'): void => {
       } else {
         wizardForm.tls_key = content
       }
-      ElMessage.success(t('common.app.rules.msgs.fileReadSuccess'))
+      toast.success(t('common.app.rules.msgs.fileReadSuccess'))
       // 写入后必须重算校验：原实现只由 textarea @blur 触发（点击按钮本身会让
       // textarea 失焦、以旧内容校验一次），新内容不回填结论会让校验块与预览
       // 停留在上一份证书的域名/到期日。validateCertificate 自带
@@ -2947,7 +2927,7 @@ const pasteFromFile = (type: 'cert' | 'key'): void => {
       void validateCertificate()
     }
     reader.onerror = () => {
-      ElMessage.error(t('common.app.rules.msgs.fileReadFail'))
+      toast.error(t('common.app.rules.msgs.fileReadFail'))
     }
     reader.readAsText(file)
   }
@@ -3328,8 +3308,8 @@ const hasInvalidActiveHealthCheckPath = (): boolean =>
 // 触发（编辑态还能点步标题跳步）——只弹一条 toast 不切步，用户不知道回哪一步改。
 const failStep = (step: WizardStep, message: string, level: 'warning' | 'error' = 'warning'): void => {
   currentStep.value = step
-  if (level === 'error') ElMessage.error(message)
-  else ElMessage.warning(message)
+  if (level === 'error') toast.error(message)
+  else toast.warning(message)
 }
 
 const nextStep = (): void => {
@@ -3535,7 +3515,7 @@ const submitWizard = async () => {
   if (!wizardForm.enable_active_health_check) {
     const clampedTimeout = clampPassiveHealthCheckTimeout(wizardForm.health_check_interval, wizardForm.health_check_timeout)
     if (clampedTimeout.clamped) {
-      ElMessage.info(t('common.app.rules.msgs.passiveCheckTimeoutAdjusted', { healthCheckInterval: wizardForm.health_check_interval, healthCheckTimeout: wizardForm.health_check_timeout, clampedTimeoutTimeout: clampedTimeout.timeout }))
+      toast.info(t('common.app.rules.msgs.passiveCheckTimeoutAdjusted', { healthCheckInterval: wizardForm.health_check_interval, healthCheckTimeout: wizardForm.health_check_timeout, clampedTimeoutTimeout: clampedTimeout.timeout }))
       wizardForm.health_check_timeout = clampedTimeout.timeout
     }
   }
@@ -3637,7 +3617,7 @@ const submitWizard = async () => {
   let copyWithBindings = false
   if (!editingRule.value && isCopyMode.value) {
     if (securityBindingsLoading.value || securityBindingsError.value) {
-      ElMessage.warning(securityBindingsLoading.value ? t('common.app.rules.msgs.securityBindingsCopyWait') : t('common.app.rules.msgs.securityBindingsCopyFailFirst'))
+      toast.warning(securityBindingsLoading.value ? t('common.app.rules.msgs.securityBindingsCopyWait') : t('common.app.rules.msgs.securityBindingsCopyFailFirst'))
       saving.value = false
       return
     }
@@ -3795,7 +3775,7 @@ const submitWizard = async () => {
       if (sourceId && sourcePolicyIds.length > 0) {
         if (!newCaddyId) {
           console.error('copy bindings failed: create response missing caddy_id')
-          ElMessage.error(t('common.app.rules.msgs.copyPartialFail'))
+          toast.error(t('common.app.rules.msgs.copyPartialFail'))
         } else {
           try {
             const bindRes = await request.put<APIResponse>(`/security/rules/${encodeURIComponent(newCaddyId)}/policies`, { policy_ids: sourcePolicyIds })
@@ -3808,7 +3788,7 @@ const submitWizard = async () => {
             }
           } catch (bindError: unknown) {
             console.error('copy bindings failed', bindError)
-            ElMessage.error(t('common.app.rules.msgs.copyPartialFail'))
+            toast.error(t('common.app.rules.msgs.copyPartialFail'))
           }
         }
       }
@@ -3830,7 +3810,7 @@ const submitWizard = async () => {
     // 提示重开——继续用旧表单重试只会重复 409（或在不带版本时静默覆盖）。
     if (error instanceof ApiRequestError && isRuleVersionConflict(error.status, error.messageKey, error.message)) {
       fetchRules()
-      ElMessage.warning(t('common.app.rules.msgs.ruleConflictReloadHint'))
+      toast.warning(t('common.app.rules.msgs.ruleConflictReloadHint'))
     }
     // Error message is already shown by the global axios interceptor.
     console.error('submit wizard failed', error)
@@ -3903,7 +3883,7 @@ const bindDialogOpening = ref(false)
 
 const openBindDialog = async (rule: Rule): Promise<void> => {
   if (securityBindingsLoading.value || securityBindingsError.value || bindDialogOpening.value) {
-    ElMessage.warning(securityBindingsLoading.value
+    toast.warning(securityBindingsLoading.value
       ? t('common.app.rules.msgs.securityBindingsRetryWait')
       : securityBindingsError.value ? t('common.app.rules.msgs.securityBindingsReloadFirst') : t('common.app.rules.msgs.securityBindingsRefreshWait'))
     return
@@ -3917,7 +3897,7 @@ const openBindDialog = async (rule: Rule): Promise<void> => {
     // 含策略目录（true）：编辑器的阶段门与流程投影依赖策略摘要。
     await fetchSecurityBindings(true)
     if (securityBindingsError.value) {
-      ElMessage.error(t('common.app.rules.msgs.securityBindingsRefreshFailCancelled'))
+      toast.error(t('common.app.rules.msgs.securityBindingsRefreshFailCancelled'))
       return
     }
     bindDialogRule.value = rule
@@ -4510,15 +4490,15 @@ onUnmounted(() => {
 .acl-lock-icon.is-unbound { color: var(--el-color-warning); }
 .rule-name-link { 
   font-weight: 500; 
-  color: #111827; 
+  color: var(--text-primary); 
   cursor: pointer;
   text-decoration: none;
 }
 .rule-name-link:hover {
-  color: #3b82f6;
+  color: var(--primary);
 }
-.domain { font-family: monospace; color: #374151; }
-.port { font-family: monospace; color: #374151; }
+.domain { font-family: monospace; color: var(--text-regular); }
+.port { font-family: monospace; color: var(--text-regular); }
 .tls-tag {
   min-width: 44px;
 }
@@ -4534,12 +4514,12 @@ onUnmounted(() => {
 
 /* Updater column */
 .updater-name {
-  color: #374151;
+  color: var(--text-regular);
   font-size: 13px;
 }
 
 .updated-time {
-  color: #6b7280;
+  color: var(--text-secondary);
   font-size: 12px;
 }
 
@@ -4565,7 +4545,7 @@ onUnmounted(() => {
   margin: 0 !important;
   gap: 4px !important;
   box-sizing: border-box !important;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid var(--surface-hover);
 }
 
 .upstream-item > * {
@@ -4573,7 +4553,7 @@ onUnmounted(() => {
 }
 
 .upstream-address {
-  color: #4b5563;
+  color: var(--text-regular);
   font-family: monospace;
   font-size: 12px;
   line-height: 1;
@@ -4597,7 +4577,7 @@ onUnmounted(() => {
 }
 
 /* 路径规则自定义上游分组（健康 hover，2026-09-21 用户裁定） */
-.path-rule-health-title { font-size: 11px; color: #9ca3af; margin: 6px 0 2px; }
+.path-rule-health-title { font-size: 11px; color: var(--text-muted); margin: 6px 0 2px; }
 
 .upstream-item-row {
   display: flex;
@@ -4615,18 +4595,18 @@ onUnmounted(() => {
 
 .upstream-fails {
   font-size: 11px;
-  color: #ef4444;
+  color: var(--danger);
   font-weight: 500;
   line-height: 1;
 }
 
 .upstream-healthy {
-  color: #22c55e;
+  color: var(--success);
   font-size: 14px;
 }
 
 .upstream-unhealthy {
-  color: #ef4444;
+  color: var(--danger);
   font-size: 14px;
 }
 
@@ -4698,12 +4678,12 @@ onUnmounted(() => {
 
 .cert-fact dt {
   font-weight: 400;
-  color: #6b7280;
+  color: var(--text-secondary);
 }
 
 .cert-fact dd {
   margin: 0;
-  color: #374151;
+  color: var(--text-regular);
 }
 
 .cert-fact-note {
@@ -4859,7 +4839,7 @@ onUnmounted(() => {
 
 .strategy-card-desc {
   font-size: 12px;
-  color: var(--text-muted, #9ca3af);
+  color: var(--text-muted);
   line-height: 16px;
   white-space: nowrap;
   overflow: hidden;
@@ -4961,9 +4941,9 @@ onUnmounted(() => {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   font-size: 13px;
   line-height: 1.7;
-  background: #0f172a;
-  color: #e2e8f0;
-  border: 1px solid #1e293b;
+  background: var(--surface-code);
+  color: var(--text-code);
+  border: 1px solid var(--surface-code-soft);
   border-radius: 0;
   white-space: pre-wrap;
 }
@@ -4991,12 +4971,12 @@ onUnmounted(() => {
 }
 
 .cert-label {
-  color: #6b7280;
+  color: var(--text-secondary);
   flex-shrink: 0;
 }
 
 .cert-value {
-  color: #1f2937;
+  color: var(--text-primary);
   text-align: right;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5010,25 +4990,25 @@ onUnmounted(() => {
 
 /* 有效期色阶与向导证书事实框同一套修饰类（结论单源 utils/certExpiry） */
 .cert-days.is-success {
-  color: #10b981;
+  color: var(--success);
 }
 
 .cert-days.is-warning {
-  color: #f59e0b;
+  color: var(--warning);
   font-weight: 600;
 }
 
 .cert-days.is-danger {
-  color: #ef4444;
+  color: var(--danger);
   font-weight: 600;
 }
 
 .cert-days.is-unknown {
-  color: #9ca3af;
+  color: var(--text-muted);
 }
 
 .cert-error {
-  color: #ef4444;
+  color: var(--danger);
   text-align: right;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5044,25 +5024,25 @@ onUnmounted(() => {
 /* 锁 hover 阶段摘要：卡片化分组 + 阶段色阶标题行 */
 .rule-lock-popper { padding: 12px 12px !important; max-height: 62vh; overflow-y: auto; }
 .rule-lock-popper .lock-summary { display: flex; flex-direction: column; gap: 8px; }
-.rule-lock-popper .lock-stage { border: 1px solid #ebeef5; padding: 6px 12px; background: #fff; }
+.rule-lock-popper .lock-stage { border: 1px solid var(--border); padding: 6px 12px; background: var(--surface-card); }
 .rule-lock-popper .lock-stage-head { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
 .rule-lock-popper .lock-stage-head--s0 { color: var(--el-color-success); }
 .rule-lock-popper .lock-stage-head--s1 { color: var(--el-color-primary); }
 .rule-lock-popper .lock-stage-head--s2 { color: var(--el-color-warning); }
 .rule-lock-popper .lock-stage-head--s3 { color: var(--el-color-danger); }
-.rule-lock-popper .lock-stage-line { font-size: 12px; color: #374151; line-height: 1.8; }
-.rule-lock-popper .lock-stage-empty { color: #b1b5bd; }
+.rule-lock-popper .lock-stage-line { font-size: 12px; color: var(--text-regular); line-height: 1.8; }
+.rule-lock-popper .lock-stage-empty { color: var(--text-muted); }
 /* 策略小组：多策略同阶段时框式分区；单策略（is-compact）免框保持紧凑不加重层级 */
-.rule-lock-popper .lock-policy-group { border: 1px solid #f3f4f6; padding: 4px 8px; }
+.rule-lock-popper .lock-policy-group { border: 1px solid var(--surface-hover); padding: 4px 8px; }
 .rule-lock-popper .lock-policy-group + .lock-policy-group { margin-top: 6px; }
 .rule-lock-popper .lock-policy-group.is-compact { border: none; padding: 0; }
 .rule-lock-popper .lock-policy-group.is-disabled { opacity: 0.45; }
 .rule-lock-popper .lock-policy-head { display: flex; align-items: center; gap: 6px; margin-bottom: 1px; }
-.rule-lock-popper .lock-policy-name { font-size: 12px; font-weight: 500; color: #1f2937; }
-.rule-lock-popper .lock-stage-row { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: #374151; line-height: 1.7; }
-.rule-lock-popper .lock-row-label { flex: 0 0 auto; color: #9ca3af; }
-.rule-lock-popper .lock-row-detail { min-width: 0; color: #374151; word-break: break-all; }
-.rule-lock-popper .lock-summary-hint { font-size: 12px; color: #9ca3af; border-top: 1px dashed #e5e7eb; padding-top: 6px; }
+.rule-lock-popper .lock-policy-name { font-size: 12px; font-weight: 500; color: var(--text-primary); }
+.rule-lock-popper .lock-stage-row { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--text-regular); line-height: 1.7; }
+.rule-lock-popper .lock-row-label { flex: 0 0 auto; color: var(--text-muted); }
+.rule-lock-popper .lock-row-detail { min-width: 0; color: var(--text-regular); word-break: break-all; }
+.rule-lock-popper .lock-summary-hint { font-size: 12px; color: var(--text-muted); border-top: 1px dashed var(--border); padding-top: 6px; }
 /* NTLM 帮助 tooltip：popper 挂 body，须非 scoped */
 .ntlm-help-popper .ntlm-help-line { font-size: 12px; line-height: 1.7; }
 .ntlm-confirm-body { padding: 2px 4px; }

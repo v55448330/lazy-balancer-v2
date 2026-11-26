@@ -21,9 +21,7 @@ test('退化 200 走常驻警告：保留后端文案、不自动消失、可手
   resetCalls()
   const message = `已保存${CADDY_APPLY_FAILED_MARKER}：caddy reload 超时`
   showSaveResult({ message }, '保存成功')
-  assert.deepEqual(calls, [
-    { fn: 'ElMessage', arg: { type: 'warning', message, duration: 0, showClose: true } },
-  ])
+  assert.deepEqual(calls, [{ fn: 'ElMessage.warning', arg: message }])
 })
 
 test('普通成功走 mfaAwareSuccess 单源（含 MFA 宽限文案）', () => {

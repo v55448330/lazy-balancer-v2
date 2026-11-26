@@ -32,7 +32,7 @@
       <el-table-column :label="t('common.app.views.cluster.colStatus')" width="70" class-name="node-status-col">
         <template #default="{ row }">
           <el-tooltip :show-after="200" v-if="versionIncompatibilityError(row as ClusterNodeWithSyncError)" :content="versionIncompatibilityError(row as ClusterNodeWithSyncError)" placement="top">
-            <el-tag type="danger" size="small">{{ t('common.app.views.cluster.versionIncompatible') }}</el-tag>
+            <StatusTag tone="danger">{{ t('common.app.views.cluster.versionIncompatible') }}</StatusTag>
           </el-tooltip>
           <!-- 状态 hover 展示从节点四个规则库版本（跟随主节点同步，名称与
                规则库列表严格一致；缺失显示「—」） -->
@@ -40,9 +40,9 @@
             <template #content>
               <div v-for="item in nodeLibraryVersions(row as ClusterNodeWithSyncError)" :key="item.label">{{ item.label }}：{{ item.version }}</div>
             </template>
-            <el-tag :type="statusType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
+            <StatusTag :tone="clusterNodeTone(row.status)">{{ statusLabel(row.status) }}</StatusTag>
           </el-tooltip>
-          <el-tag v-else :type="statusType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
+          <StatusTag v-else :tone="clusterNodeTone(row.status)">{{ statusLabel(row.status) }}</StatusTag>
           <div v-if="row.status === 'offline'" class="offline-duration">{{ t('common.app.views.cluster.offlineFor', { duration: offlineDuration(row.last_seen) }) }}</div>
         </template>
       </el-table-column>
@@ -55,11 +55,11 @@
                 <!-- UI(用户裁定):合并状态标签消除换行——分区滞后优先
                      (节级哈希不一致蕴含版本待同步,hover 明细见 popover 分区列表);
                      两者同现时不再双标签叠行,单标签+数字紧凑呈现。 -->
-                <el-tag v-if="laggingSectionCount(row as ClusterNodeWithSyncError) > 0" type="warning" size="small" effect="plain">{{ t('common.app.views.cluster.sectionLagging', { count: laggingSectionCount(row as ClusterNodeWithSyncError) }) }}</el-tag>
-                <el-tag v-else-if="row.reported_version < row.current_version" type="warning" size="small" effect="plain">{{ t('common.app.views.cluster.pendingSync') }}</el-tag>
-                <el-tag v-else-if="row.reported_version === row.current_version" type="success" size="small" effect="plain">{{ t('common.app.views.cluster.synced') }}</el-tag>
+                <StatusTag v-if="laggingSectionCount(row as ClusterNodeWithSyncError) > 0" tone="warning">{{ t('common.app.views.cluster.sectionLagging', { count: laggingSectionCount(row as ClusterNodeWithSyncError) }) }}</StatusTag>
+                <StatusTag v-else-if="row.reported_version < row.current_version" tone="warning">{{ t('common.app.views.cluster.pendingSync') }}</StatusTag>
+                <StatusTag v-else-if="row.reported_version === row.current_version" tone="success">{{ t('common.app.views.cluster.synced') }}</StatusTag>
                 <!-- reported>current 罕见形态(主版本回退)——不误显已同步-->
-                <el-tag v-else type="info" size="small" effect="plain">{{ t('common.app.views.cluster.versionAbnormal') }}</el-tag>
+                <StatusTag v-else tone="info">{{ t('common.app.views.cluster.versionAbnormal') }}</StatusTag>
               </div>
             </template>
             <div class="section-sync-panel">
@@ -67,8 +67,8 @@
               <div v-for="section in row.section_sync" :key="section.section" class="section-sync-row">
                 <div class="section-sync-head">
                   <span class="section-sync-label">{{ section.label }}</span>
-                  <el-tag v-if="!section.synced" type="warning" size="small">{{ t('common.app.views.cluster.lagging') }}</el-tag>
-                  <el-tag v-else type="success" size="small">{{ t('common.app.views.cluster.synced') }}</el-tag>
+                  <StatusTag v-if="!section.synced" tone="warning">{{ t('common.app.views.cluster.lagging') }}</StatusTag>
+                  <StatusTag v-else tone="success">{{ t('common.app.views.cluster.synced') }}</StatusTag>
                 </div>
                 <!-- 全量哈希(2026-09-19 用户裁定):宽度有富裕,完整展示便于
                      与对端 DB/节点比对取证;滞后行追加主端哈希行。 -->
@@ -79,10 +79,10 @@
           </el-popover>
           <div v-else class="version-cell version-cell-wrap">
             <span class="version-nums">{{ row.reported_version }}<template v-if="row.reported_version < row.current_version"> → {{ row.current_version }}</template></span>
-            <el-tag v-if="row.reported_version < row.current_version" type="warning" size="small" effect="plain">{{ t('common.app.views.cluster.pendingSync') }}</el-tag>
-            <el-tag v-else-if="row.reported_version === row.current_version" type="success" size="small" effect="plain">{{ t('common.app.views.cluster.synced') }}</el-tag>
+            <StatusTag v-if="row.reported_version < row.current_version" tone="warning">{{ t('common.app.views.cluster.pendingSync') }}</StatusTag>
+            <StatusTag v-else-if="row.reported_version === row.current_version" tone="success">{{ t('common.app.views.cluster.synced') }}</StatusTag>
             <!-- reported>current 罕见形态(主版本回退)——不误显已同步-->
-            <el-tag v-else type="info" size="small" effect="plain">{{ t('common.app.views.cluster.versionAbnormal') }}</el-tag>
+            <StatusTag v-else tone="info">{{ t('common.app.views.cluster.versionAbnormal') }}</StatusTag>
             <span v-if="row.is_approved" class="section-sync-stale">{{ t('common.app.views.cluster.noSectionReport') }}</span>
           </div>
         </template>
@@ -90,9 +90,9 @@
       <el-table-column v-if="showHealthColumn" :label="t('common.app.views.cluster.colHealth')" width="90">
         <template #default="{ row }">
           <el-tooltip :show-after="200" v-if="row.health" :content="healthSummary(row.health)" placement="top">
-            <el-tag :type="row.health.caddy_ok ? 'success' : 'danger'" size="small">
+            <StatusTag :tone="successOrDangerTone(row.health.caddy_ok)">
               {{ row.health.caddy_ok ? t('common.app.views.cluster.healthy') : t('common.app.views.cluster.abnormal') }}
-            </el-tag>
+            </StatusTag>
           </el-tooltip>
           <FormNote v-else :text="t('common.app.views.cluster.notAvailable')" />
         </template>
@@ -136,6 +136,8 @@ import { List, Setting } from '@element-plus/icons-vue'
 import FieldHelpIcon from '@/components/common/FieldHelpIcon.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import type { ClusterHealth, ClusterNode, ClusterNodeStatus, ClusterNodeWithSyncError, ClusterStatus } from '@/types'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { clusterNodeTone, successOrDangerTone } from '@/utils/statusTone'
 
 // 面板文案走 i18n(批次 D cluster 域,common.app.views.cluster.*)。
 const { t } = useI18n()
@@ -178,12 +180,6 @@ const syncSwitchFreezeHint = t('common.app.views.cluster.syncFreezeHint')
 const handleSwitchChange = (field: string, value: string | number | boolean): void => {
   if (props.readOnly) return
   if (typeof value === 'boolean') emit('update-sync-field', field, value)
-}
-
-const statusType = (status: ClusterNodeStatus): 'success' | 'info' | 'warning' => {
-  if (status === 'online') return 'success'
-  if (status === 'pending') return 'warning'
-  return 'info'
 }
 
 const statusLabel = (status: ClusterNodeStatus): string => {
@@ -265,7 +261,7 @@ const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => 
 :deep(.el-table td.node-status-col .cell:has(.offline-duration)) { display: block; }
 
 :deep(.el-card__body), .el-card { height: 100%; }
-.card-tip { font-size: 12px; color: #9ca3af; white-space: nowrap; flex-shrink: 0; }
+.card-tip { font-size: 12px; color: var(--text-muted); white-space: nowrap; flex-shrink: 0; }
 /* i18n:zh 短文案的设计 nowrap 在 en 长文案下全部裁切——统一解除,恢复自然折行(对齐控件列) */
 .settings-form :deep(.el-form-item__label) { white-space: normal; word-break: keep-all; overflow-wrap: break-word; }
 .settings-form :deep(.el-form-item__content) { flex-wrap: wrap; }
@@ -277,14 +273,14 @@ const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => 
 /* stale 分支三元素可超 170px——该分支恢复 wrap,主分支
    (两元素版本号+标签)保持 nowrap 消除换行。 */
 .version-nums { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.offline-duration { font-size: 12px; color: #9ca3af; margin-top: 2px; }
-.section-sync-stale { font-size: 12px; color: #9ca3af; }
+.offline-duration { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.section-sync-stale { font-size: 12px; color: var(--text-muted); }
 .section-sync-panel { display: flex; flex-direction: column; gap: 6px; }
 .section-sync-row { display: flex; flex-direction: column; gap: 2px; font-size: 12px; padding: 4px 0; }
 .section-sync-row + .section-sync-row { border-top: 1px dashed var(--el-border-color-lighter); }
 .section-sync-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .section-sync-label { color: var(--text-primary); }
-.section-sync-hash { font-size: 11px; color: #9ca3af; word-break: break-all; line-height: 1.5; }
+.section-sync-hash { font-size: 11px; color: var(--text-muted); word-break: break-all; line-height: 1.5; }
 .section-sync-hash-master { color: var(--el-color-warning); }
 /* 操作列版式走全局 .row-actions（DESIGN_SPEC §27 / DS-TB-8）。 */
 

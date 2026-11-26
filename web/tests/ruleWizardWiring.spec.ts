@@ -99,7 +99,7 @@ test('向导关闭守卫：基线在 open 取、opened 定稿，脏了才确认�
 test('校验失败统一经 failStep：先切步骤再提示；nextStep 不再直弹 toast', () => {
   const failStep = member(page, 'const failStep = ')
   const switchAt = failStep.indexOf('currentStep.value = step')
-  assert.ok(switchAt >= 0 && failStep.indexOf('ElMessage.') > switchAt, '必须先切到出错步骤再提示')
+  assert.ok(switchAt >= 0 && failStep.indexOf('toast.') > switchAt, '必须先切到出错步骤再提示')
   const next = section(page, 'const nextStep = ', 'const prevStep = ')
   assert.doesNotMatch(next, /ElMessage\.(?:warning|error)\(/, '步进校验失败必须走 failStep')
   assert.equal(count(next, 'failStep('), 15, '步进门的 15 处失败出口全部经 failStep')
@@ -109,10 +109,10 @@ test('校验失败统一经 failStep：先切步骤再提示；nextStep 不再�
 test('提交门：按出错字段所在步骤归位，每个失败出口都复位 saving 再 return', () => {
   const submit = section(page, 'const submitWizard = async', 'const data: UpdateRuleRequest')
   // 仅存的直弹 warning 是「策略绑定加载中」这类瞬时态——不是某一步的字段错误
-  assert.deepEqual([...submit.matchAll(/ElMessage\.(warning|error)\(/g)].map((match) => match[0]), ['ElMessage.warning('])
+  assert.deepEqual([...submit.matchAll(/toast\.(warning|error)\(/g)].map((match) => match[0]), ['toast.warning('])
   assert.match(
     submit,
-    /ElMessage\.warning\(securityBindingsLoading\.value \? t\('common\.app\.rules\.msgs\.securityBindingsCopyWait'\) : t\('common\.app\.rules\.msgs\.securityBindingsCopyFailFirst'\)\)/,
+    /toast\.warning\(securityBindingsLoading\.value \? t\('common\.app\.rules\.msgs\.securityBindingsCopyWait'\) : t\('common\.app\.rules\.msgs\.securityBindingsCopyFailFirst'\)\)/,
   )
   assert.equal(count(submit, 'failStep(WIZARD_STEP.BASIC, '), 4, '名称/域名/端口/端口冲突 → 基本配置')
   assert.equal(count(submit, 'failStep(WIZARD_STEP.TLS, '), 2, 'DNS 配置/证书对 → TLS 配置')

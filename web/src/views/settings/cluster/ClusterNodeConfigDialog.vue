@@ -44,7 +44,7 @@
             </el-option-group>
           </el-select>
           <FormNote :text="coordSummary" />
-          <el-tag v-if="node?.site_inherited" type="info" size="small" effect="plain">{{ t('common.app.views.cluster.masterDefault') }}</el-tag>
+          <StatusTag v-if="node?.site_inherited" tone="info">{{ t('common.app.views.cluster.masterDefault') }}</StatusTag>
         </div>
         <FormNote :text="t('common.app.views.cluster.siteCoordsTip')" />
       </el-form-item>
@@ -67,6 +67,7 @@ import { validateClusterUrl } from '@/utils/clusterUrl'
 import { CHINA_SITE_CHOICES, COUNTRY_SITE_CHOICES, coordsForSiteLocation, initialNodeSiteForm, nearestSiteLocation, nodeSiteCoordsChanged } from '@/utils/siteLocation'
 import { useSiteChoiceLabel } from '@/composables/useSiteChoiceLabel'
 import type { ClusterNode } from '@/types'
+import StatusTag from '@/components/common/StatusTag.vue'
 
 // 弹框文案走 i18n(批次 D cluster 域,common.app.views.cluster.*)。
 const { t } = useI18n()

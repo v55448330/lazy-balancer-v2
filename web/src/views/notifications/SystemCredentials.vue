@@ -34,9 +34,9 @@
             class="creds-input"
             autocomplete="new-password"
           />
-          <el-tag :type="smtpPassConfigured ? 'success' : 'info'" size="small" effect="plain">
+          <StatusTag :tone="boolTone(smtpPassConfigured)">
             {{ smtpPassConfigured ? t('app.notification.creds.configured') : t('app.notification.creds.notConfigured') }}
-          </el-tag>
+          </StatusTag>
         </div>
       </el-form-item>
       <el-form-item :label="t('app.notification.creds.smtpTls')">
@@ -77,7 +77,7 @@ import FormNote from '@/components/common/FormNote.vue'
 // MCP 会话卡（API 接入页）。
 import { computed, ref, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+
 import { Message } from '@element-plus/icons-vue'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { useAuthStore } from '@/stores/auth'
@@ -87,6 +87,9 @@ import type {
   NotificationSettingsPayload,
   NotificationSettingsResponse,
 } from '@/types/notifications.ts'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { boolTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
 
@@ -149,13 +152,13 @@ const testSMTP = async (): Promise<void> => {
         mfaAwareSuccess(t('app.notification.creds.smtpTestOk'))
         smtpTestOk.value = true
       } else {
-        ElMessage.warning(t('app.notification.creds.smtpSaveGateHint'))
+        toast.warning(t('app.notification.creds.smtpSaveGateHint'))
       }
     } else {
-      ElMessage.error(res.message || t('app.notification.creds.smtpTestFailed'))
+      toast.error(res.message || t('app.notification.creds.smtpTestFailed'))
     }
   } catch (error: unknown) {
-    ElMessage.error(error instanceof Error ? error.message : t('app.notification.creds.smtpTestFailed'))
+    toast.error(error instanceof Error ? error.message : t('app.notification.creds.smtpTestFailed'))
   } finally {
     smtpTesting.value = false
   }
@@ -230,7 +233,7 @@ defineExpose({ fetchSettings })
 </script>
 
 <style scoped>
-.el-card { --el-card-border-color: #ebeef5; }
+.el-card { --el-card-border-color: var(--border); }
 .creds-form { max-width: 640px; }
 .creds-input { width: 100%; max-width: 420px; }
 .creds-port { width: 160px; }

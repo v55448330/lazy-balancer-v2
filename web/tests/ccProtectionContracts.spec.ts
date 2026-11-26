@@ -54,10 +54,10 @@ test('CC 4xx 比例输入：min=0（0=关闭）且 max=100（后端合法域上�
 test('CC 检测开启但人机验证关闭：保存警告接线（非阻断）+ 文案口径', () => {
   const save = section(policies, 'const handleSave = async', 'const payload = buildPolicyPayload(')
   assert.match(save, /ccDetectWithoutHumanWarning\(/, '保存流必须消费 CC-only 警告谓词')
-  assert.match(save, /ElMessage\.warning\(t\('app\.security\.policies\.human\.ccNeedsHuman'\)\)/, '警告走 ElMessage.warning（非阻断）')
+  assert.match(save, /toast\.warning\(t\('app\.security\.policies\.human\.ccNeedsHuman'\)\)/, '警告走 ElMessage.warning（非阻断）')
   // 非阻断：警告所在 if 块整体不得 return（继续保存流程）。按块收尾判定，
   // 固定字符窗会把块外下一条语句的 return 误判成阻断（或块变长后漏判）。
-  const warnAt = save.indexOf("ElMessage.warning(t('app.security.policies.human.ccNeedsHuman')")
+  const warnAt = save.indexOf("toast.warning(t('app.security.policies.human.ccNeedsHuman')")
   assert.ok(warnAt >= 0, 'CC-only 警告调用必须在场')
   const blockOpen = save.lastIndexOf('{', warnAt)
   const blockClose = matchBrace(save, blockOpen)

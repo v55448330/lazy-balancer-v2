@@ -119,7 +119,8 @@ export const summarizeLibrarySources = (
 
 interface LibraryHealthTag {
   readonly label: string
-  readonly type: LibraryTagType
+  /** 语义色调（StatusTag 的 tone；字段名与 el-tag 的 type 解耦）。 */
+  readonly tone: LibraryTagType
 }
 
 /**
@@ -133,20 +134,20 @@ export const libraryHealthTag = (
   name: string,
   state: { loadError: boolean; available?: boolean; status?: string; loaded?: boolean },
 ): LibraryHealthTag => {
-  if (state.loaded === false) return { label: t('common.app.views.ruleLib.health.loading', { name }), type: 'info' }
-  if (state.loadError) return { label: t('common.app.views.ruleLib.health.loadFailed', { name }), type: 'danger' }
-  if (state.available === false) return { label: t('common.app.views.ruleLib.health.notInstalled', { name }), type: 'danger' }
-  if (state.status === 'not-installed') return { label: t('common.app.views.ruleLib.health.notInstalled', { name }), type: 'warning' }
-  if (state.status === 'never') return { label: t('common.app.views.ruleLib.health.neverUpdated', { name }), type: 'warning' }
+  if (state.loaded === false) return { label: t('common.app.views.ruleLib.health.loading', { name }), tone: 'info' }
+  if (state.loadError) return { label: t('common.app.views.ruleLib.health.loadFailed', { name }), tone: 'danger' }
+  if (state.available === false) return { label: t('common.app.views.ruleLib.health.notInstalled', { name }), tone: 'danger' }
+  if (state.status === 'not-installed') return { label: t('common.app.views.ruleLib.health.notInstalled', { name }), tone: 'warning' }
+  if (state.status === 'never') return { label: t('common.app.views.ruleLib.health.neverUpdated', { name }), tone: 'warning' }
   // 持久 update_status 的失败/进行中/关闭态必须显性——该列可为
   // failed（更新失败落库），活动期还会 overlay checking/downloading/installing/
   // reloading/running。此前一律落「正常」，与同卡状态列（libraryStatusTagType）
   // 的「更新失败/更新中」自相矛盾。词表复用状态列单源。
   const status = state.status ?? ''
   if (status !== '' && status !== 'success' && status !== 'idle') {
-    return { label: `${name} · ${libraryStatusLabel(status)}`, type: libraryStatusTagType(status) }
+    return { label: `${name} · ${libraryStatusLabel(status)}`, tone: libraryStatusTagType(status) }
   }
-  return { label: t('common.app.views.ruleLib.health.normal', { name }), type: 'success' }
+  return { label: t('common.app.views.ruleLib.health.normal', { name }), tone: 'success' }
 }
 
 /** 多源库（威胁情报库/爬虫地址库）健康标签：更新中/部分失败为 warning；
@@ -157,15 +158,15 @@ export const librarySourceHealthTag = (
   loadError: boolean,
   loaded = true,
 ): LibraryHealthTag => {
-  if (!loaded) return { label: t('common.app.views.ruleLib.health.loading', { name }), type: 'info' }
-  if (loadError) return { label: t('common.app.views.ruleLib.health.loadFailed', { name }), type: 'danger' }
-  if (sources.length === 0) return { label: t('common.app.views.ruleLib.sourceHealth.notConfigured', { name }), type: 'warning' }
+  if (!loaded) return { label: t('common.app.views.ruleLib.health.loading', { name }), tone: 'info' }
+  if (loadError) return { label: t('common.app.views.ruleLib.health.loadFailed', { name }), tone: 'danger' }
+  if (sources.length === 0) return { label: t('common.app.views.ruleLib.sourceHealth.notConfigured', { name }), tone: 'warning' }
   const active = sources.filter((s) => s.update_enabled !== false)
-  if (active.length === 0) return { label: t('common.app.views.ruleLib.sourceHealth.disabled', { name }), type: 'info' }
-  if (active.some((s) => s.update_status === 'running')) return { label: t('common.app.views.ruleLib.sourceHealth.updating', { name }), type: 'warning' }
+  if (active.length === 0) return { label: t('common.app.views.ruleLib.sourceHealth.disabled', { name }), tone: 'info' }
+  if (active.some((s) => s.update_status === 'running')) return { label: t('common.app.views.ruleLib.sourceHealth.updating', { name }), tone: 'warning' }
   const failed = active.filter((s) => s.update_status === 'failed').length
-  if (failed > 0) return { label: t('common.app.views.ruleLib.sourceHealth.nFailed', { name, count: failed }), type: 'warning' }
-  return { label: t('common.app.views.ruleLib.health.normal', { name }), type: 'success' }
+  if (failed > 0) return { label: t('common.app.views.ruleLib.sourceHealth.nFailed', { name, count: failed }), tone: 'warning' }
+  return { label: t('common.app.views.ruleLib.health.normal', { name }), tone: 'success' }
 }
 
 /**

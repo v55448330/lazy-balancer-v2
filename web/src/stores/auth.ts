@@ -3,7 +3,7 @@ import { safeLocalStorageGet, safeLocalStorageSet, safeLocalStorageRemove } from
 import { ref, computed } from 'vue'
 import type { APIResponse, ClusterNodeMode, CurrentUser, GlobalConfigData } from '@/types'
 import { isTokenExpired, request, ApiRequestError } from '@/utils/api'
-import { ElMessage } from 'element-plus'
+
 import { isPageId, type PageId } from '@/utils/pageIds'
 import { readHashQuery } from '@/utils/hashQuery'
 import { DEFAULT_CERT_RENEWAL_DAYS } from '@/utils/configValues'
@@ -11,6 +11,7 @@ import { advanceSessionGeneration, currentSessionGeneration, isSameTokenIdentity
 
 // 展示串经 tSafe 词条安全 t():签名/判定不动,仅文案进 common.app.views.auth 词条
 import { tSafe as t } from '../i18n/tSafe.ts'
+import { toast } from '@/utils/feedback'
 // node_mode 契约三态白名单：登录/票据/step-up 响应与集群状态的该字段都是
 // 外部输入——信封改包/截断/异常值不得直写 store，未知形态归一 'unknown'，
 // 由 readOnlyReason 的 fail-closed 只读态兜底。归一单源，两处写入共用。
@@ -438,7 +439,7 @@ interface LoginResult {
   }
 
   function showToast(type: 'success' | 'error' | 'info' | 'warning', message: string) {
-    ElMessage({
+    toast.show({
       message,
       type,
       duration: 3000,

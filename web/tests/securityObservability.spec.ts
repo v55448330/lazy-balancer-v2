@@ -166,7 +166,7 @@ test('事件页深链消费｜挂载时按意图打开自动封禁配置弹框�
   assert.match(mounted, /if \(link\.openAutobanConfig\) void autobanReady\.then\(openAutobanConfigFromLink\)/, '必须等状态与配置就绪后再开弹框')
   const land = section(events, 'const openAutobanConfigFromLink = ', '\nconst ')
   assert.match(land, /if \(autobanWritable\.value\) openAutobanConfig\(\)/)
-  assert.match(land, /else ElMessage\.warning\(autobanConfigTooltip\.value\)/, '开不了弹框时必须说明原因（只读/从节点/加载失败），不得静默')
+  assert.match(land, /else toast\.warning\(autobanConfigTooltip\.value\)/, '开不了弹框时必须说明原因（只读/从节点/加载失败），不得静默')
 })
 
 test('安全总览｜只在进入页面时取数：无页头刷新按钮、无定时刷新；失败态保留「立即重试」', () => {

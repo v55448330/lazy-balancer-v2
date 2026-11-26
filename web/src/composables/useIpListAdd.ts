@@ -1,9 +1,10 @@
 import { ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { request } from '@/utils/api'
 import { tSafe as t } from '../i18n/tSafe.ts'
 import { showSaveResult } from '@/utils/saveResult'
 import type { APIResponse } from '@/types'
+import { toast } from '@/utils/feedback'
 
 /** 地址列表选项行（GET /security/ip-lists）——事件弹框 / IP 悬浮弹层等下拉共用形态 */
 export interface IpListOption {
@@ -64,7 +65,7 @@ export const useIpListAdd = () => {
         // 2026-09-07 裁定 L1：经 showSaveResult 呈现——退化 200+后缀（Caddy 应用
         // 失败但 DB 已提交）时弹持续警告而非成功 toast，安全处置操作不可静默。
         showSaveResult(res, options.successText ?? t('common.app.views.ipAdd.successDefault', { verb, list: list.name }))
-      } else ElMessage.info(t('common.app.views.ipAdd.alreadyInList', { list: list.name }))
+      } else toast.info(t('common.app.views.ipAdd.alreadyInList', { list: list.name }))
       return true
     } catch {
       // 失败提示由全局拦截器弹出，这里只需终止流程

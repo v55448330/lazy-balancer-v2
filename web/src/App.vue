@@ -39,7 +39,7 @@ import { settingsTabOfPage } from '@/utils/settingsPages'
 import { ApiRequestError, isTokenExpired } from '@/utils/api'
 import { OIDC_APP_NONCE_KEY, OIDC_REJECTION_TEXT, oidcErrorMessage, splitOidcReturnTo, verifyOidcCallbackToken } from '@/utils/oidcCallback'
 import { readHashQuery, stripHashParams } from '@/utils/hashQuery'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import enLocale from 'element-plus/es/locale/lang/en'
 import { useI18n } from 'vue-i18n'
@@ -50,6 +50,7 @@ const elLocale = computed(() => (i18n.global.locale.value === 'en' ? enLocale : 
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Login from '@/views/Login.vue'
 import AsyncPageError from '@/views/AsyncPageError.vue'
+import { toast } from '@/utils/feedback'
 
 const createAsyncPage = (loader: AsyncComponentLoader) => defineAsyncComponent({
   loader,
@@ -109,7 +110,7 @@ onMounted(async () => {
   // fragment 内容不可信，任意链接都能在面板里投放提示文案（见 oidcErrorMessage）。
   const oidcErrorParam = fragment.get('oidc_error') ?? ''
   const oidcError = oidcErrorParam || (oidcCallback ? (fragment.get('error') ?? '') : '')
-  if (oidcError) ElMessage.error(t('common.app.views.appShell.oidcLoginFailed', { detail: oidcErrorMessage(oidcError) }))
+  if (oidcError) toast.error(t('common.app.views.appShell.oidcLoginFailed', { detail: oidcErrorMessage(oidcError) }))
   if (hasLoginTicket || oidcCallback || oidcErrorParam) {
     stripHashParams(['login_ticket', 'token', 'return_to', 'expires_at', 'error', 'oidc_error'])
   }
@@ -131,7 +132,7 @@ onMounted(async () => {
       // 本轮令牌是否真正落到会话（拒绝/取消都保持 false）——return_to 导航的门。
       let tokenApplied = false
       if (!verdict.ok) {
-        ElMessage.error(t('common.app.views.appShell.oidcLoginFailed', { detail: OIDC_REJECTION_TEXT[verdict.reason] }))
+        toast.error(t('common.app.views.appShell.oidcLoginFailed', { detail: OIDC_REJECTION_TEXT[verdict.reason] }))
         // 拒绝分支与成功分支共用下方无条件 init()，不得再发起一轮 /users/me+/config
       } else if (authStore.token && !isTokenExpired(authStore.token)) {
         // 已登录会话被 URL 令牌替换=一次身份切换：必须显式确认（换人/账号被
@@ -145,7 +146,7 @@ onMounted(async () => {
         if (confirmed) {
           authStore.applyOIDCToken(oidcToken)
           tokenApplied = true
-        } else ElMessage.info(t('common.app.views.appShell.keptCurrentLogin'))
+        } else toast.info(t('common.app.views.appShell.keptCurrentLogin'))
       } else {
         // OIDC 登录:令牌直接建会话,return_to 为已知页面键时回跳，否则保留
         // 当前页（不覆盖 localStorage 复原页）
@@ -170,7 +171,7 @@ onMounted(async () => {
         if (!result.skipped) authStore.setCurrentPage('dashboard')
       } catch (error: unknown) {
         if (hadValidSession) await authStore.init()
-        ElMessage.error(error instanceof ApiRequestError && (error.status === 400 || error.status === 401) ? t('common.app.views.appShell.ticketInvalid') : t('common.app.views.appShell.loginServiceError'))
+        toast.error(error instanceof ApiRequestError && (error.status === 400 || error.status === 401) ? t('common.app.views.appShell.ticketInvalid') : t('common.app.views.appShell.loginServiceError'))
       }
     } else {
       await authStore.init()

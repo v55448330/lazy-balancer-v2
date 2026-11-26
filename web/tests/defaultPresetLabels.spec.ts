@@ -188,8 +188,8 @@ test('规则页绑定链阶段组名：按 name_key 渲染（tooltip 同源）',
 test('绑定编辑器：策略下拉/混合标签/绑定链徽标/空名单确认都按键渲染', () => {
   assert.match(BINDING_EDITOR, /:label="defaultPresetRowLabel\(policy, 'name', t\)"/)
   assert.match(BINDING_EDITOR, /<span>\{\{ defaultPresetRowLabel\(policy, 'name', t\) \}\}<\/span>/)
-  assert.match(BINDING_EDITOR, /\{\{ defaultPresetRowLabel\(policy, 'name', t\) \}\}(?=<\/el-tag>)/)
-  assert.match(BINDING_EDITOR, />\{\{ defaultPresetRowLabel\(binding, 'name', t\) \}\}<\/el-tag>/)
+  assert.match(BINDING_EDITOR, /\{\{ defaultPresetRowLabel\(policy, 'name', t\) \}\}(?=<\/StatusTag>)/)
+  assert.match(BINDING_EDITOR, /\{\{ defaultPresetRowLabel\(binding, 'name', t\) \}\}<\/StatusTag>/)
   assert.match(BINDING_EDITOR, /emptyAllowSelected\.value\.map\(\(policy\) => defaultPresetRowLabel\(policy, 'name', t\)\)/)
 })
 

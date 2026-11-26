@@ -24,18 +24,18 @@ test('事件列表：规则列不再放 TCP 徽标', () => {
 test('事件列表：方法列两协议统一 el-tag 徽标（上一版样式，翻页飘移由 disable-transitions 根治）', () => {
   const methodColumn = section(events, `:label="t('app.security.events.colMethod')"`, 'label="URI"')
   assert.match(methodColumn, /row\.event_type === 'tcp'/)
-  assert.match(methodColumn, /class="proto-tcp-tag">TCP<\/el-tag>/)
+  assert.match(methodColumn, /class="proto-tcp-tag[^>]*>TCP<\/StatusTag>/)
   assert.match(methodColumn, /disable-transitions/, '翻页飘移（挂载动画）由 disable-transitions 根治')
-  assert.doesNotMatch(methodColumn, />TCP<\/el-tag>—/, '无「—」占位符')
+  assert.doesNotMatch(methodColumn, />TCP<\/StatusTag>—/, '无「—」占位符')
   // 定宽语义死类已删除：全仓无 .event-method-tag 样式定义，不得回流
   assert.doesNotMatch(events, /event-method-tag/)
 })
 
 test('触发详情弹框：命中概览显示协议徽标（TCP 青 / HTTP 蓝）', () => {
   assert.match(trigger, /row\?\.event_type === 'tcp'/)
-  assert.match(trigger, /class="proto-tcp-tag">TCP<\/el-tag>/)
+  assert.match(trigger, /class="proto-tcp-tag[^>]*>TCP<\/StatusTag>/)
   assert.match(trigger, /v-else-if="row\?\.event_type"/, '防御式：event_type 缺失时不显示徽标')
-  assert.match(trigger, /type="primary" effect="plain">HTTP<\/el-tag>/)
+  assert.match(trigger, /[^>]*tone="primary"[^>]*>HTTP<\/StatusTag>/)
   // 死类负钉：trg-proto-tag 全仓零定义（间距类死消费），不得回流
   assert.doesNotMatch(trigger, /trg-proto-tag/, 'trg-proto-tag 零定义死类必须删除')
 })
@@ -43,6 +43,6 @@ test('触发详情弹框：命中概览显示协议徽标（TCP 青 / HTTP 蓝�
 test('请求详情弹框：触发规则行显示协议徽标（防御式）', () => {
   const item = section(events, `:label="t('app.security.events.ctxTriggeredRule')"`, '</el-descriptions-item>')
   assert.match(item, /ctxEvent\.event_type === 'tcp'/)
-  assert.match(item, /proto-tcp-tag event-proto-tag">TCP<\/el-tag>/)
+  assert.match(item, /proto-tcp-tag event-proto-tag[^>]*>TCP<\/StatusTag>/)
   assert.match(item, /v-else-if="ctxEvent\.event_type"/, 'event_type 缺失时不显示徽标')
 })

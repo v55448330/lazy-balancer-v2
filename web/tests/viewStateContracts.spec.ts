@@ -229,7 +229,7 @@ test('视图口径与样式契约：端口门、CA 门、摘要披露、分页�
   assert.match(rules, /t\('common\.app\.rules\.msgs\.port80TlsRedirect'\)/, '80+TLS 跳转必须前端镜像后端门')
   const certs = code('src/views/settings/FreeCertificates.vue')
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
-  assert.match(certs, /ElMessage\.warning\(t\('app\.settings\.freeCerts\.messages\.defaultCaDisabled'\)\)/, '默认 CA 被禁用必须前置提示')
+  assert.match(certs, /toast\.warning\(t\('app\.settings\.freeCerts\.messages\.defaultCaDisabled'\)\)/, '默认 CA 被禁用必须前置提示')
   assert.ok(code('src/locales/zh/settings.ts').includes('默认 CA 提供商已被禁用'), '默认 CA 禁用提示原文必须在 zh 母本词条中')
   assert.match(certs, /caForm\.min_interval_ms" :min="1"/, '最小间隔下限与写侧门（1..60000）同源')
   const dash = code('src/views/Dashboard.vue')

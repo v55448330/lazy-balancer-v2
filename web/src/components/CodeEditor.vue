@@ -63,7 +63,7 @@ const onScroll = (e: Event) => {
 .code-editor {
   position: relative;
   width: 100%;
-  background: #1e293b;
+  background: var(--surface-code-soft);
   overflow: hidden;
 }
 .code-editor-highlight,
@@ -83,7 +83,7 @@ const onScroll = (e: Event) => {
 }
 .code-editor-highlight {
   pointer-events: none;
-  background: #1e293b;
+  background: var(--surface-code-soft);
   /* 全局 border-box 只覆盖 input/textarea（main.css），pre 默认 content-box：
      height:100%+padding 会让高亮层视口比 textarea 高 32px、最大 scrollTop 小
      32px——textarea 滚到底时 scrollTop 同步被钳位，高亮层少滚 32px，文字相对
@@ -119,9 +119,9 @@ const onScroll = (e: Event) => {
   outline: none;
   background: transparent;
   color: transparent;
-  caret-color: #e4e4e7;
+  caret-color: var(--border);
 }
 .code-editor-input::placeholder {
-  color: #64748b;
+  color: var(--text-secondary);
 }
 </style>

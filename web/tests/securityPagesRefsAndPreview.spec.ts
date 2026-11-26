@@ -193,7 +193,7 @@ test('引用策略｜词条：列头 / 披露引导行 zh/en 双侧在位且可�
 // ── 拦截页预览内容组装（utils/blockPagePreview） ──
 
 const EMPTY = '(空内容)'
-const emptyHtml = `<p style="color: #999; padding: 20px; text-align: center">${EMPTY}</p>`
+const emptyHtml = `<p style="color: #9ca3af; padding: 20px; text-align: center">${EMPTY}</p>`
 
 test('拦截页预览｜HTML 原样进沙箱（已保存页与未保存草稿同一组装）', () => {
   assert.equal(blockPagePreviewHtml('<h1>Denied</h1>', 'text/html; charset=utf-8', EMPTY), '<h1>Denied</h1>')
@@ -212,7 +212,7 @@ test('拦截页预览｜空内容回落占位，占位文案转义', () => {
   assert.equal(blockPagePreviewHtml('   \n', 'text/html', EMPTY), emptyHtml, '纯空白草稿同样回落占位')
   assert.equal(
     blockPagePreviewHtml('', 'text/html', '<x>&'),
-    '<p style="color: #999; padding: 20px; text-align: center">&lt;x&gt;&amp;</p>',
+    '<p style="color: #9ca3af; padding: 20px; text-align: center">&lt;x&gt;&amp;</p>',
   )
 })
 

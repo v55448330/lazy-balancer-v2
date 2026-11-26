@@ -42,19 +42,19 @@
     <!-- 图表行：状态分布 + 24h 执行 -->
     <el-row :gutter="20">
       <el-col :xs="24" :md="8">
-        <SectionCard :title="t('app.settings.taskMonitor.chart.distTitle')">
+        <SectionCard class="chart-card" :title="t('app.settings.taskMonitor.chart.distTitle')">
           <template #icon><el-icon><PieChartIcon /></el-icon></template>
           <template #actions>
             <!-- 口径显性化：本图是「列表全部任务行」的分布，与只数引擎族的 KPI
                      不同源（cert-job 动态行最多 100 条会主导占比）。 -->
                 <FormNote :text="t('app.settings.taskMonitor.chart.distHint')" />
           </template>
-          <v-chart v-if="loaded" :option="statusPieOption" autoresize class="tm-chart" />
-          <div v-else class="tm-chart tm-skeleton"></div>
+          <div v-if="loaded" class="chart-body chart-body--sm"><v-chart :option="statusPieOption" autoresize /></div>
+          <el-skeleton v-else :rows="4" animated class="chart-skeleton" />
         </SectionCard>
       </el-col>
       <el-col :xs="24" :md="16">
-        <SectionCard :title="t('app.settings.taskMonitor.chart.runs24hTitle')">
+        <SectionCard class="chart-card" :title="t('app.settings.taskMonitor.chart.runs24hTitle')">
           <template #icon><el-icon><DataLine /></el-icon></template>
           <template #actions>
             <IconButton :icon="Refresh" :label="t('app.settings.taskMonitor.chart.refreshBtn')" :loading="refreshing" @click="refreshNow" />
@@ -63,9 +63,11 @@
                的 series/legend 合并不稳——实证轴渲染而序列/图例缺失；挂载即完整
                option 与独立 echarts 实证一致） -->
           <div v-if="seriesStale && series24h.length" class="chart-stale-hint">{{ t('app.settings.taskMonitor.chart.staleHint') }}</div>
-          <v-chart v-if="loaded && series24h.length" :option="statsBarOption" :update-options="{ notMerge: true }" autoresize class="tm-chart" />
-          <EmptyState v-else-if="loaded && !series24h.length" :description="t('app.settings.taskMonitor.chart.emptyRange')" :image-size="60" />
-          <div v-else class="tm-chart tm-skeleton"></div>
+          <div v-if="loaded && series24h.length" class="chart-body chart-body--sm"><v-chart :option="statsBarOption" :update-options="{ notMerge: true }" autoresize /></div>
+          <div v-else-if="loaded && !series24h.length" class="chart-body chart-body--sm">
+            <EmptyState :description="t('app.settings.taskMonitor.chart.emptyRange')" />
+          </div>
+          <el-skeleton v-else :rows="4" animated class="chart-skeleton" />
         </SectionCard>
       </el-col>
     </el-row>
@@ -97,9 +99,9 @@
           <span v-else class="tm-cq-idle">{{ t('app.settings.taskMonitor.certQueue.idleHint') }}</span>
         </div>
         <!-- 标签判据与聚合计数同口径——排队/等 CA 亦为「非空闲」。-->
-        <el-tag :type="certQueueError ? 'danger' : certQueueIsBusy(certQueue) ? 'primary' : 'success'" size="small" effect="plain">
+        <StatusTag :tone="certQueueTone(certQueueError, certQueueIsBusy(certQueue))">
           {{ certQueueError ? t('app.settings.taskMonitor.certQueue.loadFailShort') : certQueueIsBusy(certQueue) ? t('app.settings.taskMonitor.certQueue.busy') : t('app.settings.taskMonitor.certQueue.idle') }}
-        </el-tag>
+        </StatusTag>
       </div>
     </el-card>
 
@@ -141,12 +143,12 @@
         </el-table-column>
         <el-table-column :label="t('app.settings.taskMonitor.col.category')" width="92">
           <template #default="{ row }">
-            <el-tag size="small" effect="plain" :type="categoryTagType(row.category)">{{ categoryLabel(row.category) }}</el-tag>
+            <StatusTag :tone="taskCategoryTone(row.category)">{{ categoryLabel(row.category) }}</StatusTag>
           </template>
         </el-table-column>
         <el-table-column :label="t('app.settings.taskMonitor.col.kind')" width="92">
           <template #default="{ row }">
-            <el-tag size="small" :type="kindTag(row.kind)" effect="plain" :class="kindTagClass(row.kind)">{{ kindLabel(row.kind) }}</el-tag>
+            <StatusTag :tone="taskKindTone(row.kind)">{{ kindLabel(row.kind) }}</StatusTag>
           </template>
         </el-table-column>
         <el-table-column :label="t('app.settings.taskMonitor.col.status')" width="96">
@@ -169,7 +171,7 @@
             <!-- 角色不适用（从节点上的 master-only 族）：调度开关在本节点
                  不可用——显性标注原因，避免把「永不投递」误读为开关故障 -->
             <el-tooltip v-if="roleScopeOf(row as TaskInfo) !== 'any'" :content="roleScopeTip(row as TaskInfo)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
-              <el-tag size="small" type="info" effect="plain">{{ roleScopeTag(row as TaskInfo) }}</el-tag>
+              <StatusTag tone="info">{{ roleScopeTag(row as TaskInfo) }}</StatusTag>
             </el-tooltip>
             <el-tooltip v-else-if="row.id === 'cert-waiting-ca'" :content="scheduleStoppedTip(row as TaskInfo) || t('app.settings.taskMonitor.schedule.certWakeHint')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <el-switch :model-value="!!row.loop_on" :disabled="!canOperate" @change="(v: string | number | boolean) => onToggle(row as TaskInfo, !!v)" />
@@ -180,7 +182,7 @@
                    读成用户自己的操作。业务驱动任务的开关在本页只读（恢复入口在业务
                    页），故只渲染标签；其余任务标签之下保留开关（打开即恢复）。 -->
               <span class="tm-schedule-cell">
-                <el-tag v-if="row.schedule_stopped_reason" size="small" type="danger" effect="plain">{{ t('app.settings.taskMonitor.schedule.stoppedTag') }}</el-tag>
+                <StatusTag v-if="row.schedule_stopped_reason" tone="danger">{{ t('app.settings.taskMonitor.schedule.stoppedTag') }}</StatusTag>
                 <el-switch v-if="!isBusinessDrivenTask(row as TaskInfo)" :model-value="!!row.loop_on" :disabled="!canOperate" @change="(v: string | number | boolean) => onToggle(row as TaskInfo, !!v)" />
               </span>
             </el-tooltip>
@@ -282,13 +284,13 @@
           <el-descriptions-item :label="t('app.settings.taskMonitor.detail.roleApplicability')">
             <!-- 三态（applies / 仅主节点 / 仅从节点 / 角色未判定）：方向由本节点
                  角色补全，主节点上的 slave-only 任务不得标成「仅主节点运行」。 -->
-            <el-tag size="small" :type="roleScopeOf(detailTask) === 'any' ? 'success' : 'info'" effect="plain">{{ roleScopeLabel(detailTask) }}</el-tag>
+            <StatusTag :tone="roleScopeTone(roleScopeOf(detailTask))">{{ roleScopeLabel(detailTask) }}</StatusTag>
           </el-descriptions-item>
           <el-descriptions-item :label="t('app.settings.taskMonitor.detail.scheduleSwitch')">
             <el-tooltip :content="t('app.settings.taskMonitor.detail.scheduleSwitchTip')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
-              <el-tag v-if="roleScopeOf(detailTask) !== 'any'" size="small" type="info" effect="plain">{{ roleScopeEffect(detailTask) }}</el-tag>
-              <el-tag v-else-if="detailTask.kind !== 'oneshot'" size="small" :type="detailTask.loop_on ? 'success' : 'warning'" effect="plain">{{ detailTask.loop_on ? t('app.settings.taskMonitor.schedule.on') : t('app.settings.taskMonitor.schedule.off') }}</el-tag>
-              <el-tag v-else size="small" type="info" effect="plain">{{ t('app.settings.taskMonitor.schedule.notSchedulable') }}</el-tag>
+              <StatusTag v-if="roleScopeOf(detailTask) !== 'any'" tone="info">{{ roleScopeEffect(detailTask) }}</StatusTag>
+              <StatusTag v-else-if="detailTask.kind !== 'oneshot'" :tone="loopTone(detailTask.loop_on)">{{ detailTask.loop_on ? t('app.settings.taskMonitor.schedule.on') : t('app.settings.taskMonitor.schedule.off') }}</StatusTag>
+              <StatusTag v-else tone="info">{{ t('app.settings.taskMonitor.schedule.notSchedulable') }}</StatusTag>
             </el-tooltip>
           </el-descriptions-item>
           <el-descriptions-item v-if="detailTask.schedule_stopped_reason" :label="t('app.settings.taskMonitor.detail.stopReason')">
@@ -304,7 +306,7 @@
           <el-descriptions-item v-if="detailTask.last_run" :label="t('app.settings.taskMonitor.detail.startTime')">{{ fmtTime(detailTask.last_run.started_at) || '—' }}</el-descriptions-item>
           <el-descriptions-item v-if="detailTask.last_run" :label="t('app.settings.taskMonitor.detail.finishedAt')">{{ detailTask.status === 'running' ? t('app.settings.taskMonitor.status.inProgress') : fmtTime(detailTask.last_run.finished_at) || '—' }}</el-descriptions-item>
           <el-descriptions-item v-if="detailTask.last_run" :label="t('app.settings.taskMonitor.col.duration')">{{ fmtDuration(detailTask.last_run.duration_ms) }}</el-descriptions-item>
-          <el-descriptions-item v-if="detailTask.last_run" :label="t('app.settings.taskMonitor.detail.triggerResult')"><span class="tm-inline-flex">{{ triggerLabel(detailTask.last_run.trigger) }} · {{ detailTask.last_run.operator || t('app.settings.taskMonitor.detail.systemOperator') }} · <el-tag size="small" :type="resultTagType(detailTask.last_run.result)">{{ statusResultLabel(detailTask.last_run.result) }}</el-tag></span></el-descriptions-item>
+          <el-descriptions-item v-if="detailTask.last_run" :label="t('app.settings.taskMonitor.detail.triggerResult')"><span class="tm-inline-flex">{{ triggerLabel(detailTask.last_run.trigger) }} · {{ detailTask.last_run.operator || t('app.settings.taskMonitor.detail.systemOperator') }} · <StatusTag :tone="taskResultTone(detailTask.last_run.result)">{{ statusResultLabel(detailTask.last_run.result) }}</StatusTag></span></el-descriptions-item>
         </el-descriptions>
         </section>
         <div v-if="detailTask.last_run?.message" class="dialog-panel tm-detail-msg">{{ storedMessageText(detailTask.last_run) }}</div>
@@ -329,7 +331,7 @@
               </el-table-column>
               <el-table-column prop="status" :label="t('app.settings.taskMonitor.col.result')" width="88">
                 <template #default="{ row }">
-                  <el-tag size="small" :type="resultTagType(row.status)">{{ statusResultLabel(row.status) }}</el-tag>
+                  <StatusTag :tone="taskResultTone(row.status)">{{ statusResultLabel(row.status) }}</StatusTag>
                 </template>
               </el-table-column>
               <el-table-column prop="message" :label="t('app.settings.taskMonitor.col.message')" min-width="120" show-overflow-tooltip />
@@ -364,7 +366,7 @@
                由 useLogTailPolling 的贴底判定保证。 -->
           <span class="tm-log-auto-refresh" :title="t('app.settings.taskMonitor.log.autoRefreshStopTip')">
             <span>{{ t('app.settings.taskMonitor.log.autoRefresh') }}</span>
-            <el-switch v-model="logAutoRefresh" size="small" />
+            <el-switch v-model="logAutoRefresh" />
           </span>
           <span v-if="logAutoRefresh" class="tm-log-refresh-hint">{{ t('app.settings.taskMonitor.log.autoRefresh5s') }}</span>
           <el-button size="default" style="margin-left: auto" @click="logsVisible = false">{{ t('app.settings.taskMonitor.actions.close') }}</el-button>
@@ -385,7 +387,7 @@ import '@/utils/echarts' // 统一注册（含 LineChart——直刷本页不再
 import type { EChartsOption } from 'echarts'
 import VChart from 'vue-echarts'
 import axios from 'axios'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { Refresh, PieChart as PieChartIcon, DataLine, List, Monitor, Lock, Box, Timer } from '@element-plus/icons-vue'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { useAuthStore } from '@/stores/auth'
@@ -399,6 +401,7 @@ import { useClampedPagination } from '@/composables/useClampedPagination'
 import { createLatestReadSession } from '@/utils/viewAsyncState'
 import { hasOwn } from '@/utils/hasOwn'
 import { statusColor } from '@/utils/chartTheme'
+import { axisChartBase, chartPalette, lineSeries, pieChartBase } from '@/utils/chartBase'
 import { businessTaskRecoveryTargetKey } from '@/utils/businessTaskRecovery'
 import { CERT_QUEUE_VISIBLE_JOBS, certQueueHasLive, certQueueIsBusy, certQueueMoreCount } from '@/utils/certQueue'
 import DialogHeader from '@/components/DialogHeader.vue'
@@ -406,6 +409,9 @@ import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import LogStorageBar from '@/components/LogStorageBar.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import type { APIResponse } from '@/types'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { certQueueTone, loopTone, roleScopeTone, taskCategoryTone, taskKindTone, taskResultTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
 
@@ -795,20 +801,11 @@ watch([kindFilter, categoryFilter], () => { page.value = 1 })
 const statusPieOption = computed<EChartsOption>((): EChartsOption => {
   const counts = new Map<string, number>()
   for (const t of tasks.value) counts.set(t.status, (counts.get(t.status) || 0) + 1)
-  return {
-    tooltip: { trigger: 'item' },
-    legend: { bottom: 0, type: 'scroll' },
-    series: [{
-      type: 'pie',
-      radius: ['50%', '72%'],
-      center: ['50%', '44%'],
-      itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
-      label: { show: false },
-      data: [...counts.entries()].map(([k, v]) => ({
-        name: statusLabel(k), value: v, itemStyle: { color: hasOwn(statusColor, k) ? statusColor[k] : '#4f8cff' },
-      })),
-    }],
-  }
+  return pieChartBase([...counts.entries()].map(([k, v]) => ({
+    name: statusLabel(k),
+    value: v,
+    itemStyle: { color: hasOwn(statusColor, k) ? (statusColor[k] as string) : chartPalette[0] },
+  })))
 })
 // 近 24 小时执行（成功/失败）——24h 分小时桶堆叠面积时间序列（2026-10-11
 // 用户裁定方案 A）：任务名柱状图被手动证书任务高频执行压扁其他任务；时间
@@ -816,17 +813,14 @@ const statusPieOption = computed<EChartsOption>((): EChartsOption => {
 // GET /system/tasks/stats-24h-series（配置时区墙面小时，24 桶升序零填）。
 const statsBarOption = computed<EChartsOption>((): EChartsOption => {
   const buckets = series24h.value
+  const successName = t('app.settings.taskMonitor.result.success')
+  const failedName = t('app.settings.taskMonitor.result.failed')
   return {
+    ...axisChartBase([successName, failedName], buckets.map(b => b.hour.slice(11, 16)), [
+      lineSeries(successName, chartPalette[1], buckets.map(b => b.success), { stack: 'runs', symbol: 'none', areaStyle: { opacity: 0.35 }, itemStyle: { color: chartPalette[1] } }),
+      lineSeries(failedName, chartPalette[4], buckets.map(b => b.failed), { stack: 'runs', symbol: 'none', areaStyle: { opacity: 0.35 }, itemStyle: { color: chartPalette[4] } }),
+    ], { legendTop: true, xAxisExtra: { boundaryGap: false, axisLabel: { interval: 3 } }, yExtra: { minInterval: 1 } }),
     animation: false,
-    tooltip: { trigger: 'axis' },
-    legend: { top: 0, itemGap: 24 },
-    grid: { left: 8, right: 12, top: 36, bottom: 8, containLabel: true },
-    xAxis: { type: 'category', boundaryGap: false, data: buckets.map(b => b.hour.slice(11, 16)), axisLabel: { interval: 3 } },
-    yAxis: { type: 'value', minInterval: 1 },
-    series: [
-      { name: t('app.settings.taskMonitor.result.success'), type: 'line', stack: 'runs', smooth: true, symbol: 'none', areaStyle: { opacity: 0.35 }, data: buckets.map(b => b.success), itemStyle: { color: '#34d399' }, lineStyle: { color: '#34d399' } },
-      { name: t('app.settings.taskMonitor.result.failed'), type: 'line', stack: 'runs', smooth: true, symbol: 'none', areaStyle: { opacity: 0.35 }, data: buckets.map(b => b.failed), itemStyle: { color: '#f87171' }, lineStyle: { color: '#f87171' } },
-    ],
   }
 })
 
@@ -907,7 +901,7 @@ const onTrigger = (row: TaskInfo): Promise<void> => runTaskAction(row, {
 
 const onToggle = async (row: TaskInfo, enabled: boolean): Promise<void> => {
   if (isBusinessDrivenTask(row)) {
-    ElMessage.warning(t('app.settings.taskMonitor.messages.businessDrivenWarn'))
+    toast.warning(t('app.settings.taskMonitor.messages.businessDrivenWarn'))
     return
   }
   // 停止定时/循环/常驻调度一律二次确认（DESIGN_SPEC §14）：停止后任务不再自动
@@ -1072,9 +1066,6 @@ const statusLabel = (s: string) => hasOwn(statusLabels, s) ? statusLabels[s] : s
 // v2.0 四类型：定时(蓝)/常驻(绿)/循环(青)/触发(橙)
 const kindLabels: Record<string, string> = { scheduled: t('app.settings.taskMonitor.kind.scheduled'), daemon: t('app.settings.taskMonitor.kind.daemon'), periodic: t('app.settings.taskMonitor.kind.periodic'), oneshot: t('app.settings.taskMonitor.kind.oneshot') }
 const kindLabel = (k: string) => hasOwn(kindLabels, k) ? kindLabels[k] : k
-const kindTag = (k: string): 'primary' | 'success' | 'info' | 'warning' =>
-  k === 'scheduled' ? 'primary' : k === 'daemon' ? 'success' : k === 'periodic' ? 'info' : 'warning'
-const kindTagClass = (k: string) => (k === 'periodic' ? 'tm-tag-periodic' : '')
 const isBusinessDrivenTask = (row: TaskInfo) => !!row.business_driven
 // 引擎自行停调的恢复入口与用户主动停止不同：业务驱动任务的调度开关在本页
 // 只读（后端 400），须到对应业务页重新保存那个开关（setter 会重新对齐调度）；
@@ -1103,8 +1094,6 @@ const categoryLabel = (c: string): string => {
 }
 
 const categoryOrder: Record<string, number> = { '安全防护': 0, '证书': 1, '备份': 2, '集群': 3, '系统': 4, '通知': 5 }
-const categoryTagType = (c: string): 'primary' | 'success' | 'warning' | 'info' =>
-  c === '安全防护' ? 'primary' : c === '证书' ? 'success' : c === '备份' ? 'warning' : 'info'
 // caddy-restart（Caddy 崩溃自愈 watcher 通道）此前裸显
 // 英文 token——补中文标签，未列触发值仍回退原文。
 const triggerLabels: Record<string, string> = { manual: t('app.settings.taskMonitor.trigger.manual'), auto: t('app.settings.taskMonitor.trigger.auto'), schedule: t('app.settings.taskMonitor.trigger.schedule'), queue: t('app.settings.taskMonitor.trigger.queue'), startup: t('app.settings.taskMonitor.trigger.startup'), 'caddy-restart': t('app.settings.taskMonitor.trigger.caddyRestart') }
@@ -1119,8 +1108,6 @@ const triggerLabel = (key: string) => (hasOwn(triggerLabels, key) ? triggerLabel
 const resultLabels: Record<string, string> = { success: t('app.settings.taskMonitor.result.success'), failed: t('app.settings.taskMonitor.result.failed'), cancelled: t('app.settings.taskMonitor.result.cancelled'), interrupted: t('app.settings.taskMonitor.result.interrupted'), running: t('app.settings.taskMonitor.result.running'), skipped: t('app.settings.taskMonitor.result.skipped') }
 const statusResultLabel = (r: string): string =>
   hasOwn(resultLabels, r) ? resultLabels[r]! : t('app.settings.taskMonitor.status.unknown')
-const resultTagType = (r: string): 'success' | 'danger' | 'info' | 'warning' =>
-  r === 'success' ? 'success' : r === 'failed' ? 'danger' : r === 'cancelled' ? 'warning' : 'info'
 
 // 时间显示（时区基本原则 2026-10-11 用户重申）：task_runs 由引擎按**配置时区**
 // 写入无时区字符串（engineNowStr=CurrentLocation）——原样渲染即配置时区，禁止
@@ -1150,31 +1137,29 @@ const fmtDuration = (ms?: number) => {
 .tm-kpis { margin-bottom: 0; }
 .tm-kpi { text-align: center; }
 .tm-kpi :deep(.el-card__body) { padding: 16px 12px; }
-.tm-kpi-num { font-size: 30px; font-weight: 800; color: #111827; line-height: 1.1; }
-.tm-kpi-run { color: #3b82f6; }
-.tm-kpi-bad { color: #f87171; }
-.tm-kpi-label { font-size: 12.5px; color: #6b7280; margin-top: 6px; }
+.tm-kpi-num { font-size: 30px; font-weight: 800; color: var(--text-primary); line-height: 1.1; }
+.tm-kpi-run { color: var(--primary); }
+.tm-kpi-bad { color: var(--danger); }
+.tm-kpi-label { font-size: 12.5px; color: var(--text-secondary); margin-top: 6px; }
 
 /* 队列横幅 */
 .tm-cq-banner :deep(.el-card__body) { padding: 12px 20px; }
 .tm-cq-banner-inner { display: flex; align-items: center; gap: 16px; }
-.tm-cq-banner-title { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: #111827; white-space: nowrap; }
+.tm-cq-banner-title { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
 .tm-cq-banner-stats { display: flex; gap: 12px; }
-.tm-cq-chip { font-size: 12.5px; color: #6b7280; white-space: nowrap; }
-.tm-cq-chip b { font-weight: 700; color: #111827; margin-left: 2px; }
-.tm-c-run { color: #4f8cff !important; } .tm-c-wait { color: #38e1ff !important; }
+.tm-cq-chip { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; }
+.tm-cq-chip b { font-weight: 700; color: var(--text-primary); margin-left: 2px; }
+.tm-c-run { color: var(--primary) !important; } .tm-c-wait { color: var(--cyan) !important; }
 .tm-cq-banner-live { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
-.tm-cq-domain-chip { font-size: 12px; color: #374151; background: #f3f4f6; border-radius: 0; padding: 4px 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
-.tm-cq-dot { width: 6px; height: 6px; border-radius: 50%; background: #4f8cff; }
-.tm-cq-dot--queued, .tm-cq-dot--pending { background: #fbbf24; }
-.tm-cq-dot--waiting_ca { background: #38e1ff; }
-.tm-cq-idle { font-size: 12.5px; color: #9aa0b5; }
-.tm-cq-more { font-size: 12px; color: #9aa0b5; text-align: center; padding-top: 4px; }
+.tm-cq-domain-chip { font-size: 12px; color: var(--text-regular); background: var(--surface-hover); border-radius: 0; padding: 4px 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.tm-cq-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+.tm-cq-dot--queued, .tm-cq-dot--pending { background: var(--warning); }
+.tm-cq-dot--waiting_ca { background: var(--cyan); }
+.tm-cq-idle { font-size: 12.5px; color: var(--text-muted); }
+.tm-cq-more { font-size: 12px; color: var(--text-muted); text-align: center; padding-top: 4px; }
 
-.tm-chart { height: 230px; width: 100%; }
-.tm-skeleton { background: linear-gradient(90deg, rgba(0,0,0,.03) 25%, rgba(0,0,0,.06) 50%, rgba(0,0,0,.03) 75%); background-size: 200% 100%; animation: tm-shimmer 1.2s infinite; border-radius: 0; }
-@keyframes tm-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-.tm-count { font-size: 12px; color: #6b7280; font-weight: 400; background: #f3f4f6; border-radius: 0; padding: 1px 8px; }
+/* 图表容器与骨架高度由全局 .chart-body--sm / .chart-skeleton 契约提供（DS-CH-4/9/12）。 */
+.tm-count { font-size: 12px; color: var(--text-secondary); font-weight: 400; background: var(--surface-hover); border-radius: 0; padding: 1px 8px; }
 
 /* 表格 */
 :deep(.tm-nowrap-table .cell) { white-space: nowrap; }
@@ -1186,24 +1171,13 @@ const fmtDuration = (ms?: number) => {
 .tm-op-trigger { display: inline-flex; align-items: center; }
 .tm-task-name { font-weight: 500; }
 .tm-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
-.tm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tm-c, #9aa0b5); box-shadow: 0 0 6px var(--tm-c, transparent); }
-.tm-status[data-status="running"] { --tm-c: #4f8cff; }
-.tm-status[data-status="failed"] { --tm-c: #f87171; }
-.tm-status[data-status="idle"] { --tm-c: #9aa0b5; }
-.tm-tag-periodic {
-  --el-tag-bg-color: rgba(0, 168, 168, 0.1);
-  --el-tag-border-color: rgba(0, 168, 168, 0.35);
-  --el-tag-text-color: #009393;
-}
-.tm-tag-periodic.el-tag--dark,
-.tm-tag-periodic.el-tag--plain {
-  background-color: var(--el-tag-bg-color);
-  border-color: var(--el-tag-border-color);
-  color: var(--el-tag-text-color);
-}
+.tm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tm-c, var(--text-muted)); box-shadow: 0 0 6px var(--tm-c, transparent); }
+.tm-status[data-status="running"] { --tm-c: var(--primary); }
+.tm-status[data-status="failed"] { --tm-c: var(--danger); }
+.tm-status[data-status="idle"] { --tm-c: var(--text-muted); }
 .tm-dim { color: var(--el-text-color-placeholder); }
-.tm-ok { color: #34d399; font-weight: 600; }
-.tm-bad { color: #f87171; font-weight: 600; }
+.tm-ok { color: var(--success); font-weight: 600; }
+.tm-bad { color: var(--danger); font-weight: 600; }
 /* 调度列：停调红标与恢复开关同一行（标签只在引擎停调时出现，开关由业务驱动
    与否决定——业务驱动行的恢复入口在业务页，本页只读） */
 .tm-schedule-cell { display: inline-flex; align-items: center; gap: 6px; }
@@ -1225,10 +1199,10 @@ const fmtDuration = (ms?: number) => {
 
 /* 日志 */
 .tm-log-stats { display: flex; align-items: center; margin-bottom: 12px; }
-.tm-log-auto-refresh { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #6b7280; margin-right: 12px; }
-.tm-log-refresh-hint { font-size: 12px; color: #9aa0b5; }
-.tm-log-truncated { color: #fbbf24; font-size: 12px; line-height: 1.6; margin-bottom: 6px; }
-.tm-log-container { max-height: 60vh; overflow: auto; background: #0f172a; border-radius: 0; padding: 12px; border: 1px solid #1e293b; }
-.tm-log-content { margin: 0; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
+.tm-log-auto-refresh { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); margin-right: 12px; }
+.tm-log-refresh-hint { font-size: 12px; color: var(--text-muted); }
+.tm-log-truncated { color: var(--warning); font-size: 12px; line-height: 1.6; margin-bottom: 6px; }
+.tm-log-container { max-height: 60vh; overflow: auto; background: var(--surface-code); border-radius: 0; padding: 12px; border: 1px solid var(--surface-code-soft); }
+.tm-log-content { margin: 0; color: var(--text-code); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
 </style>
 

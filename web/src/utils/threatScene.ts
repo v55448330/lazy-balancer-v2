@@ -25,6 +25,7 @@ import { loadAdmin1Tables } from '@/utils/admin1Loader'
 import { FLOW_ATTACK_COLOR as ATTACK_COLOR, FLOW_NORMAL_COLOR as NORMAL_COLOR, FLOW_FLIGHT_MS, FLOW_HOVER_TIP_COLOR, FLOW_RIPPLE_SECONDS, FLOW_RIPPLE_START_RADIUS, FLOW_RIPPLE_GROWTH_RADIUS, FLOW_RIPPLE_LINE_WIDTH, FLOW_RIPPLE_ALPHA, easeOutCubic, flowArcLabel, flowArcTierWidth, type FlowArcTier } from '@/utils/threatTheme'
 import { planTrafficArcs } from '@/utils/threatFlowRules'
 import { tSafe as t } from '../i18n/tSafe.ts'
+import { threatAlpha, threatTokens } from './threatTokens.ts'
 
 // 威胁大屏 2D 平面地图引擎（v16 终版：Canvas 2D，参考 Radware/Check Point 平面风格）。
 //
@@ -34,7 +35,7 @@ import { tSafe as t } from '../i18n/tSafe.ts'
 // 每帧矢量叠绘。对外接口与 3D 版完全一致（ThreatScreen.vue 零改动）。
 //
 // 热力=对数标尺（log10(1+命中)/log10(1+数据集最大值)，max 自适应），砖红七档
-// #964a3c/#c2553d/#e25454（锚点+中点插值），低命中向陆地底色 #2c4260 插值
+// 高危锚点 → 中点 → threatTokens.redWarm（锚点+中点插值），低命中向陆地底色 threatTokens.land 插值
 // （与未命中点阵同源，无命中恒底色）；
 // 无挤出无悬浮无双层——纯平面。
 // 交互：左键拖动平移（横向 360° 无缝环绕、纵向钳制）、**滚轮不参与缩放**（用户
@@ -160,7 +161,7 @@ function makeLabelElement(text: string, color: string): HTMLDivElement {
   const div = document.createElement('div')
   div.className = 'ts-label'
   div.textContent = text
-  div.style.cssText = 'position:absolute;z-index:6;pointer-events:none;padding:5px 10px;background:rgba(4,12,32,.92);border:1px solid rgba(80,170,255,.45);border-radius:0;color:' + color + ';font:12px "Noto Sans SC","PingFang SC",sans-serif;white-space:nowrap'
+  div.style.cssText = 'position:absolute;z-index:6;pointer-events:none;padding:5px 10px;background:threatTokens.overlay;border:1px solid threatAlpha(threatTokens.edge, .45);border-radius:0;color:' + color + ';font:12px "Noto Sans SC","PingFang SC",sans-serif;white-space:nowrap'
   return div
 }
 
@@ -479,7 +480,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
       path = ensureWorldDotPaths().get(hoverName)
     }
     if (!path) return
-    fillHoverWorldPath(path, 'rgba(143, 230, 255, 0.55)')
+    fillHoverWorldPath(path, threatAlpha(threatTokens.accentMid, 0.55))
   }
 
   // 下钻世界暗度衬底：复用世界点阵按国缓存的 Path2D，一次性 addPath 成
@@ -831,7 +832,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
     if (cached) return cached
     if (arcGradients.size > MAX_ACTIVE_ARCS * 4) arcGradients.clear()
     const gradient = ctx.createLinearGradient(from.x, from.y, to.x, to.y)
-    gradient.addColorStop(0, 'rgba(0,0,0,0)')
+    gradient.addColorStop(0, 'transparent')
     gradient.addColorStop(1, color)
     arcGradients.set(key, gradient)
     return gradient
@@ -927,7 +928,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
   function drawSiteMarker(): void {
     if (!siteConfigured) return
     // 十字标
-    ctx.strokeStyle = '#e2e8f0'
+    ctx.strokeStyle = threatTokens.line
     ctx.lineWidth = 1.4
     ctx.globalAlpha = 0.95
     ctx.beginPath()
@@ -946,13 +947,13 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
     ctx.stroke()
     // 本站文字（画布内绘制，图标右侧 14px 垂直居中）
     ctx.font = '11px "Noto Sans SC", "PingFang SC", sans-serif'
-    ctx.fillStyle = '#8ea7d6'
+    ctx.fillStyle = threatTokens.textDim
     ctx.textBaseline = 'middle'
     ctx.fillText(t('common.app.views.threat.siteLabel'), serverPos.x + 14, serverPos.y)
     // 顶部光点
     ctx.beginPath()
     ctx.arc(serverPos.x, serverPos.y - 11, 2.4, 0, Math.PI * 2)
-    ctx.fillStyle = '#e2e8f0'
+    ctx.fillStyle = threatTokens.line
     ctx.fill()
     ctx.globalAlpha = 1
   }
@@ -974,9 +975,9 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
       sweepGrad = ctx.createConicGradient ? ctx.createConicGradient(sweepAngle, serverPos.x, serverPos.y) : null
       if (sweepGrad) {
         // stop 只在新渐变上设置一次；复用期间重复 addColorStop 会持续膨胀。
-        sweepGrad.addColorStop(0, 'rgba(120,190,255,0.22)')
-        sweepGrad.addColorStop(0.14, 'rgba(120,190,255,0.05)')
-        sweepGrad.addColorStop(1, 'rgba(120,190,255,0)')
+        sweepGrad.addColorStop(0, threatAlpha(threatTokens.scan, 0.22))
+        sweepGrad.addColorStop(0.14, threatAlpha(threatTokens.scan, 0.05))
+        sweepGrad.addColorStop(1, 'transparent')
       }
       sweepGradAngle = sweepAngle
       sweepGradX = serverPos.x
@@ -1002,7 +1003,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
     buildWorldDots()
     const path = ensureWorldDotPaths().get(hoverName)
     if (!path) return
-    fillHoverWorldPath(path, '#8fe6ff')
+    fillHoverWorldPath(path, threatTokens.accentMid)
   }
 
   // ---- 主循环 ----

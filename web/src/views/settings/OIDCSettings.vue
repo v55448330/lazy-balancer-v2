@@ -24,8 +24,8 @@
       <div class="step-title">{{ t('app.settings.oidc.steps.issuer') }}</div>
       <el-input v-model="form.issuer" :placeholder="t('app.settings.oidc.steps.issuerPlaceholder')" clearable @blur="probeOnBlur">
         <template #suffix>
-          <el-icon v-if="probe.ok" color="#67c23a"><CircleCheckFilled /></el-icon>
-          <el-icon v-else-if="probe.checked && !probe.ok" color="#f56c6c"><CircleCloseFilled /></el-icon>
+          <el-icon v-if="probe.ok" color="var(--success)"><CircleCheckFilled /></el-icon>
+          <el-icon v-else-if="probe.checked && !probe.ok" color="var(--danger)"><CircleCloseFilled /></el-icon>
         </template>
       </el-input>
       <div v-if="probe.ok" class="probe-ok">
@@ -128,7 +128,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { CircleCheckFilled, CircleCloseFilled, Connection } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
@@ -139,6 +139,7 @@ import { formatAllowList, parseDomainAllowList, parseGroupAllowList, validateAll
 import { createOidcProbeGuard, isOidcProbeFresh, oidcProbeKey } from '@/utils/oidcProbe'
 import { createLatestReadSession, runExclusive } from '@/utils/viewAsyncState'
 import type { OidcProbeToken, OidcProbeValues } from '@/utils/oidcProbe'
+import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
 
@@ -348,17 +349,17 @@ const test = async () => {
 const save = async () => {
   // 函数级守卫 + 读取未成功时禁止保存（空表单会覆盖现有配置）
   if (isReadOnly.value || saving.value) return
-  if (loadFailed.value) { ElMessage.warning(t('app.settings.oidc.messages.loadFailRetry')); return }
-  if (!form.issuer.trim()) { ElMessage.warning(t('app.settings.oidc.messages.needIssuer')); return }
-  if (!form.clientId.trim()) { ElMessage.warning(t('app.settings.oidc.messages.needClientId')); return }
-  if (!hasSecret.value && !form.clientSecret) { ElMessage.warning(t('app.settings.oidc.messages.needClientSecret')); return }
+  if (loadFailed.value) { toast.warning(t('app.settings.oidc.messages.loadFailRetry')); return }
+  if (!form.issuer.trim()) { toast.warning(t('app.settings.oidc.messages.needIssuer')); return }
+  if (!form.clientId.trim()) { toast.warning(t('app.settings.oidc.messages.needClientId')); return }
+  if (!hasSecret.value && !form.clientSecret) { toast.warning(t('app.settings.oidc.messages.needClientSecret')); return }
   // 白名单预算本地先拦：保存门要先跑一次 discovery 探测，超限输入不该先花
   // 那几秒再吃后端 400（后端同样校验，这里只是把反馈提前）。
   const allowedEmailDomains = parseDomainAllowList(form.allowedEmailDomains)
   const allowedGroups = parseGroupAllowList(form.allowedGroups)
   const allowListError = validateAllowList(t('app.settings.oidc.allowEmailDomainsLabel'), allowedEmailDomains)
     ?? validateAllowList(t('app.settings.oidc.allowGroupsLabel'), allowedGroups)
-  if (allowListError) { ElMessage.warning(allowListError); return }
+  if (allowListError) { toast.warning(allowListError); return }
   // 在途门须先于探测与二次确认置位——discovery 常 0.2–2s，这段窗口内
   // 按钮 loading 缺席会让连点叠出两个确认框与两条 PUT。
   saving.value = true
@@ -366,7 +367,7 @@ const save = async () => {
     // 保存门:以「当前表单值」测试通过才允许保存——防止改了凭证未测就落库
     if (!isOidcProbeFresh(probe, currentProbeValues())) {
       const ok = await runProbe()
-      if (!ok) { ElMessage.warning(t('app.settings.oidc.messages.testBeforeSave')); return }
+      if (!ok) { toast.warning(t('app.settings.oidc.messages.testBeforeSave')); return }
     }
     if (configured.value) {
       try {
@@ -378,7 +379,7 @@ const save = async () => {
       } catch { return }
     }
     if (!probe.ok || probe.key !== oidcProbeKey(currentProbeValues())) {
-      ElMessage.warning(t('app.settings.oidc.messages.changedRetest'))
+      toast.warning(t('app.settings.oidc.messages.changedRetest'))
       return
     }
     const payload: Record<string, unknown> = {
@@ -444,10 +445,10 @@ const remove = async () => {
 const copy = async (text: string) => {
   // 复用 utils/copy 的 copyText（clipboard API + textarea 降级双通道，与全站一致）。
   if (await copyText(text)) {
-    ElMessage.success(t('app.settings.oidc.messages.copied'))
+    toast.success(t('app.settings.oidc.messages.copied'))
     return
   }
-  ElMessage.error(t('app.settings.oidc.messages.copyFail'))
+  toast.error(t('app.settings.oidc.messages.copyFail'))
 }
 </script>
 
@@ -462,7 +463,7 @@ const copy = async (text: string) => {
 .oidc-step-badge {
   width: 24px; height: 24px; border-radius: 0; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  background: var(--el-color-primary); color: #fff;
+  background: var(--el-color-primary); color: var(--surface-card);
   font-size: 13px; font-weight: 600;
 }
 .oidc-step-body { flex: 1; min-width: 0; padding-right: 32px; }

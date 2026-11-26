@@ -72,11 +72,11 @@ test('多源聚合：关闭源（update_enabled=false）→ disabled，不沿用
   assert.equal(mixed.nextUpdate, '2026-12-01')
   assert.deepEqual(
     librarySourceHealthTag('威胁情报库', [{ update_status: 'failed', update_enabled: false }, { update_status: 'success' }], false),
-    { label: '威胁情报库 · 正常', type: 'success' },
+    { label: '威胁情报库 · 正常', tone: 'success' },
   )
   assert.deepEqual(
     librarySourceHealthTag('威胁情报库', [{ update_status: 'success', update_enabled: false }], false),
-    { label: '威胁情报库 · 已关闭', type: 'info' },
+    { label: '威胁情报库 · 已关闭', tone: 'info' },
   )
 })
 
@@ -93,30 +93,30 @@ test('多源聚合：版本取最近、条目求和、日期取两端', () => {
 
 test('单库健康标签：IP 地理库未安装 → 未安装警示（不再「正常」）', () => {
   const tag = libraryHealthTag('IP 地理库', { loadError: false, available: true, status: 'not-installed' })
-  assert.deepEqual(tag, { label: 'IP 地理库 · 未安装', type: 'warning' })
+  assert.deepEqual(tag, { label: 'IP 地理库 · 未安装', tone: 'warning' })
   assert.deepEqual(
     libraryHealthTag('IP 地理库', { loadError: true, available: true, status: 'failed' }),
-    { label: 'IP 地理库 · 加载失败', type: 'danger' },
+    { label: 'IP 地理库 · 加载失败', tone: 'danger' },
   )
   assert.deepEqual(
     libraryHealthTag('IP 地理库', { loadError: false, available: false, status: 'missing' }),
-    { label: 'IP 地理库 · 未安装', type: 'danger' },
+    { label: 'IP 地理库 · 未安装', tone: 'danger' },
   )
   assert.deepEqual(
     libraryHealthTag('CRS 规则库', { loadError: false, available: true, status: 'success' }),
-    { label: 'CRS 规则库 · 正常', type: 'success' },
+    { label: 'CRS 规则库 · 正常', tone: 'success' },
   )
 })
 
 test('多源库健康标签：未配置源不再显示正常', () => {
-  assert.deepEqual(librarySourceHealthTag('威胁情报库', [], false), { label: '威胁情报库 · 未配置', type: 'warning' })
+  assert.deepEqual(librarySourceHealthTag('威胁情报库', [], false), { label: '威胁情报库 · 未配置', tone: 'warning' })
   assert.deepEqual(
     librarySourceHealthTag('威胁情报库', [{ update_status: 'failed' }, { update_status: 'success' }], false),
-    { label: '威胁情报库 · 1 源更新失败', type: 'warning' },
+    { label: '威胁情报库 · 1 源更新失败', tone: 'warning' },
   )
   assert.deepEqual(
     librarySourceHealthTag('威胁情报库', [{ update_status: 'success' }], false),
-    { label: '威胁情报库 · 正常', type: 'success' },
+    { label: '威胁情报库 · 正常', tone: 'success' },
   )
 })
 
@@ -124,20 +124,20 @@ test('健康标签加载三态：首次响应落地前显示「加载中」，�
   // 首屏窗口：初值 available:true/status:'' 不代表已确认正常
   assert.deepEqual(
     libraryHealthTag('CRS 规则库', { loadError: false, available: true, status: '', loaded: false }),
-    { label: 'CRS 规则库 · 加载中', type: 'info' },
+    { label: 'CRS 规则库 · 加载中', tone: 'info' },
   )
   assert.deepEqual(
     librarySourceHealthTag('威胁情报库', [], false, false),
-    { label: '威胁情报库 · 加载中', type: 'info' },
+    { label: '威胁情报库 · 加载中', tone: 'info' },
   )
   // loaded 缺省=true：既有调用方（含 SecurityOverview）口径不变
   assert.deepEqual(
     libraryHealthTag('CRS 规则库', { loadError: false, available: true, status: 'success' }),
-    { label: 'CRS 规则库 · 正常', type: 'success' },
+    { label: 'CRS 规则库 · 正常', tone: 'success' },
   )
   assert.deepEqual(
     librarySourceHealthTag('威胁情报库', [], false),
-    { label: '威胁情报库 · 未配置', type: 'warning' },
+    { label: '威胁情报库 · 未配置', tone: 'warning' },
   )
 })
 
@@ -146,37 +146,37 @@ test('单库健康标签：持久 update_status 的失败/进行中/关闭态不
   // 卡头此前一律绿「正常」——自相矛盾。
   assert.deepEqual(
     libraryHealthTag('CRS 规则库', { loadError: false, available: true, status: 'failed' }),
-    { label: 'CRS 规则库 · 更新失败', type: 'danger' },
+    { label: 'CRS 规则库 · 更新失败', tone: 'danger' },
   )
   // 活动期 overlay：checking/downloading/installing/reloading/running → warning
   for (const status of ['checking', 'downloading', 'installing', 'reloading', 'running']) {
     const tag = libraryHealthTag('IP 地理库', { loadError: false, available: true, status })
-    assert.equal(tag.type, 'warning', `${status} 必须为进行中警示`)
+    assert.equal(tag.tone, 'warning', `${status} 必须为进行中警示`)
     assert.match(tag.label, /^IP 地理库 · /)
   }
   assert.deepEqual(
     libraryHealthTag('IP 地理库', { loadError: false, available: true, status: 'running' }),
-    { label: 'IP 地理库 · 更新中', type: 'warning' },
+    { label: 'IP 地理库 · 更新中', tone: 'warning' },
   )
   // 已关闭/已取消是独立态，不是正常
   assert.deepEqual(
     libraryHealthTag('CRS 规则库', { loadError: false, available: true, status: 'disabled' }),
-    { label: 'CRS 规则库 · 已关闭', type: 'info' },
+    { label: 'CRS 规则库 · 已关闭', tone: 'info' },
   )
   assert.deepEqual(
     libraryHealthTag('CRS 规则库', { loadError: false, available: true, status: 'cancelled' }),
-    { label: 'CRS 规则库 · 已取消', type: 'info' },
+    { label: 'CRS 规则库 · 已取消', tone: 'info' },
   )
   // 成功/idle/空状态仍为正常（idle 与后端「无活动任务」语义一致）
   for (const status of ['success', 'idle', '']) {
     assert.deepEqual(
       libraryHealthTag('CRS 规则库', { loadError: false, available: true, status }),
-      { label: 'CRS 规则库 · 正常', type: 'success' },
+      { label: 'CRS 规则库 · 正常', tone: 'success' },
     )
   }
   // 未知状态词 fail-visible（保留原词 + 状态列同源色调），不静默归正常
   const unknown = libraryHealthTag('CRS 规则库', { loadError: false, available: true, status: '下载失败' })
-  assert.equal(unknown.type, 'danger')
+  assert.equal(unknown.tone, 'danger')
 })
 
 test('CRS 数量列是规则条数，不是文件数', () => {

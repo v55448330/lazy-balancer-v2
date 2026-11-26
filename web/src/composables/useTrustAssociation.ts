@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { mfaAwareSuccess, request } from '@/utils/api'
 import { showSaveResult } from '@/utils/saveResult'
 import { isCaddyApplyDegraded } from '@/utils/bulkApplyResult'
@@ -7,6 +7,7 @@ import { parseRefIds } from '@/utils/securityStages'
 import { useIpListAdd, type IpListOption } from '@/composables/useIpListAdd'
 import { tSafe as t } from '../i18n/tSafe.ts'
 import type { APIResponse } from '@/types'
+import { toast } from '@/utils/feedback'
 
 // 历史（用户裁定）：名单直接动作的共享实现——IP 快捷弹框黑/白/信任三侧
 // 单击动作共用。语义：
@@ -216,7 +217,7 @@ export const useTrustAssociation = (options: {
       // （仍以快照写入比不写更危险）。
       const latestRefs = await fetchLatestPolicyRefs(policy.id, cfg.refField)
       if (latestRefs === null) {
-        ElMessage.error(t('common.app.views.trustAssoc.refsReadFailed'))
+        toast.error(t('common.app.views.trustAssoc.refsReadFailed'))
         return false
       }
       // 名单侧同样按最新状态复核：弹框打开时的复用判据只代表当时——确认期间
@@ -226,11 +227,11 @@ export const useTrustAssociation = (options: {
       if (reuse) {
         const latestList = await fetchLatestListRefs(reuse.id)
         if (latestList === null) {
-          ElMessage.error(t('common.app.views.trustAssoc.listRefsReadFailed', { name: reuse.name }))
+          toast.error(t('common.app.views.trustAssoc.listRefsReadFailed', { name: reuse.name }))
           return false
         }
         if (!isAutoListReusable(latestList, policy.id)) {
-          ElMessage.warning(t('common.app.views.trustAssoc.reuseConflict', { name: reuse.name, create: createName }))
+          toast.warning(t('common.app.views.trustAssoc.reuseConflict', { name: reuse.name, create: createName }))
           reuse = null
         }
       }
@@ -248,7 +249,7 @@ export const useTrustAssociation = (options: {
             if (isCaddyApplyDegraded(assocRes)) showSaveResult(assocRes, '')
           } catch {
             // 半态显性披露：条目已就绪，重试只会补关联（幂等，不重复写入）
-            ElMessage.error(t('common.app.views.trustAssoc.assocFailedAfterAdd', { ip, name: reuse.name }))
+            toast.error(t('common.app.views.trustAssoc.assocFailedAfterAdd', { ip, name: reuse.name }))
             await options.onChanged?.()
             return false
           }
@@ -265,7 +266,7 @@ export const useTrustAssociation = (options: {
           )
         } else if (alreadyLinked) {
           // 条目与关联都已存在：本次零写入，只陈述事实（与 useIpListAdd 同文案）。
-          ElMessage.info(t('common.app.views.trustAssoc.alreadyInList', { name: reuse.name }))
+          toast.info(t('common.app.views.trustAssoc.alreadyInList', { name: reuse.name }))
         } else {
           // 条目已在、本次只补了关联：按关联口径反馈，不再声称加入了条目。
           mfaAwareSuccess(t('common.app.views.trustAssoc.linkedExistingDup', { name: reuse.name }))
@@ -285,12 +286,12 @@ export const useTrustAssociation = (options: {
       if (isCaddyApplyDegraded(created)) showSaveResult(created, '')
       const newId = created.data?.id
       if (!newId) {
-        ElMessage.error(t('common.app.views.trustAssoc.createBadResponse', { name: createName }))
+        toast.error(t('common.app.views.trustAssoc.createBadResponse', { name: createName }))
         return false
       }
       const assocRes = await request.put(`/security/policies/${policy.id}`, { [cfg.refField]: JSON.stringify([...latestRefs, newId]) }).catch(() => null)
       if (!assocRes) {
-        ElMessage.error(t('common.app.views.trustAssoc.assocFailedAfterCreate', { name: createName, ip }))
+        toast.error(t('common.app.views.trustAssoc.assocFailedAfterCreate', { name: createName, ip }))
         await options.onChanged?.()
         return false
       }
@@ -326,7 +327,7 @@ export const useTrustAssociation = (options: {
       }
       const res = await request.post<APIResponse<{ removed?: boolean }>>(`/security/ip-lists/${list.id}/remove-ip`, { value: ip })
       if (res.data?.removed !== true) {
-        ElMessage.info(t('common.app.views.trustAssoc.removeNotFound', { name: list.name, ip }))
+        toast.info(t('common.app.views.trustAssoc.removeNotFound', { name: list.name, ip }))
         await options.onChanged?.()
         return
       }

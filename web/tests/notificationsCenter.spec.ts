@@ -304,7 +304,7 @@ test('日报渲染模式显式开关与消息卡预览样式', () => {
   // 读持久化格式，auto 回退类型映射。
   assert.match(nc, /if \(tplMode\.value === 'rule'\) \{\n\s+if \(ch\.type === 'webhook'\) return 'json'\n\s+if \(ch\.type === 'email'\) return ruleTemplateIsHtml\(tplText\.value\) \? 'html' : 'text'/, 'rule 模式格式必须由内容决定（预览=实发形态）')
   assert.match(nc, /const f = dailyRule\.value \? dailyFormatOf\(dailyRule\.value, ch\.type\) : 'auto'\n\s+return f === 'auto' \? autoDailyFormat\(ch\.type\) : f/, 'daily 格式必须读持久化格式，auto 回退类型映射')
-  assert.match(nc, /<el-tag v-if="tplMode === 'rule' \|\| isBotChannel\(tplActiveChannel\?\.type \|\| ''\)"/, 'rule 模式与机器人的格式行=固定 tag，不得提供与实发不一致的下拉')
+  assert.match(nc, /<StatusTag v-if="tplMode === 'rule' \|\| isBotChannel\(tplActiveChannel\?\.type \|\| ''\)"/, 'rule 模式与机器人的格式行=固定 tag，不得提供与实发不一致的下拉')
   // 取数会话守卫不得丢掉强制播种：被作废会话的强制标志由胜出会话继承，草稿
   // 属主变更一律重播种——否则上一位用户的行内草稿会留在新视角并被保存进他人规则。
   assert.match(nc, /if \(reseedDrafts\) reseedArmed = true/, '强制播种意图必须跨会话粘滞')
@@ -326,18 +326,17 @@ test('日报渲染模式显式开关与消息卡预览样式', () => {
   assert.equal((nc.match(/'\| :--- \| ---: \|',/g) || []).length, 6, '预置六段表分隔行对齐内置')
   assert.match(nc, /'---',\n    '> \{\{brand\}\}',/, '预置尾部分节线+品牌引用（镜像内置）')
   // 消息卡：主题变量 + designGuard 高度 token 保持
-  assert.match(nc, /\.tpl-md-preview \{ background: var\(--el-fill-color-light\)/, '预览画布必须用主题变量')
+  assert.match(nc, /\.tpl-md-preview \{ background: var\(--surface-head\)/, '预览画布必须用主题变量')
   assert.ok(!/\.tpl-md-preview[^\n]*#f9fafb/.test(nc), '预览样式禁硬编码 hex')
-  assert.match(nc, /\.tpl-md-preview :deep\(hr\) \{ border: none; border-top: 1px solid var\(--el-border-color-lighter\)/, '分节 hr 须主题变量')
+  assert.match(code('src/styles/main.css'), /\.md-preview hr \{ border: none; border-top: 1px solid var\(--border\)/, '分节 hr 须主题变量（单源 .md-preview）')
   // 设计规范：直角对齐，预览样式禁 border-radius（2026-11-22 用户纠偏）
   const mdPreviewCss = nc.split('\n').filter(l => l.includes('.tpl-md-preview')).join('\n')
   assert.ok(!/border-radius/.test(mdPreviewCss), '预览样式禁用圆角（直角对齐设计规范）')
   // 表格网格必须可见（lighter 边框实测近不可见）+ 标题层级可辨（18/15/14）
-  assert.match(nc, /\.tpl-md-preview :deep\(th\), \.tpl-md-preview :deep\(td\) \{ border: 1px solid var\(--el-border-color\); padding: 6px 12px;/, '表格边框须用可见档位（非 lighter）')
+  assert.match(code('src/styles/main.css'), /\.md-preview th, \.md-preview td \{ border: 1px solid var\(--border\); padding: 6px 12px;/, '表格边框须用可见档位（非 lighter）')
   // marked 层级（# → h1）：18/16/14 递减可辨
-  assert.match(nc, /\.tpl-md-preview :deep\(h1\) \{ font-size: 18px/, 'h1 层级 18px')
-  assert.match(nc, /\.tpl-md-preview :deep\(h2\) \{ font-size: 16px/, 'h2 层级 16px')
-  assert.match(nc, /\.tpl-md-preview :deep\(h3\) \{ font-size: 14px/, 'h3 层级 14px')
+  assert.match(code('src/styles/main.css'), /\.md-preview h1, \.md-preview h2 \{ font-size: var\(--fs-heading\)/, '标题层级单源（h1/h2 16、h3 14）')
+  assert.match(code('src/styles/main.css'), /\.md-preview h3, \.md-preview h4, \.md-preview h5, \.md-preview h6 \{ font-size: var\(--fs-base\)/, 'h3+ 层级 14')
   // v-html 子元素无组件 data-v 属性——scoped 后代选择器（.tpl-md-preview <el>）永不匹配，
   // 样式静默失效（2026-11-22 三轮「预览无变化」根因）。后代样式必须 :deep。
   assert.ok(!/\.tpl-md-preview (h[1-6]|p|ul|ol|li|table|th|td|blockquote|code|pre|hr|a|em|strong|tbody)[^{]*\{/.test(nc), '预览 v-html 后代样式必须 :deep（scoped 直写永不匹配）')

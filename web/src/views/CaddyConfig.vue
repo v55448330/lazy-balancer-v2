@@ -101,6 +101,6 @@ watch(canViewConfig, (allowed) => {
    overflow（双垂直滚动条根因，本页是唯一未传 height 的
    消费方）；外层只保留深色底框与最小高度。直角由 main.css
    `#app :is(.config-preview)` 单源（§26-10 代码块 0 圆角）。 */
-.config-preview { min-height: 160px; overflow: visible; padding: 16px; background: #1e293b; }
+.config-preview { min-height: 160px; overflow: visible; padding: 16px; background: var(--surface-code-soft); }
 
 </style>

@@ -48,6 +48,25 @@
   --border: #ebeef5;         /* 默认 1px 线：卡片 / 表格 / 输入 / 分隔（不改观感） */
   --border-strong: #d1d5db;  /* hover / 聚焦 / 强分隔 */
   --border-subtle: #f3f4f6;  /* 卡头底线 / 极浅分隔 */
+
+  /* ── 扩展语义（B4）：图表第 6 序列 / 类目色 / 反白 / 暗色代码面 ───── */
+  --cyan: #06b6d4;           /* 图表 c6：只作第 6 序列 / 类目青 */
+  --cyan-bg: #ecfeff;        /* 青类目的浅底（proto-tcp 徽标等） */
+  --cyan-border: #a5f3fc;    /* 青类目的浅描边 */
+  --accent-soft: #ddd6fe;    /* 强调色浅描边（紫色类目徽标） */
+  --accent-strong: #6d28d9;  /* 强调色深档（浅底上的可读文字） */
+  --text-on-accent: #ffffff; /* 品牌色块上的反白文字/图标 */
+
+  /* 暗色代码 / 日志面：CodeEditor、日志查看器、配置预览共用单源。
+   * 浅色令牌不得套进暗背景（对比度不足），暗面只走这三档。 */
+  --surface-code: #0f172a;
+  --surface-code-soft: #1e293b;
+  --text-code: #e2e8f0;
+
+  /* 半透明覆盖层：图表 tooltip 白底 / 加载遮罩 / 抽屉背板 */
+  --surface-card-fade: rgba(255, 255, 255, 0.95);
+  --mask-bg: rgb(255 255 255 / 85%);
+  --backdrop-bg: rgb(17 24 39 / 32%);
   /* ds-tokens:end */
 
   /* ── 废弃变量别名（保引用不炸；B4 颜色批迁移消费方后删除）─────────
@@ -123,6 +142,10 @@
   --table-h-sm: 240px;
   --table-h-md: 360px;
   --table-h-lg: 480px;
+  /* 图表容器高度三档（DS-CH-4）：全站图表只允许这三档，页面禁写 px。 */
+  --chart-h-sm: 280px;
+  --chart-h-md: 360px;
+  --chart-h-lg: 480px;
 
   /* ── 图标 / 焦点 / 动效 / 提示（DS-IC、DS-ST、DS-NT） ─────────── */
   --icon-sm: 16px;
@@ -262,7 +285,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-light);
+  background: var(--border-strong);
   border-radius: 3px;
 }
 
@@ -405,8 +428,8 @@ body {
   word-break: normal;
   overflow-wrap: anywhere;
 }
-.form-hint-inline.is-warning { color: var(--el-color-warning, #e6a23c); }
-.form-hint-inline.is-error { color: var(--el-color-danger, #f56c6c); }
+.form-hint-inline.is-warning { color: var(--warning); }
+.form-hint-inline.is-error { color: var(--danger); }
 /* 带行内说明的行：控件与说明同行（说明内部折行由自身决定，不外扩成独立行）。 */
 :is(.dlg-form, .page-form) .el-form-item__content:has(> .form-hint-inline) { flex-wrap: nowrap; align-items: baseline; }
 /* 同一行还带分区级说明块时必须允许换行：上面的 nowrap 只服务「控件 + 行内说明」同行，
@@ -465,7 +488,7 @@ body {
 /* 警示文案色（表单行内警示：端口冲突/证书申请锁定/正则超限等）。原为 Rules.vue
    scoped 定义，SecurityRules 跨组件引用不生效（scoped 属性选择器不匹配）——收敛
    全局单源，Rules/SecurityRules 两视图共用。 */
-.port-warning { color: #eab308; }
+.port-warning { color: var(--warning); }
 
 /* 输入框校验红框全局单源：手动挂 is-error 的 el-input/el-input-number 由此渲染
    红框（Element Plus 内置 is-error 仅作用于 el-form-item 校验链，动态条件行不在
@@ -585,7 +608,7 @@ body {
 .ds-table__pager { display: flex; justify-content: flex-end; margin-top: var(--sp-16); }
 
 /* 加载态统一：EP 遮罩底色全站一致，页面不再自写 loading 底色。 */
-.el-loading-mask { background-color: rgb(255 255 255 / 85%); }
+.el-loading-mask { background-color: var(--mask-bg); }
 
 /* tooltip 宽度单源：默认 360（--tooltip-max-w）；错误详情 420 由调用点
  * popper-style 覆写并在守卫白名单登记。延迟 200ms 由调用点 show-after 统一。 */
@@ -607,18 +630,78 @@ body > .el-popper[role='tooltip'] { max-width: var(--tooltip-max-w); }
 /* 图表陈旧提示（Dashboard/TaskMonitor 共用）：失败时保留上次曲线并显式标注。 */
 .chart-stale-hint { margin-bottom: 6px; font-size: 12px; color: var(--el-color-warning); }
 
+/* ===== 图表卡契约（DESIGN_SPEC §27 DS-CH-4/9/12） =====
+ * SectionCard.chart-card > .chart-body--{sm|md|lg}：容器高度只有三档令牌，
+ * 页面禁写 px、禁自建 .chart-container/.tm-chart（B5 已全部迁入本契约）。
+ * 骨架（加载态）与容器同档高，空态由 EmptyState 承担（禁裸 el-empty/纯文字）。 */
+.chart-body { position: relative; width: 100%; }
+.chart-body--sm { height: var(--chart-h-sm); }
+.chart-body--md { height: var(--chart-h-md); }
+.chart-body--lg { height: var(--chart-h-lg); }
+.chart-body > .echarts { height: 100%; }
+.chart-skeleton { height: var(--chart-h-sm); }
+
+/* ===== 标签契约（DS-TG-1/2/5） =====
+ * 全站标签 22 高（--tag-h）、20 行高、12 字、直角；唯一 small；5 语义色由
+ * StatusTag + utils/statusTone 提供，组件禁覆写 --el-tag-*。 */
+.el-tag.el-tag {
+  height: var(--tag-h);
+  line-height: 20px;
+  font-size: var(--fs-note);
+  padding: 0 8px;
+  border-radius: 0;
+}
+
+/* ===== 交互件契约（DS-WD-3/4/1） ===== */
+/* 开关统一 default 尺寸：高 20（禁 size="small"）。 */
+body .el-switch,
+body .el-switch .el-switch__core { height: 20px; }
+body .el-switch .el-switch__core { min-width: 40px; }
+/* 分段控件（radio-button）高 28，与控件基线一致。 */
+body .el-radio-button .el-radio-button__inner {
+  height: var(--control-h);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 16px;
+  line-height: 1;
+}
+/* Tabs 内容上距 16（禁页面 padding:6px + 负边距对齐 hack）。 */
+.el-tabs__content { padding-top: 16px; }
+
+/* ===== Markdown 预览单源（DS-WD 模板预览：正文 13/1.6、表格 12、标题 16/14） =====
+ * 容器只负责布局（高度/底色）；排版由本类提供，消费方禁再写正文/表格字号。 */
+.md-preview { font-size: var(--fs-body); line-height: var(--lh-relaxed); color: var(--text-regular); }
+.md-preview h1, .md-preview h2 { font-size: var(--fs-heading); font-weight: 600; color: var(--text-primary); margin: 12px 0 8px; }
+.md-preview h3, .md-preview h4, .md-preview h5, .md-preview h6 { font-size: var(--fs-base); font-weight: 600; color: var(--text-primary); margin: 12px 0 8px; }
+.md-preview p { margin: 8px 0; }
+.md-preview table { width: 100%; border-collapse: collapse; font-size: var(--fs-note); }
+.md-preview th, .md-preview td { border: 1px solid var(--border); padding: 6px 12px; text-align: left; }
+.md-preview th { background: var(--surface-head); font-weight: 600; }
+.md-preview blockquote { border-left: 3px solid var(--border-strong); background: var(--surface-note); margin: 12px 0; padding: 6px 16px; color: var(--text-secondary); }
+.md-preview code { background: var(--surface-hover); padding: 1px 4px; font-size: var(--fs-note); }
+.md-preview strong { font-weight: 600; }
+.md-preview em { color: var(--text-regular); }
+.md-preview a { color: var(--primary); text-decoration: none; }
+.md-preview a:hover { text-decoration: underline; }
+.md-preview ul, .md-preview ol { margin: 6px 0; padding-left: 24px; }
+.md-preview li { margin: 4px 0; }
+.md-preview hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+.md-preview tbody tr:nth-child(even) td { background: var(--surface-head); }
+.md-preview pre { background: var(--surface-code); color: var(--text-code); padding: 12px; overflow: auto; }
+.md-preview pre code { background: transparent; padding: 0; color: inherit; }
+
 /* 信息说明横幅统一模式（2026-09-25 用户裁定）：全站信息说明框同形——虚线边框
    浅灰底、12px 600 主文字、无图标；语义同 SecurityPolicies .stage-projection-bar */
-.info-note-bar { margin: 8px 0 12px; padding: 8px 12px; background: #f8fafc; border: 1px dashed #e5e7eb; font-size: 12px; line-height: 1.55; }
+.info-note-bar { margin: 8px 0 12px; padding: 8px 12px; background: var(--surface-note); border: 1px dashed var(--border); font-size: 12px; line-height: 1.55; }
 .info-note-bar:has(.info-note-dismiss) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.info-note-bar .info-note-dismiss { flex: none; border: 1px solid #d0d7e2; background: #fff; color: #2563eb; font-size: 12px; cursor: pointer; padding: 2px 12px; }
-.info-note-bar .info-note-dismiss:hover { border-color: #2563eb; background: #eef4ff; }
+.info-note-bar .info-note-dismiss { flex: none; border: 1px solid var(--border-strong); background: var(--surface-card); color: var(--primary); font-size: 12px; cursor: pointer; padding: 2px 12px; }
+.info-note-bar .info-note-dismiss:hover { border-color: var(--primary); background: var(--primary-bg); }
 .info-note-bar:first-child { margin-top: 0; }
-.info-note-desc { font-weight: 600; color: #374151; line-height: 1.55; }
+.info-note-desc { font-weight: 600; color: var(--text-regular); line-height: 1.55; }
 /* 自动封禁状态卡分区黄条：跨组件共享（SecurityEvents 多处分区 + RecidivismTable
    共享组件）——原写在事件页 scoped 块，子组件内部类名不带父 scopeId 故不生效。 */
 .autoban-warn-bar { margin-top: 12px; }
-.info-note-sub { display: block; font-weight: 400; color: #6b7280; line-height: 1.55; }
+.info-note-sub { display: block; font-weight: 400; color: var(--text-secondary); line-height: 1.55; }
 /* 连续 info-note-bar 相邻节奏（2026-10-03 用户裁定）：默认 12px，连续 bar
    间收紧到 8px（对齐 SecurityPolicies .stage-projection-bar 相邻节奏）。
    has 收窄前者底距——相邻 margin 塌陷
@@ -853,8 +936,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   display: inline-flex;
   align-items: center;
 }
-/* 行内标签/开关不改变行高：tag 22、switch 20，纵向居中。 */
-.row-actions .el-tag { height: 22px; line-height: 20px; }
+/* 行内开关不改变行高：switch 20，纵向居中（tag 高 22 由全局契约保证）。 */
 .row-actions .el-switch { height: 20px; }
 /* 深一层包裹（tooltip 包裹的按钮）同样 28：确保按钮自身盒高不随外层拉伸变化。 */
 .row-actions > * > .el-button { height: 28px; }
@@ -961,8 +1043,8 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   justify-content: center;
   font-size: 10px;
   font-weight: 700;
-  color: white;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  color: var(--text-on-accent);
+  background: linear-gradient(135deg, var(--primary) 0%, var(--el-color-primary-dark-2) 100%);
   padding: 2px 6px;
   letter-spacing: 0.5px;
 }
@@ -971,9 +1053,9 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
  * （EP 无青色语义色），直角随全局 tag 基线；暗色大屏 feed 用各自的 scoped 徽标
  * （浅底色在暗背景上不可读），不消费本类。 */
 .proto-tcp-tag {
-  color: #0e7490;
-  background: #ecfeff;
-  border-color: #a5f3fc;
+  color: var(--cyan);
+  background: var(--cyan-bg);
+  border-color: var(--cyan-border);
 }
 
 /* i18n 英文防溢出守卫（全局）：英文较中文长 30-80%，以下规则消除常见挤压形态 */

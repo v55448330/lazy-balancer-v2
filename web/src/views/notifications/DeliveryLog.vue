@@ -31,8 +31,8 @@
         <template #default="scope">
           <div class="ch-expand">
             <div v-for="ch in scope.row.channels" :key="ch.channel_id" class="ch-expand-row">
-              <el-tag :type="ch.status === 'sent' ? 'success' : 'danger'" size="small" effect="plain" class="ch-expand-name">{{ ch.channel_name }}</el-tag>
-              <el-tag :type="channelStatusTagType(ch.status)" size="small">{{ channelStatusLabel(ch.status) }}</el-tag>
+              <StatusTag :tone="sessionSentTone(ch.status)" class="ch-expand-name">{{ ch.channel_name }}</StatusTag>
+              <StatusTag :tone="channelStatusTone(ch.status)">{{ channelStatusLabel(ch.status) }}</StatusTag>
               <span class="ch-expand-error" :class="{ 'ch-expand-error-failed': ch.status !== 'sent' }">{{ channelErrorText(ch) }}</span>
               <span class="ch-expand-dur">{{ ch.duration_ms ? ch.duration_ms + ' ms' : '—' }}</span>
             </div>
@@ -66,14 +66,14 @@
       </el-table-column>
       <el-table-column :label="t('app.notification.deliveries.colLevel')" width="100">
         <template #default="scope">
-          <el-tag :type="levelTagType(scope.row.level)" size="small">
+          <StatusTag :tone="deliveryLevelTone(scope.row.level)">
             {{ t(`app.notification.subs.levels.${scope.row.level}`) }}
-          </el-tag>
+          </StatusTag>
         </template>
       </el-table-column>
       <el-table-column :label="t('app.notification.deliveries.colStatus')" width="110">
         <template #default="scope">
-          <el-tag :type="statusTagType(scope.row.status)" size="small">{{ statusLabel(scope.row.status) }}</el-tag>
+          <StatusTag :tone="deliveryStatusTone(scope.row.status)">{{ statusLabel(scope.row.status) }}</StatusTag>
         </template>
       </el-table-column>
       <el-table-column :label="t('app.notification.deliveries.colAttempts')" width="70">
@@ -81,7 +81,7 @@
       </el-table-column>
       <el-table-column :label="t('app.notification.deliveries.colNote')" width="100">
         <template #default="scope">
-          <el-tag v-if="scope.row.is_test" size="small" type="info" effect="plain">{{ t('app.notification.deliveries.noteTest') }}</el-tag>
+          <StatusTag v-if="scope.row.is_test" tone="info">{{ t('app.notification.deliveries.noteTest') }}</StatusTag>
           <span v-else class="ev-more">—</span>
         </template>
       </el-table-column>
@@ -124,13 +124,15 @@ import { ElMessageBox } from 'element-plus'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { formatDate } from '@/utils/date'
 import { hasOwn } from '@/utils/hasOwn'
-import { latestChannelResults, channelErrorKind, channelStatusMessageKey, channelStatusTagType } from '@/utils/deliveryLog'
+import { latestChannelResults, channelErrorKind, channelStatusMessageKey } from '@/utils/deliveryLog'
 import SectionCard from '@/components/common/SectionCard.vue'
 import type {
   DeliveryStatus,
   NotificationDeliveriesResponse,
   NotificationDelivery,
 } from '@/types/notifications.ts'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { channelStatusTone, deliveryLevelTone, deliveryStatusTone, sessionSentTone } from '@/utils/statusTone'
 
 const { t, tm } = useI18n()
 
@@ -170,16 +172,6 @@ const statusLabel = (status: DeliveryStatus): string => {
   }
 }
 
-const statusTagType = (status: DeliveryStatus): 'info' | 'success' | 'warning' | 'danger' => {
-  switch (status) {
-    case 'pending': return 'info'
-    case 'sent': return 'success'
-    case 'partial': return 'warning'
-    case 'failed': return 'danger'
-    case 'dead': return 'danger'
-  }
-}
-
 // 分通道状态标签（行内通道 status 为 string）：已知状态走词条，未知状态原样
 // 回显（不得伪装成「失败」——见 utils/deliveryLog 契约）。
 const channelStatusLabel = (status: string): string => {
@@ -200,14 +192,6 @@ const channelErrorText = (ch: { status: string; error?: string | null }): string
 const channelCount = (row: { channels?: { status: string }[] }, success: boolean): number => {
   const chs = row.channels ?? []
   return chs.filter(ch => (ch.status === 'sent') === success).length
-}
-
-const levelTagType = (level: NotificationDelivery['level']): 'info' | 'warning' | 'danger' => {
-  switch (level) {
-    case 'info': return 'info'
-    case 'warn': return 'warning'
-    case 'critical': return 'danger'
-  }
 }
 
 const isResendable = (row: NotificationDelivery): boolean => RESENDABLE.includes(row.status) || row.status === 'partial'
@@ -281,19 +265,19 @@ defineExpose({ fetchDeliveries })
 </script>
 
 <style scoped>
-.el-card { --el-card-border-color: #ebeef5; }
+.el-card { --el-card-border-color: var(--border); }
 .status-select { width: 130px; }
 .deliveries-footer { margin-top: 16px; display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex-wrap: nowrap; }
 .ch-result { font-size: 13px; font-weight: 600; }
-.ch-result .ch-ok { color: #10b981; }
-.ch-result .ch-sep { color: #9ca3af; margin: 0 2px; }
-.ch-result .ch-fail { color: #ef4444; }
-.ev-more { font-size: 11px; color: #6b7280; }
+.ch-result .ch-ok { color: var(--success); }
+.ch-result .ch-sep { color: var(--text-muted); margin: 0 2px; }
+.ch-result .ch-fail { color: var(--danger); }
+.ev-more { font-size: 11px; color: var(--text-secondary); }
 /* 展开行：分通道投递结果（通道-状态-错误一一对应） */
 .ch-expand { padding: 4px 12px 8px 32px; display: flex; flex-direction: column; gap: 6px; }
 .ch-expand-row { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .ch-expand-name { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-.ch-expand-dur { flex: none; color: #6b7280; font-size: 12px; font-variant-numeric: tabular-nums; }
-.ch-expand-error { font-size: 12px; line-height: 1.5; color: #6b7280; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
-.ch-expand-error-failed { color: #dc2626; }
+.ch-expand-dur { flex: none; color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ch-expand-error { font-size: 12px; line-height: 1.5; color: var(--text-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+.ch-expand-error-failed { color: var(--el-color-danger-dark-2); }
 </style>

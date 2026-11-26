@@ -9,7 +9,7 @@
         <!-- 库健康标签组（2026-09-24 用户裁定）：逐库彩色标签（正常=success/
              异常=danger），缺库时追加红色警示后缀；替换原统计文本摘要 -->
         <div class="lib-summary lib-summary-tags">
-          <el-tag v-for="t in libHealthTags" :key="t.label" :type="t.type" size="small" effect="light" disable-transitions class="lib-health-tag">{{ t.label }}</el-tag>
+          <StatusTag v-for="t in libHealthTags" :key="t.label" :tone="t.tone" effect="light" disable-transitions class="lib-health-tag">{{ t.label }}</StatusTag>
           <span v-if="libSummaryWarn" class="lib-summary-warn-text">{{ t('common.app.views.secRules.lib.allPausedWarn') }}</span>
         </div>
       </template>
@@ -37,7 +37,7 @@
           <template #default="{ row }">
             <!-- 失败 hover 长文案已撤（2026-09-25 用户裁定）：用户直接看更新日志，
                  状态标签自身已表达失败态 -->
-            <el-tag v-if="row.status" :type="libraryStatusTagType(row.status)" size="small" effect="light">{{ libraryStatusLabel(row.status) }}</el-tag>
+            <StatusTag v-if="row.status" :tone="libraryTone(row.status)" effect="light">{{ libraryStatusLabel(row.status) }}</StatusTag>
             <span v-else class="text-secondary">—</span>
           </template>
         </el-table-column>
@@ -64,7 +64,7 @@
         </el-table-column>
       </el-table>
       <div v-if="isSlaveNode" style="margin-top: var(--form-note-gap);">
-        <el-tag type="info" size="small" effect="plain">{{ t('common.app.views.secRules.lib.followSlave') }}</el-tag>
+        <StatusTag tone="info">{{ t('common.app.views.secRules.lib.followSlave') }}</StatusTag>
       </div>
     </SectionCard>
 
@@ -87,7 +87,7 @@
             <template #empty><EmptyState :description="rulesLoadError ? t('common.app.views.secRules.rulesTab.loadFailRetry') : t('common.app.views.secRules.rulesTab.emptyRules')" :image-size="60" /></template>
             <el-table-column prop="filename" :label="t('common.app.views.secRules.rulesTab.colFilename')" min-width="320" show-overflow-tooltip />
             <el-table-column prop="category" :label="t('common.app.views.secRules.common.category')" min-width="210">
-              <template #default="{ row }"><el-tag size="small" effect="plain" type="info">{{ crsCategoryLabel(row.category) }}</el-tag></template>
+              <template #default="{ row }"><StatusTag tone="info">{{ crsCategoryLabel(row.category) }}</StatusTag></template>
             </el-table-column>
             <el-table-column header-align="left" class-name="is-num" :label="t('common.app.views.secRules.rulesTab.colSize')" width="100" align="right">
               <template #default="{ row }">{{ formatSize(row.size) }}</template>
@@ -130,7 +130,7 @@
                  长正则被压成折行/错位（2026-10-27 用户裁定）。 -->
             <el-table-column :label="t('common.app.views.secRules.customTab.colConditionLogic')" width="140">
               <template #default="{ row }">
-                <el-tag size="small" effect="light" :type="row.condition_logic === 'or' ? 'warning' : 'info'">{{ row.condition_logic === 'or' ? t('common.app.views.secRules.customTab.condOr') : t('common.app.views.secRules.customTab.condAnd') }}</el-tag>
+                <StatusTag effect="light" :tone="logicTone(row.condition_logic)">{{ row.condition_logic === 'or' ? t('common.app.views.secRules.customTab.condOr') : t('common.app.views.secRules.customTab.condAnd') }}</StatusTag>
               </template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.customTab.colConditions')" min-width="320" class-name="rule-cond-cell">
@@ -139,7 +139,7 @@
                      （样式在 styles/main.css 的 .cond-chip-list/.cond-chip） -->
                 <div class="cond-chip-list">
                   <el-tooltip v-for="cond in row.conditions" :key="`${cond.target} ${cond.header_name ?? ''} ${cond.operator} ${cond.pattern}`" :content="`${conditionTargetLabel(cond.target, cond.header_name)} ${cond.operator} ${cond.pattern}`" placement="top" :show-after="200">
-                    <el-tag size="small" effect="plain" class="cond-chip">{{ conditionTargetLabel(cond.target, cond.header_name) }} {{ cond.operator }} {{ cond.pattern }}</el-tag>
+                    <StatusTag class="cond-chip" tone="info">{{ conditionTargetLabel(cond.target, cond.header_name) }} {{ cond.operator }} {{ cond.pattern }}</StatusTag>
                   </el-tooltip>
                 </div>
               </template>
@@ -148,12 +148,12 @@
               <template #default="{ row }">
                 <!-- 三态映射与编辑器（拦截/仅记录/放行计分）语义对齐——
                      pass 会累加异常分参与 949 评分拦截，与 log（仅记录）不可混示 -->
-                <el-tag :type="customActionView(row.action).type" size="small" effect="light">{{ customActionView(row.action).label }}</el-tag>
+                <StatusTag :tone="customActionView(row.action).tone" effect="light">{{ customActionView(row.action).label }}</StatusTag>
               </template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.common.status')" width="80">
               <template #default="{ row }">
-                <el-tag :type="row.enabled ? 'success' : 'info'" size="small" effect="light">{{ row.enabled ? t('common.app.views.secRules.common.enabled') : t('common.app.views.secRules.common.disabled') }}</el-tag>
+                <StatusTag :tone="boolTone(row.enabled)" effect="light">{{ row.enabled ? t('common.app.views.secRules.common.enabled') : t('common.app.views.secRules.common.disabled') }}</StatusTag>
               </template>
             </el-table-column>
             <!-- 引用策略：计数含禁用策略（悬浮逐条标注启用态），与同页 IP 名单的引用列同形；
@@ -209,13 +209,13 @@
             <el-table-column prop="name" :label="t('common.app.views.secRules.common.name')" min-width="150">
               <template #default="{ row }">
                 <AccessibleLink type="primary" @click="openIpListDialog(row as IPListRow)">{{ presetName(row as IPListRow) }}</AccessibleLink>
-                <el-tag v-if="row.preset_autoban" size="small" type="danger" effect="plain" style="margin-left: 6px;">{{ t('common.app.views.secRules.ipTab.autoBanTag') }}</el-tag>
-                <el-tag v-else-if="row.system" size="small" type="warning" effect="plain" style="margin-left: 6px;">{{ t('common.app.views.secRules.ipTab.builtinTag') }}</el-tag>
+                <StatusTag v-if="row.preset_autoban" tone="danger" style="margin-left: 6px;">{{ t('common.app.views.secRules.ipTab.autoBanTag') }}</StatusTag>
+                <StatusTag v-else-if="row.system" tone="warning" style="margin-left: 6px;">{{ t('common.app.views.secRules.ipTab.builtinTag') }}</StatusTag>
               </template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.common.category')" min-width="150">
               <template #default="{ row }">
-                <el-tag v-if="row.category" size="small" effect="plain" type="info">{{ ipListCategoryLabel(row.category) }}</el-tag>
+                <StatusTag v-if="row.category" tone="info">{{ ipListCategoryLabel(row.category) }}</StatusTag>
                 <template v-else>—</template>
               </template>
             </el-table-column>
@@ -338,7 +338,7 @@
                     <div v-for="g in UA_PRESET_GROUPS" :key="g.label" class="preset-group">
                       <span class="preset-group-label">{{ g.label }}</span>
                       <div class="preset-group-tags">
-                        <el-tag v-for="t in g.values" :key="t.value" size="small" effect="plain" class="preset-tag" role="button" tabindex="0" @click="cond.pattern = t.value" @keydown.enter.prevent="activateOnce($event, () => { cond.pattern = t.value })" @keydown.space.prevent="activateOnce($event, () => { cond.pattern = t.value })">{{ t.label }}</el-tag>
+                        <StatusTag v-for="t in g.values" :key="t.value" class="preset-tag" role="button" tabindex="0" @click="cond.pattern = t.value" @keydown.enter.prevent="activateOnce($event, () => { cond.pattern = t.value })" @keydown.space.prevent="activateOnce($event, () => { cond.pattern = t.value })" tone="info">{{ t.label }}</StatusTag>
                       </div>
                     </div>
                     <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.secRules.ruleDialog.uaPresetNote') }}</span></div>
@@ -467,8 +467,8 @@
                 </el-table-column>
                 <el-table-column :label="t('common.app.views.secRules.ipDialog.colRemaining')" width="90">
                   <template #default="{ row }">
-                    <el-tag v-if="!row.expires_at" size="small" effect="plain" type="info">{{ t('common.app.views.secRules.ipDialog.permanent') }}</el-tag>
-                    <el-tag v-else-if="autobanEntryExpired(row.expires_at)" size="small" effect="plain" type="info">{{ t('common.app.views.secRules.ipDialog.expiredTag') }}</el-tag>
+                    <StatusTag v-if="!row.expires_at" tone="info">{{ t('common.app.views.secRules.ipDialog.permanent') }}</StatusTag>
+                    <StatusTag v-else-if="autobanEntryExpired(row.expires_at)" tone="info">{{ t('common.app.views.secRules.ipDialog.expiredTag') }}</StatusTag>
                     <span v-else class="text-secondary">{{ autobanEntryRemaining(row.expires_at) }}</span>
                   </template>
                 </el-table-column>
@@ -603,8 +603,8 @@
           </el-table-column>
           <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
             <template #default="{ row }">
-              <el-tag v-if="!row.enabled" type="info" size="small" effect="light">{{ t('common.app.views.secRules.lib.closed') }}</el-tag>
-              <el-tag v-else :type="ip2regionSourceTagType(row.status)" size="small" effect="light">{{ ip2regionSourceLabel(row.status) }}</el-tag>
+              <StatusTag v-if="!row.enabled" tone="info" effect="light">{{ t('common.app.views.secRules.lib.closed') }}</StatusTag>
+              <StatusTag v-else :tone="ip2regionSourceTone(row.status)" effect="light">{{ ip2regionSourceLabel(row.status) }}</StatusTag>
             </template>
           </el-table-column>
           <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
@@ -674,8 +674,8 @@
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
           <template #default="{ row }">
-            <el-tag v-if="!row.update_enabled" type="info" size="small" effect="light">{{ t('common.app.views.secRules.lib.closed') }}</el-tag>
-            <el-tag v-else :type="libraryStatusTagType(row.update_status)" size="small" effect="light">{{ libraryStatusLabel(row.update_status) }}</el-tag>
+            <StatusTag v-if="!row.update_enabled" tone="info" effect="light">{{ t('common.app.views.secRules.lib.closed') }}</StatusTag>
+            <StatusTag v-else :tone="libraryTone(row.update_status)" effect="light">{{ libraryStatusLabel(row.update_status) }}</StatusTag>
           </template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
@@ -739,8 +739,8 @@
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
           <template #default="{ row }">
-            <el-tag v-if="!row.update_enabled" type="info" size="small" effect="light">{{ t('common.app.views.secRules.lib.closed') }}</el-tag>
-            <el-tag v-else :type="libraryStatusTagType(row.update_status)" size="small" effect="light">{{ libraryStatusLabel(row.update_status) }}</el-tag>
+            <StatusTag v-if="!row.update_enabled" tone="info" effect="light">{{ t('common.app.views.secRules.lib.closed') }}</StatusTag>
+            <StatusTag v-else :tone="libraryTone(row.update_status)" effect="light">{{ libraryStatusLabel(row.update_status) }}</StatusTag>
           </template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
@@ -795,7 +795,7 @@ import { IP_LIST_CATEGORIES, invalidateSharedEntriesCache } from '@/utils/securi
 // 名单分类显示映射:后端/存储为 zh 分类码(有限集合),en 用户经词条显示;
 // 未登记值(自定义名)回落原文。筛选/表单 value 保持 zh 原样不传译值。
 // ipListCategoryLabel 迁移至 utils/ipListCategoryLabel.ts 单源
-import { crsRuleCountLabel, libraryHealthTag, librarySourceHealthTag, libraryStatusLabel, libraryStatusTagType, restoreLibRow, summarizeLibrarySources } from '@/utils/securityLibraries'
+import { crsRuleCountLabel, libraryHealthTag, librarySourceHealthTag, libraryStatusLabel, restoreLibRow, summarizeLibrarySources } from '@/utils/securityLibraries'
 import { updaterName } from '@/utils/updaterName'
 import { hasOwn } from '@/utils/hasOwn'
 import { SECURITY_DESCRIPTION_MAX_RUNES, SECURITY_NAME_MAX_RUNES } from '@/utils/securityLimits'
@@ -805,7 +805,7 @@ import RuleLibScheduleEditor from '@/components/RuleLibScheduleEditor.vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { formatBytes } from '@/utils/formatBytes'
 import { formatInt } from '@/utils/formatInt'
@@ -830,6 +830,9 @@ import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
 import type { APIResponse, UserListItem } from '@/types'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { ip2regionSourceTone, libraryTone, logicTone, boolTone, customActionTone, type Tone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
 // —— 威胁情报库（v2.3.x 第二张规则来源卡）——
@@ -1214,12 +1217,6 @@ const ip2regionSourceLabel = (status: string) => {
     default: return t('common.app.views.secRules.lib.statusPending')
   }
 }
-const ip2regionSourceTagType = (status: string) => {
-  if (status === 'success') return 'success' as const
-  if (status === 'failed') return 'danger' as const
-  if (status === 'cancelled' || status === 'skipped') return 'warning' as const
-  return 'info' as const
-}
 const toggleIP2RegionV6 = async (val: boolean | string | number) => {
   if (writeBlocked()) return
   if (ip2regionInfo.value.v6_enabled === val) return
@@ -1232,7 +1229,7 @@ const toggleIP2RegionV6 = async (val: boolean | string | number) => {
     // security.savedButCaddyReloadFailed=已保存但重载失败（需用户知晓「待下次重载生效」），
     // security.updated=已更新。不用 zh 字面量比较。
     if (res.messageKey === 'security.savedButCaddyReloadFailed') {
-      ElMessage.warning(res.message || t('common.app.views.secRules.lib.v6ReloadFailed'))
+      toast.warning(res.message || t('common.app.views.secRules.lib.v6ReloadFailed'))
     } else {
       mfaAwareSuccess(t('common.app.views.secRules.lib.v6ToggleResult', { state: val ? t('common.app.views.secRules.lib.stateOn') : t('common.app.views.secRules.lib.stateOff') }))
     }
@@ -1302,17 +1299,17 @@ const editingRuleId = ref<number | null>(null)
 const savingRule = ref(false)
 const ruleForm = ref({ name: '', description: '', conditions: [] as CustomRuleCondition[], condition_logic: 'and' as 'and' | 'or', action: 'block', score: 5, enabled: true })
 
-const CUSTOM_ACTION_VIEWS: Record<string, { label: string; type: 'danger' | 'info' | 'warning' }> = {
-  block: { label: t('common.app.views.secRules.ruleDialog.actionBlock'), type: 'danger' },
-  log: { label: t('common.app.views.secRules.ruleDialog.actionLog'), type: 'info' },
-  pass: { label: t('common.app.views.secRules.ruleDialog.actionPass'), type: 'warning' },
+const CUSTOM_ACTION_LABELS: Record<string, string> = {
+  block: t('common.app.views.secRules.ruleDialog.actionBlock'),
+  log: t('common.app.views.secRules.ruleDialog.actionLog'),
+  pass: t('common.app.views.secRules.ruleDialog.actionPass'),
 }
 // 自定义规则动作三态视图：block=拦截 / log=仅记录 / pass=放行计分，
 // 与编辑器 radio 及后端发射语义（pass 累加异常分、log 不累分）一一对应；
 // 未知动作兜底原样展示（info），不与任何已知语义混淆。查表过 hasOwn：
 // action 来自库值，命中原型键时裸下标会把 Object.prototype 上的函数当标签渲染。
-const customActionView = (action: string): { label: string; type: 'danger' | 'info' | 'warning' } =>
-  (hasOwn(CUSTOM_ACTION_VIEWS, action) ? CUSTOM_ACTION_VIEWS[action] : { label: action || '—', type: 'info' })
+const customActionView = (action: string): { label: string; tone: Tone } =>
+  ({ label: (hasOwn(CUSTOM_ACTION_LABELS, action) ? CUSTOM_ACTION_LABELS[action] : action) || '—', tone: customActionTone(action) })
 
 // —— 可复用 IP 地址列表（第三个标签页）——
 // 分类预设：与安全策略「提取为列表」共用同一组选项
@@ -1425,10 +1422,10 @@ const applyIpListQuery = (): void => {
   const label = ipListQueryMode.value === 'cidr' ? t('common.app.views.secRules.ipDialog.cidrMode') : t('common.app.views.secRules.ipDialog.fuzzyMode')
   const hits = ipListEntriesFiltered.value.length
   if (hits === 0) {
-    ElMessage.warning(t('common.app.views.secRules.msgs.searchNotFound', { mode: label }))
+    toast.warning(t('common.app.views.secRules.msgs.searchNotFound', { mode: label }))
   } else {
     // 查询是只读操作：不走 MFA 宽限提示（mfaAwareSuccess 的宽限前缀只属于写操作）。
-    ElMessage.success(t('common.app.views.secRules.msgs.searchHits', { mode: label, hits }))
+    toast.success(t('common.app.views.secRules.msgs.searchHits', { mode: label, hits }))
   }
 }
 
@@ -1511,7 +1508,7 @@ const openIpListDialog = async (row?: IPListRow) => {
     if (requestSeq !== ipListDetailSeq) return
     // 失败态显性化并禁用保存：空 entries 下保存=全量清空名单
     ipListDetailFailed.value = true
-    ElMessage.error(t('common.app.views.secRules.msgs.loadEntriesFailReload'))
+    toast.error(t('common.app.views.secRules.msgs.loadEntriesFailReload'))
   } finally {
     if (requestSeq === ipListDetailSeq) loadingIpListDetail.value = false
   }
@@ -1542,11 +1539,11 @@ const reloadIpListDetail = async (): Promise<void> => {
     ipListOpenSnapshot.value = ipListForm.value.entries.map((e) => e.value)
     ipListDetailFailed.value = false
     ipListEntryPage.value = 1
-    ElMessage.success(t('common.app.views.secRules.msgs.loadedLatest'))
+    toast.success(t('common.app.views.secRules.msgs.loadedLatest'))
   } catch {
     if (requestSeq !== ipListDetailSeq) return
     ipListDetailFailed.value = true
-    ElMessage.error(t('common.app.views.secRules.msgs.loadEntriesFailLater'))
+    toast.error(t('common.app.views.secRules.msgs.loadEntriesFailLater'))
   } finally {
     if (requestSeq === ipListDetailSeq) loadingIpListDetail.value = false
   }
@@ -1567,13 +1564,13 @@ const mergeFreshAutobanEntries = async (id: number, entries: IPListEntry[]): Pro
     const res = await request.get<APIResponse<IPListRow>>(`/security/ip-lists/${id}`, { silent: true })
     serverEntries = res.data?.entries || []
   } catch {
-    ElMessage.error(t('common.app.views.secRules.msgs.concurrentBanAbort'))
+    toast.error(t('common.app.views.secRules.msgs.concurrentBanAbort'))
     return null
   }
   const merged = mergeConcurrentBanEntries(serverEntries, entries, ipListOpenSnapshot.value)
   if (merged.preserved.length > 0) {
     const preview = merged.preserved.slice(0, 5).join('、') + (merged.preserved.length > 5 ? t('common.app.views.secRules.msgs.etcSuffix') : '')
-    ElMessage.warning(t('common.app.views.secRules.msgs.preservedKept', { count: merged.preserved.length, preview }))
+    toast.warning(t('common.app.views.secRules.msgs.preservedKept', { count: merged.preserved.length, preview }))
   }
   return merged.entries
 }
@@ -1582,10 +1579,10 @@ const saveIpList = async () => {
   if (writeBlocked()) return
   if (savingIpList.value) return
   const name = ipListForm.value.name.trim()
-  if (!name) { ElMessage.warning(t('common.app.views.secRules.msgs.nameRequired')); return }
-  if (name.length > 50) { ElMessage.warning(t('common.app.views.secRules.msgs.nameTooLong')); return }
-  if (ipListForm.value.category.length > 32) { ElMessage.warning(t('common.app.views.secRules.msgs.categoryTooLong')); return }
-  if (ipListForm.value.description.length > 200) { ElMessage.warning(t('common.app.views.secRules.msgs.descTooLong')); return }
+  if (!name) { toast.warning(t('common.app.views.secRules.msgs.nameRequired')); return }
+  if (name.length > 50) { toast.warning(t('common.app.views.secRules.msgs.nameTooLong')); return }
+  if (ipListForm.value.category.length > 32) { toast.warning(t('common.app.views.secRules.msgs.categoryTooLong')); return }
+  if (ipListForm.value.description.length > 200) { toast.warning(t('common.app.views.secRules.msgs.descTooLong')); return }
 
   // 值与备注均为空的行视为未填写的占位行，保存时静默丢弃
   const entries = ipListForm.value.entries
@@ -1593,7 +1590,7 @@ const saveIpList = async () => {
     .filter((e) => e.value !== '' || e.remark !== '')
   const invalidEntry = entries.find((e) => e.value === '' || !isValidCidr(e.value))
   if (invalidEntry) {
-    ElMessage.error(invalidEntry.value
+    toast.error(invalidEntry.value
       ? t('common.app.views.secRules.msgs.entryInvalid', { entry: invalidEntry.value })
       : t('common.app.views.secRules.msgs.emptyEntryRows'))
     return
@@ -1605,7 +1602,7 @@ const saveIpList = async () => {
   // 的到期条目会把整表保存顶到上限（用户只能逐行删除）。
   const expiredEntryCount = entries.filter((e) => !!e.expires_at && autobanEntryExpired(e.expires_at)).length
   const activeEntryCount = entries.length - expiredEntryCount
-  if (activeEntryCount > IP_LIST_MAX_ENTRIES) { ElMessage.warning(t('common.app.views.secRules.msgs.maxEntriesExceeded', { max: IP_LIST_MAX_ENTRIES, current: activeEntryCount })); return }
+  if (activeEntryCount > IP_LIST_MAX_ENTRIES) { toast.warning(t('common.app.views.secRules.msgs.maxEntriesExceeded', { max: IP_LIST_MAX_ENTRIES, current: activeEntryCount })); return }
   // 已有名单 + 0 条：全量 PUT 会清空——必须二次确认且文案明示
   if (needsEmptyListConfirm(editingIpListId.value, entries.length)) {
     try {
@@ -1691,7 +1688,7 @@ const onImportEntriesFileChange = (event: Event): void => {
   input.value = '' // 复位以支持再次选择同一文件
   if (!file) return
   if (file.size > IP_LIST_IMPORT_MAX_BYTES) {
-    ElMessage.error(t('common.app.views.secRules.msgs.importFileTooLarge', { maxMb: Math.round(IP_LIST_IMPORT_MAX_BYTES / (1024 * 1024)) }))
+    toast.error(t('common.app.views.secRules.msgs.importFileTooLarge', { maxMb: Math.round(IP_LIST_IMPORT_MAX_BYTES / (1024 * 1024)) }))
     return
   }
   const reader = new FileReader()
@@ -1715,7 +1712,7 @@ const onImportEntriesFileChange = (event: Event): void => {
     } else if (outcome.invalidLines.length > 0) {
       // 无重复但存在非法行：只报「成功 N 条」会让用户误以为整份文件都已导入
       // （非法行被静默跳过）。成功数与非法行号必须同一条提示里点名。
-      ElMessage.warning(t('common.app.views.secRules.msgs.importDoneWithInvalid', {
+      toast.warning(t('common.app.views.secRules.msgs.importDoneWithInvalid', {
         count: outcome.newEntries.length,
         invalid: outcome.invalidLines.length,
         lines: pendingInvalidLineNos.value,
@@ -1725,7 +1722,7 @@ const onImportEntriesFileChange = (event: Event): void => {
       return
     }
   }
-  reader.onerror = () => { ElMessage.error(t('common.app.views.secRules.msgs.readFileFail')) }
+  reader.onerror = () => { toast.error(t('common.app.views.secRules.msgs.readFileFail')) }
   reader.readAsText(file)
 }
 
@@ -1735,7 +1732,7 @@ const exportIpListEntries = (): void => {
     .map((e) => ({ value: e.value.trim(), remark: e.remark.trim() }))
     .filter((e) => e.value !== '' || e.remark !== '')
   if (entries.length === 0) {
-    ElMessage.warning(t('common.app.views.secRules.msgs.nothingToExport'))
+    toast.warning(t('common.app.views.secRules.msgs.nothingToExport'))
     return
   }
   // 首字符写入 UTF-8 BOM，避免 Excel 直接打开中文备注乱码；字段级 CSV
@@ -2013,7 +2010,7 @@ const ensureScheduleTz = async () => {
 const savingCRSSchedule = ref(false)
 const saveCRSSchedule = async ({ days, time }: { days: number[]; time: string }) => {
   if (writeBlocked()) return
-  if (crsScheduleHint.value) { ElMessage.warning(crsScheduleHint.value); return }
+  if (crsScheduleHint.value) { toast.warning(crsScheduleHint.value); return }
   savingCRSSchedule.value = true
   try {
     await request.put('/security/crs/schedule', { days, time })
@@ -2025,7 +2022,7 @@ const saveCRSSchedule = async ({ days, time }: { days: number[]; time: string })
 const savingIP2RegionSchedule = ref(false)
 const saveIP2RegionSchedule = async ({ days, time }: { days: number[]; time: string }) => {
   if (writeBlocked()) return
-  if (ip2regionScheduleHint.value) { ElMessage.warning(ip2regionScheduleHint.value); return }
+  if (ip2regionScheduleHint.value) { toast.warning(ip2regionScheduleHint.value); return }
   savingIP2RegionSchedule.value = true
   try {
     await request.put('/security/ip2region/schedule', { days, time })
@@ -2037,7 +2034,7 @@ const saveIP2RegionSchedule = async ({ days, time }: { days: number[]; time: str
 const savingThreatSchedule = ref(false)
 const saveThreatSchedule = async ({ days, time }: { days: number[]; time: string }) => {
   if (writeBlocked()) return
-  if (threatScheduleHint.value) { ElMessage.warning(threatScheduleHint.value); return }
+  if (threatScheduleHint.value) { toast.warning(threatScheduleHint.value); return }
   savingThreatSchedule.value = true
   try {
     await request.put('/security/threat-lib/schedule', { days, time })
@@ -2049,7 +2046,7 @@ const saveThreatSchedule = async ({ days, time }: { days: number[]; time: string
 const savingCrawlerSchedule = ref(false)
 const saveCrawlerSchedule = async ({ days, time }: { days: number[]; time: string }) => {
   if (writeBlocked()) return
-  if (crawlerScheduleHint.value) { ElMessage.warning(crawlerScheduleHint.value); return }
+  if (crawlerScheduleHint.value) { toast.warning(crawlerScheduleHint.value); return }
   savingCrawlerSchedule.value = true
   try {
     await request.put('/security/crawler-lib/schedule', { days, time })
@@ -2121,29 +2118,29 @@ const openRuleDialog = (row?: CustomRule) => {
 
 const saveCustomRule = async () => {
   if (writeBlocked() || savingRule.value) return
-  if (!ruleForm.value.name.trim()) { ElMessage.warning(t('common.app.views.secRules.msgs.ruleNameRequired')); return }
-  if (!ruleForm.value.conditions.length) { ElMessage.warning(t('common.app.views.secRules.msgs.needCondition')); return }
+  if (!ruleForm.value.name.trim()) { toast.warning(t('common.app.views.secRules.msgs.ruleNameRequired')); return }
+  if (!ruleForm.value.conditions.length) { toast.warning(t('common.app.views.secRules.msgs.needCondition')); return }
   // 上限与后端写侧门同源（条件数/pattern 字节）：不前置拦截只能等 400，且无字段定位。
   if (ruleForm.value.conditions.length > CUSTOM_RULE_MAX_CONDITIONS) {
-    ElMessage.error(t('common.app.views.secRules.msgs.maxConditionsExceeded', { max: CUSTOM_RULE_MAX_CONDITIONS, current: ruleForm.value.conditions.length }))
+    toast.error(t('common.app.views.secRules.msgs.maxConditionsExceeded', { max: CUSTOM_RULE_MAX_CONDITIONS, current: ruleForm.value.conditions.length }))
     return
   }
   for (const cond of ruleForm.value.conditions) {
-    if (!cond.pattern.trim()) { ElMessage.error(t('common.app.views.secRules.msgs.patternRequired')); return }
+    if (!cond.pattern.trim()) { toast.error(t('common.app.views.secRules.msgs.patternRequired')); return }
     if (patternOverLimit(cond.pattern)) {
-      ElMessage.error(t('common.app.views.secRules.msgs.patternOverLimitErr', { max: CUSTOM_RULE_MAX_PATTERN_BYTES, preview: cond.pattern.slice(0, 20), bytes: patternByteLength(cond.pattern) }))
+      toast.error(t('common.app.views.secRules.msgs.patternOverLimitErr', { max: CUSTOM_RULE_MAX_PATTERN_BYTES, preview: cond.pattern.slice(0, 20), bytes: patternByteLength(cond.pattern) }))
       return
     }
     if (cond.pattern.endsWith('\\')) {
-      ElMessage.error(cond.operator === 'regex'
+      toast.error(cond.operator === 'regex'
         ? t('common.app.views.secRules.msgs.regexBackslashTail')
         : t('common.app.views.secRules.msgs.opBackslashTail'))
       return
     }
-    if (cond.operator === 'regex' && !isValidRegex(cond.pattern)) { ElMessage.error(t('common.app.views.secRules.msgs.regexSyntaxErr', { pattern: cond.pattern })); return }
+    if (cond.operator === 'regex' && !isValidRegex(cond.pattern)) { toast.error(t('common.app.views.secRules.msgs.regexSyntaxErr', { pattern: cond.pattern })); return }
     // 空串放行=匹配全部头的值（与模板提示文案/后端契约一致）；非空必须合法 token。
     if (cond.target === 'headers' && !headerNameSaveAllowed(cond.header_name)) {
-      ElMessage.error(t('common.app.views.secRules.msgs.headerNameInvalid'));
+      toast.error(t('common.app.views.secRules.msgs.headerNameInvalid'));
       return
     }
   }
@@ -2241,19 +2238,19 @@ onUnmounted(() => {
 
 .rule-condition-row {
   display: flex; gap: 12px; margin-bottom: 12px; align-items: flex-start; flex-wrap: wrap;
-  padding: 12px; background: #f9fafb; border: 1px solid #e5e7eb;
+  padding: 12px; background: var(--surface-head); border: 1px solid var(--border);
   position: relative; transition: border-color 0.2s;
 }
-.rule-condition-row:hover { border-color: #d1d5db; }
+.rule-condition-row:hover { border-color: var(--border-strong); }
 /* 删除按钮与左侧输入框垂直对齐：link 按钮默认 height:auto（约 22px）与 small
  * 输入框 24px 错位——显式 24px 高度+零垂直内边距，内容在框内居中。 */
 .rule-condition-row .el-button--danger { margin-left: auto; align-self: flex-start; height: var(--btn-h-sm); padding: 0 2px; }
 
 /* 弹框头库专属色（DialogHeader tone-class 透传；:deep 穿透子组件——本页弹框未 append-to-body） */
-:deep(.dh-icon.lib-icon--crs) { background: #eff6ff; color: #3b82f6; }
-:deep(.dh-icon.lib-icon--ip) { background: #f0fdfa; color: #0d9488; }
-:deep(.dh-icon.lib-icon--threat) { background: #fff1f2; color: #e11d48; }
-:deep(.dh-icon.lib-icon--crawler) { background: #fff7ed; color: #ea580c; }
+:deep(.dh-icon.lib-icon--crs) { background: var(--primary-bg); color: var(--primary); }
+:deep(.dh-icon.lib-icon--ip) { background: var(--success-bg); color: var(--el-color-success-dark-2); }
+:deep(.dh-icon.lib-icon--threat) { background: var(--danger-bg); color: var(--danger); }
+:deep(.dh-icon.lib-icon--crawler) { background: var(--warning-bg); color: var(--el-color-warning-dark-2); }
 .add-condition-row { display: flex; align-items: center; gap: 8px; }
 .add-condition-btn { margin-top: 4px; }
 .pattern-col { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
@@ -2261,7 +2258,7 @@ onUnmounted(() => {
 /* 头名输入宽度（原内联样式收敛）；类名兼作 securityRuleHeaderName 钉测的语义锚 */
 .header-name-input { width: 180px; flex: none; }
 /* 正则语法错误/超限警示图标：警示黄（与 regex-test-result.regex-invalid 同色） */
-.regex-error-icon { color: #f59e0b; flex: none; }
+.regex-error-icon { color: var(--warning); flex: none; }
 .preset-section { flex: 1 1 100%; min-width: 0; width: 100%; margin-top: 4px; }
 .preset-header {
   cursor: pointer; padding: 2px 0; user-select: none;
@@ -2269,22 +2266,22 @@ onUnmounted(() => {
   background: none; border: 0; font: inherit; text-align: left;
 }
 /* 焦点环走 main.css 全局单源（DS-ST-2）。 */
-.preset-toggle { font-size: 12px; color: #6b7280; }
-.preset-tags-block { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: #fff; border: 1px dashed #e5e7eb; margin-left: 0; }
+.preset-toggle { font-size: 12px; color: var(--text-secondary); }
+.preset-tags-block { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: var(--surface-card); border: 1px dashed var(--border); margin-left: 0; }
 .preset-group { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
-.preset-group-label { font-size: 12px; color: #6b7280; flex: 0 0 56px; text-align: right; line-height: 1; }
+.preset-group-label { font-size: 12px; color: var(--text-secondary); flex: 0 0 56px; text-align: right; line-height: 1; }
 .preset-group-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; flex: 1; align-items: center; }
 .preset-group-tags .el-tag { margin: 0; }
 .preset-group-tags .preset-tag { cursor: pointer; }
-.regex-extras { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding: 6px 8px; background: #fff; border: 1px dashed #e5e7eb; box-sizing: border-box; }
+.regex-extras { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding: 6px 8px; background: var(--surface-card); border: 1px dashed var(--border); box-sizing: border-box; }
 .regex-presets { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 4px; }
 .regex-preset-link { font-size: 12px; }
 .regex-tester { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .regex-test-input { width: 240px; }
 .regex-test-result { font-size: 12px; font-weight: 500; white-space: nowrap; }
-.regex-test-result.regex-match { color: #10b981; }
-.regex-test-result.regex-nomatch { color: #ef4444; }
-.regex-test-result.regex-invalid { color: #f59e0b; }
+.regex-test-result.regex-match { color: var(--success); }
+.regex-test-result.regex-nomatch { color: var(--danger); }
+.regex-test-result.regex-invalid { color: var(--warning); }
 /* 工具栏：搜索框与操作按钮同行——显式垂直居中（默认 stretch 会把按钮拉高/错位） */
 .table-toolbar { display: flex; justify-content: flex-end; align-items: center; margin-bottom: 16px; }
 .search-input { width: 280px; }
@@ -2304,7 +2301,7 @@ onUnmounted(() => {
 .ip-query-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 0; margin-left: auto; min-width: 0; }
 .ip-query-bar .ip-query-input { width: 260px; flex: none; }
 .ip-query-bar .el-radio-group, .ip-query-bar .el-button { flex: none; }
-.ip-entry-index { color: #9ca3af; font-variant-numeric: tabular-nums; }
+.ip-entry-index { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 /* 名单条目非法红框由 main.css 全局 .el-input.is-error 规则承担 */
 /* .rules-pagination 已收敛 styles/main.css（四处逐字重复单源化） */
 .threat-source-url {
@@ -2316,32 +2313,32 @@ onUnmounted(() => {
   vertical-align: bottom;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-secondary);
 }
 
 .threat-source-table { margin-bottom: 0; }
 .library-sources-panel { margin-bottom: 12px; }
-.update-log-container { min-height: 320px; max-height: 480px; overflow: auto; background: #1e293b; padding: 12px; }
+.update-log-container { min-height: 320px; max-height: 480px; overflow: auto; background: var(--surface-code-soft); padding: 12px; }
 
 .ip2region-sources { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
 .lib-summary-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .lib-health-tag { margin: 0; }
-.lib-summary-warn-text { color: #dc2626; font-weight: 600; font-size: 12px; margin-left: 4px; }
+.lib-summary-warn-text { color: var(--el-color-danger-dark-2); font-weight: 600; font-size: 12px; margin-left: 4px; }
 
-.lib-summary { color: #909399; font-size: 12px; font-weight: 400; }
+.lib-summary { color: var(--text-secondary); font-size: 12px; font-weight: 400; }
 .lib-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .lib-icon { flex-shrink: 0; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
-.lib-icon--crs { background: #eff6ff; color: #3b82f6; }
-.lib-icon--ip { background: #f0fdfa; color: #0d9488; }
-.lib-icon--threat { background: #fff1f2; color: #e11d48; }
-.lib-icon--crawler { background: #fff7ed; color: #ea580c; }
+.lib-icon--crs { background: var(--primary-bg); color: var(--primary); }
+.lib-icon--ip { background: var(--success-bg); color: var(--el-color-success-dark-2); }
+.lib-icon--threat { background: var(--danger-bg); color: var(--danger); }
+.lib-icon--crawler { background: var(--warning-bg); color: var(--el-color-warning-dark-2); }
 .lib-name-text { min-width: 0; }
 .update-log-container--compact { min-height: 200px; max-height: 240px; }
 .lib-name-main { font-weight: 600; color: var(--el-text-color-primary); }
-.lib-name-sub { color: #909399; font-size: 12px; word-break: break-all; }
+.lib-name-sub { color: var(--text-secondary); font-size: 12px; word-break: break-all; }
 .lib-version { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 12px; }
 .lib-count { font-variant-numeric: tabular-nums; }
-.update-log-content { margin: 0; color: #e4e4e7; font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
+.update-log-content { margin: 0; color: var(--border); font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
 </style>
 
 <!-- el-tooltip popper 挂载到 body，scoped 样式无法命中，单独非 scoped 块 -->

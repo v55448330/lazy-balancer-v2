@@ -97,7 +97,7 @@ test('状态首次加载期间不渲染主节点徽章，避免刷新时参数�
   // 都会让初值（loading=true / is_master=false）把参数区先右移再回位。
   const labelAt = page.indexOf("t('app.security.events.masterOnlyBadge')")
   assert.ok(labelAt > 0, '前置：从节点徽章必须存在（否则本断言空转）')
-  const badge = elementSlice(page, page.lastIndexOf('<el-tag', labelAt), 'el-tag')
+  const badge = elementSlice(page, page.lastIndexOf('<StatusTag', labelAt), 'StatusTag')
   const guard = /v-if="([^"]+)"/.exec(badge)
   assert.ok(guard !== null, '徽章必须由 v-if 守卫')
   const conditions = guard[1].split('&&').map((part) => part.trim())

@@ -3,6 +3,8 @@
   <span v-else class="form-hint-inline" :class="tone ? `is-${tone}` : undefined" :title="text">{{ text }}</span>
 </template>
 
+import { tokens } from '@/designTokens'
+import { tokens } from '@/designTokens'
 <script setup lang="ts">
 // 说明文字单源（DESIGN_SPEC §26-5，2026-11-26 二次修订）。两种形态，不写裸类名：
 //   行内右置（默认）：<FormNote :text="…" /> —— 与控件同一行、最多 2 行折行

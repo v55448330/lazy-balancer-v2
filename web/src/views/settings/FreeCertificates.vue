@@ -57,7 +57,7 @@
         <el-table-column prop="min_interval_ms" :label="t('app.settings.freeCerts.ca.colMinInterval')" width="120" />
         <el-table-column prop="enabled" :label="t('app.settings.freeCerts.ca.colStatus')" width="80">
           <template #default="{ row }">
-            <el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</el-tag>
+            <StatusTag :tone="boolTone(row.enabled)">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</StatusTag>
           </template>
         </el-table-column>
         <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="140">
@@ -85,7 +85,7 @@
         <el-table-column prop="dns_provider" :label="t('app.settings.freeCerts.dns.colProvider')" />
         <el-table-column prop="enabled" :label="t('app.settings.freeCerts.ca.colStatus')" width="80">
           <template #default="{ row }">
-            <el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</el-tag>
+            <StatusTag :tone="boolTone(row.enabled)">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</StatusTag>
           </template>
         </el-table-column>
         <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="180">
@@ -244,7 +244,7 @@ import FormNote from '@/components/common/FormNote.vue'
 import { isConfigUnchanged } from '@/utils/saveResult'
 import { useSettingsFormTracker } from '@/composables/useSettingsDraft'
 import { useAuthStore } from '@/stores/auth'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { Check, Connection, Document, OfficeBuilding, Plus, Postcard, Setting } from '@element-plus/icons-vue'
 import CertJobs from './CertJobs.vue'
 import DialogHeader from '@/components/DialogHeader.vue'
@@ -255,6 +255,9 @@ import { dnsConfigNeedsChallenge, type DnsConfigBaseline } from '@/utils/dnsConf
 import { selectableReferencedOptions, referencedOptionLabel } from '@/utils/caProviderOptions'
 import { acmeGlobalWritePayload, CERT_RENEWAL_DAYS_MAX } from '@/utils/configValues'
 import type { APIResponse } from '@/types'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { boolTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
 
@@ -507,7 +510,7 @@ const saveCAProvider = async () => {
   if (isReadOnly.value || savingCA.value) return
   const credentials = caProviderCredentialsPayload(caForm.provider)
   if (credentials === null) {
-    ElMessage.error(t('app.settings.freeCerts.ca.unknownProvider', { provider: caForm.provider }))
+    toast.error(t('app.settings.freeCerts.ca.unknownProvider', { provider: caForm.provider }))
     return
   }
 
@@ -571,7 +574,7 @@ const openConfigDialog = (config?: CertConfig) => {
   // 依赖未就绪不得进表单：/dns-providers 失败或为空时凭证字段无法派生，
   // 用户填完点保存只会拿到 400（等同让用户白填一屏）。
   if (providersError.value || providers.value.length === 0) {
-    ElMessage.warning(providersError.value
+    toast.warning(providersError.value
       ? t('app.settings.freeCerts.dns.listLoadFail')
       : t('app.settings.freeCerts.dns.noneAvailable'))
     return
@@ -670,7 +673,7 @@ const saveConfig = async () => {
     payload.dns_credentials = { ...form.value.dns_credentials }
   }
   if (!payload.name || !payload.dns_provider) {
-    ElMessage.warning(t('app.settings.freeCerts.dns.nameAndProviderRequired'))
+    toast.warning(t('app.settings.freeCerts.dns.nameAndProviderRequired'))
     return
   }
   try {
@@ -821,43 +824,43 @@ const testConfig = async (config: CertConfig) => {
 
 const handleSave = async () => {
   if (!props.configLoaded) {
-    ElMessage.warning(t('app.settings.freeCerts.messages.configNotLoaded'))
+    toast.warning(t('app.settings.freeCerts.messages.configNotLoaded'))
     return
   }
   if (isReadOnly.value) return
   if (savingGlobal.value) return
   if (!global.value.acme_email || !global.value.acme_email.trim()) {
-    ElMessage.warning(t('app.settings.freeCerts.messages.acmeEmailRequired'))
+    toast.warning(t('app.settings.freeCerts.messages.acmeEmailRequired'))
     return
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(global.value.acme_email.trim())) {
-    ElMessage.warning(t('app.settings.freeCerts.messages.acmeEmailInvalid'))
+    toast.warning(t('app.settings.freeCerts.messages.acmeEmailInvalid'))
     return
   }
   if (!global.value.default_ca_provider_id) {
-    ElMessage.warning(t('app.settings.freeCerts.acme.caProviderPlaceholder'))
+    toast.warning(t('app.settings.freeCerts.acme.caProviderPlaceholder'))
     return
   }
   // CA 提供商列表未就绪时不能把「加载失败/加载中」误报成「不存在」：前者
   // 下拉本就没有选项，用户「重新选择」无从下手，且整卡保存被无故阻断。
   // 前置门按「加载态 → 失败态 → 真不存在」排序。
   if (loadingCAProviders.value) {
-    ElMessage.warning(t('app.settings.freeCerts.messages.caListLoading'))
+    toast.warning(t('app.settings.freeCerts.messages.caListLoading'))
     return
   }
   if (caProvidersError.value) {
-    ElMessage.warning(t('app.settings.freeCerts.messages.caListLoadFail'))
+    toast.warning(t('app.settings.freeCerts.messages.caListLoadFail'))
     return
   }
   // 默认 CA 被禁用/删除后，整卡任何保存都会被写侧门拒绝（英文 400）——
   // 前置为可定位的中文提示，避免只改其它字段也无法保存。
   const defaultCA = caProviders.value.find((p) => p.id === global.value.default_ca_provider_id)
   if (!defaultCA) {
-    ElMessage.warning(t('app.settings.freeCerts.messages.defaultCaMissing'))
+    toast.warning(t('app.settings.freeCerts.messages.defaultCaMissing'))
     return
   }
   if (!defaultCA.enabled) {
-    ElMessage.warning(t('app.settings.freeCerts.messages.defaultCaDisabled'))
+    toast.warning(t('app.settings.freeCerts.messages.defaultCaDisabled'))
     return
   }
   savingGlobal.value = true
@@ -882,7 +885,7 @@ const handleSave = async () => {
     // 无变化判定走语言无关 messageKey（caddy.configUnchanged）：原 zh 字面量 includes 在 en
     // 下恒失配 → 无变化被谎报为「保存成功」。
     if (isConfigUnchanged(saveResp as unknown as { message?: string; messageKey?: string })) {
-      ElMessage.info((saveResp as unknown as { message?: string }).message || t('app.settings.freeCerts.messages.noChanges'))
+      toast.info((saveResp as unknown as { message?: string }).message || t('app.settings.freeCerts.messages.noChanges'))
     } else {
       mfaAwareSuccess(t('app.settings.freeCerts.messages.saved'))
     }

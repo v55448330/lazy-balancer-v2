@@ -11,6 +11,8 @@
   </header>
 </template>
 
+import { tokens } from '@/designTokens'
+import { tokens } from '@/designTokens'
 <script setup lang="ts">
 // 页面头部唯一形态（DESIGN_SPEC §27 / DS-P-2）。取代 12 份手写 page-header 结构。
 // 文案 prop 接收**已翻译字符串**（调用方 t(...)）；组件内不取 t()。

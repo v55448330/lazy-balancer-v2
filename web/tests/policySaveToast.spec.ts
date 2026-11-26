@@ -32,8 +32,8 @@ test('策略保存：单条结果消息，服务端 message 优先，退化后�
     showSaveResult({ message }, '保存成功')
     assert.equal(calls.length, 1, '一个保存结果只能产生一次消息调用')
     if (message.includes(CADDY_APPLY_FAILED_MARKER)) {
-      assert.equal(calls[0].fn, 'ElMessage')
-      assert.deepEqual(calls[0].arg, { type: 'warning', message, duration: 0, showClose: true })
+      assert.equal(calls[0].fn, 'ElMessage.warning')
+      assert.equal(calls[0].arg, message)
     } else {
       assert.deepEqual(calls[0], { fn: 'mfaAwareSuccess', arg: message })
     }

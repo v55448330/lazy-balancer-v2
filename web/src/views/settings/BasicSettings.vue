@@ -159,14 +159,14 @@
                  AccessibleLink 保证键盘/读屏可达（与页内「支持的操作」同族）。
                  提示置于版本号标签左侧，small 号不加粗。 -->
             <AccessibleLink v-if="updateAvailable" type="warning" size="small" class="update-hint-link" @click="openUpdateDialog">{{ t('app.settings.basic.update.badgeHint', { title: t('app.settings.basic.update.title'), version: updateBadgeVersion }) }}</AccessibleLink>
-            <el-tag type="info" size="small">{{ appVersion }}</el-tag>
+            <StatusTag tone="info">{{ appVersion }}</StatusTag>
           </div>
         </div>
         <div class="info-item">
           <span class="info-label">{{ t('app.settings.basic.system.runMode') }}</span>
-          <el-tag :type="authStore.nodeMode === 'master' ? 'success' : authStore.nodeMode === 'slave' ? 'warning' : 'info'" size="small">
+          <StatusTag :tone="nodeModeTone(authStore.nodeMode)">
             {{ authStore.nodeMode === 'master' ? t('app.settings.basic.system.master') : authStore.nodeMode === 'slave' ? t('app.settings.basic.system.slave') : t('app.settings.basic.system.loading') }}
-          </el-tag>
+          </StatusTag>
         </div>
         <div class="info-item">
           <span class="info-label">{{ t('app.settings.basic.system.backup') }}</span>
@@ -262,7 +262,7 @@
           <div class="dialog-panel release-panel">
             <div class="release-version-row">
               <span class="release-version">{{ stableUpdate.version }}</span>
-              <el-tag type="success" size="small">{{ t('app.settings.basic.update.stable') }}</el-tag>
+              <StatusTag tone="success">{{ t('app.settings.basic.update.stable') }}</StatusTag>
             </div>
             <p v-if="stableUpdate.theme" class="release-theme">{{ stableUpdate.theme }}</p>
             <ul v-if="stableUpdate.notes?.length" class="release-notes">
@@ -274,7 +274,7 @@
           <div class="dialog-panel release-panel">
             <div class="release-version-row">
               <span class="release-version">{{ betaUpdate.version }}</span>
-              <el-tag type="warning" size="small">{{ t('app.settings.basic.update.beta') }}</el-tag>
+              <StatusTag tone="warning">{{ t('app.settings.basic.update.beta') }}</StatusTag>
             </div>
             <p v-if="betaUpdate.theme" class="release-theme">{{ betaUpdate.theme }}</p>
             <ul v-if="betaUpdate.notes?.length" class="release-notes">
@@ -321,7 +321,7 @@
         <el-button size="default" v-if="importBackupId === null" :icon="Upload" @click="chooseImportFile">{{ t('app.settings.basic.import.chooseFile') }}</el-button>
         <template v-if="importFileName">
           <span class="import-filename">{{ importFileName }}</span>
-          <el-tag v-if="importBackupId !== null" size="small" type="info">{{ t('app.settings.basic.import.serverBackup') }}</el-tag>
+          <StatusTag v-if="importBackupId !== null" tone="info">{{ t('app.settings.basic.import.serverBackup') }}</StatusTag>
         </template>
         <FormNote v-else :text="t('app.settings.basic.import.formatsHint')" />
       </div>
@@ -354,9 +354,9 @@
           <!-- 0 选择时摘要/冲突/覆盖范围必须一并隐藏（否则与「本次不会
                覆盖任何数据」并存，展示的是上次选择的陈旧预览）。 -->
           <template v-if="importValidation.valid && importPreviewSelected">
-            <el-tag :type="importValidation.type === 'v1' ? 'warning' : 'success'" size="small">
+            <StatusTag :tone="importVersionTone(importValidation.type)">
               {{ importValidation.type === 'v1' ? t('app.settings.basic.import.v1Compat') : t('app.settings.basic.import.v2Full') }}
-            </el-tag>
+            </StatusTag>
             <div class="import-summary">
               <span v-for="(count, key) in importValidation.summary" :key="key" class="import-summary-chip" :class="{ 'is-zero': !count }">
                 {{ importSummaryLabel(key) }}·{{ count }}
@@ -484,9 +484,9 @@
           </el-table-column>
           <el-table-column :label="t('app.settings.basic.autoBackup.colStatus')" width="70">
             <template #default="{ row }">
-              <el-tag :type="row.status === 'success' ? 'success' : 'danger'" size="small" effect="light">
+              <StatusTag :tone="successOrDangerTone(row.status === 'success')" effect="light">
                 {{ row.status === 'success' ? t('app.settings.basic.autoBackup.success') : t('app.settings.basic.autoBackup.failure') }}
-              </el-tag>
+              </StatusTag>
             </template>
           </el-table-column>
           <!-- 内容列只显备份范围（2026-09-21 用户裁定）；各表行数明细+触发方式移入 hover -->
@@ -575,7 +575,7 @@ import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import FormNote from '@/components/common/FormNote.vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { request, mfaAwareSuccess, suspendSessionExpiredHandling } from '@/utils/api'
 import { formatBytes } from '@/utils/formatBytes'
 import { isConfigUnchanged } from '@/utils/saveResult'
@@ -608,6 +608,9 @@ import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import type { SystemInfo } from '@/types'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { importVersionTone, nodeModeTone, successOrDangerTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t, locale } = useI18n()
 // 列表拼接分隔符随语言(en 逗号/zh 顿号)
@@ -877,7 +880,7 @@ const fetchAutoBackup = async (quiet = false): Promise<void> => {
       const now = Date.now()
       if (shouldToastQuietPollError(autoBackupLoaded.value, now, lastAutoBackupErrorToastAt)) {
         lastAutoBackupErrorToastAt = now
-        ElMessage.error(t('app.settings.basic.autoBackup.refreshFail'))
+        toast.error(t('app.settings.basic.autoBackup.refreshFail'))
       }
     }
     return
@@ -907,7 +910,7 @@ const fetchAutoBackup = async (quiet = false): Promise<void> => {
       },
       onError: () => {
         // silent 模式全局拦截器不会提示：只让当前会话披露失败。
-        ElMessage.error(t('app.settings.basic.autoBackup.readFail'))
+        toast.error(t('app.settings.basic.autoBackup.readFail'))
       },
       onFinally: () => { autoBackupLoading.value = false },
     },
@@ -934,7 +937,7 @@ const saveAutoBackupSettings = async (): Promise<boolean> => {
   // （按钮禁用只是入口层，不能覆盖全部触发路径；backupDisabled 同时含节点模式门）。
   if (backupDisabled.value || !autoBackupSectionsValid.value || autoBackupSaving.value) return false
   if (!autoBackupLoaded.value || autoBackupLoading.value) {
-    ElMessage.warning(t('app.settings.basic.autoBackup.notLoaded'))
+    toast.warning(t('app.settings.basic.autoBackup.notLoaded'))
     return false
   }
   // 占位先于确认：确认框悬挂期按钮已进入在途态，第二击不会再叠一个确认框。
@@ -965,7 +968,7 @@ const saveAutoBackupSettings = async (): Promise<boolean> => {
 const runAutoBackupNow = async (): Promise<void> => {
   if (backupDisabled.value || autoBackupRunning.value) return
   if (!autoBackupCanRunNow.value) {
-    ElMessage.warning(t('app.settings.basic.autoBackup.runBlocked'))
+    toast.warning(t('app.settings.basic.autoBackup.runBlocked'))
     return
   }
   // 占位先于确认：确认框悬挂期按钮已进入在途态，第二击不会再叠一个确认框。
@@ -996,9 +999,9 @@ const runAutoBackupNow = async (): Promise<void> => {
     if (completed?.status === 'success') {
       mfaAwareSuccess(t('app.settings.basic.autoBackup.manualDone'))
     } else if (completed) {
-      ElMessage.error(completed.message || t('app.settings.basic.autoBackup.manualFail'))
+      toast.error(completed.message || t('app.settings.basic.autoBackup.manualFail'))
     } else if (!completed && autoBackupVisible.value) {
-      ElMessage.warning(t('app.settings.basic.autoBackup.resultTimeout'))
+      toast.warning(t('app.settings.basic.autoBackup.resultTimeout'))
     }
   } catch {
     // 全局拦截器已提示（409=已有备份在执行）
@@ -1445,7 +1448,7 @@ const confirmImport = async (): Promise<void> => {
   const validation = importValidation.value
   if (!validation?.valid || importing.value) return
   // 未选分类先于最终确认弹框拦截（路径强制 ['rules']，不可达此分支）
-  if (importSections.value.length === 0) { ElMessage.warning(t('app.settings.basic.import.needSection')); return }
+  if (importSections.value.length === 0) { toast.warning(t('app.settings.basic.import.needSection')); return }
   // 全量导入是全仓破坏性最强的操作（覆盖规则、用户、密钥、证书任务与全部凭证），
   // 此前是唯一缺二次确认弹框的破坏性操作——「确认导入」按钮与警示文案不足以兜底误点。
   try {
@@ -1707,7 +1710,7 @@ const applySiteLocation = (key: string): void => {
   }
   const coords = coordsForSiteLocation(key)
   if (!coords) {
-    ElMessage.error(t('app.settings.basic.tz.locationMissing'))
+    toast.error(t('app.settings.basic.tz.locationMissing'))
     siteLocationKey.value = nearestSiteLocation(settings.value.server_map_lat ?? 0, settings.value.server_map_lon ?? 0)
     return
   }
@@ -2009,7 +2012,7 @@ const notifyTlsRestarting = (toHttps: boolean) => {
   // 兜底提醒（不导航）：无论是否已关闭弹窗，15s 后提示一次手动访问新地址
   tlsProtocolFallbackTimer = setTimeout(() => {
     // 实现明确「不盲跳」（见上），文案不得再承诺自动跳转
-    if (!disposed) ElMessage.warning(t('app.settings.basic.restart.manualUrl', { target }))
+    if (!disposed) toast.warning(t('app.settings.basic.restart.manualUrl', { target }))
   }, 15000)
 }
 
@@ -2048,7 +2051,7 @@ const handleRestart = async () => {
 
 const handleSave = async () => {
   if (!props.configLoaded) {
-    ElMessage.warning(t('app.settings.basic.messages.configNotLoaded'))
+    toast.warning(t('app.settings.basic.messages.configNotLoaded'))
     return
   }
   if (isReadOnly.value) return
@@ -2057,12 +2060,12 @@ const handleSave = async () => {
   // 材料发送判据单源（与 enabled 解耦）：后端对禁用态新上传材料同样校验并落库。
   const tlsStaged = adminTlsSendsStagedCert({ mode: adminTls.value.mode, hasStagedCert: stagedAdminTlsCert.value !== null })
   if (tlsPending && adminTls.value.enabled && adminTls.value.mode === 'upload' && !stagedAdminTlsCert.value && !adminTlsHasCert.value) {
-    ElMessage.warning(t('app.settings.basic.messages.tlsUploadRequired'))
+    toast.warning(t('app.settings.basic.messages.tlsUploadRequired'))
     return
   }
   const tzError = timezoneError(settings.value.timezone)
   if (tzError) {
-    ElMessage.warning(t('app.settings.basic.messages.tzErrorHint', { error: tzError }))
+    toast.warning(t('app.settings.basic.messages.tzErrorHint', { error: tzError }))
     return
   }
   settings.value.timezone = settings.value.timezone.trim()
@@ -2167,14 +2170,14 @@ const handleSave = async () => {
         // 部分成功必须显性披露：基础键已落库，证书与重启语义未生效
         console.error('Failed to save admin TLS config:', tlsError)
         const reason = tlsError instanceof Error && tlsError.message ? tlsError.message : t('app.settings.basic.messages.unknownError')
-        ElMessage.error(t('app.settings.basic.messages.tlsSaveFail', { reason }))
+        toast.error(t('app.settings.basic.messages.tlsSaveFail', { reason }))
       }
     } else {
       // 无变化判定走语言无关 messageKey（caddy.configUnchanged）：原 zh 字面量 includes 在 en
       // 下恒失配 → 无变化被谎报为「保存成功」。无变化按 info 呈现后端如实文案。
       const message = (saveResp as unknown as { message?: string }).message ?? ''
       if (isConfigUnchanged(saveResp as unknown as { message?: string; messageKey?: string })) {
-        ElMessage.info(message || t('app.settings.basic.messages.noChanges'))
+        toast.info(message || t('app.settings.basic.messages.noChanges'))
       } else {
         mfaAwareSuccess(message || t('app.settings.basic.messages.saved'))
       }
@@ -2233,7 +2236,7 @@ const handleSave = async () => {
   justify-content: space-between;
   align-items: center;
   padding: 12px 0;
-  border-bottom: 1px solid var(--border-lighter);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .info-item:last-child { border-bottom: none; }
 .info-label { color: var(--text-secondary); font-size: 13px; }
@@ -2242,8 +2245,8 @@ const handleSave = async () => {
 .import-input { display: none; }
 .backup-tip { display: block; margin-top: 8px; line-height: 1.5; }
 .log-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.log-viewer { height: 55vh; min-height: 320px; overflow: auto; padding: 12px; background: #0f172a; border-radius: 0; }
-.log-viewer pre { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; line-height: 1.7; color: #e2e8f0; white-space: pre-wrap; word-break: break-all; }
+.log-viewer { height: 55vh; min-height: 320px; overflow: auto; padding: 12px; background: var(--surface-code); border-radius: 0; }
+.log-viewer pre { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; line-height: 1.7; color: var(--text-code); white-space: pre-wrap; word-break: break-all; }
 .import-picker { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .import-filename { font-size: 13px; color: var(--el-text-color-primary); }
 .import-validating { padding: 24px 0; text-align: center; color: var(--el-text-color-secondary); font-size: 13px; }
@@ -2255,7 +2258,7 @@ const handleSave = async () => {
 
 .mfa-scope-items {
   font-size: 12px;
-  color: #374151;
+  color: var(--text-regular);
   line-height: 1.8;
 }
 
@@ -2294,11 +2297,11 @@ const handleSave = async () => {
 
 /* HTTPS 证书配置弹框：文件选择=按钮+文件名展示；证书信息使用共享详情面板。 */
 .tls-file-field { display: flex; align-items: center; gap: 12px; width: 100%; }
-.tls-file-name { font-size: 12px; color: #374151; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tls-file-name.is-empty { color: #9ca3af; }
+.tls-file-name { font-size: 12px; color: var(--text-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tls-file-name.is-empty { color: var(--text-muted); }
 .tls-cert-info { display: flex; flex-direction: column; gap: 2px; width: 100%; font-size: 12px; line-height: 1.8; }
 .tls-cert-info-row { display: flex; gap: 8px; }
-.tls-cert-info-label { flex: 0 0 60px; color: #6b7280; }
+.tls-cert-info-label { flex: 0 0 60px; color: var(--text-secondary); }
 .tls-cert-info-row .is-expired { color: var(--el-color-danger); font-weight: 600; }
 .import-waf-hint { display: block; }
 
@@ -2309,7 +2312,7 @@ const handleSave = async () => {
 .release-version { font-size: 20px; font-weight: 600; color: var(--el-text-color-primary); }
 .release-theme { margin: 6px 0 0; font-size: 12.5px; color: var(--el-text-color-secondary); line-height: 1.6; }
 .release-notes { margin: 12px 0 0; padding: 0; list-style: none; max-height: 300px; overflow-y: auto; }
-.release-notes li { padding: 8px 0; font-size: 12.5px; color: var(--el-text-color-regular); line-height: 1.65; border-bottom: 1px dashed var(--el-border-color-lighter, #e5e7eb); }
+.release-notes li { padding: 8px 0; font-size: 12.5px; color: var(--el-text-color-regular); line-height: 1.65; border-bottom: 1px dashed var(--el-border-color-lighter, var(--border)); }
 .release-notes li:last-child { border-bottom: none; }
 .release-footer { display: flex; align-items: center; justify-content: space-between; }
 </style>

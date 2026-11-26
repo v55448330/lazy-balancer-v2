@@ -35,6 +35,7 @@ import { formatBytes } from '@/utils/formatBytes'
 import { formatInt } from '@/utils/formatInt'
 import { logStorageDisplayName } from '@/utils/logStorageName'
 import { useLogStorageStats } from '@/composables/useLogStorageStats'
+import { tokens } from '@/designTokens'
 
 const { t } = useI18n()
 // label：调用方已本地化的显示名（任务监控弹框的 task:<id> 动态行——名字由
@@ -99,7 +100,7 @@ const percentage = computed(() => {
   return 0
 })
 
-const progressColor = computed(() => (percentage.value >= 90 ? '#f56c6c' : percentage.value >= 70 ? '#e6a23c' : '#409eff'))
+const progressColor = computed(() => (percentage.value >= 90 ? tokens.danger : percentage.value >= 70 ? tokens.warning : tokens.primary))
 
 const sizeText = computed(() => {
   const i = info.value
@@ -185,11 +186,11 @@ const tooltipContent = computed(() => {
    (用户实证:事件日志页点第 5 页后分页器溢出卡片右缘 ~30-195px)。
    全部五处父级(事件日志/操作日志/规则日志弹窗/规则集更新弹窗/证书任务弹窗)
    共用同一 flex+margin-right:auto 模式,组件级一处修复全覆盖。 */
-.log-storage-bar { font-size: 12px; color: #6b7280; min-width: 0; }
+.log-storage-bar { font-size: 12px; color: var(--text-secondary); min-width: 0; }
 .bar-body { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
 .name { white-space: nowrap; }
-.sizes { white-space: nowrap; color: #374151; }
+.sizes { white-space: nowrap; color: var(--text-regular); }
 .bar { width: 90px; flex-shrink: 0; }
 .note { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.note--error { flex: none; color: #e6a23c; }
+.note--error { flex: none; color: var(--warning); }
 </style>

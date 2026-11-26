@@ -48,10 +48,10 @@ test('自动备份 quiet 轮询失败不逐轮弹 toast', () => {
   assert.ok(catchAt > 0, '缺 quiet catch 分支')
   const catchBody = body.slice(catchAt)
   const guardAt = catchBody.indexOf('shouldToastQuietPollError(autoBackupLoaded.value, now, lastAutoBackupErrorToastAt)')
-  const quietToastAt = catchBody.indexOf('ElMessage.error')
+  const quietToastAt = catchBody.indexOf('toast.error')
   assert.ok(guardAt > 0, 'quiet 分支必须经节流判定')
   assert.ok(quietToastAt > guardAt, 'quiet 分支的 toast 必须在节流判定之后')
-  assert.match(body, /onError: \(\) => \{[\s\S]*?ElMessage\.error\(t\('app\.settings\.basic\.autoBackup\.readFail'\)\)/, '非 quiet 失败必须提示')
+  assert.match(body, /onError: \(\) => \{[\s\S]*?toast\.error\(t\('app\.settings\.basic\.autoBackup\.readFail'\)\)/, '非 quiet 失败必须提示')
 })
 
 test('健康轮询接入退避门，不可达 onError 已删除', () => {
@@ -359,7 +359,7 @@ test('证书队列非空判据 = 排队 + 进行中 + 等 CA（任何一项 > 0 
 
 test('证书队列横幅接线与 page_size=6', () => {
   const page = code('src/views/settings/TaskMonitor.vue')
-  assert.match(page, /certQueueIsBusy\(certQueue\) \? 'primary' : 'success'/)
+  assert.match(page, /certQueueTone\(certQueueError, certQueueIsBusy\(certQueue\)\)/)
   assert.match(page, /v-else-if="certQueueHasLive\(certQueue\)"/)
   assert.match(page, /certQueue\.jobs\.slice\(0, CERT_QUEUE_VISIBLE_JOBS\)/)
   assert.match(page, /certQueueMoreCount\(certQueue\)/)
@@ -470,7 +470,7 @@ test('兜底提醒不承诺不会发生的自动跳转', () => {
   // 自动跳转（裸中文「若未自动跳转」负钉 i18n 后空转）。
   assert.doesNotMatch(page, /autoRedirect|autoJump|若未自动跳转/, '不得残留自动跳转承诺')
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
-  assert.match(page, /ElMessage\.warning\(t\('app\.settings\.basic\.restart\.manualUrl', \{ target \}\)\)/)
+  assert.match(page, /toast\.warning\(t\('app\.settings\.basic\.restart\.manualUrl', \{ target \}\)\)/)
   assert.ok(code('src/locales/zh/settings.ts').includes('请手动访问新地址：{target}'), '手动访问提示原文必须在 zh 母本词条中')
 })
 
@@ -624,7 +624,7 @@ test('仪表盘：/caddy/status 失败置采集失败并阻断陈旧状态呈现
     /\}\)\.catch\(\(\) => \{ if \(!disposed\) caddyStatusUnavailable\.value = true \}\)/,
     '缺 catch 时状态标签/一致性静默陈旧',
   )
-  assert.match(page, /v-if="caddyStatusUnavailable" type="info"[^>]*>\{\{ t\('common\.app\.dashboard\.statusLoadFailed'\) \}\}/)
+  assert.match(page, /v-if="caddyStatusUnavailable" tone="info"[^>]*>\{\{ t\('common\.app\.dashboard\.statusLoadFailed'\) \}\}/)
   assert.match(page, /v-if="caddyApplyError && !caddyStatusUnavailable"/)
   assert.match(page, /v-if="caddyBackgroundApplyError && !caddyStatusUnavailable"/)
   assert.match(page, /configConsistent === 'true' && !caddyStatusUnavailable/)

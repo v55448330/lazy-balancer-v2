@@ -22,14 +22,12 @@
             <span class="bind-stage-count">{{ t('common.app.views.secBinding.selectedCount', { count: section.selection.value.length }) }}</span>
             <!-- 存量多条 CC 防护绑定（裁定：运行兼容 + 保存即引导清理）：单选控件
                  仅展示首条，徽标使显示与 ruleModeTotal 计数口径一致-->
-            <el-tag
+            <StatusTag
               v-if="section.single && section.selection.value.length > 1"
-              type="warning"
-              size="small"
-              effect="plain"
+              tone="warning"
             >
               {{ t('common.app.views.secBinding.multiCcPolicyBadge', { count: section.selection.value.length }) }}
-            </el-tag>
+            </StatusTag>
           </span>
         </div>
         <el-select
@@ -43,8 +41,8 @@
         >
           <el-option v-for="policy in section.options" :key="policy.id" :value="policy.id" :label="defaultPresetRowLabel(policy, 'name', t)" :disabled="section.tcpLocked === true">
             <span>{{ defaultPresetRowLabel(policy, 'name', t) }}</span>
-            <el-tag v-if="policy.acl_empty_allow" size="small" type="warning" effect="light" class="bind-state-tag">{{ t('common.app.views.secBinding.emptyAllowTag') }}</el-tag>
-            <el-tag size="small" effect="plain" :type="policy.enabled ? 'success' : 'info'" class="bind-state-tag">{{ policy.enabled ? t('common.app.views.secBinding.enabledTag') : t('common.app.views.secBinding.disabledTag') }}</el-tag>
+            <StatusTag v-if="policy.acl_empty_allow" tone="warning" effect="light" class="bind-state-tag">{{ t('common.app.views.secBinding.emptyAllowTag') }}</StatusTag>
+            <StatusTag :tone="boolTone(policy.enabled)" class="bind-state-tag">{{ policy.enabled ? t('common.app.views.secBinding.enabledTag') : t('common.app.views.secBinding.disabledTag') }}</StatusTag>
           </el-option>
         </el-select>
         <!-- TCP 规则的阶段 2/3 分区置灰 + 行内原因（L4 无 CC/WAF 引擎面，后端同门 400） -->
@@ -60,7 +58,7 @@
           <span class="bind-stage-count">{{ t('common.app.views.secBinding.countItems', { count: boundMixedPolicies.length }) }}</span>
         </div>
         <div class="bind-mixed-tags">
-          <el-tag v-for="policy in boundMixedPolicies" :key="policy.id" type="warning" size="small" effect="plain">{{ defaultPresetRowLabel(policy, 'name', t) }}</el-tag>
+          <StatusTag v-for="policy in boundMixedPolicies" :key="policy.id" tone="warning">{{ defaultPresetRowLabel(policy, 'name', t) }}</StatusTag>
         </div>
         <FormNote :text="t('common.app.views.secBinding.mixedSectionTip')" />
       </div>
@@ -97,8 +95,8 @@
               @change="toggleRule(rule.caddy_id, $event)"
             >
               <!-- 行协议徽标在规则名左（用户裁定）：事件日志方法列同款 el-tag -->
-              <el-tag v-if="rule.protocol === 'tcp'" size="small" effect="plain" class="proto-tcp-tag picker-proto-tag">TCP</el-tag>
-              <el-tag v-else size="small" type="primary" effect="plain" class="picker-proto-tag">HTTP</el-tag>
+              <StatusTag v-if="rule.protocol === 'tcp'" class="proto-tcp-tag picker-proto-tag" tone="info">TCP</StatusTag>
+              <StatusTag v-else tone="primary" class="picker-proto-tag">HTTP</StatusTag>
               <span class="picker-rule-name">{{ rule.name }}</span>
               <span class="picker-rule-meta">{{ rule.domain || '-' }}:{{ rule.listen_port }}</span>
             </el-checkbox>
@@ -113,13 +111,11 @@
             <template v-for="stage in STAGE_ORDER" :key="stage">
               <span v-if="boundPoliciesByType(rule, stage).length > 0" class="picker-bind-group">
                 <em class="picker-bind-stage">{{ POLICY_TYPE_SHORT_LABELS[stage] }}</em>
-                <el-tag
+                <StatusTag
                   v-for="binding in boundPoliciesByType(rule, stage)"
                   :key="binding.policy_id"
-                  size="small"
-                  effect="plain"
-                  :type="binding.enabled ? 'primary' : 'info'"
-                >{{ defaultPresetRowLabel(binding, 'name', t) }}</el-tag>
+                  :tone="bindingEnabledTone(binding.enabled)"
+                >{{ defaultPresetRowLabel(binding, 'name', t) }}</StatusTag>
               </span>
             </template>
             <span v-if="(bindings[rule.caddy_id] || []).length === 0" class="picker-bind-none">{{ t('common.app.views.secBinding.noBinding') }}</span>
@@ -170,7 +166,7 @@ import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { Lock, Search, WarningFilled } from '@element-plus/icons-vue'
 import { request } from '@/utils/api'
 import FormNote from '@/components/common/FormNote.vue'
@@ -197,6 +193,9 @@ import type {
 } from '@/utils/securityStages'
 import { mergeBulkResults } from '@/utils/bulkApplyResult'
 import { defaultPresetRowLabel } from '@/utils/defaultPresets'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { bindingEnabledTone, boolTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const PICKER_PAGE_SIZE = 20
 // 绑定摘要排序严格按处理流程（任务 7）：阶段 0（最高优先）→ 1 → 2 → 3 → mixed
@@ -496,7 +495,7 @@ const submit = async (): Promise<void> => {
     const rule = props.rule
     if (!rule) return
     if (ruleModeTotal.value > MAX_POLICIES_PER_RULE) {
-      ElMessage.warning(t('common.app.views.secBinding.ruleTotalExceeded', { max: MAX_POLICIES_PER_RULE, count: ruleModeTotal.value }))
+      toast.warning(t('common.app.views.secBinding.ruleTotalExceeded', { max: MAX_POLICIES_PER_RULE, count: ruleModeTotal.value }))
       return
     }
     // 可用性变更披露：原本有绑定、本次清空全部选择 → 保存即整族解绑，先确认。
@@ -556,7 +555,7 @@ const submit = async (): Promise<void> => {
     else toUnbind.push(rule.caddy_id)
   }
   if (toBind.length === 0 && toUnbind.length === 0) {
-    ElMessage.info(t('common.app.views.secBinding.noChanges'))
+    toast.info(t('common.app.views.secBinding.noChanges'))
     emit('update:modelValue', false)
     return
   }
@@ -594,35 +593,35 @@ const submit = async (): Promise<void> => {
 <style scoped>
 .bind-stage-groups { display: flex; flex-direction: column; }
 .bind-stage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.bind-stage-count { font-size: 12px; color: #6b7280; }
+.bind-stage-count { font-size: 12px; color: var(--text-secondary); }
 .bind-stage-head-meta { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .bind-state-tag { margin-left: 8px; }
 
 .picker-search { margin-bottom: 0; flex: 1; }
 .picker-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .picker-proto-filter { width: 104px; flex-shrink: 0; }
-.picker-header { display: flex; align-items: center; gap: 12px; padding: 6px 4px; border-bottom: 1px solid #f0f1f3; }
-.picker-header-meta { font-size: 12px; color: #9ca3af; }
+.picker-header { display: flex; align-items: center; gap: 12px; padding: 6px 4px; border-bottom: 1px solid var(--surface-hover); }
+.picker-header-meta { font-size: 12px; color: var(--text-muted); }
 .picker-list { max-height: min(380px, 50vh); overflow-y: auto; padding: 4px 0; }
-.picker-rule-item { padding: 6px 4px; border-bottom: 1px dashed #f3f4f6; }
+.picker-rule-item { padding: 6px 4px; border-bottom: 1px dashed var(--surface-hover); }
 .picker-rule-item:last-child { border-bottom: none; }
 .picker-rule-main { display: flex; align-items: center; gap: 6px; }
-.picker-rule-name { font-weight: 500; color: #1f2937; }
-.picker-rule-meta { margin-left: 8px; font-size: 12px; color: #9ca3af; }
+.picker-rule-name { font-weight: 500; color: var(--text-primary); }
+.picker-rule-meta { margin-left: 8px; font-size: 12px; color: var(--text-muted); }
 .picker-cap-icon { color: var(--el-color-warning); }
 .picker-rule-item :deep(.el-checkbox__label) { display: inline-flex; align-items: center; gap: 8px; }
 .picker-proto-tag { margin: 0; flex-shrink: 0; }
-.picker-rule-block { color: #e6a23c; }
+.picker-rule-block { color: var(--warning); }
 /* 明细行左边缘 = 上方协议标签的左边缘（复选框 14px + 标签内边距 8px = 22px；原 24px
    右偏 2px）。无已绑策略时只有一行「未绑定策略」文字，与标题行之间留出间距。 */
 .picker-rule-detail { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 2px 0 2px 24px; }
 .picker-rule-detail.is-empty { margin-top: 8px; }
 .picker-bind-group { display: inline-flex; align-items: center; gap: 4px; }
-.picker-bind-stage { font-style: normal; font-size: 12px; color: #6b7280; }
-.picker-bind-none { font-size: 12px; color: #c0c4cc; }
+.picker-bind-stage { font-style: normal; font-size: 12px; color: var(--text-secondary); }
+.picker-bind-none { font-size: 12px; color: var(--text-muted); }
 
 .bind-editor-footer { display: flex; align-items: center; justify-content: space-between; }
-.bind-total { font-size: 13px; color: #6b7280; }
+.bind-total { font-size: 13px; color: var(--text-secondary); }
 .bind-total.is-over { color: var(--el-color-danger); font-weight: 600; }
 .bind-footer-buttons { display: flex; gap: 12px; }
 

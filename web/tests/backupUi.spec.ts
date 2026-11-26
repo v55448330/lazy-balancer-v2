@@ -260,7 +260,7 @@ test('结果弹框的按钮与分桶由结构化字段决定，不解析文案',
 test('服务器备份复用导入弹框：预览带 backup_id 空请求体，确认先过导入的最终确认再走还原端点', () => {
   const dialog = section(page, 'v-model="importDialogVisible"', '</el-dialog>')
   assert.match(dialog, /<el-button[^>]*v-if="importBackupId === null"[^>]*:icon="Upload"[^>]*@click="chooseImportFile"/, '服务器备份不显示「选择备份文件」按钮')
-  assert.match(dialog, /<el-tag v-if="importBackupId !== null"[^>]*>\{\{ t\('app\.settings\.basic\.import\.serverBackup'\) \}\}<\/el-tag>/, '文件名旁标注「服务器备份」')
+  assert.match(dialog, /<StatusTag v-if="importBackupId !== null"[^>]*>\{\{ t\('app\.settings\.basic\.import\.serverBackup'\) \}\}<\/StatusTag>/, '文件名旁标注「服务器备份」')
   assert.match(dialog, /'is-disabled': !importSelectableSections\.includes\(sec\.key\)/, '备份未包含的分类禁用（与 V1 非规则分类同形态）')
   assert.ok(code('src/locales/zh/settings.ts').includes('"serverBackup": "服务器备份"'), 'zh 母本须有「服务器备份」')
   assert.ok(code('src/locales/en/settings.ts').includes('"serverBackup": "Server backup"'), 'en 成对在场')

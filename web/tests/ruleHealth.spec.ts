@@ -75,11 +75,11 @@ test('规则健康级别不受额外字段影响', () => {
 
 test('接线：规则页与处理流程弹框都经单源取级别与色阶', () => {
   const rules = code('src/views/Rules.vue')
-  assert.match(rules, /RULE_HEALTH_TAG_TYPE\[ruleHealthLevel\(status\)\]/, '规则页色阶必须取自单源')
+  assert.match(rules, /ruleHealthSummaryTone\(healthStatus\[row\.caddy_id\]\)/, '规则页色阶必须取自 statusTone 单源')
   assert.match(rules, /RULE_HEALTH_LABEL_KEY\[ruleHealthLevel\(status\)\]/, '规则页文案必须取自单源')
   assert.doesNotMatch(rules, /status\.unhealthy \+ status\.degraded === status\.total/, '规则页不得再自写健康判定')
   const flow = code('src/components/RuleFlowDialog.vue')
-  assert.match(flow, /RULE_HEALTH_TAG_TYPE\[ruleHealthLevel\(target\.health\)\]/, '流程弹框色阶必须取自单源')
+  assert.match(flow, /ruleHealthSummaryTone\(target\.health\)/, '流程弹框色阶必须取自单源')
   assert.doesNotMatch(flow, /unhealthy \+ target\.health\.degraded > 0 \? 'warning'/, '流程弹框不得再自写「任一不健康 = 警示」')
 })
 

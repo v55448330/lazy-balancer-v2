@@ -31,7 +31,7 @@ test('打开绑定弹框前重取快照，失败不打开（旧快照 delta ≠ 
   assert.ok(refreshAt > 0, '必须打开前刷新一次快照（含策略目录：编辑器类型门与投影依赖）')
   assert.ok(visibleAt > refreshAt, '刷新成功后才可打开')
   assert.match(open, /if \(securityBindingsError\.value\) \{/)
-  assert.match(open, /ElMessage\.error\(/, '刷新失败必须显性报错并保持弹框关闭')
+  assert.match(open, /toast\.error\(/, '刷新失败必须显性报错并保持弹框关闭')
 })
 
 test('打开函数持就绪门：加载中 / 失败 / 打开中 不可重入', () => {

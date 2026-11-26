@@ -21,6 +21,7 @@ import { planTrafficArcs } from '@/utils/threatFlowRules'
 import { sphereSurfacePoint, DOT_LAT_TOP, DOT_LAT_BOTTOM } from '@/utils/threatProjection'
 import { buildSphericalArc, SPHERICAL_ARC_SAMPLES } from '@/utils/threatArcCurve'
 import { tSafe as t } from '../i18n/tSafe.ts'
+import { threatAlpha, threatTokens } from './threatTokens.ts'
 
 interface ArcDatum {
   startLat: number
@@ -56,7 +57,7 @@ function createDotTexture(): THREE.CanvasTexture {
   canvas.width = canvas.height = 32
   const ctx = canvas.getContext('2d')
   if (ctx) {
-    ctx.fillStyle = '#ffffff'
+    ctx.fillStyle = threatTokens.textStrong
     ctx.beginPath()
     ctx.arc(16, 16, 14, 0, Math.PI * 2)
     ctx.fill()
@@ -196,7 +197,7 @@ export function createThreatGlobe(container: HTMLElement, opts?: ThreatSceneOpti
   const DRILL_DOT_SIZE = 6.2
   const DRILL_BACKDROP_OPACITY = 0.22
   const DRILL_BACKDROP_COLOR = DOT_LAND
-  const DRILL_HOVER_COLOR = '#8fe6ff'
+  const DRILL_HOVER_COLOR = threatTokens.accentMid
   interface WorldDot { lat: number; lng: number; key: string }
   let worldDots: WorldDot[] | null = null
   let worldDotsByKey = new Map<string, WorldDot[]>()
@@ -325,19 +326,19 @@ export function createThreatGlobe(container: HTMLElement, opts?: ThreatSceneOpti
     .customThreeObject(() => dotLayerGroup)
     .customThreeObjectUpdate(() => { /* 颜色由 updateDotColors 原地更新 */ })
 
-  // 海洋球面基色与地图背景同色（#030a1c），并用 Basic 材质去掉光照加成：
+  // 海洋球面基色与地图背景同色（threatTokens.bgDeep），并用 Basic 材质去掉光照加成：
   // 地图点阵透明度/基色是用户认可的口径，球面必须同样让陆地底色点可见。
-  const oceanMat = new THREE.MeshBasicMaterial({ color: '#030a1c' })
+  const oceanMat = new THREE.MeshBasicMaterial({ color: threatTokens.bgDeep })
   globe.globeMaterial(oceanMat)
   globe
-    .backgroundColor('rgba(0,0,0,0)')
+    .backgroundColor('transparent')
     .showAtmosphere(true)
-    .atmosphereColor('#3ad1ff')
+    .atmosphereColor(threatTokens.accent)
     .atmosphereAltitude(0.16)
     .ringsData(siteConfigured ? [{ lat: server[1], lng: server[0] }] : [])
     .ringLat('lat')
     .ringLng('lng')
-    .ringColor(() => (t: number) => `rgba(226,232,240,${Math.max(0, 1 - t)})`)
+    .ringColor(() => (t: number) => threatAlpha(threatTokens.line, Math.max(0, 1 - t)))
     .ringMaxRadius(3)
     .ringPropagationSpeed(1.1)
     .ringRepeatPeriod(900)
@@ -348,12 +349,12 @@ export function createThreatGlobe(container: HTMLElement, opts?: ThreatSceneOpti
     .labelLng('lng')
     .labelText('text')
     .labelSize(0.65)
-    .labelColor((d: object) => ((d as { color?: string }).color) ?? '#ffd166')
+    .labelColor((d: object) => ((d as { color?: string }).color) ?? threatTokens.gold)
     .labelDotRadius(0)
     .pointsData(siteConfigured ? [{ lat: server[1], lng: server[0], size: 0.45 }] : [])
     .pointLat('lat')
     .pointLng('lng')
-    .pointColor((d: object) => ((d as { color?: string }).color) ?? '#e2e8f0')
+    .pointColor((d: object) => ((d as { color?: string }).color) ?? threatTokens.line)
     .pointAltitude(0.012)
     .pointRadius('size')
     .pointsTransitionDuration(0)
@@ -500,7 +501,7 @@ export function createThreatGlobe(container: HTMLElement, opts?: ThreatSceneOpti
   // 记坐标，帧内拾取一次——原实现每个 pointermove 事件全量扫描 177 国多边形，
   // 快速移动时同帧多次射线拾取，hover 明显滞后。 ----
   const hoverTipEl = document.createElement('div')
-  hoverTipEl.style.cssText = `position:absolute;z-index:6;pointer-events:none;display:none;padding:5px 10px;background:rgba(4,12,32,.92);border:1px solid rgba(80,170,255,.45);color:${FLOW_HOVER_TIP_COLOR};font:12px "Noto Sans SC","PingFang SC",sans-serif;white-space:nowrap;border-radius:0`
+  hoverTipEl.style.cssText = `position:absolute;z-index:6;pointer-events:none;display:none;padding:5px 10px;background:threatTokens.overlay;border:1px solid threatAlpha(threatTokens.edge, .45);color:${FLOW_HOVER_TIP_COLOR};font:12px "Noto Sans SC","PingFang SC",sans-serif;white-space:nowrap;border-radius:0`
   container.appendChild(hoverTipEl)
   let hoverKeyCache: string | null = null
   let pendingMove: { x: number; y: number } | null = null
@@ -1115,7 +1116,7 @@ export function createThreatGlobe(container: HTMLElement, opts?: ThreatSceneOpti
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: { uColor: { value: new THREE.Color('#5fe1ff') }, uTime: { value: 0 }, uR: { value: R * 1.012 } },
+      uniforms: { uColor: { value: new THREE.Color(threatTokens.cyan) }, uTime: { value: 0 }, uR: { value: R * 1.012 } },
       vertexShader: FRESNEL_VS,
       fragmentShader: SCAN_FS,
     })
@@ -1167,7 +1168,7 @@ export function createThreatGlobe(container: HTMLElement, opts?: ThreatSceneOpti
 
   /** 仅保留本站点；命中国家不再叠加红色光球——国家热力由点阵染色表达。 */
   function applyHotspots(): void {
-    globe.pointsData(siteConfigured ? [{ lat: server[1], lng: server[0], size: 0.45, color: '#e2e8f0' }] : [])
+    globe.pointsData(siteConfigured ? [{ lat: server[1], lng: server[0], size: 0.45, color: threatTokens.line }] : [])
   }
 
   function syncArcLabels(): void {

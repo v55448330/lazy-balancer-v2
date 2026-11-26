@@ -35,12 +35,12 @@
             <div class="autoban-title">
               <el-icon class="autoban-icon"><Lock /></el-icon>
               <span>{{ t('app.security.events.autobanTitle') }}</span>
-              <el-tag :type="autobanStatusError ? 'info' : autobanStatus.enabled ? (autobanStatus.dry_run ? 'warning' : 'success') : 'info'" size="small" effect="plain">
+              <StatusTag :tone="autobanStatusTone(autobanStatusError, autobanStatus.enabled, autobanStatus.dry_run)">
                 {{ autobanStateLabel(autobanStatusError, autobanStatus.enabled, autobanStatus.dry_run) }}
-              </el-tag>
+              </StatusTag>
               <!-- 调度仅主节点执行——从端徽章标示+写按钮禁用。加载/读取失败均不渲染：
                    初值 is_master=false 会在未知态谎称「仅主节点调度」，且徽章闪现会把参数区推向右侧 -->
-              <el-tag v-if="!autobanStatusLoading && !autobanStatusError && !autobanStatus.is_master" type="info" size="small" effect="plain">{{ t('app.security.events.masterOnlyBadge') }}</el-tag>
+              <StatusTag v-if="!autobanStatusLoading && !autobanStatusError && !autobanStatus.is_master" tone="info">{{ t('app.security.events.masterOnlyBadge') }}</StatusTag>
             </div>
             <div class="autoban-stats">
               <span class="autoban-stat">{{ t('app.security.events.statScope') }} <b>{{ autobanStatValue(autobanStatusError, autobanScopeText) }}</b></span>
@@ -118,7 +118,7 @@
               <!-- 建议时长=配置时长（升级档开启时 tooltip 披露「按累犯档升档」，
                    dry-run 候选无逐行累犯记账） -->
               <el-tooltip :show-after="200" :content="t('app.security.overview.autoban.durationEscalatesTip')" :disabled="!autobanStatusEscalationOn" placement="top">
-                <el-tag size="small" effect="plain" type="warning">{{ t(autobanSuggestedDurationKey(autobanStatus.duration)) }}</el-tag>
+                <StatusTag tone="warning">{{ t(autobanSuggestedDurationKey(autobanStatus.duration)) }}</StatusTag>
               </el-tooltip>
             </template>
           </el-table-column>
@@ -232,7 +232,7 @@
         <el-table-column prop="event_time" :label="t('app.security.events.colTime')" width="190" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
         <el-table-column :label="t('app.security.events.colAction')" width="85">
           <template #default="{ row }">
-            <el-tag :type="eventActionTone(row.action, row.rule_triggered)" size="small" effect="light">{{ eventActionShort(row.action, row.rule_triggered) }}</el-tag>
+            <StatusTag :tone="eventActionTone(row.action, row.rule_triggered)" effect="light">{{ eventActionShort(row.action, row.rule_triggered) }}</StatusTag>
           </template>
         </el-table-column>
         <el-table-column :label="t('app.security.events.colRule')" min-width="130">
@@ -275,8 +275,8 @@
              disable-transitions 根治翻页时挂载动画引发的行内右飘（用户实测 bug）。 -->
         <el-table-column prop="method" :label="t('app.security.events.colMethod')" width="90">
           <template #default="{ row }">
-            <el-tag v-if="row.event_type === 'tcp'" size="small" effect="plain" disable-transitions class="proto-tcp-tag">TCP</el-tag>
-            <el-tag v-else size="small" effect="plain" type="primary" disable-transitions>{{ row.method || '—' }}</el-tag>
+            <StatusTag v-if="row.event_type === 'tcp'" disable-transitions class="proto-tcp-tag" tone="info">TCP</StatusTag>
+            <StatusTag v-else tone="primary" disable-transitions>{{ row.method || '—' }}</StatusTag>
           </template>
         </el-table-column>
         <el-table-column prop="uri" label="URI" min-width="140" show-overflow-tooltip />
@@ -286,9 +286,9 @@
              原列表 ≥15/≥5 与大屏 ≥12/≥6 双口径，同分不同色结论打架。 -->
         <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.events.colScore')" width="80">
           <template #default="{ row }">
-            <el-tag v-if="row.anomaly_score >= ANOMALY_SCORE_HIGH" type="danger" size="small" effect="plain">{{ row.anomaly_score }}</el-tag>
-            <el-tag v-else-if="row.anomaly_score >= ANOMALY_SCORE_MID" type="warning" size="small" effect="plain">{{ row.anomaly_score }}</el-tag>
-            <el-tag v-else-if="row.anomaly_score > 0" type="info" size="small" effect="plain">{{ row.anomaly_score }}</el-tag>
+            <StatusTag v-if="row.anomaly_score >= ANOMALY_SCORE_HIGH" tone="danger">{{ row.anomaly_score }}</StatusTag>
+            <StatusTag v-else-if="row.anomaly_score >= ANOMALY_SCORE_MID" tone="warning">{{ row.anomaly_score }}</StatusTag>
+            <StatusTag v-else-if="row.anomaly_score > 0" tone="info">{{ row.anomaly_score }}</StatusTag>
             <span v-else>—</span>
           </template>
         </el-table-column>
@@ -338,7 +338,7 @@
       <div class="autoban-preset-hint">
         <span>{{ t('app.security.events.presetHint') }}</span>
         <span class="autoban-dryrun-inline">
-          <el-switch v-model="autobanForm.dry_run" size="small" :disabled="autobanSaving" />
+          <el-switch v-model="autobanForm.dry_run" :disabled="autobanSaving" />
           <span class="autoban-dryrun-label">{{ t('app.security.events.dryRunLabel') }}</span>
           <el-tooltip :content="t('app.security.events.dryRunHint')" placement="top" :show-after="200">
             <el-icon class="autoban-dryrun-info"><InfoFilled /></el-icon>
@@ -459,13 +459,13 @@
             </el-table-column>
             <el-table-column :label="t('app.security.events.banSource')" width="110">
               <template #default="{ row }">
-                <el-tag size="small" effect="plain" :type="isAutomaticBanEntry(row) ? 'warning' : 'info'">{{ isAutomaticBanEntry(row) ? t('app.security.events.banSourceAuto') : t('app.security.events.banSourceManual') }}</el-tag>
+                <StatusTag :tone="automaticBanSourceTone(isAutomaticBanEntry(row))">{{ isAutomaticBanEntry(row) ? t('app.security.events.banSourceAuto') : t('app.security.events.banSourceManual') }}</StatusTag>
               </template>
             </el-table-column>
             <el-table-column :label="t('app.security.events.banRemaining')" width="170">
               <template #default="{ row }">
-                <el-tag v-if="!row.expires_at" size="small" effect="plain" type="danger">{{ t('app.security.events.banPermanent') }}</el-tag>
-                <el-tag v-else-if="autobanEntryExpired(row.expires_at)" size="small" effect="plain" type="info">{{ t('app.security.events.banExpired') }}</el-tag>
+                <StatusTag v-if="!row.expires_at" tone="danger">{{ t('app.security.events.banPermanent') }}</StatusTag>
+                <StatusTag v-else-if="autobanEntryExpired(row.expires_at)" tone="info">{{ t('app.security.events.banExpired') }}</StatusTag>
                 <el-tooltip :show-after="200" v-else :content="formatDate(row.expires_at)" placement="top">
                   <span class="text-secondary">{{ autobanEntryRemaining(row.expires_at) }}</span>
                 </el-tooltip>
@@ -524,12 +524,12 @@
               <el-descriptions-item label="URI" :span="2">{{ ctxIsTcp ? t('app.security.events.tcpPlaceholder') : (ctxEvent.uri || '—') }}</el-descriptions-item>
               <!-- 规则协议徽标（数据源=event_type；字段缺失不显示——防御式）：
                    TCP 青 = 全局 proto-tcp-tag 单源，HTTP 蓝 = el-tag primary -->
-              <el-descriptions-item :label="t('app.security.events.ctxTriggeredRule')"><el-tag v-if="ctxEvent.event_type === 'tcp'" size="small" effect="plain" class="proto-tcp-tag event-proto-tag">TCP</el-tag><el-tag v-else-if="ctxEvent.event_type" size="small" type="primary" effect="plain" class="event-proto-tag">HTTP</el-tag>{{ [ctxEvent.rule_name, ctxEvent.rule_triggered ? `id:${ctxEvent.rule_triggered}` : ''].filter(Boolean).join(' · ') || '—' }}</el-descriptions-item>
+              <el-descriptions-item :label="t('app.security.events.ctxTriggeredRule')"><StatusTag v-if="ctxEvent.event_type === 'tcp'" class="proto-tcp-tag event-proto-tag" tone="info">TCP</StatusTag><StatusTag v-else-if="ctxEvent.event_type" tone="primary" class="event-proto-tag">HTTP</StatusTag>{{ [ctxEvent.rule_name, ctxEvent.rule_triggered ? `id:${ctxEvent.rule_triggered}` : ''].filter(Boolean).join(' · ') || '—' }}</el-descriptions-item>
               <el-descriptions-item :label="t('app.security.events.ctxPolicy')">{{ ctxEvent.policy_name || '—' }}</el-descriptions-item>
               <el-descriptions-item :label="t('app.security.events.colAction')">
-                <el-tag size="small" :type="eventActionTone(ctxEvent.action, ctxEvent.rule_triggered)" effect="plain">
+                <StatusTag :tone="eventActionTone(ctxEvent.action, ctxEvent.rule_triggered)">
                   {{ eventActionFull(ctxEvent.action, ctxEvent.rule_triggered) }}
-                </el-tag>
+                </StatusTag>
               </el-descriptions-item>
               <el-descriptions-item :label="t('app.security.events.colScore')">{{ ctxEvent.anomaly_score > 0 ? ctxEvent.anomaly_score : '—' }}</el-descriptions-item>
               <el-descriptions-item :label="t('app.security.events.ctxDuration')">{{ formatDurationUs(ctxWafFamily ? ctxEvent.duration_us + ctxEvent.precheck_us : ctxEvent.duration_us) }}{{ ctxWafFamily ? '' : t('app.security.events.ctxPrecheckSuffix') }}</el-descriptions-item>
@@ -602,7 +602,7 @@ import { Refresh, Warning, View, Hide, Document, Lock, Search, InfoFilled } from
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import type { CheckboxValueType } from 'element-plus'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { useAuthStore } from '@/stores/auth'
@@ -625,10 +625,14 @@ import { activateOnce } from '@/utils/keyboardActivate'
 import IPLocationAction from '@/views/security/IPLocationAction.vue'
 import RecidivismTable from '@/components/security/RecidivismTable.vue'
 import { formatDate } from '@/utils/date'
-import { eventActionFull, eventActionShort, eventActionTone } from '@/utils/eventAction'
+import { eventActionFull, eventActionShort } from '@/utils/eventAction'
 import { ingestionWarningMessage, type IngestionHealth } from '@/utils/ingestionHealth'
 import type { APIResponse } from '@/types'
 import PageHeader from '@/components/common/PageHeader.vue'
+import { tokens } from '@/designTokens'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { autobanStatusTone, automaticBanSourceTone, eventActionTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
 
@@ -765,14 +769,14 @@ const autobanFormPermanentDuration = computed(() => autobanForm.value.duration =
 // 命中次数色深（命中越多越深）：档位判据单源 utils/autobanStatus 的 suggestionBand，
 // 此处只做「档位 → 样式/颜色」映射。
 const SUGGESTION_COUNT_STYLE: Record<SuggestionBand, string> = {
-  high: 'color:#991b1b;font-weight:700',
-  mid: 'color:#dc2626;font-weight:600',
-  low: 'color:#ef4444',
+  high: `color:${tokens.danger};font-weight:700`,
+  mid: `color:${tokens.danger};font-weight:600`,
+  low: `color:${tokens.danger}`,
 }
 const SUGGESTION_PROGRESS_COLOR: Record<SuggestionBand, string> = {
-  high: '#991b1b',
-  mid: '#dc2626',
-  low: '#ef4444',
+  high: tokens.danger,
+  mid: tokens.danger,
+  low: tokens.danger,
 }
 const suggestionCountStyle = (count: number): string => SUGGESTION_COUNT_STYLE[suggestionBand(count, autobanStatus.value.threshold)]
 
@@ -871,19 +875,19 @@ const openAutobanConfig = (): void => {
 // 不了的原因，不能静默无反应。
 const openAutobanConfigFromLink = (): void => {
   if (autobanWritable.value) openAutobanConfig()
-  else ElMessage.warning(autobanConfigTooltip.value)
+  else toast.warning(autobanConfigTooltip.value)
 }
 const saveAutobanConfig = async (): Promise<void> => {
   // 函数级纵深守卫（与 openAutobanConfig 同构）：按钮 :disabled 仅呈现层
   if (!autobanWritable.value) return
   if (autobanForm.value.threshold < 1 || autobanForm.value.threshold > 10000) {
-    ElMessage.warning(t('app.security.events.thresholdRange')); return
+    toast.warning(t('app.security.events.thresholdRange')); return
   }
   if (autobanForm.value.window_minutes < 1 || autobanForm.value.window_minutes > 60) {
-    ElMessage.warning(t('app.security.events.windowRange')); return
+    toast.warning(t('app.security.events.windowRange')); return
   }
   if (autobanForm.value.scope.length === 0) {
-    ElMessage.warning(t('app.security.events.scopeEmpty')); return
+    toast.warning(t('app.security.events.scopeEmpty')); return
   }
   // 保存二次确认（用户裁定 2026-10-14）：启用入口=完整须知+建议框（按钮「确认启用」）；
   // 已启用的编辑入口=简化确认（按钮「确认保存」，不带启用描述警告）。
@@ -1374,7 +1378,7 @@ const applyFilters = () => {
   // value-format 为 YYYY-MM-DD HH:mm:ss，字符串比较即时间先后比较。
   const range = filters.value.timeRange
   if (range?.[0] && range?.[1] && range[0] > range[1]) {
-    ElMessage.warning(t('app.security.events.timeRangeInvalid'))
+    toast.warning(t('app.security.events.timeRangeInvalid'))
     // 只清 end 保留已填的 start（原清空整个区间丢两侧输入）
     filters.value.timeRange = [range[0], '']
   }
@@ -1472,14 +1476,14 @@ const refreshPage = (): void => {
 /* 卡片主体=配置入口（2026-10-14 裁定）：标题/参数区可点，hover 灰底+pointer 反馈；
    padding+负 margin 扩大热区而不改变行内布局 */
 .autoban-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 1; min-width: 0; cursor: pointer; padding: 4px; margin: 0px; }
-.autoban-main:hover { background: #f9fafb; }
+.autoban-main:hover { background: var(--surface-head); }
 .autoban-main.is-disabled { cursor: default; }
 .autoban-main.is-disabled:hover { background: transparent; }
-.autoban-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #111827; flex-shrink: 0; }
+.autoban-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-primary); flex-shrink: 0; }
 .autoban-title .autoban-icon { font-size: 16px; color: var(--primary); }
-.autoban-stats { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; font-size: 12px; color: var(--text-secondary, #6b7280); }
-.autoban-stat b { color: #111827; font-weight: 600; margin-left: 2px; }
-.autoban-danger { color: #f56c6c !important; }
+.autoban-stats { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; font-size: 12px; color: var(--text-secondary); }
+.autoban-stat b { color: var(--text-primary); font-weight: 600; margin-left: 2px; }
+.autoban-danger { color: var(--danger) !important; }
 /* 累犯记录入口与禁用/编辑按钮同组同规格（small plain），间距由组 gap 统一 */
 .autoban-actions { flex-shrink: 0; display: flex; gap: 8px; }
 /* .autoban-warn-bar 已收敛 styles/main.css（跨组件共享：本页多处分区黄条 +
@@ -1487,27 +1491,27 @@ const refreshPage = (): void => {
 
 /* 预设档位卡片：全项目直角令（main.css --el-border-radius-base:0），不得圆角。
    选中态=描边+浅底+「当前」角标；顶部说明行取代悬空自定义徽标。 */
-.autoban-preset-hint { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary, #6b7280); margin-bottom: 6px; }
+.autoban-preset-hint { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
 .autoban-dryrun-inline { display: inline-flex; align-items: center; gap: 6px; }
-.autoban-dryrun-label { font-size: 13px; font-weight: 500; color: var(--text-primary, #374151); }
-.autoban-dryrun-info { font-size: 14px; color: var(--text-secondary, #9ca3af); cursor: help; }
+.autoban-dryrun-label { font-size: 13px; font-weight: 500; color: var(--text-primary, var(--text-regular)); }
+.autoban-dryrun-info { font-size: 14px; color: var(--text-secondary, var(--text-muted)); cursor: help; }
 .autoban-preset-row { display: flex; gap: 12px; align-items: stretch; margin-bottom: 12px; }
-.autoban-preset-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 12px 12px; border: 1px solid var(--el-border-color, #dcdfe6); border-radius: 0; background: var(--el-fill-color-blank, #fff); cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
-.autoban-preset-card:hover { border-color: var(--el-color-primary, #409eff); box-shadow: 0 1px 4px rgba(64, 158, 255, .12); }
-.autoban-preset-card.active { border-color: var(--el-color-primary, #409eff); background: var(--el-color-primary-light-9, #ecf5ff); box-shadow: inset 0 0 0 1px var(--el-color-primary, #409eff); }
+.autoban-preset-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 12px 12px; border: 1px solid var(--el-border-color, var(--border)); border-radius: 0; background: var(--el-fill-color-blank, var(--surface-card)); cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.autoban-preset-card:hover { border-color: var(--el-color-primary, var(--primary)); box-shadow: 0 1px 4px var(--shadow-card); }
+.autoban-preset-card.active { border-color: var(--el-color-primary, var(--primary)); background: var(--el-color-primary-light-9, var(--primary-bg)); box-shadow: inset 0 0 0 1px var(--el-color-primary, var(--primary)); }
 .autoban-preset-card:disabled { cursor: default; opacity: .6; }
-.autoban-preset-name { font-size: 14px; font-weight: 600; color: var(--text-primary, #111827); display: flex; align-items: center; gap: 6px; }
-.autoban-preset-current { font-size: 10px; font-weight: 600; color: var(--el-color-primary, #409eff); border: 1px solid currentColor; padding: 0 4px; line-height: 1.5; }
-.autoban-preset-desc { font-size: 12px; color: var(--text-secondary, #6b7280); line-height: 1.45; }
+.autoban-preset-name { font-size: 14px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; }
+.autoban-preset-current { font-size: 10px; font-weight: 600; color: var(--el-color-primary, var(--primary)); border: 1px solid currentColor; padding: 0 4px; line-height: 1.5; }
+.autoban-preset-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
 /* 观察模式已上移合并预设说明行（autoban-dryrun-inline），独立 form-item 退役。 */
 /* 高级参数折叠 + 两列网格（标签顶部对齐）：短项两两一行，宽项（口径/阶梯）跨全列。 */
 .autoban-advanced { border-top: none; border-bottom: none; margin-top: 4px; }
-.autoban-advanced :deep(.el-collapse-item__header) { font-size: 14px; font-weight: 600; color: var(--text-primary, #374151); height: 40px; line-height: 40px; }
+.autoban-advanced :deep(.el-collapse-item__header) { font-size: 14px; font-weight: 600; color: var(--text-primary, var(--text-regular)); height: 40px; line-height: 40px; }
 .autoban-advanced :deep(.el-collapse-item__content) { padding-bottom: 8px; }
 .autoban-grid { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 24px; row-gap: 2px; align-items: start; }
 .autoban-grid-full { grid-column: 1 / -1; }
 .autoban-grid .el-form-item { margin-bottom: 12px; }
-.autoban-grid :deep(.el-form-item__label) { padding-bottom: 2px; line-height: 1.4; font-size: 13px; font-weight: 500; color: var(--text-primary, #374151); }
+.autoban-grid :deep(.el-form-item__label) { padding-bottom: 2px; line-height: 1.4; font-size: 13px; font-weight: 500; color: var(--text-primary, var(--text-regular)); }
 /* 说明块走 FormNote 全局形态（.form-note-block），不再有 scoped 覆写。 */
 /* evidence 条件字段组：display:contents 让子项直接参与父两列网格（组自身
    不占格）；order 保证倍数与计数方式同行（计数 col1/倍数 col2），打底比例
@@ -1521,19 +1525,19 @@ const refreshPage = (): void => {
 /* 口径分组：两组横向并排（标签顶部对齐，各占半宽），checkbox 行内紧凑。 */
 .autoban-scope-groups { display: flex; gap: 32px; flex-wrap: wrap; }
 .autoban-scope-group { margin-bottom: 4px; }
-.autoban-scope-group-label { font-size: 13px; font-weight: 600; color: var(--text-primary, #374151); margin-bottom: 4px; }
+.autoban-scope-group-label { font-size: 13px; font-weight: 600; color: var(--text-primary, var(--text-regular)); margin-bottom: 4px; }
 .autoban-scope-group :deep(.el-checkbox) { height: 28px; margin-right: 16px; }
 /* 升级阶梯预览：跨全列独立行，单行紧凑徽标（直角，无负 margin）。 */
 .autoban-ladder { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
-.autoban-ladder-label { font-size: 13px; color: var(--text-secondary, #6b7280); }
-.autoban-ladder-step { font-size: 12px; color: var(--text-secondary, #6b7280); background: var(--el-fill-color-light, #f5f7fa); border-radius: 0; padding: 2px 8px; line-height: 1.6; }
+.autoban-ladder-label { font-size: 13px; color: var(--text-secondary); }
+.autoban-ladder-step { font-size: 12px; color: var(--text-secondary); background: var(--el-fill-color-light, var(--surface-head)); border-radius: 0; padding: 2px 8px; line-height: 1.6; }
 /* 封禁与累犯合并弹框：搜索框/底部行 + evidence 双分数。 */
 .ban-query-input { width: 240px; }
 .ban-console-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
 .recid-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .recid-filters { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.autoban-score-confirmed { display: block; font-size: 11px; color: #f56c6c; font-weight: 600; }
-.autoban-score-suspicion { display: block; font-size: 11px; color: #e6a23c; }
+.autoban-score-confirmed { display: block; font-size: 11px; color: var(--danger); font-weight: 600; }
+.autoban-score-suspicion { display: block; font-size: 11px; color: var(--warning); }
 
 /* 工具行单行排布（1280px 视口全控件 + 筛选/重置一行放下）：nowrap 禁止换行，
    各控件定宽不收缩，极端窄视口降级为横向滚动而非把按钮顶到第二行 */
@@ -1542,7 +1546,7 @@ const refreshPage = (): void => {
 .filter-actions { display: flex; gap: 0; }
 .filter-actions .el-button { padding-left: 12px; padding-right: 12px; }
 .filter-actions .el-button + .el-button { margin-left: 8px; }
-.cell-tip { cursor: help; border-bottom: 1px dashed #c0c4cc; }
+.cell-tip { cursor: help; border-bottom: 1px dashed var(--text-muted); }
 /* TCP 协议徽标与规则名链接的间距（cell inline-flex 全局基线上） */
 .event-proto-tag { margin-right: 6px; }
 .cell-tip:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 2px; }
@@ -1551,10 +1555,10 @@ const refreshPage = (): void => {
 /* —— 请求上下文详情弹框 —— */
 .ctx-detail-section + .ctx-detail-section { margin-top: 16px; }
 .ctx-banner { margin-bottom: 8px; }
-.ctx-info-line { font-size: 12px; color: #9ca3af; line-height: 1.6; margin-bottom: 6px; }
+.ctx-info-line { font-size: 12px; color: var(--text-muted); line-height: 1.6; margin-bottom: 6px; }
 .dialog-panel--flush .ctx-info-line { padding-right: 12px; padding-left: 12px; }
 .dialog-panel--flush .ctx-info-line:first-child { padding-top: 12px; }
-.ctx-empty { font-size: 12px; color: #9ca3af; }
+.ctx-empty { font-size: 12px; color: var(--text-muted); }
 .ctx-header-value-cell { display: flex; align-items: center; gap: 6px; }
 .ctx-header-value { flex: 1; min-width: 0; word-break: break-all; font-family: monospace; font-size: 12px; }
 .ctx-reveal-btn { flex-shrink: 0; }
@@ -1589,7 +1593,7 @@ const refreshPage = (): void => {
 /* 触发规则筛选下拉：头部「全选」复选框整行可点（EP 自定义头部官方用法同款排布）；
    padding-left 20px 与选项行（EP 默认 20px）左对齐——默认 header-padding 10px 会
    导致复选框与选项文字错开 */
-.triggered-filter-popper .el-select-dropdown__header { padding: 8px 6px; border-bottom: 1px solid var(--el-border-color-lighter, #ebeef5); }
+.triggered-filter-popper .el-select-dropdown__header { padding: 8px 6px; border-bottom: 1px solid var(--el-border-color-lighter, var(--border)); }
 .triggered-filter-popper .el-select-dropdown__header .el-checkbox { display: flex; height: unset; margin-right: 0; }
 .triggered-filter-popper .el-select-dropdown__header .el-checkbox .el-checkbox__label { padding-left: 8px; }
 /* 选中项不加粗：EP 2.14 多选下拉 is-selected 默认 font-weight:bold，该筛选常态
@@ -1601,14 +1605,14 @@ const refreshPage = (): void => {
    列表 + 使用建议正文），13px 正文紧凑排布，弹框宽 540px（customStyle 指定） */
 .autoban-confirm { text-align: left; }
 .autoban-confirm-hero { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
-.autoban-confirm-icon { flex: none; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; background: var(--el-color-warning-light-9, #fdf6ec); color: var(--el-color-warning, #e6a23c); }
-.autoban-confirm-heading { font-size: 15px; font-weight: 600; color: var(--el-text-color-primary, #303133); line-height: 1.5; }
-.autoban-confirm-sub { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular, #606266); }
-.autoban-confirm-notes { margin: 0 0 16px; padding: 12px 16px; background: var(--el-fill-color-light, #f5f7fa); border: 1px solid var(--el-border-color-lighter, #ebeef5); }
-.autoban-confirm-note { display: flex; align-items: baseline; gap: 12px; font-size: 12.5px; line-height: 2; color: var(--el-text-color-regular, #606266); }
-.autoban-confirm-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--el-color-warning, #e6a23c); transform: translateY(-2px); }
-.autoban-confirm-howto { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; line-height: 1.7; color: var(--el-text-color-secondary, #909399); }
-.autoban-confirm-howto-label { flex: none; font-size: 11px; padding: 1px 8px; color: var(--el-color-primary, #409eff); background: var(--el-color-primary-light-9, #ecf5ff); }
+.autoban-confirm-icon { flex: none; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; background: var(--el-color-warning-light-9, var(--warning-bg)); color: var(--el-color-warning, var(--warning)); }
+.autoban-confirm-heading { font-size: 15px; font-weight: 600; color: var(--el-text-color-primary, var(--text-primary)); line-height: 1.5; }
+.autoban-confirm-sub { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular, var(--text-regular)); }
+.autoban-confirm-notes { margin: 0 0 16px; padding: 12px 16px; background: var(--el-fill-color-light, var(--surface-head)); border: 1px solid var(--el-border-color-lighter, var(--border)); }
+.autoban-confirm-note { display: flex; align-items: baseline; gap: 12px; font-size: 12.5px; line-height: 2; color: var(--el-text-color-regular, var(--text-regular)); }
+.autoban-confirm-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--el-color-warning, var(--warning)); transform: translateY(-2px); }
+.autoban-confirm-howto { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; line-height: 1.7; color: var(--el-text-color-secondary, var(--text-secondary)); }
+.autoban-confirm-howto-label { flex: none; font-size: 11px; padding: 1px 8px; color: var(--el-color-primary, var(--primary)); background: var(--el-color-primary-light-9, var(--primary-bg)); }
 /* MessageBox 四区统一版式：外框零内边距，标题/正文/按钮区各自 24px 侧距——
    与 Element Plus 默认窄内边距（15px）整体覆盖，视觉边距一致。
    本块已是非 scoped 全局作用域：`:global()` 只在 scoped/module 块内有效，

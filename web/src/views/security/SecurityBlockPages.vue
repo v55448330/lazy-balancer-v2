@@ -28,12 +28,12 @@
         <el-table-column prop="name" :label="t('app.security.blockPages.table.colName')" min-width="180">
           <template #default="{ row }">
             <AccessibleLink type="primary" @click="previewPage(row as BlockPage)">{{ pageName(row as BlockPage) }}</AccessibleLink>
-            <el-tag v-if="row.is_default || row.is_builtin" size="small" type="info" effect="plain" style="margin-left: 8px">{{ t('app.security.blockPages.table.builtin') }}</el-tag>
+            <StatusTag v-if="row.is_default || row.is_builtin" tone="info" style="margin-left: 8px">{{ t('app.security.blockPages.table.builtin') }}</StatusTag>
           </template>
         </el-table-column>
         <el-table-column :label="t('app.security.blockPages.table.contentType')" width="105">
           <template #default="{ row }">
-            <el-tag size="small" :type="contentTypeTagType(row.content_type)" effect="plain">{{ contentTypeLabel(row.content_type) }}</el-tag>
+            <StatusTag :tone="contentTypeTone(row.content_type)">{{ contentTypeLabel(row.content_type) }}</StatusTag>
           </template>
         </el-table-column>
         <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.blockPages.table.size')" width="90">
@@ -115,14 +115,14 @@
               </div>
               <div class="block-content-editor" style="width: 100%">
                 <SyntaxHighlight v-if="isReadOnly || currentPage?.is_default || currentPage?.is_builtin" :content="form.content" language="markup" height="320px" />
-                <CodeEditor v-else v-model="form.content" language="markup" height="420px" :aria-label="t('app.security.blockPages.dialog.editorAria')" :placeholder="t('app.security.blockPages.dialog.placeholderContent')" :readonly="saving" />
+                <CodeEditor v-else v-model="form.content" language="markup" height="480px" :aria-label="t('app.security.blockPages.dialog.editorAria')" :placeholder="t('app.security.blockPages.dialog.placeholderContent')" :readonly="saving" />
               </div>
               <FormNote :text="(currentPage?.is_default || currentPage?.is_builtin) ? t('app.security.blockPages.dialog.contentTipReadonly') : t('app.security.blockPages.dialog.contentTipEditable')" />
             </el-tab-pane>
             <el-tab-pane :label="t('app.security.blockPages.dialog.labelJson')" name="json">
               <div class="block-content-editor" style="width: 100%">
-                <SyntaxHighlight v-if="isReadOnly || currentPage?.is_default || currentPage?.is_builtin" :content="resolveBlockPageJson(form.json_content, form.content)" language="json" height="220px" />
-                <CodeEditor v-else v-model="form.json_content" language="json" height="220px" :aria-label="t('app.security.blockPages.dialog.labelJson')" :placeholder="resolveBlockPageJson('', form.content)" :readonly="saving" />
+                <SyntaxHighlight v-if="isReadOnly || currentPage?.is_default || currentPage?.is_builtin" :content="resolveBlockPageJson(form.json_content, form.content)" language="json" height="240px" />
+                <CodeEditor v-else v-model="form.json_content" language="json" height="240px" :aria-label="t('app.security.blockPages.dialog.labelJson')" :placeholder="resolveBlockPageJson('', form.content)" :readonly="saving" />
               </div>
               <FormNote :text="t('app.security.blockPages.dialog.jsonTip')" />
             </el-tab-pane>
@@ -153,12 +153,12 @@
       <el-tabs v-model="previewTab" class="block-page-preview-tabs">
         <el-tab-pane :label="t('app.security.blockPages.preview.tabHtml')" name="html">
           <div class="dialog-panel dialog-panel--flush">
-            <iframe v-if="previewVisible && previewContent" :srcdoc="previewContent" sandbox="" :key="previewKey" style="width: 100%; aspect-ratio: 16/9; border: 0; background: var(--el-bg-color, #fff); display: block" />
+            <iframe v-if="previewVisible && previewContent" :srcdoc="previewContent" sandbox="" :key="previewKey" style="width: 100%; aspect-ratio: 16/9; border: 0; background: var(--el-bg-color, var(--surface-card)); display: block" />
           </div>
         </el-tab-pane>
         <el-tab-pane :label="t('app.security.blockPages.preview.tabJson')" name="json">
           <div class="dialog-panel dialog-panel--flush">
-            <SyntaxHighlight :content="previewJson" language="json" height="220px" />
+            <SyntaxHighlight :content="previewJson" language="json" height="240px" />
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -172,7 +172,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus, Document, InfoFilled } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { request } from '@/utils/api'
 import FormNote from '@/components/common/FormNote.vue'
 import { formatBytes } from '@/utils/formatBytes'
@@ -191,6 +191,9 @@ import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import type { APIResponse, UserListItem } from '@/types'
 import PageHeader from '@/components/common/PageHeader.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { contentTypeTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 // 验证组件占位符插入（重复插入检测——同页只一个组件实例；滑块/JS 各自独立检测）
 const insertHumanWidget = (): void => {
@@ -272,13 +275,6 @@ const contentTypeLabel = (ct?: string): string => {
   if (ct.includes('plain')) return 'TXT'
   return 'HTML'
 }
-const contentTypeTagType = (ct?: string): 'primary' | 'success' | 'warning' | 'info' => {
-  if (!ct || ct.includes('html')) return 'primary'
-  if (ct.includes('json')) return 'success'
-  if (ct.includes('xml')) return 'warning'
-  return 'info'
-}
-
 const fetchData = async () => {
   loading.value = true
   try {
@@ -316,13 +312,13 @@ const openDialog = (row?: BlockPage) => {
   dialogVisible.value = true
 }
 const handleSave = async () => {
-  if (!form.value.name.trim()) { ElMessage.warning(t('app.security.blockPages.messages.nameRequired')); return }
+  if (!form.value.name.trim()) { toast.warning(t('app.security.blockPages.messages.nameRequired')); return }
   // 与后端 validateBlockPagePayload 同源的前置门：内容非空 + ≤64KB（UTF-8 字节）。
   // 此前只判名称，超限内容过确认后由后端 400 拒绝，错误文案不落到字段。
-  if (!form.value.content.trim()) { ElMessage.warning(t('app.security.blockPages.messages.contentRequired')); return }
+  if (!form.value.content.trim()) { toast.warning(t('app.security.blockPages.messages.contentRequired')); return }
   const contentBytes = new TextEncoder().encode(form.value.content).byteLength
   if (contentBytes > BLOCK_PAGE_CONTENT_MAX_BYTES) {
-    ElMessage.warning(t('app.security.blockPages.messages.contentTooLarge', { size: formatBytes(contentBytes) }))
+    toast.warning(t('app.security.blockPages.messages.contentTooLarge', { size: formatBytes(contentBytes) }))
     return
   }
   // API 变体（json_content）：非空必须是合法 JSON 且 ≤64KB——非法 JSON 会在
@@ -330,11 +326,11 @@ const handleSave = async () => {
   if (form.value.json_content.trim()) {
     const jsonBytes = new TextEncoder().encode(form.value.json_content).byteLength
     if (jsonBytes > BLOCK_PAGE_CONTENT_MAX_BYTES) {
-      ElMessage.warning(t('app.security.blockPages.messages.jsonTooLarge', { size: formatBytes(jsonBytes) }))
+      toast.warning(t('app.security.blockPages.messages.jsonTooLarge', { size: formatBytes(jsonBytes) }))
       return
     }
     try { JSON.parse(form.value.json_content) } catch {
-      ElMessage.warning(t('app.security.blockPages.messages.jsonInvalid'))
+      toast.warning(t('app.security.blockPages.messages.jsonInvalid'))
       return
     }
   }
@@ -394,12 +390,12 @@ onMounted(fetchData)
 /* 页脚：辅助动作（预览）靠左，主操作组靠右（§26-3） */
 .block-page-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .block-page-footer-main { display: flex; align-items: center; gap: 12px; margin-left: auto; }
-.block-content-editor { border: 1px solid #e4e7ed; overflow: hidden; }
+.block-content-editor { border: 1px solid var(--border); overflow: hidden; }
 /* 验证组件插入：单行工具条（前缀标签 + 三按钮 + ⓘ），长描述移入悬浮
    tooltip，省出高度给代码编辑器（用户裁定：组件区不得挤占编辑空间）。 */
 .block-widget-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-.block-widget-label { font-size: 12px; color: var(--text-secondary, #6b7280); }
-.block-widget-info { font-size: 14px; color: var(--text-secondary, #9ca3af); cursor: help; }
+.block-widget-label { font-size: 12px; color: var(--text-secondary); }
+.block-widget-info { font-size: 14px; color: var(--text-secondary, var(--text-muted)); cursor: help; }
 
 /* 弹框高度约束（2026-11-12 用户反馈：原弹框超出屏幕）：
    表单区内滚，编辑器随标签页切换按需占用高度；弹框自身不超出视口。

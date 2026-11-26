@@ -41,7 +41,7 @@ export const dataModule = (code: string): string => `data:text/javascript,${enco
 export const EL_MESSAGE_METHODS = ['info', 'error', 'success', 'warning'] as const
 
 const elMessageMethodsSource = (): string =>
-  EL_MESSAGE_METHODS.map((method) => `    ${method}: (arg) => globalThis.__calls?.push({ fn: 'ElMessage.${method}', arg }),`).join('\n')
+  EL_MESSAGE_METHODS.map((method) => `    ${method}: (arg) => globalThis.__calls?.push({ fn: 'ElMessage.${method}', arg: typeof arg === 'string' ? arg : (arg?.message ?? arg) }),`).join('\n')
 
 /**
  * saveResult 的两个依赖替身（element-plus 的 ElMessage + api 的 mfaAwareSuccess）。

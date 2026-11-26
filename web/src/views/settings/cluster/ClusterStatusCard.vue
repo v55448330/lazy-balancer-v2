@@ -4,14 +4,14 @@
 
     <el-descriptions v-if="status" :column="3" border class="status-descriptions">
       <el-descriptions-item :label="t('common.app.views.cluster.roleLabel')">
-        <el-tag :type="status.node_mode === 'master' ? 'success' : 'warning'" size="small">
+        <StatusTag :tone="nodeModeTone(status.node_mode)">
           {{ status.node_mode === 'master' ? t('common.app.views.cluster.master') : t('common.app.views.cluster.slave') }}
-        </el-tag>
+        </StatusTag>
       </el-descriptions-item>
       <el-descriptions-item :label="t('common.app.views.cluster.clusterStatusLabel')">
-        <el-tag :type="status.cluster_active ? 'success' : 'warning'" size="small">
+        <StatusTag :tone="clusterActiveTone(status.cluster_active)">
           {{ status.cluster_active ? t('common.app.views.cluster.activated') : t('common.app.views.cluster.notActivated') }}
-        </el-tag>
+        </StatusTag>
       </el-descriptions-item>
       <el-descriptions-item :label="status.node_mode === 'master' ? t('common.app.views.cluster.colConfigVersion') : t('common.app.views.cluster.appliedVersion')">
         {{ status.node_mode === 'master' ? status.cluster_version : status.applied_version }}
@@ -51,6 +51,8 @@ import { formatSyncErrorDisplay } from '@/utils/syncErrorDisplay'
 import { Monitor } from '@element-plus/icons-vue'
 import type { ClusterStatus } from '@/types'
 import SectionCard from '@/components/common/SectionCard.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { clusterActiveTone, nodeModeTone } from '@/utils/statusTone'
 
 // 卡片文案走 i18n(批次 D cluster 域,common.app.views.cluster.*)。
 const { t } = useI18n()

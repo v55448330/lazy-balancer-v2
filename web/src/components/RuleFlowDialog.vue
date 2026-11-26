@@ -11,8 +11,8 @@
       <div class="flow-header">
         <DialogHeader :icon="Connection" :title="t('common.app.rules.flow.title')" :subtitle="target?.name" />
         <!-- 协议徽标：HTTP 蓝 / TCP 青（全局 proto-tcp-tag 单源） -->
-        <el-tag v-if="isTcp" size="small" effect="plain" class="proto-tcp-tag flow-proto-badge">TCP</el-tag>
-        <el-tag v-else size="small" effect="plain" type="primary" class="flow-proto-badge">{{ protocolLabel }}</el-tag>
+        <StatusTag v-if="isTcp" class="proto-tcp-tag flow-proto-badge" tone="info">TCP</StatusTag>
+        <StatusTag v-else tone="primary" class="flow-proto-badge">{{ protocolLabel }}</StatusTag>
       </div>
     </template>
 
@@ -56,7 +56,7 @@
                 <span class="flow-kv-label">{{ t('common.app.rules.common.domain') }}</span>
                 <span class="flow-kv-value">
                   <template v-if="target.domains && target.domains.length > 0">
-                    <el-tag v-for="domain in target.domains" :key="domain" size="small" effect="plain" class="flow-domain-chip">{{ domain }}</el-tag>
+                    <StatusTag v-for="domain in target.domains" :key="domain" class="flow-domain-chip" tone="info">{{ domain }}</StatusTag>
                   </template>
                   <template v-else>-</template>
                 </span>
@@ -125,7 +125,7 @@
               <div class="flow-policy-head">
                 <span class="flow-policy-order">#{{ group.order }}</span>
                 <span class="flow-policy-name" :title="group.name">{{ group.name }}</span>
-                <el-tag v-if="!group.enabled" type="info" size="small" effect="plain">{{ t('common.app.rules.list.disabled') }}</el-tag>
+                <StatusTag v-if="!group.enabled" tone="info">{{ t('common.app.rules.list.disabled') }}</StatusTag>
                 <el-button
                   v-if="groupHasDetails(group) || detailFailedSources.length > 0"
                   link
@@ -175,8 +175,8 @@
                 <div class="flow-panel-meta">
                   <!-- TCP（L4）拒绝=断连无拦截页：跟随策略措辞仅 HTTP 渲染面成立。
                        规则级阶段页覆盖徽标已随触发归因裁定退役。 -->
-                  <el-tag v-if="typedStageByKey(node.key)!.stage !== 2" type="info" size="small" effect="plain">{{ isTcp ? t('common.app.rules.flow.interceptUnsupported') : t('common.app.rules.flow.interceptFollowsPolicy') }}</el-tag>
-                  <el-tag v-if="!typedStageByKey(node.key)!.enabled" type="info" size="small" effect="plain">{{ t('common.app.rules.common.notEnabled') }}</el-tag>
+                  <StatusTag v-if="typedStageByKey(node.key)!.stage !== 2" tone="info">{{ isTcp ? t('common.app.rules.flow.interceptUnsupported') : t('common.app.rules.flow.interceptFollowsPolicy') }}</StatusTag>
+                  <StatusTag v-if="!typedStageByKey(node.key)!.enabled" tone="info">{{ t('common.app.rules.common.notEnabled') }}</StatusTag>
                 </div>
               </div>
               <div v-if="detailFailedSources.length > 0" class="flow-detail-line">
@@ -201,8 +201,8 @@
                   <div class="flow-policy-head">
                     <span class="flow-policy-order">#{{ group.order }}</span>
                     <span class="flow-policy-name" :title="group.name">{{ group.name }}</span>
-                    <el-tag v-if="policyTypeOf(group.key) === 'mixed'" type="warning" size="small" effect="plain">{{ t('common.app.rules.flow.policyMixed') }}</el-tag>
-                    <el-tag v-if="!group.enabled" type="info" size="small" effect="plain">{{ t('common.app.rules.list.disabled') }}</el-tag>
+                    <StatusTag v-if="policyTypeOf(group.key) === 'mixed'" tone="warning">{{ t('common.app.rules.flow.policyMixed') }}</StatusTag>
+                    <StatusTag v-if="!group.enabled" tone="info">{{ t('common.app.rules.list.disabled') }}</StatusTag>
                     <el-button
                       v-if="groupHasDetails(group) || detailFailedSources.length > 0"
                       link
@@ -253,7 +253,7 @@
                           <!-- 国家条目展示层翻译（country_names_cn 单源），
                                省份/省市联值/海外哨兵未命中回退原文；geoipRegions 值零改动 -->
                           <div class="flow-detail-chips">
-                            <el-tag v-for="region in group.details.geoipRegions" :key="region" size="small" effect="plain" class="flow-detail-chip">{{ countryLabel(countryZh, region) }}</el-tag>
+                            <StatusTag v-for="region in group.details.geoipRegions" :key="region" class="flow-detail-chip" tone="info">{{ countryLabel(countryZh, region) }}</StatusTag>
                           </div>
                         </template>
                         <template v-if="group.details.customRules">
@@ -266,7 +266,7 @@
                         <template v-if="group.details.crsGroups && group.details.crsGroups.length > 0">
                           <div class="flow-detail-block-title">{{ t('common.app.rules.flow.crsGroupTitle', { n: group.details.crsGroups.length }) }}</div>
                           <div class="flow-detail-chips">
-                            <el-tag v-for="groupLabel in group.details.crsGroups" :key="groupLabel" size="small" effect="plain" class="flow-detail-chip">{{ groupLabel }}</el-tag>
+                            <StatusTag v-for="groupLabel in group.details.crsGroups" :key="groupLabel" class="flow-detail-chip" tone="info">{{ groupLabel }}</StatusTag>
                           </div>
                         </template>
                       </template>
@@ -288,9 +288,9 @@
           <div v-if="activeNode === 'upstream'" class="flow-panel dialog-panel tl-panel">
             <div class="flow-panel-head">
               <DialogSectionHeader :title="t('common.app.rules.flow.upstreamTarget')" />
-              <el-tag v-if="target.health" size="small" effect="plain" :type="RULE_HEALTH_TAG_TYPE[ruleHealthLevel(target.health)]" class="flow-panel-meta">
+              <StatusTag v-if="target.health" :tone="ruleHealthSummaryTone(target.health)" class="flow-panel-meta">
                 {{ t('common.app.rules.flow.healthRatio', { a: target.health.healthy, b: target.health.total }) }}
-              </el-tag>
+              </StatusTag>
             </div>
             <div v-if="!isTcp" class="flow-kv" style="margin-bottom: var(--form-row-gap);">
               <span class="flow-kv-label">{{ t('common.app.rules.wizard.backendDomain') }}</span>
@@ -301,7 +301,7 @@
                 <template #default="{ row }"><span class="flow-upstream-addr">{{ row.host }}:{{ row.port }}</span></template>
               </el-table-column>
               <el-table-column :label="t('common.app.rules.common.protocol')" width="70">
-                <template #default="{ row }"><el-tag size="small" effect="plain" :type="row.protocol === 'https' || row.protocol === 'tls' ? 'warning' : 'primary'">{{ (row.protocol || 'http').toUpperCase() }}</el-tag></template>
+                <template #default="{ row }"><StatusTag :tone="upstreamProtocolTone(row.protocol)">{{ (row.protocol || 'http').toUpperCase() }}</StatusTag></template>
               </el-table-column>
               <el-table-column align="right" header-align="left" class-name="is-num" :label="t('common.app.rules.paths.weightPercent')" width="86">
                 <template #default="{ row }">{{ weightPercent(target.upstreams ?? [], row) }}</template>
@@ -311,7 +311,7 @@
               </el-table-column>
               <el-table-column :label="t('common.app.rules.common.status')" width="110">
                 <template #default="{ row }">
-                  <el-tag size="small" effect="plain" :type="upstreamStateType(row as Pick<RuleFlowUpstream, 'host' | 'port' | 'enabled'>)">{{ upstreamStateText(row as Pick<RuleFlowUpstream, 'host' | 'port' | 'enabled'>) }}</el-tag>
+                  <StatusTag :tone="upstreamStateTone(row.enabled, props.target?.upstreamHealth?.[hostPortKey(row.host, row.port)])">{{ upstreamStateText(row as Pick<RuleFlowUpstream, 'host' | 'port' | 'enabled'>) }}</StatusTag>
                 </template>
               </el-table-column>
             </el-table>
@@ -327,7 +327,7 @@
                   <template v-if="target.upstreams && target.upstreams.length > 0">
                     <span v-for="u in target.upstreams" :key="`${u.host}:${u.port}`" class="flow-route-target">
                       <span class="flow-upstream-addr">{{ u.host }}:{{ u.port }}</span>
-                      <el-tag size="small" effect="plain" :type="upstreamStateType(u)">{{ upstreamStateText(u) }}</el-tag>
+                      <StatusTag :tone="upstreamStateTone(u.enabled, props.target?.upstreamHealth?.[hostPortKey(u.host, u.port)])">{{ upstreamStateText(u) }}</StatusTag>
                     </span>
                   </template>
                   <span v-else class="flow-route-none">{{ t('common.app.rules.flow.unownedUpstream') }}</span>
@@ -339,24 +339,24 @@
                 <span class="flow-route-targets">
                   <template v-if="pr.response_mode === 'static'">
                     <span class="flow-route-target">
-                      <el-tag size="small" effect="plain" type="success">{{ t('common.app.rules.flow.staticReturnTag') }}</el-tag>
+                      <StatusTag tone="success">{{ t('common.app.rules.flow.staticReturnTag') }}</StatusTag>
                       <span class="flow-upstream-addr">{{ t('common.app.rules.flow.statusCodeValue', { code: pr.response_status || 200 }) }}</span>
                     </span>
                   </template>
                   <template v-else-if="pr.response_mode === 'redirect'">
                     <span class="flow-route-target">
-                      <el-tag size="small" effect="plain" type="warning">301</el-tag>
+                      <StatusTag tone="warning">301</StatusTag>
                       <span class="flow-upstream-addr">{{ pr.redirect_to || '-' }}</span>
                     </span>
                   </template>
                   <template v-else-if="pr.upstreams === null">
                     <span class="flow-route-target">
-                      <el-tag size="small" effect="plain" type="info">{{ t('common.app.rules.flow.followMainUpstreamTag') }}</el-tag>
+                      <StatusTag tone="info">{{ t('common.app.rules.flow.followMainUpstreamTag') }}</StatusTag>
                     </span>
                     <template v-if="target.upstreams && target.upstreams.length > 0">
                       <span v-for="u in target.upstreams" :key="`${pr.path}-default-${u.host}:${u.port}`" class="flow-route-target">
                         <span class="flow-upstream-addr">{{ u.host }}:{{ u.port }}</span>
-                        <el-tag size="small" effect="plain" :type="upstreamStateType(u)">{{ upstreamStateText(u) }}</el-tag>
+                        <StatusTag :tone="upstreamStateTone(u.enabled, props.target?.upstreamHealth?.[hostPortKey(u.host, u.port)])">{{ upstreamStateText(u) }}</StatusTag>
                       </span>
                     </template>
                     <span v-else class="flow-route-none">{{ t('common.app.rules.flow.unownedUpstream') }}</span>
@@ -364,7 +364,7 @@
                   <template v-else-if="enabledPathUpstreams(pr).length > 0">
                     <span v-for="u in enabledPathUpstreams(pr)" :key="`${u.host}:${u.port}`" class="flow-route-target">
                       <span class="flow-upstream-addr">{{ u.host }}:{{ u.port }}</span>
-                      <el-tag size="small" effect="plain" :type="upstreamStateType(u)">{{ upstreamStateText(u) }}</el-tag>
+                      <StatusTag :tone="upstreamStateTone(u.enabled, props.target?.upstreamHealth?.[hostPortKey(u.host, u.port)])">{{ upstreamStateText(u) }}</StatusTag>
                     </span>
                   </template>
                   <span v-else class="flow-route-none">{{ t('common.app.rules.flow.noEnabledUpstreams') }}</span>
@@ -384,7 +384,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Connection, CircleCheck, Key, Odometer, Aim, TopRight } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import { request } from '@/utils/api'
@@ -392,7 +392,6 @@ import { formatDate } from '@/utils/date'
 import type { APIResponse } from '@/types'
 import type { RuleFlowPathRule } from '@/types/rules'
 import { hostPortKey } from '@/utils/upstreamKeys'
-import { RULE_HEALTH_TAG_TYPE, ruleHealthLevel } from '@/utils/ruleHealth'
 import { certExpiryConclusion } from '@/utils/certExpiry'
 import { weightPercent } from '@/utils/upstreamWeights'
 import { STAGE_TITLES, attachStageDetails, hasTrustDetectionBinding, inferPolicyType, mergeIpEntries, parseIPList, parseRefIds, stage1FootnoteText, stageSubLabel, trustHitMode } from '@/utils/securityStages'
@@ -412,6 +411,9 @@ import type {
   StagePolicyGroup,
 } from '@/utils/securityStages'
 import { useI18n } from 'vue-i18n'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { ruleHealthSummaryTone, upstreamProtocolTone, upstreamStateTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
 
@@ -608,12 +610,12 @@ const ensureDetails = async (force = false): Promise<void> => {
     if (policyRes.status === 'rejected' && customRes.status === 'rejected' && crsRes.status === 'rejected') {
       // 全源失败同样保留失败位：面板级说明与「明细」按钮据此恒可见（可重试）。
       detailFailedSources.value = failedSources
-      ElMessage.warning(t('common.app.rules.msgs.detailsLoadFail'))
+      toast.warning(t('common.app.rules.msgs.detailsLoadFail'))
       return
     }
     detailFailedSources.value = failedSources
     // 部分失败：可用数据降级展示但显式提示——否则故障被读成「确无明细」业务结论
-    if (failedSources.length > 0) ElMessage.warning(t('common.app.rules.flow.partialDetailsLoadFail'))
+    if (failedSources.length > 0) toast.warning(t('common.app.rules.flow.partialDetailsLoadFail'))
     detailsAttached.value = true
   } finally {
     // 失配会话不回落 detailLoading——现行会话（重置区或新一次拉取）自行管理该锁
@@ -651,14 +653,6 @@ const upstreamStateText = (row: Pick<RuleFlowUpstream, 'host' | 'port' | 'enable
   if (snapshot.degraded) return t('common.app.rules.common.degraded')
   return snapshot.healthy ? t('common.app.rules.common.health') : t('common.app.rules.common.unhealthy')
 }
-const upstreamStateType = (row: Pick<RuleFlowUpstream, 'host' | 'port' | 'enabled'>): 'success' | 'warning' | 'danger' | 'info' => {
-  if (!row.enabled) return 'info'
-  const snapshot = props.target?.upstreamHealth?.[hostPortKey(row.host, row.port)]
-  if (!snapshot || snapshot.unknown) return 'info'
-  if (snapshot.degraded) return 'warning'
-  return snapshot.healthy ? 'success' : 'danger'
-}
-
 // 自定义路由路径行辅助（上游面板路由分发明细分组共用）
 const enabledPathUpstreams = (pr: RuleFlowPathRule): Array<{ host: string; port: number; enabled: boolean }> =>
   pr.upstreams?.filter((u) => u.enabled) ?? []
@@ -886,7 +880,7 @@ const retryCertInfo = (): void => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--surface-card);
   box-shadow: 0 0 0 3px var(--el-color-primary-light-9);
 }
 .tl-dot--primary { background: var(--el-color-primary-dark-2); }
@@ -894,7 +888,7 @@ const retryCertInfo = (): void => {
 .tl-dot--blue { background: var(--el-color-primary); }
 .tl-dot--orange { background: var(--el-color-warning); }
 .tl-dot--red { background: var(--el-color-danger); }
-.tl-row.is-off .tl-dot { background: #c9cdd4; box-shadow: 0 0 0 3px #f3f4f6; }
+.tl-row.is-off .tl-dot { background: var(--text-muted); box-shadow: 0 0 0 3px var(--surface-hover); }
 .tl-line {
   flex: 1 1 auto;
   width: 2px;
@@ -913,8 +907,8 @@ const retryCertInfo = (): void => {
   gap: 4px;
   margin-bottom: 16px;
   padding: 12px 16px;
-  background: #fff;
-  border: 1px solid #e5e7eb;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
   box-shadow: var(--el-box-shadow-light);
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -923,25 +917,25 @@ const retryCertInfo = (): void => {
 }
 .tl-card:hover { border-color: var(--el-color-primary-light-5); box-shadow: var(--el-box-shadow); }
 .tl-card.is-active { border-color: var(--el-color-primary); box-shadow: 0 0 0 2px var(--el-color-primary-light-8); }
-.tl-row.is-off .tl-card { background: #fafafa; box-shadow: none; }
+.tl-row.is-off .tl-card { background: var(--surface-stripe); box-shadow: none; }
 .tl-row.is-off .tl-title,
-.tl-row.is-off .tl-sub { color: #b1b5bd; }
+.tl-row.is-off .tl-sub { color: var(--text-muted); }
 .tl-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.tl-title { font-size: 14px; font-weight: 600; color: #1f2937; }
+.tl-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
 .tl-chip {
   font-style: normal;
   font-size: 11px;
-  color: #1f6fbd;
+  color: var(--el-color-primary-dark-2);
   padding: 1px 8px;
   white-space: nowrap;
 }
-.tl-chip-caption { font-style: normal; color: #9ca3af; margin-left: 4px; }
+.tl-chip-caption { font-style: normal; color: var(--text-muted); margin-left: 4px; }
 .tl-chip--timing {
   background: color-mix(in srgb, var(--el-color-success) 10%, transparent);
   color: var(--el-color-success);
   font-variant-numeric: tabular-nums;
 }
-.tl-sub { font-size: 12px; color: #6b7280; }
+.tl-sub { font-size: 12px; color: var(--text-secondary); }
 
 /* 卡片+面板同列容器：面板展开时整行撑高，轨道连接线随之连续（用户报告：面板
    在行间时连接线断开——面板必须是行内成员才能让 flex 轨道线贯穿） */
@@ -952,53 +946,53 @@ const retryCertInfo = (): void => {
 /* ── 信息区：定义列表双列栅格 + 字级层次 ── */
 .flow-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .flow-panel-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-.flow-panel-stats { font-size: 12px; color: #1f6fbd; margin-bottom: 8px; }
+.flow-panel-stats { font-size: 12px; color: var(--el-color-primary-dark-2); margin-bottom: 8px; }
 .flow-kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 24px; }
 .flow-kv { display: flex; align-items: baseline; gap: 12px; font-size: 13px; line-height: 1.8; min-width: 0; }
 .flow-kv--wide { grid-column: 1 / -1; }
-.flow-kv-label { color: #6b7280; flex: 0 0 72px; }
-.flow-kv-value { color: #1f2937; overflow: hidden; text-overflow: ellipsis; }
+.flow-kv-label { color: var(--text-secondary); flex: 0 0 72px; }
+.flow-kv-value { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; }
 .flow-kv-value.is-expired { color: var(--el-color-danger); }
 .flow-kv-value.is-danger { color: var(--el-color-danger); }
 .flow-kv-value.is-warning { color: var(--el-color-warning); }
 .flow-domain-chip { margin: 0 6px 4px 0; }
-.flow-cert-section { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e5e7eb; }
+.flow-cert-section { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
 .flow-cert-loading { margin-top: 12px; }
-.flow-policy-block + .flow-policy-block { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e5e7eb; }
+.flow-policy-block + .flow-policy-block { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
 .flow-policy-block.is-disabled { opacity: 0.45; }
 .flow-policy-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 600; }
-.flow-policy-order { color: #6b7280; font-variant-numeric: tabular-nums; }
-.flow-policy-name { color: #1f2937; }
+.flow-policy-order { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.flow-policy-name { color: var(--text-primary); }
 .flow-detail-toggle { margin-left: auto; }
 .flow-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: 13px; line-height: 1.8; }
-.flow-row-label { color: #6b7280; flex-shrink: 0; }
-.flow-row-detail { color: #1f2937; text-align: right; overflow: hidden; text-overflow: ellipsis; }
-.flow-stage-empty { font-size: 13px; color: #9ca3af; padding: 8px 0; }
+.flow-row-label { color: var(--text-secondary); flex-shrink: 0; }
+.flow-row-detail { color: var(--text-primary); text-align: right; overflow: hidden; text-overflow: ellipsis; }
+.flow-stage-empty { font-size: 13px; color: var(--text-muted); padding: 8px 0; }
 .flow-upstream-table { width: 100%; }
-.flow-upstream-addr { font-family: monospace; font-size: 12px; color: #1f2937; }
+.flow-upstream-addr { font-family: monospace; font-size: 12px; color: var(--text-primary); }
 
 /* ── 上游面板「路由分发」分组：「match(类型) → 启用上游列表(健康 tag)」行 ── */
 .flow-route-row { display: flex; align-items: baseline; gap: 8px; font-size: 12px; line-height: 1.9; }
-.flow-route-match { font-family: monospace; color: #1f2937; flex-shrink: 0; }
-.flow-route-type { font-style: normal; font-family: inherit; color: #9ca3af; margin-left: 4px; }
-.flow-route-arrow { color: #9ca3af; flex-shrink: 0; }
+.flow-route-match { font-family: monospace; color: var(--text-primary); flex-shrink: 0; }
+.flow-route-type { font-style: normal; font-family: inherit; color: var(--text-muted); margin-left: 4px; }
+.flow-route-arrow { color: var(--text-muted); flex-shrink: 0; }
 .flow-route-targets { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
 .flow-route-target { display: inline-flex; align-items: center; gap: 4px; }
-.flow-route-none { color: #9ca3af; }
-.flow-route-group { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e5e7eb; }
+.flow-route-none { color: var(--text-muted); }
+.flow-route-group { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
 .flow-route-group .flow-route-row + .flow-route-row { margin-top: 2px; }
 
 /* ── 二级明细区（max-height 滚动） ── */
-.flow-policy-details { max-height: 260px; overflow-y: auto; margin-top: 6px; border-top: 1px dashed #e5e7eb; padding-top: 8px; }
-.flow-detail-block-title { font-size: 12px; font-weight: 600; color: #4b5563; margin: 8px 0 4px; }
+.flow-policy-details { max-height: 260px; overflow-y: auto; margin-top: 6px; border-top: 1px dashed var(--border); padding-top: 8px; }
+.flow-detail-block-title { font-size: 12px; font-weight: 600; color: var(--text-regular); margin: 8px 0 4px; }
 .flow-detail-block-title:first-child { margin-top: 0; }
 .flow-detail-entry { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px; line-height: 1.8; }
 .flow-detail-entry.is-disabled { opacity: 0.45; }
-.flow-detail-value { color: #1f2937; font-family: monospace; }
-.flow-detail-score { margin-left: 6px; font-family: inherit; font-size: 11px; color: #9ca3af; }
-.flow-detail-meta { color: #9ca3af; text-align: right; }
+.flow-detail-value { color: var(--text-primary); font-family: monospace; }
+.flow-detail-score { margin-left: 6px; font-family: inherit; font-size: 11px; color: var(--text-muted); }
+.flow-detail-meta { color: var(--text-muted); text-align: right; }
 .flow-detail-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.flow-detail-line { font-size: 12px; color: #6b7280; line-height: 1.8; }
+.flow-detail-line { font-size: 12px; color: var(--text-secondary); line-height: 1.8; }
 
 /* 动效无障碍：系统「减少动态效果」下取消装饰性动画——竖向连接线的 0.7s
    循环流动与卡片错峰进场（弹框常驻直到关闭，循环动效对前庭敏感用户不友好）。

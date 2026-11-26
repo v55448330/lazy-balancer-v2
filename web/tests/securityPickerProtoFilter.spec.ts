@@ -41,8 +41,8 @@ test('策略向导关联规则选择器：打开弹框复位筛选默认档', ()
 })
 
 test('策略向导关联规则选择器：行协议徽标复用全局单源（TCP 青 / HTTP 蓝）', () => {
-  assert.match(policies, /class="proto-tcp-tag rule-picker-proto">TCP<\/el-tag>/, 'TCP 徽标必须走全局 proto-tcp-tag 单源（warning 口径废弃）')
-  assert.match(policies, /type="primary" effect="plain" class="rule-picker-proto">HTTP<\/el-tag>/, 'HTTP 行也要有徽标（混排后逐行可辨识）')
+  assert.match(policies, /class="proto-tcp-tag rule-picker-proto[^>]*>TCP<\/StatusTag>/, 'TCP 徽标必须走全局 proto-tcp-tag 单源（warning 口径废弃）')
+  assert.match(policies, /class="rule-picker-proto"[^>]*>HTTP<\/StatusTag>/, 'HTTP 行也要有徽标（混排后逐行可辨识）')
   assert.doesNotMatch(policies, /type="warning"[^>]*rule-picker-proto/, '不得残留 warning 口径协议徽标')
 })
 
@@ -76,8 +76,8 @@ test('绑定规则弹框（策略侧规则选择器）：打开复位筛选默�
 })
 
 test('绑定规则弹框（策略侧规则选择器）：行协议徽标复用全局单源（TCP 青 / HTTP 蓝）', () => {
-  assert.match(editor, /class="proto-tcp-tag picker-proto-tag">TCP<\/el-tag>/)
-  assert.match(editor, /type="primary" effect="plain" class="picker-proto-tag">HTTP<\/el-tag>/)
+  assert.match(editor, /class="proto-tcp-tag picker-proto-tag[^>]*>TCP<\/StatusTag>/)
+  assert.match(editor, /class="picker-proto-tag"[^>]*>HTTP<\/StatusTag>/)
   assert.doesNotMatch(editor, /type="warning"[^>]*picker-proto-tag/)
 })
 

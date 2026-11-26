@@ -24,7 +24,7 @@ const { highlighted } = useDebouncedHighlight(() => props.content, () => props.l
 .prism-code {
   margin: 0;
   padding: 16px;
-  background: #1e293b;
+  background: var(--surface-code-soft);
   font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
   font-size: 13px;
   line-height: 1.6;

@@ -83,31 +83,31 @@
             <i class="status-dot" :class="overview.crs_available === false ? 'is-down' : 'is-up'"></i>
             <span class="lib-name">{{ t('app.security.overview.libStatus.crs') }}</span>
             <span class="lib-ver">{{ overview.crs_available === false ? t('app.security.overview.libStatus.notInstalled') : overview.crs_version }}</span>
-            <el-tag v-if="overview.crs_available === false" type="danger" size="small" effect="plain" disable-transitions>{{ t('app.security.overview.libStatus.notInstalled') }}</el-tag>
-            <el-tag v-else-if="overview.update_status" :type="libraryStatusTagType(overview.update_status)" size="small" effect="plain" disable-transitions>{{ libraryStatusLabel(overview.update_status) }}</el-tag>
+            <StatusTag v-if="overview.crs_available === false" tone="danger" disable-transitions>{{ t('app.security.overview.libStatus.notInstalled') }}</StatusTag>
+            <StatusTag v-else-if="overview.update_status" :tone="libraryTone(overview.update_status)" disable-transitions>{{ libraryStatusLabel(overview.update_status) }}</StatusTag>
           </div>
           <div class="lib-row">
             <i class="status-dot" :class="overview.ip2region_available === false || ip2regionError ? 'is-down' : 'is-up'"></i>
             <span class="lib-name">{{ t('app.security.overview.libStatus.ipGeo') }}</span>
             <span class="lib-ver">{{ overview.ip2region_available === false || ip2regionVersion === 'unknown' ? t('app.security.overview.libStatus.notInstalled') : ip2regionVersion === 'bundled' ? t('app.security.overview.libStatus.bundled') : ip2regionVersion }}</span>
-            <el-tag v-if="ip2regionError" type="danger" size="small" effect="plain" disable-transitions>{{ t('app.security.overview.libStatus.loadFailed') }}</el-tag>
-            <el-tag v-else-if="overview.ip2region_available === false" type="danger" size="small" effect="plain" disable-transitions>{{ t('app.security.overview.libStatus.notInstalled') }}</el-tag>
-            <el-tag v-else-if="ip2regionVersion === 'unknown'" type="info" size="small" effect="plain" disable-transitions>{{ t('app.security.overview.libStatus.notInstalled') }}</el-tag>
-            <el-tag v-else-if="ip2regionStatus" :type="libraryStatusTagType(ip2regionStatus)" size="small" effect="plain" disable-transitions>{{ libraryStatusLabel(ip2regionStatus) }}</el-tag>
+            <StatusTag v-if="ip2regionError" tone="danger" disable-transitions>{{ t('app.security.overview.libStatus.loadFailed') }}</StatusTag>
+            <StatusTag v-else-if="overview.ip2region_available === false" tone="danger" disable-transitions>{{ t('app.security.overview.libStatus.notInstalled') }}</StatusTag>
+            <StatusTag v-else-if="ip2regionVersion === 'unknown'" tone="info" disable-transitions>{{ t('app.security.overview.libStatus.notInstalled') }}</StatusTag>
+            <StatusTag v-else-if="ip2regionStatus" :tone="libraryTone(ip2regionStatus)" disable-transitions>{{ libraryStatusLabel(ip2regionStatus) }}</StatusTag>
           </div>
           <div class="lib-row">
             <i class="status-dot" :class="threatError ? 'is-down' : 'is-up'"></i>
             <span class="lib-name">{{ t('app.security.overview.libStatus.threatIntel') }}</span>
             <span class="lib-ver">{{ threatError ? '—' : (threatLatestVersion || t('app.security.overview.libStatus.notUpdated')) }}</span>
-            <el-tag v-if="threatError" type="danger" size="small" effect="plain" disable-transitions>{{ t('app.security.overview.libStatus.loadFailed') }}</el-tag>
-            <el-tag v-else-if="threatStatus" :type="libraryStatusTagType(threatStatus)" size="small" effect="plain" disable-transitions>{{ libraryStatusLabel(threatStatus) }}</el-tag>
+            <StatusTag v-if="threatError" tone="danger" disable-transitions>{{ t('app.security.overview.libStatus.loadFailed') }}</StatusTag>
+            <StatusTag v-else-if="threatStatus" :tone="libraryTone(threatStatus)" disable-transitions>{{ libraryStatusLabel(threatStatus) }}</StatusTag>
           </div>
           <div class="lib-row">
             <i class="status-dot" :class="crawlerError ? 'is-down' : 'is-up'"></i>
             <span class="lib-name">{{ t('app.security.overview.libStatus.crawlerDb') }}</span>
             <span class="lib-ver">{{ crawlerError ? '—' : (crawlerLatestVersion || t('app.security.overview.libStatus.notUpdated')) }}</span>
-            <el-tag v-if="crawlerError" type="danger" size="small" effect="plain" disable-transitions>{{ t('app.security.overview.libStatus.loadFailed') }}</el-tag>
-            <el-tag v-else-if="crawlerStatus" :type="libraryStatusTagType(crawlerStatus)" size="small" effect="plain" disable-transitions>{{ libraryStatusLabel(crawlerStatus) }}</el-tag>
+            <StatusTag v-if="crawlerError" tone="danger" disable-transitions>{{ t('app.security.overview.libStatus.loadFailed') }}</StatusTag>
+            <StatusTag v-else-if="crawlerStatus" :tone="libraryTone(crawlerStatus)" disable-transitions>{{ libraryStatusLabel(crawlerStatus) }}</StatusTag>
           </div>
         </div>
       </div>
@@ -115,23 +115,23 @@
 
     <el-row :gutter="20" class="charts-row">
       <el-col :xs="24" :md="16">
-        <SectionCard :title="t('app.security.overview.trend.title')">
+        <SectionCard class="chart-card" :title="t('app.security.overview.trend.title')">
           <template #icon><el-icon><TrendCharts /></el-icon></template>
-          <div class="chart-container">
-            <v-chart v-if="overview.trend.length > 0" :option="trendChartOption" autoresize style="height: 260px" />
-            <EmptyState v-else :description="t('app.security.overview.trend.empty')" :image-size="80" style="height: 260px; display: flex; align-items: center; justify-content: center" />
+          <div class="chart-body chart-body--sm">
+            <v-chart v-if="overview.trend.length > 0" :option="trendChartOption" autoresize />
+            <EmptyState v-else :description="t('app.security.overview.trend.empty')" />
           </div>
         </SectionCard>
       </el-col>
       <el-col :xs="24" :md="8">
-        <SectionCard :title="t('app.security.overview.trend.attackTitle')">
+        <SectionCard class="chart-card" :title="t('app.security.overview.trend.attackTitle')">
           <template #icon><el-icon><PieChart /></el-icon></template>
           <template #title-extra>
             <el-checkbox v-model="attackByStage" size="small" class="header-checkbox">{{ t('app.security.overview.trend.byStage') }}</el-checkbox>
           </template>
-          <div class="chart-container">
-            <v-chart v-if="(attackByStage ? overview.attack_types_stage : overview.attack_types).length > 0" :option="attackChartOption" autoresize style="height: 260px" />
-            <EmptyState v-else :description="t('app.security.overview.trend.emptyAttack')" :image-size="80" style="height: 260px; display: flex; align-items: center; justify-content: center" />
+          <div class="chart-body chart-body--sm">
+            <v-chart v-if="(attackByStage ? overview.attack_types_stage : overview.attack_types).length > 0" :option="attackChartOption" autoresize />
+            <EmptyState v-else :description="t('app.security.overview.trend.emptyAttack')" />
           </div>
         </SectionCard>
       </el-col>
@@ -147,7 +147,7 @@
           </div>
           <div class="challenge-live-tools">
             <span v-if="challengeLiveUpdated" class="challenge-live-updated">{{ t('app.security.overview.cc.liveUpdated', { time: challengeLiveUpdated }) }}</span>
-            <el-switch v-model="challengeAutoRefresh" size="small" @change="syncChallengeTimer" />
+            <el-switch v-model="challengeAutoRefresh" @change="syncChallengeTimer" />
             <span class="challenge-live-auto-label">{{ t('app.security.overview.cc.liveAuto') }}</span>
             <el-button size="small" link :loading="challengeLiveLoading" @click="fetchChallengeLive">{{ t('app.security.overview.page.retryNow') }}</el-button>
           </div>
@@ -168,7 +168,7 @@
         <el-table-column :label="t('app.security.overview.cc.liveColStatus')" width="112">
           <template #default="{ row }">
             <div class="challenge-live-status">
-              <el-tag size="small" :type="challengeStatusTone(row as ChallengeEvent)" effect="light">{{ challengeStatusText(row as ChallengeEvent) }}</el-tag>
+              <StatusTag :tone="challengeTone(row.status)" effect="light">{{ challengeStatusText(row as ChallengeEvent) }}</StatusTag>
               <span class="challenge-live-attempts">{{ formatLiveAttempts(row as ChallengeEvent) }}</span>
             </div>
           </template>
@@ -238,8 +238,8 @@
             </el-table-column>
             <el-table-column :label="t('app.security.overview.events.colProtocol')" width="80">
               <template #default="{ row }">
-                <el-tag v-if="row.event_type === 'tcp'" size="small" effect="light" class="proto-tcp-tag">TCP</el-tag>
-                <el-tag v-else size="small" effect="light" type="primary">HTTP</el-tag>
+                <StatusTag v-if="row.event_type === 'tcp'" effect="light" class="proto-tcp-tag" tone="info">TCP</StatusTag>
+                <StatusTag v-else effect="light" tone="primary">HTTP</StatusTag>
               </template>
             </el-table-column>
             <el-table-column :label="t('app.security.overview.events.colRule')" min-width="150" show-overflow-tooltip>
@@ -324,7 +324,7 @@
     <SectionCard class="autoban-card" :title="t('app.security.overview.autoban.title')">
       <template #icon><el-icon><Lock /></el-icon></template>
       <template #title-extra>
-        <el-tag :type="autobanStateTone" size="small" effect="light" disable-transitions>{{ autobanStateText }}</el-tag>
+        <StatusTag :tone="autobanRuntimeTone(autobanError, autobanStatus?.enabled ?? false, autobanStatus?.dry_run ?? false)" effect="light" disable-transitions>{{ autobanStateText }}</StatusTag>
       </template>
       <!-- 未生效黄条：判据单源 utils/autobanStatus（enabled ∧ ban_effective===false，
            IP 名单通道：名单为空或未被启用中的 deny 策略引用）。binding 环节且后端给出
@@ -382,7 +382,7 @@
               </template>
             </el-table-column>
             <el-table-column header-align="left" class-name="is-num" width="84" align="right">
-              <template #default="{ row }"><el-tag :type="autobanSuggestionTone(row.count)" size="small" effect="light">{{ row.count }} {{ t('app.security.overview.autoban.times') }}</el-tag></template>
+              <template #default="{ row }"><StatusTag :tone="autobanSuggestionTone(row.count, autobanStatus?.threshold ?? 1)" effect="light">{{ row.count }} {{ t('app.security.overview.autoban.times') }}</StatusTag></template>
             </el-table-column>
             <el-table-column :label="t('app.security.overview.autoban.colEscalation')" width="136">
               <template #default>
@@ -420,19 +420,19 @@
           </template>
         </el-table-column>
         <el-table-column align="right" header-align="left" class-name="is-num" prop="blocked" :label="t('app.security.overview.status.blocked')" width="100">
-          <template #default="{ row }"><el-tag type="danger" size="small" effect="plain">{{ row.blocked }}</el-tag></template>
+          <template #default="{ row }"><StatusTag tone="danger">{{ row.blocked }}</StatusTag></template>
         </el-table-column>
         <el-table-column align="right" header-align="left" class-name="is-num" prop="detected" :label="t('app.security.overview.status.detected')" width="100">
-          <template #default="{ row }"><el-tag type="warning" size="small" effect="plain">{{ row.detected }}</el-tag></template>
+          <template #default="{ row }"><StatusTag tone="warning">{{ row.detected }}</StatusTag></template>
         </el-table-column>
         <el-table-column align="right" header-align="left" class-name="is-num" prop="recent_10m" :label="t('app.security.overview.topIps.colRecent10m')" width="120">
-          <template #default="{ row }"><span style="color:#059669;font-weight:600">{{ row.recent_10m }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
+          <template #default="{ row }"><span style="color:var(--el-color-success-dark-2);font-weight:600">{{ row.recent_10m }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
         </el-table-column>
         <el-table-column align="right" header-align="left" class-name="is-num" prop="recent_1h" :label="t('app.security.overview.topIps.colRecent1h')" width="128">
-          <template #default="{ row }"><span style="color:#059669;font-weight:600">{{ row.recent_1h }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
+          <template #default="{ row }"><span style="color:var(--el-color-success-dark-2);font-weight:600">{{ row.recent_1h }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
         </el-table-column>
         <el-table-column align="right" header-align="left" class-name="is-num" prop="recent_24h" :label="t('app.security.overview.topIps.colRecent24h')" width="110">
-          <template #default="{ row }"><span style="color:#059669;font-weight:600">{{ row.recent_24h }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
+          <template #default="{ row }"><span style="color:var(--el-color-success-dark-2);font-weight:600">{{ row.recent_24h }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
         </el-table-column>
         <el-table-column :label="t('app.security.overview.topIps.colAttackType')" min-width="140" show-overflow-tooltip>
           <template #default="{ row }">
@@ -458,14 +458,18 @@ import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import { formatDate, formatChartTimeInConfigTz } from '@/utils/date'
 import { DEEP_LINK_PARAMS, pageUrl } from '@/utils/deepLink'
-import { libraryStatusLabel, libraryStatusTagType, summarizeLibrarySources, type LibrarySourceRow } from '@/utils/securityLibraries'
+import { libraryStatusLabel, summarizeLibrarySources, type LibrarySourceRow } from '@/utils/securityLibraries'
 import '@/utils/echarts' // 统一注册（副作用，全站单点）
 import VChart from 'vue-echarts'
 import type { APIResponse } from '@/types'
+import type { EChartsOption } from 'echarts'
 import { securityActionColors } from '@/utils/chartTheme'
+import { axisChartBase, barSeries, pieChartBase } from '@/utils/chartBase'
 import { ingestionWarningMessage, type IngestionHealth } from '@/utils/ingestionHealth'
-import { autobanStateLabel, autobanStatValue, isAutobanIneffective, autobanEscalationShortKey, suggestionBand, autobanDurationLabel, autobanScopeLabel, isAutobanScopeMember, autobanMissingPolicyId, isAutobanBoundWithoutTraffic } from '@/utils/autobanStatus'
+import { autobanStateLabel, autobanStatValue, isAutobanIneffective, autobanEscalationShortKey, autobanDurationLabel, autobanScopeLabel, isAutobanScopeMember, autobanMissingPolicyId, isAutobanBoundWithoutTraffic } from '@/utils/autobanStatus'
 import PageHeader from '@/components/common/PageHeader.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { autobanRuntimeTone, autobanSuggestionTone, challengeTone, libraryTone } from '@/utils/statusTone'
 
 const { t } = useI18n()
 
@@ -560,33 +564,20 @@ const normalTodaySplit = computed<{ http: number; tcp: number } | null>(() => {
 const todayCountTip = computed(() => overview.value.includes_reserved
   ? t('app.security.overview.status.tipReserved') + t('app.security.overview.status.tipCrawlerNote')
   : t('app.security.overview.status.tipRollup') + t('app.security.overview.status.tipCrawlerNote'))
-const trendChartOption = computed(() => {
+const trendChartOption = computed<EChartsOption>(() => {
   const dates = overview.value.trend.map((row) => row.date)
-  const blocked = overview.value.trend.map((row) => row.blocked)
-  const detected = overview.value.trend.map((row) => row.detected)
-  return {
-    tooltip: { trigger: 'axis' },
-    legend: { data: [t('app.security.overview.status.blocked'), t('app.security.overview.status.detected')], top: 0, itemGap: 24 },
-    grid: { left: 40, right: 20, top: 36, bottom: 30, containLabel: false },
-    xAxis: { type: 'category', data: dates },
-    yAxis: { type: 'value' },
-    series: [
-      { name: t('app.security.overview.status.blocked'), type: 'bar', data: blocked, itemStyle: { color: securityActionColors.blocked }, stack: 'total' },
-      { name: t('app.security.overview.status.detected'), type: 'bar', data: detected, itemStyle: { color: securityActionColors.detected }, stack: 'total' },
-    ],
-  }
+  const blockedName = t('app.security.overview.status.blocked')
+  const detectedName = t('app.security.overview.status.detected')
+  return axisChartBase([blockedName, detectedName], dates, [
+    barSeries(blockedName, securityActionColors.blocked, overview.value.trend.map((row) => row.blocked), { stack: 'total', barMaxWidth: 28 }),
+    barSeries(detectedName, securityActionColors.detected, overview.value.trend.map((row) => row.detected), { stack: 'total', barMaxWidth: 28 }),
+  ], { legendTop: true })
 })
 
-const attackChartOption = computed(() => ({
-  tooltip: { trigger: 'item' },
-  legend: { bottom: 0, type: 'scroll' },
-  series: [{
-    type: 'pie', radius: ['40%', '65%'], center: ['50%', '42%'],
-    data: (attackByStage.value ? overview.value.attack_types_stage : overview.value.attack_types).map(a => ({ name: a.name, value: a.value })),
-    itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
-    label: { show: true, formatter: '{b}: {c}' },
-  }],
-}))
+const attackChartOption = computed<EChartsOption>(() => pieChartBase(
+  (attackByStage.value ? overview.value.attack_types_stage : overview.value.attack_types).map(a => ({ name: a.name, value: a.value })),
+  { seriesExtra: { label: { show: true, formatter: '{b}: {c}' } } },
+))
 
 // 人机验证统计（lb_human admin 端点；端点缺失=旧二进制，全零不报错）。
 // cc_triggers/三丢失计数为对账面（human_stats.go 透传）：旧响应缺省按零防御。
@@ -606,13 +597,6 @@ let challengeLiveTimer: ReturnType<typeof setInterval> | undefined
 // 请求序号：active/recent 切换或关闭后，旧作用域的迟到响应不得覆盖新视图。
 let challengeLiveSeq = 0
 let challengeLiveInFlightScope: 'active' | 'recent' | null = null
-
-const challengeStatusTone = (row: ChallengeEvent): 'primary' | 'success' | 'danger' | 'info' => {
-  if (row.status === 'passed') return 'success'
-  if (row.status === 'failed') return 'danger'
-  if (row.status === 'expired') return 'info'
-  return 'primary'
-}
 const challengeStatusText = (row: ChallengeEvent): string => {
   if (row.status === 'passed') return t('app.security.overview.cc.liveStatusPassed')
   if (row.status === 'failed') return t('app.security.overview.cc.liveStatusFailed')
@@ -815,11 +799,6 @@ const fetchAutobanStatus = async (): Promise<void> => {
   }
 }
 const autobanStateText = computed(() => autobanStateLabel(autobanError.value, autobanStatus.value?.enabled ?? false, autobanStatus.value?.dry_run ?? false))
-const autobanStateTone = computed<'success' | 'warning' | 'info' | 'danger'>(() => {
-  if (autobanError.value) return 'danger'
-  if (!autobanStatus.value?.enabled) return 'info'
-  return autobanStatus.value.dry_run ? 'warning' : 'success'
-})
 const autobanIneffective = computed(() => autobanStatus.value !== null && isAutobanIneffective(autobanStatus.value))
 // 「前往绑定规则」入口的定位目标（判据单源 autobanMissingPolicyId，事件页同写法）：仅 binding
 // 环节且后端给出可定位的策略 id 时非空。
@@ -839,11 +818,6 @@ const autobanScopeText = computed(() => {
   return parts.length > 0 ? parts.map(autobanScopeLabel).join(' + ') : '—'
 })
 const autobanSuggestions = computed(() => (autobanStatus.value?.suggestions || []).slice(0, 5))
-const autobanSuggestionTone = (count: number): 'danger' | 'warning' | 'info' => {
-  const band = suggestionBand(count, autobanStatus.value?.threshold ?? 1)
-  return band === 'high' ? 'danger' : band === 'mid' ? 'warning' : 'info'
-}
-
 // 累犯历史弹框（「累犯升级」统计下钻）：数据/重置/表格在共享组件
 // RecidivismDialog（事件页 autoban 卡复用同款）；本页只持有可见态与写门。
 const recidivismDialogVisible = ref(false)
@@ -947,8 +921,8 @@ onMounted(() => { void reloadAll() })
 /* 统一卡体系：全页 el-card 一律直角细边、无投影、卡头 14px/600、body 18×24。
  * 状态条与图表/事件/Top10 卡共用同一容器观感（用户裁定彻底重设计）。 */
 .overview-card.el-card,
-.el-card { --el-card-border-color: #ebeef5; --el-card-border-radius: 0; }
-.status-strip-card.el-card { border: 1px solid #ebeef5; }
+.el-card { --el-card-border-color: var(--border); --el-card-border-radius: 0; }
+.status-strip-card.el-card { border: 1px solid var(--border); }
 /* 等宽统计卡行:flex 五列严格等宽(原 el-col 5/5/5/5/4 末卡窄 20%) */
 .overview-card { height: 100%; }
 /* 左右分区：左=防护三 KPI（横排大数值，竖分隔线），右=规则库竖清单。
@@ -964,7 +938,7 @@ onMounted(() => { void reloadAll() })
   align-items: flex-start;
 }
 .guard-item:first-child { padding-left: 0; }
-.strip-divider { width: 1px; background: #f0f0f0; margin: 0 32px; flex-shrink: 0; }
+.strip-divider { width: 1px; background: var(--surface-hover); margin: 0 32px; flex-shrink: 0; }
 .strip-label { font-size: 13px; font-weight: 600; color: var(--text-secondary); display: flex; align-items: center; }
 .strip-value {
   font-size: 24px;
@@ -974,10 +948,10 @@ onMounted(() => { void reloadAll() })
   letter-spacing: 0.3px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: #303133;
+  color: var(--text-primary);
 }
-.strip-value.is-danger { color: #f56c6c; }
-.strip-value.is-warning { color: #e6a23c; }
+.strip-value.is-danger { color: var(--danger); }
+.strip-value.is-warning { color: var(--warning); }
 .strip-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .strip-sub .proto-split-item--tcp { margin-left: 12px; }
 .strip-sub-num { color: var(--text-secondary); }
@@ -988,15 +962,15 @@ onMounted(() => { void reloadAll() })
 .strip-sub-label { font-weight: 700; }
 .proto-split-item { display: inline-flex; align-items: center; gap: 4px; }
 .proto-dot { width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; }
-.proto-dot--http { background: #409eff; }
-.proto-dot--tcp { background: #0e7490; }
-.status-lib { flex: 0 0 430px; border-left: 1px solid #f0f0f0; padding-left: 32px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.proto-dot--http { background: var(--primary); }
+.proto-dot--tcp { background: var(--cyan); }
+.status-lib { flex: 0 0 430px; border-left: 1px solid var(--surface-hover); padding-left: 32px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
 .lib-row { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-.status-dot.is-up { background: #67c23a; }
-.status-dot.is-down { background: #f56c6c; }
+.status-dot.is-up { background: var(--success); }
+.status-dot.is-down { background: var(--danger); }
 .lib-name { color: var(--text-secondary); flex-shrink: 0; }
-.lib-ver { font-weight: 600; color: #303133; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.lib-ver { font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .lib-row .el-tag { margin-left: auto; flex-shrink: 0; }
 @media (max-width: 1500px) {
   .guard-item { padding: 4px 20px 0; }
@@ -1009,7 +983,7 @@ onMounted(() => { void reloadAll() })
   .status-lib { border-left: none; padding-left: 0; flex-basis: auto; }
 }
 
-.chart-container { height: 260px; }
+/* 图表容器高度由全局 .chart-body--sm（--chart-h-sm）契约提供（DS-CH-4）。 */
 /* 趋势与攻击类型分布同行：两卡 height:100% 拉伸等高（el-col flex 拉伸）。 */
 .charts-row .el-card { height: 100%; }
 /* 卡头「按阶段展示」checkbox 行内紧凑：高度钉到卡头标题行，不撑高卡头
@@ -1029,14 +1003,14 @@ onMounted(() => { void reloadAll() })
 /* 实时挑战区加载失败条与下表间距：显式声明（全站只有 .mb-5，无 mb-3 工具类，
    原 class="mb-3" 恒 0 间距——错误条贴住工具栏）。 */
 .challenge-live-alert { margin-bottom: 12px; }
-.challenge-live-counter { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 0; background: #f5f7fa; color: var(--text-secondary); font-size: 12px; }
-.challenge-live-counter strong { font-size: 20px; line-height: 1; font-variant-numeric: tabular-nums; color: #606266; }
-.challenge-live-counter.is-active strong { color: #409eff; }
+.challenge-live-counter { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 0; background: var(--surface-head); color: var(--text-secondary); font-size: 12px; }
+.challenge-live-counter strong { font-size: 20px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-regular); }
+.challenge-live-counter.is-active strong { color: var(--primary); }
 .challenge-live-countdown { display: flex; flex-direction: column; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.challenge-live-countdown strong { color: #409eff; font-weight: 700; }
+.challenge-live-countdown strong { color: var(--primary); font-weight: 700; }
 .challenge-live-countdown span { font-size: 11px; color: var(--text-secondary); }
 /* 已通过行的放行倒计时用绿色（与通过图例/圆环通过段同色），区别于等待验证的蓝色。 */
-.challenge-live-countdown.is-pass strong { color: #15803d; }
+.challenge-live-countdown.is-pass strong { color: var(--el-color-success-dark-2); }
 .challenge-live-status { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .challenge-live-attempts { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .challenge-live-attribution { display: flex; flex-direction: column; line-height: 1.3; }
@@ -1046,34 +1020,34 @@ onMounted(() => { void reloadAll() })
 .cc-hero { flex: 1; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 24px; padding: 4px 4px 6px; }
 .cc-donut { position: relative; width: 136px; height: 136px; flex: none; }
 .cc-donut svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.cc-donut-track { fill: none; stroke: #eef2f7; stroke-width: 3.4; }
-.cc-donut-value { fill: none; stroke: #67c23a; stroke-width: 3.4; stroke-linecap: butt; transition: stroke-dasharray .4s ease; }
-.cc-donut-fail { fill: none; stroke: #f56c6c; stroke-width: 3.4; stroke-linecap: butt; transition: stroke-dasharray .4s ease, stroke-dashoffset .4s ease; }
-.cc-donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: #303133; }
+.cc-donut-track { fill: none; stroke: var(--border-subtle); stroke-width: 3.4; }
+.cc-donut-value { fill: none; stroke: var(--success); stroke-width: 3.4; stroke-linecap: butt; transition: stroke-dasharray .4s ease; }
+.cc-donut-fail { fill: none; stroke: var(--danger); stroke-width: 3.4; stroke-linecap: butt; transition: stroke-dasharray .4s ease, stroke-dashoffset .4s ease; }
+.cc-donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: var(--text-primary); }
 .cc-rate-value { font-size: 22px; font-weight: 700; line-height: 1; }
 .cc-rate-label { font-size: 10px; color: var(--text-secondary); line-height: 1.4; }
 .cc-meta { display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 1; }
-.cc-meta-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 12px; border-radius: 0; background: #f7f9fc; }
+.cc-meta-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 12px; border-radius: 0; background: var(--surface-head); }
 .cc-meta-label { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
 .cc-meta-value { font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.cc-meta-value.is-primary { color: #409eff; }
-.cc-meta-value.is-pass { color: #67c23a; }
-.cc-meta-value.is-fail { color: #f56c6c; }
+.cc-meta-value.is-primary { color: var(--primary); }
+.cc-meta-value.is-pass { color: var(--success); }
+.cc-meta-value.is-fail { color: var(--danger); }
 .cc-dist { margin-top: 8px; }
 .cc-triggers { margin-top: 8px; }
 .cc-dist-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px 6px; font-size: 12px; color: var(--text-secondary); }
-.cc-dist-head > span:first-child { font-weight: 600; color: #303133; }
-.cc-stack { display: flex; height: 10px; border-radius: 0; overflow: hidden; background: #eef2f7; margin: 0 4px 8px; }
+.cc-dist-head > span:first-child { font-weight: 600; color: var(--text-primary); }
+.cc-stack { display: flex; height: 10px; border-radius: 0; overflow: hidden; background: var(--border-subtle); margin: 0 4px 8px; }
 .cc-stack span { display: block; height: 100%; transition: width .4s ease; }
-.cc-stack-pass { background: #67c23a; }
-.cc-stack-fail { background: #f56c6c; }
-.cc-stack-pending { background: #cbd5e1; }
+.cc-stack-pass { background: var(--success); }
+.cc-stack-fail { background: var(--danger); }
+.cc-stack-pending { background: var(--border-strong); }
 .cc-legend { display: flex; flex-wrap: wrap; gap: 12px 16px; padding: 0 4px; font-size: 12px; color: var(--text-secondary); }
 .cc-legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .cc-legend-item i { width: 8px; height: 8px; border-radius: 0; display: inline-block; }
-.cc-legend-item i.is-pass { background: #67c23a; }
-.cc-legend-item i.is-fail { background: #f56c6c; }
-.cc-legend-item i.is-pending { background: #cbd5e1; }
+.cc-legend-item i.is-pass { background: var(--success); }
+.cc-legend-item i.is-fail { background: var(--danger); }
+.cc-legend-item i.is-pending { background: var(--border-strong); }
 /* 自动封禁卡：左侧四统计卡一行（今日封禁/生效条目/监控身份/累犯升级）+ 配置摘要，
    右侧观察建议 Top5 自适应剩余宽度（标题 ellipsis+tooltip，表列紧凑，无横滚）；
    ≤768px 移动堆叠。 */
@@ -1084,10 +1058,10 @@ onMounted(() => { void reloadAll() })
 .autoban-alert + .autoban-alert { margin-bottom: 8px; }
 /* 四统计卡恒一行（桌面）：grid 4 列；配置摘要独占次行 */
 .autoban-stats { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: stretch; align-content: flex-start; }
-.autoban-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px; border-radius: 0; background: #f7f9fc; min-width: 0; }
+.autoban-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px; border-radius: 0; background: var(--surface-head); min-width: 0; }
 .autoban-stat-label { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.autoban-stat-value { font-size: 24px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: #303133; }
-.autoban-stat-value.is-ban { color: #f56c6c; }
+.autoban-stat-value { font-size: 24px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.autoban-stat-value.is-ban { color: var(--danger); }
 /* 累犯升级下钻入口：link 按钮承载统计数值（去按钮内边距，观感同普通数值） */
 .autoban-stat-link { height: auto; padding: 0; border: none; justify-content: flex-start; }
 .autoban-stat-link .autoban-stat-value { color: inherit; }
@@ -1098,7 +1072,7 @@ onMounted(() => { void reloadAll() })
 /* 建议区定宽 420 不伸缩（min-width 0 防内容撑破），标题 ellipsis+tooltip；
    窄桌面由下方断点整卡堆叠，不在中间宽度带里把建议表挤到不可读 */
 .autoban-suggestions { flex: 0 0 420px; min-width: 0; border-left: 1px solid var(--el-border-color-lighter); padding-left: 20px; }
-.autoban-suggestions-title { font-size: 13px; font-weight: 600; color: #303133; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.autoban-suggestions-title { font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .autoban-suggestions-empty { font-size: 12px; color: var(--text-secondary); padding: 12px 0; }
 .autoban-escalation-tier { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
 /* 窄桌面（侧栏展开后内容区放不下「四统计列 + 420 建议区」）提前堆叠，

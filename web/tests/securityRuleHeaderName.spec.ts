@@ -80,7 +80,7 @@ test('弹框与头名输入宽度钉（960px/180px）', () => {
 
 test('警示样式单源：port-warning 全局类、regex-error-icon 警示色、ip-query-bar 去重', () => {
   const portDecls = cssDeclarations(mainCss, '.port-warning')
-  assert.equal(portDecls.get('color'), '#eab308', '全局警示色类收敛 main.css')
+  assert.equal(portDecls.get('color'), 'var(--warning)', '全局警示色类收敛 main.css')
   // legacy form-tip-line 已删除（DS-NT-1）：port-warning 不再需要覆盖它的灰字色，
   // 但全局类本身仍须存在且不得在组件内重复定义。
   assert.equal(mainCss.includes('.form-tip-line {'), false, 'legacy form-tip-line 声明必须删除')

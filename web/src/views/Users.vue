@@ -43,10 +43,10 @@
                    字段定位，与同页「不可删除/禁用」的显式禁用口径不一致 -->
               <el-select v-model="form.role" style="width: 320px" :disabled="roleLocked">
                 <el-option :label="t('common.app.views.users.roleAdmin')" value="admin">
-                  <el-tag type="danger" size="small">{{ t('common.app.views.users.roleAdmin') }}</el-tag>
+                  <StatusTag tone="danger">{{ t('common.app.views.users.roleAdmin') }}</StatusTag>
                 </el-option>
                 <el-option :label="t('common.app.views.users.roleUser')" value="user">
-                  <el-tag type="info" size="small">{{ t('common.app.views.users.roleUser') }}</el-tag>
+                  <StatusTag tone="info">{{ t('common.app.views.users.roleUser') }}</StatusTag>
                 </el-option>
               </el-select>
               <FormNote block v-if="editingUser?.is_setup_admin && !editingSelf">{{ t('common.app.views.users.setupAdminNoDemote') }}</FormNote>
@@ -65,7 +65,7 @@
             </template>
             <el-form-item v-else :label="t('common.app.views.users.dataSource')" for="users-data-source-static">
               <input type="text" id="users-data-source-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-              <el-tag type="primary" effect="plain" size="small">{{ t('common.app.views.users.oidcSource') }}</el-tag>
+              <StatusTag tone="primary">{{ t('common.app.views.users.oidcSource') }}</StatusTag>
             </el-form-item>
           </el-col>
         </el-row>
@@ -80,9 +80,9 @@
       <template #icon><el-icon><User /></el-icon></template>
       <template #actions>
         <div v-if="authStore.user?.role === 'admin'" class="oidc-entry-inline">
-              <el-tag v-if="oidcEnabled" type="success" size="small" effect="light">{{ t('common.app.views.users.oidcEnabledTag') }}</el-tag>
-              <el-tag v-else-if="oidcConfigured" type="info" size="small" effect="plain">{{ t('common.app.views.users.oidcConfiguredTag') }}</el-tag>
-              <el-tag v-if="oidcStatusError" type="info" size="small" effect="plain">{{ t('common.app.views.users.oidcStatusErrorTag') }}</el-tag>
+              <StatusTag v-if="oidcEnabled" tone="success" effect="light">{{ t('common.app.views.users.oidcEnabledTag') }}</StatusTag>
+              <StatusTag v-else-if="oidcConfigured" tone="info">{{ t('common.app.views.users.oidcConfiguredTag') }}</StatusTag>
+              <StatusTag v-if="oidcStatusError" tone="info">{{ t('common.app.views.users.oidcStatusErrorTag') }}</StatusTag>
               <el-button v-if="oidcStatusError" size="small" link @click="fetchOIDCStatus()">{{ t('common.app.views.users.retry') }}</el-button>
               <el-button size="small" link type="primary" :disabled="isReadOnly" @click="oidcOpen = true">{{ oidcConfigured ? t('common.app.views.users.oidcSettings') : t('common.app.views.users.configureOidc') }}</el-button>
             </div>
@@ -103,9 +103,9 @@
         </el-table-column>
         <el-table-column :label="t('common.app.views.users.role')" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.role === 'admin' ? 'danger' : 'info'" size="small" effect="plain">
+            <StatusTag :tone="userRoleTone(row.role)">
               {{ row.role === 'admin' ? t('common.app.views.users.roleAdmin') : t('common.app.views.users.user') }}
-            </el-tag>
+            </StatusTag>
           </template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.users.status')" width="80">
@@ -136,7 +136,7 @@
         </el-table-column>
         <el-table-column :label="t('common.app.views.users.source')" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.auth_provider === 'oidc' ? 'warning' : 'info'" size="small" effect="plain">{{ row.auth_provider === 'oidc' ? 'OIDC' : t('common.app.views.users.localSource') }}</el-tag>
+            <StatusTag :tone="authSourceTone(row.auth_provider === 'oidc')">{{ row.auth_provider === 'oidc' ? 'OIDC' : t('common.app.views.users.localSource') }}</StatusTag>
           </template>
         </el-table-column>
         <el-table-column label="MFA" width="110">
@@ -236,7 +236,7 @@ import { computed, reactive, ref, watch, onMounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { request, ApiRequestError, mfaAwareSuccess, normalizeMfaCodeInput, validateRecoveryOrTotpInput } from '@/utils/api'
 import { formatDate } from '@/utils/date'
-import { ElMessageBox, ElMessage } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { UserFilled, User, Plus, Key, Lock, Warning } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
@@ -246,6 +246,9 @@ import { rollbackUserStatus } from '@/utils/userStatus'
 import type { APIResponse, UserListItem } from '@/types'
 import { useI18n } from 'vue-i18n'
 import PageHeader from '@/components/common/PageHeader.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { authSourceTone, userRoleTone } from '@/utils/statusTone'
+import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
 const oidcOpen = ref(false)
@@ -346,34 +349,34 @@ const handleSubmit = async () => {
   // ^[a-z][a-z0-9]*$ 与 Login.vue setup 口径）——仅创建路径：编辑态用户名
   // 输入恒禁用（后端支持改名，但 UI 不提供入口），不存在改名校验分支。
   if (!editingUser.value && !form.value.username) {
-    ElMessage.warning(t('common.app.views.users.enterUsername'))
+    toast.warning(t('common.app.views.users.enterUsername'))
     return
   }
   if (!editingUser.value) {
     const usernameError = validateUsername(form.value.username)
     if (usernameError) {
-      ElMessage.warning(usernameError)
+      toast.warning(usernameError)
       return
     }
   }
   if (!editingUser.value && !form.value.password) {
-    ElMessage.warning(t('common.app.views.users.enterPassword'))
+    toast.warning(t('common.app.views.users.enterPassword'))
     return
   }
   const passwordError = validatePassword(form.value.password)
   if (passwordError) {
-    ElMessage.warning(passwordError)
+    toast.warning(passwordError)
     return
   }
   // 只填「确认新密码」而「新密码」留空：载荷会省略 password（后端=不修改），
   // 却回报「更新成功」——管理员会误信已重置。必须在「两次不一致」判定之前拦下。
   const missingPassword = missingNewPasswordMessage(form.value.password, form.value.password_confirm)
   if (missingPassword) {
-    ElMessage.warning(missingPassword)
+    toast.warning(missingPassword)
     return
   }
   if (form.value.password && form.value.password !== form.value.password_confirm) {
-    ElMessage.warning(t('common.app.views.users.newPwdMismatch'))
+    toast.warning(t('common.app.views.users.newPwdMismatch'))
     return
   }
   submittingUserId.value = editingUser.value?.id ?? null
@@ -471,7 +474,7 @@ const deleteUser = async (row: UserListItem) => {
     // HTTP/network failures are toasted globally; retain a local failure branch
     // for unexpected non-Error rejections instead of misclassifying them as cancel.
     console.error('Failed to delete user:', error)
-    if (!(error instanceof Error)) ElMessage.error(t('common.app.views.users.deleteFailedRetry'))
+    if (!(error instanceof Error)) toast.error(t('common.app.views.users.deleteFailedRetry'))
   } finally {
     operatingUserIds.value.delete(id)
   }
@@ -543,11 +546,11 @@ function lbConfirm() {
   const mode = lbDialog.spec?.mode
   if (mode === 'reset-pwd') {
     const passwordError = validatePassword(lbDialog.newPwd)
-    if (passwordError) { ElMessage.error(passwordError); return }
-    if (!lbDialog.newPwd) { ElMessage.error(t('common.app.views.users.enterPassword')); return }
-    if (lbDialog.newPwd !== lbDialog.newPwd2) { ElMessage.error(t('common.app.views.users.newPwdMismatch')); return }
+    if (passwordError) { toast.error(passwordError); return }
+    if (!lbDialog.newPwd) { toast.error(t('common.app.views.users.enterPassword')); return }
+    if (lbDialog.newPwd !== lbDialog.newPwd2) { toast.error(t('common.app.views.users.newPwdMismatch')); return }
   } else if (mode === 'mfa-code') {
-    if (!validateRecoveryOrTotpInput(lbDialog.code)) { ElMessage.error(t('common.app.views.users.enterCodeOrRecovery')); return }
+    if (!validateRecoveryOrTotpInput(lbDialog.code)) { toast.error(t('common.app.views.users.enterCodeOrRecovery')); return }
   }
   lbDialog.visible = false
   lbDialog.resolve?.({
@@ -597,7 +600,7 @@ const resetPassword = async (row: UserListItem) => {
     // 此处仅记录；仅对无法归因到拦截器的意外拒绝（非 Error 值）兜底提示。
     console.error('Failed to reset password:', e)
     if (!(e instanceof Error)) {
-      ElMessage.error(t('common.app.views.users.resetPwdFailedRetry'))
+      toast.error(t('common.app.views.users.resetPwdFailedRetry'))
     }
   } finally {
     operatingUserIds.value.delete(id)
@@ -645,7 +648,7 @@ const resetMfa = async (row: UserListItem): Promise<void> => {
       console.error('MFA reset failed:', error)
       return
     }
-    ElMessage.error(error instanceof Error ? error.message : t('common.app.views.users.resetFailed'))
+    toast.error(error instanceof Error ? error.message : t('common.app.views.users.resetFailed'))
   } finally {
     operatingUserIds.value.delete(row.id)
   }
@@ -666,7 +669,7 @@ onMounted(() => {
 
 <style scoped>
 .lb-fields { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
-.lb-field__label { font-size: 13px; color: var(--text-regular, #374151); margin-bottom: 6px; }
+.lb-field__label { font-size: 13px; color: var(--text-regular); margin-bottom: 6px; }
 .oidc-entry-inline { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
 .form-card { margin-bottom: 20px; }
@@ -683,11 +686,11 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #eff6ff;
+  background: var(--primary-bg);
 }
 
-.user-name { font-weight: 500; color: #111827; font-size: 14px; }
-.user-display { font-size: 12px; color: #9ca3af; }
+.user-name { font-weight: 500; color: var(--text-primary); font-size: 14px; }
+.user-display { font-size: 12px; color: var(--text-muted); }
 
 
 /* 操作列横向一行（与 Rules.vue 同款 flex 布局；禁用项保持占位 + hover 原因） */

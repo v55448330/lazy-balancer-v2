@@ -145,7 +145,7 @@ test('证书/私钥从文件读取：onerror 反馈 + 大小上限 + 不放开�
   assert.match(paste, /reader\.onerror = \(\) => \{/)
   assert.match(paste, /input\.accept = '\.pem,\.crt,\.key,\.txt'/, '不得带裸 `,*`（会选中二进制）')
   assert.doesNotMatch(paste, /catch \{/, '同步 catch 是死代码，已删除')
-  assert.doesNotMatch(rules, /ElMessage\.error\('读取文件失败'\)/, '恒不可达的旧 catch 文案不得残留')
+  assert.doesNotMatch(rules, /toast\.error\('读取文件失败'\)/, '恒不可达的旧 catch 文案不得残留')
 })
 
 // ── API 密钥缺 key ───────────────────────────────────────────

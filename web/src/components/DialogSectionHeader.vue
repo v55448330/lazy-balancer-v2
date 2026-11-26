@@ -8,6 +8,8 @@
   </div>
 </template>
 
+import { tokens } from '@/designTokens'
+import { tokens } from '@/designTokens'
 <script setup lang="ts">
 withDefaults(defineProps<{
   title: string
@@ -22,11 +24,11 @@ withDefaults(defineProps<{
    统一提供，不再依赖 .dlg-form 类）。 */
 .dsh-head { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--form-note-gap, 8px); }
 .dsh-head + * { margin-top: 0; }
-.dsh-mark { width: 3px; height: 14px; flex: none; background: var(--el-color-primary, #4d8fe8); }
-.dsh-mark.is-danger { background: var(--el-color-danger, #e06565); }
-.dsh-mark.is-success { background: var(--el-color-success, #43a580); }
-.dsh-mark.is-warning { background: var(--el-color-warning, #d99a3d); }
+.dsh-mark { width: 3px; height: 14px; flex: none; background: var(--el-color-primary, var(--primary)); }
+.dsh-mark.is-danger { background: var(--el-color-danger, var(--danger)); }
+.dsh-mark.is-success { background: var(--el-color-success, var(--el-color-success-dark-2)); }
+.dsh-mark.is-warning { background: var(--el-color-warning, var(--warning)); }
 .dsh-copy { min-width: 0; }
-.dsh-copy h3 { margin: 0; color: var(--el-text-color-primary, #1f2937); font-size: 14px; font-weight: 600; line-height: 1.35; }
-.dsh-copy p { margin: 2px 0 0; color: var(--el-text-color-secondary, #8a94a6); font-size: 11px; line-height: 1.45; }
+.dsh-copy h3 { margin: 0; color: var(--el-text-color-primary, var(--text-primary)); font-size: 14px; font-weight: 600; line-height: 1.35; }
+.dsh-copy p { margin: 2px 0 0; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: 11px; line-height: 1.45; }
 </style>

@@ -173,7 +173,7 @@ test('设计守卫：全局 API / MCP 接入开关关闭必须披露后果且从
 test('设计守卫：空白名单策略绑定入口必须警示并确认', () => {
   const editor = code('src/components/SecurityBindingEditor.vue')
   assert.match(editor, /acl_empty_allow\?: boolean/, '策略行必须承接后端摘要的空白名单判定')
-  assert.match(editor, /v-if="policy.acl_empty_allow"[^>]*type="warning"/, '空白名单策略在选项行必须有警示标记')
+  assert.match(editor, /v-if="policy.acl_empty_allow"[^>]*tone="warning"/, '空白名单策略在选项行必须有警示标记')
   assert.match(editor, /v-if="currentPolicyEmptyAllow" class="info-note-bar"/, '策略侧绑定弹框必须有整页警示条')
   const submit = editor.slice(editor.indexOf('const submit = async'))
   // 规则侧：提交前确认（取消即不提交）
@@ -230,7 +230,7 @@ test('设计守卫：策略状态列即开关 / 删除策略只报绑定数量 /
   const policies = code('src/views/security/SecurityPolicies.vue')
   const statusColumn = /<el-table-column :label="t\('app\.security\.policies\.table\.status'\)"[\s\S]*?<\/el-table-column>/.exec(policies)?.[0] ?? ''
   assert.match(statusColumn, /<el-switch\s+v-model="row\.enabled"/, '状态列直接放启停开关（用户裁定：开关替代状态标签，不另设列）')
-  assert.doesNotMatch(statusColumn, /<el-tag/, '状态列不再并列「启用/禁用」标签')
+  assert.doesNotMatch(statusColumn, /<StatusTag/, '状态列不再并列「启用/禁用」标签')
   assert.equal([...policies.matchAll(/<el-switch\s+v-model="row\.enabled"/g)].length, 1, '行内启停开关全页只此一个（操作列不得再有）')
   assert.doesNotMatch(policies, /policyListStatus|POLICY_LIST_STATUS_TAG|enabledUnbound/, '「启用 · 未关联规则」复合状态已按用户裁定回退，不得重做（列表已有关联规则数量列）')
   assert.match(policies, /policyDeleteScope\(/, '删除策略的绑定解除数量必须经单源计算')

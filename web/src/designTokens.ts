@@ -40,6 +40,20 @@ export const tokens = {
   border: '#ebeef5',
   borderStrong: '#d1d5db',
   borderSubtle: '#f3f4f6',
+
+  // B4 扩展语义（与 main.css 令牌区逐键对表）
+  cyan: '#06b6d4',
+  cyanBg: '#ecfeff',
+  cyanBorder: '#a5f3fc',
+  accentSoft: '#ddd6fe',
+  accentStrong: '#6d28d9',
+  textOnAccent: '#ffffff',
+  surfaceCode: '#0f172a',
+  surfaceCodeSoft: '#1e293b',
+  textCode: '#e2e8f0',
+  surfaceCardFade: 'rgba(255, 255, 255, 0.95)',
+  maskBg: 'rgb(255 255 255 / 85%)',
+  backdropBg: 'rgb(17 24 39 / 32%)',
 } as const
 
 /** 语义色便捷视图（图表序列按语义取名，不按色相取名）。 */
@@ -57,6 +71,10 @@ export const color = {
   border: tokens.border,
   surfaceHead: tokens.surfaceHead,
   surfaceStripe: tokens.surfaceStripe,
+  cyan: tokens.cyan,
+  surfaceCode: tokens.surfaceCode,
+  surfaceCodeSoft: tokens.surfaceCodeSoft,
+  textCode: tokens.textCode,
 } as const
 
 /** 图表序列色序（主/成功/强调/警示/危险/青；青色只用于第 6 序列）。 */
@@ -66,5 +84,5 @@ export const chart = [
   tokens.accent,
   tokens.warning,
   tokens.danger,
-  '#06b6d4',
+  tokens.cyan,
 ] as const

@@ -101,7 +101,7 @@ test('B. main.css .row-actions 契约：flex + 居中 + 28 高 + 包裹层同高
   const button = cssDeclarations(css, '.row-actions .el-button')
   assert.equal(button.get('height'), '28px')
   assert.equal(button.get('vertical-align'), 'middle')
-  assert.equal(cssDeclarations(css, '.row-actions .el-tag').get('height'), '22px', '标签不改变行高')
+  assert.equal(cssDeclarations(css, '.el-tag.el-tag').get('height'), 'var(--tag-h)', '标签高 22 由全局契约保证')
   assert.equal(cssDeclarations(css, '.row-actions .el-switch').get('height'), '20px', '开关不改变行高')
 })
 
@@ -125,7 +125,7 @@ test('D. 旧的 .operation-buttons 私有版式已退役', () => {
 
 test('判别自测：缺包装与基线写法必须被抓到', () => {
   const missing = `<el-table-column :label="t('x.actions')" width="140"><template #default="{ row }"><el-button link>编辑</el-button></template></el-table-column>`
-  const tagOnly = `<el-table-column label="状态"><template #default="{ row }"><el-tag>{{ row.status }}</el-tag></template></el-table-column>`
+  const tagOnly = `<el-table-column label="状态"><template #default="{ row }"><StatusTag>{{ row.status }}</StatusTag></template></el-table-column>`
   assert.deepEqual(missingRowActions(tagOnly), [], '纯标签列不要求包装层')
   assert.deepEqual(missingRowActions(missing), [`t('x.actions')`])
   const wrapped = `<el-table-column :label="t('x.actions')" width="140"><template #default="{ row }"><div class="row-actions"><el-button link>编辑</el-button></div></template></el-table-column>`

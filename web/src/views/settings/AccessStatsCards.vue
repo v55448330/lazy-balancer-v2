@@ -69,7 +69,7 @@
       <el-col :xs="24" :md="12">
         <SectionCard class="chart-card" :title="t('app.notification.keysAccess.restTrendTitle')">
           <template #icon><el-icon><TrendCharts /></el-icon></template>
-          <div class="chart-container">
+          <div class="chart-body chart-body--sm">
             <v-chart v-if="restTrend.length" :option="restTrendOption" autoresize />
             <EmptyState v-else :description="t('app.notification.keysAccess.trendEmpty')" :image-size="60" />
           </div>
@@ -78,7 +78,7 @@
       <el-col :xs="24" :md="12">
         <SectionCard class="chart-card" :title="t('app.notification.keysAccess.mcpTrendTitle')">
           <template #icon><el-icon><TrendCharts /></el-icon></template>
-          <div class="chart-container">
+          <div class="chart-body chart-body--sm">
             <v-chart v-if="mcpTrend.length" :option="mcpTrendOption" autoresize />
             <EmptyState v-else :description="t('app.notification.keysAccess.trendEmpty')" :image-size="60" />
           </div>
@@ -99,7 +99,7 @@
             <el-table-column prop="ip" :label="t('common.app.views.keys.colSourceIp')" width="120" show-overflow-tooltip />
             <el-table-column align="right" header-align="left" class-name="is-num" :label="t('common.app.views.keys.colStatusCode')" width="70">
               <template #default="scope">
-                <el-tag :type="scope.row.status < 400 ? 'success' : 'danger'" size="small" effect="dark">{{ scope.row.status }}</el-tag>
+                <StatusTag :tone="codeTone(scope.row.status)" effect="light">{{ scope.row.status }}</StatusTag>
               </template>
             </el-table-column>
           </el-table>
@@ -132,6 +132,8 @@ import '@/utils/echarts' // 统一注册（副作用，全站单点）
 import { axisChartBase, lineSeries, chartColors } from '@/utils/chartBase'
 import type { McpStats } from '@/types/notifications.ts'
 import SectionCard from '@/components/common/SectionCard.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import { codeTone } from '@/utils/statusTone'
 
 const props = defineProps<{
   apiKeyStats: { total: number; enabled: number; active7d: number }
@@ -156,20 +158,18 @@ const mcpTrendOption = computed<EChartsOption>(() => trendOption(mcpTrend.value,
 </script>
 
 <style scoped>
-/* Dashboard 卡片规范同构（DESIGN_SPEC.md §2：边框 #ebeef5） */
-.el-card { --el-card-border-color: #ebeef5; }
-.chart-icon { color: #f59e0b; }
-.pie-icon { color: #8b5cf6; }
-.card-subtitle { font-size: 12px; color: #6b7280; font-weight: 400; }
-.stat-item { display: flex; align-items: center; gap: 16px; padding: 16px; background: #f9fafb; border-radius: 8px; }
+/* Dashboard 卡片规范同构（DESIGN_SPEC.md §2：边框 var(--border)） */
+.el-card { --el-card-border-color: var(--border); }
+.chart-icon { color: var(--warning); }
+.pie-icon { color: var(--accent); }
+.card-subtitle { font-size: 12px; color: var(--text-secondary); font-weight: 400; }
+.stat-item { display: flex; align-items: center; gap: 16px; padding: 16px; background: var(--surface-head); border-radius: 8px; }
 .stat-icon { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex: none; }
-.stat-blue { background: #eff6ff; color: #3b82f6; }
-.stat-purple { background: #f5f3ff; color: #8b5cf6; }
-.stat-green { background: #ecfdf5; color: #10b981; }
-.stat-red { background: #fef2f2; color: #ef4444; }
-.stat-value { font-size: 20px; font-weight: 600; color: #111827; line-height: 1.2; }
-.stat-label { font-size: 12px; color: #6b7280; margin-top: 2px; }
-.chart-card :deep(.el-card__body) { height: 260px; padding: 16px; box-sizing: border-box; }
-.chart-container { height: 228px; }
-.chart-container .echarts { height: 100%; }
+.stat-blue { background: var(--primary-bg); color: var(--primary); }
+.stat-purple { background: var(--accent-bg); color: var(--accent); }
+.stat-green { background: var(--success-bg); color: var(--success); }
+.stat-red { background: var(--danger-bg); color: var(--danger); }
+.stat-value { font-size: 20px; font-weight: 600; color: var(--text-primary); line-height: 1.2; }
+.stat-label { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.chart-card :deep(.el-card__body) { padding: 16px; box-sizing: border-box; }
 </style>
