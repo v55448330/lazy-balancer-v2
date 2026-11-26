@@ -1,18 +1,14 @@
 <template>
   <div class="page">
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><DataAnalysis /></el-icon>
-          {{ t('app.security.overview.page.title') }}
-        </h2>
-        <p class="page-desc">{{ t('app.security.overview.page.desc') }}</p>
-      </div>
-      <el-button type="primary" plain @click="openThreatScreen">
-        <el-icon style="margin-right: 6px"><Monitor /></el-icon>
-        {{ t('app.security.overview.page.threatScreen') }}
-      </el-button>
-    </div>
+    <PageHeader :title="t('app.security.overview.page.title')" :desc="t('app.security.overview.page.desc')">
+      <template #icon><el-icon><DataAnalysis /></el-icon></template>
+      <template #actions>
+        <el-button type="primary" plain @click="openThreatScreen">
+                    <el-icon style="margin-right: 6px"><Monitor /></el-icon>
+                    {{ t('app.security.overview.page.threatScreen') }}
+                  </el-button>
+      </template>
+    </PageHeader>
 
     <el-alert
       v-if="overviewError"
@@ -20,7 +16,7 @@
       show-icon
       :closable="false"
       class="polling-error-alert error-banner"
-    >
+>
       <template #title>
         <div class="polling-error-title">
           <span>{{ t('app.security.overview.page.loadFailed') }}</span>
@@ -36,15 +32,8 @@
 
     <!-- 运行状态条：防护三 KPI（拦截/检测/正常请求）等分栅格 + 规则库四状态合并单面板。
          每列四行同构：标签 / 今日主数值 / 昨日对比 / 协议拆分（防御式：缺字段行隐藏）。 -->
-    <div class="mb-5"><el-card shadow="always" class="overview-card status-strip-card">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon class="title-icon"><Stopwatch /></el-icon>
-            <span>{{ t('app.security.overview.status.cardTitle') }}</span>
-          </div>
-        </div>
-      </template>
+    <SectionCard class="overview-card status-strip-card" :title="t('app.security.overview.status.cardTitle')">
+      <template #icon><el-icon><Stopwatch /></el-icon></template>
       <div class="status-strip">
         <div class="status-guard">
           <div class="guard-item">
@@ -122,52 +111,38 @@
           </div>
         </div>
       </div>
-    </el-card>
-    </div>
+    </SectionCard>
 
-
-    <el-row :gutter="20" class="mb-5 charts-row">
+    <el-row :gutter="20" class="charts-row">
       <el-col :xs="24" :md="16">
-        <el-card shadow="always">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon"><TrendCharts /></el-icon>
-                <span>{{ t('app.security.overview.trend.title') }}</span>
-              </div>
-            </div>
-          </template>
+        <SectionCard :title="t('app.security.overview.trend.title')">
+          <template #icon><el-icon><TrendCharts /></el-icon></template>
           <div class="chart-container">
             <v-chart v-if="overview.trend.length > 0" :option="trendChartOption" autoresize style="height: 260px" />
             <el-empty v-else :description="t('app.security.overview.trend.empty')" :image-size="80" style="height: 260px; display: flex; align-items: center; justify-content: center" />
           </div>
-        </el-card>
+        </SectionCard>
       </el-col>
       <el-col :xs="24" :md="8">
-        <el-card shadow="always">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon"><PieChart /></el-icon>
-                <span>{{ t('app.security.overview.trend.attackTitle') }}</span>
-                <el-checkbox v-model="attackByStage" size="small" class="header-checkbox">{{ t('app.security.overview.trend.byStage') }}</el-checkbox>
-              </div>
-            </div>
+        <SectionCard :title="t('app.security.overview.trend.attackTitle')">
+          <template #icon><el-icon><PieChart /></el-icon></template>
+          <template #title-extra>
+            <el-checkbox v-model="attackByStage" size="small" class="header-checkbox">{{ t('app.security.overview.trend.byStage') }}</el-checkbox>
           </template>
           <div class="chart-container">
             <v-chart v-if="(attackByStage ? overview.attack_types_stage : overview.attack_types).length > 0" :option="attackChartOption" autoresize style="height: 260px" />
             <el-empty v-else :description="t('app.security.overview.trend.emptyAttack')" :image-size="80" style="height: 260px; display: flex; align-items: center; justify-content: center" />
           </div>
-        </el-card>
+        </SectionCard>
       </el-col>
     </el-row>
 
     <!-- 实时挑战列表：表格 + 筛选（数据控制台 → 1200 档；顶边全局 6vh） -->
     <el-dialog :model-value="challengeLiveVisible" width="min(1200px, 94vw)" class="challenge-live-dialog dlg-form" @update:model-value="onChallengeVisibleChange">
       <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon class="title-icon"><Odometer /></el-icon>
+        <div class="challenge-live-head">
+          <div class="challenge-live-title">
+            <el-icon><Odometer /></el-icon>
             <span>{{ t('app.security.overview.cc.liveTitle') }}</span>
           </div>
           <div class="challenge-live-tools">
@@ -236,19 +211,14 @@
       <div class="challenge-live-footer">{{ t('app.security.overview.cc.liveRetention') }}</div>
     </el-dialog>
 
-    <el-row :gutter="20" class="mb-5 events-row">
+    <el-row :gutter="20" class="events-row">
       <el-col :xs="24" :md="16">
-        <el-card shadow="always">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon"><Warning /></el-icon>
-                <span>{{ t('app.security.overview.events.title') }}</span>
-              </div>
-              <!-- 卡片头部动作按钮统一风格（与仪表盘「连接监控」同款）：
-                   size=small + type=primary + plain + 语义图标。 -->
-              <el-button size="small" type="primary" plain :icon="Tickets" @click="goToEvents">{{ t('app.security.overview.events.viewAll') }}</el-button>
-            </div>
+        <SectionCard :title="t('app.security.overview.events.title')">
+          <template #icon><el-icon><Warning /></el-icon></template>
+          <template #actions>
+            <!-- 卡片头部动作按钮统一风格（与仪表盘「连接监控」同款）：
+                     size=small + type=primary + plain + 语义图标。 -->
+                <el-button size="small" type="primary" plain :icon="Tickets" @click="goToEvents">{{ t('app.security.overview.events.viewAll') }}</el-button>
           </template>
           <el-alert v-if="blockedEventsError" type="error" show-icon :closable="false" class="error-banner">
             <template #title>
@@ -279,18 +249,13 @@
               <template #default="{ row }">{{ row.policy_name || '—' }}</template>
             </el-table-column>
           </el-table>
-        </el-card>
+        </SectionCard>
       </el-col>
       <el-col :xs="24" :md="8">
-        <el-card shadow="always" class="cc-card">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon"><Odometer /></el-icon>
-                <span>{{ t('app.security.overview.cc.title') }}</span>
-              </div>
-              <el-button size="small" type="primary" plain :icon="Monitor" @click="openChallengeLive">{{ t('app.security.overview.cc.liveButton') }}</el-button>
-            </div>
+        <SectionCard class="cc-card" :title="t('app.security.overview.cc.title')">
+          <template #icon><el-icon><Odometer /></el-icon></template>
+          <template #actions>
+            <el-button size="small" type="primary" plain :icon="Monitor" @click="openChallengeLive">{{ t('app.security.overview.cc.liveButton') }}</el-button>
           </template>
           <div class="cc-hero">
             <div class="cc-donut" role="img" :aria-label="t('app.security.overview.cc.passRate')">
@@ -349,22 +314,17 @@
               <span class="cc-legend-item">{{ t('app.security.overview.cc.triggerSession') }} {{ fmtStatNum(humanStats.cc_triggers.session_anomaly) }}</span>
             </div>
           </div>
-        </el-card>
+        </SectionCard>
       </el-col>
     </el-row>
 
     <!-- 自动封禁卡（独立整行）：系统内置「自动封禁名单」IP 口径——
          四统计卡一行（今日封禁/生效条目/监控身份/累犯升级，累犯可点击下钻）
          + 配置摘要；观察建议 Top5 自适应剩余宽度（IP/命中次数/累犯档）。 -->
-    <el-card shadow="always" class="mb-5 autoban-card">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon class="title-icon"><Lock /></el-icon>
-            <span>{{ t('app.security.overview.autoban.title') }}</span>
-            <el-tag :type="autobanStateTone" size="small" effect="light" disable-transitions>{{ autobanStateText }}</el-tag>
-          </div>
-        </div>
+    <SectionCard class="autoban-card" :title="t('app.security.overview.autoban.title')">
+      <template #icon><el-icon><Lock /></el-icon></template>
+      <template #title-extra>
+        <el-tag :type="autobanStateTone" size="small" effect="light" disable-transitions>{{ autobanStateText }}</el-tag>
       </template>
       <!-- 未生效黄条：判据单源 utils/autobanStatus（enabled ∧ ban_effective===false，
            IP 名单通道：名单为空或未被启用中的 deny 策略引用）。binding 环节且后端给出
@@ -436,7 +396,7 @@
           <div v-else class="autoban-suggestions-empty">{{ t('app.security.overview.autoban.suggestionsEmpty') }}</div>
         </div>
       </div>
-    </el-card>
+    </SectionCard>
 
     <!-- 累犯历史弹框（共享组件，事件页 autoban 卡同款入口复用）：
          「累犯升级」统计的下钻明细；写门/配置实态由本页传入，
@@ -450,15 +410,8 @@
       @reset="fetchAutobanStatus"
     />
 
-    <el-card shadow="always">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon class="title-icon"><Location /></el-icon>
-            <span>{{ t('app.security.overview.topIps.title') }}</span>
-          </div>
-        </div>
-      </template>
+    <SectionCard :title="t('app.security.overview.topIps.title')">
+      <template #icon><el-icon><Location /></el-icon></template>
       <el-table :data="overview.top_ips" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="">
         <template #empty><el-empty :description="t('app.security.overview.topIps.empty')" :image-size="60" /></template>
         <el-table-column :label="t('app.security.overview.topIps.colIp')" min-width="160">
@@ -488,7 +441,7 @@
         </el-table-column>
         <el-table-column prop="last_time" :label="t('app.security.overview.topIps.colLastAttack')" width="170" :formatter="(row: TopIP) => formatDate(row.last_time)" />
       </el-table>
-    </el-card>
+    </SectionCard>
   </div>
 </template>
 
@@ -501,6 +454,7 @@ import RecidivismDialog from '@/components/security/RecidivismDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import IPLocationAction from '@/views/security/IPLocationAction.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import { formatDate, formatChartTimeInConfigTz } from '@/utils/date'
 import { DEEP_LINK_PARAMS, pageUrl } from '@/utils/deepLink'
 import { libraryStatusLabel, libraryStatusTagType, summarizeLibrarySources, type LibrarySourceRow } from '@/utils/securityLibraries'
@@ -510,6 +464,7 @@ import type { APIResponse } from '@/types'
 import { securityActionColors } from '@/utils/chartTheme'
 import { ingestionWarningMessage, type IngestionHealth } from '@/utils/ingestionHealth'
 import { autobanStateLabel, autobanStatValue, isAutobanIneffective, autobanEscalationShortKey, suggestionBand, autobanDurationLabel, autobanScopeLabel, isAutobanScopeMember, autobanMissingPolicyId, isAutobanBoundWithoutTraffic } from '@/utils/autobanStatus'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const { t } = useI18n()
 
@@ -993,8 +948,6 @@ onMounted(() => { void reloadAll() })
 .overview-card.el-card,
 .el-card { --el-card-border-color: #ebeef5; --el-card-border-radius: 0; }
 .status-strip-card.el-card { border: 1px solid #ebeef5; }
-.card-header { display: flex; align-items: center; justify-content: space-between; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #111827; }
 /* 等宽统计卡行:flex 五列严格等宽(原 el-col 5/5/5/5/4 末卡窄 20%) */
 .overview-card { height: 100%; }
 /* 左右分区：左=防护三 KPI（横排大数值，竖分隔线），右=规则库竖清单。
@@ -1065,6 +1018,10 @@ onMounted(() => { void reloadAll() })
 .cc-card { display: flex; flex-direction: column; }
 .cc-card :deep(.el-card__body) { flex: 1; display: flex; flex-direction: column; }
 .challenge-live-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+/* 实时挑战弹框头（原借用 .card-header/.card-title/.title-icon，卡头类名已废止）：卡头 14/600 + 16px 主色图标，操作区右置 */
+.challenge-live-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.challenge-live-title { display: flex; align-items: center; gap: 8px; font-size: var(--fs-base); font-weight: 600; color: var(--text-primary); }
+.challenge-live-title .el-icon { font-size: var(--fs-heading); color: var(--primary); }
 .challenge-live-updated { font-size: 12px; color: var(--text-secondary); }
 .challenge-live-auto-label { font-size: 12px; color: var(--text-secondary); }
 .challenge-live-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }

@@ -1,14 +1,8 @@
 <template>
   <div class="page">
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><Key /></el-icon>
-          {{ t('common.app.views.keys.pageTitle') }}
-        </h2>
-        <p class="page-desc">{{ t('common.app.views.keys.pageDesc') }}</p>
-      </div>
-    </div>
+    <PageHeader :title="t('common.app.views.keys.pageTitle')" :desc="t('common.app.views.keys.pageDesc')">
+      <template #icon><el-icon><Key /></el-icon></template>
+    </PageHeader>
 
     <el-alert v-if="loadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
       <template #title>
@@ -28,24 +22,17 @@
         <div class="section-label">{{ t('app.notification.keysAccess.accessMethodTitle') }}</div>
         <el-row :gutter="16" class="keys-mcp-block">
           <el-col :xs="24" :md="12">
-            <el-card class="access-card">
-              <template #header>
-                <div class="card-header">
-                  <div class="card-title">
-                    <el-icon class="title-icon"><Key /></el-icon>
-                    <span>{{ t('app.notification.keysAccess.apiCardTitle') }}</span>
-                  </div>
-                  <div class="card-header-actions">
-                    <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
-                      <div>
-                        <el-switch v-if="isAdmin" v-model="apiEnabled" size="small" :disabled="switchSaving || nodeWriteBlocked" :active-text="t('app.notification.keysAccess.apiEnabled')" @update:model-value="(val: string | number | boolean) => toggleApi(val === true)" />
-                      </div>
-                    </el-tooltip>
-                    <el-button size="small" tag="a" href="/api/v1/docs" target="_blank" rel="noopener noreferrer">
-                      {{ t('common.app.views.keys.apiDocs') }}
-                    </el-button>
-                  </div>
-                </div>
+            <SectionCard class="access-card" :title="t('app.notification.keysAccess.apiCardTitle')">
+              <template #icon><el-icon><Key /></el-icon></template>
+              <template #actions>
+                  <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
+                    <div>
+                      <el-switch v-if="isAdmin" v-model="apiEnabled" size="small" :disabled="switchSaving || nodeWriteBlocked" :active-text="t('app.notification.keysAccess.apiEnabled')" @update:model-value="(val: string | number | boolean) => toggleApi(val === true)" />
+                    </div>
+                  </el-tooltip>
+                  <el-button size="small" tag="a" href="/api/v1/docs" target="_blank" rel="noopener noreferrer">
+                    {{ t('common.app.views.keys.apiDocs') }}
+                  </el-button>
               </template>
               <div class="access-rows">
                 <div class="access-row">
@@ -69,27 +56,20 @@
                   <div v-if="isAdmin && !apiEnabled" class="info-note-bar"><span class="info-note-desc">{{ t('app.notification.keysAccess.apiDisabledNote') }}</span></div>
                 </div>
               </div>
-            </el-card>
+            </SectionCard>
           </el-col>
           <el-col :xs="24" :md="12">
-            <el-card class="access-card">
-              <template #header>
-                <div class="card-header">
-                  <div class="card-title">
-                    <el-icon class="title-icon"><Connection /></el-icon>
-                    <span>{{ t('app.notification.keysAccess.mcpCardTitle') }}</span>
-                  </div>
-                  <div class="card-header-actions">
-                    <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
-                      <div>
-                        <el-switch v-if="isAdmin" v-model="mcpEnabled" size="small" :disabled="switchSaving || nodeWriteBlocked" :active-text="t('app.notification.creds.mcpEnabled')" @update:model-value="(val: string | number | boolean) => toggleMcp(val === true)" />
-                      </div>
-                    </el-tooltip>
-                    <el-button size="small" @click="mcpDocsVisible = true">
-                      {{ t('common.app.views.keys.mcpDocs') }}
-                    </el-button>
-                  </div>
-                </div>
+            <SectionCard class="access-card" :title="t('app.notification.keysAccess.mcpCardTitle')">
+              <template #icon><el-icon><Connection /></el-icon></template>
+              <template #actions>
+                  <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
+                    <div>
+                      <el-switch v-if="isAdmin" v-model="mcpEnabled" size="small" :disabled="switchSaving || nodeWriteBlocked" :active-text="t('app.notification.creds.mcpEnabled')" @update:model-value="(val: string | number | boolean) => toggleMcp(val === true)" />
+                    </div>
+                  </el-tooltip>
+                  <el-button size="small" @click="mcpDocsVisible = true">
+                    {{ t('common.app.views.keys.mcpDocs') }}
+                  </el-button>
               </template>
               <div class="access-rows">
                 <div class="access-row">
@@ -113,7 +93,7 @@
                   <div v-if="isAdmin && !mcpEnabled" class="info-note-bar"><span class="info-note-desc">{{ t('app.notification.keysSessions.mcpDisabledNote') }}</span></div>
                 </div>
               </div>
-            </el-card>
+            </SectionCard>
           </el-col>
         </el-row>
         <!-- MCP 会话（与 API 最近调用对称：会话=有状态连接的在线视图）；同属 admin 专属端点，仅管理员渲染 -->
@@ -121,25 +101,18 @@
 
       </el-tab-pane>
       <el-tab-pane :label="t('app.notification.keysAccess.keysTab')" name="keys">
-        <el-card class="list-card">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon"><Key /></el-icon>
-                <span>{{ t('app.notification.keysAccess.keysTab') }}</span>
-              </div>
-              <div class="card-header-actions">
-                <el-switch v-if="isAdmin" v-model="keysMineOnly" size="small" :active-text="t('app.notification.keysAccess.mineOnly')" @change="fetchKeys" />
-                <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
-                  <div>
-                    <el-button type="primary" size="small" :disabled="nodeWriteBlocked || creating" @click="openCreateDialog">
-                      <el-icon><Plus /></el-icon>
-                      {{ t('common.app.views.keys.createKey') }}
-                    </el-button>
-                  </div>
-                </el-tooltip>
-              </div>
-            </div>
+        <SectionCard :title="t('app.notification.keysAccess.keysTab')">
+          <template #icon><el-icon><Key /></el-icon></template>
+          <template #actions>
+              <el-switch v-if="isAdmin" v-model="keysMineOnly" size="small" :active-text="t('app.notification.keysAccess.mineOnly')" @change="fetchKeys" />
+              <el-tooltip :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
+                <div>
+                  <el-button type="primary" size="small" :disabled="nodeWriteBlocked || creating" @click="openCreateDialog">
+                    <el-icon><Plus /></el-icon>
+                    {{ t('common.app.views.keys.createKey') }}
+                  </el-button>
+                </div>
+              </el-tooltip>
           </template>
     <!-- 列宽按内容实测（SF/PingFang 口径，另加 24px cell 内边距）：19 字符时间戳≈137px→时间列 170 不换行；
          en 功能双 tag≈258px→功能列定宽 290（禁 min-width 弹性分摊，防宽屏 ballooning 大片空白；
@@ -151,7 +124,7 @@
       :header-cell-style="{ background: '#f9fafb' }"
       class="keys-table"
       :empty-text="t('common.app.views.keys.emptyText')"
-    >
+>
       <el-table-column :label="t('common.app.views.keys.name')" min-width="120">
         <template #default="scope">
           <el-button link type="primary" class="key-name-cell" @click="openKeyDetail(asKey(scope.row))">{{ scope.row.name }}</el-button>
@@ -221,7 +194,7 @@
         </template>
       </el-table-column>
     </el-table>
-    </el-card>
+    </SectionCard>
       </el-tab-pane>
     </el-tabs>
 
@@ -230,7 +203,7 @@
       class="mcp-docs-dialog dlg-form"
       width="min(960px, 94vw)"
       @opened="fetchMCPTools"
-    >
+>
       <template #header>
         <DialogHeader :icon="SetUp" :title="t('common.app.views.keys.mcpDocsTitle')" :subtitle="t('common.app.views.keys.mcpDocsSubtitle')" />
       </template>
@@ -363,7 +336,7 @@
       :close-on-press-escape="!creating"
       :show-close="!creating"
       @closed="resetCreateForm"
-    >
+>
       <template #header>
         <DialogHeader :icon="Key" :title="t('common.app.views.keys.createKeyTitle')" :subtitle="t('common.app.views.keys.createKeySubtitle')" tone="warning" />
       </template>
@@ -438,7 +411,7 @@
       :close-on-press-escape="!featureSaving"
       :show-close="!featureSaving"
       @closed="resetFeatureForm"
-    >
+>
       <template #header>
         <DialogHeader :icon="Setting" :title="t('common.app.views.keys.featureConfig')" :subtitle="t('common.app.views.keys.featureTargetSubtitle', { name: featureTarget?.name || '' })" />
       </template>
@@ -540,7 +513,7 @@
       :close-on-click-modal="false"
       :before-close="closeCreatedKey"
       @closed="createdKey = ''"
-    >
+>
       <template #header>
         <DialogHeader :icon="CircleCheckFilled" :title="t('common.app.views.keys.createdTitle')" :subtitle="t('common.app.views.keys.createdSubtitle')" tone="success" />
       </template>
@@ -575,8 +548,10 @@ import type { McpStats, McpStatsResponse } from '@/types/notifications.ts'
 import { useI18n } from 'vue-i18n'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import McpSessionsCard from './settings/McpSessionsCard.vue'
 import AccessStatsCards from './settings/AccessStatsCards.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const { t } = useI18n()
 
@@ -1086,19 +1061,13 @@ onMounted(() => {
 :deep(.el-tabs__content) { overflow: visible; }
 .el-tab-pane { padding: 6px; margin: -6px; }
 .el-card { --el-card-border-color: #ebeef5; }
-.card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; row-gap: 8px; }
-.card-header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.card-header-actions :deep(a.el-button) { text-decoration: none; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #111827; }
-.title-icon { font-size: 16px; color: #3b82f6; }
 .keys-table { width: 100%; margin-bottom: 4px; }
 .key-name-cell { font-weight: 600; padding: 0; height: auto; max-width: 100%; }
 .key-name-cell :deep(> span) { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .status-cell { display: inline-flex; align-items: center; gap: 6px; }
 .cell-tags { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .cell-time { color: #6b7280; font-size: 13px; }
-.row-actions { display: inline-flex; gap: 8px; white-space: nowrap; flex-wrap: nowrap; }
-.row-actions .el-button { padding: 0; }
+/* 操作列版式走全局 .row-actions（DESIGN_SPEC §26-16）。 */
 /* API/MCP 接入卡（双协议同构：端点/鉴权/用途三行） */
 .access-card :deep(.el-card__body) { padding: 14px 16px; }
 .access-proto { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
@@ -1115,7 +1084,6 @@ code.access-row-value { padding: 3px 8px; background: var(--el-fill-color-light)
 .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .perm-col { border: 1px solid #f3f4f6; padding: 12px 14px 4px; }
 .perm-col-title { font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 10px; }
-.card-header-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .form-section-head { margin-top: 24px; }
 .section-label { font-size: 14px; font-weight: 600; color: #374151; margin: 20px 0 12px; }
 .switch-hint { margin-left: 10px; font-size: 12px; color: var(--text-secondary, #6b7280); }

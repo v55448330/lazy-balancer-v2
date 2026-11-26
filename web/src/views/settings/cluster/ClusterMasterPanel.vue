@@ -1,13 +1,8 @@
 <template>
-  <el-card v-if="settingsOnly" class="settings-card controls-card">
-    <template #header>
-      <div class="card-header">
-        <div class="card-title">
-          <el-icon><Setting /></el-icon>
-          <span>{{ status.node_mode === 'slave' ? t('common.app.views.cluster.syncSettingsSlaveTitle') : t('common.app.views.cluster.syncSettingsMasterTitle') }}</span>
-        </div>
-        <el-button type="primary" size="small" :loading="tokenLoading" :disabled="readOnly" @click="$emit('generate-token')">{{ t('common.app.views.cluster.generateToken') }}</el-button>
-      </div>
+  <SectionCard v-if="settingsOnly" class="controls-card" :title="status.node_mode === 'slave' ? t('common.app.views.cluster.syncSettingsSlaveTitle') : t('common.app.views.cluster.syncSettingsMasterTitle')">
+    <template #icon><el-icon><Setting /></el-icon></template>
+    <template #actions>
+      <el-button type="primary" size="small" :loading="tokenLoading" :disabled="readOnly" @click="$emit('generate-token')">{{ t('common.app.views.cluster.generateToken') }}</el-button>
     </template>
     <el-form :label-width="$flw('112px')" class="settings-form" :disabled="readOnly">
       <el-form-item v-for="item in syncSwitchItems" :key="item.key" :label="item.label">
@@ -20,17 +15,12 @@
         <span class="sync-tip-row"><span class="form-tip-inline switch-tip-nowrap" :title="item.tip">{{ item.tip }}</span><FieldHelpIcon :content="syncSwitchFreezeHint" /></span>
       </el-form-item>
     </el-form>
-  </el-card>
+  </SectionCard>
 
-  <el-card v-if="!settingsOnly" class="settings-card settings-list-card">
-    <template #header>
-      <div class="card-header">
-        <div class="card-title">
-          <el-icon><List /></el-icon>
-          <span>{{ t('common.app.views.cluster.nodeList') }}</span>
-        </div>
-        <span class="card-tip">{{ t('common.app.views.cluster.autoRefreshTip') }}</span>
-      </div>
+  <SectionCard v-if="!settingsOnly" class="settings-" :title="t('common.app.views.cluster.nodeList')">
+    <template #icon><el-icon><List /></el-icon></template>
+    <template #actions>
+      <span class="card-tip">{{ t('common.app.views.cluster.autoRefreshTip') }}</span>
     </template>
 
     <!-- el-table 的 data 只接受可变数组；这里只读投影（组件不会写回），断言仅抹平 readonly 修饰 -->
@@ -128,7 +118,7 @@
       </el-table-column>
       <template #empty><el-empty :description="t('common.app.views.cluster.emptyNodes')" :image-size="60" /></template>
     </el-table>
-  </el-card>
+  </SectionCard>
 </template>
 
 <script setup lang="ts">
@@ -140,6 +130,7 @@ import { CLUSTER_SYNC_SWITCHES } from '@/utils/clusterSyncSwitches'
 import { popperViewportSafe } from '@/utils/popper'
 import { List, Setting } from '@element-plus/icons-vue'
 import FieldHelpIcon from '@/components/common/FieldHelpIcon.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import type { ClusterHealth, ClusterNode, ClusterNodeStatus, ClusterNodeWithSyncError, ClusterStatus } from '@/types'
 
 // 面板文案走 i18n(批次 D cluster 域,common.app.views.cluster.*)。
@@ -269,7 +260,6 @@ const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => 
    配置版本/健康列回全局 inline-flex 居中规则。 */
 :deep(.el-table td.node-status-col .cell:has(.offline-duration)) { display: block; }
 
-.card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 :deep(.el-card__body), .el-card { height: 100%; }
 .card-tip { font-size: 12px; color: #9ca3af; white-space: nowrap; flex-shrink: 0; }
 /* i18n:zh 短文案的设计 nowrap 在 en 长文案下全部裁切——统一解除,恢复自然折行(对齐控件列) */
@@ -277,7 +267,6 @@ const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => 
 .settings-form :deep(.el-form-item__content) { flex-wrap: wrap; }
 .settings-form .sync-tip-row { display: inline; }
 .settings-form .switch-tip-nowrap { white-space: normal; overflow-wrap: anywhere; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
 .mono-value { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 .version-cell { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
 .version-cell-wrap { flex-wrap: wrap; }
@@ -297,7 +286,5 @@ const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => 
 .op-buttons .el-button + .el-button { margin-left: 4px; }
 .op-buttons .el-button { padding-left: 6px; padding-right: 6px; }
 
-@media (max-width: 768px) {
-  .card-header { align-items: flex-start; flex-direction: column; }
-}
+
 </style>

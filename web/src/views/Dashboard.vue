@@ -1,18 +1,17 @@
 <template>
-  <div class="dashboard">
-    <el-row :gutter="20" class="mb-5">
+  <div class="page">
+    <PageHeader :title="t('common.app.views.layout.navDashboard')" :desc="t('common.app.dashboard.pageDesc')">
+      <template #icon><el-icon><Odometer /></el-icon></template>
+    </PageHeader>
+
+    <el-row :gutter="20" >
       <el-col :span="24">
-        <el-card class="system-card">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon"><Monitor /></el-icon>
-                <span>{{ t('common.app.dashboard.systemOverview') }}</span>
-              </div>
-              <el-tag :type="nodeModeTagType" size="small" effect="plain">
-                {{ nodeModeLabel }}
-              </el-tag>
-            </div>
+        <SectionCard class="system-card" :title="t('common.app.dashboard.systemOverview')">
+          <template #icon><el-icon><Monitor /></el-icon></template>
+          <template #actions>
+            <el-tag :type="nodeModeTagType" size="small" effect="plain">
+                  {{ nodeModeLabel }}
+                </el-tag>
           </template>
           <el-descriptions :column="6" border>
             <el-descriptions-item :label="t('common.app.dashboard.hostname')">
@@ -34,69 +33,66 @@
               </el-tag>
             </div>
           </div>
-        </el-card>
+        </SectionCard>
       </el-col>
     </el-row>
 
-    <el-row :gutter="20" class="mb-5">
+    <el-row :gutter="20" >
       <el-col :span="24">
-        <el-card class="caddy-card">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon caddy-icon"><Cpu /></el-icon>
-                <span>{{ t('common.app.dashboard.caddyStatus') }}</span>
-                <el-tooltip v-if="caddyApplyError && !caddyStatusUnavailable" placement="bottom" :content="caddyApplyError">
-                  <el-tag type="danger" size="small" effect="plain" style="margin-left: 8px">{{ t('common.app.dashboard.applyFailedTag') }}</el-tag>
-                </el-tooltip>
-                <!-- 审计项：后台数据类重载（证书部署/CRS/IP库/威胁库/自动封禁）失败
-                     独立横幅——库已更新但运行配置未收敛，与写路径「保存失败」区分。 -->
-                <el-tooltip v-if="caddyBackgroundApplyError && !caddyStatusUnavailable" placement="bottom" :content="caddyBackgroundApplyError" :popper-style="{ maxWidth: '420px' }">
-                  <el-tag type="warning" size="small" effect="plain" style="margin-left: 8px">{{ t('common.app.dashboard.bgReloadFailedTag') }}</el-tag>
-                </el-tooltip>
-              </div>
-              <div class="header-actions">
-                <el-tag v-if="caddyStatusUnavailable" type="info" size="small" effect="plain">{{ t('common.app.dashboard.statusLoadFailed') }}</el-tag>
-                <el-tag
-                  v-else
-                  :type="caddyStatus === 'running' ? 'success' : caddyStatus === 'stopped' ? 'danger' : 'info'"
-                  size="small"
-                  effect="plain"
-                  :class="['status-tag', caddyStatusClass]"
-                >
-                  {{ caddyStatus === 'running' ? (caddyPid !== '0' && caddyPid !== '' ? t('common.app.dashboard.runningPid', { pid: caddyPid }) : t('common.app.dashboard.running')) : caddyStatus === 'stopped' ? t('common.app.dashboard.stopped') : t('common.app.dashboard.unknown') }}
-                </el-tag>
-                <!-- 连接详情入口已移至连接统计卡片标题右侧（用户裁定：
-                     状态行按钮位置不合理） -->
-                <!-- 审计项：从节点不执行独立的配置一致性检查（配置由主节点快照
-                     下发），此前沿用主节点口径显示「配置正常」= 从未执行过的检查。
-                     从节点改为「主节点权威」声明，主节点保持一致性横幅。
-                     角色未知窗口（nodeMode===null：/config 首拉失败或 15s 重试期）
-                     同样不得宣告「配置正常」——此时 configConsistent 是上一轮/
-                     默认值，展示层必须 fail-closed 声明角色未知。 -->
-                <el-tooltip v-if="authStore.isSlaveNode" placement="bottom" :content="t('common.app.dashboard.slaveConsistencyNote')" :popper-style="{ maxWidth: '360px' }">
-                  <el-tag type="info" size="small" effect="plain">{{ t('common.app.dashboard.masterAuthoritative') }}</el-tag>
-                </el-tooltip>
-                <el-tooltip v-else-if="nodeModeRole === 'unknown'" placement="bottom" :content="t('common.app.dashboard.roleUnknownNote')" :popper-style="{ maxWidth: '360px' }">
-                  <el-tag type="info" size="small" effect="plain">{{ t('common.app.dashboard.roleUnknown') }}</el-tag>
-                </el-tooltip>
-                <el-tag v-else-if="configConsistent === 'true' && !caddyStatusUnavailable" type="success" size="small" effect="plain">{{ t('common.app.dashboard.configOk') }}</el-tag>
-                <el-tooltip v-else-if="configConsistent === 'false' && !caddyStatusUnavailable" placement="bottom" :content="configDrift" :popper-style="{ maxWidth: '360px' }">
-                  <el-tag type="danger" size="small" effect="plain">{{ t('common.app.dashboard.configBad') }}</el-tag>
-                </el-tooltip>
-                <div v-if="authStore.readOnlyReason === null && !caddyStatusUnavailable" class="caddy-actions">
-                  <el-button v-if="caddyStatus === 'running'" type="warning" size="small" :title="t('common.app.dashboard.restartScopeNote')" @click="controlCaddy('restart')" :loading="caddyLoading">
-                    {{ t('common.app.dashboard.restartBtn') }}
-                  </el-button>
-                  <el-button v-if="caddyStatus === 'running'" type="danger" size="small" :title="t('common.app.dashboard.stopScopeNote')" @click="controlCaddy('stop')" :loading="caddyLoading">
-                    {{ t('common.app.dashboard.stopBtn') }}
-                  </el-button>
-                  <el-button v-if="caddyStatus === 'stopped'" type="success" size="small" :title="t('common.app.dashboard.startScopeNote')" @click="controlCaddy('start')" :loading="caddyLoading">
-                    {{ t('common.app.dashboard.startBtn') }}
-                  </el-button>
+        <SectionCard class="caddy-card" :title="t('common.app.dashboard.caddyStatus')">
+          <template #icon><el-icon><Cpu /></el-icon></template>
+          <template #title-extra>
+            <el-tooltip v-if="caddyApplyError && !caddyStatusUnavailable" placement="bottom" :content="caddyApplyError">
+                    <el-tag type="danger" size="small" effect="plain" style="margin-left: 8px">{{ t('common.app.dashboard.applyFailedTag') }}</el-tag>
+                  </el-tooltip>
+                  <!-- 审计项：后台数据类重载（证书部署/CRS/IP库/威胁库/自动封禁）失败
+                       独立横幅——库已更新但运行配置未收敛，与写路径「保存失败」区分。 -->
+                  <el-tooltip v-if="caddyBackgroundApplyError && !caddyStatusUnavailable" placement="bottom" :content="caddyBackgroundApplyError" :popper-style="{ maxWidth: '420px' }">
+                    <el-tag type="warning" size="small" effect="plain" style="margin-left: 8px">{{ t('common.app.dashboard.bgReloadFailedTag') }}</el-tag>
+                  </el-tooltip>
+          </template>
+          <template #actions>
+            <div class="header-actions">
+                  <el-tag v-if="caddyStatusUnavailable" type="info" size="small" effect="plain">{{ t('common.app.dashboard.statusLoadFailed') }}</el-tag>
+                  <el-tag
+                    v-else
+                    :type="caddyStatus === 'running' ? 'success' : caddyStatus === 'stopped' ? 'danger' : 'info'"
+                    size="small"
+                    effect="plain"
+                    :class="['status-tag', caddyStatusClass]"
+>
+                    {{ caddyStatus === 'running' ? (caddyPid !== '0' && caddyPid !== '' ? t('common.app.dashboard.runningPid', { pid: caddyPid }) : t('common.app.dashboard.running')) : caddyStatus === 'stopped' ? t('common.app.dashboard.stopped') : t('common.app.dashboard.unknown') }}
+                  </el-tag>
+                  <!-- 连接详情入口已移至连接统计卡片标题右侧（用户裁定：
+                       状态行按钮位置不合理） -->
+                  <!-- 审计项：从节点不执行独立的配置一致性检查（配置由主节点快照
+                       下发），此前沿用主节点口径显示「配置正常」= 从未执行过的检查。
+                       从节点改为「主节点权威」声明，主节点保持一致性横幅。
+                       角色未知窗口（nodeMode===null：/config 首拉失败或 15s 重试期）
+                       同样不得宣告「配置正常」——此时 configConsistent 是上一轮/
+                       默认值，展示层必须 fail-closed 声明角色未知。 -->
+                  <el-tooltip v-if="authStore.isSlaveNode" placement="bottom" :content="t('common.app.dashboard.slaveConsistencyNote')" :popper-style="{ maxWidth: '360px' }">
+                    <el-tag type="info" size="small" effect="plain">{{ t('common.app.dashboard.masterAuthoritative') }}</el-tag>
+                  </el-tooltip>
+                  <el-tooltip v-else-if="nodeModeRole === 'unknown'" placement="bottom" :content="t('common.app.dashboard.roleUnknownNote')" :popper-style="{ maxWidth: '360px' }">
+                    <el-tag type="info" size="small" effect="plain">{{ t('common.app.dashboard.roleUnknown') }}</el-tag>
+                  </el-tooltip>
+                  <el-tag v-else-if="configConsistent === 'true' && !caddyStatusUnavailable" type="success" size="small" effect="plain">{{ t('common.app.dashboard.configOk') }}</el-tag>
+                  <el-tooltip v-else-if="configConsistent === 'false' && !caddyStatusUnavailable" placement="bottom" :content="configDrift" :popper-style="{ maxWidth: '360px' }">
+                    <el-tag type="danger" size="small" effect="plain">{{ t('common.app.dashboard.configBad') }}</el-tag>
+                  </el-tooltip>
+                  <div v-if="authStore.readOnlyReason === null && !caddyStatusUnavailable" class="caddy-actions">
+                    <el-button v-if="caddyStatus === 'running'" type="warning" size="small" :title="t('common.app.dashboard.restartScopeNote')" @click="controlCaddy('restart')" :loading="caddyLoading">
+                      {{ t('common.app.dashboard.restartBtn') }}
+                    </el-button>
+                    <el-button v-if="caddyStatus === 'running'" type="danger" size="small" :title="t('common.app.dashboard.stopScopeNote')" @click="controlCaddy('stop')" :loading="caddyLoading">
+                      {{ t('common.app.dashboard.stopBtn') }}
+                    </el-button>
+                    <el-button v-if="caddyStatus === 'stopped'" type="success" size="small" :title="t('common.app.dashboard.startScopeNote')" @click="controlCaddy('start')" :loading="caddyLoading">
+                      {{ t('common.app.dashboard.startBtn') }}
+                    </el-button>
+                  </div>
                 </div>
-              </div>
-            </div>
           </template>
           <el-row :gutter="16">
             <el-col :span="8">
@@ -136,7 +132,7 @@
               </div>
             </el-col>
           </el-row>
-          <el-row :gutter="16" style="margin-top: 16px;">
+          <el-row :gutter="16" style="margin-top: var(--sp-16);">
             <el-col :span="6">
               <div class="stat-item">
                 <div class="stat-icon stat-blue">
@@ -186,21 +182,14 @@
               </div>
             </el-col>
           </el-row>
-        </el-card>
+        </SectionCard>
       </el-col>
     </el-row>
 
-    <el-row :gutter="20" class="mb-5">
+    <el-row :gutter="20" >
       <el-col :span="24">
-        <el-card class="resource-card">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon resource-icon"><Odometer /></el-icon>
-                <span>{{ t('common.app.dashboard.systemResources') }}</span>
-              </div>
-            </div>
-          </template>
+        <SectionCard class="resource-card" :title="t('common.app.dashboard.systemResources')">
+          <template #icon><el-icon><Odometer /></el-icon></template>
           <el-skeleton v-if="initialLoading" :rows="2" animated />
           <div v-else-if="systemMetricsUnavailable" class="collection-state">{{ t('common.app.dashboard.loadFailed') }}</div>
           <template v-else-if="systemMetrics">
@@ -263,45 +252,33 @@
             </div>
           </template>
           <div v-else class="collection-state">-</div>
-        </el-card>
+        </SectionCard>
       </el-col>
     </el-row>
 
-    <el-row :gutter="20" class="mb-5">
+    <el-row :gutter="20" >
       <el-col :span="12">
-        <el-card class="chart-card">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon chart-icon"><TrendCharts /></el-icon>
-                <span>{{ t('common.app.dashboard.trafficMonitor') }}</span>
-              </div>
-            </div>
-          </template>
+        <SectionCard class="chart-card" :title="t('common.app.dashboard.trafficMonitor')">
+          <template #icon><el-icon><TrendCharts /></el-icon></template>
           <el-skeleton v-if="initialLoading" :rows="4" animated class="chart-skeleton" />
           <div v-else-if="trafficUnavailable && trafficTimestamps.length === 0" class="chart-container collection-state">{{ t('common.app.dashboard.loadFailed') }}</div>
           <div v-else class="chart-container">
             <div v-if="trafficUnavailable" class="chart-stale-hint">{{ t('common.app.dashboard.staleHint') }}</div>
             <v-chart :option="trafficChartOption" autoresize />
           </div>
-        </el-card>
+        </SectionCard>
       </el-col>
       <el-col :span="12">
-        <el-card class="chart-card">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon chart-icon"><DataLine /></el-icon>
-                <span>{{ t('common.app.dashboard.connections') }}</span>
-              </div>
-              <el-button
-                size="small"
-                type="primary"
-                plain
-                :icon="Connection"
-                @click="connectionsDialogVisible = true"
-              >{{ t('common.app.dashboard.connDetailBtn') }}</el-button>
-            </div>
+        <SectionCard class="chart-card" :title="t('common.app.dashboard.connections')">
+          <template #icon><el-icon><DataLine /></el-icon></template>
+          <template #actions>
+            <el-button
+                  size="small"
+                  type="primary"
+                  plain
+                  :icon="Connection"
+                  @click="connectionsDialogVisible = true"
+                >{{ t('common.app.dashboard.connDetailBtn') }}</el-button>
           </template>
           <el-skeleton v-if="initialLoading" :rows="4" animated class="chart-skeleton" />
           <div v-else-if="connectionsUnavailable && connTimestamps.length === 0" class="chart-container collection-state">{{ t('common.app.dashboard.loadFailed') }}</div>
@@ -309,31 +286,24 @@
             <div v-if="connectionsUnavailable" class="chart-stale-hint">{{ t('common.app.dashboard.staleHint') }}</div>
             <v-chart :option="connChartOption" autoresize />
           </div>
-        </el-card>
+        </SectionCard>
       </el-col>
     </el-row>
 
     <el-row :gutter="20">
       <el-col :span="24">
-        <el-card class="rules-card">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon rules-icon"><List /></el-icon>
-                <span>{{ t('common.app.dashboard.lbRules') }}</span>
-              </div>
-              <div class="card-header-actions">
-                <!-- 刷新失败但有缓存时必须明示陈旧：表格仍渲染上一次结果，与
-                     新鲜的指标列混排，不提示会被误读为当前真实规则集 -->
-                <el-tag v-if="rulesUnavailable && rules.length > 0" type="warning" size="small" effect="plain" :title="t('common.app.dashboard.rulesStaleTitle')">{{ t('common.app.dashboard.rulesStaleTag') }}</el-tag>
-                <el-tag v-if="ruleMetricsEpochSeconds" class="epoch-tag" type="info" size="small" effect="plain" :title="METRIC_RELOAD_RESET_NOTE">{{ ruleMetricsEpochLabel() }}</el-tag>
-                <el-radio-group v-model="rankBy" size="small" :aria-label="t('common.app.dashboard.sortRulesBy')">
-                  <el-radio-button value="requests">{{ t('common.app.dashboard.byRequests') }}</el-radio-button>
-                  <el-radio-button value="bytes">{{ t('common.app.dashboard.byTraffic') }}</el-radio-button>
-                </el-radio-group>
-                <span class="rules-count" :title="t('common.app.dashboard.rulesCountTitle', { n: rules.length })">{{ rules.length }}</span>
-              </div>
-            </div>
+        <SectionCard class="rules-card" :title="t('common.app.dashboard.lbRules')">
+          <template #icon><el-icon><List /></el-icon></template>
+          <template #actions>
+              <!-- 刷新失败但有缓存时必须明示陈旧：表格仍渲染上一次结果，与
+                   新鲜的指标列混排，不提示会被误读为当前真实规则集 -->
+              <el-tag v-if="rulesUnavailable && rules.length > 0" type="warning" size="small" effect="plain" :title="t('common.app.dashboard.rulesStaleTitle')">{{ t('common.app.dashboard.rulesStaleTag') }}</el-tag>
+              <el-tag v-if="ruleMetricsEpochSeconds" class="epoch-tag" type="info" size="small" effect="plain" :title="METRIC_RELOAD_RESET_NOTE">{{ ruleMetricsEpochLabel() }}</el-tag>
+              <el-radio-group v-model="rankBy" size="small" :aria-label="t('common.app.dashboard.sortRulesBy')">
+                <el-radio-button value="requests">{{ t('common.app.dashboard.byRequests') }}</el-radio-button>
+                <el-radio-button value="bytes">{{ t('common.app.dashboard.byTraffic') }}</el-radio-button>
+              </el-radio-group>
+              <span class="rules-count" :title="t('common.app.dashboard.rulesCountTitle', { n: rules.length })">{{ rules.length }}</span>
           </template>
           <el-table
             v-loading="initialLoading"
@@ -342,7 +312,7 @@
             row-key="caddy_id"
             stripe
             :header-cell-style="{ background: '#f9fafb' }"
-          >
+>
             <!-- 宽度二调（用户实测 458/230 失调）：min-width 弹性列按
                  值比例分配剩余空间（260:130 把 2/3 剩余给了状态码列）——改固定 width
                  才能精确控制比例；名称列取 280（内容列），右端空白由表格自然留白。 -->
@@ -437,7 +407,7 @@
             </template>
           </el-table>
           <div v-if="ruleCardOverflow" class="rules-card-footer form-tip-line"><span>{{ t('common.app.dashboard.rulesOverflowHint', { shown: ruleCardOverflow.shown, total: ruleCardOverflow.total }) }}</span></div>
-        </el-card>
+        </SectionCard>
       </el-col>
     </el-row>
 
@@ -512,7 +482,9 @@ import { ruleCardOverflowHint } from '@/utils/dashboardHints'
 import { degradedMetricLabels, degradedMetricParts, metricProgressPercent, pidsPercentLabel, pidsProgressPercent, pidsTooltipText, pidsUsageLabel, pidsValueTone } from '@/utils/systemMetrics'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import FieldHelpIcon from '@/components/common/FieldHelpIcon.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import { useI18n } from 'vue-i18n'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 
 const authStore = useAuthStore()
@@ -1234,17 +1206,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.dashboard { max-width: 1500px; margin: 0 auto; }
 
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  /* 窄屏下 actions 行（警告标签+统计起点+排序+计数）放不下时整体换行，
-     而不是压缩组件造成错位；row-gap 保持换行后的行距。 */
-  flex-wrap: wrap;
-  row-gap: 8px;
-}
 
 /* 统计起点标签文字较长：禁换行禁收缩——保证与同行排序按钮/计数垂直居中
    且不出现内部两行的错位形态；放不下时由 .card-header 的 wrap 兜底整行下移。
@@ -1257,11 +1219,6 @@ onUnmounted(() => {
   height: 22px;
 }
 
-.card-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
 .rules-count {
   font-size: 13px;
   font-weight: 600;
@@ -1269,19 +1226,7 @@ onUnmounted(() => {
   line-height: 1;
 }
 
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #111827;
-}
 
-.title-icon {
-  font-size: 16px;
-  color: #3b82f6;
-}
 
 .caddy-icon { color: #10b981; }
 .resource-icon { color: #8b5cf6; }

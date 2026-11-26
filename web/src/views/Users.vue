@@ -1,22 +1,18 @@
 <template>
   <div class="page">
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><UserFilled /></el-icon>
-          {{ t('common.app.views.users.pageTitle') }}
-        </h2>
-        <p class="page-desc">{{ t('common.app.views.users.pageDesc') }}</p>
-      </div>
-      <el-tooltip :disabled="!isReadOnly" :content="readOnlyMessage">
-        <div>
-          <el-button type="primary" :disabled="isReadOnly || submitting" @click="openCreateForm">
-            <el-icon><Plus /></el-icon>
-            {{ t('common.app.views.users.createUser') }}
-          </el-button>
-        </div>
-      </el-tooltip>
-    </div>
+    <PageHeader :title="t('common.app.views.users.pageTitle')" :desc="t('common.app.views.users.pageDesc')">
+      <template #icon><el-icon><UserFilled /></el-icon></template>
+      <template #actions>
+        <el-tooltip :disabled="!isReadOnly" :content="readOnlyMessage">
+                    <div>
+                      <el-button type="primary" :disabled="isReadOnly || submitting" @click="openCreateForm">
+                        <el-icon><Plus /></el-icon>
+                        {{ t('common.app.views.users.createUser') }}
+                      </el-button>
+                    </div>
+                  </el-tooltip>
+      </template>
+    </PageHeader>
 
     <el-alert v-if="loadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
       <template #title>
@@ -27,15 +23,8 @@
       </template>
     </el-alert>
 
-    <el-card v-if="showForm" class="form-card">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon><User /></el-icon>
-            <span>{{ editingUser ? t('common.app.views.users.editTitle') : t('common.app.views.users.createTitle') }}</span>
-          </div>
-        </div>
-      </template>
+    <SectionCard v-if="showForm" class="form-card" :title="editingUser ? t('common.app.views.users.editTitle') : t('common.app.views.users.createTitle')">
+      <template #icon><el-icon><User /></el-icon></template>
       <el-form :model="form" :label-width="$flw('144px')" :disabled="isReadOnly || submitting">
         <!-- 2026-09-19 用户裁定布局:左列 用户名/显示名称/角色;右列 密码组
              (编辑=新密码+确认新密码,创建=密码+确认密码);OIDC 用户右列示数据来源 -->
@@ -85,23 +74,18 @@
           <el-button :disabled="submitting" @click="closeForm">{{ t('common.app.views.users.cancel') }}</el-button>
         </el-form-item>
       </el-form>
-    </el-card>
+    </SectionCard>
 
-    <el-card>
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon><User /></el-icon>
-            <span>{{ t('common.app.views.users.listTitle') }}</span>
-          </div>
-          <div v-if="authStore.user?.role === 'admin'" class="oidc-entry-inline">
-            <el-tag v-if="oidcEnabled" type="success" size="small" effect="light">{{ t('common.app.views.users.oidcEnabledTag') }}</el-tag>
-            <el-tag v-else-if="oidcConfigured" type="info" size="small" effect="plain">{{ t('common.app.views.users.oidcConfiguredTag') }}</el-tag>
-            <el-tag v-if="oidcStatusError" type="info" size="small" effect="plain">{{ t('common.app.views.users.oidcStatusErrorTag') }}</el-tag>
-            <el-button v-if="oidcStatusError" size="small" text @click="fetchOIDCStatus()">{{ t('common.app.views.users.retry') }}</el-button>
-            <el-button size="small" text type="primary" :disabled="isReadOnly" @click="oidcOpen = true">{{ oidcConfigured ? t('common.app.views.users.oidcSettings') : t('common.app.views.users.configureOidc') }}</el-button>
-          </div>
-        </div>
+    <SectionCard :title="t('common.app.views.users.listTitle')">
+      <template #icon><el-icon><User /></el-icon></template>
+      <template #actions>
+        <div v-if="authStore.user?.role === 'admin'" class="oidc-entry-inline">
+              <el-tag v-if="oidcEnabled" type="success" size="small" effect="light">{{ t('common.app.views.users.oidcEnabledTag') }}</el-tag>
+              <el-tag v-else-if="oidcConfigured" type="info" size="small" effect="plain">{{ t('common.app.views.users.oidcConfiguredTag') }}</el-tag>
+              <el-tag v-if="oidcStatusError" type="info" size="small" effect="plain">{{ t('common.app.views.users.oidcStatusErrorTag') }}</el-tag>
+              <el-button v-if="oidcStatusError" size="small" text @click="fetchOIDCStatus()">{{ t('common.app.views.users.retry') }}</el-button>
+              <el-button size="small" text type="primary" :disabled="isReadOnly" @click="oidcOpen = true">{{ oidcConfigured ? t('common.app.views.users.oidcSettings') : t('common.app.views.users.configureOidc') }}</el-button>
+            </div>
       </template>
       <el-table :data="paginatedUsers" stripe :header-cell-style="{ background: '#f9fafb' }">
         <el-table-column :label="t('common.app.views.users.user')" min-width="160">
@@ -160,7 +144,7 @@
             <!-- 用户页只做账户管理（重置 MFA）；启用/关闭/重置的个人自助在个人资料弹框。
                  只读态保留操作位并禁用，不隐藏。 -->
             <el-tooltip :disabled="!isReadOnly && row.auth_provider !== 'oidc' && row.mfa_enabled" :content="row.auth_provider === 'oidc' ? t('common.app.views.users.oidcMfaManaged') : (!row.mfa_enabled ? t('common.app.views.users.mfaNotEnabled') : readOnlyMessage)">
-              <div>
+              <div class="row-actions">
                 <el-button type="warning" link size="small" :disabled="isReadOnly || row.auth_provider === 'oidc' || !row.mfa_enabled || submitting || submittingUserId === row.id || operatingUserIds.has(row.id) || switchingIds.has(row.id)" @click="resetMfa(row as UserListItem)">
                   {{ t('common.app.views.users.resetMfa') }}
                 </el-button>
@@ -170,7 +154,7 @@
         </el-table-column>
         <el-table-column :label="t('common.app.views.users.actions')" width="200" fixed="right" align="center">
           <template #default="{ row }">
-            <div class="operation-buttons">
+            <div class="row-actions">
             <el-tooltip :disabled="!isReadOnly" :content="readOnlyMessage">
               <div>
                 <el-button type="primary" link size="small" :disabled="isReadOnly || submitting" @click="editUser(row as UserListItem)">
@@ -196,7 +180,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
+      <div style="margin-top: var(--sp-16); display: flex; justify-content: flex-end;">
         <el-pagination
           v-model:current-page="currentPage"
           v-model:page-size="pageSize"
@@ -206,7 +190,7 @@
           background
         />
       </div>
-    </el-card>
+    </SectionCard>
 
 
     <OIDCSettings v-model="oidcOpen" @status="onOIDCStatus" />
@@ -255,11 +239,13 @@ import { formatDate } from '@/utils/date'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { UserFilled, User, Plus, Key, Lock, Warning } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { missingNewPasswordMessage, validatePassword, validateUsername } from '@/utils/credentials'
 import { rollbackUserStatus } from '@/utils/userStatus'
 import type { APIResponse, UserListItem } from '@/types'
 import { useI18n } from 'vue-i18n'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const { t } = useI18n()
 const oidcOpen = ref(false)
@@ -685,19 +671,7 @@ onMounted(() => {
 
 .form-card { margin-bottom: 20px; }
 
-.card-header {
-  display: flex;
-  align-items: center;
-}
 
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #111827;
-}
 
 .user-cell { display: flex; align-items: center; gap: 12px; }
 
@@ -717,6 +691,4 @@ onMounted(() => {
 
 
 /* 操作列横向一行（与 Rules.vue 同款 flex 布局；禁用项保持占位 + hover 原因） */
-.operation-buttons { display: flex; gap: 2px; justify-content: center; align-items: center; flex-wrap: wrap; }
-.operation-buttons :deep(.el-button) { margin: 0; padding: 2px 4px; min-width: auto; }
 </style>

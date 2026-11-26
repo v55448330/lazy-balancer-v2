@@ -1,24 +1,20 @@
 <template>
   <div class="page">
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><Lock /></el-icon>
-          {{ t('app.security.policies.page.title') }}
-        </h2>
-        <p class="page-desc">{{ t('app.security.policies.page.desc') }}</p>
-      </div>
-      <div v-if="!isReadOnly" class="header-actions">
-        <el-button :disabled="loading" @click="openDefaultsDialog">
-          <el-icon><MagicStick /></el-icon>
-          <span>{{ t('app.security.policies.defaults.btn') }}</span>
-        </el-button>
-        <el-button type="primary" :disabled="loading" @click="openDialog()">
-          <el-icon><Plus /></el-icon>
-          <span>{{ t('app.security.policies.page.create') }}</span>
-        </el-button>
-      </div>
-    </div>
+    <PageHeader :title="t('app.security.policies.page.title')" :desc="t('app.security.policies.page.desc')">
+      <template #icon><el-icon><Lock /></el-icon></template>
+      <template #actions>
+        <div v-if="!isReadOnly" class="header-actions">
+                    <el-button :disabled="loading" @click="openDefaultsDialog">
+                      <el-icon><MagicStick /></el-icon>
+                      <span>{{ t('app.security.policies.defaults.btn') }}</span>
+                    </el-button>
+                    <el-button type="primary" :disabled="loading" @click="openDialog()">
+                      <el-icon><Plus /></el-icon>
+                      <span>{{ t('app.security.policies.page.create') }}</span>
+                    </el-button>
+                  </div>
+      </template>
+    </PageHeader>
 
     <!-- 主数据失败与「确实没有策略」必须可区分——保留旧表 + 重试入口
          （同族页 SecurityRules/SecurityBlockPages 同款 error-banner 范式） -->
@@ -41,7 +37,7 @@
       </template>
     </el-alert>
 
-    <el-card class="list-card">
+    <el-card class="ds-card">
       <el-tabs v-model="activeTypeTab" class="policy-type-tabs">
         <el-tab-pane v-for="tab in policyTypeTabs" :key="tab.type" :label="t('app.security.policies.list.tabLabel', { label: tab.label, count: tab.count })" :name="tab.type" />
       </el-tabs>
@@ -71,7 +67,7 @@
               popper-class="policy-rules-popper"
               :popper-options="popperViewportSafe"
               @command="openRuleInNewTab"
-            >
+>
               <button type="button" class="policy-rule-count" :aria-label="t('app.security.policies.table.relatedRulesAria', { n: row.rule_count })">{{ row.rule_count }}</button>
               <template #dropdown>
                 <el-dropdown-menu>
@@ -390,7 +386,7 @@
                 popper-class="crs-rule-popper"
                 :placeholder="t('app.security.policies.waf.crsPlaceholder')"
                 style="width: 100%"
-              >
+>
                 <template #default="{ data }">
                   <div v-if="data.isRule" class="crs-rule-option" :title="`${data.value} — ${data.fullLabel}`">
                     <div class="crs-rule-option-label">{{ data.label }}</div>
@@ -486,7 +482,7 @@
                           popper-class="crs-rule-popper"
                           :placeholder="t('app.security.policies.waf.exclusionSearchPlaceholder')"
                           class="exclusion-target-select"
-                        >
+>
                           <template #default="{ item }">
                             <div class="crs-rule-suggestion" :title="`${item.value} — ${item.fullMsg}`">
                               <span class="crs-rule-suggestion-id">{{ item.value }}</span>
@@ -513,7 +509,7 @@
                           :content="exclusionRowConflict(row as CrsExcludedRow)"
                           placement="top"
                           :show-after="200"
-                        >
+>
                           <el-icon class="exclusion-conflict-icon"><WarningFilled /></el-icon>
                         </el-tooltip>
                         <el-radio-group v-model="row.scope" size="small" class="exclusion-scope-radios" :disabled="crsFieldsOff || isReadOnly" @change="onScopeChange(row as CrsExcludedRow)">
@@ -548,7 +544,7 @@
                           :disabled="crsFieldsOff || isReadOnly"
                           :placeholder="t('app.security.policies.waf.ipListSelectPlaceholder')"
                           class="exclusion-scope-control-list"
-                        >
+>
                           <el-option-group v-if="customIpLists.length > 0" :label="t('app.security.policies.common.groupCustom')">
                   <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
                 </el-option-group>
@@ -930,7 +926,7 @@
               :key="stage.stage"
               class="preview-stage-card"
               :class="{ 'is-disabled': !stage.enabled }"
-            >
+>
               <DialogSectionHeader :title="stage.title" />
               <div class="dialog-panel">
                 <div v-if="!stage.enabled" class="preview-stage-empty">{{ t('app.security.policies.common.notEnabled') }}</div>
@@ -1107,7 +1103,7 @@
       :close-on-click-modal="false"
       :close-on-press-escape="!defaultsRunning"
       :show-close="!defaultsRunning"
-    >
+>
       <template #header>
         <DialogHeader :icon="MagicStick" :title="t('app.security.policies.defaults.title')" :subtitle="t('app.security.policies.defaults.subtitle')" tone="primary" />
       </template>
@@ -1129,7 +1125,7 @@
               @click="toggleDefaultsRow(section.key + row.name)"
               @keydown.enter.prevent="activateOnce($event, () => toggleDefaultsRow(section.key + row.name))"
               @keydown.space.prevent="activateOnce($event, () => toggleDefaultsRow(section.key + row.name))"
-            >
+>
               <div class="defaults-row-head">
                 <el-icon class="defaults-chevron"><ArrowRight /></el-icon>
                 <span class="defaults-row-name" :title="defaultPresetRowLabel(row, 'desc', t)">{{ defaultPresetRowLabel(row, 'name', t) }}</span>
@@ -1225,6 +1221,7 @@ import { DEEP_LINK_PARAMS, EVENTS_AUTOBAN_CONFIG, pageUrl } from '@/utils/deepLi
 import { policyDeleteScope } from '@/utils/securityPolicyList'
 import { buildPolicyPayload, ccDetectWithoutHumanWarning, ccEffectiveAction, ccFormFromIntervention, ccInterventionFromForm, ccStage2PageOptions, challengePageMissingWidget as challengePageNeedsWidgetCheck, crawlerExemptionNeedsEngines, trustEnabledForPolicyType, type CCIntervention } from '@/utils/policyPayload'
 import { activateOnce } from '@/utils/keyboardActivate'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const { t, locale } = useI18n()
 // 预置内容的显示名：默认策略/预置名单由服务端按身份下发 name_key（语言无关

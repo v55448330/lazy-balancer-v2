@@ -1,14 +1,8 @@
 <template>
   <div class="page">
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><Document /></el-icon>
-          {{ t('common.app.views.audit.title') }}
-        </h2>
-        <p class="page-desc">{{ t('common.app.views.audit.subtitle') }}</p>
-      </div>
-    </div>
+    <PageHeader :title="t('common.app.views.audit.title')" :desc="t('common.app.views.audit.subtitle')">
+      <template #icon><el-icon><Document /></el-icon></template>
+    </PageHeader>
 
     <!-- 家族口径——列表失败必须显性化（「暂无操作日志」不得
          同时代表空库与故障），并给重试入口。 -->
@@ -29,7 +23,7 @@
       </template>
     </el-alert>
 
-    <el-card>
+    <el-card class="ds-card">
       <div class="filter-bar">
         <el-date-picker
           v-model="filters.timeRange"
@@ -98,7 +92,7 @@
         <el-table-column prop="ip_address" :label="t('common.app.views.keys.colSourceIp')" width="160" show-overflow-tooltip />
       </el-table>
 
-      <div style="margin-top: 16px; display: flex; align-items: center; flex-wrap: wrap; row-gap: 8px;">
+      <div style="margin-top: var(--sp-16); display: flex; align-items: center; flex-wrap: wrap; row-gap: 8px;">
         <LogStorageBar log-key="audit" style="margin-right: auto" />
         <!-- 后端 total 走 5 秒进程内缓存并以 total_stale 披露来源——陈旧计数
              必须可见，避免列表条数与总数短暂不一致时无任何提示。 -->
@@ -139,6 +133,7 @@ import { AUDIT_LOG_DEEP_PAGE_LIMIT, auditLogDeepPageExceeded, auditLogPagination
 // 动作/对象枚举词条（audit-i18n 方案 C 第 1 步）：en 词条渲染、zh 原样；
 // 表外值回落库值原文。枚举钉 tests/auditVocabularyPairs.spec.ts。
 import { auditActionLabel, auditResourceLabel } from '@/utils/auditVocabulary'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 // 页面文案走 i18n（批次 D audit 域，common.app.views.audit.*）。
 const { t, locale } = useI18n()

@@ -67,7 +67,8 @@ test('通道卡 REST 契约：卡片网格+测试/启停/删除+样式编辑', (
   assert.match(text, /request\.put\(`\/notification\/channels\/\$\{ch\.id\}`/, '启停/编辑')
   assert.match(text, /request\.delete\(`\/notification\/channels\/\$\{ch\.id\}`\)/)
   // 卡片网格形态（非表格）
-  assert.match(text, /class="ch-card"/, '通道必须为卡片网格形态')
+  // 卡片网格形态（非表格）：ch-card 语义类 + ds-card 卡片基线（DESIGN_SPEC §27 / DS-C-1）
+  assert.match(text, /class="ds-card ch-card"/, '通道必须为卡片网格形态')
   assert.match(text, /class="ch-icon/, '卡片必须有类型彩色图标')
   // 消息样式编辑（style_config 全量覆盖；键白名单与后端一致）
   assert.match(text, /style_config: buildStyleConfig\(\)/, '编辑保存必须提交样式')

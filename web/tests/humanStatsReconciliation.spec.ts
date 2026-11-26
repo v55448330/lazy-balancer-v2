@@ -37,13 +37,15 @@ test('丢失合计 >0 才披露警示行，三分类计数逐项可对账', () =
   assert.match(lost, /events_dropped/, '队列满丢弃计数必须参与合计')
   assert.match(lost, /events_deliver_failed/, '投递失败计数必须参与合计')
   assert.match(lost, /events_shutdown_lost/, '停机丢失计数必须参与合计')
-  const card = section(page, '<el-card shadow="always" class="cc-card">', '</el-card>')
+  // 卡头统一 SectionCard（DESIGN_SPEC §27 / DS-C-1）：切片按新开闭标签
+  const card = section(page, '<SectionCard class="cc-card"', '</SectionCard>')
   assert.match(card, /v-if="humanEventsLost > 0" class="info-note-bar"/, '丢失警示行按合计条件渲染（零丢失不打扰）')
   assert.match(card, /t\('app\.security\.overview\.cc\.eventsLost', \{ total: humanEventsLost, dropped: humanStats\.events_dropped, failed: humanStats\.events_deliver_failed, shutdown: humanStats\.events_shutdown_lost \}\)/, '警示文案必须携带合计与三分类实数')
 })
 
 test('CC 触发分布逐项展示（三原因计数 + 分布标题）', () => {
-  const card = section(page, '<el-card shadow="always" class="cc-card">', '</el-card>')
+  // 卡头统一 SectionCard（DESIGN_SPEC §27 / DS-C-1）：切片按新开闭标签
+  const card = section(page, '<SectionCard class="cc-card"', '</SectionCard>')
   assert.match(card, /t\('app\.security\.overview\.cc\.triggerTitle'\)/, '触发分布必须有标题行')
   assert.match(card, /t\('app\.security\.overview\.cc\.triggerRps'\) \}\} \{\{ fmtStatNum\(humanStats\.cc_triggers\.rps_spike\) \}\}/, '请求速率计数消费 rps_spike')
   assert.match(card, /t\('app\.security\.overview\.cc\.trigger4xx'\) \}\} \{\{ fmtStatNum\(humanStats\.cc_triggers\['4xx_ratio'\]\) \}\}/, '4xx激增计数消费 4xx_ratio')

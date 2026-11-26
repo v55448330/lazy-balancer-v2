@@ -6,7 +6,7 @@
     popper-class="ip-quick-popper"
     :popper-options="popperViewportSafe"
     @before-enter="onPopoverShow"
-  >
+>
     <template #reference>
       <span
         class="ip-cell ip-clickable"
@@ -16,7 +16,7 @@
         :title="location ? `${ip} · ${location}` : ip"
         @keydown.enter.prevent="activateOnce($event, () => openFromKeyboard($event))"
         @keydown.space.prevent="activateOnce($event, () => openFromKeyboard($event))"
-      >
+>
         <span class="ip-text">{{ ip }}</span>
         <span v-if="location" class="ip-loc" :title="location">{{ compactLocation }}</span>
       </span>
@@ -52,7 +52,7 @@
               class="ipm-add"
               :disabled="writeUnavailable"
               @click="openAdd(section.side)"
-            >
+>
               <el-icon><Plus /></el-icon>
               {{ t('app.security.ipLocation.sections.add') }}
             </button>
@@ -66,7 +66,7 @@
                 :key="target.key"
                 class="ipm-target"
                 :class="{ 'is-selected': selectedTargetKey === target.key }"
-              >
+>
                 <input v-model="selectedTargetKey" type="radio" :value="target.key" />
                 <span class="ipm-target-copy">
                   <strong>{{ target.name }}</strong>
@@ -80,7 +80,7 @@
                   class="ipm-button is-primary"
                   :disabled="!selectedTargetKey || actionBusy"
                   @click="executeAdd"
-                >
+>
                   {{ actionBusy ? t('app.security.ipLocation.sections.writing') : t('app.security.ipLocation.sections.confirmAdd') }}
                 </button>
               </div>
@@ -106,7 +106,7 @@
               @click="source.policies.length > 0 && toggleRefs(source.key)"
               @keydown.enter.prevent="source.policies.length > 0 && activateOnce($event, () => toggleRefs(source.key))"
               @keydown.space.prevent="source.policies.length > 0 && activateOnce($event, () => toggleRefs(source.key))"
-            >
+>
               <div class="ipm-source-main">
                 <div class="ipm-source-name" :title="source.name">{{ source.name }}</div>
                 <div class="ipm-source-meta">
@@ -127,7 +127,7 @@
                   class="ipm-remove"
                   @click.stop="removeSource(section.side, source)"
                   :disabled="writeUnavailable || actionBusy"
-                >
+>
                   {{ t('app.security.ipLocation.sections.remove') }}
                 </button>
               </div>

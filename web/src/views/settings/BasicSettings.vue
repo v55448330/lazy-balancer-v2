@@ -1,14 +1,7 @@
 <template>
-  <div class="basic-stack">
-    <el-card class="settings-card">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon><Setting /></el-icon>
-            <span>{{ t('app.settings.basic.title') }}</span>
-          </div>
-        </div>
-      </template>
+  <div class="page-stack">
+    <SectionCard :title="t('app.settings.basic.title')">
+      <template #icon><el-icon><Setting /></el-icon></template>
         <el-form :model="settings" label-width="144px" class="settings-form page-form" :disabled="formFrozen">
           <el-form-item :label="t('app.settings.basic.log.appLogLevel')">
             <el-select v-model="settings.log_level" :disabled="formFrozen" style="width: 140px">
@@ -154,17 +147,10 @@
             </el-button>
           </el-form-item>
         </el-form>
-    </el-card>
+    </SectionCard>
 
-    <el-card class="info-card">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon><InfoFilled /></el-icon>
-            <span>{{ t('app.settings.basic.system.title') }}</span>
-          </div>
-        </div>
-      </template>
+    <SectionCard class="info-card" :title="t('app.settings.basic.system.title')">
+      <template #icon><el-icon><InfoFilled /></el-icon></template>
       <div class="info-list">
         <div class="info-item">
           <span class="info-label">{{ t('app.settings.basic.system.version') }}</span>
@@ -203,7 +189,7 @@
         </div>
         <el-text type="info" size="small" class="backup-tip">{{ t('app.settings.basic.system.backupNote') }}</el-text>
       </div>
-    </el-card>
+    </SectionCard>
 
     <el-dialog v-model="adminTlsDialogVisible" class="dlg-form" width="min(640px, 94vw)" destroy-on-close @closed="onAdminTlsDialogClose">
       <template #header>
@@ -616,6 +602,7 @@ import { Setting, InfoFilled, Check, View, Upload, Download, Timer, Lock, Docume
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import type { SystemInfo } from '@/types'
 
@@ -2234,16 +2221,6 @@ const handleSave = async () => {
 .import-sections { border: 1px solid var(--el-border-color-lighter); border-radius: 0; padding: 10px 12px; margin-bottom: 12px; }
 .import-sections-label { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 
-.basic-stack { display: flex; flex-direction: column; gap: 20px; }
-.card-header { display: flex; align-items: center; }
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #111827;
-}
 .compact-select { width: 240px; max-width: 100%; }
 /* 旧式 el-text tip-inline/tip-block 已全量归一全局 form-tip-inline/
    form-tip-line（main.css 唯一事实源），scoped 重复定义删除 */

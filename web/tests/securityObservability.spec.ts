@@ -170,7 +170,8 @@ test('事件页深链消费｜挂载时按意图打开自动封禁配置弹框�
 })
 
 test('安全总览｜只在进入页面时取数：无页头刷新按钮、无定时刷新；失败态保留「立即重试」', () => {
-  const header = elementSlice(overview, overview.indexOf('<div class="page-header">'), 'div')
+  // 页头唯一形态 PageHeader（DESIGN_SPEC §27 / DS-P-2：手写 page-header 结构已废止）
+  const header = section(overview, '<PageHeader', '</PageHeader>')
   assert.doesNotMatch(header, /@click="reloadAll"/, '页头不得有刷新按钮')
   assert.doesNotMatch(overview, /createVisibilityIntervals|reloadInBackground|overview\.page\.refresh/, '不得有定时刷新与页头刷新词条键')
   assert.match(overview, /onMounted\(\(\) => \{ void reloadAll\(\) \}\)/, '进入页面取数必须保留')

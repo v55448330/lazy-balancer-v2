@@ -1,18 +1,14 @@
 <template>
   <div class="page">
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><Operation /></el-icon>
-          {{ t('common.app.rules.list.pageTitle') }}
-        </h2>
-        <p class="page-desc">{{ t('common.app.rules.list.pageDescription') }}</p>
-      </div>
-      <el-button type="primary" :disabled="isReadOnly || saving" @click="openWizard()">
-        <el-icon><Plus /></el-icon>
-        {{ t('common.app.rules.wizard.newRule') }}
-      </el-button>
-    </div>
+    <PageHeader :title="t('common.app.rules.list.pageTitle')" :desc="t('common.app.rules.list.pageDescription')">
+      <template #icon><el-icon><Operation /></el-icon></template>
+      <template #actions>
+        <el-button type="primary" :disabled="isReadOnly || saving" @click="openWizard()">
+                    <el-icon><Plus /></el-icon>
+                    {{ t('common.app.rules.wizard.newRule') }}
+                  </el-button>
+      </template>
+    </PageHeader>
 
     <el-alert v-if="certPollingError.errorMessage.value" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
       <template #title>
@@ -74,7 +70,7 @@
       </template>
     </el-alert>
 
-    <el-card>
+    <el-card class="ds-card">
       <div class="table-toolbar">
         <el-input v-model="searchQuery" :placeholder="t('common.app.rules.list.searchPlaceholder')" clearable :prefix-icon="Search" class="search-input" />
       </div>
@@ -99,7 +95,7 @@
                 :width="360"
                 :popper-options="popperViewportSafe"
                 popper-class="rule-lock-popper"
-              >
+>
                 <template #reference>
                   <el-icon
                     :size="14"
@@ -138,7 +134,7 @@
                           :key="group.key"
                           class="lock-policy-group"
                           :class="{ 'is-compact': stage.groups.length === 1, 'is-disabled': !group.enabled }"
-                        >
+>
                           <div class="lock-policy-head">
                             <span class="lock-policy-name" :title="defaultPresetRowLabel(group, 'name', t)">{{ defaultPresetRowLabel(group, 'name', t) }}</span>
                           </div>
@@ -197,7 +193,7 @@
               :width="280"
               :popper-options="popperViewportSafe"
               :disabled="!certInfoMap[row.caddy_id]"
-            >
+>
               <template #reference>
                 <el-tag :type="tlsTagType(row as Rule)" size="small" effect="plain" class="tls-tag">
                   {{ tlsTagLabel(row as Rule) }}
@@ -255,7 +251,7 @@
               v-if="row.enabled && Array.isArray(row.upstreams) && getEnabledUpstreams(row as Rule).length === 0"
               :content="t('common.app.rules.list.unpublishedHint')"
               placement="top"
-            >
+>
               <el-tag type="warning" size="small" effect="plain">{{ t('common.app.rules.list.statusUnpublished') }}</el-tag>
             </el-tooltip>
             <el-popover v-else-if="row.enabled && healthStatus[row.caddy_id]" placement="top" trigger="hover" :width="240" :popper-options="popperViewportSafe">
@@ -332,7 +328,7 @@
             <el-tooltip
               :disabled="!isReadOnly && !isCertJobActive(certJobMap[row.caddy_id]?.status) && !ruleTogglePending[row.caddy_id]"
               :content="isReadOnly ? readOnlyMessage : ruleTogglePending[row.caddy_id] ? t('common.app.rules.list.togglePendingTooltip') : certJobLockTooltip(row as Rule, t('common.app.rules.list.certJobToggleLockTooltip'))"
-            >
+>
               <div>
                 <el-switch
                   v-model="row.enabled"
@@ -348,12 +344,12 @@
         </el-table-column>
         <el-table-column :label="t('common.app.rules.common.actions')" :width="isEn ? 250 : 172" fixed="right" align="center">
           <template #default="{ row }">
-            <div class="operation-buttons">
+            <div class="row-actions">
               <!-- 只读态（从节点/非管理员）全部渲染但禁用，tooltip 显示原因（authStore.readOnlyMessage 同构） -->
               <el-tooltip
                 :disabled="!isReadOnly && canEditRule(row as Rule)"
                 :content="isReadOnly ? readOnlyMessage : certJobLockTooltip(row as Rule, t('common.app.rules.list.certJobEditLockTooltip'))"
-              >
+>
                 <div>
                 <el-button type="primary" link size="small" @click="openWizard(row as Rule)" :disabled="isReadOnly || saving || !canEditRule(row as Rule)">
                     {{ t('common.app.rules.common.edit') }}
@@ -390,7 +386,7 @@
               <el-tooltip
                 :disabled="!isReadOnly && canDeleteRule(row as Rule) && certJobStatusOf(row as Rule) !== 'waiting_ca'"
                 :content="isReadOnly ? readOnlyMessage : certJobLockTooltip(row as Rule, t('common.app.rules.list.certJobDeleteLockTooltip'))"
-              >
+>
                 <div>
                 <el-button type="danger" link size="small" @click="deleteRule(row as Rule)" :disabled="isReadOnly || !canDeleteRule(row as Rule)">
                     {{ t('common.app.rules.common.delete') }}
@@ -762,7 +758,7 @@
                 placement="top"
                 :disabled="!ntlmOn || card.value === 'cookie'"
                 :content="t('common.app.rules.wizard.ntlmLocked')"
-              >
+>
                 <div
                   class="strategy-card"
                   :class="{ active: wizardForm.strategy === card.value, locked: strategyLocked(card.value) }"
@@ -775,7 +771,7 @@
                   @keydown="onStrategyKeydown($event)"
                   @keydown.enter.prevent="activateOnce($event, () => selectStrategy(card.value))"
                   @keydown.space.prevent="activateOnce($event, () => selectStrategy(card.value))"
-                >
+>
                   <div class="strategy-card-head">
                     <span class="strategy-card-icon" aria-hidden="true">
                       <el-icon><component :is="strategyIcon(card.value)" /></el-icon>
@@ -1278,7 +1274,7 @@
             icon="error"
             :title="t('common.app.rules.cfg.logStatsLoadFail')"
             :sub-title="ruleLogStatsError"
-          >
+>
             <template #extra>
               <el-button type="primary" @click="startLogStats">{{ t('common.app.rules.common.retry') }}</el-button>
             </template>
@@ -1496,6 +1492,7 @@ import { usePollingTask } from '@/composables/usePollingTask'
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { usePollingErrorState } from '@/composables/usePollingErrorState'
 import { useI18n } from 'vue-i18n'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const { t, locale } = useI18n()
 const isEn = computed(() => locale.value === 'en')
@@ -4641,17 +4638,8 @@ onUnmounted(() => {
 }
 
 /* Operation buttons */
-.operation-buttons {
-  display: flex;
-  gap: 5px;
-  justify-content: center;
-}
-.operation-buttons .el-button {
-  margin: 0;
-  padding: 2px 1px;
-  min-width: auto;
-  line-height: 1;
-}
+/* 操作列版式走全局 .row-actions（DESIGN_SPEC §26-16，表格行内垂直居中标准）；
+   组件内不再自定义操作列间距/高度。 */
 
 .dynamic-dns-content {
   display: flex;

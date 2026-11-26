@@ -1,5 +1,5 @@
 <template>
-  <div class="cluster-settings">
+  <div class="page-stack">
     <el-alert v-if="clusterPollingError.errorMessage.value" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
       <template #title>
         <div class="polling-error-title">
@@ -129,7 +129,7 @@
           @keydown="onServiceCardKeydown($event)"
           @keydown.enter.prevent="activateOnce($event, () => selectServiceAction(item.value))"
           @keydown.space.prevent="activateOnce($event, () => selectServiceAction(item.value))"
-        >
+>
           <div class="service-control-card-icon">
             <el-icon :size="22"><component :is="item.icon" /></el-icon>
           </div>
@@ -164,7 +164,7 @@
           :loading="serviceControlLoading"
           :disabled="!serviceControlAction"
           @click="executeServiceControl"
-        >
+>
           {{ serviceControlLoading ? t('app.settings.cluster.actions.running') : t('app.settings.cluster.actions.run') }}
         </el-button>
       </template>
@@ -840,7 +840,6 @@ onUnmounted(() => {
 <style scoped>
 /* el-card 高度由全局 .equal-height-row（main.css）供给，此处不重复声明 */
 .equal-height-row :deep(.el-card__body) { height: 100%; box-sizing: border-box; }
-.cluster-settings { display: flex; flex-direction: column; gap: 20px; }
 .polling-error-alert { align-self: stretch; }
 /* .polling-error-title/.polling-error-meta 已收敛 main.css*/
 .token-box { display: flex; align-items: center; gap: 12px; margin-top: 4px; }

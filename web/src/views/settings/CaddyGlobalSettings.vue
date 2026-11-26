@@ -1,13 +1,6 @@
 <template>
-  <el-card class="settings-card">
-    <template #header>
-      <div class="card-header">
-        <div class="card-title">
-          <el-icon><Setting /></el-icon>
-          <span>{{ t('app.settings.caddy.title') }}</span>
-        </div>
-      </div>
-    </template>
+  <SectionCard :title="t('app.settings.caddy.title')">
+    <template #icon><el-icon><Setting /></el-icon></template>
 
     <!-- 英文标签最长 24 字符（Trusted proxy ...）→ 144 档（§26-6） -->
     <el-form :model="settings" label-width="144px" class="caddy-form page-form" :disabled="formFrozen">
@@ -106,7 +99,7 @@
             :disabled="formFrozen"
             :placeholder="t('app.settings.caddy.trust.referencedListPlaceholder')"
             class="trusted-field"
-          >
+>
             <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.settings.caddy.trust.listOptionLabel', { name: l.name, count: l.entry_count })" :value="l.id" />
           </el-select>
           <FormNote v-if="trustedTotalError" :text="trustedTotalError" tone="error" />
@@ -141,7 +134,7 @@
             clearable
             class="trusted-preset-field"
             @change="applyTrustedPreset"
-          >
+>
             <el-option v-for="preset in CDN_PRESETS" :key="preset.label" :label="preset.label" :value="preset.label" />
           </el-select>
           <FormNote :text="t('app.settings.caddy.trust.presetFillHint')" />
@@ -189,7 +182,7 @@
         <el-button type="warning" :loading="reloading" :disabled="formFrozen || reloading" @click="handleReloadCaddy">{{ t('app.settings.caddy.actions.reloadCaddy') }}</el-button>
       </div>
     </el-form>
-  </el-card>
+  </SectionCard>
 
   <el-dialog
     v-model="logDialogVisible"
@@ -198,7 +191,7 @@
     destroy-on-close
     @opened="onLogDialogOpened"
     @close="onLogDialogClosed"
-  >
+>
     <template #header>
       <DialogHeader :icon="Tickets" :title="t('app.settings.caddy.viewer.title')" :subtitle="t('app.settings.caddy.viewer.subtitle')" />
     </template>
@@ -280,6 +273,7 @@ import type { TrustedProxyReferencedEntries } from '@/utils/trustedProxyRanges'
 import { IP_LIST_CATEGORIES, parseIPList, parseRefIds } from '@/utils/securityStages'
 import type { APIResponse, ProxyTimeoutConfig } from '@/types'
 import ProxyTimeoutFields from '@/components/rules/ProxyTimeoutFields.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 
 const { t, locale } = useI18n()
 
@@ -792,8 +786,6 @@ onUnmounted(() => logTail.stop())
 </script>
 
 <style scoped>
-.card-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
 .caddy-form { width: 100%; }
 .number-input { width: 120px; }
 .trusted-field { width: 100%; max-width: 560px; }
@@ -812,7 +804,5 @@ onUnmounted(() => logTail.stop())
 .log-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .log-viewer { height: 55vh; min-height: 320px; max-height: 700px; overflow: auto; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 13px; line-height: 1.7; background: #0f172a; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 0; white-space: pre-wrap; }
 
-@media (max-width: 767px) {
-  .card-header { align-items: flex-start; }
-}
+
 </style>

@@ -1,14 +1,8 @@
 <template>
   <div class="page">
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><Cpu /></el-icon>
-          {{ t('common.app.views.caddyCfg.pageTitle') }}
-        </h2>
-        <p class="page-desc">{{ t('common.app.views.caddyCfg.pageDesc') }}</p>
-      </div>
-    </div>
+    <PageHeader :title="t('common.app.views.caddyCfg.pageTitle')" :desc="t('common.app.views.caddyCfg.pageDesc')">
+      <template #icon><el-icon><Cpu /></el-icon></template>
+    </PageHeader>
 
     <!-- /caddy/config 仅 admin 组（middleware.go admin.GET("/caddy/config")），
          页面此前对全体登录用户可见、非管理员每次进入必得 403（横幅 + toast 双通道，
@@ -31,17 +25,12 @@
         :description="fetchError"
       />
 
-      <el-card class="config-card">
-        <template #header>
-          <div class="card-header">
-            <div class="card-title">
-              <el-icon><Document /></el-icon>
-              <span>{{ t('common.app.views.caddyCfg.cardTitle') }}</span>
-            </div>
-            <el-button size="small" :loading="loading" @click="fetchCaddyConfig">
-              <el-icon><RefreshRight /></el-icon>{{ t('common.app.views.caddyCfg.refreshBtn') }}
-            </el-button>
-          </div>
+      <SectionCard class="config-card" :title="t('common.app.views.caddyCfg.cardTitle')">
+        <template #icon><el-icon><Document /></el-icon></template>
+        <template #actions>
+          <el-button size="small" :loading="loading" @click="fetchCaddyConfig">
+                <el-icon><RefreshRight /></el-icon>{{ t('common.app.views.caddyCfg.refreshBtn') }}
+              </el-button>
         </template>
         <div v-loading="loading" class="config-preview">
           <SyntaxHighlight v-if="caddyConfigData" :content="jsonText" language="json" />
@@ -49,7 +38,7 @@
                在上方展示，此处改「加载失败」（有数据时保留最后渲染）。-->
           <el-empty v-else :description="fetchError ? t('common.app.views.caddyCfg.loadFailed') : t('common.app.views.caddyCfg.emptyConfig')" :image-size="64" />
         </div>
-      </el-card>
+      </SectionCard>
     </template>
   </div>
 </template>
@@ -58,9 +47,11 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { Cpu, Document, RefreshRight } from '@element-plus/icons-vue'
 import SyntaxHighlight from '@/components/SyntaxHighlight.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import { request } from '@/utils/api'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const { t } = useI18n()
 
@@ -105,8 +96,6 @@ watch(canViewConfig, (allowed) => {
 
 <style scoped>
 .config-error-alert { margin-bottom: 16px; }
-.card-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
 /* 滚动唯一归 SyntaxHighlight 内层（70vh 自滚）——外层不得叠加 max-height+
    overflow（双垂直滚动条根因，本页是唯一未传 height 的
    消费方）；外层只保留深色底框与最小高度。直角由 main.css

@@ -1,21 +1,14 @@
 <template>
-  <el-card class="list-card">
-    <template #header>
-      <div class="card-header">
-        <div class="card-title">
-          <el-icon class="title-icon"><List /></el-icon>
-          <span>{{ t('app.notification.rules.deliveriesTab') }}</span>
-        </div>
-        <div class="card-header-actions">
-          <el-select v-model="statusFilter" size="small" class="status-select" :placeholder="t('app.notification.deliveries.statusLabel')">
-            <el-option value="" :label="t('app.notification.deliveries.statusAll')" />
-            <el-option v-for="st in STATUSES" :key="st" :value="st" :label="statusLabel(st)" />
-          </el-select>
-          <el-button size="small" :loading="loading" @click="fetchDeliveries">
-            {{ t('app.notification.deliveries.refresh') }}
-          </el-button>
-        </div>
-      </div>
+  <SectionCard :title="t('app.notification.rules.deliveriesTab')">
+    <template #icon><el-icon><List /></el-icon></template>
+    <template #actions>
+        <el-select v-model="statusFilter" size="small" class="status-select" :placeholder="t('app.notification.deliveries.statusLabel')">
+          <el-option value="" :label="t('app.notification.deliveries.statusAll')" />
+          <el-option v-for="st in STATUSES" :key="st" :value="st" :label="statusLabel(st)" />
+        </el-select>
+        <el-button size="small" :loading="loading" @click="fetchDeliveries">
+          {{ t('app.notification.deliveries.refresh') }}
+        </el-button>
     </template>
 
     <el-alert v-if="loadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
@@ -33,7 +26,7 @@
       stripe
       :header-cell-style="{ background: '#f9fafb' }"
       :empty-text="t('app.notification.deliveries.emptyText')"
-    >
+>
       <!-- 展开行：分通道投递结果（失败原因与通道一一对应，替代仅 tooltip 的弱关联） -->
       <el-table-column type="expand" width="36">
         <template #default="scope">
@@ -102,7 +95,7 @@
             type="primary"
             :loading="resendingId === scope.row.id"
             @click="resend(scope.row as NotificationDelivery)"
-          >
+>
             {{ t('app.notification.deliveries.resend') }}
           </el-button>
         </template>
@@ -121,7 +114,7 @@
         @current-change="fetchDeliveries"
       />
     </div>
-  </el-card>
+  </SectionCard>
 </template>
 
 <script setup lang="ts">
@@ -133,6 +126,7 @@ import { request, mfaAwareSuccess } from '@/utils/api'
 import { formatDate } from '@/utils/date'
 import { hasOwn } from '@/utils/hasOwn'
 import { latestChannelResults, channelErrorKind, channelStatusMessageKey, channelStatusTagType } from '@/utils/deliveryLog'
+import SectionCard from '@/components/common/SectionCard.vue'
 import type {
   DeliveryStatus,
   NotificationDeliveriesResponse,
@@ -289,10 +283,6 @@ defineExpose({ fetchDeliveries })
 
 <style scoped>
 .el-card { --el-card-border-color: #ebeef5; }
-.card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; row-gap: 8px; }
-.card-header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #111827; }
-.title-icon { font-size: 16px; color: #3b82f6; }
 .status-select { width: 130px; }
 .deliveries-footer { margin-top: 16px; display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex-wrap: nowrap; }
 .deliveries-pagination { flex: 0 0 auto; white-space: nowrap; }

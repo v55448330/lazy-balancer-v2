@@ -359,6 +359,7 @@ export default {
       "setupStatusUnknown": "Couldn't confirm setup status. Refresh shortly"
     },
     "dashboard": {
+      "pageDesc": "Overall status: node mode, Caddy service, system resources, traffic and rules",
 
       "connTitle": "Connections",
       "connSubtitle": "Caddy reverse-proxy connections & request details (request window: last 1 hour)",

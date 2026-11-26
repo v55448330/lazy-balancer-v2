@@ -4,19 +4,13 @@
   </div>
 
   <div class="page" v-else>
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><Setting /></el-icon>
-          {{ pageTitle }}
-        </h2>
-        <p class="page-desc">{{ pageDesc }}</p>
-      </div>
-    </div>
+    <PageHeader :title="pageTitle" :desc="pageDesc">
+      <template #icon><el-icon><Setting /></el-icon></template>
+    </PageHeader>
 
     <!-- 首屏 /config 失败显性化 + 重试——原仅 console，保存门永久禁用
          只能整页刷新 -->
-    <el-alert v-if="configBannerVisible" type="error" :closable="false" show-icon class="error-banner" style="margin-bottom: 16px">
+    <el-alert v-if="configBannerVisible" type="error" :closable="false" show-icon class="error-banner">
       <template #title>
         {{ t('app.settings.page.configLoadFailBanner') }}<el-button link type="danger" @click="fetchSettings">{{ t('app.settings.page.retry') }}</el-button>
       </template>
@@ -86,6 +80,7 @@ const activeTab = ref<SettingsTabId>(settingsTabOfPage(authStore.currentPage) ??
 // /config 契约单一事实源迁至 types/index.ts（GlobalConfigData）——
 // 两块设置卡各持互斥子集，这里按卡片分组做派生别名，不再复制字段清单。
 import type { GlobalConfigData } from '@/types'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 type CertificateConfig = Pick<GlobalConfigData,
   | 'acme_email'

@@ -1,23 +1,19 @@
 <template>
   <div class="page">
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><Warning /></el-icon>
-          {{ t('app.security.events.title') }}
-        </h2>
-        <p class="page-desc">{{ t('app.security.events.desc') }}</p>
-      </div>
-      <!-- 刷新联动自动封禁状态卡——建议列表/今日封禁/名单数不再
-           停留在进入页面时的快照 -->
-      <el-button :icon="Refresh" @click="refreshPage">{{ t('app.security.events.refresh') }}</el-button>
-    </div>
+    <PageHeader :title="t('app.security.events.title')" :desc="t('app.security.events.desc')">
+      <template #icon><el-icon><Warning /></el-icon></template>
+      <template #actions>
+        <!-- 刷新联动自动封禁状态卡——建议列表/今日封禁/名单数不再
+                       停留在进入页面时的快照 -->
+                  <el-button :icon="Refresh" @click="refreshPage">{{ t('app.security.events.refresh') }}</el-button>
+      </template>
+    </PageHeader>
 
     <!-- 自动封禁状态卡：状态/口径/窗口/阈值/时长/今日封禁/名单数；
          配置入口=点击卡片主体（2026-10-14 裁定：废除「配置」按钮），按钮区仅留
          启用/禁用 toggle（直接切换业务开关并联动调度；「立即执行」废除——任务只能
          由「启用后按配置调度执行」） -->
-    <el-card class="autoban-card" v-loading="autobanStatusLoading">
+    <el-card class="ds-card autoban-card" v-loading="autobanStatusLoading">
       <div v-if="autobanStatusError" class="info-note-bar autoban-warn-bar">
         <span class="info-note-desc">{{ t('app.security.events.statusLoadFail') }}</span>
       </div>
@@ -35,9 +31,9 @@
             @click="openAutobanConfig"
             @keydown.enter.prevent="activateOnce($event, openAutobanConfig)"
             @keydown.space.prevent="activateOnce($event, openAutobanConfig)"
-          >
+>
             <div class="autoban-title">
-              <el-icon class="title-icon"><Lock /></el-icon>
+              <el-icon class="autoban-icon"><Lock /></el-icon>
               <span>{{ t('app.security.events.autobanTitle') }}</span>
               <el-tag :type="autobanStatusError ? 'info' : autobanStatus.enabled ? (autobanStatus.dry_run ? 'warning' : 'success') : 'info'" size="small" effect="plain">
                 {{ autobanStateLabel(autobanStatusError, autobanStatus.enabled, autobanStatus.dry_run) }}
@@ -139,7 +135,7 @@
            入口收敛，卡片不再内嵌表格）。 -->
     </el-card>
 
-    <el-card>
+    <el-card class="ds-card">
       <div v-if="ingestionWarning" class="info-note-bar autoban-warn-bar">
         <span class="info-note-desc">{{ ingestionWarning }}</span>
       </div>
@@ -188,7 +184,7 @@
           :placeholder="t('app.security.events.triggeredPlaceholder')"
           style="width: 170px"
           popper-class="triggered-filter-popper"
-        >
+>
           <template #header>
             <el-checkbox
               :model-value="triggeredCheckAll"
@@ -564,7 +560,7 @@
                         class="ctx-reveal-btn"
                         :title="ctxRevealed.has(row.name.toLowerCase()) ? t('app.security.events.ctxRevealHide') : t('app.security.events.ctxRevealShow')"
                         @click="toggleCtxReveal(row.name)"
-                      >
+>
                         <el-icon><Hide v-if="ctxRevealed.has(row.name.toLowerCase())" /><View v-else /></el-icon>
                       </el-button>
                     </div>
@@ -627,6 +623,7 @@ import { formatDate } from '@/utils/date'
 import { eventActionFull, eventActionShort, eventActionTone } from '@/utils/eventAction'
 import { ingestionWarningMessage, type IngestionHealth } from '@/utils/ingestionHealth'
 import type { APIResponse } from '@/types'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const { t } = useI18n()
 
@@ -1475,7 +1472,7 @@ const refreshPage = (): void => {
 .autoban-main.is-disabled:hover { background: transparent; }
 .autoban-main:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
 .autoban-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #111827; flex-shrink: 0; }
-.autoban-title .title-icon { font-size: 16px; color: #3b82f6; }
+.autoban-title .autoban-icon { font-size: 16px; color: var(--primary); }
 .autoban-stats { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; font-size: 12px; color: var(--text-secondary, #6b7280); }
 .autoban-stat b { color: #111827; font-weight: 600; margin-left: 2px; }
 .autoban-danger { color: #f56c6c !important; }

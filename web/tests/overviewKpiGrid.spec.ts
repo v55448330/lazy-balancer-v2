@@ -37,12 +37,12 @@ test('三 KPI 等分栅格：拦截/检测/正常请求 同构三列，挑战移
 test('每列同构：标签 / 今日主数值 / 昨日对比 / 协议拆分 / 通过率', () => {
   const page = code('src/views/security/SecurityOverview.vue')
   const [blocked, detected, normal] = guardCols()
-  const card = section(page, '<el-card shadow="always" class="overview-card status-strip-card">', '<div class="status-strip">')
-  assert.match(card, /<template #header>/, '状态条卡必须有卡头（与其他卡片一致）')
-  assert.match(card, /class="title-icon"><Stopwatch \/><\/el-icon>/, '卡头图标 Stopwatch')
-  // 卡头（与其他卡片同构）：card-title + 语义图标 + 「防护运行状态」。
+  // 卡头统一 SectionCard（DESIGN_SPEC §27 / DS-C-1）：title/图标走 prop 与 #icon 插槽
+  const card = section(page, '<SectionCard class="overview-card status-strip-card"', '<div class="status-strip">')
+  assert.match(card, /<template #icon><el-icon><Stopwatch \/><\/el-icon><\/template>/, '卡头图标 Stopwatch（SectionCard #icon 插槽）')
+  // 卡头（与其他卡片同构）：SectionCard title prop + 语义图标 + 「防护运行状态」。
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
-  assert.match(card, /<span>\{\{ t\('app\.security\.overview\.status\.cardTitle'\) \}\}<\/span>/, '卡头标题「防护运行状态」')
+  assert.match(card, /:title="t\('app\.security\.overview\.status\.cardTitle'\)"/, '卡头标题「防护运行状态」')
   assert.ok(code('src/locales/zh/security.ts').includes('防护运行状态'), '卡头标题原文必须在 zh 母本词条中')
   // 列 1 拦截：红主题 + 今日合计 + 昨日门 + 双胶囊拆分（HTTP=合计−TCP）
   assert.match(blocked, /class="strip-label">\s*\{\{ t\('app\.security\.overview\.status\.blocked'\) \}\}/, '标签无色点（用户裁定撤回），13px/600')
@@ -163,7 +163,9 @@ test('Overview 接口零消费字段退役：active_policies/raw_coverage_from/b
 
 test('同行等高：趋势与攻击类型分布拉伸同高，「按阶段展示」不撑高卡头', () => {
   const page = code('src/views/security/SecurityOverview.vue')
-  assert.match(page, /<el-row :gutter="20" class="mb-5 charts-row">/, '图表行挂 charts-row 类')
+  // 页面纵向节奏由 .page gap 提供（DS-P-4）：行间距不再由 mb-5 工具类叠加
+  assert.match(page, /<el-row :gutter="20" class="charts-row">/, '图表行挂 charts-row 类')
+  assert.doesNotMatch(page, /\bmb-5\b/, 'mb-5 已废止（间距归 .page gap）')
   assert.equal(cssDeclarations(page, '.charts-row .el-card').get('height'), '100%', '同行两卡必须 height:100% 拉伸等高')
   // checkbox 脱离内联样式，高度钉到卡头标题行（行内紧凑，不撑高卡头）。
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)

@@ -27,7 +27,7 @@ test('Dashboard 规则卡：刷新失败且有缓存时明示陈旧，首轮失�
   // i18n 后双钉:调用点钉键,zh 母本钉文案原文(任一漂移必红)
   assert.match(page, /<el-tag v-if="rulesUnavailable && rules\.length > 0"[^>]*>\{\{ t\('common\.app\.dashboard\.rulesStaleTag'\) \}\}<\/el-tag>/)
   assert.ok(zhLexicon.includes('规则列表刷新失败：展示上次结果'), '陈旧徽标文案必须在 zh 母本词条中')
-  const card = section(page, 'class="rules-card"', '</el-card>')
+  const card = section(page, 'class="rules-card"', '</SectionCard>')
   const badgeAt = card.indexOf("t('common.app.dashboard.rulesStaleTag')")
   const tableAt = card.indexOf('<el-table')
   assert.ok(badgeAt > 0, '缺陈旧徽标')

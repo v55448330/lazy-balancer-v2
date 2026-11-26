@@ -1,27 +1,16 @@
 <template>
   <div class="page">
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><Notebook /></el-icon>
-          {{ t('common.app.views.secRules.page.title') }}
-        </h2>
-        <p class="page-desc">{{ t('common.app.views.secRules.page.desc') }}</p>
-      </div>
-    </div>
+    <PageHeader :title="t('common.app.views.secRules.page.title')" :desc="t('common.app.views.secRules.page.desc')">
+      <template #icon><el-icon><Notebook /></el-icon></template>
+    </PageHeader>
 
-    <el-card class="crs-card mb-5">
-      <template #header>
-        <div class="crs-header">
-          <div class="crs-header-title">
-            <span style="font-weight: 500;">{{ t('common.app.views.secRules.lib.cardTitle') }}</span>
-          </div>
-          <!-- 库健康标签组（2026-09-24 用户裁定）：逐库彩色标签（正常=success/
-               异常=danger），缺库时追加红色警示后缀；替换原统计文本摘要 -->
-          <div class="lib-summary lib-summary-tags">
-            <el-tag v-for="t in libHealthTags" :key="t.label" :type="t.type" size="small" effect="light" disable-transitions class="lib-health-tag">{{ t.label }}</el-tag>
-            <span v-if="libSummaryWarn" class="lib-summary-warn-text">{{ t('common.app.views.secRules.lib.allPausedWarn') }}</span>
-          </div>
+    <SectionCard class="crs-card" :title="t('common.app.views.secRules.lib.cardTitle')">
+      <template #actions>
+        <!-- 库健康标签组（2026-09-24 用户裁定）：逐库彩色标签（正常=success/
+             异常=danger），缺库时追加红色警示后缀；替换原统计文本摘要 -->
+        <div class="lib-summary lib-summary-tags">
+          <el-tag v-for="t in libHealthTags" :key="t.label" :type="t.type" size="small" effect="light" disable-transitions class="lib-health-tag">{{ t.label }}</el-tag>
+          <span v-if="libSummaryWarn" class="lib-summary-warn-text">{{ t('common.app.views.secRules.lib.allPausedWarn') }}</span>
         </div>
       </template>
       <el-table :data="libRows" size="small" class="lib-table">
@@ -68,14 +57,16 @@
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.common.actions')" width="170" align="center">
           <template #default="{ row }">
+              <div class="row-actions">
             <el-button size="small" link type="primary" :data-lib-key="row.key" @click="openLibDialog(row as LibRow)">{{ t('common.app.views.secRules.lib.updateDetail') }}</el-button>
-          </template>
+              </div>
+            </template>
         </el-table-column>
       </el-table>
       <div v-if="isSlaveNode" style="margin-top: var(--form-note-gap);">
         <el-tag type="info" size="small" effect="plain">{{ t('common.app.views.secRules.lib.followSlave') }}</el-tag>
       </div>
-    </el-card>
+    </SectionCard>
 
     <el-alert v-if="rulesLoadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
       <template #title>
@@ -86,7 +77,7 @@
       </template>
     </el-alert>
 
-    <el-card>
+    <el-card class="ds-card">
       <el-tabs v-model="activeTab">
         <el-tab-pane :label="t('common.app.views.secRules.rulesTab.tabCrs')" name="rules">
           <div class="table-toolbar">
@@ -105,7 +96,7 @@
               <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
             </el-table-column>
             <el-table-column label="" width="80" align="center">
-              <template #default><el-button link type="primary" size="small">{{ t('common.app.views.secRules.common.view') }}</el-button></template>
+              <template #default><div class="row-actions"><el-button link type="primary" size="small">{{ t('common.app.views.secRules.common.view') }}</el-button></div></template>
             </el-table-column>
           </el-table>
           <div class="rules-pagination">
@@ -186,9 +177,11 @@
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
               <template #default="{ row }">
+                <div class="row-actions">
                 <el-button size="small" link type="primary" @click="openRuleDialog(row as CustomRule)">{{ isReadOnly ? t('common.app.views.secRules.common.view') : t('common.app.views.secRules.common.edit') }}</el-button>
                 <el-button size="small" link type="danger" :disabled="isReadOnly" @click="deleteCustomRule(row as CustomRule)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
-            </template>
+                </div>
+              </template>
             </el-table-column>
           </el-table>
           <div class="rules-pagination">
@@ -254,8 +247,10 @@
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
               <template #default="{ row }">
+                <div class="row-actions">
                 <el-button size="small" link type="primary" @click="openIpListDialog(row as IPListRow)">{{ isReadOnly || (row.system && !row.preset_autoban) ? t('common.app.views.secRules.common.view') : t('common.app.views.secRules.common.edit') }}</el-button>
                 <el-button v-if="!row.system" size="small" link type="danger" :disabled="isReadOnly" @click="deleteIpList(row as IPListRow)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
+                </div>
               </template>
             </el-table-column>
           </el-table>
@@ -832,6 +827,8 @@ import { useClampedPagination } from '@/composables/useClampedPagination'
 import { useLibUpdateDialog } from '@/composables/useLibUpdateDialog'
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
 import type { APIResponse, UserListItem } from '@/types'
+import PageHeader from '@/components/common/PageHeader.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 
 const { t } = useI18n()
 // —— 威胁情报库（v2.3.x 第二张规则来源卡）——
@@ -2241,8 +2238,6 @@ onUnmounted(() => {
    （.rule-cond-cell/.cond-chip-list/.cond-chip 与其他表格全局规则同源），
    本页不再保留本地覆盖。 */
 
-.crs-card :deep(.el-card__header) .crs-header { display: flex; justify-content: space-between; align-items: center; width: 100%; }
-.crs-card :deep(.el-card__header) .crs-header-title { display: flex; align-items: center; gap: 12px; }
 .rule-condition-row {
   display: flex; gap: 10px; margin-bottom: 10px; align-items: flex-start; flex-wrap: wrap;
   padding: 12px; background: #f9fafb; border: 1px solid #e5e7eb;

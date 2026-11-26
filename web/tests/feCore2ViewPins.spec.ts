@@ -51,7 +51,8 @@ test('24h 失败 KPI 不再挂只读锁图标', () => {
   assert.doesNotMatch(card, /Lock/, '只读语义由操作列禁用与错误横幅承载，不在单个 KPI 上暗示数据受限')
   assert.doesNotMatch(page, /tm-kpi-lock/, '配套样式属死样式')
   // Lock 仍被证书队列横幅与详情图标消费——不得连带删除 import
-  assert.match(page, /<el-icon class="title-icon"><Lock \/><\/el-icon>/)
+  // （横幅标题图标随 .title-icon 废止改名：局部类名 .tm-cq-banner-title 下直接 el-icon）
+  assert.match(page, /<div class="tm-cq-banner-title"><el-icon><Lock \/><\/el-icon>/)
   assert.match(page, /category === '证书' \? Lock/)
 })
 

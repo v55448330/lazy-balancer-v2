@@ -200,7 +200,7 @@ test('总览卡：四统计卡一行 + 单黄条 + IP 建议表 + 累犯下钻�
   // 建议区自适应剩余宽度：标题 ellipsis+tooltip，无水平滚动
   assert.match(page, /\.autoban-suggestions-title \{[^}]*text-overflow: ellipsis/, '建议标题必须 ellipsis 不换行')
   assert.match(page, /\.autoban-suggestions \{[^}]*min-width: 0/, '建议区必须可收缩（不撑破卡体）')
-  const card = section(page, 'class="mb-5 autoban-card"', '</el-card>')
+  const card = section(page, 'class="autoban-card"', '</SectionCard>')
   assert.match(card, /:ip="row\.ip"/, '建议行 IP 处置直接消费 IP（单通道无复合身份）')
   // NAT 形态退役：徽标/会话分列/身份拆解/执法层/配置按钮不得残留
   for (const gone of ['natActiveBadge', 'session_bans', 'autobanIdentityIp', 'autobanEnforcementLayer', 'autobanChannelSplit', 'goToAutobanConfig', 'autoban-stat-split']) {

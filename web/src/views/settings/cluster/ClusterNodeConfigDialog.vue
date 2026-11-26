@@ -9,7 +9,7 @@
     @update:model-value="handleVisibilityChange"
     @opened="focusInput"
     @closed="resetForm"
-  >
+>
     <template #header>
       <DialogHeader :icon="Setting" :title="t('common.app.views.cluster.nodeConfigTitle')" :subtitle="t('common.app.views.cluster.nodeConfigSubtitle')" />
     </template>
@@ -35,7 +35,7 @@
             class="site-location-select"
             :disabled="saving"
             @change="applySiteLocation"
-          >
+>
             <el-option-group :label="t('common.app.views.cluster.groupChinaProvinces')">
               <el-option v-for="item in CHINA_SITE_CHOICES" :key="item.key" :label="siteChoiceLabel(item)" :value="item.key" />
             </el-option-group>

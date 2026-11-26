@@ -1,29 +1,211 @@
 /* Global Styles - Refined Design System */
 
+/* ===== 设计令牌（单源，DESIGN_SPEC §27 / 方案 .omp/local/design-system-v1.md §2）=====
+ * 本块是**唯一**的令牌声明处：组件不得再声明 :root 变量、不得自造 --local-* 色。
+ * 值改动只改这里，两侧消费方（CSS 与图表 JS）由 tests/dsTokens.spec.ts 机械对表：
+ *   · src/designTokens.ts 与本文件同名令牌必须逐值相等（缺失/多余/值不同均红）；
+ *   · --el-color-<semantic>-light-N / -dark-2 由 EP 公式重算后与文件值比对
+ *     （mix(#fff, base, N×10%) / mix(#000, base, 20%)，四舍五入半上）。
+ * 取色口径（2026-11-26 项目所有者拍定）：语义色用现有品牌色体系
+ * （#3b82f6/#10b981/#f59e0b/#ef4444/#8b5cf6），Element Plus 向品牌色对齐；
+ * 卡片边框定案 --border = #ebeef5（不改观感，DESIGN_SPEC §2 原值）。
+ */
 :root {
-  /* Primary Colors - Clean Blue Theme */
+  /* ds-tokens:begin —— 颜色/面/线令牌区：由 tests/dsTokens.spec.ts 与
+   * src/designTokens.ts 逐键对表（两处键集必须完全相同，缺失/多余/值不同均红）。 */
+  /* ── 品牌 / 语义（唯一调色板） ───────────────────────────────── */
   --primary: #3b82f6;
-
-  /* Semantic Colors */
+  --success: #10b981;
+  --warning: #f59e0b;
   --danger: #ef4444;
+  --info: #6b7280;      /* 中性信息（原 EP info #909399 并入次要灰） */
+  --accent: #8b5cf6;    /* 仅图表序列 / 分布图标；不作按钮、状态、告警色 */
 
-  /* Text Colors */
-  --text-primary: #111827;
-  --text-regular: #374151;
-  --text-secondary: #6b7280;
-  --text-muted: #9ca3af;
-  /* ClusterSettings 服务控制弹框以 var(--text-tertiary) 消费（同文件
-     相邻行以 #909399 为回退）——补进变量集，避免声明无效回落继承色。 */
-  --text-tertiary: #909399;
-  
-  /* Border Colors */
-  --border: #e5e7eb;
-  --border-light: #d1d5db;
-  --border-lighter: #f3f4f6;
-  
-  /* Background Colors */
+  /* 语义浅底：图标块、标签底、提示条底 */
+  --primary-bg: #eff6ff;
+  --success-bg: #ecfdf5;
+  --warning-bg: #fff7ed;
+  --danger-bg: #fef2f2;
+  --info-bg: #f3f4f6;
+  --accent-bg: #f5f3ff;
+
+  /* ── 文字（4 阶） ────────────────────────────────────────────── */
+  --text-primary: #111827;   /* 标题、关键数值 */
+  --text-regular: #374151;   /* 正文、表格单元格、表单值 */
+  --text-secondary: #6b7280; /* 说明、副标题、表头文字 */
+  --text-muted: #9ca3af;     /* 行内说明、占位、时间戳 */
+
+  /* ── 面（surface） ──────────────────────────────────────────── */
   --bg-primary: #ffffff;
-  --bg-secondary: #f9fafb;
+  --bg-secondary: #f9fafb;   /* 页面画布 */
+  --surface-card: #ffffff;
+  --surface-head: #f9fafb;   /* 卡头 / 表头 / 统计块底 */
+  --surface-note: #f8fafc;   /* info-note-bar / dialog-panel */
+  --surface-stripe: #fafafa; /* 斑马行 */
+  --surface-hover: #f3f4f6;  /* 行 hover / hover 底 */
+
+  /* ── 线 ─────────────────────────────────────────────────────── */
+  --border: #ebeef5;         /* 默认 1px 线：卡片 / 表格 / 输入 / 分隔（不改观感） */
+  --border-strong: #d1d5db;  /* hover / 聚焦 / 强分隔 */
+  --border-subtle: #f3f4f6;  /* 卡头底线 / 极浅分隔 */
+  /* ds-tokens:end */
+
+  /* ── 废弃变量别名（保引用不炸；B4 颜色批迁移消费方后删除）─────────
+   * 语义已修正为新名：--border-light 比 --border 深 → --border-strong；
+   * --border-lighter 更浅 → --border-subtle；--text-tertiary 并入 --text-muted。
+   * 守卫只允许本处出现这三个名字的**别名声明**（值必须是 var(...)）。 */
+  --text-tertiary: var(--text-muted);
+  --border-light: var(--border-strong);
+  --border-lighter: var(--border-subtle);
+
+  /* ── 字号（9 档；不在集合里禁止使用） ───────────────────────── */
+  --fs-micro: 10px;    /* 徽标/角标（仅登记选择器） */
+  --fs-caption: 11px;  /* 图例、密集辅助行、按键提示 */
+  --fs-note: 12px;     /* 说明文字、次级信息 */
+  --fs-body: 13px;     /* 表格、表单、密集正文（面板默认） */
+  --fs-base: 14px;     /* body 基线、卡头标题 */
+  --fs-heading: 16px;  /* 弹框标题、段落标题 */
+  --fs-page: 18px;     /* 页头标题 */
+  --fs-stat: 20px;     /* 统计数值 */
+  --fs-display: 24px;  /* 空态/单页大数字 */
+
+  /* ── 行高（4 档） ───────────────────────────────────────────── */
+  --lh-tight: 1.25;   /* 表单标签、单行标题 */
+  --lh-snug: 1.35;    /* 卡头/分区标题/行内说明 */
+  --lh-base: 1.5;     /* 正文 */
+  --lh-relaxed: 1.6;  /* 长说明块 */
+
+  /* ── 间距（4 基准 + 半步；0/1px/auto/100% 另允许） ────────────── */
+  --sp-2: 2px;
+  --sp-4: 4px;
+  --sp-6: 6px;
+  --sp-8: 8px;
+  --sp-12: 12px;
+  --sp-16: 16px;
+  --sp-20: 20px;
+  --sp-24: 24px;
+  --sp-32: 32px;
+  --page-gap: 20px;   /* 页头→首区块、区块之间（dominant 现状 20） */
+
+  /* ── 圆角（全站直角；非零档位仅以下语义） ───────────────────── */
+  --radius-none: 0;
+  --radius-pie: 4px;      /* 饼图扇区 */
+  --radius-chip: 10px;    /* 通道类型图标 */
+  --radius-round: 50%;    /* 圆点、头像、加载圈、开关旋钮 */
+
+  /* ── 阴影（3 档；组件禁自写） ───────────────────────────────── */
+  --shadow-card: 0 0 12px rgb(0 0 0 / 12%);
+  --shadow-popover: 0 12px 32px rgb(15 23 42 / 12%), 0 2px 8px rgb(15 23 42 / 6%);
+  --shadow-dialog: 0 18px 50px rgb(15 23 42 / 14%), 0 3px 12px rgb(15 23 42 / 6%);
+
+  /* ── 层级（2000+ 归 Element Plus 动态分配，应用禁止手写） ─────── */
+  --z-content: 1;
+  --z-sticky: 10;
+  --z-sidebar-backdrop: 1900;
+  --z-sidebar-panel: 1901;
+
+  /* ── 骨架尺寸 ───────────────────────────────────────────────── */
+  --page-max: 1500px;
+  --control-h: 28px;
+  --btn-h: 32px;
+  --btn-h-sm: 24px;
+  --card-pad: 20px;
+  --card-head-pad-y: 16px;
+
+  /* ── Element Plus 映射（EP 向品牌色对齐；light-N/dark-2 由公式生成，
+   *    守卫 tests/dsTokens.spec.ts 重算比对，禁止手改单值） ────────── */
+  --el-color-primary: var(--primary);
+  --el-color-primary-light-3: #76a8f9;
+  --el-color-primary-light-5: #9dc1fb;
+  --el-color-primary-light-7: #c4dafc;
+  --el-color-primary-light-8: #d8e6fd;
+  --el-color-primary-light-9: #ebf3fe;
+  --el-color-primary-dark-2: #2f68c5;
+
+  --el-color-success: var(--success);
+  --el-color-success-light-3: #58cea7;
+  --el-color-success-light-5: #88dcc0;
+  --el-color-success-light-7: #b7ead9;
+  --el-color-success-light-8: #cff1e6;
+  --el-color-success-light-9: #e7f8f2;
+  --el-color-success-dark-2: #0d9467;
+
+  --el-color-warning: var(--warning);
+  --el-color-warning-light-3: #f8bb54;
+  --el-color-warning-light-5: #facf85;
+  --el-color-warning-light-7: #fce2b6;
+  --el-color-warning-light-8: #fdecce;
+  --el-color-warning-light-9: #fef5e7;
+  --el-color-warning-dark-2: #c47e09;
+
+  --el-color-danger: var(--danger);
+  --el-color-danger-light-3: #f47c7c;
+  --el-color-danger-light-5: #f7a2a2;
+  --el-color-danger-light-7: #fac7c7;
+  --el-color-danger-light-8: #fcdada;
+  --el-color-danger-light-9: #fdecec;
+  --el-color-danger-dark-2: #bf3636;
+  --el-color-error: var(--danger);
+  --el-color-error-light-9: #fdecec;
+
+  --el-color-info: var(--info);
+  --el-color-info-light-3: #979ca6;
+  --el-color-info-light-5: #b5b9c0;
+  --el-color-info-light-7: #d3d5d9;
+  --el-color-info-light-8: #e1e3e6;
+  --el-color-info-light-9: #f0f1f2;
+  --el-color-info-dark-2: #565b66;
+
+  /* 文字/线/面：EP 默认 #303133/#606266/#909399、#dcdfe6/#e4e7ed/#ebeef5 全部并入单源 */
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-regular);
+  --el-text-color-secondary: var(--text-secondary);
+  --el-text-color-placeholder: var(--text-muted);
+  --el-text-color-disabled: var(--text-muted);
+
+  --el-border-color: var(--border);
+  --el-border-color-light: var(--border);
+  --el-border-color-lighter: var(--border-subtle);
+  --el-border-color-extra-light: var(--bg-secondary);
+  --el-card-border-color: var(--border);
+
+  --el-bg-color: var(--bg-primary);
+  --el-fill-color-light: var(--surface-hover);
+  --el-fill-color-lighter: var(--surface-stripe);
+  --el-fill-color-blank: var(--surface-card);
+
+  --el-box-shadow: var(--shadow-popover);
+  --el-box-shadow-light: var(--shadow-card);
+  --el-box-shadow-lighter: var(--shadow-card);
+
+/* 弹框与表单节奏令牌（DESIGN_SPEC §26-14，2026-11-26；62 处弹框消费）：
+ * 语义别名，值集中在 --sp-* 集合内（唯一例外 --form-row-gap-narrow: 10px 只在 <560 生效）。
+ * 语义：三段式留白 20/24/16 · 字段行距 12 · 分区间距 24 · 标签宽 112|144 ·
+ * 控件宽 短 160 / 中 320 / 长满宽 · 说明块上下 8。 */
+  --dlg-inset: 24px;             /* 标题 / 正文 / 页脚左右留白 */
+  --dlg-title-pad-y: 20px;       /* 标题区上下留白 */
+  --dlg-gap: 16px;               /* 标题→正文、正文→页脚 */
+  --dlg-body-pad-bottom: 8px;    /* 正文底部留白（+ 页脚上 8 = 正文→页脚 16） */
+  --dlg-footer-pad-y: 16px;      /* 页脚下留白 */
+  --dlg-btn-gap: 12px;           /* 页脚按钮间距 */
+  --form-row-gap: 12px;          /* 同分区字段行距 */
+  --form-row-gap-narrow: 10px;   /* 窄屏行距 */
+  --form-section-gap: 24px;      /* 分区间距 */
+  --form-section-title-gap: 20px;/* 分区标题上间距 */
+  --form-note-gap: 8px;          /* 说明块上下、行内说明左间距、说明块内行距 */
+  --form-label-pad: 12px;        /* 标签右内边距 */
+  --form-label-w-1: 112px;       /* 标签宽档一 */
+  --form-label-w-2: 144px;       /* 标签宽档二（长文案；不许第三档） */
+  --form-control-w-short: 160px; /* 数字 / 短输入 */
+  --form-control-w-mid: 320px;   /* 选择 / 普通输入 */
+
+  /* ── EP 形状映射（全站直角；圆角语义图形不走这里） ───────────────── */
+  --el-dialog-border-radius: 0;
+  --el-popover-border-radius: 0;
+  --el-messagebox-border-radius: 0;
+  --el-border-radius-base: 0;
+  --el-border-radius-small: 0;
+  --el-border-radius-round: 0;
 
   /* 圆角尺度变量已删除：全站直角（DESIGN_SPEC §1/§26-10），白名单外的圆角
      一律写 0，不再提供「小/中圆角」这类可取用的非零档位。 */
@@ -66,46 +248,44 @@ body {
   background: var(--text-muted);
 }
 
-/* Utility Classes */
-.mb-5 { margin-bottom: 20px; }
-
-/* Common Page Styles - Extracted to avoid duplication */
+/* Common Page Styles（DESIGN_SPEC §27 / DS-P-1~4：根容器唯一） */
+/* 页面根容器：唯一形态。纵向节奏只由 gap 提供——页面内区块禁止再写纵向 margin
+ * （写 = 双倍间距，守卫 tests/dsPageSkeleton.spec.ts 拦）。 */
 .page {
-  max-width: 1500px;
+  max-width: var(--page-max);
   margin: 0 auto;
-}
-
-.page-header {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
+  flex-direction: column;
+  gap: var(--page-gap);
 }
 
-.header-left {
-  flex: 1;
-}
-
-.page-title {
+/* 页签内多区块的纵向节奏（与 .page 同值，DS-P-7）。 */
+.page-stack {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin: 0;
+  flex-direction: column;
+  gap: var(--page-gap);
 }
 
-.title-icon {
-  color: var(--primary);
-  font-size: 20px;
+/* 卡片基线（DESIGN_SPEC §27 / DS-C-2、C-3）：直角 + 1px --border + always 阴影 +
+ * 20px 正文留白。无卡头的 <el-card class="ds-card"> 与 SectionCard 共用这一段；
+ * 卡头/标题/图标/操作区的内部形态只在 components/common/SectionCard.vue（单源）。 */
+.ds-card {
+  border-radius: 0;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
 }
 
-.page-desc {
-  font-size: 13px;
-  color: var(--text-secondary);
-  margin: 4px 0 0 28px;
+.ds-card > .el-card__body {
+  padding: var(--card-pad);
 }
+
+.ds-card--flush > .el-card__body {
+  padding: 0;
+}
+
+/* 旧页面骨架类（.page-header/.header-left/.page-title/.page-desc/.title-icon 全局版、
+ * .mb-5 工具类）已废止：页头唯一形态是 components/common/PageHeader.vue，纵向节奏
+ * 由 .page gap 提供。定义保留在本注释的清单里，便于 grep 溯源，不得再声明。 */
 
 .text-secondary {
   color: var(--text-secondary);
@@ -153,24 +333,6 @@ body {
  *         全文仍在 title）；只有多句 / 含枚举 / 需列表的长说明才降级为分区级全宽
  *         虚线块（12px / 1.55、上下 8），置于分区标题下，每分区最多一条。
  *   窄屏 <560：标签上置、控件满宽、行距 10。 */
-:root {
-  --dlg-inset: 24px;             /* 标题 / 正文 / 页脚左右留白 */
-  --dlg-title-pad-y: 20px;       /* 标题区上下留白 */
-  --dlg-gap: 16px;               /* 标题→正文、正文→页脚 */
-  --dlg-body-pad-bottom: 8px;    /* 正文底部留白（+ 页脚上 8 = 正文→页脚 16） */
-  --dlg-footer-pad-y: 16px;      /* 页脚下留白 */
-  --dlg-btn-gap: 12px;           /* 页脚按钮间距 */
-  --form-row-gap: 12px;          /* 同分区字段行距 */
-  --form-row-gap-narrow: 10px;   /* 窄屏行距 */
-  --form-section-gap: 24px;      /* 分区间距 */
-  --form-section-title-gap: 20px;/* 分区标题上间距 */
-  --form-note-gap: 8px;          /* 说明块上下、行内说明左间距、说明块内行距 */
-  --form-label-pad: 12px;        /* 标签右内边距 */
-  --form-label-w-1: 112px;       /* 标签宽档一 */
-  --form-label-w-2: 144px;       /* 标签宽档二（长文案；不许第三档） */
-  --form-control-w-short: 160px; /* 数字 / 短输入 */
-  --form-control-w-mid: 320px;   /* 选择 / 普通输入 */
-}
 
 /* 弹框三段式：钉在 Element 部件上（不带 .dlg-form 前缀）——未挂类的自定义布局弹框
  * （自带 tabs / 编辑器 / 预览）同样拿到同一套留白，不可能漏。组件内禁止再覆写这三段
@@ -389,14 +551,6 @@ body {
 
 /* ===== 弹框基础视觉（全系统单源） =====
  * 头部/正文/脚部三段式：三段留白定义见上方「弹框三段式」，这里只放视觉常量。 */
-:root {
-  --el-dialog-border-radius: 0;
-  --el-popover-border-radius: 0;
-  --el-messagebox-border-radius: 0;
-  --el-border-radius-base: 0;
-  --el-border-radius-small: 0;
-  --el-border-radius-round: 0;
-}
 
 .el-dialog,
 .el-popover.el-popper,
@@ -567,6 +721,46 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
    正文自身限高 + overflow:hidden，内容滚动由内部表单区（.block-page-form--scroll）
    承担，弹框整体不超出视口。 */
 .block-page-dialog .el-dialog__body { max-height: calc(96vh - 120px); overflow: hidden; }
+
+/* ===== 表格操作列标准（DESIGN_SPEC §26-16，2026-11-26 用户实测「日志」上偏 1-2px） =====
+ * 行内所有可交互元素只在一条中线上：行高由单元格决定，元素不参与 baseline 计算。
+ * 组件侧只写 class="row-actions"，间距/高度/对齐全在此处（守卫
+ * tests/tableRowActions.spec.ts + scripts/check-table-row-align.mjs）。
+ * 事故成因：同一列里「有 tooltip 包裹层」的按钮被包在 div 里（高 23），「无包裹层」
+ * 的按钮是裸 flex 子项（被 stretch 到 23、文字基线另算）——两者视觉差 1-2px。 */
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 28px;
+}
+/* 包裹层（el-tooltip 的 trigger div 等）也必须是 flex 容器：否则按钮在 div 内按
+   baseline 落位，再叠加 div 的中线 → 1-2px 漂移。 */
+.row-actions > * {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  vertical-align: middle;
+}
+.row-actions .el-button {
+  height: 28px;
+  margin: 0;
+  padding: 0 2px;
+  min-width: auto;
+  vertical-align: middle;
+}
+.row-actions .el-button.is-link {
+  padding: 0 2px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+}
+/* 行内标签/开关不改变行高：tag 22、switch 20，纵向居中。 */
+.row-actions .el-tag { height: 22px; line-height: 20px; }
+.row-actions .el-switch { height: 20px; }
+/* 深一层包裹（tooltip 包裹的按钮）同样 28：确保按钮自身盒高不随外层拉伸变化。 */
+.row-actions > * > .el-button { height: 28px; }
 
 /* 正文容器直角白名单：只覆盖面板/卡片/代码框，保留 switch/tag/chip 等控件形状。 */
 .el-dialog .el-dialog__body :is(

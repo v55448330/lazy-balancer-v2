@@ -359,6 +359,7 @@ export default {
       "setupStatusUnknown": "无法确认初始化状态，请稍后刷新"
     },
     "dashboard": {
+      "pageDesc": "整体运行状态：节点模式、Caddy 服务、系统资源、流量与规则概况",
 
       "connTitle": "连接监控",
       "connSubtitle": "Caddy 反代连接与请求实时详情（请求窗口：最近 1 小时）",

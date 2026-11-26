@@ -36,7 +36,7 @@
     v-loading="loading"
     class="cert-jobs-table"
     :fit="true"
-  >
+>
     <el-table-column v-if="visibleColumns.has('rule_id')" prop="rule_id" :label="t('app.settings.certJobs.colRuleId')" min-width="116" show-overflow-tooltip />
     <el-table-column prop="domain" :label="t('app.settings.certJobs.colDomain')" min-width="210">
       <template #default="{ row }">
@@ -145,7 +145,7 @@
     destroy-on-close
     @opened="onLogDialogOpened"
     @closed="onLogDialogClosed"
-  >
+>
     <template #header>
       <DialogHeader :icon="Timer" :title="t('app.settings.certJobs.logDialogTitle', { domain: currentJob?.domain || '' })" :subtitle="t('app.settings.certJobs.logDialogSubtitle')" />
     </template>

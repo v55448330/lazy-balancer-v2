@@ -3,29 +3,30 @@
 // 经此构建，禁止再手搓 div bar 或各持一套轴色值。
 // 既有三页的 option 为历史形态（零视觉变更原则不动）；本模块是新增消费面的规范入口。
 import type { EChartsOption, LineSeriesOption, BarSeriesOption, PieSeriesOption } from 'echarts'
+import { chart as chartSeriesColors, tokens } from '../designTokens'
 
 /** Dashboard 流量图同款 tooltip（白底/灰边/12px 深灰字）。 */
 const chartTooltip = {
   trigger: 'axis' as const,
   backgroundColor: 'rgba(255,255,255,0.95)',
-  borderColor: '#e5e7eb',
-  textStyle: { color: '#374151', fontSize: 12 },
+  borderColor: tokens.border,
+  textStyle: { color: tokens.textRegular, fontSize: 12 },
 }
 
 /** Dashboard 同款类目轴（灰轴线/10px 浅灰标签）。 */
 const categoryAxis = (data: string[]): EChartsOption['xAxis'] => ({
   type: 'category',
   data,
-  axisLine: { lineStyle: { color: '#e5e7eb' } },
-  axisLabel: { fontSize: 10, color: '#9ca3af' },
+  axisLine: { lineStyle: { color: tokens.border } },
+  axisLabel: { fontSize: 10, color: tokens.textMuted },
 })
 
 /** Dashboard 同款数值轴（无轴线/浅灰分隔线/10px 标签）。 */
 const valueAxis = (extra?: Record<string, unknown>): EChartsOption['yAxis'] => ({
   type: 'value',
   axisLine: { show: false },
-  axisLabel: { fontSize: 10, color: '#9ca3af' },
-  splitLine: { lineStyle: { color: '#f3f4f6' } },
+  axisLabel: { fontSize: 10, color: tokens.textMuted },
+  splitLine: { lineStyle: { color: tokens.borderSubtle } },
   ...extra,
 })
 
@@ -66,8 +67,8 @@ const donutSeries = (data: { name: string; value: number; itemStyle?: { color: s
 export const axisChartBase = (legend: string[], xData: string[], series: EChartsOption['series'], opts?: { yExtra?: Record<string, unknown>; legendTop?: boolean }): EChartsOption => ({
   tooltip: chartTooltip,
   legend: opts?.legendTop
-    ? { data: legend, top: 0, itemGap: 24, textStyle: { fontSize: 11, color: '#6b7280' } }
-    : { data: legend, bottom: 0, textStyle: { fontSize: 11, color: '#6b7280' } },
+    ? { data: legend, top: 0, itemGap: 24, textStyle: { fontSize: 11, color: tokens.textSecondary } }
+    : { data: legend, bottom: 0, textStyle: { fontSize: 11, color: tokens.textSecondary } },
   grid: opts?.legendTop
     ? { left: 8, right: 16, top: 36, bottom: 8, containLabel: true }
     : { left: 8, right: 16, top: 15, bottom: 32, containLabel: true },
@@ -79,16 +80,16 @@ export const axisChartBase = (legend: string[], xData: string[], series: ECharts
 /** 饼图基线（TaskMonitor 口径）：item tooltip + 底部滚动 legend。 */
 export const pieChartBase = (data: { name: string; value: number; itemStyle?: { color: string } }[]): EChartsOption => ({
   tooltip: { ...chartTooltip, trigger: 'item' as const },
-  legend: { bottom: 0, type: 'scroll', textStyle: { fontSize: 11, color: '#6b7280' } },
+  legend: { bottom: 0, type: 'scroll', textStyle: { fontSize: 11, color: tokens.textSecondary } },
   series: [donutSeries(data)],
 })
 
 /** 语义色（与 chartTheme/Dashboard stat 色族同源）。 */
 export const chartColors = {
-  blue: '#3b82f6',
-  green: '#10b981',
-  purple: '#8b5cf6',
-  orange: '#f59e0b',
-  red: '#ef4444',
-  cyan: '#06b6d4',
+  blue: tokens.primary,
+  green: tokens.success,
+  purple: tokens.accent,
+  orange: tokens.warning,
+  red: tokens.danger,
+  cyan: chartSeriesColors[5],
 } as const

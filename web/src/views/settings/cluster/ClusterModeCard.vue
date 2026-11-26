@@ -1,13 +1,6 @@
 <template>
-  <el-card class="settings-card">
-    <template #header>
-      <div class="card-header">
-        <div class="card-title">
-          <el-icon><Connection /></el-icon>
-          <span>{{ t('common.app.views.cluster.modeTitle') }}</span>
-        </div>
-      </div>
-    </template>
+  <SectionCard :title="t('common.app.views.cluster.modeTitle')">
+    <template #icon><el-icon><Connection /></el-icon></template>
 
     <el-form :model="form" :label-width="$flw('112px')" class="settings-form" :disabled="readOnly">
       <!-- 原生表单行（2026-10-11 用户裁定：对齐统一走 el-form-item，弃自管标签行；
@@ -75,7 +68,7 @@
         <el-button type="primary" :loading="loading" :disabled="readOnly" @click="submitRegistration">{{ t('common.app.views.cluster.registerAndSwitch') }}</el-button>
       </template>
     </el-dialog>
-  </el-card>
+  </SectionCard>
 </template>
 
 <script setup lang="ts">
@@ -85,6 +78,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { Connection } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import type { ClusterNodeMode, ClusterRegistrationInput, ClusterStatus } from '@/types'
 import { shouldCloseRegistrationDialog } from '@/utils/clusterRegistration'
 import { validateClusterUrl } from '@/utils/clusterUrl'
@@ -258,8 +252,6 @@ const submitRegistration = async (): Promise<void> => {
   gap: 10px;
 }
 
-.card-header { display: flex; align-items: center; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
 /* el-form-item 内的原生弹性行：输入框、单位与帮助图标水平对齐；
  * 标签宽度/对齐统一由 Element Plus 表单项负责。 */
 .interval-row { display: flex; align-items: center; gap: 8px; }

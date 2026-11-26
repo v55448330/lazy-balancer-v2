@@ -135,7 +135,7 @@
 
     <el-container class="main-container">
       <el-header class="layout-header">
-        <div class="header-left">
+        <div class="layout-header-left">
           <el-breadcrumb separator="/">
             <el-breadcrumb-item>{{ appName }}</el-breadcrumb-item>
             <el-breadcrumb-item>{{ hasOwn(pageTitle, currentPage) ? pageTitle[currentPage] : t('common.app.views.layout.navDashboard') }}</el-breadcrumb-item>
@@ -718,4 +718,7 @@ onUnmounted(() => {
 
 .user-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .user-source-tag { flex-shrink: 0; height: 18px; padding: 0 6px; font-size: 11px; line-height: 16px; }
+
+/* 布局顶栏左侧（面包屑）占满剩余宽：原全局 .header-left 已随页头类废止 */
+.layout-header-left { flex: 1; min-width: 0; }
 </style>

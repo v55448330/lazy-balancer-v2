@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="page-stack">
     <el-alert v-if="loadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
       <template #title>
         <div class="polling-error-title">
@@ -9,15 +9,8 @@
       </template>
     </el-alert>
 
-    <el-card class="settings-card">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon><Setting /></el-icon>
-            <span>{{ t('app.settings.freeCerts.acme.title') }}</span>
-          </div>
-        </div>
-      </template>
+    <SectionCard :title="t('app.settings.freeCerts.acme.title')">
+      <template #icon><el-icon><Setting /></el-icon></template>
       <!-- 英文标签最长 19 字符 → 144 档（§26-6） -->
       <el-form :model="global" :label-width="$flw('144px')" :disabled="isReadOnly || savingGlobal">
         <el-form-item :label="t('app.settings.freeCerts.acme.email')" required>
@@ -55,17 +48,10 @@
             </el-button>
           </el-form-item>
       </el-form>
-    </el-card>
+    </SectionCard>
 
-    <el-card class="settings-card" style="margin-top: 20px">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon><OfficeBuilding /></el-icon>
-            <span>{{ t('app.settings.freeCerts.acme.caProvider') }}</span>
-          </div>
-        </div>
-      </template>
+    <SectionCard :title="t('app.settings.freeCerts.acme.caProvider')">
+      <template #icon><el-icon><OfficeBuilding /></el-icon></template>
       <el-table v-if="caProviders.length > 0" :data="caProviders" size="small" v-loading="loadingCAProviders">
         <el-table-column prop="name" :label="t('app.settings.freeCerts.ca.colName')" />
         <el-table-column prop="provider" :label="t('app.settings.freeCerts.ca.colType')" />
@@ -85,20 +71,15 @@
         </el-table-column>
       </el-table>
       <el-empty v-else :description="t('app.settings.freeCerts.ca.empty')" :image-size="60" />
-    </el-card>
+    </SectionCard>
 
-    <el-card class="settings-card" style="margin-top: 20px">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon><Connection /></el-icon>
-            <span>{{ t('app.settings.freeCerts.dns.title') }}</span>
-          </div>
-          <el-button type="primary" size="small" :disabled="isReadOnly || savingConfig" @click="openConfigDialog()">
-            <el-icon><Plus /></el-icon>
-            <span class="btn-text">{{ t('app.settings.freeCerts.dns.addBtn') }}</span>
-          </el-button>
-        </div>
+    <SectionCard :title="t('app.settings.freeCerts.dns.title')">
+      <template #icon><el-icon><Connection /></el-icon></template>
+      <template #actions>
+        <el-button type="primary" size="small" :disabled="isReadOnly || savingConfig" @click="openConfigDialog()">
+              <el-icon><Plus /></el-icon>
+              <span class="btn-text">{{ t('app.settings.freeCerts.dns.addBtn') }}</span>
+            </el-button>
       </template>
       <el-table v-if="configs.length > 0" :data="configs" size="small">
         <el-table-column prop="name" :label="t('app.settings.freeCerts.ca.colName')" />
@@ -117,19 +98,12 @@
         </el-table-column>
       </el-table>
       <el-empty v-else :description="t('app.settings.freeCerts.dns.empty')" :image-size="60" />
-    </el-card>
+    </SectionCard>
 
-    <el-card class="settings-card" style="margin-top: 20px">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon><Document /></el-icon>
-            <span>{{ t('app.settings.freeCerts.jobs.title') }}</span>
-          </div>
-        </div>
-      </template>
+    <SectionCard :title="t('app.settings.freeCerts.jobs.title')">
+      <template #icon><el-icon><Document /></el-icon></template>
       <CertJobs />
-    </el-card>
+    </SectionCard>
 
     <el-dialog
       v-model="dialogVisible"
@@ -137,7 +111,7 @@
       :close-on-click-modal="false"
       :before-close="beforeConfigDialogClose"
       class="dns-config-dialog dlg-form"
-    >
+>
       <template #header>
         <DialogHeader :icon="Connection" :title="editingId ? t('app.settings.freeCerts.dns.editTitle') : t('app.settings.freeCerts.dns.addTitle')" tone="success"
           :subtitle="t('app.settings.freeCerts.dns.formHint')" />
@@ -162,7 +136,7 @@
                 v-model="form.dns_credentials[field.name]"
                 style="width: 100%"
                 @change="onCredentialFieldChange"
-              >
+>
                 <el-option
                   v-for="opt in field.options"
                   :key="opt"
@@ -273,6 +247,7 @@ import { Check, Connection, Document, OfficeBuilding, Plus, Postcard, Setting } 
 import CertJobs from './CertJobs.vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import { applyCredentialFieldChange, credentialFieldVisible, credentialOptionLabel, defaultCredentialsFor, type CredentialFieldMeta } from '@/utils/dnsProviderFields'
 import { dnsConfigNeedsChallenge, type DnsConfigBaseline } from '@/utils/dnsConfigChallenge'
 import { selectableReferencedOptions, referencedOptionLabel } from '@/utils/caProviderOptions'
@@ -948,18 +923,5 @@ onMounted(() => {
 
 <style scoped>
 .lb-form :deep(.el-form-item) { margin-bottom: 18px; }
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
 .btn-text { margin-left: 4px; }
 </style>

@@ -128,7 +128,7 @@
               :loading="loading"
               size="large"
               class="login-btn"
-            >
+>
               {{ loading ? t('common.app.login.signingIn') : t('common.app.login.signIn') }}
             </el-button>
           </el-form-item>

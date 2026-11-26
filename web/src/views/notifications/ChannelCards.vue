@@ -1,37 +1,30 @@
 <template>
-  <div>
+  <div class="page-stack">
     <!-- 通道管理：工具栏入卡头（全站 list-card 规范），类型筛选置卡头 -->
-    <el-card class="list-card">
-      <template #header>
-        <div class="card-header">
-          <div class="card-title">
-            <el-icon class="title-icon"><ChatDotRound /></el-icon>
-            <span>{{ t('app.notification.rules.channelsTab') }}</span>
-          </div>
-          <div class="card-header-actions">
-            <el-radio-group v-model="filterType" size="small">
-              <el-radio-button value="">{{ t('app.notification.channels.filterAll') }}</el-radio-button>
-              <el-radio-button v-for="typ in CHANNEL_TYPES" :key="typ" :value="typ">{{ typeLabel(typ) }}</el-radio-button>
-            </el-radio-group>
-            <el-select v-if="isAdminUser" v-model="filterUserId" size="small" clearable :placeholder="t('app.notification.channels.allUsers')" style="width:140px" @change="fetchChannels">
-              <el-option v-for="u in userList" :key="u.id" :value="u.id" :label="u.username" />
-            </el-select>
-            <el-tooltip :disabled="!writeBlocked" :content="writeBlockedReason">
-              <div>
-                <el-button type="primary" size="small" :disabled="writeBlocked || drawerVisible" @click="openCreate">
-                  <el-icon><Plus /></el-icon>
-                  {{ t('app.notification.channels.add') }}
-                </el-button>
-              </div>
-            </el-tooltip>
-          </div>
-        </div>
+    <SectionCard :title="t('app.notification.rules.channelsTab')">
+      <template #icon><el-icon><ChatDotRound /></el-icon></template>
+      <template #actions>
+          <el-radio-group v-model="filterType" size="small">
+            <el-radio-button value="">{{ t('app.notification.channels.filterAll') }}</el-radio-button>
+            <el-radio-button v-for="typ in CHANNEL_TYPES" :key="typ" :value="typ">{{ typeLabel(typ) }}</el-radio-button>
+          </el-radio-group>
+          <el-select v-if="isAdminUser" v-model="filterUserId" size="small" clearable :placeholder="t('app.notification.channels.allUsers')" style="width:140px" @change="fetchChannels">
+            <el-option v-for="u in userList" :key="u.id" :value="u.id" :label="u.username" />
+          </el-select>
+          <el-tooltip :disabled="!writeBlocked" :content="writeBlockedReason">
+            <div>
+              <el-button type="primary" size="small" :disabled="writeBlocked || drawerVisible" @click="openCreate">
+                <el-icon><Plus /></el-icon>
+                {{ t('app.notification.channels.add') }}
+              </el-button>
+            </div>
+          </el-tooltip>
       </template>
 
       <!-- 通道卡片网格：统一尺寸/间距/层级（名称+类型 tag / 接收者+传输摘要 / 底栏=测试态+文字操作） -->
       <el-row v-loading="loading" :gutter="16">
         <el-col v-for="ch in filteredChannels" :key="ch.id" :xs="24" :sm="12" :lg="8" class="ch-col">
-          <el-card class="ch-card" :class="[`ch-${ch.type}`, { 'ch-disabled': !ch.enabled }]">
+          <el-card class="ds-card ch-card" :class="[`ch-${ch.type}`, { 'ch-disabled': !ch.enabled }]">
             <div class="ch-card-head">
               <div class="ch-icon" :class="`ch-icon-${ch.type}`">
                 <el-icon :size="20"><component :is="typeIcon(ch.type)" /></el-icon>
@@ -96,7 +89,7 @@
       </el-alert>
       <el-empty v-if="!loading && filteredChannels.length === 0 && !loadError"
         :description="t('app.notification.channels.emptyText')" :image-size="80" />
-    </el-card>
+    </SectionCard>
 
     <!-- 编辑弹窗（DialogHeader 规范）：基本信息 + 传输配置分组。
          机器人协议固定（QQ=Markdown/微信=纯文本），无传输配置区；
@@ -236,6 +229,7 @@ import { channelEditPayload, channelTargetKey } from '@/utils/channelEdit'
 import { channelHealthState, type ChannelHealthState } from '@/utils/channelHealth'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import type { NotificationChannel, NotificationChannelType, NotificationChannelsResponse } from '@/types/notifications.ts'
 
 const { t } = useI18n()
@@ -944,10 +938,6 @@ defineExpose({ fetchChannels })
 
 <style scoped>
 .el-card { --el-card-border-color: #ebeef5; }
-.card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; row-gap: 8px; }
-.card-header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #111827; }
-.title-icon { font-size: 16px; color: #3b82f6; }
 
 /* 通道卡片：等高网格（flex 列齐高），统一间距/层级，全站直角 */
 .ch-col { margin-bottom: 16px; display: flex; }

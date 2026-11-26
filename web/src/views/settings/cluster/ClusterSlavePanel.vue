@@ -1,13 +1,6 @@
 <template>
-  <el-card class="settings-card">
-    <template #header>
-      <div class="card-header">
-        <div class="card-title">
-          <el-icon><Refresh /></el-icon>
-          <span>{{ t('common.app.views.cluster.slaveActionsTitle') }}</span>
-        </div>
-      </div>
-    </template>
+  <SectionCard :title="t('common.app.views.cluster.slaveActionsTitle')">
+    <template #icon><el-icon><Refresh /></el-icon></template>
 
     <!-- 注册终止（confirm 连败/轮询被拒清空 cluster_token）时 last_sync_error
          携带终止文案，优先渲染错误/终止态——registration_id 已清，「等待主节点审批」
@@ -45,7 +38,7 @@
       <el-button type="danger" plain :loading="promoting" :disabled="readOnly || syncing" @click="$emit('promote')">{{ t('common.app.views.cluster.promoteToMaster') }}</el-button>
       <span class="promote-tip">{{ t('common.app.views.cluster.promoteTip') }}</span>
     </div>
-  </el-card>
+  </SectionCard>
 </template>
 
 <script setup lang="ts">
@@ -54,6 +47,7 @@ import { useI18n } from 'vue-i18n'
 import { formatSyncErrorDisplay } from '@/utils/syncErrorDisplay'
 import { Refresh } from '@element-plus/icons-vue'
 import type { ClusterStatus } from '@/types'
+import SectionCard from '@/components/common/SectionCard.vue'
 
 // 面板文案走 i18n(批次 D cluster 域,common.app.views.cluster.*)。
 const { t } = useI18n()
@@ -79,8 +73,6 @@ const syncErrorDisplay = computed<string>(() => formatSyncErrorDisplay(props.sta
 </script>
 
 <style scoped>
-.card-header { display: flex; align-items: center; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
 .state-alert { margin-bottom: 16px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .promote-tip { font-size: 12px; color: var(--el-text-color-secondary); line-height: 1; }

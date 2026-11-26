@@ -34,8 +34,10 @@ test('页签清单不变：apikeys 仍是 SETTINGS_TAB_IDS 成员（更名不改
 
 test('Keys.vue 页头与侧栏文案仍走词条单源（不改字面量）', () => {
   const text = code('src/views/Keys.vue')
-  assert.match(text, /\{\{ t\('common\.app\.views\.keys\.pageTitle'\) \}\}/)
-  assert.match(text, /\{\{ t\('common\.app\.views\.keys\.pageDesc'\) \}\}/)
+  // 页头文案单源（DESIGN_SPEC §27 / DS-P-2）：手写 page-title/page-desc 已废止，
+  // 文案经 PageHeader 的 title/desc prop 传入，仍是词条键、不写字面量。
+  assert.match(text, /<PageHeader\s+:title="t\('common\.app\.views\.keys\.pageTitle'\)"\s+:desc="t\('common\.app\.views\.keys\.pageDesc'\)">/)
+  assert.doesNotMatch(text, /class="page-title"/, '手写页头结构已废止（必须 PageHeader）')
   // 导航文案单源：AppLayout 侧栏 apikeys 项必须仍消费 NAV_LABELS
   const layout = code('src/components/layout/AppLayout.vue')
   assert.match(layout, /NAV_LABELS\['settings-apikeys'\]/)

@@ -1,5 +1,5 @@
 <template>
-  <div class="tm-root">
+  <div class="page">
     <!-- 轮询失败横幅（照 CertJobs 形态；行内件样式复用 main.css
          .polling-error-*/.error-banner，家族收敛第 4 点） -->
     <el-alert v-if="pollingError.errorMessage.value" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
@@ -14,25 +14,25 @@
     <!-- KPI 概览（四卡） -->
     <el-row :gutter="20" class="tm-kpis">
       <el-col :xs="12" :md="6">
-        <el-card class="tm-kpi">
+        <el-card class="ds-card tm-kpi">
           <div class="tm-kpi-num">{{ taskFamilyCount }}</div>
           <div class="tm-kpi-label" :title="t('app.settings.taskMonitor.kpi.taskFamiliesTip')">{{ t('app.settings.taskMonitor.kpi.taskFamilies') }}</div>
         </el-card>
       </el-col>
       <el-col :xs="12" :md="6">
-        <el-card class="tm-kpi">
+        <el-card class="ds-card tm-kpi">
           <div class="tm-kpi-num tm-kpi-run">{{ runningCount }}</div>
           <div class="tm-kpi-label" :title="t('app.settings.taskMonitor.kpi.runningTip')">{{ t('app.settings.taskMonitor.status.running') }}</div>
         </el-card>
       </el-col>
       <el-col :xs="12" :md="6">
-        <el-card class="tm-kpi">
+        <el-card class="ds-card tm-kpi">
           <div class="tm-kpi-num">{{ total24h }}</div>
           <div class="tm-kpi-label">{{ t('app.settings.taskMonitor.kpi.runs24h') }}</div>
         </el-card>
       </el-col>
       <el-col :xs="12" :md="6">
-        <el-card class="tm-kpi">
+        <el-card class="ds-card tm-kpi">
           <div class="tm-kpi-num" :class="{ 'tm-kpi-bad': fail24h > 0 }">{{ fail24h }}</div>
           <div class="tm-kpi-label">{{ t('app.settings.taskMonitor.kpi.fails24h') }}</div>
         </el-card>
@@ -42,26 +42,22 @@
     <!-- 图表行：状态分布 + 24h 执行 -->
     <el-row :gutter="20">
       <el-col :xs="24" :md="8">
-        <el-card>
-          <template #header>
-            <div class="card-header">
-              <div class="card-title"><el-icon class="title-icon"><PieChartIcon /></el-icon><span>{{ t('app.settings.taskMonitor.chart.distTitle') }}</span></div>
-              <!-- 口径显性化：本图是「列表全部任务行」的分布，与只数引擎族的 KPI
-                   不同源（cert-job 动态行最多 100 条会主导占比）。 -->
-              <span class="form-tip-inline">{{ t('app.settings.taskMonitor.chart.distHint') }}</span>
-            </div>
+        <SectionCard :title="t('app.settings.taskMonitor.chart.distTitle')">
+          <template #icon><el-icon><PieChartIcon /></el-icon></template>
+          <template #actions>
+            <!-- 口径显性化：本图是「列表全部任务行」的分布，与只数引擎族的 KPI
+                     不同源（cert-job 动态行最多 100 条会主导占比）。 -->
+                <span class="form-tip-inline">{{ t('app.settings.taskMonitor.chart.distHint') }}</span>
           </template>
           <v-chart v-if="loaded" :option="statusPieOption" autoresize class="tm-chart" />
           <div v-else class="tm-chart tm-skeleton"></div>
-        </el-card>
+        </SectionCard>
       </el-col>
       <el-col :xs="24" :md="16">
-        <el-card>
-          <template #header>
-            <div class="card-header">
-              <div class="card-title"><el-icon class="title-icon"><DataLine /></el-icon><span>{{ t('app.settings.taskMonitor.chart.runs24hTitle') }}</span></div>
-              <el-button :icon="Refresh" circle size="small" :loading="refreshing" @click="() => refreshNow()" :title="t('app.settings.taskMonitor.chart.refreshBtn')" />
-            </div>
+        <SectionCard :title="t('app.settings.taskMonitor.chart.runs24hTitle')">
+          <template #icon><el-icon><DataLine /></el-icon></template>
+          <template #actions>
+            <el-button :icon="Refresh" circle size="small" :loading="refreshing" @click="() => refreshNow()" :title="t('app.settings.taskMonitor.chart.refreshBtn')" />
           </template>
           <!-- 数据就位后再挂载（vue-echarts 8 增量规划对「空 option 挂载→数据后到达」
                的 series/legend 合并不稳——实证轴渲染而序列/图例缺失；挂载即完整
@@ -70,14 +66,14 @@
           <v-chart v-if="loaded && series24h.length" :option="statsBarOption" :update-options="{ notMerge: true }" autoresize class="tm-chart" />
           <el-empty v-else-if="loaded && !series24h.length" :description="t('app.settings.taskMonitor.chart.emptyRange')" :image-size="60" />
           <div v-else class="tm-chart tm-skeleton"></div>
-        </el-card>
+        </SectionCard>
       </el-col>
     </el-row>
 
     <!-- 证书队列横幅（实时——非任务） -->
-    <el-card class="tm-cq-banner">
+    <el-card class="ds-card tm-cq-banner">
       <div class="tm-cq-banner-inner">
-        <div class="tm-cq-banner-title"><el-icon class="title-icon"><Lock /></el-icon><span>{{ t('app.settings.taskMonitor.certQueue.title') }}</span></div>
+        <div class="tm-cq-banner-title"><el-icon><Lock /></el-icon><span>{{ t('app.settings.taskMonitor.certQueue.title') }}</span></div>
         <div v-if="certQueueError" class="tm-cq-banner-stats">
           <span class="tm-cq-chip">{{ t('app.settings.taskMonitor.certQueue.queued') }} <b>—</b></span>
           <span class="tm-cq-chip">{{ t('app.settings.taskMonitor.status.inProgress') }} <b>—</b></span>
@@ -110,26 +106,25 @@
     <!-- 任务列表 -->
     <div v-if="certJobsTruncated" class="info-note-bar"><span class="info-note-desc">{{ t('app.settings.taskMonitor.certQueue.truncatedNote') }}</span></div>
 
-    <el-card>
-      <template #header>
-        <div class="card-header">
-          <div class="card-title"><el-icon class="title-icon"><List /></el-icon><span>{{ t('app.settings.taskMonitor.table.title') }}</span>
-            <span class="tm-count">{{ filteredTasks.length }}</span>
-          </div>
-          <div class="tm-filter-group">
-            <el-select v-model="categoryFilter" size="small" clearable :placeholder="t('app.settings.taskMonitor.table.allCategories')" class="tm-category-filter" @change="page = 1">
-              <el-option :label="t('app.settings.taskMonitor.table.allCategories')" value="all" />
-              <el-option v-for="c in categoryOptions" :key="c" :label="categoryLabel(c)" :value="c" />
-            </el-select>
-            <el-radio-group v-model="kindFilter" size="small">
-              <el-radio-button value="all">{{ t('app.settings.taskMonitor.triggerFamily.all') }}</el-radio-button>
-              <el-radio-button value="scheduled">{{ t('app.settings.taskMonitor.triggerFamily.scheduled') }}</el-radio-button>
-              <el-radio-button value="daemon">{{ t('app.settings.taskMonitor.triggerFamily.daemon') }}</el-radio-button>
-              <el-radio-button value="periodic">{{ t('app.settings.taskMonitor.triggerFamily.periodic') }}</el-radio-button>
-              <el-radio-button value="oneshot">{{ t('app.settings.taskMonitor.triggerFamily.oneshot') }}</el-radio-button>
-            </el-radio-group>
-          </div>
-        </div>
+    <SectionCard :title="t('app.settings.taskMonitor.table.title')">
+      <template #icon><el-icon><List /></el-icon></template>
+      <template #title-extra>
+        <span class="tm-count">{{ filteredTasks.length }}</span>
+      </template>
+      <template #actions>
+        <div class="tm-filter-group">
+              <el-select v-model="categoryFilter" size="small" clearable :placeholder="t('app.settings.taskMonitor.table.allCategories')" class="tm-category-filter" @change="page = 1">
+                <el-option :label="t('app.settings.taskMonitor.table.allCategories')" value="all" />
+                <el-option v-for="c in categoryOptions" :key="c" :label="categoryLabel(c)" :value="c" />
+              </el-select>
+              <el-radio-group v-model="kindFilter" size="small">
+                <el-radio-button value="all">{{ t('app.settings.taskMonitor.triggerFamily.all') }}</el-radio-button>
+                <el-radio-button value="scheduled">{{ t('app.settings.taskMonitor.triggerFamily.scheduled') }}</el-radio-button>
+                <el-radio-button value="daemon">{{ t('app.settings.taskMonitor.triggerFamily.daemon') }}</el-radio-button>
+                <el-radio-button value="periodic">{{ t('app.settings.taskMonitor.triggerFamily.periodic') }}</el-radio-button>
+                <el-radio-button value="oneshot">{{ t('app.settings.taskMonitor.triggerFamily.oneshot') }}</el-radio-button>
+              </el-radio-group>
+            </div>
       </template>
       <el-table :data="pagedTasks" v-loading="!loaded" size="default" row-key="id" class="tm-nowrap-table">
         <el-table-column :label="t('app.settings.taskMonitor.col.task')" min-width="128" show-overflow-tooltip>
@@ -231,6 +226,7 @@
         </el-table-column>
         <el-table-column :label="t('app.settings.taskMonitor.col.actions')" width="250" fixed="right" class-name="tm-op-cell">
           <template #default="{ row }">
+              <div class="row-actions">
             <el-tooltip v-if="row.triggerable" :disabled="!runCooldownReason(row as TaskInfo)" :content="runCooldownReason(row as TaskInfo)">
               <span class="tm-op-trigger">
                 <el-button
@@ -254,7 +250,8 @@
             >{{ t('app.settings.taskMonitor.actions.restart') }}</el-button>
             <el-button link type="info" size="small" @click="openLogs(row as TaskInfo)">{{ t('app.settings.taskMonitor.actions.logs') }}</el-button>
             <el-button link type="info" size="small" @click="openDetail(row as TaskInfo)">{{ t('app.settings.taskMonitor.actions.detail') }}</el-button>
-          </template>
+              </div>
+            </template>
         </el-table-column>
       </el-table>
       <div class="tm-pagination">
@@ -267,7 +264,7 @@
           @size-change="(s: number) => { pageSize = s; page = 1 }"
         />
       </div>
-    </el-card>
+    </SectionCard>
 
     <!-- 任务详情 -->
     <!-- 同类弹框均 min(…,94vw)——固定 720px 在窄屏横向溢出。 -->
@@ -405,6 +402,7 @@ import { CERT_QUEUE_VISIBLE_JOBS, certQueueHasLive, certQueueIsBusy, certQueueMo
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import LogStorageBar from '@/components/LogStorageBar.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import type { APIResponse } from '@/types'
 
 const { t } = useI18n()
@@ -1141,14 +1139,10 @@ const fmtDuration = (ms?: number) => {
 </script>
 
 <style scoped>
-.tm-root { display: flex; flex-direction: column; gap: 20px; max-width: 1500px; margin: 0 auto; width: 100%; }
-.card-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .tm-category-filter { width: 150px; }
 .tm-filter-group { display: flex; align-items: center; gap: 10px; margin-left: auto; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #111827; }
 /* 卡片/横幅标题图标 16px——不得写裸 .title-icon（会压小全局 20px 页头图标，
    与 page-desc 缩进错位，同类事故见 SecurityOverview）；限定到本页容器内。 */
-.card-title .title-icon, .tm-cq-banner-title .title-icon { font-size: 16px; color: #3b82f6; }
 
 /* KPI 四卡 */
 .tm-kpis { margin-bottom: 0; }

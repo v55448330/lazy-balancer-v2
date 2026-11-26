@@ -1,17 +1,12 @@
 <template>
-  <el-card class="list-card">
-    <template #header>
-      <div class="card-header">
-        <div class="card-title">
-          <el-icon class="title-icon"><Connection /></el-icon>
-          <span>{{ t('app.notification.keysSessions.title') }}</span>
-        </div>
-        <div class="header-side">
-          <el-button size="small" :loading="loading" @click="fetchSessions">
-            {{ t('app.notification.deliveries.refresh') }}
-          </el-button>
-        </div>
-      </div>
+  <SectionCard :title="t('app.notification.keysSessions.title')">
+    <template #icon><el-icon><Connection /></el-icon></template>
+    <template #actions>
+      <div class="header-side">
+            <el-button size="small" :loading="loading" @click="fetchSessions">
+              {{ t('app.notification.deliveries.refresh') }}
+            </el-button>
+          </div>
     </template>
 
     <el-alert v-if="loadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
@@ -48,13 +43,13 @@
             :disabled="writeBlocked"
             :title="writeBlocked ? authStore.readOnlyMessage : undefined"
             @click="disconnect(scope.row as McpSession)"
-          >
+>
             {{ t('app.notification.keysSessions.disconnect') }}
           </el-button>
         </template>
       </el-table-column>
     </el-table>
-  </el-card>
+  </SectionCard>
 </template>
 
 <script setup lang="ts">
@@ -66,6 +61,7 @@ import { request, mfaAwareSuccess } from '@/utils/api'
 import { useAuthStore } from '@/stores/auth'
 import { formatDate } from '@/utils/date'
 import type { McpSession, McpSessionsResponse } from '@/types/notifications.ts'
+import SectionCard from '@/components/common/SectionCard.vue'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -138,8 +134,5 @@ defineExpose({ fetchSessions })
 
 <style scoped>
 .el-card { --el-card-border-color: #ebeef5; }
-.card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; row-gap: 8px; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #111827; }
-.title-icon { font-size: 16px; color: #3b82f6; }
 .header-side { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 </style>

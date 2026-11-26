@@ -1,18 +1,14 @@
 <template>
   <div class="page">
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><Document /></el-icon>
-          {{ t('app.security.blockPages.page.title') }}
-        </h2>
-        <p class="page-desc">{{ t('app.security.blockPages.page.desc') }}</p>
-      </div>
-      <el-button v-if="!isReadOnly" type="primary" :disabled="loading" @click="openDialog()">
-        <el-icon><Plus /></el-icon>
-        {{ t('app.security.blockPages.page.newPage') }}
-      </el-button>
-    </div>
+    <PageHeader :title="t('app.security.blockPages.page.title')" :desc="t('app.security.blockPages.page.desc')">
+      <template #icon><el-icon><Document /></el-icon></template>
+      <template #actions>
+        <el-button v-if="!isReadOnly" type="primary" :disabled="loading" @click="openDialog()">
+                    <el-icon><Plus /></el-icon>
+                    {{ t('app.security.blockPages.page.newPage') }}
+                  </el-button>
+      </template>
+    </PageHeader>
 
     <el-alert v-if="loadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
       <template #title>
@@ -23,7 +19,7 @@
       </template>
     </el-alert>
 
-    <el-card class="list-card">
+    <el-card class="ds-card">
       <el-table :data="pagedPages" v-loading="loading" stripe :header-cell-style="{ background: '#f9fafb' }" empty-text="">
         <template #empty>
           <el-empty v-if="!loadError" :description="t('app.security.blockPages.table.empty')" :image-size="60" />
@@ -192,6 +188,7 @@ import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import type { APIResponse, UserListItem } from '@/types'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 // 验证组件占位符插入（重复插入检测——同页只一个组件实例；滑块/JS 各自独立检测）
 const insertHumanWidget = (): void => {

@@ -1,13 +1,6 @@
 <template>
-  <el-card v-loading="loading" class="settings-card">
-    <template #header>
-      <div class="card-header">
-        <div class="card-title">
-          <el-icon><Monitor /></el-icon>
-          <span>{{ t('common.app.views.cluster.currentNodeStatus') }}</span>
-        </div>
-      </div>
-    </template>
+  <SectionCard v-loading="loading"  :title="t('common.app.views.cluster.currentNodeStatus')">
+    <template #icon><el-icon><Monitor /></el-icon></template>
 
     <el-descriptions v-if="status" :column="3" border class="status-descriptions">
       <el-descriptions-item :label="t('common.app.views.cluster.roleLabel')">
@@ -46,7 +39,7 @@
     </el-descriptions>
     <!-- 拉取失败且无数据时改「加载失败」，与父级错误横幅口径一致。-->
     <el-empty v-else :description="error ? t('common.app.views.cluster.loadFailed') : t('common.app.views.cluster.noNodeStatus')" :image-size="60" />
-  </el-card>
+  </SectionCard>
 </template>
 
 <script setup lang="ts">
@@ -56,6 +49,7 @@ import { formatDate } from '@/utils/date'
 import { formatSyncErrorDisplay } from '@/utils/syncErrorDisplay'
 import { Monitor } from '@element-plus/icons-vue'
 import type { ClusterStatus } from '@/types'
+import SectionCard from '@/components/common/SectionCard.vue'
 
 // 卡片文案走 i18n(批次 D cluster 域,common.app.views.cluster.*)。
 const { t } = useI18n()
@@ -72,8 +66,6 @@ const syncErrorDisplay = computed<string>(() => formatSyncErrorDisplay(props.sta
 </script>
 
 <style scoped>
-.card-header { display: flex; align-items: center; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
 .status-descriptions { width: 100%; }
 .mono-value { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; word-break: break-all; }
 .error-text { color: var(--danger); word-break: break-word; }

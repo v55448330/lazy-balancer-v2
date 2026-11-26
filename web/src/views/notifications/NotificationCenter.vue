@@ -1,27 +1,16 @@
 <template>
   <div class="page">
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <el-icon class="title-icon"><Bell /></el-icon>
-          {{ t('app.notification.pageTitle') }}
-        </h2>
-        <p class="page-desc">{{ t('app.notification.pageDesc') }}</p>
-      </div>
-    </div>
+    <PageHeader :title="t('app.notification.pageTitle')" :desc="t('app.notification.pageDesc')">
+      <template #icon><el-icon><Bell /></el-icon></template>
+    </PageHeader>
 
     <el-tabs v-model="activeTab">
       <!-- Tab 0: 概览（全平台仪表盘：统计+趋势+三维分布；不区分用户） -->
       <el-tab-pane :label="t('app.notification.rules.overviewTab')" name="overview">
-        <el-card class="overview-card">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon"><DataAnalysis /></el-icon>
-                <span>{{ t('app.notification.rules.statsTitle') }}</span>
-              </div>
-              <span v-if="isAdmin" class="scope-hint">{{ t('app.notification.rules.allPlatformHint') }}</span>
-            </div>
+        <SectionCard class="overview-card" :title="t('app.notification.rules.statsTitle')">
+          <template #icon><el-icon><DataAnalysis /></el-icon></template>
+          <template #actions>
+            <span v-if="isAdmin" class="scope-hint">{{ t('app.notification.rules.allPlatformHint') }}</span>
           </template>
           <el-alert v-if="overviewLoadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
             <template #title>
@@ -69,92 +58,57 @@
               </div>
             </el-col>
           </el-row>
-        </el-card>
+        </SectionCard>
 
         <el-row :gutter="16" class="overview-charts">
           <el-col :xs="24" :md="14">
-            <el-card class="chart-card">
-              <template #header>
-                <div class="card-header">
-                  <div class="card-title">
-                    <el-icon class="title-icon chart-icon"><TrendCharts /></el-icon>
-                    <span>{{ t('app.notification.rules.trendTitle') }}</span>
-                  </div>
-                </div>
-              </template>
+            <SectionCard class="chart-card" :title="t('app.notification.rules.trendTitle')">
+              <template #icon><el-icon><TrendCharts /></el-icon></template>
               <div class="chart-container">
                 <v-chart v-if="trendData.length" :option="trendChartOption" autoresize />
                 <el-empty v-else :description="t('app.notification.rules.trendEmpty')" :image-size="60" />
               </div>
-            </el-card>
+            </SectionCard>
           </el-col>
           <el-col :xs="24" :md="10">
-            <el-card class="chart-card">
-              <template #header>
-                <div class="card-header">
-                  <div class="card-title">
-                    <el-icon class="title-icon pie-icon"><ChatDotRound /></el-icon>
-                    <span>{{ t('app.notification.rules.channelDistTitle') }}</span>
-                  </div>
-                </div>
-              </template>
+            <SectionCard class="chart-card" :title="t('app.notification.rules.channelDistTitle')">
+              <template #icon><el-icon><ChatDotRound /></el-icon></template>
               <div class="chart-container">
                 <v-chart v-if="channelDist.length" :option="channelDistOption" autoresize />
                 <el-empty v-else :description="t('app.notification.rules.channelDistEmpty')" :image-size="60" />
               </div>
-            </el-card>
+            </SectionCard>
           </el-col>
         </el-row>
 
         <!-- 投递分布三维（每通道结果口径，7 天） -->
         <el-row :gutter="16" class="overview-charts">
           <el-col :xs="24" :md="8">
-            <el-card class="chart-card">
-              <template #header>
-                <div class="card-header">
-                  <div class="card-title">
-                    <el-icon class="title-icon pie-icon"><ChatDotRound /></el-icon>
-                    <span>{{ t('app.notification.rules.distByChannelTitle') }}</span>
-                  </div>
-                </div>
-              </template>
+            <SectionCard class="chart-card" :title="t('app.notification.rules.distByChannelTitle')">
+              <template #icon><el-icon><ChatDotRound /></el-icon></template>
               <div class="chart-container">
                 <v-chart v-if="deliveryStats.by_channel.length" :option="byChannelOption" autoresize />
                 <el-empty v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
               </div>
-            </el-card>
+            </SectionCard>
           </el-col>
           <el-col :xs="24" :md="8">
-            <el-card class="chart-card">
-              <template #header>
-                <div class="card-header">
-                  <div class="card-title">
-                    <el-icon class="title-icon chart-icon"><Odometer /></el-icon>
-                    <span>{{ t('app.notification.rules.distRateTitle') }}</span>
-                  </div>
-                </div>
-              </template>
+            <SectionCard class="chart-card" :title="t('app.notification.rules.distRateTitle')">
+              <template #icon><el-icon><Odometer /></el-icon></template>
               <div class="chart-container">
                 <v-chart v-if="deliveryStats.by_type.length" :option="rateByTypeOption" autoresize />
                 <el-empty v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
               </div>
-            </el-card>
+            </SectionCard>
           </el-col>
           <el-col :xs="24" :md="8">
-            <el-card class="chart-card">
-              <template #header>
-                <div class="card-header">
-                  <div class="card-title">
-                    <el-icon class="title-icon"><Bell /></el-icon>
-                    <span>{{ t('app.notification.rules.distByEventTitle') }}</span>
-                  </div>
-                </div>
-              </template>
+            <SectionCard class="chart-card" :title="t('app.notification.rules.distByEventTitle')">
+              <template #icon><el-icon><Bell /></el-icon></template>
               <div class="chart-container">
                 <v-chart v-if="deliveryStats.by_event.length" :option="byEventOption" autoresize />
                 <el-empty v-else :description="t('app.notification.rules.distEmpty')" :image-size="60" />
               </div>
-            </el-card>
+            </SectionCard>
           </el-col>
         </el-row>
       </el-tab-pane>
@@ -167,23 +121,16 @@
       <!-- Tab 2: 通知规则（每日摘要独立卡片 + 事件规则表格） -->
       <el-tab-pane :label="t('app.notification.rules.rulesTab')" name="rules">
         <!-- 每日摘要：独立交互卡片（定时摘要与事件规则形态不同，不混表格） -->
-        <el-card v-if="dailyRule" class="daily-card">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon daily-icon"><Calendar /></el-icon>
-                <span>{{ t('app.notification.rules.dailyTitle') }}</span>
-              </div>
-              <div class="card-header-actions">
-                <template v-if="dailyDraftDirty">
-                  <el-button size="small" type="primary" :loading="savingDaily" @click="saveDailyDraft">{{ t('app.notification.rules.save') }}</el-button>
-                  <el-button size="small" @click="cancelDailyDraft">{{ t('app.notification.rules.cancel') }}</el-button>
-                </template>
-                <el-button size="small" link type="primary" @click="openDailyTpl">{{ t('app.notification.daily.editTemplate') }}</el-button>
-                <el-button size="small" link type="primary" :loading="testingDaily" @click="testDaily">{{ t('app.notification.daily.testSend') }}</el-button>
-                <el-switch v-model="dailyRule.enabled" size="small" @change="toggleRule(dailyRule)" />
-              </div>
-            </div>
+        <SectionCard v-if="dailyRule" class="daily-card" :title="t('app.notification.rules.dailyTitle')">
+          <template #icon><el-icon><Calendar /></el-icon></template>
+          <template #actions>
+            <template v-if="dailyDraftDirty">
+              <el-button size="small" type="primary" :loading="savingDaily" @click="saveDailyDraft">{{ t('app.notification.rules.save') }}</el-button>
+              <el-button size="small" @click="cancelDailyDraft">{{ t('app.notification.rules.cancel') }}</el-button>
+            </template>
+            <el-button size="small" link type="primary" @click="openDailyTpl">{{ t('app.notification.daily.editTemplate') }}</el-button>
+            <el-button size="small" link type="primary" :loading="testingDaily" @click="testDaily">{{ t('app.notification.daily.testSend') }}</el-button>
+            <el-switch v-model="dailyRule.enabled" size="small" @change="toggleRule(dailyRule)" />
           </template>
           <div v-if="dailyDraft" class="daily-body">
             <div class="daily-field">
@@ -225,27 +172,20 @@
               <span class="daily-meta-item">{{ t('app.notification.rules.colUpdatedAt') }}：<b>{{ formatDate(dailyRule.updated_at) || '—' }}</b></span>
             </div>
           </div>
-        </el-card>
+        </SectionCard>
 
-        <el-card class="list-card">
-          <template #header>
-            <div class="card-header">
-              <div class="card-title">
-                <el-icon class="title-icon"><Bell /></el-icon>
-                <span>{{ t('app.notification.rules.eventRulesTitle') }}</span>
-              </div>
-              <div class="card-header-actions">
-                <template v-if="anyRuleDirty">
-                  <el-button size="small" type="primary" :loading="savingAllRules" @click="saveAllRuleDrafts">{{ t('app.notification.rules.save') }}</el-button>
-                  <el-button size="small" @click="cancelAllRuleDrafts">{{ t('app.notification.rules.cancel') }}</el-button>
-                </template>
-                <div v-if="isAdmin" class="user-pick">
-                  <span class="user-pick-label">{{ t('app.notification.rules.userLabel') }}</span>
-                  <el-select v-model="rulesUserId" size="small" style="width:160px" @change="() => fetchRules(true)">
-                    <el-option v-for="u in adminUsers" :key="u.id" :value="u.id" :label="u.username" />
-                  </el-select>
-                </div>
-              </div>
+        <SectionCard :title="t('app.notification.rules.eventRulesTitle')">
+          <template #icon><el-icon><Bell /></el-icon></template>
+          <template #actions>
+            <template v-if="anyRuleDirty">
+              <el-button size="small" type="primary" :loading="savingAllRules" @click="saveAllRuleDrafts">{{ t('app.notification.rules.save') }}</el-button>
+              <el-button size="small" @click="cancelAllRuleDrafts">{{ t('app.notification.rules.cancel') }}</el-button>
+            </template>
+            <div v-if="isAdmin" class="user-pick">
+              <span class="user-pick-label">{{ t('app.notification.rules.userLabel') }}</span>
+              <el-select v-model="rulesUserId" size="small" style="width:160px" @change="() => fetchRules(true)">
+                <el-option v-for="u in adminUsers" :key="u.id" :value="u.id" :label="u.username" />
+              </el-select>
             </div>
           </template>
           <el-alert v-if="rulesLoadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
@@ -327,7 +267,7 @@
             </el-table-column>
           </el-table>
           <el-empty v-if="!loading && eventRules.length === 0" :description="t('app.notification.rules.emptyText')" :image-size="80" />
-        </el-card>
+        </SectionCard>
       </el-tab-pane>
 
       <!-- Tab 3: 投递记录 -->
@@ -459,6 +399,7 @@ import { useAuthStore } from '@/stores/auth'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import CodeEditor from '@/components/CodeEditor.vue'
+import SectionCard from '@/components/common/SectionCard.vue'
 import DeliveryLog from './DeliveryLog.vue'
 import { mdToHtml, dailyMultiValueMd } from '@/utils/mdPreview'
 import { defaultEventTpl } from '@/utils/eventDefaultTemplates'
@@ -475,6 +416,7 @@ import {
 import { formatDate } from '@/utils/date'
 import ChannelCards from './ChannelCards.vue'
 import SystemCredentials from './SystemCredentials.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const { t, tm, locale } = useI18n()
 const authStore = useAuthStore()
@@ -1681,11 +1623,6 @@ watch(activeTab, v => {
  * tab 内容区 overflow:hidden 会裁剪卡片四周阴影——padding 留出阴影空间。 */
 :deep(.el-tabs__content) { overflow: visible; }
 .el-tab-pane { padding: 6px; margin: -6px; }
-.el-card { --el-card-border-color: #ebeef5; }
-.card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; row-gap: 8px; }
-.card-header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #111827; }
-.title-icon { font-size: 16px; color: #3b82f6; }
 .chart-icon { color: #f59e0b; }
 .pie-icon { color: #8b5cf6; }
 .stat-item { display: flex; align-items: center; gap: 14px; padding: 16px; background: #f9fafb; border-radius: 8px; }

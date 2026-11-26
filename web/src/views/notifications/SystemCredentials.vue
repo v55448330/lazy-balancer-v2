@@ -1,13 +1,6 @@
 <template>
-  <el-card class="list-card" v-loading="loading">
-    <template #header>
-      <div class="card-header">
-        <div class="card-title">
-          <el-icon class="title-icon"><Message /></el-icon>
-          <span>{{ t('app.notification.creds.smtpSection') }}</span>
-        </div>
-      </div>
-    </template>
+  <SectionCard v-loading="loading" :title="t('app.notification.creds.smtpSection')">
+    <template #icon><el-icon><Message /></el-icon></template>
 
     <el-alert v-if="loadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
       <template #title>
@@ -74,7 +67,7 @@
         <div v-if="smtpDirty && !smtpTestOk" class="form-tip-line">{{ t('app.notification.creds.smtpSaveGateHint') }}</div>
       </el-form-item>
     </el-form>
-  </el-card>
+  </SectionCard>
 </template>
 
 <script setup lang="ts">
@@ -88,6 +81,7 @@ import { Message } from '@element-plus/icons-vue'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { useAuthStore } from '@/stores/auth'
 import { createSmtpTestGate, smtpPortError } from '@/utils/smtpTestGate'
+import SectionCard from '@/components/common/SectionCard.vue'
 import type {
   NotificationSettingsPayload,
   NotificationSettingsResponse,
@@ -236,9 +230,6 @@ defineExpose({ fetchSettings })
 
 <style scoped>
 .el-card { --el-card-border-color: #ebeef5; }
-.card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; row-gap: 8px; }
-.card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #111827; }
-.title-icon { font-size: 16px; color: #3b82f6; }
 .creds-form { max-width: 640px; }
 .creds-input { width: 100%; max-width: 420px; }
 .creds-port { width: 160px; }
