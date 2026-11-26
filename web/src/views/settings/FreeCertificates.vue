@@ -60,7 +60,7 @@
             <StatusTag :tone="boolTone(row.enabled)">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="140">
+        <el-table-column align="right" :label="t('app.settings.freeCerts.ca.colActions')" width="140">
           <template #default="{ row }">
             <div class="row-actions">
             <el-button link type="primary" size="small" :loading="testingCAId === row.id" :disabled="isReadOnly || isTesting" @click="testCAProvider(row as CAProvider)">{{ t('app.settings.freeCerts.ca.testBtn') }}</el-button>
@@ -88,7 +88,7 @@
             <StatusTag :tone="boolTone(row.enabled)">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="180">
+        <el-table-column align="right" :label="t('app.settings.freeCerts.ca.colActions')" width="180">
           <template #default="{ row }">
             <div class="row-actions">
             <el-button link type="primary" size="small" :loading="testingId === row.id" :disabled="isReadOnly || isTesting" @click="testConfig(row as CertConfig)">{{ t('app.settings.freeCerts.ca.testBtn') }}</el-button>
@@ -126,7 +126,7 @@
           <el-select v-model="form.dns_provider" style="width: 320px" @change="onProviderChange">
             <el-option v-for="p in providers" :key="p.code" :label="p.name" :value="p.code" />
           </el-select>
-          <FormNote :text="t('app.settings.freeCerts.dns.providerHint')" />
+          <FormNote block><p>{{ t('app.settings.freeCerts.dns.providerHint') }}</p></FormNote>
         </el-form-item>
         <template v-if="selectedProvider">
           <DialogSectionHeader :title="t('app.settings.freeCerts.dns.credentials')" />

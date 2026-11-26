@@ -226,7 +226,7 @@
             <span class="tm-ok">{{ row.success_24h }}</span> / <span :class="{ 'tm-bad': row.fail_24h > 0 }">{{ row.fail_24h }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.taskMonitor.col.actions')" width="250" fixed="right" class-name="tm-op-cell">
+        <el-table-column :label="t('app.settings.taskMonitor.col.actions')" width="250" fixed="right" class-name="tm-op-cell" align="right">
           <template #default="{ row }">
               <div class="row-actions">
             <el-tooltip :show-after="200" v-if="row.triggerable" :disabled="!runCooldownReason(row as TaskInfo)" :content="runCooldownReason(row as TaskInfo)">

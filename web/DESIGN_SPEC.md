@@ -636,6 +636,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `tests/dsChart.spec.ts` / `dsWidgets.spec.ts` | 图表/交互件 | CH-1/2/3/4/8/9/10/12；WD-1/2/3/4/7/9/10/11 | **B5 新增** |
 | `tests/dsSemantics.spec.ts` | 语义/基线行为 | statusTone 全函数、chartBase 三档基线、feedback 三类参数、threatAlpha | **B4/B5 新增** |
 | `tests/dsPatterns.spec.ts` | G/S 并入条款 | DS-FT/LG/TB/NT/TG/SH/AU/TS/IM 共 11 组断言（每组含 R-1 自检） | **27.10 新增** |
+| `tests/dsLayout12.spec.ts` + `npm run check:layout` | 27.28 实测补条 | DS-TB-18/19/20、DS-DG-2/3/5、DS-FM-1/2/5、DS-C-6、DS-P-8、DS-COL-4（静态）；几何判据用真实 Chromium | **27.28 新增** |
 | `dsNote / dsResponsive` | 注释/响应式 | — | ⌛（不属于 B4/B5） |
 
 ### 27.8 B2/B3 验收数字（落地前 → 落地后）
@@ -975,7 +976,7 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 | 项 | 前 | 后 |
 |---|---|---|
 | `.filter-bar` / `.table-toolbar` / `.filter-actions` 组件内声明 | 1 + 4 + 2 处（5 文件） | **0**（main.css 单源） |
-| 筛选控件内联 px 宽（160 字面量） | 12 处 | **0**（`var(--filter-w)`） |
+| 筛选控件内联 px 宽（160 字面量） | 12 处 | **0**（语义槽 `.filter-select/.filter-input/.filter-uri`，§27.28） |
 | 工具栏搜索框宽 | 300 / 280 | **320**（`--form-control-w-mid`） |
 | 日期区间宽 | 360/320 各写死 | **令牌**（`--filter-date-w` / `--filter-datetime-w`） |
 | 日志面板样式块 | 5 文件各自一套（55vh/60vh/520、12/13px、两套字体） | **0**（`.log-viewer` 单源） |
@@ -986,3 +987,123 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 | 自绘「域名 chip」 | `span` + 5 条样式 | **StatusTag**（1 处收敛） |
 | 新条款 | 0 | **92 条**（14 族） |
 | 全量测试 | 2288 | **2288 通过**（新增 dsPatterns 后条数随之增加） |
+
+---
+
+## 27.28 实测 12 组问题的标准补条（2026-11-26）
+
+> 来源：用户在真实环境逐项指出的 12 组问题（规则表列宽/对齐、弹框说明贴边、表单行偏上、
+> 多列无标签、筛选行孤儿、自动封禁说明归属、备份表空白、DNS 配置说明折行、接入卡等高、
+> API 接入页头/对比度）。本节把「改成什么样算对」写成可判定条款，并给出实现与守卫；
+> **不改任何文案、不减任何功能**。前 27 节的条款继续有效，冲突处以本节为准。
+
+### 27.28.1 覆盖矩阵（问题 → 条款 → 实现 → 守卫）
+
+| # | 实测问题 | 条款 | 实现 | 守卫 |
+|---|---|---|---|---|
+| 1 | 规则表列宽/对齐混乱、更新者省略号、状态开关挤操作列、上游类型过宽、右侧空白 | **DS-TB-18…21** | 表头/单元格同对齐（删 `header-align`）；短列按预算设宽（更新者 88/120、健康 80/96、状态 80/130、上游类型 88/112、操作 184/260）；操作列右对齐；内容列 `min-width` 吸剩余宽 | `tests/dsTable.spec.ts`（单对齐源 + 操作列右对齐）、`tests/dsLayout12.spec.ts`（预算表/事件表总宽）、`npm run check:layout`（裁切/对齐/滚动/空白） |
+| 2 | 弹框顶部说明贴左边框 | **DS-DG-2** | `.el-dialog` 用 `:has(label[style*=…])` 取标签宽 → `--dlg-label-w`；正文/步骤/表单直属说明块 `margin-left` 对齐字段列 | `tests/dsLayout12.spec.ts` + `check:layout`（说明左缘 = 字段列） |
+| 3 | 开关/输入相对标签偏上 | **DS-FM-1/4** | `.el-form-item__content{align-items:center;min-height:28}`；删除 `align-items:baseline`；textarea/代码/表格例外顶对齐 | `dsLayout12`（单源）+ `check:layout`（标签/控件中心差 ≤0.5px，6 个弹框） |
+| 4 | 高级选项输入整体偏上 | **DS-FM-1/4** | 同上（全站单源，向导不再自写对齐） | 同上（高级选项/代理超时弹框实测） |
+| 5 | 两列字段第二列无标签 | **DS-FM-5** | 两列网格无标签控件必须 `-full` 跨列或带 `#label`；代理超时字段恒 `:label` | `dsLayout12`（AST 扫描 + 判别自测） |
+| 6 | 拦截页预览小标题贴 header、底部贴弹框底 | **DS-DG-3/4** | 正文 `padding: 16 24 16`；页脚上 8（正文→页脚 24）；无页脚弹框底部 ≥16 | `dialogFormRhythm`/`securityViewsProjection`（留白单源）+ `check:layout`（top/bottom gap） |
+| 7 | 事件日志筛选行把 URI 挤到第二行 | **DS-FT-9/10/11** | 语义槽 `.filter-range/.filter-select/.filter-input/.filter-uri` + flex-grow 填满；按钮组右吸附 | `dsPatterns`（槽位/令牌）+ `check:layout`（末行填充/孤儿行） |
+| 8 | 自动封禁说明挤窄列、顶部说明归属不明、确认/可疑两列无逻辑 | **DS-DG-5** | 口径两组等宽两列；共享口径说明降为字段级块；两列网格字段说明改块级 | `dsLayout12` + `dialogFormRhythm`（字段级块不占分区名额）+ `check:layout` |
+| 9 | 备份与还原表格右侧大片空白 | **DS-TB-20** | 内容列 `width:230` → `min-width:230` 吸剩余宽；操作列右对齐 | `dsLayout12` + `check:layout`（固定列合计后的 gutter ≤20） |
+| 10 | DNS 配置说明挤换行、贴 head、开关未对齐 | **DS-DG-3/5 + DS-FM-1** | 正文上留白 16；提供商说明降为字段级块（独占控件列宽）；开关中线对齐 | `check:layout`（DNS 弹框 top gap/说明换行/开关中心） |
+| 11 | 接入方式两卡一高一低 | **DS-C-6** | `.keys-mcp-block` 加 `equal-height-row`（el-col 拉伸 + 卡 100%） | `dsLayout12` + `check:layout`（同排卡片高度差 ≤0.5px） |
+| 12 | API 接入页头/间距不一致、整体对比度偏低 | **DS-P-8 + DS-COL-4** | Settings 的 apikeys 分支不再包 `.page`（消除双层容器的 gap/max-width）；`--text-secondary #4b5563`、`--text-muted #6b7280`（AA） | `dsLayout12`（页头单源/对比度）+ `check:layout`（页头几何与文字对比度） |
+
+### 27.28.2 表格列宽与对齐（DS-TB-18…21）
+
+- **DS-TB-18** 表头与单元格**同对齐**：全站禁 `header-align` 属性（单对齐源 = 列的 `align`）。
+  数值列 = `class-name="is-num"` + `align="right"`（表头与数值同右缘）。表头文字不得被裁切：
+  列宽必须 ≥ 表头内容宽（CDP：`th .cell` 的 `scrollWidth ≤ clientWidth + 1`）。
+- **DS-TB-19** 操作列：`fixed="right"`（表宽超出容器时钉住）+ `align="right"`；`.row-actions`
+  右缘与单元格内容右缘差 ≤1px；列宽预算 = 按钮总宽 + 4×8 gap + 2×16 单元格内边距（规则表 zh 184 /
+  en 260）。操作列不参与压缩（定宽，不给 `min-width`）。
+- **DS-TB-20** 列宽策略：
+  1. **内容驱动列**（名称/域名/描述/内容）用 `min-width`，是表格吸剩余宽度的唯一渠道；
+  2. **短列**（更新者/健康/状态/TLS/上游类型/时间）用 `width` 且 ≥ 内容预算（见 27.28.3），
+     一旦压到出现省略号即违例；
+  3. 表格必须铺满容器：无固定列时不得出现横向滚动；**最小列宽合计超出容器时允许横向滚动，
+     但必须无固定列**（固定列会盖住被裁的列——状态开关压操作列的直接成因），且最后一列右侧
+     gutter ≤20（Element 滚动条槽宽）；禁止「固定列合计 < 容器且无内容列吸收」的右侧大片空白；
+  4. 允许的省略只有**已声明**形态：`show-overflow-tooltip`（`.cell.el-tooltip`）或列内自带
+     `el-tooltip` 触发器；未声明的截断（尤其表头）一律违例。
+- **DS-TB-21** 宽度预算表（本批落地值）：
+
+| 列语义（规则表） | zh | en | 依据 |
+|---|---:|---:|---|
+| 更新者 | 88 | 120 | 用户名 7 字符 + 2×16；en 标签 Updater 折行余量 |
+| 健康 | 80 | 96 | StatusTag（正常/未发布）+ 2×16 |
+| 状态（开关） | 80 | 130 | 开关 40 + tooltip 包裹盒 + 2×16（原 64 溢出 8px 压到操作列） |
+| 上游类型 | 88 | 112 | StatusTag（静态/动态 DNS）+ 表头不折行 |
+| 操作 | 184 | 260 | 5 按钮 + 4×8 gap + 2×16 |
+
+事件表（zh 定宽）：时间 176 / 动作 85 / 规则 120 / 阶段 120 / 触发类型 110 / 策略 130 /
+客户端 IP 196 / 方法 80 / URI 120 / 评分 70 / 操作 84，合计 **1291 ≤ 1298**（无横向滚动）；
+长文本列声明 `show-overflow-tooltip`。备份表：内容列 `min-width:230` 吸收剩余宽度。
+
+### 27.28.3 弹框留白与说明归属（DS-DG-2…6）
+
+- **DS-DG-2** 正文里的说明条（`.info-note-bar`）与说明块（`.form-note-block`）左缘 = **字段内容列**
+  左缘；左标签表单的缩进 = 标签宽（112/144，读 `--dlg-label-w`），无左标签（`label-position=top`
+  或无表单）时为正文内缘。说明不得贴弹框左边框。
+- **DS-DG-3** 三段留白：标题区 20/24/16，正文上下 **16**，页脚上 8、下 16（正文→页脚 24）。
+  无页脚弹框的正文底部同样 ≥16（预览/日志类弹框不再贴底）。
+- **DS-DG-4** 正文首个元素（小标题/说明/表格）距标题区 ≥16；步骤容器不得再加纵向 padding（禁止 24 双倍）。
+- **DS-DG-5** 说明归属：顶部说明每个弹框只保留**一段**；分区说明按分区标题挂一条块；两列网格里
+  每个宽控件（下拉/数字占满列宽）的说明是**字段级说明块**（`FormNote block`），不得挤成控件右侧窄柱；
+  共享说明挂在所属分组标题/两组之下，不悬空。
+- **DS-DG-6** 同区块间距统一：字段行距 12、分区间距 24、分区标题上距 20、说明块上下 8（全部走
+  `--form-*` / `--dlg-*` 令牌，组件内 0 处纵向字面量）。两条口径共用单源：`.dlg-form` 与 `.page-form`。
+
+### 27.28.4 表单行中线（DS-FM-1…5）
+
+- **DS-FM-1** 一行内 label、输入/选择/数字框、开关、复选/单选、行内说明**全部中线对齐**：
+  单源 `.el-form-item__content { align-items:center; min-height:var(--control-h) }`；
+  禁止 `align-items:baseline`（历史偏移：28px 控件 −2px、20px 开关 −6px、24px 按钮 −4px）。
+- **DS-FM-2** 行内说明空间不足时整条换到下一行并占满控件列（`flex-wrap: wrap` + `min-width:3em`），
+  不再 `nowrap` 把控件压窄、把说明挤成 1–3 字/行的窄柱。
+- **DS-FM-3** 多行字段（`textarea` / 代码编辑器 / 内嵌表格）标签顶对齐，控件首行与标签首行同基线；
+  这是中线规则的唯一例外。
+- **DS-FM-4** 实测判据：带标签的字段行，标签中心与首个控件中心差 ≤0.5px（CDP，6 个弹框）。
+- **DS-FM-5** 多列字段必有标签：两列网格里无 `label`/`#label` 的 `el-form-item` 必须整行跨列
+  （`-full` 类）；不得出现裸第二列控件。代理超时字段组件（`ProxyTimeoutFields`）恒渲染 `:label`。
+
+### 27.28.5 筛选行栅格（DS-FT-9…11）
+
+- **DS-FT-9** 控件按语义槽取宽（令牌单源）：`.filter-range`（datetime 360 / date 320）、
+  `.filter-time`（160）、`.filter-select`（200）、`.filter-input`（240）、`.filter-uri`（满宽剩余，
+  基准 240）。页面禁再写内联 `width`。
+- **DS-FT-10** 每行按 flex 基准宽分配、控件 `flex-grow` 填满，按钮组 `margin-left:auto` 右吸附：
+  末行不得留尾随空白；不得出现单控件孤儿行（除非全行只有一行）。
+- **DS-FT-11** 行数容量：同一筛选行内控件数 ≥2 才换行；URI 必须在首行或与其它控件同行，
+  不得被挤成独立一行、宽度不得 <200。
+
+### 27.28.6 同排卡片等高（DS-C-6）
+
+同排两张及以上卡片必须等高：`el-row` 挂 `.equal-height-row`（`align-items:stretch`），
+每个 `el-col` 拉伸、卡 `height:100%`。高度差 >0.5px = 违例（CDP）。
+
+### 27.28.7 页头单源与嵌套页（DS-P-8）
+
+- 一级页页头唯一形态 `PageHeader`（§27.11 DS-P-2 继续有效）；分页分支直接渲染自带 `.page` 根的
+  整页组件时，**不得再包一层 `.page`**（双层 gap/max-width 使页头与其它一级页间距不一致）。
+- 判据：每个一级页 `.page` 根数量 = 1；标题 18 / 描述 13 / 页头→首区块 20；跨页标题与描述左缘一致。
+
+### 27.28.8 文字对比度（DS-COL-4…6）
+
+- **DS-COL-4** 文字令牌对全部浅色面达 WCAG AA：
+  `--text-primary #111827`、`--text-regular #374151`、`--text-secondary #4b5563`（白底 7.5:1）、
+  `--text-muted #6b7280`（白底 4.8:1）；正文与次要文字 ≥4.5:1。
+- **DS-COL-5** 禁用态（EP 禁用文字映射 `--text-muted`）≥3:1。
+- **DS-COL-6** 令牌值 CSS ↔ `src/designTokens.ts` 两端同值；图表/占位色随令牌变化，不得回写旧浅灰。
+
+### 27.28.9 守卫与验收
+
+- 静态：`tests/dsLayout12.spec.ts`（新增；每族含 R-1 判别自测）+ `dsTable`（单对齐源/操作列）
+  + `dsPatterns`（筛选槽位）+ `dialogFormRhythm`/`securityViewsProjection`（留白单源）。
+- 几何：`npm run check:layout -- --base … --user … --password …`（真实 Chromium；缺数据记 skipped）。
+- 门禁：`npm test` 全绿；`npm run build` exit 0；`npm run check:row-align` 中英各 11 页绿。

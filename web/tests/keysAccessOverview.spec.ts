@@ -89,7 +89,7 @@ test('概览页签：接入统计卡仅管理员渲染，非管理员读说明�
   // 接入方式卡（端点/鉴权/用途）不受管理员门影响：页签内不得出现整段门控的 <template v-if>
   const gatedTemplates = openTags(overview, 'template').filter((tag) => hasDir(tag, 'v-if'))
   assert.deepEqual(gatedTemplates, [], '概览页签不得用 <template v-if> 整段门控（会把接入方式卡一并藏掉）')
-  const accessRow = openTags(overview, 'el-row').find((tag) => attr(tag, 'class') === 'keys-mcp-block')
+  const accessRow = openTags(overview, 'el-row').find((tag) => (attr(tag, 'class') ?? '').split(/\s+/).includes('keys-mcp-block'))
   assert.ok(accessRow, '接入方式卡必须在位')
   assert.ok(!hasDir(accessRow, 'v-if') && !hasDir(accessRow, 'v-else'), '接入方式卡不得挂角色门')
 })

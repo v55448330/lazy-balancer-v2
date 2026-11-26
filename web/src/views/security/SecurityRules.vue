@@ -30,7 +30,7 @@
         </el-table-column>
         <!-- 本列对 CRS/威胁/爬虫是条目数，对 IP 地理库是库文件大小——
              列名必须两义都覆盖，否则字节数会被读成条目数 -->
-        <el-table-column header-align="left" class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" width="120" align="right">
+        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" width="120" align="right">
           <template #default="{ row }"><span class="lib-count">{{ row.count }}</span></template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
@@ -55,7 +55,7 @@
         <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colNextUpdate')" width="150">
           <template #default="{ row }">{{ row.nextUpdate }}</template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.common.actions')" width="170">
+        <el-table-column align="right" :label="t('common.app.views.secRules.common.actions')" width="170">
           <template #default="{ row }">
               <div class="row-actions">
             <el-button size="small" link type="primary" :data-lib-key="row.key" @click="openLibDialog(row as LibRow)">{{ t('common.app.views.secRules.lib.updateDetail') }}</el-button>
@@ -89,13 +89,13 @@
             <el-table-column prop="category" :label="t('common.app.views.secRules.common.category')" min-width="210">
               <template #default="{ row }"><StatusTag tone="info">{{ crsCategoryLabel(row.category) }}</StatusTag></template>
             </el-table-column>
-            <el-table-column header-align="left" class-name="is-num" :label="t('common.app.views.secRules.rulesTab.colSize')" width="100" align="right">
+            <el-table-column class-name="is-num" :label="t('common.app.views.secRules.rulesTab.colSize')" width="100" align="right">
               <template #default="{ row }">{{ formatSize(row.size) }}</template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.common.updateTime')" width="170">
               <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
             </el-table-column>
-            <el-table-column label="" width="80">
+            <el-table-column align="right" label="" width="80">
               <template #default><div class="row-actions"><el-button link type="primary" size="small">{{ t('common.app.views.secRules.common.view') }}</el-button></div></template>
             </el-table-column>
           </el-table>
@@ -175,7 +175,7 @@
             <el-table-column :label="t('common.app.views.secRules.common.updater')" width="110">
               <template #default="{ row }">{{ getUpdaterName(row.updated_by) }}</template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
+            <el-table-column align="right" :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
               <template #default="{ row }">
                 <div class="row-actions">
                 <el-button size="small" link type="primary" @click="openRuleDialog(row as CustomRule)">{{ isReadOnly ? t('common.app.views.secRules.common.view') : t('common.app.views.secRules.common.edit') }}</el-button>
@@ -245,7 +245,7 @@
             <el-table-column :label="t('common.app.views.secRules.common.updater')" width="110">
               <template #default="{ row }">{{ getUpdaterName(row.updated_by) }}</template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
+            <el-table-column align="right" :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
               <template #default="{ row }">
                 <div class="row-actions">
                 <el-button size="small" link type="primary" @click="openIpListDialog(row as IPListRow)">{{ isReadOnly || (row.system && !row.preset_autoban) ? t('common.app.views.secRules.common.view') : t('common.app.views.secRules.common.edit') }}</el-button>
@@ -445,7 +445,7 @@
             <div class="dialog-panel dialog-panel--flush">
               <el-table class="ds-table" :data="ipListEntriesPaged" size="small" max-height="360">
               <template #empty><EmptyState :description="t('common.app.views.secRules.ipDialog.emptyEntriesAdd')" :image-size="50" /></template>
-              <el-table-column header-align="left" class-name="is-num" label="#" width="50" align="right">
+              <el-table-column class-name="is-num" label="#" width="50" align="right">
                 <template #default="{ $index }"><span class="ip-entry-index">{{ (ipListPagedIndexes[$index] ?? 0) + 1 }}</span></template>
               </el-table-column>
               <el-table-column label="IP / CIDR" min-width="230">
@@ -522,7 +522,7 @@
 <!-- 导入重复条目弹窗（点导入即判定，不写表不执行导入）：简易样式 -->
 <el-dialog v-model="importDuplicateVisible" :title="t('common.app.views.secRules.importDup.title')" width="min(960px, 94vw)" append-to-body :close-on-click-modal="false" class="dlg-form">
   <el-table class="ds-table" :data="importDuplicates" size="small" max-height="240">
-    <el-table-column align="right" header-align="left" class-name="is-num" :label="t('common.app.views.secRules.importDup.colLineNo')" width="70">
+    <el-table-column align="right" class-name="is-num" :label="t('common.app.views.secRules.importDup.colLineNo')" width="70">
       <template #default="{ row }">{{ row.lineNo }}</template>
     </el-table-column>
     <el-table-column :label="t('common.app.views.secRules.importDup.colAddress')" min-width="180">
@@ -595,7 +595,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column header-align="left" class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" width="120" align="right">
+          <el-table-column class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" width="120" align="right">
             <template #default="{ row }">{{ row.size ? formatSize(row.size) : '—' }}</template>
           </el-table-column>
           <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">
@@ -666,7 +666,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column header-align="left" class-name="is-num" :label="t('common.app.views.secRules.common.entryCount')" width="100" align="right">
+        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.common.entryCount')" width="100" align="right">
           <template #default="{ row }">{{ row.entry_count ? formatInt(row.entry_count) : '—' }}</template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">
@@ -731,7 +731,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column header-align="left" class-name="is-num" :label="t('common.app.views.secRules.common.entryCount')" width="100" align="right">
+        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.common.entryCount')" width="100" align="right">
           <template #default="{ row }">{{ row.entry_count ? formatInt(row.entry_count) : '—' }}</template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">

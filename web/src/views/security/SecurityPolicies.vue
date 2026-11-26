@@ -54,7 +54,7 @@
             <AccessibleLink type="primary" @click="openDialog(row as PolicySummary)">{{ presetName(row as PolicySummary) }}</AccessibleLink>
           </template>
         </el-table-column>
-        <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.policies.table.relatedRules')" width="112">
+        <el-table-column align="right" class-name="is-num" :label="t('app.security.policies.table.relatedRules')" width="112">
           <template #default="{ row }">
             <!-- 关联规则 drill-down 必须键盘可达：hover-only tooltip 里的 div 既开不了
                  也点不到，而 role="button" 的 span 没有任何激活行为=假按钮。改用
@@ -93,7 +93,7 @@
              历史（用户反馈）92→108（大数字标签留白不足），差额从内容摘要 min-width 340→324 划出。
              disable-transitions：el-tag 内置 <Transition name="el-zoom-in-center" appear>，切阶段 tab 时
              行重建会重播缩放淡入，居中缩放令标签左缘从中心外起步再回位（视觉上「数字先右偏再归位」）。 -->
-        <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.policies.table.trigger24h')" width="108">
+        <el-table-column align="right" class-name="is-num" :label="t('app.security.policies.table.trigger24h')" width="108">
           <template #default="{ row }">
             <StatusTag v-if="(row.trigger_24h ?? 0) > 0" disable-transitions tone="danger" class="policy-trigger-tag">{{ row.trigger_24h }}</StatusTag>
             <StatusTag v-else disable-transitions tone="info" class="policy-trigger-tag">0</StatusTag>
@@ -121,7 +121,7 @@
         <el-table-column :label="t('app.security.policies.table.updatedBy')" width="110">
           <template #default="{ row }">{{ getUpdaterName(row.updated_by) }}</template>
         </el-table-column>
-        <el-table-column v-if="!isReadOnly" :label="t('app.security.policies.table.actions')" min-width="230" fixed="right">
+        <el-table-column v-if="!isReadOnly" align="right" :label="t('app.security.policies.table.actions')" min-width="230" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
             <el-button size="small" link type="primary" @click="openDialog(row as PolicySummary)">{{ policyTypeOf(row as PolicySummary) === 'mixed' ? t('app.security.policies.action.view') : t('app.security.policies.action.edit') }}</el-button>

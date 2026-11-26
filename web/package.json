@@ -15,6 +15,7 @@
     "typecheck:test": "vue-tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.node.json",
     "build:vite": "vite build",
     "check:row-align": "node scripts/check-table-row-align.mjs",
+    "check:layout": "node scripts/check-layout-standards.mjs",
     "build": "npm run test:coverage && npm run typecheck:src && npm run typecheck:test && npm run build:vite",
     "preview": "vite preview"
   },

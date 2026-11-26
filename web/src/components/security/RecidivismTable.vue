@@ -42,10 +42,10 @@
           <StatusTag v-else tone="info">{{ t('app.security.overview.autoban.recidivismStatusNone') }}</StatusTag>
         </template>
       </el-table-column>
-      <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.overview.autoban.recidivismColHits24h')" width="90">
+      <el-table-column align="right" class-name="is-num" :label="t('app.security.overview.autoban.recidivismColHits24h')" width="90">
         <template #default="{ row }">{{ row.hits_24h ?? 0 }}</template>
       </el-table-column>
-      <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.overview.autoban.recidivismColOffenses')" width="100">
+      <el-table-column align="right" class-name="is-num" :label="t('app.security.overview.autoban.recidivismColOffenses')" width="100">
         <template #default="{ row }">{{ row.offense_count }} {{ t('app.security.overview.autoban.times') }}</template>
       </el-table-column>
       <el-table-column :label="t('app.security.overview.autoban.recidivismColLastBan')" width="160">
@@ -64,7 +64,7 @@
         <template #default="{ row }">{{ row.last_event_at ? formatDate(row.last_event_at) : '—' }}</template>
       </el-table-column>
       <!-- 操作列：移除单条记账（封禁中禁用，须先取消封禁）。 -->
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColActions')" width="100">
+      <el-table-column align="right" :label="t('app.security.overview.autoban.recidivismColActions')" width="100">
         <template #default="{ row }">
           <div class="row-actions">
           <el-tooltip :show-after="200" :content="row.ban_status && row.ban_status !== 'none' ? t('app.security.overview.autoban.recidivismRemoveBannedTip') : blockedReason" :disabled="writable && (!row.ban_status || row.ban_status === 'none')" placement="top">

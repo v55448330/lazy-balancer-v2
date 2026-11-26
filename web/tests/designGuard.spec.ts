@@ -65,7 +65,7 @@ test('设计守卫：v-model.number 仅限登记的百分号输入（其余 el-i
   }
 })
 
-test('设计守卫：通知/密钥面表头左对齐（设计标准 bearer，禁 center/right）', () => {
+test('设计守卫：通知/密钥面表头禁 center；右对齐只允许操作列（§27.28 DS-TB-18/19）', () => {
   const bearers = [
     'src/views/notifications/NotificationCenter.vue',
     'src/views/notifications/DeliveryLog.vue',
@@ -74,7 +74,13 @@ test('设计守卫：通知/密钥面表头左对齐（设计标准 bearer，禁
   ]
   for (const f of bearers) {
     const src = code(f)
-    assert.ok(!/align="(center|right)"/.test(src), `${f} 表头/列 align=center/right，违反表头左对齐标准`)
+    assert.ok(!/align="center"/.test(src), `${f} 表头/列禁止 align=center（表头与单元格同对齐）`)
+    // 右对齐单源：只允许出现在含 .row-actions 的操作列上（数值列由 dsTable 守卫管）。
+    for (const m of src.matchAll(/<el-table-column\b(?:[^>"']|"[^"]*"|'[^']*')*>/g)) {
+      if (!/\salign="right"/.test(m[0])) continue
+      const end = src.indexOf('</el-table-column>', m.index)
+      assert.ok(src.slice(m.index, end).includes('row-actions'), `${f} 非操作列不得 align=right：${m[0].slice(0, 80)}`)
+    }
   }
 })
 

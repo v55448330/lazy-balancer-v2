@@ -20,7 +20,7 @@
         <AccessStatsCards v-if="isAdmin" :api-key-stats="apiKeyStats" :mcp-stats="mcpStats" :rest-stats="restOverview" />
         <div v-else class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.keys.statsAdminOnly') }}</span></div>
         <div class="section-label">{{ t('app.notification.keysAccess.accessMethodTitle') }}</div>
-        <el-row :gutter="16" class="keys-mcp-block">
+        <el-row :gutter="16" class="keys-mcp-block equal-height-row">
           <el-col :xs="24" :md="12">
             <SectionCard class="access-card" :title="t('app.notification.keysAccess.apiCardTitle')">
               <template #icon><el-icon><Key /></el-icon></template>
@@ -178,7 +178,7 @@
           <span v-else class="cell-time">{{ formatDate(scope.row.last_used) }}</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('app.notification.deliveries.colAction')" width="165" fixed="right">
+      <el-table-column align="right" :label="t('app.notification.deliveries.colAction')" width="165" fixed="right">
         <template #default="scope">
           <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
             <div class="row-actions">
@@ -1089,9 +1089,6 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 .form-section-head { margin-top: 24px; }
 .section-label { font-size: 14px; font-weight: 600; color: var(--text-regular); margin: 20px 0 12px; }
 .switch-hint { margin-left: 12px; font-size: 12px; color: var(--text-secondary); }
-.header-actions { display: flex; gap: 8px; }
-.header-actions :deep(a.el-button) { text-decoration: none; }
-.header-actions :deep(.el-button .el-icon) { margin-right: 4px; }
 
 .key-col { margin-bottom: 20px; }
 
@@ -1132,8 +1129,6 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 
 
 @media (max-width: 767px) {
-  .page-header { align-items: flex-start; flex-direction: column; gap: 12px; }
-  .header-actions { width: 100%; flex-wrap: wrap; }
   .key-actions { flex-wrap: wrap; }
 }
 

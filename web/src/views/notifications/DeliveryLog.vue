@@ -85,7 +85,7 @@
           <span v-else class="ev-more">—</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('app.notification.deliveries.colAction')" width="110">
+      <el-table-column align="right" :label="t('app.notification.deliveries.colAction')" width="110">
         <template #default="scope">
           <div class="row-actions">
           <el-button

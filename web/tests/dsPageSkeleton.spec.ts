@@ -146,12 +146,20 @@ const walkElements = (nodes: readonly TemplateChildNode[], visit: (node: Element
 }
 
 test('DS-P-1 页面根容器唯一：整页视图顶层根必须是 .page；子卡视图 .page-stack/单卡', () => {
+  // 页根委托：分支页（Settings 的 API 接入页签）直接渲染自带 .page 的整页组件，
+  // 不得再包一层 .page（双层 gap/max-width 使页头与其它一级页不一致）。
+  // 委托目标必须是已登记的整页视图，集合本身被断言（不能随手加）。
+  const PAGE_COMPONENT_ROOTS: Record<string, string> = { APIKeys: 'src/views/Keys.vue' }
+  for (const target of Object.values(PAGE_COMPONENT_ROOTS)) {
+    assert.ok(PAGE_VIEWS.includes(target), `页根委托目标 ${target} 必须已登记为整页视图`)
+  }
   for (const file of [...PAGE_VIEWS, ...HEADERLESS_PAGES]) {
     const roots = topLevelElements(templateAst(file).children)
     const pageRoots = roots.filter((root) => root.tag === 'div' && /(^|\s)page(\s|$)/.test(elementAttr(root, 'class') ?? ''))
     assert.ok(pageRoots.length >= 1, `${file} 必须有 <div class="page"> 根容器`)
     for (const root of roots) {
       if (pageRoots.includes(root)) continue
+      if (PAGE_COMPONENT_ROOTS[root.tag] !== undefined) continue
       assert.ok(isTeleportedRoot(root.tag.toLowerCase()), `${file} 顶层多余根 <${root.tag}>（只允许 .page 与 el-dialog/el-drawer）`)
     }
   }

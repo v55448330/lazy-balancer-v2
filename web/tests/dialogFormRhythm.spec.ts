@@ -121,11 +121,21 @@ const sections = (region: string): string[] => {
   return out
 }
 
-/** 每个分区最多一条说明块。 */
+/** 每个分区最多一条**分区级**说明块。
+ * 字段级说明块（挂在 el-form-item 内容里的 FormNote block，如两列网格中宽控件
+ * 下方的说明）不属于「分区说明块」：它归属该字段，不占用分区的唯一名额
+ * （§27.28 DS-DG-5 自动封禁两列网格即此形态）。 */
+const insideFormItem = (text: string, index: number): boolean => {
+  const opens = [...text.matchAll(/<el-form-item\b/g)].filter((m) => m.index! < index).length
+  const closes = [...text.matchAll(/<\/el-form-item>/g)].filter((m) => m.index! < index).length
+  return opens > closes
+}
+
 const blocksPerSectionViolations = (region: string): string[] => {
   const out: string[] = []
   for (const part of sections(region)) {
-    const count = (part.match(FORM_NOTE_BLOCK) ?? []).length
+    const blocks = [...part.matchAll(FORM_NOTE_BLOCK)]
+    const count = blocks.filter((m) => !insideFormItem(part, m.index!)).length
     if (count > 1) out.push(`分区内 ${count} 条说明块`)
   }
   return out
@@ -335,6 +345,8 @@ test('判别自测：违规样本必须被抓到', () => {
   assert.deepEqual(hintViolations('<div class="form-tip-line">x</div>'), ['旧写法 class="form-tip-line"'])
   assert.deepEqual(hintViolations('<span class="form-hint-inline">x</span>'), ['裸类名 class="form-hint-inline"'])
   assert.deepEqual(blocksPerSectionViolations('<div v-show="currentStep === 1"><FormNote block><p>a</p></FormNote><FormNote block><p>b</p></FormNote></div>'), ['分区内 2 条说明块'])
+  // 字段级说明块（el-form-item 内）不占分区名额：两列网格里每个宽控件各挂一条是合法形态
+  assert.deepEqual(blocksPerSectionViolations('<div v-show="currentStep === 1"><el-form-item><FormNote block><p>a</p></FormNote></el-form-item><el-form-item><FormNote block><p>b</p></FormNote></el-form-item></div>'), [])
   assert.deepEqual(spacingViolations('.dlg-form .el-form-item { margin-bottom: 18px }'), ['.dlg-form .el-form-item { margin-bottom: 18px }'])
   assert.deepEqual(spacingViolations('.dlg-form .el-form-item { margin-bottom: var(--form-row-gap) }'), [])
   assert.deepEqual(spacingViolations('.dlg-form .strategy-card { padding: 6px 10px }'), ['.dlg-form .strategy-card { padding: 6px 10px }'])
@@ -368,8 +380,8 @@ test('R6 主源三条留白规则存在且用节奏 token（防止有人把单�
   const css = code('src/styles/main.css')
   for (const [selector, expected] of [
     [':is(.el-dialog__header, .el-drawer__header)', 'var(--dlg-title-pad-y) var(--dlg-inset) var(--dlg-gap)'],
-    ['.el-dialog__body', '0 var(--dlg-inset) var(--dlg-body-pad-bottom)'],
-    ['.el-dialog__footer', 'var(--dlg-body-pad-bottom) var(--dlg-inset) var(--dlg-footer-pad-y)'],
+    ['.el-dialog__body', 'var(--dlg-body-pad-y) var(--dlg-inset) var(--dlg-body-pad-bottom)'],
+    ['.el-dialog__footer', 'var(--form-note-gap) var(--dlg-inset) var(--dlg-footer-pad-y)'],
   ] as const) {
     assert.equal(cssDeclarations(css, selector).get('padding'), expected, `${selector} 留白必须走 token`)
   }

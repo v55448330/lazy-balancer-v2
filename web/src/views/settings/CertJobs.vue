@@ -93,7 +93,7 @@
         <span v-else class="cell-empty">-</span>
       </template>
     </el-table-column>
-    <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.settings.certJobs.colRetries')" width="80">
+    <el-table-column align="right" class-name="is-num" :label="t('app.settings.certJobs.colRetries')" width="80">
       <template #default="{ row }">
         <!-- 仅终态失败显示 N（= renewal_attempts，上限=续签重试次数配置）；
              在途/成功/禁用显示 -。冷却列让位时，等待 CA 的冷却值并入本格 tooltip -->
@@ -111,7 +111,7 @@
         <span v-else class="cell-empty">-</span>
       </template>
     </el-table-column>
-    <el-table-column :label="t('app.settings.certJobs.colActions')" width="130">
+    <el-table-column align="right" :label="t('app.settings.certJobs.colActions')" width="130">
       <template #default="{ row }">
         <div class="row-actions">
         <el-button link type="primary" size="small" @click="viewLogs(row as CertJobListItem)">{{ t('app.settings.certJobs.logBtn') }}</el-button>

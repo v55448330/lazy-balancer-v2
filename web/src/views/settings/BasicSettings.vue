@@ -483,15 +483,16 @@
           <el-table-column :label="t('app.settings.basic.autoBackup.colVersion')" width="90">
             <template #default="{ row }">{{ row.app_version || '—' }}</template>
           </el-table-column>
-          <el-table-column :label="t('app.settings.basic.autoBackup.colStatus')" width="70">
+          <el-table-column :label="t('app.settings.basic.autoBackup.colStatus')" width="84">
             <template #default="{ row }">
               <StatusTag :tone="successOrDangerTone(row.status === 'success')" effect="light">
                 {{ row.status === 'success' ? t('app.settings.basic.autoBackup.success') : t('app.settings.basic.autoBackup.failure') }}
               </StatusTag>
             </template>
           </el-table-column>
-          <!-- 内容列只显备份范围（2026-09-21 用户裁定）；各表行数明细+触发方式移入 hover -->
-          <el-table-column :label="t('app.settings.basic.autoBackup.colContent')" width="230" class-name="auto-backup-scope-cell">
+          <!-- 内容列只显备份范围（2026-09-21 用户裁定）；各表行数明细+触发方式移入 hover。
+               列宽策略（§27.28 DS-TB-20）：内容列用 min-width 吸收表格剩余宽度，右侧不留空白。 -->
+          <el-table-column :label="t('app.settings.basic.autoBackup.colContent')" min-width="230" class-name="auto-backup-scope-cell">
             <template #default="{ row }">
               <el-tooltip :content="autoBackupDetailTip(row as AutoBackupRow)" placement="top" :show-after="200">
                 <span class="auto-backup-scope-text" :class="{ 'is-warning': row.sections_error }">{{ autoBackupScopeText(row as AutoBackupRow) }}</span>
@@ -501,7 +502,7 @@
           <el-table-column :label="t('app.settings.basic.autoBackup.colSize')" width="90">
             <template #default="{ row }">{{ formatBackupSize(row.size_bytes) }}</template>
           </el-table-column>
-          <el-table-column :label="t('app.settings.basic.autoBackup.colActions')" width="205">
+          <el-table-column align="right" :label="t('app.settings.basic.autoBackup.colActions')" width="205">
             <template #default="{ row }">
               <div class="row-actions">
               <el-button v-if="row.status === 'success'" link type="primary" size="small" :disabled="autoBackupActionBusy" @click="downloadAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.download') }}</el-button>

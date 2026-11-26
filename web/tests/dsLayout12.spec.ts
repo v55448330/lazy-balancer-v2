@@ -1,0 +1,270 @@
+// 实测 12 组问题的标准补条守卫（DESIGN_SPEC §27.28，2026-11-26）。
+//
+// 条款 → 断言映射（本文件只做静态判据；几何判据在 scripts/check-layout-standards.mjs
+// 用真实 Chromium 复跑：表头/单元格对齐与省略、弹框留白与说明左缘、表单行中线、
+// 筛选行行数与卡片等高）：
+//   DS-TB-18 表头与单元格同对齐        → dsTable.spec（header-align = 0 / is-num 右对齐）
+//   DS-TB-19 操作列右对齐不压缩        → dsTable.spec（row-actions 列 align="right"）+ 本文件
+//   DS-TB-20 列宽预算与表格铺满        → 本文件（语义列宽预算表 + 事件表总宽不溢出）
+//   DS-DG-2/3 说明归属 / 弹框留白      → 本文件（三段留白 + 左缘对齐规则）
+//   DS-FM-1/2 表单行中线对齐           → 本文件（align-items 单源，无 baseline）
+//   DS-FM-5 多列必有标签               → 本文件（两列网格无裸控件）
+//   DS-FT-9/10 筛选行槽位与整行填满     → dsPatterns.spec（槽位令牌/按钮组右吸附）
+//   DS-DG-5 分组说明归属               → 本文件（口径两列 + 字段级说明块）
+//   DS-C-6 同排卡片等高                → 本文件（equal-height-row 消费 + 拉伸规则）
+//   DS-P-8 页头单源                    → 本文件（无嵌套 .page；一级页必有 PageHeader）
+//   DS-COL-4 文字对比度 AA             → 本文件（令牌与背景的 WCAG 比值）
+//
+// 运行：cd web && npm test
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { code, cssDeclarations, webFiles } from './_helpers.ts'
+
+const VUE = webFiles('src', ['.vue'])
+
+// ── 对比度（DS-COL-4） ─────────────────────────────────────────────
+
+const hexToRgb = (hex: string): [number, number, number] => {
+  const raw = hex.replace('#', '')
+  assert.equal(raw.length, 6, `只支持 6 位 hex：${hex}`)
+  return [0, 2, 4].map((i) => Number.parseInt(raw.slice(i, i + 2), 16)) as [number, number, number]
+}
+
+/** WCAG 2.1 相对亮度。 */
+const luminance = (hex: string): number => {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** 两色的对比度（1–21）。 */
+const contrast = (a: string, b: string): number => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+const cssHex = (css: string, name: string): string => {
+  const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css)
+  assert.ok(m, `缺少 color 令牌 --${name}（6 位 hex）`)
+  return m[1]!
+}
+
+test('DS-COL-4：正文/次要文字对全部浅色面 ≥4.5:1，禁用态 ≥3:1', () => {
+  // R-1 变异自检：旧 muted #9ca3af 必须被判红，纯黑/白必须过。
+  assert.equal(contrast('#000000', '#ffffff').toFixed(0), '21')
+  assert.ok(contrast('#9ca3af', '#ffffff') < 4.5, '旧 --text-muted 应不达 AA（变异锚点）')
+  assert.ok(contrast('#6b7280', '#ffffff') >= 4.5)
+
+  const css = code('src/styles/main.css')
+  const fg = ['text-primary', 'text-regular', 'text-secondary', 'text-muted']
+  const bg = ['bg-primary', 'bg-secondary', 'surface-head', 'surface-note']
+  const failures: string[] = []
+  for (const f of fg) {
+    for (const b of bg) {
+      const ratio = contrast(cssHex(css, f), cssHex(css, b))
+      if (ratio < 4.5) failures.push(`--${f} on --${b} = ${ratio.toFixed(2)}:1`)
+    }
+  }
+  assert.deepEqual(failures, [], `文字令牌必须达 WCAG AA（≥4.5:1）：\n${failures.join('\n')}`)
+
+  // 禁用态：EP 禁用文字映射到 muted，白底 ≥3:1。
+  assert.equal(cssDeclarations(css, ':root').get('--el-text-color-disabled'), 'var(--text-muted)')
+  assert.ok(contrast(cssHex(css, 'text-muted'), cssHex(css, 'bg-primary')) >= 3)
+})
+
+test('DS-COL-4：JS 侧令牌与 CSS 同步（图表文字不得回退到浅灰）', () => {
+  const ts = code('src/designTokens.ts')
+  assert.match(ts, /textSecondary:\s*'#4b5563'/)
+  assert.match(ts, /textMuted:\s*'#6b7280'/)
+})
+
+// ── 弹框留白与说明归属（DS-DG-2/3） ────────────────────────────────
+
+test('DS-DG-3：弹框正文上下留白 ≥16，页脚上距 8（正文→页脚 24）', () => {
+  const css = code('src/styles/main.css')
+  assert.equal(cssDeclarations(css, '.el-dialog__body').get('padding'), 'var(--dlg-body-pad-y) var(--dlg-inset) var(--dlg-body-pad-bottom)')
+  assert.equal(cssDeclarations(css, '.el-dialog__footer').get('padding'), 'var(--form-note-gap) var(--dlg-inset) var(--dlg-footer-pad-y)')
+  const token = (name: string): string => {
+    const m = new RegExp(`--${name}:\\s*([^;]+);`).exec(css)
+    assert.ok(m, `缺少令牌 --${name}`)
+    return m[1]!.trim()
+  }
+  assert.equal(token('dlg-body-pad-y'), '16px')
+  assert.equal(token('dlg-body-pad-bottom'), '16px')
+})
+
+test('DS-DG-2：弹框说明/说明块与字段内容列左对齐（无左标签时为 0）', () => {
+  const css = code('src/styles/main.css')
+  assert.equal(cssDeclarations(css, '.el-dialog').get('--dlg-label-w'), '0px')
+  assert.equal(cssDeclarations(css, '.el-dialog:has(.el-form-item__label[style*="112px"])').get('--dlg-label-w'), '112px')
+  assert.equal(cssDeclarations(css, '.el-dialog:has(.el-form-item__label[style*="144px"])').get('--dlg-label-w'), '144px')
+  // 说明条 / 说明块在正文、步骤、表单三种直属位置都按字段列缩进。
+  const rule = /\.el-dialog :is\(\.el-dialog__body, \.step-content, \.el-form\) > :is\(([^)]*)\)\s*\{([^}]*)\}/.exec(css)
+  assert.ok(rule, '缺少弹框说明左缘对齐规则')
+  assert.match(rule[1]!, /\.form-note-block/)
+  assert.match(rule[1]!, /\.info-note-bar/)
+  assert.match(rule[2]!, /margin-left:\s*var\(--dlg-label-w, 0px\)/)
+})
+
+// ── 表单行中线对齐（DS-FM-1/2） ─────────────────────────────────────
+
+test('DS-FM-1：控件/开关/单选/行内说明中线对齐（align-items 单源，无 baseline）', () => {
+  const css = code('src/styles/main.css')
+  const content = cssDeclarations(css, '.el-form-item__content')
+  assert.equal(content.get('align-items'), 'center')
+  assert.equal(content.get('min-height'), 'var(--control-h)')
+  // 多行字段例外：textarea / 代码编辑器 / 表格内容顶对齐。
+  const exception = /\.el-form-item__content:has\(> \.el-textarea\)[\s\S]*?\{([^}]*)\}/.exec(css)?.[1] ?? ''
+  assert.match(exception, /align-items:\s*flex-start/)
+  // 旧写法（baseline）不得回潮：它让 28px 控件偏上 2px、20px 开关偏上 6px。
+  assert.doesNotMatch(css, /\.el-form-item__content:has\(> \.form-hint-inline\)\s*\{[^}]*baseline/)
+})
+
+test('DS-FM-2：行内说明空间不足时换行占满控件列（不再 shrink 成窄柱）', () => {
+  const css = code('src/styles/main.css')
+  assert.match(css, /\.el-form-item__content:has\(> \.form-hint-inline\)\s*\{[^}]*flex-wrap:\s*wrap/)
+  assert.match(css, /\.form-hint-inline\s*\{[^}]*min-width:\s*3em/)
+})
+
+// ── 多列字段必有标签（DS-FM-5） ─────────────────────────────────────
+
+const formItemOpens = (text: string): string[] =>
+  [...text.matchAll(/<el-form-item(?=[\s>])(?:[^>"']|"[^"]*"|'[^']*')*>/g)].map((m) => m[0])
+
+/** 两列网格（.autoban-grid）里无标签且未跨列的弹框行（裸第二列）。 */
+const bareGridItems = (text: string): string[] => {
+  const start = text.indexOf('<div class="autoban-grid">')
+  if (start < 0) return []
+  const end = text.indexOf('</el-collapse-item>', start)
+  const region = text.slice(start, end > start ? end : undefined)
+  const bare: string[] = []
+  for (const m of region.matchAll(/<el-form-item(?=[\s>])(?:[^>"']|"[^"]*"|'[^']*')*>/g)) {
+    const tag = m[0]
+    const body = region.slice(m.index!, region.indexOf('</el-form-item>', m.index!))
+    if (/\s(?::label|label)=/.test(tag)) continue
+    if (/<template\s+#label\b/.test(body)) continue
+    if (/autoban-grid-full/.test(tag)) continue
+    bare.push(tag)
+  }
+  return bare
+}
+
+test('DS-FM-5：两列网格每个控件必须带标签或整行跨列（不得出现裸第二列）', () => {
+  // R-1 变异自检：裸行命中、带标签/跨列不命中。
+  assert.equal(bareGridItems('<div class="autoban-grid"><el-form-item><el-input /></el-form-item></div>').length, 1)
+  assert.equal(bareGridItems('<div class="autoban-grid"><el-form-item :label="x"><el-input /></el-form-item></div>').length, 0)
+  assert.equal(bareGridItems('<div class="autoban-grid"><el-form-item class="autoban-grid-full"><el-input /></el-form-item></div>').length, 0)
+  assert.equal(bareGridItems('<div class="autoban-grid"><el-form-item><template #label><span>x</span></template><el-input /></el-form-item></div>').length, 0)
+
+  const events = code('src/views/security/SecurityEvents.vue')
+  assert.deepEqual(bareGridItems(events), [], '自动封禁两列网格存在无标签的裸控件')
+
+  // 代理超时字段：每个字段都必须带 label（字段是 v-for 单模板，标签由 :label 提供）。
+  const proxy = code('src/components/rules/ProxyTimeoutFields.vue')
+  const items = formItemOpens(proxy)
+  assert.ok(items.length >= 1, '代理超时字段扫描面失效')
+  assert.deepEqual(items.filter((tag) => !/\s:label=/.test(tag)), [], '代理超时字段必须有标签')
+})
+
+// ── 分组说明归属（DS-DG-5） ─────────────────────────────────────────
+
+test('DS-DG-5：自动封禁口径两组等宽两列，共享说明为分区块且只一条', () => {
+  const events = code('src/views/security/SecurityEvents.vue')
+  const rule = /\.autoban-scope-groups\s*\{([^}]*)\}/.exec(events)?.[1] ?? ''
+  assert.match(rule, /display:\s*grid/)
+  assert.match(rule, /grid-template-columns:\s*1fr 1fr/)
+  // 共享口径说明（scopeHint）是字段级块，不是挤在右侧的行内说明。
+  assert.match(events, /<FormNote block><p>\{\{ t\('app\.security\.events\.scopeHint'\) \}\}<\/p><\/FormNote>/)
+  // 顶部说明只保留一段（sectionBanDesc），不得出现第二段独立描述。
+  assert.equal((events.match(/class="autoban-section-desc"/g) ?? []).length, 1)
+})
+
+// ── 同排卡片等高（DS-C-6） ─────────────────────────────────────────
+
+test('DS-C-6：接入方式两卡等高（equal-height-row 消费 + 卡片填满列高）', () => {
+  const keys = code('src/views/Keys.vue')
+  assert.match(keys, /<el-row[^>]*class="keys-mcp-block equal-height-row"/)
+  const css = code('src/styles/main.css')
+  const row = cssDeclarations(css, '.equal-height-row')
+  assert.equal(row.get('align-items'), 'stretch')
+  // 两个 .el-col 各自拉伸，卡填满列高（内容不足留白而不是一高一低）。
+  assert.match(css, /\.equal-height-row > \.el-col > \.el-card\s*\{[^}]*height:\s*100%/)
+})
+
+// ── 页头单源（DS-P-8） ────────────────────────────────────────────
+
+/** 整页视图（根 .page）但页头由布局/父页承担的白名单（逐条有理由）。 */
+const HEADERLESS_PAGES: Record<string, string> = {
+  'src/views/Login.vue': '认证页无外壳（DS-AU-8）',
+  'src/views/security/ThreatScreen.vue': '暗色大屏独立域（DS-TS）',
+  'src/views/AsyncPageError.vue': '异步错误独立壳',
+  'src/views/settings/TaskMonitor.vue': '设置分页子视图，页头由 Settings.vue 提供',
+}
+
+test('DS-P-8：一级页页头唯一 PageHeader，且 Settings 不得再包一层 .page', () => {
+  const pageViews = VUE.filter((f) => {
+    const t = code(f)
+    return /^<template>\s*<div class="page"/.test(t) || /^<template>\s*<!--[\s\S]*?-->\s*<div class="page"/.test(t)
+  })
+  assert.ok(pageViews.length >= 10, `整页视图只识别到 ${pageViews.length} 个（扫描面失效）`)
+  const missing = pageViews.filter((f) => HEADERLESS_PAGES[f] === undefined && !code(f).includes('<PageHeader'))
+  assert.deepEqual(missing, [], `一级页必须使用 PageHeader：${missing.join(', ')}`)
+  // 白名单不得变成「谁都能加」：条目集合被断言。
+  assert.deepEqual(Object.keys(HEADERLESS_PAGES).sort(), [
+    'src/views/AsyncPageError.vue',
+    'src/views/Login.vue',
+    'src/views/security/ThreatScreen.vue',
+    'src/views/settings/TaskMonitor.vue',
+  ])
+
+  // API 接入页自带 .page 根：Settings 直接渲染，双层 .page 会叠两份 gap/max-width。
+  const settings = code('src/views/Settings.vue')
+  assert.match(settings, /<APIKeys v-if="activeTab === 'apikeys'" \/>/)
+  assert.doesNotMatch(settings, /<div class="page" v-if="activeTab === 'apikeys'">/)
+})
+
+// ── 表格列宽预算（DS-TB-20） ───────────────────────────────────────
+
+/** 列宽预算表（zh / en）：短列不得压到出现省略号；操作列按控件实际宽计。 */
+const COLUMN_BUDGETS: ReadonlyArray<readonly [string, readonly [string, string]]> = [
+  ['updatedBy', ['120', '88']],
+  ['health', ['96', '80']],
+  ['status', ['130', '80']],
+  ['upstreamType', ['112', '88']],
+  ['actions', ['260', '184']],
+]
+
+test('DS-TB-20：规则表短列/操作列按内容预算设宽（禁止无声明省略）', () => {
+  const rules = code('src/views/Rules.vue')
+  const missing: string[] = []
+  for (const [name, [en, zh]] of COLUMN_BUDGETS) {
+    const expected = `:width="isEn ? ${en} : ${zh}"`
+    if (!rules.includes(expected)) missing.push(`${name}: 期望 ${expected}`)
+  }
+  assert.deepEqual(missing, [], `规则表列宽必须与预算表一致：\n${missing.join('\n')}`)
+
+  // 事件表（zh 定宽）总宽 ≤ 容器（1600 视口下内容区 1298），不出横向滚动/固定列遮挡。
+  const events = code('src/views/security/SecurityEvents.vue')
+  const tableStart = events.indexOf('<el-table class="ds-table" :data="events"')
+  const tableEnd = events.indexOf('</el-table>', tableStart)
+  assert.ok(tableStart > 0 && tableEnd > tableStart, '事件表扫描面失效')
+  const region = events.slice(tableStart, tableEnd)
+  const widthSum = [...region.matchAll(/\b(?:min-)?width="(\d+)"/g)].reduce((sum, m) => sum + Number(m[1]), 0)
+  assert.ok(widthSum <= 1298, `事件表列宽合计 ${widthSum} > 1298（会出横向滚动与固定列遮挡）`)
+  assert.ok(widthSum >= 1200, `事件表列宽合计 ${widthSum} 过小（表格会留大片空白）`)
+
+  // 备份表：内容列用 min-width 吸收剩余宽度（定宽列合计 855 < 902 会留右侧空白）。
+  const basic = code('src/views/settings/BasicSettings.vue')
+  assert.match(basic, /autoBackup\.colContent'\)" min-width="230"/)
+})
+
+// ── 行为锁定：表单行居中/说明换行来自单源，不允许页面再写副本 ─────────
+
+test('DS-FM-1/2：组件内不得另写 el-form-item__content 对齐 / form-hint 换行副本', () => {
+  const offenders = VUE.filter((f) => /\.el-form-item__content\s*\{[^}]*align-items/.test(code(f)))
+  assert.deepEqual(offenders, [], `表单行对齐只允许 main.css 单源：${offenders.join(', ')}`)
+})

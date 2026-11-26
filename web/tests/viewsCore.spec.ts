@@ -165,9 +165,9 @@ test('部分下拉（partial）与整体失败都有可见提示与重试', () =
 // 取决于导航顺序。Ruling：按页前缀改名（宽度不一，不上提 main.css 统一）。
 test('日期范围筛选全局类按页前缀命名（同名全局类冲突清零）', () => {
   const events = code('src/views/security/SecurityEvents.vue')
-  assert.match(auditLog, /class="audit-filter-date-range"/)
+  assert.match(auditLog, /class="audit-filter-date-range\b/)
   assert.match(auditLog, /\.audit-filter-date-range\.el-date-editor/)
-  assert.match(events, /class="events-filter-date-range"/)
+  assert.match(events, /class="events-filter-date-range\b/)
   assert.match(events, /\.events-filter-date-range\.el-date-editor/)
   for (const [name, text] of [['AuditLog', auditLog], ['SecurityEvents', events]] as const) {
     assert.doesNotMatch(text, /class="filter-date-range"|\.filter-date-range\./, `${name} 不得再使用无前缀全局类`)

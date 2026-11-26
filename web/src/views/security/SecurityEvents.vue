@@ -94,7 +94,7 @@
               <IPLocationAction :ip="row.ip" :location="row.ip_location || ''" />
             </template>
           </el-table-column>
-          <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.events.colHitCount')" width="110" sortable :sort-by="'count'" :sort-orders="['descending']">
+          <el-table-column align="right" class-name="is-num" :label="t('app.security.events.colHitCount')" width="110" sortable :sort-by="'count'" :sort-orders="['descending']">
             <template #default="{ row }"><span :style="suggestionCountStyle(row.count)">{{ row.count }}</span></template>
           </el-table-column>
           <!-- evidence 双分数列（classic 不渲染）：确证/嫌疑拆分。 -->
@@ -104,7 +104,7 @@
               <span class="autoban-score-suspicion">{{ t('app.security.events.scoreSuspicion', { n: row.suspicion_count ?? 0 }) }}</span>
             </template>
           </el-table-column>
-          <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.events.colThresholdRatio')" min-width="150">
+          <el-table-column align="right" class-name="is-num" :label="t('app.security.events.colThresholdRatio')" min-width="150">
             <template #default="{ row }">
               <el-progress :percentage="Math.min(100, Math.round(row.count / Math.max(1, autobanStatus.threshold) * 100))" :stroke-width="8" :show-text="false" :color="suggestionProgressColor(row.count)" style="max-width: 130px; display: inline-block; vertical-align: middle;" />
               <span class="text-secondary" style="margin-left: 6px;">{{ (row.count / Math.max(1, autobanStatus.threshold)).toFixed(1) }}×</span>
@@ -123,7 +123,7 @@
             </template>
           </el-table-column>
           <!-- 观察闭环：候选行封禁（复用 useIpListAdd 处置链）。 -->
-          <el-table-column v-if="autobanWritable" :label="t('app.security.events.colAction')" width="90">
+          <el-table-column v-if="autobanWritable" align="right" :label="t('app.security.events.colAction')" width="90">
             <template #default="{ row }">
               <div class="row-actions">
               <el-button size="small" type="danger" plain @click="banSuggestion(row as AutobanSuggestion)">{{ t('app.security.events.banVerb') }}</el-button>
@@ -152,9 +152,9 @@
           format="YYYY-MM-DD HH:mm:ss"
           value-format="YYYY-MM-DD HH:mm:ss"
           :default-time="[new Date(2000, 0, 1, 0, 0, 0), new Date(2000, 0, 1, 23, 59, 59)]"
-          class="events-filter-date-range"
+          class="events-filter-date-range filter-range"
         />
-        <el-select v-model="filters.action" :placeholder="t('app.security.events.filterAction')" clearable style="width: var(--filter-w)">
+        <el-select v-model="filters.action" :placeholder="t('app.security.events.filterAction')" clearable class="filter-select">
           <el-option :label="t('app.security.events.actionBlocked')" value="blocked" />
           <el-option :label="t('app.security.events.actionLogged')" value="logged" />
           <el-option :label="t('app.security.events.actionTrust')" value="trust" />
@@ -162,13 +162,13 @@
         </el-select>
         <!-- 协议类型筛选：TCP（L4 断连事件）/HTTP（waf 口径，含带外 NULL 归并）；
              值原样透传 event_type 查询参数（后端精确匹配） -->
-        <el-select v-model="filters.event_type" :placeholder="t('app.security.events.filterType')" clearable style="width: var(--filter-w)">
+        <el-select v-model="filters.event_type" :placeholder="t('app.security.events.filterType')" clearable class="filter-select">
           <el-option label="TCP" value="tcp" />
           <el-option label="HTTP" value="waf" />
         </el-select>
         <!-- （用户需求）：规则 ID 筛选替换为三列（负载规则/触发规则/策略）
              服务端筛选（rule_name/rule_triggered/policy_name LIKE）。 -->
-        <el-input v-model="filters.rule_name" :placeholder="t('app.security.events.rulePlaceholder')" clearable style="width: var(--filter-w)" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.rule_name" :placeholder="t('app.security.events.rulePlaceholder')" clearable class="filter-input" @keyup.enter="applyFilters" />
         <!-- 触发规则筛选：多选 + 头部全选（勾的就是看的，统一正向心智）。
              全选（九类全中且无自定义 tag）或空选 = 不过滤，不发送参数；子集或含
              自定义 tag 时全部选中值英文逗号连接发送 rule_triggered（后端逐段按
@@ -184,7 +184,7 @@
           collapse-tags-tooltip
           :max-collapse-tags="1"
           :placeholder="t('app.security.events.triggeredPlaceholder')"
-          style="width: var(--filter-w)"
+          class="filter-select"
           popper-class="triggered-filter-popper"
 >
           <template #header>
@@ -209,9 +209,9 @@
                TRIGGERED_CATEGORIES 同名同序。 -->
           <el-option :label="t('app.security.events.stageHuman')" value="CC 防护" :title="t('app.security.events.ccProtectionHint')" />
         </el-select>
-        <el-input v-model="filters.policy_name" :placeholder="t('app.security.events.policyPlaceholder')" clearable style="width: var(--filter-w)" @keyup.enter="applyFilters" />
-        <el-input v-model="filters.ip" :placeholder="t('app.security.events.ipPlaceholder')" clearable style="width: var(--filter-w)" @keyup.enter="applyFilters" />
-        <el-input v-model="filters.uri" placeholder="URI" clearable style="width: var(--filter-w)" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.policy_name" :placeholder="t('app.security.events.policyPlaceholder')" clearable class="filter-input" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.ip" :placeholder="t('app.security.events.ipPlaceholder')" clearable class="filter-input" @keyup.enter="applyFilters" />
+        <el-input v-model="filters.uri" placeholder="URI" clearable class="filter-uri" @keyup.enter="applyFilters" />
         <div class="filter-actions">
           <el-button size="default" type="primary" @click="applyFilters">{{ t('app.security.events.apply') }}</el-button>
           <el-button size="default" @click="resetFilters">{{ t('app.security.events.reset') }}</el-button>
@@ -229,19 +229,19 @@
 
       <el-table class="ds-table" :data="events" v-loading="loading" stripe>
         <template #empty><EmptyState :description="t('app.security.events.empty')" :image-size="60" /></template>
-        <el-table-column prop="event_time" :label="t('app.security.events.colTime')" width="190" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
+        <el-table-column prop="event_time" :label="t('app.security.events.colTime')" width="176" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
         <el-table-column :label="t('app.security.events.colAction')" width="85">
           <template #default="{ row }">
             <StatusTag :tone="eventActionTone(row.action, row.rule_triggered)" effect="light">{{ eventActionShort(row.action, row.rule_triggered) }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.events.colRule')" min-width="130">
+        <el-table-column :label="t('app.security.events.colRule')" min-width="120" show-overflow-tooltip>
           <template #default="{ row }">
             <AccessibleLink v-if="row.rule_name || row.rule_caddy_id" type="primary" @click="goToRule(row as SecurityEvent)">{{ row.rule_name || row.rule_caddy_id || '—' }}</AccessibleLink>
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.events.colStage')" min-width="140" class-name="col-nowrap">
+        <el-table-column :label="t('app.security.events.colStage')" min-width="120" class-name="col-nowrap" show-overflow-tooltip>
           <template #default="{ row }">
             <!-- 触发阶段展示：信任名单 / IP 访问控制（黑白名单+地域+威胁库，点击看触发详情）/
                  WAF（CRS=详情+快捷排除弹框；自定义=规则详情弹框）/ 请求体异常（纯文本） -->
@@ -253,38 +253,38 @@
             <span v-else>{{ stageLabel(row as SecurityEvent) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.events.colTriggerType')" min-width="130" class-name="col-nowrap">
+        <el-table-column :label="t('app.security.events.colTriggerType')" min-width="110" class-name="col-nowrap" show-overflow-tooltip>
           <template #default="{ row }">
             <span>{{ triggerTypeLabel(row.trigger_type) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.events.colPolicy')" min-width="150">
+        <el-table-column :label="t('app.security.events.colPolicy')" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">
             <AccessibleLink v-if="row.policy_name || row.policy_id > 0" type="primary" @click="goToPolicy(row as SecurityEvent)">{{ row.policy_name || row.policy_id }}</AccessibleLink>
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <!-- 用户裁定:内容上限 ~190-200px(IPv4 126+gap+归属地 72),定宽 200 不再挤占方法/URI-->
-        <el-table-column :label="t('app.security.events.colClientIp')" width="200">
+        <!-- 用户裁定:内容上限 ~190-200px(IPv4 126+gap+归属地 72),定宽 196 不再挤占方法/URI-->
+        <el-table-column :label="t('app.security.events.colClientIp')" width="196">
           <template #default="{ row }">
             <IPLocationAction :ip="row.client_ip" :location="row.ip_location" />
           </template>
         </el-table-column>
-        <!-- OPTIONS 为最长方法名(7 字符),90 定宽 -->
+        <!-- OPTIONS 为最长方法名(7 字符),80 定宽 -->
         <!-- 方法列统一徽标（用户裁定：两协议都加，样式=el-tag 上一版）；
              disable-transitions 根治翻页时挂载动画引发的行内右飘（用户实测 bug）。 -->
-        <el-table-column prop="method" :label="t('app.security.events.colMethod')" width="90">
+        <el-table-column prop="method" :label="t('app.security.events.colMethod')" width="80">
           <template #default="{ row }">
             <StatusTag v-if="row.event_type === 'tcp'" disable-transitions class="proto-tcp-tag" tone="info">TCP</StatusTag>
             <StatusTag v-else tone="primary" disable-transitions>{{ row.method || '—' }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column prop="uri" label="URI" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="uri" label="URI" min-width="120" show-overflow-tooltip />
         <!-- （用户需求）：异常评分列——CRS 评分制下每事件携带的累计
              anomaly_score（后端已返回，此前未展示）；按分数着色便于快速识别高威胁。
              分档与大屏定级同源（utils/severityScale：≥12 高 / ≥6 中）——
              原列表 ≥15/≥5 与大屏 ≥12/≥6 双口径，同分不同色结论打架。 -->
-        <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.events.colScore')" width="80">
+        <el-table-column align="right" class-name="is-num" :label="t('app.security.events.colScore')" width="70">
           <template #default="{ row }">
             <StatusTag v-if="row.anomaly_score >= ANOMALY_SCORE_HIGH" tone="danger">{{ row.anomaly_score }}</StatusTag>
             <StatusTag v-else-if="row.anomaly_score >= ANOMALY_SCORE_MID" tone="warning">{{ row.anomaly_score }}</StatusTag>
@@ -292,7 +292,7 @@
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.events.colOps')" width="70" fixed="right">
+        <el-table-column align="right" :label="t('app.security.events.colOps')" width="84" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
             <el-button size="small" link type="primary" @click="openCtxDialog(row as SecurityEvent)">{{ t('app.security.events.detail') }}</el-button>
@@ -375,28 +375,28 @@
                     </el-checkbox-group>
                   </div>
                 </div>
-                <FormNote :text="t('app.security.events.scopeHint')" />
+                <FormNote block><p>{{ t('app.security.events.scopeHint') }}</p></FormNote>
               </el-form-item>
               <el-form-item :label="t('app.security.events.windowLabel')">
                 <el-input-number v-model="autobanForm.window_minutes" :min="1" :max="60" :step="5" controls-position="right" class="autoban-num" />
-                <FormNote :text="t('app.security.events.windowHint')" />
+                <FormNote block><p>{{ t('app.security.events.windowHint') }}</p></FormNote>
               </el-form-item>
               <el-form-item :label="t('app.security.events.thresholdLabel')">
                 <el-input-number v-model="autobanForm.threshold" :min="1" :max="10000" :step="10" controls-position="right" class="autoban-num" />
-                <FormNote :text="t('app.security.events.thresholdHint')" />
+                <FormNote block><p>{{ t('app.security.events.thresholdHint') }}</p></FormNote>
               </el-form-item>
               <el-form-item>
                 <template #label><span>{{ t(autobanFormEscalationOn ? 'app.security.events.firstBanDuration' : 'app.security.events.durationLabel') }}</span></template>
                 <el-select v-model="autobanForm.duration" class="autoban-select">
                   <el-option v-for="d in AUTOBAN_DURATIONS" :key="d" :label="autobanDurationLabel(d)" :value="d" />
                 </el-select>
-                <FormNote :text="t('app.security.events.durationHint')" />
+                <FormNote block><p>{{ t('app.security.events.durationHint') }}</p></FormNote>
               </el-form-item>
               <el-form-item :label="t('app.security.events.escalationLabel')">
                 <el-select v-model="autobanForm.escalation" class="autoban-select" :disabled="autobanFormPermanentDuration">
                   <el-option v-for="e in AUTOBAN_ESCALATIONS" :key="e" :label="autobanEscalationLabel(e)" :value="e" />
                 </el-select>
-                <FormNote :text="t(autobanFormPermanentDuration ? 'app.security.events.escalationPermanentDisabledHint' : 'app.security.events.escalationHint')" />
+                <FormNote block><p>{{ t(autobanFormPermanentDuration ? 'app.security.events.escalationPermanentDisabledHint' : 'app.security.events.escalationHint') }}</p></FormNote>
               </el-form-item>
               <!-- 升级阶梯预览：紧跟累犯升级下拉下方（同属升级语义），跨两列；
                    off/永久档隐藏（各次相同时无信息量）。 -->
@@ -409,20 +409,20 @@
                   <el-option value="classic" :label="t('app.security.events.countingClassic')" />
                   <el-option value="evidence" :label="t('app.security.events.countingEvidence')" />
                 </el-select>
-                <FormNote :text="t('app.security.events.countingModeHint')" />
+                <FormNote block><p>{{ t('app.security.events.countingModeHint') }}</p></FormNote>
               </el-form-item>
               <!-- evidence 条件字段：display:contents 组（子项直接参与父网格），
                    order 保证倍数与计数方式同行两列、打底比例次行左列。 -->
               <div v-if="autobanForm.counting_mode === 'evidence'" class="autoban-evidence-group">
                 <el-form-item :label="t('app.security.events.suspicionMultiplierLabel')" class="autoban-multiplier-item">
                   <el-input-number v-model="autobanForm.suspicion_multiplier" :min="AUTOBAN_SUSPICION_MULTIPLIER_MIN" :max="AUTOBAN_SUSPICION_MULTIPLIER_MAX" :step="1" controls-position="right" class="autoban-num" />
-                  <FormNote :text="t('app.security.events.suspicionMultiplierHint', { n: autobanForm.threshold * autobanForm.suspicion_multiplier })" />
+                  <FormNote block><p>{{ t('app.security.events.suspicionMultiplierHint', { n: autobanForm.threshold * autobanForm.suspicion_multiplier }) }}</p></FormNote>
                 </el-form-item>
                 <el-form-item :label="t('app.security.events.confirmFloorLabel')" class="autoban-floor-item">
                   <el-select v-model="autobanForm.confirm_floor_ratio" class="autoban-select">
                     <el-option v-for="f in AUTOBAN_CONFIRM_FLOOR_RATIOS" :key="f" :label="f" :value="f" />
                   </el-select>
-                  <FormNote :text="t('app.security.events.confirmFloorHint', { n: autobanConfirmFloorCount })" />
+                  <FormNote block><p>{{ t('app.security.events.confirmFloorHint', { n: autobanConfirmFloorCount }) }}</p></FormNote>
                 </el-form-item>
               </div>
             </div>
@@ -474,7 +474,7 @@
             <el-table-column :label="t('app.security.events.banCreatedAt')" width="170">
               <template #default="{ row }">{{ row.created_at ? formatDate(row.created_at) : '—' }}</template>
             </el-table-column>
-            <el-table-column v-if="autobanWritable" :label="t('app.security.events.colAction')" width="100">
+            <el-table-column v-if="autobanWritable" align="right" :label="t('app.security.events.colAction')" width="100">
               <template #default="{ row }">
                 <div class="row-actions">
                 <el-button size="small" type="primary" plain :disabled="autobanUnbanning" @click="unbanAutobanEntry(row as AutobanBanEntry)">{{ t('app.security.events.banRemoveVerb') }}</el-button>
@@ -1522,9 +1522,10 @@ const refreshPage = (): void => {
 /* 控件宽度：数字/下拉均占满列宽，每列左缘严格对齐。 */
 .autoban-num { width: 100%; }
 .autoban-select { width: 100%; }
-/* 口径分组：两组横向并排（标签顶部对齐，各占半宽），checkbox 行内紧凑。 */
-.autoban-scope-groups { display: flex; gap: 32px; flex-wrap: wrap; }
-.autoban-scope-group { margin-bottom: 4px; }
+/* 口径分组：两组等宽两列（label 列同宽、组内 checkbox 行内紧凑）；
+ * 共享说明降级为分区级块，挂在两组之下（归属=「统计哪些行为」，§27.28 DS-DG-5）。 */
+.autoban-scope-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; flex: 1 1 100%; width: 100%; }
+.autoban-scope-group { min-width: 0; }
 .autoban-scope-group-label { font-size: 13px; font-weight: 600; color: var(--text-primary, var(--text-regular)); margin-bottom: 4px; }
 .autoban-scope-group :deep(.el-checkbox) { height: 28px; margin-right: 16px; }
 /* 升级阶梯预览：跨全列独立行，单行紧凑徽标（直角，无负 margin）。 */

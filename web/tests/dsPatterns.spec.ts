@@ -82,20 +82,37 @@ test('DS-FT-1 / DS-LG-1/2：工具栏与日志容器样式只在 main.css 声明
   assert.doesNotMatch(css, /\.(?:rule-log-viewer|tm-log-container|log-container)\s*\{/)
 })
 
-test('DS-FT-2/3/7：筛选控件宽 = --filter-w，日期区间走精度令牌，行为可换行', () => {
+test('DS-FT-2/3/9/10：筛选控件走语义槽令牌，日期区间走精度令牌，整行填满不留孤儿', () => {
   const audit = code('src/views/AuditLog.vue')
   const events = code('src/views/security/SecurityEvents.vue')
 
-  // R-1 变异自检：px 字面量必须命中。
-  const widthOf = (slice: string): string[] =>
+  // R-1 变异自检：内联宽度必须命中（槽位化后页面不应再出现任何内联宽）。
+  const inlineWidths = (slice: string): string[] =>
     [...slice.matchAll(/style="([^"]*)"/g)].flatMap((m) => [...m[1].matchAll(/width:\s*([^;"]+)/g)].map((x) => x[1].trim()))
-  assert.deepEqual(widthOf('<div class="x"><el-select style="width: 160px" /></div>'), ['160px'])
+  assert.deepEqual(inlineWidths('<div class="x"><el-select style="width: 160px" /></div>'), ['160px'])
 
-  for (const page of [audit, events]) {
-    const widths = widthOf(filterRegion(page))
-    assert.ok(widths.length > 0, '筛选行必须声明控件宽（令牌消费）')
-    assert.deepEqual(widths.filter((w) => w !== 'var(--filter-w)'), [], `筛选控件宽只 var(--filter-w)：${widths.join(', ')}`)
+  for (const [page, name] of [[audit, 'AuditLog'], [events, 'SecurityEvents']] as const) {
+    const region = filterRegion(page)
+    assert.deepEqual(inlineWidths(region), [], `${name}: 筛选控件宽不得内联（用 .filter-select/.filter-input/.filter-uri 槽位）`)
+    assert.match(region, /class="[^"]*\bfilter-range\b/, `${name}: 日期区间必须用 .filter-range 槽`)
+    assert.match(region, /class="[^"]*\bfilter-select\b/, `${name}: 下拉必须用 .filter-select 槽`)
+    assert.match(region, /class="[^"]*\bfilter-input\b/, `${name}: 文本输入必须用 .filter-input 槽`)
   }
+  // URI 只在事件页存在：它是行尾的满宽槽，吸收整行剩余宽度（不得回退成 160 定宽）。
+  assert.match(filterRegion(events), /class="[^"]*\bfilter-uri\b/, 'SecurityEvents: URI 必须用 .filter-uri 槽（吸收整行剩余宽度）')
+
+  // 槽位宽：下拉 200 / 输入 240（--filter-time 用兼容档 160）。
+  const css = code('src/styles/main.css')
+  assert.match(css, /^\s*--filter-select-w:\s*200px;/m)
+  assert.match(css, /^\s*--filter-input-w:\s*240px;/m)
+  assert.match(css, /^\s*--filter-date-w:\s*320px;/m)
+  assert.match(css, /^\s*--filter-datetime-w:\s*360px;/m)
+  for (const [slot, token] of [['filter-select', '--filter-select-w'], ['filter-input', '--filter-input-w']] as const) {
+    const rule = new RegExp(`\\.filter-bar > \\.${slot}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+    assert.match(rule, new RegExp(`flex:\\s*1 1 var\\(${token}\\)`), `.${slot} 必须按基准宽参与整行分配（flex-grow）`)
+  }
+  const actionsRule = /\.filter-bar > \.filter-actions\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+  assert.match(actionsRule, /margin-left:\s*auto/, '筛选按钮组恒在行尾（右侧吸附），最后一行不留尾随空白')
 
   // 日期区间：两页均 datetime（秒级）→ 同一精度令牌。
   for (const [page, cls] of [[audit, 'audit-filter-date-range'], [events, 'events-filter-date-range']] as const) {
@@ -104,7 +121,7 @@ test('DS-FT-2/3/7：筛选控件宽 = --filter-w，日期区间走精度令牌�
     assert.match(rule, /--el-date-editor-width:\s*var\(--filter-datetime-w\)/)
   }
   // 换行：全局 .filter-bar 必须 wrap，页面不得再用 nowrap + 横向滚动藏按钮。
-  assert.match(code('src/styles/main.css'), /^\.filter-bar\s*\{[^}]*flex-wrap:\s*wrap;/m)
+  assert.match(css, /^\.filter-bar\s*\{[^}]*flex-wrap:\s*wrap;/m)
   assert.doesNotMatch(events, /\.table-toolbar\s*\{[^}]*nowrap/)
 })
 

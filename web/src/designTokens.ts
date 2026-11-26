@@ -26,8 +26,8 @@ export const tokens = {
 
   textPrimary: '#111827',
   textRegular: '#374151',
-  textSecondary: '#6b7280',
-  textMuted: '#9ca3af',
+  textSecondary: '#4b5563',
+  textMuted: '#6b7280',
 
   bgPrimary: '#ffffff',
   bgSecondary: '#f9fafb',

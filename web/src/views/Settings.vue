@@ -1,7 +1,7 @@
 <template>
-  <div class="page" v-if="activeTab === 'apikeys'">
-    <APIKeys />
-  </div>
+  <!-- API 接入页自带 .page 根与 PageHeader：此处直接渲染，禁止再包一层 .page
+       （双层 .page 会叠两份 gap/max-width，页头与其它一级页间距不一致；§27.28 DS-P-8）。 -->
+  <APIKeys v-if="activeTab === 'apikeys'" />
 
   <div class="page" v-else>
     <PageHeader :title="pageTitle" :desc="pageDesc">

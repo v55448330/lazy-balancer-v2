@@ -139,7 +139,7 @@
             <StatusTag :tone="authSourceTone(row.auth_provider === 'oidc')">{{ row.auth_provider === 'oidc' ? 'OIDC' : t('common.app.views.users.localSource') }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column label="MFA" width="110">
+        <el-table-column align="right" label="MFA" width="110">
           <template #default="{ row }">
             <!-- 用户页只做账户管理（重置 MFA）；启用/关闭/重置的个人自助在个人资料弹框。
                  只读态保留操作位并禁用，不隐藏。 -->
@@ -152,7 +152,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.users.actions')" width="200" fixed="right">
+        <el-table-column :label="t('common.app.views.users.actions')" width="200" fixed="right" align="right">
           <template #default="{ row }">
             <div class="row-actions">
             <el-tooltip :show-after="200" :disabled="!isReadOnly" :content="readOnlyMessage">

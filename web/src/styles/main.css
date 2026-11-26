@@ -32,8 +32,8 @@
   /* ── 文字（4 阶） ────────────────────────────────────────────── */
   --text-primary: #111827;   /* 标题、关键数值 */
   --text-regular: #374151;   /* 正文、表格单元格、表单值 */
-  --text-secondary: #6b7280; /* 说明、副标题、表头文字 */
-  --text-muted: #9ca3af;     /* 行内说明、占位、时间戳 */
+  --text-secondary: #4b5563; /* 说明、副标题、表头文字（白底 7.5:1；§27.28 DS-COL-4） */
+  --text-muted: #6b7280;     /* 行内说明、占位、时间戳（白底 4.8:1，达 AA） */
 
   /* ── 面（surface） ──────────────────────────────────────────── */
   --bg-primary: #ffffff;
@@ -158,9 +158,12 @@
   --tooltip-delay: 200ms;
 
   /* ── 筛选工具栏 / 日志查看器 / 详情 KV（§27.11–§27.15） ──────── */
-  /* 筛选控件内联宽只 160（禁 86/90/100/120/130/150/240 等历史档）； */
-  /* 日期区间 date=320、datetime（秒级）=360——两档由输入精度决定，不再逐页自定。 */
-  --filter-w: 160px;
+  /* 筛选行控件宽：按控件类型单源（§27.28 DS-FT-9），不再逐页写 160 字面量。
+   * 下拉 200、输入 240、日期区间 date=320 / datetime（秒级）=360、时间 160；
+   * 控件用 flex 基准宽度参与整行分配，见 .filter-bar 一节。 */
+  --filter-w: 160px;          /* 时间/短单选（兼容档，筛选行外仍可用） */
+  --filter-select-w: 200px;
+  --filter-input-w: 240px;
   --filter-date-w: 320px;
   --filter-datetime-w: 360px;
   /* 日志查看器：高度 55vh 三面（min/max 夹紧），字号单一 13（与正文档一致）。 */
@@ -244,7 +247,8 @@
   --dlg-inset: 24px;             /* 标题 / 正文 / 页脚左右留白 */
   --dlg-title-pad-y: 20px;       /* 标题区上下留白 */
   --dlg-gap: 16px;               /* 标题→正文、正文→页脚 */
-  --dlg-body-pad-bottom: 8px;    /* 正文底部留白（+ 页脚上 8 = 正文→页脚 16） */
+  --dlg-body-pad-y: 16px;        /* 正文上下留白（无页脚弹框底部也 ≥16，DS-DG-3） */
+  --dlg-body-pad-bottom: 16px;   /* 正文底部留白（+ 页脚上 8 = 正文→页脚 24） */
   --dlg-footer-pad-y: 16px;      /* 页脚下留白 */
   --dlg-btn-gap: 12px;           /* 页脚按钮间距 */
   --form-row-gap: 12px;          /* 同分区字段行距 */
@@ -391,12 +395,22 @@ body {
  * 要让图标**视觉右边缘**落在 --dlg-inset（24px）上，按钮 right 必须取 24-16=8；
  * 取 24 会把图标推到离边 41px，与标题左侧 24px 明显不对称（用户实测口径）。 */
 .el-dialog__headerbtn { top: var(--dlg-title-pad-y); right: calc(var(--dlg-inset) - 16px); }
-.el-dialog__body { padding: 0 var(--dlg-inset) var(--dlg-body-pad-bottom); }
+.el-dialog__body { padding: var(--dlg-body-pad-y) var(--dlg-inset) var(--dlg-body-pad-bottom); }
 /* 正文首末子元素不留外部间距：留白只由三段式提供，首行不因子元素 margin 变高/贴头。 */
 .el-dialog__body > :first-child { margin-top: 0; }
 .el-dialog__body > :last-child { margin-bottom: 0; }
+/* 说明归属（§27.28 DS-DG-2）：弹框正文里的说明条/分区说明块必须与**字段内容区**
+ * 左对齐（左标签表单 = 标签宽 + 控件列起点），不得贴弹框左边框。
+ * 标签宽由 Element 写在每个 label 的内联 style 上（112/144 两档，§26-6），这里用
+ * :has() 读取后作为局部变量；无左标签（label-position=top / 无表单）时为 0。 */
+.el-dialog { --dlg-label-w: 0px; }
+.el-dialog:has(.el-form-item__label[style*="112px"]) { --dlg-label-w: 112px; }
+.el-dialog:has(.el-form-item__label[style*="144px"]) { --dlg-label-w: 144px; }
+.el-dialog :is(.el-dialog__body, .step-content, .el-form) > :is(.form-note-block, .info-note-bar, .autoban-section-desc) {
+  margin-left: var(--dlg-label-w, 0px);
+}
 .el-dialog__footer {
-  padding: var(--dlg-body-pad-bottom) var(--dlg-inset) var(--dlg-footer-pad-y);
+  padding: var(--form-note-gap) var(--dlg-inset) var(--dlg-footer-pad-y);
   background: var(--el-fill-color-lighter, #fafbfc);
   border-top: 1px solid var(--el-border-color-lighter, #edf0f4);
 }
@@ -428,7 +442,15 @@ body {
 :is(.dlg-form, .page-form) :is(.step-content, .form-section) .el-form > .dsh-head:first-child { margin-top: 0; }
 
 /* 行内说明（默认形态）：控件右侧 8px、12px muted、最多 2 行折行，全文在 title。
- * 不折行成「控件下方说明行」——2 行仍与控件同行右置；再长就降级为分区级说明块。 */
+ * 不折行成「控件下方说明行」——2 行仍与控件同行右置；再长就降级为分区级说明块。
+ * §27.28 DS-FM-1/2：控件、开关、复选/单选、行内说明一律中线对齐（原 baseline
+ * 让 28px 控件偏上 2px、20px 开关偏上 6px，用户实测）。align-items 单源在此，
+ * 行内说明空间不足时整条换到下一行并占满控件列（不再被压成窄柱）。 */
+.el-form-item__content { align-items: center; min-height: var(--control-h); }
+/* 多行字段（textarea / 代码编辑器 / 表格）标签顶对齐：控件首行与标签首行同基线。 */
+.el-form-item__content:has(> .el-textarea),
+.el-form-item__content:has(> .code-editor),
+.el-form-item__content:has(> .el-table) { align-items: flex-start; }
 .form-hint-inline {
   flex: 0 1 auto;
   /* 最少 3 个字符宽：同排控件多时不被挤成一条竖排（1 字/行的观感事故）。
@@ -437,18 +459,28 @@ body {
   margin-left: var(--form-note-gap);
   font-size: 12px;
   line-height: 1.35;
-  color: var(--text-muted, #9ca3af);
+  color: var(--text-muted, #6b7280);
   white-space: normal;
   word-break: normal;
   overflow-wrap: anywhere;
 }
 .form-hint-inline.is-warning { color: var(--warning); }
 .form-hint-inline.is-error { color: var(--danger); }
-/* 带行内说明的行：控件与说明同行（说明内部折行由自身决定，不外扩成独立行）。 */
-:is(.dlg-form, .page-form) .el-form-item__content:has(> .form-hint-inline) { flex-wrap: nowrap; align-items: baseline; }
-/* 同一行还带分区级说明块时必须允许换行：上面的 nowrap 只服务「控件 + 行内说明」同行，
- * 若容器里还有 100% 宽的块级说明，nowrap 会让块溢出到卡片右边界之外（英文长说明实测）。 */
+/* 带行内说明的行：允许换行（说明空间不足时整条落到控件下方、占满控件列）。 */
+:is(.dlg-form, .page-form) .el-form-item__content:has(> .form-hint-inline) { flex-wrap: wrap; }
+:is(.ds-table, .el-table) th.el-table__cell.is-right { text-align: right; }
+
+/* 带分区级说明块的行：容器允许换行（块级说明 basis 100% 独占一行）。 */
 :is(.dlg-form, .page-form) .el-form-item__content:has(> .form-note-block) { flex-wrap: wrap; }
+/* 带分区级说明块的行（说明在控件下方）：整行按首行对齐——标签与控件首行同中线，
+ * 说明块在下方独占一行。否则多行内容会把 28px 控件在行高里垂直居中，与标签错开 2px
+ * （DNS 配置「提供商」实测；§27.28 DS-FM-3/4）。 */
+.el-form-item:has(> .el-form-item__content > .form-note-block) { align-items: flex-start; }
+.el-form-item:has(> .el-form-item__content > .form-note-block) > .el-form-item__label {
+  align-self: flex-start;
+  height: var(--control-h);
+}
+.el-form-item__content:has(> .form-note-block) { align-items: flex-start; }
 
 /* 分区级长说明块：全宽虚线块，12px / 1.6，上下 8。 */
 .form-note-block {
@@ -464,7 +496,7 @@ body {
   border-top: 1px dashed var(--el-border-color, #dcdfe6);
   font-size: 12px;
   line-height: 1.6;
-  color: var(--text-muted, #9ca3af);
+  color: var(--text-muted, #6b7280);
 }
 .form-note-block > * { margin: 0; }
 .form-note-block .el-link { font-size: inherit; vertical-align: baseline; }
@@ -621,6 +653,13 @@ body {
 }
 :is(.ds-table, .el-table) td.el-table__cell > .cell:has(.el-switch) > * {
   vertical-align: middle;
+}
+
+/* 操作列：单元格右对齐到底（含 tooltip 包裹层），与右对齐表头同一竖线（DS-TB-19）。 */
+:is(.ds-table, .el-table) td.el-table__cell > .cell:has(.row-actions) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 /* 数值列：右对齐 + 等宽数字（表头仍左对齐，见上方 th 规则）。 */
@@ -931,6 +970,10 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
    正文自身限高 + overflow:hidden，内容滚动由内部表单区（.block-page-form--scroll）
    承担，弹框整体不超出视口。 */
 .block-page-dialog .el-dialog__body { max-height: calc(96vh - 120px); overflow: hidden; }
+/* 预览弹框（无页脚）：正文按视口放宽，16:9 iframe + 页签完整可见，末元素与弹框底
+ * 保留 16 留白；不再因通用 max-height（100vh−260）裁掉底部（用户实测「预览贴底」）。
+ * 只覆写限高与滚动，不改三段 padding（R6 允许的内部滚动区例外）。 */
+.block-page-preview-dialog .el-dialog__body { max-height: calc(100vh - 200px); }
 
 /* ===== 表格操作列标准（DESIGN_SPEC §26-16，2026-11-26 用户实测「日志」上偏 1-2px） =====
  * 行内所有可交互元素只在一条中线上：行高由单元格决定，元素不参与 baseline 计算。
@@ -941,7 +984,8 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 .row-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
+  /* 操作列固定右对齐（§27.28 DS-TB-19）：与右对齐表头同一竖线，不参与压缩。 */
+  justify-content: flex-end;
   gap: 8px;
   height: 28px;
 }
@@ -1028,12 +1072,15 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 .el-dialog .dialog-panel + .dialog-panel { margin-top: 12px; }
 .el-dialog .dialog-panel--flush { padding: 0; overflow: hidden; }
 
-/* ===== 筛选工具栏 / 日志查看器（DESIGN_SPEC §27.11，DS-FT / DS-LG 单源）=====
+/* ===== 筛选工具栏 / 日志查看器（DESIGN_SPEC §27.11 + §27.28，DS-FT / DS-LG 单源）=====
  * 组件内禁止再写这两类容器的 flex/间距/高度/底色/等宽字体——页面侧只留语义修饰
- * （如 .keyword-hint）。违规由 tests/dsPatterns.spec.ts 拦截。
- * .filter-bar    = 筛选行（控件左起、可换行、控件定宽）
+ * （如 .keyword-hint）。违规由 tests/dsLayout12.spec.ts 拦截。
+ * .filter-bar    = 筛选行：按控件类型的令牌宽参与整行分配（DS-FT-9）
  * .table-toolbar = 卡片动作/工具行（右对齐；搜索框 + 动作按钮）
- * .log-toolbar   = 日志弹框工具条（开关左、刷新右，恒在两个页签之外） */
+ * .log-toolbar   = 日志弹框工具条（开关左、刷新右，恒在两个页签之外）
+ * 行内控件只允许四类语义槽：.filter-range（日期区间）/ .filter-select / .filter-input /
+ * .filter-uri（满宽剩余）。控件按基准宽 flex-grow 填满整行——最后一行不留尾随空白，
+ * 也不会出现单个控件独占一行的孤儿（DS-FT-10）。 */
 .filter-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1042,13 +1089,19 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   margin-bottom: 16px;
   min-width: 0;
 }
-.filter-bar > * { flex: 0 0 auto; }
+.filter-bar > .filter-range { flex: 0 0 var(--filter-datetime-w); --el-date-editor-width: var(--filter-datetime-w); }
+.filter-bar > .filter-date { flex: 0 0 var(--filter-date-w); --el-date-editor-width: var(--filter-date-w); }
+.filter-bar > .filter-time { flex: 0 0 var(--filter-w); }
+.filter-bar > .filter-select { flex: 1 1 var(--filter-select-w); min-width: calc(var(--filter-select-w) - 40px); }
+.filter-bar > .filter-input { flex: 1 1 var(--filter-input-w); min-width: calc(var(--filter-input-w) - 40px); }
+.filter-bar > .filter-uri { flex: 3 1 var(--filter-input-w); min-width: 200px; }
 .filter-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-left: 8px;
 }
+.filter-bar > .filter-actions { flex: 0 0 auto; margin-left: auto; }
 /* EP 按钮间距由容器 gap 提供，避免 8px gap + 12px margin 叠成 20px */
 .filter-actions .el-button + .el-button { margin-left: 0; }
 .table-toolbar {

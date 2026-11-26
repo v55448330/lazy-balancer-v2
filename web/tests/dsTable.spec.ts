@@ -45,14 +45,24 @@ const sliceOf = (text: string, start: number, tag: string): string => {
 const centerAlignViolations = (text: string): string[] =>
   openTagOf(text, 'el-table-column').filter((tag) => /\salign\s*=\s*["']center["']/.test(tag))
 
-/** align="right" 缺配套（header-align="left" + class-name 含 is-num）的列。 */
-const rightAlignViolations = (text: string): string[] =>
+/** 表头与单元格同对齐（§27.28 DS-TB-18）：任何 header-align 声明都使表头与内容
+ * 各写一套对齐，列一旦改 align 就必然错位——全站禁止该属性。 */
+const headerAlignViolations = (text: string): string[] =>
+  openTagOf(text, 'el-table-column').filter((tag) => /\sheader-align\s*=/.test(tag))
+
+/** 数值列（is-num）必须 align="right"（表头与单元格同对齐，表头不再单独写 left）。 */
+const numericAlignViolations = (text: string): string[] =>
   openTagOf(text, 'el-table-column').filter((tag) => {
-    if (!/\salign\s*=\s*["']right["']/.test(tag)) return false
-    const headerLeft = /\sheader-align\s*=\s*["']left["']/.test(tag)
     const isNum = /\sclass-name\s*=\s*["'][^"']*\bis-num\b[^"']*["']/.test(tag)
-    return !(headerLeft && isNum)
+    return isNum && !/\salign\s*=\s*["']right["']/.test(tag)
   })
+
+/** 操作列（单元格含 .row-actions）必须 align="right"：与右对齐表头同一条竖线。 */
+const actionAlignViolations = (text: string): string[] =>
+  actionColumnSlices(text)
+    .filter((slice) => slice.includes('row-actions'))
+    .map((slice) => slice.slice(0, slice.indexOf('>') + 1))
+    .filter((tag) => !/\salign\s*=\s*["']right["']/.test(tag))
 
 /** 操作列切片：label 键含 actions/colAction/colOps 或列上带 tm-op-cell。 */
 const actionColumnSlices = (text: string): string[] => {
@@ -76,11 +86,19 @@ test('DS-TB-1/2：全仓无 header-cell-style、无 align="center"', () => {
   assert.deepEqual(centers, [], `align="center" 全站禁止（表头永远左对齐）：\n${centers.join('\n')}`)
 })
 
-test('DS-TB-3：每个 align="right" 列必须 header-align="left" + class-name 含 is-num', () => {
-  assert.equal(rightAlignViolations('<el-table-column align="right" />').length, 1)
-  assert.equal(rightAlignViolations('<el-table-column align="right" header-align="left" class-name="is-num" />').length, 0)
-  const bad = VUE.flatMap((f) => rightAlignViolations(code(f)).map((tag) => `${f}: ${tag}`))
-  assert.deepEqual(bad, [], `数值列右对齐必须配表头左对齐 + 等宽数字：\n${bad.join('\n')}`)
+test('DS-TB-3/18/19：表头与单元格同对齐；is-num 列右对齐；操作列右对齐', () => {
+  // 判别自测：三种违规形态各自命中，合规形态不误报。
+  assert.equal(headerAlignViolations('<el-table-column align="right" header-align="left" class-name="is-num" />').length, 1)
+  assert.equal(headerAlignViolations('<el-table-column align="right" class-name="is-num" />').length, 0)
+  assert.equal(numericAlignViolations('<el-table-column class-name="is-num" />').length, 1)
+  assert.equal(numericAlignViolations('<el-table-column align="right" class-name="is-num" />').length, 0)
+  assert.equal(actionAlignViolations('<el-table-column :label="t(\'x.actions\')"><template #default><div class="row-actions" /></template></el-table-column>').length, 1)
+  assert.equal(actionAlignViolations('<el-table-column align="right" :label="t(\'x.actions\')"><template #default><div class="row-actions" /></template></el-table-column>').length, 0)
+
+  for (const detect of [headerAlignViolations, numericAlignViolations, actionAlignViolations]) {
+    const bad = VUE.flatMap((f) => detect(code(f)).map((tag) => `${f}: ${tag}`))
+    assert.deepEqual(bad, [], `表头/单元格对齐单源（禁 header-align、数值列与操作列右对齐）：\n${bad.join('\n')}`)
+  }
 })
 
 test('DS-TB-1/4/9：main.css 表格契约（表头 44 / 行 52 / 单元格 12×16 / 单一加载遮罩）', () => {

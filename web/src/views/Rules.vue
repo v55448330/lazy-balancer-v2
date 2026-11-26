@@ -160,31 +160,31 @@
             <span class="domain">{{ row.domain || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.protocol')" width="80">
+        <el-table-column :label="t('common.app.rules.common.protocol')" :width="isEn ? 96 : 80">
           <template #default="{ row }">
             <StatusTag :tone="protocolTone(row.protocol, row.enable_tls)">
               {{ row.protocol === 'tcp' ? 'TCP' : (row.enable_tls ? 'HTTPS' : 'HTTP') }}
             </StatusTag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.lbPolicy')" width="101" show-overflow-tooltip>
+        <el-table-column :label="t('common.app.rules.common.lbPolicy')" width="92" show-overflow-tooltip>
           <template #default="{ row }">
             <span>{{ getStrategyLabel(row.strategy) }}</span>
           </template>
         </el-table-column>
-        <el-table-column align="right" header-align="left" class-name="is-num" prop="listen_port" :label="t('common.app.rules.common.port')" width="67">
+        <el-table-column align="right" class-name="is-num" prop="listen_port" :label="t('common.app.rules.common.port')" width="64">
           <template #default="{ row }">
             <span class="port">{{ row.listen_port }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.upstreamType')" min-width="88">
+        <el-table-column :label="t('common.app.rules.common.upstreamType')" :width="isEn ? 112 : 88">
           <template #default="{ row }">
             <StatusTag :tone="dynamicDnsTone(row.dynamic_dns)">
               {{ row.dynamic_dns ? t('common.app.rules.list.dnsDynamic') : t('common.app.rules.list.dnsStatic') }}
             </StatusTag>
           </template>
         </el-table-column>
-        <el-table-column label="TLS" width="106">
+        <el-table-column label="TLS" width="96">
           <template #default="{ row }">
             <el-popover
               v-if="row.enable_tls"
@@ -243,7 +243,7 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.health')" :width="isEn ? 86 : 64">
+        <el-table-column :label="t('common.app.rules.common.health')" :width="isEn ? 96 : 80">
           <template #default="{ row }">
             <!-- 零启用上游的启用态规则：渲染层跳过（不发路由/不注册 logger），
                  与「已禁用」的「-」同形会让用户无法从列表区分「未发布」。 -->
@@ -313,7 +313,7 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="isEn ? 104 : 66" show-overflow-tooltip>
+        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="isEn ? 120 : 88" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="updater-name">{{ getUpdaterName(row.updated_by || row.created_by) }}</span>
           </template>
@@ -323,7 +323,7 @@
             <span class="updated-time">{{ formatUpdatedTime(row.updated_at) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.status')" :width="isEn ? 110 : 64">
+        <el-table-column :label="t('common.app.rules.common.status')" :width="isEn ? 130 : 80">
           <template #default="{ row }">
             <el-tooltip :show-after="200"
               :disabled="!isReadOnly && !isCertJobActive(certJobMap[row.caddy_id]?.status) && !ruleTogglePending[row.caddy_id]"
@@ -342,7 +342,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.actions')" :width="isEn ? 250 : 172" fixed="right">
+        <el-table-column :label="t('common.app.rules.common.actions')" :width="isEn ? 260 : 184" align="right">
           <template #default="{ row }">
             <div class="row-actions">
               <!-- 只读态（从节点/非管理员）全部渲染但禁用，tooltip 显示原因（authStore.readOnlyMessage 同构） -->
@@ -1208,7 +1208,7 @@
           <DialogSectionHeader :title="t('common.app.rules.wizard.upstreamServers')" />
         <el-table class="ds-table" :data="ruleConfig.upstreams" size="small" border v-if="ruleConfig.upstreams?.length">
           <el-table-column prop="host" :label="t('common.app.rules.wizard.hostAddress')" />
-          <el-table-column align="right" header-align="left" class-name="is-num" prop="port" :label="t('common.app.rules.common.port')" />
+          <el-table-column align="right" class-name="is-num" prop="port" :label="t('common.app.rules.common.port')" />
           <el-table-column prop="protocol" :label="t('common.app.rules.common.protocol')">
             <template #default="{ row }">
               <StatusTag :tone="upstreamProtocolTone(row.protocol)">{{ row.protocol || 'http' }}</StatusTag>
@@ -1217,7 +1217,7 @@
           <el-table-column :label="t('common.app.rules.common.weight')">
             <template #default="{ row }">{{ weightPercent(ruleConfig?.upstreams, row) }}%</template>
           </el-table-column>
-          <el-table-column align="right" header-align="left" class-name="is-num" prop="max_connections" :label="ruleConfig?.protocol === 'http' ? t('common.app.rules.wizard.maxRequests') : t('common.app.rules.wizard.maxConnections')" />
+          <el-table-column align="right" class-name="is-num" prop="max_connections" :label="ruleConfig?.protocol === 'http' ? t('common.app.rules.wizard.maxRequests') : t('common.app.rules.wizard.maxConnections')" />
           <el-table-column v-if="ruleConfig?.protocol === 'http'" :label="t('common.app.rules.wizard.originHostDomain')">
             <template #default="{ row }">{{ row.origin_domain || '-' }}</template>
           </el-table-column>
@@ -1286,7 +1286,7 @@
                 <DialogSectionHeader :title="t('common.app.rules.cfg.ipTop')" />
                 <el-table class="ds-table" :data="ruleLogStats.top_ips" size="small" :show-header="false">
                   <el-table-column prop="value" show-overflow-tooltip />
-                  <el-table-column header-align="left" class-name="is-num" prop="count" width="70" align="right">
+                  <el-table-column class-name="is-num" prop="count" width="70" align="right">
                     <template #default="{ row }"><span class="stats-count">{{ row.count }}</span></template>
                   </el-table-column>
                   <template #empty><EmptyState :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
@@ -1296,7 +1296,7 @@
                 <DialogSectionHeader :title="t('common.app.rules.cfg.clientTop')" />
                 <el-table class="ds-table" :data="ruleLogStats.top_uas" size="small" :show-header="false">
                   <el-table-column prop="value" show-overflow-tooltip />
-                  <el-table-column header-align="left" class-name="is-num" prop="count" width="70" align="right">
+                  <el-table-column class-name="is-num" prop="count" width="70" align="right">
                     <template #default="{ row }"><span class="stats-count">{{ row.count }}</span></template>
                   </el-table-column>
                   <template #empty><EmptyState :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
@@ -1306,7 +1306,7 @@
                 <DialogSectionHeader :title="t('common.app.rules.cfg.uriTop')" />
                 <el-table class="ds-table" :data="ruleLogStats.top_uris" size="small" :show-header="false">
                   <el-table-column prop="value" show-overflow-tooltip />
-                  <el-table-column header-align="left" class-name="is-num" prop="count" width="70" align="right">
+                  <el-table-column class-name="is-num" prop="count" width="70" align="right">
                     <template #default="{ row }"><span class="stats-count">{{ row.count }}</span></template>
                   </el-table-column>
                   <template #empty><EmptyState :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
@@ -4722,8 +4722,9 @@ onUnmounted(() => {
    此处只保留步骤间高度稳定所需的最小高度。 */
 .wizard-content { min-height: 320px; padding-right: var(--form-note-gap); }
 
-/* 表单行与说明块共用同一个水平内缩（§26-5：只有 --form-inset 一个值）。 */
-.step-content { padding: var(--form-note-gap) 0; }
+/* 步骤正文的纵向节奏由弹框正文留白（16）与字段行距承担；此处不再加内边距，
+   否则弹框顶部会变成 24（16+8）的双倍留白（§27.28 DS-DG-3）。 */
+.step-content { padding: 0; }
 
 /* 表单行左右内缩由 .dlg-form 正文的 24px 单源承担（§26-5：禁止各行自写间距）。 */
 .step-content :deep(.el-form-item) {

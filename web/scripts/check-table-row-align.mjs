@@ -19,6 +19,7 @@
 //      ≤ 2（英文超长靠折行到 2 行解决；超过 2 行应改为标签上置 / 分区级说明块）。
 
 import { argv, exit } from 'node:process'
+import { readFileSync } from 'node:fs'
 
 const args = new Map()
 for (let i = 2; i < argv.length; i++) {
@@ -38,6 +39,7 @@ const BASE = (args.get('base') || 'http://localhost:5173').replace(/\/$/, '')
 const CDP = (args.get('cdp') || 'http://127.0.0.1:9333').replace(/\/$/, '')
 const USER = args.get('user')
 const PASSWORD = args.get('password')
+const TOKEN_FILE = args.get('token-file')
 const MAX_DY = Number(args.get('max-dy') || 0.5)
 const MAX_LINES = Number(args.get('max-lines') || 2)
 // 语言：zh（默认）或 en。英文标签/说明更长，是折行判据的主要目标场景。
@@ -48,8 +50,8 @@ const PAGES = (args.get('pages') || 'rules,security-policies,security-rules,secu
   .filter(Boolean)
 const SETTLE_MS = Number(args.get('settle') || 1800)
 
-if (!USER || !PASSWORD) {
-  console.error('参数不足：需要 --user / --password（隔离实例的账号）')
+if (!TOKEN_FILE && (!USER || !PASSWORD)) {
+  console.error('参数不足：需要 --user / --password（隔离实例的账号），或 --token-file（会话令牌）')
   exit(2)
 }
 
@@ -190,7 +192,9 @@ const main = async () => {
   await goto(cdp, `${BASE}/`)
   const login = await evaluate(
     cdp,
-    `(async () => {
+    TOKEN_FILE
+      ? `(() => { localStorage.setItem('token', ${JSON.stringify(readFileSync(TOKEN_FILE, 'utf8').trim())}); localStorage.setItem('lb_locale', ${JSON.stringify(LANG)}); return 'OK' })()`
+      : `(async () => {
       const res = await fetch('/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

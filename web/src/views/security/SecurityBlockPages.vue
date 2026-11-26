@@ -36,7 +36,7 @@
             <StatusTag :tone="contentTypeTone(row.content_type)">{{ contentTypeLabel(row.content_type) }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column align="right" header-align="left" class-name="is-num" :label="t('app.security.blockPages.table.size')" width="90">
+        <el-table-column align="right" class-name="is-num" :label="t('app.security.blockPages.table.size')" width="90">
           <template #default="{ row }">
             <el-tooltip :show-after="200" :content="t('app.security.blockPages.table.sizeTip')" placement="top">
               <span>{{ contentSizes.get(row.id) }}</span>
@@ -59,7 +59,7 @@
         <el-table-column :label="t('app.security.blockPages.table.updatedBy')" width="100">
           <template #default="{ row }">{{ getUpdaterName(row.updated_by) }}</template>
         </el-table-column>
-        <el-table-column :label="t('app.security.blockPages.table.actions')" width="200" fixed="right">
+        <el-table-column align="right" :label="t('app.security.blockPages.table.actions')" width="200" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
             <el-button size="small" link type="primary" @click="previewPage(row as BlockPage)">{{ t('app.security.blockPages.rowActions.preview') }}</el-button>
@@ -142,7 +142,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="previewVisible" width="min(960px, 94vw)" @close="previewContent = ''" class="dlg-form">
+    <el-dialog v-model="previewVisible" width="min(960px, 94vw)" @close="previewContent = ''" class="dlg-form block-page-preview-dialog">
       <template #header>
         <DialogHeader :icon="Document" :title="t('app.security.blockPages.preview.title')" :subtitle="t('app.security.blockPages.preview.subtitle')" />
       </template>

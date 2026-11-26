@@ -21,7 +21,7 @@ const overviewFile = 'src/views/security/SecurityOverview.vue'
 // 用户实测「编辑消息模板」语言行贴头暴露的分层错误：留白曾挂在 .dlg-form 类上，
 // 未挂类的自定义布局弹框全部裸奔。现在三段 padding 由 main.css 直接钉在
 // .el-dialog__header / __body / __footer 部件上，任何弹框都拿到同一套留白。
-test('弹框三段留白钉在 Element 部件上：header 20/24/16、body 0/24/8、footer 8/24/16', () => {
+test('弹框三段留白钉在 Element 部件上：header 20/24/16、body 16/24/16、footer 8/24/16', () => {
   const css = code('src/styles/main.css')
   assert.equal(
     cssDeclarations(css, ':is(.el-dialog__header, .el-drawer__header)').get('padding'),
@@ -30,12 +30,12 @@ test('弹框三段留白钉在 Element 部件上：header 20/24/16、body 0/24/8
   )
   assert.equal(
     cssDeclarations(css, '.el-dialog__body').get('padding'),
-    '0 var(--dlg-inset) var(--dlg-body-pad-bottom)',
+    'var(--dlg-body-pad-y) var(--dlg-inset) var(--dlg-body-pad-bottom)',
     '正文留白必须由全局部件规则提供',
   )
   assert.equal(
     cssDeclarations(css, '.el-dialog__footer').get('padding'),
-    'var(--dlg-body-pad-bottom) var(--dlg-inset) var(--dlg-footer-pad-y)',
+    'var(--form-note-gap) var(--dlg-inset) var(--dlg-footer-pad-y)',
     '页脚留白必须由全局部件规则提供',
   )
   // 旧的组件级留白标记类已废止：留白不再依赖任何类名（否则漏挂即裸奔）。

@@ -97,7 +97,7 @@
             <el-table-column prop="method" :label="t('common.app.views.keys.colMethod')" width="76" />
             <el-table-column prop="path" :label="t('common.app.views.keys.colPath')" min-width="160" show-overflow-tooltip />
             <el-table-column prop="ip" :label="t('common.app.views.keys.colSourceIp')" width="120" show-overflow-tooltip />
-            <el-table-column align="right" header-align="left" class-name="is-num" :label="t('common.app.views.keys.colStatusCode')" width="70">
+            <el-table-column align="right" class-name="is-num" :label="t('common.app.views.keys.colStatusCode')" width="70">
               <template #default="scope">
                 <StatusTag :tone="codeTone(scope.row.status)" effect="light">{{ scope.row.status }}</StatusTag>
               </template>
@@ -112,7 +112,7 @@
           <el-table class="ds-table" v-if="mcpStats?.top_tools?.length" :data="mcpStats.top_tools" size="small" max-height="240" stripe>
             <el-table-column type="index" width="40" />
             <el-table-column prop="tool" :label="t('app.notification.keysUsage.colTool')" min-width="160" show-overflow-tooltip />
-            <el-table-column header-align="left" class-name="is-num" prop="calls" :label="t('app.notification.keysUsage.colCalls')" width="80" align="right" />
+            <el-table-column class-name="is-num" prop="calls" :label="t('app.notification.keysUsage.colCalls')" width="80" align="right" />
           </el-table>
           <EmptyState v-else :description="t('app.notification.keysAccess.topToolsEmpty')" :image-size="60" />
         </SectionCard>

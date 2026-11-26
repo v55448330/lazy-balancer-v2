@@ -33,7 +33,7 @@
       <el-table-column :label="t('app.notification.keysSessions.colLastSeen')" width="170">
         <template #default="scope">{{ formatDate(scope.row.last_seen) || '-' }}</template>
       </el-table-column>
-      <el-table-column v-if="isAdmin" :label="t('app.notification.deliveries.colAction')" width="120">
+      <el-table-column v-if="isAdmin" :label="t('app.notification.deliveries.colAction')" width="120" align="right">
         <template #default="scope">
           <div class="row-actions">
           <el-button
