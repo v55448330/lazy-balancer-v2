@@ -593,6 +593,22 @@ body {
   color: var(--text-regular);
 }
 
+/* 单元格内的开关/复选框按中线对齐：EP 默认基线对齐会随同行文本高度上下浮动
+ * （实测 TaskMonitor 行内开关偏上 3.25px）。开关自身 20px 高，行盒按 middle 落位。 */
+:is(.ds-table, .el-table) td.el-table__cell > .cell :is(.el-switch, .el-checkbox, .el-radio) {
+  vertical-align: middle;
+}
+
+/* 含开关的单元格整体走 flex 居中：开关常被 tooltip 触发器（inline-flex）包一层，
+ * 内层 vertical-align 管不到外层包裹盒的基线落位（实测仍偏 3.25px）。 */
+:is(.ds-table, .el-table) td.el-table__cell > .cell:has(.el-switch) {
+  display: flex;
+  align-items: center;
+}
+:is(.ds-table, .el-table) td.el-table__cell > .cell:has(.el-switch) > * {
+  vertical-align: middle;
+}
+
 /* 数值列：右对齐 + 等宽数字（表头仍左对齐，见上方 th 规则）。 */
 :is(.ds-table, .el-table) th.is-num > .cell,
 :is(.ds-table, .el-table) td.is-num > .cell { font-variant-numeric: tabular-nums; text-align: right; }
