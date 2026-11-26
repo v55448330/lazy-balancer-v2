@@ -54,7 +54,7 @@
             <AccessibleLink type="primary" @click="openDialog(row as PolicySummary)">{{ presetName(row as PolicySummary) }}</AccessibleLink>
           </template>
         </el-table-column>
-        <el-table-column align="right" class-name="is-num" :label="t('app.security.policies.table.relatedRules')" width="112">
+        <el-table-column class-name="is-num" :label="t('app.security.policies.table.relatedRules')" width="112">
           <template #default="{ row }">
             <!-- 关联规则 drill-down 必须键盘可达：hover-only tooltip 里的 div 既开不了
                  也点不到，而 role="button" 的 span 没有任何激活行为=假按钮。改用
@@ -93,7 +93,7 @@
              历史（用户反馈）92→108（大数字标签留白不足），差额从内容摘要 min-width 340→324 划出。
              disable-transitions：el-tag 内置 <Transition name="el-zoom-in-center" appear>，切阶段 tab 时
              行重建会重播缩放淡入，居中缩放令标签左缘从中心外起步再回位（视觉上「数字先右偏再归位」）。 -->
-        <el-table-column align="right" class-name="is-num" :label="t('app.security.policies.table.trigger24h')" width="108">
+        <el-table-column class-name="is-num" :label="t('app.security.policies.table.trigger24h')" width="108">
           <template #default="{ row }">
             <StatusTag v-if="(row.trigger_24h ?? 0) > 0" disable-transitions tone="danger" class="policy-trigger-tag">{{ row.trigger_24h }}</StatusTag>
             <StatusTag v-else disable-transitions tone="info" class="policy-trigger-tag">0</StatusTag>
@@ -115,7 +115,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.policies.table.updatedAt')" width="170">
+        <el-table-column :label="t('app.security.policies.table.updatedAt')" class-name="is-time" min-width="176">
           <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
         </el-table-column>
         <el-table-column :label="t('app.security.policies.table.updatedBy')" width="110">
@@ -318,9 +318,9 @@
 
         <!-- Step 1: WAF 规则 -->
         <div v-show="currentStep === WIZARD_STEP.WAF_RULES" class="step-content">
-          <!-- 投影条：左=生效说明句、右=关联规则数量摘要。历史改为摘要口径（原逐规则
-               清单在关联规则多时撑破弹框：右段 flex:0 0 auto 按 max-content 定尺挤压左段
-               成单字竖排，见 SecurityPolicies 弹框实测）；逐规则绑定与执行序在「关联规则」步骤 -->
+          <!-- 分区 1 · 生效范围：投影条即范围摘要（左=生效说明句、右=关联规则数量；
+               逐规则绑定与执行序在「关联规则」步骤）。 -->
+          <DialogSectionHeader :title="t('app.security.policies.preview.scopeLabel')" />
           <div class="stage-projection-bar">
             <span class="stage-projection-desc">{{ t('app.security.policies.waf.projection') }}</span>
             <div class="stage-projection-rules">
@@ -328,17 +328,12 @@
               <span v-else class="stage-projection-empty">{{ t('app.security.policies.bind.appliesTo', { n: boundRules.length }) }}</span>
             </div>
           </div>
-          <!-- 本分区唯一说明块：模式四态 / 阈值计分 / CRS 留空语义 / 排除与自定义规则
-               都是枚举式长说明，收敛到分区标题下一条，不再逐字段各挂一条。 -->
+
+          <!-- 分区 2 · 检测模式：本区唯一说明块（模式四态语义），字段行在其下。 -->
+          <DialogSectionHeader :title="t('app.security.policies.waf.modeLabel')" />
           <FormNote block>
             <p>{{ t('app.security.policies.waf.offTip') }}</p>
             <p>{{ t('app.security.policies.waf.customTip') }}</p>
-            <p>{{ t('app.security.policies.waf.thresholdTip') }}</p>
-            <p>{{ t('app.security.policies.waf.thresholdTip2') }}</p>
-            <p>{{ t('app.security.policies.waf.crsTip') }}</p>
-            <p>{{ t('app.security.policies.waf.crsTip2') }}</p>
-            <p>{{ t('app.security.policies.waf.exclusionTableTip') }}</p>
-            <p>{{ t('app.security.policies.waf.customRulesTip') }}<AccessibleLink type="primary" @click="goToCustomRulesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></p>
           </FormNote>
           <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <!-- 原生表单行（2026-10-11 用户裁定：对齐统一走 el-form-item；Firefox
@@ -356,6 +351,17 @@
               <FormNote v-if="form.mode === 'off'" :text="t('app.security.policies.waf.offHint')" tone="warning" />
               <FormNote v-else-if="form.mode === 'custom_only'" :text="t('app.security.policies.waf.customOnlyHint')" tone="warning" />
             </el-form-item>
+          </el-form>
+
+          <!-- 分区 3 · 阈值与规则组：计分口径 + CRS 留空语义一条整宽说明块。 -->
+          <DialogSectionHeader :title="`${t('app.security.policies.waf.thresholdLabel')} / ${t('app.security.policies.waf.crsGroupsLabel')}`" />
+          <FormNote block>
+            <p>{{ t('app.security.policies.waf.thresholdTip') }}</p>
+            <p>{{ t('app.security.policies.waf.thresholdTip2') }}</p>
+            <p>{{ t('app.security.policies.waf.crsTip') }}</p>
+            <p>{{ t('app.security.policies.waf.crsTip2') }}</p>
+          </FormNote>
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.waf.thresholdLabel')">
               <el-select v-model="form.anomaly_threshold" :disabled="crsFieldsOff || isReadOnly" style="width: var(--form-control-w-mid)">
                 <el-option v-if="[1, 3].includes(form.anomaly_threshold)" :value="1" :label="t('app.security.policies.waf.thStrict', { n: 1 })" disabled />
@@ -415,6 +421,11 @@
             </el-form-item>
             <el-form-item v-if="hasResponsePhaseGroupWithoutCheck"><div class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.waf.responsePhaseWarn') }}</span></div>
             </el-form-item>
+          </el-form>
+
+          <!-- 分区 4 · 响应检查：两个开关都带字段级说明（行内），不再混入其它区的长文。 -->
+          <DialogSectionHeader :title="`${t('app.security.policies.waf.checkResponseBody')} / ${t('app.security.policies.waf.logRequestBody')}`" />
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.waf.checkResponseBody')">
               <el-switch v-model="form.waf_check_response" :disabled="crsFieldsOff || isReadOnly" />
               <FormNote :text="t('app.security.policies.waf.checkResponseBodyTip')" />
@@ -427,6 +438,16 @@
                    盒模型样式主体走全局 info-note-bar 规范（padding 8px 12px），零局部覆写 -->
               <div v-if="form.log_request_body" class="info-note-bar form-item-note-bar"><span class="info-note-desc">{{ t('app.security.policies.waf.logRequestBodyWarn') }}</span></div>
             </el-form-item>
+          </el-form>
+
+          <!-- 分区 5 · 自定义规则与排除：排除口径 + 自定义规则入口一条整宽说明块，
+               其后才是排除编辑器与自定义规则选择器。 -->
+          <DialogSectionHeader :title="`${t('app.security.policies.waf.customRulesLabel')} / ${t('app.security.policies.waf.exclusionLabel')}`" />
+          <FormNote block>
+            <p>{{ t('app.security.policies.waf.exclusionTableTip') }}</p>
+            <p>{{ t('app.security.policies.waf.customRulesTip') }}<AccessibleLink type="primary" @click="goToCustomRulesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></p>
+          </FormNote>
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.waf.exclusionLabel')" for="radio---11">
               <input type="text" id="radio---11" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
               <div class="exclusion-body">
@@ -634,6 +655,9 @@
               </el-form-item>
             </template>
           </el-form>
+          <!-- 区域之间以分隔线分界（2026-11-26 用户裁定；复用设置页单源
+               .settings-region-divider，不在本页另造一条线）。 -->
+          <div class="settings-region-divider" />
           <DialogSectionHeader :title="t('app.security.policies.geo.divider')" />
           <!-- 本分区唯一说明块：区域解析口径 + 加载失败重试 + 爬虫验证规则（多句）
                + 「空选=全豁免」显性警示（后端空集语义） -->
@@ -651,13 +675,11 @@
               <!-- 开关即生效状态：关闭提交 geoip_mode='off'（后端零发射），名单
                    保留不清单（重开即复用）；从 off 重开时控制模式回落 deny。 -->
               <el-switch v-model="form.geoip_enabled" @change="onGeoipEnabledChange" />
+              <!-- 开关说明贴在同一行（2026-11-26 用户裁定：启用开关与其描述间距过大——
+                   旧实现把它放成下一条 form-item，空出一整行）；IPv6 库两态口径不变。 -->
+              <FormNote :text="t(geoV6Enabled ? 'app.security.policies.geo.ipv6Note' : 'app.security.policies.geo.ipv4Note')" />
             </el-form-item>
             <template v-if="form.geoip_enabled">
-              <!-- （裁决）：按 IPv6 地理库开关两态披露——v6 关闭时 IPv6 与
-                   不可解析客户端按「海外」fail-closed；开启且健康时 v6 与 v4
-                   同语义解析（文案不得无条件宣称「仅 IPv4 生效」）。 -->
-              <el-form-item><div class="info-note-bar"><span class="info-note-desc">{{ t(geoV6Enabled ? 'app.security.policies.geo.ipv6Note' : 'app.security.policies.geo.ipv4Note') }}</span></div>
-              </el-form-item>
               <el-form-item :label="t('app.security.policies.common.modeLabel')" for="radio---13">
                 <input type="text" id="radio---13" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
                 <el-radio-group v-model="form.geoip_mode" :aria-label="t('app.security.policies.geo.modeAria')">
@@ -695,11 +717,10 @@
           </el-form>
         </div>
         <!-- 阶段 2 · CC 防护：突刺/4xx/多UA 触发、人机挑战与豁免（配额限流已下线）。
-             版式（§26-5 / §26-14，2026-11-26 用户实测「CC 防护步骤仍然乱」后重排）：
-             每区 = DialogSectionHeader + 该区唯一一条说明块 + 字段行（短说明走行内）；
-             说明不再用散落的 info-note-bar 冒充，也不再给说明加左右内缩（那会让它
-             与字段列错开 20px）。无标签的字段行由 Element 自动按 labelWidth 缩进，
-             与有标签行同列。 -->
+             版式（2026-11-26 第二轮用户裁定）：每个控制项都是「label + 控件」的标准
+             el-form-item，控件说明是该行的字段级整宽块（scope="field"，不占分区名额）；
+             仅「异常阈值」保留分区标题 + 分区级说明块（多句口径）。不再用大标题命名
+             控件（与行标签重复），也不再让说明贴弹框左缘或自加左右内缩。 -->
         <div v-show="currentStep === WIZARD_STEP.CC && typeAllowsCC" class="step-content">
           <div class="stage-projection-bar">
             <span class="stage-projection-desc">{{ t('app.security.policies.human.projection') }}</span>
@@ -710,16 +731,15 @@
           <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <!-- 分区 1 · 防护模式（三档单选，消灭「智能触发 vs CC检测开关」重复）：
                  none=off / always=force（恒挑战）/ anomaly=auto+检测开（阈值触发）。 -->
-            <DialogSectionHeader :title="t('app.security.policies.human.whenLabel')" />
-            <FormNote block>
-              <p>{{ t('app.security.policies.human.whenTip') }}</p>
-            </FormNote>
-            <el-form-item class="cc-segmented-row">
+            <!-- 表单结构统一（2026-11-26 用户裁定）：每个控制项都是「label + 控件」的
+                 标准 el-form-item；说明块独占整宽，不再用大标题命名控件。 -->
+            <el-form-item class="cc-segmented-row" :label="t('app.security.policies.human.whenLabel')">
               <el-radio-group :model-value="ccIntervention" @update:model-value="onInterventionChange">
                 <el-radio-button value="none">{{ t('app.security.policies.human.whenNone') }}</el-radio-button>
                 <el-radio-button value="always">{{ t('app.security.policies.human.whenAlways') }}</el-radio-button>
                 <el-radio-button value="anomaly">{{ t('app.security.policies.human.whenAnomaly') }}</el-radio-button>
               </el-radio-group>
+              <FormNote block scope="field"><p>{{ t('app.security.policies.human.whenTip') }}</p></FormNote>
             </el-form-item>
             <template v-if="ccIntervention !== 'none'">
               <!-- 分区 2 · 异常阈值：仅「智能触发」展开（always=force 恒挑战，阈值不参与）。 -->
@@ -750,18 +770,17 @@
               </template>
               <!-- 分区 3 · 触发后动作：三档单选（与「防护模式」正交）；验证方式降为
                    challenge 子参数，动作选项不再含「滑块/JS」字样；force 恒挑战，选择器隐藏。 -->
-              <DialogSectionHeader :title="t('app.security.policies.human.actionLabel')" />
-              <FormNote block>
-                <p>{{ ccIntervention === 'anomaly' ? t('app.security.policies.human.actionTip') : t('app.security.policies.human.alwaysChallengeTip') }}</p>
-                <p>{{ t('app.security.policies.human.pageInNextStep') }}</p>
-                <p>{{ t('app.security.policies.human.autobanLinkTip') }}<AccessibleLink type="primary" @click="goToAutobanConfig">{{ t('app.security.policies.human.autobanLinkLabel') }}</AccessibleLink></p>
-              </FormNote>
-              <el-form-item v-if="ccIntervention === 'anomaly'" class="cc-segmented-row">
-                <el-radio-group v-model="form.cc_trigger_action">
+              <el-form-item class="cc-segmented-row" :label="t('app.security.policies.human.actionLabel')">
+                <el-radio-group v-if="ccIntervention === 'anomaly'" v-model="form.cc_trigger_action">
                   <el-radio-button value="challenge">{{ t('app.security.policies.human.actionChallenge') }}</el-radio-button>
                   <el-radio-button value="queue">{{ t('app.security.policies.human.actionQueue') }}</el-radio-button>
                   <el-radio-button value="reject">{{ t('app.security.policies.human.actionReject') }}</el-radio-button>
                 </el-radio-group>
+                <FormNote block scope="field">
+                  <p>{{ ccIntervention === 'anomaly' ? t('app.security.policies.human.actionTip') : t('app.security.policies.human.alwaysChallengeTip') }}</p>
+                  <p>{{ t('app.security.policies.human.pageInNextStep') }}</p>
+                  <p>{{ t('app.security.policies.human.autobanLinkTip') }}<AccessibleLink type="primary" @click="goToAutobanConfig">{{ t('app.security.policies.human.autobanLinkLabel') }}</AccessibleLink></p>
+                </FormNote>
               </el-form-item>
               <!-- challenge 子参数：验证方式 + 通过有效期（仅有效动作=challenge 时显示）。 -->
               <template v-if="ccEffectiveActionValue === 'challenge'">
@@ -782,12 +801,9 @@
                 <FormNote :text="t('app.security.policies.human.ccQueueWaitTip', { sec: form.cc_rps_window })" />
               </el-form-item>
               <!-- 分区 4 · 豁免路径：只跳过人机挑战，其后的 WAF/IP 检查照常。 -->
-              <DialogSectionHeader :title="t('app.security.policies.human.exemptPathsLabel')" />
-              <FormNote block>
-                <p>{{ t('app.security.policies.human.exemptIpGuide') }}</p>
-              </FormNote>
-              <el-form-item>
+              <el-form-item :label="t('app.security.policies.human.exemptPathsLabel')">
                 <el-select v-model="form.human_exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.human.exemptPathsTip')" style="width: 100%" />
+                <FormNote block scope="field"><p>{{ t('app.security.policies.human.exemptIpGuide') }}</p></FormNote>
               </el-form-item>
             </template>
           </el-form>
@@ -999,14 +1015,17 @@
         </div>
         <div class="rule-picker-list">
           <el-checkbox-group v-model="pickerSelected">
-            <div v-for="rule in pickerPagedRules" :key="rule.caddy_id" class="rule-picker-item">
-              <el-checkbox :value="rule.caddy_id" :disabled="pickerMeta(rule).blockReason !== ''">
-                <!-- 行协议徽标在规则名左（用户裁定）：TCP 青/HTTP 蓝 = 事件日志方法列同款 el-tag 单源 -->
+            <div v-for="rule in pickerFilteredRules" :key="rule.caddy_id" class="rule-picker-item">
+              <!-- 协议徽标在行首（用户裁定：徽标与下方描述同缩进 16）；复选框只包名称/地址，
+                   点名称仍可勾选。 -->
+              <div class="rule-picker-main">
                 <StatusTag v-if="rule.protocol === 'tcp'" class="proto-tcp-tag rule-picker-proto" tone="info">TCP</StatusTag>
                 <StatusTag v-else tone="primary" class="rule-picker-proto">HTTP</StatusTag>
-                <span class="rule-picker-name">{{ rule.name }}</span>
-                <span class="rule-picker-meta">{{ rule.domain || '-' }}:{{ rule.listen_port }}</span>
-              </el-checkbox>
+                <el-checkbox :value="rule.caddy_id" :disabled="pickerMeta(rule).blockReason !== ''">
+                  <span class="rule-picker-name">{{ rule.name }}</span>
+                  <span class="rule-picker-meta">{{ rule.domain || '-' }}:{{ rule.listen_port }}</span>
+                </el-checkbox>
+              </div>
               <!-- 每条候选规则展示当前绑定链（rank 序=执行序，1-based）与本策略落点；
                    后端必然拒绝的形态（绑定条数上限 / 阶段 2 CC 防护唯一门）在选择阶段
                    禁用并逐条说明原因——冲突在整批提交时会让本片全部失败。 -->
@@ -1028,15 +1047,9 @@
               </div>
             </div>
           </el-checkbox-group>
-          <EmptyState v-if="pickerPagedRules.length === 0" :description="t('app.security.policies.picker.noMatch')" :image-size="60" />
+          <EmptyState v-if="pickerFilteredRules.length === 0" :description="t('app.security.policies.picker.noMatch')" :image-size="60" />
         </div>
       </div>
-      <TablePager
-        v-model:current-page="pickerPage"
-        :page-size="PICKER_PAGE_SIZE"
-        :total="pickerFilteredRules.length"
-        small
-      />
       <template #footer>
         <div class="picker-footer">
           <span class="picker-count">{{ t('app.security.policies.common.selectedCount', { n: pickerSelected.length }) }}</span>
@@ -2236,9 +2249,7 @@ const pickerSearch = ref('')
 // 协议筛选（默认 HTTP）：全部/HTTP/TCP 三档。默认档不是「全部」是有意裁定——
 // TCP（L4 阶段 0/1）放开前选择器只见 HTTP，放开后混排，默认 HTTP 保持既有视野。
 const pickerProtoFilter = ref<'all' | 'http' | 'tcp'>('http')
-const pickerPage = ref(1)
 const pickerSelected = ref<string[]>([])
-const PICKER_PAGE_SIZE = 20
 const defaultForm = () => ({ name: '', description: '', enabled: true, mode: 'off', anomaly_threshold: 5, ip_acl_enabled: false, ip_acl_mode: 'allow', block_page_id: 1, block_status_code: 403, block_response_mode: 'auto', geoip_enabled: false, geoip_mode: 'deny', geoip_crawler_exempt: false, geoip_crawler_engines: ['googlebot', 'bingbot', 'baiduspider'], waf_check_response: false, log_request_body: false, trust_detection: false, human_verify_mode: 'off', human_verify_type: 'slider', human_verify_ttl: 15, human_exempt_paths: [] as string[], cc_detect_enabled: false, cc_rps_limit: 40, cc_rps_window: 10, cc_4xx_ratio: 80, cc_session_anomaly: false, cc_session_ua_threshold: 5, cc_trigger_action: 'challenge', cc_queue_wait_sec: 0 })
 
 const form = ref(defaultForm())
@@ -2857,22 +2868,11 @@ const pickerFilteredRules = computed(() => {
   return candidates.filter(matched)
 })
 
-const pickerPagedRules = computed(() => {
-  const start = (pickerPage.value - 1) * PICKER_PAGE_SIZE
-  return pickerFilteredRules.value.slice(start, start + PICKER_PAGE_SIZE)
-})
+// 选择器不再分页（2026-11-26 用户裁定：底部分页器无效且多余）——候选全量渲染，
+// 容器内部滚动；搜索/协议筛选即时收敛清单。selected 与筛选无关，切档不丢已选。
+// 全选作用于当前筛选出且可选择的全部规则（已达绑定上限/CC 防护冲突的规则不可选）。
 
-watch(pickerSearch, () => {
-  pickerPage.value = 1
-})
 
-// 切协议档回到第 1 页（同搜索复位先例）：高页码在收窄后的候选集会落空页
-watch(pickerProtoFilter, () => {
-  pickerPage.value = 1
-})
-
-// 全选作用于当前搜索筛选出且可选择的全部规则（跨分页；已达绑定上限/CC 防护冲突的
-// 规则不可选，不参与全选），selection 存于 pickerSelected 与分页无关
 const pickerSelectableRules = computed(() => pickerFilteredRules.value.filter((rule) => pickerMeta(rule).blockReason === ''))
 const pickerFilteredSelectedCount = computed(() => {
   const selected = new Set(pickerSelected.value)
@@ -3351,7 +3351,6 @@ const openRulePicker = (): void => {
   pickerSelected.value = [...boundRules.value]
   pickerSearch.value = ''
   pickerProtoFilter.value = 'http'
-  pickerPage.value = 1
   rulePickerVisible.value = true
 }
 
@@ -4259,14 +4258,12 @@ onMounted(async () => {
 .block-page-summary-line.is-warning .block-page-summary-icon { color: var(--el-color-warning); }
 .block-page-summary-line.is-warning .info-note-desc { color: var(--el-color-warning-dark-2); }
 
-/* 绑定预览行的左边缘 = 上方协议标签的左边缘（复选框 14px + 标签内边距 8px = 22px；
-   原 24px 比协议标签右偏 2px）。首个 chips 的文字列（1px 边框 + 7px 内边距）与协议
-   标签的文字列同列。无已绑策略时只有一行落点文字，与标题行之间留出间距。 */
-.rule-binding-preview { margin: 2px 0 4px 24px; }
+/* 描述与协议徽标同缩进（2026-11-26 用户裁定）：行首徽标 x = 条目左内边距 16，
+   下方绑定链与落点文字走同一条左缘（margin-left 0；旧 24px 比徽标右偏）。 */
+.rule-binding-preview { margin: 2px 0 4px 0; }
 .rule-binding-preview.is-empty { margin-top: 8px; }
-.rule-binding-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-/* 落点提示恒独占一行、位于标签区下方，与标签之间留稳定间距（标签占满整行把提示挤到
-   第二行时不再紧贴标签）；无已绑策略时不叠加该间距（行距由 .is-empty 承担）。 */
+.rule-binding-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* 「本策略排第 x 位」恒独占一行、与 chips 列表之间 8px，不紧贴最后一个 chip。 */
 .rule-binding-landing { display: block; margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
 .rule-binding-preview.is-empty .rule-binding-landing { margin-top: 0; }
 .rule-binding-limit { font-size: 12px; color: var(--warning); }
@@ -4295,14 +4292,17 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  padding: 4px 12px;
+  /* 缩进 16（2026-11-26 用户裁定）：徽标与下方描述共用本条目的同一左缘。 */
+  padding: 8px 16px;
   border-bottom: 1px solid var(--surface-hover);
 }
 .rule-picker-item:last-child { border-bottom: none; }
-.rule-picker-item :deep(.el-checkbox) { width: 100%; height: auto; padding: 4px 0; }
+/* 行首 = 协议徽标 + 复选框（徽标定宽，各行复选框左缘对齐）。 */
+.rule-picker-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rule-picker-item :deep(.el-checkbox) { flex: 1; min-width: 0; height: auto; padding: 0; }
 .rule-picker-name { font-weight: 500; color: var(--text-primary); }
-.rule-picker-item :deep(.el-checkbox__label) { display: inline-flex; align-items: center; gap: 8px; }
-.rule-picker-proto { margin: 0; flex-shrink: 0; }
+.rule-picker-item :deep(.el-checkbox__label) { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.rule-picker-proto { margin: 0; flex-shrink: 0; min-width: 48px; justify-content: center; }
 .rule-picker-meta { margin-left: 8px; font-size: 12px; color: var(--text-muted); font-family: monospace; }
 
 

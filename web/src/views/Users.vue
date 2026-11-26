@@ -124,12 +124,12 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.users.createdAt')" min-width="160">
+        <el-table-column :label="t('common.app.views.users.createdAt')" class-name="is-time" min-width="176">
           <template #default="{ row }">
             <span class="text-secondary">{{ formatDate(row.created_at) || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.users.lastLogin')" min-width="160">
+        <el-table-column :label="t('common.app.views.users.lastLogin')" class-name="is-time" min-width="176">
           <template #default="{ row }">
             <span class="text-secondary">{{ formatDate(row.last_login) || '-' }}</span>
           </template>
@@ -139,7 +139,7 @@
             <StatusTag :tone="authSourceTone(row.auth_provider === 'oidc')">{{ row.auth_provider === 'oidc' ? 'OIDC' : t('common.app.views.users.localSource') }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column align="right" label="MFA" width="110">
+        <el-table-column label="MFA" width="110">
           <template #default="{ row }">
             <!-- 用户页只做账户管理（重置 MFA）；启用/关闭/重置的个人自助在个人资料弹框。
                  只读态保留操作位并禁用，不隐藏。 -->

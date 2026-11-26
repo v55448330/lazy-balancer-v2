@@ -440,6 +440,26 @@ const main = async () => {
     return { violations: out }
   })
 
+  // ── TB-22：时间/日期列不截断（2026-11-26 用户裁定：时间/日期列禁止截断） ──
+  // 结构契约（is-time + 宽度预算）由 tests/dsTable.spec.ts 钉住；这里量真实渲染：
+  // 每个 .is-time 单元格都不得出现 scrollWidth > clientWidth（截断或折行都会被宽度预算判红）。
+  await run('TB-22 时间/日期列不截断', async () => {
+    const out = []
+    for (const page of ['rules', 'security-events', 'audit-log', 'users', 'settings-tasks']) {
+      await nav(page)
+      const cells = await evaluate(`(() => {
+        ${HELPERS}
+        return [...document.querySelectorAll('.el-table .is-time .cell')].filter(vis).map((c) => ({
+          text: (c.innerText || '').trim().slice(0, 24),
+          clipped: c.scrollWidth > c.clientWidth + 1,
+          w: +R(c).w.toFixed(1),
+        }))
+      })()`)
+      for (const r of cells.filter((x) => x.clipped)) out.push({ reason: `${page}: 时间单元格「${r.text}」被截断（宽 ${r.w}）` })
+    }
+    return { violations: out }
+  })
+
   await run('TB 事件表列宽/对齐/省略', async () => {
     await nav('security-events')
     const m = await evaluate(`(${MEASURE_TABLE})(0)`)

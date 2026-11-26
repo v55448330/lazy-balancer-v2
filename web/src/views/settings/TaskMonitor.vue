@@ -115,7 +115,6 @@
       </template>
       <template #actions>
         <div class="tm-filter-group">
-              <LiveBadge />
               <el-input v-model="taskSearch" size="small" clearable :prefix-icon="Search" :placeholder="t('app.settings.taskMonitor.table.searchPlaceholder')" class="tm-search-input" />
               <el-select v-model="categoryFilter" size="small" clearable :placeholder="t('app.settings.taskMonitor.table.allCategories')" class="tm-category-filter" @change="page = 1">
                 <el-option :label="t('app.settings.taskMonitor.table.allCategories')" value="all" />
@@ -195,7 +194,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.taskMonitor.col.execTime')" width="180" sortable :sort-orders="['descending', 'ascending']" :sort-by="(row: TaskInfo) => row.last_run?.started_at || ''">
+        <el-table-column :label="t('app.settings.taskMonitor.col.execTime')" class-name="is-time" min-width="180" sortable :sort-orders="['descending', 'ascending']" :sort-by="(row: TaskInfo) => row.last_run?.started_at || ''">
           <template #default="{ row }">
             <el-tooltip :disabled="!row.last_run" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <template #content>
@@ -212,7 +211,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.taskMonitor.detail.nextRun')" width="180">
+        <el-table-column :label="t('app.settings.taskMonitor.detail.nextRun')" class-name="is-time" min-width="180">
           <template #default="{ row }">
             <span v-if="row.next_run_at && row.loop_on && row.kind !== 'daemon' && row.role_applicable !== false">{{ row.next_run_at }}</span>
             <span v-else class="tm-dim">—</span>
@@ -318,7 +317,7 @@
           <DialogSectionHeader :title="historyTitle" />
           <div class="dialog-panel dialog-panel--flush">
             <el-table :data="history" size="small" max-height="240" class="ds-table tm-nowrap-table">
-              <el-table-column prop="started_at" :label="t('app.settings.taskMonitor.col.start')" width="152">
+              <el-table-column prop="started_at" :label="t('app.settings.taskMonitor.col.start')" class-name="is-time" min-width="176">
                 <template #default="{ row }">{{ fmtTime(row.started_at) }}</template>
               </el-table-column>
               <el-table-column prop="duration_ms" :label="t('app.settings.taskMonitor.col.duration')" width="78">
@@ -352,7 +351,6 @@
            显示名由本页拼（任务族显示名 + 词条后缀）——后端 name 是中文母本，不能直出。 -->
       <div class="log-toolbar">
         <LogStorageBar :log-key="logsTaskStorageKey" :label="logsStorageLabel" style="margin-right: auto" />
-        <LiveBadge :paused="!logAutoRefresh" />
         <LogToolbarActions :text="logsText" :paused="!logAutoRefresh" @update:paused="logAutoRefresh = !$event" />
       </div>
       <div ref="logContainerRef" class="log-viewer">
@@ -385,7 +383,6 @@ import FormNote from '@/components/common/FormNote.vue'
 import IconButton from '@/components/common/IconButton.vue'
 import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import LiveBadge from '@/components/common/LiveBadge.vue'
 import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

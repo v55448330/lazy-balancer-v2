@@ -92,12 +92,13 @@
         <SectionCard :title="t('app.notification.keysAccess.recentCallsTitle')">
           <template #icon><el-icon><List /></el-icon></template>
           <el-table class="ds-table" v-if="restStats?.recent_calls?.length" :data="restStats.recent_calls" size="small" max-height="240" stripe>
-            <el-table-column prop="time" :label="t('app.notification.deliveries.colTime')" width="105" />
+            <!-- 时钟列（HH:mm:ss，非完整时间戳）：禁截断，宽度按 8 位 + 内边距预算。 -->
+            <el-table-column prop="time" class-name="is-time" :label="t('app.notification.deliveries.colTime')" min-width="105" />
             <el-table-column prop="key_name" :label="t('app.notification.keysSessions.colKey')" min-width="100" show-overflow-tooltip />
             <el-table-column prop="method" :label="t('common.app.views.keys.colMethod')" width="76" />
             <el-table-column prop="path" :label="t('common.app.views.keys.colPath')" min-width="160" show-overflow-tooltip />
             <el-table-column prop="ip" :label="t('common.app.views.keys.colSourceIp')" width="120" show-overflow-tooltip />
-            <el-table-column align="right" class-name="is-num" :label="t('common.app.views.keys.colStatusCode')" width="70">
+            <el-table-column class-name="is-num" :label="t('common.app.views.keys.colStatusCode')" width="70">
               <template #default="scope">
                 <StatusTag :tone="codeTone(scope.row.status)" effect="light">{{ scope.row.status }}</StatusTag>
               </template>
@@ -112,7 +113,7 @@
           <el-table class="ds-table" v-if="mcpStats?.top_tools?.length" :data="mcpStats.top_tools" size="small" max-height="240" stripe>
             <el-table-column type="index" width="40" />
             <el-table-column prop="tool" :label="t('app.notification.keysUsage.colTool')" min-width="160" show-overflow-tooltip />
-            <el-table-column class-name="is-num" prop="calls" :label="t('app.notification.keysUsage.colCalls')" width="80" align="right" />
+            <el-table-column class-name="is-num" prop="calls" :label="t('app.notification.keysUsage.colCalls')" width="80" />
           </el-table>
           <EmptyState v-else :description="t('app.notification.keysAccess.topToolsEmpty')" :image-size="60" />
         </SectionCard>

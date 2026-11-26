@@ -503,7 +503,8 @@ body {
 .form-hint-inline.is-error { color: var(--danger); }
 /* 带行内说明的行：允许换行（说明空间不足时整条落到控件下方、占满控件列）。 */
 :is(.dlg-form, .page-form) .el-form-item__content:has(> .form-hint-inline) { flex-wrap: wrap; }
-:is(.ds-table, .el-table) th.el-table__cell.is-right { text-align: right; }
+/* align="right" 已在表格列上全站移除；EP 的 is-right 表头钩子不再有消费方，
+ * 保留左对齐单源（新增右对齐列会被 tests/dsTable.spec.ts 拦下）。 */
 
 /* 带说明块的行：容器允许换行（块级说明 basis 100% 独占一行）。标签/控件的 32px 带
  * 由上面的全局规则保证——2026-11-26 三次修订删除了旧的「标签 height:28 + 整行
@@ -671,8 +672,9 @@ body {
    标签若按整行居中会与首个控件中心错开（高级选项「强制 HTTP/1.1」实测 +32px）。 */
 .advanced-grid .el-form-item > .el-form-item__label,
 .settings-grid .el-form-item > .el-form-item__label { align-self: flex-start; height: 32px; min-height: 32px; max-height: 32px; }
-.advanced-grid .el-form-item__content > .active-check-control { align-items: flex-start; padding-top: 6px; }
-.advanced-grid .el-form-item__content > .active-check-control { width: 100%; min-width: 0; }
+/* 高级选项已改单列（2026-11-26 用户裁定）：开关行不再自写顶对齐/内缩，
+ * 与其它字段同走 .el-form-item__content 的 32px 中线带（旧 padding-top:6 让
+ * 开关比标签低 6px、右侧说明被推成窄柱）。 */
 /* 栅格内行内说明：同一行右置（basis 0，剩余宽度内折行）。 */
 .settings-grid .form-hint-inline { flex: 1 1 0; }
 
@@ -714,8 +716,8 @@ body {
  *   · 表头 44（--row-h-head）、13px/600、左对齐、底 --surface-head；
  *   · 行 52（--row-h）= 操作列 28（.row-actions）+ 2×12（--cell-pad-y），
  *     单元格 .cell 纵横 12×16，文本 13/1.5；
- *   · 数值列 align="right" + header-align="left" + class-name="is-num"（tabular-nums）；
- *     表头永远左对齐，align="center" 全站禁止；
+ *   · 表头与单元格一律左对齐（2026-11-26 用户裁定，无例外）：数值列只挂
+ *     class-name="is-num"（tabular-nums），禁止 align="right"/header-align/align="center"；
  *   · 组件内禁止 header-cell-style 字面量与 .el-table th/td 视觉覆写。
  * .ds-table 是契约类名（新代码显式挂）；为不逐表改 48 处，同一套规则也作用于
  * 全部 .el-table。守卫：tests/dsTable.spec.ts。 */
@@ -785,9 +787,16 @@ body {
   justify-content: flex-start;
 }
 
-/* 数值列：右对齐 + 等宽数字（表头仍左对齐，见上方 th 规则）。 */
+/* 时间/日期列（class-name="is-time"）：完整时间戳不折行、不省略。
+ * 2026-11-26 用户裁定「时间/日期列禁止截断」——列宽预算 ≥176（完整 "YYYY-MM-DD HH:mm:ss"
+ * + 2×16 内边距），且该列不得声明 show-overflow-tooltip（声明式省略只留给名称/域名列）。
+ * 守卫：tests/dsTable.spec.ts（宽度预算 + 禁省略声明）；几何判据见 check-layout-standards TB-22。 */
+:is(.ds-table, .el-table) .is-time > .cell { white-space: nowrap; }
+
+/* 数值列：等宽数字，左对齐（2026-11-26 用户裁定：表头与内容一律左对齐、无例外）。
+ * is-num 只承载 tabular-nums 排版，不得再改 text-align（旧 right 与表头 left 分叉）。 */
 :is(.ds-table, .el-table) th.is-num > .cell,
-:is(.ds-table, .el-table) td.is-num > .cell { font-variant-numeric: tabular-nums; text-align: right; }
+:is(.ds-table, .el-table) td.is-num > .cell { font-variant-numeric: tabular-nums; }
 
 /* 排序图标：颜色跟随表头，激活列取 primary（排序列白名单见守卫）。 */
 :is(.ds-table, .el-table) th.el-table__cell .caret-wrapper { width: 12px; height: 16px; }
@@ -1004,7 +1013,6 @@ body .el-switch__core .el-switch__action { border-radius: 0 !important; }
   .section-chip,
   .tl-chip,
   .import-summary-chip,
-  .takeover-badge,
   .path-rule-order,
   .strategy-card-icon,
   .info-note-bar
@@ -1019,7 +1027,6 @@ body .el-switch__core .el-switch__action { border-radius: 0 !important; }
 body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; }
 
 #app :is(
-  .takeover-badge,
   .node-tag,
   .status-code,
   .tm-cq-domain-chip,

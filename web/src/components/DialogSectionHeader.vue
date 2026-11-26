@@ -8,8 +8,6 @@
   </div>
 </template>
 
-import { tokens } from '@/designTokens'
-import { tokens } from '@/designTokens'
 <script setup lang="ts">
 withDefaults(defineProps<{
   title: string

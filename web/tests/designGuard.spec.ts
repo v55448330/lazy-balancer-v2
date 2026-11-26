@@ -65,7 +65,7 @@ test('设计守卫：v-model.number 仅限登记的百分号输入（其余 el-i
   }
 })
 
-test('设计守卫：通知/密钥面表头禁 center；右对齐只允许操作列（§27.28 DS-TB-18/19）', () => {
+test('设计守卫：通知/密钥面表头与内容一律左对齐（禁 center / right，§27.28 DS-TB-18/19）', () => {
   const bearers = [
     'src/views/notifications/NotificationCenter.vue',
     'src/views/notifications/DeliveryLog.vue',
@@ -74,13 +74,9 @@ test('设计守卫：通知/密钥面表头禁 center；右对齐只允许操作
   ]
   for (const f of bearers) {
     const src = code(f)
-    assert.ok(!/align="center"/.test(src), `${f} 表头/列禁止 align=center（表头与单元格同对齐）`)
-    // 右对齐单源：只允许出现在含 .row-actions 的操作列上（数值列由 dsTable 守卫管）。
-    for (const m of src.matchAll(/<el-table-column\b(?:[^>"']|"[^"]*"|'[^']*')*>/g)) {
-      if (!/\salign="right"/.test(m[0])) continue
-      const end = src.indexOf('</el-table-column>', m.index)
-      assert.ok(src.slice(m.index, end).includes('row-actions'), `${f} 非操作列不得 align=right：${m[0].slice(0, 80)}`)
-    }
+    // 2026-11-26 用户裁定：表头与内容一律左对齐，无例外（操作列也不再右对齐）。
+    assert.ok(!/align="center"/.test(src), `${f} 表头/列禁止 align=center`)
+    assert.ok(!/\salign="right"/.test(src), `${f} 表头/列禁止 align=right（左对齐无例外）`)
   }
 })
 
@@ -223,7 +219,9 @@ test('设计守卫：从节点 / 只读页面的写表单整体禁用（DESIGN_S
 
 test('设计守卫：规则选择器次行提示对齐与间距（DESIGN_SPEC §21-4）', () => {
   const policies = code('src/views/security/SecurityPolicies.vue')
-  assert.match(policies, /\.rule-binding-preview \{[^}]*margin: 2px 0 4px 24px; \}/, '预览行左边缘对齐标签列（24px，间距令牌尺）')
+  assert.match(policies, /\.rule-binding-preview \{[^}]*margin: 2px 0 4px 0; \}/, '预览行与行首协议徽标同缩进（条目 16，无额外左距）')
+  assert.match(policies, /\.rule-picker-item \{[^}]*padding: 8px 16px;/, '条目缩进 16（徽标/描述共用左缘）')
+  assert.match(policies, /\.rule-picker-main \{ display: flex; align-items: center; gap: 8px;/, '行首 = 协议徽标 + 复选框')
   assert.match(policies, /\.rule-binding-preview\.is-empty \{ margin-top: 8px; \}/, '无已绑策略时必须留出间距')
   assert.match(policies, /class="rule-binding-preview" :class="\{ 'is-empty': pickerMeta\(rule\)\.blockReason === '' && pickerMeta\(rule\)\.chain\.length === 0 \}"/, '空态必须落 is-empty')
   const editor = code('src/components/SecurityBindingEditor.vue')

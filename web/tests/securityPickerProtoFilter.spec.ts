@@ -26,13 +26,14 @@ test('策略向导关联规则选择器：协议筛选默认 HTTP，三档可切
   assert.match(policies, /<el-option label="TCP" value="tcp" \/>/)
 })
 
-test('策略向导关联规则选择器：筛选作用于候选列表并复位分页', () => {
-  const filtered = section(policies, 'const pickerFilteredRules = computed', 'const pickerPagedRules')
+test('策略向导关联规则选择器：筛选作用于候选列表（已取消分页）', () => {
+  const filtered = section(policies, 'const pickerFilteredRules = computed', 'const pickerSelectableRules')
   assert.match(filtered, /pickerProtoFilter\.value/, '筛选必须消费协议档')
   assert.match(filtered, /=== 'all'/, '全部档不按协议收窄')
   assert.match(filtered, /=== 'tcp'/, 'TCP 档只列 TCP 规则')
   assert.match(filtered, /rule\.protocol/, '按规则协议字段过滤')
-  assert.match(policies, /watch\(pickerProtoFilter,/, '切档必须回到第 1 页（同搜索复位先例）')
+  // 2026-11-26 用户裁定：底部分页器无效且多余 → 清单全量渲染、容器内部滚动。
+  assert.doesNotMatch(policies, /pickerPagedRules|PICKER_PAGE_SIZE/, '选择器不得再分页')
 })
 
 test('策略向导关联规则选择器：打开弹框复位筛选默认档', () => {

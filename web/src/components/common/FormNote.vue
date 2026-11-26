@@ -46,7 +46,8 @@ const measure = (): void => {
   const contentRect = content.getBoundingClientRect()
   // 控件 = 说明之前最近的可见非说明兄弟。
   let control: HTMLElement | null = el.previousElementSibling as HTMLElement | null
-  while (control && /form-hint|form-note/.test(control.className?.toString() || '')) {
+  // 跳过说明兄弟与「接管」注释（TakeoverBadge 是控件右侧注释，不是控件本体）。
+  while (control && /form-hint|form-note|takeover-badge/.test(control.className?.toString() || '')) {
     control = control.previousElementSibling as HTMLElement | null
   }
   const controlRect = control?.getBoundingClientRect()

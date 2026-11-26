@@ -3,8 +3,9 @@
 // 条款 → 断言映射（本文件只做静态判据；几何判据在 scripts/check-layout-standards.mjs
 // 用真实 Chromium 复跑：表头/单元格对齐与省略、弹框留白与说明左缘、表单行中线、
 // 筛选行行数与卡片等高）：
-//   DS-TB-18 表头与单元格同对齐        → dsTable.spec（header-align = 0 / is-num 右对齐）
-//   DS-TB-19 操作列右对齐不压缩        → dsTable.spec（row-actions 列 align="right"）+ 本文件
+//   DS-TB-18 表头与内容一律左对齐      → dsTable.spec（header-align = 0 / 禁 align）
+//   DS-TB-19 操作列左对齐不压缩        → dsTable.spec（row-actions 列无 align）+ 本文件
+//   DS-TB-22 时间/日期列禁止截断       → dsTable.spec（is-time + 宽度预算）
 //   DS-TB-20 列宽预算与表格铺满        → 本文件（语义列宽预算表 + 事件表总宽不溢出）
 //   DS-DG-2/3 说明归属 / 弹框留白      → 本文件（三段留白 + 左缘对齐规则）
 //   DS-FM-1/2 表单行中线对齐           → 本文件（align-items 单源，无 baseline）
@@ -238,10 +239,11 @@ test('DS-P-8：一级页页头唯一 PageHeader，且 Settings 不得再包一�
 // ── 表格列宽预算（DS-TB-20） ───────────────────────────────────────
 
 /** 列宽预算（2026-11-26 用户裁定：1568/1280 视口均不得出现横向滚动）。
- *  en 全量合计 1260 ≤ 1568 视口下卡片内容宽 1266；1280 视口（内容宽 978）收起
- *  更新时间/更新者/健康三列后合计 952。 */
-const RULE_WIDTHS_WIDE = [120, 132, 84, 84, 52, 104, 80, 76, 88, 144, 72, 224] as const
-const RULE_WIDTHS_NARROW = [80, 80, 76, 60, 44, 76, 64, 76, 64, 96, 56, 120] as const
+ *  en 全量合计 1264 ≤ 1568 视口下卡片内容宽 1266；1280 视口收窄名称/域名/操作列后合计 964。 */
+// 更新时间列 144/96 → 168（2026-11-26 用户裁定：时间/日期列禁止截断，宽度按完整时间戳
+// 预算）；差额从域名列（132→128）、更新者列（88→80）、英文操作列（224→216）让出。
+const RULE_WIDTHS_WIDE = [120, 128, 84, 84, 52, 104, 80, 76, 80, 168, 72, 216] as const
+const RULE_WIDTHS_NARROW = [80, 80, 76, 60, 44, 76, 64, 76, 64, 168, 56, 120] as const
 const CONTENT_1568 = 1266
 const CONTENT_1280 = 978
 
@@ -249,16 +251,16 @@ test('DS-TB-20：规则表列宽预算（宽/窄两档均不横滚，且不隐�
   const rules = code('src/views/Rules.vue')
   const expected = [
     ':min-width="narrowTable ? 80 : 120"',
-    ':min-width="narrowTable ? 80 : 132"',
+    ':min-width="narrowTable ? 80 : 128"',
     ':width="narrowTable ? 76 : 84"',
     ':width="narrowTable ? 60 : 84"',
     ':width="narrowTable ? 44 : 52"',
     ':width="narrowTable ? 76 : (isEn ? 104 : 76)"',
     ':width="narrowTable ? 64 : (isEn ? 80 : 76)"',
-    ':width="narrowTable ? 64 : 88"',
-    ':width="narrowTable ? 96 : 144"',
+    ':width="narrowTable ? 64 : 80"',
+    'class-name="is-time" min-width="168"',
     ':width="narrowTable ? 56 : 72"',
-    ':width="narrowTable ? 120 : (isEn ? 224 : 200)"',
+    ':width="narrowTable ? 120 : (isEn ? 216 : 200)"',
   ]
   const missing = expected.filter((item) => !rules.includes(item))
   assert.deepEqual(missing, [], `规则表列宽必须与预算一致：\n${missing.join('\n')}`)

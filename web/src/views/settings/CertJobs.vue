@@ -77,7 +77,7 @@
         <span v-else class="cell-empty">-</span>
       </template>
     </el-table-column>
-    <el-table-column v-if="visibleColumns.has('renewal')" :label="t('app.settings.certJobs.colRenewal')" min-width="150">
+    <el-table-column v-if="visibleColumns.has('renewal')" :label="t('app.settings.certJobs.colRenewal')" class-name="is-time" min-width="176">
       <template #default="{ row }">
         <!-- 收敛提示：配置窗口超出寿命可执行区间时按「到期前 7 天」续签，
              列值不能被读成「配置的 88 天」 -->
@@ -87,13 +87,13 @@
         </el-tooltip>
       </template>
     </el-table-column>
-    <el-table-column v-if="visibleColumns.has('updated')" :label="t('app.settings.certJobs.colUpdated')" min-width="150">
+    <el-table-column v-if="visibleColumns.has('updated')" :label="t('app.settings.certJobs.colUpdated')" class-name="is-time" min-width="176">
       <template #default="{ row }">
         <span v-if="formatDate(row.updated_at)" class="cell-text">{{ formatDate(row.updated_at) }}</span>
         <span v-else class="cell-empty">-</span>
       </template>
     </el-table-column>
-    <el-table-column align="right" class-name="is-num" :label="t('app.settings.certJobs.colRetries')" width="80">
+    <el-table-column class-name="is-num" :label="t('app.settings.certJobs.colRetries')" width="80">
       <template #default="{ row }">
         <!-- 仅终态失败显示 N（= renewal_attempts，上限=续签重试次数配置）；
              在途/成功/禁用显示 -。冷却列让位时，等待 CA 的冷却值并入本格 tooltip -->
@@ -162,7 +162,6 @@
           <span>{{ t('app.settings.certJobs.autoRefresh') }}</span>
           <el-switch v-model="logAutoRefresh" />
         </div>
-        <LiveBadge :paused="!logAutoRefresh" />
         <LogToolbarActions :text="logContent" :paused="!logAutoRefresh" @update:paused="logAutoRefresh = !$event" />
         <el-button size="default" @click="logDialogVisible = false">{{ t('app.settings.certJobs.closeBtn') }}</el-button>
         <el-button size="default" type="primary" :loading="logLoading" @click="refreshLogs">{{ t('app.settings.certJobs.refreshBtn') }}</el-button>
@@ -174,7 +173,6 @@
 <script setup lang="ts">
 import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import LiveBadge from '@/components/common/LiveBadge.vue'
 import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

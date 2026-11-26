@@ -381,5 +381,3 @@ export const autobanRuntimeTone = (error: boolean, enabled: boolean, dryRun: boo
   return dryRun ? 'warning' : 'success'
 }
 
-/** 实时刷新状态位（LiveBadge）：实时=success / 暂停=info。 */
-export const liveTone = (paused: boolean): Tone => (paused ? 'info' : 'success')

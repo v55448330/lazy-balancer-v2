@@ -230,7 +230,7 @@
           </el-alert>
           <el-table class="ds-table" v-else :data="blockedEvents" stripe :cell-style="{ textAlign: 'left' }">
             <template #empty><EmptyState :description="t('app.security.overview.events.empty')" :image-size="60" /></template>
-            <el-table-column prop="event_time" :label="t('app.security.overview.events.colTime')" width="170" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
+            <el-table-column prop="event_time" class-name="is-time" :label="t('app.security.overview.events.colTime')" min-width="176" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
             <el-table-column :label="t('app.security.overview.events.colSourceIp')" min-width="150">
               <template #default="{ row }">
               <IPLocationAction :ip="row.client_ip" :location="row.ip_location" />
@@ -381,7 +381,7 @@
                 <IPLocationAction :ip="row.ip" :location="row.ip_location" />
               </template>
             </el-table-column>
-            <el-table-column class-name="is-num" width="84" align="right">
+            <el-table-column class-name="is-num" width="84">
               <template #default="{ row }"><StatusTag :tone="autobanSuggestionTone(row.count, autobanStatus?.threshold ?? 1)" effect="light">{{ row.count }} {{ t('app.security.overview.autoban.times') }}</StatusTag></template>
             </el-table-column>
             <el-table-column :label="t('app.security.overview.autoban.colEscalation')" width="136">
@@ -419,19 +419,19 @@
             <IPLocationAction :ip="row.ip" :location="row.ip_location" />
           </template>
         </el-table-column>
-        <el-table-column align="right" class-name="is-num" prop="blocked" :label="t('app.security.overview.status.blocked')" width="100">
+        <el-table-column class-name="is-num" prop="blocked" :label="t('app.security.overview.status.blocked')" width="100">
           <template #default="{ row }"><StatusTag tone="danger">{{ row.blocked }}</StatusTag></template>
         </el-table-column>
-        <el-table-column align="right" class-name="is-num" prop="detected" :label="t('app.security.overview.status.detected')" width="100">
+        <el-table-column class-name="is-num" prop="detected" :label="t('app.security.overview.status.detected')" width="100">
           <template #default="{ row }"><StatusTag tone="warning">{{ row.detected }}</StatusTag></template>
         </el-table-column>
-        <el-table-column align="right" class-name="is-num" prop="recent_10m" :label="t('app.security.overview.topIps.colRecent10m')" width="120">
+        <el-table-column class-name="is-num" prop="recent_10m" :label="t('app.security.overview.topIps.colRecent10m')" width="120">
           <template #default="{ row }"><span style="color:var(--el-color-success-dark-2);font-weight:600">{{ row.recent_10m }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
         </el-table-column>
-        <el-table-column align="right" class-name="is-num" prop="recent_1h" :label="t('app.security.overview.topIps.colRecent1h')" width="128">
+        <el-table-column class-name="is-num" prop="recent_1h" :label="t('app.security.overview.topIps.colRecent1h')" width="128">
           <template #default="{ row }"><span style="color:var(--el-color-success-dark-2);font-weight:600">{{ row.recent_1h }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
         </el-table-column>
-        <el-table-column align="right" class-name="is-num" prop="recent_24h" :label="t('app.security.overview.topIps.colRecent24h')" width="110">
+        <el-table-column class-name="is-num" prop="recent_24h" :label="t('app.security.overview.topIps.colRecent24h')" width="110">
           <template #default="{ row }"><span style="color:var(--el-color-success-dark-2);font-weight:600">{{ row.recent_24h }}</span> {{ t('app.security.overview.topIps.unitTimes') }}</template>
         </el-table-column>
         <el-table-column :label="t('app.security.overview.topIps.colAttackType')" min-width="140" show-overflow-tooltip>

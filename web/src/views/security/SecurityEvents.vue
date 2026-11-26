@@ -94,7 +94,7 @@
               <IPLocationAction :ip="row.ip" :location="row.ip_location || ''" />
             </template>
           </el-table-column>
-          <el-table-column align="right" class-name="is-num" :label="t('app.security.events.colHitCount')" width="110" sortable :sort-by="'count'" :sort-orders="['descending']">
+          <el-table-column class-name="is-num" :label="t('app.security.events.colHitCount')" width="110" sortable :sort-by="'count'" :sort-orders="['descending']">
             <template #default="{ row }"><span :style="suggestionCountStyle(row.count)">{{ row.count }}</span></template>
           </el-table-column>
           <!-- evidence 双分数列（classic 不渲染）：确证/嫌疑拆分。 -->
@@ -104,7 +104,7 @@
               <span class="autoban-score-suspicion">{{ t('app.security.events.scoreSuspicion', { n: row.suspicion_count ?? 0 }) }}</span>
             </template>
           </el-table-column>
-          <el-table-column align="right" class-name="is-num" :label="t('app.security.events.colThresholdRatio')" min-width="150">
+          <el-table-column class-name="is-num" :label="t('app.security.events.colThresholdRatio')" min-width="150">
             <template #default="{ row }">
               <el-progress :percentage="Math.min(100, Math.round(row.count / Math.max(1, autobanStatus.threshold) * 100))" :stroke-width="8" :show-text="false" :color="suggestionProgressColor(row.count)" style="max-width: 130px; display: inline-block; vertical-align: middle;" />
               <span class="text-secondary" style="margin-left: 6px;">{{ (row.count / Math.max(1, autobanStatus.threshold)).toFixed(1) }}×</span>
@@ -229,7 +229,7 @@
 
       <el-table class="ds-table" :data="events" v-loading="loading" stripe>
         <template #empty><EmptyState :description="t('app.security.events.empty')" :image-size="60" /></template>
-        <el-table-column prop="event_time" :label="t('app.security.events.colTime')" width="176" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
+        <el-table-column prop="event_time" class-name="is-time" :label="t('app.security.events.colTime')" min-width="176" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
         <el-table-column :label="t('app.security.events.colAction')" width="85">
           <template #default="{ row }">
             <StatusTag :tone="eventActionTone(row.action, row.rule_triggered)" effect="light">{{ eventActionShort(row.action, row.rule_triggered) }}</StatusTag>
@@ -284,7 +284,7 @@
              anomaly_score（后端已返回，此前未展示）；按分数着色便于快速识别高威胁。
              分档与大屏定级同源（utils/severityScale：≥12 高 / ≥6 中）——
              原列表 ≥15/≥5 与大屏 ≥12/≥6 双口径，同分不同色结论打架。 -->
-        <el-table-column align="right" class-name="is-num" :label="t('app.security.events.colScore')" width="70">
+        <el-table-column class-name="is-num" :label="t('app.security.events.colScore')" width="70">
           <template #default="{ row }">
             <StatusTag v-if="row.anomaly_score >= ANOMALY_SCORE_HIGH" tone="danger">{{ row.anomaly_score }}</StatusTag>
             <StatusTag v-else-if="row.anomaly_score >= ANOMALY_SCORE_MID" tone="warning">{{ row.anomaly_score }}</StatusTag>
@@ -471,7 +471,7 @@
                 </el-tooltip>
               </template>
             </el-table-column>
-            <el-table-column :label="t('app.security.events.banCreatedAt')" width="170">
+            <el-table-column :label="t('app.security.events.banCreatedAt')" class-name="is-time" min-width="176">
               <template #default="{ row }">{{ row.created_at ? formatDate(row.created_at) : '—' }}</template>
             </el-table-column>
             <el-table-column v-if="autobanWritable" :label="t('app.security.events.colAction')" width="100">

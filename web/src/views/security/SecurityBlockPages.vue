@@ -36,7 +36,7 @@
             <StatusTag :tone="contentTypeTone(row.content_type)">{{ contentTypeLabel(row.content_type) }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column align="right" class-name="is-num" :label="t('app.security.blockPages.table.size')" width="90">
+        <el-table-column class-name="is-num" :label="t('app.security.blockPages.table.size')" width="90">
           <template #default="{ row }">
             <el-tooltip :show-after="200" :content="t('app.security.blockPages.table.sizeTip')" placement="top">
               <span>{{ contentSizes.get(row.id) }}</span>
@@ -53,7 +53,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.blockPages.table.updatedAt')" width="170">
+        <el-table-column :label="t('app.security.blockPages.table.updatedAt')" class-name="is-time" min-width="176">
           <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
         </el-table-column>
         <el-table-column :label="t('app.security.blockPages.table.updatedBy')" width="100">

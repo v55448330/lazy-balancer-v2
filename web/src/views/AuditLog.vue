@@ -66,7 +66,7 @@
         <template #empty>
           <EmptyState :description="deepPageExceeded ? t('common.app.views.audit.deepPageExceeded', { limit: AUDIT_LOG_DEEP_PAGE_LIMIT }) : (loadError ? t('common.app.views.audit.listLoadFailed') : t('common.app.views.audit.emptyLogs'))" :image-size="60" />
         </template>
-        <el-table-column prop="created_at" :label="t('common.app.views.audit.colTime')" width="190" sortable :sort-orders="['descending', 'ascending']" :formatter="(row: AuditLogEntry) => formatDate(row.created_at)" />
+        <el-table-column prop="created_at" class-name="is-time" :label="t('common.app.views.audit.colTime')" min-width="190" sortable :sort-orders="['descending', 'ascending']" :formatter="(row: AuditLogEntry) => formatDate(row.created_at)" />
         <el-table-column :label="t('common.app.views.audit.operator')" width="200">
           <template #default="{ row }">
             <el-tooltip :show-after="200" v-if="row.display_name && row.display_name !== row.username" :content="t('common.app.views.audit.operatorWithUsername', { name: row.display_name, username: row.username })" placement="top">

@@ -253,7 +253,7 @@
             <el-table-column :label="t('app.notification.rules.colUpdatedBy')" width="110" show-overflow-tooltip>
               <template #default="{ row }">{{ row.updated_by_name || '—' }}</template>
             </el-table-column>
-            <el-table-column :label="t('app.notification.rules.colUpdatedAt')" width="170">
+            <el-table-column :label="t('app.notification.rules.colUpdatedAt')" class-name="is-time" min-width="176">
               <template #default="{ row }">{{ formatDate(row.updated_at) || '—' }}</template>
             </el-table-column>
             <el-table-column :label="t('app.notification.rules.enabled')" width="65">

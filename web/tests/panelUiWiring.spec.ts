@@ -574,10 +574,11 @@ test('阶段 2 复用拦截页步骤：挑战页选择与页面内滑块/JS 组�
   assert.doesNotMatch(text, /ccResponseLabel/, '响应方式标签已退役')
   assert.match(text, /challengePageTip/, '挑战页需说明验证组件占位符')
   assert.match(text, /<el-form-item :label="t\('app\.security\.policies\.bp\.pageLabel'\)">/, '挑战页选择器')
-  // 2026-11-26 二次修订：CC 步骤改为「分区标题 + 每区一条说明块 + 字段行」，说明不再
-  // 用 info-note-bar 冒充，也不再自加 20px 内缩（与字段列错开是用户报的「乱」）。
-  assert.match(text, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.whenLabel'\)" \/>/, '分区 1 标题=防护模式')
-  assert.match(text, /<FormNote block>\s*<p>\{\{ t\('app\.security\.policies\.human\.whenTip'\) \}\}<\/p>/, '防护模式说明走分区级说明块')
+  // 2026-11-26 二次修订：CC 步骤改为「标准带标签字段行 + 字段级整宽说明块」——
+  // 不再用分区大标题命名控件（与行标签重复），说明不再用 info-note-bar 冒充，
+  // 也不再自加 20px 内缩（与字段列错开是用户报的「乱」）。
+  assert.match(text, /<el-form-item class="cc-segmented-row" :label="t\('app\.security\.policies\.human\.whenLabel'\)">/, '防护模式 = 标准带标签字段行')
+  assert.match(text, /<FormNote block scope="field"><p>\{\{ t\('app\.security\.policies\.human\.whenTip'\) \}\}<\/p><\/FormNote>/, '防护模式说明 = 字段级整宽块')
   assert.doesNotMatch(text, /cc-step-note/, '说明不得再自加左右内缩（与字段列错位）')
   assert.doesNotMatch(code('src/locales/zh/security.ts'), /\{\{human_verify_widget\}\}/, 'i18n 文案不得内嵌双花括号：vue-i18n 渲染会抛错并吞掉页面选择器')
   assert.match(text, /v-text="challengePagePlaceholder"/, '占位符用 v-text 原样展示（单源 computed）')

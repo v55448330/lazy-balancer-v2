@@ -3,7 +3,8 @@
 // 条款 → 断言映射（§5.5 要求守卫内维护，未映射视为未落地）：
 //   DS-TB-1 表头视觉只来自 .ds-table      → test 3（main.css 契约节 + 组件内 header-cell-style = 0）
 //   DS-TB-2 表头左对齐、align="center" 全禁 → test 1（全仓 align="center" = 0）
-//   DS-TB-3 数值列右对齐必须配表头左 + is-num → test 2（每个 align="right" 同标签含二者）
+//   DS-TB-3 数值列只挂 is-num（tabular-nums），禁任何 align → test 2（表头与内容一律左对齐）
+//   DS-TB-22 时间/日期列禁止截断            → test 2b（is-time + 宽度预算 + 禁省略声明）
 //   DS-TB-4 行高 52 / 单元格 12×16         → test 3（令牌 + th/td 规则逐值比对）
 //   DS-TB-5/6 空态走 EmptyState            → test 4（裸 el-empty / empty-text="" = 0；#empty 必须 EmptyState）
 //   DS-TB-7 分页单源                       → test 5（el-pagination 只在 TablePager；layout/page-sizes/容器类 = 0）
@@ -50,12 +51,41 @@ const centerAlignViolations = (text: string): string[] =>
 const headerAlignViolations = (text: string): string[] =>
   openTagOf(text, 'el-table-column').filter((tag) => /\sheader-align\s*=/.test(tag))
 
-/** 数值列（is-num）必须 align="right"（表头与单元格同对齐，表头不再单独写 left）。 */
+/** 数值列（is-num）只承载 tabular-nums：不得再声明 align（2026-11-26 用户裁定
+ * 「表头与内容一律左对齐，无例外」——旧 align="right" 让单元格与表头分叉）。 */
 const numericAlignViolations = (text: string): string[] =>
   openTagOf(text, 'el-table-column').filter((tag) => {
     const isNum = /\sclass-name\s*=\s*["'][^"']*\bis-num\b[^"']*["']/.test(tag)
-    return isNum && !/\salign\s*=\s*["']right["']/.test(tag)
+    return isNum && /\salign\s*=/.test(tag)
   })
+
+/** 时间/日期列（2026-11-26 用户裁定：禁止截断）。
+ * 判据三件套：class-name 含 is-time、宽度预算 ≥ DATE_COL_MIN_W、无 show-overflow-tooltip。
+ * 认列口径 = label 词条末段在集合内，或无 label 时按 prop 名。 */
+const DATE_COL_MIN_W = 160
+const DATE_LABEL_KEYS = [
+  'colTime', 'updatedAt', 'createdAt', 'lastLogin', 'lastUsed',
+  'colStart', 'execTime', 'nextRun', 'colUpdated', 'colReqTime', 'colSentTime', 'colRenewal',
+]
+const DATE_PROPS = ['created_at', 'updated_at', 'event_time', 'started_at', 'sent_at', 'last_login', 'last_used']
+
+const dateColViolations = (text: string): string[] =>
+  openTagOf(text, 'el-table-column')
+    .filter((tag) => {
+      const labelKey = (/\bt\('([^']+)'\)/.exec(tag)?.[1] ?? '').split('.').pop() ?? ''
+      const prop = /\bprop="([^"]+)"/.exec(tag)?.[1] ?? ''
+      return DATE_LABEL_KEYS.includes(labelKey) || DATE_PROPS.includes(prop)
+    })
+    .filter((tag) => {
+      const width = Number(/\b(?:min-)?width="(\d+)"/.exec(tag)?.[1] ?? 0)
+      // 时钟列（prop="time" 只放 HH:mm:ss）按 8 位 + 内边距预算，其余按完整时间戳。
+      const minWidth = /\bprop="time"/.test(tag) ? 96 : DATE_COL_MIN_W
+      return (
+        !/\sclass-name\s*=\s*["'][^"']*\bis-time\b/.test(tag) ||
+        width < minWidth ||
+        /\sshow-overflow-tooltip\b/.test(tag)
+      )
+    })
 
 /** 操作列（单元格含 .row-actions）必须左对齐（2026-11-26 用户裁定）：表头与单元格
  * 同一条左缘；旧的 align="right" 表头会挤压/遮挡中文「编辑」等动作，已全站移除。 */
@@ -87,19 +117,33 @@ test('DS-TB-1/2：全仓无 header-cell-style、无 align="center"', () => {
   assert.deepEqual(centers, [], `align="center" 全站禁止（表头永远左对齐）：\n${centers.join('\n')}`)
 })
 
-test('DS-TB-3/18/19：表头与单元格同对齐；is-num 列右对齐；操作列左对齐', () => {
-  // 判别自测：三种违规形态各自命中，合规形态不误报。
+test('DS-TB-3/18/19：表头与内容一律左对齐（is-num 不写 align；操作列左对齐）', () => {
+  // 判别自测：违规形态命中，合规形态不误报。
   assert.equal(headerAlignViolations('<el-table-column align="right" header-align="left" class-name="is-num" />').length, 1)
   assert.equal(headerAlignViolations('<el-table-column align="right" class-name="is-num" />').length, 0)
-  assert.equal(numericAlignViolations('<el-table-column class-name="is-num" />').length, 1)
-  assert.equal(numericAlignViolations('<el-table-column align="right" class-name="is-num" />').length, 0)
+  assert.equal(numericAlignViolations('<el-table-column align="right" class-name="is-num" />').length, 1)
+  assert.equal(numericAlignViolations('<el-table-column class-name="is-num" />').length, 0)
   assert.equal(actionAlignViolations('<el-table-column align="right" :label="t(\'x.actions\')"><template #default><div class="row-actions" /></template></el-table-column>').length, 1)
   assert.equal(actionAlignViolations('<el-table-column :label="t(\'x.actions\')"><template #default><div class="row-actions" /></template></el-table-column>').length, 0)
 
   for (const detect of [headerAlignViolations, numericAlignViolations, actionAlignViolations]) {
     const bad = VUE.flatMap((f) => detect(code(f)).map((tag) => `${f}: ${tag}`))
-    assert.deepEqual(bad, [], `表头/单元格对齐单源（禁 header-align、数值列右对齐、操作列左对齐）：\n${bad.join('\n')}`)
+    assert.deepEqual(bad, [], `表头/内容对齐单源（禁 header-align、禁任何 align、操作列左对齐）：\n${bad.join('\n')}`)
   }
+})
+
+test('DS-TB-22：时间/日期列禁止截断（is-time + 宽度预算 + 禁省略声明）', () => {
+  // 判别自测：日期列缺 is-time / 宽度不足 / 声明 show-overflow-tooltip 均命中；
+  // 非日期列（名称/域名，允许声明省略）不误报。
+  assert.equal(dateColViolations('<el-table-column prop="updated_at" width="170" />').length, 1)
+  assert.equal(dateColViolations('<el-table-column prop="updated_at" class-name="is-time" width="152" />').length, 1)
+  assert.equal(dateColViolations('<el-table-column prop="updated_at" class-name="is-time" min-width="176" show-overflow-tooltip />').length, 1)
+  assert.equal(dateColViolations('<el-table-column prop="updated_at" class-name="is-time" min-width="176" />').length, 0)
+  assert.equal(dateColViolations('<el-table-column :label="t(\'x.colTime\')" class-name="is-time" min-width="190" />').length, 0)
+  assert.equal(dateColViolations('<el-table-column prop="domain" min-width="80" show-overflow-tooltip />').length, 0)
+
+  const bad = VUE.flatMap((f) => dateColViolations(code(f)).map((tag) => `${f}: ${tag}`))
+  assert.deepEqual(bad, [], `时间/日期列必须：class-name="is-time"、宽度 ≥${DATE_COL_MIN_W}、无 show-overflow-tooltip：\n${bad.join('\n')}`)
 })
 
 test('DS-TB-1/4/9：main.css 表格契约（表头 44 / 行 52 / 单元格 12×16 / 单一加载遮罩）', () => {

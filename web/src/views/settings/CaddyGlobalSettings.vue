@@ -23,7 +23,9 @@
       <el-form-item :label="t('app.settings.caddy.log.title')" for="caddy-log-view-static">
         <input type="text" id="caddy-log-view-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
         <el-button size="small" :icon="View" @click="openLogDialog">{{ t('app.settings.caddy.log.viewBtn') }}</el-button>
-        <FormNote block scope="field"><p>{{ t('app.settings.caddy.log.viewDesc') }}</p></FormNote>
+        <!-- 运行日志行的配置说明（2026-11-26 用户裁定）：右侧空间足够，行内右置；
+             旧实现是下置整宽块，白占一行高度。 -->
+        <FormNote :text="t('app.settings.caddy.log.viewDesc')" />
       </el-form-item>
 
       <DialogSectionHeader :title="t('app.settings.caddy.timeout.title')" />
@@ -203,7 +205,6 @@
     </el-tabs>
     <div class="log-toolbar">
       <el-switch v-model="autoRefresh" :active-text="t('app.settings.caddy.viewer.autoRefresh')" />
-      <LiveBadge :paused="!autoRefresh" />
       <LogToolbarActions :text="logContent" :paused="!autoRefresh" @update:paused="autoRefresh = !$event" />
       <el-text v-if="caddyLogError" type="danger" size="small">{{ t('app.settings.caddy.viewer.loadFail') }}</el-text>
       <el-button type="primary" :loading="logLoading" size="small" @click="refreshLogs">
@@ -260,7 +261,6 @@ import { RefreshRight, Setting, Tickets, View } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import LiveBadge from '@/components/common/LiveBadge.vue'
 import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import LogStorageBar from '@/components/LogStorageBar.vue'
 import { useAuthStore } from '@/stores/auth'

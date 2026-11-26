@@ -42,10 +42,10 @@
           <StatusTag v-else tone="info">{{ t('app.security.overview.autoban.recidivismStatusNone') }}</StatusTag>
         </template>
       </el-table-column>
-      <el-table-column align="right" class-name="is-num" :label="t('app.security.overview.autoban.recidivismColHits24h')" width="90">
+      <el-table-column class-name="is-num" :label="t('app.security.overview.autoban.recidivismColHits24h')" width="90">
         <template #default="{ row }">{{ row.hits_24h ?? 0 }}</template>
       </el-table-column>
-      <el-table-column align="right" class-name="is-num" :label="t('app.security.overview.autoban.recidivismColOffenses')" width="100">
+      <el-table-column class-name="is-num" :label="t('app.security.overview.autoban.recidivismColOffenses')" width="100">
         <template #default="{ row }">{{ row.offense_count }} {{ t('app.security.overview.autoban.times') }}</template>
       </el-table-column>
       <el-table-column :label="t('app.security.overview.autoban.recidivismColLastBan')" width="160">

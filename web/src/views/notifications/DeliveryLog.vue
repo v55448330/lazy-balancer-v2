@@ -40,12 +40,12 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column :label="t('app.notification.deliveries.colReqTime')" width="170">
+      <el-table-column :label="t('app.notification.deliveries.colReqTime')" class-name="is-time" min-width="176">
         <template #default="scope">
           {{ formatDate(scope.row.created_at) || '-' }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('app.notification.deliveries.colSentTime')" width="170">
+      <el-table-column :label="t('app.notification.deliveries.colSentTime')" class-name="is-time" min-width="176">
         <template #default="scope">
           {{ formatDate(scope.row.sent_at) || '—' }}
         </template>

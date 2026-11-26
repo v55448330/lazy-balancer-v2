@@ -72,7 +72,6 @@
 
     <el-card class="ds-card">
       <div class="table-toolbar">
-        <LiveBadge class="rules-live-badge" />
         <el-input v-model="searchQuery" :placeholder="t('common.app.rules.list.searchPlaceholder')" clearable :prefix-icon="Search" class="search-input" />
       </div>
       <el-table :data="pagedRules" row-key="caddy_id" v-loading="loading" stripe class="ds-table rules-table">
@@ -156,7 +155,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 80 : 132" show-overflow-tooltip>
+        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 80 : 128" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="domain">{{ row.domain || '-' }}</span>
           </template>
@@ -173,7 +172,7 @@
             <span>{{ getStrategyLabel(row.strategy) }}</span>
           </template>
         </el-table-column>
-        <el-table-column align="right" class-name="is-num" prop="listen_port" :label="t('common.app.rules.common.port')" :width="narrowTable ? 44 : 52">
+        <el-table-column class-name="is-num" prop="listen_port" :label="t('common.app.rules.common.port')" :width="narrowTable ? 44 : 52">
           <template #default="{ row }">
             <span class="port">{{ row.listen_port }}</span>
           </template>
@@ -314,12 +313,14 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="narrowTable ? 64 : 88" show-overflow-tooltip>
+        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="narrowTable ? 64 : 80" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="updater-name">{{ getUpdaterName(row.updated_by || row.created_by) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.list.updatedAt')" :width="narrowTable ? 96 : 144" show-overflow-tooltip>
+        <!-- 时间列禁止截断（2026-11-26 用户裁定）：宽度按完整时间戳预算（无 min 折行），
+             时间列不吃 show-overflow-tooltip（声明式省略只允许名称/域名列）。 -->
+        <el-table-column :label="t('common.app.rules.list.updatedAt')" class-name="is-time" min-width="168">
           <template #default="{ row }">
             <span class="updated-time">{{ formatUpdatedTime(row.updated_at) }}</span>
           </template>
@@ -343,7 +344,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.actions')" :width="narrowTable ? 120 : (isEn ? 224 : 200)" fixed="right">
+        <el-table-column :label="t('common.app.rules.common.actions')" :width="narrowTable ? 120 : (isEn ? 216 : 200)" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
               <!-- 只读态（从节点/非管理员）全部渲染但禁用，tooltip 显示原因（authStore.readOnlyMessage 同构） -->
@@ -874,17 +875,18 @@
           <PathRulesEditor v-if="showCustomRoutesStep" v-model="wizardForm.path_rules" />
         </div>
 
-        <!-- Step 4: 高级选项（2026-11-26 用户裁定：短字段按内容两列成对排布，消除
-             右侧大片空白；分区标题横跨整行） -->
+        <!-- Step 4: 高级选项（2026-11-26 用户裁定：单列纵向节奏，行距 12 / 分区 24；
+             分区合并——「DNS 服务器 + 动态上游」「压缩 + 上游兼容」各为一个分区，
+             减少标题数量；说明行内优先，剩余宽度足够时不提前折行） -->
         <div v-show="currentStep === WIZARD_STEP.ADVANCED" class="step-content">
           <el-form :model="wizardForm" label-width="144px" class="advanced-grid" :disabled="saving">
             <template v-if="wizardForm.protocol === 'http'">
-              <DialogSectionHeader :title="t('common.app.rules.wizard.dnsServers')" />
+              <!-- 分区 1：DNS 服务器 + 动态上游（同一个 DNS 解析子树，合并为一个标题） -->
+              <DialogSectionHeader :title="`${t('common.app.rules.wizard.dnsServers')} · ${t('common.app.rules.wizard.dynamicUpstreams')}`" />
 
               <el-form-item :label="t('common.app.rules.wizard.enableDns')">
-                  <el-switch v-model="wizardForm.enable_dns_server" />
-                  <FormNote :text="t('common.app.rules.wizard.dnsForwardHint')" />
-
+                <el-switch v-model="wizardForm.enable_dns_server" />
+                <FormNote :text="t('common.app.rules.wizard.dnsForwardHint')" />
               </el-form-item>
 
               <template v-if="wizardForm.enable_dns_server">
@@ -894,27 +896,9 @@
                 </el-form-item>
               </template>
 
-              <DialogSectionHeader :title="t('common.app.rules.wizard.compressionTitle')" />
-
-              <el-form-item :label="t('common.app.rules.wizard.enableCompression')">
-                  <el-switch v-model="wizardForm.enable_compress" />
-                  <FormNote :text="t('common.app.rules.wizard.compressionHint')" />
-
-              </el-form-item>
-              <el-form-item v-if="wizardForm.enable_compress" :label="t('common.app.rules.wizard.compressionType')" for="radio---2">
-                <input type="text" id="radio---2" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-                <el-radio-group v-model="compressType" :aria-label="t('common.app.rules.wizard.compressionType')">
-                  <el-radio value="gzip">gzip</el-radio>
-                  <el-radio value="zstd">{{ t('common.app.rules.wizard.zstdOption') }}</el-radio>
-                </el-radio-group>
-              </el-form-item>
-
-              <DialogSectionHeader :title="t('common.app.rules.wizard.dynamicUpstreams')" />
-
               <el-form-item :label="t('common.app.rules.wizard.enableDynamicUpstreams')">
-                  <el-switch v-model="wizardForm.dynamic_dns" @change="onDynamicDnsToggle" />
-                  <FormNote :text="t('common.app.rules.wizard.dynamicDnsHint')" />
-
+                <el-switch v-model="wizardForm.dynamic_dns" @change="onDynamicDnsToggle" />
+                <FormNote :text="t('common.app.rules.wizard.dynamicDnsHint')" />
               </el-form-item>
 
               <template v-if="wizardForm.dynamic_dns">
@@ -926,13 +910,23 @@
                 </el-form-item>
               </template>
 
-              <DialogSectionHeader :title="t('common.app.rules.wizard.proxyTimeout')" />
-              <ProxyTimeoutFields :value="wizardForm" :inherit-label="t('common.app.rules.common.global')" :field-overrides="proxyTimeoutFieldOverrides" @update="updateRuleProxyTimeout" />
+              <!-- 分区 2：压缩 + 上游兼容（同属「回源编码/协议兼容」开关组） -->
+              <DialogSectionHeader :title="`${t('common.app.rules.wizard.compressionTitle')} · ${t('common.app.rules.wizard.upstreamCompatTitle')}`" />
+
+              <el-form-item :label="t('common.app.rules.wizard.enableCompression')">
+                <el-switch v-model="wizardForm.enable_compress" />
+                <FormNote :text="t('common.app.rules.wizard.compressionHint')" />
+              </el-form-item>
+              <el-form-item v-if="wizardForm.enable_compress" :label="t('common.app.rules.wizard.compressionType')" for="radio---2">
+                <input type="text" id="radio---2" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
+                <el-radio-group v-model="compressType" :aria-label="t('common.app.rules.wizard.compressionType')">
+                  <el-radio value="gzip">gzip</el-radio>
+                  <el-radio value="zstd">{{ t('common.app.rules.wizard.zstdOption') }}</el-radio>
+                </el-radio-group>
+              </el-form-item>
 
               <!-- 上游兼容：通用强制 HTTP/1.1（https 上游禁 ALPN h2）；
                    NTLM 接管时由开关锁定为开，呈灰态 -->
-              <DialogSectionHeader :title="t('common.app.rules.wizard.upstreamCompatTitle')" />
-
               <el-form-item :label="t('common.app.rules.wizard.forceHttp11')">
                 <div class="active-check-control">
                   <el-switch v-model="wizardForm.upstream_force_http1" :active-value="1" :inactive-value="0" :disabled="ntlmOn" />
@@ -940,6 +934,9 @@
                   <FormNote :text="t('common.app.rules.wizard.http2UpgradeHint')" />
                 </div>
               </el-form-item>
+
+              <DialogSectionHeader :title="t('common.app.rules.wizard.proxyTimeout')" />
+              <ProxyTimeoutFields :value="wizardForm" :inherit-label="t('common.app.rules.common.global')" :field-overrides="proxyTimeoutFieldOverrides" @update="updateRuleProxyTimeout" />
             </template>
 
             <template v-if="wizardForm.protocol === 'http' || wizardForm.protocol === 'tcp'">
@@ -1211,7 +1208,7 @@
           <DialogSectionHeader :title="t('common.app.rules.wizard.upstreamServers')" />
         <el-table class="ds-table" :data="ruleConfig.upstreams" size="small" border v-if="ruleConfig.upstreams?.length">
           <el-table-column prop="host" :label="t('common.app.rules.wizard.hostAddress')" />
-          <el-table-column align="right" class-name="is-num" prop="port" :label="t('common.app.rules.common.port')" />
+          <el-table-column class-name="is-num" prop="port" :label="t('common.app.rules.common.port')" />
           <el-table-column prop="protocol" :label="t('common.app.rules.common.protocol')">
             <template #default="{ row }">
               <StatusTag :tone="upstreamProtocolTone(row.protocol)">{{ row.protocol || 'http' }}</StatusTag>
@@ -1220,7 +1217,7 @@
           <el-table-column :label="t('common.app.rules.common.weight')">
             <template #default="{ row }">{{ weightPercent(ruleConfig?.upstreams, row) }}%</template>
           </el-table-column>
-          <el-table-column align="right" class-name="is-num" prop="max_connections" :label="ruleConfig?.protocol === 'http' ? t('common.app.rules.wizard.maxRequests') : t('common.app.rules.wizard.maxConnections')" />
+          <el-table-column class-name="is-num" prop="max_connections" :label="ruleConfig?.protocol === 'http' ? t('common.app.rules.wizard.maxRequests') : t('common.app.rules.wizard.maxConnections')" />
           <el-table-column v-if="ruleConfig?.protocol === 'http'" :label="t('common.app.rules.wizard.originHostDomain')">
             <template #default="{ row }">{{ row.origin_domain || '-' }}</template>
           </el-table-column>
@@ -1256,7 +1253,6 @@
       </template>
       <div class="log-toolbar">
         <el-switch v-model="ruleLogAutoRefresh" :active-text="t('common.app.rules.cfg.autoRefresh')" />
-        <LiveBadge :paused="!ruleLogAutoRefresh" />
         <LogToolbarActions :text="ruleLogContent" :paused="!ruleLogAutoRefresh" @update:paused="ruleLogAutoRefresh = !$event" />
         <el-button type="primary" :loading="ruleLogLoading" size="small" @click="refreshRuleLogs">
           <el-icon><RefreshRight /></el-icon>{{ t('common.app.rules.common.refresh') }}
@@ -1291,7 +1287,7 @@
                 <DialogSectionHeader :title="t('common.app.rules.cfg.ipTop')" />
                 <el-table class="ds-table" :data="ruleLogStats.top_ips" size="small" :show-header="false">
                   <el-table-column prop="value" show-overflow-tooltip />
-                  <el-table-column class-name="is-num" prop="count" width="70" align="right">
+                  <el-table-column class-name="is-num" prop="count" width="70">
                     <template #default="{ row }"><span class="stats-count">{{ row.count }}</span></template>
                   </el-table-column>
                   <template #empty><EmptyState :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
@@ -1301,7 +1297,7 @@
                 <DialogSectionHeader :title="t('common.app.rules.cfg.clientTop')" />
                 <el-table class="ds-table" :data="ruleLogStats.top_uas" size="small" :show-header="false">
                   <el-table-column prop="value" show-overflow-tooltip />
-                  <el-table-column class-name="is-num" prop="count" width="70" align="right">
+                  <el-table-column class-name="is-num" prop="count" width="70">
                     <template #default="{ row }"><span class="stats-count">{{ row.count }}</span></template>
                   </el-table-column>
                   <template #empty><EmptyState :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
@@ -1311,7 +1307,7 @@
                 <DialogSectionHeader :title="t('common.app.rules.cfg.uriTop')" />
                 <el-table class="ds-table" :data="ruleLogStats.top_uris" size="small" :show-header="false">
                   <el-table-column prop="value" show-overflow-tooltip />
-                  <el-table-column class-name="is-num" prop="count" width="70" align="right">
+                  <el-table-column class-name="is-num" prop="count" width="70">
                     <template #default="{ row }"><span class="stats-count">{{ row.count }}</span></template>
                   </el-table-column>
                   <template #empty><EmptyState :description="t('common.app.rules.common.noData')" :image-size="40" /></template>
@@ -1412,7 +1408,6 @@
 <script setup lang="ts">
 import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import LiveBadge from '@/components/common/LiveBadge.vue'
 import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import { ref, reactive, onMounted, onUnmounted, computed, watch, h } from 'vue'
 import { useWindowSize } from '@vueuse/core'
@@ -4487,7 +4482,6 @@ onUnmounted(() => {
    永不命中——操作列因此实际是 16px 内边距，英文 5 个动作被裁 17px）。 */
 .rules-table :deep(td.el-table__cell > .cell) { padding: 0 6px; }
 .rules-table :deep(th.el-table__cell > .cell) { padding: 0 6px; }
-.rules-live-badge { margin-right: auto; }
 /* 窄档操作列 fixed="right"：不透明背景 + 左侧投影，横滚时与内容分层；
    列宽 120 时英文 5 个动作换行（行高自适应），全部动作仍可见。 */
 .rules-table :deep(.el-table-fixed-column--right) { background: var(--surface); }
@@ -4740,14 +4734,17 @@ onUnmounted(() => {
 
 /* 步骤正文不再自写视口限高公式（§26-2）：弹框体由全局 max-height 单源滚动，
    此处只保留步骤间高度稳定所需的最小高度。 */
-/* 高级选项：短字段成对排布（≥720 视口两列，列最小 420）；分区标题/整宽控件横跨。 */
-@media (min-width: 720px) {
-  .advanced-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); column-gap: 24px; row-gap: 12px; align-items: start; }
-}
-.advanced-grid > .el-form-item { margin-bottom: 0; min-width: 0; }
-.advanced-grid > :is(.dsh-head, .info-note-bar, .form-note-block),
-.advanced-grid > .el-form-item:has(:is(textarea, .el-table, .code-editor, .format-field)) { grid-column: 1 / -1; }
+/* 高级选项：单列（2026-11-26 用户裁定：双列与过多大标题占高度 → 单列 + 分区合并）。
+ * 节奏：行距 12、分区间距 24；分区标题与首条字段之间 8（标题自带上边距）。
+ * 说明行内优先：控件右侧剩余宽度足够时同一行，不再被双列压成窄柱；
+ * FormNote 仍按实测行数决定是否下置。 */
+.advanced-grid { display: block; }
+.advanced-grid > .el-form-item { margin-bottom: 12px; min-width: 0; }
+.advanced-grid > .el-form-item:last-child { margin-bottom: 0; }
+.advanced-grid > .dsh-head { margin-top: 24px; margin-bottom: 8px; }
+.advanced-grid > .dsh-head:first-child { margin-top: 0; }
 .advanced-grid .el-form-item__content { min-width: 0; flex-wrap: wrap; }
+.advanced-grid .form-hint-inline { flex: 0 1 auto; min-width: 240px; }
 
 /* 弹框正文左右留白已由 .el-dialog__body（24/24 单源）承担；此处不得再给右侧加
    8/12px（曾让弹框内容右缘比左缘多缩 12px——上游服务器/高级选项实测左右不一致）。 */
@@ -4915,6 +4912,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
 }
+/* 该行已由 flex gap 提供 8px：接管注释不再叠 margin（否则控件与注释相距 16px）。 */
+.active-check-control > :deep(.takeover-badge) { margin-left: 0; }
 
 .wizard-footer {
   display: flex;

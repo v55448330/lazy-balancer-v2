@@ -303,10 +303,10 @@
               <el-table-column :label="t('common.app.rules.common.protocol')" width="70">
                 <template #default="{ row }"><StatusTag :tone="upstreamProtocolTone(row.protocol)">{{ (row.protocol || 'http').toUpperCase() }}</StatusTag></template>
               </el-table-column>
-              <el-table-column align="right" class-name="is-num" :label="t('common.app.rules.paths.weightPercent')" width="86">
+              <el-table-column class-name="is-num" :label="t('common.app.rules.paths.weightPercent')" width="86">
                 <template #default="{ row }">{{ weightPercent(target.upstreams ?? [], row) }}</template>
               </el-table-column>
-              <el-table-column align="right" class-name="is-num" prop="max_connections" :label="isTcp ? t('common.app.rules.wizard.maxConnections') : t('common.app.rules.wizard.maxRequests')" width="118">
+              <el-table-column class-name="is-num" prop="max_connections" :label="isTcp ? t('common.app.rules.wizard.maxConnections') : t('common.app.rules.wizard.maxRequests')" width="118">
                 <template #default="{ row }">{{ row.max_connections > 0 ? row.max_connections : t('common.app.rules.flow.unlimited') }}</template>
               </el-table-column>
               <el-table-column :label="t('common.app.rules.common.status')" width="110">

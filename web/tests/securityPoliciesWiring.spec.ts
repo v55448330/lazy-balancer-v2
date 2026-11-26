@@ -244,8 +244,10 @@ test('规则选择器落点提示独占一行：标签区与提示是兄弟块�
     '落点提示必须在标签区容器之外（独占一行），无标签时不渲染标签区容器',
   )
   assert.match(page, /<span\s+v-for="\(entry, idx\) in pickerMeta\(rule\)\.chain"[\s\S]{0,200}?class="binding-order-chip"/, '前置：执行序标签在标签区容器内')
-  assert.match(page, /\.rule-binding-preview \{ margin: 2px 0 4px 24px; \}/, '预览行只是块容器（不再是自动换行的 flex 容器；左距取令牌尺 24px）')
-  assert.match(page, /\.rule-binding-chips \{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; \}/, '标签区自带换行与间距')
+  assert.match(page, /\.rule-binding-preview \{ margin: 2px 0 4px 0; \}/, '预览行与行首协议徽标同缩进（条目 16，无额外左距）')
+  assert.match(page, /\.rule-binding-chips \{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; \}/, '标签区间距 8（与落点提示同一间距尺）')
+  // 选择器不再分页（2026-11-26 用户裁定）：底部分页器删除，清单内部滚动。
+  assert.doesNotMatch(page, /pickerPagedRules|PICKER_PAGE_SIZE/, '选择器不得再分页（无分页器/页大小常量）')
   assert.match(page, /\.rule-binding-landing \{ display: block; margin-top: 8px; font-size: 12px; color: var\(--text-secondary\); }/, '提示块级独占一行，与标签区留稳定 8px')
   assert.match(page, /\.rule-binding-preview\.is-empty \.rule-binding-landing \{ margin-top: 0; \}/, '无已绑策略时不叠加间距（行距由 .is-empty 承担）')
 })

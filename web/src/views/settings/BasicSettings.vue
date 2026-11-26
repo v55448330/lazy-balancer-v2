@@ -307,7 +307,6 @@
       </template>
       <div class="log-toolbar">
         <el-switch v-model="appLogAutoRefresh" :active-text="t('app.settings.basic.appLog.autoRefresh')" />
-        <LiveBadge :paused="!appLogAutoRefresh" />
         <LogToolbarActions :text="appLogContent" :paused="!appLogAutoRefresh" @update:paused="appLogAutoRefresh = !$event" />
         <el-text v-if="appLogError" type="danger" size="small">{{ t('app.settings.basic.appLog.loadFail') }}</el-text>
         <el-button size="small" :loading="appLogLoading" @click="fetchAppLogs">{{ t('app.settings.basic.actions.refresh') }}</el-button>
@@ -581,7 +580,6 @@
 
 <script setup lang="ts">
 import EmptyState from '@/components/common/EmptyState.vue'
-import LiveBadge from '@/components/common/LiveBadge.vue'
 import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

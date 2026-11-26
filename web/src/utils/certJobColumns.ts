@@ -33,8 +33,9 @@ export const CERT_JOB_COLUMN_WIDTHS: Record<CertJobColumnId, number> = {
   status: 84,
   issuer: 84,
   validity: 155,
-  renewal: 150,
-  updated: 150,
+  // 时间/日期列禁止截断（2026-11-26 用户裁定）：完整时间戳预算 176。
+  renewal: 176,
+  updated: 176,
   attempts: 80,
   cooling: 90,
   actions: 130,

@@ -1150,3 +1150,60 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
   筛选定宽、70ch、FormRow 32 带、标签 32 带）。
 - 几何：`npm run check:layout` 新增 DG 说明作用域/溢出（API 密钥、注册从节点、OIDC、策略向导阶段3/拦截页）、
   FM 设置页开关中线 + 自绘行 + 卡片说明、FT 槽位定宽、TB 全页面操作列。
+
+## 27.30 实测 12 项纠正（2026-11-26 第二轮；撤过度设计 + 结构统一）
+
+> 来源：用户对上一轮交付的 12 张实测截图。多数为「过度设计/取舍错误」的否定：实时状态标签
+> 全部撤掉、表格一律左对齐（无例外）、高级选项回到单列、说明行内优先、弹框结构统一。
+> **不改文案、不减功能**；需要新词条的仅登记提案（本节无新增词条，标题取既有词条拼接）。
+> 前 27.28 / 27.29 继续有效；冲突处以本节为准（例如 27.28 的「操作列右对齐」被本节废止）。
+
+### 27.30.1 覆盖矩阵（问题 → 条款 → 实现 → 守卫）
+
+| # | 实测问题 | 条款 | 实现 | 守卫 |
+|---|---|---|---|---|
+| 1/11 | 规则表/任务/日志工具条的「实时/已暂停」标签影响已有文案布局 | **COR-1** | 删除 `LiveBadge` 组件与 6 处实例、`liveTone`；词条保留 | `dsCorrections12`（全仓 0 + 词条保留） |
+| 2 | 表头/内容对齐混乱；操作列右对齐挤压 | **COR-2** | 全仓移除列上 `align`；`is-num` 只留 tabular-nums；操作列 `.row-actions` 左缘起排 | `dsTable`（禁任何 align）+ `designGuard`（通知/密钥面禁 right）+ `check:layout` |
+| 12 | 任务详情底表日期被截断而右侧有空间 | **COR-2b（DS-TB-22）** | 时间列全站 `class-name="is-time"` + 宽度预算 ≥160（完整时间戳；任务历史 176）；CSS nowrap；`show-overflow-tooltip` 禁用于时间列 | `dsTable`（DS-TB-22）+ `check:layout` TB-22 |
+| 3 | 高级选项大标题过多、说明折行过早、双列浪费 | **COR-3** | 单列；DNS 服务器+动态上游、压缩+上游兼容各合并为一个分区（标题为两条既有词条拼接）；行距 12 / 分区 24；说明列 min-width 240 | `dsCorrections12` COR-3 |
+| 4 | 「NTLM 接管」贴输入框、像 addon | **COR-4** | 标记改为控件右侧注释：gap 8 / 12px / muted / 无边框底色；说明测宽跳过它 | `dsCorrections12` COR-4 |
+| 5 | 关联规则弹框：描述与协议标签未对齐、落点紧贴、分页器无效 | **COR-5** | 行首协议徽标 + 复选框；条目缩进 16、描述同一左缘；chips/落点间距 8；删除分页器（清单内部滚动） | `dsCorrections12` COR-5 + `securityPoliciesWiring` |
+| 6 | CC 步骤豁免路径缺 label、动作/模式结构不统一 | **COR-6** | 三个控制行改为标准「label + 控件」；不再用分区标题命名控件 | `dsCorrections12` COR-6 |
+| 7 | 区域控制：开关与描述距离过大、区域无分界 | **COR-7** | IPv6 说明并入开关行（FormNote）；ACL 与区域控制之间加 `.settings-region-divider` | `dsCorrections12` COR-7 |
+| 8 | 内容防护步骤大量文案无逻辑、右侧空白 | **COR-8** | 分 5 区（生效范围 / 检测模式 / 阈值与规则组 / 响应检查 / 自定义规则与排除），每区一条整宽说明块 | `dsCorrections12` COR-8 |
+| 9 | 自动封禁弹框缺统一对话框头 | **COR-9** | 现状已具备（图标块+标题+描述）；本轮加守卫钉住，防回归 | `dsCorrections12` COR-9 |
+| 10 | 运行日志配置说明下置占行，右侧有空间 | **COR-10** | 说明改行内右置（`FormNote` 默认形态） | `dsCorrections12` COR-10 |
+
+### 27.30.2 条款
+
+- **COR-1** 自动刷新状态由刷新开关本身表达，**不得**在列表/工具条/日志工具条渲染「实时/已暂停」
+  徽标（含圆点动画）。词条 `views.live.stateLive/statePaused` 保留以备将来复用，但无渲染点。
+- **COR-2** 表头与单元格**一律左对齐，无例外**（数值、操作列同样左对齐）。列上禁止
+  `align` / `header-align`；`is-num` 只承载 `tabular-nums`。长文本省略**只允许**名称/域名类列
+  （带 `show-overflow-tooltip` 或 `title`）。
+- **COR-2b（DS-TB-22）** 时间/日期列：`class-name="is-time"`、宽度 ≥160（完整 `YYYY-MM-DD HH:mm:ss`；
+  14px 任务行 176）、CSS `white-space:nowrap`、禁 `show-overflow-tooltip`。时钟列（`prop="time"`）
+  预算 96。表格铺满策略照旧：差额从域名/更新者/操作列让出（规则表预算见 27.28.3 修订）。
+- **COR-3** 高级选项单列：`display:block`；行距 12、分区间距 24；分区合并只允许用**既有词条拼接**
+  （本轮：`dnsServers · dynamicUpstreams`、`compressionTitle · upstreamCompatTitle`），不新增文案。
+  说明列 `min-width:240px`，其余空间足够时不折行（FormNote 实测决定行内/下置）。
+- **COR-4** 「接管」类标记 = 控件右侧注释（不是输入框后缀）：`margin-left:8px`、12px、`--text-muted`、
+  无边框/底色/内边距。容器已有 flex gap 时不得叠加 margin。
+- **COR-5** 关联规则选择器：行首为协议徽标（定宽），复选框只包名称/地址；条目缩进 16，描述与徽标
+  同一左缘（`margin-left:0`）；chips 与「本策略排第 x 位」间距 8；**无分页器**，候选全量渲染并由
+  列表容器内部滚动。
+- **COR-6** CC 步骤每个控件行必须有 label；`防护模式/触发后动作/豁免路径` 用行标签，不再用分区标题
+  重复命名；说明块仍按区整宽。
+- **COR-7** 区域控制：启用开关的说明与开关同行（FormNote 行内，空间不足才下置）；地址级控制与
+  区域控制之间用 `.settings-region-divider` 单源分隔线。
+- **COR-8** 内容防护步骤固定五区顺序：生效范围 → 检测模式 → 阈值与规则组 → 响应检查 →
+  自定义规则与排除；每区至多一条整宽说明块（多句归并，不逐字段散挂）。
+- **COR-9** 自动封禁配置弹框必须使用 `DialogHeader`（图标块 + 标题 + 描述）；禁止 `:title=` 裸标题。
+- **COR-10** 运行日志「查看日志」行的配置说明行内右置；多句/整段规则说明才允许下置块。
+
+### 27.30.3 守卫与验收
+
+- 静态：`tests/dsCorrections12.spec.ts`（COR-1…COR-10 各带判别自测）、`tests/dsTable.spec.ts`
+  （禁 align / DS-TB-22 宽度与省略声明）、`tests/designGuard.spec.ts`、`securityPoliciesWiring.spec.ts`。
+- 几何：`npm run check:layout` 新增 TB-22（五个页面的 `.is-time` 单元格零截断）；既有 TB/FM/DG 全部继续跑。
+- 门禁：`npm run build` exit 0（含 typecheck + 覆盖率 + vite）；`check:layout` / `check:row-align` zh/en 绿。
