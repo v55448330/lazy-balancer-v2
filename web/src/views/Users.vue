@@ -152,7 +152,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.users.actions')" width="200" fixed="right" align="right">
+        <el-table-column :label="t('common.app.views.users.actions')" width="200" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
             <el-tooltip :show-after="200" :disabled="!isReadOnly" :content="readOnlyMessage">

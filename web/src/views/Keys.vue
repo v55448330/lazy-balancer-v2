@@ -178,7 +178,7 @@
           <span v-else class="cell-time">{{ formatDate(scope.row.last_used) }}</span>
         </template>
       </el-table-column>
-      <el-table-column align="right" :label="t('app.notification.deliveries.colAction')" width="165" fixed="right">
+      <el-table-column :label="t('app.notification.deliveries.colAction')" width="165" fixed="right">
         <template #default="scope">
           <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">
             <div class="row-actions">
@@ -339,9 +339,12 @@
       <template #header>
         <DialogHeader :icon="Key" :title="t('common.app.views.keys.createKeyTitle')" :subtitle="t('common.app.views.keys.createKeySubtitle')" tone="warning" />
       </template>
-      <el-form label-width="144px" :disabled="creating || nodeWriteBlocked">
-        <el-form-item :label="t('common.app.views.keys.keyName')" :error="createNameError">
-          <el-input v-model="createForm.name" maxlength="100" show-word-limit style="width: 320px" :placeholder="t('common.app.views.keys.enterKeyName')" @input="createNameError = ''" />
+      <el-form label-width="112px" class="key-create-form" :disabled="creating || nodeWriteBlocked">
+        <!-- 顶部分区标题（2026-11-26 用户裁定：权限/有效期与来源限制已有标题，首段缺标题）：
+             标题用既有「密钥名称」词条，字段不再重复标签；输入行与下方字段同一内容列。 -->
+        <div class="form-section-head"><DialogSectionHeader :title="t('common.app.views.keys.keyName')" /></div>
+        <el-form-item class="key-name-field" :error="createNameError">
+          <el-input v-model="createForm.name" maxlength="100" show-word-limit :placeholder="t('common.app.views.keys.enterKeyName')" @input="createNameError = ''" />
         </el-form-item>
         <div class="form-section-head"><DialogSectionHeader :title="t('common.app.views.keys.permSection')" /></div>
         <!-- 双协议对称：接入开关 + 各自只读（管理员可分别设置；非管理员恒只读） -->
@@ -380,7 +383,7 @@
             format="YYYY-MM-DD HH:mm:ss"
             :disabled-date="disablePastDate"
             :placeholder="t('common.app.views.keys.expiresPlaceholder')"
-            style="width: 320px"
+            style="width: 100%"
             @change="createExpiresError = ''"
           />
         </el-form-item>
@@ -414,7 +417,7 @@
       <template #header>
         <DialogHeader :icon="Setting" :title="t('common.app.views.keys.featureConfig')" :subtitle="t('common.app.views.keys.featureTargetSubtitle', { name: featureTarget?.name || '' })" />
       </template>
-      <el-form label-width="144px" :disabled="featureSaving || nodeWriteBlocked">
+      <el-form label-width="112px" class="key-feature-form" :disabled="featureSaving || nodeWriteBlocked">
         <div class="form-section-head"><DialogSectionHeader :title="t('common.app.views.keys.permSection')" /></div>
         <div class="perm-grid">
           <div class="perm-col">
@@ -451,7 +454,7 @@
             format="YYYY-MM-DD HH:mm:ss"
             :disabled-date="disablePastDate"
             :placeholder="t('common.app.views.keys.expiresPlaceholder')"
-            style="width: 320px"
+            style="width: 100%"
             @change="featureExpiresError = ''"
           />
         </el-form-item>
@@ -1085,6 +1088,13 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 .access-note-slot { min-height: 46px; }
 .access-note-slot .info-note-bar { margin: 8px 0 0; }
 .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+/* 创建/功能配置弹框：权限两卡与下方字段共用同一内容列（label 112 之后），
+   两卡各占 50%。旧实现 perm-grid 从表单左缘起、撑满整宽，与 320 宽的字段
+   形成「一张很宽一张很窄」的错位（用户实测）。 */
+.key-create-form .perm-grid,
+.key-feature-form .perm-grid { margin-left: var(--form-label-w-1); }
+.key-name-field :deep(.el-form-item__content) { padding-left: var(--form-label-w-1); }
+.perm-col .el-form-item__label { width: 96px !important; padding-right: 8px; }
 .perm-col { border: 1px solid var(--surface-hover); padding: 12px 16px 4px; }
 .perm-col-title { font-size: 13px; font-weight: 600; color: var(--text-regular); margin-bottom: 12px; }
 .form-section-head { margin-top: 24px; }

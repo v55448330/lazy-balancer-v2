@@ -499,7 +499,8 @@ export default {
         },
         "table": {
           "title": "All tasks",
-          "allCategories": "All categories"
+          "allCategories": "All categories",
+          "searchPlaceholder": "Search task title or ID"
         },
         "triggerFamily": {
           "all": "All",

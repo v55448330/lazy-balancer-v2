@@ -1109,6 +1109,8 @@ export default {
      "stage2Conflict": "These rules already bind another CC protection policy (one per rule); unbind before binding: {names}",
      "toggleConfirm": "{action} policy \"{name}\"?",
      "toggleConfirmTitle": "{action} policy",
+     "affectedRulesTitle": "Affected associated rules",
+     "affectedRulesLead": "These associated rules take effect or stop taking effect with this toggle:",
      "unsavedConfirm": "There are unsaved changes; closing will discard them. Continue?"
     },
     "summary": {

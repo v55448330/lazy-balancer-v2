@@ -2,7 +2,9 @@
   <div class="page-stack">
     <SectionCard :title="t('app.settings.basic.title')">
       <template #icon><el-icon><Setting /></el-icon></template>
-        <el-form :model="settings" label-width="144px" class="settings-form page-form" :disabled="formFrozen">
+        <!-- 页级设置卡内容栅格（§27.29.6）：字段与说明同一行；区域之间用独立分隔线，
+             不在配置项与其说明之间画线。 -->
+        <el-form :model="settings" label-width="144px" class="settings-form page-form settings-grid settings-grid--notes" :disabled="formFrozen">
           <el-form-item :label="t('app.settings.basic.log.appLogLevel')">
             <el-select v-model="settings.log_level" :disabled="formFrozen" style="width: 160px">
               <el-option label="Debug" value="debug" />
@@ -20,6 +22,7 @@
             <el-input-number v-model="settings.runtime_log_size_mb" :disabled="formFrozen" :min="1" :max="1024" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.runLogSizeHint')" />
           </el-form-item>
+          <div class="settings-region-divider" role="separator" />
           <el-form-item :label="t('app.settings.basic.log.auditRetention')">
             <el-input-number v-model="settings.audit_retention_months" :disabled="formFrozen" :min="1" :max="12" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.auditRetentionHint')" />
@@ -27,17 +30,19 @@
           <el-form-item :label="t('app.settings.basic.log.secEventRetention')">
             <el-input-number v-model="seRetentionDays" :disabled="formFrozen" :min="1" :max="3650" :step="30" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.daysUnit')" />
+            <!-- 清理口径（含行数上限）归属于「安全事件保留」这一组，不再浮在表单级、
+                 与它描述的字段相隔一行。 -->
+            <FormNote block scope="field"><p>{{ t('app.settings.basic.log.secEventCleanupHint') }}</p></FormNote>
           </el-form-item>
-          <el-form-item>
+          <el-form-item :label="t('app.settings.basic.log.rowCap')">
             <el-input-number v-model="seRowCap" :disabled="formFrozen" :min="1" :max="100000000" :step="100000" controls-position="right" style="width: 160px;" />
-            <FormNote :text="t('app.settings.basic.log.rowCap')" />
           </el-form-item>
-          <FormNote block><p>{{ t('app.settings.basic.log.secEventCleanupHint') }}</p></FormNote>
           <el-form-item :label="t('app.settings.basic.log.notifyRetention')">
             <el-input-number v-model="settings.notification_delivery_retention_days" :disabled="formFrozen" :min="1" :max="3650" :step="30" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.daysUnit')" />
+            <FormNote block scope="field"><p>{{ t('app.settings.basic.log.notifyRetentionHint') }}</p></FormNote>
           </el-form-item>
-          <FormNote block><p>{{ t('app.settings.basic.log.notifyRetentionHint') }}</p></FormNote>
+          <div class="settings-region-divider" role="separator" />
           <el-form-item :label="t('app.settings.basic.log.loginExpiry')">
             <el-input-number v-model="settings.jwt_expire_minutes" :disabled="formFrozen" :min="1" :max="1440" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.loginExpiryHint')" />
@@ -46,8 +51,9 @@
             <el-select v-model="settings.timezone" :disabled="formFrozen" filterable allow-create default-first-option class="compact-select">
               <el-option v-for="opt in timezoneOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
             </el-select>
+            <FormNote block scope="field"><p>{{ t('app.settings.basic.tz.hint') }}</p></FormNote>
           </el-form-item>
-          <FormNote block><p>{{ t('app.settings.basic.tz.hint') }}</p></FormNote>
+          <div class="settings-region-divider" role="separator" />
           <el-form-item :label="t('app.settings.basic.map.siteLocation')">
             <el-select v-model="siteLocationKey" :disabled="formFrozen" filterable clearable :placeholder="t('app.settings.basic.map.siteLocationPlaceholder')" style="width: 320px" @change="applySiteLocation">
               <el-option-group :label="t('app.settings.basic.map.chinaProvincesGroup')">
@@ -100,8 +106,8 @@
             />
             <el-button v-if="settings.has_github_token && !githubTokenClearPending" type="danger" link size="small" style="margin-left: 8px" :disabled="formFrozen" @click="clearGithubToken">{{ t('app.settings.basic.proxy.clearBtn') }}</el-button>
             <el-text v-if="githubTokenClearPending" type="danger" size="small" style="margin-left: 8px">{{ t('app.settings.basic.proxy.clearPending') }}</el-text>
+            <FormNote block scope="field"><p>{{ t('app.settings.basic.proxy.tokenHint') }}<el-link type="primary" href="https://github.com/settings/tokens" target="_blank" rel="noopener">{{ t('app.settings.basic.proxy.tokenCreateLink') }}</el-link>{{ t('app.settings.basic.proxy.tokenScopeNote') }}</p></FormNote>
           </el-form-item>
-          <FormNote block><p>{{ t('app.settings.basic.proxy.tokenHint') }}<el-link type="primary" href="https://github.com/settings/tokens" target="_blank" rel="noopener">{{ t('app.settings.basic.proxy.tokenCreateLink') }}</el-link>{{ t('app.settings.basic.proxy.tokenScopeNote') }}</p></FormNote>
           <el-form-item :label="t('app.settings.basic.security.mfaLabel')">
             <el-switch v-model="settings.mfa_write_guard" :disabled="formFrozen" />
             <FormNote :text="t('app.settings.basic.security.mfaHint')" />
@@ -140,7 +146,7 @@
             <el-button size="small" :icon="View" @click="openAppLogDialog">{{ t('app.settings.basic.appLog.viewBtn') }}</el-button>
             <FormNote :text="t('app.settings.basic.appLog.viewHint')" />
           </el-form-item>
-          <el-form-item>
+          <el-form-item class="settings-save-row">
             <el-button size="default" type="primary" :loading="saving" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">
               <el-icon><Check /></el-icon>
               <span class="btn-text">{{ t('app.settings.basic.actions.save') }}</span>
@@ -301,6 +307,8 @@
       </template>
       <div class="log-toolbar">
         <el-switch v-model="appLogAutoRefresh" :active-text="t('app.settings.basic.appLog.autoRefresh')" />
+        <LiveBadge :paused="!appLogAutoRefresh" />
+        <LogToolbarActions :text="appLogContent" :paused="!appLogAutoRefresh" @update:paused="appLogAutoRefresh = !$event" />
         <el-text v-if="appLogError" type="danger" size="small">{{ t('app.settings.basic.appLog.loadFail') }}</el-text>
         <el-button size="small" :loading="appLogLoading" @click="fetchAppLogs">{{ t('app.settings.basic.actions.refresh') }}</el-button>
       </div>
@@ -502,7 +510,7 @@
           <el-table-column :label="t('app.settings.basic.autoBackup.colSize')" width="90">
             <template #default="{ row }">{{ formatBackupSize(row.size_bytes) }}</template>
           </el-table-column>
-          <el-table-column align="right" :label="t('app.settings.basic.autoBackup.colActions')" width="205">
+          <el-table-column :label="t('app.settings.basic.autoBackup.colActions')" width="205">
             <template #default="{ row }">
               <div class="row-actions">
               <el-button v-if="row.status === 'success'" link type="primary" size="small" :disabled="autoBackupActionBusy" @click="downloadAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.download') }}</el-button>
@@ -573,6 +581,8 @@
 
 <script setup lang="ts">
 import EmptyState from '@/components/common/EmptyState.vue'
+import LiveBadge from '@/components/common/LiveBadge.vue'
+import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'

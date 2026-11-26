@@ -403,6 +403,9 @@ body {
  * 步骤条/网格越界时只能内部滚动或换行，不得把正文撑宽。内部可横滚区域（表格
  * body wrapper、代码查看器）自带 overflow-x:auto，不受此条影响。 */
 .el-dialog__body { overflow-x: hidden; }
+/* 正文出现纵向滚动条时左右留白仍须严格相等（24/24）：两侧同时预留滚动条槽位，
+ * 避免右侧少 6-8px 造成「内容偏左」（规则向导上游/高级步骤实测）。 */
+.el-dialog__body { scrollbar-gutter: stable both-edges; }
 /* 正文直接子元素不得超过正文内容宽（max-width 兜底，配合 overflow-x:hidden）。 */
 .el-dialog__body > * { max-width: 100%; box-sizing: border-box; }
 /* 说明归属（§27.28 DS-DG-2 / §26-5 三次修订）：说明块/警示条按作用域定宽——
@@ -522,9 +525,11 @@ body {
   flex: 0 0 100%;
   width: 100%;
   max-width: 100%;
-  margin: var(--form-note-gap) 0;
-  padding-top: var(--form-note-gap);
-  border-top: 1px dashed var(--el-border-color, #dcdfe6);
+  /* 分隔线只属于「功能区域之间」（§27.29.6）：配置项与其说明之间不得出现横线，
+   * 字段之间靠行距 12 区分。旧实现给每个说明块画 border-top dashed，基础设置/
+   * ACME 卡因此变成「每项一条虚线」，用户实测指为把配置项和它的描述割开。 */
+  margin: var(--form-note-gap) 0 0;
+  padding-top: 0;
   font-size: 12px;
   line-height: 1.6;
   color: var(--text-muted, #6b7280);
@@ -617,6 +622,56 @@ body {
 
 /* 设置卡内表单基础样式（各设置页共用；仅垂直留白——label 宽度由消费方 label-width prop 给） */
 .settings-form { padding: 4px 0; }
+
+/* ===== 页级设置卡内容栅格（2026-11-26 用户裁定）=====
+ * 单列堆叠在 1300 宽卡片里只用到左半，右侧 >30% 空白；改为按卡片可用宽度自动分栏：
+ *   · 列最小 360，auto-fit 自动决定 1/2/3 列（视口阈值不可用——卡片宽度 ≠ 视口）；
+ *   · 说明较长的表单（ACME/Caddy：label 144 + 控件 160 + 行内说明）用 --notes 档，
+ *     列最小 560，保证说明同排单行，不被压成窄柱折行；
+ *   · 分区标题、整段说明块、表格、textarea、动作行横跨全部列（grid-column:1/-1）；
+ *   · 字段之间靠行距 12 区分，禁止再画逐项分隔线（分隔线只在功能区域之间）。 */
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  column-gap: 24px;
+  row-gap: 12px;
+  align-items: start;
+}
+@media (min-width: 720px) {
+  .settings-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
+  .settings-grid--notes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); }
+}
+.settings-grid > .el-form-item { margin-bottom: 0; min-width: 0; }
+.settings-grid > :is(.dsh-head, .form-actions, .info-note-bar, .import-warnings, .settings-region-divider),
+.settings-grid > .el-form-item.settings-save-row,
+.settings-grid > .proxy-timeout-fields,
+.settings-grid > .el-form-item:has(:is(.el-table, textarea, .code-editor, .format-field, .trusted-inline-row)) {
+  grid-column: 1 / -1;
+}
+/* 功能区域分隔线：只允许直接挂在栅格上的独立元素（不在字段与它的说明之间）。 */
+.settings-region-divider {
+  height: 0;
+  border-top: 1px solid var(--border);
+  margin: 8px 0 4px;
+}
+/* 分区标题作为区域起点：与上一区域拉开 20，且带一条分隔线。 */
+.settings-grid > .dsh-head:not(:first-child) {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+/* 栅格内控件列允许收缩（行内说明优先占剩余宽度，不把控件挤出卡片）。 */
+.settings-grid .el-form-item__content { min-width: 0; flex-wrap: wrap; }
+/* 栅格单元里说明换行时内容区会变高：首行必须贴顶（32px 带），否则整块内容被
+   垂直居中、首个控件下移，标签中心对不上（CDP 实测 +32px）。 */
+.settings-grid .el-form-item > .el-form-item__content,
+.advanced-grid .el-form-item > .el-form-item__content { align-content: flex-start; }
+/* 栅格内标签对"首行"而非整行高度居中：说明在控件右侧换行时行会变高，
+   标签若按整行居中会与首个控件中心错开（高级选项「强制 HTTP/1.1」实测 +32px）。 */
+.advanced-grid .el-form-item > .el-form-item__label,
+.settings-grid .el-form-item > .el-form-item__label { align-self: flex-start; }
+.advanced-grid .el-form-item__content > .active-check-control { width: 100%; min-width: 0; }
+/* 栅格内行内说明：同一行右置，空间够时不折行（max-content 参与分配）。 */
+.settings-grid .form-hint-inline { flex: 1 1 auto; }
 
 
 /* 428 MFA step-up 弹码弹框（api.ts promptMfaCode，teleport 到 body 需全局样式）：
@@ -718,11 +773,13 @@ body {
   vertical-align: middle;
 }
 
-/* 操作列：单元格右对齐到底（含 tooltip 包裹层），与右对齐表头同一竖线（DS-TB-19）。 */
+/* 操作列：表头与单元格同左对齐（2026-11-26 用户裁定——中文规则表「编辑」被
+ * 右对齐表头挤压遮挡）。表头不再单独 align="right"，操作按钮从单元格左缘起排，
+ * 列宽按实际动作文案定尺（zh/en 各自量），整列始终完整可见。 */
 :is(.ds-table, .el-table) td.el-table__cell > .cell:has(.row-actions) {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 /* 数值列：右对齐 + 等宽数字（表头仍左对齐，见上方 th 规则）。 */

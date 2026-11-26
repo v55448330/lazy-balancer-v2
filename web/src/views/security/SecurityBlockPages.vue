@@ -59,7 +59,7 @@
         <el-table-column :label="t('app.security.blockPages.table.updatedBy')" width="100">
           <template #default="{ row }">{{ getUpdaterName(row.updated_by) }}</template>
         </el-table-column>
-        <el-table-column align="right" :label="t('app.security.blockPages.table.actions')" width="200" fixed="right">
+        <el-table-column :label="t('app.security.blockPages.table.actions')" width="200" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
             <el-button size="small" link type="primary" @click="previewPage(row as BlockPage)">{{ t('app.security.blockPages.rowActions.preview') }}</el-button>

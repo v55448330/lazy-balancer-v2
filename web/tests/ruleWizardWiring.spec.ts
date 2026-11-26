@@ -167,13 +167,13 @@ test('复制：入口不再先弹确认，副本域名留空并说明，预览�
   const basicStep = section(page, 'currentStep === WIZARD_STEP.BASIC', 'currentStep === WIZARD_STEP.TLS')
   assert.match(
     basicStep,
-    /<FormNote block>[\s\S]*copyDomainTip[\s\S]*<\/FormNote>/,
+    /<FormNote block scope="field">[\s\S]*copyDomainTip[\s\S]*<\/FormNote>/,
     'HTTP 副本的域名行必须说明默认禁用与改域名',
   )
   assert.match(
     basicStep,
-    /<FormNote block>[\s\S]*copyDisabledTip[\s\S]*<\/FormNote>/,
-    'TCP 副本无域名行，说明挂在端口行',
+    /<FormNote v-if="isCopyMode && wizardForm\.protocol !== 'http'" block scope="field">[\s\S]*copyDisabledTip[\s\S]*<\/FormNote>/,
+    'TCP 副本无域名行，说明挂在协议行',
   )
   const domainItem = elementAround('v-model="wizardForm.domain"', 'el-form-item')
   assert.doesNotMatch(domainItem, /form-tip-line/, '域名行不得再挂控件下方说明行')

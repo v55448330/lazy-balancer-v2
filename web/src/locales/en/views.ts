@@ -515,6 +515,16 @@ export default {
     'unsavedLeaveTitle': 'Unsaved changes',
     'userSourceLocal': 'Local',
   },
+  'live': {
+    'stateLive': 'Live',
+    'statePaused': 'Auto-refresh paused',
+  },
+  'logViewer': {
+    'copy': 'Copy',
+    'copied': 'Copied',
+    'pause': 'Pause',
+    'resume': 'Resume',
+  },
   'logStorage': {
     'archivedCount': '{count} archived',
     'archivedOfCount': '{count}/{keep} archived',

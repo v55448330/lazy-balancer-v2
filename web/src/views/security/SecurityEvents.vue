@@ -123,7 +123,7 @@
             </template>
           </el-table-column>
           <!-- 观察闭环：候选行封禁（复用 useIpListAdd 处置链）。 -->
-          <el-table-column v-if="autobanWritable" align="right" :label="t('app.security.events.colAction')" width="90">
+          <el-table-column v-if="autobanWritable" :label="t('app.security.events.colAction')" width="90">
             <template #default="{ row }">
               <div class="row-actions">
               <el-button size="small" type="danger" plain @click="banSuggestion(row as AutobanSuggestion)">{{ t('app.security.events.banVerb') }}</el-button>
@@ -292,7 +292,7 @@
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <el-table-column align="right" :label="t('app.security.events.colOps')" width="84" fixed="right">
+        <el-table-column :label="t('app.security.events.colOps')" width="84" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
             <el-button size="small" link type="primary" @click="openCtxDialog(row as SecurityEvent)">{{ t('app.security.events.detail') }}</el-button>
@@ -474,7 +474,7 @@
             <el-table-column :label="t('app.security.events.banCreatedAt')" width="170">
               <template #default="{ row }">{{ row.created_at ? formatDate(row.created_at) : '—' }}</template>
             </el-table-column>
-            <el-table-column v-if="autobanWritable" align="right" :label="t('app.security.events.colAction')" width="100">
+            <el-table-column v-if="autobanWritable" :label="t('app.security.events.colAction')" width="100">
               <template #default="{ row }">
                 <div class="row-actions">
                 <el-button size="small" type="primary" plain :disabled="autobanUnbanning" @click="unbanAutobanEntry(row as AutobanBanEntry)">{{ t('app.security.events.banRemoveVerb') }}</el-button>

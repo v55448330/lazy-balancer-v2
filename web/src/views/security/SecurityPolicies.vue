@@ -121,7 +121,7 @@
         <el-table-column :label="t('app.security.policies.table.updatedBy')" width="110">
           <template #default="{ row }">{{ getUpdaterName(row.updated_by) }}</template>
         </el-table-column>
-        <el-table-column v-if="!isReadOnly" align="right" :label="t('app.security.policies.table.actions')" min-width="230" fixed="right">
+        <el-table-column v-if="!isReadOnly" :label="t('app.security.policies.table.actions')" min-width="230" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
             <el-button size="small" link type="primary" @click="openDialog(row as PolicySummary)">{{ policyTypeOf(row as PolicySummary) === 'mixed' ? t('app.security.policies.action.view') : t('app.security.policies.action.edit') }}</el-button>
@@ -714,7 +714,7 @@
             <FormNote block>
               <p>{{ t('app.security.policies.human.whenTip') }}</p>
             </FormNote>
-            <el-form-item>
+            <el-form-item class="cc-segmented-row">
               <el-radio-group :model-value="ccIntervention" @update:model-value="onInterventionChange">
                 <el-radio-button value="none">{{ t('app.security.policies.human.whenNone') }}</el-radio-button>
                 <el-radio-button value="always">{{ t('app.security.policies.human.whenAlways') }}</el-radio-button>
@@ -756,7 +756,7 @@
                 <p>{{ t('app.security.policies.human.pageInNextStep') }}</p>
                 <p>{{ t('app.security.policies.human.autobanLinkTip') }}<AccessibleLink type="primary" @click="goToAutobanConfig">{{ t('app.security.policies.human.autobanLinkLabel') }}</AccessibleLink></p>
               </FormNote>
-              <el-form-item v-if="ccIntervention === 'anomaly'">
+              <el-form-item v-if="ccIntervention === 'anomaly'" class="cc-segmented-row">
                 <el-radio-group v-model="form.cc_trigger_action">
                   <el-radio-button value="challenge">{{ t('app.security.policies.human.actionChallenge') }}</el-radio-button>
                   <el-radio-button value="queue">{{ t('app.security.policies.human.actionQueue') }}</el-radio-button>
@@ -793,10 +793,11 @@
           </el-form>
         </div>
 
-        <!-- Step 4: 关联规则 -->
+        <!-- Step 4: 关联规则（2026-11-26 用户裁定：内容左对齐满宽，不再挂在 144px
+             标签列之后只占右侧；分区标题用既有「关联规则」词条） -->
         <div v-show="currentStep === WIZARD_STEP.BINDINGS" class="step-content">
-          <el-form :model="form" label-width="144px" :disabled="formFrozen">
-            <el-form-item :label="t('app.security.policies.bind.boundLabel')">
+          <DialogSectionHeader :title="t('app.security.policies.step.bindings')" />
+          <div class="bindings-step-body">
               <div class="rule-bind-field">
                 <div class="rule-picker-trigger" role="button" tabindex="0" :class="{ 'is-locked': isReadOnly }" @click="!isReadOnly && openRulePicker()" @keydown.enter.prevent="activateOnce($event, () => !isReadOnly && openRulePicker())" @keydown.space.prevent="activateOnce($event, () => !isReadOnly && openRulePicker())">
                   <span :class="{ 'rule-picker-placeholder': boundRules.length === 0 }">{{ boundRules.length > 0 ? t('app.security.policies.common.selectedCount', { n: boundRules.length }) : t('app.security.policies.bind.pickPlaceholder') }}</span>
@@ -838,8 +839,7 @@
                 <div class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.bind.orderNote') }}</span></div>
                 <div class="info-note-bar"><span class="info-note-desc">{{ bindingsSummaryLine }}</span></div>
               </div>
-            </el-form-item>
-          </el-form>
+          </div>
         </div>
 
         <!-- Step: 拦截页（阶段 1/2/3 策略可配；阶段 2 状态码恒 429——步内隐藏状态码项） -->
@@ -3990,6 +3990,15 @@ function handleDelete(row: PolicySummary) {
 // {enabled}（权限门、重启用悬空引用门、操作审计与 Caddy 生效链路都是同一条路径）。
 // 开关 v-model 先行翻转：进入函数时 row.enabled 已是目标状态。
 const policyTogglingId = ref<number | null>(null)
+// 启停确认的受影响规则清单（2026-11-26 用户裁定）：/security/bindings 已按规则给出
+// 绑定链，筛出包含本策略的规则；规则 display name 由 allRules 对照，缺失回落 caddy_id。
+const affectedRuleNamesFor = (policyId: number): string[] => {
+  const nameByCaddyId = new Map(allRules.value.map((r) => [String(r.caddy_id), r.name]))
+  return Object.entries(securityBindings.value)
+    .filter(([, chain]) => (chain || []).some((b) => b.policy_id === policyId))
+    .map(([caddyId]) => nameByCaddyId.get(caddyId) || caddyId)
+}
+
 const togglePolicy = async (row: PolicySummary): Promise<void> => {
   const nextEnabled = row.enabled
   if (isReadOnly.value || policyTogglingId.value !== null) {
@@ -3999,7 +4008,17 @@ const togglePolicy = async (row: PolicySummary): Promise<void> => {
   policyTogglingId.value = row.id
   try {
     const action = nextEnabled ? t('app.security.policies.action.enable') : t('app.security.policies.action.disable')
-    await ElMessageBox.confirm(t('app.security.policies.msg.toggleConfirm', { action, name: presetName(row) }), t('app.security.policies.msg.toggleConfirmTitle', { action }), { type: 'warning' })
+    // 清单必须基于最新绑定快照（开关是立即生效的写操作）；取数失败仍按旧快照披露。
+    await refreshBindingsSnapshot()
+    const affected = affectedRuleNamesFor(row.id)
+    const body = h('div', [
+      h('div', t('app.security.policies.msg.toggleConfirm', { action, name: presetName(row) })),
+      h('p', { class: 'confirm-scope-lead' }, t('app.security.policies.msg.affectedRulesLead')),
+      affected.length > 0
+        ? h('ul', { class: 'confirm-scope-list' }, affected.map((name) => h('li', name)))
+        : h('div', t('app.security.policies.bind.none')),
+    ])
+    await ElMessageBox.confirm(body, t('app.security.policies.msg.affectedRulesTitle'), { type: 'warning' })
     const res = await request.put(`/security/policies/${row.id}`, { enabled: nextEnabled })
     // DB 已提交但 Caddy 应用失败的退化 200 必须可见（否则开关态与实际生效不一致）
     if (isCaddyApplyDegraded(res)) showSaveResult(res, '')
@@ -4101,7 +4120,9 @@ onMounted(async () => {
 .extract-source { font-size: 13px; color: var(--text-secondary); }
 
 /* 步骤正文不再自写视口限高公式（§26-2）：弹框体由全局 max-height 单源滚动。 */
-.wizard-content { min-height: 360px; padding-right: 8px; }
+/* 弹框正文左右留白 24/24 由 .el-dialog__body 单源；此处右侧不再额外缩 8px
+   （CC/关联规则步骤实测内容右缘比左缘多缩 8px）。 */
+.wizard-content { min-height: 360px; }
 /* 弹框内 cascader 弹性兜底：本体不超出控件列宽（CRS 规则组 / 排除行 / 区域选择共用） */
 .wizard-content :deep(.el-cascader) { max-width: 100%; }
 
@@ -4177,6 +4198,7 @@ onMounted(async () => {
 .exclusion-count { margin-left: auto; }
 
 .rule-bind-field { width: 100%; }
+.bindings-step-body { width: 100%; min-width: 0; }
 
 .rule-picker-trigger.is-locked { cursor: not-allowed; opacity: .7; }
 .rule-picker-trigger {
@@ -4299,6 +4321,12 @@ onMounted(async () => {
 
 /* 生效投影条（任务 8）：同一信息条左右两段——左=生效说明句、右=关联规则覆盖状态
    列表，同字号（12px）同基线（align-items: baseline） */
+/* CC 步骤的分段控件铺满内容宽（三档选择是互斥主决策，宽度按内容均分；
+   旧实现靠左只占 ~180px，右侧大片空白——2026-11-26 用户实测）。 */
+.cc-segmented-row .el-radio-group { display: flex; width: 100%; }
+.cc-segmented-row .el-radio-group :deep(.el-radio-button) { flex: 1 1 0; }
+.cc-segmented-row .el-radio-group :deep(.el-radio-button__inner) { width: 100%; }
+
 .stage-projection-bar {
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--dlg-gap);
   margin: 0 0 var(--form-row-gap); padding: var(--form-note-gap) var(--form-row-gap);

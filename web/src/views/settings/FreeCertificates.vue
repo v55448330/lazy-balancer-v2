@@ -12,23 +12,24 @@
     <SectionCard :title="t('app.settings.freeCerts.acme.title')">
       <template #icon><el-icon><Setting /></el-icon></template>
       <!-- 英文标签最长 19 字符 → 144 档（§26-6） -->
-      <el-form :model="global" :label-width="'144px'" :disabled="isReadOnly || savingGlobal">
+      <!-- 页级设置卡内容栅格（§27.29.6）：1300 宽卡片按内容分两列，字段不再单列堆叠，
+           说明回到控件右侧同一行（不再逐项下置 + 虚线分隔）。 -->
+      <el-form :model="global" :label-width="'144px'" class="settings-grid settings-grid--notes" :disabled="isReadOnly || savingGlobal">
         <el-form-item :label="t('app.settings.freeCerts.acme.email')" required>
           <el-input v-model="global.acme_email" placeholder="your@email.com" style="width: 320px;" />
-          <FormNote block scope="field">{{ t('app.settings.freeCerts.acme.emailHint') }}</FormNote>
+          <FormNote :text="t('app.settings.freeCerts.acme.emailHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.expiryWarnDays')">
           <el-input-number v-model="global.cert_expiry_days" :min="1" :max="365" controls-position="right" />
-          <FormNote block scope="field">{{ t('app.settings.freeCerts.acme.expiryWarnHint') }}</FormNote>
+          <FormNote :text="t('app.settings.freeCerts.acme.expiryWarnHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.renewalTime')">
           <el-input-number v-model="global.cert_renewal_days" :min="1" :max="CERT_RENEWAL_DAYS_MAX" controls-position="right" />
-          <!-- 续签窗口收敛说明 47 字超 §26-5 同行阈值 → 块级说明（长尾细节仍在 title 里） -->
-          <FormNote block scope="field" :title="t('app.settings.freeCerts.acme.renewalTimeTitle')">{{ t('app.settings.freeCerts.acme.renewalTimeHint', { max: CERT_RENEWAL_DAYS_MAX }) }}</FormNote>
+          <FormNote :text="t('app.settings.freeCerts.acme.renewalTimeHint', { max: CERT_RENEWAL_DAYS_MAX })" />
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.renewalAttempts')">
           <el-input-number v-model="global.cert_renewal_attempts" :min="1" :max="10" controls-position="right" />
-          <FormNote block scope="field">{{ t('app.settings.freeCerts.acme.renewalAttemptsHint') }}</FormNote>
+          <FormNote :text="t('app.settings.freeCerts.acme.renewalAttemptsHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.caProvider')" required>
           <el-select v-model="global.default_ca_provider_id" style="width: 320px;" :placeholder="t('app.settings.freeCerts.acme.caProviderPlaceholder')">
@@ -36,9 +37,9 @@
                  原口径下存量指向已禁用 CA 时显示裸数字 id 但校验照过，自相矛盾） -->
             <el-option v-for="p in defaultCAProviderOptions" :key="p.id" :label="referencedOptionLabel(p)" :value="p.id" :disabled="!p.enabled" />
           </el-select>
-          <FormNote block scope="field">{{ t('app.settings.freeCerts.acme.caProviderHint') }}</FormNote>
+          <FormNote :text="t('app.settings.freeCerts.acme.caProviderHint')" />
         </el-form-item>
-          <el-form-item>
+          <el-form-item class="settings-save-row">
             <el-button size="default" type="primary" :loading="savingGlobal" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">
               <el-icon><Check /></el-icon>
               <span class="btn-text">{{ t('app.settings.freeCerts.actions.save') }}</span>
@@ -60,7 +61,7 @@
             <StatusTag :tone="boolTone(row.enabled)">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column align="right" :label="t('app.settings.freeCerts.ca.colActions')" width="140">
+        <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="140">
           <template #default="{ row }">
             <div class="row-actions">
             <el-button link type="primary" size="small" :loading="testingCAId === row.id" :disabled="isReadOnly || isTesting" @click="testCAProvider(row as CAProvider)">{{ t('app.settings.freeCerts.ca.testBtn') }}</el-button>
@@ -88,7 +89,7 @@
             <StatusTag :tone="boolTone(row.enabled)">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column align="right" :label="t('app.settings.freeCerts.ca.colActions')" width="180">
+        <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="180">
           <template #default="{ row }">
             <div class="row-actions">
             <el-button link type="primary" size="small" :loading="testingId === row.id" :disabled="isReadOnly || isTesting" @click="testConfig(row as CertConfig)">{{ t('app.settings.freeCerts.ca.testBtn') }}</el-button>

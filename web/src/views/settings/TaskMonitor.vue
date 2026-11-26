@@ -115,6 +115,8 @@
       </template>
       <template #actions>
         <div class="tm-filter-group">
+              <LiveBadge />
+              <el-input v-model="taskSearch" size="small" clearable :prefix-icon="Search" :placeholder="t('app.settings.taskMonitor.table.searchPlaceholder')" class="tm-search-input" />
               <el-select v-model="categoryFilter" size="small" clearable :placeholder="t('app.settings.taskMonitor.table.allCategories')" class="tm-category-filter" @change="page = 1">
                 <el-option :label="t('app.settings.taskMonitor.table.allCategories')" value="all" />
                 <el-option v-for="c in categoryOptions" :key="c" :label="categoryLabel(c)" :value="c" />
@@ -226,7 +228,7 @@
             <span class="tm-ok">{{ row.success_24h }}</span> / <span :class="{ 'tm-bad': row.fail_24h > 0 }">{{ row.fail_24h }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.taskMonitor.col.actions')" width="250" fixed="right" class-name="tm-op-cell" align="right">
+        <el-table-column :label="t('app.settings.taskMonitor.col.actions')" width="250" fixed="right" class-name="tm-op-cell">
           <template #default="{ row }">
               <div class="row-actions">
             <el-tooltip :show-after="200" v-if="row.triggerable" :disabled="!runCooldownReason(row as TaskInfo)" :content="runCooldownReason(row as TaskInfo)">
@@ -350,6 +352,8 @@
            显示名由本页拼（任务族显示名 + 词条后缀）——后端 name 是中文母本，不能直出。 -->
       <div class="log-toolbar">
         <LogStorageBar :log-key="logsTaskStorageKey" :label="logsStorageLabel" style="margin-right: auto" />
+        <LiveBadge :paused="!logAutoRefresh" />
+        <LogToolbarActions :text="logsText" :paused="!logAutoRefresh" @update:paused="logAutoRefresh = !$event" />
       </div>
       <div ref="logContainerRef" class="log-viewer">
         <!-- 截断披露：提示行由前端渲染（zh/en），后端只给 truncated 标志——内容
@@ -381,6 +385,8 @@ import FormNote from '@/components/common/FormNote.vue'
 import IconButton from '@/components/common/IconButton.vue'
 import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import LiveBadge from '@/components/common/LiveBadge.vue'
+import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import '@/utils/echarts' // 统一注册（含 LineChart——直刷本页不再依赖先到 Dashboard）
@@ -388,7 +394,7 @@ import type { EChartsOption } from 'echarts'
 import VChart from 'vue-echarts'
 import axios from 'axios'
 import { ElMessageBox } from 'element-plus'
-import { Refresh, PieChart as PieChartIcon, DataLine, List, Monitor, Lock, Box, Timer } from '@element-plus/icons-vue'
+import { Refresh, PieChart as PieChartIcon, DataLine, List, Monitor, Lock, Box, Timer, Search } from '@element-plus/icons-vue'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { useAuthStore } from '@/stores/auth'
 import { taskRoleScope, type NodeRole, type TaskRoleScope } from '@/utils/taskRole'
@@ -775,11 +781,18 @@ const kindFilter = ref('all')
 // 分类筛选原为 el-table 列级 filter（作用在 pagedTasks 切片上=
 // 只过滤当前页），现提升到 filteredTasks 参与计数/分页。
 const categoryFilter = ref('all')
+// 关键字搜索（2026-11-26 用户批准）：匹配任务显示名/任务标识/描述，纯客户端过滤。
+const taskSearch = ref('')
 const categoryOptions = computed(() => [...new Set(tasks.value.map(t => t.category))].sort())
 const filteredTasks = computed(() => {
+  const kw = taskSearch.value.trim().toLowerCase()
   const list = tasks.value
     .filter(t => kindFilter.value === 'all' || t.kind === kindFilter.value)
     .filter(t => categoryFilter.value === 'all' || !categoryFilter.value || t.category === categoryFilter.value)
+    .filter(t => !kw
+      || t.id.toLowerCase().includes(kw)
+      || taskDisplayName(t).toLowerCase().includes(kw)
+      || (taskDesc(t) || '').toLowerCase().includes(kw))
   // 默认按分类排序（安全防护→证书→备份→集群→系统），类内稳定
   return [...list].sort((a, b) =>
     (hasOwn(categoryOrder, a.category) ? categoryOrder[a.category] : 9)
@@ -792,7 +805,7 @@ const pageSize = ref(20)
 // 变化复位。
 const { pagedItems: pagedTasks } = useClampedPagination(filteredTasks, page, pageSize)
 // 筛选条件变化回第 1 页（避免高页码 + 收窄结果落在空页）
-watch([kindFilter, categoryFilter], () => { page.value = 1 })
+watch([kindFilter, categoryFilter, taskSearch], () => { page.value = 1 })
 
 // ===== 图表（引擎真数据） =====
 // 口径（有意保留「全部任务行」）：本图回答「列表里各状态各有多少」，故与表格同集，
@@ -1130,6 +1143,7 @@ const fmtDuration = (ms?: number) => {
 <style scoped>
 .tm-category-filter { width: 150px; }
 .tm-filter-group { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.tm-search-input { width: 220px; }
 /* 卡片/横幅标题图标 16px——不得写裸 .title-icon（会压小全局 20px 页头图标，
    与 page-desc 缩进错位，同类事故见 SecurityOverview）；限定到本页容器内。 */
 

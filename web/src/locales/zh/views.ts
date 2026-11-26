@@ -515,6 +515,16 @@ export default {
     'unsavedLeaveTitle': '有未保存的修改',
     'userSourceLocal': '本地',
   },
+  'live': {
+    'stateLive': '实时',
+    'statePaused': '自动刷新已暂停',
+  },
+  'logViewer': {
+    'copy': '复制',
+    'copied': '已复制',
+    'pause': '暂停',
+    'resume': '继续',
+  },
   'logStorage': {
     'archivedCount': '已归档 {count} 份',
     'archivedOfCount': '已归档 {count}/{keep} 份',

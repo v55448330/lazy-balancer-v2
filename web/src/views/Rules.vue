@@ -72,10 +72,11 @@
 
     <el-card class="ds-card">
       <div class="table-toolbar">
+        <LiveBadge class="rules-live-badge" />
         <el-input v-model="searchQuery" :placeholder="t('common.app.rules.list.searchPlaceholder')" clearable :prefix-icon="Search" class="search-input" />
       </div>
       <el-table :data="pagedRules" row-key="caddy_id" v-loading="loading" stripe class="ds-table rules-table">
-        <el-table-column prop="name" :label="t('common.app.rules.common.ruleName')" min-width="130">
+        <el-table-column prop="name" :label="t('common.app.rules.common.ruleName')" min-width="120">
           <template #default="{ row }">
             <div class="rule-name-cell">
               <!-- 锁 hover 摘要（鼠标悬停）：按阶段 0/1/2/3 分组的紧凑摘要；
@@ -155,36 +156,36 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" min-width="148" show-overflow-tooltip>
+        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" min-width="132" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="domain">{{ row.domain || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.protocol')" :width="isEn ? 96 : 80">
+        <el-table-column :label="t('common.app.rules.common.protocol')" width="84">
           <template #default="{ row }">
             <StatusTag :tone="protocolTone(row.protocol, row.enable_tls)">
               {{ row.protocol === 'tcp' ? 'TCP' : (row.enable_tls ? 'HTTPS' : 'HTTP') }}
             </StatusTag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.lbPolicy')" width="92" show-overflow-tooltip>
+        <el-table-column v-if="showPolicyColumn" :label="t('common.app.rules.common.lbPolicy')" width="84" show-overflow-tooltip>
           <template #default="{ row }">
             <span>{{ getStrategyLabel(row.strategy) }}</span>
           </template>
         </el-table-column>
-        <el-table-column align="right" class-name="is-num" prop="listen_port" :label="t('common.app.rules.common.port')" width="64">
+        <el-table-column v-if="showPortColumn" align="right" class-name="is-num" prop="listen_port" :label="t('common.app.rules.common.port')" width="52">
           <template #default="{ row }">
             <span class="port">{{ row.listen_port }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.upstreamType')" :width="isEn ? 112 : 88">
+        <el-table-column v-if="showUpstreamTypeColumn" :label="t('common.app.rules.common.upstreamType')" :width="isEn ? 104 : 76">
           <template #default="{ row }">
             <StatusTag :tone="dynamicDnsTone(row.dynamic_dns)">
               {{ row.dynamic_dns ? t('common.app.rules.list.dnsDynamic') : t('common.app.rules.list.dnsStatic') }}
             </StatusTag>
           </template>
         </el-table-column>
-        <el-table-column label="TLS" width="96">
+        <el-table-column v-if="showTlsColumn" label="TLS" :width="isEn ? 80 : 76">
           <template #default="{ row }">
             <el-popover
               v-if="row.enable_tls"
@@ -243,7 +244,7 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.health')" :width="isEn ? 96 : 80">
+        <el-table-column v-if="showHealthColumn" :label="t('common.app.rules.common.health')" width="76">
           <template #default="{ row }">
             <!-- 零启用上游的启用态规则：渲染层跳过（不发路由/不注册 logger），
                  与「已禁用」的「-」同形会让用户无法从列表区分「未发布」。 -->
@@ -313,17 +314,17 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="isEn ? 120 : 88" show-overflow-tooltip>
+        <el-table-column v-if="showMetaColumns" :label="t('common.app.rules.list.updatedBy')" width="88" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="updater-name">{{ getUpdaterName(row.updated_by || row.created_by) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.list.updatedAt')" width="164" show-overflow-tooltip>
+        <el-table-column v-if="showMetaColumns" :label="t('common.app.rules.list.updatedAt')" width="144" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="updated-time">{{ formatUpdatedTime(row.updated_at) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.status')" :width="isEn ? 130 : 80">
+        <el-table-column :label="t('common.app.rules.common.status')" width="72">
           <template #default="{ row }">
             <el-tooltip :show-after="200"
               :disabled="!isReadOnly && !isCertJobActive(certJobMap[row.caddy_id]?.status) && !ruleTogglePending[row.caddy_id]"
@@ -342,7 +343,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.actions')" :width="isEn ? 260 : 184" align="right">
+        <el-table-column :label="t('common.app.rules.common.actions')" :width="isEn ? 224 : 200">
           <template #default="{ row }">
             <div class="row-actions">
               <!-- 只读态（从节点/非管理员）全部渲染但禁用，tooltip 显示原因（authStore.readOnlyMessage 同构） -->
@@ -426,14 +427,8 @@
       <div class="wizard-content" @pointerdown.capture="wizardDraft.touch" @keydown.capture="wizardDraft.touch">
         <!-- Step 0: 基本配置 -->
         <div v-show="currentStep === WIZARD_STEP.BASIC" class="step-content">
-          <!-- 本分区唯一的说明块（§26-5）：域名/端口占满行宽，说明无法行内右置，
-               归入分区标题下的一条块，不再每个字段各挂一条。 -->
-          <FormNote block>
-            <p>{{ t('common.app.rules.wizard.domainsHint') }}</p>
-            <p v-if="isCopyMode">{{ t('common.app.rules.wizard.copyDomainTip') }}</p>
-            <p>{{ t('common.app.rules.wizard.portServerValidationHint') }}</p>
-            <p v-if="isCopyMode && wizardForm.protocol !== 'http'">{{ t('common.app.rules.wizard.copyDisabledTip') }}</p>
-          </FormNote>
+          <!-- 说明按归属挂在字段下（2026-11-26 用户裁定：顶部整段说明无逻辑归属）：
+               域名说明归域名、端口校验说明归端口、副本禁用提示归协议。 -->
           <el-form :model="wizardForm" label-width="144px" :disabled="saving">
             <el-form-item :label="t('common.app.rules.common.ruleName')" required>
               <el-input v-model="wizardForm.name" :placeholder="t('common.app.rules.wizard.nameExample')" maxlength="100" show-word-limit />
@@ -448,10 +443,17 @@
                 <el-radio value="http">HTTP</el-radio>
                 <el-radio value="tcp">TCP</el-radio>
               </el-radio-group>
+              <FormNote v-if="isCopyMode && wizardForm.protocol !== 'http'" block scope="field">
+                <p>{{ t('common.app.rules.wizard.copyDisabledTip') }}</p>
+              </FormNote>
             </el-form-item>
 
             <el-form-item :label="t('common.app.rules.common.domain')" required v-if="wizardForm.protocol === 'http'" class="domain-item">
               <el-input v-model="wizardForm.domain" :placeholder="t('common.app.rules.wizard.domainsExample')" />
+              <FormNote block scope="field">
+                <p>{{ t('common.app.rules.wizard.domainsHint') }}</p>
+                <p v-if="isCopyMode">{{ t('common.app.rules.wizard.copyDomainTip') }}</p>
+              </FormNote>
             </el-form-item>
 
             <el-form-item :label="t('common.app.rules.wizard.listenPort')" required>
@@ -460,6 +462,9 @@
               <FormNote v-if="portWarning" :text="portWarning" tone="warning" />
               <FormNote v-else-if="wizardForm.protocol === 'http'" :text="t('common.app.rules.wizard.portHintHttp')" />
               <FormNote v-else :text="t('common.app.rules.wizard.portHintTcp')" />
+              <FormNote block scope="field">
+                <p>{{ t('common.app.rules.wizard.portServerValidationHint') }}</p>
+              </FormNote>
             </el-form-item>
 
             <el-form-item :label="t('common.app.rules.wizard.enableHttps')" v-if="wizardForm.protocol === 'http'">
@@ -869,9 +874,10 @@
           <PathRulesEditor v-if="showCustomRoutesStep" v-model="wizardForm.path_rules" />
         </div>
 
-        <!-- Step 4: 高级选项 -->
+        <!-- Step 4: 高级选项（2026-11-26 用户裁定：短字段按内容两列成对排布，消除
+             右侧大片空白；分区标题横跨整行） -->
         <div v-show="currentStep === WIZARD_STEP.ADVANCED" class="step-content">
-          <el-form :model="wizardForm" label-width="144px" :disabled="saving">
+          <el-form :model="wizardForm" label-width="144px" class="advanced-grid" :disabled="saving">
             <template v-if="wizardForm.protocol === 'http'">
               <DialogSectionHeader :title="t('common.app.rules.wizard.dnsServers')" />
 
@@ -1250,6 +1256,8 @@
       </template>
       <div class="log-toolbar">
         <el-switch v-model="ruleLogAutoRefresh" :active-text="t('common.app.rules.cfg.autoRefresh')" />
+        <LiveBadge :paused="!ruleLogAutoRefresh" />
+        <LogToolbarActions :text="ruleLogContent" :paused="!ruleLogAutoRefresh" @update:paused="ruleLogAutoRefresh = !$event" />
         <el-button type="primary" :loading="ruleLogLoading" size="small" @click="refreshRuleLogs">
           <el-icon><RefreshRight /></el-icon>{{ t('common.app.rules.common.refresh') }}
         </el-button>
@@ -1404,7 +1412,10 @@
 <script setup lang="ts">
 import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import LiveBadge from '@/components/common/LiveBadge.vue'
+import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import { ref, reactive, onMounted, onUnmounted, computed, watch, h } from 'vue'
+import { useWindowSize } from '@vueuse/core'
 import { useAuthStore } from '@/stores/auth'
 import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
 import { showSaveResult } from '@/utils/saveResult'
@@ -1495,6 +1506,18 @@ import { toast } from '@/utils/feedback'
 
 const { t, locale } = useI18n()
 const isEn = computed(() => locale.value === 'en')
+
+// 规则表列宽随可用宽度分层（2026-11-26 用户裁定：1568/1280 均不得出现横向滚动）。
+// 列宽之和（en 全量）1260 ≈ 1568 视口下的卡片内容宽 1266；更窄时按内容重要性依次
+// 收起次要列（更新时间/更新者 → 健康 → 上游类型 → TLS → 端口），保留规则名/域名/
+// 协议/策略/状态/操作。被收起的字段仍在「查看配置」与流程弹框中完整可见。
+const { width: viewportWidth } = useWindowSize()
+const showMetaColumns = computed(() => viewportWidth.value >= 1562)
+const showHealthColumn = computed(() => viewportWidth.value >= 1340)
+const showUpstreamTypeColumn = computed(() => viewportWidth.value >= 1254)
+const showTlsColumn = computed(() => viewportWidth.value >= 1150)
+const showPortColumn = computed(() => viewportWidth.value >= 1070)
+const showPolicyColumn = computed(() => viewportWidth.value >= 1018)
 
 interface RuleForm extends Omit<CreateRuleRequest, 'dns_family' | 'upstreams' | 'acme_config_id' | 'ca_provider_id' | 'compress_types' | 'host_header'> {
   dns_family: string[]
@@ -4464,7 +4487,12 @@ onUnmounted(() => {
 /* .table-toolbar 已收敛 main.css（DS-FT 单源：右对齐工具行）。 */
 /* 表格密度（列宽重排 2026-09-21）：.cell 水平内边距 12→8px，12 列合计省 96px——
    总最小宽收敛进典型容器宽（消除横向滚动条）的前提项 */
-.rules-table :deep(.el-table .cell) { padding: 0 6px; }
+/* 规则表密度：单元格左右内边距 6（紧凑 12 列）；选择器必须落到 el-table 自身
+   渲染出的 .cell（原写法 :deep(.el-table .cell) 要求表内再嵌一层 .el-table，
+   永不命中——操作列因此实际是 16px 内边距，英文 5 个动作被裁 17px）。 */
+.rules-table :deep(td.el-table__cell > .cell) { padding: 0 6px; }
+.rules-table :deep(th.el-table__cell > .cell) { padding: 0 6px; }
+.rules-live-badge { margin-right: auto; }
 .search-input { width: var(--form-control-w-mid); }
 /* .rules-pagination 已收敛 styles/main.css（四处逐字重复单源化） */
 /* .polling-error-alert 已收敛 main.css（三处 scoped 逐字重复删除） */
@@ -4712,7 +4740,18 @@ onUnmounted(() => {
 
 /* 步骤正文不再自写视口限高公式（§26-2）：弹框体由全局 max-height 单源滚动，
    此处只保留步骤间高度稳定所需的最小高度。 */
-.wizard-content { min-height: 320px; padding-right: var(--form-note-gap); }
+/* 高级选项：短字段成对排布（≥720 视口两列，列最小 420）；分区标题/整宽控件横跨。 */
+@media (min-width: 720px) {
+  .advanced-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); column-gap: 24px; row-gap: 12px; align-items: start; }
+}
+.advanced-grid > .el-form-item { margin-bottom: 0; min-width: 0; }
+.advanced-grid > :is(.dsh-head, .info-note-bar, .form-note-block),
+.advanced-grid > .el-form-item:has(:is(textarea, .el-table, .code-editor, .format-field)) { grid-column: 1 / -1; }
+.advanced-grid .el-form-item__content { min-width: 0; flex-wrap: wrap; }
+
+/* 弹框正文左右留白已由 .el-dialog__body（24/24 单源）承担；此处不得再给右侧加
+   8/12px（曾让弹框内容右缘比左缘多缩 12px——上游服务器/高级选项实测左右不一致）。 */
+.wizard-content { min-height: 320px; }
 
 /* 步骤正文的纵向节奏由弹框正文留白（16）与字段行距承担；此处不再加内边距，
    否则弹框顶部会变成 24（16+8）的双倍留白（§27.28 DS-DG-3）。 */

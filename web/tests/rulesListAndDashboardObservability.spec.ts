@@ -51,7 +51,7 @@ const ruleLogEntryViolations = (source: string): string[] => {
   }
   const blockedButton = buttons.find((tag) => tag.includes('type="primary"') && tag.includes('link') && tag.includes('size="small"') && /\sdisabled(\s|>)/.test(tag))
   if (!blockedButton) out.push('兜底分支的「日志」按钮必须恒禁用')
-  const health = between(source, "<el-table-column :label=\"t('common.app.rules.common.health')\"", "<el-table-column :label=\"t('common.app.rules.list.updatedBy')\"")
+  const health = between(source, "t('common.app.rules.common.health')", "t('common.app.rules.list.updatedBy')")
   const unpublished = between(health, '<el-tooltip', '</el-tooltip>')
   if (!unpublished.includes("t('common.app.rules.list.unpublishedHint')")) out.push('「未发布」提示必须保留原因')
   return out
@@ -82,7 +82,7 @@ const flowCode: string = code('src/components/RuleFlowDialog.vue')
 
 const upstreamColumnViolations = (source: string): string[] => {
   const out: string[] = []
-  if (!source.includes(`<el-table-column :label="t('common.app.rules.common.upstreamType')"`)) out.push('「上游」列显示的是静态/动态，列头必须是「上游类型」')
+  if (!source.includes(`<el-table-column v-if="showUpstreamTypeColumn" :label="t('common.app.rules.common.upstreamType')"`)) out.push('「上游」列显示的是静态/动态，列头必须是「上游类型」')
   if (/N\/A/.test(source)) out.push('N/A 字面量未走词条（notApplicable）')
   return out
 }

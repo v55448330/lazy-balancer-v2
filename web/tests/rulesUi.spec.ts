@@ -134,7 +134,7 @@ test('零启用上游的启用态规则在健康列显示「未发布」信息�
   assert.ok(zhLexicon.includes("health: '健康'"), '健康列头原文必须在 zh 母本词条中')
   assert.ok(zhLexicon.includes("updatedBy: '更新者'"), '更新者列头原文必须在 zh 母本词条中')
   assert.ok(zhLexicon.includes("statusUnpublished: '未发布'"), '未发布徽标原文必须在 zh 母本词条中')
-  const healthColumn = section(page, "<el-table-column :label=\"t('common.app.rules.common.health')\"", "<el-table-column :label=\"t('common.app.rules.list.updatedBy')\"")
+  const healthColumn = section(page, "t('common.app.rules.common.health')", "t('common.app.rules.list.updatedBy')")
   assert.match(healthColumn, /v-if="row\.enabled && Array\.isArray\(row\.upstreams\) && getEnabledUpstreams\(row(?: as [A-Za-z]+)?\)\.length === 0"/)
   assert.match(healthColumn, /t\('common\.app\.rules\.list\.statusUnpublished'\)/)
   assert.match(healthColumn, /<el-popover v-else-if="row\.enabled && healthStatus\[row\.caddy_id\]"/, '徽标与健康 popover 必须互斥')

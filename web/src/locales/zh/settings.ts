@@ -499,7 +499,8 @@ export default {
         },
         "table": {
           "title": "全部任务",
-          "allCategories": "全部分类"
+          "allCategories": "全部分类",
+          "searchPlaceholder": "搜索任务标题或标识"
         },
         "triggerFamily": {
           "all": "全部",

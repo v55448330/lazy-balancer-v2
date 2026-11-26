@@ -237,23 +237,46 @@ test('DS-P-8：一级页页头唯一 PageHeader，且 Settings 不得再包一�
 
 // ── 表格列宽预算（DS-TB-20） ───────────────────────────────────────
 
-/** 列宽预算表（zh / en）：短列不得压到出现省略号；操作列按控件实际宽计。 */
-const COLUMN_BUDGETS: ReadonlyArray<readonly [string, readonly [string, string]]> = [
-  ['updatedBy', ['120', '88']],
-  ['health', ['96', '80']],
-  ['status', ['130', '80']],
-  ['upstreamType', ['112', '88']],
-  ['actions', ['260', '184']],
-]
+/** 列宽预算（2026-11-26 用户裁定：1568/1280 视口均不得出现横向滚动）。
+ *  en 全量合计 1260 ≤ 1568 视口下卡片内容宽 1266；1280 视口（内容宽 978）收起
+ *  更新时间/更新者/健康三列后合计 952。 */
+const RULE_COLUMN_WIDTHS_EN = [120, 132, 84, 84, 52, 104, 80, 76, 88, 144, 72, 224] as const
+const RULE_COLUMN_WIDTHS_EN_NARROW = 952
+const RULE_TABLE_CONTAINER_1568 = 1266
+const RULE_TABLE_CONTAINER_1280 = 978
 
 test('DS-TB-20：规则表短列/操作列按内容预算设宽（禁止无声明省略）', () => {
   const rules = code('src/views/Rules.vue')
-  const missing: string[] = []
-  for (const [name, [en, zh]] of COLUMN_BUDGETS) {
-    const expected = `:width="isEn ? ${en} : ${zh}"`
-    if (!rules.includes(expected)) missing.push(`${name}: 期望 ${expected}`)
+  const expected = [
+    'min-width="120"',
+    'min-width="132"',
+    'width="84"',
+    'width="84"',
+    'width="52"',
+    ':width="isEn ? 104 : 76"',
+    ':width="isEn ? 80 : 76"',
+    'width="76"',
+    'width="88"',
+    'width="144"',
+    'width="72"',
+    ':width="isEn ? 224 : 200"',
+  ]
+  const missing = expected.filter((item) => !rules.includes(item))
+  assert.deepEqual(missing, [], `规则表列宽必须与预算一致：\n${missing.join('\n')}`)
+
+  // 总宽预算：全量 ≤1568 容器；收三列后 ≤1280 容器。
+  const total = RULE_COLUMN_WIDTHS_EN.reduce((a, b) => a + b, 0)
+  assert.ok(total <= RULE_TABLE_CONTAINER_1568, `规则表列宽合计 ${total} > ${RULE_TABLE_CONTAINER_1568}（16 处列宽回归会出横向滚动）`)
+  assert.ok(RULE_COLUMN_WIDTHS_EN_NARROW <= RULE_TABLE_CONTAINER_1280, '1280 视口列宽预算超容器')
+
+  // R-1 变异：把操作列改回旧的 260 必须触发总宽超预算（判别器不是常量摆设）。
+  const mutated = RULE_COLUMN_WIDTHS_EN.map((w, i) => (i === 11 ? 260 : w)).reduce((a, b) => a + b, 0)
+  assert.ok(mutated > RULE_TABLE_CONTAINER_1568, '判别自测：旧 260 操作列应超预算')
+
+  // 响应式收列由显式布尔门控（不是 CSS 隐藏后仍占列宽）。
+  for (const gate of ['showMetaColumns', 'showHealthColumn', 'showUpstreamTypeColumn', 'showTlsColumn', 'showPortColumn', 'showPolicyColumn']) {
+    assert.ok(rules.includes(gate), `缺少响应式收列门控：${gate}`)
   }
-  assert.deepEqual(missing, [], `规则表列宽必须与预算表一致：\n${missing.join('\n')}`)
 
   // 事件表（zh 定宽）总宽 ≤ 容器（1600 视口下内容区 1298），不出横向滚动/固定列遮挡。
   const events = code('src/views/security/SecurityEvents.vue')

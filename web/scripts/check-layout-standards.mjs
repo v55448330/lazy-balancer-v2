@@ -249,8 +249,9 @@ const main = async () => {
       if (m.rows > 0 && c.thAlign !== c.tdAlign) out.push({ reason: `${label}: 列「${c.label}」表头 ${c.thAlign} ≠ 单元格 ${c.tdAlign}` })
       if (c.tdClipped && !c.tdDeclared) out.push({ reason: `${label}: 列「${c.label}」内容被截断且无 tooltip 声明` })
       if (c.actions && m.rows > 0) {
-        if (c.thAlign !== 'right') out.push({ reason: `${label}: 操作列表头未右对齐（${c.thAlign}）` })
-        if (c.actionRightGap !== null && c.actionRightGap > 17.5) out.push({ reason: `${label}: 操作按钮与列右缘差 ${c.actionRightGap}px（应贴内容右缘）` })
+        // 2026-11-26 用户裁定：操作列表头与单元格同左对齐；动作按内容定宽，
+        // 整列完整可见（tdClipped 已在上一分支覆盖被裁文字）。
+        if (c.thAlign !== 'left') out.push({ reason: `${label}: 操作列表头未左对齐（${c.thAlign}）` })
       }
     }
     if (m.overflowX && m.fixedCols > 0) out.push({ reason: `${label}: 横向滚动 (${m.scrollW} > ${m.clientW}) 且有 ${m.fixedCols} 个固定列——固定列会盖住被裁的列` })
@@ -294,6 +295,11 @@ const main = async () => {
     }).filter(Boolean)
     // 说明块两档（§26-5 三次修订）：分区级=正文内边距左缘、≥90% 内容宽；
     // 字段级=控件列左缘。行内/下置说明单独校验位置与控件档一致。
+    const bodyPadR = Number.parseFloat(bodyStyle.paddingRight) || 0
+    if (Math.abs(padL - bodyPadR) > 0.5) {
+      // 左侧留白与右侧不等会让内容整体偏左/偏右（2026-11-26 用户实测）。
+      ;(window.__dlgPadMismatch ||= []).push('padding ' + padL + '/' + bodyPadR)
+    }
     const bodyContentLeft = +(bodyR.l + padL).toFixed(1)
     const bodyContentW = +(bodyR.w - padL - (Number.parseFloat(bodyStyle.paddingRight) || 0)).toFixed(1)
     const notes = [...body.querySelectorAll('.form-note-block, .info-note-bar, .autoban-section-desc')].filter(vis).map((k) => {
@@ -416,6 +422,22 @@ const main = async () => {
     await nav('rules')
     const m = await evaluate(`(${MEASURE_TABLE})(0)`)
     return tableViolations(m, '规则表')
+  })
+
+  await run('TB-21 规则表 1568/1280 零横向滚动', async () => {
+    const out = []
+    for (const width of [1568, 1280]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false })
+      await nav('rules')
+      const m = await evaluate(`(${MEASURE_TABLE})(0)`)
+      if (!m) { out.push({ reason: `规则表 ${width}: 表格不存在` }); continue }
+      if (m.overflowX) out.push({ reason: `规则表 ${width}: 横向滚动 ${m.scrollW} > ${m.clientW}` })
+      const act = m.cols.find((c) => c.actions)
+      if (act && act.tdClipped) out.push({ reason: `规则表 ${width}: 操作列被裁（scrollWidth > clientWidth）` })
+      if (act && act.thAlign !== 'left') out.push({ reason: `规则表 ${width}: 操作列表头非左对齐` })
+    }
+    await cdp.send('Emulation.clearDeviceMetricsOverride')
+    return { violations: out }
   })
 
   await run('TB 事件表列宽/对齐/省略', async () => {

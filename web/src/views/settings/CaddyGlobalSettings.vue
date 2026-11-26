@@ -3,7 +3,9 @@
     <template #icon><el-icon><Setting /></el-icon></template>
 
     <!-- 英文标签最长 24 字符（Trusted proxy ...）→ 144 档（§26-6） -->
-    <el-form :model="settings" label-width="144px" class="caddy-form page-form" :disabled="formFrozen">
+    <!-- 页级设置卡内容栅格（§27.29.6）：说明较长的表单用 --notes 档，保证说明与控件
+         同一行、不被压成窄柱；分区标题横跨整行并作为功能区域分隔线。 -->
+    <el-form :model="settings" label-width="144px" class="caddy-form page-form settings-grid settings-grid--notes" :disabled="formFrozen">
       <DialogSectionHeader :title="t('app.settings.caddy.log.title')" />
       <el-form-item :label="t('app.settings.caddy.log.level')">
         <el-select v-model="settings.caddy_log_level" :disabled="formFrozen" style="width: 160px">
@@ -201,6 +203,8 @@
     </el-tabs>
     <div class="log-toolbar">
       <el-switch v-model="autoRefresh" :active-text="t('app.settings.caddy.viewer.autoRefresh')" />
+      <LiveBadge :paused="!autoRefresh" />
+      <LogToolbarActions :text="logContent" :paused="!autoRefresh" @update:paused="autoRefresh = !$event" />
       <el-text v-if="caddyLogError" type="danger" size="small">{{ t('app.settings.caddy.viewer.loadFail') }}</el-text>
       <el-button type="primary" :loading="logLoading" size="small" @click="refreshLogs">
         <el-icon><RefreshRight /></el-icon>{{ t('app.settings.caddy.viewer.refreshBtn') }}
@@ -256,6 +260,8 @@ import { RefreshRight, Setting, Tickets, View } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
+import LiveBadge from '@/components/common/LiveBadge.vue'
+import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import LogStorageBar from '@/components/LogStorageBar.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLogTailPolling } from '@/composables/useLogTailPolling'

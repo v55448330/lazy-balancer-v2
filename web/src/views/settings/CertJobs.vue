@@ -111,7 +111,7 @@
         <span v-else class="cell-empty">-</span>
       </template>
     </el-table-column>
-    <el-table-column align="right" :label="t('app.settings.certJobs.colActions')" width="130">
+    <el-table-column :label="t('app.settings.certJobs.colActions')" width="130">
       <template #default="{ row }">
         <div class="row-actions">
         <el-button link type="primary" size="small" @click="viewLogs(row as CertJobListItem)">{{ t('app.settings.certJobs.logBtn') }}</el-button>
@@ -162,6 +162,8 @@
           <span>{{ t('app.settings.certJobs.autoRefresh') }}</span>
           <el-switch v-model="logAutoRefresh" />
         </div>
+        <LiveBadge :paused="!logAutoRefresh" />
+        <LogToolbarActions :text="logContent" :paused="!logAutoRefresh" @update:paused="logAutoRefresh = !$event" />
         <el-button size="default" @click="logDialogVisible = false">{{ t('app.settings.certJobs.closeBtn') }}</el-button>
         <el-button size="default" type="primary" :loading="logLoading" @click="refreshLogs">{{ t('app.settings.certJobs.refreshBtn') }}</el-button>
       </div>
@@ -172,6 +174,8 @@
 <script setup lang="ts">
 import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import LiveBadge from '@/components/common/LiveBadge.vue'
+import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Timer } from '@element-plus/icons-vue'

@@ -55,7 +55,7 @@
         <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colNextUpdate')" width="150">
           <template #default="{ row }">{{ row.nextUpdate }}</template>
         </el-table-column>
-        <el-table-column align="right" :label="t('common.app.views.secRules.common.actions')" width="170">
+        <el-table-column :label="t('common.app.views.secRules.common.actions')" width="170">
           <template #default="{ row }">
               <div class="row-actions">
             <el-button size="small" link type="primary" :data-lib-key="row.key" @click="openLibDialog(row as LibRow)">{{ t('common.app.views.secRules.lib.updateDetail') }}</el-button>
@@ -95,7 +95,7 @@
             <el-table-column :label="t('common.app.views.secRules.common.updateTime')" width="170">
               <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
             </el-table-column>
-            <el-table-column align="right" label="" width="80">
+            <el-table-column label="" width="80">
               <template #default><div class="row-actions"><el-button link type="primary" size="small">{{ t('common.app.views.secRules.common.view') }}</el-button></div></template>
             </el-table-column>
           </el-table>
@@ -175,7 +175,7 @@
             <el-table-column :label="t('common.app.views.secRules.common.updater')" width="110">
               <template #default="{ row }">{{ getUpdaterName(row.updated_by) }}</template>
             </el-table-column>
-            <el-table-column align="right" :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
+            <el-table-column :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
               <template #default="{ row }">
                 <div class="row-actions">
                 <el-button size="small" link type="primary" @click="openRuleDialog(row as CustomRule)">{{ isReadOnly ? t('common.app.views.secRules.common.view') : t('common.app.views.secRules.common.edit') }}</el-button>
@@ -245,7 +245,7 @@
             <el-table-column :label="t('common.app.views.secRules.common.updater')" width="110">
               <template #default="{ row }">{{ getUpdaterName(row.updated_by) }}</template>
             </el-table-column>
-            <el-table-column align="right" :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
+            <el-table-column :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
               <template #default="{ row }">
                 <div class="row-actions">
                 <el-button size="small" link type="primary" @click="openIpListDialog(row as IPListRow)">{{ isReadOnly || (row.system && !row.preset_autoban) ? t('common.app.views.secRules.common.view') : t('common.app.views.secRules.common.edit') }}</el-button>

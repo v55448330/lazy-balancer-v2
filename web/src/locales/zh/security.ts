@@ -1109,6 +1109,8 @@ export default {
      "stage2Conflict": "以下规则已绑定其它 CC 防护策略（每规则仅一条），请先解绑后再关联：{names}",
      "toggleConfirm": "确定{action}策略「{name}」？",
      "toggleConfirmTitle": "{action}策略",
+     "affectedRulesTitle": "受影响的关联规则",
+     "affectedRulesLead": "以下关联规则将随本次启停生效或停止生效：",
      "unsavedConfirm": "有未保存的修改，关闭将丢弃本次编辑。是否继续？"
     },
     "summary": {

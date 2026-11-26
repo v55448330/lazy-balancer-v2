@@ -100,7 +100,7 @@
       <el-table-column v-if="showLastSeenColumn" :label="t('common.app.views.cluster.colLastSeen')" min-width="130">
         <template #default="{ row }">{{ formatDate(row.last_seen) || '-' }}</template>
       </el-table-column>
-      <el-table-column align="right" :label="t('common.app.views.cluster.colActions')" width="300" :fixed="operationColumnFixed">
+      <el-table-column :label="t('common.app.views.cluster.colActions')" width="300" :fixed="operationColumnFixed">
         <template #default="{ row }">
           <template v-if="row.status === 'pending' || !row.is_approved">
             <div class="row-actions">

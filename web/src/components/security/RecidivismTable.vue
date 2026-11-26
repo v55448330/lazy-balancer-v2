@@ -64,7 +64,7 @@
         <template #default="{ row }">{{ row.last_event_at ? formatDate(row.last_event_at) : '—' }}</template>
       </el-table-column>
       <!-- 操作列：移除单条记账（封禁中禁用，须先取消封禁）。 -->
-      <el-table-column align="right" :label="t('app.security.overview.autoban.recidivismColActions')" width="100">
+      <el-table-column :label="t('app.security.overview.autoban.recidivismColActions')" width="100">
         <template #default="{ row }">
           <div class="row-actions">
           <el-tooltip :show-after="200" :content="row.ban_status && row.ban_status !== 'none' ? t('app.security.overview.autoban.recidivismRemoveBannedTip') : blockedReason" :disabled="writable && (!row.ban_status || row.ban_status === 'none')" placement="top">

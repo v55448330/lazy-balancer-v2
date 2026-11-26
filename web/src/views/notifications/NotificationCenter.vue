@@ -259,7 +259,7 @@
             <el-table-column :label="t('app.notification.rules.enabled')" width="65">
               <template #default="{ row }"><el-switch v-model="row.enabled" @change="toggleRule(asRule(row))" /></template>
             </el-table-column>
-            <el-table-column align="right" :label="t('app.notification.rules.actions')" width="150" fixed="right">
+            <el-table-column :label="t('app.notification.rules.actions')" width="150" fixed="right">
               <template #default="{ row }">
                 <div class="row-actions">
                 <el-button size="small" link type="primary" @click="editTemplate(asRule(row))">{{ t('app.notification.daily.editTemplate') }}</el-button>
