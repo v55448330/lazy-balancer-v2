@@ -155,7 +155,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 80 : 128" show-overflow-tooltip>
+        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 80 : 104" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="domain">{{ row.domain || '-' }}</span>
           </template>
@@ -313,7 +313,7 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="narrowTable ? 64 : 80" show-overflow-tooltip>
+        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="narrowTable ? 64 : 68" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="updater-name">{{ getUpdaterName(row.updated_by || row.created_by) }}</span>
           </template>
@@ -344,7 +344,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.actions')" :width="narrowTable ? 120 : (isEn ? 216 : 200)" fixed="right">
+        <el-table-column :label="t('common.app.rules.common.actions')" :width="narrowTable ? 120 : (isEn ? 252 : 200)" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
               <!-- 只读态（从节点/非管理员）全部渲染但禁用，tooltip 显示原因（authStore.readOnlyMessage 同构） -->
