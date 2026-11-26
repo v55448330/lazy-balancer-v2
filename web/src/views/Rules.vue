@@ -75,7 +75,7 @@
         <el-input v-model="searchQuery" :placeholder="t('common.app.rules.list.searchPlaceholder')" clearable :prefix-icon="Search" class="search-input" />
       </div>
       <el-table :data="pagedRules" row-key="caddy_id" v-loading="loading" stripe class="ds-table rules-table">
-        <el-table-column prop="name" :label="t('common.app.rules.common.ruleName')" :min-width="narrowTable ? 80 : 120">
+        <el-table-column prop="name" :label="t('common.app.rules.common.ruleName')" :min-width="narrowTable ? 64 : 96">
           <template #default="{ row }">
             <div class="rule-name-cell">
               <!-- 锁 hover 摘要（鼠标悬停）：按阶段 0/1/2/3 分组的紧凑摘要；
@@ -155,7 +155,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 120 : 200" show-overflow-tooltip>
+        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 128 : 220" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="domain">{{ row.domain || '-' }}</span>
           </template>

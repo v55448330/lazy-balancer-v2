@@ -242,17 +242,17 @@ test('DS-P-8：一级页页头唯一 PageHeader，且 Settings 不得再包一�
  *  en 全量合计 1264 ≤ 1568 视口下卡片内容宽 1266；1280 视口收窄名称/域名/操作列后合计 964。 */
 // 更新时间列 144/96 → 168（2026-11-26 用户裁定：时间/日期列禁止截断，宽度按完整时间戳
 // 预算）；差额从域名列（132→104）、更新者列（88→68）、英文操作列（224→252）让出。
-const RULE_WIDTHS_WIDE = [120, 104, 84, 84, 52, 104, 80, 76, 68, 168, 72, 252] as const
+const RULE_WIDTHS_WIDE = [96, 220, 84, 84, 52, 76, 76, 76, 68, 140, 72, 200] as const
 // 2026-11-26：时间列改内容自适应定宽（≈140），域名列吸收剩余（宽 200 / 窄 120）。
-const RULE_WIDTHS_NARROW = [80, 120, 76, 60, 44, 76, 64, 76, 64, 140, 56, 120] as const
+const RULE_WIDTHS_NARROW = [64, 128, 76, 60, 44, 76, 64, 76, 64, 140, 56, 120] as const
 const CONTENT_1568 = 1266
 const CONTENT_1280 = 978
 
 test('DS-TB-20：规则表列宽预算（宽/窄两档均不横滚，且不隐藏列）', () => {
   const rules = code('src/views/Rules.vue')
   const expected = [
-    ':min-width="narrowTable ? 80 : 120"',
-    ':min-width="narrowTable ? 120 : 200"',
+    ':min-width="narrowTable ? 64 : 96"',
+    ':min-width="narrowTable ? 128 : 220"',
     ':width="narrowTable ? 76 : 84"',
     ':width="narrowTable ? 60 : 84"',
     ':width="narrowTable ? 44 : 52"',

@@ -4123,7 +4123,7 @@ onMounted(async () => {
  * - 段内标题/说明与配置控件同左缘（标签列 144 之后），不再偏左悬挂；
  * - 标题与内容间距 24；说明用满剩余宽（wide，不按 70ch 提前折行）。
  * 分区分隔线 .dlg-region-divider 仍是整宽单源。 */
-.cc-section-head { margin-left: var(--form-label-w-2); margin-bottom: 24px; }
+.dsh-head.cc-section-head { margin-left: var(--form-label-w-2); margin-bottom: 24px; }
 .cc-wide-note { margin-left: var(--form-label-w-2); width: calc(100% - var(--form-label-w-2)); }
 .cc-rate-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
 .cc-rate-row :deep(.cc-unit) { flex: 0 0 auto; margin-left: 0; white-space: nowrap; }

@@ -1289,6 +1289,9 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 /* 只有 <1280 允许换行（用户裁定阈值）；动作组在末行右吸附。 */
 @media (max-width: 1439px) {
   .filter-bar { flex-wrap: wrap; }
+  /* 窄屏把文本槽基准调到 200：首行放不下 IP/关键词之一，换行后末行至少 2 个
+     筛选控件（DS-FT-12 末行孤儿判据；2026-11-26 收口）。 */
+  .filter-bar > .filter-input { flex: 0 0 200px; width: 200px; }
 }
 /* 筛选说明行（日志检索口径等）：在筛选行之外、与内容左缘对齐（不占筛选行预算）。 */
 .filter-hint-bar { margin: 0 0 12px; font-size: 12px; line-height: 1.35; color: var(--text-muted); }

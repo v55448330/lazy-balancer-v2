@@ -638,6 +638,10 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `tests/dsPatterns.spec.ts` | G/S 并入条款 | DS-FT/LG/TB/NT/TG/SH/AU/TS/IM 共 11 组断言（每组含 R-1 自检） | **27.10 新增** |
 | `tests/dsLayout12.spec.ts` + `npm run check:layout` | 27.28 实测补条 | DS-TB-18/19/20、DS-DG-2/3/5、DS-FM-1/2/5、DS-C-6、DS-P-8、DS-COL-4（静态）；几何判据用真实 Chromium | **27.28 新增** |
 | `dsNote / dsResponsive` | 注释/响应式 | — | ⌛（不属于 B4/B5） |
+| `tests/zeroRadius.spec.ts` + `check:layout` RAD-0 | 27.31 零圆角 | 全域非 0 圆角=0；EP 皮肤归零；圆点改 8×8 方点；ECharts 图例 rect/无 borderRadius；CDP 抽样 computed=0px | **27.31 新增** |
+| `tests/statCard.spec.ts` + `check:layout` SC-1 | 27.31 KPI 单源 | 20/600 等宽数字、单位 13/600、指标名 13/500、说明 12；三类 KPI 面必须消费 StatCard | **27.31 新增** |
+| `tests/dsTable.spec.ts`(TB-22 放宽) + `check:layout` TB-23 | 27.31 时间列 auto-fit | 列宽=文本自然宽+单元格内边距（留白 ≤24）且域名列吸收 ≥60% 剩余宽 | **27.31 新增** |
+| `tests/dsPatterns.spec.ts`/`dsFormScope.spec.ts` + `check:layout` FT-12 | 27.31 筛选行单行 | 1568 视口筛选行数=1、控件总宽 ≤ 内容宽；1280 ≤2 行且末行无孤儿 | **27.31 新增** |
 
 ### 27.8 B2/B3 验收数字（落地前 → 落地后）
 
@@ -1207,3 +1211,70 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
   （禁 align / DS-TB-22 宽度与省略声明）、`tests/designGuard.spec.ts`、`securityPoliciesWiring.spec.ts`。
 - 几何：`npm run check:layout` 新增 TB-22（五个页面的 `.is-time` 单元格零截断）；既有 TB/FM/DG 全部继续跑。
 - 门禁：`npm run build` exit 0（含 typecheck + 覆盖率 + vite）；`check:layout` / `check:row-align` zh/en 绿。
+
+## 27.31 实测 16 项（2026-11-26 第三轮；按内容自适应 + 全站零圆角）
+
+> 来源：用户第三轮实测 16 项。主题=「按内容自适应」没做到（时间列/说明宽度/弹框宽度留白）、
+> 结构不统一（分隔线、说明归属、对话框头竖条、StatusTag），以及**取消全部圆角白名单**。
+> **不改文案、不减功能**；删除的只有重复句（「NTLM 模式锁定」）。前 27.28–27.30 继续有效，
+> 冲突处以本节为准（COR-4 的「纯文本接管注释」被本节取代）。
+
+### 27.31.1 条款
+
+- **DS-TB-23 内容自适应列宽（规则表时间列）**：定长文本列（时间/日期）宽度 =
+  `max(表头, 样本自然宽) + 单元格左右内边距`（`utils/autoColumnWidth.ts`，canvas 量测），
+  以 `:width` 固定，**不得用 `min-width` 随表格剩余宽继续增长**；剩余宽度全部交给内容列
+  （域名 `min-width` 宽 200 / 窄 120、规则名 120 / 80）。判据：`列宽-(文本宽+内边距) ≤24`；
+  域名列吃掉剩余宽的 **≥60%**。
+- **DS-DG-8 分区分隔线单源**：弹框/步骤内的功能区域之间用 `.dlg-region-divider`
+  （1px `--border`、`margin: 20px 0`），字段与其说明之间**禁止**横线。
+- **DS-NS-7 说明左缘归属（复核）**：字段级说明=控件左缘；分区级说明块=分区标题左缘；
+  步骤顶说明要么成为步骤/字段说明（DS-NS-1/2），**不得**孤立悬挂在标题与表单之间。
+  `FormNote block wide` 取消 70ch 上限（用满剩余宽，min 240）；CC 段标题/说明与控件列
+  同左缘（`--form-label-w-2`），标题→内容 24。
+- **DS-TG-13 接管标记用 StatusTag**：NTLM 接管等「被接管」标记 = `StatusTag`（22 高、
+  tone=info），放在控件右缘 `margin-left: 8px`；同一字段只保留一处解释（重复的
+  「NTLM 模式锁定」句删除）；被接管字段说明行内右置、不换行。
+- **DS-TB-24 筛选行单行预算**：`.filter-bar { flex-wrap: nowrap }`；日期区间 300（定宽）、
+  下拉/文本 160（可压到 96）、URI/关键词 `flex:1`（min 120）、动作组右吸附；
+  **只有视口 <1440（内容宽不足）才允许换行**，换行后末行不得是单个孤儿控件；
+  筛选说明（如检索口径）放 `.filter-hint-bar`（行外），不占预算。1568 视口：事件日志
+  与操作日志筛选行数=1，控件总宽 ≤ 内容宽。
+- **DS-RAD-1 全站零圆角（无白名单）**：`src/**/*.{vue,ts,css}` 中任何非 0
+  `border-radius`（含 `50%`、`9999px`、`--el-border-radius-*`）= 违例；EP 皮肤层
+  （进度条轨道/填充、开关旋钮、单选内点、复选、骨架、头像、加载圈）统一
+  `border-radius: 0 !important`；滚动条 thumb 直角。语义变更：**所有圆点改小方块**
+  （状态点/图例点 8×8、`border-radius:0`），头像方形，加载圈改方形描边（保留动画）。
+- **DS-CH-13 图表直角**：ECharts 图例 `legend.icon='rect'`（三处基线全量）；
+  `series.itemStyle.borderRadius:0`；禁 `roundCap`/`barBorderRadius`/`legend.icon='roundRect'`。
+- **DS-SC-1 KPI 三层层级**：数值 20/600 + `tabular-nums`；单位 13/600 随数值同行；
+  指标名 13/500；辅助说明 12 muted。唯一实现 `components/common/StatCard.vue`
+  （row / split / plain / centered 四种形态 + value-extra/label/default 插槽），
+  仪表盘 7 卡 + 系统资源 4 行、接入统计 6 卡、任务监控 4 KPI **必须**消费，页面禁自写
+  `.stat-value/.stat-label/.stat-scope/.tm-kpi-num`。
+- **DS-DG-9 弹框内容驱动尺寸**：只展示型弹框（任务详情等）用 `width="fit-content"`
+  + `max-width: min(94vw, 960px)`（宽度按内容收缩），高 **80vh**、正文内部滚动；
+  内嵌表格视口高度须满足业务可见行数（任务运行历史 ≥10 行 → `max-height=600`，
+  纳入 DS-TB-10 的第四档）。
+- **DS-DH-1 对话框头竖条**：所有 `DialogHeader` 标题前必须有 `.dh-mark`（3×16，
+  tone 取色：primary/success/warning/danger），与分区标题 `.dsh-mark` 同形态；
+  禁止裸标题弹框。
+- **DS-KE-1 创建/功能配置弹框单列**：`label-position="top"`，标签/控件/说明同一左缘；
+  密钥名称 320、权限两列小卡 480（说明整宽）、过期时间 320、IP 白名单满宽；
+  禁止右标签列造成的控件整体右移与「中间漂浮窄列」。
+
+### 27.31.2 实现与守卫映射
+
+| 条款 | 实现 | 守卫 |
+|---|---|---|
+| DS-TB-23 | `utils/autoColumnWidth.ts` + Rules 时间列 `:width`，域名 min 200/120 | `dsTable`（TB-22 允许内容自适应绑定）、`dsLayout12`（预算表）、`check:layout` TB-23 |
+| DS-DG-8 | `.dlg-region-divider`（main.css 单源）；CC 步两条 | `check:layout` DG（弹框几何）+ 静态类名断言（ccRateWording） |
+| DS-NS-7 | `FormNote wide`（取消 70ch）；CC 标题/说明对齐控件列；拦截响应说明入字段 | `dsFormScope`（作用域/70ch/筛选定宽）、`ccRateWording`（block wide）、`check:layout` DG-2 |
+| DS-TG-13 | `TakeoverBadge` → `StatusTag`（margin-left 8）；`ProxyTimeoutFields` 行内说明 | `dsCorrections12` COR-4（含 R-1 变异） |
+| DS-TB-24 | main.css 令牌 `--filter-*-w/-min` + `.filter-hint-bar`；页面槽位 | `dsPatterns`/`dsFormScope`、`check:layout` FT-12（1568 单行 / 1280 无孤儿） |
+| DS-RAD-1 / DS-CH-13 | main.css 皮肤归零块 + 组件非 0 圆角清零 + `chartBase` rect/0 | `zeroRadius.spec.ts`（静态零容忍 + R-1）、`check:layout` RAD-0（computed 抽样） |
+| DS-SC-1 | `StatCard.vue` + 三类页面迁移 | `statCard.spec.ts`（层级 + 禁自写 + R-1）、`check:layout` SC-1 |
+| DS-DG-9 | TaskMonitor `width="fit-content"` + 80vh + 历史 600 | `viewsWiringGuards`、`dialogFormScale`（fit-content 合法）、`dsTable`（600 档） |
+| DS-DH-1 | `DialogHeader` `.dh-mark` | 静态（dh-mark 存在 + 无 `:title=` 裸标题，COR-9） |
+| DS-KE-1 | Keys 创建/功能配置弹框 `label-position=top` + 定宽 | `dsFormScope`/`check:layout` DG 几何 |
+

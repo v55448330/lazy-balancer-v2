@@ -500,10 +500,10 @@ const main = async () => {
       if (m.slack > 24) out.push({ reason: `规则表 ${width}: 时间列留白 ${m.slack}px（>24；列宽 ${m.timeW}，文本 ${m.textW}+内边距 ${m.pad}）` })
       if (m.slack < -1) out.push({ reason: `规则表 ${width}: 时间列被压缩 ${m.slack}px（文本溢出）` })
       // 剩余宽 = 表宽 - 其它所有列宽；域名列宽 - 其基准 200/120 应占剩余的 ≥60%
-      const domainBase = width < 1562 ? 120 : 200
+      const domainBase = width < 1562 ? 128 : 220
       const otherSum = +(m.tableW - m.domainW - m.nameW).toFixed(1)
       const spare = +(m.tableW - m.nameW - m.domainW - otherSum).toFixed(1) // 恒 0，仅占位
-      const extra = +(m.domainW - domainBase + m.nameW - (width < 1562 ? 80 : 120)).toFixed(1)
+      const extra = +(m.domainW - domainBase + m.nameW - (width < 1562 ? 64 : 96)).toFixed(1)
       const domainShare = extra > 0 ? +(((m.domainW - domainBase) / extra) * 100).toFixed(1) : null
       if (domainShare !== null && domainShare < 60) out.push({ reason: `规则表 ${width}: 域名列只吃掉剩余宽的 ${domainShare}%（应 ≥60%）` })
     }
