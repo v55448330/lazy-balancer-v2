@@ -864,14 +864,15 @@
                 <p>{{ t('app.security.policies.bp.manageTip') }}<AccessibleLink type="primary" @click="goToBlockPagesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></p>
               </FormNote>
             </el-form-item>
-            <!-- 归属汇总（非 stage2，逐行按语义着色）与阶段 2「无状态码项」的只读说明互斥，
-                 共用本分区唯一的分区级说明块名额（R2）。阶段 2 状态码/响应方式由处置动作
-                 语义决定（challenge/queue=200、reject=429；响应自动匹配浏览器 HTML/API JSON），
-                 不提供选择器。 -->
-            <FormNote v-if="editorPolicyType === 'stage2' || blockPageSummary" block>
+            <!-- 阶段 2「无状态码项」的只读说明，与本步骤的配置提醒（所选页面已失效 / 当前配置
+                 不会产生该阶段拦截）互斥，共用本分区唯一的分区级说明块名额（R2）。
+                 归属汇总（已关联 N 条 / 兜底 / TCP 差异）只在“关联规则”步骤呈现
+                 （2026-11-30 用户裁定：两步重复）。阶段 2 状态码/响应方式由处置动作语义决定
+                 （challenge/queue=200、reject=429；响应自动匹配浏览器 HTML/API JSON），不提供选择器。 -->
+            <FormNote v-if="editorPolicyType === 'stage2' || blockPageWarnings.length > 0" block>
               <p v-if="editorPolicyType === 'stage2'">{{ t('app.security.policies.human.ccStatusResponseNote') }}</p>
-              <template v-else-if="blockPageSummary">
-                <p v-for="line in blockPageSummary.lines" :key="line.text"><FormNote :tone="line.tone === 'warning' ? 'warning' : undefined" :text="line.text" /></p>
+              <template v-else>
+                <p v-for="line in blockPageWarnings" :key="line.text"><FormNote :tone="line.tone === 'warning' ? 'warning' : undefined" :text="line.text" /></p>
               </template>
             </FormNote>
 
@@ -3179,48 +3180,23 @@ const bindingsSummaryLine = computed<string>(() => {
   return t('app.security.policies.bp.bindingsAttribution', { n: total, winner: winnerPart })
 })
 
-// 拦截页步骤归属汇总卡（用户验收裁定：逐条重复提示收敛为主行 + 例外分面 +
-// 能力门行）。数据源复用绑定列表（boundRuleRows 的链）与 capableAttributions
-// 单源，不平行实现。类型门先行：阶段 0 策略无拦截页概念（向导无该步骤、
-// 后端归一 block_page_id=0）——不出任何页面提示。
-const blockPageSummary = computed<{ lines: Array<{ text: string; tone: 'active' | 'info' | 'warning' }> } | null>(() => {
+// 拦截页步骤的配置提醒（2026-11-30 用户裁定：归属汇总只在“关联规则”步骤呈现，本步骤不再
+// 重复）：①所选页面已失效（已删除/内容为空）→ 警示 + 兜底说明；②当前配置不会产生该阶段
+// 拦截 → 页面用不上（能力门行）。类型门先行：阶段 0 策略无拦截页概念，不出任何提示。
+const blockPageWarnings = computed<Array<{ text: string; tone: 'info' | 'warning' }>>(() => {
   const editorStages = editorBlockPageStages()
-  if (editorStages.length === 0) return null
-  const total = boundRuleRows.value.length
-  const lines: Array<{ text: string; tone: 'active' | 'info' | 'warning' }> = []
-  if (total === 0) return { lines: [{ text: t('app.security.policies.bind.none'), tone: 'info' }] }
+  if (editorStages.length === 0) return []
+  const warnings: Array<{ text: string; tone: 'info' | 'warning' }> = []
   const pageId = form.value.block_page_id
-  const page = pageId > 0 ? blockPages.value.find((p) => p.id === pageId) : undefined
-  const pageName = page ? pageLabel(page) : t('app.security.policies.common.pageNum', { n: pageId })
-  const pageInvalid = pageId > 0 && blockPagesLoaded.value && blockPageMissing(pageId, blockPages.value, blockPagesLoaded.value)
-  // 主行（触发归因总述；未落地不做生效判定）
-  if (!blockPagesLoaded.value) {
-    lines.push({ text: t('app.security.policies.bp.listUnavailable'), tone: 'info' })
-  } else if (pageId <= 0) {
-    lines.push({ text: editorPolicyType.value === 'stage2'
-      ? t('app.security.policies.bp.stage2NoPage', { n: total })
-      : t('app.security.policies.bp.noPageFallback', { n: total }), tone: 'info' })
-  } else if (pageInvalid) {
-    lines.push({ text: t('app.security.policies.bp.pageInvalid', { n: total }), tone: 'warning' })
-    lines.push({ text: t('app.security.policies.bp.fallbackNote'), tone: 'info' })
-  } else {
-    lines.push({ text: t('app.security.policies.bp.pageActive', { n: total, page: pageName }), tone: 'active' })
+  if (pageId > 0 && blockPagesLoaded.value && blockPageMissing(pageId, blockPages.value, blockPagesLoaded.value)) {
+    warnings.push({ text: t('app.security.policies.bp.pageInvalid'), tone: 'warning' })
+    warnings.push({ text: t('app.security.policies.bp.fallbackNote'), tone: 'info' })
   }
-  // 能力门行：页面配置了但当前配置不会产生该阶段拦截 → 页面不会被使用
   const capableStages = new Set(editorStages.filter((stage) => stageCapableOf(stage)))
   for (const stage of editorStages.filter((s) => !capableStages.has(s))) {
-    lines.push({ text: t('app.security.policies.bp.stageIneffective', { stage: BLOCK_PAGE_STAGE_LABEL[stage] }), tone: 'info' })
+    warnings.push({ text: t('app.security.policies.bp.stageIneffective', { stage: BLOCK_PAGE_STAGE_LABEL[stage] }), tone: 'info' })
   }
-  // 例外分面（按规则归类，仅存在才渲染）：TCP > 兜底差异
-  let tcpCount = 0
-  let fallbackCount = 0
-  for (const row of boundRuleRows.value) {
-    if (row.protocol === 'tcp') { tcpCount++; continue }
-    if (!pageInvalid && pageId > 0 && capableAttributions(row.chain).some((r) => r.effective === 'peer')) fallbackCount++
-  }
-  if (tcpCount > 0) lines.push({ text: t('app.security.policies.bp.tcpFacet', { n: tcpCount }), tone: 'info' })
-  if (fallbackCount > 0) lines.push({ text: t('app.security.policies.bp.fallbackFacet', { n: fallbackCount }), tone: 'info' })
-  return { lines }
+  return warnings
 })
 
 // Step 4 已关联规则的逐条视图：绑定链 + 执行序（冲突/失效页提示已收敛到

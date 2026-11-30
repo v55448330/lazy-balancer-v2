@@ -58,7 +58,7 @@
         </el-tooltip>
       </template>
     </el-table-column>
-    <el-table-column v-if="visibleColumns.has('issuer')" :label="t('app.settings.certJobs.colIssuer')" min-width="84" show-overflow-tooltip>
+    <el-table-column v-if="visibleColumns.has('issuer')" :label="t('app.settings.certJobs.colIssuer')" min-width="184" show-overflow-tooltip>
       <template #default="{ row }">
         <span :class="row.issuer ? 'cell-text' : 'cell-empty'">{{ row.issuer || '-' }}</span>
       </template>
@@ -93,7 +93,7 @@
         <span v-else class="cell-empty">-</span>
       </template>
     </el-table-column>
-    <el-table-column class-name="is-num" :label="t('app.settings.certJobs.colRetries')" width="80">
+    <el-table-column class-name="is-num" :label="t('app.settings.certJobs.colRetries')" width="96">
       <template #default="{ row }">
         <!-- 仅终态失败显示 N（= renewal_attempts，上限=续签重试次数配置）；
              在途/成功/禁用显示 -。冷却列让位时，等待 CA 的冷却值并入本格 tooltip -->
@@ -103,7 +103,7 @@
         </el-tooltip>
       </template>
     </el-table-column>
-    <el-table-column v-if="visibleColumns.has('cooling')" :label="t('app.settings.certJobs.colCooling')" min-width="90" show-overflow-tooltip>
+    <el-table-column v-if="visibleColumns.has('cooling')" :label="t('app.settings.certJobs.colCooling')" min-width="120" show-overflow-tooltip>
       <template #default="{ row }">
         <!-- waiting_ca=剩余倒计时；终态失败=「档位 · 时刻」（computeBackoff 同规则
              推导，429 实际间隔更短时显示实际间隔，单源 certJobCooldownCell） -->

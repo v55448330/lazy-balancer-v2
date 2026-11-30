@@ -807,11 +807,11 @@ export default {
      "subStage3": "配置 WAF 模式、CRS 规则组、自定义规则与拦截页",
     },
     "stage0": {
-     "detectOff": "关闭（默认）：信任 IP 直通上游，不产生任何安全事件",
-     "detectOn": "开启：信任 IP 跳过全部安全阶段，仅由独立轻量检测事务记录（事件动作=检测）、不拦截（限“阶段 0 · 信任名单”类型策略；混合等其他类型的信任命中为引擎内检测降级）",
+    "detectOff": "关闭（默认）：信任 IP 直接放行，不记录安全事件",
+    "detectOn": "开启：信任 IP 照样直接放行，但会在安全事件里记一条“检测”（不拦截）",
      "keepDetectLabel": "保留检测记录",
      "trustIpLabel": "信任 IP",
-     "trustTip": "“阶段 0 · 信任名单”类型策略：名单内 IP 命中后跳过全部后续安全阶段（IP 访问控制 / CC 防护 / WAF；直通=零安全事件，保留检测=仅由独立轻量检测事务记录，动作=检测）；混合等其他类型策略的信任命中为引擎内检测降级（仅记录不拦截、不跳段）；内联与引用列表合并生效",
+    "trustTip": "名单内的 IP 直接放行，不经过 IP 访问控制、CC 防护和 WAF 检测",
      "modeDetection": "保留检测记录",
      "modePass": "直通上游",
      "detectDetail": "保留检测记录（事件动作=检测）",
@@ -957,15 +957,9 @@ export default {
      "responseJson": "始终 JSON",
      "responseTip": "自动：浏览器/文档导航返回 HTML，API / XHR 请求（Accept: application/json、X-Requested-With、Sec-Fetch-Mode: cors）返回 JSON。",
      "bindingsAttribution": "已关联 {n} 条规则：触发各策略拦截时，分别显示该策略自己配置的拦截页；未配置拦截页的策略触发时，显示兜底页（首个启用拦截页的策略{winner}）",
-     "fallbackFacet": "{n} 条规则：其他未配页策略触发时，显示兜底页（首个启用拦截页的策略）",
      "fallbackNote": "触发拦截时将显示兜底页（绑定链首个启用且有页的策略）",
-     "listUnavailable": "拦截页列表未加载成功，无法判定本策略页面是否实际生效",
-     "noPageFallback": "已关联 {n} 条规则：本策略未配置拦截页——触发拦截时显示兜底页（绑定链首个启用且有页的策略）",
-     "pageActive": "已关联 {n} 条规则：触发本策略拦截时，均显示本拦截页“{page}”",
-     "pageInvalid": "已关联 {n} 条规则：本拦截页已失效（页面已删除或内容为空），保存前请重新选择",
-     "stage2NoPage": "已关联 {n} 条规则：本策略未配置挑战页——挑战按内置挑战页返回",
-     "stageIneffective": "{stage}：当前配置不会产生该阶段拦截，页面不会被使用",
-     "tcpFacet": "{n} 条 TCP 规则：拦截为断连，不经过拦截页"
+     "pageInvalid": "所选拦截页已失效（页面已删除或内容为空），保存前请重新选择",
+     "stageIneffective": "{stage}：当前配置不会产生该阶段拦截，页面不会被使用"
     },
     "extract": {
      "categoryLabel": "分类",

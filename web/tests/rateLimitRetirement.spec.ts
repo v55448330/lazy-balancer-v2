@@ -106,9 +106,8 @@ test('阶段 2/3 词条按 canonical 命名：无「限流」「速率限制」�
 test('策略页阶段 2 副标题与拦截页提示不得再宣称恒 429', () => {
   assert.match(zhSecurity, /"subStage2": "配置人机验证挑战与 CC 异常检测/)
   assert.doesNotMatch(zhSecurity, /"statusTipStage2"/, '死键（零消费）必须删除')
-  const noPage = zhSecurity.match(/"stage2NoPage": "([^"]*)"/)
-  assert.ok(noPage, 'stage2NoPage 必须在场')
-  assert.doesNotMatch(noPage![1], /限流|429/, '未配拦截页提示不得再提限流 429')
+  // stage2NoPage 已随拦截页步骤归属汇总退役（2026-11-30）；兜底主行同族死键一并钉死
+  assert.doesNotMatch(zhSecurity, /"stage2NoPage"|"noPageFallback"/, '未配拦截页提示已退役，不得以任何形态回流')
 })
 
 test('已退役能力的死词条整族清除（零消费方，保留即歧义源）', () => {

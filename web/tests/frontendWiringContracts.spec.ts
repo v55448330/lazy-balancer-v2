@@ -138,15 +138,15 @@ test('fs96-01 流程弹框阶段 1 脚注降级判定与阶段 0 模式行同源
   assert.doesNotMatch(footnote, /policy_type === 'stage0'/, 'mixed 存量信任同样恒 DetectionOnly，等值判断会漏报降级路径')
 })
 
-test('fs96-03 拦截页汇总类型门先于 block_page_id 判定（阶段 0 无页面概念）', () => {
-  const summary = codeSection('src/views/security/SecurityPolicies.vue', 'const blockPageSummary = computed', '\n// Step 4 已关联规则的逐条视图')
-  const typeGate = summary.indexOf('if (editorStages.length === 0)')
-  const unsetGate = summary.indexOf('pageId <= 0')
-  assert.ok(typeGate > 0 && unsetGate > 0, '两处门都必须存在')
-  assert.ok(typeGate < unsetGate, '阶段 0（stages 为空）必须先返回，否则永远命中「未选择自定义页面」')
-  // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
-  assert.match(summary, /t\('app\.security\.policies\.bp\.stage2NoPage', \{ n: total \}\)/, '阶段 2 专属文案不得丢')
-  assert.ok(code('src/locales/zh/security.ts').includes('挑战按内置挑战页返回'), '阶段 2 专属文案必须在 zh 母本词条中')
+test('fs96-03 拦截页配置提醒类型门先于页面判定（阶段 0 无页面概念）', () => {
+  const page = code('src/views/security/SecurityPolicies.vue')
+  const warnings = codeSection('src/views/security/SecurityPolicies.vue', 'const blockPageWarnings = computed', '\n// Step 4 已关联规则的逐条视图')
+  const typeGate = warnings.indexOf('if (editorStages.length === 0)')
+  const pageGate = warnings.indexOf('pageId > 0')
+  assert.ok(typeGate > 0 && pageGate > 0, '两处门都必须存在')
+  assert.ok(typeGate < pageGate, '阶段 0（stages 为空）必须先返回，否则阶段 0 也会出“页面已失效”提醒')
+  // 阶段 2 的只读说明仍由拦截页步骤唯一的分区级说明块承担（归属汇总已退役，2026-11-30）
+  assert.match(page, /<FormNote v-if="editorPolicyType === 'stage2' \|\| blockPageWarnings\.length > 0" block>\s*<p v-if="editorPolicyType === 'stage2'">\{\{ t\('app\.security\.policies\.human\.ccStatusResponseNote'\) \}\}/)
 })
 
 test('fs96-05 策略列表默认/保存/迁移后 tab 跟随实际类型', () => {

@@ -140,18 +140,23 @@ test('接线：SecurityPolicies 逐阶段归因消费 resolveBlockPageAttributio
   assert.doesNotMatch(text, /rowAttributionBadge/, '逐行徽标判定已随拦截页必选退役（用户裁定：常态无信息量）')
 })
 
-test('拦截页步骤：汇总卡替代逐条重复提示（主行 + 例外分面 + 能力门行）', () => {
+test('拦截页步骤：只保留本步骤配置提醒（页面失效 + 能力门），归属汇总不与关联规则步骤重复', () => {
   const text = code('src/views/security/SecurityPolicies.vue')
-  // 汇总卡：主行 + 例外分面（仅存在才渲染）+ 数据源复用绑定链/归因单源
-  assert.match(text, /const blockPageSummary = computed/)
-  assert.match(text, /t\('app\.security\.policies\.bp\.pageActive', \{ n: total, page: pageName \}\)/)
-  assert.ok(code('src/locales/zh/security.ts').includes('均显示本拦截页“{page}”'), '汇总主行原文必须在 zh 母本词条中')
-  assert.match(text, /if \(tcpCount > 0\)/, 'TCP 例外行条件渲染')
-  assert.match(text, /if \(fallbackCount > 0\)/, '兜底差异例外行条件渲染')
-  assert.match(text, /boundRuleRows\.value\)/, '汇总数据源=绑定列表单源（禁平行实现）')
+  // 2026-11-30 用户裁定：拦截页步骤的“已关联 N 条规则：…”汇总与关联规则步骤的归属汇总重复，整体撤销；
+  // 只留两类本步骤自己的提醒（所选页面已失效 → 警示 + 兜底说明；当前配置不会产生该阶段拦截 → 页面用不上），
+  // 纯文本说明块逐行按语义着色。
+  assert.match(text, /const blockPageWarnings = computed/)
+  assert.match(text, /t\('app\.security\.policies\.bp\.pageInvalid'\)/, '所选页面已失效提醒保留')
+  assert.match(text, /t\('app\.security\.policies\.bp\.fallbackNote'\)/, '失效后的兜底说明保留')
   assert.match(text, /t\('app\.security\.policies\.bp\.stageIneffective', \{ stage: BLOCK_PAGE_STAGE_LABEL\[stage\] \}\)/, '能力门警告行保留')
   assert.ok(code('src/locales/zh/security.ts').includes('当前配置不会产生该阶段拦截，页面不会被使用'), '能力门警告原文必须在 zh 母本词条中')
-  assert.match(text, /v-for="line in blockPageSummary\.lines"/)
+  assert.match(text, /v-for="line in blockPageWarnings"/)
+  // 归属汇总六个键整体退役（主行 / 兜底主行 / 阶段 2 主行 / 列表未加载 / TCP 分面 / 兜底分面）
+  for (const dead of ['pageActive', 'noPageFallback', 'stage2NoPage', 'listUnavailable', 'tcpFacet', 'fallbackFacet']) {
+    assert.doesNotMatch(text, new RegExp(`bp\\.${dead}\\b`), `bp.${dead} 已随拦截页步骤汇总退役`)
+    assert.ok(!code('src/locales/zh/security.ts').includes(`"${dead}":`), `zh 死键 ${dead} 必须删除`)
+    assert.ok(!code('src/locales/en/security.ts').includes(`"${dead}":`), `en 死键 ${dead} 必须删除`)
+  }
   // 逐条重复渲染退役
   assert.doesNotMatch(text, /block-page-rule-annotations/)
   assert.doesNotMatch(text, /row\.blockPageNotes/)

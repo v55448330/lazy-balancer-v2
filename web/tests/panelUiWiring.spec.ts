@@ -345,7 +345,7 @@ test('分页器形态收敛 main.css，四个视图不得再本地重定义', ()
   }
 })
 
-test('自定义规则列表：条件关系独立成列、条件列加宽且长正则完整换行', () => {
+test('自定义规则列表：条件关系独立窄列（无括注）、条件列按内容分配（摘要 chip + tooltip 全文）', () => {
   const text = code('src/views/security/SecurityRules.vue')
   // 起始锚点按属性集定位「描述」列开标签（不写死属性书写顺序）：整串 marker
   // 会在属性重排/新增属性时假红，而列结构完全没变。
@@ -353,14 +353,18 @@ test('自定义规则列表：条件关系独立成列、条件列加宽且长�
     /prop="description"/.test(tag) && /:label="t\('common\.app\.views\.secRules\.common\.description'\)"/.test(tag))
   assert.ok(descriptionTag !== undefined, '“描述”列开标签缺失')
   const table = section(text.slice(text.indexOf(descriptionTag)), descriptionTag, `<el-table-column :label="t('common.app.views.secRules.customTab.colAction')"`)
-  // 条件关系（AND/OR）独立窄列：与条件内容同列时标签挤占文本宽度
-  assert.match(table, /<el-table-column :label="t\('common\.app\.views\.secRules\.customTab\.colConditionLogic'\)" width="140">/)
-  // 条件列显著加宽（原 250）并保留专用 class-name 供全局样式命中
-  assert.match(table, /<el-table-column :label="t\('common\.app\.views\.secRules\.customTab\.colConditions'\)" min-width="320" class-name="rule-cond-cell">/)
-  // 每条条件一个单行 chip + tooltip 全文
-  assert.match(table, /<div class="cond-chip-list">/)
-  assert.match(table, /<el-tooltip v-for="cond in row\.conditions" :key="`\$\{cond\.target\} \$\{cond\.header_name \?\? ''\} \$\{cond\.operator\} \$\{cond\.pattern\}`" :content="`\$\{conditionTargetLabel\(cond\.target, cond\.header_name\)\} \$\{cond\.operator\} \$\{cond\.pattern\}`"/)
-  assert.match(table, /<StatusTag class="cond-chip" tone=/)
+  // 条件关系独立窄列（2026-11-30 用户裁定：只写“同时满足 / 任一满足”，不带括注）
+  assert.match(table, /<el-table-column :label="t\('common\.app\.views\.secRules\.customTab\.colConditionLogic'\)" width="104">/)
+  // 条件列按内容分配（摘要 chip 短，不再占 320）并保留专用 class-name 供全局样式命中
+  assert.match(table, /<el-table-column :label="t\('common\.app\.views\.secRules\.customTab\.colConditions'\)" min-width="220" class-name="rule-cond-cell">/)
+  // 单条摘要 chip（目标 + 匹配方式）+ tooltip 逐条全文；多条件显示条数
+  assert.match(table, /<div v-if="row\.conditions\.length > 0" class="cond-chip-list">/)
+  assert.match(table, /<div v-for="\(cond, idx\) in row\.conditions" :key="idx">\{\{ conditionSummary\(cond\) \}\}：\{\{ cond\.pattern \}\}<\/div>/, 'tooltip 逐条给出摘要 + 匹配内容')
+  assert.match(table, /<StatusTag class="cond-chip" tone="info">\{\{ conditionSummary\(row\.conditions\[0\]\) \}\}<span v-if="row\.conditions\.length > 1" class="cond-more"> \+\{\{ row\.conditions\.length - 1 \}\}<\/span><\/StatusTag>/, 'chip 只显示第一条摘要 + 条数')
+  // 条件关系词条不带括注（AND/OR 对用户无信息量，白占列宽）
+  const zhViews = code('src/locales/zh/views.ts')
+  assert.match(zhViews, /'condAnd': '同时满足',/)
+  assert.match(zhViews, /'condOr': '任一满足',/)
   // 组件侧不得再写局部覆盖（复用全局样式）
   assert.doesNotMatch(text, /:deep\(\.el-table \.cell:has\(\.el-tag\)\)/, '页级全局覆盖必须退役')
   assert.doesNotMatch(text, /\.el-table \.rule-cond-cell \.cell/, '条件列样式必须收敛到 styles/main.css')
@@ -449,16 +453,12 @@ test('拦截页汇总必须过阶段能力门（stage3 off / stage1 无能力不
   // 能力门经 capableAttributions 单点调用（归因 + 过门同处）：
   const notes = member(text, 'const capableAttributions = (')
   assert.match(notes, /\.filter\(\(stage\) => stageCapableOf\(stage\)\)/)
-  // 汇总卡消费同一能力门：未过门阶段单独出「不会产生拦截」行
-  const summary = member(text, 'const blockPageSummary = computed')
-  assert.match(summary, /stageCapableOf\(/)
-  assert.match(summary, /t\('app\.security\.policies\.bp\.stageIneffective'/)
-  // 阶段 2 例外行：挑战与封禁的内置页口径必须保留（配额限流已下线，不再宣称 429）
-  // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
-  assert.match(summary, /t\('app\.security\.policies\.bp\.stage2NoPage'/)
-  assert.ok(code('src/locales/zh/security.ts').includes('挑战按内置挑战页返回'), '阶段 2 内置页口径原文必须在 zh 母本词条中')
-  // 结构负钉：规则级阶段页覆盖已退役，汇总不得消费覆盖字段/批量端点（裸中文负钉 i18n 后空转）
-  assert.doesNotMatch(summary, /ruleBlockPages|rule_block_pages|batch-block-pages/)
+  // 配置提醒消费同一能力门：未过门阶段单独出「不会产生拦截」行（归属汇总已退役，2026-11-30）
+  const warnings = member(text, 'const blockPageWarnings = computed')
+  assert.match(warnings, /stageCapableOf\(/)
+  assert.match(warnings, /t\('app\.security\.policies\.bp\.stageIneffective'/)
+  // 结构负钉：规则级阶段页覆盖已退役，提醒不得消费覆盖字段/批量端点（裸中文负钉 i18n 后空转）
+  assert.doesNotMatch(warnings, /ruleBlockPages|rule_block_pages|batch-block-pages/)
 })
 
 test('规则级阶段页覆盖写路径退役：无批量端点调用与暂存状态', () => {

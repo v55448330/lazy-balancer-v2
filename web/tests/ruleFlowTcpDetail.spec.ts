@@ -110,17 +110,20 @@ test('TCP 阶段 1 脚注：保留检测信任命中记录为检测后直达上�
   assert.match(entryLine!, /保留检测信任命中记录为检测[^]*直达上游/)
 })
 
-test('策略向导阶段 0 提示：跳段话术限 stage0，mixed 信任命中为引擎内检测降级', () => {
+test('策略向导阶段 0 提示：三句直白文案（无类型前缀/无术语/无混合降级句）', () => {
   const policies = code('src/views/security/SecurityPolicies.vue')
-  // i18n 后双钉:调用点钉键,zh 母本钉原文(security.ts 为 zh/en 合并词条,原文在 "zh" 行)
+  // i18n 后双钉:调用点钉键,zh 母本钉原文。2026-11-30 用户裁定：向导里的信任说明改为直白文案——
+  // 去掉“阶段 0 · 信任名单 类型策略：”前缀（步骤标题已有）、“直通=零安全事件”术语与
+  // 混合策略降级句（本步骤只服务阶段 0 策略，读不懂且无用）。
   const zhLexicon = code('src/locales/zh/security.ts')
-  assert.match(policies, /t\('app\.security\.policies\.stage0\.detectOn'\)/, '开启话术协议中立且为跳段语义')
-  assert.ok(zhLexicon.includes('开启：信任 IP 跳过全部安全阶段，仅由独立轻量检测事务记录（事件动作=检测）、不拦截'), '开启话术原文必须在 zh 母本词条中')
-  // 结构负钉：阶段 0 话术必须走 stage0.* 词条键（下面逐键钉），不得本地第二份
-  // 「继续后续」分支（裸中文负钉 i18n 后空转）。
+  assert.match(policies, /t\('app\.security\.policies\.stage0\.detectOn'\)/, '开启话术走词条')
+  assert.ok(zhLexicon.includes('开启：信任 IP 照样直接放行，但会在安全事件里记一条“检测”（不拦截）'), '开启话术原文（直白）必须在 zh 母本词条中')
   assert.doesNotMatch(policies, /stage0\.(trustTip|detectOn)[^}]*\+/, '阶段 0 话术不得本地拼装')
-  assert.match(policies, /t\('app\.security\.policies\.stage0\.trustTip'\)/, '提示线按类型限定跳段')
-  assert.ok(zhLexicon.includes('“阶段 0 · 信任名单”类型策略：名单内 IP 命中后跳过全部后续安全阶段（IP 访问控制 / CC 防护 / WAF'), '提示线原文必须在 zh 母本词条中')
-  assert.ok(zhLexicon.includes('混合等其他类型策略的信任命中为引擎内检测降级'), 'mixed 场景如实呈现引擎内降级')
+  assert.match(policies, /t\('app\.security\.policies\.stage0\.trustTip'\)/, '信任 IP 字段说明走词条')
+  assert.ok(zhLexicon.includes('名单内的 IP 直接放行，不经过 IP 访问控制、CC 防护和 WAF 检测'), '信任 IP 说明原文（直白）必须在 zh 母本词条中')
+  const stage0Block = zhLexicon.slice(zhLexicon.indexOf('"stage0": {'), zhLexicon.indexOf('"stage0": {') + 1500)
+  for (const jargon of ['“阶段 0 · 信任名单”类型策略', '独立轻量检测事务', '引擎内检测降级', '内联与引用列表合并生效', '直通=零安全事件']) {
+    assert.ok(!stage0Block.includes(jargon), `stage0 向导词条不得再出现「${jargon}」`)
+  }
   assert.doesNotMatch(policies, /trustDetectionLegacyNote|detectionOnlyText/, '旧“仅记录检测”本地话术必须退役')
 })

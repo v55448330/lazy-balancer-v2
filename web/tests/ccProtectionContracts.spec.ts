@@ -121,10 +121,12 @@ test('阶段 2 副标题：CC 防护/人机验证口径（速率限制已退役�
 
 // ── 5. 封禁文案残留两处（CC 直接封禁已退役 → 自动封禁观测口径） ──
 test('CC 未配页/策略页行文案：无直接封禁宣称，封禁走自动封禁观测口径', () => {
-  // stage2NoPage：挑战按内置挑战页返回（封禁由自动封禁承载，不宣称挑战页直接封禁）
-  const noPage = zhSec.match(/"stage2NoPage": "([^"]*)"/)
-  assert.ok(noPage && /挑战按内置挑战页返回/.test(noPage![1]), 'stage2NoPage 必须为内置挑战页口径')
-  assert.doesNotMatch(noPage![1], /封禁/, 'stage2NoPage 不得宣称挑战页承载封禁')
+  // stage2NoPage（“已关联 N 条规则：未配置挑战页…”）已随拦截页步骤归属汇总退役（2026-11-30 用户裁定）；
+  // 阶段 2 的只读说明只剩 ccStatusResponseNote，不得宣称挑战页承载封禁。
+  assert.doesNotMatch(zhSec, /"stage2NoPage"/, 'stage2NoPage 死键必须删除')
+  const statusNote = zhSec.match(/"ccStatusResponseNote": "([^"]*)"/)
+  assert.ok(statusNote, 'ccStatusResponseNote 必须在场')
+  assert.doesNotMatch(statusNote![1], /封禁/, '阶段 2 只读说明不得宣称挑战页承载封禁')
   // pageOnStage2：发起挑战时渲染（无封禁语义）
   assert.match(zhView, /'pageOnStage2': '\{name\}（发起挑战时渲染）'/)
   assert.match(enView, /'pageOnStage2': '\{name\} \(rendered when a challenge is issued\)'/)

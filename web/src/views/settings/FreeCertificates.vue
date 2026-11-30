@@ -61,6 +61,12 @@
             <StatusTag :tone="boolTone(row.enabled)">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</StatusTag>
           </template>
         </el-table-column>
+        <el-table-column :label="t('app.settings.freeCerts.ca.colUpdated')" class-name="is-time" width="176">
+          <template #default="{ row }">{{ formatDate(row.updated_at) || '—' }}</template>
+        </el-table-column>
+        <el-table-column :label="t('app.settings.freeCerts.ca.colUpdater')" width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ updaterLabel(row as CAProvider) }}</template>
+        </el-table-column>
         <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="140">
           <template #default="{ row }">
             <div class="row-actions">
@@ -88,6 +94,12 @@
           <template #default="{ row }">
             <StatusTag :tone="boolTone(row.enabled)">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</StatusTag>
           </template>
+        </el-table-column>
+        <el-table-column :label="t('app.settings.freeCerts.ca.colUpdated')" class-name="is-time" width="176">
+          <template #default="{ row }">{{ formatDate(row.updated_at) || '—' }}</template>
+        </el-table-column>
+        <el-table-column :label="t('app.settings.freeCerts.ca.colUpdater')" width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ updaterLabel(row as CertConfig) }}</template>
         </el-table-column>
         <el-table-column :label="t('app.settings.freeCerts.ca.colActions')" width="180">
           <template #default="{ row }">
@@ -259,6 +271,7 @@ import type { APIResponse } from '@/types'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
+import { formatDate } from '@/utils/date'
 
 const { t } = useI18n()
 
@@ -278,6 +291,10 @@ interface CertConfig {
   dns_provider: string
   dns_credentials?: Record<string, string> | string
   enabled: boolean
+  updated_at?: string | null
+  updated_by?: number
+  updated_by_username?: string
+  updated_by_display_name?: string
 }
 
 interface CAProvider {
@@ -289,7 +306,15 @@ interface CAProvider {
   max_concurrent: number
   min_interval_ms: number
   enabled: boolean
+  updated_at?: string | null
+  updated_by?: number
+  updated_by_username?: string
+  updated_by_display_name?: string
 }
+
+// 更新者列：后端已解析显示名/用户名；内置预置与历史行（updated_by=0）显示“系统”。
+const updaterLabel = (row: CAProvider | CertConfig): string =>
+  row.updated_by_display_name || row.updated_by_username || t('app.settings.freeCerts.ca.updaterSystem')
 
 interface CAProviderCredentials {
   eab_kid: string

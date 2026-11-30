@@ -49,10 +49,10 @@
             <el-switch v-else :model-value="row.autoUpdate" :loading="autoUpdateSaving.has(row.key)" :disabled="isReadOnly || isSlaveNode || autoUpdateSaving.has(row.key)" @change="(v: string | number | boolean) => toggleLibAutoUpdate(row as LibRow, v === true)" />
           </template>
         </el-table-column>
-        <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colLastUpdate')" width="150">
+        <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colLastUpdate')" class-name="is-time" min-width="176">
           <template #default="{ row }">{{ row.lastChecked }}</template>
         </el-table-column>
-        <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colNextUpdate')" width="150">
+        <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colNextUpdate')" class-name="is-time" min-width="176">
           <template #default="{ row }">{{ row.nextUpdate }}</template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.common.actions')" width="170">
@@ -105,7 +105,7 @@
             <el-table-column class-name="is-num" :label="t('common.app.views.secRules.rulesTab.colSize')" width="100">
               <template #default="{ row }">{{ formatSize(row.size) }}</template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" width="170">
+            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" class-name="is-time" min-width="176">
               <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
             </el-table-column>
             <el-table-column label="" width="80">
@@ -135,23 +135,27 @@
                 <AccessibleLink type="primary" @click="openRuleDialog(row as CustomRule)">{{ row.name }}</AccessibleLink>
               </template>
             </el-table-column>
-            <el-table-column prop="description" :label="t('common.app.views.secRules.common.description')" min-width="200" show-overflow-tooltip />
-            <!-- 条件关系（AND/OR）独立成窄列：与条件内容同列时标签挤占文本宽度，
-                 长正则被压成折行/错位（2026-10-27 用户裁定）。 -->
-            <el-table-column :label="t('common.app.views.secRules.customTab.colConditionLogic')" width="140">
+            <el-table-column prop="description" :label="t('common.app.views.secRules.common.description')" min-width="160" show-overflow-tooltip />
+            <!-- 列宽按内容分配（2026-11-30 用户裁定）：当前宽度下不得出现水平滚动条。
+                 条件关系只写“同时满足 / 任一满足”，不带括注，把宽度让给条件列。 -->
+            <el-table-column :label="t('common.app.views.secRules.customTab.colConditionLogic')" width="104">
               <template #default="{ row }">
                 <StatusTag effect="light" :tone="logicTone(row.condition_logic)">{{ row.condition_logic === 'or' ? t('common.app.views.secRules.customTab.condOr') : t('common.app.views.secRules.customTab.condAnd') }}</StatusTag>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.customTab.colConditions')" min-width="320" class-name="rule-cond-cell">
+            <el-table-column :label="t('common.app.views.secRules.customTab.colConditions')" min-width="220" class-name="rule-cond-cell">
               <template #default="{ row }">
-                <!-- 逐条单行 chip：长正则省略 + tooltip 全文，多条按行排布不挤压
-                     （样式在 styles/main.css 的 .cond-chip-list/.cond-chip） -->
-                <div class="cond-chip-list">
-                  <el-tooltip v-for="cond in row.conditions" :key="`${cond.target} ${cond.header_name ?? ''} ${cond.operator} ${cond.pattern}`" :content="`${conditionTargetLabel(cond.target, cond.header_name)} ${cond.operator} ${cond.pattern}`" placement="top" :show-after="200">
-                    <StatusTag class="cond-chip" tone="info">{{ conditionTargetLabel(cond.target, cond.header_name) }} {{ cond.operator }} {{ cond.pattern }}</StatusTag>
+                <!-- 单条摘要 chip：目标 + 匹配方式（如“User-Agent 正则匹配”“请求头 Content-Encoding 包含”），
+                     多条只显示第一条 + 条数；具体匹配内容进 tooltip。 -->
+                <div v-if="row.conditions.length > 0" class="cond-chip-list">
+                  <el-tooltip placement="top" :show-after="200">
+                    <template #content>
+                      <div v-for="(cond, idx) in row.conditions" :key="idx">{{ conditionSummary(cond) }}：{{ cond.pattern }}</div>
+                    </template>
+                    <StatusTag class="cond-chip" tone="info">{{ conditionSummary(row.conditions[0]) }}<span v-if="row.conditions.length > 1" class="cond-more"> +{{ row.conditions.length - 1 }}</span></StatusTag>
                   </el-tooltip>
                 </div>
+                <span v-else class="text-secondary">—</span>
               </template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.customTab.colAction')" width="80">
@@ -168,7 +172,7 @@
             </el-table-column>
             <!-- 引用策略：计数含禁用策略（悬浮逐条标注启用态），与同页 IP 名单的引用列同形；
                  仅启用策略的引用会阻止删除（删除确认与后端 409 同口径）。 -->
-            <el-table-column :label="t('common.app.views.secRules.customTab.colPolicyRefs')" width="120">
+            <el-table-column :label="t('common.app.views.secRules.customTab.colPolicyRefs')" width="96">
               <template #default="{ row }">
                 <el-tooltip :show-after="200" v-if="row.ref_policies.length > 0" placement="top" popper-class="ip-list-refs-popper" :popper-options="popperViewportSafe">
                   <template #content>
@@ -179,10 +183,10 @@
                 <template v-else>{{ row.ref_count }}</template>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" width="170">
+            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" class-name="is-time" min-width="176">
               <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.common.updater')" width="110">
+            <el-table-column :label="t('common.app.views.secRules.common.updater')" width="140" show-overflow-tooltip>
               <template #default="{ row }">{{ getUpdaterName(row.updated_by) }}</template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
@@ -245,7 +249,7 @@
                 <template v-else>{{ row.ref_count }}</template>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" width="170">
+            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" class-name="is-time" min-width="176">
               <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.common.updater')" width="110">
@@ -820,7 +824,7 @@ import { formatInt } from '@/utils/formatInt'
 import { showSaveResult } from '@/utils/saveResult'
 import { cidrContains, isValidCidr } from '@/utils/ipAddress'
 import { IP_LIST_MAX_ENTRIES, canSaveIpList, mergeConcurrentBanEntries, needsEmptyListConfirm } from '@/utils/ipListSaveGuard'
-import { CUSTOM_RULE_MAX_CONDITIONS, CUSTOM_RULE_MAX_PATTERN_BYTES, canAddCondition, conditionTargetLabel, headerNameSaveAllowed, patternByteLength, patternOverLimit } from '@/utils/customRuleLimits'
+import { CUSTOM_RULE_MAX_CONDITIONS, CUSTOM_RULE_MAX_PATTERN_BYTES, canAddCondition, headerNameSaveAllowed, patternByteLength, patternOverLimit } from '@/utils/customRuleLimits'
 import {formatIpListEntryLine, parseIpListEntryLine} from '@/utils/ipListCsv'
 import { computeImportOutcome } from '@/utils/ipListImport'
 import { compileJSRegex } from '@/utils/regexPreview'
@@ -1167,6 +1171,29 @@ const {
 } = crawlerDialog
 interface CRSRuleFile { filename: string; category: string; size: number; updated_at: string }
 interface CustomRuleCondition { target: string; operator: string; pattern: string; header_name?: string }
+// 规则列表条件摘要（2026-11-30 用户裁定）：列里只放「目标 + 匹配方式」（如“User-Agent 正则匹配”
+// “请求头 Content-Encoding 包含”），具体匹配内容进 tooltip；多条件只显示第一条 + 条数。
+// 词条与规则编辑器的目标/操作符下拉同源；未知 token（历史/带外写入）原样显示。
+const CONDITION_TARGET_LABEL_KEYS: Readonly<Record<string, string>> = {
+  uri: 'common.app.views.secRules.ruleDialog.targetUri',
+  args: 'common.app.views.secRules.ruleDialog.targetArgs',
+  headers: 'common.app.views.secRules.ruleDialog.targetHeaders',
+  body: 'common.app.views.secRules.ruleDialog.targetBody',
+}
+const CONDITION_OPERATOR_LABEL_KEYS: Readonly<Record<string, string>> = {
+  contains: 'common.app.views.secRules.ruleDialog.opContains',
+  regex: 'common.app.views.secRules.ruleDialog.opRegex',
+  equals: 'common.app.views.secRules.ruleDialog.opEquals',
+  starts_with: 'common.app.views.secRules.ruleDialog.opStartsWith',
+}
+const conditionSummary = (cond: CustomRuleCondition): string => {
+  const targetKey = hasOwn(CONDITION_TARGET_LABEL_KEYS, cond.target) ? CONDITION_TARGET_LABEL_KEYS[cond.target] : undefined
+  const target = cond.target === 'user_agent' ? 'User-Agent' : targetKey ? t(targetKey) : cond.target
+  const scope = cond.target === 'headers' && cond.header_name ? ` ${cond.header_name}` : ''
+  const operatorKey = hasOwn(CONDITION_OPERATOR_LABEL_KEYS, cond.operator) ? CONDITION_OPERATOR_LABEL_KEYS[cond.operator] : undefined
+  const operator = operatorKey ? t(operatorKey) : cond.operator
+  return `${target}${scope} ${operator}`
+}
 // 引用面与 IP 名单行同形：ref_count 含禁用策略的展示面引用；ref_count_enabled 与删除
 // 409 门同口径（只计启用策略）——禁用策略的引用只作展示，不阻止删除。
 interface CustomRule { id: number; name: string; description: string; conditions: CustomRuleCondition[]; condition_logic: 'and' | 'or'; action: string; score: number; enabled: boolean; ref_count: number; ref_count_enabled: number; ref_policies: SecurityRefPolicy[]; updated_at: string; updated_by: number }

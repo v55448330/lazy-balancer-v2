@@ -1653,3 +1653,51 @@ CDP 前后数值见交付报告。
 - 验收基线：1920×1080；策略向导全部步骤、自动封禁弹框、区域选择标签、规则集页三个 tab、
   规则库弹框定时更新行实拍。
 
+
+## 27.37 表格列宽与必备列 + 向导文案直白化（2026-11-30 用户裁定）
+
+> 来源：用户实测——免费证书的 CA / DNS 提供商表缺更新时间与更新者；签发任务表「重试次数」表头
+> 出现省略号；规则库列表「上次更新 / 下次更新」时间折行；自定义规则表在当前内容下仍出水平
+> 滚动条，条件列塞着长正则、条件关系带括注；信任策略步骤的说明读不懂（“AI 味过重”）；拦截页
+> 步骤的「已关联 N 条规则：…」与关联规则步骤重复。用户的裁定：**列宽不换行是表格标准；更新者
+> 列是表格必备列；列宽按内容分配，当前内容下不应出水平滚动条；说明文案要通俗直观。**
+
+### 27.37.1 表格标准（守卫 `tests/dsTable.spec.ts` DS-TB-22 / 各表布局用例）
+
+1. **列内容不换行**：时间 / 日期列 `class-name="is-time"`、完整时间戳预算 176（固定 `width`，
+   不用 `min-width`——弹性会把剩余宽度灌给时间列而挤掉文本列）；数字 / 枚举列按内容预算固定
+   宽度；长文本列（名称、URL、描述）才允许 `show-overflow-tooltip` 省略 + 悬浮全文。表头文字
+   宽度 = 字数 × 13 + 单元格内边距 32，4 字表头不得窄于 96（「重试次数」80 → 「重试…」）。
+   认列口径按列名末段：`colTime / colUpdated / colLastUpdate / colNextUpdate / updateTime / …`
+   或 `prop` 为时间字段（`created_at / updated_at / …`）。
+2. **列宽按内容分配**：各列固定宽之和 ≤ 容器（1920 视口卡片内容宽约 1434），只有名称 / 标题列
+   吃剩余宽度并允许折行；当前内容下不得出现水平滚动条。
+3. **有更新时间的表必须有「更新者」列**（宽度 140 + `show-overflow-tooltip`）：后端返回
+   `updated_by` + `updated_by_username` / `updated_by_display_name`（列表批量解析，`userNamesByIDs`）；
+   预置 / 历史行（`updated_by=0`）显示「系统」。写路径把会话用户写入 `updated_by`（CA 提供商
+   `UpdateCAProviderRequest.UpdatedBy`、DNS 配置创建 / 更新），无会话身份（机器通道）保持原值；
+   新列登记进集群同步列清单（`cluster_version.go` snapshotColumns + `cluster_snapshot.go` /
+   `cluster_apply.go` 的 ACME 区段），`TestClusterVersionTriggers_syncedColumnsMatchSchema` 钉住。
+4. **自定义规则表条件列**：只放「目标 + 匹配方式」摘要（如「User-Agent 正则匹配」「请求头
+   Content-Encoding 包含」），具体匹配内容进 tooltip 逐条列出；多条件显示第一条 + 条数（+N）。
+   条件关系列只写「同时满足 / 任一满足」，不带括注。词条与规则编辑器的目标 / 操作符下拉同源
+   （`ruleDialog.target* / op*`），读取经 `hasOwn`。
+
+### 27.37.2 落地
+
+- 免费证书：CA 提供商 / DNS 提供商表新增「更新时间」（176）「更新者」（140）；签发任务表
+  颁发者 84 → 184、重试次数 80 → 96、冷却时间 90 → 120（单源 `utils/certJobColumns.ts`）。
+- 规则集：规则库表「上次更新 / 下次更新」150 → is-time 176；CRS 规则 / IP 名单 / 自定义规则表
+  「更新时间」is-time 176；自定义规则表列宽按内容重分（描述 160、条件关系 104、条件 220、
+  引用策略 96、更新者 140），实测无水平滚动。
+- 后端：`ca_providers` / `certificate_configs` 增加 `updated_by`（补列登记），CA 提供商更新、DNS
+  配置创建 / 更新写入会话用户；列表解析更新者显示名；备份归属核对表登记两表。契约测试
+  `TestCAProviderAndDNSConfigRecordUpdater`（R-1：无实现时编译失败）。
+- 策略向导：信任步骤三句改直白文案（信任 IP：「名单内的 IP 直接放行，不经过 IP 访问控制、
+  CC 防护和 WAF 检测」；保留检测记录关 / 开两态各一句），去掉类型前缀、「直通=零安全事件」术语、
+  混合策略降级句与「内联与引用列表合并生效」（后者由引用名单字段说明承担）；拦截页步骤的
+  「已关联 N 条规则：…」归属汇总整体撤销（只在关联规则步骤呈现），保留两类本步骤配置提醒
+  （所选页面已失效；当前配置不会产生该阶段拦截），死键六个删除（`bp.pageActive / noPageFallback /
+  stage2NoPage / listUnavailable / tcpFacet / fallbackFacet`）。
+- 验收基线：1920×1080；免费证书三表、规则集四表、策略向导信任 / 拦截页步骤实拍。
+

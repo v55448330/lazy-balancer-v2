@@ -31,13 +31,15 @@ export const CERT_JOB_COLUMN_WIDTHS: Record<CertJobColumnId, number> = {
   rule_id: 116,
   domain: 210,
   status: 84,
-  issuer: 84,
+  // 颁发者全名（Let's Encrypt）不省略。
+  issuer: 184,
   validity: 155,
   // 时间/日期列禁止截断（2026-11-26 用户裁定）：完整时间戳预算 176。
   renewal: 176,
   updated: 176,
-  attempts: 80,
-  cooling: 90,
+  // 表头「重试次数」4 字 + 单元格内边距 32：80 会把表头压成「重试…」（2026-11-30 用户实测）。
+  attempts: 96,
+  cooling: 120,
   actions: 130,
 }
 

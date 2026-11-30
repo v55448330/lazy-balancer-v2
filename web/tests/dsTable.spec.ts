@@ -66,6 +66,9 @@ const DATE_COL_MIN_W = 160
 const DATE_LABEL_KEYS = [
   'colTime', 'updatedAt', 'createdAt', 'lastLogin', 'lastUsed',
   'colStart', 'execTime', 'nextRun', 'colUpdated', 'colReqTime', 'colSentTime', 'colRenewal',
+  // 规则库「上次更新 / 下次更新」（2026-11-30 用户实测折行）：slot 渲染、无 prop，按列名认列；
+  // 通用「更新时间」列（secRules.common.updateTime，CRS / IP 名单 / 自定义规则三表）同此
+  'colLastUpdate', 'colNextUpdate', 'updateTime',
 ]
 const DATE_PROPS = ['created_at', 'updated_at', 'event_time', 'started_at', 'sent_at', 'last_login', 'last_used']
 

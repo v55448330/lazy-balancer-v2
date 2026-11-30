@@ -807,11 +807,11 @@ export default {
      "subStage3": "Configure WAF mode, CRS rule groups, custom rules and block page",
     },
     "stage0": {
-     "detectOff": "Off (default): trusted IPs pass through to upstream with no security events",
-     "detectOn": "On: trusted IPs skip all security stages and are only recorded by a separate lightweight detection transaction (event action=detected), without blocking (only for policies of type \"Stage 0 · Trust List\"; for mixed and other types a trust hit degrades to in-engine detection)",
+    "detectOff": "Off (default): trusted IPs pass straight through; no security events are recorded",
+    "detectOn": "On: trusted IPs still pass straight through, but one “detected” security event is recorded (never blocked)",
      "keepDetectLabel": "Keep detection records",
      "trustIpLabel": "Trusted IPs",
-     "trustTip": "Policies of type \"Stage 0 · Trust List\": trusted IPs skip all later security stages (IP access control / CC protection / WAF; pass-through = zero security events, keep-detection = recorded only by a separate lightweight detection transaction with action=detected); for mixed and other types a trust hit degrades to in-engine detection (log only, no blocking, no stage skip); inline and referenced lists take effect merged",
+    "trustTip": "Listed IPs are let through without IP access control, CC protection or WAF checks",
      "modeDetection": "keep-detection",
      "modePass": "pass-through",
      "detectDetail": "keep-detection (event action=detected)",
@@ -957,15 +957,9 @@ export default {
      "responseJson": "Always JSON",
      "responseTip": "Auto: browsers/document navigation get HTML; API / XHR requests (Accept: application/json, X-Requested-With, Sec-Fetch-Mode: cors) get JSON.",
      "bindingsAttribution": "{n} rule(s) bound: when any policy blocks, its own configured page shows; policies without a page fall back to the first page-enabled policy{winner}",
-     "fallbackFacet": "{n} rule(s): when other page-less policies trigger, the fallback page shows (first page-enabled policy)",
      "fallbackNote": "When blocking triggers, the fallback page shows (first enabled page-capable policy in the chain)",
-     "listUnavailable": "The block-page list did not load; cannot determine whether this policy's page is actually in effect",
-     "noPageFallback": "{n} rule(s) bound: this policy has no block page — blocking shows the fallback page (first enabled page-capable policy in the chain)",
-     "pageActive": "{n} rule(s) bound: whenever this policy blocks, this page shows: \"{page}\"",
-     "pageInvalid": "{n} rule(s) bound: this block page is no longer valid (deleted or empty); reselect before saving",
-     "stage2NoPage": "{n} rule(s) bound: this policy has no challenge page — challenges return the built-in challenge page",
-     "stageIneffective": "{stage}: the current configuration cannot produce a block at this stage, so the page will never be used",
-     "tcpFacet": "{n} TCP rule(s): blocking resets the connection and never reaches a block page"
+     "pageInvalid": "The selected block page is no longer valid (deleted or empty); reselect before saving",
+     "stageIneffective": "{stage}: the current configuration cannot produce a block at this stage, so the page will never be used"
     },
     "extract": {
      "categoryLabel": "Category",
