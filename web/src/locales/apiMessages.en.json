@@ -1076,6 +1076,7 @@
   "notify.testMessageEnqueueFailed": "%s",
   "notify.testMessageQueued": "Test message queued for delivery; see the delivery log for the result",
   "notify.testMessageSendFailed": "Failed to send the test message: %s",
+  "notify.testMessageSendFailedRedacted": "Failed to send the test message (someone else's channel; error details redacted)",
   "notify.testMessageSent": "Test message sent",
   "notify.unsupportedChannelType": "Unsupported notification channel type",
   "notify.unsupportedDeliveryStatusFilter": "Unsupported delivery status filter: %s",

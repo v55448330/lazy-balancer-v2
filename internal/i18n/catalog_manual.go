@@ -51,6 +51,9 @@ func init() {
 	Register("notify.canOnlyManageOwnChannel", "仅可管理自己的通知通道")
 	Register("notify.canOnlyTestOwnChannel", "仅可测试自己的通知通道")
 	Register("notify.testMessageSendFailed", "测试消息发送失败: %s")
+	// 管理员代测他人通道的 502 回执：原始错误可能携带完整 webhook URL/token，
+	// 改用脱敏稳定键、不带错误参数（属主本人仍走上一行的原始错误键）。
+	Register("notify.testMessageSendFailedRedacted", "测试消息发送失败（非本人通道，错误详情已脱敏）")
 	Register("notify.testMessageSent", "测试消息已发送")
 	Register("notify.eventGroupNotFound", "未知事件组: %s")
 	// 日报配置校验、日报手动触发的管理员门、QQ 扫码绑定与微信扫码登录的 5xx。
