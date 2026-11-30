@@ -14,7 +14,7 @@
       <!-- 英文标签最长 19 字符 → 144 档（§26-6） -->
       <!-- 页级设置卡内容栅格（§27.29.6）：1300 宽卡片按内容分两列，字段不再单列堆叠，
            说明回到控件右侧同一行（不再逐项下置 + 虚线分隔）。 -->
-      <el-form :model="global" :label-width="'144px'" class="settings-grid settings-grid--notes" :disabled="isReadOnly || savingGlobal">
+      <el-form label-position="left" label-width="auto" :model="global" class="settings-grid settings-grid--notes" :disabled="isReadOnly || savingGlobal">
         <el-form-item :label="t('app.settings.freeCerts.acme.email')" required>
           <el-input v-model="global.acme_email" placeholder="your@email.com" style="width: 320px;" />
           <FormNote :text="t('app.settings.freeCerts.acme.emailHint')" />
@@ -119,7 +119,7 @@
           :subtitle="t('app.settings.freeCerts.dns.formHint')" />
       </template>
       <!-- 标签宽 144 档：最长的官方字段名「AccessKey Secret」16 字符，单行不折行（§26-6） -->
-      <el-form :model="form" label-width="144px" class="lb-form settings-grid settings-grid--notes" :disabled="savingConfig">
+      <el-form label-position="left" label-width="auto" :model="form" class="lb-form settings-grid settings-grid--notes" :disabled="savingConfig">
         <el-form-item :label="t('app.settings.freeCerts.dns.name')" required>
           <el-input v-model="form.name" :placeholder="t('app.settings.freeCerts.dns.namePlaceholder')" maxlength="100" style="width: 320px" />
         </el-form-item>
@@ -173,7 +173,7 @@
       <template #header>
         <DialogHeader :icon="Postcard" :title="t('app.settings.freeCerts.ca.editTitle')" :subtitle="t('app.settings.freeCerts.ca.editSubtitle')" tone="warning" />
       </template>
-      <el-form :model="caForm" label-width="112px" :disabled="savingCA" class="lb-form">
+      <el-form label-position="left" label-width="auto" :model="caForm" :disabled="savingCA" class="lb-form">
         <el-form-item :label="t('app.settings.freeCerts.ca.colName')">
           <el-input v-model="caForm.name" disabled />
         </el-form-item>
@@ -223,7 +223,7 @@
       <template #header>
         <DialogHeader :icon="Connection" :title="t('app.settings.freeCerts.dns.verifyCredentialsBtn')" :subtitle="dnsVerifySubtitle" tone="warning" />
       </template>
-      <el-form label-width="112px" @submit.prevent="confirmDnsVerify">
+      <el-form label-position="left" label-width="auto" @submit.prevent="confirmDnsVerify">
         <el-form-item :label="t('app.settings.freeCerts.dns.manageDomainsBtn')" :error="dnsVerifyError">
           <el-input v-model="dnsVerifyDomain" placeholder="example.com" autofocus clearable @keyup.enter="confirmDnsVerify" />
         </el-form-item>

@@ -5,7 +5,7 @@
     <!-- 英文标签最长 24 字符（Trusted proxy ...）→ 144 档（§26-6） -->
     <!-- 页级设置卡内容栅格（§27.29.6）：说明较长的表单用 --notes 档，保证说明与控件
          同一行、不被压成窄柱；分区标题横跨整行并作为功能区域分隔线。 -->
-    <el-form :model="settings" label-width="144px" class="caddy-form page-form settings-grid settings-grid--notes" :disabled="formFrozen">
+    <el-form label-position="left" label-width="auto" :model="settings" class="caddy-form page-form settings-grid settings-grid--notes" :disabled="formFrozen">
       <DialogSectionHeader :title="t('app.settings.caddy.log.title')" />
       <el-form-item :label="t('app.settings.caddy.log.level')">
         <el-select v-model="settings.caddy_log_level" :disabled="formFrozen" style="width: var(--form-control-w-short)">
@@ -231,7 +231,7 @@
     <template #header>
       <DialogHeader :icon="Tickets" :title="t('app.settings.caddy.list.title')" :subtitle="t('app.settings.caddy.list.subtitle')" />
     </template>
-    <el-form label-width="112px" @submit.prevent :disabled="savingList">
+    <el-form label-position="left" label-width="auto" @submit.prevent :disabled="savingList">
       <el-form-item :label="t('app.settings.caddy.list.source')" for="caddy-trusted-source-static">
         <input type="text" id="caddy-trusted-source-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
         <span>{{ t('app.settings.caddy.trust.currentInlineRanges', { count: trustedRanges.length }) }}</span>

@@ -2,7 +2,7 @@
   <SectionCard :title="t('common.app.views.cluster.modeTitle')">
     <template #icon><el-icon><Connection /></el-icon></template>
 
-    <el-form :model="form" :label-width="'112px'" class="settings-form settings-grid settings-grid--notes" :disabled="readOnly">
+    <el-form label-position="left" label-width="auto" :model="form" class="settings-form settings-grid settings-grid--notes" :disabled="readOnly">
       <!-- 原生表单行（2026-10-11 用户裁定：对齐统一走 el-form-item，弃自管标签行；
            Firefox label-for 控制台告警为 EP 上游已知形态，非用户可见） -->
       <el-form-item :label="t('common.app.views.cluster.modeLabel')" for="radio---6">
@@ -48,7 +48,7 @@
           {{ t('common.app.views.cluster.registerWarnPlainHttp') }}
         </el-alert>
       </div>
-      <el-form ref="dialogFormRef" :model="form" :rules="rules" label-width="112px" :disabled="readOnly" style="margin-top: var(--dlg-gap)">
+      <el-form label-position="left" label-width="auto" ref="dialogFormRef" :model="form" :rules="rules" :disabled="readOnly" style="margin-top: var(--dlg-gap)">
         <el-form-item :label="t('common.app.views.cluster.masterUrlLabel')" prop="master_url">
           <el-input v-model="form.master_url" placeholder="https://master.example.com:8000" />
           <FormNote :text="t('common.app.views.cluster.masterUrlTip')" hint-layout="below" />

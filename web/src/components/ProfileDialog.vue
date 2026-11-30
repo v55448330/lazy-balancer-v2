@@ -12,7 +12,7 @@
       <DialogHeader :icon="User" :title="t('common.app.views.profile.title')" :subtitle="isOIDCUser ? t('common.app.views.profile.oidcSubtitle') : t('common.app.views.profile.localSubtitle')" />
     </template>
     <div v-if="isReadOnly" class="info-note-bar profile-readonly-note"><span class="info-note-desc">{{ authStore.readOnlyMessage }}</span></div>
-    <el-form :model="profileForm" label-width="144px" class="profile-form" :disabled="saving">
+    <el-form label-position="left" label-width="auto" :model="profileForm" class="profile-form" :disabled="saving">
       <el-form-item :label="t('common.app.views.profile.usernameLabel')">
         <el-input v-model="profileForm.username" disabled style="width: 320px" />
       </el-form-item>

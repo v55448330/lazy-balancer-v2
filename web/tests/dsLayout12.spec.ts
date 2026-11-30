@@ -124,7 +124,7 @@ test('DS-FM-1：控件/开关/单选/行内说明中线对齐（32px 行高带�
   // 首行行高带载体：零宽 32px 伪元素（否则 20px 开关贴内容区顶边，偏上 6px）。
   assert.match(css, /\.el-form-item > \.el-form-item__content::before\s*\{[^}]*height:\s*32px/)
   // 标签盒 32 高 + flex 居中：旧 height:var(--control-h)=28 让开关偏上 4px。
-  const label = cssDeclarations(css, '.el-form-item > .el-form-item__label')
+  const label = cssDeclarations(css, ':is(.el-form-item > .el-form-item__label, .el-form-item > .el-form-item__label-wrap > .el-form-item__label)')
   assert.equal(label.get('min-height'), '32px')
   assert.equal(label.get('align-items'), 'center')
   assert.notEqual(label.get('height'), 'var(--control-h)')

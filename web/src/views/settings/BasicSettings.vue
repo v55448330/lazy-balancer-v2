@@ -4,7 +4,7 @@
       <template #icon><el-icon><Setting /></el-icon></template>
         <!-- 页级设置卡内容栅格（§27.29.6）：字段与说明同一行；区域之间用独立分隔线，
              不在配置项与其说明之间画线。 -->
-        <el-form :model="settings" label-width="144px" class="settings-form page-form settings-grid settings-grid--notes" :disabled="formFrozen">
+        <el-form label-position="left" label-width="auto" :model="settings" class="settings-form page-form settings-grid settings-grid--notes" :disabled="formFrozen">
           <el-form-item :label="t('app.settings.basic.log.appLogLevel')">
             <el-select v-model="settings.log_level" :disabled="formFrozen" style="width: 160px">
               <el-option label="Debug" value="debug" />
@@ -203,7 +203,7 @@
           :subtitle="t('app.settings.basic.tls.subtitle')" />
       </template>
       <!-- 标签英文「Certificate source」18 字符，超 14 → 144 档（§26-6） -->
-      <el-form label-width="144px">
+      <el-form label-position="left" label-width="auto">
         <el-form-item :label="t('app.settings.basic.tls.source')" for="radio---4">
           <input type="text" id="radio---4" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
           <el-radio-group v-model="adminTlsForm.mode" :aria-label="t('app.settings.basic.tls.source')">
@@ -432,7 +432,7 @@
         <DialogHeader :icon="Timer" :title="t('app.settings.basic.autoBackup.title')" :subtitle="t('app.settings.basic.autoBackup.subtitle')" />
       </template>
       <!-- 英文标签最长 14 字符 → 默认 112 档（§26-6） -->
-      <el-form label-width="112px" class="auto-backup-form">
+      <el-form label-position="left" label-width="auto" class="auto-backup-form">
         <el-form-item :label="t('app.settings.basic.autoBackup.enable')">
           <el-switch v-model="autoBackupForm.enabled" />
           <FormNote :text="t('app.settings.basic.autoBackup.enableHint')" />

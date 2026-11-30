@@ -72,7 +72,7 @@ test('DS-IN-11：带左标签列表单的弹框宽度不取 520（字段列不�
 const formGridViolations = (css: string): string[] => {
   const out: string[] = []
   const LABEL = ':is(.dlg-form, .page-form) .el-form-item .el-form-item__label'
-  for (const sel of [LABEL, '.el-form-item > .el-form-item__label']) {
+  for (const sel of [LABEL, ':is(.el-form-item > .el-form-item__label, .el-form-item > .el-form-item__label-wrap > .el-form-item__label)']) {
     if (cssDeclarations(css, sel).get('justify-content') !== 'flex-start') out.push(`${sel} 必须 justify-content: flex-start（标签文字左对齐）`)
   }
   if (cssDeclarations(css, LABEL).get('text-align') !== 'left') out.push('标签 text-align 必须为 left')
@@ -123,16 +123,18 @@ test('DS-IN-6：文本域 rows ∈ 3..6', () => {
   assert.deepEqual(bad, [], `文本域 rows 只允许 3–6（DS-IN-6）：\n${bad.join('\n')}`)
 })
 
-test('DS-IN-2：表单标签宽只两档 112/144，$flw 运行时加宽已删除', () => {
+test('DS-IN-2：表单标签列按内容自适应（label-width="auto"），固定宽与 $flw 已删除', () => {
   const bad: string[] = []
   for (const f of VUE) {
     for (const tag of openTagOf(code(f), 'el-form')) {
       const width = /\s:?label-width="([^"]*)"/.exec(tag)
       if (!width) continue
-      if (!['112px', '144px', "'112px'", "'144px'"].includes(width[1].trim())) bad.push(`${f}: label-width=${width[1]}`)
+      // 固定宽（112/144）让短标签离控件一大截（2026-11-30 用户实测）；auto 必须与 label-position="left" 同写，
+      // 否则 EP 会把差额补在标签左侧、标签退回右对齐。
+      if (width[1].trim() !== 'auto' || !/label-position="left"/.test(tag)) bad.push(`${f}: ${tag.slice(0, 80)}`)
     }
   }
-  assert.deepEqual(bad, [], `标签宽只有 112/144 两档：\n${bad.join('\n')}`)
+  assert.deepEqual(bad, [], `标签列按内容自适应：label-position="left" label-width="auto"：\n${bad.join('\n')}`)
   const flw = VUE.filter((f) => code(f).includes('$flw'))
   assert.deepEqual(flw, [], `$flw 已删除（语言无关的固定标签宽）：${flw.join(', ')}`)
   assert.equal(code('src/main.ts').includes('$flw'), false, '$flw 全局 helper 必须从 main.ts 删除')

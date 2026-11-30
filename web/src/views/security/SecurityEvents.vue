@@ -351,7 +351,7 @@
           <span class="autoban-preset-desc">{{ t('app.security.events.preset.' + id + '.desc') }}</span>
         </button>
       </div>
-      <el-form :model="autobanForm" label-width="112px" size="small" :disabled="autobanSaving">
+      <el-form label-position="left" label-width="auto" :model="autobanForm" size="small" :disabled="autobanSaving">
         <!-- 高级参数折叠：两列网格——短项两两一行，宽项（口径/升级阶梯）跨全列；evidence
              条件字段成组保证列对齐（用户裁定）。标签与全站同形态：在左、与控件同行（§27.34）。 -->
         <el-collapse v-model="autobanAdvancedOpen" class="autoban-advanced">

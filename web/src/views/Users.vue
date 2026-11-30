@@ -25,7 +25,7 @@
 
     <SectionCard v-if="showForm" class="form-card" :title="editingUser ? t('common.app.views.users.editTitle') : t('common.app.views.users.createTitle')">
       <template #icon><el-icon><User /></el-icon></template>
-      <el-form :model="form" :label-width="'144px'" :disabled="isReadOnly || submitting">
+      <el-form label-position="left" label-width="auto" :model="form" :disabled="isReadOnly || submitting">
         <!-- 2026-09-19 用户裁定布局:左列 用户名/显示名称/角色;右列 密码组
              (编辑=新密码+确认新密码,创建=密码+确认密码);OIDC 用户右列示数据来源 -->
         <el-row :gutter="16">

@@ -102,7 +102,7 @@
         <DialogHeader :icon="editTarget ? Edit : Plus" :title="editTarget ? t('app.notification.channels.edit') : t('app.notification.channels.add')" :subtitle="typeLabel(drawerForm.type)" tone="primary" />
       </template>
       <DialogSectionHeader :title="t('app.notification.channels.configSection')" />
-      <el-form label-width="112px" class="settings-grid settings-grid--notes" :disabled="saving">
+      <el-form label-position="left" label-width="auto" class="settings-grid settings-grid--notes" :disabled="saving">
         <el-form-item :label="t('app.notification.channels.name')" :title="t('app.notification.channels.helpName')">
           <el-input v-model="drawerForm.name" maxlength="100" :placeholder="t('app.notification.channels.namePlaceholder')" />
         </el-form-item>
@@ -162,7 +162,7 @@
            消息正文模板已归通知规则（每通道模板），此处不再编辑模板。 -->
       <template v-if="editTarget && (drawerForm.type === 'webhook' || drawerForm.type === 'email')">
         <DialogSectionHeader :title="t('app.notification.channels.transportSection')" class="ch-form-section" />
-        <el-form label-width="112px" class="settings-grid settings-grid--notes" :disabled="saving">
+        <el-form label-position="left" label-width="auto" class="settings-grid settings-grid--notes" :disabled="saving">
           <template v-if="drawerForm.type === 'webhook'">
             <el-form-item :label="t('app.notification.channels.styleMethod')" :title="t('app.notification.channels.helpMethod')">
               <div class="field-col">

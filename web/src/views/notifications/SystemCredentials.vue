@@ -11,7 +11,7 @@
       </template>
     </el-alert>
 
-    <el-form v-if="!loadError" :label-width="'112px'" :disabled="saving || nodeWriteBlocked" class="creds-form settings-grid settings-grid--notes">
+    <el-form label-position="left" label-width="auto" v-if="!loadError" :disabled="saving || nodeWriteBlocked" class="creds-form settings-grid settings-grid--notes">
       <el-form-item :label="t('app.notification.creds.smtpHost')">
         <el-input v-model="form.smtpHost" class="creds-input" />
       </el-form-item>

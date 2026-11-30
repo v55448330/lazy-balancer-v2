@@ -430,7 +430,7 @@
         <div v-show="currentStep === WIZARD_STEP.BASIC" class="step-content">
           <!-- 说明按归属挂在字段下（2026-11-26 用户裁定：顶部整段说明无逻辑归属）：
                域名说明归域名、端口校验说明归端口、副本禁用提示归协议。 -->
-          <el-form :model="wizardForm" label-width="144px" :disabled="saving">
+          <el-form label-position="left" label-width="auto" :model="wizardForm" :disabled="saving">
             <el-form-item :label="t('common.app.rules.common.ruleName')" required>
               <el-input v-model="wizardForm.name" :placeholder="t('common.app.rules.wizard.nameExample')" maxlength="100" show-word-limit />
             </el-form-item>
@@ -492,7 +492,7 @@
             <span class="info-note-desc">{{ t('common.app.rules.wizard.certDetailManualBlockNote') }}</span>
             <el-button size="small" type="primary" plain :loading="tlsDetailLoading" @click="retryTlsDetail">{{ t('common.app.rules.cfg.reload') }}</el-button>
           </div>
-          <el-form :model="wizardForm" label-width="144px" v-if="wizardForm.enable_tls && wizardForm.protocol === 'http'" :disabled="saving">
+          <el-form label-position="left" label-width="auto" :model="wizardForm" v-if="wizardForm.enable_tls && wizardForm.protocol === 'http'" :disabled="saving">
             <el-form-item :label="t('common.app.rules.wizard.certSource')" for="radio---1">
               <input type="text" id="radio---1" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
               <el-radio-group v-model="wizardForm.tls_source" :disabled="isCurrentRuleLocked" :aria-label="t('common.app.rules.wizard.certSource')">
@@ -587,7 +587,7 @@
 
         <!-- Step 2: 上游服务器 -->
         <div v-show="currentStep === WIZARD_STEP.UPSTREAMS" class="step-content">
-          <el-form :model="wizardForm" label-width="144px" :disabled="saving">
+          <el-form label-position="left" label-width="auto" :model="wizardForm" :disabled="saving">
             <div class="upstream-header">
               <span class="section-title">{{ t('common.app.rules.wizard.upstreamListTitle') }}</span>
               <el-button size="small" type="primary" @click="addUpstream" :disabled="wizardForm.upstreams.length >= MAX_UPSTREAM_ROWS || (wizardForm.dynamic_dns && wizardForm.upstreams.length >= 1)">
@@ -879,7 +879,7 @@
              分区合并——「DNS 服务器 + 动态上游」「压缩 + 上游兼容」各为一个分区，
              减少标题数量；说明行内优先，剩余宽度足够时不提前折行） -->
         <div v-show="currentStep === WIZARD_STEP.ADVANCED" class="step-content">
-          <el-form :model="wizardForm" label-width="144px" class="advanced-grid" :disabled="saving">
+          <el-form label-position="left" label-width="auto" :model="wizardForm" class="advanced-grid" :disabled="saving">
             <template v-if="wizardForm.protocol === 'http'">
               <!-- 分区 1：DNS 服务器 + 动态上游（同一个 DNS 解析子树，合并为一个标题） -->
               <DialogSectionHeader :title="`${t('common.app.rules.wizard.dnsServers')} · ${t('common.app.rules.wizard.dynamicUpstreams')}`" />

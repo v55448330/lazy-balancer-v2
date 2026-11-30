@@ -59,8 +59,8 @@ test('DS-FORM-1：全站表单只有一种形态——标签在左、与控件�
   assert.deepEqual(offenders, [], '标签在左、与控件同行是全站唯一表单形态')
   // 弹框与页面卡片同一形态（不是「按场景区分」）。
   assert.match(code('src/views/settings/BasicSettings.vue'), /label-width=/, '页面卡片表单为左标签')
-  assert.match(code(POLICIES), /<el-form :model="form" label-width="144px" :disabled="formFrozen">/, '策略向导为左标签 144')
-  assert.match(code(KEYS), /<el-form label-width="112px" class="key-create-form"/, '创建密钥弹框为左标签 112')
+  assert.match(code(POLICIES), /<el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">/, '策略向导为左标签、标签列自适应')
+  assert.match(code(KEYS), /<el-form label-position="left" label-width="auto" class="key-create-form"/, '创建密钥弹框为左标签、标签列自适应')
   // main.css 不得再保留标签在上的规则（形态唯一的第二道钉）。
   assert.doesNotMatch(code(CSS), /label-top/, 'main.css 不得再有 label-top 规则')
   // R-1 变异：任一 el-form 改回 label-position="top" 必须判红。
@@ -149,8 +149,8 @@ test('DS-CC-2：TCP 说明与协议徽标同左缘、可折行（不 nowrap 溢�
 
 const keysShapeViolations = (text: string): string[] => {
   const out: string[] = []
-  if ((text.match(/<el-form label-width="112px" class="key-(create|feature)-form"/g) ?? []).length !== 2) {
-    out.push('创建/功能配置两个弹框都必须是左标签 112（全站唯一表单形态）')
+  if ((text.match(/<el-form label-position="left" label-width="auto" class="key-(create|feature)-form"/g) ?? []).length !== 2) {
+    out.push('创建/功能配置两个弹框都必须是左标签 + 自适应标签列（全站唯一表单形态）')
   }
   if (/label-position="top"/.test(text)) out.push('密钥页不得再有标签在上的表单')
   if (!/\.perm-row \{ display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; \}/.test(text)) {
@@ -159,18 +159,18 @@ const keysShapeViolations = (text: string): string[] => {
   if (!/\.perm-row :deep\(\.el-switch\) \{ flex: none; \}/.test(text)) out.push('开关不参与拉伸')
   if ((text.match(/<div class="perm-row">/g) ?? []).length < 8) out.push('两个弹框各有 4 个权限行')
   if (/\.form-section-head/.test(text)) out.push('旧的分区标题包裹层已收敛（DialogSectionHeader 直接挂）')
-  if ((text.match(/width="min\(480px, 94vw\)"/g) ?? []).length < 2) out.push('创建/功能配置弹框 480（标签 112 + 字段列 320，多行文本与单行输入同宽）')
-  if ((text.match(/<DialogSectionHeader class="key-section" :title="t\('common\.app\.views\.keys\.permSection'\)" \/>/g) ?? []).length !== 2) out.push('权限两卡是分区级内容块（占满内容宽，右缘 = 输入框右缘）')
-  if (!/\.key-create-form \.key-name-field \.el-input \{ width: var\(--form-control-w-mid\);/.test(text)) out.push('密钥名称 = 中档 320')
-  if ((text.match(/style="width: var\(--form-control-w-mid\)"/g) ?? []).length < 2) out.push('过期时间两处 = 中档 320（内联声明）')
+  if ((text.match(/width="min\(640px, 94vw\)"/g) ?? []).length < 2) out.push('创建/功能配置弹框 640（480 时权限卡比例不协调，用户裁定加宽）')
+  if ((text.match(/<el-form-item :label="t\('common\.app\.views\.keys\.permSection'\)">/g) ?? []).length !== 2) out.push('权限两卡是「权限」字段的控件（占满字段列 480）')
+  if ((text.match(/style="width: var\(--form-control-w-long\)"/g) ?? []).length < 5) out.push('密钥名称 / 过期时间 / IP 白名单同为长档 480（同一表单同类同档）')
+  if (/label-width="(112|144)px"/.test(text)) out.push('密钥页不得再写固定标签宽')
   return out
 }
 
-test('DS-KE-2：密钥弹框与全站同形态（左标签 112、弹框 480、字段宽度按内容定档），权限卡内 label + 开关同行', () => {
+test('DS-KE-2：密钥弹框与全站同形态（左标签自适应、弹框 640、字段同为长档），权限卡是「权限」字段的控件', () => {
   const keys = code(KEYS)
   assert.deepEqual(keysShapeViolations(keys), [])
   // R-1 变异：功能配置弹框退回标签在上 / 权限行退回 el-form-item，必须判红。
-  assert.ok(keysShapeViolations(keys.replace('<el-form label-width="112px" class="key-feature-form"', '<el-form label-position="top" class="key-feature-form"')).length >= 1)
+  assert.ok(keysShapeViolations(keys.replace('<el-form label-position="left" label-width="auto" class="key-feature-form"', '<el-form label-position="top" label-width="auto" class="key-feature-form"')).length >= 1)
   assert.ok(keysShapeViolations(keys.replace(/<div class="perm-row">/g, '<el-form-item :label="x">')).length >= 1)
 })
 

@@ -4,7 +4,7 @@
     <template #actions>
       <el-button type="primary" size="small" :loading="tokenLoading" :disabled="readOnly" @click="$emit('generate-token')">{{ t('common.app.views.cluster.generateToken') }}</el-button>
     </template>
-    <el-form :label-width="'112px'" class="settings-form settings-grid settings-grid--notes" :disabled="readOnly">
+    <el-form label-position="left" label-width="auto" class="settings-form settings-grid settings-grid--notes" :disabled="readOnly">
       <el-form-item v-for="item in syncSwitchItems" :key="item.key" :label="item.label">
         <el-switch
           :model-value="item.locked ? true : status[item.key]"

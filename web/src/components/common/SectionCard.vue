@@ -46,7 +46,7 @@ withDefaults(
  * 本文件只声明卡头内部形态（DS-C-1 单源）。 */
 .ds-card :deep(.el-card__header) {
   min-height: 48px;
-  padding: 0 var(--sp-20);
+  padding: 0 var(--card-pad); /* 与正文同一左右留白：卡头标题、标签、说明同一条左缘（§27.35） */
   display: flex;
   align-items: center;
   border-bottom: 1px solid var(--border-subtle);

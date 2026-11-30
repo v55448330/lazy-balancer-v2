@@ -11,7 +11,8 @@
 //      DialogSectionHeader 切分）最多一条说明块。
 //   R3 间距：弹框模板的内联 style 与节奏选择器样式里，纵向 margin/padding 只允许
 //      节奏 token（var(--form-*) / var(--dlg-*)）或 0。
-//   R4 标签宽：弹框内 label-width 只允许 112px / 144px（不许 $flw 三档、不许 auto）。
+//   R4 标签列：弹框内 el-form 一律 label-position="left" label-width="auto"（按内容自适应，
+//      2026-11-30 用户裁定；固定宽 112/144 让短标签离控件太远，不许再写）。
 //   R5 颜色：弹框模板内联 style 与节奏选择器样式里不得硬编码 hex（必须走 var()，
 //      允许 var(--x, #hex) 形式的回退值）。
 //   R6 三段留白：任何 SFC 样式段不得给 .el-dialog__header/__body/__footer 写 padding
@@ -240,14 +241,18 @@ const inlineColorViolations = (region: string): string[] =>
 // —— R4：标签宽 ————————————————————————————————————————————————
 
 const LABEL_WIDTH = /\slabel-width="([^"]*)"|:label-width="([^"]*)"/g
-const ALLOWED_LABEL_WIDTH: Record<string, true> = { '112px': true, '144px': true }
+const ALLOWED_LABEL_WIDTH: Record<string, true> = { auto: true }
 
 const labelWidthViolations = (region: string): string[] => {
   const out: string[] = []
-  for (const match of region.matchAll(LABEL_WIDTH)) {
-    const value = (match[1] ?? match[2] ?? '').trim()
-    // 动态写法（$flw(...) 等）一律拒绝：标签宽只有两档，语言缩放会造出第三档。
-    if (ALLOWED_LABEL_WIDTH[value] !== true) out.push(`label-width="${value}"`)
+  // 只看 <el-form>（自绘行 FormRow 的 label-width 是组件 prop，不在本条管辖）。
+  for (const tag of region.match(/<el-form(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/g) ?? []) {
+    for (const match of tag.matchAll(LABEL_WIDTH)) {
+      const value = (match[1] ?? match[2] ?? '').trim()
+      // 固定宽 / 动态写法一律拒绝：标签列按内容自适应，只有 auto 一档。
+      if (ALLOWED_LABEL_WIDTH[value] !== true) out.push(`label-width="${value}"`)
+      if (value === 'auto' && !/label-position="left"/.test(tag)) out.push('label-width="auto" 必须与 label-position="left" 同写（否则差额补在标签左侧）')
+    }
   }
   return out
 }
@@ -287,7 +292,7 @@ test('R3 节奏选择器的纵向 margin/padding 只允许节奏 token 或 0', (
   }
 })
 
-test('R4 弹框标签宽只有 112px / 144px 两档', () => {
+test('R4 弹框标签列按内容自适应（label-width="auto"）', () => {
   let labelTotal = 0
   for (const target of TARGETS) {
     const region = dialogRegion(target)
@@ -354,8 +359,9 @@ test('判别自测：违规样本必须被抓到', () => {
   assert.deepEqual(inlineSpacingViolations('<div style="margin-top: 14px">x</div>'), ['style="margin-top: 14px"'])
   assert.deepEqual(inlineSpacingViolations('<div style="margin-left: 6px">x</div>'), [])
   assert.deepEqual(labelWidthViolations('<el-form label-width="$flw(\'144px\')">'), ['label-width="$flw(\'144px\')"'])
-  assert.deepEqual(labelWidthViolations('<el-form label-width="auto">'), ['label-width="auto"'])
-  assert.deepEqual(labelWidthViolations('<el-form label-width="144px">'), [])
+  assert.deepEqual(labelWidthViolations('<el-form label-width="112px">'), ['label-width="112px"'])
+  assert.deepEqual(labelWidthViolations('<el-form label-position="left" label-width="auto">'), [])
+  assert.deepEqual(labelWidthViolations('<el-form label-width="auto">'), ['label-width="auto" 必须与 label-position="left" 同写（否则差额补在标签左侧）'])
   assert.deepEqual(partPaddingViolations('.x .el-dialog__body { padding: 0 16px }'), ['.x .el-dialog__body { padding: 0 16px }'])
   assert.deepEqual(partPaddingViolations(':deep(.el-dialog__header) { padding-top: 8px }'), [':deep(.el-dialog__header) { padding-top: 8px }'])
   assert.deepEqual(partPaddingViolations('.el-dialog__body { overflow: hidden }'), [])

@@ -328,7 +328,7 @@
           <!-- 日报渲染模式显式开关（2026-11-22 裁定）：模块拼装/自定义模板二选一可见可切。
                §27.33：单选组是字段控件 → 用字段行（标签在左、与控件同行，§27.34）+ 字段级
                说明块；分区级块会与该分区其它块抢占唯一名额（R2）。 -->
-          <el-form v-if="tplMode === 'daily'" label-width="112px" class="tpl-mode-form">
+          <el-form label-position="left" label-width="auto" v-if="tplMode === 'daily'" class="tpl-mode-form">
             <el-form-item :label="t('app.notification.daily.renderMode')">
               <el-radio-group v-model="tplDailyMode" size="small">
                 <el-radio-button value="modules">{{ t('app.notification.daily.modeModules') }}</el-radio-button>

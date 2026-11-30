@@ -22,17 +22,17 @@ const at = (text: string, needle: string, what: string): number => {
 test('基础设置卡：整卡 formFrozen，卡内不残留只读门', () => {
   const page = code('src/views/settings/BasicSettings.vue')
   assert.match(page, /const formFrozen = computed\(\(\) => isReadOnly\.value \|\| saving\.value\)/)
-  assert.match(page, /<el-form :model="settings" [^>]*class="[^"]*settings-form page-form[^"]*" [^>]*:disabled="formFrozen"/)
-  const card = section(page, '<el-form :model="settings"', '</el-form>')
+  assert.match(page, /<el-form [^>]*:model="settings" [^>]*class="[^"]*settings-form page-form[^"]*" [^>]*:disabled="formFrozen"/)
+  const card = section(page, '<el-form label-position="left" label-width="auto" :model="settings"', '</el-form>')
   assert.doesNotMatch(card, /:disabled="isReadOnly"/, '内层只读门会遮掉表单级冻结（EP: props.disabled ?? form.disabled）')
 })
 
 test('Caddy 全局配置卡：整卡 formFrozen（Caddy 应用可达数秒）', () => {
   const page = code('src/views/settings/CaddyGlobalSettings.vue')
   assert.match(page, /const formFrozen = computed\(\(\) => isReadOnly\.value \|\| saving\.value\)/)
-  assert.match(page, /<el-form :model="settings" [^>]*class="[^"]*caddy-form page-form[^"]*" [^>]*:disabled="formFrozen"/)
+  assert.match(page, /<el-form [^>]*:model="settings" [^>]*class="[^"]*caddy-form page-form[^"]*" [^>]*:disabled="formFrozen"/)
   assert.match(page, /<ProxyTimeoutFields[^>]*:disabled="formFrozen"/)
-  const card = section(page, '<el-form :model="settings"', '</el-form>')
+  const card = section(page, '<el-form label-position="left" label-width="auto" :model="settings"', '</el-form>')
   assert.doesNotMatch(card, /:disabled="isReadOnly"/)
   // 存为地址列表弹框同样在保存中冻结
   assert.match(page, /<el-form [^>]*@submit\.prevent[^>]*:disabled="savingList"/)
@@ -40,9 +40,9 @@ test('Caddy 全局配置卡：整卡 formFrozen（Caddy 应用可达数秒）', 
 
 test('免费证书：ACME 卡与 DNS 配置弹框在保存中冻结', () => {
   const page = code('src/views/settings/FreeCertificates.vue')
-  assert.match(page, /<el-form :model="global" [^>]*:disabled="isReadOnly \|\| savingGlobal"/)
+  assert.match(page, /<el-form [^>]*:model="global" [^>]*:disabled="isReadOnly \|\| savingGlobal"/)
   // 140px：最长官方标签「AccessKey Secret」单行不折行（弹框宽 640px 配套）
-  assert.match(page, /<el-form :model="form" [^>]*class="[^"]*lb-form[^"]*" [^>]*:disabled="savingConfig"/)
+  assert.match(page, /<el-form [^>]*:model="form" [^>]*class="[^"]*lb-form[^"]*" [^>]*:disabled="savingConfig"/)
 })
 
 test('OIDC 弹框：整表单 formFrozen + 保存中不可 ESC/X 关闭', () => {
@@ -54,14 +54,14 @@ test('OIDC 弹框：整表单 formFrozen + 保存中不可 ESC/X 关闭', () => 
 
 test('拦截页编辑器：保存中冻结（含 CodeEditor readonly）', () => {
   const page = code('src/views/security/SecurityBlockPages.vue')
-  assert.match(page, /<el-form :model="form" [^>]*class="block-page-form[^"]*"[^>]*:disabled="saving"/)
+  assert.match(page, /<el-form [^>]*:model="form" [^>]*class="block-page-form[^"]*"[^>]*:disabled="saving"/)
   assert.match(page, /<CodeEditor[^>]*:readonly="saving"/)
   assert.match(page, /show-word-limit :readonly="isReadOnly \|\| currentPage\?\.is_default \|\| currentPage\?\.is_builtin \|\| saving"/)
 })
 
 test('安全规则页：自定义规则与 IP 名单表单保存中冻结', () => {
   const page = code('src/views/security/SecurityRules.vue')
-  assert.match(page, /<el-form :model="ruleForm" [^>]*label-position="right"[^>]*:disabled="isReadOnly \|\| savingRule"/)
+  assert.match(page, /<el-form label-position="left" label-width="auto" :model="ruleForm" :disabled="isReadOnly \|\| savingRule">/)
   assert.ok(openTags(page, 'el-form').some((tag) => tag.includes('v-loading="loadingIpListDetail"') && tag.includes(':disabled="savingIpList"')))
   // 2026-11-26：内置名单（system=1）的名称/描述/分类改为预置码只读展示，可编辑行
   // 仍是表单输入；两者都必须冻结在保存中（同一个 disabled 表达式，缺一即红）。

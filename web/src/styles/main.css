@@ -128,7 +128,7 @@
   --control-h: 28px;
   --btn-h: 32px;
   --btn-h-sm: 24px;
-  --card-pad: 20px;
+  --card-pad: 32px;             /* 卡片正文与卡头左右留白（2026-11-30 用户裁定：20 太贴边） */
   --card-head-pad-y: 16px;
 
   /* ── 表格几何（DESIGN_SPEC §27 / DS-TB-4） ───────────────────── */
@@ -245,9 +245,9 @@
 
 /* 弹框与表单节奏令牌（DESIGN_SPEC §26-14 / §27.35，2026-11-30；62 处弹框消费）：
  * 语义别名，值集中在 --sp-* 集合内（唯一例外 --form-row-gap-narrow: 12px 只在 <560 生效）。
- * 语义：三段式留白 20/24/16 · 字段行距 12 · 分区间距 24 · 标签宽 112|144（文字左对齐）·
+ * 语义：三段式留白 20/32/16 · 字段行距 12 · 分区间距 24 · 标签列按内容自适应（最长标签 + 12）·
  * 字段宽度按内容四档 短 160 / 中 320 / 长 480 / 满字段列 · 说明块上下 8。 */
-  --dlg-inset: 24px;             /* 标题 / 正文 / 页脚左右留白 */
+  --dlg-inset: 32px;             /* 标题 / 正文 / 页脚左右留白（2026-11-30 用户裁定：24 太贴边） */
   --dlg-title-pad-y: 20px;       /* 标题区上下留白 */
   --dlg-gap: 16px;               /* 标题→正文、正文→页脚 */
   --dlg-body-pad-y: 16px;        /* 正文上下留白（无页脚弹框底部也 ≥16，DS-DG-3） */
@@ -437,12 +437,22 @@ body {
    * 表单不再整体右移。旧「右对齐贴控件列」让短标签前面空出一截，整块表单看着偏右。 */
   justify-content: flex-start;
   text-align: left;
-  /* 英文标签允许折行（最多 2 行，守卫 R7 CDP 实测；超过 2 行升 144 档、继续折行，
-     不改标签位置），长单词可断开——不再靠压缩文案或 nowrap+省略号掩盖。 */
+  /* 标签列按内容自适应（§27.35）：表单写 label-position="left" label-width="auto"，EP 以本表单
+   * 最长标签为标签列宽，短标签与控件之间只隔一个右内边距 12——旧固定 112/144 让短标签离控件
+   * 一大截（用户实测「表单标题距离输入框太远」）。最长 240，超出折行（最多 2 行），长单词可断。 */
+  max-width: 240px;
   white-space: normal;
   word-break: normal;
   overflow-wrap: anywhere;
 }
+
+/* 自适应标签列的几何：EP 在 auto 模式下把标签包进 .el-form-item__label-wrap，并在包裹层上
+ * 补「最长标签 − 本标签」的右外边距。包裹层是字段行的 flex 子项，必须承接原直接子标签的
+ * 32px 中线带；标签本体仍是 .el-form-item__label（下方 :is() 两种结构同一套规则）。 */
+.el-form-item > .el-form-item__label-wrap { display: flex; align-items: center; flex: none; min-height: 32px; }
+/* 无标签字段（保存行等）：EP 在 auto 模式给内容区 margin-left:auto（推到最右），这里归零，
+ * 让动作行与分区内容块同一条左缘。 */
+.el-form--label-left .el-form-item__content[style*="margin-left: auto"] { margin-left: 0; }
 
 /* 分区标题：上间距 20、与首行控件间距 8；首个子项不留上间距。
    选择器比 DialogSectionHeader 的 scoped 规则多一级，源序无关。 */
@@ -464,7 +474,7 @@ body {
  * min-height 32 且 align-items:center → 任何高度的首控件（20/24/28/32）都在带内居中，
  * 与标签文字中线恒等。多行控件仍顶对齐（标签文字落在首行 32px 带内）。 */
 .el-form-item { align-items: flex-start; }
-.el-form-item > .el-form-item__label {
+:is(.el-form-item > .el-form-item__label, .el-form-item > .el-form-item__label-wrap > .el-form-item__label) {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -537,7 +547,7 @@ body {
  * 否则首行控件被说明高度顶下去（实测开关中线偏 10px）。标签与首行控件同带：
  * 标签 32 高带自身居中、内容区从顶部起排。 */
 :is(.dlg-form, .page-form) .el-form-item:has(> .el-form-item__content > .form-hint-below) { align-items: flex-start; }
-:is(.dlg-form, .page-form) .el-form-item:has(> .el-form-item__content > .form-hint-below) > .el-form-item__label { align-self: flex-start; }
+:is(.dlg-form, .page-form) .el-form-item:has(> .el-form-item__content > .form-hint-below) > :is(.el-form-item__label, .el-form-item__label-wrap) { align-self: flex-start; }
 :is(.dlg-form, .page-form) .el-form-item:has(> .el-form-item__content > .form-hint-below) > .el-form-item__content { align-content: flex-start; }
 
 /* 说明块两档作用域（DESIGN_SPEC §27.32，2026-11-26 用户裁定）：
@@ -608,8 +618,10 @@ body {
  * 行内说明在窄屏没有横向余量，随控件换到下一行且独占整行（仅窄屏生效；宽屏同行右置）。 */
 @media (max-width: 560px) {
   :is(.dlg-form, .page-form) .el-form-item { display: block; margin-bottom: var(--form-row-gap-narrow); }
-  :is(.dlg-form, .page-form) .el-form-item .el-form-item__label {
+  :is(.dlg-form, .page-form) .el-form-item .el-form-item__label,
+  :is(.dlg-form, .page-form) .el-form-item > .el-form-item__label-wrap {
     width: auto !important;
+    margin-right: 0 !important;
     justify-content: flex-start;
     margin-bottom: var(--form-note-gap);
   }
@@ -710,8 +722,8 @@ body {
 .advanced-grid .el-form-item > .el-form-item__content { align-content: flex-start; }
 /* 栅格内标签对"首行"而非整行高度居中：说明在控件右侧换行时行会变高，
    标签若按整行居中会与首个控件中心错开（高级选项「强制 HTTP/1.1」实测 +32px）。 */
-.advanced-grid .el-form-item > .el-form-item__label,
-.settings-grid .el-form-item > .el-form-item__label { align-self: flex-start; height: 32px; min-height: 32px; max-height: 32px; }
+.advanced-grid .el-form-item > :is(.el-form-item__label, .el-form-item__label-wrap),
+.settings-grid .el-form-item > :is(.el-form-item__label, .el-form-item__label-wrap) { align-self: flex-start; height: 32px; min-height: 32px; max-height: 32px; }
 /* 高级选项已改单列（2026-11-26 用户裁定）：开关行不再自写顶对齐/内缩，
  * 与其它字段同走 .el-form-item__content 的 32px 中线带（旧 padding-top:6 让
  * 开关比标签低 6px、右侧说明被推成窄柱）。 */

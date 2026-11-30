@@ -131,7 +131,7 @@ test('DS-FR-1：FormRow 保证 32px 行高带，说明位置交给 FormNote 实�
 
 test('DS-FM-1：标签行高带统一 32px（开关不再偏上）', () => {
   const css = code('src/styles/main.css')
-  const labelRule = /\.el-form-item\s*>\s*\.el-form-item__label\s*\{[^}]*\}/.exec(css)
+  const labelRule = /:is\(\.el-form-item > \.el-form-item__label, \.el-form-item > \.el-form-item__label-wrap > \.el-form-item__label\)\s*\{[^}]*\}/.exec(css)
   assert.ok(labelRule, '缺少标签行高带声明')
   assert.match(labelRule![0], /min-height:\s*32px/, '标签盒必须 32px 高（旧 height:28 让开关偏上 4px）')
   const contentRule = /\.el-form-item__content\s*\{\s*align-items:\s*center;\s*min-height:\s*32px/.exec(css)
