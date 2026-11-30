@@ -328,7 +328,7 @@
     <el-dialog
       v-model="createDialogVisible"
       class="dlg-form"
-      width="min(640px, 94vw)"
+      width="min(480px, 94vw)"
       :close-on-click-modal="false"
       :close-on-press-escape="!creating"
       :show-close="!creating"
@@ -338,45 +338,44 @@
         <DialogHeader :icon="Key" :title="t('common.app.views.keys.createKeyTitle')" :subtitle="t('common.app.views.keys.createKeySubtitle')" tone="warning" />
       </template>
       <!-- 弹框表单与全站同一形态（DESIGN_SPEC §27.34 / §27.35，2026-11-30 用户裁定）：标签在左、
-           与控件同行；输入类控件撑满控件列（弹框 640 = 112 标签 + 480 控件列 + 48 留白，
-           密钥名称 / 过期时间 / IP 白名单左右两边对齐）；权限两卡是「权限」字段的控件，
-           占满控件列，卡内 label + 开关同行。 -->
+           与控件同行。字段宽度按内容定档：密钥名称 / 过期时间 = 中档 320，IP 白名单（多行列表）
+           = 字段列；弹框宽度按内容定 480 = 标签 112 + 字段列 320 + 留白 48，于是三行控件
+           左右两边都对齐，权限两卡（占满内容宽 432）的右缘也与输入框对齐。 -->
       <el-form label-width="112px" class="key-create-form" :disabled="creating || nodeWriteBlocked">
         <el-form-item class="key-name-field" :label="t('common.app.views.keys.keyName')" :error="createNameError">
           <el-input v-model="createForm.name" maxlength="100" show-word-limit :placeholder="t('common.app.views.keys.enterKeyName')" @input="createNameError = ''" />
         </el-form-item>
-        <el-form-item :label="t('common.app.views.keys.permSection')">
-          <!-- 双协议对称：接入开关 + 各自只读（管理员可分别设置；非管理员恒只读） -->
-          <div class="perm-grid">
-            <div class="perm-col">
-              <div class="perm-col-title">REST API</div>
-              <div class="perm-row">
-                <span class="perm-row-label">{{ t('common.app.views.keys.apiFeature') }}</span>
-                <el-switch v-model="createForm.api_enabled" />
-              </div>
-              <div class="perm-row">
-                <span class="perm-row-label">{{ t('common.app.views.keys.readOnlyMode') }}</span>
-                <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
-                  <el-switch v-model="createForm.api_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
-                </el-tooltip>
-              </div>
+        <DialogSectionHeader class="key-section" :title="t('common.app.views.keys.permSection')" />
+        <!-- 双协议对称：接入开关 + 各自只读（管理员可分别设置；非管理员恒只读） -->
+        <div class="perm-grid">
+          <div class="perm-col">
+            <div class="perm-col-title">REST API</div>
+            <div class="perm-row">
+              <span class="perm-row-label">{{ t('common.app.views.keys.apiFeature') }}</span>
+              <el-switch v-model="createForm.api_enabled" />
             </div>
-            <div class="perm-col">
-              <div class="perm-col-title">MCP</div>
-              <div class="perm-row">
-                <span class="perm-row-label">{{ t('common.app.views.keys.mcpFeature') }}</span>
-                <el-switch v-model="createForm.mcp_enabled" />
-              </div>
-              <div class="perm-row">
-                <span class="perm-row-label">{{ t('common.app.views.keys.readOnlyMode') }}</span>
-                <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
-                  <el-switch v-model="createForm.mcp_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
-                </el-tooltip>
-              </div>
+            <div class="perm-row">
+              <span class="perm-row-label">{{ t('common.app.views.keys.readOnlyMode') }}</span>
+              <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
+                <el-switch v-model="createForm.api_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
+              </el-tooltip>
             </div>
           </div>
-          <FormNote block scope="field">{{ t('common.app.views.keys.permHint') }}</FormNote>
-        </el-form-item>
+          <div class="perm-col">
+            <div class="perm-col-title">MCP</div>
+            <div class="perm-row">
+              <span class="perm-row-label">{{ t('common.app.views.keys.mcpFeature') }}</span>
+              <el-switch v-model="createForm.mcp_enabled" />
+            </div>
+            <div class="perm-row">
+              <span class="perm-row-label">{{ t('common.app.views.keys.readOnlyMode') }}</span>
+              <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
+                <el-switch v-model="createForm.mcp_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
+              </el-tooltip>
+            </div>
+          </div>
+        </div>
+        <FormNote block>{{ t('common.app.views.keys.permHint') }}</FormNote>
         <div v-if="!isAdmin" class="info-note-bar readonly-alert"><span class="info-note-desc">{{ t('common.app.views.keys.readOnlyOnlyTip') }}</span></div>
         <DialogSectionHeader class="key-section" :title="t('common.app.views.keys.expirySourceSection')" />
         <el-form-item :label="t('common.app.views.keys.expiresAt')" :error="createExpiresError">
@@ -387,6 +386,7 @@
             format="YYYY-MM-DD HH:mm:ss"
             :disabled-date="disablePastDate"
             :placeholder="t('common.app.views.keys.expiresPlaceholder')"
+            style="width: var(--form-control-w-mid)"
             @change="createExpiresError = ''"
           />
         </el-form-item>
@@ -411,7 +411,7 @@
     <el-dialog
       v-model="featureDialogVisible"
       class="dlg-form"
-      width="min(640px, 94vw)"
+      width="min(480px, 94vw)"
       :close-on-click-modal="false"
       :close-on-press-escape="!featureSaving"
       :show-close="!featureSaving"
@@ -421,37 +421,36 @@
         <DialogHeader :icon="Setting" :title="t('common.app.views.keys.featureConfig')" :subtitle="t('common.app.views.keys.featureTargetSubtitle', { name: featureTarget?.name || '' })" />
       </template>
       <el-form label-width="112px" class="key-feature-form" :disabled="featureSaving || nodeWriteBlocked">
-        <el-form-item :label="t('common.app.views.keys.permSection')">
-          <div class="perm-grid">
-            <div class="perm-col">
-              <div class="perm-col-title">REST API</div>
-              <div class="perm-row">
-                <span class="perm-row-label">{{ t('common.app.views.keys.apiFeature') }}</span>
-                <el-switch v-model="featureForm.api_enabled" />
-              </div>
-              <div class="perm-row">
-                <span class="perm-row-label">{{ t('common.app.views.keys.readOnlyMode') }}</span>
-                <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
-                  <el-switch v-model="featureForm.api_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
-                </el-tooltip>
-              </div>
+        <DialogSectionHeader class="key-section" :title="t('common.app.views.keys.permSection')" />
+        <div class="perm-grid">
+          <div class="perm-col">
+            <div class="perm-col-title">REST API</div>
+            <div class="perm-row">
+              <span class="perm-row-label">{{ t('common.app.views.keys.apiFeature') }}</span>
+              <el-switch v-model="featureForm.api_enabled" />
             </div>
-            <div class="perm-col">
-              <div class="perm-col-title">MCP</div>
-              <div class="perm-row">
-                <span class="perm-row-label">{{ t('common.app.views.keys.mcpFeature') }}</span>
-                <el-switch v-model="featureForm.mcp_enabled" />
-              </div>
-              <div class="perm-row">
-                <span class="perm-row-label">{{ t('common.app.views.keys.readOnlyMode') }}</span>
-                <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
-                  <el-switch v-model="featureForm.mcp_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
-                </el-tooltip>
-              </div>
+            <div class="perm-row">
+              <span class="perm-row-label">{{ t('common.app.views.keys.readOnlyMode') }}</span>
+              <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
+                <el-switch v-model="featureForm.api_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
+              </el-tooltip>
             </div>
           </div>
-          <FormNote block scope="field">{{ t('common.app.views.keys.permHint') }}</FormNote>
-        </el-form-item>
+          <div class="perm-col">
+            <div class="perm-col-title">MCP</div>
+            <div class="perm-row">
+              <span class="perm-row-label">{{ t('common.app.views.keys.mcpFeature') }}</span>
+              <el-switch v-model="featureForm.mcp_enabled" />
+            </div>
+            <div class="perm-row">
+              <span class="perm-row-label">{{ t('common.app.views.keys.readOnlyMode') }}</span>
+              <el-tooltip :show-after="200" :disabled="isAdmin" :content="t('common.app.views.keys.readOnlyOnlyTip')" placement="top">
+                <el-switch v-model="featureForm.mcp_read_only" :disabled="!isAdmin || nodeWriteBlocked" />
+              </el-tooltip>
+            </div>
+          </div>
+        </div>
+        <FormNote block>{{ t('common.app.views.keys.permHint') }}</FormNote>
         <div v-if="!isAdmin" class="info-note-bar readonly-alert"><span class="info-note-desc">{{ t('common.app.views.keys.readOnlyOnlyTip') }}</span></div>
         <DialogSectionHeader class="key-section" :title="t('common.app.views.keys.expirySourceSection')" />
         <el-form-item :label="t('common.app.views.keys.expiresAt')" :error="featureExpiresError">
@@ -462,6 +461,7 @@
             format="YYYY-MM-DD HH:mm:ss"
             :disabled-date="disablePastDate"
             :placeholder="t('common.app.views.keys.expiresPlaceholder')"
+            style="width: var(--form-control-w-mid)"
             @change="featureExpiresError = ''"
           />
         </el-form-item>
@@ -1094,16 +1094,21 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 /* 停用提示占位槽：两卡常驻等高（提示出现/消失不改变卡片高度） */
 .access-note-slot { min-height: 46px; }
 .access-note-slot .info-note-bar { margin: 8px 0 0; }
-.perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: 100%; }
-/* 创建/功能配置弹框（DESIGN_SPEC §27.35）：弹框 640 = 标签 112 + 控件列 480；权限两卡作为
-   「权限」字段的控件占满控件列（各 232）。
-   卡内每行「label + 开关」同行（justify-between）——旧实现 label 上置、开关单独占一行，
-   卡片右半永远是空的（用户实测「开关换行、卡片右侧留白」）。 */
+.perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+/* 创建/功能配置弹框（DESIGN_SPEC §27.35）：弹框 480 = 标签 112 + 字段列 320；权限两卡占满
+   内容宽（432），右缘 = 输入框右缘；卡内每行「label + 开关」同行（justify-between）——旧实现
+   label 上置、开关单独占一行，卡片右半永远是空的（用户实测「开关换行、卡片右侧留白」）。 */
+.key-create-form .perm-grid,
+.key-feature-form .perm-grid { width: 100%; max-width: 480px; }
+.key-create-form .key-name-field .el-input { width: var(--form-control-w-mid); max-width: 100%; }
 .perm-col { border: 1px solid var(--surface-hover); padding: 12px 16px; min-width: 0; }
 .perm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .perm-row + .perm-row { margin-top: 4px; }
 .perm-row-label { font-size: 13px; font-weight: 500; color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
 .perm-row :deep(.el-switch) { flex: none; }
+/* 上置标签：与控件间距 6（全局单源），此处只压缩字段间距（单列紧凑）。 */
+.key-create-form .el-form-item,
+.key-feature-form .el-form-item { margin-bottom: 12px; }
 .key-section { margin: 24px 0 8px; }
 .perm-col-title { font-size: 13px; font-weight: 600; color: var(--text-regular); margin-bottom: 8px; }
 .section-label { font-size: 14px; font-weight: 600; color: var(--text-regular); margin: 20px 0 12px; }

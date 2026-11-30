@@ -4,7 +4,8 @@
 // 四道守卫，都是「基线钉」——当前数量必须恰好等于基线：变多 = 新增违规；变少 =
 // 基线过松，请在同一提交里把基线调低。存量随界面统一分批改掉。
 //
-//   U1 弹框宽度：width 只能是 §26-1 五种写法之一 min(520|640|760|960|1200px, 94vw)。
+//   U1 弹框宽度：width 只能是 §26-1 六种写法之一 min(480|520|640|760|960|1200px, 94vw)
+//      （480 = 48 + 标签 112 + 字段列 320；520 只用于无左标签列的内容，见 dsForm DS-IN-11）。
 //   U2 分区标题：分隔线式标题（<el-divider class="section-divider">）废止，改用
 //      DialogSectionHeader。
 //   U3 直角：样式里白名单外的非零圆角选择器。白名单 = 规范 §26-10 的四个语义图形
@@ -19,7 +20,7 @@ import assert from 'node:assert/strict'
 import { code, openTags, webFiles } from './_helpers.ts'
 
 // 内容自适应（fit-content）是 §27.31 新增的合法写法（任务详情按内容收缩）。
-const CANONICAL_DIALOG_WIDTH = /^(?:min\((520|640|760|960|1200)px, 94vw\)|fit-content)$/
+const CANONICAL_DIALOG_WIDTH = /^(?:min\((480|520|640|760|960|1200)px, 94vw\)|fit-content)$/
 
 /** 弹框开标签里不合规的宽度写法。 */
 const nonCanonicalDialogWidths = (tag: string): string[] => {
@@ -128,7 +129,7 @@ const BASELINE_SECTION_DIVIDER = 0
 const BASELINE_RADIUS = 0
 const BASELINE_FOOTER_ORDER = 0
 
-test('判别自检：弹框宽度只认五种写法', () => {
+test('判别自检：弹框宽度只认六种写法', () => {
   assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog width="min(640px, 94vw)" top="6vh">`), [])
   assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog width="min(1200px, 94vw)">`), [])
   assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog width="min(620px, 92vw)">`), ['min(620px, 92vw)'])

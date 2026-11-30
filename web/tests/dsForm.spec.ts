@@ -29,8 +29,8 @@ const widthTierViolations = (text: string): string[] => {
     if (!style) continue
     for (const m of style.matchAll(/width\s*:\s*([^;]+)/g)) {
       const value = m[1].trim()
-      if (['160px', '320px', '100%'].includes(value)) continue
-      if (/^var\(--form-control-w-(short|mid)\)$/.test(value)) continue
+      if (['160px', '320px', '480px', '100%'].includes(value)) continue
+      if (/^var\(--form-control-w-(short|mid|long)\)$/.test(value)) continue
       // 筛选工具栏统一宽（DS-FT：值 = 160，与短档同值）——令牌消费不算越档。
       if (value === 'var(--filter-w)') continue
       bad.push(`width: ${value}`)
@@ -39,7 +39,7 @@ const widthTierViolations = (text: string): string[] => {
   return bad
 }
 
-test('DS-IN-2：控件内联宽度只允许 160 / 320 / 满宽（或等值令牌）', () => {
+test('DS-IN-2：控件内联宽度只允许内容四档 短 160 / 中 320 / 长 480 / 满宽（或等值令牌）', () => {
   assert.deepEqual(widthTierViolations('<el-input style="width: 120px" />'), ['width: 120px'])
   assert.deepEqual(widthTierViolations('<el-select style="width: 320px;" />'), [])
   assert.deepEqual(widthTierViolations('<el-input style="width: 100%" />'), [])
@@ -48,36 +48,27 @@ test('DS-IN-2：控件内联宽度只允许 160 / 320 / 满宽（或等值令牌
   assert.deepEqual(bad, [], `输入宽度只有短 160 / 中 320 / 满宽三档：\n${bad.join('\n')}`)
 })
 
-/** §27.35：独占一行的输入类控件（该字段只有它一个控件，其后只允许说明）不得再写内联宽度。 */
-const INPUT_LIKE = ['el-input', 'el-select', 'el-date-picker', 'el-time-picker', 'el-time-select', 'el-cascader', 'el-tree-select', 'el-autocomplete']
-const FORM_CONTROLS = new Set([...INPUT_LIKE, 'el-input-number', 'el-switch', 'el-radio-group', 'el-radio', 'el-radio-button', 'el-checkbox-group', 'el-checkbox', 'el-button', 'el-upload'])
-const loneControlWidthViolations = (text: string): string[] => {
+/** §27.35：带左标签列表单的弹框不得取 520——字段列（520 − 48 − 标签列）落在中档 320 与满列之间，
+ *  多行文本会比单行输入长出 8–40px（用户实测「IP 白名单比密钥名称、过期时间长」）。
+ *  字段列要么正好是中档（480 = 48 + 112 + 320），要么宽到一眼可辨（≥ 640）。 */
+const narrowColumnDialogViolations = (text: string): string[] => {
   const bad: string[] = []
-  for (const item of text.matchAll(/<el-form-item\b[^>]*>([\s\S]*?)<\/el-form-item>/g)) {
-    const body = item[1]
-    if (/<el-form-item\b/.test(body)) continue // 嵌套字段壳交给内层
-    const tags = [...body.matchAll(/<(el-[a-z-]+|input|AccessibleLink|el-link)\b([^>]*?)>/g)]
-      .filter((m) => !(m[1] === 'input' && /display:\s*none/.test(m[2])))
-    const controls = tags.filter((m) => m[1] === 'input' || FORM_CONTROLS.has(m[1]))
-    if (controls.length !== 1 || tags.length !== 1) continue // 复合行（控件 + 按钮/链接）保留紧凑宽度
-    const [only] = controls as RegExpMatchArray[]
-    if (!INPUT_LIKE.includes(only[1]!)) continue // 数字输入保留 160
-    const style = /\sstyle="([^"]*)"/.exec(only[2] ?? '')?.[1]
-    if (style && /width\s*:/.test(style)) bad.push(`<${only[1]} style="${style}">`)
+  for (const m of text.matchAll(/<el-dialog\b[^>]*width="min\(520px, 94vw\)"[^>]*>([\s\S]*?)<\/el-dialog>/g)) {
+    if (/<el-form\b[^>]*:?label-width="/.test(m[1] ?? '')) bad.push(`第 ${text.slice(0, m.index).split('\n').length} 行的弹框`)
   }
   return bad
 }
 
-test('DS-IN-11：独占一行的输入类控件不写内联宽度（全局规则撑满控件列）', () => {
-  assert.deepEqual(loneControlWidthViolations('<el-form-item><el-input style="width: 320px" /></el-form-item>'), ['<el-input style="width: 320px">'])
-  assert.deepEqual(loneControlWidthViolations('<el-form-item><el-select style="width: 160px" /><el-button>x</el-button></el-form-item>'), [])
-  assert.deepEqual(loneControlWidthViolations('<el-form-item><el-input-number style="width: 160px" /></el-form-item>'), [])
-  assert.deepEqual(loneControlWidthViolations('<el-form-item><el-input style="width: 100%" /><FormNote :text="x" /></el-form-item>'), ['<el-input style="width: 100%">'])
-  const bad = VUE.flatMap((f) => loneControlWidthViolations(code(f)).map((v) => `${f}: ${v}`))
-  assert.deepEqual(bad, [], `独占一行的输入类控件由全局规则撑满控件列，不得写内联宽度：\n${bad.join('\n')}`)
+test('DS-IN-11：带左标签列表单的弹框宽度不取 520（字段列不落在中档与满列之间）', () => {
+  assert.deepEqual(narrowColumnDialogViolations('<el-dialog width="min(520px, 94vw)"><el-form label-width="112px"><el-input /></el-form></el-dialog>'), ['第 1 行的弹框'])
+  assert.deepEqual(narrowColumnDialogViolations('<el-dialog width="min(480px, 94vw)"><el-form label-width="112px" /></el-dialog>'), [])
+  assert.deepEqual(narrowColumnDialogViolations('<el-dialog width="min(520px, 94vw)"><p>确认？</p></el-dialog>'), [])
+  const bad = VUE.flatMap((f) => narrowColumnDialogViolations(code(f)).map((v) => `${f}: ${v}`))
+  assert.deepEqual(bad, [], `带左标签列的弹框用 480 / ≥640，不用 520：\n${bad.join('\n')}`)
 })
 
-/** §27.35 表单栅格（main.css 单源）：标签文字左对齐；输入类控件撑满控件列；页面卡片封顶 480。 */
+/** §27.35 表单栅格（main.css 单源）：标签文字左对齐；内容四档令牌齐全；页面卡片单行字段封顶长档；
+ *  不得再出现「输入类控件一律撑满字段列」的规则（2026-11-30 用户裁定：按内容给宽度，不撑满）。 */
 const formGridViolations = (css: string): string[] => {
   const out: string[] = []
   const LABEL = ':is(.dlg-form, .page-form) .el-form-item .el-form-item__label'
@@ -85,21 +76,22 @@ const formGridViolations = (css: string): string[] => {
     if (cssDeclarations(css, sel).get('justify-content') !== 'flex-start') out.push(`${sel} 必须 justify-content: flex-start（标签文字左对齐）`)
   }
   if (cssDeclarations(css, LABEL).get('text-align') !== 'left') out.push('标签 text-align 必须为 left')
-  if (!/--form-control-w: 480px;/.test(css)) out.push('缺少 --form-control-w: 480px 令牌')
-  const FILL = /\.el-form-item__content >\s*:is\(\.el-input, \.el-select, \.el-date-editor, \.el-cascader, \.el-textarea\)[^{]*\{\s*flex: 1 1 auto;\s*width: 100%;\s*min-width: 0;/
-  if (!FILL.test(css)) out.push('缺少「独占一行的输入类控件撑满控件列」规则')
-  if (!/\.page-form \.el-form-item__content >\s*:is\([^)]*\)[^{]*\{\s*max-width: var\(--form-control-w\);/.test(css)) out.push('页面卡片输入类控件必须封顶 --form-control-w')
+  for (const [token, value] of [['short', '160px'], ['mid', '320px'], ['long', '480px']] as const) {
+    if (!css.includes(`--form-control-w-${token}: ${value};`)) out.push(`缺少 --form-control-w-${token}: ${value} 令牌`)
+  }
+  if (!/\.page-form \.el-form-item__content >\s*:is\([^)]*\)[^{]*\{\s*max-width: var\(--form-control-w-long\);/.test(css)) out.push('页面卡片单行字段必须封顶 --form-control-w-long')
+  if (/\.el-form-item__content >[^{]*\{\s*flex: 1 1 auto;\s*width: 100%;/.test(css)) out.push('不得给输入类控件写「一律撑满字段列」规则（宽度按内容四档）')
   return out
 }
 
-test('DS-IN-12：标签文字左对齐；输入类控件撑满控件列（页面卡片封顶 480）', () => {
+test('DS-IN-12：标签文字左对齐；内容四档令牌齐全；页面卡片单行字段封顶 480；无「一律撑满」规则', () => {
   // 剥注释视图：注释混在声明之间会污染 cssDeclarations 的键。
   const css = code('src/styles/main.css')
   assert.deepEqual(formGridViolations(css), [])
-  // R-1 变异：标签退回右对齐 / 控件不再撑满，必须各自判红。
+  // R-1 变异：标签退回右对齐 / 封顶被去掉 / 加回撑满规则，必须各自判红。
   assert.ok(formGridViolations(css.replace('justify-content: flex-start;\n  text-align: left;', 'justify-content: flex-end;\n  text-align: left;')).length >= 1)
-  assert.ok(formGridViolations(css.replace('flex: 1 1 auto;\n  width: 100%;', 'flex: 1 1 auto;\n  width: auto;')).length >= 1)
-  assert.ok(formGridViolations(css.replace('max-width: var(--form-control-w);', 'max-width: none;')).length >= 1)
+  assert.ok(formGridViolations(css.replace('max-width: var(--form-control-w-long);', 'max-width: none;')).length >= 1)
+  assert.ok(formGridViolations(css + '\n.dlg-form .el-form-item__content > .el-input { flex: 1 1 auto;\n  width: 100%; }').length >= 1)
 })
 
 test('DS-IN-1：输入/选择/数字框高度 28（large 白名单除外）', () => {

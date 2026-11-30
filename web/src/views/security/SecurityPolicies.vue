@@ -296,7 +296,7 @@
               </div>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.common.refListLabel')">
-              <el-select v-model="ipWhitelistRefs" multiple filterable :placeholder="t('app.security.policies.common.refListPlaceholder')">
+              <el-select v-model="ipWhitelistRefs" multiple filterable :placeholder="t('app.security.policies.common.refListPlaceholder')" style="width: 100%">
                 <!-- 内置威胁名单仅可用于 IP ACL 黑名单（2026-09-24 用户裁定），信任名单不可引用 -->
                 <el-option-group v-if="customIpLists.length > 0" :label="t('app.security.policies.common.groupCustom')">
                   <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
@@ -350,7 +350,7 @@
           </FormNote>
           <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.waf.thresholdLabel')">
-              <el-select v-model="form.anomaly_threshold" :disabled="crsFieldsOff || isReadOnly">
+              <el-select v-model="form.anomaly_threshold" :disabled="crsFieldsOff || isReadOnly" style="width: var(--form-control-w-short)">
                 <el-option v-if="[1, 3].includes(form.anomaly_threshold)" :value="1" :label="t('app.security.policies.waf.thStrict', { n: 1 })" disabled />
                 <el-option v-if="form.anomaly_threshold === 3" :value="3" :label="t('app.security.policies.waf.thStrict', { n: 3 })" disabled />
                 <el-option :value="5" :label="t('app.security.policies.waf.thStandard', { n: 5 })" />
@@ -378,7 +378,7 @@
                 :show-all-levels="false"
                 popper-class="crs-rule-popper"
                 :placeholder="t('app.security.policies.waf.crsPlaceholder')"
-               
+                style="width: 100%"
 >
                 <template #default="{ data }">
                   <div v-if="data.isRule" class="crs-rule-option" :title="`${data.value} — ${data.fullLabel}`">
@@ -580,7 +580,7 @@
               </div></el-form-item>
             <div v-if="blockingEvalExclusionAlert" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.waf.blockingEvalWarn') }}</span></div>
             <el-form-item :label="t('app.security.policies.waf.customRulesLabel')">
-              <el-select v-model="selectedCustomRules" :disabled="form.mode === 'off'" multiple filterable :placeholder="t('app.security.policies.waf.customRulesPlaceholder')">
+              <el-select v-model="selectedCustomRules" :disabled="form.mode === 'off'" multiple filterable :placeholder="t('app.security.policies.waf.customRulesPlaceholder')" style="width: 100%">
                 <el-option v-for="rule in allCustomRules" :key="rule.id" :label="rule.name" :value="rule.id" />
               </el-select>
             </el-form-item>
@@ -618,7 +618,7 @@
                 </div>
               </el-form-item>
               <el-form-item :label="t('app.security.policies.common.refListLabel')">
-                <el-select v-model="ipACLListRefs" multiple filterable :placeholder="t('app.security.policies.common.refListPlaceholder')">
+                <el-select v-model="ipACLListRefs" multiple filterable :placeholder="t('app.security.policies.common.refListPlaceholder')" style="width: 100%">
                   <el-option-group v-if="form.ip_acl_mode === 'deny' && builtinIpLists.length > 0" :label="t('app.security.policies.common.groupBuiltin')">
                   <el-option v-for="l in builtinIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
                 </el-option-group>
@@ -680,7 +680,7 @@
                   filterable
                   clearable
                   :placeholder="t('app.security.policies.geo.regionPlaceholder')"
-                 
+                  style="width: 100%"
                 />
               </el-form-item>
               <!-- v2.3.8 爬虫豁免（方案 B）：已验证搜索引擎/AI 爬虫跳过地域拦截。
@@ -781,7 +781,7 @@
               <!-- 分区 4 · 豁免路径：只跳过人机挑战，其后的 WAF/IP 检查照常。 -->
               <div class="dlg-region-divider" role="separator" />
               <el-form-item :label="t('app.security.policies.human.exemptPathsLabel')">
-                <el-select v-model="form.human_exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.human.exemptPathsTip')" />
+                <el-select v-model="form.human_exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.human.exemptPathsTip')" style="width: 100%" />
                 <FormNote block scope="field"><p>{{ t('app.security.policies.human.exemptIpGuide') }}</p></FormNote>
               </el-form-item>
             </template>
@@ -843,7 +843,7 @@
         <div v-show="currentStep === WIZARD_STEP.BLOCK_PAGE" class="step-content">
           <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.bp.pageLabel')">
-              <el-select v-model="form.block_page_id" :placeholder="t('app.security.policies.bp.pagePlaceholder')">
+              <el-select v-model="form.block_page_id" :placeholder="t('app.security.policies.bp.pagePlaceholder')" style="width: var(--form-control-w-mid)">
                 <el-option v-if="editorPolicyType !== 'stage2'" :value="0" :label="t('app.security.policies.bp.noPageDefault')" />
                 <el-option v-for="p in ccFilteredBlockPages" :key="p.id" :label="pageLabel(p)" :value="p.id" />
               </el-select>
@@ -880,7 +880,7 @@
 
 
             <el-form-item v-if="editorPolicyType !== 'stage2'" :label="t('app.security.policies.bp.statusLabel')">
-              <el-select v-model="form.block_status_code" :disabled="form.block_page_id === 0">
+              <el-select v-model="form.block_status_code" style="width: var(--form-control-w-short)" :disabled="form.block_page_id === 0">
                 <el-option v-for="opt in STAGE_BLOCK_STATUS_OPTIONS" :key="opt.value" :value="opt.value" :label="opt.label" />
               </el-select>
               <FormNote :text="form.block_page_id === 0 ? t('app.security.policies.bp.statusTipNoPage') : t('app.security.policies.bp.statusTipDefault')" :tone="form.block_page_id === 0 ? 'warning' : undefined" />
@@ -1040,8 +1040,8 @@
       </template>
     </el-dialog>
 
-    <!-- 提取为名单：紧凑表单（4 个字段，无多行/表格）→ 520 档 -->
-    <el-dialog v-model="extractDialogVisible" class="dlg-form" width="min(520px, 94vw)" append-to-body :close-on-click-modal="false" :close-on-press-escape="!extracting" :show-close="!extracting">
+    <!-- 提取为名单：紧凑表单（名称 / 分类 = 中档 320）→ 480 档（标签 112 + 字段列 320） -->
+    <el-dialog v-model="extractDialogVisible" class="dlg-form" width="min(480px, 94vw)" append-to-body :close-on-click-modal="false" :close-on-press-escape="!extracting" :show-close="!extracting">
       <template #header>
         <DialogHeader :icon="Document" :title="t('app.security.policies.extract.title')" :subtitle="t('app.security.policies.extract.subtitle')" />
       </template>
@@ -1055,7 +1055,7 @@
           <el-input v-model="extractForm.name" :placeholder="t('app.security.policies.extract.namePlaceholder')" maxlength="50" show-word-limit />
         </el-form-item>
         <el-form-item :label="t('app.security.policies.extract.categoryLabel')">
-          <el-select v-model="extractForm.category" allow-create filterable default-first-option :placeholder="t('app.security.policies.extract.categoryPlaceholder')">
+          <el-select v-model="extractForm.category" allow-create filterable default-first-option :placeholder="t('app.security.policies.extract.categoryPlaceholder')" style="width: 100%">
             <el-option v-for="c in IP_LIST_CATEGORIES" :key="c" :label="ipListCategoryLabel(c)" :value="c" />
           </el-select>
         </el-form-item>

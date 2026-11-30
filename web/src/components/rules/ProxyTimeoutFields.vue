@@ -73,5 +73,5 @@ const update = (field: keyof ProxyTimeoutConfig, value: number | undefined): voi
 </script>
 
 <style scoped>
-.number-input { width: 120px; }
+.number-input { width: var(--form-control-w-short); } /* 数字输入统一短档 160（§27.35） */
 </style>

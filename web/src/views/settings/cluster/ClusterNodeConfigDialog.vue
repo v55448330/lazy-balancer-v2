@@ -213,5 +213,5 @@ const save = async (): Promise<void> => {
 
 <style scoped>
 .site-location-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.site-location-select { width: 260px; }
+.site-location-select { width: var(--form-control-w-mid); } /* 一般单选下拉 = 中档 320（§27.35） */
 </style>

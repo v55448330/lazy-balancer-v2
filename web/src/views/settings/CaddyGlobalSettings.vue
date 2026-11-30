@@ -8,7 +8,7 @@
     <el-form :model="settings" label-width="144px" class="caddy-form page-form settings-grid settings-grid--notes" :disabled="formFrozen">
       <DialogSectionHeader :title="t('app.settings.caddy.log.title')" />
       <el-form-item :label="t('app.settings.caddy.log.level')">
-        <el-select v-model="settings.caddy_log_level" :disabled="formFrozen">
+        <el-select v-model="settings.caddy_log_level" :disabled="formFrozen" style="width: var(--form-control-w-short)">
           <el-option label="debug" value="debug" />
           <el-option label="info" value="info" />
           <el-option label="warn" value="warn" />
@@ -222,7 +222,7 @@
 
   <el-dialog
     v-model="saveListDialogVisible"
-    width="min(520px, 94vw)"
+    width="min(480px, 94vw)"
     append-to-body
     :close-on-click-modal="false"
     :close-on-press-escape="!savingList"
@@ -237,10 +237,10 @@
         <span>{{ t('app.settings.caddy.trust.currentInlineRanges', { count: trustedRanges.length }) }}</span>
       </el-form-item>
       <el-form-item :label="t('app.settings.caddy.list.name')" required>
-        <el-input v-model="saveListForm.name" :placeholder="t('app.settings.caddy.list.name')" maxlength="50" show-word-limit />
+        <el-input v-model="saveListForm.name" :placeholder="t('app.settings.caddy.list.name')" maxlength="50" show-word-limit style="width: var(--form-control-w-mid)" />
       </el-form-item>
       <el-form-item :label="t('app.settings.caddy.list.category')">
-        <el-select v-model="saveListForm.category" allow-create filterable default-first-option :placeholder="t('app.settings.caddy.list.categoryPlaceholder')">
+        <el-select v-model="saveListForm.category" allow-create filterable default-first-option :placeholder="t('app.settings.caddy.list.categoryPlaceholder')" style="width: var(--form-control-w-mid)">
           <el-option v-for="c in IP_LIST_CATEGORIES" :key="c" :label="ipListCategoryLocalized(c)" :value="c" />
         </el-select>
       </el-form-item>
@@ -798,7 +798,7 @@ onUnmounted(() => logTail.stop())
 .trusted-inline-row { display: flex; align-items: flex-start; gap: 8px; width: 100%; max-width: 560px; }
 .trusted-inline-row .trusted-field { flex: 1; max-width: none; }
 .trusted-save-list-btn { flex-shrink: 0; margin-top: 4px; }
-.trusted-preset-field { width: 260px; }
+.trusted-preset-field { width: var(--form-control-w-mid); } /* 一般单选下拉 = 中档 320（§27.35） */
 .format-field { width: 100%; min-width: 0; }
 /* 说明块内的文档链接随正文（.form-note-block 已把 el-link 归一到 inherit；
    原生 a 同口径）。 */
