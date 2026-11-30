@@ -124,10 +124,14 @@ test('COR-6/DS-CC-1：CC 步骤防护模式与触发后动作是彩条分区标�
   // 「将应用于 N 条已关联规则」投影条已在全部步骤撤销（2026-11-30 用户裁定）：任何策略都靠
   // 关联规则生效，关联规则及数量只在「关联规则」步骤呈现。
   assert.doesNotMatch(POLICIES, /stage-projection-bar|bind\.appliesTo|bind\.relatedCount/, '任何步骤都不得再渲染投影条及其计数')
-  // 其余字段行仍是标准 label 行（不是被删掉的控件）。
+  // 其余字段行仍是标准 label 行；只有「标题即字段名」的两个单选组行不带 label（说明落在单选组下方，§27.36）。
   const items = openTags(cc, 'el-form-item')
-  assert.ok(items.length >= 4, `CC 步骤字段行数量异常：${items.length}`)
-  assert.deepEqual(items.filter((tag) => !/:label=/.test(tag)), [], 'CC 步骤普通字段行必须带 label')
+  assert.ok(items.length >= 6, `CC 步骤字段行数量异常：${items.length}`)
+  assert.equal(items.filter((tag) => !/:label=/.test(tag)).length, 2, '只有两个「标题即字段名」的单选组行可以不带 label')
+  assert.match(cc, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.whenLabel'\)" \/>\s*(?:<!--[\s\S]*?-->\s*)?<el-form-item>\s*<el-radio-group class="cc-choice-group"/, '防护模式：标题 → 无标签单选组行')
+  assert.match(cc, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.actionLabel'\)" \/>\s*<el-form-item>\s*<el-radio-group v-if="ccIntervention === 'anomaly'" class="cc-choice-group"/, '触发后动作：标题 → 无标签单选组行')
+  assert.match(cc, /<\/el-radio-group>\s*<FormNote block scope="field"><p>\{\{ t\('app\.security\.policies\.human\.whenTip'\) \}\}<\/p><\/FormNote>\s*<\/el-form-item>/, '防护模式说明落在单选组下方')
+  assert.doesNotMatch(cc, /<DialogSectionHeader[^>]*\/>\s*(?:<!--[\s\S]*?-->\s*)*<FormNote block/, 'CC 步骤分区标题后不得再挂说明块（说明跟着控件走）')
   // 判别自测：把分区标题换回行 label 的旧形态必须被判红。
   assert.match('<el-form-item :label="t(\'x\')">', /:label=/)
   assert.doesNotMatch('<el-form-item :label="t(\'x\')">', /<DialogSectionHeader/)
@@ -167,14 +171,16 @@ test('COR-8：内容防护步骤按「模式→阈值/规则组→响应检查�
   assert.deepEqual([...order].sort((a, b) => a - b), order, '分区顺序必须与用户裁定一致')
   // 「生效范围」分区只有投影条一句，已随投影条撤销（2026-11-30 用户裁定）。
   assert.doesNotMatch(waf, /preview\.scopeLabel|stage-projection-bar/, '生效范围分区与投影条不得残留')
-  // 说明块按分区拆分：阈值块只含阈值/CRS 口径，排除块只含排除/自定义规则口径。
+  // 说明块按字段拆分（§27.36）：阈值块只含阈值口径，CRS 口径单独一块挂在规则组下，
+  // 排除口径与自定义规则入口各挂各的字段。
   const thresholdNote = slice(waf, 'waf.thresholdTip', '</FormNote>')
-  assert.match(thresholdNote, /waf\.crsTip2/, '阈值与规则组口径同块')
-  assert.doesNotMatch(thresholdNote, /exclusionTableTip/, '排除口径不得混入阈值块')
-  const customNote = slice(waf, 'waf.exclusionTableTip', '</FormNote>')
-  assert.match(customNote, /waf\.customRulesTip/, '自定义规则入口与排除口径同块')
-  assert.doesNotMatch(customNote, /waf\.offTip/, '模式口径不得混入排除块')
-  assert.ok(!/FormNote block>\s*<p>\{\{ t\('app\.security\.policies\.waf\.offTip'/.test(waf) || true)
+  assert.doesNotMatch(thresholdNote, /crsTip|exclusionTableTip|customRulesTip/, '阈值块只含阈值口径')
+  const crsNote = slice(waf, 'waf.crsTip', '</FormNote>')
+  assert.match(crsNote, /waf\.crsTip2/, '规则组口径自成一块')
+  const exclusionNote = slice(waf, 'waf.exclusionTableTip', '</FormNote>')
+  assert.doesNotMatch(exclusionNote, /customRulesTip|waf\.offTip/, '自定义规则入口/模式口径不得混入排除块')
+  assert.match(slice(waf, 'waf.customRulesTip', '</FormNote>'), /goCreateEdit/, '自定义规则入口挂在自定义规则字段下')
+  assert.doesNotMatch(waf, /<DialogSectionHeader[^>]*\/>\s*(?:<!--[\s\S]*?-->\s*)*<FormNote block/, '内容防护步骤分区标题后不得再挂说明块')
 
   // 判别自测：8 段说明塞进一个块（旧形态）必须被判红。
   const oldBlock = '<FormNote block><p>offTip</p><p>thresholdTip</p><p>exclusionTableTip</p></FormNote>'

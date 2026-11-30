@@ -577,9 +577,9 @@ test('阶段 2 复用拦截页步骤：挑战页选择与页面内滑块/JS 组�
   assert.match(text, /<el-form-item :label="t\('app\.security\.policies\.bp\.pageLabel'\)">/, '挑战页选择器')
   // 2026-11-26 第四轮修订（DESIGN_SPEC §27.32 DS-CC-1）：CC 步骤的「防护模式 / 触发后动作」
   // 升级为带彩条的**分区标题**，控件左缘与标题同缘（弹框表单 label 上置，不再有 144px
-  // 标签列把控件推到右边）；说明是分区级整宽块，仍不得用 info-note-bar 冒充、不得自加内缩。
+  // 标签列把控件推到右边）；说明落在单选组下方（§27.36，2026-11-30），不得用 info-note-bar 冒充、不得自加内缩。
   assert.match(text, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.whenLabel'\)" \/>/, '防护模式 = 彩条分区标题')
-  assert.match(text, /<FormNote block><p>\{\{ t\('app\.security\.policies\.human\.whenTip'\) \}\}<\/p><\/FormNote>/, '防护模式说明 = 分区级整宽块')
+  assert.match(text, /<FormNote block scope="field"><p>\{\{ t\('app\.security\.policies\.human\.whenTip'\) \}\}<\/p><\/FormNote>/, '防护模式说明 = 单选组下方的字段级纯文本说明块（§27.36）')
   assert.match(text, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.actionLabel'\)" \/>/, '触发后动作 = 彩条分区标题')
   assert.doesNotMatch(text, /cc-step-note/, '说明不得再自加左右内缩（与字段列错位）')
   assert.doesNotMatch(code('src/locales/zh/security.ts'), /\{\{human_verify_widget\}\}/, 'i18n 文案不得内嵌双花括号：vue-i18n 渲染会抛错并吞掉页面选择器')

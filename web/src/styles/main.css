@@ -1070,6 +1070,10 @@ body .el-radio-button .el-radio-button__inner {
  * 由上方 el-input-number 规则同口径覆盖，不冲突。 */
 .el-input.el-input:not(.el-input--large) .el-input__wrapper { height: 28px; box-sizing: border-box; }
 .el-input.el-input:not(.el-input--large) .el-input__inner { height: 26px; line-height: 26px; font-size: 13px; }
+/* 日期/时间选择器外层也钉 28：EP 给 .el-date-editor.el-input 钉 height: --el-input-height(32)，
+ * 内壳被上面的规则压到 28 后外层仍是 32 → 挨着 28 的下拉时整体高 2px、错位（用户实测
+ * 规则库弹框“时间选择框和日期选择框没对齐”的根因）。 */
+.el-date-editor.el-input:not(.el-input--large) { height: 28px; }
 
 /* 自定义控件与开关：Element 变量覆盖不到的业务 chip/触发器单源收敛。 */
 body .el-switch .el-switch__core,

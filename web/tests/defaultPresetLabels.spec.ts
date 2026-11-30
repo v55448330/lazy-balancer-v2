@@ -170,7 +170,7 @@ test('策略页选择器/冲突提示/绑定链：名单名与对端策略名都
 })
 
 test('IP 名单页：表格名/引用策略/删除确认按键渲染，编辑框保留库内原文（改名=数据变更）', () => {
-  const ipTab = section(RULES_PAGE, 'name="ip-lists"', '</el-tab-pane>')
+  const ipTab = section(RULES_PAGE, 'v-show="activeTab === \'ip-lists\'"', 'ipListPage = 1" />')
   assert.match(ipTab, /openIpListDialog\(row as IPListRow\)">\{\{ presetName\(row as IPListRow\) \}\}/, '名单表格名必须键化')
   assert.doesNotMatch(ipTab, /\{\{ row\.name \}\}/, 'IP 名单页不得直出名单名')
   assert.equal((ipTab.match(/\{\{ presetName\(p\) \}\}/g) ?? []).length, 1, 'IP 名单页的引用策略 tooltip 键化')

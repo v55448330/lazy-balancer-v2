@@ -151,6 +151,8 @@ const labelViolations = (blocks: DialogBlock[]): string[] => {
       const close = b.text.indexOf('</el-form-item>', m.index)
       const inner = b.text.slice(m.index, close === -1 ? m.index + 600 : close)
       if (/#label/.test(inner) || /aria-label/.test(tag)) continue
+      // 「标题即字段名」：分区标题下直接跟单选组的无标签行，可见名称由分区标题承担（§27.36）。
+      if (/^\s*<el-radio-group[^>]*class="cc-choice-group"/.test(inner.slice(tag.length))) continue
       out.push(`${b.file}:${b.line + b.text.slice(0, m.index).split('\n').length - 1} el-form-item 无标签：${tag.slice(0, 70)}`)
     }
   }

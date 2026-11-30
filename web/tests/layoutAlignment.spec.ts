@@ -25,17 +25,16 @@ test('定时更新卡片：两输入框严格同高 28px（原生容器锚定 + 
   assert.ok(!/schedule-editor__time[^{]*:deep/.test(editor), ':deep 不得锚在组件根 class（无 data-v，恒不匹配）')
 })
 
-test('IP 地址列表 tab：工具栏 flex 垂直居中（搜索框与新建按钮对齐）', () => {
-  // 工具栏几何已收敛 main.css（DS-FT 单源），页面不再各自声明。
-  const toolbar = cssDeclarations(code('src/styles/main.css'), '.table-toolbar')
-  assert.equal(toolbar.get('align-items'), 'center', '工具栏必须显式垂直居中（默认 stretch 会把按钮拉高错位）')
-  assert.equal(toolbar.get('display'), 'flex')
+test('IP 地址列表 tab：搜索框与新建按钮在 tab 切换同行右对齐（垂直居中，按钮小尺寸）', () => {
+  // 2026-11-30 用户裁定：工具并入 tab 行以节省页面高度（DS-FT-13 同款）；工具列 flex 垂直居中。
   const page = code('src/views/security/SecurityRules.vue')
-  // 该工具栏确实是 IP 列表 tab 的容器（共用类不得被改名前误伤）
-  const ipTab = section(page, 'name="ip-lists"', '</el-tab-pane>')
-  assert.match(ipTab, /class="table-toolbar ip-list-toolbar"/)
-  assert.match(ipTab, /class="search-input"/)
-  assert.match(ipTab, /ipTab\.newList/)
+  const tools = cssDeclarations(page, '.rules-tab-tools')
+  assert.equal(tools.get('align-items'), 'center', '工具列必须显式垂直居中（默认 stretch 会把按钮拉高错位）')
+  assert.equal(tools.get('display'), 'flex')
+  const ipTools = section(page, 'v-model="ipListSearch"', '</template>')
+  assert.match(ipTools, /class="rules-tab-search"/)
+  assert.match(ipTools, /size="small" type="primary" :icon="Plus" @click="openIpListDialog\(\)"[^>]*>\{\{ t\('common\.app\.views\.secRules\.ipTab\.newList'\)/)
+  assert.doesNotMatch(page, /class="table-toolbar/, '规则集页不再有独占一行的工具栏')
 })
 
 test('自定义规则条件行：删除按钮高度=输入框高度（24px small）且内容居中', () => {

@@ -111,7 +111,7 @@ test('引用策略列｜跨栈对表：字段名与后端列表行一致，删�
 
 test('引用策略列｜渲染点：计数 + 悬浮逐条具名 + 零引用占位，与 IP 名单引用列同形', () => {
   const text = code(RULES)
-  const customTab = section(text, 'name="custom"', 'name="ip-lists"')
+  const customTab = section(text, 'v-show="activeTab === \'custom\'"', 'v-show="activeTab === \'ip-lists\'"')
   const columnTag = openTags(customTab, 'el-table-column').find((tag) => tag.includes("t('common.app.views.secRules.customTab.colPolicyRefs')"))
   assert.ok(columnTag, '自定义规则表必须有“引用策略”列')
   const column = elementSlice(customTab, customTab.indexOf(columnTag), 'el-table-column')
@@ -123,7 +123,7 @@ test('引用策略列｜渲染点：计数 + 悬浮逐条具名 + 零引用占�
   )
   assert.match(column, /<span>\{\{ row\.ref_count \}\}<\/span>/, '单元格显示引用总数（含禁用策略）')
   assert.match(column, /<template v-else>\{\{ row\.ref_count \}\}<\/template>/, '零引用显示数字 0（不再显示“未被引用”）')
-  const ipTab = section(text, 'name="ip-lists"', '</el-tab-pane>')
+  const ipTab = section(text, 'v-show="activeTab === \'ip-lists\'"', 'ipListPage = 1" />')
   assert.match(ipTab, /<template v-else>\{\{ row\.ref_count \}\}<\/template>/, '同页 IP 名单引用列零值同口径')
 })
 

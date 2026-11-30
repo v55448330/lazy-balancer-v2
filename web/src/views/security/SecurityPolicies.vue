@@ -283,19 +283,14 @@
           <!-- 「将应用于 N 条已关联规则」投影条已撤销（2026-11-30 用户裁定）：任何策略都靠
                关联规则生效，逐步骤重复这句没有信息量、还占弹框高度；关联规则及其数量只在
                「关联规则」步骤呈现（信任名单 / WAF / 访问控制 / 拦截页步骤同此）。 -->
-          <!-- 本分区唯一说明块：信任名单语义（多句）+ 引用冲突警示 + 检测态口径。
-               名单/引用下拉都占满行宽，说明无法行内右置。 -->
-          <FormNote block>
-              <p>{{ t('app.security.policies.stage0.trustTip') }}</p>
-              <p v-if="showWhitelistRefHint" class="port-warning">{{ whitelistRefHint }}</p>
-              <p>{{ form.trust_detection ? t('app.security.policies.stage0.detectOn') : t('app.security.policies.stage0.detectOff') }}</p>
-          </FormNote>
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.stage0.trustIpLabel')">
               <div class="acl-inline-row">
                 <el-select v-model="ipWhitelist" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.common.ipEntryPlaceholder')" class="acl-inline-select" />
                 <el-button size="default" v-if="!isReadOnly" link type="primary" class="acl-extract-btn" :disabled="ipWhitelist.length === 0" @click="openExtractDialog('trust')">{{ t('app.security.policies.common.extractAsList') }}</el-button>
               </div>
+              <!-- 信任名单语义（跳过哪些阶段 / 混合策略的降级口径）：信任 IP 字段的说明（§27.36） -->
+              <FormNote block scope="field"><p>{{ t('app.security.policies.stage0.trustTip') }}</p></FormNote>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.common.refListLabel')">
               <el-select v-model="ipWhitelistRefs" multiple filterable :placeholder="t('app.security.policies.common.refListPlaceholder')" style="width: 100%">
@@ -304,11 +299,16 @@
                   <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
                 </el-option-group>
               </el-select>
-              <!-- 地址级冲突实时警告（本区条目：信任 IP × 他策略黑名单）：引用名单字段的字段级纯文本提醒（§27.36） -->
-              <FormNote v-if="whitelistSectionAlert" block scope="field" tone="warning"><p>{{ whitelistSectionAlert }}</p></FormNote>
+              <!-- 引用口径 + 条数合计 + 地址级冲突提醒（本区条目：信任 IP × 他策略黑名单）都挂在引用名单字段下 -->
+              <FormNote :text="t('app.security.policies.acl.refTip')" />
+              <FormNote v-if="showWhitelistRefHint || whitelistSectionAlert" block scope="field">
+                <p v-if="showWhitelistRefHint"><FormNote tone="warning" :text="whitelistRefHint" /></p>
+                <p v-if="whitelistSectionAlert"><FormNote tone="warning" :text="whitelistSectionAlert" /></p>
+              </FormNote>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.stage0.keepDetectLabel')">
               <el-switch v-model="form.trust_detection" />
+              <FormNote :text="form.trust_detection ? t('app.security.policies.stage0.detectOn') : t('app.security.policies.stage0.detectOff')" />
             </el-form-item>
 
           </el-form>
@@ -319,12 +319,8 @@
           <!-- 一步一个 el-form（§27.35）：标签列按内容自适应是「每个表单取最长标签」——同一步
                拆成多个表单会让各分区的控件列起点错开，所以分区标题、说明块与字段行同在一个表单里。 -->
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
-            <!-- 分区 1 · 检测模式：本区唯一说明块（模式四态语义），单选组在其下。 -->
+            <!-- 分区 1 · 检测模式：单选组直接挂在分区标题下（标题即字段名），四态语义说明落在单选组下方。 -->
             <DialogSectionHeader :title="t('app.security.policies.waf.modeLabel')" />
-            <FormNote block>
-              <p>{{ t('app.security.policies.waf.offTip') }}</p>
-              <p>{{ t('app.security.policies.waf.customTip') }}</p>
-            </FormNote>
             <!-- 分区标题即字段名：单选组直接挂在分区标题下、左缘与标题同缘（与 CC 步骤
                  同一口径，2026-11-26 用户裁定），不再套一行同名 label 把控件推到标签列之后；
                  单选组无可视 label，由 aria-label 承担可访问名称。 -->
@@ -340,15 +336,13 @@
               <FormNote v-if="form.mode === 'off'" :text="t('app.security.policies.waf.offHint')" tone="warning" />
               <FormNote v-else-if="form.mode === 'custom_only'" :text="t('app.security.policies.waf.customOnlyHint')" tone="warning" />
             </div>
-
-            <!-- 分区 2 · 阈值与规则组：计分口径 + CRS 留空语义一条整宽说明块。 -->
-            <DialogSectionHeader :title="`${t('app.security.policies.waf.thresholdLabel')} / ${t('app.security.policies.waf.crsGroupsLabel')}`" />
             <FormNote block>
-              <p>{{ t('app.security.policies.waf.thresholdTip') }}</p>
-              <p>{{ t('app.security.policies.waf.thresholdTip2') }}</p>
-              <p>{{ t('app.security.policies.waf.crsTip') }}</p>
-              <p>{{ t('app.security.policies.waf.crsTip2') }}</p>
+              <p>{{ t('app.security.policies.waf.offTip') }}</p>
+              <p>{{ t('app.security.policies.waf.customTip') }}</p>
             </FormNote>
+
+            <!-- 分区 2 · 阈值与规则组：计分口径挂在异常阈值下、CRS 留空语义挂在规则组下（§27.36）。 -->
+            <DialogSectionHeader :title="`${t('app.security.policies.waf.thresholdLabel')} / ${t('app.security.policies.waf.crsGroupsLabel')}`" />
             <el-form-item :label="t('app.security.policies.waf.thresholdLabel')">
               <el-select v-model="form.anomaly_threshold" :disabled="crsFieldsOff || isReadOnly" style="width: var(--form-control-w-short)">
                 <el-option v-if="[1, 3].includes(form.anomaly_threshold)" :value="1" :label="t('app.security.policies.waf.thStrict', { n: 1 })" disabled />
@@ -358,6 +352,10 @@
                 <el-option :value="15" :label="t('app.security.policies.waf.thVeryLoose', { n: 15 })" />
                 <el-option :value="20" :label="t('app.security.policies.waf.thUltraLoose', { n: 20 })" />
               </el-select>
+              <FormNote block scope="field">
+                <p>{{ t('app.security.policies.waf.thresholdTip') }}</p>
+                <p>{{ t('app.security.policies.waf.thresholdTip2') }}</p>
+              </FormNote>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.waf.crsGroupsLabel')">
               <!-- 懒加载级联多选：一级规则组节点（剔 01/49/59），展开组时才生成该组
@@ -401,10 +399,12 @@
                   @close="removeCrsGroupValue(opt.value)"
                 >{{ opt.label }}</StatusTag>
               </div>
-              <!-- 跨策略 CRS 规则组重复 / 响应阶段组缺检查：规则组字段的字段级纯文本提醒（§27.36），逐行按条件出现 -->
-              <FormNote v-if="wafStepCrsAlert || hasResponsePhaseGroupWithoutCheck" block scope="field" tone="warning">
-                <p v-if="wafStepCrsAlert">{{ wafStepCrsAlert }}</p>
-                <p v-if="hasResponsePhaseGroupWithoutCheck">{{ t('app.security.policies.waf.responsePhaseWarn') }}</p>
+              <!-- 规则组口径 + 跨策略重复 / 响应阶段缺检查提醒：规则组字段的字段级说明 -->
+              <FormNote block scope="field">
+                <p>{{ t('app.security.policies.waf.crsTip') }}</p>
+                <p>{{ t('app.security.policies.waf.crsTip2') }}</p>
+                <p v-if="wafStepCrsAlert"><FormNote tone="warning" :text="wafStepCrsAlert" /></p>
+                <p v-if="hasResponsePhaseGroupWithoutCheck"><FormNote tone="warning" :text="t('app.security.policies.waf.responsePhaseWarn')" /></p>
               </FormNote>
             </el-form-item>
             <!-- 分区 3 · 响应检查：两个开关都带字段级说明（行内），不再混入其它区的长文。 -->
@@ -420,13 +420,8 @@
               <FormNote v-if="form.log_request_body" block scope="field" tone="warning"><p>{{ t('app.security.policies.waf.logRequestBodyWarn') }}</p></FormNote>
             </el-form-item>
 
-            <!-- 分区 4 · 自定义规则与排除：排除口径 + 自定义规则入口一条整宽说明块，
-               其后才是排除编辑器与自定义规则选择器。 -->
+            <!-- 分区 4 · 自定义规则与排除：排除口径挂在排除项下、自定义规则入口挂在自定义规则下。 -->
             <DialogSectionHeader :title="`${t('app.security.policies.waf.customRulesLabel')} / ${t('app.security.policies.waf.exclusionLabel')}`" />
-            <FormNote block>
-              <p>{{ t('app.security.policies.waf.exclusionTableTip') }}</p>
-              <p>{{ t('app.security.policies.waf.customRulesTip') }}<AccessibleLink type="primary" @click="goToCustomRulesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></p>
-            </FormNote>
             <el-form-item :label="t('app.security.policies.waf.exclusionLabel')" for="radio---11">
               <input type="text" id="radio---11" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
               <div class="exclusion-body">
@@ -572,13 +567,19 @@
               </template>
             
               </div>
-              <!-- 拦截评估排除与规则组冲突：排除项字段的字段级纯文本提醒（§27.36） -->
-              <FormNote v-if="blockingEvalExclusionAlert" block scope="field" tone="warning"><p>{{ t('app.security.policies.waf.blockingEvalWarn') }}</p></FormNote>
+              <!-- 排除口径（有条目时；空态自带引导文案，不重复）+ 拦截评估排除与规则组冲突提醒：排除项字段的字段级说明 -->
+              <FormNote v-if="crsExcludedRows.length > 0 || blockingEvalExclusionAlert" block scope="field">
+                <p v-if="crsExcludedRows.length > 0">{{ t('app.security.policies.waf.exclusionTableTip') }}</p>
+                <p v-if="blockingEvalExclusionAlert"><FormNote tone="warning" :text="t('app.security.policies.waf.blockingEvalWarn')" /></p>
+              </FormNote>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.waf.customRulesLabel')">
               <el-select v-model="selectedCustomRules" :disabled="form.mode === 'off'" multiple filterable :placeholder="t('app.security.policies.waf.customRulesPlaceholder')" style="width: 100%">
                 <el-option v-for="rule in allCustomRules" :key="rule.id" :label="rule.name" :value="rule.id" />
               </el-select>
+              <FormNote block scope="field">
+                <p>{{ t('app.security.policies.waf.customRulesTip') }}<AccessibleLink type="primary" @click="goToCustomRulesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></p>
+              </FormNote>
             </el-form-item>
           </el-form>
         </div>
@@ -698,24 +699,21 @@
             <!-- 分区 1 · 防护模式（三档单选，消灭「智能触发 vs CC检测开关」重复）：
                  none=off / always=force（恒挑战）/ anomaly=auto+检测开（阈值触发）。 -->
             <DialogSectionHeader :title="t('app.security.policies.human.whenLabel')" />
-            <FormNote block><p>{{ t('app.security.policies.human.whenTip') }}</p></FormNote>
-            <el-radio-group class="cc-choice-group" :model-value="ccIntervention" :aria-label="t('app.security.policies.human.whenLabel')" @update:model-value="onInterventionChange">
-              <el-radio-button value="none">{{ t('app.security.policies.human.whenNone') }}</el-radio-button>
-              <el-radio-button value="always">{{ t('app.security.policies.human.whenAlways') }}</el-radio-button>
-              <el-radio-button value="anomaly">{{ t('app.security.policies.human.whenAnomaly') }}</el-radio-button>
-            </el-radio-group>
+            <!-- 标题即字段名：单选组套无标签表单项（内容从行首起、左缘与标题同缘），说明落在单选组下方，
+                 与下一分区保持行距（§27.36：说明跟着它解释的控件走）。 -->
+            <el-form-item>
+              <el-radio-group class="cc-choice-group" :model-value="ccIntervention" :aria-label="t('app.security.policies.human.whenLabel')" @update:model-value="onInterventionChange">
+                <el-radio-button value="none">{{ t('app.security.policies.human.whenNone') }}</el-radio-button>
+                <el-radio-button value="always">{{ t('app.security.policies.human.whenAlways') }}</el-radio-button>
+                <el-radio-button value="anomaly">{{ t('app.security.policies.human.whenAnomaly') }}</el-radio-button>
+              </el-radio-group>
+              <FormNote block scope="field"><p>{{ t('app.security.policies.human.whenTip') }}</p></FormNote>
+            </el-form-item>
               <template v-if="ccIntervention !== 'none'">
               <!-- 分区 2 · 异常阈值：仅「智能触发」展开（always=force 恒挑战，阈值不参与）。 -->
               <template v-if="ccIntervention === 'anomaly'">
                 <div class="dlg-region-divider" role="separator" />
                 <DialogSectionHeader :title="t('app.security.policies.human.ccSection')" />
-                <!-- 本分区唯一说明块：窗口计数口径（多句）+ 阈值取值参考 + 或关系口径。
-                     说明块整宽（用满剩余宽，不按字符数提前折行）。 -->
-                <FormNote block>
-                  <p>{{ t('app.security.policies.human.ccRpsExplain', { n: form.cc_rps_limit, sec: form.cc_rps_window, total: ccWindowBudget(form.cc_rps_limit, form.cc_rps_window) }) }}</p>
-                  <p>{{ t('app.security.policies.human.ccRpsGuide') }}</p>
-                  <p>{{ t('app.security.policies.human.ccEvalTip') }}</p>
-                </FormNote>
                 <!-- 数字与单位同行：速率 + 窗口合成一行（单位不参与 flex 增长，
                      否则「秒窗口」会被挤到下一条——用户实测的断行根因）。 -->
                 <el-form-item :label="t('app.security.policies.human.ccRpsLabel')">
@@ -725,6 +723,11 @@
                     <el-input-number v-model="form.cc_rps_window" :min="1" :max="3600" controls-position="right" style="width: var(--form-control-w-short)" />
                     <FormNote class="cc-unit" hint-layout="inline" :text="t('app.security.policies.human.ccRpsSec')" />
                   </div>
+                  <!-- 窗口计数口径 + 阈值取值参考：请求速率阈值的字段级说明 -->
+                  <FormNote block scope="field">
+                    <p>{{ t('app.security.policies.human.ccRpsExplain', { n: form.cc_rps_limit, sec: form.cc_rps_window, total: ccWindowBudget(form.cc_rps_limit, form.cc_rps_window) }) }}</p>
+                    <p>{{ t('app.security.policies.human.ccRpsGuide') }}</p>
+                  </FormNote>
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.cc4xxLabel')">
                   <el-input-number v-model="form.cc_4xx_ratio" :min="0" :max="100" controls-position="right" style="width: var(--form-control-w-short)" />
@@ -736,21 +739,25 @@
                   <el-input-number v-if="form.cc_session_anomaly" v-model="form.cc_session_ua_threshold" :min="1" :max="100" controls-position="right" style="width: var(--form-control-w-short); margin-left: var(--form-note-gap)" />
                   <FormNote v-if="form.cc_session_anomaly" :text="t('app.security.policies.human.ccSessionTip')" />
                 </el-form-item>
+                <!-- 或关系口径覆盖三个条件，不属于单个字段：本分区唯一说明块，放在字段之后 -->
+                <FormNote block><p>{{ t('app.security.policies.human.ccEvalTip') }}</p></FormNote>
               </template>
               <!-- 分区 3 · 触发后动作：三档单选（与「防护模式」正交）；验证方式降为
                    challenge 子参数，动作选项不再含「滑块/JS」字样；force 恒挑战，选择器隐藏。 -->
               <div class="dlg-region-divider" role="separator" />
               <DialogSectionHeader :title="t('app.security.policies.human.actionLabel')" />
-              <FormNote block>
-                <p>{{ ccIntervention === 'anomaly' ? t('app.security.policies.human.actionTip') : t('app.security.policies.human.alwaysChallengeTip') }}</p>
-                <p>{{ t('app.security.policies.human.pageInNextStep') }}</p>
-                <p>{{ t('app.security.policies.human.autobanLinkTip') }}<AccessibleLink type="primary" @click="goToAutobanConfig">{{ t('app.security.policies.human.autobanLinkLabel') }}</AccessibleLink></p>
-              </FormNote>
-              <el-radio-group v-if="ccIntervention === 'anomaly'" class="cc-choice-group" v-model="form.cc_trigger_action" :aria-label="t('app.security.policies.human.actionLabel')">
-                <el-radio-button value="challenge">{{ t('app.security.policies.human.actionChallenge') }}</el-radio-button>
-                <el-radio-button value="queue">{{ t('app.security.policies.human.actionQueue') }}</el-radio-button>
-                <el-radio-button value="reject">{{ t('app.security.policies.human.actionReject') }}</el-radio-button>
-              </el-radio-group>
+              <el-form-item>
+                <el-radio-group v-if="ccIntervention === 'anomaly'" class="cc-choice-group" v-model="form.cc_trigger_action" :aria-label="t('app.security.policies.human.actionLabel')">
+                  <el-radio-button value="challenge">{{ t('app.security.policies.human.actionChallenge') }}</el-radio-button>
+                  <el-radio-button value="queue">{{ t('app.security.policies.human.actionQueue') }}</el-radio-button>
+                  <el-radio-button value="reject">{{ t('app.security.policies.human.actionReject') }}</el-radio-button>
+                </el-radio-group>
+                <FormNote block scope="field">
+                  <p>{{ ccIntervention === 'anomaly' ? t('app.security.policies.human.actionTip') : t('app.security.policies.human.alwaysChallengeTip') }}</p>
+                  <p>{{ t('app.security.policies.human.pageInNextStep') }}</p>
+                  <p>{{ t('app.security.policies.human.autobanLinkTip') }}<AccessibleLink type="primary" @click="goToAutobanConfig">{{ t('app.security.policies.human.autobanLinkLabel') }}</AccessibleLink></p>
+                </FormNote>
+              </el-form-item>
               <!-- challenge 子参数：验证方式 + 通过有效期（仅有效动作=challenge 时显示）。 -->
               <template v-if="ccEffectiveActionValue === 'challenge'">
                 <el-form-item :label="t('app.security.policies.human.typeLabel')">
@@ -4089,10 +4096,10 @@ onMounted(async () => {
 /* CC 步骤（§27.32，2026-11-26 第四轮用户裁定）：
  * - 防护模式 / 触发后动作 = 带彩条分区标题（DialogSectionHeader），单选组左缘与标题
  *   同缘（弹框表单 label 上置后没有 144px 左标签列，控件不右移）；
- * - 区块（分区标题/说明块/控件组）之间间距统一 24：分隔线 24 上下、紧邻标题不再叠加。 */
+ * - 区块（分区标题/单选组/字段）之间间距统一 24：分隔线 24 上下、紧邻标题不再叠加；
+ *   说明一律落在它解释的控件下方（§27.36），标题后不再挂说明块。 */
 .cc-step .dlg-region-divider { margin: 24px 0; }
 .cc-step .dlg-region-divider + .dsh-head { margin-top: 0; }
-.cc-step .dsh-head + .form-note-block { margin-top: 0; }
 .cc-choice-group { display: flex; flex-wrap: wrap; width: 100%; margin-top: 4px; }
 .cc-choice-group :deep(.el-radio-button) { flex: 1 1 0; }
 .cc-choice-group :deep(.el-radio-button__inner) { width: 100%; white-space: nowrap; }

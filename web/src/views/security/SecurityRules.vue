@@ -78,11 +78,24 @@
     </el-alert>
 
     <el-card class="ds-card">
-      <el-tabs v-model="activeTab">
-        <el-tab-pane :label="t('common.app.views.secRules.rulesTab.tabCrs')" name="rules">
-          <div class="table-toolbar">
-            <el-input v-model="searchQuery" :placeholder="t('common.app.views.secRules.rulesTab.searchPlaceholder')" clearable :prefix-icon="Search" class="search-input" @clear="searchRules" @keyup.enter="searchRules" />
-          </div>
+      <!-- tab 头与工具同行（DS-FT-13 同款，2026-11-30 用户裁定：搜索框/按钮放 tab 切换同行，
+           节省页面高度；按钮小尺寸）；tab 内容按 activeTab 用 v-show 分块渲染在下一行。 -->
+      <div class="rules-tabs-row">
+        <el-tabs v-model="activeTab" class="rules-type-tabs">
+          <el-tab-pane :label="t('common.app.views.secRules.rulesTab.tabCrs')" name="rules" />
+          <el-tab-pane :label="t('common.app.views.secRules.customTab.tabCustom')" name="custom" />
+          <el-tab-pane :label="t('common.app.views.secRules.ipTab.tabIpLists')" name="ip-lists" />
+        </el-tabs>
+        <div class="rules-tab-tools">
+          <el-input v-if="activeTab === 'rules'" v-model="searchQuery" :placeholder="t('common.app.views.secRules.rulesTab.searchPlaceholder')" clearable :prefix-icon="Search" class="rules-tab-search" @clear="searchRules" @keyup.enter="searchRules" />
+          <el-button v-else-if="activeTab === 'custom' && !isReadOnly" size="small" type="primary" :icon="Plus" @click="openRuleDialog()">{{ t('common.app.views.secRules.customTab.newRule') }}</el-button>
+          <template v-else-if="activeTab === 'ip-lists'">
+            <el-input v-model="ipListSearch" :placeholder="t('common.app.views.secRules.ipTab.ipSearchPlaceholder')" clearable :prefix-icon="Search" class="rules-tab-search" />
+            <el-button v-if="!isReadOnly" size="small" type="primary" :icon="Plus" @click="openIpListDialog()">{{ t('common.app.views.secRules.ipTab.newList') }}</el-button>
+          </template>
+        </div>
+      </div>
+      <div v-show="activeTab === 'rules'" class="rules-tab-content">
           <el-table class="ds-table" :data="rules" v-loading="loadingRules" stripe @row-click="openRuleContent" style="cursor: pointer">
             <template #empty><EmptyState :description="rulesLoadError ? t('common.app.views.secRules.rulesTab.loadFailRetry') : t('common.app.views.secRules.rulesTab.emptyRules')" :image-size="60" /></template>
             <el-table-column prop="filename" :label="t('common.app.views.secRules.rulesTab.colFilename')" min-width="320" show-overflow-tooltip />
@@ -102,8 +115,8 @@
           <div>
             <TablePager v-model:current-page="page" v-model:page-size="pageSize" :total="total" @current-change="fetchRules" @size-change="onRulesSizeChange" />
           </div>
-        </el-tab-pane>
-      <el-tab-pane :label="t('common.app.views.secRules.customTab.tabCustom')" name="custom">
+      </div>
+      <div v-show="activeTab === 'custom'" class="rules-tab-content">
             <el-alert v-if="customRulesError || usersError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
               <template #title>
                 <div class="polling-error-title">
@@ -112,9 +125,6 @@
                 </div>
               </template>
             </el-alert>
-            <div class="table-toolbar">
-              <el-button size="default" v-if="!isReadOnly" type="primary" :icon="Plus" @click="openRuleDialog()">{{ t('common.app.views.secRules.customTab.newRule') }}</el-button>
-            </div>
             <el-table class="ds-table" :data="customRulesPaged" v-loading="loadingCustom" stripe>
             <template #empty>
               <EmptyState v-if="!customRulesError" :description="t('common.app.views.secRules.customTab.emptyCustomRules')" :image-size="60" />
@@ -187,8 +197,8 @@
           <div>
             <TablePager v-model:current-page="customPage" v-model:page-size="customPageSize" :total="customRules.length" @size-change="customPage = 1" />
           </div>
-        </el-tab-pane>
-        <el-tab-pane :label="t('common.app.views.secRules.ipTab.tabIpLists')" name="ip-lists">
+      </div>
+      <div v-show="activeTab === 'ip-lists'" class="rules-tab-content">
             <el-alert v-if="ipListsError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
               <template #title>
                 <div class="polling-error-title">
@@ -197,10 +207,6 @@
                 </div>
               </template>
             </el-alert>
-          <div class="table-toolbar ip-list-toolbar">
-            <el-input v-model="ipListSearch" :placeholder="t('common.app.views.secRules.ipTab.ipSearchPlaceholder')" clearable :prefix-icon="Search" class="search-input" />
-            <el-button size="default" v-if="!isReadOnly" type="primary" :icon="Plus" @click="openIpListDialog()">{{ t('common.app.views.secRules.ipTab.newList') }}</el-button>
-          </div>
           <el-table class="ds-table" :data="ipListsPaged" v-loading="loadingIpLists" stripe :row-class-name="ipListRowClassName">
             <template #empty>
               <EmptyState v-if="!ipListsError" :description="t('common.app.views.secRules.ipTab.emptyIpLists')" :image-size="60" />
@@ -257,8 +263,7 @@
           <div>
             <TablePager v-model:current-page="ipListPage" v-model:page-size="ipListPageSize" :total="ipListsFiltered.length" @size-change="ipListPage = 1" />
           </div>
-        </el-tab-pane>
-      </el-tabs>
+      </div>
     </el-card>
 
     <!-- 规则内容预览：代码高亮只读视图（复合编辑 → 960 档；顶边全局 6vh） -->
@@ -2286,10 +2291,16 @@ onUnmounted(() => {
 .regex-test-result.regex-match { color: var(--success); }
 .regex-test-result.regex-nomatch { color: var(--danger); }
 .regex-test-result.regex-invalid { color: var(--warning); }
-/* 工具栏：搜索框与操作按钮同行——对齐/间距由 main.css .table-toolbar（DS-FT 单源）
-   提供，本页只声明搜索框宽度档。 */
-.search-input { width: var(--form-control-w-mid); }
-.ip-list-toolbar { gap: 12px; }
+/* tab 头与工具同行（DS-FT-13 同款）：tab 头 40 高，工具列 40 高按中线对齐（搜索框 28 → 上偏 6，
+   小按钮 24 → 上偏 8）；搜索框中档 320。窄屏工具列换行占满一行。 */
+.rules-tabs-row { display: flex; align-items: flex-start; gap: 16px; }
+.rules-tabs-row .rules-type-tabs { flex: 1 1 auto; min-width: 0; }
+.rules-tab-tools { display: flex; align-items: center; gap: 8px; height: 40px; flex: 0 0 auto; }
+.rules-tab-tools .rules-tab-search { width: var(--form-control-w-mid); }
+@media (max-width: 1100px) {
+  .rules-tabs-row { flex-wrap: wrap; }
+  .rules-tab-tools { flex: 1 1 auto; height: auto; }
+}
 .entries-block { width: 100%; }
 .entries-toolbar { display: flex; align-items: center; margin-top: 8px; }
 .entries-toolbar-right { margin-left: auto; }
