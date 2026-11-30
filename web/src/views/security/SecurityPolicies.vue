@@ -118,7 +118,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.policies.table.updatedAt')" class-name="is-time" min-width="176">
+        <el-table-column :label="t('app.security.policies.table.updatedAt')" class-name="is-time" width="176">
           <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
         </el-table-column>
         <el-table-column :label="t('app.security.policies.table.updatedBy')" width="110">

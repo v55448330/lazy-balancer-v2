@@ -912,10 +912,15 @@ body > .el-popper[role='tooltip'] { max-width: var(--tooltip-max-w); }
 }
 
 /* ===== 交互件契约（DS-WD-3/4/1） ===== */
-/* 开关统一 default 尺寸：高 20（禁 size="small"）。 */
+/* 开关统一尺寸：高 16（2026-11-30 用户裁定：再小一号，20 与 28 控件/22 标签不协调）；
+ * 调用方禁 size——全站只此一档。轨道 32×16、旋钮 12（与 EP small 同比例，轨道略宽更好点）。 */
 body .el-switch,
-body .el-switch .el-switch__core { height: 20px; }
-body .el-switch .el-switch__core { min-width: 40px; }
+body .el-switch .el-switch__core { height: 16px; }
+body .el-switch .el-switch__core { min-width: 32px; line-height: 16px; }
+body .el-switch .el-switch__core .el-switch__action { width: 12px; height: 12px; }
+/* 开关旁的文字标签（active-text）与 16 高对齐，不再按 EP 默认 24 高外溢。 */
+body .el-switch .el-switch__label { height: 16px; line-height: 16px; }
+body .el-switch.is-checked .el-switch__core .el-switch__action { left: calc(100% - 13px); }
 /* 分段控件（radio-button）高 28，与控件基线一致。 */
 body .el-radio-button .el-radio-button__inner {
   height: var(--control-h);
@@ -1249,8 +1254,8 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   display: inline-flex;
   align-items: center;
 }
-/* 行内开关不改变行高：switch 20，纵向居中（tag 高 22 由全局契约保证）。 */
-.row-actions .el-switch { height: 20px; }
+/* 行内开关不改变行高：switch 16，纵向居中（tag 高 22 由全局契约保证）。 */
+.row-actions .el-switch { height: 16px; }
 /* 深一层包裹（tooltip 包裹的按钮）同样 28：确保按钮自身盒高不随外层拉伸变化。 */
 .row-actions > * > .el-button { height: 28px; }
 

@@ -124,12 +124,12 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.users.createdAt')" class-name="is-time" min-width="176">
+        <el-table-column :label="t('common.app.views.users.createdAt')" class-name="is-time" width="176">
           <template #default="{ row }">
             <span class="text-secondary">{{ formatDate(row.created_at) || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.users.lastLogin')" class-name="is-time" min-width="176">
+        <el-table-column :label="t('common.app.views.users.lastLogin')" class-name="is-time" width="176">
           <template #default="{ row }">
             <span class="text-secondary">{{ formatDate(row.last_login) || '-' }}</span>
           </template>

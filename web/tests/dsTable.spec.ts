@@ -4,7 +4,7 @@
 //   DS-TB-1 表头视觉只来自 .ds-table      → test 3（main.css 契约节 + 组件内 header-cell-style = 0）
 //   DS-TB-2 表头左对齐、align="center" 全禁 → test 1（全仓 align="center" = 0）
 //   DS-TB-3 数值列只挂 is-num（tabular-nums），禁任何 align → test 2（表头与内容一律左对齐）
-//   DS-TB-22 时间/日期列禁止截断            → test 2b（is-time + 宽度预算 + 禁省略声明）
+//   DS-TB-22 时间/日期列禁止截断且固定宽      → test 2b（is-time + 固定 width 预算 + 禁省略声明）
 //   DS-TB-4 行高 52 / 单元格 12×16         → test 3（令牌 + th/td 规则逐值比对）
 //   DS-TB-5/6 空态走 EmptyState            → test 4（裸 el-empty / empty-text="" = 0；#empty 必须 EmptyState）
 //   DS-TB-7 分页单源                       → test 5（el-pagination 只在 TablePager；layout/page-sizes/容器类 = 0）
@@ -59,8 +59,9 @@ const numericAlignViolations = (text: string): string[] =>
     return isNum && /\salign\s*=/.test(tag)
   })
 
-/** 时间/日期列（2026-11-26 用户裁定：禁止截断）。
- * 判据三件套：class-name 含 is-time、宽度预算 ≥ DATE_COL_MIN_W、无 show-overflow-tooltip。
+/** 时间/日期列（2026-11-26 用户裁定：禁止截断；2026-11-30 裁定：固定 width 不参与弹性分配）。
+ * 判据四件套：class-name 含 is-time、固定 width（禁 min-width——弹性会把剩余宽度灌给
+ * 时间列而挤掉名称/描述列）、预算 ≥ DATE_COL_MIN_W、无 show-overflow-tooltip。
  * 认列口径 = label 词条末段在集合内，或无 label 时按 prop 名。 */
 const DATE_COL_MIN_W = 160
 const DATE_LABEL_KEYS = [
@@ -84,11 +85,12 @@ const dateColViolations = (text: string): string[] =>
       if (/:width="(?:updatedAtColumnWidth|autoColumnWidth)/.test(tag)) {
         return !/\sclass-name\s*=\s*["'][^"']*\bis-time\b/.test(tag) || /\sshow-overflow-tooltip\b/.test(tag)
       }
-      const width = Number(/\b(?:min-)?width="(\d+)"/.exec(tag)?.[1] ?? 0)
+      const width = Number(/\bwidth="(\d+)"/.exec(tag)?.[1] ?? 0)
       // 时钟列（prop="time" 只放 HH:mm:ss）按 8 位 + 内边距预算，其余按完整时间戳。
       const minWidth = /\bprop="time"/.test(tag) ? 96 : DATE_COL_MIN_W
       return (
         !/\sclass-name\s*=\s*["'][^"']*\bis-time\b/.test(tag) ||
+        /\smin-width="/.test(tag) ||
         width < minWidth ||
         /\sshow-overflow-tooltip\b/.test(tag)
       )
@@ -139,18 +141,19 @@ test('DS-TB-3/18/19：表头与内容一律左对齐（is-num 不写 align；操
   }
 })
 
-test('DS-TB-22：时间/日期列禁止截断（is-time + 宽度预算 + 禁省略声明）', () => {
-  // 判别自测：日期列缺 is-time / 宽度不足 / 声明 show-overflow-tooltip 均命中；
-  // 非日期列（名称/域名，允许声明省略）不误报。
+test('DS-TB-22：时间/日期列禁止截断且固定宽（is-time + 固定 width 预算 + 禁省略声明）', () => {
+  // 判别自测：日期列缺 is-time / 宽度不足 / 声明 show-overflow-tooltip / 弹性 min-width 均命中；
+  // 非日期列（名称/域名，允许声明省略与弹性）不误报。
   assert.equal(dateColViolations('<el-table-column prop="updated_at" width="170" />').length, 1)
   assert.equal(dateColViolations('<el-table-column prop="updated_at" class-name="is-time" width="152" />').length, 1)
-  assert.equal(dateColViolations('<el-table-column prop="updated_at" class-name="is-time" min-width="176" show-overflow-tooltip />').length, 1)
-  assert.equal(dateColViolations('<el-table-column prop="updated_at" class-name="is-time" min-width="176" />').length, 0)
-  assert.equal(dateColViolations('<el-table-column :label="t(\'x.colTime\')" class-name="is-time" min-width="190" />').length, 0)
+  assert.equal(dateColViolations('<el-table-column prop="updated_at" class-name="is-time" width="176" show-overflow-tooltip />').length, 1)
+  assert.equal(dateColViolations('<el-table-column prop="updated_at" class-name="is-time" min-width="176" />').length, 1)
+  assert.equal(dateColViolations('<el-table-column :label="t(\'x.colTime\')" class-name="is-time" min-width="190" />').length, 1)
+  assert.equal(dateColViolations('<el-table-column :label="t(\'x.colTime\')" class-name="is-time" width="190" />').length, 0)
   assert.equal(dateColViolations('<el-table-column prop="domain" min-width="80" show-overflow-tooltip />').length, 0)
 
   const bad = VUE.flatMap((f) => dateColViolations(code(f)).map((tag) => `${f}: ${tag}`))
-  assert.deepEqual(bad, [], `时间/日期列必须：class-name="is-time"、宽度 ≥${DATE_COL_MIN_W}、无 show-overflow-tooltip：\n${bad.join('\n')}`)
+  assert.deepEqual(bad, [], `时间/日期列必须：class-name="is-time"、固定 width ≥${DATE_COL_MIN_W}（禁 min-width）、无 show-overflow-tooltip：\n${bad.join('\n')}`)
 })
 
 test('DS-TB-1/4/9：main.css 表格契约（表头 44 / 行 52 / 单元格 12×16 / 单一加载遮罩）', () => {

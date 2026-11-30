@@ -162,7 +162,7 @@
       <el-table-column :label="t('common.app.views.keys.createdBy')" width="100" show-overflow-tooltip>
         <template #default="scope">{{ scope.row.display_name || scope.row.username || ('#' + scope.row.created_by) }}</template>
       </el-table-column>
-      <el-table-column :label="t('common.app.views.keys.updatedAt')" class-name="is-time" min-width="176">
+      <el-table-column :label="t('common.app.views.keys.updatedAt')" class-name="is-time" width="176">
         <template #default="scope">{{ formatDate(scope.row.updated_at) || '-' }}</template>
       </el-table-column>
       <el-table-column :label="t('common.app.views.keys.expiresAt')" width="120">
@@ -172,7 +172,7 @@
           </el-tooltip>
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.app.views.keys.lastUsed')" class-name="is-time" min-width="176">
+      <el-table-column :label="t('common.app.views.keys.lastUsed')" class-name="is-time" width="176">
         <template #default="scope">
           <StatusTag v-if="!scope.row.last_used" tone="info">{{ t('common.app.views.keys.neverUsed') }}</StatusTag>
           <span v-else class="cell-time">{{ formatDate(scope.row.last_used) }}</span>

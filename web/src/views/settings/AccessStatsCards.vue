@@ -87,7 +87,7 @@
           <template #icon><el-icon><List /></el-icon></template>
           <el-table class="ds-table" v-if="restStats?.recent_calls?.length" :data="restStats.recent_calls" size="small" max-height="240" stripe>
             <!-- 时钟列（HH:mm:ss，非完整时间戳）：禁截断，宽度按 8 位 + 内边距预算。 -->
-            <el-table-column prop="time" class-name="is-time" :label="t('app.notification.deliveries.colTime')" min-width="105" />
+            <el-table-column prop="time" class-name="is-time" :label="t('app.notification.deliveries.colTime')" width="105" />
             <el-table-column prop="key_name" :label="t('app.notification.keysSessions.colKey')" min-width="100" show-overflow-tooltip />
             <el-table-column prop="method" :label="t('common.app.views.keys.colMethod')" width="76" />
             <el-table-column prop="path" :label="t('common.app.views.keys.colPath')" min-width="160" show-overflow-tooltip />

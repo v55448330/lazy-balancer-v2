@@ -2,7 +2,7 @@
 //
 // 两条约束同时成立：
 // ① 容器更宽时表格必须占满整宽——弹性列声明 min-width，Element Plus 把多余宽度
-//    均分给这些列（固定宽的只有状态/重试/操作）；
+//    均分给这些列（固定宽的只有状态/重试/操作 + 两个时间列，DESIGN_SPEC §27.37.1）；
 // ② 容器更窄时按优先级隐藏低价值列——min-width 之和超过容器仍会撑出滚动条。
 // 收敛下限：不可让位列（domain/status/validity/attempts/actions）最小合计
 // CERT_JOB_COLUMNS_MIN_WIDTH（由 WIDTHS 派生，当前 659px——改列宽即自动跟随，

@@ -192,7 +192,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.taskMonitor.col.execTime')" class-name="is-time" min-width="180" sortable :sort-orders="['descending', 'ascending']" :sort-by="(row: TaskInfo) => row.last_run?.started_at || ''">
+        <el-table-column :label="t('app.settings.taskMonitor.col.execTime')" class-name="is-time" width="180" sortable :sort-orders="['descending', 'ascending']" :sort-by="(row: TaskInfo) => row.last_run?.started_at || ''">
           <template #default="{ row }">
             <el-tooltip :disabled="!row.last_run" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <template #content>
@@ -209,7 +209,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.taskMonitor.detail.nextRun')" class-name="is-time" min-width="180">
+        <el-table-column :label="t('app.settings.taskMonitor.detail.nextRun')" class-name="is-time" width="180">
           <template #default="{ row }">
             <span v-if="row.next_run_at && row.loop_on && row.kind !== 'daemon' && row.role_applicable !== false">{{ row.next_run_at }}</span>
             <span v-else class="tm-dim">—</span>

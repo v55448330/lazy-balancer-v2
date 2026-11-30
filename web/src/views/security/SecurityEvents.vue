@@ -229,7 +229,7 @@
 
       <el-table class="ds-table" :data="events" v-loading="loading" stripe>
         <template #empty><EmptyState :description="t('app.security.events.empty')" :image-size="60" /></template>
-        <el-table-column prop="event_time" class-name="is-time" :label="t('app.security.events.colTime')" min-width="176" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
+        <el-table-column prop="event_time" class-name="is-time" :label="t('app.security.events.colTime')" width="176" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
         <el-table-column :label="t('app.security.events.colAction')" width="85">
           <template #default="{ row }">
             <StatusTag :tone="eventActionTone(row.action, row.rule_triggered)" effect="light">{{ eventActionShort(row.action, row.rule_triggered) }}</StatusTag>
@@ -471,7 +471,7 @@
                 </el-tooltip>
               </template>
             </el-table-column>
-            <el-table-column :label="t('app.security.events.banCreatedAt')" class-name="is-time" min-width="176">
+            <el-table-column :label="t('app.security.events.banCreatedAt')" class-name="is-time" width="176">
               <template #default="{ row }">{{ row.created_at ? formatDate(row.created_at) : '—' }}</template>
             </el-table-column>
             <el-table-column v-if="autobanWritable" :label="t('app.security.events.colAction')" width="100">

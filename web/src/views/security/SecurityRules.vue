@@ -49,10 +49,10 @@
             <el-switch v-else :model-value="row.autoUpdate" :loading="autoUpdateSaving.has(row.key)" :disabled="isReadOnly || isSlaveNode || autoUpdateSaving.has(row.key)" @change="(v: string | number | boolean) => toggleLibAutoUpdate(row as LibRow, v === true)" />
           </template>
         </el-table-column>
-        <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colLastUpdate')" class-name="is-time" min-width="176">
+        <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colLastUpdate')" class-name="is-time" width="176">
           <template #default="{ row }">{{ row.lastChecked }}</template>
         </el-table-column>
-        <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colNextUpdate')" class-name="is-time" min-width="176">
+        <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colNextUpdate')" class-name="is-time" width="176">
           <template #default="{ row }">{{ row.nextUpdate }}</template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.common.actions')" width="170">
@@ -105,7 +105,7 @@
             <el-table-column class-name="is-num" :label="t('common.app.views.secRules.rulesTab.colSize')" width="100">
               <template #default="{ row }">{{ formatSize(row.size) }}</template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" class-name="is-time" min-width="176">
+            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" class-name="is-time" width="176">
               <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
             </el-table-column>
             <el-table-column label="" width="80">
@@ -183,7 +183,7 @@
                 <template v-else>{{ row.ref_count }}</template>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" class-name="is-time" min-width="176">
+            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" class-name="is-time" width="176">
               <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.common.updater')" width="140" show-overflow-tooltip>
@@ -249,7 +249,7 @@
                 <template v-else>{{ row.ref_count }}</template>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" class-name="is-time" min-width="176">
+            <el-table-column :label="t('common.app.views.secRules.common.updateTime')" class-name="is-time" width="176">
               <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.common.updater')" width="110">

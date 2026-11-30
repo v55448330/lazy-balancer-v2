@@ -102,7 +102,7 @@ test('B. main.css .row-actions 契约：flex + 居中 + 28 高 + 包裹层同高
   assert.equal(button.get('height'), '28px')
   assert.equal(button.get('vertical-align'), 'middle')
   assert.equal(cssDeclarations(css, '.el-tag.el-tag').get('height'), 'var(--tag-h)', '标签高 22 由全局契约保证')
-  assert.equal(cssDeclarations(css, '.row-actions .el-switch').get('height'), '20px', '开关不改变行高')
+  assert.equal(cssDeclarations(css, '.row-actions .el-switch').get('height'), '16px', '开关不改变行高（2026-11-30 开关小一号：16）')
 })
 
 test('C. 组件内不得再用 baseline / 裸 inline-block 拼操作列', () => {

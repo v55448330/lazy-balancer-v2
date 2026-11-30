@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // KPI 指标卡唯一实现（DESIGN_SPEC §27.31 DS-SC-1…4，2026-11-26 用户裁定）。
 //
-// 三层字号/字重差是硬契约（用户实测「数值与说明同字号同粗细」）：
-//   数值 20/600 + 等宽数字；单位 13/600；指标名 13/500；辅助说明 12 muted。
+// 三层字号/字重差是硬契约（用户实测「数值与说明同字号同粗细」；2026-11-30 再裁定
+// 「描述不应和数字一样大，喧宾夺主」）：
+//   数值 20/600 + 等宽数字；单位 13/600；指标名 12/400 灰字；辅助说明 12 muted。
 // 消费面：仪表盘服务状态 7 卡 / 系统资源 4 行（带进度）、API 接入统计 6 卡、
 // 任务监控 4 KPI。页面禁止再自写 .stat-value / .stat-label / .tm-kpi-num
 // （守卫 tests/statCard.spec.ts 扫描）。
@@ -108,12 +109,12 @@ withDefaults(defineProps<{
 .sc-unit { font-size: 13px; font-weight: 600; margin-left: 2px; }
 /* 附值（如 / 总量、百分比）：12 号弱化，不参与三层主层级。 */
 :deep(.sc-total) { font-size: 12px; font-weight: 400; color: var(--text-muted); margin-left: 4px; }
-/* 指标名 13/500；辅助说明 12 muted。 */
+/* 指标名 12/400 灰字（从属于数值）；辅助说明 12 muted。 */
 .sc-label {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 400;
   line-height: 1.35;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   margin-top: 2px;
   min-width: 0;
 }

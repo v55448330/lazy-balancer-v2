@@ -294,7 +294,7 @@ export default {
         },
         "ca": {
           "colName": "名称",
-          "colType": "类型",
+          "colProvider": "提供商",
           "colMaxConcurrent": "最大并发",
           "colMinInterval": "最小间隔(ms)",
           "colStatus": "状态",

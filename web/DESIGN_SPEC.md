@@ -553,7 +553,7 @@
 | 注释 DS-NT 9 | 说明只经 FormNote；tooltip 延迟 200/宽 360；警示条四型 el-alert | ✅ NT-1/5/6/7；NT-2/3/4 待 CDP |
 | 状态 DS-ST 8 | 焦点环全局单源；禁 JS hover；transition 150ms | ✅ ST-2/4/8；ST-6 待 B4 |
 | 间距 DS-SP 6 | 令牌尺；负间距 0；gutter 16 | ✅ SP-1/5（白名单外 0） |
-| 交互件 DS-WD 12 | 分页只 TablePager；Switch 20；Tabs/Steps/CodeEditor 尺寸 | ✅ B5 |
+| 交互件 DS-WD 12 | 分页只 TablePager；Switch 16（2026-11-30 由 20 调小）；Tabs/Steps/CodeEditor 尺寸 | ✅ B5 |
 | 外壳 DS-SH 8 | 侧栏 220/64、菜单 44、折叠无障碍、浮层 1901/1900 | ✅ 冻结钉（27.11） |
 | 认证 DS-AU 8 | 卡 400、large 白名单、错误单通道、QR 220 | ✅ 冻结钉（27.12） |
 | 大屏 DS-TS 10 | `--ts-*` 域隔离、KPI 32/11、aria-pressed、减少动效 | ✅ 令牌 + 例外（27.13） |
@@ -589,7 +589,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 - **DS-TB-10** 高度 ∈ {240,360,480} 或 `TABLE_HEIGHT`。✅
 - **DS-TB-11/12** 排序仅数值/时间列、单列、无 `default-sort`；固定列只右（本批未新增改造）。⌛
 - **DS-TB-13** 表格字号 13，英文不缩小（12px 特例已删）。✅
-- **DS-TB-14** 表格内控件不改变行高（switch 20/tag 22/button 28）。✅ CDP 随 `check:row-align`。
+- **DS-TB-14** 表格内控件不改变行高（switch 16/tag 22/button 28）。✅ CDP 随 `check:row-align`。
 
 ### 27.5 表单与控件（DS-IN / DS-BT / DS-IC / DS-NT / DS-ST，B3 已落地）
 
@@ -643,7 +643,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `tests/dsLayout12.spec.ts` + `npm run check:layout` | 27.28 实测补条 | DS-TB-18/19/20、DS-DG-2/3/5、DS-FM-1/2/5、DS-C-6、DS-P-8、DS-COL-4（静态）；几何判据用真实 Chromium | **27.28 新增** |
 | `dsNote / dsResponsive` | 注释/响应式 | — | ⌛（不属于 B4/B5） |
 | `tests/zeroRadius.spec.ts` + `check:layout` RAD-0 | 27.31 零圆角 | 全域非 0 圆角=0；EP 皮肤归零；圆点改 8×8 方点；ECharts 图例 rect/无 borderRadius；CDP 抽样 computed=0px | **27.31 新增** |
-| `tests/statCard.spec.ts` + `check:layout` SC-1 | 27.31 KPI 单源 | 20/600 等宽数字、单位 13/600、指标名 13/500、说明 12；三类 KPI 面必须消费 StatCard | **27.31 新增** |
+| `tests/statCard.spec.ts` + `check:layout` SC-1 | 27.31 KPI 单源 | 20/600 等宽数字、单位 13/600、指标名 12/400 灰字（27.37.3）、说明 12；四类 KPI 面必须消费 StatCard | **27.31 新增** |
 | `tests/dsTable.spec.ts`(TB-22 放宽) + `check:layout` TB-23 | 27.31 时间列 auto-fit | 列宽=文本自然宽+单元格内边距（留白 ≤24）且域名列吸收 ≥60% 剩余宽 | **27.31 新增** |
 | `tests/dsDialogDescriptions.spec.ts` + `check:layout` D-1…D-6/D-8 | 27.33 全弹框说明布局 | 63 弹框清单与 DialogHeader、说明容器不在字段壳、字段必有标签、同弹框形态唯一、ad-hoc 说明类冻结、禁截断；几何 D-1…D-6 在 18 组弹框 recipe 上实测（左缘/行数/宽度/重叠/溢出），R-1 各一条 | **27.33 新增** |
 | `tests/dsPatterns.spec.ts`/`dsFormScope.spec.ts` + `check:layout` FT-12 | 27.31 筛选行单行 | 1568 视口筛选行数=1、控件总宽 ≤ 内容宽；1280 ≤2 行且末行无孤儿 | **27.31 新增** |
@@ -1257,9 +1257,9 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
 - **DS-CH-13 图表直角**：ECharts 图例 `legend.icon='rect'`（三处基线全量）；
   `series.itemStyle.borderRadius:0`；禁 `roundCap`/`barBorderRadius`/`legend.icon='roundRect'`。
 - **DS-SC-1 KPI 三层层级**：数值 20/600 + `tabular-nums`；单位 13/600 随数值同行；
-  指标名 13/500；辅助说明 12 muted。唯一实现 `components/common/StatCard.vue`
+  指标名 12/400 灰字（§27.37.3：原 13/500 深色与 20px 数字视觉同大，用户裁定「喧宾夺主」）；辅助说明 12 muted。唯一实现 `components/common/StatCard.vue`
   （row / split / plain / centered 四种形态 + value-extra/label/default 插槽），
-  仪表盘 7 卡 + 系统资源 4 行、接入统计 6 卡、任务监控 4 KPI **必须**消费，页面禁自写
+  仪表盘 7 卡 + 系统资源 4 行、接入统计 6 卡、任务监控 4 KPI、通知中心概览 4 卡 **必须**消费，页面禁自写
   `.stat-value/.stat-label/.stat-scope/.tm-kpi-num`。
 - **DS-DG-9 弹框内容驱动尺寸**：只展示型弹框（任务详情等）用 `width="fit-content"`
   + `max-width: min(94vw, 960px)`（宽度按内容收缩），高 **80vh**、正文内部滚动。
@@ -1664,12 +1664,15 @@ CDP 前后数值见交付报告。
 
 ### 27.37.1 表格标准（守卫 `tests/dsTable.spec.ts` DS-TB-22 / 各表布局用例）
 
-1. **列内容不换行**：时间 / 日期列 `class-name="is-time"`、完整时间戳预算 176（固定 `width`，
-   不用 `min-width`——弹性会把剩余宽度灌给时间列而挤掉文本列）；数字 / 枚举列按内容预算固定
-   宽度；长文本列（名称、URL、描述）才允许 `show-overflow-tooltip` 省略 + 悬浮全文。表头文字
-   宽度 = 字数 × 13 + 单元格内边距 32，4 字表头不得窄于 96（「重试次数」80 → 「重试…」）。
-   认列口径按列名末段：`colTime / colUpdated / colLastUpdate / colNextUpdate / updateTime / …`
-   或 `prop` 为时间字段（`created_at / updated_at / …`）。
+1. **列内容不换行**：时间 / 日期列 `class-name="is-time"`、完整时间戳预算 176（仅时间 HH:mm:ss
+   96，带排序图标 180 / 190），**固定 `width`，全站禁 `min-width`**——弹性会把剩余宽度灌给时间列
+   而挤掉名称 / 描述列（2026-11-30 第二批用户实测：拦截页表更新时间列吃掉描述列、任务监控表
+   执行时间 / 下次执行吃掉任务名列；全站 23 个弹性时间列一次改定宽，守卫 DS-TB-22 判红）；
+   数字 / 枚举列按内容预算固定宽度；长文本列（名称、URL、描述）才允许 `show-overflow-tooltip`
+   省略 + 悬浮全文。表头文字宽度 = 字数 × 13 + 单元格内边距 32，4 字表头不得窄于 96
+   （「重试次数」80 → 「重试…」）。认列口径按列名末段：
+   `colTime / colUpdated / colLastUpdate / colNextUpdate / updateTime / …` 或 `prop` 为时间字段
+   （`created_at / updated_at / …`）。
 2. **列宽按内容分配**：各列固定宽之和 ≤ 容器（1920 视口卡片内容宽约 1434），只有名称 / 标题列
    吃剩余宽度并允许折行；当前内容下不得出现水平滚动条。
 3. **有更新时间的表必须有「更新者」列**（宽度 140 + `show-overflow-tooltip`）：后端返回
@@ -1700,4 +1703,34 @@ CDP 前后数值见交付报告。
   （所选页面已失效；当前配置不会产生该阶段拦截），死键六个删除（`bp.pageActive / noPageFallback /
   stage2NoPage / listUnavailable / tcpFacet / fallbackFacet`）。
 - 验收基线：1920×1080；免费证书三表、规则集四表、策略向导信任 / 拦截页步骤实拍。
+
+### 27.37.3 第二批（2026-11-30 用户裁定）：时间列全站固定宽 + KPI 指标名弱化 + 开关小一号
+
+> 来源：用户截图——API 接入顶部统计卡「数字和描述一样大，喧宾夺主」（与通知中心不一致）；
+> 拦截页面表「更新时间列内容和列宽不匹配，占用宝贵宽度，多余的给描述列更合理，这应该是设计
+> 原则」；任务监控页「时间占了很多列宽，任务名显示不全」；「页面中所有的卡片、弹框中开关组件
+> 应该再小一号，目前尺寸不太协调」。
+
+1. **时间列固定宽是全站原则**（不只规则集）：每张表的时间列只占内容宽，剩余宽度只归
+   名称 / 描述 / URL 列（唯一弹性列）。落地：API 接入 / 用户 / 审计日志 / 投递日志 / 通知规则 /
+   安全事件 / 安全概览 / 策略 / 拦截页 / 签发任务 / 任务监控 共 23 列 `min-width` → `width`；
+   签发任务表两个时间列退出弹性列集合（`certJobsTableLayout` FIXED_COLUMNS）。
+2. **KPI 指标名 12/400 灰字**：StatCard `.sc-label` 从 13/500 `--text-secondary` 降为
+   12/400 `--text-muted`。汉字占满字高，13px 深色指标名与 20px 数字视觉同大；通知中心概览的
+   手写统计卡（12px 灰字）才是用户认可的层级，故把它并入 StatCard 单源（`statCard.spec`
+   DS-SC-2 消费面 +1），两页同一实现。数值仍 20/600——数字只占字高约 70%，再小会与指标名持平。
+3. **开关高 16**：`main.css` 全局 `el-switch` 高 20 → 16、轨道 32×16、旋钮 12、选中态旋钮
+   `left: calc(100% - 13px)`（与 EP small 同比例，轨道略宽）；调用方仍禁 `size`，全站只此一档。
+   行内开关 `.row-actions .el-switch` 同步 16。20 与 28 高控件 / 22 标签同列时显得笨重，16 与
+   22 标签、52 行高的比例协调。守卫 `dsWidgets.spec` DS-WD-3（钉高 / 轨道 / 旋钮三值，旧 20
+   判红）+ `tableRowActions.spec`。
+4. **提供商列不直出代码**（免费证书 CA / DNS 两表）：枚举型代码列（`zerossl` / `dnspod`）显示为
+   带框标签 + 品牌显示名（`StatusTag tone="primary"`；CA 品牌名单源 `utils/caProviderOptions.ts`
+   `caProviderBrand`，DNS 取能力接口 `name`），宽度按标签内容固定 136，不参与弹性分配；
+   同类数据列名统一——CA 表「类型」与 DNS 表「提供商」都是提供商，统一叫「提供商」
+   （`ca.colProvider`）；名称列 180 定宽，剩余宽度给 Directory URL（唯一弹性列，1920 下不再省略）。
+   品牌图标（logo）不落地：仓库无商标素材、需逐家授权，标签 + 正规拼写已解决「全小写不专业」。
+5. **通用原则**：表格里的一切枚举 / 代码列都按「带框标签 + 人类可读名」呈现，禁止把存储代码
+   （全小写英文标识）直接当单元格文本。
+- 验收基线：1920×1080；API 接入统计卡 / 通知中心概览卡、拦截页表、任务监控表、弹框内开关实拍。
 

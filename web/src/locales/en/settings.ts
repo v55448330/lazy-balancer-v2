@@ -294,7 +294,7 @@ export default {
         },
         "ca": {
           "colName": "Name",
-          "colType": "Type",
+          "colProvider": "Provider",
           "colMaxConcurrent": "Max concurrent",
           "colMinInterval": "Min interval (ms)",
           "colStatus": "Status",

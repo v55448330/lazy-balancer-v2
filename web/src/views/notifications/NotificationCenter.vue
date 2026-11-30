@@ -22,40 +22,16 @@
           </el-alert>
           <el-row :gutter="16">
             <el-col :xs="12" :sm="6">
-              <div class="stat-item">
-                <div class="stat-icon stat-blue"><el-icon><ChatDotRound /></el-icon></div>
-                <div class="stat-content">
-                  <div class="stat-value">{{ overviewStats.channels }}</div>
-                  <div class="stat-label">{{ t('app.notification.rules.statChannels') }}</div>
-                </div>
-              </div>
+              <StatCard :icon="ChatDotRound" tone="blue" :value="overviewStats.channels" :label="t('app.notification.rules.statChannels')" />
             </el-col>
             <el-col :xs="12" :sm="6">
-              <div class="stat-item">
-                <div class="stat-icon stat-purple"><el-icon><Bell /></el-icon></div>
-                <div class="stat-content">
-                  <div class="stat-value">{{ overviewStats.rules }}</div>
-                  <div class="stat-label">{{ t('app.notification.rules.statRules') }}</div>
-                </div>
-              </div>
+              <StatCard :icon="Bell" tone="purple" :value="overviewStats.rules" :label="t('app.notification.rules.statRules')" />
             </el-col>
             <el-col :xs="12" :sm="6">
-              <div class="stat-item">
-                <div class="stat-icon stat-green"><el-icon><CircleCheckFilled /></el-icon></div>
-                <div class="stat-content">
-                  <div class="stat-value">{{ overviewStats.deliveries }}</div>
-                  <div class="stat-label">{{ t('app.notification.rules.statDeliveries') }}</div>
-                </div>
-              </div>
+              <StatCard :icon="CircleCheckFilled" tone="green" :value="overviewStats.deliveries" :label="t('app.notification.rules.statDeliveries')" />
             </el-col>
             <el-col :xs="12" :sm="6">
-              <div class="stat-item">
-                <div class="stat-icon" :class="overviewStats.successRate >= 0.9 ? 'stat-green' : 'stat-orange'"><el-icon><Odometer /></el-icon></div>
-                <div class="stat-content">
-                  <div class="stat-value">{{ (overviewStats.successRate * 100).toFixed(1) }}%</div>
-                  <div class="stat-label">{{ t('app.notification.rules.statSuccessRate') }}</div>
-                </div>
-              </div>
+              <StatCard :icon="Odometer" :tone="overviewStats.successRate >= 0.9 ? 'green' : 'amber'" :value="(overviewStats.successRate * 100).toFixed(1) + '%'" :label="t('app.notification.rules.statSuccessRate')" />
             </el-col>
           </el-row>
         </SectionCard>
@@ -253,7 +229,7 @@
             <el-table-column :label="t('app.notification.rules.colUpdatedBy')" width="110" show-overflow-tooltip>
               <template #default="{ row }">{{ row.updated_by_name || '—' }}</template>
             </el-table-column>
-            <el-table-column :label="t('app.notification.rules.colUpdatedAt')" class-name="is-time" min-width="176">
+            <el-table-column :label="t('app.notification.rules.colUpdatedAt')" class-name="is-time" width="176">
               <template #default="{ row }">{{ formatDate(row.updated_at) || '—' }}</template>
             </el-table-column>
             <el-table-column :label="t('app.notification.rules.enabled')" width="65">
@@ -386,6 +362,7 @@
 
 <script setup lang="ts">
 import EmptyState from '@/components/common/EmptyState.vue'
+import StatCard from '@/components/common/StatCard.vue'
 import { ref, computed, onMounted, watch, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { watchDebounced } from '@vueuse/core'
@@ -1630,14 +1607,6 @@ watch(activeTab, v => {
 :deep(.el-tabs__content) { overflow: visible; }
 .chart-icon { color: var(--warning); }
 .pie-icon { color: var(--accent); }
-.stat-item { display: flex; align-items: center; gap: 16px; padding: 16px; background: var(--surface-head); border-radius: 0; }
-.stat-icon { width: 40px; height: 40px; border-radius: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; }
-.stat-blue { background: var(--primary-bg); color: var(--primary); }
-.stat-purple { background: var(--accent-bg); color: var(--accent); }
-.stat-green { background: var(--success-bg); color: var(--success); }
-.stat-orange { background: var(--warning-bg); color: var(--warning); }
-.stat-value { font-size: 20px; font-weight: 600; color: var(--text-primary); line-height: 1.2; }
-.stat-label { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
 .overview-card { margin-bottom: 16px; }
 .overview-charts { margin-bottom: 16px; }
 .chart-card :deep(.el-card__body) { padding: 16px; box-sizing: border-box; }

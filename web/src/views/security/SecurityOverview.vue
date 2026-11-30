@@ -225,7 +225,7 @@
           </el-alert>
           <el-table class="ds-table" v-else :data="blockedEvents" stripe :cell-style="{ textAlign: 'left' }">
             <template #empty><EmptyState :description="t('app.security.overview.events.empty')" :image-size="60" /></template>
-            <el-table-column prop="event_time" class-name="is-time" :label="t('app.security.overview.events.colTime')" min-width="176" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
+            <el-table-column prop="event_time" class-name="is-time" :label="t('app.security.overview.events.colTime')" width="176" :formatter="(row: SecurityEvent) => formatDate(row.event_time)" />
             <el-table-column :label="t('app.security.overview.events.colSourceIp')" min-width="150">
               <template #default="{ row }">
               <IPLocationAction :ip="row.client_ip" :location="row.ip_location" />

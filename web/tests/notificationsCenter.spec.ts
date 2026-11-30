@@ -50,7 +50,8 @@ test('通知页五 tab 投影：概览/规则/通道/投递/邮件服务', () =>
   // 概览=仪表盘（stat 卡+ECharts 趋势+通道分布），非简易 div bar
   assert.match(text, /v-chart/, '概览趋势必须用 ECharts（全站图表规范）')
   assert.match(text, /axisChartBase|pieChartBase/, '图表必须经共享基线构建')
-  assert.match(text, /class="stat-item"/, '概览统计卡必须 Dashboard 同构')
+  assert.match(text, /<StatCard :icon=/, '概览统计卡必须走 StatCard 单源（DESIGN_SPEC §27.31 / §27.37.3）')
+  assert.doesNotMatch(text, /class="stat-item"|\.stat-value\s*\{/, '概览不得再自写统计卡（与接入统计两套样式）')
   assert.match(text, /DialogHeader/, '模板编辑弹窗必须用 DialogHeader')
   for (const comp of ['DeliveryLog', 'ChannelCards', 'SystemCredentials']) {
     assert.match(text, new RegExp(`import ${comp} from './${comp}\\.vue'`), `${comp} 必须在位`)

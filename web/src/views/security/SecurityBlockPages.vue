@@ -25,7 +25,7 @@
           <EmptyState v-if="!loadError" :description="t('app.security.blockPages.table.empty')" :image-size="60" />
           <span v-else class="text-secondary">{{ t('app.security.blockPages.table.loadFailed') }}</span>
         </template>
-        <el-table-column prop="name" :label="t('app.security.blockPages.table.colName')" min-width="180">
+        <el-table-column prop="name" :label="t('app.security.blockPages.table.colName')" min-width="240">
           <template #default="{ row }">
             <AccessibleLink type="primary" @click="previewPage(row as BlockPage)">{{ pageName(row as BlockPage) }}</AccessibleLink>
             <StatusTag v-if="row.is_default || row.is_builtin" tone="info" style="margin-left: 8px">{{ t('app.security.blockPages.table.builtin') }}</StatusTag>
@@ -43,7 +43,8 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.blockPages.table.description')" min-width="180" show-overflow-tooltip>
+        <!-- 描述列吃主要剩余宽度（名称 240 : 描述 400）：时间列定宽后多出的宽度归描述（§27.37.3）。 -->
+        <el-table-column :label="t('app.security.blockPages.table.description')" min-width="400" show-overflow-tooltip>
           <template #default="{ row }">{{ pageDesc(row as BlockPage) }}</template>
         </el-table-column>
         <el-table-column :label="t('app.security.blockPages.table.ruleRefs')" width="120">
@@ -53,7 +54,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.blockPages.table.updatedAt')" class-name="is-time" min-width="176">
+        <el-table-column :label="t('app.security.blockPages.table.updatedAt')" class-name="is-time" width="176">
           <template #default="{ row }">{{ formatDate(row.updated_at) || '-' }}</template>
         </el-table-column>
         <el-table-column :label="t('app.security.blockPages.table.updatedBy')" width="100">

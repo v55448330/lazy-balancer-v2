@@ -51,9 +51,13 @@
     <SectionCard :title="t('app.settings.freeCerts.acme.caProvider')">
       <template #icon><el-icon><OfficeBuilding /></el-icon></template>
       <el-table class="ds-table" v-if="caProviders.length > 0" :data="caProviders" size="small" v-loading="loadingCAProviders">
-        <el-table-column prop="name" :label="t('app.settings.freeCerts.ca.colName')" />
-        <el-table-column prop="provider" :label="t('app.settings.freeCerts.ca.colType')" />
-        <el-table-column prop="directory_url" label="Directory URL" show-overflow-tooltip />
+        <el-table-column prop="name" :label="t('app.settings.freeCerts.ca.colName')" width="180" show-overflow-tooltip />
+        <el-table-column prop="provider" :label="t('app.settings.freeCerts.ca.colProvider')" width="136">
+          <template #default="{ row }">
+            <StatusTag tone="primary">{{ caProviderBrand(row.provider) }}</StatusTag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="directory_url" label="Directory URL" min-width="320" show-overflow-tooltip />
         <el-table-column prop="max_concurrent" :label="t('app.settings.freeCerts.ca.colMaxConcurrent')" width="90" />
         <el-table-column prop="min_interval_ms" :label="t('app.settings.freeCerts.ca.colMinInterval')" width="120" />
         <el-table-column prop="enabled" :label="t('app.settings.freeCerts.ca.colStatus')" width="80">
@@ -88,8 +92,12 @@
             </el-button>
       </template>
       <el-table class="ds-table" v-if="configs.length > 0" :data="configs" size="small">
-        <el-table-column prop="name" :label="t('app.settings.freeCerts.ca.colName')" />
-        <el-table-column prop="dns_provider" :label="t('app.settings.freeCerts.dns.colProvider')" />
+        <el-table-column prop="name" :label="t('app.settings.freeCerts.ca.colName')" min-width="180" />
+        <el-table-column prop="dns_provider" :label="t('app.settings.freeCerts.dns.colProvider')" width="136">
+          <template #default="{ row }">
+            <StatusTag tone="primary">{{ dnsProviderName(row.dns_provider) }}</StatusTag>
+          </template>
+        </el-table-column>
         <el-table-column prop="enabled" :label="t('app.settings.freeCerts.ca.colStatus')" width="80">
           <template #default="{ row }">
             <StatusTag :tone="boolTone(row.enabled)">{{ row.enabled ? t('app.settings.freeCerts.ca.enabled') : t('app.settings.freeCerts.ca.disabled') }}</StatusTag>
@@ -189,8 +197,8 @@
         <el-form-item :label="t('app.settings.freeCerts.ca.colName')">
           <el-input v-model="caForm.name" disabled />
         </el-form-item>
-        <el-form-item :label="t('app.settings.freeCerts.ca.colType')">
-          <el-input v-model="caForm.provider" disabled />
+        <el-form-item :label="t('app.settings.freeCerts.ca.colProvider')">
+          <el-input :model-value="caProviderBrand(caForm.provider)" disabled />
         </el-form-item>
         <el-form-item label="Directory URL">
           <el-input v-model="caForm.directory_url" disabled />
@@ -265,7 +273,7 @@ import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import { applyCredentialFieldChange, credentialFieldVisible, credentialOptionLabel, defaultCredentialsFor, type CredentialFieldMeta } from '@/utils/dnsProviderFields'
 import { dnsConfigNeedsChallenge, type DnsConfigBaseline } from '@/utils/dnsConfigChallenge'
-import { selectableReferencedOptions, referencedOptionLabel } from '@/utils/caProviderOptions'
+import { selectableReferencedOptions, referencedOptionLabel, caProviderBrand } from '@/utils/caProviderOptions'
 import { acmeGlobalWritePayload, CERT_RENEWAL_DAYS_MAX } from '@/utils/configValues'
 import type { APIResponse } from '@/types'
 import StatusTag from '@/components/common/StatusTag.vue'
@@ -358,6 +366,9 @@ const savingGlobal = ref(false)
 const savingConfig = ref(false)
 const configs = ref<CertConfig[]>([])
 const providers = ref<DNSProvider[]>([])
+/** DNS 提供商显示名：取能力接口返回的 name（DNSPod / 阿里云 / Cloudflare…），未加载到时回落代码。 */
+const dnsProviderName = (code: string): string => providers.value.find((p) => p.code === code)?.name ?? code
+
 // 证书配置/DNS 提供商/CA 提供商加载失败显性化（原仅 console，
 // 空列表与真实无数据不可区分）——聚合为单条横幅 + 重试。
 const configsError = ref(false)
