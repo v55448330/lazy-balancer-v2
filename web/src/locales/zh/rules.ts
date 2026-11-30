@@ -155,7 +155,7 @@ export default {
         certDetailFailBanner: '证书详情加载失败：TLS 列可能显示为「加载失败」（非真实证书状态）',
         certErrorLabel: '错误',
         certExpired: '已过期',
-        certExpiringBadge: '临期 {daysRemaining} 天',
+        certExpiringBadge: '即将过期',
         certExpiryLabel: '过期时间',
         certInfoTitle: '证书信息',
         certIssued: '已签发',

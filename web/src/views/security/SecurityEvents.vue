@@ -351,9 +351,9 @@
           <span class="autoban-preset-desc">{{ t('app.security.events.preset.' + id + '.desc') }}</span>
         </button>
       </div>
-      <el-form :model="autobanForm" label-width="112px" label-position="top" size="small" :disabled="autobanSaving">
-        <!-- 高级参数折叠：两列网格（860px 宽弹框，标签顶部对齐）——短项两两一行，
-             口径/升级阶梯跨全列；evidence 条件字段成组保证列对齐（用户裁定）。 -->
+      <el-form :model="autobanForm" label-width="112px" size="small" :disabled="autobanSaving">
+        <!-- 高级参数折叠：两列网格——短项两两一行，宽项（口径/升级阶梯）跨全列；evidence
+             条件字段成组保证列对齐（用户裁定）。标签与全站同形态：在左、与控件同行（§27.34）。 -->
         <el-collapse v-model="autobanAdvancedOpen" class="autoban-advanced">
           <el-collapse-item :title="t('app.security.events.advancedTitle')" name="advanced">
             <div class="autoban-grid">
@@ -1504,14 +1504,13 @@ const refreshPage = (): void => {
 .autoban-preset-current { font-size: 10px; font-weight: 600; color: var(--el-color-primary, var(--primary)); border: 1px solid currentColor; padding: 0 4px; line-height: 1.5; }
 .autoban-preset-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
 /* 观察模式已上移合并预设说明行（autoban-dryrun-inline），独立 form-item 退役。 */
-/* 高级参数折叠 + 两列网格（标签顶部对齐）：短项两两一行，宽项（口径/阶梯）跨全列。 */
+/* 高级参数折叠 + 两列网格（标签在左、与控件同行）：短项两两一行，宽项（口径/阶梯）跨全列。 */
 .autoban-advanced { border-top: none; border-bottom: none; margin-top: 4px; }
 .autoban-advanced :deep(.el-collapse-item__header) { font-size: 14px; font-weight: 600; color: var(--text-primary, var(--text-regular)); height: 40px; line-height: 40px; }
 .autoban-advanced :deep(.el-collapse-item__content) { padding-bottom: 8px; }
 .autoban-grid { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 24px; row-gap: 2px; align-items: start; }
 .autoban-grid-full { grid-column: 1 / -1; }
 .autoban-grid .el-form-item { margin-bottom: 12px; }
-.autoban-grid :deep(.el-form-item__label) { padding-bottom: 2px; line-height: 1.4; font-size: 13px; font-weight: 500; color: var(--text-primary, var(--text-regular)); }
 /* 说明块走 FormNote 全局形态（.form-note-block），不再有 scoped 覆写。 */
 /* evidence 条件字段组：display:contents 让子项直接参与父两列网格（组自身
    不占格）；order 保证倍数与计数方式同行（计数 col1/倍数 col2），打底比例

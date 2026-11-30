@@ -115,13 +115,8 @@ test('阶段 2 副标题：CC 防护/人机验证口径（速率限制已退役�
   assert.match(enView, /'sub2': 'Human challenge · CC anomaly detection'/)
 })
 
-// ── 5. 封禁文案残留三处（CC 直接封禁已退役 → 自动封禁观测口径） ──
-test('CC 投影/未配页/策略页行文案：无直接封禁宣称，封禁走自动封禁观测口径', () => {
-  const projection = zhSec.match(/"projection": "([^"]*)"/g) ?? []
-  const ccProjection = projection.find((line) => line.includes('CC 防护'))
-  assert.ok(ccProjection, 'CC 投影词条必须在场')
-  assert.doesNotMatch(ccProjection!, /或直接封禁/, 'CC 直接封禁已退役，不得宣称')
-  assert.match(ccProjection!, /自动封禁/, '封禁口径必须指向自动封禁观测')
+// ── 5. 封禁文案残留两处（CC 直接封禁已退役 → 自动封禁观测口径） ──
+test('CC 未配页/策略页行文案：无直接封禁宣称，封禁走自动封禁观测口径', () => {
   // stage2NoPage：挑战按内置挑战页返回（封禁由自动封禁承载，不宣称挑战页直接封禁）
   const noPage = zhSec.match(/"stage2NoPage": "([^"]*)"/)
   assert.ok(noPage && /挑战按内置挑战页返回/.test(noPage![1]), 'stage2NoPage 必须为内置挑战页口径')
@@ -129,10 +124,6 @@ test('CC 投影/未配页/策略页行文案：无直接封禁宣称，封禁走
   // pageOnStage2：发起挑战时渲染（无封禁语义）
   assert.match(zhView, /'pageOnStage2': '\{name\}（发起挑战时渲染）'/)
   assert.match(enView, /'pageOnStage2': '\{name\} \(rendered when a challenge is issued\)'/)
-  // en 同步无直接封禁
-  const enProjection = enSec.match(/"projection": "([^"]*)"/g) ?? []
-  const enCc = enProjection.find((line) => line.includes('CC protection'))
-  assert.ok(enCc && /auto-ban observation/.test(enCc) && !/or an immediate ban/.test(enCc), 'en CC 投影必须指向自动封禁观测，不得宣称「或直接封禁」')
 })
 
 // ── 6. stage2Footnote：挑战发放/失败产生事件行，不计拦截/检测/攻击面 ──

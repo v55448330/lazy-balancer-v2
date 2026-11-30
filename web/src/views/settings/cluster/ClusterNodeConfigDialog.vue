@@ -13,7 +13,7 @@
     <template #header>
       <DialogHeader :icon="Setting" :title="t('common.app.views.cluster.nodeConfigTitle')" :subtitle="t('common.app.views.cluster.nodeConfigSubtitle')" />
     </template>
-    <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="save">
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="112px" @submit.prevent="save">
       <el-form-item :label="t('common.app.views.cluster.accessUrlLabel')" prop="access_url">
         <el-input
           ref="inputRef"

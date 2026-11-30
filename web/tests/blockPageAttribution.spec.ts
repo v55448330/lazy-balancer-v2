@@ -142,16 +142,6 @@ test('接线：SecurityPolicies 逐阶段归因消费 resolveBlockPageAttributio
 
 test('拦截页步骤：汇总卡替代逐条重复提示（主行 + 例外分面 + 能力门行）', () => {
   const text = code('src/views/security/SecurityPolicies.vue')
-  // 顶部说明一句话直白化（去括号嵌套/内部术语/阶段编号），右侧计数小标签。
-  // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
-  assert.match(text, /t\('app\.security\.policies\.bp\.projection'\)/)
-  assert.ok(code('src/locales/zh/security.ts').includes('触发本策略拦截时，向客户端返回下方选择的拦截页'), '顶部说明原文必须在 zh 母本词条中')
-  // 结构负钉：顶部说明必须直消费 projection 词条键（上面已钉键+zh 母本），不得
-  // 经本地 computed 拼装第二份说明（裸中文「恒走兜底路由」负钉 i18n 后空转）。
-  assert.match(text, /\{\{ t\('app\.security\.policies\.bp\.projection'\) \}\}/, '顶部说明必须直消费词条键（无本地拼装层）')
-  assert.doesNotMatch(text, /blockPageProjectionText|bpProjectionNote/, '不得残留本地投影说明副本')
-  assert.match(text, /t\('app\.security\.policies\.bind\.relatedCount', \{ n: boundRules\.length \}\)/)
-  assert.ok(code('src/locales/zh/security.ts').includes('已关联 {n} 条规则'), '计数小标签原文必须在 zh 母本词条中')
   // 汇总卡：主行 + 例外分面（仅存在才渲染）+ 数据源复用绑定链/归因单源
   assert.match(text, /const blockPageSummary = computed/)
   assert.match(text, /t\('app\.security\.policies\.bp\.pageActive', \{ n: total, page: pageName \}\)/)

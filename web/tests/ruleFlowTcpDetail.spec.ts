@@ -118,9 +118,7 @@ test('策略向导阶段 0 提示：跳段话术限 stage0，mixed 信任命中�
   assert.ok(zhLexicon.includes('开启：信任 IP 跳过全部安全阶段，仅由独立轻量检测事务记录（事件动作=检测）、不拦截'), '开启话术原文必须在 zh 母本词条中')
   // 结构负钉：阶段 0 话术必须走 stage0.* 词条键（下面逐键钉），不得本地第二份
   // 「继续后续」分支（裸中文负钉 i18n 后空转）。
-  assert.doesNotMatch(policies, /stage0\.(projection|trustTip|detectOn)[^}]*\+/, '阶段 0 话术不得本地拼装')
-  assert.match(policies, /t\('app\.security\.policies\.stage0\.projection'\)/, '投影条按类型限定跳段')
-  assert.ok(zhLexicon.includes('「阶段 0 · 信任名单」类型策略命中后跳过全部后续安全阶段（直通=零安全事件；保留检测=仅由独立轻量检测事务记录，动作=检测）'), '投影条原文必须在 zh 母本词条中')
+  assert.doesNotMatch(policies, /stage0\.(trustTip|detectOn)[^}]*\+/, '阶段 0 话术不得本地拼装')
   assert.match(policies, /t\('app\.security\.policies\.stage0\.trustTip'\)/, '提示线按类型限定跳段')
   assert.ok(zhLexicon.includes('「阶段 0 · 信任名单」类型策略：名单内 IP 命中后跳过全部后续安全阶段（IP 访问控制 / CC 防护 / WAF'), '提示线原文必须在 zh 母本词条中')
   assert.ok(zhLexicon.includes('混合等其他类型策略的信任命中为引擎内检测降级'), 'mixed 场景如实呈现引擎内降级')

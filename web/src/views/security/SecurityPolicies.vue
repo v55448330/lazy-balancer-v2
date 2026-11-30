@@ -244,7 +244,7 @@
       <div class="wizard-content">
         <!-- Step 0: 基础信息 -->
         <div v-show="currentStep === WIZARD_STEP.BASIC" class="step-content">
-          <el-form :model="form" label-position="top" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <!-- 策略类型：新建时选择（决定步骤条与表单裁剪）；编辑时固定展示。
                  与 el-form-item label 完全同构（用户裁定）；radio 不用 el-radio-group
                  包组——组容器 DIV 会被 EP 注册为表单输入 id 触发 Firefox label-for 告警，
@@ -278,13 +278,9 @@
         </div>
         <!-- Step: 阶段 0 · 信任名单（stage0 编辑器表单：信任名单内联+引用 + 保留检测记录开关） -->
         <div v-show="currentStep === WIZARD_STEP.TRUST" class="step-content">
-          <div class="stage-projection-bar">
-            <span class="stage-projection-desc">{{ t('app.security.policies.stage0.projection') }}</span>
-            <div class="stage-projection-rules">
-              <span v-if="boundRules.length === 0" class="stage-projection-empty">{{ t('app.security.policies.bind.none') }}</span>
-              <span v-else class="stage-projection-empty">{{ t('app.security.policies.bind.appliesTo', { n: boundRules.length }) }}</span>
-            </div>
-          </div>
+          <!-- 「将应用于 N 条已关联规则」投影条已撤销（2026-11-30 用户裁定）：任何策略都靠
+               关联规则生效，逐步骤重复这句没有信息量、还占弹框高度；关联规则及其数量只在
+               「关联规则」步骤呈现（信任名单 / WAF / 访问控制 / 拦截页步骤同此）。 -->
           <!-- 本分区唯一说明块：信任名单语义（多句）+ 引用冲突警示 + 检测态口径。
                名单/引用下拉都占满行宽，说明无法行内右置。 -->
           <FormNote block>
@@ -292,7 +288,7 @@
             <p v-if="showWhitelistRefHint" class="port-warning">{{ whitelistRefHint }}</p>
             <p>{{ form.trust_detection ? t('app.security.policies.stage0.detectOn') : t('app.security.policies.stage0.detectOff') }}</p>
           </FormNote>
-          <el-form :model="form" label-position="top" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.stage0.trustIpLabel')">
               <div class="acl-inline-row">
                 <el-select v-model="ipWhitelist" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.common.ipEntryPlaceholder')" class="acl-inline-select" />
@@ -320,28 +316,17 @@
 
         <!-- Step 1: WAF 规则 -->
         <div v-show="currentStep === WIZARD_STEP.WAF_RULES" class="step-content">
-          <!-- 分区 1 · 生效范围：投影条即范围摘要（左=生效说明句、右=关联规则数量；
-               逐规则绑定与执行序在「关联规则」步骤）。 -->
-          <DialogSectionHeader :title="t('app.security.policies.preview.scopeLabel')" />
-          <div class="stage-projection-bar">
-            <span class="stage-projection-desc">{{ t('app.security.policies.waf.projection') }}</span>
-            <div class="stage-projection-rules">
-              <span v-if="boundRules.length === 0" class="stage-projection-empty">{{ t('app.security.policies.bind.none') }}</span>
-              <span v-else class="stage-projection-empty">{{ t('app.security.policies.bind.appliesTo', { n: boundRules.length }) }}</span>
-            </div>
-          </div>
-
-          <!-- 分区 2 · 检测模式：本区唯一说明块（模式四态语义），字段行在其下。 -->
+          <!-- 分区 1 · 检测模式：本区唯一说明块（模式四态语义），单选组在其下。 -->
           <DialogSectionHeader :title="t('app.security.policies.waf.modeLabel')" />
           <FormNote block>
             <p>{{ t('app.security.policies.waf.offTip') }}</p>
             <p>{{ t('app.security.policies.waf.customTip') }}</p>
           </FormNote>
-          <el-form :model="form" label-position="top" :disabled="formFrozen">
-            <!-- 原生表单行（2026-10-11 用户裁定：对齐统一走 el-form-item；Firefox
-                 label-for 控制台告警为 EP 上游已知形态，非用户可见） -->
-            <el-form-item :label="t('app.security.policies.waf.modeLabel')" for="radio-waf--10">
-              <input type="text" id="radio-waf--10" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
+            <!-- 分区标题即字段名：单选组直接挂在分区标题下、左缘与标题同缘（与 CC 步骤
+                 同一口径，2026-11-26 用户裁定），不再套一行同名 label 把控件推到标签列之后；
+                 单选组无可视 label，由 aria-label 承担可访问名称。 -->
+            <div class="mode-choice-row">
               <el-radio-group v-model="form.mode" class="mode-radio-group" :aria-label="t('app.security.policies.waf.modeLabel')">
                 <!-- 2026-09-09 四态化:off=CRS 与自定义均不生效;custom_only=仅自定义生效;
                      detection=CRS 只记录;blocking=CRS 阻断。每项标签+描述单行不换行。 -->
@@ -352,10 +337,10 @@
               </el-radio-group>
               <FormNote v-if="form.mode === 'off'" :text="t('app.security.policies.waf.offHint')" tone="warning" />
               <FormNote v-else-if="form.mode === 'custom_only'" :text="t('app.security.policies.waf.customOnlyHint')" tone="warning" />
-            </el-form-item>
+            </div>
           </el-form>
 
-          <!-- 分区 3 · 阈值与规则组：计分口径 + CRS 留空语义一条整宽说明块。 -->
+          <!-- 分区 2 · 阈值与规则组：计分口径 + CRS 留空语义一条整宽说明块。 -->
           <DialogSectionHeader :title="`${t('app.security.policies.waf.thresholdLabel')} / ${t('app.security.policies.waf.crsGroupsLabel')}`" />
           <FormNote block>
             <p>{{ t('app.security.policies.waf.thresholdTip') }}</p>
@@ -363,7 +348,7 @@
             <p>{{ t('app.security.policies.waf.crsTip') }}</p>
             <p>{{ t('app.security.policies.waf.crsTip2') }}</p>
           </FormNote>
-          <el-form :model="form" label-position="top" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.waf.thresholdLabel')">
               <el-select v-model="form.anomaly_threshold" :disabled="crsFieldsOff || isReadOnly" style="width: var(--form-control-w-mid)">
                 <el-option v-if="[1, 3].includes(form.anomaly_threshold)" :value="1" :label="t('app.security.policies.waf.thStrict', { n: 1 })" disabled />
@@ -423,9 +408,9 @@
             <div v-if="hasResponsePhaseGroupWithoutCheck" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.waf.responsePhaseWarn') }}</span></div>
           </el-form>
 
-          <!-- 分区 4 · 响应检查：两个开关都带字段级说明（行内），不再混入其它区的长文。 -->
+          <!-- 分区 3 · 响应检查：两个开关都带字段级说明（行内），不再混入其它区的长文。 -->
           <DialogSectionHeader :title="`${t('app.security.policies.waf.checkResponseBody')} / ${t('app.security.policies.waf.logRequestBody')}`" />
-          <el-form :model="form" label-position="top" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.waf.checkResponseBody')">
               <el-switch v-model="form.waf_check_response" :disabled="crsFieldsOff || isReadOnly" />
               <FormNote :text="t('app.security.policies.waf.checkResponseBodyTip')" />
@@ -440,14 +425,14 @@
             </el-form-item>
           </el-form>
 
-          <!-- 分区 5 · 自定义规则与排除：排除口径 + 自定义规则入口一条整宽说明块，
+          <!-- 分区 4 · 自定义规则与排除：排除口径 + 自定义规则入口一条整宽说明块，
                其后才是排除编辑器与自定义规则选择器。 -->
           <DialogSectionHeader :title="`${t('app.security.policies.waf.customRulesLabel')} / ${t('app.security.policies.waf.exclusionLabel')}`" />
           <FormNote block>
             <p>{{ t('app.security.policies.waf.exclusionTableTip') }}</p>
             <p>{{ t('app.security.policies.waf.customRulesTip') }}<AccessibleLink type="primary" @click="goToCustomRulesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></p>
           </FormNote>
-          <el-form :model="form" label-position="top" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.waf.exclusionLabel')" for="radio---11">
               <input type="text" id="radio---11" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
               <div class="exclusion-body">
@@ -603,13 +588,6 @@
         </div>
         <!-- Step 2: IP 访问控制 -->
         <div v-show="currentStep === WIZARD_STEP.IP_ACL" class="step-content">
-          <div class="stage-projection-bar">
-            <span class="stage-projection-desc">{{ t('app.security.policies.acl.projection') }}</span>
-            <div class="stage-projection-rules">
-              <span v-if="boundRules.length === 0" class="stage-projection-empty">{{ t('app.security.policies.bind.none') }}</span>
-              <span v-else class="stage-projection-empty">{{ t('app.security.policies.bind.appliesTo', { n: boundRules.length }) }}</span>
-            </div>
-          </div>
           <DialogSectionHeader :title="t('app.security.policies.acl.divider')" />
           <!-- 本分区唯一说明块：内联名单语义 + 引用冲突警示 + 引用合并口径。
                长文案按既有句末标点拆成短句列表（§27.32：一句一行，不改语义、不加词条）；
@@ -619,7 +597,7 @@
               <li v-for="line in aclNoteLines" :key="line.text" :class="line.tone ? `is-${line.tone}` : undefined">{{ line.text }}</li>
             </ul>
           </FormNote>
-          <el-form :model="form" label-position="top" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
               <el-switch v-model="form.ip_acl_enabled" />
             </el-form-item>
@@ -669,7 +647,7 @@
             <p>{{ t('app.security.policies.geo.crawlerTip') }}</p>
             <p v-if="form.geoip_crawler_engines.length === 0" class="port-warning">{{ t('app.security.policies.geo.crawlerNoneWarn') }}</p>
           </FormNote>
-          <el-form :model="form" label-position="top" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
               <!-- 开关即生效状态：关闭提交 geoip_mode='off'（后端零发射），名单
                    保留不清单（重开即复用）；从 off 重开时控制模式回落 deny。 -->
@@ -725,7 +703,7 @@
              名称（不重复分区标题）。右上「将应用于 N 条已关联规则」提示撤销（关联规则步骤
              已有同一信息）。区块之间用 .dlg-region-divider 分隔，间距统一 24。 -->
         <div v-show="currentStep === WIZARD_STEP.CC && typeAllowsCC" class="step-content cc-step">
-          <el-form :model="form" label-position="top" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <!-- 分区 1 · 防护模式（三档单选，消灭「智能触发 vs CC检测开关」重复）：
                  none=off / always=force（恒挑战）/ anomaly=auto+检测开（阈值触发）。 -->
             <DialogSectionHeader :title="t('app.security.policies.human.whenLabel')" />
@@ -863,13 +841,7 @@
 
         <!-- Step: 拦截页（阶段 1/2/3 策略可配；阶段 2 状态码恒 429——步内隐藏状态码项） -->
         <div v-show="currentStep === WIZARD_STEP.BLOCK_PAGE" class="step-content">
-          <div class="stage-projection-bar">
-            <span class="stage-projection-desc">{{ t('app.security.policies.bp.projection') }}</span>
-            <div class="stage-projection-rules">
-              <span v-if="boundRules.length > 0" class="stage-projection-empty">{{ t('app.security.policies.bind.relatedCount', { n: boundRules.length }) }}</span>
-            </div>
-          </div>
-          <el-form :model="form" label-position="top" :disabled="formFrozen">
+          <el-form :model="form" label-width="144px" :disabled="formFrozen">
             <el-form-item :label="t('app.security.policies.bp.pageLabel')">
               <el-select v-model="form.block_page_id" :placeholder="t('app.security.policies.bp.pagePlaceholder')" style="width: var(--form-control-w-mid)">
                 <el-option v-if="editorPolicyType !== 'stage2'" :value="0" :label="t('app.security.policies.bp.noPageDefault')" />
@@ -890,7 +862,7 @@
                 <span class="info-note-desc">{{ line.text }}</span>
               </div>
             </div>
-            <!-- 页步骤信息说明（移出 form-item 作兄弟节点，与字段列同一左边缘）：
+            <!-- 页步骤信息说明（移出 form-item 作兄弟节点；分区级说明与正文同左缘，§27.33 DS-DESC-2）：
                  challenge/queue=组件占位符提示；reject=纯拦截页提示；未配页/管理链接提示。 -->
             <div v-if="editorPolicyType === 'stage2' && ccEffectiveActionValue !== 'reject'" class="info-note-bar"><span class="info-note-desc">
               {{ t(ccEffectiveActionValue === 'queue' ? 'app.security.policies.human.queuePageTip' : 'app.security.policies.human.challengePageTip') }} <code class="placeholder-code" v-text="challengePagePlaceholder" />
@@ -1074,7 +1046,7 @@
         <DialogHeader :icon="Document" :title="t('app.security.policies.extract.title')" :subtitle="t('app.security.policies.extract.subtitle')" />
       </template>
       <div class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.extract.note') }}</span></div>
-      <el-form label-position="top" @submit.prevent>
+      <el-form label-width="112px" @submit.prevent>
         <el-form-item :label="t('app.security.policies.extract.sourceLabel')" for="extract-source-static">
           <input type="text" id="extract-source-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
           <span class="extract-source">{{ extractSide === 'acl' ? aclListLabel : t('app.security.policies.stage0.trustIpLabel') }}{{ t('app.security.policies.extract.inlineCount', { n: extractSourceEntries.length }) }}</span>
@@ -4371,20 +4343,11 @@ onMounted(async () => {
 /* 状态列启停开关：与规则列表状态开关同形（默认尺寸、开关核心无外边距） */
 .policy-toggle-switch :deep(.el-switch__core) { margin: 0; }
 
-/* 生效投影条（任务 8）：同一信息条左右两段——左=生效说明句、右=关联规则覆盖状态
-   列表，同字号（12px）同基线（align-items: baseline） */
+/* 分区标题下的主决策单选组（WAF 检测模式）：行容器可换行，说明由 FormNote 实测决定
+   行内右置还是下置；控件左缘 = 分区标题左缘（与 CC 步骤 .cc-choice-group 同一口径）。 */
+.mode-choice-row { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; margin-top: 4px; }
 /* CC 分段控件铺满内容宽（互斥主决策，三档均分）；控件左缘仍与分区标题同缘
    （旧实现挂在 144px 标签列之后，整体右移——2026-11-26 第四轮实测）。 */
-
-.stage-projection-bar {
-  display: flex; align-items: baseline; justify-content: space-between; gap: var(--dlg-gap);
-  margin: 0 0 var(--form-row-gap); padding: var(--form-note-gap) var(--form-row-gap);
-  background: var(--el-fill-color-lighter, var(--surface-head)); border: 1px dashed var(--el-border-color, var(--border));
-  font-size: 12px;
-}
-.stage-projection-desc { font-weight: 600; color: var(--el-text-color-regular, var(--text-regular)); line-height: 1.8; flex: 0 1 auto; }
-.stage-projection-rules { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: flex-end; text-align: right; }
-.stage-projection-empty { color: var(--text-muted); line-height: 1.8; }
 
 /* 关联规则行内：执行序上移/下移（暂存随保存提交）+ 归属紧凑标识 */
 .bound-rule-order { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }

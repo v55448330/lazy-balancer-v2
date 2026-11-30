@@ -2018,7 +2018,9 @@ const tlsTagLabel = (row: Rule) => {
     return certJobStatusLabel(jobStatus)
   }
   if (cert?.status === 'expired') return t('common.app.rules.list.certExpired')
-  if (cert?.status === 'expiring') return t('common.app.rules.list.certExpiringBadge', { daysRemaining: cert.days_remaining })
+  // 临期态只给固定短标签（2026-11-30 用户裁定：列宽 106，带天数会把表头挤成两行）；
+  // 剩余天数与确切过期时间在悬停气泡里（证书信息 → 剩余天数 / 过期时间）。
+  if (cert?.status === 'expiring') return t('common.app.rules.list.certExpiringBadge')
   if (cert?.status === 'valid') return row.tls_source === 'acme_dns' ? t('common.app.rules.list.certIssued') : t('common.app.rules.common.manual')
   if (row.tls_source === 'acme_dns') {
     return (jobStatus ? certJobStatusLabel(jobStatus) : '') || t('common.app.rules.list.certNotIssued')

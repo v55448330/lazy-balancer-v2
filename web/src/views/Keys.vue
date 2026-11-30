@@ -208,7 +208,7 @@
       </template>
       <section class="dialog-panel mcp-connection-panel">
         <DialogSectionHeader :title="t('common.app.views.keys.connectionSection')" :description="t('common.app.views.keys.connectionDesc')" />
-      <el-form label-position="top">
+      <el-form label-width="112px">
         <el-form-item :label="t('common.app.views.keys.mcpUrlLabel')">
           <el-input :model-value="mcpServiceURL" readonly>
             <template #append>
@@ -337,12 +337,10 @@
       <template #header>
         <DialogHeader :icon="Key" :title="t('common.app.views.keys.createKeyTitle')" :subtitle="t('common.app.views.keys.createKeySubtitle')" tone="warning" />
       </template>
-      <!-- 弹框表单唯一形态（DESIGN_SPEC §27.32，2026-11-26 用户裁定）：label 上置
-           （13/500 muted、与控件 gap 6），主单列；成对短字段（REST/MCP 两卡）两列等分。
-           密钥名称 320 → 权限两卡（≤480，卡内 label + 开关同行）→ 过期时间 320 + IP 白名单满宽。
-           旧实现把「权限卡」写成第三套表单样式（卡内 label 上置的开关独占一行、卡片右侧
-           留白），与上下的字段形态混用。 -->
-      <el-form label-position="top" class="key-create-form" :disabled="creating || nodeWriteBlocked">
+      <!-- 弹框表单与全站同一形态（DESIGN_SPEC §27.34，2026-11-30 用户裁定）：标签在左（112）、
+           与控件同行；权限两卡 = 成对短字段两列（≤480，卡内 label + 开关同行）。
+           2026-11-26 曾把本弹框改成「标签在上」，与其它弹框/页面卡片不一致，已撤回。 -->
+      <el-form label-width="112px" class="key-create-form" :disabled="creating || nodeWriteBlocked">
         <el-form-item class="key-name-field" :label="t('common.app.views.keys.keyName')" :error="createNameError">
           <el-input v-model="createForm.name" maxlength="100" show-word-limit :placeholder="t('common.app.views.keys.enterKeyName')" @input="createNameError = ''" />
         </el-form-item>
@@ -421,7 +419,7 @@
       <template #header>
         <DialogHeader :icon="Setting" :title="t('common.app.views.keys.featureConfig')" :subtitle="t('common.app.views.keys.featureTargetSubtitle', { name: featureTarget?.name || '' })" />
       </template>
-      <el-form label-position="top" class="key-feature-form" :disabled="featureSaving || nodeWriteBlocked">
+      <el-form label-width="112px" class="key-feature-form" :disabled="featureSaving || nodeWriteBlocked">
         <DialogSectionHeader class="key-section" :title="t('common.app.views.keys.permSection')" />
         <div class="perm-grid">
           <div class="perm-col">
@@ -1096,8 +1094,8 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 .access-note-slot { min-height: 46px; }
 .access-note-slot .info-note-bar { margin: 8px 0 0; }
 .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-/* 创建/功能配置弹框（DESIGN_SPEC §27.32）：单列（label-position=top），标签/控件/说明
-   同一条左缘；权限两卡 = 成对短字段两列，卡宽按内容（≤480，不撑满）。
+/* 创建/功能配置弹框（DESIGN_SPEC §27.34）：左标签 112，与全站表单同一形态；权限两卡 =
+   成对短字段两列，卡宽按内容（≤480，不撑满）。
    卡内每行「label + 开关」同行（justify-between）——旧实现 label 上置、开关单独占一行，
    卡片右半永远是空的（用户实测「开关换行、卡片右侧留白」）。 */
 .key-create-form .perm-grid,

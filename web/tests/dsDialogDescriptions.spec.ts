@@ -206,7 +206,6 @@ const ADHOC_BASELINE: Record<string, Record<string, number>> = {
   'src/views/settings/TaskMonitor.vue': { 'tm-log-refresh-hint': 1 },
   'src/views/security/SecurityEvents.vue': { 'autoban-section-desc': 1, 'autoban-preset-hint': 1, 'autoban-preset-desc': 1 },
   'src/views/security/SecurityPolicies.vue': {
-    'stage-projection-desc': 4,
     'exclusion-empty-tip': 1,
     'crs-rule-suggestion-desc': 1,
     'tcp-warn-note': 1,

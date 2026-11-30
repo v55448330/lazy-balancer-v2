@@ -720,7 +720,7 @@ const main = async () => {
       left: /label-width/.test(f.getAttribute('style') || '') || !!f.querySelector(':scope > .el-form-item:not(.el-form-item--label-top)') && !f.classList.contains('el-form--label-top'),
     }))
     const canonical = '.form-hint-inline, .form-hint-below, .form-note-block, .info-note-bar, .el-alert, .dsh-copy p'
-    const ADHOC = 'autoban-section-desc, autoban-preset-desc, stage-projection-desc, crs-rule-suggestion-desc, exclusion-empty-tip, ip-list-preset-value--desc, service-control-card-desc, tcp-warn-note, preview-meta-desc, preview-stage-footnote, cert-fact-note, import-v1-hint, import-waf-hint, bind-tip, bind-helper, profile-readonly-note, rebind-note, strategy-card-desc, defaults-disabled-tip, defaults-done-tip, mcp-table-scroll-hint'
+    const ADHOC = 'autoban-section-desc, autoban-preset-desc, crs-rule-suggestion-desc, exclusion-empty-tip, ip-list-preset-value--desc, service-control-card-desc, tcp-warn-note, preview-meta-desc, preview-stage-footnote, cert-fact-note, import-v1-hint, import-waf-hint, bind-tip, bind-helper, profile-readonly-note, rebind-note, strategy-card-desc, defaults-disabled-tip, defaults-done-tip, mcp-table-scroll-hint'
     const adhoc = ADHOC.split(',').map((c) => '.' + c.trim()).join(',')
     const notes = [...d.querySelectorAll(canonical)].filter((el) => vis(el) && el.closest('.el-dialog') === d)
       .concat([...d.querySelectorAll(adhoc)].filter((el) => vis(el) && el.closest('.el-dialog') === d && !el.matches(canonical) && (el.innerText || '').trim().length > 4))

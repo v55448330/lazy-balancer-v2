@@ -155,7 +155,7 @@ export default {
         certDetailFailBanner: 'Failed to load certificate details: the TLS column may show "Load failed" (not the real certificate status).',
         certErrorLabel: 'Error',
         certExpired: 'Expired',
-        certExpiringBadge: 'Expiring in {daysRemaining} days',
+        certExpiringBadge: 'Expiring soon',
         certExpiryLabel: 'Expires',
         certInfoTitle: 'Certificate info',
         certIssued: 'Issued',

@@ -121,8 +121,9 @@ test('COR-6/DS-CC-1：CC 步骤防护模式与触发后动作是彩条分区标�
   // 控件无可视 label 时必须由 aria-label 承担可访问名称（不重复分区标题）。
   assert.match(cc, /<el-radio-group class="cc-choice-group" :model-value="ccIntervention" :aria-label="t\('app\.security\.policies\.human\.whenLabel'\)"/)
   assert.match(cc, /<el-radio-group v-if="ccIntervention === 'anomaly'" class="cc-choice-group" v-model="form\.cc_trigger_action" :aria-label="t\('app\.security\.policies\.human\.actionLabel'\)"/)
-  // 右上「将应用于 N 条已关联规则」投影条已撤销（关联规则步骤有同一信息）。
-  assert.doesNotMatch(cc, /stage-projection-bar/, 'CC 步骤不得再渲染投影条')
+  // 「将应用于 N 条已关联规则」投影条已在全部步骤撤销（2026-11-30 用户裁定）：任何策略都靠
+  // 关联规则生效，关联规则及数量只在「关联规则」步骤呈现。
+  assert.doesNotMatch(POLICIES, /stage-projection-bar|bind\.appliesTo|bind\.relatedCount/, '任何步骤都不得再渲染投影条及其计数')
   // 其余字段行仍是标准 label 行（不是被删掉的控件）。
   const items = openTags(cc, 'el-form-item')
   assert.ok(items.length >= 4, `CC 步骤字段行数量异常：${items.length}`)
@@ -148,13 +149,12 @@ test('COR-7：区域控制——启用开关说明同行、区域之间分隔线
 
 // ── COR-8 内容防护步骤分区 ─────────────────────────────────────────────────
 
-test('COR-8：内容防护步骤按「范围→模式→阈值/规则组→响应检查→自定义/排除」分区，说明块拆分', () => {
+test('COR-8：内容防护步骤按「模式→阈值/规则组→响应检查→自定义/排除」分区，说明块拆分', () => {
   const waf = slice(POLICIES, 'currentStep === WIZARD_STEP.WAF_RULES', 'currentStep === WIZARD_STEP.IP_ACL')
   const headers = waf.match(/<DialogSectionHeader/g) ?? []
-  assert.equal(headers.length, 5, `应为 5 个分区标题（实际 ${headers.length}）`)
-  // 顺序：生效范围 → WAF 模式 → 阈值/规则组 → 响应检查 → 自定义/排除。
+  assert.equal(headers.length, 4, `应为 4 个分区标题（实际 ${headers.length}）`)
+  // 顺序：WAF 模式 → 阈值/规则组 → 响应检查 → 自定义/排除。
   const order = [
-    'preview.scopeLabel',
     'waf.modeLabel',
     'waf.thresholdLabel',
     'waf.checkResponseBody',
@@ -165,6 +165,8 @@ test('COR-8：内容防护步骤按「范围→模式→阈值/规则组→响�
     return at
   })
   assert.deepEqual([...order].sort((a, b) => a - b), order, '分区顺序必须与用户裁定一致')
+  // 「生效范围」分区只有投影条一句，已随投影条撤销（2026-11-30 用户裁定）。
+  assert.doesNotMatch(waf, /preview\.scopeLabel|stage-projection-bar/, '生效范围分区与投影条不得残留')
   // 说明块按分区拆分：阈值块只含阈值/CRS 口径，排除块只含排除/自定义规则口径。
   const thresholdNote = slice(waf, 'waf.thresholdTip', '</FormNote>')
   assert.match(thresholdNote, /waf\.crsTip2/, '阈值与规则组口径同块')
