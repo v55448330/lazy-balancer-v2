@@ -6,13 +6,16 @@ go 1.26.0
 // 实际约束机制分两层：
 //  1. MVS floor：下方 require 是构建图的版本下限——其他依赖要求更低版本时
 //     取高者；当前 Caddy v2.11.9 的传递图为 cel.dev/cel-go 0.32.0、grpc
-//     1.83.2、go-jose/v4 4.1.6（三者与本 floor 等值）、otel 1.46.0（高于本
-//     floor），x/net 0.60.0、x/crypto 0.57.0、klauspost/compress 1.20.1
-//     （低于本 floor）。因此下方 11 条 require（7 个模块族：cel-go /
-//     go-jose / otel / x-crypto / x-net / grpc / klauspost-compress；
-//     otel 族含 otel 本体 + exporters×2 + metric + trace 五个独立 require）
-//     今日为 3 等值 + 5 高于 + 3 抬升——抬升的三条是漏洞修复下限，必须盖过
-//     上游传递图（x/net 0.60→0.62、x/crypto 0.57→0.58、compress 1.20.1→1.20.2）。
+//     1.83.2、go-jose/v4 4.1.6（三者与本 floor 等值），x/net 0.60.0、
+//     x/crypto 0.57.0、klauspost/compress 1.20.1、otel 1.46.0（低于本 floor）。
+//     因此下方 11 条 require（7 个模块族：cel-go / go-jose / otel / x-crypto /
+//     x-net / grpc / klauspost-compress；otel 族含 otel 本体 + exporters×2 +
+//     metric + trace 五个独立 require）今日为 3 等值 + 0 高于 + 8 抬升——抬升项
+//     必须盖过上游传递图：x/net 0.60→0.62、x/crypto 0.57→0.58、compress
+//     1.20.1→1.20.2 是漏洞修复下限；otel 族 1.46→1.47 是 2026-11-30 用户指示
+//     的升级（caddygeoip/caddyl4sec/lbhuman/lbreqmon 四个模块的 go.mod 同代次
+//     跟进：sdk / sdk/metric / sdk/log / log / 全部 trace、metric 导出器 1.47.0，
+//     log 导出器 0.23.0，prometheus 导出器 0.69.0，contrib 0.72.0）。
 //     维护 floor 时五个 otel 子模块必须同代次一起改，漏改其一即族内版本分裂。
 //  2. 构建期断言：Dockerfile 的 `go version -m` 检查（阈值与下方 require 同值）
 //     才是实际门禁——不达标直接失败。断言另含 github.com/corazawaf/coraza/v3
@@ -31,11 +34,11 @@ go 1.26.0
 require (
 	cel.dev/cel-go v0.32.0
 	github.com/go-jose/go-jose/v4 v4.1.6
-	go.opentelemetry.io/otel v1.45.0
-	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.45.0
-	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.45.0
-	go.opentelemetry.io/otel/metric v1.45.0
-	go.opentelemetry.io/otel/trace v1.45.0
+	go.opentelemetry.io/otel v1.47.0
+	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.47.0
+	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0
+	go.opentelemetry.io/otel/metric v1.47.0
+	go.opentelemetry.io/otel/trace v1.47.0
 	golang.org/x/crypto v0.58.0
 	golang.org/x/net v0.62.0
 	google.golang.org/grpc v1.83.2
