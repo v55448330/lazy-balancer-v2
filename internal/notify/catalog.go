@@ -107,13 +107,13 @@ var catalog = []catalogEntry{
 	{EvtPasswordChanged, LevelWarn, true, "密码已修改", "用户 %s 修改了登录密码"},
 	{EvtMFAChanged, LevelWarn, true, "MFA 配置变更", "用户 %s 变更了 MFA 配置（%s）"},
 	{EvtMFAVerifyFailed, LevelWarn, true, "MFA 验证失败", "用户 %s 的 MFA 验证码校验失败（%s）"},
-	{EvtUserCreated, LevelWarn, true, "用户已创建", "管理员 %s 创建了用户「%s」（角色：%s）"},
-	{EvtUserDeleted, LevelWarn, true, "用户已删除", "管理员 %s 删除了用户「%s」"},
-	{EvtUserStatusChanged, LevelWarn, true, "用户状态变更", "管理员 %s 将用户「%s」%s"},
-	{EvtUserUpdated, LevelWarn, true, "用户配置变更", "用户 %s 修改了用户「%s」（%s）"},
-	{EvtPasswordReset, LevelWarn, true, "密码已重置", "管理员 %s 重置了用户「%s」的密码"},
-	{EvtAPIKeyCreated, LevelInfo, false, "API 密钥已创建", "用户 %s 创建了 API 密钥「%s」"},
-	{EvtAPIKeyDeleted, LevelWarn, true, "API 密钥已删除", "用户 %s 删除了 API 密钥「%s」"},
+	{EvtUserCreated, LevelWarn, true, "用户已创建", "管理员 %s 创建了用户“%s”（角色：%s）"},
+	{EvtUserDeleted, LevelWarn, true, "用户已删除", "管理员 %s 删除了用户“%s”"},
+	{EvtUserStatusChanged, LevelWarn, true, "用户状态变更", "管理员 %s 将用户“%s”%s"},
+	{EvtUserUpdated, LevelWarn, true, "用户配置变更", "用户 %s 修改了用户“%s”（%s）"},
+	{EvtPasswordReset, LevelWarn, true, "密码已重置", "管理员 %s 重置了用户“%s”的密码"},
+	{EvtAPIKeyCreated, LevelInfo, false, "API 密钥已创建", "用户 %s 创建了 API 密钥“%s”"},
+	{EvtAPIKeyDeleted, LevelWarn, true, "API 密钥已删除", "用户 %s 删除了 API 密钥“%s”"},
 	{EvtRuleCreated, LevelInfo, false, "负载均衡规则已创建", "%s 创建了规则 %s"},
 	{EvtRuleUpdated, LevelInfo, false, "负载均衡规则已修改", "%s 修改了规则 %s"},
 	{EvtRuleDeleted, LevelWarn, true, "负载均衡规则已删除", "%s 删除了规则 %s"},
@@ -147,11 +147,11 @@ var catalog = []catalogEntry{
 	{EvtIngestRecovered, LevelInfo, true, "安全事件摄取恢复", "安全事件摄取已恢复（降级原因：%s）"},
 	// sys.daily_report 不进目录：日报已拆独立区块（per-user 配置+直接落投递，
 	// 不走订阅矩阵事件订阅面）；事件键保留供投递记录展示。
-	{EvtNotifyChannelDown, LevelWarn, true, "通知通道离线", "通知通道「%s」已离线（%s）——离线期间事件投递失败，恢复后可手动重发"},
+	{EvtNotifyChannelDown, LevelWarn, true, "通知通道离线", "通知通道“%s”已离线（%s）——离线期间事件投递失败，恢复后可手动重发"},
 	{EvtNotifyChannelRecovered, LevelInfo, true, "通知通道恢复", "通知通道已恢复（%s），投递正常"},
-	{EvtTaskSucceeded, LevelInfo, false, "任务执行成功", "任务类型「%s」任务「%s」执行成功"},
-	{EvtTaskFailed, LevelWarn, true, "任务执行失败", "任务类型「%s」任务「%s」执行失败：%s"},
-	{EvtAPIKeyExpiryWarning, LevelWarn, true, "API 密钥临期", "API 密钥「%s」将于 %s 到期（剩余 %s 天）"},
+	{EvtTaskSucceeded, LevelInfo, false, "任务执行成功", "任务类型“%s”任务“%s”执行成功"},
+	{EvtTaskFailed, LevelWarn, true, "任务执行失败", "任务类型“%s”任务“%s”执行失败：%s"},
+	{EvtAPIKeyExpiryWarning, LevelWarn, true, "API 密钥临期", "API 密钥“%s”将于 %s 到期（剩余 %s 天）"},
 	// ── 2026-11-21 查漏补缺批：可用性/安全敏感 = warn+默认订阅；常规运维 = info ──
 	// cfg.caddy_lifecycle 参数序：1=操作人 2=动作（启动/停止/重启）3=结果
 	// ——结果为自由文本，启动/停止失败同样发本事件，失败时传「失败：<原因摘要>」
@@ -168,17 +168,17 @@ var catalog = []catalogEntry{
 	{EvtBlockPageChanged, LevelInfo, false, "拦截页变更", "用户 %s %s（页面：%s）"},
 	{EvtAutobanCfgChanged, LevelWarn, true, "自动封禁配置变更", "用户 %s %s"},
 	{EvtMCPDisconnected, LevelWarn, true, "MCP 会话断开", "管理员 %s 强制断开了 MCP 会话（%s）"},
-	{EvtLibUpdated, LevelInfo, false, "规则库更新", "「%s」%s更新%s（%s）"},
+	{EvtLibUpdated, LevelInfo, false, "规则库更新", "“%s”%s更新%s（%s）"},
 	{EvtLibSettingsChanged, LevelInfo, false, "安全库设置变更", "用户 %s 变更了%s（%s）"},
 	{EvtClusterServiceControl, LevelWarn, true, "集群服务控制", "管理员 %s 对节点 %s 执行 %s（%s）"},
 	{EvtClusterLoginTicket, LevelWarn, true, "集群登录票据签发", "管理员 %s 签发了节点 %s 的登录票据（目标用户：%s）"},
 	{EvtClusterNodeSettings, LevelWarn, true, "集群节点管理操作", "管理员 %s 执行了 %s（%s）"},
 	{EvtClusterManualSync, LevelWarn, true, "集群手动同步", "用户 %s 发起了从节点配置拉取同步"},
-	{EvtAPIKeyToggled, LevelWarn, true, "API 密钥状态变更", "用户 %s %s了 API 密钥「%s」"},
+	{EvtAPIKeyToggled, LevelWarn, true, "API 密钥状态变更", "用户 %s %s了 API 密钥“%s”"},
 	{EvtRestartRequested, LevelWarn, true, "面板重启请求", "用户 %s 发起了面板重启，系统即将重启"},
 	{EvtTaskManualAction, LevelInfo, false, "任务手动操作", "用户 %s 对任务 %s 执行了 %s"},
-	{EvtNotifyChannelChanged, LevelInfo, false, "通知通道变更", "用户 %s %s了通知通道「%s」"},
-	{EvtNotifyRuleChanged, LevelInfo, false, "通知规则变更", "用户 %s %s了通知规则「%s」"},
+	{EvtNotifyChannelChanged, LevelInfo, false, "通知通道变更", "用户 %s %s了通知通道“%s”"},
+	{EvtNotifyRuleChanged, LevelInfo, false, "通知规则变更", "用户 %s %s了通知规则“%s”"},
 }
 
 // CatalogLookup 外部目录查询（集群上报端点的目录门——与 Publish 同口径）。

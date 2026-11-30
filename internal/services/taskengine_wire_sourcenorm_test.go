@@ -29,7 +29,7 @@ func TestNormalizeInterruptedSourceStatusesLogsToRegisteredTaskID(t *testing.T) 
 	if err != nil {
 		t.Fatalf("归一告警必须写入威胁任务（threat）的日志: %v", err)
 	}
-	if !strings.Contains(string(body), "残留「更新中」状态已归一") {
+	if !strings.Contains(string(body), "残留“更新中”状态已归一") {
 		t.Fatalf("威胁任务日志缺少归一告警行:\n%s", string(body))
 	}
 	if _, err := os.Stat(taskengine.TaskLogPath("threat-update")); !os.IsNotExist(err) {

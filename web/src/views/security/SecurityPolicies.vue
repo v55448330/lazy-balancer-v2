@@ -179,9 +179,11 @@
             <div v-else class="migrate-preview-empty">{{ t('app.security.policies.migrate.noBindings') }}</div>
           </div>
         </div>
-        <div v-if="migrateStage2SkipRisk.length > 0" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.migrate.ccPolicyRisk', { names: migrateStage2SkipRisk.map((r) => r.name).join(t('app.security.policies.common.sep')) }) }}</span></div>
-        <div v-if="migrateCapRisk.length > 0" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.migrate.capRisk', { names: migrateCapRisk.map((r) => r.name).join(t('app.security.policies.common.sep')), max: MAX_POLICIES_PER_RULE }) }}</span></div>
-        <div class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.migrate.deleteNote') }}</span></div>
+        <FormNote block>
+          <p v-if="migrateStage2SkipRisk.length > 0"><FormNote tone="warning" :text="t('app.security.policies.migrate.ccPolicyRisk', { names: migrateStage2SkipRisk.map((r) => r.name).join(t('app.security.policies.common.sep')) })" /></p>
+          <p v-if="migrateCapRisk.length > 0"><FormNote tone="warning" :text="t('app.security.policies.migrate.capRisk', { names: migrateCapRisk.map((r) => r.name).join(t('app.security.policies.common.sep')), max: MAX_POLICIES_PER_RULE })" /></p>
+          <p>{{ t('app.security.policies.migrate.deleteNote') }}</p>
+        </FormNote>
       </div>
       <template #footer>
         <el-button size="default" :disabled="migrateSaving" @click="cancelMigrate">{{ t('app.security.policies.common.cancel') }}</el-button>
@@ -302,15 +304,13 @@
                   <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
                 </el-option-group>
               </el-select>
+              <!-- 地址级冲突实时警告（本区条目：信任 IP × 他策略黑名单）：引用名单字段的字段级纯文本提醒（§27.36） -->
+              <FormNote v-if="whitelistSectionAlert" block scope="field" tone="warning"><p>{{ whitelistSectionAlert }}</p></FormNote>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.stage0.keepDetectLabel')">
               <el-switch v-model="form.trust_detection" />
             </el-form-item>
 
-            <!-- 信任名单区地址级冲突实时警告（本区条目：信任 IP × 他策略黑名单）：
-                 分区级说明 → el-form 直接子级整宽条（§27.32 DS-DESC-2）。不得包 el-form-item：
-                 字段壳会按标签宽缩进，说明左缘脱离分区标题。 -->
-            <div v-if="whitelistSectionAlert" class="info-note-bar"><span class="info-note-desc">{{ whitelistSectionAlert }}</span></div>
           </el-form>
         </div>
 
@@ -401,12 +401,12 @@
                   @close="removeCrsGroupValue(opt.value)"
                 >{{ opt.label }}</StatusTag>
               </div>
+              <!-- 跨策略 CRS 规则组重复 / 响应阶段组缺检查：规则组字段的字段级纯文本提醒（§27.36），逐行按条件出现 -->
+              <FormNote v-if="wafStepCrsAlert || hasResponsePhaseGroupWithoutCheck" block scope="field" tone="warning">
+                <p v-if="wafStepCrsAlert">{{ wafStepCrsAlert }}</p>
+                <p v-if="hasResponsePhaseGroupWithoutCheck">{{ t('app.security.policies.waf.responsePhaseWarn') }}</p>
+              </FormNote>
             </el-form-item>
-            <!-- 跨策略 CRS 规则组重复实时警告（随当前选择重算）：分区级整宽条
-                 （§27.32 DS-DESC-2），el-form 直接子级，不包字段壳。 -->
-            <div v-if="wafStepCrsAlert" class="info-note-bar"><span class="info-note-desc">{{ wafStepCrsAlert }}</span></div>
-            <div v-if="hasResponsePhaseGroupWithoutCheck" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.waf.responsePhaseWarn') }}</span></div>
-
             <!-- 分区 3 · 响应检查：两个开关都带字段级说明（行内），不再混入其它区的长文。 -->
             <DialogSectionHeader :title="`${t('app.security.policies.waf.checkResponseBody')} / ${t('app.security.policies.waf.logRequestBody')}`" />
             <el-form-item :label="t('app.security.policies.waf.checkResponseBody')">
@@ -416,10 +416,8 @@
             <el-form-item :label="t('app.security.policies.waf.logRequestBody')">
               <el-switch v-model="form.log_request_body" :disabled="isReadOnly || form.mode === 'off'" />
               <FormNote :text="t('app.security.policies.waf.logRequestBodyTip')" />
-              <!-- 警示条挂在带标签表单项内（EP 无标签项内容从行首渲染，会贴弹框左缘
-                   且比控件列宽 ~100px——2026-11-03 用户验收反馈）；撑满走 form-item-note-bar，
-                   盒模型样式主体走全局 info-note-bar 规范（padding 8px 12px），零局部覆写 -->
-              <div v-if="form.log_request_body" class="info-note-bar form-item-note-bar"><span class="info-note-desc">{{ t('app.security.policies.waf.logRequestBodyWarn') }}</span></div>
+              <!-- 字段级纯文本提醒（§27.36）：开启后记录请求体 -->
+              <FormNote v-if="form.log_request_body" block scope="field" tone="warning"><p>{{ t('app.security.policies.waf.logRequestBodyWarn') }}</p></FormNote>
             </el-form-item>
 
             <!-- 分区 4 · 自定义规则与排除：排除口径 + 自定义规则入口一条整宽说明块，
@@ -573,8 +571,10 @@
 
               </template>
             
-              </div></el-form-item>
-            <div v-if="blockingEvalExclusionAlert" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.waf.blockingEvalWarn') }}</span></div>
+              </div>
+              <!-- 拦截评估排除与规则组冲突：排除项字段的字段级纯文本提醒（§27.36） -->
+              <FormNote v-if="blockingEvalExclusionAlert" block scope="field" tone="warning"><p>{{ t('app.security.policies.waf.blockingEvalWarn') }}</p></FormNote>
+            </el-form-item>
             <el-form-item :label="t('app.security.policies.waf.customRulesLabel')">
               <el-select v-model="selectedCustomRules" :disabled="form.mode === 'off'" multiple filterable :placeholder="t('app.security.policies.waf.customRulesPlaceholder')" style="width: 100%">
                 <el-option v-for="rule in allCustomRules" :key="rule.id" :label="rule.name" :value="rule.id" />
@@ -586,18 +586,12 @@
         <div v-show="currentStep === WIZARD_STEP.IP_ACL" class="step-content">
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
             <DialogSectionHeader :title="t('app.security.policies.acl.divider')" />
-            <!-- 本分区唯一说明块：内联名单语义 + 引用冲突警示 + 引用合并口径。
-               长文案按既有句末标点拆成短句列表（§27.32：一句一行，不改语义、不加词条）；
-               说明块整宽、左缘与分区标题同缘。 -->
-            <FormNote block>
-              <ul class="sentence-list">
-              <li v-for="line in aclNoteLines" :key="line.text" :class="line.tone ? `is-${line.tone}` : undefined">{{ line.text }}</li>
-              </ul>
-            </FormNote>
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
               <el-switch v-model="form.ip_acl_enabled" />
             </el-form-item>
               <template v-if="form.ip_acl_enabled">
+                <!-- 单选说明右置（2026-11-30 用户裁定：说明下沉到字段级）：模式口径紧贴单选组；
+                     历史绕过模式的口径同样跟在单选组后。 -->
               <el-form-item :label="t('app.security.policies.common.modeLabel')" for="radio---12">
                 <input type="text" id="radio---12" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
                 <el-radio-group v-model="form.ip_acl_mode" :aria-label="t('app.security.policies.acl.modeAria')">
@@ -606,6 +600,7 @@
                   <!-- 历史 绕过 策略仅作展示，不再提供新选 -->
                   <el-radio v-if="form.ip_acl_mode === '绕过'" value="绕过">{{ t('app.security.policies.acl.modeBypass') }}</el-radio>
                 </el-radio-group>
+              <FormNote v-if="aclListTip" :text="aclListTip" />
               </el-form-item>
               <el-form-item :label="aclListLabel">
                 <div class="acl-inline-row">
@@ -622,26 +617,18 @@
                   <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
                 </el-option-group>
                 </el-select>
+                <!-- 引用口径说明与条数合计挂在「引用名单」字段下：整宽控件 → 自动下置为整宽块 -->
+                <FormNote :text="t('app.security.policies.acl.refTip')" />
+                <FormNote v-if="showAclRefHint" tone="warning" :text="aclRefHint" />
               </el-form-item>
               <!-- 访问控制区地址级冲突实时警告（本区条目：ACL 列表 + 黑名单）：
-                   分区级整宽条（§27.32 DS-DESC-2），el-form 直接子级，不包字段壳。 -->
-              <div v-if="aclSectionAlert" class="info-note-bar"><span class="info-note-desc">{{ aclSectionAlert }}</span></div>
+                   分区级纯文本提醒（§27.36），el-form 直接子级，不包字段壳。 -->
+              <FormNote v-if="aclSectionAlert" block tone="warning"><p>{{ aclSectionAlert }}</p></FormNote>
               </template>
             <!-- 区域之间以分隔线分界（2026-11-26 用户裁定；复用设置页单源
                .settings-region-divider，不在本页另造一条线）。 -->
             <div class="settings-region-divider" />
             <DialogSectionHeader :title="t('app.security.policies.geo.divider')" />
-            <!-- 本分区唯一说明块：区域解析口径 + 加载失败重试 + 爬虫验证规则（多句）
-               + 「空选=全豁免」显性警示（后端空集语义） -->
-            <FormNote block>
-              <p>{{ t('app.security.policies.geo.regionTip') }}</p>
-              <p v-if="regionsError">
-              {{ t('app.security.policies.geo.loadFailed') }}
-              <AccessibleLink type="primary" size="small" @click="fetchRegions">{{ t('app.security.policies.common.retry') }}</AccessibleLink>
-            </p>
-              <p>{{ t('app.security.policies.geo.crawlerTip') }}</p>
-              <p v-if="form.geoip_crawler_engines.length === 0" class="port-warning">{{ t('app.security.policies.geo.crawlerNoneWarn') }}</p>
-            </FormNote>
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
               <!-- 开关即生效状态：关闭提交 geoip_mode='off'（后端零发射），名单
                    保留不清单（重开即复用）；从 off 重开时控制模式回落 deny。 -->
@@ -676,6 +663,11 @@
                   :placeholder="t('app.security.policies.geo.regionPlaceholder')"
                   style="width: 100%"
                 />
+                <!-- 区域解析口径挂在「区域选择」下（整宽控件 → 下置整宽块）；加载失败带重试 -->
+                <FormNote :text="t('app.security.policies.geo.regionTip')" />
+                <FormNote v-if="regionsError" block scope="field" tone="error">
+                  <p>{{ t('app.security.policies.geo.loadFailed') }} <AccessibleLink type="primary" size="small" @click="fetchRegions">{{ t('app.security.policies.common.retry') }}</AccessibleLink></p>
+                </FormNote>
               </el-form-item>
               <!-- v2.3.8 爬虫豁免（方案 B）：已验证搜索引擎/AI 爬虫跳过地域拦截。
                    验证=UA+PTR 双跳（360=官方 IP 段），伪装 UA 独立记「爬虫伪装」事件。 -->
@@ -686,6 +678,11 @@
                     <el-checkbox v-for="e in crawlerEngineOptions" :key="e.id" :value="e.id">{{ e.name }}</el-checkbox>
                   </el-checkbox-group>
                 </template>
+                <!-- 爬虫验证规则与「空选=全豁免」警示挂在「爬虫豁免」字段下（警示只在开启豁免且未勾选时出现） -->
+                <FormNote block scope="field">
+                  <p>{{ t('app.security.policies.geo.crawlerTip') }}</p>
+                  <p v-if="form.geoip_crawler_exempt && form.geoip_crawler_engines.length === 0"><FormNote tone="warning" :text="t('app.security.policies.geo.crawlerNoneWarn')" /></p>
+                </FormNote>
               </el-form-item>
               </template>
           </el-form>
@@ -792,7 +789,6 @@
                   <span :class="{ 'rule-picker-placeholder': boundRules.length === 0 }">{{ boundRules.length > 0 ? t('app.security.policies.common.selectedCount', { n: boundRules.length }) : t('app.security.policies.bind.pickPlaceholder') }}</span>
                   <el-icon class="rule-picker-arrow"><ArrowDown /></el-icon>
                 </div>
-                <div v-if="boundRuleWarnPerf" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.bind.perfWarn') }}</span></div>
                 <!-- TCP 规则提示：与下方行首协议标签同左缘（卡片边框 1 + 内边距 12）、
                      12px warning、与列表间距 4（2026-11-26 用户裁定：原先不同左缘且无间距）。 -->
                 <div v-if="hasTcpBoundRule" class="tcp-warn-note" role="note">{{ t('app.security.policies.bind.tcpWarn') }}</div>
@@ -825,10 +821,13 @@
                     </div>
                   </div>
                 </div>
-                <!-- 标准提示框（用户验收裁定：禁裸文本长说明）+ 归属汇总行（单源派生：
-                     逐条整句收敛为一条汇总） -->
-                <div class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.bind.orderNote') }}</span></div>
-                <div class="info-note-bar"><span class="info-note-desc">{{ bindingsSummaryLine }}</span></div>
+                <!-- 纯文本说明块（§27.36）：性能提醒（条件出现）+ 归属顺序说明 + 归属汇总行
+                     （单源派生：逐条整句收敛为一条汇总）。 -->
+                <FormNote block>
+                  <p v-if="boundRuleWarnPerf"><FormNote tone="warning" :text="t('app.security.policies.bind.perfWarn')" /></p>
+                  <p>{{ t('app.security.policies.bind.orderNote') }}</p>
+                  <p>{{ bindingsSummaryLine }}</p>
+                </FormNote>
               </div>
           </div>
         </div>
@@ -843,35 +842,31 @@
               </el-select>
               <!-- 错误校验保留 form-item 内（is-error 换行体系）；归属汇总卡非 stage2 保留。 -->
               <FormNote v-if="challengePageMissingWidget" :text="t('app.security.policies.human.challengePageNeedsWidget')" tone="error" />
+              <!-- 字段级说明（纯文本，§27.36）：challenge/queue=组件占位符提示；reject=纯拦截页提示；
+                   未配页 / 管理链接提示——都解释「拦截页面」这一项的取值，挂在字段壳内。 -->
+              <FormNote v-if="editorPolicyType === 'stage2' && ccEffectiveActionValue !== 'reject'" block scope="field">
+                <p>{{ t(ccEffectiveActionValue === 'queue' ? 'app.security.policies.human.queuePageTip' : 'app.security.policies.human.challengePageTip') }} <code class="placeholder-code" v-text="challengePagePlaceholder" /></p>
+              </FormNote>
+              <FormNote v-if="editorPolicyType === 'stage2' && ccEffectiveActionValue === 'reject'" block scope="field">
+                <p>{{ t('app.security.policies.human.rejectPageTip') }}</p>
+              </FormNote>
+              <FormNote v-if="!challengePageMissingWidget && form.block_page_id === 0" block scope="field">
+                <p>{{ t('app.security.policies.bp.noPageTipDefault') }}</p>
+              </FormNote>
+              <FormNote v-if="!challengePageMissingWidget && form.block_page_id > 0" block scope="field">
+                <p>{{ t('app.security.policies.bp.manageTip') }}<AccessibleLink type="primary" @click="goToBlockPagesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></p>
+              </FormNote>
             </el-form-item>
-            <!-- 归属汇总卡：分区级说明（不属于「拦截页面」这个字段）——放在字段壳外，
-                 与分区标题/正文同左缘（§27.32 D-1：分区级说明不得位于字段壳内）。 -->
-            <div v-if="blockPageSummary && editorPolicyType !== 'stage2'" class="block-page-summary">
-              <div v-for="line in blockPageSummary.lines" :key="line.text" class="info-note-bar block-page-summary-line" :class="`is-${line.tone}`">
-                <el-icon class="block-page-summary-icon" style="font-size: var(--icon-sm)">
-                  <CircleCheckFilled v-if="line.tone === 'active'" />
-                  <WarningFilled v-else-if="line.tone === 'warning'" />
-                  <InfoFilled v-else />
-                </el-icon>
-                <span class="info-note-desc">{{ line.text }}</span>
-              </div>
-            </div>
-            <!-- 页步骤信息说明（移出 form-item 作兄弟节点；分区级说明与正文同左缘，§27.33 DS-DESC-2）：
-                 challenge/queue=组件占位符提示；reject=纯拦截页提示；未配页/管理链接提示。 -->
-            <div v-if="editorPolicyType === 'stage2' && ccEffectiveActionValue !== 'reject'" class="info-note-bar"><span class="info-note-desc">
-              {{ t(ccEffectiveActionValue === 'queue' ? 'app.security.policies.human.queuePageTip' : 'app.security.policies.human.challengePageTip') }} <code class="placeholder-code" v-text="challengePagePlaceholder" />
-              </span></div>
-            <div v-if="editorPolicyType === 'stage2' && ccEffectiveActionValue === 'reject'" class="info-note-bar"><span class="info-note-desc">
-              {{ t('app.security.policies.human.rejectPageTip') }}
-              </span></div>
-            <div v-if="!challengePageMissingWidget && form.block_page_id === 0" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.bp.noPageTipDefault') }}</span></div>
-            <div v-if="!challengePageMissingWidget && form.block_page_id > 0" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.bp.manageTip') }}<AccessibleLink type="primary" @click="goToBlockPagesPage">{{ t('app.security.policies.common.goCreateEdit') }}</AccessibleLink></span></div>
-
-            <!-- 阶段 2 状态码/响应方式由处置动作语义决定（ challenge/queue=200、
-                 reject=429；响应自动匹配浏览器 HTML/API JSON），不提供选择器——
-                 只读说明解释为何无状态码/响应项（用户裁定补文案）。 -->
-            <div v-if="editorPolicyType === 'stage2'" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.human.ccStatusResponseNote') }}</span></div>
-
+            <!-- 归属汇总（非 stage2，逐行按语义着色）与阶段 2「无状态码项」的只读说明互斥，
+                 共用本分区唯一的分区级说明块名额（R2）。阶段 2 状态码/响应方式由处置动作
+                 语义决定（challenge/queue=200、reject=429；响应自动匹配浏览器 HTML/API JSON），
+                 不提供选择器。 -->
+            <FormNote v-if="editorPolicyType === 'stage2' || blockPageSummary" block>
+              <p v-if="editorPolicyType === 'stage2'">{{ t('app.security.policies.human.ccStatusResponseNote') }}</p>
+              <template v-else-if="blockPageSummary">
+                <p v-for="line in blockPageSummary.lines" :key="line.text"><FormNote :tone="line.tone === 'warning' ? 'warning' : undefined" :text="line.text" /></p>
+              </template>
+            </FormNote>
 
             <el-form-item v-if="editorPolicyType !== 'stage2'" :label="t('app.security.policies.bp.statusLabel')">
               <el-select v-model="form.block_status_code" style="width: var(--form-control-w-short)" :disabled="form.block_page_id === 0">
@@ -1039,7 +1034,7 @@
       <template #header>
         <DialogHeader :icon="Document" :title="t('app.security.policies.extract.title')" :subtitle="t('app.security.policies.extract.subtitle')" />
       </template>
-      <div class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.extract.note') }}</span></div>
+      <FormNote block><p>{{ t('app.security.policies.extract.note') }}</p></FormNote>
       <el-form label-position="left" label-width="auto" @submit.prevent>
         <el-form-item :label="t('app.security.policies.extract.sourceLabel')" for="extract-source-static">
           <input type="text" id="extract-source-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
@@ -1088,8 +1083,10 @@
       </template>
       <div class="defaults-dialog-body">
         <div v-if="!defaultsCatalog && defaultsLoadFailed" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.defaults.loadFailed') }}</span></div>
-        <div class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.defaults.previewTip') }}</span></div>
-        <div v-if="defaultsDisabledCount > 0" class="info-note-bar defaults-disabled-tip"><span class="info-note-desc">{{ t('app.security.policies.defaults.disabledTip', { count: defaultsDisabledCount }) }}</span></div>
+        <FormNote block>
+          <p>{{ t('app.security.policies.defaults.previewTip') }}</p>
+          <p v-if="defaultsDisabledCount > 0"><FormNote tone="warning" :text="t('app.security.policies.defaults.disabledTip', { count: defaultsDisabledCount })" /></p>
+        </FormNote>
         <template v-for="section in defaultsSections" :key="section.key">
           <DialogSectionHeader :title="section.label" :tone="section.tone" />
           <div class="dialog-panel defaults-panel">
@@ -1168,7 +1165,7 @@ import { ref, onMounted, onUnmounted, computed, watch, h } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import { cityEnName } from '@/utils/cityEnNames'
 import { useI18n } from 'vue-i18n'
-import { Plus, Lock, InfoFilled, CircleCheckFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document, MagicStick } from '@element-plus/icons-vue'
+import { Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document, MagicStick } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import type { CascaderOption, CascaderProps, LazyLoad } from 'element-plus'
 import { request, ApiRequestError, mfaAwareSuccess } from '@/utils/api'
@@ -1202,7 +1199,6 @@ import { DEEP_LINK_PARAMS, EVENTS_AUTOBAN_CONFIG, pageUrl } from '@/utils/deepLi
 import { policyDeleteScope } from '@/utils/securityPolicyList'
 import { buildPolicyPayload, ccDetectWithoutHumanWarning, ccEffectiveAction, ccFormFromIntervention, ccInterventionFromForm, ccStage2PageOptions, challengePageMissingWidget as challengePageNeedsWidgetCheck, crawlerExemptionNeedsEngines, trustEnabledForPolicyType, type CCIntervention } from '@/utils/policyPayload'
 import { activateOnce } from '@/utils/keyboardActivate'
-import { splitSentences } from '@/utils/sentenceList'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone, defaultsPolicyTone, migrateChildTone, policyTypeTone } from '@/utils/statusTone'
@@ -2731,13 +2727,6 @@ const ACL_MODE_TIPS: Record<string, string> = {
 const aclListTip = computed(() => (hasOwn(ACL_MODE_TIPS, form.value.ip_acl_mode)
   ? ACL_MODE_TIPS[form.value.ip_acl_mode]
   : ''))
-// 阶段 1 说明块的行模型（§27.32）：模式口径 → 引用冲突警示 → 引用合并口径，
-// 长句按既有句末标点拆成短句列表（不新增词条、不改语义）。
-const aclNoteLines = computed<{ text: string; tone?: 'warning' }[]>(() => [
-  ...splitSentences(aclListTip.value).map((text) => ({ text })),
-  ...(showAclRefHint.value ? [{ text: aclRefHint.value, tone: 'warning' as const }] : []),
-  ...splitSentences(t('app.security.policies.acl.refTip')).map((text) => ({ text })),
-])
 // 与后端口径一致：ACL 启用且列表非空，或黑名单非空（内联与引用列表合并计数）。
 // 2026-09-21：信任名单（ip_whitelist）不再计入——信任恒归独立阶段 0（用户裁定），
 // 计入会把纯信任策略误判为跨阶段 mixed 并在阶段 1 投出空行。
@@ -4087,9 +4076,6 @@ onMounted(async () => {
 
 .mode-radio-group :deep(.el-radio__label) { white-space: nowrap; }
 .mode-radio-group { flex-wrap: wrap; row-gap: 4px; }
-/* 说明块短句列表（§27.32）：一句一条、行距 4；警示句用 warning tone（不改字号）。 */
-.sentence-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.sentence-list > li.is-warning { color: var(--warning); }
 /* 列表：策略搜索与类型 tab 同排（§27.32，2026-11-26 用户裁定）——检索框贴 tab 行
  * 右侧，不再独占工具行；tab 折行时检索框仍右吸附。 */
 .policy-tabs-row { display: flex; align-items: flex-start; gap: 16px; }
@@ -4152,9 +4138,6 @@ onMounted(async () => {
    自然宽（旧行比同步骤全宽控件窄 ~100px+，2026-11-03 用户验收反馈）——
    width:100% 填满内容列（与同步骤 cascader/select 全宽控件同机制，不写死 px） */
 .exclusion-body { width: 100%; min-width: 0; }
-/* 表单项内警示条撑满控件列（flex 子项缺省收缩贴内容）；盒模型走全局
-   info-note-bar 规范（padding 8px 12px），此处仅布局不碰样式 */
-.form-item-note-bar { width: 100%; }
 /* CC/拦截页步信息说明：移出 form-item 作兄弟节点后与字段列同一左边缘（正文留白
    24 已由「弹框三段式」提供）。旧 .cc-step-note 再内缩 20px 的写法与投影条 / 字段
    列都错开（2026-11-26 用户实测「CC 防护步骤仍然乱」的错位来源），已删除。 */
@@ -4261,20 +4244,6 @@ onMounted(async () => {
 .binding-order-chip.stage-2 { background: var(--accent-bg); color: var(--accent-strong); border-color: var(--accent-soft); }
 .binding-order-chip.stage-3 { background: var(--cyan-bg); color: var(--cyan); border-color: var(--cyan-border); }
 .binding-order-chip.stage-mixed { background: var(--surface-hover); color: var(--text-regular); border-color: var(--border); }
-
-/* 拦截页归属汇总卡（用户验收裁定：逐条重复提示收敛为主行+例外分面；
-   info-note 全局规范 + tone 修饰，禁局部 hack） */
-.block-page-summary { margin-top: 8px; width: 100%; }
-.block-page-summary-line { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0 0; padding: 6px 12px; }
-.block-page-summary-line:first-child { margin-top: 0; }
-.block-page-summary-line .info-note-desc { font-weight: 500; }
-.block-page-summary-icon { flex: none; margin-top: 2px; color: var(--el-color-info); }
-.block-page-summary-line.is-active { border-style: solid; border-color: var(--el-color-success-light-5); background: var(--el-color-success-light-9); }
-.block-page-summary-line.is-active .block-page-summary-icon { color: var(--el-color-success); }
-.block-page-summary-line.is-active .info-note-desc { color: var(--el-color-success-dark-2); }
-.block-page-summary-line.is-warning { border-style: solid; border-color: var(--el-color-warning-light-5); background: var(--el-color-warning-light-9); }
-.block-page-summary-line.is-warning .block-page-summary-icon { color: var(--el-color-warning); }
-.block-page-summary-line.is-warning .info-note-desc { color: var(--el-color-warning-dark-2); }
 
 /* 描述与协议徽标同缩进（2026-11-26 用户裁定）：行首徽标 x = 条目左内边距 16，
    下方绑定链与落点文字走同一条左缘（margin-left 0；旧 24px 比徽标右偏）。 */

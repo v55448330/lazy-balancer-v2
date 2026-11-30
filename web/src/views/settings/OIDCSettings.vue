@@ -9,7 +9,7 @@
     <!-- 读取失败显性化（此前静默呈现上一轮残留状态或空白表单）-->
     <el-alert v-if="loadFailed" type="error" :closable="false" show-icon class="mb12"
       :title="t('app.settings.oidc.loadFailBannerTitle')" />
-    <div v-else-if="!configured" class="info-note-bar"><span class="info-note-desc">{{ t('app.settings.oidc.unconfiguredNote') }}</span></div>
+    <FormNote v-else-if="!configured" block class="mb12"><p>{{ t('app.settings.oidc.unconfiguredNote') }}</p></FormNote>
     <el-alert v-else-if="enabled" type="success" :closable="false" class="mb12"
       :title="t('app.settings.oidc.enabledBanner', { name: displayName || 'OIDC' })" />
 

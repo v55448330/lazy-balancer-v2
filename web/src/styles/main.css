@@ -583,6 +583,12 @@ body {
 .form-note-block.is-field { margin-left: 0; margin-right: 0; }
 .form-note-block > * { margin: 0; }
 .form-note-block .el-link { font-size: inherit; vertical-align: baseline; }
+/* 提醒（条件触发的风险）与错误态：说明块整体着色，仍是纯文本、无底纹无图标（§27.36）。 */
+.form-note-block.is-warning { color: var(--warning); }
+.form-note-block.is-error { color: var(--danger); }
+/* 说明块内逐行着色（同一分区共用一个说明块时，提醒行与普通行同块）：行内形态
+ * 在块内只贡献颜色，不带行内形态的左边距与 flex 伸缩。 */
+.form-note-block .form-hint-inline { flex: none; min-width: 0; margin-left: 0; }
 
 /* 下置形态（满宽控件旁）：紧贴控件下方 4px、左缘 = 控件左缘、12/1.35。
  * 与行内形态同源（FormNote layout prop / FormRow 按 width 档自动选用）。 */
@@ -1040,6 +1046,19 @@ body .el-radio-button .el-radio-button__inner {
 .el-select.el-select:not(.el-select--large) .el-select__wrapper:has(.el-select__selection) {
   min-height: 28px;
   height: auto;
+  /* 单行标签时壳高 = 标签行 24 + 内边距 2×2 = 28，与单选同高；多行自然撑高。
+   * EP 默认内边距 4px 是按 32px 壳设计的：壳改 28 后标签块比壳高 4px，
+   * 标签在壳内偏上（用户实测多选框标签不居中）。 */
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+/* 级联多选（区域选择）：EP 的 .el-cascader__tags 绝对定位在壳的 50% 处再上移自身一半，
+ * 自身高度 = 标签行 24（内部搜索框撑出）+ 内边距 4×2 = 32，比 28px 壳高 4px → 标签块
+ * 上下各溢出 2px、标签贴顶。统一内边距 2 + 行内居中 → 标签块正好 28，标签上下各留 3。 */
+.el-cascader:not(.el-cascader--large) .el-cascader__tags {
+  padding: 2px 4px;
+  align-items: center;
+  row-gap: 4px;
 }
 .el-select.el-select:not(.el-select--large) .el-select__selected-item,
 .el-select.el-select:not(.el-select--large) .el-select__placeholder {

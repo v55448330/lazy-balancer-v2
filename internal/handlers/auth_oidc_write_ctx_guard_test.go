@@ -206,7 +206,7 @@ func TestDeliberateCtxlessWritesAreRegistered(t *testing.T) {
 			t.Fatalf("%s 的 %s 实际 ctx-less 写点 %d 处，登记 %d 处——函数内新增/删减写点必须同步更新登记表", ex.file, ex.fn, got, ex.count)
 		}
 		if !strings.Contains(body, marker) {
-			t.Fatalf("%s 的 %s 缺少「%s」标记注释——表内函数必须留豁免 rationale 与登记表互引", ex.file, ex.fn, marker)
+			t.Fatalf("%s 的 %s 缺少“%s”标记注释——表内函数必须留豁免 rationale 与登记表互引", ex.file, ex.fn, marker)
 		}
 	}
 	for _, f := range scanFiles {

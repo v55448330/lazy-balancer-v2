@@ -167,7 +167,7 @@ var antiFallbackAllowlist = map[string]map[string]string{
 		"level = \"info\"": "日志级别空串=未配置→info：类型②省略型（字符串缺省，写侧校验非空枚举但存量空值合法）——G3 Ruling 披露",
 	},
 	"formatFlushInterval": {
-		"return \"-1s\"": "负值哨兵映射：Caddy flush_interval=-1s 表示「立即刷新」，v<0 映射为哨兵字符串而非库值兜底——G3 Ruling 披露",
+		"return \"-1s\"": "负值哨兵映射：Caddy flush_interval=-1s 表示“立即刷新”，v<0 映射为哨兵字符串而非库值兜底——G3 Ruling 披露",
 	},
 	"GenerateSingleRuleCaddyConfig": {
 		`rule.Strategy = "weighted_round_robin"`: "负载策略空串=未配置→默认加权轮询：类型②省略型（与全量渲染同口径，单规则预览不得分叉）——G3 Ruling 披露",
@@ -218,7 +218,7 @@ var antiFallbackAllowlist = map[string]map[string]string{
 	"formatRuleCertInfo": {
 		`info.Error = "ACME 证书尚未签发或不存在"`: "展示层占位文案：ACME 证书未签发时证书卡说明（非配置投影）——G3 Ruling 披露",
 		`info.Error = "证书不存在"`:           "展示层占位文案：manual 源无证书时证书卡说明（非配置投影）——G3 Ruling 披露",
-		`info.Issuer = "-"`:              "展示层占位：签发者不可解析时以「-」占位（非配置投影）——G3 Ruling 披露",
+		`info.Issuer = "-"`:              "展示层占位：签发者不可解析时以“-”占位（非配置投影）——G3 Ruling 披露",
 	},
 	// buildIPPrecheckDirectives 的 `denyStatus = 403` 条目已随规则级阶段页停用
 	// 退役（481 抬码与 denyStatus 参数删除；逐策略链固定显式 status）。

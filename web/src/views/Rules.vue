@@ -594,7 +594,6 @@
                 <el-icon><Plus /></el-icon>{{ t('common.app.rules.wizard.addUpstream') }}
               </el-button>
             </div>
-            <div v-if="wizardForm.dynamic_dns" class="info-note-bar"><span class="info-note-desc">{{ t('common.app.rules.wizard.dynamicUpstreamHint') }}</span></div>
 
             <el-table :data="wizardForm.upstreams" border class="ds-table upstream-table" :fit="true">
               <el-table-column :label="t('common.app.rules.wizard.hostAddressRequired')" min-width="150">
@@ -679,9 +678,10 @@
                 </template>
               </el-table-column>
             </el-table>
-            <!-- 表格级校验警示：不属于任何单个字段，作本分区唯一说明块 -->
-            <FormNote v-if="upstreamFieldWarning" block>
-              <p class="port-warning">{{ upstreamFieldWarning }}</p>
+            <!-- 本分区唯一说明块：动态域名模式的上游限制 + 表格级校验警示（不属于任何单个字段） -->
+            <FormNote v-if="wizardForm.dynamic_dns || upstreamFieldWarning" block>
+              <p v-if="wizardForm.dynamic_dns">{{ t('common.app.rules.wizard.dynamicUpstreamHint') }}</p>
+              <p v-if="upstreamFieldWarning" class="port-warning">{{ upstreamFieldWarning }}</p>
             </FormNote>
 
             <template v-if="wizardForm.protocol === 'http'">
@@ -820,9 +820,7 @@
               <!-- 混合回源域名 + 主动检查提示（2026-10-10 用户裁定）：探测不感知
                    逐上游回源域名（引擎硬墙：probe 不走处理链、replacer 无提供者），
                    统一 Host 探测可能误摘按域名严格校验的后端节点 -->
-              <div v-if="mixedOriginActiveCheckWarn" class="info-note-bar">
-                <span class="info-note-desc">{{ t('common.app.rules.wizard.mixedOriginCheckHint') }}</span>
-              </div>
+              <FormNote v-if="mixedOriginActiveCheckWarn" block tone="warning"><p>{{ t('common.app.rules.wizard.mixedOriginCheckHint') }}</p></FormNote>
 
               <template v-if="wizardForm.enable_active_health_check">
                 <el-form-item :label="t('common.app.rules.wizard.probeTimeout')">
@@ -1342,7 +1340,7 @@
           <li>{{ t('common.app.rules.wizard.ntlmHealthDisabledItem') }}</li>
           <li>{{ t('common.app.rules.wizard.ntlmTransportItem') }}</li>
         </ul>
-        <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.rules.wizard.ntlmResetNote') }}</span></div>
+        <FormNote block><p>{{ t('common.app.rules.wizard.ntlmResetNote') }}</p></FormNote>
       </div>
       <div v-else class="ntlm-confirm-body">
         <ul class="ntlm-confirm-list">
@@ -1377,7 +1375,7 @@
           <li>{{ t('common.app.rules.wizard.authGatewayPathExclusiveItem') }}</li>
           <li>{{ t('common.app.rules.wizard.authGatewayNtlmItem') }}</li>
         </ul>
-        <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.rules.wizard.faHostRewriteNote') }}</span></div>
+        <FormNote block><p>{{ t('common.app.rules.wizard.faHostRewriteNote') }}</p></FormNote>
       </div>
       <div v-else class="ntlm-confirm-body">
         <ul class="ntlm-confirm-list">

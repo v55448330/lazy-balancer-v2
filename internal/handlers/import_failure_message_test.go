@@ -53,7 +53,7 @@ func TestImportConfigBackup_failureMessageCarriesActionOnce(t *testing.T) {
 		t.Fatalf("message=%q，动作词出现 %d 次, want 1（禁止双前缀）", response.Message, count)
 	}
 	if !strings.Contains(response.Message, "数据库未变更") {
-		t.Fatalf("message=%q, want 阶段描述「数据库未变更」", response.Message)
+		t.Fatalf("message=%q, want 阶段描述“数据库未变更”", response.Message)
 	}
 
 	var action, detail string

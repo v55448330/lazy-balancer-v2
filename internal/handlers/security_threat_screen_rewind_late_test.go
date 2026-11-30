@@ -384,7 +384,7 @@ func TestEnsureThreatRollup_boundedRetriesWhenRewindKeepsFailing(t *testing.T) {
 		t.Fatal("回退持续失败时 ensure 必须返回错误（留待下一轮节拍），不得重试到成功")
 	}
 	if got := successes.Load(); got != 0 {
-		t.Fatalf("有界重试内不得触达「成功」形态（重试次数无上限）: successes=%d", got)
+		t.Fatalf("有界重试内不得触达“成功”形态（重试次数无上限）: successes=%d", got)
 	}
 	// 每轮 ensure 最多两处应用（批次间隙合并 + drain），上限 2×attempts。
 	if got := calls.Load(); got > int64(2*threatRollupRewindApplyAttempts) {

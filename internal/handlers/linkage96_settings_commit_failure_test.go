@@ -64,7 +64,7 @@ func TestUpdateConfig_commitFailureRestoreOKNoBanner(t *testing.T) {
 		t.Fatalf("统计重载审计: %v", err)
 	}
 	if rows == 0 {
-		t.Fatal("真实 /load 已发生，提交失败不得豁免「重载」留痕")
+		t.Fatal("真实 /load 已发生，提交失败不得豁免“重载”留痕")
 	}
 }
 
@@ -82,7 +82,7 @@ func TestUpdateConfig_commitFailureRestoreFailWritesSaveBanner(t *testing.T) {
 		t.Fatalf("横幅=%q, want 提交口径（%s）", banner, postCommitSaveFailedBanner)
 	}
 	if !strings.Contains(banner, caddyApplyRestoreFailedLabel) {
-		t.Fatalf("横幅=%q, want 「%s」（恢复失败不得声称旧配置已保留）", banner, caddyApplyRestoreFailedLabel)
+		t.Fatalf("横幅=%q, want “%s”（恢复失败不得声称旧配置已保留）", banner, caddyApplyRestoreFailedLabel)
 	}
 	// 系统审计的动作列必须随失败对象走（提交失败不是配置应用失败）。
 	var action string

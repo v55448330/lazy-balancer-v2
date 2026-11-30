@@ -131,7 +131,7 @@ test('策略启停｜状态列开关：加载态、只读禁用并带提示；�
 })
 
 test('策略启停｜词条：zh/en 成对，确认文案一句话', () => {
-  assert.equal(zh('app.security.policies.msg.toggleConfirm'), '确定{action}策略「{name}」？')
+  assert.equal(zh('app.security.policies.msg.toggleConfirm'), '确定{action}策略“{name}”？')
   // 与状态列标签「启用 / 禁用」同词：同一页面不给同一动作两个名字
   assert.equal(zh('app.security.policies.action.disable'), zh('app.security.policies.status.disabled'))
   assert.equal(zh('app.security.policies.action.enable'), '启用')
@@ -147,7 +147,7 @@ test('策略启停｜词条：zh/en 成对，确认文案一句话', () => {
 
 // ── 跳转与深链 ──
 
-test('策略页跳转｜「查看自动封禁配置」带配置意图深链；「返回策略列表」只关闭弹框', () => {
+test('策略页跳转｜“查看自动封禁配置”带配置意图深链；“返回策略列表”只关闭弹框', () => {
   const goToAutoban = section(policies, 'const goToAutobanConfig = ', '\n')
   assert.match(goToAutoban, /pageUrl\('security-events', \{ \[DEEP_LINK_PARAMS\.eventsAutoban\]: EVENTS_AUTOBAN_CONFIG \}\)/)
   // 「返回策略列表」：用户就在策略列表页，关闭弹框即回到列表（与弹框 footer 的
@@ -161,7 +161,7 @@ test('事件页深链消费｜挂载时按意图打开自动封禁配置弹框�
   const mounted = section(events, 'onMounted(() => {', '\n})')
   assert.match(mounted, /parseSecurityEventsDeepLink\(window\.location\.search\)/, '消费侧必须走解析单源（非法值不透传成筛选条件）')
   assert.match(mounted, /window\.history\.replaceState\(null, '', window\.location\.pathname\)/, '消费后必须清除参数（否则每次回到本页都被重新应用）')
-  assert.doesNotMatch(mounted, /filters\.value\.action =/, '深链不得带入动作筛选（「查看全部」不带条件打开事件页）')
+  assert.doesNotMatch(mounted, /filters\.value\.action =/, '深链不得带入动作筛选（“查看全部”不带条件打开事件页）')
   assert.match(mounted, /const autobanReady = Promise\.all\(\[fetchAutobanStatus\(\), fetchAutobanConfig\(\)\]\)/, '状态与配置缓存必须先就绪')
   assert.match(mounted, /if \(link\.openAutobanConfig\) void autobanReady\.then\(openAutobanConfigFromLink\)/, '必须等状态与配置就绪后再开弹框')
   const land = section(events, 'const openAutobanConfigFromLink = ', '\nconst ')
@@ -169,25 +169,25 @@ test('事件页深链消费｜挂载时按意图打开自动封禁配置弹框�
   assert.match(land, /else toast\.warning\(autobanConfigTooltip\.value\)/, '开不了弹框时必须说明原因（只读/从节点/加载失败），不得静默')
 })
 
-test('安全总览｜只在进入页面时取数：无页头刷新按钮、无定时刷新；失败态保留「立即重试」', () => {
+test('安全总览｜只在进入页面时取数：无页头刷新按钮、无定时刷新；失败态保留“立即重试”', () => {
   // 页头唯一形态 PageHeader（DESIGN_SPEC §27 / DS-P-2：手写 page-header 结构已废止）
   const header = section(overview, '<PageHeader', '</PageHeader>')
   assert.doesNotMatch(header, /@click="reloadAll"/, '页头不得有刷新按钮')
   assert.doesNotMatch(overview, /createVisibilityIntervals|reloadInBackground|overview\.page\.refresh/, '不得有定时刷新与页头刷新词条键')
   assert.match(overview, /onMounted\(\(\) => \{ void reloadAll\(\) \}\)/, '进入页面取数必须保留')
-  assert.equal(overview.split(`@click="reloadAll">{{ t('app.security.overview.page.retryNow') }}</el-button>`).length - 1, 2, '失败态的「立即重试」保留')
+  assert.equal(overview.split(`@click="reloadAll">{{ t('app.security.overview.page.retryNow') }}</el-button>`).length - 1, 2, '失败态的“立即重试”保留')
 })
 
-test('安全总览下钻｜「查看全部」不带筛选打开事件页', () => {
+test('安全总览下钻｜“查看全部”不带筛选打开事件页', () => {
   assert.match(
     section(overview, 'const goToEvents = ', '\n'),
     /window\.open\(pageUrl\('security-events'\), '_blank', 'noopener'\)/,
-    '「最近拦截事件」卡的下钻不得带动作筛选',
+    '“最近拦截事件”卡的下钻不得带动作筛选',
   )
   assert.doesNotMatch(overview, /eventsAction/, '页面不得引用已删除的 eventsAction 参数')
 })
 
-test('总览黄条「前往绑定规则」｜与事件页同写法：定位判据单源 + 深链复用已登记参数', () => {
+test('总览黄条“前往绑定规则”｜与事件页同写法：定位判据单源 + 深链复用已登记参数', () => {
   assert.match(overview, /policy_id\?: number \| null/)
   assert.match(overview, /const autobanBindingPolicyId = computed\(\(\) => autobanStatus\.value === null \? null : autobanMissingPolicyId\(autobanStatus\.value\)\)/)
   const barAt = overview.indexOf('<el-alert v-if="autobanIneffective"')
@@ -196,7 +196,7 @@ test('总览黄条「前往绑定规则」｜与事件页同写法：定位判�
   assert.match(
     bar,
     /\{\{ autobanIneffectiveText \}\} <AccessibleLink v-if="autobanBindingPolicyId !== null" type="primary" @click="goToBindingPolicy">\{\{ t\('app\.security\.events\.goToBindingRules'\) \}\}<\/AccessibleLink>/,
-    '黄条内必须有「前往绑定规则」入口（文案复用事件页词条）',
+    '黄条内必须有“前往绑定规则”入口（文案复用事件页词条）',
   )
   assert.match(
     overview,
@@ -209,9 +209,9 @@ test('总览黄条「前往绑定规则」｜与事件页同写法：定位判�
 
 test('封禁弹框｜副标题如实描述列表来源；详情弹框 IP 走快捷处置入口', () => {
   const subtitle = zh('app.security.events.banConsoleSubtitle')
-  assert.match(subtitle, /自动封禁名单」中的全部条目/)
+  assert.match(subtitle, /“自动封禁名单”中的全部条目/)
   assert.match(subtitle, /含手动添加到该名单的/)
-  assert.doesNotMatch(subtitle, /正在生效的封禁条目（含手动封禁）/, '列表数据源只有自动封禁名单：经 IP 快捷弹框加入「手动黑名单」的封禁不在其中')
+  assert.doesNotMatch(subtitle, /正在生效的封禁条目（含手动封禁）/, '列表数据源只有自动封禁名单：经 IP 快捷弹框加入“手动黑名单”的封禁不在其中')
   assert.match(en('app.security.events.banConsoleSubtitle'), /every entry in the "Auto-ban list"/)
   const ctx = elementSlice(events, events.lastIndexOf('<el-dialog', events.indexOf('class="ctx-event-dialog')), 'el-dialog')
   assert.match(ctx, /<IPLocationAction v-if="ctxEvent\.client_ip" :ip="ctxEvent\.client_ip" :location="''" \/>/, '详情弹框 IP 必须是快捷处置入口（归属地由独立行承载，不重复内联）')
@@ -227,12 +227,14 @@ test('威胁名单误报提示｜必须同时披露信任名单的豁免范围',
   assert.match(tipEn, /skip all IP access control \/ CC protection \/ WAF checks/)
 })
 
-test('拦截页 0 选项｜选项名与「兜底页 / 全链无页 403」两条提示同口径', () => {
+test('拦截页 0 选项｜选项名只说“不使用拦截页”，兜底语义在字段说明里如实保留', () => {
+  // 2026-11-30 用户裁定：选项名不放长解释（下拉里放不下）；兜底语义由 noPageTipDefault 承担
   const option = zh('app.security.policies.bp.noPageDefault')
-  assert.match(option, /^不使用拦截页（兜底显示绑定链首个有页策略的页面；全链无页时返回 Caddy 默认 403）$/
-    , '选项名不得再宣称「直接返回状态码」——无页时状态码不生效')
+  assert.equal(option, '不使用拦截页', '选项名不得再宣称“直接返回状态码”——无页时状态码不生效')
   const optionEn = en('app.security.policies.bp.noPageDefault')
-  assert.match(optionEn, /^No block page \(falls back to the first page-enabled policy in the binding chain; Caddy's default 403 if none has a page\)$/)
+  assert.equal(optionEn, 'No block page')
+  const tip = zh('app.security.policies.bp.noPageTipDefault')
+  assert.match(tip, /兜底显示绑定链首个有页策略的页面；全链无页时返回 Caddy 默认 403/, '兜底语义必须在字段说明里')
 })
 
 test('总览列与标签｜累犯升级档列标明全局口径；CC 两个累计标签标明进程累计', () => {
@@ -256,19 +258,19 @@ test('提示文案｜zh 母本词条值不再出现内部词（策略类型代�
     [/\bmixed\b/, '策略类型代码（mixed）'],
     [/\b(901|949|959|999)\b/, '评估 / 豁免规则 ID'],
     [/\bid [0-9]/i, '规则 id 段'],
-    [/旧 id/, '「旧 id」'],
+    [/旧 id/, '“旧 id”'],
     [/（deny）/, '模式代码（deny）'],
   ]
   for (const [file, quote] of [['src/locales/zh/security.ts', '"'], ['src/locales/zh/views.ts', "'"]] as const) {
     for (const value of values(code(file), quote)) {
       for (const [re, label] of internalWords) {
-        assert.doesNotMatch(value, re, `${file} 词条值出现内部词「${label}」：${value}`)
+        assert.doesNotMatch(value, re, `${file} 词条值出现内部词“${label}”：${value}`)
       }
     }
   }
 })
 
-test('IP 快捷处置｜加入黑名单的动词统一为「封禁」：两条写入路径同一动词，与永久封禁披露句同名', () => {
+test('IP 快捷处置｜加入黑名单的动词统一为“封禁”：两条写入路径同一动词，与永久封禁披露句同名', () => {
   assert.equal(zh('app.security.ipLocation.verbs.block'), '封禁')
   assert.equal(zh('common.app.views.trustAssoc.verbDeny'), '封禁')
   assert.equal(en('app.security.ipLocation.verbs.block'), 'Ban')
@@ -283,14 +285,14 @@ test('IP 快捷处置｜加入黑名单的动词统一为「封禁」：两条�
 
 // ── 叫法统一 ──
 
-test('叫法统一｜事件表「规则」列头写全称「负载均衡规则」（事件页与总览最近拦截事件）', () => {
+test('叫法统一｜事件表“规则”列头写全称“负载均衡规则”（事件页与总览最近拦截事件）', () => {
   for (const key of ['app.security.events.colRule', 'app.security.overview.events.colRule']) {
     assert.equal(zh(key), '负载均衡规则', key)
     assert.equal(en(key), 'Load balancing rule', key)
   }
 })
 
-test('叫法统一｜阶段 1 能力名不再出现 ACL 缩写，统一「IP 访问控制」', () => {
+test('叫法统一｜阶段 1 能力名不再出现 ACL 缩写，统一“IP 访问控制”', () => {
   assert.equal(zh('app.security.policies.summary.aclOff'), '未启用 IP 访问控制')
   assert.equal(en('app.security.policies.summary.aclOff'), 'IP access control not enabled')
   assert.equal(zh('common.app.views.stages.allowDisabledAcl'), '白名单模式 · 未启用 IP 访问控制{suffix}')
@@ -331,8 +333,8 @@ test('叫法统一｜安全域词条不再出现旧叫法：ACL 缩写、地址�
     [/转发规则|负载规则/, '转发规则 / 负载规则'],
   ]
   for (const [re, label] of legacyZh) {
-    assert.doesNotMatch(zhSec, re, `zh/security.ts 不得出现「${label}」`)
-    assert.doesNotMatch(zhViews, re, `zh/views.ts 安全域子树不得出现「${label}」`)
+    assert.doesNotMatch(zhSec, re, `zh/security.ts 不得出现“${label}”`)
+    assert.doesNotMatch(zhViews, re, `zh/views.ts 安全域子树不得出现“${label}”`)
   }
   const legacyEn: ReadonlyArray<readonly [RegExp, string]> = [
     [/ACL/, 'ACL'],
@@ -342,7 +344,7 @@ test('叫法统一｜安全域词条不再出现旧叫法：ACL 缩写、地址�
     [/forwarding rules?/i, 'forwarding rule'],
   ]
   for (const [re, label] of legacyEn) {
-    assert.doesNotMatch(enSec, re, `en/security.ts 不得出现「${label}」`)
-    assert.doesNotMatch(enViews, re, `en/views.ts 安全域子树不得出现「${label}」`)
+    assert.doesNotMatch(enSec, re, `en/security.ts 不得出现“${label}”`)
+    assert.doesNotMatch(enViews, re, `en/views.ts 安全域子树不得出现“${label}”`)
   }
 })

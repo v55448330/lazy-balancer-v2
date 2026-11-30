@@ -137,7 +137,7 @@ func TestTrafficRecord_normalizesOverseasAliases(t *testing.T) {
 		t.Fatalf("United States bucket=%+v, want attack=2 normal=1（异体合桶）", e)
 	}
 	if aliasBucket {
-		t.Fatal("中文异体「美国」不得建独立桶")
+		t.Fatal("中文异体“美国”不得建独立桶")
 	}
 	if buckets != 1 {
 		t.Fatalf("country buckets=%d, want 1（异体归一）", buckets)

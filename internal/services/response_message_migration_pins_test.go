@@ -47,7 +47,7 @@ func TestIP2RegionV6ProbeMissMessageDistinguishesFromCorruption(t *testing.T) {
 	}
 	src := string(raw)
 	if !strings.Contains(src, "非结构损坏") {
-		t.Fatalf("v6 探针未命中文案缺少「非结构损坏」区分——与结构损坏同文案会误导排障方向")
+		t.Fatalf("v6 探针未命中文案缺少“非结构损坏”区分——与结构损坏同文案会误导排障方向")
 	}
 }
 

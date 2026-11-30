@@ -235,9 +235,7 @@
           <div v-if="adminTlsForm.inspectError && !adminTlsForm.inspecting" class="info-note-bar">
             <el-text type="danger" size="small" class="info-note-desc">{{ adminTlsForm.inspectError }}</el-text>
           </div>
-          <div v-else-if="adminTlsMissingPairHint && !adminTlsForm.inspecting" class="info-note-bar">
-            <span class="info-note-desc">{{ adminTlsMissingPairHint }}</span>
-          </div>
+          <FormNote v-else-if="adminTlsMissingPairHint && !adminTlsForm.inspecting" block tone="warning"><p>{{ adminTlsMissingPairHint }}</p></FormNote>
           <template v-if="adminTlsForm.certInfo">
             <el-form-item label=" " for="tls-cert-info-static">
               <input type="text" id="tls-cert-info-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
@@ -250,7 +248,7 @@
             </el-form-item>
           </template>
         </template>
-        <div v-if="adminTlsForm.mode === 'selfsigned'" class="info-note-bar"><span class="info-note-desc">{{ t('app.settings.basic.tls.selfsignedNote') }}</span></div>
+        <FormNote v-if="adminTlsForm.mode === 'selfsigned'" block><p>{{ t('app.settings.basic.tls.selfsignedNote') }}</p></FormNote>
       </el-form>
       <template #footer>
         <el-button size="default" @click="adminTlsDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
@@ -390,7 +388,7 @@
             <!-- 空分类选择不再拼出「将仅覆盖所选分类：，」残句
                  （0 选择的文案已由下方 v-else 分支承担，本块恒有 ≥1 分类） -->
             <div v-if="importValidation.type !== 'v1'" class="info-note-bar import-alert"><span class="info-note-desc">{{ importSections.length === BACKUP_SECTIONS.length ? t('app.settings.basic.import.coverAll') : t('app.settings.basic.import.coverSelected', { list: listJoin(importSections.map((k) => BACKUP_SECTIONS.find((s) => s.key === k)?.label || k)) }) }}</span></div>
-            <div v-else class="info-note-bar"><span class="info-note-desc">{{ t('app.settings.basic.import.v1Scope') }}</span></div>
+            <FormNote v-else block><p>{{ t('app.settings.basic.import.v1Scope') }}</p></FormNote>
           </template>
           <div v-else-if="!importPreviewSelected" class="info-note-bar import-alert"><span class="info-note-desc">{{ t('app.settings.basic.import.noneSelected') }}</span></div>
         </div>
@@ -418,7 +416,7 @@
         <el-button link size="small" @click="exportSections = []">{{ t('app.settings.basic.export.noneBtn') }}</el-button>
         <el-button link size="small" @click="exportSections = BACKUP_SECTIONS.map((s) => s.key)">{{ t('app.settings.basic.export.allBtn') }}</el-button>
       </div>
-      <div class="info-note-bar" style="margin-top: var(--form-note-gap)"><span class="info-note-desc">{{ t('app.settings.basic.export.packageNote') }}</span></div>
+      <FormNote block><p>{{ t('app.settings.basic.export.packageNote') }}</p></FormNote>
       <template #footer>
         <el-button size="default" @click="exportDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
         <el-button size="default" type="primary" :loading="exporting" :disabled="exportSections.length === 0" @click="exportBackup">
@@ -552,7 +550,7 @@
          及 readOnlyWriteRoutes 豁免清单同源。注意：证书配置/DNS 凭证/CA 提供商
          的「测试」会真实写入 DNS TXT 或自动申请 EAB——属写操作，需验证；仅
          OIDC 连接测试、配置预览/备份校验、证书解析、批量查询为读语义豁免。 -->
-    <div class="info-note-bar"><span class="info-note-desc">{{ t('app.settings.basic.mfaScope.note') }}</span></div>
+    <FormNote block><p>{{ t('app.settings.basic.mfaScope.note') }}</p></FormNote>
     <div class="mfa-scope-list">
       <div v-for="group in MFA_SCOPE_GROUPS" :key="group.title" class="dialog-panel mfa-scope-row">
         <DialogSectionHeader :title="group.title" />

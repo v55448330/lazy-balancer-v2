@@ -60,7 +60,7 @@ func TestEnabledAdminInvariantIsSingleSource(t *testing.T) {
 	}
 	for _, handler := range []string{"UpdateUser", "ToggleUserStatus", "DeleteUser"} {
 		if !callers[handler] {
-			t.Errorf("%s 未经 ensureOtherEnabledAdmin 判定「至少保留一个启用管理员」", handler)
+			t.Errorf("%s 未经 ensureOtherEnabledAdmin 判定“至少保留一个启用管理员”", handler)
 		}
 	}
 }

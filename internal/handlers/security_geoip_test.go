@@ -164,7 +164,7 @@ func TestListSecurityPolicies_geoipSummary(t *testing.T) {
 		}
 	}
 	if row == nil {
-		t.Fatalf("列表缺少「摘要地理」策略: %s", recorder.Body.String())
+		t.Fatalf("列表缺少“摘要地理”策略: %s", recorder.Body.String())
 	}
 	if got := row["geoip_countries"]; got != `["海外"]` {
 		t.Fatalf("summary geoip_countries=%q, want [\"海外\"]", got)

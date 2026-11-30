@@ -967,7 +967,7 @@ func TestAdminBusiness5xxDetailPolicyRoutesAreAdminGroup(t *testing.T) {
 				t.Errorf("政策清单条目 %q 注册在 %v 组而不是 admin 组——5xx 细节会披露给非管理员", key, groups)
 			}
 			if _, helper := helpersWithoutRoutes[key]; helper {
-				t.Errorf("政策清单条目 %q 已注册路由，必须从「无路由辅助函数」白名单移除", key)
+				t.Errorf("政策清单条目 %q 已注册路由，必须从“无路由辅助函数”白名单移除", key)
 			}
 			continue
 		}

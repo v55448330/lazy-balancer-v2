@@ -167,7 +167,7 @@ func warningRichBackupSharedZHFragments() []string {
 		"规则 lb_empty 的域名为空，已跳过导入",
 		"1 条安全策略绑定随空域名规则一并跳过",
 		"拦截页面 #7 的内容为空，已跳过导入",
-		"条版本/源记录携带「更新中」活动态，导入节点不执行该任务，已归一为 failed",
+		"条版本/源记录携带“更新中”活动态，导入节点不执行该任务，已归一为 failed",
 		"条版本/源记录的 update_status 不在词表内，已归一为 idle",
 		"备份导出产品版本为 v0.0.1，当前运行版本为 v9.9.9——跨版本还原可能存在兼容性差异，请确认后继续",
 		"备份不含规则库数据文件——规则库版本记录已跳过（仅 lbbak 完整备份可导入该类）",
@@ -377,7 +377,7 @@ func TestValidateConfigImport_lbbakUnregisteredThreatWarningsLanguageIndependent
 		t.Fatalf("lbbak 预览未通过: status=%d valid=%v error=%q", response.status, response.Data.Valid, response.Data.Error)
 	}
 	assertWarningsContainAll(t, response.Data.Warnings,
-		"lbbak 含威胁库名单文件（完整性已校验）——导入「安全防护」将落盘名单文件；本包不含 CRS/IP2Region 数据文件",
+		"lbbak 含威胁库名单文件（完整性已校验）——导入“安全防护”将落盘名单文件；本包不含 CRS/IP2Region 数据文件",
 		"lbbak 含 manifest 未登记的威胁库条目（threat/ustc.iplist）——内容未经完整性校验，已按原样落盘；建议核实来源后重新导出备份")
 }
 

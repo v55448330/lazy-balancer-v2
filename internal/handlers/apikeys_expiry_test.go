@@ -145,7 +145,7 @@ func TestUpdateAPIKeyStatus_clearsExpiryWithNull(t *testing.T) {
 		t.Fatalf("expires_at=%v, want NULL（永不过期）", got.Time)
 	}
 	if detail := latestAPIKeyUpdateAuditDetail(t); !strings.Contains(detail, "变更：过期：") || !strings.Contains(detail, "→永不过期") {
-		t.Fatalf("audit detail=%q, want 含「过期：旧值→永不过期」", detail)
+		t.Fatalf("audit detail=%q, want 含“过期：旧值→永不过期”", detail)
 	}
 }
 
@@ -300,7 +300,7 @@ func TestUpdateAPIKeyStatus_rejectsPastExpiry(t *testing.T) {
 
 	// Then
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "过期时间不能早于当前时间") {
-		t.Fatalf("status=%d body=%s, want 400「过期时间不能早于当前时间」", recorder.Code, recorder.Body.String())
+		t.Fatalf("status=%d body=%s, want 400“过期时间不能早于当前时间”", recorder.Code, recorder.Body.String())
 	}
 	if got := readAPIKeyExpiry(t, 10); !got.Valid || !got.Time.Equal(soon) {
 		t.Fatalf("expires_at=%v, want 未改动的 %s", got.Time, soon)
@@ -329,7 +329,7 @@ func TestUpdateAPIKeyStatus_rejectsMalformedExpiry(t *testing.T) {
 
 			// Then
 			if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "请求格式错误") {
-				t.Fatalf("status=%d body=%s, want 400「请求格式错误」", recorder.Code, recorder.Body.String())
+				t.Fatalf("status=%d body=%s, want 400“请求格式错误”", recorder.Code, recorder.Body.String())
 			}
 			if got := readAPIKeyExpiry(t, 10); got.Valid {
 				t.Fatalf("expires_at=%v, want 保持 NULL", got.Time)

@@ -50,7 +50,7 @@ func TestCollectCertJobRows_resultUsesEngineVocabulary(t *testing.T) {
 			t.Fatalf("%s 行缺少 last_run", tc.status)
 		}
 		if got.LastRun.Result != tc.want {
-			t.Fatalf("%s 结果列=%q, want %q（业务态直通会在前端落「未知」）", tc.status, got.LastRun.Result, tc.want)
+			t.Fatalf("%s 结果列=%q, want %q（业务态直通会在前端落“未知”）", tc.status, got.LastRun.Result, tc.want)
 		}
 	}
 }

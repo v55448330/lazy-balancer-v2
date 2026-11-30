@@ -199,10 +199,10 @@
               </el-radio-group>
             </el-form-item>
           </template>
-          <div class="info-note-bar"><span class="info-note-desc">{{ t('app.notification.channels.transportMovedHint') }}</span></div>
+          <FormNote block><p>{{ t('app.notification.channels.transportMovedHint') }}</p></FormNote>
         </el-form>
       </template>
-      <div v-else-if="editTarget" class="info-note-bar"><span class="info-note-desc">{{ t('app.notification.channels.botProtocolHint') }}</span></div>
+      <FormNote v-else-if="editTarget" block><p>{{ t('app.notification.channels.botProtocolHint') }}</p></FormNote>
       <template #footer>
         <el-button size="default" @click="drawerVisible = false">{{ t('app.notification.channels.cancel') }}</el-button>
         <el-button size="default" type="primary" :loading="saving" :disabled="!canSave || rebindActive" @click="saveDrawer">{{ t('app.notification.channels.save') }}</el-button>

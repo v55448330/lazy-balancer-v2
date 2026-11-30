@@ -1121,7 +1121,7 @@ func rejectMixedPolicies(ctx context.Context, q policyRowQueryer, ids []int) (*s
 		return nil, err
 	}
 	if mixedCount > 0 {
-		msg := "混合策略为兼容旧版形态，仅支持「更新迁移」，不允许绑定规则"
+		msg := "混合策略为兼容旧版形态，仅支持“更新迁移”，不允许绑定规则"
 		return &msg, nil
 	}
 	return nil, nil
@@ -2644,7 +2644,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	if err := tx.QueryRowContext(caddyWriteCtx(c), "SELECT name FROM security_policies WHERE id=?", id).Scan(&policyName); err != nil {
 		services.Logf("warn", "更新策略 #%s 审计名读取失败（审计详情以空名记录）: %v", id, err)
 	}
-	auditDetail := fmt.Sprintf("策略「%s」(#%s)", policyName, id)
+	auditDetail := fmt.Sprintf("策略“%s”(#%s)", policyName, id)
 	var changedFields []string
 	if reinferredTo != "" {
 		changedFields = append(changedFields, fmt.Sprintf("策略类型：%s→%s（按内容重推断）", reinferredFrom, reinferredTo))
@@ -4565,7 +4565,7 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 	}
 	h.finishTxApply(c, tx, txApplyFinish{
 		Resource: "安全策略", AuditAction: "更新",
-		AuditDetail: fmt.Sprintf("拆分迁移混合策略「%s」(#%d)：创建 %d 条单职策略（复用首轮 %d 条），重映射 %d 条规则，跳过 %d 条", p.Name, p.ID, len(created), reusedCount, remapped, len(skipped)),
+		AuditDetail: fmt.Sprintf("拆分迁移混合策略“%s”(#%d)：创建 %d 条单职策略（复用首轮 %d 条），重映射 %d 条规则，跳过 %d 条", p.Name, p.ID, len(created), reusedCount, remapped, len(skipped)),
 		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "拆分了混合策略", "3": p.Name}},
 		SuccessMsg:  apimsg.T("security.policySplitMigrated"),
 		MessageKey:  "security.policySplitMigrated",

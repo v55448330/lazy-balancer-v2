@@ -125,18 +125,32 @@ const sections = (region: string): string[] => {
 /** 每个分区最多一条**分区级**说明块。
  * 字段级说明块（挂在 el-form-item 内容里的 FormNote block，如两列网格中宽控件
  * 下方的说明）不属于「分区说明块」：它归属该字段，不占用分区的唯一名额
- * （§27.28 DS-DG-5 自动封禁两列网格即此形态）。 */
+ * （§27.28 DS-DG-5 自动封禁两列网格即此形态）。
+ * 互斥分支只算一个名额：标签自带 v-else-if/v-else，或位于 `<template v-else-if>`
+ * 分支里的说明块，与首分支的那条不会同时出现（按事件类型切换的只读说明等），
+ * 不重复计数——首分支没有说明块时允许少算，宁松不误报。 */
 const insideFormItem = (text: string, index: number): boolean => {
   const opens = [...text.matchAll(/<el-form-item\b/g)].filter((m) => m.index! < index).length
   const closes = [...text.matchAll(/<\/el-form-item>/g)].filter((m) => m.index! < index).length
   return opens > closes
 }
 
+const insideElseBranch = (text: string, index: number): boolean => {
+  const stack: string[] = []
+  const re = /<template\b[^>]*>|<\/template>/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null && m.index < index) {
+    if (m[0].startsWith('</')) stack.pop()
+    else stack.push(m[0])
+  }
+  return stack.some((tag) => /\sv-else(?:-if)?\b/.test(tag))
+}
+
 const blocksPerSectionViolations = (region: string): string[] => {
   const out: string[] = []
   for (const part of sections(region)) {
     const blocks = [...part.matchAll(FORM_NOTE_BLOCK)]
-    const count = blocks.filter((m) => !insideFormItem(part, m.index!)).length
+    const count = blocks.filter((m) => !insideFormItem(part, m.index!) && !/\sv-else(?:-if)?\b/.test(m[0]) && !insideElseBranch(part, m.index!)).length
     if (count > 1) out.push(`分区内 ${count} 条说明块`)
   }
   return out
@@ -352,6 +366,9 @@ test('判别自测：违规样本必须被抓到', () => {
   assert.deepEqual(blocksPerSectionViolations('<div v-show="currentStep === 1"><FormNote block><p>a</p></FormNote><FormNote block><p>b</p></FormNote></div>'), ['分区内 2 条说明块'])
   // 字段级说明块（el-form-item 内）不占分区名额：两列网格里每个宽控件各挂一条是合法形态
   assert.deepEqual(blocksPerSectionViolations('<div v-show="currentStep === 1"><el-form-item><FormNote block><p>a</p></FormNote></el-form-item><el-form-item><FormNote block><p>b</p></FormNote></el-form-item></div>'), [])
+  // 互斥分支（template v-else-if / 标签自带 v-else）与首分支不会同时出现：只算一个名额；首分支内两条仍违规
+  assert.deepEqual(blocksPerSectionViolations('<div><template v-if="a"><FormNote block><p>a</p></FormNote></template><template v-else-if="b"><FormNote block><p>b</p></FormNote></template><FormNote v-else block><p>c</p></FormNote></div>'), [])
+  assert.deepEqual(blocksPerSectionViolations('<div><template v-if="a"><FormNote block><p>a</p></FormNote><FormNote block><p>a2</p></FormNote></template><template v-else><FormNote block><p>b</p></FormNote></template></div>'), ['分区内 2 条说明块'])
   assert.deepEqual(spacingViolations('.dlg-form .el-form-item { margin-bottom: 18px }'), ['.dlg-form .el-form-item { margin-bottom: 18px }'])
   assert.deepEqual(spacingViolations('.dlg-form .el-form-item { margin-bottom: var(--form-row-gap) }'), [])
   assert.deepEqual(spacingViolations('.dlg-form .strategy-card { padding: 6px 10px }'), ['.dlg-form .strategy-card { padding: 6px 10px }'])

@@ -286,7 +286,7 @@ func TestGetLogStats_securityEventsRetentionUsesExplicitSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(resp.Data.Logs) != 1 || !strings.Contains(resp.Data.Logs[0].RetentionNote, "90 天") {
-		t.Errorf("retention_note=%q, want 独立默认「90 天」", resp.Data.Logs[0].RetentionNote)
+		t.Errorf("retention_note=%q, want 独立默认“90 天”", resp.Data.Logs[0].RetentionNote)
 	}
 }
 

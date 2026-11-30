@@ -63,7 +63,7 @@ func TestMCPReadOnlyAxisTextsMatchHiddenToolSet(t *testing.T) {
 				}
 			}
 			if !registered {
-				t.Errorf("%s 未把 %s 登记为只读不可用（应在「除外/隐藏」子句里）: %q", label, name, clauses[0])
+				t.Errorf("%s 未把 %s 登记为只读不可用（应在“除外/隐藏”子句里）: %q", label, name, clauses[0])
 			}
 		}
 
@@ -74,7 +74,7 @@ func TestMCPReadOnlyAxisTextsMatchHiddenToolSet(t *testing.T) {
 			}
 			for _, clause := range probeClauses(text, spec.Name) {
 				if strings.Contains(clause, "除外") {
-					t.Errorf("%s 把 %s 标为「除外」，但它不在只读隐藏集合（文本与 readOnlyHiddenTools 分叉）: %q",
+					t.Errorf("%s 把 %s 标为“除外”，但它不在只读隐藏集合（文本与 readOnlyHiddenTools 分叉）: %q",
 						label, spec.Name, clause)
 				}
 			}

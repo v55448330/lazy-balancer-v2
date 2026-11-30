@@ -156,7 +156,7 @@ func TestGetRuleCertInfo_propagates_cert_jobs_read_errors(t *testing.T) {
 
 	// Then：读故障上抛，不得假成功
 	if err == nil {
-		t.Fatalf("info=%+v err=nil, want cert_jobs 读故障上抛（不得折叠成「尚未签发」假成功）", info)
+		t.Fatalf("info=%+v err=nil, want cert_jobs 读故障上抛（不得折叠成“尚未签发”假成功）", info)
 	}
 	if info != nil {
 		t.Fatalf("info=%+v, want nil on error", info)

@@ -249,7 +249,7 @@ func TestUpdateAPIKeyStatus_publishesOnlyOnRealToggle(t *testing.T) {
 
 	// 无变化提交（is_enabled=true 而当前已启用）：不得发启停事件。
 	if delta := patch(`{"is_enabled":true}`); delta != 0 {
-		t.Fatalf("无变化提交发布了 %d 条事件, want 0（假「又启用了一次」通知）", delta)
+		t.Fatalf("无变化提交发布了 %d 条事件, want 0（假“又启用了一次”通知）", delta)
 	}
 	// 真实禁用：恰好一条启停事件。
 	if delta := patch(`{"is_enabled":false}`); delta != 1 {
@@ -431,7 +431,7 @@ func TestNotificationEventParamAndBranchGuards(t *testing.T) {
 	lockIdx := idx(t, run, "autoBackupRunMu.TryLock()", "autobackup.go:RunAutoBackupOnce")
 	failIdx := idx(t, run, "notify.EvtBackupFailed", "autobackup.go:RunAutoBackupOnce")
 	if lockIdx > failIdx {
-		t.Fatalf("TryLock 必须早于 backup.failed 发布登记——争用是「未执行」不是「备份失败」")
+		t.Fatalf("TryLock 必须早于 backup.failed 发布登记——争用是“未执行”不是“备份失败”")
 	}
 }
 

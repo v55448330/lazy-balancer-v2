@@ -24,11 +24,11 @@ test('任务监控：筛选组右对齐、操作列单行、运行按钮冷却 t
   // 恒定出现的空 tooltip 会吞掉悬停/焦点提示。按标签配对判定包裹关系，
   // 不用 `[\s\S]{0,300}` 这类距离型正则——标记一变长它就可能恒真（永远放行）。
   const runs = [...page.matchAll(/<el-button\b[^>]*>{{ t\('app\.settings\.taskMonitor\.actions\.run'\) }}<\/el-button>/g)]
-  assert.ok(runs.length > 0, '前置：「运行」按钮必须存在（否则本断言空转）')
+  assert.ok(runs.length > 0, '前置：“运行”按钮必须存在（否则本断言空转）')
   for (const run of runs) {
     const tooltip = enclosingOpenTag(page, 'el-tooltip', run.index)
-    assert.ok(tooltip !== null, `「运行」按钮必须在冷却提示 tooltip 内：${run[0]}`)
-    assert.match(tooltip, /v-if="row\.triggerable"/, `「运行」tooltip 必须按可用性渲染：${tooltip}`)
+    assert.ok(tooltip !== null, `“运行”按钮必须在冷却提示 tooltip 内：${run[0]}`)
+    assert.match(tooltip, /v-if="row\.triggerable"/, `“运行”tooltip 必须按可用性渲染：${tooltip}`)
     assert.match(tooltip, /:disabled="[^"]*runCooldownReason\(/, `tooltip 必须按冷却原因条件化（否则永远显示空提示）：${tooltip}`)
   }
 })
@@ -67,19 +67,19 @@ test('策略向导 WAF 步骤：排除行撑满内容列，记录请求体警示
   assert.equal(cssDeclarations(page, '.exclusion-body').get('width'), '100%', '排除容器必须撑满内容列')
   assert.equal(cssDeclarations(page, '.exclusion-body').get('min-width'), '0', 'flex 子项收缩防溢出')
 
-  // 2) 记录请求体警示条必须挂在「记录请求体」带标签表单项内（EP 表单 flex 行中
+  // 2) 记录请求体警示说明必须挂在「记录请求体」带标签表单项内（EP 表单 flex 行中
   //    无标签项内容从行首起渲染，比控件列宽 ~100px、左缘贴弹框内容边）——
-  //    移入带标签项后宽度自然对齐控件列；样式主体走全局 info-note-bar（padding
-  //    8px 12px 由全局类提供，禁止本地重定义）。
+  //    移入带标签项后宽度自然对齐控件列；形态=纯文本 FormNote（warning），禁止本地重定义。
   //    i18n 后表单项标签/警示文案抽词:调用点钉键,zh 母本钉原文(任一漂移必红)
   const item = section(page, ':label="t(\'app.security.policies.waf.logRequestBody\')"', '</el-form-item>')
   assert.match(item, /<el-switch v-model="form\.log_request_body"/, '开关必须仍在原表单项')
   assert.match(item, /<FormNote :text="t\('app\.security\.policies\.waf\.logRequestBodyTip'\)" \/>/, '控件说明（行内形态）必须保留')
-  assert.match(item, /v-if="form\.log_request_body"[^>]*class="info-note-bar form-item-note-bar"/, '警示条必须移入带标签表单项内')
+  assert.match(item, /<FormNote v-if="form\.log_request_body" block scope="field" tone="warning"><p>\{\{ t\('app\.security\.policies\.waf\.logRequestBodyWarn'\) \}\}<\/p><\/FormNote>/, '警示说明（纯文本 FormNote warning）必须挂在带标签表单项内')
   assert.match(item, /t\('app\.security\.policies\.waf\.logRequestBodyWarn'\)/, '警示文案必须保留')
   assert.ok(code('src/locales/zh/security.ts').includes('"logRequestBody": "记录请求体"'), '表单项标签原文必须钉在 logRequestBody 键上（子串包含会被警示/说明词条满足）')
   assert.match(code('src/locales/zh/security.ts'), /"logRequestBodyWarn": "[^"]*请仅在排障期间开启/, '警示文案原文必须钉在 logRequestBodyWarn 键上')
   // 全局规范不被局部覆写：本文件不得重定义 info-note-bar 的盒模型
   assert.doesNotMatch(page, /\.info-note-bar[^{]*\{[^}]*padding/, 'info-note-bar 内边距必须走全局规范，禁局部覆写')
-  assert.equal(cssDeclarations(page, '.form-item-note-bar').get('width'), '100%', '警示条必须撑满控件列')
+  // 字段级说明块撑满控件列由全局 .form-note-block（basis 100%）保证，页面不再本地定义宽度
+  assert.match(code('src/styles/main.css'), /\.form-note-block \{[^}]*flex: 0 0 100%;/, '字段级说明块必须撑满控件列（全局单源）')
 })

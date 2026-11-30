@@ -45,7 +45,7 @@ func restOnlyDocSectionText() (string, error) {
 	source := string(body)
 	start := strings.Index(source, "## 仅 REST 可用的能力")
 	if start < 0 {
-		return "", fmt.Errorf("docs/mcp.zh-CN.md 缺少「仅 REST 可用的能力」章节")
+		return "", fmt.Errorf("docs/mcp.zh-CN.md 缺少“仅 REST 可用的能力”章节")
 	}
 	section := source[start:]
 	if end := strings.Index(section[len("## 仅 REST 可用的能力"):], "\n## "); end >= 0 {
@@ -64,7 +64,7 @@ func TestMCPDocsRestOnlySectionHasNoCoveredEndpoints(t *testing.T) {
 	section := restOnlyDocSection(t)
 	matches := docEndpointPattern.FindAllStringSubmatch(section, -1)
 	if len(matches) == 0 {
-		t.Fatal("「仅 REST 可用的能力」表未解析出任何端点（表格形态被改动？）")
+		t.Fatal("“仅 REST 可用的能力”表未解析出任何端点（表格形态被改动？）")
 	}
 	for _, match := range matches {
 		method, rawPath := match[1], match[2]
@@ -72,7 +72,7 @@ func TestMCPDocsRestOnlySectionHasNoCoveredEndpoints(t *testing.T) {
 		for _, path := range expandBraceAlternatives(rawPath) {
 			key := method + " " + normalizeMCPPath(path)
 			if name, ok := covered[key]; ok {
-				t.Fatalf("文档把 %s %s 列为「仅 REST」，但工具 %s 已覆盖——两处必须同步", method, path, name)
+				t.Fatalf("文档把 %s %s 列为“仅 REST”，但工具 %s 已覆盖——两处必须同步", method, path, name)
 			}
 		}
 	}

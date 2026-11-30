@@ -659,7 +659,7 @@ func TestCRSUpdateRun_cancelDuringReloadRollsBackVersionRowAndMarker(t *testing.
 		t.Fatal(err)
 	}
 	if version != "v4.14.0" {
-		t.Fatalf("DB 版本行=%q, want v4.14.0（否则下轮被「已是最新」短路永久固化）", version)
+		t.Fatalf("DB 版本行=%q, want v4.14.0（否则下轮被“已是最新”短路永久固化）", version)
 	}
 	if status != "cancelled" {
 		t.Fatalf("update_status=%q, want cancelled", status)
@@ -734,7 +734,7 @@ func TestCRSUpdateRun_cancelWithRoleReadFailureStillRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	if version != "v4.14.0" {
-		t.Fatalf("DB 版本行=%q, want v4.14.0（角色读失败跳回滚 → 旧树+新版本行被「已是最新」短路永久固化）", version)
+		t.Fatalf("DB 版本行=%q, want v4.14.0（角色读失败跳回滚 → 旧树+新版本行被“已是最新”短路永久固化）", version)
 	}
 	if status != "cancelled" {
 		t.Fatalf("update_status=%q, want cancelled", status)

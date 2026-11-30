@@ -119,7 +119,7 @@ func TestNormalizeCIDRs_invalidEntryCarriesUnderlyingReason(t *testing.T) {
 		t.Fatal("NormalizeCIDRs() error=nil, want validation error")
 	}
 	if !strings.Contains(err.Error(), "不是有效 CIDR") {
-		t.Fatalf("err=%q, want 保留「不是有效 CIDR」主文案", err)
+		t.Fatalf("err=%q, want 保留“不是有效 CIDR”主文案", err)
 	}
 	if want := reasonErr.Error(); !strings.Contains(err.Error(), want) {
 		t.Fatalf("err=%q, want 底层原因 %q 经 %%w 透传", err, want)

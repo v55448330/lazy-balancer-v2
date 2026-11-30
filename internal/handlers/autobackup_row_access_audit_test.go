@@ -108,7 +108,7 @@ func TestDownloadAutoBackup_rowGoneAuditsRejectionNotDelivery(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 404", rec.Code, rec.Body.String())
 	}
 	if n := downloadAuditCount(t); n != 0 {
-		t.Fatalf("行不存在时「备份下载」审计行=%d, want 0（未交付不得记成功）", n)
+		t.Fatalf("行不存在时“备份下载”审计行=%d, want 0（未交付不得记成功）", n)
 	}
 	failures := restoreRejectionAuditRows(t, "下载失败")
 	if len(failures) != 1 {
@@ -135,7 +135,7 @@ func TestDeleteAutoBackup_rowGoneAuditsRejection(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 404", rec.Code, rec.Body.String())
 	}
 	if n := countAutoBackupAudit(t, "备份删除"); n != 0 {
-		t.Fatalf("行不存在时「备份删除」审计行=%d, want 0", n)
+		t.Fatalf("行不存在时“备份删除”审计行=%d, want 0", n)
 	}
 	failures := restoreRejectionAuditRows(t, "删除失败")
 	if len(failures) != 1 {

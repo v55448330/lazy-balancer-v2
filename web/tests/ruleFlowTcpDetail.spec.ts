@@ -24,7 +24,7 @@ test('信息块已删除：TCP 能力说明不再整块重复（灰态与脚注�
   assert.doesNotMatch(dialog, /tcp-capability-info|tcpCapabilityNote|TCP 规则支持阶段/, 'TCP 能力信息块必须退役')
 })
 
-test('阶段 1 面板头 tag：TCP 下显示「拦截页不支持」，HTTP 保持「拦截页跟随策略」', () => {
+test('阶段 1 面板头 tag：TCP 下显示“拦截页不支持”，HTTP 保持“拦截页跟随策略”', () => {
   // i18n 后双钉:调用点钉键,zh 母本钉文案原文(任一漂移必红)
   const zhLexicon = code('src/locales/zh/rules.ts')
   assert.ok(zhLexicon.includes("interceptUnsupported: '拦截页不支持'"), '拦截页不支持原文必须在 zh 母本词条中')
@@ -62,10 +62,10 @@ const stage1Rows = (protocol: string): Array<{ label: string; detail: string }> 
     protocol,
   }).stages[1].groups[0]?.rows ?? []
 
-test('TCP 规则：阶段 1「拦截页」行显示「不支持」，HTTP 语义文案整族退场', () => {
+test('TCP 规则：阶段 1“拦截页”行显示“不支持”，HTTP 语义文案整族退场', () => {
   const rows = stage1Rows('tcp')
   assert.deepEqual(rows.find((row) => row.label === '拦截页'), { label: '拦截页', detail: '不支持' })
-  assert.equal(rows.some((row) => row.detail.includes('跟随绑定链')), false, '「跟随绑定链首个有效页」是 HTTP 错误路由语义，TCP 下不得出现')
+  assert.equal(rows.some((row) => row.detail.includes('跟随绑定链')), false, '“跟随绑定链首个有效页”是 HTTP 错误路由语义，TCP 下不得出现')
   assert.equal(rows.some((row) => row.label.includes('策略页')), false, '策略页行限定标签退场（单行口径）')
 })
 
@@ -89,14 +89,14 @@ test('锁摘要与流程弹框共用模型：TCP 行为钉在单源（buildStage
 // ── 阶段 0 信任检测的 TCP 口径（与 HTTP 行为一致性裁定）──
 
 test('阶段 0 脚注 TCP 分支：保留检测=记录为检测后直达上游（不再宣称仅直通）', () => {
-  const footnote = dialog.match(/v-if="isTcp" class="info-note-bar"><span class="info-note-desc">\{\{ t\('([^']+)'\) \}\}/)
+  const footnote = dialog.match(/<FormNote block><p>\{\{ t\(isTcp \? '([^']+)' : '[^']+'\) \}\}<\/p><\/FormNote>/)
   assert.ok(footnote, 'TCP 阶段 0 脚注分支存在')
   // i18n 后双钉:调用点钉键,zh 母本钉原文(原文语义仍按序钉在词条行上)
   assert.equal(footnote![1], 'common.app.rules.flow.trustModeTcpNote', 'TCP 脚注分支必须指向 trustModeTcpNote 词条')
   const entryLine = code('src/locales/zh/rules.ts').split('\n').find((l) => l.includes('trustModeTcpNote:'))
   assert.ok(entryLine, 'trustModeTcpNote 必须在 zh 母本词条中')
-  assert.match(entryLine!, /「直通上游」模式：/, '直通模式说明保留')
-  assert.match(entryLine!, /「保留检测记录」模式：命中产检测事件[^]*后直达上游，不拦截/, '保留检测模式在 TCP 下明确呈现（logged 语义）')
+  assert.match(entryLine!, /“直通上游”模式：/, '直通模式说明保留')
+  assert.match(entryLine!, /“保留检测记录”模式：命中产检测事件[^]*后直达上游，不拦截/, '保留检测模式在 TCP 下明确呈现（logged 语义）')
   // 结构负钉：阶段 0 脚注必须走 trustModeTcpNote 词条键（上面已钉键+zh 母本），
   // 不得本地第二份直通说明（裸中文旧文案负钉 i18n 后空转）。
   assert.doesNotMatch(dialog, /trustModeTcpNote[^}]*\+|tcpTrustLegacyNote/, '不得本地拼装第二份 TCP 信任说明')
@@ -120,7 +120,7 @@ test('策略向导阶段 0 提示：跳段话术限 stage0，mixed 信任命中�
   // 「继续后续」分支（裸中文负钉 i18n 后空转）。
   assert.doesNotMatch(policies, /stage0\.(trustTip|detectOn)[^}]*\+/, '阶段 0 话术不得本地拼装')
   assert.match(policies, /t\('app\.security\.policies\.stage0\.trustTip'\)/, '提示线按类型限定跳段')
-  assert.ok(zhLexicon.includes('「阶段 0 · 信任名单」类型策略：名单内 IP 命中后跳过全部后续安全阶段（IP 访问控制 / CC 防护 / WAF'), '提示线原文必须在 zh 母本词条中')
+  assert.ok(zhLexicon.includes('“阶段 0 · 信任名单”类型策略：名单内 IP 命中后跳过全部后续安全阶段（IP 访问控制 / CC 防护 / WAF'), '提示线原文必须在 zh 母本词条中')
   assert.ok(zhLexicon.includes('混合等其他类型策略的信任命中为引擎内检测降级'), 'mixed 场景如实呈现引擎内降级')
-  assert.doesNotMatch(policies, /trustDetectionLegacyNote|detectionOnlyText/, '旧「仅记录检测」本地话术必须退役')
+  assert.doesNotMatch(policies, /trustDetectionLegacyNote|detectionOnlyText/, '旧“仅记录检测”本地话术必须退役')
 })

@@ -186,7 +186,7 @@ func TestGeoIPPluginPathDefaults_matchRenderDefaults(t *testing.T) {
 	}
 
 	if pluginXdbPath != defaultIP2RegionLivePath {
-		t.Fatalf("插件 xdb 兜底默认=%q 与渲染侧默认=%q 不一致：容器默认部署会「渲染省略键 + 插件读另一路径」，GeoIP 静默失效",
+		t.Fatalf("插件 xdb 兜底默认=%q 与渲染侧默认=%q 不一致：容器默认部署会“渲染省略键 + 插件读另一路径”，GeoIP 静默失效",
 			pluginXdbPath, defaultIP2RegionLivePath)
 	}
 

@@ -60,7 +60,7 @@ test('引用披露｜仅禁用策略引用：不阻止删除，失效引用条�
   assert.deepEqual(scope, { state: 'disabledOnly', enabledCount: 0, disabledCount: 2 })
 })
 
-test('引用披露｜回归：缺 ref_count_enabled 时按 ref_policies 启用态推导，不得当成「无引用」', () => {
+test('引用披露｜回归：缺 ref_count_enabled 时按 ref_policies 启用态推导，不得当成“无引用”', () => {
   const scope = refDeleteDisclosure(refRow({
     ref_count: 2,
     ref_count_enabled: undefined,
@@ -105,7 +105,7 @@ test('引用策略列｜跨栈对表：字段名与后端列表行一致，删�
     assert.ok(row.includes(tag), `后端列表行必须输出 ${tag}`)
   }
   const del = section(handler, 'func (h *Handlers) DeleteSecurityCustomRule(', '\nfunc ')
-  assert.match(del, /FROM security_policies WHERE enabled=1/, '删除门只数启用策略的引用——披露口径「启用」由此而来')
+  assert.match(del, /FROM security_policies WHERE enabled=1/, '删除门只数启用策略的引用——披露口径“启用”由此而来')
   assert.match(del, /http\.StatusConflict/)
 })
 
@@ -113,7 +113,7 @@ test('引用策略列｜渲染点：计数 + 悬浮逐条具名 + 零引用占�
   const text = code(RULES)
   const customTab = section(text, 'name="custom"', 'name="ip-lists"')
   const columnTag = openTags(customTab, 'el-table-column').find((tag) => tag.includes("t('common.app.views.secRules.customTab.colPolicyRefs')"))
-  assert.ok(columnTag, '自定义规则表必须有「引用策略」列')
+  assert.ok(columnTag, '自定义规则表必须有“引用策略”列')
   const column = elementSlice(customTab, customTab.indexOf(columnTag), 'el-table-column')
   assert.match(column, /<el-tooltip[^>]*v-if="row\.ref_policies\.length > 0"[^>]*placement="top"[^>]*popper-class="ip-list-refs-popper"/, '有引用时计数可悬浮展开')
   assert.match(
@@ -122,7 +122,7 @@ test('引用策略列｜渲染点：计数 + 悬浮逐条具名 + 零引用占�
     '逐条列出策略名（预置策略按 name_key 渲染），禁用策略带标注',
   )
   assert.match(column, /<span>\{\{ row\.ref_count \}\}<\/span>/, '单元格显示引用总数（含禁用策略）')
-  assert.match(column, /<template v-else>\{\{ row\.ref_count \}\}<\/template>/, '零引用显示数字 0（不再显示「未被引用」）')
+  assert.match(column, /<template v-else>\{\{ row\.ref_count \}\}<\/template>/, '零引用显示数字 0（不再显示“未被引用”）')
   const ipTab = section(text, 'name="ip-lists"', '</el-tab-pane>')
   assert.match(ipTab, /<template v-else>\{\{ row\.ref_count \}\}<\/template>/, '同页 IP 名单引用列零值同口径')
 })
@@ -168,15 +168,15 @@ test('删除 IP 地址列表｜渲染点：被启用策略引用时确认框只�
   assert.match(section(handler, 'func (h *Handlers) DeleteIPList(', '\nfunc '), /FROM security_policies WHERE enabled=1/, '删除门只数启用策略的引用')
 })
 
-test('引用策略｜词条：列头 / 披露引导行 zh/en 双侧在位且可插值；「未被引用」词条键已移除', () => {
+test('引用策略｜词条：列头 / 披露引导行 zh/en 双侧在位且可插值；“未被引用”词条键已移除', () => {
   assert.equal(zh('common.app.views.secRules.customTab.colPolicyRefs'), '引用策略')
   assert.ok(en('common.app.views.secRules.customTab.colPolicyRefs').length > 0)
   assert.equal(i18n.global.te('common.app.views.secRules.common.refNone', 'zh-CN'), false, 'zh 不得残留 refNone 词条键')
   assert.equal(i18n.global.te('common.app.views.secRules.common.refNone', 'en'), false, 'en 不得残留 refNone 词条键')
-  assert.match(i18n.global.t('common.app.views.secRules.msgs.ipListDeleteRefLead', { n: 2 }, { locale: 'zh-CN' }), /^该名单正被 2 条启用中的安全策略引用/, 'IP 名单删除披露必须带条数并点明「启用」')
+  assert.match(i18n.global.t('common.app.views.secRules.msgs.ipListDeleteRefLead', { n: 2 }, { locale: 'zh-CN' }), /^该名单正被 2 条启用中的安全策略引用/, 'IP 名单删除披露必须带条数并点明“启用”')
   assert.match(en('common.app.views.secRules.msgs.ipListDeleteRefLead'), /\{n\}/, 'IP 名单删除披露 en 词条必须带 {n}')
   const blockedLead = i18n.global.t('common.app.views.secRules.msgs.ruleDeleteRefBlockedLead', { n: 2 }, { locale: 'zh-CN' })
-  assert.match(blockedLead, /^该规则正被 2 条启用中的安全策略引用/, '引导行必须带条数并点明「启用」')
+  assert.match(blockedLead, /^该规则正被 2 条启用中的安全策略引用/, '引导行必须带条数并点明“启用”')
   assert.match(zh('common.app.views.secRules.msgs.ruleDeleteRefDisabledLead'), /^引用该规则的 \{n\} 条策略均已禁用，不阻止删除/)
   for (const key of [
     'common.app.views.secRules.msgs.ruleDeleteRefBlockedLead',
@@ -186,7 +186,7 @@ test('引用策略｜词条：列头 / 披露引导行 zh/en 双侧在位且可�
     assert.doesNotMatch(`${zh(key)}${en(key)}`.replaceAll('{n}', ''), /[{}]/, `${key} 不得出现 {n} 之外的花括号（vue-i18n 会当成插值）`)
     assert.doesNotMatch(zh(key), /[:：]$/, `${key} 是独立句子，不得以冒号结尾引出名称清单`)
   }
-  assert.equal(i18n.global.te('common.app.views.secRules.msgs.ruleDeleteRefMore', 'zh-CN'), false, 'zh 不得残留「其余 N 条」词条键（不再逐条具名）')
+  assert.equal(i18n.global.te('common.app.views.secRules.msgs.ruleDeleteRefMore', 'zh-CN'), false, 'zh 不得残留“其余 N 条”词条键（不再逐条具名）')
   assert.equal(i18n.global.te('common.app.views.secRules.msgs.ruleDeleteRefMore', 'en'), false, 'en 不得残留 ruleDeleteRefMore 词条键')
 })
 
@@ -234,7 +234,7 @@ test('拦截页预览｜已配置 JSON 原样展示；非法 JSON 不抛错（�
 
 const PAGES = 'src/views/security/SecurityBlockPages.vue'
 
-test('拦截页预览｜渲染点：编辑弹框 footer 有「预览」按钮，预览未保存草稿且排在保存之前', () => {
+test('拦截页预览｜渲染点：编辑弹框 footer 有“预览”按钮，预览未保存草稿且排在保存之前', () => {
   const text = code(PAGES)
   const dialog = elementSlice(text, text.indexOf('<el-dialog v-model="dialogVisible"'), 'el-dialog')
   const footerAt = dialog.indexOf('<template #footer>')
@@ -242,8 +242,8 @@ test('拦截页预览｜渲染点：编辑弹框 footer 有「预览」按钮，
   const footer = dialog.slice(footerAt)
   const previewAt = footer.indexOf(`@click="previewDraft">{{ t('app.security.blockPages.dialog.preview') }}</el-button>`)
   const saveAt = footer.indexOf(`@click="handleSave">{{ t('app.security.blockPages.dialog.save') }}</el-button>`)
-  assert.ok(previewAt > 0, '编辑弹框 footer 必须有「预览」按钮')
-  assert.ok(saveAt > previewAt, '「预览」排在「保存」之前（取消 / 预览 / 保存）')
+  assert.ok(previewAt > 0, '编辑弹框 footer 必须有“预览”按钮')
+  assert.ok(saveAt > previewAt, '“预览”排在“保存”之前（取消 / 预览 / 保存）')
   const buttons = openTags(footer, 'el-button')
   const previewButton = buttons.find((tag) => tag.includes('@click="previewDraft"'))
   const saveButton = buttons.find((tag) => tag.includes('@click="handleSave"'))
@@ -251,7 +251,7 @@ test('拦截页预览｜渲染点：编辑弹框 footer 有「预览」按钮，
   assert.ok(previewButton.includes(':disabled="saving"'), '保存中不得打开预览')
   const saveVisibility = /v-if="[^"]*"/.exec(saveButton)?.[0]
   assert.ok(saveVisibility !== undefined, '保存按钮必须带可见性条件')
-  assert.ok(previewButton.includes(saveVisibility), '「预览」与「保存」同一可见性条件（只读/内置页只留「取消」）')
+  assert.ok(previewButton.includes(saveVisibility), '“预览”与“保存”同一可见性条件（只读/内置页只留“取消”）')
 })
 
 test('拦截页预览｜列表行与草稿共用同一内容组装（同一预览弹框、同一 iframe 沙箱）', () => {
@@ -279,14 +279,14 @@ test('拦截页预览｜列表行与草稿共用同一内容组装（同一预�
   assert.doesNotMatch(text, /resolvedJson\b/, 'SFC 内的旧 JSON 回退实现必须收敛到 utils 单源')
 })
 
-test('拦截页预览｜草稿预览显式标注「未保存、保存后生效」，已保存页预览不带该标注', () => {
+test('拦截页预览｜草稿预览显式标注“未保存、保存后生效”，已保存页预览不带该标注', () => {
   const text = code(PAGES)
   assert.match(member(text, 'const previewDraft = ('), /previewIsDraft\.value = true/)
   assert.match(member(text, 'const previewPage = (row: BlockPage)'), /previewIsDraft\.value = false/)
   const previewDialog = elementSlice(text, text.indexOf('<el-dialog v-model="previewVisible"'), 'el-dialog')
   assert.match(
     previewDialog,
-    /<div v-if="previewIsDraft" class="info-note-bar"><span class="info-note-desc">\{\{ t\('app\.security\.blockPages\.preview\.draftNote'\) \}\}<\/span><\/div>/,
+    /<FormNote v-if="previewIsDraft" block><p>\{\{ t\('app\.security\.blockPages\.preview\.draftNote'\) \}\}<\/p><\/FormNote>/,
   )
   assert.equal(zh('app.security.blockPages.dialog.preview'), '预览')
   assert.equal(zh('app.security.blockPages.preview.draftNote'), '预览的是当前编辑内容（尚未保存），保存后才会生效')
@@ -295,7 +295,7 @@ test('拦截页预览｜草稿预览显式标注「未保存、保存后生效�
 
 // ── 拦截页删除确认文案（与删除门一致） ──
 
-test('拦截页删除确认｜文案与删除门一致：被引用=不可删除，不再声称「策略将失去该页面」', () => {
+test('拦截页删除确认｜文案与删除门一致：被引用=不可删除，不再声称“策略将失去该页面”', () => {
   const zhText = zh('app.security.blockPages.deleteConfirm.text')
   const enText = en('app.security.blockPages.deleteConfirm.text')
   assert.ok(zhText.includes('{name}') && enText.includes('{name}'), '确认文案必须点名页面')

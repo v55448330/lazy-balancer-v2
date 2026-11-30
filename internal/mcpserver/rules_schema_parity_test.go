@@ -157,7 +157,7 @@ func TestRuleToolSchemasDocumentWriteSideConstraints(t *testing.T) {
 			}
 		}
 		if strings.Contains(ntlm, "避免与「HTTPS") {
-			t.Errorf("%s: ntlm_compatible 描述残留组合软措辞「避免与 HTTPS…」（实门语义=后端 400 拒绝）", name)
+			t.Errorf("%s: ntlm_compatible 描述残留组合软措辞“避免与 HTTPS…”（实门语义=后端 400 拒绝）", name)
 		}
 		if got := number(properties, "tcp_try_duration", "minimum"); got != -1 {
 			t.Errorf("%s: tcp_try_duration minimum=%v, want -1（-1=禁用重试）", name, got)
@@ -172,7 +172,7 @@ func TestRuleToolSchemasDocumentWriteSideConstraints(t *testing.T) {
 			t.Errorf("%s: tcp_try_interval maximum=%v, want 60000", name, got)
 		}
 		if timeout := description(properties, "health_check_timeout"); !strings.Contains(timeout, "health_check_interval") {
-			t.Errorf("%s: health_check_timeout 描述未说明「须小于 health_check_interval」", name)
+			t.Errorf("%s: health_check_timeout 描述未说明“须小于 health_check_interval”", name)
 		}
 		upstreams, ok := properties["upstreams"].(map[string]any)
 		if !ok {

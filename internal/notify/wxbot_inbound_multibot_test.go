@@ -260,7 +260,7 @@ func TestWxInboundMultiBotSessions(t *testing.T) {
 	// Then 仅 B2 离线（fail-loud 留痕），B1 长轮询不受影响，Run 不终止
 	waitLinkConnected(t, func() (bool, string, time.Time) { return WxLinkStatusFor("B2") }, false)
 	if _, lastErr, _ := WxLinkStatusFor("B2"); !strings.Contains(lastErr, "过期") {
-		t.Errorf("B2 离线原因应含「过期」, got %q", lastErr)
+		t.Errorf("B2 离线原因应含“过期”, got %q", lastErr)
 	}
 	if c, _, _ := WxLinkStatusFor("B1"); !c {
 		t.Error("B2 登录态过期波及 B1 在线态")
@@ -288,7 +288,7 @@ func TestWxInboundMultiBotSessions(t *testing.T) {
 	if c, lastErr, _ := WxLinkStatusFor("B2"); c {
 		t.Error("停止后第二 bot 应离线")
 	} else if !strings.Contains(lastErr, "过期") {
-		t.Errorf("停止后 fatal bot 应保留「登录态过期」排障原因, got %q", lastErr)
+		t.Errorf("停止后 fatal bot 应保留“登录态过期”排障原因, got %q", lastErr)
 	}
 }
 

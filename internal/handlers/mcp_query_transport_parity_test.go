@@ -56,6 +56,6 @@ func TestMCPToolSchemas_routeRESTQueryParamsToQueryArgs(t *testing.T) {
 		}
 	}
 	if checkedProperties == 0 {
-		t.Fatal("没有任何「schema 属性同名于 REST query 参数」的样本——反向门空转（契约键或 schema 解析形态可能失效）")
+		t.Fatal("没有任何“schema 属性同名于 REST query 参数”的样本——反向门空转（契约键或 schema 解析形态可能失效）")
 	}
 }

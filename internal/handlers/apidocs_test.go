@@ -1342,7 +1342,7 @@ func TestAPIDocRoutes_mfaWriteEndpointsDocumentImportWindowAndOIDC(t *testing.T)
 		t.Errorf("POST /auth/mfa/recovery-codes errors=%v, want 401（并发删除用户时 handler 返回 401）", recovery.Errors)
 	}
 	if strings.Contains(recovery.Description, "无 401 路径") {
-		t.Error("POST /auth/mfa/recovery-codes description 宣称「无 401 路径」，与 ErrNoRows→401 的实现矛盾")
+		t.Error("POST /auth/mfa/recovery-codes description 宣称“无 401 路径”，与 ErrNoRows→401 的实现矛盾")
 	}
 }
 
@@ -2135,7 +2135,7 @@ func TestAPIDocs_setupAdminProtectionRejectionsDocumented(t *testing.T) {
 		}
 		for _, keyword := range want.keywords {
 			if !strings.Contains(entry, keyword) && !strings.Contains(route.Description, keyword) {
-				t.Errorf("%s 的 400 setup_admin_protected 未说明「%s」（errors=%q description=%q）", want.route, keyword, entry, route.Description)
+				t.Errorf("%s 的 400 setup_admin_protected 未说明“%s”（errors=%q description=%q）", want.route, keyword, entry, route.Description)
 			}
 		}
 	}
@@ -2410,14 +2410,14 @@ func TestAPIDocs_readOnlyKeyClaimMatchesWriteWhitelist(t *testing.T) {
 		{http.MethodPost, "/api/v1/users/me/api-keys"},
 	} {
 		if services.IsReadOnlyWriteRoute(probe.method, probe.path) {
-			t.Fatalf("前提变化：%s %s 已进只读 Key 写豁免清单——文档可恢复「Key 自助写」口径",
+			t.Fatalf("前提变化：%s %s 已进只读 Key 写豁免清单——文档可恢复“Key 自助写”口径",
 				probe.method, probe.path)
 		}
 	}
 
 	// 豁免清单不含自助写路径 ⇒ 文档不得把它们写成 Key 的写例外。
 	if strings.Contains(row, "自助写除外") {
-		t.Errorf("API Key 行仍宣称「自助写除外」，但只读 Key 写豁免清单不含 /users/me 系列: %s", row)
+		t.Errorf("API Key 行仍宣称“自助写除外”，但只读 Key 写豁免清单不含 /users/me 系列: %s", row)
 	}
 	for _, want := range []string{"恒为只读", "登录会话"} {
 		if !strings.Contains(row, want) {
@@ -2445,7 +2445,7 @@ func TestAPIDocs_readOnlyKeyClaimMatchesWriteWhitelist(t *testing.T) {
 		}
 	}
 	if exempt == 0 {
-		t.Fatal("前提变化：只读语义写豁免清单为空——文档才可恢复「写方法一律 403」口径")
+		t.Fatal("前提变化：只读语义写豁免清单为空——文档才可恢复“写方法一律 403”口径")
 	}
 	// 豁免面存在 ⇒ 文档必须交代只读语义 POST 例外，且不得留无限定的写 403 承诺。
 	if !strings.Contains(row, "只读语义") {
@@ -2453,7 +2453,7 @@ func TestAPIDocs_readOnlyKeyClaimMatchesWriteWhitelist(t *testing.T) {
 	}
 	for _, forbidden := range []string{"写方法一律 403", "所有写方法均 403", "写方法一律403"} {
 		if strings.Contains(row, forbidden) {
-			t.Errorf("API Key 行仍宣称「%s」，但只读语义 POST 按豁免清单放行: %s", forbidden, row)
+			t.Errorf("API Key 行仍宣称“%s”，但只读语义 POST 按豁免清单放行: %s", forbidden, row)
 		}
 	}
 	// 只读语义 POST 不等于只读 Key 可写：管理写操作仍必须写明 403。
@@ -2764,7 +2764,7 @@ func TestAPIDocRoutes_ruleLogNotFoundSemanticsDocumented(t *testing.T) {
 	for _, key := range []string{"GET /rules/:caddy_id/logs", "GET /rules/:caddy_id/log-stream"} {
 		route := routesEntry(t, key)
 		if !strings.Contains(route.Description, "规则不存在返回 404") || !strings.Contains(route.Description, "未启用日志") {
-			t.Errorf("%s description 未区分「规则不存在 404」与「未启用日志空内容」: %q", key, route.Description)
+			t.Errorf("%s description 未区分“规则不存在 404”与“未启用日志空内容”: %q", key, route.Description)
 		}
 		if !containsRouteError(route.Errors, "404") {
 			t.Errorf("%s errors 缺 404 not_found: %v", key, route.Errors)
@@ -2946,7 +2946,7 @@ func TestAPIDocsAndMCPSchemaTriggeredCategoriesMatchFrontendSingleSource(t *test
 	} {
 		segment := enumeration.FindStringSubmatch(carrier.desc)
 		if len(segment) != 2 {
-			t.Fatalf("%s 文案缺「类别：…；」枚举段（双向钉面要求逐类枚举）: %s", carrier.label, carrier.desc)
+			t.Fatalf("%s 文案缺“类别：…；”枚举段（双向钉面要求逐类枚举）: %s", carrier.label, carrier.desc)
 		}
 		docSet := map[string]bool{}
 		for _, item := range strings.Split(segment[1], "/") {
@@ -3007,7 +3007,7 @@ func TestAPIDocsBindingEndpointsMatchTCPGateShape(t *testing.T) {
 func TestAPIDocsRestOnlySecurityLibrariesDiscloseMCPToolAbsence(t *testing.T) {
 	for _, key := range []string{"GET /security/threat-lib", "GET /security/crawler-lib"} {
 		if !strings.Contains(routesEntry(t, key).Description, "MCP 未提供工具") {
-			t.Errorf("%s 文档缺「MCP 未提供工具」披露句: %s", key, routesEntry(t, key).Description)
+			t.Errorf("%s 文档缺“MCP 未提供工具”披露句: %s", key, routesEntry(t, key).Description)
 		}
 	}
 }
@@ -3164,7 +3164,7 @@ func TestAPIDocs_proxyProtocolSemanticsFaceConsistency(t *testing.T) {
 			t.Errorf("%s 缺解析前提 %q", name, parseClauses[name])
 		}
 		if strings.Contains(src, "原始头原样透传") {
-			t.Errorf("%s 残留旧透传措辞「原始头原样透传」（权威口径=伪造头原样透传上游）", name)
+			t.Errorf("%s 残留旧透传措辞“原始头原样透传”（权威口径=伪造头原样透传上游）", name)
 		}
 	}
 	docs := sources["安全文档"]
@@ -3174,7 +3174,7 @@ func TestAPIDocs_proxyProtocolSemanticsFaceConsistency(t *testing.T) {
 		}
 	}
 	if strings.Contains(docs, "时同口径") {
-		t.Error("安全文档残留「时同口径」过承诺语境——采信后的 PROXY 声明地址不参与 L4 名单/地域判定")
+		t.Error("安全文档残留“时同口径”过承诺语境——采信后的 PROXY 声明地址不参与 L4 名单/地域判定")
 	}
 }
 
@@ -3309,7 +3309,7 @@ func TestAPIDocs_ntlmUpstreamCombinationDisclosureParity(t *testing.T) {
 			}
 		}
 		if strings.Contains(text, "避免与「HTTPS") {
-			t.Errorf("%s 残留组合软措辞「避免与 HTTPS…」（实门语义=后端 400 拒绝）", name)
+			t.Errorf("%s 残留组合软措辞“避免与 HTTPS…”（实门语义=后端 400 拒绝）", name)
 		}
 	}
 	if strings.Contains(routesEntry(t, "POST /rules").Description, "。 NTLM") {
@@ -3563,7 +3563,7 @@ func TestAPIDocs_rulesListExampleKeysAreSubsetOfImplementation(t *testing.T) {
 	}
 	// 节选标注在场（防示例被误读为完整字段集）。
 	if desc := routesEntry(t, "GET /rules").Description; !strings.Contains(desc, "示例为节选投影") {
-		t.Fatal("GET /rules 描述缺「示例为节选投影」标注")
+		t.Fatal("GET /rules 描述缺“示例为节选投影”标注")
 	}
 }
 

@@ -377,7 +377,7 @@ func TestAutobanRecidivism_deleteSingleActivelyBannedRejected(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 400（封禁中拒绝移除）", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "封禁中") {
-		t.Fatalf("body=%s, want 含「封禁中」守卫文案", rec.Body.String())
+		t.Fatalf("body=%s, want 含“封禁中”守卫文案", rec.Body.String())
 	}
 	var n int
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM autoban_recidivism WHERE identity='45.33.32.10'`).Scan(&n); err != nil {

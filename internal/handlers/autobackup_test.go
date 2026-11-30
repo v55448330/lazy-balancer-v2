@@ -226,7 +226,7 @@ func TestRunAutoBackupOnce_failureRecordsFailedRowAndAudit(t *testing.T) {
 		t.Fatalf("failed rows=%d, want 1", len(rows))
 	}
 	if msg := rows[0]["message"].(string); !strings.Contains(msg, "创建备份目录失败") {
-		t.Fatalf("message=%q, want 含「创建备份目录失败」", msg)
+		t.Fatalf("message=%q, want 含“创建备份目录失败”", msg)
 	}
 	if got := countAutoBackupAudit(t, "备份失败"); got != 1 {
 		t.Fatalf("备份失败 audit rows=%d, want 1", got)

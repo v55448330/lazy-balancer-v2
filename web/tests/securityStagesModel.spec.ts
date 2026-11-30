@@ -175,7 +175,7 @@ test('策略类型推断：显式类型透传 + 四能力分支 + 多能力归 m
   assert.equal(
     stageOf({ custom_rules_count: 0, has_custom_rules: true, human_verify_mode: 'force' }),
     'stage2',
-    '计数为 0 时不得回退 has_custom_rules（那会把「规则全部禁用」算成阶段 3 并归 mixed）',
+    '计数为 0 时不得回退 has_custom_rules（那会把“规则全部禁用”算成阶段 3 并归 mixed）',
   )
   assert.equal(stageOf({ has_custom_rules: true }), 'stage3', '计数缺省（精简载荷）时回退摘要标志')
 
@@ -205,9 +205,9 @@ test('策略类型推断：显式类型透传 + 四能力分支 + 多能力归 m
 // 重判可达性并同步另一端，故在此双向冻结（任一端漂移即红）。
 test('阶段 3 口径：前端按启用计数、后端 G3 按引用计数——差异冻结，改动须两端对表', () => {
   const features = member(repoCode('internal/models/security.go'), 'func PolicyTypeFeatures(')
-  assert.match(features, /fs\.G3\s*=[^\n]*CustomRulesRefCount\(p\.CustomRules\)\s*>\s*0/, '后端 G3 用「引用非空」判定自定义规则')
+  assert.match(features, /fs\.G3\s*=[^\n]*CustomRulesRefCount\(p\.CustomRules\)\s*>\s*0/, '后端 G3 用“引用非空”判定自定义规则')
   const infer = member(code('src/utils/securityStages.ts'), 'export const inferPolicyType')
-  assert.match(infer, /p\.custom_rules_count\s*>\s*0/, '前端 s3 用「启用且可发射」计数（摘要口径）')
+  assert.match(infer, /p\.custom_rules_count\s*>\s*0/, '前端 s3 用“启用且可发射”计数（摘要口径）')
   assert.doesNotMatch(infer, /CustomRulesRefCount|custom_rules_ref_count/, '前端若改用引用计数，必须同时改后端 G3 与本钉')
 })
 
@@ -277,7 +277,7 @@ test('事件详情预取：无属主策略时仅取信任 refs；去重保序并
   assert.deepEqual(eventDetailRefIds(null, []), [])
 })
 
-test('拦截页回落文案：失效策略页不得断言「回落默认 403」（真实回落取绑定链首个有效页）', () => {
+test('拦截页回落文案：失效策略页不得断言“回落默认 403”（真实回落取绑定链首个有效页）', () => {
   const stage1 = stageRows(bindingOf(), policyOf({ block_page_id: 9 }), [], 1)
   assert.deepEqual(stage1.find((row) => row.label === '拦截页'), {
     label: '拦截页',
@@ -291,7 +291,7 @@ test('拦截页回落文案：失效策略页不得断言「回落默认 403」�
   assert.equal(unset.find((row) => row.label === '拦截页')?.detail, '未配置（跟随绑定链首个有效页，无则默认 403）')
 })
 
-test('ACL 摘要：有名单但模式为空/未知时显示「未配置模式」而非「黑名单模式」', () => {
+test('ACL 摘要：有名单但模式为空/未知时显示“未配置模式”而非“黑名单模式”', () => {
   const two = { ip_acl_list: '["1.1.1.1","2.2.2.2"]', ip_blacklist: '[]' }
   // 目标形状：空模式/未知模式——名单存在但 ACL 不发射拒绝规则
   assert.equal(formatAclModeDetail([], { ...two, ip_acl_mode: '' }), '未配置模式 · 2 条')
@@ -312,7 +312,7 @@ test('ACL 摘要：有名单但模式为空/未知时显示「未配置模式」
   )
 })
 
-test('白名单空生效集必须显性警示「将拒绝所有请求」', () => {
+test('白名单空生效集必须显性警示“将拒绝所有请求”', () => {
   // 引擎 allow 空集发射否定算子＝恒拒（带外直写/旧快照可达）
   assert.equal(formatAclModeDetail([], { ip_acl_mode: 'allow', ip_acl_list: '[]', ip_blacklist: '[]' }), '白名单模式 · 0 条（将拒绝所有请求）')
   // 有条目/其他模式不追加警示（回归形状）
@@ -320,7 +320,7 @@ test('白名单空生效集必须显性警示「将拒绝所有请求」', () =>
   assert.equal(formatAclModeDetail([], { ip_acl_mode: 'deny', ip_acl_list: '[]' }), '黑名单模式 · 0 条')
 })
 
-test('白名单零生效集：ACL 关闭时不得误报「将拒绝所有请求」，独立黑名单追告不得丢失', () => {
+test('白名单零生效集：ACL 关闭时不得误报“将拒绝所有请求”，独立黑名单追告不得丢失', () => {
   // ACL 关闭（保留名单）：渲染侧不进入 ACL 发射块（security.go 的
   // IPACLEnabled 门）——「空 allow 集恒拒」不成立，告警在此形态是误报。
   assert.equal(
@@ -399,8 +399,8 @@ test('检测模式拦截页能力：body 规则只记录，URI 规则仍可拦�
 })
 
 test('地址冲突语义：阶段 0 信任跨策略优先，ACL 与存量信任仍只豁免所属策略', () => {
-  assert.equal(addressAllowDenyConflictText({ kind: 'acl', denyPolicyName: '拒绝策略' }), '允许不跨策略生效，该地址仍会被「拒绝策略」拦截')
-  assert.equal(addressAllowDenyConflictText({ kind: 'trust', policyType: 'mixed', denyPolicyName: '拒绝策略' }), '信任不跨策略生效，该地址仍会被「拒绝策略」拦截')
+  assert.equal(addressAllowDenyConflictText({ kind: 'acl', denyPolicyName: '拒绝策略' }), '允许不跨策略生效，该地址仍会被“拒绝策略”拦截')
+  assert.equal(addressAllowDenyConflictText({ kind: 'trust', policyType: 'mixed', denyPolicyName: '拒绝策略' }), '信任不跨策略生效，该地址仍会被“拒绝策略”拦截')
   const passthrough = addressAllowDenyConflictText({ kind: 'trust', policyType: 'stage0', trustDetection: false, denyPolicyName: '拒绝策略' })
   assert.equal(passthrough, '阶段 0 信任跨策略优先生效：直通模式跳过全部安全检测')
   const detection = addressAllowDenyConflictText({ kind: 'trust', policyType: 'stage0', trustDetection: true, denyPolicyName: '拒绝策略' })
@@ -670,7 +670,7 @@ test('阶段 3 拦截页行单行口径：仅策略级页（规则覆盖行退�
   const rows = model.stages[3].groups[0].rows
   const pageRow = rows.find((row) => row.label === '拦截页')
   assert.deepEqual(pageRow, { label: '拦截页', detail: '策略页（状态码 403）' })
-  assert.equal(rows.some((row) => row.label.includes('规则覆盖')), false, '「规则覆盖」行族必须退场')
+  assert.equal(rows.some((row) => row.label.includes('规则覆盖')), false, '“规则覆盖”行族必须退场')
   assert.equal(rows.some((row) => row.label === '拦截页（策略页）'), false, '单行口径不再使用（策略页）限定标签')
 })
 
@@ -890,7 +890,7 @@ test('明细 · 条目合并与 ACL 名单计数：内联优先去重、引用�
   assert.deepEqual(aclDetails?.aclLists, [
     { name: '名单甲', count: 2 },
     { name: 'IP 名单 #13', count: 0 },
-  ], '未加载的引用名单显性显示为「IP 名单 #id」，不得静默丢弃')
+  ], '未加载的引用名单显性显示为“IP 名单 #id”，不得静默丢弃')
 
   // ACL 关闭但保留名单：明细与摘要同门——不出 aclLists/aclInlineCount，
   // 遗留独立黑名单仍照常列出（它不受 ACL 开关门控）。

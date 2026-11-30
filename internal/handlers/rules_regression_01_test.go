@@ -62,7 +62,7 @@ func TestUpdateRule_orphanACME_executingJobConflict409(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 409（CA 往返在途任务必须前置拦截脱离 ACME 的切换）", response.Code, response.Body.String())
 	}
 	if !strings.Contains(response.Body.String(), "证书申请中") {
-		t.Fatalf("409 文案应沿用「证书申请中」, body=%s", response.Body.String())
+		t.Fatalf("409 文案应沿用“证书申请中”, body=%s", response.Body.String())
 	}
 	if status := certJobStatusByDomain(t, "lb_a86_exec", "exec.example.test"); status != "creating_order" {
 		t.Fatalf("cert job status=%q, want creating_order（409 早退不得删行/改行）", status)

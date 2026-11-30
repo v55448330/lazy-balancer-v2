@@ -34,7 +34,7 @@ test('任务已停 → 说明补采/轮转暂停且实时 IPC 入库仍在运行
   assert.match(message, /日志轮转/)
   assert.match(message, /IPC/)
   for (const claim of ['事件不再更新', '不再更新', '不再增长']) {
-    assert.ok(!message.includes(claim), `任务停止不得声称「${claim}」（实时 IPC 入库仍在运行）：${message}`)
+    assert.ok(!message.includes(claim), `任务停止不得声称“${claim}”（实时 IPC 入库仍在运行）：${message}`)
   }
 })
 
@@ -257,7 +257,7 @@ test('ingest 词条 zh 母本钉(逐字,长文案抽关键短语)', () => {
   assert.ok(existsSync(new URL('../src/locales/zh/views.ts', import.meta.url)), '词条母本 src/locales/zh/views.ts 未落库(integrator 接线)')
   const zhLexicon = code('src/locales/zh/views.ts')
   for (const text of [
-    '安全事件采集任务已停止（未在运行）', '请到「任务监控」检查并启用「安全事件采集」任务',
+    '安全事件采集任务已停止（未在运行）', '请到“任务监控”检查并启用“安全事件采集”任务',
     '审计写侧计数不可用', '不代表无丢弃', '审计日志写侧失败：累计丢弃', '安全事件可能缺失',
     '格式化失败属 formatter 契约/代码缺陷', '安全事件采集连续失败', 'spool 待补采事件可能滞后入库',
     '处畸形区（累计', '该段审计数据对应的事件已永久丢失', '安全事件采集健康位异常',
@@ -265,7 +265,7 @@ test('ingest 词条 zh 母本钉(逐字,长文案抽关键短语)', () => {
     '当前已恢复', '丢弃 {count} 条', '写盘错误 {count} 次', '格式化失败 {count} 次',
     '跳过畸形区 {count} 处（{size}）', '命中明细截断 {count} 条',
   ]) {
-    assert.ok(zhLexicon.includes(text), `ingest 词条 zh 原文「${text.slice(0, 16)}…」必须在母本中`)
+    assert.ok(zhLexicon.includes(text), `ingest 词条 zh 原文“${text.slice(0, 16)}…”必须在母本中`)
   }
 })
 

@@ -235,7 +235,7 @@ func TestRulesWithoutUsableCertMaterial_abortsOnMaterialRowScanFailure(t *testin
 		t.Fatalf("材料行 Scan 失败必须返回错误，实际 ids=%v", ids)
 	}
 	if !strings.Contains(err.Error(), "任务材料") {
-		t.Fatalf("error=%v, want 带「任务材料」上下文的错误", err)
+		t.Fatalf("error=%v, want 带“任务材料”上下文的错误", err)
 	}
 	if len(ids) != 0 {
 		t.Fatalf("判定失败时 ids=%v, want 空（不得给出待删集）", ids)

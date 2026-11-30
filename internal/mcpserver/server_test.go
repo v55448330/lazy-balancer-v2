@@ -950,7 +950,7 @@ func TestOversizedResponseMessageDistinguishesExportConfig(t *testing.T) {
 		}
 	}
 	if !strings.Contains(postNoPaginationResult, "无分页参数") || strings.Contains(postNoPaginationResult, "请改用分页或专用导出工具") {
-		t.Fatalf("POST 无分页工具 result=%s, want 「无分页参数」指引而非通用分页文案", postNoPaginationResult)
+		t.Fatalf("POST 无分页工具 result=%s, want “无分页参数”指引而非通用分页文案", postNoPaginationResult)
 	}
 	if !strings.Contains(previewResult, "分批预览") || strings.Contains(previewResult, "source") || strings.Contains(previewResult, "请改用分页或专用导出工具") {
 		t.Fatalf("preview_config result=%s, want 按字段分批的可执行指引", previewResult)
@@ -1662,7 +1662,7 @@ func TestImportToolsForwardSectionsAsQueryNotBody(t *testing.T) {
 				t.Fatalf("%s 内部请求 sections=%q, want users,security（分类子集必须走 query）", tool, got)
 			}
 			if _, ok := gotBody["sections"]; ok {
-				t.Fatalf("%s 把 sections 写进了请求体：体内 sections 参与备份校验和，改写会被 REST 判成「已篡改」", tool)
+				t.Fatalf("%s 把 sections 写进了请求体：体内 sections 参与备份校验和，改写会被 REST 判成“已篡改”", tool)
 			}
 			if _, ok := gotBody["tables"]; !ok {
 				t.Fatalf("%s 请求体丢失备份正文（tables），body=%v", tool, gotBody)

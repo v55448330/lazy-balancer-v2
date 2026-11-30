@@ -239,6 +239,6 @@ func TestUpdateConfig_caddyChangeStillValidatesAndReloads(t *testing.T) {
 		t.Fatalf("/load 次数=%d, want 1", got)
 	}
 	if !strings.Contains(response.Body.String(), "并应用") {
-		t.Fatalf("渲染变更成功响应应包含「并应用」: %s", response.Body.String())
+		t.Fatalf("渲染变更成功响应应包含“并应用”: %s", response.Body.String())
 	}
 }

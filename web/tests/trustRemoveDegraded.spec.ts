@@ -40,5 +40,5 @@ test('移除普通成功：仍经 showSaveResult（内部 mfaAwareSuccess 单源
   const res = saves[0].args?.[0]
   assert.ok(res && typeof res === 'object', '首参必须是响应对象')
   assert.equal('messageKey' in res ? res.messageKey : undefined, undefined)
-  assert.match(String(saves[0].args?.[1]), /已从「办公网段」移除/)
+  assert.match(String(saves[0].args?.[1]), /已从“办公网段”移除/)
 })

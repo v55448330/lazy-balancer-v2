@@ -34,7 +34,7 @@ test('行级按钮与打开函数双门（按钮只是呈现层）', () => {
   assert.match(open, /toast\.warning\(/)
   // i18n 后双钉:双态文案(加载中/加载失败)键位钉,zh 母本钉原文
   assert.match(open, /securityBindingsLoading\.value \? t\('app\.security\.policies\.msg\.bindingsLoading'\) : t\('app\.security\.policies\.msg\.bindingsFailedReload'\)/)
-  assert.ok(code('src/locales/zh/security.ts').includes('规则绑定数据加载失败，请先点击上方「重新加载」'), '绑定加载失败原文必须在 zh 母本词条中')
+  assert.ok(code('src/locales/zh/security.ts').includes('规则绑定数据加载失败，请先点击上方“重新加载”'), '绑定加载失败原文必须在 zh 母本词条中')
 })
 
 test('打开前重取快照，失败则不打开（旧快照的 delta 不等于当前绑定集）', () => {

@@ -45,7 +45,7 @@ func TestImportNormalizesVersionUpdateStatuses(t *testing.T) {
 		}
 	}
 	if len(warnings) != 1 || !strings.Contains(zhWarning(warnings[0]), "4 条版本/源记录") || !strings.Contains(zhWarning(warnings[0]), "已归一为 idle") {
-		t.Fatalf("warnings=%v, want 单条「4 条…已归一为 idle」", warnings)
+		t.Fatalf("warnings=%v, want 单条“4 条…已归一为 idle”", warnings)
 	}
 
 	// Then 合法词表值保持原样；键缺席的行不得被补写。
@@ -145,8 +145,8 @@ func TestImportNormalizesCarriedActiveUpdateStatuses(t *testing.T) {
 			t.Fatalf("%s.update_status=%v, want failed（活动态只属执行进程）", table, got)
 		}
 	}
-	if len(warnings) != 1 || !strings.Contains(zhWarning(warnings[0]), "4 条版本/源记录") || !strings.Contains(zhWarning(warnings[0]), "「更新中」活动态") {
-		t.Fatalf("warnings=%v, want 单条「4 条…「更新中」活动态」", warnings)
+	if len(warnings) != 1 || !strings.Contains(zhWarning(warnings[0]), "4 条版本/源记录") || !strings.Contains(zhWarning(warnings[0]), "“更新中”活动态") {
+		t.Fatalf("warnings=%v, want 单条“4 条…“更新中”活动态”", warnings)
 	}
 	if strings.Contains(zhWarning(warnings[0]), "不在词表内") {
 		t.Fatalf("warnings=%v 不得把合法活动词报成词表外值", warnings)
@@ -204,7 +204,7 @@ func TestImportConfigBackup_normalizesCarriedActiveSourceStatus(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s, want 200", recorder.Code, recorder.Body.String())
 	}
-	if !strings.Contains(recorder.Body.String(), "「更新中」活动态") {
+	if !strings.Contains(recorder.Body.String(), "“更新中”活动态") {
 		t.Fatalf("body=%s, want 活动态归一警告", recorder.Body.String())
 	}
 	var crawlerStatus string

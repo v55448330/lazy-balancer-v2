@@ -322,7 +322,7 @@
 
     <!-- 自动封禁配置弹框：七项配置（六项基础 + 累犯升级）
          + 口径/窗口变更重置提示 -->
-    <el-dialog v-model="autobanDialogVisible" width="min(760px, 94vw)" append-to-body class="autoban-config-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!autobanSaving" :show-close="!autobanSaving">
+    <el-dialog v-model="autobanDialogVisible" width="min(960px, 94vw)" append-to-body class="autoban-config-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!autobanSaving" :show-close="!autobanSaving">
       <template #header>
         <!-- 喂入门=四维统计口径（2026-11-13 多选裁定）：WAF 命中按 blocked/logged
              计数（CRS 与自定义两族，阶段门 autobanStage3Eligible，已验证爬虫豁免
@@ -409,7 +409,7 @@
                   <el-option value="classic" :label="t('app.security.events.countingClassic')" />
                   <el-option value="evidence" :label="t('app.security.events.countingEvidence')" />
                 </el-select>
-                <FormNote block scope="field"><p>{{ t('app.security.events.countingModeHint') }}</p></FormNote>
+                <FormNote block scope="field"><p>{{ t(autobanForm.counting_mode === 'evidence' ? 'app.security.events.countingModeHint' : 'app.security.events.countingClassicHint') }}</p></FormNote>
               </el-form-item>
               <!-- evidence 条件字段：display:contents 组（子项直接参与父网格），
                    order 保证倍数与计数方式同行两列、打底比例次行左列。 -->
@@ -429,7 +429,7 @@
           </el-collapse-item>
         </el-collapse>
       </el-form>
-      <div class="info-note-bar"><span class="info-note-desc">{{ t('app.security.events.counterResetNotice') }}</span></div>
+      <FormNote block><p>{{ t('app.security.events.counterResetNotice') }}</p></FormNote>
       <template #footer>
         <el-button size="default" :disabled="autobanSaving" @click="autobanDialogVisible = false">{{ t('app.security.events.cancel') }}</el-button>
         <el-button size="default" type="primary" :loading="autobanSaving" :disabled="!autobanWritable" @click="saveAutobanConfig">{{ t('app.security.events.save') }}</el-button>
@@ -1497,8 +1497,8 @@ const refreshPage = (): void => {
 .autoban-dryrun-info { font-size: 14px; color: var(--text-secondary, var(--text-muted)); cursor: help; }
 .autoban-preset-row { display: flex; gap: 12px; align-items: stretch; margin-bottom: 12px; }
 .autoban-preset-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 12px 12px; border: 1px solid var(--el-border-color, var(--border)); border-radius: 0; background: var(--el-fill-color-blank, var(--surface-card)); cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
-.autoban-preset-card:hover { border-color: var(--el-color-primary, var(--primary)); box-shadow: 0 1px 4px var(--shadow-card); }
-.autoban-preset-card.active { border-color: var(--el-color-primary, var(--primary)); background: var(--el-color-primary-light-9, var(--primary-bg)); box-shadow: inset 0 0 0 1px var(--el-color-primary, var(--primary)); }
+.autoban-preset-card:hover { border-color: var(--el-color-primary, var(--primary)); }
+.autoban-preset-card.active { border-color: var(--el-color-primary, var(--primary)); background: var(--el-color-primary-light-9, var(--primary-bg)); }
 .autoban-preset-card:disabled { cursor: default; opacity: .6; }
 .autoban-preset-name { font-size: 14px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; }
 .autoban-preset-current { font-size: 10px; font-weight: 600; color: var(--el-color-primary, var(--primary)); border: 1px solid currentColor; padding: 0 4px; line-height: 1.5; }
@@ -1580,7 +1580,6 @@ const refreshPage = (): void => {
 
 /* 弹框体限高走全局单源（DESIGN_SPEC §26-2）：三个弹框不再各自写 100vh/90vh 公式；
    请求上下文弹框的正文内部滚动由 .ctx-body-pre（320px）承担。 */
-.autoban-config-dialog .info-note-bar { margin-top: 6px; padding: 6px 12px; }
 /* 请求上下文弹框正文留白由全局三段式统一提供（main.css「弹框三段式」，钉在
    .el-dialog__body 部件上）——append-to-body teleport 场景 scoped :deep 不可靠，
    故一律不在组件内写正文 padding（守卫 tests/dialogFormRhythm.spec.ts R6）。 */

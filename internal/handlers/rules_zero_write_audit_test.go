@@ -32,6 +32,6 @@ func TestBatchRuleBlockPages_readFailureNotAuditedAsUpdateFailure(t *testing.T) 
 		t.Fatalf("预读失败 status=%d body=%s, want 500", rec.Code, rec.Body.String())
 	}
 	if got := countAuditRows(t, "更新失败", "负载规则") - before; got != 0 {
-		t.Fatalf("零写入端点的读失败不得记为「更新失败」审计: 新增 %d 行", got)
+		t.Fatalf("零写入端点的读失败不得记为“更新失败”审计: 新增 %d 行", got)
 	}
 }

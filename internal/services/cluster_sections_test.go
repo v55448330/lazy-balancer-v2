@@ -318,7 +318,7 @@ func TestWafFilesDrifted_warnsOnSwitchReadFailure(t *testing.T) {
 		t.Fatal("读失败时必须按未漂移处理（不得误触发全量重拉）")
 	}
 	if !strings.Contains(logs.String(), "读取同步开关失败") {
-		t.Fatalf("logs=%q, want 含「读取同步开关失败」告警", logs.String())
+		t.Fatalf("logs=%q, want 含“读取同步开关失败”告警", logs.String())
 	}
 }
 
@@ -335,7 +335,7 @@ func TestWafFilesDrifted_warnsOnBookkeepingHashReadFailure(t *testing.T) {
 		t.Fatal("记账哈希不可读时必须按未漂移处理")
 	}
 	if !strings.Contains(logs.String(), "读取文件态记账哈希失败") {
-		t.Fatalf("logs=%q, want 含「读取文件态记账哈希失败」告警", logs.String())
+		t.Fatalf("logs=%q, want 含“读取文件态记账哈希失败”告警", logs.String())
 	}
 }
 

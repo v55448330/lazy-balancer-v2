@@ -85,10 +85,10 @@ func TestNewProviderFromCredentials_emptyModeErrorDistinguishesAmbiguityFromMiss
 		t.Fatalf("歧义与缺失必须给出不同文案, both=%q", ambiguousErr.Error())
 	}
 	if !strings.Contains(ambiguousErr.Error(), "歧义") {
-		t.Fatalf("歧义文案须含「歧义」, got %q", ambiguousErr.Error())
+		t.Fatalf("歧义文案须含“歧义”, got %q", ambiguousErr.Error())
 	}
 	if !strings.Contains(missingErr.Error(), "缺失") {
-		t.Fatalf("缺失文案须含「缺失」, got %q", missingErr.Error())
+		t.Fatalf("缺失文案须含“缺失”, got %q", missingErr.Error())
 	}
 	// 显式未知 mode 仍走原 unsupported 文案（非空 mode 不进歧义/缺失分流）。
 	if _, err := NewProviderFromCredentials(`{"mode":"route53","api_token":"1,2"}`); err == nil ||

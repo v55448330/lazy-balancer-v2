@@ -216,17 +216,17 @@ func TestUpdateConfig_accessLogFormatSizeLimit(t *testing.T) {
 	}
 	atCap := joinLines(200)
 	if res := preview(atCap); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "200 行") {
-		t.Fatalf("200 行（归一后 201 行）preview status=%d body=%s, want 400 含「200 行」", res.Code, res.Body.String())
+		t.Fatalf("200 行（归一后 201 行）preview status=%d body=%s, want 400 含“200 行”", res.Code, res.Body.String())
 	}
 	if res := send(http.MethodPut, "/config", atCap); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "200 行") {
-		t.Fatalf("200 行（归一后 201 行）save status=%d body=%s, want 400 含「200 行」", res.Code, res.Body.String())
+		t.Fatalf("200 行（归一后 201 行）save status=%d body=%s, want 400 含“200 行”", res.Code, res.Body.String())
 	}
 	over := joinLines(201)
 	if res := preview(over); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "200 行") {
-		t.Fatalf("201 行 preview status=%d body=%s, want 400 含「200 行」", res.Code, res.Body.String())
+		t.Fatalf("201 行 preview status=%d body=%s, want 400 含“200 行”", res.Code, res.Body.String())
 	}
 	if res := send(http.MethodPut, "/config", over); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "200 行") {
-		t.Fatalf("201 行 save status=%d body=%s, want 400 含「200 行」", res.Code, res.Body.String())
+		t.Fatalf("201 行 save status=%d body=%s, want 400 含“200 行”", res.Code, res.Body.String())
 	}
 
 	// 字节边界：恰好 16KiB（已含规范脱敏行=归一幂等，落库值等于输入）放行，
@@ -244,10 +244,10 @@ func TestUpdateConfig_accessLogFormatSizeLimit(t *testing.T) {
 		t.Fatalf("恰好 16KiB status=%d body=%s, want 200", res.Code, res.Body.String())
 	}
 	if res := preview(exact + "c"); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "字节") {
-		t.Fatalf("16KiB+1 preview status=%d body=%s, want 400 含「字节」", res.Code, res.Body.String())
+		t.Fatalf("16KiB+1 preview status=%d body=%s, want 400 含“字节”", res.Code, res.Body.String())
 	}
 	if res := send(http.MethodPut, "/config", exact+"c"); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "字节") {
-		t.Fatalf("16KiB+1 save status=%d body=%s, want 400 含「字节」", res.Code, res.Body.String())
+		t.Fatalf("16KiB+1 save status=%d body=%s, want 400 含“字节”", res.Code, res.Body.String())
 	}
 
 	// 纯空白格式=「不裁剪原生字段」的语义，但空白串仍是可落库自由串：规模门
@@ -268,10 +268,10 @@ func TestUpdateConfig_accessLogFormatSizeLimit(t *testing.T) {
 	}
 	overSpaces := strings.Repeat(" ", maxBytes+1)
 	if res := preview(overSpaces); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "字节") {
-		t.Fatalf("16KiB+1 纯空格 preview status=%d body=%s, want 400 含「字节」", res.Code, res.Body.String())
+		t.Fatalf("16KiB+1 纯空格 preview status=%d body=%s, want 400 含“字节”", res.Code, res.Body.String())
 	}
 	if res := send(http.MethodPut, "/config", overSpaces); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "字节") {
-		t.Fatalf("16KiB+1 纯空格 save status=%d body=%s, want 400 含「字节」", res.Code, res.Body.String())
+		t.Fatalf("16KiB+1 纯空格 save status=%d body=%s, want 400 含“字节”", res.Code, res.Body.String())
 	}
 	if stored := readStored(); stored != "request>host -> h" {
 		t.Fatalf("超限纯空格请求落库=%q, want 原值（零落库）", stored)
@@ -282,10 +282,10 @@ func TestUpdateConfig_accessLogFormatSizeLimit(t *testing.T) {
 		t.Fatalf("200 空白行 preview status=%d body=%s, want 200", res.Code, res.Body.String())
 	}
 	if res := preview(blankLines(201)); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "200 行") {
-		t.Fatalf("201 空白行 preview status=%d body=%s, want 400 含「200 行」", res.Code, res.Body.String())
+		t.Fatalf("201 空白行 preview status=%d body=%s, want 400 含“200 行”", res.Code, res.Body.String())
 	}
 	if res := send(http.MethodPut, "/config", blankLines(201)); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "200 行") {
-		t.Fatalf("201 空白行 save status=%d body=%s, want 400 含「200 行」", res.Code, res.Body.String())
+		t.Fatalf("201 空白行 save status=%d body=%s, want 400 含“200 行”", res.Code, res.Body.String())
 	}
 	if stored := readStored(); stored != "request>host -> h" {
 		t.Fatalf("超限空白行请求落库=%q, want 原值（零落库）", stored)
@@ -296,10 +296,10 @@ func TestUpdateConfig_accessLogFormatSizeLimit(t *testing.T) {
 		t.Fatalf("200 个纯换行 preview status=%d body=%s, want 200", res.Code, res.Body.String())
 	}
 	if res := preview(pureNewlines(201)); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "200 行") {
-		t.Fatalf("201 个纯换行 preview status=%d body=%s, want 400 含「200 行」", res.Code, res.Body.String())
+		t.Fatalf("201 个纯换行 preview status=%d body=%s, want 400 含“200 行”", res.Code, res.Body.String())
 	}
 	if res := send(http.MethodPut, "/config", pureNewlines(201)); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "200 行") {
-		t.Fatalf("201 个纯换行 save status=%d body=%s, want 400 含「200 行」", res.Code, res.Body.String())
+		t.Fatalf("201 个纯换行 save status=%d body=%s, want 400 含“200 行”", res.Code, res.Body.String())
 	}
 	if stored := readStored(); stored != "request>host -> h" {
 		t.Fatalf("超限纯换行请求落库=%q, want 原值（零落库）", stored)

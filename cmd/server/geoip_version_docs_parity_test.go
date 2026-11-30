@@ -47,7 +47,7 @@ func TestGeoIPVersionDocsMatchDockerfileAndNameTableBaseline(t *testing.T) {
 	tables := readFile(filepath.Join("geoipnames", "tables.go"))
 	baselineHit := regexp.MustCompile(`v(\d+\.\d+\.\d+) xdb 国家列`).FindStringSubmatch(tables)
 	if baselineHit == nil {
-		t.Fatal("geoipnames/tables.go 未声明建表基线（形如「vX.Y.Z xdb 国家列」）")
+		t.Fatal("geoipnames/tables.go 未声明建表基线（形如“vX.Y.Z xdb 国家列”）")
 	}
 	baseline := baselineHit[1]
 

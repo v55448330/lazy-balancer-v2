@@ -493,7 +493,7 @@ func TestAPIDocs_rateLimitedRoutesDocument429AndNumbers(t *testing.T) {
 		// 凭证失效。
 		if registration.rateLimitIPPerMin > 0 {
 			if !strings.Contains(text, "失败") || !strings.Contains(text, "401") {
-				t.Errorf("%s 文档 429 未说明「仅 401 失败尝试计入」（该族是失败预算而非请求速率）: %s", key, text)
+				t.Errorf("%s 文档 429 未说明“仅 401 失败尝试计入”（该族是失败预算而非请求速率）: %s", key, text)
 			}
 		}
 		numbers := rateLimitNumbersIn(text)

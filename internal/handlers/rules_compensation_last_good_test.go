@@ -145,7 +145,7 @@ func TestCreateRule_compensationRestoreFailureWritesBannerAndReloadAudit(t *test
 		t.Fatal("补偿恢复失败必须落 caddy_apply_error 横幅（刷新后唯一可见信号）")
 	}
 	if !strings.Contains(banner, "运行配置状态未知") {
-		t.Fatalf("横幅=%q, want 含「运行配置状态未知」（恢复失败不得断言旧配置已保留）", banner)
+		t.Fatalf("横幅=%q, want 含“运行配置状态未知”（恢复失败不得断言旧配置已保留）", banner)
 	}
 
 	var reloadRows int
@@ -153,7 +153,7 @@ func TestCreateRule_compensationRestoreFailureWritesBannerAndReloadAudit(t *test
 		t.Fatalf("read reload audit: %v", err)
 	}
 	if reloadRows == 0 {
-		t.Fatal("真实 /load 已发生，提交后失败分支不得吞掉「重载」审计")
+		t.Fatal("真实 /load 已发生，提交后失败分支不得吞掉“重载”审计")
 	}
 	// 回归形状：补偿成功后不得残留失败横幅（上方用例）与本用例的横幅互斥；
 	// 并且补偿确实回滚了已提交的规则行。

@@ -64,7 +64,7 @@ test('确认后幂等 POST：added=true 走 showSaveResult，返回完成并复�
 
   const saves = callsOf('showSaveResult')
   assert.equal(saves.length, 1)
-  assert.deepEqual(saves[0].args, [{ data: { added: true } }, '已在 IP 名单「办公网」中加入该 IP'])
+  assert.deepEqual(saves[0].args, [{ data: { added: true } }, '已在 IP 名单“办公网”中加入该 IP'])
   assert.equal(adding.value, false, '完成后必须释放重入锁')
 })
 
@@ -72,10 +72,10 @@ test('确认句/标题/成功句：加入、封禁、放行、信任四个动词
   // IP 快捷处置把「封禁 / 放行 / 信任」当动词传入；动词若紧贴名单会拼成
   // 「将把 1.2.3.4 封禁地址列表」——该动作是把 IP 加入名单，动词必须落在 IP 上。
   const zhRendered: Record<string, [string, string, string]> = {
-    '加入': ['将在 IP 名单「办公网」中加入 203.0.113.9（幂等，已存在时不会重复添加）。是否继续？', '加入 IP', '已在 IP 名单「办公网」中加入该 IP'],
-    '封禁': ['将在 IP 名单「办公网」中封禁 203.0.113.9（幂等，已存在时不会重复添加）。是否继续？', '封禁 IP', '已在 IP 名单「办公网」中封禁该 IP'],
-    '放行': ['将在 IP 名单「办公网」中放行 203.0.113.9（幂等，已存在时不会重复添加）。是否继续？', '放行 IP', '已在 IP 名单「办公网」中放行该 IP'],
-    '信任': ['将在 IP 名单「办公网」中信任 203.0.113.9（幂等，已存在时不会重复添加）。是否继续？', '信任 IP', '已在 IP 名单「办公网」中信任该 IP'],
+    '加入': ['将在 IP 名单“办公网”中加入 203.0.113.9（幂等，已存在时不会重复添加）。是否继续？', '加入 IP', '已在 IP 名单“办公网”中加入该 IP'],
+    '封禁': ['将在 IP 名单“办公网”中封禁 203.0.113.9（幂等，已存在时不会重复添加）。是否继续？', '封禁 IP', '已在 IP 名单“办公网”中封禁该 IP'],
+    '放行': ['将在 IP 名单“办公网”中放行 203.0.113.9（幂等，已存在时不会重复添加）。是否继续？', '放行 IP', '已在 IP 名单“办公网”中放行该 IP'],
+    '信任': ['将在 IP 名单“办公网”中信任 203.0.113.9（幂等，已存在时不会重复添加）。是否继续？', '信任 IP', '已在 IP 名单“办公网”中信任该 IP'],
   }
   for (const [verb, [message, title, saved]] of Object.entries(zhRendered)) {
     reset()
@@ -130,7 +130,7 @@ test('added=false（已存在）以 info 呈现，不弹成功提示', async () 
   assert.equal(await addIpToList('1.2.3.4', list), true, '已存在同样视为动作完成（列表已含该 IP）')
   const infos = callsOf('ElMessage.info')
   assert.equal(infos.length, 1)
-  assert.match(String(infos[0].arg), /已在 IP 名单「办公网」中/)
+  assert.match(String(infos[0].arg), /已在 IP 名单“办公网”中/)
   assert.equal(callsOf('showSaveResult').length, 0)
 })
 
@@ -162,7 +162,7 @@ test('POST 失败（reject）：返回 false、释放重入锁、不谎报成功
   assert.equal(await addIpToList('1.2.3.4', list), false, '写入失败不得回报完成')
   assert.equal(adding.value, false, '失败分支必须释放占位')
   assert.equal(callsOf('showSaveResult').length, 0, '失败不得报成功')
-  assert.equal(callsOf('ElMessage.info').length, 0, '失败不得走「已存在」提示')
+  assert.equal(callsOf('ElMessage.info').length, 0, '失败不得走“已存在”提示')
 })
 
 test('写入在途时重入直接拒绝（双击只产生一次 POST）', async () => {

@@ -377,12 +377,12 @@ func normalizeTrustedProxyRangeRefsWithSource(raw string, source trustedProxyBac
 		// 真实条目在 .iplist 文件、DB entries 恒空，按 DB 列校验会同时失去条
 		// 格式门与总量门；且威胁名单与「可信回源」语义相反。与 UI 一致拒绝。
 		if row.builtin {
-			return "", nil, fmt.Errorf("受信代理不能引用内置地址列表「%s」：内置名单（威胁情报/爬虫/自动封禁）由系统维护，请改用自定义名单", row.name)
+			return "", nil, fmt.Errorf("受信代理不能引用内置地址列表“%s”：内置名单（威胁情报/爬虫/自动封禁）由系统维护，请改用自定义名单", row.name)
 		}
 		var entries []models.IPListEntry
 		if row.entries != "" {
 			if err := json.Unmarshal([]byte(row.entries), &entries); err != nil {
-				return "", nil, fmt.Errorf("引用的地址列表「%s」条目不可解析，请先修复该列表", row.name)
+				return "", nil, fmt.Errorf("引用的地址列表“%s”条目不可解析，请先修复该列表", row.name)
 			}
 		}
 		for _, entry := range entries {
@@ -392,15 +392,15 @@ func normalizeTrustedProxyRangeRefsWithSource(raw string, source trustedProxyBac
 			}
 			prefix, err := parseTrustedProxyPrefix(value)
 			if err != nil {
-				return "", nil, fmt.Errorf("引用的地址列表「%s」含无效 IP/CIDR 条目：%s（受信网段仅接受 IP/CIDR）", row.name, value)
+				return "", nil, fmt.Errorf("引用的地址列表“%s”含无效 IP/CIDR 条目：%s（受信网段仅接受 IP/CIDR）", row.name, value)
 			}
 			// 与内联通道同一宽度判据——名单通道不得成为过宽网段的
 			// 等价绕过入口（否则伪造头可在任意来源被采信）。
 			if services.TrustedProxyPrefixAllSpace(prefix) {
-				return "", nil, fmt.Errorf("引用的地址列表「%s」含过宽网段 %s：该网段覆盖全部地址空间，等同信任任意来源", row.name, prefix.String())
+				return "", nil, fmt.Errorf("引用的地址列表“%s”含过宽网段 %s：该网段覆盖全部地址空间，等同信任任意来源", row.name, prefix.String())
 			}
 			if services.TrustedProxyPrefixBelowMinBits(prefix) {
-				return "", nil, fmt.Errorf("引用的地址列表「%s」含过宽网段 %s：最小允许 /8（IPv4）与 /29（IPv6），请收窄到该 CDN 的回源网段", row.name, prefix.String())
+				return "", nil, fmt.Errorf("引用的地址列表“%s”含过宽网段 %s：最小允许 /8（IPv4）与 /29（IPv6），请收窄到该 CDN 的回源网段", row.name, prefix.String())
 			}
 			// 计数口径=通过校验的规范前缀集合（空 value 已跳过），跨名单/跨来源
 			// 重叠只计一次——与渲染层实际注入的 seen 集合同口径。

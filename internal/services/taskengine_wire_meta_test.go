@@ -383,7 +383,7 @@ func TestTaskEngineWire_sectionHeadingCountsMatchSectionRegistrations(t *testing
 			t.Fatalf("节标题计数不可解析: %q", src[m[4]:m[5]])
 		}
 		if got != want {
-			t.Errorf("节「%s」标题计数=%d, 节内注册实数=%d——节标题必须等于节内实数（全局族口径归文件头注释/标准文档）", src[m[2]:m[3]], want, got)
+			t.Errorf("节“%s”标题计数=%d, 节内注册实数=%d——节标题必须等于节内实数（全局族口径归文件头注释/标准文档）", src[m[2]:m[3]], want, got)
 		}
 	}
 }

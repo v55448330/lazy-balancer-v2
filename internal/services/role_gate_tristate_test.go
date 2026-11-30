@@ -122,7 +122,7 @@ func TestThreatRunUpdate_roleReadFailureAtStartFailsLoudly(t *testing.T) {
 		t.Fatalf("outcome=%q, want failed（不得记 skipped——角色读取失败≠从节点）", got)
 	}
 	if logText := readTaskLog(t, "threat"); !strings.Contains(logText, "角色读取失败") {
-		t.Fatalf("威胁任务日志缺少「角色读取失败」留痕:\n%s", logText)
+		t.Fatalf("威胁任务日志缺少“角色读取失败”留痕:\n%s", logText)
 	}
 }
 
@@ -143,7 +143,7 @@ func TestCrawlerRunUpdate_roleReadFailureAtStartFailsLoudly(t *testing.T) {
 		t.Fatalf("err=%v 必须显性说明角色读取失败", err)
 	}
 	if logText := readTaskLog(t, "crawlerbot-update"); !strings.Contains(logText, "角色读取失败") {
-		t.Fatalf("爬虫任务日志缺少「角色读取失败」留痕:\n%s", logText)
+		t.Fatalf("爬虫任务日志缺少“角色读取失败”留痕:\n%s", logText)
 	}
 }
 
@@ -177,7 +177,7 @@ func TestAutobanRunCycle_roleGateThreeForms(t *testing.T) {
 	}
 	err = RunAutobanCycle(taskengine.RunContext{Trigger: "manual"})
 	if err == nil || !strings.Contains(err.Error(), "未启用") {
-		t.Fatalf("master err=%v, want 业务门「未启用」错误（角色门必须放行主节点）", err)
+		t.Fatalf("master err=%v, want 业务门“未启用”错误（角色门必须放行主节点）", err)
 	}
 }
 
@@ -204,7 +204,7 @@ func TestWatchdogCheckOnce_roleReadFailureCountsSkippedAndFails(t *testing.T) {
 		t.Fatalf("角色读失败不得置漂移/不一致结论（未判定≠不一致）: %+v", drift)
 	}
 	if logText := readTaskLog(t, "config-watchdog"); !strings.Contains(logText, "角色读取失败") {
-		t.Fatalf("看门狗任务日志缺少「角色读取失败」留痕:\n%s", logText)
+		t.Fatalf("看门狗任务日志缺少“角色读取失败”留痕:\n%s", logText)
 	}
 }
 
@@ -218,7 +218,7 @@ func TestReconcileCRSState_roleReadFailureLogsWarn(t *testing.T) {
 	ReconcileCRSState()
 
 	if !strings.Contains(buf.String(), "角色读取失败") {
-		t.Fatalf("对账跳过必须留痕「角色读取失败」（此前零日志）: %q", buf.String())
+		t.Fatalf("对账跳过必须留痕“角色读取失败”（此前零日志）: %q", buf.String())
 	}
 }
 

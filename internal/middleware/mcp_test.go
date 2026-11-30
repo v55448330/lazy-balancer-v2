@@ -459,7 +459,7 @@ func TestMCPEndpoint_slaveWriteToolRejectedByInnerReadOnlyGuard(t *testing.T) {
 		t.Fatalf("body=%q, want 工具结果 isError=true", response.Body.String())
 	}
 	if !strings.Contains(response.Body.String(), "从节点只读") {
-		t.Fatalf("body=%q, want 内层 403「从节点只读」", response.Body.String())
+		t.Fatalf("body=%q, want 内层 403“从节点只读”", response.Body.String())
 	}
 	// ③ 规则零落库
 	var count int

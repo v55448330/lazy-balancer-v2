@@ -267,7 +267,7 @@ func TestSecurityBindingToolDescriptionsUseExecutionOrderSemantics(t *testing.T)
 	for _, spec := range tools {
 		byName[spec.name] = spec
 		if combined := toolDescription(spec); strings.Contains(combined, "policy_id ASC") {
-			t.Errorf("tool %q 描述仍含过时的「policy_id ASC」评估序语义：%q", spec.name, combined)
+			t.Errorf("tool %q 描述仍含过时的“policy_id ASC”评估序语义：%q", spec.name, combined)
 		}
 	}
 	for _, name := range []string{"get_rule_security_policy", "bind_security_policy", "set_rule_security_policies"} {
@@ -280,7 +280,7 @@ func TestSecurityBindingToolDescriptionsUseExecutionOrderSemantics(t *testing.T)
 		}
 	}
 	if strings.Contains(setRuleSecurityPoliciesSchema, "policy_id ASC") {
-		t.Errorf("set_rule_security_policies schema 仍含过时的「policy_id ASC」语义：%s", setRuleSecurityPoliciesSchema)
+		t.Errorf("set_rule_security_policies schema 仍含过时的“policy_id ASC”语义：%s", setRuleSecurityPoliciesSchema)
 	}
 	if !strings.Contains(setRuleSecurityPoliciesSchema, "执行序") {
 		t.Errorf("set_rule_security_policies schema 的 policy_ids 描述缺少执行序语义：%s", setRuleSecurityPoliciesSchema)

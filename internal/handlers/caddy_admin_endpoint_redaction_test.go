@@ -22,7 +22,7 @@ func assertNoCaddyAdminEndpoint(t *testing.T, surface, text string) {
 		t.Fatalf("%s=%q, want 不含 Caddy admin 端点地址/端口", surface, text)
 	}
 	if !strings.Contains(text, "<Caddy admin 端点>") {
-		t.Fatalf("%s=%q, want 地址替换为占位短语（保留「发生了什么」）", surface, text)
+		t.Fatalf("%s=%q, want 地址替换为占位短语（保留“发生了什么”）", surface, text)
 	}
 	if !strings.Contains(text, "connection refused") {
 		t.Fatalf("%s=%q, want 保留底层错误原因", surface, text)

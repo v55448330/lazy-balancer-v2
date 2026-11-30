@@ -36,7 +36,7 @@ func TestAPIDocRoutes_deleteRetrySemanticsExhaustive(t *testing.T) {
 		key := route.Method + " " + route.Path
 		description := operationDescription(route)
 		if strings.Contains(description, "可能创建新资源") {
-			t.Errorf("%s 重试文案仍称「可能创建新资源」——DELETE 不创建资源: %q", key, description)
+			t.Errorf("%s 重试文案仍称“可能创建新资源”——DELETE 不创建资源: %q", key, description)
 			continue
 		}
 		if strings.Contains(description, apiDocDeleteRetry) {
@@ -107,7 +107,7 @@ func TestAPIDocRoutes_writeRetrySemanticsExhaustive(t *testing.T) {
 			continue
 		}
 		if strings.Contains(description, createLike) {
-			t.Errorf("%s 是 %s，却用 POST 的「可能创建新资源」文案——PUT/PATCH/DELETE 语义由方法派生，特例请显式 case: %q", key, route.Method, description)
+			t.Errorf("%s 是 %s，却用 POST 的“可能创建新资源”文案——PUT/PATCH/DELETE 语义由方法派生，特例请显式 case: %q", key, route.Method, description)
 		}
 	}
 	if covered == 0 {
@@ -171,11 +171,11 @@ func TestOpenAPIYAML_importWindowErrorTextByMethod(t *testing.T) {
 				t.Errorf("%s 是写端点，文档未登记导入窗口 409", key)
 			}
 			if strings.Contains(body, "拒绝导出）") {
-				t.Errorf("%s 是写端点，不应出现「拒绝导出」口径", key)
+				t.Errorf("%s 是写端点，不应出现“拒绝导出”口径", key)
 			}
 		}
 		if method == http.MethodGet && strings.Contains(body, "（配置导入窗口拒绝写）") {
-			t.Errorf("%s 是只读/导出端点，不应出现「拒绝写」口径", key)
+			t.Errorf("%s 是只读/导出端点，不应出现“拒绝写”口径", key)
 		}
 	}
 	if gatedReads == 0 {

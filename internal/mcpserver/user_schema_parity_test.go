@@ -124,7 +124,7 @@ func TestUserToolsDocumentSetupAdminProtection(t *testing.T) {
 		usage := toolUsage[tc.tool]
 		for label, text := range map[string]string{"description": spec.description, "usage": usage} {
 			if !strings.Contains(text, "初始化管理员") || !strings.Contains(text, tc.verb) {
-				t.Errorf("%s 的 %s=%q 未提示「初始化管理员不可%s」（对应 400 %q）", tc.tool, label, text, tc.verb, tc.zh)
+				t.Errorf("%s 的 %s=%q 未提示“初始化管理员不可%s”（对应 400 %q）", tc.tool, label, text, tc.verb, tc.zh)
 			}
 		}
 	}

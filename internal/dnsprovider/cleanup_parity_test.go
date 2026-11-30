@@ -177,7 +177,7 @@ func TestProviderCleanupImplementationsStayInSync(t *testing.T) {
 		body := bodies[provider]
 		for _, entry := range entries {
 			if !strings.Contains(body, entry.marker) {
-				t.Errorf("%s 的 cleanUp 丢失专属能力「%s」(%s)", provider, entry.name, entry.marker)
+				t.Errorf("%s 的 cleanUp 丢失专属能力“%s”(%s)", provider, entry.name, entry.marker)
 			}
 		}
 	}

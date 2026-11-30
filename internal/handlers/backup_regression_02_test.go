@@ -242,7 +242,7 @@ func TestImportCountsIncludeNodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(envelope.Data.Summary, "节点 1 个") {
-		t.Fatalf("data.summary=%q, want 含「节点 1 个」", envelope.Data.Summary)
+		t.Fatalf("data.summary=%q, want 含“节点 1 个”", envelope.Data.Summary)
 	}
 }
 
@@ -291,7 +291,7 @@ func TestApiDocsBackupSectionsMatchSingleSource(t *testing.T) {
 	}
 	for _, stale := range []string{"三分类", "五分类"} {
 		if strings.Contains(autoBackupDesc, stale) || strings.Contains(exportParam, stale) {
-			t.Fatalf("文档残留「%s」陈旧口径", stale)
+			t.Fatalf("文档残留“%s”陈旧口径", stale)
 		}
 	}
 }
@@ -360,15 +360,15 @@ func TestImportAccessLogFormatGate(t *testing.T) {
 		// 201 行原始串在归一前即超限；200 行归一自动补脱敏行→201 行，按落库
 		// 值口径同样拒绝（否则导入校验给绿、导入后保存反被写侧门 400）。
 		if rec := importFormat(joinLines(201)); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "200 行") {
-			t.Fatalf("201 行导入 status=%d body=%s, want 400 含「200 行」", rec.Code, rec.Body.String())
+			t.Fatalf("201 行导入 status=%d body=%s, want 400 含“200 行”", rec.Code, rec.Body.String())
 		}
 		if rec := importFormat(joinLines(200)); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "200 行") {
-			t.Fatalf("200 行（归一后 201 行）导入 status=%d body=%s, want 400 含「200 行」", rec.Code, rec.Body.String())
+			t.Fatalf("200 行（归一后 201 行）导入 status=%d body=%s, want 400 含“200 行”", rec.Code, rec.Body.String())
 		}
 		// 字节域：纯空白串同受规模门约束（空白语义不豁免上限）。
 		overSpaces := strings.Repeat(" ", maxAccessLogFormatBytes+1)
 		if rec := importFormat(overSpaces); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "字节") {
-			t.Fatalf("16KiB+1 纯空格导入 status=%d body=%s, want 400 含「字节」", rec.Code, rec.Body.String())
+			t.Fatalf("16KiB+1 纯空格导入 status=%d body=%s, want 400 含“字节”", rec.Code, rec.Body.String())
 		}
 		// 预览与导入同门。
 		if resp := validateResponseShared(t, h, legacyBackupJSON(t, nil, map[string]any{"access_log_format": joinLines(201)}, nil)); resp.Valid {
@@ -399,7 +399,7 @@ func TestImportAccessLogFormatGate(t *testing.T) {
 			t.Fatalf("reset access_log_format: %v", err)
 		}
 		if rec := importFormat(pureNewlines(201)); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "200 行") {
-			t.Fatalf("201 个纯换行导入 status=%d body=%s, want 400 含「200 行」", rec.Code, rec.Body.String())
+			t.Fatalf("201 个纯换行导入 status=%d body=%s, want 400 含“200 行”", rec.Code, rec.Body.String())
 		}
 		if stored := readStored(); stored != "request>host -> h" {
 			t.Fatalf("超限纯换行导入后落库=%q, want 原值（零部分写入）", stored)
@@ -670,7 +670,7 @@ func TestV1ImportQueueFailureStillConverges(t *testing.T) {
 		t.Fatal(err)
 	}
 	if reloadAudit == 0 {
-		t.Fatalf("queue 分支缺「重载」审计")
+		t.Fatalf("queue 分支缺“重载”审计")
 	}
 	var applyError string
 	if err := db.DB.QueryRow(`SELECT COALESCE(caddy_apply_error,'') FROM global_config WHERE id=1`).Scan(&applyError); err != nil {

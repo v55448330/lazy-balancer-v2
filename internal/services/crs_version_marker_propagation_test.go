@@ -70,7 +70,7 @@ func TestReconcileCRSState_versionMarkerFailureSkipsSuccessSideEffects(t *testin
 		t.Fatalf("query audit: %v", err)
 	}
 	if auditRows != 0 {
-		t.Fatalf("恢复失败仍写入 %d 条「恢复成功」审计（假成功）", auditRows)
+		t.Fatalf("恢复失败仍写入 %d 条“恢复成功”审计（假成功）", auditRows)
 	}
 	if got := readCRSVersionMarker(liveDir); got != "v4.29.0" {
 		t.Fatalf("live VERSION=%q, want v4.29.0（写失败的标记不得被当成已落盘）", got)

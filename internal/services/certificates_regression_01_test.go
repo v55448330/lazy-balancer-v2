@@ -152,10 +152,10 @@ func TestRenewExpiringCertificates_queryFailureWritesFailureSummary(t *testing.T
 
 	log := readTaskLog(t, "cert-scan")
 	if strings.Contains(log, "无临期证书") {
-		t.Fatalf("候选查询失败仍写「无临期证书」假成功摘要: %q", log)
+		t.Fatalf("候选查询失败仍写“无临期证书”假成功摘要: %q", log)
 	}
 	if !strings.Contains(log, "扫描失败") {
-		t.Fatalf("查询失败未写「扫描失败」摘要行: %q", log)
+		t.Fatalf("查询失败未写“扫描失败”摘要行: %q", log)
 	}
 }
 

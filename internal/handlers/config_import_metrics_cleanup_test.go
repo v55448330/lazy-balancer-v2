@@ -37,7 +37,7 @@ func TestRunPostCommitCleanup_metricsFailureAuditedPerRule(t *testing.T) {
 		t.Fatalf("指标删除失败逐项审计=%d, want 1（与证书文件/日志同形，不能只有运行日志）", got)
 	}
 	if got := countAuditMatching(t, `detail LIKE '%已清理其证书文件、指标与日志%'`); got != 0 {
-		t.Fatalf("失败轮仍写「已清理」摘要 %d 条（审计真实性）", got)
+		t.Fatalf("失败轮仍写“已清理”摘要 %d 条（审计真实性）", got)
 	}
 	if got := countAuditMatching(t, `action='清理失败' AND resource='证书产物' AND detail LIKE '%产物清理未全部完成%指标失败 1%'`); got != 1 {
 		t.Fatalf("部分失败摘要审计=%d, want 1（点名指标失败计数）", got)
@@ -93,6 +93,6 @@ func TestRunPostCommitCleanup_realBudgetExpiryKeepsRemainingFiles(t *testing.T) 
 		t.Fatalf("预算耗尽摘要审计=%d, want 1", got)
 	}
 	if got := countAuditMatching(t, `detail LIKE '%已清理其证书文件、指标与日志%'`); got != 0 {
-		t.Fatalf("预算耗尽轮仍写「已清理」摘要 %d 条", got)
+		t.Fatalf("预算耗尽轮仍写“已清理”摘要 %d 条", got)
 	}
 }

@@ -54,10 +54,10 @@ func TestCancelSystemTask_runningNonCancelableNamesTheRealReason(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	if resp.MessageKey != "system.taskCancelNotSupported" {
-		t.Fatalf("不可取消任务的取消拒绝必须点名「该任务不支持手动取消」: key=%q message=%q", resp.MessageKey, resp.Message)
+		t.Fatalf("不可取消任务的取消拒绝必须点名“该任务不支持手动取消”: key=%q message=%q", resp.MessageKey, resp.Message)
 	}
 	if strings.Contains(resp.Message, "未在运行") {
-		t.Fatalf("不可取消任务的取消拒绝不得报「任务未在运行」: %q", resp.Message)
+		t.Fatalf("不可取消任务的取消拒绝不得报“任务未在运行”: %q", resp.Message)
 	}
 
 	// 回归形状：可取消但当前未运行的任务仍是「任务未在运行」。
@@ -71,6 +71,6 @@ func TestCancelSystemTask_runningNonCancelableNamesTheRealReason(t *testing.T) {
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/system/tasks/t-cancel-idle/cancel", nil))
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "system.taskNotRunningOrNotCancelable") {
-		t.Fatalf("可取消但未运行的任务应保持「任务未在运行」: status=%d body=%s", rec.Code, rec.Body.String())
+		t.Fatalf("可取消但未运行的任务应保持“任务未在运行”: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }

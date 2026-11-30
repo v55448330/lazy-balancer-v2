@@ -2292,7 +2292,7 @@ func TestCAQueue_loadCAProvider_disabled_explicit_id_fails_instead_of_silent_swi
 		t.Fatalf("enqueue err=%v, want errCAProviderUnavailable", enqueueErr)
 	}
 	if !strings.Contains(enqueueErr.Error(), "已禁用") {
-		t.Fatalf("enqueue err=%q, want 点明「已禁用」", enqueueErr.Error())
+		t.Fatalf("enqueue err=%q, want 点明“已禁用”", enqueueErr.Error())
 	}
 	if queues != 0 {
 		t.Fatalf("queues=%d, want 0（禁用提供商不得回退建队列）", queues)

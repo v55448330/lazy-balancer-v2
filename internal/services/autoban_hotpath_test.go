@@ -76,7 +76,7 @@ func TestAutobanConverge_gateHitHotPathZeroReload(t *testing.T) {
 		t.Fatalf("资格门命中必须走投影热路径（零 /load）：refreshes=%d reloads=%d", spy.refreshes, spy.reloads)
 	}
 	if n := autobanReloadAuditRows(t); n != 0 {
-		t.Fatalf("热路径收敛不得落「重载」系统审计（审计真实性），命中 %d 条", n)
+		t.Fatalf("热路径收敛不得落“重载”系统审计（审计真实性），命中 %d 条", n)
 	}
 	if log := autobanLogNow(t); !strings.Contains(log, "投影热路径收敛") || strings.Contains(log, "已重载") {
 		t.Fatalf("任务日志尾注=%q, want 投影热路径收敛且不宣称已重载", log)

@@ -192,7 +192,7 @@ func TestTriggerSystemTask_doubleClickRaceNoMisleadingFailAudit(t *testing.T) {
 		waitForHandlerStable(t, time.Second, 5, func() bool { return countTriggerFailAudit(t)-before == 0 })
 		if got := countTriggerFailAudit(t) - before; got != 0 {
 			close(release)
-			t.Fatalf("并发双击第二请求落了 %d 条「触发失败」审计——任务实际已启动（语义失真）", got)
+			t.Fatalf("并发双击第二请求落了 %d 条“触发失败”审计——任务实际已启动（语义失真）", got)
 		}
 		close(release)
 		waitNotInFlight(taskID)
@@ -244,6 +244,6 @@ func TestTriggerSystemTask_skippedTerminalNoFailAudit(t *testing.T) {
 	}
 	waitForHandlerStable(t, time.Second, 5, func() bool { return countTriggerFailAudit(t)-before == 0 })
 	if got := countTriggerFailAudit(t) - before; got != 0 {
-		t.Fatalf("skipped 终态（非故障放弃）落了 %d 条「触发失败」审计——语义失真", got)
+		t.Fatalf("skipped 终态（非故障放弃）落了 %d 条“触发失败”审计——语义失真", got)
 	}
 }

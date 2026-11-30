@@ -74,7 +74,7 @@ func TestGenerateCaddyConfig_httpsRedirect_skipsRequestAlreadyHTTPS(t *testing.T
 	}
 	negated, ok := set["not"].([]interface{})
 	if !ok || len(negated) != 1 {
-		t.Fatalf("跳转路由必须排除「已是 HTTPS」的请求（not 匹配器）: %#v", set["not"])
+		t.Fatalf("跳转路由必须排除“已是 HTTPS”的请求（not 匹配器）: %#v", set["not"])
 	}
 	patterns := forwardedProtoPatterns(t, mustMap(t, negated[0], "not 内匹配器"))
 	if len(patterns) != 1 || patterns[0] != forwardedHTTPSHeaderPattern {
@@ -99,7 +99,7 @@ func TestGenerateCaddyConfig_httpsRedirect_skipsRequestAlreadyHTTPS(t *testing.T
 		}
 	}
 	if diagnostic == nil {
-		t.Fatalf("缺「已是 HTTPS 不再跳转」诊断路由；:80 路由 ID=%v", routeIDs(routes))
+		t.Fatalf("缺“已是 HTTPS 不再跳转”诊断路由；:80 路由 ID=%v", routeIDs(routes))
 	}
 	if redirectAt < 0 || diagnosticAt <= redirectAt {
 		t.Fatalf("诊断路由必须位于跳转路由之后: redirect=%d diagnostic=%d", redirectAt, diagnosticAt)

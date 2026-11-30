@@ -655,7 +655,7 @@ func (m *CRSUpdateManager) observeCancelAfterSwap(parent context.Context, prevTa
 	isMaster, known := updateRunRole()
 	switch {
 	case !known:
-		WriteCRSUpdateLog("WARN", stage, "取消时节点角色不可判定（DB 读失败），按主节点口径执行同代回滚（防「旧树+新版本行」固化）")
+		WriteCRSUpdateLog("WARN", stage, "取消时节点角色不可判定（DB 读失败），按主节点口径执行同代回滚（防“旧树+新版本行”固化）")
 		m.rollbackAfterReloadFailureLogged(stage, prevTag)
 	case isMaster:
 		m.rollbackAfterReloadFailureLogged(stage, prevTag)

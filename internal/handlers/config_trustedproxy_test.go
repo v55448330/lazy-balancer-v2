@@ -102,7 +102,7 @@ func TestUpdateConfig_trustedProxy_rejectsOverwideRanges(t *testing.T) {
 				t.Fatalf("status=%d body=%s, want 400", response.Code, response.Body.String())
 			}
 			if !strings.Contains(response.Body.String(), "过宽") {
-				t.Fatalf("body=%s, want 含「过宽」", response.Body.String())
+				t.Fatalf("body=%s, want 含“过宽”", response.Body.String())
 			}
 		})
 	}
@@ -130,7 +130,7 @@ func TestUpdateConfig_trustedProxyRejectsMappedAllSpaceVariants(t *testing.T) {
 			body := `{"source":"caddy","trusted_proxy_enabled":true,"trusted_proxy_ranges":"[\"` + tc.value + `\"]"}`
 			response := putConfig(t, router, body)
 			if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "过宽") {
-				t.Fatalf("%s: status=%d body=%s, want 400 含「过宽」", tc.value, response.Code, response.Body.String())
+				t.Fatalf("%s: status=%d body=%s, want 400 含“过宽”", tc.value, response.Code, response.Body.String())
 			}
 		})
 	}
@@ -143,7 +143,7 @@ func TestUpdateConfig_trustedProxyRefsMappedRangesSameWidthGate(t *testing.T) {
 	allSpaceList := seedTrustedRefList(t, "mapped-allspace", `[{"value":"::ffff:0.0.0.1/96","remark":""}]`)
 	body := fmt.Sprintf(`{"source":"caddy","trusted_proxy_ranges":"[]","trusted_proxy_range_refs":"[%d]"}`, allSpaceList)
 	if rec := putConfig(t, router, body); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "过宽") {
-		t.Fatalf("mapped 主机位变体必须 400 含「过宽」, got %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("mapped 主机位变体必须 400 含“过宽”, got %d %s", rec.Code, rec.Body.String())
 	}
 
 	preciseList := seedTrustedRefList(t, "mapped-precise", `[{"value":"::ffff:198.51.100.0/120","remark":""}]`)
@@ -271,7 +271,7 @@ func TestPreviewConfigUpdate_trustedProxyMappedAllSpaceVariant(t *testing.T) {
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "过宽") {
-		t.Fatalf("status=%d body=%s, want 400 含「过宽」", response.Code, response.Body.String())
+		t.Fatalf("status=%d body=%s, want 400 含“过宽”", response.Code, response.Body.String())
 	}
 }
 

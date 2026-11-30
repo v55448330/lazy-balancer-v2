@@ -334,7 +334,7 @@ func TestUpdateCertificateConfig_emptyFieldWithMaskNotSwallowed(t *testing.T) {
 	request.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(recorder, request)
 	if recorder.Code == http.StatusOK && strings.Contains(recorder.Body.String(), "unchanged") {
-		t.Fatalf("含空串回传被吞为「未修改」（body=%s）——显式清空语义丢失", recorder.Body.String())
+		t.Fatalf("含空串回传被吞为“未修改”（body=%s）——显式清空语义丢失", recorder.Body.String())
 	}
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%s, want 400（合并后凭证校验失败）", recorder.Code, recorder.Body.String())
@@ -386,7 +386,7 @@ func TestIssueCertificate_pausedQueueReturns409(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 409", response.Code, response.Body.String())
 	}
 	if !strings.Contains(response.Body.String(), "暂停") {
-		t.Fatalf("body=%s, want 点名「队列已暂停」", response.Body.String())
+		t.Fatalf("body=%s, want 点名“队列已暂停”", response.Body.String())
 	}
 	assertLatestCertificateAudit(t, "规则：lb_paused_probe", "已跳过")
 }

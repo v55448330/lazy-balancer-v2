@@ -79,7 +79,7 @@ func TestImportValidationChain_sectionsFilteringSkipsUnselectedBrokenRows(t *tes
 	badRule := map[string]any{"caddy_id": "lb_bad_bool", "name": "坏布尔", "protocol": "http", "domain": "bad.test", "listen_port": 8443, "enabled": "1"}
 	admin := map[string]any{"id": 1, "username": "backup-admin", "password_hash": "hash", "role": "admin", "is_enabled": 1}
 
-	t.Run("未选「负载规则」时坏行随分类过滤丢弃", func(t *testing.T) {
+	t.Run("未选“负载规则”时坏行随分类过滤丢弃", func(t *testing.T) {
 		backup := unmarshalBackup(t, buildBackup(t, backupFixtureOptions{
 			FillAll:          true,
 			Sections:         []string{"users"},
@@ -97,11 +97,11 @@ func TestImportValidationChain_sectionsFilteringSkipsUnselectedBrokenRows(t *tes
 			t.Fatal("分类过滤结果不应包含 lb_rules")
 		}
 		if !result.IncludeGlobal {
-			t.Fatal("选中「系统数据」应包含全局配置区")
+			t.Fatal("选中“系统数据”应包含全局配置区")
 		}
 	})
 
-	t.Run("选中「负载规则」时同一坏行被布尔门点名", func(t *testing.T) {
+	t.Run("选中“负载规则”时同一坏行被布尔门点名", func(t *testing.T) {
 		backup := unmarshalBackup(t, buildBackup(t, backupFixtureOptions{
 			FillAll:          true,
 			Sections:         []string{"rules"},

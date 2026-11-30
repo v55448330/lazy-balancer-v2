@@ -41,10 +41,10 @@ func TestFinishTxApply_degradedCommitWritesSavedNotLiveBanner(t *testing.T) {
 	}
 	banner := readApplyError(t)
 	if !strings.Contains(banner, "已保存") || !strings.Contains(banner, "未生效") {
-		t.Fatalf("退化提交横幅应为「已保存但未生效」态, got %q", banner)
+		t.Fatalf("退化提交横幅应为“已保存但未生效”态, got %q", banner)
 	}
 	if strings.Contains(banner, "旧配置已保留") {
-		t.Fatalf("退化提交横幅不得与「未保存」态共用文案, got %q", banner)
+		t.Fatalf("退化提交横幅不得与“未保存”态共用文案, got %q", banner)
 	}
 }
 
@@ -112,7 +112,7 @@ func TestUpdateRule_transportFailurePersistsBanner(t *testing.T) {
 	}
 	banner := readApplyError(t)
 	if !strings.Contains(banner, "Caddy 配置应用失败") || !strings.Contains(banner, caddyApplyOldConfigKeptLabel) {
-		t.Fatalf("传输失败未持久化「旧配置已保留」横幅, got %q", banner)
+		t.Fatalf("传输失败未持久化“旧配置已保留”横幅, got %q", banner)
 	}
 }
 

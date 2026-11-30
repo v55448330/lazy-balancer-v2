@@ -103,7 +103,7 @@ func TestConfigBackup_threatSourcesRejectsForgedSource(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 400（伪造源响亮拒绝）", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "威胁库源不受支持") {
-		t.Fatalf("body=%s, want 含「威胁库源不受支持」", rec.Body.String())
+		t.Fatalf("body=%s, want 含“威胁库源不受支持”", rec.Body.String())
 	}
 }
 

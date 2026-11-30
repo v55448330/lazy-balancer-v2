@@ -1625,7 +1625,7 @@ func TestGovernedDefaultContractRegistrations_parityWithConstantSet(t *testing.T
 			return false
 		})
 		if !found {
-			tb.Fatal("db.go 治理常量块（块注释锚「库值唯一真相」）未找到——块注释改写后须同步本锚点")
+			tb.Fatal("db.go 治理常量块（块注释锚“库值唯一真相”）未找到——块注释改写后须同步本锚点")
 		}
 		return names
 	}

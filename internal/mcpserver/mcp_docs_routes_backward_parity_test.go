@@ -23,7 +23,7 @@ func TestMCPDocsRestOnlyEndpointsExistInRouter(t *testing.T) {
 		t.Fatalf("解析文档表失败: %v", err)
 	}
 	if len(endpoints) == 0 {
-		t.Fatal("「仅 REST 可用的能力」表未解析出任何端点（表格形态被改动？）")
+		t.Fatal("“仅 REST 可用的能力”表未解析出任何端点（表格形态被改动？）")
 	}
 	for _, endpoint := range endpoints {
 		// 文档表用相对路径（/rules 等），真实路由表带 /api/v1 前缀。

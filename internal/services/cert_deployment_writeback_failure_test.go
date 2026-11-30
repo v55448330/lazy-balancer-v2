@@ -223,7 +223,7 @@ func TestCertIssuer_deploymentFailed_logsWhenNoWritableRow(t *testing.T) {
 		t.Fatalf("read cert job log: %v", readErr)
 	}
 	if !strings.Contains(string(data), "deployment_failed_no_row") {
-		t.Fatalf("cert job log 缺「无处回写」行: %s", string(data))
+		t.Fatalf("cert job log 缺“无处回写”行: %s", string(data))
 	}
 }
 

@@ -41,7 +41,7 @@ func TestMFASetup_malformedJSON_returns400(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 400（绑定失败应按 Login 约定返回请求格式错误）", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "请求格式错误") {
-		t.Fatalf("body=%s, want 包含「请求格式错误」", rec.Body.String())
+		t.Fatalf("body=%s, want 包含“请求格式错误”", rec.Body.String())
 	}
 }
 
@@ -62,6 +62,6 @@ func TestMFAResetByAdmin_malformedJSON_returns400(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 400（绑定失败应按 Login 约定返回请求格式错误）", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "请求格式错误") {
-		t.Fatalf("body=%s, want 包含「请求格式错误」", rec.Body.String())
+		t.Fatalf("body=%s, want 包含“请求格式错误”", rec.Body.String())
 	}
 }

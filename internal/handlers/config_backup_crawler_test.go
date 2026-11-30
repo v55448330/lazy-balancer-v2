@@ -94,6 +94,6 @@ func TestConfigBackup_crawlerSourcesRejectsForgedSource(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 400（伪造爬虫源响亮拒绝）", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "爬虫地址库源不受支持") {
-		t.Fatalf("body=%s, want 含「爬虫地址库源不受支持」", rec.Body.String())
+		t.Fatalf("body=%s, want 含“爬虫地址库源不受支持”", rec.Body.String())
 	}
 }

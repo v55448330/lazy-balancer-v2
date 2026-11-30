@@ -1129,7 +1129,7 @@ func (session *configImportSession) runPostCommitCleanup(plan *importArtifactCle
 		} else {
 			// 审计真实性：有失败/未处理项时不得断言「已清理」。
 			services.RecordAuditLog("system", "清理失败", "证书产物", services.AuditRawDetail(fmt.Sprintf(
-				"导入移除 %d 条规则，产物清理未全部完成：已处理 %d 条（证书文件失败 %d、指标失败 %d、规则日志失败 %d、证书日志失败 %d），预算耗尽未处理 %d 条——明细见同批次「清理失败」记录",
+				"导入移除 %d 条规则，产物清理未全部完成：已处理 %d 条（证书文件失败 %d、指标失败 %d、规则日志失败 %d、证书日志失败 %d），预算耗尽未处理 %d 条——明细见同批次“清理失败”记录",
 				total, cleaned, failedCert, failedMetrics, failedRuleLog, failedCertJobLog, unprocessed)), /* audit-detail raw */ "")
 		}
 	}

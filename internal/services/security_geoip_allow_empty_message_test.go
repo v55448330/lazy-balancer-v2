@@ -29,7 +29,7 @@ func TestValidateGeoIPCountries_allowEmptyMessageMatchesRenderSemantics(t *testi
 // 文案修订不得把该校验门扩大成 400。
 func TestValidateGeoIPCountries_denyEmptyStillAccepted(t *testing.T) {
 	if err := ValidateGeoIPCountries("[]", "deny"); err != nil {
-		t.Fatalf("deny 空名单是历史「未配置」语义，必须继续通过: %v", err)
+		t.Fatalf("deny 空名单是历史“未配置”语义，必须继续通过: %v", err)
 	}
 	if err := ValidateGeoIPCountries(`["海外"]`, "off"); err != nil {
 		t.Fatalf("区域控制关闭时名单仅保留数据，必须继续通过: %v", err)

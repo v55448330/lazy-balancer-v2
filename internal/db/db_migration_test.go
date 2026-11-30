@@ -2018,7 +2018,7 @@ func TestSanitizeLegacyCustomRulePatterns_disablesDirtyRulesIdempotently(t *test
 	// And：改写用户规则留痕（独立 2 条 + 内嵌 1 条 = 聚合审计一行）。
 	entries := drainSystemAuditBuffer()
 	if len(entries) != 1 || entries[0].action != "启动迁移" || !strings.Contains(entries[0].detail, "已禁用 3 条") {
-		t.Fatalf("自定义规则清洗审计=%+v, want 一行「已禁用 3 条」", entries)
+		t.Fatalf("自定义规则清洗审计=%+v, want 一行“已禁用 3 条”", entries)
 	}
 }
 
@@ -2601,7 +2601,7 @@ func TestMigrateTCPRuleSecurityPolicyBindings_clusterBumpFailureRollsBack(t *tes
 		t.Fatalf("after bump failure tcp/http/version=%d/%d/%d, want 1/1/0", tcpBindings, httpBindings, version)
 	}
 	if entries := drainSystemAuditBuffer(); len(entries) != 0 {
-		t.Fatalf("回滚后不得留下「已审计但绑定未删」的假留痕: %+v", entries)
+		t.Fatalf("回滚后不得留下“已审计但绑定未删”的假留痕: %+v", entries)
 	}
 
 	// And 故障解除后重试成功，版本恰好推进一次。

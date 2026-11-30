@@ -69,6 +69,6 @@ func TestAutoBackupSettings_roleQueryFailureReturns500(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 500（角色查询失败≠从节点）", recorder.Code, recorder.Body.String())
 	}
 	if !strings.Contains(recorder.Body.String(), "节点角色查询失败") {
-		t.Fatalf("body=%s, want 「节点角色查询失败」", recorder.Body.String())
+		t.Fatalf("body=%s, want “节点角色查询失败”", recorder.Body.String())
 	}
 }

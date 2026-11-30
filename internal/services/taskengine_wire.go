@@ -349,7 +349,7 @@ func normalizeInterruptedSourceStatusRows(database *sql.DB, table, taskID string
 	if n == 0 {
 		return
 	}
-	TaskLogfWarn(taskID, "failed", "上次更新在进程退出时中断，%d 个源的残留「更新中」状态已归一为 failed", n)
+	TaskLogfWarn(taskID, "failed", "上次更新在进程退出时中断，%d 个源的残留“更新中”状态已归一为 failed", n)
 	Logf("warn", "任务状态归一: %s %d 个源残留活动态已归一为 failed（进程重启回收）", taskID, n)
 }
 
@@ -458,7 +458,7 @@ func runMaintenanceRetentionRound(ctx context.Context, runtimeLogFile string) er
 	var failed []string
 	for _, st := range steps {
 		if err := ctx.Err(); err != nil {
-			TaskLogfWarnContext(ctx, maintenanceRetentionTaskID, "cancelled", "本轮在「%s」前因取消中止（该步及后续未执行）：%v", st.name, err)
+			TaskLogfWarnContext(ctx, maintenanceRetentionTaskID, "cancelled", "本轮在“%s”前因取消中止（该步及后续未执行）：%v", st.name, err)
 			failed = append(failed, st.name+": 本轮取消")
 			continue
 		}
@@ -984,7 +984,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 
 	mustRegisterTask(te, taskengine.Descriptor{
 		ID: "autoban", Family: "security", Name: "自动封禁",
-		Description: "按固定窗口统计 WAF 安全事件（口径可配：拦截/检测/全部），同一 IP 计数达阈值即写入「自动封禁名单」并在到期后自动解封；默认观察模式仅记录建议不封禁。计数数据源=安全事件采集提交点（仅主节点）",
+		Description: "按固定窗口统计 WAF 安全事件（口径可配：拦截/检测/全部），同一 IP 计数达阈值即写入“自动封禁名单”并在到期后自动解封；默认观察模式仅记录建议不封禁。计数数据源=安全事件采集提交点（仅主节点）",
 		Category:    "安全防护", Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
 		IntervalFn: func() time.Duration { return time.Minute },
 		// 无 EnabledFn（2026-10-14 用户裁定）：调度唯一前提=业务启用（PUT

@@ -681,7 +681,7 @@ func TestUpdateAPIKeyStatus_auditUsesNormalizedWhitelistCount(t *testing.T) {
 		t.Fatalf("read audit detail: %v", err)
 	}
 	if !strings.Contains(detail, "IP 白名单（约束全部 REST 与 MCP）：0 条→1 条") {
-		t.Fatalf("audit detail=%q, want 归一化后的「0 条→1 条」", detail)
+		t.Fatalf("audit detail=%q, want 归一化后的“0 条→1 条”", detail)
 	}
 	if strings.Contains(detail, "→2 条") {
 		t.Fatalf("audit detail=%q 使用了请求原值条数（重复 CIDR 虚报）", detail)

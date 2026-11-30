@@ -107,10 +107,10 @@ func TestSchedulingWriteEndpoints_rejectStoppedEngine(t *testing.T) {
 		t.Fatalf("已停引擎 trigger status=%d body=%s, want 503", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "任务引擎已停止") {
-		t.Fatalf("trigger body=%s, want 「任务引擎已停止」", rec.Body.String())
+		t.Fatalf("trigger body=%s, want “任务引擎已停止”", rec.Body.String())
 	}
 	if after := countTaskAuditForTest(t, "触发失败"); after != before {
-		t.Fatalf("已停引擎的 admission 拒绝不得记「触发失败」审计（before=%d after=%d）", before, after)
+		t.Fatalf("已停引擎的 admission 拒绝不得记“触发失败”审计（before=%d after=%d）", before, after)
 	}
 }
 

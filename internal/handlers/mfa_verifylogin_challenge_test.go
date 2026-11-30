@@ -99,7 +99,7 @@ func TestMFAVerifyLogin_consumedChallengeDoesNotBurnRecoveryCode(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 401", recorder.Code, recorder.Body.String())
 	}
 	if !strings.Contains(recorder.Body.String(), "MFA 挑战已被使用") {
-		t.Fatalf("message=%s, want 「MFA 挑战已被使用」", recorder.Body.String())
+		t.Fatalf("message=%s, want “MFA 挑战已被使用”", recorder.Body.String())
 	}
 	// Then 2：验码不得执行——恢复码一枚不少（修复前旧顺序先验码，恢复码被白烧）
 	var raw string
@@ -272,7 +272,7 @@ func TestMFAVerifyLogin_consumedChallengeIsAudited(t *testing.T) {
 		t.Fatalf("count audits: %v", err)
 	}
 	if audits != 1 {
-		t.Fatalf("audit rows=%d, want 1（「挑战已被使用」拒绝必须留痕）", audits)
+		t.Fatalf("audit rows=%d, want 1（“挑战已被使用”拒绝必须留痕）", audits)
 	}
 }
 

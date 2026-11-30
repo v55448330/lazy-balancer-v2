@@ -81,7 +81,7 @@ func TestUserPasswordEndpoints_reject_passwords_beyond_policy(t *testing.T) {
 					t.Fatalf("status=%d body=%s, want 400", response.Code, response.Body.String())
 				}
 				if !strings.Contains(response.Body.String(), test.wantMessage) {
-					t.Fatalf("body=%s, want 策略文案「%s」", response.Body.String(), test.wantMessage)
+					t.Fatalf("body=%s, want 策略文案“%s”", response.Body.String(), test.wantMessage)
 				}
 				if endpoint.name != "setup admin" {
 					var passwordHash string
@@ -127,7 +127,7 @@ func TestCreateUser_passwordLengthBoundaries(t *testing.T) {
 				t.Fatalf("status=%d body=%s, want %d", response.Code, response.Body.String(), test.wantStatus)
 			}
 			if test.wantMessage != "" && !strings.Contains(response.Body.String(), test.wantMessage) {
-				t.Fatalf("body=%s, want 包含「%s」", response.Body.String(), test.wantMessage)
+				t.Fatalf("body=%s, want 包含“%s”", response.Body.String(), test.wantMessage)
 			}
 		})
 	}

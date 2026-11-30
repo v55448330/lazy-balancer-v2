@@ -1089,7 +1089,7 @@ func TestUnbindRuleFromPolicy_noChangeSkipsAudit(t *testing.T) {
 		t.Fatalf("无变更时 changed 必须为 false: %s", rec.Body.String())
 	}
 	if got := unbindAudits(); got != afterFirst {
-		t.Fatalf("无变更不得写「已解除」审计，before=%d after=%d", afterFirst, got)
+		t.Fatalf("无变更不得写“已解除”审计，before=%d after=%d", afterFirst, got)
 	}
 }
 

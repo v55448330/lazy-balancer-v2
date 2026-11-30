@@ -74,7 +74,6 @@
           </div>
           <div v-if="inlineAclHit" class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.hitPosition') }}</span><span>{{ t('common.app.views.trigDetail.inlineAclList', { mode: aclModeWord }) }}</span></div>
           <div v-if="trustHitNote" class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.trustExemption') }}</span><span>{{ trustHitNote }}</span></div>
-          <div v-if="memberSystemTip" class="info-note-bar"><span class="info-note-desc">{{ memberSystemTip }}</span></div>
           <div v-if="allHitLists.length === 0 && !inlineAclHit && kind === 'acl' && !isAllowOutside && !loadError && !entriesError && deletedRefIds.length === 0" class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.trigDetail.noHitListFound') }}</span></div>
         </template>
 
@@ -82,7 +81,7 @@
         <template v-else-if="kind === 'crawler'">
           <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.verdict') }}</span><span>{{ Number(row?.rule_triggered) >= 850000 ? t('common.app.views.trigDetail.crawlerSpoofVerdict') : t('common.app.views.trigDetail.crawlerVerifiedVerdict') }}</span></div>
           <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.exemptEngines') }}</span><span>{{ crawlerEngineIds.length > 0 ? crawlerEngineIds.join('、') : t('common.app.views.trigDetail.notConfigured') }}</span></div>
-          <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.trigDetail.crawlerVerifyNote') }}</span></div>
+          <FormNote block><p>{{ t('common.app.views.trigDetail.crawlerVerifyNote') }}</p></FormNote>
         </template>
 
         <!-- 阶段 2 · CC 防护（人机挑战）：策略配置（只读）；本次结果由 hero 动作标签唯一展示。
@@ -93,7 +92,7 @@
           <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.ccTtl') }}</span><span>{{ policy?.human_verify_ttl ? t('common.app.views.trigDetail.ccTtlValue', { ttl: policy.human_verify_ttl }) : '—' }}</span></div>
           <div v-if="policy?.cc_detect_enabled" class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.ccSpike') }}</span><span>{{ t('common.app.views.trigDetail.ccSpikeValue', { n: policy.cc_rps_limit ?? 0, sec: policy.cc_rps_window ?? 0, total: ccWindowBudget(policy.cc_rps_limit, policy.cc_rps_window) }) }}</span></div>
           <div v-for="r in ccDetailRows" :key="r.label" class="trg-kv"><span class="k">{{ r.label }}</span><span>{{ r.detail }}</span></div>
-          <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.trigDetail.ccNote') }}</span></div>
+          <FormNote block><p>{{ t('common.app.views.trigDetail.ccNote') }}</p></FormNote>
         </template>
 
         <!-- 信任名单：直通/保留检测语义说明 -->
@@ -156,10 +155,10 @@
           </template>
           <div v-else-if="!loading && customRuleLoadError" class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.trigDetail.customRuleLoadFailed') }}</span></div>
           <div v-else-if="!loading && customHasDbParent" class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.trigDetail.customRuleNotFound') }}</span></div>
-          <div class="info-note-bar"><span class="info-note-desc">
+          <FormNote block><p>
             <template v-if="customHasDbParent">{{ t('common.app.views.trigDetail.customRuleEditHint', { id: customDisplayID }) }}</template>
             <template v-else>{{ t('common.app.views.trigDetail.legacySyntheticHint', { id: customDisplayID }) }}</template>
-          </span></div>
+          </p></FormNote>
         </template>
 
         <!-- 请求体异常 -->
@@ -168,10 +167,11 @@
         </template>
       </div>
 
-      <!-- 处置指引：IP 处置统一在快捷弹框（用户裁定） -->
-      <div class="info-note-bar">
-        <span class="info-note-desc">{{ t('common.app.views.trigDetail.ipActionHint') }}</span>
-      </div>
+      <!-- 处置指引（纯文本说明块，§27.36）：信任名单误报豁免提示（命中系统名单时）+ IP 处置统一在快捷弹框（用户裁定） -->
+      <FormNote block>
+        <p v-if="memberSystemTip">{{ memberSystemTip }}</p>
+        <p>{{ t('common.app.views.trigDetail.ipActionHint') }}</p>
+      </FormNote>
     </div>
     <template #footer>
       <el-button size="default" @click="emit('update:modelValue', false)">{{ t('common.app.views.trigDetail.close') }}</el-button>
@@ -200,6 +200,7 @@ import { useCountryNamesCn, countryLabel } from '@/composables/useCountryNamesCn
 import type { APIResponse } from '@/types'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import StatusTag from '@/components/common/StatusTag.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import { boolTone, eventActionTone, sourceTone, type Tone } from '@/utils/statusTone'
 
 // 历史（用户裁定）：统一触发详情弹框——全部触发类型（IP 黑白名单/地域/威胁

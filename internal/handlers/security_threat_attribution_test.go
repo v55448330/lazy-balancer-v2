@@ -27,7 +27,7 @@ func TestCategorizeAttack_legacyThreatIntelIDMergesIntoIPACL(t *testing.T) {
 		t.Fatalf("categorizeAttack(140012)=%q 不得归 IP 访问控制", got)
 	}
 	if _, ok := ruleTriggeredFamilyPrefixes["威胁情报库"]; ok {
-		t.Fatal("筛选族表不得再有「威胁情报库」")
+		t.Fatal("筛选族表不得再有“威胁情报库”")
 	}
 	if ids := ruleTriggeredFamilyPrefixes["IP 访问控制"]; !slices.Contains(ids, "14") {
 		t.Fatalf("IP 访问控制筛选族须包含历史编号 14, got %v", ids)

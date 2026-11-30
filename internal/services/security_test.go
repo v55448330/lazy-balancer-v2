@@ -395,7 +395,7 @@ func TestCrawlerEngines_malformedWarnsAndKeepsCompat(t *testing.T) {
 
 	malformed := &models.SecurityPolicy{ID: 8708, GeoIPCrawlerEngines: json.RawMessage(`{"engine":"googlebot"}`)}
 	if !crawlerEngineSelected(malformed, "googlebot") || !crawlerEngineSelected(malformed, "bingbot") {
-		t.Fatal("畸形 engines 保留「全部引擎」向后兼容语义")
+		t.Fatal("畸形 engines 保留“全部引擎”向后兼容语义")
 	}
 	if !strings.Contains(logs.String(), "geoip_crawler_engines") || !strings.Contains(logs.String(), "解析失败") {
 		t.Fatalf("畸形 engines 必须 WARN 留痕（否则豁免面被静默放大且零告警）:\n%s", logs.String())
@@ -465,7 +465,7 @@ func TestClipForLog_runeSafeTruncation(t *testing.T) {
 		t.Fatalf("中文截断=%q（rune 数=%d）, want 前 3 个 rune + 省略号", zhCut, len(runes))
 	}
 	if !strings.HasPrefix(zhCut, "策略排") {
-		t.Fatalf("中文截断=%q, want 以「策略排」开头（不得切坏多字节字符）", zhCut)
+		t.Fatalf("中文截断=%q, want 以“策略排”开头（不得切坏多字节字符）", zhCut)
 	}
 	if got := clipForLog(zh, len([]rune(zh))+5); got != zh {
 		t.Fatalf("上限大于长度时=%q, want 原样 %q", got, zh)

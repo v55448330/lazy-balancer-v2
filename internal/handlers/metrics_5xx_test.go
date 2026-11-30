@@ -50,7 +50,7 @@ func TestGetRuleMetricsHistory_5xxHidesInternalError(t *testing.T) {
 	}
 	body := response.Body.String()
 	if !strings.Contains(body, "读取历史指标失败") {
-		t.Fatalf("body=%s, want 固定文案「读取历史指标失败」", body)
+		t.Fatalf("body=%s, want 固定文案“读取历史指标失败”", body)
 	}
 	for _, leak := range []string{"database is closed", "sql:", ".db", "/var/", "/tmp/"} {
 		if strings.Contains(body, leak) {
@@ -93,7 +93,7 @@ func TestGetRuleMetrics_tcpUpstreamReadFailureHidesInternalError(t *testing.T) {
 	}
 	body := response.Body.String()
 	if !strings.Contains(body, "读取规则上游失败") {
-		t.Fatalf("body=%s, want 固定文案「读取规则上游失败」", body)
+		t.Fatalf("body=%s, want 固定文案“读取规则上游失败”", body)
 	}
 	for _, leak := range []string{"no such table", "upstreams", "sql:", ".db"} {
 		if strings.Contains(body, leak) {
@@ -132,7 +132,7 @@ func TestGetMetricsHistory_queryFailureLogsAndHidesInternalError(t *testing.T) {
 	}
 	body := response.Body.String()
 	if !strings.Contains(body, "读取指标历史失败") {
-		t.Fatalf("body=%s, want 固定文案「读取指标历史失败」（与 Scan/rows.Err 分支同源）", body)
+		t.Fatalf("body=%s, want 固定文案“读取指标历史失败”（与 Scan/rows.Err 分支同源）", body)
 	}
 	for _, leak := range []string{"database is closed", "sql:", ".db", "/tmp/"} {
 		if strings.Contains(body, leak) {
@@ -166,7 +166,7 @@ func TestGetCaddyMetrics_502HidesUpstreamDetails(t *testing.T) {
 	}
 	body := response.Body.String()
 	if !strings.Contains(body, "采集 Caddy 指标失败") {
-		t.Fatalf("body=%s, want 固定文案「采集 Caddy 指标失败」", body)
+		t.Fatalf("body=%s, want 固定文案“采集 Caddy 指标失败”", body)
 	}
 	for _, leak := range []string{"http://", "https://", "dial tcp", "127.0.0.1"} {
 		if strings.Contains(body, leak) {

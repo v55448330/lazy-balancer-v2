@@ -125,7 +125,7 @@ func TestVersionHardcodingPointsMatchDockerfileArg(t *testing.T) {
 		}
 		hits := anchor.pattern.FindAllSubmatch(data, -1)
 		if len(hits) < anchor.minimumHits {
-			t.Fatalf("%s 的「%s」锚点命中 %d 次，want ≥%d（锚点形式漂移会让对账静默失效）",
+			t.Fatalf("%s 的“%s”锚点命中 %d 次，want ≥%d（锚点形式漂移会让对账静默失效）",
 				anchor.file, anchor.note, len(hits), anchor.minimumHits)
 		}
 		for _, hit := range hits {
@@ -133,7 +133,7 @@ func TestVersionHardcodingPointsMatchDockerfileArg(t *testing.T) {
 			switch anchor.group {
 			case groupBeta:
 				if got != version {
-					t.Fatalf("%s 的「%s」= %s，与 Dockerfile ARG VERSION=%s（beta 构建组）不一致（发布漏改）",
+					t.Fatalf("%s 的“%s”= %s，与 Dockerfile ARG VERSION=%s（beta 构建组）不一致（发布漏改）",
 						anchor.file, anchor.note, got, version)
 				}
 			case groupStable:

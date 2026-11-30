@@ -67,7 +67,7 @@ func TestUpdateAdminTLS_abortsWhenCurrentConfigReadFails(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 500（读失败必须中止写）", response.Code, response.Body.String())
 	}
 	if !strings.Contains(response.Body.String(), "读取当前") {
-		t.Fatalf("body=%s, want 明确「读取当前配置失败」中止文案（不得进入 UPDATE 写路径）", response.Body.String())
+		t.Fatalf("body=%s, want 明确“读取当前配置失败”中止文案（不得进入 UPDATE 写路径）", response.Body.String())
 	}
 }
 

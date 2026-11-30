@@ -553,7 +553,7 @@ func TestGetSystemTaskLogs_hidesInternalErrorDetails(t *testing.T) {
 	}
 	body := response.Body.String()
 	if !strings.Contains(body, "任务日志路径解析失败") {
-		t.Fatalf("响应文案=%s, want 固定文案「任务日志路径解析失败」", body)
+		t.Fatalf("响应文案=%s, want 固定文案“任务日志路径解析失败”", body)
 	}
 	for _, leaked := range []string{"no such table", "SQLITE", "cert_jobs", ".db"} {
 		if strings.Contains(body, leaked) {
@@ -593,7 +593,7 @@ func TestGetSystemTaskLogs_hidesInternalErrorDetails(t *testing.T) {
 	}
 	body = response.Body.String()
 	if !strings.Contains(body, "任务日志读取失败") {
-		t.Fatalf("响应文案=%s, want 固定文案「任务日志读取失败」", body)
+		t.Fatalf("响应文案=%s, want 固定文案“任务日志读取失败”", body)
 	}
 	for _, leaked := range []string{"permission denied", "no such file", dir} {
 		if strings.Contains(body, leaked) {
@@ -1025,7 +1025,7 @@ func TestTriggerSystemTask_triggerAuditMatchesManualRuns(t *testing.T) {
 			break
 		}
 		if got > manualRuns || time.Now().After(deadline) {
-			t.Fatalf("「触发」审计=%d 与实际 manual task_runs=%d 不一致（孤儿/缺失审计）", got, manualRuns)
+			t.Fatalf("“触发”审计=%d 与实际 manual task_runs=%d 不一致（孤儿/缺失审计）", got, manualRuns)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

@@ -248,7 +248,7 @@ func validateChannelTarget(typ, raw string) error {
 		}
 	case channelTypeQQ:
 		if o, _ := m["openid"].(string); o == "" {
-			return errors.New("QQ 通道需先完成扫码绑定（扫码后在 QQ 中发送「绑定测试」）")
+			return errors.New("QQ 通道需先完成扫码绑定（扫码后在 QQ 中发送“绑定测试”）")
 		}
 	case channelTypeWx:
 		if r, _ := m["receiver"].(string); r == "" {

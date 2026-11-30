@@ -391,7 +391,7 @@ func TestUpdateRule_abortsWhenRuleConcurrentlyModifiedInLockWindow(t *testing.T)
 		t.Fatalf("read concurrency audit: %v", err)
 	}
 	if auditCount == 0 {
-		t.Fatal("并发修改中止必须落「更新失败」审计")
+		t.Fatal("并发修改中止必须落“更新失败”审计")
 	}
 }
 
@@ -597,7 +597,7 @@ func TestCreateRule_auditsEnqueueFailureWhenQueueInactive(t *testing.T) {
 		t.Fatalf("read create failure audit: %v", err)
 	}
 	if auditCount == 0 {
-		t.Fatal("创建入队失败必须落「创建失败」审计")
+		t.Fatal("创建入队失败必须落“创建失败”审计")
 	}
 }
 
@@ -626,7 +626,7 @@ func TestUpdateRule_auditsEnqueueFailureWhenQueueInactive(t *testing.T) {
 		t.Fatalf("read update failure audit: %v", err)
 	}
 	if auditCount == 0 {
-		t.Fatal("更新入队失败必须落「更新失败」审计")
+		t.Fatal("更新入队失败必须落“更新失败”审计")
 	}
 }
 
@@ -672,7 +672,7 @@ func TestUpdateRule_auditsCertJobReadFailureAfterCommit(t *testing.T) {
 		t.Fatalf("read update failure audit: %v", err)
 	}
 	if auditCount != 1 {
-		t.Fatalf("提交后读取证书任务失败必须恰落 1 条「更新失败」审计，实际 %d", auditCount)
+		t.Fatalf("提交后读取证书任务失败必须恰落 1 条“更新失败”审计，实际 %d", auditCount)
 	}
 	var detail string
 	if err := db.AuditDB.QueryRow(`SELECT detail FROM audit_log

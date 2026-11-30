@@ -108,7 +108,7 @@ func TestAbortIfRuleDeleted_rejectsDeletedRule(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	if !strings.Contains(body.Message, "已被删除") {
-		t.Fatalf("message=%q, want 含「已被删除」", body.Message)
+		t.Fatalf("message=%q, want 含“已被删除”", body.Message)
 	}
 	// 中止必须留痕：审计是唯一能回答「谁尝试更新了已删除规则」的通道。
 	var blockedAudits int

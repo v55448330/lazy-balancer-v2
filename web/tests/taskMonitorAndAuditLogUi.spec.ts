@@ -37,7 +37,7 @@ const taskMonitor = code('src/views/settings/TaskMonitor.vue')
 
 // ── 操作日志深翻页上限 ────────────────────────────────────────────────
 
-test('深翻页：分页器总数按「上限 × 每页条数」截断，超限才提示', () => {
+test('深翻页：分页器总数按“上限 × 每页条数”截断，超限才提示', () => {
   assert.equal(auditLogPaginationTotal(20_000, 20), 10_000, 'total 超 10000 行时钳到 500 页 × 20')
   assert.equal(auditLogPaginationTotal(10_001, 20), 10_000)
   assert.equal(auditLogPaginationTotal(10_000, 20), 10_000, '恰好 500 页不截断')
@@ -135,7 +135,7 @@ test('停调恢复文案：模板带 {target}，六个入口词条成对且指�
   const zhTip = at(zh, 'settings.taskMonitor.stopTip') as Record<string, unknown>
   assert.match(asString(at(en, 'settings.taskMonitor.stopTip.businessDriven')), /\{target\}/, 'en 模板同样按 {target} 参数化')
   assert.match(asString(zhTip.businessDriven), /\{target\}/)
-  assert.doesNotMatch(asString(zhTip.businessDriven), /自动更新/, '恢复提示不得再写死「自动更新」')
+  assert.doesNotMatch(asString(zhTip.businessDriven), /自动更新/, '恢复提示不得再写死“自动更新”')
   assert.match(asString(zhTip.businessDrivenGeneric), /\{head\}/)
   const zhTargets = at(zh, 'settings.taskMonitor.stopTip.recoveryTargets') as Record<string, string>
   const enTargets = at(en, 'settings.taskMonitor.stopTip.recoveryTargets') as Record<string, string>
@@ -143,7 +143,7 @@ test('停调恢复文案：模板带 {target}，六个入口词条成对且指�
   assert.equal(Object.keys(zhTargets).length, 6)
   // 四个规则集库：规则集页的「<库名> · 自动更新」开关。
   for (const key of ['threat', 'crs', 'ip2region', 'crawlerbotUpdate']) {
-    assert.match(zhTargets[key]!, /「规则集」页的「.+ · 自动更新」开关$/)
+    assert.match(zhTargets[key]!, /“规则集”页的“.+ · 自动更新”开关$/)
     assert.match(enTargets[key]!, /switch on the "Rule sets" page$/)
   }
   assert.match(zhTargets.threat!, /威胁情报库/)
@@ -155,7 +155,7 @@ test('停调恢复文案：模板带 {target}，六个入口词条成对且指�
   assert.doesNotMatch(zhTargets.autoBackup!, /自动更新/)
   assert.match(enTargets.autoBackup!, /Enable.+Automatic backup/)
   // 自动封禁的入口是事件日志页的自动封禁开关。
-  assert.match(zhTargets.autoban!, /「事件日志」页的「自动封禁」开关$/)
+  assert.match(zhTargets.autoban!, /“事件日志”页的“自动封禁”开关$/)
   assert.doesNotMatch(zhTargets.autoban!, /自动更新/)
   assert.match(enTargets.autoban!, /"Event logs" page$/)
 })
@@ -171,12 +171,12 @@ test('停调恢复提示接线：业务驱动行按 id 取入口，未登记回�
 test('调度列：停调红标对所有任务显示；业务驱动停调行无开关，其余停调行保留开关', () => {
   const scheduleColumn = section(taskMonitor, '<el-table-column :label="t(\'app.settings.taskMonitor.col.schedule\')"', '</el-table-column>')
   const stoppedTags = openTags(scheduleColumn, 'StatusTag').filter((tag) => tag.includes('v-if="row.schedule_stopped_reason"'))
-  assert.equal(stoppedTags.length, 1, '「已停调」标签必须渲染且仅一处')
+  assert.equal(stoppedTags.length, 1, '“已停调”标签必须渲染且仅一处')
   assert.match(stoppedTags[0]!, /tone="danger"/, '停调是警示态')
   assert.match(
     scheduleColumn,
     /<StatusTag v-if="row\.schedule_stopped_reason"[^>]*>\{\{ t\('app\.settings\.taskMonitor\.schedule\.stoppedTag'\) \}\}<\/StatusTag>/,
-    '标签只以引擎停调为门——非业务驱动任务停调同样显示「已停调」',
+    '标签只以引擎停调为门——非业务驱动任务停调同样显示“已停调”',
   )
   // 标签所在 tooltip 的通用分支：开关的唯一门是「非业务驱动」，停调不再隐藏开关。
   const branch = section(scheduleColumn, 'v-else-if="row.kind !== \'oneshot\'"', '</el-tooltip>')
@@ -325,7 +325,7 @@ test('任务操作成功提示里的任务名走显示名映射（英文界面�
 
 // ── 操作日志 IP 列头 ──────────────────────────────────────────────────
 
-test('操作日志 IP 列头走词条（复用 API 接入页的「来源 IP」键，不硬编码）', () => {
+test('操作日志 IP 列头走词条（复用 API 接入页的“来源 IP”键，不硬编码）', () => {
   const page = code('src/views/AuditLog.vue')
   assert.match(
     page,

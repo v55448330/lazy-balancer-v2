@@ -47,7 +47,7 @@ export default {
     blacklist: '黑名单',
   },
   taskDesc: {
-    autoban: '按固定窗口统计 WAF 安全事件（口径可配：拦截/检测/挑战发放/挑战失败），同一 IP 计数达阈值即写入「自动封禁名单」并在到期后自动解封；默认观察模式仅记录建议不封禁。计数数据源=安全事件采集提交点（仅主节点）',
+    autoban: '按固定窗口统计 WAF 安全事件（口径可配：拦截/检测/挑战发放/挑战失败），同一 IP 计数达阈值即写入“自动封禁名单”并在到期后自动解封；默认观察模式仅记录建议不封禁。计数数据源=安全事件采集提交点（仅主节点）',
     crawlerUpdate: '定期抓取爬虫地址列表并更新本地名单，供搜索引擎识别与流量分类使用',
     crsUpdate: '从上游拉取最新 CRS 规则库并热加载，更新后自动校验规则完整性',
     ip2regionUpdate: '更新 IP2Region 离线地理库（IP 归属地解析数据源）',
@@ -396,7 +396,7 @@ export default {
       "connReqTruncatedNote": "请求列表与分类计数仅含最新 {cap} 条（窗口：最近 1 小时）",
       "connTruncatedNote": "连接明细仅显示 {cap} 条（连接计数为全量）",
       "connLoadFailPrefix": "取数失败：",
-      "connLoadFailMeta": "显示上次数据（更新于 {time}）；点击「立即刷新」重试",
+      "connLoadFailMeta": "显示上次数据（更新于 {time}）；点击“立即刷新”重试",
       "connColProto": "协议",
       "connColLocal": "本地地址",
       "connColRemote": "远端地址",

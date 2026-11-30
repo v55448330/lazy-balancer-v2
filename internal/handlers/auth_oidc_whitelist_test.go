@@ -304,7 +304,7 @@ func TestOIDCCallback_groupsMalformedRejected(t *testing.T) {
 		t.Fatalf("query audit: %v", err)
 	}
 	if audits == 0 {
-		t.Fatal("拒登审计必须写明「groups 声明类型不支持」而非「未返回声明」")
+		t.Fatal("拒登审计必须写明“groups 声明类型不支持”而非“未返回声明”")
 	}
 }
 

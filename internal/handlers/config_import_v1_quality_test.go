@@ -153,7 +153,7 @@ func TestValidateConfigImport_v1DeclaresCertArtifactsCleanup(t *testing.T) {
 		t.Fatalf("预览缺少证书产物清理说明：%s", raw)
 	}
 	if strings.Contains(raw, "证书任务保持不变") {
-		t.Fatalf("预览仍声称「证书任务保持不变」：%s", raw)
+		t.Fatalf("预览仍声称“证书任务保持不变”：%s", raw)
 	}
 }
 
@@ -189,7 +189,7 @@ func TestImportV1Config_earlyCleanupFailureIsAudited(t *testing.T) {
 		t.Fatalf("操作审计缺少事务内早退失败留痕: %v", err)
 	}
 	if !strings.Contains(detail, "清理旧规则") {
-		t.Fatalf("审计 detail=%q, want 含失败阶段「清理旧规则」", detail)
+		t.Fatalf("审计 detail=%q, want 含失败阶段“清理旧规则”", detail)
 	}
 }
 
@@ -223,7 +223,7 @@ func TestPreviewConfigUpdate_trustedProxyReadFailureReturns500(t *testing.T) {
 	}
 	raw := recorder.Body.String()
 	if !strings.Contains(raw, "读取受信代理配置失败") {
-		t.Fatalf("body=%s, want 固定文案「读取受信代理配置失败」", raw)
+		t.Fatalf("body=%s, want 固定文案“读取受信代理配置失败”", raw)
 	}
 	for _, leak := range []string{"注入的迭代失败", "sql:", "SQL"} {
 		if strings.Contains(raw, leak) {
@@ -291,7 +291,7 @@ func TestUpdateConfig_trustedProxyReadFailureIsAudited(t *testing.T) {
 	}
 	raw := save.Body.String()
 	if !strings.Contains(raw, "读取受信代理配置失败") {
-		t.Fatalf("body=%s, want 固定文案「读取受信代理配置失败」", raw)
+		t.Fatalf("body=%s, want 固定文案“读取受信代理配置失败”", raw)
 	}
 	for _, leak := range []string{"注入的迭代失败", "sql:", "SQL"} {
 		if strings.Contains(raw, leak) {
@@ -368,7 +368,7 @@ func TestImportConfigBackup_trustedProxyReadFailureReturns500(t *testing.T) {
 	}
 	raw := recorder.Body.String()
 	if !strings.Contains(raw, "读取受信代理配置失败") {
-		t.Fatalf("body=%s, want 固定文案「读取受信代理配置失败」", raw)
+		t.Fatalf("body=%s, want 固定文案“读取受信代理配置失败”", raw)
 	}
 	if strings.Contains(raw, "注入的迭代失败") {
 		t.Fatalf("body=%s 透出了底层错误文本", raw)

@@ -52,7 +52,7 @@
         </el-form-item>
       </template>
     </el-form>
-    <div v-if="isOIDCUser" class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.profile.oidcManagedNote') }}</span></div>
+    <FormNote v-if="isOIDCUser" block><p>{{ t('common.app.views.profile.oidcManagedNote') }}</p></FormNote>
     <template #footer>
       <el-button size="default" :disabled="saving" @click="closeProfile">{{ t('common.app.views.profile.cancel') }}</el-button>
       <el-button size="default" v-if="!isOIDCUser" type="primary" :loading="saving" :disabled="isReadOnly || saving" @click="saveProfile">{{ t('common.app.views.profile.save') }}</el-button>

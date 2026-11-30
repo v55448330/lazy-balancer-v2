@@ -167,6 +167,6 @@ func TestFinishTxApply_unvalidatedApplyRollbackFailureChannelSeparated(t *testin
 		t.Fatalf("审计未点名真实的失败通道（未提交事务回滚）: %q", detail)
 	}
 	if banner := readApplyError(t); !strings.Contains(banner, "旧配置已保留") {
-		t.Fatalf("横幅标签=%q, want 「旧配置已保留」（运行配置已恢复）", banner)
+		t.Fatalf("横幅标签=%q, want “旧配置已保留”（运行配置已恢复）", banner)
 	}
 }

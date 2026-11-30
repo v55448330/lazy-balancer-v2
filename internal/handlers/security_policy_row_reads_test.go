@@ -46,7 +46,7 @@ func TestUpdateSecurityPolicy_readsStoredRowOnce(t *testing.T) {
 		t.Fatalf("read audit: %v", err)
 	}
 	if !strings.Contains(detail, "描述：→只改描述") {
-		t.Fatalf("audit detail=%q, want 记录「描述：→只改描述」", detail)
+		t.Fatalf("audit detail=%q, want 记录“描述：→只改描述”", detail)
 	}
 
 	// 畸形形状：不存在的策略必须在事务开头的单次读取即 404，且不再为各门

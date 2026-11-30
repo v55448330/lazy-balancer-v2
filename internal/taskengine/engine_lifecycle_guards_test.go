@@ -105,7 +105,7 @@ func TestEngine_RearmLoopDoesNotReplaceRunningDaemon(t *testing.T) {
 	pending := r.pendingRestart
 	r.mu.Unlock()
 	if pending {
-		t.Fatal("RearmLoop 对运行中的常驻任务栽下了 pendingRestart——与「仅重置节拍」契约冲突")
+		t.Fatal("RearmLoop 对运行中的常驻任务栽下了 pendingRestart——与“仅重置节拍”契约冲突")
 	}
 
 	close(exit) // 正常退出：旧形态会按 pendingRestart 换代重启

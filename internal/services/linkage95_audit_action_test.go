@@ -29,7 +29,7 @@ func TestEmptySourceRoundAuditActionUnified(t *testing.T) {
 
 		action, detail := lastAuditRow(t, "威胁情报库")
 		if action != "更新" {
-			t.Fatalf("零到期源轮审计动作=%q，want 更新（「跳过」专留降级中止）", action)
+			t.Fatalf("零到期源轮审计动作=%q，want 更新（“跳过”专留降级中止）", action)
 		}
 		if !strings.Contains(detail, "无到期源") {
 			t.Fatalf("零到期源轮 detail=%q，want 显式声明无到期源", detail)
@@ -56,7 +56,7 @@ func TestEmptySourceRoundAuditActionUnified(t *testing.T) {
 
 		action, detail := lastAuditRow(t, "爬虫地址库")
 		if action != "更新" {
-			t.Fatalf("零到期源轮审计动作=%q，want 更新（此前记「跳过」）", action)
+			t.Fatalf("零到期源轮审计动作=%q，want 更新（此前记“跳过”）", action)
 		}
 		if !strings.Contains(detail, "无到期源") {
 			t.Fatalf("零到期源轮 detail=%q，want 显式声明无到期源", detail)

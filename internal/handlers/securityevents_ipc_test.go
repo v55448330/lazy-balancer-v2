@@ -472,7 +472,7 @@ func TestSecurityEventsIPCHandler_rateRejectStoredAsBlocked(t *testing.T) {
 		t.Fatalf("rate_reject 落库=(%q,%q), want (blocked,cc_rate_reject)", action, rule)
 	}
 	if !strings.Contains(ruleMsg, "限流拒绝") {
-		t.Fatalf("rule_msg=%q, want 含「限流拒绝」", ruleMsg)
+		t.Fatalf("rule_msg=%q, want 含“限流拒绝”", ruleMsg)
 	}
 }
 
@@ -512,7 +512,7 @@ func TestLookupHumanEventAttribution_mixedLegacyOwner(t *testing.T) {
 		t.Fatalf("lookup attribution: %v", lerr)
 	}
 	if attr.policyID != 71 || attr.policyName != "混合存量CC" || attr.ruleName != "混合属主规则" {
-		t.Fatalf("mixed 存量属主必须被归因，got %+v（policy_id=0 即「无策略归属」误标）", attr)
+		t.Fatalf("mixed 存量属主必须被归因，got %+v（policy_id=0 即“无策略归属”误标）", attr)
 	}
 	// stage2 与 mixed 并存：stage2 优先（与渲染层阶段化属主同序）。
 	if _, err := db.DB.Exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,human_verify_mode,human_verify_type) VALUES (72,'阶段2CC','off','stage2',1,'force','slider')`); err != nil {

@@ -823,7 +823,7 @@ func (p *Provider) readableAPIError(apiErr *apiError, body []byte) error {
 		// 误用 Global API Key/Origin CA Key、复制不完整）——9109 则为
 		// Token 已撤销/回滚。两类都给可操作的排查指引。
 		if strings.Contains(strings.ToLower(joined), "code=1000") {
-			return &sanitizedAPIError{msg: "Cloudflare API Token 无效（code=1000）：" + tokenDiagnostic(p.apiToken) + "。请重新创建 Token 并复制创建时一次性展示的 Token 值（而非列表中的 Token ID），使用「API Token」而非 Global API Key；保存验证已支持账户自有 Token（cfat_ 前缀）自动走账户级验证", err: apiErr}
+			return &sanitizedAPIError{msg: "Cloudflare API Token 无效（code=1000）：" + tokenDiagnostic(p.apiToken) + "。请重新创建 Token 并复制创建时一次性展示的 Token 值（而非列表中的 Token ID），使用“API Token”而非 Global API Key；保存验证已支持账户自有 Token（cfat_ 前缀）自动走账户级验证", err: apiErr}
 		}
 		return &sanitizedAPIError{msg: fmt.Sprintf("Cloudflare API Token 无效或已被撤销: %s", joined), err: apiErr}
 	}

@@ -32,7 +32,7 @@ func TestPostCommitFailureBanner_commitObjectWording(t *testing.T) {
 		t.Fatalf("横幅=%q, want 不得把提交失败归因为配置应用失败", got)
 	}
 	if !strings.Contains(got, caddyApplyRestoreFailedLabel) {
-		t.Fatalf("横幅=%q, want 含「运行配置状态未知」", got)
+		t.Fatalf("横幅=%q, want 含“运行配置状态未知”", got)
 	}
 }
 
@@ -131,7 +131,7 @@ func assertReloadAuditPresent(t *testing.T) {
 		t.Fatalf("read reload audit: %v", err)
 	}
 	if rows == 0 {
-		t.Fatal("真实 /load 已发生，提交失败分支不得吞掉「重载」审计")
+		t.Fatal("真实 /load 已发生，提交失败分支不得吞掉“重载”审计")
 	}
 }
 

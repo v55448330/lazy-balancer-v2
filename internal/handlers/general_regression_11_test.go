@@ -56,7 +56,7 @@ func TestRunAutoBackupNow_scheduledInFlightReturns409(t *testing.T) {
 	}
 	if !strings.Contains(response.Body.String(), "正在执行") {
 		close(release)
-		t.Fatalf("body=%s, want 明确「正在执行」提示", response.Body.String())
+		t.Fatalf("body=%s, want 明确“正在执行”提示", response.Body.String())
 	}
 	close(release)
 	<-done

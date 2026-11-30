@@ -194,7 +194,7 @@ func TestCrawlerRunUpdate_cancelMarksSourceCancelled(t *testing.T) {
 		t.Fatalf("取消后源状态=%q, want cancelled（保留上次快照）", status)
 	}
 	if !strings.Contains(message, "已手动取消") {
-		t.Fatalf("取消提示=%q, want 含「已手动取消」", message)
+		t.Fatalf("取消提示=%q, want 含“已手动取消”", message)
 	}
 	if nextAfter != nextBefore {
 		t.Fatalf("取消不得推进排程槽: next_update %q -> %q", nextBefore, nextAfter)

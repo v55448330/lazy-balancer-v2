@@ -30,28 +30,28 @@ func TestCaddyApplyFailureBanner_twoStateWording(t *testing.T) {
 	// 恢复成功：断言「旧配置已保留」是事实。
 	handler.recordCaddyApplyFailure(errors.New("admin 4xx"), nil)
 	if got := bannerText(t); !strings.Contains(got, caddyApplyOldConfigKeptLabel) || strings.Contains(got, "状态未知") {
-		t.Fatalf("恢复成功横幅=%q, want 含「旧配置已保留」且不含「状态未知」", got)
+		t.Fatalf("恢复成功横幅=%q, want 含“旧配置已保留”且不含“状态未知”", got)
 	}
 
 	// 恢复失败：双失败形态，运行配置可能停留候选态。
 	handler.recordCaddyApplyFailure(errors.New("admin 4xx"), errors.New("恢复 /load 失败"))
 	if got := bannerText(t); !strings.Contains(got, caddyApplyRestoreFailedLabel) || strings.Contains(got, caddyApplyOldConfigKeptLabel) {
-		t.Fatalf("恢复失败横幅=%q, want 含「状态未知」且不含「旧配置已保留」", got)
+		t.Fatalf("恢复失败横幅=%q, want 含“状态未知”且不含“旧配置已保留”", got)
 	}
 
 	// 退化提交：不确定口径。
 	handler.recordCaddyApplySavedNotLive(errors.New("请求超时"))
 	if got := bannerText(t); !strings.Contains(got, "可能未生效") || !strings.Contains(got, "请核对后重试") {
-		t.Fatalf("退化提交横幅=%q, want 「可能未生效，请核对后重试」", got)
+		t.Fatalf("退化提交横幅=%q, want “可能未生效，请核对后重试”", got)
 	}
 	if got := bannerText(t); strings.Contains(got, "运行配置未生效）：") {
-		t.Fatalf("退化提交横幅=%q, want 不得断言「运行配置未生效」", got)
+		t.Fatalf("退化提交横幅=%q, want 不得断言“运行配置未生效”", got)
 	}
 
 	// 默认失败写点（无恢复上下文）同样走两态函数，值为「旧配置已保留」。
 	handler.recordCaddyApplyResult(errors.New("保存前校验失败"))
 	if got := bannerText(t); !strings.Contains(got, caddyApplyOldConfigKeptLabel) {
-		t.Fatalf("默认失败横幅=%q, want 含「旧配置已保留」", got)
+		t.Fatalf("默认失败横幅=%q, want 含“旧配置已保留”", got)
 	}
 }
 
@@ -70,7 +70,7 @@ func TestCaddyApplyFailureBanner_redactsAdminEndpoint(t *testing.T) {
 		t.Fatalf("横幅=%q, want 不含 admin 端点地址/端口", got)
 	}
 	if !strings.Contains(got, "<Caddy admin 端点>") {
-		t.Fatalf("横幅=%q, want 保留「发生了什么」（地址替换为占位短语）", got)
+		t.Fatalf("横幅=%q, want 保留“发生了什么”（地址替换为占位短语）", got)
 	}
 	// 正向控制：占位替换不得吃掉其余诊断信息（连接失败原因必须保留）。
 	if !strings.Contains(got, "connection refused") {

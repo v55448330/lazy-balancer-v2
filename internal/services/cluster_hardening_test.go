@@ -244,7 +244,7 @@ func TestPromote_stoppedClusterSyncLeavesInspectionAudit(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("升主审计缺少「cluster-sync 停止→主端巡检未启用」提示行")
+		t.Fatal("升主审计缺少“cluster-sync 停止→主端巡检未启用”提示行")
 	}
 }
 

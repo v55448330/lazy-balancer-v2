@@ -101,6 +101,6 @@ func TestImportConfigBackup_keepsAutobanCountersWhenListsNotCarried(t *testing.T
 		t.Fatalf("import status=%d body=%s, want 200", response.Code, response.Body.String())
 	}
 	if got := services.AutobanTrackedIPs(); got != 1 {
-		t.Fatalf("缺席表导入不得清计数桶，tracked=%d, want 1（「缺席=保留本地」语义）", got)
+		t.Fatalf("缺席表导入不得清计数桶，tracked=%d, want 1（“缺席=保留本地”语义）", got)
 	}
 }

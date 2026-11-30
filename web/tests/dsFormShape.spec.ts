@@ -4,7 +4,8 @@
 //   DS-DH-2   彩色竖条只属于正文分区标题：DialogHeader 无 dh-mark；SectionHeader 有 3×16。
 //   DS-FORM-1 表单形态唯一（DESIGN_SPEC §27.34，2026-11-30 用户裁定）：标签在左、与控件同行——
 //             全站任何 el-form 不得 label-position="top"，main.css 不得保留 label-top 规则。
-//   DS-SENT-1 长说明拆短句列表：splitSentences 判别自测 + 阶段 1 说明块消费它。
+//   DS-ACL-1  阶段 1 说明下沉到字段级（2026-11-30 用户裁定）：模式口径紧贴单选组（行内右置），
+//             引用口径挂在「引用名单」字段内，分区标题下不再有整宽说明块。
 //   DS-SC-5  系统资源：数值行 → 进度条 8。
 //   DS-FT-13 策略搜索贴 tab 行右侧、只按策略名（无分类下拉、无独立工具行）。
 //   DS-CC-2  关联规则 TCP 说明：与协议徽标同左缘（13 = 1 边框 + 12 内边距）、可折行。
@@ -19,7 +20,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { code, webFiles } from './_helpers.ts'
-import { splitSentences } from '../src/utils/sentenceList.ts'
 
 const POLICIES = 'src/views/security/SecurityPolicies.vue'
 const KEYS = 'src/views/Keys.vue'
@@ -68,23 +68,27 @@ test('DS-FORM-1：全站表单只有一种形态——标签在左、与控件�
   assert.equal(labelTopForms('<el-form label-width="144px">').length, 0)
 })
 
-// ── DS-SENT-1 长说明拆短句列表 ──────────────────────────────────────────────
+// ── DS-ACL-1 阶段 1 说明下沉到字段级 ────────────────────────────────────────
 
-test('DS-SENT-1：splitSentences 按既有标点拆句（不改语义、不新增词条）', () => {
-  assert.deepEqual(splitSentences('甲。乙；丙'), ['甲。', '乙；', '丙'])
-  assert.deepEqual(splitSentences('a. b. c'), ['a.', 'b.', 'c'])
-  assert.deepEqual(splitSentences('没有句号的一段话'), ['没有句号的一段话'])
-  assert.deepEqual(splitSentences(''), [])
-  assert.deepEqual(splitSentences('   '), [])
-  assert.deepEqual(splitSentences('只。'), ['只。'])
-  // 阶段 1 说明块消费它（分区标题下、整宽块、短句列表）。
-  const policies = code(POLICIES)
-  assert.match(policies, /import \{ splitSentences \} from '@\/utils\/sentenceList'/)
-  assert.match(policies, /const aclNoteLines = computed<\{ text: string; tone\?: 'warning' \}\[\]>\(\(\) => \[/)
-  assert.match(policies, /<ul class="sentence-list">\s*<li v-for="line in aclNoteLines"/, '阶段 1 描述必须渲染为短句列表')
-  assert.match(policies, /\.sentence-list \{ display: flex; flex-direction: column; gap: 4px;/)
-  // R-1 变异：把短句列表退回单个 <p> 必须判红。
-  assert.equal(/<ul class="sentence-list">\s*<li v-for="line in aclNoteLines"/.test('<FormNote block><p>{{ aclListTip }}</p></FormNote>'), false)
+/** IP 访问控制步骤的模板段（到 CC 步骤之前）。 */
+const aclStepRegion = (policies: string): string => {
+  const start = policies.indexOf('v-show="currentStep === WIZARD_STEP.IP_ACL"')
+  const end = policies.indexOf('v-show="currentStep === WIZARD_STEP.CC')
+  assert.ok(start > 0 && end > start, '策略向导步骤标记变了（扫描面坏了，守卫必须硬失败）')
+  return policies.slice(start, end)
+}
+
+test('DS-ACL-1：阶段 1 说明挂在字段上——单选说明紧贴单选组、引用口径在引用名单字段内、分区标题下无整宽块', () => {
+  const region = aclStepRegion(code(POLICIES))
+  const radioNote = /<el-radio-group v-model="form\.ip_acl_mode"[^>]*>[\s\S]*?<\/el-radio-group>\s*(?:<!--[\s\S]*?-->\s*)?<FormNote v-if="aclListTip" :text="aclListTip" \/>/
+  const refNote = /v-model="ipACLListRefs"[^>]*>[\s\S]*?<\/el-select>\s*(?:<!--[\s\S]*?-->\s*)*<FormNote :text="t\('app\.security\.policies\.acl\.refTip'\)" \/>/
+  const headerBlock = /(?:acl|geo)\.divider'\)" \/>\s*(?:<!--[\s\S]*?-->\s*)*<FormNote block/
+  assert.match(region, radioNote, '模式口径必须紧贴控制模式单选组（行内右置）')
+  assert.match(region, refNote, '引用口径必须挂在引用名单字段内（整宽控件 → 自动下置）')
+  assert.doesNotMatch(region, headerBlock, '分区标题下不得再有整宽说明块')
+  // R-1 变异：说明退回分区标题下的整宽块、或单选说明与单选组之间隔了别的控件，必须判红。
+  assert.equal(headerBlock.test('<DialogSectionHeader :title="t(\'app.security.policies.acl.divider\')" />\n<FormNote block><p>x</p></FormNote>'), true)
+  assert.equal(radioNote.test('<el-radio-group v-model="form.ip_acl_mode"></el-radio-group><el-select />\n<FormNote v-if="aclListTip" :text="aclListTip" />'), false)
 })
 
 // ── DS-SC-5 系统资源：数值行 → 进度条 8 ─────────────────────────────────────

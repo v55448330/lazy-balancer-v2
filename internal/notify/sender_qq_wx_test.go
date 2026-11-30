@@ -87,7 +87,7 @@ func TestQQSenderTestOfflineClearError(t *testing.T) {
 	qqLinks.register("APP_OFF").set(false, "")
 	err := qqSender{}.Test(context.Background(), `{"openid":"o123"}`)
 	if err == nil || !strings.Contains(err.Error(), "离线") {
-		t.Errorf("连接离线应明确报错含「离线」, got %v", err)
+		t.Errorf("连接离线应明确报错含“离线”, got %v", err)
 	}
 }
 
@@ -217,7 +217,7 @@ func TestQQConnectionStopClearsLinkAndBlocksSend(t *testing.T) {
 	}
 	err := qqSender{}.Send(context.Background(), `{"openid":"o123"}`, Message{Title: "t", Body: "b"})
 	if err == nil || !strings.Contains(err.Error(), "服务未运行") {
-		t.Errorf("停止后出站 Send 应失败含「服务未运行」, got %v", err)
+		t.Errorf("停止后出站 Send 应失败含“服务未运行”, got %v", err)
 	}
 }
 
@@ -233,7 +233,7 @@ func TestWxConnectionStopClearsLinkAndBlocksSend(t *testing.T) {
 	}
 	err := wxSender{}.Send(context.Background(), `{"receiver":"wxid_1"}`, Message{Title: "t", Body: "b"})
 	if err == nil || !strings.Contains(err.Error(), "服务未运行") {
-		t.Errorf("停止后出站 Send 应失败含「服务未运行」, got %v", err)
+		t.Errorf("停止后出站 Send 应失败含“服务未运行”, got %v", err)
 	}
 }
 
@@ -255,6 +255,6 @@ func TestBotSendGateUsesEngineRunningState(t *testing.T) {
 	SetTaskRunningProbe(func(string) bool { return true })
 	err = qqSender{}.Send(context.Background(), `{"openid":"o1"}`, Message{Title: "t"})
 	if err != nil && strings.Contains(err.Error(), "服务未运行") {
-		t.Errorf("探针 true（任务运行）不应以「服务未运行」拒发, got %v", err)
+		t.Errorf("探针 true（任务运行）不应以“服务未运行”拒发, got %v", err)
 	}
 }

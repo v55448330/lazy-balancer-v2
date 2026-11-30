@@ -63,7 +63,7 @@ func TestCollectEngineFamilies_surfacesScheduleStoppedReason(t *testing.T) {
 		t.Fatal("业务驱动标记丢失（恢复入口必须指向业务页）")
 	}
 	if hit.NextRunAt != "" {
-		t.Fatalf("停调后 next_run_at=%q, want 空（过去槽直通会让页面恒显已过去的「下次执行」）", hit.NextRunAt)
+		t.Fatalf("停调后 next_run_at=%q, want 空（过去槽直通会让页面恒显已过去的“下次执行”）", hit.NextRunAt)
 	}
 
 	// 重新开启调度后来源清空（视图不再提示引擎停调）。

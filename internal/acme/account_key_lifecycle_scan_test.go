@@ -65,6 +65,6 @@ func TestAccountKeyLifecycle_hasNoUnreachableStaleCleanup(t *testing.T) {
 		t.Fatal("accountKeyMetadata 缺少文档注释：保留裁定必须在该类型上留痕")
 	}
 	if !strings.Contains(metadataDoc, accountKeyRetentionRuling) {
-		t.Errorf("accountKeyMetadata 文档未重申「%s」裁定: %q", accountKeyRetentionRuling, metadataDoc)
+		t.Errorf("accountKeyMetadata 文档未重申“%s”裁定: %q", accountKeyRetentionRuling, metadataDoc)
 	}
 }

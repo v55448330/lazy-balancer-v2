@@ -26,7 +26,7 @@ func TestAPIDocs_policyBindingLimitMatchesImplementation(t *testing.T) {
 			t.Fatalf("正文=%q 缺少 %q", route.Description, want)
 		}
 		if strings.Contains(route.Description, "最多 8 条") {
-			t.Fatalf("正文仍含「最多 8 条」: %q", route.Description)
+			t.Fatalf("正文仍含“最多 8 条”: %q", route.Description)
 		}
 		return
 	}

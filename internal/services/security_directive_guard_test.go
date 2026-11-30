@@ -49,7 +49,7 @@ func TestDirectiveLineLength_assertHelper(t *testing.T) {
 
 	// When/Then
 	if err := assertDirectiveLines(oversized); err == nil || !strings.Contains(err.Error(), "48KiB") {
-		t.Fatalf("err=%v, want 含「48KiB」的护栏错误", err)
+		t.Fatalf("err=%v, want 含“48KiB”的护栏错误", err)
 	}
 	if err := assertDirectiveLines("SecRule REMOTE_ADDR \"@streq x\" \"id:1,phase:1,deny\"\n"); err != nil {
 		t.Fatalf("短行不得触发护栏: %v", err)
@@ -79,7 +79,7 @@ func TestDirectiveLineLength_engineGuardViaGiantCustomPattern(t *testing.T) {
 
 	// Then
 	if err == nil || !strings.Contains(err.Error(), "48KiB") {
-		t.Fatalf("err=%v, want 含「48KiB」的护栏错误", err)
+		t.Fatalf("err=%v, want 含“48KiB”的护栏错误", err)
 	}
 	if directives != "" {
 		t.Fatalf("护栏触发时不得返回可用产物（got %d bytes）", len(directives))

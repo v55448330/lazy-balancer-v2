@@ -256,10 +256,10 @@ func TestTriggerTaskAsync_errorClassification(t *testing.T) {
 	waitForCond(t, 2*time.Second, func() bool { return auditCount(t, "触发失败") == 1 })
 
 	if got := auditCount(t, "触发"); got != 1 {
-		t.Errorf("「触发」审计=%d want 1（仅成功触发一次）", got)
+		t.Errorf("“触发”审计=%d want 1（仅成功触发一次）", got)
 	}
 	if got := auditCount(t, "触发失败"); got != 1 {
-		t.Errorf("「触发失败」审计=%d want 1（skipped 属非故障放弃，不得补偿记账）", got)
+		t.Errorf("“触发失败”审计=%d want 1（skipped 属非故障放弃，不得补偿记账）", got)
 	}
 }
 
@@ -300,6 +300,6 @@ func TestTriggerTaskAsync_concurrentOnlyWinnerAudits(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := auditCount(t, "触发") - before; got != runs || got != 1 {
-		t.Fatalf("并发触发「触发」审计=%d, manual task_runs=%d（want 各 1：败者不得留孤儿审计）", got, runs)
+		t.Fatalf("并发触发“触发”审计=%d, manual task_runs=%d（want 各 1：败者不得留孤儿审计）", got, runs)
 	}
 }

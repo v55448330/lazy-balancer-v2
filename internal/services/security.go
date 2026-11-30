@@ -858,7 +858,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 func assertDirectiveLines(directives string) error {
 	for i, line := range strings.Split(directives, "\n") {
 		if len(line) > 48*1024 {
-			return fmt.Errorf("渲染产物存在超过 48KiB 的单行（第 %d 行，%d 字节）——coraza 单行上限 64KiB 内会被静默截断；请改用「IP 地址列表」引用或拆分策略", i+1, len(line))
+			return fmt.Errorf("渲染产物存在超过 48KiB 的单行（第 %d 行，%d 字节）——coraza 单行上限 64KiB 内会被静默截断；请改用“IP 地址列表”引用或拆分策略", i+1, len(line))
 		}
 	}
 	return nil
@@ -3363,7 +3363,7 @@ func emitCRSRuleGroupSelection(sb *strings.Builder, p *models.SecurityPolicy, gr
 		// SecResponseBodyAccess Off，RESPONSE 父文件的规则永不消费响应体——
 		// 选择零效果。跳过+WARN（保持兼容不 400），UI/摘要侧另有可见性。
 		if !p.WAFCheckResponse && strings.HasPrefix(entry.File, "RESPONSE-") {
-			if msg := fmt.Sprintf("跳过响应侧 CRS 规则 ID %q（策略 %q）：waf_check_response=off 时响应规则零效果，请开启「检查响应体」或移除该选择", id, p.Name); auditFailureShouldLog(msg) {
+			if msg := fmt.Sprintf("跳过响应侧 CRS 规则 ID %q（策略 %q）：waf_check_response=off 时响应规则零效果，请开启“检查响应体”或移除该选择", id, p.Name); auditFailureShouldLog(msg) {
 				Logf("warn", "%s", msg)
 			}
 			continue
@@ -3425,7 +3425,7 @@ func ValidateGeoIPCountries(raw string, geoipMode string) error {
 	// 地域拦截静默零强制）。用户语义：缺库 = IP 相关规则不可启用，待自动/
 	// 手动更新 IP 库后恢复；「IP 库」卡片的「未安装」标签提供常态可见性。
 	if len(entries) > 0 && len(liveProvinces) <= 1 {
-		return fmt.Errorf("IP 库未安装或未加载：地域相关规则不可启用，请先在「安全规则」页更新 IP 库后重试")
+		return fmt.Errorf("IP 库未安装或未加载：地域相关规则不可启用，请先在“安全规则”页更新 IP 库后重试")
 	}
 	// loaded 判据必须取 live searcher 而非缓存兜底列表——xdb 损坏/
 	// 带外替换后 live 已死但省份缓存仍在，用缓存判 loaded 会放行 deny+省份
@@ -3605,9 +3605,9 @@ func validateCustomRulePattern(operator, pattern string) error {
 		// 合法写法：只写引号本身（发射时自动转义）；regex 需匹配「反斜杠+引号」
 		// 两个字符时用 \x5c\x22（十六进制转义不受发射期引号转义影响）。
 		if operator == "regex" {
-			return fmt.Errorf(`匹配内容不能包含「反斜杠+双引号」序列：发射时双引号会被转义，前导反斜杠会让引号提前闭合。匹配双引号请直接写「"」；匹配字面反斜杠用「\\」；需匹配反斜杠+引号两个字符时请用「\x5c\x22」`)
+			return fmt.Errorf(`匹配内容不能包含“反斜杠+双引号”序列：发射时双引号会被转义，前导反斜杠会让引号提前闭合。匹配双引号请直接写“"”；匹配字面反斜杠用“\\”；需匹配反斜杠+引号两个字符时请用“\x5c\x22”`)
 		}
-		return fmt.Errorf(`匹配内容不能包含「反斜杠+双引号」序列：发射时双引号会被转义，前导反斜杠会让引号提前闭合。匹配双引号请直接写「"」；匹配字面反斜杠请用「\\」`)
+		return fmt.Errorf(`匹配内容不能包含“反斜杠+双引号”序列：发射时双引号会被转义，前导反斜杠会让引号提前闭合。匹配双引号请直接写“"”；匹配字面反斜杠请用“\\”`)
 	}
 	// coraza 的 @contains/@streq/@beginsWith 会把参数包成 Macro 并做
 	// %{VAR} 宏展开；@rx 不展开。非 regex 运算符里的宏会让规则语义静默

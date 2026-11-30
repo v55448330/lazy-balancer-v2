@@ -52,6 +52,6 @@ func TestLatestApplicableACMECertSelection_hasSingleSource(t *testing.T) {
 		t.Fatal("reconcileMissingCertFiles 文档与函数声明之间结构异常")
 	}
 	if doc := text[docStart : docStart+docEnd]; !strings.Contains(doc, "不比对内容") {
-		t.Errorf("reconcileMissingCertFiles 文档未声明「不比对内容」的口径差异:\n%s", doc)
+		t.Errorf("reconcileMissingCertFiles 文档未声明“不比对内容”的口径差异:\n%s", doc)
 	}
 }

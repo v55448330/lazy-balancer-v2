@@ -88,7 +88,7 @@ func TestSelfSignedCert_missingKeyWarnsAndRegenerates(t *testing.T) {
 		t.Fatalf("私钥缺失必须留痕（当前日志无线索指向真实原因）: %q", got)
 	}
 	if !strings.Contains(got, "缺失=true") {
-		t.Fatalf("日志必须区分「私钥缺失」与其它读失败形态: %q", got)
+		t.Fatalf("日志必须区分“私钥缺失”与其它读失败形态: %q", got)
 	}
 }
 

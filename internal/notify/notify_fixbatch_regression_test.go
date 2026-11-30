@@ -502,7 +502,7 @@ func TestAuthCountersTimezoneShiftKeepsNewerBucket(t *testing.T) {
 	withLocalLocation(t, honolulu)
 	noteAuthEventAt(EvtLoginFailed, time.Date(2026, 11, 19, 20, 0, 0, 0, time.Local))
 	if ok, _, _ := readAuthCounters("2026-11-20"); ok != 2 {
-		t.Fatalf("时区西移后新时区下「明天」标签桶被删（成功计数=%d, want 2）", ok)
+		t.Fatalf("时区西移后新时区下“明天”标签桶被删（成功计数=%d, want 2）", ok)
 	}
 	if _, fail, _ := readAuthCounters("2026-11-19"); fail != 1 {
 		t.Fatalf("新时区下的今天桶失败计数=%d, want 1", fail)

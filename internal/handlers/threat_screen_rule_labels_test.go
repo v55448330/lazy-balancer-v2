@@ -176,6 +176,6 @@ func TestThreatRuleFamilyLabels_bodyAnomalyAligned(t *testing.T) {
 	// 聚合入口（labeledThreatRuleCounts）同样不得回裸数字。
 	labeled := labeledThreatRuleCounts(map[string]int{"11": 2})
 	if _, ok := labeled["请求体异常（#11）"]; !ok {
-		t.Fatalf("labeledThreatRuleCounts=%v, want 含「请求体异常（#11）」", labeled)
+		t.Fatalf("labeledThreatRuleCounts=%v, want 含“请求体异常（#11）”", labeled)
 	}
 }

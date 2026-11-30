@@ -32,7 +32,7 @@ var productionInjectionSeams = map[string]string{
 	"txRollbackForTest":                         "submitTx 回滚路径注入回滚失败",
 	"ipListCommitTxForTest":                     "IP 名单提交路径注入提交失败",
 	"mfaGenerateSecretForTest":                  "MFASetup 注入 TOTP 密钥生成失败",
-	"pinLastGoodForTest":                        "规则生成注入「钉住 last-good」失败",
+	"pinLastGoodForTest":                        "规则生成注入“钉住 last-good”失败",
 	"caddyMetricsSnapshotDoBeforeForTest":       "面板指标抓取在请求发出前注入观测/失败",
 	"threatRuleNamePointQueriesForTest":         "威胁大屏按 id 点查计数（只增观测）",
 	"toastSummaryBetweenMaxAndAggregateForTest": "toast 聚合区间注入并发切换",

@@ -78,7 +78,7 @@ func TestStopCaddy_commandFailureWithLiveCaddyRollsBackPause(t *testing.T) {
 		t.Fatal("Caddy 仍在运行时停止失败必须返回错误")
 	}
 	if !strings.Contains(err.Error(), "Caddy 仍在运行") {
-		t.Fatalf("err=%v, want 点名「Caddy 仍在运行」", err)
+		t.Fatalf("err=%v, want 点名“Caddy 仍在运行”", err)
 	}
 	if !strings.Contains(err.Error(), "admin endpoint is not responding") {
 		t.Fatalf("err=%v, want 携带 stderr 原因（不得只回 exit status 7）", err)

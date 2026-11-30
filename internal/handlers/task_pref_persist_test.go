@@ -39,7 +39,7 @@ func assertPrefWriteFailureResponse(t *testing.T, response *httptest.ResponseRec
 		t.Fatalf("status=%d body=%s, want 500（偏好写失败必须拒绝）", response.Code, response.Body.String())
 	}
 	if !strings.Contains(response.Body.String(), "任务调度偏好保存失败") {
-		t.Fatalf("body=%s, want 含「任务调度偏好保存失败」", response.Body.String())
+		t.Fatalf("body=%s, want 含“任务调度偏好保存失败”", response.Body.String())
 	}
 	if strings.Contains(response.Body.String(), "已恢复") || strings.Contains(response.Body.String(), "已停止") || strings.Contains(response.Body.String(), "已重启") {
 		t.Fatalf("body=%s，写失败不得携带成功文案", response.Body.String())
@@ -120,6 +120,6 @@ func TestCertJobRunHistory_nilDatabaseReturnsNotInitialized(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 500", response.Code, response.Body.String())
 	}
 	if !strings.Contains(response.Body.String(), "数据库未初始化") {
-		t.Fatalf("body=%s, want 含「数据库未初始化」", response.Body.String())
+		t.Fatalf("body=%s, want 含“数据库未初始化”", response.Body.String())
 	}
 }

@@ -93,7 +93,7 @@ func TestUpdateSecurityPolicy_auditDeltaCoversTypeAndTrustDetection(t *testing.T
 		t.Fatalf("detail=%q, want 含 信任检测：true→false（delta 漏列=虚假审计）", d)
 	}
 	if strings.Contains(d, "无字段变化") {
-		t.Fatalf("真实变更不得落「（无字段变化）」: %q", d)
+		t.Fatalf("真实变更不得落“（无字段变化）”: %q", d)
 	}
 }
 
@@ -110,7 +110,7 @@ func TestSecurityPolicyDeltaCoversAllUpdateColumns(t *testing.T) {
 			t.Fatalf("%s 不在 UPDATE 列集合（测试本身失效）", col)
 		}
 		if !deltaCols[col] {
-			t.Fatalf("%s 在 UPDATE 但不在 delta 覆盖集——「加列忘加 delta」复发", col)
+			t.Fatalf("%s 在 UPDATE 但不在 delta 覆盖集——“加列忘加 delta”复发", col)
 		}
 	}
 	// 在 UPDATE 列集内（防「删掉 delta 测试不报警」盲区）。

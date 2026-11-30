@@ -42,6 +42,6 @@ func TestStartupAdminTLSConfig_readFailureIsFatal(t *testing.T) {
 		t.Fatalf("配置读失败必须报错，实际返回 cfg=%+v（会以明文监听管理端口）", cfg)
 	}
 	if !strings.Contains(err.Error(), "明文") {
-		t.Fatalf("error=%q, want 含「明文」的可操作提示", err.Error())
+		t.Fatalf("error=%q, want 含“明文”的可操作提示", err.Error())
 	}
 }

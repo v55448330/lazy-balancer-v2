@@ -250,12 +250,12 @@ func TestRuleScopedImportWarningKeysCoverCatalog(t *testing.T) {
 	}
 	for key := range expected {
 		if !ruleScopedImportWarningKeys[key] {
-			t.Errorf("规则级词条 %q 未登记在 ruleScopedImportWarningKeys（会落进「重要提示」）", key)
+			t.Errorf("规则级词条 %q 未登记在 ruleScopedImportWarningKeys（会落进“重要提示”）", key)
 		}
 	}
 	for key := range ruleScopedImportWarningKeys {
 		if !expected[key] {
-			t.Errorf("ruleScopedImportWarningKeys 里的 %q 不是 backup 域内「规则 」开头的词条（分桶清单漂移）", key)
+			t.Errorf("ruleScopedImportWarningKeys 里的 %q 不是 backup 域内“规则 ”开头的词条（分桶清单漂移）", key)
 		}
 	}
 }

@@ -983,7 +983,7 @@ func TestImportConfigBackup_accepts_historical_v1_core_tables(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("preview warnings=%v, want 含「不含完整性校验和」披露", preview.Warnings)
+		t.Fatalf("preview warnings=%v, want 含“不含完整性校验和”披露", preview.Warnings)
 	}
 }
 

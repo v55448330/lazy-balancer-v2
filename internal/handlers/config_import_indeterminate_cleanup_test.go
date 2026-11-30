@@ -146,7 +146,7 @@ func TestImportV1_indeterminateCommitActualRollbackKeepsLiveRuleArtifacts(t *tes
 		t.Fatalf("实际回滚后规则行数=%d, want 1", rows)
 	}
 	if got := countAuditMatching(t, `action='清理' AND resource='证书产物' AND detail LIKE '%导入移除%'`); got != 0 {
-		t.Fatalf("实际回滚仍记录「已清理」摘要 %d 条", got)
+		t.Fatalf("实际回滚仍记录“已清理”摘要 %d 条", got)
 	}
 }
 
@@ -176,7 +176,7 @@ func TestImportV1_cleanupSummaryReportsPartialFailureWhenCertRemovalFails(t *tes
 	}
 	// 摘要不得无条件断言「已清理」。
 	if got := countAuditMatching(t, `detail LIKE '%已清理其证书文件、指标与日志%'`); got != 0 {
-		t.Fatalf("失败轮仍写「已清理」摘要 %d 条（审计真实性）", got)
+		t.Fatalf("失败轮仍写“已清理”摘要 %d 条（审计真实性）", got)
 	}
 	if got := countAuditMatching(t, `action='清理失败' AND resource='证书产物' AND detail LIKE '%产物清理未全部完成%证书文件失败 1%'`); got != 1 {
 		t.Fatalf("部分失败摘要审计=%d, want 1", got)
@@ -211,6 +211,6 @@ func TestImportV1_cleanupBudgetStopsPerRuleLoopAndReportsRemaining(t *testing.T)
 		t.Fatalf("预算耗尽摘要审计=%d, want 1", got)
 	}
 	if got := countAuditMatching(t, `detail LIKE '%已清理其证书文件、指标与日志%'`); got != 0 {
-		t.Fatalf("预算耗尽轮仍写「已清理」摘要 %d 条", got)
+		t.Fatalf("预算耗尽轮仍写“已清理”摘要 %d 条", got)
 	}
 }

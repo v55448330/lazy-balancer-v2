@@ -38,7 +38,7 @@ func TestDeploymentDocShutdownChainMatchesMain(t *testing.T) {
 	doc := string(data)
 	idx := strings.Index(doc, "**停止宽限期**")
 	if idx < 0 {
-		t.Fatal("docs/deployment.zh-CN.md 缺「停止宽限期」段：停止宽限指引无处可查")
+		t.Fatal("docs/deployment.zh-CN.md 缺“停止宽限期”段：停止宽限指引无处可查")
 	}
 	para := doc[idx:]
 	if end := strings.Index(para, "\n"); end >= 0 {

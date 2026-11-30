@@ -43,7 +43,7 @@ func TestValidateImportedSecurityCustomRules_rejectsUnrenderableID(t *testing.T)
 		if err := validateImportedSecurityCustomRules([]map[string]any{row(invalid)}); err == nil {
 			t.Fatalf("非正 id=%v 必须被拒", invalid)
 		} else if !strings.Contains(err.Error(), "正整数") {
-			t.Fatalf("错误信息须点名「正整数」要求: %v", err)
+			t.Fatalf("错误信息须点名“正整数”要求: %v", err)
 		}
 	}
 }

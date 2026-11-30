@@ -136,7 +136,7 @@ func TestSecurityUpdateEndpoints_conflictWhileInFlight(t *testing.T) {
 		t.Fatalf("在跑期间应恒 409, got %d %s", resp.Code, resp.Body.String())
 	}
 	if !strings.Contains(resp.Body.String(), "任务运行中") {
-		t.Fatalf("409 文案应为「任务运行中」, got %s", resp.Body.String())
+		t.Fatalf("409 文案应为“任务运行中”, got %s", resp.Body.String())
 	}
 
 	// 放行并等在跑态清零（不留异步尾巴）；反向对照：占位解除后同端点恢复 200

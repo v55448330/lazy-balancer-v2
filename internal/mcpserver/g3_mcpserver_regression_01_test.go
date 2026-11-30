@@ -98,7 +98,7 @@ func TestAPIMCP_forward_timeout_error_carries_state_check_hint(t *testing.T) { /
 		t.Fatalf("超时错误须点名超时语义,实际: %s", text)
 	}
 	if !strings.Contains(text, "操作可能已在服务端生效") {
-		t.Fatalf("超时错误须附「先核对状态再重试」提示,实际: %s", text)
+		t.Fatalf("超时错误须附“先核对状态再重试”提示,实际: %s", text)
 	}
 }
 

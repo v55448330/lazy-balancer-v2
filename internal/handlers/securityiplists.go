@@ -337,15 +337,15 @@ func validateBuiltinIPListRefs(builtin map[int64]string, aclIDs, wlIDs, excluded
 		return 0, false
 	}
 	if id, hit := in(wlIDs); hit {
-		return fmt.Sprintf("「%s」是%s，仅允许用于 IP 访问控制的黑名单模式，不能用于信任名单", builtin[id], builtinIPListLabel(builtin[id]))
+		return fmt.Sprintf("“%s”是%s，仅允许用于 IP 访问控制的黑名单模式，不能用于信任名单", builtin[id], builtinIPListLabel(builtin[id]))
 	}
 	if aclMode != "deny" {
 		if id, hit := in(aclIDs); hit {
-			return fmt.Sprintf("「%s」是%s，仅允许用于 IP 访问控制的黑名单模式", builtin[id], builtinIPListLabel(builtin[id]))
+			return fmt.Sprintf("“%s”是%s，仅允许用于 IP 访问控制的黑名单模式", builtin[id], builtinIPListLabel(builtin[id]))
 		}
 	}
 	if id, hit := in(excludedIDs); hit {
-		return fmt.Sprintf("「%s」是%s，仅允许用于 IP 访问控制的黑名单模式，不能用于 CRS 排除", builtin[id], builtinIPListLabel(builtin[id]))
+		return fmt.Sprintf("“%s”是%s，仅允许用于 IP 访问控制的黑名单模式，不能用于 CRS 排除", builtin[id], builtinIPListLabel(builtin[id]))
 	}
 	return ""
 }

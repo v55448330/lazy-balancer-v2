@@ -57,7 +57,7 @@ func TestJWTAuth_mapsAuthenticationStateQueryFailureTo500(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 500（会话状态查询失败不得折叠成 401）", response.Code, response.Body.String())
 	}
 	if !strings.Contains(response.Body.String(), "认证状态查询失败") {
-		t.Fatalf("body=%s, want 含「认证状态查询失败」", response.Body.String())
+		t.Fatalf("body=%s, want 含“认证状态查询失败”", response.Body.String())
 	}
 	if entered {
 		t.Fatal("查询失败后仍进入下游 handler（认证状态未判定却放行）")

@@ -107,7 +107,7 @@ func TestCertQueueStartIntent_survivesBarrierExitInWindow(t *testing.T) {
 	BeginConfigImportHold()
 	configImportHoldDeferHook = func() { EndConfigImportHold() }
 	if !startUnlessConfigImportHold() {
-		t.Fatal("屏障在窗口内退出后仍判「已延迟」：CA 队列将永久 inactive")
+		t.Fatal("屏障在窗口内退出后仍判“已延迟”：CA 队列将永久 inactive")
 	}
 	configImportHold.Lock()
 	pending := configImportHold.pendingStart

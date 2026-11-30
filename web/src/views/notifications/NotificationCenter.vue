@@ -162,7 +162,7 @@
                 <FormNote :text="t('app.notification.rules.channelSelectHint') + (hasDisabledChannels ? '；' + t('app.notification.rules.channelDisabledHint') : '')" />
                 <span v-if="!userChannels.length" class="ev-more">{{ t('app.notification.rules.noChannelsHint') }}</span>
                 <div class="daily-warn-slot">
-                  <div v-if="dailyDraft.channel_ids.length === 0" class="info-note-bar"><span class="info-note-desc">{{ t('app.notification.rules.noDeliveryWarn') }}</span></div>
+                  <FormNote v-if="dailyDraft.channel_ids.length === 0" block tone="warning"><p>{{ t('app.notification.rules.noDeliveryWarn') }}</p></FormNote>
                 </div>
               </div>
             </div>
@@ -244,7 +244,7 @@
                     </el-checkbox-group>
                     <div v-if="!userChannels.length" class="notif-pick-hint">{{ t('app.notification.rules.noChannelsHint') }}</div>
                     <div v-else class="notif-pick-hint">{{ t('app.notification.rules.channelSelectHint') }}</div>
-                    <div v-if="hasDisabledChannels" class="info-note-bar"><span class="info-note-desc">{{ t('app.notification.rules.channelDisabledHint') }}</span></div>
+                    <FormNote v-if="hasDisabledChannels" block tone="warning"><p>{{ t('app.notification.rules.channelDisabledHint') }}</p></FormNote>
                     <div v-if="userChannels.length && ruleDraftOf(asRule(row)).channel_ids.length === 0" class="notif-pick-hint">{{ t('app.notification.rules.noDeliveryWarn') }}</div>
                   </div>
                 </el-popover>
@@ -350,7 +350,7 @@
           <FormNote block class="tpl-hints">
             <p v-for="hint in tplHints" :key="hint">{{ hint }}</p>
           </FormNote>
-          <div v-if="tplLengthLimit > 0 && tplByteLength > tplLengthLimit" class="info-note-bar"><span class="info-note-desc">{{ tplActiveChannel?.type === 'email' ? t('app.notification.daily.bodyTemplateTooLong') : t('app.notification.daily.templateTooLong') }}</span></div>
+          <FormNote v-if="tplLengthLimit > 0 && tplByteLength > tplLengthLimit" block tone="error"><p>{{ tplActiveChannel?.type === 'email' ? t('app.notification.daily.bodyTemplateTooLong') : t('app.notification.daily.templateTooLong') }}</p></FormNote>
         </div>
 
         <el-divider />
@@ -1700,7 +1700,7 @@ watch(activeTab, v => {
 .daily-ch-select { flex: 1; min-width: 0; }
 /* 空选警告常驻占位槽（DESIGN_SPEC §13：条件提示 min-height 保证卡片等高） */
 .daily-warn-slot { min-height: 38px; }
-.daily-warn-slot .info-note-bar { margin: 0; }
+.daily-warn-slot .form-note-block { margin: 0; }
 /* 日报预览弹窗 */
 /* 模板长度计数：右对齐贴编辑器；超限红字+info-note-bar 明示（保存侧同口径拦截） */
 .tpl-length-row { display: flex; justify-content: flex-end; margin-top: 4px; }

@@ -397,7 +397,7 @@ func TestMFARecordPendingFailure_invalidatesAtThreshold(t *testing.T) {
 		t.Fatalf("pending 失败计数未复位: %d", fails)
 	}
 	if _, err := MFAVerifyPending(4, "123456", time.Now()); err == nil {
-		t.Fatal("作废后 MFAVerifyPending 必须报「没有待激活的 MFA 密钥」")
+		t.Fatal("作废后 MFAVerifyPending 必须报“没有待激活的 MFA 密钥”")
 	}
 }
 

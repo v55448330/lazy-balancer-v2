@@ -230,7 +230,7 @@ func TestBuildWafFileBundle_sameSizeSameMtimeRewriteServesConsistentBundle(t *te
 	}
 	sum := sha256.Sum256(bundle.CRSTarGz)
 	if got := hex.EncodeToString(sum[:]); got != bundle.CRSSha256 {
-		t.Fatalf("bundle 内容哈希 %s 与声明 %s 不符——「旧 ref+新字节」直发从端会整包拒绝到 TTL 到期", got, bundle.CRSSha256)
+		t.Fatalf("bundle 内容哈希 %s 与声明 %s 不符——“旧 ref+新字节”直发从端会整包拒绝到 TTL 到期", got, bundle.CRSSha256)
 	}
 	ref := BuildWafFileRef()
 	if !wafFilesRefMatchesBundle(ref, bundle) {

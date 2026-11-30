@@ -445,7 +445,7 @@ func TestFailImportTx_auditsAndResponds(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(resp.Message, "导入失败，已回滚: ") || !strings.Contains(resp.Message, cause.Error()) {
-		t.Fatalf("500 响应文案=%q，必须为「<前缀>，已回滚: <原因>」", resp.Message)
+		t.Fatalf("500 响应文案=%q，必须为“<前缀>，已回滚: <原因>”", resp.Message)
 	}
 	if n := countAuditRows(t, "导入失败", "配置备份"); n != 2 {
 		t.Fatalf("第二次失败审计累计=%d, want 2", n)

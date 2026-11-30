@@ -123,7 +123,7 @@ test('证书详情失败只拦手动 TLS：改为 ACME 后可进下一步与保�
   assert.match(rules, /v-if="tlsDetailError && wizardForm\.tls_source === 'manual'" class="info-note-bar"/, '横幅只作用于手动 TLS')
 })
 
-test('配置预览补齐「访问日志」与 HTTP 连接重试', () => {
+test('配置预览补齐“访问日志”与 HTTP 连接重试', () => {
   const rules = code('src/views/Rules.vue')
   // i18n 后双钉:调用点钉键,zh 母本钉文案原文(任一漂移必红)
   const zhLexicon = code('src/locales/zh/rules.ts')
@@ -162,7 +162,7 @@ test('创建密钥响应缺 key：先报错而非先报成功，且不关创建�
 })
 
 // ── 大屏空态与切窗三态 ───────────────────────────────────────
-test('大屏空态只用当前窗口的 stats 判定（旧帧不得宣称「无安全事件」）', () => {
+test('大屏空态只用当前窗口的 stats 判定（旧帧不得宣称“无安全事件”）', () => {
   const screen = code('src/views/security/ThreatScreen.vue')
   const computed = section(screen, 'const showEmptyState = computed(() =>', '\n\n')
   assert.match(computed, /stats\.value\.hours === windowHours\.value/, '必须校验帧所属窗口')
@@ -222,7 +222,7 @@ test('TCP 锁图标有名称、规则开关有名称', () => {
   assert.match(reference, /role="button"/)
   // i18n 后双钉:调用点钉键,zh 母本钉文案原文(任一漂移必红)
   const zhLexicon = code('src/locales/zh/rules.ts')
-  assert.ok(zhLexicon.includes("viewFlowAria: '查看「{ruleName}」的安全处理流程'"), '流程入口 aria 原文必须在 zh 母本词条中')
+  assert.ok(zhLexicon.includes("viewFlowAria: '查看“{ruleName}”的安全处理流程'"), '流程入口 aria 原文必须在 zh 母本词条中')
   assert.ok(zhLexicon.includes("toggleStatusLabel: '{name} 的启用状态'"), '开关 aria 原文必须在 zh 母本词条中')
   assert.match(reference, /:aria-label="t\('common\.app\.rules\.list\.viewFlowAria', \{ ruleName: row\.name \}\)"/)
   assert.match(rules, /:aria-label="t\('common\.app\.rules\.list\.toggleStatusLabel', \{ name: row\.name \}\)"/)
@@ -256,7 +256,7 @@ test('关联规则 drill-down 与触发明细 tooltip 键盘可达', () => {
 })
 
 // ── 安全总览：失败态可重试 + 卡片不再伪装成功 ────────────────
-test('安全总览五路数据失败后提供「立即重试」，且并发门防重复点击', () => {
+test('安全总览五路数据失败后提供“立即重试”，且并发门防重复点击', () => {
   const page = code('src/views/security/SecurityOverview.vue')
   assert.match(page, /const reloadAll = async \(\): Promise<void> => \{/)
   assert.match(page, /if \(reloading\.value\) return/, '重复点击不得叠发五组请求')
@@ -266,7 +266,7 @@ test('安全总览五路数据失败后提供「立即重试」，且并发门�
   assert.match(page, /onMounted\(\(\) => \{ void reloadAll\(\) \}\)/)
 })
 
-test('安全总览威胁/爬虫库状态失败时切红点并显示「—」（运行状态条形态）', () => {
+test('安全总览威胁/爬虫库状态失败时切红点并显示“—”（运行状态条形态）', () => {
   const page = code('src/views/security/SecurityOverview.vue')
   assert.match(page, /:class="threatError \? 'is-down' : 'is-up'"/)
   assert.match(page, /:class="crawlerError \? 'is-down' : 'is-up'"/)

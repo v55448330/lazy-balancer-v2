@@ -56,7 +56,7 @@ func TestInspectAdminTLSCert_rejectsOversizedSingleFile(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 400", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "超过 1 MiB") {
-		t.Fatalf("body=%s, want 点名「超过 1 MiB」（不得以「证书与私钥不匹配」伪装大小问题）", rec.Body.String())
+		t.Fatalf("body=%s, want 点名“超过 1 MiB”（不得以“证书与私钥不匹配”伪装大小问题）", rec.Body.String())
 	}
 	if strings.Contains(rec.Body.String(), "不匹配") {
 		t.Fatalf("body=%s, 超限被截断后才进入配对校验（误导性文案）", rec.Body.String())

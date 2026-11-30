@@ -1335,7 +1335,7 @@ func TestCertWaitingCATickOnce_scanRowFailureWritesFailureSummary(t *testing.T) 
 		t.Fatalf("read task log: %v", readErr)
 	}
 	if !strings.Contains(string(data), "补扫失败") {
-		t.Fatalf("失败轮摘要缺失「补扫失败」: %q", string(data))
+		t.Fatalf("失败轮摘要缺失“补扫失败”: %q", string(data))
 	}
 	if strings.Contains(string(data), "补扫完成") {
 		t.Fatalf("失败轮摘要谎报完成: %q", string(data))

@@ -332,7 +332,7 @@ func TestCollectNodesSummary_aggregatesPerNode(t *testing.T) {
 		t.Fatalf("摘要缺失 slave-a 明细: %q", got)
 	}
 	if !strings.Contains(got, "slave-b：请求 44") || strings.Contains(got, "TOP 规则 无") {
-		t.Fatalf("摘要 slave-b 行错误（无 TOP 规则时不应输出「无」）: %q", got)
+		t.Fatalf("摘要 slave-b 行错误（无 TOP 规则时不应输出“无”）: %q", got)
 	}
 	// 声明了集群但当日未上报的节点必须可见（否则无法区分单机/从节点挂/上报坏）。
 	if !strings.Contains(got, "slave-c：未上报") {
@@ -443,7 +443,7 @@ func TestPublish_masterLocalEventsCarryNodeLabel(t *testing.T) {
 		t.Fatalf("本地事件 Node=%q，want %q（主节点事件须可辨识来源）", got, MasterNodeLabel())
 	}
 	if !strings.Contains(MasterNodeLabel(), "主节点") {
-		t.Fatalf("主节点标签=%q 须含「主节点」类型词", MasterNodeLabel())
+		t.Fatalf("主节点标签=%q 须含“主节点”类型词", MasterNodeLabel())
 	}
 	// 已带 Node 的事件不被覆盖（转发/显式标注语义保留）
 	Publish(Event{Type: EvtCaddyApplyFailed, Node: "custom", Fields: map[string]string{"1": "m", "2": "d"}})

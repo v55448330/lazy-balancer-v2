@@ -357,7 +357,7 @@ func TestEngine_RegisterAfterStopReportsFieldErrorFirst(t *testing.T) {
 	err := e.Register(Descriptor{Family: "t", Name: "缺 ID", Kind: KindOneshot,
 		Run: func(RunContext) error { return nil }})
 	if errors.Is(err, ErrEngineStopped) {
-		t.Fatal("非法描述符应先报字段错误，而不是「引擎已停止」（排障指向错误）")
+		t.Fatal("非法描述符应先报字段错误，而不是“引擎已停止”（排障指向错误）")
 	}
 	if err == nil || !strings.Contains(err.Error(), "ID/Family 必填") {
 		t.Fatalf("非法描述符 err=%v, want 字段错误", err)

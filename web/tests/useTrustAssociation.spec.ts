@@ -121,7 +121,7 @@ test('加入指定列表：确认 + 幂等 POST + onChanged 回调，返回完�
   assert.equal(changed, 1, '写入成功后必须通知组件刷新')
   const saves = callsOf('showSaveResult')
   assert.equal(saves.length, 1)
-  assert.match(String(saves[0].args?.[1]), /已信任——已加入 IP 名单「办公网段」/)
+  assert.match(String(saves[0].args?.[1]), /已信任——已加入 IP 名单“办公网段”/)
 })
 
 test('单击加入：策略已关联同侧非系统列表时直接加入首个列表，不创建', async () => {
@@ -173,7 +173,7 @@ test('无同侧列表：确认后创建（建单即带 IP）→ 关联 refs，�
   ])
   const saves = callsOf('mfaAwareSuccess')
   assert.equal(saves.length, 1)
-  assert.match(String(saves[0].arg), /已创建「策略 A-信任」并加入 203\.0\.113\.9/)
+  assert.match(String(saves[0].arg), /已创建“策略 A-信任”并加入 203\.0\.113\.9/)
   assert.equal(changed, 1)
 })
 
@@ -296,7 +296,7 @@ test('同名名单被受信代理网段引用：不复用（写入会改全局�
   assert.equal(assertCreatedListName(created), '策略 A-信任#5')
 })
 
-test('引用视图缺失时不得假设「未被引用」：按不可复用处理', async () => {
+test('引用视图缺失时不得假设“未被引用”：按不可复用处理', async () => {
   const { posts } = reset()
   const existing = [...lists, { id: 77, name: '策略 A-信任' }]
   const { ensureListAndJoin } = useTrustAssociation({ getList: () => existing })
@@ -426,7 +426,7 @@ test('移除：removed=true 成功提示；removed=false 如实提示 CIDR 覆�
   // （宽限窗内带「免验证」前缀），裸 ElMessage.success 不得绕过。
   const removeSaves = callsOf('showSaveResult')
   assert.equal(removeSaves.length, 1, '移除成功必须经 showSaveResult 统一呈现')
-  assert.match(String(removeSaves[0].args?.[1]), /已从「办公网段」移除/)
+  assert.match(String(removeSaves[0].args?.[1]), /已从“办公网段”移除/)
   assert.equal(callsOf('ElMessage.success').length, 0, '写成功提示不得绕过 MFA 装饰助手')
   assert.equal(changed, 1)
 
@@ -473,7 +473,7 @@ test('超长策略名创建并加入：名单名不超 50 且确认文案披露�
   assert.deepEqual(JSON.parse(String(body.entries)), [{ value: '203.0.113.9', remark: '' }], '建单载荷必须带本次 IP')
   assert.match(String(confirmArgs[0][0]), /已截断至 50 字符上限/, '确认文案必须披露截断')
   const saves = callsOf('mfaAwareSuccess')
-  assert.match(String(saves[0].arg), new RegExp(`已创建「${String(body.name)}」`), '成功文案必须用实际名单名')
+  assert.match(String(saves[0].arg), new RegExp(`已创建“${String(body.name)}”`), '成功文案必须用实际名单名')
 })
 
 // —— 写序与新鲜引用（跨会话一致性）——
@@ -498,7 +498,7 @@ test('复用既有列表：先加入 IP 再关联引用', async () => {
   assert.deepEqual(order, ['POST /security/ip-lists/77/ips', 'PUT /security/policies/5'], '条目先落库，引用后建立')
 })
 
-test('复用路径：IP 已加入但关联失败——显性披露半态且不留「已引用无条目」', async () => {
+test('复用路径：IP 已加入但关联失败——显性披露半态且不留“已引用无条目”', async () => {
   const { posts, puts } = reset()
   g.__put = async (url: string, body?: unknown) => {
     puts.push({ url, body })
@@ -511,7 +511,7 @@ test('复用路径：IP 已加入但关联失败——显性披露半态且不�
   assert.equal(puts.length, 1, '关联确实尝试过')
   const errors = callsOf('ElMessage.error')
   assert.equal(errors.length, 1, '半态必须显性披露（不得只留全局错误提示）')
-  assert.match(String(errors[0].arg), /已把 203\.0\.113\.9 加入 IP 名单「策略 A-信任」/)
+  assert.match(String(errors[0].arg), /已把 203\.0\.113\.9 加入 IP 名单“策略 A-信任”/)
   assert.match(String(errors[0].arg), /关联失败/)
   assert.match(String(errors[0].arg), /不会重复添加/, '须说明重试不会重复写入条目')
   assert.equal(creating.value, false)
@@ -658,8 +658,8 @@ test('复用路径：IP 已在列表中（added=false）且已关联——如实
   assert.equal(callsOf('mfaAwareSuccess').length, 0, '零写入不得报成功')
   assert.equal(callsOf('showSaveResult').length, 0)
   const infos = callsOf('ElMessage.info')
-  assert.equal(infos.length, 1, '必须给出「已存在」的事实说明')
-  assert.match(String(infos[0].arg), /该 IP 已在 IP 名单「策略 A-信任」中/)
+  assert.equal(infos.length, 1, '必须给出“已存在”的事实说明')
+  assert.match(String(infos[0].arg), /该 IP 已在 IP 名单“策略 A-信任”中/)
   assert.equal(changed, 1, '列表可见状态仍须刷新（entry_count 可能已过期）')
 })
 
@@ -675,10 +675,10 @@ test('复用路径：IP 已在列表中但本次补了关联——按关联口�
 
   assert.deepEqual(posts, [{ url: '/security/ip-lists/77/ips', body: { value: '203.0.113.9' } }])
   assert.deepEqual(puts, [{ url: '/security/policies/5', body: { ip_whitelist_refs: '[77]' } }], '关联确为一次写入')
-  assert.equal(callsOf('ElMessage.info').length, 0, '本次确有写入，不能只报「已存在」')
+  assert.equal(callsOf('ElMessage.info').length, 0, '本次确有写入，不能只报“已存在”')
   const saves = callsOf('mfaAwareSuccess')
   assert.equal(saves.length, 1)
-  assert.match(String(saves[0].arg), /已关联既有「策略 A-信任」/)
+  assert.match(String(saves[0].arg), /已关联既有“策略 A-信任”/)
   assert.match(String(saves[0].arg), /未重复添加/, '须说明条目未重复写入')
 })
 
@@ -714,7 +714,7 @@ test('自动名 20 次尝试全被占用：回退名由后端 409 拒绝且不�
   assert.equal(creating.value, false, '409 后必须释放占位')
 })
 
-test('创建响应缺 id：报「创建响应异常」且不再发关联请求', async () => {
+test('创建响应缺 id：报“创建响应异常”且不再发关联请求', async () => {
   const { posts, puts } = reset()
   g.__post = async (url: string, body?: unknown) => {
     posts.push({ url, body })

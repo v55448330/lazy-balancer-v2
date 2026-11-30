@@ -40,7 +40,7 @@ func TestParseTransaction_flagsORScoringBranchWithoutScore(t *testing.T) {
 		t.Fatalf("rule=%q, want 分支发射 id 3642688", rec.RuleTriggered)
 	}
 	if !rec.customRuleScoreFallback {
-		t.Fatal("OR 计分分支（raw 只置命中标记）必须走「按父规则补分」路径")
+		t.Fatal("OR 计分分支（raw 只置命中标记）必须走“按父规则补分”路径")
 	}
 	if rec.AnomalyScore != 0 {
 		t.Fatalf("anomaly_score=%d, want 0（分支 raw 不含评分字面量）", rec.AnomalyScore)

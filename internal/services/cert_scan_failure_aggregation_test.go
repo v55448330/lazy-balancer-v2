@@ -33,7 +33,7 @@ func TestReconcileMissingCertFiles_scanFailureJoinsError(t *testing.T) {
 		t.Fatalf("rebuilt=%d err=nil, want 单行 Scan 失败上抛（本轮有行未检查）", rebuilt)
 	}
 	if !strings.Contains(err.Error(), "读取待对账证书任务行") {
-		t.Fatalf("err=%v, want 归因到「读取待对账证书任务行」", err)
+		t.Fatalf("err=%v, want 归因到“读取待对账证书任务行”", err)
 	}
 }
 
@@ -75,7 +75,7 @@ func TestRunManualCertExpiryCheck_scanFailureInSummaryAndError(t *testing.T) {
 		t.Fatalf("read manual poll task log: %v", readErr)
 	}
 	if !strings.Contains(string(summary), "行读取失败已跳过") {
-		t.Fatalf("任务摘要=%q, want 标注读取失败行数（「无过期无临期」不得在存在未检查行时无条件断言）", string(summary))
+		t.Fatalf("任务摘要=%q, want 标注读取失败行数（“无过期无临期”不得在存在未检查行时无条件断言）", string(summary))
 	}
 }
 

@@ -215,7 +215,7 @@ func TestCertReconcileOnce_propagates_read_failure(t *testing.T) {
 		t.Fatalf("失败轮摘要谎报完成: %q", string(data))
 	}
 	if !strings.Contains(string(data), "状态对账失败") {
-		t.Fatalf("失败轮摘要缺失「状态对账失败」: %q", string(data))
+		t.Fatalf("失败轮摘要缺失“状态对账失败”: %q", string(data))
 	}
 }
 
@@ -251,7 +251,7 @@ func TestCertReconcileOnce_failureSummaryIncludesBackfillCount(t *testing.T) {
 		t.Fatalf("read task log: %v", readErr)
 	}
 	if !strings.Contains(string(data), "状态对账失败") || !strings.Contains(string(data), "1 个补建") {
-		t.Fatalf("失败轮摘要=%q, want 含「状态对账失败」与「1 个补建」（补建计数不得在失败轮漏报）", string(data))
+		t.Fatalf("失败轮摘要=%q, want 含“状态对账失败”与“1 个补建”（补建计数不得在失败轮漏报）", string(data))
 	}
 }
 
@@ -268,7 +268,7 @@ func TestCertReconcileOnce_healthy_round_reports_completion(t *testing.T) {
 		t.Fatalf("read task log: %v", err)
 	}
 	if !strings.Contains(string(data), "状态对账完成") {
-		t.Fatalf("健康轮摘要缺失「状态对账完成」: %q", string(data))
+		t.Fatalf("健康轮摘要缺失“状态对账完成”: %q", string(data))
 	}
 }
 
@@ -360,7 +360,7 @@ func TestCertWaitingCATickOnce_propagates_scan_read_failures(t *testing.T) {
 		t.Fatalf("read task log: %v", readErr)
 	}
 	if !strings.Contains(string(data), "补扫失败") {
-		t.Fatalf("失败轮摘要缺失「补扫失败」: %q", string(data))
+		t.Fatalf("失败轮摘要缺失“补扫失败”: %q", string(data))
 	}
 	if strings.Contains(string(data), "补扫完成") {
 		t.Fatalf("失败轮摘要谎报完成: %q", string(data))
@@ -545,7 +545,7 @@ func TestCertManualCheckOnce_runsWithoutCertificateService(t *testing.T) {
 		t.Fatalf("read task log: %v", err)
 	}
 	if !strings.Contains(string(data), "1 张临期") {
-		t.Fatalf("task log=%q, want 「1 张临期」（巡检不得因服务缺失停摆）", string(data))
+		t.Fatalf("task log=%q, want “1 张临期”（巡检不得因服务缺失停摆）", string(data))
 	}
 }
 

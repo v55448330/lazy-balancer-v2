@@ -502,7 +502,7 @@ func TestSetCRSAutoUpdate_schedulesNextUpdate(t *testing.T) {
 	}
 	_, _, _, _, _, nextUpdate, _ := crsVersionRow(t)
 	if nextUpdate == "" {
-		t.Fatal("开启自动更新后 next_update 为空——「下次更新」将显示 — 直到调度器首 tick")
+		t.Fatal("开启自动更新后 next_update 为空——“下次更新”将显示 — 直到调度器首 tick")
 	}
 
 	if err := SetCRSAutoUpdate(false); err != nil {

@@ -591,7 +591,7 @@ func TestThreatUpdate_contentHashCompare_andReloadAudit(t *testing.T) {
 		t.Fatalf("读审计库: %v", err)
 	}
 	if auditCount != 0 {
-		t.Fatal("热路径收敛未发生重载，不得落「重载」审计（审计真实性）")
+		t.Fatal("热路径收敛未发生重载，不得落“重载”审计（审计真实性）")
 	}
 
 	// run2：同内容（同序）→ 不刷新、哈希不变、更新日志留痕「未变化」
@@ -670,7 +670,7 @@ func TestThreatUpdate_listExistenceQueryErrorNotFastPathSuccess(t *testing.T) {
 	// Then：不得标 success 快速返回——完整路径写库失败落 failed
 	status, _, message, _, _ := readThreatRow(t, "ustc")
 	if status != "failed" {
-		t.Fatalf("COUNT 失败时被按「存在」跳过并标 success: status=%s message=%q, want failed", status, message)
+		t.Fatalf("COUNT 失败时被按“存在”跳过并标 success: status=%s message=%q, want failed", status, message)
 	}
 	if message == "" {
 		t.Fatal("failed 行必须携带失败原因")

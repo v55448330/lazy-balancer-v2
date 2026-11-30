@@ -125,7 +125,7 @@ func TestWatchdogCheckOnce_cancelAfterCheckSkipsBookkeeping(t *testing.T) {
 	// 对账留痕必须与状态同一判定点产出：审计 append-only，回滚撤不回已落库的行，
 	// 取消轮只能靠「不写」保证「审计怎么说、状态就怎样」。
 	if audits := countConfigDriftAudits(t, "配置漂移"); audits != 0 {
-		t.Fatalf("中段取消轮不得落「配置漂移」审计：得到 %d 条", audits)
+		t.Fatalf("中段取消轮不得落“配置漂移”审计：得到 %d 条", audits)
 	}
 	if strings.Contains(logs.String(), "运行配置与规则数据不一致") {
 		t.Fatalf("中段取消轮不得输出漂移运行日志: %q", logs.String())
@@ -181,7 +181,7 @@ func TestWatchdogCheckOnce_cancelAfterRecoveryKeepsDriftAuditFree(t *testing.T) 
 		t.Fatalf("活 ctx 恢复轮应正常完成: %v", err)
 	}
 	if audits := countConfigDriftAudits(t, "配置恢复"); audits != 1 {
-		t.Fatalf("前置：活 ctx 恢复轮必须落 1 条「配置恢复」审计：得到 %d 条", audits)
+		t.Fatalf("前置：活 ctx 恢复轮必须落 1 条“配置恢复”审计：得到 %d 条", audits)
 	}
 	// 复位到「已确认漂移」形态，进入取消轮。
 	configDriftMu.Lock()
@@ -232,7 +232,7 @@ func TestWatchdogCheckOnce_cancelAfterRecoveryKeepsDriftAuditFree(t *testing.T) 
 		t.Fatalf("取消轮必须回滚到漂移快照: %+v", drift)
 	}
 	if audits := countConfigDriftAudits(t, "配置恢复"); audits != 1 {
-		t.Fatalf("取消轮不得新增「配置恢复」审计（仅前置活 ctx 轮那 1 条）：得到 %d 条", audits)
+		t.Fatalf("取消轮不得新增“配置恢复”审计（仅前置活 ctx 轮那 1 条）：得到 %d 条", audits)
 	}
 	if got := strings.Count(logs.String(), "运行配置与规则数据已恢复一致"); got != 1 {
 		t.Fatalf("取消轮不得新增恢复运行日志（仅前置活 ctx 轮那 1 条）：得到 %d 条，%q", got, logs.String())
@@ -261,7 +261,7 @@ func TestWatchdogCheckOnce_liveCtxChecksNormally(t *testing.T) {
 	}
 	// 活 ctx 的确认轮照常落账（留痕延后不得变成留痕丢失）。
 	if audits := countConfigDriftAudits(t, "配置漂移"); audits != 1 {
-		t.Fatalf("确认漂移轮必须落 1 条「配置漂移」审计：得到 %d 条", audits)
+		t.Fatalf("确认漂移轮必须落 1 条“配置漂移”审计：得到 %d 条", audits)
 	}
 }
 

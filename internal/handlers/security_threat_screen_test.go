@@ -2690,7 +2690,7 @@ func TestThreatScreenAttackFlow_filtersReservedAndDisclosesGap(t *testing.T) {
 		t.Fatalf("events=%+v, want 仅公网事件 seq=%d（保留地址过滤后游标不得回退）", first.Events, publicSeq)
 	}
 	if first.Events[0].Country == "" {
-		t.Fatalf("country 不得为空（未命中归属地时回退「未知」）")
+		t.Fatalf("country 不得为空（未命中归属地时回退“未知”）")
 	}
 	if !first.Enabled || first.SampleN != 1 || first.NextSeq != publicSeq || first.Gap {
 		t.Fatalf("首屏 enabled=%v sample_n=%d next=%d gap=%v, want true/1/%d/false",

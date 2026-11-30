@@ -145,7 +145,7 @@ test('拦截页步骤：汇总卡替代逐条重复提示（主行 + 例外分�
   // 汇总卡：主行 + 例外分面（仅存在才渲染）+ 数据源复用绑定链/归因单源
   assert.match(text, /const blockPageSummary = computed/)
   assert.match(text, /t\('app\.security\.policies\.bp\.pageActive', \{ n: total, page: pageName \}\)/)
-  assert.ok(code('src/locales/zh/security.ts').includes('均显示本拦截页「{page}」'), '汇总主行原文必须在 zh 母本词条中')
+  assert.ok(code('src/locales/zh/security.ts').includes('均显示本拦截页“{page}”'), '汇总主行原文必须在 zh 母本词条中')
   assert.match(text, /if \(tcpCount > 0\)/, 'TCP 例外行条件渲染')
   assert.match(text, /if \(fallbackCount > 0\)/, '兜底差异例外行条件渲染')
   assert.match(text, /boundRuleRows\.value\)/, '汇总数据源=绑定列表单源（禁平行实现）')

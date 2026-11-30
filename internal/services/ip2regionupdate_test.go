@@ -1561,7 +1561,7 @@ func TestIP2RegionUpdateRun_rollbackWithUnknownPreviousVersionWritesSentinel(t *
 	}
 	m.run("manual", nil)
 	if fetched == 0 {
-		t.Fatal("回滚后的下一轮未重新拉取远端 tag（被「已是最新」短路）")
+		t.Fatal("回滚后的下一轮未重新拉取远端 tag（被“已是最新”短路）")
 	}
 	version, status, _, _, _, _, _ = ip2RegionVersionRow(t)
 	if status != "success" || version != "v3.1.0" {

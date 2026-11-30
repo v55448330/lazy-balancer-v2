@@ -162,14 +162,14 @@ func TestL4BindingGate_tcpRejectsG23PoliciesWithNewMessage(t *testing.T) {
 		for name, id := range map[string]int{"stage2": stage2, "stage3": stage3} {
 			rec := l4GateBind(t, router, entry, id, "lb_gate_tcp_g2")
 			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "TCP 不支持的能力") {
-				t.Fatalf("entry=%s policy=%s: %d %s, want 400「TCP 不支持的能力」", entry, name, rec.Code, rec.Body.String())
+				t.Fatalf("entry=%s policy=%s: %d %s, want 400“TCP 不支持的能力”", entry, name, rec.Code, rec.Body.String())
 			}
 		}
 	}
 	// 批量入口：进 skipped 分项（200），reason 同文案族。
 	rec := l4GateBind(t, router, "batch", stage2, "lb_gate_tcp_g2")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "TCP 不支持的能力") {
-		t.Fatalf("batch TCP+stage2: %d %s, want 200 skipped「TCP 不支持的能力」", rec.Code, rec.Body.String())
+		t.Fatalf("batch TCP+stage2: %d %s, want 200 skipped“TCP 不支持的能力”", rec.Code, rec.Body.String())
 	}
 	// 终态一致：任何入口都不得落库 G2/G3 绑定。
 	if bound := queryBoundPolicyIDs(t, "lb_gate_tcp_g2"); len(bound) != 0 {

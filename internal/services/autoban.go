@@ -1614,10 +1614,10 @@ func ensureAutobanPresetListID() (int64, error) {
 	}
 	created, cerr := db.EnsureSystemIPList(database, AutobanPresetListName, autobanPresetListDescription, "自动封禁")
 	if cerr != nil {
-		return 0, fmt.Errorf("补建预置名单「%s」: %w", AutobanPresetListName, cerr)
+		return 0, fmt.Errorf("补建预置名单“%s”: %w", AutobanPresetListName, cerr)
 	}
 	if err := database.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? AND COALESCE(system,0)=1`, AutobanPresetListName).Scan(&id); err != nil {
-		return 0, fmt.Errorf("预置名单「%s」补建后仍不可见: %w", AutobanPresetListName, err)
+		return 0, fmt.Errorf("预置名单“%s”补建后仍不可见: %w", AutobanPresetListName, err)
 	}
 	if created {
 		Logf("warn", "自动封禁预置名单缺失，已自动补建 system=1 行（若存在同名用户列表请重命名以消除歧义）")

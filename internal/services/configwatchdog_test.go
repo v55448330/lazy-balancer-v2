@@ -401,7 +401,7 @@ func TestConfigWatchdog_debounceRoundDoesNotCountOrHeartbeat(t *testing.T) {
 	// 也不得让窗口跨过它继续累计——否则凑满 60 个干净轮即发出「近 60 轮无漂移」
 	// 的反事实心跳）
 	if data, err := os.ReadFile(taskengine.TaskLogPath("config-watchdog")); err == nil && strings.Contains(string(data), "配置一致") {
-		t.Fatalf("防抖轮不得输出「配置一致」心跳: %q", string(data))
+		t.Fatalf("防抖轮不得输出“配置一致”心跳: %q", string(data))
 	}
 	configDriftMu.RLock()
 	rounds, streak := configDriftCleanRounds, configDriftStreak

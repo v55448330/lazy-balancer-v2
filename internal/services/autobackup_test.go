@@ -740,7 +740,7 @@ func TestAutoBackupScheduled_advancesOutOfBandInvalidWatermark(t *testing.T) {
 	}
 	got, perr := time.Parse(time.RFC3339, lastRun)
 	if perr != nil {
-		t.Fatalf("last_run=%q 仍为非法形态：非法水位线必须按「未跑过」被覆盖", lastRun)
+		t.Fatalf("last_run=%q 仍为非法形态：非法水位线必须按“未跑过”被覆盖", lastRun)
 	}
 
 	// Then 2：覆盖后下一槽在未来——不再每 tick 判到期重跑全量备份。

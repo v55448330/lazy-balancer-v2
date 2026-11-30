@@ -234,13 +234,16 @@
                 {{ t('common.app.views.keys.copyConfig') }}
               </el-button>
             </div>
-            <FormNote block scope="field">{{ t('common.app.views.keys.certHint') }}</FormNote>
+            <FormNote block scope="field">
+              <p>{{ t('common.app.views.keys.mcpConfigHint') }}</p>
+              <p>{{ t('common.app.views.keys.certHint') }}</p>
+            </FormNote>
           </div>
         </el-form-item>
       </el-form>
       </section>
 
-      <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.keys.apiKeyHeaderNote') }}</span></div>
+      <FormNote block><p>{{ t('common.app.views.keys.apiKeyHeaderNote') }}</p></FormNote>
 
       <el-collapse class="mcp-agent-guide">
         <el-collapse-item :title="t('common.app.views.keys.agentGuideTitle')" name="agent-guide">
@@ -280,7 +283,7 @@
           </div>
         </el-collapse-item>
         <el-collapse-item :title="t('common.app.views.keys.toolListTitle')" name="tools-list">
-          <div class="info-note-bar mcp-table-scroll-hint"><span class="info-note-desc">{{ t('common.app.views.keys.toolListScrollHint') }}</span></div>
+          <FormNote block class="mcp-table-scroll-hint"><p>{{ t('common.app.views.keys.toolListScrollHint') }}</p></FormNote>
           <div v-loading="mcpToolsLoading" class="mcp-tools-table">
             <div v-if="mcpToolsError" class="info-note-bar">
               <span class="info-note-desc">{{ mcpToolsError }}</span>
@@ -378,7 +381,7 @@
           </div>
           <FormNote block scope="field">{{ t('common.app.views.keys.permHint') }}</FormNote>
         </el-form-item>
-        <div v-if="!isAdmin" class="info-note-bar readonly-alert"><span class="info-note-desc">{{ t('common.app.views.keys.readOnlyOnlyTip') }}</span></div>
+        <FormNote v-if="!isAdmin" block tone="warning"><p>{{ t('common.app.views.keys.readOnlyOnlyTip') }}</p></FormNote>
         <DialogSectionHeader class="key-section" :title="t('common.app.views.keys.expirySourceSection')" />
         <el-form-item :label="t('common.app.views.keys.expiresAt')" :error="createExpiresError">
           <el-date-picker
@@ -455,7 +458,7 @@
           </div>
           <FormNote block scope="field">{{ t('common.app.views.keys.permHint') }}</FormNote>
         </el-form-item>
-        <div v-if="!isAdmin" class="info-note-bar readonly-alert"><span class="info-note-desc">{{ t('common.app.views.keys.readOnlyOnlyTip') }}</span></div>
+        <FormNote v-if="!isAdmin" block tone="warning"><p>{{ t('common.app.views.keys.readOnlyOnlyTip') }}</p></FormNote>
         <DialogSectionHeader class="key-section" :title="t('common.app.views.keys.expirySourceSection')" />
         <el-form-item :label="t('common.app.views.keys.expiresAt')" :error="featureExpiresError">
           <el-date-picker
@@ -531,7 +534,7 @@
       <template #header>
         <DialogHeader :icon="CircleCheckFilled" :title="t('common.app.views.keys.createdTitle')" :subtitle="t('common.app.views.keys.createdSubtitle')" tone="success" />
       </template>
-      <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.keys.createdNote') }}</span></div>
+      <FormNote block><p>{{ t('common.app.views.keys.createdNote') }}</p></FormNote>
       <div class="dialog-panel created-key-box">
         <code class="created-key-text">{{ createdKey }}</code>
         <el-button size="default" type="primary" @click="copyCreatedKey">
@@ -1129,8 +1132,6 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 
 .key-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .key-actions :deep(.el-icon) { margin-right: 4px; }
-
-.readonly-alert { margin: 0px 0 16px; }
 
 .mcp-agent-guide { margin-bottom: 20px; }
 .mcp-guide-text { color: var(--el-text-color-regular); font-size: 13px; line-height: 1.6; }

@@ -156,8 +156,7 @@
                 </div>
               </el-collapse-transition>
             </div>
-            <div v-if="isTcp" class="info-note-bar"><span class="info-note-desc">{{ t('common.app.rules.flow.trustModeTcpNote') }}</span></div>
-            <div v-else class="info-note-bar"><span class="info-note-desc">{{ t('common.app.rules.flow.trustModeHttpNote') }}</span></div>
+            <FormNote block><p>{{ t(isTcp ? 'common.app.rules.flow.trustModeTcpNote' : 'common.app.rules.flow.trustModeHttpNote') }}</p></FormNote>
             </template>
             <div v-else class="flow-detail-line">{{ t('common.app.rules.flow.trustNotEnabled') }}</div>
           </div>
@@ -276,9 +275,9 @@
                 </div>
               </template>
               <div v-else class="flow-stage-empty">{{ t('common.app.rules.flow.stageNotEnabled') }}</div>
-              <div class="info-note-bar">
-                <span class="info-note-desc">{{ typedStageByKey(node.key)!.stage === 1 ? (isTcp ? TCP_STAGE1_FOOTNOTE : stage1Footnote) : t('common.app.rules.flow.stageFailStopHint', { footnote: typedStageByKey(node.key)!.footnote ? `；${typedStageByKey(node.key)!.footnote}` : '' }) }}</span>
-              </div>
+              <FormNote block>
+                <p>{{ typedStageByKey(node.key)!.stage === 1 ? (isTcp ? TCP_STAGE1_FOOTNOTE : stage1Footnote) : t('common.app.rules.flow.stageFailStopHint', { footnote: typedStageByKey(node.key)!.footnote ? `；${typedStageByKey(node.key)!.footnote}` : '' }) }}</p>
+              </FormNote>
               </template>
           </div>
         </el-collapse-transition>
@@ -412,6 +411,7 @@ import type {
 } from '@/utils/securityStages'
 import { useI18n } from 'vue-i18n'
 import StatusTag from '@/components/common/StatusTag.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import { ruleHealthSummaryTone, upstreamProtocolTone, upstreamStateTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
 

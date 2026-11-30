@@ -136,7 +136,7 @@ func TestImportConfigBackup_noStalledWarningWhenCertQueueActive(t *testing.T) {
 	}
 	warnings := decodeImportWarnings(t, response)
 	if warningsContain(warnings, "未重排") {
-		t.Fatalf("warnings=%v, want 无「未重排」披露（队列激活时导入会重排非终态任务）", warnings)
+		t.Fatalf("warnings=%v, want 无“未重排”披露（队列激活时导入会重排非终态任务）", warnings)
 	}
 	// 审计通道同样不得误报（否则每次正常导入都在操作日志里留下停滞告警）。
 	if rows, detail := stalledCertAuditRows(t); rows != 0 {
@@ -247,7 +247,7 @@ func TestImportConfigBackup_queueResumeAndDisclosureWhenNormalizeFails(t *testin
 		t.Fatalf("warnings=%v, want 含恢复未完成专项披露", warnings)
 	}
 	if warningsContain(warnings, "因证书签发任务已停止而未重排") {
-		t.Fatalf("warnings=%v, 队列已恢复时不得出现「用户停止」停滞文案", warnings)
+		t.Fatalf("warnings=%v, 队列已恢复时不得出现“用户停止”停滞文案", warnings)
 	}
 	var auditCount int
 	if err := db.AuditDB.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE resource='配置备份' AND detail LIKE '%导入后的任务恢复未完成%'`).Scan(&auditCount); err != nil {
@@ -299,7 +299,7 @@ func TestImportConfigBackup_queueRecoveryFailureDisclosedAsResumed(t *testing.T)
 		t.Fatalf("warnings=%v, want 含恢复未完成专项披露", warnings)
 	}
 	if warningsContain(warnings, "因证书签发任务已停止而未重排") {
-		t.Fatalf("warnings=%v, 队列已恢复时不得出现「用户停止」停滞文案", warnings)
+		t.Fatalf("warnings=%v, 队列已恢复时不得出现“用户停止”停滞文案", warnings)
 	}
 }
 
@@ -328,7 +328,7 @@ func TestImportConfigBackup_stoppedQueueNormalizeFailureDoesNotClaimResumed(t *t
 	}
 	warnings := decodeImportWarnings(t, response)
 	if warningsContain(warnings, "已恢复运行") {
-		t.Fatalf("warnings=%v, 队列未恢复却谎报「已恢复运行」", warnings)
+		t.Fatalf("warnings=%v, 队列未恢复却谎报“已恢复运行”", warnings)
 	}
 	if !warningsContain(warnings, "证书签发任务保持停止，且导入后的任务恢复未完成") {
 		t.Fatalf("warnings=%v, want 停止态+恢复未完成的如实披露", warnings)

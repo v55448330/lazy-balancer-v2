@@ -92,7 +92,7 @@ func TestImportAbort_indeterminateCommitPreservesCertsWhenCommittedRecoveryFails
 		t.Fatalf("abort 错误链缺少恢复失败归因: %v", abortErr)
 	}
 	if rows := committedRecoveryFailureAudits(t); rows != 1 {
-		t.Fatalf("「恢复已提交视图运行配置失败」审计行=%d, want 1（失败必须落系统审计）", rows)
+		t.Fatalf("“恢复已提交视图运行配置失败”审计行=%d, want 1（失败必须落系统审计）", rows)
 	}
 	// 证书文件的正面契约：确定性回滚禁止（否则制造确定分叉），已提交视图
 	// 对账又在坏规则处失败——磁盘必须停在导入候选字节，既不回旧字节，也不被

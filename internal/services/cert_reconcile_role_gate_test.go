@@ -69,7 +69,7 @@ func TestCertReconcileOnce_demoteDuringRoundSkipsWrites(t *testing.T) {
 	}
 	log := readCertReconcileLog(t)
 	if !strings.Contains(log, "状态对账中止") {
-		t.Fatalf("中止轮摘要缺失「状态对账中止」: %q", log)
+		t.Fatalf("中止轮摘要缺失“状态对账中止”: %q", log)
 	}
 	if strings.Contains(log, "状态对账完成") {
 		t.Fatalf("中止轮摘要谎报完成: %q", log)
@@ -90,7 +90,7 @@ func TestCertReconcileOnce_masterRoundStillBackfills(t *testing.T) {
 		t.Fatalf("主节点补建 %d 行, want 1", got)
 	}
 	if log := readCertReconcileLog(t); !strings.Contains(log, "状态对账完成") {
-		t.Fatalf("健康轮摘要缺失「状态对账完成」: %q", log)
+		t.Fatalf("健康轮摘要缺失“状态对账完成”: %q", log)
 	}
 }
 
@@ -117,6 +117,6 @@ func TestCertReconcileOnce_cancelledContextStopsWrites(t *testing.T) {
 		t.Fatalf("取消后补建 %d 行, want 0", got)
 	}
 	if log := readCertReconcileLog(t); !strings.Contains(log, "状态对账中止") || strings.Contains(log, "状态对账完成") {
-		t.Fatalf("取消轮摘要必须归因「状态对账中止」且不得报完成: %q", log)
+		t.Fatalf("取消轮摘要必须归因“状态对账中止”且不得报完成: %q", log)
 	}
 }

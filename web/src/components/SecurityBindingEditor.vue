@@ -69,7 +69,7 @@
     <!-- 策略侧：规则选择器（复用 rule picker 交互；每行显示当前绑定集合） -->
     <template v-else>
       <!-- 空白名单策略：绑定入口与保存入口同口径警示 -->
-      <div v-if="currentPolicyEmptyAllow" class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.secBinding.emptyAllowPolicyNote', { policy: policyName ?? '' }) }}</span></div>
+      <FormNote v-if="currentPolicyEmptyAllow" block tone="warning"><p>{{ t('common.app.views.secBinding.emptyAllowPolicyNote', { policy: policyName ?? '' }) }}</p></FormNote>
       <div class="picker-toolbar">
         <el-input v-model="pickerSearch" :placeholder="t('common.app.views.secBinding.searchPlaceholder')" clearable :prefix-icon="Search" class="picker-search" :disabled="saving" />
         <!-- 协议筛选（默认 HTTP）：TCP（阶段 0/1）放开后候选混排，默认档保持既有 HTTP 选择视野 -->

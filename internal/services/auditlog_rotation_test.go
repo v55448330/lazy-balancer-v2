@@ -458,7 +458,7 @@ func TestRotateAuditLog_continuousWritesStillTruncate(t *testing.T) {
 
 	// Then：活文件确实被截断；.1 尺寸与单次轮转窗口同量级、不随 tick 累积
 	if truncated == 0 {
-		t.Fatal("30 个 tick 内活文件从未被截断：持续写入把「已摄取」误判成「仍有未摄取字节」")
+		t.Fatal("30 个 tick 内活文件从未被截断：持续写入把“已摄取”误判成“仍有未摄取字节”")
 	}
 	if want := 8 * docLen; archiveFinal > want {
 		t.Fatalf(".1 size=%d, want ≤%d（归档不得随 tick 数累积增长）", archiveFinal, want)
@@ -542,7 +542,7 @@ func TestRotateAuditLog_truncateDeferredReturnsSentinel(t *testing.T) {
 
 	// Then
 	if !errors.Is(err, errAuditRotationDeferred) {
-		t.Fatalf("err=%v, want errAuditRotationDeferred（截断推迟必须与「无需轮转」区分）", err)
+		t.Fatalf("err=%v, want errAuditRotationDeferred（截断推迟必须与“无需轮转”区分）", err)
 	}
 	live, statErr := os.Stat(logPath)
 	if statErr != nil {

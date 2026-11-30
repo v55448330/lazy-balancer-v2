@@ -43,7 +43,7 @@
       <el-text type="info" size="small">{{ t('common.app.views.mfa.bindingFor', { username }) }}</el-text>
     </div>
     <div v-else class="mfa-recovery-column">
-      <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.views.mfa.recoveryOnceBadge') }}</span><span class="info-note-sub">{{ t('common.app.views.mfa.recoveryOnceHint') }}</span></div>
+      <FormNote block><p>{{ t('common.app.views.mfa.recoveryOnceBadge') }}</p><p>{{ t('common.app.views.mfa.recoveryOnceHint') }}</p></FormNote>
       <div class="mfa-recovery-grid">
         <div v-for="item in recoveryCodes" :key="item" class="mfa-recovery-code">{{ item }}</div>
       </div>
@@ -69,6 +69,7 @@ import { ElMessageBox } from 'element-plus'
 import { Lock } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
 import DialogHeader from '@/components/DialogHeader.vue'
+import FormNote from '@/components/common/FormNote.vue'
 import { request, mfaAwareSuccess, sanitizeTotpDigits } from '@/utils/api'
 import { copyText } from '@/utils/copy'
 import { createOneTimeSecretCloseGuard } from '@/utils/oneTimeSecretGuard'

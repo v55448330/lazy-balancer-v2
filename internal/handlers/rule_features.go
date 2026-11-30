@@ -446,7 +446,7 @@ func validateRuleFeatures(input ruleFeatureInput) error {
 				if i < len(input.EnabledUpstreamHosts) {
 					host = input.EnabledUpstreamHosts[i]
 				}
-				return fmt.Errorf("NTLM 兼容不支持与「HTTPS 上游 + origin_domain」组合（上游 %s）：该组合下连接走 TLS 直连通道，将旁路 NTLM 接管并泄漏连接", host)
+				return fmt.Errorf("NTLM 兼容不支持与“HTTPS 上游 + origin_domain”组合（上游 %s）：该组合下连接走 TLS 直连通道，将旁路 NTLM 接管并泄漏连接", host)
 			}
 		}
 	}

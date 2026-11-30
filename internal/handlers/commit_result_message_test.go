@@ -55,7 +55,7 @@ func TestFinishTxApply_commitFailureReportsUncertainOutcome(t *testing.T) {
 		t.Fatalf("提交失败响应未表述结果不确定: %s", rec.Body.String())
 	}
 	if strings.Contains(rec.Body.String(), "提交事务失败") {
-		t.Fatalf("提交失败响应仍断言「提交事务失败」: %s", rec.Body.String())
+		t.Fatalf("提交失败响应仍断言“提交事务失败”: %s", rec.Body.String())
 	}
 
 	// Then：审计（失败行）同口径，且不留确定性断言。
@@ -67,7 +67,7 @@ func TestFinishTxApply_commitFailureReportsUncertainOutcome(t *testing.T) {
 		t.Fatalf("审计 detail=%q, want 提交结果不确定口径", detail)
 	}
 	if strings.Contains(detail, "提交事务失败") {
-		t.Fatalf("审计 detail=%q 仍断言「提交事务失败」", detail)
+		t.Fatalf("审计 detail=%q 仍断言“提交事务失败”", detail)
 	}
 }
 
@@ -100,6 +100,6 @@ func TestCommitFailureWordingHasSingleSource(t *testing.T) {
 		t.Errorf("audit.commitUncertain 母本=%q, 响应常量=%q（必须逐字相等）", got, commitUncertainLabel)
 	}
 	if strings.Contains(commitUncertainLabel, "失败") {
-		t.Fatalf("commitUncertainLabel=%q 不得含「失败」断言", commitUncertainLabel)
+		t.Fatalf("commitUncertainLabel=%q 不得含“失败”断言", commitUncertainLabel)
 	}
 }

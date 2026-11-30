@@ -155,7 +155,7 @@ func TestThreatSystemListRename_avoidCollisionOnRenameTarget(t *testing.T) {
 		t.Fatalf("冲突用户行改名=%q 与已占用行同名（产生同名双行）", renamedName)
 	}
 	if !strings.HasPrefix(renamedName, fmt.Sprintf("%s（用户 %d", newName, conflictID)) {
-		t.Fatalf("冲突用户行改名=%q, want 以「%s（用户 %d」为基础形", renamedName, newName, conflictID)
+		t.Fatalf("冲突用户行改名=%q, want 以“%s（用户 %d”为基础形", renamedName, newName, conflictID)
 	}
 	var dupNames int
 	if err := DB.QueryRow(`SELECT COUNT(*) FROM (SELECT name FROM security_ip_lists WHERE system=0 GROUP BY name HAVING COUNT(*)>1)`).Scan(&dupNames); err != nil {

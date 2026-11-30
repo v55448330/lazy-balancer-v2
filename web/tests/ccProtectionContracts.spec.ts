@@ -68,7 +68,7 @@ test('CC 检测开启但人机验证关闭：保存警告接线（非阻断）+ 
   // 保留作历史/导入数据防御。
   const zhTip = zhSec.match(/"ccNeedsHuman": "([^"]*)"/)
   assert.ok(zhTip, 'ccNeedsHuman zh 词条必须在场')
-  assert.match(zhTip![1], /仅在人机验证开启时生效|人机验证关闭/, '警告口径必须为「仅人机开启时生效」')
+  assert.match(zhTip![1], /仅在人机验证开启时生效|人机验证关闭/, '警告口径必须为“仅人机开启时生效”')
   assert.ok(enSec.includes('"ccNeedsHuman"'), 'ccNeedsHuman en 词条必须成对在场')
 })
 
@@ -83,7 +83,7 @@ test('阶段 2 未配挑战页（0）：保存校验放行（内置挑战页一�
   assert.match(save, /challengePageMissingWidget\.value/, '保存门必须消费占位符校验谓词')
 })
 
-test('拦截页 0 选项：stage2 全隐藏（auto 语义由显式内置页取代），非 stage2 如实叫「不使用拦截页」', () => {
+test('拦截页 0 选项：stage2 全隐藏（auto 语义由显式内置页取代），非 stage2 如实叫“不使用拦截页”', () => {
   // stage2：0 选项整体隐藏（challenge/queue/reject 一致）——0=内置自动选页与显式选页语义混淆
   assert.match(policies, /:label="t\('app\.security\.policies\.bp\.noPageDefault'\)"/, '0 选项 label 统一 noPageDefault')
   assert.match(policies, /<el-option v-if="editorPolicyType !== 'stage2'" :value="0"/, 'stage2 必须隐藏 0 选项')
@@ -92,12 +92,16 @@ test('拦截页 0 选项：stage2 全隐藏（auto 语义由显式内置页取�
   assert.match(policies, /action === 'reject' && \(form\.value\.block_page_id === 0 \|\| form\.value\.block_page_id === 1\)/, 'reject 0/通用默认页接管为 9001')
   // 只读投影：stage2 存量 0 行显示内置自动语义（不宣称「不使用自定义」）
   assert.match(policies, /d\.human_verify_mode[\s\S]{0,80}stage2BuiltinPageLegacy/, '只读查看投影 0 页走内置页口径')
-  // zh 文案：非 stage2 0 选项如实=兜底显示绑定链首个有页策略的页面、全链无页 403（无页时
-  // 状态码不生效，选项名不得宣称「直接返回状态码」）；存量 stage2 0 行=内置自动
+  // zh 文案：非 stage2 0 选项名只说“不使用拦截页”（下拉里放得下），兜底语义（兜底显示绑定链
+  // 首个有页策略的页面、全链无页 403；无页时状态码不生效）由字段说明 noPageTipDefault 承担
+  // （2026-11-30 用户裁定：长解释挪到字段说明）；存量 stage2 0 行=内置自动
   const opt = zhSec.match(/"noPageDefault": "([^"]*)"/)
+  const optTip = zhSec.match(/"noPageTipDefault": "([^"]*)"/)
   const legacy = zhSec.match(/"stage2BuiltinPageLegacy": "([^"]*)"/)
-  assert.ok(opt && legacy, 'noPageDefault/stage2BuiltinPageLegacy 词条必须在场')
-  assert.match(opt![1], /不使用拦截页（兜底显示绑定链首个有页策略的页面；全链无页时返回 Caddy 默认 403）/, '0 选项必须如实宣称无拦截页（与兜底页 / 全链无页 403 两条提示同口径）')
+  assert.ok(opt && optTip && legacy, 'noPageDefault/noPageTipDefault/stage2BuiltinPageLegacy 词条必须在场')
+  assert.equal(opt![1], '不使用拦截页', '0 选项名不得再宣称“直接返回状态码”，兜底语义不在下拉里展开')
+  assert.match(optTip![1], /兜底显示绑定链首个有页策略的页面；全链无页时返回 Caddy 默认 403/, '兜底语义必须在字段说明里如实保留')
+  assert.match(policies, /<FormNote v-if="!challengePageMissingWidget && form\.block_page_id === 0" block scope="field">\s*<p>\{\{ t\('app\.security\.policies\.bp\.noPageTipDefault'\) \}\}<\/p>/, '选 0 时字段说明必须出现在拦截页面表单项内')
   assert.match(legacy![1], /内置挑战页（按动作自动选用）/, '存量 stage2 0 行如实呈现内置自动')
   assert.ok(enSec.includes('"stage2BuiltinPageLegacy"'), 'en 侧齐备')
   // 死键不得复活：stage2 三态提示键已随 0 不可达退役
@@ -127,13 +131,13 @@ test('CC 未配页/策略页行文案：无直接封禁宣称，封禁走自动�
 })
 
 // ── 6. stage2Footnote：挑战发放/失败产生事件行，不计拦截/检测/攻击面 ──
-test('阶段 2 脚注：挑战/通过不计拦截、检测与攻击面统计（不宣称「不产生安全事件」）', () => {
+test('阶段 2 脚注：挑战/通过不计拦截、检测与攻击面统计（不宣称“不产生安全事件”）', () => {
   const model = buildStageModel([bindingOf()], [policyOf({ human_verify_mode: 'force' })], [], [])
   const footnote = model.stages[2].footnote ?? ''
   assert.doesNotMatch(footnote, /不产生安全事件/, '挑战发放/失败实际产生事件行，不得宣称零事件')
   assert.match(footnote, /不计入拦截、检测与攻击面统计/, '必须如实呈现统计口径')
-  assert.match(footnote, /安全总览「CC 防护」卡片/, '统计入口指引保留')
-  assert.match(zhView, /'stage2Footnote': 'CC 防护的挑战\/通过不计入拦截、检测与攻击面统计；挑战\/封禁统计见安全总览「CC 防护」卡片'/)
+  assert.match(footnote, /安全总览“CC 防护”卡片/, '统计入口指引保留')
+  assert.match(zhView, /'stage2Footnote': 'CC 防护的挑战\/通过不计入拦截、检测与攻击面统计；挑战\/封禁统计见安全总览“CC 防护”卡片'/)
   assert.match(enView, /'stage2Footnote': 'CC protection challenges\/passes are not counted in block, detection or attack-surface stats; challenge\/ban stats are in the Security overview CC card'/)
 })
 
@@ -231,7 +235,7 @@ test('总览域口径标签死键清除：overview.autoban.scope* 四键 zh/en �
 })
 
 // ── 9. 自动封禁配置弹框注释与实现同口径（挑战发放/失败按维度计数） ──
-test('自动封禁配置弹框注释：四维口径（WAF 两族 + 挑战发放/失败），不宣称「只吃阶段 3 命中」', () => {
+test('自动封禁配置弹框注释：四维口径（WAF 两族 + 挑战发放/失败），不宣称“只吃阶段 3 命中”', () => {
   // section() 只在注释外匹配 marker，无法切注释体；注释口径钉直接对原始源切片。
   const raw = source('src/views/security/SecurityEvents.vue')
   const start = raw.indexOf('<!-- 喂入门')
@@ -239,7 +243,7 @@ test('自动封禁配置弹框注释：四维口径（WAF 两族 + 挑战发放/
   const end = raw.indexOf('-->', start)
   assert.ok(end > start, '喂入门注释必须闭合')
   const comment = raw.slice(start, end)
-  assert.doesNotMatch(comment, /只吃阶段 3 命中/, '旧注释「只吃阶段 3 命中」与四维口径不符，必须改写')
+  assert.doesNotMatch(comment, /只吃阶段 3 命中/, '旧注释“只吃阶段 3 命中”与四维口径不符，必须改写')
   assert.match(comment, /挑战发放\/失败|challenge_issued|challenge_failed/, '注释必须涵盖挑战发放/失败维度')
   assert.match(comment, /autobanStage3Eligible/, '注释必须指向后端阶段门谓词单源')
 })
@@ -299,6 +303,6 @@ test('新增/改动词条 zh 侧可解析（无裸键回退）', () => {
   for (const [key, token] of keys) {
     const zh = tSafe(key, { name: '页' })
     assert.notEqual(zh, key, `zh 词条 ${key} 不得裸键回退`)
-    assert.ok(zh.includes(token), `zh 词条 ${key} 口径必须含「${token}」`)
+    assert.ok(zh.includes(token), `zh 词条 ${key} 口径必须含“${token}”`)
   }
 })

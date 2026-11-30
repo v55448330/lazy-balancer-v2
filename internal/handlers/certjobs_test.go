@@ -1759,14 +1759,14 @@ func TestRetryCertJob_failedCooldownManualOverride(t *testing.T) {
 		t.Fatalf("read audit: %v", err)
 	}
 	if hintCount != 1 {
-		t.Fatalf("audit=%d, want 1（越冷提示=「重试」动作+结果：越过失败冷却，非失败行）", hintCount)
+		t.Fatalf("audit=%d, want 1（越冷提示=“重试”动作+结果：越过失败冷却，非失败行）", hintCount)
 	}
 	var failureCount int
 	if err := db.AuditDB.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action='重试失败' AND detail LIKE '%越过失败冷却%'`).Scan(&failureCount); err != nil {
 		t.Fatalf("read audit: %v", err)
 	}
 	if failureCount != 0 {
-		t.Fatalf("audit=%d, want 0（越冷提示不得记成「重试失败」失败行）", failureCount)
+		t.Fatalf("audit=%d, want 0（越冷提示不得记成“重试失败”失败行）", failureCount)
 	}
 
 	// 回归：在途（queued 执行中）仍按状态拒绝——重签放开不波及在途/退役。

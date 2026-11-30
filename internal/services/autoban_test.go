@@ -1427,7 +1427,7 @@ func TestAutobanRunGate_ManualLoopWhileDisabledFailsAndStopsLoop(t *testing.T) {
 		t.Fatalf("task_runs=(%s,%q), want failed+message 含未启用", status, msg)
 	}
 	if log := readTaskLog(t, AutobanTaskID); !strings.Contains(log, "手动调度") {
-		t.Fatalf("任务日志应含「手动调度」行: %s", log)
+		t.Fatalf("任务日志应含“手动调度”行: %s", log)
 	}
 
 	// 回归形状：启用后重开调度 → 正常执行（观察模式默认开，门只拦未启用）
@@ -1452,10 +1452,10 @@ func TestAutobanRunGate_AutoTriggerWhileDisabledLogsAutoWording(t *testing.T) {
 	}
 	log := readTaskLog(t, AutobanTaskID)
 	if strings.Contains(log, "手动调度") {
-		t.Fatalf("auto 轮日志不得写「手动调度」: %s", log)
+		t.Fatalf("auto 轮日志不得写“手动调度”: %s", log)
 	}
 	if !strings.Contains(log, "定时调度") {
-		t.Fatalf("auto 轮日志应含「定时调度」行: %s", log)
+		t.Fatalf("auto 轮日志应含“定时调度”行: %s", log)
 	}
 }
 
@@ -1646,7 +1646,7 @@ func TestAutobanCounter_tieredLogging(t *testing.T) {
 		t.Fatalf("RunAutobanCycle: %v", err)
 	}
 	if s := autobanLogNow(t); !strings.Contains(s, "活跃 1 个 IP") {
-		t.Fatalf("摘要行应含「活跃 1 个 IP」:\n%s", s)
+		t.Fatalf("摘要行应含“活跃 1 个 IP”:\n%s", s)
 	}
 	afterRun := autobanLogNow(t)
 

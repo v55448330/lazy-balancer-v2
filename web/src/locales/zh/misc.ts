@@ -149,7 +149,7 @@ export default {
       "upstreamRequired": "第 {row} 条路径至少需要一个自定义上游",
       "upstreamMixedProtocol": "第 {row} 条路径的自定义上游 http/https 混布（同一上游池协议须一致）",
       "upstreamAddressRequired": "第 {row} 条路径的自定义上游地址不能为空",
-      "upstreamHostInvalid": "第 {row} 条路径的自定义上游主机「{address}」无效",
+      "upstreamHostInvalid": "第 {row} 条路径的自定义上游主机“{address}”无效",
       "upstreamPortInvalid": "第 {row} 条路径的自定义上游端口无效",
       "upstreamProtocolLimited": "第 {row} 条路径的自定义上游协议只能是 http 或 https",
       "upstreamWeightPositive": "第 {row} 条路径的自定义上游权重必须大于 0",
@@ -175,7 +175,7 @@ export default {
       "headerMergedNote": "，重复项已合并",
       "headerLimit": "最多 {max} 条（去重后 {unique} 条{merged}）",
       "headersUnavailable": "受信代理请求头不可用：{details}",
-      "refEntryProblem": "引用名单「{name}」：{value}（{error}）",
+      "refEntryProblem": "引用名单“{name}”：{value}（{error}）",
       "estimateNote": "；其中 {unresolved} 条按条数估算（引用名单条目未加载，重叠网段未参与去重）",
       "totalExceeded": "受信网段总数超过 {max} 上限（去重后合计 {union}：内联 {inline} + 引用展开 {ref}；重叠网段只计一次{estimate}），请收窄内联网段或减少引用列表",
       "softTotalWarn": "受信网段合计约 {union} 条，可能超过 {max} 上限（内联 {inline} + 引用展开 {ref}；其中 {unresolved} 条来自条目未加载的引用列表，按条数估算且未参与去重）。仍可保存，最终以服务端按去重后的网段集合判定为准"

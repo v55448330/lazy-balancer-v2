@@ -45,7 +45,7 @@ func TestCollectNodesSummary_readsProductionLabelKey(t *testing.T) {
 	}
 	got := collectNodesSummary(t.Context(), "2026-11-21")
 	if !strings.Contains(got, "请求 1200") {
-		t.Fatalf("生产键（%s）未被读侧命中，摘要=%q（旧实现按裸名 LEFT JOIN 永远「未上报」）", label, got)
+		t.Fatalf("生产键（%s）未被读侧命中，摘要=%q（旧实现按裸名 LEFT JOIN 永远“未上报”）", label, got)
 	}
 }
 
@@ -197,14 +197,14 @@ func TestSendToChannels_wxSkipReasonDistinguishesCredentials(t *testing.T) {
 	errs, _ := sendToChannels(context.Background(), 0, 1,
 		[]deliveryTarget{{ChannelID: 1, Type: "wx_clawbot", Target: `{"receiver":""}`}}, nil, msg)
 	if len(errs) != 1 || !strings.Contains(errs[0], "微信凭据未配置") {
-		t.Fatalf("receiver 空应报「微信凭据未配置」: %v", errs)
+		t.Fatalf("receiver 空应报“微信凭据未配置”: %v", errs)
 	}
 
 	// receiver 有值、token/key 空（无全局凭据）→ 凭据未配置
 	errs, _ = sendToChannels(context.Background(), 0, 1,
 		[]deliveryTarget{{ChannelID: 2, Type: "wx_clawbot", Target: `{"receiver":"wxid-x"}`}}, nil, msg)
 	if len(errs) != 1 || !strings.Contains(errs[0], "微信凭据未配置") {
-		t.Fatalf("token/key 空应报「微信凭据未配置」: %v", errs)
+		t.Fatalf("token/key 空应报“微信凭据未配置”: %v", errs)
 	}
 
 	// 凭据齐全但会话未就绪 → 会话待刷新

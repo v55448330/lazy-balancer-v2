@@ -32,7 +32,7 @@ func TestMFAResetByAdmin_missingTargetUser_returns404(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 404（目标用户不存在应为输入错误，不是基础设施故障）", req.Code, req.Body.String())
 	}
 	if !strings.Contains(req.Body.String(), "用户不存在") {
-		t.Fatalf("body=%s, want 包含「用户不存在」", req.Body.String())
+		t.Fatalf("body=%s, want 包含“用户不存在”", req.Body.String())
 	}
 	if strings.Contains(req.Body.String(), "读取用户身份失败") {
 		t.Fatalf("body=%s, 不得把不存在的用户报成身份读取失败", req.Body.String())
@@ -127,7 +127,7 @@ func TestMFAActivate_dbFailure_hidesUnderlyingError(t *testing.T) {
 		t.Fatalf("body=%s, 不得回显底层 SQL 错误文本", rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "MFA 操作失败") {
-		t.Fatalf("body=%s, want 固定文案「MFA 操作失败」", rec.Body.String())
+		t.Fatalf("body=%s, want 固定文案“MFA 操作失败”", rec.Body.String())
 	}
 }
 
@@ -160,7 +160,7 @@ func TestMFAActivate_businessErrorStaysTyped(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 400（业务态错误不是基础设施故障）", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), services.ErrMFASecretChanged.Error()) {
-		t.Fatalf("body=%s, want 业务文案「%s」", rec.Body.String(), services.ErrMFASecretChanged.Error())
+		t.Fatalf("body=%s, want 业务文案“%s”", rec.Body.String(), services.ErrMFASecretChanged.Error())
 	}
 	if strings.Contains(rec.Body.String(), "MFA 操作失败") {
 		t.Fatalf("body=%s, 业务态错误被固定 500 文案吞掉", rec.Body.String())
@@ -190,7 +190,7 @@ func assertMFANotEnabled400(t *testing.T, rec *httptest.ResponseRecorder) {
 		t.Fatalf("status=%d body=%s, want 400（业务态未启用）", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "MFA 未启用") {
-		t.Fatalf("body=%s, want 业务文案「MFA 未启用」", rec.Body.String())
+		t.Fatalf("body=%s, want 业务文案“MFA 未启用”", rec.Body.String())
 	}
 	if strings.Contains(rec.Body.String(), "验证码错误") {
 		t.Fatalf("body=%s, 未启用不得报成验证码错误", rec.Body.String())

@@ -86,7 +86,7 @@ test('配置预览使用 getStrategyLabel，不再直出枚举键', () => {
 
 // ============ 采集失败的规则行必须可见 ============
 
-test('排行榜纳入采集失败行并排在正常行之后（逐列「采集失败」可达）', () => {
+test('排行榜纳入采集失败行并排在正常行之后（逐列“采集失败”可达）', () => {
   const rank = section(dashboard, 'const rankableRules = computed', 'const sortedRules')
   assert.match(rank, /ruleMetricsUnavailable\.value\[rule\.caddy_id\] === true/, '失败行必须进入可排行集合')
   assert.match(rank, /if \(aUnavailable !== bUnavailable\) return aUnavailable \? 1 : -1/, '失败行排末尾')
@@ -102,7 +102,7 @@ test('排行榜纳入采集失败行并排在正常行之后（逐列「采集�
     assert.match(
       column,
       /ruleMetricsUnavailable\[row\.caddy_id\]/,
-      `「${key}」列缺采集失败分支——采不到的单元格会渲染成 -（与零流量不可区分）`,
+      `“${key}”列缺采集失败分支——采不到的单元格会渲染成 -（与零流量不可区分）`,
     )
   }
 })
@@ -247,7 +247,7 @@ test('用户页重置密码：行对象签名 + 请求路径内插数字 id', ()
   assert.doesNotMatch(reset, /\/users\/\$\{id\}\/reset-password/, '不得再内插局部 id（签名与调用点漂移即回归）')
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.match(reset, /subtitle: t\('common\.app\.views\.users\.resetPwdSubtitle', \{ name: row\.username \}\)/, '确认框必须点名目标用户')
-  assert.ok(code('src/locales/zh/views.ts').includes('为「{name}」设置新密码'), '确认文案原文必须在 zh 母本词条中')
+  assert.ok(code('src/locales/zh/views.ts').includes('为“{name}”设置新密码'), '确认文案原文必须在 zh 母本词条中')
   assert.match(users, /@click="resetPassword\(row(?: as [A-Za-z]+)?\)"/, '调用点传整行对象（断言只抹平 DefaultRow 类型，不改变实参）')
 })
 

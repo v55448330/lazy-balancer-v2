@@ -447,7 +447,7 @@ func TestGetAuditLogOptions_queryFailureLogsAndMarksPartial(t *testing.T) {
 		t.Errorf("actions 旧字段缺失（兼容性契约）: %s", rec.Body.String())
 	}
 	if !strings.Contains(logs.String(), "查询失败") {
-		t.Fatalf("日志缺少「查询失败」留痕: %q", logs.String())
+		t.Fatalf("日志缺少“查询失败”留痕: %q", logs.String())
 	}
 }
 

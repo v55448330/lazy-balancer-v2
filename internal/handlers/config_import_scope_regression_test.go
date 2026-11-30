@@ -92,7 +92,7 @@ func TestPureJSONZeroImportAfterSoftSkipRejected(t *testing.T) {
 		t.Fatalf("软跳过清空后预览不得 valid=true: %+v", preview)
 	}
 	if !strings.Contains(preview.Error, "均被跳过") {
-		t.Fatalf("预览错误文案应点名「均被跳过」，got=%q", preview.Error)
+		t.Fatalf("预览错误文案应点名“均被跳过”，got=%q", preview.Error)
 	}
 
 	rec := postJSONImport(t, newBackupSectionRouter(h), backupJSON)
@@ -100,7 +100,7 @@ func TestPureJSONZeroImportAfterSoftSkipRejected(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 400（零导入）", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "均被跳过") {
-		t.Fatalf("导入错误文案应点名「均被跳过」: %s", rec.Body.String())
+		t.Fatalf("导入错误文案应点名“均被跳过”: %s", rec.Body.String())
 	}
 }
 

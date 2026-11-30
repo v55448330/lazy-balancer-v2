@@ -335,7 +335,7 @@ func TestUpdateAdminTLS_auditDetailRecordsCertificateReplacement(t *testing.T) {
 		sendJSON(t, map[string]any{"enabled": true, "mode": "upload", "cert_file": certPEM, "key_file": keyPEM})
 
 		if detail := latestDetail(t); !strings.Contains(detail, "证书：已更换（来源 upload）") {
-			t.Fatalf("audit detail=%q, want 含「证书：已更换（来源 upload）」", detail)
+			t.Fatalf("audit detail=%q, want 含“证书：已更换（来源 upload）”", detail)
 		}
 		// 等待 restartProcess 的延迟退出 goroutine 在桩生效期内消费，避免清理
 		// 还原 exitProcess 后被迟到的 os.Exit 打穿测试进程（同既有用例口径）。
@@ -365,7 +365,7 @@ func TestUpdateAdminTLS_auditDetailRecordsCertificateReplacement(t *testing.T) {
 
 		detail := latestDetail(t)
 		if !strings.Contains(detail, "证书：未更换") {
-			t.Fatalf("audit detail=%q, want 含「证书：未更换」", detail)
+			t.Fatalf("audit detail=%q, want 含“证书：未更换”", detail)
 		}
 		if strings.Contains(detail, "已更换") {
 			t.Fatalf("audit detail=%q, want 不应声称证书更换（本次仅切换启用态）", detail)
@@ -427,7 +427,7 @@ func TestUpdateAdminTLS_switchingToSelfsignedClearsUploadedMaterial(t *testing.T
 		t.Fatalf("query audit: %v", err)
 	}
 	if !strings.Contains(detail, "证书：已清除") {
-		t.Fatalf("audit detail=%q, want 含「证书：已清除（切换到 selfsigned）」", detail)
+		t.Fatalf("audit detail=%q, want 含“证书：已清除（切换到 selfsigned）”", detail)
 	}
 	// 变更路径必重启——且须在本测试内收走 500ms 延迟的 exitProcess 调用，
 	// 否则残留 goroutine 会打进后续测试的 stub（跨测试污染实证）。

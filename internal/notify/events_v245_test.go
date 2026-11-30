@@ -20,10 +20,10 @@ func TestV245CatalogEntries(t *testing.T) {
 		title string
 		body  string
 	}{
-		{EvtLibUpdated, LevelInfo, false, "规则库更新", "「%s」%s更新%s（%s）"},
+		{EvtLibUpdated, LevelInfo, false, "规则库更新", "“%s”%s更新%s（%s）"},
 		{EvtIngestDegraded, LevelWarn, true, "安全事件摄取降级", "安全事件摄取降级：%s"},
 		{EvtIngestRecovered, LevelInfo, true, "安全事件摄取恢复", "安全事件摄取已恢复（降级原因：%s）"},
-		{EvtUserUpdated, LevelWarn, true, "用户配置变更", "用户 %s 修改了用户「%s」（%s）"},
+		{EvtUserUpdated, LevelWarn, true, "用户配置变更", "用户 %s 修改了用户“%s”（%s）"},
 	}
 	for _, c := range cases {
 		e, ok := catalogByID(c.id)
@@ -88,7 +88,7 @@ func TestLibUpdateResultEvents(t *testing.T) {
 		t.Fatalf("成功字段=%v", ok.Fields)
 	}
 	body := renderBody(mustCatalog(t, ok.Type), ok)
-	if want := "「CRS规则库」自动更新成功（版本 4.5.0）"; body != want {
+	if want := "“CRS规则库”自动更新成功（版本 4.5.0）"; body != want {
 		t.Fatalf("成功正文=%q, want %q", body, want)
 	}
 	bad := libUpdateResultEvent(false, "威胁情报库", "manual", "下载失败：timeout")
@@ -96,7 +96,7 @@ func TestLibUpdateResultEvents(t *testing.T) {
 		t.Fatalf("失败事件 = {%s,%q}, want {%s,warn}", bad.Type, bad.Level, EvtLibUpdated)
 	}
 	body = renderBody(mustCatalog(t, bad.Type), bad)
-	if want := "「威胁情报库」手动更新失败（下载失败：timeout）"; body != want {
+	if want := "“威胁情报库”手动更新失败（下载失败：timeout）"; body != want {
 		t.Fatalf("失败正文=%q, want %q", body, want)
 	}
 }

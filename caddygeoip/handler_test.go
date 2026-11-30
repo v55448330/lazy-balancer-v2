@@ -757,7 +757,7 @@ func TestSharedGeoIPSearcher_statFailureServesStaleAndForcesRebuild(t *testing.T
 	cached := geoipSharedSearchers[path+"\x00"]
 	geoipSharedMu.Unlock()
 	if cached == nil || !cached.needsRebuild {
-		t.Fatalf("stat 失败必须把条目标为「必须重建」: %#v", cached)
+		t.Fatalf("stat 失败必须把条目标为“必须重建”: %#v", cached)
 	}
 
 	// And 同一次 reload 里后续 geoip 规则实例（各调一次 Provision）仍拿到
@@ -798,7 +798,7 @@ func TestSharedGeoIPSearcher_statFailureServesStaleAndForcesRebuild(t *testing.T
 	cached = geoipSharedSearchers[path+"\x00"]
 	geoipSharedMu.Unlock()
 	if cached == nil || cached.needsRebuild {
-		t.Fatalf("重建成功后必须清除「必须重建」标记: %#v", cached)
+		t.Fatalf("重建成功后必须清除“必须重建”标记: %#v", cached)
 	}
 
 	// And 被替换的旧实例在延迟窗口过后被关闭（换库路径，fd/vIndex 收敛）

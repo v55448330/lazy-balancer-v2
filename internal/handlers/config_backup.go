@@ -2756,7 +2756,7 @@ func validateV2BackupRules(tables map[string][]map[string]any, portGates ...func
 		// validateRuleFeatures 同口径）：该组合连接走 TLS 直连通道旁路 NTLM
 		// 接管并泄漏连接，导入链整包拒绝并点名上游。
 		if backupBooleanEnabled(rule["ntlm_compatible"]) && len(ntlmComboUpstreamsByRule[ruleID]) > 0 {
-			return fmt.Errorf("规则 #%d：NTLM 兼容不支持与「HTTPS 上游 + origin_domain」组合（上游 %s）：该组合下连接走 TLS 直连通道，将旁路 NTLM 接管并泄漏连接", index+1, strings.Join(ntlmComboUpstreamsByRule[ruleID], ", "))
+			return fmt.Errorf("规则 #%d：NTLM 兼容不支持与“HTTPS 上游 + origin_domain”组合（上游 %s）：该组合下连接走 TLS 直连通道，将旁路 NTLM 接管并泄漏连接", index+1, strings.Join(ntlmComboUpstreamsByRule[ruleID], ", "))
 		}
 		// 阶段拦截页四列（block_page_stage*）已停用（2026-11 用户裁定）：
 		// 渲染链零消费、写侧停写——旧备份包指向已删页/畸形状态码一律放行
@@ -7448,7 +7448,7 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 		// 双通道：收敛清空会让启用中的 OIDC 登出（用户按备份替换），
 		// 与同函数 custom_only 归一一致——响应 warnings 之外必须落操作审计，
 		// 否则事后只能看到「OIDC 忽然关闭」而无从追溯来源。
-		detail := "备份未携带 OIDC 配置——现有 OIDC 配置已随备份收敛清空（用户数据按备份替换，避免「OIDC 启用但零用户」不一致状态）"
+		detail := "备份未携带 OIDC 配置——现有 OIDC 配置已随备份收敛清空（用户数据按备份替换，避免“OIDC 启用但零用户”不一致状态）"
 		appendNotice(importWarn("backup.importOidcConfigClearedToMatchBackup"))
 		recordAudit(c, action+"警告", "配置备份", services.AuditRawDetail(detail))
 	}

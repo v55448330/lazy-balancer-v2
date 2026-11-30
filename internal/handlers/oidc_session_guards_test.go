@@ -530,7 +530,7 @@ func TestOIDCLogin_failureMessageDoesNotLeakProviderDetail(t *testing.T) {
 		t.Fatalf("unescape oidc_error: %v", err)
 	}
 	if message != "auth.oidcUnreachable" {
-		t.Fatalf("oidc_error=%q, want 固定短句键「auth.oidcUnreachable」", message)
+		t.Fatalf("oidc_error=%q, want 固定短句键“auth.oidcUnreachable”", message)
 	}
 	for _, leaked := range []string{dead.URL, "OIDC 发现失败", "127.0.0.1"} {
 		if strings.Contains(message, leaked) {
@@ -568,7 +568,7 @@ func TestOIDCCallback_failureMessageDoesNotLeakProviderDetail(t *testing.T) {
 	values, _ := url.ParseQuery(frag)
 	message := values.Get("error")
 	if message != "auth.oidcUnreachable" {
-		t.Fatalf("callback error=%q, want 固定短句键「auth.oidcUnreachable」", message)
+		t.Fatalf("callback error=%q, want 固定短句键“auth.oidcUnreachable”", message)
 	}
 	if strings.Contains(message, dead.URL) || strings.Contains(message, "127.0.0.1") {
 		t.Fatalf("callback error 泄露服务端细节: %q", message)

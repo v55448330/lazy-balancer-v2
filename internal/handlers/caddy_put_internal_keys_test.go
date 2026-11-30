@@ -54,7 +54,7 @@ func TestPutCaddyConfig_internalDegradationKeyStrippedNoInTxAudit(t *testing.T) 
 		t.Fatalf("count audit after: %v", err)
 	}
 	if auditAfter != auditBefore {
-		t.Fatalf("内部降级键不得落「应用降级」审计（归因伪造），增量 %d", auditAfter-auditBefore)
+		t.Fatalf("内部降级键不得落“应用降级”审计（归因伪造），增量 %d", auditAfter-auditBefore)
 	}
 	var bannerAfter string
 	if err := db.DB.QueryRow(`SELECT COALESCE(caddy_apply_error,'') FROM global_config WHERE id=1`).Scan(&bannerAfter); err != nil {

@@ -206,7 +206,7 @@ func TestUpdateAPIKeyStatus_privilegeChangePassesWhenGuardOff(t *testing.T) {
 		t.Fatalf("query audit: %v", err)
 	}
 	if !strings.Contains(detail, "只读：开→关") {
-		t.Fatalf("audit detail=%q, want 含「只读：开→关」（boolOnOff 同族口径，非 %%t）", detail)
+		t.Fatalf("audit detail=%q, want 含“只读：开→关”（boolOnOff 同族口径，非 %%t）", detail)
 	}
 }
 

@@ -81,7 +81,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"POST /api/v1/cluster/nodes/report":         "集群机器接口：从节点上报健康状态（集群令牌认证；定时上报非人工操作）",
 	"POST /api/v1/cluster/service-control":      "集群机器接口：主节点签发的一次性 HMAC 票据在从节点侧的服务控制入口（control_cluster_node_service 工具是主节点侧遥控入口，二者为同一条控制链的两端）",
 	// —— MCP 会话可见性与调用统计（前端管理页专用；无 Agent 消费场景）——
-	"GET /api/v1/security/mcp-sessions":                 "前端「MCP 会话」管理页数据源（在线会话可见/属主/来源展示）；Agent 不需要观察其他会话",
+	"GET /api/v1/security/mcp-sessions":                 "前端“MCP 会话”管理页数据源（在线会话可见/属主/来源展示）；Agent 不需要观察其他会话",
 	"POST /api/v1/security/mcp-sessions/:id/disconnect": "前端会话管理动作（管理员强制断开）；不暴露为 MCP 工具——Agent 经自身会话接入，无远程终止他人会话场景",
 	"GET /api/v1/notification/mcp/stats":                "通知中心统计卡片数据源（今日调用/错误率/TOP 工具/趋势聚合）；前端可视化专用，Agent 无消费场景",
 	// —— 流式端点（MCP 无流式语义）——
@@ -116,7 +116,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"POST /api/v1/auto-backup/:id/restore": "备份还原——覆盖全量配置(低频管理面板操作;面板有二次确认)",
 	"GET /api/v1/auto-backup/:id/download": "备份文件下载(lbbak 二进制流含私钥与凭证明文,MCP 通道不支持二进制下载)",
 	// —— 面板表单流程专属 ——
-	"POST /api/v1/certificate-configs/test": "面板「先测后存」表单流程：测试尚未保存的 DNS 配置（凭证随请求体内联提交）；Agent 流程中配置已落库，用 test_certificate_config（/certificate-configs/:id/test）",
+	"POST /api/v1/certificate-configs/test": "面板“先测后存”表单流程：测试尚未保存的 DNS 配置（凭证随请求体内联提交）；Agent 流程中配置已落库，用 test_certificate_config（/certificate-configs/:id/test）",
 	// —— 面板展示 / 监控抓取（REST 专用只读数据）——
 	"GET /api/v1/branding":                      "面板前端品牌文案渲染（app_name/页脚/版本），公开只读；运维对象是 Caddy 而非面板 UI，Agent 无消费场景",
 	"GET /api/v1/caddy/metrics":                 "Caddy 原始指标（请求总量/在途计数），供 Prometheus 抓取与面板展示；Agent 监控走 get_metrics_dashboard/get_metrics_overview 聚合工具",
@@ -125,7 +125,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"GET /api/v1/logs/stats":                    "9 类日志的存储大小/轮转/保留策略状态，面板日志页展示用；不涉及 Agent 的排障操作路径",
 	"GET /api/v1/security/crs/setup":            "CRS setup.conf 配置文件原文查看，面板 CRS 配置展示用；Agent 排查规则走 get_crs_rule/get_crs_rule_index",
 	"GET /api/v1/security/events/count":         "IP 弹框上下文查询(近 N 天单 IP 事件计数),轻量专用端点;MCP 场景用 list_security_events 的 ip 过滤+total 覆盖同等信息",
-	"GET /api/v1/system/tasks/stats-24h-series": "面板「近 24 小时执行」时间序列图专用聚合（task_runs 分小时桶）；Agent 查任务状态用 list_system_tasks/get_system_task_history 覆盖同等信息",
+	"GET /api/v1/system/tasks/stats-24h-series": "面板“近 24 小时执行”时间序列图专用聚合（task_runs 分小时桶）；Agent 查任务状态用 list_system_tasks/get_system_task_history 覆盖同等信息",
 	// —— 威胁情报库（v2.3.x）：内置只读源的面板管理面。CRS/IP2Region 同族端点
 	//    已有 toggle/trigger 工具覆盖，威胁库按面板低频操作口径未补工具（能力面
 	//    不一致为已知状态，如需 Agent 侧管理再按需补） ——
@@ -137,7 +137,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"GET /api/v1/security/autoban":                         "自动封禁六项配置读（面板配置弹框数据源）",
 	"PUT /api/v1/security/autoban":                         "自动封禁配置写（低频管理面板操作；保存联动调度启停）",
 	"GET /api/v1/security/autoban/status":                  "自动封禁运行态/今日封禁/观察建议聚合（面板状态卡轮询数据源）",
-	"GET /api/v1/security/autoban/recidivism":              "累犯历史下钻（面板「累犯升级」弹框数据源）；Agent 判断拦截效果消费 get_security_overview 即可",
+	"GET /api/v1/security/autoban/recidivism":              "累犯历史下钻（面板“累犯升级”弹框数据源）；Agent 判断拦截效果消费 get_security_overview 即可",
 	"DELETE /api/v1/security/autoban/recidivism":           "累犯历史重置（低频管理面板操作；面板有二次确认）",
 	"DELETE /api/v1/security/autoban/recidivism/:identity": "单条累犯身份移除（低频管理面板操作；面板弹框操作列有移除按钮，封禁中禁用须先取消封禁）",
 	"GET /api/v1/security/ip-lists/:id/export":             "名单 TXT 导出下载（文本附件下载，面板地址列表页操作）",
@@ -178,7 +178,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"PUT /api/v1/notification/channels/:id":           "JWT 会话专属：属主/管理员更新通知通道（自助凭据面，MCP 不承载）",
 	"DELETE /api/v1/notification/channels/:id":        "JWT 会话专属：属主/管理员删除通知通道（自助凭据面，MCP 不承载）",
 	"POST /api/v1/notification/channels/:id/test":     "通道测试发送：属主/管理员自助验证动作（真实外发一条测试消息，Agent 不管理通道）",
-	"GET /api/v1/notification/settings":               "管理员凭据/开关/阈值读取（secret 只回「已配置」布尔，Web 控制台低频管理操作）",
+	"GET /api/v1/notification/settings":               "管理员凭据/开关/阈值读取（secret 只回“已配置”布尔，Web 控制台低频管理操作）",
 	"PUT /api/v1/notification/settings":               "管理员凭据/开关/阈值写入（部分更新，Web 控制台低频管理操作）",
 	"GET /api/v1/notification/daily":                  "JWT 会话专属：当前用户日报配置读取（自助 UI，MCP 不承载）",
 	"PUT /api/v1/notification/daily":                  "JWT 会话专属：当前用户日报配置保存（自助 UI，MCP 不承载）",

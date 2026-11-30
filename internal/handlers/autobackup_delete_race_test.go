@@ -56,7 +56,7 @@ func TestDeleteAutoBackup_skipsAuditAndFileWhenRowAlreadyGone(t *testing.T) {
 	}
 	// Then 不记成功审计、不删文件。
 	if auditAfter := countAutoBackupAudit(t, "备份删除"); auditAfter != auditBefore {
-		t.Fatalf("0 行删除仍记「备份删除」审计 %d 条", auditAfter-auditBefore)
+		t.Fatalf("0 行删除仍记“备份删除”审计 %d 条", auditAfter-auditBefore)
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("0 行删除仍删除了文件: %v", err)

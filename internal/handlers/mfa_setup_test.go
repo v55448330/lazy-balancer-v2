@@ -177,11 +177,11 @@ func TestMFASetup_pendingWriteFailure_returns500(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 500（pending 写入失败不得返回 200）", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "MFA 操作失败") {
-		t.Fatalf("body=%s, want 包含统一故障文案「MFA 操作失败」", rec.Body.String())
+		t.Fatalf("body=%s, want 包含统一故障文案“MFA 操作失败”", rec.Body.String())
 	}
 	// Then 服务端日志留痕（含具体失败操作名，便于与真实故障对账）
 	if !strings.Contains(logs.String(), "保存 MFA 密钥 失败") {
-		t.Fatalf("logs=%q, want 含「保存 MFA 密钥 失败」", logs.String())
+		t.Fatalf("logs=%q, want 含“保存 MFA 密钥 失败”", logs.String())
 	}
 	// Then 认证拒绝审计留痕（与 MFAActivate 的存储故障同口径）
 	if got := mfaActivateAuditCount(t, "保存 MFA 密钥"); got != 1 {
@@ -214,10 +214,10 @@ func TestMFASetup_generateSecretFailureWritesLog(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 500", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "MFA 操作失败") {
-		t.Fatalf("body=%s, want 包含统一故障文案「MFA 操作失败」", rec.Body.String())
+		t.Fatalf("body=%s, want 包含统一故障文案“MFA 操作失败”", rec.Body.String())
 	}
 	if !strings.Contains(logs.String(), "生成 MFA 密钥 失败") {
-		t.Fatalf("logs=%q, want 含「生成 MFA 密钥 失败」", logs.String())
+		t.Fatalf("logs=%q, want 含“生成 MFA 密钥 失败”", logs.String())
 	}
 	if !strings.Contains(logs.String(), "注入的密钥生成故障") {
 		t.Fatalf("logs=%q, want 携带底层错误", logs.String())
@@ -291,7 +291,7 @@ func TestMFAActivate_noPendingSecretReturns400(t *testing.T) {
 		t.Fatalf("no pending status=%d body=%s, want 400（业务哨兵不得报 500）", noPending.Code, noPending.Body.String())
 	}
 	if !strings.Contains(noPending.Body.String(), "没有待激活的 MFA 密钥") {
-		t.Fatalf("body=%s, want 包含「没有待激活的 MFA 密钥」", noPending.Body.String())
+		t.Fatalf("body=%s, want 包含“没有待激活的 MFA 密钥”", noPending.Body.String())
 	}
 	var fails int
 	if err := db.DB.QueryRow(`SELECT mfa_pending_fails FROM users WHERE id=1`).Scan(&fails); err != nil {
@@ -351,10 +351,10 @@ func TestMFASetup_rebindSuccessWritesRotationAudit(t *testing.T) {
 	}
 	var detail string
 	if err := db.AuditDB.QueryRow(`SELECT detail FROM audit_log WHERE action='重新绑定' ORDER BY id DESC LIMIT 1`).Scan(&detail); err != nil {
-		t.Fatalf("query audit: %v（重绑成功必须留「重新绑定」审计行）", err)
+		t.Fatalf("query audit: %v（重绑成功必须留“重新绑定”审计行）", err)
 	}
 	if !strings.Contains(detail, "pending 密钥已轮换") {
-		t.Fatalf("detail=%q, want 含「pending 密钥已轮换」", detail)
+		t.Fatalf("detail=%q, want 含“pending 密钥已轮换”", detail)
 	}
 	if strings.Contains(detail, body.Data.Secret[:8]) {
 		t.Fatalf("detail=%q 泄漏 pending secret 片段", detail)

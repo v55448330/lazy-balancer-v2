@@ -816,7 +816,7 @@ func TestAutobanPreset_categoryDescriptionLocked(t *testing.T) {
 		"description": "自动封禁命中 IP（自动封禁任务维护；可手动追加或删除条目）",
 	})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("同值提交 status=%d body=%s, want 200（仅拦「变更」）", rec.Code, rec.Body.String())
+		t.Fatalf("同值提交 status=%d body=%s, want 200（仅拦“变更”）", rec.Code, rec.Body.String())
 	}
 }
 

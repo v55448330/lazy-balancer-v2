@@ -113,6 +113,6 @@ func TestCollectEngineFamilies_periodicFallbackSkipsPastNextRun(t *testing.T) {
 	}
 	info := findTaskInfo(t, collectEngineFamilies(te), id)
 	if info.NextRunAt != "" {
-		t.Fatalf("最近一轮早于一个周期时不得展示过去的「下次执行」, got %q", info.NextRunAt)
+		t.Fatalf("最近一轮早于一个周期时不得展示过去的“下次执行”, got %q", info.NextRunAt)
 	}
 }

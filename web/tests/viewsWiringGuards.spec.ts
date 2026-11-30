@@ -21,7 +21,7 @@ import { credentialFieldVisible, credentialOptionLabel, defaultCredentialsFor } 
 // 两个确认框」这条要防的回归；占位变量改名后旧 token 也会静默失效。
 const assertPlaceholderBeforeConfirm = (block: string, placeholder: string, where: string): void => {
   const placeholderAt = block.indexOf(placeholder)
-  assert.ok(placeholderAt >= 0, `${where}：确认前占位「${placeholder}」不存在（缺失时顺序断言会假绿）`)
+  assert.ok(placeholderAt >= 0, `${where}：确认前占位“${placeholder}”不存在（缺失时顺序断言会假绿）`)
   const confirmAt = block.indexOf('confirmAction(')
   assert.ok(confirmAt >= 0, `${where}：本段未调用 confirmAction`)
   assert.ok(placeholderAt < confirmAt, `${where}：占位必须先于 confirmAction`)
@@ -146,7 +146,7 @@ test('DNS 凭证测试按掩码回传分流（***→库中原值 :id/test）', (
   const page = code('src/views/settings/FreeCertificates.vue')
   const block = section(page, 'const hasMaskedCred', 'await request.post(url')
   assert.match(block, /v === '\*\*\*'/, '掩码判定必须是凭证值为 ***')
-  assert.match(block, /targetId && hasMaskedCred/, '仅在「编辑既有 + 掩码回传」时走库中原值')
+  assert.match(block, /targetId && hasMaskedCred/, '仅在“编辑既有 + 掩码回传”时走库中原值')
   assert.match(block, /`\/certificate-configs\/\$\{targetId\}\/test`/)
   assert.match(block, /:\s*'\/certificate-configs\/test'/)
 })
@@ -189,7 +189,7 @@ test('保存后配置回读失败复用可见横幅且不被旧请求污染', ()
   assert.match(refresh, /configLoadFailed\.value = false/, '后续成功回读必须恢复并收起横幅')
 })
 
-test('policy_id=0 展示「无策略归属」而非「策略已删除」', () => {
+test('policy_id=0 展示“无策略归属”而非“策略已删除”', () => {
   const text = code('src/components/events/TriggerDetailDialog.vue')
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.match(text, /t\('common\.app\.views\.trigDetail\.noAttribution'\)/)
@@ -205,7 +205,7 @@ test('policy_id=0 展示「无策略归属」而非「策略已删除」', () =>
   const attributionElse = body.indexOf('} else {', attributionIf)
   assert.ok(attributionIf > 0 && attributionElse > attributionIf, '缺 policy_id>0 / else 分支')
   const assignments = [...body.matchAll(/policyMissing\.value = true/g)]
-  assert.ok(assignments.length >= 1, '策略拉取失败/缺失必须归因（否则「策略已删除」状态失效）')
+  assert.ok(assignments.length >= 1, '策略拉取失败/缺失必须归因（否则“策略已删除”状态失效）')
   for (const assignment of assignments) {
     assert.ok((assignment.index ?? 0) < attributionElse, 'policy_id<=0 分支不得归因为策略已删除')
   }
@@ -221,7 +221,7 @@ test('威胁地图 canvas 注册/注销 pointerleave 清理悬停态', () => {
 // 悬停高亮的世界路径缓存不变量归 threatHotPathCaching.spec（变换/裁剪/等价性更强
 // 口径）与 threatEngineParity.spec（构建一次）；此处不重复断言。
 
-test('指标采集失败时规则表空态报「采集失败」', () => {
+test('指标采集失败时规则表空态报“采集失败”', () => {
   assert.match(section(code('src/views/Dashboard.vue'), 'const rulesEmptyText', 'const hasRuleRequests'), /caddyMetricsUnavailable/)
 })
 
@@ -236,7 +236,8 @@ test('区域树加载失败保留旧数据并显性提示+重试', () => {
   const catchClose = matchBrace(fetchRegions, catchOpen)
   assert.ok(catchClose > catchOpen, 'catch 块未闭合')
   assert.doesNotMatch(fetchRegions.slice(catchOpen + 1, catchClose), /regionTree\.value\s*=/, '失败不得清空区域树')
-  const failed = section(text, '<p v-if="regionsError"', '</p>')
+  // 2026-11-30：加载失败提示下沉到“区域选择”字段（FormNote error），重试入口随之
+  const failed = section(text, '<FormNote v-if="regionsError"', '</FormNote>')
   assert.match(failed, /@click="fetchRegions"/, '失败提示必须保留重试入口')
 })
 
@@ -341,7 +342,7 @@ test('证书卡：ACME 证书卡接入 configLoaded 双重门控（与 Basic/Cad
 
 // ===== 设置/安全视图接线（证书队列、任务监控、集群、TLS、DNS 凭证、OIDC） =====
 
-test('证书队列非空判据 = 排队 + 进行中 + 等 CA（任何一项 > 0 都非「空闲」）', () => {
+test('证书队列非空判据 = 排队 + 进行中 + 等 CA（任何一项 > 0 都非“空闲”）', () => {
   assert.equal(certQueueIsBusy({ queued: 0, running: 0, waiting: 0 }), false)
   assert.equal(certQueueIsBusy({ queued: 3, running: 0, waiting: 0 }), true, '全部排队时曾被误报空闲')
   assert.equal(certQueueIsBusy({ queued: 0, running: 0, waiting: 2 }), true, '等 CA 也是队列非空')
@@ -600,7 +601,7 @@ test('集群模式卡：status 未就绪时写控件 fail-closed（默认值不�
   assert.match(card, /:disabled="loading \|\| readOnly \|\| !status"/)
 })
 
-test('集群同步间隔：清空输入不得提交（后端把缺失值当「未提供」并回 200）', () => {
+test('集群同步间隔：清空输入不得提交（后端把缺失值当“未提供”并回 200）', () => {
   const card = code('src/views/settings/cluster/ClusterModeCard.vue')
   // el-input-number 清空后回写 null/undefined——值域必须显式包含空，否则
   // 空值被当成合法数字一路发到后端。
@@ -618,7 +619,7 @@ test('集群同步间隔：清空输入不得提交（后端把缺失值当「�
   assert.match(write, /typeof value !== 'number' \|\| !Number\.isFinite\(value\)/, '写侧必须再判空（防未来调用方直传）')
   const guard = write.indexOf('Number.isFinite')
   const put = write.indexOf("request.put<ActionResponse>('/cluster/settings'")
-  assert.ok(guard > 0 && put > guard, '空值拒绝必须先于 PUT——否则后端保持现值、前端提示「已更新」')
+  assert.ok(guard > 0 && put > guard, '空值拒绝必须先于 PUT——否则后端保持现值、前端提示“已更新”')
 })
 
 test('仪表盘：/caddy/status 失败置采集失败并阻断陈旧状态呈现', () => {
@@ -665,7 +666,7 @@ test('usePollingErrorState 全部消费点同口径接线（退避门 + 立即�
     cache.set(path, text)
     assert.match(text, new RegExp(`const ${state} = usePollingErrorState\\(\\)`), `${path} 缺 ${state} 实例`)
     assert.match(text, new RegExp(`if \\(!${state}\\.canRun\\(\\)\\) return`), `${path} 轮询闭包缺 canRun 退避门`)
-    assert.match(text, new RegExp(`${state}\\.resetBackoff\\(\\)`), `${path} 「立即重试」未重置退避`)
+    assert.match(text, new RegExp(`${state}\\.resetBackoff\\(\\)`), `${path} “立即重试”未重置退避`)
   }
 })
 

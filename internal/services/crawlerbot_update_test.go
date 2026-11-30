@@ -150,7 +150,7 @@ func TestCrawlerUpdate_partialCommitFailureMessage(t *testing.T) {
 		t.Fatalf("源状态=%q, want failed", status)
 	}
 	if strings.Contains(message, "保留上次快照") {
-		t.Fatalf("部分提交（DB 已更新）不得显示「保留上次快照」: %q", message)
+		t.Fatalf("部分提交（DB 已更新）不得显示“保留上次快照”: %q", message)
 	}
 	if !strings.Contains(message, "数据库已更新") {
 		t.Fatalf("源失败文案未说明真实类别: %q", message)

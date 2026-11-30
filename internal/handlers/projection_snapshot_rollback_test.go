@@ -49,7 +49,7 @@ func TestFinishTxApply_projectionSnapshotFailureRollsBack(t *testing.T) {
 	}
 	body := rec.Body.String()
 	if strings.Contains(body, "已保存") || strings.Contains(body, "未生效") {
-		t.Fatalf("快照失败不得按退化提交回报「已保存」: %s", body)
+		t.Fatalf("快照失败不得按退化提交回报“已保存”: %s", body)
 	}
 	if err := tx.Rollback(); !errors.Is(err, sql.ErrTxDone) {
 		t.Fatalf("失败分支必须已回滚事务, Rollback err=%v", err)

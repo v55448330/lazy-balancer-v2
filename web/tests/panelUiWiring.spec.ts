@@ -71,10 +71,10 @@ test('Dashboard 所有落地路径统一重建逐规则失败映射', () => {
   const thenAt = dashboardChain.indexOf('.then((res) => {', requestAt)
   const catchAt = dashboardChain.indexOf('.catch(() => {', thenAt)
   assert.ok(requestAt > 0 && thenAt > requestAt && catchAt > thenAt, '仪表盘请求 then/catch 链缺失')
-  assert.ok(dashboardChain.slice(thenAt, catchAt).includes('dashboardMetricsLanded.value = true'), '成功路径必须置「已落地」')
-  assert.ok(dashboardChain.slice(catchAt).includes('dashboardMetricsLanded.value = true'), '失败路径必须置「已落地」')
+  assert.ok(dashboardChain.slice(thenAt, catchAt).includes('dashboardMetricsLanded.value = true'), '成功路径必须置“已落地”')
+  assert.ok(dashboardChain.slice(catchAt).includes('dashboardMetricsLanded.value = true'), '失败路径必须置“已落地”')
   assert.match(text, /dashboardMetricsLanded\.value && !caddyMetricsUnavailable\.value/,
-    '/rules 重建必须用「已落地 && 可用」，避免首轮误标采集失败')
+    '/rules 重建必须用“已落地 && 可用”，避免首轮误标采集失败')
 })
 
 test('混合策略只读视图复用独立黑名单生效谓词', () => {
@@ -205,12 +205,12 @@ test('Vite 开发代理默认 HTTP，仅显式环境开关使用 HTTPS', () => {
 //      语义在 securityLibraries / blockPageAttribution / policyPayload / triggeredFilter
 //      各 spec 做行为求值，此处只钉「视图是否真的接了实现」）----
 
-test('库计数列文案与「数量 / 大小」列义', () => {
+test('库计数列文案与“数量 / 大小”列义', () => {
   const text = code('src/views/security/SecurityRules.vue')
   assert.match(text, /crsRuleCountLabel\(crsInfo\.value\.rule_count\)/)
   // i18n 后计数文案键化（ruleCountUnit）：裸中文负钉空转——改钉 zh 母本词条口径
   // （「条规则」而非「个文件」，832 条规则不得被读成 832 个文件）。
-  assert.ok(code('src/locales/zh/views.ts').includes("'ruleCountUnit': '{count} 条规则'"), '计数单位必须是「条规则」（zh 母本）')
+  assert.ok(code('src/locales/zh/views.ts').includes("'ruleCountUnit': '{count} 条规则'"), '计数单位必须是“条规则”（zh 母本）')
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.match(text, /:label="t\('common\.app\.views\.secRules\.lib\.colCountSize'\)"/)
   assert.ok(code('src/locales/zh/views.ts').includes("'数量 / 大小'"), '列头原文必须在 zh 母本词条中')
@@ -223,9 +223,10 @@ test('爬虫豁免空引擎保存守卫（单源谓词）', () => {
   assert.match(text, /if \(typeAllowsStage\(1\) && crawlerExemptionNeedsEngines\(\{ geoipEnabled: form\.value\.geoip_enabled, crawlerExempt: form\.value\.geoip_crawler_exempt, engines: form\.value\.geoip_crawler_engines \}\)\)/)
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.match(text, /t\('app\.security\.policies\.msg\.crawlerNoneSelected'\)/)
-  assert.ok(code('src/locales/zh/security.ts').includes('空选等于豁免「全部引擎」'), '空选豁免口径原文必须在 zh 母本词条中')
-  // 空选时的行内提示（用户不必点保存才知道语义）
-  assert.match(text, /v-if="form\.geoip_crawler_engines\.length === 0"/)
+  assert.ok(code('src/locales/zh/security.ts').includes('空选等于豁免“全部引擎”'), '空选豁免口径原文必须在 zh 母本词条中')
+  // 空选时的字段级提示（用户不必点保存才知道语义）；只在开启豁免时出现——豁免关闭时
+  // 空引擎不是问题，不该亮警示（2026-11-30 说明下沉到字段级时一并修正）
+  assert.match(text, /v-if="form\.geoip_crawler_exempt && form\.geoip_crawler_engines\.length === 0"/)
 })
 
 test('主列表失败可辨识（错误态 + 横幅重试 + 空态文案切换）', () => {
@@ -285,7 +286,7 @@ test('自动封禁口径文案与后端喂入门同口径（四维多选，WAF �
   assert.match(
     autoban,
     /func autobanSourceEligible\(ruleTriggered string\) bool \{\n\treturn !securityEventsIsCrawlerExemptRule\(ruleTriggered\)\n\}/,
-    '爬虫豁免必须保持独立排除条款（文案「已验证爬虫豁免除外」的权威来源）',
+    '爬虫豁免必须保持独立排除条款（文案“已验证爬虫豁免除外”的权威来源）',
   )
 })
 
@@ -323,7 +324,7 @@ test('名单详情 GET 静默，避免与全局拦截器双 toast', () => {
   assert.ok(code('src/locales/zh/views.ts').includes('加载名单条目失败，已禁用保存；请重新加载'), '失败提示原文必须在 zh 母本词条中')
 })
 
-test('库状态未知时自动更新开关显示「—」而非默认开', () => {
+test('库状态未知时自动更新开关显示“—”而非默认开', () => {
   const text = code('src/views/security/SecurityRules.vue')
   assert.match(text, /autoUpdateKnown: !crsInfoError\.value && crsInfoLoaded\.value/)
   assert.match(text, /autoUpdateKnown: threatLibLoaded\.value && !threatLibError\.value/)
@@ -350,7 +351,7 @@ test('自定义规则列表：条件关系独立成列、条件列加宽且长�
   // 会在属性重排/新增属性时假红，而列结构完全没变。
   const descriptionTag = openTags(text, 'el-table-column').find((tag) =>
     /prop="description"/.test(tag) && /:label="t\('common\.app\.views\.secRules\.common\.description'\)"/.test(tag))
-  assert.ok(descriptionTag !== undefined, '「描述」列开标签缺失')
+  assert.ok(descriptionTag !== undefined, '“描述”列开标签缺失')
   const table = section(text.slice(text.indexOf(descriptionTag)), descriptionTag, `<el-table-column :label="t('common.app.views.secRules.customTab.colAction')"`)
   // 条件关系（AND/OR）独立窄列：与条件内容同列时标签挤占文本宽度
   assert.match(table, /<el-table-column :label="t\('common\.app\.views\.secRules\.customTab\.colConditionLogic'\)" width="140">/)
@@ -482,7 +483,7 @@ test('阶段 0 预览信任名单恒启用（载荷消费侧）', () => {
   )
 })
 
-test('掩码私钥不得误报「请提供私钥」', () => {
+test('掩码私钥不得误报“请提供私钥”', () => {
   const text = code('src/views/Rules.vue')
   const validate = member(text, 'const validateCertificate = async (')
   // 分支按花括号配对取段（不是「if 之后 260 字符」）：定长窗口会越过本分支进入
@@ -678,10 +679,10 @@ test('CRS 规则文件加载失败任何形态都给可见错误态（旧数据�
   const handler = fetch.slice(catchIdx)
   assert.match(handler, /if \(requestSeq !== rulesRequestSeq\) return/, '过期请求的失败不得污染当前态')
   assert.match(handler, /rulesLoadError\.value = true/)
-  assert.doesNotMatch(handler, /rules\.value\.length === 0/, '失败不得按「已有数据」静默跳过错误态')
+  assert.doesNotMatch(handler, /rules\.value\.length === 0/, '失败不得按“已有数据”静默跳过错误态')
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.match(text, /rules\.length === 0 \? t\('common\.app\.views\.secRules\.rulesTab\.crsLoadFailEmpty'\) : t\('common\.app\.views\.secRules\.rulesTab\.crsLoadFailStale'\)/)
-  assert.ok(code('src/locales/zh/views.ts').includes('CRS 规则文件加载失败，「暂无规则文件」不代表真实状态'), '空态口径原文必须在 zh 母本词条中')
+  assert.ok(code('src/locales/zh/views.ts').includes('CRS 规则文件加载失败，“暂无规则文件”不代表真实状态'), '空态口径原文必须在 zh 母本词条中')
   assert.ok(code('src/locales/zh/views.ts').includes('CRS 规则文件加载失败：当前显示的是上次成功结果（与分页/搜索条件不符）'), '旧数据口径原文必须在 zh 母本词条中')
 })
 
@@ -700,7 +701,7 @@ test('名单条目镜像只在缓存确有新增时重建，跨策略并集/Set 
   const ensure = section(text, 'const ensureIpListEntries', '\n}\n')
   const assigns = [...ensure.matchAll(/(if \(Object\.keys\(sharedEntriesCache\)\.length !== cachedBefore\) )?ipListEntries\.value = \{ \.\.\.sharedEntriesCache \}/g)]
   assert.equal(assigns.length, 1, 'ensure 内镜像赋值应只有一处')
-  assert.ok(assigns[0]?.[1], '镜像重建必须以「缓存确有新增」为前提')
+  assert.ok(assigns[0]?.[1], '镜像重建必须以“缓存确有新增”为前提')
   assert.match(ensure, /const cachedBefore = Object\.keys\(sharedEntriesCache\)\.length/)
 
   // 双保险：编辑态输入不得进入 peer 视图的依赖面
@@ -743,7 +744,7 @@ test('CRS 源码片段定位单源在 securityStages（本地子串匹配实现�
 
 // ---- L4 阶段0/1 前端接线批次：TCP 锁同构 / 流程弹框 TCP 渲染 / 事件徽标 / 大屏图例 ----
 
-test('TCP 锁与 HTTP 同构：灰 placeholder 退役，阶段 2/3 恒「不适用」', () => {
+test('TCP 锁与 HTTP 同构：灰 placeholder 退役，阶段 2/3 恒“不适用”', () => {
   const rules = code('src/views/Rules.vue')
   // 锁 popover 不再按协议分叉：TCP 与 HTTP 共用同一 popover（v-if 分支移除）
   assert.doesNotMatch(rules, /v-if="row\.protocol === 'http'"/)
@@ -760,7 +761,7 @@ test('TCP 锁与 HTTP 同构：灰 placeholder 退役，阶段 2/3 恒「不适�
   assert.match(rules, /t\('common\.app\.rules\.list\.stageNotApplicable'\)/)
 })
 
-test('规则行「安全」绑定入口与流程弹框对 TCP 放开', () => {
+test('规则行“安全”绑定入口与流程弹框对 TCP 放开', () => {
   const rules = code('src/views/Rules.vue')
   // 绑定按钮禁用条件不再含 TCP（含 2/3 特征策略的拒绝由后端 400 + 编辑器置灰承接）
   assert.doesNotMatch(rules, /:disabled="row\.protocol === 'tcp'/)
@@ -778,11 +779,11 @@ test('流程弹框 TCP：协议徽标、阶段 0/1 明细、阶段 2/3 整组灰
   // 与 HTTP 一致）、阶段 1 拒绝动作=断连、阶段 2/3 整组灰态
   // i18n 后双钉:调用点钉键,zh 母本钉文案原文(任一漂移必红)
   const zhLexicon = code('src/locales/zh/rules.ts')
-  assert.match(dialog, /t\('common\.app\.rules\.flow\.trustModeTcpNote'\)/)
+  assert.match(dialog, /t\(isTcp \? 'common\.app\.rules\.flow\.trustModeTcpNote' : 'common\.app\.rules\.flow\.trustModeHttpNote'\)/)
   const tcpNoteLine = zhLexicon.split('\n').find((l) => l.includes('trustModeTcpNote:'))
   assert.ok(tcpNoteLine, 'trustModeTcpNote 必须在 zh 母本词条中')
-  assert.match(tcpNoteLine!, /「直通上游」模式：连接直达上游/)
-  assert.match(tcpNoteLine!, /「保留检测记录」模式：命中产检测事件[^]*后直达上游，不拦截/)
+  assert.match(tcpNoteLine!, /“直通上游”模式：连接直达上游/)
+  assert.match(tcpNoteLine!, /“保留检测记录”模式：命中产检测事件[^]*后直达上游，不拦截/)
   assert.match(dialog, /TCP_STAGE1_FOOTNOTE = t\('common\.app\.rules\.flow\.tcpStage1Footnote'\)/)
   assert.ok(zhLexicon.includes('拒绝动作=断连'), '阶段 1 断连口径必须在 zh 母本词条中')
   assert.match(dialog, /t\('common\.app\.rules\.flow\.tcpStagesNote'\)/)
@@ -821,7 +822,7 @@ test('安全总览 TCP：今日拦截协议双胶囊 + 最近事件独立协议�
   assert.doesNotMatch(ruleColumn, /proto-tcp-tag/, '规则列只剩规则名')
 })
 
-test('威胁大屏 TCP：l4 差分并入正常弧 + feed 徽标 + 底部图例「TCP 断连」', () => {
+test('威胁大屏 TCP：l4 差分并入正常弧 + feed 徽标 + 底部图例“TCP 断连”', () => {
   const screen = code('src/views/security/ThreatScreen.vue')
   // l4 键差分（后端已差分）并入 setTraffic 正常弧通道（两种采样模式都覆盖）
   assert.match(screen, /l4TrafficDelta\(/)

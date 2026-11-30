@@ -292,10 +292,10 @@ func TestRuleTriggeredMultiFilterSQL_compactWAFCRSLabel(t *testing.T) {
 	var args []any
 	got := ruleTriggeredMultiFilterSQL("WAF·CRS,IP 访问控制", &args)
 	if strings.Contains(got, "%WAF·CRS,IP 访问控制%") {
-		t.Fatalf("「WAF·CRS」多选回退为字面量 LIKE（查询恒空）: %q", got)
+		t.Fatalf("“WAF·CRS”多选回退为字面量 LIKE（查询恒空）: %q", got)
 	}
 	if !strings.Contains(got, "GLOB '9[0-9][0-9][0-9][0-9][0-9]'") {
-		t.Fatalf("「WAF·CRS」段缺少 CRS 9xxxxx 形态条件: %q", got)
+		t.Fatalf("“WAF·CRS”段缺少 CRS 9xxxxx 形态条件: %q", got)
 	}
 	if !strings.Contains(got, " OR ") {
 		t.Fatalf("多段必须 OR 连接: %q", got)

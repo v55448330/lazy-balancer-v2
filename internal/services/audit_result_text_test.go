@@ -174,7 +174,7 @@ func TestAuditResultText_dynamicCallSitesTripwire(t *testing.T) {
 	}
 	commentCount := regexp.MustCompile(`// (\d+) 处动态入口`).FindSubmatch(source)
 	if len(commentCount) != 2 {
-		t.Fatal("缺少「// N 处动态入口」计数注释（本门失去锚点）")
+		t.Fatal("缺少“// N 处动态入口”计数注释（本门失去锚点）")
 	}
 	if documented, err := strconv.Atoi(string(commentCount[1])); err != nil || documented != want {
 		t.Fatalf("注释声明 %s 处动态入口，常数 want=%d——注释与枚举/实现已漂移", commentCount[1], want)
@@ -418,7 +418,7 @@ func TestAuditResultText_dynamicAssignmentsRegistered(t *testing.T) {
 		t.Fatalf("walk internal: %v", err)
 	}
 	if links == 0 {
-		t.Fatal("未收集到任何「变量赋值 → 结果码实参」链路——扫描器形态已变更，需同步本用例")
+		t.Fatal("未收集到任何“变量赋值 → 结果码实参”链路——扫描器形态已变更，需同步本用例")
 	}
 	if len(missing) == 0 {
 		return
@@ -602,7 +602,7 @@ func TestAuditSourcePart_internalCodesRenderChinese(t *testing.T) {
 			t.Errorf("映射值 %q → %q 仍含内部来源码（渲染仍中英混杂）", code, text)
 		}
 		if !strings.HasPrefix(text, "来源：") {
-			t.Errorf("映射值 %q → %q 缺「来源：」前缀（详情段口径）", code, text)
+			t.Errorf("映射值 %q → %q 缺“来源：”前缀（详情段口径）", code, text)
 		}
 	}
 	// 动态取值域（certificates.go renewExpiringCertificates / txReloadDetail /

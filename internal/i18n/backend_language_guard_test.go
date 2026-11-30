@@ -124,7 +124,7 @@ var noHanChineseMother = map[string]int{
 	"MFA":                1,
 	"%s(%s)":             1,
 	"Client ID：%s→%s":    1,
-	"「%s」":               1,
+	"“%s”":               1,
 	"registration_id：%d": 1,
 	"subject：%s":         1,
 	"%s：%s":              1,

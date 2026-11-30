@@ -207,7 +207,7 @@ func TestAPIDocs_readOnlyKeyClaimMatchesWhitelistMethodsAndGroups(t *testing.T) 
 		switch groups[path] {
 		case "admin":
 			if !strings.Contains(clause, "仅管理员属主") {
-				t.Errorf("豁免项 %s 注册在 admin 组（非管理员属主 Key 恒 403），文案须带「仅管理员属主」限定: %q", path, clause)
+				t.Errorf("豁免项 %s 注册在 admin 组（非管理员属主 Key 恒 403），文案须带“仅管理员属主”限定: %q", path, clause)
 			}
 		case "business":
 			if strings.Contains(clause, "仅管理员属主") {
@@ -220,10 +220,10 @@ func TestAPIDocs_readOnlyKeyClaimMatchesWhitelistMethodsAndGroups(t *testing.T) 
 
 	if _, hasDelete := methods["DELETE"]; hasDelete {
 		if !strings.Contains(row, "DELETE") {
-			t.Errorf("豁免清单含 DELETE 方法，API Key 行不得只写「只读语义 POST」: %s", row)
+			t.Errorf("豁免清单含 DELETE 方法，API Key 行不得只写“只读语义 POST”: %s", row)
 		}
 	}
-	if strings.Contains(row, "「只读语义 POST」") {
+	if strings.Contains(row, "“只读语义 POST”") {
 		t.Errorf("API Key 行仍只声明 POST 豁免（DELETE 释放采集租约同样放行）: %s", row)
 	}
 }
@@ -267,7 +267,7 @@ func TestAPIDocs_syncedConfigWritersDocumentSlaveReadOnly(t *testing.T) {
 			}
 		}
 		if !documented {
-			t.Errorf("%s 的 403 未点名「从节点只读」（写门在网关 readOnlyGuard）errors=%v", key, route.Errors)
+			t.Errorf("%s 的 403 未点名“从节点只读”（写门在网关 readOnlyGuard）errors=%v", key, route.Errors)
 		}
 	}
 }

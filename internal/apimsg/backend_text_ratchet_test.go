@@ -235,7 +235,7 @@ func TestBackendTextRatchet_backendAddsNoDisplayText(t *testing.T) {
 	check := func(name string, got, want int) {
 		t.Helper()
 		if got != want {
-			t.Errorf("后端展示文案「%s」现有 %d 处，基线 %d 处。变多了=新增违规：后端只返回稳定键 + 参数，文案放前端词条；"+
+			t.Errorf("后端展示文案“%s”现有 %d 处，基线 %d 处。变多了=新增违规：后端只返回稳定键 + 参数，文案放前端词条；"+
 				"变少了=请把基线调到 %d。", name, got, want, got)
 		}
 	}

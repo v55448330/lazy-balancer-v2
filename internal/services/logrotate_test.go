@@ -420,7 +420,7 @@ func TestLogCleanupSummaryLine_disabledShape(t *testing.T) {
 	initServicesDB(t)
 	got := logCleanupSummaryLine("")
 	if !strings.HasPrefix(got, "日志清理未启用") {
-		t.Fatalf("logFile 为空时摘要=%q, want 「日志清理未启用…」", got)
+		t.Fatalf("logFile 为空时摘要=%q, want “日志清理未启用…”", got)
 	}
 }
 
@@ -446,7 +446,7 @@ func TestLogCleanupRound_emptyLogFileStillPurgesOrphanRuleLogs(t *testing.T) {
 		t.Fatalf("孤儿规则日志未删除（err=%v）", err)
 	}
 	if !strings.Contains(line, "日志清理未启用") || !strings.Contains(line, "规则访问日志") {
-		t.Fatalf("摘要=%q，必须同时披露「未启用」与孤儿清理明细", line)
+		t.Fatalf("摘要=%q，必须同时披露“未启用”与孤儿清理明细", line)
 	}
 }
 

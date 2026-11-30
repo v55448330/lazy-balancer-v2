@@ -240,7 +240,7 @@ func TestTaskLogf_LogCleanupDisabledWhenRuntimeLogFileMissing(t *testing.T) {
 	_ = te.Trigger("maintenance-retention", "manual", "")
 	log := readTaskLog(t, "maintenance-retention")
 	if !strings.Contains(log, "未启用") {
-		t.Fatalf("运行日志文件未打开时必须留「未启用」留痕（此前 Run 体整段静默）: %q", log)
+		t.Fatalf("运行日志文件未打开时必须留“未启用”留痕（此前 Run 体整段静默）: %q", log)
 	}
 }
 
@@ -267,7 +267,7 @@ func TestTaskLogf_SecurityEventsRetentionFailureSaysFailed(t *testing.T) {
 		t.Fatalf("失败轮缺安全事件失败摘要行: %q", log)
 	}
 	if strings.Contains(log, "安全事件保留清理完成") {
-		t.Fatalf("失败步不得写「安全事件保留清理完成」（与 task_runs failed 语义冲突）: %q", log)
+		t.Fatalf("失败步不得写“安全事件保留清理完成”（与 task_runs failed 语义冲突）: %q", log)
 	}
 }
 
@@ -288,6 +288,6 @@ func TestTaskLogf_MetricsOrphanCleanupFailureSaysFailed(t *testing.T) {
 		t.Fatalf("失败轮缺孤儿清理失败摘要行: %q", log)
 	}
 	if strings.Contains(log, "孤儿规则指标清理完成") {
-		t.Fatalf("失败步不得写「孤儿规则指标清理完成」（与 task_runs failed 语义冲突）: %q", log)
+		t.Fatalf("失败步不得写“孤儿规则指标清理完成”（与 task_runs failed 语义冲突）: %q", log)
 	}
 }

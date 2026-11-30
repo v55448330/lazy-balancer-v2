@@ -32,7 +32,7 @@ func TestMCPDocsNonAdminPermissionRowMatchesRouteSet(t *testing.T) {
 
 	row := nonAdminPermissionRow(t)
 	if strings.Contains(row, "上述读探测 POST") {
-		t.Fatalf("非管理员权限行仍用「上述读探测 POST」整体指代（3 个中仅 1 个可用）: %q", row)
+		t.Fatalf("非管理员权限行仍用“上述读探测 POST”整体指代（3 个中仅 1 个可用）: %q", row)
 	}
 	// 去掉行首「| 非管理员用户 Key |」标签再按子句切分——标签本身含
 	// 「管理员」三字，会把第一个子句误判为「需管理员」。
@@ -49,7 +49,7 @@ func TestMCPDocsNonAdminPermissionRowMatchesRouteSet(t *testing.T) {
 		requiresAdmin := strings.Contains(clause, "管理员")
 		switch {
 		case callable && requiresAdmin:
-			t.Errorf("文档把可用工具 %s 放进「需管理员」子句: %q", name, clause)
+			t.Errorf("文档把可用工具 %s 放进“需管理员”子句: %q", name, clause)
 		case !callable && !requiresAdmin:
 			t.Errorf("文档未标注 %s 需管理员属主（实际调用恒 403 且不可见）: %q", name, clause)
 		}
@@ -68,7 +68,7 @@ func nonAdminPermissionRow(t *testing.T) string {
 			return line
 		}
 	}
-	t.Fatal("docs/mcp.zh-CN.md 缺少「非管理员用户 Key」权限行")
+	t.Fatal("docs/mcp.zh-CN.md 缺少“非管理员用户 Key”权限行")
 	return ""
 }
 
@@ -125,10 +125,10 @@ func TestMCPRuntimeTextProbeClausesMatchAdminOwnerAxis(t *testing.T) {
 			}
 			switch {
 			case !callable && !adminQualified:
-				t.Errorf("%s 未在「需管理员」子句里点名 %s（实际恒 403 且不在 tools/list）: %q",
+				t.Errorf("%s 未在“需管理员”子句里点名 %s（实际恒 403 且不在 tools/list）: %q",
 					label, probe, clauses[0])
 			case callable && !plain:
-				t.Errorf("%s 把非管理员可用的 %s 只放进「需管理员」子句: %q", label, probe, clauses[0])
+				t.Errorf("%s 把非管理员可用的 %s 只放进“需管理员”子句: %q", label, probe, clauses[0])
 			}
 		}
 	}

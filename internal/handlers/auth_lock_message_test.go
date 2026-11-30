@@ -48,10 +48,10 @@ func TestLogin_lockedMessageReflectsRemainingMinutes(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 429", recorder.Code, recorder.Body.String())
 	}
 	if !strings.Contains(recorder.Body.String(), "请 4 分钟后重试") {
-		t.Fatalf("body=%s, want 「请 4 分钟后重试」（按 login_locked_until 派生）", recorder.Body.String())
+		t.Fatalf("body=%s, want “请 4 分钟后重试”（按 login_locked_until 派生）", recorder.Body.String())
 	}
 	if strings.Contains(recorder.Body.String(), "10 分钟") {
-		t.Fatalf("body=%s, 不得为硬编码「10 分钟」", recorder.Body.String())
+		t.Fatalf("body=%s, 不得为硬编码“10 分钟”", recorder.Body.String())
 	}
 }
 
@@ -88,7 +88,7 @@ func TestLogin_lockedMessageParsesRFC3339LockedUntil(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 429（RFC3339 锁值须判锁定）", recorder.Code, recorder.Body.String())
 	}
 	if !strings.Contains(recorder.Body.String(), "请 4 分钟后重试") {
-		t.Fatalf("body=%s, want 「请 4 分钟后重试」（RFC3339 解析派生，非兜底全长）", recorder.Body.String())
+		t.Fatalf("body=%s, want “请 4 分钟后重试”（RFC3339 解析派生，非兜底全长）", recorder.Body.String())
 	}
 }
 

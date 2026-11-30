@@ -49,7 +49,7 @@ func TestWriterStatsFailureMarker_staleGenerationIsIgnored(t *testing.T) {
 	}
 	status := SecurityEventsIngestionHealthSnapshot()
 	if status.WriterStatsUnavailable {
-		t.Fatal("上一代进程的失败标记不得让本代判「写侧计数不可用」")
+		t.Fatal("上一代进程的失败标记不得让本代判“写侧计数不可用”")
 	}
 	if status.WriterLastFailureAt != "" {
 		t.Fatalf("上一代标记不应写入失败时刻: %q", status.WriterLastFailureAt)

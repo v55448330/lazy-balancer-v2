@@ -187,7 +187,7 @@ func TestImportConfigBackup_emptyBodyIsExplicit(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 400", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "内容为空") {
-		t.Fatalf("body=%s, want 显式「内容为空」", rec.Body.String())
+		t.Fatalf("body=%s, want 显式“内容为空”", rec.Body.String())
 	}
 }
 

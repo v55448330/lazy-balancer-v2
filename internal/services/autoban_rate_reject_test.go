@@ -73,7 +73,7 @@ func TestObserveHumanEvents_rateRejectCarriesReason(t *testing.T) {
 	w := autobanWindows["45.33.32.63"]
 	autobanMu.Unlock()
 	if w == nil || w.Reasons["限流拒绝"] != 1 {
-		t.Fatalf("rate_reject 必须计入「限流拒绝」原因桶，w=%+v", w)
+		t.Fatalf("rate_reject 必须计入“限流拒绝”原因桶，w=%+v", w)
 	}
 	cands := autobanCandidates(cfg, 5*time.Minute)
 	if len(cands) != 1 || cands[0].Reason != "限流拒绝" {

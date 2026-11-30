@@ -78,7 +78,7 @@ func TestResolvePolicyCustomRules_scanFailureNotReportedAsDangling(t *testing.T)
 		t.Fatalf("扫描失败必须留痕，logs=%q", logs)
 	}
 	if strings.Contains(logs, "不存在") {
-		t.Fatalf("扫描失败不得计入「不存在」悬空日志，logs=%q", logs)
+		t.Fatalf("扫描失败不得计入“不存在”悬空日志，logs=%q", logs)
 	}
 }
 

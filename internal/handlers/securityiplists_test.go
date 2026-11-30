@@ -1274,7 +1274,7 @@ func TestGetIPList_detailCarriesRefSurface(t *testing.T) {
 		t.Fatalf("ref_count=%d ref_count_enabled=%d, want 2/2（1 策略引用 + 受信代理）", row.RefCount, row.RefCountEnabled)
 	}
 	if len(row.RefPolicies) != 1 || row.RefPolicies[0].Name != "详情引用方" {
-		t.Fatalf("ref_policies=%+v, want 单个「详情引用方」", row.RefPolicies)
+		t.Fatalf("ref_policies=%+v, want 单个“详情引用方”", row.RefPolicies)
 	}
 	if !row.TrustedProxyReferenced || row.TrustedProxyScope != "受信代理网段" {
 		t.Fatalf("trusted_proxy=(%v,%q), want (true,受信代理网段)", row.TrustedProxyReferenced, row.TrustedProxyScope)

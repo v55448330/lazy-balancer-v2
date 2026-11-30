@@ -50,22 +50,22 @@ func TestRuleBindingTarget_tcpRuleRejectedByEveryBindingEntry(t *testing.T) {
 	// 单规则替换
 	recorder := putJSON(t, router, "/security/rules/lb_target_tcp/policies", map[string]any{"policy_ids": []int{policyID}})
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "TCP 不支持的能力") {
-		t.Fatalf("setRule status=%d body=%s, want 400 含「TCP 不支持的能力」", recorder.Code, recorder.Body.String())
+		t.Fatalf("setRule status=%d body=%s, want 400 含“TCP 不支持的能力”", recorder.Code, recorder.Body.String())
 	}
 	// 单条绑定
 	recorder = postJSON(t, router, "/security/policies/"+strconv.Itoa(policyID)+"/bind", map[string]any{"rule_caddy_id": "lb_target_tcp"})
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "TCP 不支持的能力") {
-		t.Fatalf("bind status=%d body=%s, want 400 含「TCP 不支持的能力」", recorder.Code, recorder.Body.String())
+		t.Fatalf("bind status=%d body=%s, want 400 含“TCP 不支持的能力”", recorder.Code, recorder.Body.String())
 	}
 	// 策略侧批量
 	recorder = postJSON(t, router, "/security/policies/"+strconv.Itoa(policyID)+"/bindings/bulk", map[string]any{"bind": []string{"lb_target_tcp"}})
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "TCP 不支持的能力") {
-		t.Fatalf("bulk status=%d body=%s, want 400 含「TCP 不支持的能力」", recorder.Code, recorder.Body.String())
+		t.Fatalf("bulk status=%d body=%s, want 400 含“TCP 不支持的能力”", recorder.Code, recorder.Body.String())
 	}
 	// 规则侧批量：TCP+G3 进 skipped（200 分项报告）
 	recorder = postJSON(t, router, "/security/policies/batch-bind", map[string]any{"rule_ids": []string{"lb_target_tcp"}, "policy_ids": []int{policyID}})
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "TCP 不支持的能力") {
-		t.Fatalf("batch-bind status=%d body=%s, want 200 skipped「TCP 不支持的能力」", recorder.Code, recorder.Body.String())
+		t.Fatalf("batch-bind status=%d body=%s, want 200 skipped“TCP 不支持的能力”", recorder.Code, recorder.Body.String())
 	}
 	// 终态一致：任何入口都不得落库 G2/G3 绑定。
 	if bound := queryBoundPolicyIDs(t, "lb_target_tcp"); len(bound) != 0 {
@@ -80,15 +80,15 @@ func TestRuleBindingTarget_missingRuleRejectedByEveryBindingEntry(t *testing.T) 
 
 	recorder := putJSON(t, router, "/security/rules/lb_target_ghost/policies", map[string]any{"policy_ids": []int{policyID}})
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "规则不存在") {
-		t.Fatalf("setRule status=%d body=%s, want 400「规则不存在」", recorder.Code, recorder.Body.String())
+		t.Fatalf("setRule status=%d body=%s, want 400“规则不存在”", recorder.Code, recorder.Body.String())
 	}
 	recorder = postJSON(t, router, "/security/policies/"+strconv.Itoa(policyID)+"/bind", map[string]any{"rule_caddy_id": "lb_target_ghost"})
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "规则不存在") {
-		t.Fatalf("bind status=%d body=%s, want 400「规则不存在」", recorder.Code, recorder.Body.String())
+		t.Fatalf("bind status=%d body=%s, want 400“规则不存在”", recorder.Code, recorder.Body.String())
 	}
 	recorder = postJSON(t, router, "/security/policies/"+strconv.Itoa(policyID)+"/bindings/bulk", map[string]any{"bind": []string{"lb_target_ghost"}})
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "规则不存在") {
-		t.Fatalf("bulk bind status=%d body=%s, want 400「规则不存在」", recorder.Code, recorder.Body.String())
+		t.Fatalf("bulk bind status=%d body=%s, want 400“规则不存在”", recorder.Code, recorder.Body.String())
 	}
 	// 回归形状：bulk 的 unbind 对不存在规则保持幂等 200（目标态已达成）。
 	recorder = postJSON(t, router, "/security/policies/"+strconv.Itoa(policyID)+"/bindings/bulk", map[string]any{"unbind": []string{"lb_target_ghost"}})
@@ -97,7 +97,7 @@ func TestRuleBindingTarget_missingRuleRejectedByEveryBindingEntry(t *testing.T) 
 	}
 	recorder = postJSON(t, router, "/security/policies/batch-bind", map[string]any{"rule_ids": []string{"lb_target_ghost"}, "policy_ids": []int{policyID}})
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "规则不存在") {
-		t.Fatalf("batch-bind status=%d body=%s, want 200 skipped「规则不存在」", recorder.Code, recorder.Body.String())
+		t.Fatalf("batch-bind status=%d body=%s, want 200 skipped“规则不存在”", recorder.Code, recorder.Body.String())
 	}
 }
 

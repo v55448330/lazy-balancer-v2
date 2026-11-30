@@ -1349,7 +1349,7 @@ func TestListSecurityEvents_errorShapeUnified(t *testing.T) {
 		}
 		body := recorder.Body.String()
 		if !strings.Contains(body, "安全事件查询失败") {
-			t.Fatalf("body=%s, want 泛化文案「安全事件查询失败」", body)
+			t.Fatalf("body=%s, want 泛化文案“安全事件查询失败”", body)
 		}
 		if strings.Contains(body, "no such column") || strings.Contains(body, "SQL logic error") {
 			t.Fatalf("body=%s, 不得向登录用户泄露存储层错误文本", body)

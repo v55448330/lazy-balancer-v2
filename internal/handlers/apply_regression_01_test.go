@@ -324,7 +324,7 @@ func TestTxApplyDefersRenderDegradationAuditUntilCommit(t *testing.T) {
 		t.Fatalf("count audit: %v", err)
 	}
 	if auditBefore != 0 {
-		t.Fatalf("事务内 apply 立即落了 %d 条「应用降级」审计（commit 失败=虚假事件）", auditBefore)
+		t.Fatalf("事务内 apply 立即落了 %d 条“应用降级”审计（commit 失败=虚假事件）", auditBefore)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("commit: %v", err)

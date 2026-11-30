@@ -52,7 +52,7 @@ func TestUpdateRuleRequest_clearSemanticsRegisteredAndDocumented(t *testing.T) {
 		}
 		reason, ok := ruleUpdateNonClearableFields[field.Name]
 		if !ok {
-			t.Errorf("UpdateRuleRequest.%s 是值类型（零值=写侧按「未提交」合并存量），既未指针化也未登记为「不可清空」——新增字段必须显式决定清空语义并写进类型注释", field.Name)
+			t.Errorf("UpdateRuleRequest.%s 是值类型（零值=写侧按“未提交”合并存量），既未指针化也未登记为“不可清空”——新增字段必须显式决定清空语义并写进类型注释", field.Name)
 			continue
 		}
 		if strings.TrimSpace(reason) == "" {

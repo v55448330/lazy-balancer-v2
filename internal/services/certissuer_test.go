@@ -263,7 +263,7 @@ func TestConfirmCertificateDeployment_roleReadFailureIsNotErrNoRows(t *testing.T
 		t.Fatal("角色不可判定时 confirmCertificateDeployment 必须报错")
 	}
 	if errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("error=%v, 不得归入 sql.ErrNoRows（材料会被按「已无意义」丢弃）", err)
+		t.Fatalf("error=%v, 不得归入 sql.ErrNoRows（材料会被按“已无意义”丢弃）", err)
 	}
 	if !errors.Is(err, ErrCertificateRoleUndetermined) {
 		t.Fatalf("error=%v, want ErrCertificateRoleUndetermined", err)

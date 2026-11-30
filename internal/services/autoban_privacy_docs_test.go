@@ -25,7 +25,7 @@ func autobanDocsSection(t *testing.T) string {
 	text := string(raw)
 	start := strings.Index(text, "### 自动封禁")
 	if start < 0 {
-		t.Fatal("docs/security.zh-CN.md 缺「### 自动封禁」段")
+		t.Fatal("docs/security.zh-CN.md 缺“### 自动封禁”段")
 	}
 	rest := text[start+len("### 自动封禁"):]
 	end := strings.Index(rest, "\n### ")

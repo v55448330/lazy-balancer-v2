@@ -608,7 +608,7 @@ func TestFailureSemantics_rateLimitMaxAttempts_logLevels(t *testing.T) {
 	var warnDetail string
 	if err := db.AuditDB.QueryRow(`SELECT detail FROM audit_log WHERE action='签发限流' AND resource='证书任务' AND detail LIKE ? ORDER BY id DESC LIMIT 1`,
 		fmt.Sprintf("任务 %d；%%", warnID)).Scan(&warnDetail); err != nil {
-		t.Fatalf("未达上限的 429 必须留「签发限流」审计行: %v", err)
+		t.Fatalf("未达上限的 429 必须留“签发限流”审计行: %v", err)
 	}
 	if !strings.Contains(warnDetail, "恢复时间") {
 		t.Fatalf("未达上限审计明细=%q, want 含恢复时间", warnDetail)
@@ -619,10 +619,10 @@ func TestFailureSemantics_rateLimitMaxAttempts_logLevels(t *testing.T) {
 	var detail string
 	if err := db.AuditDB.QueryRow(`SELECT detail FROM audit_log WHERE action='签发限流' AND resource='证书任务' AND detail LIKE ? ORDER BY id DESC LIMIT 1`,
 		fmt.Sprintf("任务 %d；%%", maxID)).Scan(&detail); err != nil {
-		t.Fatalf("429 达上限必须留「签发限流」审计行: %v", err)
+		t.Fatalf("429 达上限必须留“签发限流”审计行: %v", err)
 	}
 	if !strings.Contains(detail, "达到最大重试次数") {
-		t.Fatalf("达上限审计明细=%q, want 含「达到最大重试次数」结果", detail)
+		t.Fatalf("达上限审计明细=%q, want 含“达到最大重试次数”结果", detail)
 	}
 	if strings.Contains(detail, "恢复时间") {
 		t.Fatalf("达上限审计明细不应再带恢复时间: %q", detail)

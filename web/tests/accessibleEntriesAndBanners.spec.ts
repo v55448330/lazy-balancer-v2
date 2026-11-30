@@ -83,7 +83,7 @@ test('登录页恢复码切换是真正的可聚焦控件（丢失验证器时�
   assert.ok(recovery.includes('underline="never"'), '恢复码切换入口须为平文本外观（underline=never）')
   assert.ok(
     links.some((tag) => tag.includes('type="info"') && tag.includes('underline="never"') && tag.includes('@click="resetToPasswordStep"')),
-    '「返回重新登录」入口缺失',
+    '“返回重新登录”入口缺失',
   )
   assert.match(login, />\{\{ t\('common\.app\.login\.backToSignIn'\) \}\}<\/AccessibleLink>/)
 })
@@ -98,12 +98,12 @@ test('首屏加载遮罩：读屏可达（status+aria-live）且配色走主题�
 })
 
 // ── ② 一次性凭据：关闭必须确认已保存 ───────────────────────────
-test('个人资料 MFA：响应缺 data 显性报错（静默 return = 与「没点上」不可区分）', () => {
+test('个人资料 MFA：响应缺 data 显性报错（静默 return = 与“没点上”不可区分）', () => {
   const profile = code('src/components/ProfileDialog.vue')
   // 报错出口收敛到 utils/requireData 单源：缺 data 抛错落到调用方 catch，
   // 文案仍为「响应异常，请重试」；两处（启用 MFA 与「验证并重置」）都必须走守卫。
   const emptyPayload = [...profile.matchAll(/requireData\(res\.data, t\('common\.app\.views\.profile\.responseAbnormal'\)\)/g)]
-  assert.equal(emptyPayload.length, 2, '启用 MFA 与「验证并重置」两处都必须报错')
+  assert.equal(emptyPayload.length, 2, '启用 MFA 与“验证并重置”两处都必须报错')
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.ok(code('src/locales/zh/views.ts').includes('响应异常，请重试'), 'requireData 拒绝文案原文必须在 zh 母本词条中')
   assert.match(profile, /import \{ requireData \} from '@\/utils\/requireData'/)
@@ -131,7 +131,7 @@ test('规则列表锁图标：Enter/Space 打开流程弹框，不依赖 telepor
   assert.match(reference, /role="button"/)
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.match(reference, /:aria-label="t\('common\.app\.rules\.list\.viewFlowAria', \{ ruleName: row\.name \}\)"/)
-  assert.ok(code('src/locales/zh/rules.ts').includes('查看「{ruleName}」的安全处理流程'), '锁图标 aria 原文必须在 zh 母本词条中')
+  assert.ok(code('src/locales/zh/rules.ts').includes('查看“{ruleName}”的安全处理流程'), '锁图标 aria 原文必须在 zh 母本词条中')
   // 插槽 row 是 Element Plus 的 DefaultRow（Record<PropertyKey, any>），传给
   // 强类型处理器时带 `as Rule` 断言——断言不影响「收到整行」这一语义。
   assert.match(reference, /@keydown\.enter\.prevent="activateOnce\(\$event, \(\) => openFlowFromLock\(row(?: as [A-Za-z]+)?\)\)"/)
@@ -182,8 +182,8 @@ test('WAF 模式词单源：单词表 + 消费方不各自内联、不裸下标�
     if (file === singleSource) continue
     const body = code(file)
     if (/custom_only:\s*'仅自定义/.test(body)) offenders.push(`${file}: 本地 mode 词表`)
-    if (/custom_only' ?\? ?'仅自定义规则'/.test(body)) offenders.push(`${file}: 内联「仅自定义规则」`)
-    if (/blocking' ?\? ?'阻断'/.test(body)) offenders.push(`${file}: 内联「阻断」`)
+    if (/custom_only' ?\? ?'仅自定义规则'/.test(body)) offenders.push(`${file}: 内联“仅自定义规则”`)
+    if (/blocking' ?\? ?'阻断'/.test(body)) offenders.push(`${file}: 内联“阻断”`)
     if (/WAF_MODE_TEXT\[/.test(body)) offenders.push(`${file}: 裸下标查表（须走 wafModeLabel）`)
   }
   assert.deepEqual(offenders, [], 'WAF 模式词必须取 securityStages.WAF_MODE_TEXT/wafModeLabel')
@@ -192,14 +192,14 @@ test('WAF 模式词单源：单词表 + 消费方不各自内联、不裸下标�
 })
 
 // ── ⑥ 前置门归因：加载失败 ≠ 数据不存在 ────────────────────────
-test('ACME 全局设置保存：CA 列表未就绪先报加载态，不误报「默认 CA 不存在」', () => {
+test('ACME 全局设置保存：CA 列表未就绪先报加载态，不误报“默认 CA 不存在”', () => {
   const page = code('src/views/settings/FreeCertificates.vue')
   const gate = section(page, 'if (loadingCAProviders.value) {', 'const defaultCA =')
   assert.match(gate, /toast\.warning\(t\('app\.settings\.freeCerts\.messages\.caListLoading'\)\)/)
   assert.match(gate, /if \(caProvidersError\.value\) \{/)
   assert.match(gate, /toast\.warning\(t\('app\.settings\.freeCerts\.messages\.caListLoadFail'\)\)/)
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
-  for (const text of ['CA 提供商列表加载中，请稍后再保存', 'CA 提供商列表加载失败，请点顶部「立即重试」后再保存', '默认 CA 提供商不存在，请重新选择']) {
+  for (const text of ['CA 提供商列表加载中，请稍后再保存', 'CA 提供商列表加载失败，请点顶部“立即重试”后再保存', '默认 CA 提供商不存在，请重新选择']) {
     assert.ok(code('src/locales/zh/settings.ts').includes(text), `CA 前置门文案原文必须在 zh 母本词条中：${text}`)
   }
   // 顺序：加载态 → 失败态 → 真不存在（误报会推向无从操作的「重新选择」）

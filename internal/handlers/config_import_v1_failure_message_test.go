@@ -71,7 +71,7 @@ func TestImportV1Config_failureMessageCarriesActionOnce(t *testing.T) {
 		t.Fatalf("message=%q，动作词出现 %d 次, want 1（禁止双前缀）", response.Message, count)
 	}
 	if !strings.Contains(response.Message, "数据库未变更") {
-		t.Fatalf("message=%q, want 阶段描述「数据库未变更」", response.Message)
+		t.Fatalf("message=%q, want 阶段描述“数据库未变更”", response.Message)
 	}
 	// 事务已回滚：不得报 imported:N（旧实现把循环内计数原样返回）。
 	if value, ok := response.Data["imported"]; ok {

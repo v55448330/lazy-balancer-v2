@@ -96,7 +96,7 @@ func TestMFAIssueChallenge_reportsRowsAffectedFailure(t *testing.T) {
 
 	_, err := MFAIssueChallenge(1)
 	if err == nil || !errors.Is(err, errMFAInjectedRowsAffected) {
-		t.Fatalf("影响行数读取失败必须原样上抛，不得误报「用户不存在」: %v", err)
+		t.Fatalf("影响行数读取失败必须原样上抛，不得误报“用户不存在”: %v", err)
 	}
 }
 
@@ -123,6 +123,6 @@ func TestMFAActivate_reportsRowsAffectedFailure(t *testing.T) {
 
 	_, err := MFAActivate(7)
 	if err == nil || !errors.Is(err, errMFAInjectedRowsAffected) {
-		t.Fatalf("影响行数读取失败必须原样上抛，不得误报「密钥已变更」: %v", err)
+		t.Fatalf("影响行数读取失败必须原样上抛，不得误报“密钥已变更”: %v", err)
 	}
 }

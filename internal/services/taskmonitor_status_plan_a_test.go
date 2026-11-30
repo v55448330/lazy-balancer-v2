@@ -122,7 +122,7 @@ func TestCollectEngineFamilies_daemonRestartExhaustedShowsFailed(t *testing.T) {
 	})
 	meta, _ := e.Lookup("self-heal-exhaust")
 	if meta.LoopOn {
-		t.Fatal("自愈用尽后 loop_on 必须为 false（与日志「已停止调度」一致）")
+		t.Fatal("自愈用尽后 loop_on 必须为 false（与日志“已停止调度”一致）")
 	}
 
 	rows := collectEngineFamilies(e)

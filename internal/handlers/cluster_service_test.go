@@ -624,7 +624,7 @@ func TestCallClusterServiceControl_rejectsOversizedSlaveResponse(t *testing.T) {
 		t.Fatal("超限响应必须返回错误")
 	}
 	if !strings.Contains(err.Error(), "读取上限") {
-		t.Fatalf("err=%v, want 含「读取上限」的显式超限错误（不得以 JSON 解析失败掩盖）", err)
+		t.Fatalf("err=%v, want 含“读取上限”的显式超限错误（不得以 JSON 解析失败掩盖）", err)
 	}
 }
 

@@ -61,7 +61,7 @@ func TestConfigBackupTableClassificationCoversSchema(t *testing.T) {
 	}
 	for table, reason := range configBackupRuntimeTables {
 		if strings.TrimSpace(reason) == "" {
-			t.Errorf("运行时表 %s 缺少「不随备份」理由", table)
+			t.Errorf("运行时表 %s 缺少“不随备份”理由", table)
 		}
 		if exported[table] {
 			t.Fatalf("表 %s 同时出现在备份清单与运行时清单", table)

@@ -101,10 +101,10 @@ func TestGetClusterSnapshot_auditFallsBackToNodeID(t *testing.T) {
 		t.Fatalf("query sync audit: %v", err)
 	}
 	if strings.Contains(detail, "节点 ；") {
-		t.Fatalf("audit detail=%q, want 不含尾部空名的「节点 」", detail)
+		t.Fatalf("audit detail=%q, want 不含尾部空名的“节点 ”", detail)
 	}
 	if !strings.Contains(detail, "节点 #999") {
-		t.Fatalf("audit detail=%q, want 含「节点 #999」", detail)
+		t.Fatalf("audit detail=%q, want 含“节点 #999”", detail)
 	}
 }
 

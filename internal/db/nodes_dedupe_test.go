@@ -169,7 +169,7 @@ func TestMigrateNodesDeadColumns_recordsDedupeAuditAfterCommit(t *testing.T) {
 		t.Fatalf("审计 action/resource=%q/%q, want 启动迁移/集群节点", entries[0].action, entries[0].resource)
 	}
 	if !strings.Contains(entries[0].detail, "删除 2 条") || !strings.Contains(entries[0].detail, "ip_address, port") {
-		t.Fatalf("审计 detail=%q, want 含「删除 2 条」与去重键", entries[0].detail)
+		t.Fatalf("审计 detail=%q, want 含“删除 2 条”与去重键", entries[0].detail)
 	}
 	var kept int
 	if err := DB.QueryRow(`SELECT id FROM nodes WHERE ip_address='10.1.0.7' AND port=8000`).Scan(&kept); err != nil {

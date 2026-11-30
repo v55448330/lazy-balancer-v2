@@ -21,7 +21,7 @@ func TestPresetPolicyKeyIdentity(t *testing.T) {
 		t.Errorf("用户自建同名策略必须不下发显示键，得到 %q", got)
 	}
 	if got := defaultPresetPolicyKey(true, "信任名单"); got != "default_preset.trust" {
-		t.Errorf("默认策略「信任名单」显示键=%q，want default_preset.trust", got)
+		t.Errorf("默认策略“信任名单”显示键=%q，want default_preset.trust", got)
 	}
 	if got := defaultPresetPolicyKey(true, "闸阀自建策略"); got != "" {
 		t.Errorf("未登记的默认策略名必须返回空键（前端按原文渲染），得到 %q", got)

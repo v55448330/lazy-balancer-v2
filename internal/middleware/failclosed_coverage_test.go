@@ -39,7 +39,7 @@ func TestReadOnlyGuard_roleReadFailureIsInternalError(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 500（角色读失败必须 fail-closed）", response.Code, response.Body.String())
 	}
 	if !strings.Contains(response.Body.String(), "节点角色查询失败") {
-		t.Fatalf("body=%s, want 含「节点角色查询失败」", response.Body.String())
+		t.Fatalf("body=%s, want 含“节点角色查询失败”", response.Body.String())
 	}
 }
 
@@ -90,7 +90,7 @@ func TestMFAStepUpGuard_roleReadFailureIsInternalError(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 500（角色读失败必须 fail-closed）", response.Code, response.Body.String())
 	}
 	if !strings.Contains(response.Body.String(), "节点角色查询失败") {
-		t.Fatalf("body=%s, want 含「节点角色查询失败」", response.Body.String())
+		t.Fatalf("body=%s, want 含“节点角色查询失败”", response.Body.String())
 	}
 }
 
@@ -237,7 +237,7 @@ func TestMFAStepUpGuard_roleReadsInjectedHandle(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 403（角色必须读装配期注入句柄，进程级句柄是主节点）", response.Code, response.Body.String())
 	}
 	if !strings.Contains(response.Body.String(), "从节点只读") {
-		t.Fatalf("body=%s, want 含「从节点只读」", response.Body.String())
+		t.Fatalf("body=%s, want 含“从节点只读”", response.Body.String())
 	}
 }
 

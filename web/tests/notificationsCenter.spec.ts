@@ -134,7 +134,7 @@ test('统一模板弹框+停用通道联动+事件级别分区+正文语言切�
   // 1) 日报配置弹框整体并入统一模板弹框（旧弹框/入口零残留；日报卡只剩「编辑模板」）
   assert.doesNotMatch(text, /dailyConfigVisible|dailyConfigLoading|openDailyConfig/, '日报配置弹框状态/入口必须清零')
   assert.doesNotMatch(text, /daily-config-dialog|daily-config-row/, '日报配置弹框版式残留必须清零')
-  assert.doesNotMatch(text, /配置日报/, '「配置日报」按钮语义必须改为「编辑模板」')
+  assert.doesNotMatch(text, /配置日报/, '“配置日报”按钮语义必须改为“编辑模板”')
   assert.match(text, /@click="openDailyTpl"[\s\S]{0,80}daily\.editTemplate/, '日报卡入口=编辑模板（打开统一弹框）')
   assert.match(text, /const openDailyTpl = async \(\): Promise<void> => \{[\s\S]{0,300}tplMode\.value = 'daily'/, '日报入口进入 daily 模式（同一弹框）')
   assert.match(text, /const tplMode = ref<'rule' \| 'daily'>/, 'rule/daily 共用同一模板弹框')
@@ -148,7 +148,7 @@ test('统一模板弹框+停用通道联动+事件级别分区+正文语言切�
   assert.match(seedBlock, /pruneChannelIds/, '草稿播种时停用通道同样移出（不产生伪脏态）')
   assert.match(text, /const baselineChannelIds = \(ids\?: number\[\]\): number\[\] =>/, '脏判定基线同口径裁剪')
   assert.match(text, /channelDisabledHint/, '停用通道必须有提示（info-note-bar/form-hint）')
-  assert.match(text, /class="info-note-bar"><span class="info-note-desc">\{\{ t\('app\.notification\.rules\.channelDisabledHint'\) \}\}/, '发送至浮层提示用 info-note-bar')
+  assert.match(text, /<FormNote v-if="hasDisabledChannels" block tone="warning"><p>\{\{ t\('app\.notification\.rules\.channelDisabledHint'\) \}\}<\/p><\/FormNote>/, '发送至浮层提示用纯文本提醒（FormNote warning）')
   assert.match(text, /:title="channelPickTitle\(ch\)"/, '停用/未测试通道 title 提示单源')
 
   // 3) 浮层宽度=触发器实测 offsetWidth（点击测量绑定）；底部不足翻上、不横向位移
@@ -187,7 +187,7 @@ test('统一模板弹框+停用通道联动+事件级别分区+正文语言切�
   assert.match(text, /const defaultDailyTplFor = \(typ: string, lang: TplLang\): string =>/, '日报预置 zh/en 双版本')
   assert.match(text, /mergeChannelTemplateDrafts\(/, '模板保存必须合并不展示通道的既有键（停用通道不丢模板）')
   assert.match(text, /bodyTemplate: tplEditingRule\.value\?\.body_template/, '事件级 body 不钉成 per-channel 副本')
-  assert.match(text, /tplChannelLabel/, '通道切换必须带「通道」标签词条')
+  assert.match(text, /tplChannelLabel/, '通道切换必须带“通道”标签词条')
   assert.match(text, /class="tpl-channel-row">\s*<span class="tpl-format-label">\{\{ t\('app\.notification\.rules\.tplChannelLabel'\) \}\}/, '通道切换行带 label')
 
   // 6) 消息模板列删除；编辑模板/测试在操作列；保存/取消统一到卡头（任一行脏时）

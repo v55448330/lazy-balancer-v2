@@ -176,7 +176,8 @@ test('设计守卫：空白名单策略绑定入口必须警示并确认', () =>
   const editor = code('src/components/SecurityBindingEditor.vue')
   assert.match(editor, /acl_empty_allow\?: boolean/, '策略行必须承接后端摘要的空白名单判定')
   assert.match(editor, /v-if="policy.acl_empty_allow"[^>]*tone="warning"/, '空白名单策略在选项行必须有警示标记')
-  assert.match(editor, /v-if="currentPolicyEmptyAllow" class="info-note-bar"/, '策略侧绑定弹框必须有整页警示条')
+  // 2026-11-30 用户裁定：说明/提醒一律纯文本（FormNote），不再用带底纹的提示条
+  assert.match(editor, /<FormNote v-if="currentPolicyEmptyAllow" block tone="warning"><p>\{\{ t\('common\.app\.views\.secBinding\.emptyAllowPolicyNote'/, '策略侧绑定弹框必须有纯文本警示说明（FormNote warning）')
   const submit = editor.slice(editor.indexOf('const submit = async'))
   // 规则侧：提交前确认（取消即不提交）
   assert.match(submit, /if \(emptyAllowSelected\.value\.length > 0\) \{[\s\S]*?if \(!\(await confirmEmptyAllow\(/, '规则侧提交前必须确认空白名单策略')
@@ -202,7 +203,7 @@ test('设计守卫：证书有效期文案单源，负数天数不上屏（DESIG
   assert.doesNotMatch(rules, /\{ n: certInfo\.daysUntilExpiry \}/, '不得直接渲染 certInfo.daysUntilExpiry')
   assert.match(rules, /class="cert-preview-row"/, '预览行必须同一行对齐')
   assert.match(rules, /<dl class="cert-facts">[\s\S]*?<ul v-if="certWarnings\.length > 0" class="cert-warn-list">/, '提示框必须分证书事实与警告列表两段')
-  assert.match(code('src/locales/zh/rules.ts'), /expiredDaysAgo: '已过期 \{n\} 天'/, '过期文案必须是「已过期 N 天」')
+  assert.match(code('src/locales/zh/rules.ts'), /expiredDaysAgo: '已过期 \{n\} 天'/, '过期文案必须是“已过期 N 天”')
 })
 
 test('设计守卫：从节点 / 只读页面的写表单整体禁用（DESIGN_SPEC §21-3）', () => {
@@ -234,9 +235,9 @@ test('设计守卫：策略状态列即开关 / 删除策略只报绑定数量 /
   const policies = code('src/views/security/SecurityPolicies.vue')
   const statusColumn = /<el-table-column :label="t\('app\.security\.policies\.table\.status'\)"[\s\S]*?<\/el-table-column>/.exec(policies)?.[0] ?? ''
   assert.match(statusColumn, /<el-switch\s+v-model="row\.enabled"/, '状态列直接放启停开关（用户裁定：开关替代状态标签，不另设列）')
-  assert.doesNotMatch(statusColumn, /<StatusTag/, '状态列不再并列「启用/禁用」标签')
+  assert.doesNotMatch(statusColumn, /<StatusTag/, '状态列不再并列“启用/禁用”标签')
   assert.equal([...policies.matchAll(/<el-switch\s+v-model="row\.enabled"/g)].length, 1, '行内启停开关全页只此一个（操作列不得再有）')
-  assert.doesNotMatch(policies, /policyListStatus|POLICY_LIST_STATUS_TAG|enabledUnbound/, '「启用 · 未关联规则」复合状态已按用户裁定回退，不得重做（列表已有关联规则数量列）')
+  assert.doesNotMatch(policies, /policyListStatus|POLICY_LIST_STATUS_TAG|enabledUnbound/, '“启用 · 未关联规则”复合状态已按用户裁定回退，不得重做（列表已有关联规则数量列）')
   assert.match(policies, /policyDeleteScope\(/, '删除策略的绑定解除数量必须经单源计算')
   const deleteMessage = /const policyDeleteMessage = \(row: PolicySummary\) => \{[\s\S]*?\n\}/.exec(policies)?.[0] ?? ''
   assert.match(deleteMessage, /policies\.msg\.deleteScopeLead', \{ n: count \}\)/, '删除策略确认必须写明将解除绑定的规则数量')
@@ -249,7 +250,7 @@ test('设计守卫：策略状态列即开关 / 删除策略只报绑定数量 /
 test('设计守卫：规则列表的刷新轮询与日志直达入口已按用户裁定回退，不得重做', () => {
   const rules = code('src/views/Rules.vue')
   assert.doesNotMatch(rules, /refreshRuleList|ruleListRefresh|ruleListPollPaused|RULE_LIST_POLL_MS/, '规则列表不加刷新按钮、不做轮询（用户裁定过度设计）')
-  assert.doesNotMatch(rules, /logEnableEntry|openWizardForAccessLog|unpublishedRecoverHint/, '日志未开启时不给「去开启」入口、「未发布」不给恢复指引（用户裁定过度设计）')
+  assert.doesNotMatch(rules, /logEnableEntry|openWizardForAccessLog|unpublishedRecoverHint/, '日志未开启时不给“去开启”入口、“未发布”不给恢复指引（用户裁定过度设计）')
   assert.doesNotMatch(rules, /protocolSwitchImpact|ElMessageBox\.confirm\(\s*h\('div', \[\s*h\('p', \{ class: 'confirm-scope-lead' \}, t\('common\.app\.rules\.msgs\.switchTcpClearsLead/, '向导切协议前不弹确认框（用户裁定过度设计）')
 })
 

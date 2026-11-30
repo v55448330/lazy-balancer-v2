@@ -72,7 +72,7 @@ test('事件页黄条由该判据派生（绑定与计算属性都在）', () =>
 
 // 状态接口失败时，状态条此前仍按前端初值渲染确定态数值（未启用 / 阈值 100 /
 // 今日封禁 0），与错误提示条并列——读者据此判断「没开、今天没封过」。
-test('状态读取失败：状态标签与六项数值一律显示「—」，不回落到本地初值', () => {
+test('状态读取失败：状态标签与六项数值一律显示“—”，不回落到本地初值', () => {
   assert.equal(autobanStatValue(true, 100, ' 次'), '—')
   assert.equal(autobanStatValue(false, 100, ' 次'), '100 次')
   assert.equal(autobanStatValue(false, '全部事件'), '全部事件')
@@ -153,7 +153,7 @@ test('autoban 词条 zh 母本钉(逐字)', () => {
   assert.ok(existsSync(new URL('../src/locales/zh/views.ts', import.meta.url)), '词条母本 src/locales/zh/views.ts 未落库(integrator 接线)')
   const zhLexicon = code('src/locales/zh/views.ts')
   for (const text of ['状态未知', '未启用', '观察模式', '运行中', '{count} 分钟', '{hours} 小时 {minutes} 分', '{days} 天 {hours} 时']) {
-    assert.ok(zhLexicon.includes(text), `autoban 词条 zh 原文「${text}」必须在母本中`)
+    assert.ok(zhLexicon.includes(text), `autoban 词条 zh 原文“${text}”必须在母本中`)
   }
 })
 
@@ -185,7 +185,7 @@ test('总览卡：四统计卡一行 + 单黄条 + IP 建议表 + 累犯下钻�
   assert.match(page, /v-if="autobanIneffective"/, '单黄条必须绑定判据')
   assert.match(page, /autobanStatus\?\.escalated_count/, '累犯升级数必须消费 escalated_count 键')
   assert.match(page, /autobanStatus\?\.banned_today/, '今日封禁必须消费 banned_today 键')
-  assert.match(page, /autobanStatValue\(autobanError, t\(autobanEscalationShortKey\(autobanStatus\?\.escalation\)\)\)/, '累犯档列必须消费状态级 escalation 并过错误门（/status 失败显「—」而非初值「关闭」）')
+  assert.match(page, /autobanStatValue\(autobanError, t\(autobanEscalationShortKey\(autobanStatus\?\.escalation\)\)\)/, '累犯档列必须消费状态级 escalation 并过错误门（/status 失败显“—”而非初值“关闭”）')
   // 四统计卡一行（grid 4 列）+ 移动端堆叠
   assert.match(page, /\.autoban-stats \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/, '四统计卡必须 grid 4 列一行')
   assert.match(cssRule(page, '@media (max-width: 768px)'), /\.autoban-body \{ flex-direction: column; \}/, '移动端必须堆叠')
@@ -290,7 +290,7 @@ test('两页累犯面复用同一共享表格（总览薄壳弹框 / 事件页�
   assert.match(events, /import RecidivismTable from '@\/components\/security\/RecidivismTable\.vue'/, '事件页必须引共享表格组件')
   assert.match(events, /<RecidivismTable :active="banConsoleVisible && banConsoleTab === 'recid'" :writable="autobanWritable" :blocked-reason="autobanConfigTooltip" :duration="autobanStatus\.duration" :escalation="autobanStatus\.escalation" @reset="fetchAutobanStatus"/, '合并弹框 tab2 必须传 active/写门/配置实态并联动重置')
   for (const page of [overview, events]) {
-    assert.ok(!page.includes('recidivismColDuration'), '不得残留旧「执法时长」列')
+    assert.ok(!page.includes('recidivismColDuration'), '不得残留旧“执法时长”列')
   }
   // 事件页入口=「封禁与累犯」按钮（配置主热区之外；加载/失败态禁用）。
   assert.match(events, /size="small" type="primary" plain :disabled="autobanStatusError \|\| autobanStatusLoading" @click="openBanConsole\('bans'\)"/, '事件页入口必须是合并弹框按钮（与禁用/编辑同规格）')
@@ -308,7 +308,7 @@ test('事件页：单黄条 + IP 建议表 + 七项配置弹框接线', () => {
   // 配置预览行必须含累犯升级档位（状态级口径，短文案单源）
   const statsRow = section(page, '<div class="autoban-stats">', '</div>')
   assert.match(statsRow, /t\('app\.security\.events\.escalationLabel'\)/, '配置预览必须含累犯升级标签')
-  assert.match(statsRow, /autobanStatValue\(autobanStatusError, t\(autobanEscalationShortKey\(autobanStatus\.escalation\)\)\)/, '累犯升级档位必须消费状态级 escalation 并过错误门（/status 失败显「—」而非初值「关闭」）')
+  assert.match(statsRow, /autobanStatValue\(autobanStatusError, t\(autobanEscalationShortKey\(autobanStatus\.escalation\)\)\)/, '累犯升级档位必须消费状态级 escalation 并过错误门（/status 失败显“—”而非初值“关闭”）')
   // 配置弹框七项（六基础 + 累犯升级）；NAT 段整体退役
   assert.match(page, /v-model="autobanForm\.escalation"/, '累犯升级选择必须绑定')
   for (const gone of ['nat_detection', 'nat_fingerprint_threshold', 'natPrivacyNotice', 'autobanNatActive', 'autobanChannelSplit', 'autobanEnforcementLayer', 'autobanIdentityIp', 'session_bans', 'ban_effective_session']) {
@@ -345,7 +345,7 @@ test('autoban 词条 zh 母本钉 + en 侧齐备（NAT 键退役）', () => {
     '"escalationStandardShort": "标准"',
     '"escalationAggressiveShort": "激进"',
   ]
-  for (const text of zhTexts) assert.ok(zhSec.includes(text), `zh 母本缺「${text}」`)
+  for (const text of zhTexts) assert.ok(zhSec.includes(text), `zh 母本缺“${text}”`)
   const enKeys = ['escalationLabel', 'colIdentity', 'colEscalation', 'recidivismDialogTitle', 'recidivismDialogSubtitle', 'recidivismColIdentity', 'recidivismColStatus', 'recidivismStatusNone', 'recidivismColHits24h', 'recidivismColOffenses', 'recidivismColLastBan', 'recidivismColNextBan', 'recidivismColLastEvent', 'recidivismColActions', 'recidivismRemove', 'recidivismRemoveBannedTip', 'recidivismRemoveTitle', 'recidivismRemoveConfirm', 'recidivismRemoveConfirmBtn', 'recidivismRemoveDone', 'recidivismHidePermanent', 'recidivismIpPlaceholder', 'recidivismCleanupNote', 'recidivismLastDurationTip', 'recidivismEmpty', 'recidivismLoadFailed', 'recidivismRetry', 'recidivismReset', 'recidivismResetTitle', 'recidivismResetConfirm', 'recidivismResetConfirmBtn', 'recidivismResetDone', 'recidivismClose', 'bannedTodayTip', 'banConsoleAction', 'escalationPermanentDisabledHint']
   for (const key of enKeys) assert.ok(enSec.includes(`"${key}"`), `en 侧缺键 ${key}`)
   // NAT 键与旧 cancel 词条双语同步退役（漏删一侧 = 键集漂移）；
@@ -382,7 +382,7 @@ test('首封时长词条：zh 母本钉原文 + en 侧齐备 + 阶梯口径与�
     '"escalationStandard": "标准（二次 24h，三次起永久）"',
     '"escalationAggressive": "激进（二次起永久）"',
   ]
-  for (const text of zhTexts) assert.ok(zhSec.includes(text), `zh 母本缺「${text}」`)
+  for (const text of zhTexts) assert.ok(zhSec.includes(text), `zh 母本缺“${text}”`)
   for (const key of ['firstBanDuration', 'escalationStandard', 'escalationAggressive']) {
     assert.ok(enSec.includes(`"${key}"`), `en 侧缺键 ${key}`)
   }
@@ -506,7 +506,7 @@ test('时长标签单源：库值→词条，未知值原样回显，空值占�
   assert.equal(autobanDurationLabel(''), '—')
 })
 
-test('自动封禁状态加载中不得渲染「仅主节点可修改」黄条', () => {
+test('自动封禁状态加载中不得渲染“仅主节点可修改”黄条', () => {
   const page = code('src/views/security/SecurityEvents.vue')
   // blocked reason 依赖 is_master（初值 false）——加载期必须先隐藏，否则主节点
   // 首屏闪现「仅主节点可修改」再消失（与徽章同一初值陷阱）。
@@ -524,7 +524,7 @@ import { autobanMissingPolicyId, isAutobanBoundWithoutTraffic } from '../src/uti
 // 入口显隐判据的行为断言：仅 binding 环节且后端给出正整数 policy_id 时可定位。
 // 落空的深链（策略页查无此 id）只会换来「策略已被删除」警告——旧后端缺省、
 // null、非正整数、非数字一律不给入口；非 binding 环节各有自己的处置路径。
-test('「前往绑定规则」定位目标：仅 binding 环节且 policy_id 为正整数', () => {
+test('“前往绑定规则”定位目标：仅 binding 环节且 policy_id 为正整数', () => {
   const located = (ban_missing?: string, policy_id?: number | null): number | null =>
     autobanMissingPolicyId({ ban_missing, policy_id })
   assert.equal(located('binding', 12), 12)
@@ -535,13 +535,13 @@ test('「前往绑定规则」定位目标：仅 binding 环节且 policy_id 为
   }
   assert.equal(located('binding', '12' as unknown as number), null, '字符串形态的 id（带外数据）不得定位')
   for (const ban_missing of ['policy', 'libs', '', undefined]) {
-    assert.equal(located(ban_missing, 12), null, `ban_missing=${ban_missing} 环节不得出现「前往绑定规则」`)
+    assert.equal(located(ban_missing, 12), null, `ban_missing=${ban_missing} 环节不得出现“前往绑定规则”`)
   }
   assert.equal(located(), null)
 })
 
 // 消费侧接线：纯函数用例拦不住「入口没挂到黄条上」或「深链参数写了字面量」。
-test('事件页黄条「前往绑定规则」入口：判据走单源，深链复用已登记的策略聚焦参数', () => {
+test('事件页黄条“前往绑定规则”入口：判据走单源，深链复用已登记的策略聚焦参数', () => {
   const page = code('src/views/security/SecurityEvents.vue')
   // 定位键进状态类型（旧后端缺省/null → 不给入口，防御式消费）
   assert.match(page, /policy_id\?: number \| null/)
@@ -552,7 +552,7 @@ test('事件页黄条「前往绑定规则」入口：判据走单源，深链�
   const bar = elementSlice(page, barAt, 'div')
   assert.match(bar, /\{\{ autobanIneffectiveText \}\}/, '切片必须是未生效黄条本体（文案经 autobanIneffectiveText 按绑定数分流）')
   const linkAt = bar.indexOf('<AccessibleLink')
-  assert.ok(linkAt > 0, '未生效黄条内必须有「前往绑定规则」入口')
+  assert.ok(linkAt > 0, '未生效黄条内必须有“前往绑定规则”入口')
   const entry = elementSlice(bar, linkAt, 'AccessibleLink')
   assert.match(entry, /v-if="autobanBindingPolicyId !== null"/, '入口必须由定位判据守卫（不可定位时不渲染）')
   assert.match(entry, /@click="goToBindingPolicy"/, '入口必须绑定导航处理函数')
@@ -566,10 +566,10 @@ test('事件页黄条「前往绑定规则」入口：判据走单源，深链�
   assert.doesNotMatch(page, /pageUrl\('security-policies', \{ sp:/, '参数键不得写字面量（走 DEEP_LINK_PARAMS）')
 })
 
-test('「前往绑定规则」词条 zh/en 成对', () => {
+test('“前往绑定规则”词条 zh/en 成对', () => {
   const zhSec = code('src/locales/zh/security.ts')
   const enSec = code('src/locales/en/security.ts')
-  assert.ok(zhSec.includes('"goToBindingRules": "前往绑定规则"'), 'zh 母本缺「前往绑定规则」')
+  assert.ok(zhSec.includes('"goToBindingRules": "前往绑定规则"'), 'zh 母本缺“前往绑定规则”')
   assert.ok(enSec.includes('"goToBindingRules": "Go to rule binding"'), 'en 侧缺 goToBindingRules')
 })
 
@@ -577,8 +577,8 @@ test('「前往绑定规则」词条 zh/en 成对', () => {
 
 test('binding 黄条文案判据：已关联规则但规则不转发时才换说法', () => {
   const due = (ban_missing: string | undefined, bindingCount: number | null) => isAutobanBoundWithoutTraffic({ ban_missing }, bindingCount)
-  assert.equal(due('binding', 2), true, '已有绑定规则 → 不是「尚未关联」')
-  assert.equal(due('binding', 0), false, '零绑定 → 维持「尚未关联转发规则」')
+  assert.equal(due('binding', 2), true, '已有绑定规则 → 不是“尚未关联”')
+  assert.equal(due('binding', 0), false, '零绑定 → 维持“尚未关联转发规则”')
   assert.equal(due('binding', null), false, '绑定数读取失败 → 维持原文案（读不到不等于没有）')
   for (const ban_missing of ['policy', 'libs', '', undefined]) {
     assert.equal(due(ban_missing, 3), false, `ban_missing=${ban_missing} 环节不适用`)
@@ -609,10 +609,10 @@ test('binding 黄条文案：两页都先取绑定数再落状态，按判据分
   }
 })
 
-test('binding 黄条「已关联但不转发」词条 zh/en 成对且带 {n}', () => {
+test('binding 黄条“已关联但不转发”词条 zh/en 成对且带 {n}', () => {
   assert.ok(
-    code('src/locales/zh/security.ts').includes('"ineffectiveBoundNotice": "「自动封禁联动」策略已关联 {n} 条规则，但这些规则当前没有转发流量（TLS 类、已禁用或没有启用的上游），自动封禁暂不生效"'),
-    'zh 母本缺「已关联但不转发」文案',
+    code('src/locales/zh/security.ts').includes('"ineffectiveBoundNotice": "“自动封禁联动”策略已关联 {n} 条规则，但这些规则当前没有转发流量（TLS 类、已禁用或没有启用的上游），自动封禁暂不生效"'),
+    'zh 母本缺“已关联但不转发”文案',
   )
   const enLine = code('src/locales/en/security.ts').split('\n').find((l) => l.includes('"ineffectiveBoundNotice":'))
   assert.ok(enLine && enLine.includes('{n}'), 'en 侧缺 ineffectiveBoundNotice 或缺 {n}')

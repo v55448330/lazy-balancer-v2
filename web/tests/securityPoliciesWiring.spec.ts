@@ -82,7 +82,7 @@ test('引用名单取数走跨组件共享缓存（self + 共绑 peer，不再�
   assert.match(page, /onUnmounted\(unregisterIpListEntries\)/, '订阅必须随组件卸载摘除')
 })
 
-test('迁移预演补「已有其他阶段 2 策略 → 将跳过」风险组', () => {
+test('迁移预演补“已有其他阶段 2 策略 → 将跳过”风险组', () => {
   const risk = section(page, 'const migrateStage2SkipRisk', '\n})\n')
   assert.match(risk, /migrateChildTypes\.value\.includes\('stage2'\)/, '未产出 stage2 子策略时无该风险')
   assert.match(risk, /type === 'stage2'/)
@@ -122,7 +122,7 @@ test('编辑策略：拦截页列表按本次打开刷新，未取到权威快�
   const refresh = section(page, 'const refreshBlockPages = ', 'async function openDialog')
   assert.match(refresh, /if \(openSeq !== policyDialogOpenSeq\) return false/, '过期响应必须弃用')
   assert.match(refresh, /blockPagesLoaded\.value = true/, '成功即标记快照已落地')
-  assert.match(refresh, /return false/, '失败分支必须上报「无权威快照」')
+  assert.match(refresh, /return false/, '失败分支必须上报“无权威快照”')
 })
 
 test('带外空模式读入不得被静默改写成拦截模式', () => {
@@ -150,7 +150,7 @@ test('绑定执行序：暂存上移/下移，保存收尾随批量端点 orders
   assert.match(tail, /skipped/, 'skipped 必须被消费（坏规则保暂存）')
   // i18n 后双钉:调用点钉键,zh 母本钉原文(可重试口径漂移仍必红)
   assert.match(tail, /t\('app\.security\.policies\.msg\.orderSkipped'/, 'skipped 规则必须有可重试口径')
-  assert.ok(code('src/locales/zh/security.ts').includes('这些规则保持「顺序待保存」，重新点击保存可重试'), '可重试口径原文必须在 zh 母本词条中')
+  assert.ok(code('src/locales/zh/security.ts').includes('这些规则保持“顺序待保存”，重新点击保存可重试'), '可重试口径原文必须在 zh 母本词条中')
   assert.doesNotMatch(tail, /request\.put</, '不得回流逐规则整链 PUT（单事务批量应用）')
   assert.doesNotMatch(page, /batch-block-pages/, '规则级阶段页覆盖写路径已退役')
   // 行内按钮：上移/下移以暂存方式调整本策略在绑定链中的执行序
@@ -160,7 +160,7 @@ test('绑定执行序：暂存上移/下移，保存收尾随批量端点 orders
   // i18n 后按调用点定位:「顺序待保存」tag 键必须在「上移」按钮键之前（用户验收裁定）
   const tagAt = orderBar.indexOf("t('app.security.policies.bind.orderPending')")
   const upAt = orderBar.indexOf("t('app.security.policies.common.moveUp')")
-  assert.ok(tagAt > -1 && upAt > tagAt, '「顺序待保存」提示必须在按钮左侧（用户验收裁定）')
+  assert.ok(tagAt > -1 && upAt > tagAt, '“顺序待保存”提示必须在按钮左侧（用户验收裁定）')
   assert.match(orderBar, /bindingOrderPending\(row\.caddyId\)/)
 })
 
@@ -198,11 +198,12 @@ test('CC 防护唯一门：选择器与提交门共用同一谓词，业务 400 
   assert.ok(code('src/locales/zh/security.ts').includes('重新点击保存可重试绑定（幂等）'), '幂等重试提示原文必须在 zh 母本词条中')
 })
 
-test('关联规则步骤：说明走标准提示框 + 归属汇总（裸文本长说明退役）', () => {
+test('关联规则步骤：说明走纯文本说明块 + 归属汇总（裸文本长说明退役）', () => {
   const text = code('src/views/security/SecurityPolicies.vue')
-  // 长说明收敛为 info-note 标准提示框一句话直白版（用户验收裁定：禁裸文本）。
+  // 长说明收敛为 FormNote 说明块里的一句话直白版（2026-11-30 用户裁定：说明一律纯文本，
+  // 不再用带底纹的提示条；禁裸文本=必须经 FormNote 渲染）。
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
-  assert.match(text, /info-note-desc">\{\{ t\('app\.security\.policies\.bind\.orderNote'\) \}\}<\/span>/)
+  assert.match(text, /<FormNote block>\s*<p v-if="boundRuleWarnPerf">[\s\S]{0,160}?<p>\{\{ t\('app\.security\.policies\.bind\.orderNote'\) \}\}<\/p>/)
   assert.ok(code('src/locales/zh/security.ts').includes('策略按绑定顺序依次触发，先触发的先拦截；顺序调整仅改变触发先后，不影响拦截页归属'), '归属汇总原文必须在 zh 母本词条中')
   // 结构负钉：长说明必须走 info-note 标准提示框 + bind.orderNote 词条键（上面
   // 双钉），不得残留裸文本提示行容器（裸中文负钉 i18n 后空转）。
@@ -228,7 +229,7 @@ test('IP ACL 名单校验只作用于启用态字段（关闭后隐藏的条目�
   assert.doesNotMatch(page, /ruleBlockPages|rule_block_pages|batch-block-pages|stagePageOverride/)
 })
 
-test('关联规则选择器落点：新建态 selfPos=现有绑定数+1（不得恒显「排第 0 位」）', () => {
+test('关联规则选择器落点：新建态 selfPos=现有绑定数+1（不得恒显“排第 0 位”）', () => {
   // 新建态链里没有 isSelf（editingId=null 不注入本策略），findIndex=-1——
   // 落点必须回落 existing.length+1（绑定保存后执行序末位），不是 -1+1=0。
   assert.match(page, /selfPos: selfIndex >= 0 \? selfIndex \+ 1 : existing\.length \+ 1/, '新建态落点=现有绑定数+1（编辑态=链内序号+1）')

@@ -1,5 +1,5 @@
 <template>
-  <div v-if="block" class="form-note-block" :class="scopeClass">
+  <div v-if="block" class="form-note-block" :class="[scopeClass, toneClass]">
     <p v-if="text" class="form-note-text">{{ text }}</p>
     <slot />
   </div>

@@ -40,6 +40,6 @@ func TestSecurityPolicyList_doesNotWriteRenderSkipAudit(t *testing.T) {
 		t.Fatalf("count audit: %v", err)
 	}
 	if audits != 0 {
-		t.Fatalf("读端点写入 %d 条「渲染跳过」审计（账实不符）", audits)
+		t.Fatalf("读端点写入 %d 条“渲染跳过”审计（账实不符）", audits)
 	}
 }

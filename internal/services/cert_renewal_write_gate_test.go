@@ -99,7 +99,7 @@ func TestCertRenewalScan_dueJobStillEnqueuesOnHealthyMaster(t *testing.T) {
 		t.Fatalf("status=%q, want queued（到期窗口行在健康主节点必须照常入队）", status)
 	}
 	if got := countCertJobRenewalAuditRows(t); got != 1 {
-		t.Fatalf("审计行=%d, want 1（入队迁移必须留「续签排队」审计）", got)
+		t.Fatalf("审计行=%d, want 1（入队迁移必须留“续签排队”审计）", got)
 	}
 }
 

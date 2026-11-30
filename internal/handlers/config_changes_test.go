@@ -91,7 +91,7 @@ func TestPlanConfigChangesDedupesSharedLabel(t *testing.T) {
 		t.Fatal("plan.Changed = false, want true（任一坐标变更）")
 	}
 	if len(plan.Changes) != 1 || plan.Changes[0] != "大屏本站坐标" {
-		t.Fatalf("changes=%v, want 单条「大屏本站坐标」", plan.Changes)
+		t.Fatalf("changes=%v, want 单条“大屏本站坐标”", plan.Changes)
 	}
 	got := plan.SectionChanges["基础设置"]
 	if len(got) != 1 || got[0] != "大屏本站坐标" {

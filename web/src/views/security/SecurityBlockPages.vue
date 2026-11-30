@@ -148,7 +148,7 @@
       </template>
       <!-- 草稿预览（编辑弹框 footer「预览」）：必须说明所见尚未保存、保存后才生效，
            避免把预览当成已上线的拦截效果。 -->
-      <div v-if="previewIsDraft" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.blockPages.preview.draftNote') }}</span></div>
+      <FormNote v-if="previewIsDraft" block><p>{{ t('app.security.blockPages.preview.draftNote') }}</p></FormNote>
       <DialogSectionHeader :title="t('app.security.blockPages.preview.effectTitle')" />
       <el-tabs v-model="previewTab" class="block-page-preview-tabs">
         <el-tab-pane :label="t('app.security.blockPages.preview.tabHtml')" name="html">
