@@ -219,6 +219,11 @@ func humanEventAttributionFor(ruleID string) humanEventAttribution {
 	return attr
 }
 
+// ipcRecordBlockedEvent 人机通道拦截聚合的注入缝：生产恒为 notify 包实现，
+// 测试经此捕获聚合一侧实参（handlers 包测试不得装配全局通知总线——总线
+// Stop 后不可重启，且会污染同包后续用例的全局态）。
+var ipcRecordBlockedEvent = notify.RecordBlockedEvent
+
 // handleIngestHuman 人机验证事件摄入（POST /security-events/ingest-human）：
 // 紧凑 JSON 行（ts/rule_id/client_ip/method/uri/kind/reason），直写 security_events
 // （event_type=human；challenge/fail 落库 action=challenged、rate_reject 落库
@@ -295,6 +300,10 @@ func (s *SecurityEventsIPCServer) handleIngestHuman(w http.ResponseWriter, r *ht
 		if v, ok := ClipHumanEventField(row.Method, HumanEventMethodCapBytes); ok {
 			row.Method, clipped = v, true
 		}
+		// URI 上限与 WAF 管线 8KiB 同源（SecurityEventsClipURIField 单源）：
+		// 准入段一次性裁剪并写回 row.URI——后续 INSERT 与提交后的拦截聚合
+		// 通知共用同一裁剪值，不得「库里已截断、通知正文照发超长路径」。
+		row.URI = services.SecurityEventsClipURIField(row.URI)
 		if clipped {
 			services.Logf("warn", "安全事件 IPC 人机事件字段超限已裁剪（client_ip≤%d/rule_id≤%d/method≤%d 字节）: kind=%q ip=%s rule_id=%s",
 				HumanEventClientIPCapBytes, HumanEventRuleIDCapBytes, HumanEventMethodCapBytes, row.Kind, row.ClientIP, row.RuleID)
@@ -357,12 +366,13 @@ func (s *SecurityEventsIPCServer) handleIngestHuman(w http.ResponseWriter, r *ht
 			ruleMsg += "（" + label + "）"
 		}
 		// 字段上限与 WAF 管线路同源（直写绕过管线但单行体积契约不变）：
-		// uri/rule_msg 超限按 UTF-8 边界截断并追加标记，避免一条人机行
+		// rule_msg 超限按 UTF-8 边界截断并追加标记；uri 裁剪已前移到准入段
+		//（与通知聚合共用同一裁剪值），避免一条人机行
 		// 可达 ~1MiB、与保留摘要披露的「单行最大约 64KiB」失真。
 		ruleMsg = services.SecurityEventsClipRuleMsgField(ruleMsg)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO security_events (event_time, rule_caddy_id, policy_id, client_ip, method, uri, event_type, rule_triggered, rule_msg, action, rule_name, policy_name)
 			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-			ts, row.RuleID, attr.policyID, row.ClientIP, row.Method, services.SecurityEventsClipURIField(row.URI), "human", rule, ruleMsg, action, ruleName, attr.policyName); err != nil {
+			ts, row.RuleID, attr.policyID, row.ClientIP, row.Method, row.URI, "human", rule, ruleMsg, action, ruleName, attr.policyName); err != nil {
 			http.Error(w, "human event insert: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -382,7 +392,7 @@ func (s *SecurityEventsIPCServer) handleIngestHuman(w http.ResponseWriter, r *ht
 	for _, row := range accepted {
 		attr := attributions[row.RuleID]
 		if row.Kind == "rate_reject" {
-			notify.RecordBlockedEvent(attr.ruleName, row.ClientIP, row.URI)
+			ipcRecordBlockedEvent(attr.ruleName, row.ClientIP, row.URI)
 		}
 		// challenge/fail 落库 action=challenged → 计入已开启的拦截聚合窗口。
 		if row.Kind == "challenge" || row.Kind == "fail" {

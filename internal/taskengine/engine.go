@@ -1210,8 +1210,11 @@ func (e *Engine) startDaemon(id string, r *registration, ctx context.Context, ca
 	runID := globalInsertRun(id, r.desc.Family, "auto")
 	taskLogAppendContext(ctx, id, "[start] 常驻启动")
 	// 2026-10-01 用户裁定：启动即记 success（启动是既成事实——成功列体现
-	// 启动计数；原实现落 running 终态随停止更新，运行期成功列恒 0）
-	e.finishRun(runID, "success", 0)
+	// 启动计数；原实现落 running 终态随停止更新，运行期成功列恒 0）。
+	// 启动行是记账列不是执行终态：走不发布路径（finishRunSilently），不触发
+	// TaskTerminalHook——每次引擎启动/换代都落启动行，发布「常驻任务成功」
+	// 即通知噪音；真实运行终态（含异常退出补记的 failed 行）仍发布。
+	e.finishRunSilently(runID, "success", 0)
 
 	start := time.Now()
 	if daemonStartHookForTest != nil {
@@ -2657,10 +2660,10 @@ func globalInsertRunAt(taskID, family, trigger, startedAt, operator string) int6
 	return id
 }
 
-// updateTaskRunTerminal 任务运行终态的唯一 UPDATE 写点（finishRun /
-// finishRunWithMessage 两入口共用，避免 SQL/告警文案双份同形漂移）。nil 库与
-// 非法 runID 守卫内置；空 message 不写 message 列
-// （既有行语义：无消息=NULL，读侧 COALESCE 归一为空串）。
+// writeTaskRunTerminal 终态行的纯写入路径（含界内重试，不发布事件）。返回
+// 写入是否成功——是否发布由调用方决定（updateTaskRunTerminal 写成功才发布；
+// 常驻启动行走本路径但永不发布）。nil 库与非法 runID 守卫内置；空 message
+// 不写 message 列（既有行语义：无消息=NULL，读侧 COALESCE 归一为空串）。
 //
 // 更新失败按有界退避重试（SQLITE_BUSY/瞬断）——无条件放弃会让该行滞留
 // running 直到进程重启被 RecoverOrphans 回收，任务视图在此期间恒显
@@ -2684,14 +2687,14 @@ var taskRunTerminalExec = func(query string, args ...any) (sql.Result, error) {
 	return database.Exec(query, args...)
 }
 
-func updateTaskRunTerminal(runID int64, status string, durMs int64, message string) {
+func writeTaskRunTerminal(runID int64, status string, durMs int64, message string) bool {
 	if runID <= 0 {
-		return
+		return false
 	}
 	// 这里的 nil 判定只是快路径；真正的关停竞态由 taskRunTerminalExec 内的
 	// 句柄快照 + nil 判定兜住（校验后置 nil 的 TOCTOU 不得 panic）。
 	if db.DB == nil {
-		return
+		return false
 	}
 	// finished_at 在首次尝试前定值：重试不改变实际结束时刻。
 	finishedAt := engineNowStr()
@@ -2703,18 +2706,36 @@ func updateTaskRunTerminal(runID int64, status string, durMs int64, message stri
 			_, err = taskRunTerminalExec(`UPDATE task_runs SET status=?, finished_at=?, duration_ms=? WHERE id=?`, status, finishedAt, durMs, runID)
 		}
 		if err == nil {
-			publishTaskTerminal(runID, status, message)
-			return
+			return true
 		}
 		if attempt < terminalWriteAttempts {
 			time.Sleep(terminalWriteRetryDelay * time.Duration(attempt))
 		}
 	}
 	log.Printf("WARNING: taskengine: task_runs 终态更新失败（run=%d 滞留 running，目标=%s，已重试 %d 次）: %v", runID, status, terminalWriteAttempts, err)
+	return false
+}
+
+// updateTaskRunTerminal 任务运行终态的发布入口：终态写入（writeTaskRunTerminal，
+// 唯一 UPDATE 写点）成功后发布终态事件（TaskTerminalHook）。真实运行终态
+// （定时/循环/触发的每轮、常驻异常退出补记的 failed 行）都经此发布。
+func updateTaskRunTerminal(runID int64, status string, durMs int64, message string) {
+	if writeTaskRunTerminal(runID, status, durMs, message) {
+		publishTaskTerminal(runID, status, message)
+	}
 }
 
 func (e *Engine) finishRun(runID int64, status string, durMs int64) {
 	updateTaskRunTerminal(runID, status, durMs, "")
+}
+
+// finishRunSilently 只落终态、不发布终态事件（常驻启动行记账专用）：
+// 2026-10-01 裁定的启动行是「本代已拉起」的记账列，不是一次执行的成功终态
+// ——引擎每次启动/换代都落启动行，若发布会把「常驻任务成功」变成通知噪音。
+// 真实运行终态仍经 finishRun/finishRunWithMessage 发布（含异常退出补记的
+// failed 行）。
+func (e *Engine) finishRunSilently(runID int64, status string, durMs int64) {
+	writeTaskRunTerminal(runID, status, durMs, "")
 }
 
 type taskEventMetaEntry struct {

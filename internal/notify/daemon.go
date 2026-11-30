@@ -21,6 +21,10 @@ const (
 	deliveryBatchSize    = 50
 )
 
+// MCPSessionCleanupInterval MCP 会话过期清理节拍（投递主循环每拍执行；
+// 从节点投递分支按本值时间门控节流——与主循环同节拍）。
+const MCPSessionCleanupInterval = deliveryTickInterval
+
 // RunDeliveryLoop 投递主循环（rc.Ctx 取消=引擎停止/角色门停）。
 func RunDeliveryLoop(ctx context.Context) error { //scope-exempt: daemon-run-body-loop
 	ctx = withTaskID(ctx, "notification-delivery")
@@ -34,7 +38,7 @@ func RunDeliveryLoop(ctx context.Context) error { //scope-exempt: daemon-run-bod
 			return nil
 		case <-t.C:
 			processPendingBatch(ctx)
-			cleanupExpiredMCPSessions(ctx)
+			CleanupExpiredMCPSessions(ctx)
 		case <-deliveryWakeCh:
 			// 重发唤醒：立即补扫 pending（tick 兜底仍保留）。
 			processPendingBatch(ctx)
@@ -395,9 +399,11 @@ func recordChannelResult(ctx context.Context, deliveryID, userID int64, ch deliv
 	}
 }
 
-// cleanupExpiredMCPSessions 30 分钟无活动的 MCP 会话标记离线（删除行——
-// 在线 Agent 页=表内即在线）。
-func cleanupExpiredMCPSessions(ctx context.Context) {
+// CleanupExpiredMCPSessions 30 分钟无活动的 MCP 会话标记离线（删除行——
+// 在线 Agent 页=表内即在线）。导出供投递 daemon 从节点分支共用：从节点 /mcp
+// 网关同样落 mcp_sessions 行（session_registry 不分角色），过期清理不得只挂
+// 主节点投递主循环，否则从节点长期运行积累幽灵会话行。
+func CleanupExpiredMCPSessions(ctx context.Context) {
 	if _, err := db.DB.Exec(`DELETE FROM mcp_sessions WHERE last_seen < datetime('now', '-30 minutes')`); err != nil {
 		taskLogWarn(ctx, "delivery", "notify MCP 会话清理失败: %v", err)
 	}

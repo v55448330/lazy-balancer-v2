@@ -293,6 +293,9 @@ test('脚本存在性断言文件禁止裸 source()/repoSource() 回流', () => 
     // 设计令牌区 marker（ds-tokens:begin/end）是 CSS 注释：先在 raw 上切片，
     // 再对切片内的 --token 声明做值断言；剥注释后标记消失、令牌区无法定位。
     'dsTokens.spec.ts',
+    // 注释文案钉：多语言架构头注释（后端目录「只有键 + 中文母本」、生成器
+    // 「英文全部来自前端词条」）——断言对象是过时注释承诺本身，剥注释后无法判定。
+    'i18nDocComments.spec.ts',
     // 页面骨架/卡片守卫用 Vue 官方编译器解析 SFC 模板 AST（页签/插槽/根元素是
     // 结构判定，行级 code() 文本无法表达）；main.css 的 .ds-card 基线走
     // cssDeclarations 读原始 CSS。断言对象是结构而非「某段代码仍存在」。

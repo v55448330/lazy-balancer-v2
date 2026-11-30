@@ -494,6 +494,7 @@ export const API_MESSAGE_ZH: Readonly<Record<string, string>> = {
   "notify.invalidSubscriptionLevel": "订阅级别必须为 info/warn/critical",
   "notify.unsupportedDeliveryStatusFilter": "不支持的投递状态过滤: %s",
   "notify.deliveryNotFound": "通知投递不存在",
+  "notify.channelNotFound": "通知通道不存在",
   "notify.canOnlyResendOwnDelivery": "仅可重发自己的通知投递",
   "notify.deliveryAlreadyQueued": "该投递已处于待发队列",
   "notify.resendAccepted": "重发已受理，等待投递",
@@ -1646,7 +1647,7 @@ export const API_MESSAGE_ZH: Readonly<Record<string, string>> = {
   "audit.version": "版本：%d",
 }
 
-/** 英文译文（前端词条优先，后端遗留英文次选；只有中文兜底的键不在此表）。 */
+/** 英文译文全部来自前端词条；后端不再提供英文。 */
 export const API_MESSAGE_EN: Readonly<Record<string, string>> = {
   "common.querySucceeded": "Query succeeded",
   "security.captureControlRequestBodyTooLarge": "Capture control request body exceeds the 4KB limit",
@@ -2135,6 +2136,7 @@ export const API_MESSAGE_EN: Readonly<Record<string, string>> = {
   "notify.invalidSubscriptionLevel": "Subscription level must be info/warn/critical",
   "notify.unsupportedDeliveryStatusFilter": "Unsupported delivery status filter: %s",
   "notify.deliveryNotFound": "Notification delivery does not exist",
+  "notify.channelNotFound": "Notification channel does not exist",
   "notify.canOnlyResendOwnDelivery": "You can only resend your own notification deliveries",
   "notify.deliveryAlreadyQueued": "This delivery is already queued for sending",
   "notify.resendAccepted": "Resend accepted, waiting for delivery",

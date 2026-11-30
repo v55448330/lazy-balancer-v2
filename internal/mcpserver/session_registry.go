@@ -9,7 +9,7 @@ package mcpserver
 // 进程重启的旧 ID 不至于锁死客户端，真正的存续判定在 MCP 层注册表）。会话
 // 属主（user/key/IP/UA）由网关在认证链解析后经 context 注入，本包在
 // initialize 响应捕获会话 ID 时落 mcp_sessions 行；每请求（携带会话头的）刷
-// last_seen，投递 Daemon 的 30 分钟清理（notify.cleanupExpiredMCPSessions）
+// last_seen，投递 Daemon 的 30 分钟清理（notify.CleanupExpiredMCPSessions）
 // 负责超时回收。强制断开 = 会话管理器标记终止（后续请求 404）+ MCP 层注销
 // （推送不再命中）+ 删行，三处同一入口 DisconnectSession。
 //
@@ -164,7 +164,7 @@ func serveWithSessionRegistry(writer http.ResponseWriter, request *http.Request,
 }
 
 // nowStamp 会话时间列统一 UTC「YYYY-MM-DD HH:MM:SS」——与 SQLite
-// datetime('now') 同形，字符串比较才能和 notify.cleanupExpiredMCPSessions 的
+// datetime('now') 同形，字符串比较才能和 notify.CleanupExpiredMCPSessions 的
 // 30 分钟清理及在线判定对齐。
 func nowStamp() string {
 	return time.Now().UTC().Format("2006-01-02 15:04:05")

@@ -1026,6 +1026,7 @@
   "notify.channelCreateFailed": "Failed to create the notification channel",
   "notify.channelDeleteFailed": "Failed to delete the notification channel",
   "notify.channelListQueryFailed": "Failed to load notification channels",
+  "notify.channelNotFound": "Notification channel does not exist",
   "notify.channelStyleValidationFailed": "%s",
   "notify.channelTargetValidationFailed": "%s",
   "notify.channelTypeDistributionQueryFailed": "Failed to load the channel type breakdown",

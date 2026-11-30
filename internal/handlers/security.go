@@ -1586,7 +1586,7 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		humanMode: humanModeOrDefault(req.HumanVerifyMode), humanType: humanTypeOrDefault(req.HumanVerifyType), humanTTL: humanTTLOrDefault(req.HumanVerifyTTL),
 		humanPaths: humanJSONOrDefault(req.HumanExemptPaths),
 		ccEnabled:  req.CCDetectEnabled, ccRPS: ccRPSLimitOrDefault(req.CCRPSLimit), ccWindow: ccWindowOrDefault(req.CCRPSWindow),
-		cc4xx: cc4xxRatioOrDefault(derefIntPtr(req.CC4xxRatio, db.DefaultCC4xxRatio)), ccSessionAnomaly: req.CCSessionAnomaly, ccUASession: ccIntOrDefault(req.CCSessionUAThreshold, 5),
+		cc4xx: cc4xxRatioOrDefault(derefIntPtr(req.CC4xxRatio, db.DefaultCC4xxRatio)), ccSessionAnomaly: req.CCSessionAnomaly, ccUASession: ccIntOrDefault(req.CCSessionUAThreshold, db.DefaultCCSessionUAThreshold),
 		ccAction: ccTriggerActionOrDefault(req.CCTriggerAction), ccQueueWait: ccQueueWaitOrDefault(req.CCQueueWaitSec),
 		blockResponseMode: normalizeBlockResponseMode(req.BlockResponseMode),
 	}
@@ -2523,7 +2523,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	addInt("cc_rps_window", mapIntPtr(req.CCRPSWindow, ccWindowOrDefault))
 	addInt("cc_4xx_ratio", mapIntPtr(req.CC4xxRatio, cc4xxRatioOrDefault))
 	addBool("cc_session_anomaly", req.CCSessionAnomaly)
-	addInt("cc_session_ua_threshold", mapIntPtr(req.CCSessionUAThreshold, func(v int) int { return ccIntOrDefault(v, 5) }))
+	addInt("cc_session_ua_threshold", mapIntPtr(req.CCSessionUAThreshold, func(v int) int { return ccIntOrDefault(v, db.DefaultCCSessionUAThreshold) }))
 	addStr("cc_trigger_action", mapStrPtr(req.CCTriggerAction, ccTriggerActionOrDefault))
 	addInt("cc_queue_wait_sec", mapIntPtr(req.CCQueueWaitSec, ccQueueWaitOrDefault))
 
@@ -2631,7 +2631,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	req.CCRPSLimit = mapIntPtr(req.CCRPSLimit, ccRPSLimitOrDefault)
 	req.CCRPSWindow = mapIntPtr(req.CCRPSWindow, ccWindowOrDefault)
 	req.CC4xxRatio = mapIntPtr(req.CC4xxRatio, cc4xxRatioOrDefault)
-	req.CCSessionUAThreshold = mapIntPtr(req.CCSessionUAThreshold, func(v int) int { return ccIntOrDefault(v, 5) })
+	req.CCSessionUAThreshold = mapIntPtr(req.CCSessionUAThreshold, func(v int) int { return ccIntOrDefault(v, db.DefaultCCSessionUAThreshold) })
 	req.CCTriggerAction = mapStrPtr(req.CCTriggerAction, ccTriggerActionOrDefault)
 	req.CCQueueWaitSec = mapIntPtr(req.CCQueueWaitSec, ccQueueWaitOrDefault)
 	// 审计用 username（非数字 ID）+ 真 delta 变更详情（2026-09-25 用户裁定
@@ -4229,8 +4229,8 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 		// 归一落在 spec 上：insertChild 落库与 splitChildIdentityOfSpec 身份
 		// 比较共用同一终值（此前身份结构不含这十字段，重试拆分静默复用管理员
 		// 改过的 stage2 子策略）。
-		spec.humanMode, spec.humanType, spec.humanTTL, spec.humanPaths = "off", "slider", 30, "[]"
-		spec.ccEnabled, spec.ccRPS, spec.ccWindow, spec.cc4xx, spec.ccSessionAnomaly, spec.ccUASession = false, 40, 10, 70, false, 5
+		spec.humanMode, spec.humanType, spec.humanTTL, spec.humanPaths = "off", "slider", db.DefaultHumanVerifyTTL, "[]"
+		spec.ccEnabled, spec.ccRPS, spec.ccWindow, spec.cc4xx, spec.ccSessionAnomaly, spec.ccUASession = false, db.DefaultCCRPSLimit, db.DefaultCCRPSWindow, db.DefaultCC4xxRatio, false, db.DefaultCCSessionUAThreshold
 		spec.ccAction, spec.ccQueueWait = "challenge", 0
 		if models.NormalizePolicyType(spec.policyType) == models.PolicyTypeStage2 {
 			spec.humanMode, spec.humanType, spec.humanTTL, spec.humanPaths = p.HumanVerifyMode, p.HumanVerifyType, p.HumanVerifyTTL, string(p.HumanExemptPaths)
@@ -7047,10 +7047,13 @@ func updateOutOfStageConflict(req *models.UpdateSecurityPolicyRequest, policyTyp
 		case stageZeroTrustDetection:
 			return req.TrustDetection != nil && *req.TrustDetection
 		case stageZeroHuman:
-			// 人机/CC 族「显式生效」= 任一字段偏离阶段零值（off/slider/30/[] 与
-			// false/40/10/70/false/5/challenge/0，与 applyStageZerosToUpdate 的
-			// stageZeroHuman 归零面逐字段对齐）。编辑器对不呈现字段回传的惰性
-			// 默认值不算冲突（与其余族同口径）；nil=未提供不修改，不参与判定。
+			// 人机/CC 族「显式生效」= 任一字段偏离阶段零值（off/slider/[] 与
+			// false/false/challenge/0；数值字段的零值锚=治理常量
+			// db.DefaultHumanVerifyTTL/DefaultCCRPSLimit/DefaultCCRPSWindow/
+			// DefaultCC4xxRatio/DefaultCCSessionUAThreshold，与
+			// applyStageZerosToUpdate 的 stageZeroHuman 归零面逐字段对齐）。
+			// 前端对非 stage2 策略不下发人机/CC 族字段；nil=未提供不修改，
+			// 不参与判定。
 			activeStr := func(p *string, zero string) bool { return p != nil && *p != zero }
 			activeInt := func(p *int, zero int) bool { return p != nil && *p != zero }
 			activeBool := func(p *bool) bool { return p != nil && *p }
@@ -7372,7 +7375,8 @@ func validatePolicyCrawlerExemption(exempt bool, engines string, geoipMode strin
 	return nil
 }
 
-// 人机验证字段写侧归一（默认=关闭/slider/30min；空 JSON→"[]"）。
+// 人机验证字段写侧归一（默认=关闭/slider；TTL 缺省=治理常量
+// db.DefaultHumanVerifyTTL；空 JSON→"[]"）。
 func humanModeOrDefault(v string) string {
 	switch v {
 	case "auto", "force":
@@ -7391,7 +7395,7 @@ func humanTypeOrDefault(v string) string {
 
 func humanTTLOrDefault(v int) int {
 	if v < 1 || v > 1440 {
-		return 30
+		return db.DefaultHumanVerifyTTL
 	}
 	return v
 }
@@ -7429,8 +7433,9 @@ func ccRPSLimitOrDefault(v int) int {
 }
 
 // cc4xxRatioOrDefault cc_4xx_ratio 专用归一（Create/Update 单源）：0=关（保留 0），
-// 合法域 [0,100]，负值回落缺省 70，超上限钳到 100。与 ccIntOrDefault 的「0/负=缺省」
-// 不同——0 在本字段是「关闭 4xx 触发」的合法语义，不得吞成缺省。
+// 合法域 [0,100]，负值回落治理常量 db.DefaultCC4xxRatio，超上限钳到 100。与
+// ccIntOrDefault 的「0/负=缺省」不同——0 在本字段是「关闭 4xx 触发」的合法语义，
+// 不得吞成缺省。
 func cc4xxRatioOrDefault(v int) int {
 	if v < 0 {
 		return db.DefaultCC4xxRatio
@@ -7480,8 +7485,9 @@ func ccQueueWaitOrDefault(v int) int {
 }
 
 // derefIntPtr 解引用 int 指针，nil（请求省略该字段）回落缺省值。Create 的
-// cc_4xx_ratio 经此区分「省略→缺省 70」与「显式 0=关闭」——裸 int 无法表达
-// 该差异（0 既是零值又是合法关闭语义），故 Create 请求该字段用 *int（与 Update 同口径）。
+// cc_4xx_ratio 经此区分「省略→治理常量缺省（db.DefaultCC4xxRatio）」与
+// 「显式 0=关闭」——裸 int 无法表达该差异（0 既是零值又是合法关闭语义），
+// 故 Create 请求该字段用 *int（与 Update 同口径）。
 func derefIntPtr(p *int, def int) int {
 	if p == nil {
 		return def

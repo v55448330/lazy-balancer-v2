@@ -4,6 +4,7 @@ package services
 // 零外部队列组件）。事件目录与发布见 internal/notify。
 
 import (
+	"context"
 	"time"
 
 	"lazy-balancer-v2/internal/notify"
@@ -43,10 +44,21 @@ func registerNotificationTasks(te *taskengine.Engine) {
 			// 集群集中汇聚（2026-11-22 用户裁定）：通道/订阅/日报配置只在主节点，
 			// 从节点不本地投递（无通道配置=空转），只承载事件 spool 重传循环；
 			// 从节点事件经 Publish 即时推送到主节点总线，由主节点统一订阅匹配与投递。
-			// 从节点：无通道配置，投递收敛主节点；本 daemon 只承载事件 spool 重传
-			// 节拍（RunTicker 驱动，不自建 ticker——任务引擎标准 v2.2）。
+			// 从节点：无通道配置，投递收敛主节点；本 daemon 承载事件 spool 重传
+			// 节拍（RunTicker 驱动，不自建 ticker/goroutine——任务引擎标准 v2.2）。
+			// 从节点 /mcp 网关同样落 mcp_sessions 行（session_registry 不分角色），
+			// 过期清理不能只挂主节点投递主循环：在本节拍闭包内按
+			// MCPSessionCleanupInterval 时间门控节流顺带清理（bootstrap 首拍
+			// 立即清一轮，此后每节拍至多一次），不新增 goroutine。
 			if !te.IsMaster() {
-				taskengine.RunTicker(rc.Ctx, notify.ClusterForwardSpoolRetryInterval, nil, notify.DrainClusterForwardSpool)
+				var lastMCPSessionCleanup time.Time
+				taskengine.RunTicker(rc.Ctx, notify.ClusterForwardSpoolRetryInterval, nil, func(ctx context.Context) {
+					notify.DrainClusterForwardSpool(ctx)
+					if time.Since(lastMCPSessionCleanup) >= notify.MCPSessionCleanupInterval {
+						lastMCPSessionCleanup = time.Now()
+						notify.CleanupExpiredMCPSessions(ctx)
+					}
+				})
 				return nil
 			}
 			return notify.RunDeliveryLoop(rc.Ctx)

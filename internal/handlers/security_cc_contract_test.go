@@ -143,11 +143,11 @@ func TestSecurityPolicy_updateNormalizesHumanCCFieldsLikeCreate(t *testing.T) {
 		input int
 		want  int
 	}{
-		{"human_verify_ttl", 99999, 30}, // 超上限 → 缺省 30
-		{"human_verify_ttl", 0, 30},     // 低于下限 → 缺省 30
-		{"human_verify_ttl", 45, 45},    // 合法保留
-		{"cc_rps_limit", -5, 40},        // 负 → 缺省 40
-		{"cc_rps_limit", 0, 40},         // 0 → 缺省 40（rps 无「0=关」语义）
+		{"human_verify_ttl", 99999, db.DefaultHumanVerifyTTL}, // 超上限 → 治理常量缺省
+		{"human_verify_ttl", 0, db.DefaultHumanVerifyTTL},     // 低于下限 → 治理常量缺省
+		{"human_verify_ttl", 45, 45},                          // 合法保留
+		{"cc_rps_limit", -5, 40},                              // 负 → 缺省 40
+		{"cc_rps_limit", 0, 40},                               // 0 → 缺省 40（rps 无「0=关」语义）
 		{"cc_rps_limit", 55, 55},
 		{"cc_rps_limit", 100000, 100000}, // 上界保留（与前端 max 同口径）
 		{"cc_rps_limit", 100001, 100000}, // 超上限钳 100000

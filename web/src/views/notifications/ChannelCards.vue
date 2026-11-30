@@ -261,8 +261,14 @@ interface RebindState {
   channelId: number
   channelType: NotificationChannelType
   oldTarget: string
+  enabledBefore: boolean
 }
 const rebind = ref<RebindState | null>(null)
+// 重绑启用基线交接：finalizeRebind 落库后从 rb.enabledBefore 写入，
+// verifyReboundChannel 的成功提示据此选用（基线停用不声称「恢复投递」）。
+// verify 阶段经此 ref 交接：verifyReboundChannel 的单参调用形态被钉测固定
+//（tests/notificationsCenter.spec.ts），不扩签名。
+const enabledBefore = ref(false)
 const rebindActive = computed(() => rebind.value !== null)
 const rebindStarting = ref(false)
 const rebindIncompleteIds = ref(new Set<number>())
@@ -543,8 +549,13 @@ const checkWxLoggedIn = async (): Promise<void> => {
     wxAlreadyLoggedIn.value = res.data?.bot_ready === true
   } catch { wxAlreadyLoggedIn.value = false }
 }
-// 切换通道类型：重置绑定态；切到微信探测全局登录态（提示无需重复扫码）。
-watch(() => drawerForm.value.type, (typ) => {
+// 切换通道类型：旧类型是机器人且已注册绑定会话时，先按旧三元组回收后端会话
+// （此刻 drawerForm.value.type 已是新类型，必须显式传旧值），再重置本地绑定态，
+// 否则切走会留下幽灵绑定会话；切到微信探测全局登录态（提示无需重复扫码）。
+watch(() => drawerForm.value.type, (typ, oldTyp) => {
+  if (bindRegistered && (oldTyp === 'qq' || oldTyp === 'wx_clawbot')) {
+    void cleanupBindSessionFor(oldTyp, bindScannerID.value, bindBotKey.value)
+  }
   bindPhase.value = 'idle'
   bindRegistered = false
   bindScannerID.value = ''
@@ -661,20 +672,22 @@ onUnmounted(() => {
   clearRebindTimer()
 })
 
-const cleanupBindSession = async (): Promise<void> => {
+// 会话归属由入参三元组显式决定（切类型回调执行时 drawerForm.value.type 已是
+// 新类型，必须由调用方传旧值），helper 不读当前表单类型。
+const cleanupBindSessionFor = async (typ: NotificationChannelType, scannerID: string, botKey: string): Promise<void> => {
   // 清理后端绑定会话+待绑定凭据，防幽灵入站连接（未保存通道的 bot）。
   // 先同步捕获并复位本地态，再等 DELETE 完成（回滚/落库前的顺序保证）。
-  const scannerID = bindScannerID.value
   if (!bindRegistered || !scannerID) return
-  const type = drawerForm.value.type
-  const botKey = bindBotKey.value
   bindRegistered = false
   bindScannerID.value = ''
   bindBotKey.value = ''
   try {
-    await request.delete(`/notification/bind-session?type=${encodeURIComponent(type)}&scanner_id=${encodeURIComponent(scannerID)}&bot_key=${encodeURIComponent(botKey)}`, { silent: true })
+    await request.delete(`/notification/bind-session?type=${encodeURIComponent(typ)}&scanner_id=${encodeURIComponent(scannerID)}&bot_key=${encodeURIComponent(botKey)}`, { silent: true })
   } catch { /* 会话可能已过期：忽略 */ }
 }
+// 薄包装：回滚/落库路径在编辑态（类型未变）内调用，会话归属即当前表单类型。
+const cleanupBindSession = async (): Promise<void> =>
+  cleanupBindSessionFor(drawerForm.value.type, bindScannerID.value, bindBotKey.value)
 
 const clearRebindTimer = (): void => {
   if (rebindTimer !== null) { clearTimeout(rebindTimer); rebindTimer = null }
@@ -694,9 +707,10 @@ const revertRebind = async (rb: RebindState): Promise<void> => {
   if (!ch) { markRebindIncomplete(rb.channelId, false); return }
   if (botChannelAvailable(ch)) {
     try {
-      await request.put(`/notification/channels/${rb.channelId}`, { target: rb.oldTarget, enabled: true })
+      await request.put(`/notification/channels/${rb.channelId}`, { target: rb.oldTarget, enabled: rb.enabledBefore })
       markRebindIncomplete(rb.channelId, false)
-      mfaAwareSuccess(t('app.notification.channels.rebindRollbackOk'))
+      // 提示按基线选用：重绑前停用的通道回滚后仍停用，不得声称「恢复投递」。
+      mfaAwareSuccess(t(rb.enabledBefore ? 'app.notification.channels.rebindRollbackOk' : 'app.notification.channels.rebindRollbackKeptDisabled'))
     } catch (e) {
       console.error(e)
       markRebindIncomplete(rb.channelId, true)
@@ -726,6 +740,7 @@ const abortRebind = async (): Promise<void> => {
 }
 // 重绑落库后立即走真实测试：卡片 last_test_ok 必须由新 target 的验证结果
 // 刷新，不能保留重绑前那次失败（用户可见“绑定成功但验证失败”根因）。
+// 成功提示按启用基线选用（enabledBefore）：基线停用不得声称「恢复投递」。
 const verifyReboundChannel = async (channelId: number): Promise<void> => {
   await fetchChannels(true)
   const ch = channels.value.find(c => c.id === channelId)
@@ -733,7 +748,7 @@ const verifyReboundChannel = async (channelId: number): Promise<void> => {
   testingId.value = ch.id
   try {
     await request.post(`/notification/channels/${ch.id}/test`, {}, { silent: true })
-    mfaAwareSuccess(t('app.notification.channels.rebindSuccess'))
+    mfaAwareSuccess(t(enabledBefore.value ? 'app.notification.channels.rebindSuccess' : 'app.notification.channels.rebindSuccessKeptDisabled'))
   } catch {
     toast.error(t('app.notification.channels.testFailed'))
   } finally {
@@ -752,10 +767,13 @@ const finalizeRebind = async (): Promise<void> => {
   clearRebindTimer()
   try {
     const target = JSON.stringify({ [targetField(rb.channelType)]: newTarget })
-    await request.put(`/notification/channels/${rb.channelId}`, { target, enabled: true })
+    // 落库按重绑前基线还原启用态：重绑前停用的通道不得被静默拉起重新投递。
+    await request.put(`/notification/channels/${rb.channelId}`, { target, enabled: rb.enabledBefore })
     // 新 target 已落库（凭据已钉住），再清绑定会话/待钉凭据。
     await cleanupBindSession()
     markRebindIncomplete(rb.channelId, false)
+    // 成功提示按基线选用（verifyReboundChannel 读取 enabledBefore）。
+    enabledBefore.value = rb.enabledBefore
     rebind.value = null
     drawerVisible.value = false
     await verifyReboundChannel(rb.channelId)
@@ -783,7 +801,8 @@ const startRebind = async (): Promise<void> => {
     await ElMessageBox.confirm(t('app.notification.channels.rebindConfirm'), t('app.notification.channels.confirmTitle'), { type: 'warning' })
   } catch { return }
   rebindStarting.value = true
-  rebind.value = { channelId: ch.id, channelType: ch.type, oldTarget: ch.target }
+  // 记录重绑前启用基线（必须在暂停投递前捕获：PUT enabled:false 后本地态已置停用）。
+  rebind.value = { channelId: ch.id, channelType: ch.type, oldTarget: ch.target, enabledBefore: ch.enabled === true }
   try {
     // 先暂停投递（target 保持旧值，任何失败都可原样回滚）。
     await request.put(`/notification/channels/${ch.id}`, { enabled: false })

@@ -110,13 +110,13 @@ func ruleChannelsForIDs(all []RuleChannel, ids []int64) []RuleChannel {
 // GetNotificationRules GET /notification/rules——聚合当前用户的全部通知规则。
 func (h *Handlers) GetNotificationRules(c *gin.Context) {
 	uid := contextUserID(c)
-	// 管理员可指定 user_id 查看其他用户配置（隐私：target 脱敏在列表层处理）
-	if isAdminRequest(c) {
-		if q := c.Query("user_id"); q != "" {
-			if v, err := strconv.ParseInt(q, 10, 64); err == nil && v > 0 {
-				uid = v
-			}
-		}
+	// 管理员可指定 user_id 查看其他用户配置（隐私：target 脱敏在列表层处理）；
+	// 畸形值 400 拒绝（静默忽略会让筛选失效退化成全平台视图）。
+	if v, specified, malformed := parseAdminUserIDFilter(c); malformed {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.malformedRequest"))
+		return
+	} else if specified {
+		uid = v
 	}
 
 	// 1. 读取用户全部通道
@@ -214,7 +214,19 @@ func (h *Handlers) GetNotificationRules(c *gin.Context) {
 					rule.UpdatedBy = sub.updatedBy
 				}
 				if sub.enabled == 0 {
-					continue // 停用行：不参与启用/通道/级别聚合，但更新信息保留
+					// 停用行不参与启用/通道/级别聚合，但模板仍回显——模板-only
+					// 保存落物化行承载模板（显式停用行同样保留模板），弹框重开
+					// 不得「保存成功但回显为空」。
+					if len(rule.ChannelTemplates) == 0 && sub.tpls != "" {
+						var m map[string]string
+						if json.Unmarshal([]byte(sub.tpls), &m) == nil {
+							rule.ChannelTemplates = m
+						}
+					}
+					if rule.BodyTemplate == "" && sub.tpl != "" {
+						rule.BodyTemplate = sub.tpl
+					}
+					continue
 				}
 				hasEnabled = true
 				rule.Events = append(rule.Events, e.ID)
@@ -357,18 +369,21 @@ func (h *Handlers) GetNotificationRules(c *gin.Context) {
 
 // UpdateNotificationRule POST /notification/rules/:id——部分更新单条规则。
 // 拆解写回底层表（subscriptions / notification_daily）。缺省键=不动既有值：
-// 模板保存不得误启用已停用规则、级别调整不得清空模板。
+// 模板保存不得误启用已停用规则、级别调整不得清空模板。例外（模板-only 保存）：
+// 零订阅行组仅带模板键时落物化行承载模板——目录默认订阅事件 enabled=1+目录
+// 级别（显式行按同级别评估=投递面不变），其余 opt-out 行（enabled=0、级别
+// 空串）；不得把默认订阅事件落成 enabled=0（会把用户从默认订阅静默退订）。
 func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 	uid := contextUserID(c)
 	// 管理员代管他人配置：?user_id=X 时写回该用户（与 GET 视角同口径；
 	// 非管理员忽略该参数恒本人）。此前写侧恒 contextUserID——管理员在
 	// 他人视角保存会静默写到自己名下（浏览器实测抓出的归属缺陷）。
-	if isAdminRequest(c) {
-		if q := c.Query("user_id"); q != "" {
-			if v, err := strconv.ParseInt(q, 10, 64); err == nil && v > 0 {
-				uid = v
-			}
-		}
+	// 畸形值必须在落任何写之前 400（静默忽略会把配置写到管理员本人名下）。
+	if v, specified, malformed := parseAdminUserIDFilter(c); malformed {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.malformedRequest"))
+		return
+	} else if specified {
+		uid = v
 	}
 	ruleID := c.Param("id")
 	actor := contextUserID(c) // 操作者（管理员代管时=管理员本人）
@@ -471,9 +486,11 @@ func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 		group := ruleID[6:]
 		catalog := notify.CatalogExport()
 		var eventIDs []string
+		catalogByEvent := map[string]notify.CatalogItem{}
 		for _, e := range catalog {
 			if e.Group == group {
 				eventIDs = append(eventIDs, e.ID)
+				catalogByEvent[e.ID] = e
 			}
 		}
 		if len(eventIDs) == 0 {
@@ -532,9 +549,17 @@ func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 						c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.subscriptionCancelFailed", err))
 						return
 					}
-					continue
+					// 取消选择同时带模板键时不在此止步：行已由停用补建，下方
+					// 行读取读到 enabled=0、wantOn=false 保持停用，模板经既有
+					// 部分更新落库（与显式停用+模板同口径）；无模板键照旧 continue。
+					if req.ChannelTemplates == nil && req.BodyTemplate == nil {
+						continue
+					}
+				} else {
+					// 选中事件=确保订阅行存在；启用语义只归属选中集合（未选中
+					// 事件即便携带模板键也保持停用行落库，不得被误置启用）。
+					wantOn = true
 				}
-				wantOn = true
 			} else if req.Enabled != nil && !*req.Enabled {
 				// 显式停用=停用行（保留更新者/时间，不删行；投递侧按 enabled=0
 				// 过滤；无行时同样补建，否则默认订阅继续投递）。
@@ -542,7 +567,12 @@ func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 					c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.subscriptionCancelFailed", err))
 					return
 				}
-				continue
+				// 停用请求同时带模板键时不在此止步：行已由停用补建，下方行读取
+				// 读到 enabled=0、wantOn=false 保持停用，模板经既有部分更新落库
+				//（与零行组模板-only 保存同口径）；无模板键照旧 continue。
+				if req.ChannelTemplates == nil && req.BodyTemplate == nil {
+					continue
+				}
 			}
 			// 部分更新：先读既有行，缺省键沿用现值；无行且未要求启用=不动。
 			// 读错误必须区分 ErrNoRows（无行=按默认值建行）与真实故障：
@@ -558,11 +588,29 @@ func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 					return
 				}
 				if !wantOn {
-					continue // 未订阅且未要求启用：不建行
+					// 模板-only 保存落物化行承载模板，不改订阅语义：零行组仅带
+					// 模板键（channel_templates/body_template）时把当前有效订阅
+					// 态物化为显式行——目录默认订阅（DefaultSubscribed，critical+
+					// warn）事件 enabled=1、min_level=目录级别（显式行按同级别
+					// 评估=投递面不变；落 enabled=0 会把用户从默认订阅静默退订，
+					// 只改模板就停收证书签发失败/临期预警）；非默认事件 enabled=0、
+					// min_level 空串（零行时本就不收）。之后 enabled:true 走既有
+					// 路径保留已存模板；无模板键保持不建行（缺省键=不动既有值，
+					// 不静默替用户做出选择）。
+					if req.ChannelTemplates == nil && req.BodyTemplate == nil {
+						continue // 未订阅且未要求启用：不建行
+					}
+					curLevel, curTpl, curIDs, curTpls = "", "", "", ""
+					curEnabled = 0
+					if entry, ok := catalogByEvent[ev]; ok && entry.DefaultSubscribed {
+						curLevel, curEnabled = entry.Level, 1
+					}
+					rowExisted = false
+				} else {
+					curLevel, curTpl, curIDs, curTpls = "info", "", "", ""
+					curEnabled = 1
+					rowExisted = false
 				}
-				curLevel, curTpl, curIDs, curTpls = "info", "", "", ""
-				curEnabled = 1
-				rowExisted = false
 			}
 			// 部分更新（仅模板/级别）不得误启用已停用行；显式启用/选中才置 1。
 			if wantOn {
@@ -669,12 +717,12 @@ func (h *Handlers) TestNotificationRule(c *gin.Context) {
 		return
 	}
 	uid := contextUserID(c)
-	if isAdminRequest(c) {
-		if q := c.Query("user_id"); q != "" {
-			if v, err := strconv.ParseInt(q, 10, 64); err == nil && v > 0 {
-				uid = v
-			}
-		}
+	// 测试发送是写动作（落投递队列），畸形 ?user_id 必须先 400 拒绝。
+	if v, specified, malformed := parseAdminUserIDFilter(c); malformed {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.malformedRequest"))
+		return
+	} else if specified {
+		uid = v
 	}
 	ruleID := c.Param("id")
 	if len(ruleID) < 7 || ruleID[:6] != "group:" {
@@ -738,14 +786,15 @@ func (h *Handlers) GetAdminNotificationOverview(c *gin.Context) {
 		c.JSON(http.StatusForbidden, models.APIResponse{Code: 403, Message: "admin only"})
 		return
 	}
-	// 统计口径：可选 user_id 收窄（与投递趋势筛选器同语义）
+	// 统计口径：可选 user_id 收窄（与投递趋势筛选器同语义）；畸形值 400。
 	scope := ""
 	scopeArgs := []any{}
-	if q := c.Query("user_id"); q != "" {
-		if v, err := strconv.ParseInt(q, 10, 64); err == nil && v > 0 {
-			scope = " WHERE user_id=?"
-			scopeArgs = append(scopeArgs, v)
-		}
+	if v, specified, malformed := parseAdminUserIDFilter(c); malformed {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.malformedRequest"))
+		return
+	} else if specified {
+		scope = " WHERE user_id=?"
+		scopeArgs = append(scopeArgs, v)
 	}
 	var totalChannels, totalRules, totalDeliveries, sentDeliveries int
 	chQuery := `SELECT COUNT(*) FROM notification_channels WHERE enabled=1`
@@ -850,11 +899,12 @@ func (h *Handlers) GetDeliveryTrend(c *gin.Context) {
 	uid := contextUserID(c)
 	scope, args := " AND user_id=?", []any{uid}
 	if isAdminRequest(c) {
-		if q := c.Query("user_id"); q != "" {
-			if v, err := strconv.ParseInt(q, 10, 64); err == nil && v > 0 {
-				uid = v
-				args = []any{uid}
-			}
+		if v, specified, malformed := parseAdminUserIDFilter(c); malformed {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.malformedRequest"))
+			return
+		} else if specified {
+			uid = v
+			args = []any{uid}
 		} else {
 			// 概览页的管理员口径=全平台（与 admin/overview、delivery-stats 一致）；
 			// 显式 ?user_id 仍可下钻单用户。

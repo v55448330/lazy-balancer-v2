@@ -1,7 +1,8 @@
 package i18n
 
 // 词条目录（后增部分）。键是语义键（域名.驼峰名）：描述"是哪条消息"、不含措辞，是
-// 前后端之间的稳定契约。新增后端词条在此登记，zh 母本 + en 译文成对。
+// 前后端之间的稳定契约。新增后端词条在此登记：只有键与中文母本，英文译文归前端
+//（web/src/locales/apiMessages.en.json）。
 
 func init() {
 	// IPv6 地理库开关退化提交注记（200 + 重载失败详情槽）。
@@ -11,7 +12,7 @@ func init() {
 	// 从节点服务控制执行失败 5xx 固定文案（票据凭证端点，底层错误只进审计+日志）。
 	Register("cluster.serviceControlFailed", "服务控制执行失败")
 
-	// 通知中心 REST（订阅/投递/设置）响应词条：zh 母本 + en 译文成对。
+	// 通知中心 REST（订阅/投递/设置）响应词条：只有键与中文母本，英文译文归前端。
 	Register("notify.settingsAdminOnly", "仅管理员可管理通知设置")
 	// API Key 接入统计（REST 采集）非管理员 403——与「通知设置」文案区分，
 	// 此前误复用通知设置文案指向无关页面。
@@ -24,6 +25,10 @@ func init() {
 	Register("notify.invalidSubscriptionLevel", "订阅级别必须为 info/warn/critical")
 	Register("notify.unsupportedDeliveryStatusFilter", "不支持的投递状态过滤: %s")
 	Register("notify.deliveryNotFound", "通知投递不存在")
+	// 通道 404 稳定键：更新/删除/测试三个端点对不存在通道的 404 必须用通道域
+	// 键——此前借用安全策略域 security.policyNotFound，前端按 key 映射的文案
+	// 会指向「策略不存在」，与操作对象不符。
+	Register("notify.channelNotFound", "通知通道不存在")
 	Register("notify.canOnlyResendOwnDelivery", "仅可重发自己的通知投递")
 	Register("notify.deliveryAlreadyQueued", "该投递已处于待发队列")
 	Register("notify.resendAccepted", "重发已受理，等待投递")
@@ -33,7 +38,7 @@ func init() {
 	Register("notify.attackThresholdsInvalid", "拦截告警阈值需满足 0 < warn < critical")
 	Register("notify.settingsSaved", "通知设置已保存")
 
-	// MCP 会话可见性与统计（通知中心）响应词条：zh 母本 + en 译文成对。
+	// MCP 会话可见性与统计（通知中心）响应词条：只有键与中文母本，英文译文归前端。
 	Register("apikey.mcpDisabled", "MCP 已停用")
 	Register("apikey.mcpSessionNotFound", "MCP 会话不存在")
 	Register("apikey.mcpSessionsLoadFailed", "读取 MCP 会话失败")
@@ -41,7 +46,7 @@ func init() {
 	Register("apikey.mcpSessionDisconnected", "MCP 会话已断开")
 	Register("apikey.mcpStatsLoadFailed", "读取 MCP 统计失败")
 
-	// 通知通道 CRUD/测试响应词条（zh 母本 + en 译文成对）。
+	// 通知通道 CRUD/测试响应词条（只有键与中文母本，英文译文归前端）。
 	Register("notify.unsupportedChannelType", "不支持的通知通道类型")
 	Register("notify.canOnlyManageOwnChannel", "仅可管理自己的通知通道")
 	Register("notify.canOnlyTestOwnChannel", "仅可测试自己的通知通道")

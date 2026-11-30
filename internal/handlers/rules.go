@@ -581,7 +581,7 @@ func reversedACMEDomainForm(domain string) string {
 // 随实际失败阶段落库,运维可从任务行直接看出哪一步失败。
 func retireCertJobsForDomain(database *sql.DB, ruleID, canonicalDomain, reversedDomain, stage string) error {
 	_, err := database.Exec(
-		`UPDATE cert_jobs SET status='disabled', message=?, updated_at=datetime('now') WHERE rule_id=? AND lower(replace(domain,' ','')) IN (?,?)`,
+		`UPDATE cert_jobs SET status='disabled', message=?, message_key=NULL, message_params=NULL, updated_at=datetime('now') WHERE rule_id=? AND lower(replace(domain,' ','')) IN (?,?)`,
 		stage+"，旧域任务退役", ruleID, canonicalDomain, reversedDomain)
 	return err
 }
@@ -3658,7 +3658,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 				}
 				if queryErr == nil && existingJobID > 0 {
 					if _, err := certTx.Exec(
-						`UPDATE cert_jobs SET domain=?, status='failed', message='域名已更新，等待重新签发', cert_pem='', key_pem='', expires_at=NULL, renewal_attempts=0, ca_available_after=NULL, last_error_code=NULL, updated_at=datetime('now') WHERE id=?`,
+						`UPDATE cert_jobs SET domain=?, status='failed', message='域名已更新，等待重新签发', message_key=NULL, message_params=NULL, cert_pem='', key_pem='', expires_at=NULL, renewal_attempts=0, ca_available_after=NULL, last_error_code=NULL, updated_at=datetime('now') WHERE id=?`,
 						newCanonical, existingJobID); err != nil {
 						// 迁移 UPDATE 失败与事务开启失败
 						// 同后果——旧域任务未迁移，稍后 needJob 路径会为新域另建任务，
@@ -3772,7 +3772,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 				// 刻意无 ctx 豁免：②resume 记账（见上方标记注释）——任务推进为
 				// issued 是「规则已重新启用」的事实记账，中止已验证有效的恢复
 				// 会让续签链断裂且被 200 掩盖。
-				resumeResult, err := db.DB.Exec("UPDATE cert_jobs SET status='issued',message='证书有效，已恢复使用',"+services.IssuedFinalizeResetSQL()+",updated_at=datetime('now') WHERE id=?", jobID)
+				resumeResult, err := db.DB.Exec("UPDATE cert_jobs SET status='issued',message='证书有效，已恢复使用',message_key=NULL,message_params=NULL,"+services.IssuedFinalizeResetSQL()+",updated_at=datetime('now') WHERE id=?", jobID)
 				if err == nil {
 					resumed, raErr := resumeResult.RowsAffected()
 					if raErr != nil || resumed != 1 {
@@ -5274,7 +5274,7 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 			// 刻意无 ctx 豁免：②resume 记账（见 restoreEnabledState 上方标记
 			// 注释）——与 UpdateRule resume 同型，任务推进为 issued 是启用成功
 			// 的事实记账，中止已验证有效的恢复会让续签链断裂且无补偿。
-			resumeResult, err := db.DB.Exec("UPDATE cert_jobs SET status='issued', message='证书有效，已恢复使用', "+services.IssuedFinalizeResetSQL()+", updated_at=datetime('now') WHERE id=?", jobID)
+			resumeResult, err := db.DB.Exec("UPDATE cert_jobs SET status='issued', message='证书有效，已恢复使用', message_key=NULL, message_params=NULL, "+services.IssuedFinalizeResetSQL()+", updated_at=datetime('now') WHERE id=?", jobID)
 			if err != nil {
 				failEnable("rule.certJobResumeFailed", err)
 				return
@@ -5442,7 +5442,7 @@ func ruleEditBlockingCertJobStatuses() []string {
 // config_backup.go pauseCertJobsForImportDisabledRule（导入冲突
 // 暂停）谓词逐字一致。返回受影响行数；审计/日志由调用方负责。
 func disableCertJobsForRuleTx(tx *sql.Tx, caddyID string) (int64, error) {
-	result, err := tx.Exec(`UPDATE cert_jobs SET status='disabled', message='规则已禁用，任务已暂停', updated_at=datetime('now') WHERE rule_id=? AND status NOT IN ('failed','disabled')`, caddyID)
+	result, err := tx.Exec(`UPDATE cert_jobs SET status='disabled', message='规则已禁用，任务已暂停', message_key=NULL, message_params=NULL, updated_at=datetime('now') WHERE rule_id=? AND status NOT IN ('failed','disabled')`, caddyID)
 	if err != nil {
 		return 0, err
 	}

@@ -169,7 +169,7 @@ export const renderApiMessagesModule = (entries: readonly ApiMessage[], frontend
     `/** 中文母本（后端 message 的兜底原文同源）。 */`,
     `export const API_MESSAGE_ZH: Readonly<Record<string, string>> = ${renderMap(zh)}`,
     '',
-    '/** 英文译文（前端词条优先，后端遗留英文次选；只有中文兜底的键不在此表）。 */',
+    '/** 英文译文全部来自前端词条；后端不再提供英文。 */',
     `export const API_MESSAGE_EN: Readonly<Record<string, string>> = ${renderMap(en)}`,
     '',
   ].join('\n')

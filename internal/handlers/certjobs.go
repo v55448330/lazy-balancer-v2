@@ -574,7 +574,7 @@ func (h *Handlers) retryCertJobByID(c *gin.Context, id int) {
 	_, changed, err := qm.EnqueueIfActive(caProviderID, id, ruleID, domain, func() (int, bool, error) {
 		// 刻意无 ctx 豁免：②队列 worker 语境（见上方标记注释）。
 		result, err := db.DB.Exec(`UPDATE cert_jobs
-			SET status='queued', message='重新排队签发', renewal_attempts=0, ca_available_after=NULL, last_error_code=NULL, updated_at=datetime('now')
+			SET status='queued', message='重新排队签发', message_key=NULL, message_params=NULL, renewal_attempts=0, ca_available_after=NULL, last_error_code=NULL, updated_at=datetime('now')
 			WHERE id=? AND status=? AND EXISTS (
 				SELECT 1 FROM lb_rules
 				WHERE caddy_id=? AND enabled=1 AND `+enableTLSEnabledSQLPredicate+` AND tls_source='acme_dns' AND lower(replace(domain,' ','')) IN (?,?)

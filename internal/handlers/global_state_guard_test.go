@@ -193,6 +193,8 @@ func captureHandlerGlobalSeams() map[string]any {
 		"certJobLogPathForRule":      handlerGlobalPointer(certJobLogPathForRule),
 		"createOrRequeueCertJob":     handlerGlobalPointer(createOrRequeueCertJob),
 		"requeueNonTerminalCertJobs": handlerGlobalPointer(requeueNonTerminalCertJobs),
+		// 安全事件 IPC 拦截聚合记录缝。
+		"ipcRecordBlockedEvent": handlerGlobalPointer(ipcRecordBlockedEvent),
 		// 威胁大屏时钟/查询缝。
 		"threatScreenNow":          handlerGlobalPointer(threatScreenNow),
 		"queryThreatRecentBlocked": handlerGlobalPointer(queryThreatRecentBlocked),

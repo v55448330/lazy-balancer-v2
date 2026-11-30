@@ -184,6 +184,7 @@ import LogStorageBar from '@/components/LogStorageBar.vue'
 import { formatDate, formatDateShort } from '@/utils/date'
 import { CERT_JOB_COLUMNS_MIN_WIDTH, pickVisibleCertJobColumns } from '@/utils/certJobColumns'
 import { escapeHtml } from '@/utils/escape'
+import { tokens } from '@/designTokens'
 import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import type { APIResponse, CertJobsPage, CertJobListItem } from '@/types'
@@ -309,10 +310,10 @@ const logContainerRef = ref<HTMLDivElement | null>(null)
 const logHtml = computed(() => {
   if (!logContent.value) return ''
   return escapeHtml(logContent.value)
-    .replace(/\[INFO\]/g, '<span style="color:tokens.primary">$&</span>')
-    .replace(/\[WARN\]/g, '<span style="color:tokens.warning">$&</span>')
-    .replace(/\[ERROR\]/g, '<span style="color:tokens.danger">$&</span>')
-    .replace(/\[DEBUG\]/g, '<span style="color:tokens.accent">$&</span>')
+    .replace(/\[INFO\]/g, `<span style="color:${tokens.primary}">$&</span>`)
+    .replace(/\[WARN\]/g, `<span style="color:${tokens.warning}">$&</span>`)
+    .replace(/\[ERROR\]/g, `<span style="color:${tokens.danger}">$&</span>`)
+    .replace(/\[DEBUG\]/g, `<span style="color:${tokens.accent}">$&</span>`)
 })
 
 // 日志尾轮询收敛 useLogTailPolling 单源（后台标签页暂停/单飞/会话

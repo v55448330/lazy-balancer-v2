@@ -2243,6 +2243,10 @@ func upsertQueuedCertJob(ruleID string, list []string, caProviderID int) (int, b
 	joined := strings.Join(list, ",")
 	// 逆序形式单源（services.ReversedCertJobDomain），同包直接复用。
 	reversed := ReversedCertJobDomain(joined)
+	// 无键写点同清键列（certjob_message 契约）：冲突 UPDATE 只改写 message，
+	// 上一轮 failed/issued 遗留的 message_key/message_params 必须显式置 NULL，
+	// 否则前端按旧键渲染出与 message 矛盾的句子（INSERT 分支两列不在列清单，
+	// 按 DDL 缺省即 NULL）。
 	var id int
 	err := db.DB.QueryRow(`
 		INSERT INTO cert_jobs (rule_id, domain, status, message, ca_provider_id)
@@ -2255,6 +2259,8 @@ func upsertQueuedCertJob(ruleID string, list []string, caProviderID int) (int, b
 		ON CONFLICT(rule_id, domain) DO UPDATE SET
 			status = 'queued',
 			message = '重新排队签发',
+			message_key = NULL,
+			message_params = NULL,
 			renewal_attempts = 0,
 			ca_available_after = NULL,
 			last_error_code = NULL,

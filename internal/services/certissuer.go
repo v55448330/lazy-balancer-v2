@@ -493,7 +493,10 @@ func (l *jobLogger) Log(stage, message string) {
 	// 签发链的状态推进由后续阶段写点与部署 CAS 兜底；CAS 冲突多为并发
 	// 胜者已提交终态（终态不可逆，见上方 from 集合契约）。此处若上抛会
 	// 把「进度展示滞后」升级成「签发中断」，得不偿失。
-	if err := transitionJob(db.DB, l.jobID, from, stage, map[string]any{"message": message}); err != nil {
+	// 进度写是「无键写点」（阶段原文，内容层不键化）：RawJobMessage.Apply
+	// 显式把 message_key/message_params 置 NULL——启动写点（cert.jobIssuanceStarted
+	// 等键化阶段）的旧键不得一路挂到终态，前端按旧键渲染出与 message 矛盾的句子。
+	if err := transitionJob(db.DB, l.jobID, from, stage, RawJobMessage(message).Apply(map[string]any{})); err != nil {
 		Logf("error", "cert job %d status update failed: %v", l.jobID, err)
 	}
 }

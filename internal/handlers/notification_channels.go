@@ -56,6 +56,34 @@ type notificationChannelDTO struct {
 // isAdminRequest 角色门（与 API Key 管理同口径：apiKeyAuth 注入 role）。
 func isAdminRequest(c *gin.Context) bool { return c.GetString("role") == "admin" }
 
+// parseAdminUserIDFilter 管理端 ?user_id 筛选解析（读/写端点共用）：仅管理员
+// 请求生效；空串/缺省=未指定（specified=false）；存在且非空但不是正整数=畸形
+// （malformed=true，调用方必须 400 拒绝且不得落任何写）。此前畸形值被静默忽略
+// ——读侧退化成全平台视图（管理员以为筛选已生效）、写侧把配置写到管理员本人名下。
+func parseAdminUserIDFilter(c *gin.Context) (uid int64, specified bool, malformed bool) {
+	if !isAdminRequest(c) {
+		return 0, false, false
+	}
+	q := c.Query("user_id")
+	if q == "" {
+		return 0, false, false
+	}
+	v, err := strconv.ParseInt(q, 10, 64)
+	if err != nil || v <= 0 {
+		return 0, true, true
+	}
+	return v, true, false
+}
+
+// clearBindSessionsForRobotChannel 机器人通道（qq/wx_clawbot）保存后清除该
+// 用户绑定会话（绑定完成落库=会话使命结束）。webhook/email 通道与绑定会话
+// 无关，清除会静默打断扫码进行到一半的绑定流程。
+func clearBindSessionsForRobotChannel(uid int64, typ string) {
+	if typ == channelTypeQQ || typ == channelTypeWx {
+		notify.ClearBindSessionsByUser(uid)
+	}
+}
+
 func scanNotificationChannel(scan func(...any) error) (notificationChannelDTO, string, error) {
 	var r notificationChannelDTO
 	var enabled, testOK int
@@ -78,11 +106,12 @@ func (h *Handlers) ListNotificationChannels(c *gin.Context) {
 	if !admin {
 		query += ` WHERE user_id=?`
 		args = append(args, uid)
-	} else if q := c.Query("user_id"); q != "" {
-		if v, err := strconv.ParseInt(q, 10, 64); err == nil && v > 0 {
-			query += ` WHERE user_id=?`
-			args = append(args, v)
-		}
+	} else if v, specified, malformed := parseAdminUserIDFilter(c); malformed {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.malformedRequest"))
+		return
+	} else if specified {
+		query += ` WHERE user_id=?`
+		args = append(args, v)
 	}
 	query += ` ORDER BY id`
 	rows, err := db.DB.Query(query, args...)
@@ -363,7 +392,7 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 	// 是正常路径——openid 不变，二次提交不是错误），并发窗口 INSERT 仍撞
 	// 约束时同口径处理。
 	if id, ok := findExistingNotificationChannel(uid, req.Type, target, req.Target); ok {
-		notify.ClearBindSessionsByUser(uid)
+		clearBindSessionsForRobotChannel(uid, req.Type)
 		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"id": id, "reused": true}})
 		return
 	}
@@ -372,7 +401,7 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 	if err != nil {
 		if isUniqueConstraintErr(err) {
 			if id, ok := findExistingNotificationChannel(uid, req.Type, target, req.Target); ok {
-				notify.ClearBindSessionsByUser(uid)
+				clearBindSessionsForRobotChannel(uid, req.Type)
 				c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"id": id, "reused": true}})
 				return
 			}
@@ -381,7 +410,7 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		return
 	}
 	id, _ := res.LastInsertId()
-	notify.ClearBindSessionsByUser(uid)
+	clearBindSessionsForRobotChannel(uid, req.Type)
 	notify.Publish(notify.Event{Type: notify.EvtNotifyChannelChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "创建", "3": req.Name}})
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"id": id}})
 }
@@ -399,7 +428,7 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 	var owner int64
 	var typ, name, currentTarget, currentStyle string
 	if err := db.DB.QueryRow(`SELECT user_id, type, name, COALESCE(target,''), COALESCE(style_config,'{}') FROM notification_channels WHERE id=?`, id).Scan(&owner, &typ, &name, &currentTarget, &currentStyle); err != nil {
-		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "security.policyNotFound"))
+		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "notify.channelNotFound"))
 		return
 	}
 	if owner != uid && !admin {
@@ -526,7 +555,7 @@ func (h *Handlers) DeleteNotificationChannel(c *gin.Context) {
 	var owner int64
 	var typ, name, currentTarget string
 	if err := db.DB.QueryRow(`SELECT user_id, type, name, COALESCE(target,'') FROM notification_channels WHERE id=?`, id).Scan(&owner, &typ, &name, &currentTarget); err != nil {
-		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "security.policyNotFound"))
+		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "notify.channelNotFound"))
 		return
 	}
 	if owner != uid && !admin {
@@ -559,7 +588,7 @@ func (h *Handlers) TestNotificationChannel(c *gin.Context) {
 	var typ, target, name, style string
 	var owner int64
 	if err := db.DB.QueryRow(`SELECT user_id, type, target, name, COALESCE(style_config,'') FROM notification_channels WHERE id=?`, id).Scan(&owner, &typ, &target, &name, &style); err != nil {
-		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "security.policyNotFound"))
+		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "notify.channelNotFound"))
 		return
 	}
 	if owner != uid && !admin {

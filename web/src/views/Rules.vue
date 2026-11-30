@@ -3534,7 +3534,7 @@ const submitWizard = async () => {
   if (!wizardForm.enable_active_health_check) {
     const clampedTimeout = clampPassiveHealthCheckTimeout(wizardForm.health_check_interval, wizardForm.health_check_timeout)
     if (clampedTimeout.clamped) {
-      toast.info(t('common.app.rules.msgs.passiveCheckTimeoutAdjusted', { healthCheckInterval: wizardForm.health_check_interval, healthCheckTimeout: wizardForm.health_check_timeout, clampedTimeoutTimeout: clampedTimeout.timeout }))
+      toast.info(t('common.app.rules.msgs.passiveCheckTimeoutAdjusted', { healthCheckInterval: wizardForm.health_check_interval, healthCheckTimeout: wizardForm.health_check_timeout, clampedTimeout: clampedTimeout.timeout }))
       wizardForm.health_check_timeout = clampedTimeout.timeout
     }
   }

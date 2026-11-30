@@ -1,6 +1,7 @@
 // 词条目录（主体）。历史上由脚本按中文原文生成哈希键；2026-11-25 起键为语义键
 // （域名.驼峰名），本文件与 catalog_manual.go 同为手工维护的普通源码——文件名里的 gen
-// 只表示最初的来源。zh 母本 + en 译文成对；新增词条在 catalog_manual.go 登记。
+// 只表示最初的来源。一条后端消息词条：只有键与中文母本，英文译文归前端
+//（web/src/locales/apiMessages.en.json）；新增词条在 catalog_manual.go 登记。
 
 package i18n
 

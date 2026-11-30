@@ -1736,13 +1736,20 @@ func validateImportedSecurityCustomRules(rows []map[string]any) error {
 				return fmt.Errorf("security_custom_rules 第 %d 行 id=%d 越界：发射 id（+10000）将撞入 GeoIP 预检保留段，渲染侧会跳过该规则（可落库但不可发射）", i+1, id)
 			}
 		}
+		// name 行门（与 nodes 行门同款）：nil/缺键/非字符串/纯空白一律行级
+		// 拒绝，不静默造默认——此前 fmt.Sprintf("%v", nil) 变 "<nil>" 放行，
+		// 事务在 NOT NULL 约束处 500 且无行号（预览则 valid:true）。
+		name, nameIsString := row["name"].(string)
+		if !nameIsString || strings.TrimSpace(name) == "" {
+			return fmt.Errorf("security_custom_rules 第 %d 行 name 必须为非空字符串", i+1)
+		}
 		// action/score 为 NULL 的可空形态按 schema/dump 默认
 		// （'block'/5，cluster_snapshot.go snapshotSecurityCustomRules）看待通过
 		// 校验；写入侧由 restoreTable
 		// 归一为同一默认值。本校验在 checksum 之前执行，不得回写行数据（回写会让
 		// 自带校验和的备份误报篡改），故只做读取侧替换。
 		rule := models.SecurityCustomRule{
-			Name:           fmt.Sprintf("%v", row["name"]),
+			Name:           name,
 			Description:    backupString(row["description"]),
 			ConditionLogic: "and",
 			Action:         "block",
