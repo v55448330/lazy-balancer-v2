@@ -774,7 +774,8 @@ func createTables() error {
 		min_interval_ms INTEGER DEFAULT 2000,
 		enabled BOOLEAN DEFAULT 1,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_by INTEGER NOT NULL DEFAULT 0
 	);
 
 	-- Upstreams table (rule_id now references caddy_id)
@@ -823,7 +824,8 @@ func createTables() error {
 		dns_credentials TEXT,
 		enabled BOOLEAN DEFAULT TRUE,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-		updated_at DATETIME
+		updated_at DATETIME,
+		updated_by INTEGER NOT NULL DEFAULT 0
 	);
 
 	-- Certificate Jobs table for ACME issuance tracking
@@ -1355,6 +1357,8 @@ var newColumnsRegistry = map[string]string{
 	"notification_subscriptions.enabled":           "INTEGER NOT NULL DEFAULT 1",
 	"notification_subscriptions.updated_at":        "DATETIME",
 	"notification_subscriptions.updated_by":        "INTEGER NOT NULL DEFAULT 0",
+	"ca_providers.updated_by":                      "INTEGER NOT NULL DEFAULT 0",
+	"certificate_configs.updated_by":               "INTEGER NOT NULL DEFAULT 0",
 	"notification_delivery_channels.channel_name":  "TEXT NOT NULL DEFAULT ''",
 	"notification_delivery_channels.duration_ms":   "INTEGER NOT NULL DEFAULT 0",
 	// 通知投递语义两列（2026-11-19 通知重构）：is_test=测试发送标记
@@ -1539,12 +1543,12 @@ var newColumnsRegistry = map[string]string{
 	// 存量行与未键化阶段细节保持 NULL，读侧按「无键回落原文」处理。
 	"cert_jobs.message_key":    "TEXT",
 	"cert_jobs.message_params": "TEXT",
-	"users.mfa_enabled":                    "BOOLEAN DEFAULT 0",
-	"users.mfa_secret":                     "TEXT DEFAULT ''",
-	"users.mfa_pending_secret":             "TEXT DEFAULT ''",
-	"users.mfa_recovery_codes":             "TEXT DEFAULT '[]'",
-	"users.mfa_last_timestep":              "INTEGER DEFAULT 0",
-	"users.mfa_pending_fails":              "INTEGER DEFAULT 0",
+	"users.mfa_enabled":        "BOOLEAN DEFAULT 0",
+	"users.mfa_secret":         "TEXT DEFAULT ''",
+	"users.mfa_pending_secret": "TEXT DEFAULT ''",
+	"users.mfa_recovery_codes": "TEXT DEFAULT '[]'",
+	"users.mfa_last_timestep":  "INTEGER DEFAULT 0",
+	"users.mfa_pending_fails":  "INTEGER DEFAULT 0",
 	// （契约）：账户级登录锁定列（auth.go Login 写读；与 MFA 写保护的
 	// mfa_* 计数列独立，登录锁定与 MFA 冷却互不牵连）。计数列 NOT NULL——
 	// 存量行取默认 0，不存在 NULL 语义。

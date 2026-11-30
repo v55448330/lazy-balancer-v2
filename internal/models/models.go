@@ -244,6 +244,10 @@ type CAProvider struct {
 	Enabled       bool      `json:"enabled"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	// 更新者（ca_providers.updated_by，0=系统/内置预置）：列表“更新者”列。
+	UpdatedBy            int    `json:"updated_by"`
+	UpdatedByUsername    string `json:"updated_by_username,omitempty"`
+	UpdatedByDisplayName string `json:"updated_by_display_name,omitempty"`
 }
 
 // CAProviderCredentials holds typed credential fields for ZeroSSL.
@@ -261,6 +265,8 @@ type UpdateCAProviderRequest struct {
 	MaxConcurrent *int    `json:"max_concurrent"`
 	MinIntervalMS *int    `json:"min_interval_ms"`
 	Enabled       *bool   `json:"enabled"`
+	// UpdatedBy 由 handler 从会话注入（不收请求体），写 updated_by。
+	UpdatedBy int `json:"-"`
 }
 
 // 威胁大屏中央视觉模式封闭枚举（列 global_config.threat_screen_mode）。
@@ -418,6 +424,10 @@ type CertificateConfig struct {
 	Enabled        bool         `json:"enabled"`
 	CreatedAt      time.Time    `json:"created_at"`
 	UpdatedAt      JSONNullTime `json:"updated_at"`
+	// 更新者（certificate_configs.updated_by，0=系统）：列表“更新者”列。
+	UpdatedBy            int    `json:"updated_by"`
+	UpdatedByUsername    string `json:"updated_by_username,omitempty"`
+	UpdatedByDisplayName string `json:"updated_by_display_name,omitempty"`
 }
 
 // RuleCertInfo represents parsed TLS certificate information for display in the UI
@@ -472,17 +482,17 @@ func (n *JSONNullTime) UnmarshalJSON(data []byte) error {
 
 // CertJob represents an ACME certificate issuance job
 type CertJob struct {
-	ID               int          `json:"id"`
-	RuleID           string       `json:"rule_id"`
-	Domain           string       `json:"domain"`
-	CAProviderID     int          `json:"ca_provider_id"`
-	CAProviderName   string       `json:"ca_provider_name,omitempty"`
-	Status           string       `json:"status"`
-	Message          string       `json:"message"`
+	ID             int    `json:"id"`
+	RuleID         string `json:"rule_id"`
+	Domain         string `json:"domain"`
+	CAProviderID   int    `json:"ca_provider_id"`
+	CAProviderName string `json:"ca_provider_name,omitempty"`
+	Status         string `json:"status"`
+	Message        string `json:"message"`
 	// MessageKey/MessageParams 是任务消息的稳定键与槽位参数（cert_jobs.
 	// message_key/message_params）：前端按界面语言渲染 Message，缺键回落原文。
-	MessageKey    string   `json:"message_key,omitempty"`
-	MessageParams []string `json:"message_params,omitempty"`
+	MessageKey       string       `json:"message_key,omitempty"`
+	MessageParams    []string     `json:"message_params,omitempty"`
 	CertPEM          string       `json:"cert_pem,omitempty"`
 	KeyPEM           string       `json:"key_pem,omitempty"`
 	RenewalAttempts  int          `json:"renewal_attempts,omitempty"`
@@ -783,6 +793,8 @@ type CreateCertificateConfigRequest struct {
 	// （「配置默认可用」；UpdateCertificateConfigRequest 同字段已是 *bool）。
 	// 旧 bool 零值让脚本/MCP 通道漏带 enabled 时静默创建禁用配置。
 	Enabled *bool `json:"enabled"`
+	// UpdatedBy 由 handler 从会话注入（不收请求体）：创建时即写 updated_by。
+	UpdatedBy int `json:"-"`
 }
 
 type UpdateCertificateConfigRequest struct {
@@ -790,6 +802,8 @@ type UpdateCertificateConfigRequest struct {
 	DNSProvider    string            `json:"dns_provider"`
 	DNSCredentials map[string]string `json:"dns_credentials"`
 	Enabled        *bool             `json:"enabled"`
+	// UpdatedBy 由 handler 从会话注入（不收请求体），写 updated_by。
+	UpdatedBy int `json:"-"`
 }
 
 type MetricsOverview struct {

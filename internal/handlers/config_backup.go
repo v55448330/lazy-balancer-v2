@@ -5683,6 +5683,8 @@ var importAttributionTables = map[string][]string{
 	"security_ip_lists":     {"created_by", "updated_by"},
 	"security_block_pages":  {"created_by", "updated_by"},
 	"security_custom_rules": {"updated_by"},
+	"ca_providers":          {"updated_by"},
+	"certificate_configs":   {"updated_by"},
 }
 
 // snapshotImportUserNames 在 users 全表替换前快照本地 id→username，供导入后

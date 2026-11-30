@@ -265,7 +265,8 @@ func respondStoredDNSCredentialsCorrupted(c *gin.Context, configID int, cause er
 }
 
 func (h *Handlers) ListCertificateConfigs(c *gin.Context) {
-	rows, err := db.DB.Query("SELECT id, name, dns_provider, COALESCE(dns_credentials,''), COALESCE(enabled,1), created_at, updated_at FROM certificate_configs ORDER BY id")
+	// updated_by 关联 users 取用户名/显示名（列表“更新者”列；0=系统/历史行）。
+	rows, err := db.DB.Query("SELECT c.id, c.name, c.dns_provider, COALESCE(c.dns_credentials,''), COALESCE(c.enabled,1), c.created_at, c.updated_at, COALESCE(c.updated_by,0), COALESCE(u.username,''), COALESCE(u.display_name,'') FROM certificate_configs c LEFT JOIN users u ON u.id = c.updated_by ORDER BY c.id")
 	if err != nil {
 		writeInternalErrorKey(c, http.StatusInternalServerError, "cert.configListQueryFailed", err)
 		return
@@ -284,10 +285,12 @@ func (h *Handlers) ListCertificateConfigs(c *gin.Context) {
 	var configs []models.CertificateConfig
 	for rows.Next() {
 		var cfg models.CertificateConfig
-		if err := rows.Scan(&cfg.ID, &cfg.Name, &cfg.DNSProvider, &cfg.DNSCredentials, &cfg.Enabled, &cfg.CreatedAt, &cfg.UpdatedAt); err != nil {
+		var updaterUsername, updaterDisplayName string
+		if err := rows.Scan(&cfg.ID, &cfg.Name, &cfg.DNSProvider, &cfg.DNSCredentials, &cfg.Enabled, &cfg.CreatedAt, &cfg.UpdatedAt, &cfg.UpdatedBy, &updaterUsername, &updaterDisplayName); err != nil {
 			writeInternalErrorKey(c, http.StatusInternalServerError, "cert.configQueryFailed", err)
 			return
 		}
+		cfg.UpdatedByUsername, cfg.UpdatedByDisplayName = updaterUsername, updaterDisplayName
 		if maskCredentials {
 			cfg.DNSCredentials = maskDNSCredentialsJSON(cfg.DNSCredentials)
 		}
@@ -348,10 +351,12 @@ func (h *Handlers) CreateCertificateConfig(c *gin.Context) {
 	enabled := req.Enabled == nil || *req.Enabled
 	// 刻意无 ctx 豁免（登记表=auth_oidc_write_ctx_guard_test.go）：单行 INSERT
 	// 自洽无半途态；写失败已 writeInternalErrorKey 500 点名，取消无一致性收益。
+	// updated_by：创建者即首个更新者（0=机器/无会话身份）。
+	creatorID, _ := userIDFromContext(c)
 	result, err := db.DB.Exec(`
-		INSERT INTO certificate_configs (name, dns_provider, dns_credentials, enabled)
-		VALUES (?, ?, ?, ?)
-	`, name, req.DNSProvider, string(credsJSON), enabled)
+		INSERT INTO certificate_configs (name, dns_provider, dns_credentials, enabled, updated_by)
+		VALUES (?, ?, ?, ?, ?)
+	`, name, req.DNSProvider, string(credsJSON), enabled, creatorID)
 
 	if err != nil {
 		writeInternalErrorKey(c, http.StatusInternalServerError, "cert.configCreateFailed", err)
@@ -666,6 +671,12 @@ func (h *Handlers) UpdateCertificateConfig(c *gin.Context) {
 		return
 	}
 
+	// 更新者来自会话；无会话身份（0）保留原值。
+	updaterID, _ := userIDFromContext(c)
+	if updaterID > 0 {
+		query += "updated_by = ?, "
+		args = append(args, updaterID)
+	}
 	query += "updated_at = datetime('now') WHERE id = ?"
 	args = append(args, id)
 

@@ -36,7 +36,7 @@ const (
 // 治理常量而非第二份字面量。
 var caProviderColumns = "id, name, provider, directory_url, COALESCE(credentials,''), COALESCE(max_concurrent," +
 	strconv.Itoa(db.DefaultCAProviderMaxConcurrent) + "), COALESCE(min_interval_ms," +
-	strconv.Itoa(db.DefaultCAProviderMinIntervalMS) + "), COALESCE(enabled,0), created_at, updated_at"
+	strconv.Itoa(db.DefaultCAProviderMinIntervalMS) + "), COALESCE(enabled,0), created_at, updated_at, COALESCE(updated_by,0)"
 
 // CredentialsSemanticallyEqual 报告两段凭证 JSON 语义相等（键序/空白无关）：
 // 解析后按规范化形态比较。
@@ -89,7 +89,7 @@ func NormalizeCAProviderMinIntervalMS(value int) int {
 
 func scanCAProvider(scanner caProviderScanner, provider *models.CAProvider) error {
 	var createdAt, updatedAt sql.NullTime
-	if err := scanner.Scan(&provider.ID, &provider.Name, &provider.Provider, &provider.DirectoryURL, &provider.Credentials, &provider.MaxConcurrent, &provider.MinIntervalMS, &provider.Enabled, &createdAt, &updatedAt); err != nil {
+	if err := scanner.Scan(&provider.ID, &provider.Name, &provider.Provider, &provider.DirectoryURL, &provider.Credentials, &provider.MaxConcurrent, &provider.MinIntervalMS, &provider.Enabled, &createdAt, &updatedAt, &provider.UpdatedBy); err != nil {
 		return err
 	}
 	if createdAt.Valid {
@@ -399,7 +399,13 @@ func (s *CAProviderService) UpdateCAProvider(id int, req models.UpdateCAProvider
 		args = append(args, existing.Credentials)
 	}
 	setClauses = append(setClauses, "max_concurrent=?", "min_interval_ms=?", "enabled=?", "updated_at=datetime('now')")
-	args = append(args, existing.MaxConcurrent, existing.MinIntervalMS, existing.Enabled, id)
+	args = append(args, existing.MaxConcurrent, existing.MinIntervalMS, existing.Enabled)
+	// 更新者：handler 从会话注入；内部路径（0）保留原值。
+	if req.UpdatedBy > 0 {
+		setClauses = append(setClauses, "updated_by=?")
+		args = append(args, req.UpdatedBy)
+	}
+	args = append(args, id)
 	query := `UPDATE ca_providers SET ` + strings.Join(setClauses, ", ") + ` WHERE id=?`
 	if disabling {
 		query += ` AND enabled=1 AND (SELECT COUNT(*) FROM ca_providers WHERE enabled=1 AND id != ?) >= 1`

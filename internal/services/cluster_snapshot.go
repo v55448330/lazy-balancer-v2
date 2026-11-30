@@ -1221,13 +1221,13 @@ func (s *ClusterService) snapshotACME(ctx context.Context, store snapshotStore) 
 	// COALESCE(enabled,0)，fail-closed）：所有取用门都是 `WHERE enabled=1`，NULL 本就
 	// 不命中；导出成「启用」会让从节点把主节点读成禁用的同一行落成启用，主从切换后
 	// 该提供商「自己启用」，与主节点此前的失败归因相反。
-	rows, err := store.QueryContext(ctx, `SELECT id,name,provider,directory_url,COALESCE(credentials,''),COALESCE(max_concurrent,`+strconv.Itoa(db.DefaultCAProviderMaxConcurrent)+`),COALESCE(min_interval_ms,`+strconv.Itoa(db.DefaultCAProviderMinIntervalMS)+`),COALESCE(enabled,0),created_at,updated_at FROM ca_providers ORDER BY id`)
+	rows, err := store.QueryContext(ctx, `SELECT id,name,provider,directory_url,COALESCE(credentials,''),COALESCE(max_concurrent,`+strconv.Itoa(db.DefaultCAProviderMaxConcurrent)+`),COALESCE(min_interval_ms,`+strconv.Itoa(db.DefaultCAProviderMinIntervalMS)+`),COALESCE(enabled,0),created_at,updated_at,COALESCE(updated_by,0) FROM ca_providers ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("读取快照 CA 提供商: %w", err)
 	}
 	for rows.Next() {
 		var provider models.CAProvider
-		if err := rows.Scan(&provider.ID, &provider.Name, &provider.Provider, &provider.DirectoryURL, &provider.Credentials, &provider.MaxConcurrent, &provider.MinIntervalMS, &provider.Enabled, &provider.CreatedAt, &provider.UpdatedAt); err != nil {
+		if err := rows.Scan(&provider.ID, &provider.Name, &provider.Provider, &provider.DirectoryURL, &provider.Credentials, &provider.MaxConcurrent, &provider.MinIntervalMS, &provider.Enabled, &provider.CreatedAt, &provider.UpdatedAt, &provider.UpdatedBy); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("扫描快照 CA 提供商: %w", err)
 		}
@@ -1246,14 +1246,14 @@ func (s *ClusterService) snapshotACME(ctx context.Context, store snapshotStore) 
 	// certificate_configs.enabled 与 ca_providers 刻意不同：本表的 NULL 语义是
 	// 「启用」（与 handlers/certificates.go 的读取列表、certissuer.go 的绑定门
 	// COALESCE(enabled,1) 同源），导出必须保持同一口径，否则主从读值分叉。
-	rows, err = store.QueryContext(ctx, `SELECT id,name,COALESCE(dns_provider,'dnspod'),COALESCE(dns_credentials,''),COALESCE(enabled,1),created_at,updated_at FROM certificate_configs ORDER BY id`)
+	rows, err = store.QueryContext(ctx, `SELECT id,name,COALESCE(dns_provider,'dnspod'),COALESCE(dns_credentials,''),COALESCE(enabled,1),created_at,updated_at,COALESCE(updated_by,0) FROM certificate_configs ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("读取快照证书配置: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var config models.CertificateConfig
-		if err := rows.Scan(&config.ID, &config.Name, &config.DNSProvider, &config.DNSCredentials, &config.Enabled, &config.CreatedAt, &config.UpdatedAt); err != nil {
+		if err := rows.Scan(&config.ID, &config.Name, &config.DNSProvider, &config.DNSCredentials, &config.Enabled, &config.CreatedAt, &config.UpdatedAt, &config.UpdatedBy); err != nil {
 			return nil, fmt.Errorf("扫描快照证书配置: %w", err)
 		}
 		config.CreatedAt = snapshotTime(config.CreatedAt)

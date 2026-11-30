@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/apimsg"
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
 )
@@ -20,7 +21,52 @@ func (h *Handlers) ListCAProviders(c *gin.Context) {
 		writeInternalErrorKey(c, http.StatusInternalServerError, "cert.caProviderListQueryFailed", fmt.Errorf("查询 CA 提供商列表: %w", err))
 		return
 	}
+	// 列表“更新者”列：批量解析用户名/显示名（0=内置预置，前端显示“系统”）。
+	ids := make([]int, 0, len(list))
+	for i := range list {
+		ids = append(ids, list[i].UpdatedBy)
+	}
+	names := userNamesByIDs(ids)
+	for i := range list {
+		if n, ok := names[list[i].UpdatedBy]; ok {
+			list[i].UpdatedByUsername, list[i].UpdatedByDisplayName = n[0], n[1]
+		}
+	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: list})
+}
+
+// userNamesByIDs 批量解析用户 id → (用户名, 显示名)，供各列表“更新者”列；读失败
+// 只留痕并返回空表（列退化为“—”，不影响列表本身）。0 与重复 id 被忽略。
+func userNamesByIDs(ids []int) map[int][2]string {
+	names := make(map[int][2]string)
+	seen := make(map[int]bool, len(ids))
+	args := make([]any, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		args = append(args, id)
+	}
+	if len(args) == 0 {
+		return names
+	}
+	rows, err := db.DB.Query("SELECT id, COALESCE(username,''), COALESCE(display_name,'') FROM users WHERE id IN ("+
+		strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")+")", args...)
+	if err != nil {
+		services.Logf("warn", "解析更新者显示名失败: %v", err)
+		return names
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var pair [2]string
+		if err := rows.Scan(&id, &pair[0], &pair[1]); err != nil {
+			continue
+		}
+		names[id] = pair
+	}
+	return names
 }
 
 func (h *Handlers) GetCAProvider(c *gin.Context) {
@@ -118,6 +164,10 @@ func (h *Handlers) UpdateCAProvider(c *gin.Context) {
 		services.Logf("error", "CA provider update binding failed: %v", err)
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.invalidRequestParams"))
 		return
+	}
+	// 更新者来自会话（不收请求体）；机器身份（MCP/API Key）同样落其属主用户 id。
+	if uid, ok := userIDFromContext(c); ok {
+		req.UpdatedBy = uid
 	}
 	// CA 提供商的「守卫 + 提交」必须与规则/默认 CA 的「校验 + 提交」互斥：
 	// 否则并发写可提交「启用 ACME 规则 × 禁用 provider」（规则侧随后每次签发
