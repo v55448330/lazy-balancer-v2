@@ -162,7 +162,7 @@ var allowedContexts = []struct {
 			"notification_deliveries.error 为等宽原样展示的错误原文；不翻译不键化",
 	},
 	{
-		name: "sync-error-content",
+		name:    "sync-error-content",
 		pattern: regexp.MustCompile(`^(s\.)?(persistSyncError|combineOrReplaceSyncError|encodeSyncError|bumpRegistrationConfirmFailure)$`),
 		reason: "global_config.last_sync_error 列内容（错误原文/机内标记）：节点页原样显示，" +
 			"属数据层的错误原文（键化是同步错误子系统的独立迁移）",

@@ -27,10 +27,10 @@ type libSourceFlagsSpec struct {
 	// Family 是内容层的家族名（审计对象/通知正文用，中文母本）。
 	Family string
 	// ImportKey 是导入窗口 409 的词条键（响应正文，按动作各一键）。
-	ImportKey    string
-	NotFoundKey  string
-	ReadErrKey   string
-	UpdateErrKey string
+	ImportKey     string
+	NotFoundKey   string
+	ReadErrKey    string
+	UpdateErrKey  string
 	ArmFirstSlots func()
 	// InternalError 以「词条键 + 底层错误」装配 5xx：键进 message_key（前端按
 	// 界面语言渲染）、母本进 message；底层错误只进日志。
