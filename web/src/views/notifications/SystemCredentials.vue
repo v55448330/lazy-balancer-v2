@@ -54,7 +54,8 @@
           <el-input v-model="form.smtpTestTo" class="creds-input" :placeholder="t('app.notification.creds.smtpTestToHint')" />
           <el-button size="small" :loading="smtpTesting" :disabled="!form.smtpHost || nodeWriteBlocked" @click="testSMTP">{{ t('app.notification.creds.smtpTest') }}</el-button>
         </div>
-        <FormNote :text="t('app.notification.creds.smtpTestHint')" hint-layout="below" />
+        <!-- 单句说明行内优先（§27.35）：放得下与控件同行，放不下由 FormNote 实测下置。 -->
+        <FormNote :text="t('app.notification.creds.smtpTestHint')" />
       </el-form-item>
       <el-form-item>
         <el-tooltip :show-after="200" :disabled="!nodeWriteBlocked" :content="nodeWriteBlockedReason">

@@ -16,7 +16,7 @@
            说明回到控件右侧同一行（不再逐项下置 + 虚线分隔）。 -->
       <el-form :model="global" :label-width="'144px'" class="settings-grid settings-grid--notes" :disabled="isReadOnly || savingGlobal">
         <el-form-item :label="t('app.settings.freeCerts.acme.email')" required>
-          <el-input v-model="global.acme_email" placeholder="your@email.com" style="width: 320px;" />
+          <el-input v-model="global.acme_email" placeholder="your@email.com" />
           <FormNote :text="t('app.settings.freeCerts.acme.emailHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.expiryWarnDays')">
@@ -32,7 +32,7 @@
           <FormNote :text="t('app.settings.freeCerts.acme.renewalAttemptsHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.acme.caProvider')" required>
-          <el-select v-model="global.default_ca_provider_id" style="width: 320px;" :placeholder="t('app.settings.freeCerts.acme.caProviderPlaceholder')">
+          <el-select v-model="global.default_ca_provider_id" :placeholder="t('app.settings.freeCerts.acme.caProviderPlaceholder')">
             <!-- 选项=启用 ∪ 当前值（已禁用项仅回显、置 disabled 不可新选——
                  原口径下存量指向已禁用 CA 时显示裸数字 id 但校验照过，自相矛盾） -->
             <el-option v-for="p in defaultCAProviderOptions" :key="p.id" :label="referencedOptionLabel(p)" :value="p.id" :disabled="!p.enabled" />
@@ -121,10 +121,10 @@
       <!-- 标签宽 144 档：最长的官方字段名「AccessKey Secret」16 字符，单行不折行（§26-6） -->
       <el-form :model="form" label-width="144px" class="lb-form settings-grid settings-grid--notes" :disabled="savingConfig">
         <el-form-item :label="t('app.settings.freeCerts.dns.name')" required>
-          <el-input v-model="form.name" :placeholder="t('app.settings.freeCerts.dns.namePlaceholder')" maxlength="100" style="width: 320px" />
+          <el-input v-model="form.name" :placeholder="t('app.settings.freeCerts.dns.namePlaceholder')" maxlength="100" />
         </el-form-item>
         <el-form-item :label="t('app.settings.freeCerts.dns.provider')" required>
-          <el-select v-model="form.dns_provider" style="width: 320px" @change="onProviderChange">
+          <el-select v-model="form.dns_provider" @change="onProviderChange">
             <el-option v-for="p in providers" :key="p.code" :label="p.name" :value="p.code" />
           </el-select>
           <FormNote block scope="field"><p>{{ t('app.settings.freeCerts.dns.providerHint') }}</p></FormNote>

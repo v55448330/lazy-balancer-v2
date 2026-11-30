@@ -6,7 +6,7 @@
              不在配置项与其说明之间画线。 -->
         <el-form :model="settings" label-width="144px" class="settings-form page-form settings-grid settings-grid--notes" :disabled="formFrozen">
           <el-form-item :label="t('app.settings.basic.log.appLogLevel')">
-            <el-select v-model="settings.log_level" :disabled="formFrozen" style="width: 160px">
+            <el-select v-model="settings.log_level" :disabled="formFrozen">
               <el-option label="Debug" value="debug" />
               <el-option label="Info" value="info" />
               <el-option label="Warning" value="warn" />
@@ -55,7 +55,7 @@
           </el-form-item>
           <div class="settings-region-divider" role="separator" />
           <el-form-item :label="t('app.settings.basic.map.siteLocation')">
-            <el-select v-model="siteLocationKey" :disabled="formFrozen" filterable clearable :placeholder="t('app.settings.basic.map.siteLocationPlaceholder')" style="width: 320px" @change="applySiteLocation">
+            <el-select v-model="siteLocationKey" :disabled="formFrozen" filterable clearable :placeholder="t('app.settings.basic.map.siteLocationPlaceholder')" @change="applySiteLocation">
               <el-option-group :label="t('app.settings.basic.map.chinaProvincesGroup')">
                 <el-option v-for="item in CHINA_SITE_CHOICES" :key="item.key" :label="siteChoiceLabel(item)" :value="item.key" />
               </el-option-group>
@@ -75,14 +75,14 @@
             <FormNote block scope="field"><p>{{ t('app.settings.basic.map.visualModeHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.map.trafficSample')">
-            <el-select v-model="trafficSampleN" :disabled="formFrozen" style="width: 160px">
+            <el-select v-model="trafficSampleN" :disabled="formFrozen">
               <el-option :label="t('app.settings.basic.map.sampleAdaptive')" :value="-1" />
               <el-option :label="t('app.settings.basic.map.sampleOff')" :value="0" />
             </el-select>
             <FormNote block scope="field"><p>{{ t('app.settings.basic.map.trafficSampleHint') }}</p></FormNote>
           </el-form-item>
           <el-form-item :label="t('app.settings.basic.proxy.label')">
-            <el-select v-model="githubProxyUrl" :disabled="formFrozen || !githubProxyLoaded" style="width: 160px" :placeholder="githubProxyLoaded ? t('app.settings.basic.proxy.selectPlaceholder') : t('app.settings.basic.proxy.notLoadedShort')">
+            <el-select v-model="githubProxyUrl" :disabled="formFrozen || !githubProxyLoaded" :placeholder="githubProxyLoaded ? t('app.settings.basic.proxy.selectPlaceholder') : t('app.settings.basic.proxy.notLoadedShort')">
               <el-option
                 v-for="option in githubProxyOptions"
                 :key="option.value"
@@ -452,7 +452,7 @@
           </el-select>
         </el-form-item>
         <el-form-item :label="t('app.settings.basic.autoBackup.time')">
-          <el-time-select v-model="autoBackupForm.time" start="00:00" end="23:30" step="00:30" style="width: 120px" />
+          <el-time-select v-model="autoBackupForm.time" start="00:00" end="23:30" step="00:30" />
           <FormNote :text="t('app.settings.basic.autoBackup.timeHint')" />
         </el-form-item>
         <el-form-item :label="t('app.settings.basic.autoBackup.keep')">

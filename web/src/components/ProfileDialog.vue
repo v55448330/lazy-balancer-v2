@@ -14,11 +14,11 @@
     <div v-if="isReadOnly" class="info-note-bar profile-readonly-note"><span class="info-note-desc">{{ authStore.readOnlyMessage }}</span></div>
     <el-form :model="profileForm" label-width="144px" class="profile-form" :disabled="saving">
       <el-form-item :label="t('common.app.views.profile.usernameLabel')">
-        <el-input v-model="profileForm.username" disabled style="width: 320px" />
+        <el-input v-model="profileForm.username" disabled />
       </el-form-item>
       <template v-if="isOIDCUser">
         <el-form-item :label="t('common.app.views.profile.displayNameLabel')">
-          <el-input :model-value="profileForm.display_name" disabled style="width: 320px" />
+          <el-input :model-value="profileForm.display_name" disabled />
         </el-form-item>
         <el-form-item :label="t('common.app.views.profile.authMethodLabel')" for="policy-auth-mode-static">
           <input type="text" id="policy-auth-mode-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
@@ -27,16 +27,16 @@
       </template>
       <template v-else>
         <el-form-item :label="t('common.app.views.profile.displayNameLabel')">
-          <el-input v-model="profileForm.display_name" :disabled="isReadOnly" :placeholder="t('common.app.views.profile.optionalPlaceholder')" maxlength="50" style="width: 320px" />
+          <el-input v-model="profileForm.display_name" :disabled="isReadOnly" :placeholder="t('common.app.views.profile.optionalPlaceholder')" maxlength="50" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.profile.newPasswordLabel')">
-          <el-input v-model="profileForm.password" :disabled="isReadOnly" type="password" minlength="8" maxlength="24" :placeholder="t('common.app.views.profile.newPasswordPlaceholder')" show-password style="width: 320px" />
+          <el-input v-model="profileForm.password" :disabled="isReadOnly" type="password" minlength="8" maxlength="24" :placeholder="t('common.app.views.profile.newPasswordPlaceholder')" show-password />
         </el-form-item>
         <el-form-item :label="t('common.app.views.profile.confirmPasswordLabel')">
-          <el-input v-model="profileForm.passwordConfirm" :disabled="isReadOnly" type="password" minlength="8" maxlength="24" :placeholder="t('common.app.views.profile.confirmPasswordPlaceholder')" show-password style="width: 320px" />
+          <el-input v-model="profileForm.passwordConfirm" :disabled="isReadOnly" type="password" minlength="8" maxlength="24" :placeholder="t('common.app.views.profile.confirmPasswordPlaceholder')" show-password />
         </el-form-item>
         <el-form-item :label="t('common.app.views.profile.currentPasswordLabel')">
-          <el-input v-model="profileForm.currentPassword" :disabled="isReadOnly" type="password" maxlength="72" :placeholder="profileForm.password ? t('common.app.views.profile.currentPasswordRequired') : t('common.app.views.profile.currentPasswordHint')" show-password style="width: 320px" />
+          <el-input v-model="profileForm.currentPassword" :disabled="isReadOnly" type="password" maxlength="72" :placeholder="profileForm.password ? t('common.app.views.profile.currentPasswordRequired') : t('common.app.views.profile.currentPasswordHint')" show-password />
         </el-form-item>
         <el-form-item :label="t('common.app.views.profile.twoFactorLabel')" for="profile-mfa-static">
           <input type="text" id="profile-mfa-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">

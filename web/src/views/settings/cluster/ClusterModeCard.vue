@@ -11,7 +11,8 @@
           <el-radio value="master">{{ t('common.app.views.cluster.master') }}</el-radio>
           <el-radio value="slave">{{ t('common.app.views.cluster.slave') }}</el-radio>
         </el-radio-group>
-        <FormNote block scope="field">{{ t('common.app.views.cluster.modeTip') }}</FormNote>
+        <!-- 单句说明行内优先（§27.35）：放得下与控件同行，放不下由 FormNote 实测下置。 -->
+        <FormNote :text="t('common.app.views.cluster.modeTip')" />
       </el-form-item>
 
       <el-form-item :label="t('common.app.views.cluster.syncIntervalLabel')">
@@ -22,10 +23,7 @@
           <FormNote :text="t('common.app.views.cluster.unitSeconds')" style="margin-left: 0" />
           <el-button v-if="!isSlave" size="small" :loading="intervalSaving" :disabled="intervalDisabled || !syncIntervalValid || syncInterval === status?.sync_interval" @click="saveSyncInterval">{{ t('common.app.views.cluster.save') }}</el-button>
         </div>
-        <FormNote block scope="field">
-          <span v-if="!syncIntervalValid">{{ t('common.app.views.cluster.intervalInvalid') }}</span>
-          <span v-else>{{ isSlave ? t('common.app.views.cluster.intervalSlaveTip') : t('common.app.views.cluster.intervalMasterTip') }}</span>
-        </FormNote>
+        <FormNote :text="syncIntervalValid ? (isSlave ? t('common.app.views.cluster.intervalSlaveTip') : t('common.app.views.cluster.intervalMasterTip')) : t('common.app.views.cluster.intervalInvalid')" />
       </el-form-item>
 
     </el-form>

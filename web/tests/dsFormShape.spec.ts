@@ -159,11 +159,15 @@ const keysShapeViolations = (text: string): string[] => {
   if (!/\.perm-row :deep\(\.el-switch\) \{ flex: none; \}/.test(text)) out.push('开关不参与拉伸')
   if ((text.match(/<div class="perm-row">/g) ?? []).length < 8) out.push('两个弹框各有 4 个权限行')
   if (/\.form-section-head/.test(text)) out.push('旧的分区标题包裹层已收敛（DialogSectionHeader 直接挂）')
-  if ((text.match(/width="min\(520px, 94vw\)"/g) ?? []).length !== 2) out.push('创建/功能配置弹框 520（权限卡 ≤480 用满内容列）')
+  if ((text.match(/width="min\(640px, 94vw\)"/g) ?? []).length < 2 || /width="min\(520px, 94vw\)"/.test(text)) out.push('创建/功能配置弹框 640（标签 112 + 控件列 480）')
+  if ((text.match(/<el-form-item :label="t\('common\.app\.views\.keys\.permSection'\)">\s*<!--[^>]*-->\s*<div class="perm-grid">|<el-form-item :label="t\('common\.app\.views\.keys\.permSection'\)">\s*<div class="perm-grid">/g) ?? []).length !== 2) out.push('权限两卡必须是「权限」字段的控件（占满控件列，不再整宽悬浮）')
+  for (const form of text.match(/<el-form label-width="112px" class="key-(create|feature)-form"[\s\S]*?<\/el-form>/g) ?? []) {
+    if (/style="width: /.test(form)) out.push('密钥弹框的独占行控件不得写内联宽度（全局规则撑满控件列）')
+  }
   return out
 }
 
-test('DS-KE-2：密钥弹框与全站同形态（左标签 112），权限卡内 label + 开关同行', () => {
+test('DS-KE-2：密钥弹框与全站同形态（左标签 112、控件撑满 640），权限卡是「权限」字段的控件', () => {
   const keys = code(KEYS)
   assert.deepEqual(keysShapeViolations(keys), [])
   // R-1 变异：功能配置弹框退回标签在上 / 权限行退回 el-form-item，必须判红。

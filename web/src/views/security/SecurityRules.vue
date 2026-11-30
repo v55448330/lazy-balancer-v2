@@ -380,7 +380,7 @@
           <FormNote :text="t('common.app.views.secRules.ruleDialog.actionHint')" />
         </el-form-item>
         <el-form-item :label="t('common.app.views.secRules.ruleDialog.labelScore')">
-          <el-select v-model="ruleForm.score" style="width: 160px">
+          <el-select v-model="ruleForm.score">
             <el-option :value="1" :label="t('common.app.views.secRules.ruleDialog.score1')" />
             <el-option :value="3" :label="t('common.app.views.secRules.ruleDialog.score3')" />
             <el-option :value="5" :label="t('common.app.views.secRules.ruleDialog.score5')" />
@@ -420,7 +420,7 @@
         </el-form-item>
         <el-form-item :label="t('common.app.views.secRules.common.category')">
           <div v-if="editingIpListSystem" class="ip-list-preset-value">{{ ipListCategoryLabel(ipListForm.category) }}</div>
-          <el-select v-else v-model="ipListForm.category" allow-create filterable default-first-option :placeholder="t('common.app.views.secRules.ipDialog.categoryPlaceholder')" style="width: 100%" :disabled="ipListDialogReadOnly || savingIpList">
+          <el-select v-else v-model="ipListForm.category" allow-create filterable default-first-option :placeholder="t('common.app.views.secRules.ipDialog.categoryPlaceholder')" :disabled="ipListDialogReadOnly || savingIpList">
             <el-option v-for="c in IP_LIST_CATEGORIES" :key="c" :label="ipListCategoryLabel(c)" :value="c" />
           </el-select>
           <FormNote :text="t('common.app.views.secRules.ipDialog.categoryTip')" />

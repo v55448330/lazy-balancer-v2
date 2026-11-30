@@ -610,7 +610,8 @@ test('集群同步间隔：清空输入不得提交（后端把缺失值当「�
   assert.ok(save.indexOf('syncIntervalValid.value') > 0, '提交门必须拦截空值')
   assert.ok(save.indexOf('syncIntervalValid.value') < save.indexOf("emit('update-interval'"), '拦截必须先于 emit')
   assert.match(card, /:disabled="intervalDisabled \|\| !syncIntervalValid \|\| syncInterval === status\?\.sync_interval"/, '空值时保存按钮必须灰置')
-  assert.match(card, /v-if="!syncIntervalValid"/, '清空后须有可见提示，而非静默灰置')
+  // 无效提示与常规说明同一条 FormNote（行内优先，§27.35）：无效分支必须被渲染出来，而非静默灰置。
+  assert.match(card, /:text="syncIntervalValid \? [^"]* : t\('common\.app\.views\.cluster\.intervalInvalid'\)"/, '清空后须有可见提示，而非静默灰置')
 
   const page = code('src/views/settings/ClusterSettings.vue')
   const write = section(page, 'const updateSyncInterval = async', 'const runNodeAction = async')

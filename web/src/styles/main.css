@@ -243,10 +243,10 @@
   --el-box-shadow-light: var(--shadow-card);
   --el-box-shadow-lighter: var(--shadow-card);
 
-/* 弹框与表单节奏令牌（DESIGN_SPEC §26-14，2026-11-26；62 处弹框消费）：
+/* 弹框与表单节奏令牌（DESIGN_SPEC §26-14 / §27.35，2026-11-30；62 处弹框消费）：
  * 语义别名，值集中在 --sp-* 集合内（唯一例外 --form-row-gap-narrow: 12px 只在 <560 生效）。
- * 语义：三段式留白 20/24/16 · 字段行距 12 · 分区间距 24 · 标签宽 112|144 ·
- * 控件宽 短 160 / 中 320 / 长满宽 · 说明块上下 8。 */
+ * 语义：三段式留白 20/24/16 · 字段行距 12 · 分区间距 24 · 标签宽 112|144（文字左对齐）·
+ * 输入类控件撑满控件列（页面卡片封顶 480）· 数字 160 · 复合行内文本控件 320 · 说明块上下 8。 */
   --dlg-inset: 24px;             /* 标题 / 正文 / 页脚左右留白 */
   --dlg-title-pad-y: 20px;       /* 标题区上下留白 */
   --dlg-gap: 16px;               /* 标题→正文、正文→页脚 */
@@ -259,11 +259,12 @@
   --form-section-gap: 24px;      /* 分区间距 */
   --form-section-title-gap: 20px;/* 分区标题上间距 */
   --form-note-gap: 8px;          /* 说明块上下、行内说明左间距、说明块内行距 */
-  --form-label-pad: 12px;        /* 标签右内边距 */
+  --form-label-pad: 12px;        /* 标签右内边距（标签文字与控件列的间距） */
   --form-label-w-1: 112px;       /* 标签宽档一 */
   --form-label-w-2: 144px;       /* 标签宽档二（长文案；不许第三档） */
-  --form-control-w-short: 160px; /* 数字 / 短输入 */
-  --form-control-w-mid: 320px;   /* 选择 / 普通输入 */
+  --form-control-w: 480px;       /* 页面卡片里独占一行的输入类控件上限（弹框内撑满控件列） */
+  --form-control-w-short: 160px; /* 数字输入 */
+  --form-control-w-mid: 320px;   /* 复合行（控件 + 按钮/链接/单位）里的文本输入类控件 */
 
   /* ── EP 形状映射（全站直角；圆角语义图形不走这里） ───────────────── */
   --el-dialog-border-radius: 0;
@@ -432,10 +433,12 @@ body {
   font-size: 13px;
   line-height: 1.25;          /* 折行标签行高收紧，纵向节奏不被打散 */
   padding-right: var(--form-label-pad);
-  justify-content: flex-end;  /* 右对齐（全局 label 是 flex，text-align 不再生效） */
-  text-align: right;
-  /* 英文标签允许折行（最多 2 行，守卫 R7 CDP 实测；超过 2 行改整框标签上置），
-     长单词可断开——不再靠压缩文案或 nowrap+省略号掩盖。 */
+  /* 文字左对齐（§27.35，2026-11-30 用户裁定）：标签左缘 = 分区标题 / 说明块的左缘，
+   * 表单不再整体右移。旧「右对齐贴控件列」让短标签前面空出一截，整块表单看着偏右。 */
+  justify-content: flex-start;
+  text-align: left;
+  /* 英文标签允许折行（最多 2 行，守卫 R7 CDP 实测；超过 2 行升 144 档、继续折行，
+     不改标签位置），长单词可断开——不再靠压缩文案或 nowrap+省略号掩盖。 */
   white-space: normal;
   word-break: normal;
   overflow-wrap: anywhere;
@@ -464,12 +467,32 @@ body {
 .el-form-item > .el-form-item__label {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   height: auto;
   min-height: 32px;
   line-height: 1.25;
 }
 .el-form-item__content { align-items: center; min-height: 32px; }
+
+/* 输入类控件宽度（§27.35，2026-11-30 用户裁定）：独占一行的文本框 / 下拉 / 日期 / 级联 /
+ * 多行文本一律撑满控件列——同一表单内控件左右两条边都对齐（旧 160 / 320 / 满宽三档
+ * 混用，用户实测「IP 白名单比密钥名称、过期时间长」）。独占一行 = 其后只有说明
+ * （行内 / 下置 / 块）；后面还有按钮、链接或其它控件的复合行、以及数字输入不在此列
+ * （复合行内的文本控件取 --form-control-w-mid，数字取 --form-control-w-short）。
+ * 模板不得再给独占一行的输入类控件写内联宽度（守卫 tests/dsForm.spec.ts）。 */
+:is(.dlg-form, .page-form) .el-form-item__content >
+:is(.el-input, .el-select, .el-date-editor, .el-cascader, .el-textarea):not(:has(~ :not(.form-hint-inline):not(.form-hint-below):not(.form-note-block))) {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+/* 页面卡片的控件列可以很宽（1920 下单列卡片 > 1200）：输入类控件封顶 480，
+ * 右侧余量留给行内说明；弹框宽度按内容定，控件列本身就窄，不封顶。 */
+.page-form .el-form-item__content >
+:is(.el-input, .el-select, .el-date-editor, .el-cascader, .el-textarea):not(:has(~ :not(.form-hint-inline):not(.form-hint-below):not(.form-note-block))) {
+  max-width: var(--form-control-w);
+}
 /* 首行 32px 行高带的几何载体：零宽 32px 伪元素参与首行，使 20px 开关 / 24px 按钮 /
  * 28px 紧凑控件在带内居中，而不是贴内容区顶边（flex-wrap 的 align-items 是逐行生效，
  * 容器 min-height 不会把首行撑到 32——这正是开关偏上 6px 的直接原因）。

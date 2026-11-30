@@ -68,13 +68,13 @@ const forceBelow = computed(() => props.hintPosition === 'below' || props.width 
 .fr-label {
   flex: none;
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start; /* 文字左对齐：与 el-form-item 标签同一条左缘（§27.35） */
   align-items: center;
   min-height: 32px;
   padding-right: var(--form-label-pad, 12px);
   font-size: 13px;
   line-height: 1.25;
-  text-align: right;
+  text-align: left;
   color: var(--text-regular);
   overflow-wrap: anywhere;
 }

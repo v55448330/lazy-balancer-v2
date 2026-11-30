@@ -503,7 +503,7 @@
             </el-form-item>
             <template v-if="wizardForm.tls_source === 'acme_dns'">
               <el-form-item :label="t('common.app.rules.wizard.dnsConfig')">
-                <el-select v-model="wizardForm.acme_config_id" :placeholder="t('common.app.rules.wizard.dnsConfigPlaceholder')" style="width: var(--form-control-w-mid);">
+                <el-select v-model="wizardForm.acme_config_id" :placeholder="t('common.app.rules.wizard.dnsConfigPlaceholder')">
                   <!-- 口径与下方 CA 下拉同源：启用项 ∪ 当前值（已禁用仅回显、置 disabled
                        不可新选；后端写侧要求 enabled=1，选禁用项保存必 400） -->
                   <el-option v-for="cfg in wizardCertConfigOptions" :key="cfg.id" :label="referencedOptionLabel(cfg)" :value="cfg.id" :disabled="!cfg.enabled" />
@@ -512,7 +512,7 @@
                 <FormNote v-else :text="t('common.app.rules.wizard.dnsProviderMissingHint')" />
               </el-form-item>
               <el-form-item :label="t('common.app.rules.wizard.caProvider')">
-                <el-select v-model="wizardForm.ca_provider_id" :placeholder="t('common.app.rules.common.systemDefault')" clearable style="width: var(--form-control-w-mid)">
+                <el-select v-model="wizardForm.ca_provider_id" :placeholder="t('common.app.rules.common.systemDefault')" clearable>
                   <el-option :label="t('common.app.rules.common.systemDefault')" :value="0" />
                   <!-- 选项=启用 ∪ 当前值（已禁用项仅回显、置 disabled 不可新选；
                        口径单源 utils/caProviderOptions） -->
@@ -830,11 +830,11 @@
                   <FormNote :text="t('common.app.rules.wizard.probeTimeoutSuffix')" />
                 </el-form-item>
                 <el-form-item :label="t('common.app.rules.wizard.checkPath')">
-                  <el-input v-model="wizardForm.health_check_path" :placeholder="t('common.app.rules.paths.defaultSlash')" style="width: var(--form-control-w-mid);" />
+                  <el-input v-model="wizardForm.health_check_path" :placeholder="t('common.app.rules.paths.defaultSlash')" />
                   <FormNote :text="t('common.app.rules.wizard.checkPathHint')" />
                 </el-form-item>
                 <el-form-item :label="t('common.app.rules.wizard.healthCheckDomain')">
-                  <el-input v-model="wizardForm.health_check_host" :placeholder="t('common.app.rules.wizard.healthCheckDomainHint')" style="width: var(--form-control-w-mid);" />
+                  <el-input v-model="wizardForm.health_check_host" :placeholder="t('common.app.rules.wizard.healthCheckDomainHint')" />
                   <FormNote :text="t('common.app.rules.wizard.checkHostHint')" />
                 </el-form-item>
                 <el-form-item :label="t('common.app.rules.wizard.recoverThreshold')">
@@ -891,7 +891,7 @@
 
               <template v-if="wizardForm.enable_dns_server">
                 <el-form-item :label="t('common.app.rules.wizard.dnsServers')">
-                  <el-input v-model="wizardForm.dns_server" :placeholder="t('common.app.rules.wizard.dnsServersPlaceholder')" style="width: var(--form-control-w-mid);" />
+                  <el-input v-model="wizardForm.dns_server" :placeholder="t('common.app.rules.wizard.dnsServersPlaceholder')" />
                   <FormNote :text="t('common.app.rules.wizard.dnsServersHint')" />
                 </el-form-item>
               </template>

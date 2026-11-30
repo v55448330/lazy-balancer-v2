@@ -8,7 +8,7 @@
     <el-form :model="settings" label-width="144px" class="caddy-form page-form settings-grid settings-grid--notes" :disabled="formFrozen">
       <DialogSectionHeader :title="t('app.settings.caddy.log.title')" />
       <el-form-item :label="t('app.settings.caddy.log.level')">
-        <el-select v-model="settings.caddy_log_level" :disabled="formFrozen" style="width: 160px">
+        <el-select v-model="settings.caddy_log_level" :disabled="formFrozen">
           <el-option label="debug" value="debug" />
           <el-option label="info" value="info" />
           <el-option label="warn" value="warn" />
@@ -237,10 +237,10 @@
         <span>{{ t('app.settings.caddy.trust.currentInlineRanges', { count: trustedRanges.length }) }}</span>
       </el-form-item>
       <el-form-item :label="t('app.settings.caddy.list.name')" required>
-        <el-input v-model="saveListForm.name" :placeholder="t('app.settings.caddy.list.name')" maxlength="50" show-word-limit style="width: 320px" />
+        <el-input v-model="saveListForm.name" :placeholder="t('app.settings.caddy.list.name')" maxlength="50" show-word-limit />
       </el-form-item>
       <el-form-item :label="t('app.settings.caddy.list.category')">
-        <el-select v-model="saveListForm.category" allow-create filterable default-first-option :placeholder="t('app.settings.caddy.list.categoryPlaceholder')" style="width: 320px">
+        <el-select v-model="saveListForm.category" allow-create filterable default-first-option :placeholder="t('app.settings.caddy.list.categoryPlaceholder')">
           <el-option v-for="c in IP_LIST_CATEGORIES" :key="c" :label="ipListCategoryLocalized(c)" :value="c" />
         </el-select>
       </el-form-item>
@@ -792,7 +792,7 @@ onUnmounted(() => logTail.stop())
 
 <style scoped>
 .caddy-form { width: 100%; }
-.number-input { width: 120px; }
+.number-input { width: var(--form-control-w-short); } /* 数字输入统一 160（§27.35；旧 120 与其它页 160 不一致） */
 .trusted-field { width: 100%; max-width: 560px; }
 /* 内联网段行：选择器 + 「存为列表」链接钮（镜像策略侧 acl-inline-row 形态） */
 .trusted-inline-row { display: flex; align-items: flex-start; gap: 8px; width: 100%; max-width: 560px; }

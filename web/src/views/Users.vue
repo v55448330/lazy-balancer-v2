@@ -41,7 +41,7 @@
               <!-- 初始化管理员（break-glass 入口）后端不可降级：编辑弹框直接禁用
                    角色控件并在下方给出原因——否则提交必 400，且只有全局 toast 无
                    字段定位，与同页「不可删除/禁用」的显式禁用口径不一致 -->
-              <el-select v-model="form.role" style="width: 320px" :disabled="roleLocked">
+              <el-select v-model="form.role" :disabled="roleLocked">
                 <el-option :label="t('common.app.views.users.roleAdmin')" value="admin">
                   <StatusTag tone="danger">{{ t('common.app.views.users.roleAdmin') }}</StatusTag>
                 </el-option>
