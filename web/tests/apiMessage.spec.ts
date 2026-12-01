@@ -102,11 +102,31 @@ test('语言：en 用英文译文，其余取中文母本', () => {
 })
 
 test('覆盖面：后端目录里的每一条词条，中英文都能用匹配的参数渲染出来', () => {
-  // 渲染器只实现 %s/%d/%v/%q；目录里一旦出现别的动词，这条就红——那时要么实现它，
-  // 要么确认该词条可以永远回落原文，并在这里登记例外。
+  // 渲染器只实现 %s/%d/%v/%q。模板动词白名单：出现任何其它 `%x`（%t、%.4f…）即红——
+  // 后端 fmt 能渲染母本，前端按键重装时却原样直出并丢参数（audit.enabledBool /
+  // audit.siteCoordinates 曾把「启用：%t」「纬度 %.4f」直出到操作日志明细列，而旧断言
+  // 只查契约动词残留，查不到）。Go 侧同口径守卫：TestCatalog_templatesUseOnlyContractVerbs。
+  const contractOutside = (template: string): string | null => {
+    for (let i = 0; i < template.length - 1; i++) {
+      if (template[i] !== '%') continue
+      const code = template[i + 1] as string
+      if (code === '%') {
+        i++
+        continue
+      }
+      if (code !== 's' && code !== 'd' && code !== 'v' && code !== 'q') return `%${code}`
+    }
+    return null
+  }
+  // 判别自检：合成违规/合规模板必须分别判红/判绿
+  assert.equal(contractOutside('Enabled: %t'), '%t')
+  assert.equal(contractOutside('lat %.4f'), '%.')
+  assert.equal(contractOutside('a %s b %d %v %q 100%%'), null)
+
   const unrenderable: string[] = []
   for (const entry of entries) {
     for (const [lang, template] of [['zh', entry.zh], ['en', entry.en]] as const) {
+      if (contractOutside(template)) unrenderable.push(`${entry.key} (${lang}): ${template}`)
       const params = templateVerbs(template).map(() => 'x')
       const rendered = formatApiMessage(template, params)
       if (/%[sdvq]/.test(rendered)) unrenderable.push(`${entry.key} (${lang}): ${template}`)

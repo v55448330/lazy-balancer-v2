@@ -309,6 +309,10 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
   预约时刻误读为即将运行；`/system/tasks` 的 `next_run_at` 同口径置空（门覆盖全部来源：
   定时族 `NextSlotFn`、周期族「最近运行 + 间隔」兜底与 cert 等待时刻），直接消费该字段的
   脚本不得对角色不适用任务排程；详情弹框同步展示「角色适用性」
+- `/system/tasks` 视图字段 `triggerable` = 引擎 `CanTrigger`（Kind≠常驻）∧ `role_applicable`：
+  本节点角色不适用的行（主节点上的 slave-only、从节点上的 master-only 与证书签发行）不暴露
+  「运行」入口——按钮可点但引擎角色门恒拒（且 `ErrNotMaster` 哨兵文案方向相反）、多记一条
+  「触发失败」审计是交互噪音；直接调 `POST /system/tasks/:id/trigger` 仍由引擎角色门 403
 - 常驻族停止需确认弹框；操作列常驻族有「重启」
 
 ### 4.1 逐任务启停持久化（2026-10-18 用户裁定）

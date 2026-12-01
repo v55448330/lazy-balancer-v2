@@ -309,7 +309,7 @@ func TestNotificationDeliveries_scopeFilterResendAndMasking(t *testing.T) {
 		}
 	}
 
-	// 状态过滤与分页（page_size 契约：默认 50 上限 200，<1 → 400）。
+	// 状态过滤与分页（page_size 契约：默认 50 上限 200；<1 回落默认、非整数 400——parsePaginationParam 统一口径）。
 	status, out = doNotifyRequest(t, userRouter, http.MethodGet, "/notification/deliveries?status=failed", "")
 	deliveries, _ = out["data"].(map[string]any)["deliveries"].([]any)
 	if len(deliveries) != 2 {
@@ -327,12 +327,14 @@ func TestNotificationDeliveries_scopeFilterResendAndMasking(t *testing.T) {
 	if status != http.StatusBadRequest || out["message_key"] != "notify.unsupportedDeliveryStatusFilter" {
 		t.Fatalf("非法 status 过滤 status=%d body=%v", status, out)
 	}
+	// page_size<1 回落默认值（parsePaginationParam 统一口径，与其余列表端点一致；
+	// 非整数仍 400——见 TestListNotificationDeliveries_malformedPageReturns400）。
 	status, _ = doNotifyRequest(t, userRouter, http.MethodGet, "/notification/deliveries?page_size=0", "")
-	if status != http.StatusBadRequest {
-		t.Fatalf("page_size=0 status=%d, want 400", status)
+	if status != http.StatusOK {
+		t.Fatalf("page_size=0 status=%d, want 200（回落默认 50）", status)
 	}
 
-	// 管理员 ?all=1 全平台：他人行正文截断脱敏，user_id 保留。
+	// 管理员全平台视图（用户裁定恒全量，?all=1 已退役、参数被忽略）：他人行正文截断脱敏，user_id 保留。
 	status, out = doNotifyRequest(t, adminRouter, http.MethodGet, "/notification/deliveries?all=1", "")
 	if status != http.StatusOK {
 		t.Fatalf("admin GET status=%d", status)

@@ -1,8 +1,9 @@
 // 审计明细按键渲染（方案 C 第 2/3 步，2026-11-25 用户批准）。
 //
 // 后端只下发稳定键与结构参数：detail_key 是段键以 "|" 连接的串，detail_params
-// 是与段一一对应的槽位数组；槽位可以是字符串、嵌套段 {"k":键,"a":[…]},
-// 或嵌套段数组。中文母本另存 detail 列（历史行只读展示 + 检索兜底）。
+// 是与段一一对应的槽位数组；槽位可以是字符串，或后端 Params() 编成 JSON **字符串**
+// 的嵌套段/段列表（wire 形态 {"k":键,"a":[…]} / [{…}]，renderParam 先解析再递归）。
+// 中文母本另存 detail 列（历史行只读展示 + 检索兜底）。
 //
 // 未知段键 fail-visible：原样显示键本身并 console.warn（不静默吞掉），便于发现
 // 漏登记；无 detail_key 的历史行回落到 detail 原文。
@@ -36,8 +37,32 @@ const warnOnce = (key: string): void => {
 const joinTexts = (texts: readonly string[], locale: AuditDetailLocale): string =>
   texts.filter((text) => text !== '').join(locale === 'en' ? '; ' : '；')
 
+// 后端 Params() 把嵌套段 / 段列表编成 JSON **字符串**落 detail_params（wire 形态：
+// {"k":键,"a":[…]} / [{…},{…}]）。字符串槽位形如这两种形态时先解析再递归渲染，
+// 其余字符串（普通槽位文本）原样返回；解析失败或形态不符保持原文，不吞文本。
+const decodeEncodedParam = (text: string): unknown => {
+  const head = text.trimStart()
+  if (!head.startsWith('{"k"') && !head.startsWith('[{"k"')) return null
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return null
+  }
+}
+
+// 后端 wire 形态恒带 "a":[]（空段为空数组）；要求 a 为数组可把用户原文里恰好以
+// {"k" 开头、解析后只有 k 的普通 JSON 排除在解码之外，避免误判为嵌套段。
+const isNestedPart = (value: unknown): value is { k: string; a?: unknown } =>
+  typeof value === 'object' && value !== null && 'k' in value && typeof value.k === 'string' && 'a' in value && Array.isArray(value.a)
+
 const renderParam = (param: unknown, locale: AuditDetailLocale, depth: number): string => {
-  if (typeof param === 'string') return param
+  if (typeof param === 'string') {
+    if (depth >= MAX_DEPTH) return param
+    const decoded = decodeEncodedParam(param)
+    if (decoded === null) return param
+    if (!Array.isArray(decoded) && !isNestedPart(decoded)) return param
+    return renderParam(decoded, locale, depth + 1)
+  }
   if (Array.isArray(param)) {
     return joinTexts(param.map((item) => renderParam(item, locale, depth + 1)), locale)
   }

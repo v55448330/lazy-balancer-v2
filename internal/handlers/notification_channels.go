@@ -154,21 +154,33 @@ func (h *Handlers) ListNotificationChannels(c *gin.Context) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"channels": out}})
 }
 
-// maskChannelTarget 通道目标脱敏（管理员排障视角）。
+// maskChannelTarget 通道目标脱敏（管理员排障视角）。各类型统一口径：首尾各留
+// 3 字符。邮件通道 target 是 JSON {"email":...}（validateChannelTarget 契约），
+// 解析后只掩码内层邮箱并保持合法 JSON——按裸邮箱取首字符/首个 @ 会产出
+// {***@corp.example.com"} 残渣（非法 JSON 且泄露完整收件域名）。JSON 化之前
+// 的裸邮箱存量行与畸形 JSON 走通用首尾掩码。
 func maskChannelTarget(typ, target string) string {
-	switch typ {
-	case channelTypeEmail:
-		at := strings.Index(target, "@")
-		if at <= 0 {
-			return "***"
+	if typ == channelTypeEmail {
+		var m map[string]any
+		if json.Unmarshal([]byte(target), &m) == nil {
+			if email, _ := m["email"].(string); email != "" {
+				m["email"] = maskEdges(email)
+				if b, err := json.Marshal(m); err == nil {
+					return string(b)
+				}
+			}
 		}
-		return target[:1] + "***" + target[at:]
-	default:
-		if len(target) > 6 {
-			return target[:3] + "***" + target[len(target)-3:]
-		}
-		return "***"
 	}
+	return maskEdges(target)
+}
+
+// maskEdges 首尾各留 3 个字符，中间掩码（长度 ≤6 整体掩码）。
+func maskEdges(s string) string {
+	r := []rune(s)
+	if len(r) > 6 {
+		return string(r[:3]) + "***" + string(r[len(r)-3:])
+	}
+	return "***"
 }
 
 // styleSensitiveHeaders 需要跨属主掩码的请求头：认证/密钥类（含 X-* 自定义）

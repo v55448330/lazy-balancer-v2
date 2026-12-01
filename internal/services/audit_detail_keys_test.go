@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
 	"lazy-balancer-v2/internal/i18n"
 )
@@ -241,30 +242,63 @@ func renderSegmentForTest(t *testing.T, key string, slots []any) string {
 	}
 	args := make([]any, 0, len(slots))
 	for _, slot := range slots {
-		switch value := slot.(type) {
-		case string:
-			args = append(args, value)
-		case map[string]any:
-			nestedKey, _ := value["k"].(string)
-			nestedSlots, _ := value["a"].([]any)
-			args = append(args, renderSegmentForTest(t, nestedKey, nestedSlots))
-		case []any:
-			texts := make([]string, 0, len(value))
-			for _, item := range value {
-				segment, ok := item.(map[string]any)
-				if !ok {
-					continue
-				}
-				nestedKey, _ := segment["k"].(string)
-				nestedSlots, _ := segment["a"].([]any)
-				texts = append(texts, renderSegmentForTest(t, nestedKey, nestedSlots))
-			}
-			args = append(args, joinChineseParts(texts))
-		default:
-			args = append(args, value)
-		}
+		args = append(args, renderParamForTest(t, slot))
 	}
 	return fillTemplateForTest(template, args)
+}
+
+// renderParamForTest 渲染一个槽位（镜像前端 auditDetail.ts renderParam）：字符串
+// 若是后端 Params() 编出的嵌套段/段列表 wire 形态（{"k":…} / [{…}] 的 JSON 字符串）
+// 则先解析再递归，否则原样；对象/数组按嵌套段/段列表渲染。
+func renderParamForTest(t *testing.T, slot any) any {
+	t.Helper()
+	switch value := slot.(type) {
+	case string:
+		decoded := decodeEncodedParamForTest(value)
+		if decoded == nil {
+			return value
+		}
+		if m, ok := decoded.(map[string]any); ok {
+			_, okKey := m["k"].(string)
+			_, okSlots := m["a"].([]any)
+			if !okKey || !okSlots {
+				return value
+			}
+		}
+		return renderParamForTest(t, decoded)
+	case map[string]any:
+		nestedKey, _ := value["k"].(string)
+		nestedSlots, _ := value["a"].([]any)
+		return renderSegmentForTest(t, nestedKey, nestedSlots)
+	case []any:
+		texts := make([]string, 0, len(value))
+		for _, item := range value {
+			segment, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			nestedKey, _ := segment["k"].(string)
+			nestedSlots, _ := segment["a"].([]any)
+			texts = append(texts, renderSegmentForTest(t, nestedKey, nestedSlots))
+		}
+		return joinChineseParts(texts)
+	default:
+		return value
+	}
+}
+
+// decodeEncodedParamForTest 镜像前端 decodeEncodedParam：仅 {"k" / [{"k" 开头的
+// 字符串尝试 JSON 解析，失败返回 nil（调用方保持原文）。
+func decodeEncodedParamForTest(text string) any {
+	trimmed := strings.TrimLeftFunc(text, unicode.IsSpace)
+	if !strings.HasPrefix(trimmed, `{"k"`) && !strings.HasPrefix(trimmed, `[{"k"`) {
+		return nil
+	}
+	var decoded any
+	if json.Unmarshal([]byte(text), &decoded) != nil {
+		return nil
+	}
+	return decoded
 }
 
 // fillTemplateForTest 按前端 formatApiMessage 的口径填充槽位（动词无关：%s/%d/%v

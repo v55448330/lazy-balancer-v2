@@ -122,8 +122,10 @@ func pruneStaleGlobalWx() {
 			}
 		}
 	}
-	connected, lastErr, _ := WxLinkStatusFor(key)
-	if connected || !strings.Contains(lastErr, "登录态过期") {
+	connected, _, _ := WxLinkStatusFor(key)
+	// 清理依据=worker 写入的结构化过期标记（errWxSessionExpired 路径），
+	// 不读 lastErr 文案子串——文案改词不得影响清理。
+	if connected || !WxLinkSessionExpired(key) {
 		return
 	}
 	_ = SetSettings(map[string]string{KeyWxBotCred: ""})
@@ -269,6 +271,12 @@ func WxLinkStatus() (bool, string, time.Time) {
 // 未登记 bot=离线。
 func WxLinkStatusFor(botID string) (bool, string, time.Time) {
 	return wxLinks.status(botID)
+}
+
+// WxLinkSessionExpired 报告指定 bot（空=首 bot）是否因登录态过期（-14）终止；
+// 未登记=false。过期全局 bot 清理的唯一依据。
+func WxLinkSessionExpired(botID string) bool {
+	return wxLinks.sessionExpired(botID)
 }
 
 // wxTargetBotKey 解析 target 所属 bot 键（钉住优先/全局回退；空=首 bot）。
@@ -846,6 +854,7 @@ func wxBotWorkerRun(ctx context.Context, cred wxBotCred, link *botLinkState) (fa
 		}
 		if errors.Is(err, errWxSessionExpired) {
 			link.set(false, fmt.Sprintf("bot=%s 登录态过期，需重新扫码", key))
+			link.markSessionExpired()
 			taskLogWarn(ctx, "connect", "微信机器人登录态过期（bot=%s），停止该 bot 长轮询（其它 bot 不受影响），需重新扫码: %v", key, err)
 			return true
 		}

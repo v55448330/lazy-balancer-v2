@@ -102,5 +102,47 @@
       ]
     ],
     "zh": "存量 TCP 规则 HTTP 专属死字段已清零：4 条（含路径规则 1 条、上游回源域名 2 条；主端库/导出 canonical/从端落库三面同值）"
+  },
+  {
+    "name": "布尔参数（写点预格式化）",
+    "key": "audit.enabledBool",
+    "params": [
+      [
+        "true"
+      ]
+    ],
+    "zh": "启用：true"
+  },
+  {
+    "name": "坐标参数（写点预格式化 4 位小数）",
+    "key": "audit.siteCoordinates",
+    "params": [
+      [
+        "31.2304",
+        "121.4737"
+      ]
+    ],
+    "zh": "站点坐标：纬度 31.2304，经度 121.4737"
+  },
+  {
+    "name": "嵌套段 wire 形态（后端 Params() 编成 JSON 字符串）",
+    "key": "audit.oidcLogin|audit.resultSuccess",
+    "params": [
+      [
+        "{\"k\":\"audit.userNamedPart\",\"a\":[\"12\",\"zhang\"]}"
+      ],
+      []
+    ],
+    "zh": "OIDC 登录 用户 12（zhang）；结果：成功"
+  },
+  {
+    "name": "段列表 wire 形态（JSON 数组字符串）",
+    "key": "audit.oidcChangedFields",
+    "params": [
+      [
+        "[{\"k\":\"audit.oidcClientSecretCleared\",\"a\":[]}]"
+      ]
+    ],
+    "zh": "认证集成（Client Secret：已清除）"
   }
 ]

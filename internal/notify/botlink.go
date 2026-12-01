@@ -21,6 +21,10 @@ type botLinkState struct {
 	downActive bool // 曾发布掉线告警且未恢复——仅真实 outage 后的上线才发恢复事件
 	lastChange time.Time
 	lastErr    string
+	// sessionExpired：worker 按 errWxSessionExpired 终止时置位（markSessionExpired），
+	// 任意状态迁移清除——过期全局 bot 清理（pruneStaleGlobalWx）的唯一依据，
+	// 不与 lastErr 文案耦合（文案改词不得影响清理）。
+	sessionExpired bool
 }
 
 func (s *botLinkState) set(connected bool, err string) {
@@ -57,8 +61,17 @@ func (s *botLinkState) apply(connected bool, err string) (down, up bool) {
 	s.connected = connected
 	s.lastChange = time.Now()
 	s.lastErr = err
+	s.sessionExpired = false
 	s.mu.Unlock()
 	return down, up
+}
+
+// markSessionExpired 登录态过期（worker 收到 errWxSessionExpired 终止前写）。
+// 后续任意状态迁移（重新上线/其它错误/stopAll 置离线）清除该标记。
+func (s *botLinkState) markSessionExpired() {
+	s.mu.Lock()
+	s.sessionExpired = true
+	s.mu.Unlock()
 }
 
 // botLinkRegistry per-bot 连接态登记表（多机器人入站会话各持其态）。
@@ -113,6 +126,23 @@ func (r *botLinkRegistry) status(botID string) (bool, string, time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.connected, s.lastErr, s.lastChange
+}
+
+// sessionExpired 读指定 bot 的登录态过期标记（空=首 bot；未登记=false）。
+func (r *botLinkRegistry) sessionExpired(botID string) bool {
+	r.mu.Lock()
+	id := botID
+	if id == "" {
+		id = r.first
+	}
+	s := r.links[id]
+	r.mu.Unlock()
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sessionExpired
 }
 
 // stopAll 任务停止收尾：在线 bot 统一置离线，并**聚合发布一次**掉线告警

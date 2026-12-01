@@ -325,7 +325,8 @@ func (h *Handlers) UpdateClusterNodeSiteCoordinates(c *gin.Context) {
 	}
 	recordAudit(c, "更新", "集群节点", services.FormatAuditDetail(
 		services.AuditTextPart("audit.nodeNumber", id),
-		services.AuditTextPart("audit.siteCoordinates", *req.ServerMapLat, *req.ServerMapLon),
+		// 坐标在写点预格式化为 4 位小数（模板动词只允许 %s/%d/%v/%q，前端按同一模板重装）。
+		services.AuditTextPart("audit.siteCoordinates", fmt.Sprintf("%.4f", *req.ServerMapLat), fmt.Sprintf("%.4f", *req.ServerMapLon)),
 		services.AuditResultPart("success")))
 	notify.Publish(notify.Event{Type: notify.EvtClusterNodeSettings, Fields: map[string]string{
 		"1": c.GetString("username"),

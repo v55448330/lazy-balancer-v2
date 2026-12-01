@@ -125,3 +125,42 @@ func mustJSONString(t *testing.T, s string) string {
 	}
 	return string(b)
 }
+
+// 邮件通道 target 落库为 JSON {"email":...}：非属主视角脱敏必须解析内层邮箱——
+// 此前按裸邮箱取首字符/首个 @，产出 {***@corp.example.com"} 残渣（非法 JSON、
+// 泄露完整收件域名，且该分支零测试）。口径与 qq/webhook 分支一致：首尾各留 3 字符。
+func TestMaskChannelTarget_emailJSONMasksInnerAddress(t *testing.T) {
+	// Given 邮件通道 JSON 目标
+	got := maskChannelTarget(channelTypeEmail, `{"email":"alice@corp.example.com"}`)
+	// Then 结果仍是合法 JSON 对象
+	if !json.Valid([]byte(got)) {
+		t.Fatalf("脱敏结果不是合法 JSON: %q", got)
+	}
+	var parsed map[string]string
+	if err := json.Unmarshal([]byte(got), &parsed); err != nil {
+		t.Fatalf("脱敏结果解析失败: %v (%q)", err, got)
+	}
+	masked := parsed["email"]
+	if !strings.Contains(masked, "***") {
+		t.Fatalf("内层邮箱未脱敏: %q", got)
+	}
+	if strings.Contains(got, "corp.example.com") || strings.Contains(got, "alice") {
+		t.Fatalf("脱敏泄露收件人/完整域名: %q", got)
+	}
+
+	// 回归形状：裸邮箱（JSON 化之前的存量行）同口径
+	if raw := maskChannelTarget(channelTypeEmail, "bob@example.org"); !strings.Contains(raw, "***") || strings.Contains(raw, "example.org") {
+		t.Fatalf("裸邮箱脱敏口径应与 JSON 分支一致: %q", raw)
+	}
+	// 回归形状：缺 email 键/畸形 JSON 走通用首尾掩码，不 panic
+	if fallback := maskChannelTarget(channelTypeEmail, `{"foo":"bar"}`); fallback == "" {
+		t.Fatal("缺 email 键的 JSON 回落掩码为空")
+	}
+	if fallback := maskChannelTarget(channelTypeEmail, `not-json`); fallback == "" {
+		t.Fatal("畸形 JSON 回落掩码为空")
+	}
+	// 回归形状：其它类型不受影响（webhook 首尾各 3 字符）
+	if hook := maskChannelTarget(channelTypeWebhook, `{"url":"https://hooks.example.com/x"}`); !strings.HasPrefix(hook, `{"u`) || !strings.HasSuffix(hook, `x"}`) {
+		t.Fatalf("webhook 分支口径被改动: %q", hook)
+	}
+}

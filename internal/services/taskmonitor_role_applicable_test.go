@@ -4,10 +4,12 @@ package services
 // 开关与下次执行会误导排障（永不投递），视图需要「仅主节点运行」的显性结论。
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/taskengine"
 )
 
 func TestCollectEngineFamilies_roleApplicability(t *testing.T) {
@@ -114,5 +116,92 @@ func TestCollectEngineFamilies_periodicFallbackSkipsPastNextRun(t *testing.T) {
 	info := findTaskInfo(t, collectEngineFamilies(te), id)
 	if info.NextRunAt != "" {
 		t.Fatalf("最近一轮早于一个周期时不得展示过去的“下次执行”, got %q", info.NextRunAt)
+	}
+}
+
+// 任务监控视图：本节点角色不允许运行的任务（如主节点上的 slave-only 任务）不得
+// 暴露「运行」入口——Triggerable 必须与 RoleApplicable 合取。否则按钮可点但引擎
+// 角色门恒拒，且拒绝哨兵文案方向相反（「仅允许在主节点执行」）。
+func TestCollectEngineFamilies_TriggerableRequiresRoleApplicable(t *testing.T) {
+	setupIsolatedDB(t)
+	te := taskengine.NewEngine(taskengine.Options{TickInterval: time.Hour})
+	t.Cleanup(te.Stop)
+	te.SetRole(true) // 主节点角色
+	next := func() time.Time { return time.Now().Add(time.Hour) }
+	mustRegisterTask(te, taskengine.Descriptor{
+		ID: "slave-only-view", Family: "notification",
+		Name: "从节点专属任务视图钉测", Category: "通知",
+		Kind: taskengine.KindScheduled, RunsOn: taskengine.RoleSlaveOnly,
+		NextSlotFn: next, Run: func(taskengine.RunContext) error { return nil },
+	})
+	mustRegisterTask(te, taskengine.Descriptor{
+		ID: "master-only-view", Family: "notification",
+		Name: "主节点任务视图钉测", Category: "通知",
+		Kind: taskengine.KindScheduled, RunsOn: taskengine.RoleMasterOnly,
+		NextSlotFn: next, Run: func(taskengine.RunContext) error { return nil },
+	})
+
+	// Given 主节点：slave-only 任务角色不适用
+	byID := map[string]TaskInfo{}
+	for _, ti := range collectEngineFamilies(te) {
+		byID[ti.ID] = ti
+	}
+	slaveOnly, ok := byID["slave-only-view"]
+	if !ok {
+		t.Fatal("slave-only-view 未出现在任务视图")
+	}
+	if slaveOnly.RoleApplicable {
+		t.Fatal("主节点上 slave-only 任务 RoleApplicable 应为 false")
+	}
+	// Then 不得暴露「运行」入口
+	if slaveOnly.Triggerable {
+		t.Fatal("主节点上 slave-only 任务 Triggerable=true——按钮可点但角色门恒拒")
+	}
+	// 回归形状：角色适用的任务 Triggerable 不变
+	if m := byID["master-only-view"]; !m.RoleApplicable || !m.Triggerable {
+		t.Fatalf("主节点上 master-only 任务应可触发: role_applicable=%v triggerable=%v", m.RoleApplicable, m.Triggerable)
+	}
+
+	// When 角色翻转为从节点
+	te.SetRole(false)
+	for _, ti := range collectEngineFamilies(te) {
+		switch ti.ID {
+		case "slave-only-view":
+			if !ti.Triggerable {
+				t.Fatal("从节点上 slave-only 任务 Triggerable 应为 true")
+			}
+		case "master-only-view":
+			if ti.Triggerable {
+				t.Fatal("从节点上 master-only 任务 Triggerable 应为 false")
+			}
+		}
+	}
+}
+
+// 同族：从节点上的证书签发行（仅主节点消费）同样不得暴露「运行」入口——
+// RoleApplicable=false 的行 Triggerable 必须为 false，与引擎族同口径。
+func TestCollectCertJobRows_slaveRoleNotTriggerable(t *testing.T) {
+	setupIsolatedDB(t)
+	if _, err := db.DB.Exec(`UPDATE global_config SET is_master=0 WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	seedCertJobRowForTaskMonitor(t, "lb_tm_slave", "slave.example.com", "queued")
+
+	rows, _ := collectCertJobRows()
+
+	var found *TaskInfo
+	for i := range rows {
+		if strings.TrimPrefix(rows[i].Name, "ACME 签发 · ") == "slave.example.com" {
+			found = &rows[i]
+		}
+	}
+	if found == nil {
+		t.Fatalf("从节点应仍可见证书行: %+v", rows)
+	}
+	if found.RoleApplicable {
+		t.Fatal("从节点上证书行 RoleApplicable 应为 false")
+	}
+	if found.Triggerable {
+		t.Fatal("从节点上证书行 Triggerable=true——与 RoleApplicable=false 矛盾")
 	}
 }

@@ -811,11 +811,18 @@ func (s *SyncService) RegisterWithMaster(ctx context.Context, masterURL string, 
 	if int64(len(regBody)) > maxRegistrationResponseBytes {
 		return models.ClusterRegistration{}, fmt.Errorf("注册响应体超过 %d 字节上限", maxRegistrationResponseBytes)
 	}
+	if resp.StatusCode >= http.StatusBadRequest {
+		// 先判状态码再解析（与 Pull / 状态轮询同序）：主节点前置反代/网关的
+		// 非 JSON 错误页（502/503 HTML）必须以真实状态码报错，不得落进 JSON
+		// 解析报「解析主节点注册响应」带偏排障；JSON 信封（主节点业务拒绝）
+		// 仍透传 message。
+		if json.Unmarshal(regBody, &envelope) == nil && envelope.Message != "" {
+			return models.ClusterRegistration{}, errors.New(envelope.Message)
+		}
+		return models.ClusterRegistration{}, fmt.Errorf("主节点注册请求失败(%d): %s", resp.StatusCode, strings.TrimSpace(clipForLog(string(regBody), 200)))
+	}
 	if err := json.Unmarshal(regBody, &envelope); err != nil {
 		return models.ClusterRegistration{}, fmt.Errorf("解析主节点注册响应: %w", err)
-	}
-	if resp.StatusCode >= http.StatusBadRequest {
-		return models.ClusterRegistration{}, errors.New(envelope.Message)
 	}
 	// 200 但载荷畸形（缺注册编号/注册密钥）不得静默
 	// 落库——残缺注册信息会让后续 confirm/同步链路以零值凭据空转，显式报错。

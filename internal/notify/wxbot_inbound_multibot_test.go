@@ -262,6 +262,12 @@ func TestWxInboundMultiBotSessions(t *testing.T) {
 	if _, lastErr, _ := WxLinkStatusFor("B2"); !strings.Contains(lastErr, "过期") {
 		t.Errorf("B2 离线原因应含“过期”, got %q", lastErr)
 	}
+	if !WxLinkSessionExpired("B2") {
+		t.Error("B2 登录态过期（-14）后应标记 sessionExpired（清理依据）")
+	}
+	if WxLinkSessionExpired("B1") {
+		t.Error("B1 在线不得被标记 sessionExpired")
+	}
 	if c, _, _ := WxLinkStatusFor("B1"); !c {
 		t.Error("B2 登录态过期波及 B1 在线态")
 	}

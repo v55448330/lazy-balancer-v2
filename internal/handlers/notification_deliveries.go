@@ -1,6 +1,8 @@
 package handlers
 
-// 通知中心投递流水 REST：本人投递列表（管理员 ?all=1 全平台）+ 失败重发。
+// 通知中心投递流水 REST：全平台投递流水（用户裁定恒全量，不区分用户视角）+
+// 失败重发。?all=1 已随「投递全量维度」移除（ead50b61）；可见性口径见
+// ListNotificationDeliveries 与 notification_subs_test 的恒全量钉测。
 // 跨属主可见性：管理员排障视角，正文截断脱敏；重发为属主或管理员，全部
 // 留审计。
 
@@ -76,23 +78,15 @@ func maskCrossOwnerDeliveryError(msg string) string {
 func (h *Handlers) ListNotificationDeliveries(c *gin.Context) {
 	uid := contextUserID(c)
 
-	pageSize := 50
-	if raw := c.Query("page_size"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 {
-			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.malformedRequest"))
-			return
-		}
-		if n > 200 {
-			n = 200
-		}
-		pageSize = n
+	// 分页走全仓统一解析口径（parsePaginationParam）：给出但非整数即 400（此前
+	// page 畸形静默当第 1 页，是全 handlers 唯一绕开分页单源的端点）。
+	pageSize, ok := parsePaginationParam(c, "page_size", 50, 200)
+	if !ok {
+		return
 	}
-	page := 1
-	if raw := c.Query("page"); raw != "" {
-		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
-			page = n
-		}
+	page, ok := parsePaginationParam(c, "page", 1, 1<<30)
+	if !ok {
+		return
 	}
 	status := c.Query("status")
 	if status != "" {

@@ -104,11 +104,20 @@ func validateAdminTLSConfigValues(cfg services.AdminTLSConfig) error {
 	return nil
 }
 
-// validateUploadCertificatePair 校验上传证书对：证书私钥匹配 + 有效期（未生效/
-// 已过期）。validateAdminTLSConfigValues（启用态 upload）与 UpdateAdminTLS
+// validateUploadCertificatePair 校验上传证书对：材料非空 + 证书私钥匹配 + 有效期
+// （未生效/已过期）。validateAdminTLSConfigValues（启用态 upload）与 UpdateAdminTLS
 // （禁用态但本次上传新证书材料）共用同一实现（收敛：原两处各自内联
 // X509KeyPair+validateAdminTLSCertPeriod）。
 func validateUploadCertificatePair(certPEM, keyPEM string, now time.Time) error {
+	// 缺材料先于配对校验（两个调用方同受益）：空/空白 PEM 交给 X509KeyPair 只会得到
+	// 「证书与私钥不匹配: failed to find any PEM data」——非真错配却落到「不匹配」（与大小
+	// 超限同族的误导性材料错误）。JSON/MCP 通道与 multipart 空白文件同口径。
+	if strings.TrimSpace(certPEM) == "" {
+		return newConfigValidationErrorf("system.adminTlsPemFieldMissing", "cert_file")
+	}
+	if strings.TrimSpace(keyPEM) == "" {
+		return newConfigValidationErrorf("system.adminTlsPemFieldMissing", "key_file")
+	}
 	if _, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM)); err != nil {
 		return errors.New("证书与私钥不匹配: " + err.Error())
 	}
@@ -249,10 +258,10 @@ func (in *adminTLSInput) hasUploadPayload() bool {
 // 上限与原 readAdminTLSFiles 一致），JSON 通道取 PEM 字符串字段。
 func (in *adminTLSInput) certificatePair() (string, string, error) {
 	if in.jsonMode {
-		if in.certValue == "" {
+		if strings.TrimSpace(in.certValue) == "" {
 			return "", "", newConfigValidationErrorf("system.adminTlsPemFieldMissing", "cert_file")
 		}
-		if in.keyValue == "" {
+		if strings.TrimSpace(in.keyValue) == "" {
 			return "", "", newConfigValidationErrorf("system.adminTlsPemFieldMissing", "key_file")
 		}
 		// 单字段上限与 multipart 单文件同口径（1 MiB）：同一份材料在两条

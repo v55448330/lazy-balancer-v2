@@ -15,6 +15,8 @@
 package notify
 
 import (
+	"log"
+	"sync"
 	"time"
 )
 
@@ -30,8 +32,27 @@ const (
 // levelRank 级别序：事件级别 ≥ 订阅下限才投递。
 var levelRank = map[Level]int{LevelInfo: 0, LevelWarn: 1, LevelCritical: 2}
 
-// AtLeast 报告 evt 级别是否达到订阅下限。
-func AtLeast(evt, min Level) bool { return levelRank[evt] >= levelRank[min] }
+// unknownLevelWarned 未知下限留痕去重（同一脏值只告警一次）。
+var unknownLevelWarned sync.Map
+
+// AtLeast 报告 evt 级别是否达到订阅下限。未知下限（历史遗留/备份导入的脏值，
+// 写侧两道门拦不住存量）按最严格合法级别处理——fail-closed：info/warn 不放行、
+// critical 放行；不得退化为 info 全放行（显式下限是用户收紧投递的意志表达）。
+// 未知事件级别按 info 处理（目录外事件不抬高权重）。
+func AtLeast(evt, min Level) bool {
+	minRank, ok := levelRank[min]
+	if !ok {
+		minRank = len(levelRank) - 1
+		if _, loaded := unknownLevelWarned.LoadOrStore(min, true); !loaded {
+			log.Printf("WARN: notify 订阅下限 %q 不是合法级别，按最严格级别（critical）评估", string(min))
+		}
+	}
+	evtRank, ok := levelRank[evt]
+	if !ok {
+		evtRank = 0
+	}
+	return evtRank >= minRank
+}
 
 // Event 一条待分发通知事件。
 type Event struct {

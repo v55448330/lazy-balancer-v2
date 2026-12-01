@@ -369,7 +369,9 @@ func (h *Handlers) CreateCertificateConfig(c *gin.Context) {
 	if idErr != nil {
 		services.Logf("error", "CreateCertificateConfig: 读取新配置 ID 失败（审计将记为 0）: %v", idErr)
 	}
-	recordAudit(c, "创建", "DNS配置", services.FormatAuditDetail(services.AuditTextPart("audit.configNumber", id), services.AuditRawPart(name) /* audit-detail raw */, services.AuditRawPart(req.DNSProvider), services.AuditTextPart("audit.enabledBool", enabled)))
+	// 布尔在写点预格式化（模板动词只允许 %s/%d/%v/%q，前端按同一模板重装；%t 会让
+	// 前端原样直出并丢失参数）。
+	recordAudit(c, "创建", "DNS配置", services.FormatAuditDetail(services.AuditTextPart("audit.configNumber", id), services.AuditRawPart(name) /* audit-detail raw */, services.AuditRawPart(req.DNSProvider), services.AuditTextPart("audit.enabledBool", fmt.Sprintf("%t", enabled))))
 	publishCertConfigChanged(c, "创建了 DNS 配置", fmt.Sprintf("%s（%s）", name, req.DNSProvider))
 	c.JSON(http.StatusCreated, models.APIResponse{Code: 0, Message: apimsg.T("cert.configCreated"), MessageKey: "cert.configCreated", Data: gin.H{"id": id}})
 }

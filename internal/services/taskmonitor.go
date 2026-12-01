@@ -256,7 +256,8 @@ func collectCertJobRows() ([]TaskInfo, bool) {
 			// 退役 409/冷却 429）由 TriggerSystemTask 的 cert-job 分支复用承担。
 			// disabled 为恒终态退役行——重试门对其恒 409，
 			// Triggerable=false 让按钮呈现禁用态（点击必 409 是交互噪音）。
-			Triggerable: status != "disabled",
+			// 与 RoleApplicable 合取（引擎族同口径）：从节点上签发行不暴露「运行」。
+			Triggerable: status != "disabled" && isMaster == 1,
 			// 证书签发工作项只由主节点消费（从节点禁签发）——角色读取失败
 			// 时按主节点处理（与上方行可见性判据同向）。
 			RoleApplicable: isMaster == 1,
@@ -390,7 +391,10 @@ func collectEngineFamilies(te *taskengine.Engine) []TaskInfo {
 		ti := TaskInfo{
 			ID: m.ID, NameKey: taskDisplayKey(m.ID), Name: m.Name, Description: m.Description,
 			Category: m.Category, Kind: m.Kind,
-			Controllable: m.Controllable, Cancellable: m.Cancelable, Triggerable: m.CanTrigger,
+			// Triggerable 与 RoleApplicable 合取：本节点角色不允许运行的任务（主节点上的
+			// slave-only / 从节点上的 master-only）不暴露「运行」入口——否则按钮可点但
+			// 引擎角色门恒拒（且 ErrNotMaster 哨兵文案方向相反）、多记一条「触发失败」审计。
+			Controllable: m.Controllable, Cancellable: m.Cancelable, Triggerable: m.CanTrigger && m.RoleApplicable,
 			LoopOn: m.LoopOn, BusinessDriven: IsBusinessDrivenTask(m.ID),
 			RoleApplicable:        m.RoleApplicable,
 			ScheduleStoppedReason: m.ScheduleStoppedReason,
