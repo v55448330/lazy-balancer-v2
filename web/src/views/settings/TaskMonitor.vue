@@ -350,7 +350,7 @@
       <!-- 日志存储统计栏：task:<id> 逐任务真实文件（含 cert-job 动态行）；后端未含该键时组件自隐。
            显示名由本页拼（任务族显示名 + 词条后缀）——后端 name 是中文母本，不能直出。 -->
       <div class="log-toolbar">
-        <LogStorageBar :log-key="logsTaskStorageKey" :label="logsStorageLabel" style="margin-right: auto" />
+        <LogStorageBar :log-key="logsTaskStorageKey" :label="logsStorageLabel" />
         <LogToolbarActions :text="logsText" :paused="!logAutoRefresh" @update:paused="logAutoRefresh = !$event" />
       </div>
       <div ref="logContainerRef" class="log-viewer">

@@ -808,7 +808,7 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 - **DS-TS-9** toast/提示容器 `aria-live="polite"`；错误栈可关闭且不遮挡退出/复位入口。（源）
 - **DS-TS-10** 大屏不引入图表库替代自绘（§4 例外，见 27.26-1）：自绘图形的尺寸/色/无障碍由本条约束，不用 ECharts 重写。（源）
 
-### 27.14 日志查看器（DS-LG，10 条｜**A 档**）
+### 27.14 日志查看器（DS-LG，11 条｜**A 档**）
 
 五个入口：规则访问日志（Rules）、应用日志（BasicSettings）、Caddy 四类日志（CaddyGlobalSettings）、
 证书任务日志（CertJobs）、任务日志（TaskMonitor）。**单源**（main.css）：
@@ -830,6 +830,11 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 - **DS-LG-8** 截断提示只用 `.log-meta` 一行，文案键 `logStorage.truncatedNotice`（后端不得把提示写进内容）。（源，跨栈钉既有）
 - **DS-LG-9** footer 型工具条（证书任务：存储条 + 自动刷新 + 关闭/刷新在 `#footer`）为**允许的第二种位置**，理由见 27.26-10；同弹框内不得同时出现 header 工具条与 footer 工具条。（源）
 - **DS-LG-10** 日志内容上限由后端 tail 决定（行数/字节截断），前端**不引入虚拟滚动**：理由见 27.26-13（会破坏浏览器查找与文本复制）。（源）
+- **DS-LG-11** 弹框正文工具行一律**两槽**（2026-12-01 用户裁定「不应该居中」）：左槽 = 首子元素
+  （上下文：自动刷新开关 / 存储条 / 等待中计数）`margin-right:auto` 吃剩余宽度，其余控件
+  `justify-content:flex-end` 靠右成簇（簇内 gap 8，组间 1px×14 竖分隔线）；禁用 `space-between`
+  撑三子元素以上（中间控件会被顶到正中）。适用 `.log-toolbar`（main.css 单源）与
+  `.challenge-live-toolbar`；`.conn-toolbar` 早已是左上下文/右簇同形。守卫 `tests/dialogToolbarTwoSlot.spec.ts`。（源）
 
 ### 27.15 流程时间线（DS-FL，8 条）
 

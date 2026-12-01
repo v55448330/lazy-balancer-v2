@@ -1324,7 +1324,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
  * （如 .keyword-hint）。违规由 tests/dsLayout12.spec.ts 拦截。
  * .filter-bar    = 筛选行：按控件类型的令牌宽参与整行分配（DS-FT-9）
  * .table-toolbar = 卡片动作/工具行（右对齐；搜索框 + 动作按钮）
- * .log-toolbar   = 日志弹框工具条（开关左、刷新右，恒在两个页签之外）
+ * .log-toolbar   = 日志弹框工具条（两槽 DS-LG-11：左槽开关/存储条、右簇动作，恒在两个页签之外）
  * 行内控件只允许四类语义槽：.filter-range（日期区间）/ .filter-select / .filter-input /
  * .filter-uri（满宽剩余）。控件按基准宽 flex-grow 填满整行——最后一行不留尾随空白，
  * 也不会出现单个控件独占一行的孤儿（DS-FT-10）。 */
@@ -1385,10 +1385,15 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 .log-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  /* 两槽（DS-LG-11，2026-12-01 用户裁定）：左槽 = 首子元素（自动刷新开关 / 存储条）吃掉
+     剩余宽度，其余控件靠右紧挨成一簇；space-between 在三子元素以上会把中间的
+     复制/暂停顶到正中。换行时整簇仍靠右。 */
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 12px;
 }
+.log-toolbar > :first-child { margin-right: auto; }
 .log-viewer {
   height: var(--log-h);
   min-height: var(--log-h-min);

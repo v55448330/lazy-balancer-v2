@@ -154,6 +154,7 @@
           <span class="challenge-live-auto-label">{{ t('app.security.overview.cc.liveAuto') }}</span>
           <el-button size="small" link :loading="challengeLiveLoading" @click="fetchChallengeLive">{{ t('app.security.overview.page.retryNow') }}</el-button>
         </div>
+        <span class="challenge-live-divider" aria-hidden="true"></span>
         <el-radio-group v-model="challengeLiveScope" size="small" @change="fetchChallengeLive">
           <el-radio-button value="active">{{ t('app.security.overview.cc.liveScopeActive') }}</el-radio-button>
           <el-radio-button value="recent">{{ t('app.security.overview.cc.liveScopeRecent') }}</el-radio-button>
@@ -992,11 +993,13 @@ onMounted(() => { void reloadAll() })
 /* 实时挑战弹框：头部走 DialogHeader（§27.33 DD-1）；刷新开关/更新时间/重试与计数、范围同一工具行。 */
 .challenge-live-updated { font-size: 12px; color: var(--text-secondary); }
 .challenge-live-auto-label { font-size: 12px; color: var(--text-secondary); }
-.challenge-live-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.challenge-live-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.challenge-live-divider { width: 1px; height: 14px; background: var(--el-border-color); }
 /* 实时挑战区加载失败条与下表间距：显式声明（全站只有 .mb-5，无 mb-3 工具类，
    原 class="mb-3" 恒 0 间距——错误条贴住工具栏）。 */
 .challenge-live-alert { margin-bottom: 12px; }
-.challenge-live-counter { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 0; background: var(--surface-head); color: var(--text-secondary); font-size: 12px; }
+/* 等待中计数是工具行左槽（DS-LG-11 两槽）：吃掉剩余宽度，刷新控件与范围页签靠右成簇。 */
+.challenge-live-counter { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 0; background: var(--surface-head); color: var(--text-secondary); font-size: 12px; margin-right: auto; }
 .challenge-live-counter strong { font-size: 20px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-regular); }
 .challenge-live-counter.is-active strong { color: var(--primary); }
 .challenge-live-countdown { display: flex; flex-direction: column; line-height: 1.25; font-variant-numeric: tabular-nums; }
