@@ -155,7 +155,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 128 : (isEn ? 160 : 220)" show-overflow-tooltip>
+        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 128 : (isEn ? 140 : 220)" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="domain">{{ row.domain || '-' }}</span>
           </template>
@@ -243,7 +243,7 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.health')" width="76">
+        <el-table-column :label="t('common.app.rules.common.health')" :width="isEn ? 96 : 76">
           <template #default="{ row }">
             <!-- 零启用上游的启用态规则：渲染层跳过（不发路由/不注册 logger），
                  与「已禁用」的「-」同形会让用户无法从列表区分「未发布」。 -->
@@ -1502,11 +1502,14 @@ const { t, locale } = useI18n()
 const isEn = computed(() => locale.value === 'en')
 
 // 规则表列宽分层（2026-11-26 用户裁定：1568/1280 都必须零横滚且**所有列可见**）。
-// 宽档（≥1562 视口，内容宽 1266）：列宽合计 1260；窄档（<1562，1280 视口内容宽 978）：
+// 宽档：列宽合计 = 静态列 1188 + 更新时间自适应列（实测 144）；窄档（1280 视口内容宽 978）：
 // 收窄各列（域名/规则名 truncate+title、策略/时间截断+悬停、健康/状态按标签宽），
 // 合计 892，操作列 fixed="right" 常驻可见。不隐藏任何列。
+// 断点按语言分档（2026-12-01 实测）：表容器 = 视口 − 326（侧栏 + 页边 + 滚动条）；
+// en 合计 1332 → 视口 ≥1658 才放得下，zh 合计 1248 → ≥1574。低于断点仍走宽档时，
+// 定宽列合计超出容器而 fixed 操作列会盖住 Status 列（1562–1657 英文态实测 90px 遮挡）。
 const { width: viewportWidth } = useWindowSize()
-const narrowTable = computed(() => viewportWidth.value < 1562)
+const narrowTable = computed(() => viewportWidth.value < (isEn.value ? 1660 : 1580))
 
 // 更新时间列按内容自适应（2026-11-26 用户裁定）：只给「表头/完整时间戳的自然宽 +
 // 单元格内边距」，不再用 min-width 让它在表格剩余宽度里继续变宽（实测 218px 里

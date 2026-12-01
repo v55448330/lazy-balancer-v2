@@ -253,7 +253,7 @@ test('DS-TB-20：规则表列宽预算（宽/窄两档均不横滚，且不隐�
   const rules = code('src/views/Rules.vue')
   const expected = [
     ':min-width="narrowTable ? 64 : 96"',
-    ':min-width="narrowTable ? 128 : (isEn ? 160 : 220)"',
+    ':min-width="narrowTable ? 128 : (isEn ? 140 : 220)"',
     ':width="narrowTable ? 76 : 84"',
     ':width="narrowTable ? 60 : (isEn ? 100 : 84)"',
     ':width="narrowTable ? 44 : 52"',

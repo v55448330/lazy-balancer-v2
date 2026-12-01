@@ -1052,11 +1052,11 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 
 | 列语义（规则表） | zh | en | 依据 |
 |---|---:|---:|---|
-| 域名（min-width） | 220 | 160 | 内容列，吸剩余宽度；长域名省略号 + 悬停全文（已声明 show-overflow-tooltip） |
+| 域名（min-width） | 220 | 140 | 内容列，吸剩余宽度；长域名省略号 + 悬停全文（已声明 show-overflow-tooltip） |
 | 策略 | 84 | 100 | en「Round robin」不截断 |
 | 更新者 | 68 | 92 | en 标签 Updated by 不折行；用户名溢出走 show-overflow-tooltip |
 | TLS | 76 | 88 | 临期徽标「即将过期」/「Expiring」单行（§27.34.3） |
-| 健康 | 76 | 76 | StatusTag（正常/未发布）+ 2×16 |
+| 健康 | 76 | 96 | StatusTag（正常/降级/未发布）：en「Degraded」86px 内容不得压到更新者列 |
 | 状态（开关） | 72 | 72 | 开关 40 + tooltip 包裹盒 + 2×16 |
 | 上游类型 | 76 | 116 | StatusTag（静态/动态 DNS）+ 表头不折行 |
 | 操作 | 200 | 252 | 5 按钮 + 4×8 gap + 2×16 |
