@@ -285,10 +285,14 @@
             row-key="caddy_id"
             stripe
 >
-            <!-- 宽度二调（用户实测 458/230 失调）：min-width 弹性列按
-                 值比例分配剩余空间（260:130 把 2/3 剩余给了状态码列）——改固定 width
-                 才能精确控制比例；名称列取 280（内容列），右端空白由表格自然留白。 -->
-            <el-table-column prop="name" :label="t('common.app.dashboard.ruleName')" min-width="300" show-overflow-tooltip>
+            <!-- 宽度二调（用户实测 458/230 失调）：min-width 弹性列按值比例分配剩余空间
+                 （260:130 把 2/3 剩余给了状态码列）——改固定 width 才能精确控制比例；名称列是
+                 唯一内容列，右端空白由表格自然留白。
+                 列宽分配法（DS-TB-21，2026-12-01 用户裁定）：短列按语言补足内容预算——
+                 负载策略 zh 88 / en 144（Least connections）、处理中 76/92、健康状态 88/96、
+                 状态 70/96（Enabled）——等额从名称列 min-width 让出（zh 300→278、en 172），
+                 两语言静态合计恒等 1425（守卫 tests/dashboardTableWidthBudget.spec.ts）。 -->
+            <el-table-column prop="name" :label="t('common.app.dashboard.ruleName')" :min-width="isEn ? 161 : 278" show-overflow-tooltip>
               <template #default="{ row }">
                 <!-- 长规则名省略号 + 悬浮全文（列宽 100→130 用户反馈调整）。-->
                 <!-- 省略号样式必须放在 slot 内层 span——el-link 根是
@@ -297,7 +301,7 @@
                 <AccessibleLink type="primary" underline="never" :title="row.name" @click="openRuleHistory(row as Rule)"><span style="display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ row.name }}</span></AccessibleLink>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.app.dashboard.protocol')" width="85">
+            <el-table-column :label="t('common.app.dashboard.protocol')" :width="isEn ? 92 : 85">
               <template #default="{ row }">
                 <StatusTag :tone="protocolTone(row.protocol, row.enable_tls)">
                   {{ getRuleProtocolLabel(row as Rule) }}
@@ -305,12 +309,12 @@
               </template>
             </el-table-column>
             <el-table-column prop="listen_port" :label="t('common.app.dashboard.port')" width="70" />
-            <el-table-column :label="t('common.app.dashboard.strategy')" width="80">
+            <el-table-column :label="t('common.app.dashboard.strategy')" :width="isEn ? 144 : 88">
               <template #default="{ row }">
                 <span class="text-secondary">{{ getStrategyLabel(row.strategy) }}</span>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.app.dashboard.status')" width="70">
+            <el-table-column :label="t('common.app.dashboard.status')" :width="isEn ? 100 : 70">
               <template #default="{ row }">
                 <StatusTag :tone="boolTone(row.enabled)">
                   {{ row.enabled ? t('common.app.dashboard.enabled') : t('common.app.dashboard.disabled') }}
@@ -360,12 +364,12 @@
                 <span v-else class="text-secondary">{{ ruleMetrics[row.caddy_id] ? formatBytes(ruleMetrics[row.caddy_id].bytes_out) : '-' }}</span>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.app.dashboard.inFlightCol')" width="70">
+            <el-table-column :label="t('common.app.dashboard.inFlightCol')" :width="isEn ? 92 : 76">
               <template #default="{ row }">
                 <span class="text-secondary" :title="ruleMetricCellTitle({ disabled: isRuleDisabled(row as Rule), unavailable: !!ruleMetricsUnavailable[row.caddy_id], tcp: row.protocol === 'tcp', value: String(ruleMetrics[row.caddy_id]?.requests_in_flight ?? '-') })">{{ isRuleDisabled(row as Rule) ? t('common.app.dashboard.isDisabled') : ruleMetricsUnavailable[row.caddy_id] ? t('common.app.dashboard.loadFailed') : ruleMetrics[row.caddy_id]?.requests_in_flight ?? '-' }}</span>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.app.dashboard.health')" width="80">
+            <el-table-column :label="t('common.app.dashboard.health')" :width="isEn ? 96 : 88">
               <template #default="{ row }">
                 <StatusTag v-if="!row.enabled" tone="info">-</StatusTag>
                 <StatusTag v-else-if="ruleHealthUnavailable || !ruleHealth[row.caddy_id] || ruleHealth[row.caddy_id] === 'unknown'" tone="info">-</StatusTag>
@@ -467,7 +471,9 @@ import { caddyStatusTone, nodeModeTone, protocolTone, boolTone } from '@/utils/s
 
 
 const authStore = useAuthStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+// 表格短列宽度按语言分档（DS-TB-21 列宽分配法）。
+const isEn = computed(() => locale.value === 'en')
 
 const formatUptime = (seconds?: number): string => {
   // 0 秒是合法运行时长（刚启动）：仅缺失/负数才显示「-」，否则会被读成「无数据」。
