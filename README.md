@@ -79,15 +79,15 @@ cd web && npm ci && npm run build && cd ..
 git rev-parse HEAD && cat web/dist/build-info.json
 
 # 2) Docker Compose（Linux；主节点为 host 网络）
-#    注意通道：仓库里的 docker-compose.yml 钉的是最近稳定版 tag（stable 部署组，
-#    与前端版本回退值同口径，转正时同步更新）。要当前开发线的测试版请改用
-#    对应的 -beta tag（形如 vX.Y.Z-beta，构建示例见下方第 3 步），或 `:latest`。
+#    注意通道：仓库里的 docker-compose.yml 钉的是**当前发布**的 tag（单轨口径，
+#    与 VERSION 构建参数、前端版本回退值逐字相同）——测试版周期内是 vX.Y.Z-beta，
+#    正式版发布后是 vX.Y.Z；要最近稳定版请用 `:latest`。
 docker compose up -d
 
-# 3) 或直接构建并推送镜像：VERSION=正式版本号（面板展示口径）；镜像 tag 可带
-#    -beta 通道后缀——两者刻意不同，判定口径「tag 去掉通道后缀 == APP_VERSION」
+# 3) 或直接构建并推送镜像：VERSION 与镜像 tag 逐字相同（测试版带 -beta 后缀，
+#    面板显示 v2.4.5-beta；正式版不带）——判定口径「tag == APP_VERSION」
 docker buildx build --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=v2.4.5 \
+  --build-arg VERSION=v2.4.5-beta \
   --provenance=false --sbom=false \
   -t v55448330/lazy-balancer-v2:v2.4.5-beta --push .   # 测试通道
 ```

@@ -81,18 +81,17 @@ cd web && npm ci && npm run build && cd ..
 git rev-parse HEAD && cat web/dist/build-info.json
 
 # 2) Docker Compose (Linux; the primary node uses host networking)
-#    Mind the channel: the checked-in docker-compose.yml pins the most recent
-#    stable tag (the stable deployment group, kept in sync with the frontend
-#    version fallback and updated on promotion). For the current development
-#    line's pre-release use the matching -beta tag (e.g. vX.Y.Z-beta; see the
-#    build example in step 3 below), or `:latest`.
+#    Mind the channel: the checked-in docker-compose.yml pins the **current
+#    release** tag (single-track: identical to the VERSION build arg and the
+#    frontend version fallback) - vX.Y.Z-beta during a beta cycle, vX.Y.Z once
+#    the stable release is out; use `:latest` for the most recent stable.
 docker compose up -d
 
-# 3) Or build and push the image directly: VERSION is the formal version (what
-#    the panel displays); the image tag may carry a -beta channel suffix - they
-#    differ on purpose: tag minus suffix == APP_VERSION
+# 3) Or build and push the image directly: VERSION equals the image tag verbatim
+#    (beta carries the -beta suffix and the panel shows v2.4.5-beta; stable has no
+#    suffix) - the rule is tag == APP_VERSION
 docker buildx build --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=v2.4.5 \
+  --build-arg VERSION=v2.4.5-beta \
   --provenance=false --sbom=false \
   -t v55448330/lazy-balancer-v2:v2.4.5-beta --push .   # beta channel
 ```

@@ -587,7 +587,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 - **DS-TB-8** 操作列必须 `.row-actions`，定义只在 main.css；`.op-buttons` 已删除。✅
 - **DS-TB-9** 加载态统一 EP `v-loading`；遮罩底色单源 main.css，组件禁写。✅
 - **DS-TB-10** 高度 ∈ {240,360,480} 或 `TABLE_HEIGHT`。✅
-- **DS-TB-11/12** 排序仅数值/时间列、单列、无 `default-sort`；固定列只右（本批未新增改造）。⌛
+- **DS-TB-11/12** 排序仅数值/时间列、单列、无 `default-sort`；固定列只右。→ **被取代，不再独立跟踪**：排序三要求由 DS-TB-15/16/17 承接（可排序列白名单 + 显式 `sort-orders`、单列客户端排序、三处现状白名单），固定列由 DS-TB-19/20 承接（操作列 `fixed="right"`、横向滚动时必须无固定列）。
 - **DS-TB-13** 表格字号 13，英文不缩小（12px 特例已删）。✅
 - **DS-TB-14** 表格内控件不改变行高（switch 16/tag 22/button 28）。✅ CDP 随 `check:row-align`。
 
@@ -622,7 +622,9 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `EmptyState` | ✅ B2 | `variant: page/card/table/inline`；包 `el-empty`；禁裸用 |
 | `TablePager` | ✅ B2 | 分页唯一实现（layout/page-sizes 单源；其余属性透传） |
 | `IconButton` | ✅ B3 | 28×28、图标 16、`label` 必填、disabled 无 hover |
-| `DataTable` / `FormRow` / `StatCard` | ⌛ | 待 B4/B5 按 §27.3 抽取（当前由全局契约 + 页面组合承担） |
+| `FormRow` | ✅ 27.29.2 | 自绘行唯一形态（DS-FR-1）：标签 112/144 文字左对齐、盒 32 高、#unit/说明同中线 |
+| `StatCard` | ✅ 27.31 | KPI 唯一实现（DS-SC-1）：row/split/plain/centered 四形态，页面禁自写 `.stat-value` 等 |
+| `DataTable` | ⌛ | 仅剩 DataTable 未抽取（当前由全局契约 DS-TB-* + 页面组合承担） |
 | `StatusTag` + `utils/statusTone.ts` | ✅ B4 | 5 语义 tone 单源；`el-tag` 高度 22/plain/small |
 
 ### 27.7 守卫映射（`npm test` 必跑；R-1 变异自检内建）
@@ -871,11 +873,11 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 
 单源（main.css）：`.filter-bar`（筛选行，左起、可换行、gap 8、下距 16）、`.table-toolbar`（卡片动作行，右对齐）、
 `.filter-actions`（筛选/重置按钮组，gap 8、左距 8；EP 的 12px 按钮 margin 归零）。
-宽档令牌：`--filter-w`(160) / `--filter-date-w`(320) / `--filter-datetime-w`(360)。
+宽档令牌：`--filter-w`(160) / `--filter-date-w`(260) / `--filter-datetime-w`(280)（值以 main.css 令牌为准）。
 
 - **DS-FT-1** 类名只两个语义槽：**筛选行**用 `.filter-bar`，**卡片动作行**用 `.table-toolbar`；两类的 flex/gap/margin 只在 main.css 声明（组件 0 处）。（源）
 - **DS-FT-2** 控件宽只 `var(--filter-w)`（=160）；禁 86/90/100/120/130/150/240 等历史内联档。（源）
-- **DS-FT-3** 日期区间：`date` = `--filter-date-w`(320)，`datetime`（秒级）= `--filter-datetime-w`(360)，经页面前缀全局类消费（两页同名块会互相覆盖，见 27.26-12）。（源）
+- **DS-FT-3** 日期区间：`date` = `--filter-date-w`(260)，`datetime`（秒级）= `--filter-datetime-w`(280)，经页面前缀全局类消费（两页同名块会互相覆盖，见 27.26-12）；**宽度数值以 main.css 令牌为准，本文括号值仅为登记时快照**。（源）
 - **DS-FT-4** 顺序固定：时间 → 枚举 → 文本关键字 → `筛选/重置`；按钮组恒在最后且只一个 primary。（源）
 - **DS-FT-5** 文本输入 Enter 提交（`@keyup.enter="applyFilters"`），与点「筛选」同路径。（源）
 - **DS-FT-6** 重置 = 清空全部条件 + **页码复位 1** + 立即重取；筛选 = 页码复位 1 + 重取。（源）
@@ -896,7 +898,7 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 
 - **DS-IN-11** 级联选择（`el-cascader`）：宽只 320 或 100%（向导内满宽），禁内联 px；懒加载面板 `min-width: 260`，两行叶子允许 `height:auto`；必须有可搜索或明确的层级提示。（源）
 - **DS-IN-12** 自动完成（`el-autocomplete`）：宽 320 或满宽；建议面板与触发器同宽（或 ≥260）；键盘 ↑/↓/Enter/Esc 可用；无结果必须是「空面板」而非静默无反馈。（源）
-- **DS-IN-13** 日期/时间选择：宽 `--filter-date-w`(320)（单选日期/时间同档）；日期时间区间用 `--filter-datetime-w`(360)。（源）
+- **DS-IN-13** 日期/时间选择：宽 `--filter-date-w`(260)（单选日期/时间同档）；日期时间区间用 `--filter-datetime-w`(280)（值以 main.css 令牌为准）。（源）
 - **DS-IN-14** 时间选择（`el-time-picker`）与日期同档位、同高 28，面板格式 `HH:mm`，不引入秒级（除日志筛选的 datetime-range）。（源）
 - **DS-IN-15** 工具栏搜索框宽 = `--form-control-w-mid`(320)；历史 300/280 已清零。（源）
 
@@ -1242,7 +1244,7 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
 - **DS-TG-13 接管标记用 StatusTag**：NTLM 接管等「被接管」标记 = `StatusTag`（22 高、
   tone=info），放在控件右缘 `margin-left: 8px`；同一字段只保留一处解释（重复的
   「NTLM 模式锁定」句删除）；被接管字段说明行内右置、不换行。
-- **DS-TB-24 筛选行单行预算**：`.filter-bar { flex-wrap: nowrap }`；日期区间 **280**（定宽）、
+- **DS-TB-24 筛选行单行预算**：`.filter-bar { flex-wrap: nowrap }`；日期区间 **280**（`--filter-datetime-w`，定宽）、
   下拉 **140** / 文本 160（可压到 96）、URI/关键词 `flex:1`（min 120）、动作组右吸附；
   **只有视口 <1440（内容宽不足）才允许换行**，换行后末行不得是单个孤儿控件
   （≤1439 时文本槽基准 250：200 会让第三个输入挤进首行、末行只剩 1 个输入，实测审计

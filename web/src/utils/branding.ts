@@ -13,8 +13,8 @@ interface BrandingResponse {
 
 export const appName = ref('Lazy Balancer')
 const footerText = ref('Lazy Balancer V2 · Copyright © 2026 XiaoBao')
-// 发版检查单——发版时需同步 bump 此回退版本。
-export const appVersion = ref('v2.4.4')
+// 发版检查单——发版时同步 bump 此回退值（单轨口径：与当前发布 tag 逐字相同，测试版带 -beta）。
+export const appVersion = ref('v2.4.5-beta')
 const footerUsesDefault = ref(true)
 
 export const footerHtml = computed(() => {

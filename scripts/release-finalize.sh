@@ -235,7 +235,7 @@ else
   IMAGE_TAGS="$(release_image_tags "$TAG" "$CHANNEL")"
   TAG_ARGS=""
   for t in $IMAGE_TAGS; do TAG_ARGS="$TAG_ARGS -t \"$t\""; done
-  ( eval "$PROXY_ARGS docker buildx build --builder \"$BUILDER\" --platform linux/amd64,linux/arm64 --provenance=false --sbom=false --build-arg VERSION=\"${TAG%%-*}\" $TAG_ARGS --push . > /tmp/finalize-push.log 2>&1" ) \
+  ( eval "$PROXY_ARGS docker buildx build --builder \"$BUILDER\" --platform linux/amd64,linux/arm64 --provenance=false --sbom=false --build-arg VERSION=\"$TAG\" $TAG_ARGS --push . > /tmp/finalize-push.log 2>&1" ) \
     && pass "buildx 推送成功（${IMAGE_TAGS}）" || fail "buildx 推送失败（见 /tmp/finalize-push.log）"
   # 推送后强拉对账（daemon 缓存可能 stale）；拉取失败不终止——⑥ 一次性容器
   # 终验才是权威判据（无代理环境 pull 走直连可能失败）。
