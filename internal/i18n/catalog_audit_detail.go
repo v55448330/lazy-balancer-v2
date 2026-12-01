@@ -153,7 +153,7 @@ func init() {
 	Register("audit.masterFingerprintsCleared", "已清除 %d 个主节点证书指纹，下次同步将重新验证并钉扎")
 	Register("audit.masterToSlave", "主节点 → 从节点")
 	Register("audit.metricsHistoryCleanupFailed", "metrics_history 清理失败：%v（累计残留由孤儿指标清理任务有界重试收敛）")
-	Register("audit.metricsQuarantineDetail", "问题: metrics 库损坏（%s）；已隔离为 %s 并重建——指标历史与安全事件历史（security_events / security_event_rollup / security_event_target_rollup / security_event_ip_rollup / security_event_rule_rollup）一并丢弃，需从隔离文件人工取证")
+	Register("audit.metricsQuarantineDetail", "问题: metrics 库损坏（%s）；已隔离为 %s 并重建——指标历史与安全事件历史（security_events / security_event_rollup / security_event_target_rollup / security_event_ip_rollup / security_event_rule_rollup / security_event_human_rollup）一并丢弃，需从隔离文件人工取证")
 	Register("audit.mfa", "MFA")
 	Register("audit.mfaActivate", "激活 MFA")
 	Register("audit.mfaBind", "绑定 MFA")

@@ -135,7 +135,7 @@ func InitializeMetricsDB(dataDir string) (err error) {
 	// 本库**不是**「可丢弃遥测」：同库承载两类数据——①metrics_history（指标
 	// 历史，纯遥测，可再生）；②security_events / security_event_rollup /
 	// security_event_target_rollup / security_event_ip_rollup /
-	// security_event_rule_rollup（安全事件历史：攻击取证、触发详情、大屏
+	// security_event_rule_rollup / security_event_human_rollup（安全事件历史：攻击取证、触发详情、大屏
 	// 与总览预聚合，不可再生，由 security_events_retention_days / _row_cap
 	// 独立保留策略治理，见 services.securityEventsRetentionPolicy）。隔离重建
 	// 意味着安全事件历史一并丢弃，必须显式披露（进程日志 + 系统审计留痕），
@@ -601,6 +601,21 @@ func initMetricsSchema(db *sql.DB) error {
 		action TEXT NOT NULL DEFAULT '',
 		count INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (minute, rule_triggered, rule_msg, action)
+	) WITHOUT ROWID;
+
+	-- 人机事件分钟 rollup：今日人机挑战/失败计数原先只直算原始表，行帽触顶后
+	-- 被裁掉的早期人机事件静默少计，而同页今日拦截/检测有 rollup 兜底。独立成表
+	-- 而非并入主 rollup——主 rollup 的不变量是「只含攻击事件」，两处跨 action
+	-- 读点（迟到合并整分钟读旧值 / 新旧总量一致性判据）依赖它，人机事件不得混入。
+	--   - 口径：action='challenged' 且 rule_triggered ∈ {human_challenge, human_failed}
+	--     （CC 触发的 challenged 事件不是人机事件）；
+	--   - 固化入口与主 rollup 同一事务（threatFixMinuteWithMode），迟到/裁剪纪律同源；
+	--   - 生命周期与 security_event_rollup 一致（保留清理取 max(31, 事件保留天数)）。
+	CREATE TABLE IF NOT EXISTS security_event_human_rollup (
+		minute TEXT NOT NULL,
+		rule_triggered TEXT NOT NULL DEFAULT '',
+		count INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (minute, rule_triggered)
 	) WITHOUT ROWID;
 
 	-- 指标库通用状态表：rollup 固化水位等持久元数据。

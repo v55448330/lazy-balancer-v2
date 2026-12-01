@@ -349,10 +349,10 @@ func TestDrainThreatRollupRewindPending_reportsFailure(t *testing.T) {
 func TestEnsureThreatRollup_boundedRetriesWhenRewindKeepsFailing(t *testing.T) {
 	withIsolatedGlobal(t)
 	setupSecurityPolicyTestDB(t)
-	// 预置总览预聚合就绪标记：本用例验证稳态下的回退重试有界性——总览升级
-	// 回填（就绪标记缺失）会把窄窗固化扩成 7d 分批回填，掩盖被测前提。
-	if _, err := db.MetricsDB.Exec(`INSERT INTO metrics_state (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value='1'`,
-		threatRollupOverviewReadyKey); err != nil {
+	// 预置总览/人机预聚合就绪标记：本用例验证稳态下的回退重试有界性——升级
+	// 回填（任一就绪标记缺失）会把窄窗固化扩成 7d 分批回填，掩盖被测前提。
+	if _, err := db.MetricsDB.Exec(`INSERT INTO metrics_state (key, value) VALUES (?, '1'), (?, '1') ON CONFLICT(key) DO UPDATE SET value='1'`,
+		threatRollupOverviewReadyKey, threatRollupHumanReadyKey); err != nil {
 		t.Fatal(err)
 	}
 	oldApply := threatRollupRewindApplyInLock
@@ -467,10 +467,10 @@ func TestThreatFixMinute_lateEventStillMergesAfterRepeat(t *testing.T) {
 func TestEnsureThreatRollup_boundedIterationsWhenRewindKeepsQueueing(t *testing.T) {
 	withIsolatedGlobal(t)
 	setupSecurityPolicyTestDB(t)
-	// 预置总览预聚合就绪标记：本用例验证稳态下的迭代有界性——总览升级回填
-	// （就绪标记缺失）会把窄窗固化扩成 7d 分批回填，掩盖被测前提。
-	if _, err := db.MetricsDB.Exec(`INSERT INTO metrics_state (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value='1'`,
-		threatRollupOverviewReadyKey); err != nil {
+	// 预置总览/人机预聚合就绪标记：本用例验证稳态下的迭代有界性——升级回填
+	// （任一就绪标记缺失）会把窄窗固化扩成 7d 分批回填，掩盖被测前提。
+	if _, err := db.MetricsDB.Exec(`INSERT INTO metrics_state (key, value) VALUES (?, '1'), (?, '1') ON CONFLICT(key) DO UPDATE SET value='1'`,
+		threatRollupOverviewReadyKey, threatRollupHumanReadyKey); err != nil {
 		t.Fatal(err)
 	}
 	oldApply := threatRollupRewindApplyInLock

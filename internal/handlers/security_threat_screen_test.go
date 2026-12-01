@@ -1891,6 +1891,7 @@ func TestThreatRollup_ingestBackfillRewindsCoverage(t *testing.T) {
 		threatRollupWatermarkKey:         lastComplete.Add(-time.Minute).Format("2006-01-02 15:04"),
 		threatRollupTargetReadyKey:       lastComplete.Format("2006-01-02 15:04"),
 		threatRollupOverviewReadyKey:     "1",
+		threatRollupHumanReadyKey:        "1",
 		threatRollupGeoIPGenerationKey:   fmt.Sprintf("%d", services.GeoIPDataGeneration()),
 		threatRollupClassifierVersionKey: threatRollupClassifierVersion,
 		// 谓词/action 枚举代际同样预置：缺失会触发整窗重固，掩盖“repair
@@ -2015,6 +2016,7 @@ func seedThreatRollupCoveredWindow(t *testing.T, base time.Time, hours int) time
 		threatRollupTargetReadyKey:       lastComplete.Format("2006-01-02 15:04"),
 		threatRollupOverviewReadyKey:     "1",
 		threatRollupGeoIPGenerationKey:   fmt.Sprintf("%d", services.GeoIPDataGeneration()),
+		threatRollupHumanReadyKey:        "1",
 		threatRollupClassifierVersionKey: threatRollupClassifierVersion,
 	} {
 		if _, err := db.MetricsDB.Exec(`INSERT INTO metrics_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value); err != nil {

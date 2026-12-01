@@ -78,6 +78,7 @@ var configBackupRuntimeTables = map[string]string{
 	"security_event_rollup":        "安全事件分钟聚合（指标库）",
 	"security_event_ip_rollup":     "安全事件 IP 聚合（指标库）",
 	"security_event_rule_rollup":   "安全事件规则聚合（指标库）",
+	"security_event_human_rollup":  "安全事件人机聚合（指标库）",
 	"security_event_target_rollup": "安全事件目标聚合（指标库）",
 }
 

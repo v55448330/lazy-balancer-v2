@@ -203,16 +203,19 @@ type SecurityEventsRetentionResult struct {
 	// security_event_ip_rollup + security_event_rule_rollup。与主 rollup
 	// 同生命周期（同 cutoff 分批清理）。
 	OverviewRollup int
-	Highwater      int // metrics_state 分钟 rollup 状态键（事件高水位 + 迟到基线）
+	// HumanRollup 是人机事件分钟 rollup（security_event_human_rollup）删除量，
+	// 与主 rollup 同生命周期（同 cutoff 分批清理）。
+	HumanRollup int
+	Highwater   int // metrics_state 分钟 rollup 状态键（事件高水位 + 迟到基线）
 	// AgeDeferred / RowCapDeferred 表示原始事件的年龄/行帽裁剪被 rollup
 	// 就绪门跳过；两类删除都会让尚未固化的分钟永久缺计，必须同门。
 	AgeDeferred    bool
 	RowCapDeferred bool
 }
 
-// Aggregates 聚合派生数据的删除量（四类之和）。
+// Aggregates 聚合派生数据的删除量（五类之和）。
 func (r SecurityEventsRetentionResult) Aggregates() int {
-	return r.Rollup + r.TargetRollup + r.OverviewRollup + r.Highwater
+	return r.Rollup + r.TargetRollup + r.OverviewRollup + r.HumanRollup + r.Highwater
 }
 
 // SecurityEventsRetentionCleanupDetail 是单轮清理的唯一入口（任务体传
@@ -384,6 +387,16 @@ func securityEventsRetentionCleanup(ctx context.Context) (SecurityEventsRetentio
 		Logf("info", "security events retention: overview rule rollup cleanup canceled mid-pass (deleted %d)", result.OverviewRollup)
 		return result, nil
 	}
+	deleted, err = trimRollupTable(ctx, database, "security_event_human_rollup", rollupCutoff)
+	if err != nil {
+		Logf("warn", "security events retention: human rollup cleanup failed: %v", err)
+		return result, err
+	}
+	result.HumanRollup += deleted
+	if ctx.Err() != nil {
+		Logf("info", "security events retention: human rollup cleanup canceled mid-pass (deleted %d)", result.HumanRollup)
+		return result, nil
+	}
 	if result.OverviewRollup > 0 {
 		Logf("info", "security events retention: overview rollup cleanup removed %d rows older than %s", result.OverviewRollup, rollupCutoff)
 	}
@@ -422,7 +435,7 @@ func securityEventsRetentionCleanup(ctx context.Context) (SecurityEventsRetentio
 	// 下防 WAL 无界）。TRUNCATE 检查点在活跃写者（摄取 tick/rollup warmer）
 	// 下易遇 BUSY 且与 30s busy_timeout 叠加放大 tick 延迟——不再每轮清理
 	// 批尾执行，收敛为低频门控 + BUSY 显式计数观测（语义不变，频次解耦）。
-	if result.Events > 0 || result.Rollup > 0 || result.TargetRollup > 0 || result.OverviewRollup > 0 || result.Highwater > 0 {
+	if result.Events > 0 || result.Rollup > 0 || result.TargetRollup > 0 || result.OverviewRollup > 0 || result.HumanRollup > 0 || result.Highwater > 0 {
 		securityEventsCheckpointWALIfDue(database, time.Now())
 	}
 	return result, nil

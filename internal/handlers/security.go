@@ -5893,7 +5893,11 @@ func (h *Handlers) GetSecurityOverview(c *gin.Context) {
 		blocked, detected, fromRollup, err := securityOverviewTodayCounts(db.MetricsDB, todayStart, now)
 		trackErr(err)
 		overview.TodayBlocked, overview.TodayDetected, todayFromRollup = blocked, detected, fromRollup
-		challenged, failed, err := securityOverviewTodayHumanCounts(db.MetricsDB, todayStart)
+		// 人机计数与今日拦截/检测同源（分钟 rollup）；人机就绪标记缺失（升级回填
+		// 未完成）时人机表不完整，必须回退原始表直算。
+		humanReady, okHumanReady, rerr := loadThreatRollupRawState(db.MetricsDB, threatRollupHumanReadyKey)
+		trackErr(rerr)
+		challenged, failed, err := securityOverviewTodayHumanCounts(db.MetricsDB, todayStart, todayFromRollup && okHumanReady && humanReady == "1")
 		trackErr(err)
 		overview.TodayChallenged, overview.TodayHumanFail = challenged, failed
 		coverageFrom, err := threatRawCoverageStart(db.MetricsDB)

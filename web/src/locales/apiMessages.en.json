@@ -193,7 +193,7 @@
   "audit.masterFingerprintsCleared": "Cleared %d master certificate fingerprints; the next sync re-verifies and pins them",
   "audit.masterToSlave": "Master → slave",
   "audit.metricsHistoryCleanupFailed": "metrics_history cleanup failed: %v (residual rows are retried with bounded attempts by the orphan metrics cleanup task)",
-  "audit.metricsQuarantineDetail": "Problem: metrics database corrupt (%s); quarantined to %s and rebuilt — metrics history and security event history (security_events / security_event_rollup / security_event_target_rollup / security_event_ip_rollup / security_event_rule_rollup) are discarded together; recover evidence from the quarantine file manually",
+  "audit.metricsQuarantineDetail": "Problem: metrics database corrupt (%s); quarantined to %s and rebuilt — metrics history and security event history (security_events / security_event_rollup / security_event_target_rollup / security_event_ip_rollup / security_event_rule_rollup / security_event_human_rollup) are discarded together; recover evidence from the quarantine file manually",
   "audit.mfa": "MFA",
   "audit.mfaActivate": "Activate MFA",
   "audit.mfaBind": "Bind MFA",

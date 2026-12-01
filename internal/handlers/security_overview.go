@@ -1633,14 +1633,40 @@ func cloneSecurityOverviewAggregates(in securityOverviewAggregates) securityOver
 	return out
 }
 
-// securityOverviewTodayHumanCounts 今日人机挑战计数（原始表直算）：挑战是独立
-// 结果（action=challenged），不计入拦截/检测。只统计发放与失败——挑战成功
+// securityOverviewTodayHumanCounts 今日人机挑战计数：挑战是独立结果
+// （action=challenged），不计入拦截/检测。只统计发放与失败——挑战成功
 // （human_pass）自 2026-11-13 用户裁定起不落安全事件，通过数/通过率由
-// /security/human/stats（进程累计）承载；人机事件逐请求落库，不参与 rollup。
-func securityOverviewTodayHumanCounts(database *sql.DB, todayStart time.Time) (challenged, failed int, err error) {
+// /security/human/stats（进程累计）承载。
+// fromRollup=true 读人机分钟 rollup（security_event_human_rollup，与今日拦截/
+// 检测同源同分钟固化；原始表行帽触顶后早期人机事件被裁剪，直算会静默少计）；
+// false 原始表直算（回填未就绪 / 覆盖不可用时的回退口径）。
+func securityOverviewTodayHumanCounts(database *sql.DB, todayStart time.Time, fromRollup bool) (challenged, failed int, err error) {
+	todayStartUTC := todayStart.UTC()
+	if fromRollup {
+		rows, qerr := database.Query(`SELECT rule_triggered, COALESCE(SUM(count),0) FROM security_event_human_rollup
+			WHERE minute >= ? GROUP BY rule_triggered`, todayStartUTC.Format("2006-01-02 15:04"))
+		if qerr != nil {
+			return 0, 0, qerr
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var rule string
+			var n int
+			if err := rows.Scan(&rule, &n); err != nil {
+				return 0, 0, err
+			}
+			switch rule {
+			case "human_challenge":
+				challenged = n
+			case "human_failed":
+				failed = n
+			}
+		}
+		return challenged, failed, rows.Err()
+	}
 	rows, qerr := database.Query(`SELECT rule_triggered, COUNT(*) FROM security_events
 		WHERE action='challenged' AND event_time >= ? AND rule_triggered IN ('human_challenge','human_failed')
-		GROUP BY rule_triggered`, todayStart.UTC().Format("2006-01-02 15:04:05"))
+		GROUP BY rule_triggered`, todayStartUTC.Format("2006-01-02 15:04:05"))
 	if qerr != nil {
 		return 0, 0, qerr
 	}

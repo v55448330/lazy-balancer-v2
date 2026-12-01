@@ -595,6 +595,42 @@ func TestSecurityEventsRetentionCleanup_coversOverviewRollups(t *testing.T) {
 	}
 }
 
+// 人机事件分钟 rollup 与主 rollup 同生命周期：过期分钟行清理、近期分钟行保留
+// （独立成表后不随主 rollup 清理，会无限增长）。
+func TestSecurityEventsRetentionCleanup_coversHumanRollup(t *testing.T) {
+	setupSecurityEventsRetentionTestDB(t)
+	if _, err := db.DB.Exec(`UPDATE global_config SET security_events_retention_days=30 WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	oldMinute := time.Now().UTC().AddDate(0, 0, -40).Format("2006-01-02 15:04")
+	recentMinute := time.Now().UTC().AddDate(0, 0, -1).Format("2006-01-02 15:04")
+	if _, err := db.MetricsDB.Exec(`INSERT INTO security_event_human_rollup (minute, rule_triggered, count) VALUES
+		(?, 'human_challenge', 6), (?, 'human_failed', 2), (?, 'human_challenge', 1)`, oldMinute, oldMinute, recentMinute); err != nil {
+		t.Fatal(err)
+	}
+	res, err := SecurityEventsRetentionCleanupDetail(context.Background())
+	if err != nil {
+		t.Fatalf("cleanup: %v", err)
+	}
+	countRows := func(query string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := db.MetricsDB.QueryRow(query, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if got := countRows(`SELECT COUNT(*) FROM security_event_human_rollup WHERE minute=?`, oldMinute); got != 0 {
+		t.Fatalf("过期人机行未清理（count=%d）", got)
+	}
+	if got := countRows(`SELECT COUNT(*) FROM security_event_human_rollup WHERE minute=?`, recentMinute); got != 1 {
+		t.Fatalf("近期人机行被误删（count=%d）", got)
+	}
+	if res.HumanRollup != 2 {
+		t.Fatalf("HumanRollup=%d, want 2（detail=%+v）", res.HumanRollup, res)
+	}
+}
+
 // 行帽裁剪必须按「最旧事件」而非「最早插入」——
 // 摄取停摆后的补采/归档重放会以新 id 插入旧 event_time 的行，按 id 删会先丢
 // 新事件、留住补采的旧事件。

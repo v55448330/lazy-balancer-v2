@@ -302,6 +302,11 @@ const (
 	// 升级后缺失 → 按空覆盖重固请求窗口补齐两新表，覆盖底端到达重建起点后
 	// 置位——置位前总览读侧走原始表回退（读侧消费）。
 	threatRollupOverviewReadyKey = "overview_rollup_ready"
+	// threatRollupHumanReadyKey 人机事件分钟 rollup 就绪标记，三态：无行=升级后
+	// 尚未开始回填；'0'=回填已开始（覆盖已重置、意图在）；'1'=就绪。首次触达
+	// 按空覆盖重固窗口补齐人机表，覆盖底端到达重建起点后置位；置位前今日人机
+	// 计数走原始表回退（读侧只认 '1'）。
+	threatRollupHumanReadyKey = "human_rollup_ready"
 	// threatRollupGeoIPGenerationKey 固化时使用的归属地库代际
 	// 与当前代际不一致 → 重固窗口（库恢复后历史空归属地维度自愈）。
 	threatRollupGeoIPGenerationKey = "threat_rollup_geoip_generation"
@@ -787,12 +792,34 @@ func ensureThreatRollupWithYields(hours int) error {
 	// 下界钳制：总览窗口 = warmer 默认窗口（7d）。首触可能是 warmer 首轮
 	// 之前的窄窗懒固化——浅下界会让 [24h,7d] 区间在覆盖自然外扩时按增量
 	// 语义续做（增量只叠加迟到行），两新表在该区间永久缺行。
+	// 人机表就绪标记三态（threatRollupHumanReadyKey）：无行=升级后尚未开始回填；
+	// '0'=回填已开始（覆盖已重置、意图在）；'1'=就绪。任一标记未就绪都按空覆盖
+	// 重固请求窗口补齐，下界钳制不浅于总览窗口；覆盖底端到达意图起点后两个标记
+	// 一起置位（下方完成点）。
+	// 人机回填**首次触达**（标记无行）时无论是否已有重建意图都重置覆盖：旧版本可能
+	// 停在回填半途（意图在、覆盖区间已部分推进），其覆盖区间内按旧口径固化的分钟
+	// 不会被增量重固——人机表在这些分钟缺行却会被置位就绪。重置让意图窗口内每
+	// 一分钟都按全量重固一次（与无意图的升级路径同一代价），并立刻登记 '0'——
+	// 后续轮次不得再重置，否则每轮从头回填永不收敛。
 	overviewRebuildFloor := lastComplete.Add(-time.Duration(threatRollupRewindWindowHours) * time.Hour)
 	_, overviewReady, oerr := loadThreatRollupRawState(database, threatRollupOverviewReadyKey)
 	if oerr != nil {
 		return oerr
 	}
-	overviewBackfillPending := !overviewReady
+	humanRaw, okHuman, herr := loadThreatRollupRawState(database, threatRollupHumanReadyKey)
+	if herr != nil {
+		return herr
+	}
+	humanBackfillPending := !okHuman || humanRaw != "1"
+	if humanBackfillPending && !okHuman {
+		emptyCoverage = true
+		rebuildNeeded = true
+		if _, err := database.Exec(`INSERT INTO metrics_state (key, value) VALUES (?, '0') ON CONFLICT(key) DO UPDATE SET value='0'`,
+			threatRollupHumanReadyKey); err != nil {
+			return err
+		}
+	}
+	overviewBackfillPending := !overviewReady || humanBackfillPending
 	if overviewBackfillPending {
 		if !hasRebuildFrom {
 			emptyCoverage = true
@@ -993,8 +1020,9 @@ func ensureThreatRollupWithYields(hours int) error {
 		// 未就绪，原始事件不会被回填期间的保留裁剪掉），下一轮重固幂等续做
 		// 后再次到达完成点。他因重建（代际变更等）到达完成点同样置位——
 		// overviewBackfillPending 期间任何意图下界都被钳制不浅于总览窗口。
-		if _, err := database.Exec(`INSERT INTO metrics_state (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value='1'`,
-			threatRollupOverviewReadyKey); err != nil {
+		// 人机表就绪标记与总览标记同点置位（任一缺失都触发回填）。
+		if _, err := database.Exec(`INSERT INTO metrics_state (key, value) VALUES (?, '1'), (?, '1') ON CONFLICT(key) DO UPDATE SET value='1'`,
+			threatRollupOverviewReadyKey, threatRollupHumanReadyKey); err != nil {
 			return err
 		}
 		if _, err := database.Exec(`DELETE FROM metrics_state WHERE key=?`, threatRollupRebuildFromKey); err != nil {
@@ -1440,6 +1468,115 @@ func rewriteOverviewRollups(tx *sql.Tx, minuteStr string, ipAgg map[overviewIPKe
 	return ruleStmt.Close()
 }
 
+// aggregateHumanEvents 聚合 [from, to) 分钟内的人机事件（action='challenged' 且
+// rule_triggered ∈ {human_challenge, human_failed}；CC 触发的 challenged 事件不是
+// 人机事件）；afterID>0 只取 id 更大的迟到行（增量语义），返回 rule→count 与总数。
+func aggregateHumanEvents(tx *sql.Tx, from, to time.Time, afterID int64) (map[string]int, int, error) {
+	query := `SELECT COALESCE(rule_triggered,''), COUNT(*) FROM security_events
+		WHERE event_time >= ? AND event_time < ? AND action='challenged'
+		AND COALESCE(rule_triggered,'') IN ('human_challenge','human_failed')`
+	args := []any{from.Format("2006-01-02 15:04:05"), to.Format("2006-01-02 15:04:05")}
+	if afterID > 0 {
+		query += ` AND id > ?`
+		args = append(args, afterID)
+	}
+	query += ` GROUP BY COALESCE(rule_triggered,'')`
+	rows, err := tx.Query(query, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	agg := map[string]int{}
+	total := 0
+	for rows.Next() {
+		var rule string
+		var count int
+		if err := rows.Scan(&rule, &count); err != nil {
+			return nil, 0, err
+		}
+		agg[rule] = count
+		total += count
+	}
+	return agg, total, rows.Err()
+}
+
+// upsertHumanRollup 迟到/增量差量叠加（不重置已固化计数）。
+func upsertHumanRollup(tx *sql.Tx, minuteStr string, agg map[string]int) error {
+	stmt, err := tx.Prepare(`INSERT INTO security_event_human_rollup (minute, rule_triggered, count) VALUES (?, ?, ?)
+		ON CONFLICT(minute, rule_triggered) DO UPDATE SET count=count+excluded.count`)
+	if err != nil {
+		return err
+	}
+	for rule, count := range agg {
+		if _, err := stmt.Exec(minuteStr, rule, count); err != nil {
+			stmt.Close()
+			return err
+		}
+	}
+	return stmt.Close()
+}
+
+// rewriteHumanRollup 整分钟重写（清除陈旧行；原始行完整时按当前口径重算）。
+func rewriteHumanRollup(tx *sql.Tx, minuteStr string, agg map[string]int) error {
+	if _, err := tx.Exec(`DELETE FROM security_event_human_rollup WHERE minute = ?`, minuteStr); err != nil {
+		return err
+	}
+	stmt, err := tx.Prepare(`INSERT INTO security_event_human_rollup (minute, rule_triggered, count) VALUES (?, ?, ?)`)
+	if err != nil {
+		return err
+	}
+	for rule, count := range agg {
+		if _, err := stmt.Exec(minuteStr, rule, count); err != nil {
+			stmt.Close()
+			return err
+		}
+	}
+	return stmt.Close()
+}
+
+// writeHumanRollupForMinute 全量重固路径的人机表写入判据（与主 rollup 的
+// 「裁剪 vs 口径变更」判别同构，但按人机表自身的数字判定——本分钟可能没有任何
+// 攻击行，主 rollup 的 newTotal/oldTotal 对人机表不构成判据）：
+//   - 人机表本分钟无固化值 → 整分钟重写（首固 / 升级回填）；
+//   - 有固化值且基线前原始人机行完整（≥ 已固化数）→ 整分钟重写（口径变更形态）；
+//   - 有固化值但基线前原始行已少于固化数（原始行被行帽/保留期裁剪）→ 保留固化
+//     值，只并入基线之后的迟到差量——整分钟重算会把已裁掉的部分永久丢掉。
+//
+// fullAgg 为本分钟 afterID=0 的全量聚合；baselineID 为已计入行的高水位（0=无基线）。
+func writeHumanRollupForMinute(tx *sql.Tx, minuteStr string, from, to time.Time, baselineID int64, fullAgg map[string]int) error {
+	var fixed int
+	if err := tx.QueryRow(`SELECT COALESCE(SUM(count),0) FROM security_event_human_rollup WHERE minute=?`, minuteStr).Scan(&fixed); err != nil {
+		return err
+	}
+	if fixed == 0 {
+		return rewriteHumanRollup(tx, minuteStr, fullAgg)
+	}
+	lateAgg, lateTotal, err := aggregateHumanEvents(tx, from, to, baselineID)
+	if err != nil {
+		return err
+	}
+	rawBeforeQuery := `SELECT COUNT(*) FROM security_events WHERE event_time >= ? AND event_time < ? AND action='challenged'
+		AND COALESCE(rule_triggered,'') IN ('human_challenge','human_failed')`
+	rawBeforeArgs := []any{from.Format("2006-01-02 15:04:05"), to.Format("2006-01-02 15:04:05")}
+	if baselineID > 0 {
+		rawBeforeQuery += ` AND id <= ?`
+		rawBeforeArgs = append(rawBeforeArgs, baselineID)
+	}
+	var rawBefore int
+	if err := tx.QueryRow(rawBeforeQuery, rawBeforeArgs...).Scan(&rawBefore); err != nil {
+		return err
+	}
+	if rawBefore < fixed {
+		// 无基线（高水位与迟到基线都缺失）时无法区分迟到与已计入——与主 rollup
+		// 同纪律：不叠加（叠加会把剩余原始行全部重复计入），保留固化值。
+		if baselineID == 0 || lateTotal == 0 {
+			return nil
+		}
+		return upsertHumanRollup(tx, minuteStr, lateAgg)
+	}
+	return rewriteHumanRollup(tx, minuteStr, fullAgg)
+}
+
 // threatFixMinuteWithMode 单分钟固化：首次/旧状态按全量重建，已有事件高水位后
 // 增量模式只叠加 id 更大的迟到事件；fullRebuild 强制丢弃旧水位并全量重建。
 func threatFixMinuteWithMode(tx *sql.Tx, m time.Time, fullRebuild bool) error {
@@ -1508,6 +1645,14 @@ func threatFixMinuteWithMode(tx *sql.Tx, m time.Time, fullRebuild bool) error {
 	if oerr != nil {
 		return oerr
 	}
+	// 人机事件（challenged × human_*）同窗口、同差量语义：afterID>0 只取迟到行，
+	// 全量取整分钟；独立成表（攻击 rollup 不变量：只含攻击事件）。humanWritten
+	// 标记本事务已按差量写过人机表，收尾处不得再整分钟重写。
+	hAgg, hTotal, herr := aggregateHumanEvents(tx, m, next, afterID)
+	if herr != nil {
+		return herr
+	}
+	humanWritten := false
 	overviewFullRewrite := !incremental
 	for k, count := range deltaAgg {
 		agg[k] += count
@@ -1523,7 +1668,7 @@ func threatFixMinuteWithMode(tx *sql.Tx, m time.Time, fullRebuild bool) error {
 		highwater = lateBaseline
 	}
 	if incremental {
-		if deltaTotal == 0 && ovTotal == 0 {
+		if deltaTotal == 0 && ovTotal == 0 && hTotal == 0 {
 			return saveThreatRollupEventHighwater(tx, minuteStr, highwater)
 		}
 		// 总览差量先入表（同事务）：主 rollup 无新增行（deltaTotal==0，如本
@@ -1535,6 +1680,12 @@ func threatFixMinuteWithMode(tx *sql.Tx, m time.Time, fullRebuild bool) error {
 			if err := upsertOverviewRuleRollup(tx, minuteStr, ovRule); err != nil {
 				return err
 			}
+		}
+		if hTotal > 0 {
+			if err := upsertHumanRollup(tx, minuteStr, hAgg); err != nil {
+				return err
+			}
+			humanWritten = true
 		}
 		if deltaTotal == 0 {
 			return saveThreatRollupEventHighwater(tx, minuteStr, highwater)
@@ -1621,6 +1772,13 @@ func threatFixMinuteWithMode(tx *sql.Tx, m time.Time, fullRebuild bool) error {
 						return err
 					}
 				}
+				// 人机表与总览两表同策略：裁剪保留形态只并迟到差量——按人机表自身
+				// 数字判定（writeHumanRollupForMinute）；本分支可能早退，人机表必须
+				// 在早退前落表，否则迟到人机行永久不入聚合。
+				if err := writeHumanRollupForMinute(tx, minuteStr, m, next, lateBaselineID, hAgg); err != nil {
+					return err
+				}
+				humanWritten = true
 				if lateTotal == 0 && ovLateTotal == 0 && kept == oldTotal {
 					return saveThreatRollupEventHighwater(tx, minuteStr, highwater)
 				}
@@ -1669,6 +1827,17 @@ func threatFixMinuteWithMode(tx *sql.Tx, m time.Time, fullRebuild bool) error {
 	// 即整分钟全量聚合）；增量/裁剪保留形态已在上方按差量 upsert 落表。
 	if overviewFullRewrite {
 		if err := rewriteOverviewRollups(tx, minuteStr, ovIP, ovRule); err != nil {
+			return err
+		}
+	}
+	// 人机表与主 rollup 同事务提交：全量路径（首固/fullRebuild）按人机表自身
+	// 数字判定整分钟重写 or 裁剪保留只并迟到差量；增量路径已在上方按差量 upsert。
+	if !incremental && !humanWritten {
+		humanBaseline := previousMaxID
+		if humanBaseline == 0 {
+			humanBaseline = lateBaseline
+		}
+		if err := writeHumanRollupForMinute(tx, minuteStr, m, next, humanBaseline, hAgg); err != nil {
 			return err
 		}
 	}
