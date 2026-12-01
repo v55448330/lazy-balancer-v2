@@ -138,21 +138,22 @@
             <el-table-column prop="description" :label="t('common.app.views.secRules.common.description')" min-width="160" show-overflow-tooltip />
             <!-- 列宽按内容分配（2026-11-30 用户裁定）：当前宽度下不得出现水平滚动条。
                  条件关系只写“同时满足 / 任一满足”，不带括注，把宽度让给条件列。 -->
-            <el-table-column :label="t('common.app.views.secRules.customTab.colConditionLogic')" width="104">
+            <el-table-column :label="t('common.app.views.secRules.customTab.colConditionLogic')" width="112">
               <template #default="{ row }">
                 <StatusTag effect="light" :tone="logicTone(row.condition_logic)">{{ row.condition_logic === 'or' ? t('common.app.views.secRules.customTab.condOr') : t('common.app.views.secRules.customTab.condAnd') }}</StatusTag>
               </template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.customTab.colConditions')" min-width="220" class-name="rule-cond-cell">
               <template #default="{ row }">
-                <!-- 单条摘要 chip：目标 + 匹配方式（如“User-Agent 正则匹配”“请求头 Content-Encoding 包含”），
-                     多条只显示第一条 + 条数；具体匹配内容进 tooltip。 -->
+                <!-- 单条摘要 chip 两段式（2026-12-01 用户裁定）：目标 › 操作（如“User-Agent › 正则匹配”
+                     “请求头 › 包含”），请求头条件不带具体头名；多条只显示第一条 + 条数；
+                     头名与匹配内容的完整摘要进 tooltip（conditionSummary）。 -->
                 <div v-if="row.conditions.length > 0" class="cond-chip-list">
                   <el-tooltip placement="top" :show-after="200">
                     <template #content>
                       <div v-for="(cond, idx) in row.conditions" :key="idx">{{ conditionSummary(cond) }}：{{ cond.pattern }}</div>
                     </template>
-                    <StatusTag class="cond-chip" tone="info">{{ conditionSummary(row.conditions[0]) }}<span v-if="row.conditions.length > 1" class="cond-more"> +{{ row.conditions.length - 1 }}</span></StatusTag>
+                    <StatusTag class="cond-chip" tone="info"><span class="cond-target">{{ conditionChipParts(row.conditions[0]).target }}</span><span class="cond-sep" aria-hidden="true">›</span><span class="cond-op">{{ conditionChipParts(row.conditions[0]).operator }}</span><span v-if="row.conditions.length > 1" class="cond-more"> +{{ row.conditions.length - 1 }}</span></StatusTag>
                   </el-tooltip>
                 </div>
                 <span v-else class="text-secondary">—</span>
@@ -172,7 +173,7 @@
             </el-table-column>
             <!-- 引用策略：计数含禁用策略（悬浮逐条标注启用态），与同页 IP 名单的引用列同形；
                  仅启用策略的引用会阻止删除（删除确认与后端 409 同口径）。 -->
-            <el-table-column :label="t('common.app.views.secRules.customTab.colPolicyRefs')" width="96">
+            <el-table-column :label="t('common.app.views.secRules.customTab.colPolicyRefs')" width="104">
               <template #default="{ row }">
                 <el-tooltip :show-after="200" v-if="row.ref_policies.length > 0" placement="top" popper-class="ip-list-refs-popper" :popper-options="popperViewportSafe">
                   <template #content>
@@ -1186,14 +1187,24 @@ const CONDITION_OPERATOR_LABEL_KEYS: Readonly<Record<string, string>> = {
   equals: 'common.app.views.secRules.ruleDialog.opEquals',
   starts_with: 'common.app.views.secRules.ruleDialog.opStartsWith',
 }
-const conditionSummary = (cond: CustomRuleCondition): string => {
+const conditionTargetText = (cond: CustomRuleCondition): string => {
   const targetKey = hasOwn(CONDITION_TARGET_LABEL_KEYS, cond.target) ? CONDITION_TARGET_LABEL_KEYS[cond.target] : undefined
-  const target = cond.target === 'user_agent' ? 'User-Agent' : targetKey ? t(targetKey) : cond.target
-  const scope = cond.target === 'headers' && cond.header_name ? ` ${cond.header_name}` : ''
-  const operatorKey = hasOwn(CONDITION_OPERATOR_LABEL_KEYS, cond.operator) ? CONDITION_OPERATOR_LABEL_KEYS[cond.operator] : undefined
-  const operator = operatorKey ? t(operatorKey) : cond.operator
-  return `${target}${scope} ${operator}`
+  return cond.target === 'user_agent' ? 'User-Agent' : targetKey ? t(targetKey) : cond.target
 }
+const conditionOperatorText = (cond: CustomRuleCondition): string => {
+  const operatorKey = hasOwn(CONDITION_OPERATOR_LABEL_KEYS, cond.operator) ? CONDITION_OPERATOR_LABEL_KEYS[cond.operator] : undefined
+  return operatorKey ? t(operatorKey) : cond.operator
+}
+const conditionSummary = (cond: CustomRuleCondition): string => {
+  const scope = cond.target === 'headers' && cond.header_name ? ` ${cond.header_name}` : ''
+  return `${conditionTargetText(cond)}${scope} ${conditionOperatorText(cond)}`
+}
+// 列表 chip 的两段式摘要（2026-12-01 用户裁定）：目标与操作分开呈现；请求头条件不带
+// 具体头名——头名与匹配内容在悬停气泡里（conditionSummary 整句）。
+const conditionChipParts = (cond: CustomRuleCondition): { target: string; operator: string } => ({
+  target: conditionTargetText(cond),
+  operator: conditionOperatorText(cond),
+})
 // 引用面与 IP 名单行同形：ref_count 含禁用策略的展示面引用；ref_count_enabled 与删除
 // 409 门同口径（只计启用策略）——禁用策略的引用只作展示，不阻止删除。
 interface CustomRule { id: number; name: string; description: string; conditions: CustomRuleCondition[]; condition_logic: 'and' | 'or'; action: string; score: number; enabled: boolean; ref_count: number; ref_count_enabled: number; ref_policies: SecurityRefPolicy[]; updated_at: string; updated_by: number }

@@ -766,8 +766,12 @@ body {
 .el-table .rule-cond-cell .cell { display: flex; flex: 1 1 auto; min-width: 0; }
 .cond-chip-list { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; min-width: 0; width: 100%; }
 .cond-chip { max-width: 100%; height: auto; }
-/* 长正则不省略：chip 内换行完整展示（tooltip 仍保留全文），条件行随内容增高。 */
-.cond-chip .el-tag__content { display: block; min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.45; }
+/* chip 单行（2026-12-01 用户裁定，DS-TG-13）：摘要已不带正则，不再 anywhere 换行——
+   超宽省略，全文由 tooltip 呈现。目标 / 操作两段用分隔符「›」与颜色区分。 */
+.cond-chip .el-tag__content { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
+.cond-chip .cond-target { color: var(--text-secondary); }
+.cond-chip .cond-sep { margin: 0 6px; color: var(--text-secondary); }
+.cond-chip .cond-op { color: var(--el-color-primary); font-weight: 500; }
 
 /* ===== 表格单源（DESIGN_SPEC §27 / DS-TB-1~4、TB-7~10） =====
  * 表头/行/单元格的几何与配色只在本节声明：

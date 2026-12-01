@@ -155,7 +155,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 128 : 220" show-overflow-tooltip>
+        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 128 : (isEn ? 160 : 220)" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="domain">{{ row.domain || '-' }}</span>
           </template>
@@ -167,7 +167,7 @@
             </StatusTag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.lbPolicy')" :width="narrowTable ? 60 : 84" show-overflow-tooltip>
+        <el-table-column :label="t('common.app.rules.common.lbPolicy')" :width="narrowTable ? 60 : (isEn ? 100 : 84)" show-overflow-tooltip>
           <template #default="{ row }">
             <span>{{ getStrategyLabel(row.strategy) }}</span>
           </template>
@@ -177,14 +177,14 @@
             <span class="port">{{ row.listen_port }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.upstreamType')" :width="narrowTable ? 76 : (isEn ? 104 : 76)">
+        <el-table-column :label="t('common.app.rules.common.upstreamType')" :width="narrowTable ? 76 : (isEn ? 116 : 76)">
           <template #default="{ row }">
             <StatusTag :tone="dynamicDnsTone(row.dynamic_dns)">
               {{ row.dynamic_dns ? t('common.app.rules.list.dnsDynamic') : t('common.app.rules.list.dnsStatic') }}
             </StatusTag>
           </template>
         </el-table-column>
-        <el-table-column label="TLS" :width="narrowTable ? 64 : (isEn ? 80 : 76)">
+        <el-table-column label="TLS" :width="narrowTable ? 64 : (isEn ? 88 : 76)">
           <template #default="{ row }">
             <el-popover
               v-if="row.enable_tls"
@@ -313,7 +313,7 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="narrowTable ? 64 : 68" show-overflow-tooltip>
+        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="narrowTable ? 64 : (isEn ? 92 : 68)" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="updater-name">{{ getUpdaterName(row.updated_by || row.created_by) }}</span>
           </template>
