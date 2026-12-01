@@ -998,7 +998,7 @@ onMounted(() => { void reloadAll() })
 /* 实时挑战区加载失败条与下表间距：显式声明（全站只有 .mb-5，无 mb-3 工具类，
    原 class="mb-3" 恒 0 间距——错误条贴住工具栏）。 */
 .challenge-live-alert { margin-bottom: 12px; }
-/* 等待中计数是工具行左槽（DS-LG-11 两槽）：吃掉剩余宽度，刷新控件与范围页签靠右成簇。 */
+/* 等待中计数是工具行左槽（DS-TL-2 两槽，§27.38 工具行系统）：吃掉剩余宽度，刷新控件与范围页签靠右成簇。 */
 .challenge-live-counter { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 0; background: var(--surface-head); color: var(--text-secondary); font-size: 12px; margin-right: auto; }
 .challenge-live-counter strong { font-size: 20px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-regular); }
 .challenge-live-counter.is-active strong { color: var(--primary); }

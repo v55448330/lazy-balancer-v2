@@ -213,7 +213,7 @@ test('任务监控：确认框、弹框标题、统计条显示名走任务显�
   assert.doesNotMatch(taskMonitor, /\{ name: row\.name \}/, '确认框不得直出后端中文名')
   assert.match(taskMonitor, /logDialogTitle', \{ name: logsTask \? taskDisplayName\(logsTask\) : '' \}\)/)
   assert.doesNotMatch(taskMonitor, /\{ name: logsTask\?\.name/, '弹框标题不得直出后端中文名')
-  assert.match(taskMonitor, /<LogStorageBar :log-key="logsTaskStorageKey" :label="logsStorageLabel" \/>/, '左槽吃剩余宽度由 main.css 两槽规则提供（DS-LG-11），不再内联')
+  assert.match(taskMonitor, /<LogStorageBar :log-key="logsTaskStorageKey" :label="logsStorageLabel" \/>/, '左槽吃剩余宽度由 main.css 两槽规则提供（DS-TL-2 §27.38），不再内联')
   assert.match(taskMonitor, /t\('common\.app\.views\.logStorage\.taskLogName', \{ name: taskDisplayName\(logsTask\.value\) \}\)/)
 })
 
