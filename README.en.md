@@ -50,7 +50,7 @@ docker run -d --name lazy-balancer \
   v55448330/lazy-balancer-v2:latest
 ```
 
-> Image tags: `latest` points at the most recent **stable** release (no channel suffix); pre-release tags carry a `-beta` suffix (e.g. `:v2.4.5-beta`). Pin that exact tag when you need a pre-release or a reproducible install.
+> Image tags: `latest` points at the most recent **stable** release (no channel suffix); pre-release tags carry a `-beta` suffix (e.g. `:vX.Y.Z-beta`). Pin that exact tag when you need a pre-release or a reproducible install.
 >
 > **Container init**: current images ship an init process (reaps abandoned health-check children) and use the binary's built-in health check, so `--init` is no longer needed. If you pin an older image, add `--init`. The examples default to `--pids-limit=4096` (PID cgroup, threads included) and also set `--ulimit nproc=4096:4096` (container `RLIMIT_NPROC`). Both apply only inside the container; the host ulimit needs no change, and the effective task cap is the lower of the two. Tune them to your deployment size.
 
@@ -88,12 +88,12 @@ git rev-parse HEAD && cat web/dist/build-info.json
 docker compose up -d
 
 # 3) Or build and push the image directly: VERSION equals the image tag verbatim
-#    (beta carries the -beta suffix and the panel shows v2.4.5-beta; stable has no
+#    (beta carries the -beta suffix and the panel shows it; stable has no
 #    suffix) - the rule is tag == APP_VERSION
 docker buildx build --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=v2.4.5-beta \
+  --build-arg VERSION=v2.4.5 \
   --provenance=false --sbom=false \
-  -t v55448330/lazy-balancer-v2:v2.4.5-beta --push .   # beta channel
+  -t v55448330/lazy-balancer-v2:v2.4.5 --push .   # current release tag
 ```
 </details>
 

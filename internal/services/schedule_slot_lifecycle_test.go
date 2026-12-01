@@ -19,6 +19,13 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
+// futureVersionSlot 返回一个尚未到期的排程槽（UTC 明日 04:00，与 parseUTCSlot 的
+// crsTimeLayout 同形）。「预约槽不变」钉测必须用未来时刻：预约槽按 UTC 解析，写死的
+// 日期到期后「手动成功必须推进已过期槽」会让断言恒红。
+func futureVersionSlot() string {
+	return time.Now().UTC().AddDate(0, 0, 1).Format("2006-01-02") + " 04:00:00"
+}
+
 func crsNextUpdate(t *testing.T) string {
 	t.Helper()
 	var s string
@@ -40,7 +47,7 @@ func setCRSSlot(t *testing.T, slot string) {
 func TestCRSUpdate_manualSuccessKeepsScheduledSlot(t *testing.T) {
 	m := newTestCRSManager(t)
 	seedCRSVersionRow(t, "v4.30.0", true)
-	const slot = "2026-12-01 04:00:00"
+	slot := futureVersionSlot()
 	setCRSSlot(t, slot)
 	m.fetchLatestTag = func(context.Context) (string, error) { return "v4.30.0", nil }
 
@@ -115,7 +122,7 @@ func setIP2RSlot(t *testing.T, slot string) {
 func TestIP2RegionUpdate_manualSuccessKeepsScheduledSlot(t *testing.T) {
 	m := newTestIP2RegionManager(t)
 	seedIP2RegionVersionRow(t, "v3.18.0", true)
-	const slot = "2026-12-01 04:00:00"
+	slot := futureVersionSlot()
 	setIP2RSlot(t, slot)
 	m.fetchLatestTag = func(context.Context) (string, error) { return "v3.18.0", nil }
 
@@ -170,7 +177,7 @@ func threatSourceSlot(t *testing.T, id int) string {
 func TestThreatUpdateOneSource_manualSuccessKeepsSlot(t *testing.T) {
 	overrideWafDirForTest(t)
 	newClusterTestService(t)
-	const slot = "2026-12-01 04:00:00"
+	slot := futureVersionSlot()
 	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET next_update=? WHERE id=1`, slot); err != nil {
 		t.Fatal(err)
 	}

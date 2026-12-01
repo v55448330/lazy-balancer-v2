@@ -16,7 +16,7 @@ import (
 )
 
 // expectedVersion 当前发布的镜像 tag（发版时更新；测试版带 -beta，正式版不带）。
-const expectedVersion = "v2.4.5-beta"
+const expectedVersion = "v2.4.5"
 
 // versionTagShape 版本位允许的唯一形态：vX.Y.Z 或 vX.Y.Z-beta。
 const versionTagShape = `v[0-9]+\.[0-9]+\.[0-9]+(?:-beta)?`
