@@ -1,8 +1,8 @@
 package main
 
 // 版本号硬编码点机械对账（单轨契约，2026-12-01 用户裁定）：仓库全部版本位 =
-// 当前发布的镜像 tag——发布测试版时是 v2.4.5-beta（带 -beta 后缀），发布正式版
-// 时是 v2.4.5（不带）。每次发布（两种通道）同步更新 expectedVersion 与全部锚点；
+// 当前发布的镜像 tag——发布测试版时是 v2.4.6-beta（带 -beta 后缀），发布正式版
+// 时是 v2.4.6（不带）。每次发布（两种通道）同步更新 expectedVersion 与全部锚点；
 // 不再有「stable 部署组跟随最近正式版」的双轨：compose 用户拿到的就是当前发布
 // 的版本，面板显示的 APP_VERSION 也与镜像 tag 逐字相同。
 // 漏改一处就是「镜像 tag 与面板版本不一致」的发布事故（历史上连续两版漏传
@@ -16,7 +16,7 @@ import (
 )
 
 // expectedVersion 当前发布的镜像 tag（发版时更新；测试版带 -beta，正式版不带）。
-const expectedVersion = "v2.4.5"
+const expectedVersion = "v2.4.6-beta"
 
 // versionTagShape 版本位允许的唯一形态：vX.Y.Z 或 vX.Y.Z-beta。
 const versionTagShape = `v[0-9]+\.[0-9]+\.[0-9]+(?:-beta)?`

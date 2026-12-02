@@ -87,9 +87,9 @@ docker compose up -d
 # 3) 或直接构建并推送镜像：VERSION 与镜像 tag 逐字相同（测试版带 -beta 后缀，
 #    面板显示带 -beta 后缀；正式版不带）——判定口径「tag == APP_VERSION」
 docker buildx build --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=v2.4.5 \
+  --build-arg VERSION=v2.4.6-beta \
   --provenance=false --sbom=false \
-  -t v55448330/lazy-balancer-v2:v2.4.5 --push .   # 当前发布 tag
+  -t v55448330/lazy-balancer-v2:v2.4.6-beta --push .   # 当前发布 tag
 ```
 </details>
 

@@ -91,9 +91,9 @@ docker compose up -d
 #    (beta carries the -beta suffix and the panel shows it; stable has no
 #    suffix) - the rule is tag == APP_VERSION
 docker buildx build --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=v2.4.5 \
+  --build-arg VERSION=v2.4.6-beta \
   --provenance=false --sbom=false \
-  -t v55448330/lazy-balancer-v2:v2.4.5 --push .   # current release tag
+  -t v55448330/lazy-balancer-v2:v2.4.6-beta --push .   # current release tag
 ```
 </details>
 
