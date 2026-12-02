@@ -13,27 +13,20 @@
       </template>
       <div class="polling-error-meta">{{ pollingErrorDescription }}</div>
     </el-alert>
-    <!-- KPI 概览（四卡） -->
-    <el-row :gutter="20" class="tm-kpis">
+    <!-- KPI 概览（四卡）：与接入统计/通知中心同形（图标块 + 数值 + 指标名，DS-SC-6，
+         2026-12-02 用户裁定；原 centered 形态数值贴左、指标名居中，已退役） -->
+    <el-row :gutter="16" class="tm-kpis">
       <el-col :xs="12" :md="6">
-        <el-card class="ds-card tm-kpi">
-          <StatCard plain centered :value="taskFamilyCount" :label="t('app.settings.taskMonitor.kpi.taskFamilies')" :hint-title="t('app.settings.taskMonitor.kpi.taskFamiliesTip')" />
-        </el-card>
+        <StatCard :icon="List" tone="blue" :value="taskFamilyCount" :label="t('app.settings.taskMonitor.kpi.taskFamilies')" :hint-title="t('app.settings.taskMonitor.kpi.taskFamiliesTip')" />
       </el-col>
       <el-col :xs="12" :md="6">
-        <el-card class="ds-card tm-kpi">
-          <StatCard plain centered value-tone="blue" :value="runningCount" :label="t('app.settings.taskMonitor.status.running')" :hint-title="t('app.settings.taskMonitor.kpi.runningTip')" />
-        </el-card>
+        <StatCard :icon="VideoPlay" tone="cyan" value-tone="blue" :value="runningCount" :label="t('app.settings.taskMonitor.status.running')" :hint-title="t('app.settings.taskMonitor.kpi.runningTip')" />
       </el-col>
       <el-col :xs="12" :md="6">
-        <el-card class="ds-card tm-kpi">
-          <StatCard plain centered :value="total24h" :label="t('app.settings.taskMonitor.kpi.runs24h')" />
-        </el-card>
+        <StatCard :icon="Timer" tone="purple" :value="total24h" :label="t('app.settings.taskMonitor.kpi.runs24h')" />
       </el-col>
       <el-col :xs="12" :md="6">
-        <el-card class="ds-card tm-kpi">
-          <StatCard plain centered :value-tone="fail24h > 0 ? 'red' : undefined" :value="fail24h" :label="t('app.settings.taskMonitor.kpi.fails24h')" />
-        </el-card>
+        <StatCard :icon="Warning" :tone="fail24h > 0 ? 'red' : 'amber'" :value-tone="fail24h > 0 ? 'red' : undefined" :value="fail24h" :label="t('app.settings.taskMonitor.kpi.fails24h')" />
       </el-col>
     </el-row>
 
@@ -391,7 +384,7 @@ import type { EChartsOption } from 'echarts'
 import VChart from 'vue-echarts'
 import axios from 'axios'
 import { ElMessageBox } from 'element-plus'
-import { Refresh, PieChart as PieChartIcon, DataLine, List, Monitor, Lock, Box, Timer, Search } from '@element-plus/icons-vue'
+import { Refresh, PieChart as PieChartIcon, DataLine, List, Monitor, Lock, Box, Timer, Search, VideoPlay, Warning } from '@element-plus/icons-vue'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { useAuthStore } from '@/stores/auth'
 import { taskRoleScope, type NodeRole, type TaskRoleScope } from '@/utils/taskRole'
@@ -1147,8 +1140,6 @@ const fmtDuration = (ms?: number) => {
 
 /* KPI 四卡 */
 .tm-kpis { margin-bottom: 0; }
-.tm-kpi { text-align: center; }
-.tm-kpi :deep(.el-card__body) { padding: 16px 12px; }
 
 /* 队列横幅 */
 .tm-cq-banner :deep(.el-card__body) { padding: 12px 20px; }

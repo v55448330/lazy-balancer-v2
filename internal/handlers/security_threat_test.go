@@ -76,16 +76,17 @@ func TestThreatLib_getListsSourcesWithTotal(t *testing.T) {
 	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if len(payload.Data.Sources) != 3 {
-		t.Fatalf("sources=%d, want 3", len(payload.Data.Sources))
+	if len(payload.Data.Sources) != len(db.ThreatSourceSeeds()) {
+		t.Fatalf("sources=%d, want %d", len(payload.Data.Sources), len(db.ThreatSourceSeeds()))
 	}
 	if payload.Data.TotalEntries != 125 {
 		t.Fatalf("total_entries=%d, want 125", payload.Data.TotalEntries)
 	}
 	wantKeys := map[string]string{
-		"ustc":           "default_preset.sourceUstc",
-		"firehol_l1":     "default_preset.sourceFirehol",
-		"et_compromised": "default_preset.sourceEt",
+		"ustc":             "default_preset.sourceUstc",
+		"firehol_l1":       "default_preset.sourceFirehol",
+		"et_compromised":   "default_preset.sourceEt",
+		"netapi_attackers": "default_preset.sourceNetapi",
 	}
 	for _, s := range payload.Data.Sources {
 		if s.ListID == 0 {
@@ -143,7 +144,7 @@ func TestThreatLib_excludesCrawlerAddressSources(t *testing.T) {
 	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if len(payload.Data.Sources) != 3 || payload.Data.TotalEntries != 0 {
+	if len(payload.Data.Sources) != len(db.ThreatSourceSeeds()) || payload.Data.TotalEntries != 0 {
 		t.Fatalf("威胁源数量/合计被爬虫源污染: sources=%d total=%d", len(payload.Data.Sources), payload.Data.TotalEntries)
 	}
 }
@@ -291,7 +292,7 @@ func TestThreatLib_updateAcceptedWithStatusAndLogs(t *testing.T) {
 	if runStatus != "success" {
 		t.Fatalf("引擎任务 10s 未成功收尾（task_runs.status=%q）", runStatus)
 	}
-	for _, name := range []string{"ustc", "firehol_l1", "et_compromised"} {
+	for _, name := range []string{"ustc", "firehol_l1", "et_compromised", "netapi_attackers"} {
 		var status string
 		var count int
 		if err := db.DB.QueryRow(`SELECT update_status, entry_count FROM security_threat_sources WHERE name=?`, name).Scan(&status, &count); err != nil {

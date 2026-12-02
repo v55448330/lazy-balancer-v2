@@ -102,11 +102,11 @@ func TestSecurityWriteEndpoints_rejectNoncanonicalNumericIDs(t *testing.T) {
 		{name: "update block page", method: http.MethodPut, path: "/security/block-pages/", body: map[string]any{"name": "page", "content": "changed"}, seed: `INSERT INTO security_block_pages (id,name,content,is_default,is_builtin) VALUES (5,'page','original',0,0)`, count: `SELECT COUNT(*) FROM security_block_pages WHERE id=5 AND content='original'`},
 		{name: "delete block page", method: http.MethodDelete, path: "/security/block-pages/", seed: `INSERT INTO security_block_pages (id,name,content,is_default,is_builtin) VALUES (5,'page','original',0,0)`, count: `SELECT COUNT(*) FROM security_block_pages WHERE id=5`},
 		{name: "delete policy", method: http.MethodDelete, path: "/security/policies/", seed: `INSERT INTO security_policies (id,name,mode,enabled) VALUES (5,'policy','off',1)`, count: `SELECT COUNT(*) FROM security_policies WHERE id=5`},
-		{name: "add IP", method: http.MethodPost, path: "/security/ip-lists/", body: map[string]any{"value": "203.0.113.8"}, seed: `INSERT INTO security_ip_lists (id,name,entries) VALUES (5,'list','[]')`, count: `SELECT COUNT(*) FROM security_ip_lists WHERE id=5 AND entries='[]'`},
-		{name: "update IP list", method: http.MethodPut, path: "/security/ip-lists/", body: map[string]any{"description": "changed"}, seed: `INSERT INTO security_ip_lists (id,name,entries,description) VALUES (5,'list','[]','original')`, count: `SELECT COUNT(*) FROM security_ip_lists WHERE id=5 AND description='original'`},
+		{name: "add IP", method: http.MethodPost, path: "/security/ip-lists/", body: map[string]any{"value": "203.0.113.8"}, seed: `INSERT INTO security_ip_lists (id,name,entries) VALUES (50,'list','[]')`, count: `SELECT COUNT(*) FROM security_ip_lists WHERE id=50 AND entries='[]'`},
+		{name: "update IP list", method: http.MethodPut, path: "/security/ip-lists/", body: map[string]any{"description": "changed"}, seed: `INSERT INTO security_ip_lists (id,name,entries,description) VALUES (50,'list','[]','original')`, count: `SELECT COUNT(*) FROM security_ip_lists WHERE id=50 AND description='original'`},
 	}
 	for _, tc := range cases {
-		for _, id := range []string{"5.0", "not-a-number"} {
+		for _, id := range []string{"50.0", "not-a-number"} {
 			t.Run(tc.name+"/"+id, func(t *testing.T) {
 				setupSecurityPolicyTestDB(t)
 				router := newIPListRouter(t)
@@ -272,11 +272,11 @@ func TestCreateIPList_quotaCountsUserListsOnly(t *testing.T) {
 }
 
 func TestRemoveIPFromList_rejectsNonCanonicalIDs(t *testing.T) {
-	for _, id := range []string{"5.0", "%205", "abc", "0", "-1"} {
+	for _, id := range []string{"50.0", "%2050", "abc", "0", "-1"} {
 		t.Run(id, func(t *testing.T) {
 			setupSecurityPolicyTestDB(t)
 			router := newIPListRouter(t)
-			if _, err := db.DB.Exec(`INSERT INTO security_ip_lists (id,name,entries) VALUES (5,'ids','[{"value":"203.0.113.8","remark":""}]')`); err != nil {
+			if _, err := db.DB.Exec(`INSERT INTO security_ip_lists (id,name,entries) VALUES (50,'ids','[{"value":"203.0.113.8","remark":""}]')`); err != nil {
 				t.Fatal(err)
 			}
 			response := postJSON(t, router, "/security/ip-lists/"+id+"/remove-ip", map[string]any{"value": "203.0.113.8"})
@@ -289,10 +289,10 @@ func TestRemoveIPFromList_rejectsNonCanonicalIDs(t *testing.T) {
 	// 回归：规范十进制 ID 正常移除。
 	setupSecurityPolicyTestDB(t)
 	router := newIPListRouter(t)
-	if _, err := db.DB.Exec(`INSERT INTO security_ip_lists (id,name,entries) VALUES (5,'ids','[{"value":"203.0.113.8","remark":""}]')`); err != nil {
+	if _, err := db.DB.Exec(`INSERT INTO security_ip_lists (id,name,entries) VALUES (50,'ids','[{"value":"203.0.113.8","remark":""}]')`); err != nil {
 		t.Fatal(err)
 	}
-	response := postJSON(t, router, "/security/ip-lists/5/remove-ip", map[string]any{"value": "203.0.113.8"})
+	response := postJSON(t, router, "/security/ip-lists/50/remove-ip", map[string]any{"value": "203.0.113.8"})
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"removed":true`) {
 		t.Fatalf("canonical id status=%d body=%s, want successful removal", response.Code, response.Body.String())
 	}
@@ -303,19 +303,19 @@ func TestIPListHandlers_emptyEntriesAreNormalized(t *testing.T) {
 		t.Run(operation, func(t *testing.T) {
 			setupSecurityPolicyTestDB(t)
 			router := newIPListRouter(t)
-			if _, err := db.DB.Exec(`INSERT INTO security_ip_lists (id,name,entries) VALUES (5,'empty','')`); err != nil {
+			if _, err := db.DB.Exec(`INSERT INTO security_ip_lists (id,name,entries) VALUES (50,'empty','')`); err != nil {
 				t.Fatal(err)
 			}
 			var response *httptest.ResponseRecorder
 			switch operation {
 			case "get":
-				response = getRequest(t, router, "/security/ip-lists/5")
+				response = getRequest(t, router, "/security/ip-lists/50")
 			case "update":
-				response = putJSON(t, router, "/security/ip-lists/5", map[string]any{"description": "changed"})
+				response = putJSON(t, router, "/security/ip-lists/50", map[string]any{"description": "changed"})
 			case "add":
 				response = postJSON(t, router, "/security/ip-lists/5/ips", map[string]any{"value": "203.0.113.8"})
 			case "remove":
-				response = postJSON(t, router, "/security/ip-lists/5/remove-ip", map[string]any{"value": "203.0.113.8"})
+				response = postJSON(t, router, "/security/ip-lists/50/remove-ip", map[string]any{"value": "203.0.113.8"})
 			}
 			if response.Code != http.StatusOK {
 				t.Fatalf("%s empty entries status=%d body=%s, want normalized 200", operation, response.Code, response.Body.String())

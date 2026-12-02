@@ -40,13 +40,9 @@ test('24h 失败 KPI 不再挂只读锁图标', () => {
   // （原缺陷的 Lock 挂在卡内 label div 上，只切数字 div 会漏掉回归点）。
   const numTag = openTags(page, 'StatCard').find((tag) => tag.includes(':value="fail24h"'))
   assert.ok(numTag !== undefined, '24h 失败 KPI 数字块缺失（StatCard 统一）')
-  // 四张 KPI 卡共用同一开标签字面串，不能按串回搜位置——取数字块之前最近
-  // 的 <el-card 开标签（elementAt 同款「offset 之前最近开启者」语义）。
-  const numAt = page.indexOf(numTag)
-  let cardAt = -1
-  for (const match of page.slice(0, numAt).matchAll(/<el-card\b/g)) cardAt = match.index
-  assert.ok(cardAt >= 0, '24h 失败 KPI 必须在 el-card 内')
-  const card = elementSlice(page, cardAt, 'el-card')
+  // KPI 卡即 StatCard 元素本身（2026-12-02 起不再套 el-card 外壳，DS-SC-6）——按
+  // 数字块所在开标签取整段。
+  const card = elementSlice(page, page.indexOf(numTag), 'StatCard')
   assert.match(card, /fail24h/, '切错 KPI 卡（必须含 24h 失败数字）')
   assert.doesNotMatch(card, /Lock/, '只读语义由操作列禁用与错误横幅承载，不在单个 KPI 上暗示数据受限')
   assert.doesNotMatch(page, /tm-kpi-lock/, '配套样式属死样式')

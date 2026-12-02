@@ -33,8 +33,8 @@ func overrideWafDirForTest(t *testing.T) {
 func setupThreatTest(t *testing.T, bodies map[string][]string, failSources map[string]bool, rawBodies map[string]string) {
 	t.Helper()
 	ResetThreatUpdateManagerForTest()
-	for _, name := range []string{"ustc", "firehol_l1", "et_compromised"} {
-		name := name
+	for _, seed := range db.ThreatSourceSeeds() {
+		name := seed.Name
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			if failSources[name] {
 				w.WriteHeader(http.StatusInternalServerError)
@@ -106,8 +106,8 @@ func TestThreatUpdate_runsEnabledSourcesInOrder(t *testing.T) {
 	var mu sync.Mutex
 	var order []string
 	setupThreatTest(t, nil, nil, nil)
-	for _, name := range []string{"ustc", "firehol_l1", "et_compromised"} {
-		name := name
+	for _, seed := range db.ThreatSourceSeeds() {
+		name := seed.Name
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			mu.Lock()
 			order = append(order, name)
@@ -124,7 +124,7 @@ func TestThreatUpdate_runsEnabledSourcesInOrder(t *testing.T) {
 		t.Fatalf("run update: %v", err)
 	}
 
-	wantOrder := []string{"ustc", "firehol_l1", "et_compromised"}
+	wantOrder := []string{"ustc", "firehol_l1", "et_compromised", "netapi_attackers"}
 	if fmt.Sprint(order) != fmt.Sprint(wantOrder) {
 		t.Fatalf("执行顺序=%v, want %v", order, wantOrder)
 	}
@@ -499,7 +499,7 @@ func TestThreatDueSources_emptyListIsDue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(due) != 3 {
+	if len(due) != len(db.ThreatSourceSeeds()) {
 		t.Fatalf("名单为空时应全部到期, got %d", len(due))
 	}
 
@@ -520,8 +520,8 @@ func TestThreatDueSources_emptyListIsDue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(due) != 2 {
-		t.Fatalf("ustc 名单有内容后应剩 2 个到期, got %d", len(due))
+	if len(due) != len(db.ThreatSourceSeeds())-1 {
+		t.Fatalf("ustc 名单有内容后应剩 %d 个到期, got %d", len(db.ThreatSourceSeeds())-1, len(due))
 	}
 	for _, s := range due {
 		if s.name == "ustc" {
@@ -981,9 +981,9 @@ func TestThreatDueSources_ignoresCrawlerAddressSources(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Then：威胁任务只处理三个威胁源，爬虫地址库由 crawlerbot-update 独立处理
-	if len(sources) != 3 {
-		t.Fatalf("sources=%d, want 3: %+v", len(sources), sources)
+	// Then：威胁任务只处理内置威胁源（按种子数），爬虫地址库由 crawlerbot-update 独立处理
+	if len(sources) != len(db.ThreatSourceSeeds()) {
+		t.Fatalf("sources=%d, want %d: %+v", len(sources), len(db.ThreatSourceSeeds()), sources)
 	}
 	for _, source := range sources {
 		if source.name == "googlebot" {
@@ -1015,8 +1015,8 @@ func TestThreatDueSources_usesThreatSystemListRegistry(t *testing.T) {
 	}
 
 	// Then 已注册的未来源自动纳入，未注册爬虫源仍排除。
-	if len(sources) != 4 {
-		t.Fatalf("sources=%d, want three current seeds plus future_source: %+v", len(sources), sources)
+	if len(sources) != len(db.ThreatSourceSeeds())+1 {
+		t.Fatalf("sources=%d, want current seeds plus future_source: %+v", len(sources), sources)
 	}
 	futureFound := false
 	for _, source := range sources {
@@ -1075,8 +1075,8 @@ func TestThreatUpdateRun_usesTaskRunStartedAt(t *testing.T) {
 		}
 		seen++
 	}
-	if seen != 3 {
-		t.Fatalf("源行数=%d, want 3", seen)
+	if seen != len(db.ThreatSourceSeeds()) {
+		t.Fatalf("源行数=%d, want %d", seen, len(db.ThreatSourceSeeds()))
 	}
 }
 

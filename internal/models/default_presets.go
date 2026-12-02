@@ -57,6 +57,7 @@ var DefaultCatalogPresetIdentities = []DefaultCatalogPresetIdentity{
 	{"中科大恶意 IP 名单（USTC）", DefaultCatalogPresetKindSystemList, "default_preset.systemUstc"},
 	{"FireHOL Level 1 综合黑名单", DefaultCatalogPresetKindSystemList, "default_preset.systemFirehol"},
 	{"Emerging Threats 失陷主机名单", DefaultCatalogPresetKindSystemList, "default_preset.systemEt"},
+	{"NetAPI Attackers 失陷主机名单", DefaultCatalogPresetKindSystemList, "default_preset.systemNetapi"},
 	{"自动封禁名单", DefaultCatalogPresetKindSystemList, "default_preset.systemAutoban"},
 	// 内置爬虫地址库名单（v2.3.8，system=1；名字=引擎注册表产出）
 	{"Google 官方爬虫 IP（common-crawlers）", DefaultCatalogPresetKindCrawlerList, "default_preset.crawlerGoogle"},
@@ -68,6 +69,7 @@ var DefaultCatalogPresetIdentities = []DefaultCatalogPresetIdentity{
 	{"中科大恶意 IP（USTC）", DefaultCatalogPresetKindThreatSource, "default_preset.sourceUstc"},
 	{"FireHOL Level 1", DefaultCatalogPresetKindThreatSource, "default_preset.sourceFirehol"},
 	{"Emerging Threats Compromised", DefaultCatalogPresetKindThreatSource, "default_preset.sourceEt"},
+	{"NetAPI Attackers", DefaultCatalogPresetKindThreatSource, "default_preset.sourceNetapi"},
 }
 
 // DefaultCatalogPresetKey 按库存名取显示键；未登记的（用户自建/未来新增未登记）

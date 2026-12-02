@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+
+	"lazy-balancer-v2/internal/db"
 )
 
 // 威胁情报库源表随 security 节同步（v2.3.x）：快照携带行、从端全量替换
@@ -26,8 +28,8 @@ func TestClusterSnapshot_threatSourcesRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(snapshot.SecurityThreatSources, &rows); err != nil {
 		t.Fatalf("快照未携带 security_threat_sources: %v", err)
 	}
-	if len(rows) != 3 {
-		t.Fatalf("rows=%d, want 3", len(rows))
+	if len(rows) != len(db.ThreatSourceSeeds()) {
+		t.Fatalf("rows=%d, want %d", len(rows), len(db.ThreatSourceSeeds()))
 	}
 
 	// 从端清空后重放快照 → 忠实还原
@@ -51,8 +53,8 @@ func TestClusterSnapshot_threatSourcesRoundTrip(t *testing.T) {
 	if err := database.QueryRow(`SELECT COUNT(*) FROM security_threat_sources`).Scan(&total); err != nil {
 		t.Fatal(err)
 	}
-	if total != 3 {
-		t.Fatalf("rows=%d after apply, want 3", total)
+	if total != len(db.ThreatSourceSeeds()) {
+		t.Fatalf("rows=%d after apply, want %d", total, len(db.ThreatSourceSeeds()))
 	}
 }
 

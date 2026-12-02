@@ -80,7 +80,7 @@ func TestSetThreatAutoUpdate_armsAllEmptySlots(t *testing.T) {
 
 	// Then：每个启用源都必须有合法且位于未来的 UTC 排程槽
 	now := time.Now().UTC()
-	for _, name := range []string{"ustc", "firehol_l1", "et_compromised"} {
+	for _, name := range []string{"ustc", "firehol_l1", "et_compromised", "netapi_attackers"} {
 		var next string
 		if err := db.DB.QueryRow(`SELECT COALESCE(next_update,'') FROM security_threat_sources WHERE name=? AND update_enabled=1`, name).Scan(&next); err != nil {
 			t.Fatalf("读取源 %s 排程槽: %v", name, err)

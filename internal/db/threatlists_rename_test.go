@@ -367,9 +367,10 @@ func TestThreatSystemLists_professionalNames(t *testing.T) {
 		names[sl.Source] = sl.Name
 	}
 	want := map[string]string{
-		"ustc":           "中科大恶意 IP 名单（USTC）",
-		"firehol_l1":     "FireHOL Level 1 综合黑名单",
-		"et_compromised": "Emerging Threats 失陷主机名单",
+		"ustc":             "中科大恶意 IP 名单（USTC）",
+		"firehol_l1":       "FireHOL Level 1 综合黑名单",
+		"et_compromised":   "Emerging Threats 失陷主机名单",
+		"netapi_attackers": "NetAPI Attackers 失陷主机名单",
 	}
 	for src, w := range want {
 		if names[src] != w {

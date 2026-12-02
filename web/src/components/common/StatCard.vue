@@ -6,7 +6,8 @@
 //   数值 20/600 + 等宽数字；单位 13/600；指标名 12/400 灰字；辅助说明 12 muted。
 // 消费面：仪表盘服务状态 7 卡 / 系统资源 4 行（带进度）、API 接入统计 6 卡、
 // 任务监控 4 KPI。页面禁止再自写 .stat-value / .stat-label / .tm-kpi-num
-// （守卫 tests/statCard.spec.ts 扫描）。
+// （守卫 tests/statCard.spec.ts 扫描）。KPI 卡只有一种形态（图标块 + 数值 + 指标名，
+// 2026-12-02 用户裁定）：居中形态已退役——它让数值贴左、指标名居中，错位。
 import type { Component } from 'vue'
 
 withDefaults(defineProps<{
@@ -24,8 +25,6 @@ withDefaults(defineProps<{
   valueTone?: 'blue' | 'purple' | 'green' | 'red' | 'cyan' | 'amber'
   /** 标签与数值同行两端对齐（系统资源行）；默认数值在上、标签在下。 */
   split?: boolean
-  /** 数字居中（任务监控 KPI）。 */
-  centered?: boolean
   /** 无底色/内边距（嵌在卡片内的资源行）。 */
   plain?: boolean
 }>(), {
@@ -36,13 +35,12 @@ withDefaults(defineProps<{
   tone: 'blue',
   valueTone: undefined,
   split: false,
-  centered: false,
   plain: false,
 })
 </script>
 
 <template>
-  <div class="stat-card" :class="{ 'is-split': split, 'is-centered': centered, 'is-plain': plain }">
+  <div class="stat-card" :class="{ 'is-split': split, 'is-plain': plain }">
     <div v-if="icon" class="sc-icon" :class="`is-${tone}`">
       <el-icon><component :is="icon" /></el-icon>
     </div>
@@ -70,7 +68,6 @@ withDefaults(defineProps<{
   border-radius: 0;
   min-width: 0;
 }
-.stat-card.is-centered { justify-content: center; text-align: center; }
 .stat-card.is-plain { padding: 4px 0; background: transparent; }
 .sc-icon {
   width: 40px;
@@ -123,6 +120,5 @@ withDefaults(defineProps<{
    实测 0 间距「文字与进度条贴在一起」）。进度条与下一项之间的间隔由消费方栅格
    （.resource-grid gap 24）承担，组件不再叠加外边距。 */
 .stat-card.is-split :deep(.el-progress) { margin-top: 8px; }
-.stat-card.is-centered .sc-value { font-size: 20px; }
 .sc-hint { font-size: 12px; line-height: 1.35; color: var(--text-muted); margin-top: 2px; }
 </style>

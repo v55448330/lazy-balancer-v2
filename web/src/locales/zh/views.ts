@@ -1111,7 +1111,7 @@ export default {
       'ipSubtitle': 'IP2Region 地理归属数据库的更新任务与更新日志',
       'ipTitle': '更新 IP 库',
       'threatSourceSection': '威胁情报来源',
-      'threatSubtitle': '三个内置恶意 IP 源的更新任务与更新日志',
+      'threatSubtitle': '内置恶意 IP 源的更新任务与更新日志',
       'threatTitle': '更新威胁情报库',
       'updateLog': '更新日志',
       'updateNow': '立即更新',

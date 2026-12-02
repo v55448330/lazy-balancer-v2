@@ -625,7 +625,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `TablePager` | ✅ B2 | 分页唯一实现（layout/page-sizes 单源；其余属性透传） |
 | `IconButton` | ✅ B3 | 28×28、图标 16、`label` 必填、disabled 无 hover |
 | `FormRow` | ✅ 27.29.2 | 自绘行唯一形态（DS-FR-1）：标签 112/144 文字左对齐、盒 32 高、#unit/说明同中线 |
-| `StatCard` | ✅ 27.31 | KPI 唯一实现（DS-SC-1）：row/split/plain/centered 四形态，页面禁自写 `.stat-value` 等 |
+| `StatCard` | ✅ 27.31 | KPI 唯一实现（DS-SC-1/6）：唯一形态「图标块 + 数值 + 指标名」（row/split/plain 三种布局），页面禁自写 `.stat-value` 等 |
 | `DataTable` | ⌛ | 仅剩 DataTable 未抽取（当前由全局契约 DS-TB-* + 页面组合承担） |
 | `StatusTag` + `utils/statusTone.ts` | ✅ B4 | 5 语义 tone 单源；`el-tag` 高度 22/plain/small |
 
@@ -1290,9 +1290,12 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
   `series.itemStyle.borderRadius:0`；禁 `roundCap`/`barBorderRadius`/`legend.icon='roundRect'`。
 - **DS-SC-1 KPI 三层层级**：数值 20/600 + `tabular-nums`；单位 13/600 随数值同行；
   指标名 12/400 灰字（§27.37.3：原 13/500 深色与 20px 数字视觉同大，用户裁定「喧宾夺主」）；辅助说明 12 muted。唯一实现 `components/common/StatCard.vue`
-  （row / split / plain / centered 四种形态 + value-extra/label/default 插槽），
+  （row / split / plain 三种布局 + value-extra/label/default 插槽），
   仪表盘 7 卡 + 系统资源 4 行、接入统计 6 卡、任务监控 4 KPI、通知中心概览 4 卡 **必须**消费，页面禁自写
   `.stat-value/.stat-label/.stat-scope/.tm-kpi-num`。
+- **DS-SC-6 KPI 卡唯一形态**（2026-12-02 用户裁定）：独立 KPI 卡一律「40px 语义色图标块 + 数值 + 指标名」
+  左对齐（接入统计 / 通知中心 / 任务监控同形）；**居中形态退役**——其数值行两端对齐让数值贴左、
+  指标名居中，错位难看。卡内不再套 `el-card` 外壳（StatCard 自带面与内边距）。守卫 `statCard.spec.ts` DS-SC-6。
 - **DS-DG-9 弹框内容驱动尺寸**：只展示型弹框（任务详情等）用 `width="fit-content"`
   + `max-width: min(94vw, 960px)`（宽度按内容收缩），高 **80vh**、正文内部滚动。
   **§27.32 DS-DG-10 修订**：任务详情上限 **900**、运行历史视口 **484**（10 行 ×44 +

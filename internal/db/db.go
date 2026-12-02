@@ -2542,6 +2542,13 @@ func runMigrations() error {
 	if err := SeedSystemIPLists(DB); err != nil {
 		return err
 	}
+	// 新增内置威胁源后的升级跟进（2026-12-02 用户裁定）：默认策略「威胁情报拦截」
+	// 未被用户改过时自动纳入新名单；必须在全部内置名单播种之后（新名单行要能取到 id）。
+	// 只在启动播种路径执行——备份导入恢复（config_backup 也调 SeedSystemIPLists）
+	// 按备份内容落 refs，不在此处改写。
+	if err := UpgradeThreatIntelDefaultPolicyRefs(DB); err != nil {
+		return err
+	}
 	// 预置行描述文案归一由 SeedSystemIPLists（EnsureSystemIPList 的已存在行
 	// 分支）统一承担（种子即文案真相，幂等 UPDATE）——此处不再保留
 	// 针对单一文案的一次性补丁。
@@ -6930,7 +6937,7 @@ var defaultPolicySeeds = []defaultPolicySeed{
 		ipWLEnabled: 1, ipWLRefKeys: []string{"trust"},
 	},
 	{
-		name: "威胁情报拦截", content: "命中威胁名单 IP 即拒绝（403）", desc: "[默认规则] 拒绝内置威胁情报名单（中科大/FireHOL/ET 失陷主机）中的已知恶意 IP；威胁库可经规则集页面更新",
+		name: "威胁情报拦截", content: "命中威胁名单 IP 即拒绝（403）", desc: "[默认规则] 拒绝内置威胁情报名单（中科大/FireHOL/ET/NetAPI 失陷主机）中的已知恶意 IP；威胁库可经规则集页面更新",
 		ptype: "stage1", mode: "off",
 		ipACLEnabled: 1, ipACLMode: "deny",
 		// sys: 引用取内置威胁名单单源（threatlists.go），禁止第二份字面量。

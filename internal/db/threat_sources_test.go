@@ -29,14 +29,15 @@ func TestThreatSourcesTable_seeded(t *testing.T) {
 		}
 		got = append(got, r)
 	}
-	if len(got) != 3 {
-		t.Fatalf("seeded %d sources, want 3", len(got))
+	if len(got) != 4 {
+		t.Fatalf("seeded %d sources, want 4", len(got))
 	}
-	wantNames := []string{"ustc", "firehol_l1", "et_compromised"}
+	wantNames := []string{"ustc", "firehol_l1", "et_compromised", "netapi_attackers"}
 	wantURLs := []string{
 		"https://blackip.ustc.edu.cn/list.php?txt",
 		"https://iplists.firehol.org/files/firehol_level1.netset",
 		"https://rules.emergingthreats.net/blockrules/compromised-ips.txt",
+		"https://netapi.com/api2/netapi-compromised-ips.txt",
 	}
 	for i, r := range got {
 		if r.name != wantNames[i] || r.url != wantURLs[i] {
@@ -58,8 +59,8 @@ func TestThreatSourcesTable_seeded(t *testing.T) {
 	if err := database.QueryRow(`SELECT COUNT(*) FROM security_threat_sources`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
-	if count != 3 {
-		t.Fatalf("count=%d after re-seed, want 3", count)
+	if count != 4 {
+		t.Fatalf("count=%d after re-seed, want 4", count)
 	}
 }
 

@@ -1112,7 +1112,7 @@ export default {
       'ipSubtitle': 'Update tasks and logs for the IP2Region geolocation database',
       'ipTitle': 'Update IP database',
       'threatSourceSection': 'Threat intel sources',
-      'threatSubtitle': 'Update tasks and logs for the three built-in malicious IP feeds',
+      'threatSubtitle': 'Update tasks and logs for the built-in malicious IP feeds',
       'threatTitle': 'Update threat intel library',
       'updateLog': 'Update log',
       'updateNow': 'Update now',

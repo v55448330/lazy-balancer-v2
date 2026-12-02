@@ -1209,7 +1209,7 @@ export default {
       "trustList": { "name": "信任名单地址列表", "desc": "[默认规则] 内网/可信 IP 网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“信任名单”策略引用" },
       "manualBlacklistList": { "name": "手动黑名单地址列表", "desc": "[默认规则] 手动维护的拒绝 IP/网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“手动黑名单”策略引用" },
       "trust": { "name": "信任名单", "desc": "[默认规则] 引用“信任名单地址列表”，名单内 IP 跳过全部安全阶段；地址可经安全事件页 IP 快捷弹框快速添加/移除", "content": "名单内 IP 直通上游，跳过全部安全阶段" },
-      "threatIntel": { "name": "威胁情报拦截", "desc": "[默认规则] 拒绝内置威胁情报名单（中科大/FireHOL/ET 失陷主机）中的已知恶意 IP；威胁库可经规则集页面更新", "content": "命中威胁名单 IP 即拒绝（403）" },
+      "threatIntel": { "name": "威胁情报拦截", "desc": "[默认规则] 拒绝内置威胁情报名单（中科大/FireHOL/ET/NetAPI 失陷主机）中的已知恶意 IP；威胁库可经规则集页面更新", "content": "命中威胁名单 IP 即拒绝（403）" },
       "manualBlacklist": { "name": "手动黑名单", "desc": "[默认规则] 引用“手动黑名单地址列表”，手动添加需封禁的 IP/网段；地址可经安全事件页 IP 快捷弹框快速添加/移除", "content": "命中名单 IP/网段即拒绝（403）" },
       "autobanLink": { "name": "自动封禁联动", "desc": "[默认规则] 引用“自动封禁名单”，自动封禁触发的 IP 由本策略拦截；需在安全事件页手动开启自动封禁功能后生效", "content": "命中自动封禁名单即拒绝（403）" },
       "geoBlock": { "name": "地域拦截", "desc": "[默认规则] 拦截所选海外区域（其他放行）；IP 库可经规则集页面更新；地理库 IPv6 未启用时 IPv6 客户端同样按海外拦截", "content": "海外区域流量拒绝，其他放行" },
@@ -1219,6 +1219,7 @@ export default {
       "systemUstc": { "name": "中科大恶意 IP 名单（USTC）", "desc": "中国科学技术大学恶意 IP 库（blackip.ustc.edu.cn）——威胁情报库更新任务维护，只读" },
       "systemFirehol": { "name": "FireHOL Level 1 综合黑名单", "desc": "FireHOL Level 1 聚合黑名单（iplists.firehol.org）——威胁情报库更新任务维护，只读" },
       "systemEt": { "name": "Emerging Threats 失陷主机名单", "desc": "Emerging Threats Compromised IPs（失陷主机）——威胁情报库更新任务维护，只读" },
+      "systemNetapi": { "name": "NetAPI Attackers 失陷主机名单", "desc": "NetAPI Compromised IPs（netapi.com）——威胁情报库更新任务维护，只读" },
       "systemAutoban": { "name": "自动封禁名单", "desc": "自动封禁命中 IP（自动封禁任务维护；可手动追加或删除条目）" },
       "crawlerGoogle": { "name": "Google 官方爬虫 IP（common-crawlers）", "desc": "Google 官方爬虫 IP（common-crawlers）" },
       "crawlerOpenai": { "name": "OpenAI 官方爬虫 IP（GPTBot）", "desc": "OpenAI 官方爬虫 IP（GPTBot）" },
@@ -1226,7 +1227,8 @@ export default {
       "crawler360": { "name": "360 官方爬虫 IP（360Spider）", "desc": "360 官方爬虫 IP（360Spider）" },
       "sourceUstc": { "name": "中科大恶意 IP（USTC）" },
       "sourceFirehol": { "name": "FireHOL Level 1" },
-      "sourceEt": { "name": "Emerging Threats Compromised" }
+      "sourceEt": { "name": "Emerging Threats Compromised" },
+      "sourceNetapi": { "name": "NetAPI Attackers" }
      }
     },
     "stageName": {

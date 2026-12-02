@@ -41,9 +41,10 @@ func TestPresetPolicyKeyIdentity(t *testing.T) {
 // （存量库可拖旧、带外行不得被翻译）。
 func TestLibrarySourceDisplayKeyIdentity(t *testing.T) {
 	threatWant := map[string]string{
-		"ustc":           "default_preset.sourceUstc",
-		"firehol_l1":     "default_preset.sourceFirehol",
-		"et_compromised": "default_preset.sourceEt",
+		"ustc":             "default_preset.sourceUstc",
+		"firehol_l1":       "default_preset.sourceFirehol",
+		"et_compromised":   "default_preset.sourceEt",
+		"netapi_attackers": "default_preset.sourceNetapi",
 	}
 	for source, want := range threatWant {
 		if got := threatSourceDisplayKey(source); got != want {

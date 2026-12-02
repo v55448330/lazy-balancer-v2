@@ -67,7 +67,7 @@ func TestThreatDueSources_persistentlyFailedEmptyListGatedBySchedule(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(due) != 3 {
+	if len(due) != len(db.ThreatSourceSeeds()) {
 		t.Fatalf("未失败空名单应保持立即补跑, got %d", len(due))
 	}
 }

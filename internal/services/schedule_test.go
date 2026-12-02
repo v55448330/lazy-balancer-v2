@@ -303,7 +303,7 @@ func TestSetThreatSchedule_persistsAndRearmsEnabledSources(t *testing.T) {
 		t.Fatalf("threat schedule=(%q,%q), want (3,05:00)", days, hhmm)
 	}
 	// 全部启用源重排到槽位（2026-09-25 用户裁定：失败源不再保留退避）
-	for _, name := range []string{"firehol_l1", "et_compromised", "ustc"} {
+	for _, name := range []string{"firehol_l1", "et_compromised", "ustc", "netapi_attackers"} {
 		var next string
 		if err := db.DB.QueryRow(`SELECT COALESCE(next_update,'') FROM security_threat_sources WHERE name=?`, name).Scan(&next); err != nil {
 			t.Fatal(err)

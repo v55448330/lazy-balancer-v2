@@ -54,8 +54,8 @@ func TestConfigBackup_threatSourcesExportAndRoundtrip(t *testing.T) {
 		t.Fatalf("decode export config: %v", err)
 	}
 	rows := backup.Tables["security_threat_sources"]
-	if len(rows) != 3 {
-		t.Fatalf("导出威胁库行数=%d, want 3", len(rows))
+	if len(rows) != len(db.ThreatSourceSeeds()) {
+		t.Fatalf("导出威胁库行数=%d, want %d", len(rows), len(db.ThreatSourceSeeds()))
 	}
 
 	// 还原侧：清空开关后经导入恢复（lbbak 原文回喂）
@@ -158,9 +158,10 @@ func TestConfigBackup_exportShipsThreatIplistEntries(t *testing.T) {
 	sources := map[string]string{
 		// 编译 .fast 时裸 IP 规范化为 /32（导出原文取自编译产物），期望值
 		// 必须同口径。
-		"ustc":           "192.0.2.0/24\n198.51.100.7/32\n",
-		"firehol_l1":     "203.0.113.0/24\n",
-		"et_compromised": "198.18.0.0/15\n",
+		"ustc":             "192.0.2.0/24\n198.51.100.7/32\n",
+		"firehol_l1":       "203.0.113.0/24\n",
+		"et_compromised":   "198.18.0.0/15\n",
+		"netapi_attackers": "192.0.2.0/24\n",
 	}
 	for source, content := range sources {
 		path := filepath.Join(wafDir, "threat-"+source+".iplist")

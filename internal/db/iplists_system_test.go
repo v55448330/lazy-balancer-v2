@@ -38,8 +38,8 @@ func TestIPListsSystemColumn_seededThreatLists(t *testing.T) {
 		}
 		got = append(got, name)
 	}
-	if len(got) != 4 {
-		t.Fatalf("system lists=%d %v, want 4（三威胁源 + 自动封禁名单，历史问题）", len(got), got)
+	if len(got) != 5 {
+		t.Fatalf("system lists=%d %v, want 5（四威胁源 + 自动封禁名单，历史问题）", len(got), got)
 	}
 
 	// 幂等：二次迁移不重复种子
@@ -50,8 +50,8 @@ func TestIPListsSystemColumn_seededThreatLists(t *testing.T) {
 	if err := database.QueryRow(`SELECT COUNT(*) FROM security_ip_lists WHERE system=1`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
-	if count != 4 {
-		t.Fatalf("count=%d after re-seed, want 4", count)
+	if count != 5 {
+		t.Fatalf("count=%d after re-seed, want 5", count)
 	}
 }
 
@@ -78,8 +78,8 @@ func TestIPListsSystemColumn_legacyMigration(t *testing.T) {
 	if err := database.QueryRow(`SELECT COUNT(*) FROM security_ip_lists WHERE system=1`).Scan(&count); err != nil {
 		t.Fatalf("system column missing after migration: %v", err)
 	}
-	if count != 4 {
-		t.Fatalf("migrated system lists=%d, want 4", count)
+	if count != 5 {
+		t.Fatalf("migrated system lists=%d, want 5", count)
 	}
 }
 

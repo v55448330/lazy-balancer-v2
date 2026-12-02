@@ -1209,7 +1209,7 @@ export default {
       "trustList": { "name": "Trusted list addresses", "desc": "Default rule: internal/trusted IP ranges; add or remove IPs via the quick dialog on the Security Events page; referenced by the \"Trusted list\" policy" },
       "manualBlacklistList": { "name": "Manual blacklist addresses", "desc": "Default rule: manually maintained blocked IPs/ranges; add or remove IPs via the quick dialog on the Security Events page; referenced by the \"Manual blacklist\" policy" },
       "trust": { "name": "Trusted list", "desc": "Default rule: references \"Trusted list addresses\"; IPs in the list skip all security stages; addresses are added or removed via the quick IP dialog on the Security Events page", "content": "IPs in the list go straight upstream, skipping all security stages" },
-      "threatIntel": { "name": "Threat intel blocking", "desc": "Default rule: blocks known malicious IPs from the built-in threat lists (USTC/FireHOL/ET compromised hosts); threat lists can be updated on the Ruleset page", "content": "Blocks IPs that match the threat lists (403)" },
+      "threatIntel": { "name": "Threat intel blocking", "desc": "Default rule: blocks known malicious IPs from the built-in threat lists (USTC/FireHOL/ET/NetAPI compromised hosts); threat lists can be updated on the Ruleset page", "content": "Blocks IPs that match the threat lists (403)" },
       "manualBlacklist": { "name": "Manual blacklist", "desc": "Default rule: references \"Manual blacklist addresses\"; manually add IPs/ranges to block; addresses are added or removed via the quick IP dialog on the Security Events page", "content": "Blocks IPs/ranges in the list (403)" },
       "autobanLink": { "name": "Auto-ban enforcement", "desc": "Default rule: references the \"Auto-ban list\"; IPs banned automatically are blocked by this policy; takes effect after enabling auto-ban on the Security Events page", "content": "Blocks IPs on the auto-ban list (403)" },
       "geoBlock": { "name": "Geo blocking", "desc": "Default rule: blocks the selected overseas regions (everything else is allowed); the IP database can be updated on the Ruleset page; when the IPv6 geo database is not enabled, IPv6 clients are also treated as overseas", "content": "Overseas traffic is blocked, everything else is allowed" },
@@ -1219,6 +1219,7 @@ export default {
       "systemUstc": { "name": "USTC malicious IP list", "desc": "University of Science and Technology of China malicious IP database (blackip.ustc.edu.cn) — maintained by the threat intelligence update task; read-only" },
       "systemFirehol": { "name": "FireHOL Level 1 aggregate blacklist", "desc": "FireHOL Level 1 aggregate blacklist (iplists.firehol.org) — maintained by the threat intelligence update task; read-only" },
       "systemEt": { "name": "Emerging Threats compromised hosts list", "desc": "Emerging Threats Compromised IPs (compromised hosts) — maintained by the threat intelligence update task; read-only" },
+      "systemNetapi": { "name": "NetAPI Attackers compromised hosts list", "desc": "NetAPI Compromised IPs (netapi.com) — maintained by the threat intelligence update task; read-only" },
       "systemAutoban": { "name": "Auto-ban list", "desc": "IPs hit by auto-ban (maintained by the auto-ban task; entries can be added or removed manually)" },
       "crawlerGoogle": { "name": "Google official crawler IPs (common-crawlers)", "desc": "Google official crawler IPs (common-crawlers)" },
       "crawlerOpenai": { "name": "OpenAI official crawler IPs (GPTBot)", "desc": "OpenAI official crawler IPs (GPTBot)" },
@@ -1226,7 +1227,8 @@ export default {
       "crawler360": { "name": "360 official crawler IPs (360Spider)", "desc": "360 official crawler IPs (360Spider)" },
       "sourceUstc": { "name": "USTC malicious IPs" },
       "sourceFirehol": { "name": "FireHOL Level 1" },
-      "sourceEt": { "name": "Emerging Threats Compromised" }
+      "sourceEt": { "name": "Emerging Threats Compromised" },
+      "sourceNetapi": { "name": "NetAPI Attackers" }
      }
     },
     "stageName": {
