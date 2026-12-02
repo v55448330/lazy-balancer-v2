@@ -1055,31 +1055,39 @@ body .el-radio-button .el-radio-button__inner {
 .el-select.el-select:not(.el-select--large):not(.el-select--small) .el-select__wrapper:has(.el-select__selection) {
   min-height: 28px;
   height: auto;
-  /* 单行标签时壳高 = 标签 22 + 内边距 3×2 = 28，与单选同高；多行自然撑高。
-   * 壳内边距 3 与标签行列间距 3 同节奏（DS-IN-16）：EP 默认 padding 4 / gap 6
-   * 是按 32px 壳 + 24px 标签设计的——壳改 28 后 2px 内边距让换行标签贴上下
-   * 边框、行间 6px 又远大于贴边间距（用户实测 2026-12-02）。 */
-  padding-top: 3px;
-  padding-bottom: 3px;
+  /* 单行标签时壳高 = 标签 20 + 内边距 4×2 = 28，与单选同高；多行自然撑高。
+   * 壳内边距 4 与标签行列间距 4 同节奏（DS-IN-16，2026-12-02 用户裁定）：原 22 标签 +
+   * 2px 内边距让换行标签贴上下边框、行间 6px 又远大于贴边间距；间距只能取令牌尺，
+   * 22 标签下无法同时满足 28 壳高与贴边留白，故多选框内标签降为 20（DS-TG 22 的唯一例外）。 */
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
-/* small 多选维持 2px：small 壳 24、标签 22 已无余量，再加内边距只会更高。 */
+.el-select.el-select:not(.el-select--large):not(.el-select--small) .el-select__selection {
+  gap: 4px;
+}
+.el-select.el-select:not(.el-select--large):not(.el-select--small) .el-select__selection .el-tag.el-tag {
+  height: 20px;
+  line-height: 18px;
+}
+/* small 多选维持原样：small 壳 24、标签 22，内边距 2 已无余量。 */
 .el-select.el-select--small .el-select__wrapper:has(.el-select__selection) {
   min-height: 28px;
   height: auto;
   padding-top: 2px;
   padding-bottom: 2px;
 }
-.el-select.el-select:not(.el-select--large):not(.el-select--small) .el-select__selection {
-  gap: 3px;
-}
 /* 级联多选（区域选择）：EP 的 .el-cascader__tags 绝对定位在壳的 50% 处再上移自身一半，
  * 自身高度 = 标签行 24（内部搜索框撑出）+ 内边距 4×2 = 32，比 28px 壳高 4px → 标签块
- * 上下各溢出 2px、标签贴顶。统一内边距 3 + 行间 3（与多选同节奏）→ 单行标签块 28
- * 正好与壳同高，多行时行距与贴边间距一致。 */
+ * 上下各溢出 2px、标签贴顶。与多选同节奏（标签 20 / 内边距 4 / 行间 4）→ 单行标签块
+ * 正好 28 与壳同高，多行时行距与贴边间距一致。 */
 .el-cascader:not(.el-cascader--large):not(.el-cascader--small) .el-cascader__tags {
-  padding: 3px 4px;
+  padding: 4px;
   align-items: center;
-  row-gap: 3px;
+  row-gap: 4px;
+}
+.el-cascader:not(.el-cascader--large):not(.el-cascader--small) .el-cascader__tags .el-tag.el-tag {
+  height: 20px;
+  line-height: 18px;
 }
 .el-select.el-select:not(.el-select--large) .el-select__selected-item,
 .el-select.el-select:not(.el-select--large) .el-select__placeholder {

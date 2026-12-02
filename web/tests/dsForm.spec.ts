@@ -99,11 +99,13 @@ test('DS-IN-1：输入/选择/数字框高度 28（large 白名单除外）', ()
   assert.match(css, /\.el-input\.el-input:not\(\.el-input--large\) \.el-input__wrapper\s*\{\s*height:\s*28px/)
   assert.match(css, /\.el-input-number\.el-input-number:not\(\.el-input-number--large\) \.el-input__wrapper\s*\{\s*height:\s*28px/)
   assert.match(css, /\.el-select\.el-select:not\(\.el-select--large\) \.el-select__wrapper:not\(:has\(\.el-select__selection\)\)\s*\{[\s\S]*?height:\s*28px/)
-  // DS-IN-16：多选标签换行节奏——壳内边距上下 3、标签行列间距 3（单行 3+22+3=28 与单选同高；
-  // 多行时标签不贴上下边框、行距与贴边间距同节奏）；级联多选同口径。small 维持 2px 不在此断言。
-  assert.match(css, /\.el-select\.el-select:not\(\.el-select--large\):not\(\.el-select--small\) \.el-select__wrapper:has\(\.el-select__selection\)\s*\{[\s\S]*?padding-top:\s*3px;[\s\S]*?padding-bottom:\s*3px/, '多选壳内边距上下 3')
-  assert.match(css, /\.el-select\.el-select:not\(\.el-select--large\):not\(\.el-select--small\) \.el-select__selection\s*\{\s*gap:\s*3px/, '多选标签行列间距 3')
-  assert.match(css, /\.el-cascader:not\(\.el-cascader--large\):not\(\.el-cascader--small\) \.el-cascader__tags\s*\{[\s\S]*?padding:\s*3px 4px;[\s\S]*?row-gap:\s*3px/, '级联多选同节奏')
+  // DS-IN-16：多选标签换行节奏——多选框内标签 20 高、壳内边距上下 4、标签行列间距 4
+  //（单行 4+20+4=28 与单选同高；多行时贴边与行距同为 4）；级联多选同口径；small 维持原样不在此断言。
+  assert.match(css, /\.el-select\.el-select:not\(\.el-select--large\):not\(\.el-select--small\) \.el-select__wrapper:has\(\.el-select__selection\)\s*\{[\s\S]*?padding-top:\s*4px;[\s\S]*?padding-bottom:\s*4px/, '多选壳内边距上下 4')
+  assert.match(css, /\.el-select\.el-select:not\(\.el-select--large\):not\(\.el-select--small\) \.el-select__selection\s*\{\s*gap:\s*4px/, '多选标签行列间距 4')
+  assert.match(css, /\.el-select__selection \.el-tag\.el-tag\s*\{\s*height:\s*20px;\s*line-height:\s*18px/, '多选框内标签 20 高（DS-TG 22 唯一例外）')
+  assert.match(css, /\.el-cascader:not\(\.el-cascader--large\):not\(\.el-cascader--small\) \.el-cascader__tags\s*\{[\s\S]*?padding:\s*4px;[\s\S]*?row-gap:\s*4px/, '级联多选同节奏')
+  assert.match(css, /\.el-cascader__tags \.el-tag\.el-tag\s*\{\s*height:\s*20px/, '级联多选标签 20 高')
   // 组件内不得再写控件高度（28 之外的历史 32/36 等已清零；合法值只有 28 / 令牌 / auto）。
   const bad: string[] = []
   for (const f of VUE) {

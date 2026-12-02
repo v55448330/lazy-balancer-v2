@@ -548,7 +548,7 @@
 | 图标 DS-IC 8 | 尺寸 16/20/24；纯图标按钮=IconButton 28；装饰 `aria-hidden` | ✅ IC-1/4/5 守卫 |
 | 按钮 DS-BT 10 | 位置→尺寸矩阵；每容器 ≤1 primary；`text` 废止；原生 button 白名单 | ✅ B3 |
 | 输入 DS-IN 10 | 高 28；宽 160/320/满宽；标签 112/144；rows 3–6；large 白名单 | ✅ B3 |
-| 标签 DS-TG 8 | 高 22、`small`、`plain`、5 语义色单源 `statusTone` | ✅ B4 |
+| 标签 DS-TG 8 | 高 22、`small`、`plain`、5 语义色单源 `statusTone`（唯一例外：多选框内标签 20 高，见 DS-IN-16） | ✅ B4 |
 | 表格 DS-TB 14 | 表头 44 左对齐；行 52；单元格 12×16；空态 EmptyState；分页单源 | ✅ B2 |
 | 注释 DS-NT 9 | 说明只经 FormNote；tooltip 延迟 200/宽 360；警示条四型 el-alert | ✅ NT-1/5/6/7；NT-2/3/4 待 CDP |
 | 状态 DS-ST 8 | 焦点环全局单源；禁 JS hover；transition 150ms | ✅ ST-2/4/8；ST-6 待 B4 |
@@ -914,7 +914,7 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 - **DS-IN-13** 日期/时间选择：宽 `--filter-date-w`(260)（单选日期/时间同档）；日期时间区间用 `--filter-datetime-w`(280)（值以 main.css 令牌为准）。（源）
 - **DS-IN-14** 时间选择（`el-time-picker`）与日期同档位、同高 28，面板格式 `HH:mm`，不引入秒级（除日志筛选的 datetime-range）。（源）
 - **DS-IN-15** 工具栏搜索框宽 = `--form-control-w-mid`(320)；历史 300/280 已清零。（源）
-- **DS-IN-16** 多选标签换行节奏（`el-select multiple` / `el-cascader multiple`，default 尺寸）：壳内边距上下 3、标签行列间距 3——单行壳高 28 = 3 + 22 + 3 与单选同高；多行时标签不贴上下边框、行距与贴边间距同节奏（EP 默认 padding 4 / gap 6 按 32 壳 + 24 标签设计，不得直接沿用）。`small` 维持 2px（壳 24 无余量）；`collapse-tags` 单行形态不受影响。（源）
+- **DS-IN-16** 多选标签换行节奏（`el-select multiple` / `el-cascader multiple`，default 尺寸，2026-12-02 用户裁定）：多选框内标签 **20 高 / 18 行高**（DS-TG 22 的唯一例外）、壳内边距上下 4、标签行列间距 4——单行壳高 28 = 4 + 20 + 4 与单选同高；多行时贴边与行距同为 4（原 22 标签 + 2px 内边距贴边、EP 默认行距 6 过大；间距只能取令牌尺，22 标签下 28 壳高无留白余量）。`small` 维持原样（壳 24 无余量）；`collapse-tags` 单行形态不受影响。（源）
 
 ### 27.21 向导步骤（DS-WD-13…15｜B 档）
 
