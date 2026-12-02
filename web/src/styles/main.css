@@ -1052,22 +1052,34 @@ body .el-radio-button .el-radio-button__inner {
   min-height: 28px;
   height: 28px;
 }
-.el-select.el-select:not(.el-select--large) .el-select__wrapper:has(.el-select__selection) {
+.el-select.el-select:not(.el-select--large):not(.el-select--small) .el-select__wrapper:has(.el-select__selection) {
   min-height: 28px;
   height: auto;
-  /* 单行标签时壳高 = 标签行 24 + 内边距 2×2 = 28，与单选同高；多行自然撑高。
-   * EP 默认内边距 4px 是按 32px 壳设计的：壳改 28 后标签块比壳高 4px，
-   * 标签在壳内偏上（用户实测多选框标签不居中）。 */
+  /* 单行标签时壳高 = 标签 22 + 内边距 3×2 = 28，与单选同高；多行自然撑高。
+   * 壳内边距 3 与标签行列间距 3 同节奏（DS-IN-16）：EP 默认 padding 4 / gap 6
+   * 是按 32px 壳 + 24px 标签设计的——壳改 28 后 2px 内边距让换行标签贴上下
+   * 边框、行间 6px 又远大于贴边间距（用户实测 2026-12-02）。 */
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+/* small 多选维持 2px：small 壳 24、标签 22 已无余量，再加内边距只会更高。 */
+.el-select.el-select--small .el-select__wrapper:has(.el-select__selection) {
+  min-height: 28px;
+  height: auto;
   padding-top: 2px;
   padding-bottom: 2px;
 }
+.el-select.el-select:not(.el-select--large):not(.el-select--small) .el-select__selection {
+  gap: 3px;
+}
 /* 级联多选（区域选择）：EP 的 .el-cascader__tags 绝对定位在壳的 50% 处再上移自身一半，
  * 自身高度 = 标签行 24（内部搜索框撑出）+ 内边距 4×2 = 32，比 28px 壳高 4px → 标签块
- * 上下各溢出 2px、标签贴顶。统一内边距 2 + 行内居中 → 标签块正好 28，标签上下各留 3。 */
-.el-cascader:not(.el-cascader--large) .el-cascader__tags {
-  padding: 2px 4px;
+ * 上下各溢出 2px、标签贴顶。统一内边距 3 + 行间 3（与多选同节奏）→ 单行标签块 28
+ * 正好与壳同高，多行时行距与贴边间距一致。 */
+.el-cascader:not(.el-cascader--large):not(.el-cascader--small) .el-cascader__tags {
+  padding: 3px 4px;
   align-items: center;
-  row-gap: 4px;
+  row-gap: 3px;
 }
 .el-select.el-select:not(.el-select--large) .el-select__selected-item,
 .el-select.el-select:not(.el-select--large) .el-select__placeholder {

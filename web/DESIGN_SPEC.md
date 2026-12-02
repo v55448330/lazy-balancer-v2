@@ -637,7 +637,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `tests/dsPageSkeleton.spec.ts` | 页面骨架/卡片/PageHeader | B1 |
 | `tests/tableRowActions.spec.ts` + `npm run check:row-align` | `.row-actions` 单源 + 真实几何 dy ≤0.5px、说明 ≤2 行 | 既有 + B2 |
 | `tests/dsTable.spec.ts` | DS-TB-1/2/3/4/6/7/8/9/10/13 | **B2 新增** |
-| `tests/dsForm.spec.ts` | DS-IN-1/2/6、标签两档、`$flw` 删除、form-tip=0 | **B3 新增** |
+| `tests/dsForm.spec.ts` | DS-IN-1/2/6、DS-IN-16 多选换行节奏、标签两档、`$flw` 删除、form-tip=0 | **B3 新增** |
 | `tests/dsControls.spec.ts` | DS-BT-1/3/4/9/10、DS-IC-1/4、tooltip 200/360、警示条四型 | **B3 新增** |
 | `tests/dsSpaceFocus.spec.ts` | DS-SP-1/5、DS-ST-2/4/8 | **B3 新增** |
 | `tests/dsColor.spec.ts` / `dsTag.spec.ts` | 颜色/标签 | COL-1~3、TG-1~4/8；威胁域两侧对表 | **B4 新增** |
@@ -907,13 +907,14 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 - **DS-LV-6** 弹框关闭即停表（含 SPA 切页未触发 `@close` 的情形），组件卸载必须清理。（源）
 - **DS-LV-7** 自动刷新与筛选共存：筛选条件变化立即重取，但不得重置用户的暂停选择（暂停是用户意图，高于自动刷新）。（源）
 
-### 27.20 输入族扩展（DS-IN-11…15）
+### 27.20 输入族扩展（DS-IN-11…16）
 
 - **DS-IN-11** 级联选择（`el-cascader`）：宽只 320 或 100%（向导内满宽），禁内联 px；懒加载面板 `min-width: 260`，两行叶子允许 `height:auto`；必须有可搜索或明确的层级提示。（源）
 - **DS-IN-12** 自动完成（`el-autocomplete`）：宽 320 或满宽；建议面板与触发器同宽（或 ≥260）；键盘 ↑/↓/Enter/Esc 可用；无结果必须是「空面板」而非静默无反馈。（源）
 - **DS-IN-13** 日期/时间选择：宽 `--filter-date-w`(260)（单选日期/时间同档）；日期时间区间用 `--filter-datetime-w`(280)（值以 main.css 令牌为准）。（源）
 - **DS-IN-14** 时间选择（`el-time-picker`）与日期同档位、同高 28，面板格式 `HH:mm`，不引入秒级（除日志筛选的 datetime-range）。（源）
 - **DS-IN-15** 工具栏搜索框宽 = `--form-control-w-mid`(320)；历史 300/280 已清零。（源）
+- **DS-IN-16** 多选标签换行节奏（`el-select multiple` / `el-cascader multiple`，default 尺寸）：壳内边距上下 3、标签行列间距 3——单行壳高 28 = 3 + 22 + 3 与单选同高；多行时标签不贴上下边框、行距与贴边间距同节奏（EP 默认 padding 4 / gap 6 按 32 壳 + 24 标签设计，不得直接沿用）。`small` 维持 2px（壳 24 无余量）；`collapse-tags` 单行形态不受影响。（源）
 
 ### 27.21 向导步骤（DS-WD-13…15｜B 档）
 
