@@ -13,8 +13,10 @@
       </template>
       <div class="polling-error-meta">{{ pollingErrorDescription }}</div>
     </el-alert>
-    <!-- KPI 概览（四卡）：与接入统计/通知中心同形（图标块 + 数值 + 指标名，DS-SC-6，
-         2026-12-02 用户裁定；原 centered 形态数值贴左、指标名居中，已退役） -->
+    <!-- KPI 概览（四卡）：与接入统计/通知中心完全同形——外层 SectionCard（白底 + 阴影 + 标题）
+         包住四张「图标块 + 数值 + 指标名」内块（DS-SC-6，2026-12-02 用户裁定；原 centered 形态已退役） -->
+    <SectionCard class="tm-kpi-card" :title="t('app.settings.taskMonitor.kpi.title')">
+      <template #icon><el-icon><Odometer /></el-icon></template>
     <el-row :gutter="16" class="tm-kpis">
       <el-col :xs="12" :md="6">
         <StatCard :icon="List" tone="blue" :value="taskFamilyCount" :label="t('app.settings.taskMonitor.kpi.taskFamilies')" :hint-title="t('app.settings.taskMonitor.kpi.taskFamiliesTip')" />
@@ -29,6 +31,7 @@
         <StatCard :icon="Warning" :tone="fail24h > 0 ? 'red' : 'amber'" :value-tone="fail24h > 0 ? 'red' : undefined" :value="fail24h" :label="t('app.settings.taskMonitor.kpi.fails24h')" />
       </el-col>
     </el-row>
+    </SectionCard>
 
     <!-- 图表行：状态分布 + 24h 执行 -->
     <el-row :gutter="20">
@@ -384,7 +387,7 @@ import type { EChartsOption } from 'echarts'
 import VChart from 'vue-echarts'
 import axios from 'axios'
 import { ElMessageBox } from 'element-plus'
-import { Refresh, PieChart as PieChartIcon, DataLine, List, Monitor, Lock, Box, Timer, Search, VideoPlay, Warning } from '@element-plus/icons-vue'
+import { Refresh, PieChart as PieChartIcon, DataLine, List, Monitor, Lock, Box, Timer, Search, VideoPlay, Warning, Odometer } from '@element-plus/icons-vue'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { useAuthStore } from '@/stores/auth'
 import { taskRoleScope, type NodeRole, type TaskRoleScope } from '@/utils/taskRole'

@@ -475,6 +475,7 @@ export default {
         "cadencePrefix": "节奏：",
         "durationNote": "（耗时 {time}）",
         "kpi": {
+          "title": "运行概览",
           "taskFamilies": "任务族",
           "taskFamiliesTip": "仅统计引擎任务族，不含证书签发工作项（cert-job 动态行）",
           "runningTip": "在途工作项：含证书签发工作项（排队/等待 CA 均计为运行中），可能大于任务族数",

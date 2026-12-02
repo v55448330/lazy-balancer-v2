@@ -83,9 +83,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
   [ -f /app/caddy ] || { echo ">>> 构建成功但 /app/caddy 未生成" >&2; exit 1; }
 # 构建期断言：镜像扫描要求的最低依赖版本未被 MVS 抬升到位则直接失败
 # （版本下限：grpc>=v1.83.2、otel>=v1.47、x/net>=v0.62、x/crypto>=v0.58、
-#  go-jose/v4>=v4.1.6、cel.dev/cel-go>=v0.32.0、go-chi/chi/v5>=v5.4.0、klauspost/compress>=v1.20.2（CVE 修复版本）——
+#  go-jose/v4>=v4.1.9（2026-12-02 升级，含 10-30 安全修复）、cel.dev/cel-go>=v0.32.0、go-chi/chi/v5>=v5.4.0、klauspost/compress>=v1.20.2（CVE 修复版本）——
 #  Caddy v2.11.9 上游对 grpc/cel-go 同值；x/net/x/crypto/go-jose
-#  三条是漏洞修复下限（上游传递图更低），otel 族五条是 2026-11-30 指示的升级
+#  三条高于上游传递图（漏洞修复下限），otel 族五条是 2026-11-30 指示的升级
 #  （上游 1.46 → 1.47），均由 caddydeps floor 主动抬升；
 #  注意模块路径是 cel.dev/cel-go，github.com/google/cel-go 是另一个
 #  模块路径，钉旧路径不参与 MVS）；go version -m 各列以 TAB 分隔，用 awk 的 ge()
@@ -102,7 +102,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 #  时实际值报「未出现在依赖图中」（同样判失败）。
 RUN go version -m /app/caddy | tee /tmp/caddy-mods.txt && \
     grep -q 'go1.27.4' /tmp/caddy-mods.txt || { echo ">>> Caddy 未使用 go1.27.4 构建" >&2; exit 1; }; \
-    awk -F'\t' 'function ge(v, f,  a, b, av, bv, i) { split(substr(v, 2), a, "."); split(substr(f, 2), b, "."); for (i = 1; i <= 3; i++) { av = a[i] + 0; bv = b[i] + 0; if (av > bv) return 1; if (av < bv) return 0 } return 1 } BEGIN { n = split("github.com/klauspost/compress v1.20.2;google.golang.org/grpc v1.83.2;go.opentelemetry.io/otel v1.47.0;go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.47.0;go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0;go.opentelemetry.io/otel/metric v1.47.0;go.opentelemetry.io/otel/trace v1.47.0;golang.org/x/net v0.62.0;golang.org/x/crypto v0.58.0;github.com/go-jose/go-jose/v4 v4.1.6;cel.dev/cel-go v0.32.0;github.com/corazawaf/coraza/v3 v3.8.1;github.com/go-chi/chi/v5 v5.4.0", spec, ";"); for (k = 1; k <= n; k++) { split(spec[k], pair, " "); mods[k] = pair[1]; floor[mods[k]] = pair[2] } } { for (i = 1; i < NF; i++) { if (floor[$i] != "") { ver[$i] = $(i+1); ok[$i] = ge($(i+1), floor[$i]); if ($i == "github.com/corazawaf/coraza/v3" && ge($(i+1), "v3.9.0")) ok[$i] = 0 } } } END { rc = 0; for (k = 1; k <= n; k++) { m = mods[k]; if (ok[m] != 1) { rc = 1; want = ">= " floor[m]; if (m == "github.com/corazawaf/coraza/v3") want = want " 且 < v3.9.0"; actual = (ver[m] == "") ? "未出现在依赖图中" : ver[m]; print ">>> 依赖下限不满足: " m " 需要 " want "（实际 " actual "）" > "/dev/stderr" } } exit rc }' /tmp/caddy-mods.txt
+    awk -F'\t' 'function ge(v, f,  a, b, av, bv, i) { split(substr(v, 2), a, "."); split(substr(f, 2), b, "."); for (i = 1; i <= 3; i++) { av = a[i] + 0; bv = b[i] + 0; if (av > bv) return 1; if (av < bv) return 0 } return 1 } BEGIN { n = split("github.com/klauspost/compress v1.20.2;google.golang.org/grpc v1.83.2;go.opentelemetry.io/otel v1.47.0;go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.47.0;go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0;go.opentelemetry.io/otel/metric v1.47.0;go.opentelemetry.io/otel/trace v1.47.0;golang.org/x/net v0.62.0;golang.org/x/crypto v0.58.0;github.com/go-jose/go-jose/v4 v4.1.9;cel.dev/cel-go v0.32.0;github.com/corazawaf/coraza/v3 v3.8.1;github.com/go-chi/chi/v5 v5.4.0", spec, ";"); for (k = 1; k <= n; k++) { split(spec[k], pair, " "); mods[k] = pair[1]; floor[mods[k]] = pair[2] } } { for (i = 1; i < NF; i++) { if (floor[$i] != "") { ver[$i] = $(i+1); ok[$i] = ge($(i+1), floor[$i]); if ($i == "github.com/corazawaf/coraza/v3" && ge($(i+1), "v3.9.0")) ok[$i] = 0 } } } END { rc = 0; for (k = 1; k <= n; k++) { m = mods[k]; if (ok[m] != 1) { rc = 1; want = ">= " floor[m]; if (m == "github.com/corazawaf/coraza/v3") want = want " 且 < v3.9.0"; actual = (ver[m] == "") ? "未出现在依赖图中" : ver[m]; print ">>> 依赖下限不满足: " m " 需要 " want "（实际 " actual "）" > "/dev/stderr" } } exit rc }' /tmp/caddy-mods.txt
 
 # Build Go backend
 # 与 xcaddy-builder 阶段同理：编译在构建机架构执行，产物平台由 GOOS/GOARCH 指定。
@@ -184,24 +184,30 @@ FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0
 # 构建机网络受限时经 --build-arg HTTP(S)_PROXY 透传给本阶段下载步骤
 # （CRS/ip2region 钉版下载）：Docker 预定义代理参数传入后自动注入 RUN 环境，
 # 无需 ARG 声明；未传参时为空值，行为不变。
-# 安全修复：显式钉版 openssl=3.5.9-r1（CVE 修复版）——openssl 经 curl 的
+# 安全修复：显式钉版 openssl=3.5.10-r0（CVE 修复版；2026-12-02 由 3.5.9-r1 升级——
+# 3.5.9-r1/r2 已从 Alpine 仓库移除，3.24 分支只保留 3.5.10-r0）——openssl 经 curl 的
 # libssl3/libcrypto3 依赖隐式装入，钉版保证镜像可复现且不携带旧版；
 # 升级源超出此版本时构建会失败提示，届时同步更新钉版值。
 # 不装 shadow——全仓（entrypoint/Dockerfile RUN 链/docs/compose）无
 # useradd/usermod/groupadd 等调用，镜像内无消费方。
-# zlib 不在此层钉版：它在下方 CRS/xdb 下载层钉唯一一次（edge 1.4-r0，CVE
-# 修复版；该层随 curl 从 edge 仓库升级，层末 apk del 只删 curl）。同一包两处
+# zlib 不在此层钉版：它在下方 CRS/xdb 下载层钉唯一一次（v3.24 分支 1.4-r0，CVE
+# 修复版已进入 3.24 分支；该层随 curl 安装，层末 apk del 只删 curl）。同一包两处
 # 不同钉版（原先此处 1.3.2-r1 + 下方 1.4-r0）最终只由后者决定，前一处只增加
 # 构建脆弱面（源移除即失败）与理解成本。
-# 安全修复（CVE 扫描）：musl 1.2.6-r6 目前只存在于 alpine edge 仓库——3.24
-# 分支最新仍为 r3。这里只对 musl/musl-utils 两个包指定 edge 仓库并精确钉版，
-# 基础系统（busybox/apk/openssl）仍来自 3.24.4；实测仅这两个包升级，
-# apk 正常运行。edge 若移除 r6，构建在此显性失败（不会静默用回 r3）。
-RUN apk add --no-cache ca-certificates sqlite tzdata tini openssl=3.5.9-r1 && \
-    apk add --no-cache --repository https://dl-cdn.alpinelinux.org/alpine/edge/main \
-      musl=1.2.6-r6 musl-utils=1.2.6-r6 && \
-    apk list -I | grep -Eq '^musl-1\.2\.6-r6 ' && \
-    apk list -I | grep -Eq '^musl-utils-1\.2\.6-r6 '
+# 版本策略（2026-12-02 用户裁定：不影响稳定性/兼容的前提下尽可能新，必要时可用
+# RC）：musl 1.2.6-r7 与 busybox 1.38.0-r9 只存在于 3.25 分支仓库（当日为 3.25.0_rc1，
+# 尚未正式发布；3.24 分支最新分别为 r3 / 1.37.0-r32）。3.25 分支在 rc 后只收修复、
+# 正式发布后原样成为稳定分支，滚动频率远低于 edge，故取 v3.25 仓库而非 edge；
+# 精确钉版 + 断言，分支移除任一钉版时构建显性失败（不会静默用回旧版）。基础镜像
+# 仍为 3.24.4：musl 1.2.x ABI 稳定、busybox 消费面仅 sh/wget/awk 等（健康检查走
+# Go 二进制），实装验证 sh/wget(TLS)/awk/timeout 正常。sqlite 随 3.24 分支最新。
+RUN apk add --no-cache ca-certificates sqlite tzdata tini openssl=3.5.10-r0 && \
+    apk add --no-cache --repository https://dl-cdn.alpinelinux.org/alpine/v3.25/main \
+      musl=1.2.6-r7 musl-utils=1.2.6-r7 busybox=1.38.0-r9 busybox-binsh=1.38.0-r9 && \
+    apk list -I | grep -Eq '^musl-1\.2\.6-r7 ' && \
+    apk list -I | grep -Eq '^musl-utils-1\.2\.6-r7 ' && \
+    apk list -I | grep -Eq '^busybox-1\.38\.0-r9 ' && \
+    apk list -I | grep -Eq '^openssl-3\.5\.10-r0 '
 WORKDIR /app
 
 # —— 层序：慢变 + 外网层前移 ——
@@ -237,7 +243,7 @@ RUN crs_version=v4.28.0; \
     crs_sha256=d8acc96f25ad07c8e3a595a23c797324f6d77e59ddf9e26e90dd95ebd2e676ce; \
     xdb_sha256=6307a9696f5711f84bcb8b25f07894de68a64a0ed4a1cc7e990562dd3084f210; \
     xdb_v6_sha256=5b93da35ac28bc316dccc54a758381f7a874ae0461dd51ff5df5e34815586f11; \
-    n=0; until apk add --no-cache --repository https://dl-cdn.alpinelinux.org/alpine/edge/main zlib=1.4-r0 curl; do \
+    n=0; until apk add --no-cache --repository https://dl-cdn.alpinelinux.org/alpine/v3.24/main zlib=1.4-r0 curl; do \
       n=$((n+1)); \
       if [ "$n" -ge 3 ]; then echo ">>> apk add curl 3 次失败" >&2; exit 1; fi; \
       echo ">>> apk add curl 第 ${n}/3 次失败，10s 后重试" >&2; sleep 10; \
@@ -272,7 +278,7 @@ RUN crs_version=v4.28.0; \
     done && \
     apk del curl && \
     apk list -I | grep -Eq '^zlib-1\.4-r0 ' && \
-    apk list -I | grep -Eq '^openssl-3\.5\.9-r1 '
+    apk list -I | grep -Eq '^openssl-3\.5\.10-r0 '
 
 # 爬虫地址库内置首版：离线新实例由 PrimeCrawlerIPLists 读取并落库/生成 .fast。
 # 数据文件移入 geoipnames 包并随包嵌入二进制（同一份字节
@@ -319,9 +325,9 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 # 不跟随跳转（避免把登录页 200 误判为健康）。探针使用二进制自带子命令。
 # 端口固定 8000，与容器启动参数无关：entrypoint 会透传 `docker run` 的显式参数，
 # 但用 -config 改 port 会让本探针打错端口（Docker DNS/健康状态误判）。
-# zlib 唯一钉版点在上方 CRS/xdb 下载层：edge 仓库 1.4-r0（CVE 修复版；stable
-# 3.24 分支为 1.3.2），随 curl 从 edge 安装、apk del 只删 curl 而 zlib 留存。
-# 该层末已断言 `zlib-1.4-r0` 与 `openssl-3.5.9-r1` 双命中——源仓库移除钉版时
+# zlib 唯一钉版点在上方 CRS/xdb 下载层：v3.24 分支 1.4-r0（CVE 修复版已进入分支），
+# 随 curl 从 v3.24 仓库安装、apk del 只删 curl 而 zlib 留存。全文件不再引用 edge 仓库。
+# 该层末已断言 `zlib-1.4-r0` 与 `openssl-3.5.10-r0` 双命中——源仓库移除钉版时
 # 构建显性失败，不会静默落回旧版。zlib 动态链接 musl，运行期由 apk/libapk
 # 消费；版本钉死保证可重现。
 # 两段尝试各 2s，合计小于 --timeout=5s。

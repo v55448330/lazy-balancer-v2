@@ -1109,6 +1109,7 @@ export default {
       'crsTitle': 'Update CRS library',
       'dataSource': 'Data sources',
       'emptyUpdateLog': 'No update logs yet',
+      'autoRefresh': 'Auto-refresh',
       'ipSubtitle': 'Update tasks and logs for the IP2Region geolocation database',
       'ipTitle': 'Update IP database',
       'threatSourceSection': 'Threat intel sources',

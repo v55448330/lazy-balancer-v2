@@ -7,7 +7,8 @@ interface PollingTaskContext {
 }
 
 interface PollingTaskOptions {
-  readonly interval?: number
+  /** 轮询间隔；传函数则每轮重新求值（任务进行中/空闲两档节奏，如规则库更新弹框），固定值仍走 setInterval。 */
+  readonly interval?: number | (() => number)
   readonly onError?: (error: unknown) => void
 }
 
@@ -32,7 +33,7 @@ export const usePollingTask = (
   let sequence = 0
   let inFlight: Promise<void> | null = null
   let pending = false
-  let timer: ReturnType<typeof setInterval> | null = null
+  let timer: ReturnType<typeof setInterval> | ReturnType<typeof setTimeout> | null = null
   let visibilityHandler: (() => void) | null = null
 
   const drain = async (): Promise<void> => {
@@ -86,12 +87,29 @@ export const usePollingTask = (
   const beginInterval = (): void => {
     if (disposed || timer !== null || options.interval === undefined) return
     if (typeof document !== 'undefined' && document.hidden) return
-    timer = setInterval(() => void run(), options.interval)
+    if (typeof options.interval === 'number') {
+      timer = setInterval(() => void run(), options.interval)
+      return
+    }
+    scheduleNext()
+  }
+  // 函数形态间隔：自调度 setTimeout 链，每轮按当前节奏取下一次间隔（setInterval 做不到中途变速）。
+  const scheduleNext = (): void => {
+    if (options.interval === undefined) return
+    const ms = typeof options.interval === 'function' ? options.interval() : options.interval
+    timer = setTimeout(() => {
+      timer = null
+      if (disposed || (typeof document !== 'undefined' && document.hidden)) return
+      void run()
+      scheduleNext()
+    }, ms)
   }
 
   const pauseInterval = (): void => {
     if (timer !== null) {
+      // 同时按两种句柄清除：Node mock timers 对 setInterval/setTimeout 分表，真实环境共用句柄池
       clearInterval(timer)
+      clearTimeout(timer)
       timer = null
     }
   }

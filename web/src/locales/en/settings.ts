@@ -475,6 +475,7 @@ export default {
         "cadencePrefix": "Cadence: ",
         "durationNote": " (took {time})",
         "kpi": {
+          "title": "Overview",
           "taskFamilies": "Task families",
           "taskFamiliesTip": "Counts engine task families only, excluding certificate issuance work items (dynamic cert-job rows)",
           "runningTip": "In-flight work items, including certificate issuance (queued and waiting-for-CA both count as running); may exceed the task-family count",

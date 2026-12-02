@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, type Ref } from 'vue'
+import { computed, nextTick, ref, watch, type Ref } from 'vue'
 
 import { request, ApiRequestError } from '@/utils/api'
 import type { APIResponse } from '@/types'
@@ -35,12 +35,27 @@ interface UseLibUpdateDialogOptions<TInfo> {
   readonly onSuccess?: () => void
   /** 弹框 @opened 拉取前的页面级动作（三库共用 ensureScheduleTz） */
   readonly onOpen?: () => void
+  /** 轮询节奏（ms）：任务进行中 / 空闲。默认 2000 / 5000；测试注入短间隔。 */
+  readonly intervals?: { readonly running: number; readonly idle: number }
+}
+
+/** 终态运行指纹：三库状态形状共有的 started_at/finished_at + 终态字段（status / outcome）。 */
+const finishedRunKey = (info: unknown): string => {
+  const row = (info ?? {}) as Record<string, unknown>
+  return JSON.stringify([row.started_at ?? '', row.finished_at ?? '', row.status ?? '', row.outcome ?? ''])
 }
 
 export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TInfo>) {
   const visible = ref(false)
   const status = ref<TInfo | null>(null) as Ref<TInfo | null>
   const logs = ref('')
+  /** 日志自动刷新（2026-12-02 用户裁定：弹框打开期间持续刷新，允许关闭）；
+   *  关闭只停轮询，保留当前日志内容（与任务日志弹框的「自动刷新/暂停」同义）。 */
+  const autoRefresh = ref(true)
+  const runningInterval = options.intervals?.running ?? 2000
+  const idleInterval = options.intervals?.idle ?? 5000
+  /** 已触发过终态联动的运行指纹（同一运行不重复 onSuccess；新运行再触发） */
+  let handledRunKey = ''
   /** 触发更新请求在途（「立即更新」按钮 loading） */
   const starting = ref(false)
   let requestSeq = 0
@@ -60,9 +75,15 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
   // 定时器，下一轮交给定时器；刚拉过的状态不重复拉。
   // 轮次 signal 必须透传：关闭弹框/终态 stopPolling 后，在途的两个请求
   // （长任务下日志体不小）随 abort 取消，不再空跑完成。
-  const polling = usePollingTask(async ({ signal }) => { await refreshStatus(signal) }, { interval: 2000 })
-  const startPolling = () => { polling.start() }
+  // 弹框打开期间持续轮询（进行中 2s / 空闲 5s，函数形态每轮重取）——终态不再停表，
+  // 空闲节奏让后续排程/他人触发的运行也能在本弹框里实时可见。
+  const polling = usePollingTask(async ({ signal }) => { await refreshStatus(signal) }, {
+    // 状态未知（取数失败）或任务进行中走快节奏，尽快收敛；空闲走慢节奏。
+    interval: () => (status.value === null || updating.value ? runningInterval : idleInterval),
+  })
+  const startPolling = () => { if (autoRefresh.value) polling.start() }
   const stopPolling = () => { polling.pause() }
+  watch(autoRefresh, (on) => { if (on) startPolling(); else stopPolling() })
 
   const scrollLogToBottom = async () => {
     await nextTick()
@@ -94,8 +115,12 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
     }
     const info = status.value
     if (info && options.isFinished(info)) {
-      stopPolling()
-      if (options.isSuccess(info)) options.onSuccess?.()
+      // 终态联动按「运行指纹」去重：持续轮询下同一终态每轮都会被读到，只在新运行出现时再触发。
+      const runKey = finishedRunKey(info)
+      if (runKey !== handledRunKey) {
+        handledRunKey = runKey
+        if (options.isSuccess(info)) options.onSuccess?.()
+      }
     }
   }
 
@@ -103,6 +128,7 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
   const open = () => {
     sessionSeq++
     requestSeq++
+    handledRunKey = ''
     // 新会话不得继承上一次触发的 loading：关闭-重开时按钮必须可用
     //（旧请求仍在途，其 finally 由会话序号拦下，不会反过来清掉本次状态）。
     starting.value = false
@@ -117,7 +143,8 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
   const onOpened = async () => {
     options.onOpen?.()
     await refreshStatus()
-    if (updating.value || status.value === null) startPolling()
+    // 打开即持续轮询（终态也续，空闲节奏）；autoRefresh 关闭时只保留本次快照。
+    startPolling()
   }
 
   const onClosed = () => {
@@ -149,12 +176,8 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
     if (session !== sessionSeq) return
     await refreshStatus()
     if (!visible.value) return
-    // refreshStatus 在终态时已 stopPolling + onSuccess——若本次状态已是
-    // 终态成功（409 且任务刚好完成 / 任务瞬时完成），无条件 startPolling 会让 2s
-    // 后的下一轮再判终态、onSuccess 二次执行（重复 fetchCRS/fetchRules 等）。
-    // 与 onOpened 同口径：仅「任务仍在运行」或「状态未取到」（status=null，
-    // 瞬时失败需靠轮询收敛）时继续轮询；已取到终态则不再自启。
-    if (updating.value || status.value === null) startPolling()
+    // 终态联动已按运行指纹去重，持续轮询不会二次触发 onSuccess；此处保证轮询在跑。
+    startPolling()
   }
 
   const close = () => { visible.value = false }
@@ -168,7 +191,7 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
   }
 
   return {
-    visible, status, logs, updating, starting,
+    visible, status, logs, updating, starting, autoRefresh,
     open, close, onOpened, onClosed,
     confirmUpdate, refreshStatus, startPolling, stopPolling, dispose,
   }

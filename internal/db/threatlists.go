@@ -1,9 +1,6 @@
 package db
 
 import (
-	"database/sql"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -101,103 +98,6 @@ func SetThreatSystemListsForTest(lists []ThreatSystemList) func() {
 	previous := threatSystemLists
 	threatSystemLists = slices.Clone(lists)
 	return func() { threatSystemLists = previous }
-}
-
-// threatIntelDefaultPolicyName 默认策略「威胁情报拦截」的库名（与 db.go
-// defaultPolicySeeds 同名；升级跟进按「名 + is_default_policy=1」定位）。
-const threatIntelDefaultPolicyName = "威胁情报拦截"
-
-// legacyThreatIntelRefNames 上一版（三源）内置威胁名单名——升级跟进据此判定
-// 「用户没改过」：默认策略 refs 解析出的系统名单集合必须恰等于本集合。
-// 再新增内置源时，把当时的上一版末项移入本集合（本函数按差集求新名单）。
-var legacyThreatIntelRefNames = []string{
-	"中科大恶意 IP 名单（USTC）",
-	"FireHOL Level 1 综合黑名单",
-	"Emerging Threats 失陷主机名单",
-}
-
-// UpgradeThreatIntelDefaultPolicyRefs 新增内置威胁源后的升级跟进（2026-12-02
-// 用户裁定）：默认策略「威胁情报拦截」若引用集仍恰等于上一版内置名单集合
-// （用户没改过），把新名单追加进 ip_acl_list_refs；引用集不同（用户增删过）、
-// 含用户自建列表、含悬空 id（由默认策略 apply 路径重建）或策略已禁用则不动
-// ——默认策略目录按既有机制呈现「已修改」/「已禁用」。幂等：已是新形态或
-// 名单未播种时零写。updated_at 随写（集群按快照列同步，从节点要拿到新 refs）。
-func UpgradeThreatIntelDefaultPolicyRefs(database *sql.DB) error {
-	if database == nil {
-		return errors.New("升级跟进威胁情报默认策略: 数据库未初始化")
-	}
-	legacySet := make(map[string]struct{}, len(legacyThreatIntelRefNames))
-	for _, name := range legacyThreatIntelRefNames {
-		legacySet[name] = struct{}{}
-	}
-	var added []ThreatSystemList
-	for _, sl := range ThreatSystemLists() {
-		if _, ok := legacySet[sl.Name]; !ok {
-			added = append(added, sl)
-		}
-	}
-	if len(added) == 0 {
-		return nil
-	}
-	var policyID int64
-	var raw string
-	var enabled int
-	err := database.QueryRow(`SELECT id, COALESCE(ip_acl_list_refs,'[]'), COALESCE(enabled,1) FROM security_policies
-		WHERE name=? AND COALESCE(is_default_policy,0)=1 ORDER BY COALESCE(enabled,1) DESC, id LIMIT 1`, threatIntelDefaultPolicyName).Scan(&policyID, &raw, &enabled)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("升级跟进：读取默认策略 %q: %w", threatIntelDefaultPolicyName, err)
-	}
-	if enabled == 0 {
-		return nil
-	}
-	var ids []int64
-	if err := json.Unmarshal([]byte(raw), &ids); err != nil {
-		return fmt.Errorf("升级跟进：默认策略 %q refs 解析: %w", threatIntelDefaultPolicyName, err)
-	}
-	resolved := make(map[string]struct{}, len(ids))
-	for _, id := range ids {
-		var name string
-		var system int
-		err := database.QueryRow(`SELECT name, COALESCE(system,0) FROM security_ip_lists WHERE id=?`, id).Scan(&name, &system)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("升级跟进：解析名单 id=%d: %w", id, err)
-		}
-		if system != 1 {
-			return nil
-		}
-		if _, ok := legacySet[name]; !ok {
-			return nil
-		}
-		resolved[name] = struct{}{}
-	}
-	if len(resolved) != len(legacySet) {
-		return nil
-	}
-	for _, sl := range added {
-		var id int64
-		err := database.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? AND system=1`, sl.Name).Scan(&id)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("升级跟进：读取新名单 %q: %w", sl.Name, err)
-		}
-		ids = append(ids, id)
-	}
-	newRaw, err := json.Marshal(ids)
-	if err != nil {
-		return fmt.Errorf("升级跟进：序列化 refs: %w", err)
-	}
-	if _, err := database.Exec(`UPDATE security_policies SET ip_acl_list_refs=?, updated_at=datetime('now') WHERE id=?`, string(newRaw), policyID); err != nil {
-		return fmt.Errorf("升级跟进：写默认策略 %q refs: %w", threatIntelDefaultPolicyName, err)
-	}
-	return nil
 }
 
 // threatSystemListLegacyNames 新名 → 旧名（迁移定位键；仅 v2.3.2 名单化初期的

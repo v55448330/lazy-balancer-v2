@@ -557,7 +557,7 @@
 | 外壳 DS-SH 8 | 侧栏 220/64、菜单 44、折叠无障碍、浮层 1901/1900 | ✅ 冻结钉（27.11） |
 | 认证 DS-AU 8 | 卡 400、large 白名单、错误单通道、QR 220 | ✅ 冻结钉（27.12） |
 | 大屏 DS-TS 10 | `--ts-*` 域隔离、KPI 32/11、aria-pressed、减少动效 | ✅ 令牌 + 例外（27.13） |
-| 日志 DS-LG 11 | `.log-viewer` 55vh/320/700、13px、工具条在页签外（工具条结构归 DS-TL） | ✅ 27.14 |
+| 日志 DS-LG 12 | `.log-viewer` 55vh/320/700、13px、工具条在页签外（结构归 DS-TL）；库更新弹框日志持续自动刷新可关闭 | ✅ 27.14 |
 | 流程 DS-FL 8 | 节点/连线语义、单展开、90ms、reduced-motion | ✅ 冻结钉（27.15） |
 | 行编辑 DS-RE 7 | 弹框内 1 层分组卡、行操作 aria、行级错误 | ✅ 冻结钉（27.16） |
 | 导入 DS-IM 8 | 文件选择、分类 chip aria-pressed、确认四门 | ✅ 本批补 aria（27.17） |
@@ -814,7 +814,7 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 - **DS-TS-9** toast/提示容器 `aria-live="polite"`；错误栈可关闭且不遮挡退出/复位入口。（源）
 - **DS-TS-10** 大屏不引入图表库替代自绘（§4 例外，见 27.26-1）：自绘图形的尺寸/色/无障碍由本条约束，不用 ECharts 重写。（源）
 
-### 27.14 日志查看器（DS-LG，11 条｜**A 档**）
+### 27.14 日志查看器（DS-LG，12 条｜**A 档**）
 
 五个入口：规则访问日志（Rules）、应用日志（BasicSettings）、Caddy 四类日志（CaddyGlobalSettings）、
 证书任务日志（CertJobs）、任务日志（TaskMonitor）。**单源**（main.css）：
@@ -838,6 +838,11 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 - **DS-LG-10** 日志内容上限由后端 tail 决定（行数/字节截断），前端**不引入虚拟滚动**：理由见 27.26-13（会破坏浏览器查找与文本复制）。（源）
 - **DS-LG-11** 日志弹框工具条遵守工具行系统（§27.38 DS-TL-1…6：两槽、左上下文右动作簇、单源）；
   规则正文已上提为跨家族条款，本条只做索引。（源）
+- **DS-LG-12** 规则库更新详情弹框（CRS / IP2Region / 威胁情报 / 爬虫地址）的日志面板与任务日志弹框
+  同形（2026-12-02 用户裁定）：「更新日志」标题下挂两槽工具行（左「自动刷新」开关、右复制/暂停，接到
+  同一开关）；弹框打开期间**持续轮询**（任务进行中 2s、空闲 5s；关闭弹框 / 后台标签页停表），终态不再
+  停表；终态联动刷新按运行指纹去重（同一运行只触发一次）。单源 `useLibUpdateDialog`，守卫
+  `tests/libUpdateDialogToolbar.spec.ts`、`libUpdateSession.spec.ts`。（源）
 
 ### 27.15 流程时间线（DS-FL，8 条）
 
@@ -1295,7 +1300,9 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
   `.stat-value/.stat-label/.stat-scope/.tm-kpi-num`。
 - **DS-SC-6 KPI 卡唯一形态**（2026-12-02 用户裁定）：独立 KPI 卡一律「40px 语义色图标块 + 数值 + 指标名」
   左对齐（接入统计 / 通知中心 / 任务监控同形）；**居中形态退役**——其数值行两端对齐让数值贴左、
-  指标名居中，错位难看。卡内不再套 `el-card` 外壳（StatCard 自带面与内边距）。守卫 `statCard.spec.ts` DS-SC-6。
+  指标名居中，错位难看。KPI 内块（`--surface-head` 灰底、无阴影）必须包在外层 `SectionCard`
+  （白底 + `--shadow-card` + 标题/图标）里，不得裸放在页头下，也不再套 `el-card` 外壳。
+  守卫 `statCard.spec.ts` DS-SC-6。
 - **DS-DG-9 弹框内容驱动尺寸**：只展示型弹框（任务详情等）用 `width="fit-content"`
   + `max-width: min(94vw, 960px)`（宽度按内容收缩），高 **80vh**、正文内部滚动。
   **§27.32 DS-DG-10 修订**：任务详情上限 **900**、运行历史视口 **484**（10 行 ×44 +

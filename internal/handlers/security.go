@@ -1275,7 +1275,8 @@ func defaultApplyNotifyEvents(username string, items []db.DefaultApplyItem, rese
 			switch it.Status {
 			case "created":
 				createdPolicies++
-			case "rebuilt":
+			case "rebuilt", "updated":
+				// updated=默认定义更新后的重建（refs 变更同样是策略变更，必须通知/重渲染）
 				rebuiltPolicies++
 			}
 		case "list":

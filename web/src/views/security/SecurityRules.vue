@@ -571,6 +571,10 @@
         @save="saveCRSSchedule"
       />
       <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
+      <div class="log-toolbar">
+        <el-switch v-model="crsAutoRefresh" :active-text="t('common.app.views.secRules.updateDialogs.autoRefresh')" />
+        <LogToolbarActions :text="updateLog" :paused="!crsAutoRefresh" @update:paused="crsAutoRefresh = !$event" />
+      </div>
       <div class="dialog-panel dialog-panel--flush">
         <div ref="updateLogRef" class="update-log-container">
           <pre v-if="updateLog" class="update-log-content">{{ updateLog }}</pre>
@@ -641,6 +645,10 @@
       />
 
       <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
+      <div class="log-toolbar">
+        <el-switch v-model="ip2regionAutoRefresh" :active-text="t('common.app.views.secRules.updateDialogs.autoRefresh')" />
+        <LogToolbarActions :text="ip2regionUpdateLog" :paused="!ip2regionAutoRefresh" @update:paused="ip2regionAutoRefresh = !$event" />
+      </div>
       <div class="dialog-panel dialog-panel--flush">
         <div ref="ip2regionUpdateLogRef" class="update-log-container">
           <pre v-if="ip2regionUpdateLog" class="update-log-content">{{ ip2regionUpdateLog }}</pre>
@@ -708,6 +716,10 @@
         @save="saveThreatSchedule"
       />
       <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
+      <div class="log-toolbar">
+        <el-switch v-model="threatAutoRefresh" :active-text="t('common.app.views.secRules.updateDialogs.autoRefresh')" />
+        <LogToolbarActions :text="threatUpdateLog" :paused="!threatAutoRefresh" @update:paused="threatAutoRefresh = !$event" />
+      </div>
       <div class="dialog-panel dialog-panel--flush">
         <div ref="threatUpdateLogRef" class="update-log-container update-log-container--compact">
           <pre v-if="threatUpdateLog" class="update-log-content">{{ threatUpdateLog }}</pre>
@@ -773,6 +785,10 @@
         @save="saveCrawlerSchedule"
       />
       <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
+      <div class="log-toolbar">
+        <el-switch v-model="crawlerAutoRefresh" :active-text="t('common.app.views.secRules.updateDialogs.autoRefresh')" />
+        <LogToolbarActions :text="crawlerUpdateLog" :paused="!crawlerAutoRefresh" @update:paused="crawlerAutoRefresh = !$event" />
+      </div>
       <div class="dialog-panel dialog-panel--flush">
         <div ref="crawlerUpdateLogRef" class="update-log-container update-log-container--compact">
           <pre v-if="crawlerUpdateLog" class="update-log-content">{{ crawlerUpdateLog }}</pre>
@@ -817,6 +833,7 @@ import SyntaxHighlight from '@/components/SyntaxHighlight.vue'
 import RuleLibScheduleEditor from '@/components/RuleLibScheduleEditor.vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
+import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import { ElMessageBox } from 'element-plus'
 import { request, mfaAwareSuccess } from '@/utils/api'
@@ -1143,6 +1160,7 @@ const threatDialog = useLibUpdateDialog<ThreatUpdateInfo>({
 const {
   visible: threatUpdateDialogVisible,
   logs: threatUpdateLog,
+  autoRefresh: threatAutoRefresh,
   updating: threatUpdateRunning,
   starting: startingThreatUpdate,
   onOpened: onThreatUpdateDialogOpened,
@@ -1164,6 +1182,7 @@ const crawlerDialog = useLibUpdateDialog<ThreatUpdateInfo>({
 const {
   visible: crawlerUpdateDialogVisible,
   logs: crawlerUpdateLog,
+  autoRefresh: crawlerAutoRefresh,
   updating: crawlerUpdateRunning,
   starting: startingCrawlerUpdate,
   onOpened: onCrawlerUpdateDialogOpened,
@@ -2116,6 +2135,7 @@ const crsDialog = useLibUpdateDialog<CRSUpdateInfo>({
 const {
   visible: updateDialogVisible,
   logs: updateLog,
+  autoRefresh: crsAutoRefresh,
   updating: crsUpdateRunning,
   starting: startingUpdate,
   open: manualUpdate,
@@ -2139,6 +2159,7 @@ const ip2regionDialog = useLibUpdateDialog<IP2RegionUpdateInfo>({
 const {
   visible: ip2regionUpdateDialogVisible,
   logs: ip2regionUpdateLog,
+  autoRefresh: ip2regionAutoRefresh,
   updating: ip2regionUpdateRunning,
   starting: startingIP2RegionUpdate,
   open: manualIP2RegionUpdate,

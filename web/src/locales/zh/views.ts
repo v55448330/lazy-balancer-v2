@@ -1108,6 +1108,7 @@ export default {
       'crsTitle': '更新 CRS 规则库',
       'dataSource': '数据源',
       'emptyUpdateLog': '暂无更新日志',
+      'autoRefresh': '自动刷新',
       'ipSubtitle': 'IP2Region 地理归属数据库的更新任务与更新日志',
       'ipTitle': '更新 IP 库',
       'threatSourceSection': '威胁情报来源',

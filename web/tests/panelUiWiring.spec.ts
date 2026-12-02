@@ -421,7 +421,8 @@ test('自动封禁预置名单条目数标注含已到期条目', () => {
 
 test('useLibUpdateDialog 409 路径不得重复立即轮询', () => {
   const text = code('src/composables/useLibUpdateDialog.ts')
-  assert.match(text, /const startPolling = \(\) => \{ polling\.start\(\) \}/, '起轮询只挂定时器（refreshStatus 已拉过本轮）')
+  // 2026-12-02 起 startPolling 受 autoRefresh 开关门控，但起法仍只挂定时器（start，不 resume）
+  assert.match(text, /const startPolling = \(\) => \{ if \(autoRefresh\.value\) polling\.start\(\) \}/, '起轮询只挂定时器（refreshStatus 已拉过本轮）')
   assert.doesNotMatch(text, /startPolling = \(\) => \{ polling\.resume\(\) \}/, 'resume 会立即 run，409/onOpened 路径产生重复请求')
 })
 

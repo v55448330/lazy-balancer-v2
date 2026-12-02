@@ -774,8 +774,9 @@ func TestGlobalConfigCCColumns_retired(t *testing.T) {
 	}
 }
 
-// 旧备份恢复形态（行存在但 is_default_policy=0、描述带种子前缀）：apply
-// 事务内先补标——按 exists 复用而非重复创建同名默认策略。
+// 旧备份恢复形态（行存在但 is_default_policy=0、描述带种子前缀、refs 为空）：apply
+// 事务内先补标，再按「已存在但与默认定义不一致 → 更新」处理（2026-12-02 用户裁定）——
+// 不重复创建同名默认策略，而是按默认定义重建并报 updated。
 func TestApplyDefaultSecurityPolicies_legacyRowHealedInTx(t *testing.T) {
 	database := openMigrationTestDB(t)
 	if err := createTables(); err != nil {
@@ -792,8 +793,8 @@ func TestApplyDefaultSecurityPolicies_legacyRowHealedInTx(t *testing.T) {
 	}
 	for _, it := range items {
 		if it.Kind == "policy" && it.Name == "信任名单" {
-			if it.Status != "exists" {
-				t.Fatalf("legacy default status=%q want exists（同事务补标后复用）", it.Status)
+			if it.Status != "updated" {
+				t.Fatalf("legacy default status=%q want updated（补标后按默认定义更新，不重复创建）", it.Status)
 			}
 		}
 	}

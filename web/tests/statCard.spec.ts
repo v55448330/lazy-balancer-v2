@@ -52,3 +52,13 @@ test('DS-SC-6 KPI 卡唯一形态：图标块 + 数值 + 指标名；centered �
   const mutated = cards.map((c, i) => (i === 0 ? c.replace(/:icon="[^"]*"\s*/, '') : c))
   assert.equal(mutated.filter(hasIcon).length, 3)
 })
+
+test('DS-SC-6 任务监控 KPI 四卡包在外层 SectionCard 内（白底 + 阴影 + 标题，与接入统计/通知中心同形）', () => {
+  const tm = code('src/views/settings/TaskMonitor.vue')
+  const rowAt = tm.indexOf('<el-row :gutter="16" class="tm-kpis">')
+  assert.ok(rowAt > 0, 'KPI 行缺失')
+  const cardAt = tm.lastIndexOf('<SectionCard', rowAt)
+  const cardEnd = tm.indexOf('</SectionCard>', rowAt)
+  assert.ok(cardAt >= 0 && cardEnd > rowAt, 'KPI 行必须在 <SectionCard>…</SectionCard> 之内')
+  assert.match(tm.slice(cardAt, rowAt), /:title="t\('app\.settings\.taskMonitor\.kpi\.title'\)"/, '外层卡片带标题')
+})

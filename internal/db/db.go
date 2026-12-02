@@ -2542,13 +2542,6 @@ func runMigrations() error {
 	if err := SeedSystemIPLists(DB); err != nil {
 		return err
 	}
-	// 新增内置威胁源后的升级跟进（2026-12-02 用户裁定）：默认策略「威胁情报拦截」
-	// 未被用户改过时自动纳入新名单；必须在全部内置名单播种之后（新名单行要能取到 id）。
-	// 只在启动播种路径执行——备份导入恢复（config_backup 也调 SeedSystemIPLists）
-	// 按备份内容落 refs，不在此处改写。
-	if err := UpgradeThreatIntelDefaultPolicyRefs(DB); err != nil {
-		return err
-	}
 	// 预置行描述文案归一由 SeedSystemIPLists（EnsureSystemIPList 的已存在行
 	// 分支）统一承担（种子即文案真相，幂等 UPDATE）——此处不再保留
 	// 针对单一文案的一次性补丁。
@@ -6885,7 +6878,7 @@ type DefaultCatalogPolicy struct {
 	Desc           string   `json:"desc"`
 	PolicyType     string   `json:"policy_type"`
 	Content        string   `json:"content"` // 策略内容一行（展开详情）
-	Status         string   `json:"status"`  // missing | exists | dirty | disabled
+	Status         string   `json:"status"`  // missing | exists | dirty | disabled | outdated（默认定义已更新，待 apply 更新）
 	ListRefs       []string `json:"list_refs"`
 	SystemListRefs []string `json:"system_list_refs"`
 }
@@ -7031,6 +7024,12 @@ func GetDefaultSecurityCatalog() (DefaultSecurityCatalog, error) {
 				return DefaultSecurityCatalog{}, fmt.Errorf("validate default policy %q refs: %w", sd.name, verr)
 			} else if !valid {
 				cp.Status = "dirty"
+			} else if match, merr := policyRefsMatchSeed(DB, pid, sd); merr != nil {
+				return DefaultSecurityCatalog{}, fmt.Errorf("compare default policy %q refs with seed: %w", sd.name, merr)
+			} else if !match {
+				// 默认定义有更新（如新增内置威胁名单）而库内策略仍是旧引用：有效但过期。
+				// 跟进动作由用户在默认策略弹框触发（apply 更新引用，reset 全量重建）。
+				cp.Status = "outdated"
 			}
 		}
 		// 系统名单引用面：信任名单/ACL 两个 refs 列都可能携带 sys: 键
@@ -7079,6 +7078,67 @@ func parseSystemListRef(ref string) (string, bool) {
 // tableQuerier 是只读探测的最小查询面（*sql.DB 与 *sql.Tx 共用）。
 type tableQuerier interface {
 	QueryRow(query string, args ...any) *sql.Row
+}
+
+// policyRefsMatchSeed 判断已存在的默认策略两列 refs 是否与默认定义（种子）一致。
+// 种子键解析为名单 id（"sys:"→系统名单名；其余→用户列表名，缺失的键不计），与库内
+// refs 按排序后的 id 列表逐列比对（与顺序无关）。用于目录的 outdated 判定与 apply 的更新。
+func policyRefsMatchSeed(q tableQuerier, policyID int64, sd defaultPolicySeed) (bool, error) {
+	resolve := func(keys []string) ([]int64, error) {
+		ids := make([]int64, 0, len(keys))
+		for _, key := range keys {
+			var query string
+			var name string
+			if sysName, ok := parseSystemListRef(key); ok {
+				query, name = `SELECT id FROM security_ip_lists WHERE name=? AND system=1`, sysName
+			} else {
+				found := false
+				for _, l := range defaultIPListSeeds {
+					if l.Key == key {
+						query, name, found = `SELECT id FROM security_ip_lists WHERE name=? AND system=0`, l.Name, true
+						break
+					}
+				}
+				if !found {
+					continue
+				}
+			}
+			var id int64
+			err := q.QueryRow(query, name).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			ids = append(ids, id)
+		}
+		return ids, nil
+	}
+	wantWL, err := resolve(sd.ipWLRefKeys)
+	if err != nil {
+		return false, err
+	}
+	wantACL, err := resolve(sd.ipACLRefKeys)
+	if err != nil {
+		return false, err
+	}
+	var wlRaw, aclRaw string
+	if err := q.QueryRow(`SELECT COALESCE(ip_whitelist_refs,'[]'), COALESCE(ip_acl_list_refs,'[]') FROM security_policies WHERE id=?`, policyID).Scan(&wlRaw, &aclRaw); err != nil {
+		return false, err
+	}
+	var gotWL, gotACL []int64
+	if err := json.Unmarshal([]byte(wlRaw), &gotWL); err != nil {
+		return false, fmt.Errorf("ip_whitelist_refs: %w", err)
+	}
+	if err := json.Unmarshal([]byte(aclRaw), &gotACL); err != nil {
+		return false, fmt.Errorf("ip_acl_list_refs: %w", err)
+	}
+	slices.Sort(wantWL)
+	slices.Sort(gotWL)
+	slices.Sort(wantACL)
+	slices.Sort(gotACL)
+	return slices.Equal(wantWL, gotWL) && slices.Equal(wantACL, gotACL), nil
 }
 
 // rowExists 只读存在性探测：sql.ErrNoRows=缺席，其余错误上抛。
@@ -7329,11 +7389,19 @@ func applyDefaultSecurityPolicies(actorID int64, reset bool) ([]DefaultApplyItem
 				if verr != nil {
 					return fmt.Errorf("validate refs of %q: %w", sd.name, verr)
 				}
+				outdated := false
+				if existingEnabled != 0 && valid {
+					match, merr := policyRefsMatchSeed(tx, existingID, sd)
+					if merr != nil {
+						return fmt.Errorf("compare refs of %q with seed: %w", sd.name, merr)
+					}
+					outdated = !match
+				}
 				switch {
-				// 用户禁用优先于引用已脏：disabled 的默认策略
+				// 用户禁用优先于引用已脏/过期：disabled 的默认策略
 				// 即使引用的列表被删也不重建不改写（保留用户意图），仅 reset
-				// 恢复——与目录 status 判定序一致（disabled 压过 dirty）。
-				case reset || (existingEnabled != 0 && !valid):
+				// 恢复——与目录 status 判定序一致（disabled 压过 dirty/outdated）。
+				case reset || (existingEnabled != 0 && (!valid || outdated)):
 					// 删除覆盖全部同名默认行（不只选中的单行）：
 					// 历史重复默认行随重建一并收敛；绑定从全部命中行捕获迁移。
 					rows, qerr := tx.Query(`SELECT rule_caddy_id, COALESCE(rank,0) FROM security_policy_bindings
@@ -7358,6 +7426,10 @@ func applyDefaultSecurityPolicies(actorID int64, reset bool) ([]DefaultApplyItem
 						return fmt.Errorf("clean dirty policy %q: %w", sd.name, derr)
 					}
 					status = "rebuilt"
+					if !reset && valid && outdated {
+						// 默认定义更新后的跟进：按新定义重建（绑定迁移同重建路径），结果报「已更新」。
+						status = "updated"
+					}
 					rebuild = true
 				case existingEnabled == 0:
 					// 用户禁用的默认策略：保留原貌（不改写用户意图，即使引用
