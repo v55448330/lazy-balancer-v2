@@ -6,8 +6,10 @@ package notify
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,9 +68,13 @@ func processPendingBatch(ctx context.Context) {
 }
 
 // deliverOne 单行投递：展开订阅选定通道→failed_only 重发过滤（retry_channel_ids
-// 非空时仅发指定通道，消费后清空）→逐通道发送（失败重试 1 次）→每通道结果落
-// notification_delivery_channels（概览分布统计事实源）→主表状态收口
-// （全成功 sent / 部分失败 partial / 全失败 failed）。
+// 非空时仅发指定通道，消费后清空）→逐通道发送（失败重试 1 次；多片微信消息
+// 部分送达不整信重发）→每通道结果落 notification_delivery_channels（概览分布
+// 统计事实源）→主表状态收口（全成功 sent / 部分失败 partial / 全失败 failed）。
+// 通道/订阅读失败不吞错：经 markDeliveryReadFailure 推进状态（attempts+1、
+// 错误留痕，连续失败转 dead 可手工重发）——旧行为直接 return，行永驻 pending
+// 且无法重发；订阅读失败吞成零值会把显式 '[]'（不
+// 投递）与部分选定用户 fail-open 放大成「全部启用通道」。
 func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 	retryIDs := deliveryRetryChannelIDs(id)
 	// 日报模板变量：把载荷 values 注入 msg.Fields，供内容模板 {{requests}} 等替换。
@@ -78,12 +84,28 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 	channels, err := channelsForUser(userID)
 	if err != nil {
 		taskLogWarn(ctx, "delivery", "notify 通道查询失败（delivery=%d）: %v", id, err)
+		markDeliveryReadFailure(id, fmt.Sprintf("通道查询失败: %v", err))
 		return
 	}
-	// 订阅通道选择三态：无订阅行/缺省=全部启用通道（默认订阅语义）；
+	// 订阅通道选择三态：缺行/缺省=全部启用通道（默认订阅语义）；
 	// '[]' 显式空选=不投递任何通道（用户裁定：全不选=不订阅）；
-	// 非空数组=仅发选定通道。
-	sel := subscriptionChannelSelectionFor(userID, msg.EventType)
+	// 非空数组=仅发选定通道；坏 JSON=零值兜底（既有裁定：配置损坏不得中断
+	// 投递，零值等价「全部启用通道+无模板」）。读错误（表缺失/锁冲突等）≠
+	// 上述任何一态：吞掉即 fail-open（见函数注释），必须 fail-closed。
+	sel, err := subscriptionChannelSelectionFor(userID, msg.EventType)
+	if err != nil {
+		taskLogWarn(ctx, "delivery", "notify 订阅查询失败（delivery=%d）: %v", id, err)
+		markDeliveryReadFailure(id, fmt.Sprintf("订阅查询失败: %v", err))
+		return
+	}
+	// 事件级模板同在发送前读取（原在 sendToChannels 循环外读且吞错）：读失败
+	// 与 selection 同处置，不再吞成「无模板」继续发送。
+	eventTpl, err := subscriptionTemplateFor(userID, msg.EventType)
+	if err != nil {
+		taskLogWarn(ctx, "delivery", "notify 订阅模板查询失败（delivery=%d）: %v", id, err)
+		markDeliveryReadFailure(id, fmt.Sprintf("订阅查询失败: %v", err))
+		return
+	}
 	if sel.explicitEmpty {
 		clearDeliveryRetryChannels(id)
 		markDelivery(id, "dead", true, "规则未选择接收通道（不投递）")
@@ -116,7 +138,7 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 		markDelivery(id, "dead", true, "无启用的通知通道")
 		return
 	}
-	errs, sentAny := sendToChannels(ctx, id, userID, channels, sel.templates, msg)
+	errs, sentAny := sendToChannels(ctx, id, userID, channels, sel.templates, eventTpl, msg)
 	if sentAny {
 		if len(errs) > 0 {
 			reason := "部分通道失败: " + strings.Join(errs, "; ")
@@ -137,8 +159,11 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 // 突发批量把出站连接打爆。
 const sendToChannelConcurrency = 3
 
-// sendToChannels 逐通道渲染+发送（失败重试 1 次）+结果落行。deliverOne 与
-// 规则测试共用：模板优先级链=事件×通道模板 > 事件级模板 > 通道样式 > 默认。
+// sendToChannels 逐通道渲染+发送（失败重试 1 次；多片微信消息部分送达不整信
+// 重发）+结果落行。deliverOne 与规则测试共用：模板优先级链=事件×通道模板 >
+// 事件级模板 > 通道样式 > 默认。事件级模板（同一 user×event 对所有通道相同）
+// 由调用方读好传入 eventTpl——deliverOne 在发送前统一读，读失败统一走读失败
+// 处置（不再在本函数内吞错）。
 // deliveryID=0 时不落结果行（测试发送不污染投递统计）。
 // 并发：≤sendToChannelConcurrency 个通道并行发送（慢通道不阻塞其余通道），
 // 结果按通道序收集后统一落行——落库仍在单 goroutine，保持既有语义与顺序。
@@ -165,7 +190,8 @@ func wxChannelCredentialsConfigured(targetJSON string) bool {
 	return wxTargetBotKey(targetJSON) != ""
 }
 
-// sendOneChannel 单通道发送（含重试 1 次与就绪门），不落库。
+// sendOneChannel 单通道发送（含整信重试 1 次与就绪门），不落库。多片微信
+// 消息部分送达（errWxChunksPartiallySent，见 sendWxMessage）不整信重发。
 func sendOneChannel(ctx context.Context, ch deliveryTarget, channelTpl, eventTpl string, msg Message) channelSendResult {
 	// 通道就绪门（2026-11-22 用户裁定）：微信会话失效后不再允许发送，
 	// 跳过并留可见原因（投递记录可见），直到重新绑定且会话就绪。未配置
@@ -229,7 +255,10 @@ func sendOneChannel(ctx context.Context, ch deliveryTarget, channelTpl, eventTpl
 	styledTarget := MergeStyleIntoTarget(ch.Target, ch.StyleConfig)
 	sendStart := time.Now()
 	sendErr := sendToChannel(ctx, ch.Type, styledTarget, chMsg)
-	if sendErr != nil {
+	// 整信重试 1 次（既有语义），但部分送达（errWxChunksPartiallySent：多片
+	// 微信消息已有前 k-1 片到达接收方）不得整信重发——重发会把已送达片段重复
+	// 发给接收方。三层重试语义（片内重试/整信重试/部分送达不重发）见 sendWxMessage。
+	if sendErr != nil && !errors.Is(sendErr, errWxChunksPartiallySent) {
 		sendErr = sendToChannel(ctx, ch.Type, styledTarget, chMsg)
 	}
 	durMs := time.Since(sendStart).Milliseconds()
@@ -239,11 +268,7 @@ func sendOneChannel(ctx context.Context, ch deliveryTarget, channelTpl, eventTpl
 	return channelSendResult{sent: true, durMs: durMs}
 }
 
-func sendToChannels(ctx context.Context, deliveryID, userID int64, channels []deliveryTarget, channelTpls map[int64]string, msg Message) ([]string, bool) {
-	// 事件级模板（同一 user×event 对所有通道相同）：提升到循环外，避免逐通道
-	// 重复查库。
-	eventTpl := subscriptionTemplateFor(userID, msg.EventType)
-
+func sendToChannels(ctx context.Context, deliveryID, userID int64, channels []deliveryTarget, channelTpls map[int64]string, eventTpl string, msg Message) ([]string, bool) {
 	results := make([]channelSendResult, len(channels))
 	sem := make(chan struct{}, sendToChannelConcurrency)
 	var wg sync.WaitGroup
@@ -287,7 +312,10 @@ func EnqueueTestDelivery(userID int64, eventType string) error {
 	if !ok {
 		return errors.New("事件不在目录: " + eventType)
 	}
-	sel := subscriptionChannelSelectionFor(userID, eventType)
+	sel, err := subscriptionChannelSelectionFor(userID, eventType)
+	if err != nil {
+		return err
+	}
 	if sel.explicitEmpty {
 		return errors.New("规则未选择接收通道")
 	}
@@ -411,20 +439,32 @@ func CleanupExpiredMCPSessions(ctx context.Context) {
 
 // subscriptionTemplateFor 事件级消息模板（notification_subscriptions.body_template；
 // 优先于通道模板——投递 Daemon 的 renderStyleTemplate 同占位符集）。
-func subscriptionTemplateFor(userID int64, eventType string) string {
+// 返回三态口径：缺行（sql.ErrNoRows）=空模板 + nil（默认订阅语义：无事件级
+// 模板）；行存在=模板值（空串即无模板）；其它读错误上抛——调用方（deliverOne）
+// 统一走读失败处置，吞掉会把读失败伪装成「无模板」继续发送。
+func subscriptionTemplateFor(userID int64, eventType string) (string, error) {
 	var tpl string
-	_ = db.DB.QueryRow(`SELECT COALESCE(body_template,'') FROM notification_subscriptions
+	err := db.DB.QueryRow(`SELECT COALESCE(body_template,'') FROM notification_subscriptions
 		WHERE user_id=? AND event_type=?`, userID, eventType).Scan(&tpl)
-	return tpl
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return tpl, nil
 }
 
 // subscriptionChannelSelectionsFor 批量版本（dispatch 热路径）：一次
 // `event_type=? AND user_id IN (…)` 查询替代逐用户单查（N+1）。缺行用户
-// 不出现在返回 map 中，调用方按零值（=默认订阅语义）处理。
-func subscriptionChannelSelectionsFor(eventType string, userIDs []int64) map[int64]channelSelection {
+// 不出现在返回 map 中，调用方按零值（=默认订阅语义）处理。查询失败或行内
+// Scan 失败上抛——dispatch 侧 fail-closed（本轮未投递、WARN 留痕，与
+// subscribersFor 失败同口径）：吞掉会把显式 '[]'（不投递）与部分选定用户
+// fail-open 放大成「全部启用通道」。坏 JSON 仍按行内零值兜底（既有裁定）。
+func subscriptionChannelSelectionsFor(eventType string, userIDs []int64) (map[int64]channelSelection, error) {
 	out := make(map[int64]channelSelection, len(userIDs))
 	if len(userIDs) == 0 || db.DB == nil {
-		return out
+		return out, nil
 	}
 	ph := make([]string, len(userIDs))
 	args := make([]any, 0, len(userIDs)+1)
@@ -436,14 +476,14 @@ func subscriptionChannelSelectionsFor(eventType string, userIDs []int64) map[int
 	rows, err := db.DB.Query(`SELECT user_id, COALESCE(channel_ids,''), COALESCE(channel_templates,'')
 		FROM notification_subscriptions WHERE event_type=? AND user_id IN (`+strings.Join(ph, ",")+`)`, args...)
 	if err != nil {
-		return out
+		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var uid int64
 		var idsRaw, tplRaw string
 		if err := rows.Scan(&uid, &idsRaw, &tplRaw); err != nil {
-			continue
+			return nil, err
 		}
 		sel := channelSelection{ids: map[int64]bool{}, templates: map[int64]string{}}
 		if idsRaw != "" {
@@ -469,7 +509,10 @@ func subscriptionChannelSelectionsFor(eventType string, userIDs []int64) map[int
 		}
 		out[uid] = sel
 	}
-	return out
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // channelSelection 订阅的通道选择三态：explicitEmpty=显式 '[]'（不投递）；
@@ -480,13 +523,27 @@ type channelSelection struct {
 	explicitEmpty bool
 }
 
-// subscriptionChannelSelectionFor 读订阅通道选择+每通道模板（坏 JSON=零值兜底，
-// 派发路径不可因配置损坏中断投递）。
-func subscriptionChannelSelectionFor(userID int64, eventType string) channelSelection {
+// subscriptionChannelSelectionFor 读订阅通道选择+每通道模板。返回三态口径：
+//   - 缺行（sql.ErrNoRows）=零值 + nil（默认订阅语义：全部启用通道+无模板）；
+//   - 行存在但 channel_ids/channel_templates 为坏 JSON=对应字段零值兜底
+//     （既有裁定：配置损坏不中断投递——但坏 JSON 兜的是「该字段按默认」，
+//     与读错误不同）；
+//   - 行存在且 JSON 合法=显式选择。
+//
+// 除缺行外的读错误（表缺失/锁冲突等）上抛——调用方（deliverOne /
+// EnqueueTestDelivery）统一走读失败处置；吞掉会把显式 '[]'（不投递）与部分
+// 选定用户 fail-open 放大成「全部启用通道」。
+func subscriptionChannelSelectionFor(userID int64, eventType string) (channelSelection, error) {
 	out := channelSelection{ids: map[int64]bool{}, templates: map[int64]string{}}
 	var idsRaw, tplRaw string
-	_ = db.DB.QueryRow(`SELECT COALESCE(channel_ids,''), COALESCE(channel_templates,'') FROM notification_subscriptions
+	err := db.DB.QueryRow(`SELECT COALESCE(channel_ids,''), COALESCE(channel_templates,'') FROM notification_subscriptions
 		WHERE user_id=? AND event_type=?`, userID, eventType).Scan(&idsRaw, &tplRaw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
 	if idsRaw != "" {
 		var ids []int64
 		if json.Unmarshal([]byte(idsRaw), &ids) == nil {
@@ -508,5 +565,5 @@ func subscriptionChannelSelectionFor(userID int64, eventType string) channelSele
 			}
 		}
 	}
-	return out
+	return out, nil
 }

@@ -109,9 +109,9 @@ test('受信代理关闭态：不做行内校验、不提示存量错误（保�
 })
 
 test('自动封禁状态读取仅最新一次可写状态/错误位', () => {
-  const page = code('src/views/security/SecurityEvents.vue')
-  assert.match(page, /let autobanStatusSeq = 0/)
-  const fetch = section(page, 'const fetchAutobanStatus = async', 'const autobanDialogVisible')
+  const composable = code('src/composables/useAutobanStatus.ts')
+  assert.match(composable, /let autobanStatusSeq = 0/)
+  const fetch = section(composable, 'const fetchAutobanStatus = async', 'const invalidate = ')
   // 恰好三次：成功分支两处（状态响应到达后；绑定数补读返回后——补读期间可能已被更新的
   // 一次请求超越，此时不得写入旧绑定数）与失败（catch）分支一处——`assert.match`
   // 的 /g 只求「至少一次」，删掉其中一支的回归仍绿。
@@ -120,6 +120,12 @@ test('自动封禁状态读取仅最新一次可写状态/错误位', () => {
     3,
     '成功（含绑定数补读后）与失败分支都要守卫（缺一处即旧响应覆盖新状态）',
   )
+  // 两页都必须经单源 composable 消费（总览页曾有无守卫副本：先发的旧响应后到
+  // 覆盖新状态且不自愈）；手写副本与端点直连一律退役。
+  for (const page of ['src/views/security/SecurityEvents.vue', 'src/views/security/SecurityOverview.vue']) {
+    assert.match(code(page), /useAutobanStatus</, `${page} 必须经 useAutobanStatus 消费状态读取（单源守卫）`)
+    assert.doesNotMatch(code(page), /autobanStatusSeq|\/security\/autoban\/status/, `${page} 不得残留手写状态读取/会话序副本`)
+  }
 })
 
 test('规则库信息低频回刷且自动更新开关乐观置值', () => {

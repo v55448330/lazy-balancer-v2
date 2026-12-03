@@ -542,6 +542,9 @@ func TestSecurityEventsLiveDedupe_sharesScalarStateWithArchivePath(t *testing.T)
 // host 映射时，rule_caddy_id/rule_name/policy_id/policy_name 必须保留首行值，
 // 否则事件变成「blocked + 无规则 + 无策略」并从按策略/规则的 24h 计数与检索
 // 中消失。结论列（action/评分）照常覆盖。
+// rank 门：仅当新结论 rank 严格高于行内现有结论时才 UPDATE——真实改判返回
+// upgraded=true；行结论已同级（重放重入形态）时跳过并返回 upgraded=false，
+// 行内容零改写。
 func TestUpgradeDedupedEvent_preservesAttributionWhenNewAttributionEmpty(t *testing.T) {
 	dataDir := t.TempDir()
 	if err := initSecurityEventsTestDB(t, dataDir); err != nil {
@@ -562,12 +565,16 @@ func TestUpgradeDedupedEvent_preservesAttributionWhenNewAttributionEmpty(t *test
 		t.Fatal(err)
 	}
 	rec := &securityEventRecord{Action: "blocked", AnomalyScore: 9, RuleTriggered: "blocked-rule", DurationUs: 30, PrecheckUs: 40}
-	if err := securityEventsUpgradeDedupedEvent(tx, "tid-1", rec, securityEventsRuleRef{}, 0, ""); err != nil {
+	upgraded, err := securityEventsUpgradeDedupedEvent(tx, "tid-1", rec, securityEventsRuleRef{}, 0, "")
+	if err != nil {
 		tx.Rollback()
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
+	}
+	if !upgraded {
+		t.Fatal("logged 行的真实改判必须 upgraded=true")
 	}
 	var action, ruleID, ruleName, policyName string
 	var policyID int
@@ -582,19 +589,53 @@ func TestUpgradeDedupedEvent_preservesAttributionWhenNewAttributionEmpty(t *test
 		t.Fatalf("归因被空值覆盖: rule=%q policy=%d ruleName=%q policyName=%q", ruleID, policyID, ruleName, policyName)
 	}
 
-	// 有归因时照常覆盖（拦截引擎的归因优先）。
+	// 同级重入（重放形态：行已是 blocked，再以更强归因重放同结论改判）必须
+	// 被 rank 门跳过：upgraded=false、行内容零改写（归因保留首行值）。
 	tx, err = db.MetricsDB.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := securityEventsUpgradeDedupedEvent(tx, "tid-1", rec, securityEventsRuleRef{caddyID: "lb_rule2", name: "rule two"}, 8, "policy-eight"); err != nil {
+	upgraded, err = securityEventsUpgradeDedupedEvent(tx, "tid-1", rec, securityEventsRuleRef{caddyID: "lb_rule2", name: "rule two"}, 8, "policy-eight")
+	if err != nil {
 		tx.Rollback()
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
+	if upgraded {
+		t.Fatal("行结论已同级时必须被 rank 门跳过（upgraded=false）")
+	}
 	if err := db.MetricsDB.QueryRow(`SELECT COALESCE(rule_caddy_id,''), COALESCE(policy_id,0), COALESCE(rule_name,''), COALESCE(policy_name,'') FROM security_events WHERE transaction_id='tid-1'`).
+		Scan(&ruleID, &policyID, &ruleName, &policyName); err != nil {
+		t.Fatal(err)
+	}
+	if ruleID != "lb_rule1" || policyID != 7 || ruleName != "rule name" || policyName != "policy-seven" {
+		t.Fatalf("同级重入不得改写归因: rule=%q policy=%d ruleName=%q policyName=%q", ruleID, policyID, ruleName, policyName)
+	}
+
+	// 有归因时照常覆盖（拦截引擎的归因优先）——对一条真实 logged 行的新改判。
+	if _, err := db.MetricsDB.Exec(`INSERT INTO security_events
+		(event_time, rule_caddy_id, policy_id, client_ip, method, uri, event_type, rule_triggered, rule_msg, action, anomaly_score, rule_name, policy_name, transaction_id, duration_us, precheck_us, request_headers, request_body)
+		VALUES ('2026-10-14 10:00:00','lb_rule1',7,'45.33.32.9','GET','/x','1','score rule','score msg','logged',5,'rule name','policy-seven','tid-2',10,20,'','')`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = db.MetricsDB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err = securityEventsUpgradeDedupedEvent(tx, "tid-2", rec, securityEventsRuleRef{caddyID: "lb_rule2", name: "rule two"}, 8, "policy-eight")
+	if err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if !upgraded {
+		t.Fatal("logged 行的真实改判必须 upgraded=true")
+	}
+	if err := db.MetricsDB.QueryRow(`SELECT COALESCE(rule_caddy_id,''), COALESCE(policy_id,0), COALESCE(rule_name,''), COALESCE(policy_name,'') FROM security_events WHERE transaction_id='tid-2'`).
 		Scan(&ruleID, &policyID, &ruleName, &policyName); err != nil {
 		t.Fatal(err)
 	}

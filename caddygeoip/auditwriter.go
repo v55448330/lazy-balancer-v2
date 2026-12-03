@@ -2382,9 +2382,15 @@ const auditFlushCoalescedDrainWait = 200 * time.Millisecond
 // （实例数 = 规则数）。持续审计流量下 pending 很难为 0，每个实例都等满
 // auditShutdownDrainWait，收尾成本即「规则数 × 3s」（管理面 /load 卡顿）。
 // 窗口内的重复调用跳过排空等待（首个调用已把同一批管线排空，其后的等待纯属
-// 叠加），但**不跳过刷盘本身**——见 FlushAuditPipelines。窗口远小于两次
-// reload 的间隔，且 500ms 周期刷盘兜底尾部行。var 供测试收窄。
-var auditFlushCoalesceWindow = auditShutdownDrainWait
+// 叠加），但**不跳过刷盘本身**——见 FlushAuditPipelines。
+//
+// 窗口取 2×auditShutdownDrainWait（而非 =drainWait）：串行 Cleanup 形态下，
+// 首个实例等满 drainWait 返回时恰好落在 =drainWait 的窗口边界（n-last ≥ 窗口），
+// 串行后续实例会重新领取资格再等满——合并失效（收尾总时长 = 规则数×3s）。
+// 放宽到 2× 保证首个等满返回后、串行后续实例仍落在窗口内快进（收尾总时长
+// ≈ 单窗口，与规则数解耦）。窗口仍远小于两次 reload 的间隔，且 500ms 周期
+// 刷盘兜底尾部行。var 供测试收窄。
+var auditFlushCoalesceWindow = 2 * auditShutdownDrainWait
 
 // auditLastFlushNano 是最近一次领到冲刷资格的时刻（单调读数，基线见
 // auditFlushClockBase；0=从未冲刷）。CAS 领取保证并发 Cleanup 只有一个走
@@ -2437,7 +2443,9 @@ func (p *auditPipeline) flushQuiesced() {
 // 合并窗口（claimAuditFlush）：一次 reload 会按规则数调用 N 次本函数，
 // 只有窗口内首个调用付出完整排空等待（auditShutdownDrainWait），其余走
 // 小额有界排空（auditFlushCoalescedDrainWait，全体管线共享一次等待）——
-// 收尾成本与实例数解耦。窗口内若紧跟进程停止，这次 Cleanup 就是唯一收尾
+// 收尾成本与实例数解耦；串行 Cleanup 形态下首个等满返回仍落在窗口内
+// （窗口 = 2×drainWait，见 auditFlushCoalesceWindow），后续实例同样快进。
+// 窗口内若紧跟进程停止，这次 Cleanup 就是唯一收尾
 // 机会：**省掉的只能是等待时长**，bufio 残留与已在队/在途行都要尽量落盘
 // （旧实现窗口分支只 flush bufio，队列里最多 2048 行随进程退出静默丢失且
 // 侧车 dropped/io_errors 不统计该类丢失）。

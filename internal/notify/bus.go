@@ -141,7 +141,14 @@ func dispatch(evt Event) {
 		log.Printf("WARN: notify 查询订阅者失败（事件 %s 本轮未投递）: %v", evt.Type, err)
 		return
 	}
-	selections := subscriptionChannelSelectionsFor(evt.Type, userIDs)
+	// 订阅通道选择批查：读失败 fail-closed（本轮未投递，与 subscribersFor 失败
+	// 同口径）——吞掉返回空 map 会把显式 '[]'（不投递）与部分选定用户 fail-open
+	// 放大成「全部通道投递 + MCP 推送」。
+	selections, err := subscriptionChannelSelectionsFor(evt.Type, userIDs)
+	if err != nil {
+		log.Printf("WARN: notify 查询订阅通道选择失败（事件 %s 本轮未投递）: %v", evt.Type, err)
+		return
+	}
 	for _, uid := range userIDs {
 		// 显式 '[]'=不投递：不得先落 pending 再由投递 Daemon 判 dead——那些
 		// 注定失败的行会稀释概览成功率分母（用户裁定「全不选=不订阅」）。

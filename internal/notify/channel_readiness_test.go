@@ -32,7 +32,7 @@ func TestSendToChannels_skipsStaleWxSession(t *testing.T) {
 	// 凭据齐全（receiver+token）但会话未就绪：跳过原因=会话待刷新
 	// （receiver/token 缺空的「凭据未配置」文案见 notify_semantics_hardening_test.go）。
 	channels := []deliveryTarget{{ChannelID: 7, Name: "微信测试", Type: "wx_clawbot", Target: `{"receiver":"wxid-x","token":"tkn"}`}}
-	errs, sent := sendToChannels(context.Background(), 0, 1, channels, nil, Message{EventType: "cfg.caddy_apply_failed", Level: "warn", Title: "T", Body: "B"})
+	errs, sent := sendToChannels(context.Background(), 0, 1, channels, nil, "", Message{EventType: "cfg.caddy_apply_failed", Level: "warn", Title: "T", Body: "B"})
 	if fake.calls != 0 {
 		t.Fatalf("会话未就绪仍调用了发送器：calls=%d", fake.calls)
 	}
@@ -44,7 +44,7 @@ func TestSendToChannels_skipsStaleWxSession(t *testing.T) {
 	}
 	// 就绪后正常发送
 	wxSessionReadyForDelivery = func(string) bool { return true }
-	errs2, sent2 := sendToChannels(context.Background(), 0, 1, channels, nil, Message{EventType: "cfg.caddy_apply_failed", Level: "warn", Title: "T", Body: "B"})
+	errs2, sent2 := sendToChannels(context.Background(), 0, 1, channels, nil, "", Message{EventType: "cfg.caddy_apply_failed", Level: "warn", Title: "T", Body: "B"})
 	if fake.calls != 1 || !sent2 || len(errs2) != 0 {
 		t.Fatalf("就绪后应正常发送: calls=%d sent=%v errs=%v", fake.calls, sent2, errs2)
 	}

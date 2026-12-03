@@ -441,6 +441,12 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 	var owner int64
 	var typ, name, currentTarget, currentStyle string
 	if err := db.DB.QueryRow(`SELECT user_id, type, name, COALESCE(target,''), COALESCE(style_config,'{}') FROM notification_channels WHERE id=?`, id).Scan(&owner, &typ, &name, &currentTarget, &currentStyle); err != nil {
+		// 行缺失之外一律 500（读失败键）：DB 忙/锁/关停伪装成「不存在」会误导
+		// 属主且零日志（同 notification_rules/mfa 分判口径）。
+		if !errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
+			return
+		}
 		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "notify.channelNotFound"))
 		return
 	}
@@ -568,6 +574,10 @@ func (h *Handlers) DeleteNotificationChannel(c *gin.Context) {
 	var owner int64
 	var typ, name, currentTarget string
 	if err := db.DB.QueryRow(`SELECT user_id, type, name, COALESCE(target,'') FROM notification_channels WHERE id=?`, id).Scan(&owner, &typ, &name, &currentTarget); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
+			return
+		}
 		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "notify.channelNotFound"))
 		return
 	}
@@ -601,6 +611,10 @@ func (h *Handlers) TestNotificationChannel(c *gin.Context) {
 	var typ, target, name, style string
 	var owner int64
 	if err := db.DB.QueryRow(`SELECT user_id, type, target, name, COALESCE(style_config,'') FROM notification_channels WHERE id=?`, id).Scan(&owner, &typ, &target, &name, &style); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
+			return
+		}
 		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "notify.channelNotFound"))
 		return
 	}

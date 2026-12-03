@@ -160,11 +160,11 @@ func TestSendToChannels_titleSuffixOnlyForEvents(t *testing.T) {
 	RegisterSenderForTest(t, "test-title", cap)
 	channels := []deliveryTarget{{ChannelID: 1, Name: "邮件", Type: "test-title", Target: "{}"}}
 
-	if _, sent := sendToChannels(context.Background(), 0, 1, channels, nil,
+	if _, sent := sendToChannels(context.Background(), 0, 1, channels, nil, "",
 		Message{EventType: "cfg.caddy_apply_failed", Level: "warn", Title: "T", Body: "B"}); !sent {
 		t.Fatal("事件消息未发送")
 	}
-	if _, sent := sendToChannels(context.Background(), 0, 1, channels, nil,
+	if _, sent := sendToChannels(context.Background(), 0, 1, channels, nil, "",
 		Message{EventType: EvtDailyReport, Level: "info", Title: "每日日报", Body: "{}"}); !sent {
 		t.Fatal("日报消息未发送")
 	}
@@ -195,21 +195,21 @@ func TestSendToChannels_wxSkipReasonDistinguishesCredentials(t *testing.T) {
 
 	// receiver 空 → 凭据未配置
 	errs, _ := sendToChannels(context.Background(), 0, 1,
-		[]deliveryTarget{{ChannelID: 1, Type: "wx_clawbot", Target: `{"receiver":""}`}}, nil, msg)
+		[]deliveryTarget{{ChannelID: 1, Type: "wx_clawbot", Target: `{"receiver":""}`}}, nil, "", msg)
 	if len(errs) != 1 || !strings.Contains(errs[0], "微信凭据未配置") {
 		t.Fatalf("receiver 空应报“微信凭据未配置”: %v", errs)
 	}
 
 	// receiver 有值、token/key 空（无全局凭据）→ 凭据未配置
 	errs, _ = sendToChannels(context.Background(), 0, 1,
-		[]deliveryTarget{{ChannelID: 2, Type: "wx_clawbot", Target: `{"receiver":"wxid-x"}`}}, nil, msg)
+		[]deliveryTarget{{ChannelID: 2, Type: "wx_clawbot", Target: `{"receiver":"wxid-x"}`}}, nil, "", msg)
 	if len(errs) != 1 || !strings.Contains(errs[0], "微信凭据未配置") {
 		t.Fatalf("token/key 空应报“微信凭据未配置”: %v", errs)
 	}
 
 	// 凭据齐全但会话未就绪 → 会话待刷新
 	errs, _ = sendToChannels(context.Background(), 0, 1,
-		[]deliveryTarget{{ChannelID: 3, Type: "wx_clawbot", Target: `{"receiver":"wxid-x","token":"tkn"}`}}, nil, msg)
+		[]deliveryTarget{{ChannelID: 3, Type: "wx_clawbot", Target: `{"receiver":"wxid-x","token":"tkn"}`}}, nil, "", msg)
 	if len(errs) != 1 || !strings.Contains(errs[0], "会话待刷新") {
 		t.Fatalf("凭据齐全时应报会话待刷新: %v", errs)
 	}
@@ -260,7 +260,7 @@ func TestSendToChannels_boundedConcurrentResultsComplete(t *testing.T) {
 		{ChannelID: 4, Type: "test-ok", Target: "{}"},
 		{ChannelID: 5, Type: "test-ok", Target: "{}"},
 	}
-	errs, sent := sendToChannels(context.Background(), 0, 1, channels, nil,
+	errs, sent := sendToChannels(context.Background(), 0, 1, channels, nil, "",
 		Message{EventType: "cfg.caddy_apply_failed", Level: "warn", Title: "T", Body: "B"})
 	if !sent {
 		t.Fatal("有成功通道时必须 sentAny=true")

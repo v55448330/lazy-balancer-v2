@@ -462,7 +462,9 @@ import type { EChartsOption } from 'echarts'
 import { securityActionColors } from '@/utils/chartTheme'
 import { axisChartBase, barSeries, pieChartBase } from '@/utils/chartBase'
 import { ingestionWarningMessage, type IngestionHealth } from '@/utils/ingestionHealth'
-import { autobanStateLabel, autobanStatValue, isAutobanIneffective, autobanEscalationShortKey, autobanDurationLabel, autobanScopeLabel, isAutobanScopeMember, autobanMissingPolicyId, isAutobanBoundWithoutTraffic } from '@/utils/autobanStatus'
+import { autobanStateLabel, autobanStatValue, autobanEscalationShortKey, autobanDurationLabel, autobanScopeLabel, isAutobanScopeMember } from '@/utils/autobanStatus'
+import { useAutobanStatus } from '@/composables/useAutobanStatus'
+import type { AutobanStatus } from '@/composables/useAutobanStatus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
@@ -745,61 +747,33 @@ const fetchBlockedEvents = async () => {
 // 「最近拦截事件」卡的下钻：不带筛选打开事件页。
 const goToEvents = () => { window.open(pageUrl('security-events'), '_blank', 'noopener') }
 
-// 自动封禁卡（独立整行）：数据源 /security/autoban/status，与事件页状态卡同源。
+// 自动封禁卡（独立整行）：数据源 /security/autoban/status（取数与会话序守卫在
+// useAutobanStatus 单源），与事件页状态卡同源。
 // IP 名单单通道口径：四统计卡（今日封禁/生效条目/监控身份/累犯升级）+ 配置摘要；
-// 黄条判据复用 isAutobanIneffective 单源；累犯升级可点击下钻累犯历史弹框。
-interface AutobanSuggestion { ip: string; count: number; ip_location?: string; window_start?: string; last_seen?: string }
-interface AutobanStatus {
-  enabled: boolean; dry_run: boolean; threshold: number; window_minutes: number
-  duration: string; scope: string; banned_today: number; list_entries: number
-  ban_effective: boolean; ban_missing?: string; tracked_ips: number; suggestions: AutobanSuggestion[]
-  // binding 环节的定位目标（就绪策略 id）；其余环节与旧后端缺省为 null——不给「前往绑定规则」入口。
-  policy_id?: number | null
-  is_master: boolean; feed_degraded: boolean; feed_degraded_reason: string
-  // 累犯披露键（旧后端缺省 → 档位按 off、升级数按 0，防御式消费）。
-  escalation?: string; escalated_count?: number
-}
-const autobanStatus = ref<AutobanStatus | null>(null)
-const autobanError = ref(false)
-// binding 环节黄条的说法按就绪策略的实际绑定数区分（判据单源 isAutobanBoundWithoutTraffic）：
-// 后端 binding 同时覆盖「零绑定」与「只绑到 TLS 类 / 已禁用 / 无启用上游的规则」，后者
-// 不是「尚未关联」。绑定数取 GET /security/policies/:id 的 bindings（null=读取失败，按原文案）。
-const autobanBindingCount = ref<number | null>(null)
-const autobanIneffectiveText = computed(() => {
-  const status = autobanStatus.value
-  const count = autobanBindingCount.value
-  if (status !== null && isAutobanBoundWithoutTraffic(status, count)) return t('app.security.events.ineffectiveBoundNotice', { n: count })
-  return t(status?.ban_missing === 'binding' ? 'app.security.overview.autoban.ineffectiveBinding' : 'app.security.overview.autoban.ineffective')
+// 黄条判据复用单源（enabled ∧ ban_effective===false）；累犯升级可点击下钻累犯历史弹框。
+// 自动封禁状态单源（useAutobanStatus，事件页同源共用）：状态、绑定数、黄条
+// 文案、入口定位与读取会话序守卫都在 composable 内——本页只消费并沿用既有
+// 绑定名（模板不改）。初值 null：首个成功响应前不把默认值当真实状态（「累犯
+// 升级」下钻入口保持禁用）。词条键面沿用本页 overview.autoban.* 域（「已关联
+// 但不转发」两页共用 events.ineffectiveBoundNotice）。
+const {
+  status: autobanStatus,
+  error: autobanError,
+  ineffective: autobanIneffective,
+  bindingPolicyId: autobanBindingPolicyId,
+  ineffectiveText: autobanIneffectiveText,
+  fetchAutobanStatus,
+} = useAutobanStatus<AutobanStatus | null>({
+  api: request,
+  t,
+  keys: {
+    ineffective: 'app.security.overview.autoban.ineffective',
+    ineffectiveBinding: 'app.security.overview.autoban.ineffectiveBinding',
+    ineffectiveBound: 'app.security.events.ineffectiveBoundNotice',
+  },
+  initialStatus: null,
 })
-const loadAutobanBindingCount = async (status: AutobanStatus): Promise<number | null> => {
-  const policyId = autobanMissingPolicyId(status)
-  if (policyId === null) return null
-  try {
-    const res = await request.get<APIResponse<{ bindings?: string[] }>>(`/security/policies/${policyId}`, { silent: true })
-    return res.data?.bindings?.length ?? 0
-  } catch {
-    return null
-  }
-}
-const fetchAutobanStatus = async (): Promise<void> => {
-  try {
-    const res = await request.get<APIResponse<AutobanStatus>>('/security/autoban/status', { silent: true })
-    if (res.data) {
-      // 先取到绑定数再落状态：文案与状态同时就位，不先闪「尚未关联」再换成另一种说法
-      const bindingCount = await loadAutobanBindingCount(res.data)
-      autobanBindingCount.value = bindingCount
-      autobanStatus.value = res.data
-      autobanError.value = false
-    }
-  } catch {
-    autobanError.value = true
-  }
-}
 const autobanStateText = computed(() => autobanStateLabel(autobanError.value, autobanStatus.value?.enabled ?? false, autobanStatus.value?.dry_run ?? false))
-const autobanIneffective = computed(() => autobanStatus.value !== null && isAutobanIneffective(autobanStatus.value))
-// 「前往绑定规则」入口的定位目标（判据单源 autobanMissingPolicyId，事件页同写法）：仅 binding
-// 环节且后端给出可定位的策略 id 时非空。
-const autobanBindingPolicyId = computed(() => autobanStatus.value === null ? null : autobanMissingPolicyId(autobanStatus.value))
 const goToBindingPolicy = () => {
   if (autobanBindingPolicyId.value === null) return
   window.open(pageUrl('security-policies', { [DEEP_LINK_PARAMS.policyId]: autobanBindingPolicyId.value }), '_blank', 'noopener')

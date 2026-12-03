@@ -188,8 +188,8 @@ test('安全总览下钻｜“查看全部”不带筛选打开事件页', () =>
 })
 
 test('总览黄条“前往绑定规则”｜与事件页同写法：定位判据单源 + 深链复用已登记参数', () => {
-  assert.match(overview, /policy_id\?: number \| null/)
-  assert.match(overview, /const autobanBindingPolicyId = computed\(\(\) => autobanStatus\.value === null \? null : autobanMissingPolicyId\(autobanStatus\.value\)\)/)
+  assert.match(code('src/composables/useAutobanStatus.ts'), /policy_id\?: number \| null/)
+  assert.match(overview, /bindingPolicyId: autobanBindingPolicyId,/, '总览定位判据经单源 useAutobanStatus 消费（事件页同源）')
   const barAt = overview.indexOf('<el-alert v-if="autobanIneffective"')
   assert.ok(barAt > 0, '前置：未生效黄条必须存在（否则本断言空转）')
   const bar = elementSlice(overview, barAt, 'el-alert')

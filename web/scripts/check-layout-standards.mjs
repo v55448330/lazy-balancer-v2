@@ -570,8 +570,8 @@ const main = async () => {
     return { violations: out, metrics: m }
   })
 
-  // ── SC-1：KPI 三层字号（2026-11-26 用户裁定 #11） ─────────────────────
-  await run('SC-1 KPI 三层字号（20/600 · 13/600 · 13/500 · 12）', async () => {
+  // ── SC-1：KPI 三层字号（2026-11-26 用户裁定 #11；2026-11-30 7dfb6669 指标名降为 12/400） ──
+  await run('SC-1 KPI 三层字号（20/600 · 13/600 · 12/400 · 12）', async () => {
     await nav('dashboard')
     const m = await evaluate(`(() => {
       const g = (sel, prop) => { const el = document.querySelector(sel); return el ? getComputedStyle(el)[prop] : null }
@@ -584,8 +584,8 @@ const main = async () => {
     const out = []
     if (m.valueFs !== '20px') out.push({ reason: `数值字号 ${m.valueFs}（应 20px）` })
     if (Number(m.valueFw) < 600) out.push({ reason: `数值字重 ${m.valueFw}（应 600）` })
-    if (m.labelFs !== '13px') out.push({ reason: `指标名字号 ${m.labelFs}（应 13px）` })
-    if (Number(m.labelFw) < 500) out.push({ reason: `指标名字重 ${m.labelFw}（应 500）` })
+    if (m.labelFs !== '12px') out.push({ reason: `指标名字号 ${m.labelFs}（应 12px）` })
+    if (Number(m.labelFw) < 400) out.push({ reason: `指标名字重 ${m.labelFw}（应 400）` })
     if (m.hintFs !== '12px') out.push({ reason: `辅助说明字号 ${m.hintFs}（应 12px）` })
     return { violations: out, metrics: m }
   })
@@ -726,24 +726,47 @@ const main = async () => {
       .concat([...d.querySelectorAll(adhoc)].filter((el) => vis(el) && el.closest('.el-dialog') === d && !el.matches(canonical) && (el.innerText || '').trim().length > 4))
       .map((el) => {
         const cls = String(el.className)
-        const kind = cls.includes('form-hint-inline') ? 'inline'
+        // form-note-block 内的 <p><FormNote/></p> 段落：随外层整块判定（块的宽/左缘/行数
+        // 已按 field/section-block 判），自身不再按独立下置提示判间距——否则块内段落流
+        // 会被误判「未紧贴控件」（nullpx 修出几何后暴露的假阳性）。
+        const kind = (cls.includes('form-hint-inline') || cls.includes('form-hint-below')) && el.closest('.form-note-block')
+          ? 'block-para'
+          : cls.includes('form-hint-inline') ? 'inline'
           : cls.includes('form-hint-below') ? 'below'
           : cls.includes('form-note-block') ? (el.classList.contains('is-field') ? 'field-block' : 'section-block')
           : cls.includes('info-note-bar') ? 'info-bar'
           : cls.includes('el-alert') ? 'alert'
           : el.matches('.dsh-copy p') ? 'dsh-desc'
+          : cls.includes('preview-meta-desc') ? 'meta-line'
           : 'custom-desc'
         const s = getComputedStyle(el), r = R(el)
         const lh = parseFloat(s.lineHeight) || 16
         const fi = el.closest('.el-form-item')
         const content = fi ? fi.querySelector(':scope > .el-form-item__content') : null
         const cr = content ? R(content) : null
-        let ctrl = el.previousElementSibling
-        while (ctrl && (/form-hint|form-note|takeover-badge/.test(String(ctrl.className)) || !vis(ctrl))) ctrl = ctrl.previousElementSibling
         const KNOWN = '.el-input, .el-select, .el-input-number, .el-switch, .el-radio-group, .el-checkbox-group, .el-cascader, .el-date-editor, .el-button, .el-textarea'
-        if (ctrl && !ctrl.matches(KNOWN)) {
-          const inner = ctrl.querySelector(KNOWN)
-          if (inner && vis(inner) && R(inner).w < R(ctrl).w * 0.97) ctrl = inner
+        // 「前一个控件」：说明可能被 <p>/FormNote 块等纯文本包装层包住（块内无控件），
+        // previousElementSibling 在包装内断链曾取不到几何（D-1 报 nullpx）。沿包装层向上
+        // 找最近的、带真实控件（或 .el-text 同排文本）的前兄弟；只在当前包装链内找，
+        // 不越过 .el-form-item / .form-row / body 边界拿无关字段。
+        const isNoteLike = (x) => /form-hint|form-note|takeover-badge/.test(String(x.className))
+        const hasCtrl = (x) => x.matches(KNOWN + ', .el-text') || !!x.querySelector(KNOWN)
+        // 只装说明/字段的包装层（<p><FormNote/> 等）：既无控件自身也不是行内元素 → 跳过。
+        const isWrapOnly = (x) => !!x.querySelector('.form-hint, .form-note, .el-form-item')
+        const accept = (x) => vis(x) && !isNoteLike(x) && (hasCtrl(x) || !isWrapOnly(x))
+        const resolveCtrl = (sib) => {
+          if (sib.matches(KNOWN)) return sib
+          const inner = [...sib.querySelectorAll(KNOWN)].filter(vis).find((x) => R(x).w < R(sib).w * 0.97)
+          return inner || sib
+        }
+        let ctrl = null
+        for (let host = el, hop = 0; host && hop < 5; hop++) {
+          const hc = String(host.className)
+          if (hop > 0 && (/el-form-item/.test(hc) || /form-row/.test(hc) || host === body)) break
+          let sib = host.previousElementSibling
+          while (sib && !accept(sib)) sib = sib.previousElementSibling
+          if (sib) { ctrl = resolveCtrl(sib); break }
+          host = host.parentElement
         }
         const kr = ctrl ? R(ctrl) : null
         let heading = null, host = el.parentElement
@@ -783,6 +806,9 @@ const main = async () => {
           headingLeft: heading ? heading.l : null,
           panelLeft, panelW, parentLeft, parentW,
           offscreen: r.b < br.t - 1 || r.t > br.b + 1,
+          // :title 携带全文的元素（preview-meta-desc 单行省略 + hover 全文，ADHOC 冻结类）
+          // 文本可达，不算「被裁」。
+          titled: !!el.getAttribute('title'),
         }
       })
     const ctrlSel = '.el-input, .el-select, .el-input-number, .el-switch, .el-radio-group, .el-checkbox-group, .el-cascader, .el-table, .el-textarea, .el-date-editor, .el-button'
@@ -802,9 +828,12 @@ const main = async () => {
       }
     }
     const noLabel = [...body.querySelectorAll('.el-form-item')].filter(vis).filter((it) => {
-      const lab = it.querySelector(':scope > .el-form-item__label')
+      // 按 .el-form-item 容器配对：EP 会在 item 与 label 之间插包装层（label-wrap/兼容
+      // hack，label 不带 for），:scope > 直取曾把 45 个有标签字段误判为「无标签」。
+      // 同一 item 内存在「可见且非空」的 .el-form-item__label 即视为有标签（27.33.3 D-6）。
       if (!it.querySelector(':scope > .el-form-item__content')) return false
-      return !lab || !(lab.innerText || '').trim()
+      const lab = it.querySelector('.el-form-item__label')
+      return !lab || !vis(lab) || !(lab.innerText || '').trim()
     }).map((it) => (it.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 30))
     const steps = [...d.querySelectorAll('.el-steps .el-step')].filter(vis).map((s) => (s.querySelector('.el-step__title')?.innerText || '').trim())
     return {
@@ -906,6 +935,9 @@ const main = async () => {
       }
       if (code === 'D-2') {
         if (n.kind === 'inline' && n.gap !== null && (n.gap < 5 || n.gap > 11)) out.push(`${s.id}: 行内说明距控件 ${n.gap}px（应 8）：「${n.text}」`)
+        // 元信息行（preview-meta-desc）：值随行内流式布局（名称+标签+说明），按与前一元素的
+        // 行内间距判（同 inline 令牌 8），不与容器内缘比。
+        if (n.kind === 'meta-line' && n.gap !== null && (n.gap < 5 || n.gap > 11)) out.push(`${s.id}: 元信息说明距前元素 ${n.gap}px（应 8）：「${n.text}」`)
         if (n.kind === 'below' && n.ctrlLeft !== null && Math.abs(n.l - n.ctrlLeft) > 1) out.push(`${s.id}: 下置说明左缘 ${n.l} ≠ 控件左缘 ${n.ctrlLeft}：「${n.text}」`)
         if (n.kind === 'field-block' && n.contentLeft !== null && Math.abs(n.l - n.contentLeft) > 1) out.push(`${s.id}: 字段级说明左缘 ${n.l} ≠ 控件列 ${n.contentLeft}：「${n.text}」`)
         if (n.kind === 'section-block' || n.kind === 'info-bar') {
@@ -922,7 +954,7 @@ const main = async () => {
         if (n.kind === 'below' && n.lines > 3) out.push(`${s.id}: 下置说明 ${n.lines} 行（上限 3，超出改分区级块）：「${n.text}」`)
         if (n.kind === 'field-block' && n.lines > 6) out.push(`${s.id}: 字段级说明 ${n.lines} 行（上限 6）：「${n.text}」`)
       }
-      if (code === 'D-4' && n.truncated) out.push(`${s.id}: 说明被截断：「${n.text}」`)
+      if (code === 'D-4' && n.truncated && !n.titled) out.push(`${s.id}: 说明被截断：「${n.text}」`)
       if (code === 'D-8' && n.r > s.contentRight + 1) out.push(`${s.id}: 说明右缘 ${n.r} 超出正文 ${s.contentRight}：「${n.text}」`)
     }
     if (code === 'D-5') for (const o of s.overlaps.slice(0, 3)) out.push(`${s.id}: 说明「${o.note}」与控件 ${o.ctrl} 重叠`)
@@ -956,8 +988,9 @@ const main = async () => {
   await run('D-8 弹框正文禁横向溢出（说明）', descGroup('D-8', 'D-8'))
 
   // ── FT-12：筛选行单行（2026-11-26 用户裁定：1568 视口必须一行） ────────
-  // 判据：1568 下「筛选行数 == 1」且各控件宽+间距 ≤ 内容宽；1280 下 ≤2 行且末行
-  // 不得出现单个孤儿控件。覆盖事件日志与操作日志两页（其余页无 .filter-bar）。
+  // 判据：1568 下「筛选行数 == 1」且各控件宽+间距 ≤ 内容宽；1280 下换行后末行
+  // 不得出现单个孤儿控件（行数不设上限——条款正文 DS-TB-24 只钉孤儿判据，2026-12-03
+  // 按用户裁定删除检查器自设的「≤2 行」）。覆盖事件日志与操作日志两页（其余页无 .filter-bar）。
   const FT_PAGES = ['security-events', 'audit-log']
   const MEASURE_FILTER_ROWS = `(() => {
     ${HELPERS}
@@ -991,14 +1024,13 @@ const main = async () => {
       if (m.budget > m.barW + 1) out.push({ reason: `${pageId}: 控件总宽 ${m.budget} > 内容宽 ${m.barW}` })
       return { violations: out, metrics: m }
     })
-    await run(`FT-12 筛选行换行（${pageId} @1280：≤2 行且末行无孤儿）`, async () => {
+    await run(`FT-12 筛选行换行（${pageId} @1280：末行无孤儿）`, async () => {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false })
       await nav(pageId)
       const m = await evaluate(MEASURE_FILTER_ROWS)
       await cdp.send('Emulation.clearDeviceMetricsOverride')
       if (!m) return { skipped: '筛选行不存在', violations: [] }
       const out = []
-      if (m.rowCount > 2) out.push({ reason: `${pageId}@1280: 筛选行 ${m.rowCount} 行（>2）` })
       const last = m.rows[m.rows.length - 1] ?? []
       const lastCtrls = last.filter((c) => c !== 'filter-actions')
       if (m.rowCount > 1 && lastCtrls.length === 1) out.push({ reason: `${pageId}@1280: 末行只有 1 个控件（孤儿）` })
@@ -1222,6 +1254,10 @@ const main = async () => {
   })
 
   // ── FT-11：筛选行槽位（定宽不拉伸，URI 占余） ─────────────────────────
+  // 槽位识别用 classList（EP 根类恒在 class 首位、用户槽类被 fallthrough 追加在后，
+  // split(' ')[0] 曾使三组槽位断言永不触发）；期望值读该元素现行 CSS 规则
+  // （computed flex-basis / min-width，源自 --filter-*-w/-min 令牌与 <1440 媒体查询，
+  // DS-TB-24），不写死数字——测量视口不同（如媒体查询把文本槽基准调到 250）也自然跟随。
   await run('FT 筛选行槽位定宽（事件日志）', async () => {
     await nav('security-events')
     if (!(await waitFor('.filter-bar'))) return { skipped: '筛选行未渲染（异步数据未完成）', violations: [] }
@@ -1229,22 +1265,39 @@ const main = async () => {
       const R = (el) => { const r = el.getBoundingClientRect(); return { l: +r.left.toFixed(1), r: +r.right.toFixed(1), w: +r.width.toFixed(1) } }
       const bar = document.querySelector('.filter-bar')
       if (!bar) return null
-      const kids = [...bar.children].map((k) => ({ cls: String(k.className).split(' ')[0], tag: k.tagName.toLowerCase(), ...R(k) }))
+      const slots = ['filter-range', 'filter-select', 'filter-input', 'filter-uri']
+      const kids = [...bar.children].map((k) => {
+        const cs = getComputedStyle(k)
+        return {
+          slots: slots.filter((c) => k.classList.contains(c)),
+          tag: k.tagName.toLowerCase(),
+          basis: Number.isFinite(parseFloat(cs.flexBasis)) ? parseFloat(cs.flexBasis) : null,
+          minw: Number.isFinite(parseFloat(cs.minWidth)) ? parseFloat(cs.minWidth) : null,
+          ...R(k),
+        }
+      })
       const uri = bar.querySelector('.filter-uri')
-      return { barRight: +R(bar).r.toFixed(1), kids, uriW: uri ? +R(uri).w.toFixed(1) : null }
+      const uriMin = uri ? parseFloat(getComputedStyle(uri).minWidth) : null
+      return { barRight: +R(bar).r.toFixed(1), kids, uriW: uri ? +R(uri).w.toFixed(1) : null, uriMin: Number.isFinite(uriMin) ? uriMin : null }
     })()`)
     if (!m) return { skipped: '筛选行不存在', violations: [] }
     const out = []
-    // DS-FT-12：下拉/文本基准 160、可压缩到 96（单行预算）；日期区间 300；URI ≥120 且占余。
+    // DS-TB-24：日期区间定宽；下拉/文本基准内不拉伸、可压缩到 min（单行预算）；URI ≥min 且占余。
     for (const k of m.kids) {
-      if (k.cls === 'filter-select' || k.cls === 'filter-input') {
-        if (k.w > 161) out.push({ reason: `筛选槽 ${k.cls} 宽 ${k.w}px（>160，超基准宽）` })
-        if (k.w < 95) out.push({ reason: `筛选槽 ${k.cls} 宽 ${k.w}px（<96，被过度压缩）` })
+      for (const slot of k.slots) {
+        if (slot === 'filter-range') {
+          // flex 简写里的 var() 在 computed flex-basis 可能取不到（auto）→ 退回 min-width
+          // （.filter-range 的 min-width 同钉 --filter-datetime-w，定宽槽两者相等）。
+          const exp = k.basis ?? k.minw
+          if (exp !== null && Math.abs(k.w - exp) > 1) out.push({ reason: `日期区间宽 ${k.w}px（应 ${exp}）` })
+        } else if (slot === 'filter-select' || slot === 'filter-input') {
+          if (k.basis !== null && k.w > k.basis + 1) out.push({ reason: `筛选槽 ${slot} 宽 ${k.w}px（>${k.basis}，超基准宽）` })
+          if (k.minw !== null && k.w < k.minw - 1) out.push({ reason: `筛选槽 ${slot} 宽 ${k.w}px（<${k.minw}，被过度压缩）` })
+        }
       }
-      if (k.cls === 'filter-range' && Math.abs(k.w - 300) > 1) out.push({ reason: `日期区间宽 ${k.w}px（应 300）` })
     }
     if (m.uriW === null) out.push({ reason: '缺 .filter-uri 槽' })
-    else if (m.uriW < 120) out.push({ reason: `URI 槽宽 ${m.uriW}px（<120）` })
+    else if (m.uriMin !== null && m.uriW < m.uriMin - 1) out.push({ reason: `URI 槽宽 ${m.uriW}px（<${m.uriMin}）` })
     return { violations: out, metrics: m }
   })
 
@@ -1301,6 +1354,13 @@ const main = async () => {
             if (!content) continue
             const control = [...content.children].find((c) => vis(c) && !/form-hint|form-note/.test(String(c.className)))
             const note = content.querySelector(':scope > .form-hint-inline, :scope > .form-hint-below')
+            // 行内间距的参考右缘 = 说明前最近的可见同排元素：多元素行（开关+配置按钮+状态文本+说明）
+            // 与帮助角标行（FieldHelpIcon 是 2026-11-30 用户实测裁定的合法间隔元素）说明紧随其后，
+            // 取「上一个元素」而非首控件；无前兄弟时退回首控件。
+            let gapRef = control
+            for (let s = note ? note.previousElementSibling : null; s; s = s.previousElementSibling) {
+              if (vis(s) && !/form-hint|form-note/.test(String(s.className))) { gapRef = s; break }
+            }
             if (lab) boxes.push({ k: 'label', e: lab })
             if (control) boxes.push({ k: 'control', e: control })
             if (note) boxes.push({ k: 'note', e: note })
@@ -1308,8 +1368,8 @@ const main = async () => {
             const cR = R(control), nR = R(note), contentR = R(content)
             const isBelow = note.classList.contains('form-hint-below')
             if (note.classList.contains('form-hint-inline')) {
-              const gap = nR.l - cR.r
-              if (gap < 6.5 || gap > 10.5) out.push({ reason: '行内说明左缘与控件右缘差 ' + gap.toFixed(1) + 'px（应为 8）' })
+              const gap = nR.l - R(gapRef).r
+              if (gap < 6.5 || gap > 10.5) out.push({ reason: '行内说明左缘与前一元素右缘差 ' + gap.toFixed(1) + 'px（应为 8）' })
               const lh = Number.parseFloat(getComputedStyle(note).lineHeight) || 16
               const lines = Math.round(nR.h / lh)
               // §27.32：行内只允许单行——折到第 2 行就应该下置为整宽块。

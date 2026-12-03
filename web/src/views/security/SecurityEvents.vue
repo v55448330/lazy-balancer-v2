@@ -613,11 +613,13 @@ import { formatDurationUs, isWafDurationFamily, triggerStageFamily } from '@/uti
 import { TRIGGERED_CATEGORIES, serializeTriggeredFilter } from '@/utils/triggeredFilter'
 import { ANOMALY_SCORE_HIGH, ANOMALY_SCORE_MID } from '@/utils/severityScale'
 import { DEEP_LINK_PARAMS, pageUrl, parseSecurityEventsDeepLink } from '@/utils/deepLink'
-import { autobanStateLabel, autobanStatValue, isAutobanIneffective, autobanMissingPolicyId, autobanSuggestedDurationKey, autobanDurationLabel, autobanEscalationShortKey, autobanEscalationLadder, autobanIdentityDisplay, suggestionBand, autobanScopeLabel, isAutobanScopeMember, isAutobanBoundWithoutTraffic, type SuggestionBand } from '@/utils/autobanStatus'
+import { autobanStateLabel, autobanStatValue, autobanSuggestedDurationKey, autobanDurationLabel, autobanEscalationShortKey, autobanEscalationLadder, autobanIdentityDisplay, suggestionBand, autobanScopeLabel, isAutobanScopeMember, type SuggestionBand } from '@/utils/autobanStatus'
 import { AUTOBAN_PRESETS, AUTOBAN_PRESET_IDS, AUTOBAN_SUSPICION_MULTIPLIER_MIN, AUTOBAN_SUSPICION_MULTIPLIER_MAX, AUTOBAN_CONFIRM_FLOOR_RATIOS, matchAutobanPreset, type AutobanPresetId } from '@/utils/autobanPresets'
 import { autobanEntryExpired, autobanEntryRemaining, isAutomaticBanEntry } from '@/utils/autobanEntry'
 import { useIpListAdd } from '@/composables/useIpListAdd'
 import { useClampedPagination } from '@/composables/useClampedPagination'
+import { useAutobanStatus } from '@/composables/useAutobanStatus'
+import type { AutobanSuggestion, AutobanStatus } from '@/composables/useAutobanStatus'
 import { invalidateSharedEntriesCache } from '@/utils/securityStages'
 import { showSaveResult } from '@/utils/saveResult'
 import { requestBodyEmptyNotice, viewerCanReadRequestBody } from '@/utils/requestBodyAccess'
@@ -638,38 +640,9 @@ const { t } = useI18n()
 
 interface SecurityEvent { id: number; event_time: string; rule_caddy_id: string; rule_name: string; policy_id: number; policy_name: string; client_ip: string; ip_location: string; method: string; uri: string; event_type: string; rule_triggered: string; rule_msg: string; trigger_type?: string; action: string; anomaly_score: number; duration_us: number; precheck_us: number; request_headers: string; request_body: string }
 
-// 自动封禁：状态卡/配置弹框 ——
+// 自动封禁：状态卡/配置弹框 ——（状态契约 AutobanStatus/AutobanSuggestion 单源
+// composables/useAutobanStatus，总览/事件页共用）
 
-interface AutobanSuggestion { ip: string; count: number; ip_location?: string; window_start?: string; last_seen?: string; confirmed_count?: number; suspicion_count?: number }
-interface AutobanStatus {
-  enabled: boolean; dry_run: boolean; threshold: number; window_minutes: number
-  duration: string; scope: string; banned_today: number; list_entries: number
-  // 黄条判据 = 封禁是否真正生效（IP 名单通道：名单非空且被启用中的 deny 策略引用）。
-  // 后端 list_referenced 为热路径资格门的四面引用集（含白名单/受信代理/CRS
-  // 排除），不能区分「引用」与「拦截生效」——纯后端内部字段，本卡不声明不消费。
-  ban_effective: boolean
-  // 缺失环节细分：policy=无 deny 策略引用名单（引导创建）；binding=策略就绪
-  // 但未关联规则（引导关联规则——不得引导去创建策略）。旧后端缺省 → 走 policy 文案。
-  ban_missing?: string
-  // binding 环节的定位目标（就绪未绑定的那条 deny 策略 id）；其余环节与旧后端
-  // 缺省为 null——不给「前往绑定规则」入口。
-  policy_id?: number | null
-  // 累犯披露键（旧后端缺省 → 档位按 off、升级数按 0，防御式消费）。
-  escalation?: string; escalated_count?: number
-  // 证据分层计数键（旧后端缺省 → classic/4/0.4，防御式消费）。
-  counting_mode?: string; suspicion_multiplier?: number; confirm_floor_ratio?: string
-  // 自动封禁预置名单 id（卡片当前封禁列表数据源；旧后端缺省 → 不渲染列表）。
-  list_id?: number
-  // 喂入源（安全事件补采/日志轮转）健康：补采停摆或写侧持续失败时计数可能
-  // 偏少，状态卡据此就近提示降级原因并说明实时 IPC 入库仍在运行（不自动
-  // 拉起用户显式停止的采集任务）。
-  feed_degraded: boolean
-  feed_degraded_reason: string
-  suggestions: AutobanSuggestion[]
-  // 后端另有 running/last_run/last_status/role/tracked_ips（API 契约保留）——
-  // 本卡零消费，不再声明。
-  is_master: boolean
-}
 // 配置弹框回填/保存用的配置形态（GET/PUT /security/autoban 契约）。
 interface AutobanConfig {
   enabled: boolean; dry_run: boolean; threshold: number; window_minutes: number
@@ -697,43 +670,38 @@ const parseAutobanScope = (scope: string): string[] => {
 }
 const autobanScopeTextOf = (scope: string): string => parseAutobanScope(scope).map(autobanScopeLabel).join(' + ')
 
-const autobanStatus = ref<AutobanStatus>({
-  enabled: false, dry_run: true, threshold: 150, window_minutes: 10, duration: '1h', scope: 'blocked,logged,challenge_issued,challenge_failed',
-  banned_today: 0, list_entries: 0, ban_effective: true, suggestions: [],
-  // 成功响应前不得假定喂入源健康（默认 false：无额外黄条）
-  feed_degraded: false, feed_degraded_reason: '',
-  // 默认 false：成功响应前不得假定主节点可写
-  is_master: false,
+// 自动封禁状态单源（useAutobanStatus，总览/事件页共用）：状态、绑定数、未生效
+// 黄条判据与文案、「前往绑定规则」定位、读取失败错误位与读取会话序守卫都在
+// composable 内——本页只消费并沿用既有绑定名（模板不改）。词条键面沿用本页
+// events.* 域（「已关联但不转发」两页共用 ineffectiveBoundNotice）。
+const {
+  status: autobanStatus,
+  loading: autobanStatusLoading,
+  error: autobanStatusError,
+  ineffective: autobanIneffective,
+  bindingPolicyId: autobanBindingPolicyId,
+  ineffectiveText: autobanIneffectiveText,
+  fetchAutobanStatus,
+} = useAutobanStatus<AutobanStatus>({
+  api: request,
+  t,
+  keys: {
+    ineffective: 'app.security.events.ineffectiveNotice',
+    ineffectiveBinding: 'app.security.events.ineffectiveBindingNotice',
+    ineffectiveBound: 'app.security.events.ineffectiveBoundNotice',
+  },
+  initialStatus: {
+    enabled: false, dry_run: true, threshold: 150, window_minutes: 10, duration: '1h', scope: 'blocked,logged,challenge_issued,challenge_failed',
+    banned_today: 0, list_entries: 0, ban_effective: true, suggestions: [],
+    // 成功响应前不得假定喂入源健康（默认 false：无额外黄条）
+    feed_degraded: false, feed_degraded_reason: '',
+    // 默认 false：成功响应前不得假定主节点可写
+    is_master: false,
+    // 事件页卡零消费（总览卡统计位用）；共享契约要求声明
+    tracked_ips: 0,
+  },
 })
-const autobanStatusLoading = ref(true)
 const autobanToggling = ref(false)
-// 状态读取失败：错误态不得按「确定状态」展示——写入口一律禁用
-const autobanStatusError = ref(false)
-// 黄条判据单源（utils/autobanStatus，行为钉测）：仅 enabled ∧ ban_effective===false。
-const autobanIneffective = computed(() => isAutobanIneffective(autobanStatus.value))
-// 「前往绑定规则」入口的定位目标（判据单源 autobanMissingPolicyId）：仅 binding
-// 环节且后端给出可定位的策略 id 时非空。
-const autobanBindingPolicyId = computed(() => autobanMissingPolicyId(autobanStatus.value))
-// binding 环节黄条的说法按就绪策略的实际绑定数区分（判据单源 isAutobanBoundWithoutTraffic）：
-// 后端 binding 同时覆盖「零绑定」与「只绑到 TLS 类 / 已禁用 / 无启用上游的规则」，后者
-// 不是「尚未关联」。绑定数取 GET /security/policies/:id 的 bindings（null=读取失败，按原文案）。
-const autobanBindingCount = ref<number | null>(null)
-const autobanIneffectiveText = computed(() => {
-  const status = autobanStatus.value
-  const count = autobanBindingCount.value
-  if (isAutobanBoundWithoutTraffic(status, count)) return t('app.security.events.ineffectiveBoundNotice', { n: count })
-  return t(status.ban_missing === 'binding' ? 'app.security.events.ineffectiveBindingNotice' : 'app.security.events.ineffectiveNotice')
-})
-const loadAutobanBindingCount = async (status: AutobanStatus): Promise<number | null> => {
-  const policyId = autobanMissingPolicyId(status)
-  if (policyId === null) return null
-  try {
-    const res = await request.get<APIResponse<{ bindings?: string[] }>>(`/security/policies/${policyId}`, { silent: true })
-    return res.data?.bindings?.length ?? 0
-  } catch {
-    return null
-  }
-}
 // 喂入源降级：仅在启用时提示（未启用时「不计数」无需解释）
 const autobanFeedDegraded = computed(() => autobanStatus.value.enabled && autobanStatus.value.feed_degraded === true)
 const authStore = useAuthStore()
@@ -791,32 +759,6 @@ const suggestionWindowSpan = (row: AutobanSuggestion): string => {
   if (!start || !end) return '—'
   if (start.length < 19 || end.length < 19) return `${start} ~ ${end}`
   return start.slice(0, 10) === end.slice(0, 10) ? `${start.slice(11)} ~ ${end.slice(11)}` : `${start} ~ ${end}`
-}
-
-// 自动封禁状态读取会话序号：仅最新一次可写状态/错误位——连点刷新时
-// 旧响应不得覆盖新状态（否则配置弹框按旧值回填、保存写回旧配置），
-// 迟到的瞬时失败也不得把已成功的最新状态锁成错误态。
-let autobanStatusSeq = 0
-const fetchAutobanStatus = async (): Promise<void> => {
-  const requestSeq = ++autobanStatusSeq
-  autobanStatusLoading.value = true
-  try {
-    const res = await request.get<APIResponse<AutobanStatus>>('/security/autoban/status', { silent: true })
-    if (requestSeq !== autobanStatusSeq) return
-    if (res.data) {
-      // 先取到绑定数再落状态：文案与状态同时就位，不先闪「尚未关联」再换成另一种说法
-      const bindingCount = await loadAutobanBindingCount(res.data)
-      if (requestSeq !== autobanStatusSeq) return
-      autobanBindingCount.value = bindingCount
-      autobanStatus.value = res.data
-    }
-    autobanStatusError.value = false
-  } catch {
-    // 显性错误态：不再退化为「未启用」默认值并放行写按钮
-    if (requestSeq !== autobanStatusSeq) return
-    autobanStatusError.value = true
-  }
-  finally { if (requestSeq === autobanStatusSeq) autobanStatusLoading.value = false }
 }
 
 // 配置弹框（七项配置 + 口径/窗口变更重置提示）

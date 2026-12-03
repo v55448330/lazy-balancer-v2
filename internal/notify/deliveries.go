@@ -104,6 +104,29 @@ func markDelivery(id int64, status string, incrAttempts bool, errMsg string) {
 	}
 }
 
+// deliveryReadFailureCap 投递行读失败（通道/订阅查询出错）的尝试上限：
+// 10s tick × 30 ≈ 5 分钟。持续读失败转 dead 留痕（ResendDelivery 可手工重发），
+// 瞬时读失败在上限内下一个 tick 自然重试。
+const deliveryReadFailureCap = 30
+
+// markDeliveryReadFailure 读失败推进状态：attempts+1 并按上限收口——未达上限
+// 保持 pending（下一 tick 自然重试），达上限转 dead 并在错误里标注连续失败。
+// 旧行为读失败直接 return：attempts 不加、状态不动，pending 批扫描
+// （ORDER BY id LIMIT 50）每 tick 重扫同批头部，行永驻 pending 且
+// ResendDelivery 对 pending 行 409 无法手工重发。
+// sent_at 恒置 NULL（失败语义，与 markDelivery 的 failed/dead 口径一致）。
+func markDeliveryReadFailure(id int64, reason string) {
+	_, err := db.DB.Exec(`UPDATE notification_deliveries
+		SET attempts=attempts+1,
+			error=CASE WHEN attempts+1 >= ? THEN ? || '（连续失败 ' || (attempts+1) || ' 次）' ELSE ? END,
+			sent_at=NULL,
+			status=CASE WHEN attempts+1 >= ? THEN 'dead' ELSE 'pending' END
+		WHERE id=?`, deliveryReadFailureCap, reason, reason, deliveryReadFailureCap, id)
+	if err != nil {
+		log.Printf("WARN: notify 投递读失败状态更新失败（id=%d）: %v", id, err)
+	}
+}
+
 // requeueStalePending 启动兜底：把历史 pending 行留在队首（delivery Daemon
 // 每 tick 自然重扫），超龄（>7 天）判 dead——事实早过期，重投无意义。
 func requeueStalePending() {

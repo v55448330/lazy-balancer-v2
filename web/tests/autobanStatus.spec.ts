@@ -61,12 +61,14 @@ test('fail-closed 默认：成功响应前 ban_effective 缺省不弹黄条', ()
 
 // 消费侧接线：纯函数用例拦不住「黄条绑定被删」——告警静默消失，用户以为封禁在生效。
 test('事件页黄条由该判据派生（绑定与计算属性都在）', () => {
-  const page = code('src/views/security/SecurityEvents.vue')
+  const composable = code('src/composables/useAutobanStatus.ts')
   assert.match(
-    page,
-    /const autobanIneffective = computed\(\(\) => isAutobanIneffective\(autobanStatus\.value\)\)/,
-    '黄条判据必须来自共享纯函数',
+    composable,
+    /const ineffective = computed\(\(\) => status\.value !== null && isAutobanIneffective\(status\.value\)\)/,
+    '黄条判据必须来自共享纯函数（单源 composable）',
   )
+  const page = code('src/views/security/SecurityEvents.vue')
+  assert.match(page, /ineffective: autobanIneffective,/, '事件页黄条绑定必须来自单源 composable')
   assert.match(page, /v-if="autobanIneffective"/, '模板必须渲染该判据驱动的提示条')
 })
 
@@ -115,8 +117,9 @@ test('参数区按内容自然宽度紧跟标题，不用 flex:1 抢占剩余空
 })
 
 test('首帧即处于状态加载中，禁止 is_master 初值触发徽章闪现', () => {
-  const page = code('src/views/security/SecurityEvents.vue')
-  assert.match(page, /const autobanStatusLoading = ref\(true\)/)
+  const composable = code('src/composables/useAutobanStatus.ts')
+  assert.match(composable, /const loading = ref\(true\)/, 'loading 初值 true：首帧即加载中（v-loading 盖卡 + 徽章禁闪）')
+  assert.match(code('src/views/security/SecurityEvents.vue'), /loading: autobanStatusLoading,/, '事件页消费单源 loading')
 })
 
 // ── 批次 D(autoban 域)双钉:状态标签与名单剩余时长文案 i18n 接线 ──
@@ -181,7 +184,7 @@ test('建议时长键：一律按配置时长词条（未知值原样回显，�
 // NAT 会话形态不得残留（徽标/分列/身份拆解/执法层）。
 test('总览卡：四统计卡一行 + 单黄条 + IP 建议表 + 累犯下钻接线', () => {
   const page = code('src/views/security/SecurityOverview.vue')
-  assert.match(page, /const autobanIneffective = computed\(\(\) => autobanStatus\.value !== null && isAutobanIneffective\(autobanStatus\.value\)\)/)
+  assert.match(page, /ineffective: autobanIneffective,/, '总览黄条绑定必须来自单源 composable（判据 enabled ∧ ban_effective===false）')
   assert.match(page, /v-if="autobanIneffective"/, '单黄条必须绑定判据')
   assert.match(page, /autobanStatus\?\.escalated_count/, '累犯升级数必须消费 escalated_count 键')
   assert.match(page, /autobanStatus\?\.banned_today/, '今日封禁必须消费 banned_today 键')
@@ -543,10 +546,11 @@ test('“前往绑定规则”定位目标：仅 binding 环节且 policy_id 为
 // 消费侧接线：纯函数用例拦不住「入口没挂到黄条上」或「深链参数写了字面量」。
 test('事件页黄条“前往绑定规则”入口：判据走单源，深链复用已登记的策略聚焦参数', () => {
   const page = code('src/views/security/SecurityEvents.vue')
-  // 定位键进状态类型（旧后端缺省/null → 不给入口，防御式消费）
-  assert.match(page, /policy_id\?: number \| null/)
-  // 显隐判据单源（与 isAutobanIneffective 同文件）
-  assert.match(page, /const autobanBindingPolicyId = computed\(\(\) => autobanMissingPolicyId\(autobanStatus\.value\)\)/)
+  const composable = code('src/composables/useAutobanStatus.ts')
+  // 定位键进状态契约（单源 composable；旧后端缺省/null → 不给入口，防御式消费）
+  assert.match(composable, /policy_id\?: number \| null/)
+  // 显隐/定位判据经单源 composable 消费（判据在 autobanMissingPolicyId）
+  assert.match(page, /bindingPolicyId: autobanBindingPolicyId,/)
   const barAt = page.indexOf('<div v-if="autobanIneffective" class="info-note-bar autoban-warn-bar">')
   assert.ok(barAt > 0, '前置：未生效黄条必须存在（否则本断言空转）')
   const bar = elementSlice(page, barAt, 'div')
@@ -585,27 +589,33 @@ test('binding 黄条文案判据：已关联规则但规则不转发时才换说
   }
 })
 
-test('binding 黄条文案：两页都先取绑定数再落状态，按判据分流三种说法', () => {
+test('binding 黄条文案：单源 composable 先取绑定数再落状态，两页注入各自词条键面', () => {
+  const composable = code('src/composables/useAutobanStatus.ts')
+  const text = member(composable, 'const ineffectiveText = computed(')
+  assert.match(text, /isAutobanBoundWithoutTraffic\(s, count\)/, '分流判据必须走单源纯函数')
+  assert.match(text, /keys\.ineffectiveBound/, '已关联但规则不转发必须用独立词条')
+  assert.match(text, /ban_missing === 'binding' \? keys\.ineffectiveBinding : keys\.ineffective/, '零绑定维持原文案（词条键由消费页注入）')
+  const loader = member(composable, 'const loadBindingCount = async (current: AutobanStatus)')
+  assert.match(loader, /autobanMissingPolicyId\(current\)/, '仅 binding 环节且可定位时才读绑定数')
+  assert.match(loader, /api\.get<APIResponse<\{ bindings\?: string\[\] \}>>\(`\/security\/policies\/\$\{policyId\}`, \{ silent: true \}\)/, '绑定数取策略详情的 bindings')
+  assert.match(loader, /return res\.data\?\.bindings\?\.length \?\? 0/, '无 bindings 按 0 条')
+  assert.match(loader, /catch \{\s*return null/, '读取失败返回 null（按原文案）')
+  // 赋值顺序：绑定数先于状态落位——不先闪「尚未关联」再换成另一种说法
+  const fetch = member(composable, 'const fetchAutobanStatus = async')
+  const countAt = fetch.indexOf('bindingCount.value = latestCount')
+  const statusAt = fetch.indexOf('status.value = current as D')
+  assert.ok(countAt > 0 && statusAt > countAt, '必须先落绑定数再落状态')
+  // 两页注入各自的词条键面（events.* / overview.autoban.*；bound 两页共用）且经单源消费
   const pages = [
     { file: 'src/views/security/SecurityEvents.vue', unboundKey: 'app.security.events.ineffectiveBindingNotice' },
     { file: 'src/views/security/SecurityOverview.vue', unboundKey: 'app.security.overview.autoban.ineffectiveBinding' },
   ] as const
   for (const { file, unboundKey } of pages) {
     const page = code(file)
-    const text = member(page, 'const autobanIneffectiveText = computed(')
-    assert.match(text, /isAutobanBoundWithoutTraffic\(status, count\)/, `${file}：分流判据必须走单源纯函数`)
-    assert.ok(text.includes('app.security.events.ineffectiveBoundNotice'), `${file}：已关联但规则不转发必须用独立词条`)
-    assert.ok(text.includes(unboundKey), `${file}：零绑定维持原文案`)
-    const loader = member(page, 'const loadAutobanBindingCount = async (status: AutobanStatus)')
-    assert.match(loader, /autobanMissingPolicyId\(status\)/, `${file}：仅 binding 环节且可定位时才读绑定数`)
-    assert.match(loader, /request\.get<APIResponse<\{ bindings\?: string\[\] \}>>\(`\/security\/policies\/\$\{policyId\}`, \{ silent: true \}\)/, `${file}：绑定数取策略详情的 bindings`)
-    assert.match(loader, /return res\.data\?\.bindings\?\.length \?\? 0/, `${file}：无 bindings 按 0 条`)
-    assert.match(loader, /catch \{\s*return null/, `${file}：读取失败返回 null（按原文案）`)
-    // 赋值顺序：绑定数先于状态落位——不先闪「尚未关联」再换成另一种说法
-    const fetch = member(page, 'const fetchAutobanStatus = async')
-    const countAt = fetch.indexOf('autobanBindingCount.value = bindingCount')
-    const statusAt = fetch.indexOf('autobanStatus.value = res.data')
-    assert.ok(countAt > 0 && statusAt > countAt, `${file}：必须先落绑定数再落状态`)
+    assert.ok(page.includes('app.security.events.ineffectiveBoundNotice'), `${file}：已关联但规则不转发必须用独立词条`)
+    assert.ok(page.includes(unboundKey), `${file}：零绑定维持原文案`)
+    assert.match(page, /useAutobanStatus</, `${file}：黄条文案必须经单源 composable 分流`)
+    assert.doesNotMatch(page, /const autobanIneffectiveText = computed\(/, `${file}：页面内不得再持有文案分流副本`)
   }
 })
 

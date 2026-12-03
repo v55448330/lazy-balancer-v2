@@ -7,6 +7,7 @@ package handlers
 // 留审计。
 
 import (
+	"database/sql"
 	"errors"
 	"io"
 	"net/http"
@@ -235,6 +236,10 @@ func (h *Handlers) ResendNotificationDelivery(c *gin.Context) {
 	var owner int64
 	var status, title string
 	if err := db.DB.QueryRow(`SELECT user_id, status, title FROM notification_deliveries WHERE id=?`, id).Scan(&owner, &status, &title); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.deliveryReadFailed", err))
+			return
+		}
 		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "notify.deliveryNotFound"))
 		return
 	}

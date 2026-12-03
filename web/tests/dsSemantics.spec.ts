@@ -161,5 +161,8 @@ test('feedback：offset/duration/grouping 单源，四型与阻塞警告同入�
 test('threatTokens：Canvas 侧 alpha 派生（3 位/6 位十六进制）', () => {
   assert.equal(threatAlpha('#abc', 0.5), 'rgba(170, 187, 204, 0.5)')
   assert.equal(threatAlpha('#aabbcc', 1), 'rgba(170, 187, 204, 1)')
-  assertTone(threatTokens.text === '#e2ecff' ? 'info' : 'danger')
+  // 钉值：text 与 threat-screen-tokens.css 的 --ts-text 逐键同值（改色只改两处）；
+  // 原断言 `text === '#e2ecff' ? 'info' : 'danger'` 两分支都是合法 tone（恒真），
+  // 值漂移时不红——改为直接钉值。
+  assert.equal(threatTokens.text, '#e2ecff')
 })

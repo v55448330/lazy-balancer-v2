@@ -179,7 +179,7 @@ func (securityRowsErrConn) QueryContext(_ context.Context, query string, _ []dri
 			"[]", "[]", "[]", int64(0), int64(0), int64(1), int64(0), "", "",
 			"[]", "off", int64(0), "[]", int64(0), int64(0), "[]", "[]", "mixed", int64(0),
 			"off", "slider", int64(30), "[]",
-			int64(0), int64(40), int64(10), int64(70), int64(0), int64(5), "auto",
+			int64(0), int64(40), int64(10), int64(70), int64(0), int64(5), "challenge", int64(0), "auto",
 		}}}, nil
 	case strings.Contains(query, "FROM security_policies WHERE name=? AND policy_type=?"):
 		// 同名子策略解析：无存量 → 复用判定为 0（待插入）。
@@ -204,7 +204,32 @@ var securityRowsErrPolicyColumns = []string{
 	"updated_by", "created_at", "updated_at", "geoip_countries", "geoip_mode", "geoip_crawler_exempt", "geoip_crawler_engines",
 	"waf_check_response", "log_request_body", "ip_acl_list_refs", "ip_whitelist_refs", "policy_type", "trust_detection",
 	"human_verify_mode", "human_verify_type", "human_verify_ttl", "human_exempt_paths",
-	"cc_detect_enabled", "cc_rps_limit", "cc_rps_window", "cc_4xx_ratio", "cc_session_anomaly", "cc_session_ua_threshold", "block_response_mode",
+	"cc_detect_enabled", "cc_rps_limit", "cc_rps_window", "cc_4xx_ratio", "cc_session_anomaly", "cc_session_ua_threshold",
+	"cc_trigger_action", "cc_queue_wait_sec", "block_response_mode",
+}
+
+// TestSecurityRowsErrPolicyColumns_matchProjectionArity 钉住假库列清单与生产
+// 投影 securityPolicySelectColumns 的顶层列数一致（顶层逗号数+1，COALESCE(...)
+// 括号内逗号不计）：投影增列而夹具未跟进时，拆分钉测会因 Scan 列数错在绑定
+// 迭代注入点之前 500 而空转（41≠43 实录，注入的错误从未触发）。
+func TestSecurityRowsErrPolicyColumns_matchProjectionArity(t *testing.T) {
+	depth := 0
+	count := 1
+	for _, r := range securityPolicySelectColumns {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case ',':
+			if depth == 0 {
+				count++
+			}
+		}
+	}
+	if count != len(securityRowsErrPolicyColumns) {
+		t.Fatalf("securityRowsErrPolicyColumns=%d 列, 生产投影顶层列数=%d（假库行形状必须与投影一致，否则钉测在 Scan 处先 500 空转）", len(securityRowsErrPolicyColumns), count)
+	}
 }
 
 type rowsErrNoOpTx struct{}

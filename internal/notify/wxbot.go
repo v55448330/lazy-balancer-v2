@@ -612,9 +612,24 @@ func SendWxText(ctx context.Context, targetJSON, text string) error {
 	return sendWxMessage(ctx, cred, cfg.Receiver, text, "")
 }
 
+// errWxChunksPartiallySent 部分送达哨兵：多片消息已有前 k-1 片送达后剩余片
+// 仍失败。sendOneChannel 据此跳过整信重试——整信重发会把已送达的前 k-1 片
+// 重复发给接收方。
+var errWxChunksPartiallySent = errors.New("wx chunks partially sent")
+
 // sendWxMessage REST 发送（contextToken 空=查缓存；缺失即 fail-loud——
 // iLink 协议要求回传对方入站消息的会话令牌，绝不臆造）。文本超 2000 字符
-// 分片发送（每片新 client_id，复用同一 context_token）。
+// 分片发送，重试分三层：
+//
+//	① 片内重试 1 次：复用该片同一 client_id（幂等键——首个请求若已被服务端
+//	   接收，重试不会造成重复送达）；
+//	② 部分送达不整信重发：已有 ≥1 片送达后剩余片仍失败 → 返回包装
+//	   errWxChunksPartiallySent 的错误（文本含「第 k/n 片发送失败（前 k-1 片
+//	   已送达）」），sendOneChannel 据此跳过整信重试；
+//	③ 整信重试保留：第 1 片（含其片内重试）就失败 → 普通错误（未送达任何
+//	   片），sendOneChannel 的「失败重试 1 次」照常生效。
+//
+// 会话过期（-14）不做片内重试（重试仍返回过期），照旧 fail-loud 上抛。
 func sendWxMessage(ctx context.Context, cred wxBotCred, toUserID, text, contextToken string) error {
 	if contextToken == "" {
 		contextToken = wxContextTokenFor(wxCredKey(cred), toUserID)
@@ -626,60 +641,90 @@ func sendWxMessage(ctx context.Context, cred wxBotCred, toUserID, text, contextT
 	if base == "" {
 		base = wxAPIBaseDefault
 	}
-	for _, chunk := range splitWxText(text, wxTextChunkLimit) {
-		payload, err := json.Marshal(map[string]any{
-			"msg": map[string]any{
-				"from_user_id":  "",
-				"to_user_id":    toUserID,
-				"client_id":     wxClientID(),
-				"message_type":  2, // BOT
-				"message_state": 2, // FINISH（稳定投递形态）
-				"context_token": contextToken,
-				"item_list": []map[string]any{{
-					"type":      1, // TEXT
-					"text_item": map[string]any{"text": chunk},
-				}},
-			},
-			"base_info": map[string]any{"channel_version": wxChannelVersion},
-		})
-		if err != nil {
-			return err
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/ilink/bot/sendmessage", bytes.NewReader(payload))
-		if err != nil {
-			return err
-		}
-		applyWxHeaders(req, cred.Token)
-		resp, err := (&http.Client{Timeout: wxSendTimeout}).Do(req)
-		if err != nil {
-			return fmt.Errorf("微信发送请求失败: %w", err)
-		}
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		resp.Body.Close()
-		if resp.StatusCode/100 != 2 {
-			return fmt.Errorf("微信发送 status=%d body=%s", resp.StatusCode, string(raw))
-		}
-		// 解析业务错误码：HTTP 200 仍可能 ret/errcode 非 0（如 context_token
-		// 过期/会话失效）。只查 HTTP 状态会误报成功（用户实测"提示成功但未收到"
-		// 根因），与 getupdates 同口径 fail-loud。
-		var sr struct {
-			Ret     int    `json:"ret"`
-			Errcode int    `json:"errcode"`
-			Errmsg  string `json:"errmsg"`
-		}
-		if json.Unmarshal(raw, &sr) != nil {
-			return fmt.Errorf("微信发送响应解析失败: %.256s", string(raw))
-		}
-		if sr.Ret != 0 || sr.Errcode != 0 {
-			code := sr.Ret
-			if code == 0 {
-				code = sr.Errcode
+	chunks := splitWxText(text, wxTextChunkLimit)
+	sentChunks := 0
+	for i, chunk := range chunks {
+		clientID := wxClientID() // 幂等键：该片的重试复用同一 client_id
+		var lastErr error
+		delivered := false
+		for range 2 {
+			lastErr = postWxChunk(ctx, cred, base, toUserID, contextToken, chunk, clientID)
+			if lastErr == nil {
+				delivered = true
+				break
 			}
-			if code == -14 {
-				return fmt.Errorf("%w（发送 ret=%d errmsg=%s，请对方再发一条消息刷新会话）", errWxSessionExpired, sr.Ret, sr.Errmsg)
+			if errors.Is(lastErr, errWxSessionExpired) {
+				break // 会话过期重试无意义（重试仍返回过期），立即收口
 			}
-			return fmt.Errorf("微信发送业务错误 ret=%d errcode=%d errmsg=%s", sr.Ret, sr.Errcode, sr.Errmsg)
 		}
+		if !delivered {
+			if sentChunks > 0 {
+				// 双 %w：调用方对任一哨兵（部分送达/会话过期）的 errors.Is 都成立。
+				return fmt.Errorf("%w：第 %d/%d 片发送失败（前 %d 片已送达）: %w",
+					errWxChunksPartiallySent, i+1, len(chunks), sentChunks, lastErr)
+			}
+			return lastErr
+		}
+		sentChunks++
+	}
+	return nil
+}
+
+// postWxChunk 单片单次 REST 发送。错误原样返回（含 errWxSessionExpired 包装），
+// 重试与哨兵包装由 sendWxMessage 决定。
+func postWxChunk(ctx context.Context, cred wxBotCred, base, toUserID, contextToken, chunk, clientID string) error {
+	payload, err := json.Marshal(map[string]any{
+		"msg": map[string]any{
+			"from_user_id":  "",
+			"to_user_id":    toUserID,
+			"client_id":     clientID,
+			"message_type":  2, // BOT
+			"message_state": 2, // FINISH（稳定投递形态）
+			"context_token": contextToken,
+			"item_list": []map[string]any{{
+				"type":      1, // TEXT
+				"text_item": map[string]any{"text": chunk},
+			}},
+		},
+		"base_info": map[string]any{"channel_version": wxChannelVersion},
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/ilink/bot/sendmessage", bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	applyWxHeaders(req, cred.Token)
+	resp, err := (&http.Client{Timeout: wxSendTimeout}).Do(req)
+	if err != nil {
+		return fmt.Errorf("微信发送请求失败: %w", err)
+	}
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+	resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("微信发送 status=%d body=%s", resp.StatusCode, string(raw))
+	}
+	// 解析业务错误码：HTTP 200 仍可能 ret/errcode 非 0（如 context_token
+	// 过期/会话失效）。只查 HTTP 状态会误报成功（用户实测"提示成功但未收到"
+	// 根因），与 getupdates 同口径 fail-loud。
+	var sr struct {
+		Ret     int    `json:"ret"`
+		Errcode int    `json:"errcode"`
+		Errmsg  string `json:"errmsg"`
+	}
+	if json.Unmarshal(raw, &sr) != nil {
+		return fmt.Errorf("微信发送响应解析失败: %.256s", string(raw))
+	}
+	if sr.Ret != 0 || sr.Errcode != 0 {
+		code := sr.Ret
+		if code == 0 {
+			code = sr.Errcode
+		}
+		if code == -14 {
+			return fmt.Errorf("%w（发送 ret=%d errmsg=%s，请对方再发一条消息刷新会话）", errWxSessionExpired, sr.Ret, sr.Errmsg)
+		}
+		return fmt.Errorf("微信发送业务错误 ret=%d errcode=%d errmsg=%s", sr.Ret, sr.Errcode, sr.Errmsg)
 	}
 	return nil
 }

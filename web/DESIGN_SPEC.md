@@ -649,8 +649,8 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `tests/zeroRadius.spec.ts` + `check:layout` RAD-0 | 27.31 零圆角 | 全域非 0 圆角=0；EP 皮肤归零；圆点改 8×8 方点；ECharts 图例 rect/无 borderRadius；CDP 抽样 computed=0px | **27.31 新增** |
 | `tests/statCard.spec.ts` + `check:layout` SC-1 | 27.31 KPI 单源 | 20/600 等宽数字、单位 13/600、指标名 12/400 灰字（27.37.3）、说明 12；四类 KPI 面必须消费 StatCard | **27.31 新增** |
 | `tests/dsTable.spec.ts`(TB-22 放宽) + `check:layout` TB-23 | 27.31 时间列 auto-fit | 列宽=文本自然宽+单元格内边距（留白 ≤24）且域名列吸收 ≥60% 剩余宽 | **27.31 新增** |
-| `tests/dsDialogDescriptions.spec.ts` + `check:layout` D-1…D-6/D-8 | 27.33 全弹框说明布局 | 63 弹框清单与 DialogHeader、说明容器不在字段壳、字段必有标签、同弹框形态唯一、ad-hoc 说明类冻结、禁截断；几何 D-1…D-6 在 18 组弹框 recipe 上实测（左缘/行数/宽度/重叠/溢出），R-1 各一条 | **27.33 新增** |
-| `tests/dsPatterns.spec.ts`/`dsFormScope.spec.ts` + `check:layout` FT-12 | 27.31 筛选行单行 | 1568 视口筛选行数=1、控件总宽 ≤ 内容宽；1280 ≤2 行且末行无孤儿 | **27.31 新增** |
+| `tests/dsDialogDescriptions.spec.ts` + `check:layout` D-1…D-6/D-8 | 27.33 全弹框说明布局 | 63 弹框清单与 DialogHeader、说明容器不在字段壳、字段必有标签（按 `.el-form-item` 容器配对可见标签）、同弹框形态唯一、ad-hoc 说明类冻结、禁截断（带 `:title` 全文的元信息行除外）；几何 D-1…D-6 在 18 组弹框 recipe 上实测（左缘/行数/宽度/重叠/溢出），R-1 各一条 | **27.33 新增** |
+| `tests/dsPatterns.spec.ts`/`dsFormScope.spec.ts` + `check:layout` FT-12 | 27.31 筛选行单行 | 1568 视口筛选行数=1、控件总宽 ≤ 内容宽；1280 换行后末行无孤儿 | **27.31 新增** |
 | `tests/dialogToolbarTwoSlot.spec.ts` | 27.38 工具行系统 | DS-TL-2/4/6：两槽 CSS 形态、分隔线位置、禁内联；含变异自检 | **27.38 新增** |
 | `tests/customRuleCondChip.spec.ts` | 27.24 摘要 chip | DS-TG-13：两段结构、不带头名、nowrap、两段颜色可区分；含变异自检 | **27.24 新增** |
 | `tests/rulesTableEnWidthBudget.spec.ts` | 27.28.2 列宽分配法 | DS-TB-21：各列钉值、静态合计恒 1188、断点表达式；含变异自检 | **27.28.2 新增** |

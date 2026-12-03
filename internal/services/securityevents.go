@@ -2844,10 +2844,22 @@ func (t *securityEventsTailer) securityEventsProcessPass(ctx context.Context, f 
 				// 其余重复（同结论/更弱结论）直接丢弃。
 				if securityEventsActionRank(rec.Action) > prev.rank {
 					batchMutatedRows = true
-					if uerr := securityEventsUpgradeDedupedEvent(tx, prev.transactionID, rec, rule, policyID, policyName); uerr != nil {
+					upgraded, uerr := securityEventsUpgradeDedupedEvent(tx, prev.transactionID, rec, rule, policyID, policyName)
+					if uerr != nil {
 						_ = stmt.Close()
 						_ = tx.Rollback()
 						return committedOffset, uerr
+					}
+					if upgraded {
+						// 改判事务自带的写侧截断量与插入分支同源披露（行内标记/
+						// 写侧计数/进程级健康位三处，见 securityEventsParseTransaction
+						// 契约注释）。rank 严格高于去重记忆才进本分支=首次改判，
+						// 改判后 prev.rank 已提升，同请求重放/同结论重放不再进入；
+						// 去重记忆丢失后的整份重放虽会重入（忽略行按自身 rank
+						// 重新登记），但行结论已同级时 upgraded=false（UPDATE 被
+						// rank 门跳过），累加恰好一次。批回滚/提交失败时本累加
+						// 随批内变量一并丢弃，不提前发布。
+						batchMessagesDropped += uint64(rec.messagesDropped)
 					}
 					prevAutobanAction := prev.autobanAction
 					prev.rank = securityEventsActionRank(rec.Action)
@@ -3086,15 +3098,37 @@ var (
 // securityEventsUpgradeDedupedEvent 把同一请求已落库的检测行改判为拦截
 // 结论：action/评分/触发规则/策略归因整体替换为拦截引擎的值（展示必须自洽
 // ——谁拦的、按什么规则、多少分）。请求头与请求体保留首次落库的快照：后续
-// 引擎未开请求体记录时不该把已有请求体清空。幂等（重放时重复执行同样值）。
+// 引擎未开请求体记录时不该把已有请求体清空。
+//
+// rank 门：先读行内现有结论，仅当新结论 rank 严格更高时才 UPDATE；行不存在
+// 或结论同级/更强时跳过并返回 upgraded=false。正常路径的去重记忆已含提升后
+// 的 rank，调用点的 rank 比较已保证严格更强；这道第二重门针对「去重记忆
+// 丢失后的整份重放」：INSERT OR IGNORE 忽略行会按自身 rank 重新登记归并
+// 状态，同对事务的更强结论会重入改判分支——UPDATE 本身幂等（重放执行同样
+// 值），但行改判驱动的副作用（messages_dropped 累加）必须只在行结论真实
+// 提升时发生一次，且重放不得把已落库的强结论降级。
 //
 // 归因列（rule_caddy_id/rule_name/policy_id/policy_name）采用保留式赋值：
 // 结论列必须覆盖，但归因缺失时不得反向清空既有归因——第二引擎事务若没有
 // 注入 X-LB-Rule-ID（或绑定在发射后被删），零值归因会把已落库的规则/策略
 // 覆盖成空，「blocked + 无规则 + 无策略」的事件从按策略/规则的 24h 计数与
 // 检索中消失。空归因=未知，不是「没有归因」。
-func securityEventsUpgradeDedupedEvent(tx *sql.Tx, transactionID string, rec *securityEventRecord, rule securityEventsRuleRef, policyID int, policyName string) error {
-	if _, err := tx.Exec(`UPDATE security_events
+//
+// 返回 upgraded=本调用真实改判了行（UPDATE 执行且 RowsAffected==1）；返回
+// 错误=写入结果未知，调用方按批重试语义回滚本批。
+func securityEventsUpgradeDedupedEvent(tx *sql.Tx, transactionID string, rec *securityEventRecord, rule securityEventsRuleRef, policyID int, policyName string) (bool, error) {
+	var currentAction string
+	switch serr := tx.QueryRow(`SELECT action FROM security_events WHERE transaction_id=?`, transactionID).Scan(&currentAction); {
+	case errors.Is(serr, sql.ErrNoRows):
+		// 行已不在（保留策略删除等）：无可改判，不算错误。
+		return false, nil
+	case serr != nil:
+		return false, fmt.Errorf("security events: read upgradable event action: %w", serr)
+	}
+	if securityEventsActionRank(currentAction) >= securityEventsActionRank(rec.Action) {
+		return false, nil
+	}
+	res, err := tx.Exec(`UPDATE security_events
 		SET action=?, anomaly_score=?,
 			rule_caddy_id=COALESCE(NULLIF(?, ''), rule_caddy_id),
 			rule_triggered=?,
@@ -3105,10 +3139,16 @@ func securityEventsUpgradeDedupedEvent(tx *sql.Tx, transactionID string, rec *se
 			duration_us=?, precheck_us=?
 		WHERE transaction_id=?`,
 		rec.Action, rec.AnomalyScore, rule.caddyID, rec.RuleTriggered, rec.RuleMsg, rule.name,
-		policyID, policyID, policyName, rec.DurationUs, rec.PrecheckUs, transactionID); err != nil {
-		return fmt.Errorf("security events: upgrade merged event: %w", err)
+		policyID, policyID, policyName, rec.DurationUs, rec.PrecheckUs, transactionID)
+	if err != nil {
+		return false, fmt.Errorf("security events: upgrade merged event: %w", err)
 	}
-	return nil
+	affected, aerr := res.RowsAffected()
+	if aerr != nil {
+		// 未知写入结果：交由调用方回滚本批、下轮同偏移重试（与插入分支同语义）。
+		return false, fmt.Errorf("security events: upgrade result: %w", aerr)
+	}
+	return affected == 1, nil
 }
 
 // securityEventsTransactionID extracts the id for skip logging on a best-effort
@@ -3476,9 +3516,11 @@ func securityEventsAuditWriterStatsFailurePath() string {
 var securityEventsProcessStart = time.Now()
 
 // securityEventsMessagesDropped 是写侧单行 messages 截断量的进程级累计：
-// 仅在实际插入随事务提交成功后按行内 messages_dropped 递增；INSERT OR IGNORE
-// 忽略的重放行、回滚与提交失败均不重复放大。被写侧省略的命中条目无法回填，
-// 只能作为丢失事实披露（与写侧计数同为一等健康信号）。
+// 在实际插入（INSERT 分支 affected==1）与真实改判（改判 UPDATE 经 rank 门
+// 确认真实提升行结论）随事务提交成功后按行内 messages_dropped 递增；
+// INSERT OR IGNORE 忽略的重放行、被 rank 门跳过的改判重入、回滚与提交失败
+// 均不重复放大。被写侧省略的命中条目无法回填，只能作为丢失事实披露
+// （与写侧计数同为一等健康信号）。
 var securityEventsMessagesDropped atomic.Uint64
 
 // failureWindow 是窗口化失败计数器的单源实现：滑动窗口内累计失败数，达

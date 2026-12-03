@@ -211,7 +211,8 @@ test('退役死词条整族清除：events.cc* / overview.status.human* / cc.pas
 })
 
 test('自动封禁状态接口：不声明后端不返回的 cc_* 字段（AutobanStatus 死字段清除）', () => {
-  const iface = section(events, 'interface AutobanStatus {', '\n}')
+  // 状态契约单源 composables/useAutobanStatus（总览/事件页共用），死字段清除随单源
+  const iface = section(code('src/composables/useAutobanStatus.ts'), 'export interface AutobanStatus {', '\n}')
   for (const field of ['cc_detect_enabled', 'cc_rps_limit', 'cc_rps_window', 'cc_4xx_ratio', 'cc_session_anomaly', 'cc_session_ua_threshold']) {
     assert.doesNotMatch(iface, new RegExp(field), `AutobanStatus.${field} 死字段必须删除（后端 status 响应不返回）`)
   }
