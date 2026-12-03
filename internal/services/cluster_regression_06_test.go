@@ -4,12 +4,15 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
 	"lazy-balancer-v2/internal/config"
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -122,14 +125,17 @@ func TestSyncService_bumpRegistrationConfirmFailure_terminalWriteViaHelper(t *te
 func TestWafBundleSyncDetail_reportsPerComponentOutcome(t *testing.T) {
 	bundle := &WafFileBundle{CRSVersion: "v4.28.0", IP2RegionTag: "v3.17.0"}
 	tests := []struct {
-		name                   string
-		crsChanged, xdbChanged bool
-		want                   string
+		name                                  string
+		crsChanged, xdbChanged, threatChanged bool
+		want                                  string
 	}{
-		{"both updated", true, true, "从主节点同步：CRS 规则已更新至 v4.28.0；IP2Region数据库已更新至 v3.17.0"},
-		{"only crs updated", true, false, "从主节点同步：CRS 规则已更新至 v4.28.0；IP2Region数据库已是最新"},
-		{"only xdb updated", false, true, "从主节点同步：CRS 规则已是最新；IP2Region数据库已更新至 v3.17.0"},
-		{"version missing falls back to bare update", true, false, "从主节点同步：CRS 规则已更新；IP2Region数据库已是最新"},
+		{"none changed", false, false, false, "从主节点同步：CRS 规则已是最新；IP2Region数据库已是最新；威胁库已是最新"},
+		{"both updated", true, true, false, "从主节点同步：CRS 规则已更新至 v4.28.0；IP2Region数据库已更新至 v3.17.0；威胁库已是最新"},
+		{"only crs updated", true, false, false, "从主节点同步：CRS 规则已更新至 v4.28.0；IP2Region数据库已是最新；威胁库已是最新"},
+		{"only xdb updated", false, true, false, "从主节点同步：CRS 规则已是最新；IP2Region数据库已更新至 v3.17.0；威胁库已是最新"},
+		{"all updated", true, true, true, "从主节点同步：CRS 规则已更新至 v4.28.0；IP2Region数据库已更新至 v3.17.0；威胁库已更新"},
+		{"only threat updated", false, false, true, "从主节点同步：CRS 规则已是最新；IP2Region数据库已是最新；威胁库已更新"},
+		{"version missing falls back to bare update", true, false, false, "从主节点同步：CRS 规则已更新；IP2Region数据库已是最新；威胁库已是最新"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -137,9 +143,37 @@ func TestWafBundleSyncDetail_reportsPerComponentOutcome(t *testing.T) {
 			if tt.name == "version missing falls back to bare update" {
 				b = &WafFileBundle{}
 			}
-			if got := wafBundleSyncDetail(b, tt.crsChanged, tt.xdbChanged).Text(); got != tt.want {
+			if got := wafBundleSyncDetail(b, tt.crsChanged, tt.xdbChanged, tt.threatChanged).Text(); got != tt.want {
 				t.Fatalf("detail=%q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// Given 从端仅威胁库变化（主端增删改威胁源后落盘新 .fast）的一轮同步。
+// When 应用快照。Then「同步/安全数据」操作审计明细必须提及威胁库——此前明细
+// 只汇总 CRS 与 IP2Region，威胁库被同步改写在操作日志里没有任何记录。
+func TestApplySnapshot_threatOnlySyncAuditMentionsThreatLibrary(t *testing.T) {
+	fixture := newReloadFactorFixture(t)
+	fixture.apply(nil)
+	lastDetail := func() string {
+		t.Helper()
+		var d string
+		if err := db.AuditDB.QueryRow(`SELECT detail FROM audit_log WHERE action='同步' AND resource='安全数据' ORDER BY rowid DESC LIMIT 1`).Scan(&d); err != nil {
+			t.Fatalf("read sync audit: %v", err)
+		}
+		return d
+	}
+	// 仅改动威胁库名单文件（CRS/xdb 不动）→ 漂移重拉 → 仅威胁库变化。
+	if err := os.WriteFile(filepath.Join(fixture.slaveWaf, "threat-ustc.iplist.fast"), []byte("TAMPERED-FAST"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loadsBefore := fixture.loadCount()
+	fixture.apply(nil)
+	if got := fixture.loadCount(); got != loadsBefore+1 {
+		t.Fatalf("威胁库单独变化应触发一次重载: before=%d after=%d", loadsBefore, got)
+	}
+	if detail := lastDetail(); !strings.Contains(detail, "威胁库已更新") {
+		t.Fatalf("仅威胁库变化的同步审计明细未提及威胁库: %q", detail)
 	}
 }

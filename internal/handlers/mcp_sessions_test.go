@@ -197,6 +197,42 @@ func TestDisconnectMCPSessionDeletesRowAndAudits(t *testing.T) {
 	}
 }
 
+// Given 会话预查询本身失败（非缺行：库瞬时故障）。When 断开会话。
+// Then 500 + 稳定键（不得误报「会话不存在」）、不写「断开」审计、会话行不动——
+// 与同包 404 查询缺行写点 dbQueryNotFoundKey 的口径一致。
+func TestDisconnectMCPSession_queryFailureIs500NotNotFound(t *testing.T) {
+	withIsolatedMCPDatabase(t)
+	seedMCPSessionFixture(t)
+	_, router := newMCPSessionRouter(1, "admin")
+
+	// 故障注入：会话表被改名 → 预查询返回非 ErrNoRows 错误（真实 SQL 失败）。
+	if _, err := db.DB.Exec(`ALTER TABLE mcp_sessions RENAME TO mcp_sessions_renamed`); err != nil {
+		t.Fatalf("inject fault: %v", err)
+	}
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/security/mcp-sessions/sid-alice-online/disconnect", nil))
+	if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), `"message_key":"common.databaseError"`) {
+		t.Fatalf("status=%d body=%s, want 500 + common.databaseError", response.Code, response.Body.String())
+	}
+	if strings.Contains(response.Body.String(), "no such table") {
+		t.Fatalf("500 响应不得回显驱动错误文本: %s", response.Body.String())
+	}
+	var rows int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM mcp_sessions_renamed WHERE session_id='sid-alice-online'`).Scan(&rows); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if rows != 1 {
+		t.Fatalf("查询失败时会话行不得被删除: rows=%d", rows)
+	}
+	var audits int
+	if err := db.AuditDB.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action='断开' AND resource='MCP 会话'`).Scan(&audits); err != nil {
+		t.Fatalf("count audit: %v", err)
+	}
+	if audits != 0 {
+		t.Fatalf("断开未执行却留了断开审计: %d", audits)
+	}
+}
+
 func TestGetMCPStatsAggregatesShape(t *testing.T) {
 	withIsolatedMCPDatabase(t)
 	seedMCPSessionFixture(t)

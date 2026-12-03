@@ -8,10 +8,13 @@ package handlers
 //   - 概览/趋势成功率口径接受 partial（sent+partial）
 
 import (
+	"bytes"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -373,5 +376,64 @@ func TestNotificationDeliveries_channelsCollapseToLatestPerChannel(t *testing.T)
 	}
 	if got := chs[0].(map[string]any)["status"]; got != "sent" {
 		t.Fatalf("channel status=%v, want sent（最新行）", got)
+	}
+}
+
+// Given 通道测试消息已成功外发，但投递记录写入失败（真实触发器注入）。
+// When 通道测试。Then 不得静默报成功：502 + 稳定键 notify.testDeliveryRecordFailed
+// 并留 error 日志（所有外发消息含测试均须在投递记录可见）；last_test_at 回写失败
+// 不改变回执，但同样必须留日志。
+func TestNotificationChannel_testLedgerWriteFailureIsReported(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := db.DB.Exec(`INSERT INTO notification_channels (id, user_id, type, name, target, enabled) VALUES (501, 7, 'webhook', '钩子', ?, 1)`, fmt.Sprintf(`{"url":%q}`, srv.URL)); err != nil {
+		t.Fatalf("seed channel: %v", err)
+	}
+	r := newNotificationSemanticsRouter(h, 7, "user")
+	var buf bytes.Buffer
+	oldWriter := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(oldWriter) })
+
+	// 故障注入：投递记录表拒绝写入测试行。
+	if _, err := db.DB.Exec(`CREATE TRIGGER block_test_ledger BEFORE INSERT ON notification_deliveries WHEN NEW.is_test=1 BEGIN SELECT RAISE(FAIL, 'injected: ledger write failure'); END`); err != nil {
+		t.Fatalf("inject fault: %v", err)
+	}
+	status, out := doNotifyRequest(t, r, http.MethodPost, "/notification/channels/501/test", "")
+	if status != http.StatusBadGateway || out["message_key"] != "notify.testDeliveryRecordFailed" {
+		t.Fatalf("status=%d body=%v, want 502 + notify.testDeliveryRecordFailed", status, out)
+	}
+	if strings.Contains(fmt.Sprint(out), "injected") {
+		t.Fatalf("留痕失败的 502 不得带原始错误（可能含通道目标）: %v", out)
+	}
+	if _, has := out["message_params"]; has {
+		t.Fatalf("留痕失败的 502 应只回稳定键、不带参数: %v", out)
+	}
+	if got := atomic.LoadInt32(&hits); got != 1 {
+		t.Fatalf("测试消息应已外发 1 次: hits=%d", got)
+	}
+	if !strings.Contains(buf.String(), "injected: ledger write failure") {
+		t.Fatalf("留痕写失败必须留 error 日志: log=%q", buf.String())
+	}
+
+	// 故障注入：last_test_at 回写被拒（投递记录写入恢复正常）。
+	if _, err := db.DB.Exec(`DROP TRIGGER block_test_ledger`); err != nil {
+		t.Fatalf("drop trigger: %v", err)
+	}
+	if _, err := db.DB.Exec(`CREATE TRIGGER block_last_test BEFORE UPDATE OF last_test_at ON notification_channels BEGIN SELECT RAISE(FAIL, 'injected: last_test write failure'); END`); err != nil {
+		t.Fatalf("inject fault: %v", err)
+	}
+	buf.Reset()
+	status, out = doNotifyRequest(t, r, http.MethodPost, "/notification/channels/501/test", "")
+	if status != http.StatusOK || out["message_key"] != "notify.testMessageSent" {
+		t.Fatalf("last_test_at 回写失败不改变回执: status=%d body=%v", status, out)
+	}
+	if !strings.Contains(buf.String(), "injected: last_test write failure") {
+		t.Fatalf("last_test_at 回写失败必须留 error 日志: log=%q", buf.String())
 	}
 }

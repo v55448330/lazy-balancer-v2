@@ -193,6 +193,68 @@ func TestNotificationSubscriptions_upsertReadbackAndDefaults(t *testing.T) {
 	}
 }
 
+// Given 订阅行已有事件级模板。When PUT /notification/subscriptions 的条目省略
+// body_template（只改级别 / 停用后重新启用）。Then 既有模板保留——部分更新语义，
+// 与规则聚合端点「级别调整不得清空模板」同口径；显式传空串才是清空。
+func TestNotificationSubscriptions_putOmittingBodyTemplateKeepsExisting(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	r := newNotificationTestRouter(h, 7, "user")
+	row := func() (tpl string, enabled int, level string) {
+		t.Helper()
+		if err := db.DB.QueryRow(`SELECT COALESCE(body_template,''), COALESCE(enabled,1), COALESCE(min_level,'') FROM notification_subscriptions WHERE user_id=7 AND event_type='cert.failed'`).Scan(&tpl, &enabled, &level); err != nil {
+			t.Fatalf("read row: %v", err)
+		}
+		return tpl, enabled, level
+	}
+	put := func(body string) {
+		t.Helper()
+		status, out := doNotifyRequest(t, r, http.MethodPut, "/notification/subscriptions", body)
+		if status != http.StatusOK {
+			t.Fatalf("PUT status=%d body=%v", status, out)
+		}
+	}
+
+	put(`{"items":[{"event_type":"cert.failed","min_level":"warn","body_template":"TPL-KEEP"}]}`)
+	if tpl, enabled, _ := row(); tpl != "TPL-KEEP" || enabled != 1 {
+		t.Fatalf("带模板写入 tpl=%q enabled=%d, want TPL-KEEP/1", tpl, enabled)
+	}
+	// 目标形状：启用行仅改级别 → 模板保留。
+	put(`{"items":[{"event_type":"cert.failed","min_level":"critical"}]}`)
+	if tpl, enabled, level := row(); tpl != "TPL-KEEP" || enabled != 1 || level != "critical" {
+		t.Fatalf("仅改级别 tpl=%q enabled=%d level=%q, want TPL-KEEP/1/critical", tpl, enabled, level)
+	}
+	// 目标形状：停用后仅带级别重新启用 → 模板仍保留。
+	put(`{"items":[{"event_type":"cert.failed","min_level":""}]}`)
+	if tpl, enabled, _ := row(); tpl != "TPL-KEEP" || enabled != 0 {
+		t.Fatalf("停用 tpl=%q enabled=%d, want TPL-KEEP/0", tpl, enabled)
+	}
+	put(`{"items":[{"event_type":"cert.failed","min_level":"warn"}]}`)
+	if tpl, enabled, level := row(); tpl != "TPL-KEEP" || enabled != 1 || level != "warn" {
+		t.Fatalf("重新启用 tpl=%q enabled=%d level=%q, want TPL-KEEP/1/warn", tpl, enabled, level)
+	}
+	// 回归形状：显式传空串=清空（调用方明确意图）；带新模板=覆盖。
+	put(`{"items":[{"event_type":"cert.failed","min_level":"warn","body_template":""}]}`)
+	if tpl, _, _ := row(); tpl != "" {
+		t.Fatalf("显式空串应清空模板 tpl=%q", tpl)
+	}
+	put(`{"items":[{"event_type":"cert.failed","min_level":"warn","body_template":"TPL-NEW"}]}`)
+	if tpl, _, _ := row(); tpl != "TPL-NEW" {
+		t.Fatalf("新模板应覆盖 tpl=%q", tpl)
+	}
+	// 边界形状：JSON null 等同省略（保留模板）；非字符串绑定失败 400、不落库。
+	put(`{"items":[{"event_type":"cert.failed","min_level":"warn","body_template":null}]}`)
+	if tpl, _, _ := row(); tpl != "TPL-NEW" {
+		t.Fatalf("null 应等同省略并保留模板 tpl=%q", tpl)
+	}
+	status, out := doNotifyRequest(t, r, http.MethodPut, "/notification/subscriptions", `{"items":[{"event_type":"cert.failed","min_level":"warn","body_template":123}]}`)
+	if status != http.StatusBadRequest {
+		t.Fatalf("非字符串 body_template status=%d body=%v, want 400", status, out)
+	}
+	if tpl, _, _ := row(); tpl != "TPL-NEW" {
+		t.Fatalf("绑定失败的请求不得落库 tpl=%q", tpl)
+	}
+}
+
 func TestNotificationSettings_roleGateAndSecretNonEcho(t *testing.T) {
 	h := newBackupTestHandlers(t)
 

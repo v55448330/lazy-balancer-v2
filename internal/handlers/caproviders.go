@@ -283,8 +283,8 @@ func (h *Handlers) UpdateCAProvider(c *gin.Context) {
 }
 
 // auditCAProviderTestResult 是 TestCAProvider 全部失败出口的审计详情单源：
-// 「提供商 N [名称]；结果：<result>」。name 传空串（预查询 404 尚无名称）时
-// 省略名称段，与既有形态逐字一致；结果段经 AuditResultPart 统一渲染。
+// 「提供商 N [名称]；结果：<result>」。name 传空串（预查询 404/500 尚无名称）
+// 时省略名称段，与既有形态逐字一致；结果段经 AuditResultPart 统一渲染。
 func auditCAProviderTestResult(c *gin.Context, id int, name, result string) {
 	parts := []services.AuditPart{services.AuditTextPart("audit.caProviderNumber", id)}
 	if name != "" {
@@ -318,6 +318,8 @@ func (h *Handlers) TestCAProvider(c *gin.Context) {
 			return
 		}
 		services.Logf("error", "Failed to query CA provider %d before test: %v", id, err)
+		// 预查询本身失败（库故障）也是一次已发生的测试尝试：与 404 分支同样留痕。
+		auditCAProviderTestResult(c, id, "", "query_failed")
 		writeInternalErrorKey(c, http.StatusInternalServerError, "cert.caProviderQueryFailed", nil)
 		return
 	}

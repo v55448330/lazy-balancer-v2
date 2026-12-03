@@ -714,6 +714,28 @@ func TestCertificateConfigPreSaveTest_audit_marks_source_instead_of_config_zero(
 	})
 }
 
+// Given 测试已保存的 DNS 配置时预查询本身失败（库故障，非「不存在」）。When
+// 测试端点。Then 500 且同样留「测试失败」审计（结果=查询失败）——「成功/失败
+// 均留痕」的口径覆盖预查询分支，与 CA 提供商测试同口径。
+func TestCertificateConfig_testPreQueryFailureRecordsAudit(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	router := gin.New()
+	router.POST("/certificate-configs/:id/test", h.TestCertificateConfig)
+	// 故障注入：列被改名 → 预查询 SQL 失败（no such column）。
+	if _, err := db.DB.Exec(`ALTER TABLE certificate_configs RENAME COLUMN dns_credentials TO dns_credentials_renamed`); err != nil {
+		t.Fatalf("inject fault: %v", err)
+	}
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/certificate-configs/1/test", strings.NewReader(`{"domain":"example.com"}`)))
+	if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), `"message_key":"common.databaseError"`) {
+		t.Fatalf("status=%d body=%s, want 500 + common.databaseError", response.Code, response.Body.String())
+	}
+	_, detail := latestDNSConfigTestAudit(t)
+	if !strings.Contains(detail, "查询失败") || !strings.Contains(detail, "配置 1") {
+		t.Fatalf("audit detail=%q, want 配置编号 + query_failed 结果标签（渲染为 查询失败）", detail)
+	}
+}
+
 // （2026-09-05 证书域审计裁定）：批量签发须显式确认——请求体必填其一
 // caddy_id（单规则定向）或 {"all":true}（全量重签，含已签发任务，消耗 CA 配额）；
 // 空 body / {} 不再隐式触发全量重签；两者同传以 caddy_id 为准。

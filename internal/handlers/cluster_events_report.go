@@ -3,6 +3,7 @@ package handlers
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -117,6 +118,9 @@ func (h *Handlers) HandleClusterEventReport(c *gin.Context) {
 		origin = strings.TrimSpace(req.Node)
 	}
 	accepted := 0
+	dropped := 0
+	droppedOrder := make([]string, 0, 4) // 目录外类型，按批内首见顺序（日志有界、可复现）
+	droppedCount := make(map[string]int, 4)
 	for _, one := range req.Events {
 		// 目录门+节点名钉扎：载荷 Node 不可伪造他节点（以认证节点行为准）。
 		evt := notify.Event{
@@ -138,14 +142,36 @@ func (h *Handlers) HandleClusterEventReport(c *gin.Context) {
 				evt.Level = lvl
 			}
 		}
-		// 目录外事件在此静默丢弃（与本地 Publish 同门——错误响应会放大重试）
+		// 目录外事件在此丢弃（与本地 Publish 同门——错误响应会放大重试），
+		// 批末统一 warn 留痕：典型是滚动升级窗口内新版从节点产生、本端尚未
+		// 收录的类型；不留痕则两端都查不到这批事件去了哪里。
 		if notify.CatalogLookup(one.Type) {
 			clusterEventPublish(evt)
 			accepted++
+			continue
 		}
+		dropped++
+		typ := truncateRunes(one.Type, 64)
+		if _, seen := droppedCount[typ]; !seen {
+			droppedOrder = append(droppedOrder, typ)
+		}
+		droppedCount[typ]++
+	}
+	if dropped > 0 {
+		summary := make([]string, 0, len(droppedOrder))
+		for _, typ := range droppedOrder {
+			if len(summary) == 8 {
+				summary = append(summary, fmt.Sprintf("共 %d 种", len(droppedOrder)))
+				break
+			}
+			// 类型是节点可控文本：%q 转义控制字符，不得借日志换行伪造额外日志行。
+			summary = append(summary, fmt.Sprintf("%q×%d", typ, droppedCount[typ]))
+		}
+		services.Logf("warn", "集群事件：节点 %q 本批 %d 条目录外事件已丢弃（%s；主端事件目录未收录，典型为滚动升级窗口内新版从节点产生的事件）batch=%q",
+			reporterLabel, dropped, strings.Join(summary, ", "), truncateRunes(req.BatchID, 128))
 	}
 	if req.Spooled {
-		services.Logf("info", "集群事件 spool 批次 %s 收敛：节点 %q 接受 %d/%d 条", req.BatchID, reporterLabel, accepted, len(req.Events))
+		services.Logf("info", "集群事件 spool 批次 %q 收敛：节点 %q 接受 %d/%d 条", truncateRunes(req.BatchID, 128), reporterLabel, accepted, len(req.Events))
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"accepted": accepted}})
 }

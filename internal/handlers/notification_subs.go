@@ -126,13 +126,16 @@ func validSubLevel(l string) bool {
 
 // UpdateNotificationSubscriptions PUT /notification/subscriptions——批量
 // 设置当前用户订阅（user×event_type→min_level UPSERT；min_level 空=删行）。
+// 部分更新语义：条目省略 body_template=保留该事件既有模板（只改级别 / 停用后
+// 重新启用都不得清空模板，与规则聚合端点同口径）；显式传空串才是清空。
 func (h *Handlers) UpdateNotificationSubscriptions(c *gin.Context) {
 	uid := contextUserID(c)
 	var req struct {
 		Items []struct {
-			EventType    string `json:"event_type"`
-			MinLevel     string `json:"min_level"`
-			BodyTemplate string `json:"body_template"`
+			EventType string `json:"event_type"`
+			MinLevel  string `json:"min_level"`
+			// nil=未传（保留既有模板）；非 nil（含空串）=按传入值写入。
+			BodyTemplate *string `json:"body_template"`
 		} `json:"items"`
 	}
 	if !guardConfiguredJSONBody(c) {
@@ -147,9 +150,11 @@ func (h *Handlers) UpdateNotificationSubscriptions(c *gin.Context) {
 		catalogByID[e.ID] = struct{}{}
 	}
 	type subOp struct {
-		eventType    string
-		minLevel     string
-		bodyTemplate string // 空=删除
+		eventType string
+		minLevel  string
+		// bodyTemplate=nil 表示保留既有模板；setTemplate 是它在 SQL 里的开关形态。
+		bodyTemplate *string
+		setTemplate  int
 	}
 	ops := make([]subOp, 0, len(req.Items))
 	for _, item := range req.Items {
@@ -161,7 +166,11 @@ func (h *Handlers) UpdateNotificationSubscriptions(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.invalidSubscriptionLevel"))
 			return
 		}
-		ops = append(ops, subOp{eventType: item.EventType, minLevel: item.MinLevel, bodyTemplate: item.BodyTemplate})
+		op := subOp{eventType: item.EventType, minLevel: item.MinLevel, bodyTemplate: item.BodyTemplate}
+		if item.BodyTemplate != nil {
+			op.setTemplate = 1
+		}
+		ops = append(ops, op)
 	}
 
 	tx, err := db.DB.Begin()
@@ -180,9 +189,15 @@ func (h *Handlers) UpdateNotificationSubscriptions(c *gin.Context) {
 			}
 			continue
 		}
+		// 冲突更新时仅在调用方显式传了 body_template 才覆盖模板，否则保留行内原值。
+		var tplValue string
+		if op.bodyTemplate != nil {
+			tplValue = *op.bodyTemplate
+		}
 		if _, err := tx.Exec(`INSERT INTO notification_subscriptions (user_id, event_type, min_level, body_template, enabled, updated_at, updated_by) VALUES (?,?,?,?,1,datetime('now'),?)
-			ON CONFLICT(user_id, event_type) DO UPDATE SET min_level=excluded.min_level, body_template=excluded.body_template, enabled=1,
-			updated_at=excluded.updated_at, updated_by=excluded.updated_by`, uid, op.eventType, op.minLevel, op.bodyTemplate, uid); err != nil {
+			ON CONFLICT(user_id, event_type) DO UPDATE SET min_level=excluded.min_level,
+			body_template=CASE WHEN ?=1 THEN excluded.body_template ELSE notification_subscriptions.body_template END,
+			enabled=1, updated_at=excluded.updated_at, updated_by=excluded.updated_by`, uid, op.eventType, op.minLevel, tplValue, uid, op.setTemplate); err != nil {
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.subsSaveFailed", err))
 			return
 		}

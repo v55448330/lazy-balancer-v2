@@ -401,3 +401,26 @@ func TestCAProvider_testBranchesRecordAudit(t *testing.T) {
 		t.Fatalf("audit detail=%q, want missing_acme_email 结果标签（渲染为 缺少 ACME 邮箱）", detail)
 	}
 }
+
+// Given 测试前预查询 CA 提供商本身失败（库故障，非「不存在」）。When 测试端点。
+// Then 500 且同样留「测试失败」审计（结果=查询失败）——「成功/失败均留痕」的
+// 口径覆盖预查询分支。
+func TestCAProvider_testPreQueryFailureRecordsAudit(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	h.caProviderService = services.NewCAProviderService()
+	router := gin.New()
+	router.POST("/ca-providers/:id/test", h.TestCAProvider)
+
+	// 故障注入：列被改名 → 预查询 SQL 失败（no such column）。
+	if _, err := db.DB.Exec(`ALTER TABLE ca_providers RENAME COLUMN credentials TO credentials_renamed`); err != nil {
+		t.Fatalf("inject fault: %v", err)
+	}
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/ca-providers/1/test", nil))
+	if res.Code != http.StatusInternalServerError || !strings.Contains(res.Body.String(), "cert.caProviderQueryFailed") {
+		t.Fatalf("status=%d body=%s, want 500 + cert.caProviderQueryFailed", res.Code, res.Body.String())
+	}
+	if detail := latestAuditDetail(t, "测试失败", "CA提供商"); !strings.Contains(detail, "查询失败") || !strings.Contains(detail, "提供商 1") {
+		t.Fatalf("audit detail=%q, want 提供商编号 + query_failed 结果标签（渲染为 查询失败）", detail)
+	}
+}

@@ -219,7 +219,7 @@ import { ChatDotRound, ChatLineRound, Edit, Link, Message, Plus } from '@element
 import { ElMessageBox } from 'element-plus'
 import { formatDate } from '@/utils/date'
 import FormNote from '@/components/common/FormNote.vue'
-import { request, mfaAwareSuccess } from '@/utils/api'
+import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
 import { safeLocalStorageGet, safeLocalStorageSet } from '@/utils/safeWebStorage'
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
 import { useAuthStore } from '@/stores/auth'
@@ -917,8 +917,11 @@ const doTestChannel = async (ch: NotificationChannel): Promise<void> => {
   try {
     await request.post(`/notification/channels/${ch.id}/test`, {}, { silent: true })
     mfaAwareSuccess(t('app.notification.channels.testSuccess'))
-  } catch {
-    toast.error(t('app.notification.channels.testFailed'))
+  } catch (e) {
+    // 投递记录写失败（notify.testDeliveryRecordFailed）时测试消息其实已经发出：
+    // 不能提示「发送失败」（用户会重发造成重复外发），改用警告并显示后端文案。
+    if (e instanceof ApiRequestError && e.messageKey === 'notify.testDeliveryRecordFailed') toast.warning(e.message)
+    else toast.error(t('app.notification.channels.testFailed'))
   } finally {
     testingId.value = null
     await fetchChannels()

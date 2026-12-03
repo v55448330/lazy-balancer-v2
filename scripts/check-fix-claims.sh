@@ -26,6 +26,7 @@
 #     （原文 grep 会把它们判成命中）。code: 用「删注释内容但保持行数」的视图，
 #     行号不漂移；code: 的 token 不得为空（同属空值判失败口径）。
 #   - maintained / falsified / retired 必须写非空 reason
+#   - 台账末行没有换行符也照常校验并计入条数（不得整行跳过）
 #
 # --commit 会解析该提交 message 中的 "Fixes: ID[,ID...]" 行，要求每个 ID 在台账
 # 中状态为 fixed。没有 Fixes 行的提交不做 ID 断言（仍校验台账自身）。
@@ -548,6 +549,56 @@ EOF
     *) echo "SELFTEST FAIL: code: 缺第三冒号未按格式错误拒绝: $missing_colon_out" >&2; return 1;;
   esac
 
+  # 34) 反例：台账末行没有换行符——read 读到 EOF 即返回非零，该行若被整行
+  #     跳过就是「fixed 无证据」静默通过。必须照常校验并判失败。
+  printf 'id|status|evidence|reason\nF-1|fixed||' > "$tmp/no-final-newline.tsv"
+  set +e
+  local no_nl_out
+  no_nl_out="$(cd "$tmp" && bash scripts/check-fix-claims.sh --ledger no-final-newline.tsv 2>&1)"
+  local no_nl_rc=$?
+  set -e
+  if [ "$no_nl_rc" -eq 0 ]; then
+    echo "SELFTEST FAIL: 末行无换行的 fixed-无-evidence 台账却通过" >&2; return 1
+  fi
+  case "$no_nl_out" in
+    *"F-1: fixed 但无 evidence"*) ;;
+    *) echo "SELFTEST FAIL: 末行无换行时未按「fixed 无证据」拒绝: $no_nl_out" >&2; return 1;;
+  esac
+
+  # 35) 正例：末行无换行的合法台账照常通过，且条数把末行计入（不是 N-1）。
+  printf 'id|status|evidence|reason\nF-1|fixed|code:internal/demo/demo.go:3:demo-marker|\nF-4|maintained||kept on purpose' > "$tmp/ok-no-final-newline.tsv"
+  set +e
+  local ok_nl_out
+  ok_nl_out="$(cd "$tmp" && bash scripts/check-fix-claims.sh --ledger ok-no-final-newline.tsv 2>&1)"
+  local ok_nl_rc=$?
+  set -e
+  if [ "$ok_nl_rc" -ne 0 ]; then
+    echo "SELFTEST FAIL: 末行无换行的合法台账被拒: $ok_nl_out" >&2; return 1
+  fi
+  case "$ok_nl_out" in
+    *"OK (2 条台账)"*) ;;
+    *) echo "SELFTEST FAIL: 末行无换行的合法台账条数应计入末行: $ok_nl_out" >&2; return 1;;
+  esac
+
+  # 36) 正例：只有表头（无换行）或空台账——条数为 0，不得输出负数。
+  printf 'id|status|evidence|reason' > "$tmp/header-only.tsv"
+  : > "$tmp/empty-ledger.tsv"
+  local zero_ledger
+  for zero_ledger in header-only.tsv empty-ledger.tsv; do
+    set +e
+    local zero_out
+    zero_out="$(cd "$tmp" && bash scripts/check-fix-claims.sh --ledger "$zero_ledger" 2>&1)"
+    local zero_rc=$?
+    set -e
+    if [ "$zero_rc" -ne 0 ]; then
+      echo "SELFTEST FAIL: 无记录台账被拒（$zero_ledger）: $zero_out" >&2; return 1
+    fi
+    case "$zero_out" in
+      *"OK (0 条台账)"*) ;;
+      *) echo "SELFTEST FAIL: 无记录台账条数应为 0（$zero_ledger）: $zero_out" >&2; return 1;;
+    esac
+  done
+
   echo "fix-claims selftest: PASS"
 }
 
@@ -593,10 +644,14 @@ fail=0
 status_file="$(mktemp "${TMPDIR:-/tmp}/fix-claims-status.XXXXXX")"
 trap 'rm -f "$status_file"' EXIT
 line_no=0
-while IFS='|' read -r id status evidence reason; do
+record_no=0
+# 末行无换行符时 read 读到 EOF 即返回非零，但该行已进入变量——`|| [ -n "$id" ]`
+# 让它再进一次循环体：整行零校验会让「fixed 无证据」的末行静默通过。
+while IFS='|' read -r id status evidence reason || [ -n "$id" ]; do
   line_no=$((line_no + 1))
   [ "$line_no" -eq 1 ] && [ "$id" = "id" ] && continue
   [ -z "${id// /}" ] && continue
+  record_no=$((record_no + 1))
   case "$status" in
     fixed)
       if [ -z "${evidence// /}" ]; then
@@ -746,4 +801,4 @@ if [ "$fail" -ne 0 ]; then
   echo "fix-claims: FAILED" >&2
   exit 1
 fi
-echo "fix-claims: OK ($((line_no - 1)) 条台账)"
+echo "fix-claims: OK ($record_no 条台账)"

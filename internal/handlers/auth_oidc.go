@@ -1445,6 +1445,19 @@ func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.invalidRequestParams"))
 		return
 	}
+	// 本端点是读改写（读当前配置 → 逐字段合并 → 整列 UPDATE）：不取锁时，两个
+	// 并发保存（两个管理员会话、直连 REST 客户端，或同页「表单保存」与「启停
+	// 开关」）会以各自读到的基线整体覆盖，先提交者的修改被后提交者静默回退，
+	// 且两边都记成功审计。与同域 UpdateAdminTLS 同口径：锁只覆盖「读当前值 →
+	// 校验 → 写库」，审计与响应在解锁后执行。rejectWriteDuringImport 已在取锁
+	// 前早退（导入持本锁），锁内无需复核——等锁期间导入完成则读到的即导入后的值。
+	h.caddyOpMu.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			h.caddyOpMu.Unlock()
+		}
+	}()
 	cfg, cfgErr := loadOIDCConfig()
 	if cfgErr != nil {
 		// 读失败/损坏时不得以零值继续合并——否则会清空 issuer/
@@ -1556,6 +1569,8 @@ func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "auth.oidcConfigSaveFailed"))
 		return
 	}
+	h.caddyOpMu.Unlock()
+	locked = false
 	if len(migration.conflicts) > 0 {
 		services.Logf("warn", "OIDC 设置保存被拒绝：服务地址归一后与既有身份行冲突（%d 个 subject）", len(migration.conflicts))
 		recordAudit(c, "更新失败", "OIDC 配置", services.FormatAuditDetail(
@@ -1874,6 +1889,16 @@ func (h *Handlers) OIDCSettingsDelete(c *gin.Context) {
 	if rejectWriteDuringImport(c, "backup.importInProgressDeleteOIDCConfig") {
 		return
 	}
+	// 与 OIDCSettingsUpdate 同一把锁、同一临界区口径（读快照 → 清空写库）：不取锁时
+	// 「PUT 读基线 → DELETE 清空并回成功 → PUT 写回合并值」会让删除被静默回退。
+	// 审计与响应在解锁后执行。
+	h.caddyOpMu.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			h.caddyOpMu.Unlock()
+		}
+	}()
 	cfg, cfgErr := loadOIDCConfig()
 	if cfgErr != nil {
 		// 配置损坏正是 DELETE 的用途之一：读不出旧值只影响「删除前快照」与
@@ -1892,6 +1917,8 @@ func (h *Handlers) OIDCSettingsDelete(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "auth.oidcConfigDeleteFailed"))
 		return
 	}
+	h.caddyOpMu.Unlock()
+	locked = false
 	// 删除留痕「删除前的字段值」（secret 只记是否配置），供取证
 	// 重建被抹除的接入参数。
 	detail := services.AuditTextDetail("audit.oidcIntegration")

@@ -829,6 +829,10 @@ func (h *Handlers) TestCertificateConfig(c *gin.Context) {
 		err := db.DB.QueryRow("SELECT name, dns_provider, COALESCE(dns_credentials,'') FROM certificate_configs WHERE id=?", id).Scan(&configName, &provider, &credentials)
 		if errors.Is(err, sql.ErrNoRows) {
 			recordAudit(c, "测试失败", "DNS配置", services.FormatAuditDetail(services.AuditTextPart("audit.configNumber", id), services.AuditResultPart("not_found")))
+		} else if err != nil {
+			// 预查询本身失败（库故障）也是一次已发生的测试尝试：与 not_found 分支
+			// 同样留痕（成功/失败测试均记录的口径）。
+			recordAudit(c, "测试失败", "DNS配置", services.FormatAuditDetail(services.AuditTextPart("audit.configNumber", id), services.AuditResultPart("query_failed")))
 		}
 		if dbQueryNotFoundKey(c, err, "cert.configNotFound", "TestCertificateConfig query config") {
 			return

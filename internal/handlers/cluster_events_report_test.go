@@ -6,8 +6,10 @@ package handlers
 // 统计上报 (date,node(label)) upsert、旧键迁移与日期窗口 / 请求体上限。
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -115,6 +117,55 @@ func TestHandleClusterEventReport_dedupsSpoolBatchAndDropsUnknownEvents(t *testi
 	}
 	if len(captured) != 1 {
 		t.Fatalf("重投后入总线数=%d，want 仍 1（批次幂等）", len(captured))
+	}
+}
+
+// Given 从节点上报的批次里含主端事件目录外的类型（典型：滚动升级窗口内新版
+// 从节点产生、旧版主节点尚未收录的事件）。When 上报。
+// Then 仍按既有口径丢弃并回 200（错误响应会放大从节点重试），但主端必须留一条
+// 有界 warn：写明来源节点、被丢弃的事件类型与条数、batch。类型与 batch 都是
+// 节点可控文本——加引号转义，控制字符不得伪造出额外日志行。
+func TestHandleClusterEventReport_logsDroppedUnknownEvents(t *testing.T) {
+	withIsolatedGlobal(t)
+	h := newBackupTestHandlers(t)
+	seedClusterNodeForReport(t, 44, "slave-c")
+	var buf bytes.Buffer
+	oldWriter := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(oldWriter) })
+
+	router := clusterReportRouter(t, h, 44, "/cluster/events/report", h.HandleClusterEventReport)
+	batchID := fmt.Sprintf("unknown-%d", time.Now().UnixNano())
+	body := `{"node":"slave-c","batch_id":"` + batchID + `","events":[{"type":"cfg.caddy_apply_failed"},{"type":"new.version.only"},{"type":"new.version.only"},{"type":"another.unknown"},{"type":"evil\nFORGED"}]}`
+	rec := postClusterJSON(router, "/cluster/events/report", body)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"accepted":1`) {
+		t.Fatalf("status=%d body=%s, want 200 accepted=1（目录外丢弃）", rec.Code, rec.Body.String())
+	}
+	out := buf.String()
+	for _, want := range []string{"WARNING", "slave-c", `"new.version.only"×2`, `"another.unknown"×1`, `"evil\nFORGED"×1`, `"` + batchID + `"`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("目录外事件被丢弃但主端未留痕：日志缺 %q\nlog=%q", want, out)
+		}
+	}
+	if strings.Contains(out, "\nFORGED") {
+		t.Fatalf("事件类型里的控制字符被原样写进日志（可伪造日志行）: %q", out)
+	}
+	if got := strings.Count(out, "目录外事件"); got != 1 {
+		t.Fatalf("每批应只记一条 warn（有界，不随丢弃条数放大）: %d 条\nlog=%q", got, out)
+	}
+
+	// 超过 8 种类型时摘要折叠为「共 N 种」，日志长度仍有界。
+	events := make([]string, 0, 9)
+	for i := range 9 {
+		events = append(events, fmt.Sprintf(`{"type":"unknown.kind.%d"}`, i))
+	}
+	buf.Reset()
+	rec = postClusterJSON(router, "/cluster/events/report", `{"node":"slave-c","batch_id":"`+batchID+`-many","events":[`+strings.Join(events, ",")+`]}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("多类型批次 status=%d body=%s, want 200", rec.Code, rec.Body.String())
+	}
+	if out = buf.String(); !strings.Contains(out, "共 9 种") {
+		t.Fatalf("超过 8 种类型时应折叠为「共 N 种」: %q", out)
 	}
 }
 

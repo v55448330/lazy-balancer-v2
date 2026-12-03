@@ -6743,9 +6743,10 @@ func validateSecurityPolicyEnums(mode, ipACLMode, geoIPMode string, blockStatusC
 }
 
 // resolveCreatePolicyType 解析创建请求的策略类型（策略实体单职化）：显式
-// stage1/stage2/stage3 合法；缺省（""）按归一后内容推断（models.InferPolicyType
-
-// 单一事实源）；显式 mixed 与非法值报错（mixed 为存量兼容组，不可新建）。
+// stage0/stage1/stage2/stage3 合法；缺省（""）按归一后内容推断
+// (models.InferPolicyType 单一事实源）；显式 mixed 与非法值报错（mixed 为存量
+// 兼容组，不可新建）。旧编号 stage4 经 models.NormalizePolicyType 归一为 stage3
+// 后落库（读侧归一只做展示，写侧不得把退役编号原样存入）。
 // 显式类型时由本函数内部调用 applyStageZerosToCreate 归一阶段外字段。
 func resolveCreatePolicyType(req *models.CreateSecurityPolicyRequest) (string, error) {
 	switch req.PolicyType {
@@ -6773,8 +6774,9 @@ func resolveCreatePolicyType(req *models.CreateSecurityPolicyRequest) (string, e
 		// 完整表单、单测按全字段建策略均依赖它）；矛盾载荷的显式拒绝只落在
 		// 更新路径（那里部分更新 + 显式类型才会出现「保留旧值 vs 静默丢弃」的
 		// 二义），见 updateOutOfStageConflict。
-		applyStageZerosToCreate(req, req.PolicyType)
-		return req.PolicyType, nil
+		normalized := models.NormalizePolicyType(req.PolicyType)
+		applyStageZerosToCreate(req, normalized)
+		return normalized, nil
 	case models.PolicyTypeMixed:
 		return "", fmt.Errorf("混合策略为存量兼容形态，请按阶段类型（信任名单/IP 访问控制/CC 防护/WAF）创建")
 	default:

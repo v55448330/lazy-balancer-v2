@@ -419,6 +419,8 @@ func init() {
 	Register("audit.syncedCrsUpToDate", "从主节点同步：CRS 规则已是最新")
 	Register("audit.syncedCrsUpdated", "从主节点同步：CRS 规则已更新")
 	Register("audit.syncedCrsUpdatedTo", "从主节点同步：CRS 规则已更新至 %s")
+	Register("audit.syncedThreatUpdated", "威胁库已更新")
+	Register("audit.syncedThreatUpToDate", "威胁库已是最新")
 	Register("audit.tableRow", "表 %s 行 %v")
 	Register("audit.target", "目标：%s")
 	Register("audit.targetMaster", "目标：主节点")

@@ -627,13 +627,19 @@ func (h *Handlers) TestNotificationChannel(c *gin.Context) {
 	// 测试与真实投递同口径：样式（method/headers/模板）合并进 target，否则 GET/自定义头不生效。
 	err := notify.TestChannel(ctx, typ, notify.MergeStyleIntoTarget(target, style))
 	ok := err == nil
-	_, _ = db.DB.Exec(`UPDATE notification_channels SET last_test_at=datetime('now'), last_test_ok=? WHERE id=?`, boolToInt(ok), id)
+	if _, err := db.DB.Exec(`UPDATE notification_channels SET last_test_at=datetime('now'), last_test_ok=? WHERE id=?`, boolToInt(ok), id); err != nil {
+		// 回写失败不改变回执（测试消息已外发、留痕另落），但必须可追查。
+		services.Logf("error", "notification channel %d: write test result failed: %v", id, err)
+	}
 	// 通道测试留痕投递记录（用户裁定：所有外发消息含测试均可见）。
 	testErr := ""
 	if err != nil {
 		testErr = err.Error()
 	}
-	_ = notify.RecordChannelTestDelivery(owner, id, typ, name, ok, testErr)
+	recordErr := notify.RecordChannelTestDelivery(owner, id, typ, name, ok, testErr)
+	if recordErr != nil {
+		services.Logf("error", "notification channel %d: record test delivery failed: %v", id, recordErr)
+	}
 	auditName := name
 	if auditName == "" {
 		auditName = typ
@@ -655,6 +661,13 @@ func (h *Handlers) TestNotificationChannel(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.testMessageSendFailed", err.Error()))
+		return
+	}
+	if recordErr != nil {
+		// 测试消息已经外发：投递记录落不下=「所有外发消息含测试均可见」被破坏，
+		// 不得静默报成功（与规则测试落不下投递行即 502 同口径）。不带原始错误
+		// （可能含通道目标），前端按稳定键渲染。
+		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.testDeliveryRecordFailed"))
 		return
 	}
 	c.JSON(http.StatusOK, apimsg.Envelope(0, "notify.testMessageSent"))

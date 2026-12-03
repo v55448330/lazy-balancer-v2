@@ -76,9 +76,8 @@ func (h *Handlers) ListMCPSessions(c *gin.Context) {
 func (h *Handlers) DisconnectMCPSession(c *gin.Context) {
 	sessionID := c.Param("id")
 	var ownerUserID, ownerKeyID int64
-	if err := db.DB.QueryRow(`SELECT user_id, api_key_id FROM mcp_sessions WHERE session_id=?`, sessionID).
-		Scan(&ownerUserID, &ownerKeyID); err != nil {
-		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "apikey.mcpSessionNotFound"))
+	if dbQueryNotFoundKey(c, db.DB.QueryRow(`SELECT user_id, api_key_id FROM mcp_sessions WHERE session_id=?`, sessionID).
+		Scan(&ownerUserID, &ownerKeyID), "apikey.mcpSessionNotFound", "DisconnectMCPSession query session") {
 		return
 	}
 	if _, err := mcpserver.DisconnectSession(sessionID); err != nil {

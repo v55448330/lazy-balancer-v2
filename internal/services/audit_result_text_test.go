@@ -148,9 +148,9 @@ func TestAuditResultText_dynamicCallSitesTripwire(t *testing.T) {
 	//   certificates.go IssueCertificate 的 auditFailure 闭包 1 处
 	//     （blocked/conflict/failed/invalid_request/skipped）
 	//   caproviders.go 测试 CA 提供商 1 处——auditCAProviderTestResult
-	//     单源 helper（not_found/provider_error/missing_acme_email/
-	//     invalid_config/register_failed）；原 6 处同形 recordAudit 已收敛
-	//     进该 helper（P4 同族收敛，取值域不变）
+	//     单源 helper（not_found/query_failed/provider_error/
+	//     missing_acme_email/invalid_config/register_failed）；原 6 处同形
+	//     recordAudit 已收敛进该 helper（P4 同族收敛，取值域不变）
 	//   users.go 修改用户状态 1 处（enabled/disabled）
 	//   cluster_ticket.go 2 处——生成失败（failed/blocked）与 TicketLogin
 	//     失败归因（invalid_ticket/invalid_signature/expired/replay/

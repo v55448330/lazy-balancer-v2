@@ -1,0 +1,61 @@
+// 通知中心失败态：①普通用户的通道数 / 活跃规则 / 通道分布取自规则端点——该端点
+// 单独失败而统计端点成功时，概览不得静默落成 0 /「暂无启用通道」：错误条必须在
+// 概览页签可见，「立即重试」必须一并重取规则，两张卡显示「—」，旧分布图不得继续
+// 展示；②通道测试的投递记录写失败回执（消息其实已发出）不得提示「发送失败」。
+//
+// 运行：cd web && npm test
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { code } from './_helpers.ts'
+
+const page = (): string => code('src/views/notifications/NotificationCenter.vue')
+
+// 概览页签第一张卡片（统计卡 + 错误条）的模板段。
+const overviewCard = (text: string): string => {
+  const start = text.indexOf('class="overview-card"')
+  const end = text.indexOf('</SectionCard>', start)
+  assert.ok(start > 0 && end > start, '概览统计卡模板段必须存在')
+  return text.slice(start, end)
+}
+
+test('概览错误态并入普通用户的规则取数失败', () => {
+  const text = page()
+  // 失败态是派生值：三源任一失败，或（非管理员且规则取数失败）。
+  assert.match(text, /const overviewRulesFailed = computed\(\(\) => !isAdmin\.value && rulesLoadError\.value\)/)
+  assert.match(text, /const overviewError = computed\(\(\) => overviewLoadError\.value \|\| overviewRulesFailed\.value\)/)
+  const card = overviewCard(text)
+  assert.match(card, /<el-alert v-if="overviewError"/, '概览错误条必须由合并后的失败态驱动')
+  // 文案分流：三源失败=概览加载失败；仅规则失败=规则加载失败（都是既有词条）。
+  assert.match(card, /<span v-if="overviewLoadError">\{\{ t\('app\.notification\.rules\.overviewLoadFailed'\) \}\}<\/span>/)
+  assert.match(card, /<span v-else>\{\{ t\('app\.notification\.rules\.rulesLoadFailed'\) \}\}<\/span>/)
+})
+
+test('规则取数失败时两张卡不显示 0，通道分布不显示「暂无启用通道」', () => {
+  const text = page()
+  const card = overviewCard(text)
+  assert.match(card, /:value="overviewRulesFailed \? '—' : overviewStats\.channels"/, '通道数卡在规则失败时显示「—」')
+  assert.match(card, /:value="overviewRulesFailed \? '—' : overviewStats\.rules"/, '活跃规则卡在规则失败时显示「—」')
+  const distStart = text.indexOf("t('app.notification.rules.channelDistTitle')")
+  const dist = text.slice(distStart, text.indexOf('</SectionCard>', distStart))
+  assert.match(dist, /<v-chart v-if="channelDist\.length && !overviewRulesFailed"/, '规则失败后不得继续渲染上一次成功的分布图')
+  assert.match(dist, /<EmptyState v-else-if="overviewRulesFailed" :description="t\('app\.notification\.rules\.rulesLoadFailed'\)"/)
+  assert.match(dist, /<EmptyState v-else :description="t\('app\.notification\.rules\.channelDistEmpty'\)"/)
+})
+
+test('概览「立即重试」一并重取规则', () => {
+  const text = page()
+  const card = overviewCard(text)
+  assert.match(card, /@click="retryOverview"/, '重试按钮必须走合并重试入口')
+  const retry = text.slice(text.indexOf('const retryOverview'), text.indexOf('const asRule'))
+  assert.match(retry, /void loadOverview\(\)/)
+  assert.match(retry, /if \(overviewRulesFailed\.value\) void fetchRules\(false\)/, '规则取数失败时重试必须重取规则')
+})
+
+test('通道测试：投递记录写失败的回执不说「发送失败」', () => {
+  const text = code('src/views/notifications/ChannelCards.vue')
+  assert.match(text, /import \{[^}]*ApiRequestError[^}]*\} from '@\/utils\/api'/)
+  // 消息已外发、只是投递记录没落下：提示「发送失败」会让用户重发（重复外发）。
+  assert.match(text, /if \(e instanceof ApiRequestError && e\.messageKey === 'notify\.testDeliveryRecordFailed'\) toast\.warning\(e\.message\)/)
+})

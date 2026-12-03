@@ -55,6 +55,9 @@ func init() {
 	// 改用脱敏稳定键、不带错误参数（属主本人仍走上一行的原始错误键）。
 	Register("notify.testMessageSendFailedRedacted", "测试消息发送失败（非本人通道，错误详情已脱敏）")
 	Register("notify.testMessageSent", "测试消息已发送")
+	// 通道测试消息已外发、但投递记录写入失败：不得静默报成功（所有外发消息
+	// 含测试均须在投递记录可见），也不带原始错误。
+	Register("notify.testDeliveryRecordFailed", "测试消息已发送，但投递记录写入失败")
 	Register("notify.eventGroupNotFound", "未知事件组: %s")
 	// 日报配置校验、日报手动触发的管理员门、QQ 扫码绑定与微信扫码登录的 5xx。
 	// 这 7 条自引入起只在 handlers/notification_messages.go 定义了键、从未登记——

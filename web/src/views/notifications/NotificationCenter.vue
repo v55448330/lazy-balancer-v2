@@ -12,20 +12,21 @@
           <template #actions>
             <span v-if="isAdmin" class="scope-hint">{{ t('app.notification.rules.allPlatformHint') }}</span>
           </template>
-          <el-alert v-if="overviewLoadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
+          <el-alert v-if="overviewError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
             <template #title>
               <div class="polling-error-title">
-                <span>{{ t('app.notification.rules.overviewLoadFailed') }}</span>
-                <el-button size="default" link type="danger" @click="() => loadOverview()">{{ t('common.app.views.audit.retryNow') }}</el-button>
+                <span v-if="overviewLoadError">{{ t('app.notification.rules.overviewLoadFailed') }}</span>
+                <span v-else>{{ t('app.notification.rules.rulesLoadFailed') }}</span>
+                <el-button size="default" link type="danger" @click="retryOverview">{{ t('common.app.views.audit.retryNow') }}</el-button>
               </div>
             </template>
           </el-alert>
           <el-row :gutter="16">
             <el-col :xs="12" :sm="6">
-              <StatCard :icon="ChatDotRound" tone="blue" :value="overviewStats.channels" :label="t('app.notification.rules.statChannels')" />
+              <StatCard :icon="ChatDotRound" tone="blue" :value="overviewRulesFailed ? '—' : overviewStats.channels" :label="t('app.notification.rules.statChannels')" />
             </el-col>
             <el-col :xs="12" :sm="6">
-              <StatCard :icon="Bell" tone="purple" :value="overviewStats.rules" :label="t('app.notification.rules.statRules')" />
+              <StatCard :icon="Bell" tone="purple" :value="overviewRulesFailed ? '—' : overviewStats.rules" :label="t('app.notification.rules.statRules')" />
             </el-col>
             <el-col :xs="12" :sm="6">
               <StatCard :icon="CircleCheckFilled" tone="green" :value="overviewStats.deliveries" :label="t('app.notification.rules.statDeliveries')" />
@@ -50,7 +51,8 @@
             <SectionCard class="chart-card" :title="t('app.notification.rules.channelDistTitle')">
               <template #icon><el-icon><ChatDotRound /></el-icon></template>
               <div class="chart-body chart-body--sm">
-                <v-chart v-if="channelDist.length" :option="channelDistOption" autoresize />
+                <v-chart v-if="channelDist.length && !overviewRulesFailed" :option="channelDistOption" autoresize />
+                <EmptyState v-else-if="overviewRulesFailed" :description="t('app.notification.rules.rulesLoadFailed')" :image-size="60" />
                 <EmptyState v-else :description="t('app.notification.rules.channelDistEmpty')" :image-size="60" />
               </div>
             </SectionCard>
@@ -649,6 +651,16 @@ const loadOverview = async (): Promise<void> => {
   overviewLoadError.value = false
   const results = await Promise.all([fetchDeliveryStats(), fetchTrend(), fetchAdminOverview()])
   if (seq === overviewLoadSeq) overviewLoadError.value = results.some(ok => !ok)
+}
+
+// 普通用户的「通道数 / 活跃规则 / 通道分布」取自规则端点：该端点单独失败而
+// 三个统计源成功时同样不得静默落成 0（上一条契约的普通用户面）——错误条与
+// 重试并入概览，卡片显示「—」，重试一并重取规则。
+const overviewRulesFailed = computed(() => !isAdmin.value && rulesLoadError.value)
+const overviewError = computed(() => overviewLoadError.value || overviewRulesFailed.value)
+const retryOverview = (): void => {
+  void loadOverview()
+  if (overviewRulesFailed.value) void fetchRules(false)
 }
 const asRule = (row: unknown): Rule => row as Rule
 const loading = ref(false)

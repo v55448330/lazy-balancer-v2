@@ -452,7 +452,7 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 				RecordAuditLog("system", "同步失败", "安全数据", detail, "")
 			}
 		} else if crsChanged || xdbChanged || threatChanged {
-			detail := wafBundleSyncDetail(bundle, crsChanged, xdbChanged)
+			detail := wafBundleSyncDetail(bundle, crsChanged, xdbChanged, threatChanged)
 			RecordAuditLog("system", "同步", "安全数据", detail, "")
 			// 同步有变动=完整更新流程(与自动更新器同款阶段流水)
 			if xdbChanged {
@@ -610,8 +610,10 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 
 // wafBundleSyncDetail 按组件实际变化组合同步结果文案：更新的组件带版本号，
 // 未变化的标注已是最新——操作日志读者能直接看出本次同步更新了什么。
+// 三个组件（CRS / IP2Region / 威胁库）都要出现在明细里：threatChanged 同时
+// 覆盖「落盘新 .fast」与「清理主端已删源的残留文件」两种变化。
 // 各组件文案是词条段，版本号是槽位（英文界面按段渲染）。
-func wafBundleSyncDetail(bundle *WafFileBundle, crsChanged, xdbChanged bool) AuditDetail {
+func wafBundleSyncDetail(bundle *WafFileBundle, crsChanged, xdbChanged, threatChanged bool) AuditDetail {
 	parts := []AuditPart{}
 	switch {
 	case crsChanged && bundle.CRSVersion != "":
@@ -628,6 +630,11 @@ func wafBundleSyncDetail(bundle *WafFileBundle, crsChanged, xdbChanged bool) Aud
 		parts = append(parts, AuditTextPart("audit.ip2regionUpdated"))
 	default:
 		parts = append(parts, AuditTextPart("audit.ip2regionUpToDate"))
+	}
+	if threatChanged {
+		parts = append(parts, AuditTextPart("audit.syncedThreatUpdated"))
+	} else {
+		parts = append(parts, AuditTextPart("audit.syncedThreatUpToDate"))
 	}
 	// 2026-09-18 用户裁定:明确数据来源语义——从节点不自动升级,规则库变更唯
 	// 一来源是主节点同步

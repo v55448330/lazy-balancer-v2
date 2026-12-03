@@ -897,3 +897,60 @@ func TestUpdateSecurityPolicy_invalidPolicyTypeStillRejected(t *testing.T) {
 		t.Fatalf("PUT policy_type=stage9 status=%d body=%s, want 400", rec.Code, rec.Body.String())
 	}
 }
+
+// Given 创建请求显式带旧编号 policy_type=stage4。When 创建策略，随后做一次
+// 不带 policy_type 的部分更新。Then 库内自创建起即归一为 stage3（写路径经
+// models.NormalizePolicyType，与模型注释和 MCP schema「旧编号写入自动归一」
+// 同口径），部分更新不产生「策略类型」审计 delta。
+func TestCreateSecurityPolicy_stage4IsNormalizedOnWrite(t *testing.T) {
+	setupSecurityPolicyTestDB(t)
+	router := newSecurityRouter(t)
+
+	created := postJSON(t, router, "/security/policies", map[string]any{"name": "legacy-numbering", "policy_type": "stage4", "mode": "blocking"})
+	if created.Code != http.StatusOK {
+		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
+	}
+	var payload struct {
+		Data struct {
+			ID int `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode create: %v", err)
+	}
+	id := payload.Data.ID
+	storedType := func() string {
+		t.Helper()
+		var raw string
+		if err := db.DB.QueryRow(`SELECT COALESCE(policy_type,'') FROM security_policies WHERE id=?`, id).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	if raw := storedType(); raw != models.PolicyTypeStage3 {
+		t.Fatalf("创建后库内 policy_type=%q, want stage3（旧编号不得原样落库）", raw)
+	}
+
+	// 回归形状：不带 policy_type 的部分更新保持 stage3，且无类型改写审计。
+	updated := putJSON(t, router, fmt.Sprintf("/security/policies/%d", id), map[string]any{"description": "only description changed"})
+	if updated.Code != http.StatusOK {
+		t.Fatalf("update status=%d body=%s", updated.Code, updated.Body.String())
+	}
+	if raw := storedType(); raw != models.PolicyTypeStage3 {
+		t.Fatalf("部分更新后库内 policy_type=%q, want stage3", raw)
+	}
+	rows, err := db.AuditDB.Query(`SELECT COALESCE(detail,'') FROM audit_log WHERE resource='安全策略' ORDER BY id`)
+	if err != nil {
+		t.Fatalf("query audit: %v", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var detail string
+		if err := rows.Scan(&detail); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(detail, "策略类型") {
+			t.Fatalf("出现用户未做过的策略类型审计 delta: %q", detail)
+		}
+	}
+}

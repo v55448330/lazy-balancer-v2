@@ -208,10 +208,6 @@ type autoBackupSettingsRow struct {
 	lastRun *time.Time
 }
 
-func loadAutoBackupSettings() (autoBackupSettingsRow, error) {
-	return loadAutoBackupSettingsContext(context.Background())
-}
-
 func loadAutoBackupSettingsContext(ctx context.Context) (autoBackupSettingsRow, error) {
 	var row autoBackupSettingsRow
 	var lastRun sql.NullString
@@ -379,9 +375,10 @@ func runAutoBackupScheduledAt(ctx context.Context, engineRunID int64, startedAt 
 
 // autoBackupWatermarkSlot 返回本次执行应写入水位线的槽：以触发
 // 时刻 startedAt 计算 ≤startedAt 的最近调度槽（=引擎实际触发/补跑的槽），
-// 且仅当该槽晚于既有水位线（不倒退、不重复入账）。
-func autoBackupWatermarkSlot(startedAt time.Time) (time.Time, bool) {
-	row, err := loadAutoBackupSettings()
+// 且仅当该槽晚于既有水位线（不倒退、不重复入账）。设置读取带 ctx：取消落在
+// 这一次读期间时读按 ctx 中断，由调用方按 ctx 错误返回。
+func autoBackupWatermarkSlot(ctx context.Context, startedAt time.Time) (time.Time, bool) {
+	row, err := loadAutoBackupSettingsContext(ctx)
 	if err != nil {
 		return time.Time{}, false
 	}
@@ -421,7 +418,12 @@ func advanceAutoBackupWatermark(ctx context.Context, startedAt time.Time) error 
 	if err := database.PingContext(ctx); err != nil {
 		return fmt.Errorf("推进自动备份水位线失败（数据库不可用）: %w", err)
 	}
-	slot, ok := autoBackupWatermarkSlot(startedAt)
+	slot, ok := autoBackupWatermarkSlot(ctx, startedAt)
+	if err := ctx.Err(); err != nil {
+		// 取消恰落在槽求值读期间：读已按 ctx 中断，不得当成「无需推进」而
+		// 假装本轮记账成功（槽未推进却不触发退避）。
+		return err
+	}
 	if !ok {
 		// 无需推进（无槽/已覆盖）：不是失败。
 		return nil

@@ -5,6 +5,7 @@ package services
 // 在库交换窗口会读到旧句柄/已关闭库。
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -30,9 +31,9 @@ func TestScheduleReads_followAtomicDBHandle(t *testing.T) {
 	if enabled, known := AutoBackupEnabledState(); !known || !enabled {
 		t.Fatalf("auto-backup state=(%v,%v), want (true,true)（读侧必须走 db.GetDB）", enabled, known)
 	}
-	row, err := loadAutoBackupSettings()
+	row, err := loadAutoBackupSettingsContext(context.Background())
 	if err != nil || !row.enabled {
-		t.Fatalf("loadAutoBackupSettings=(%+v,%v), want enabled row（读侧必须走 db.GetDB）", row, err)
+		t.Fatalf("loadAutoBackupSettingsContext=(%+v,%v), want enabled row（读侧必须走 db.GetDB）", row, err)
 	}
 	if _, ok := nextAutoBackupSlot(time.Now()); !ok {
 		t.Fatal("nextAutoBackupSlot ok=false, want 正常算槽（读侧必须走 db.GetDB）")

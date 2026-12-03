@@ -188,7 +188,7 @@ func TestAutoBackupWatermarkSlot_UsesTriggerTime(t *testing.T) {
 		t.Fatalf("seed settings: %v", err)
 	}
 	trigger := time.Date(2026, 1, 2, 2, 58, 0, 0, time.UTC)
-	slot, ok := autoBackupWatermarkSlot(trigger)
+	slot, ok := autoBackupWatermarkSlot(context.Background(), trigger)
 	if !ok {
 		t.Fatal("trigger slot ok=false, want true")
 	}
@@ -207,8 +207,54 @@ func TestAutoBackupWatermarkSlot_UsesTriggerTime(t *testing.T) {
 	if err != nil || !parsed.Equal(want) {
 		t.Fatalf("watermark=%q (%v), want %v（不得用完成时刻）", stored, err, want)
 	}
-	if _, ok := autoBackupWatermarkSlot(trigger); ok {
+	if _, ok := autoBackupWatermarkSlot(context.Background(), trigger); ok {
 		t.Fatal("last_run 已覆盖触发槽时不得再次推进")
+	}
+}
+
+// Given 水位线推进的槽求值读停在闸门上（读尚未返回）。When 调用方取消 ctx。
+// Then 读按 ctx 中断、本轮以 ctx 错误返回（不把读中断当成「无需推进」而假装
+// 记账成功），水位线不变——与同函数注释「ctx 贯穿读写」及 auditRetentionMonths
+// 同口径。
+func TestAdvanceAutoBackupWatermark_slotReadHonorsCancel(t *testing.T) {
+	setupAutoBackupTestDB(t)
+	if _, err := db.DB.Exec(`UPDATE global_config SET auto_backup_enabled=1, auto_backup_frequency='daily',
+		auto_backup_time='03:00', auto_backup_last_run='2025-12-31T03:00:00Z' WHERE id=1`); err != nil {
+		t.Fatalf("seed settings: %v", err)
+	}
+	gate := installBlockableMainDB(t)
+	// 被测函数读原子句柄 db.GetDB()：闸门夹具只替换了 db.DB，需同步原子句柄。
+	oldCurrent := db.GetDB()
+	db.SetDB(db.DB)
+	t.Cleanup(func() { db.SetDB(oldCurrent) })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	trigger := time.Date(2026, 1, 2, 2, 58, 0, 0, time.UTC)
+	go func() { done <- advanceAutoBackupWatermark(ctx, trigger) }()
+	select {
+	case <-gate.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("槽求值读取未到达闸门（夹具失效）")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("取消后 err=%v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		close(gate.release)
+		t.Fatal("槽求值读不响应取消：取消 2s 后仍未返回")
+	}
+	close(gate.release)
+	var stored string
+	if err := oldCurrent.QueryRow(`SELECT auto_backup_last_run FROM global_config WHERE id=1`).Scan(&stored); err != nil {
+		t.Fatalf("read watermark: %v", err)
+	}
+	if stored != "2025-12-31T03:00:00Z" {
+		t.Fatalf("水位线被改写: %q", stored)
 	}
 }
 
