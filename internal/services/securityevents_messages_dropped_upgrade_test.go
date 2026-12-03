@@ -104,8 +104,8 @@ func TestSecurityEventsMessagesDropped_upgradeReplayDoesNotDoubleCount(t *testin
 		t.Fatalf("first pass messages_dropped=%d, want 4（重放前置条件）", got)
 	}
 
-	// When：offset 丢失 + 去重记忆清空（模拟重启后整份重放）——两个事务均
-	// 走 INSERT OR IGNORE 忽略路径并重新登记归并状态，改判分支重入。
+	// When：offset 丢失 + 去重记忆清空（模拟重启后整份重放）——忽略行按自身
+	// rank 重新登记归并状态，第二条事务重入改判分支并被 rank 门跳过（行结论已同级）。
 	isolateSecurityEventsSharedDedupe(t)
 	if err := os.Remove(offsetPath); err != nil {
 		t.Fatal(err)

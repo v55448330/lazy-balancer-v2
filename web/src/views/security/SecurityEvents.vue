@@ -596,7 +596,7 @@
 <script setup lang="ts">
 import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Refresh, Warning, View, Hide, Document, Lock, Search, InfoFilled } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
@@ -682,6 +682,7 @@ const {
   bindingPolicyId: autobanBindingPolicyId,
   ineffectiveText: autobanIneffectiveText,
   fetchAutobanStatus,
+  invalidate: invalidateAutobanStatus,
 } = useAutobanStatus<AutobanStatus>({
   api: request,
   t,
@@ -701,6 +702,8 @@ const {
     tracked_ips: 0,
   },
 })
+// 卸载时作废在途状态读取（会话序守卫）：迟到响应不再写入已卸载组件的状态。
+onBeforeUnmount(invalidateAutobanStatus)
 const autobanToggling = ref(false)
 // 喂入源降级：仅在启用时提示（未启用时「不计数」无需解释）
 const autobanFeedDegraded = computed(() => autobanStatus.value.enabled && autobanStatus.value.feed_degraded === true)

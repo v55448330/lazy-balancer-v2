@@ -748,6 +748,11 @@ func (h *Handlers) TestNotificationRule(c *gin.Context) {
 	}
 	if err := notify.EnqueueTestDelivery(uid, eventType); err != nil {
 		recordAudit(c, "测试", "通知规则", services.FormatAuditDetail(services.AuditRawPart(proxy) /* audit-detail raw */, services.AuditTextPart("audit.ruleQuoted", group), services.AuditResultPart("failed")))
+		if errors.Is(err, notify.ErrNotifyStoreRead) {
+			// 存储读失败：稳定键 500，原始错误只进运行日志（不经 %s 参数直送客户端）。
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
+			return
+		}
 		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.testMessageEnqueueFailed", apimsg.ErrMsg(err)))
 		return
 	}

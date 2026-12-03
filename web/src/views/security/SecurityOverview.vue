@@ -763,6 +763,7 @@ const {
   bindingPolicyId: autobanBindingPolicyId,
   ineffectiveText: autobanIneffectiveText,
   fetchAutobanStatus,
+  invalidate: invalidateAutobanStatus,
 } = useAutobanStatus<AutobanStatus | null>({
   api: request,
   t,
@@ -773,6 +774,8 @@ const {
   },
   initialStatus: null,
 })
+// 卸载时作废在途状态读取（会话序守卫）：迟到响应不再写入已卸载组件的状态。
+onBeforeUnmount(invalidateAutobanStatus)
 const autobanStateText = computed(() => autobanStateLabel(autobanError.value, autobanStatus.value?.enabled ?? false, autobanStatus.value?.dry_run ?? false))
 const goToBindingPolicy = () => {
   if (autobanBindingPolicyId.value === null) return

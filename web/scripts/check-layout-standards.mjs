@@ -807,8 +807,11 @@ const main = async () => {
           panelLeft, panelW, parentLeft, parentW,
           offscreen: r.b < br.t - 1 || r.t > br.b + 1,
           // :title 携带全文的元素（preview-meta-desc 单行省略 + hover 全文，ADHOC 冻结类）
-          // 文本可达，不算「被裁」。
-          titled: !!el.getAttribute('title'),
+          // 文本可达，不算「被裁」。豁免只认「元信息行 + title 归一化后包含该元素
+          // 的完整可见文本（innerText 不受 CSS 截断影响）」——任意 title（如「详情」）
+          // 不得让真实截断免检。
+          titled: kind === 'meta-line' && (el.innerText || '').trim() !== '' &&
+            (el.getAttribute('title') || '').replace(/\\s+/g, ' ').trim().includes((el.innerText || '').replace(/\\s+/g, ' ').trim()),
         }
       })
     const ctrlSel = '.el-input, .el-select, .el-input-number, .el-switch, .el-radio-group, .el-checkbox-group, .el-cascader, .el-table, .el-textarea, .el-date-editor, .el-button'
@@ -832,7 +835,8 @@ const main = async () => {
       // hack，label 不带 for），:scope > 直取曾把 45 个有标签字段误判为「无标签」。
       // 同一 item 内存在「可见且非空」的 .el-form-item__label 即视为有标签（27.33.3 D-6）。
       if (!it.querySelector(':scope > .el-form-item__content')) return false
-      const lab = it.querySelector('.el-form-item__label')
+      // 标签必须属于本 item：嵌套 el-form-item 时外层不得借内层标签判「有标签」。
+      const lab = [...it.querySelectorAll('.el-form-item__label')].find((l) => l.closest('.el-form-item') === it)
       return !lab || !vis(lab) || !(lab.innerText || '').trim()
     }).map((it) => (it.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 30))
     const steps = [...d.querySelectorAll('.el-steps .el-step')].filter(vis).map((s) => (s.querySelector('.el-step__title')?.innerText || '').trim())
@@ -1283,14 +1287,23 @@ const main = async () => {
     if (!m) return { skipped: '筛选行不存在', violations: [] }
     const out = []
     // DS-TB-24：日期区间定宽；下拉/文本基准内不拉伸、可压缩到 min（单行预算）；URI ≥min 且占余。
+    // 存活面：槽位类缺席或期望值不可度量时，断言不得静默跳过（原缺陷形态=
+    // 「断言从不触发」）；range/select/input 任一缺席即报违例，uri 槽缺席见下。
+    const seen = new Set(m.kids.flatMap((k) => k.slots))
+    for (const need of ['filter-range', 'filter-select', 'filter-input']) {
+      if (!seen.has(need)) out.push({ reason: `缺 ${need} 槽（断言空转防护）` })
+    }
     for (const k of m.kids) {
       for (const slot of k.slots) {
         if (slot === 'filter-range') {
           // flex 简写里的 var() 在 computed flex-basis 可能取不到（auto）→ 退回 min-width
           // （.filter-range 的 min-width 同钉 --filter-datetime-w，定宽槽两者相等）。
           const exp = k.basis ?? k.minw
-          if (exp !== null && Math.abs(k.w - exp) > 1) out.push({ reason: `日期区间宽 ${k.w}px（应 ${exp}）` })
+          if (exp === null) out.push({ reason: '日期区间基准宽不可度量（断言空转防护）' })
+          else if (Math.abs(k.w - exp) > 1) out.push({ reason: `日期区间宽 ${k.w}px（应 ${exp}）` })
         } else if (slot === 'filter-select' || slot === 'filter-input') {
+          if (k.basis === null) out.push({ reason: `筛选槽 ${slot} 基准宽不可度量（断言空转防护）` })
+          if (k.minw === null) out.push({ reason: `筛选槽 ${slot} 最小宽不可度量（断言空转防护）` })
           if (k.basis !== null && k.w > k.basis + 1) out.push({ reason: `筛选槽 ${slot} 宽 ${k.w}px（>${k.basis}，超基准宽）` })
           if (k.minw !== null && k.w < k.minw - 1) out.push({ reason: `筛选槽 ${slot} 宽 ${k.w}px（<${k.minw}，被过度压缩）` })
         }

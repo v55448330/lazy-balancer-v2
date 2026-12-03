@@ -2843,83 +2843,83 @@ func (t *securityEventsTailer) securityEventsProcessPass(ctx context.Context, f 
 				// 覆盖先到的检测行（谁拦的、按什么规则、多少分同步改判）；
 				// 其余重复（同结论/更弱结论）直接丢弃。
 				if securityEventsActionRank(rec.Action) > prev.rank {
-					batchMutatedRows = true
 					upgraded, uerr := securityEventsUpgradeDedupedEvent(tx, prev.transactionID, rec, rule, policyID, policyName)
 					if uerr != nil {
 						_ = stmt.Close()
 						_ = tx.Rollback()
 						return committedOffset, uerr
 					}
-					if upgraded {
-						// 改判事务自带的写侧截断量与插入分支同源披露（行内标记/
-						// 写侧计数/进程级健康位三处，见 securityEventsParseTransaction
-						// 契约注释）。rank 严格高于去重记忆才进本分支=首次改判，
-						// 改判后 prev.rank 已提升，同请求重放/同结论重放不再进入；
-						// 去重记忆丢失后的整份重放虽会重入（忽略行按自身 rank
-						// 重新登记），但行结论已同级时 upgraded=false（UPDATE 被
-						// rank 门跳过），累加恰好一次。批回滚/提交失败时本累加
-						// 随批内变量一并丢弃，不提前发布。
-						batchMessagesDropped += uint64(rec.messagesDropped)
-					}
 					prevAutobanAction := prev.autobanAction
+					if upgraded {
+						// 改判真实发生（行结论严格提升）才执行写侧副作用。rank 门跳过
+						// 时一律不动——去重记忆丢失后的整份重放虽会重入本分支（忽略行
+						// 按自身 rank 重新登记），但行结论已同级：补喂 blocked 会让
+						// 自动封禁对同一请求计两次（scope 不含 logged 时），光流补入
+						// 会多出一条旧时间的攻击弧；行已不在（保留策略删除）同理不喂。
+						// 改判事务自带的写侧截断量与插入分支同源披露（行内标记/写侧
+						// 计数/进程级健康位三处，见 securityEventsParseTransaction 契约
+						// 注释）；批回滚/提交失败时随批内变量一并丢弃，不提前发布。
+						batchMutatedRows = true
+						batchMessagesDropped += uint64(rec.messagesDropped)
+						// 本批已缓冲的自动封禁条目同步改判（不追加第二条——
+						// 一请求只喂一次，否则阈值放大依旧）。
+						if idx, ok := autobanIndex[dedupeKey]; ok {
+							autobanBatch[idx].Action = rec.Action
+							autobanBatch[idx].RuleTriggered = rec.RuleTriggered
+							autobanBatch[idx].TrustExempt = false
+						} else if crossPassUpgradeNeedsBlockedFeed(prevAutobanAction) {
+							// 跨 pass 改判：原 pass 的 feed 早已提交，不在本批缓冲里。
+							// 首轮 logged 在 scope=blocked 下未计数（或被信任豁免而
+							// 从未计数）时补喂一条 blocked，否则该请求永远达不到阈值
+							// ——库内已是 blocked 而计数为 0，UI 无迹可查。
+							autobanBatch = append(autobanBatch, autobanFeedItem{
+								IP:            rec.ClientIP,
+								Action:        rec.Action,
+								RuleTriggered: rec.RuleTriggered,
+								At:            time.Unix(prev.atSec, 0).UTC(),
+								TrustExempt:   false,
+							})
+						}
+						// 同批光流条目同步改判：大屏光流按 action 着色/计拦截，
+						// 保留首次写入的 logged 会让同一请求在光流显示「检测」而
+						// 事件行显示「拦截」。跨批形态原条目已在上一 pass 落入
+						// 环形缓冲——本批索引看不到它，故按请求去重键交环内索引做
+						// 原地改判（保留原序号，消费者游标不回退），只有环内确实没有
+						// 该键（logged 且爬虫放行族=不计攻击、采样闸门当时关闭、环已
+						// 淘汰）才按改判后的 blocked 补入一条——否则事件行/拦截率按
+						// blocked 计而光流永远缺该拦截弧（同屏两面不一致）。
+						// 是否入环由 recordBatch 的采样门决定，产生侧不得按「当下
+						// 档位」预筛：租约可能在首轮入环后关闭（大屏关闭/心跳过期），
+						// 此时环内还留着 logged 旧弧——预筛会连改判项一起丢掉，消费者
+						// 下次 since=0 读到旧结论且不自愈。inPlace 项不消耗采样配额，
+						// 档位为 0 且环内无该键时由 recordBatch 丢弃（不入环）。
+						if idx, ok := attackFlowIndex[dedupeKey]; ok {
+							attackFlowBatch[idx].action = rec.Action
+							attackFlowBatch[idx].ruleTriggered = rec.RuleTriggered
+						} else if SecurityEventCountsAsAttack(rec.Action, rec.RuleTriggered) &&
+							strings.TrimSpace(rec.ClientIP) != "" && !IsReservedClientIP(rec.ClientIP) {
+							attackFlowIndex[dedupeKey] = len(attackFlowBatch)
+							attackFlowBatch = append(attackFlowBatch, threatScreenAttackFlowItem{
+								at:            time.Unix(prev.atSec, 0).UTC(),
+								clientIP:      rec.ClientIP,
+								action:        rec.Action,
+								ruleTriggered: rec.RuleTriggered,
+								key:           dedupeKey,
+								inPlace:       true,
+							})
+						}
+						// 该分钟 rollup 可能已按 logged 固化：重固让 action/rule
+						// 维度与改判后的行一致。原地 UPDATE 不改 id，增量重固扫不到
+						// ——按「原地改判」来源上报，实现方对该分钟走全量重算。
+						m := time.Unix(prev.atSec, 0).UTC().Truncate(time.Minute)
+						markReclassifyMinute(m)
+						if batchOldestMinute.IsZero() || m.Before(batchOldestMinute) {
+							batchOldestMinute = m
+						}
+					}
 					prev.rank = securityEventsActionRank(rec.Action)
 					prev.autobanAction = rec.Action
 					pendingDedupe[dedupeKey] = prev
-					// 本批已缓冲的自动封禁条目同步改判（不追加第二条——
-					// 一请求只喂一次，否则阈值放大依旧）。
-					if idx, ok := autobanIndex[dedupeKey]; ok {
-						autobanBatch[idx].Action = rec.Action
-						autobanBatch[idx].RuleTriggered = rec.RuleTriggered
-						autobanBatch[idx].TrustExempt = false
-					} else if crossPassUpgradeNeedsBlockedFeed(prevAutobanAction) {
-						// 跨 pass 改判：原 pass 的 feed 早已提交，不在本批缓冲里。
-						// 首轮 logged 在 scope=blocked 下未计数（或被信任豁免而
-						// 从未计数）时补喂一条 blocked，否则该请求永远达不到阈值
-						// ——库内已是 blocked 而计数为 0，UI 无迹可查。
-						autobanBatch = append(autobanBatch, autobanFeedItem{
-							IP:            rec.ClientIP,
-							Action:        rec.Action,
-							RuleTriggered: rec.RuleTriggered,
-							At:            time.Unix(prev.atSec, 0).UTC(),
-							TrustExempt:   false,
-						})
-					}
-					// 同批光流条目同步改判：大屏光流按 action 着色/计拦截，
-					// 保留首次写入的 logged 会让同一请求在光流显示「检测」而
-					// 事件行显示「拦截」。跨批形态原条目已在上一 pass 落入
-					// 环形缓冲——本批索引看不到它，故按请求去重键交环内索引做
-					// 原地改判（保留原序号，消费者游标不回退），只有环内确实没有
-					// 该键（logged 且爬虫放行族=不计攻击、采样闸门当时关闭、环已
-					// 淘汰）才按改判后的 blocked 补入一条——否则事件行/拦截率按
-					// blocked 计而光流永远缺该拦截弧（同屏两面不一致）。
-					// 是否入环由 recordBatch 的采样门决定，产生侧不得按「当下
-					// 档位」预筛：租约可能在首轮入环后关闭（大屏关闭/心跳过期），
-					// 此时环内还留着 logged 旧弧——预筛会连改判项一起丢掉，消费者
-					// 下次 since=0 读到旧结论且不自愈。inPlace 项不消耗采样配额，
-					// 档位为 0 且环内无该键时由 recordBatch 丢弃（不入环）。
-					if idx, ok := attackFlowIndex[dedupeKey]; ok {
-						attackFlowBatch[idx].action = rec.Action
-						attackFlowBatch[idx].ruleTriggered = rec.RuleTriggered
-					} else if SecurityEventCountsAsAttack(rec.Action, rec.RuleTriggered) &&
-						strings.TrimSpace(rec.ClientIP) != "" && !IsReservedClientIP(rec.ClientIP) {
-						attackFlowIndex[dedupeKey] = len(attackFlowBatch)
-						attackFlowBatch = append(attackFlowBatch, threatScreenAttackFlowItem{
-							at:            time.Unix(prev.atSec, 0).UTC(),
-							clientIP:      rec.ClientIP,
-							action:        rec.Action,
-							ruleTriggered: rec.RuleTriggered,
-							key:           dedupeKey,
-							inPlace:       true,
-						})
-					}
-					// 该分钟 rollup 可能已按 logged 固化：重固让 action/rule
-					// 维度与改判后的行一致。原地 UPDATE 不改 id，增量重固扫不到
-					// ——按「原地改判」来源上报，实现方对该分钟走全量重算。
-					m := time.Unix(prev.atSec, 0).UTC().Truncate(time.Minute)
-					markReclassifyMinute(m)
-					if batchOldestMinute.IsZero() || m.Before(batchOldestMinute) {
-						batchOldestMinute = m
-					}
 				}
 			} else {
 				res, ierr := stmt.Exec(rec.EventTime, rule.caddyID, policyID, rec.ClientIP, rec.Method, rec.URI,
@@ -3118,7 +3118,9 @@ var (
 // 错误=写入结果未知，调用方按批重试语义回滚本批。
 func securityEventsUpgradeDedupedEvent(tx *sql.Tx, transactionID string, rec *securityEventRecord, rule securityEventsRuleRef, policyID int, policyName string) (bool, error) {
 	var currentAction string
-	switch serr := tx.QueryRow(`SELECT action FROM security_events WHERE transaction_id=?`, transactionID).Scan(&currentAction); {
+	// COALESCE：列可空（DEFAULT '' 但历史/带外行可能为 NULL），NULL 不得让整批回滚停摆——
+	// 按「无结论=最低 rank」处理，照常改判。
+	switch serr := tx.QueryRow(`SELECT COALESCE(action,'') FROM security_events WHERE transaction_id=?`, transactionID).Scan(&currentAction); {
 	case errors.Is(serr, sql.ErrNoRows):
 		// 行已不在（保留策略删除等）：无可改判，不算错误。
 		return false, nil

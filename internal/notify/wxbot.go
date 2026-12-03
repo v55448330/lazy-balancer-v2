@@ -643,6 +643,10 @@ func sendWxMessage(ctx context.Context, cred wxBotCred, toUserID, text, contextT
 	}
 	chunks := splitWxText(text, wxTextChunkLimit)
 	sentChunks := 0
+	// 片内重试一次（无退避、不查 ctx）：持续超时形态下单通道最坏阻塞 =
+	// 每片 wxSendTimeout × 2 次，再乘整信 2 次（sendOneChannel 对非部分送达失败
+	// 的整信重试）；双片即 40s。取舍：投递循环串行处理行，宁可拖慢批处理，
+	// 也不留下需人工重发的半截消息。
 	for i, chunk := range chunks {
 		clientID := wxClientID() // 幂等键：该片的重试复用同一 client_id
 		var lastErr error

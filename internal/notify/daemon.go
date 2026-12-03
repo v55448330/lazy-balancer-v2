@@ -303,6 +303,10 @@ func sendToChannels(ctx context.Context, deliveryID, userID int64, channels []de
 	return errs, sentAny
 }
 
+// ErrNotifyStoreRead 规则测试入队时通知存储读失败的哨兵：调用方据此改走稳定键
+// 500（原始 DB 错误只进运行日志），不经 %s 参数把表名/错误码直送客户端。
+var ErrNotifyStoreRead = errors.New("notify store read failed")
+
 // EnqueueTestDelivery 规则测试发送（导出：handlers 通知规则「测试」按钮）：
 // 以目录模板+样例参数渲染真实事件形态消息，落 pending 投递行（标题带
 // 【测试】标记、is_test=1）并唤醒投递循环——与真实投递同管线：订阅通道选择、
@@ -314,14 +318,14 @@ func EnqueueTestDelivery(userID int64, eventType string) error {
 	}
 	sel, err := subscriptionChannelSelectionFor(userID, eventType)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %v", ErrNotifyStoreRead, err)
 	}
 	if sel.explicitEmpty {
 		return errors.New("规则未选择接收通道")
 	}
 	channels, err := channelsForUser(userID)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %v", ErrNotifyStoreRead, err)
 	}
 	if len(sel.ids) > 0 {
 		n := 0

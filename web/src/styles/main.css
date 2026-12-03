@@ -1373,7 +1373,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 .filter-bar > .filter-select { flex: 0 1 var(--filter-select-w); width: var(--filter-select-w); min-width: var(--filter-select-min); }
 .filter-bar > .filter-input { flex: 0 1 var(--filter-input-w); width: var(--filter-input-w); min-width: var(--filter-input-min); }
 .filter-bar > .filter-uri { flex: 1 1 var(--filter-input-w); min-width: var(--filter-uri-min); }
-/* 只有 <1280 允许换行（用户裁定阈值）；动作组在末行右吸附。 */
+/* 只有 <1440 允许换行（用户裁定阈值）；动作组在末行右吸附。 */
 @media (max-width: 1439px) {
   .filter-bar { flex-wrap: wrap; }
   /* 窄屏把文本槽基准调到 250：首行放不下 IP/关键词之一，换行后末行至少 2 个

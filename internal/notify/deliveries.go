@@ -109,19 +109,17 @@ func markDelivery(id int64, status string, incrAttempts bool, errMsg string) {
 // 瞬时读失败在上限内下一个 tick 自然重试。
 const deliveryReadFailureCap = 30
 
-// markDeliveryReadFailure 读失败推进状态：attempts+1 并按上限收口——未达上限
-// 保持 pending（下一 tick 自然重试），达上限转 dead 并在错误里标注连续失败。
-// 旧行为读失败直接 return：attempts 不加、状态不动，pending 批扫描
-// （ORDER BY id LIMIT 50）每 tick 重扫同批头部，行永驻 pending 且
-// ResendDelivery 对 pending 行 409 无法手工重发。
-// sent_at 恒置 NULL（失败语义，与 markDelivery 的 failed/dead 口径一致）。
+// markDeliveryReadFailure 读失败推进状态（只作用于 pending 行——WHERE 带状态
+// 守卫，已收口的 dead/failed/sent/partial 行不被改写回 pending）：attempts+1
+// 并按上限收口——未达上限保持 pending（下一 tick 自然重试），达上限转 dead
+// 并在错误里标注连续失败。
 func markDeliveryReadFailure(id int64, reason string) {
 	_, err := db.DB.Exec(`UPDATE notification_deliveries
 		SET attempts=attempts+1,
 			error=CASE WHEN attempts+1 >= ? THEN ? || '（连续失败 ' || (attempts+1) || ' 次）' ELSE ? END,
 			sent_at=NULL,
 			status=CASE WHEN attempts+1 >= ? THEN 'dead' ELSE 'pending' END
-		WHERE id=?`, deliveryReadFailureCap, reason, reason, deliveryReadFailureCap, id)
+		WHERE id=? AND status='pending'`, deliveryReadFailureCap, reason, reason, deliveryReadFailureCap, id)
 	if err != nil {
 		log.Printf("WARN: notify 投递读失败状态更新失败（id=%d）: %v", id, err)
 	}
