@@ -1,5 +1,6 @@
 <template>
   <div class="ds-table__pager">
+    <div v-if="$slots.notes" class="ds-table__pager-notes"><slot name="notes" /></div>
     <el-pagination
       v-bind="$attrs"
       :current-page="currentPage"

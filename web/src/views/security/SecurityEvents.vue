@@ -483,8 +483,12 @@
             </el-table-column>
           </el-table>
           <div class="ban-console-bottom">
-            <FormNote :text="t('app.security.events.banConsoleCountNote', { active: autobanBansActive.length, total: autobanBansFiltered.length })" />
-            <TablePager v-model:current-page="banPage" v-model:page-size="banPageSize" :total="autobanBansFiltered.length" small />
+            <TablePager v-model:current-page="banPage" v-model:page-size="banPageSize" :total="autobanBansFiltered.length" small>
+              <!-- 分页行说明位（DS-TB-7）：计数说明放 #notes，分页器恒在行尾。 -->
+              <template #notes>
+                <FormNote :text="t('app.security.events.banConsoleCountNote', { active: autobanBansActive.length, total: autobanBansFiltered.length })" />
+              </template>
+            </TablePager>
           </div>
         </el-tab-pane>
         <el-tab-pane :label="t('app.security.events.banConsoleTabRecid')" name="recid">
@@ -1478,7 +1482,8 @@ const refreshPage = (): void => {
 .autoban-ladder-step { font-size: 12px; color: var(--text-secondary); background: var(--el-fill-color-light, var(--surface-head)); border-radius: 0; padding: 2px 8px; line-height: 1.6; }
 /* 封禁与累犯合并弹框：搜索框/底部行 + evidence 双分数。 */
 .ban-query-input { width: 240px; }
-.ban-console-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+/* 底栏只有 TablePager 一个子元素：计数说明走 #notes、分页器占行尾（DS-TB-7 分页行说明位）。 */
+.ban-console-bottom { margin-top: 12px; }
 .recid-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .recid-filters { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .autoban-score-confirmed { display: block; font-size: 11px; color: var(--danger); font-weight: 600; }

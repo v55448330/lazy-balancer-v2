@@ -79,7 +79,8 @@ const formGridViolations = (css: string): string[] => {
   for (const [token, value] of [['short', '160px'], ['mid', '320px'], ['long', '480px']] as const) {
     if (!css.includes(`--form-control-w-${token}: ${value};`)) out.push(`缺少 --form-control-w-${token}: ${value} 令牌`)
   }
-  if (!/\.page-form \.el-form-item__content >\s*:is\([^)]*\)[^{]*\{\s*max-width: var\(--form-control-w-long\);/.test(css)) out.push('页面卡片单行字段必须封顶 --form-control-w-long')
+  if (!/\.page-form \.el-form-item__content >\s*:is\([^)]*\)[^{]*\{\s*max-width: min\(var\(--form-control-w-long\), 100%\);/.test(css)) out.push('页面卡片单行字段必须封顶 --form-control-w-long 且不超字段列 min(480, 100%)')
+  if (!/:where\(\.el-form-item > \.el-form-item__content\) > :where\(\.el-input, \.el-select, \.el-date-editor, \.el-cascader, \.el-input-number, \.el-range-editor, \.el-radio-group, \.el-checkbox-group\) \{ max-width: 100%; \}/.test(css)) out.push('字段控件必须兜底 max-width: 100%（行高带伪元素占位时，基准宽超字段列的控件会被换行挤到第二行）')
   if (/\.el-form-item__content >[^{]*\{\s*flex: 1 1 auto;\s*width: 100%;/.test(css)) out.push('不得给输入类控件写「一律撑满字段列」规则（宽度按内容四档）')
   return out
 }
@@ -90,7 +91,9 @@ test('DS-IN-12：标签文字左对齐；内容四档令牌齐全；页面卡片
   assert.deepEqual(formGridViolations(css), [])
   // R-1 变异：标签退回右对齐 / 封顶被去掉 / 加回撑满规则，必须各自判红。
   assert.ok(formGridViolations(css.replace('justify-content: flex-start;\n  text-align: left;', 'justify-content: flex-end;\n  text-align: left;')).length >= 1)
-  assert.ok(formGridViolations(css.replace('max-width: var(--form-control-w-long);', 'max-width: none;')).length >= 1)
+  assert.ok(formGridViolations(css.replace('max-width: min(var(--form-control-w-long), 100%);', 'max-width: none;')).length >= 1)
+  assert.ok(formGridViolations(css.replace('max-width: min(var(--form-control-w-long), 100%);', 'max-width: var(--form-control-w-long);')).length >= 1, '封顶缺 100% 下限必须判红')
+  assert.ok(formGridViolations(css.replace(/:where\(\.el-form-item > \.el-form-item__content\) > :where\([^)]*\) \{ max-width: 100%; \}/, '')).length >= 1, '去掉 100% 兜底必须判红')
   assert.ok(formGridViolations(css + '\n.dlg-form .el-form-item__content > .el-input { flex: 1 1 auto;\n  width: 100%; }').length >= 1)
 })
 

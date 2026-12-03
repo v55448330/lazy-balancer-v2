@@ -21,6 +21,7 @@ export default {
     'colDetail': '详情',
     'colTime': '时间',
     'deepPageCapped': '结果超过 {limit} 页，页码已限制到上限——请用时间范围/操作人/操作/对象筛选缩小范围',
+    'deepPageCappedTag': '已限 {limit} 页',
     'deepPageExceeded': '已超过第 {limit} 页上限，请缩小筛选范围',
     'emptyLogs': '暂无操作日志',
     'filter': '筛选',

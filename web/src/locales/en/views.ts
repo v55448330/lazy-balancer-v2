@@ -21,6 +21,7 @@ export default {
     'colDetail': 'Detail',
     'colTime': 'Time',
     'deepPageCapped': 'Results exceed {limit} pages; page navigation is capped — narrow the range by time range, operator, action, or resource',
+    'deepPageCappedTag': 'Capped at {limit} pages',
     'deepPageExceeded': 'Beyond the {limit}-page limit — narrow the filters',
     'emptyLogs': 'No audit logs yet',
     'filter': 'Filter',

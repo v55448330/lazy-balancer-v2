@@ -79,8 +79,10 @@ test('操作日志页：分页器总数走截断值，超限常显提示，上�
   assert.match(page, /:total="paginationTotal"/, '分页器不得按真实 total 渲染页码')
   assert.match(page, /const paginationTotal = computed\(\(\) => auditLogPaginationTotal\(total\.value, pageSize\.value\)\)/)
   assert.match(page, /const deepPageCapped = computed\(\(\) => auditLogDeepPageExceeded\(total\.value, pageSize\.value\)\)/)
-  const cappedHints = openTags(page, 'el-text').filter((tag) => tag.includes('v-if="deepPageCapped"'))
-  assert.equal(cappedHints.length, 1, '超限提示必须渲染且仅一处')
+  const cappedHints = openTags(page, 'el-tooltip').filter((tag) => tag.includes('v-if="deepPageCapped"'))
+  assert.equal(cappedHints.length, 1, '超限提示必须渲染且仅一处（状态标签 + 悬停指引）')
+  assert.match(page, /<template #notes>[\s\S]*<el-tooltip v-if="deepPageCapped"/, '超限提示必须放在分页行说明位（TablePager #notes），不得挤占分页器')
+  assert.doesNotMatch(page, /<el-text v-if="deepPageCapped"/, '整句说明不得直接放在分页器旁（会把分页器挤到第二行）')
   // 横幅（独立状态，warning 级，无「重试」——重试到不了那一页）与空态文案分流。
   const exceededAlerts = openTags(page, 'el-alert').filter((tag) => tag.includes('v-if="deepPageExceeded"'))
   assert.equal(exceededAlerts.length, 1)

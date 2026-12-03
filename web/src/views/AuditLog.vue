@@ -91,23 +91,27 @@
 
       <div style="margin-top: var(--sp-16); display: flex; align-items: center; flex-wrap: wrap; row-gap: 8px;">
         <LogStorageBar log-key="audit" style="margin-right: auto" />
-        <!-- 后端 total 走 5 秒进程内缓存并以 total_stale 披露来源——陈旧计数
-             必须可见，避免列表条数与总数短暂不一致时无任何提示。 -->
-        <el-text v-if="totalStale" type="info" size="small" style="margin-right: 12px">
-          {{ t('common.app.views.audit.totalStaleHint') }}
-        </el-text>
-        <!-- 页码按深翻页上限截断（后端 page>500 400）：总页数仍不足真实结果数时
-             常显「请缩小筛选范围」，否则末尾页看起来就是全部结果。 -->
-        <el-text v-if="deepPageCapped" type="warning" size="small" style="margin-right: 12px">
-          {{ t('common.app.views.audit.deepPageCapped', { limit: AUDIT_LOG_DEEP_PAGE_LIMIT }) }}
-        </el-text>
         <TablePager
           v-model:current-page="page"
           v-model:page-size="pageSize"
           :total="paginationTotal"
           @size-change="onPageSizeChange"
           @current-change="onCurrentPageChange"
-        />
+        >
+          <template #notes>
+            <!-- 分页行左侧说明位（TablePager #notes，DS-TB-7）：说明只在位内换行，分页器恒在行尾。 -->
+            <!-- 后端 total 走 5 秒进程内缓存并以 total_stale 披露来源——陈旧计数
+                 必须可见，避免列表条数与总数短暂不一致时无任何提示。 -->
+            <el-text v-if="totalStale" type="info" size="small">
+              {{ t('common.app.views.audit.totalStaleHint') }}
+            </el-text>
+            <!-- 页码按深翻页上限截断（后端 page>500 400）：总页数仍不足真实结果数时常显
+                 「已限 500 页」，完整指引放悬停——整句说明曾把分页器挤到第二行。 -->
+            <el-tooltip v-if="deepPageCapped" :show-after="200" placement="top" :content="t('common.app.views.audit.deepPageCapped', { limit: AUDIT_LOG_DEEP_PAGE_LIMIT })">
+              <StatusTag tone="warning">{{ t('common.app.views.audit.deepPageCappedTag', { limit: AUDIT_LOG_DEEP_PAGE_LIMIT }) }}</StatusTag>
+            </el-tooltip>
+          </template>
+        </TablePager>
       </div>
     </el-card>
   </div>

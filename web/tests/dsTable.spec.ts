@@ -226,6 +226,25 @@ test('DS-TB-7：分页单源（el-pagination 只在 TablePager；layout/page-siz
   )
   const customClasses = VUE.filter((f) => /\.[a-z-]+-pagination\s*\{/.test(code(f)))
   assert.deepEqual(customClasses, [], `自建 *-pagination 容器类已废止（统一 .ds-table__pager）：${customClasses.join(', ')}`)
+  // 分页行说明位（DS-TB-7）：只经 TablePager 的 #notes 插槽；分页器恒在行尾（容器 nowrap、说明位内部换行）。
+  const pager = code(pagerFile)
+  assert.match(pager, /<div v-if="\$slots\.notes" class="ds-table__pager-notes"><slot name="notes" \/><\/div>/, 'TablePager 必须提供 #notes 说明位')
+  const pagerCss = code('src/styles/main.css')
+  assert.match(pagerCss, /\.ds-table__pager \{ display: flex; justify-content: flex-end; flex-wrap: nowrap;/, '分页容器不得换行（说明再长也只在位内换行）')
+  assert.match(pagerCss, /\.ds-table__pager-notes \{ flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap;/, '说明位必须可收缩且内部换行')
+  // 页面不得把提示直接放在分页器旁（挤占分页器）：<TablePager 前 6 行内不得出现
+  // el-text / StatusTag / el-alert 的 v-if、v-show 形态，或不带 block 的 FormNote（说明只允许经 #notes）。
+  const NOTE_BY_PAGER = /<(el-text|StatusTag|el-alert)[^>]*\sv-(if|show)=|<FormNote(?![^>]*\sblock)[\s>\/]/
+  const noteBesidePager = (src: string): boolean => {
+    const lines = src.split('\n')
+    return lines.some((line, i) => line.includes('<TablePager') && lines.slice(Math.max(0, i - 6), i).some((l) => NOTE_BY_PAGER.test(l)))
+  }
+  const notesOutside = VUE.filter((f) => f !== pagerFile && noteBesidePager(code(f)))
+  assert.deepEqual(notesOutside, [], `分页行说明必须经 TablePager #notes：${notesOutside.join(', ')}`)
+  // 判别自检：旧形态（整句提示 / FormNote 直接放在分页器旁）必须判红。
+  assert.equal(noteBesidePager('<div class="row">\n  <el-text v-if="capped" type="warning">cap</el-text>\n  <TablePager :total="1" />\n</div>'), true)
+  assert.equal(noteBesidePager('<div class="row">\n  <FormNote :text="count" />\n  <TablePager :total="1" small />\n</div>'), true)
+  assert.equal(noteBesidePager('<TablePager :total="1">\n  <template #notes>\n    <FormNote :text="count" />\n  </template>\n</TablePager>'), false)
 })
 
 test('DS-TB-8：操作列全部包 .row-actions，且定义只在 main.css', () => {

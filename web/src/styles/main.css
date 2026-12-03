@@ -493,8 +493,14 @@ body {
  * 多行文本 / 结构化编辑器不受此限。 */
 .page-form .el-form-item__content >
 :is(.el-input, .el-select, .el-date-editor, .el-cascader):not(:has(~ :not(.form-hint-inline):not(.form-hint-below):not(.form-note-block))) {
-  max-width: var(--form-control-w-long);
+  max-width: min(var(--form-control-w-long), 100%);
 }
+/* 字段控件的基准宽不得以「超过字段列」进入换行判定：上面的行高带伪元素在首行占位，
+ * 而 flex 换行判定看的是经 min/max 钳制后的基准宽，不看 flex-shrink（收缩发生在分行
+ * 之后）——档宽 320/480 落进更窄的字段列（en 长标签、窄视口）时，控件会被整体挤到
+ * 第二行、比顶对齐的标签低 32px。零特异性：只在没有作者 max-width 时兜底 100%；
+ * 上面的 480 封顶自带 100% 下限。 */
+:where(.el-form-item > .el-form-item__content) > :where(.el-input, .el-select, .el-date-editor, .el-cascader, .el-input-number, .el-range-editor, .el-radio-group, .el-checkbox-group) { max-width: 100%; }
 /* 首行 32px 行高带的几何载体：零宽 32px 伪元素参与首行，使 20px 开关 / 24px 按钮 /
  * 28px 紧凑控件在带内居中，而不是贴内容区顶边（flex-wrap 的 align-items 是逐行生效，
  * 容器 min-height 不会把首行撑到 32——这正是开关偏上 6px 的直接原因）。
@@ -868,7 +874,9 @@ body {
 :is(.ds-table, .el-table) th.el-table__cell.descending .sort-caret.descending { border-top-color: var(--primary); }
 
 /* 分页唯一容器：右对齐、上距 16（TablePager.vue 是唯一实现）。 */
-.ds-table__pager { display: flex; justify-content: flex-end; margin-top: var(--sp-16); }
+.ds-table__pager { display: flex; justify-content: flex-end; flex-wrap: nowrap; margin-top: var(--sp-16); }
+/* 分页行说明位（DS-TB-7）：只经 TablePager 的 #notes 插槽；说明只在位内换行，分页器恒在行尾。 */
+.ds-table__pager-notes { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 
 /* 加载态统一：EP 遮罩底色全站一致，页面不再自写 loading 底色。 */
 .el-loading-mask { background-color: var(--mask-bg); }
