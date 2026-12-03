@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"time"
 
@@ -93,22 +94,26 @@ func failedDeliveryChannelIDs(id int64) ([]int64, error) {
 }
 
 // deliveryRetryChannelIDs 读 failed_only 重发通道过滤（JSON 数组；
-// 空串/坏 JSON=无过滤，派发路径不可因配置损坏中断投递）。
-func deliveryRetryChannelIDs(id int64) map[int64]bool {
+// 空串/坏 JSON=无过滤，派发路径不可因配置损坏中断投递）。读错误（含行已不在）
+// 不得吞：吞成「无过滤」会把「仅重发失败通道」放大成全部订阅通道重发——上抛给
+// 调用方 fail-closed。
+func deliveryRetryChannelIDs(id int64) (map[int64]bool, error) {
 	var raw string
-	_ = db.DB.QueryRow(`SELECT COALESCE(retry_channel_ids,'') FROM notification_deliveries WHERE id=?`, id).Scan(&raw)
+	if err := db.DB.QueryRow(`SELECT COALESCE(retry_channel_ids,'') FROM notification_deliveries WHERE id=?`, id).Scan(&raw); err != nil {
+		return nil, fmt.Errorf("read retry channel filter: %w", err)
+	}
 	if raw == "" {
-		return nil
+		return nil, nil
 	}
 	var ids []int64
 	if json.Unmarshal([]byte(raw), &ids) != nil {
-		return nil
+		return nil, nil
 	}
 	out := make(map[int64]bool, len(ids))
 	for _, cid := range ids {
 		out[cid] = true
 	}
-	return out
+	return out, nil
 }
 
 // clearDeliveryRetryChannels 消费后清空重发通道过滤（一次性语义：后续

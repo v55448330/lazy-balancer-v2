@@ -2136,6 +2136,9 @@ const WIZARD_STEP_META: Record<WizardStep, { title: string; icon: typeof InfoFil
   [WIZARD_STEP.PREVIEW]: { title: t('app.security.policies.step.preview'), icon: Check },
 }
 const currentStep = ref<WizardStep>(WIZARD_STEP.BASIC)
+// 步骤切换后派发 resize：驱动 EP 重算 label 宽度（auto 已知缺陷），并让隐藏步骤内挂载的
+// FormNote 拿到非零尺寸后重测（规则向导同款；机制见 FormNote 的待显示重测注释）。
+watch(currentStep, () => window.dispatchEvent(new Event('resize')))
 // 条目值惰性拉取：进入 IP/信任编辑、拦截页、关联规则或配置预览时补齐缺失
 // 条目——后三步同样消费引用条目：拦截页的「该阶段是否会产生拦截」能力门按
 // 合并条目数判定（编辑态可点步骤条直接跳转），关联规则/预览的冲突链与预览

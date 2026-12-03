@@ -59,10 +59,6 @@
           <el-button link type="warning" size="small" @click="fetchOptions">{{ t('common.app.views.audit.retry') }}</el-button>
         </el-text>
       </div>
-      <!-- 检索降级披露（方案 C 第 2/3 步）：键化行按段键名与参数原文命中，历史行按
-           detail 原文命中——两类行都能被搜到，但历史行不参与键渲染。该说明在筛选行
-           之外（不占单行预算；2026-11-26 用户裁定筛选行必须单行）。 -->
-      <div class="filter-hint-bar">{{ t('common.app.views.audit.keywordHistoricalHint') }}</div>
       <el-table class="ds-table" :data="logs" v-loading="loading" stripe :tooltip-options="{ popperClass: 'log-overflow-popper' }">
         <template #empty>
           <EmptyState :description="deepPageExceeded ? t('common.app.views.audit.deepPageExceeded', { limit: AUDIT_LOG_DEEP_PAGE_LIMIT }) : (loadError ? t('common.app.views.audit.listLoadFailed') : t('common.app.views.audit.emptyLogs'))" :image-size="60" />

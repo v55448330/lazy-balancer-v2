@@ -1381,8 +1381,6 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
      输入会挤进首行、末行只剩 1 个输入（审计日志实测孤儿）。 */
   .filter-bar > .filter-input { flex: 0 0 250px; width: 250px; }
 }
-/* 筛选说明行（日志检索口径等）：在筛选行之外、与内容左缘对齐（不占筛选行预算）。 */
-.filter-hint-bar { margin: 0 0 12px; font-size: 12px; line-height: 1.35; color: var(--text-muted); }
 .filter-actions {
   display: flex;
   align-items: center;

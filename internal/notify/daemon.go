@@ -71,12 +71,19 @@ func processPendingBatch(ctx context.Context) {
 // 非空时仅发指定通道，消费后清空）→逐通道发送（失败重试 1 次；多片微信消息
 // 部分送达不整信重发）→每通道结果落 notification_delivery_channels（概览分布
 // 统计事实源）→主表状态收口（全成功 sent / 部分失败 partial / 全失败 failed）。
-// 通道/订阅读失败不吞错：经 markDeliveryReadFailure 推进状态（attempts+1、
+// 通道/订阅/重发过滤读失败不吞错：经 markDeliveryReadFailure 推进状态（attempts+1、
 // 错误留痕，连续失败转 dead 可手工重发）——旧行为直接 return，行永驻 pending
 // 且无法重发；订阅读失败吞成零值会把显式 '[]'（不
 // 投递）与部分选定用户 fail-open 放大成「全部启用通道」。
 func deliverOne(ctx context.Context, id, userID int64, msg Message) {
-	retryIDs := deliveryRetryChannelIDs(id)
+	retryIDs, err := deliveryRetryChannelIDs(id)
+	if err != nil {
+		// 过滤读失败吞成「无过滤」= 把「仅重发失败通道」放大成全通道重发（已成功的
+		// 通道重复收到）：与通道/订阅读失败同处置——推进状态后返回，不发送。
+		taskLogWarn(ctx, "delivery", "notify 重发通道过滤查询失败（delivery=%d）: %v", id, err)
+		markDeliveryReadFailure(id, fmt.Sprintf("重发通道过滤查询失败: %v", err))
+		return
+	}
 	// 日报模板变量：把载荷 values 注入 msg.Fields，供内容模板 {{requests}} 等替换。
 	if msg.EventType == EvtDailyReport {
 		msg.Fields = DailyFieldsFromBody(msg.Body)

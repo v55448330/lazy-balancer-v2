@@ -39,6 +39,24 @@ let scheduled = false
 let settleTimer: ReturnType<typeof setTimeout> | null = null
 // 下置时的可用宽度：只有容器明显变宽（+8px）才重新评估「能否回到行内」。
 // 否则 below → 探针可单行 → inline → 实际又折 2 行 → below 会形成递归更新风暴。
+// 待显示重测：隐藏容器内挂载的说明（向导非当前步骤等 display:none 子树），在容器显示后
+// 需要一个触发点——ResizeObserver 对「display:none → 显示」不触发（实测），350ms 复查与
+// fonts.ready 也都在仍隐藏时跑完，于是 0×0 首测的结论（必判下置）永久保留。向导步骤切换
+// 会派发合成 resize（Rules.vue / SecurityPolicies.vue 的 currentStep watch，既有约定）；
+// 在 resize 之后的 nextTick（DOM 已切换显示）拿到非零尺寸即清滞回重测（允许 below→inline），
+// 仍隐藏则继续等下一次 resize。
+let pendingShow = false
+const onPendingShowResize = (): void => {
+  void nextTick(() => {
+    const el = noteEl.value
+    const box = el?.parentElement
+    if (!el || !box || (box.getBoundingClientRect().width === 0 && box.getBoundingClientRect().height === 0)) return
+    pendingShow = false
+    window.removeEventListener('resize', onPendingShowResize)
+    belowAtWidth = 0
+    schedule()
+  })
+}
 let belowAtWidth = 0
 
 const measure = (): void => {
@@ -49,6 +67,21 @@ const measure = (): void => {
   const content = el?.parentElement
   if (!el || !content) return
   const contentRect = content.getBoundingClientRect()
+  // 隐藏容器内挂载：首测在 0×0 下进行，fullWidth 必判真、available 为负——结论不作数，
+  // 只保持下置并登记「待显示重测」。
+  if (contentRect.width === 0 && contentRect.height === 0) {
+    below.value = true
+    if (!pendingShow) {
+      pendingShow = true
+      window.addEventListener('resize', onPendingShowResize)
+    }
+    return
+  }
+  if (pendingShow) {
+    // 已在可见状态下重测（RO 等路径先到）：撤销待显示重测。
+    pendingShow = false
+    window.removeEventListener('resize', onPendingShowResize)
+  }
   // 已在行内且实际折行时，下面用探针判定；已在行下且宽度未变则保持（防抖动）。
   // 块级容器（非 flex）：行内形态没有「控件右侧剩余宽度」可言，直接下置整宽。
   const contentDisplay = getComputedStyle(content).display
@@ -124,5 +157,10 @@ onMounted(() => {
   document.fonts?.ready.then(() => schedule()).catch(() => {})
 })
 onUpdated(schedule)
-onBeforeUnmount(() => { ro?.disconnect(); ro = null; if (settleTimer) clearTimeout(settleTimer) })
+onBeforeUnmount(() => {
+  if (pendingShow) window.removeEventListener('resize', onPendingShowResize)
+  ro?.disconnect()
+  ro = null
+  if (settleTimer) clearTimeout(settleTimer)
+})
 </script>

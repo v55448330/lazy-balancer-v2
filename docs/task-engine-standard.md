@@ -196,7 +196,7 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 | apikey-usage-flusher | `RunTicker(60s)`（附表清理 1h 业务闸门，非第二调度源） | `api_keys.last_used` 批量落库 + 过期吊销 JWT/集群注册密钥清理 |
 | runtime-log-threshold | `RunTicker(30s)`（装配期同步首跑 `RefreshRuntimeLogSizeOnce`） | `global_config.runtime_log_size_mb` 应用到运行日志滚动阈值 |
 | runtime-tz-refresh | `RunTicker(30s)`（装配期同步首跑 `RefreshTimezoneOnce`） | `global_config.timezone` 应用到面板/任务/审计展示时区 |
-| notification-delivery | 自管理循环（15s tick+唤醒通道）——scope-exempt: daemon-run-body-loop | 投递队列扫描：pending→按用户启用通道发送（webhook/邮件/QQ/微信/MCP 推送），失败重试；通道健康探测；MCP 会话 30min 超时清理 |
+| notification-delivery | 自管理循环（10s tick+唤醒通道）——scope-exempt: daemon-run-body-loop | 投递队列扫描：pending→按用户启用通道发送（webhook/邮件/QQ/微信/MCP 推送），失败重试；MCP 会话超时清理（本循环不含通道健康探测） |
 | qq-bot-connection | 自管理阻塞循环（WebSocket 长连：鉴权/心跳/Resume 重连）——scope-exempt: daemon-run-body-loop | QQ 官方机器人事件网关（绑定指令收）；**RunsOn=MasterOnly**，掉线触发 notify_channel_down 告警 |
 | wx-bot-connection | 自管理阻塞循环（iLink 长轮询+REST 发送）——scope-exempt: daemon-run-body-loop | 微信个人 Bot（扫码登录态维护/绑定指令）；**RunsOn=MasterOnly**，掉线触发 notify_channel_down 告警 |
 

@@ -295,18 +295,24 @@ const main = async () => {
     const firstContent = [...body.querySelectorAll('.el-form-item__content')].find(vis)
     const labelPosTop = !!body.querySelector('.el-form--label-top')
     const items = [...body.querySelectorAll('.el-form-item')].filter(vis).map((it) => {
-      const lab = it.querySelector(':scope > .el-form-item__label')
+      const lab = [...it.querySelectorAll('.el-form-item__label')].find((l) => l.closest('.el-form-item') === it)
       const content = it.querySelector(':scope > .el-form-item__content')
       if (!lab || !content) return null
       const KNOWN = '.el-switch, .el-input, .el-select, .el-input-number, .el-date-editor, .el-checkbox-group, .el-radio-group, .el-button, .el-cascader'
       let ctrl = [...content.children].find((c) => vis(c) && !c.className?.toString().includes('form-hint') && !c.className?.toString().includes('form-note') && getComputedStyle(c).display !== 'contents')
       if (!ctrl) return null
-      // 包裹层（div.custom-upstream-toggle 等）：取其中首个真实控件，避免用容器中心当控件中心
+      // 包裹层（div.custom-upstream-toggle 等）：取其中首个真实控件，避免用容器中心当控件中心。
+      // 多行控件块（权限开关网格、行为统计分组等多排控件，或控件不在包裹层首行）：标签按
+      // 规范顶对齐——不取内层单排控件比中线（内层控件位于块内第二排时会读出 26/53px 假偏移）。
+      let stacked = false
       if (!ctrl.matches(KNOWN)) {
-        const inner = ctrl.querySelector?.(KNOWN)
-        if (inner && vis(inner) && R(inner).h <= 40) ctrl = inner
+        const inners = [...(ctrl.querySelectorAll?.(KNOWN) ?? [])].filter(vis)
+        const tops = new Set(inners.map((x) => Math.round(R(x).t)))
+        stacked = R(ctrl).h > 40 && (tops.size >= 2 || (inners.length > 0 && R(inners[0]).t - R(ctrl).t > 4))
+        const inner = inners[0]
+        if (!stacked && inner && R(inner).h <= 40) ctrl = inner
       }
-      const multiline = !!content.querySelector('textarea') || R(ctrl).h > 40
+      const multiline = !!content.querySelector('textarea') || stacked || R(ctrl).h > 40
       return {
         label: (lab.innerText || '').trim().slice(0, 16),
         dy: multiline || labelPosTop ? null : +(R(ctrl).cy - R(lab).cy).toFixed(2),
@@ -744,6 +750,10 @@ const main = async () => {
         const fi = el.closest('.el-form-item')
         const content = fi ? fi.querySelector(':scope > .el-form-item__content') : null
         const cr = content ? R(content) : null
+        // 首行 32px 行高带（main.css 的 .el-form-item > .el-form-item__content::before 高 32：
+        // 开关/按钮/紧凑控件在带内居中）：下置间距从带底量起，不是控件自身矩形——
+        // 16px 开关底边距带底 8px，按控件量会把规范的 4px 读成 12px。无字段壳取 0。
+        const bandH = content ? (Number.parseFloat(getComputedStyle(content, '::before').height) || 0) : 0
         const KNOWN = '.el-input, .el-select, .el-input-number, .el-switch, .el-radio-group, .el-checkbox-group, .el-cascader, .el-date-editor, .el-button, .el-textarea'
         // 「前一个控件」：说明可能被 <p>/FormNote 块等纯文本包装层包住（块内无控件），
         // previousElementSibling 在包装内断链曾取不到几何（D-1 报 nullpx）。沿包装层向上
@@ -802,7 +812,7 @@ const main = async () => {
           contentLeft: cr ? cr.l : null, contentW: cr ? cr.w : null,
           ctrlLeft: kr ? kr.l : null, ctrlRight: kr ? kr.r : null,
           gap: kr ? +(r.l - kr.r).toFixed(1) : null,
-          belowGap: kr ? +(r.t - kr.b).toFixed(1) : null,
+          belowGap: kr ? +(r.t - Math.max(kr.b, (cr ? cr.t : kr.t) + bandH)).toFixed(1) : null,
           headingLeft: heading ? heading.l : null,
           panelLeft, panelW, parentLeft, parentW,
           offscreen: r.b < br.t - 1 || r.t > br.b + 1,
@@ -1209,7 +1219,7 @@ const main = async () => {
         const boxCy = (el) => { const r = el.getBoundingClientRect(); return +(r.top + r.height / 2).toFixed(2) }
         const misaligned = []
         for (const it of [...document.querySelectorAll('.el-form-item')].filter(vis)) {
-          const lab = it.querySelector(':scope > .el-form-item__label')
+          const lab = [...it.querySelectorAll('.el-form-item__label')].find((l) => l.closest('.el-form-item') === it)
           const c = it.querySelector(':scope > .el-form-item__content')
           if (!lab || !c) continue
           // 首个真实控件：跳过包裹层（div.trusted-toggle 等容器内含说明块，其中心不是控件中心）

@@ -51,13 +51,13 @@
                 <span class="ch-transport-value">{{ transportSummary(ch) }}</span>
               </div>
             </div>
-            <div v-if="ch.type === 'wx_clawbot' && !wxSessionOk(ch)" class="info-note-bar rebind-note">
-              <span class="info-note-desc">{{ t('app.notification.channels.wxSessionStaleHint') }}</span>
-              <el-button size="small" link type="primary" :disabled="writeBlocked" @click="openEdit(ch)">{{ t('app.notification.channels.rebindRetry') }}</el-button>
-            </div>
-            <div v-if="rebindIncompleteIds.has(ch.id)" class="info-note-bar rebind-note">
-              <span class="info-note-desc">{{ t('app.notification.channels.rebindIncompleteHint') }}</span>
-              <el-button size="small" link type="primary" :disabled="writeBlocked" @click="openEdit(ch)">{{ t('app.notification.channels.rebindRetry') }}</el-button>
+            <!-- 说明位：恒占一行高（有无提示都等高——2026-12-03 用户裁定），文案单行、
+                 文本左、操作右；绑定未完成优先于会话失效。 -->
+            <div class="info-note-bar rebind-note" :class="{ 'is-empty': !cardNote(ch) }">
+              <template v-if="cardNote(ch)">
+                <span class="info-note-desc">{{ cardNote(ch)?.text }}</span>
+                <el-button size="small" link type="primary" :disabled="writeBlocked" @click="openEdit(ch)">{{ cardNote(ch)?.action }}</el-button>
+              </template>
             </div>
             <div class="ch-foot">
               <el-tooltip :show-after="200" :content="channelHealthTip(ch)" placement="top">
@@ -391,6 +391,19 @@ const channelHealthTip = (ch: NotificationChannel): string => {
 // 会话就绪与测试结果是两轴：测试失败走 test_failed 徽章，不得折叠成
 // “会话失效”并引导重新绑定（可能中断投递）。这里只表达会话是否就绪。
 const wxSessionOk = (ch: NotificationChannel): boolean => ch.session_ready === true
+
+// 卡片说明位（恒占一行高，有无提示都等高——2026-12-03 用户裁定）：绑定未完成优先
+// 于会话失效（同一入口「重新绑定」，前者更严重且卡头已有危险标签）；皆无=空态。
+type ChannelCardNote = { text: string; action: string }
+const cardNote = (ch: NotificationChannel): ChannelCardNote | null => {
+  if (rebindIncompleteIds.value.has(ch.id)) {
+    return { text: t('app.notification.channels.rebindIncompleteHint'), action: t('app.notification.channels.rebindRetry') }
+  }
+  if (ch.type === 'wx_clawbot' && !wxSessionOk(ch)) {
+    return { text: t('app.notification.channels.wxSessionStaleHint'), action: t('app.notification.channels.rebindRetry') }
+  }
+  return null
+}
 
 const fetchChannels = async (silent = false): Promise<void> => {
   const seq = ++fetchSeq
@@ -1005,9 +1018,12 @@ defineExpose({ fetchChannels })
 
 .ch-actions { display: flex; align-items: center; gap: 4px; }
 
-/* 重绑未完成提示条（卡片内）：文本左、重试右，直角细边框 */
+/* 卡片说明位：文本左、操作右，直角细边框。恒占一行高——空态以不换行空格撑出与
+   单行提示同高的行盒，且不画底色/边框；有无提示的卡片等高（文案保持单行）。 */
 .rebind-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; }
 .rebind-note .info-note-desc { flex: 1; min-width: 0; }
+.rebind-note.is-empty { background: none; border-color: transparent; }
+.rebind-note.is-empty::before { content: '\00a0'; }
 
 /* 编辑弹窗：绑定辅助区 + 传输配置分组 */
 .ch-form-section { margin-top: 4px; }

@@ -1192,6 +1192,11 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
 卡片内容区宽 100%；分区级说明块 `width ≥ 卡片内容 90%` 且不横向溢出；短说明（≤60 字）在 ≥480px
 容器内不得折成 >2 行（行宽足够时不折行；折行须因容器真的窄）。
 
+- **DS-C-8 卡片内说明位恒占一行**（2026-12-03 用户裁定）：通知通道卡片内的状态提示位（会话失效 /
+  绑定未完成）恒占一行高——有无提示的卡片等高（同排与跨排一致）；空态不画底色与边框；提示文案
+  保持单行（中文 ≤22 字、英文 ≤40 字符——1568 视口三列、侧栏展开下的行宽），文本左、操作右；两种提示同时成立时绑定未完成优先。
+  守卫：`tests/channelCardUniform.spec.ts`。
+
 ### 27.29.5 守卫
 
 - 静态：`tests/dsFormScope.spec.ts`（作用域显式 + 位置一致、无 dlg-label-w 缩进、body overflow-x、
@@ -1285,7 +1290,8 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
   **只有视口 <1440（内容宽不足）才允许换行**，换行后末行不得是单个孤儿控件
   （≤1439 时文本槽基准 250：200 会让第三个输入挤进首行、末行只剩 1 个输入，实测审计
   日志孤儿）；行数统计按垂直中线聚类（多选控件 58px 高，按 top 分组会把单行误判两行）；
-  筛选说明（如检索口径）放 `.filter-hint-bar`（行外），不占预算。1568 视口：事件日志
+  筛选行外不放筛选说明（`.filter-hint-bar` 已于 2026-12-03 随操作日志「历史明细按原文检索」
+  提示删除——用户裁定该提示无意义且占整行）。1568 视口：事件日志
   与操作日志筛选行数=1，控件总宽 ≤ 内容宽。
 - **DS-RAD-1 全站零圆角（无白名单）**：`src/**/*.{vue,ts,css}` 中任何非 0
   `border-radius`（含 `50%`、`9999px`、`--el-border-radius-*`）= 违例；EP 皮肤层
@@ -1327,7 +1333,7 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
 | DS-DG-8 | `.dlg-region-divider`（main.css 单源）；CC 步两条 | `check:layout` DG（弹框几何）+ 静态类名断言（ccRateWording） |
 | DS-NS-7 | `FormNote wide`（取消 70ch）；CC 标题/说明对齐控件列；拦截响应说明入字段 | `dsFormScope`（作用域/70ch/筛选定宽）、`ccRateWording`（block wide）、`check:layout` DG-2 |
 | DS-TG-13 | `TakeoverBadge` → `StatusTag`（margin-left 8）；`ProxyTimeoutFields` 行内说明 | `dsCorrections12` COR-4（含 R-1 变异） |
-| DS-TB-24 | main.css 令牌 `--filter-*-w/-min` + `.filter-hint-bar`；页面槽位 | `dsPatterns`/`dsFormScope`、`check:layout` FT-12（1568 单行 / 1280 无孤儿） |
+| DS-TB-24 | main.css 令牌 `--filter-*-w/-min`；页面槽位 | `dsPatterns`/`dsFormScope`、`check:layout` FT-12（1568 单行 / 1280 无孤儿） |
 | DS-RAD-1 / DS-CH-13 | main.css 皮肤归零块 + 组件非 0 圆角清零 + `chartBase` rect/0 | `zeroRadius.spec.ts`（静态零容忍 + R-1）、`check:layout` RAD-0（computed 抽样） |
 | DS-SC-1 | `StatCard.vue` + 三类页面迁移 | `statCard.spec.ts`（层级 + 禁自写 + R-1）、`check:layout` SC-1 |
 | DS-DG-9 | TaskMonitor `width="fit-content"` + 80vh + 历史 600 | `viewsWiringGuards`、`dialogFormScale`（fit-content 合法）、`dsTable`（600 档） |
@@ -1449,7 +1455,7 @@ CDP 前后数值见交付报告。
 
 | 代码 | 判据 | 阈值 |
 |---|---|---|
-| D-1 | 形态与选择 | 行内=1 行且紧邻控件；下置紧贴控件（1–10px）、宽 ≥ min(240, 控件列 90%)；分区级块 ≥容器 90%、不在字段壳（显式 `form-item-note-bar` 除外）；字段级块 ≥控件列 90% |
+| D-1 | 形态与选择 | 行内=1 行且紧邻控件；下置紧贴首行（间距从首行 32px 行高带底量起 1–10px；小控件在带内居中，控件自身矩形底边不作基准）、宽 ≥ min(240, 控件列 90%)；分区级块 ≥容器 90%、不在字段壳（显式 `form-item-note-bar` 除外）；字段级块 ≥控件列 90% |
 | D-2 | 左缘归属 | 行内距控件 5–11px（令牌 8）；下置/字段块 ±1px；分区级块 ±1.5px；局部说明=容器内缘 ±1.5px（DS-CC-2 的 13px 徽标缩进除外）；分区标题说明=标题文字列（标题左缘 + 11） |
 | D-3 | 行数上限 | 行内 1 / 下置 ≤3 / 字段级块 ≤6 |
 | D-4 | 禁截断 | 说明自身被裁（`overflow` 非 visible 且 scroll>client+2，或 nowrap 溢出）；禁 ellipsis / line-clamp / max-height（静态 DD-6） |

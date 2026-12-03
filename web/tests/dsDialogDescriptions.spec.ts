@@ -15,6 +15,9 @@
 //   DD-6 禁截断：说明类不得有 ellipsis / line-clamp / max-height / overflow:hidden；
 //        FormNote 不得再用 `:title` 兜底或 `wide` 上限。
 //
+//   DD-7 隐藏容器内挂载的说明必须在容器显示后重测：FormNote 对 0×0 首测只登记
+//        「待显示重测」并监听 resize（拿到非零尺寸后清滞回重测）；两个向导的步骤切换
+//        派发合成 resize。否则隐藏步骤里的开关说明全部错判下置（2026-12-03 实测 D-1 ✗8）。
 // 每条守卫带 R-1 判别自测（对合成源码必须判红）。
 
 import { test } from 'node:test'
@@ -284,4 +287,25 @@ test('DD-6：说明禁止截断（禁 ellipsis/line-clamp/限高/title 兜底）
   assert.ok(truncationViolations(css + '\n.form-hint-below { max-height: 24px; }', note).length >= 1)
   assert.ok(truncationViolations(css + '\n.form-note-block { overflow: hidden; }', note).length >= 1)
   assert.ok(truncationViolations(css, note + '\n<span :title="text" />').length >= 1)
+})
+
+test('DD-7：隐藏容器内挂载的说明必须在容器显示后重测（向导步骤切换派发 resize）', () => {
+  const note = code('src/components/common/FormNote.vue')
+  assert.match(note, /contentRect\.width === 0 && contentRect\.height === 0/, 'FormNote 必须识别隐藏容器内的 0×0 首测')
+  assert.match(note, /window\.addEventListener\('resize', onPendingShowResize\)/, '隐藏首测必须登记待显示重测（监听 resize）')
+  assert.match(note, /belowAtWidth = 0\n\s*schedule\(\)/, '显示后重测必须清滞回（允许 below→inline）')
+  assert.match(note, /window\.removeEventListener\('resize', onPendingShowResize\)/, '重测完成/卸载必须解绑 resize')
+  const stepWatch = /watch\(currentStep, \(\) => window\.dispatchEvent\(new Event\('resize'\)\)\)/
+  for (const f of ['src/views/Rules.vue', 'src/views/security/SecurityPolicies.vue']) {
+    const src = code(f)
+    assert.match(src, stepWatch, `${f}：步骤切换必须派发 resize`)
+    // 判别自检（R-1）：删掉派发（旧形态：策略向导无此 watch）必须判红。
+    const old = src.replace(stepWatch, '/* old: no resize on step change */')
+    assert.notEqual(old, src, `${f}：变异未生效`)
+    assert.doesNotMatch(old, stepWatch)
+  }
+  // 判别自检（R-1）：旧形态——无待显示重测——必须判红。
+  const oldNote = note.replace(/window\.addEventListener\('resize', onPendingShowResize\)/, '/* old: no pending re-measure */')
+  assert.notEqual(oldNote, note, '变异未生效：FormNote 的 resize 登记形态变了')
+  assert.doesNotMatch(oldNote, /window\.addEventListener\('resize', onPendingShowResize\)/)
 })
