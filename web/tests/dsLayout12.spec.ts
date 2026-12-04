@@ -182,17 +182,24 @@ test('DS-FM-5：两列网格每个控件必须带标签或整行跨列（不得�
 
 // ── 分组说明归属（DS-DG-5） ─────────────────────────────────────────
 
-test('DS-DG-5：自动封禁口径两组各为左标签字段，共享说明跨两组挂下方且只一条', () => {
+/** 组字段 → 选项组 → 本字段的字段级口径说明，三者同在一个 el-form-item 内（按说明键锚定）。 */
+const scopeFieldNoteOf = (events: string, group: string, hint: string): boolean =>
+  new RegExp(`<el-form-item :label="t\\('app\\.security\\.events\\.${group}'\\)">\\s*<el-checkbox-group v-model="autobanForm\\.scope">[\\s\\S]*?</el-checkbox-group>\\s*<FormNote block scope="field"><p>\\{\\{ t\\('app\\.security\\.events\\.${hint}'\\) \\}\\}</p></FormNote>\\s*</el-form-item>`).test(events)
+
+test('DS-DG-5：自动封禁口径两组各为左标签字段，口径说明归各自字段（字段级块），不跨列共享', () => {
+  // 每组的口径说明是该字段的字段级说明块（左缘 = 控件列、控件下 4），跟在选项组之后。
+  // 2026-12-04 用户实测：跨两列的共享说明左缘落在标签列、离上一行远离下一行近，
+  // 「看不出描述哪个配置项」——说明归属回到字段（DS-DESC-2 字段级 = 控件左缘）。
   const events = code('src/views/security/SecurityEvents.vue')
-  // 共享口径说明（scopeHint）解释两组选项 = 分区级块：跨两列挂在两组之下（grid 子项、不套字段壳），
-  // 不是挤在右侧的行内说明，也不留在某个字段的内容列里。
-  assert.match(events, /<FormNote block class="autoban-grid-full"><p>\{\{ t\('app\.security\.events\.scopeHint'\) \}\}<\/p><\/FormNote>/)
+  assert.ok(scopeFieldNoteOf(events, 'scopeGroupConfirmed', 'scopeHintConfirmed'), '「确认攻击」字段内缺字段级口径说明')
+  assert.ok(scopeFieldNoteOf(events, 'scopeGroupSuspicion', 'scopeHintSuspicion'), '「可疑行为」字段内缺字段级口径说明')
   // 顶部说明只保留一段（sectionBanDesc），不得出现第二段独立描述。
   assert.equal((events.match(/class="autoban-section-desc"/g) ?? []).length, 1)
-  // R-1 变异：说明退回字段内容列（旧形态）必须判红。
-  const old = events.replace('<FormNote block class="autoban-grid-full">', '<FormNote block scope="field">')
-  assert.notEqual(old, events)
-  assert.doesNotMatch(old, /<FormNote block class="autoban-grid-full"><p>\{\{ t\('app\.security\.events\.scopeHint'\) \}\}<\/p><\/FormNote>/)
+  // R-1 判别：说明挪到字段外（跨列共享块）必须判红，字段内形态判绿。
+  const perField = `<el-form-item :label="t('app.security.events.scopeGroupConfirmed')">\n  <el-checkbox-group v-model="autobanForm.scope"><el-checkbox value="blocked" /></el-checkbox-group>\n  <FormNote block scope="field"><p>{{ t('app.security.events.scopeHintConfirmed') }}</p></FormNote>\n</el-form-item>`
+  assert.equal(scopeFieldNoteOf(perField, 'scopeGroupConfirmed', 'scopeHintConfirmed'), true)
+  const shared = `<el-form-item :label="t('app.security.events.scopeGroupConfirmed')">\n  <el-checkbox-group v-model="autobanForm.scope"><el-checkbox value="blocked" /></el-checkbox-group>\n</el-form-item>\n<FormNote block class="autoban-grid-full"><p>{{ t('app.security.events.scopeHintConfirmed') }}</p></FormNote>`
+  assert.equal(scopeFieldNoteOf(shared, 'scopeGroupConfirmed', 'scopeHintConfirmed'), false)
 })
 
 // ── 键值详情长串不撑破弹框（DS-DG-8） ─────────────────────────────────

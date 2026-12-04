@@ -358,20 +358,22 @@
           <el-collapse-item :title="t('app.security.events.advancedTitle')" name="advanced">
             <div class="autoban-grid">
               <!-- 统计口径：组名即字段名——两组各为标准左标签字段、并排两列（DS-IN-17）；
-                   共享说明解释两组选项，跨两列挂在两组之下（DS-DG-5），不套字段壳。 -->
+                   选项口径说明归各自字段（字段级说明块，左缘 = 控件列、控件下 4，DS-DG-5）——
+                   不跨列共享：跨列说明左缘落在标签列、离上一行远离下一行近，看不出属于哪个配置项。 -->
               <el-form-item :label="t('app.security.events.scopeGroupConfirmed')">
                 <el-checkbox-group v-model="autobanForm.scope">
                   <el-checkbox value="blocked">{{ autobanScopeLabel('blocked') }}</el-checkbox>
                   <el-checkbox value="challenge_failed">{{ autobanScopeLabel('challenge_failed') }}</el-checkbox>
                 </el-checkbox-group>
+                <FormNote block scope="field"><p>{{ t('app.security.events.scopeHintConfirmed') }}</p></FormNote>
               </el-form-item>
               <el-form-item :label="t('app.security.events.scopeGroupSuspicion')">
                 <el-checkbox-group v-model="autobanForm.scope">
                   <el-checkbox value="logged">{{ autobanScopeLabel('logged') }}</el-checkbox>
                   <el-checkbox value="challenge_issued">{{ autobanScopeLabel('challenge_issued') }}</el-checkbox>
                 </el-checkbox-group>
+                <FormNote block scope="field"><p>{{ t('app.security.events.scopeHintSuspicion') }}</p></FormNote>
               </el-form-item>
-              <FormNote block class="autoban-grid-full"><p>{{ t('app.security.events.scopeHint') }}</p></FormNote>
               <el-form-item :label="t('app.security.events.windowLabel')">
                 <el-input-number v-model="autobanForm.window_minutes" :min="1" :max="60" :step="5" controls-position="right" class="autoban-num" />
                 <FormNote block scope="field"><p>{{ t('app.security.events.windowHint') }}</p><p>{{ t('app.security.events.counterResetNotice') }}</p></FormNote>
@@ -1469,7 +1471,7 @@ const refreshPage = (): void => {
 /* 控件宽度：数字/下拉均占满列宽，每列左缘严格对齐。 */
 .autoban-num { width: 100%; }
 .autoban-select { width: 100%; }
-/* 口径两组走全站表单形态（左标签 + 行内选项，无组件内样式）；共享说明跨两列挂在两组之下。 */
+/* 口径两组走全站表单形态（左标签 + 行内选项 + 字段级说明，无组件内样式）。 */
 /* 升级阶梯预览：跨全列独立行，单行紧凑徽标（直角，无负 margin）。 */
 .autoban-ladder { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
 .autoban-ladder-label { font-size: 13px; color: var(--text-secondary); }

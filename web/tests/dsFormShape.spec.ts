@@ -229,15 +229,16 @@ test('DS-FM-6：字段内分组——组名即字段名，控件列内不得堆�
   const offenders = files.flatMap((file) => stackedGroupLabels(code(file)).map((tag) => `${file}: ${tag.slice(0, 60)}`))
   assert.deepEqual(offenders, [], '字段内分组：组名必须是 el-form-item 的左标签（标签在左、与选项同行），不得在控件列内堆叠')
 
-  // 自动封禁统计口径：两组各为左标签字段；共享说明跨两组挂下方，只一条（DS-DG-5）。
+  // 自动封禁统计口径：两组各为左标签字段，选项口径说明归各自字段（字段级说明块跟在选项组之后）——
+  // 2026-12-04 用户实测：跨列共享说明的左缘落在标签列、与上下行间距倒置，看不出描述哪个配置项。
   const events = code('src/views/security/SecurityEvents.vue')
-  for (const key of ['scopeGroupConfirmed', 'scopeGroupSuspicion']) {
+  for (const [group, hint] of [['scopeGroupConfirmed', 'scopeHintConfirmed'], ['scopeGroupSuspicion', 'scopeHintSuspicion']]) {
     assert.match(
       events,
-      new RegExp(`<el-form-item :label="t\\('app\\.security\\.events\\.${key}'\\)">\\s*<el-checkbox-group v-model="autobanForm\\.scope">`),
-      `「${key}」应为左标签字段，标签后紧跟选项组`,
+      new RegExp(`<el-form-item :label="t\\('app\\.security\\.events\\.${group}'\\)">\\s*<el-checkbox-group v-model="autobanForm\\.scope">[\\s\\S]*?</el-checkbox-group>\\s*<FormNote block scope="field"><p>\\{\\{ t\\('app\\.security\\.events\\.${hint}'\\) \\}\\}</p></FormNote>\\s*</el-form-item>`),
+      `「${group}」应为左标签字段：标签后紧跟选项组，选项组后紧跟本字段的口径说明`,
     )
   }
-  assert.equal((events.match(/app\.security\.events\.scopeHint/g) ?? []).length, 1, '共享口径说明只保留一条')
+  assert.doesNotMatch(events, /autoban-grid-full"><p>/, '口径说明不得再跨列共享（跨列说明看不出归属）')
   assert.doesNotMatch(events, /autoban-scope-group/, '旧的堆叠组名结构（.autoban-scope-group*）不得残留')
 })
