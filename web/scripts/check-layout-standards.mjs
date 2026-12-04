@@ -635,6 +635,84 @@ const main = async () => {
     return { violations: out, metrics: m }
   })
 
+  // ── TB-24 封禁与累犯弹框（双 tab 两张表）：1920×1080 零横滚 + 单元格不折行 + 表头不裁切 ──
+  // 2026-12-04 用户实测：累犯前科表「上次封禁 / 最近事件」时间折行、当前状态列留白过多
+  //（用户裁定：列宽按内容分配，1920×1080 下不折行；确实放不下才换其他方式）。
+  // 列声明预算由 tests/recidivismTableLayout.spec.ts 钉住；这里量真实渲染：
+  //   · 行高 > 53 = 有单元格折行（单行行高恒 52 + 1 边框；.cell 单行 ≈ 43.5，折行 ≥ 63）；
+  //   · body 区横向滚动 = 列宽之和超出弹框表宽；
+  //   · 表头/单元格截断且无 tooltip 声明、表头与单元格对齐一致（复用 tableViolations）。
+  await run('TB-24 封禁与累犯弹框两表：零横滚/不折行/表头不裁切', async () => {
+    const out = []
+    const skipped = []
+    const metrics = {}
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false })
+    try {
+      await nav('security-events')
+      const opened = await clickText(['封禁与累犯', 'Bans & recidivism'])
+      if (opened === 'NOTFOUND') return { skipped: '「封禁与累犯」入口未找到', violations: [] }
+      await sleep(1500)
+      for (const words of [['当前封禁', 'Current bans'], ['累犯前科', 'Recidivism']]) {
+        if ((await clickTab(words)) === 'NOTFOUND') {
+          out.push({ reason: `封禁与累犯弹框: 找不到页签「${words[0]}」` })
+          continue
+        }
+        await sleep(1600)
+        const m = await evaluate(`(() => {
+          ${HELPERS}
+          const dlgs = [...document.querySelectorAll('.el-dialog')].filter(vis)
+          const d = dlgs[dlgs.length - 1]
+          const tb = d ? [...d.querySelectorAll('.el-table')].find(vis) : null
+          if (!tb) return null
+          const bodyWrap = tb.querySelector('.el-table__body-wrapper')
+          const heads = [...tb.querySelectorAll('th.el-table__cell')].filter(vis)
+          const rows = [...tb.querySelectorAll('tr.el-table__row')].filter(vis)
+          const cellOf = (td) => td.querySelector('.cell')
+          return {
+            cols: heads.map((th, i) => {
+              const thCell = cellOf(th)
+              const tds = rows.map((tr) => tr.querySelectorAll('td.el-table__cell')[i]).filter(Boolean)
+              const clipped = tds.filter((td) => { const c = cellOf(td); return c && c.scrollWidth > c.clientWidth + 1 && !td.querySelector('.ip-cell') }).length
+              return {
+                label: (th.innerText || '').trim().slice(0, 12),
+                thRight: +R(th).r.toFixed(1),
+                thAlign: thCell ? getComputedStyle(thCell).textAlign : null,
+                tdAlign: tds[0] && cellOf(tds[0]) ? getComputedStyle(cellOf(tds[0])).textAlign : null,
+                thClipped: thCell ? thCell.scrollWidth > thCell.clientWidth + 1 : false,
+                tdClipped: clipped > 0,
+                tdDeclared: !!tds[0]?.querySelector('.el-tooltip__trigger'),
+                actions: !!tds[0]?.querySelector('.row-actions'),
+                wrapped: tds.filter((td) => !td.querySelector('.el-button, .el-tag, .ip-cell') && cellOf(td) && R(cellOf(td)).h > 48).length,
+              }
+            }),
+            fixedCols: heads.filter((th) => getComputedStyle(th).position === 'sticky').length,
+            rows: rows.length,
+            tallRows: rows.filter((tr) => R(tr).h > 53).length,
+            tableRight: R(tb).r,
+            lastColRight: heads.length ? Math.max(...heads.map((h) => R(h).r)) : R(tb).r,
+            overflowX: bodyWrap ? bodyWrap.scrollWidth > bodyWrap.clientWidth + 1 : false,
+            scrollW: bodyWrap ? bodyWrap.scrollWidth : 0,
+            clientW: bodyWrap ? bodyWrap.clientWidth : 0,
+          }
+        })()`)
+        if (!m) { skipped.push(`${words[0]}: 弹框内无表格`); continue }
+        metrics[words[0]] = m
+        const res = tableViolations(m, `封禁与累犯弹框「${words[0]}」`)
+        out.push(...(res.violations ?? []))
+        if (res.skipped) skipped.push(res.skipped)
+        if (m.overflowX) out.push({ reason: `封禁与累犯弹框「${words[0]}」1920 视口横向滚动（${m.scrollW} > ${m.clientW}）` })
+        if (m.rows > 0 && m.tallRows > 0) {
+          const where = m.cols.filter((c) => c.wrapped > 0).map((c) => `「${c.label}」×${c.wrapped}`).join('、')
+          out.push({ reason: `封禁与累犯弹框「${words[0]}」${m.tallRows}/${m.rows} 行折行（行高 > 53）${where ? `：${where}` : ''}` })
+        }
+      }
+      await closeDialog()
+    } finally {
+      await cdp.send('Emulation.clearDeviceMetricsOverride')
+    }
+    return { violations: out, metrics, ...(skipped.length ? { skipped: skipped.join('；') } : {}) }
+  })
+
   // ── DG-2/3 + FM-1/5：6 个弹框 ───────────────────────────────────────────
 
   await run('DG 弹框留白/说明归属/表单中线（DNS 配置）', async () => {

@@ -27,13 +27,13 @@
       <template #empty><EmptyState :description="t('app.security.overview.autoban.recidivismEmpty')" :image-size="60" /></template>
       <!-- IP 地址列：身份键 CIDR 形态单源 + IP 快捷弹框处置（popover teleport
            到 body 无嵌套冲突）；changed 回调重取列表并 emit('reset') 联动宿主。 -->
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColIdentity')" min-width="240">
+      <el-table-column :label="t('app.security.overview.autoban.recidivismColIdentity')" min-width="220">
         <template #default="{ row }">
           <IPLocationAction :ip="autobanIdentityDisplay(row.identity)" :location="row.ip_location || ''" @changed="onIpActionChanged" />
         </template>
       </el-table-column>
       <!-- 当前状态列：join 名单生效条目三态；限时 tooltip 披露到期时刻。 -->
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColStatus')" width="150">
+      <el-table-column :label="t('app.security.overview.autoban.recidivismColStatus')" width="176">
         <template #default="{ row }">
           <StatusTag v-if="row.ban_status === 'permanent'" tone="danger" effect="light">{{ t('app.security.ipLocation.autoban.permanent') }}</StatusTag>
           <el-tooltip :show-after="200" v-else-if="row.ban_status === 'timed'" :content="formatDate(row.ban_expires_at)" placement="top">
@@ -42,29 +42,29 @@
           <StatusTag v-else tone="info">{{ t('app.security.overview.autoban.recidivismStatusNone') }}</StatusTag>
         </template>
       </el-table-column>
-      <el-table-column class-name="is-num" :label="t('app.security.overview.autoban.recidivismColHits24h')" width="90">
+      <el-table-column class-name="is-num" :label="t('app.security.overview.autoban.recidivismColHits24h')" width="84">
         <template #default="{ row }">{{ row.hits_24h ?? 0 }}</template>
       </el-table-column>
       <el-table-column class-name="is-num" :label="t('app.security.overview.autoban.recidivismColOffenses')" width="100">
         <template #default="{ row }">{{ row.offense_count }} {{ t('app.security.overview.autoban.times') }}</template>
       </el-table-column>
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColLastBan')" width="160">
+      <el-table-column class-name="is-time" :label="t('app.security.overview.autoban.recidivismColLastBan')" width="176">
         <template #default="{ row }">{{ row.last_ban_at ? formatDate(row.last_ban_at) : '—' }}</template>
       </el-table-column>
       <!-- 「下次封禁」=当前档位+累计次数推算（autobanNextBanDuration 单源）；
            tooltip 披露上次实际执法时长。 -->
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColNextBan')" width="110">
+      <el-table-column :label="t('app.security.overview.autoban.recidivismColNextBan')" width="104">
         <template #default="{ row }">
           <el-tooltip :show-after="200" :content="t('app.security.overview.autoban.recidivismLastDurationTip', { duration: autobanDurationLabel(row.escalated_duration) })" placement="top">
             <span class="recid-next-duration">{{ autobanDurationLabel(nextBanDurationOf(row as RecidivismRecord)) }}</span>
           </el-tooltip>
         </template>
       </el-table-column>
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColLastEvent')" width="160">
+      <el-table-column class-name="is-time" :label="t('app.security.overview.autoban.recidivismColLastEvent')" width="176">
         <template #default="{ row }">{{ row.last_event_at ? formatDate(row.last_event_at) : '—' }}</template>
       </el-table-column>
       <!-- 操作列：移除单条记账（封禁中禁用，须先取消封禁）。 -->
-      <el-table-column :label="t('app.security.overview.autoban.recidivismColActions')" width="100">
+      <el-table-column :label="t('app.security.overview.autoban.recidivismColActions')" width="84">
         <template #default="{ row }">
           <div class="row-actions">
           <el-tooltip :show-after="200" :content="row.ban_status && row.ban_status !== 'none' ? t('app.security.overview.autoban.recidivismRemoveBannedTip') : blockedReason" :disabled="writable && (!row.ban_status || row.ban_status === 'none')" placement="top">

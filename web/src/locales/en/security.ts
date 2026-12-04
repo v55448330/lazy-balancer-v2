@@ -275,7 +275,6 @@ export default {
       "dialogSubtitle": "Counts each IP's attack behavior and bans it for a while once the configured count is reached. Try observation mode first, then enforce once the suggestions look right",
     "dryRunLabel": "Observation mode",
     "dryRunHint": "Only records who would be banned, no actual ban (observe first)",
-    "scopeLabel": "Behaviors to count",
     "scopeHint": "Blocked = WAF hits + rate-limit rejects (429); Detected = WAF logging (verified crawlers excluded); Challenge issued/failed = human verification (passes never count). IP control / geo / threat intel not counted",
     "scopeEmpty": "Select at least one behavior",
     "windowLabel": "Time window",

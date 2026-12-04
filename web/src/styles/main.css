@@ -1523,6 +1523,11 @@ html[data-locale='en'] .el-form-item__label { white-space: normal; line-height: 
 
 /* descriptions 预览表 label 列不换行(整词单行,列宽自动让位) */
 .el-descriptions__label { white-space: nowrap; }
+/* descriptions 值单元格:长 URI / 路径 / 令牌等无空格长串在单元格内任意处折行(DS-DG-8)。
+ * 必须是 anywhere 而不是 break-word:只有 anywhere 计入最小内容宽——break-word 下表格自动
+ * 布局仍会被长 URI 撑到 2200px,再被 .dialog-panel--flush 的 overflow:hidden 裁掉,右列值
+ * 全部缺失(2026-12-04 用户实测「请求详情」弹框)。 */
+.el-descriptions__content { overflow-wrap: anywhere; }
 /* 表单 label 自适应兜底（未显式 label-width 的表单） */
 .el-form--label-right .el-form-item__label { word-break: keep-all; }
 

@@ -30,7 +30,7 @@
           </StatusTag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('app.notification.keysSessions.colLastSeen')" width="170">
+      <el-table-column class-name="is-time" :label="t('app.notification.keysSessions.colLastSeen')" width="176">
         <template #default="scope">{{ formatDate(scope.row.last_seen) || '-' }}</template>
       </el-table-column>
       <el-table-column v-if="isAdmin" :label="t('app.notification.deliveries.colAction')" width="120">

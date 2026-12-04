@@ -744,11 +744,17 @@ func (h *Handlers) ListIPLists(c *gin.Context) {
 type ipListDetailEntry struct {
 	models.IPListEntry
 	Automatic bool `json:"automatic"`
+	// 归属地：仅 with_location=1 时逐条富化下发（封禁控制台「当前封禁」列表与 IP
+	// 快捷弹框显示归属地，2026-12-04 用户需求）；默认零值不下发。只读展示位：
+	// 写路径解析存储形态时对载荷携带的 ip_location 一律忽略、不回写 entries。
+	IPLocation string `json:"ip_location,omitempty"`
 }
 
 // GetIPList 单条详情（含 entries）——弹框按需拉取（v2.3.2 弹框性能重构：
 // 列表接口不再内联 entries，大名单查看/编辑不再背全表载荷）。entries[]
 // 形态见 ipListDetailEntry（每条带 automatic 来源位）。
+// with_location=1：逐条富化 ip_location，与累犯表/事件日志同源（enrichIPLocation
+// 单源；CIDR 条目取掩码前的地址查）。默认不富化——其他名单页载荷与开销不变。
 func (h *Handlers) GetIPList(c *gin.Context) {
 	id := c.Param("id")
 	// 非规范数字 ID 门（与全部写路径/策略详情同口径）：SQLite 数值亲和
@@ -795,6 +801,12 @@ func (h *Handlers) GetIPList(c *gin.Context) {
 		}
 		for i := range entries {
 			entries[i].Automatic = services.AutobanEntryIsAutomatic(entries[i].IPListEntry)
+		}
+	}
+	switch strings.TrimSpace(c.Query("with_location")) {
+	case "1", "true":
+		for i := range entries {
+			entries[i].IPLocation = enrichIPLocationOfEntry(entries[i].Value)
 		}
 	}
 	encoded, err := json.Marshal(entries)

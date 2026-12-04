@@ -70,8 +70,21 @@ const DATE_LABEL_KEYS = [
   // 规则库「上次更新 / 下次更新」（2026-11-30 用户实测折行）：slot 渲染、无 prop，按列名认列；
   // 通用「更新时间」列（secRules.common.updateTime，CRS / IP 名单 / 自定义规则三表）同此
   'colLastUpdate', 'colNextUpdate', 'updateTime',
+  // 封禁与累犯弹框两张表（2026-12-04 用户实测「上次封禁 / 最近事件」折行）：slot 渲染、无 prop。
+  'recidivismColLastBan', 'recidivismColLastEvent', 'banCreatedAt',
+  // 2026-12-04 排查漏网时间列（列宽 170 = 内容 138，处在折行边缘，均缺 is-time）：安全总览
+  // Top IP「最后攻击」、IP 名单弹框「加入时间」、API 会话「最近活动」、备份表「备份时间」。
+  'colLastAttack', 'colJoinedAt', 'colLastSeen', 'time',
 ]
 const DATE_PROPS = ['created_at', 'updated_at', 'event_time', 'started_at', 'sent_at', 'last_login', 'last_used']
+
+/** 已登记的待裁定时间列（豁免必须点名到文件 + 列，并随违规一同核对「仍在登记态」——
+ *  该列一旦改成定宽，登记必须同步删除，否则下面第二条断言判红）。
+ *  集群节点表「最近心跳」：视口 ≥1580 才出现的弹性列（min-width 130，与配置版本列分摊
+ *  剩余宽度），改定宽会改变该表响应式列集——2026-12-04 用户裁定单独呈报，本批不动。 */
+const DATE_COL_PENDING: Record<string, string> = {
+  'src/views/settings/cluster/ClusterMasterPanel.vue': 'colLastSeen',
+}
 
 const dateColViolations = (text: string): string[] =>
   openTagOf(text, 'el-table-column')
@@ -151,8 +164,20 @@ test('DS-TB-22：时间/日期列禁止截断且固定宽（is-time + 固定 wid
   assert.equal(dateColViolations('<el-table-column :label="t(\'x.colTime\')" class-name="is-time" min-width="190" />').length, 1)
   assert.equal(dateColViolations('<el-table-column :label="t(\'x.colTime\')" class-name="is-time" width="190" />').length, 0)
   assert.equal(dateColViolations('<el-table-column prop="domain" min-width="80" show-overflow-tooltip />').length, 0)
+  assert.equal(dateColViolations('<el-table-column :label="t(\'x.recidivismColLastBan\')" width="160" />').length, 1)
+  assert.equal(dateColViolations('<el-table-column :label="t(\'x.recidivismColLastEvent\')" class-name="is-time" width="176" />').length, 0)
+  assert.equal(dateColViolations('<el-table-column :label="t(\'x.colLastSeen\')" width="170" />').length, 1)
+  assert.equal(dateColViolations('<el-table-column :label="t(\'x.autoBackup.time\')" class-name="is-time" width="176" />').length, 0)
 
-  const bad = VUE.flatMap((f) => dateColViolations(code(f)).map((tag) => `${f}: ${tag}`))
+  const all = VUE.flatMap((f) => dateColViolations(code(f)).map((tag) => `${f}: ${tag}`))
+  // 待裁定豁免：只放行登记在案的那一列；登记态必须仍然成立（已修好却没删登记 = 守卫空转）。
+  const pending = all.filter((hit) => {
+    const [file, tag] = hit.split(': ')
+    const key = DATE_COL_PENDING[file]
+    return key !== undefined && (/\bt\('([^']+)'\)/.exec(tag)?.[1] ?? '').endsWith(`.${key}`)
+  })
+  assert.equal(pending.length, Object.keys(DATE_COL_PENDING).length, `待裁定登记与实际不符——登记 ${Object.keys(DATE_COL_PENDING).length} 条、命中 ${pending.length} 条：\n${all.join('\n')}`)
+  const bad = all.filter((hit) => !pending.includes(hit))
   assert.deepEqual(bad, [], `时间/日期列必须：class-name="is-time"、固定 width ≥${DATE_COL_MIN_W}（禁 min-width）、无 show-overflow-tooltip：\n${bad.join('\n')}`)
 })
 

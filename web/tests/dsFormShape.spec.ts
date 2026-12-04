@@ -199,3 +199,45 @@ test('DS-P-9：页头副标题左缘 = 标题文字左缘（不叠加缩进）',
   const mutated = header.replace('.ds-page-actions {', '.ds-page-head.has-icon .ds-page-desc { margin-left: 24px; }\n\n.ds-page-actions {')
   assert.ok(pageHeaderViolations(mutated).length >= 1, '变异：给副标题加回 24px 缩进必须判红')
 })
+
+// ── DS-FM-6 字段内分组：组名即字段名（DESIGN_SPEC §27.40，2026-12-04 用户裁定） ──
+
+/** 控件列内堆叠的组名：块级元素（div/p/h*）带 label/title/heading/name 语义类名、后面紧跟
+ *  `<el-checkbox-group | el-radio-group>`——块级元素独占一行，组名必然落在选项上方。这是
+ *  「标签在上」的手写变体：DS-FORM-1 只查 el-form 的 label-position，量不到手写组名。
+ *  行内组名（通知模板的 `<span class="tpl-format-label">` 与选项组同一行）不命中。 */
+const stackedGroupLabels = (text: string): string[] =>
+  [...text.matchAll(
+    /<(div|p|h[1-6])\b[^>]*class="[^"]*\b[\w-]*(?:label|title|heading|name)\b[^"]*"[^>]*>(?:(?!<\/\1>)[\s\S])*?<\/\1>\s*<el-(?:checkbox|radio)-group(?=[\s/>])/g,
+  )].map((m) => m[0].slice(0, m[0].indexOf('>') + 1))
+
+test('DS-FM-6：字段内分组——组名即字段名，控件列内不得堆叠组名', () => {
+  // R-1 判别自测：旧形态（控件列内加粗组名 + 其下选项组）判红；新形态（左标签字段）不命中。
+  const old = `<el-form-item :label="t('x.scopeLabel')" class="grid-full">
+    <div class="x-groups"><div class="x-group">
+      <div class="x-group-label">{{ t('x.scopeGroupConfirmed') }}</div>
+      <el-checkbox-group v-model="form.scope"><el-checkbox value="blocked" /></el-checkbox-group>
+    </div></div></el-form-item>`
+  assert.equal(stackedGroupLabels(old).length, 1, '变异：控件列内堆叠组名必须判红')
+  const now = `<el-form-item :label="t('x.scopeGroupConfirmed')">
+    <el-checkbox-group v-model="form.scope"><el-checkbox value="blocked" /></el-checkbox-group></el-form-item>`
+  assert.equal(stackedGroupLabels(now).length, 0)
+  // 行内组名（规则向导 UA 预设分组：组名与标签同一行，其后不是选项组）不误报。
+  assert.equal(stackedGroupLabels(`<span class="preset-group-label">{{ g.label }}</span><div class="preset-group-tags"><StatusTag /></div>`).length, 0)
+
+  const files = webFiles('src', ['.vue'])
+  const offenders = files.flatMap((file) => stackedGroupLabels(code(file)).map((tag) => `${file}: ${tag.slice(0, 60)}`))
+  assert.deepEqual(offenders, [], '字段内分组：组名必须是 el-form-item 的左标签（标签在左、与选项同行），不得在控件列内堆叠')
+
+  // 自动封禁统计口径：两组各为左标签字段；共享说明跨两组挂下方，只一条（DS-DG-5）。
+  const events = code('src/views/security/SecurityEvents.vue')
+  for (const key of ['scopeGroupConfirmed', 'scopeGroupSuspicion']) {
+    assert.match(
+      events,
+      new RegExp(`<el-form-item :label="t\\('app\\.security\\.events\\.${key}'\\)">\\s*<el-checkbox-group v-model="autobanForm\\.scope">`),
+      `「${key}」应为左标签字段，标签后紧跟选项组`,
+    )
+  }
+  assert.equal((events.match(/app\.security\.events\.scopeHint/g) ?? []).length, 1, '共享口径说明只保留一条')
+  assert.doesNotMatch(events, /autoban-scope-group/, '旧的堆叠组名结构（.autoban-scope-group*）不得残留')
+})

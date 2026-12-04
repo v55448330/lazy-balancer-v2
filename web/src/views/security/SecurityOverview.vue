@@ -435,7 +435,7 @@
             <span>{{ topIpAttackLabel(row as TopIP) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="last_time" :label="t('app.security.overview.topIps.colLastAttack')" width="170" :formatter="(row: TopIP) => formatDate(row.last_time)" />
+        <el-table-column prop="last_time" class-name="is-time" :label="t('app.security.overview.topIps.colLastAttack')" width="176" :formatter="(row: TopIP) => formatDate(row.last_time)" />
       </el-table>
     </SectionCard>
   </div>

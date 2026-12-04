@@ -10,6 +10,8 @@ package handlers
 
 import (
 	"database/sql"
+	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -245,6 +247,16 @@ func enrichIPLocation(ip string) string {
 		return "保留地址"
 	}
 	return enrichIPLocationCached(ip)
+}
+
+// enrichIPLocationOfEntry 名单条目的归属地：条目可能是 CIDR（自动封禁 IPv6 按 /64
+// 记账、手工录入的网段）——取掩码前的地址查；带掩码的字符串 xdb 查不出（恒空串）。
+// 展示口径（保留地址前置拦截、无 xdb 降级空串、永不报错）与 enrichIPLocation 同源。
+func enrichIPLocationOfEntry(value string) string {
+	if prefix, err := netip.ParsePrefix(strings.TrimSpace(value)); err == nil {
+		return enrichIPLocation(prefix.Addr().String())
+	}
+	return enrichIPLocation(value)
 }
 
 // loadEnrichLocation 返回 IP 的缓存条目（展示串 + 结构化国家/省），键含 GeoIP

@@ -472,7 +472,7 @@
               </el-table-column>
               <!-- 自动封禁名单条目展示加入时间/剩余（到期时间由剩余列表达；删除条目即解封）-->
               <template v-if="editingIpListPreset">
-                <el-table-column :label="t('common.app.views.secRules.ipDialog.colJoinedAt')" width="170" class-name="ip-entry-created">
+                <el-table-column class-name="is-time" :label="t('common.app.views.secRules.ipDialog.colJoinedAt')" width="176">
                   <template #default="{ row }">{{ formatDate(row.created_at) || '—' }}</template>
                 </el-table-column>
                 <el-table-column :label="t('common.app.views.secRules.ipDialog.colRemaining')" width="90">
@@ -2423,5 +2423,4 @@ onUnmounted(() => {
    列宽不足时 el-table 单元格会折成两行（2026-10-28 用户反馈）。单元格 td 由
    el-table 内部渲染、dialog class 又经 attrs 绑定，scoped 选择器命不中，故放
    非 scoped 块（与本块其余弹框/popper 规则同因）。 */
-.ip-entry-created { white-space: nowrap; }
 </style>

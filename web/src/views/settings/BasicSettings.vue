@@ -482,7 +482,7 @@
         <el-alert v-if="autoBackupTruncated" type="warning" show-icon :closable="false" class="auto-backup-truncated" :title="t('app.settings.basic.autoBackup.historyTruncated')" />
         <div class="dialog-panel dialog-panel--flush auto-backup-list">
         <el-table class="ds-table" v-loading="autoBackupLoading" :data="autoBackupRows" size="small" :max-height="360">
-          <el-table-column :label="t('app.settings.basic.autoBackup.time')" width="170">
+          <el-table-column class-name="is-time" :label="t('app.settings.basic.autoBackup.time')" width="176">
             <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
           </el-table-column>
           <el-table-column :label="t('app.settings.basic.autoBackup.colVersion')" width="90">

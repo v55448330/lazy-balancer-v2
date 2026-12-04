@@ -351,35 +351,30 @@
           <span class="autoban-preset-desc">{{ t('app.security.events.preset.' + id + '.desc') }}</span>
         </button>
       </div>
-      <el-form label-position="left" label-width="auto" :model="autobanForm" size="small" :disabled="autobanSaving">
-        <!-- 高级参数折叠：两列网格——短项两两一行，宽项（口径/升级阶梯）跨全列；evidence
-             条件字段成组保证列对齐（用户裁定）。标签与全站同形态：在左、与控件同行（§27.34）。 -->
+      <el-form label-position="left" label-width="auto" :model="autobanForm" size="small" :disabled="autobanSaving" class="autoban-form">
+        <!-- 高级参数折叠：两列网格——短项两两一行，宽项（口径共享说明/升级阶梯）跨全列；
+             evidence 条件字段成组保证列对齐（用户裁定）。标签与全站同形态：在左、与控件同行（§27.34）。 -->
         <el-collapse v-model="autobanAdvancedOpen" class="autoban-advanced">
           <el-collapse-item :title="t('app.security.events.advancedTitle')" name="advanced">
             <div class="autoban-grid">
-              <el-form-item :label="t('app.security.events.scopeLabel')" class="autoban-grid-full">
-                <!-- 两组横向并排（标签顶部对齐，各占半宽；组内 label+checkbox 堆叠）。 -->
-                <div class="autoban-scope-groups">
-                  <div class="autoban-scope-group">
-                    <div class="autoban-scope-group-label">{{ t('app.security.events.scopeGroupConfirmed') }}</div>
-                    <el-checkbox-group v-model="autobanForm.scope">
-                      <el-checkbox value="blocked">{{ autobanScopeLabel('blocked') }}</el-checkbox>
-                      <el-checkbox value="challenge_failed">{{ autobanScopeLabel('challenge_failed') }}</el-checkbox>
-                    </el-checkbox-group>
-                  </div>
-                  <div class="autoban-scope-group">
-                    <div class="autoban-scope-group-label">{{ t('app.security.events.scopeGroupSuspicion') }}</div>
-                    <el-checkbox-group v-model="autobanForm.scope">
-                      <el-checkbox value="logged">{{ autobanScopeLabel('logged') }}</el-checkbox>
-                      <el-checkbox value="challenge_issued">{{ autobanScopeLabel('challenge_issued') }}</el-checkbox>
-                    </el-checkbox-group>
-                  </div>
-                </div>
-                <FormNote block scope="field"><p>{{ t('app.security.events.scopeHint') }}</p></FormNote>
+              <!-- 统计口径：组名即字段名——两组各为标准左标签字段、并排两列（DS-IN-17）；
+                   共享说明解释两组选项，跨两列挂在两组之下（DS-DG-5），不套字段壳。 -->
+              <el-form-item :label="t('app.security.events.scopeGroupConfirmed')">
+                <el-checkbox-group v-model="autobanForm.scope">
+                  <el-checkbox value="blocked">{{ autobanScopeLabel('blocked') }}</el-checkbox>
+                  <el-checkbox value="challenge_failed">{{ autobanScopeLabel('challenge_failed') }}</el-checkbox>
+                </el-checkbox-group>
               </el-form-item>
+              <el-form-item :label="t('app.security.events.scopeGroupSuspicion')">
+                <el-checkbox-group v-model="autobanForm.scope">
+                  <el-checkbox value="logged">{{ autobanScopeLabel('logged') }}</el-checkbox>
+                  <el-checkbox value="challenge_issued">{{ autobanScopeLabel('challenge_issued') }}</el-checkbox>
+                </el-checkbox-group>
+              </el-form-item>
+              <FormNote block class="autoban-grid-full"><p>{{ t('app.security.events.scopeHint') }}</p></FormNote>
               <el-form-item :label="t('app.security.events.windowLabel')">
                 <el-input-number v-model="autobanForm.window_minutes" :min="1" :max="60" :step="5" controls-position="right" class="autoban-num" />
-                <FormNote block scope="field"><p>{{ t('app.security.events.windowHint') }}</p></FormNote>
+                <FormNote block scope="field"><p>{{ t('app.security.events.windowHint') }}</p><p>{{ t('app.security.events.counterResetNotice') }}</p></FormNote>
               </el-form-item>
               <el-form-item :label="t('app.security.events.thresholdLabel')">
                 <el-input-number v-model="autobanForm.threshold" :min="1" :max="10000" :step="10" controls-position="right" class="autoban-num" />
@@ -429,7 +424,6 @@
           </el-collapse-item>
         </el-collapse>
       </el-form>
-      <FormNote block><p>{{ t('app.security.events.counterResetNotice') }}</p></FormNote>
       <template #footer>
         <el-button size="default" :disabled="autobanSaving" @click="autobanDialogVisible = false">{{ t('app.security.events.cancel') }}</el-button>
         <el-button size="default" type="primary" :loading="autobanSaving" :disabled="!autobanWritable" @click="saveAutobanConfig">{{ t('app.security.events.save') }}</el-button>
@@ -455,7 +449,7 @@
           <el-table class="ds-table" v-loading="autobanBansLoading" :data="autobanBansPaged" size="small" :height="480">
             <template #empty><EmptyState :description="t('app.security.events.bansEmpty')" :image-size="60" /></template>
             <el-table-column :label="t('app.security.overview.autoban.colIdentity')" min-width="240">
-              <template #default="{ row }"><IPLocationAction :ip="row.value" :location="''" @changed="onBanIpChanged" /></template>
+              <template #default="{ row }"><IPLocationAction :ip="row.value" :location="row.ip_location || ''" @changed="onBanIpChanged" /></template>
             </el-table-column>
             <el-table-column :label="t('app.security.events.banSource')" width="110">
               <template #default="{ row }">
@@ -958,7 +952,9 @@ const toggleAutobanEnabled = async (): Promise<void> => {
 // —— 封禁与累犯合并弹框（双 tab）：tab1 当前封禁全功能（搜索/来源/分页/解封），
 //    tab2 累犯前科（RecidivismTable 共享组件）。数据源=名单 API（list_id 由
 //    status 投影）；名单条目含手动封禁与到期残留（与累犯记账正交）。 ——
-interface AutobanBanEntry { value: string; remark: string; created_at?: string; expires_at?: string; automatic?: boolean }
+// ip_location：名单详情按需富化的归属地（请求带 with_location=1，2026-12-04 用户裁定——
+// 与累犯表/事件日志同源）；旧响应/未富化时缺省，单元格与 IP 快捷弹框头部不显示。
+interface AutobanBanEntry { value: string; remark: string; created_at?: string; expires_at?: string; automatic?: boolean; ip_location?: string }
 const banConsoleVisible = ref(false)
 const banConsoleTab = ref<'bans' | 'recid'>('bans')
 const autobanBans = ref<AutobanBanEntry[]>([])
@@ -982,7 +978,7 @@ const fetchAutobanBans = async (): Promise<void> => {
   if (!listId) return
   autobanBansLoading.value = true
   try {
-    const res = await request.get<APIResponse<{ entries?: AutobanBanEntry[] }>>(`/security/ip-lists/${listId}`, { silent: true })
+    const res = await request.get<APIResponse<{ entries?: AutobanBanEntry[] }>>(`/security/ip-lists/${listId}`, { params: { with_location: 1 }, silent: true })
     autobanBans.value = res.data?.entries ?? []
   } catch { /* 静默：错误态由全局拦截器/重试按钮承载 */ }
   finally { autobanBansLoading.value = false }
@@ -1457,6 +1453,9 @@ const refreshPage = (): void => {
 .autoban-advanced { border-top: none; border-bottom: none; margin-top: 4px; }
 .autoban-advanced :deep(.el-collapse-item__header) { font-size: 14px; font-weight: 600; color: var(--text-primary, var(--text-regular)); height: 40px; line-height: 40px; }
 .autoban-advanced :deep(.el-collapse-item__content) { padding-bottom: 8px; }
+/* 表单是正文末元素（底部提示已并入「统计时间窗」字段说明）：沿用原说明块的下外边距 8，
+ * 让末元素距正文底 ≥16（DS-DG-3）。 */
+.autoban-form { margin-bottom: 8px; }
 .autoban-grid { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 24px; row-gap: 2px; align-items: start; }
 .autoban-grid-full { grid-column: 1 / -1; }
 .autoban-grid .el-form-item { margin-bottom: 12px; }
@@ -1470,12 +1469,7 @@ const refreshPage = (): void => {
 /* 控件宽度：数字/下拉均占满列宽，每列左缘严格对齐。 */
 .autoban-num { width: 100%; }
 .autoban-select { width: 100%; }
-/* 口径分组：两组等宽两列（label 列同宽、组内 checkbox 行内紧凑）；
- * 共享说明降级为分区级块，挂在两组之下（归属=「统计哪些行为」，§27.28 DS-DG-5）。 */
-.autoban-scope-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; flex: 1 1 100%; width: 100%; }
-.autoban-scope-group { min-width: 0; }
-.autoban-scope-group-label { font-size: 13px; font-weight: 600; color: var(--text-primary, var(--text-regular)); margin-bottom: 4px; }
-.autoban-scope-group :deep(.el-checkbox) { height: 28px; margin-right: 16px; }
+/* 口径两组走全站表单形态（左标签 + 行内选项，无组件内样式）；共享说明跨两列挂在两组之下。 */
 /* 升级阶梯预览：跨全列独立行，单行紧凑徽标（直角，无负 margin）。 */
 .autoban-ladder { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
 .autoban-ladder-label { font-size: 13px; color: var(--text-secondary); }

@@ -182,15 +182,31 @@ test('DS-FM-5：两列网格每个控件必须带标签或整行跨列（不得�
 
 // ── 分组说明归属（DS-DG-5） ─────────────────────────────────────────
 
-test('DS-DG-5：自动封禁口径两组等宽两列，共享说明为分区块且只一条', () => {
+test('DS-DG-5：自动封禁口径两组各为左标签字段，共享说明跨两组挂下方且只一条', () => {
   const events = code('src/views/security/SecurityEvents.vue')
-  const rule = /\.autoban-scope-groups\s*\{([^}]*)\}/.exec(events)?.[1] ?? ''
-  assert.match(rule, /display:\s*grid/)
-  assert.match(rule, /grid-template-columns:\s*1fr 1fr/)
-  // 共享口径说明（scopeHint）是字段级块，不是挤在右侧的行内说明。
-  assert.match(events, /<FormNote block scope="field"><p>\{\{ t\('app\.security\.events\.scopeHint'\) \}\}<\/p><\/FormNote>/)
+  // 共享口径说明（scopeHint）解释两组选项 = 分区级块：跨两列挂在两组之下（grid 子项、不套字段壳），
+  // 不是挤在右侧的行内说明，也不留在某个字段的内容列里。
+  assert.match(events, /<FormNote block class="autoban-grid-full"><p>\{\{ t\('app\.security\.events\.scopeHint'\) \}\}<\/p><\/FormNote>/)
   // 顶部说明只保留一段（sectionBanDesc），不得出现第二段独立描述。
   assert.equal((events.match(/class="autoban-section-desc"/g) ?? []).length, 1)
+  // R-1 变异：说明退回字段内容列（旧形态）必须判红。
+  const old = events.replace('<FormNote block class="autoban-grid-full">', '<FormNote block scope="field">')
+  assert.notEqual(old, events)
+  assert.doesNotMatch(old, /<FormNote block class="autoban-grid-full"><p>\{\{ t\('app\.security\.events\.scopeHint'\) \}\}<\/p><\/FormNote>/)
+})
+
+// ── 键值详情长串不撑破弹框（DS-DG-8） ─────────────────────────────────
+
+const descriptionsWrapAnywhere = (text: string): boolean =>
+  /(^|\n)\.el-descriptions__content\s*\{\s*overflow-wrap:\s*anywhere;?\s*\}/.test(text)
+
+test('DS-DG-8：descriptions 值单元格长串任意处折行（全局规则，不靠容器裁切）', () => {
+  // R-1 判别：break-word / word-break / 缺规则都判红——break-word 不计入最小内容宽，
+  // 表格自动布局仍会被长 URI 撑到 2200px 再被 overflow:hidden 裁掉（右列值缺失）。
+  assert.ok(descriptionsWrapAnywhere('.el-descriptions__content { overflow-wrap: anywhere; }'))
+  assert.equal(descriptionsWrapAnywhere('.el-descriptions__content { overflow-wrap: break-word; }'), false)
+  assert.equal(descriptionsWrapAnywhere('.el-descriptions__content { word-break: break-word; }'), false)
+  assert.ok(descriptionsWrapAnywhere(code('src/styles/main.css')), 'main.css 缺 .el-descriptions__content { overflow-wrap: anywhere }')
 })
 
 // ── 同排卡片等高（DS-C-6） ─────────────────────────────────────────

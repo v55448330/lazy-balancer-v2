@@ -57,6 +57,7 @@ func newAutobanTestEnv(t *testing.T) *gin.Engine {
 	router.PUT("/security/autoban", h.UpdateAutobanConfig)
 	router.GET("/security/autoban/status", h.GetAutobanStatus)
 	router.GET("/security/ip-lists/:id/export", h.ExportIPList)
+	router.GET("/security/ip-lists/:id", h.GetIPList)
 	router.PUT("/security/ip-lists/:id", h.UpdateIPList)
 	router.DELETE("/security/ip-lists/:id", h.DeleteIPList)
 	router.POST("/security/ip-lists/:id/ips", h.AddIPToList)
