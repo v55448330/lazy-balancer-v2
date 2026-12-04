@@ -33,6 +33,15 @@ check_bin "today_detected_tcp" "总览检测列 TCP 拆分字段（后端 struct
 check_asset "引用的 IP 名单已删除" "触发详情：已删除名单提示（audit158 B01；文案经 2026-11-24 复核裁定由「地址列表」改名「IP 名单」）"
 check_bin "认证网关地址" "forward_auth 地址写入门（audit158 B11）"
 check_bin "生成自签名证书序列号失败" "自签证书熵源错误上抛（audit158 B10）"
+# 2026-12-04 修复批：选串=产线构建幸存的字面量（后端稳定键、用户可见词条、SQL
+# 文本）；压缩混淆会改写的局部标识符不选。
+check_asset "测试消息已发送，但投递记录写入失败" "通道测试：投递记录写失败回执词条（audit165 H07-P3-03）"
+check_asset "Threat intelligence lists updated" "集群同步审计明细：威胁库段英文词条（audit165 S04-P3-01）"
+check_bin "notify.testDeliveryRecordFailed" "通道测试：投递记录写失败稳定键（audit165 H07-P3-03）"
+check_bin "audit.syncedThreatUpdated" "集群同步审计明细：威胁库段键（audit165 S04-P3-01）"
+check_bin "DisconnectMCPSession query session" "断开 MCP 会话预查询走统一分判（audit165 H06-P3-01）"
+check_bin "目录外事件已丢弃" "主端丢弃目录外集群事件的留痕日志（audit165 LINKCLUSTER-P3-01）"
+check_bin "DELETE FROM notification_daily WHERE user_id = ?" "删除用户连带清理日报配置（audit165 B06-P3-01）"
 # 特征串选串规则：只允许产线构建幸存的字面量（API JSON 键、用户可见文案）；
 # 压缩混淆会改写局部标识符（todayDetectedSplit/heatLegendTicks 即误选例）。
 # 批次身份由 build-info.json 的 commit 字段承载（必须=本批次 commit）。
