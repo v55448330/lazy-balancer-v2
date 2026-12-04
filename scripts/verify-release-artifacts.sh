@@ -42,6 +42,12 @@ check_bin "audit.syncedThreatUpdated" "集群同步审计明细：威胁库段�
 check_bin "DisconnectMCPSession query session" "断开 MCP 会话预查询走统一分判（audit165 H06-P3-01）"
 check_bin "目录外事件已丢弃" "主端丢弃目录外集群事件的留痕日志（audit165 LINKCLUSTER-P3-01）"
 check_bin "DELETE FROM notification_daily WHERE user_id = ?" "删除用户连带清理日报配置（audit165 B06-P3-01）"
+# 2026-12-04 界面批（DESIGN_SPEC §27.40）：选串=产线构建幸存的字面量（i18n 键名、
+# API 查询参数名、CSS 声明、Go 函数名）。
+check_asset "scopeHintSuspicion" "自动封禁口径说明按组各归字段（DS-IN-17）"
+check_asset "with_location" "当前封禁列表按需带归属地（DS-TB-25）"
+check_bin "enrichIPLocationOfEntry" "名单条目归属地富化，CIDR 取掩码前地址（DS-TB-25）"
+check_asset "overflow-wrap:anywhere" "键值详情长值在单元格内折行（DS-DG-8）"
 # 特征串选串规则：只允许产线构建幸存的字面量（API JSON 键、用户可见文案）；
 # 压缩混淆会改写局部标识符（todayDetectedSplit/heatLegendTicks 即误选例）。
 # 批次身份由 build-info.json 的 commit 字段承载（必须=本批次 commit）。
