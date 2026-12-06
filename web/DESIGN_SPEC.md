@@ -657,7 +657,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 | `tests/dsPatterns.spec.ts`/`dsFormScope.spec.ts` + `check:layout` FT-12 | 27.31 筛选行单行 | 1568 视口筛选行数=1、控件总宽 ≤ 内容宽；1280 换行后末行无孤儿 | **27.31 新增** |
 | `tests/dialogToolbarTwoSlot.spec.ts` | 27.38 工具行系统 | DS-TL-2/4/6：两槽 CSS 形态、分隔线位置、禁内联；含变异自检 | **27.38 新增** |
 | `tests/customRuleCondChip.spec.ts` | 27.24 摘要 chip | DS-TG-13：两段结构、不带头名、nowrap、两段颜色可区分；含变异自检 | **27.24 新增** |
-| `tests/rulesTableEnWidthBudget.spec.ts` | 27.28.2 列宽分配法 | DS-TB-21：各列钉值、静态合计恒 1188、断点表达式；含变异自检 | **27.28.2 新增** |
+| `tests/rulesTableLayout.spec.ts` | 27.28.2 列宽分配法 + 27.41 三档预算 | DS-TB-21/26：规则表各列绑定单源、三档合计 ≤ 容器、断点与档内不变量、宽档像素表；含变异自检 | **27.28.2 新增，27.41 重写**（原 `rulesTableEnWidthBudget.spec.ts`） |
 | `npm run check:layout`（TB-21/FT-12 @1568/1280）+ 1920×1080 实拍 | 27.39 验收视口 | DS-VW-1/2：几何测量与截图只在 1920；1568/1280 只做已登记回归项 | **27.39 新增** |
 
 ### 27.8 B2/B3 验收数字（落地前 → 落地后）
@@ -1073,10 +1073,11 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
   3. **等额让出**：短列加宽必须从内容列 `min-width` 等额让出，使**静态列宽合计保持为语言无关
      常量**（规则表 1188）；任何单侧改动由守卫拦。
   4. **窄档断点按语言推导**：视口 < 静态合计 + 自适应列宽 + 容器外固定宽（326）时切窄档；窄档
-     仍须零横滚且所有列可见（fixed 操作列不得盖住邻列）。
+    仍须零横滚且所有列可见（fixed 操作列不得盖住邻列；横滚按真实滚动容器量——DS-TB-26 / DS-TB-27）。
   5. 像素表只是当前实例（溯源用），不是规范本身；改值按步骤 2–3 走。
 
-  实例（规则表，2026-12-01；守卫 `tests/rulesTableEnWidthBudget.spec.ts`、`dsLayout12.spec` DS-TB-20）：
+  实例（规则表，2026-12-01；守卫 `tests/rulesTableLayout.spec.ts`。2026-12-07 起规则表扩为三档 × 两语言，像素表与
+  断点单源在 `utils/rulesTableLayout.ts`，见 §27.41 DS-TB-26；下表是宽档一档）：
 
 | 列语义（规则表） | zh | en | 依据 |
 |---|---:|---:|---|
@@ -1334,7 +1335,7 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
 
 | 条款 | 实现 | 守卫 |
 |---|---|---|
-| DS-TB-23 | `utils/autoColumnWidth.ts` + Rules 时间列 `:width`，域名 min 200/120 | `dsTable`（TB-22 允许内容自适应绑定）、`dsLayout12`（预算表）、`check:layout` TB-23 |
+| DS-TB-23 | `utils/autoColumnWidth.ts` + Rules 时间列 `:width`，域名最小宽随档位（单源 `utils/rulesTableLayout.ts`） | `dsTable`（TB-22 允许内容自适应绑定）、`rulesTableLayout`（弹性列最小宽之比 ≥ 8:5）、`check:layout` TB-23（基准取自单源；剩余宽 <24 不判） |
 | DS-DG-8 | `.dlg-region-divider`（main.css 单源）；CC 步两条 | `check:layout` DG（弹框几何）+ 静态类名断言（ccRateWording） |
 | DS-NS-7 | `FormNote wide`（取消 70ch）；CC 标题/说明对齐控件列；拦截响应说明入字段 | `dsFormScope`（作用域/70ch/筛选定宽）、`ccRateWording`（block wide）、`check:layout` DG-2 |
 | DS-TG-13 | `TakeoverBadge` → `StatusTag`（margin-left 8）；`ProxyTimeoutFields` 行内说明 | `dsCorrections12` COR-4（含 R-1 变异） |
@@ -1344,6 +1345,8 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
 | DS-DG-9 | TaskMonitor `width="fit-content"` + 80vh + 历史 600 | `viewsWiringGuards`、`dialogFormScale`（fit-content 合法）、`dsTable`（600 档） |
 | DS-DH-1 | `DialogHeader` `.dh-mark` | 静态（dh-mark 存在 + 无 `:title=` 裸标题，COR-9） |
 | DS-KE-1 | Keys 创建/功能配置弹框左标签 112 + 定宽 | `dsFormShape`（DS-KE-2）/`check:layout` DG 几何 |
+| DS-TB-26 | `utils/rulesTableLayout.ts`（三档 × 两语言预算与断点）+ Rules.vue `colW` / 根节点 `data-tier` | `rulesTableLayout`（绑定 / 合计 / 断点 / 不变量 / 宽档钉值）、`dsLayout12` DS-TB-20、`check:layout` TB-21 / TB-23 / TB-26 |
+| DS-TB-27 | `check-layout-standards.mjs` 的 `scroller(tb)`（真实滚动容器） | 同一检查器 TB-21 / TB 规则表 / TB-24 / TB 全页面表格（修前规则表 1280 视口 18 / 38px 横滚量不出来） |
 
 
 ## 27.32 实测 10 项 + 表单形态唯一口径（2026-11-26 第四轮）
@@ -1833,7 +1836,7 @@ CDP 前后数值见交付报告。
 
 - **DS-VW-1 验收视口唯一基线 1920×1080**：所有几何测量（列宽 / 折行 / 省略 / 遮挡）、实拍截图与
   「已部署」核验都在 1920×1080 视口进行；截图比例 16:9。
-- **DS-VW-2 回归视口只做零横滚与窄档**：1568 / 1280 仅用于 TB-21 零横滚、FT-12 筛选行单行、窄档
+- **DS-VW-2 回归视口只做零横滚与收列**：1568 / 1280 仅用于 TB-21 零横滚、TB-26 中档判据、FT-12 筛选行单行、
   收列等已登记回归项（`check:layout`），不得替代 1920 的验收截图，也不以其他视口的截图作验收证据。
 - **DS-VW-3 中英双态**：列宽按语言分档后，中文态与英文态各在 1920 下截一次并通过 DS-TB-18（表头
   不裁切、不压邻列）；无法切换语言时须在报告中声明该语言未实拍。
@@ -1886,9 +1889,9 @@ CDP 前后数值见交付报告。
   banCreatedAt / colLastAttack / colJoinedAt / colLastSeen / time`（备份表）。同批把 4 个 170 宽的漏网
   列改成标准 176 + `is-time`：安全总览 Top IP「最后攻击」、IP 名单弹框「加入时间」（局部 nowrap 类
   `ip-entry-created` 一并删除）、API 会话「最近活动」、备份表「备份时间」（170 − 32 = 138，恰在折行边缘）。
-  **待裁定（守卫登记态豁免 `DATE_COL_PENDING`，改定宽后必须同步删登记）**：集群节点表「最近心跳」是
-  视口 ≥1580 才出现的弹性列（`min-width` 130，与配置版本列分摊剩余宽度），改定宽会改变该表响应式
-  列集——按用户裁定单独呈报，本批不动。
+  集群节点表「最后上报时间」（`colLastSeen`，原登记为「最近心跳」待裁定）：2026-12-07 用户裁定「按建议处理」——改为标准时间列
+  `class-name="is-time" width="176"`（视口 ≥1580 才出现的列集不变），登记态豁免 `DATE_COL_PENDING` 同步删除，
+  守卫回到全量判定（§27.41）。
 - **DS-TB-25 当前封禁列表的归属地**（同日追加：「日志表格中的 IP 快捷弹框都有归属地，是不是自动封禁
   中的 IP 快捷弹框以及列表也应该有归属地？（不影响性能的前提下）」）。机制 = 后端按需富化：名单详情
   接口 `GET /security/ip-lists/:id?with_location=1` 才逐条下发 `ip_location`（与累犯表 / 事件日志同源
@@ -1914,3 +1917,74 @@ CDP 前后数值见交付报告。
 - 验收基线：1920×1080，中英双态（DS-VW-3）：自动封禁配置弹框、封禁与累犯弹框两个页签。
 - `main.css`：`.el-descriptions__content { overflow-wrap: anywhere }`（DS-DG-8，全局）；请求详情弹框以
   559 字符无空格 URI 实测：表格宽 688 = 容器宽（修前 2210），右列值完整。
+
+## 27.41 规则表列宽三档 + 零横滚按真实滚动容器量（2026-12-07 用户裁定「待裁定项按建议处理」）
+
+### 27.41.1 背景（实测，基线 cd1e9a6a）
+
+- 规则表只有宽 / 窄两档。窄档在 1280 视口**实际横向滚动**：中文 18px、英文 38px（列宽合计 972 / 992 > 容器
+  954），fixed 操作列盖住「状态」开关列。`check:layout` 的 overflowX 一直量的是 `.el-table__body-wrapper`——
+  它自身不滚动（scrollWidth 恒等于 clientWidth），真实滚动容器是其内的 `.el-scrollbar__wrap`，所以恒绿；
+  `dsLayout12` 的预算常量也停在旧壳宽（容器 978 / 时间列 140，实际 954 / 144）。
+- 窄档里英文「Updated by」表头裁成 3 行、「Upstream type」折 2 行；中文「负载策略」表头裁切；两种语言的
+  操作列按钮都折成两行（行高 59）。英文态在 1600 视口（检查器默认窗口）因此判红：row-align（Edit dy=-15.5px）、
+  TB 规则表（表头裁切）、TB-23（域名吸收剩余宽 58.3%——基准按 1562 一刀切取了宽档值）。
+- 同一根因（壳变宽后预算未跟、检查器假绿）在其他表也存在：DS-TB-27 落地后 `check:layout` 在 1600 视口量出
+  事件表横滚 23px、安全策略表 58px、自定义规则表 34px（均有 fixed 操作列）——不在本批范围，**待裁定**。
+
+### 27.41.2 条款
+
+- **DS-TB-26 规则表列宽三档，单源 `utils/rulesTableLayout.ts`**：
+  1. **三档按视口与语言推导**（表容器 = 视口 − 326）：宽档 zh ≥1580 / en ≥1660；中档 zh ≥1480 / en ≥1600；
+     更窄为紧凑档。档位写到表格根节点 `data-tier`，`check:layout` 据此取基准与判定。
+  2. **每档「列宽合计 + 时间列」≤ 该档最小视口的容器宽**（DS-TB-21-4 的落实）；合计由单源算出，
+     守卫 `tests/rulesTableLayout.spec.ts`，模板各列只绑 `colW.<列>`（不写列宽字面量与语言 / 档位三元）。
+  3. **收列顺序：先收弹性列，再收定宽列**。中档 = 名称 / 域名收到最小宽，操作列、更新者列保持宽档宽——
+     操作列单行、表头单行不裁（`check:layout` TB-26）。宽档像素表不变（方案 B）。
+  4. **紧凑档是登记在案的取舍**：连中档都放不下时才把定宽列压到内容下限——按钮两行（行高 59）、英文长表头
+     在空格处折成两行（「Updated by」「Upstream type」）、「Expiring」徽标裁切；仍须零横滚、所有列可见、
+     表头不得裁切。
+  5. 弹性列的最小宽之比 = 剩余宽度的分配比：域名:名称 ≥ 8:5（域名分到 ≥61.5%，留出 TB-23「≥60%」的余量）。
+
+  预算表（单源即规范，改值只改单源；短列 = max(表头宽, 单元格最长内容宽) + 单元格内边距 12）：
+
+  | 列 | 宽 zh | 宽 en | 中 zh | 中 en | 紧凑 zh | 紧凑 en |
+  |---|---:|---:|---:|---:|---:|---:|
+  | 规则名称（min-width） | 96 | 96 | 88 | 84 | 64 | 56 |
+  | 域名（min-width） | 220 | 140 | 144 | 136 | 128 | 96 |
+  | 协议 | 84 | 84 | 76 | 76 | 76 | 70 |
+  | 负载策略 | 84 | 100 | 84 | 92 | 68 | 60 |
+  | 端口 | 52 | 52 | 44 | 44 | 44 | 44 |
+  | 上游类型 | 76 | 116 | 76 | 108 | 68 | 76 |
+  | TLS | 76 | 88 | 76 | 80 | 76 | 64 |
+  | 健康 | 76 | 96 | 76 | 96 | 54 | 88 |
+  | 更新者 | 68 | 92 | 68 | 92 | 58 | 72 |
+  | 状态 | 72 | 72 | 56 | 56 | 44 | 54 |
+  | 操作 | 200 | 252 | 200 | 252 | 120 | 120 |
+  | 更新时间（内容自适应，实测 144） | 144 | 144 | 144 | 144 | 144 | 144 |
+  | **合计** | **1248** | **1332** | **1132** | **1260** | **944** | **944** |
+  | 该档最小视口的容器宽 | 1254 | 1334 | 1154 | 1274 | 954 | 954 |
+
+  内容依据（1920 实测自然宽）：表头 13px/600——「负载策略」52、Updated by 73、Upstream type 94；
+  徽标——「即将过期」66、Expiring 64、Unhealthy 75、HTTPS 57；操作列单行 zh 182 / en 209。
+  紧凑档英文「Expiring」（64 + 12）放不进 64，是第 4 条登记的取舍之一。
+
+- **DS-TB-27 零横滚按真实滚动容器量**：几何检查器的表体横滚一律量
+  `.el-table__body-wrapper .el-scrollbar__wrap`（`scrollWidth > clientWidth + 1`），不得量外层 `body-wrapper`。
+  TB-23 的「域名吸收剩余宽」在剩余宽 <24px 时不判（紧凑档只剩几像素，取整误差主导比例）。
+
+同批落定（不新立条款）：英文阶梯标签与值用冒号分隔——`ladderOffense` = `Offense {n}:`（原 `Offense {n}`
+与时长连读成「Offense 1 1 hour」；中文「第 {n} 次」后接时长不加标点）。
+
+### 27.41.3 落地
+
+- `utils/rulesTableLayout.ts`（新）：预算表 + `rulesTableTier` / `rulesTableColumnWidths` / `rulesTableTierTotal`。
+- `Rules.vue`：11 列的 `:width` / `:min-width` 改绑 `colW.<列>`，`narrowTable` 删除，根节点 `:data-tier="tableTier"`。
+- `tests/rulesTableLayout.spec.ts`（新，取代 `rulesTableEnWidthBudget.spec.ts`）；`dsLayout12.spec` DS-TB-20
+  瘦身为结构约束；`dsTable.spec` 删除 `DATE_COL_PENDING`。
+- `check-layout-standards.mjs`：`scroller()` 真实滚动容器（TB 规则表 / TB-21 / TB-24 / TB 全页面表格四处同源）；
+  TB-23 基准取自单源；新增 TB-26。
+- `ClusterMasterPanel.vue`：「最后上报时间」（`colLastSeen`）`is-time` + 176；`locales/en/security.ts`：`Offense {n}:`。
+- 实测（dev server，中英 × 1920 / 1660 / 1600 / 1580 / 1568 / 1536 / 1480 / 1440 / 1280）：真实滚动容器溢出
+  全为 0；中 / 宽档行高 52、操作列单行、表头单行不裁；紧凑档行高 59（按钮 3 + 2），全行无未声明的截断。
+  `check:layout` 规则表四组（TB 规则表 / TB-21 / TB-23 / TB-26）中英均通过；`check:row-align` 8 页通过。

@@ -21,6 +21,8 @@
 //   TB-20 表格列宽铺满：无横向滚动（body 区 scrollWidth ≤ clientWidth+1）、
 //         最后一列右缘贴表右缘（≤20px gutter）；已声明省略（.cell.el-tooltip）
 //         之外的截断=违例。
+//   TB-26 规则表中/宽档（档位读表格 data-tier，与 utils/rulesTableLayout.ts 同源）：操作列单行、
+//         表头单行不裁；紧凑档（按钮两行、长表头折行）是登记在案的取舍，记 skipped 不判。
 //   DG-2 弹框正文说明/说明块左缘 = 字段内容列左缘（左标签表单）；无左标签时为正文内缘。
 //   DG-3 弹框首子元素距 header ≥16；末子元素距正文底 ≥16。
 //   FM-1 每个带标签的字段行：标签中心与首个控件中心差 ≤0.5px（多行控件除外）。
@@ -32,6 +34,8 @@
 
 import { argv, exit } from 'node:process'
 import { readFileSync, writeFileSync } from 'node:fs'
+// 规则表列宽单源（与页面同源）：TB-23 取弹性列基准、TB-26 按档位判定。
+import { rulesTableColumnWidths, rulesTableTier } from '../src/utils/rulesTableLayout.ts'
 
 const args = new Map()
 for (let i = 2; i < argv.length; i++) {
@@ -221,6 +225,8 @@ const main = async () => {
   const HELPERS = `
     const R = (el) => { const r = el.getBoundingClientRect(); return { l: +r.left.toFixed(1), t: +r.top.toFixed(1), r: +r.right.toFixed(1), b: +r.bottom.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1), cy: +(r.top + r.height / 2).toFixed(2) } }
     const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' }
+    /* 真实滚动容器：表体结构是 body-wrapper > .el-scrollbar > .el-scrollbar__wrap，外层 body-wrapper 自身不滚动（scrollWidth 恒等于 clientWidth）。 */
+    const scroller = (tb) => tb.querySelector('.el-table__body-wrapper .el-scrollbar__wrap') ?? tb.querySelector('.el-table__body-wrapper')
   `
 
   const MEASURE_TABLE = `(index) => {
@@ -229,7 +235,7 @@ const main = async () => {
     const tb = tables[index]
     if (!tb) return null
     const heads = [...tb.querySelectorAll('.el-table__header-wrapper th.el-table__cell')].filter(vis)
-    const bodyWrap = tb.querySelector('.el-table__body-wrapper')
+    const bodyWrap = scroller(tb)
     const row = [...tb.querySelectorAll('.el-table__body tr.el-table__row')].find(vis)
     const cells = row ? [...row.querySelectorAll('td.el-table__cell')].filter(vis) : []
     const cols = heads.map((th, i) => {
@@ -468,6 +474,54 @@ const main = async () => {
     return { violations: out }
   })
 
+  // ── TB-26：规则表中/宽档——操作列单行、表头单行不裁（DS-TB-26） ──────────
+  // 档位读表格根节点 data-tier（与 utils/rulesTableLayout.ts 同源）。紧凑档是登记在案的取舍
+  // （按钮两行、英文长表头在空格处折成两行），不在此判，记 skipped。
+  await run('TB-26 规则表中/宽档：操作列单行 + 表头单行不裁', async () => {
+    const out = []
+    const skipped = []
+    for (const width of [1600, 1568, 1536]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false })
+      await nav('rules')
+      const m = await evaluate(`(() => {
+        ${HELPERS}
+        const tb = [...document.querySelectorAll('.rules-table')].find(vis)
+        if (!tb) return null
+        const row = [...tb.querySelectorAll('tr.el-table__row')].find(vis)
+        const lineCount = (cell) => {
+          const rg = document.createRange()
+          rg.selectNodeContents(cell)
+          return new Set(Array.from(rg.getClientRects()).filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size
+        }
+        const headers = [...tb.querySelectorAll('th.el-table__cell')].filter(vis).map((th) => {
+          const c = th.querySelector('.cell')
+          return { label: (th.innerText || '').trim(), lines: lineCount(c), clipped: c.scrollWidth > c.clientWidth + 1 }
+        })
+        const act = row ? [...row.querySelectorAll('td.el-table__cell')].filter(vis).pop() : null
+        const btns = act ? [...act.querySelectorAll('.row-actions > *')] : []
+        return {
+          tier: tb.dataset.tier || '',
+          headers,
+          actionLines: new Set(btns.map((b) => Math.round(b.getBoundingClientRect().top))).size,
+          rowH: row ? R(row).h : null,
+        }
+      })()`)
+      await cdp.send('Emulation.clearDeviceMetricsOverride')
+      if (!m) { skipped.push(`规则表 ${width}: 表格不存在`); continue }
+      const expect = rulesTableTier(width, LANG === 'en')
+      if (m.tier !== expect) out.push({ reason: `规则表 ${width}(${LANG}): data-tier「${m.tier}」与单源不符（应为 ${expect}）` })
+      if (expect === 'compact') { skipped.push(`规则表 ${width}(${LANG}) 紧凑档（按钮两行、长表头折行是登记在案的取舍），不判`); continue }
+      if (!m.actionLines) { skipped.push(`规则表 ${width}(${LANG}): 无数据行，操作列未验`); continue }
+      if (m.actionLines > 1) out.push({ reason: `规则表 ${width}(${LANG}): 操作列按钮排成 ${m.actionLines} 行（中/宽档必须单行）` })
+      if (m.rowH > 53) out.push({ reason: `规则表 ${width}(${LANG}): 行高 ${m.rowH}（有单元格折行）` })
+      for (const h of m.headers) {
+        if (h.clipped) out.push({ reason: `规则表 ${width}(${LANG}): 表头「${h.label}」被裁切` })
+        if (h.lines > 1) out.push({ reason: `规则表 ${width}(${LANG}): 表头「${h.label}」折成 ${h.lines} 行（中/宽档必须单行）` })
+      }
+    }
+    return { violations: out, ...(skipped.length ? { skipped: skipped.join('；') } : {}) }
+  })
+
   // ── TB-22：时间/日期列不截断（2026-11-26 用户裁定：时间/日期列禁止截断） ──
   // 结构契约（is-time + 宽度预算）由 tests/dsTable.spec.ts 钉住；这里量真实渲染：
   // 每个 .is-time 单元格都不得出现 scrollWidth > clientWidth（截断或折行都会被宽度预算判红）。
@@ -514,6 +568,7 @@ const main = async () => {
         const pad = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0)
         const cells = tds.map((td) => +R(td).w.toFixed(1))
         return {
+          tier: tb.dataset.tier || '',
           tableW: +R(tb).w.toFixed(1),
           timeW: cells[timeIdx],
           textW: +textW.toFixed(1),
@@ -527,12 +582,15 @@ const main = async () => {
       if (!m) { out.push({ reason: `规则表 ${width}: 无数据行/表不存在` }); continue }
       if (m.slack > 24) out.push({ reason: `规则表 ${width}: 时间列留白 ${m.slack}px（>24；列宽 ${m.timeW}，文本 ${m.textW}+内边距 ${m.pad}）` })
       if (m.slack < -1) out.push({ reason: `规则表 ${width}: 时间列被压缩 ${m.slack}px（文本溢出）` })
-      // 剩余宽 = 表宽 - 其它所有列宽；域名列宽 - 其基准 200/120 应占剩余的 ≥60%
-      const domainBase = width < 1562 ? 128 : 220
-      const otherSum = +(m.tableW - m.domainW - m.nameW).toFixed(1)
-      const spare = +(m.tableW - m.nameW - m.domainW - otherSum).toFixed(1) // 恒 0，仅占位
-      const extra = +(m.domainW - domainBase + m.nameW - (width < 1562 ? 64 : 96)).toFixed(1)
-      const domainShare = extra > 0 ? +(((m.domainW - domainBase) / extra) * 100).toFixed(1) : null
+      // 域名列吃掉 ≥60% 的剩余宽度：基准 = 当前档位的弹性列最小宽（单源 utils/rulesTableLayout.ts，
+      // 与页面同源；档位读表格根节点 data-tier）。旧写法按 1562 一刀切取宽档基准，英文态窄表必假红。
+      const expectTier = rulesTableTier(width, LANG === 'en')
+      if (m.tier !== expectTier) out.push({ reason: `规则表 ${width}: data-tier「${m.tier}」与单源不符（应为 ${expectTier}）` })
+      const base = rulesTableColumnWidths(expectTier, LANG === 'en')
+      // 剩余宽 <24px 时不判：紧凑档在 1280 只剩几像素，Element Plus 按 min-width 等比分配后逐列取整，
+      // 比例被取整误差主导（zh 实测剩余 4px 时域名只拿到 2px）。
+      const extra = +(m.domainW - base.domain + m.nameW - base.name).toFixed(1)
+      const domainShare = extra >= 24 ? +(((m.domainW - base.domain) / extra) * 100).toFixed(1) : null
       if (domainShare !== null && domainShare < 60) out.push({ reason: `规则表 ${width}: 域名列只吃掉剩余宽的 ${domainShare}%（应 ≥60%）` })
     }
     return { violations: out }
@@ -664,7 +722,7 @@ const main = async () => {
           const d = dlgs[dlgs.length - 1]
           const tb = d ? [...d.querySelectorAll('.el-table')].find(vis) : null
           if (!tb) return null
-          const bodyWrap = tb.querySelector('.el-table__body-wrapper')
+          const bodyWrap = scroller(tb)
           const heads = [...tb.querySelectorAll('th.el-table__cell')].filter(vis)
           const rows = [...tb.querySelectorAll('tr.el-table__row')].filter(vis)
           const cellOf = (td) => td.querySelector('.cell')
@@ -1415,7 +1473,7 @@ const main = async () => {
         for (const tb of [...document.querySelectorAll('.el-table')].filter(vis)) {
           const heads = [...tb.querySelectorAll('.el-table__header-wrapper th.el-table__cell')].filter(vis)
           if (!heads.length) continue
-          const bw = tb.querySelector('.el-table__body-wrapper')
+          const bw = tb.querySelector('.el-table__body-wrapper .el-scrollbar__wrap') ?? tb.querySelector('.el-table__body-wrapper')
           const row = [...tb.querySelectorAll('.el-table__body tr.el-table__row')].find(vis)
           const tds = row ? [...row.querySelectorAll('td.el-table__cell')].filter(vis) : []
           const act = heads.findIndex((h) => /操作|Actions/i.test(h.innerText || ''))

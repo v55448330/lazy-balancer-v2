@@ -74,8 +74,8 @@
       <div class="table-toolbar">
         <el-input v-model="searchQuery" :placeholder="t('common.app.rules.list.searchPlaceholder')" clearable :prefix-icon="Search" class="search-input" />
       </div>
-      <el-table :data="pagedRules" row-key="caddy_id" v-loading="loading" stripe class="ds-table rules-table">
-        <el-table-column prop="name" :label="t('common.app.rules.common.ruleName')" :min-width="narrowTable ? 64 : 96">
+      <el-table :data="pagedRules" row-key="caddy_id" v-loading="loading" stripe class="ds-table rules-table" :data-tier="tableTier">
+        <el-table-column prop="name" :label="t('common.app.rules.common.ruleName')" :min-width="colW.name">
           <template #default="{ row }">
             <div class="rule-name-cell">
               <!-- 锁 hover 摘要（鼠标悬停）：按阶段 0/1/2/3 分组的紧凑摘要；
@@ -155,36 +155,36 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="narrowTable ? 128 : (isEn ? 140 : 220)" show-overflow-tooltip>
+        <el-table-column prop="domain" :label="t('common.app.rules.common.domain')" :min-width="colW.domain" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="domain">{{ row.domain || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.protocol')" :width="narrowTable ? 76 : 84">
+        <el-table-column :label="t('common.app.rules.common.protocol')" :width="colW.protocol">
           <template #default="{ row }">
             <StatusTag :tone="protocolTone(row.protocol, row.enable_tls)">
               {{ row.protocol === 'tcp' ? 'TCP' : (row.enable_tls ? 'HTTPS' : 'HTTP') }}
             </StatusTag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.lbPolicy')" :width="narrowTable ? 60 : (isEn ? 100 : 84)" show-overflow-tooltip>
+        <el-table-column :label="t('common.app.rules.common.lbPolicy')" :width="colW.policy" show-overflow-tooltip>
           <template #default="{ row }">
             <span>{{ getStrategyLabel(row.strategy) }}</span>
           </template>
         </el-table-column>
-        <el-table-column class-name="is-num" prop="listen_port" :label="t('common.app.rules.common.port')" :width="narrowTable ? 44 : 52">
+        <el-table-column class-name="is-num" prop="listen_port" :label="t('common.app.rules.common.port')" :width="colW.port">
           <template #default="{ row }">
             <span class="port">{{ row.listen_port }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.upstreamType')" :width="narrowTable ? 76 : (isEn ? 116 : 76)">
+        <el-table-column :label="t('common.app.rules.common.upstreamType')" :width="colW.upstreamType">
           <template #default="{ row }">
             <StatusTag :tone="dynamicDnsTone(row.dynamic_dns)">
               {{ row.dynamic_dns ? t('common.app.rules.list.dnsDynamic') : t('common.app.rules.list.dnsStatic') }}
             </StatusTag>
           </template>
         </el-table-column>
-        <el-table-column label="TLS" :width="narrowTable ? 64 : (isEn ? 88 : 76)">
+        <el-table-column label="TLS" :width="colW.tls">
           <template #default="{ row }">
             <el-popover
               v-if="row.enable_tls"
@@ -243,7 +243,7 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.health')" :width="isEn ? 96 : 76">
+        <el-table-column :label="t('common.app.rules.common.health')" :width="colW.health">
           <template #default="{ row }">
             <!-- 零启用上游的启用态规则：渲染层跳过（不发路由/不注册 logger），
                  与「已禁用」的「-」同形会让用户无法从列表区分「未发布」。 -->
@@ -313,7 +313,7 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="narrowTable ? 64 : (isEn ? 92 : 68)" show-overflow-tooltip>
+        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="colW.updatedBy" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="updater-name">{{ getUpdaterName(row.updated_by || row.created_by) }}</span>
           </template>
@@ -325,7 +325,7 @@
             <span class="updated-time">{{ formatUpdatedTime(row.updated_at) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.status')" :width="narrowTable ? 56 : 72">
+        <el-table-column :label="t('common.app.rules.common.status')" :width="colW.status">
           <template #default="{ row }">
             <el-tooltip :show-after="200"
               :disabled="!isReadOnly && !isCertJobActive(certJobMap[row.caddy_id]?.status) && !ruleTogglePending[row.caddy_id]"
@@ -344,7 +344,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.common.actions')" :width="narrowTable ? 120 : (isEn ? 252 : 200)" fixed="right">
+        <el-table-column :label="t('common.app.rules.common.actions')" :width="colW.actions" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
               <!-- 只读态（从节点/非管理员）全部渲染但禁用，tooltip 显示原因（authStore.readOnlyMessage 同构） -->
@@ -1497,19 +1497,17 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import { autoColumnWidth } from '@/utils/autoColumnWidth'
 import { boolTone, certExpiryTone, certSourceTone, dynamicDnsTone, protocolTone, ruleHealthSummaryTone, tlsTone, upstreamProtocolTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
+import { rulesTableColumnWidths, rulesTableTier } from '@/utils/rulesTableLayout'
 
 const { t, locale } = useI18n()
 const isEn = computed(() => locale.value === 'en')
 
-// 规则表列宽分层（2026-11-26 用户裁定：1568/1280 都必须零横滚且**所有列可见**）。
-// 宽档：列宽合计 = 静态列 1188 + 更新时间自适应列（实测 144）；窄档（1280 视口内容宽 978）：
-// 收窄各列（域名/规则名 truncate+title、策略/时间截断+悬停、健康/状态按标签宽），
-// 合计 892，操作列 fixed="right" 常驻可见。不隐藏任何列。
-// 断点按语言分档（2026-12-01 实测）：表容器 = 视口 − 326（侧栏 + 页边 + 滚动条）；
-// en 合计 1332 → 视口 ≥1658 才放得下，zh 合计 1248 → ≥1574。低于断点仍走宽档时，
-// 定宽列合计超出容器而 fixed 操作列会盖住 Status 列（1562–1657 英文态实测 90px 遮挡）。
+// 规则表列宽三档（宽 / 中 / 紧凑，DESIGN_SPEC §27.41 DS-TB-26）：预算表与断点单源在
+// utils/rulesTableLayout.ts，按视口与语言取档；时间列另按内容自适应（updatedAtColumnWidth）。
+// 档位同时写到表格根节点 data-tier，供 check:layout 取弹性列基准（TB-23）与按档判定（TB-26）。
 const { width: viewportWidth } = useWindowSize()
-const narrowTable = computed(() => viewportWidth.value < (isEn.value ? 1660 : 1580))
+const tableTier = computed(() => rulesTableTier(viewportWidth.value, isEn.value))
+const colW = computed(() => rulesTableColumnWidths(tableTier.value, isEn.value))
 
 // 更新时间列按内容自适应（2026-11-26 用户裁定）：只给「表头/完整时间戳的自然宽 +
 // 单元格内边距」，不再用 min-width 让它在表格剩余宽度里继续变宽（实测 218px 里

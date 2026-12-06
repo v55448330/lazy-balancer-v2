@@ -102,7 +102,7 @@
           <FormNote v-else :text="t('common.app.views.cluster.notAvailable')" />
         </template>
       </el-table-column>
-      <el-table-column v-if="showLastSeenColumn" :label="t('common.app.views.cluster.colLastSeen')" min-width="130">
+      <el-table-column v-if="showLastSeenColumn" :label="t('common.app.views.cluster.colLastSeen')" class-name="is-time" width="176">
         <template #default="{ row }">{{ formatDate(row.last_seen) || '-' }}</template>
       </el-table-column>
       <el-table-column :label="t('common.app.views.cluster.colActions')" width="300" :fixed="operationColumnFixed">

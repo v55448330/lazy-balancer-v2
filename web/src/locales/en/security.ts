@@ -297,7 +297,7 @@ export default {
     "scopeGroupConfirmed": "Confirmed attacks",
     "scopeGroupSuspicion": "Suspicious behavior",
     "ladderTitle": "Repeat-offense durations",
-    "ladderOffense": "Offense {n}",
+    "ladderOffense": "Offense {n}:",
     "countingModeLabel": "Counting method",
     "countingClassic": "Simple",
     "countingEvidence": "Smart",

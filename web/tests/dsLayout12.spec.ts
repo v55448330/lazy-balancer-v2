@@ -6,7 +6,7 @@
 //   DS-TB-18 表头与内容一律左对齐      → dsTable.spec（header-align = 0 / 禁 align）
 //   DS-TB-19 操作列左对齐不压缩        → dsTable.spec（row-actions 列无 align）+ 本文件
 //   DS-TB-22 时间/日期列禁止截断       → dsTable.spec（is-time + 宽度预算）
-//   DS-TB-20 列宽预算与表格铺满        → 本文件（语义列宽预算表 + 事件表总宽不溢出）
+//   DS-TB-20 规则表不隐藏列/操作列右固定 → 本文件（列宽预算对账见 rulesTableLayout.spec）
 //   DS-DG-2/3 说明归属 / 弹框留白      → 本文件（三段留白 + 左缘对齐规则）
 //   DS-FM-1/2 表单行中线对齐           → 本文件（align-items 单源，无 baseline）
 //   DS-FM-5 多列必有标签               → 本文件（两列网格无裸控件）
@@ -262,44 +262,18 @@ test('DS-P-8：一级页页头唯一 PageHeader，且 Settings 不得再包一�
 
 // ── 表格列宽预算（DS-TB-20） ───────────────────────────────────────
 
-/** 列宽预算（2026-11-26 用户裁定：1568/1280 视口均不得出现横向滚动）。
- *  en 全量合计 1264 ≤ 1568 视口下卡片内容宽 1266；1280 视口收窄名称/域名/操作列后合计 964。 */
-// 更新时间列 144/96 → 168（2026-11-26 用户裁定：时间/日期列禁止截断，宽度按完整时间戳
-// 预算）；差额从域名列（132→104）、更新者列（88→68）、英文操作列（224→252）让出。
-const RULE_WIDTHS_WIDE = [96, 220, 84, 84, 52, 76, 76, 76, 68, 140, 72, 200] as const
-// 2026-11-26：时间列改内容自适应定宽（≈140），域名列吸收剩余（宽 200 / 窄 120）。
-const RULE_WIDTHS_NARROW = [64, 128, 76, 60, 44, 76, 64, 76, 64, 140, 56, 120] as const
-const CONTENT_1568 = 1266
-const CONTENT_1280 = 978
+// 规则表列宽预算（三档 × 两语言）的像素表、合计对账与模板绑定在 tests/rulesTableLayout.spec.ts
+// （单源 src/utils/rulesTableLayout.ts）；本文件只钉与预算数值无关的结构约束。
 
-test('DS-TB-20：规则表列宽预算（宽/窄两档均不横滚，且不隐藏列）', () => {
+test('DS-TB-20：规则表不隐藏列 + 操作列右固定 + 档位钩子（列宽预算对账见 rulesTableLayout.spec）', () => {
   const rules = code('src/views/Rules.vue')
-  const expected = [
-    ':min-width="narrowTable ? 64 : 96"',
-    ':min-width="narrowTable ? 128 : (isEn ? 140 : 220)"',
-    ':width="narrowTable ? 76 : 84"',
-    ':width="narrowTable ? 60 : (isEn ? 100 : 84)"',
-    ':width="narrowTable ? 44 : 52"',
-    ':width="narrowTable ? 76 : (isEn ? 116 : 76)"',
-    ':width="narrowTable ? 64 : (isEn ? 88 : 76)"',
-    ':width="narrowTable ? 64 : (isEn ? 92 : 68)"',
-    'class-name="is-time" :width="updatedAtColumnWidth"',
-    ':width="narrowTable ? 56 : 72"',
-    ':width="narrowTable ? 120 : (isEn ? 252 : 200)"',
-  ]
-  const missing = expected.filter((item) => !rules.includes(item))
-  assert.deepEqual(missing, [], `规则表列宽必须与预算一致：\n${missing.join('\n')}`)
-
-  const wide = RULE_WIDTHS_WIDE.reduce((a, b) => a + b, 0)
-  const narrow = RULE_WIDTHS_NARROW.reduce((a, b) => a + b, 0)
-  assert.ok(wide <= CONTENT_1568, `宽档列宽合计 ${wide} > ${CONTENT_1568}`)
-  assert.ok(narrow <= CONTENT_1280, `窄档列宽合计 ${narrow} > ${CONTENT_1280}`)
   // 不隐藏列：12 列无 v-if 门控（旧的 showXxxColumn 已撤销）。
   assert.doesNotMatch(rules, /showMetaColumns|showHealthColumn|showUpstreamTypeColumn|showTlsColumn|showPortColumn|showPolicyColumn/)
   assert.match(rules, /fixed="right"/, '操作列必须右固定')
-  // 判别自测：旧宽档操作列 260 会超 1568 容器。
-  const mutated = RULE_WIDTHS_WIDE.map((w, i) => (i === 11 ? 260 : w)).reduce((a, b) => a + b, 0)
-  assert.ok(mutated > CONTENT_1568, '变异自测：旧 260 操作列应超预算')
+  // 档位写到表格根节点：check:layout TB-23（弹性列基准）/ TB-26（中/宽档判据）据此读取。
+  assert.match(rules, /class="ds-table rules-table" :data-tier="tableTier"/, '规则表根节点必须暴露 data-tier')
+  // 判别自测：其他页面的表格没有这个钩子。
+  assert.doesNotMatch(code('src/views/security/SecurityEvents.vue'), /data-tier=/)
 
   // 事件表（zh 定宽）总宽 ≤ 容器（1600 视口下内容区 1298），不出横向滚动/固定列遮挡。
   const events = code('src/views/security/SecurityEvents.vue')
