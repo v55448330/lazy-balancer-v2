@@ -763,7 +763,7 @@ func (h *Handlers) TestNotificationChannel(c *gin.Context) {
 	if err != nil {
 		testErr = err.Error()
 	}
-	recordErr := notify.RecordChannelTestDelivery(owner, id, typ, name, ok, testErr)
+	recordErr := notify.RecordChannelTestDelivery(owner, id, typ, name, ok, testErr, notify.SendFailureKey(err))
 	if recordErr != nil {
 		services.Logf("error", "notification channel %d: record test delivery failed: %v", id, recordErr)
 	}

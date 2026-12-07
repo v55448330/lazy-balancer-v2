@@ -237,3 +237,36 @@ func TestBootstrap_pinsLegacyQQChannels(t *testing.T) {
 	}
 	t.Fatal("bus.go 里没有 Bootstrap 函数")
 }
+
+// 通道测试留痕：带稳定键的失败把原因与键落到主行（列表接口据此把键带给分通道结果，
+// 英文界面按词条渲染）；不带键的失败主行仍不写原因（原文只在分通道结果行）。
+func TestRecordChannelTestDelivery_keyedFailureWritesReasonOnRow(t *testing.T) {
+	newNotifyTestDB(t)
+	mustExec(t, db.DB, `INSERT INTO users (id, username, role, is_enabled) VALUES (7,'bob','user',1)`)
+	if err := RecordChannelTestDelivery(7, 5, "qq", "未绑定QQ", false, i18n.T("notify.qqBotUnbound"), "notify.qqBotUnbound"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordChannelTestDelivery(7, 6, "webhook", "钩子", false, "dial timeout", ""); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.DB.Query(`SELECT id FROM notification_deliveries WHERE user_id=7 ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	_ = rows.Close()
+	if len(ids) != 2 {
+		t.Fatalf("留痕行数=%d, want 2", len(ids))
+	}
+	wantKeyedReason(t, ids[0], "failed", "notify.qqBotUnbound", i18n.T("notify.qqBotUnbound"))
+	if got := readKeyedReason(t, ids[1]); got.status != "failed" || got.hasKey || got.text != "" {
+		t.Fatalf("不带键的留痕主行 status=%s key=%q text=%q, want failed/无键/空", got.status, got.key, got.text)
+	}
+}

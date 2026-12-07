@@ -418,8 +418,10 @@ func EnqueueTestDelivery(userID int64, eventType string) error {
 
 // RecordChannelTestDelivery 通道「测试」留痕（用户裁定：投递记录须记录所有
 // 外发消息，含通道测试）。同步落 delivery 行（is_test=1，status=sent/failed）
-// + 每通道结果行，与真实投递同表同口径，投递记录可见。
-func RecordChannelTestDelivery(userID, channelID int64, typ, name string, ok bool, errMsg string) error {
+// + 每通道结果行，与真实投递同表同口径，投递记录可见。失败带稳定键时
+// （reasonKey 非空，如通道没带机器人凭据）主行一并落原因与 error_key——列表接口
+// 据此把键带给分通道结果，前端按界面语言渲染；不带键的失败主行不写原因。
+func RecordChannelTestDelivery(userID, channelID int64, typ, name string, ok bool, errMsg, reasonKey string) error {
 	status := "sent"
 	if !ok {
 		status = "failed"
@@ -431,11 +433,15 @@ func RecordChannelTestDelivery(userID, channelID int64, typ, name string, ok boo
 	if ok {
 		sentAt = now
 	}
+	var rowErr, rowKey any
+	if reasonKey != "" {
+		rowErr, rowKey = errMsg, reasonKey
+	}
 	res, err := db.DB.Exec(`INSERT INTO notification_deliveries
-		(user_id, event_type, level, title, body, status, attempts, is_test, created_at, sent_at)
-		VALUES (?,?,?,?,?,?,1,1,?,?)`,
+		(user_id, event_type, level, title, body, status, attempts, is_test, created_at, sent_at, error, error_key)
+		VALUES (?,?,?,?,?,?,1,1,?,?,?,?)`,
 		userID, "channel.test", "info", "【测试】通道「"+name+"」",
-		"通道连通性测试消息", status, now, sentAt)
+		"通道连通性测试消息", status, now, sentAt, rowErr, rowKey)
 	if err != nil {
 		return err
 	}

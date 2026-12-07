@@ -4,6 +4,7 @@ package handlers
 // 回退钉全局；一个接收身份只属一个用户，冲突回 409 并写明是谁。
 
 import (
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -469,5 +470,26 @@ func TestNotificationChannel_unboundQQReceiptIsKeyed(t *testing.T) {
 	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels/"+strconv.FormatInt(id, 10)+"/test", `{}`)
 	if status != http.StatusBadGateway || out["message_key"] != "notify.qqBotUnbound" {
 		t.Fatalf("未绑定机器人的通道测试 status=%d key=%v, want 502 notify.qqBotUnbound", status, out["message_key"])
+	}
+	// 测试留痕的投递记录同样带键：主行落原因与 error_key，列表接口把键带给分通道结果
+	// （英文界面里展开行的原因按词条渲染，不是中文母本）。
+	var text string
+	var key sql.NullString
+	if err := db.DB.QueryRow(`SELECT COALESCE(error,''), error_key FROM notification_deliveries WHERE user_id=? ORDER BY id DESC LIMIT 1`, hardeningUserID).Scan(&text, &key); err != nil {
+		t.Fatal(err)
+	}
+	if !key.Valid || key.String != "notify.qqBotUnbound" || text != out["message"] {
+		t.Fatalf("测试留痕主行 error=%q key=%v, want 回执原文 + notify.qqBotUnbound", text, key.String)
+	}
+	status, out = doNotifyRequest(t, newAudit156NotifyRouter(h, hardeningUserID, "user"), http.MethodGet, "/notification/deliveries", "")
+	if status != http.StatusOK {
+		t.Fatalf("GET deliveries status=%d body=%v", status, out)
+	}
+	row := soleDeliveryRow(t, out)
+	if row["error_key"] != "notify.qqBotUnbound" {
+		t.Fatalf("列表主行 error_key=%v, want notify.qqBotUnbound", row["error_key"])
+	}
+	if chs := row["channels"].([]any); len(chs) != 1 || chs[0].(map[string]any)["error_key"] != "notify.qqBotUnbound" {
+		t.Fatalf("列表分通道结果=%v, want 1 条且带 notify.qqBotUnbound", row["channels"])
 	}
 }

@@ -603,10 +603,10 @@ CREATE TABLE notification_delivery_channels (
 	duration_ms INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);`); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecordChannelTestDelivery(1, 2, "webhook", "运维群", false, "dial timeout"); err != nil {
+	if err := RecordChannelTestDelivery(1, 2, "webhook", "运维群", false, "dial timeout", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecordChannelTestDelivery(1, 2, "webhook", "运维群", true, ""); err != nil {
+	if err := RecordChannelTestDelivery(1, 2, "webhook", "运维群", true, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := database.Query(`SELECT status, COALESCE(sent_at,'') FROM notification_deliveries ORDER BY id`)
