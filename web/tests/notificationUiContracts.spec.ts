@@ -4,7 +4,8 @@
 //   - 混合策略查看弹框体限高 + 内部滚动（§16，与同文件另两个弹框同口径）
 //   - 通知面表单描述必须用 §16 标准类（form-tip-inline/form-tip-line）
 //   - tab 重入刷新：三子组件的 defineExpose 由父组件真实消费
-//   - 投递展开行失败无错误不得显示「无错误」；未知通道状态不得伪装成失败
+//   - 投递展开行失败无错误不得显示「无错误」；未知通道状态不得伪装成失败；
+//     没有分通道结果（发送前就终止）时显示主行原因
 //   - 通道卡轮询随页面可见性暂停（createVisibilityIntervals 单源）
 //   - webhook 日报载荷预览同样替换日报变量（JSON 编码，与后端同口径）
 //
@@ -168,4 +169,16 @@ test('预览接线：webhook 不再被排除，过期注释与实现同口径', 
   const ph = section(center, 'const tplActivePh = computed', '\n})')
   assert.doesNotMatch(ph, /webhook 载荷模板仅事件变量/, '过期注释（后端日报派发对 webhook 同样替换日报变量）必须修正')
   assert.match(ph, /\[\.\.\.dailyPh, \.\.\.tplPh\]/, '日报模式两类变量都可用（含 webhook）')
+})
+
+test('投递记录展开行：主行原因可见——没有分通道结果（发送前就终止）或已终止（dead，含重发后再次终止）时显示主行 error', () => {
+  const log = code(`${NOTIFICATIONS}/DeliveryLog.vue`)
+  const block = section(log, 'type="expand"', 'colReqTime')
+  const reasonTag = openTagWith(block, 'span', /^<span v-if="\(!scope\.row\.channels\?\.length \|\| scope\.row\.status === 'dead'\) && scope\.row\.error"/)
+  const reasonEl = block.slice(block.indexOf(reasonTag), block.indexOf('</span>', block.indexOf(reasonTag)) + '</span>'.length)
+  assert.match(reasonEl, /\{\{ scope\.row\.error \}\}<\/span>$/, '主行原因分支必须渲染主行 error（不得落成空态文案）')
+  assert.match(reasonTag, /class="ch-expand-error ch-expand-error-failed"/, '主行原因复用分通道失败的失败色')
+  const fallbackTag = openTagWith(block, 'span', /^<span v-else-if="!scope\.row\.channels\?\.length"/)
+  const fallbackEl = block.slice(block.indexOf(fallbackTag), block.indexOf('</span>', block.indexOf(fallbackTag)) + '</span>'.length)
+  assert.match(fallbackEl, /\{\{ t\('app\.notification\.deliveries\.expandEmpty'\) \}\}<\/span>$/, '回退分支只渲染空态文案')
 })

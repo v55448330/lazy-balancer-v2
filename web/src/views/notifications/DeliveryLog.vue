@@ -26,7 +26,10 @@
       stripe
       :empty-text="t('app.notification.deliveries.emptyText')"
 >
-      <!-- 展开行：分通道投递结果（失败原因与通道一一对应，替代仅 tooltip 的弱关联） -->
+      <!-- 展开行：分通道投递结果（失败原因与通道一一对应，替代仅 tooltip 的弱关联）；
+           主行原因在「没有分通道结果」或「已终止（dead）」时显示——dead 的主行原因都是
+           终止性失败（含重发后再次终止），不会与分通道错误重复；failed / partial 的主行
+           error 是分通道错误的拼接，不重复显示 -->
       <el-table-column type="expand" width="36">
         <template #default="scope">
           <div class="ch-expand">
@@ -36,7 +39,8 @@
               <span class="ch-expand-error" :class="{ 'ch-expand-error-failed': ch.status !== 'sent' }">{{ channelErrorText(ch) }}</span>
               <span class="ch-expand-dur">{{ ch.duration_ms ? ch.duration_ms + ' ms' : '—' }}</span>
             </div>
-            <span v-if="!scope.row.channels?.length" class="ev-more">{{ t('app.notification.deliveries.expandEmpty') }}</span>
+            <span v-if="(!scope.row.channels?.length || scope.row.status === 'dead') && scope.row.error" class="ch-expand-error ch-expand-error-failed">{{ scope.row.error }}</span>
+            <span v-else-if="!scope.row.channels?.length" class="ev-more">{{ t('app.notification.deliveries.expandEmpty') }}</span>
           </div>
         </template>
       </el-table-column>
