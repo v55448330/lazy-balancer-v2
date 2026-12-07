@@ -52,7 +52,8 @@ type deliveryChannelDTO struct {
 	ChannelType string `json:"channel_type"`
 	Status      string `json:"status"`
 	Error       string `json:"error"`
-	// 分通道错误的稳定键：目前只有跨属主占位会带键，发送器原文无键。
+	// 分通道错误的稳定键：通道失败原因就是该投递行的键化原因时继承主行的键（见列表
+	// 接口里的派生），跨属主占位带占位键；发送器原文无键。
 	ErrorKey   string `json:"error_key"`
 	DurationMs int64  `json:"duration_ms"` // 通道处理耗时（毫秒）
 }
@@ -227,6 +228,20 @@ func (h *Handlers) ListNotificationDeliveries(c *gin.Context) {
 			return
 		}
 		chRows.Close()
+	}
+	// 分通道结果表没有键列。通道失败原因就是该投递行的键化原因时（文本逐字相同，
+	// 如全部通道都没带机器人凭据），把投递行的键带给这条通道结果：前端按界面语言
+	// 渲染分通道原因，英文界面不出现中文母本。混合失败的投递行原文是多段拼接，
+	// 与任一通道的原文都不相等，通道结果保持无键、回落原文。
+	for i := range out {
+		if out[i].ErrorKey == "" {
+			continue
+		}
+		for j := range out[i].Channels {
+			if ch := &out[i].Channels[j]; ch.Error != "" && ch.Error == out[i].Error {
+				ch.ErrorKey = out[i].ErrorKey
+			}
+		}
 	}
 	// 错误可见性：属主与管理员看原文；其余跨属主行把主行与分通道错误换成占位。
 	for i := range out {

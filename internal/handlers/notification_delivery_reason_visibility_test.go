@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/i18n"
 )
 
 // seedCrossOwnerFailedDelivery 落一行 user 8 的失败投递：主行与分通道错误都带
@@ -204,5 +205,67 @@ func TestNotificationRuleTest_disabledAccountReceiptIsKeyed(t *testing.T) {
 	}
 	if out["message_key"] != "notify.deliveryAccountDisabled" {
 		t.Fatalf("message_key=%v (message=%v), want notify.deliveryAccountDisabled", out["message_key"], out["message"])
+	}
+}
+
+// 分通道结果表没有键列：通道失败原因就是该投递行的键化原因（文本逐字相同，如全部
+// 通道都没带机器人凭据）时，分通道结果带上投递行的键——前端按界面语言渲染分通道
+// 原因。混合失败（投递行原文是多段拼接）时通道结果保持无键、回落原文。
+func TestNotificationDeliveries_channelResultInheritsRowReasonKey(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	keyed := i18n.T("notify.qqBotUnbound")
+	res, err := db.DB.Exec(`INSERT INTO notification_deliveries
+		(user_id, event_type, level, title, body, status, attempts, is_test, error, error_key, error_params, created_at)
+		VALUES (8, 'channel.test', 'info', '【测试】通道「未绑定QQ」', '通道连通性测试消息', 'failed', 1, 1, ?, 'notify.qqBotUnbound', NULL, datetime('now'))`, keyed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyedID, _ := res.LastInsertId()
+	if _, err := db.DB.Exec(`INSERT INTO notification_delivery_channels
+		(delivery_id, user_id, channel_id, channel_name, channel_type, event_type, status, error, created_at)
+		VALUES (?, 8, 5, '未绑定QQ', 'qq', 'channel.test', 'failed', ?, datetime('now'))`, keyedID, keyed); err != nil {
+		t.Fatal(err)
+	}
+	res, err = db.DB.Exec(`INSERT INTO notification_deliveries
+		(user_id, event_type, level, title, body, status, attempts, error, error_key, created_at)
+		VALUES (8, 'cert.failed', 'critical', '证书签发失败', '正文', 'failed', 1, ?, NULL, datetime('now'))`, "部分通道失败: qq: "+keyed+"; webhook: dial tcp timeout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mixedID, _ := res.LastInsertId()
+	if _, err := db.DB.Exec(`INSERT INTO notification_delivery_channels
+		(delivery_id, user_id, channel_id, channel_name, channel_type, event_type, status, error, created_at) VALUES
+		(?, 8, 5, '未绑定QQ', 'qq', 'cert.failed', 'failed', ?, datetime('now')),
+		(?, 8, 6, '运维群', 'webhook', 'cert.failed', 'failed', 'dial tcp timeout', datetime('now'))`, mixedID, keyed, mixedID); err != nil {
+		t.Fatal(err)
+	}
+
+	// When 管理员查看投递记录（按 id 倒序：混合失败行在前，全因同一键的行在后）
+	r := newAudit156NotifyRouter(h, 1, "admin")
+	status, out := doNotifyRequest(t, r, http.MethodGet, "/notification/deliveries", "")
+	if status != http.StatusOK {
+		t.Fatalf("GET status=%d", status)
+	}
+	rows, _ := out["data"].(map[string]any)["deliveries"].([]any)
+	if len(rows) != 2 {
+		t.Fatalf("deliveries 行数=%d, want 2", len(rows))
+	}
+	// Then 全部通道同因：分通道结果带投递行的键
+	keyedRow := rows[1].(map[string]any)
+	if keyedRow["error_key"] != "notify.qqBotUnbound" {
+		t.Fatalf("主行 error_key=%v, want notify.qqBotUnbound", keyedRow["error_key"])
+	}
+	keyedChs := keyedRow["channels"].([]any)
+	if len(keyedChs) != 1 {
+		t.Fatalf("全因同一键的行 channels=%d, want 1", len(keyedChs))
+	}
+	if got := keyedChs[0].(map[string]any)["error_key"]; got != "notify.qqBotUnbound" {
+		t.Fatalf("分通道结果 error_key=%v, want 继承主行的 notify.qqBotUnbound", got)
+	}
+	// And 混合失败：分通道结果保持无键
+	for i, ch := range rows[0].(map[string]any)["channels"].([]any) {
+		if got := ch.(map[string]any)["error_key"]; got != "" {
+			t.Errorf("混合失败的第 %d 条分通道结果 error_key=%v, want 空（回落原文）", i, got)
+		}
 	}
 }
