@@ -25,7 +25,8 @@ const (
 	hardeningUser2ID = int64(702)
 )
 
-// newChannelHardeningRouter 通道加固相关端点（登录用户 uid，指定角色）。
+// newChannelHardeningRouter 通道加固相关端点（登录用户 uid，指定角色）。含微信扫码登录
+// 两个端点：保存微信通道一律要带本人扫码登录的机器人，通道用例靠它铺夹具。
 func newChannelHardeningRouter(h *Handlers, uid int64, role string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -35,6 +36,8 @@ func newChannelHardeningRouter(h *Handlers, uid int64, role string) *gin.Engine 
 		c.Set("username", "tester")
 		c.Next()
 	})
+	r.POST("/notification/wx/qr/start", h.StartWxQRLogin)
+	r.GET("/notification/wx/qr/status", h.GetWxQRStatus)
 	r.POST("/notification/channels", h.CreateNotificationChannel)
 	r.GET("/notification/channels", h.ListNotificationChannels)
 	r.PUT("/notification/channels/:id", h.UpdateNotificationChannel)
@@ -174,6 +177,13 @@ func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 		t.Fatalf("set global qq cred: %v", err)
 	}
 	t.Cleanup(func() { _ = notify.ClearQQBotCredentials() })
+	// 全局微信登录凭据同样已配置：非管理员保存时不得回退到它（2026-12-08 裁定）
+	if err := notify.SetSettings(map[string]string{
+		notify.KeyWxBotCred: `{"token":"global-wx","baseUrl":"http://wx","accountId":"global-wx-bot","userId":"global-wx-user"}`,
+	}); err != nil {
+		t.Fatalf("set global wx cred: %v", err)
+	}
+	t.Cleanup(func() { _ = notify.SetSettings(map[string]string{notify.KeyWxBotCred: ""}) })
 	user := newChannelHardeningRouter(h, hardeningUserID, "user")
 	admin := newChannelHardeningRouter(h, hardeningAdminID, "admin")
 
@@ -216,13 +226,10 @@ func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 	if len(qqTarget) != 3 || qqTarget["openid"] != "o1" || qqTarget["appid"] != "own-app" || qqTarget["secret"] != "own-sec" {
 		t.Fatalf("非管理员 QQ 通道目标=%v, want 接收者 + 本人绑定的机器人凭据", qqTarget)
 	}
+	// 微信同理（2026-12-08 裁定）：只给接收者、本人没扫码 → 提示先扫码，不钉全局
 	status, out = doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("wx_clawbot", "my-wx", map[string]string{"receiver": "r1"}))
-	if status != http.StatusOK {
-		t.Fatalf("非管理员建微信通道 status=%d body=%v", status, out)
-	}
-	wxTarget := storedChannelTarget(t, createdChannelID(t, out))
-	if len(wxTarget) != 1 || wxTarget["receiver"] != "r1" {
-		t.Fatalf("非管理员微信通道目标=%v, want 仅 receiver", wxTarget)
+	if status != http.StatusBadRequest || out["message_key"] != "notify.wxBindRequired" {
+		t.Fatalf("非管理员没扫码建微信通道 status=%d key=%v, want 400 notify.wxBindRequired", status, out["message_key"])
 	}
 
 	// 管理员没有本人绑定、也没提交凭据 → 不再钉全局，提示先扫码（裁定同上）
@@ -591,13 +598,22 @@ func TestBotChannelCredentialKeys_receiverOnlyAndCaseInsensitive(t *testing.T) {
 		t.Errorf("接收者被一并抹掉: %s", target)
 	}
 
-	// 属主只改接收者（回写不带凭据键）→ 库内变体键的凭据原样带过去
-	status, out := doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"receiver\":\"r-new\"}"}`)
+	// 属主只改名、回写的接收者不变（不带凭据键）→ 库内变体键的凭据原样保留
+	status, out := doNotifyRequest(t, user, http.MethodPut, path, `{"name":"renamed","target":"{\"receiver\":\"r9\"}"}`)
 	if status != http.StatusOK {
-		t.Fatalf("属主改接收者 status=%d body=%v", status, out)
+		t.Fatalf("属主改名 status=%d body=%v", status, out)
 	}
-	if got := storedChannelTarget(t, id); got["receiver"] != "r-new" || got["Token"] != "tk" || got["BaseURL"] != "http://x" {
-		t.Fatalf("改接收者后库内凭据丢了: %v", got)
+	if got := storedChannelTarget(t, id); got["receiver"] != "r9" || got["Token"] != "tk" || got["BaseURL"] != "http://x" {
+		t.Fatalf("改名后库内凭据丢了: %v", got)
+	}
+
+	// 属主改接收者（回写不带凭据键）→ 拒：库内凭据不得被带到别的接收者身上，行不变
+	status, out = doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"receiver\":\"r-new\"}"}`)
+	if status != http.StatusBadRequest || out["message_key"] != "notify.wxBindRequired" {
+		t.Fatalf("属主改接收者 status=%d key=%v, want 400 notify.wxBindRequired", status, out["message_key"])
+	}
+	if got := storedChannelTarget(t, id); got["receiver"] != "r9" || got["Token"] != "tk" {
+		t.Fatalf("被拒的改接收者落库了: %v", got)
 	}
 
 	// 属主自己提交凭据键（含变体写法）→ 拒，库内不变
@@ -605,7 +621,7 @@ func TestBotChannelCredentialKeys_receiverOnlyAndCaseInsensitive(t *testing.T) {
 	if status != http.StatusBadRequest || out["message_key"] != "notify.channelTargetFieldNotAllowed" {
 		t.Fatalf("属主提交变体凭据键 status=%d key=%v, want 400 notify.channelTargetFieldNotAllowed", status, out["message_key"])
 	}
-	if got := storedChannelTarget(t, id); got["receiver"] != "r-new" || got["Token"] != "tk" {
+	if got := storedChannelTarget(t, id); got["receiver"] != "r9" || got["Token"] != "tk" {
 		t.Fatalf("被拒的更新落库了: %v", got)
 	}
 }
@@ -629,6 +645,12 @@ func newBindSessionRoleRouter(h *Handlers, uid int64, role string) *gin.Engine {
 func TestBindSession_cannotStealAnotherUsersSessionAndIsRateLimited(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
+	// 绑定会话按属主隔离：两人绑定了同一个 QQ 身份（同一 appid + openid——一个 QQ 绑了
+	// 两个面板账号），会话键因此相同；后来的一方不得覆盖先到的那次。
+	setOwnQQBinds(t, map[int64]qqBoundCred{
+		hardeningUserID:  {AppID: "a166f4-bot", Secret: "s", OpenID: "a166f4-victim"},
+		hardeningUser2ID: {AppID: "a166f4-bot", Secret: "s", OpenID: "a166f4-victim"},
+	})
 	victim := newBindSessionRoleRouter(h, hardeningUserID, "user")
 	attacker := newBindSessionRoleRouter(h, hardeningUser2ID, "user")
 	body := `{"type":"qq","scanner_id":"a166f4-victim","bot_key":"a166f4-bot"}`
@@ -667,10 +689,14 @@ func TestBindSession_cannotStealAnotherUsersSessionAndIsRateLimited(t *testing.T
 		t.Fatalf("属主取消 status=%d body=%v", status, out)
 	}
 
-	// 发起绑定会话按用户限流：每次新增一个保留 10 分钟的内存条目并唤醒一次对账
+	// 发起绑定会话按用户限流：每次新增一个保留 10 分钟的内存条目并唤醒一次对账。
+	// 发起会话要求扫码者就是本人绑定记录里的 openid：每一轮换一条绑定记录。
 	own := `{"type":"qq","scanner_id":"a166f4-own-%d","bot_key":"a166f4-bot"}`
 	// 攻击者在本测试开头已经发起过 1 次（那次被拒，但额度照占）：这里再发 limit-1 次
 	for i := range notifyBindSessionRateLimit - 1 {
+		qqTaskMu.Lock()
+		qqBoundByUser[hardeningUser2ID] = qqBoundCred{AppID: "a166f4-bot", Secret: "s", OpenID: fmt.Sprintf("a166f4-own-%d", i)}
+		qqTaskMu.Unlock()
 		if status, out := doNotifyRequest(t, attacker, http.MethodPost, "/notification/bind-session", fmt.Sprintf(own, i)); status != http.StatusOK {
 			t.Fatalf("窗口内第 %d 次发起 status=%d body=%v", i+1, status, out)
 		}

@@ -49,39 +49,55 @@ func TestBindSession_startRefusesToStealAnotherUsersSession(t *testing.T) {
 	}
 }
 
-func TestBindSession_nonAdminAbortKeepsPendingWxPin(t *testing.T) {
+// wxBotEnumerated 某机器人当前是否被 supervisor 枚举到。
+func wxBotEnumerated(botKey string) bool {
+	for _, b := range wxEnumerateBots() {
+		if wxCredKey(b) == botKey {
+			return true
+		}
+	}
+	return false
+}
+
+// 待钉凭据按用户记：取消会话只清得掉会话属主自己的那一份。别人用同一个机器人键
+// 建会话再取消，清不掉机器人主人的待钉凭据。
+func TestBindSession_abortClearsOnlySessionOwnersPendingWxPin(t *testing.T) {
+	newNotifyConnectorDB(t)
 	resetBindSessionsForTest(t)
+	// Given 用户 7 刚扫码确认了一个机器人，并发起了它的绑定会话
 	wxCtxMu.Lock()
-	oldPin, oldAt := wxConfirmedPin, wxConfirmedPinAt
-	wxConfirmedPin, wxConfirmedPinAt = &wxBotCred{AccountID: "B_PIN", Token: "tk", BaseURL: "http://x"}, time.Now()
+	wxPinsByUser[7] = &wxUserPin{Cred: wxBotCred{AccountID: "B7", Token: "tk7", BaseURL: "http://x", UserID: "wx7"}, At: time.Now()}
 	wxCtxMu.Unlock()
 	t.Cleanup(func() {
 		wxCtxMu.Lock()
-		wxConfirmedPin, wxConfirmedPinAt = oldPin, oldAt
+		delete(wxPinsByUser, 7)
 		wxCtxMu.Unlock()
 	})
-
-	// When/Then 非管理员建一个 bot_key 指向待钉账号的会话再取消 → 待钉凭据不得被清
-	if !StartBindSessionWithCred(8, "wx_clawbot", "wxU", "B_PIN", "") {
-		t.Fatal("发起应成功")
-	}
-	AbortBindSession(8, false, "wx_clawbot", "wxU", "B_PIN")
-	wxCtxMu.Lock()
-	kept := wxConfirmedPin != nil
-	wxCtxMu.Unlock()
-	if !kept {
-		t.Fatal("非管理员取消会话清掉了全局待钉微信凭据")
+	if !StartBindSessionWithCred(7, "wx_clawbot", "wx7", "B7", "") {
+		t.Fatal("属主发起应成功")
 	}
 
-	// 回归形状：管理员取消自己的会话 → 照旧清匹配的待钉凭据（防幽灵入站连接）
-	if !StartBindSessionWithCred(7, "wx_clawbot", "wxU2", "B_PIN", "") {
-		t.Fatal("管理员发起应成功")
+	// When 用户 8 用同一个机器人键建会话再取消
+	if !StartBindSessionWithCred(8, "wx_clawbot", "wx8", "B7", "") {
+		t.Fatal("他人发起应成功")
 	}
-	AbortBindSession(7, true, "wx_clawbot", "wxU2", "B_PIN")
-	wxCtxMu.Lock()
-	cleared := wxConfirmedPin == nil
-	wxCtxMu.Unlock()
-	if !cleared {
-		t.Fatal("管理员取消会话后待钉凭据仍在")
+	AbortBindSession(8, "wx_clawbot", "wx8", "B7")
+
+	// Then 用户 7 的待钉凭据与枚举不受影响
+	if scanner, bot := WxScanIdentity(7); scanner != "wx7" || bot != "B7" {
+		t.Fatalf("他人取消会话清掉了属主的待钉凭据: (%s, %s)", scanner, bot)
+	}
+	if !wxBotEnumerated("B7") {
+		t.Fatal("他人取消会话后属主的机器人不再被枚举")
+	}
+
+	// When 属主取消自己的会话
+	AbortBindSession(7, "wx_clawbot", "wx7", "B7")
+	// Then 待钉凭据清掉，幽灵 bot 不再枚举（防未保存通道的 bot 被建连）
+	if scanner, bot := WxScanIdentity(7); scanner != "" || bot != "" {
+		t.Errorf("属主取消会话后待钉凭据仍在: (%s, %s)", scanner, bot)
+	}
+	if wxBotEnumerated("B7") {
+		t.Error("属主取消会话后幽灵 bot 仍被枚举")
 	}
 }

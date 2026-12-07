@@ -181,7 +181,7 @@ func TestSendToChannels_titleSuffixOnlyForEvents(t *testing.T) {
 	}
 }
 
-// ---- 微信跳过原因区分凭据未配置 / 会话待刷新 ----------------------
+// ---- 微信跳过原因区分未绑定机器人 / 会话待刷新 ----------------------
 
 func TestSendToChannels_wxSkipReasonDistinguishesCredentials(t *testing.T) {
 	_ = newNotifySchemaDB(t)
@@ -193,18 +193,19 @@ func TestSendToChannels_wxSkipReasonDistinguishesCredentials(t *testing.T) {
 
 	msg := Message{EventType: "cfg.caddy_apply_failed", Level: "warn", Title: "T", Body: "B"}
 
-	// receiver 空 → 凭据未配置
+	// receiver 空 → 通道不可用：按「未绑定机器人」跳过，原因带稳定键（2026-12-08 起
+	// 微信发送不再回退全局登录凭据，没带机器人凭据的通道一律算未绑定机器人）
 	errs, _ := sendToChannels(context.Background(), 0, 1,
 		[]deliveryTarget{{ChannelID: 1, Type: "wx_clawbot", Target: `{"receiver":""}`}}, nil, "", msg)
-	if len(errs) != 1 || !strings.Contains(errs[0].msg, "微信凭据未配置") {
-		t.Fatalf("receiver 空应报“微信凭据未配置”: %v", errs)
+	if len(errs) != 1 || errs[0].key != "notify.wxBotUnbound" {
+		t.Fatalf("receiver 空应按“未绑定机器人”跳过并带稳定键: %v", errs)
 	}
 
-	// receiver 有值、token/key 空（无全局凭据）→ 凭据未配置
+	// receiver 有值、登录令牌空（不回退全局凭据）→ 同上
 	errs, _ = sendToChannels(context.Background(), 0, 1,
 		[]deliveryTarget{{ChannelID: 2, Type: "wx_clawbot", Target: `{"receiver":"wxid-x"}`}}, nil, "", msg)
-	if len(errs) != 1 || !strings.Contains(errs[0].msg, "微信凭据未配置") {
-		t.Fatalf("token/key 空应报“微信凭据未配置”: %v", errs)
+	if len(errs) != 1 || errs[0].key != "notify.wxBotUnbound" {
+		t.Fatalf("登录令牌空应按“未绑定机器人”跳过并带稳定键: %v", errs)
 	}
 
 	// 凭据齐全但会话未就绪 → 会话待刷新

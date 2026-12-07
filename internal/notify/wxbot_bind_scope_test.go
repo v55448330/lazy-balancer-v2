@@ -1,101 +1,75 @@
 package notify
 
-// 微信扫码绑定作用域回归（用户实测"未扫码跳 wxid + 保存后发送失败"）：
-// 新扫码会话清除旧 pin/旧入站捕获；扫码期间旧 bot 入站消息不得泄漏旧 wxid；
-// 本次扫码确认后 receiver=本次扫码者 wxid（与钉住凭据一致，防错配发送失败）。
+// 微信扫码绑定的归属（用户实测「未扫码跳 wxid + 保存后发送失败」的按用户版）：
+// 重新扫码清掉的是自己的旧待钉凭据；扫码进行中不回填任何入站接收者（旧 bot 的
+// 入站消息不得在本轮扫码确认前泄漏为接收者）；确认后接收者=本次扫码者 wxid，与
+// 钉进通道的凭据一致。
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
 
 func TestWxBindScope_NoLeakBeforeScan(t *testing.T) {
 	newNotifyConnectorDB(t)
-	// 全局首 bot 已登录（WxBotLoggedIn=true）
-	if err := saveWxBotCred(wxBotCred{Token: "TG", BaseURL: "http://g", AccountID: "BG", UserID: "UG"}); err != nil {
-		t.Fatalf("播种全局凭据: %v", err)
-	}
-	var confirmed atomic.Bool
-	qrSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/ilink/bot/get_bot_qrcode":
-			_, _ = w.Write([]byte(`{"qrcode":"QRNEW","qrcode_img_content":"img"}`))
-		case "/ilink/bot/get_qrcode_status":
-			if confirmed.Load() {
-				_, _ = w.Write([]byte(`{"status":"confirmed","bot_token":"TNEW","ilink_bot_id":"BNEW","ilink_user_id":"U_NEW","baseurl":"http://new"}`))
-			} else {
-				_, _ = w.Write([]byte(`{"status":"wait"}`))
-			}
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	oldCode, oldStatus := wxQRCodeURL, wxQRStatusURL
-	wxQRCodeURL, wxQRStatusURL = qrSrv.URL+"/ilink/bot/get_bot_qrcode", qrSrv.URL+"/ilink/bot/get_qrcode_status"
-	t.Cleanup(func() {
-		wxQRCodeURL, wxQRStatusURL = oldCode, oldStatus
-		qrSrv.Close()
-		wxCtxMu.Lock()
-		wxPendingQR, wxConfirmedPin, wxPendingInbound = "", nil, wxInboundCapture{}
-		wxCtxMu.Unlock()
-	})
+	fake := newWxFakeILink(t)
 	ctx := context.Background()
 
-	// Given 残留旧会话态（上一次扫码 pin + 旧入站捕获）
-	wxCtxMu.Lock()
-	wxConfirmedPin = &wxBotCred{UserID: "OLD_SCANNER"}
-	wxPendingInbound = wxInboundCapture{Receiver: "OLD_INBOUND", At: time.Now()}
-	wxCtxMu.Unlock()
+	// Given 用户 7 已有一个在线机器人（通道里钉着 B7）和它的旧入站接收者
+	seedWxChannel(t, 7, `{"receiver":"r7","token":"T7","account_id":"B7","baseurl":"http://b7"}`)
+	noteWxInboundCapture("B7", "OLD_INBOUND")
+	// And 残留上一次扫码的旧待钉凭据
+	wxScanAndConfirm(t, fake, 7, false, "B_OLD", "OLD_SCANNER")
 
-	// When 发起新扫码会话
-	if _, err := WxQRLoginStart(ctx); err != nil {
+	// When 用户 7 重新发起扫码
+	img, err := WxQRLoginStart(ctx, 7, false)
+	if err != nil {
 		t.Fatalf("产码失败: %v", err)
 	}
-	// Then 旧 pin/旧入站捕获被清，未扫码不回填
-	if !WxQRLoginActive() {
-		t.Errorf("新扫码会话应 active")
+	if !WxQRLoginActiveFor(7) {
+		t.Fatal("新扫码会话应 active")
 	}
-	if WxDefaultReceiver() != "" {
-		t.Errorf("未扫码不应回填旧扫码者, got %q", WxDefaultReceiver())
+	// Then 旧待钉凭据被清，未扫码不回填旧扫码者
+	if got := WxDefaultReceiver(7); got != "" {
+		t.Errorf("未扫码不应回填旧扫码者, got %q", got)
 	}
-	if WxTakePendingReceiver(3*time.Minute) != "" {
-		t.Errorf("新会话应清除旧入站捕获")
+	// And 扫码进行中不回填任何入站接收者（旧 bot 的入站消息不得泄漏旧 wxid）
+	if got := WxTakePendingReceiver(7, 3*time.Minute); got != "" {
+		t.Errorf("扫码进行中不应回填入站接收者, got %q", got)
 	}
 
-	// When 扫码期间旧 bot 入站消息到达（重新污染捕获）
-	noteWxInboundCapture("OLD_INBOUND")
-	// Then 本次扫码未确认 → pin 仍空（bind-state 据 WxQRLoginActive 屏蔽入站捕获）
-	if _, conf, err := WxQRLoginPoll(ctx); err != nil || conf {
+	// When 扫码期间旧 bot 又收到入站消息，而本次扫码尚未被确认
+	noteWxInboundCapture("B7", "OLD_INBOUND")
+	if _, conf, err := WxQRLoginPoll(ctx, 7, ""); err != nil || conf {
 		t.Fatalf("未扫码应 wait, conf=%v err=%v", conf, err)
 	}
-	if WxDefaultReceiver() != "" {
-		t.Errorf("扫码期间旧入站消息不得泄漏为 receiver, got %q", WxDefaultReceiver())
+	// Then 仍不回填；bind-state 以「本人扫码进行中」为据屏蔽入站捕获
+	if got := WxTakePendingReceiver(7, 3*time.Minute); got != "" {
+		t.Errorf("扫码期间旧入站消息不得泄漏为 receiver, got %q", got)
 	}
-	if !WxQRLoginActive() {
-		t.Errorf("未确认前应仍 active（屏蔽入站回填）")
+	if !WxQRLoginActiveFor(7) {
+		t.Fatal("未确认前应仍 active（屏蔽入站回填）")
 	}
 
-	// When 本次扫码确认（二登，全局已存在）
-	confirmed.Store(true)
-	if _, conf, err := WxQRLoginPoll(ctx); err != nil || !conf {
+	// When 本次扫码确认
+	fake.confirm(strings.TrimPrefix(img, "img-"), "B_NEW", "U_NEW")
+	if _, conf, err := WxQRLoginPoll(ctx, 7, ""); err != nil || !conf {
 		t.Fatalf("本次扫码应确认, conf=%v err=%v", conf, err)
 	}
-	// Then receiver=本次扫码者 wxid（与钉住凭据一致）
-	if got := WxDefaultReceiver(); got != "U_NEW" {
+	// Then 接收者=本次扫码者 wxid（与钉住凭据一致）
+	if got := WxDefaultReceiver(7); got != "U_NEW" {
 		t.Errorf("确认后 receiver 应=本次扫码者 U_NEW, got %q", got)
 	}
-	// 钉住消费 pin，target 凭据/接收者一致
-	pinned := WxPinChannelTarget(`{"receiver":"U_NEW"}`)
-	if !strings.Contains(pinned, "TNEW") || !strings.Contains(pinned, "U_NEW") {
-		t.Errorf("钉住 target 应含本次凭据 TNEW+U_NEW, got %s", pinned)
+	// And 钉住 target 的凭据/接收者一致
+	pinned := WxPinChannelTarget(7, `{"receiver":"U_NEW"}`)
+	if !strings.Contains(pinned, `"token":"T_B_NEW"`) || !strings.Contains(pinned, `"user_id":"U_NEW"`) {
+		t.Errorf("钉住 target 应含本次凭据, got %s", pinned)
 	}
-	if WxDefaultReceiver() != "" {
-		t.Errorf("钉住应消费 pin, got %q", WxDefaultReceiver())
+	// And 通道保存成功后才消费待钉凭据（下一个新通道弹框不再回填这次扫码者）
+	WxConsumeScan(7)
+	if got := WxDefaultReceiver(7); got != "" {
+		t.Errorf("保存成功后应消费待钉凭据, got %q", got)
 	}
 }

@@ -123,13 +123,15 @@ func isSelfServicePath(path string) bool {
 // 写路由（2026-12-07 用户裁定）：
 //   - 事件与日报 7 条（订阅、规则更新与测试、日报保存/预览/测试、重发自己的投递）——
 //     只决定「发到用户已有的通道」；
-//   - 通道与绑定 7 条（通道的新建/修改/删除/测试、绑定会话的发起与取消、QQ 绑定码）——
+//   - 通道与绑定 8 条（通道的新建/修改/删除/测试、绑定会话的发起与取消、QQ 绑定码、
+//     微信扫码登录发起）——
 //     在出站与凭据防护落地后放开（2026-12-07 第二步）：属主不是管理员的 webhook 通道
 //     只能指向公网地址（保存时校验 + 发送时拨号闸，见 notify/outbound_guard.go）；机器人
-//     凭据键只由管理员提交，列表对非管理员属主隐藏；每人通道数有上限；测试与重发按
+//     凭据键非管理员不得提交（由保存路径从本人扫码钉入），列表对非管理员属主隐藏；
+//     每人通道数有上限；测试与重发按
 //     用户限流。
 //
-// 逐条登记「方法 + 路由模板」而不用前缀：同域的 settings / wx/qr / admin/* /
+// 逐条登记「方法 + 路由模板」而不用前缀：同域的 settings / admin/* /
 // daily/trigger 是管理动作（admin 组）。属主校验在各 handler：订阅、日报、重发、
 // 通道恒作用于本人；规则更新与测试仅管理员可经 ?user_id 代管。清单与路由表的对应由
 // TestNotificationWriteRoutes_areAllClassified 钉住（新增通知写路由必须先归类——
@@ -151,6 +153,7 @@ var notificationSelfServiceWrites = map[string]struct{}{
 	http.MethodPost + " /api/v1/notification/bind-session":          {},
 	http.MethodDelete + " /api/v1/notification/bind-session":        {},
 	http.MethodPost + " /api/v1/notification/qq/bind-code":          {},
+	http.MethodPost + " /api/v1/notification/wx/qr/start":           {},
 }
 
 // isNotificationSelfServiceWrite 报告「方法 + 路由模板」是否属于通知中心的自助写。

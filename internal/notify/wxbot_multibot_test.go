@@ -2,11 +2,13 @@ package notify
 
 // 微信多机器人凭据回归（对称 QQ 根因）：①第二次扫码登录不覆盖全局登录态
 // （入站长轮询仍首 bot），新凭据经通道 target 钉住；②出站用 target 的
-// token/baseurl，存量 target 无凭据回退全局；③「绑定测试」确认弹框会话（建通道交保存路径）。
+// token/baseurl，没带凭据的 target 不回退全局（2026-12-08 裁定）；③「绑定测试」
+// 确认弹框会话（建通道交保存路径）。
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -50,27 +52,31 @@ func seedWxGlobalCred(t *testing.T, token, baseURL string) {
 	t.Cleanup(func() { _ = SetSettings(map[string]string{KeyWxBotCred: ""}) })
 }
 
-// 出站凭据钉住：target 带 token/baseurl 用第二 bot；存量无凭据回退全局。
+// 出站凭据钉住：target 带 token/baseurl 用第二 bot；没带凭据的 target 不回退全局，
+// 在任何请求发出之前失败并带稳定键。
 func TestWxSendUsesTargetPinnedCredentials(t *testing.T) {
 	newNotifyConnectorDB(t)
 	m := setupWxSendMock(t)
 	seedWxGlobalCred(t, "T_GLOBAL", m.server.URL)
 	cacheWxContextToken("B2", "r1", "ctx-1")
-	cacheWxContextToken("AG", "r2", "ctx-2")
 	ctx := context.Background()
 	// When 第二 bot target 出站
 	if err := SendWxText(ctx, `{"receiver":"r1","token":"T_B","baseurl":"`+m.server.URL+`","account_id":"B2","user_id":"U2"}`, "hi"); err != nil {
 		t.Fatalf("target 凭据出站失败: %v", err)
 	}
-	// When 存量 target（无凭据）出站
-	if err := SendWxText(ctx, `{"receiver":"r2"}`, "hi"); err != nil {
-		t.Fatalf("存量回退出站失败: %v", err)
+	// When 没带凭据的 target 出站（全局登录凭据已配置）
+	err := SendWxText(ctx, `{"receiver":"r2"}`, "hi")
+	if !errors.Is(err, errWxBotUnbound) {
+		t.Fatalf("没带凭据的 target 应按未绑定机器人失败, err = %v", err)
 	}
-	// Then 依次用第二 bot / 全局 bot 的 token
+	if got := SendFailureKey(err); got != "notify.wxBotUnbound" {
+		t.Errorf("稳定键 = %q, want notify.wxBotUnbound", got)
+	}
+	// Then 只发出了第二 bot token 的那一次请求
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.auths) != 2 || m.auths[0] != "Bearer T_B" || m.auths[1] != "Bearer T_GLOBAL" {
-		t.Errorf("出站 Authorization=%v, want [Bearer T_B Bearer T_GLOBAL]", m.auths)
+	if len(m.auths) != 1 || m.auths[0] != "Bearer T_B" {
+		t.Errorf("出站 Authorization=%v, want [Bearer T_B]", m.auths)
 	}
 }
 
@@ -98,26 +104,26 @@ func TestWxQRSecondLoginKeepsGlobal(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
-	oldCode, oldStatus := wxQRCodeURL, wxQRStatusURL
-	wxQRCodeURL, wxQRStatusURL = qrSrv.URL+"/ilink/bot/get_bot_qrcode", qrSrv.URL+"/ilink/bot/get_qrcode_status"
+	oldCode, oldStatus := WxQRCodeURL, WxQRStatusURL
+	WxQRCodeURL, WxQRStatusURL = qrSrv.URL+"/ilink/bot/get_bot_qrcode", qrSrv.URL+"/ilink/bot/get_qrcode_status"
 	t.Cleanup(func() {
-		wxQRCodeURL, wxQRStatusURL = oldCode, oldStatus
+		WxQRCodeURL, WxQRStatusURL = oldCode, oldStatus
 		qrSrv.Close()
 		wxCtxMu.Lock()
-		wxPendingQR = ""
-		wxConfirmedPin = nil
+		wxLoginSessions = map[int64]*wxLoginSession{}
+		wxPinsByUser = map[int64]*wxUserPin{}
 		wxContextTokens = map[string]map[string]string{}
 		wxUpdatesBufs = map[string]string{}
-		wxPendingInbound = wxInboundCapture{}
+		wxInboundByBot = map[string]wxInboundCapture{}
 		wxCtxMu.Unlock()
 	})
 	ctx := context.Background()
 
 	// Given 首 bot 扫码登录 → 落全局
-	if _, err := WxQRLoginStart(ctx); err != nil {
+	if _, err := WxQRLoginStart(ctx, 1, true); err != nil {
 		t.Fatalf("首次产码失败: %v", err)
 	}
-	if _, confirmed, err := WxQRLoginPoll(ctx); err != nil || !confirmed {
+	if _, confirmed, err := WxQRLoginPoll(ctx, 1, ""); err != nil || !confirmed {
 		t.Fatalf("首次登录未确认: confirmed=%v err=%v", confirmed, err)
 	}
 	if cred, ok := loadWxBotCred(); !ok || cred.Token != "T1" {
@@ -130,10 +136,10 @@ func TestWxQRSecondLoginKeepsGlobal(t *testing.T) {
 	wxCtxMu.Unlock()
 
 	// When 第二 bot 扫码登录
-	if _, err := WxQRLoginStart(ctx); err != nil {
+	if _, err := WxQRLoginStart(ctx, 1, true); err != nil {
 		t.Fatalf("二次产码失败: %v", err)
 	}
-	if _, confirmed, err := WxQRLoginPoll(ctx); err != nil || !confirmed {
+	if _, confirmed, err := WxQRLoginPoll(ctx, 1, ""); err != nil || !confirmed {
 		t.Fatalf("二次登录未确认: confirmed=%v err=%v", confirmed, err)
 	}
 	// Then 全局仍是首 bot（长轮询不掉线），会话态不被清空
@@ -150,7 +156,7 @@ func TestWxQRSecondLoginKeepsGlobal(t *testing.T) {
 		t.Error("二登清空了首 bot 的 getupdates 游标")
 	}
 	// Then 新凭据经通道 target 钉住
-	pinned := WxPinChannelTarget(`{"receiver":"r9"}`)
+	pinned := WxPinChannelTarget(1, `{"receiver":"r9"}`)
 	var tm map[string]any
 	if err := json.Unmarshal([]byte(pinned), &tm); err != nil {
 		t.Fatalf("钉住 target 非 JSON: %v", err)
@@ -159,22 +165,18 @@ func TestWxQRSecondLoginKeepsGlobal(t *testing.T) {
 		t.Errorf("钉住 target=%s, want 第二 bot 凭据", pinned)
 	}
 	// 已带凭据的 target 原样保留
-	if got := WxPinChannelTarget(`{"receiver":"r9","token":"TX"}`); got != `{"receiver":"r9","token":"TX"}` {
+	if got := WxPinChannelTarget(1, `{"receiver":"r9","token":"TX"}`); got != `{"receiver":"r9","token":"TX"}` {
 		t.Errorf("已钉住 target 被改写: %s", got)
 	}
-	// 无待钉新凭据时回退全局
-	wxCtxMu.Lock()
-	wxConfirmedPin = nil
-	wxCtxMu.Unlock()
-	pinned = WxPinChannelTarget(`{"receiver":"r8"}`)
-	tm = nil
-	_ = json.Unmarshal([]byte(pinned), &tm)
-	if tm["token"] != "T1" {
-		t.Errorf("回退全局钉住=%s, want token T1", pinned)
+	// 通道保存成功后消费待钉凭据；之后没有待钉凭据时不再回退全局（2026-12-08 裁定：
+	// 微信通道一律带属主自己扫码登录的机器人）
+	WxConsumeScan(1)
+	if got := WxPinChannelTarget(1, `{"receiver":"r8"}`); got != `{"receiver":"r8"}` {
+		t.Errorf("无待钉凭据时 target 被改写（不得回退全局）: %s", got)
 	}
 	// 全局亦无 → 原样返回（发送侧 fail-loud）
 	_ = SetSettings(map[string]string{KeyWxBotCred: ""})
-	if got := WxPinChannelTarget(`{"receiver":"r7"}`); got != `{"receiver":"r7"}` {
+	if got := WxPinChannelTarget(1, `{"receiver":"r7"}`); got != `{"receiver":"r7"}` {
 		t.Errorf("无凭据时 target 被改写: %s", got)
 	}
 }

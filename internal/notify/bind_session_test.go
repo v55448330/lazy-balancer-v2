@@ -6,6 +6,7 @@ package notify
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func clearBindSessions() {
@@ -119,7 +120,7 @@ func TestEnumerateIncludesPendingBindCreds(t *testing.T) {
 	t.Cleanup(func() {
 		clearBindSessions()
 		wxCtxMu.Lock()
-		wxConfirmedPin = nil
+		delete(wxPinsByUser, 7)
 		wxCtxMu.Unlock()
 		// 排空残留唤醒（无 supervisor 消费时缓冲留存，污染后续连接测试对账时序）。
 		select {
@@ -137,9 +138,7 @@ func TestEnumerateIncludesPendingBindCreds(t *testing.T) {
 	if !foundQQ {
 		t.Errorf("qqEnumerateBots 应含待绑定凭据 APP_PENDING（破死锁）")
 	}
-	wxCtxMu.Lock()
-	wxConfirmedPin = &wxBotCred{Token: "T_PIN", AccountID: "B_PIN", UserID: "U_PIN"}
-	wxCtxMu.Unlock()
+	wxPinsByUser[7] = &wxUserPin{Cred: wxBotCred{Token: "T_PIN", AccountID: "B_PIN", UserID: "U_PIN"}, At: time.Now()}
 	foundWx := false
 	for _, b := range wxEnumerateBots() {
 		if wxCredKey(b) == "B_PIN" {
@@ -159,23 +158,18 @@ func TestAbortBindSessionClearsGhost(t *testing.T) {
 	t.Cleanup(func() {
 		clearBindSessions()
 		wxCtxMu.Lock()
-		wxConfirmedPin = nil
+		delete(wxPinsByUser, 7)
 		wxCtxMu.Unlock()
 	})
 	// wx：会话+pin 存在→取消后会话 idle、pin 清、不再枚举
 	StartBindSessionWithCred(7, "wx_clawbot", "wxU", "B_GHOST", "")
-	wxCtxMu.Lock()
-	wxConfirmedPin = &wxBotCred{Token: "T_G", AccountID: "B_GHOST", UserID: "wxU"}
-	wxCtxMu.Unlock()
-	AbortBindSession(7, true, "wx_clawbot", "wxU", "B_GHOST")
+	wxPinsByUser[7] = &wxUserPin{Cred: wxBotCred{Token: "T_G", AccountID: "B_GHOST", UserID: "wxU"}, At: time.Now()}
+	AbortBindSession(7, "wx_clawbot", "wxU", "B_GHOST")
 	if phase, _ := PollBindSession(7, "wx_clawbot", "wxU", "B_GHOST"); phase != "idle" {
 		t.Errorf("取消后 wx 会话应 idle, got %q", phase)
 	}
-	wxCtxMu.Lock()
-	pin := wxConfirmedPin
-	wxCtxMu.Unlock()
-	if pin != nil {
-		t.Errorf("取消应清 wx 匹配 pin")
+	if scanner, bot := WxScanIdentity(7); scanner != "" || bot != "" {
+		t.Errorf("取消应清 wx 匹配 pin, got (%s, %s)", scanner, bot)
 	}
 	for _, b := range wxEnumerateBots() {
 		if wxCredKey(b) == "B_GHOST" {
@@ -184,7 +178,7 @@ func TestAbortBindSessionClearsGhost(t *testing.T) {
 	}
 	// qq：会话携带 secret→取消后不再枚举
 	StartBindSessionWithCred(7, "qq", "oU", "APP_GHOST", "SEC_G")
-	AbortBindSession(7, true, "qq", "oU", "APP_GHOST")
+	AbortBindSession(7, "qq", "oU", "APP_GHOST")
 	for _, b := range PendingBindQQCreds() {
 		if b.AppID == "APP_GHOST" {
 			t.Errorf("取消后 qq 不应再枚举幽灵凭据")

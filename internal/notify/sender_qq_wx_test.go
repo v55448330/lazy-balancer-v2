@@ -46,7 +46,8 @@ func newNotifyConnectorDB(t *testing.T) {
 		secretKeyPath = oldKeyPath
 		resetSecretKeyCache()
 		_ = database.Close()
-		// per-bot 态隔离：登记表与 wx 会话路由态清零，防跨测试污染。
+		// per-bot / per-user 态隔离：登记表、wx 会话路由态与按用户的扫码会话/待钉凭据/
+		// 入站捕获清零，防跨测试污染。
 		qqLinks.mu.Lock()
 		qqLinks.links = nil
 		qqLinks.first = ""
@@ -58,9 +59,9 @@ func newNotifyConnectorDB(t *testing.T) {
 		wxCtxMu.Lock()
 		wxContextTokens = map[string]map[string]string{}
 		wxUpdatesBufs = map[string]string{}
-		wxConfirmedPin = nil
-		wxPendingQR = ""
-		wxPendingInbound = wxInboundCapture{}
+		wxLoginSessions = map[int64]*wxLoginSession{}
+		wxPinsByUser = map[int64]*wxUserPin{}
+		wxInboundByBot = map[string]wxInboundCapture{}
 		wxCtxMu.Unlock()
 	})
 }
@@ -103,16 +104,9 @@ func TestQQSenderSendMissingCredentials(t *testing.T) {
 
 func TestWxSenderSendFailsLoudWithoutContextToken(t *testing.T) {
 	newNotifyConnectorDB(t)
-	// 登录态已配置但接收方从未发过消息：context_token 缺失必须 fail-loud。
-	if err := SetSettings(map[string]string{
-		KeyWxBotCred: `{"token":"test-token","baseUrl":"","accountId":"b@im.bot","userId":"u@im.wechat"}`,
-	}); err != nil {
-		t.Fatalf("写入登录态失败: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = SetSettings(map[string]string{KeyWxBotCred: ""})
-	})
-	err := SendWxText(context.Background(), `{"receiver":"fresh-wxid-`+t.Name()+`"}`, "hello")
+	// 通道带自己的登录凭据（2026-12-08 起不再回退全局），但接收方从未发过消息：
+	// context_token 缺失必须 fail-loud。
+	err := SendWxText(context.Background(), `{"receiver":"fresh-wxid-`+t.Name()+`","token":"test-token","account_id":"b@im.bot","user_id":"u@im.wechat"}`, "hello")
 	if err == nil || !strings.Contains(err.Error(), "会话上下文") {
 		t.Errorf("缺 context_token 应明确报错, got %v", err)
 	}
@@ -122,7 +116,8 @@ func TestWxSenderTestOfflineClearError(t *testing.T) {
 	newNotifyConnectorDB(t)
 	wxLinks.setFirst("B_OFF")
 	wxLinks.register("B_OFF").set(false, "")
-	err := wxSender{}.Test(context.Background(), `{"receiver":"wx1"}`)
+	// 通道带自己的凭据（2026-12-08 起不再回退全局），才走得到离线分支
+	err := wxSender{}.Test(context.Background(), `{"receiver":"wx1","token":"T_OFF","account_id":"B_OFF"}`)
 	if err == nil || !strings.Contains(err.Error(), "离线") {
 		t.Errorf("连接离线应明确报错, got %v", err)
 	}
@@ -232,7 +227,7 @@ func TestWxConnectionStopClearsLinkAndBlocksSend(t *testing.T) {
 	if connected, _, _ := WxLinkStatus(); connected {
 		t.Fatal("连接任务停止后首 bot 应置离线")
 	}
-	err := wxSender{}.Send(context.Background(), `{"receiver":"wxid_1"}`, Message{Title: "t", Body: "b"})
+	err := wxSender{}.Send(context.Background(), `{"receiver":"wxid_1","token":"T_STOP","account_id":"B_STOP"}`, Message{Title: "t", Body: "b"})
 	if err == nil || !strings.Contains(err.Error(), "服务未运行") {
 		t.Errorf("停止后出站 Send 应失败含“服务未运行”, got %v", err)
 	}

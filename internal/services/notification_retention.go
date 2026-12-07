@@ -102,6 +102,6 @@ func NotificationDeliveryRetentionCleanup(ctx context.Context) (NotificationDeli
 	if n, err := notify.PruneWxContextTokens(7 * 24 * time.Hour); err == nil {
 		result.WxContexts = n
 	}
-	result.BindSessions = notify.PruneBindSessions(10 * time.Minute)
+	result.BindSessions = notify.PruneBindSessions(notify.BindSessionTTL)
 	return result, nil
 }

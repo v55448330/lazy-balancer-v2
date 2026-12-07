@@ -191,8 +191,8 @@ type channelSendResult struct {
 	durMs  int64
 }
 
-// wxChannelCredentialsConfigured 微信通道凭据是否齐备（receiver 与 bot 键/
-// 登录令牌都来自 target 或全局凭据）。未配置与会话过期要给出不同的跳过文案。
+// wxChannelCredentialsConfigured 微信通道凭据是否齐备（receiver 与登录令牌都钉在
+// target 里，不回退全局）。没带机器人与登录态过期要给出不同的跳过原因。
 func wxChannelCredentialsConfigured(targetJSON string) bool {
 	var cfg struct {
 		Receiver string `json:"receiver"`
@@ -215,7 +215,7 @@ func sendOneChannel(ctx context.Context, ch deliveryTarget, channelTpl, eventTpl
 	// 凭据与会话过期是两种用户动作，文案必须区分。
 	if ch.Type == "wx_clawbot" && !wxSessionReadyForDelivery(ch.Target) {
 		if !wxChannelCredentialsConfigured(ch.Target) {
-			return channelSendResult{errMsg: "微信凭据未配置（receiver/登录令牌为空）；请重新扫码登录并在通道配置中重新绑定"}
+			return channelSendResult{errMsg: errWxBotUnbound.Error(), key: SendFailureKey(errWxBotUnbound)}
 		}
 		return channelSendResult{errMsg: "微信会话未就绪（会话待刷新，已跳过发送）；请让该微信先给机器人发消息重建会话，或重新扫码绑定"}
 	}

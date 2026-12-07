@@ -41,6 +41,15 @@ func bindSessionKey(typ, scannerID, botKey string) string {
 	return typ + "|" + scannerID + "|" + botKey
 }
 
+// BindSessionTTL 绑定会话保留期。弹框关闭后不再有请求来收尾，只能按时间清；发起
+// 会话时顺带清一遍（日清理一天才跑一次，任务停用则永不清），条目数因此有界：每用户
+// 每分钟至多发起限流条数 × 保留期。
+const BindSessionTTL = 10 * time.Minute
+
+// BindSessionFieldMax 绑定会话标识字段（扫码者 / 机器人）的长度上限：条目连同键
+// （类型|扫码者|机器人）留在内存里到过期为止，大小必须有界。
+const BindSessionFieldMax = 128
+
 // StartBindSession 弹框扫码确认后注册会话（待发送「绑定测试」）。
 func StartBindSession(userID int64, typ, scannerID, botKey string) {
 	StartBindSessionWithCred(userID, typ, scannerID, botKey, "")
@@ -48,14 +57,16 @@ func StartBindSession(userID int64, typ, scannerID, botKey string) {
 
 // StartBindSessionWithCred 注册会话并携带 bot 凭据（QQ secret）。supervisor 枚举
 // 待绑定凭据提前建连——否则「连接测试→发消息→确认→保存」与「保存才注册凭据」
-// 互为前置形成死锁（二登 bot 卡连接测试根因）。wx 凭据经 wxConfirmedPin 枚举。
-// 返回 false=未注册：同一会话键（类型|扫码者|机器人）正由另一个用户进行。键的
-// 三元组全由请求方提供，不设属主检查就能用别人的扫码者与机器人覆盖他进行中的
-// 会话（对方轮询得到 idle、取消无效）。
+// 互为前置形成死锁（二登 bot 卡连接测试根因）。wx 凭据经各用户的待钉凭据枚举。
+// 返回 false=未注册：同一会话键（类型|扫码者|机器人）正由另一个用户进行，或字段
+// 超长。键的三元组全由请求方提供，不设属主检查就能用别人的扫码者与机器人覆盖他
+// 进行中的会话（对方轮询得到 idle、取消无效）。
 func StartBindSessionWithCred(userID int64, typ, scannerID, botKey, secret string) bool {
-	if scannerID == "" {
+	if scannerID == "" || len(typ) > 16 || len(scannerID) > BindSessionFieldMax || len(botKey) > BindSessionFieldMax || len(secret) > 256 {
 		return false
 	}
+	// 发起时顺带清掉过期会话（见 BindSessionTTL）。
+	PruneBindSessions(BindSessionTTL)
 	key := bindSessionKey(typ, scannerID, botKey)
 	bindSessionMu.Lock()
 	if s := bindSessions[key]; s != nil && s.UserID != userID {
@@ -84,6 +95,21 @@ func StartBindSessionWithCred(userID int64, typ, scannerID, botKey, secret strin
 type pendingQQCred struct {
 	cred      qqBotCred
 	confirmed bool
+}
+
+// wxExpiredPin 过期绑定会话对应的（会话属主, 机器人）：待钉凭据按用户记，只清这个
+// 用户名下这个机器人的那一份。
+type wxExpiredPin struct {
+	uid    int64
+	botKey string
+}
+
+// wxDropOwnPinLocked 用户名下的待钉凭据属于 botKey 这个机器人时清掉（wxCtxMu 必须
+// 已持有）。
+func wxDropOwnPinLocked(uid int64, botKey string) {
+	if pin := wxPinsByUser[uid]; pin != nil && pin.Cred.AccountID == botKey {
+		delete(wxPinsByUser, uid)
+	}
 }
 
 // pendingBindQQCreds 活跃绑定会话携带的 QQ 待绑定凭据（枚举内部用，带 phase）。
@@ -125,6 +151,48 @@ func PollBindSession(userID int64, typ, scannerID, botKey string) (phase, receiv
 	return s.Phase, s.Receiver
 }
 
+// PollBindSessionView 弹框轮询会话 phase 与对应机器人的连接态。连接态只随本人的会话
+// 返回：会话标识不构成访问凭据，他人持同一三元组不得借轮询探知这个机器人此刻是否
+// 在线；没有本人的会话（idle）时 connected 恒为 false。
+func PollBindSessionView(userID int64, typ, scannerID, botKey string) (phase, receiver string, connected bool) {
+	phase, receiver = PollBindSession(userID, typ, scannerID, botKey)
+	if phase != "idle" {
+		connected = BindSessionConnected(typ, botKey)
+	}
+	return phase, receiver, connected
+}
+
+// WxConfirmedScan 用户「重新绑定」正在用的机器人登录凭据：本人待钉的扫码凭据，且它
+// 上面的绑定会话已收到入站「绑定测试」确认（弹框在会话确认后才保存）。只读一次——
+// 返回的这份就是随后钉进通道的那份（判据与钉入分两次读，中间可能已换了一份）。
+// 没有待钉凭据（含已过期）或会话未确认返回 ok=false。
+func WxConfirmedScan(userID int64) (wxBotCred, bool) {
+	wxCtxMu.Lock()
+	pin := wxFreshPinLocked(userID)
+	wxCtxMu.Unlock()
+	if pin == nil || pin.AccountID == "" {
+		return wxBotCred{}, false
+	}
+	bindSessionMu.Lock()
+	defer bindSessionMu.Unlock()
+	s := bindSessions[bindSessionKey("wx_clawbot", pin.UserID, pin.AccountID)]
+	if s == nil || s.UserID != userID || s.Phase != "confirmed" {
+		return wxBotCred{}, false
+	}
+	return *pin, true
+}
+
+// WxPinConfirmedScan 「重新绑定」保存时把 WxConfirmedScan 那份凭据钉进提交的 target；
+// 提交里带着的凭据键一律丢弃（重绑以这次扫码为准，带回库内旧令牌也不留）。没有
+// 已确认的扫码返回 ok=false，target 原样返回。
+func WxPinConfirmedScan(userID int64, targetJSON string) (string, wxBotCred, bool) {
+	cred, ok := WxConfirmedScan(userID)
+	if !ok {
+		return targetJSON, cred, false
+	}
+	return wxTargetWithCredentials(targetJSON, cred), cred, true
+}
+
 // ClearBindSessionsByUser 通道保存后清除该用户绑定会话（防内存累积）。
 func ClearBindSessionsByUser(userID int64) {
 	bindSessionMu.Lock()
@@ -141,26 +209,24 @@ func PruneBindSessions(maxAge time.Duration) int {
 	bindSessionMu.Lock()
 	cutoff := time.Now().Add(-maxAge)
 	n := 0
-	var expiredWxBots []string
+	var expiredWxPins []wxExpiredPin
 	for k, s := range bindSessions {
 		if s.UpdatedAt.Before(cutoff) {
 			delete(bindSessions, k)
 			n++
 			if s.Type == "wx_clawbot" && s.BotKey != "" {
-				expiredWxBots = append(expiredWxBots, s.BotKey)
+				expiredWxPins = append(expiredWxPins, wxExpiredPin{uid: s.UserID, botKey: s.BotKey})
 			}
 		}
 	}
 	bindSessionMu.Unlock()
-	// 会话过期=绑定流程已放弃：匹配的待钉住凭据同步失效，否则 supervisor
-	// 仍会枚举该 bot 建连（幽灵入站）；锁序 bindSessionMu→wxCtxMu 与
+	// 会话过期=绑定流程已放弃：会话属主名下匹配的待钉凭据同步失效，否则
+	// supervisor 仍会枚举该 bot 建连（幽灵入站）；锁序 bindSessionMu→wxCtxMu 与
 	// AbortBindSession 一致（先释放 bind 锁再取 wx 锁）。
-	if len(expiredWxBots) > 0 {
+	if len(expiredWxPins) > 0 {
 		wxCtxMu.Lock()
-		for _, botKey := range expiredWxBots {
-			if wxConfirmedPin != nil && wxConfirmedPin.AccountID == botKey {
-				wxConfirmedPin, wxConfirmedPinAt = nil, time.Time{}
-			}
+		for _, p := range expiredWxPins {
+			wxDropOwnPinLocked(p.uid, p.botKey)
 		}
 		wxCtxMu.Unlock()
 	}
@@ -168,35 +234,36 @@ func PruneBindSessions(maxAge time.Duration) int {
 }
 
 // AbortBindSession 弹框取消时清理绑定会话+待绑定凭据，防「幽灵」入站连接
-// （未保存通道的 bot 被 supervisor 枚举建连）。wx 清匹配 pin；qq 会话删除后
-// PendingBindQQCreds 不再返回→supervisor 对账回收。唤醒 supervisor 立即收口。
-// 非属主调用是 no-op（会话标识不构成访问凭据）。
-// admin=操作者是管理员：只有管理员取消会话才清全局待钉微信凭据（wxConfirmedPin 是
-// 管理员扫码登录后的待钉凭据，按 account_id 匹配；非管理员能用任意 bot_key 建会话
-// 再取消，不设这道门就能把管理员的待钉凭据清掉、逼他重新扫码）。
-func AbortBindSession(userID int64, admin bool, typ, scannerID, botKey string) {
+// （未保存通道的 bot 被 supervisor 枚举建连）。wx：清调用者名下这个机器人的待钉
+// 凭据——会话还没注册上（发起被拒，或取消的请求先到）时也清，取消即放弃这次扫码，
+// 否则幽灵 bot 继续建连到待钉凭据过期、bind-state 仍回填旧扫码者；凭据按用户记，
+// 只清得到自己的。qq：会话删除后 PendingBindQQCreds 不再返回→supervisor 对账
+// 回收。有东西被清掉才唤醒 supervisor 立即收口。非属主调用清不掉别人的会话
+// （会话标识不构成访问凭据）。
+func AbortBindSession(userID int64, typ, scannerID, botKey string) {
 	bindSessionMu.Lock()
 	key := bindSessionKey(typ, scannerID, botKey)
-	if s := bindSessions[key]; s == nil || s.UserID != userID {
-		bindSessionMu.Unlock()
+	removed := false
+	if s := bindSessions[key]; s != nil && s.UserID == userID {
+		delete(bindSessions, key)
+		removed = true
+	}
+	bindSessionMu.Unlock()
+	if typ != "wx_clawbot" {
+		if removed {
+			select {
+			case qqWakeCh <- struct{}{}:
+			default:
+			}
+		}
 		return
 	}
-	delete(bindSessions, key)
-	bindSessionMu.Unlock()
-	if typ == "wx_clawbot" {
-		if admin {
-			wxCtxMu.Lock()
-			if wxConfirmedPin != nil && wxConfirmedPin.AccountID == botKey {
-				wxConfirmedPin, wxConfirmedPinAt = nil, time.Time{}
-			}
-			wxCtxMu.Unlock()
-		}
+	wxCtxMu.Lock()
+	dropped := wxPinsByUser[userID] != nil && wxPinsByUser[userID].Cred.AccountID == botKey
+	wxDropOwnPinLocked(userID, botKey)
+	wxCtxMu.Unlock()
+	if removed || dropped {
 		wakeWxBotConnection()
-	} else {
-		select {
-		case qqWakeCh <- struct{}{}:
-		default:
-		}
 	}
 }
 
@@ -278,17 +345,14 @@ func brandAppName() string {
 	return fallback
 }
 
-// WxScanIdentity 最近扫码确认凭据的扫码者 wxid 与 bot account_id（弹框注册会话
-// 用）。首登/二登均置 pin（见 WxQRLoginPoll），无 pin 回退全局首 bot。
-func WxScanIdentity() (scannerID, botKey string) {
+// WxScanIdentity 用户最近扫码确认凭据的扫码者 wxid 与 bot account_id（弹框注册会话
+// 用）。只取本人的待钉凭据——没有返回空，不回退全局首 bot（那不是这个用户扫的）。
+func WxScanIdentity(uid int64) (scannerID, botKey string) {
 	wxCtxMu.Lock()
-	pin := wxFreshPinLocked()
+	pin := wxFreshPinLocked(uid)
 	wxCtxMu.Unlock()
-	if pin != nil {
-		return pin.UserID, pin.AccountID
+	if pin == nil {
+		return "", ""
 	}
-	if cred, ok := loadWxBotCred(); ok {
-		return cred.UserID, cred.AccountID
-	}
-	return "", ""
+	return pin.UserID, pin.AccountID
 }

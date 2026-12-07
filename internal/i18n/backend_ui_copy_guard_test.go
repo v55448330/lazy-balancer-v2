@@ -132,8 +132,9 @@ var allowedContexts = []struct {
 	},
 	{
 		name:    "internal-error",
-		pattern: regexp.MustCompile(`^(fmt\.Errorf|fmt\.Sprintf|errors\.New|panic)$`),
-		reason:  "内部错误文本与断言 panic：进日志/崩溃栈，不出现在界面；面向用户的 5xx 走键化响应",
+		pattern: regexp.MustCompile(`^(fmt\.Errorf|fmt\.Sprintf|errors\.New|panic|wxDoJSON)$`),
+		reason: "内部错误文本与断言 panic：进日志/崩溃栈，不出现在界面；面向用户的 5xx 走键化响应。" +
+			"wxDoJSON 的接口名标签只进它返回的错误文本（经键化 502 的参数原样透传，同错误原文）",
 	},
 	{
 		name: "log",

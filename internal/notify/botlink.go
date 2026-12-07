@@ -255,7 +255,8 @@ func formatBotTextWithTemplate(tpl string, msg Message, ts time.Time) string {
 }
 
 // ChannelLinkStatus 通道实时连接态（qq/wx 常驻入站会话 per-bot 在线态；
-// webhook/email 无长连=none）。target 钉住凭据优先，回退全局首 bot。
+// webhook/email 无长连=none）。按 target 里钉住的凭据查对应机器人——qq/wx 发送
+// 都不再回退全局；没带凭据=none。
 func ChannelLinkStatus(typ, targetJSON string) (bool, string) {
 	switch typ {
 	case "qq":

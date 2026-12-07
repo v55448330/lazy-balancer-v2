@@ -4,7 +4,9 @@ package notify
 // 文本发送）。协议形态已按官方实现（腾讯 @tencent-weixin/openclaw-weixin）
 // 公开整理文档确认：iLink 为 HTTP 长轮询收（getupdates，服务端挂起 ~35s）
 // + REST 发（sendmessage），**无 WebSocket**。登录=二维码扫码确认→bot_token
-// 凭证（JSON 落库 notify_wx_bot_cred），通知中心页经 WxLinkStatus 透传状态。
+// 凭证（按用户记为待钉凭据，保存通道时钉进通道行；管理员在全局登录凭据未配置时
+// 首登才落全局 notify_wx_bot_cred，全局不再用于发送），通知中心页经 WxLinkStatus
+// 透传状态。
 //
 // 会话路由锚点 context_token：sendmessage 必须回传对方最近一条入站消息携带
 // 的 token（协议无「打开会话」API——主动通知要求接收方先给机器人发过消息，
@@ -14,14 +16,17 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,27 +35,100 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// TODO(协议-校准): 以下端点/参数整理自官方 openclaw-weixin v1.0.2 源码的
-// 公开协议文档（github.com/the-yex/wechat-ilink-sdk docs/protocol.md）。
-// 上线前以微信官方 Bot 开放文档核对一次：①基址与四个业务路径；②
-// bot_type=3；③channel_version 取值；④凭证字段名（bot_token/ilink_bot_id/
-// ilink_user_id/baseurl）；⑤扫码状态枚举（wait/scaned/confirmed/expired）。
+// 协议对齐（B0，2026-12-08 用户裁定立项）：端点、请求头与请求体对照腾讯
+// openclaw-weixin 官方协议文档（Tencent/openclaw-weixin docs/protocol_zh_CN.md）。
 const (
 	wxAPIBaseDefault  = "https://ilinkai.weixin.qq.com"
-	wxChannelVersion  = "1.0.0"
 	wxQRBotType       = 3
 	wxLongPollTimeout = 40 * time.Second // 服务端挂起约 35s，客户端留余量
 	wxSendTimeout     = 10 * time.Second
 	wxTextChunkLimit  = 2000 // 社区兼容口径的文本上限（协议未显式下发）
 )
 
-// 扫码端点 var（测试 mock 覆写；生产=官方 iLink 基址，同 qqbind.go 口径）。
-var (
-	wxQRCodeURL   = wxAPIBaseDefault + "/ilink/bot/get_bot_qrcode"
-	wxQRStatusURL = wxAPIBaseDefault + "/ilink/bot/get_qrcode_status"
+// wxPluginVersion 对齐的官方插件版本（channel_version 的前三段）。后台按它判定支持
+// 情况：无法识别或低于最小支持版本按不支持的版本处理。这不是本产品的真实版本，而是
+// 为通过后台版本判定填的兼容值（2026-12-08 用户裁定：取官方当时的最新版本号）。来源：
+// npm @tencent-weixin/openclaw-weixin 的 latest dist-tag；刷新时只改这里，
+// iLink-App-ClientVersion 由它编码。
+const wxPluginVersion = "2.4.10"
+
+// 官方公共请求头里的应用标识：所有微信接口请求都带（含扫码状态轮询）。
+const (
+	wxAppID           = "bot"
+	wxHeaderAppID     = "iLink-App-Id"
+	wxHeaderClientVer = "iLink-App-ClientVersion"
 )
 
-// wxBotCred 扫码确认后下发的登录态凭证（原样落库 notify_wx_bot_cred）。
+// encodeWxPluginVersion 插件版本 → iLink-App-ClientVersion：三段十进制整数按
+// 0x00MMNNPP 编码后转十进制字符串；第三段之后的内容不参与。无法识别返回空串
+// （调用方不下发该头）。
+func encodeWxPluginVersion(version string) string {
+	rest := strings.TrimPrefix(strings.TrimPrefix(version, "v"), "V")
+	var n [3]uint64
+	for i := range n {
+		j := 0
+		for j < len(rest) && rest[j] >= '0' && rest[j] <= '9' {
+			j++
+		}
+		if j == 0 {
+			return ""
+		}
+		var err error
+		if n[i], err = strconv.ParseUint(rest[:j], 10, 32); err != nil {
+			return ""
+		}
+		rest = rest[j:]
+		if i < 2 {
+			if len(rest) == 0 || rest[0] != '.' {
+				return ""
+			}
+			rest = rest[1:]
+		}
+	}
+	if n[0] > 255 || n[1] > 255 || n[2] > 255 {
+		return ""
+	}
+	return strconv.FormatUint(n[0]<<16|n[1]<<8|n[2], 10)
+}
+
+// wxOwnVersion 本产品版本（AppVersion）：未注入或 unknown 返回空串——不编造后缀。
+// 只保留 token 允许的字符（字母、数字、. _ -）。
+func wxOwnVersion() string {
+	v := strings.TrimSpace(AppVersion)
+	if v == "" || strings.EqualFold(v, "unknown") {
+		return ""
+	}
+	var b strings.Builder
+	for _, r := range v {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// wxBaseInfo 鉴权 Bot POST 请求的 base_info：channel_version（前三段=官方插件版本，
+// 本产品版本按官方约定放在后缀）与 bot_agent（观测标识，不参与鉴权或路由）。
+func wxBaseInfo() map[string]any {
+	version, agent := wxPluginVersion, "LazyBalancer"
+	if own := wxOwnVersion(); own != "" {
+		version += "/lazybalancer-" + own
+		agent += "/" + own
+	}
+	return map[string]any{"channel_version": version, "bot_agent": agent}
+}
+
+// 扫码端点 var（测试 mock 覆写；生产=官方 iLink 基址，同 qqbind.go 口径）。
+var (
+	WxQRCodeURL   = wxAPIBaseDefault + "/ilink/bot/get_bot_qrcode"
+	WxQRStatusURL = wxAPIBaseDefault + "/ilink/bot/get_qrcode_status"
+	// wxQRStatusPath 状态轮询路径；scaned_but_redirect 后拼在跳转基址之后。
+	wxQRStatusPath = "/ilink/bot/get_qrcode_status"
+	// wxRedirectBaseForHost 跳转基址：redirect_host → 基址（生产=官方默认 scheme）。
+	wxRedirectBaseForHost = func(host string) string { return "https://" + host }
+)
+
+// wxBotCred 扫码确认后下发的登录态凭证（钉进通道行；管理员首登另落全局）。
 type wxBotCred struct {
 	Token     string `json:"token"`
 	BaseURL   string `json:"baseUrl"`
@@ -140,32 +218,32 @@ func wxCredKey(cred wxBotCred) string {
 	return cred.Token
 }
 
-// wxEnumerateBots 枚举 distinct bots：全局首 bot + 各通道钉住凭据，按
-// account_id/token 去重（全局优先）。序=全局在前、通道按 id 升序（首元素=
-// 首 bot，无参在线态兼容锚点）。缺 token/坏 JSON 的 target 跳过。
+// wxEnumerateBots 枚举 distinct bots：全局首 bot + 各通道钉住凭据 + 各用户待钉的扫码
+// 凭据，按 account_id/token 归并，后加入的原位替换（全局首登 → 通道行 → 刚扫的待钉
+// 凭据）——被通道行引用着的过期全局令牌排在前面，不让后到的替换它，worker 判过期后
+// 「等凭据变更」却永远等不到，重新扫码救不回来。同一只机器人换了令牌时，各通道行
+// 已在保存时一并换新（WxRefreshBotTokenRows），行与行之间不靠先后分新旧：行序按
+// id，改名、启停抬 updated_at 不会让哪一行「变新」。首元素仍是全局首 bot（无参
+// 在线态兼容锚点）。缺 token/坏 JSON 的 target 跳过。
 func wxEnumerateBots() []wxBotCred {
 	var bots []wxBotCred
-	seen := map[string]bool{}
+	pos := map[string]int{} // bot 键 → 在 bots 里的下标
 	add := func(cred wxBotCred) {
 		if cred.Token == "" {
 			return
 		}
 		key := wxCredKey(cred)
-		if seen[key] {
+		if i, ok := pos[key]; ok {
+			if bots[i].Token != cred.Token {
+				bots[i] = cred
+			}
 			return
 		}
-		seen[key] = true
+		pos[key] = len(bots)
 		bots = append(bots, cred)
 	}
 	if cred, ok := loadWxBotCred(); ok {
 		add(cred)
-	}
-	// 二登待钉住凭据（wxConfirmedPin）：提前建连破「连接测试↔保存门控」死锁。
-	wxCtxMu.Lock()
-	pin := wxFreshPinLocked()
-	wxCtxMu.Unlock()
-	if pin != nil {
-		add(*pin)
 	}
 	if db.DB != nil {
 		rows, err := db.DB.Query(`SELECT target FROM notification_channels WHERE type='wx_clawbot' ORDER BY id`)
@@ -176,17 +254,17 @@ func wxEnumerateBots() []wxBotCred {
 				if rows.Scan(&target) != nil {
 					continue
 				}
-				var cfg struct {
-					Token     string `json:"token"`
-					BaseURL   string `json:"baseurl"`
-					AccountID string `json:"account_id"`
-					UserID    string `json:"user_id"`
-				}
-				if json.Unmarshal([]byte(target), &cfg) == nil {
-					add(wxBotCred{Token: cfg.Token, BaseURL: cfg.BaseURL, AccountID: cfg.AccountID, UserID: cfg.UserID})
-				}
+				add(wxTargetCredentials(target))
 			}
 		}
+	}
+	// 各用户待钉住的扫码凭据（wxPinsByUser）最后加入：它是刚扫的、最新；提前枚举建连
+	// 也是为了破「连接测试↔保存门控」死锁。
+	wxCtxMu.Lock()
+	pins := wxFreshPinsLocked()
+	wxCtxMu.Unlock()
+	for _, pin := range pins {
+		add(pin)
 	}
 	return bots
 }
@@ -200,22 +278,40 @@ const (
 	wxPendingQRTTL = 5 * time.Minute
 )
 
-// wxFreshPinLocked 取未过期的待钉住凭据快照（wxCtxMu 必须已持有）；过期即
-// 清除并返回 nil——用户扫码后未保存通道的 bot 不得被 supervisor 永久枚举建连。
-func wxFreshPinLocked() *wxBotCred {
-	if wxConfirmedPin == nil {
-		return nil
+// wxPrunePinsLocked 清掉过期的待钉凭据（wxCtxMu 必须已持有）：用户扫码后未保存
+// 通道的 bot 不得被 supervisor 永久枚举建连（幽灵入站）。
+func wxPrunePinsLocked(now time.Time) {
+	for uid, p := range wxPinsByUser {
+		if p == nil || (!p.At.IsZero() && now.Sub(p.At) > wxConfirmedPinTTL) {
+			delete(wxPinsByUser, uid)
+		}
 	}
-	if !wxConfirmedPinAt.IsZero() && time.Since(wxConfirmedPinAt) > wxConfirmedPinTTL {
-		wxConfirmedPin, wxConfirmedPinAt = nil, time.Time{}
-		return nil
-	}
-	c := *wxConfirmedPin
-	return &c
 }
 
-// wxWakeCh 凭据/钉住变更唤醒信号（WxPinChannelTarget 钉住成功/
-// WxQRLoginPoll 扫码确认后投递；非阻塞，循环未运行时弃置——下轮对账自然读新凭据）。
+// wxFreshPinLocked 取用户未过期的待钉凭据快照（wxCtxMu 必须已持有）；没有或已过期
+// 返回 nil。
+func wxFreshPinLocked(uid int64) *wxBotCred {
+	wxPrunePinsLocked(time.Now())
+	if p := wxPinsByUser[uid]; p != nil {
+		c := p.Cred
+		return &c
+	}
+	return nil
+}
+
+// wxFreshPinsLocked 所有用户未过期的待钉凭据（supervisor 枚举用；wxCtxMu 必须已
+// 持有）。
+func wxFreshPinsLocked() []wxBotCred {
+	wxPrunePinsLocked(time.Now())
+	var out []wxBotCred
+	for _, p := range wxPinsByUser {
+		out = append(out, p.Cred)
+	}
+	return out
+}
+
+// wxWakeCh 凭据变更唤醒信号（扫码确认、待钉凭据被消费或随绑定会话取消、绑定会话注册
+// 时投递；非阻塞，循环未运行时弃置——下轮对账自然读新凭据）。
 var wxWakeCh = make(chan struct{}, 1)
 
 func wakeWxBotConnection() {
@@ -225,40 +321,113 @@ func wakeWxBotConnection() {
 	}
 }
 
-// WxPinChannelTarget 通道 target 钉住登录凭据（多机器人出站鉴权源，对称
-// QQ）：已带 token 原样返回；否则优先最近一次扫码确认的新凭据（全局已配
-// 时二登不落全局，凭据在此待钉），回退全局登录态；均无原样返回（发送侧
-// fail-loud）。target 键：token/baseurl/account_id/user_id。
-func WxPinChannelTarget(targetJSON string) string {
-	var m map[string]any
-	if json.Unmarshal([]byte(targetJSON), &m) != nil {
-		return targetJSON
-	}
-	if t, _ := m["token"].(string); t != "" {
+// WxPinChannelTarget 通道 target 钉住机器人登录凭据：已带 token 原样返回；否则钉本人
+// 待钉的扫码凭据。本人没有待钉凭据 → 原样返回，是否算「已绑定机器人」由保存前的
+// wxBoundTarget 判定。全局登录凭据不再钉进通道（2026-12-08 裁定：微信通道一律带
+// 属主自己扫码登录的机器人，与 QQ 同规则）。这里不消费待钉凭据：保存被别的校验拒了
+// （如接收者已被他人绑定），用户改一改还能再存，不必重新扫码——通道保存成功后由
+// WxConsumeScan 消费。target 键：token/baseurl/account_id/user_id。
+func WxPinChannelTarget(uid int64, targetJSON string) string {
+	if wxTargetCredentials(targetJSON).Token != "" {
 		return targetJSON
 	}
 	wxCtxMu.Lock()
-	pending := wxFreshPinLocked()
-	if pending != nil {
-		// 钉住即消费：清除本次扫码凭据，防止下一个新通道弹框再自动回填
-		// 上一次扫码者的旧 id（用户实测"多次填旧 id"脏状态根因）。
-		wxConfirmedPin, wxConfirmedPinAt = nil, time.Time{}
-	}
+	pending := wxFreshPinLocked(uid)
 	wxCtxMu.Unlock()
-	cred, ok := loadWxBotCred()
-	if pending != nil {
-		cred, ok = *pending, true
-	}
-	if !ok {
+	if pending == nil {
 		return targetJSON
+	}
+	return wxTargetWithCredentials(targetJSON, *pending)
+}
+
+// wxTargetWithCredentials 把登录凭据写进微信通道 target 的规范键（token / baseurl /
+// account_id / user_id）：提交或库里已有的凭据键先清掉再写——两个大小写不同的同类键
+// 并存时，结构体解码取 JSON 里靠后的那个，等于哪份生效取决于键序。解析不了或内容
+// 为 null 的 target 原样返回。
+func wxTargetWithCredentials(targetJSON string, cred wxBotCred) string {
+	var m map[string]any
+	if json.Unmarshal([]byte(targetJSON), &m) != nil || m == nil {
+		return targetJSON
+	}
+	for k := range m {
+		if isWxCredentialKey(k) {
+			delete(m, k)
+		}
 	}
 	m["token"], m["baseurl"], m["account_id"], m["user_id"] = cred.Token, cred.BaseURL, cred.AccountID, cred.UserID
 	b, err := json.Marshal(m)
 	if err != nil {
 		return targetJSON
 	}
-	wakeWxBotConnection() // 钉住成功唤醒连接任务：新 bot 入站会话不等对账周期上线
 	return string(b)
+}
+
+// WxConsumeScan 通道保存成功后消费用户的待钉凭据：防止下一个新通道弹框再自动回填
+// 上一次扫码者的旧 id（用户实测「多次填旧 id」脏状态根因），没保存通道的机器人也不再
+// 被 supervisor 枚举建连。
+func WxConsumeScan(uid int64) {
+	wxCtxMu.Lock()
+	delete(wxPinsByUser, uid)
+	wxCtxMu.Unlock()
+	wakeWxBotConnection()
+}
+
+// wxRowQuerier 通道行读写能力（*sql.DB 与 *sql.Tx 都满足）：令牌换新随调用方落在
+// 同一个写事务里。
+type wxRowQuerier interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+// WxRefreshBotTokenRows 一只机器人的登录令牌只有一个有效值：这次扫码的凭据钉进通道
+// （pinnedTarget=钉好凭据的 target JSON）后，把库里已经带着这只机器人令牌的其它通道
+// 行（任何属主名下）一并换成这份——重新登录后旧令牌即失效，不换的话那些行继续带
+// 旧令牌发、卡片却显示在线。只改已经带着这只机器人令牌的行（account_id 相同且
+// token 非空）：只引用了机器人、没有令牌的行不因此得到凭据。不抬 updated_at：
+// 这不是属主对通道的修改。返回换过的行数。
+func WxRefreshBotTokenRows(q wxRowQuerier, pinnedTarget string) (int, error) {
+	cred := wxTargetCredentials(pinnedTarget)
+	if cred.AccountID == "" || cred.Token == "" {
+		return 0, nil
+	}
+	rows, err := q.Query(`SELECT id, target FROM notification_channels WHERE type='wx_clawbot' ORDER BY id`)
+	if err != nil {
+		return 0, err
+	}
+	type pending struct {
+		id     int64
+		target string
+	}
+	var todo []pending
+	for rows.Next() {
+		var id int64
+		var raw string
+		if rows.Scan(&id, &raw) != nil {
+			continue
+		}
+		cur := wxTargetCredentials(raw)
+		if cur.AccountID != cred.AccountID || cur.Token == "" || cur.Token == cred.Token {
+			continue
+		}
+		todo = append(todo, pending{id: id, target: wxTargetWithCredentials(raw, cred)})
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return 0, err
+	}
+	// 先收完结果集再写：同一连接上边读边写会互相等待。
+	_ = rows.Close()
+	n := 0
+	for _, p := range todo {
+		res, err := q.Exec(`UPDATE notification_channels SET target=? WHERE id=?`, p.target, p.id)
+		if err != nil {
+			return n, err
+		}
+		if k, _ := res.RowsAffected(); k > 0 {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // WxLinkStatus 连接状态（REST 只读）=首 bot（全局凭据 bot，单 bot 时代兼容
@@ -279,23 +448,15 @@ func WxLinkSessionExpired(botID string) bool {
 	return wxLinks.sessionExpired(botID)
 }
 
-// wxTargetBotKey 解析 target 所属 bot 键（钉住优先/全局回退；空=首 bot）。
-// Send/Test 闸门按 target 查对应 bot 的入站在线态（各 bot 会话独立）。
+// wxTargetBotKey 解析 target 所属 bot 键（account_id 优先，缺省 token）。Send/Test
+// 闸门按 target 查对应 bot 的入站在线态（各 bot 会话独立）。通道没带登录凭据返回
+// 空串——微信发送不再回退全局登录凭据。
 func wxTargetBotKey(targetJSON string) string {
-	var cfg struct {
-		Token     string `json:"token"`
-		AccountID string `json:"account_id"`
-		UserID    string `json:"user_id"`
+	cred := wxTargetCredentials(targetJSON)
+	if cred.Token == "" {
+		return ""
 	}
-	_ = json.Unmarshal([]byte(targetJSON), &cfg)
-	if cfg.Token == "" {
-		cred, ok := loadWxBotCred()
-		if !ok {
-			return ""
-		}
-		return wxCredKey(cred)
-	}
-	return wxCredKey(wxBotCred{Token: cfg.Token, AccountID: cfg.AccountID, UserID: cfg.UserID})
+	return wxCredKey(cred)
 }
 
 // 会话路由态（进程内存，per-bot 隔离）：getupdates 游标 + 各会话最近一次 context_token。
@@ -307,76 +468,138 @@ var (
 	// 多 bot 入站会话互不共用游标/会话令牌（二登不重置首 bot）。
 	wxContextTokens = map[string]map[string]string{}
 	wxUpdatesBufs   = map[string]string{}
-	wxPendingQR     string    // 进行中的扫码登录二维码令牌
-	wxPendingQRAt   time.Time // 二维码生成时刻（TTL 判定；过期不再视为进行中）
-	// wxConfirmedPin 最近一次扫码确认的新凭据（全局已配置时二登不落全局，
-	// 凭据在此待通道保存钉住；首登落全局时清空）。wxCtxMu 守护。
-	wxConfirmedPin   *wxBotCred
-	wxConfirmedPinAt time.Time // pin 生成时刻（TTL：未保存通道不得永久枚举幽灵 bot）
-	// wxPendingInbound 最近一条入站私聊（通道向导「发送任意消息捕获
-	// receiver」闭环的领取槽）：单 bot 场景全局单槽，领取即清；时间窗外
+	// wxLoginSessions 进行中的扫码登录会话，按发起的用户记（2026-12-08 裁定：微信
+	// 机器人按用户）。二维码令牌、轮询基址、配对码只属于发起人——别人轮询得到
+	// idle，也结束不了别人的会话。wxCtxMu 守护。
+	wxLoginSessions = map[int64]*wxLoginSession{}
+	// wxPinsByUser 待钉住的扫码凭据，按扫码的用户记：通道保存时钉住并消费。
+	wxPinsByUser = map[int64]*wxUserPin{}
+	// wxInboundByBot 各机器人最近一条入站私聊（通道向导「发送任意消息捕获
+	// receiver」闭环的领取槽）：按机器人记，只有机器人主人的向导能领；时间窗外
 	// 视为过期不交付。
-	wxPendingInbound wxInboundCapture
+	wxInboundByBot = map[string]wxInboundCapture{}
 )
 
+// wxLoginSession 一个用户进行中的扫码登录会话（进程内存，重启作废重新扫码）。
+type wxLoginSession struct {
+	QR         string    // 二维码令牌
+	At         time.Time // 生成时刻（TTL 判定；过期不再视为进行中）
+	Base       string    // 状态轮询基址（scaned_but_redirect 后切到 redirect_host；空=默认）
+	VerifyCode string    // 待随下一次状态轮询提交的手机端数字配对码；被接受 / 不匹配 / 会话结束时清空
+	Admin      bool      // 发起者是否管理员：只有管理员在全局未配置时落全局登录凭据
+}
+
+// wxUserPin 一个用户扫码确认后待钉进通道的凭据。
+type wxUserPin struct {
+	Cred wxBotCred
+	At   time.Time // 生成时刻（TTL：未保存通道不得永久枚举幽灵 bot）
+}
+
+// wxInboundCapture 某个机器人最近一条入站私聊。
 type wxInboundCapture struct {
 	Receiver string
 	At       time.Time
 }
 
-// noteWxInboundCapture 记录最近入站（向导轮询领取用；任意文本均捕获）。
-func noteWxInboundCapture(receiver string) {
+// noteWxInboundCapture 记录某机器人最近入站（向导轮询领取用；任意文本均捕获）。
+func noteWxInboundCapture(botKey, receiver string) {
 	wxCtxMu.Lock()
-	wxPendingInbound = wxInboundCapture{Receiver: receiver, At: time.Now()}
+	wxInboundByBot[botKey] = wxInboundCapture{Receiver: receiver, At: time.Now()}
 	wxCtxMu.Unlock()
 }
 
-// WxTakePendingReceiver 领取最近入站接收者（maxAge 内有效；领取即清，
-// 防重复回填）。无有效捕获返回空串。
-func WxTakePendingReceiver(maxAge time.Duration) string {
+// wxOwnBotKeys 用户名下的机器人键集合：本人微信通道里钉住的凭据 + 本人待钉的扫码
+// 凭据。全局登录凭据的机器人不算（它不再用于发送），别人的通道更不算。
+func wxOwnBotKeys(uid int64) map[string]bool {
+	own := map[string]bool{}
 	wxCtxMu.Lock()
-	defer wxCtxMu.Unlock()
-	if wxPendingInbound.Receiver == "" || time.Since(wxPendingInbound.At) > maxAge {
+	if pin := wxFreshPinLocked(uid); pin != nil {
+		own[wxCredKey(*pin)] = true
+	}
+	wxCtxMu.Unlock()
+	if db.DB == nil {
+		return own
+	}
+	rows, err := db.DB.Query(`SELECT target FROM notification_channels WHERE user_id=? AND type='wx_clawbot'`, uid)
+	if err != nil {
+		return own
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw string
+		if rows.Scan(&raw) != nil {
+			continue
+		}
+		if cred := wxTargetCredentials(raw); cred.Token != "" {
+			own[wxCredKey(cred)] = true
+		}
+	}
+	return own
+}
+
+// WxTakePendingReceiver 领取本人机器人的最近入站接收者（maxAge 内有效；领取即清，
+// 防重复回填；本人有几个机器人时取最近的一条，其余一并清掉，避免下一次轮询换成
+// 另一条）。本人扫码进行中不回填：本轮确认之前，入站消息可能来自旧 bot，回填会
+// 让新通道带上旧接收者（用户实测「未扫码跳 wxid」根因）——规则在这里生效，调用方
+// 不必各自记得判。无有效捕获返回空串。
+func WxTakePendingReceiver(uid int64, maxAge time.Duration) string {
+	own := wxOwnBotKeys(uid)
+	if len(own) == 0 {
 		return ""
 	}
-	r := wxPendingInbound.Receiver
-	wxPendingInbound = wxInboundCapture{}
-	return r
-}
-
-// WxBotLoggedIn 机器人登录态（通道向导分支判据：未登录时管理员需先在
-// 凭据页/向导内完成扫码登录）。
-func WxBotLoggedIn() bool {
-	raw := GetSetting(KeyWxBotCred)
-	return raw != ""
-}
-
-// WxQRLoginActive 是否有进行中的扫码会话（wxPendingQR 非空）。bind-state 据此
-// 把入站捕获回填限定在"无进行中扫码"（已登录 bot 追加通道），防扫码期间旧 bot
-// 入站消息泄漏旧 wxid。
-func WxQRLoginActive() bool {
 	wxCtxMu.Lock()
 	defer wxCtxMu.Unlock()
-	if wxPendingQR == "" {
-		return false
+	wxPruneSessionsLocked(time.Now())
+	if wxLoginSessions[uid] != nil {
+		return ""
 	}
-	if !wxPendingQRAt.IsZero() && time.Since(wxPendingQRAt) > wxPendingQRTTL {
-		// 过期二维码不再视为「扫码进行中」：bind-state 的入站接收者捕获
-		// 不能因为一个被放弃的扫码会话永久被屏蔽。
-		wxPendingQR, wxPendingQRAt = "", time.Time{}
-		return false
+	receiver := ""
+	var latest time.Time
+	for key := range own {
+		c, ok := wxInboundByBot[key]
+		delete(wxInboundByBot, key)
+		if !ok || c.Receiver == "" || time.Since(c.At) > maxAge {
+			continue
+		}
+		if receiver == "" || c.At.After(latest) {
+			receiver, latest = c.Receiver, c.At
+		}
 	}
-	return true
+	return receiver
 }
 
-// WxDefaultReceiver 仅取「本次扫码确认」凭据的扫码者 wxid（wxConfirmedPin）。
-// 未扫码/无本次确认返回空——不得回退全局首 bot，否则新建通道未扫码即被填旧
-// bot 接收者，保存后凭据/接收者错配致测试失败（用户实测根因）。入站捕获仍可覆盖。
-func WxDefaultReceiver() string {
+// WxBotLoggedIn 用户是否已有可用的微信机器人（通道向导分支判据）：本人有待钉的
+// 扫码凭据，或本人通道里钉着登录凭据。全局登录凭据不算——它不再用于发送。
+func WxBotLoggedIn(uid int64) bool {
+	return len(wxOwnBotKeys(uid)) > 0
+}
+
+// wxPruneSessionsLocked 清掉过期的扫码会话（wxCtxMu 必须已持有）。
+func wxPruneSessionsLocked(now time.Time) {
+	for uid, s := range wxLoginSessions {
+		if s == nil || s.QR == "" || (!s.At.IsZero() && now.Sub(s.At) > wxPendingQRTTL) {
+			delete(wxLoginSessions, uid)
+		}
+	}
+}
+
+// WxQRLoginActiveFor 用户是否有进行中的扫码会话。过期会话不算进行中：被放弃的扫码
+// 不能永久屏蔽入站回填。轮询限流据此决定一次轮询占不占额度（有会话才会外呼微信）。
+func WxQRLoginActiveFor(uid int64) bool {
 	wxCtxMu.Lock()
-	pin := wxFreshPinLocked()
+	defer wxCtxMu.Unlock()
+	wxPruneSessionsLocked(time.Now())
+	return wxLoginSessions[uid] != nil
+}
+
+// WxDefaultReceiver 用户「本次扫码确认」凭据的扫码者 wxid（本人的待钉凭据）。没扫
+// 码/无本次确认返回空——不得回退全局首 bot，否则新建通道未扫码即被填旧 bot 接
+// 收者，保存后凭据/接收者错配致测试失败（用户实测根因）。入站捕获仍可覆盖。
+func WxDefaultReceiver(uid int64) string {
+	wxCtxMu.Lock()
+	pin := wxFreshPinLocked(uid)
 	wxCtxMu.Unlock()
-	if pin != nil && pin.UserID != "" {
+	if pin != nil {
 		return pin.UserID
 	}
 	return ""
@@ -541,18 +764,31 @@ func wxUIN() string {
 	return base64.StdEncoding.EncodeToString([]byte(strconv.FormatUint(uint64(binary.BigEndian.Uint32(b[:])), 10)))
 }
 
-// applyWxHeaders 业务 POST 公共头（AuthorizationType/Bearer/X-WECHAT-UIN）。
+// applyWxAppHeaders 官方公共请求头里的应用标识：所有微信接口请求都带。
+func applyWxAppHeaders(req *http.Request) {
+	req.Header.Set(wxHeaderAppID, wxAppID)
+	if v := encodeWxPluginVersion(wxPluginVersion); v != "" {
+		req.Header.Set(wxHeaderClientVer, v)
+	}
+}
+
+// applyWxHeaders 鉴权 Bot POST 的公共头（Content-Type/AuthorizationType/Bearer/
+// X-WECHAT-UIN）+ 应用标识头。
 func applyWxHeaders(req *http.Request, token string) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("AuthorizationType", "ilink_bot_token")
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("X-WECHAT-UIN", wxUIN())
+	applyWxAppHeaders(req)
 }
 
 // wxSender 微信通道适配器。
 type wxSender struct{}
 
 func (wxSender) Send(ctx context.Context, targetJSON string, msg Message) error {
+	if wxTargetCredentials(targetJSON).Token == "" {
+		return errWxBotUnbound
+	}
 	// 任务即服务（用户裁定，同 QQ）：出站闸门=引擎真实运行态（IsRunning），
 	// 停止常驻任务=无法处理发送。iLink 仅文本，无 markdown 形态。
 	connected, lastErr, _ := WxLinkStatusFor(wxTargetBotKey(targetJSON))
@@ -573,6 +809,9 @@ func (wxSender) Send(ctx context.Context, targetJSON string, msg Message) error 
 
 // Test 所属 bot 连接离线时返回明确错误；在线则发测试文本。
 func (wxSender) Test(ctx context.Context, targetJSON string) error {
+	if wxTargetCredentials(targetJSON).Token == "" {
+		return errWxBotUnbound
+	}
 	connected, lastErr, _ := WxLinkStatusFor(wxTargetBotKey(targetJSON))
 	if !botServiceRunning("wx-bot-connection", connected) {
 		if lastErr != "" {
@@ -585,15 +824,11 @@ func (wxSender) Test(ctx context.Context, targetJSON string) error {
 
 // SendWxText 发微信文本（投递通道适配器调用）。
 // target JSON 形如 {"receiver":"wxid/群 id","token":"...","baseurl":"...",
-// "account_id":"...","user_id":"..."}（凭据为绑定/保存时钉住的 bot 登录态，
-// 缺省回退全局）；错误全部返回（投递留痕）。
+// "account_id":"...","user_id":"..."}（凭据为扫码登录后保存通道时钉住的 bot 登录态，
+// 不回退全局——没带凭据在任何请求发出之前失败）；错误全部返回（投递留痕）。
 func SendWxText(ctx context.Context, targetJSON, text string) error {
 	var cfg struct {
-		Receiver  string `json:"receiver"`
-		Token     string `json:"token"`
-		BaseURL   string `json:"baseurl"`
-		AccountID string `json:"account_id"`
-		UserID    string `json:"user_id"`
+		Receiver string `json:"receiver"`
 	}
 	if err := json.Unmarshal([]byte(targetJSON), &cfg); err != nil {
 		return fmt.Errorf("微信通道目标解析失败: %w", err)
@@ -601,13 +836,9 @@ func SendWxText(ctx context.Context, targetJSON, text string) error {
 	if cfg.Receiver == "" {
 		return errors.New("微信通道目标缺少 receiver（请先在微信内向机器人发送绑定指令完成绑定）")
 	}
-	cred := wxBotCred{Token: cfg.Token, BaseURL: cfg.BaseURL, AccountID: cfg.AccountID, UserID: cfg.UserID}
+	cred := wxTargetCredentials(targetJSON)
 	if cred.Token == "" {
-		var ok bool
-		cred, ok = loadWxBotCred()
-		if !ok {
-			return errors.New("微信 Bot 登录态未配置（请先扫码登录）")
-		}
+		return errWxBotUnbound
 	}
 	return sendWxMessage(ctx, cred, cfg.Receiver, text, "")
 }
@@ -690,7 +921,7 @@ func postWxChunk(ctx context.Context, cred wxBotCred, base, toUserID, contextTok
 				"text_item": map[string]any{"text": chunk},
 			}},
 		},
-		"base_info": map[string]any{"channel_version": wxChannelVersion},
+		"base_info": wxBaseInfo(),
 	})
 	if err != nil {
 		return err
@@ -841,6 +1072,14 @@ func RunWxBotConnection(ctx context.Context) error { //scope-exempt: daemon-run-
 				taskLogf(ctx, "connect", "微信机器人移除（bot=%s），关闭入站会话", key)
 			}
 		}
+		// 入站捕获槽跟着机器人走：不再枚举到的机器人不留捕获（防长期累积）。
+		wxCtxMu.Lock()
+		for key := range wxInboundByBot {
+			if _, ok := desired[key]; !ok {
+				delete(wxInboundByBot, key)
+			}
+		}
+		wxCtxMu.Unlock()
 		// 新增 bot：独立长轮询会话 goroutine（游标/在线态 per-bot 隔离）。
 		for _, b := range bots {
 			key := wxCredKey(b)
@@ -961,7 +1200,7 @@ func wxBotSession(ctx context.Context, cred wxBotCred, link *botLinkState, markO
 		wxCtxMu.Unlock()
 		payload, err := json.Marshal(map[string]any{
 			"get_updates_buf": buf,
-			"base_info":       map[string]any{"channel_version": wxChannelVersion},
+			"base_info":       wxBaseInfo(),
 		})
 		if err != nil {
 			return err
@@ -1028,7 +1267,7 @@ func handleWxInbound(ctx context.Context, cred wxBotCred, m wxInMsg) {
 	}
 	// 任意私聊均登记捕获槽（通道向导「发送任意消息自动回填 receiver」；
 	// 领取即清——「绑定 XXX」指令形态并存不受影响）。
-	noteWxInboundCapture(m.FromUserID)
+	noteWxInboundCapture(wxCredKey(cred), m.FromUserID)
 	var text strings.Builder
 	for _, it := range m.ItemList {
 		if it.Type == 1 {
@@ -1046,60 +1285,182 @@ func handleWxInbound(ctx context.Context, cred wxBotCred, m wxInMsg) {
 	}
 }
 
-// WxQRLoginStart 发起扫码登录：返回可直接渲染为二维码的 URL（qrcode_img_content）。
-// REST 端点由凭据管理侧包装暴露（本函数只管协议与凭证落库）。
-func WxQRLoginStart(ctx context.Context) (qrURL string, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		fmt.Sprintf("%s?bot_type=%d", wxQRCodeURL, wxQRBotType), nil)
+// wxQRCodeResp 取二维码响应：qrcode 用于状态轮询，qrcode_img_content 用于展示。
+type wxQRCodeResp struct {
+	Qrcode       string `json:"qrcode"`
+	QRImgContent string `json:"qrcode_img_content"`
+}
+
+// wxQRStatusResp 状态轮询响应。redirect_host 仅 scaned_but_redirect 时出现。
+type wxQRStatusResp struct {
+	Status       string `json:"status"`
+	BotToken     string `json:"bot_token"`
+	BotID        string `json:"ilink_bot_id"`
+	UserID       string `json:"ilink_user_id"`
+	BaseURL      string `json:"baseurl"`
+	RedirectHost string `json:"redirect_host"`
+}
+
+// wxDoJSON 发请求，把 2xx 响应解成 JSON（响应体最多读 4 KiB）。what=接口名，进错误文案。
+func wxDoJSON(req *http.Request, timeout time.Duration, what string, out any) error {
+	resp, err := (&http.Client{Timeout: timeout}).Do(req)
 	if err != nil {
-		return "", err
-	}
-	resp, err := (&http.Client{Timeout: wxSendTimeout}).Do(req)
-	if err != nil {
-		return "", fmt.Errorf("获取登录二维码失败: %w", err)
+		return fmt.Errorf("%s失败: %w", what, err)
 	}
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return "", fmt.Errorf("获取登录二维码 status=%d body=%s", resp.StatusCode, string(raw))
+		return fmt.Errorf("%s status=%d body=%s", what, resp.StatusCode, string(raw))
 	}
-	var qr struct {
-		Qrcode       string `json:"qrcode"`
-		QRImgContent string `json:"qrcode_img_content"`
+	if json.Unmarshal(raw, out) != nil {
+		return fmt.Errorf("%s响应解析失败: %.256s", what, string(raw))
 	}
-	if json.Unmarshal(raw, &qr) != nil || qr.Qrcode == "" {
-		return "", fmt.Errorf("登录二维码响应解析失败: %.256s", string(raw))
+	return nil
+}
+
+// wxFetchQRCode 官方形态取二维码：POST，请求体只有 local_token_list，带应用标识头与
+// AuthorizationType / X-WECHAT-UIN，不带 Authorization 与 base_info。
+//
+// local_token_list 恒为空数组，不上报本地已有的 bot token：面板是多用户共用的客户端，
+// 上报后服务端会对已绑定的账号回 binded_redirect 且不签发新凭据，面板无从判断该把
+// 哪一份本地凭据交给当前用户（等于可能把别人的机器人交给扫码的人）；不上报则每次
+// 扫码都签发新凭据，归属以扫码者为准。POST 不可用时回退早期实现的 GET。
+func wxFetchQRCode(ctx context.Context) (wxQRCodeResp, error) {
+	endpoint := fmt.Sprintf("%s?bot_type=%d", WxQRCodeURL, wxQRBotType)
+	body, err := json.Marshal(map[string]any{"local_token_list": []string{}})
+	if err != nil {
+		return wxQRCodeResp{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return wxQRCodeResp{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("AuthorizationType", "ilink_bot_token")
+	req.Header.Set("X-WECHAT-UIN", wxUIN())
+	applyWxAppHeaders(req)
+	var qr wxQRCodeResp
+	postErr := wxDoJSON(req, wxSendTimeout, "获取登录二维码", &qr)
+	if postErr == nil && qr.Qrcode != "" {
+		return qr, nil
+	}
+	if postErr != nil {
+		taskLogWarn(ctx, "bind", "取登录二维码（POST）失败，回退 GET: %v", postErr)
+	} else {
+		taskLogWarn(ctx, "bind", "取登录二维码（POST）响应缺 qrcode，回退 GET")
+	}
+	req, err = http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return wxQRCodeResp{}, err
+	}
+	qr = wxQRCodeResp{}
+	if err := wxDoJSON(req, wxSendTimeout, "获取登录二维码", &qr); err != nil {
+		return wxQRCodeResp{}, err
+	}
+	if qr.Qrcode == "" {
+		return wxQRCodeResp{}, fmt.Errorf("登录二维码响应缺 qrcode")
+	}
+	return qr, nil
+}
+
+// wxRedirectBaseValid 校验 scaned_but_redirect 的 redirect_host：只接受「主机名[:端口]」
+// ——不接受 scheme、路径、用户信息、查询串、IP 字面量、单段主机名。跳转地址来自
+// 服务端响应，放宽会把后续轮询（带二维码令牌与配对码）发到任意地址。
+func wxRedirectBaseValid(host string) bool {
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	name := host
+	if i := strings.LastIndexByte(host, ':'); i >= 0 {
+		name = host[:i]
+		if port := host[i+1:]; port == "" || len(port) > 5 || strings.Trim(port, "0123456789") != "" {
+			return false
+		}
+	}
+	if !strings.Contains(name, ".") || net.ParseIP(name) != nil {
+		return false
+	}
+	for _, label := range strings.Split(name, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for i := range label {
+			if c := label[i]; !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// wxClearQRSessionLocked 结束用户的扫码会话（wxCtxMu 必须已持有）；qr 非空时只在
+// 该用户当前会话仍是它时才清（迟到的响应不误清新会话）。
+func wxClearQRSessionLocked(uid int64, qr string) {
+	if s := wxLoginSessions[uid]; s != nil && (qr == "" || s.QR == qr) {
+		delete(wxLoginSessions, uid)
+	}
+}
+
+// WxQRLoginStart 用户发起扫码登录：返回可直接渲染为二维码的 URL（qrcode_img_content）。
+// REST 端点由通知中心包装暴露（本函数只管协议与凭证）。会话按用户记：同一用户重新
+// 发起会替换自己的旧会话、清掉自己的旧待钉凭据（防新通道未扫码即回填上一个会话
+// 的接收者），别人的会话与凭据不受影响。admin=发起者是管理员（全局登录凭据未配置
+// 时首登落全局）。
+func WxQRLoginStart(ctx context.Context, uid int64, admin bool) (qrURL string, err error) {
+	qr, err := wxFetchQRCode(ctx)
+	if err != nil {
+		return "", err
 	}
 	wxCtxMu.Lock()
-	wxPendingQR = qr.Qrcode
-	wxPendingQRAt = time.Now()
-	// 新扫码会话丢弃旧凭据 pin 与旧入站捕获：防新通道未扫码即回填上一个
-	// 会话/旧 bot 的接收者（用户实测"未扫码跳 wxid"根因）。
-	wxConfirmedPin, wxConfirmedPinAt = nil, time.Time{}
-	wxPendingInbound = wxInboundCapture{}
+	wxPruneSessionsLocked(time.Now())
+	wxLoginSessions[uid] = &wxLoginSession{QR: qr.Qrcode, At: time.Now(), Admin: admin}
+	delete(wxPinsByUser, uid)
 	wxCtxMu.Unlock()
 	return qr.QRImgContent, nil
 }
 
-// WxQRLoginPoll 轮询扫码状态：wait/scaned/confirmed/expired。confirmed 时
-// 首登凭证落全局并重置会话态；全局已配置（二登）不覆盖——首 bot 入站会话
-// 不受影响，新凭据待通道保存钉住（WxPinChannelTarget 钉住成功唤醒连接任务，
-// 第二 bot 入站自动上线）。返回 confirmed=true。
-func WxQRLoginPoll(ctx context.Context) (status string, confirmed bool, err error) {
+// wxValidVerifyCode 手机端数字配对码的形态：1–8 位数字。其它一律按未提交处理。
+func wxValidVerifyCode(code string) bool {
+	return code != "" && len(code) <= 8 && strings.Trim(code, "0123456789") == ""
+}
+
+// WxQRLoginPoll 轮询本人发起的扫码会话（长轮询，服务端挂起约 35s；只带应用标识头）。
+// verifyCode=前端刚收到的手机端数字配对码：随这一次轮询提交，之后的轮询继续带着，
+// 直到被接受（scaned）或服务端再次要求配对码（上一次的数字不匹配，清掉等新数字）。
+// 没有本人的进行中会话返回 idle（确认后会话已清，前端在途轮询会打到此分支）——
+// 不报错，避免轮询期报错刷屏。confirmed 时凭据记为本人待钉（扫码确认即唤醒连接
+// 任务，新 bot 入站自动上线）并返回 confirmed=true；管理员在全局登录凭据未配置时
+// 首登落全局，已配置则不覆盖（覆盖=首 bot 长轮询掉线根因）。
+//
+// 终止态（会话结束，后续轮询回 idle）：expired / cancelled /
+// verify_code_blocked（数字错误次数过多，换二维码重来）/ binded_redirect（该微信
+// 已绑定，服务端不再签发新凭据）。
+func WxQRLoginPoll(ctx context.Context, uid int64, verifyCode string) (status string, confirmed bool, err error) {
 	wxCtxMu.Lock()
-	qr := wxPendingQR
-	wxCtxMu.Unlock()
-	if qr == "" {
-		// 无进行中的扫码（confirmed 后 wxPendingQR 已清，前端在途轮询会打到
-		// 此分支）——返回 idle 而非错误，避免轮询期报错刷屏。
+	wxPruneSessionsLocked(time.Now())
+	s := wxLoginSessions[uid]
+	if s == nil {
+		wxCtxMu.Unlock()
 		return "idle", false, nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		wxQRStatusURL+"?qrcode="+qr, nil)
+	qr, base, admin := s.QR, s.Base, s.Admin
+	if wxValidVerifyCode(verifyCode) {
+		s.VerifyCode = verifyCode
+	}
+	code := s.VerifyCode
+	wxCtxMu.Unlock()
+	if base == "" {
+		base = WxQRStatusURL
+	}
+	query := url.Values{"qrcode": {qr}}
+	if code != "" {
+		query.Set("verify_code", code)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"?"+query.Encode(), nil)
 	if err != nil {
 		return "", false, err
 	}
-	req.Header.Set("iLink-App-ClientVersion", "1")
+	applyWxAppHeaders(req)
 	resp, err := (&http.Client{Timeout: wxLongPollTimeout}).Do(req)
 	if err != nil {
 		// get_qrcode_status 为长轮询（服务端挂起 ~35s）。客户端本地超时按协议
@@ -1116,55 +1477,115 @@ func WxQRLoginPoll(ctx context.Context) (status string, confirmed bool, err erro
 	if resp.StatusCode/100 != 2 {
 		return "", false, fmt.Errorf("扫码状态轮询 status=%d body=%s", resp.StatusCode, string(raw))
 	}
-	var pr struct {
-		Status   string `json:"status"`
-		BotToken string `json:"bot_token"`
-		BotID    string `json:"ilink_bot_id"`
-		UserID   string `json:"ilink_user_id"`
-		BaseURL  string `json:"baseurl"`
-	}
+	var pr wxQRStatusResp
 	if json.Unmarshal(raw, &pr) != nil || pr.Status == "" {
 		return "", false, fmt.Errorf("扫码状态响应解析失败: %.256s", string(raw))
 	}
-	if pr.Status == "expired" || pr.Status == "cancelled" {
-		// 二维码过期/被放弃：清除进行中状态（含 TTL 时间戳），下一轮轮询
-		// 返回 idle，bind-state 恢复入站接收者捕获。
-		wxCtxMu.Lock()
-		if wxPendingQR == qr {
-			wxPendingQR, wxPendingQRAt = "", time.Time{}
-		}
-		wxCtxMu.Unlock()
+	// 轮询期间用户重新发起了扫码（或这次会话已被别的轮询收尾）：这份迟到的响应不属于
+	// 当前会话——不报状态、不记待钉凭据，按 idle 收尾，免得被放弃的那个机器人成为
+	// 待钉凭据、或把旧会话的状态回给已经换码的客户端。
+	wxCtxMu.Lock()
+	s = wxLoginSessions[uid]
+	wxCtxMu.Unlock()
+	if s == nil || s.QR != qr {
+		return "idle", false, nil
 	}
 	if pr.Status == "confirmed" {
+		// 扫码确认：凭据落库不占着 wxCtxMu（不持锁等数据库），与其它会话态的更新
+		// 在同一个临界区内完成。
 		if pr.BotToken == "" {
 			return pr.Status, false, fmt.Errorf("扫码确认响应缺 bot_token: %.256s", string(raw))
 		}
-		cred := wxBotCred{Token: pr.BotToken, BaseURL: pr.BaseURL, AccountID: pr.BotID, UserID: pr.UserID}
-		if _, ok := loadWxBotCred(); !ok {
-			// 首登：落全局（首 bot 入站鉴权源）并重置会话态。
-			if err := saveWxBotCred(cred); err != nil {
-				return pr.Status, false, err
-			}
-			wxCtxMu.Lock()
-			wxUpdatesBufs = map[string]string{}
-			wxContextTokens = map[string]map[string]string{}
-			wxConfirmedPin = &cred // 首登亦置 pin：本次扫码者 wxid 供自动回填（保存时消费）
-			wxConfirmedPinAt = time.Now()
-			wxPendingQR, wxPendingQRAt = "", time.Time{}
-			wxCtxMu.Unlock()
-		} else {
-			// 二登：不覆盖全局（覆盖=首 bot 长轮询掉线根因），不清首 bot
-			// 会话态；新凭据待通道保存钉住。
-			wxCtxMu.Lock()
-			wxConfirmedPin = &cred
-			wxConfirmedPinAt = time.Now()
-			wxPendingQR, wxPendingQRAt = "", time.Time{}
-			wxCtxMu.Unlock()
+		applied, err := wxSaveLoginCred(uid, admin, pr, qr)
+		if err != nil {
+			return pr.Status, false, err
+		}
+		if !applied {
+			return "idle", false, nil
 		}
 		wakeWxBotConnection()
 		taskLogf(ctx, "bind", "微信机器人扫码登录成功（bot=%s）", pr.BotID)
+		return pr.Status, true, nil
 	}
-	return pr.Status, pr.Status == "confirmed", nil
+	wxCtxMu.Lock()
+	defer wxCtxMu.Unlock()
+	if s = wxLoginSessions[uid]; s == nil || s.QR != qr {
+		return "idle", false, nil
+	}
+	switch {
+	case pr.Status == "expired" || pr.Status == "cancelled" || pr.Status == "verify_code_blocked" || pr.Status == "binded_redirect":
+		// 二维码过期 / 被放弃 / 数字错误次数过多 / 已绑定不再签发：结束会话，
+		// 下一轮轮询返回 idle，bind-state 恢复入站接收者捕获。
+		wxClearQRSessionLocked(uid, qr)
+		return pr.Status, false, nil
+	case strings.Contains(pr.Status, "need_verifycode"):
+		// 手机要求输入数字配对码：清掉待提交的码（上一次的数字不匹配），等前端
+		// 收齐新数字随下一次轮询提交。
+		s.VerifyCode = ""
+		return pr.Status, false, nil
+	case pr.Status == "scaned":
+		s.VerifyCode = "" // 数字已被接受，之后的轮询不再带
+		return pr.Status, false, nil
+	case pr.Status == "scaned_but_redirect":
+		// 服务端要求换节点：之后的轮询改到 redirect_host。
+		if !wxRedirectBaseValid(pr.RedirectHost) {
+			return "", false, fmt.Errorf("扫码跳转地址无效: %.128q", pr.RedirectHost)
+		}
+		s.Base = wxRedirectBaseForHost(pr.RedirectHost) + wxQRStatusPath
+		return pr.Status, false, nil
+	}
+	return pr.Status, false, nil
+}
+
+// wxSaveLoginCred 扫码确认后的凭据：发起者是管理员且全局登录凭据未配置（首登）时
+// 落全局（首 bot 兼容口径，此后全局不再用于发送）；其余情况不碰全局（覆盖=首 bot
+// 长轮询掉线根因），也不动任何机器人的游标/会话令牌。两种情况都把这份凭据记为
+// 发起人的待钉凭据：通道保存时钉住，扫码者 wxid 供自动回填——前提是这次会话没有
+// 被重新发起的扫码替换：落库期间被替换则 applied=false、什么都不记，刚写进去的全局
+// 凭据撤回（被放弃的那次登录不算首登）。落库失败时会话保持进行中（下一次轮询仍能
+// 拿到 confirmed）。
+func wxSaveLoginCred(uid int64, admin bool, pr wxQRStatusResp, qr string) (applied bool, err error) {
+	cred := wxBotCred{Token: pr.BotToken, BaseURL: pr.BaseURL, AccountID: pr.BotID, UserID: pr.UserID}
+	wroteGlobal := false
+	if admin {
+		if _, ok := loadWxBotCred(); !ok {
+			if err := saveWxBotCred(cred); err != nil {
+				return false, err
+			}
+			wroteGlobal = true
+		}
+	}
+	wxCtxMu.Lock()
+	if !wxQRSessionCurrentLocked(uid, qr) {
+		wxCtxMu.Unlock()
+		if wroteGlobal {
+			wxUndoAbandonedGlobalLogin(cred)
+		}
+		return false, nil
+	}
+	wxPinsByUser[uid] = &wxUserPin{Cred: cred, At: time.Now()}
+	wxClearQRSessionLocked(uid, qr)
+	wxCtxMu.Unlock()
+	return true, nil
+}
+
+// wxQRSessionCurrentLocked 用户的扫码会话是否仍是 qr 这一个（未被重新发起的扫码
+// 替换、未被别的轮询收尾；wxCtxMu 必须已持有）。
+func wxQRSessionCurrentLocked(uid int64, qr string) bool {
+	s := wxLoginSessions[uid]
+	return s != nil && s.QR == qr
+}
+
+// wxUndoAbandonedGlobalLogin 撤回被放弃的那次登录写进去的全局凭据：仍是这份才撤
+// （期间被别的首登写过则不动）。撤回失败留痕——留下的是一只没人认领的 bot，过期
+// 且无通道引用后由 pruneStaleGlobalWx 回收。
+func wxUndoAbandonedGlobalLogin(cred wxBotCred) {
+	if cur, ok := loadWxBotCred(); !ok || cur.Token != cred.Token {
+		return
+	}
+	if err := SetSettings(map[string]string{KeyWxBotCred: ""}); err != nil {
+		log.Printf("WARN: 被替换的扫码会话写了全局登录凭据，撤回失败: %v", err)
+	}
 }
 
 func init() { RegisterSender("wx_clawbot", wxSender{}) }

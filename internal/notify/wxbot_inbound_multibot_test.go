@@ -316,10 +316,10 @@ func TestWxInboundSecondLoginOnboardsBot(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
-	oldCode, oldStatus := wxQRCodeURL, wxQRStatusURL
-	wxQRCodeURL, wxQRStatusURL = qrSrv.URL+"/ilink/bot/get_bot_qrcode", qrSrv.URL+"/ilink/bot/get_qrcode_status"
+	oldCode, oldStatus := WxQRCodeURL, WxQRStatusURL
+	WxQRCodeURL, WxQRStatusURL = qrSrv.URL+"/ilink/bot/get_bot_qrcode", qrSrv.URL+"/ilink/bot/get_qrcode_status"
 	t.Cleanup(func() {
-		wxQRCodeURL, wxQRStatusURL = oldCode, oldStatus
+		WxQRCodeURL, WxQRStatusURL = oldCode, oldStatus
 		qrSrv.Close()
 	})
 
@@ -331,10 +331,10 @@ func TestWxInboundSecondLoginOnboardsBot(t *testing.T) {
 	m.waitPollBufs(t, "T1", 2)
 
 	// When 首 bot 在线时第二次扫码登录
-	if _, err := WxQRLoginStart(ctx); err != nil {
+	if _, err := WxQRLoginStart(ctx, 1, true); err != nil {
 		t.Fatalf("二登产码失败: %v", err)
 	}
-	if _, confirmed, err := WxQRLoginPoll(ctx); err != nil || !confirmed {
+	if _, confirmed, err := WxQRLoginPoll(ctx, 1, ""); err != nil || !confirmed {
 		t.Fatalf("二登未确认: confirmed=%v err=%v", confirmed, err)
 	}
 	// Then 首 bot 会话态不被重置：全局仍 T1、游标不变、在线态不变
@@ -351,8 +351,8 @@ func TestWxInboundSecondLoginOnboardsBot(t *testing.T) {
 		t.Error("二登致首 bot 掉线")
 	}
 
-	// When 新凭据钉入通道 target 并保存（WxPinChannelTarget 唤醒连接任务）
-	pinned := WxPinChannelTarget(`{"receiver":"rB"}`)
+	// When 新凭据钉入通道 target 并保存（扫码确认时已唤醒连接任务，待钉凭据本身就被枚举建连）
+	pinned := WxPinChannelTarget(1, `{"receiver":"rB"}`)
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target) VALUES (7, 'wx_clawbot', 'botB', ?)`, pinned); err != nil {
 		t.Fatalf("保存第二 bot 通道失败: %v", err)
 	}
@@ -394,7 +394,7 @@ func TestWxEnumerateBotsDistinct(t *testing.T) {
 	seedWxCred(t, wxBotCred{Token: "T1", BaseURL: "http://b1", AccountID: "B1", UserID: "U1"})
 	rows := []string{
 		`{"receiver":"r1","token":"T2","baseurl":"http://b2","account_id":"B2","user_id":"U2"}`,
-		`{"receiver":"r2","token":"T1-dup","baseurl":"http://b1","account_id":"B1","user_id":"U1"}`, // 同 account 去重（全局优先）
+		`{"receiver":"r2","token":"T1-dup","baseurl":"http://b1","account_id":"B1","user_id":"U1"}`, // 同一个机器人换了令牌：通道行晚于全局首登，取它的新令牌
 		`{"receiver":"r3","token":"T3"}`,      // 缺 account_id 按 token 键
 		`{"receiver":"r4","account_id":"B4"}`, // 缺 token 跳过
 		`{bad`,                                // 坏 JSON 跳过
@@ -406,10 +406,10 @@ func TestWxEnumerateBotsDistinct(t *testing.T) {
 	}
 	bots := wxEnumerateBots()
 	if len(bots) != 3 {
-		t.Fatalf("枚举数=%d, want 3（B1 全局优先 + B2 + T3）: %+v", len(bots), bots)
+		t.Fatalf("枚举数=%d, want 3（B1 + B2 + T3）: %+v", len(bots), bots)
 	}
-	if wxCredKey(bots[0]) != "B1" || bots[0].Token != "T1" {
-		t.Errorf("首 bot=%+v, want 全局 B1/T1", bots[0])
+	if wxCredKey(bots[0]) != "B1" || bots[0].Token != "T1-dup" {
+		t.Errorf("首 bot=%+v, want B1 取通道行的新令牌 T1-dup", bots[0])
 	}
 	if wxCredKey(bots[1]) != "B2" || wxCredKey(bots[2]) != "T3" {
 		t.Errorf("枚举键序=%+v, want [B1 B2 T3]", bots)
@@ -501,6 +501,111 @@ func TestWxReclaimNoFalseChannelDown(t *testing.T) {
 	}
 	if downs != 1 {
 		t.Errorf("清洁停止应对在线首 bot 发一次掉线告警, got %d", downs)
+	}
+}
+
+// 全局登录凭据过期后，同一个微信重新扫码（同一个机器人、新令牌）：入站会话必须换用
+// 新令牌重建上线。此前枚举按「全局优先」去重，被通道行引用着的全局过期旧令牌清不掉、
+// 又一直排在前面挡住新令牌，worker 判过期后「等凭据变更」却永远等不到——重新扫码
+// 救不回来。
+func TestWxReScanSameBotRebuildsSessionWithNewToken(t *testing.T) {
+	newNotifyConnectorDB(t)
+	m := setupWxPollMock(t)
+	seedWxCred(t, wxBotCred{Token: "T_EXPIRED", BaseURL: m.server.URL, AccountID: "B_SAME", UserID: "U"})
+	// 管理员名下的通道钉着这同一份过期凭据（全局因此不算「无引用」）
+	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target) VALUES (1, 'wx_clawbot', 'own', '{"receiver":"r","token":"T_EXPIRED","baseurl":"` + m.server.URL + `","account_id":"B_SAME"}')`); err != nil {
+		t.Fatalf("播种通道失败: %v", err)
+	}
+	m.setExpire("T_EXPIRED")
+	logDir := t.TempDir()
+	oldLogDir := taskengine.LogDir()
+	taskengine.SetLogDir(logDir)
+	t.Cleanup(func() { taskengine.SetLogDir(oldLogDir) })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- RunWxBotConnection(ctx) }()
+	// Given 过期令牌的会话判过期后停止
+	m.waitPollBufs(t, "T_EXPIRED", 1)
+	waitLinkConnected(t, func() (bool, string, time.Time) { return WxLinkStatusFor("B_SAME") }, false)
+	usedBefore := len(m.waitPollBufs(t, "T_EXPIRED", 1))
+
+	// When 同一个微信重新扫码：同一个机器人、新令牌（待钉凭据是刚扫的）
+	wxCtxMu.Lock()
+	wxPinsByUser[1] = &wxUserPin{Cred: wxBotCred{Token: "T_FRESH", BaseURL: m.server.URL, AccountID: "B_SAME", UserID: "U"}, At: time.Now()}
+	wxCtxMu.Unlock()
+	wakeWxBotConnection()
+	// Then 入站会话换用新令牌重建并上线；过期的旧令牌不再被使用
+	m.waitPollBufs(t, "T_FRESH", 2)
+	waitLinkConnected(t, func() (bool, string, time.Time) { return WxLinkStatusFor("B_SAME") }, true)
+	m.mu.Lock()
+	usedAfter := len(m.bufs["T_EXPIRED"])
+	m.mu.Unlock()
+	if usedAfter != usedBefore {
+		t.Errorf("重新扫码后仍在用过期令牌：请求数 %d → %d", usedBefore, usedAfter)
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("清洁停止 Run 应返回 nil, got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("停止后 Run 未在时限内返回")
+	}
+}
+
+// 不再枚举到的机器人不留入站捕获：对账时回收，捕获表跟着机器人走、不长期累积。
+func TestWxConnection_dropsInboundCaptureOfRemovedBot(t *testing.T) {
+	newNotifyConnectorDB(t)
+	m := setupWxPollMock(t)
+	seedWxCred(t, wxBotCred{Token: "T1", BaseURL: m.server.URL, AccountID: "B1", UserID: "U1"})
+	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target) VALUES (7, 'wx_clawbot', 'botB', '{"receiver":"rB","token":"T2","baseurl":"` + m.server.URL + `","account_id":"B2"}')`); err != nil {
+		t.Fatalf("播种第二 bot 通道失败: %v", err)
+	}
+	logDir := t.TempDir()
+	oldLogDir := taskengine.LogDir()
+	taskengine.SetLogDir(logDir)
+	t.Cleanup(func() { taskengine.SetLogDir(oldLogDir) })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- RunWxBotConnection(ctx) }()
+	waitLinkConnected(t, func() (bool, string, time.Time) { return WxLinkStatusFor("B1") }, true)
+	waitLinkConnected(t, func() (bool, string, time.Time) { return WxLinkStatusFor("B2") }, true)
+	noteWxInboundCapture("B2", "ghost")
+
+	// When 第二个机器人的通道被删除（它不再被枚举）
+	if _, err := db.DB.Exec(`DELETE FROM notification_channels WHERE user_id=7`); err != nil {
+		t.Fatal(err)
+	}
+	wakeWxBotConnection()
+	waitLinkConnected(t, func() (bool, string, time.Time) { return WxLinkStatusFor("B2") }, false)
+	// Then 它的入站捕获随之回收；仍在名下的机器人的捕获不受影响
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		wxCtxMu.Lock()
+		_, ghost := wxInboundByBot["B2"]
+		wxCtxMu.Unlock()
+		if !ghost {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("被移除机器人的入站捕获没有被回收")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("清洁停止 Run 应返回 nil, got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("停止后 Run 未在时限内返回")
 	}
 }
 

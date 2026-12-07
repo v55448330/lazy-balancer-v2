@@ -267,7 +267,7 @@ func TestWxSessionReadyLegacyTokenWithoutTTLIsNotReady(t *testing.T) {
 	}
 }
 
-// ---- 附录 P3：wxConfirmedPin 有 TTL；PruneBindSessions 同步清理 ----
+// ---- 附录 P3：待钉凭据有 TTL；PruneBindSessions 同步清理 ----
 
 func TestWxConfirmedPinExpiresWithBindSession(t *testing.T) {
 	newNotifyConnectorDB(t)
@@ -275,15 +275,14 @@ func TestWxConfirmedPinExpiresWithBindSession(t *testing.T) {
 	t.Cleanup(func() {
 		clearBindSessions()
 		wxCtxMu.Lock()
-		wxConfirmedPin, wxConfirmedPinAt = nil, time.Time{}
+		delete(wxPinsByUser, 7)
 		wxCtxMu.Unlock()
 	})
 	StartBindSessionWithCred(7, "wx_clawbot", "scanner", "BOT_PIN", "")
 	wxCtxMu.Lock()
-	wxConfirmedPin = &wxBotCred{Token: "T", AccountID: "BOT_PIN", UserID: "scanner"}
-	wxConfirmedPinAt = time.Now().Add(-2 * wxConfirmedPinTTL)
+	wxPinsByUser[7] = &wxUserPin{Cred: wxBotCred{Token: "T", AccountID: "BOT_PIN", UserID: "scanner"}, At: time.Now().Add(-2 * wxConfirmedPinTTL)}
 	wxCtxMu.Unlock()
-	if WxQRLoginActive() {
+	if WxQRLoginActiveFor(7) {
 		t.Fatal("测试前置：不应有进行中二维码")
 	}
 	found := false
@@ -303,13 +302,12 @@ func TestPruneBindSessionsClearsWxPin(t *testing.T) {
 	t.Cleanup(func() {
 		clearBindSessions()
 		wxCtxMu.Lock()
-		wxConfirmedPin, wxConfirmedPinAt = nil, time.Time{}
+		delete(wxPinsByUser, 7)
 		wxCtxMu.Unlock()
 	})
 	StartBindSessionWithCred(7, "wx_clawbot", "scanner", "BOT_EXPIRE", "")
 	wxCtxMu.Lock()
-	wxConfirmedPin = &wxBotCred{Token: "T", AccountID: "BOT_EXPIRE", UserID: "scanner"}
-	wxConfirmedPinAt = time.Now()
+	wxPinsByUser[7] = &wxUserPin{Cred: wxBotCred{Token: "T", AccountID: "BOT_EXPIRE", UserID: "scanner"}, At: time.Now()}
 	wxCtxMu.Unlock()
 	bindSessionMu.Lock()
 	for _, s := range bindSessions {
@@ -319,35 +317,28 @@ func TestPruneBindSessionsClearsWxPin(t *testing.T) {
 	if n := PruneBindSessions(10 * time.Minute); n != 1 {
 		t.Fatalf("PruneBindSessions=%d, want 1", n)
 	}
-	wxCtxMu.Lock()
-	pin := wxConfirmedPin
-	wxCtxMu.Unlock()
-	if pin != nil {
-		t.Fatalf("绑定会话过期后 pin 未清：%+v", pin)
+	if scanner, bot := WxScanIdentity(7); scanner != "" || bot != "" {
+		t.Fatalf("绑定会话过期后待钉凭据未清：%s/%s", scanner, bot)
 	}
 }
 
-// ---- 附录 P3：wxPendingQR 过期清除，WxQRLoginActive 不永久 true ----
+// ---- 附录 P3：过期的扫码会话不再算进行中，WxQRLoginActiveFor 不永久 true ----
 
 func TestWxQRLoginActiveExpiresStaleQR(t *testing.T) {
 	newNotifyConnectorDB(t)
 	t.Cleanup(func() {
 		wxCtxMu.Lock()
-		wxPendingQR, wxPendingQRAt = "", time.Time{}
+		delete(wxLoginSessions, 7)
 		wxCtxMu.Unlock()
 	})
 	wxCtxMu.Lock()
-	wxPendingQR = "stale-qr"
-	wxPendingQRAt = time.Now().Add(-2 * wxPendingQRTTL)
+	wxLoginSessions[7] = &wxLoginSession{QR: "stale-qr", At: time.Now().Add(-2 * wxPendingQRTTL)}
 	wxCtxMu.Unlock()
-	if WxQRLoginActive() {
+	if WxQRLoginActiveFor(7) {
 		t.Fatal("过期二维码仍判定进行中（bind-state 永不复位）")
 	}
-	wxCtxMu.Lock()
-	qr := wxPendingQR
-	wxCtxMu.Unlock()
-	if qr != "" {
-		t.Fatalf("过期二维码未清除：%q", qr)
+	if WxQRLoginActiveFor(7) {
+		t.Fatal("过期扫码会话未清除")
 	}
 }
 

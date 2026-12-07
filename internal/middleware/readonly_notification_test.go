@@ -18,8 +18,9 @@ import (
 // 通知中心写路由的分类（2026-12-07 用户裁定：非管理员可以管理自己的通知及事件）：
 //   - 自助写：主节点上非管理员放行到 handler（属主校验在各 handler）——事件与日报
 //     7 条（订阅、规则更新与测试、日报保存/预览/测试、重发自己的投递）+ 通道与绑定
-//     7 条（通道的新建/修改/删除/测试、绑定会话的发起与取消、QQ 绑定码）。通道这
-//     7 条在出站与凭据防护落地后才加进登记，见 readonly.go 的说明；
+//     8 条（通道的新建/修改/删除/测试、绑定会话的发起与取消、QQ 绑定码、微信扫码
+//     登录发起）。通道这 8 条在出站与凭据防护落地后才加进登记，见 readonly.go 的
+//     说明；微信扫码登录自 2026-12-08（机器人按用户）起不再限管理员；
 //   - 管理写：admin 组，非管理员 403「需要管理员权限」。
 //
 // 两份清单合起来必须恰好覆盖路由表里 /api/v1/notification 下的全部写路由：新增
@@ -51,6 +52,7 @@ var notificationSelfServiceProbes = map[string]notificationRouteProbe{
 	"POST /api/v1/notification/bind-session":          {http.MethodPost, "/api/v1/notification/bind-session", `{}`},
 	"DELETE /api/v1/notification/bind-session":        {http.MethodDelete, "/api/v1/notification/bind-session", ``},
 	"POST /api/v1/notification/qq/bind-code":          {http.MethodPost, "/api/v1/notification/qq/bind-code", `{}`},
+	"POST /api/v1/notification/wx/qr/start":           {http.MethodPost, "/api/v1/notification/wx/qr/start", `{}`},
 }
 
 // notificationAdminOnlyProbes 通知中心的管理写路由（admin 组）：对非管理员恒 403「需要管理员权限」。
@@ -58,7 +60,6 @@ var notificationAdminOnlyProbes = map[string]notificationRouteProbe{
 	"PUT /api/v1/notification/settings":            {http.MethodPut, "/api/v1/notification/settings", `{}`},
 	"POST /api/v1/notification/settings/smtp-test": {http.MethodPost, "/api/v1/notification/settings/smtp-test", `{}`},
 	"POST /api/v1/notification/daily/trigger":      {http.MethodPost, "/api/v1/notification/daily/trigger", ``},
-	"POST /api/v1/notification/wx/qr/start":        {http.MethodPost, "/api/v1/notification/wx/qr/start", `{}`},
 }
 
 func signNotificationRouteTestToken(t *testing.T, id int, username string) string {
@@ -91,18 +92,20 @@ func sortedNotificationProbeRoutes(probes map[string]notificationRouteProbe) []s
 	return routes
 }
 
-// isolateQQBindTaskEndpoint 让「QQ 绑定码」探针密闭：handler 会真实调用 QQ 的建码
-// 接口，测试里把它指到本机关闭端口（连接被拒，handler 回 502），不向第三方发请求。
-func isolateQQBindTaskEndpoint(t *testing.T) {
+// isolateBindTaskEndpoints 让「QQ 绑定码」「微信扫码登录」探针密闭：handler 会真实
+// 调用第三方的建码接口，测试里把端点指到本机关闭端口（连接被拒，handler 回 502），
+// 不向第三方发请求。
+func isolateBindTaskEndpoints(t *testing.T) {
 	t.Helper()
-	old := notify.BindTaskURL
+	oldQQ, oldWx := notify.BindTaskURL, notify.WxQRCodeURL
 	notify.BindTaskURL = "http://127.0.0.1:1/a166-closed-port"
-	t.Cleanup(func() { notify.BindTaskURL = old })
+	notify.WxQRCodeURL = "http://127.0.0.1:1/a166-closed-port"
+	t.Cleanup(func() { notify.BindTaskURL, notify.WxQRCodeURL = oldQQ, oldWx })
 }
 
 func TestSetupRouter_nonAdminCanManageOwnNotificationEvents(t *testing.T) {
 	router := newMiddlewareTestRouter(t)
-	isolateQQBindTaskEndpoint(t)
+	isolateBindTaskEndpoints(t)
 	if _, err := db.DB.Exec(`INSERT INTO users (id,username,password_hash,role,is_enabled,password_version)
 		VALUES (402,'notify-user','x','user',1,0)`); err != nil {
 		t.Fatalf("seed user: %v", err)
@@ -118,6 +121,10 @@ func TestSetupRouter_nonAdminCanManageOwnNotificationEvents(t *testing.T) {
 		if response.Code == http.StatusForbidden {
 			t.Errorf("%s 被 403 拦下，未到达 handler: %s", route, response.Body.String())
 		}
+	}
+	// 微信扫码状态轮询（GET）同样不再限管理员
+	if response := serveNotificationProbe(router, token, http.MethodGet, "/api/v1/notification/wx/qr/status", ``); response.Code == http.StatusForbidden {
+		t.Errorf("GET /notification/wx/qr/status 被 403 拦下，未到达 handler: %s", response.Body.String())
 	}
 }
 
@@ -145,7 +152,7 @@ func TestSetupRouter_notificationAdminOnlyWritesStayAdminOnly(t *testing.T) {
 
 func TestSetupRouter_nonAdminNotificationWritesStillBlockedOnSlaveAndForReadOnlyKeys(t *testing.T) {
 	router := newMiddlewareTestRouter(t)
-	isolateQQBindTaskEndpoint(t)
+	isolateBindTaskEndpoints(t)
 	// 夹具同时建用户与其只读 Key（非管理员属主的 Key 生产写侧恒 read_only=1）。
 	const userKey = "lb_sk_notify-user3-key"
 	addRouteTestAPIKeyWithReadOnly(t, 404, "notify-user3", "user", userKey, true)

@@ -136,7 +136,20 @@
               <el-alert v-if="bindPhase === 'expired'" type="error" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindExpiredHint') }}</template>
               </el-alert>
-              <el-button v-if="bindPhase === 'expired'" size="small" type="primary" :loading="bindLoading" @click="startBind">{{ t('app.notification.channels.bindRefresh') }}</el-button>
+              <!-- 微信扫码的两个终止态（协议对齐，2026-12-08）：后端已结束会话，只能刷新二维码重来。 -->
+              <el-alert v-if="bindPhase === 'verify_code_blocked'" type="error" :closable="false" show-icon class="bind-success-alert">
+                <template #title>{{ t('app.notification.channels.verifyCodeBlocked') }}</template>
+              </el-alert>
+              <el-alert v-if="bindPhase === 'binded_redirect'" type="warning" :closable="false" show-icon class="bind-success-alert">
+                <template #title>{{ t('app.notification.channels.wxAlreadyBound') }}</template>
+              </el-alert>
+              <!-- 绑定会话发起失败（不是本人本次扫码的机器人 / 同一扫码正由另一个账号进行 /
+                   限流 / 网络）：服务端没有这次会话，继续轮询只会一直拿到 idle；具体原因
+                   由请求层按后端回执提示，这里只能刷新二维码重来。 -->
+              <el-alert v-if="bindPhase === 'register_failed'" type="error" :closable="false" show-icon class="bind-success-alert">
+                <template #title>{{ t('app.notification.channels.bindRegisterFailed') }}</template>
+              </el-alert>
+              <el-button v-if="bindPhase === 'expired' || bindPhase === 'register_failed' || bindPhase === 'verify_code_blocked' || bindPhase === 'binded_redirect'" size="small" type="primary" :loading="bindLoading" @click="startBind">{{ t('app.notification.channels.bindRefresh') }}</el-button>
               <el-alert v-if="bindPhase === 'connecting'" type="info" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindConnecting') }}</template>
               </el-alert>
@@ -155,6 +168,15 @@
             </div>
             <FormNote v-if="drawerForm.targetValue" :text="t('app.notification.channels.bindReceiverCaptured', { id: drawerForm.targetValue })" class="bind-receiver" />
           </div>
+          <!-- 手机端数字配对码（协议对齐，2026-12-08）：扫码后手机要求输入数字时出现，
+               输入的数字随下一次状态轮询提交；数字不匹配时提醒重输。 -->
+          <el-form-item v-if="bindPhase === 'need_verifycode'" :label="t('app.notification.channels.verifyCodeLabel')">
+            <div class="verify-code-row">
+              <el-input v-model="verifyCode" maxlength="8" inputmode="numeric" :placeholder="t('app.notification.channels.verifyCodePlaceholder')" style="width: var(--form-control-w-short)" @input="onVerifyCodeInput" @keyup.enter="submitVerifyCode" />
+              <el-button size="small" :loading="verifySubmitting" :disabled="verifyCode === ''" @click="submitVerifyCode">{{ t('app.notification.channels.verifyCodeSubmit') }}</el-button>
+            </div>
+            <FormNote :tone="verifyCodeMismatch ? 'warning' : undefined" :text="t(verifyCodeMismatch ? 'app.notification.channels.verifyCodeMismatch' : 'app.notification.channels.verifyCodeHint')" />
+          </el-form-item>
         </template>
       </el-form>
 
@@ -530,12 +552,25 @@ const saveDrawer = async (): Promise<void> => {
 const bindLoading = ref(false)
 const bindQrImg = ref('')
 // 绑定会话状态机：idle→scanning（扫码）→connecting（连接测试）→awaiting_message
-// （待发送「绑定测试」）→confirmed（入站确认+品牌回复，允许保存）。
-const bindPhase = ref<'idle' | 'scanning' | 'connecting' | 'awaiting_message' | 'confirmed' | 'expired'>('idle')
+// （待发送“绑定测试”）→confirmed（入站确认+品牌回复，允许保存）。微信另有：
+// need_verifycode（手机要求输入数字配对码，等用户提交后继续轮询）、
+// verify_code_blocked / binded_redirect（后端已结束会话，只能刷新二维码）。
+// 终止态（只能刷新二维码重来）另有：expired（二维码失效，或服务端已没有这次绑定
+// 会话 / 等待超时）、register_failed（绑定会话发起失败）。
+const bindPhase = ref<'idle' | 'scanning' | 'connecting' | 'awaiting_message' | 'confirmed' | 'expired' | 'need_verifycode' | 'verify_code_blocked' | 'binded_redirect' | 'register_failed'>('idle')
 const bindScannerID = ref('')
 const bindBotKey = ref('')
 const bindQrExpiresAt = ref<number | null>(null) // QQ 已知 TTL（expires_in）；wx 服务端驱动=null
 const bindQrLeft = ref(0)
+// 微信手机端数字配对码（协议对齐，2026-12-08）：扫码后状态含 need_verifycode 时输入，
+// 随下一次状态轮询提交；带着码仍被要求 = 上一次的数字不匹配。
+const verifyCode = ref('')
+const verifyCodePending = ref('') // 待随下一次轮询提交的码（提交后到响应前）
+const verifyCodeMismatch = ref(false) // 上一次提交的数字不匹配
+const verifySubmitting = ref(false) // 已提交、等状态轮询返回
+const onVerifyCodeInput = (v: string): void => {
+  verifyCode.value = v.replace(/\D/g, '').slice(0, 8)
+}
 let bindCountTimer: ReturnType<typeof setInterval> | null = null
 const bindCountdownText = computed(() => {
   const s = Math.max(0, bindQrLeft.value)
@@ -555,7 +590,7 @@ const startQrCountdown = (expiresIn: number | undefined): void => {
     }
   }, 1000)
 }
-const wxAlreadyLoggedIn = ref(false) // 全局已有微信登录态→提示无需重复扫码
+const wxAlreadyLoggedIn = ref(false) // 本人已有可用的微信机器人（待钉的扫码凭据，或通道里钉着凭据）→提示无需重复扫码
 const checkWxLoggedIn = async (): Promise<void> => {
   try {
     const res = await request.get<{ data?: { bot_ready?: boolean } }>('/notification/wx/bind-state', { silent: true })
@@ -564,7 +599,7 @@ const checkWxLoggedIn = async (): Promise<void> => {
 }
 // 切换通道类型：旧类型是机器人且已注册绑定会话时，先按旧三元组回收后端会话
 // （此刻 drawerForm.value.type 已是新类型，必须显式传旧值），再重置本地绑定态，
-// 否则切走会留下幽灵绑定会话；切到微信探测全局登录态（提示无需重复扫码）。
+// 否则切走会留下幽灵绑定会话；切到微信探测本人是否已有机器人（提示无需重复扫码）。
 watch(() => drawerForm.value.type, (typ, oldTyp) => {
   if (bindRegistered && (oldTyp === 'qq' || oldTyp === 'wx_clawbot')) {
     void cleanupBindSessionFor(oldTyp, bindScannerID.value, bindBotKey.value)
@@ -575,6 +610,10 @@ watch(() => drawerForm.value.type, (typ, oldTyp) => {
   bindBotKey.value = ''
   bindQrImg.value = ''
   bindQrExpiresAt.value = null
+  verifyCode.value = ''
+  verifyCodePending.value = ''
+  verifyCodeMismatch.value = false
+  verifySubmitting.value = false
   stopBindPolling()
   if (typ === 'wx_clawbot') void checkWxLoggedIn()
   else wxAlreadyLoggedIn.value = false
@@ -583,41 +622,60 @@ const startBind = async (): Promise<boolean> => {
   bindLoading.value = true
   bindPhase.value = 'scanning'
   bindRegistered = false
+  verifyCode.value = ''
+  verifyCodeMismatch.value = false
+  verifyCodePending.value = ''
+  verifySubmitting.value = false
+  // 代次守卫（DS-LV-6）：产码 / 出码在途时弹框被关闭或复位（停表递增代次），这条链
+  // 已作废——不得再起新的轮询链与倒计时，也不得把结果写回已复位的表单。
+  const gen = pollGen
   try {
     const endpoint = drawerForm.value.type === 'qq' ? '/notification/qq/bind-code' : '/notification/wx/qr/start'
     const res = await request.post<{ data?: { qr_content?: string; expires_in?: number } }>(endpoint, {})
+    if (gen !== pollGen) return false
     const qrUrl = res.data?.qr_content ?? ''
     if (!qrUrl) {
       bindPhase.value = 'idle'
       return false
     }
     const QRCode = (await import('qrcode')).default
-    bindQrImg.value = await QRCode.toDataURL(qrUrl, { width: 200, margin: 1 })
+    const qrImg = await QRCode.toDataURL(qrUrl, { width: 200, margin: 1 })
+    if (gen !== pollGen) return false
+    bindQrImg.value = qrImg
     pollScan()
     startQrCountdown(Math.min(res.data?.expires_in ?? 300, 300)) // 统一 5min；wx 服务端更早 expired 优先
     return true
   } catch (e) {
     console.error(e)
+    if (gen !== pollGen) return false
     bindPhase.value = 'idle'
     return false
   } finally { bindLoading.value = false }
 }
 let bindTimer: ReturnType<typeof setInterval> | null = null
 let bindTimeout: ReturnType<typeof setTimeout> | null = null
+// 轮询代次：每次停表或起一轮新轮询都递增。在途请求返回后代次不符=这条链已被停表或被
+// 新一轮取代：丢弃响应、不再续排（DS-LV-6 弹框关闭即停表——只清定时器拦不住在途请求
+// 返回后的续排，会留下一条关了弹框还在每 3 秒请求的残留链，挤占本人的轮询限流额度，
+// 还会把过期的响应写回界面）。
+let pollGen = 0
 const stopBindPolling = (): void => {
+  pollGen++
   if (bindTimer !== null) { clearInterval(bindTimer); bindTimer = null }
   if (bindTimeout !== null) { clearTimeout(bindTimeout); bindTimeout = null }
   if (bindCountTimer !== null) { clearInterval(bindCountTimer); bindCountTimer = null }
 }
 // 扫码轮询（顺序 setTimeout 链：wx qr/status 为长轮询 ≤40s，setInterval 会并发
-// 堆积且 confirmed 时多回调重复注册；顺序轮询避免）。confirmed/bound/expired 即停。
+// 堆积且 confirmed 时多回调重复注册；顺序轮询避免）。confirmed/bound/终止态即停。
 const pollScan = (): void => {
   stopBindPolling()
+  const gen = pollGen
   const isQQ = drawerForm.value.type === 'qq'
   const tick = async (): Promise<void> => {
     try {
       if (isQQ) {
-        const res = await request.get<{ data?: { bound?: boolean; openid?: string; appid?: string; expired?: boolean; status?: number } }>('/notification/qq/bind-code', { silent: true })
+        const res = await request.get<{ data?: { bound?: boolean; openid?: string; appid?: string; expired?: boolean; has_task?: boolean; status?: number } }>('/notification/qq/bind-code', { silent: true })
+        if (gen !== pollGen) return
         if (res.data?.bound && res.data?.openid) {
           bindScannerID.value = res.data.openid
           bindBotKey.value = res.data.appid ?? ''
@@ -626,11 +684,15 @@ const pollScan = (): void => {
           stopBindPolling()
           void registerBindSession()
           return
-        } else if (res.data?.expired || res.data?.status === 3) {
+        } else if (res.data?.expired || res.data?.has_task === false || res.data?.status === 3) {
           bindPhase.value = 'expired'; bindQrImg.value = ''; stopBindPolling(); return
         }
       } else {
-        const qs = await request.get<{ data?: { confirmed?: boolean; scanner_id?: string; bot_key?: string; status?: string } }>('/notification/wx/qr/status', { silent: true })
+        const sentCode = verifyCodePending.value
+        const qs = await request.get<{ data?: { confirmed?: boolean; scanner_id?: string; bot_key?: string; status?: string } }>('/notification/wx/qr/status', { silent: true, params: sentCode ? { verify_code: sentCode } : undefined })
+        if (gen !== pollGen) return
+        if (sentCode) verifySubmitting.value = false
+        const wxStatus = qs.data?.status ?? ''
         if (qs.data?.confirmed) {
           bindScannerID.value = qs.data.scanner_id ?? ''
           bindBotKey.value = qs.data.bot_key ?? ''
@@ -639,33 +701,76 @@ const pollScan = (): void => {
           stopBindPolling()
           void registerBindSession()
           return
-        } else if (qs.data?.status === 'expired') {
+        } else if (wxStatus === 'expired' || wxStatus === 'cancelled' || wxStatus === 'idle') {
+          // 二维码过期 / 被放弃 / 服务端已没有这次会话（等配对码跨过了会话期）：
+          // 只能刷新二维码重来。
           bindPhase.value = 'expired'; bindQrImg.value = ''; stopBindPolling(); return
+        } else if (wxStatus === 'verify_code_blocked' || wxStatus === 'binded_redirect') {
+          // 后端已结束会话（数字错误次数过多 / 该微信已绑定、未签发新凭据）：只能刷新二维码
+          bindPhase.value = wxStatus; bindQrImg.value = ''; stopBindPolling(); return
+        } else if (wxStatus.includes('need_verifycode')) {
+          // 手机要求输入数字配对码：停止自动轮询等用户输入。已提交的码只随一次轮询
+          // 使用；带着码仍被要求 = 上一次的数字不匹配。
+          if (sentCode) verifyCodeMismatch.value = true
+          verifyCodePending.value = ''
+          bindPhase.value = 'need_verifycode'; bindQrImg.value = ''
+          stopBindPolling()
+          bindTimeout = setTimeout(() => { if (bindPhase.value === 'need_verifycode') bindPhase.value = 'expired' }, 300000)
+          return
+        } else if (sentCode && bindPhase.value === 'need_verifycode') {
+          // 数字已被接受：回到扫码进行中的展示，继续等手机确认
+          verifyCodePending.value = ''
+          bindPhase.value = 'scanning'
         }
       }
-    } catch { /* keep polling */ }
+    } catch {
+      if (gen !== pollGen) return
+      verifySubmitting.value = false /* keep polling */
+    }
     bindTimer = setTimeout(() => { void tick() }, 3000)
   }
   bindTimer = setTimeout(() => { void tick() }, 1000)
   bindTimeout = setTimeout(() => { stopBindPolling(); if (bindPhase.value === 'scanning') bindPhase.value = 'expired' }, 300000)
 }
+// 提交手机端数字配对码：随下一次状态轮询带 verify_code；响应回来前按钮转圈。
+const submitVerifyCode = async (): Promise<void> => {
+  if (!/^\d{1,8}$/.test(verifyCode.value) || drawerForm.value.type !== 'wx_clawbot') return
+  verifySubmitting.value = true
+  verifyCodeMismatch.value = false
+  verifyCodePending.value = verifyCode.value
+  pollScan()
+}
+
 // 注册绑定会话→连接测试→轮询入站「绑定测试」确认（bindRegistered 防重复注册）。
 let bindRegistered = false
 const registerBindSession = async (): Promise<void> => {
   if (bindRegistered) return
   bindRegistered = true
   bindPhase.value = 'connecting'
+  const gen = pollGen
+  // 发起失败（不是本人本次扫码的机器人 / 同一扫码正由另一个账号进行 / 限流 / 网络）必须
+  // 让用户看到：服务端没有这次会话，继续轮询只会一直拿到 idle，界面停在「连接测试中」
+  // 直到超时。原因由请求层按后端回执提示；这里进终止态（可刷新二维码重来），重绑由
+  // 终止态监听回滚。
   try {
-    await request.post('/notification/bind-session', { type: drawerForm.value.type, scanner_id: bindScannerID.value, bot_key: bindBotKey.value }, { silent: true })
-  } catch { /* 仍轮询 */ }
+    await request.post('/notification/bind-session', { type: drawerForm.value.type, scanner_id: bindScannerID.value, bot_key: bindBotKey.value })
+  } catch {
+    if (gen !== pollGen) return
+    bindPhase.value = 'register_failed'
+    return
+  }
+  if (gen !== pollGen) return
   pollBindSession()
 }
 const pollBindSession = (): void => {
   stopBindPolling()
+  const gen = pollGen
   const q = `/notification/bind-session?type=${encodeURIComponent(drawerForm.value.type)}&scanner_id=${encodeURIComponent(bindScannerID.value)}&bot_key=${encodeURIComponent(bindBotKey.value)}`
   const tick = async (): Promise<void> => {
     try {
       const res = await request.get<{ data?: { phase?: string; receiver?: string; connected?: boolean } }>(q, { silent: true })
+      // 这条链已被停表或被新一轮取代（见 pollGen）：丢弃响应，不再续排。
+      if (gen !== pollGen) return
       const d = res.data
       if (d?.phase === 'confirmed') {
         bindPhase.value = 'confirmed'
@@ -673,12 +778,23 @@ const pollBindSession = (): void => {
         stopBindPolling()
         return
       }
-      bindPhase.value = d?.connected ? 'awaiting_message' : 'connecting'
-    } catch { /* keep polling */ }
+      // 服务端已没有这次会话（过期 / 面板重启）：再轮询也只会一直是 idle，按终止态收口
+      // （可刷新二维码重来），不在「连接测试中」空等到超时。
+      if (!d || d.phase === 'idle') {
+        bindPhase.value = 'expired'
+        stopBindPolling()
+        return
+      }
+      bindPhase.value = d.connected ? 'awaiting_message' : 'connecting'
+    } catch { if (gen !== pollGen) return /* keep polling */ }
     bindTimer = setTimeout(() => { void tick() }, 2500)
   }
   bindTimer = setTimeout(() => { void tick() }, 500)
-  bindTimeout = setTimeout(stopBindPolling, 600000)
+  bindTimeout = setTimeout(() => {
+    // 到点仍未确认：进终止态而不是只停表——只停表的话界面停在「连接测试中」且再无请求。
+    stopBindPolling()
+    if (bindPhase.value !== 'confirmed') bindPhase.value = 'expired'
+  }, 600000)
 }
 onUnmounted(() => {
   stopBindPolling()
@@ -780,8 +896,10 @@ const finalizeRebind = async (): Promise<void> => {
   clearRebindTimer()
   try {
     const target = JSON.stringify({ [targetField(rb.channelType)]: newTarget })
-    // 落库按重绑前基线还原启用态：重绑前停用的通道不得被静默拉起重新投递。
-    await request.put(`/notification/channels/${rb.channelId}`, { target, enabled: rb.enabledBefore })
+    // 落库按重绑前基线还原启用态：重绑前停用的通道不得被静默拉起重新投递。微信的
+    // 保存体带 rebind 标记：服务端只在这时钉进这次扫码（绑定会话已确认）得到的机器人；
+    // 不带标记的普通保存不换机器人——回滚 PUT（旧 target）因此不会误钉本轮扫码。
+    await request.put(`/notification/channels/${rb.channelId}`, { target, enabled: rb.enabledBefore, ...(rb.channelType === 'wx_clawbot' ? { rebind: true } : {}) })
     // 新 target 已落库（凭据已钉住），再清绑定会话/待钉凭据。
     await cleanupBindSession()
     markRebindIncomplete(rb.channelId, false)
@@ -823,6 +941,8 @@ const startRebind = async (): Promise<void> => {
     rebindTimer = setTimeout(() => { void abortRebind() }, 600000)
     const started = await startBind()
     if (!started) {
+      // 产码在途时流程已被中止（关框 / 超时回滚）：回滚已做，不再提示「取码失败」。
+      if (!rebind.value) return
       toast.error(t('app.notification.channels.rebindQrFailed'))
       await abortRebind()
     }
@@ -836,7 +956,7 @@ const startRebind = async (): Promise<void> => {
 watch(bindPhase, (phase) => {
   if (!rebind.value) return
   if (phase === 'confirmed') void finalizeRebind()
-  else if (phase === 'expired') void abortRebind()
+  else if (phase === 'expired' || phase === 'register_failed' || phase === 'verify_code_blocked' || phase === 'binded_redirect') void abortRebind()
 })
 
 const resetDrawer = (): void => {
@@ -921,9 +1041,9 @@ const doTestChannel = async (ch: NotificationChannel): Promise<void> => {
     // 投递记录写失败（notify.testDeliveryRecordFailed）时测试消息其实已经发出：
     // 不能提示「发送失败」（用户会重发造成重复外发），改用警告并显示后端文案。
     if (e instanceof ApiRequestError && e.messageKey === 'notify.testDeliveryRecordFailed') toast.warning(e.message)
-    // 发送前就能判定的原因（QQ 通道没带机器人凭据）后端回稳定键、不外发：按键渲染后的
-    // 文案提示，用户才知道该去绑定机器人。
-    else if (e instanceof ApiRequestError && e.messageKey === 'notify.qqBotUnbound') toast.error(e.message)
+    // 发送前就能判定的原因（QQ / 微信通道没带机器人凭据）后端回稳定键、不外发：按键
+    // 渲染后的文案提示，用户才知道该去绑定机器人。
+    else if (e instanceof ApiRequestError && (e.messageKey === 'notify.qqBotUnbound' || e.messageKey === 'notify.wxBotUnbound')) toast.error(e.message)
     else toast.error(t('app.notification.channels.testFailed'))
   } finally {
     testingId.value = null
@@ -1041,6 +1161,7 @@ defineExpose({ fetchChannels })
 .bind-center { align-items: center; text-align: center; }
 .bind-receiver { text-align: center; word-break: break-all; color: var(--el-color-success-dark-2); }
 .bind-success-alert { margin-bottom: 8px; }
+.verify-code-row { display: flex; gap: 8px; width: 100%; align-items: center; }
 .field-col { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 /* 自定义请求头：label 与右侧第一行输入框（无行时与添加按钮）垂直对齐 */
 .headers-form-item { align-items: flex-start; }

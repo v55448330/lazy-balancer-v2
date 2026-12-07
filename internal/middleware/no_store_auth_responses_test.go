@@ -71,6 +71,8 @@ func TestAuthenticationResponsesAreNotStored(t *testing.T) {
 		{name: "notification daily preview", method: http.MethodPost, path: "/api/v1/notification/daily/preview", withToken: true},
 		{name: "notification daily test", method: http.MethodPost, path: "/api/v1/notification/daily/test", withToken: true},
 		{name: "wx qr start", method: http.MethodPost, path: "/api/v1/notification/wx/qr/start", withToken: true},
+		{name: "wx qr status", method: http.MethodGet, path: "/api/v1/notification/wx/qr/status", withToken: true},
+		{name: "wx bind state", method: http.MethodGet, path: "/api/v1/notification/wx/bind-state", withToken: true},
 		{name: "bind session start", method: http.MethodPost, path: "/api/v1/notification/bind-session", withToken: true},
 		{name: "bind session poll", method: http.MethodGet, path: "/api/v1/notification/bind-session", withToken: true},
 		{name: "bind session abort", method: http.MethodDelete, path: "/api/v1/notification/bind-session", withToken: true},
