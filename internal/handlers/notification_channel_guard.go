@@ -25,9 +25,9 @@ const (
 	notifyBindRateLimit   = 10
 )
 
-// maxChannelsPerUser 每用户通道数上限（对所有人生效）：每条通道都是一个外发落点，
-// 数量必须有界。
-const maxChannelsPerUser = 20
+// maxChannelsPerUser 每用户通道数上限 10（对所有人生效；数值为 2026-12-07 用户裁定）：
+// 每条通道都是一个外发落点，数量必须有界。
+const maxChannelsPerUser = 10
 
 // botChannelCredentialKeys 机器人通道 target 里的凭据键：值来自管理员配置的机器人
 // （QQ appid/secret、微信登录凭据），只由管理员提交；非管理员提交即拒。
