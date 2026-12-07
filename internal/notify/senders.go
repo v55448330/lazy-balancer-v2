@@ -6,6 +6,7 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -131,5 +132,12 @@ func TestChannel(ctx context.Context, typ, targetJSON string, restricted bool) e
 	if restricted {
 		ctx = withRestrictedOutbound(ctx)
 	}
-	return testChannel(ctx, typ, targetJSON)
+	err := testChannel(ctx, typ, targetJSON)
+	if err != nil {
+		// 属主不是管理员的微信通道：回执里的端点打码（投递记录侧在 sendOneChannel 同口径）。
+		if masked := restrictedBotSendError(restricted, typ, err.Error()); masked != err.Error() {
+			return errors.New(masked)
+		}
+	}
+	return err
 }

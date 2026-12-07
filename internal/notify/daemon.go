@@ -279,7 +279,7 @@ func sendOneChannel(ctx context.Context, ch deliveryTarget, channelTpl, eventTpl
 	}
 	durMs := time.Since(sendStart).Milliseconds()
 	if sendErr != nil {
-		return channelSendResult{errMsg: sendErr.Error(), durMs: durMs}
+		return channelSendResult{errMsg: restrictedBotSendError(ch.Restricted, ch.Type, sendErr.Error()), durMs: durMs}
 	}
 	return channelSendResult{sent: true, durMs: durMs}
 }
