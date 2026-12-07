@@ -37,6 +37,25 @@ func init() {
 	Register("notify.smtpPortInvalid", "SMTP 端口必须为 1-65535 的数字")
 	Register("notify.attackThresholdsInvalid", "拦截告警阈值需满足 0 < warn < critical")
 	Register("notify.settingsSaved", "通知设置已保存")
+	// 投递行原因（web/docs/I18N.md 第 0 节方案 C）：发送前终止原因是一组封闭集合，
+	// 落库为「稳定键 + 槽位参数」+ 中文母本（notification_deliveries.error_key /
+	// error_params / error），前端按键用界面语言渲染。键描述是哪条原因、不含措辞；
+	// 母本与键化前的文案逐字相同（用户看到的文字不变）。
+	Register("notify.deliveryAccountDisabled", "账号已停用，暂停投递")
+	Register("notify.deliveryRuleNoChannels", "规则未选择接收通道（不投递）")
+	Register("notify.deliveryRetryChannelsUnavailable", "重发通道均不可用（已删除或停用）")
+	Register("notify.deliveryNoEnabledChannels", "无启用的通知通道")
+	Register("notify.deliveryExpired", "超过 7 天未投递（已过期）")
+	// 读失败三处（重发过滤 / 通道 / 订阅查询）：未达上限保持 pending，达上限转 dead
+	// 并标注连续失败次数。
+	Register("notify.deliveryRetryFilterLookupFailed", "重发通道过滤查询失败: %s")
+	Register("notify.deliveryRetryFilterLookupExhausted", "重发通道过滤查询失败: %s（连续失败 %s 次）")
+	Register("notify.deliveryChannelLookupFailed", "通道查询失败: %s")
+	Register("notify.deliveryChannelLookupExhausted", "通道查询失败: %s（连续失败 %s 次）")
+	Register("notify.deliverySubscriptionLookupFailed", "订阅查询失败: %s")
+	Register("notify.deliverySubscriptionLookupExhausted", "订阅查询失败: %s（连续失败 %s 次）")
+	// 跨属主（非属主且非管理员）查看他人投递记录时的错误占位。
+	Register("notify.deliveryErrorMasked", "（错误详情仅属主可见）")
 
 	// MCP 会话可见性与统计（通知中心）响应词条：只有键与中文母本，英文译文归前端。
 	Register("apikey.mcpDisabled", "MCP 已停用")
@@ -51,9 +70,6 @@ func init() {
 	Register("notify.canOnlyManageOwnChannel", "仅可管理自己的通知通道")
 	Register("notify.canOnlyTestOwnChannel", "仅可测试自己的通知通道")
 	Register("notify.testMessageSendFailed", "测试消息发送失败: %s")
-	// 管理员代测他人通道的 502 回执：原始错误可能携带完整 webhook URL/token，
-	// 改用脱敏稳定键、不带错误参数（属主本人仍走上一行的原始错误键）。
-	Register("notify.testMessageSendFailedRedacted", "测试消息发送失败（非本人通道，错误详情已脱敏）")
 	Register("notify.testMessageSent", "测试消息已发送")
 	// 通道测试消息已外发、但投递记录写入失败：不得静默报成功（所有外发消息
 	// 含测试均须在投递记录可见），也不带原始错误。

@@ -24,21 +24,25 @@ import (
 )
 
 type notificationDeliveryDTO struct {
-	ID         int64                `json:"id"`
-	UserID     int64                `json:"user_id"`
-	Username   string               `json:"username"`
-	EventType  string               `json:"event_type"`
-	EventTitle string               `json:"event_title"`
-	Level      string               `json:"level"`
-	Title      string               `json:"title"`
-	Body       string               `json:"body"`
-	Status     string               `json:"status"`
-	IsTest     bool                 `json:"is_test"`
-	Attempts   int                  `json:"attempts"`
-	Error      string               `json:"error"`
-	CreatedAt  string               `json:"created_at"`
-	SentAt     string               `json:"sent_at"`
-	Channels   []deliveryChannelDTO `json:"channels"`
+	ID         int64  `json:"id"`
+	UserID     int64  `json:"user_id"`
+	Username   string `json:"username"`
+	EventType  string `json:"event_type"`
+	EventTitle string `json:"event_title"`
+	Level      string `json:"level"`
+	Title      string `json:"title"`
+	Body       string `json:"body"`
+	Status     string `json:"status"`
+	IsTest     bool   `json:"is_test"`
+	Attempts   int    `json:"attempts"`
+	Error      string `json:"error"`
+	// 原因的稳定键与槽位参数：发送前终止原因已键化；空键=发送器原文/键化前的历史行，
+	// 前端回落 error 原文。恒为数组（不得序列化成 null）。
+	ErrorKey    string               `json:"error_key"`
+	ErrorParams []string             `json:"error_params"`
+	CreatedAt   string               `json:"created_at"`
+	SentAt      string               `json:"sent_at"`
+	Channels    []deliveryChannelDTO `json:"channels"`
 }
 
 // deliveryChannelDTO 每通道投递结果（notification_delivery_channels JOIN）。
@@ -48,7 +52,9 @@ type deliveryChannelDTO struct {
 	ChannelType string `json:"channel_type"`
 	Status      string `json:"status"`
 	Error       string `json:"error"`
-	DurationMs  int64  `json:"duration_ms"` // 通道处理耗时（毫秒）
+	// 分通道错误的稳定键：目前只有跨属主占位会带键，发送器原文无键。
+	ErrorKey   string `json:"error_key"`
+	DurationMs int64  `json:"duration_ms"` // 通道处理耗时（毫秒）
 }
 
 // maskDeliveryBody 跨属主正文脱敏：rune 截断到 200 字符（保留边界完整字符）。
@@ -60,16 +66,33 @@ func maskDeliveryBody(body string) string {
 	return string(runes[:200]) + "…（截断）"
 }
 
-// crossOwnerMaskedError 非属主可见的错误占位：错误原文可能携带 webhook URL
-// token、内网地址与远端响应体（含外部数据），只做长度截断仍会泄漏。属主
-// 排障看完整错误；跨属主（含管理员全平台视图）只看状态与占位。
-const crossOwnerMaskedError = "（错误详情仅属主可见）"
+// crossOwnerMaskedErrorKey 非属主且非管理员可见的错误占位的稳定键（中文母本在
+// 词条目录，英文译文在前端词条）。错误原文可能携带 webhook URL token、内网地址与
+// 远端响应体（含外部数据），只做长度截断仍会泄漏。可见性口径（2026-12-07 用户
+// 裁定）：属主与管理员看原文（管理员排障需要），其余跨属主只看状态与占位。
+const crossOwnerMaskedErrorKey = "notify.deliveryErrorMasked"
 
-func maskCrossOwnerDeliveryError(msg string) string {
-	if msg == "" {
-		return ""
+// maskDeliveryErrors 把主行与分通道的非空错误换成占位，占位以稳定键下发（前端按
+// 界面语言渲染）；键化原因的键与参数一并换成占位键，不泄露原因类别。
+func maskDeliveryErrors(d *notificationDeliveryDTO) {
+	if d.Error != "" {
+		d.Error, d.ErrorKey, d.ErrorParams = apimsg.T(crossOwnerMaskedErrorKey), crossOwnerMaskedErrorKey, []string{}
 	}
-	return crossOwnerMaskedError
+	for i := range d.Channels {
+		if ch := &d.Channels[i]; ch.Error != "" {
+			ch.Error, ch.ErrorKey = apimsg.T(crossOwnerMaskedErrorKey), crossOwnerMaskedErrorKey
+		}
+	}
+}
+
+// deliveryErrorParams 解码 error_params 列；无参数返回空数组（API 的切片字段不得是
+// nil——序列化成 null 会让前端 .length 报错）。列值形态与 cert_jobs.message_params
+// 相同（JSON 字符串数组），解码复用同一入口。
+func deliveryErrorParams(raw string) []string {
+	if params := services.ParseJobMessageParams(raw); params != nil {
+		return params
+	}
+	return []string{}
 }
 
 // ListNotificationDeliveries GET /notification/deliveries——投递流水恒全量
@@ -78,6 +101,7 @@ func maskCrossOwnerDeliveryError(msg string) string {
 // （默认 50 上限 200）+ total（底部统计，审计页同口径）。
 func (h *Handlers) ListNotificationDeliveries(c *gin.Context) {
 	uid := contextUserID(c)
+	admin := isAdminRequest(c)
 
 	// 分页走全仓统一解析口径（parsePaginationParam）：给出但非整数即 400（此前
 	// page 畸形静默当第 1 页，是全 handlers 唯一绕开分页单源的端点）。
@@ -112,7 +136,7 @@ func (h *Handlers) ListNotificationDeliveries(c *gin.Context) {
 		return
 	}
 	// 用户列：显示名优先（无显示名回退用户名）
-	query := `SELECT d.id, d.user_id, COALESCE(NULLIF(u.display_name,''), u.username, ''), d.event_type, d.level, d.title, d.body, d.status, d.attempts, COALESCE(d.error,''), d.created_at, COALESCE(d.sent_at,''), d.is_test
+	query := `SELECT d.id, d.user_id, COALESCE(NULLIF(u.display_name,''), u.username, ''), d.event_type, d.level, d.title, d.body, d.status, d.attempts, COALESCE(d.error,''), COALESCE(d.error_key,''), COALESCE(d.error_params,''), d.created_at, COALESCE(d.sent_at,''), d.is_test
 		FROM notification_deliveries d LEFT JOIN users u ON u.id = d.user_id` + where + ` ORDER BY d.id DESC LIMIT ? OFFSET ?`
 	args = append(args, pageSize, (page-1)*pageSize)
 
@@ -133,19 +157,20 @@ func (h *Handlers) ListNotificationDeliveries(c *gin.Context) {
 	for rows.Next() {
 		var d notificationDeliveryDTO
 		var attempts, isTest int
-		if err := rows.Scan(&d.ID, &d.UserID, &d.Username, &d.EventType, &d.Level, &d.Title, &d.Body, &d.Status, &attempts, &d.Error, &d.CreatedAt, &d.SentAt, &isTest); err != nil {
+		var errorKey, errorParams string
+		if err := rows.Scan(&d.ID, &d.UserID, &d.Username, &d.EventType, &d.Level, &d.Title, &d.Body, &d.Status, &attempts, &d.Error, &errorKey, &errorParams, &d.CreatedAt, &d.SentAt, &isTest); err != nil {
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.deliveryReadFailed", err))
 			return
 		}
 		d.Attempts = attempts
 		d.IsTest = isTest != 0
+		d.ErrorKey, d.ErrorParams = errorKey, deliveryErrorParams(errorParams)
 		d.EventTitle = d.EventType
 		if t, ok := titles[d.EventType]; ok {
 			d.EventTitle = t
 		}
 		if d.UserID != uid {
 			d.Body = maskDeliveryBody(d.Body)
-			d.Error = maskCrossOwnerDeliveryError(d.Error)
 		}
 		d.Channels = []deliveryChannelDTO{}
 		out = append(out, d)
@@ -193,9 +218,6 @@ func (h *Handlers) ListNotificationDeliveries(c *gin.Context) {
 				ch.ChannelName = "通道 #" + strconv.FormatInt(ch.ChannelID, 10)
 			}
 			if idx, ok := byDelivery[deliveryID]; ok {
-				if out[idx].UserID != uid {
-					ch.Error = maskCrossOwnerDeliveryError(ch.Error)
-				}
 				out[idx].Channels = append(out[idx].Channels, ch)
 			}
 		}
@@ -205,6 +227,12 @@ func (h *Handlers) ListNotificationDeliveries(c *gin.Context) {
 			return
 		}
 		chRows.Close()
+	}
+	// 错误可见性：属主与管理员看原文；其余跨属主行把主行与分通道错误换成占位。
+	for i := range out {
+		if out[i].UserID != uid && !admin {
+			maskDeliveryErrors(&out[i])
+		}
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"deliveries": out, "total": total}})
 }

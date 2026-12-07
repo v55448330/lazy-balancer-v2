@@ -4,7 +4,10 @@ package notify
 // 通道发送由 senders 注册表执行；通道展开=该用户全部启用通道（type×target）。
 
 import (
+	"database/sql"
+	"errors"
 	"log"
+	"strconv"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
@@ -96,25 +99,30 @@ func channelsForUser(userID int64) ([]deliveryTarget, error) {
 	return out, nil
 }
 
-// markDelivery 更新投递行状态。sent_at 只在「已送达」语义（sent/partial）
-// 写入；failed/dead 必须置 NULL——旧实现四个状态都写 sent_at，失败/过期行
-// 在投递记录里显示成已发送时刻（误导排查）。
+// markDelivery 更新投递行状态与原因（无键原文形态：发送器错误拼接）。sent_at 只在
+// 「已送达」语义（sent/partial）写入；failed/dead 必须置 NULL——旧实现四个状态都写
+// sent_at，失败/过期行在投递记录里显示成已发送时刻（误导排查）。
 func markDelivery(id int64, status string, incrAttempts bool, errMsg string) {
+	markDeliveryReason(id, status, incrAttempts, rawDeliveryReason(errMsg))
+}
+
+// markDeliveryReason 更新投递行状态与原因三列（error / error_key / error_params）。
+// 无键形态把键与参数显式置 NULL：否则未键化写点会残留上一轮旧键，前端按旧键渲染出
+// 与当前原文不符的句子。
+func markDeliveryReason(id int64, status string, incrAttempts bool, reason deliveryReason) {
 	var sentAt any
 	switch status {
 	case "sent", "partial":
 		sentAt = time.Now().UTC().Format("2006-01-02 15:04:05")
 	}
+	var err error
 	if incrAttempts {
-		_, err := db.DB.Exec(`UPDATE notification_deliveries SET status=?, attempts=attempts+1, error=?, sent_at=? WHERE id=?`,
-			status, errMsg, sentAt, id)
-		if err != nil {
-			log.Printf("WARN: notify 投递状态更新失败（id=%d）: %v", id, err)
-		}
-		return
+		_, err = db.DB.Exec(`UPDATE notification_deliveries SET status=?, attempts=attempts+1, error=?, error_key=?, error_params=?, sent_at=? WHERE id=?`,
+			status, reason.text, reason.sqlKey(), reason.sqlParams(), sentAt, id)
+	} else {
+		_, err = db.DB.Exec(`UPDATE notification_deliveries SET status=?, error=?, error_key=?, error_params=?, sent_at=? WHERE id=?`,
+			status, reason.text, reason.sqlKey(), reason.sqlParams(), sentAt, id)
 	}
-	_, err := db.DB.Exec(`UPDATE notification_deliveries SET status=?, error=?, sent_at=? WHERE id=?`,
-		status, errMsg, sentAt, id)
 	if err != nil {
 		log.Printf("WARN: notify 投递状态更新失败（id=%d）: %v", id, err)
 	}
@@ -125,18 +133,34 @@ func markDelivery(id int64, status string, incrAttempts bool, errMsg string) {
 // 瞬时读失败在上限内下一个 tick 自然重试。
 const deliveryReadFailureCap = 30
 
-// markDeliveryReadFailure 读失败推进状态（只作用于 pending 行——WHERE 带状态
-// 守卫，已收口的 dead/failed/sent/partial 行不被改写回 pending）：attempts+1
-// 并按上限收口——未达上限保持 pending（下一 tick 自然重试），达上限转 dead
-// 并在错误里标注连续失败。
-func markDeliveryReadFailure(id int64, reason string) {
-	_, err := db.DB.Exec(`UPDATE notification_deliveries
-		SET attempts=attempts+1,
-			error=CASE WHEN attempts+1 >= ? THEN ? || '（连续失败 ' || (attempts+1) || ' 次）' ELSE ? END,
-			sent_at=NULL,
-			status=CASE WHEN attempts+1 >= ? THEN 'dead' ELSE 'pending' END
-		WHERE id=? AND status='pending'`, deliveryReadFailureCap, reason, reason, deliveryReadFailureCap, id)
+// markDeliveryReadFailure 读失败推进状态（只作用于 pending 行，已收口的
+// dead/failed/sent/partial 行不被改写回 pending）：attempts+1 并按上限收口——未达
+// 上限保持 pending（下一 tick 自然重试），达上限转 dead 并在原因里标注连续失败。
+// 原因带稳定键：先读当前 attempts 选键（未达上限 / 达上限两条模板），再写原因三列。
+// 读与写都带 status='pending' 守卫：写入守卫是判据（已收口的行不改写），读取守卫
+// 只是省掉对已收口行的渲染。投递循环单 goroutine，读写之间没有其它写入方。
+func markDeliveryReadFailure(id int64, failure deliveryLookupFailure, detail error) {
+	var attempts int
+	err := db.DB.QueryRow(`SELECT attempts FROM notification_deliveries WHERE id=? AND status='pending'`, id).Scan(&attempts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return
+	}
 	if err != nil {
+		log.Printf("WARN: notify 投递读失败状态查询失败（id=%d）: %v", id, err)
+		return
+	}
+	n := attempts + 1
+	key, status := failure.pendingKey, "pending"
+	args := []any{detail.Error()}
+	if n >= deliveryReadFailureCap {
+		key, status = failure.exhaustedKey, "dead"
+		args = append(args, strconv.Itoa(n))
+	}
+	reason := keyedDeliveryReason(key, args...)
+	if _, err := db.DB.Exec(`UPDATE notification_deliveries
+		SET attempts=?, error=?, error_key=?, error_params=?, sent_at=NULL, status=?
+		WHERE id=? AND status='pending'`,
+		n, reason.text, reason.sqlKey(), reason.sqlParams(), status, id); err != nil {
 		log.Printf("WARN: notify 投递读失败状态更新失败（id=%d）: %v", id, err)
 	}
 }
@@ -144,8 +168,10 @@ func markDeliveryReadFailure(id int64, reason string) {
 // requeueStalePending 启动兜底：把历史 pending 行留在队首（delivery Daemon
 // 每 tick 自然重扫），超龄（>7 天）判 dead——事实早过期，重投无意义。
 func requeueStalePending() {
-	_, err := db.DB.Exec(`UPDATE notification_deliveries SET status='dead', error='超过 7 天未投递（已过期）'
-		WHERE status='pending' AND created_at < datetime('now', '-7 days')`)
+	reason := keyedDeliveryReason(reasonKeyExpired)
+	_, err := db.DB.Exec(`UPDATE notification_deliveries SET status='dead', error=?, error_key=?, error_params=?
+		WHERE status='pending' AND created_at < datetime('now', '-7 days')`,
+		reason.text, reason.sqlKey(), reason.sqlParams())
 	if err != nil {
 		log.Printf("WARN: notify 过期 pending 清理失败: %v", err)
 	}

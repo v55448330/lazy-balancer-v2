@@ -176,7 +176,7 @@ test('投递记录展开行：主行原因可见——没有分通道结果（�
   const block = section(log, 'type="expand"', 'colReqTime')
   const reasonTag = openTagWith(block, 'span', /^<span v-if="\(!scope\.row\.channels\?\.length \|\| scope\.row\.status === 'dead'\) && scope\.row\.error"/)
   const reasonEl = block.slice(block.indexOf(reasonTag), block.indexOf('</span>', block.indexOf(reasonTag)) + '</span>'.length)
-  assert.match(reasonEl, /\{\{ scope\.row\.error \}\}<\/span>$/, '主行原因分支必须渲染主行 error（不得落成空态文案）')
+  assert.match(reasonEl, /\{\{ deliveryErrorText\(scope\.row\) \}\}<\/span>$/, '主行原因分支必须经按键渲染入口显示主行 error（不得落成空态文案，也不得直出后端原文）')
   assert.match(reasonTag, /class="ch-expand-error ch-expand-error-failed"/, '主行原因复用分通道失败的失败色')
   const fallbackTag = openTagWith(block, 'span', /^<span v-else-if="!scope\.row\.channels\?\.length"/)
   const fallbackEl = block.slice(block.indexOf(fallbackTag), block.indexOf('</span>', block.indexOf(fallbackTag)) + '</span>'.length)

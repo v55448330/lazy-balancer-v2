@@ -2,9 +2,10 @@ package handlers
 
 // 通知中心 REST：通道 CRUD/测试、订阅矩阵、投递流水/重发、
 // 管理员凭据与全平台概览、MCP 会话列表。
-// 权限：登录用户=自己的资源；管理员=全平台元数据（通道目标对非属主脱敏，
-// 测试失败回执同样脱敏——管理员代测 502 用 Redacted 稳定键、不带原始错误），
+// 权限：登录用户=自己的资源；管理员=全平台元数据（通道目标对非属主脱敏），
 // 跨属主管理动作审计留痕（管理可见性纪律：元数据+聚合计数可见，内容与联系方式脱敏）。
+// 投递错误的可见性另见 notification_deliveries.go：属主与管理员看原文、其余跨属主
+// 为占位（2026-12-07 用户裁定）——管理员代测他人通道的失败回执同样回原始错误。
 // 角色判定与 API Key 同口径：c.GetString("role") == "admin"（apiKeyAuth 链注入）。
 
 import (
@@ -654,12 +655,8 @@ func (h *Handlers) TestNotificationChannel(c *gin.Context) {
 		recordAudit(c, "测试", "通知通道", services.FormatAuditDetail(services.AuditRawPart(subject) /* audit-detail raw */, services.AuditResultPart("failed")))
 	}
 	if err != nil {
-		if owner != uid {
-			// 管理员代测他人通道：原始错误可能携带完整 webhook URL/token，
-			// 回执改用脱敏稳定键、不带原始错误参数（属主本人路径不变）。
-			c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.testMessageSendFailedRedacted"))
-			return
-		}
+		// 回执带原始错误，属主与管理员代测同口径：管理员在投递记录里本就能看到同一条
+		// 错误原文，回执单独脱敏没有意义。
 		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.testMessageSendFailed", err.Error()))
 		return
 	}

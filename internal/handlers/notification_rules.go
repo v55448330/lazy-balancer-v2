@@ -753,6 +753,12 @@ func (h *Handlers) TestNotificationRule(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
 			return
 		}
+		if errors.Is(err, notify.ErrAccountDisabled) {
+			// 停用账号不收通知：原因以稳定键回执（英文界面不出现中文），不把原因当
+			// 参数塞进通用失败模板。
+			c.JSON(http.StatusBadGateway, apimsg.Envelope(502, notify.ReasonKeyAccountDisabled))
+			return
+		}
 		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.testMessageEnqueueFailed", apimsg.ErrMsg(err)))
 		return
 	}

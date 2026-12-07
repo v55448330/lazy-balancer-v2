@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/i18n"
 )
 
 // Level 通知级别（订阅矩阵的最低级别过滤口径）。
@@ -76,8 +77,9 @@ func AccountDeliverableSQL(accountExpr string) string {
 
 // ErrAccountDisabled 发送路径的可投递通道为空、且原因是账号被停用（users.is_enabled=0）。
 // 停用前已入队的投递行据此标 dead 并把原因写准——不是「无启用的通知通道」（通道
-// 其实启用着）；规则「测试」同口径回执。
-var ErrAccountDisabled = errors.New("账号已停用，暂停投递")
+// 其实启用着）；规则「测试」同口径回执。文案与投递行落库的词条同源
+// （ReasonKeyAccountDisabled），不留第二份编码。
+var ErrAccountDisabled = errors.New(i18n.T(ReasonKeyAccountDisabled))
 
 // accountDeliverable 报告账号当前是否可收件：直接求值 AccountDeliverableSQL（同一份
 // 规则，不留第二份编码——改谓词这里自动跟随）。只在需要区分「账号停用」与「没有

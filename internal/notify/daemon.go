@@ -81,7 +81,7 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 		// 过滤读失败吞成「无过滤」= 把「仅重发失败通道」放大成全通道重发（已成功的
 		// 通道重复收到）：与通道/订阅读失败同处置——推进状态后返回，不发送。
 		taskLogWarn(ctx, "delivery", "notify 重发通道过滤查询失败（delivery=%d）: %v", id, err)
-		markDeliveryReadFailure(id, fmt.Sprintf("重发通道过滤查询失败: %v", err))
+		markDeliveryReadFailure(id, lookupFailureRetryFilter, err)
 		return
 	}
 	// 日报模板变量：把载荷 values 注入 msg.Fields，供内容模板 {{requests}} 等替换。
@@ -93,11 +93,11 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 		if errors.Is(err, ErrAccountDisabled) {
 			// 停用前已入队的行：发送时刻不再外发，原因写账号停用（不是「无启用的通知通道」）。
 			clearDeliveryRetryChannels(id)
-			markDelivery(id, "dead", true, ErrAccountDisabled.Error())
+			markDeliveryReason(id, "dead", true, keyedDeliveryReason(ReasonKeyAccountDisabled))
 			return
 		}
 		taskLogWarn(ctx, "delivery", "notify 通道查询失败（delivery=%d）: %v", id, err)
-		markDeliveryReadFailure(id, fmt.Sprintf("通道查询失败: %v", err))
+		markDeliveryReadFailure(id, lookupFailureChannels, err)
 		return
 	}
 	// 订阅通道选择三态：缺行/缺省=全部启用通道（默认订阅语义）；
@@ -108,7 +108,7 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 	sel, err := subscriptionChannelSelectionFor(userID, msg.EventType)
 	if err != nil {
 		taskLogWarn(ctx, "delivery", "notify 订阅查询失败（delivery=%d）: %v", id, err)
-		markDeliveryReadFailure(id, fmt.Sprintf("订阅查询失败: %v", err))
+		markDeliveryReadFailure(id, lookupFailureSubscription, err)
 		return
 	}
 	// 事件级模板同在发送前读取（原在 sendToChannels 循环外读且吞错）：读失败
@@ -116,12 +116,12 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 	eventTpl, err := subscriptionTemplateFor(userID, msg.EventType)
 	if err != nil {
 		taskLogWarn(ctx, "delivery", "notify 订阅模板查询失败（delivery=%d）: %v", id, err)
-		markDeliveryReadFailure(id, fmt.Sprintf("订阅查询失败: %v", err))
+		markDeliveryReadFailure(id, lookupFailureSubscription, err)
 		return
 	}
 	if sel.explicitEmpty {
 		clearDeliveryRetryChannels(id)
-		markDelivery(id, "dead", true, "规则未选择接收通道（不投递）")
+		markDeliveryReason(id, "dead", true, keyedDeliveryReason(reasonKeyRuleNoChannels))
 		return
 	}
 	if len(sel.ids) > 0 {
@@ -145,10 +145,10 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 	}
 	if len(channels) == 0 {
 		if len(retryIDs) > 0 {
-			markDelivery(id, "dead", true, "重发通道均不可用（已删除或停用）")
+			markDeliveryReason(id, "dead", true, keyedDeliveryReason(reasonKeyRetryChannelsUnavailable))
 			return
 		}
-		markDelivery(id, "dead", true, "无启用的通知通道")
+		markDeliveryReason(id, "dead", true, keyedDeliveryReason(reasonKeyNoEnabledChannels))
 		return
 	}
 	errs, sentAny := sendToChannels(ctx, id, userID, channels, sel.templates, eventTpl, msg)

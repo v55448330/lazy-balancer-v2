@@ -51,9 +51,12 @@ export interface NotificationDelivery {
   is_test: boolean
   attempts: number
   error: string
+  /** 主行原因的稳定键与槽位参数（发送前终止原因已键化）；无键 = 发送器原文或键化前的历史行，界面回落 error。 */
+  error_key?: string | null
+  error_params?: string[] | null
   created_at: string
   sent_at: string
-  channels: { channel_id: number; channel_name: string; channel_type: string; status: string; error: string; duration_ms?: number }[]
+  channels: { channel_id: number; channel_name: string; channel_type: string; status: string; error: string; error_key?: string | null; duration_ms?: number }[]
 }
 
 export type NotificationDeliveriesResponse = APIResponse<{ deliveries: NotificationDelivery[]; total: number }>

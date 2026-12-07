@@ -39,7 +39,7 @@
               <span class="ch-expand-error" :class="{ 'ch-expand-error-failed': ch.status !== 'sent' }">{{ channelErrorText(ch) }}</span>
               <span class="ch-expand-dur">{{ ch.duration_ms ? ch.duration_ms + ' ms' : '—' }}</span>
             </div>
-            <span v-if="(!scope.row.channels?.length || scope.row.status === 'dead') && scope.row.error" class="ch-expand-error ch-expand-error-failed">{{ scope.row.error }}</span>
+            <span v-if="(!scope.row.channels?.length || scope.row.status === 'dead') && scope.row.error" class="ch-expand-error ch-expand-error-failed">{{ deliveryErrorText(scope.row) }}</span>
             <span v-else-if="!scope.row.channels?.length" class="ev-more">{{ t('app.notification.deliveries.expandEmpty') }}</span>
           </div>
         </template>
@@ -130,6 +130,7 @@ import { formatDate } from '@/utils/date'
 // 事件标题多语言（词条映射→后端 event_title/title→事件键）。日报标题同此渲染。
 import { notificationEventTitle } from '@/utils/notificationEventTitle'
 import { latestChannelResults, channelErrorKind, channelStatusMessageKey } from '@/utils/deliveryLog'
+import { storedMessageText } from '@/utils/storedMessage'
 import SectionCard from '@/components/common/SectionCard.vue'
 import type {
   DeliveryStatus,
@@ -176,13 +177,19 @@ const channelStatusLabel = (status: string): string => {
 }
 
 // 展开行错误文案：失败但无错误时不得显示「无错误」（与红色失败标签自相矛盾）。
-const channelErrorText = (ch: { status: string; error?: string | null }): string => {
+// 后端带稳定键时按界面语言渲染（目前只有跨属主占位带键）；发送器原文无键，回落原文。
+const channelErrorText = (ch: { status: string; error?: string | null; error_key?: string | null }): string => {
   switch (channelErrorKind(ch)) {
-    case 'error': return (ch.error ?? '').trim()
+    case 'error': return storedMessageText({ message: (ch.error ?? '').trim(), message_key: ch.error_key, message_params: undefined })
     case 'missing': return t('app.notification.deliveries.expandErrorMissing')
     default: return t('app.notification.deliveries.expandNoError')
   }
 }
+
+// 主行原因：发送前终止原因后端已键化（error_key / error_params），按界面语言渲染；
+// 无键（发送器原文、键化前的历史行）回落后端 error 原文。
+const deliveryErrorText = (row: { error?: string | null; error_key?: string | null; error_params?: string[] | null }): string =>
+  storedMessageText({ message: row.error, message_key: row.error_key, message_params: row.error_params })
 
 // channelCount 通道结果计数（success=sent 数；否则=非 sent 数）。表格「成功/失败」列。
 const channelCount = (row: { channels?: { status: string }[] }, success: boolean): number => {

@@ -596,6 +596,8 @@ func createTables() error {
 		status TEXT NOT NULL DEFAULT 'pending',
 		attempts INTEGER NOT NULL DEFAULT 0,
 		error TEXT DEFAULT '',
+		error_key TEXT,
+		error_params TEXT,
 		created_at TEXT NOT NULL,
 		sent_at DATETIME,
 		is_test INTEGER NOT NULL DEFAULT 0,
@@ -1369,16 +1371,21 @@ var newColumnsRegistry = map[string]string{
 	// 集群事件来源节点（2026-11-22 集中汇聚）：从节点上报事件以 nodes.name
 	// 落行，投递模板 {{node}} 可见；主节点本地事件为空（=本机）。
 	"notification_deliveries.node": "TEXT NOT NULL DEFAULT ''",
-	"users.display_name":           "VARCHAR(100)",
-	"users.is_enabled":             "BOOLEAN NOT NULL DEFAULT 1",
-	"users.is_setup_admin":         "INTEGER NOT NULL DEFAULT 0",
-	"api_keys.is_enabled":          "BOOLEAN DEFAULT TRUE",
-	"api_keys.mcp_enabled":         "INTEGER DEFAULT 0",
-	"api_keys.read_only":           "INTEGER DEFAULT 0",
-	"api_keys.mcp_ip_whitelist":    "TEXT DEFAULT ''",
-	"api_keys.api_enabled":         "INTEGER DEFAULT 1",
-	"api_keys.api_read_only":       "INTEGER DEFAULT 0",
-	"api_keys.mcp_read_only":       "INTEGER DEFAULT 0",
+	// 投递行原因键化两列（多语言裁定：后端存「键 + 参数」，中文母本仍在 error）：
+	// error_key=发送前终止原因的稳定键；error_params=槽位参数（JSON 字符串数组）。
+	// 可空无默认：NULL=无键（发送器错误原文/键化前的历史行），前端回落 error 原文。
+	"notification_deliveries.error_key":    "TEXT",
+	"notification_deliveries.error_params": "TEXT",
+	"users.display_name":                   "VARCHAR(100)",
+	"users.is_enabled":                     "BOOLEAN NOT NULL DEFAULT 1",
+	"users.is_setup_admin":                 "INTEGER NOT NULL DEFAULT 0",
+	"api_keys.is_enabled":                  "BOOLEAN DEFAULT TRUE",
+	"api_keys.mcp_enabled":                 "INTEGER DEFAULT 0",
+	"api_keys.read_only":                   "INTEGER DEFAULT 0",
+	"api_keys.mcp_ip_whitelist":            "TEXT DEFAULT ''",
+	"api_keys.api_enabled":                 "INTEGER DEFAULT 1",
+	"api_keys.api_read_only":               "INTEGER DEFAULT 0",
+	"api_keys.mcp_read_only":               "INTEGER DEFAULT 0",
 	// ALTER ADD COLUMN 禁非常量默认（SQLite 限制）：updated_at 补列无默认，
 	// 存量行由 newColumnBackfills 回填 created_at；fresh DDL 仍有 DEFAULT。
 	"api_keys.updated_at":                 "DATETIME",

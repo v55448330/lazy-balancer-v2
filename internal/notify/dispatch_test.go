@@ -101,6 +101,8 @@ CREATE TABLE notification_deliveries (
 	status TEXT NOT NULL DEFAULT 'pending',
 	attempts INTEGER NOT NULL DEFAULT 0,
 	error TEXT DEFAULT '',
+	error_key TEXT,
+	error_params TEXT,
 	created_at TEXT NOT NULL,
 	sent_at DATETIME,
 	is_test INTEGER NOT NULL DEFAULT 0,

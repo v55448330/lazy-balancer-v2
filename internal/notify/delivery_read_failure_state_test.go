@@ -5,6 +5,7 @@ package notify
 // 不依赖「投递循环单 goroutine」这一调用约定。
 
 import (
+	"errors"
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
@@ -22,7 +23,7 @@ func TestMarkDeliveryReadFailure_leavesNonPendingRowUntouched(t *testing.T) {
 	id, _ := res.LastInsertId()
 
 	// When 对它调用读失败推进。
-	markDeliveryReadFailure(id, "通道查询失败: x")
+	markDeliveryReadFailure(id, lookupFailureChannels, errors.New("x"))
 
 	// Then 行终态不变。
 	var status, errMsg string

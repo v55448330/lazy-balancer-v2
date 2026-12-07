@@ -1,8 +1,8 @@
 package notify
 
 // 投递重发（REST 重发端点消费）：把一行非 pending 投递重置回 pending 并
-// 唤醒投递循环立即补发。重置同时清错误与已发送时间戳、重置尝试计数，并
-// 刷新 created_at——7 天过期哨兵（requeueStalePending）以 created_at 判龄，
+// 唤醒投递循环立即补发。重置同时清错误（原文、稳定键与参数）与已发送时间戳、重置
+// 尝试计数，并刷新 created_at——7 天过期哨兵（requeueStalePending）以 created_at 判龄，
 // 不刷新会把刚重置的行再次判 dead。
 //
 // failedOnly=true 且行状态 partial：只重发失败通道——失败 channel_id 落
@@ -50,7 +50,7 @@ func ResendDelivery(id int64, failedOnly bool) (found, reset bool, err error) {
 		}
 	}
 	res, err := db.DB.Exec(`UPDATE notification_deliveries
-		SET status='pending', attempts=0, error='', sent_at=NULL, created_at=?, retry_channel_ids=?
+		SET status='pending', attempts=0, error='', error_key=NULL, error_params=NULL, sent_at=NULL, created_at=?, retry_channel_ids=?
 		WHERE id=? AND status<>'pending'`,
 		time.Now().UTC().Format("2006-01-02 15:04:05"), retryIDs, id)
 	if err != nil {
