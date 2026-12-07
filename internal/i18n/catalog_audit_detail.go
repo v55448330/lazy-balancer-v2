@@ -179,6 +179,8 @@ func init() {
 	Register("audit.migrateDomainCanonicalized", "启动迁移：存量域名归一为规范形（lb_rules/cert_jobs/upstreams）：%d 行")
 	Register("audit.migrateForwardAuthDefaultsBackfilled", "启动迁移：已为 %d 条规则的认证网关空 uri/身份头清单回填默认值")
 	Register("audit.migrateForwardAuthInvalidDisabled", "启动迁移：已将 %d 条“认证网关开启但网关地址缺失/非 HTTP 规则”的规则归一为关闭（该形态渲染必败，无法构造网关子请求）")
+	Register("audit.migrateHumanEventAttributionBackfilled", "启动迁移：人机挑战事件的策略归属已回填：%d 条")
+	Register("audit.migrateHumanPassEventsCleaned", "启动迁移：清理存量挑战成功事件（挑战成功是放行结果，不是安全事件）：%d 条")
 	Register("audit.migrateHttpsRulesMigrated", "存量 https 协议规则已迁移：%d 条（有证书归 http+TLS %d 条，无可用证书归普通 HTTP %d 条）；caddy_id：%s")
 	Register("audit.migrateLegacyAuditConflictSkipped", "启动迁移：旧审计表与审计库存在 %d 行冲突，已跳过迁移并保留主库 audit_log 表（冲突行需人工核对；确认后可手动删除主库 audit_log 表完成迁移）")
 	Register("audit.migrateLegacyAuditDropFailed", "启动迁移：旧审计表已迁移完成但删除失败，已保留主库 audit_log 表待下次启动重试（%v）")

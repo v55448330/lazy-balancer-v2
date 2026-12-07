@@ -403,3 +403,99 @@ func TestMigrateTCPRuleSecurityPolicyBindings_skipsAuditWhenNothingChanged(t *te
 		t.Fatalf("cluster_version=%d, want 0（无变更不得 bump）", version)
 	}
 }
+
+// securityEventStartupAudits 读「启动迁移 / 安全事件」的系统审计明细（已 flush 落库的行）。
+func securityEventStartupAudits(t *testing.T) []string {
+	t.Helper()
+	rows, err := AuditDB.Query(`SELECT COALESCE(detail,'') FROM audit_log WHERE username='system' AND action='启动迁移' AND resource='安全事件' ORDER BY id`)
+	if err != nil {
+		t.Fatalf("audit query: %v", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// 人机事件两条一次性迁移（挑战成功事件清理 / 挑战事件归属回填）删除、改写用户
+// 可见的 security_events 历史行，必须与姊妹迁移同口径落系统审计（「启动迁移」，
+// 按实际变更条数一行聚合）。它们在审计库就绪前运行：记录进内存缓冲，由
+// InitializeAuditDB 末尾 flush 落 audit_log；marker 置位后不再触发，漏记无法补。
+func TestHumanEventMigrations_recordSystemAudit(t *testing.T) {
+	dir := t.TempDir()
+	preserveDatabaseHandles(t)
+	if err := Initialize(dir); err != nil {
+		t.Fatalf("initialize: %v", err)
+	}
+	// 回归形状：全新库没有存量行，零变更不写审计
+	if got := securityEventStartupAudits(t); len(got) != 0 {
+		t.Fatalf("全新库不得写人机事件迁移审计: %q", got)
+	}
+	// Given 升级前库形态：两个 marker 未置位 + 3 条存量 human_pass 行 + 2 条待回填
+	// 的挑战事件（规则已删）
+	if _, err := MetricsDB.Exec(`DELETE FROM metrics_meta WHERE key IN ('human_event_attribution_backfill_v1','human_pass_events_cleanup_v1')`); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if _, err := MetricsDB.Exec(`INSERT INTO security_events (event_time, rule_caddy_id, client_ip, event_type, action, policy_id, rule_triggered) VALUES ('2026-11-01 10:00:00','', '203.0.113.5','human','allowed',0,'human_pass')`); err != nil {
+			t.Fatalf("seed human_pass: %v", err)
+		}
+	}
+	for range 2 {
+		if _, err := MetricsDB.Exec(`INSERT INTO security_events (event_time, rule_caddy_id, client_ip, event_type, action, policy_id, rule_triggered) VALUES ('2026-11-01 10:01:00','lb-gone', '203.0.113.6','human','challenged',0,'human_challenge')`); err != nil {
+			t.Fatalf("seed human challenge: %v", err)
+		}
+	}
+	if err := Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	drainSystemAuditBuffer()
+
+	// When 升级首启（真实调用序：迁移在审计库就绪之前运行）
+	if err := Initialize(dir); err != nil {
+		t.Fatalf("reinitialize: %v", err)
+	}
+
+	// Then 行为不变：human_pass 3→0、待回填行全部改写
+	var passRows, pendingRows int
+	if err := MetricsDB.QueryRow(`SELECT COUNT(*) FROM security_events WHERE rule_triggered='human_pass'`).Scan(&passRows); err != nil {
+		t.Fatal(err)
+	}
+	if err := MetricsDB.QueryRow(`SELECT COUNT(*) FROM security_events WHERE event_type='human' AND COALESCE(rule_name,'')=''`).Scan(&pendingRows); err != nil {
+		t.Fatal(err)
+	}
+	if passRows != 0 || pendingRows != 0 {
+		t.Fatalf("行为前提：human_pass 行=%d 待回填行=%d, want 0/0", passRows, pendingRows)
+	}
+	// Then 两条迁移各落一条系统审计，带实际变更条数
+	audits := securityEventStartupAudits(t)
+	var cleanupSeen, backfillSeen bool
+	for _, d := range audits {
+		if strings.Contains(d, "挑战成功") && strings.Contains(d, "3 条") {
+			cleanupSeen = true
+		}
+		if strings.Contains(d, "归属") && strings.Contains(d, "2 条") {
+			backfillSeen = true
+		}
+	}
+	if !cleanupSeen || !backfillSeen {
+		t.Fatalf("人机事件迁移审计缺失：清理（挑战成功…3 条）=%v 回填（归属…2 条）=%v，实际 %q", cleanupSeen, backfillSeen, audits)
+	}
+
+	// 回归形状：marker 已置位，再次启动不重复记
+	if err := Close(); err != nil {
+		t.Fatalf("close again: %v", err)
+	}
+	if err := Initialize(dir); err != nil {
+		t.Fatalf("third initialize: %v", err)
+	}
+	if got := securityEventStartupAudits(t); len(got) != len(audits) {
+		t.Fatalf("重复启动不得重复记审计：%d → %d（%q）", len(audits), len(got), got)
+	}
+}

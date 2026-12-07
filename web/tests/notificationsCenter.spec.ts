@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code, section } from './_helpers.ts'
+import { code, member, section } from './_helpers.ts'
 import { PAGE_IDS } from '../src/utils/pageIds.ts'
 
 const leafKeys = (node: unknown, prefix = ''): string[] => {
@@ -88,9 +88,11 @@ test('规则编辑契约：行内草稿保存+每通道模板部分更新，不�
   assert.doesNotMatch(tplBlock, /enabled: true/, '模板保存不得强制启用规则')
   assert.doesNotMatch(tplBlock, /body_template:/, '每通道模板取代单一 body_template 直写')
   assert.match(tplBlock, /ElMessageBox\.confirm/, '模板保存需确认（取消不写）')
-  // 卡头统一保存：事件/通道/级别三键部分更新 + 确认 + MFA 感知成功提示
+  // 卡头统一保存：事件/通道两键部分更新 + 确认 + MFA 感知成功提示（级别不回传：后端保留
+  // 逐事件级别，回传组聚合级别会让新勾选的 info 级事件永不投递）
   const rowBlock = text.slice(text.indexOf('const anyRuleDirty'), text.indexOf('const cancelAllRuleDrafts'))
-  assert.match(rowBlock, /events: d\.events, channel_ids: d\.channel_ids, min_level: d\.min_level/, '卡头保存提交事件/通道/级别三键')
+  assert.match(rowBlock, /events: d\.events, channel_ids: d\.channel_ids \}/, '卡头保存只提交事件/通道两键')
+  assert.doesNotMatch(rowBlock, /min_level/, '卡头保存不得回传级别')
   assert.match(rowBlock, /ElMessageBox\.confirm/, '卡头保存需确认（取消不写）')
   assert.match(rowBlock, /mfaAwareSuccess/, '卡头保存成功经 MFA 感知提示')
   // 摘要卡保存：项目/通道/时间三键部分更新 + 确认
@@ -98,9 +100,9 @@ test('规则编辑契约：行内草稿保存+每通道模板部分更新，不�
   assert.match(dailyBlock, /items: d\.items, channel_ids: d\.channel_ids, send_time: d\.send_time/, '卡保存只提交项目/通道/时间三键')
   assert.match(dailyBlock, /ElMessageBox\.confirm/, '卡保存需确认（取消不写）')
   assert.match(dailyBlock, /mfaAwareSuccess/, '卡保存成功经 MFA 感知提示')
-  // 最低级别列已下线（事件可选后不再需要）；行草稿仍保留 min_level（默认 info 随保存）
+  // 最低级别列已下线：行草稿不承载级别、保存不回传（后端保留逐事件级别）
   assert.doesNotMatch(text, /app\.notification\.rules\.minLevel/, '最低级别列已下线')
-  assert.match(text, /min_level/, '行草稿仍保留 min_level（默认 info 随保存）')
+  assert.doesNotMatch(member(text, 'const newRuleDraft ='), /min_level/, '行草稿不承载级别')
   // 事件/发送至列=点击浮层内的 bordered 多选（绑定行草稿；停用/会话待刷新禁选，未测仅提示）
   assert.match(text, /<el-popover[^>]*trigger="click"/, '事件/发送至列必须为点击浮层多选')
   assert.match(text, /el-checkbox-group v-model="ruleDraftOf\(asRule\(row\)\)\.events"/, '事件列必须为浮层多选（绑定行草稿）')

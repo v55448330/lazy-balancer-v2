@@ -22,6 +22,8 @@ import (
 func TestDailyDefaultConfigWithoutRowIsScheduled(t *testing.T) {
 	newDailyTestDBs(t)
 	mustExec(t, db.DB, `INSERT INTO users (id, username) VALUES (42, 'default-user')`)
+	// 有启用通道：日报只投给有处可投的用户（无通道用户不落行，见下方钉测）。
+	mustExec(t, db.DB, `INSERT INTO notification_channels (id, user_id, type, name, target, enabled) VALUES (4201, 42, 'webhook', 'w42', '{"url":"http://127.0.0.1:1/42"}', 1)`)
 
 	times, err := AllDailySendTimes()
 	if err != nil {
@@ -43,6 +45,51 @@ func TestDailyDefaultConfigWithoutRowIsScheduled(t *testing.T) {
 	}
 	if n != 1 || dailyRows(t, 42) != 1 {
 		t.Fatalf("默认启用用户未投递：rendered=%d rows=%d（want 1/1）", n, dailyRows(t, 42))
+	}
+}
+
+// ---- （回归）：日报只投给有启用通道的用户——无通道用户不落「无启用的通知通道」行 ----
+
+// 无通道用户（含从没配过通道的默认管理员）每槽都会落一条 dead 行并拉低概览
+// 成功率；事件面按「有启用通道」筛订阅者，日报候选集同口径。
+func TestDeliverDailyForAll_skipsUsersWithoutEnabledChannel(t *testing.T) {
+	newDailyTestDBs(t)
+	// Given 51 无通道、无配置行（默认启用）；52 有一条启用通道；53 有通道但已全部停用
+	mustExec(t, db.DB, `INSERT INTO users (id, username) VALUES (51, 'noch-51'), (52, 'ch-52'), (53, 'off-53')`)
+	mustExec(t, db.DB, `INSERT INTO notification_channels (id, user_id, type, name, target, enabled) VALUES
+		(5201, 52, 'webhook', 'w52', '{"url":"http://127.0.0.1:1/52"}', 1),
+		(5301, 53, 'webhook', 'w53', '{"url":"http://127.0.0.1:1/53"}', 0)`)
+	old := dailyDataCollector
+	dailyDataCollector = func(context.Context, time.Time) (DailyData, error) {
+		return DailyData{Date: "2026-12-06", Requests: 1}, nil
+	}
+	t.Cleanup(func() { dailyDataCollector = old })
+
+	// When 手动全员形态的日报轮
+	n, err := DeliverDailyForAll(context.Background(), time.Now())
+	if err != nil {
+		t.Fatalf("DeliverDailyForAll: %v", err)
+	}
+	// Then 只有 52 落行
+	if n != 1 || dailyRows(t, 52) != 1 {
+		t.Fatalf("rendered=%d rows(52)=%d, want 1/1", n, dailyRows(t, 52))
+	}
+	for _, uid := range []int64{51, 53} {
+		if got := dailyRows(t, uid); got != 0 {
+			t.Fatalf("无启用通道的用户 %d 日报行=%d, want 0", uid, got)
+		}
+	}
+
+	// When 定时分槽形态（引擎 tick）：显式配置到期槽的无通道用户同样不落行
+	sendTime := time.Now().In(time.Local).Format("15:04")
+	slotNow := time.Now().In(time.Local).Add(time.Minute).Truncate(time.Minute)
+	mustExec(t, db.DB, `INSERT INTO notification_daily (user_id, config) VALUES (51, ?)`, `{"enabled":true,"send_time":"`+sendTime+`"}`)
+	n, err = DeliverDailyForAll(withDailySlotScope(context.Background()), slotNow)
+	if err != nil {
+		t.Fatalf("DeliverDailyForAll(scheduled): %v", err)
+	}
+	if n != 0 || dailyRows(t, 51) != 0 {
+		t.Fatalf("分槽 rendered=%d rows(51)=%d, want 0/0（分槽路径同口径）", n, dailyRows(t, 51))
 	}
 }
 

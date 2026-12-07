@@ -6497,6 +6497,9 @@ func backfillHumanEventPolicyAttribution() error {
 	}
 	if updated > 0 {
 		log.Printf("回填人机挑战事件策略归属: %d 条", updated)
+		// 改写用户可见的安全事件历史行：与姊妹迁移同口径落系统审计（迁移期走
+		// 内存缓冲，InitializeAuditDB 末尾 flush 落库）。
+		recordSystemAudit("启动迁移", "安全事件", "audit.migrateHumanEventAttributionBackfilled", updated)
 	}
 	return nil
 }
@@ -6527,6 +6530,8 @@ func cleanupHumanPassEvents() error {
 	}
 	if deleted > 0 {
 		log.Printf("清理存量挑战成功事件（human_pass，非安全事件）: %d 条", deleted)
+		// 删除用户可见的安全事件历史行：与姊妹迁移同口径落系统审计。
+		recordSystemAudit("启动迁移", "安全事件", "audit.migrateHumanPassEventsCleaned", deleted)
 	}
 	return nil
 }

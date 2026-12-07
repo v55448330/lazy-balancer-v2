@@ -39,8 +39,9 @@ func subscribersFor(eventType string, level Level) ([]int64, error) {
 		return nil, err
 	}
 
-	// 有启用通道的用户集合（一次查询）。
-	chRows, err := db.DB.Query(`SELECT DISTINCT user_id FROM notification_channels WHERE enabled=1`)
+	// 有启用通道的用户集合（一次查询）；停用账号不进收件面。
+	chRows, err := db.DB.Query(`SELECT DISTINCT ch.user_id FROM notification_channels ch WHERE ch.enabled=1
+		AND ` + AccountDeliverableSQL("ch.user_id"))
 	if err != nil {
 		return nil, err
 	}

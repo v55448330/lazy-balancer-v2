@@ -34,7 +34,7 @@
 - 注册：`import '@/utils/echarts'`（全站单点副作用注册）+ `VChart from 'vue-echarts'`。
 - 构建：MUST 经 `axisChartBase / pieChartBase / lineSeries / barSeries / chartColors`；禁止手搓 div bar、禁止各持一套轴色值。
 - 视觉基线：tooltip 白底 95%/灰边 #e5e7eb/12px #374151；类目轴轴线 #e5e7eb、标签 10px #9ca3af；数值轴无轴线、分隔线 #f3f4f6；折线 smooth/2px/10% 面积；饼环形 45%-68%、白描边 2px、扇区圆角 4px；legend 11px #6b7280（轴图底部或顶部 itemGap 24，饼图底部 scroll）。
-- 空态：数据为空渲染 `EmptyState`（§27 DS-TB-6/DS-CH-8），不渲染空坐标系。（原「裸 el-empty」口径已取代。）
+- 空态：卡片/图表数据为空渲染 `EmptyState`（§27 DS-CH-8；表格空态口径见 DS-TB-6），不渲染空坐标系。（原「裸 el-empty」口径已取代。）
 - 语义色：成功 #10b981、失败 #ef4444、主序列 #3b82f6、次序列 #8b5cf6、警示 #f59e0b。
 
 ## 5. 页头与页签
@@ -579,7 +579,7 @@
 
 取值：表头 44（13px/600/`--text-regular`/`--surface-head`/**左对齐**）、行 52、单元格 `.cell` 12×16、
 文字 13/1.5；数值列 `align="right" + header-align="left" + class-name="is-num"`（tabular-nums）；
-操作列统一 `.row-actions`（flex/center/gap 8/28，包裹层同 28）；空态 `EmptyState`；
+操作列统一 `.row-actions`（flex/center/gap 8/28，包裹层同 28）；空态 `EmptyState` 或非空 `:empty-text` 纯文本（口径见 DS-TB-6）；
 分页唯一实现 `components/common/TablePager.vue`（layout=`total, sizes, prev, pager, next, jumper`，
 page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）；表格高度只 240/360/480 或 `TABLE_HEIGHT`。
 
@@ -588,7 +588,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 - **DS-TB-3** 每个 `align="right"` 同标签含 `header-align="left"` + `is-num`。✅
 - **DS-TB-4** 行高 52、单元格 12×16、表头 44（CDP 断言见 `check:row-align`）。✅
 - **DS-TB-5** 列表表 stripe；键值详情表可 `ds-table--plain`（未强制改造，随 B4 颜色批收口）。✅（保持现状，不再逐表改造）
-- **DS-TB-6** 空态必须 `EmptyState`；禁裸 `<el-empty>` 与 `empty-text=""`。✅
+- **DS-TB-6** 空态口径（2026-12-07 用户裁定，措辞对齐落地，见 §27.42）：禁裸 `<el-empty>` 与 `empty-text=""`；图文空态用 `EmptyState`；表格内允许**非空** `:empty-text` 的纯文本空态（EP 默认或一句话文案，不配图）；密钥页主表是有意保留的纯文本例外（`keysAccessOverview.spec.ts` 钉住）。✅（守卫 `dsTable.spec` DS-TB-5/6：裸 el-empty、空串、`#empty` 槽三种形态）
 - **DS-TB-7** 分页单源（`<el-pagination>` 只在 TablePager；无自建 `*-pagination` 容器类）。**分页行说明位**（2026-12-03 用户裁定）：只经 `TablePager` 的 `#notes` 插槽（`el-text` small / `StatusTag`+悬停指引），说明只在位内换行、分页器恒在行尾；页面不得把说明直接放在分页器旁（操作日志页曾因整句提示把分页器挤到第二行左侧）。✅
 - **DS-TB-8** 操作列必须 `.row-actions`，定义只在 main.css；`.op-buttons` 已删除。✅
 - **DS-TB-9** 加载态统一 EP `v-loading`；遮罩底色单源 main.css，组件禁写。✅
@@ -1988,3 +1988,9 @@ CDP 前后数值见交付报告。
 - 实测（dev server，中英 × 1920 / 1660 / 1600 / 1580 / 1568 / 1536 / 1480 / 1440 / 1280）：真实滚动容器溢出
   全为 0；中 / 宽档行高 52、操作列单行、表头单行不裁；紧凑档行高 59（按钮 3 + 2），全行无未声明的截断。
   `check:layout` 规则表四组（TB 规则表 / TB-21 / TB-23 / TB-26）中英均通过；`check:row-align` 8 页通过。
+
+## 27.42 表格空态口径对齐落地（DS-TB-6 措辞修订｜2026-12-07 用户裁定「改规范措辞，不改实现」）
+
+**背景（audit166 A166-W01-P3-01）**：DS-TB-6 首句「空态必须 `EmptyState`」出自 63b7aa53（2026-11-26），该提交的清零范围只有 `empty-text=""` 与裸 `<el-empty>`（§27.8 验收表），守卫 `dsTable.spec` DS-TB-5/6 也只管这两种形态加 `#empty` 槽。落地现状是三种合法空态并存：19 张表 `#empty` + `EmptyState`（图文）、7 张表非空 `:empty-text`（纯文本）、22 张表不定制（EP 默认纯文本）。措辞宽于落地与守卫；按措辞收紧会踩坑（改 `Keys.vue` 主表即红 `keysAccessOverview.spec`，只改 7 处又漏 22 张）。
+
+**裁定（用户选项「改规范措辞」）**：DS-TB-6 改为与落地一致——禁裸 `<el-empty>` 与 `empty-text=""`；表格内允许非空 `:empty-text` 的纯文本空态；图文空态用 `EmptyState`；密钥页主表是有意保留的纯文本例外。不改实现，守卫范围不变。

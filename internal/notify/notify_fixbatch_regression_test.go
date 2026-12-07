@@ -246,6 +246,9 @@ func TestDeliverDailyForAllCrossMidnightSlot(t *testing.T) {
 	newDailyTestDBs(t)
 	mustExec(t, db.DB, `INSERT INTO notification_daily (user_id, config) VALUES
 		(21, '{"enabled":true,"send_time":"23:58"}')`)
+	// 有启用通道：日报只投给有处可投的用户（无通道不落行）。
+	mustExec(t, db.DB, `INSERT INTO notification_channels (id, user_id, type, name, target, enabled) VALUES
+		(2101, 21, 'webhook', 'w21', '{"url":"http://127.0.0.1:1/21"}', 1)`)
 	ctx := withDailySlotScope(context.Background())
 	at := time.Date(2026, 11, 20, 0, 2, 0, 0, time.Local) // 19 日 23:58 槽宽限内
 	if _, err := DeliverDailyForAll(ctx, at); err != nil {
@@ -322,6 +325,10 @@ func TestDeliverDailyForAllScheduledPerUserSlot(t *testing.T) {
 	mustExec(t, db.DB, `INSERT INTO notification_daily (user_id, config) VALUES
 		(11, '{"enabled":true,"send_time":"09:00"}'),
 		(12, '{"enabled":true,"send_time":"10:00"}')`)
+	// 有启用通道：日报只投给有处可投的用户（无通道不落行）。
+	mustExec(t, db.DB, `INSERT INTO notification_channels (id, user_id, type, name, target, enabled) VALUES
+		(1101, 11, 'webhook', 'w11', '{"url":"http://127.0.0.1:1/11"}', 1),
+		(1201, 12, 'webhook', 'w12', '{"url":"http://127.0.0.1:1/12"}', 1)`)
 
 	// 定时路径标记由 DailyReportRun 在 trigger=auto 时注入（与手动执行区分）。
 	ctx := withDailySlotScope(withTaskID(context.Background(), "notification-daily-report"))
@@ -372,6 +379,8 @@ func TestDeliverDailyForAllScheduledPerUserSlot(t *testing.T) {
 	mustExec(t, db.DB, `INSERT INTO notification_deliveries
 		(user_id, event_type, level, title, body, status, attempts, is_test, created_at)
 		VALUES (13, ?, 'info', '每日日报（测试）', '{}', 'sent', 1, 1, '2026-11-20 09:00:00')`, EvtDailyReport)
+	mustExec(t, db.DB, `INSERT INTO notification_channels (id, user_id, type, name, target, enabled) VALUES
+		(1301, 13, 'webhook', 'w13', '{"url":"http://127.0.0.1:1/13"}', 1)`)
 	if _, err := DeliverDailyForAll(ctx, time.Date(2026, 11, 20, 9, 1, 0, 0, time.Local)); err != nil {
 		t.Fatalf("09:01 定时日报: %v", err)
 	}

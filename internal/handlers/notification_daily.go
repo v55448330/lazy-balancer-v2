@@ -184,10 +184,14 @@ func (h *Handlers) GetDailyTargets(c *gin.Context) {
 
 	// LEFT JOIN：无 notification_daily 行=默认启用（与 GetDailyConfig 同口径），
 	// JOIN 会把从未保存过日报配置的用户整行排除，投递目标页与实际调度分叉。
+	// 候选与真实投递面同口径（notify 投递侧同一谓词）：停用账号不收；没有启用
+	// 通道的用户不会被投递，不是投递目标。
 	query := `SELECT DISTINCT u.id, u.username
 		FROM users u
 		LEFT JOIN notification_daily nd ON nd.user_id = u.id
-		WHERE COALESCE(json_extract(nd.config,'$.enabled'),1)=1`
+		WHERE COALESCE(json_extract(nd.config,'$.enabled'),1)=1
+		AND ` + notify.AccountDeliverableSQL("u.id") + `
+		AND EXISTS (SELECT 1 FROM notification_channels ch WHERE ch.user_id = u.id AND ch.enabled = 1)`
 	args := []any{}
 	if !admin {
 		// 非管理员只看自己：此前拼了 WHERE 却没传参——Query 缺参恒报错，

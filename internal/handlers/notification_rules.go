@@ -810,10 +810,15 @@ func (h *Handlers) GetAdminNotificationOverview(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.statsQueryFailed", err))
 		return
 	}
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_subscriptions`+scope, scopeArgs...).Scan(&totalRules); err != nil {
+	// 活跃规则=启用中的规则卡数（事件组卡 + 日报卡），与用户视角「规则页里启用的
+	// 规则卡」同一语义。此前数的是订阅表全部行数：停用行、承载模板的物化行都
+	// 计入，而只靠默认订阅收通知的零行用户一行不占——同一标签两种语义。
+	activeRules, err := countActiveRuleCards(scope != "", scopeArgs)
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.statsQueryFailed", err))
 		return
 	}
+	totalRules = activeRules
 	// 投递统计读主库（notification_deliveries 在主库，非指标库）；
 	// 成功口径=sent+partial（partial=部分通道成功）。
 	dlQuery := `SELECT COUNT(*) FROM notification_deliveries` + scope
@@ -1086,4 +1091,56 @@ func (h *Handlers) GetDeliveryStats(c *gin.Context) {
 		"by_type":    byType,
 		"by_event":   byEvent,
 	}})
+}
+
+// countActiveRuleCards 统计「活跃规则」= 启用中的规则卡数（scoped=按 user_id 收窄，
+// scopeArgs 同概览口径；全平台=false）：
+//   - 事件组卡：组内存在启用订阅行（同一用户多条启用行只算一张卡）；
+//   - 日报卡：日报启用（无配置行=默认启用）。
+//
+// 与 GetNotificationRules 的卡片启用态同口径；停用账号不收通知，不计入。
+func countActiveRuleCards(scoped bool, scopeArgs []any) (int, error) {
+	catalogGroups := map[string]string{}
+	for _, e := range notify.CatalogExport() {
+		catalogGroups[e.ID] = e.Group
+	}
+	subScope := ""
+	if scoped {
+		subScope = " AND user_id=?"
+	}
+	rows, err := db.DB.Query(`SELECT user_id, event_type FROM notification_subscriptions
+		WHERE COALESCE(enabled,1)=1 AND `+notify.AccountDeliverableSQL("notification_subscriptions.user_id")+subScope, scopeArgs...)
+	if err != nil {
+		return 0, err
+	}
+	eventCards := map[string]struct{}{}
+	for rows.Next() {
+		var uid int64
+		var ev string
+		if err := rows.Scan(&uid, &ev); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		// 日报目标通道行等非目录事件不占事件规则卡（日报卡单独计）。
+		if group, ok := catalogGroups[ev]; ok {
+			eventCards[strconv.FormatInt(uid, 10)+"/"+group] = struct{}{}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+
+	dailyScope := ""
+	if scoped {
+		dailyScope = " AND u.id=?"
+	}
+	var dailyCards int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM users u
+		LEFT JOIN notification_daily nd ON nd.user_id=u.id
+		WHERE COALESCE(json_extract(nd.config,'$.enabled'),1)=1 AND `+notify.AccountDeliverableSQL("u.id")+dailyScope, scopeArgs...).Scan(&dailyCards); err != nil {
+		return 0, err
+	}
+	return len(eventCards) + dailyCards, nil
 }

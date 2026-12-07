@@ -23,3 +23,21 @@ func TestAtLeast_unknownMinLevelIsStrictest(t *testing.T) {
 		t.Error("合法下限行为不得改变")
 	}
 }
+
+// 空串下限=未设门槛，不是未知脏值：停用行的级别就是空串（disableSubscriptionRow），
+// 组开关重新打开时这些行会被原样启用——按 info 评估（warn/info 照常放行）。
+// 其它未知值（如 "urgent"）仍按最严格处理（上方钉测不变）。
+func TestAtLeast_emptyMinLevelMeansNoThreshold(t *testing.T) {
+	// Given 启用行带空级别
+	const unset = Level("")
+	// Then 三个级别的事件都放行
+	for _, evt := range []Level{LevelInfo, LevelWarn, LevelCritical} {
+		if !AtLeast(evt, unset) {
+			t.Errorf("空下限下 %q 不得被过滤（空串=未设门槛）", evt)
+		}
+	}
+	// 回归形状：非法下限仍按最严格
+	if AtLeast(LevelInfo, Level("urgent")) || AtLeast(LevelWarn, Level("urgent")) {
+		t.Error("非法下限仍不得放行 info/warn")
+	}
+}

@@ -54,7 +54,7 @@
         <template #default="scope">{{ scope.row.username || ('#' + scope.row.user_id) }}</template>
       </el-table-column>
       <el-table-column :label="t('app.notification.deliveries.colEvent')" min-width="240" show-overflow-tooltip>
-        <template #default="scope">{{ deliveryEventTitle(scope.row) }}</template>
+        <template #default="scope">{{ notificationEventTitle(tm, scope.row.event_type, scope.row.event_title || scope.row.title) }}</template>
       </el-table-column>
       <el-table-column :label="t('app.notification.deliveries.colResult')" width="110">
         <template #default="scope">
@@ -123,7 +123,8 @@ import { List } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { formatDate } from '@/utils/date'
-import { hasOwn } from '@/utils/hasOwn'
+// 事件标题多语言（词条映射→后端 event_title/title→事件键）。日报标题同此渲染。
+import { notificationEventTitle } from '@/utils/notificationEventTitle'
 import { latestChannelResults, channelErrorKind, channelStatusMessageKey } from '@/utils/deliveryLog'
 import SectionCard from '@/components/common/SectionCard.vue'
 import type {
@@ -152,15 +153,6 @@ const loadError = ref(false)
 const statusFilter = ref<DeliveryStatus | ''>('')
 const resendingId = ref<number | null>(null)
 let deliveriesRequestSeq = 0
-
-// 事件可读标题多语言（tm 原始对象索引，键含点号不走 t 路径解析）；
-// 回退后端 event_title（catalog 中文单源），再回退事件键。日报标题同此渲染。
-const deliveryEventTitle = (raw: unknown): string => {
-  const row = raw as NotificationDelivery
-  const m = (tm('app.notification.eventTitles') || {}) as Record<string, string>
-  if (hasOwn(m, row.event_type)) return m[row.event_type]
-  return row.event_title || row.title || row.event_type
-}
 
 const statusLabel = (status: DeliveryStatus): string => {
   switch (status) {

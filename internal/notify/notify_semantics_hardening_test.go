@@ -360,6 +360,10 @@ func TestDeliverDailyForAll_collectsOnceForAllUsers(t *testing.T) {
 	mustExec(t, db.DB, `INSERT INTO notification_daily (user_id, config) VALUES
 		(1, '{"enabled":true,"send_time":"09:00","items":["requests"]}'),
 		(2, '{"enabled":true,"send_time":"10:00","items":["requests"]}')`)
+	// 有启用通道：日报只投给有处可投的用户（无通道不落行）。
+	mustExec(t, db.DB, `INSERT INTO notification_channels (id, user_id, type, name, target, enabled) VALUES
+		(101, 1, 'webhook', 'w1', '{"url":"http://127.0.0.1:1/1"}', 1),
+		(102, 2, 'webhook', 'w2', '{"url":"http://127.0.0.1:1/2"}', 1)`)
 
 	var collects atomic.Int64
 	old := dailyDataCollector

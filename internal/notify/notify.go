@@ -38,8 +38,13 @@ var unknownLevelWarned sync.Map
 // AtLeast 报告 evt 级别是否达到订阅下限。未知下限（历史遗留/备份导入的脏值，
 // 写侧两道门拦不住存量）按最严格合法级别处理——fail-closed：info/warn 不放行、
 // critical 放行；不得退化为 info 全放行（显式下限是用户收紧投递的意志表达）。
+// 空下限=未设门槛（停用行的级别形态；界面组开关重新打开时启用行沿用空级别），
+// 按最低下限放行全部级别——不是未知脏值，不走 fail-closed。
 // 未知事件级别按 info 处理（目录外事件不抬高权重）。
 func AtLeast(evt, min Level) bool {
+	if min == "" {
+		return true
+	}
 	minRank, ok := levelRank[min]
 	if !ok {
 		minRank = len(levelRank) - 1
@@ -52,6 +57,16 @@ func AtLeast(evt, min Level) bool {
 		evtRank = 0
 	}
 	return evtRank >= minRank
+}
+
+// AccountDeliverableSQL 返回「账号可收件」SQL 谓词（accountExpr=账号 id 列表达式）：
+// 停用账号（users.is_enabled=0）不收任何通知，重新启用即恢复（只判状态、不改写
+// 停用时的订阅/投递行）；users 行缺失（测试夹具/已级联删除的账号）不视为停用，
+// 沿用既有投递行为。事件订阅面、发送前通道面、日报候选集与日报槽集合共用——
+// 改口径只改这里。内部别名取不常见名：外层查询常自带 u（users 表），撞名会让
+// 子查询的 u.id=… 退化成恒真、取到表里第一行的状态。
+func AccountDeliverableSQL(accountExpr string) string {
+	return "COALESCE((SELECT lb_acc.is_enabled FROM users lb_acc WHERE lb_acc.id=" + accountExpr + "),1)=1"
 }
 
 // Event 一条待分发通知事件。

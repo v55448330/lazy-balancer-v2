@@ -1488,8 +1488,26 @@ func (h *Handlers) IssueCertificate(c *gin.Context) {
 			return text + batchForceNote
 		}
 		if pausedMidBatch && queued == 0 && redeployed == 0 {
-			auditFailure("skipped", services.AuditRawPart(withForceNote(formulaSkippedNote(skippedCooldown+skippedWaitingCA, skippedInFlight, skippedBlocked, skippedUnsupported, skippedRetired))), services.AuditTextPart("audit.certQueuePaused"))
-			c.JSON(http.StatusConflict, apimsg.Envelope(409, "cert.issuanceQueuePaused"))
+			// 暂停前已失败的目标：审计带失败计数、响应 data 带失败计数与明细。
+			// 此前该出口不带 data，调用方连「有目标失败」都看不到。
+			detailParts := []services.AuditPart{services.AuditRawPart(withForceNote(formulaSkippedNote(skippedCooldown+skippedWaitingCA, skippedInFlight, skippedBlocked, skippedUnsupported, skippedRetired)))}
+			if len(failed) > 0 {
+				detailParts = append(detailParts, services.AuditRawPart(fmt.Sprintf("失败 %d 个", len(failed))))
+			}
+			detailParts = append(detailParts, services.AuditTextPart("audit.certQueuePaused"))
+			auditFailure("skipped", detailParts...)
+			c.JSON(http.StatusConflict, apimsg.Envelope(409, "cert.issuanceQueuePaused").WithData(gin.H{
+				"queued":             0,
+				"redeployed":         0,
+				"failed":             len(failed),
+				"failed_detail":      append([]string{}, failed...),
+				"skipped_cooldown":   skippedCooldown,
+				"skipped_waiting_ca": skippedWaitingCA,
+				"skipped_in_flight":  skippedInFlight,
+				"skipped_blocked":    skippedBlocked,
+				"skipped_other":      skippedUnsupported,
+				"skipped_retired":    skippedRetired,
+			}))
 			return
 		}
 		if pausedMidBatch && (queued > 0 || redeployed > 0) {
@@ -1500,13 +1518,23 @@ func (h *Handlers) IssueCertificate(c *gin.Context) {
 			if skipNote != "" {
 				suffix = "（" + skipNote + "）" + batchForceNote
 			}
+			// 暂停前已失败的目标：审计带失败计数、响应 message 带「N 个失败: 明细」
+			// ——与未暂停的部分成功出口同口径（此前暂停出口不带）。
+			failedSuffix := ""
+			if len(failed) > 0 {
+				failedSuffix = fmt.Sprintf("；%d 个失败: %s", len(failed), strings.Join(failed, "; "))
+			}
 			// 审计明细沿用迁移前的中文整句（语言无关）；响应按键 + 参数渲染。
 			message := fmt.Sprintf("已创建 %d 个签发任务，已触发重新部署 %d 个；证书签发队列被暂停，剩余目标未处理", queued, redeployed) + suffix
+			if len(failed) > 0 {
+				message += fmt.Sprintf("，失败 %d 个", len(failed))
+			}
 			recordAudit(c, "触发签发", "证书", services.FormatAuditDetail(scope, services.AuditRawPart(message) /* audit-detail raw */, services.AuditResultPart("partial")))
-			c.JSON(http.StatusOK, apimsg.Envelope(0, "cert.batchIssuancePausedMidBatch", queued, redeployed, suffix).WithData(gin.H{
+			c.JSON(http.StatusOK, apimsg.Envelope(0, "cert.batchIssuancePausedMidBatch", queued, redeployed, suffix+failedSuffix).WithData(gin.H{
 				"queued":             queued,
 				"redeployed":         redeployed,
 				"failed":             len(failed),
+				"failed_detail":      append([]string{}, failed...),
 				"skipped_cooldown":   skippedCooldown,
 				"skipped_waiting_ca": skippedWaitingCA,
 				"skipped_in_flight":  skippedInFlight,

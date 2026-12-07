@@ -12,6 +12,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { code, member, repoCode } from './_helpers.ts'
+import { notificationEventTitle } from '../src/utils/notificationEventTitle.ts'
 
 const CHANNEL_CARDS = code('src/views/notifications/ChannelCards.vue')
 const CENTER = code('src/views/notifications/NotificationCenter.vue')
@@ -66,7 +67,10 @@ test('事件规则保存：空勾选合法（不拦截），非空确认文案�
   assert.match(fn, /t\('app\.notification\.rules\.saveRuleConfirm'\)/, '零勾选仍可保存（回落普通确认）')
   // 空勾选不得被前置 return 拦截（全不选=取消订阅本组，合法保存）
   assert.doesNotMatch(fn, /events\.length === 0[\s\S]{0,60}return/)
-  assert.match(fn, /events: d\.events, channel_ids: d\.channel_ids, min_level: d\.min_level/)
+  // 保存不回传级别：后端保留逐事件级别；回传的「组聚合级别」是目录序最后一条启用行
+  // 的级别，会让新勾选的 info 级事件继承 warn/critical 门槛而永不投递。
+  assert.match(fn, /request\.post\(ruleWriteUrl\(rule\.id\), \{ events: d\.events, channel_ids: d\.channel_ids \}\)/, '卡头保存只提交事件/通道两键')
+  assert.doesNotMatch(fn, /min_level/, '保存不得回传 min_level')
 })
 
 test('任务监控：通知任务族映射后端注册名（Go Descriptor 扫描对表，缺/多均红）', () => {
@@ -77,10 +81,10 @@ test('任务监控：通知任务族映射后端注册名（Go Descriptor 扫描
   for (const key of keys) assert.match(key, /^[a-z][A-Za-z0-9]*$/, `词条键必须是驼峰标识符（${key}）`)
 })
 
-test('事件规则草稿：min_level 种子读行值（存量 warn/critical 不因保存被改写）', () => {
-  const fn = member(CENTER, 'const newRuleDraft =')
-  assert.match(fn, /min_level:\s*rule\.min_level\s*\|\|\s*'info'/, '种子必须读行值，仅空值回落 info')
-  assert.doesNotMatch(fn, /min_level:\s*'info'\s*,/, '固定 info 会静默清除存量级别门槛（脏写）')
+test('事件规则草稿不承载级别：行草稿无 min_level，保存不回传（后端保留逐事件级别）', () => {
+  assert.match(CENTER, /interface RuleDraft \{ events: string\[\]; channel_ids: number\[\] \}/, '行草稿只有事件/通道两个字段（最低级别列已下线）')
+  assert.doesNotMatch(member(CENTER, 'const newRuleDraft ='), /min_level/, '草稿种子不得读行级别')
+  assert.doesNotMatch(member(CENTER, 'const ruleDraftDirty ='), /min_level/, '级别不参与未保存改动判定')
 })
 
 test('任务监控：通知分类可翻译且排入分类序（不落 9 号兜底）', () => {
@@ -100,4 +104,57 @@ test('任务监控：6 项显示名与描述 zh/en 成对（不回落后端中�
       assert.match(descs, new RegExp(`^\\s*${key}: '`, 'm'), `${locale} taskDesc 缺 ${key}`)
     }
   }
+})
+
+test('模板保存 / 组开关后同步该行草稿基线：写之前没有未保存改动时登记，刷新落地后按新订阅态重建', () => {
+  // 模板保存会把默认订阅事件物化为启用行、组开关整组启用/停用——订阅态变了而草稿
+  // 播种按设计保留旧草稿；不同步会让该行立刻显示「有未保存改动」，再点保存会把刚
+  // 启用的事件退订。登记必须发生在写之前，重建必须发生在刷新真正落地（onSuccess）
+  // 的草稿播种之后；刷新失败时登记保留到下一次落地。
+  const save = member(CENTER, 'const saveTemplate = async')
+  const saveArmAt = save.indexOf('armRuleDraftReseed(editingRule)')
+  const savePostAt = save.indexOf('await request.post(')
+  assert.ok(saveArmAt > 0 && savePostAt > saveArmAt, '模板保存：登记必须早于写请求')
+  assert.match(save, /const editingRule = tplEditingRule\.value/, '写请求前捕获规则行（await 之后编辑目标可能已被置空）')
+  assert.doesNotMatch(save.slice(savePostAt), /tplEditingRule\.value\./, '写请求 await 之后不得再解引用 tplEditingRule.value')
+  assert.match(save, /pendingReseed\.ruleIDs\.delete\(/, '写失败时撤销登记')
+
+  const toggle = member(CENTER, 'const toggleRule = async')
+  const toggleArmAt = toggle.indexOf('armRuleDraftReseed(rule)')
+  const togglePostAt = toggle.indexOf('await request.post(')
+  assert.ok(toggleArmAt > 0 && togglePostAt > toggleArmAt, '组开关：登记必须早于写请求')
+  assert.match(toggle, /pendingReseed\.ruleIDs\.delete\(rule\.id\)/, '组开关写失败时撤销登记')
+
+  const arm = member(CENTER, 'const armRuleDraftReseed =')
+  assert.match(arm, /if \(ruleDraftDirty\(rule\)\) return/, '已有未保存的内联编辑时不登记（不抹掉用户的选择）')
+  assert.match(arm, /pendingReseed\.owner = rulesOwnerUserId\.value/, '按属主登记')
+  assert.match(member(CENTER, 'const reseedRuleDraft ='), /newRuleDraft\(/, '重建必须走与草稿播种同一工厂')
+
+  const fetched = member(CENTER, 'const fetchRules = ')
+  const seedAt = fetched.indexOf('seedDrafts(reseedArmed || owner !== draftsOwnerUserId)')
+  const consumeAt = fetched.indexOf('for (const id of pendingReseed.ruleIDs) reseedRuleDraft(id)')
+  assert.ok(seedAt > 0 && consumeAt > seedAt, '重建必须在刷新落地内的草稿播种之后')
+  assert.match(fetched, /if \(pendingReseed\.owner === owner\)/, '只套用到登记时的同一属主')
+  assert.match(fetched, /pendingReseed\.ruleIDs\.clear\(\)/, '落地后清空登记')
+})
+
+test('事件标题多语言单源：概览分布图与投递记录共用词条映射（目录外事件不显示裸键）', () => {
+  const DELIVERY_LOG = code('src/views/notifications/DeliveryLog.vue')
+  const util = code('src/utils/notificationEventTitle.ts')
+  assert.match(util, /tm\('app\.notification\.eventTitles'\)/, '单源工具必须读当前语言 eventTitles')
+  assert.match(util, /hasOwn\(m, eventType\)/, '键含点号：原始对象索引 + hasOwn')
+  const dist = member(CENTER, 'const byEventOption = computed')
+  assert.match(dist, /notificationEventTitle\(tm, d\.event_type, d\.title\)/, '分布图类目必须经词条映射')
+  assert.doesNotMatch(dist, /rows\.map\(d => d\.title\)/, '后端标题是中文母本/裸键，不得直出')
+  assert.match(DELIVERY_LOG, /notificationEventTitle\(tm, scope\.row\.event_type, scope\.row\.event_title \|\| scope\.row\.title\)/, '投递记录必须走同一工具')
+  assert.match(member(CENTER, 'const eventTitle ='), /return notificationEventTitle\(tm, ev,/, '规则浮层的事件标题走同一工具')
+})
+
+test('notificationEventTitle：词条命中返回译文；缺词条回退后端标题，再回退事件键', () => {
+  const table: Record<string, string> = { 'cert.failed': '证书签发失败' }
+  const tm = (key: string): unknown => (key === 'app.notification.eventTitles' ? table : undefined)
+  assert.equal(notificationEventTitle(tm, 'cert.failed', '后端标题'), '证书签发失败')
+  assert.equal(notificationEventTitle(tm, 'sys.daily_report', '每日日报'), '每日日报', '目录外事件回退后端标题')
+  assert.equal(notificationEventTitle(tm, 'channel.test', ''), 'channel.test', '后端标题为空回退事件键')
+  assert.equal(notificationEventTitle(tm, '__proto__', '后端标题'), '后端标题', '原型链键不得当成命中')
 })

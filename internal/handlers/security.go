@@ -2817,12 +2817,27 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	} else {
 		auditDetail += "（无字段变化）"
 	}
+	// 策略形态变更后当场收口它已绑定的 TCP 规则：TCP 在 L4 不支持 CC 防护/WAF。
+	// 此前清理只在 TCP 规则保存/启用/复制、导入与启动迁移时触发，把已绑 TCP
+	// 规则的策略改成携带这些能力的形态后绑定一直残留到下一次无关写入（审计
+	// 也落在那条操作上）。与规则写同一份谓词单源，同事务提交，归因到本次更新。
+	droppedTCP, pruneErr := pruneTCPUnsupportedBindings(caddyWriteCtx(c), tx)
+	if pruneErr != nil {
+		services.Logf("error", "UpdateSecurityPolicy TCP binding cleanup error for policy %s: %v", id, pruneErr)
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", pruneErr))
+		return
+	}
+	if droppedTCP > 0 {
+		auditDetail += fmt.Sprintf("；已解除 %d 条 TCP 规则绑定（CC 防护/WAF 不适用于 TCP）", droppedTCP)
+	}
 	h.finishTxApply(c, tx, txApplyFinish{
 		Resource: "安全策略", AuditAction: "更新",
 		AuditDetail: auditDetail,
-		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "更新了", "3": policyName}},
-		SuccessMsg:  apimsg.T("security.policyUpdated"),
-		MessageKey:  "security.policyUpdated",
+		// 解除条数随响应披露：REST/MCP 调用方不必翻审计日志就知道绑定被收口。
+		Data:       gin.H{"tcp_bindings_dropped": droppedTCP},
+		Notify:     &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "更新了", "3": policyName}},
+		SuccessMsg: apimsg.T("security.policyUpdated"),
+		MessageKey: "security.policyUpdated",
 	})
 }
 

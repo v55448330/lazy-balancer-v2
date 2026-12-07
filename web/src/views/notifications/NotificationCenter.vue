@@ -379,6 +379,7 @@ import { securityActionColors } from '@/utils/chartTheme'
 import { mailTheme } from '@/utils/mailTheme'
 import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
 import { hasOwn } from '@/utils/hasOwn'
+import { notificationEventTitle } from '@/utils/notificationEventTitle'
 import type { NotificationChannel, NotificationChannelsResponse } from '@/types/notifications.ts'
 import { useAuthStore } from '@/stores/auth'
 import DialogHeader from '@/components/DialogHeader.vue'
@@ -427,13 +428,11 @@ interface Rule {
 // 事件目录行（rules 端点返回；内联事件选项数据源，按 group 分组）
 interface CatalogEvent { id: string; title: string; level: string; group: string; description?: string }
 
-// 事件可读标题多语言：优先当前语言 eventTitles 映射（tm 原始对象索引，键含点号
-// 不走 t 路径解析），回退后端 catalog title，再回退事件键。禁止裸键展示。
+// 事件可读标题多语言（规则浮层）：词条映射优先，回退该组后端 catalog title，再回退
+// 事件键（映射与回退链见 notificationEventTitle）。禁止裸键展示。
 const eventTitle = (row: Rule, ev: string): string => {
-  const m = (tm('app.notification.eventTitles') || {}) as Record<string, string>
-  if (hasOwn(m, ev)) return m[ev]
   const titles = row.event_titles
-  return (titles && hasOwn(titles, ev) ? titles[ev] : '') || ev
+  return notificationEventTitle(tm, ev, (titles && hasOwn(titles, ev) ? titles[ev] : '') || ev)
 }
 
 const eventDescription = (rule: Rule, ev: string): string => {
@@ -599,10 +598,12 @@ const rateByTypeOption = computed<EChartsOption>(() => {
     barSeries(name, softChartColors.blue, rows.map(d => Math.round(d.rate * 100)), { barMaxWidth: 36 }),
   ], { yExtra: { min: 0, max: 100, axisLabel: { formatter: '{value}%' } } }))
 })
+// 类目=事件可读标题：词条映射优先，回退后端标题（中文母本），再回退事件键——
+// 目录外事件（日报、通道测试）的后端标题是裸键，不得直出。
 const byEventOption = computed<EChartsOption>(() => {
   const rows = deliveryStats.value.by_event
   const name = t('app.notification.rules.statDeliveries')
-  return squareChartCorners(horizontalAxisChartBase([name], rows.map(d => d.title), [
+  return squareChartCorners(horizontalAxisChartBase([name], rows.map(d => notificationEventTitle(tm, d.event_type, d.title)), [
     barSeries(name, softChartColors.teal, rows.map(d => d.total), { barMaxWidth: 18 }),
   ], { xExtra: { minInterval: 1 } }))
 })
@@ -958,17 +959,18 @@ const fetchRules = (reseedDrafts: boolean): Promise<void> => {
       onSuccess: (res) => {
         rulesLoadError.value = false
         rules.value = res.data?.rules ?? []
-        // 最低级别预选：空值回退目录默认级别 info（目录各组最低级别，亦为后端
-        // 新建订阅行的起始级别）——下拉不再呈现空「请选择」态；仅显示兜底，不写库。
-        for (const r of rules.value) {
-          if (r.trigger === 'event' && !r.min_level) r.min_level = 'info'
-        }
         userChannels.value = res.data?.channels ?? []
         eventCatalog.value = res.data?.catalog ?? []
         dailyModules.value = res.data?.daily_modules ?? []
         seedDailyTplDrafts()
-        const owner = isAdmin.value && rulesUserId.value > 0 ? rulesUserId.value : (authStore.user?.id ?? 0)
+        const owner = rulesOwnerUserId.value
         seedDrafts(reseedArmed || owner !== draftsOwnerUserId)
+        // 消费「写操作改变订阅态」的待同步行：只套用到登记时的同一属主（管理员
+        // 切换代管视角时整表已重建，不套到另一个用户的同名规则行）。
+        if (pendingReseed.owner === owner) {
+          for (const id of pendingReseed.ruleIDs) reseedRuleDraft(id)
+        }
+        pendingReseed.ruleIDs.clear()
         reseedArmed = false
         draftsOwnerUserId = owner
         if (!isAdmin.value) {
@@ -997,9 +999,14 @@ const toggleRule = async (rule: Rule): Promise<void> => {
   try { await ElMessageBox.confirm(confirmText, t('app.notification.rules.confirmTitle'), { type: 'warning' }) }
   catch { rule.enabled = !rule.enabled; return }
   try {
+    // 组开关整组启用/停用会改变订阅态而草稿不动：该行草稿没有未保存改动时，刷新
+    // 落地后按新订阅态重建——否则该行立刻显示「有未保存改动」，再点保存会把刚启用
+    // 的事件重新停用（反向同理）。
+    armRuleDraftReseed(rule)
     await request.post(ruleWriteUrl(rule.id), { enabled: rule.enabled })
     await fetchRules(false) // 刷新启用态与更新用户/时间
   } catch (e) {
+    pendingReseed.ruleIDs.delete(rule.id)
     rule.enabled = !rule.enabled
     if (!(e instanceof ApiRequestError)) toast.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
   }
@@ -1009,7 +1016,9 @@ const toggleRule = async (rule: Rule): Promise<void> => {
 // 选择类字段在表格/卡片内联编辑：草稿 dirty 时行内（卡头）呈现保存/取消；
 // 保存=确认后部分更新 POST，取消=回滚草稿。通道三态同口径：undefined=全部
 // （草稿呈现全选）、[]=不投递、非空=选定。
-interface RuleDraft { events: string[]; channel_ids: number[]; min_level: string }
+// 行草稿不承载级别：最低级别列已下线，级别只由后端按事件保留（保存不回传——
+// 回传的组聚合级别会成为新订阅行的门槛，让 info 级事件永不投递）。
+interface RuleDraft { events: string[]; channel_ids: number[] }
 interface DailyDraft { items: string[]; channel_ids: number[]; send_time: string }
 const ruleDrafts = ref<Record<string, RuleDraft>>({})
 const dailyDraft = ref<DailyDraft | null>(null)
@@ -1018,10 +1027,6 @@ const savingDaily = ref(false)
 const newRuleDraft = (rule: Rule): RuleDraft => ({
   events: [...(rule.events ?? [])],
   channel_ids: baselineChannelIds(rule.channel_ids),
-  // 最低级别列已下线：草稿种子必须读行值（仅空值回落 info）——固定 info 会把
-  // 存量 warn/critical 门槛在「改别的字段顺手保存」时静默改写（脏写），而用户
-  // 从未编辑过该字段。取消重建（cancelAllRuleDrafts）同源本函数。
-  min_level: rule.min_level || 'info',
 })
 const newDailyDraft = (rule: Rule): DailyDraft => ({
   items: [...(rule.items ?? [])],
@@ -1049,6 +1054,25 @@ const ruleDraftOf = (rule: Rule): RuleDraft => {
   ruleDrafts.value = { ...ruleDrafts.value, [rule.id]: fresh }
   return fresh
 }
+// 单行草稿重建（与 seedDrafts(true) 同一工厂，只作用一行）。
+const reseedRuleDraft = (ruleID: string): void => {
+  const rule = rules.value.find(r => r.id === ruleID)
+  if (!rule || rule.trigger !== 'event') return
+  ruleDrafts.value = { ...ruleDrafts.value, [rule.id]: newRuleDraft(rule) }
+}
+// 「不改草稿却改变订阅态」的写操作（模板保存、组开关）的草稿基线同步：写之前该行
+// 草稿没有未保存改动时登记；刷新真正落地（fetchRules 的 onSuccess）后按新订阅态
+// 重建并清空。刷新失败或被顶替时保留到下一次落地——旧草稿不同步会让该行显示
+// 「有未保存改动」、事件摘要「不投递」，再点保存会把刚启用/物化的事件退订。按属主
+// 登记，不套用到管理员切换视角后另一个用户的同名规则行。
+const pendingReseed = { owner: 0, ruleIDs: new Set<string>() }
+const rulesOwnerUserId = computed<number>(() =>
+  isAdmin.value && rulesUserId.value > 0 ? rulesUserId.value : (authStore.user?.id ?? 0))
+const armRuleDraftReseed = (rule: Rule): void => {
+  if (ruleDraftDirty(rule)) return
+  pendingReseed.owner = rulesOwnerUserId.value
+  pendingReseed.ruleIDs.add(rule.id)
+}
 // 表格多选触发器摘要：前 2 项名称 + 余量（事件=可读标题，通道=通道名）；
 // 空选=不投递（'[]' 落库语义），与保存侧同口径。
 const summarizePick = (names: string[]): string =>
@@ -1075,7 +1099,6 @@ const ruleDraftDirty = (rule: Rule): boolean => {
   if (!d) return false
   return !sameSet(d.events, rule.events ?? [])
     || !sameSet(d.channel_ids, baselineChannelIds(rule.channel_ids))
-    || d.min_level !== (rule.min_level || 'info')
 }
 const dailyDraftDirty = computed<boolean>(() => {
   const r = dailyRule.value
@@ -1107,10 +1130,9 @@ const saveAllRuleDrafts = async (): Promise<void> => {
     for (const rule of dirty) {
       const d = ruleDrafts.value[rule.id]
       if (!d) continue
-      await request.post(ruleWriteUrl(rule.id), { events: d.events, channel_ids: d.channel_ids, min_level: d.min_level })
+      await request.post(ruleWriteUrl(rule.id), { events: d.events, channel_ids: d.channel_ids })
       rule.events = [...d.events]
       rule.channel_ids = [...d.channel_ids]
-      rule.min_level = d.min_level
     }
     mfaAwareSuccess(t('app.notification.rules.saved'))
     await fetchRules(true) // 刷新更新用户/更新时间与草稿基线
@@ -1540,12 +1562,18 @@ const saveTemplate = async (): Promise<void> => {
         presetIsDefaultChain: isBotChannel(ch.type),
       })),
     )
-    await request.post(ruleWriteUrl(tplEditingRule.value.id), { channel_templates: tpls })
-    tplEditingRule.value.channel_templates = tpls
+    // 模板保存会改变订阅态（默认订阅事件物化为启用行）：该行草稿没有未保存的内联
+    // 编辑时登记「刷新落地后按新订阅态重建」；已有内联编辑的行保留草稿。规则行在
+    // 写请求之前捕获——await 之后编辑目标可能已被置空。
+    const editingRule = tplEditingRule.value
+    armRuleDraftReseed(editingRule)
+    await request.post(ruleWriteUrl(editingRule.id), { channel_templates: tpls })
+    editingRule.channel_templates = tpls
     mfaAwareSuccess(t('app.notification.rules.saved'))
     tplDialogVisible.value = false
     await fetchRules(false)
   } catch (e) {
+    pendingReseed.ruleIDs.delete(tplEditingRule.value?.id ?? '')
     if (!(e instanceof ApiRequestError)) toast.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
   } finally { savingTpl.value = false }
 }

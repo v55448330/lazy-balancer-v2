@@ -62,9 +62,11 @@ func pendingDeliveries(limit int) ([]struct {
 	return out, rows.Err()
 }
 
-// channelsForUser 取用户全部启用通道（名/类型+目标）。
+// channelsForUser 取用户全部启用通道（名/类型+目标）。停用账号返回空集——
+// 停用前已入队的投递行在发送时刻不再外发（与订阅面同口径）。
 func channelsForUser(userID int64) ([]deliveryTarget, error) {
-	rows, err := db.DB.Query(`SELECT id, name, type, target, COALESCE(style_config,'{}') FROM notification_channels WHERE user_id=? AND enabled=1 ORDER BY id`, userID)
+	rows, err := db.DB.Query(`SELECT id, name, type, target, COALESCE(style_config,'{}') FROM notification_channels WHERE user_id=? AND enabled=1
+		AND `+AccountDeliverableSQL("notification_channels.user_id")+` ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
 	}

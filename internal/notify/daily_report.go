@@ -272,12 +272,18 @@ func DeliverDailyForAll(ctx context.Context, now time.Time) (int, error) {
 	// 无 notification_daily 行=GetDailyConfig 默认「启用+09:00」：调度候选必须
 	// 与读侧默认一致，否则界面显示启用而定时日报永不发送。有显式行的用户
 	// 仍按其 enabled 过滤；无行用户按默认启用纳入。
-	rows, err := db.DB.Query(`SELECT nd.user_id FROM notification_daily nd
+	// 候选再过两道门（与事件订阅面同口径）：停用账号不收；没有启用通道的用户
+	// 不落行——否则每个槽都落一条「无启用的通知通道」的 dead 行并拉低概览成功率。
+	rows, err := db.DB.Query(`SELECT c.uid FROM (
+		SELECT nd.user_id AS uid FROM notification_daily nd
 		WHERE COALESCE(json_extract(nd.config,'$.enabled'),1)=1
 		UNION
 		SELECT u.id FROM users u
 		WHERE NOT EXISTS (SELECT 1 FROM notification_daily nd2 WHERE nd2.user_id=u.id)
-		ORDER BY 1`)
+	) c
+	WHERE ` + AccountDeliverableSQL("c.uid") + `
+		AND EXISTS (SELECT 1 FROM notification_channels ch WHERE ch.user_id=c.uid AND ch.enabled=1)
+	ORDER BY 1`)
 	if err != nil {
 		return 0, err
 	}
@@ -442,14 +448,17 @@ func dailyValues(data DailyData) map[string]string {
 }
 
 // AllDailySendTimes 全部启用日报的用户发送时间集（去重升序）——Scheduled
-// NextSlotFn 的槽集合来源。
+// NextSlotFn 的槽集合来源。停用账号的槽不进调度（与候选集同口径）。
 func AllDailySendTimes() ([]string, error) {
-	rows, err := db.DB.Query(`SELECT DISTINCT COALESCE(json_extract(config,'$.send_time'),'09:00')
-		FROM notification_daily WHERE COALESCE(json_extract(config,'$.enabled'),1)=1
+	rows, err := db.DB.Query(`SELECT DISTINCT t.send_time FROM (
+		SELECT COALESCE(json_extract(nd.config,'$.send_time'),'09:00') AS send_time, nd.user_id AS uid
+		FROM notification_daily nd WHERE COALESCE(json_extract(nd.config,'$.enabled'),1)=1
 		UNION
-		SELECT '09:00' FROM users u
+		SELECT '09:00', u.id FROM users u
 		WHERE NOT EXISTS (SELECT 1 FROM notification_daily nd WHERE nd.user_id=u.id)
-		ORDER BY 1`)
+	) t
+	WHERE ` + AccountDeliverableSQL("t.uid") + `
+	ORDER BY 1`)
 	if err != nil {
 		return nil, err
 	}

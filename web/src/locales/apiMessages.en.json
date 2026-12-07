@@ -220,6 +220,8 @@
   "audit.migrateForwardAuthDefaultsBackfilled": "Startup migration: backfilled default values for empty auth-gateway uri/identity-header lists on %d rules",
   "audit.migrateForwardAuthInvalidDisabled": "Startup migration: turned off %d rules whose auth gateway was enabled but had no upstream address, or that were not HTTP rules (that form always fails to render; the gateway subrequest cannot be built)",
   "audit.migrateHttpsRulesMigrated": "Existing https rules migrated: %d (with certificates → http+TLS: %d; without usable certificates → plain HTTP: %d); caddy_id: %s",
+  "audit.migrateHumanEventAttributionBackfilled": "Startup migration: policy attribution backfilled for human-verification challenge events: %d rows",
+  "audit.migrateHumanPassEventsCleaned": "Startup migration: legacy challenge-passed events removed (a passed challenge is an allow result, not a security event): %d rows",
   "audit.migrateLegacyAuditConflictSkipped": "Startup migration: the legacy audit table and the audit database have %d conflicting rows; migration skipped and the main-database audit_log table kept (conflicts need manual review; delete that table afterwards to finish the migration)",
   "audit.migrateLegacyAuditDropFailed": "Startup migration: the legacy audit table was fully migrated but dropping it failed; the main-database audit_log table is kept and will be retried on the next startup (%v)",
   "audit.migrateLegacyBookkeepingDiscarded": "Startup migration: discarded legacy file-state apply bookkeeping (target columns are non-empty, so the move predicate does not apply) — legacy hash=%s version=%d, kept target hash=%s version=%d",

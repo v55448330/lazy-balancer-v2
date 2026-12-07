@@ -6,7 +6,7 @@
 //   DS-TB-3 数值列只挂 is-num（tabular-nums），禁任何 align → test 2（表头与内容一律左对齐）
 //   DS-TB-22 时间/日期列禁止截断且固定宽      → test 2b（is-time + 固定 width 预算 + 禁省略声明）
 //   DS-TB-4 行高 52 / 单元格 12×16         → test 3（令牌 + th/td 规则逐值比对）
-//   DS-TB-5/6 空态走 EmptyState            → test 4（裸 el-empty / empty-text="" = 0；#empty 必须 EmptyState）
+//   DS-TB-5/6 空态三形态（见 DS-TB-6）    → test 4（裸 el-empty / empty-text="" = 0；#empty 必须 EmptyState；非空 :empty-text 纯文本空态合法）
 //   DS-TB-7 分页单源                       → test 5（el-pagination 只在 TablePager；layout/page-sizes/容器类 = 0）
 //   DS-TB-8 操作列 .row-actions            → test 6（操作列切片必须含 row-actions；定义只在 main.css）
 //   DS-TB-9 加载态统一                     → test 3（.el-loading-mask 单一规则在 main.css）
@@ -198,11 +198,11 @@ test('DS-TB-1/4/9：main.css 表格契约（表头 44 / 行 52 / 单元格 12×1
   assert.deepEqual(loadingInVue, [], `加载态样式禁止写在组件内：${loadingInVue.join(', ')}`)
 })
 
-test('DS-TB-5/6：空态只经 EmptyState；禁裸 el-empty 与 empty-text=""', () => {
+test('DS-TB-5/6：禁裸 el-empty 与 empty-text=""；#empty 槽必须 EmptyState（非空 :empty-text 纯文本空态合法）', () => {
   const naked = VUE.filter((f) => f !== 'src/components/common/EmptyState.vue' && code(f).includes('<el-empty'))
   assert.deepEqual(naked, [], `裸 <el-empty> 只允许出现在 EmptyState.vue：${naked.join(', ')}`)
   const empties = VUE.filter((f) => code(f).includes('empty-text=""'))
-  assert.deepEqual(empties, [], `empty-text="" 已废止（改用 EmptyState 空态）：${empties.join(', ')}`)
+  assert.deepEqual(empties, [], `empty-text="" 已废止（纯文本空态用非空 :empty-text；图文空态用 EmptyState）：${empties.join(', ')}`)
 
   // 判别自测：合成表格空态槽必须被识别为「未走 EmptyState」。
   const violations: string[] = []
