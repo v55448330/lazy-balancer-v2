@@ -63,6 +63,7 @@ func init() {
 	Register("notify.deliveryNotResendable", "该投递已送达或正在投递，无需重发")
 	Register("notify.resendRateLimited", "重发过于频繁，请稍后再试")
 	Register("notify.bindRateLimited", "绑定操作过于频繁，请稍后再试")
+	Register("notify.bindSessionTaken", "该绑定会话正由另一个用户进行")
 
 	// MCP 会话可见性与统计（通知中心）响应词条：只有键与中文母本，英文译文归前端。
 	Register("apikey.mcpDisabled", "MCP 已停用")

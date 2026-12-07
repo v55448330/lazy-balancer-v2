@@ -18,11 +18,11 @@ func TestBindSession_pollAndAbortAreOwnerScoped(t *testing.T) {
 	if phase, receiver := PollBindSession(other, "qq", "scan-owner", "bot-owner"); phase != "idle" || receiver != "" {
 		t.Fatalf("他人轮询不得看到会话: phase=%q receiver=%q", phase, receiver)
 	}
-	AbortBindSession(other, "qq", "scan-owner", "bot-owner")
+	AbortBindSession(other, true, "qq", "scan-owner", "bot-owner")
 	if phase, _ := PollBindSession(owner, "qq", "scan-owner", "bot-owner"); phase != "awaiting_message" {
 		t.Fatalf("他人中止不得删除会话: phase=%q", phase)
 	}
-	AbortBindSession(owner, "qq", "scan-owner", "bot-owner")
+	AbortBindSession(owner, true, "qq", "scan-owner", "bot-owner")
 	if phase, _ := PollBindSession(owner, "qq", "scan-owner", "bot-owner"); phase != "idle" {
 		t.Fatalf("属主中止后 phase=%q, want idle", phase)
 	}

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"sort"
 	"strings"
 	"time"
 
@@ -16,51 +17,84 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// 通知中心外发类动作的按用户限流：通道 / 规则 / 日报测试合计 10 次/分钟，重发
-// 20 次/分钟。通道对非管理员放开后任何登录用户都能触发外发，次数必须有界。
+// 通知中心外发类动作的按用户限流（数值为 2026-12-07 安全复审后的定值；测试 / 重发 /
+// 取码为用户裁定值）：通道 / 规则 / 日报测试合计 10 次/分钟，重发 20 次/分钟，QQ 取
+// 绑定码 10 次/分钟，发起绑定会话 10 次/分钟，QQ 绑定轮询（每次都外呼 QQ）60 次/分钟。
+// 通道与绑定对非管理员放开后任何登录用户都能触发外发或在内存里留下条目，次数必须
+// 有界；轮询上限高于前端轮询间隔（2.5–3 秒）的 20 倍余量，不影响正常扫码。
 const (
-	notifyTestRateLimit   = 10
-	notifyResendRateLimit = 20
-	notifyActionWindow    = time.Minute
-	notifyBindRateLimit   = 10
+	notifyTestRateLimit        = 10
+	notifyResendRateLimit      = 20
+	notifyActionWindow         = time.Minute
+	notifyBindRateLimit        = 10
+	notifyBindSessionRateLimit = 10
+	notifyQQPollRateLimit      = 60
 )
 
 // maxChannelsPerUser 每用户通道数上限 10（对所有人生效；数值为 2026-12-07 用户裁定）：
 // 每条通道都是一个外发落点，数量必须有界。
 const maxChannelsPerUser = 10
 
-// botChannelCredentialKeys 机器人通道 target 里的凭据键：值来自管理员配置的机器人
-// （QQ appid/secret、微信登录凭据），只由管理员提交；非管理员提交即拒。
+// botChannelReceiverKeys 机器人通道的接收者键，也是非管理员提交 target 时唯一允许的键
+// （白名单，用户裁定「只允许接收者键」）。不用黑名单的原因：发送侧按结构体标签解码
+// 凭据，而 JSON 的结构体解码对键不区分大小写——拦 "token" 会被 "Token" 绕过。
+var botChannelReceiverKeys = map[string]string{
+	channelTypeQQ: "openid",
+	channelTypeWx: "receiver",
+}
+
+// botChannelCredentialKeys 机器人通道 target 里的凭据键（小写规范形）：值来自管理员
+// 配置的机器人（QQ appid/secret、微信登录凭据）。
 var botChannelCredentialKeys = map[string][]string{
 	channelTypeQQ: {"appid", "secret"},
 	channelTypeWx: {"token", "baseurl", "account_id", "user_id"},
 }
 
-// rejectBotCredentials 非管理员提交的机器人通道 target 不得带凭据键。返回的 error
-// 只含键名——回执会原样带给客户端，不得回显值。
-func rejectBotCredentials(typ, target string) error {
-	keys := botChannelCredentialKeys[typ]
-	if len(keys) == 0 {
+// isBotCredentialKey 报告 k 是否是该机器人通道的凭据键：忽略大小写与下划线。发送侧
+// 按结构体标签解码、对键不区分大小写（"Token" 与 "token" 等价），只按原文比对会让
+// "Token" 形态的存量凭据从读侧防护的缝里漏出去；下划线变体（"AccountID"）发送侧
+// 并不认，读侧同样不留给属主。
+func isBotCredentialKey(typ, k string) bool {
+	k = normalizeCredentialKey(k)
+	for _, credential := range botChannelCredentialKeys[typ] {
+		if k == normalizeCredentialKey(credential) {
+			return true
+		}
+	}
+	return false
+}
+
+// normalizeCredentialKey 凭据键的比对形：小写并去掉下划线。
+func normalizeCredentialKey(k string) string {
+	return strings.ReplaceAll(strings.ToLower(k), "_", "")
+}
+
+// rejectNonReceiverKeys 非管理员提交的机器人通道 target 只允许接收者键。返回的 error
+// 只含多出来的键名（排序后）——回执会原样带给客户端，不得回显值。
+func rejectNonReceiverKeys(typ, target string) error {
+	receiver, isBot := botChannelReceiverKeys[typ]
+	if !isBot {
 		return nil
 	}
 	var m map[string]any
 	if json.Unmarshal([]byte(target), &m) != nil {
 		return nil // 合法性由 validateChannelTarget 负责
 	}
-	var present []string
-	for _, k := range keys {
-		if _, ok := m[k]; ok {
-			present = append(present, k)
+	var extra []string
+	for k := range m {
+		if k != receiver {
+			extra = append(extra, k)
 		}
 	}
-	if len(present) == 0 {
+	if len(extra) == 0 {
 		return nil
 	}
-	return errors.New(strings.Join(present, "、"))
+	sort.Strings(extra)
+	return errors.New(strings.Join(extra, "、"))
 }
 
 // channelOwnerRestricted 报告通道属主是否受「非管理员」约束（webhook 只能指向公网、
-// 通道不钉机器人凭据）。账号行缺失不算受限（行缺失=停用，投递本就不发生）。
+// 通道不钉全局机器人凭据）。账号行缺失不算受限（行缺失=停用，投递本就不发生）。
 func channelOwnerRestricted(owner int64) (bool, error) {
 	var role string
 	err := db.DB.QueryRow(`SELECT COALESCE(role,'') FROM users WHERE id=?`, owner).Scan(&role)
@@ -83,11 +117,25 @@ func notifyResendAllowed(uid int64) bool {
 	return services.NotifyActionAllowed("notify.resend", uid, notifyResendRateLimit, notifyActionWindow)
 }
 
-// stripBotChannelCredentials 去掉机器人通道 target 里的凭据键，其余键原样保留；非
-// 机器人类型、解析不了或本就不带凭据键的 target 原样返回。
+// notifyBindAllowed 一次 QQ 取绑定码是否在限流窗口内。
+func notifyBindAllowed(uid int64) bool {
+	return services.NotifyActionAllowed("notify.qq_bind", uid, notifyBindRateLimit, notifyActionWindow)
+}
+
+// notifyBindSessionAllowed 一次发起绑定会话是否在限流窗口内。
+func notifyBindSessionAllowed(uid int64) bool {
+	return services.NotifyActionAllowed("notify.bind_session", uid, notifyBindSessionRateLimit, notifyActionWindow)
+}
+
+// notifyQQPollAllowed 一次 QQ 绑定轮询（会外呼 QQ）是否在限流窗口内。
+func notifyQQPollAllowed(uid int64) bool {
+	return services.NotifyActionAllowed("notify.qq_poll", uid, notifyQQPollRateLimit, notifyActionWindow)
+}
+
+// stripBotChannelCredentials 去掉机器人通道 target 里的凭据键（不区分大小写），其余键
+// 原样保留；非机器人类型、解析不了或本就不带凭据键的 target 原样返回。
 func stripBotChannelCredentials(typ, target string) string {
-	keys := botChannelCredentialKeys[typ]
-	if len(keys) == 0 {
+	if len(botChannelCredentialKeys[typ]) == 0 {
 		return target
 	}
 	var m map[string]any
@@ -95,8 +143,8 @@ func stripBotChannelCredentials(typ, target string) string {
 		return target
 	}
 	changed := false
-	for _, k := range keys {
-		if _, ok := m[k]; ok {
+	for k := range m {
+		if isBotCredentialKey(typ, k) {
 			delete(m, k)
 			changed = true
 		}
@@ -112,8 +160,7 @@ func stripBotChannelCredentials(typ, target string) string {
 // 会让「改个名字」丢掉管理员替他钉的机器人、换成全局机器人发送。提交里带了的
 // 凭据键以提交为准（管理员替属主改凭据），只补提交里缺的。
 func restoreStoredBotCredentials(typ, submitted, stored string) string {
-	keys := botChannelCredentialKeys[typ]
-	if len(keys) == 0 {
+	if len(botChannelCredentialKeys[typ]) == 0 {
 		return submitted
 	}
 	var sub, cur map[string]any
@@ -121,18 +168,30 @@ func restoreStoredBotCredentials(typ, submitted, stored string) string {
 		return submitted
 	}
 	merged := false
-	for _, k := range keys {
-		if v, had := cur[k]; had {
-			if _, given := sub[k]; !given {
-				sub[k] = v
-				merged = true
-			}
+	for k, v := range cur {
+		if !isBotCredentialKey(typ, k) {
+			continue
 		}
+		if channelTargetHasKey(sub, k) {
+			continue
+		}
+		sub[k] = v
+		merged = true
 	}
 	if !merged {
 		return submitted
 	}
 	return marshalChannelTarget(sub, submitted)
+}
+
+// channelTargetHasKey 报告 target 里是否已有与 key 等价（不区分大小写）的键。
+func channelTargetHasKey(m map[string]any, key string) bool {
+	for k := range m {
+		if strings.EqualFold(k, key) {
+			return true
+		}
+	}
+	return false
 }
 
 // marshalChannelTarget 序列化改写后的 target；失败时回退到原串（宁可不改，不写坏）。
@@ -153,13 +212,6 @@ func webhookTargetURL(target string) string {
 	return m.URL
 }
 
-// countUserChannels 用户现有通道数（含停用）。
-func countUserChannels(uid int64) (int, error) {
-	var n int
-	err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_channels WHERE user_id=?`, uid).Scan(&n)
-	return n, err
-}
-
 // sameChannelTarget 两个 target JSON 的键值是否完全相同（键序与空白不计）；解析不了
 // 的串按字面比较。
 func sameChannelTarget(a, b string) bool {
@@ -168,11 +220,6 @@ func sameChannelTarget(a, b string) bool {
 		return a == b
 	}
 	return reflect.DeepEqual(ma, mb)
-}
-
-// notifyBindAllowed 一次 QQ 取绑定码是否在限流窗口内。
-func notifyBindAllowed(uid int64) bool {
-	return services.NotifyActionAllowed("notify.qq_bind", uid, notifyBindRateLimit, notifyActionWindow)
 }
 
 // qqOwnBoundCredentials 用户本人最近一次扫码绑定下发的机器人凭据；openid 必须与提交
@@ -207,6 +254,13 @@ func pinOwnBotChannelTarget(uid int64, typ, target string) string {
 	appid, secret, ok := qqOwnBoundCredentials(uid, openid)
 	if !ok {
 		return target
+	}
+	// 库内带来的凭据键先清掉再写规范形：两个大小写不同的同类键并存时，结构体解码
+	// 取 JSON 里靠后的那个，等于哪份生效取决于键序。
+	for k := range m {
+		if isBotCredentialKey(typ, k) {
+			delete(m, k)
+		}
 	}
 	m["appid"], m["secret"] = appid, secret
 	return marshalChannelTarget(m, target)

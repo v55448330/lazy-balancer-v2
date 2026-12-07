@@ -414,7 +414,7 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 	// （凭据来自管理员配置的机器人；他的通道用全局机器人，发送侧回退）。
 	admin := isAdminRequest(c)
 	if !admin {
-		if err := rejectBotCredentials(req.Type, req.Target); err != nil {
+		if err := rejectNonReceiverKeys(req.Type, req.Target); err != nil {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetFieldNotAllowed", apimsg.ErrMsg(err)))
 			return
 		}
@@ -450,15 +450,10 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		return
 	}
 	// 通道数上限只拦新增：重复保存既有通道（扫码绑定后的正常路径）在上面按幂等返回。
-	if n, err := countUserChannels(uid); err != nil {
-		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
-		return
-	} else if n >= maxChannelsPerUser {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelLimitReached", maxChannelsPerUser))
-		return
-	}
+	// 计数与插在同一条语句里：先计数再插入时，并发请求都读到旧计数，会一起落库。
 	res, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, style_config, enabled, created_at, updated_at)
-		VALUES (?,?,?,?,?,1,datetime('now'),datetime('now'))`, uid, req.Type, req.Name, target, styleConfig)
+		SELECT ?,?,?,?,?,1,datetime('now'),datetime('now') WHERE (SELECT COUNT(*) FROM notification_channels WHERE user_id=?) < ?`,
+		uid, req.Type, req.Name, target, styleConfig, uid, maxChannelsPerUser)
 	if err != nil {
 		if isUniqueConstraintErr(err) {
 			if id, ok := findExistingNotificationChannel(uid, req.Type, target, req.Target); ok {
@@ -468,6 +463,10 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 			}
 		}
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelCreateFailed", err))
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelLimitReached", maxChannelsPerUser))
 		return
 	}
 	id, _ := res.LastInsertId()
@@ -542,7 +541,7 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 			return
 		}
 		if !admin {
-			if err := rejectBotCredentials(typ, req.Target); err != nil {
+			if err := rejectNonReceiverKeys(typ, req.Target); err != nil {
 				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetFieldNotAllowed", apimsg.ErrMsg(err)))
 				return
 			}

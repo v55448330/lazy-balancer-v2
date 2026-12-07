@@ -31,6 +31,11 @@ func (h *Handlers) PostBindSession(c *gin.Context) {
 		return
 	}
 	uid := contextUserID(c)
+	// 发起绑定会话按用户限流：每次新增一个保留 10 分钟的内存条目并唤醒一次对账。
+	if !notifyBindSessionAllowed(uid) {
+		c.JSON(http.StatusTooManyRequests, apimsg.Envelope(429, "notify.bindRateLimited"))
+		return
+	}
 	// QQ 待绑定 secret（qqBoundByUser）随会话携带，supervisor 提前建连破死锁；
 	// wx 凭据经 wxConfirmedPin 枚举，secret 留空。
 	secret := ""
@@ -41,7 +46,11 @@ func (h *Handlers) PostBindSession(c *gin.Context) {
 		}
 		qqTaskMu.Unlock()
 	}
-	notify.StartBindSessionWithCred(uid, req.Type, req.ScannerID, req.BotKey, secret)
+	if !notify.StartBindSessionWithCred(uid, req.Type, req.ScannerID, req.BotKey, secret) {
+		// 会话键（类型|扫码者|机器人）正由另一个用户进行：不覆盖。
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, "notify.bindSessionTaken"))
+		return
+	}
 	recordAudit(c, "绑定", "通知通道", services.AuditRawDetail("发起绑定会话（"+req.Type+"，待发送绑定测试）") /* audit-detail raw */)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"phase":     "awaiting_message",
@@ -76,7 +85,7 @@ func (h *Handlers) DeleteBindSession(c *gin.Context) {
 		}
 		qqTaskMu.Unlock()
 	}
-	notify.AbortBindSession(uid, typ, scannerID, botKey)
+	notify.AbortBindSession(uid, isAdminRequest(c), typ, scannerID, botKey)
 	recordAudit(c, "绑定", "通知通道", services.AuditRawDetail("取消绑定会话（"+typ+"）") /* audit-detail raw */)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0})
 }

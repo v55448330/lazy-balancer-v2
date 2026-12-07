@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -185,6 +186,12 @@ func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 		{"wx_clawbot", map[string]string{"receiver": "r1", "token": "attacker-token"}},
 		{"wx_clawbot", map[string]string{"receiver": "r1", "baseurl": "http://127.0.0.1:9"}},
 		{"wx_clawbot", map[string]string{"receiver": "r1", "account_id": "a", "user_id": "u"}},
+		// 发送侧按结构体标签解码凭据（JSON 键不区分大小写）：大小写变体同样是凭据键
+		{"qq", map[string]string{"openid": "o1", "AppID": "attacker-app", "Secret": "attacker-sec"}},
+		{"wx_clawbot", map[string]string{"receiver": "r1", "Token": "attacker-token"}},
+		{"wx_clawbot", map[string]string{"receiver": "r1", "BaseURL": "http://127.0.0.1:9", "AccountID": "attacker-a"}},
+		// 白名单：非管理员只能提交接收者键，其余键（哪怕不是已知凭据键）一律拒
+		{"wx_clawbot", map[string]string{"receiver": "r1", "note": "attacker-note"}},
 	} {
 		status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody(c.typ, "bot", c.target))
 		if status != http.StatusBadRequest || out["message_key"] != "notify.channelTargetFieldNotAllowed" {
@@ -544,5 +551,162 @@ func TestQQBindCode_rateLimitedPerUser(t *testing.T) {
 	}
 	if status, out := doNotifyRequest(t, user2, http.MethodPost, "/notification/qq/bind-code", ""); status == http.StatusTooManyRequests {
 		t.Fatalf("另一用户被牵连限流: %v", out)
+	}
+}
+
+func TestBotChannelCredentialKeys_receiverOnlyAndCaseInsensitive(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	// Given 非管理员名下一条带「大小写变体」凭据键的存量通道（管理员经接口替他建的形态）
+	res, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (?, 'wx_clawbot', 'legacy-wx', ?, 1)`,
+		hardeningUserID, `{"receiver":"r9","Token":"tk","BaseURL":"http://x","AccountID":"a","UserID":"u"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
+	path := fmt.Sprintf("/notification/channels/%d", id)
+
+	// When/Then 属主查看 → 变体键的键名与值都不出现，接收者保留
+	_, out := doNotifyRequest(t, user, http.MethodGet, "/notification/channels", "")
+	channels, _ := out["data"].(map[string]any)["channels"].([]any)
+	if len(channels) != 1 {
+		t.Fatalf("属主可见通道数=%d, want 1", len(channels))
+	}
+	target, _ := channels[0].(map[string]any)["target"].(string)
+	for _, leak := range []string{"tk", "http://x", "Token", "token", "BaseURL", "baseurl", "AccountID", "UserID", "account_id"} {
+		if strings.Contains(target, leak) {
+			t.Errorf("属主读到了凭据 %q: %s", leak, target)
+		}
+	}
+	if !strings.Contains(target, "r9") {
+		t.Errorf("接收者被一并抹掉: %s", target)
+	}
+
+	// 属主只改接收者（回写不带凭据键）→ 库内变体键的凭据原样带过去
+	status, out := doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"receiver\":\"r-new\"}"}`)
+	if status != http.StatusOK {
+		t.Fatalf("属主改接收者 status=%d body=%v", status, out)
+	}
+	if got := storedChannelTarget(t, id); got["receiver"] != "r-new" || got["Token"] != "tk" || got["BaseURL"] != "http://x" {
+		t.Fatalf("改接收者后库内凭据丢了: %v", got)
+	}
+
+	// 属主自己提交凭据键（含变体写法）→ 拒，库内不变
+	status, out = doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"receiver\":\"r-x\",\"tOkEn\":\"mine\"}"}`)
+	if status != http.StatusBadRequest || out["message_key"] != "notify.channelTargetFieldNotAllowed" {
+		t.Fatalf("属主提交变体凭据键 status=%d key=%v, want 400 notify.channelTargetFieldNotAllowed", status, out["message_key"])
+	}
+	if got := storedChannelTarget(t, id); got["receiver"] != "r-new" || got["Token"] != "tk" {
+		t.Fatalf("被拒的更新落库了: %v", got)
+	}
+}
+
+// newBindSessionRoleRouter 绑定会话三个端点（登录用户 uid，指定角色）。
+func newBindSessionRoleRouter(h *Handlers, uid int64, role string) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("user_id", uid)
+		c.Set("role", role)
+		c.Set("username", "tester")
+		c.Next()
+	})
+	r.POST("/notification/bind-session", h.PostBindSession)
+	r.GET("/notification/bind-session", h.GetBindSession)
+	r.DELETE("/notification/bind-session", h.DeleteBindSession)
+	return r
+}
+
+func TestBindSession_cannotStealAnotherUsersSessionAndIsRateLimited(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	victim := newBindSessionRoleRouter(h, hardeningUserID, "user")
+	attacker := newBindSessionRoleRouter(h, hardeningUser2ID, "user")
+	body := `{"type":"qq","scanner_id":"a166f4-victim","bot_key":"a166f4-bot"}`
+	poll := "/notification/bind-session?type=qq&scanner_id=a166f4-victim&bot_key=a166f4-bot"
+
+	// Given 受害者有一个进行中的绑定会话
+	if status, out := doNotifyRequest(t, victim, http.MethodPost, "/notification/bind-session", body); status != http.StatusOK {
+		t.Fatalf("受害者发起绑定会话 status=%d body=%v", status, out)
+	}
+	// When/Then 另一个用户用同样的三元组发起 → 拒，不得覆盖
+	status, out := doNotifyRequest(t, attacker, http.MethodPost, "/notification/bind-session", body)
+	if status != http.StatusConflict || out["message_key"] != "notify.bindSessionTaken" {
+		t.Fatalf("他人覆盖绑定会话 status=%d key=%v, want 409 notify.bindSessionTaken", status, out["message_key"])
+	}
+	_, out = doNotifyRequest(t, victim, http.MethodGet, poll, "")
+	if phase, _ := out["data"].(map[string]any)["phase"].(string); phase != "awaiting_message" {
+		t.Fatalf("受害者的会话被动了: phase=%q", phase)
+	}
+	_, out = doNotifyRequest(t, attacker, http.MethodGet, poll, "")
+	if phase, _ := out["data"].(map[string]any)["phase"].(string); phase != "idle" {
+		t.Fatalf("攻击者拿到了受害者的会话: phase=%q", phase)
+	}
+	// 受害者自己重走流程仍然可以
+	if status, out := doNotifyRequest(t, victim, http.MethodPost, "/notification/bind-session", body); status != http.StatusOK {
+		t.Fatalf("属主重新发起 status=%d body=%v", status, out)
+	}
+	// 取消：属主 200；他人取消是 no-op（也是 200），不改动受害者的会话
+	if status, out := doNotifyRequest(t, attacker, http.MethodDelete, poll, ""); status != http.StatusOK {
+		t.Fatalf("他人取消 status=%d body=%v, want 200（no-op）", status, out)
+	}
+	_, out = doNotifyRequest(t, victim, http.MethodGet, poll, "")
+	if phase, _ := out["data"].(map[string]any)["phase"].(string); phase != "awaiting_message" {
+		t.Fatalf("他人取消动了受害者的会话: phase=%q", phase)
+	}
+	if status, out := doNotifyRequest(t, victim, http.MethodDelete, poll, ""); status != http.StatusOK {
+		t.Fatalf("属主取消 status=%d body=%v", status, out)
+	}
+
+	// 发起绑定会话按用户限流：每次新增一个保留 10 分钟的内存条目并唤醒一次对账
+	own := `{"type":"qq","scanner_id":"a166f4-own-%d","bot_key":"a166f4-bot"}`
+	// 攻击者在本测试开头已经发起过 1 次（那次被拒，但额度照占）：这里再发 limit-1 次
+	for i := range notifyBindSessionRateLimit - 1 {
+		if status, out := doNotifyRequest(t, attacker, http.MethodPost, "/notification/bind-session", fmt.Sprintf(own, i)); status != http.StatusOK {
+			t.Fatalf("窗口内第 %d 次发起 status=%d body=%v", i+1, status, out)
+		}
+	}
+	status, out = doNotifyRequest(t, attacker, http.MethodPost, "/notification/bind-session", fmt.Sprintf(own, 99))
+	if status != http.StatusTooManyRequests || out["message_key"] != "notify.bindRateLimited" {
+		t.Fatalf("超限发起绑定会话 status=%d key=%v, want 429 notify.bindRateLimited", status, out["message_key"])
+	}
+}
+
+func TestQQBindCode_pollIsRateLimitedOnlyWhenItCallsOut(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	setupQQBindMock(t)
+	user := newQQBindRoleRouter(h, hardeningUserID, "user")
+	// 同包前序用例可能给该用户留下未过期的绑定任务（包级内存 map）：从「无任务」起算
+	qqTaskMu.Lock()
+	oldTasks := qqTaskByUser
+	qqTaskByUser = map[int64]*notify.BindTask{}
+	qqTaskMu.Unlock()
+	t.Cleanup(func() {
+		qqTaskMu.Lock()
+		qqTaskByUser = oldTasks
+		qqTaskMu.Unlock()
+	})
+
+	// 没有进行中的绑定任务：轮询不外呼，不计入限流
+	for i := range 200 {
+		if status, out := doNotifyRequest(t, user, http.MethodGet, "/notification/qq/bind-code", ""); status != http.StatusOK {
+			t.Fatalf("无任务轮询第 %d 次 status=%d body=%v", i+1, status, out)
+		}
+	}
+	// 桩只要拿到 32 字节密钥就立刻回「已完成」，任务会被第一次轮询消费掉；这里直接放
+	// 一个密钥长度不对的任务，让桩一直回「进行中」——每次轮询都外呼、都占额度。
+	qqTaskMu.Lock()
+	qqTaskByUser[hardeningUserID] = &notify.BindTask{Key: make([]byte, 8), TaskID: "TASK_PENDING", CreatedAt: time.Now()}
+	qqTaskMu.Unlock()
+	for i := range notifyQQPollRateLimit {
+		if status, out := doNotifyRequest(t, user, http.MethodGet, "/notification/qq/bind-code", ""); status != http.StatusOK {
+			t.Fatalf("窗口内第 %d 次轮询 status=%d body=%v", i+1, status, out)
+		}
+	}
+	status, out := doNotifyRequest(t, user, http.MethodGet, "/notification/qq/bind-code", "")
+	if status != http.StatusTooManyRequests || out["message_key"] != "notify.bindRateLimited" {
+		t.Fatalf("超限轮询 status=%d key=%v, want 429 notify.bindRateLimited", status, out["message_key"])
 	}
 }

@@ -41,7 +41,8 @@ func TestIsPublicRoutableIP_classifiesEveryRange(t *testing.T) {
 		{"fe80::1", false}, {"::", false}, {"ff02::1", false}, // v6 链路本地 / 未指定 / 多播
 		{"::ffff:127.0.0.1", false}, {"::ffff:10.0.0.1", false}, {"::ffff:169.254.169.254", false}, // v4 映射
 		{"64:ff9b::a00:1", false}, {"64:ff9b::a9fe:a9fe", false}, // NAT64 已知前缀内嵌的私网 / 链路本地
-		{"64:ff9b::5db8:d822", true},                                     // NAT64 内嵌公网
+		{"64:ff9b::5db8:d822", true},                                 // NAT64 内嵌公网
+		{"64:ff9b:1::a00:1", false}, {"64:ff9b:1::5db8:d822", false}, // NAT64 本地用前缀（RFC 8215）：整段非公网
 		{"172.32.0.1", true}, {"100.128.0.1", true}, {"192.0.1.1", true}, // 刚好出非公网范围的对照
 		{"1.1.1.1", true}, {"93.184.216.34", true}, {"8.8.8.8", true},
 		{"2606:4700::1111", true}, {"2001:4860:4860::8888", true}, {"::ffff:8.8.8.8", true},

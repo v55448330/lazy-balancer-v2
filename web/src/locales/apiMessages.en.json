@@ -1025,6 +1025,7 @@
   "notification.masterOnlyOperation": "Notification configuration only takes effect on the master node; operate on the master node",
   "notify.attackThresholdsInvalid": "Alert thresholds must satisfy 0 < warn < critical",
   "notify.bindRateLimited": "Too many binding attempts; please try again later",
+  "notify.bindSessionTaken": "This binding session is already in progress by another user",
   "notify.canOnlyManageOwnChannel": "You can only manage your own notification channels",
   "notify.canOnlyResendOwnDelivery": "You can only resend your own notification deliveries",
   "notify.canOnlyTestOwnChannel": "You can only test your own notification channels",

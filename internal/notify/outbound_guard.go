@@ -45,11 +45,18 @@ var nonPublicV4Blocks = []netip.Prefix{
 // 私网地址换个写法就绕过判定。
 var nat64WellKnownPrefix = netip.MustParsePrefix("64:ff9b::/96")
 
+// nat64LocalUsePrefix NAT64 本地用前缀（RFC 8215）：站点内自定义，内嵌 IPv4 的位置
+// 不固定（/40、/48、/56、/64 都合法），无法可靠拆出内嵌地址——整段按非公网处理。
+var nat64LocalUsePrefix = netip.MustParsePrefix("64:ff9b:1::/48")
+
 // isPublicRoutableIP 报告地址是否公网可路由：拒绝回环、RFC1918 / ULA、链路本地、
 // 未指定、多播与广播，以及 nonPublicV4Blocks；IPv4 映射的 IPv6 与 NAT64 已知前缀
-// 内嵌的 IPv4 先还原再判。
+// 内嵌的 IPv4 先还原再判，NAT64 本地用前缀整段拒绝。
 func isPublicRoutableIP(ip netip.Addr) bool {
 	ip = ip.Unmap()
+	if ip.Is6() && nat64LocalUsePrefix.Contains(ip) {
+		return false
+	}
 	if !ip.IsValid() || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
 		ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() || ip.IsMulticast() ||
 		ip.IsUnspecified() || !ip.IsGlobalUnicast() {

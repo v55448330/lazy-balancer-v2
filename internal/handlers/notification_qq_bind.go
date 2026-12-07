@@ -77,6 +77,12 @@ func (h *Handlers) GetQQBindCode(c *gin.Context) {
 		return
 	}
 
+	// 有进行中的任务时每次轮询都外呼 QQ：按用户限流（无任务与已过期的轮询在上面
+	// 已返回，不占额度；上限 60 次/分钟，前端 2.5–3 秒一拍不受影响）。
+	if !notifyQQPollAllowed(uid) {
+		c.JSON(http.StatusTooManyRequests, apimsg.Envelope(429, "notify.bindRateLimited"))
+		return
+	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
 	result, err := notify.PollBindResult(ctx, task)

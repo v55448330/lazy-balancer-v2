@@ -167,7 +167,7 @@ func TestAbortBindSessionClearsGhost(t *testing.T) {
 	wxCtxMu.Lock()
 	wxConfirmedPin = &wxBotCred{Token: "T_G", AccountID: "B_GHOST", UserID: "wxU"}
 	wxCtxMu.Unlock()
-	AbortBindSession(7, "wx_clawbot", "wxU", "B_GHOST")
+	AbortBindSession(7, true, "wx_clawbot", "wxU", "B_GHOST")
 	if phase, _ := PollBindSession(7, "wx_clawbot", "wxU", "B_GHOST"); phase != "idle" {
 		t.Errorf("取消后 wx 会话应 idle, got %q", phase)
 	}
@@ -184,7 +184,7 @@ func TestAbortBindSessionClearsGhost(t *testing.T) {
 	}
 	// qq：会话携带 secret→取消后不再枚举
 	StartBindSessionWithCred(7, "qq", "oU", "APP_GHOST", "SEC_G")
-	AbortBindSession(7, "qq", "oU", "APP_GHOST")
+	AbortBindSession(7, true, "qq", "oU", "APP_GHOST")
 	for _, b := range PendingBindQQCreds() {
 		if b.AppID == "APP_GHOST" {
 			t.Errorf("取消后 qq 不应再枚举幽灵凭据")

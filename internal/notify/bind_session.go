@@ -49,12 +49,20 @@ func StartBindSession(userID int64, typ, scannerID, botKey string) {
 // StartBindSessionWithCred 注册会话并携带 bot 凭据（QQ secret）。supervisor 枚举
 // 待绑定凭据提前建连——否则「连接测试→发消息→确认→保存」与「保存才注册凭据」
 // 互为前置形成死锁（二登 bot 卡连接测试根因）。wx 凭据经 wxConfirmedPin 枚举。
-func StartBindSessionWithCred(userID int64, typ, scannerID, botKey, secret string) {
+// 返回 false=未注册：同一会话键（类型|扫码者|机器人）正由另一个用户进行。键的
+// 三元组全由请求方提供，不设属主检查就能用别人的扫码者与机器人覆盖他进行中的
+// 会话（对方轮询得到 idle、取消无效）。
+func StartBindSessionWithCred(userID int64, typ, scannerID, botKey, secret string) bool {
 	if scannerID == "" {
-		return
+		return false
 	}
+	key := bindSessionKey(typ, scannerID, botKey)
 	bindSessionMu.Lock()
-	bindSessions[bindSessionKey(typ, scannerID, botKey)] = &BindSession{
+	if s := bindSessions[key]; s != nil && s.UserID != userID {
+		bindSessionMu.Unlock()
+		return false
+	}
+	bindSessions[key] = &BindSession{
 		UserID: userID, Type: typ, ScannerID: scannerID, BotKey: botKey, BotSecret: secret,
 		Phase: "awaiting_message", UpdatedAt: time.Now(),
 	}
@@ -68,6 +76,7 @@ func StartBindSessionWithCred(userID int64, typ, scannerID, botKey, secret strin
 	} else {
 		wakeWxBotConnection()
 	}
+	return true
 }
 
 // pendingQQCred 待绑定 QQ 凭据 + 会话是否已确认（confirmed）。未确认只允许
@@ -162,7 +171,10 @@ func PruneBindSessions(maxAge time.Duration) int {
 // （未保存通道的 bot 被 supervisor 枚举建连）。wx 清匹配 pin；qq 会话删除后
 // PendingBindQQCreds 不再返回→supervisor 对账回收。唤醒 supervisor 立即收口。
 // 非属主调用是 no-op（会话标识不构成访问凭据）。
-func AbortBindSession(userID int64, typ, scannerID, botKey string) {
+// admin=操作者是管理员：只有管理员取消会话才清全局待钉微信凭据（wxConfirmedPin 是
+// 管理员扫码登录后的待钉凭据，按 account_id 匹配；非管理员能用任意 bot_key 建会话
+// 再取消，不设这道门就能把管理员的待钉凭据清掉、逼他重新扫码）。
+func AbortBindSession(userID int64, admin bool, typ, scannerID, botKey string) {
 	bindSessionMu.Lock()
 	key := bindSessionKey(typ, scannerID, botKey)
 	if s := bindSessions[key]; s == nil || s.UserID != userID {
@@ -172,11 +184,13 @@ func AbortBindSession(userID int64, typ, scannerID, botKey string) {
 	delete(bindSessions, key)
 	bindSessionMu.Unlock()
 	if typ == "wx_clawbot" {
-		wxCtxMu.Lock()
-		if wxConfirmedPin != nil && wxConfirmedPin.AccountID == botKey {
-			wxConfirmedPin, wxConfirmedPinAt = nil, time.Time{}
+		if admin {
+			wxCtxMu.Lock()
+			if wxConfirmedPin != nil && wxConfirmedPin.AccountID == botKey {
+				wxConfirmedPin, wxConfirmedPinAt = nil, time.Time{}
+			}
+			wxCtxMu.Unlock()
 		}
-		wxCtxMu.Unlock()
 		wakeWxBotConnection()
 	} else {
 		select {
