@@ -2812,23 +2812,41 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 		}
 	}
 	deltaBool("启用", req.Enabled, stored.Enabled)
-	if len(changedFields) > 0 {
-		auditDetail += "；" + strings.Join(changedFields, "；")
-	} else {
-		auditDetail += "（无字段变化）"
-	}
 	// 策略形态变更后当场收口它已绑定的 TCP 规则：TCP 在 L4 不支持 CC 防护/WAF。
 	// 此前清理只在 TCP 规则保存/启用/复制、导入与启动迁移时触发，把已绑 TCP
 	// 规则的策略改成携带这些能力的形态后绑定一直残留到下一次无关写入（审计
 	// 也落在那条操作上）。与规则写同一份谓词单源，同事务提交，归因到本次更新。
+	// 清理前先取受影响的 TCP 规则清单：绑定行删除后就无从追查是哪些规则失去了防护。
+	prunedRuleIDs, pruneErr := tcpUnsupportedBoundRuleIDs(caddyWriteCtx(c), tx)
+	if pruneErr != nil {
+		services.Logf("error", "UpdateSecurityPolicy TCP binding preview error for policy %s: %v", id, pruneErr)
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", pruneErr))
+		return
+	}
 	droppedTCP, pruneErr := pruneTCPUnsupportedBindings(caddyWriteCtx(c), tx)
 	if pruneErr != nil {
 		services.Logf("error", "UpdateSecurityPolicy TCP binding cleanup error for policy %s: %v", id, pruneErr)
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", pruneErr))
 		return
 	}
+	// 收口片段排在字段变更之前：审计明细有长度上限，排在尾部时极端长的字段清单
+	// 会把它截掉——「哪些规则失去了防护」比字段明细更不能丢。
+	tcpPruneNote := ""
 	if droppedTCP > 0 {
-		auditDetail += fmt.Sprintf("；已解除 %d 条 TCP 规则绑定（CC 防护/WAF 不适用于 TCP）", droppedTCP)
+		tcpPruneNote = fmt.Sprintf("已解除 %d 条 TCP 规则绑定（CC 防护/WAF 不适用于 TCP）", droppedTCP)
+		if listed := formatAuditRuleIDList(prunedRuleIDs); listed != "" {
+			tcpPruneNote += "，规则：" + listed
+		}
+	}
+	if tcpPruneNote != "" {
+		auditDetail += "；" + tcpPruneNote
+	}
+	if len(changedFields) > 0 {
+		auditDetail += "；" + strings.Join(changedFields, "；")
+	} else if tcpPruneNote != "" {
+		auditDetail += "；字段无变化"
+	} else {
+		auditDetail += "（无字段变化）"
 	}
 	h.finishTxApply(c, tx, txApplyFinish{
 		Resource: "安全策略", AuditAction: "更新",
@@ -3207,6 +3225,40 @@ func pruneTCPUnsupportedBindings(ctx context.Context, tx *sql.Tx) (int64, error)
 		return 0, nil
 	}
 	return dropped, nil
+}
+
+// tcpUnsupportedBoundRuleIDs 返回将被 pruneTCPUnsupportedBindings 清理的绑定所属
+// TCP 规则（caddy_id 去重升序，与清理语句同一份谓词）。策略更新的主体不是规则：
+// 清理前先取清单写进审计——清理后绑定行已不在，事后无从追查是哪些规则失去了防护。
+func tcpUnsupportedBoundRuleIDs(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, db.TCPRuleUnsupportedBindingRuleIDsSQL)
+	if err != nil {
+		return nil, fmt.Errorf("查询待清理的 TCP 规则绑定失败: %w", err)
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// formatAuditRuleIDList 审计点名的规则清单：最多 20 条（与迁移审计
+// formatMigrationRuleIDs 同上限，避免单条审计明细失控），超出只点名前 20 条并写
+// 总数；空清单返回空串（调用方不拼「规则：」引导词）。
+func formatAuditRuleIDList(ids []string) string {
+	const maxListed = 20
+	if len(ids) == 0 {
+		return ""
+	}
+	if len(ids) <= maxListed {
+		return strings.Join(ids, "、")
+	}
+	return fmt.Sprintf("%s 等 %d 条", strings.Join(ids[:maxListed], "、"), len(ids))
 }
 
 // bindingCountExcluding 统计单规则上「除 excludePolicyID 之外」的绑定数——

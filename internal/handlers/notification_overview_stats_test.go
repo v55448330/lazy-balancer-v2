@@ -3,7 +3,8 @@ package handlers
 // 通知概览统计口径：管理员「活跃规则」= 启用中的规则卡数（与用户视角「规则页里
 // 启用的规则卡」同一语义）——事件组卡=组内存在启用订阅行；日报卡=日报启用
 // （无配置行=默认启用）。订阅表行数不是规则数：停用行、承载模板的物化行都占行，
-// 而只靠默认订阅收通知的零行用户却一行不占。停用账号不收通知，不计入。
+// 而只靠默认订阅收通知的零行用户却一行不占。口径=配置态：停用账号的规则卡照常计入
+//（与其规则页一致），投递是否暂停由停用确认文案与投递记录原因表达。
 
 import (
 	"net/http"
@@ -61,9 +62,10 @@ func TestAdminNotificationOverview_rulesCountsEnabledRuleCards(t *testing.T) {
 		t.Fatalf("零行用户 stats.rules=%v, want 1（与用户视角的启用规则卡数一致）", got)
 	}
 
-	// 回归形状：停用账号不收通知，其规则卡不计入活跃规则
+	// 回归形状：口径=配置态。停用账号的规则卡与其规则页一致——投递暂停由停用确认文案
+	// 与投递记录原因表达，不靠概览数字表达
 	postRuleChange(t, user7, "/notification/rules/"+gid, `{"enabled":true}`)
-	// 全平台口径：各启用账号的启用规则卡数之和——本夹具 users 表只有用户 7、8
+	// 全平台口径：各账号的启用规则卡数之和——本夹具 users 表只有用户 7、8
 	//（证书组卡 + 日报卡 + 日报卡）
 	if got := adminOverviewRulesStat(t, admin, "/notification/admin/overview"); got != 3 {
 		t.Fatalf("全平台 stats.rules=%v, want 3（2 + 1：按账号汇总启用规则卡）", got)
@@ -71,7 +73,7 @@ func TestAdminNotificationOverview_rulesCountsEnabledRuleCards(t *testing.T) {
 	if _, err := db.DB.Exec(`UPDATE users SET is_enabled=0 WHERE id=7`); err != nil {
 		t.Fatalf("disable user 7: %v", err)
 	}
-	if got := adminOverviewRulesStat(t, admin, "/notification/admin/overview?user_id=7"); got != 0 {
-		t.Fatalf("停用账号 stats.rules=%v, want 0（停用账号不收通知）", got)
+	if got := adminOverviewRulesStat(t, admin, "/notification/admin/overview?user_id=7"); got != 2 {
+		t.Fatalf("停用账号 stats.rules=%v, want 2（配置态口径：与其规则页的启用卡数一致）", got)
 	}
 }

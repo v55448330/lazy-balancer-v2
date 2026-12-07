@@ -62,8 +62,9 @@ func pendingDeliveries(limit int) ([]struct {
 	return out, rows.Err()
 }
 
-// channelsForUser 取用户全部启用通道（名/类型+目标）。停用账号返回空集——
-// 停用前已入队的投递行在发送时刻不再外发（与订阅面同口径）。
+// channelsForUser 取用户全部启用通道（名/类型+目标）。停用账号不外发——停用前
+// 已入队的投递行在发送时刻不再投递；此时返回 ErrAccountDisabled，让调用方把原因
+// 写准（而不是「无启用的通知通道」）。
 func channelsForUser(userID int64) ([]deliveryTarget, error) {
 	rows, err := db.DB.Query(`SELECT id, name, type, target, COALESCE(style_config,'{}') FROM notification_channels WHERE user_id=? AND enabled=1
 		AND `+AccountDeliverableSQL("notification_channels.user_id")+` ORDER BY id`, userID)
@@ -79,7 +80,20 @@ func channelsForUser(userID int64) ([]deliveryTarget, error) {
 		}
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		// 零通道时区分原因：账号停用（可投递面被账号状态清空）≠ 没有启用通道。
+		deliverable, err := accountDeliverable(userID)
+		if err != nil {
+			return nil, err
+		}
+		if !deliverable {
+			return nil, ErrAccountDisabled
+		}
+	}
+	return out, nil
 }
 
 // markDelivery 更新投递行状态。sent_at 只在「已送达」语义（sent/partial）

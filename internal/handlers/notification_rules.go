@@ -1098,7 +1098,8 @@ func (h *Handlers) GetDeliveryStats(c *gin.Context) {
 //   - 事件组卡：组内存在启用订阅行（同一用户多条启用行只算一张卡）；
 //   - 日报卡：日报启用（无配置行=默认启用）。
 //
-// 与 GetNotificationRules 的卡片启用态同口径；停用账号不收通知，不计入。
+// 与 GetNotificationRules 的卡片启用态同口径（配置态：停用账号的规则卡照常计入，
+// 与其规则页一致——投递是否暂停由停用确认文案与投递记录原因表达，不靠概览数字表达）。
 func countActiveRuleCards(scoped bool, scopeArgs []any) (int, error) {
 	catalogGroups := map[string]string{}
 	for _, e := range notify.CatalogExport() {
@@ -1109,7 +1110,7 @@ func countActiveRuleCards(scoped bool, scopeArgs []any) (int, error) {
 		subScope = " AND user_id=?"
 	}
 	rows, err := db.DB.Query(`SELECT user_id, event_type FROM notification_subscriptions
-		WHERE COALESCE(enabled,1)=1 AND `+notify.AccountDeliverableSQL("notification_subscriptions.user_id")+subScope, scopeArgs...)
+		WHERE COALESCE(enabled,1)=1`+subScope, scopeArgs...)
 	if err != nil {
 		return 0, err
 	}
@@ -1139,7 +1140,7 @@ func countActiveRuleCards(scoped bool, scopeArgs []any) (int, error) {
 	var dailyCards int
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM users u
 		LEFT JOIN notification_daily nd ON nd.user_id=u.id
-		WHERE COALESCE(json_extract(nd.config,'$.enabled'),1)=1 AND `+notify.AccountDeliverableSQL("u.id")+dailyScope, scopeArgs...).Scan(&dailyCards); err != nil {
+		WHERE COALESCE(json_extract(nd.config,'$.enabled'),1)=1`+dailyScope, scopeArgs...).Scan(&dailyCards); err != nil {
 		return 0, err
 	}
 	return len(eventCards) + dailyCards, nil

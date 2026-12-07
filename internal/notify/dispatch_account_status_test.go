@@ -1,11 +1,13 @@
 package notify
 
 // 停用账号（users.is_enabled=0）不进通知收件面：发送路径在发送时检查账号状态，
-// 重新启用即恢复（不做停用时的状态改写）。users 行缺失（测试夹具/已级联删除的
-// 账号）不等于停用——沿用既有投递行为。
+// 重新启用即恢复。订阅行不改写；停用前已入队的投递行在发送时刻标 dead（不自动
+// 重发，重新启用后可手工重发）。users 行缺失（测试夹具/已级联删除的账号）不等于
+// 停用——沿用既有投递行为。
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -86,13 +88,11 @@ func TestChannelsForUser_disabledAccountHasNoDeliverableChannels(t *testing.T) {
 	newNotifyTestDB(t)
 	seedAccountStatusFixture(t)
 
-	// Then 停用账号在发送时拿不到可投递通道（停用前已入队的行不再外发）
+	// Then 停用账号在发送时拿不到可投递通道，并以 ErrAccountDisabled 说明原因
+	//（停用前已入队的行不再外发；原因不是「无启用的通知通道」）
 	chDisabled, err := channelsForUser(2)
-	if err != nil {
-		t.Fatalf("channelsForUser(disabled): %v", err)
-	}
-	if len(chDisabled) != 0 {
-		t.Fatalf("停用账号可投递通道=%d, want 0: %+v", len(chDisabled), chDisabled)
+	if !errors.Is(err, ErrAccountDisabled) {
+		t.Fatalf("停用账号应返回 ErrAccountDisabled，实际 err=%v channels=%+v", err, chDisabled)
 	}
 	// 回归形状：启用账号与无 users 行的夹具账号不受影响
 	for _, uid := range []int64{1, 3} {
@@ -189,5 +189,74 @@ func TestAccountDeliverableSQL_worksWithOuterAliasU(t *testing.T) {
 	}
 	if len(got) != 1 || got[0] != 1 {
 		t.Fatalf("外层别名 u 下的可收件账号=%v, want [1]（停用账号 2 不得通过）", got)
+	}
+}
+
+// 停用账号停用前已入队的投递行：发送时刻不再外发，留痕原因说明真实原因（账号停用）——
+// 沿用通道为空的文案「无启用的通知通道」会与通道实际启用态矛盾，按原因排障被误导。
+func TestDeliverOne_disabledAccountMarksDeadWithAccountReason(t *testing.T) {
+	newNotifyTestDB(t)
+	seedAccountStatusFixture(t)
+	res, err := db.DB.Exec(`INSERT INTO notification_deliveries (user_id, event_type, level, title, body, status, attempts, created_at)
+		VALUES (2, ?, 'warn', '用户状态变更', '正文', 'pending', 0, datetime('now'))`, EvtUserStatusChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+
+	// When 派发循环处理到这条停用前入队的行
+	deliverOne(context.Background(), id, 2, Message{EventType: EvtUserStatusChanged, Level: "warn", Title: "用户状态变更", Body: "正文"})
+
+	// Then 标 dead（不外发）且原因写明账号停用（用户可见文案，按字面量钉）
+	if status, errMsg := deliveryStatus(t, id); status != "dead" || errMsg != "账号已停用，暂停投递" {
+		t.Fatalf("status=%s error=%q, want dead/账号已停用，暂停投递", status, errMsg)
+	}
+
+	// 重发路径：带「仅重发失败通道」过滤的行同样不外发，原因一致，过滤一并清空
+	res, err = db.DB.Exec(`INSERT INTO notification_deliveries (user_id, event_type, level, title, body, status, attempts, retry_channel_ids, created_at)
+		VALUES (2, ?, 'warn', '用户状态变更', '正文', 'pending', 0, '[2]', datetime('now'))`, EvtUserStatusChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idRetry, _ := res.LastInsertId()
+	deliverOne(context.Background(), idRetry, 2, Message{EventType: EvtUserStatusChanged, Level: "warn", Title: "用户状态变更", Body: "正文"})
+	var retryFilter string
+	if err := db.DB.QueryRow(`SELECT COALESCE(retry_channel_ids,'') FROM notification_deliveries WHERE id=?`, idRetry).Scan(&retryFilter); err != nil {
+		t.Fatal(err)
+	}
+	if status, errMsg := deliveryStatus(t, idRetry); status != "dead" || errMsg != "账号已停用，暂停投递" || retryFilter != "" {
+		t.Fatalf("重发路径 status=%s error=%q retry=%q, want dead/账号已停用，暂停投递/空", status, errMsg, retryFilter)
+	}
+
+	// 回归形状：启用账号但通道全部停用 → 仍是「无启用的通知通道」
+	mustExec(t, db.DB, `UPDATE users SET is_enabled=1 WHERE id=2`)
+	mustExec(t, db.DB, `UPDATE notification_channels SET enabled=0 WHERE user_id=2`)
+	res, err = db.DB.Exec(`INSERT INTO notification_deliveries (user_id, event_type, level, title, body, status, attempts, created_at)
+		VALUES (2, ?, 'warn', '用户状态变更', '正文', 'pending', 0, datetime('now'))`, EvtUserStatusChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idNoChannel, _ := res.LastInsertId()
+	deliverOne(context.Background(), idNoChannel, 2, Message{EventType: EvtUserStatusChanged, Level: "warn", Title: "用户状态变更", Body: "正文"})
+	if status, errMsg := deliveryStatus(t, idNoChannel); status != "dead" || errMsg != "无启用的通知通道" {
+		t.Fatalf("启用账号无通道 status=%s error=%q, want dead/无启用的通知通道", status, errMsg)
+	}
+}
+
+// 管理员代管停用账号点规则「测试」：回执说明账号已停用，而不是「无启用的通知通道」。
+func TestEnqueueTestDelivery_disabledAccountReturnsAccountReason(t *testing.T) {
+	newNotifyTestDB(t)
+	seedAccountStatusFixture(t)
+
+	if err := EnqueueTestDelivery(2, EvtUserStatusChanged); !errors.Is(err, ErrAccountDisabled) {
+		t.Fatalf("停用账号测试发送 err=%v, want ErrAccountDisabled", err)
+	}
+	// 回归形状：启用账号照常入队；通道全部停用的启用账号仍是「无启用的通知通道」
+	if err := EnqueueTestDelivery(1, EvtUserStatusChanged); err != nil {
+		t.Fatalf("启用账号测试发送: %v", err)
+	}
+	mustExec(t, db.DB, `UPDATE notification_channels SET enabled=0 WHERE user_id=1`)
+	if err := EnqueueTestDelivery(1, EvtUserStatusChanged); err == nil || err.Error() != "无启用的通知通道" {
+		t.Fatalf("启用账号无通道 err=%v, want 无启用的通知通道", err)
 	}
 }

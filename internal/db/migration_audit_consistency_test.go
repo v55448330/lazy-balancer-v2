@@ -499,3 +499,113 @@ func TestHumanEventMigrations_recordSystemAudit(t *testing.T) {
 		t.Fatalf("重复启动不得重复记审计：%d → %d（%q）", len(audits), len(got), got)
 	}
 }
+
+// 清理语句的查询形态与清理语句同一份谓词：写路径靠它在删除前把受影响的 TCP 规则
+// 写进审计——清理后绑定行已不在，事后无从追查是哪些规则失去了防护。
+func TestTCPRuleUnsupportedBindingRuleIDs_matchesPruneScope(t *testing.T) {
+	database := seedTCPBindingMigrationDB(t)
+	// Given tcp_a 同时绑定一条合法的 stage0/1 策略（清理按「规则,策略」对）
+	if _, err := database.Exec(`INSERT INTO security_policies (id,name,mode) VALUES (8,'audit-stage1','off');
+		INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) VALUES ('lb_audit_tcp_a',8)`); err != nil {
+		t.Fatalf("seed supported binding: %v", err)
+	}
+	tx, err := database.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	ruleIDs := func() []string {
+		t.Helper()
+		rows, err := tx.Query(TCPRuleUnsupportedBindingRuleIDsSQL)
+		if err != nil {
+			t.Fatalf("query pruned rule ids: %v", err)
+		}
+		defer rows.Close()
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	// When/Then 清理前：清单=两条 TCP 规则（各点名一次；HTTP 规则不在内）
+	if got := ruleIDs(); strings.Join(got, ",") != "lb_audit_tcp_a,lb_audit_tcp_b" {
+		t.Fatalf("清理前清单=%v, want [lb_audit_tcp_a lb_audit_tcp_b]", got)
+	}
+	// When 执行清理语句；Then 清单为空，tcp_a 的合法绑定保留
+	if _, err := tx.Exec(TCPRuleUnsupportedBindingPruneSQL); err != nil {
+		t.Fatalf("prune: %v", err)
+	}
+	if got := ruleIDs(); len(got) != 0 {
+		t.Fatalf("清理后清单=%v, want 空", got)
+	}
+	var kept int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE rule_caddy_id='lb_audit_tcp_a' AND policy_id=8`).Scan(&kept); err != nil || kept != 1 {
+		t.Fatalf("tcp_a 的合法绑定保留=%d（err=%v）, want 1", kept, err)
+	}
+}
+
+// marker 写失败时删除必须一并回滚：删除与 marker 分属两次提交时，marker 没落下而行
+// 已删——下次启动读到「无 marker」重跑只删到 0 行，已删的行永远没有审计。
+func TestCleanupHumanPassEvents_markerWriteFailureKeepsRows(t *testing.T) {
+	dir := t.TempDir()
+	preserveDatabaseHandles(t)
+	if err := Initialize(dir); err != nil {
+		t.Fatalf("initialize: %v", err)
+	}
+	if _, err := MetricsDB.Exec(`DELETE FROM metrics_meta WHERE key='human_pass_events_cleanup_v1'`); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if _, err := MetricsDB.Exec(`INSERT INTO security_events (event_time, rule_caddy_id, client_ip, event_type, action, policy_id, rule_triggered) VALUES ('2026-11-01 10:00:00','', '203.0.113.5','human','allowed',0,'human_pass')`); err != nil {
+			t.Fatalf("seed human_pass: %v", err)
+		}
+	}
+	humanPassRows := func() int {
+		t.Helper()
+		var n int
+		if err := MetricsDB.QueryRow(`SELECT COUNT(*) FROM security_events WHERE rule_triggered='human_pass'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// Given marker 写入被拒（模拟写失败：磁盘满/锁超时/进程中断）
+	if _, err := MetricsDB.Exec(`CREATE TRIGGER block_cleanup_marker BEFORE INSERT ON metrics_meta
+		WHEN NEW.key='human_pass_events_cleanup_v1' BEGIN SELECT RAISE(ABORT, 'marker write blocked'); END`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+
+	// When 清理迁移在 marker 写失败下运行
+	err := cleanupHumanPassEvents()
+
+	// Then 报错、行原样保留（删除随 marker 一起回滚）
+	if err == nil {
+		t.Fatal("marker 写失败时迁移必须报错")
+	}
+	if got := humanPassRows(); got != 3 {
+		t.Fatalf("marker 写失败后 human_pass 行=%d, want 3（不得留下「行已删、marker 未落」的半迁移态）", got)
+	}
+
+	// When 写失败消除后重跑；Then 行清掉、marker 落位、审计一条
+	if _, err := MetricsDB.Exec(`DROP TRIGGER block_cleanup_marker`); err != nil {
+		t.Fatal(err)
+	}
+	drainSystemAuditBuffer()
+	if err := cleanupHumanPassEvents(); err != nil {
+		t.Fatalf("rerun cleanup: %v", err)
+	}
+	if got := humanPassRows(); got != 0 {
+		t.Fatalf("重跑后 human_pass 行=%d, want 0", got)
+	}
+	var marker string
+	if err := MetricsDB.QueryRow(`SELECT value FROM metrics_meta WHERE key='human_pass_events_cleanup_v1'`).Scan(&marker); err != nil || marker != "3" {
+		t.Fatalf("marker=%q（err=%v）, want 3", marker, err)
+	}
+	flushSystemAuditLogs()
+	if audits := securityEventStartupAudits(t); len(audits) != 1 || !strings.Contains(audits[0], "3 条") {
+		t.Fatalf("系统审计=%q, want 一条带条数的清理记录", audits)
+	}
+}

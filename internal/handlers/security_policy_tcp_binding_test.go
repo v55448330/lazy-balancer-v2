@@ -7,6 +7,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -104,6 +105,10 @@ func TestUpdateSecurityPolicy_prunesTCPBindingsOnTypeSwitch(t *testing.T) {
 	detail := waitPolicyAuditDetailContaining(t, "更新", "安全策略", "已解除 1 条")
 	if !strings.Contains(detail, "TCP") {
 		t.Fatalf("审计明细=%q 应说明解除的是 TCP 规则绑定", detail)
+	}
+	// 审计点名被解除绑定的 TCP 规则：绑定行已删，事后只能从这里知道是哪条规则失去了防护
+	if !strings.Contains(detail, "lb_pol_tcp") || strings.Contains(detail, "lb_pol_http") {
+		t.Fatalf("审计明细=%q 应点名受影响的 TCP 规则 lb_pol_tcp（且不含未受影响的 HTTP 规则）", detail)
 	}
 	// 响应披露解除条数（REST/MCP 调用方不必翻审计日志）
 	if got := policyTCPBindingsDropped(t, rec.Body.Bytes()); got != 1 {
@@ -203,4 +208,23 @@ func TestUpdateSecurityPolicy_prunesTCPBindingsOnCCEnable(t *testing.T) {
 		t.Fatalf("响应 data.tcp_bindings_dropped=%v, want 1", got)
 	}
 	waitPolicyAuditDetailContaining(t, "更新", "安全策略", "已解除 1 条")
+}
+
+// 审计点名的规则清单：最多 20 条（与迁移审计 formatMigrationRuleIDs 同上限），超出
+// 只点名前 20 条并写总数；空清单不产生片段。
+func TestFormatAuditRuleIDList_capsAtTwenty(t *testing.T) {
+	if got := formatAuditRuleIDList(nil); got != "" {
+		t.Fatalf("空清单=%q, want 空", got)
+	}
+	if got := formatAuditRuleIDList([]string{"lb_a", "lb_b"}); got != "lb_a、lb_b" {
+		t.Fatalf("清单=%q, want lb_a、lb_b", got)
+	}
+	ids := make([]string, 22)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("lb_r%02d", i)
+	}
+	want := strings.Join(ids[:20], "、") + " 等 22 条"
+	if got := formatAuditRuleIDList(ids); got != want {
+		t.Fatalf("22 条清单=%q, want %q", got, want)
+	}
 }

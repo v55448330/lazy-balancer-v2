@@ -6103,6 +6103,17 @@ const TCPRuleUnsupportedBindingPruneSQL = `DELETE FROM security_policy_bindings
 		WHERE r.caddy_id = security_policy_bindings.rule_caddy_id AND r.protocol='tcp'
 			AND (` + tcpRuleUnsupportedBindingPredicate + `))`
 
+// TCPRuleUnsupportedBindingRuleIDsSQL 是 TCPRuleUnsupportedBindingPruneSQL 的查询
+// 形态（同一份谓词）：返回将被清理的绑定所属 TCP 规则 caddy_id（去重升序）。写路径
+// 在清理**之前**执行它，把受影响规则写进审计——清理后绑定行已不在，事后无从追查
+// 是哪些规则失去了防护。与清理语句的等价性由
+// TestTCPRuleUnsupportedBindingRuleIDs_matchesPruneScope 钉住。
+const TCPRuleUnsupportedBindingRuleIDsSQL = `SELECT DISTINCT r.caddy_id FROM security_policy_bindings b
+	JOIN lb_rules r ON r.caddy_id = b.rule_caddy_id AND r.protocol='tcp'
+	JOIN security_policies p ON p.id = b.policy_id
+	WHERE (` + tcpRuleUnsupportedBindingPredicate + `)
+	ORDER BY r.caddy_id`
+
 func normalizeRuleTimestampsMigration() error {
 	for _, table := range []string{"lb_rules", "path_rules"} {
 		for _, col := range []string{"created_at", "updated_at"} {
@@ -6520,13 +6531,23 @@ func cleanupHumanPassEvents() error {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	res, err := MetricsDB.Exec(`DELETE FROM security_events WHERE event_type='human' AND rule_triggered='human_pass'`)
+	// 删除与 marker 同事务提交：分属两次提交时，marker 没落下而行已删——下次启动
+	// 读到「无 marker」重跑只删到 0 行，已删的行永远没有审计（与归属回填迁移同口径）。
+	tx, err := MetricsDB.Begin()
 	if err != nil {
-		return err
+		return fmt.Errorf("begin human_pass cleanup: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(`DELETE FROM security_events WHERE event_type='human' AND rule_triggered='human_pass'`)
+	if err != nil {
+		return fmt.Errorf("delete human_pass events: %w", err)
 	}
 	deleted, _ := res.RowsAffected()
-	if _, err := MetricsDB.Exec(`INSERT OR REPLACE INTO metrics_meta (key,value) VALUES (?,?)`, marker, strconv.FormatInt(deleted, 10)); err != nil {
-		return err
+	if _, err := tx.Exec(`INSERT OR REPLACE INTO metrics_meta (key,value) VALUES (?,?)`, marker, strconv.FormatInt(deleted, 10)); err != nil {
+		return fmt.Errorf("persist human_pass cleanup marker: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit human_pass cleanup: %w", err)
 	}
 	if deleted > 0 {
 		log.Printf("清理存量挑战成功事件（human_pass，非安全事件）: %d 条", deleted)

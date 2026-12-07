@@ -90,6 +90,12 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 	}
 	channels, err := channelsForUser(userID)
 	if err != nil {
+		if errors.Is(err, ErrAccountDisabled) {
+			// 停用前已入队的行：发送时刻不再外发，原因写账号停用（不是「无启用的通知通道」）。
+			clearDeliveryRetryChannels(id)
+			markDelivery(id, "dead", true, ErrAccountDisabled.Error())
+			return
+		}
 		taskLogWarn(ctx, "delivery", "notify 通道查询失败（delivery=%d）: %v", id, err)
 		markDeliveryReadFailure(id, fmt.Sprintf("通道查询失败: %v", err))
 		return
@@ -332,6 +338,9 @@ func EnqueueTestDelivery(userID int64, eventType string) error {
 	}
 	channels, err := channelsForUser(userID)
 	if err != nil {
+		if errors.Is(err, ErrAccountDisabled) {
+			return err
+		}
 		return fmt.Errorf("%w: %v", ErrNotifyStoreRead, err)
 	}
 	if len(sel.ids) > 0 {

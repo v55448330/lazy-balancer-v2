@@ -15,9 +15,13 @@
 package notify
 
 import (
+	"errors"
+	"fmt"
 	"log"
 	"sync"
 	"time"
+
+	"lazy-balancer-v2/internal/db"
 )
 
 // Level 通知级别（订阅矩阵的最低级别过滤口径）。
@@ -60,13 +64,30 @@ func AtLeast(evt, min Level) bool {
 }
 
 // AccountDeliverableSQL 返回「账号可收件」SQL 谓词（accountExpr=账号 id 列表达式）：
-// 停用账号（users.is_enabled=0）不收任何通知，重新启用即恢复（只判状态、不改写
-// 停用时的订阅/投递行）；users 行缺失（测试夹具/已级联删除的账号）不视为停用，
-// 沿用既有投递行为。事件订阅面、发送前通道面、日报候选集与日报槽集合共用——
-// 改口径只改这里。内部别名取不常见名：外层查询常自带 u（users 表），撞名会让
-// 子查询的 u.id=… 退化成恒真、取到表里第一行的状态。
+// 停用账号（users.is_enabled=0）不收任何通知，重新启用即恢复。订阅行不改写；停用前
+// 已入队的投递行在发送时刻标 dead（终态，不自动重发；重新启用后可手工重发）。
+// users 行缺失（测试夹具/已级联删除的账号）不视为停用，沿用既有投递行为。事件
+// 订阅面、发送前通道面、日报候选集与日报槽集合共用——改口径只改这里。内部别名取
+// 不常见名：外层查询常自带 u（users 表），撞名会让子查询的 u.id=… 退化成恒真、
+// 取到表里第一行的状态。
 func AccountDeliverableSQL(accountExpr string) string {
 	return "COALESCE((SELECT lb_acc.is_enabled FROM users lb_acc WHERE lb_acc.id=" + accountExpr + "),1)=1"
+}
+
+// ErrAccountDisabled 发送路径的可投递通道为空、且原因是账号被停用（users.is_enabled=0）。
+// 停用前已入队的投递行据此标 dead 并把原因写准——不是「无启用的通知通道」（通道
+// 其实启用着）；规则「测试」同口径回执。
+var ErrAccountDisabled = errors.New("账号已停用，暂停投递")
+
+// accountDeliverable 报告账号当前是否可收件：直接求值 AccountDeliverableSQL（同一份
+// 规则，不留第二份编码——改谓词这里自动跟随）。只在需要区分「账号停用」与「没有
+// 启用通道」时查询（channelsForUser 的零通道分支），不在发送热路径上。
+func accountDeliverable(userID int64) (bool, error) {
+	var deliverable bool
+	if err := db.DB.QueryRow(`SELECT `+AccountDeliverableSQL("?"), userID).Scan(&deliverable); err != nil {
+		return false, fmt.Errorf("query account deliverable (user=%d): %w", userID, err)
+	}
+	return deliverable, nil
 }
 
 // Event 一条待分发通知事件。
