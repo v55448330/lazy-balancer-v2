@@ -921,6 +921,9 @@ const doTestChannel = async (ch: NotificationChannel): Promise<void> => {
     // 投递记录写失败（notify.testDeliveryRecordFailed）时测试消息其实已经发出：
     // 不能提示「发送失败」（用户会重发造成重复外发），改用警告并显示后端文案。
     if (e instanceof ApiRequestError && e.messageKey === 'notify.testDeliveryRecordFailed') toast.warning(e.message)
+    // 发送前就能判定的原因（QQ 通道没带机器人凭据）后端回稳定键、不外发：按键渲染后的
+    // 文案提示，用户才知道该去绑定机器人。
+    else if (e instanceof ApiRequestError && e.messageKey === 'notify.qqBotUnbound') toast.error(e.message)
     else toast.error(t('app.notification.channels.testFailed'))
   } finally {
     testingId.value = null
