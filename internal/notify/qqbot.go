@@ -44,14 +44,14 @@ func qqBotCredentials() (appid, secret string, ok bool) {
 	return appid, secret, appid != "" && secret != ""
 }
 
-// qqResolveCred 出站凭据解析：target 钉住凭据优先（多机器人各用所属 bot）；
-// 缺失回退全局凭据（存量通道行为不变）。
+// qqResolveCred 出站凭据解析：只用通道里钉住的凭据（多机器人各用所属 bot）。
+// 2026-12-07 用户裁定：不再回退全局——QQ 通道一律带属主自己绑定的机器人。成对
+// 齐全才算带上，缺一半按没带处理（调用方回「未绑定机器人」）。
 func qqResolveCred(appid, secret string) (string, string) {
-	if appid != "" && secret != "" {
+	if qqCredentialsPaired(appid, secret) {
 		return appid, secret
 	}
-	gAppID, gSecret, _ := qqBotCredentials()
-	return gAppID, gSecret
+	return "", ""
 }
 
 // qqBotCred 单个 bot 的凭据（入站会话鉴权源）。
@@ -131,8 +131,9 @@ func QQLinkStatusFor(botID string) (bool, string, time.Time) {
 	return qqLinks.status(botID)
 }
 
-// qqTargetBotID 解析 target 所属 bot（钉住优先/全局回退后的 appid；空=首 bot）。
-// Send/Test 闸门按 target 查对应 bot 的入站在线态（各 bot 会话独立）。
+// qqTargetBotID 解析 target 所属 bot（钉住的 appid；空=首 bot）。Send/Test 闸门按
+// target 查对应 bot 的入站在线态（各 bot 会话独立）；没带凭据的通道在两处入口已按
+// 「未绑定机器人」提前失败，走不到这里。
 func qqTargetBotID(targetJSON string) string {
 	var cfg struct {
 		AppID  string `json:"appid"`
@@ -147,6 +148,9 @@ func qqTargetBotID(targetJSON string) string {
 type qqSender struct{}
 
 func (qqSender) Send(ctx context.Context, targetJSON string, msg Message) error {
+	if a, s := qqTargetCredentialPair(targetJSON); !qqCredentialsPaired(a, s) {
+		return errQQBotUnbound
+	}
 	// 任务即服务（用户裁定）：出站发送闸门=统一任务引擎的真实运行态
 	// （IsRunning 探针），停止常驻任务=无法处理发送，直接失败不静默滞留。
 	// 链接态仅作未装配探针时的回退与 UI 展示，不作发送权威。
@@ -174,6 +178,9 @@ func (qqSender) Send(ctx context.Context, targetJSON string, msg Message) error 
 
 // Test 所属 bot 连接离线时返回明确错误（面板「测试」按钮的语义：连接不在位即不可发）。
 func (qqSender) Test(ctx context.Context, targetJSON string) error {
+	if a, s := qqTargetCredentialPair(targetJSON); !qqCredentialsPaired(a, s) {
+		return errQQBotUnbound
+	}
 	connected, lastErr, _ := QQLinkStatusFor(qqTargetBotID(targetJSON))
 	if !botServiceRunning("qq-bot-connection", connected) {
 		if lastErr != "" {
@@ -200,6 +207,9 @@ func SendQQC2C(ctx context.Context, targetJSON, text string) error {
 		return errors.New("QQ 通道目标缺少 openid（请先在 QQ 内发送绑定指令完成绑定）")
 	}
 	appid, secret := qqResolveCred(cfg.AppID, cfg.Secret)
+	if !qqCredentialsPaired(appid, secret) {
+		return errQQBotUnbound
+	}
 	return sendQQRESTMessage(ctx, cfg.OpenID, text, appid, secret)
 }
 
@@ -218,6 +228,9 @@ func SendQQC2CMarkdown(ctx context.Context, targetJSON, md string) error {
 		return errors.New("QQ 通道目标缺少 openid（请先在 QQ 内发送绑定指令完成绑定）")
 	}
 	appid, secret := qqResolveCred(cfg.AppID, cfg.Secret)
+	if !qqCredentialsPaired(appid, secret) {
+		return errQQBotUnbound
+	}
 	return sendQQRESTMarkdown(ctx, cfg.OpenID, md, appid, secret)
 }
 

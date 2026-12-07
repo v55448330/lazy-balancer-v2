@@ -334,49 +334,29 @@ func pinBotChannelTarget(uid int64, typ, target string) string {
 	return target
 }
 
-// pinQQChannelTarget QQ target 钉住 appid/secret（缺凭据才钉；无凭据源
-// 原样返回——发送侧回退全局/fail-loud，行为不变）。
+// pinQQChannelTarget QQ target 钉入本人绑定的机器人：显式提交了成对凭据就用提交的
+// （管理员经接口替属主配置）；否则只钉本人扫码绑定的那一对。2026-12-07 裁定：不再
+// 回退钉全局——是否「已绑定机器人」由保存前的 qqBoundTarget 统一判定。
 func pinQQChannelTarget(uid int64, target string) string {
-	var m map[string]any
-	if json.Unmarshal([]byte(target), &m) != nil {
+	if hasQQCredentials(target) {
 		return target
 	}
-	if a, _ := m["appid"].(string); a != "" {
-		if s, _ := m["secret"].(string); s != "" {
-			return target
-		}
-	}
-	appid, secret := "", ""
-	openid, _ := m["openid"].(string)
-	qqTaskMu.Lock()
-	bound, ok := qqBoundByUser[uid]
-	qqTaskMu.Unlock()
-	if ok && bound.OpenID == openid {
-		appid, secret = bound.AppID, bound.Secret
-	} else {
-		appid, secret, _ = notify.QQBotCredentialsPair()
-	}
-	if appid == "" || secret == "" {
-		return target
-	}
-	m["appid"], m["secret"] = appid, secret
-	b, err := json.Marshal(m)
-	if err != nil {
-		return target
-	}
-	return string(b)
+	// 2026-12-07 裁定：不再回退钉全局。是否「已绑定机器人」由保存前的 qqBoundTarget
+	// 统一判定（复用本人同 openid 通道的凭据，或提示先扫码）。
+	return pinOwnBotChannelTarget(uid, channelTypeQQ, target)
 }
 
-// findExistingNotificationChannel 幂等复用查找：钉住 target 优先，亦匹配
-// 无凭据的存量 target（存量行保持全局回退行为，不重复建行）。
-func findExistingNotificationChannel(uid int64, typ, pinned, raw string) (int64, bool) {
+// findExistingNotificationChannel 幂等复用查找：钉住 target 优先，亦匹配没带凭据
+// 的原样 target（同一接收者重复保存不另建行）。q 传调用方的写事务，查找与插入之间
+// 不留窗口。
+func findExistingNotificationChannel(q channelQueryRower, uid int64, typ, pinned, raw string) (int64, bool) {
 	var id int64
-	if err := db.DB.QueryRow(`SELECT id FROM notification_channels
+	if err := q.QueryRow(`SELECT id FROM notification_channels
 		WHERE user_id=? AND type=? AND target=?`, uid, typ, pinned).Scan(&id); err == nil {
 		return id, true
 	}
 	if pinned != raw {
-		if err := db.DB.QueryRow(`SELECT id FROM notification_channels
+		if err := q.QueryRow(`SELECT id FROM notification_channels
 			WHERE user_id=? AND type=? AND target=?`, uid, typ, raw).Scan(&id); err == nil {
 			return id, true
 		}
@@ -441,27 +421,52 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 	} else {
 		target = pinOwnBotChannelTarget(uid, req.Type, req.Target)
 	}
+	if req.Type == channelTypeQQ {
+		bound, existingID, ok := qqBoundTarget(uid, target)
+		if !ok {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.qqBindRequired"))
+			return
+		}
+		if existingID > 0 {
+			// 补齐后的 target 与本人已有的通道相同：按幂等复用返回，不另建行。
+			clearBindSessionsForRobotChannel(uid, req.Type)
+			c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"id": existingID, "reused": true}})
+			return
+		}
+		target = bound
+	}
+	// 判定与写入放进同一写事务（BEGIN IMMEDIATE 即取写锁）：两个用户同时保存同一
+	// 身份时，后到的一方等前者提交后再判定、回 409；判定与写入分开做，窗口里
+	// 两边都查不到对方，会双双落库。事务内只走 tx：复用分支先结束事务，再做
+	// 绑定会话清理等事务外的写入。
+	tx, err := db.DB.Begin()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelCreateFailed", err))
+		return
+	}
+	defer tx.Rollback()
+	// 一个接收身份只属一个用户（2026-12-07 裁定）：冲突回 409 并写明是谁。
+	if name, taken, err := receiverBoundByOther(tx, uid, req.Type, target); err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
+		return
+	} else if taken {
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, "notify.receiverAlreadyBound", name))
+		return
+	}
 	// 同 user+type+target 唯一约束：先查既有行幂等复用（扫码绑定后重复保存
-	// 是正常路径——openid 不变，二次提交不是错误），并发窗口 INSERT 仍撞
-	// 约束时同口径处理。
-	if id, ok := findExistingNotificationChannel(uid, req.Type, target, req.Target); ok {
+	// 是正常路径——openid 不变，二次提交不是错误）。
+	if id, ok := findExistingNotificationChannel(tx, uid, req.Type, target, req.Target); ok {
+		_ = tx.Rollback()
 		clearBindSessionsForRobotChannel(uid, req.Type)
 		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"id": id, "reused": true}})
 		return
 	}
 	// 通道数上限只拦新增：重复保存既有通道（扫码绑定后的正常路径）在上面按幂等返回。
 	// 计数与插在同一条语句里：先计数再插入时，并发请求都读到旧计数，会一起落库。
-	res, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, style_config, enabled, created_at, updated_at)
+	res, err := tx.Exec(`INSERT INTO notification_channels (user_id, type, name, target, style_config, enabled, created_at, updated_at)
 		SELECT ?,?,?,?,?,1,datetime('now'),datetime('now') WHERE (SELECT COUNT(*) FROM notification_channels WHERE user_id=?) < ?`,
 		uid, req.Type, req.Name, target, styleConfig, uid, maxChannelsPerUser)
 	if err != nil {
-		if isUniqueConstraintErr(err) {
-			if id, ok := findExistingNotificationChannel(uid, req.Type, target, req.Target); ok {
-				clearBindSessionsForRobotChannel(uid, req.Type)
-				c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"id": id, "reused": true}})
-				return
-			}
-		}
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelCreateFailed", err))
 		return
 	}
@@ -470,14 +475,13 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		return
 	}
 	id, _ := res.LastInsertId()
+	if err := tx.Commit(); err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelCreateFailed", err))
+		return
+	}
 	clearBindSessionsForRobotChannel(uid, req.Type)
 	notify.Publish(notify.Event{Type: notify.EvtNotifyChannelChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "创建", "3": req.Name}})
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"id": id}})
-}
-
-// isUniqueConstraintErr SQLite 唯一约束冲突（CONSTRAINT 2067）。
-func isUniqueConstraintErr(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
 
 // UpdateNotificationChannel PUT /notification/channels/:id——属主或管理员。
@@ -558,6 +562,37 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 			req.Target = ""
 		}
 	}
+	// 目标补齐与绑定判定只依赖请求和库内现值，放在事务之前：事务一旦 BEGIN 就持有
+	// 写锁，里面再向连接池借连接读库，高峰时会和等锁的写入互相等待（主库池上限 10）。
+	var target string
+	if req.Target != "" {
+		// 多机器人凭据：管理员属主的通道照旧钉住（缺凭据才钉）；属主不是管理员的
+		// 通道不钉——提交里缺的凭据键用库内已有的（管理员替他建的存量行），不随
+		// 一次普通编辑丢失、换成全局机器人发送。
+		target = req.Target
+		switch {
+		case admin && typ == channelTypeQQ && hasQQCredentials(req.Target):
+			// 管理员显式提交了成对凭据：以提交为准（不被属主的绑定覆盖）。
+		case ownerRestricted:
+			restored := req.Target
+			// QQ 通道接收者变了就不带回库内凭据：旧机器人的凭据配一个新 openid，等于
+			// 绕开「openid 必须来自本人绑定」。接收者不变（如只改名）才带回。
+			if typ != channelTypeQQ || sameReceiver(typ, req.Target, currentTarget) {
+				restored = restoreStoredBotCredentials(typ, req.Target, currentTarget)
+			}
+			target = pinOwnBotChannelTarget(owner, typ, restored)
+		default:
+			target = pinBotChannelTarget(owner, typ, req.Target)
+		}
+		if typ == channelTypeQQ {
+			bound, _, ok := qqBoundTarget(owner, target)
+			if !ok {
+				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.qqBindRequired"))
+				return
+			}
+			target = bound
+		}
+	}
 	tx, err := db.DB.Begin()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelUpdateFailed", err))
@@ -580,19 +615,26 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 		}
 	}
 	if req.Target != "" {
-		// 多机器人凭据：管理员属主的通道照旧钉住（缺凭据才钉）；属主不是管理员的
-		// 通道不钉——提交里缺的凭据键用库内已有的（管理员替他建的存量行），不随
-		// 一次普通编辑丢失、换成全局机器人发送。
-		target := req.Target
-		if ownerRestricted {
-			target = pinOwnBotChannelTarget(owner, typ, restoreStoredBotCredentials(typ, req.Target, currentTarget))
-		} else {
-			target = pinBotChannelTarget(owner, typ, req.Target)
-		}
 		if sameChannelTarget(target, currentTarget) {
 			target = currentTarget // 键序/空白差异不算目标变更（不清测试结果）
+		} else if name, taken, err := receiverBoundByOther(tx, owner, typ, target); err != nil {
+			failTx(err)
+			return
+		} else if taken {
+			// 身份变了才查冲突：存量里已有的重复行（裁定不动）至少还能改名。
+			c.JSON(http.StatusConflict, apimsg.Envelope(409, "notify.receiverAlreadyBound", name))
+			return
 		}
 		if target != currentTarget {
+			// 改成与自己另一条通道内容相同：UPDATE 会撞 UNIQUE(user_id,type,target)
+			// 回 500，这里拦成明确的 400。
+			if dup, err := ownChannelWithSameTarget(tx, owner, typ, target, id); err != nil {
+				failTx(err)
+				return
+			} else if dup > 0 {
+				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetSameAsOwnChannel"))
+				return
+			}
 			// 目标已变=旧验证结论失效：不能把重绑前的“验证失败”继续显示在
 			// 新 bot 上（用户可见“绑定成功但验证失败”根因）。落为未验证，
 			// 重绑/保存后的自动测试再写真实结果。
@@ -739,6 +781,12 @@ func (h *Handlers) TestNotificationChannel(c *gin.Context) {
 		recordAudit(c, "测试", "通知通道", services.FormatAuditDetail(services.AuditRawPart(subject) /* audit-detail raw */, services.AuditResultPart("failed")))
 	}
 	if err != nil {
+		// 发送前就能判定的原因（通道没带机器人凭据）带稳定键：直接回键，不把它当
+		// 发送器原文塞进参数——英文界面按词条渲染。
+		if key := notify.SendFailureKey(err); key != "" {
+			c.JSON(http.StatusBadGateway, apimsg.Envelope(502, key))
+			return
+		}
 		// 回执带原始错误，属主与管理员代测同口径：管理员在投递记录里本就能看到同一条
 		// 错误原文，回执单独脱敏没有意义。
 		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.testMessageSendFailed", err.Error()))

@@ -64,6 +64,10 @@ func init() {
 	Register("notify.resendRateLimited", "重发过于频繁，请稍后再试")
 	Register("notify.bindRateLimited", "绑定操作过于频繁，请稍后再试")
 	Register("notify.bindSessionTaken", "该绑定会话正由另一个用户进行")
+	Register("notify.qqBotUnbound", "QQ 通道未绑定机器人（请重新扫码绑定并在通道里保存）")
+	Register("notify.qqBindRequired", "请先扫码绑定 QQ 机器人，再保存通道")
+	Register("notify.receiverAlreadyBound", "该接收账号已被 %s 绑定")
+	Register("notify.channelTargetSameAsOwnChannel", "该目标与你名下另一条通知通道相同，请直接编辑那一条")
 
 	// MCP 会话可见性与统计（通知中心）响应词条：只有键与中文母本，英文译文归前端。
 	Register("apikey.mcpDisabled", "MCP 已停用")

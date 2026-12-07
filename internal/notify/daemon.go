@@ -151,10 +151,10 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 		markDeliveryReason(id, "dead", true, keyedDeliveryReason(reasonKeyNoEnabledChannels))
 		return
 	}
-	errs, sentAny := sendToChannels(ctx, id, userID, channels, sel.templates, eventTpl, msg)
+	failures, sentAny := sendToChannels(ctx, id, userID, channels, sel.templates, eventTpl, msg)
 	if sentAny {
-		if len(errs) > 0 {
-			reason := "部分通道失败: " + strings.Join(errs, "; ")
+		if len(failures) > 0 {
+			reason := "部分通道失败: " + strings.Join(failureMessages(failures), "; ")
 			markDelivery(id, "partial", true, reason)
 			taskLogf(ctx, "delivery", "投递 %d 部分成功（user=%d event=%s）%s", id, userID, msg.EventType, reason)
 			return
@@ -163,8 +163,8 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 		taskLogf(ctx, "delivery", "投递 %d 已发送（user=%d event=%s）", id, userID, msg.EventType)
 		return
 	}
-	markDelivery(id, "failed", true, strings.Join(errs, "; "))
-	taskLogWarn(ctx, "delivery", "投递 %d 失败（user=%d event=%s）: %s", id, userID, msg.EventType, strings.Join(errs, "; "))
+	markDeliveryReason(id, "failed", true, allFailedReason(failures))
+	taskLogWarn(ctx, "delivery", "投递 %d 失败（user=%d event=%s）: %s", id, userID, msg.EventType, strings.Join(failureMessages(failures), "; "))
 }
 
 // sendToChannelConcurrency 逐通道发送的有界并发度：单条投递行的通道数通常
@@ -186,6 +186,7 @@ var wxSessionReadyForDelivery = WxSessionReady
 
 type channelSendResult struct {
 	errMsg string // 非空=该通道失败（含跳过原因）
+	key    string // 带稳定键的发送前终止原因（SendFailureKey）；普通发送器错误为空
 	sent   bool
 	durMs  int64
 }
@@ -279,12 +280,12 @@ func sendOneChannel(ctx context.Context, ch deliveryTarget, channelTpl, eventTpl
 	}
 	durMs := time.Since(sendStart).Milliseconds()
 	if sendErr != nil {
-		return channelSendResult{errMsg: restrictedBotSendError(ch.Restricted, ch.Type, sendErr.Error()), durMs: durMs}
+		return channelSendResult{errMsg: restrictedBotSendError(ch.Restricted, ch.Type, sendErr.Error()), key: SendFailureKey(sendErr), durMs: durMs}
 	}
 	return channelSendResult{sent: true, durMs: durMs}
 }
 
-func sendToChannels(ctx context.Context, deliveryID, userID int64, channels []deliveryTarget, channelTpls map[int64]string, eventTpl string, msg Message) ([]string, bool) {
+func sendToChannels(ctx context.Context, deliveryID, userID int64, channels []deliveryTarget, channelTpls map[int64]string, eventTpl string, msg Message) ([]channelFailure, bool) {
 	results := make([]channelSendResult, len(channels))
 	sem := make(chan struct{}, sendToChannelConcurrency)
 	var wg sync.WaitGroup
@@ -299,13 +300,13 @@ func sendToChannels(ctx context.Context, deliveryID, userID int64, channels []de
 	}
 	wg.Wait()
 
-	var errs []string
+	var errs []channelFailure
 	sentAny := false
 	for i, ch := range channels {
 		// 落库在收集阶段串行完成：SQLite 单写者，避免并发写锁竞争。
 		r := results[i]
 		if r.errMsg != "" {
-			errs = append(errs, ch.Type+": "+r.errMsg)
+			errs = append(errs, channelFailure{msg: ch.Type + ": " + r.errMsg, key: r.key})
 			if deliveryID > 0 {
 				recordChannelResult(ctx, deliveryID, userID, ch, msg.EventType, "failed", r.errMsg, r.durMs)
 			}
@@ -317,6 +318,37 @@ func sendToChannels(ctx context.Context, deliveryID, userID int64, channels []de
 		}
 	}
 	return errs, sentAny
+}
+
+// channelFailure 一个通道的发送失败：拼接原文（类型 + 原因）与稳定键——带键的发送前
+// 终止原因才有键，普通发送器错误为空。
+type channelFailure struct {
+	msg string
+	key string
+}
+
+// failureMessages 各通道失败的拼接原文。
+func failureMessages(failures []channelFailure) []string {
+	msgs := make([]string, len(failures))
+	for i, f := range failures {
+		msgs[i] = f.msg
+	}
+	return msgs
+}
+
+// allFailedReason 全部通道失败的原因：每个通道的失败带同一个稳定键（如通道都没带
+// 机器人凭据）→ 投递行落键，前端按界面语言渲染；否则落拼接原文。
+func allFailedReason(failures []channelFailure) deliveryReason {
+	if len(failures) > 0 && failures[0].key != "" {
+		sameKey := true
+		for _, f := range failures[1:] {
+			sameKey = sameKey && f.key == failures[0].key
+		}
+		if sameKey {
+			return keyedDeliveryReason(failures[0].key)
+		}
+	}
+	return rawDeliveryReason(strings.Join(failureMessages(failures), "; "))
 }
 
 // ErrNotifyStoreRead 规则测试入队时通知存储读失败的哨兵：调用方据此改走稳定键

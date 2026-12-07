@@ -85,6 +85,8 @@ func TestNotificationChannel_createQQChannelClearsInProgressBindSession(t *testi
 	r := newChannelBindSessionRouter(h, uid, "user")
 	// Given：本用户有进行中的 QQ 绑定会话。
 	startBindSession(t, uid, r)
+	// 2026-12-07 起 QQ 通道必须带本人绑定的机器人：绑定已完成（内存里有记录）才建得出通道
+	setOwnQQBind(t, uid, qqBoundCred{AppID: "bot-fix", Secret: "sec-fix", OpenID: "bound-openid"})
 
 	// When：本人创建 qq 通道。
 	status, out := doNotifyRequest(t, r, http.MethodPost, "/notification/channels",

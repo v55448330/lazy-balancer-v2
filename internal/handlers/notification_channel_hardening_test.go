@@ -205,14 +205,16 @@ func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 		t.Fatalf("带凭据键的通道落库 %d 行, want 0", got)
 	}
 
-	// 非管理员只给接收者 → 保存成功，目标里只有接收者（没有钉入全局凭据）
+	// 非管理员只给接收者且本人已扫码绑定 → 保存成功；钉的是本人绑定的机器人，不是全局
+	// （2026-12-07 裁定：QQ 通道一律带属主自己绑定的机器人）
+	setOwnQQBind(t, hardeningUserID, qqBoundCred{AppID: "own-app", Secret: "own-sec", OpenID: "o1"})
 	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "my-qq", map[string]string{"openid": "o1"}))
 	if status != http.StatusOK {
 		t.Fatalf("非管理员建 QQ 通道 status=%d body=%v", status, out)
 	}
 	qqTarget := storedChannelTarget(t, createdChannelID(t, out))
-	if len(qqTarget) != 1 || qqTarget["openid"] != "o1" {
-		t.Fatalf("非管理员 QQ 通道目标=%v, want 仅 openid", qqTarget)
+	if len(qqTarget) != 3 || qqTarget["openid"] != "o1" || qqTarget["appid"] != "own-app" || qqTarget["secret"] != "own-sec" {
+		t.Fatalf("非管理员 QQ 通道目标=%v, want 接收者 + 本人绑定的机器人凭据", qqTarget)
 	}
 	status, out = doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("wx_clawbot", "my-wx", map[string]string{"receiver": "r1"}))
 	if status != http.StatusOK {
@@ -223,13 +225,10 @@ func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 		t.Fatalf("非管理员微信通道目标=%v, want 仅 receiver", wxTarget)
 	}
 
-	// 回归形状：管理员建的 QQ 通道照旧钉住全局凭据（多机器人机制不变）
+	// 管理员没有本人绑定、也没提交凭据 → 不再钉全局，提示先扫码（裁定同上）
 	status, out = doNotifyRequest(t, admin, http.MethodPost, "/notification/channels", channelBody("qq", "admin-qq", map[string]string{"openid": "o2"}))
-	if status != http.StatusOK {
-		t.Fatalf("管理员建 QQ 通道 status=%d body=%v", status, out)
-	}
-	if got := storedChannelTarget(t, createdChannelID(t, out))["appid"]; got != "global-app" {
-		t.Fatalf("管理员 QQ 通道未钉住全局凭据: %v", got)
+	if status != http.StatusBadRequest || out["message_key"] != "notify.qqBindRequired" {
+		t.Fatalf("管理员未绑定 status=%d key=%v, want 400 notify.qqBindRequired", status, out["message_key"])
 	}
 }
 
@@ -295,13 +294,21 @@ func TestUpdateNotificationChannel_keepsStoredBotCredentialsForNonAdminOwner(t *
 	user := newChannelHardeningRouter(h, hardeningUserID, "user")
 	admin := newChannelHardeningRouter(h, hardeningAdminID, "admin")
 
-	// When/Then 属主只改接收者（列表对他隐藏凭据，回写的 target 不带凭据键）→ 凭据还在
-	status, out := doNotifyRequest(t, user, http.MethodPut, fmt.Sprintf("/notification/channels/%d", id), `{"target":"{\"openid\":\"o-new\"}"}`)
+	// When/Then 属主改接收者：新 openid 必须来自本人绑定（2026-12-07 裁定）——没有绑定
+	// 就拒并提示先扫码；旧机器人的凭据不会配到新 openid 上
+	path := fmt.Sprintf("/notification/channels/%d", id)
+	status, out := doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"openid\":\"o-new\"}"}`)
+	if status != http.StatusBadRequest || out["message_key"] != "notify.qqBindRequired" {
+		t.Fatalf("改成未绑定的 openid status=%d key=%v, want 400 notify.qqBindRequired", status, out["message_key"])
+	}
+	// 有本人绑定 → 保存，钉的是本人绑定的机器人（不是库内旧的那对）
+	setOwnQQBind(t, hardeningUserID, qqBoundCred{AppID: "own-app", Secret: "own-sec", OpenID: "o-new"})
+	status, out = doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"openid\":\"o-new\"}"}`)
 	if status != http.StatusOK {
 		t.Fatalf("属主改接收者 status=%d body=%v", status, out)
 	}
-	if got := storedChannelTarget(t, id); got["openid"] != "o-new" || got["appid"] != "global-app" || got["secret"] != "global-sec" {
-		t.Fatalf("改接收者后库内凭据丢了: %v", got)
+	if got := storedChannelTarget(t, id); got["openid"] != "o-new" || got["appid"] != "own-app" || got["secret"] != "own-sec" {
+		t.Fatalf("改接收者后未用本人绑定的机器人: %v", got)
 	}
 	// 目标变更会清掉测试结论（既有口径）；下面验证「改名不算目标变更」前先把结论置为通过
 	if _, err := db.DB.Exec(`UPDATE notification_channels SET last_test_ok=1 WHERE id=?`, id); err != nil {
@@ -331,7 +338,7 @@ func TestUpdateNotificationChannel_keepsStoredBotCredentialsForNonAdminOwner(t *
 	if status != http.StatusBadRequest || out["message_key"] != "notify.channelTargetFieldNotAllowed" {
 		t.Fatalf("属主提交凭据键 status=%d key=%v, want 400 notify.channelTargetFieldNotAllowed", status, out["message_key"])
 	}
-	if got := storedChannelTarget(t, id)["secret"]; got != "global-sec" {
+	if got := storedChannelTarget(t, id)["secret"]; got != "own-sec" {
 		t.Fatalf("被拒的更新落库了: %v", got)
 	}
 
@@ -520,13 +527,14 @@ func TestCreateNotificationChannel_nonAdminQQPinsOnlyOwnBot(t *testing.T) {
 		t.Fatalf("未钉本人绑定的机器人: %v", got)
 	}
 
-	// openid 与本人绑定对不上 → 不钉任何凭据（发送侧回退全局 / fail-loud），绝不把全局凭据钉进去
+	// openid 与本人绑定对不上、本人名下也没有同一 openid 的通道 → 提示先扫码，绝不回退全局
+	// （2026-12-07 裁定：QQ 通道一律带属主自己绑定的机器人）
 	status, out = doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "other-qq", map[string]string{"openid": "o-other"}))
-	if status != http.StatusOK {
-		t.Fatalf("建另一 QQ 通道 status=%d body=%v", status, out)
+	if status != http.StatusBadRequest || out["message_key"] != "notify.qqBindRequired" {
+		t.Fatalf("openid 对不上 status=%d key=%v, want 400 notify.qqBindRequired", status, out["message_key"])
 	}
-	if got := storedChannelTarget(t, createdChannelID(t, out)); len(got) != 1 || got["openid"] != "o-other" {
-		t.Fatalf("openid 对不上时钉了凭据: %v", got)
+	if got := channelCountForUser(t, hardeningUserID); got != 1 {
+		t.Fatalf("未绑定的 openid 落库了: %d 行, want 1", got)
 	}
 }
 

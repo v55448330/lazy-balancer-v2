@@ -196,21 +196,21 @@ func TestSendToChannels_wxSkipReasonDistinguishesCredentials(t *testing.T) {
 	// receiver 空 → 凭据未配置
 	errs, _ := sendToChannels(context.Background(), 0, 1,
 		[]deliveryTarget{{ChannelID: 1, Type: "wx_clawbot", Target: `{"receiver":""}`}}, nil, "", msg)
-	if len(errs) != 1 || !strings.Contains(errs[0], "微信凭据未配置") {
+	if len(errs) != 1 || !strings.Contains(errs[0].msg, "微信凭据未配置") {
 		t.Fatalf("receiver 空应报“微信凭据未配置”: %v", errs)
 	}
 
 	// receiver 有值、token/key 空（无全局凭据）→ 凭据未配置
 	errs, _ = sendToChannels(context.Background(), 0, 1,
 		[]deliveryTarget{{ChannelID: 2, Type: "wx_clawbot", Target: `{"receiver":"wxid-x"}`}}, nil, "", msg)
-	if len(errs) != 1 || !strings.Contains(errs[0], "微信凭据未配置") {
+	if len(errs) != 1 || !strings.Contains(errs[0].msg, "微信凭据未配置") {
 		t.Fatalf("token/key 空应报“微信凭据未配置”: %v", errs)
 	}
 
 	// 凭据齐全但会话未就绪 → 会话待刷新
 	errs, _ = sendToChannels(context.Background(), 0, 1,
 		[]deliveryTarget{{ChannelID: 3, Type: "wx_clawbot", Target: `{"receiver":"wxid-x","token":"tkn"}`}}, nil, "", msg)
-	if len(errs) != 1 || !strings.Contains(errs[0], "会话待刷新") {
+	if len(errs) != 1 || !strings.Contains(errs[0].msg, "会话待刷新") {
 		t.Fatalf("凭据齐全时应报会话待刷新: %v", errs)
 	}
 	if fake.calls != 0 {
@@ -265,7 +265,7 @@ func TestSendToChannels_boundedConcurrentResultsComplete(t *testing.T) {
 	if !sent {
 		t.Fatal("有成功通道时必须 sentAny=true")
 	}
-	if len(errs) != 1 || !strings.Contains(errs[0], "boom") {
+	if len(errs) != 1 || !strings.Contains(errs[0].msg, "boom") {
 		t.Fatalf("失败通道结果不完整: %v", errs)
 	}
 	if okS.calls != 4 || failS.calls != 2 {

@@ -229,6 +229,8 @@ func TestChannelCreate_idempotentReuse(t *testing.T) {
 	h := &Handlers{}
 	router.POST("/notification/channels", h.CreateNotificationChannel)
 
+	// 2026-12-07 起 QQ 通道必须带本人绑定的机器人（不再回退全局）：给定本人已扫码绑定
+	setOwnQQBind(t, uid, qqBoundCred{AppID: "APP_MOCK", Secret: "SECRET_MOCK", OpenID: "OPENID_MOCK"})
 	body := `{"type":"qq","name":"QQ 机器人","target":"{\"openid\":\"OPENID_MOCK\"}"}`
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/notification/channels", strings.NewReader(body)))

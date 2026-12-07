@@ -120,7 +120,8 @@ func TestQQTokenCachePerAppID(t *testing.T) {
 	}
 }
 
-// 出站凭据钉住：target 带 appid/secret 用第二 bot 鉴权；存量无凭据回退全局。
+// 出站凭据钉住：target 带 appid/secret 用第二 bot 鉴权；无凭据的 target 不再回退
+// 全局（2026-12-07 用户裁定：QQ 通道一律带属主自己绑定的机器人），按未绑定机器人失败。
 func TestQQSendUsesTargetPinnedCredentials(t *testing.T) {
 	newNotifyConnectorDB(t)
 	m := setupQQPlatformMock(t)
@@ -130,18 +131,18 @@ func TestQQSendUsesTargetPinnedCredentials(t *testing.T) {
 	if err := SendQQC2C(ctx, `{"openid":"o1","appid":"APP_B","secret":"SEC_B"}`, "hi"); err != nil {
 		t.Fatalf("target 凭据出站失败: %v", err)
 	}
-	// When 存量 target（无凭据）出站
-	if err := SendQQC2C(ctx, `{"openid":"o2"}`, "hi"); err != nil {
-		t.Fatalf("存量回退出站失败: %v", err)
+	// When 存量 target（无凭据）出站 → 不回退全局，任何请求都不发
+	if err := SendQQC2C(ctx, `{"openid":"o2"}`, "hi"); err == nil || !strings.Contains(err.Error(), "未绑定机器人") {
+		t.Fatalf("无凭据 target 应按未绑定机器人失败, got %v", err)
 	}
 	// When 第二 bot target 出站（markdown）
 	if err := SendQQC2CMarkdown(ctx, `{"openid":"o3","appid":"APP_B","secret":"SEC_B"}`, "**hi**"); err != nil {
 		t.Fatalf("markdown target 凭据出站失败: %v", err)
 	}
-	// Then 出站依次用 B/全局/B 的 token（markdown 复用 B 缓存）
+	// Then 出站两次都用 B 的 token（markdown 复用 B 缓存），全局凭据没有被用到
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	want := []string{"QQBot token-APP_B", "QQBot token-APP_GLOBAL", "QQBot token-APP_B"}
+	want := []string{"QQBot token-APP_B", "QQBot token-APP_B"}
 	if len(m.sentAuth) != len(want) {
 		t.Fatalf("出站数=%d, want %d", len(m.sentAuth), len(want))
 	}
@@ -150,8 +151,8 @@ func TestQQSendUsesTargetPinnedCredentials(t *testing.T) {
 			t.Errorf("出站[%d] Authorization=%q, want %q", i, m.sentAuth[i], w)
 		}
 	}
-	if len(m.authReqs) != 2 || m.authReqs[0] != "APP_B" || m.authReqs[1] != "APP_GLOBAL" {
-		t.Errorf("鉴权序列=%v, want [APP_B APP_GLOBAL]（target 凭据优先）", m.authReqs)
+	if len(m.authReqs) != 1 || m.authReqs[0] != "APP_B" {
+		t.Errorf("鉴权序列=%v, want [APP_B]（只用 target 自带凭据）", m.authReqs)
 	}
 }
 

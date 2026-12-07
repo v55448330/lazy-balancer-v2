@@ -10,8 +10,10 @@ import (
 	"errors"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/services"
@@ -239,9 +241,9 @@ func qqOwnBoundCredentials(uid int64, openid string) (appid, secret string, ok b
 
 // pinOwnBotChannelTarget 属主不是管理员的 QQ 通道只钉本人扫码绑定下发的机器人凭据：
 // openid 是机器人维度的标识，必须由签发它的那个机器人发送；全局凭据不钉进他的行
-// （读侧对这类属主一律隐藏凭据键）。本人没有绑定、或 openid 对不上 → 原样返回
-// （发送侧回退全局机器人 / fail-loud）。微信：扫码登录是管理员路由，非管理员没有
-// 本人凭据可钉，原样返回。
+// （读侧对这类属主一律隐藏凭据键）。本人没有绑定、或 openid 对不上 → 原样返回，
+// 是否算「已绑定机器人」由保存前的 qqBoundTarget 判定。微信：扫码登录是管理员路由，
+// 非管理员没有本人凭据可钉，原样返回。
 func pinOwnBotChannelTarget(uid int64, typ, target string) string {
 	if typ != channelTypeQQ {
 		return target
@@ -255,13 +257,214 @@ func pinOwnBotChannelTarget(uid int64, typ, target string) string {
 	if !ok {
 		return target
 	}
-	// 库内带来的凭据键先清掉再写规范形：两个大小写不同的同类键并存时，结构体解码
-	// 取 JSON 里靠后的那个，等于哪份生效取决于键序。
+	return withBotCredentials(target, appid, secret)
+}
+
+// withBotCredentials 把 QQ 机器人凭据写进 target 的规范键（appid / secret）。库内带来
+// 的凭据键先清掉再写：两个大小写不同的同类键并存时，结构体解码取 JSON 里靠后的
+// 那个，等于哪份生效取决于键序。解析不了的 target 原样返回。
+func withBotCredentials(target, appid, secret string) string {
+	var m map[string]any
+	if json.Unmarshal([]byte(target), &m) != nil {
+		return target
+	}
 	for k := range m {
-		if isBotCredentialKey(typ, k) {
+		if strings.EqualFold(k, "appid") || strings.EqualFold(k, "secret") {
 			delete(m, k)
 		}
 	}
 	m["appid"], m["secret"] = appid, secret
 	return marshalChannelTarget(m, target)
+}
+
+// qqTargetCredentials QQ 通道 target 里的机器人凭据，解码方式与发送侧一致（结构体
+// 标签，键不区分大小写）。
+func qqTargetCredentials(target string) (appid, secret string) {
+	var cfg struct {
+		AppID  string `json:"appid"`
+		Secret string `json:"secret"`
+	}
+	_ = json.Unmarshal([]byte(target), &cfg)
+	return cfg.AppID, cfg.Secret
+}
+
+// hasQQCredentials QQ 通道 target 是否带成对的机器人凭据（解码方式与发送侧一致）。
+func hasQQCredentials(target string) bool {
+	appid, secret := qqTargetCredentials(target)
+	return appid != "" && secret != ""
+}
+
+// targetValue target 里某个键的字符串值（精确键名；接收者键由 validateChannelTarget
+// 按精确键名校验过）。
+func targetValue(target, key string) string {
+	var m map[string]any
+	if json.Unmarshal([]byte(target), &m) != nil {
+		return ""
+	}
+	s, _ := m[key].(string)
+	return s
+}
+
+// qqBoundTarget 保存 QQ 通道前的最后一道（2026-12-07 用户裁定：QQ 通道一律带属主
+// 自己绑定的机器人）。前面（本人扫码绑定 / 管理员显式提交）没带上成对凭据时，从本人
+// 已有同一 openid 的通道复用——重启后内存里的绑定记录会丢，通道里的凭据是属主自己的，
+// 复用不越权。仍没有 → ok=false（调用方回「请先扫码绑定」）。
+//
+// existingID>0：补齐后的 target 与本人已有的某条通道内容相同（键序不计），调用方按
+// 幂等复用返回那一条，不另建行。
+func qqBoundTarget(uid int64, target string) (bound string, existingID int64, ok bool) {
+	if hasQQCredentials(target) {
+		return target, 0, true
+	}
+	openid := targetValue(target, "openid")
+	if openid == "" || db.DB == nil {
+		return "", 0, false
+	}
+	rows, err := db.DB.Query(`SELECT id, target FROM notification_channels WHERE user_id=? AND type='qq'`, uid)
+	if err != nil {
+		services.Logf("warn", "QQ 通道保存前读取本人通道失败（user=%d）: %v", uid, err)
+		return "", 0, false
+	}
+	type ownRow struct {
+		id     int64
+		target string
+	}
+	var own []ownRow
+	for rows.Next() {
+		var r ownRow
+		if rows.Scan(&r.id, &r.target) == nil && targetValue(r.target, "openid") == openid {
+			own = append(own, r)
+		}
+	}
+	_ = rows.Close()
+	var appid, secret string
+	for _, r := range own {
+		if a, s := qqTargetCredentials(r.target); a != "" && s != "" {
+			appid, secret = a, s
+			break
+		}
+	}
+	if appid == "" {
+		return "", 0, false
+	}
+	bound = withBotCredentials(target, appid, secret)
+	for _, r := range own {
+		if sameChannelTarget(bound, r.target) {
+			return bound, r.id, true
+		}
+	}
+	return bound, 0, true
+}
+
+// wxGroupReceiverSuffix 微信群接收者 id 的结尾。个人接收者形如 xxx@im.wechat（腾讯
+// openclaw-weixin 协议文档）；群 id 官方文档没给形态，两份公开实现（nanobot、
+// cc-connect 的微信渠道）都以 @chatroom 结尾识别。对不上的形态一律按个人处理（排他）：
+// 宁可保存被拦，也不让个人接收者被多个用户共用。
+const wxGroupReceiverSuffix = "@chatroom"
+
+// channelIdentity 通道的接收身份。QQ =（机器人 appid, openid）——openid 是机器人维度
+// 的标识，换一只机器人就不是同一个人；微信 = receiver。exclusive=false 的身份可以被
+// 多个用户共用（微信群，2026-12-07 裁定）。
+type channelIdentity struct {
+	bot, receiver string
+	exclusive     bool
+}
+
+// channelIdentityOf 取通道的接收身份；接收者缺失时 ok=false（不参与冲突判定）。
+func channelIdentityOf(typ, target string) (channelIdentity, bool) {
+	switch typ {
+	case channelTypeQQ:
+		bot, _ := qqTargetCredentials(target)
+		receiver := targetValue(target, "openid")
+		return channelIdentity{bot: bot, receiver: receiver, exclusive: true}, receiver != ""
+	case channelTypeWx:
+		receiver := targetValue(target, "receiver")
+		return channelIdentity{receiver: receiver, exclusive: !strings.HasSuffix(receiver, wxGroupReceiverSuffix)}, receiver != ""
+	}
+	return channelIdentity{}, false
+}
+
+// sameReceiver 两个 target 的接收者是否相同（不看机器人凭据）。
+func sameReceiver(typ, a, b string) bool {
+	ra, oka := channelIdentityOf(typ, a)
+	rb, okb := channelIdentityOf(typ, b)
+	return oka && okb && ra.receiver == rb.receiver
+}
+
+// channelQueryRower 抽象 *sql.DB 与 *sql.Tx 的查询能力：身份占用判定要在写事务
+// 内执行（查与写之间不留窗口），幂等查找随调用方落在同一事务里。
+type channelQueryRower interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+// receiverBoundByOther 身份是否已被别的用户占用（含已停用通道，2026-12-07 裁定：否则
+// 删掉再建就能绕过）。返回占用者的显示名（没设置显示名用用户名，都没有用 #id）。
+// 接收者缺失或非排他身份恒为未占用。
+//
+// 调用方须在写事务里传入该事务（BEGIN IMMEDIATE 即取写锁）：两个用户同时保存
+// 同一身份时，后到的一方等前者提交后再判定；判定与写入分开做，窗口里两边都查不到
+// 对方，会双双落库。
+func receiverBoundByOther(q channelQueryRower, owner int64, typ, target string) (name string, taken bool, err error) {
+	id, ok := channelIdentityOf(typ, target)
+	if !ok || !id.exclusive {
+		return "", false, nil
+	}
+	rows, err := q.Query(`SELECT c.user_id, c.target, COALESCE(NULLIF(u.display_name,''), NULLIF(u.username,''), '') FROM notification_channels c LEFT JOIN users u ON u.id=c.user_id WHERE c.type=? AND c.user_id<>?`, typ, owner)
+	if err != nil {
+		return "", false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var userID int64
+		var raw, display string
+		if rows.Scan(&userID, &raw, &display) != nil {
+			continue
+		}
+		other, ok := channelIdentityOf(typ, raw)
+		if !ok || other != id {
+			continue
+		}
+		return conflictParamName(userID, display), true, nil
+	}
+	return "", false, rows.Err()
+}
+
+// conflictParamName 409 提示里对方的称呼：显示名 → 用户名 → #id。昵称只限长度、
+// 可以带换行等控制字符，作为提示参数下发前压成单行并去掉首尾空白；压完为空退回 #id。
+// 格式类字符（零宽、双向控制符）一并压掉：纯零宽的昵称会让称呼处空白，单独一个
+// 方向控制符会让提示后半句视觉倒序。零宽连接符 U+200D 保留（拆掉会打散 emoji 序列）。
+func conflictParamName(userID int64, display string) string {
+	clean := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || (unicode.In(r, unicode.Cf) && r != '\u200d') || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, display))
+	if clean == "" {
+		return "#" + strconv.FormatInt(userID, 10)
+	}
+	return clean
+}
+
+// ownChannelWithSameTarget 属主名下同类型、内容相同（键序不计）的另一条通道 id，
+// 没有返回 0。excludeID=正在编辑的那条。更新成与另一条相同会撞
+// UNIQUE(user_id,type,target)，调用方据此提前回明确的 400 而不是 500。
+func ownChannelWithSameTarget(q channelQueryRower, owner int64, typ, target string, excludeID int64) (int64, error) {
+	rows, err := q.Query(`SELECT id, target FROM notification_channels WHERE user_id=? AND type=? AND id<>?`, owner, typ, excludeID)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var raw string
+		if rows.Scan(&id, &raw) != nil {
+			continue
+		}
+		if sameChannelTarget(target, raw) {
+			return id, nil
+		}
+	}
+	return 0, rows.Err()
 }

@@ -7,6 +7,7 @@ package notify
 // 网络外呼永不在事件源 goroutine 上执行。
 
 import (
+	"context"
 	"log"
 
 	"sync"
@@ -58,6 +59,10 @@ func Bootstrap() {
 	if err := MigrateSecretSettings(); err != nil {
 		log.Printf("WARN: notify 凭据静态加密迁移失败: %v", err)
 	}
+	// QQ 发送不再回退全局：把靠回退发送的存量通道钉上当前全局凭据（幂等）。挂在
+	// 启动期而不是投递循环里：投递任务停用时通道测试同样走得到发送路径，存量行
+	// 不能因为任务没跑就一直是「未绑定机器人」。
+	pinLegacyQQChannels(context.Background())
 	Start()
 	requeueStalePending()
 }

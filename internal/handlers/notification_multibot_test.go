@@ -129,8 +129,9 @@ func TestQQBindSecondBotDoesNotOverwriteGlobal(t *testing.T) {
 	}
 }
 
-// 创建 QQ 通道钉住凭据：最近绑定（openid 匹配）优先→全局回退→显式凭据原样；
-// 钉住后重复保存幂等复用；存量无凭据行按原 target 复用不重复建。
+// 创建 QQ 通道钉住凭据：本人扫码绑定（openid 匹配）优先→显式凭据原样；钉住后重复保存
+// 幂等复用；存量行（启动迁移已钉入当时的全局凭据）同一 openid 再保存按幂等复用。
+// 2026-12-07 裁定：不再回退全局，对不上绑定也没有本人同 openid 通道的 openid 提示先扫码。
 func TestChannelCreatePinsQQCredentials(t *testing.T) {
 	env := setupQQBindMock(t)
 	setupSecurityPolicyTestDB(t)
@@ -152,11 +153,11 @@ func TestChannelCreatePinsQQCredentials(t *testing.T) {
 	if !reused || id2 != id {
 		t.Errorf("重复保存 reused=%v id=%d, want true/%d", reused, id2, id)
 	}
-	// openid 不匹配最近绑定 → 回退全局（首 bot）
-	id3, _ := createChannel(t, router, "qq", `{"openid":"OPENID_A"}`)
-	tm = channelTarget(t, id3)
-	if tm["appid"] != "APP_A" || tm["secret"] != "SEC_A" {
-		t.Errorf("全局回退钉住=%v, want APP_A/SEC_A", tm)
+	// openid 与最近一次绑定对不上、本人名下也没有同一 openid 的通道 → 提示先扫码
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/notification/channels", strings.NewReader(`{"type":"qq","name":"多机器人测试","target":"{\"openid\":\"OPENID_A\"}"}`)))
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "notify.qqBindRequired") {
+		t.Errorf("未绑定的 openid status=%d body=%s, want 400 notify.qqBindRequired", w.Code, w.Body.String())
 	}
 	// target 显式带凭据 → 原样保留
 	id4, _ := createChannel(t, router, "qq", `{"openid":"OX","appid":"APP_X","secret":"SEC_X"}`)
@@ -164,17 +165,17 @@ func TestChannelCreatePinsQQCredentials(t *testing.T) {
 	if tm["appid"] != "APP_X" || tm["secret"] != "SEC_X" {
 		t.Errorf("显式凭据被改写=%v", tm)
 	}
-	// 存量无凭据行 → 按原 target 幂等复用（不新建钉住行）
+	// 存量行（启动迁移已把当时的全局凭据钉进去）→ 同一 openid 再保存按幂等复用，不改写
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled, created_at, updated_at)
-		VALUES (42, 'qq', '存量', '{"openid":"LEGACY"}', 1, datetime('now'), datetime('now'))`); err != nil {
+		VALUES (42, 'qq', '存量', '{"openid":"LEGACY","appid":"APP_G","secret":"SEC_G"}', 1, datetime('now'), datetime('now'))`); err != nil {
 		t.Fatal(err)
 	}
 	id5, reused := createChannel(t, router, "qq", `{"openid":"LEGACY"}`)
 	if !reused {
-		t.Error("存量无凭据行应幂等复用")
+		t.Error("存量行应幂等复用")
 	}
-	if tm := channelTarget(t, id5); tm["appid"] != nil {
-		t.Errorf("存量行被改写=%v（存量回退全局行为应不变）", tm)
+	if tm := channelTarget(t, id5); tm["appid"] != "APP_G" || tm["secret"] != "SEC_G" {
+		t.Errorf("存量行被改写=%v（迁移钉入的那对凭据应保持不变）", tm)
 	}
 	var rows int
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_channels WHERE user_id=42 AND type='qq' AND target LIKE '%LEGACY%'`).Scan(&rows); err != nil || rows != 1 {
@@ -205,7 +206,8 @@ func TestChannelCreatePinsWxCredentials(t *testing.T) {
 	}
 }
 
-// 更新通道 target 缺凭据 → 钉住当前全局凭据（qq/wx 同口径）。
+// 更新通道 target 缺凭据：微信照旧钉住当前登录态；QQ 自 2026-12-07 裁定不再钉全局——
+// 本人没绑定、也没有本人同 openid 的通道 → 提示先扫码，行不变；本人绑定后钉本人的。
 func TestChannelUpdatePinsCredentials(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := newMultiBotChannelRouter(t, 42)
@@ -228,20 +230,33 @@ func TestChannelUpdatePinsCredentials(t *testing.T) {
 	if err := db.DB.QueryRow(`SELECT id FROM notification_channels WHERE type='wx_clawbot'`).Scan(&wxID); err != nil {
 		t.Fatal(err)
 	}
-	put := func(id int64, target string) {
+	put := func(id int64, target string) *httptest.ResponseRecorder {
 		t.Helper()
 		body := `{"target":` + quoteJSONForTest(target) + `}`
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/notification/channels/"+itoa64(id), strings.NewReader(body)))
-		if w.Code != http.StatusOK {
-			t.Fatalf("更新通道 status=%d body=%s", w.Code, w.Body.String())
-		}
+		return w
 	}
-	put(qqID, `{"openid":"OU"}`)
-	if tm := channelTarget(t, qqID); tm["appid"] != "APP_A" || tm["secret"] != "SEC_A" {
-		t.Errorf("更新后 QQ 钉住=%v, want APP_A/SEC_A", tm)
+	// QQ：全局凭据在，但那不是本人绑定的机器人 → 不钉，行不变
+	w := put(qqID, `{"openid":"OU"}`)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"notify.qqBindRequired"`) {
+		t.Fatalf("未绑定时更新 QQ 通道 status=%d body=%s, want 400 notify.qqBindRequired", w.Code, w.Body.String())
 	}
-	put(wxID, `{"receiver":"RU"}`)
+	if tm := channelTarget(t, qqID); tm["appid"] != nil || tm["secret"] != nil || tm["openid"] != "OU" {
+		t.Errorf("被拒的 QQ 更新落库了或钉了全局: %v", tm)
+	}
+	// 回归形状：本人绑定签发的机器人与 openid 对得上 → 钉本人的，不是全局的
+	setOwnQQBind(t, 42, qqBoundCred{AppID: "APP_B", Secret: "SEC_B", OpenID: "OU"})
+	if w := put(qqID, `{"openid":"OU"}`); w.Code != http.StatusOK {
+		t.Fatalf("本人绑定后更新 QQ 通道 status=%d body=%s", w.Code, w.Body.String())
+	}
+	if tm := channelTarget(t, qqID); tm["appid"] != "APP_B" || tm["secret"] != "SEC_B" {
+		t.Errorf("更新后 QQ 钉住=%v, want APP_B/SEC_B", tm)
+	}
+	// 微信：口径不变，钉住当前登录态
+	if w := put(wxID, `{"receiver":"RU"}`); w.Code != http.StatusOK {
+		t.Fatalf("更新微信通道 status=%d body=%s", w.Code, w.Body.String())
+	}
 	if tm := channelTarget(t, wxID); tm["token"] != "TW" || tm["baseurl"] != "http://wx" {
 		t.Errorf("更新后微信钉住=%v, want TW/http://wx", tm)
 	}

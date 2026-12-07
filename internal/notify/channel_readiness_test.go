@@ -39,7 +39,7 @@ func TestSendToChannels_skipsStaleWxSession(t *testing.T) {
 	if sent {
 		t.Fatal("会话未就绪不得标记 sent")
 	}
-	if len(errs) == 0 || !strings.Contains(errs[0], "会话") {
+	if len(errs) == 0 || !strings.Contains(errs[0].msg, "会话") {
 		t.Fatalf("必须返回可见跳过原因（含“会话”）: %v", errs)
 	}
 	// 就绪后正常发送

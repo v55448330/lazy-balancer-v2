@@ -85,7 +85,8 @@ func TestQQSenderTestOfflineClearError(t *testing.T) {
 	newNotifyConnectorDB(t)
 	qqLinks.setFirst("APP_OFF")
 	qqLinks.register("APP_OFF").set(false, "")
-	err := qqSender{}.Test(context.Background(), `{"openid":"o123"}`)
+	// 通道带自己的凭据（2026-12-07 起不再回退全局），才走得到离线分支
+	err := qqSender{}.Test(context.Background(), `{"openid":"o123","appid":"APP_OFF","secret":"SEC_OFF"}`)
 	if err == nil || !strings.Contains(err.Error(), "离线") {
 		t.Errorf("连接离线应明确报错含“离线”, got %v", err)
 	}
@@ -93,9 +94,9 @@ func TestQQSenderTestOfflineClearError(t *testing.T) {
 
 func TestQQSenderSendMissingCredentials(t *testing.T) {
 	newNotifyConnectorDB(t)
-	// 凭据未配置：REST 发送在鉴权处 fail-loud（不外呼——凭据读取先于 token 请求）。
+	// 凭据未配置：在任何请求发出之前按「未绑定机器人」fail-loud（2026-12-07 起不再回退全局）。
 	err := SendQQC2C(context.Background(), `{"openid":"o123"}`, "hello")
-	if err == nil || !strings.Contains(err.Error(), "凭据未配置") {
+	if err == nil || !strings.Contains(err.Error(), "未绑定机器人") {
 		t.Errorf("凭据未配置应明确报错, got %v", err)
 	}
 }
@@ -215,7 +216,7 @@ func TestQQConnectionStopClearsLinkAndBlocksSend(t *testing.T) {
 	if connected, _, _ := QQLinkStatus(); connected {
 		t.Fatal("连接任务停止后首 bot 应置离线（残留假在线=根因）")
 	}
-	err := qqSender{}.Send(context.Background(), `{"openid":"o123"}`, Message{Title: "t", Body: "b"})
+	err := qqSender{}.Send(context.Background(), `{"openid":"o123","appid":"APP_STOP","secret":"SEC_STOP"}`, Message{Title: "t", Body: "b"})
 	if err == nil || !strings.Contains(err.Error(), "服务未运行") {
 		t.Errorf("停止后出站 Send 应失败含“服务未运行”, got %v", err)
 	}
@@ -242,18 +243,19 @@ func TestWxConnectionStopClearsLinkAndBlocksSend(t *testing.T) {
 // 另行 fail-loud，不属于「服务未运行」）。
 func TestBotSendGateUsesEngineRunningState(t *testing.T) {
 	newNotifyConnectorDB(t)
+	setupQQPlatformMock(t) // 过闸后的真实发送打到本机桩
 	t.Cleanup(func() { SetTaskRunningProbe(nil) })
 	gateLink := qqLinks.register("APP_GATE")
 	qqLinks.setFirst("APP_GATE")
 	gateLink.set(true, "")
 	SetTaskRunningProbe(func(string) bool { return false })
-	err := qqSender{}.Send(context.Background(), `{"openid":"o1"}`, Message{Title: "t"})
+	err := qqSender{}.Send(context.Background(), `{"openid":"o1","appid":"APP_GATE","secret":"SEC_GATE"}`, Message{Title: "t"})
 	if err == nil || !strings.Contains(err.Error(), "服务未运行") {
 		t.Errorf("探针 false（任务停止）即使链接在线也应拒发, got %v", err)
 	}
 	gateLink.set(false, "")
 	SetTaskRunningProbe(func(string) bool { return true })
-	err = qqSender{}.Send(context.Background(), `{"openid":"o1"}`, Message{Title: "t"})
+	err = qqSender{}.Send(context.Background(), `{"openid":"o1","appid":"APP_GATE","secret":"SEC_GATE"}`, Message{Title: "t"})
 	if err != nil && strings.Contains(err.Error(), "服务未运行") {
 		t.Errorf("探针 true（任务运行）不应以“服务未运行”拒发, got %v", err)
 	}
