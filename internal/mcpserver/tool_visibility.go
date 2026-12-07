@@ -32,8 +32,11 @@ type visibilityResolver func(apiKey string) (apiKeyVisibility, error)
 // （"METHOD /api/v1/path"，Gin :param 形态），由 middleware.SetupRouter 注册期
 // 注入，与守卫同源派生：
 //   - admin 组全部路由（adminOnly 先于其余守卫）；
-//   - business 组写方法路由中不受只读白名单豁免者（readOnlyGuard 对非管理员
-//     恒 403，services.IsReadOnlyWriteRoute 与守卫同一事实源）。
+//   - business 组写方法路由中不受只读白名单豁免、也不属自助路径者。这里的
+//     「非管理员」指 Key 的属主：非管理员属主的 Key 恒只读，写请求先被
+//     apiKeyReadOnlyGuard 拦下——通知的事件与日报写路由虽对非管理员登录用户
+//     放行（readOnlyGuard），对这类 Key 仍恒 403，所以仍留在集合里
+//     （services.IsReadOnlyWriteRoute 与守卫同一事实源）。
 //
 // 未注入时（mcpserver 单测/独立使用）不做角色过滤，等价旧行为。
 var nonAdminForbiddenRoutePaths atomic.Pointer[map[string]struct{}]

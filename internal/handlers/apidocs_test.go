@@ -1871,10 +1871,12 @@ func TestDeprecatedFields_omittedFromAPIResponses(t *testing.T) {
 	}
 }
 
-// 403 生成门：business/admin 两组写路由对非管理员/从节点恒 403
-// （readOnlyGuard），敏感导出 GET 同样；错误表必须登记 403（此前 6 条漏登，
-// 同类端点有的登记有的不登记）。名单判据与 middleware 同源：
-// services.IsReadOnlyWriteRoute 豁免只读语义写路由。
+// 403 生成门：business/admin 两组写路由在从节点、只读 Key 下恒 403，主节点上对
+// 非管理员恒 403 的管理写路由同样（readOnlyGuard / adminOnly）；敏感导出 GET 同样；
+// 错误表必须登记 403（此前 6 条漏登，同类端点有的登记有的不登记）。通知的事件与
+// 日报写路由虽对主节点的非管理员登录用户放行，在从节点与只读 Key 下仍 403，故同样
+// 要求登记。名单判据与 middleware 同源：services.IsReadOnlyWriteRoute 豁免只读语义
+// 写路由。
 func TestAPIDocRoutes_nonAdminWriteEndpointsDocument403(t *testing.T) {
 	writeMethods := map[string]bool{http.MethodPost: true, http.MethodPut: true, http.MethodPatch: true, http.MethodDelete: true}
 	// 与写操作同敏感级的导出/敏感读取 GET：导出名单来自 middleware 单源，

@@ -46,9 +46,11 @@ func readOnlyGuard(database *sql.DB) gin.HandlerFunc {
 			return
 		}
 		if c.GetString("role") != "admin" {
-			// 主节点非管理员仅放行自管理（个人资料、自己的 API 密钥、
-			// 用户管理页的本人编辑/重置密码——后者为重置语义，无当前密码）。
-			if isSelfServicePath(path) || isSelfServiceUserWrite(c) {
+			// 主节点非管理员仅放行自管理：个人资料、自己的 API 密钥、用户管理页的
+			// 本人编辑/重置密码（重置语义，无当前密码），以及自己的通知事件
+			// （订阅 / 规则 / 日报 / 重发——属主校验在各 handler）。
+			if isSelfServicePath(path) || isSelfServiceUserWrite(c) ||
+				isNotificationSelfServiceWrite(c.Request.Method, routePath) {
 				c.Next()
 				return
 			}
@@ -115,4 +117,34 @@ func isSelfServicePath(path string) bool {
 		// 不经本守卫(行为已正确),此处收录为防御性对齐——未来若挪入
 		// business 组,非管理员登出不因守卫误拒(与从节点白名单 :69 同理)。
 		path == "/api/v1/auth/logout"
+}
+
+// notificationSelfServiceWrites 是通知中心「管理自己的通知及事件」里对非管理员放行的
+// 写路由（2026-12-07 用户裁定）。范围经安全评审后定为两步：本表先只收事件与日报
+// （订阅、规则更新与测试、日报保存/预览/测试、重发自己的投递）——它们只决定「发到
+// 用户已有的通道」。通道的新建/修改/删除/测试与绑定暂不放开：通道目标会让面板向
+// 任意地址发请求（本机 Caddy 管理接口在回环上且无鉴权）、并把全局机器人凭据钉进
+// 通道，出站与凭据防护落地后再加进本表。
+//
+// 逐条登记「方法 + 路由模板」而不用前缀：同域的 settings / wx/qr / admin/* /
+// daily/trigger 是管理动作（admin 组）。属主校验在各 handler：订阅、日报、重发
+// 恒作用于本人；规则更新与测试仅管理员可经 ?user_id 代管。清单与路由表的对应由
+// TestNotificationWriteRoutes_areAllClassified 钉住（新增通知写路由必须先归类——
+// 通知中心上线时正是漏了这一步，非管理员的保存请求全部 403）。
+// 从节点与非管理员只读 Key 不受本表影响：前者仍只读，后者由 apiKeyReadOnlyGuard
+// 先行拦下。
+var notificationSelfServiceWrites = map[string]struct{}{
+	http.MethodPut + " /api/v1/notification/subscriptions":          {},
+	http.MethodPost + " /api/v1/notification/deliveries/:id/resend": {},
+	http.MethodPost + " /api/v1/notification/rules/:id":             {},
+	http.MethodPost + " /api/v1/notification/rules/:id/test":        {},
+	http.MethodPut + " /api/v1/notification/daily":                  {},
+	http.MethodPost + " /api/v1/notification/daily/preview":         {},
+	http.MethodPost + " /api/v1/notification/daily/test":            {},
+}
+
+// isNotificationSelfServiceWrite 报告「方法 + 路由模板」是否属于通知中心的自助写。
+func isNotificationSelfServiceWrite(method, routePath string) bool {
+	_, ok := notificationSelfServiceWrites[method+" "+routePath]
+	return ok
 }

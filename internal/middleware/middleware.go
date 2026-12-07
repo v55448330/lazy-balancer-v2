@@ -1320,9 +1320,11 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 
 			// 「非管理员恒 403」路由集合注入 MCP 工具可见性——两份集合都来自
 			// 守卫同源的注册记录：admin 组全部路由（adminOnly），加 business
-			// 组写方法中既不受只读白名单豁免、也不属自助路径者
-			// （readOnlyGuard 只对这部分返回 403）。非管理员属主的 Key 在
-			// tools/list 只会看到真能调用的工具。
+			// 组写方法中既不受只读白名单豁免、也不属自助路径者。这里的「非管理员」
+			// 指 Key 的属主：非管理员属主的 Key 恒 read_only=1，写请求先被
+			// apiKeyReadOnlyGuard 拦下，所以通知自助写路由（readOnlyGuard 对非管理员
+			// 登录用户放行）仍留在名单里，不因登录用户可写而移除。非管理员属主的
+			// Key 在 tools/list 只会看到真能调用的工具。
 			nonAdminForbidden := make(map[string]struct{}, len(admin.recorded)+len(business.recorded))
 			for route := range admin.recorded {
 				nonAdminForbidden[route] = struct{}{}
