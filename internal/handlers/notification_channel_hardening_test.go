@@ -1,0 +1,548 @@
+package handlers
+
+// 通知通道对非管理员放开前的加固（2026-12-07 方案）：webhook 目标必须解析到公网
+// （属主为非管理员时）、机器人通道不接受非管理员提交的凭据键、通道数上限、测试与
+// 重发按用户限流、已送达的投递不可重发。
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/notify"
+	"lazy-balancer-v2/internal/services"
+)
+
+const (
+	hardeningAdminID = int64(700)
+	hardeningUserID  = int64(701)
+	hardeningUser2ID = int64(702)
+)
+
+// newChannelHardeningRouter 通道加固相关端点（登录用户 uid，指定角色）。
+func newChannelHardeningRouter(h *Handlers, uid int64, role string) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("user_id", uid)
+		c.Set("role", role)
+		c.Set("username", "tester")
+		c.Next()
+	})
+	r.POST("/notification/channels", h.CreateNotificationChannel)
+	r.GET("/notification/channels", h.ListNotificationChannels)
+	r.PUT("/notification/channels/:id", h.UpdateNotificationChannel)
+	r.POST("/notification/channels/:id/test", h.TestNotificationChannel)
+	r.POST("/notification/deliveries/:id/resend", h.ResendNotificationDelivery)
+	r.POST("/notification/rules/:id/test", h.TestNotificationRule)
+	r.POST("/notification/daily/test", h.TestNotificationDaily)
+	return r
+}
+
+func seedHardeningUsers(t *testing.T) {
+	t.Helper()
+	if _, err := db.DB.Exec(`INSERT INTO users (id, username, password_hash, role, is_enabled) VALUES
+		(?,'hard-admin','x','admin',1),(?,'hard-user','x','user',1),(?,'hard-user2','x','user',1)`,
+		hardeningAdminID, hardeningUserID, hardeningUser2ID); err != nil {
+		t.Fatalf("seed users: %v", err)
+	}
+}
+
+func channelBody(typ, name string, target map[string]string) string {
+	rawTarget, _ := json.Marshal(target)
+	b, _ := json.Marshal(map[string]string{"type": typ, "name": name, "target": string(rawTarget)})
+	return string(b)
+}
+
+func channelCountForUser(t *testing.T, userID int64) int {
+	t.Helper()
+	var n int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_channels WHERE user_id=?`, userID).Scan(&n); err != nil {
+		t.Fatalf("count channels: %v", err)
+	}
+	return n
+}
+
+// createdChannelID 取建通道响应里的 id。
+func createdChannelID(t *testing.T, out map[string]any) int64 {
+	t.Helper()
+	data, _ := out["data"].(map[string]any)
+	id, _ := data["id"].(float64)
+	if id == 0 {
+		t.Fatalf("建通道响应缺 id: %v", out)
+	}
+	return int64(id)
+}
+
+func storedChannelTarget(t *testing.T, id int64) map[string]any {
+	t.Helper()
+	var raw string
+	if err := db.DB.QueryRow(`SELECT target FROM notification_channels WHERE id=?`, id).Scan(&raw); err != nil {
+		t.Fatalf("read channel: %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		t.Fatalf("target 不是 JSON: %q", raw)
+	}
+	return m
+}
+
+func TestCreateNotificationChannel_nonAdminWebhookTargetMustBePublic(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
+	admin := newChannelHardeningRouter(h, hardeningAdminID, "admin")
+
+	// When 非管理员逐个提交非公网目标（含本机 Caddy 管理接口与云元数据地址）
+	for _, url := range []string{
+		"http://127.0.0.1:2019/load", "http://10.0.0.1/hook", "http://192.168.1.1/hook",
+		"http://169.254.169.254/latest", "http://[::1]:9/hook", "http://100.100.100.200/x",
+	} {
+		status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("webhook", "loop", map[string]string{"url": url}))
+		if status != http.StatusBadRequest || out["message_key"] != "notify.webhookTargetNotAllowed" {
+			t.Errorf("%s: status=%d key=%v, want 400 notify.webhookTargetNotAllowed", url, status, out["message_key"])
+		}
+	}
+
+	// Then 一行都没落库
+	if got := channelCountForUser(t, hardeningUserID); got != 0 {
+		t.Fatalf("非公网目标落库 %d 行, want 0", got)
+	}
+
+	// 公网地址放行
+	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("webhook", "public", map[string]string{"url": "http://93.184.216.34/hook"}))
+	if status != http.StatusOK {
+		t.Fatalf("公网目标 status=%d body=%v, want 200", status, out)
+	}
+
+	// 回归形状：管理员属主的内网通道不受限（内网 webhook 是合法用法）
+	status, out = doNotifyRequest(t, admin, http.MethodPost, "/notification/channels", channelBody("webhook", "admin-loop", map[string]string{"url": "http://127.0.0.1:2019/load"}))
+	if status != http.StatusOK {
+		t.Fatalf("管理员内网目标 status=%d body=%v, want 200", status, out)
+	}
+}
+
+func TestUpdateNotificationChannel_webhookTargetRuleFollowsOwner(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
+	admin := newChannelHardeningRouter(h, hardeningAdminID, "admin")
+	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("webhook", "mine", map[string]string{"url": "http://93.184.216.34/hook"}))
+	if status != http.StatusOK {
+		t.Fatalf("前置建通道 status=%d body=%v", status, out)
+	}
+	id := createdChannelID(t, out)
+	loop := `{"target":"{\"url\":\"http://127.0.0.1:2019/load\"}"}`
+
+	// When/Then 非管理员属主把目标改成回环地址 → 拒
+	status, out = doNotifyRequest(t, user, http.MethodPut, fmt.Sprintf("/notification/channels/%d", id), loop)
+	if status != http.StatusBadRequest || out["message_key"] != "notify.webhookTargetNotAllowed" {
+		t.Fatalf("属主改回环目标 status=%d key=%v, want 400 notify.webhookTargetNotAllowed", status, out["message_key"])
+	}
+	// 管理员代管把非管理员属主的通道改成回环地址 → 同样拒绝（按属主算）
+	status, out = doNotifyRequest(t, admin, http.MethodPut, fmt.Sprintf("/notification/channels/%d", id), loop)
+	if status != http.StatusBadRequest || out["message_key"] != "notify.webhookTargetNotAllowed" {
+		t.Fatalf("管理员代管改他人通道为回环 status=%d key=%v, want 400 notify.webhookTargetNotAllowed", status, out["message_key"])
+	}
+	if got := storedChannelTarget(t, id)["url"]; got != "http://93.184.216.34/hook" {
+		t.Fatalf("被拒的更新落库了: %v", got)
+	}
+
+	// 回归形状：管理员自己名下的通道改成回环地址 → 允许
+	status, out = doNotifyRequest(t, admin, http.MethodPost, "/notification/channels", channelBody("webhook", "admin-own", map[string]string{"url": "http://93.184.216.35/hook"}))
+	if status != http.StatusOK {
+		t.Fatalf("前置管理员建通道 status=%d body=%v", status, out)
+	}
+	adminID := createdChannelID(t, out)
+	status, out = doNotifyRequest(t, admin, http.MethodPut, fmt.Sprintf("/notification/channels/%d", adminID), loop)
+	if status != http.StatusOK {
+		t.Fatalf("管理员改自己的通道为回环 status=%d body=%v, want 200", status, out)
+	}
+}
+
+func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	// 全局 QQ 机器人凭据已配置：非管理员保存时不得把它钉进通道
+	if err := notify.SaveQQBotCredentials("global-app", "global-sec"); err != nil {
+		t.Fatalf("set global qq cred: %v", err)
+	}
+	t.Cleanup(func() { _ = notify.ClearQQBotCredentials() })
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
+	admin := newChannelHardeningRouter(h, hardeningAdminID, "admin")
+
+	// When/Then 非管理员提交凭据键 → 拒（不回显值）
+	for _, c := range []struct {
+		typ    string
+		target map[string]string
+	}{
+		{"qq", map[string]string{"openid": "o1", "appid": "attacker-app", "secret": "attacker-sec"}},
+		{"wx_clawbot", map[string]string{"receiver": "r1", "token": "attacker-token"}},
+		{"wx_clawbot", map[string]string{"receiver": "r1", "baseurl": "http://127.0.0.1:9"}},
+		{"wx_clawbot", map[string]string{"receiver": "r1", "account_id": "a", "user_id": "u"}},
+	} {
+		status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody(c.typ, "bot", c.target))
+		if status != http.StatusBadRequest || out["message_key"] != "notify.channelTargetFieldNotAllowed" {
+			t.Errorf("%s %v: status=%d key=%v, want 400 notify.channelTargetFieldNotAllowed", c.typ, c.target, status, out["message_key"])
+		}
+		if body, _ := json.Marshal(out); strings.Contains(string(body), "attacker-") {
+			t.Errorf("%s %v: 回执回显了凭据值: %s", c.typ, c.target, body)
+		}
+	}
+	if got := channelCountForUser(t, hardeningUserID); got != 0 {
+		t.Fatalf("带凭据键的通道落库 %d 行, want 0", got)
+	}
+
+	// 非管理员只给接收者 → 保存成功，目标里只有接收者（没有钉入全局凭据）
+	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "my-qq", map[string]string{"openid": "o1"}))
+	if status != http.StatusOK {
+		t.Fatalf("非管理员建 QQ 通道 status=%d body=%v", status, out)
+	}
+	qqTarget := storedChannelTarget(t, createdChannelID(t, out))
+	if len(qqTarget) != 1 || qqTarget["openid"] != "o1" {
+		t.Fatalf("非管理员 QQ 通道目标=%v, want 仅 openid", qqTarget)
+	}
+	status, out = doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("wx_clawbot", "my-wx", map[string]string{"receiver": "r1"}))
+	if status != http.StatusOK {
+		t.Fatalf("非管理员建微信通道 status=%d body=%v", status, out)
+	}
+	wxTarget := storedChannelTarget(t, createdChannelID(t, out))
+	if len(wxTarget) != 1 || wxTarget["receiver"] != "r1" {
+		t.Fatalf("非管理员微信通道目标=%v, want 仅 receiver", wxTarget)
+	}
+
+	// 回归形状：管理员建的 QQ 通道照旧钉住全局凭据（多机器人机制不变）
+	status, out = doNotifyRequest(t, admin, http.MethodPost, "/notification/channels", channelBody("qq", "admin-qq", map[string]string{"openid": "o2"}))
+	if status != http.StatusOK {
+		t.Fatalf("管理员建 QQ 通道 status=%d body=%v", status, out)
+	}
+	if got := storedChannelTarget(t, createdChannelID(t, out))["appid"]; got != "global-app" {
+		t.Fatalf("管理员 QQ 通道未钉住全局凭据: %v", got)
+	}
+}
+
+func TestListNotificationChannels_hidesBotCredentialsFromNonAdmin(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	// Given 非管理员名下两条带凭据的机器人通道（管理员替其建的存量形态）
+	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES
+		(?, 'qq', 'legacy-qq', '{"openid":"o9","appid":"global-app","secret":"global-sec"}', 1),
+		(?, 'wx_clawbot', 'legacy-wx', '{"receiver":"r9","token":"tk","baseurl":"http://x","account_id":"a","user_id":"u"}', 1)`, hardeningUserID, hardeningUserID); err != nil {
+		t.Fatal(err)
+	}
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
+	admin := newChannelHardeningRouter(h, hardeningAdminID, "admin")
+
+	// When 非管理员（属主本人）查看
+	_, out := doNotifyRequest(t, user, http.MethodGet, "/notification/channels", "")
+	channels, _ := out["data"].(map[string]any)["channels"].([]any)
+	if len(channels) != 2 {
+		t.Fatalf("非管理员可见通道数=%d, want 2", len(channels))
+	}
+	for _, raw := range channels {
+		target, _ := raw.(map[string]any)["target"].(string)
+		for _, secret := range []string{"global-sec", "global-app", `"token"`, `"tk"`, `"baseurl"`, `"account_id"`, `"user_id"`, `"appid"`, `"secret"`} {
+			if strings.Contains(target, secret) {
+				t.Errorf("非管理员读到了凭据键 %s: %s", secret, target)
+			}
+		}
+		if !strings.Contains(target, "o9") && !strings.Contains(target, "r9") {
+			t.Errorf("接收者被一并抹掉: %s", target)
+		}
+	}
+
+	// 回归形状：管理员（非属主）视角口径不变——仍是既有的整体首尾脱敏，凭据读不走
+	_, out = doNotifyRequest(t, admin, http.MethodGet, "/notification/channels?user_id=701", "")
+	channels, _ = out["data"].(map[string]any)["channels"].([]any)
+	if len(channels) != 2 {
+		t.Fatalf("管理员可见通道数=%d, want 2", len(channels))
+	}
+	for _, raw := range channels {
+		row := raw.(map[string]any)
+		var stored string
+		if err := db.DB.QueryRow(`SELECT target FROM notification_channels WHERE id=?`, int64(row["id"].(float64))).Scan(&stored); err != nil {
+			t.Fatal(err)
+		}
+		target, _ := row["target"].(string)
+		if target != maskEdges(stored) || row["target_masked"] != true {
+			t.Errorf("管理员视角 %v target=%q masked=%v, want 既有的整体首尾脱敏 %q", row["type"], target, row["target_masked"], maskEdges(stored))
+		}
+	}
+}
+
+func TestUpdateNotificationChannel_keepsStoredBotCredentialsForNonAdminOwner(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	// Given 非管理员名下一条带凭据的存量通道（管理员替他建的形态），此前测试通过
+	res, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled, last_test_ok) VALUES (?, 'qq', 'legacy-qq', ?, 1, 1)`,
+		hardeningUserID, `{"openid":"o9","appid":"global-app","secret":"global-sec"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
+	admin := newChannelHardeningRouter(h, hardeningAdminID, "admin")
+
+	// When/Then 属主只改接收者（列表对他隐藏凭据，回写的 target 不带凭据键）→ 凭据还在
+	status, out := doNotifyRequest(t, user, http.MethodPut, fmt.Sprintf("/notification/channels/%d", id), `{"target":"{\"openid\":\"o-new\"}"}`)
+	if status != http.StatusOK {
+		t.Fatalf("属主改接收者 status=%d body=%v", status, out)
+	}
+	if got := storedChannelTarget(t, id); got["openid"] != "o-new" || got["appid"] != "global-app" || got["secret"] != "global-sec" {
+		t.Fatalf("改接收者后库内凭据丢了: %v", got)
+	}
+	// 目标变更会清掉测试结论（既有口径）；下面验证「改名不算目标变更」前先把结论置为通过
+	if _, err := db.DB.Exec(`UPDATE notification_channels SET last_test_ok=1 WHERE id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+
+	// 属主只改名字（target 原样回写去掉凭据后的串）→ 目标逐字节不变，测试结论不被清
+	var before string
+	if err := db.DB.QueryRow(`SELECT target FROM notification_channels WHERE id=?`, id).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	status, out = doNotifyRequest(t, user, http.MethodPut, fmt.Sprintf("/notification/channels/%d", id), `{"name":"renamed","target":"{\"openid\":\"o-new\"}"}`)
+	if status != http.StatusOK {
+		t.Fatalf("属主改名 status=%d body=%v", status, out)
+	}
+	var after string
+	var testOK int
+	if err := db.DB.QueryRow(`SELECT target, last_test_ok FROM notification_channels WHERE id=?`, id).Scan(&after, &testOK); err != nil {
+		t.Fatal(err)
+	}
+	if after != before || testOK != 1 {
+		t.Fatalf("改名被当成目标变更: target %q→%q last_test_ok=%d, want 不变且 1", before, after, testOK)
+	}
+
+	// 属主自己提交凭据键 → 拒，库内不变
+	status, out = doNotifyRequest(t, user, http.MethodPut, fmt.Sprintf("/notification/channels/%d", id), `{"target":"{\"openid\":\"o-new\",\"secret\":\"mine\"}"}`)
+	if status != http.StatusBadRequest || out["message_key"] != "notify.channelTargetFieldNotAllowed" {
+		t.Fatalf("属主提交凭据键 status=%d key=%v, want 400 notify.channelTargetFieldNotAllowed", status, out["message_key"])
+	}
+	if got := storedChannelTarget(t, id)["secret"]; got != "global-sec" {
+		t.Fatalf("被拒的更新落库了: %v", got)
+	}
+
+	// 回归形状：管理员替属主换凭据 → 以提交为准
+	status, out = doNotifyRequest(t, admin, http.MethodPut, fmt.Sprintf("/notification/channels/%d", id), `{"target":"{\"openid\":\"o-new\",\"appid\":\"bot-b\",\"secret\":\"sec-b\"}"}`)
+	if status != http.StatusOK {
+		t.Fatalf("管理员替属主换凭据 status=%d body=%v", status, out)
+	}
+	if got := storedChannelTarget(t, id); got["appid"] != "bot-b" || got["secret"] != "sec-b" {
+		t.Fatalf("管理员提交的凭据未生效: %v", got)
+	}
+}
+
+func TestCreateNotificationChannel_capsChannelsPerUser(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	for i := range maxChannelsPerUser {
+		if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (?, 'email', ?, ?, 1)`,
+			hardeningUser2ID, fmt.Sprintf("cap-%d", i), fmt.Sprintf(`{"email":"cap%d@example.com"}`, i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	user2 := newChannelHardeningRouter(h, hardeningUser2ID, "user")
+	user1 := newChannelHardeningRouter(h, hardeningUserID, "user")
+
+	// When 第 maxChannelsPerUser+1 条
+	status, out := doNotifyRequest(t, user2, http.MethodPost, "/notification/channels", channelBody("webhook", "over", map[string]string{"url": "http://93.184.216.34/hook"}))
+	// Then 拒，带上限值
+	if status != http.StatusBadRequest || out["message_key"] != "notify.channelLimitReached" {
+		t.Fatalf("超限 status=%d key=%v, want 400 notify.channelLimitReached", status, out["message_key"])
+	}
+	if params, _ := out["message_params"].([]any); len(params) != 1 || params[0] != fmt.Sprint(maxChannelsPerUser) {
+		t.Fatalf("message_params=%v, want [%d]", out["message_params"], maxChannelsPerUser)
+	}
+	// 回归形状：别的用户不受影响
+	status, out = doNotifyRequest(t, user1, http.MethodPost, "/notification/channels", channelBody("webhook", "other", map[string]string{"url": "http://93.184.216.34/hook"}))
+	if status != http.StatusOK {
+		t.Fatalf("另一用户建通道 status=%d body=%v, want 200", status, out)
+	}
+}
+
+func TestNotificationTestEndpoints_sharePerUserRateLimit(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	services.ResetNotifyActionWindowForTest()
+	t.Cleanup(services.ResetNotifyActionWindowForTest)
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
+	user2 := newChannelHardeningRouter(h, hardeningUser2ID, "user")
+	ruleTest := "/notification/rules/" + certGroupID(t) + "/test"
+
+	// Given 窗口内已用满（规则测试只入队、不外发）
+	for i := range notifyTestRateLimit {
+		status, out := doNotifyRequest(t, user, http.MethodPost, ruleTest, "")
+		if status == http.StatusTooManyRequests {
+			t.Fatalf("窗口内第 %d 次就被限流: %v", i+1, out)
+		}
+	}
+
+	// Then 第 notifyTestRateLimit+1 次 → 429；同一桶的通道测试、日报测试同样 429（不再外发）
+	for _, probe := range []struct{ name, method, path, body string }{
+		{"规则测试", http.MethodPost, ruleTest, ""},
+		{"通道测试", http.MethodPost, "/notification/channels/999999/test", "{}"},
+		{"日报测试", http.MethodPost, "/notification/daily/test", ""},
+	} {
+		status, out := doNotifyRequest(t, user, probe.method, probe.path, probe.body)
+		if status != http.StatusTooManyRequests || out["message_key"] != "notify.testRateLimited" {
+			t.Errorf("%s status=%d key=%v, want 429 notify.testRateLimited", probe.name, status, out["message_key"])
+		}
+	}
+
+	// 回归形状：另一用户不受影响
+	status, out := doNotifyRequest(t, user2, http.MethodPost, ruleTest, "")
+	if status == http.StatusTooManyRequests {
+		t.Fatalf("另一用户被牵连限流: %v", out)
+	}
+}
+
+func TestResendNotificationDelivery_sentIsNotResendableAndRateLimited(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	services.ResetNotifyActionWindowForTest()
+	t.Cleanup(services.ResetNotifyActionWindowForTest)
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
+	resend := func(id int64) (int, map[string]any) {
+		return doNotifyRequest(t, user, http.MethodPost, fmt.Sprintf("/notification/deliveries/%d/resend", id), "")
+	}
+
+	// 已送达的投递没有重发语义
+	sentID := seedSemanticsDelivery(t, hardeningUserID, "sent", 0)
+	status, out := resend(sentID)
+	if status != http.StatusConflict || out["message_key"] != "notify.deliveryNotResendable" {
+		t.Fatalf("sent 行重发 status=%d key=%v, want 409 notify.deliveryNotResendable", status, out["message_key"])
+	}
+
+	// Given 窗口内已重发 notifyResendRateLimit 条失败行
+	for i := range notifyResendRateLimit {
+		status, out := resend(seedSemanticsDelivery(t, hardeningUserID, "failed", 0))
+		if status != http.StatusOK {
+			t.Fatalf("窗口内第 %d 次重发 status=%d body=%v", i+1, status, out)
+		}
+	}
+	// Then 第 notifyResendRateLimit+1 次 → 429
+	status, out = resend(seedSemanticsDelivery(t, hardeningUserID, "failed", 0))
+	if status != http.StatusTooManyRequests || out["message_key"] != "notify.resendRateLimited" {
+		t.Fatalf("超限重发 status=%d key=%v, want 429 notify.resendRateLimited", status, out["message_key"])
+	}
+}
+
+// newQQBindRoleRouter QQ 绑定码两个端点（登录用户 uid，指定角色）。
+func newQQBindRoleRouter(h *Handlers, uid int64, role string) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("user_id", uid)
+		c.Set("role", role)
+		c.Set("username", "tester")
+		c.Next()
+	})
+	r.POST("/notification/qq/bind-code", h.PostQQBindCode)
+	r.GET("/notification/qq/bind-code", h.GetQQBindCode)
+	return r
+}
+
+func TestQQBind_nonAdminBindDoesNotBecomeGlobalBot(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	env := setupQQBindMock(t)
+	env.appID, env.secret, env.openid = "OWN-APP", "OWN-SEC", "o-scanner"
+	t.Cleanup(func() { _ = notify.ClearQQBotCredentials() })
+	if _, _, ok := notify.QQBotCredentialsPair(); ok {
+		t.Fatal("前置：全局 QQ 机器人凭据应未配置")
+	}
+	user := newQQBindRoleRouter(h, hardeningUserID, "user")
+	admin := newQQBindRoleRouter(h, hardeningAdminID, "admin")
+	bind := func(r *gin.Engine, who string) {
+		t.Helper()
+		if status, out := doNotifyRequest(t, r, http.MethodPost, "/notification/qq/bind-code", ""); status != http.StatusOK {
+			t.Fatalf("%s 取绑定码 status=%d body=%v", who, status, out)
+		}
+		status, out := doNotifyRequest(t, r, http.MethodGet, "/notification/qq/bind-code", "")
+		if status != http.StatusOK || out["data"].(map[string]any)["bound"] != true {
+			t.Fatalf("%s 轮询绑定 status=%d body=%v, want bound", who, status, out)
+		}
+	}
+
+	// When 非管理员完成一次扫码绑定（签发的机器人归扫码人）
+	bind(user, "非管理员")
+	// Then 他的机器人没有成为全局机器人（入站 WS 鉴权单源与全局回退凭据都不得被非管理员定义）
+	if appID, _, ok := notify.QQBotCredentialsPair(); ok {
+		t.Fatalf("非管理员的绑定写进了全局机器人凭据: appid=%s", appID)
+	}
+
+	// 回归形状：管理员的绑定照旧可以定全局
+	bind(admin, "管理员")
+	if appID, _, ok := notify.QQBotCredentialsPair(); !ok || appID != "OWN-APP" {
+		t.Fatalf("管理员的绑定未写入全局凭据: ok=%v appid=%q", ok, appID)
+	}
+}
+
+func TestCreateNotificationChannel_nonAdminQQPinsOnlyOwnBot(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	if err := notify.SaveQQBotCredentials("global-app", "global-sec"); err != nil {
+		t.Fatalf("set global qq cred: %v", err)
+	}
+	t.Cleanup(func() { _ = notify.ClearQQBotCredentials() })
+	// Given 用户本人刚扫码绑定了一个机器人（openid 归属这个机器人，不是全局那个）
+	qqTaskMu.Lock()
+	oldBound := qqBoundByUser
+	qqBoundByUser = map[int64]qqBoundCred{hardeningUserID: {AppID: "own-app", Secret: "own-sec", OpenID: "o-own"}}
+	qqTaskMu.Unlock()
+	t.Cleanup(func() {
+		qqTaskMu.Lock()
+		qqBoundByUser = oldBound
+		qqTaskMu.Unlock()
+	})
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
+
+	// When/Then 保存本人绑定的 openid → 钉的是本人绑定的机器人（openid 是机器人维度的标识，
+	// 必须由签发它的机器人发送），不是全局
+	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "my-qq", map[string]string{"openid": "o-own"}))
+	if status != http.StatusOK {
+		t.Fatalf("建 QQ 通道 status=%d body=%v", status, out)
+	}
+	if got := storedChannelTarget(t, createdChannelID(t, out)); got["appid"] != "own-app" || got["secret"] != "own-sec" || got["openid"] != "o-own" {
+		t.Fatalf("未钉本人绑定的机器人: %v", got)
+	}
+
+	// openid 与本人绑定对不上 → 不钉任何凭据（发送侧回退全局 / fail-loud），绝不把全局凭据钉进去
+	status, out = doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "other-qq", map[string]string{"openid": "o-other"}))
+	if status != http.StatusOK {
+		t.Fatalf("建另一 QQ 通道 status=%d body=%v", status, out)
+	}
+	if got := storedChannelTarget(t, createdChannelID(t, out)); len(got) != 1 || got["openid"] != "o-other" {
+		t.Fatalf("openid 对不上时钉了凭据: %v", got)
+	}
+}
+
+func TestQQBindCode_rateLimitedPerUser(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	seedHardeningUsers(t)
+	setupQQBindMock(t)
+	services.ResetNotifyActionWindowForTest()
+	user := newQQBindRoleRouter(h, hardeningUserID, "user")
+	user2 := newQQBindRoleRouter(h, hardeningUser2ID, "user")
+
+	// Given 窗口内已取满（每次取码都会外呼 QQ 的建码接口）
+	for i := range notifyBindRateLimit {
+		if status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/qq/bind-code", ""); status != http.StatusOK {
+			t.Fatalf("窗口内第 %d 次取码 status=%d body=%v", i+1, status, out)
+		}
+	}
+	// Then 第 notifyBindRateLimit+1 次 → 429；另一用户不受影响
+	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/qq/bind-code", "")
+	if status != http.StatusTooManyRequests || out["message_key"] != "notify.bindRateLimited" {
+		t.Fatalf("超限取码 status=%d key=%v, want 429 notify.bindRateLimited", status, out["message_key"])
+	}
+	if status, out := doNotifyRequest(t, user2, http.MethodPost, "/notification/qq/bind-code", ""); status == http.StatusTooManyRequests {
+		t.Fatalf("另一用户被牵连限流: %v", out)
+	}
+}

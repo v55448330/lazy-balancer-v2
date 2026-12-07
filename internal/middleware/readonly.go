@@ -120,15 +120,18 @@ func isSelfServicePath(path string) bool {
 }
 
 // notificationSelfServiceWrites 是通知中心「管理自己的通知及事件」里对非管理员放行的
-// 写路由（2026-12-07 用户裁定）。范围经安全评审后定为两步：本表先只收事件与日报
-// （订阅、规则更新与测试、日报保存/预览/测试、重发自己的投递）——它们只决定「发到
-// 用户已有的通道」。通道的新建/修改/删除/测试与绑定暂不放开：通道目标会让面板向
-// 任意地址发请求（本机 Caddy 管理接口在回环上且无鉴权）、并把全局机器人凭据钉进
-// 通道，出站与凭据防护落地后再加进本表。
+// 写路由（2026-12-07 用户裁定）：
+//   - 事件与日报 7 条（订阅、规则更新与测试、日报保存/预览/测试、重发自己的投递）——
+//     只决定「发到用户已有的通道」；
+//   - 通道与绑定 7 条（通道的新建/修改/删除/测试、绑定会话的发起与取消、QQ 绑定码）——
+//     在出站与凭据防护落地后放开（2026-12-07 第二步）：属主不是管理员的 webhook 通道
+//     只能指向公网地址（保存时校验 + 发送时拨号闸，见 notify/outbound_guard.go）；机器人
+//     凭据键只由管理员提交，列表对非管理员属主隐藏；每人通道数有上限；测试与重发按
+//     用户限流。
 //
 // 逐条登记「方法 + 路由模板」而不用前缀：同域的 settings / wx/qr / admin/* /
-// daily/trigger 是管理动作（admin 组）。属主校验在各 handler：订阅、日报、重发
-// 恒作用于本人；规则更新与测试仅管理员可经 ?user_id 代管。清单与路由表的对应由
+// daily/trigger 是管理动作（admin 组）。属主校验在各 handler：订阅、日报、重发、
+// 通道恒作用于本人；规则更新与测试仅管理员可经 ?user_id 代管。清单与路由表的对应由
 // TestNotificationWriteRoutes_areAllClassified 钉住（新增通知写路由必须先归类——
 // 通知中心上线时正是漏了这一步，非管理员的保存请求全部 403）。
 // 从节点与非管理员只读 Key 不受本表影响：前者仍只读，后者由 apiKeyReadOnlyGuard
@@ -141,6 +144,13 @@ var notificationSelfServiceWrites = map[string]struct{}{
 	http.MethodPut + " /api/v1/notification/daily":                  {},
 	http.MethodPost + " /api/v1/notification/daily/preview":         {},
 	http.MethodPost + " /api/v1/notification/daily/test":            {},
+	http.MethodPost + " /api/v1/notification/channels":              {},
+	http.MethodPut + " /api/v1/notification/channels/:id":           {},
+	http.MethodDelete + " /api/v1/notification/channels/:id":        {},
+	http.MethodPost + " /api/v1/notification/channels/:id/test":     {},
+	http.MethodPost + " /api/v1/notification/bind-session":          {},
+	http.MethodDelete + " /api/v1/notification/bind-session":        {},
+	http.MethodPost + " /api/v1/notification/qq/bind-code":          {},
 }
 
 // isNotificationSelfServiceWrite 报告「方法 + 路由模板」是否属于通知中心的自助写。

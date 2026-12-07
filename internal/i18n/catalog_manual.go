@@ -56,6 +56,13 @@ func init() {
 	Register("notify.deliverySubscriptionLookupExhausted", "订阅查询失败: %s（连续失败 %s 次）")
 	// 跨属主（非属主且非管理员）查看他人投递记录时的错误占位。
 	Register("notify.deliveryErrorMasked", "（错误详情仅属主可见）")
+	Register("notify.webhookTargetNotAllowed", "webhook 目标不允许指向内网或回环地址")
+	Register("notify.channelTargetFieldNotAllowed", "通道目标不允许包含字段: %s")
+	Register("notify.channelLimitReached", "通道数量已达上限（%d 条）")
+	Register("notify.testRateLimited", "测试发送过于频繁，请稍后再试")
+	Register("notify.deliveryNotResendable", "该投递已送达或正在投递，无需重发")
+	Register("notify.resendRateLimited", "重发过于频繁，请稍后再试")
+	Register("notify.bindRateLimited", "绑定操作过于频繁，请稍后再试")
 
 	// MCP 会话可见性与统计（通知中心）响应词条：只有键与中文母本，英文译文归前端。
 	Register("apikey.mcpDisabled", "MCP 已停用")

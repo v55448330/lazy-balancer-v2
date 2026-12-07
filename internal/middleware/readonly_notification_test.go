@@ -12,17 +12,17 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/notify"
 )
 
-// 通知中心写路由的分类（2026-12-07 用户裁定：非管理员可以管理自己的通知及事件；
-// 范围经安全评审后裁定为两步走）：
-//   - 自助写（已放开）：主节点上非管理员放行到 handler——事件与日报 7 条
-//     （订阅、规则更新与测试、日报保存/预览/测试、重发自己的投递）；
-//   - 暂不放开：通道的新建/修改/删除/测试、绑定会话、QQ 绑定码 7 条——通道目标会让
-//     面板向任意地址发请求、并把全局机器人凭据钉进通道，出站与凭据防护落地后才放开；
+// 通知中心写路由的分类（2026-12-07 用户裁定：非管理员可以管理自己的通知及事件）：
+//   - 自助写：主节点上非管理员放行到 handler（属主校验在各 handler）——事件与日报
+//     7 条（订阅、规则更新与测试、日报保存/预览/测试、重发自己的投递）+ 通道与绑定
+//     7 条（通道的新建/修改/删除/测试、绑定会话的发起与取消、QQ 绑定码）。通道这
+//     7 条在出站与凭据防护落地后才加进登记，见 readonly.go 的说明；
 //   - 管理写：admin 组，非管理员 403「需要管理员权限」。
 //
-// 三份清单合起来必须恰好覆盖路由表里 /api/v1/notification 下的全部写路由：新增
+// 两份清单合起来必须恰好覆盖路由表里 /api/v1/notification 下的全部写路由：新增
 // 通知写路由必须先归类。通知中心上线时正是漏了这一步，非管理员的保存请求全部 403。
 
 const notificationRoutePrefix = "/api/v1/notification"
@@ -34,8 +34,8 @@ type notificationRouteProbe struct {
 	body   string
 }
 
-// notificationSelfServiceProbes 已放开的自助写路由探针，键 = 「方法 + 路由模板」，
-// 与守卫登记（notificationSelfServiceWrites）同键——登记里的每一条都必须被路由级测到。
+// notificationSelfServiceProbes 自助写路由的探针，键 = 「方法 + 路由模板」，与守卫登记
+// （notificationSelfServiceWrites）同键——登记里的每一条都必须被路由级测到。
 var notificationSelfServiceProbes = map[string]notificationRouteProbe{
 	"PUT /api/v1/notification/subscriptions":          {http.MethodPut, "/api/v1/notification/subscriptions", `{}`},
 	"POST /api/v1/notification/deliveries/:id/resend": {http.MethodPost, "/api/v1/notification/deliveries/999999/resend", ``},
@@ -44,18 +44,13 @@ var notificationSelfServiceProbes = map[string]notificationRouteProbe{
 	"PUT /api/v1/notification/daily":                  {http.MethodPut, "/api/v1/notification/daily", `{}`},
 	"POST /api/v1/notification/daily/preview":         {http.MethodPost, "/api/v1/notification/daily/preview", `{}`},
 	"POST /api/v1/notification/daily/test":            {http.MethodPost, "/api/v1/notification/daily/test", ``},
-}
-
-// notificationDeferredProbes 暂不放开的自助写路由（通道与绑定）：主节点上对非管理员
-// 仍 403「非管理员用户只读」。出站与凭据防护落地后挪进上面的清单。
-var notificationDeferredProbes = map[string]notificationRouteProbe{
-	"POST /api/v1/notification/channels":          {http.MethodPost, "/api/v1/notification/channels", `{}`},
-	"PUT /api/v1/notification/channels/:id":       {http.MethodPut, "/api/v1/notification/channels/999999", `{}`},
-	"DELETE /api/v1/notification/channels/:id":    {http.MethodDelete, "/api/v1/notification/channels/999999", ``},
-	"POST /api/v1/notification/channels/:id/test": {http.MethodPost, "/api/v1/notification/channels/999999/test", `{}`},
-	"POST /api/v1/notification/bind-session":      {http.MethodPost, "/api/v1/notification/bind-session", `{}`},
-	"DELETE /api/v1/notification/bind-session":    {http.MethodDelete, "/api/v1/notification/bind-session", ``},
-	"POST /api/v1/notification/qq/bind-code":      {http.MethodPost, "/api/v1/notification/qq/bind-code", `{}`},
+	"POST /api/v1/notification/channels":              {http.MethodPost, "/api/v1/notification/channels", `{}`},
+	"PUT /api/v1/notification/channels/:id":           {http.MethodPut, "/api/v1/notification/channels/999999", `{}`},
+	"DELETE /api/v1/notification/channels/:id":        {http.MethodDelete, "/api/v1/notification/channels/999999", ``},
+	"POST /api/v1/notification/channels/:id/test":     {http.MethodPost, "/api/v1/notification/channels/999999/test", `{}`},
+	"POST /api/v1/notification/bind-session":          {http.MethodPost, "/api/v1/notification/bind-session", `{}`},
+	"DELETE /api/v1/notification/bind-session":        {http.MethodDelete, "/api/v1/notification/bind-session", ``},
+	"POST /api/v1/notification/qq/bind-code":          {http.MethodPost, "/api/v1/notification/qq/bind-code", `{}`},
 }
 
 // notificationAdminOnlyProbes 通知中心的管理写路由（admin 组）：对非管理员恒 403「需要管理员权限」。
@@ -96,15 +91,25 @@ func sortedNotificationProbeRoutes(probes map[string]notificationRouteProbe) []s
 	return routes
 }
 
+// isolateQQBindTaskEndpoint 让「QQ 绑定码」探针密闭：handler 会真实调用 QQ 的建码
+// 接口，测试里把它指到本机关闭端口（连接被拒，handler 回 502），不向第三方发请求。
+func isolateQQBindTaskEndpoint(t *testing.T) {
+	t.Helper()
+	old := notify.BindTaskURL
+	notify.BindTaskURL = "http://127.0.0.1:1/a166-closed-port"
+	t.Cleanup(func() { notify.BindTaskURL = old })
+}
+
 func TestSetupRouter_nonAdminCanManageOwnNotificationEvents(t *testing.T) {
 	router := newMiddlewareTestRouter(t)
+	isolateQQBindTaskEndpoint(t)
 	if _, err := db.DB.Exec(`INSERT INTO users (id,username,password_hash,role,is_enabled,password_version)
 		VALUES (402,'notify-user','x','user',1,0)`); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
 	token := signNotificationRouteTestToken(t, 402, "notify-user")
 
-	// When 非管理员在主节点逐个打已放开的事件与日报写路由
+	// When 非管理员在主节点逐个打通知中心的自助写路由
 	for _, route := range sortedNotificationProbeRoutes(notificationSelfServiceProbes) {
 		probe := notificationSelfServiceProbes[route]
 		response := serveNotificationProbe(router, token, probe.method, probe.path, probe.body)
@@ -112,15 +117,6 @@ func TestSetupRouter_nonAdminCanManageOwnNotificationEvents(t *testing.T) {
 		// 任何 403 都说明被某一道守卫拦下（挪进 admin 组、被别的门拦下都在内）。
 		if response.Code == http.StatusForbidden {
 			t.Errorf("%s 被 403 拦下，未到达 handler: %s", route, response.Body.String())
-		}
-	}
-
-	// 通道与绑定的写路由在出站与凭据防护落地前不放开
-	for _, route := range sortedNotificationProbeRoutes(notificationDeferredProbes) {
-		probe := notificationDeferredProbes[route]
-		response := serveNotificationProbe(router, token, probe.method, probe.path, probe.body)
-		if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "非管理员用户只读") {
-			t.Errorf("%s status=%d body=%q, want 403 非管理员用户只读（防护落地前不放开）", route, response.Code, response.Body.String())
 		}
 	}
 }
@@ -149,6 +145,7 @@ func TestSetupRouter_notificationAdminOnlyWritesStayAdminOnly(t *testing.T) {
 
 func TestSetupRouter_nonAdminNotificationWritesStillBlockedOnSlaveAndForReadOnlyKeys(t *testing.T) {
 	router := newMiddlewareTestRouter(t)
+	isolateQQBindTaskEndpoint(t)
 	// 夹具同时建用户与其只读 Key（非管理员属主的 Key 生产写侧恒 read_only=1）。
 	const userKey = "lb_sk_notify-user3-key"
 	addRouteTestAPIKeyWithReadOnly(t, 404, "notify-user3", "user", userKey, true)
@@ -179,10 +176,9 @@ func TestSetupRouter_nonAdminNotificationWritesStillBlockedOnSlaveAndForReadOnly
 	}
 }
 
-// 登记完整性：路由表里 /api/v1/notification 下的写路由，必须恰好等于「自助写 ∪ 暂不放开
-// ∪ 管理写」。少归类 = 新路由上线时没人决定它对非管理员开不开（本批缺陷的成因）；
-// 多登记 = 清单里有已下线或拼错的路由（永远不会命中）。探针清单与守卫登记同键，
-// 暂不放开的路由不得出现在守卫登记里——杜绝两处清单漂移。
+// 登记完整性：路由表里 /api/v1/notification 下的写路由，必须恰好等于「自助写 ∪ 管理写」。
+// 少归类 = 新路由上线时没人决定它对非管理员开不开（本批缺陷的成因）；多登记 = 清单里
+// 有已下线或拼错的路由（永远不会命中）。探针清单与守卫登记同键，杜绝两处清单漂移。
 func TestNotificationWriteRoutes_areAllClassified(t *testing.T) {
 	router := newMiddlewareTestRouter(t)
 	registered := map[string]struct{}{}
@@ -193,17 +189,17 @@ func TestNotificationWriteRoutes_areAllClassified(t *testing.T) {
 		registered[route.Method+" "+route.Path] = struct{}{}
 	}
 	classified := map[string]struct{}{}
-	for _, probes := range []map[string]notificationRouteProbe{notificationSelfServiceProbes, notificationDeferredProbes, notificationAdminOnlyProbes} {
+	for _, probes := range []map[string]notificationRouteProbe{notificationSelfServiceProbes, notificationAdminOnlyProbes} {
 		for route := range probes {
 			if _, dup := classified[route]; dup {
-				t.Errorf("路由在多份清单里重复出现: %s", route)
+				t.Errorf("路由在两份清单里重复出现: %s", route)
 			}
 			classified[route] = struct{}{}
 		}
 	}
 	for route := range registered {
 		if _, ok := classified[route]; !ok {
-			t.Errorf("通知写路由未归类（新增路由必须先归入自助写 / 暂不放开 / 管理写）: %s", route)
+			t.Errorf("通知写路由未归类（新增路由必须先归入自助写或管理写）: %s", route)
 		}
 	}
 	for route := range classified {
@@ -211,19 +207,19 @@ func TestNotificationWriteRoutes_areAllClassified(t *testing.T) {
 			t.Errorf("清单里的路由不在路由表中（拼错或已下线）: %s", route)
 		}
 	}
-	// 守卫登记 == 已放开的探针清单；暂不放开的路由不得被登记
+	// 守卫登记 == 自助写探针清单
 	if len(notificationSelfServiceWrites) != len(notificationSelfServiceProbes) {
-		t.Errorf("自助写登记 %d 条 ≠ 已放开探针 %d 条", len(notificationSelfServiceWrites), len(notificationSelfServiceProbes))
+		t.Errorf("自助写登记 %d 条 ≠ 探针 %d 条", len(notificationSelfServiceWrites), len(notificationSelfServiceProbes))
 	}
 	for route := range notificationSelfServiceWrites {
 		if _, ok := notificationSelfServiceProbes[route]; !ok {
 			t.Errorf("自助写登记缺少路由级探针: %s", route)
 		}
 	}
-	for route := range notificationDeferredProbes {
+	for route := range notificationSelfServiceProbes {
 		method, path, _ := strings.Cut(route, " ")
-		if isNotificationSelfServiceWrite(method, path) {
-			t.Errorf("暂不放开的路由出现在守卫登记里: %s", route)
+		if !isNotificationSelfServiceWrite(method, path) {
+			t.Errorf("探针清单里的路由没有登记进守卫: %s", route)
 		}
 	}
 }

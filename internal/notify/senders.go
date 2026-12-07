@@ -125,7 +125,11 @@ func testChannel(ctx context.Context, typ, targetJSON string) error {
 	return s.Test(ctx, targetJSON)
 }
 
-// TestChannel 通道测试（导出：handlers 通知中心「测试」按钮）。
-func TestChannel(ctx context.Context, typ, targetJSON string) error {
+// TestChannel 通道测试（导出：handlers 通知中心「测试」按钮）。restricted=通道属主
+// 不是管理员：出站受拨号闸约束（outbound_guard.go）。
+func TestChannel(ctx context.Context, typ, targetJSON string, restricted bool) error {
+	if restricted {
+		ctx = withRestrictedOutbound(ctx)
+	}
 	return testChannel(ctx, typ, targetJSON)
 }

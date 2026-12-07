@@ -108,7 +108,10 @@ var testOnlyEntryList = map[string]bool{
 	"forgetIPListRenderRefForTest":            true,
 	"resetSecurityEventsMappingsCacheForTest": true,
 	"ResetRuntimeAdminTLSForTest":             true,
-	"ClearThreatUpdateManagerForTest":         true,
+	// 通知中心外发动作限流窗口的复位缝（有意留驻产品文件：Reset 入口被 handlers
+	// 测试跨包消费、窗口是进程级状态——宿主不可能在 *_test.go；同带 //testseam: 标记）。
+	"ResetNotifyActionWindowForTest":  true,
+	"ClearThreatUpdateManagerForTest": true,
 }
 
 // productTestOnlyViolations 扫描单个产品文件源码，返回违规描述（空切片=通过）。

@@ -23,7 +23,8 @@ func TestUpdateNotificationChannel_targetChangeClearsStaleTestStatus(t *testing.
 	r.Use(func(c *gin.Context) {
 		c.Set("user_id", int64(7))
 		c.Set("username", "tester")
-		c.Set("role", "user")
+		// 提交带凭据键的 target 是管理员操作（非管理员提交凭据键恒 400，见 hardening 测试）
+		c.Set("role", "admin")
 		c.Next()
 	})
 	r.PUT("/notification/channels/:id", h.UpdateNotificationChannel)

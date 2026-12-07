@@ -116,6 +116,10 @@ func (webhookSender) Send(ctx context.Context, targetJSON string, msg Message) e
 		req.Header.Set(k, v)
 	}
 	client := &http.Client{Timeout: webhookTimeout}
+	if outboundRestricted(ctx) {
+		// 属主不是管理员的通道：出站受拨号闸约束（非公网目标拨号前被拒、不跟随重定向）。
+		client = restrictedWebhookClient
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("webhook 请求失败: %w", err)

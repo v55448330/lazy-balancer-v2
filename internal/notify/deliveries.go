@@ -20,6 +20,8 @@ type deliveryTarget struct {
 	Type        string
 	Target      string // JSON 配置（webhook URL / email / qq openid / clawbot endpoint…）
 	StyleConfig string // 消息样式 JSON（payload_template/subject_template/msg_type/daily_format）
+	// Restricted=属主不是管理员：出站受拨号闸约束（见 outbound_guard.go）。
+	Restricted bool
 }
 
 // pendingDeliveries 取一批 pending 投递行（FIFO，单批上限防长时间占锁）。
@@ -65,12 +67,16 @@ func pendingDeliveries(limit int) ([]struct {
 	return out, rows.Err()
 }
 
-// channelsForUser 取用户全部启用通道（名/类型+目标）。停用账号不外发——停用前
-// 已入队的投递行在发送时刻不再投递；此时返回 ErrAccountDisabled，让调用方把原因
-// 写准（而不是「无启用的通知通道」）。
+// channelsForUser 取用户全部启用通道（名/类型+目标+是否受限）。停用账号不外发——
+// 停用前已入队的投递行在发送时刻不再投递；此时返回 ErrAccountDisabled，让调用方把
+// 原因写准（而不是「无启用的通知通道」）。Restricted=属主不是管理员，出站受拨号闸
+// 约束（outbound_guard.go）；账号行缺失不算受限（行缺失≠停用，沿用既有投递行为）。
+// 属主别名取不常见名：可投递谓词自带 lb_acc，撞名会让判定退化。
 func channelsForUser(userID int64) ([]deliveryTarget, error) {
-	rows, err := db.DB.Query(`SELECT id, name, type, target, COALESCE(style_config,'{}') FROM notification_channels WHERE user_id=? AND enabled=1
-		AND `+AccountDeliverableSQL("notification_channels.user_id")+` ORDER BY id`, userID)
+	rows, err := db.DB.Query(`SELECT c.id, c.name, c.type, c.target, COALESCE(c.style_config,'{}'),
+		EXISTS(SELECT 1 FROM users lb_owner WHERE lb_owner.id=c.user_id) AND COALESCE((SELECT lb_owner.role FROM users lb_owner WHERE lb_owner.id=c.user_id), '') <> 'admin'
+		FROM notification_channels c WHERE c.user_id=? AND c.enabled=1
+		AND `+AccountDeliverableSQL("c.user_id")+` ORDER BY c.id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +84,7 @@ func channelsForUser(userID int64) ([]deliveryTarget, error) {
 	var out []deliveryTarget
 	for rows.Next() {
 		var t deliveryTarget
-		if err := rows.Scan(&t.ChannelID, &t.Name, &t.Type, &t.Target, &t.StyleConfig); err != nil {
+		if err := rows.Scan(&t.ChannelID, &t.Name, &t.Type, &t.Target, &t.StyleConfig, &t.Restricted); err != nil {
 			return nil, err
 		}
 		out = append(out, t)

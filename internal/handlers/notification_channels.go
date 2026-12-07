@@ -148,6 +148,25 @@ func (h *Handlers) ListNotificationChannels(c *gin.Context) {
 		}
 		out = append(out, r)
 	}
+	// 属主不是管理员的机器人通道：凭据键不出读侧——属主本人也只看到接收者（凭据
+	// 来自管理员配置的机器人）。非属主视角的整体脱敏是既有口径，在上面。
+	ownRestricted, ownChecked := false, false
+	for i := range out {
+		if out[i].UserID != uid || len(botChannelCredentialKeys[out[i].Type]) == 0 {
+			continue
+		}
+		if !ownChecked {
+			var err error
+			if ownRestricted, err = channelOwnerRestricted(uid); err != nil {
+				c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
+				return
+			}
+			ownChecked = true
+		}
+		if ownRestricted {
+			out[i].Target = stripBotChannelCredentials(out[i].Type, out[i].Target)
+		}
+	}
 	if err := rows.Err(); err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
 		return
@@ -391,6 +410,19 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetValidationFailed", apimsg.ErrMsg(err)))
 		return
 	}
+	// 属主即操作者：非管理员的 webhook 只能指向公网地址，且不得提交机器人凭据键
+	// （凭据来自管理员配置的机器人；他的通道用全局机器人，发送侧回退）。
+	admin := isAdminRequest(c)
+	if !admin {
+		if err := rejectBotCredentials(req.Type, req.Target); err != nil {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetFieldNotAllowed", apimsg.ErrMsg(err)))
+			return
+		}
+		if req.Type == channelTypeWebhook && !notify.WebhookTargetPublic(c.Request.Context(), webhookTargetURL(req.Target)) {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.webhookTargetNotAllowed"))
+			return
+		}
+	}
 	styleConfig := "{}"
 	if len(req.StyleConfig) > 0 {
 		normalized, err := validateChannelStyle(req.Type, req.StyleConfig)
@@ -400,14 +432,29 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		}
 		styleConfig = notify.CanonicalTemplateScope(normalized, "")
 	}
-	// 多机器人：target 钉住 bot 凭据（出站按 target 凭据鉴权）。
-	target := pinBotChannelTarget(uid, req.Type, req.Target)
+	// 多机器人：管理员建的通道 target 钉住 bot 凭据（出站按 target 凭据鉴权）。
+	// 属主不是管理员的通道只钉本人扫码绑定下发的机器人凭据——openid 是机器人维度
+	// 的标识；全局凭据不钉进他的行（读侧对这类属主一律隐藏凭据键）。
+	target := req.Target
+	if admin {
+		target = pinBotChannelTarget(uid, req.Type, req.Target)
+	} else {
+		target = pinOwnBotChannelTarget(uid, req.Type, req.Target)
+	}
 	// 同 user+type+target 唯一约束：先查既有行幂等复用（扫码绑定后重复保存
 	// 是正常路径——openid 不变，二次提交不是错误），并发窗口 INSERT 仍撞
 	// 约束时同口径处理。
 	if id, ok := findExistingNotificationChannel(uid, req.Type, target, req.Target); ok {
 		clearBindSessionsForRobotChannel(uid, req.Type)
 		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"id": id, "reused": true}})
+		return
+	}
+	// 通道数上限只拦新增：重复保存既有通道（扫码绑定后的正常路径）在上面按幂等返回。
+	if n, err := countUserChannels(uid); err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
+		return
+	} else if n >= maxChannelsPerUser {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelLimitReached", maxChannelsPerUser))
 		return
 	}
 	res, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, style_config, enabled, created_at, updated_at)
@@ -455,6 +502,12 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 		c.JSON(http.StatusForbidden, apimsg.Envelope(403, "notify.canOnlyManageOwnChannel"))
 		return
 	}
+	// 出站与凭据约束按属主算（管理员代管他人通道时同样生效）。
+	ownerRestricted, err := channelOwnerRestricted(owner)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
+		return
+	}
 	var req struct {
 		Name        string          `json:"name"`
 		Target      string          `json:"target"`
@@ -488,6 +541,16 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetValidationFailed", apimsg.ErrMsg(err)))
 			return
 		}
+		if !admin {
+			if err := rejectBotCredentials(typ, req.Target); err != nil {
+				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetFieldNotAllowed", apimsg.ErrMsg(err)))
+				return
+			}
+		}
+		if typ == channelTypeWebhook && ownerRestricted && !notify.WebhookTargetPublic(c.Request.Context(), webhookTargetURL(req.Target)) {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.webhookTargetNotAllowed"))
+			return
+		}
 		// 旧前端兜底：列表对非属主 target 整体脱敏，旧版编辑把掩码串当新目标
 		// 回写（形如 {"openid":"{\"o***6\"}"}）。服务端识别「内层值等于当前目标
 		// 的脱敏串」→ 视为未变更，跳过 target 更新——不能让前端版本决定数据安全。
@@ -518,7 +581,18 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 		}
 	}
 	if req.Target != "" {
-		target := pinBotChannelTarget(owner, typ, req.Target)
+		// 多机器人凭据：管理员属主的通道照旧钉住（缺凭据才钉）；属主不是管理员的
+		// 通道不钉——提交里缺的凭据键用库内已有的（管理员替他建的存量行），不随
+		// 一次普通编辑丢失、换成全局机器人发送。
+		target := req.Target
+		if ownerRestricted {
+			target = pinOwnBotChannelTarget(owner, typ, restoreStoredBotCredentials(typ, req.Target, currentTarget))
+		} else {
+			target = pinBotChannelTarget(owner, typ, req.Target)
+		}
+		if sameChannelTarget(target, currentTarget) {
+			target = currentTarget // 键序/空白差异不算目标变更（不清测试结果）
+		}
 		if target != currentTarget {
 			// 目标已变=旧验证结论失效：不能把重绑前的“验证失败”继续显示在
 			// 新 bot 上（用户可见“绑定成功但验证失败”根因）。落为未验证，
@@ -608,6 +682,11 @@ func (h *Handlers) DeleteNotificationChannel(c *gin.Context) {
 func (h *Handlers) TestNotificationChannel(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
 	uid := contextUserID(c)
+	// 限流先于通道查询：被限流的请求不区分「通道存在 / 属主是谁」，不外发也不泄露存在性。
+	if !notifyTestAllowed(uid) {
+		c.JSON(http.StatusTooManyRequests, apimsg.Envelope(429, "notify.testRateLimited"))
+		return
+	}
 	admin := isAdminRequest(c)
 	var typ, target, name, style string
 	var owner int64
@@ -623,10 +702,16 @@ func (h *Handlers) TestNotificationChannel(c *gin.Context) {
 		c.JSON(http.StatusForbidden, apimsg.Envelope(403, "notify.canOnlyTestOwnChannel"))
 		return
 	}
+	// 出站约束按属主算（管理员代测非管理员属主的通道时同样受限）。
+	ownerRestricted, err := channelOwnerRestricted(owner)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
+		return
+	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
 	defer cancel()
 	// 测试与真实投递同口径：样式（method/headers/模板）合并进 target，否则 GET/自定义头不生效。
-	err := notify.TestChannel(ctx, typ, notify.MergeStyleIntoTarget(target, style))
+	err = notify.TestChannel(ctx, typ, notify.MergeStyleIntoTarget(target, style), ownerRestricted)
 	ok := err == nil
 	if _, err := db.DB.Exec(`UPDATE notification_channels SET last_test_at=datetime('now'), last_test_ok=? WHERE id=?`, boolToInt(ok), id); err != nil {
 		// 回写失败不改变回执（测试消息已外发、留痕另落），但必须可追查。

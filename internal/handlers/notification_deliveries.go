@@ -238,7 +238,8 @@ func (h *Handlers) ListNotificationDeliveries(c *gin.Context) {
 }
 
 // ResendNotificationDelivery POST /notification/deliveries/:id/resend——
-// 属主或管理员把非 pending 投递重置回 pending 并唤醒投递循环。
+// 属主或管理员把失败态投递（failed / dead / partial）重置回 pending 并唤醒投递
+// 循环；已送达的投递没有重发语义（重发=同一消息再发一遍）。按用户限流。
 // body {"failed_only": bool}：failed_only 且 partial 时只重发失败通道
 // （retry_channel_ids 过滤，派发消费后清空）；否则重发全部通道。空 body=全量。
 // 审计详情=投递标题+通道名（禁「投递 #id」形态）。
@@ -277,6 +278,14 @@ func (h *Handlers) ResendNotificationDelivery(c *gin.Context) {
 	}
 	if status == "pending" {
 		c.JSON(http.StatusConflict, apimsg.Envelope(409, "notify.deliveryAlreadyQueued"))
+		return
+	}
+	if status != "failed" && status != "dead" && status != "partial" {
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, "notify.deliveryNotResendable"))
+		return
+	}
+	if !notifyResendAllowed(uid) {
+		c.JSON(http.StatusTooManyRequests, apimsg.Envelope(429, "notify.resendRateLimited"))
 		return
 	}
 	// 审计通道名在重置前取快照（重置唤醒投递后结果行可能追加）。

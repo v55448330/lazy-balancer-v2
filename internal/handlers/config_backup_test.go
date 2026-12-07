@@ -33,6 +33,10 @@ import (
 // + 隔离 DB）。
 func newBackupTestHandlers(t *testing.T) *Handlers {
 	t.Helper()
+	// 通知测试/重发的限流窗口是进程级状态：每个用例从空窗口开始、结束清空。否则
+	// 同包用例按同一 uid 跨用例累计，先跑的用例会让后面的用例莫名 429。
+	services.ResetNotifyActionWindowForTest()
+	t.Cleanup(services.ResetNotifyActionWindowForTest)
 	oldDB, oldMetricsDB, oldAuditDB := db.DB, db.MetricsDB, db.AuditDB
 	if err := db.Initialize(t.TempDir()); err != nil {
 		t.Fatalf("initialize test database: %v", err)

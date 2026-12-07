@@ -38,6 +38,12 @@ type qqBoundCred struct {
 // PostQQBindCode 生成扫码绑定二维码（旧任务作废）。
 func (h *Handlers) PostQQBindCode(c *gin.Context) {
 	uid := contextUserID(c)
+	// 取码每次都会外呼 QQ 的建码接口：按用户限流（通道与绑定放开给非管理员后，
+	// 任何登录用户都能触发）。
+	if !notifyBindAllowed(uid) {
+		c.JSON(http.StatusTooManyRequests, apimsg.Envelope(429, "notify.bindRateLimited"))
+		return
+	}
 	qrContent, task, err := notify.CreateBindTask()
 	if err != nil {
 		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.qqBindTaskCreateFailed", err.Error()))
@@ -85,14 +91,17 @@ func (h *Handlers) GetQQBindCode(c *gin.Context) {
 		return
 	}
 
-	// completed：首个 bot 凭据落全局（入站 WS 鉴权单源）；后续绑定不覆盖
-	// 全局（覆盖=连接 Daemon 重连老 bot 掉线根因），凭据记入 qqBoundByUser
-	// 供保存通道时钉入 target。通道创建不在此处——「保存」动作是建通道的
-	// 唯一入口（此前绑定完成即 upsert 通道，导致「删除通道→重新绑定→保存」
-	// 被误判已存在）。
-	if _, err := notify.SaveQQBotCredentialsIfAbsent(result.AppID, result.AppSecret); err != nil {
-		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.qqBindCredentialSaveFailed", err))
-		return
+	// 全局机器人凭据只由管理员的绑定来定（入站 WS 鉴权单源 + 无本人绑定者的回退
+	// 发送凭据）：扫码的人决定签发哪个机器人，非管理员绑定时全局未配置也不得把
+	// 自己的机器人变成全局——他的凭据只记入 qqBoundByUser（保存通道时钉进本人
+	// 通道）。后续绑定不覆盖全局（覆盖=连接 Daemon 重连老 bot 掉线根因）。通道
+	// 创建不在此处——「保存」动作是建通道的唯一入口（此前绑定完成即 upsert 通道，
+	// 导致「删除通道→重新绑定→保存」被误判已存在）。
+	if isAdminRequest(c) {
+		if _, err := notify.SaveQQBotCredentialsIfAbsent(result.AppID, result.AppSecret); err != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.qqBindCredentialSaveFailed", err))
+			return
+		}
 	}
 	qqTaskMu.Lock()
 	delete(qqTaskByUser, uid)

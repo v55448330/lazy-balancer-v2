@@ -206,6 +206,9 @@ func wxChannelCredentialsConfigured(targetJSON string) bool {
 // sendOneChannel 单通道发送（含整信重试 1 次与就绪门），不落库。多片微信
 // 消息部分送达（errWxChunksPartiallySent，见 sendWxMessage）不整信重发。
 func sendOneChannel(ctx context.Context, ch deliveryTarget, channelTpl, eventTpl string, msg Message) channelSendResult {
+	if ch.Restricted {
+		ctx = withRestrictedOutbound(ctx)
+	}
 	// 通道就绪门（2026-11-22 用户裁定）：微信会话失效后不再允许发送，
 	// 跳过并留可见原因（投递记录可见），直到重新绑定且会话就绪。未配置
 	// 凭据与会话过期是两种用户动作，文案必须区分。

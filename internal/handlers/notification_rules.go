@@ -724,6 +724,11 @@ func (h *Handlers) TestNotificationRule(c *gin.Context) {
 	} else if specified {
 		uid = v
 	}
+	// 测试发送按操作者限流（与管理员代管视角的 uid 无关）：入队即外发一次。
+	if !notifyTestAllowed(contextUserID(c)) {
+		c.JSON(http.StatusTooManyRequests, apimsg.Envelope(429, "notify.testRateLimited"))
+		return
+	}
 	ruleID := c.Param("id")
 	if len(ruleID) < 7 || ruleID[:6] != "group:" {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.invalidRuleId", ruleID))
@@ -773,6 +778,10 @@ func (h *Handlers) TestNotificationDaily(c *gin.Context) {
 		return
 	}
 	uid := contextUserID(c)
+	if !notifyTestAllowed(uid) {
+		c.JSON(http.StatusTooManyRequests, apimsg.Envelope(429, "notify.testRateLimited"))
+		return
+	}
 	if err := notify.DeliverDailyForUser(uid, time.Now()); err != nil {
 		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.dailyReportSendFailed", apimsg.ErrMsg(err)))
 		return
