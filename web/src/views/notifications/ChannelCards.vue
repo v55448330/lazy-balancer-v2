@@ -130,6 +130,14 @@
               <el-radio-button value="chat_id">chat_id</el-radio-button>
             </el-radio-group>
           </el-form-item>
+          <!-- 配对引导：落在它解释的字段下方（凭据/接收者类型），位置与内容不随
+               配对状态变化（2026-12-08 二轮实测裁定：点击生成后描述不再变）。
+               分区级 FormNote（非字段说明，不进 form-item——DD-3/DS-NS 口径） -->
+          <FormNote block v-if="drawerForm.type === 'feishu'">
+            <p>① {{ t('app.notification.channels.feishuGuideApp') }}</p>
+            <p>② {{ t('app.notification.channels.feishuGuideCreds') }}</p>
+            <p>③ {{ t('app.notification.channels.feishuGuideBind') }}</p>
+          </FormNote>
           <el-divider />
           <div class="bind-area bind-center">
             <div class="bind-helper">
@@ -139,16 +147,7 @@
               <el-alert v-if="fsPairPhase === 'confirmed'" type="success" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindConfirmed') }}</template>
               </el-alert>
-              <!-- 本分区唯一说明块：配对操作说明（§26-5：每分区最多一条）——
-                   三步各一行短句，避免整段密排（2026-12-08 用户裁定） -->
-              <FormNote block>
-                <template v-if="fsPairPhase !== 'awaiting'">
-                  <p>① {{ t('app.notification.channels.feishuGuideApp') }}</p>
-                  <p>② {{ t('app.notification.channels.feishuGuideCreds') }}</p>
-                  <p>③ {{ t('app.notification.channels.feishuGuideBind') }}</p>
-                </template>
-                <p v-else><span v-for="(p, i) in fsParts(t('app.notification.channels.feishuPairAwait'), fsPairCode)" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
-              </FormNote>
+              <p v-if="fsPairPhase === 'awaiting'" class="bind-await-line"><span v-for="(p, i) in fsParts(t('app.notification.channels.feishuPairAwait'), fsPairCode)" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
             </div>
             <FormNote v-if="fsPairPhase === 'confirmed' && drawerForm.targetValue" :text="t('app.notification.channels.bindReceiverCaptured', { id: drawerForm.targetValue })" class="bind-receiver" />
           </div>
@@ -1223,6 +1222,9 @@ defineExpose({ fetchChannels })
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
+
+/* 配对等待说明：单行居中（加粗「绑定 码」段），与 QQ bind-tip 同形 */
+.bind-await-line { font-size: 12px; color: var(--text-regular); margin: 0; text-align: center; }
 
 .ch-head-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .ch-name { font-size: 14px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

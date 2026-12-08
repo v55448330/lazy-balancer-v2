@@ -415,10 +415,12 @@ func TestFeishuCard_shapesMultilineBody(t *testing.T) {
 			t.Errorf("卡片正文残留 %q: %q", bad, md)
 		}
 	}
-	if !strings.Contains(md, "通道：飞书\n\n状态：消息可达") {
-		t.Errorf("相邻非列表行应分段（\\n\\n）: %q", md)
+	// KV 行（通道/状态/说明）与标签列表统一为同一列表形态（2026-12-08 二轮实测
+	// 裁定：前后的标签行样式必须一致），连续列表行合并为单 \n 同段。
+	if !strings.Contains(md, "* 通道：飞书\n* 状态：消息可达，配置有效\n* **级别**： 信息\n* **发生时间**： 2026-12-08 13:27") {
+		t.Errorf("KV 行应转列表并与标签行同段（单 \\n）: %q", md)
 	}
-	if !strings.Contains(md, "* **级别**： 信息\n* **发生时间**： 2026-12-08 13:27") {
-		t.Errorf("连续列表行应保持同段（单 \\n），空标签行剔除: %q", md)
+	if !strings.Contains(md, "【Lazy Balancer】通知通道绑定成功\n\n* 通道：飞书") {
+		t.Errorf("非 KV 行保持独立段落（与列表间空行分段）: %q", md)
 	}
 }
