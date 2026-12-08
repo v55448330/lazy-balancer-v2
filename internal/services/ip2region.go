@@ -105,7 +105,7 @@ func SetIP2RegionV6Enabled(enabled bool) error {
 	}
 	// 开关落库后重建面板内存查询器：此前只有启动与库更新会重建，运行中打开开关后
 	// 引擎侧（Caddy apply）立即生效、面板侧 LookupRegion 对 IPv6 仍返回空，直到重启
-	// （audit167 A167-S07-P3-02）。重建失败不改变保存结果（配置已持久化，留痕）。
+	// 。重建失败不改变保存结果（配置已持久化，留痕）。
 	reloadIP2RegionForV6Toggle()
 	return nil
 }

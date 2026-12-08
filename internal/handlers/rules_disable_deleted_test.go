@@ -11,7 +11,7 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// 禁用规则撞上放锁窗口内的并发删除（audit167 A167-H08-P3-01）：失败留痕与响应
+// 禁用规则撞上放锁窗口内的并发删除：失败留痕与响应
 // 必须是「禁用」口径。abortIfRuleDeleted 被 UpdateRule 与 DisableRule 复用，此前
 // 两个入口都写「更新失败 / 本次更新已中止」——按「禁用失败」检索找不到这次尝试。
 func TestDisableRule_deletedInLockWindowUsesDisableWording(t *testing.T) {

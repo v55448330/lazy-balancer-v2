@@ -5488,7 +5488,7 @@ func cleanupUncommittedRuleCertsAfterCommitFailure(caddyID string) error {
 // （含上游、路径规则与运行路由）整体复活——删除结果被静默撤销，且
 // security_policy_bindings 已随删除清空，复活出的是「零策略」规则。
 // opName 区分调用入口的审计/日志动作词与响应键（更新 / 禁用）——两个入口共用
-// 同一复核，留痕与提示必须各说各的（audit167 A167-H08-P3-01）。
+// 同一复核，留痕与提示必须各说各的。
 // 返回 true 表示已写出错误响应，调用方必须立即 return。
 func abortIfRuleDeletedAs(c *gin.Context, caddyID, opName string) bool {
 	logName := "UpdateRule"

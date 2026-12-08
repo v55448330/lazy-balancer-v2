@@ -75,7 +75,7 @@ func (h *Handlers) PostFeishuPair(c *gin.Context) {
 		}
 		if qerr != nil {
 			// 库读故障（忙/锁/关停）不是「通道不存在」：500 键化 + 底层原因进运行
-			// 日志，与通道更新/删除/测试/重发的属主预检同口径（audit167 A167-H07-P3-01）。
+			// 日志，与通道更新/删除/测试/重发的属主预检同口径。
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", qerr))
 			return
 		}

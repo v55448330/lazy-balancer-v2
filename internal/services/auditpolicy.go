@@ -81,7 +81,7 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"POST /api/v1/notification/qq/bind-code":  AuditPolicySkip,
 	// 飞书配对发起：handler 留痕「发起飞书配对」（与 bind-session 注册同口径），
 	// 登记 Explicit 让绊线扫描覆盖这条留痕——此前登记成 Skip（明确不留痕），与
-	// handler 实际行为相反（audit167 A167-S01-P3-01）。
+	// handler 实际行为相反。
 	"POST /api/v1/notification/feishu/pair":   AuditPolicyExplicit,
 	"DELETE /api/v1/notification/feishu/pair": AuditPolicyExplicit,
 	// 通知通道 CRUD/测试：创建由中间件通用留痕；更新/删除/测试 handler 显式

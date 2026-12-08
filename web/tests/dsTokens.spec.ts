@@ -158,7 +158,7 @@ test('语义浅底与面/线令牌齐备（图标块与卡头/表格底色不得
 // DS-COL-7（DESIGN_SPEC §27.28.8）：无回退值的 var(--token) 引用的令牌必须已在
 // 样式源里声明。未声明的令牌不会「回落到组件库默认」——声明本身仍赢层叠，按 unset
 // 计算：规则表固定操作列曾引用从未定义的 --surface，压掉 Element Plus 的不透明
-// 背景，横向滚动时隔行与表头的操作列变透明、透出状态列（audit167 A167-W02-P3-03）。
+// 背景，横向滚动时隔行与表头的操作列变透明、透出状态列。
 // 带回退值的引用（var(--x, var(--y))）不在此门内：回退即显式声明了缺省行为。
 const styleSources = (): Array<[string, string]> => {
   const out: Array<[string, string]> = webFiles('src/styles', ['.css']).map((p) => [p, source(p)])

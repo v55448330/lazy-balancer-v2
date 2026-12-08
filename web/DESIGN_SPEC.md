@@ -2023,6 +2023,6 @@ CDP 前后数值见交付报告。
 
 ## 27.42 表格空态口径对齐落地（DS-TB-6 措辞修订｜2026-12-07 用户裁定「改规范措辞，不改实现」）
 
-**背景（audit166 A166-W01-P3-01）**：DS-TB-6 首句「空态必须 `EmptyState`」出自 63b7aa53（2026-11-26），该提交的清零范围只有 `empty-text=""` 与裸 `<el-empty>`（§27.8 验收表），守卫 `dsTable.spec` DS-TB-5/6 也只管这两种形态加 `#empty` 槽。落地现状是三种合法空态并存：19 张表 `#empty` + `EmptyState`（图文）、7 张表非空 `:empty-text`（纯文本）、22 张表不定制（EP 默认纯文本）。措辞宽于落地与守卫；按措辞收紧会踩坑（改 `Keys.vue` 主表即红 `keysAccessOverview.spec`，只改 7 处又漏 22 张）。
+**背景**：DS-TB-6 首句「空态必须 `EmptyState`」出自 63b7aa53（2026-11-26），该提交的清零范围只有 `empty-text=""` 与裸 `<el-empty>`（§27.8 验收表），守卫 `dsTable.spec` DS-TB-5/6 也只管这两种形态加 `#empty` 槽。落地现状是三种合法空态并存：19 张表 `#empty` + `EmptyState`（图文）、7 张表非空 `:empty-text`（纯文本）、22 张表不定制（EP 默认纯文本）。措辞宽于落地与守卫；按措辞收紧会踩坑（改 `Keys.vue` 主表即红 `keysAccessOverview.spec`，只改 7 处又漏 22 张）。
 
 **裁定（用户选项「改规范措辞」）**：DS-TB-6 改为与落地一致——禁裸 `<el-empty>` 与 `empty-text=""`；表格内允许非空 `:empty-text` 的纯文本空态；图文空态用 `EmptyState`；密钥页主表是有意保留的纯文本例外。不改实现，守卫范围不变。

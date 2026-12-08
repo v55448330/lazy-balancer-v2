@@ -123,7 +123,7 @@ func TestSetupRouter_nonAdminCanManageOwnNotificationEvents(t *testing.T) {
 	}
 	// 回归形状：微信通道已整体下线（2026-12-08），其扫码状态轮询路由必须不存在——
 	// 任何登录用户访问都是 404。此前这里对同一路由断言「非 403」，路由删掉后 gin
-	// 回 404，断言恒真（死探针，audit167 A167-B05-P3-01）。
+	// 回 404，断言恒真（死探针）。
 	if response := serveNotificationProbe(router, token, http.MethodGet, "/api/v1/notification/wx/qr/status", ``); response.Code != http.StatusNotFound {
 		t.Errorf("GET /notification/wx/qr/status = %d, want 404（微信路由已下线）: %s", response.Code, response.Body.String())
 	}

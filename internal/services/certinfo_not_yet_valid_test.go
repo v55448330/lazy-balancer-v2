@@ -14,7 +14,7 @@ import (
 	"lazy-balancer-v2/internal/taskengine"
 )
 
-// 「证书尚未生效」提示的时区基准（audit167 A167-S03-P3-01）：同一张 NotBefore 在
+// 「证书尚未生效」提示的时区基准：同一张 NotBefore 在
 // 未来的证书，手动路径按配置时区显示，ACME 回退路径此前显示不带标记的 UTC——
 // 默认时区 Asia/Shanghai 下比同一张卡上的生效时间列早 8 小时。两条路径必须一致，
 // 且都等于前端 NotBefore 列的显示值（UTC 墙钟串按配置时区换算）。

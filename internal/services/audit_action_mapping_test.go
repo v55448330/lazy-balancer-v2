@@ -643,7 +643,7 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// batch-block-pages）。新增见 auditpolicy.go 登记处注释。
 		// +1 Explicit（2026-12-08）：飞书配对取消 DELETE /notification/feishu/pair
 		//（handler 留痕「取消飞书配对」，与 bind-session 取消同口径）；
-		// +1 Explicit（2026-12-09，audit167 A167-S01-P3-01）：配对发起
+		// +1 Explicit（2026-12-09）：配对发起
 		// POST /notification/feishu/pair 由 Skip 改 Explicit（handler 一直有留痕），
 		// Skip −1。
 		wantExplicit = 121

@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// 接口文档的错误表不得给非敏感 GET 登记「只有写方法才可达」的门（audit167
-// A167-H01-P3-01）：只读 Key 门与 MFA step-up 门只拦写请求，此前 GET
+// 接口文档的错误表不得给非敏感 GET 登记「只有写方法才可达」的门）：只读 Key 门与 MFA step-up 门只拦写请求，此前 GET
 // /notification/feishu/pair 的文档却登记了 403 read_only_key_or_slave 与
 // 428 mfa_step_up_required——按文档生成客户端的人会为纯轮询写多余处理。
 // 既有 TestAPIDocRoutes_writeEndpointsDocumentMFAStepUp 只钉正向（写端点必须

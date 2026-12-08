@@ -1,14 +1,13 @@
 package notify
 
-// 飞书入站错误码回执与会话写的并发回归（audit167 A167-LINKNOTIFY-P3-08、
-// A167-W02-P2-01）。
+// 飞书入站错误码回执与会话写的并发回归。
 //
-// P3-08：hintFeishuBindInvalid 在 feishuPairMu 解锁之后经 sessionSecretOf 无锁遍历
+// hintFeishuBindInvalid 在 feishuPairMu 解锁之后经 sessionSecretOf 无锁遍历
 // feishuPairSessions，而发起/领取/取消/作废/过期清理都在锁内写同一张表——并发时
 // Go 运行时 fatal error: concurrent map iteration and map write（recover 接不住，进程
 // 退出）。本用例在 -race 下必须零竞争报告。
 //
-// P2-01：绑定指令同时接受「绑定」与 Bind——英文界面给出的口令是 Bind <码>，后端此前
+// 绑定指令同时接受「绑定」与 Bind——英文界面给出的口令是 Bind <码>，后端此前
 // 只认中文，英文界面的飞书通道建不出来。
 
 import (

@@ -3775,7 +3775,7 @@ func GenerateSingleRuleCaddyConfig(rule SingleRuleConfig) map[string]interface{}
 	// 本函数是只读预检的唯一渲染入口（不持 CaddyOpLock、读已提交视图）：投影
 	// 「已存在且内容不同」时不改写——写路径以事务视图把新投影写盘之后、提交之前，
 	// 预检若按旧库值回写，提交后库是新值而运行配置引用的投影文件是旧值，且面板
-	// 与看门狗都看不出来（audit167 A167-S02-P3-02）。文件缺失时照常生成。
+	// 与看门狗都看不出来。文件缺失时照常生成。
 	ipListProjectionReadOnly.Store(true)
 	defer ipListProjectionReadOnly.Store(false)
 	// 与单规则渲染路径的硬错误对齐——https 等

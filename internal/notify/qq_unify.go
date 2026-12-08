@@ -57,7 +57,7 @@ func qqCredentialsPaired(appid, secret string) bool {
 //   - 全局 secret 会鉴权失败）钉上当时的全局凭据；
 //   - 修复：通道里的 secret 是密文（enc:v1:）的行解开写回——全局键 notify.qq_secret
 //     自 8effa4a7 起密文落库，凭据退役批（407ecb6b）的迁移读的是不解密的内联值，
-//     把密文原样钉进了通道再删全局键（audit167 A167-B06-P2-01）。
+//     把密文原样钉进了通道再删全局键。
 //
 // 全局键按旧版写路径的形态读取：appid 明文、secret 经 OpenSecret（无前缀=遗留明文透传）。
 // 解不开（主密钥丢失/换过）时返回错误、不改任何行——Bootstrap 据此**不删全局键**，

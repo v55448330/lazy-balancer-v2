@@ -11,8 +11,7 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// 只读预检渲染不得把「已存在且内容不同」的名单投影改写回旧内容（audit167
-// A167-S02-P3-02）。写路径以事务视图渲染、把新投影写盘之后到提交之前，另一会话的
+// 只读预检渲染不得把「已存在且内容不同」的名单投影改写回旧内容。写路径以事务视图渲染、把新投影写盘之后到提交之前，另一会话的
 // 只读预检（POST /config/preview → validateEnabledStoredRuleConfigs →
 // GenerateSingleRuleCaddyConfig，只取渲染串行锁、不持 CaddyOpLock、读已提交视图）
 // 会用旧库值把刚写的新投影原子回写，并保持到提交之后：库是新值、运行配置引用的

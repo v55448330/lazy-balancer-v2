@@ -9,7 +9,7 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// Webhook 自定义请求头白名单（audit167 A167-RD02-P3-01）：保存侧是唯一一道门
+// Webhook 自定义请求头白名单：保存侧是唯一一道门
 // （发送器按保存值原样下发）。禁 Host/Cookie/Set-Cookie/Transfer-Encoding 等
 // 可致请求走私或会话泄漏的头——此前全仓没有任何用例提交过白名单外的头，
 // 把它改成恒放行测试照样全绿。HTTP 层同时钉：被拒的头不落库。
