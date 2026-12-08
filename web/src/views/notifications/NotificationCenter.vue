@@ -570,6 +570,7 @@ const channelTypeLabel = (typ: string): string => {
   switch (typ) {
     case 'webhook': return t('app.notification.channels.typeWebhook')
     case 'email': return t('app.notification.channels.typeEmail')
+    case 'feishu': return t('app.notification.channels.typeFeishu')
     default: return t('app.notification.channels.typeQQ')
   }
 }
