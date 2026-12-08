@@ -118,14 +118,12 @@
         </el-form-item>
         <!-- 飞书：结构化凭据三件套 + 配对区（用户自建应用凭据由用户自己提交） -->
         <template v-else-if="drawerForm.type === 'feishu'">
-          <el-form-item :label="t('app.notification.channels.fsAppId')" :title="t('app.notification.channels.fsAppIdHint')">
+          <el-form-item :label="t('app.notification.channels.fsAppId')">
             <div class="field-col">
               <el-input v-model="drawerForm.fsAppId" :placeholder="t('app.notification.channels.fsAppIdPlaceholder')" />
-              <!-- 建应用+取凭据合并为应用 ID 的字段说明（2026-12-08 三轮实测裁定，
-                   标准配置项说明样式）；绑定格式由生成配对码后的等待说明承载 -->
-              <FormNote block scope="field">
-                <p>{{ t('app.notification.channels.feishuGuideField') }}</p>
-              </FormNote>
+              <!-- 建应用+取凭据合并为应用 ID 的字段说明（2026-12-08 用户裁定文案，
+                   标准配置项说明样式=inline FormNote；块级形态会把说明挤到输入框上方） -->
+              <FormNote :text="t('app.notification.channels.feishuGuideField')" />
             </div>
           </el-form-item>
           <el-form-item :label="t('app.notification.channels.fsAppSecret')" :title="t('app.notification.channels.fsAppSecretHint')">

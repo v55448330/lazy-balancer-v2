@@ -387,7 +387,7 @@ export default {
         fsPairGenerate: 'Generate pairing code',
         fsPairCountdown: 'Pairing code valid for {time} more; regenerate when expired',
         fsPairKeyword: 'Bind',
-        feishuGuideField: 'Create a custom app in the open.feishu.cn developer console, enable the Bot under "Add app capabilities", choose long-connection for events and publish a version; then copy the App ID and App Secret from the app\'s "Credentials & Basic Info" page into the two fields below',
+        feishuGuideField: 'Create a custom app in the open.feishu.cn developer console, enable the Bot under "Add app capabilities", choose long-connection for events and publish; get the App ID and App Secret on the app\'s "Credentials & Basic Info" page',
         feishuPairAwait: 'Send "Bind {code}" to the bot in Feishu (the word "Bind", a space, then the 6-digit code); once paired the channel is ready to save.',
         styleMsgType: 'Message style',
         styleMsgTypeHint: 'Only the card style is available for now (JSON 2.0 card: level-colored title + Markdown body); rich text and plain text will ship later',

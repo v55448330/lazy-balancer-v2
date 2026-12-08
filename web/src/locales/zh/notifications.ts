@@ -394,7 +394,7 @@ export default {
         fsPairGenerate: '生成配对码',
         fsPairCountdown: '配对码剩余有效 {time}，过期请重新生成',
         fsPairKeyword: '绑定',
-        feishuGuideField: '先在 open.feishu.cn 开发者后台创建“企业自建应用”，在“添加应用能力”里启用机器人，事件订阅选“使用长连接接收事件”并发布版本；再在应用的“凭证与基础信息”页复制 App ID 与 App Secret 填入下方两栏',
+        feishuGuideField: '在 open.feishu.cn 开发者后台创建“企业自建”应用，添加“应用能力”启用机器人，事件订阅选“使用长连接接收事件”并发布版本；在应用“凭证与基础信息”页获取 App ID 与 App Secret',
         feishuPairAwait: '请在飞书里向机器人发送“绑定 {code}”（“绑定”二字 + 空格 + 6 位配对码），配对成功后即可保存通道。',
         styleMsgType: '消息形态',
         styleMsgTypeHint: '暂时仅开放卡片形态（JSON 2.0 卡片：标题按级别配色 + Markdown 正文）；富文本与纯文本将在后续版本开放',
