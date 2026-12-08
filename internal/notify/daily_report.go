@@ -787,6 +787,10 @@ func renderDailyForChannelFormat(msg Message, channelType, styleFormat string) (
 	// 机器人日报格式协议固定（QQ/飞书=markdown 表格），不受用户/通道配置覆盖
 	// （§14）；非机器人按 日报页配置 > 通道样式 > 自动映射。
 	format := dailyChannelFormat(payload.Formats, channelType, styleFormat)
+	if channelType == ChannelTypeFeishu && format == "markdown" {
+		// 飞书卡片单卡表格上限 3 张（11310），专用布局恒 ≤2 张指标表。
+		return renderDailyMarkdownFeishu(payload.Date, payload.Values, payload.Items), format
+	}
 	return renderDailyFromValues(payload.Date, payload.Values, payload.Items, format), format
 }
 
@@ -1216,4 +1220,58 @@ func secRows(items []string, enabled map[string]bool, label, val func(string) st
 		rows = append(rows, [3]string{label(it), v, it})
 	}
 	return rows
+}
+
+// renderDailyMarkdownFeishu 飞书日报专用布局（2026-12-08 六轮实测裁定：飞书卡片
+// 单卡表格上限 3 张——11310 card table number over limit，日报 11 张表整卡拒收）：
+// 仅「服务状态/全局概览」两张指标表；其余分节「## 分节 + 加粗标签列表」；多值
+// （top_ips/top_paths/cert_expiring/nodes_summary）不注入 md 表格，以原始多行
+// 列表呈现。版式与前端 defaultDailyTplFor('feishu') 预置镜像。
+func renderDailyMarkdownFeishu(date string, values map[string]string, items []string) string {
+	enabled := map[string]bool{}
+	for _, it := range items {
+		enabled[it] = true
+	}
+	label := func(id string) string {
+		if l, ok := DailyItemLabels[id]; ok {
+			return l
+		}
+		return id
+	}
+	val := func(id string) string { return values[id] }
+	brand := BrandName()
+	now := time.Now().Format("2006-01-02 15:04")
+	var b strings.Builder
+	fmt.Fprintf(&b, "# 📊 %s 每日报告\n> 数据周期 %s · 生成于 %s\n\n", brand, date, now)
+	// 前两个分节（服务状态/全局概览）出指标表；nodes_summary（多值）也走列表
+	// ——保证整卡表格数恒 ≤2，多值表与分节表叠加不再触发 11310。
+	tableSections := map[string]bool{"服务状态": true, "全局概览": true}
+	for _, sec := range dailySections {
+		rows := secRows(sec.items, enabled, label, val)
+		if len(rows) == 0 {
+			continue
+		}
+		fmt.Fprintf(&b, "## %s %s\n\n", sec.emoji, sec.title)
+		var tbl strings.Builder
+		for _, r := range rows {
+			if tableSections[sec.title] && !strings.Contains(r[1], "\n") {
+				fmt.Fprintf(&tbl, "| %s | %s |\n", r[0], r[1])
+				continue
+			}
+			if strings.Contains(r[1], "\n") {
+				fmt.Fprintf(&b, "**%s**\n", r[0])
+				for _, ln := range strings.Split(r[1], "\n") {
+					fmt.Fprintf(&b, "- %s\n", ln)
+				}
+				b.WriteString("\n")
+				continue
+			}
+			fmt.Fprintf(&b, "- **%s**：%s\n", r[0], r[1])
+		}
+		if tbl.Len() > 0 {
+			b.WriteString("| 指标 | 数值 |\n| :--- | ---: |\n" + tbl.String() + "\n")
+		}
+	}
+	fmt.Fprintf(&b, "> %s 通知中心\n", brand)
+	return b.String()
 }

@@ -230,11 +230,12 @@ func TestFeishuSend_postAndText(t *testing.T) {
 	}
 }
 
-func TestFeishuSend_dailyMultiValueTable(t *testing.T) {
+func TestFeishuSend_dailyMultiValuePlaintext(t *testing.T) {
 	newNotifyConnectorDB(t)
 	f := &feishuFake{}
 	withFeishuFake(t, f)
-	// 与 QQ 同类用例同输入：日报多值变量在卡片正文渲染成语义表格。
+	// 2026-12-08 用户裁定（六轮实测 11310 表格超限）：飞书日报多值变量不再注入
+	// md 表格——保持原始多行文本，由模板占位符原样替换（避免整卡拒收）。
 	msg := Message{EventType: EvtDailyReport, Title: "每日日报", Body: "成品",
 		Fields: map[string]string{
 			"top_ips":       "45.33.32.9 ×321\n1.2.3.4 ×120",
@@ -249,9 +250,12 @@ func TestFeishuSend_dailyMultiValueTable(t *testing.T) {
 	f.mu.Lock()
 	content := f.messages[0]
 	f.mu.Unlock()
-	for _, want := range []string{"| 攻击源 IP | 次数 |", "| 45.33.32.9 | 321 |", "| 节点 | 请求 | 拦截 | 独立IP | 备注 |", "请求 1200"} {
+	if strings.Contains(content, "| 攻击源 IP | 次数 |") || strings.Contains(content, "| :---") {
+		t.Fatalf("飞书多值不得注入 md 表格（11310 上限）:\n%s", content)
+	}
+	for _, want := range []string{"45.33.32.9 ×321", "1.2.3.4 ×120", "slave-a：请求 22014 · 拦截 156 · 独立IP 402", "请求 1200"} {
 		if !strings.Contains(content, want) {
-			t.Fatalf("卡片正文缺多值表格 %q:\n%s", want, content)
+			t.Fatalf("卡片正文缺多值原始行 %q:\n%s", want, content)
 		}
 	}
 }
@@ -463,5 +467,25 @@ func TestFeishuCard_keepsMarkdownTables(t *testing.T) {
 	}
 	if !strings.Contains(md, "| 应用版本 | v2.4.6-beta |\n\n## 全局概览") {
 		t.Errorf("表块与下一分节之间应空行分段: %q", md)
+	}
+}
+
+// TestFeishuDailyTemplate_noMultiValueTables 模板模式日报（用户自定义模板）：
+// 飞书多值变量不注入 md 表格（表格数上限 3，注入即可能整卡拒收 11310）——
+// 多值保持原始多行文本，由模板占位符原样替换。
+func TestFeishuDailyTemplate_noMultiValueTables(t *testing.T) {
+	newNotifyConnectorDB(t)
+	tpl := "{{body}}\n**TOP IP**\n{{top_ips}}"
+	msg := Message{
+		EventType: EvtDailyReport, Title: "每日日报", Level: string(LevelInfo),
+		Body: "自定义日报正文",
+		Fields: map[string]string{"top_ips": "1.2.3.4 × 99\n5.6.7.8 × 12"},
+	}
+	out := renderBotMessage(tpl, msg, time.Unix(0, 0), ChannelTypeFeishu)
+	if strings.Contains(out, "| :---") {
+		t.Errorf("飞书模板模式多值不得注入 md 表格: %q", out)
+	}
+	if !strings.Contains(out, "1.2.3.4 × 99") {
+		t.Errorf("多值原始行应保留: %q", out)
 	}
 }

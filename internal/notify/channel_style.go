@@ -492,7 +492,10 @@ func renderBotMessage(tpl string, msg Message, ts time.Time, typ string) string 
 	// QQ/飞书日报自定义模板：多值变量（TOP IP/路径/临期证书/节点摘要）展开为
 	// 语义表格（模板提供上下文标签，变量只出表格本体）——与内置模板同族
 	// 设计；其他通道保持原始多行值，不注入 markdown 标记。
-	if msg.EventType == EvtDailyReport && (typ == "qq" || typ == ChannelTypeFeishu) && msg.Fields != nil {
+	// 日报模板模式多值注入：QQ 原生 md 支持表格；飞书卡片单卡表格上限 3 张
+	//（11310 card table number over limit）——模板模式多值保持原始多行文本，
+	// 不注入 md 表格（2026-12-08 六轮实测裁定）。
+	if msg.EventType == EvtDailyReport && typ == "qq" && msg.Fields != nil {
 		fields := make(map[string]string, len(msg.Fields))
 		for k, v := range msg.Fields {
 			fields[k] = v

@@ -226,7 +226,7 @@ test('投递记录消费 deliveries 契约：恒全量+用户/通道维度+失�
 
 test('日报默认模板分节与后端单源一致：threat_db/logged 归安全风险', () => {
   const nc = code('src/views/notifications/NotificationCenter.vue')
-  const qqStart = nc.indexOf("if (typ === 'qq' || typ === 'feishu') return [")
+  const qqStart = nc.indexOf("if (typ === 'qq') return [")
   const qqEnd = nc.indexOf('const line = (label: string, key: string)')
   assert.ok(qqStart > 0 && qqEnd > qqStart, 'QQ 日报预置块必须存在')
   const qq = nc.slice(qqStart, qqEnd)
@@ -236,6 +236,15 @@ test('日报默认模板分节与后端单源一致：threat_db/logged 归安全
   assert.ok(qq.indexOf("row(L.logged") > secSecurity && qq.indexOf("row(L.logged") < secCert, 'logged 必须在安全风险段')
   assert.ok(qq.indexOf("row(L.threatDb") > secSecurity && qq.indexOf("row(L.threatDb") < secCert, 'threat_db 必须在安全风险段')
   assert.ok(qq.indexOf("row(L.threatDb") > qq.indexOf("row(L.blocked"), 'threat_db 不得回到服务状态段')
+  // 飞书预置（2026-12-08 六轮实测裁定）：卡片单卡表格上限 3 张——预置恒 2 张
+  // 指标表，其余分节列表化，多值不注入表格。
+  const fsStart = nc.indexOf("if (typ === 'feishu') return [")
+  const fsEnd = nc.indexOf("if (typ === 'qq') return [", fsStart)
+  assert.ok(fsStart > 0 && fsEnd > fsStart, '飞书日报预置块必须存在')
+  const fs = nc.slice(fsStart, fsEnd)
+  assert.equal((fs.match(/\| :---/g) ?? []).length, 2, '飞书预置必须恒 2 张指标表')
+  assert.match(fs, /\*\*\$\{L\.blocked\}\*\*：\{\{blocked\}\}/, '安全风险必须列表化')
+  assert.ok(!fs.includes('mdMultiValueTable'), '飞书预置多值不得注入表格（上限 3 张）')
 })
 
 test('重绑落库后用真实测试刷新卡片验证态', () => {
@@ -324,7 +333,8 @@ test('日报渲染模式显式开关与消息卡预览样式', () => {
   // QQ 日报预置=内置模板镜像：每日报告标题/数据周期前缀/对齐分隔行/尾部分节线
   assert.match(nc, /`# \$\{L\.dailyHeaderFull\}`/, '预置标题用内置形态（每日报告）')
   assert.match(nc, /`> \$\{L\.dataPeriod\} \{\{date\}\} · \$\{L\.generatedAt\} \{\{time\}\}`/, '预置头部带数据周期前缀')
-  assert.equal((nc.match(/'\| :--- \| ---: \|',/g) || []).length, 6, '预置六段表分隔行对齐内置')
+  // qq 6 张 + 飞书 2 张（六轮实测：飞书卡片单卡表格上限 3 张，预置恒 2 张指标表）
+  assert.equal((nc.match(/'\| :--- \| ---: \|',/g) || []).length, 8, '预置分隔行：QQ 六段 + 飞书两段对齐内置')
   assert.match(nc, /'---',\n    '> \{\{brand\}\}',/, '预置尾部分节线+品牌引用（镜像内置）')
   // 消息卡：主题变量 + designGuard 高度 token 保持
   assert.match(nc, /\.tpl-md-preview \{ background: var\(--surface-head\)/, '预览画布必须用主题变量')
