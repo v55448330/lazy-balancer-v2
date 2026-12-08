@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { source } from './_helpers.ts'
+import { source, webFiles, stripComments } from './_helpers.ts'
 import { tokens } from '../src/designTokens.ts'
 
 // 设计令牌一致性守卫（DESIGN_SPEC §27 / 方案 §2、§5.1 ds-tokens）。
@@ -153,4 +153,46 @@ test('语义浅底与面/线令牌齐备（图标块与卡头/表格底色不得
   // 取色口径（项目所有者拍定）：卡片边框 = #ebeef5，不改观感
   assert.equal(region.get('--border'), '#ebeef5', '--border 定案 #ebeef5（卡片边框不改观感）')
   assert.equal(region.get('--primary'), '#3b82f6', '主色 = 品牌蓝 #3b82f6')
+})
+
+// DS-COL-7（DESIGN_SPEC §27.28.8）：无回退值的 var(--token) 引用的令牌必须已在
+// 样式源里声明。未声明的令牌不会「回落到组件库默认」——声明本身仍赢层叠，按 unset
+// 计算：规则表固定操作列曾引用从未定义的 --surface，压掉 Element Plus 的不透明
+// 背景，横向滚动时隔行与表头的操作列变透明、透出状态列（audit167 A167-W02-P3-03）。
+// 带回退值的引用（var(--x, var(--y))）不在此门内：回退即显式声明了缺省行为。
+const styleSources = (): Array<[string, string]> => {
+  const out: Array<[string, string]> = webFiles('src/styles', ['.css']).map((p) => [p, source(p)])
+  for (const p of webFiles('src', ['.vue'])) {
+    const s = source(p)
+    for (const m of s.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) out.push([p, m[1] as string])
+  }
+  return out
+}
+
+const undefinedTokenRefs = (sources: Array<[string, string]>): string[] => {
+  const declared = new Set<string>()
+  const uses: Array<[string, string]> = []
+  for (const [p, raw] of sources) {
+    const css = stripComments(raw)
+    for (const m of css.matchAll(/(--[a-zA-Z0-9-]+)\s*:/g)) declared.add(m[1] as string)
+    // 带回退值的 var(--x, …) 整段剔除（含嵌套的回退引用）后再找无回退的引用。
+    const noFallback = css.replace(/var\(\s*--[a-zA-Z0-9-]+\s*,(?:[^()]|\([^()]*\))*\)/g, '')
+    for (const m of noFallback.matchAll(/var\(\s*(--[a-zA-Z0-9-]+)\s*\)/g)) uses.push([p, m[1] as string])
+  }
+  return uses
+    .filter(([, name]) => !name.startsWith('--el-') && !declared.has(name))
+    .map(([p, name]) => `${p}: var(${name})`)
+}
+
+test('DS-COL-7：无回退值的 var(--token) 引用的令牌必须已声明', () => {
+  const bad = undefinedTokenRefs(styleSources())
+  assert.deepEqual([...new Set(bad)], [], '以下 var() 引用了从未声明的令牌（不会回落到组件库默认，而是按 unset 计算）')
+})
+
+test('DS-COL-7 判别自检：引用未声明令牌必须被识别，已声明或带回退值的放行', () => {
+  const bad = undefinedTokenRefs([['x.css', 'a { background: var(--surface) }']])
+  assert.deepEqual(bad, ['x.css: var(--surface)'], '变异未生效：未声明的 --surface 未被识别')
+  assert.deepEqual(undefinedTokenRefs([
+    ['x.css', ':root { --surface: #fff; } /* var(--ghost) */ a { color: var(--surface); border: 1px solid var(--edge, var(--border)) }'],
+  ]), [], '已声明、注释里、带回退值的引用不得误报')
 })

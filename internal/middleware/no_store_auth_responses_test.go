@@ -34,6 +34,7 @@ type noStoreRouteCase struct {
 func TestAuthenticationResponsesAreNotStored(t *testing.T) {
 	router := newMiddlewareTestRouter(t)
 	token, spareToken := seedNoStoreAuthUser(t)
+	isolateBindTaskEndpoints(t)
 
 	cases := []noStoreRouteCase{
 		{name: "login", method: http.MethodPost, path: "/api/v1/auth/login", body: `{"username":"nobody","password":"x"}`},
@@ -73,6 +74,9 @@ func TestAuthenticationResponsesAreNotStored(t *testing.T) {
 		{name: "bind session start", method: http.MethodPost, path: "/api/v1/notification/bind-session", withToken: true},
 		{name: "bind session poll", method: http.MethodGet, path: "/api/v1/notification/bind-session", withToken: true},
 		{name: "bind session abort", method: http.MethodDelete, path: "/api/v1/notification/bind-session", withToken: true},
+		// QQ 绑定码：产码端点密闭到本机封闭端口（不向第三方发请求；handler 回 502）。
+		{name: "qq bind code create", method: http.MethodPost, path: "/api/v1/notification/qq/bind-code", withToken: true, wantStatus: []int{http.StatusBadGateway}},
+		{name: "qq bind code poll", method: http.MethodGet, path: "/api/v1/notification/qq/bind-code", withToken: true},
 		{name: "feishu pair start", method: http.MethodPost, path: "/api/v1/notification/feishu/pair", body: `{}`, withToken: true},
 		{name: "feishu pair poll", method: http.MethodGet, path: "/api/v1/notification/feishu/pair", withToken: true},
 		{name: "feishu pair abort", method: http.MethodDelete, path: "/api/v1/notification/feishu/pair", withToken: true},

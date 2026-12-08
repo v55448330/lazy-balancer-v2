@@ -4494,7 +4494,7 @@ onUnmounted(() => {
 .rules-table :deep(th.el-table__cell > .cell) { padding: 0 6px; }
 /* 窄档操作列 fixed="right"：不透明背景 + 左侧投影，横滚时与内容分层；
    列宽 120 时英文 5 个动作换行（行高自适应），全部动作仍可见。 */
-.rules-table :deep(.el-table-fixed-column--right) { background: var(--surface); }
+.rules-table :deep(.el-table-fixed-column--right) { background: var(--surface-card); }
 .rules-table :deep(.el-table-fixed-column--right::before) { box-shadow: -6px 0 6px -6px var(--border); }
 .rules-table :deep(td .row-actions) { flex-wrap: wrap; row-gap: 2px; height: auto; }
 .search-input { width: var(--form-control-w-mid); }

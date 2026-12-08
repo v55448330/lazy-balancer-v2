@@ -174,11 +174,12 @@ func (h *Handlers) ListNotificationChannels(c *gin.Context) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"channels": out}})
 }
 
-// maskChannelTarget 通道目标脱敏（管理员排障视角）。各类型统一口径：首尾各留
-// 3 字符。邮件通道 target 是 JSON {"email":...}（validateChannelTarget 契约），
-// 解析后只掩码内层邮箱并保持合法 JSON——按裸邮箱取首字符/首个 @ 会产出
-// {***@corp.example.com"} 残渣（非法 JSON 且泄露完整收件域名）。JSON 化之前
-// 的裸邮箱存量行与畸形 JSON 走通用首尾掩码。
+// maskChannelTarget 通道目标脱敏（管理员排障视角）。通用口径：首尾各留 3 字符。
+// 三个按类型改写的分支：邮件通道 target 是 JSON {"email":...}（validateChannelTarget
+// 契约），解析后只掩码内层邮箱并保持合法 JSON——按裸邮箱取首字符/首个 @ 会产出
+// {***@corp.example.com"} 残渣（非法 JSON 且泄露完整收件域名）；飞书通道只去掉
+// app_secret 键、接收者与 app_id 原样保留供编辑回填（maskFeishuSecret）。
+// JSON 解析失败的存量行与畸形 JSON 走通用首尾掩码。
 func maskChannelTarget(typ, target string) string {
 	if typ == channelTypeEmail {
 		var m map[string]any

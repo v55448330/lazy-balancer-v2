@@ -13,10 +13,12 @@ import { i18n } from '../src/i18n/index.ts'
 
 type Tree = Record<string, unknown>
 const messages = i18n.global.messages.value as Record<string, Tree>
-
 /** 把已转义的字面量花括号记号摘掉后，剩下的裸双花括号即违规。 */
-const RAW_DOUBLE_BRACE = /\{\{|\}\}/g
 const stripEscaped = (s: string): string => s.replaceAll("{'{'}", '§').replaceAll("{'}'}", '§')
+
+// 不带 /g：带全局标志的正则直接 .test() 会把 lastIndex 带到下一次调用，相邻两条
+// 违规词条的第二条可能漏报（守卫仍红，只是清单不全）。
+const RAW_DOUBLE_BRACE = /\{\{|\}\}/
 
 const offenders: string[] = []
 for (const [lang, tree] of Object.entries(messages)) {
@@ -40,4 +42,11 @@ test('词条文本不得含裸双花括号（vue-i18n 嵌套占位符会让组�
 test('守卫鉴别力：裸双花括号判违规，转义写法放行', () => {
   assert.equal(RAW_DOUBLE_BRACE.test(stripEscaped('支持 {{title}} 等占位符')), true)
   assert.equal(RAW_DOUBLE_BRACE.test(stripEscaped("占位符 {'{'}title{'}'} 原样显示")), false)
+  // 转义写法与真违规并存时仍能抓到违规——只拿「纯转义样本」自检，测不出转义函数失效。
+  assert.equal(RAW_DOUBLE_BRACE.test(stripEscaped("占位符 {'{'}title{'}'} 与 {{bad}} 混排")), true)
+  // lastIndex 不残留：同一正则连着判两条违规，第二条也必须判违规。
+  assert.equal(RAW_DOUBLE_BRACE.test('{{a}}') && RAW_DOUBLE_BRACE.test('b}}'), true)
+  // 事故形态：/g 正则两次 .test() 交替返回 true/false。
+  const globalFlagged = /\{\{|\}\}/g
+  assert.equal(globalFlagged.test('{{a}}') && globalFlagged.test('b}}'), false)
 })

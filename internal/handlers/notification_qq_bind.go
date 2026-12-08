@@ -3,7 +3,7 @@ package handlers
 // QQ 扫码绑定 REST（官方插件协议：create_bind_task → connect.html 二维码 →
 // poll_bind_result → 凭据下发）。协议实现见 internal/notify/qqbind.go。
 // 状态机：POST 生成二维码（per-user task，内存态；重启作废重新生成）→
-// 前端轮询 GET → completed 时凭据落 notify_settings + openid 绑定通知通道。
+// 前端轮询 GET → completed 时凭据记入本人待钉记录，保存通道时钉进本人通道。
 
 import (
 	"context"
@@ -23,7 +23,7 @@ var (
 	qqTaskMu     sync.Mutex
 	qqTaskByUser = map[int64]*notify.BindTask{}
 	// qqBoundByUser 最近一次绑定完成下发的凭据（per-user，qqTaskMu 守护）。
-	// 多机器人：全局仅首 bot（入站 WS），后续 bot 凭据在保存通道时钉入
+	// 多机器人：每个用户绑定自己的机器人，凭据在保存通道时钉入
 	// target——本映射是保存钉住的凭据源（openid 匹配防误钉）。
 	qqBoundByUser = map[int64]qqBoundCred{}
 )
@@ -54,12 +54,12 @@ func (h *Handlers) PostQQBindCode(c *gin.Context) {
 	qqTaskMu.Unlock()
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"qr_content": qrContent,
-		"expires_in": 300, // 统一绑定窗口 5min（与 wx 一致；超时提示获取新码）
+		"expires_in": 300, // 统一绑定窗口 5min（与飞书配对一致；超时提示获取新码）
 	}})
 }
 
-// GetQQBindCode 轮询绑定状态：completed 时凭据落 notify_settings + openid 绑
-// 定通知通道（投递目标），返回 bound=true。
+// GetQQBindCode 轮询绑定状态：completed 时凭据记入本人待钉记录（保存通道时
+// 钉进本人通道，不落全局键），返回 bound=true。
 func (h *Handlers) GetQQBindCode(c *gin.Context) {
 	uid := contextUserID(c)
 	qqTaskMu.Lock()

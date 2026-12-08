@@ -63,14 +63,20 @@ func (h *Handlers) PostFeishuPair(c *gin.Context) {
 	}
 	appID, appSecret := req.AppID, req.AppSecret
 	if req.ChannelID > 0 {
-		// 通道凭据优先：必须 type=feishu 且属主或管理员（他人通道 404 不泄露存在性）。
+		// 通道凭据优先：必须 type=feishu 且属主或管理员（他人通道 403，与通道更新/删除/测试同口径）。
 		admin := isAdminRequest(c)
 		var owner int64
 		var typ, target string
 		qerr := db.DB.QueryRow(`SELECT user_id, type, COALESCE(target,'') FROM notification_channels WHERE id=?`, req.ChannelID).
 			Scan(&owner, &typ, &target)
-		if errors.Is(qerr, sql.ErrNoRows) || (qerr != nil) {
+		if errors.Is(qerr, sql.ErrNoRows) {
 			c.JSON(http.StatusNotFound, apimsg.Envelope(404, "notify.channelNotFound"))
+			return
+		}
+		if qerr != nil {
+			// 库读故障（忙/锁/关停）不是「通道不存在」：500 键化 + 底层原因进运行
+			// 日志，与通道更新/删除/测试/重发的属主预检同口径（audit167 A167-H07-P3-01）。
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", qerr))
 			return
 		}
 		if owner != uid && !admin {

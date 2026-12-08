@@ -1,7 +1,8 @@
 package services
 
 // 审计路由分类：AuditPolicyExplicit 由 handler 亲自记录、
-// AuditPolicyGeneric 由 auditMiddleware 生成通用行、AuditPolicySkip 明确不留痕。
+// AuditPolicyGeneric 由 auditMiddleware 生成通用行、AuditPolicySkip 不要求 handler
+// 留痕（登记为 Skip 的路由不在绊线扫描面内；handler 仍可自行留痕）。
 //
 // 通用审计不覆盖 4xx（auditMiddleware 在 400≤status<500 时直接返回）：
 //   - 401/403/428 由各守卫经 recordAuthenticationRejection 留痕；429 分两类：
@@ -78,10 +79,10 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"POST /api/v1/notification/daily/test":    AuditPolicyGeneric,
 	"POST /api/v1/notification/daily/trigger": AuditPolicyExplicit,
 	"POST /api/v1/notification/qq/bind-code":  AuditPolicySkip,
-	// 飞书配对：发起不复记（保存通道时统一「绑定」审计——与 QQ 产码同口径）；
-	// 取消属弹框收尾动作，handler 不留痕（与 bind-session DELETE 同为显式分类，
-	// Explicit=handler 自行决定留痕面）。
-	"POST /api/v1/notification/feishu/pair":   AuditPolicySkip,
+	// 飞书配对发起：handler 留痕「发起飞书配对」（与 bind-session 注册同口径），
+	// 登记 Explicit 让绊线扫描覆盖这条留痕——此前登记成 Skip（明确不留痕），与
+	// handler 实际行为相反（audit167 A167-S01-P3-01）。
+	"POST /api/v1/notification/feishu/pair":   AuditPolicyExplicit,
 	"DELETE /api/v1/notification/feishu/pair": AuditPolicyExplicit,
 	// 通知通道 CRUD/测试：创建由中间件通用留痕；更新/删除/测试 handler 显式
 	// 留痕（通道名+结果；显式分类防双记；删除对属主与跨属主均记录）。

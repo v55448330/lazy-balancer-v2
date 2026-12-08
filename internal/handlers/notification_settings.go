@@ -1,6 +1,6 @@
 package handlers
 
-// 通知中心管理设置 REST（管理员）：凭据（SMTP/QQ/微信）、MCP 推送开关、
+// 通知中心管理设置 REST（管理员）：凭据（SMTP）、MCP 推送开关、
 // 拦截聚合阈值、每日日报手动触发。secret 类写后不回显（GET 只回「已配置」
 // 布尔）；PUT 部分更新（只更新提供的键）。
 
@@ -42,8 +42,7 @@ func (h *Handlers) GetNotificationSettings(c *gin.Context) {
 			"tls":             m[notify.KeySMTPTLS] != "0",
 			"insecure":        m[notify.KeySMTPInsecure] == "1",
 		},
-		// QQ/微信凭据不回显（单源=扫码绑定自动落库；bot 登录态经
-		// /notification/wx/bind-state 供通道向导查询）
+		// SMTP 凭据不回显（机器人凭据归各用户自己的通道，不在本设置里）
 		"mcp_enabled":        notify.MCPEnabled(),
 		"api_enabled":        notify.APIEnabled(),
 		"attack_warn_at":     warnAt,

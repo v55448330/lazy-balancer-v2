@@ -103,7 +103,30 @@ func SetIP2RegionV6Enabled(enabled bool) error {
 		Logf("error", "ip2region: failed to store v6_enabled %v: %v", enabled, err)
 		return err
 	}
+	// 开关落库后重建面板内存查询器：此前只有启动与库更新会重建，运行中打开开关后
+	// 引擎侧（Caddy apply）立即生效、面板侧 LookupRegion 对 IPv6 仍返回空，直到重启
+	// （audit167 A167-S07-P3-02）。重建失败不改变保存结果（配置已持久化，留痕）。
+	reloadIP2RegionForV6Toggle()
 	return nil
+}
+
+// reloadIP2RegionForV6Toggle IPv6 开关切换后按当前开关重建在役 searcher（与启动
+// 装载同一构造口径：v4 live + 按开关附加 v6）。开启且 live v6 库缺失时先按镜像
+// 内置副本播种（与 InitIP2Region 的启动期播种同口径、同写入门）。失败只留痕：
+// 旧 searcher 继续服务，下次库更新或重启收敛。
+func reloadIP2RegionForV6Toggle() {
+	if IsIP2RegionV6Enabled() && ip2RegionStartupRepairWritesAllowed() {
+		if _, err := os.Stat(ip2regionV6LivePath); err != nil {
+			if _, distErr := os.Stat(ip2regionV6DistPath); distErr == nil {
+				if err := copyFile(ip2regionV6DistPath, ip2regionV6LivePath); err != nil {
+					Logf("error", "ip2region: IPv6 库 dist 播种失败（面板查询器按无 v6 重建）: %v", err)
+				}
+			}
+		}
+	}
+	if err := Reload(); err != nil {
+		Logf("error", "ip2region: IPv6 开关切换后重建面板查询器失败（沿用旧查询器）: %v", err)
+	}
 }
 
 // GetIP2RegionV6Version 返回已安装的 IPv6 库版本行（空=从未安装）。

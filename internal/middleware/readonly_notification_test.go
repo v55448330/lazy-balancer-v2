@@ -18,9 +18,9 @@ import (
 // 通知中心写路由的分类（2026-12-07 用户裁定：非管理员可以管理自己的通知及事件）：
 //   - 自助写：主节点上非管理员放行到 handler（属主校验在各 handler）——事件与日报
 //     7 条（订阅、规则更新与测试、日报保存/预览/测试、重发自己的投递）+ 通道与绑定
-//     8 条（通道的新建/修改/删除/测试、绑定会话的发起与取消、QQ 绑定码、微信扫码
-//     登录发起）。通道这 8 条在出站与凭据防护落地后才加进登记，见 readonly.go 的
-//     说明；微信扫码登录自 2026-12-08（机器人按用户）起不再限管理员；
+//     9 条（通道的新建/修改/删除/测试、绑定会话的发起与取消、QQ 绑定码、飞书配对的
+//     发起与取消）。通道这 9 条在出站与凭据防护落地后才加进登记，见 readonly.go 的
+//     说明；
 //   - 管理写：admin 组，非管理员 403「需要管理员权限」。
 //
 // 两份清单合起来必须恰好覆盖路由表里 /api/v1/notification 下的全部写路由：新增
@@ -121,9 +121,11 @@ func TestSetupRouter_nonAdminCanManageOwnNotificationEvents(t *testing.T) {
 			t.Errorf("%s 被 403 拦下，未到达 handler: %s", route, response.Body.String())
 		}
 	}
-	// 微信扫码状态轮询（GET）同样不再限管理员
-	if response := serveNotificationProbe(router, token, http.MethodGet, "/api/v1/notification/wx/qr/status", ``); response.Code == http.StatusForbidden {
-		t.Errorf("GET /notification/wx/qr/status 被 403 拦下，未到达 handler: %s", response.Body.String())
+	// 回归形状：微信通道已整体下线（2026-12-08），其扫码状态轮询路由必须不存在——
+	// 任何登录用户访问都是 404。此前这里对同一路由断言「非 403」，路由删掉后 gin
+	// 回 404，断言恒真（死探针，audit167 A167-B05-P3-01）。
+	if response := serveNotificationProbe(router, token, http.MethodGet, "/api/v1/notification/wx/qr/status", ``); response.Code != http.StatusNotFound {
+		t.Errorf("GET /notification/wx/qr/status = %d, want 404（微信路由已下线）: %s", response.Code, response.Body.String())
 	}
 }
 

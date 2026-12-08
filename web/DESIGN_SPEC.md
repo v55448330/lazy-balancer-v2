@@ -1185,6 +1185,7 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
   `--text-muted #6b7280`（白底 4.8:1）；正文与次要文字 ≥4.5:1。
 - **DS-COL-5** 禁用态（EP 禁用文字映射 `--text-muted`）≥3:1。
 - **DS-COL-6** 令牌值 CSS ↔ `src/designTokens.ts` 两端同值；图表/占位色随令牌变化，不得回写旧浅灰。
+- **DS-COL-7** 样式里无回退值的 `var(--token)` 引用的令牌必须已在样式源声明（`main.css :root` 或任一 `<style>`）。未声明的令牌不会回落到组件库默认：声明本身仍赢层叠、按 `unset` 计算（实例：规则表固定列引用从未定义的 `--surface`，横向滚动时隔行与表头透明透底）。带回退值的 `var(--x, var(--y))` 不受此限。（源）
 
 ### 27.28.9 守卫与验收
 

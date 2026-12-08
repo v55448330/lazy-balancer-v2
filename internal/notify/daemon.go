@@ -68,8 +68,8 @@ func processPendingBatch(ctx context.Context) {
 }
 
 // deliverOne 单行投递：展开订阅选定通道→failed_only 重发过滤（retry_channel_ids
-// 非空时仅发指定通道，消费后清空）→逐通道发送（失败重试 1 次；多片微信消息
-// 部分送达不整信重发）→每通道结果落 notification_delivery_channels（概览分布
+// 非空时仅发指定通道，消费后清空）→逐通道发送（失败重试 1 次；分片发送
+// 部分送达不整条重发）→每通道结果落 notification_delivery_channels（概览分布
 // 统计事实源）→主表状态收口（全成功 sent / 部分失败 partial / 全失败 failed）。
 // 通道/订阅/重发过滤读失败不吞错：经 markDeliveryReadFailure 推进状态（attempts+1、
 // 错误留痕，连续失败转 dead 可手工重发）——旧行为直接 return，行永驻 pending

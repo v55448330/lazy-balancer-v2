@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"lazy-balancer-v2/wafiplist"
@@ -213,6 +214,21 @@ type ipListProjectionMemoEntry struct {
 // 写入路径的回滚清单误删。
 var ipListProjectionRenderMu sync.Mutex
 
+// ipListProjectionReadOnly 只读预检渲染期间置位（GenerateSingleRuleCaddyConfig）：
+// writeIPListFile 对「已存在且内容不同」的投影不改写。它是进程级的——所以会写
+// 投影的全量渲染入口（ApplyConfigFromTx / 回滚 / 恢复 / LKG 收口）都必须经
+// renderIPListProjectionsSerialized 与预检互斥，否则并发时会被这个标志误伤。
+var ipListProjectionReadOnly atomic.Bool
+
+// renderIPListProjectionsSerialized 在投影渲染串行锁内执行一次全量渲染。调用方不得
+// 已持该锁（快照段 SnapshotIPListProjections 与 refreshIPListProjectionsInLock 自己
+// 持锁渲染，不走这里）。锁序 CaddyOpLock → renderMu → s.mu。
+func renderIPListProjectionsSerialized(render func() map[string]interface{}) map[string]interface{} {
+	ipListProjectionRenderMu.Lock()
+	defer ipListProjectionRenderMu.Unlock()
+	return render()
+}
+
 var ipListProjectionPass = struct {
 	mu       sync.Mutex
 	created  map[string]struct{}
@@ -334,6 +350,12 @@ func writeIPListFile(scope string, merged []string) (string, error) {
 	// 0 字节投影（wafiplist 把空文件当「永不命中」，deny/blacklist 即静默
 	// fail-open）。单源实现同时保证跨进程可读的 0644（@ipListFast 是跨进程
 	// 读文件协议）。
+	if ipListProjectionReadOnly.Load() && (readErr == nil || !errors.Is(readErr, os.ErrNotExist)) {
+		// 只读预检：文件已在役且内容不同 = 要么是写路径在途（未提交）的新投影，
+		// 要么是与已提交视图的分叉——前者改回去就是静默失效，后者由已提交视图的
+		// 正式渲染收敛，都不该由一次只读预检落盘。
+		return path, nil
+	}
 	if readErr != nil && errors.Is(readErr, os.ErrNotExist) {
 		// 写前不存在＝本轮渲染新建：登记进回滚清单（写失败时回滚删除对不存在
 		// 文件的删除是幂等跳过，宁可多登记也不漏删在役文件）。

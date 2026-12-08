@@ -49,9 +49,10 @@ func TestSetupRouter_writeRoutesHaveExplicitAuditClassification(t *testing.T) {
 		"DELETE /api/v1/security/overview/threat-screen/collector": {},
 		// 日报预览：只读渲染昨日数据不落库（配置保存/触发才记审计）。
 		"POST /api/v1/notification/daily/preview": {},
-		// 扫码产码端点：绑定完成时 handler 记一次「绑定」审计，产码不复记。
+		// QQ 扫码产码端点：绑定完成时 handler 记一次「绑定」审计，产码不复记。
+		// 飞书配对发起已升 Explicit（handler 一直记「发起飞书配对」，2026-12-09），
+		// 不再属有意跳过。
 		"POST /api/v1/notification/qq/bind-code": {},
-		"POST /api/v1/notification/feishu/pair":  {},
 		// 已停用的零写入兼容端点：只读规则表拼回执，成功不留痕；读失败曾记成
 		// 「更新失败」审计，现只进运行日志——整条路由按「明确不留痕」登记。
 		"POST /api/v1/rules/batch-block-pages": {},

@@ -33,7 +33,7 @@ func registerNotificationTasks(te *taskengine.Engine) {
 		ID:          "notification-delivery",
 		Family:      "notification",
 		Name:        "通知投递",
-		Description: "常驻投递：扫描通知投递队列按用户通道发送（webhook/邮件/QQ/微信/MCP 推送），失败重试与 MCP 会话清理",
+		Description: "常驻投递：扫描通知投递队列按用户通道发送（webhook/邮件/QQ/飞书/MCP 推送），失败重试与 MCP 会话清理",
 		Category:    "通知",
 		Kind:        taskengine.KindDaemon,
 		RunsOn:      taskengine.RoleAny,

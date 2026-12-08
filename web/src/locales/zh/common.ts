@@ -68,7 +68,7 @@ export default {
     logThresholdRefresh: '刷新运行日志的阈值配置',
     tzRefresh: '刷新系统时区相关调度基准',
     secEventCollect: '从 Coraza/预检链路采集安全事件入库',
-    notificationDelivery: '常驻投递：扫描通知投递队列按用户通道发送（webhook/邮件/QQ/MCP 推送），失败重试，通道健康探测与 MCP 会话清理',
+    notificationDelivery: '常驻投递：扫描通知投递队列按用户通道发送（webhook/邮件/QQ/飞书/MCP 推送），失败重试，通道健康探测与 MCP 会话清理',
     notificationDailyReport: '按各用户配置时间渲染昨日摘要（请求/拦截/攻击 TOP/证书/集群/封禁）并按用户订阅通道投递',
     notificationNodeStatsReport: '从节点每日上报本节点昨日统计块（请求/拦截/攻击 TOP/CC/封禁）至主节点，供主节点日报的集群各节点摘要使用',
     qqBotConnection: 'QQ 官方机器人 WebSocket 出站长连（免公网）：鉴权/心跳/重连/绑定指令处理；掉线自动告警至其它通道',

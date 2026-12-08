@@ -1177,8 +1177,8 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				business.GET("/mcp/ops-playbook", h.GetMCPOpsPlaybook)
 				// 扫码绑定闭环：QQ 产码/轮询绑定状态——登录用户自助（2026-12-07 裁定：
 				// 非管理员的凭据只在保存通道时钉进本人通道）。
-				business.POST("/notification/qq/bind-code", h.PostQQBindCode)
-				business.GET("/notification/qq/bind-code", h.GetQQBindCode)
+				business.POST("/notification/qq/bind-code", noStoreResponse(), h.PostQQBindCode)
+				business.GET("/notification/qq/bind-code", noStoreResponse(), h.GetQQBindCode)
 				// 飞书配对码：发起/轮询/取消——登录用户自助（凭据是用户自己的飞书应用）。
 				business.POST("/notification/feishu/pair", noStoreResponse(), h.PostFeishuPair)
 				business.GET("/notification/feishu/pair", noStoreResponse(), h.GetFeishuPair)

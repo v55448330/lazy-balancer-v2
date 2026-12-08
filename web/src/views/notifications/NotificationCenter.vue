@@ -752,7 +752,8 @@ const tplHints = computed<string[]>(() => {
   const typ = tplActiveChannel.value?.type || ''
   const hints = [t('app.notification.rules.tplPhHint')]
   if (typ === 'email') hints.push(t('app.notification.rules.tplSubjectHint'))
-  if (typ === 'qq' || typ === 'feishu') hints.push(t('app.notification.rules.tplQqMdHint'))
+  if (typ === 'qq') hints.push(t('app.notification.rules.tplQqMdHint'))
+  if (typ === 'feishu') hints.push(t('app.notification.rules.tplFeishuMdHint'))
   if (tplMode.value === 'rule') hints.push(t('app.notification.rules.templateHint'))
   else if (tplDailyMode.value === 'modules') hints.push(t('app.notification.daily.templateInactiveHint'))
   else if (isBotChannel(typ)) hints.push(t('app.notification.daily.contentTemplateHint'))

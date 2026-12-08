@@ -154,17 +154,17 @@ func wrapEmailHTML(msg Message, subject, body string, ts time.Time) string {
 	fmt.Fprintf(&inner, `<div style="font-size:20px;font-weight:700;line-height:1.35;">%s</div>`, html.EscapeString(subject))
 	fmt.Fprintf(&inner, `<p style="margin:16px 0 0;font-size:14px;line-height:1.8;color:#334155;">您好！以下是 %s 通知中心在 %s 发出的一条通知：</p>`, html.EscapeString(brand), stamp)
 	fmt.Fprintf(&inner, `<div style="margin-top:16px;font-size:14px;line-height:1.8;color:#0f172a;white-space:pre-wrap;">%s</div>`, html.EscapeString(body))
-	row := func(label, value string) {
+	emailLetterRow := func(label, value string) {
 		fmt.Fprintf(&inner, `<tr><td style="padding:7px 28px 7px 0;border-right:1px solid #e5e7eb;font-size:14px;font-weight:600;white-space:nowrap;">%s</td><td style="padding:7px 0 7px 28px;font-size:14px;">%s</td></tr>`, html.EscapeString(label), html.EscapeString(value))
 	}
 	inner.WriteString(`<table role="presentation" style="border-collapse:collapse;margin-top:20px;">`)
 	if msg.EventType != "" {
-		row("事件", eventDisplayTitle(msg.EventType))
+		emailLetterRow("事件", eventDisplayTitle(msg.EventType))
 	}
 	if msg.Node != "" {
-		row("节点", msg.Node)
+		emailLetterRow("节点", msg.Node)
 	}
-	row("时间", stamp)
+	emailLetterRow("时间", stamp)
 	inner.WriteString(`</table>`)
 	fmt.Fprintf(&inner, `<div style="margin-top:24px;border-top:1px solid #e5e7eb;font-size:0;line-height:0;">&nbsp;</div><p style="margin:20px 0 0;font-size:12px;line-height:1.8;color:#94a3b8;">此邮件由 %s 通知中心自动发送。</p>`, html.EscapeString(brand))
 	return emailLetterFrame(brand, accent, inner.String())

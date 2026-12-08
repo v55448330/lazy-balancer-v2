@@ -68,7 +68,7 @@ export default {
     logThresholdRefresh: 'Refreshes run-log threshold configuration',
     tzRefresh: 'Refreshes timezone scheduling baselines',
     secEventCollect: 'Collects security events from Coraza/pre-check into the store',
-    notificationDelivery: 'Resident delivery: scans the notification queue and sends via user channels (webhook/email/QQ/MCP), retries failures, probes channel health and cleans MCP sessions',
+    notificationDelivery: 'Resident delivery: scans the notification queue and sends via user channels (webhook/email/QQ/Feishu/MCP), retries failures, probes channel health and cleans MCP sessions',
     notificationDailyReport: 'Renders yesterday\'s digest at each user\'s configured time (requests/blocks/top attacks/certs/cluster/bans) and delivers through subscribed channels',
     notificationNodeStatsReport: 'Slave nodes report their yesterday stats block (requests/blocks/top attacks/CC/bans) to the master daily; feeds the per-node summary section of the master daily report',
     qqBotConnection: 'QQ official bot outbound WebSocket long connection (no public endpoint): auth/heartbeat/reconnect/bind-command handling; alerts other channels on disconnect',

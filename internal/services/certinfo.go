@@ -393,7 +393,9 @@ func ExpiredACMECertInfoFallback(candidates []CertificateCandidate, caddyID, rul
 		// 配额），且与磁盘/Caddy 实际部署状态矛盾。
 		if leaf != nil && now.Before(leaf.NotBefore) {
 			info.Status = "unknown"
-			info.Error = fmt.Sprintf("ACME 证书尚未生效（NotBefore %s）", leaf.NotBefore.Format("2006-01-02 15:04:05"))
+			// 与手动路径同一口径：配置时区显示，等于前端同卡 NotBefore 列
+			// （audit167 A167-S03-P3-01：此前是不带标记的 UTC，默认时区下早 8 小时）。
+			info.Error = fmt.Sprintf("ACME 证书尚未生效（生效时间 %s）", leaf.NotBefore.In(CurrentLocation()).Format("2006-01-02 15:04:05"))
 			return info
 		}
 	}

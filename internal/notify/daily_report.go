@@ -82,7 +82,7 @@ type DailyConfig struct {
 	Enabled  bool              `json:"enabled"`
 	SendTime string            `json:"send_time"` // "09:00"
 	Items    []string          `json:"items"`     // 勾选项目（见 DailyItemIDs）
-	Formats  map[string]string `json:"formats"`   // 通道类型→渲染格式（缺省=自动映射：webhook=json/email=html/qq·wx=markdown）
+	Formats  map[string]string `json:"formats"`   // 通道类型→渲染格式（缺省=自动映射：webhook=json/email=html/qq·feishu=markdown）
 }
 
 // DailyFormats 渲染格式白名单。

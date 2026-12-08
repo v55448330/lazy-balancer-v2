@@ -3772,6 +3772,12 @@ func GenerateSingleRuleCaddyConfig(rule SingleRuleConfig) map[string]interface{}
 	// 但渲染会写 tp.txt 等投影；与写路径回滚交错时会被误删。
 	ipListProjectionRenderMu.Lock()
 	defer ipListProjectionRenderMu.Unlock()
+	// 本函数是只读预检的唯一渲染入口（不持 CaddyOpLock、读已提交视图）：投影
+	// 「已存在且内容不同」时不改写——写路径以事务视图把新投影写盘之后、提交之前，
+	// 预检若按旧库值回写，提交后库是新值而运行配置引用的投影文件是旧值，且面板
+	// 与看门狗都看不出来（audit167 A167-S02-P3-02）。文件缺失时照常生成。
+	ipListProjectionReadOnly.Store(true)
+	defer ipListProjectionReadOnly.Store(false)
 	// 与单规则渲染路径的硬错误对齐——https 等
 	// 非法协议不再静默按 TCP 渲染（遗留 https 行由 db 迁移归一为 http）。
 	if rule.Protocol != "http" && rule.Protocol != "tcp" {
@@ -5153,9 +5159,16 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 // 启动兜底会回放从未提交的配置；调用方必须在 tx.Commit() 成功后调
 // PersistLastGoodBytesInLock(data) 补齐（零额外渲染）。
 func (s *CaddyService) ApplyConfigFromTx(tx *sql.Tx, rulesWrittenInTx bool) ([]byte, error) {
+	// 渲染段先于 s.mu、持投影渲染串行锁（锁序 renderMu → s.mu，与
+	// refreshIPListProjectionsInLock 同序）：渲染会写名单投影，必须与单规则只读
+	// 预检（GenerateSingleRuleCaddyConfig，持同一把锁）互斥——预检期间的只读标志
+	// 是进程级的，并发的写路径渲染若不持锁就会被它误伤（跳过自己的投影写盘）。
+	config := renderIPListProjectionsSerialized(func() map[string]interface{} {
+		return generateCaddyConfigWithCertSource(tx, db.DB, rulesWrittenInTx)
+	})
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.applyConfigWithOptions(generateCaddyConfigWithCertSource(tx, db.DB, rulesWrittenInTx), caddyApplyOptions{
+	return s.applyConfigWithOptions(config, caddyApplyOptions{
 		persistDegradation: false,
 		persistLastGood:    false,
 	})
@@ -5306,7 +5319,9 @@ func (s *CaddyService) refreshIPListProjectionsInLock(store caddyConfigStore) (I
 // 临界区内），与 RefreshIPListProjectionsInLock 同约束。db.DB 只读，不触碰
 // 调用方未提交事务。
 func (s *CaddyService) RollbackIPListProjectionsToCommittedInLock() {
-	config := generateCaddyConfigFromStore(db.DB)
+	config := renderIPListProjectionsSerialized(func() map[string]interface{} {
+		return generateCaddyConfigFromStore(db.DB)
+	})
 	if message, ok := config[caddyConfigGenerationErrorKey].(string); ok {
 		// 已提交视图渲染失败（非常态）——拒绝主流程不受影响，留 warn 痕迹。
 		Logf("warn", "拒绝回滚：已提交视图重渲染失败，投影文件维持现状（下次成功渲染收敛）: %s", message)
@@ -5336,9 +5351,11 @@ func (s *CaddyService) RollbackIPListProjectionsToCommittedInLock() {
 // s.mu（与 ApplyConfigFromTx 同序）。调用方须先 Rollback 释放未提交事务的
 // 写锁，否则 db.DB 读可能被 SQLite 写锁阻塞。
 func (s *CaddyService) RestoreRuntimeToCommittedInLock() error {
+	config := renderIPListProjectionsSerialized(func() map[string]interface{} {
+		return generateCaddyConfigFromStore(db.DB)
+	})
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	config := generateCaddyConfigFromStore(db.DB)
 	if message, ok := config[caddyConfigGenerationErrorKey].(string); ok {
 		return &ConfigRejectedError{Err: errors.New(message)}
 	}
@@ -5379,9 +5396,11 @@ func (s *CaddyService) PersistLastGoodBytesInLock(data []byte) {
 // 锁契约：调用方须已持 CaddyOpLock（=caddyOpMu 写路径临界区）；渲染读
 // db.DB，调用方须先回滚未提交事务（SQLite 写锁会阻塞渲染读取）。
 func (s *CaddyService) PersistCommittedViewAsLastGoodInLock() error {
+	config := renderIPListProjectionsSerialized(func() map[string]interface{} {
+		return generateCaddyConfigFromStore(db.DB)
+	})
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	config := generateCaddyConfigFromStore(db.DB)
 	if message, ok := config[caddyConfigGenerationErrorKey].(string); ok {
 		return &ConfigRejectedError{Err: errors.New(message)}
 	}
@@ -5404,9 +5423,12 @@ func (s *CaddyService) PersistCommittedViewAsLastGoodInLock() error {
 // ApplyConfigFromTxCertAwareForce 的返回语义同 ApplyConfigFromTx：返回真实
 // 下发字节供 commit 成功后补写 last-known-good（事务内不落 LKG）。
 func (s *CaddyService) ApplyConfigFromTxCertAwareForce(tx *sql.Tx) ([]byte, error) {
+	config := renderIPListProjectionsSerialized(func() map[string]interface{} {
+		return generateCaddyConfigWithCertSource(tx, tx, true)
+	})
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.applyConfigWithOptions(generateCaddyConfigWithCertSource(tx, tx, true), caddyApplyOptions{
+	return s.applyConfigWithOptions(config, caddyApplyOptions{
 		force:              true,
 		persistDegradation: false,
 		persistLastGood:    false,

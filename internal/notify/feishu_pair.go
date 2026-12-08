@@ -57,8 +57,9 @@ var (
 )
 
 var (
-	// feishuPairCmdRe 绑定指令形态：去掉 @ 占位符与首尾空白后必须精确匹配。
-	feishuPairCmdRe = regexp.MustCompile(`^绑定\s*(\d{6})$`)
+	// feishuPairCmdRe 绑定指令形态：去掉 @ 占位符与首尾空白后必须精确匹配。关键字
+	// 同时接受「绑定」与 Bind（英文界面给出的口令是 Bind <码>；大小写不敏感）。
+	feishuPairCmdRe = regexp.MustCompile(`(?i)^(?:绑定|bind)\s*(\d{6})$`)
 	// feishuMentionRe 群消息里 @机器人 的占位符（飞书 text 消息的 at 形态）。
 	feishuMentionRe = regexp.MustCompile(`@_user_\d+`)
 )
@@ -272,6 +273,9 @@ func feishuBindConfirmMessage() Message {
 
 // sessionSecretOf 取该应用任一在用会话的 secret（计数键与作废范围都按应用算；
 // 没有会话时计数键不含 secret——同一应用不同会话共用一个键）。
+//
+// 调用方必须持有 feishuPairMu：表被发起/领取/取消/作废/过期清理在锁内改写，
+// 无锁遍历会与写并发触发运行时 fatal（concurrent map iteration and map write）。
 func sessionSecretOf(appID string) string {
 	for _, s := range feishuPairSessions {
 		if s.AppID == appID {
@@ -334,7 +338,10 @@ func hintFeishuBindInvalid(appID, chatType, chatID, senderOpenID string) {
 	}
 	feishuHintLast[k] = now.Add(feishuBindHintInterval)
 	feishuHintMu.Unlock()
+	// 读会话表须持 feishuPairMu（见 sessionSecretOf 注释）。
+	feishuPairMu.Lock()
 	secret := sessionSecretOf(appID)
+	feishuPairMu.Unlock()
 	if secret == "" {
 		return
 	}

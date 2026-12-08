@@ -1,9 +1,10 @@
 package notify
 
-// taskengine 四任务 Run 函数（注册点 services/notification_tasks.go）：
+// taskengine 任务 Run 函数（注册点 services/notification_tasks.go）：
 //   notification-delivery        Daemon  投递+MCP 会话清理
 //   notification-daily-report    Scheduled 日报渲染→Publish
 //   qq-bot-connection            Daemon  QQ 官方 WebSocket 出站长连（仅主节点）
+//   feishu-bot-connection        Daemon  飞书事件长连接（仅主节点，feishu_ws.go）
 //
 // 通道发送全部经 senders 注册表；QQ Sender 把消息交给连接管理器单例
 // （qqbot.go），连接离线返回明确错误（投递行 dead+原因可见）。

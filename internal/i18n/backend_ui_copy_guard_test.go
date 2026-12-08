@@ -119,8 +119,9 @@ var allowedContexts = []struct {
 			// 的动作词进审计与日志；caddyApplyFailureSubject/writeApplyFailureBanner
 			// 的对象短语进系统审计与 caddy_apply_error 横幅正文（与审计同属内容层，
 			// 横幅键化是独立子系统，不在这些调用点决定）；recordCompensationSideEffects
-			// 的失败对象同样只进日志与 audit.compensationSideEffectsFailed 参数。
-			`(^|\.)(ruleConflictDetail|abortIfRuleConcurrentlyModifiedAs|` +
+			// 的失败对象同样只进日志与 audit.compensationSideEffectsFailed 参数；
+			// abortIfRuleDeletedAs 的入口动作词（更新/禁用）同理，只分流审计与日志措辞。
+			`(^|\.)(ruleConflictDetail|abortIfRuleConcurrentlyModifiedAs|abortIfRuleDeletedAs|` +
 			`caddyApplyFailureSubject|writeApplyFailureBanner|` +
 			`recordCompensationSideEffects|recordClusterServiceControlAudit.*|` +
 			`s\.syncFailureAuditDue|syncFailureAuditDue|formatSectionAction|` +
@@ -158,7 +159,9 @@ var allowedContexts = []struct {
 	{
 		name: "notify",
 		pattern: regexp.MustCompile(`^(notify\.Publish.*|publishCertConfigChanged|notifyLoginFailed|testNotificationMessageFor|` +
-			`Publish|markDelivery|channelValidationBody|BindConfirmReply|sendSMTPMail|sendFeishuBindHintText|stopAll|qqLinks\.stopAll|wxLinks\.stopAll)$`),
+			`Publish|markDelivery|channelValidationBody|BindConfirmReply|sendSMTPMail|sendFeishuBindHintText|stopAll|qqLinks\.stopAll|wxLinks\.stopAll|` +
+			// 邮件信函的信息行标签（事件/节点/时间）：通知正文的一部分，与正文同一语言口径。
+			`emailLetterRow)$`),
 		reason: "通知投递正文与投递结果/绑定确认：模板正文=用户内容（有独立正文语言），" +
 			"notification_deliveries.error 的发送前终止原因已键化（error_key/error_params），" +
 			"分通道发送器错误仍是等宽原样展示的错误原文；不在后端翻译",

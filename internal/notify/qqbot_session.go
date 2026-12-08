@@ -57,7 +57,7 @@ type qqTokenEntry struct {
 // qqTokens 包级单例（连接会话与通道发送共用）。
 var qqTokens qqTokenManager
 
-// invalidate 作废全部缓存 token（全局凭据落库时调用，下轮强制重鉴权）。
+// invalidate 作废全部缓存 token（下轮强制重鉴权）。
 func (m *qqTokenManager) invalidate() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -73,10 +73,10 @@ func (m *qqTokenManager) invalidateAppID(appid string) {
 }
 
 // ensureCred 按给定凭据取 token（缓存命中免鉴权；过期前 2 分钟刷新）。
-// 凭据由调用方解析：出站=target 钉住凭据（缺省回退全局），入站=会话所属 bot。
+// 凭据由调用方解析：出站=target 钉住凭据，入站=会话所属 bot。
 func (m *qqTokenManager) ensureCred(ctx context.Context, appid, secret string) (string, error) {
 	if appid == "" || secret == "" {
-		return "", errors.New("QQ 机器人凭据未配置（全局设置→通知凭据）")
+		return "", errors.New("QQ 机器人凭据未配置（请在通知中心扫码绑定自己的机器人）")
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -298,7 +298,7 @@ func handleQQC2CMessage(ctx context.Context, cred qqBotCred, raw json.RawMessage
 }
 
 // sendQQRESTMessage 主动发 QQ 单聊文本（投递通道适配器调用；appid/secret
-// 为 target 钉住凭据，空=调用方已回退全局）。
+// 为 target 钉住凭据；为空=通道未绑定机器人，调用方在发请求前已拦截）。
 func sendQQRESTMessage(ctx context.Context, openid, text, appid, secret string) error {
 	return qqSendText(ctx, openid, text, "", appid, secret)
 }

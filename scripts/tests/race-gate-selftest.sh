@@ -19,7 +19,10 @@ check_race_gate_wiring() {
     grep -F 'race_listed="$(go test -list "^${prefix}" ./internal/services)"' "$source" >/dev/null &&
     grep -F 'grep -q "^${prefix}" <<<"$race_listed"' "$source" >/dev/null &&
     grep -F 'race_run_filter="$(IFS=' "$source" >/dev/null &&
-    grep -F -- '-run "${race_run_filter}" ./internal/services' "$source" >/dev/null
+    grep -F -- '-run "${race_run_filter}" ./internal/services' "$source" >/dev/null &&
+    grep -F 'race_listed="$(go test -list "^${prefix}" ./internal/notify)"' "$source" >/dev/null &&
+    grep -F 'notify_race_filter="$(IFS=' "$source" >/dev/null &&
+    grep -F -- '-run "${notify_race_filter}" ./internal/notify' "$source" >/dev/null
 }
 
 if ! check_race_gate_wiring "$source_file"; then

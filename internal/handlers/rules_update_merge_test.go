@@ -87,7 +87,7 @@ func TestAbortIfRuleDeleted_rejectsDeletedRule(t *testing.T) {
 	newUpdateAuditRuleHandlers(t, "lb_gone", 0, false)
 	router := gin.New()
 	router.PUT("/rules/:caddy_id", func(c *gin.Context) {
-		if abortIfRuleDeleted(c, "lb_gone") {
+		if abortIfRuleDeletedAs(c, "lb_gone", "更新") {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0})
@@ -127,7 +127,7 @@ func TestAbortIfRuleDeleted_allowsExistingRule(t *testing.T) {
 	seedAuditRule(t, "lb_alive", "alive", "alive.example.test", 8080, true, "manual", false)
 	router := gin.New()
 	router.PUT("/rules/:caddy_id", func(c *gin.Context) {
-		if abortIfRuleDeleted(c, "lb_alive") {
+		if abortIfRuleDeletedAs(c, "lb_alive", "更新") {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0})

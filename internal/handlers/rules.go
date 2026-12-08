@@ -3509,7 +3509,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 			}()
 			// 放锁窗口内可能已并发删除本规则；继续后续迁移/补偿会把它复活。
 			// 中止只跳过补偿与成功收尾——本次 /load 已真实发生，仍须落重载审计。
-			if abortIfRuleDeleted(c, caddyID) {
+			if abortIfRuleDeletedAs(c, caddyID, "更新") {
 				reloadNote.auditReload()
 				return
 			}
@@ -3608,7 +3608,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 				// createOrRequeueCertJobVerified 会命中「规则已删除」并走
 				// restoreACMEState → 按快照复活规则。改为在窗口后直接复核。
 				// 中止只跳过后续迁移/补偿，本次 /load 已真实发生 → 补重载审计。
-				if abortIfRuleDeleted(c, caddyID) {
+				if abortIfRuleDeletedAs(c, caddyID, "更新") {
 					reloadNote.auditReload()
 					return
 				}
@@ -5481,22 +5481,34 @@ func cleanupUncommittedRuleCertsAfterCommitFailure(caddyID string) error {
 	return services.RemoveCertFiles(caddyID)
 }
 
-// abortIfRuleDeleted 复核 UpdateRule 主动放锁窗口结束后规则是否仍存在。
+// abortIfRuleDeletedAs 复核 UpdateRule / DisableRule 主动放锁窗口结束后规则是否仍存在。
 // 域名迁移/证书任务取消路径会临时放开 caddyOpMu，
 // 窗口内并发的 DeleteRule 可以完整提交；若本请求随后继续，任何失败分支的
 // restoreRuleDBSnapshot/restoreImportRuntime 都会按更新前快照把已删除的规则
 // （含上游、路径规则与运行路由）整体复活——删除结果被静默撤销，且
 // security_policy_bindings 已随删除清空，复活出的是「零策略」规则。
+// opName 区分调用入口的审计/日志动作词与响应键（更新 / 禁用）——两个入口共用
+// 同一复核，留痕与提示必须各说各的（audit167 A167-H08-P3-01）。
 // 返回 true 表示已写出错误响应，调用方必须立即 return。
-func abortIfRuleDeleted(c *gin.Context, caddyID string) bool {
+func abortIfRuleDeletedAs(c *gin.Context, caddyID, opName string) bool {
+	logName := "UpdateRule"
+	if opName == "禁用" {
+		logName = "DisableRule"
+	}
 	exists, err := ruleExistsByCaddyID(caddyID)
 	if err != nil {
-		services.Logf("error", "UpdateRule: 复核规则存在性失败 for caddy_id=%s: %v", caddyID, err)
+		services.Logf("error", "%s: 复核规则存在性失败 for caddy_id=%s: %v", logName, caddyID, err)
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "rule.loadFailed"))
 		return true
 	}
 	if !exists {
-		services.Logf("warn", "UpdateRule: 规则 %s 已在放锁窗口内被删除，中止后续迁移/补偿（不复活规则）", caddyID)
+		services.Logf("warn", "%s: 规则 %s 已在放锁窗口内被删除，中止后续迁移/补偿（不复活规则）", logName, caddyID)
+		// 审计词条必须为字面量（词汇门禁校验），按入口分支各写一次。
+		if opName == "禁用" {
+			recordAudit(c, "禁用失败", "负载规则", ruleConflictDetail(caddyID, "规则已被删除或并发变更，请刷新后重试"))
+			c.JSON(http.StatusConflict, apimsg.Envelope(409, "rule.deletedOrConcurrentlyModified"))
+			return true
+		}
 		recordAudit(c, "更新失败", "负载规则", ruleConflictDetail(caddyID, "规则已被删除，本次更新已中止"))
 		c.JSON(http.StatusConflict, apimsg.Envelope(409, "rule.deletedUpdateAborted"))
 		return true
@@ -5751,7 +5763,7 @@ func (h *Handlers) DisableRule(c *gin.Context) {
 		// 清理）——此时不得再写「禁用」成功审计（会留下指向已不存在规则的
 		// 成功留痕），按冲突中止；与 UpdateRule 同用 abortIfRuleDeleted。
 		// 中止只跳过成功收尾，本次 /load 已真实发生 → 补重载审计。
-		if abortIfRuleDeleted(c, caddyID) {
+		if abortIfRuleDeletedAs(c, caddyID, "禁用") {
 			reloadNote.auditReload()
 			return
 		}

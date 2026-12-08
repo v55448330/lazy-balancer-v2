@@ -142,7 +142,7 @@ func (r *botLinkRegistry) stopAll(err string) {
 // botReconcileInterval bot 枚举对账周期：新钉住通道的 bot 在此窗口内上线。
 // 取短周期（1s）兜底唤醒时序竞态——钉住唤醒先于通道落库（handler 先算
 // target 后 INSERT）或唤醒信号合并丢弃时，对账仍在秒级捕获新凭据；
-// 凭据变更/钉住唤醒（qqWakeCh/wxWakeCh）命中时立即对账，不等周期。
+// 凭据变更/钉住唤醒（qqWakeCh）命中时立即对账，不等周期。
 const botReconcileInterval = 1 * time.Second
 
 // botBackoff 断线重连退避（1s→2s→…→60s 封顶）。
@@ -162,7 +162,7 @@ func quoteJSON(s string) string {
 	return string(b)
 }
 
-// formatBotText 长连通道（QQ/微信）文本形态：标题+换行+正文（正文空则仅标题）。
+// formatBotText 长连通道（QQ）文本形态：标题+换行+正文（正文空则仅标题）。
 func formatBotText(msg Message) string {
 	var b strings.Builder
 	b.WriteString(msg.Title)

@@ -53,7 +53,7 @@ func (m Message) dailyTemplatesSuppressed() bool {
 }
 
 // channelValidationBody 通道验证/绑定成功共用的视觉结构：标题由调用方给，
-// 正文在 QQ 文本、微信纯文本、邮件 HTML 三端都保持同一信息层级。
+// 正文在 QQ 文本、飞书卡片、邮件 HTML 各端都保持同一信息层级。
 func channelValidationBody(channel, note string) string {
 	return "✅ 通道连接正常\n────────────\n通道：" + channel + "\n状态：消息可达，配置有效\n说明：" + note
 }

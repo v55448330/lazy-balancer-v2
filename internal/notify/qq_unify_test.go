@@ -101,7 +101,7 @@ func TestPinLegacyQQChannels_pinsGlobalIntoRowsLackingCredentials(t *testing.T) 
 	}
 
 	// When 进程启动时的一次性迁移
-	if n := pinLegacyQQChannels(context.Background()); n != 3 {
+	if n, _ := pinLegacyQQChannels(context.Background()); n != 3 {
 		t.Fatalf("钉入 %d 条, want 3（缺凭据 / 已停用的缺凭据 / 只带一半）", n)
 	}
 	// Then 缺凭据的行钉入当前全局凭据，其它键保留
@@ -125,7 +125,7 @@ func TestPinLegacyQQChannels_pinsGlobalIntoRowsLackingCredentials(t *testing.T) 
 		}
 	}
 	// 幂等：再跑一次不改任何行
-	if again := pinLegacyQQChannels(context.Background()); again != 0 {
+	if again, _ := pinLegacyQQChannels(context.Background()); again != 0 {
 		t.Fatalf("第二次迁移又钉入 %d 条, want 0", again)
 	}
 }
@@ -135,7 +135,7 @@ func TestPinLegacyQQChannels_noGlobalLeavesRowsAlone(t *testing.T) {
 	mustExec(t, db.DB, `INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES
 		(7, 'qq', 'legacy-no-cred', '{"openid":"o1"}', 1)`)
 	// When 全局凭据未配置：没有可钉入的东西
-	if n := pinLegacyQQChannels(context.Background()); n != 0 {
+	if n, _ := pinLegacyQQChannels(context.Background()); n != 0 {
 		t.Fatalf("钉入 %d 条, want 0", n)
 	}
 	var raw string
@@ -162,7 +162,7 @@ func TestPinLegacyQQChannels_skipsUnparseableAndNullRows(t *testing.T) {
 		(7, 'qq', 'good-target', '{"openid":"o9"}', 1)`); err != nil {
 		t.Fatalf("seed unparseable rows: %v", err)
 	}
-	if n := pinLegacyQQChannels(context.Background()); n != 1 {
+	if n, _ := pinLegacyQQChannels(context.Background()); n != 1 {
 		t.Fatalf("钉入 %d 条, want 1（只有能解析的那一行）", n)
 	}
 	for name, want := range map[string]string{

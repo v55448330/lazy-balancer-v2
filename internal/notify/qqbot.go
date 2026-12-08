@@ -6,7 +6,7 @@ package notify
 // 发消息走官方 REST（/v2/users/{openid}/messages，被动回复带 msg_id 免额度；
 // 主动消息受官方额度频控——QQ 通道默认只订 critical）。
 // access_token 经包级单例 qqTokens 按 appid 隔离缓存；入站会话 per-bot 维护
-// （全局凭据+各通道钉住凭据枚举去重，各持独立 WS/在线态/日志），出站=通道
+// （各通道钉住凭据枚举去重，各持独立 WS/在线态/日志），出站=通道
 // target 钉住凭据，多机器人互不顶掉；过期自动刷新。
 //
 // 协议细节以 QQ 机器人开放平台文档为准（q.qq.com）；本文件为连接生命周期+
@@ -49,9 +49,9 @@ type qqBotCred struct {
 	Secret string
 }
 
-// qqEnumerateBots 枚举 distinct bots：全局首 bot + 各通道钉住凭据，按 appid
-// 去重（全局优先）。序=全局在前、通道按 id 升序（首元素=首 bot，无参在线态
-// 兼容锚点）。缺凭据/坏 JSON 的 target 跳过。
+// qqEnumerateBots 枚举 distinct bots：各通道钉住凭据 ∪ 活跃绑定会话待钉凭据，按
+// appid 去重。序=通道按 id 升序（首元素=首 bot，无参在线态兼容锚点）。
+// 缺凭据/坏 JSON 的 target 跳过。全局凭据已退役（2026-12-08 裁定），不在枚举内。
 func qqEnumerateBots() []qqBotCred {
 	var bots []qqBotCred
 	seen := map[string]bool{}
@@ -174,7 +174,7 @@ func (qqSender) Test(ctx context.Context, targetJSON string) error {
 
 // SendQQC2C 发 QQ 单聊文本（投递 Daemon 通道适配器调用）。
 // ChannelTarget JSON 形如 {"openid":"...","appid":"...","secret":"..."}
-// （appid/secret 为绑定/保存时钉住的 bot 凭据，缺省回退全局）；错误全部返回。
+// （appid/secret 为绑定/保存时钉住的 bot 凭据；没有凭据的通道在发出请求前失败）；错误全部返回。
 func SendQQC2C(ctx context.Context, targetJSON, text string) error {
 	var cfg struct {
 		OpenID string `json:"openid"`
@@ -228,7 +228,7 @@ type qqBotWorker struct {
 	reset  chan struct{}
 }
 
-// RunQQBotConnection 连接 supervisor：枚举 distinct bots（全局+通道钉住），
+// RunQQBotConnection 连接 supervisor：枚举 distinct bots（通道钉住凭据 ∪ 绑定会话），
 // 每 bot 一个独立入站会话 goroutine（WaitGroup 同步收口，ctx 取消全停），
 // per-bot 退避重连/Resume 续传/在线态/日志（bot=appid）。周期对账让新钉住
 // 通道的 bot 上线；凭据变更（qqWakeCh）立即对账并重置各 bot 会话态重连，

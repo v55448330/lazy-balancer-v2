@@ -494,7 +494,7 @@ const sweepPages = async (cdp, sessionId, token, pageIds) => {
 
 const templateRoundtrip = async (token) => {
   // webhook 通道的日报正文槽位是 daily_payload_template（JSON 载荷模板字符串）；
-  // QQ/微信才是 daily_content_template。中文放在 JSON 的值里，落库后原样回读。
+  // QQ/飞书才是 daily_content_template。中文放在 JSON 的值里，落库后原样回读。
   const zhBody = '{"text":"中文正文：这是模板正文，不得翻译"}'
   // style_config 是对象（后端按 map 解析；传字符串会被拒为样式解析失败）。
   const style = { daily_payload_template: zhBody }

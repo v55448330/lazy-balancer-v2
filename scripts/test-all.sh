@@ -448,6 +448,23 @@ for module in wafiplist caddygeoip; do
   echo "-- -race ${module}"
   (cd "$module" && go test -race -count=1 -timeout=10m ./...)
 done
+# internal/notify 的并发核心（飞书入站回执与会话写、连接监督循环）纳入竞态门——
+# 整包 -race 仍有存量测试卫生竞争（后续用例改写全局 db/queue 时，上一用例起的
+# 分发循环还在途读；见 awaitLoopExit 的 3s 宽限），未入整包清单；先用定向前缀，
+# 同样逐前缀断言非空（改名后不得静默空转）。
+notify_race_prefixes=(
+  TestFeishuInbound_hintReadDoesNotRaceWithSessionWrites
+  TestRunFeishuBotConnection_
+)
+for prefix in "${notify_race_prefixes[@]}"; do
+  race_listed="$(go test -list "^${prefix}" ./internal/notify)"
+  if ! grep -q "^${prefix}" <<<"$race_listed"; then
+    echo "FAIL: -race 定向前缀 ${prefix} 未匹配到 internal/notify 的任何用例（改名后竞态门会静默空转）" >&2
+    exit 1
+  fi
+done
+notify_race_filter="$(IFS='|'; echo "${notify_race_prefixes[*]}")"
+go test -race -timeout=10m -count=1 -run "${notify_race_filter}" ./internal/notify
 
 echo "== frontend coverage/tests/typecheck/build =="
 # 单一入口 npm run build = test:coverage + typecheck:src + typecheck:test + vite build。

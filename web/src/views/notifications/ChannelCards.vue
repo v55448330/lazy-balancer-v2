@@ -151,6 +151,12 @@
               <el-alert v-if="fsPairPhase === 'confirmed' && fsPairJustConfirmed" type="success" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindConfirmed') }}</template>
               </el-alert>
+              <!-- 配对码失效（服务端已过期/会话不存在，或本地倒计时到点）：停轮询、
+                   明示原因并给重新生成入口（DS-LV-4 陈旧披露 / DS-LV-5 失败可见）。 -->
+              <el-alert v-if="fsPairPhase === 'expired'" type="warning" :closable="false" show-icon class="bind-success-alert">
+                <template #title>{{ t('app.notification.channels.fsPairExpired') }}</template>
+              </el-alert>
+              <el-button v-if="fsPairPhase === 'expired'" size="small" type="primary" plain :loading="fsPairLoading" @click="startFeishuPair">{{ t('app.notification.channels.fsPairRegenerate') }}</el-button>
             </div>
             <FormNote v-if="fsPairPhase === 'confirmed' && drawerForm.targetValue" :text="t('app.notification.channels.bindReceiverCaptured', { id: drawerForm.targetValue })" class="bind-receiver" />
           </div>
@@ -796,12 +802,15 @@ const pollBindSession = (): void => {
 onUnmounted(() => {
   stopBindPolling()
   clearRebindTimer()
+  // 飞书配对等待中离开页面：停轮询并取消服务端会话（DS-LV-6）。不取消的话后台每
+  // 2.5 秒查一次直到倒计时结束，残留的轮询还会按 uid 抢走下一轮配对的结果。
+  if (fsPairPhase.value === 'awaiting') void cancelFeishuPair()
 })
 
 // ===== 飞书配对（与 QQ 扫码绑定不同协议：REST 发起→用户在飞书发「绑定 码」→
 // 长连接入站匹配→REST 轮询取接收者）。会话在服务端按用户隔离，10min TTL；
 // 发起/轮询各有限流（后端 notify.bindRateLimited）。=====
-const fsPairPhase = ref<'idle' | 'awaiting' | 'confirmed'>('idle')
+const fsPairPhase = ref<'idle' | 'awaiting' | 'expired' | 'confirmed'>('idle')
 // 刚刚在本次弹框会话内配对成功（区别于「编辑已绑定通道的回显」——回显态不弹
 // 绑定成功提示，按钮直接是重新生成配对码）。
 const fsPairJustConfirmed = ref(false)
@@ -844,19 +853,32 @@ const startFeishuPair = async (): Promise<void> => {
       fsPairLeft.value = Math.max(0, Math.round(((fsPairExpiresAt.value ?? 0) - Date.now()) / 1000))
       if (fsPairLeft.value <= 0) {
         if (fsCountTimer) { clearInterval(fsCountTimer); fsCountTimer = null }
-        if (fsPairPhase.value === 'awaiting') { fsPairPhase.value = 'idle'; fsPairCode.value = ''; stopFeishuPairPolling() }
+        if (fsPairPhase.value === 'awaiting') expireFeishuPair()
       }
     }, 1000)
   } catch (e) { console.error(e) } finally { fsPairLoading.value = false }
+}
+// 配对码失效：停轮询、收起配对码，进入可重新生成的 expired 态。
+const expireFeishuPair = (): void => {
+  fsPairCode.value = ''
+  fsPairPhase.value = 'expired'
+  stopFeishuPairPolling()
+  if (fsCountTimer !== null) { clearInterval(fsCountTimer); fsCountTimer = null }
 }
 const pollFeishuPair = (): void => {
   stopFeishuPairPolling()
   const gen = fsGen
   const tick = async (): Promise<void> => {
     try {
-      const res = await request.get<{ data?: { bound?: boolean; app_id?: string; receive_id_type?: string; receive_id?: string } }>('/notification/feishu/pair', { silent: true })
+      const res = await request.get<{ data?: { bound?: boolean; has_task?: boolean; expired?: boolean; app_id?: string; receive_id_type?: string; receive_id?: string } }>('/notification/feishu/pair', { silent: true })
       // 这条链已被停表或被新一轮取代：丢弃响应，不再续排（DS-LV-6 同口径）。
       if (gen !== fsGen) return
+      // 服务端已无会话（过期 / 面板重启 / 另一标签页取消 / 错码次数用尽）：配对码
+      // 已失效，不能继续当有效倒计时——停表并提示重新生成。
+      if (res.data?.has_task === false) {
+        expireFeishuPair()
+        return
+      }
       if (res.data?.bound && res.data?.receive_id) {
         drawerForm.value.fsReceiverType = res.data.receive_id_type === 'chat_id' ? 'chat_id' : 'open_id'
         drawerForm.value.targetValue = res.data.receive_id
