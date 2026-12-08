@@ -6,6 +6,8 @@ package notify
 // 配对会话（另一应用不受影响）；feishuApps=启用通道凭据 ∪ 配对会话凭据（去重）。
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -201,6 +203,46 @@ func TestFeishuApps_dedupAndScope(t *testing.T) {
 	}
 	if !found["cli_ch"] || !found["cli_pair"] {
 		t.Fatalf("apps 缺凭据: %+v", apps)
+	}
+}
+
+func TestFeishuPair_bindConfirmCardContent(t *testing.T) {
+	msg := feishuBindConfirmMessage()
+	content, err := feishuContent("interactive", msg, renderBotMessage("", msg, time.Unix(0, 0), ChannelTypeFeishu))
+	if err != nil {
+		t.Fatalf("构造确认卡片: %v", err)
+	}
+	var card struct {
+		Header struct {
+			Title struct {
+				Content string `json:"content"`
+			} `json:"title"`
+		} `json:"header"`
+		Body struct {
+			Elements []struct {
+				Content string `json:"content"`
+			} `json:"elements"`
+		} `json:"body"`
+	}
+	if json.Unmarshal([]byte(content), &card) != nil || len(card.Body.Elements) != 1 {
+		t.Fatalf("确认卡片形态异常: %.200s", content)
+	}
+	if card.Header.Title.Content != "通知通道绑定成功" {
+		t.Fatalf("卡片标题=%q", card.Header.Title.Content)
+	}
+	md := card.Body.Elements[0].Content
+	for _, bad := range []string{"**【", "**✅", "**\n", "——", "【Lazy"} {
+		if strings.Contains(md, bad) {
+			t.Errorf("确认卡片正文残留 %q（标题/署名重复）: %q", bad, md)
+		}
+	}
+	for _, need := range []string{"✅ 通道连接正常", "通道：飞书", "说明：已绑定通知机器人"} {
+		if !strings.Contains(md, need) {
+			t.Errorf("确认卡片正文缺 %q: %q", need, md)
+		}
+	}
+	if !strings.Contains(md, "* **级别**： 信息") || !strings.Contains(md, "* **发生时间**：1970-01-01") {
+		t.Errorf("标签列表应保留且空行剔除: %q", md)
 	}
 }
 

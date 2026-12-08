@@ -139,9 +139,14 @@
               <el-alert v-if="fsPairPhase === 'confirmed'" type="success" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindConfirmed') }}</template>
               </el-alert>
-              <!-- 本分区唯一说明块：配对操作说明（§26-5：每分区最多一条） -->
+              <!-- 本分区唯一说明块：配对操作说明（§26-5：每分区最多一条）——
+                   三步各一行短句，避免整段密排（2026-12-08 用户裁定） -->
               <FormNote block>
-                <p v-if="fsPairPhase !== 'awaiting'">{{ t('app.notification.channels.feishuPairInstruction') }}</p>
+                <template v-if="fsPairPhase !== 'awaiting'">
+                  <p>① {{ t('app.notification.channels.feishuGuideApp') }}</p>
+                  <p>② {{ t('app.notification.channels.feishuGuideCreds') }}</p>
+                  <p>③ {{ t('app.notification.channels.feishuGuideBind') }}</p>
+                </template>
                 <p v-else><span v-for="(p, i) in fsParts(t('app.notification.channels.feishuPairAwait'), fsPairCode)" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
               </FormNote>
             </div>
@@ -250,7 +255,6 @@
               <FormNote :text="t('app.notification.channels.styleMsgTypeHint')" />
             </div>
           </el-form-item>
-          <FormNote block><p>{{ t('app.notification.channels.transportMovedHint') }}</p></FormNote>
         </el-form>
       </template>
       <FormNote v-else-if="editTarget" block><p>{{ t('app.notification.channels.botProtocolHint') }}</p></FormNote>

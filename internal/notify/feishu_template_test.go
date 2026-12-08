@@ -8,8 +8,10 @@ import (
 )
 
 func TestDefaultEventTemplate_feishu(t *testing.T) {
-	// Given 与后端 defaultEventTemplate 逐字等价的跨栈形态（步 5 前端单源同步）
-	const want = "**{{body}}**\n---\n* **级别**： {{level}}\n* **事件名称**：{{event_title}}\n* **所属节点**：{{node}}\n* **发生时间**：{{time}}\n---\n> {{brand}} 通知中心"
+	// Given 卡片原生版式（2026-12-08 e2e 实测裁定）：多行正文包 **…** 在 lark_md
+	// 是坏 markdown（** 字面量残留），分隔线 --- 进卡片与 header/footer 重复——
+	// 正文裸放 + 标签列表 + 页脚引用；分隔线由卡片结构承载。
+	const want = "{{body}}\n* **级别**： {{level}}\n* **事件名称**：{{event_title}}\n* **所属节点**：{{node}}\n* **发生时间**：{{time}}\n> {{brand}} 通知中心"
 	got := defaultEventTemplate(ChannelTypeFeishu)
 	if got != want {
 		t.Fatalf("defaultEventTemplate(feishu)=\n%q\nwant\n%q", got, want)
@@ -17,6 +19,10 @@ func TestDefaultEventTemplate_feishu(t *testing.T) {
 	// 卡片头已显示标题：不得再含 {{title}} 行
 	if contains := containsSub(got, "{{title}}"); contains {
 		t.Fatal("feishu 缺省模板不得含 {{title}}（卡片头展示标题）")
+	}
+	// 正文不得整段包 **…**（多行正文时 ** 字面量残留）
+	if containsSub(got, "**{{body}}**") {
+		t.Fatal("feishu 缺省模板不得整段加粗包裹 {{body}}（多行正文坏 markdown）")
 	}
 }
 

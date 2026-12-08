@@ -468,9 +468,10 @@ func defaultEventTemplate(typ string) string {
 		// 引用页脚，全程无空行。
 		return "## 🔔 {{title}}\n---\n**{{body}}**\n---\n* **级别**： {{level}}\n* **事件名称**：{{event_title}}\n* **所属节点**：{{node}}\n* **发生时间**：{{time}}\n---\n> {{brand}} 通知中心"
 	case ChannelTypeFeishu:
-		// 卡片头已显示标题：去掉 QQ 版式的前两行（## 标题与分隔线），正文与
-		// 标签列表、品牌引用页脚逐字同 QQ。
-		return "**{{body}}**\n---\n* **级别**： {{level}}\n* **事件名称**：{{event_title}}\n* **所属节点**：{{node}}\n* **发生时间**：{{time}}\n---\n> {{brand}} 通知中心"
+		// 卡片原生版式（2026-12-08 e2e 实测裁定）：多行正文包 **…** 在 lark_md
+		// 是坏 markdown（** 字面量残留），分隔线与 header/footer 重复——正文裸放
+		// + 标签列表 + 页脚引用；分隔面由卡片结构承载。
+		return "{{body}}\n* **级别**： {{level}}\n* **事件名称**：{{event_title}}\n* **所属节点**：{{node}}\n* **发生时间**：{{time}}\n> {{brand}} 通知中心"
 	}
 	return ""
 }

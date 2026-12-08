@@ -252,11 +252,22 @@ func HandleFeishuInbound(appID, chatType, chatID, senderOpenID, text string) boo
 		"app_id": s.AppID, "app_secret": s.AppSecret,
 		"receive_id_type": s.ReceiveIDType, "receive_id": receiver,
 	})
-	msg := Message{Level: string(LevelInfo), Title: "通知通道绑定成功", Body: BindConfirmReply("飞书")}
+	msg := feishuBindConfirmMessage()
 	if err := sendToChannel(context.Background(), ChannelTypeFeishu, string(targetJSON), msg); err != nil {
 		taskLogWarn(context.Background(), "delivery", "飞书配对确认回复发送失败（receiver=%s）: %v", receiver, err)
 	}
 	return true
+}
+
+// feishuBindConfirmMessage 绑定成功确认卡片的消息构造（卡片头已承载标题，正文
+// 只放验证信息层级——不再整段复用 BindConfirmReply 的「【品牌】标题+署名」文本，
+// 否则卡片标题与正文首行重复、署名行进正文）。
+func feishuBindConfirmMessage() Message {
+	return Message{
+		Level: string(LevelInfo),
+		Title: "通知通道绑定成功",
+		Body:  channelValidationBody("飞书", "已绑定通知机器人，将为您推送相关通知。"),
+	}
 }
 
 // sessionSecretOf 取该应用任一在用会话的 secret（计数键与作废范围都按应用算；

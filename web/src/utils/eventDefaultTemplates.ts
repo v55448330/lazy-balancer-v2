@@ -40,16 +40,14 @@ export const defaultEventTpl = (typ: string, lang: EventTplLang): string => {
     ].join('\n')
   }
   if (typ === 'feishu') {
-    // 卡片头已显示标题（后端缺省 msg_type=interactive）：去掉 QQ 版式的前两行
-    // （## 标题与分隔线），正文与标签列表、品牌引用页脚逐字同 QQ。
+    // 卡片原生版式（2026-12-08 e2e 实测裁定）：正文裸放（多行正文包 **…** 是
+    // 坏 markdown），分隔面由卡片结构承载；标签列表 + 页脚引用收尾。
     return [
-      '**{{body}}**',
-      '---',
+      '{{body}}',
       `* **${L.levelB}**${L.colon} {{level}}`,
       `* **${L.eventName}**${L.colon}{{event_title}}`,
       `* **${L.nodeName}**${L.colon}{{node}}`,
       `* **${L.occurredAt}**${L.colon}{{time}}`,
-      '---',
       `> {{brand}} ${L.notifyCenter}`,
     ].join('\n')
   }
