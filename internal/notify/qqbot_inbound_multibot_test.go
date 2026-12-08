@@ -3,8 +3,7 @@ package notify
 // QQ 多机器人入站会话回归（根因：入站只维护全局首 bot 的 WS，第二 bot 无
 // 入站会话→客户端停留「连接中」）：①双 bot 各自独立 WS 会话/鉴权/在线态/
 // 任务日志；②单 bot 断开不影响另一 bot，断线自动 Resume 重连；③入站「绑定
-// 测试」确认会话所属 bot 的绑定会话；④清洁停止全部 bot 置离线；⑤单 bot 形态兼容
-// （无参状态=首 bot）；⑥bot 枚举=全局+通道钉住按 appid 去重。
+// 测试」确认会话所属 bot 的绑定会话；④清洁停止全部 bot 置离线；⑥bot 枚举=用户通道凭据 ∪ 绑定会话待钉凭据，按 appid 去重（全局凭据已退役）。
 
 import (
 	"context"
@@ -164,8 +163,8 @@ func TestQQInboundMultiBotSessions(t *testing.T) {
 	t.Cleanup(clearBindSessions)
 	m := setupQQPlatformMock(t)
 	ws := setupQQWSMock(t)
-	seedQQGlobalCred(t, "APP_A", "SEC_A")
-	// Given 第二 bot 经通道 target 钉住（全局仍是首 bot APP_A）
+	seedQQBotChannel(t, "APP_A", "SEC_A")
+	// Given 第二 bot 经另一通道行钉住（首条通道行 APP_A 为枚举首元素）
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target) VALUES (7, 'qq', 'botB', '{"openid":"oB","appid":"APP_B","secret":"SEC_B"}')`); err != nil {
 		t.Fatalf("播种第二 bot 通道失败: %v", err)
 	}
@@ -199,8 +198,8 @@ func TestQQInboundMultiBotSessions(t *testing.T) {
 	// Then per-bot 在线态独立；无参=首 bot（全局 APP_A）
 	waitLinkConnected(t, func() (bool, string, time.Time) { return QQLinkStatusFor("APP_A") }, true)
 	waitLinkConnected(t, func() (bool, string, time.Time) { return QQLinkStatusFor("APP_B") }, true)
-	if c, _, _ := QQLinkStatus(); !c {
-		t.Error("无参 QQLinkStatus 应为首 bot APP_A 在线")
+	if c, _, _ := QQLinkStatusFor("APP_A"); !c {
+		t.Error("APP_A 入站会话应在线")
 	}
 	// Then 任务日志 per-bot 可区分
 	logRaw, err := os.ReadFile(filepath.Join(logDir, "qq-bot-connection.log"))
@@ -278,7 +277,7 @@ func TestQQInboundMultiBotSessions(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("停止后 Run 未在时限内返回")
 	}
-	if c, _, _ := QQLinkStatus(); c {
+	if c, _, _ := QQLinkStatusFor("APP_A"); c {
 		t.Error("停止后首 bot 应离线")
 	}
 	if c, _, _ := QQLinkStatusFor("APP_B"); c {
@@ -292,7 +291,7 @@ func TestQQInboundSingleBotCompat(t *testing.T) {
 	newNotifyConnectorDB(t)
 	setupQQPlatformMock(t)
 	ws := setupQQWSMock(t)
-	seedQQGlobalCred(t, "APP_S", "SEC_S")
+	seedQQBotChannel(t, "APP_S", "SEC_S")
 	logDir := t.TempDir()
 	oldLogDir := taskengine.LogDir()
 	taskengine.SetLogDir(logDir)
@@ -304,9 +303,9 @@ func TestQQInboundSingleBotCompat(t *testing.T) {
 	go func() { done <- RunQQBotConnection(ctx) }()
 
 	ws.waitReady(t, "APP_S")
-	waitLinkConnected(t, QQLinkStatus, true)
+	waitLinkConnected(t, func() (bool, string, time.Time) { return QQLinkStatusFor("APP_S") }, true)
 	if c, _, _ := QQLinkStatusFor("APP_S"); !c {
-		t.Error("单 bot For(appid) 应与无参状态一致在线")
+		t.Error("单 bot For(appid) 应在线")
 	}
 	if c, _, _ := QQLinkStatusFor("APP_UNKNOWN"); c {
 		t.Error("未知 bot 应离线")
@@ -324,7 +323,7 @@ func TestQQInboundSingleBotCompat(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("停止后 Run 未在时限内返回")
 	}
-	if c, _, _ := QQLinkStatus(); c {
+	if c, _, _ := QQLinkStatusFor("APP_A"); c {
 		t.Error("停止后单 bot 应离线")
 	}
 }
@@ -336,7 +335,7 @@ func TestQQEnumerateBotsDistinct(t *testing.T) {
 	if bots := qqEnumerateBots(); len(bots) != 0 {
 		t.Fatalf("无凭据源应枚举空, got %+v", bots)
 	}
-	seedQQGlobalCred(t, "APP_A", "SEC_A")
+	seedQQBotChannel(t, "APP_A", "SEC_A")
 	rows := []string{
 		`{"openid":"o1","appid":"APP_B","secret":"SEC_B"}`,
 		`{"openid":"o2","appid":"APP_A","secret":"SEC_OTHER"}`, // 同 appid 去重（全局优先）
@@ -378,7 +377,7 @@ func TestQQReclaimNoFalseChannelDown(t *testing.T) {
 	newNotifyConnectorDB(t)
 	setupQQPlatformMock(t)
 	ws := setupQQWSMock(t)
-	seedQQGlobalCred(t, "APP_A", "SEC_A")
+	seedQQBotChannel(t, "APP_A", "SEC_A")
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target) VALUES (7, 'qq', 'botB', '{"openid":"oB","appid":"APP_B","secret":"SEC_B"}')`); err != nil {
 		t.Fatalf("播种第二 bot 通道失败: %v", err)
 	}
@@ -459,7 +458,7 @@ func TestQQInboundPinnedOnlyBot(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- RunQQBotConnection(ctx) }()
 	ws.waitReady(t, "APP_P")
-	waitLinkConnected(t, QQLinkStatus, true)
+	waitLinkConnected(t, func() (bool, string, time.Time) { return QQLinkStatusFor("APP_P") }, true)
 	if c, _, _ := QQLinkStatusFor("APP_P"); !c {
 		t.Error("pinned-only bot 应在线")
 	}
@@ -472,7 +471,7 @@ func TestQQInboundPinnedOnlyBot(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("停止后 Run 未在时限内返回")
 	}
-	if c, _, _ := QQLinkStatus(); c {
+	if c, _, _ := QQLinkStatusFor("APP_P"); c {
 		t.Error("停止后 pinned-only bot 应离线")
 	}
 }
@@ -484,7 +483,7 @@ func TestQQStopAggregatesSingleChannelDown(t *testing.T) {
 	newNotifyConnectorDB(t)
 	setupQQPlatformMock(t)
 	ws := setupQQWSMock(t)
-	seedQQGlobalCred(t, "APP_A", "SEC_A")
+	seedQQBotChannel(t, "APP_A", "SEC_A")
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target) VALUES (7, 'qq', 'botB', '{"openid":"oB","appid":"APP_B","secret":"SEC_B"}')`); err != nil {
 		t.Fatalf("播种第二 bot 通道失败: %v", err)
 	}

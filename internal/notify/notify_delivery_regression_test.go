@@ -235,7 +235,9 @@ func TestPendingQQCredDoesNotOverrideExistingBotBeforeConfirm(t *testing.T) {
 	newNotifyConnectorDB(t)
 	clearBindSessions()
 	t.Cleanup(clearBindSessions)
-	if err := SetSettings(map[string]string{KeyQQAppID: "APP_LIVE", KeyQQSecret: "SEC_LIVE"}); err != nil {
+	// 全局凭据已退役：在线 bot 来自用户通道凭据（同 appid 的待绑定凭据
+	// 确认前不得覆盖通道钉住的 secret——前提不变）。
+	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (7, 'qq', 'live-bot', '{"appid":"APP_LIVE","secret":"SEC_LIVE","openid":"o_live"}', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	StartBindSessionWithCred(7, "qq", "scanner", "APP_LIVE", "SEC_PENDING")

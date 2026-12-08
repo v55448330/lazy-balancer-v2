@@ -62,15 +62,15 @@ func (s *botLinkState) apply(connected bool, err string) (down, up bool) {
 }
 
 // botLinkRegistry per-bot 连接态登记表（多机器人入站会话各持其态）。
-// first=首 bot（枚举首元素=全局凭据 bot）：无参状态查询保持单 bot 兼容。
-// worker spawn 时 register、回收时 unregister；任务停止 stopAll 统一置离线。
+// 全局「首 bot」锚点已随全局凭据退役（2026-12-08 用户裁定）——在线态一律按
+// bot 精确查询（QQLinkStatusFor）。worker spawn 时 register、回收时 unregister；
+// 任务停止 stopAll 统一置离线。
 type botLinkRegistry struct {
 	mu    sync.Mutex
 	links map[string]*botLinkState
-	first string
 }
 
-// register 取 bot 状态（缺则创建；不改首 bot，首 bot 由 setFirst 显式指定）。
+// register 取 bot 状态（缺则创建）。
 func (r *botLinkRegistry) register(botID string) *botLinkState {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -91,21 +91,10 @@ func (r *botLinkRegistry) unregister(botID string) {
 	delete(r.links, botID)
 }
 
-// setFirst 指定首 bot（supervisor 每轮对账置为枚举首元素）。
-func (r *botLinkRegistry) setFirst(botID string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.first = botID
-}
-
-// status 查 bot 在线态：botID 空=首 bot；未登记 bot=离线（零值）。
+// status 查指定 bot 在线态；未登记 bot=离线（零值）。
 func (r *botLinkRegistry) status(botID string) (bool, string, time.Time) {
 	r.mu.Lock()
-	id := botID
-	if id == "" {
-		id = r.first
-	}
-	s := r.links[id]
+	s := r.links[botID]
 	r.mu.Unlock()
 	if s == nil {
 		return false, "", time.Time{}

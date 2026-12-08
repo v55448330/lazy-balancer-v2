@@ -58,8 +58,15 @@ func qqCredentialsPaired(appid, secret string) bool {
 //
 // 直接改写通道行、不经 handler，因此不抬 cluster_version：钉入与否只影响发送；
 // 从节点不外发。
+//
+// 全局键读取内联（GetSettings）：本迁移必须在全局键删除（retireQQGlobalCredentials）
+// 之前完成钉入——Bootstrap 顺序 pin → retire；升级实例可能尚未钉过，同一次启动内
+// 先钉后删保证存量通道不丢凭据。
 func pinLegacyQQChannels(ctx context.Context) int {
-	appid, secret, ok := qqBotCredentials()
+	// 键常量已随全局凭据退役移除（字符串字面量：本迁移是这些键的最后一个读者）
+	kv := GetSettings("notify.qq_appid", "notify.qq_secret")
+	appid, secret := kv["notify.qq_appid"], kv["notify.qq_secret"]
+	ok := appid != "" && secret != ""
 	if !ok || db.DB == nil {
 		return 0
 	}

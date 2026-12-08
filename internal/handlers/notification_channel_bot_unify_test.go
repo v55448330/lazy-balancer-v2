@@ -14,7 +14,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/db"
-	"lazy-balancer-v2/internal/notify"
 )
 
 // setOwnQQBind 模拟「本人刚扫码绑定」的内存记录（生产由取码轮询完成时写入；重启即丢）。
@@ -31,12 +30,13 @@ func setOwnQQBind(t *testing.T, uid int64, cred qqBoundCred) {
 	})
 }
 
-func seedGlobalQQBot(t *testing.T) {
+// seedOtherUserQQBot 播种他人（hardeningUser2ID）名下一台带凭据 bot——「存在
+// 其他 bot 但不属于本人」的干扰前提（全局凭据已退役，2026-12-08 裁定）。
+func seedOtherUserQQBot(t *testing.T) {
 	t.Helper()
-	if err := notify.SaveQQBotCredentials("global-app", "global-sec"); err != nil {
-		t.Fatalf("set global qq cred: %v", err)
+	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (?, 'qq', 'other-bot', '{"openid":"o-other-bot","appid":"global-app","secret":"global-sec"}', 1)`, hardeningUser2ID); err != nil {
+		t.Fatalf("seed other user qq bot: %v", err)
 	}
-	t.Cleanup(func() { _ = notify.ClearQQBotCredentials() })
 }
 
 // storedChannelName 读通道名（断言被拒的更新没有留下「名字已改」的半更新行）。
@@ -52,11 +52,11 @@ func storedChannelName(t *testing.T, id int64) string {
 func TestCreateNotificationChannel_qqRequiresOwnBoundBot(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	seedGlobalQQBot(t)
+	seedOtherUserQQBot(t)
 	user := newChannelHardeningRouter(h, hardeningUserID, "user")
 	admin := newChannelHardeningRouter(h, hardeningAdminID, "admin")
 
-	// When/Then 没有本人扫码绑定 → 拒并提示先扫码（不钉全局）
+	// When/Then 没有本人扫码绑定 → 拒并提示先扫码（不钉他人 bot）
 	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "unbound", map[string]string{"openid": "o-new"}))
 	if status != http.StatusBadRequest || out["message_key"] != "notify.qqBindRequired" {
 		t.Fatalf("未绑定的 openid status=%d key=%v, want 400 notify.qqBindRequired", status, out["message_key"])
@@ -64,7 +64,7 @@ func TestCreateNotificationChannel_qqRequiresOwnBoundBot(t *testing.T) {
 	if got := channelCountForUser(t, hardeningUserID); got != 0 {
 		t.Fatalf("未绑定的 QQ 通道落库 %d 行, want 0", got)
 	}
-	// 管理员同样：没绑定也没提交凭据 → 拒（此前会钉全局）
+	// 管理员同样：没绑定也没提交凭据 → 拒（此前会钉全局，全局已退役）
 	status, out = doNotifyRequest(t, admin, http.MethodPost, "/notification/channels", channelBody("qq", "admin-unbound", map[string]string{"openid": "o-admin"}))
 	if status != http.StatusBadRequest || out["message_key"] != "notify.qqBindRequired" {
 		t.Fatalf("管理员未绑定 status=%d key=%v, want 400 notify.qqBindRequired", status, out["message_key"])
@@ -93,7 +93,7 @@ func TestCreateNotificationChannel_qqRequiresOwnBoundBot(t *testing.T) {
 func TestCreateNotificationChannel_qqReusesOwnChannelCredentialsWhenBindRecordIsGone(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	seedGlobalQQBot(t)
+	seedOtherUserQQBot(t)
 	// Given 属主名下已有一条带凭据的 QQ 通道（上次绑定后保存的），内存里的绑定记录已随重启丢失
 	res, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (?, 'qq', 'own', '{"openid":"o-same","appid":"own-app","secret":"own-sec"}', 1)`, hardeningUserID)
 	if err != nil {
@@ -104,7 +104,7 @@ func TestCreateNotificationChannel_qqReusesOwnChannelCredentialsWhenBindRecordIs
 
 	// When 没重新扫码，再保存同一 openid
 	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "own-again", map[string]string{"openid": "o-same"}))
-	// Then 复用本人那条通道的凭据并落到同一条行（幂等复用）——既不是 400，也不是全局凭据
+	// Then 复用本人那条通道的凭据并落到同一条行（幂等复用）——既不是 400，也不是他人凭据
 	if status != http.StatusOK {
 		t.Fatalf("同一 openid 再保存 status=%d body=%v, want 200（幂等复用）", status, out)
 	}
@@ -120,7 +120,7 @@ func TestCreateNotificationChannel_qqReusesOwnChannelCredentialsWhenBindRecordIs
 func TestUpdateNotificationChannel_qqUnboundOpenidIsRejected(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	seedGlobalQQBot(t)
+	seedOtherUserQQBot(t)
 	// Given 非管理员名下一条带本人凭据的 QQ 通道；内存里没有绑定记录
 	res, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (?, 'qq', 'own', '{"openid":"o-old","appid":"own-app","secret":"own-sec"}', 1)`, hardeningUserID)
 	if err != nil {
@@ -152,7 +152,7 @@ func TestUpdateNotificationChannel_qqUnboundOpenidIsRejected(t *testing.T) {
 func TestReceiverIdentity_oneIdentityBelongsToOneUser(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	seedGlobalQQBot(t)
+	seedOtherUserQQBot(t)
 	// Given 另一个用户（显示名「李四」）已占了 QQ 身份（裁定：停用仍占用，QQ openid 排他）
 	if _, err := db.DB.Exec(`UPDATE users SET display_name='李四' WHERE id=?`, hardeningUser2ID); err != nil {
 		t.Fatal(err)
@@ -229,7 +229,7 @@ func TestUpdateNotificationChannel_identityConflictCheckedOnlyWhenIdentityChange
 func TestUpdateNotificationChannel_targetSameAsOwnOtherChannelIsRejected(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	seedGlobalQQBot(t)
+	seedOtherUserQQBot(t)
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES
 		(?, 'qq', 'qq-a', '{"openid":"o1","appid":"own-app","secret":"own-sec"}', 1),
 		(?, 'qq', 'qq-b', '{"openid":"o2","appid":"own-app","secret":"own-sec"}', 1),
@@ -279,7 +279,7 @@ func TestUpdateNotificationChannel_targetSameAsOwnOtherChannelIsRejected(t *test
 func TestUpdateNotificationChannel_qqIdentityHeldByOtherUserIsRejected(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	seedGlobalQQBot(t)
+	seedOtherUserQQBot(t)
 	if _, err := db.DB.Exec(`UPDATE users SET display_name='李四' WHERE id=?`, hardeningUser2ID); err != nil {
 		t.Fatal(err)
 	}

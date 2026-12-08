@@ -169,11 +169,10 @@ func TestUpdateNotificationChannel_webhookTargetRuleFollowsOwner(t *testing.T) {
 func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	// 全局 QQ 机器人凭据已配置：非管理员保存时不得把它钉进通道
-	if err := notify.SaveQQBotCredentials("global-app", "global-sec"); err != nil {
-		t.Fatalf("set global qq cred: %v", err)
+	// 他人（user2）名下有带凭据 bot：非管理员保存时不得把它钉进通道（全局凭据已退役）
+	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (?, 'qq', 'other-bot', '{"openid":"o-other-bot","appid":"global-app","secret":"global-sec"}', 1)`, hardeningUser2ID); err != nil {
+		t.Fatalf("seed other bot channel: %v", err)
 	}
-	t.Cleanup(func() { _ = notify.ClearQQBotCredentials() })
 	user := newChannelHardeningRouter(h, hardeningUserID, "user")
 	admin := newChannelHardeningRouter(h, hardeningAdminID, "admin")
 
@@ -448,15 +447,13 @@ func newQQBindRoleRouter(h *Handlers, uid int64, role string) *gin.Engine {
 	return r
 }
 
-func TestQQBind_nonAdminBindDoesNotBecomeGlobalBot(t *testing.T) {
+// 全局 QQ 凭据退役（2026-12-08 裁定）：任何角色的扫码绑定都不落全局键
+// （notify.qq_appid / notify.qq_secret），凭据只记入本人待钉记录。
+func TestQQBind_doesNotWriteGlobalKeys(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
 	env := setupQQBindMock(t)
 	env.appID, env.secret, env.openid = "OWN-APP", "OWN-SEC", "o-scanner"
-	t.Cleanup(func() { _ = notify.ClearQQBotCredentials() })
-	if _, _, ok := notify.QQBotCredentialsPair(); ok {
-		t.Fatal("前置：全局 QQ 机器人凭据应未配置")
-	}
 	user := newQQBindRoleRouter(h, hardeningUserID, "user")
 	admin := newQQBindRoleRouter(h, hardeningAdminID, "admin")
 	bind := func(r *gin.Engine, who string) {
@@ -470,28 +467,30 @@ func TestQQBind_nonAdminBindDoesNotBecomeGlobalBot(t *testing.T) {
 		}
 	}
 
-	// When 非管理员完成一次扫码绑定（签发的机器人归扫码人）
+	// When 非管理员与管理员各完成一次扫码绑定
 	bind(user, "非管理员")
-	// Then 他的机器人没有成为全局机器人（入站 WS 鉴权单源与全局回退凭据都不得被非管理员定义）
-	if appID, _, ok := notify.QQBotCredentialsPair(); ok {
-		t.Fatalf("非管理员的绑定写进了全局机器人凭据: appid=%s", appID)
-	}
-
-	// 回归形状：管理员的绑定照旧可以定全局
 	bind(admin, "管理员")
-	if appID, _, ok := notify.QQBotCredentialsPair(); !ok || appID != "OWN-APP" {
-		t.Fatalf("管理员的绑定未写入全局凭据: ok=%v appid=%q", ok, appID)
+	// Then 全局键不存在（凭据只进本人待钉记录；管理员也不例外）
+	for _, key := range []string{"notify.qq_appid", "notify.qq_secret"} {
+		var n int
+		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notify_settings WHERE key=?`, key).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("绑定写了全局键 %s: n=%d err=%v", key, n, err)
+		}
+	}
+	// Then 本人待钉记录有凭据（保存通道时钉进本人通道）
+	qqTaskMu.Lock()
+	_, hasUser := qqBoundByUser[hardeningUserID]
+	_, hasAdmin := qqBoundByUser[hardeningAdminID]
+	qqTaskMu.Unlock()
+	if !hasUser || !hasAdmin {
+		t.Fatalf("绑定凭据未记入本人待钉记录: user=%v admin=%v", hasUser, hasAdmin)
 	}
 }
 
 func TestCreateNotificationChannel_nonAdminQQPinsOnlyOwnBot(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	if err := notify.SaveQQBotCredentials("global-app", "global-sec"); err != nil {
-		t.Fatalf("set global qq cred: %v", err)
-	}
-	t.Cleanup(func() { _ = notify.ClearQQBotCredentials() })
-	// Given 用户本人刚扫码绑定了一个机器人（openid 归属这个机器人，不是全局那个）
+	// Given 用户本人刚扫码绑定了一个机器人（openid 归属这个机器人；他人 bot 不参与）
 	qqTaskMu.Lock()
 	oldBound := qqBoundByUser
 	qqBoundByUser = map[int64]qqBoundCred{hardeningUserID: {AppID: "own-app", Secret: "own-sec", OpenID: "o-own"}}

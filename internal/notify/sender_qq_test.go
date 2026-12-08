@@ -49,7 +49,6 @@ func newNotifyConnectorDB(t *testing.T) {
 		// per-bot / per-user 态隔离：登记表清零，防跨测试污染。
 		qqLinks.mu.Lock()
 		qqLinks.links = nil
-		qqLinks.first = ""
 		qqLinks.mu.Unlock()
 	})
 }
@@ -72,7 +71,6 @@ func TestSendQQC2CTargetValidation(t *testing.T) {
 
 func TestQQSenderTestOfflineClearError(t *testing.T) {
 	newNotifyConnectorDB(t)
-	qqLinks.setFirst("APP_OFF")
 	qqLinks.register("APP_OFF").set(false, "")
 	// 通道带自己的凭据（2026-12-07 起不再回退全局），才走得到离线分支
 	err := qqSender{}.Test(context.Background(), `{"openid":"o123","appid":"APP_OFF","secret":"SEC_OFF"}`)
@@ -134,13 +132,12 @@ func TestConfirmBindSessionByInboundSemantics(t *testing.T) {
 // per-bot 链接态，残留假在线使 Send/Test 门放行。
 func TestQQConnectionStopClearsLinkAndBlocksSend(t *testing.T) {
 	newNotifyConnectorDB(t)
-	qqLinks.setFirst("APP_STOP")
 	qqLinks.register("APP_STOP").set(true, "") // 模拟停止前在线
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_ = RunQQBotConnection(ctx) // 清洁停止（ctx 已取消）
-	if connected, _, _ := QQLinkStatus(); connected {
-		t.Fatal("连接任务停止后首 bot 应置离线（残留假在线=根因）")
+	if connected, _, _ := QQLinkStatusFor("APP_STOP"); connected {
+		t.Fatal("连接任务停止后该 bot 应置离线（残留假在线=根因）")
 	}
 	err := qqSender{}.Send(context.Background(), `{"openid":"o123","appid":"APP_STOP","secret":"SEC_STOP"}`, Message{Title: "t", Body: "b"})
 	if err == nil || !strings.Contains(err.Error(), "服务未运行") {
@@ -156,7 +153,6 @@ func TestBotSendGateUsesEngineRunningState(t *testing.T) {
 	setupQQPlatformMock(t) // 过闸后的真实发送打到本机桩
 	t.Cleanup(func() { SetTaskRunningProbe(nil) })
 	gateLink := qqLinks.register("APP_GATE")
-	qqLinks.setFirst("APP_GATE")
 	gateLink.set(true, "")
 	SetTaskRunningProbe(func(string) bool { return false })
 	err := qqSender{}.Send(context.Background(), `{"openid":"o1","appid":"APP_GATE","secret":"SEC_GATE"}`, Message{Title: "t"})

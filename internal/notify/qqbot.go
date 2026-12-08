@@ -24,25 +24,14 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// QQBotConfigured 全局凭据（AppID+Secret）已配置。
-func QQBotConfigured() bool {
-	appid, secret, ok := qqBotCredentials()
-	return ok && appid != "" && secret != ""
-}
-
-// QQAnyBotConfigured 任一 bot 凭据可枚举（全局或通道钉住）——daemon Run 包装
-// 门判据：pinned-only 形态（全局未配置、仅通道带凭据）入站亦可启动。
+// QQAnyBotConfigured 任一 bot 凭据可枚举（通道钉住 ∪ 绑定会话待钉）——daemon Run
+// 包装门判据：pinned-only 形态（全局凭据已退役、仅通道带凭据）入站亦可启动。
 func QQAnyBotConfigured() bool {
 	return len(qqEnumerateBots()) > 0
 }
 
-// qqBotCredentials 读全局凭据（notify_settings KV：notify.qq_appid/
-// notify.qq_secret，单源 settings.go 键常量）。
-func qqBotCredentials() (appid, secret string, ok bool) {
-	kv := GetSettings(KeyQQAppID, KeyQQSecret)
-	appid, secret = kv[KeyQQAppID], kv[KeyQQSecret]
-	return appid, secret, appid != "" && secret != ""
-}
+// （全局凭据读取 qqBotCredentials 已随全局概念退役移除——2026-12-08 用户裁定：
+// 枚举只扫用户通道凭据 ∪ 活跃绑定会话待钉凭据。）
 
 // qqResolveCred 出站凭据解析：只用通道里钉住的凭据（多机器人各用所属 bot）。
 // 2026-12-07 用户裁定：不再回退全局——QQ 通道一律带属主自己绑定的机器人。成对
@@ -73,9 +62,7 @@ func qqEnumerateBots() []qqBotCred {
 		seen[appid] = true
 		bots = append(bots, qqBotCred{AppID: appid, Secret: secret})
 	}
-	if appid, secret, ok := qqBotCredentials(); ok {
-		add(appid, secret)
-	}
+	// 全局凭据已退役（2026-12-08 用户裁定）：枚举只扫用户通道凭据 ∪ 绑定会话待钉凭据。
 	if db.DB != nil {
 		rows, err := db.DB.Query(`SELECT target FROM notification_channels WHERE type='qq' ORDER BY id`)
 		if err == nil {
@@ -96,7 +83,7 @@ func qqEnumerateBots() []qqBotCred {
 		}
 	}
 	// 待绑定凭据：新 appid 一律追加（连接测试到确认前的提前建连死锁靠它破）；
-	// 同名 appid 只在绑定会话 confirmed 后才覆盖——未确认就覆盖会让在线全局
+	// 同名 appid 只在绑定会话 confirmed 后才覆盖——未确认就覆盖会让在线
 	// bot 被重建会话（凭据变更→worker 回收重启），扫码期间入站断流。
 	for _, p := range pendingBindQQCreds() {
 		b := p.cred
@@ -119,12 +106,6 @@ func qqEnumerateBots() []qqBotCred {
 
 // qqLinks per-bot 连接态登记表（通知中心页状态点数据源）。
 var qqLinks botLinkRegistry
-
-// QQLinkStatus 通道连接状态（REST 只读）=首 bot（全局凭据 bot，单 bot 时代
-// 兼容口径）；多机器人按 bot 查询用 QQLinkStatusFor。
-func QQLinkStatus() (bool, string, time.Time) {
-	return qqLinks.status("")
-}
 
 // QQLinkStatusFor 查指定 bot（appid）入站会话在线态；空=首 bot；未登记 bot=离线。
 func QQLinkStatusFor(botID string) (bool, string, time.Time) {
@@ -303,7 +284,6 @@ func RunQQBotConnection(ctx context.Context) error { //scope-exempt: daemon-run-
 			taskLogf(ctx, "connect", "QQ 机器人入站会话启动（bot=%s，开始鉴权建连）", b.AppID)
 		}
 		if len(bots) > 0 {
-			qqLinks.setFirst(bots[0].AppID)
 		}
 	}
 	reconcile()

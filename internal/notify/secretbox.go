@@ -28,7 +28,6 @@ const secretPrefix = "enc:v1:"
 // 非密不加密；通道 target 的 per-bot 凭据因等值去重约束不在本期范围（见设计稿）。
 var secretSettingKeys = map[string]bool{
 	KeySMTPPass: true,
-	KeyQQSecret: true,
 }
 
 func isSecretSettingKey(key string) bool {

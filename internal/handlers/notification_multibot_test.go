@@ -14,7 +14,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/db"
-	"lazy-balancer-v2/internal/notify"
 )
 
 // newMultiBotChannelRouter 绑定+通道 CRUD 测试路由（登录用户 uid，admin 角色）。
@@ -65,16 +64,6 @@ func bindQQBot(t *testing.T, router *gin.Engine, env *qqBindMockEnv, appid, secr
 	}
 }
 
-func globalQQCred(t *testing.T) (appid, secret string) {
-	t.Helper()
-	// 经读路径取全局凭据（qq_secret 静态加密落库，QQBotCredentialsPair 解密还原）。
-	a, s, ok := notify.QQBotCredentialsPair()
-	if !ok {
-		t.Fatalf("全局 QQ 凭据未配置")
-	}
-	return a, s
-}
-
 func channelTarget(t *testing.T, id int64) map[string]any {
 	t.Helper()
 	var target string
@@ -111,22 +100,6 @@ func createChannel(t *testing.T, router *gin.Engine, typ, target string) (id int
 func quoteJSONForTest(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
-}
-
-// 双 QQ bot 绑定不互覆全局：首 bot 落全局（入站 WS），二 bot 凭据只供通道钉住。
-func TestQQBindSecondBotDoesNotOverwriteGlobal(t *testing.T) {
-	env := setupQQBindMock(t)
-	setupSecurityPolicyTestDB(t)
-	router := newMultiBotChannelRouter(t, 42)
-
-	bindQQBot(t, router, env, "APP_A", "SEC_A", "OPENID_A")
-	if appid, secret := globalQQCred(t); appid != "APP_A" || secret != "SEC_A" {
-		t.Fatalf("首绑全局=%s/%s, want APP_A/SEC_A", appid, secret)
-	}
-	bindQQBot(t, router, env, "APP_B", "SEC_B", "OPENID_B")
-	if appid, secret := globalQQCred(t); appid != "APP_A" || secret != "SEC_A" {
-		t.Errorf("二绑覆盖全局=%s/%s, want APP_A/SEC_A（老 bot 掉线根因）", appid, secret)
-	}
 }
 
 // 创建 QQ 通道钉住凭据：本人扫码绑定（openid 匹配）优先→显式凭据原样；钉住后重复保存
@@ -188,10 +161,8 @@ func TestChannelCreatePinsQQCredentials(t *testing.T) {
 func TestChannelUpdatePinsCredentials(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := newMultiBotChannelRouter(t, 42)
-	if err := notify.SetSettings(map[string]string{
-		notify.KeyQQAppID:  "APP_A",
-		notify.KeyQQSecret: "SEC_A",
-	}); err != nil {
+	// 全局凭据已退役（2026-12-08 裁定）：干扰前提改为他人（user 43）名下一台带凭据 bot
+	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (43, 'qq', 'other-bot', '{"openid":"o43","appid":"APP_A","secret":"SEC_A"}', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled, created_at, updated_at)
@@ -209,13 +180,13 @@ func TestChannelUpdatePinsCredentials(t *testing.T) {
 		router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/notification/channels/"+itoa64(id), strings.NewReader(body)))
 		return w
 	}
-	// QQ：全局凭据在，但那不是本人绑定的机器人 → 不钉，行不变
+	// QQ：他人 bot 在（APP_A），但那不是本人绑定的机器人 → 不钉，行不变
 	w := put(qqID, `{"openid":"OU"}`)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"notify.qqBindRequired"`) {
 		t.Fatalf("未绑定时更新 QQ 通道 status=%d body=%s, want 400 notify.qqBindRequired", w.Code, w.Body.String())
 	}
 	if tm := channelTarget(t, qqID); tm["appid"] != nil || tm["secret"] != nil || tm["openid"] != "OU" {
-		t.Errorf("被拒的 QQ 更新落库了或钉了全局: %v", tm)
+		t.Errorf("被拒的 QQ 更新落库了或钉了他人的 bot: %v", tm)
 	}
 	// 回归形状：本人绑定签发的机器人与 openid 对得上 → 钉本人的，不是全局的
 	setOwnQQBind(t, 42, qqBoundCred{AppID: "APP_B", Secret: "SEC_B", OpenID: "OU"})

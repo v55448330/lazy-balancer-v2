@@ -478,7 +478,7 @@ func TestFeishuDailyTemplate_noMultiValueTables(t *testing.T) {
 	tpl := "{{body}}\n**TOP IP**\n{{top_ips}}"
 	msg := Message{
 		EventType: EvtDailyReport, Title: "每日日报", Level: string(LevelInfo),
-		Body: "自定义日报正文",
+		Body:   "自定义日报正文",
 		Fields: map[string]string{"top_ips": "1.2.3.4 × 99\n5.6.7.8 × 12"},
 	}
 	out := renderBotMessage(tpl, msg, time.Unix(0, 0), ChannelTypeFeishu)

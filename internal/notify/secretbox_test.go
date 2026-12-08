@@ -101,30 +101,6 @@ func TestSettings_SecretEncryptedAtRest(t *testing.T) {
 	}
 }
 
-func TestSettings_QQCredentialsEncrypted(t *testing.T) {
-	newNotifyConnectorDB(t)
-	useTempSecretKey(t)
-	// When 经改造后的 SaveQQBotCredentials 落库
-	if err := SaveQQBotCredentials("APP_X", "SEC_Y"); err != nil {
-		t.Fatalf("SaveQQBotCredentials: %v", err)
-	}
-	// Then qq_secret 密文、qq_appid 明文
-	var secret, appid string
-	_ = db.DB.QueryRow(`SELECT value FROM notify_settings WHERE key=?`, KeyQQSecret).Scan(&secret)
-	_ = db.DB.QueryRow(`SELECT value FROM notify_settings WHERE key=?`, KeyQQAppID).Scan(&appid)
-	if !strings.HasPrefix(secret, secretPrefix) || strings.Contains(secret, "SEC_Y") {
-		t.Errorf("qq_secret 应密文落库, got %q", secret)
-	}
-	if appid != "APP_X" {
-		t.Errorf("qq_appid 标识符应明文, got %q", appid)
-	}
-	// 读路径解密还原
-	a, s, ok := QQBotCredentialsPair()
-	if !ok || a != "APP_X" || s != "SEC_Y" {
-		t.Errorf("QQBotCredentialsPair = %q,%q,%v; want APP_X,SEC_Y,true", a, s, ok)
-	}
-}
-
 func TestMigrateSecretSettings_Idempotent(t *testing.T) {
 	newNotifyConnectorDB(t)
 	useTempSecretKey(t)

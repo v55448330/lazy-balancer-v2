@@ -353,20 +353,24 @@ const feishuHintSendTimeout = 15 * time.Second
 // sendFeishuBindHint 生产发送实现：异步（入站分发循环不得被外呼阻塞），纯文本
 // 形态（formatBotText 版式：标题+正文+署名）。
 func sendFeishuBindHint(appID, recvType, recvID, secret string) {
-	go func() {
-		target, err := json.Marshal(map[string]string{
-			"app_id": appID, "app_secret": secret,
-			"receive_id_type": recvType, "receive_id": recvID,
-			"msg_type": "text",
-		})
-		if err != nil {
-			return
-		}
-		msg := Message{Level: string(LevelInfo), Title: "绑定提示", Body: feishuBindInvalidHint(), Time: time.Now()}
-		ctx, cancel := context.WithTimeout(context.Background(), feishuHintSendTimeout)
-		defer cancel()
-		if err := (feishuSender{}).Send(ctx, string(target), msg); err != nil {
-			log.Printf("WARN: 飞书绑定错误码回执发送失败（app=%s recv=%s）: %v", appID, recvID, err)
-		}
-	}()
+	go sendFeishuBindHintText(appID, recvType, recvID, secret)
+}
+
+// sendFeishuBindHintText 生产发送实现：异步（入站分发循环不得被外呼阻塞），纯文本
+// 形态（formatBotText 版式：标题+正文+署名）；bot 推送正文=固定中文（不在键化范围）。
+func sendFeishuBindHintText(appID, recvType, recvID, secret string) {
+	target, err := json.Marshal(map[string]string{
+		"app_id": appID, "app_secret": secret,
+		"receive_id_type": recvType, "receive_id": recvID,
+		"msg_type": "text",
+	})
+	if err != nil {
+		return
+	}
+	msg := Message{Level: string(LevelInfo), Title: "绑定提示", Body: feishuBindInvalidHint(), Time: time.Now()}
+	ctx, cancel := context.WithTimeout(context.Background(), feishuHintSendTimeout)
+	defer cancel()
+	if err := (feishuSender{}).Send(ctx, string(target), msg); err != nil {
+		log.Printf("WARN: 飞书绑定错误码回执发送失败（app=%s recv=%s）: %v", appID, recvID, err)
+	}
 }

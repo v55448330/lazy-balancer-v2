@@ -19,7 +19,7 @@ func TestRenderDailyFeishu_tableCapAndListSections(t *testing.T) {
 		"top_ips": "1.2.3.4 × 99\n5.6.7.8 × 12", "top_paths": "/login × 20",
 		"cc_triggered": "0", "autoban": "0", "threat_db": "CRS 4.0",
 		"cert_status": "OK",
-		"api_calls": "12", "mcp_calls": "3", "task_status": "成功 2 / 失败 0", "backup_status": "成功 1 / 失败 0",
+		"api_calls":   "12", "mcp_calls": "3", "task_status": "成功 2 / 失败 0", "backup_status": "成功 1 / 失败 0",
 		"login_status": "成功 4 / 失败 0",
 	}
 	items := []string{"cluster_status", "nodes_summary", "uptime", "app_version", "requests", "allowed", "distinct_ips", "bandwidth", "peak_qps", "blocked", "logged", "attack_top", "top_ips", "top_paths", "cc_triggered", "autoban", "threat_db", "cert_status", "api_calls", "mcp_calls", "task_status", "backup_status", "login_status"}

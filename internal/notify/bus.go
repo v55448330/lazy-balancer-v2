@@ -63,6 +63,9 @@ func Bootstrap() {
 	// 全局凭据（幂等）。挂在启动期而不是投递循环里：投递任务停用时通道测试同样走得
 	// 到发送路径，存量行不能因为任务没跑就一直是「未绑定机器人」。
 	pinLegacyQQChannels(context.Background())
+	// 全局 QQ 凭据退役（2026-12-08 用户裁定：没有全局概念）：存量通道钉入完成
+	// 后删除全局两键；后续启动读不到键为 no-op（无日志噪音）。
+	retireQQGlobalCredentials()
 	// 微信机器人已整体下线（feishu 替代）：删除存量 wx_clawbot 通道并清理规则/日报
 	// 对它们的引用；投递历史行保留。
 	retireWxChannels(context.Background())

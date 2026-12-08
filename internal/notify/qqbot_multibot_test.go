@@ -1,7 +1,7 @@
 package notify
 
 // QQ 多机器人凭据回归（覆盖根因：绑第二个 bot 覆盖全局凭据→老 bot 掉线）：
-// ①SaveQQBotCredentialsIfAbsent 仅全局未配置时写入；②token 缓存按 appid 隔离；
+// ①token 缓存按 appid 隔离；
 // ③出站用 target 钉住的 appid/secret 鉴权，存量 target 无凭据回退全局；
 // ④QQ 内「绑定测试」确认弹框会话（被动回执用会话 bot token；建通道交保存路径）。
 
@@ -62,32 +62,13 @@ func setupQQPlatformMock(t *testing.T) *qqMockPlatform {
 	return m
 }
 
-func seedQQGlobalCred(t *testing.T, appid, secret string) {
+// seedQQBotChannel 播种一个带凭据的 QQ 通道行（全局凭据已退役——「存在已配置
+// bot」的前提由用户通道行提供；枚举按 id 序取通道凭据）。
+func seedQQBotChannel(t *testing.T, appid, secret string) {
 	t.Helper()
-	if err := SetSettings(map[string]string{KeyQQAppID: appid, KeyQQSecret: secret}); err != nil {
-		t.Fatalf("写入全局凭据失败: %v", err)
-	}
-	t.Cleanup(func() { _ = SetSettings(map[string]string{KeyQQAppID: "", KeyQQSecret: ""}) })
-}
-
-// 双 bot 绑定不互覆全局：首个 bot 供入站 WS，后续绑定只钉通道 target。
-func TestQQSaveCredentialsIfAbsent(t *testing.T) {
-	newNotifyConnectorDB(t)
-	// Given 全局未配置
-	// When 首个 bot 凭据落库
-	written, err := SaveQQBotCredentialsIfAbsent("APP_A", "SEC_A")
-	if err != nil || !written {
-		t.Fatalf("首绑应写入全局: written=%v err=%v", written, err)
-	}
-	// When 第二个 bot 绑定完成
-	written, err = SaveQQBotCredentialsIfAbsent("APP_B", "SEC_B")
-	if err != nil || written {
-		t.Fatalf("二绑不应写入全局: written=%v err=%v", written, err)
-	}
-	// Then 全局仍是首个 bot（连接 Daemon 不掉线）
-	appid, secret, ok := QQBotCredentialsPair()
-	if !ok || appid != "APP_A" || secret != "SEC_A" {
-		t.Errorf("全局凭据被覆盖: appid=%q secret=%q ok=%v, want APP_A/SEC_A", appid, secret, ok)
+	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (7, 'qq', ?, ?, 1)`,
+		"bot-"+appid, `{"openid":"o_`+appid+`","appid":"`+appid+`","secret":"`+secret+`"}`); err != nil {
+		t.Fatalf("播种 QQ bot 通道失败: %v", err)
 	}
 }
 
@@ -125,7 +106,7 @@ func TestQQTokenCachePerAppID(t *testing.T) {
 func TestQQSendUsesTargetPinnedCredentials(t *testing.T) {
 	newNotifyConnectorDB(t)
 	m := setupQQPlatformMock(t)
-	seedQQGlobalCred(t, "APP_GLOBAL", "SEC_GLOBAL")
+	seedQQBotChannel(t, "APP_GLOBAL", "SEC_GLOBAL") // 他属主通道 bot：不影响 target 出站
 	ctx := context.Background()
 	// When 第二 bot target 出站（文本）
 	if err := SendQQC2C(ctx, `{"openid":"o1","appid":"APP_B","secret":"SEC_B"}`, "hi"); err != nil {
@@ -156,28 +137,28 @@ func TestQQSendUsesTargetPinnedCredentials(t *testing.T) {
 	}
 }
 
-// QQ 内「绑定测试」：确认弹框注册的会话（首 bot=全局凭据），被动回执用其
+// QQ 内「绑定测试」：确认弹框注册的会话（bot 凭据=通道行播种），被动回执用其
 // token；入站不建通道（旧「绑定 <验证码>」自动建通道已移除，不向后兼容）。
 func TestQQBindTestMessageConfirmsSession(t *testing.T) {
 	newNotifyConnectorDB(t)
 	m := setupQQPlatformMock(t)
-	seedQQGlobalCred(t, "APP_G", "SEC_G")
+	seedQQBotChannel(t, "APP_G", "SEC_G")
 	clearBindSessions()
 	t.Cleanup(clearBindSessions)
 	StartBindSessionWithCred(7, "qq", "o9", "APP_G", "SEC_G")
-	// When 入站「绑定测试」（首 bot 会话：凭据=全局）
+	// When 入站「绑定测试」（凭据=通道播种的 bot）
 	handleQQC2CMessage(context.Background(), qqBotCred{AppID: "APP_G", Secret: "SEC_G"}, json.RawMessage(`{"content":"绑定测试","author":{"user_openid":"o9"},"id":"MSG9"}`))
 	// Then 会话 confirmed + receiver 捕获
 	phase, receiver := PollBindSession(7, "qq", "o9", "APP_G")
 	if phase != "confirmed" || receiver != "o9" {
 		t.Fatalf("确认后 phase=%q receiver=%q, want confirmed/o9", phase, receiver)
 	}
-	// Then 入站不建通道（建通道交弹框保存路径）
+	// Then 入站不建通道（建通道交弹框保存路径）；前提播种已有 1 条 bot 行
 	var n int
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_channels`).Scan(&n); err != nil || n != 0 {
-		t.Errorf("入站绑定测试不应建通道: n=%d err=%v", n, err)
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_channels`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("入站绑定测试不应新建通道（应只有播种的 1 条）: n=%d err=%v", n, err)
 	}
-	// Then 被动回执用全局 bot token
+	// Then 被动回执用该 bot token
 	m.mu.Lock()
 	if len(m.sentAuth) != 1 || m.sentAuth[0] != "QQBot token-APP_G" {
 		t.Errorf("绑定回执 Authorization=%v, want [QQBot token-APP_G]", m.sentAuth)
@@ -193,7 +174,7 @@ func TestQQBindTestMessageConfirmsSession(t *testing.T) {
 	if nReply != 1 {
 		t.Errorf("重复/旧形态指令回执数=%d, want 1（幂等+旧指令已移除）", nReply)
 	}
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_channels`).Scan(&n); err != nil || n != 0 {
-		t.Errorf("旧绑定指令不应建通道: n=%d err=%v", n, err)
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_channels`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("旧绑定指令不应新建通道（应只有播种的 1 条）: n=%d err=%v", n, err)
 	}
 }

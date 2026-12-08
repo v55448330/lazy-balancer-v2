@@ -158,7 +158,7 @@ var allowedContexts = []struct {
 	{
 		name: "notify",
 		pattern: regexp.MustCompile(`^(notify\.Publish.*|publishCertConfigChanged|notifyLoginFailed|testNotificationMessageFor|` +
-			`Publish|markDelivery|channelValidationBody|BindConfirmReply|sendSMTPMail|stopAll|qqLinks\.stopAll|wxLinks\.stopAll)$`),
+			`Publish|markDelivery|channelValidationBody|BindConfirmReply|sendSMTPMail|sendFeishuBindHintText|stopAll|qqLinks\.stopAll|wxLinks\.stopAll)$`),
 		reason: "通知投递正文与投递结果/绑定确认：模板正文=用户内容（有独立正文语言），" +
 			"notification_deliveries.error 的发送前终止原因已键化（error_key/error_params），" +
 			"分通道发送器错误仍是等宽原样展示的错误原文；不在后端翻译",

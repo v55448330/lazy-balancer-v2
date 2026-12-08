@@ -38,7 +38,7 @@ func isolateQQREST(t *testing.T) *atomic.Int32 {
 
 func TestQQResolveCred_noGlobalFallback(t *testing.T) {
 	newNotifyConnectorDB(t)
-	if err := SaveQQBotCredentials("global-app", "global-sec"); err != nil {
+	if err := SetSettings(map[string]string{"notify.qq_appid": "global-app", "notify.qq_secret": "global-sec"}); err != nil {
 		t.Fatalf("set global qq cred: %v", err)
 	}
 	// When 通道没带凭据
@@ -55,7 +55,7 @@ func TestQQResolveCred_noGlobalFallback(t *testing.T) {
 
 func TestQQSender_unboundChannelFailsBeforeAnyRequest(t *testing.T) {
 	newNotifyConnectorDB(t)
-	if err := SaveQQBotCredentials("global-app", "global-sec"); err != nil {
+	if err := SetSettings(map[string]string{"notify.qq_appid": "global-app", "notify.qq_secret": "global-sec"}); err != nil {
 		t.Fatalf("set global qq cred: %v", err)
 	}
 	hits := isolateQQREST(t)
@@ -82,7 +82,7 @@ func TestQQSender_unboundChannelFailsBeforeAnyRequest(t *testing.T) {
 
 func TestPinLegacyQQChannels_pinsGlobalIntoRowsLackingCredentials(t *testing.T) {
 	newNotifyConnectorDB(t)
-	if err := SaveQQBotCredentials("global-app", "global-sec"); err != nil {
+	if err := SetSettings(map[string]string{"notify.qq_appid": "global-app", "notify.qq_secret": "global-sec"}); err != nil {
 		t.Fatalf("set global qq cred: %v", err)
 	}
 	mustExec(t, db.DB, `INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES
@@ -151,7 +151,7 @@ func TestPinLegacyQQChannels_noGlobalLeavesRowsAlone(t *testing.T) {
 // 不 panic——迁移挂在启动链上，一条坏行不能让投递起不来。
 func TestPinLegacyQQChannels_skipsUnparseableAndNullRows(t *testing.T) {
 	newNotifyConnectorDB(t)
-	if err := SaveQQBotCredentials("global-app", "global-sec"); err != nil {
+	if err := SetSettings(map[string]string{"notify.qq_appid": "global-app", "notify.qq_secret": "global-sec"}); err != nil {
 		t.Fatalf("set global qq cred: %v", err)
 	}
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES

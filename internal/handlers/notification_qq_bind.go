@@ -97,18 +97,10 @@ func (h *Handlers) GetQQBindCode(c *gin.Context) {
 		return
 	}
 
-	// 全局机器人凭据只由管理员的绑定来定（入站 WS 鉴权单源 + 无本人绑定者的回退
-	// 发送凭据）：扫码的人决定签发哪个机器人，非管理员绑定时全局未配置也不得把
-	// 自己的机器人变成全局——他的凭据只记入 qqBoundByUser（保存通道时钉进本人
-	// 通道）。后续绑定不覆盖全局（覆盖=连接 Daemon 重连老 bot 掉线根因）。通道
-	// 创建不在此处——「保存」动作是建通道的唯一入口（此前绑定完成即 upsert 通道，
-	// 导致「删除通道→重新绑定→保存」被误判已存在）。
-	if isAdminRequest(c) {
-		if _, err := notify.SaveQQBotCredentialsIfAbsent(result.AppID, result.AppSecret); err != nil {
-			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.qqBindCredentialSaveFailed", err))
-			return
-		}
-	}
+	// 凭据只记入本人待钉记录（qqBoundByUser）——保存通道时钉进本人通道（2026-12-08
+	// 用户裁定：没有全局概念，扫码绑定不落全局；此前「管理员首绑落全局」随全局
+	// 凭据退役移除）。通道创建不在此处——「保存」动作是建通道的唯一入口（此前绑定
+	// 完成即 upsert 通道，导致「删除通道→重新绑定→保存」被误判已存在）。
 	qqTaskMu.Lock()
 	delete(qqTaskByUser, uid)
 	qqBoundByUser[uid] = qqBoundCred{AppID: result.AppID, Secret: result.AppSecret, OpenID: result.UserOpenID}

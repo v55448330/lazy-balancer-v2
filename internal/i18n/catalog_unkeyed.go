@@ -44,7 +44,6 @@ func init() {
 	Register("notify.deliveryResendFailed", "重发通知失败")
 	Register("notify.deliveryTrendQueryFailed", "查询投递趋势失败")
 	Register("notify.invalidRequest", "%s")
-	Register("notify.qqBindCredentialSaveFailed", "凭据落库失败")
 	Register("notify.ruleTemplateValidationFailed", "校验规则模板失败")
 	Register("notify.rulesQueryFailed", "查询通知规则失败")
 	Register("notify.settingsSaveFailed", "保存通知设置失败")

@@ -167,20 +167,19 @@ func TestQQBindScan_e2e(t *testing.T) {
 		t.Fatalf("poll=%+v, want bound+APP_MOCK+OPENID_MOCK", poll.Data)
 	}
 
-	// ③ 凭据落 notify_settings（连接 Daemon 鉴权单源）
-	var appID, appSecret string
-	if err := db.DB.QueryRow(`SELECT value FROM notify_settings WHERE key='notify.qq_appid'`).Scan(&appID); err != nil || appID != "APP_MOCK" {
-		t.Fatalf("notify.qq_appid=%q (err=%v), want APP_MOCK", appID, err)
+	// ③ 凭据不落全局键（2026-12-08 裁定：没有全局概念）——只记入本人待钉记录，
+	// 保存通道时钉进本人通道
+	for _, key := range []string{"notify.qq_appid", "notify.qq_secret"} {
+		var n int
+		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notify_settings WHERE key=?`, key).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("绑定写了全局键 %s: n=%d err=%v", key, n, err)
+		}
 	}
-	// qq_secret 静态加密落库（unify_all）：密文带前缀且不含明文；读路径还原。
-	if err := db.DB.QueryRow(`SELECT value FROM notify_settings WHERE key='notify.qq_secret'`).Scan(&appSecret); err != nil {
-		t.Fatalf("notify.qq_secret 读取 err=%v", err)
-	}
-	if !strings.HasPrefix(appSecret, "enc:v1:") || strings.Contains(appSecret, "SECRET_MOCK") {
-		t.Fatalf("notify.qq_secret 应密文落库, got %q", appSecret)
-	}
-	if _, sec, ok := notify.QQBotCredentialsPair(); !ok || sec != "SECRET_MOCK" {
-		t.Fatalf("QQBotCredentialsPair secret=%q ok=%v, want SECRET_MOCK", sec, ok)
+	qqTaskMu.Lock()
+	_, hasPending := qqBoundByUser[uid]
+	qqTaskMu.Unlock()
+	if !hasPending {
+		t.Fatal("绑定凭据未记入本人待钉记录")
 	}
 
 	// ④ 绑定动作不再自动建通道（「保存」是唯一创建入口；删除通道后重新

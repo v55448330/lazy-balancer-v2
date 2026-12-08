@@ -145,15 +145,15 @@ func TestAbortBindSessionClearsGhost(t *testing.T) {
 	}
 }
 
-// 重扫同 bot 回归：待绑定新 secret 覆盖陈旧全局 secret（防旧 secret 掩蔽致
-// 鉴权 100016），且保持全局在前的首 bot 序。
+// 重扫同 bot 回归：confirmed 会话的新 secret 覆盖通道钉住的陈旧 secret（防旧
+// secret 掩蔽致鉴权 100016）。
 func TestEnumerateFreshBindSecretOverridesStaleGlobal(t *testing.T) {
 	newNotifyConnectorDB(t)
 	clearBindSessions()
 	t.Cleanup(clearBindSessions)
-	seedQQGlobalCred(t, "APP_SAME", "SECRET_OLD")
+	seedQQBotChannel(t, "APP_SAME", "SECRET_OLD")
 	StartBindSessionWithCred(7, "qq", "oSame", "APP_SAME", "SECRET_NEW")
-	// 同名 appid 只在绑定会话确认后才允许覆盖全局凭据：未确认就覆盖会让
+	// 同名 appid 只在绑定会话确认后才允许覆盖通道钉住的凭据：未确认就覆盖会让
 	// 在线 bot 被重建会话（扫码期间入站断流）。未确认形态见
 	// TestPendingQQCredDoesNotOverrideExistingBotBeforeConfirm。
 	bindSessionMu.Lock()
@@ -163,7 +163,7 @@ func TestEnumerateFreshBindSecretOverridesStaleGlobal(t *testing.T) {
 	bindSessionMu.Unlock()
 	bots := qqEnumerateBots()
 	if len(bots) == 0 || bots[0].AppID != "APP_SAME" {
-		t.Fatalf("首 bot 应为全局 APP_SAME, got %+v", bots)
+		t.Fatalf("枚举首元素应为通道 bot APP_SAME, got %+v", bots)
 	}
 	if bots[0].Secret != "SECRET_NEW" {
 		t.Errorf("重扫同 bot 应用新 secret SECRET_NEW, got %q", bots[0].Secret)
