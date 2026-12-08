@@ -236,13 +236,10 @@ func TestFeishuPair_bindConfirmCardContent(t *testing.T) {
 			t.Errorf("确认卡片正文残留 %q（标题/署名重复）: %q", bad, md)
 		}
 	}
-	for _, need := range []string{"✅ 通道连接正常", "通道：飞书", "说明：已绑定通知机器人"} {
+	for _, need := range []string{"✅ 通道连接正常", "* **通道**：飞书", "* **说明**：已绑定通知机器人", "* **级别**： 信息", "* **发生时间**：1970-01-01"} {
 		if !strings.Contains(md, need) {
 			t.Errorf("确认卡片正文缺 %q: %q", need, md)
 		}
-	}
-	if !strings.Contains(md, "* **级别**： 信息") || !strings.Contains(md, "* **发生时间**：1970-01-01") {
-		t.Errorf("标签列表应保留且空行剔除: %q", md)
 	}
 }
 

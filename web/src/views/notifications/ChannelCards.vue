@@ -119,25 +119,20 @@
         <!-- 飞书：结构化凭据三件套 + 配对区（用户自建应用凭据由用户自己提交） -->
         <template v-else-if="drawerForm.type === 'feishu'">
           <el-form-item :label="t('app.notification.channels.fsAppId')" :title="t('app.notification.channels.fsAppIdHint')">
-            <el-input v-model="drawerForm.fsAppId" :placeholder="t('app.notification.channels.fsAppIdPlaceholder')" />
+            <div class="field-col">
+              <el-input v-model="drawerForm.fsAppId" :placeholder="t('app.notification.channels.fsAppIdPlaceholder')" />
+              <!-- 建应用+取凭据合并为应用 ID 的字段说明（2026-12-08 三轮实测裁定，
+                   标准配置项说明样式）；绑定格式由生成配对码后的等待说明承载 -->
+              <FormNote block scope="field">
+                <p>{{ t('app.notification.channels.feishuGuideField') }}</p>
+              </FormNote>
+            </div>
           </el-form-item>
           <el-form-item :label="t('app.notification.channels.fsAppSecret')" :title="t('app.notification.channels.fsAppSecretHint')">
             <el-input v-model="drawerForm.fsAppSecret" type="password" show-password :placeholder="fsSecretPlaceholder" autocomplete="new-password" />
           </el-form-item>
-          <el-form-item :label="t('app.notification.channels.fsReceiverType')" :title="t('app.notification.channels.fsReceiverTypeHint')">
-            <el-radio-group v-model="drawerForm.fsReceiverType" :disabled="fsPairPhase === 'awaiting'">
-              <el-radio-button value="open_id">open_id</el-radio-button>
-              <el-radio-button value="chat_id">chat_id</el-radio-button>
-            </el-radio-group>
-          </el-form-item>
-          <!-- 配对引导：落在它解释的字段下方（凭据/接收者类型），位置与内容不随
-               配对状态变化（2026-12-08 二轮实测裁定：点击生成后描述不再变）。
-               分区级 FormNote（非字段说明，不进 form-item——DD-3/DS-NS 口径） -->
-          <FormNote block v-if="drawerForm.type === 'feishu'">
-            <p>① {{ t('app.notification.channels.feishuGuideApp') }}</p>
-            <p>② {{ t('app.notification.channels.feishuGuideCreds') }}</p>
-            <p>③ {{ t('app.notification.channels.feishuGuideBind') }}</p>
-          </FormNote>
+          <!-- 接收者类型暂不开放（2026-12-08 用户裁定：暂不支持群聊，仅 open_id
+               私聊）——隐藏控件，表单态恒 open_id -->
           <el-divider />
           <div class="bind-area bind-center">
             <div class="bind-helper">

@@ -385,10 +385,10 @@ func TestFeishuDispatcher_routesTextToPair(t *testing.T) {
 func TestFeishuCard_shapesMultilineBody(t *testing.T) {
 	newNotifyConnectorDB(t)
 	body := strings.Join([]string{
-		"【Lazy Balancer】通知通道绑定成功",
-		"——————————",
-		"通道：飞书",
+		"✅ 通道连接正常",
+		"通道：通知通道",
 		"状态：消息可达，配置有效",
+		"说明：收到这条消息，表示该通道已可用于接收通知。",
 		"* **级别**： 信息",
 		"* **事件名称**：",
 		"* **所属节点**：",
@@ -415,12 +415,9 @@ func TestFeishuCard_shapesMultilineBody(t *testing.T) {
 			t.Errorf("卡片正文残留 %q: %q", bad, md)
 		}
 	}
-	// KV 行（通道/状态/说明）与标签列表统一为同一列表形态（2026-12-08 二轮实测
-	// 裁定：前后的标签行样式必须一致），连续列表行合并为单 \n 同段。
-	if !strings.Contains(md, "* 通道：飞书\n* 状态：消息可达，配置有效\n* **级别**： 信息\n* **发生时间**： 2026-12-08 13:27") {
-		t.Errorf("KV 行应转列表并与标签行同段（单 \\n）: %q", md)
-	}
-	if !strings.Contains(md, "【Lazy Balancer】通知通道绑定成功\n\n* 通道：飞书") {
-		t.Errorf("非 KV 行保持独立段落（与列表间空行分段）: %q", md)
+	// KV 行（通道/状态/说明）与标签列表统一为同一列表形态且标签加粗一致
+	//（2026-12-08 四轮实测裁定：有的加粗有的不加粗=样式不一致）。
+	if !strings.Contains(md, "✅ 通道连接正常\n\n* **通道**：通知通道\n* **状态**：消息可达，配置有效\n* **说明**：收到这条消息，表示该通道已可用于接收通知。\n* **级别**： 信息\n* **发生时间**： 2026-12-08 13:27") {
+		t.Errorf("KV 行应转加粗标签列表并与标签行同段（单 \\n）: %q", md)
 	}
 }

@@ -151,9 +151,12 @@ func feishuCardBody(text string) string {
 		if feishuEmptyLabelRowRe.MatchString(t) {
 			continue
 		}
-		// 已知标签 KV 行 → 列表项（与模板标签行同形态；已是列表行的不重复加）。
-		if !strings.HasPrefix(t, "* ") && !strings.HasPrefix(t, "- ") && feishuKvLabelRe.MatchString(t) {
-			t = "* " + t
+		// 已知标签 KV 行 → 列表项且标签加粗（与模板标签行同形态；已是列表行的
+		// 不重复加）。2026-12-08 四轮实测裁定：标签有的加粗有的不加粗=样式不一致。
+		if !strings.HasPrefix(t, "* ") && !strings.HasPrefix(t, "- ") {
+			if m := feishuKvLabelRe.FindStringSubmatch(t); m != nil {
+				t = "* **" + m[1] + "**" + strings.TrimPrefix(t, m[1])
+			}
 		}
 		kept = append(kept, t)
 	}
@@ -192,7 +195,7 @@ var feishuEmptyLabelRowRe = regexp.MustCompile(`^\* \*\*[^*]+\*\*[：:]\s*$`)
 // feishuKvLabelRe 已知标签前缀的 KV 行（channelValidationBody/模板的固定标签
 // 集，中英双语）——卡片路径转成列表项，与模板标签行统一形态（2026-12-08 二轮
 // 实测裁定：前后标签行样式必须一致）。闭集匹配避免误改用户自定义正文。
-var feishuKvLabelRe = regexp.MustCompile(`^(?:通道|状态|说明|级别|事件名称|所属节点|发生时间|Level|Event name|Node|Occurred at)[：:]`)
+var feishuKvLabelRe = regexp.MustCompile(`^((?:通道|状态|说明|级别|事件名称|所属节点|发生时间|Level|Event name|Node|Occurred at))[：:]`)
 
 func marshalJSON(v any) (string, error) {
 	b, err := json.Marshal(v)
