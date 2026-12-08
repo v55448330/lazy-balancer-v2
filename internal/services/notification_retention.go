@@ -20,7 +20,6 @@ import (
 type NotificationDeliveryRetentionResult struct {
 	Deliveries   int // 主表删除行数
 	Channels     int // 每通道结果删除行数
-	WxContexts   int // 过期微信会话上下文 KV 清理数
 	BindSessions int // 过期绑定会话清理数
 }
 
@@ -96,11 +95,6 @@ func NotificationDeliveryRetentionCleanup(ctx context.Context) (NotificationDeli
 			return result, ctx.Err()
 		case <-time.After(10 * time.Millisecond):
 		}
-	}
-	// 顺带清理过期微信会话上下文 KV（防 notify_settings 无界增长；7 天远超
-	// 微信会话窗口，清掉仅须对方再发消息重建）。失败不阻断投递清理结果。
-	if n, err := notify.PruneWxContextTokens(7 * 24 * time.Hour); err == nil {
-		result.WxContexts = n
 	}
 	result.BindSessions = notify.PruneBindSessions(notify.BindSessionTTL)
 	return result, nil

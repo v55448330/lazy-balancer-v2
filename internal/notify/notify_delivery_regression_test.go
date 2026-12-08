@@ -1,15 +1,13 @@
 package notify
 
 // （回归） 通知域回归：日报默认配置与调度一致、7 参测试样例、目录分组/离线文案、
-// 挑战原因标签归一、阈值下限、显式空选不落 pending、wx 会话/pin/二维码生命周期。
+// 挑战原因标签归一、阈值下限、显式空选不落 pending、QQ 待绑定凭据生命周期。
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -231,117 +229,6 @@ func TestDispatchExplicitEmptySelectionDoesNotCreateDelivery(t *testing.T) {
 	}
 }
 
-// ---- 附录 P3：wx 会话上下文清理同步内存；遗留无时间戳不算就绪 ----
-
-func TestPruneWxContextTokensClearsMemory(t *testing.T) {
-	newNotifyConnectorDB(t)
-	t.Cleanup(clearWxContextMemory)
-	if _, err := db.DB.Exec(`INSERT INTO notify_settings (key, value) VALUES (?, ?)`,
-		wxContextKey("BOT_X", "u-old"), "token-old\x1f1"); err != nil {
-		t.Fatal(err)
-	}
-	wxCtxMu.Lock()
-	wxContextTokens["BOT_X"] = map[string]string{"u-old": "token-old"}
-	wxCtxMu.Unlock()
-	if _, err := PruneWxContextTokens(time.Hour); err != nil {
-		t.Fatal(err)
-	}
-	wxCtxMu.Lock()
-	_, still := wxContextTokens["BOT_X"]["u-old"]
-	wxCtxMu.Unlock()
-	if still {
-		t.Fatal("PruneWxContextTokens 删除 DB 行后内存 token 仍残留（就绪判定反转）")
-	}
-}
-
-func TestWxSessionReadyLegacyTokenWithoutTTLIsNotReady(t *testing.T) {
-	newNotifyConnectorDB(t)
-	t.Cleanup(clearWxContextMemory)
-	if _, err := db.DB.Exec(`INSERT INTO notify_settings (key, value) VALUES (?, ?)`,
-		wxContextKey("BOT_Y", "u-legacy"), "legacy-token"); err != nil {
-		t.Fatal(err)
-	}
-	target := `{"receiver":"u-legacy","account_id":"BOT_Y","token":"T"}`
-	if WxSessionReady(target) {
-		t.Fatal("无时间戳的遗留上下文被判定就绪（TTL 无法生效）")
-	}
-}
-
-// ---- 附录 P3：待钉凭据有 TTL；PruneBindSessions 同步清理 ----
-
-func TestWxConfirmedPinExpiresWithBindSession(t *testing.T) {
-	newNotifyConnectorDB(t)
-	clearBindSessions()
-	t.Cleanup(func() {
-		clearBindSessions()
-		wxCtxMu.Lock()
-		delete(wxPinsByUser, 7)
-		wxCtxMu.Unlock()
-	})
-	StartBindSessionWithCred(7, "wx_clawbot", "scanner", "BOT_PIN", "")
-	wxCtxMu.Lock()
-	wxPinsByUser[7] = &wxUserPin{Cred: wxBotCred{Token: "T", AccountID: "BOT_PIN", UserID: "scanner"}, At: time.Now().Add(-2 * wxConfirmedPinTTL)}
-	wxCtxMu.Unlock()
-	if WxQRLoginActiveFor(7) {
-		t.Fatal("测试前置：不应有进行中二维码")
-	}
-	found := false
-	for _, b := range wxEnumerateBots() {
-		if wxCredKey(b) == "BOT_PIN" {
-			found = true
-		}
-	}
-	if found {
-		t.Fatal("过期 pin 仍被枚举（幽灵 bot 建连）")
-	}
-}
-
-func TestPruneBindSessionsClearsWxPin(t *testing.T) {
-	newNotifyConnectorDB(t)
-	clearBindSessions()
-	t.Cleanup(func() {
-		clearBindSessions()
-		wxCtxMu.Lock()
-		delete(wxPinsByUser, 7)
-		wxCtxMu.Unlock()
-	})
-	StartBindSessionWithCred(7, "wx_clawbot", "scanner", "BOT_EXPIRE", "")
-	wxCtxMu.Lock()
-	wxPinsByUser[7] = &wxUserPin{Cred: wxBotCred{Token: "T", AccountID: "BOT_EXPIRE", UserID: "scanner"}, At: time.Now()}
-	wxCtxMu.Unlock()
-	bindSessionMu.Lock()
-	for _, s := range bindSessions {
-		s.UpdatedAt = time.Now().Add(-time.Hour)
-	}
-	bindSessionMu.Unlock()
-	if n := PruneBindSessions(10 * time.Minute); n != 1 {
-		t.Fatalf("PruneBindSessions=%d, want 1", n)
-	}
-	if scanner, bot := WxScanIdentity(7); scanner != "" || bot != "" {
-		t.Fatalf("绑定会话过期后待钉凭据未清：%s/%s", scanner, bot)
-	}
-}
-
-// ---- 附录 P3：过期的扫码会话不再算进行中，WxQRLoginActiveFor 不永久 true ----
-
-func TestWxQRLoginActiveExpiresStaleQR(t *testing.T) {
-	newNotifyConnectorDB(t)
-	t.Cleanup(func() {
-		wxCtxMu.Lock()
-		delete(wxLoginSessions, 7)
-		wxCtxMu.Unlock()
-	})
-	wxCtxMu.Lock()
-	wxLoginSessions[7] = &wxLoginSession{QR: "stale-qr", At: time.Now().Add(-2 * wxPendingQRTTL)}
-	wxCtxMu.Unlock()
-	if WxQRLoginActiveFor(7) {
-		t.Fatal("过期二维码仍判定进行中（bind-state 永不复位）")
-	}
-	if WxQRLoginActiveFor(7) {
-		t.Fatal("过期扫码会话未清除")
-	}
-}
-
 // ---- 附录 P3：QQ 待绑定凭据不得在确认前覆盖同名在线全局 bot ----
 
 func TestPendingQQCredDoesNotOverrideExistingBotBeforeConfirm(t *testing.T) {
@@ -419,24 +306,5 @@ func TestClusterForwardSpoolQueueFullDoesNotBlockCaller(t *testing.T) {
 	}
 	if clusterForwardSpoolDropped.Load() <= before {
 		t.Fatal("队列满未计入丢弃计数（静默丢失）")
-	}
-}
-
-// ---- 附录 P3：wx 重连失败不得在会话启动即置在线（否则每轮抖动发恢复沿） ----
-
-func TestWxBotSessionOnlineOnlyAfterFirstSuccess(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "unavailable", http.StatusInternalServerError)
-	}))
-	t.Cleanup(srv.Close)
-	var link botLinkState
-	if err := wxBotSession(context.Background(), wxBotCred{Token: "T", BaseURL: srv.URL, AccountID: "B_FAIL"}, &link, false); err == nil {
-		t.Fatal("wxBotSession 预期失败")
-	}
-	link.mu.Lock()
-	connected := link.connected
-	link.mu.Unlock()
-	if connected {
-		t.Fatal("getupdates 首次成功前即置在线（重连失败每轮制造 recovered 沿）")
 	}
 }

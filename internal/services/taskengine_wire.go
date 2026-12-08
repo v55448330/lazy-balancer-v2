@@ -1095,9 +1095,9 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		"notification-delivery-retention", certScanTaskID, "cert-manual-poll",
 		"security-events-ingestion", "cert-issuance", "cluster-sync",
 		"threat", "crs", "ip2region", "auto-backup",
-		// 通知中心（2026-11-18）：投递常驻/日报定时/QQ+微信长连出站
+		// 通知中心（2026-11-18）：投递常驻/日报定时/QQ+飞书长连出站
 		"notification-delivery", "notification-daily-report",
-		"qq-bot-connection", "wx-bot-connection", "notification-apikey-expiry",
+		"qq-bot-connection", "feishu-bot-connection", "notification-apikey-expiry",
 		// 从节点统计上报（RunsOn=SlaveOnly：主节点 roleAllows 拦停，从节点默认开启）
 		"notification-node-stats-report",
 	} {

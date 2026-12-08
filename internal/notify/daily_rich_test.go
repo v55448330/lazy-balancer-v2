@@ -192,11 +192,6 @@ func TestBotDailyTemplate_multiValueVarsAsTables(t *testing.T) {
 			t.Fatalf("自定义模板多值变量缺表格 %q:\n%s", want, got)
 		}
 	}
-	// 微信（纯文本协议）不得注入 markdown 表格标记
-	gotWx := renderBotMessage(tpl, msg, time.Unix(0, 0), "wx_clawbot")
-	if strings.Contains(gotWx, "| 域名 |") || strings.Contains(gotWx, "| ---") {
-		t.Fatalf("微信通道不得注入 markdown 表格:\n%s", gotWx)
-	}
 }
 
 // 多值块空行契约（2026-11-22 用户实测攻击路径表头被吞成数据行）：标签与表格

@@ -181,44 +181,6 @@ func TestSendToChannels_titleSuffixOnlyForEvents(t *testing.T) {
 	}
 }
 
-// ---- 微信跳过原因区分未绑定机器人 / 会话待刷新 ----------------------
-
-func TestSendToChannels_wxSkipReasonDistinguishesCredentials(t *testing.T) {
-	_ = newNotifySchemaDB(t)
-	fake := &fakeWxSender{}
-	RegisterSenderForTest(t, "wx_clawbot", fake)
-	oldReady := wxSessionReadyForDelivery
-	wxSessionReadyForDelivery = func(string) bool { return false }
-	t.Cleanup(func() { wxSessionReadyForDelivery = oldReady })
-
-	msg := Message{EventType: "cfg.caddy_apply_failed", Level: "warn", Title: "T", Body: "B"}
-
-	// receiver 空 → 通道不可用：按「未绑定机器人」跳过，原因带稳定键（2026-12-08 起
-	// 微信发送不再回退全局登录凭据，没带机器人凭据的通道一律算未绑定机器人）
-	errs, _ := sendToChannels(context.Background(), 0, 1,
-		[]deliveryTarget{{ChannelID: 1, Type: "wx_clawbot", Target: `{"receiver":""}`}}, nil, "", msg)
-	if len(errs) != 1 || errs[0].key != "notify.wxBotUnbound" {
-		t.Fatalf("receiver 空应按“未绑定机器人”跳过并带稳定键: %v", errs)
-	}
-
-	// receiver 有值、登录令牌空（不回退全局凭据）→ 同上
-	errs, _ = sendToChannels(context.Background(), 0, 1,
-		[]deliveryTarget{{ChannelID: 2, Type: "wx_clawbot", Target: `{"receiver":"wxid-x"}`}}, nil, "", msg)
-	if len(errs) != 1 || errs[0].key != "notify.wxBotUnbound" {
-		t.Fatalf("登录令牌空应按“未绑定机器人”跳过并带稳定键: %v", errs)
-	}
-
-	// 凭据齐全但会话未就绪 → 会话待刷新
-	errs, _ = sendToChannels(context.Background(), 0, 1,
-		[]deliveryTarget{{ChannelID: 3, Type: "wx_clawbot", Target: `{"receiver":"wxid-x","token":"tkn"}`}}, nil, "", msg)
-	if len(errs) != 1 || !strings.Contains(errs[0].msg, "会话待刷新") {
-		t.Fatalf("凭据齐全时应报会话待刷新: %v", errs)
-	}
-	if fake.calls != 0 {
-		t.Fatalf("跳过路径不得调用发送器: calls=%d", fake.calls)
-	}
-}
-
 // ---- sendToChannels 有界并发（≤3）且结果完整 ---------------------
 
 type probeSender struct {

@@ -1,7 +1,7 @@
 package notify
 
-// bot 连接器骨架（QQ/微信共用）：鉴权/心跳/重连状态机单源，协议编解码由
-// 两个连接器分实现。形态=出站长连（免公网）：Daemon Run 内循环——配置缺失
+// bot 连接器骨架（QQ 共用）：鉴权/心跳/重连状态机单源，协议编解码由连接器
+// 分实现。形态=出站长连（免公网）：Daemon Run 内循环——配置缺失
 // 即退出（EnabledFn 同口径）；断线指数退避重连；收到 C2C/私聊「绑定测试」
 // → 匹配弹框绑定会话确认（建通道交弹框保存）；通道掉线触发 notify_channel_down 告警
 // （走其它还活着的通道，自监控闭环）。
@@ -21,10 +21,6 @@ type botLinkState struct {
 	downActive bool // 曾发布掉线告警且未恢复——仅真实 outage 后的上线才发恢复事件
 	lastChange time.Time
 	lastErr    string
-	// sessionExpired：worker 按 errWxSessionExpired 终止时置位（markSessionExpired），
-	// 任意状态迁移清除——过期全局 bot 清理（pruneStaleGlobalWx）的唯一依据，
-	// 不与 lastErr 文案耦合（文案改词不得影响清理）。
-	sessionExpired bool
 }
 
 func (s *botLinkState) set(connected bool, err string) {
@@ -61,17 +57,8 @@ func (s *botLinkState) apply(connected bool, err string) (down, up bool) {
 	s.connected = connected
 	s.lastChange = time.Now()
 	s.lastErr = err
-	s.sessionExpired = false
 	s.mu.Unlock()
 	return down, up
-}
-
-// markSessionExpired 登录态过期（worker 收到 errWxSessionExpired 终止前写）。
-// 后续任意状态迁移（重新上线/其它错误/stopAll 置离线）清除该标记。
-func (s *botLinkState) markSessionExpired() {
-	s.mu.Lock()
-	s.sessionExpired = true
-	s.mu.Unlock()
 }
 
 // botLinkRegistry per-bot 连接态登记表（多机器人入站会话各持其态）。
@@ -126,23 +113,6 @@ func (r *botLinkRegistry) status(botID string) (bool, string, time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.connected, s.lastErr, s.lastChange
-}
-
-// sessionExpired 读指定 bot 的登录态过期标记（空=首 bot；未登记=false）。
-func (r *botLinkRegistry) sessionExpired(botID string) bool {
-	r.mu.Lock()
-	id := botID
-	if id == "" {
-		id = r.first
-	}
-	s := r.links[id]
-	r.mu.Unlock()
-	if s == nil {
-		return false
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.sessionExpired
 }
 
 // stopAll 任务停止收尾：在线 bot 统一置离线，并**聚合发布一次**掉线告警
@@ -254,24 +224,16 @@ func formatBotTextWithTemplate(tpl string, msg Message, ts time.Time) string {
 	return strings.NewReplacer(pairs...).Replace(tpl)
 }
 
-// ChannelLinkStatus 通道实时连接态（qq/wx 常驻入站会话 per-bot 在线态；
-// webhook/email 无长连=none）。按 target 里钉住的凭据查对应机器人——qq/wx 发送
-// 都不再回退全局；没带凭据=none。
+// ChannelLinkStatus 通道实时连接态（qq 常驻入站会话 per-bot 在线态；
+// webhook/email 无长连=none）。按 target 里钉住的凭据查对应机器人——qq 发送
+// 不再回退全局；没带凭据=none。
 func ChannelLinkStatus(typ, targetJSON string) (bool, string) {
-	switch typ {
-	case "qq":
+	if typ == "qq" {
 		botID := qqTargetBotID(targetJSON)
 		if botID == "" {
 			return false, "none"
 		}
 		c, _, _ := QQLinkStatusFor(botID)
-		return c, linkStateWord(c)
-	case "wx_clawbot":
-		key := wxTargetBotKey(targetJSON)
-		if key == "" {
-			return false, "none"
-		}
-		c, _, _ := WxLinkStatusFor(key)
 		return c, linkStateWord(c)
 	}
 	return false, "none"

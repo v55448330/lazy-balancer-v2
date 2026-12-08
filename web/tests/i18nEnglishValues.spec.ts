@@ -20,9 +20,7 @@ const BIND_COMMAND = '机器人绑定口令「绑定测试」是固定中文口�
 const HAN_ALLOWLIST: Readonly<Record<string, string>> = {
   'notification.channels.bindAwaitMsg': BIND_COMMAND,
   'notification.channels.rebindAwaitMsg': BIND_COMMAND,
-  'notification.channels.wxSendMsgHint': BIND_COMMAND,
   'notification.channels.qqBindHint': BIND_COMMAND,
-  'notification.channels.wxAlreadyLoggedInHint': BIND_COMMAND,
 }
 
 test('英文词条不得残留汉字', () => {

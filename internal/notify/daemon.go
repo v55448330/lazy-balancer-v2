@@ -172,17 +172,13 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 // 突发批量把出站连接打爆。
 const sendToChannelConcurrency = 3
 
-// sendToChannels 逐通道渲染+发送（失败重试 1 次；多片微信消息部分送达不整信
-// 重发）+结果落行。deliverOne 与规则测试共用：模板优先级链=事件×通道模板 >
-// 事件级模板 > 通道样式 > 默认。事件级模板（同一 user×event 对所有通道相同）
-// 由调用方读好传入 eventTpl——deliverOne 在发送前统一读，读失败统一走读失败
-// 处置（不再在本函数内吞错）。
+// sendToChannels 逐通道渲染+发送（失败重试 1 次）+结果落行。deliverOne 与规则测试
+// 共用：模板优先级链=事件×通道模板 > 事件级模板 > 通道样式 > 默认。事件级模板
+// （同一 user×event 对所有通道相同）由调用方读好传入 eventTpl——deliverOne 在发送前
+// 统一读，读失败统一走读失败处置（不再在本函数内吞错）。
 // deliveryID=0 时不落结果行（测试发送不污染投递统计）。
 // 并发：≤sendToChannelConcurrency 个通道并行发送（慢通道不阻塞其余通道），
 // 结果按通道序收集后统一落行——落库仍在单 goroutine，保持既有语义与顺序。
-// wxSessionReadyForDelivery 微信会话就绪判定（测试可覆写）。会话待刷新
-// （iLink 上下文过期/从未建立）时不再尝试发送——见 sendToChannels 守卫。
-var wxSessionReadyForDelivery = WxSessionReady
 
 type channelSendResult struct {
 	errMsg string // 非空=该通道失败（含跳过原因）
@@ -191,33 +187,10 @@ type channelSendResult struct {
 	durMs  int64
 }
 
-// wxChannelCredentialsConfigured 微信通道凭据是否齐备（receiver 与登录令牌都钉在
-// target 里，不回退全局）。没带机器人与登录态过期要给出不同的跳过原因。
-func wxChannelCredentialsConfigured(targetJSON string) bool {
-	var cfg struct {
-		Receiver string `json:"receiver"`
-	}
-	_ = json.Unmarshal([]byte(targetJSON), &cfg)
-	if strings.TrimSpace(cfg.Receiver) == "" {
-		return false
-	}
-	return wxTargetBotKey(targetJSON) != ""
-}
-
-// sendOneChannel 单通道发送（含整信重试 1 次与就绪门），不落库。多片微信
-// 消息部分送达（errWxChunksPartiallySent，见 sendWxMessage）不整信重发。
+// sendOneChannel 单通道发送（含整信重试 1 次与就绪门），不落库。
 func sendOneChannel(ctx context.Context, ch deliveryTarget, channelTpl, eventTpl string, msg Message) channelSendResult {
 	if ch.Restricted {
 		ctx = withRestrictedOutbound(ctx)
-	}
-	// 通道就绪门（2026-11-22 用户裁定）：微信会话失效后不再允许发送，
-	// 跳过并留可见原因（投递记录可见），直到重新绑定且会话就绪。未配置
-	// 凭据与会话过期是两种用户动作，文案必须区分。
-	if ch.Type == "wx_clawbot" && !wxSessionReadyForDelivery(ch.Target) {
-		if !wxChannelCredentialsConfigured(ch.Target) {
-			return channelSendResult{errMsg: errWxBotUnbound.Error(), key: SendFailureKey(errWxBotUnbound)}
-		}
-		return channelSendResult{errMsg: "微信会话未就绪（会话待刷新，已跳过发送）；请让该微信先给机器人发消息重建会话，或重新扫码绑定"}
 	}
 	chMsg := msg
 	if msg.EventType != EvtDailyReport {
@@ -272,15 +245,13 @@ func sendOneChannel(ctx context.Context, ch deliveryTarget, channelTpl, eventTpl
 	styledTarget := MergeStyleIntoTarget(ch.Target, ch.StyleConfig)
 	sendStart := time.Now()
 	sendErr := sendToChannel(ctx, ch.Type, styledTarget, chMsg)
-	// 整信重试 1 次（既有语义），但部分送达（errWxChunksPartiallySent：多片
-	// 微信消息已有前 k-1 片到达接收方）不得整信重发——重发会把已送达片段重复
-	// 发给接收方。三层重试语义（片内重试/整信重试/部分送达不重发）见 sendWxMessage。
-	if sendErr != nil && !errors.Is(sendErr, errWxChunksPartiallySent) {
+	// 整信重试 1 次（既有语义）。
+	if sendErr != nil {
 		sendErr = sendToChannel(ctx, ch.Type, styledTarget, chMsg)
 	}
 	durMs := time.Since(sendStart).Milliseconds()
 	if sendErr != nil {
-		return channelSendResult{errMsg: restrictedBotSendError(ch.Restricted, ch.Type, sendErr.Error()), key: SendFailureKey(sendErr), durMs: durMs}
+		return channelSendResult{errMsg: sendErr.Error(), key: SendFailureKey(sendErr), durMs: durMs}
 	}
 	return channelSendResult{sent: true, durMs: durMs}
 }

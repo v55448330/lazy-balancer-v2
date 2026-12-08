@@ -22,12 +22,14 @@ interface ChannelEditPayload {
 }
 
 // 通道类型 → target JSON 键（后端 validateChannelTarget / 投递消费同口径）。
+// feishu 的接收者键=receive_id（app_id/app_secret/receive_id_type 由编辑表单
+// 结构化提交，见 ChannelCards feishuTargetPayload）。
 export const channelTargetKey = (typ: string): string => {
   switch (typ) {
     case 'webhook': return 'url'
     case 'email': return 'email'
     case 'qq': return 'openid'
-    case 'wx_clawbot': return 'receiver'
+    case 'feishu': return 'receive_id'
     default: return 'target'
   }
 }

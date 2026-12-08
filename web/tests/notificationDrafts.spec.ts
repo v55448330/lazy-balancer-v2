@@ -82,7 +82,6 @@ test('规则级邮件模板的格式由内容决定：含 HTML 标签=HTML，否
 
 test('通道模板字节上限与后端保存门同口径', () => {
   assert.equal(channelTemplateByteLimit('qq'), 2000)
-  assert.equal(channelTemplateByteLimit('wx_clawbot'), 2000)
   assert.equal(channelTemplateByteLimit('email'), 4000)
   assert.equal(channelTemplateByteLimit('webhook'), 0)
 })

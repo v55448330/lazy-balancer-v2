@@ -19,11 +19,12 @@ interface ChannelStyleForm {
   body_format: string
   daily_format: string
   method: string
+  msg_type: string
 }
 
 export const emptyChannelStyleForm = (): ChannelStyleForm => ({
   payload_template: '', subject_template: '', body_template: '', content_template: '',
-  body_format: 'text', daily_format: '', method: 'POST',
+  body_format: 'text', daily_format: '', method: 'POST', msg_type: '',
 })
 
 // 表单可编辑键 + 由通道类型/协议派生写入的键（headers 由请求头行重建，
@@ -83,9 +84,11 @@ export const buildChannelStyleConfig = (
     if (form.body_template.trim()) out.body_template = form.body_template
     if (form.body_format === 'html') out.body_format = 'html'
   } else {
-    // 机器人协议固定：QQ=markdown、微信 iLink 仅纯文本（无 msg_type 键）
+    // 机器人协议：QQ 恒 markdown（msg_type 键单源）；飞书三形态可选
+    // （interactive=缺省卡片/post/text，与后端 validateChannelStyle 白名单同口径）。
     if (form.content_template.trim()) out.content_template = form.content_template
     if (typ === 'qq') out.msg_type = 'markdown'
+    if (typ === 'feishu' && form.msg_type) out.msg_type = form.msg_type
   }
   if (form.daily_format) out.daily_format = form.daily_format
   return out

@@ -208,12 +208,11 @@ export const certJobTone = (status: CertJobStatus | undefined): Tone => (status 
 /** 投递通道状态（utils/deliveryLog 单一词表）。 */
 export const channelStatusTone = (status: string): Tone => channelStatusTagType(status)
 
-/** 通道健康复合态（disabled/link-down/session-stale/unverified/test-failed/ready）。 */
+/** 通道健康复合态（disabled/link-down/unverified/test-failed/ready）。 */
 export const channelHealthTone = (state: ChannelHealthState): Tone => {
   switch (state) {
     case 'disabled': return 'info'
     case 'link_down': return 'danger'
-    case 'session_stale': return 'warning'
     case 'unverified': return 'info'
     case 'test_failed': return 'danger'
     default: return 'success'

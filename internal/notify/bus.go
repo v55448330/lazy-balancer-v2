@@ -59,11 +59,13 @@ func Bootstrap() {
 	if err := MigrateSecretSettings(); err != nil {
 		log.Printf("WARN: notify 凭据静态加密迁移失败: %v", err)
 	}
-	// 机器人发送不再回退全局（QQ 2026-12-07、微信 2026-12-08 裁定）：把靠回退发送的
-	// 存量通道钉上当前全局凭据（幂等）。挂在启动期而不是投递循环里：投递任务停用时
-	// 通道测试同样走得到发送路径，存量行不能因为任务没跑就一直是「未绑定机器人」。
+	// 机器人发送不再回退全局（QQ 2026-12-07 裁定）：把靠回退发送的存量通道钉上当前
+	// 全局凭据（幂等）。挂在启动期而不是投递循环里：投递任务停用时通道测试同样走得
+	// 到发送路径，存量行不能因为任务没跑就一直是「未绑定机器人」。
 	pinLegacyQQChannels(context.Background())
-	pinLegacyWxChannels(context.Background())
+	// 微信机器人已整体下线（feishu 替代）：删除存量 wx_clawbot 通道并清理规则/日报
+	// 对它们的引用；投递历史行保留。
+	retireWxChannels(context.Background())
 	Start()
 	requeueStalePending()
 }

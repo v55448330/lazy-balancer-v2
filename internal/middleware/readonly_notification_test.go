@@ -52,7 +52,8 @@ var notificationSelfServiceProbes = map[string]notificationRouteProbe{
 	"POST /api/v1/notification/bind-session":          {http.MethodPost, "/api/v1/notification/bind-session", `{}`},
 	"DELETE /api/v1/notification/bind-session":        {http.MethodDelete, "/api/v1/notification/bind-session", ``},
 	"POST /api/v1/notification/qq/bind-code":          {http.MethodPost, "/api/v1/notification/qq/bind-code", `{}`},
-	"POST /api/v1/notification/wx/qr/start":           {http.MethodPost, "/api/v1/notification/wx/qr/start", `{}`},
+	"POST /api/v1/notification/feishu/pair":           {http.MethodPost, "/api/v1/notification/feishu/pair", `{}`},
+	"DELETE /api/v1/notification/feishu/pair":         {http.MethodDelete, "/api/v1/notification/feishu/pair", ``},
 }
 
 // notificationAdminOnlyProbes 通知中心的管理写路由（admin 组）：对非管理员恒 403「需要管理员权限」。
@@ -92,15 +93,13 @@ func sortedNotificationProbeRoutes(probes map[string]notificationRouteProbe) []s
 	return routes
 }
 
-// isolateBindTaskEndpoints 让「QQ 绑定码」「微信扫码登录」探针密闭：handler 会真实
-// 调用第三方的建码接口，测试里把端点指到本机关闭端口（连接被拒，handler 回 502），
-// 不向第三方发请求。
+// isolateBindTaskEndpoints 让「QQ 绑定码」探针密闭：handler 会真实调用第三方的建码
+// 接口，测试里把端点指到本机封闭端口（连接被拒，handler 回 502），不向第三方发请求。
 func isolateBindTaskEndpoints(t *testing.T) {
 	t.Helper()
-	oldQQ, oldWx := notify.BindTaskURL, notify.WxQRCodeURL
+	oldQQ := notify.BindTaskURL
 	notify.BindTaskURL = "http://127.0.0.1:1/a166-closed-port"
-	notify.WxQRCodeURL = "http://127.0.0.1:1/a166-closed-port"
-	t.Cleanup(func() { notify.BindTaskURL, notify.WxQRCodeURL = oldQQ, oldWx })
+	t.Cleanup(func() { notify.BindTaskURL = oldQQ })
 }
 
 func TestSetupRouter_nonAdminCanManageOwnNotificationEvents(t *testing.T) {

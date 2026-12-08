@@ -29,7 +29,6 @@ const (
 	KeyAPIEnabled       = "notify.api_enabled" // REST API 密钥接入全局开关（与 MCP 对称；缺省启用）
 	KeyAttackWarnAt     = "notify.attack_warn_at"
 	KeyAttackCriticalAt = "notify.attack_critical_at"
-	KeyWxBotCred        = "notify.wx_bot_cred" // 微信扫码登录态（连接器域写入）
 )
 
 // GetSetting 取单键值（未配置/库不可用返回空串）。

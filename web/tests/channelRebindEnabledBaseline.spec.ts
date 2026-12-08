@@ -4,14 +4,14 @@
 // 还原「重绑前」的启用基线，而不是无条件 enabled:true——否则用户本来就停用的
 // 通道在重绑后被静默拉起重新投递。因此：
 //   (a) RebindState 记录 enabledBefore，startRebind 在暂停投递前从 ch.enabled 捕获；
-//   (b) finalizeRebind 落库载荷为 { target, enabled: rb.enabledBefore }（微信另带 rebind:true
-//       标记，由 channelPollLifecycle 的 PL-6 钉）；
+//   (b) finalizeRebind 落库载荷为 { target, enabled: rb.enabledBefore }
+//       （由 channelPollLifecycle 的 PL-6 钉）；
 //   (c) revertRebind 旧机器人可用分支的回滚载荷为 { target: rb.oldTarget, enabled: rb.enabledBefore }；
 //   (d) 基线为停用时成功/回滚提示不得声称「恢复投递」：使用 keptDisabled 词条
 //       （zh/en 两份 locales/notifications.ts 同位，en 文本不含汉字），且组件
 //       必须真实使用这两个键、选择由 enabledBefore 决定；
 //   (e) rebindIdleHint / rebindConfirm 词条保持存在；
-//   (f) 创建向导切换通道类型：旧类型是机器人（qq/wx_clawbot）且已注册绑定会话
+//   (f) 创建向导切换通道类型：旧类型是机器人（qq）且已注册绑定会话
 //       时，必须在重置本地绑定态之前按显式三元组回收后端绑定会话——由
 //       cleanupBindSession 抽出 cleanupBindSessionFor(type, scannerID, botKey)，
 //       watch 回调拿旧值调用它。当前 watch 只重置本地态、不发 DELETE（切类型
@@ -53,8 +53,8 @@ test('重绑基线：finalizeRebind 落库按基线还原启用态（禁无条�
   const fin = member(component(), 'const finalizeRebind')
   assert.match(
     fin,
-    /request\.put\(`\/notification\/channels\/\$\{rb\.channelId\}`\s*,\s*\{\s*target\s*,\s*enabled:\s*rb\.enabledBefore(?:\s*,\s*\.\.\.\(rb\.channelType === 'wx_clawbot' \? \{ rebind: true \} : \{\}\))?\s*\}\)/,
-    '落库载荷必须是 { target, enabled: rb.enabledBefore }（微信另带 rebind 标记）',
+    /request\.put\(`\/notification\/channels\/\$\{rb\.channelId\}`\s*,\s*\{\s*target\s*,\s*enabled:\s*rb\.enabledBefore\s*\}\)/,
+    '落库载荷必须是 { target, enabled: rb.enabledBefore }',
   )
   assert.doesNotMatch(fin, /enabled:\s*true/, 'finalizeRebind 不得无条件把通道拉回启用态（重绑前停用的通道须保持停用）')
 })
@@ -138,7 +138,6 @@ test('切类型回收会话：机器人旧类型且已注册绑定会话时，�
     '类型 watch 必须捕获旧值（value, oldValue 双参回调）',
   )
   assert.match(watchBlock, /['"]qq['"]/, '旧类型守卫必须覆盖 qq')
-  assert.match(watchBlock, /['"]wx_clawbot['"]/, '旧类型守卫必须覆盖 wx_clawbot')
   assert.match(watchBlock, /bindRegistered/, '仅已注册绑定会话（bindRegistered 为真）时才需要回收')
 
   assert.match(

@@ -34,7 +34,7 @@ const (
 	channelTypeWebhook = "webhook"
 	channelTypeEmail   = "email"
 	channelTypeQQ      = "qq"
-	channelTypeWx      = "wx_clawbot"
+	channelTypeFeishu  = "feishu"
 )
 
 type notificationChannelDTO struct {
@@ -50,9 +50,8 @@ type notificationChannelDTO struct {
 	LastTestAt    string `json:"last_test_at"`
 	LastTestOK    bool   `json:"last_test_ok"`
 	StyleConfig   string `json:"style_config"`
-	LinkConnected bool   `json:"link_connected"` // qq/wx 实时入站在线态
+	LinkConnected bool   `json:"link_connected"` // qq 实时入站在线态
 	LinkState     string `json:"link_state"`     // online/offline/none
-	SessionReady  bool   `json:"session_ready"`  // wx 接收者会话上下文就绪=可主动发送（在线≠就绪）
 }
 
 // isAdminRequest 角色门（与 API Key 管理同口径：apiKeyAuth 注入 role）。
@@ -77,16 +76,16 @@ func parseAdminUserIDFilter(c *gin.Context) (uid int64, specified bool, malforme
 	return v, true, false
 }
 
-// botChannelSaved 机器人通道（qq/wx_clawbot）新建成功后的收尾：清除该用户的绑定会话
-// （绑定完成落库=会话使命结束）；微信另消费待钉的扫码凭据（这次扫码已经用掉，下一个
-// 新通道弹框不得再自动回填这次扫码者的 id）。webhook/email 通道与绑定会话无关，
-// 清除会静默打断扫码进行到一半的绑定流程。
+// botChannelSaved 机器人通道（qq/feishu）新建成功后的收尾：清除该用户的绑定会话/
+// 配对会话（绑定完成落库=会话使命结束）并唤醒飞书长连接对账（新凭据秒级建连）。
+// webhook/email 通道与绑定会话无关，清除会静默打断进行到一半的绑定流程。
 func botChannelSaved(uid int64, typ string) {
-	if typ == channelTypeQQ || typ == channelTypeWx {
+	switch typ {
+	case channelTypeQQ:
 		notify.ClearBindSessionsByUser(uid)
-	}
-	if typ == channelTypeWx {
-		notify.WxConsumeScan(uid)
+	case channelTypeFeishu:
+		notify.ClearFeishuPair(uid)
+		notify.WakeFeishuConnection()
 	}
 }
 
@@ -133,11 +132,8 @@ func (h *Handlers) ListNotificationChannels(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
 			return
 		}
-		if r.Type == "qq" || r.Type == "wx_clawbot" {
+		if r.Type == channelTypeQQ {
 			r.LinkConnected, r.LinkState = notify.ChannelLinkStatus(r.Type, r.Target)
-			if r.Type == "wx_clawbot" {
-				r.SessionReady = notify.WxSessionReady(r.Target)
-			}
 		} else {
 			r.LinkState = "none"
 		}
@@ -195,7 +191,37 @@ func maskChannelTarget(typ, target string) string {
 			}
 		}
 	}
+	if typ == channelTypeFeishu {
+		if masked := maskFeishuSecret(target); masked != "" {
+			return masked
+		}
+	}
 	return maskEdges(target)
+}
+
+// maskFeishuSecret 飞书 target 掩码：去掉 app_secret 键后重新序列化（密钥任何
+// 视角都不回显，接收者/app_id 保留供编辑回填）；解析失败回空串（调用方走整体
+// 首尾掩码兜底）。
+func maskFeishuSecret(target string) string {
+	var m map[string]any
+	if json.Unmarshal([]byte(target), &m) != nil || m == nil {
+		return ""
+	}
+	removed := false
+	for k := range m {
+		if strings.EqualFold(k, "app_secret") {
+			delete(m, k)
+			removed = true
+		}
+	}
+	if !removed {
+		return target
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 // maskEdges 首尾各留 3 个字符，中间掩码（长度 ≤6 整体掩码）。
@@ -316,28 +342,51 @@ func validateChannelTarget(typ, raw string) error {
 		if o, _ := m["openid"].(string); o == "" {
 			return errors.New("QQ 通道需先完成扫码绑定（扫码后在 QQ 中发送“绑定测试”）")
 		}
-	case channelTypeWx:
-		if r, _ := m["receiver"].(string); r == "" {
-			return errors.New("微信通道需要接收者（wxid/群 id）")
+	case channelTypeFeishu:
+		// 四键契约（计划步 5）：app_id cli_ 前缀 ≤64、app_secret ≤256、
+		// receive_id_type ∈ open_id|chat_id、receive_id 按 type 校验前缀。
+		appID, _ := m["app_id"].(string)
+		secret, _ := m["app_secret"].(string)
+		recvType, _ := m["receive_id_type"].(string)
+		receiver, _ := m["receive_id"].(string)
+		if appID == "" || secret == "" || recvType == "" || receiver == "" {
+			return errors.New("飞书通道需要 App ID、App Secret 与接收者")
+		}
+		if len(appID) > 64 || len(secret) > 256 {
+			return errors.New("飞书通道需要 App ID、App Secret 与接收者")
+		}
+		if !strings.HasPrefix(appID, "cli_") {
+			return errors.New("飞书 App ID 应以 cli_ 开头（开放平台应用凭证页）")
+		}
+		if recvType != "open_id" && recvType != "chat_id" {
+			return errors.New("飞书接收者类型仅支持 open_id/chat_id")
+		}
+		if (recvType == "open_id" && !strings.HasPrefix(receiver, "ou_")) || (recvType == "chat_id" && !strings.HasPrefix(receiver, "oc_")) {
+			return errors.New("飞书接收者 ID 与类型不匹配（open_id 以 ou_ 开头、chat_id 以 oc_ 开头）")
 		}
 	}
 	return nil
 }
 
-// requireOwnBotChannel 机器人通道保存前的最后一道（QQ 2026-12-07、微信 2026-12-08 裁定：
-// 通道一律带属主自己扫码得到的机器人，不再回退全局）。前面（本人扫码 / 管理员显式
-// 提交）没带上凭据时，从本人已有的同一接收者的通道复用。返回补齐后的 target 与本人已有的
-// 同内容通道 id（>0 时调用方按幂等复用返回，不另建行）；ok=false 时已写好「请先扫码」
-// 的回执。
+// requireOwnBotChannel 机器人通道保存前的最后一道（QQ 2026-12-07 / 飞书 2026-12-08
+// 裁定：通道一律带属主自己的机器人，不再回退全局）。QQ：前面（本人绑定 / 管理员
+// 显式提交）没带上凭据时，从本人已有的同一 openid 的通道复用；飞书：应用凭据由
+// 用户自己提交（没有可复用的全局凭据），身份排他由 receiverBoundByOther 判定。
+// 返回补齐后的 target 与本人已有的同内容通道 id（>0 时调用方按幂等复用返回，
+// 不另建行）；ok=false 时已写好「请先绑定」的回执。
 func (h *Handlers) requireOwnBotChannel(c *gin.Context, uid int64, typ, target string) (bound string, existingID int64, ok bool) {
-	bound, existingID, ok = qqBoundTarget(uid, target)
-	requiredKey := "notify.qqBindRequired"
-	if typ == channelTypeWx {
-		bound, existingID, ok = wxBoundTarget(uid, target)
-		requiredKey = "notify.wxBindRequired"
-	}
-	if !ok {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, requiredKey))
+	switch typ {
+	case channelTypeQQ:
+		bound, existingID, ok = qqBoundTarget(uid, target)
+		if !ok {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.qqBindRequired"))
+			return bound, existingID, ok
+		}
+	case channelTypeFeishu:
+		// 飞书：凭据随提交自带，无服务端可钉内容；身份冲突在事务内统一判定。
+		return target, 0, true
+	default:
+		return target, 0, true
 	}
 	return bound, existingID, ok
 }
@@ -377,7 +426,7 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		return
 	}
 	switch req.Type {
-	case channelTypeWebhook, channelTypeEmail, channelTypeQQ, channelTypeWx:
+	case channelTypeWebhook, channelTypeEmail, channelTypeQQ, channelTypeFeishu:
 	default:
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.unsupportedChannelType"))
 		return
@@ -390,7 +439,7 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 	// （机器人凭据只能来自本人扫码，由保存路径钉入）。
 	admin := isAdminRequest(c)
 	if !admin {
-		if err := rejectNonReceiverKeys(req.Type, req.Target); err != nil {
+		if err := rejectNonAllowedKeys(req.Type, req.Target); err != nil {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetFieldNotAllowed", apimsg.ErrMsg(err)))
 			return
 		}
@@ -408,11 +457,11 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		}
 		styleConfig = notify.CanonicalTemplateScope(normalized, "")
 	}
-	// 机器人凭据（2026-12-07 QQ / 2026-12-08 微信裁定：通道一律带属主自己扫码得到的
-	// 机器人）：提交里已带凭据的原样保留（管理员经接口配置），否则钉本人这次扫码得到
-	// 的那份；仍没有就从本人已有的同一接收者的通道复用；全局登录凭据不钉进任何人的行。
+	// 机器人凭据（2026-12-07 QQ 裁定：通道一律带属主自己绑定的机器人）：提交里已带
+	// 凭据的原样保留（管理员经接口配置），否则钉本人这次绑定得到的那份；仍没有就从
+	// 本人已有的同一 openid 的通道复用；全局凭据不钉进任何人的行。
 	target := pinOwnBotChannelTarget(uid, req.Type, req.Target)
-	if _, isBot := botChannelReceiverKeys[req.Type]; isBot {
+	if _, isBot := botChannelTargetKeys[req.Type]; isBot {
 		bound, existingID, ok := h.requireOwnBotChannel(c, uid, req.Type, target)
 		if !ok {
 			return
@@ -425,11 +474,6 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		}
 		target = bound
 	}
-	// 微信：钉进的是刚扫码得到的新登录凭据（提交里没带令牌）。同一只机器人的登录令牌
-	// 只有一个有效值——保存后库里已经带着这只机器人令牌的其它通道行一并换新；本人
-	// 名下同一接收者已有的通道行原位升级，不另建行（另建的话旧令牌失效时旧行每次
-	// 投递失败、仍有效时同一条通知重复送达）。
-	freshWxScan := req.Type == channelTypeWx && wxTargetToken(req.Target) == "" && wxTargetToken(target) != ""
 	// 判定与写入放进同一写事务（BEGIN IMMEDIATE 即取写锁）：两个用户同时保存同一
 	// 身份时，后到的一方等前者提交后再判定、回 409；判定与写入分开做，窗口里
 	// 两边都查不到对方，会双双落库。事务内只走 tx：复用分支先结束事务，再做
@@ -440,31 +484,6 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback()
-	if freshWxScan {
-		if id, stored, err := ownWxRowByReceiver(tx, uid, targetValue(target, "receiver")); err != nil {
-			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelCreateFailed", err))
-			return
-		} else if id > 0 {
-			if !sameChannelTarget(target, stored) {
-				// 目标已变=旧验证结论失效，落为未验证（保存后的自动测试再写真实结果）。
-				if _, err := tx.Exec(`UPDATE notification_channels SET target=?, last_test_ok=NULL, last_test_at=NULL, updated_at=datetime('now') WHERE id=?`, target, id); err != nil {
-					c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelCreateFailed", err))
-					return
-				}
-			}
-			if _, err := notify.WxRefreshBotTokenRows(tx, target); err != nil {
-				c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelCreateFailed", err))
-				return
-			}
-			if err := tx.Commit(); err != nil {
-				c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelCreateFailed", err))
-				return
-			}
-			botChannelSaved(uid, req.Type)
-			c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"id": id, "reused": true}})
-			return
-		}
-	}
 	// 一个接收身份只属一个用户（2026-12-07 裁定）：冲突回 409 并写明是谁。
 	if name, taken, err := receiverBoundByOther(tx, uid, req.Type, target); err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
@@ -473,19 +492,13 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		c.JSON(http.StatusConflict, apimsg.Envelope(409, "notify.receiverAlreadyBound", name))
 		return
 	}
-	// 同 user+type+target 唯一约束：先查既有行幂等复用（扫码绑定后重复保存
+	// 同 user+type+target 唯一约束：先查既有行幂等复用（绑定后重复保存
 	// 是正常路径——接收者不变，二次提交不是错误）。
 	if id, rawMatch, ok := findExistingNotificationChannel(tx, uid, req.Type, target, req.Target); ok {
 		if rawMatch {
 			// 命中的是没带机器人凭据的原样行（存量迁移时还没有凭据可钉）：把这次补出
 			// 的凭据落进行里，否则行永远发不出去，而这次扫码已被下面的收尾消费。
 			if _, err := tx.Exec(`UPDATE notification_channels SET target=?, last_test_ok=NULL, last_test_at=NULL, updated_at=datetime('now') WHERE id=?`, target, id); err != nil {
-				c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelCreateFailed", err))
-				return
-			}
-		}
-		if freshWxScan {
-			if _, err := notify.WxRefreshBotTokenRows(tx, target); err != nil {
 				c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelCreateFailed", err))
 				return
 			}
@@ -510,12 +523,6 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 	if n, _ := res.RowsAffected(); n == 0 {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelLimitReached", maxChannelsPerUser))
 		return
-	}
-	if freshWxScan {
-		if _, err := notify.WxRefreshBotTokenRows(tx, target); err != nil {
-			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelCreateFailed", err))
-			return
-		}
 	}
 	id, _ := res.LastInsertId()
 	if err := tx.Commit(); err != nil {
@@ -559,9 +566,6 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 		Target      string          `json:"target"`
 		Enabled     *bool           `json:"enabled"`
 		StyleConfig json.RawMessage `json:"style_config"`
-		// Rebind=true：这次保存是微信「重新绑定」，钉进属主这次扫码（绑定会话已确认）
-		// 得到的机器人；不带标记的普通编辑不换机器人也不换接收者。
-		Rebind bool `json:"rebind"`
 	}
 	if !guardConfiguredJSONBody(c) {
 		return
@@ -585,13 +589,28 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 		}
 		normalizedStyle, hasStyle = notify.CanonicalTemplateScope(normalized, currentStyle), true
 	}
+	var feishuRestored string // 飞书更新：回填库内密钥后的 target（feishu 更新路径专用）
 	if req.Target != "" {
-		if err := validateChannelTarget(typ, req.Target); err != nil {
+		// 飞书更新：提交体缺 app_secret 是正常形态（列表读侧不回显密钥），
+		// 先回填库内密钥再走四键校验（创建路径仍要求四键齐）。其它类型先校验。
+		feishuRestored = req.Target
+		if typ == channelTypeFeishu {
+			if targetValue(req.Target, "app_id") != "" && targetValue(currentTarget, "app_id") != "" &&
+				targetValue(req.Target, "app_id") != targetValue(currentTarget, "app_id") && targetValue(req.Target, "app_secret") == "" {
+				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetValidationFailed", apimsg.ErrMsg(errors.New("更换飞书应用需填写新的 App Secret"))))
+				return
+			}
+			feishuRestored = restoreStoredBotCredentials(typ, req.Target, currentTarget)
+			if err := validateChannelTarget(typ, feishuRestored); err != nil {
+				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetValidationFailed", apimsg.ErrMsg(err)))
+				return
+			}
+		} else if err := validateChannelTarget(typ, req.Target); err != nil {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetValidationFailed", apimsg.ErrMsg(err)))
 			return
 		}
 		if !admin {
-			if err := rejectNonReceiverKeys(typ, req.Target); err != nil {
+			if err := rejectNonAllowedKeys(typ, req.Target); err != nil {
 				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetFieldNotAllowed", apimsg.ErrMsg(err)))
 				return
 			}
@@ -611,42 +630,19 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 	// 目标补齐与绑定判定只依赖请求和库内现值，放在事务之前：事务一旦 BEGIN 就持有
 	// 写锁，里面再向连接池借连接读库，高峰时会和等锁的写入互相等待（主库池上限 10）。
 	var target string
-	// 这次更新钉进了属主刚扫码得到的机器人登录凭据（微信「重新绑定」）：保存成功后才
-	// 消费待钉凭据，并把库里同一只机器人的其它通道行的令牌换成这份。其它更新不消费
-	// ——属主另一个弹框里进行到一半的扫码不受影响。
-	scanUsed := false
 	if req.Target != "" {
 		// 机器人凭据：提交里带了完整凭据的以提交为准（管理员经接口替属主配置）；否则
 		// 提交里缺的凭据键用库内已有的，不随一次普通编辑丢失。接收者变了就不带回库内
-		// 凭据（QQ、微信同规则）：旧机器人的凭据配一个新接收者，等于把属主的机器人带给
-		// 任意接收者——微信须走「重新绑定」重新扫码，QQ 须本人绑定了那个 openid。
+		// 凭据（QQ 同规则）：旧机器人的凭据配一个新接收者，等于把属主的机器人带给
+		// 任意接收者——须本人绑定了那个 openid。
 		target = req.Target
 		switch {
 		case admin && typ == channelTypeQQ && hasQQCredentials(req.Target):
 			// 管理员显式提交了成对凭据：以提交为准（不被属主的绑定覆盖）。
-		case admin && typ == channelTypeWx && wxTargetToken(req.Target) != "" && wxTargetToken(req.Target) != wxTargetToken(currentTarget):
-			// 管理员显式提交了与库内不同的微信登录凭据：以提交为准。原样带回库内凭据
-			// 的普通编辑不算显式提交，走下面的分支。
-		case typ == channelTypeWx && req.Rebind:
-			// 微信「重新绑定」：属主刚扫码得到的机器人已在绑定会话里收到「绑定测试」
-			// 确认 → 钉这次扫码的（换机器人、同一个微信重新登录换令牌都走这里），提交
-			// 里带着的凭据键一律丢弃。没有已确认的扫码（没扫、会话没确认、待钉凭据已
-			// 过期）→ 拒：不能静默按普通编辑落库，让用户以为换过了。
-			pinned, _, ok := notify.WxPinConfirmedScan(owner, req.Target)
-			if !ok {
-				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.wxBindRequired"))
-				return
-			}
-			target, scanUsed = pinned, true
-		case typ == channelTypeWx:
-			// 微信普通编辑：不换机器人也不换接收者（换接收者须走「重新绑定」，与 QQ
-			// 同规则）——库内的机器人不得被一次普通保存带到别的接收者身上。凭据一律
-			// 带回库内的：只改名、改启用态不得把一个扫到一半没保存的扫码钉进现有通道。
-			if !sameChannelIdentity(typ, req.Target, currentTarget) {
-				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.wxBindRequired"))
-				return
-			}
-			target = restoreStoredBotCredentials(typ, req.Target, currentTarget)
+		case typ == channelTypeFeishu:
+			// 飞书：回填与校验已在 target 校验块完成（feishuRestored），此处直接
+			// 采用；身份排他在事务内按 channelIdentityOf 判定。
+			target = feishuRestored
 		case ownerRestricted:
 			restored := req.Target
 			if typ != channelTypeQQ || sameReceiver(typ, req.Target, currentTarget) {
@@ -656,7 +652,7 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 		default:
 			target = pinOwnBotChannelTarget(owner, typ, req.Target)
 		}
-		if _, isBot := botChannelReceiverKeys[typ]; isBot {
+		if _, isBot := botChannelTargetKeys[typ]; isBot {
 			bound, _, ok := h.requireOwnBotChannel(c, owner, typ, target)
 			if !ok {
 				return
@@ -686,7 +682,7 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 		}
 	}
 	if req.Target != "" {
-		identityKept := sameChannelIdentity(typ, target, currentTarget)
+		identityKept := sameReceiver(typ, target, currentTarget)
 		if sameChannelTarget(target, currentTarget) {
 			target = currentTarget // 键序/空白差异不算目标变更（不清测试结果）
 		} else if !identityKept {
@@ -721,14 +717,6 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 			failTx(err)
 			return
 		}
-		if scanUsed {
-			// 同一只机器人的登录令牌只有一个有效值：库里已经带着这只机器人旧令牌的
-			// 其它通道行一并换新（重新登录后旧令牌即失效）。
-			if _, err := notify.WxRefreshBotTokenRows(tx, target); err != nil {
-				failTx(err)
-				return
-			}
-		}
 	}
 	if req.Enabled != nil {
 		if _, err := tx.Exec(`UPDATE notification_channels SET enabled=?, updated_at=datetime('now') WHERE id=?`, boolToInt(*req.Enabled), id); err != nil {
@@ -739,9 +727,6 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 	if err := tx.Commit(); err != nil {
 		failTx(err)
 		return
-	}
-	if scanUsed {
-		notify.WxConsumeScan(owner)
 	}
 	// 审计详情=通道名+结果（禁「通道 #id」形态）；改名以新名为准。
 	auditName := req.Name
@@ -940,8 +925,8 @@ func validateChannelStyle(typ string, raw json.RawMessage) (string, error) {
 			out[k] = sv
 		case "content_template", "daily_content_template":
 			// 事件正文模板与日报正文模板（日报卡写入口）同门校验。
-			if typ != "qq" && typ != "wx_clawbot" {
-				return "", errors.New("content_template 仅 QQ/微信通道支持")
+			if typ != "qq" && typ != channelTypeFeishu {
+				return "", errors.New("content_template 仅 QQ/飞书通道支持")
 			}
 			if len(sv) > 2000 {
 				return "", errors.New("content_template 过长（≤2000）")
@@ -956,11 +941,14 @@ func validateChannelStyle(typ string, raw json.RawMessage) (string, error) {
 			}
 			out[k] = sv
 		case "msg_type":
-			if typ != "qq" {
-				return "", errors.New("msg_type 仅 QQ 通道支持")
+			if typ != "qq" && typ != channelTypeFeishu {
+				return "", errors.New("msg_type 仅 QQ/飞书通道支持")
 			}
-			if sv != "text" && sv != "markdown" {
+			if typ == "qq" && sv != "text" && sv != "markdown" {
 				return "", errors.New("msg_type 仅支持 text/markdown")
+			}
+			if typ == channelTypeFeishu && sv != "interactive" && sv != "post" && sv != "text" {
+				return "", errors.New("msg_type 仅支持 interactive/post/text")
 			}
 			out[k] = sv
 		case "daily_format":
@@ -1100,7 +1088,7 @@ func validateRuleChannelTemplates(database *sql.DB, userID int64, tpls map[strin
 			if len(tpl) > 4000 {
 				return &ruleTemplateValidationError{key: "notify.ruleTemplateTooLong"}
 			}
-		case "qq", "wx_clawbot":
+		case "qq", channelTypeFeishu:
 			if len(tpl) > 2000 {
 				return &ruleTemplateValidationError{key: "notify.ruleTemplateTooLong"}
 			}

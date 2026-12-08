@@ -641,7 +641,11 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// batch-block-pages 改登记 Skip（不再要求 handler 含审计调用）；
 		// 8=Generic 不变；22=skip（+2：集群事件/统计上报机器接口；+1：上述
 		// batch-block-pages）。新增见 auditpolicy.go 登记处注释。
-		wantExplicit = 119
+		// +1 Explicit（2026-12-08）：飞书配对取消 DELETE /notification/feishu/pair
+		//（handler 留痕「取消飞书配对」，与 bind-session 取消同口径）；
+		// Skip 净不变（+1 POST /notification/feishu/pair 配对发起，−1 微信下线
+		// 移除的 POST /notification/wx/qr/start）。
+		wantExplicit = 120
 		wantGeneric  = 8
 		wantSkip     = 22
 	)

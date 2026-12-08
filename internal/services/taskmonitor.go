@@ -111,7 +111,7 @@ var taskDisplayKeys = map[string]string{
 	"notification-daily-report":       "task.notificationDailyReport",
 	"notification-node-stats-report":  "task.notificationNodeStatsReport",
 	"qq-bot-connection":               "task.qqBotConnection",
-	"wx-bot-connection":               "task.wxBotConnection",
+	"feishu-bot-connection":           "task.feishuBotConnection",
 	"notification-delivery-retention": "task.notificationDeliveryRetention",
 	"notification-apikey-expiry":      "task.apikeyExpiryWarning",
 }

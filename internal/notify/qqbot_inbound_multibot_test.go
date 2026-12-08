@@ -521,7 +521,7 @@ func TestQQStopAggregatesSingleChannelDown(t *testing.T) {
 	}
 }
 
-// 0-bot 启动 supervisor 常驻回归（用户实测 QQ 卡连接中/wx 网络错误根因）：
+// 0-bot 启动 supervisor 常驻回归（用户实测 QQ 卡连接中根因）：
 // 启动时无任何凭据不退出；随后绑定会话携带凭据→wake 对账→bot 上线。
 func TestQQSupervisorZeroBotsThenBindOnboards(t *testing.T) {
 	newNotifyConnectorDB(t)

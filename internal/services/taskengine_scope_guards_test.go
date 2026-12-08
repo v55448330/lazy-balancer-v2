@@ -61,7 +61,7 @@ var daemonBlockingLoopRegistry = map[string]string{
 	"cluster-sync":              "internal/services/cluster_masterserving.go:masterSyncServingLoop",
 	"notification-delivery":     "internal/notify/daemon.go:RunDeliveryLoop",
 	"qq-bot-connection":         "internal/notify/qqbot.go:RunQQBotConnection",
-	"wx-bot-connection":         "internal/notify/wxbot.go:RunWxBotConnection",
+	"feishu-bot-connection":     "internal/notify/feishu_ws.go:RunFeishuBotConnection",
 }
 
 var (

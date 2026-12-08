@@ -62,17 +62,15 @@ test('通道测试：投递记录写失败的回执不说「发送失败」', ()
 
 test('通道测试：发送前就能判定的原因按键渲染后的文案提示（DESIGN_SPEC §25-8）', () => {
   const text = code('src/views/notifications/ChannelCards.vue')
-  // QQ / 微信通道没带机器人凭据：后端在任何请求发出之前回 notify.qqBotUnbound /
-  // notify.wxBotUnbound。只提示「测试消息发送失败」的话，用户不知道该去绑定机器人。
-  const KEYED = /else if \(e instanceof ApiRequestError && \(e\.messageKey === 'notify\.qqBotUnbound' \|\| e\.messageKey === 'notify\.wxBotUnbound'\)\) toast\.error\(e\.message\)/
+  // QQ 通道没带机器人凭据：后端在任何请求发出之前回 notify.qqBotUnbound。
+  // 飞书凭据/接收者问题（notify.feishu* 稳定键族）同理——只提示「测试消息发送
+  // 失败」的话，用户不知道该去绑定机器人/修应用配置。
+  const KEYED = /if \(e instanceof ApiRequestError && e\.messageKey && \(e\.messageKey === 'notify\.qqBotUnbound' \|\| e\.messageKey\.startsWith\('notify\.feishu'\)\)\) toast\.error\(e\.message\)/
   assert.match(text, KEYED, '未绑定机器人的回执必须按键渲染后的文案提示')
   // 通用提示仍在：带原始错误的回执（notify.testMessageSendFailed）不显示原文。
   assert.match(text, /else toast\.error\(t\('app\.notification\.channels\.testFailed'\)\)/)
-  // 判别自检：去掉这条分支（旧代码只有通用提示）、或漏掉微信的键，必须判红。
+  // 判别自检：去掉这条分支（旧代码只有通用提示），必须判红。
   const old = text.replace(KEYED, '')
   assert.notEqual(old, text, '变异未生效：带键分支形态变了')
   assert.doesNotMatch(old, KEYED)
-  const qqOnly = text.replace(" || e.messageKey === 'notify.wxBotUnbound')", ')')
-  assert.notEqual(qqOnly, text, '变异未生效：微信键的写法变了')
-  assert.doesNotMatch(qqOnly, KEYED)
 })

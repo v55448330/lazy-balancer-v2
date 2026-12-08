@@ -46,7 +46,7 @@ test('通道卡保存：editTarget 在首个 await 前捕获，并按捕获目�
   assert.ok(firstAwaitAt > captureAt, '捕获必须早于任何写请求 await')
   // 编辑分支与自动测试判型都消费捕获值（不再在 await 之后读 editTarget.value）
   assert.match(fn, /request\.put\(`\/notification\/channels\/\$\{editing\.id\}`/)
-  assert.match(fn, /if \(editing\.type === 'qq' \|\| editing\.type === 'wx_clawbot'\)/)
+  assert.match(fn, /if \(editing\.type === 'qq' \|\| editing\.type === 'feishu'\)/)
   assert.match(fn, /channels\.value\.find\(c => c\.id === editing\.id\)/)
   assert.doesNotMatch(fn, /editTarget\.value && \(drawerForm/, '保存后判 editTarget 已失效（关抽屉清空）')
 })

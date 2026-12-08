@@ -90,8 +90,7 @@ func TestPinLegacyQQChannels_pinsGlobalIntoRowsLackingCredentials(t *testing.T) 
 		(8, 'qq', 'legacy-disabled', '{"openid":"o2","note":"x"}', 0),
 		(7, 'qq', 'already-pinned', '{"openid":"o3","appid":"own-app","secret":"own-sec"}', 1),
 		(7, 'qq', 'variant-pinned', '{"openid":"o4","AppID":"v-app","Secret":"v-sec"}', 1),
-		(7, 'qq', 'partial', '{"openid":"o5","appid":"half-app"}', 1),
-		(7, 'wx_clawbot', 'wx-untouched', '{"receiver":"r1"}', 1)`)
+		(7, 'qq', 'partial', '{"openid":"o5","appid":"half-app"}', 1)`)
 	target := func(name string) string {
 		t.Helper()
 		var raw string
@@ -116,11 +115,10 @@ func TestPinLegacyQQChannels_pinsGlobalIntoRowsLackingCredentials(t *testing.T) 
 	if got := target("partial"); got != `{"appid":"global-app","openid":"o5","secret":"global-sec"}` {
 		t.Errorf("半凭据行=%s", got)
 	}
-	// 回归形状：自带凭据（含大小写变体键）的行不动；微信通道不动
+	// 回归形状：自带凭据（含大小写变体键）的行不动
 	for name, want := range map[string]string{
 		"already-pinned": `{"openid":"o3","appid":"own-app","secret":"own-sec"}`,
 		"variant-pinned": `{"openid":"o4","AppID":"v-app","Secret":"v-sec"}`,
-		"wx-untouched":   `{"receiver":"r1"}`,
 	} {
 		if got := target(name); got != want {
 			t.Errorf("%s=%s, want 不变 %s", name, got, want)

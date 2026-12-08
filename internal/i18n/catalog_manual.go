@@ -67,8 +67,14 @@ func init() {
 	Register("notify.bindSessionBotNotOwn", "只能用本人本次扫码得到的机器人发起绑定，请重新扫码后再试")
 	Register("notify.qqBotUnbound", "QQ 通道未绑定机器人（请重新扫码绑定并在通道里保存）")
 	Register("notify.qqBindRequired", "请先扫码绑定 QQ 机器人，再保存通道")
-	Register("notify.wxBotUnbound", "微信通道未绑定机器人（请重新扫码登录并在通道里保存）")
-	Register("notify.wxBindRequired", "请先扫码登录微信机器人，再保存通道")
+	Register("notify.feishuCredentialsInvalid", "飞书应用的 App ID 或 App Secret 无效")
+	Register("notify.feishuBotNotInChat", "机器人不在该会话中：私聊请先给机器人发一条消息，群聊请先把机器人加入群")
+	Register("notify.feishuReceiverUnavailable", "接收者不在机器人的可用范围内")
+	Register("notify.feishuReceiverInvalid", "接收者 ID 无效")
+	Register("notify.feishuMessageTooLong", "消息内容超出飞书的大小限制")
+	Register("notify.feishuMessageRejected", "飞书拒绝了这条消息，请检查应用权限与消息格式")
+	Register("notify.feishuRateLimited", "飞书接口限流，稍后重试")
+	Register("notify.feishuSendFailed", "发送到飞书失败")
 	Register("notify.receiverAlreadyBound", "该接收账号已被 %s 绑定")
 	Register("notify.channelTargetSameAsOwnChannel", "该目标与你名下另一条通知通道相同，请直接编辑那一条")
 
@@ -90,7 +96,7 @@ func init() {
 	// 含测试均须在投递记录可见），也不带原始错误。
 	Register("notify.testDeliveryRecordFailed", "测试消息已发送，但投递记录写入失败")
 	Register("notify.eventGroupNotFound", "未知事件组: %s")
-	// 日报配置校验、日报手动触发的管理员门、QQ 扫码绑定与微信扫码登录的 5xx。
+	// 日报配置校验、日报手动触发的管理员门、QQ 扫码绑定的 5xx。
 	// 这 7 条自引入起只在 handlers/notification_messages.go 定义了键、从未登记——
 	// 未登记的键被 T 原样返回，用户看到的是 k_xxx 这样的原始键（2026-11-25 实测后补）。
 	Register("notify.dailySendTimeInvalid", "日报发送时间无效（格式应为 HH:MM）")
@@ -98,10 +104,8 @@ func init() {
 	Register("notify.dailyTriggerForbidden", "仅管理员可手动触发日报")
 	Register("notify.qqBindTaskCreateFailed", "创建 QQ 扫码绑定任务失败: %s")
 	Register("notify.qqBindPollFailed", "查询 QQ 扫码绑定状态失败: %s")
-	Register("notify.wxLoginStartFailed", "发起微信扫码登录失败: %s")
-	Register("notify.wxLoginPollFailed", "查询微信扫码状态失败: %s")
-	// 规则保存：非空通道选择经就绪门清洗后为空（全部已停用/未通过测试/微信会话待刷新）。
-	Register("notify.selectedChannelsAllUnavailable", "选定的通知通道均不可用（已停用/未通过测试/微信会话待刷新）")
+	// 规则保存：非空通道选择经就绪门清洗后为空（全部已停用/未通过测试）。
+	Register("notify.selectedChannelsAllUnavailable", "选定的通知通道均不可用（已停用/未通过测试）")
 	Register("notify.invalidRuleId", "无效规则 ID: %s")
 	// 规则级事件×通道模板保存门（与派发渲染口径同门：webhook=JSON 载荷、
 	// 机器人/邮件=文本模板长度上限）。

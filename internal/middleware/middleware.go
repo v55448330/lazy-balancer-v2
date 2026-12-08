@@ -1175,13 +1175,14 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				// lists (all authenticated users)
 				business.GET("/mcp/tools", h.GetMCPTools)
 				business.GET("/mcp/ops-playbook", h.GetMCPOpsPlaybook)
-				// 扫码绑定闭环：QQ 产码/轮询绑定状态，微信 iLink 扫码登录产码/轮询——登录
-				// 用户自助（2026-12-08 裁定：微信机器人按用户，会话与凭据按发起人隔离）。
-				business.POST("/notification/wx/qr/start", noStoreResponse(), h.StartWxQRLogin)
-				business.GET("/notification/wx/qr/status", noStoreResponse(), h.GetWxQRStatus)
-				business.GET("/notification/wx/bind-state", noStoreResponse(), h.GetWxBindState)
+				// 扫码绑定闭环：QQ 产码/轮询绑定状态——登录用户自助（2026-12-07 裁定：
+				// 非管理员的凭据只在保存通道时钉进本人通道）。
 				business.POST("/notification/qq/bind-code", h.PostQQBindCode)
 				business.GET("/notification/qq/bind-code", h.GetQQBindCode)
+				// 飞书配对码：发起/轮询/取消——登录用户自助（凭据是用户自己的飞书应用）。
+				business.POST("/notification/feishu/pair", noStoreResponse(), h.PostFeishuPair)
+				business.GET("/notification/feishu/pair", noStoreResponse(), h.GetFeishuPair)
+				business.DELETE("/notification/feishu/pair", noStoreResponse(), h.DeleteFeishuPair)
 				admin.GET("/notification/admin/overview", h.GetAdminNotificationOverview)
 				business.GET("/notification/delivery-trend", h.GetDeliveryTrend)
 				business.GET("/notification/delivery-stats", noStoreResponse(), h.GetDeliveryStats)

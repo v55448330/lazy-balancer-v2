@@ -153,7 +153,8 @@ var notificationSelfServiceWrites = map[string]struct{}{
 	http.MethodPost + " /api/v1/notification/bind-session":          {},
 	http.MethodDelete + " /api/v1/notification/bind-session":        {},
 	http.MethodPost + " /api/v1/notification/qq/bind-code":          {},
-	http.MethodPost + " /api/v1/notification/wx/qr/start":           {},
+	http.MethodPost + " /api/v1/notification/feishu/pair":           {},
+	http.MethodDelete + " /api/v1/notification/feishu/pair":         {},
 }
 
 // isNotificationSelfServiceWrite 报告「方法 + 路由模板」是否属于通知中心的自助写。

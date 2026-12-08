@@ -6,7 +6,6 @@ package notify
 import (
 	"strings"
 	"testing"
-	"time"
 )
 
 func clearBindSessions() {
@@ -18,30 +17,26 @@ func clearBindSessions() {
 	case <-qqWakeCh:
 	default:
 	}
-	select {
-	case <-wxWakeCh:
-	default:
-	}
 }
 
 func TestBindSessionFlow(t *testing.T) {
 	clearBindSessions()
 	t.Cleanup(clearBindSessions)
 	// 注册会话→待发送
-	StartBindSession(7, "wx_clawbot", "scanner1", "botA")
-	if phase, _ := PollBindSession(7, "wx_clawbot", "scanner1", "botA"); phase != "awaiting_message" {
+	StartBindSession(7, "qq", "scanner1", "botA")
+	if phase, _ := PollBindSession(7, "qq", "scanner1", "botA"); phase != "awaiting_message" {
 		t.Fatalf("注册后应 awaiting_message, got %q", phase)
 	}
 	// 入站「绑定测试」确认
-	if !ConfirmBindSessionByInbound("wx_clawbot", "scanner1", "botA", "scanner1", "ctx-1") {
+	if !ConfirmBindSessionByInbound("qq", "scanner1", "botA", "scanner1") {
 		t.Fatalf("活跃会话应被确认")
 	}
-	phase, receiver := PollBindSession(7, "wx_clawbot", "scanner1", "botA")
+	phase, receiver := PollBindSession(7, "qq", "scanner1", "botA")
 	if phase != "confirmed" || receiver != "scanner1" {
 		t.Errorf("确认后 phase=%q receiver=%q, want confirmed/scanner1", phase, receiver)
 	}
 	// 幂等：已确认不重复回复
-	if ConfirmBindSessionByInbound("wx_clawbot", "scanner1", "botA", "scanner1", "ctx-2") {
+	if ConfirmBindSessionByInbound("qq", "scanner1", "botA", "scanner1") {
 		t.Errorf("已确认会话不应重复确认")
 	}
 }
@@ -49,18 +44,15 @@ func TestBindSessionFlow(t *testing.T) {
 func TestBindSessionIsolation(t *testing.T) {
 	clearBindSessions()
 	t.Cleanup(clearBindSessions)
-	StartBindSession(7, "wx_clawbot", "scanner1", "botA")
-	// 不同 bot / 不同扫码者 / 不同类型均不匹配
-	if ConfirmBindSessionByInbound("wx_clawbot", "scanner1", "botB", "scanner1", "") {
+	StartBindSession(7, "qq", "scanner1", "botA")
+	// 不同 bot / 不同扫码者均不匹配
+	if ConfirmBindSessionByInbound("qq", "scanner1", "botB", "scanner1") {
 		t.Errorf("不同 bot 不应匹配")
 	}
-	if ConfirmBindSessionByInbound("wx_clawbot", "scanner2", "botA", "scanner2", "") {
+	if ConfirmBindSessionByInbound("qq", "scanner2", "botA", "scanner2") {
 		t.Errorf("不同扫码者不应匹配")
 	}
-	if ConfirmBindSessionByInbound("qq", "scanner1", "botA", "scanner1", "") {
-		t.Errorf("不同类型不应匹配")
-	}
-	if phase, _ := PollBindSession(7, "wx_clawbot", "scanner1", "botA"); phase != "awaiting_message" {
+	if phase, _ := PollBindSession(7, "qq", "scanner1", "botA"); phase != "awaiting_message" {
 		t.Errorf("原会话应仍待发送, got %q", phase)
 	}
 	// 无会话=idle
@@ -99,9 +91,9 @@ func TestBindConfirmReplyBrand(t *testing.T) {
 	}
 }
 
-// 通道测试与绑定确认共用同一视觉结构（QQ/微信/邮件三端文案层级一致）。
+// 通道测试与绑定确认共用同一视觉结构（QQ/邮件两端文案层级一致）。
 func TestChannelValidationMessagesShareShape(t *testing.T) {
-	for _, channel := range []string{"QQ 机器人", "微信机器人", "邮件"} {
+	for _, channel := range []string{"QQ 机器人", "邮件"} {
 		msg := testNotificationMessageFor(channel)
 		if msg.Title != "通知通道验证成功" {
 			t.Errorf("%s 测试消息标题=%q", channel, msg.Title)
@@ -113,15 +105,12 @@ func TestChannelValidationMessagesShareShape(t *testing.T) {
 }
 
 // 破「连接测试↔保存门控」死锁回归：supervisor 枚举须含待绑定凭据（QQ 会话携带
-// secret / wx 二登 pin），否则二登 bot 扫码后不建连（QQ 卡连接测试/wx 客户端网络错误）。
+// secret），否则二登 bot 扫码后不建连（QQ 卡连接测试根因）。
 func TestEnumerateIncludesPendingBindCreds(t *testing.T) {
 	newNotifyConnectorDB(t)
 	clearBindSessions()
 	t.Cleanup(func() {
 		clearBindSessions()
-		wxCtxMu.Lock()
-		delete(wxPinsByUser, 7)
-		wxCtxMu.Unlock()
 		// 排空残留唤醒（无 supervisor 消费时缓冲留存，污染后续连接测试对账时序）。
 		select {
 		case <-qqWakeCh:
@@ -138,44 +127,14 @@ func TestEnumerateIncludesPendingBindCreds(t *testing.T) {
 	if !foundQQ {
 		t.Errorf("qqEnumerateBots 应含待绑定凭据 APP_PENDING（破死锁）")
 	}
-	wxPinsByUser[7] = &wxUserPin{Cred: wxBotCred{Token: "T_PIN", AccountID: "B_PIN", UserID: "U_PIN"}, At: time.Now()}
-	foundWx := false
-	for _, b := range wxEnumerateBots() {
-		if wxCredKey(b) == "B_PIN" {
-			foundWx = true
-		}
-	}
-	if !foundWx {
-		t.Errorf("wxEnumerateBots 应含二登 pin B_PIN（破死锁）")
-	}
 }
 
-// 取消绑定清理回归：AbortBindSession 删会话+清 wx 匹配 pin+qq 待绑定凭据不再
-// 枚举（防未保存通道 bot 的幽灵入站连接）。
+// 取消绑定清理回归：AbortBindSession 删会话，qq 待绑定凭据不再枚举（防未保存
+// 通道 bot 的幽灵入站连接）。
 func TestAbortBindSessionClearsGhost(t *testing.T) {
 	newNotifyConnectorDB(t)
 	clearBindSessions()
-	t.Cleanup(func() {
-		clearBindSessions()
-		wxCtxMu.Lock()
-		delete(wxPinsByUser, 7)
-		wxCtxMu.Unlock()
-	})
-	// wx：会话+pin 存在→取消后会话 idle、pin 清、不再枚举
-	StartBindSessionWithCred(7, "wx_clawbot", "wxU", "B_GHOST", "")
-	wxPinsByUser[7] = &wxUserPin{Cred: wxBotCred{Token: "T_G", AccountID: "B_GHOST", UserID: "wxU"}, At: time.Now()}
-	AbortBindSession(7, "wx_clawbot", "wxU", "B_GHOST")
-	if phase, _ := PollBindSession(7, "wx_clawbot", "wxU", "B_GHOST"); phase != "idle" {
-		t.Errorf("取消后 wx 会话应 idle, got %q", phase)
-	}
-	if scanner, bot := WxScanIdentity(7); scanner != "" || bot != "" {
-		t.Errorf("取消应清 wx 匹配 pin, got (%s, %s)", scanner, bot)
-	}
-	for _, b := range wxEnumerateBots() {
-		if wxCredKey(b) == "B_GHOST" {
-			t.Errorf("取消后 wx 不应再枚举幽灵 bot")
-		}
-	}
+	t.Cleanup(clearBindSessions)
 	// qq：会话携带 secret→取消后不再枚举
 	StartBindSessionWithCred(7, "qq", "oU", "APP_GHOST", "SEC_G")
 	AbortBindSession(7, "qq", "oU", "APP_GHOST")

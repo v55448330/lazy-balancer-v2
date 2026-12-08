@@ -56,11 +56,6 @@ func TestRenderDailyForChannel_channelFormats(t *testing.T) {
 		t.Fatalf("qq 渲染非 markdown 表格（QQ 实测支持表格）或未裁剪: %s", qq)
 	}
 
-	wx := renderDailyForChannel(msg, "wx_clawbot", "")
-	if !strings.Contains(wx, "拦截次数：34") || strings.Contains(wx, "**") {
-		t.Fatalf("wx 应为纯文本协议（无 markdown 标记）: %s", wx)
-	}
-
 	text := renderDailyForChannel(msg, "mcp_push", "")
 	if !strings.Contains(text, "请求数：1200") || strings.Contains(text, "<") {
 		t.Fatalf("未知通道兜底非纯文本: %s", text)

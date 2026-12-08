@@ -189,11 +189,12 @@ var mcpUncoveredRoutes = map[string]string{
 	"POST /api/v1/notification/daily/trigger":         "手动触发全员日报：管理员即时投递动作（与 Scheduled 任务体同源，Web 控制台低频操作）",
 	"POST /api/v1/notification/qq/bind-code":          "QQ 扫码绑定产码：手机 QQ 扫码授权闭环的浏览器侧行为（Agent 无扫码场景）",
 	"GET /api/v1/notification/qq/bind-code":           "QQ 扫码绑定轮询：绑定完成时凭据落库+openid 通道绑定（浏览器侧轮询）",
+	"POST /api/v1/notification/feishu/pair":           "飞书配对码发起：用户在飞书里向机器人发「绑定 <码>」完成绑定（Agent 无飞书场景）",
+	"GET /api/v1/notification/feishu/pair":            "飞书配对结果轮询：bound 时回填接收者（浏览器侧轮询，Agent 无飞书场景）",
+	"DELETE /api/v1/notification/feishu/pair":         "飞书配对取消：弹框关闭/切类型时清理（浏览器侧绑定流程，Agent 无飞书场景）",
 	"POST /api/v1/notification/bind-session":          "绑定会话注册：弹框扫码确认后注册（浏览器侧绑定流程，Agent 无扫码场景）",
 	"GET /api/v1/notification/bind-session":           "绑定会话轮询：phase/连接态（浏览器侧轮询）",
 	"DELETE /api/v1/notification/bind-session":        "绑定会话取消：弹框取消清理（浏览器侧绑定流程，Agent 无扫码场景）",
-	"POST /api/v1/notification/wx/qr/start":           "微信 iLink 扫码登录产码：手机微信扫码确认闭环（Agent 无扫码场景）",
-	"GET /api/v1/notification/wx/qr/status":           "微信扫码登录状态轮询：confirmed 即凭据落库启用收发（浏览器侧轮询）",
 	"GET /api/v1/notification/delivery-trend":         "投递趋势：per-user 7天统计（Agent 无消费场景）",
 	"GET /api/v1/notification/delivery-stats":         "投递分布统计：7天三维分布（Agent 无消费场景）",
 	"GET /api/v1/notification/admin/overview":         "管理员通知概览：全平台统计+用户列表（Agent 无消费场景）",
@@ -201,7 +202,6 @@ var mcpUncoveredRoutes = map[string]string{
 	"POST /api/v1/notification/rules/:id":             "通知规则更新：per-user 配置管理（Agent 无消费场景）",
 	"POST /api/v1/notification/rules/:id/test":        "通知规则测试发送：per-user 诊断动作（Agent 无消费场景）",
 	"GET /api/v1/notification/daily/targets":          "日报投递目标查询：per-user 透明化（Agent 无消费场景）",
-	"GET /api/v1/notification/wx/bind-state":          "JWT 会话专属：通道向导微信绑定状态（bot 登录态+入站接收者领取，浏览器侧轮询）",
 }
 
 func TestMCPUncoveredRoutes_areExplicitlyExempted(t *testing.T) {

@@ -289,7 +289,7 @@ func handleQQC2CMessage(ctx context.Context, cred qqBotCred, raw json.RawMessage
 	// 统一新流程：「绑定测试」匹配活跃会话→confirmed+品牌确认回复（被动 msg_id
 	// 免额度）。旧「绑定 <验证码>」自动建通道已移除（统一弹框扫码+保存）。
 	if IsBindTestMessage(msg.Content) {
-		if ConfirmBindSessionByInbound("qq", msg.Author.UserOpenID, appid, msg.Author.UserOpenID, "") {
+		if ConfirmBindSessionByInbound("qq", msg.Author.UserOpenID, appid, msg.Author.UserOpenID) {
 			if err := qqSendText(ctx, msg.Author.UserOpenID, BindConfirmReply("QQ 机器人"), msg.ID, appid, secret); err != nil {
 				taskLogWarn(ctx, "bind", "QQ 绑定确认回复发送失败（bot=%s）: %v", appid, err)
 			}

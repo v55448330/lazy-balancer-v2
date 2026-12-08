@@ -4,10 +4,8 @@
 //     两端共读；后端 internal/notify/defaultEventTemplate 的实际投递形态是准绳）；
 //   - en 为前端本地化版式（同一行结构/占位符序列，仅标签词与冒号本地化）。
 //
-// 版式（2026-11-22 定稿样稿逐字）：
-//   - QQ = markdown 富文本：## 标题 / --- / **正文** / --- / 加粗标签列表
-//     （级别去 ⚠️、冒号后留一空格）/ --- / 品牌引用页脚，全程无空行；
-//   - 微信 = iLink 纯文本：【标题】+分隔线+键值行+空行+品牌署名，无 markdown 标记。
+// 版式（2026-11-22 定稿样稿逐字）：QQ = markdown 富文本：## 标题 / --- / **正文** /
+// --- / 加粗标签列表（级别去 ⚠️、冒号后留一空格）/ --- / 品牌引用页脚，全程无空行。
 // 无缺省模板的通道（webhook/email 由各自版式承载）返回空串。
 type EventTplLang = 'zh' | 'en'
 
@@ -41,18 +39,18 @@ export const defaultEventTpl = (typ: string, lang: EventTplLang): string => {
       `> {{brand}} ${L.notifyCenter}`,
     ].join('\n')
   }
-  if (typ === 'wx_clawbot') {
+  if (typ === 'feishu') {
+    // 卡片头已显示标题（后端缺省 msg_type=interactive）：去掉 QQ 版式的前两行
+    // （## 标题与分隔线），正文与标签列表、品牌引用页脚逐字同 QQ。
     return [
-      '【{{title}}】',
-      '────────────',
-      '{{body}}',
-      '────────────',
-      `${L.levelB}${L.colon}⚠️ {{level}}`,
-      `${L.eventName}${L.colon}{{event_title}}`,
-      `${L.nodeName}${L.colon}{{node}}`,
-      `${L.occurredAt}${L.colon}{{time}}`,
-      '',
-      `—— {{brand}} ${L.notifyCenter}`,
+      '**{{body}}**',
+      '---',
+      `* **${L.levelB}**${L.colon} {{level}}`,
+      `* **${L.eventName}**${L.colon}{{event_title}}`,
+      `* **${L.nodeName}**${L.colon}{{node}}`,
+      `* **${L.occurredAt}**${L.colon}{{time}}`,
+      '---',
+      `> {{brand}} ${L.notifyCenter}`,
     ].join('\n')
   }
   return ''

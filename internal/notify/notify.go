@@ -9,8 +9,8 @@
 //     才经 deliveryWakeCh 加速）。
 //   - 投递 Daemon（taskengine notification-delivery）取 pending 按通道发送、
 //     失败重试、MCP 会话清理。
-//   - 通道：webhook / email / qq(官方 WebSocket) / wx_clawbot(iLink) / mcp。
-//     QQ 与微信为长连出站（各自 Daemon 维护连接），发送经连接管理器下发；
+//   - 通道：webhook / email / qq(官方 WebSocket) / mcp。
+//     QQ 为长连出站（Daemon 维护连接），发送经连接管理器下发；
 //     webhook/email/MCP 为按需短连，由投递 Daemon 直接调用。
 package notify
 

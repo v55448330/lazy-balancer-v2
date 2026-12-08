@@ -89,7 +89,7 @@ type DailyConfig struct {
 var DailyFormats = []string{"text", "markdown", "html", "json"}
 
 // DailyFormatChannels 格式可配通道白名单（与通知通道类型一致）。
-var DailyFormatChannels = []string{"webhook", "email", "qq", "wx_clawbot"}
+var DailyFormatChannels = []string{"webhook", "email", "qq", ChannelTypeFeishu}
 
 // dailyFormatValid 格式白名单校验；空值=用自动映射默认。
 func dailyFormatValid(f string) bool {
@@ -110,8 +110,8 @@ func DefaultFormatForChannel(channelType string) string {
 		return "html"
 	case "qq":
 		return "markdown"
-	case "wx_clawbot":
-		return "text" // 微信 iLink 仅纯文本协议，缺省不裹 markdown
+	case ChannelTypeFeishu:
+		return "markdown"
 	}
 	return "text"
 }
@@ -784,8 +784,8 @@ func renderDailyForChannelFormat(msg Message, channelType, styleFormat string) (
 		taskLogWarn(context.Background(), "daily", "日报载荷解析失败（channel=%s，按可见占位投递）: %v", channelType, uerr)
 		return "日报数据解析失败（详见任务日志）", ""
 	}
-	// 机器人日报格式协议固定（QQ=markdown 表格、微信=纯文本），不受用户/
-	// 通道配置覆盖（§14）；非机器人按 日报页配置 > 通道样式 > 自动映射。
+	// 机器人日报格式协议固定（QQ/飞书=markdown 表格），不受用户/通道配置覆盖
+	// （§14）；非机器人按 日报页配置 > 通道样式 > 自动映射。
 	format := dailyChannelFormat(payload.Formats, channelType, styleFormat)
 	return renderDailyFromValues(payload.Date, payload.Values, payload.Items, format), format
 }
@@ -793,11 +793,8 @@ func renderDailyForChannelFormat(msg Message, channelType, styleFormat string) (
 // dailyChannelFormat 日报格式决序单源（渲染与邮件 Content-Type 共用）：
 // 机器人协议固定；其余 日报页配置 > 通道样式 > 自动映射。
 func dailyChannelFormat(payloadFormats map[string]string, channelType, styleFormat string) string {
-	switch channelType {
-	case "qq":
+	if channelType == "qq" || channelType == ChannelTypeFeishu {
 		return "markdown"
-	case "wx_clawbot":
-		return "text"
 	}
 	if format := payloadFormats[channelType]; format != "" {
 		return format
@@ -966,7 +963,7 @@ func renderDailyFromValues(date string, values map[string]string, items []string
 		}
 		fmt.Fprintf(&b, "---\n> %s\n", brand)
 		return b.String()
-	default: // text（微信 iLink 纯文本协议；无 markdown 标记，多值独立行）
+	default: // text（纯文本协议；无 markdown 标记，多值独立行）
 		var b strings.Builder
 		fmt.Fprintf(&b, "📊 %s 每日报告\n%s · 生成于 %s\n────────────\n", brand, date, now)
 		for _, sec := range dailySections {

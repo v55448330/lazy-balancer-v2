@@ -42,7 +42,7 @@ func (h *Handlers) PostBindSession(c *gin.Context) {
 		return
 	}
 	// 标识字段有长度上限：会话条目连同键留在内存里到过期为止，大小必须有界。
-	if (req.Type != "qq" && req.Type != "wx_clawbot") || req.ScannerID == "" || len(req.ScannerID) > notify.BindSessionFieldMax || len(req.BotKey) > notify.BindSessionFieldMax {
+	if req.Type != "qq" || req.ScannerID == "" || len(req.ScannerID) > notify.BindSessionFieldMax || len(req.BotKey) > notify.BindSessionFieldMax {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.malformedRequest"))
 		return
 	}
@@ -52,22 +52,16 @@ func (h *Handlers) PostBindSession(c *gin.Context) {
 		c.JSON(http.StatusTooManyRequests, apimsg.Envelope(429, "notify.bindRateLimited"))
 		return
 	}
-	// 绑定会话只能挂在本人这次绑定/扫码得到的机器人上：会话键里的扫码者与机器人只是
+	// 绑定会话只能挂在本人这次绑定得到的机器人上：会话键里的扫码者与机器人只是
 	// 标识，不设这道门就能用别人的机器人建会话——轮询拿到它的在线态、等它的入站
 	// 「绑定测试」来确认。QQ 认本人绑定记录里的 appid 与 openid（扫码者就是绑定记录
-	// 里的那个人）；微信认本人待钉凭据的扫码者与机器人。QQ 待绑定 secret 随会话携带，
-	// supervisor 提前建连破死锁；wx 凭据经本人待钉凭据枚举，secret 留空。
+	// 里的那个人）。待绑定 secret 随会话携带，supervisor 提前建连破死锁。
 	secret, ownBot := "", false
-	if req.Type == "qq" {
-		qqTaskMu.Lock()
-		if b, ok := qqBoundByUser[uid]; ok && b.AppID == req.BotKey && b.OpenID == req.ScannerID {
-			ownBot, secret = true, b.Secret
-		}
-		qqTaskMu.Unlock()
-	} else {
-		scannerID, botKey := notify.WxScanIdentity(uid)
-		ownBot = scannerID != "" && scannerID == req.ScannerID && botKey != "" && botKey == req.BotKey
+	qqTaskMu.Lock()
+	if b, ok := qqBoundByUser[uid]; ok && b.AppID == req.BotKey && b.OpenID == req.ScannerID {
+		ownBot, secret = true, b.Secret
 	}
+	qqTaskMu.Unlock()
 	if !ownBot {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.bindSessionBotNotOwn"))
 		return

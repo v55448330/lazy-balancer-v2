@@ -226,7 +226,7 @@ test('投递记录消费 deliveries 契约：恒全量+用户/通道维度+失�
 
 test('日报默认模板分节与后端单源一致：threat_db/logged 归安全风险', () => {
   const nc = code('src/views/notifications/NotificationCenter.vue')
-  const qqStart = nc.indexOf("if (typ === 'qq') return [")
+  const qqStart = nc.indexOf("if (typ === 'qq' || typ === 'feishu') return [")
   const qqEnd = nc.indexOf('const line = (label: string, key: string)')
   assert.ok(qqStart > 0 && qqEnd > qqStart, 'QQ 日报预置块必须存在')
   const qq = nc.slice(qqStart, qqEnd)
@@ -238,10 +238,8 @@ test('日报默认模板分节与后端单源一致：threat_db/logged 归安全
   assert.ok(qq.indexOf("row(L.threatDb") > qq.indexOf("row(L.blocked"), 'threat_db 不得回到服务状态段')
 })
 
-test('wx 会话提示不由最近测试失败触发（测试失败走 test_failed 徽章）', () => {
+test('重绑落库后用真实测试刷新卡片验证态', () => {
   const text = code('src/views/notifications/ChannelCards.vue')
-  assert.match(text, /const wxSessionOk = \(ch: NotificationChannel\): boolean => ch\.session_ready === true/)
-  assert.doesNotMatch(text, /wxSessionOk[^\n]*last_test_ok/, '会话就绪不得与测试结果折叠')
   const finalize = text.slice(text.indexOf('const finalizeRebind'), text.indexOf('const startRebind'))
   assert.match(finalize, /await verifyReboundChannel\(rb\.channelId\)/, '重绑落库后必须用真实测试刷新卡片验证态')
 })
@@ -255,9 +253,9 @@ test('系统凭据消费 settings 契约：GET 嵌套形状+secret 留空不提�
   // 空 secret 必须以条件展开省略键（不能提交空串覆盖既有凭据）
   assert.match(saveBlock, /\.\.\.\(form\.value\.smtpPass \? \{ pass: form\.value\.smtpPass \} : \{\}\)/)
   assert.match(saveBlock, /host: form\.value\.smtpHost\.trim\(\)/, 'SMTP host 保存必须 trim（测试/快照同口径）')
-  // 页面收敛裁定：系统凭据页只剩 SMTP——QQ/微信凭据单源=扫码绑定自动落库
+  // 页面收敛裁定：系统凭据页只剩 SMTP——QQ 凭据单源=扫码绑定自动落库
   // （通道向导承载展示与编辑），MCP 全局开关归 MCP 会话卡；手工形态禁止回潮
-  assert.doesNotMatch(text, /qqSecret|qqAppId|wxCred|mcpEnabled|WxQRLogin|bind-state/, 'QQ/微信凭据与 MCP 开关不得在系统凭据页回潮')
+  assert.doesNotMatch(text, /qqSecret|qqAppId|wxCred|mcpEnabled|WxQRLogin|bind-state/, 'QQ 凭据与 MCP 开关不得在系统凭据页回潮')
   assert.match(text, /creds\.smtpSection/, '页面收敛为邮件凭据单一卡')
 })
 
@@ -391,25 +389,12 @@ test('通知中心样式块：同选择器单声明 + 死类清零', () => {
   assert.ok(!/tpl-preview-mode/.test(nc), '死类 .tpl-preview-mode 必须清零')
 })
 
-test('微信会话失效=规则禁用且取消选择（2026-11-22 用户裁定）', () => {
+test('停用通道禁选且取消选择；未测通道不剪枝', () => {
   const nc = code('src/views/notifications/NotificationCenter.vue')
-  assert.match(nc, /session_ready\?: boolean/, 'RuleChannel 必须携带 session_ready')
   assert.match(nc, /const channelSendable = \(ch: RuleChannel\): boolean =>/, '就绪判定必须单源')
-  assert.match(nc, /ch\.type === 'wx_clawbot' && ch\.session_ready === false/, '就绪判定必须排除会话待刷新的微信通道')
   assert.ok(!/last_test_ok !== true" :title/.test(nc), 'picker 禁用不得再手写旧条件（须走 channelSendable）')
   assert.match(nc, /disabled="!channelSendable\(ch\)"/, '两处选择面必须统一走 channelSendable')
   assert.match(nc, /pruneChannelIds = \(ids: number\[\]\): number\[\] => ids\.filter\(id => \{ const c = channelOptions\.value\.find/, '显示层必须自动取消失效通道选择（prune 单源）')
-  assert.match(nc, /wxSessionStaleHint/, '失效原因必须可提示')
-})
-
-test('微信机器人通道标注 BETA（创建类型选择器 + 卡片类型标签，zh/en 成对）', () => {
-  const cards = code('src/views/notifications/ChannelCards.vue')
-  // 创建抽屉的类型选择器：wx_clawbot 选项带 BETA 标记
-  assert.match(cards, /typ === 'wx_clawbot'[\s\S]{0,160}betaBadge/, '创建类型选择器必须在微信机器人选项上标注 BETA')
-  // 通道卡片：类型 tag 旁同样标注，已建通道也可辨识
-  assert.match(cards, /ch\.type === 'wx_clawbot'[\s\S]{0,160}betaBadge/, '通道卡片类型 tag 旁必须标注 BETA')
-  assert.match(code('src/locales/zh/notifications.ts'), /betaBadge: 'BETA'/, 'zh 词条必须存在')
-  assert.match(code('src/locales/en/notifications.ts'), /betaBadge: 'BETA'/, 'en 词条必须存在')
 })
 
 test('投递记录展开行：通道标签/描述/耗时垂直居中', () => {
@@ -435,7 +420,6 @@ test('未测通道不剪枝：channelSendable 不再要求 last_test_ok，未测
   const sendable = section(nc, 'const channelSendable = (ch: RuleChannel): boolean =>', 'const pruneChannelIds')
   assert.doesNotMatch(sendable, /last_test_ok/, '未测试通道必须保留在草稿（后端语义：未测≠不可投递）')
   assert.match(sendable, /ch\.enabled !== false/, '停用通道仍然禁选')
-  assert.match(sendable, /ch\.type === 'wx_clawbot' && ch\.session_ready === false/, '微信会话失效仍禁选（2026-11-22 裁定）')
   assert.match(nc, /channelUntestedHint/, '未测仍是可提示态（不是禁选/剪枝）')
 })
 

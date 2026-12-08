@@ -30,7 +30,7 @@ export default {
       notificationDailyReport: '通知日报',
       notificationNodeStatsReport: '节点统计上报',
       qqBotConnection: 'QQ 机器人连接',
-      wxBotConnection: '微信机器人连接',
+      feishuBotConnection: '飞书机器人连接',
       notificationDeliveryRetention: '通知投递保留清理',
       apikeyExpiryWarning: 'API 密钥临期预警',
       configLoad: '系统配置载入',

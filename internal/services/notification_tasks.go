@@ -128,23 +128,16 @@ func registerNotificationTasks(te *taskengine.Engine) {
 	})
 
 	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          "wx-bot-connection",
+		ID:          "feishu-bot-connection",
 		Family:      "notification",
-		Name:        "微信机器人连接",
-		Description: "微信个人 Bot（iLink）出站长连（免公网）：扫码登录态维护/绑定指令/掉线检测与告警",
+		Name:        "飞书机器人连接",
+		Description: "飞书应用机器人事件长连接（免公网）：接收绑定指令，断线自动重连",
 		Category:    "通知",
 		Kind:        taskengine.KindDaemon,
 		RunsOn:      taskengine.RoleMasterOnly,
 		Run: func(rc taskengine.RunContext) error {
-			// 业务门内置 Run 体：登录态未配置时间隔等待（同 QQ 口径）。
-			for !notify.WxAnyBotConfigured() {
-				select {
-				case <-rc.Ctx.Done():
-					return nil
-				case <-time.After(30 * time.Second):
-				}
-			}
-			return notify.RunWxBotConnection(rc.Ctx)
+			// 无凭据门槛：空集合时对账为 no-op，配对发起经 wake 立即接入。
+			return notify.RunFeishuBotConnection(rc.Ctx)
 		},
 	})
 
@@ -165,7 +158,7 @@ func registerNotificationTasks(te *taskengine.Engine) {
 				TaskLogfWarnContext(rc.Ctx, "notification-delivery-retention", "cleanup", "投递保留清理失败：本轮已删投递 %d 条 · 通道结果 %d 行后中止：%v", result.Deliveries, result.Channels, err)
 				return err
 			}
-			TaskLogfContext(rc.Ctx, "notification-delivery-retention", "cleanup", "投递保留清理完成：删除投递 %d 条 · 通道结果 %d 行 · 微信会话上下文 %d 条 · 绑定会话 %d 个（无过期为 0）", result.Deliveries, result.Channels, result.WxContexts, result.BindSessions)
+			TaskLogfContext(rc.Ctx, "notification-delivery-retention", "cleanup", "投递保留清理完成：删除投递 %d 条 · 通道结果 %d 行 · 绑定会话 %d 个（无过期为 0）", result.Deliveries, result.Channels, result.BindSessions)
 			return nil
 		},
 	})

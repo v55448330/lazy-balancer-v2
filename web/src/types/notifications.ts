@@ -11,7 +11,7 @@ type NotificationLevel = 'info' | 'warn' | 'critical'
 export type DeliveryStatus = 'pending' | 'sent' | 'partial' | 'failed' | 'dead'
 
 /** 通道类型（internal/handlers/notification_channels.go 白名单）。 */
-export type NotificationChannelType = 'webhook' | 'email' | 'qq' | 'wx_clawbot'
+export type NotificationChannelType = 'webhook' | 'email' | 'qq' | 'feishu'
 
 /** GET /notification/channels 行（管理员视角非属主 target 脱敏）。 */
 export interface NotificationChannel {
@@ -26,11 +26,9 @@ export interface NotificationChannel {
   last_test_at: string
   last_test_ok: boolean
   style_config?: string
-  /** qq/wx 实时入站连接态（常驻会话 per-bot）；webhook/email=none。 */
+  /** qq 实时入站在线态（常驻会话 per-bot）；feishu/webhook/email=none。 */
   link_connected?: boolean
   link_state?: 'online' | 'offline' | 'none'
-  /** wx 接收者会话上下文就绪=可主动发送（连接在线≠会话就绪）。 */
-  session_ready?: boolean
 }
 
 export type NotificationChannelsResponse = APIResponse<{ channels: NotificationChannel[] }>
@@ -62,7 +60,7 @@ export interface NotificationDelivery {
 export type NotificationDeliveriesResponse = APIResponse<{ deliveries: NotificationDelivery[]; total: number }>
 
 /** GET /notification/settings（管理员）：secret 只回配置布尔，不回明文。
- * 形状对齐 internal/handlers/notification_settings.go：QQ/微信凭据不回显
+ * 形状对齐 internal/handlers/notification_settings.go：QQ 凭据不回显
  * （单源=扫码绑定自动落库），阈值是 int（JSON number）。 */
 interface NotificationSettings {
   smtp: {

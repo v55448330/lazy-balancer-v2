@@ -53,14 +53,6 @@ func TestDefaultEventTemplateQQ_compactLayout(t *testing.T) {
 	}
 }
 
-func TestDefaultEventTemplateWX_carriesNode(t *testing.T) {
-	// 正文后缀移除后，微信默认模板必须自带节点行（否则丢节点信息）
-	tpl := defaultEventTemplate("wx_clawbot")
-	if !strings.Contains(tpl, "{{node}}") {
-		t.Fatalf("微信默认模板缺 {{node}}（正文后缀已移除）: %q", tpl)
-	}
-}
-
 // TemplateApplied 旁路（2026-11-22 第六轮：用户实测事件模板+通道模板双渲染，
 // 标题/正文各两份、外层 ** 字面量泄漏）：事件级模板渲染完成的 Body 是最终
 // 消息全量——通道样式模板（content/body/payload_template）不得再套一层。

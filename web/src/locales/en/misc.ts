@@ -28,7 +28,7 @@ export default {
       notificationDailyReport: 'Notification daily report',
       notificationNodeStatsReport: 'Node stats report',
       qqBotConnection: 'QQ bot connection',
-      wxBotConnection: 'WeChat bot connection',
+      feishuBotConnection: 'Feishu bot connection',
       notificationDeliveryRetention: 'Notification delivery retention cleanup',
       apikeyExpiryWarning: 'API key expiry warning',
       configLoad: 'System config load',

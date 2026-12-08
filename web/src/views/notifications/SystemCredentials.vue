@@ -73,7 +73,7 @@
 
 <script setup lang="ts">
 import FormNote from '@/components/common/FormNote.vue'
-// 邮件凭据（SMTP）：通知中心唯一保留的手工凭据面。QQ/微信凭据单源=
+// 邮件凭据（SMTP）：通知中心唯一保留的手工凭据面。QQ 凭据单源=
 // 扫码绑定自动落库（通道向导承载，本页不再展示）；MCP 全局开关归
 // MCP 会话卡（API 接入页）。
 import { computed, ref, onMounted, watch } from 'vue'

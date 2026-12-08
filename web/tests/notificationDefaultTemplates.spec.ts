@@ -1,5 +1,4 @@
-// 事件缺省模板跨栈等价钉：本次修复前前后端各持一份字符串，微信预置实际已与
-// 后端投递形态分叉（多一行事件/节点、缺「通知中心」后缀、标题行多带级别），
+// 事件缺省模板跨栈等价钉：前后端各持一份字符串的形态曾被实测漂移，
 // 而两侧测试都不覆盖该字符串——用户点「恢复默认」得到的模板与真正投递的
 // 默认形态不一致且无人发现。
 //
@@ -21,7 +20,7 @@ const fixture = JSON.parse(
 const placeholders = (text: string): string[] => text.match(/\{\{[a-z_]+\}\}/g) ?? []
 
 test('zh 事件缺省模板与后端共享夹具逐字等价', () => {
-  assert.ok(Object.keys(fixture).length >= 2, '跨栈夹具规模异常')
+  assert.ok(Object.keys(fixture).length >= 1, '跨栈夹具规模异常')
   for (const [typ, want] of Object.entries(fixture)) {
     assert.equal(defaultEventTpl(typ, 'zh'), want, `${typ} zh 缺省模板必须与后端投递形态逐字一致`)
   }
@@ -36,7 +35,6 @@ test('en 模板结构等价：行数与占位符序列一致（仅标签词/冒�
   }
   // 标签确实本地化（不是照抄中文）
   assert.doesNotMatch(defaultEventTpl('qq', 'en'), /级别|事件名称|所属节点|发生时间/, 'en 模板不得残留中文标签')
-  assert.doesNotMatch(defaultEventTpl('wx_clawbot', 'en'), /级别|事件名称|所属节点|发生时间/, 'en 模板不得残留中文标签')
 })
 
 test('无缺省模板通道返回空串', () => {

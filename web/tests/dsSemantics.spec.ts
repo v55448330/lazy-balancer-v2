@@ -18,7 +18,7 @@ import * as chartBase from '../src/utils/chartBase.ts'
 import { threatAlpha, threatTokens } from '../src/utils/threatTokens.ts'
 
 const TONES: Record<string, true> = { primary: true, success: true, warning: true, danger: true, info: true }
-const HEALTH_STATES = ['disabled', 'link_down', 'session_stale', 'unverified', 'test_failed', 'ready'] as const
+const HEALTH_STATES = ['disabled', 'link_down', 'unverified', 'test_failed', 'ready'] as const
 const assertTone = (value: string): void => {
   assert.ok(TONES[value], `tone 必须为 5 语义值：${value}`)
 }

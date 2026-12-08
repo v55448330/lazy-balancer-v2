@@ -416,7 +416,7 @@ const channelCardsRef = ref<{ fetchChannels: (silent?: boolean) => Promise<void>
 const deliveryLogRef = ref<{ fetchDeliveries: () => Promise<void> } | null>(null)
 const systemCredentialsRef = ref<{ fetchSettings: () => Promise<void> } | null>(null)
 
-interface RuleChannel { id: number; type: string; name: string; last_test_ok?: boolean; enabled?: boolean; session_ready?: boolean }
+interface RuleChannel { id: number; type: string; name: string; last_test_ok?: boolean; enabled?: boolean }
 interface Rule {
   id: string; trigger: string; title: string; events?: string[]
   event_titles?: Record<string, string>; event_levels?: Record<string, string>; min_level?: string; send_time?: string
@@ -467,24 +467,21 @@ const channelOptions = computed<RuleChannel[]>(() => {
   const live = new Map(userChannels.value.map(c => [c.id, c]))
   return allChannels.value.map(c => {
     const l = live.get(c.id)
-    return { ...c, last_test_ok: l?.last_test_ok ?? c.last_test_ok, session_ready: l?.session_ready ?? c.session_ready }
+    return { ...c, last_test_ok: l?.last_test_ok ?? c.last_test_ok }
   })
 })
 const hasDisabledChannels = computed(() => channelOptions.value.some(c => c.enabled === false))
 const channelPickTitle = (ch: RuleChannel): string | undefined =>
   ch.enabled === false ? t('app.notification.rules.channelDisabledHint')
-    : ch.type === 'wx_clawbot' && ch.session_ready === false ? t('app.notification.channels.wxSessionStaleHint')
-      : ch.last_test_ok !== true ? t('app.notification.rules.channelUntestedHint') : undefined
+    : ch.last_test_ok !== true ? t('app.notification.rules.channelUntestedHint') : undefined
 // 可选通道集=启用通道（channel_ids 缺省=全部启用通道）；停用通道从草稿移除，
 // 避免保存时把停用通道写回。基线同口径裁剪，禁用联动不产生伪脏草稿。
 const enabledChannelIds = (): number[] => channelOptions.value.filter(c => c.enabled !== false).map(c => c.id)
-// 可发送就绪（2026-11-22 用户裁定）：微信会话失效（会话待刷新）后不再允许
-// 选择/发送——选择显示自动取消，直到重新绑定且会话就绪后恢复可选。
-// 未测试通道不在此列：后端把「未测」视为可投递（规则草稿保留 channel_ids），
-// 前端只以提示（channelUntestedHint）引导先测试，不得剪枝/禁选——否则一次
-// 无关保存就会把未测通道写成显式空集，永久停止投递。
-const channelSendable = (ch: RuleChannel): boolean =>
-  ch.enabled !== false && !(ch.type === 'wx_clawbot' && ch.session_ready === false)
+// 可发送就绪（2026-11-22 用户裁定）：已停用通道不再允许选择/发送——选择显示
+// 自动取消。未测试通道不在此列：后端把「未测」视为可投递（规则草稿保留
+// channel_ids），前端只以提示（channelUntestedHint）引导先测试，不得剪枝/禁选
+// ——否则一次无关保存就会把未测通道写成显式空集，永久停止投递。
+const channelSendable = (ch: RuleChannel): boolean => ch.enabled !== false
 const pruneChannelIds = (ids: number[]): number[] => ids.filter(id => { const c = channelOptions.value.find(x => x.id === id); return !!c && channelSendable(c) })
 const baselineChannelIds = (ids?: number[]): number[] => pruneChannelIds(ids ?? enabledChannelIds())
 const eventCatalog = ref<CatalogEvent[]>([])
@@ -573,8 +570,7 @@ const channelTypeLabel = (typ: string): string => {
   switch (typ) {
     case 'webhook': return t('app.notification.channels.typeWebhook')
     case 'email': return t('app.notification.channels.typeEmail')
-    case 'qq': return t('app.notification.channels.typeQQ')
-    default: return t('app.notification.channels.typeWx')
+    default: return t('app.notification.channels.typeQQ')
   }
 }
 const channelDistOption = computed<EChartsOption>(() => squareChartCorners(pieChartBase(
@@ -718,7 +714,7 @@ const tplText = computed({
   get: () => tplTexts.value[tplChannelTab.value] ?? '',
   set: (v: string) => { tplTexts.value = { ...tplTexts.value, [tplChannelTab.value]: v } },
 })
-// 正文格式：机器人协议固定（QQ=markdown、微信=纯文本，仅决定高亮/预览样式）；
+// 正文格式：机器人协议固定（QQ=markdown，仅决定高亮/预览样式）；
 // daily 模式 webhook/email 随日报生效格式（日报覆盖 > 类型自动映射，持久化）；
 // rule 模式 webhook/邮件由模板内容决定——后端没有规则级格式字段，按通道形态
 // 投递：webhook 恒为 JSON 载荷；邮件含 HTML 标签按 text/html、否则按纯文本
@@ -755,7 +751,7 @@ const tplHints = computed<string[]>(() => {
   const typ = tplActiveChannel.value?.type || ''
   const hints = [t('app.notification.rules.tplPhHint')]
   if (typ === 'email') hints.push(t('app.notification.rules.tplSubjectHint'))
-  if (typ === 'qq') hints.push(t('app.notification.rules.tplQqMdHint'))
+  if (typ === 'qq' || typ === 'feishu') hints.push(t('app.notification.rules.tplQqMdHint'))
   if (tplMode.value === 'rule') hints.push(t('app.notification.rules.templateHint'))
   else if (tplDailyMode.value === 'modules') hints.push(t('app.notification.daily.templateInactiveHint'))
   else if (isBotChannel(typ)) hints.push(t('app.notification.daily.contentTemplateHint'))
@@ -785,7 +781,7 @@ const tplActivePh = computed<string[]>(() => {
   return tplPh
 })
 const tplPlaceholder = computed(() => {
-  const typ = tplActiveChannel.value?.type || 'wx_clawbot'
+  const typ = tplActiveChannel.value?.type || 'qq'
   return tplMode.value === 'daily' ? defaultChannelTplFor(typ, tplLang.value) : defaultTplFor(typ, tplLang.value)
 })
 
@@ -803,7 +799,7 @@ const TPL_LABELS: Record<TplLang, Record<string, string>> = {
     dailyHeader: '📊 {{brand}} 日报', dailyHeaderFull: '📊 {{brand}} 每日报告', dataPeriod: '数据周期', generatedAt: '生成于',
     secOverview: '🌐 全局概览', secSecurity: '🛡 安全风险', secCert: '🔒 证书状态',
     secCluster: '🖥 服务状态', secIntegrations: '🔌 接入与任务', secAuth: '👤 用户认证',
-    wxCluster: '🖥 服务状态', secRun: '⚙️ 运行状态', metricHeader: '指标',
+    txtCluster: '🖥 服务状态', secRun: '⚙️ 运行状态', metricHeader: '指标',
     requests: '请求数', allowed: '放行次数', logged: '观察次数', distinctIps: '独立 IP 数',
     bandwidth: '总带宽', peakQps: '峰值请求/窗', blocked: '拦截次数', attackTop: '攻击 TOP 规则',
     topIps: 'TOP 攻击源 IP', topPaths: 'TOP 攻击路径', cc: 'CC 触发次数', autoban: '自动封禁次数',
@@ -811,7 +807,7 @@ const TPL_LABELS: Record<TplLang, Record<string, string>> = {
     uptime: '运行时长', threatDb: '威胁库版本', appVersion: '应用版本',
     apiCalls: 'API 调用(今日)', mcpCalls: 'MCP 调用', taskStatus: '定时任务', backup: '自动备份',
     loginStatus: '登录认证',
-    wxBandwidth: '带宽', wxPeakQps: '峰值 QPS', wxThreatDb: '规则库', wxAppVersion: '版本', wxBackup: '备份', wxLogin: '登录',
+    txtBandwidth: '带宽', txtPeakQps: '峰值 QPS', txtThreatDb: '规则库', txtAppVersion: '版本', txtBackup: '备份', txtLogin: '登录',
     colon: '：',
   },
   en: {
@@ -822,7 +818,7 @@ const TPL_LABELS: Record<TplLang, Record<string, string>> = {
     dailyHeader: '📊 {{brand}} Daily Report', dailyHeaderFull: '📊 {{brand}} Daily Report', dataPeriod: 'Data period', generatedAt: 'Generated at',
     secOverview: '🌐 Overview', secSecurity: '🛡 Security', secCert: '🔒 Certificates',
     secCluster: '🖥 Service Status', secIntegrations: '🔌 Integrations & Tasks', secAuth: '👤 User Authentication',
-    wxCluster: '🖥 Service Status', secRun: '⚙️ Runtime Status', metricHeader: 'Metric',
+    txtCluster: '🖥 Service Status', secRun: '⚙️ Runtime Status', metricHeader: 'Metric',
     requests: 'Requests', allowed: 'Allowed', logged: 'Logged', distinctIps: 'Distinct IPs',
     bandwidth: 'Bandwidth', peakQps: 'Peak QPS', blocked: 'Blocked', attackTop: 'Top attack rule',
     topIps: 'Top source IPs', topPaths: 'Top attack paths', cc: 'CC triggers', autoban: 'Auto bans',
@@ -830,7 +826,7 @@ const TPL_LABELS: Record<TplLang, Record<string, string>> = {
     uptime: 'Uptime', threatDb: 'Threat DB', appVersion: 'App version',
     apiCalls: 'API calls (today)', mcpCalls: 'MCP calls', taskStatus: 'Scheduled tasks', backup: 'Backup',
     loginStatus: 'Login',
-    wxBandwidth: 'Bandwidth', wxPeakQps: 'Peak QPS', wxThreatDb: 'Rule DB', wxAppVersion: 'Version', wxBackup: 'Backup', wxLogin: 'Login',
+    txtBandwidth: 'Bandwidth', txtPeakQps: 'Peak QPS', txtThreatDb: 'Rule DB', txtAppVersion: 'Version', txtBackup: 'Backup', txtLogin: 'Login',
     colon: ': ',
   },
 }
@@ -838,7 +834,6 @@ const tplLabelsFor = (lang: TplLang): Record<string, string> => TPL_LABELS[lang]
 
 // 精美预置模板（各通道最佳实践形态，事件与日报同族版式）：
 // - QQ：markdown 富文本（官方 msg_type=2；## 标题+emoji 分节+指标表+引用正文+品牌时间署名）
-// - 微信：iLink 纯文本协议（【标题】+分隔线+键值对齐+署名，无 markdown 标记）
 // - webhook：完整六键 JSON（与默认载荷同构）
 // - email：统一内联样式 HTML 卡片（emailCardTpl 单源：品牌头+级别徽章+标题+元信息表+正文+署名）
 // 邮件卡片统一版式（事件/日报同族）：max-width 640、深色品牌头+级别徽章、标题、
@@ -871,7 +866,7 @@ const defaultTplFor = (typ: string, lang: TplLang): string => {
     `    <div style="font-size:14px;line-height:1.7;color:${mailTheme.body};white-space:pre-wrap;">{{body}}</div>`,
     [[L.event, '{{event_title}}'], [L.node, '{{node}}'], [L.time, '{{time}}']],
     L.signature)
-  // 事件缺省模板（QQ markdown / 微信纯文本）与后端 notify.defaultEventTemplate
+  // 事件缺省模板（QQ markdown）与后端 notify.defaultEventTemplate
   // 同源：zh 逐字等价（跨栈夹具两端共读），en 为本地化版式——单源在
   // utils/eventDefaultTemplates，不在本文件自写字符串（曾漂移）。
   return defaultEventTpl(typ, lang)
@@ -927,7 +922,7 @@ const fetchChannels = async (): Promise<void> => {
     const res = await request.get<NotificationChannelsResponse>(url, { silent: true })
     const list = res.data?.channels ?? []
     dailyFullChannels.value = list
-    allChannels.value = list.map(c => ({ id: c.id, type: c.type, name: c.name, enabled: c.enabled, last_test_ok: c.last_test_ok, session_ready: c.session_ready }))
+    allChannels.value = list.map(c => ({ id: c.id, type: c.type, name: c.name, enabled: c.enabled, last_test_ok: c.last_test_ok }))
   } catch { /* 通道 DTO 不可用时退化为 rules 端点的启用通道集 */ }
 }
 
@@ -1190,12 +1185,13 @@ const saveDailyFormat = async (rule: Rule | null, channelType: string, format: s
   }
 }
 const dailyFormatOf = (rule: Rule | null, channelType: string): string => rule?.formats?.[channelType] || 'auto'
-// 通道自动映射（webhook=json/email=html；机器人协议固定：QQ=markdown、微信=纯文本）
+// 通道自动映射（webhook=json/email=html；机器人协议固定：QQ/飞书=markdown）
 const autoDailyFormat = (typ: string): string => {
   switch (typ) {
     case 'webhook': return 'json'
     case 'email': return 'html'
     case 'qq': return 'markdown'
+    case 'feishu': return 'markdown'
     default: return 'text'
   }
 }
@@ -1218,14 +1214,13 @@ const dailyFullChannels = ref<NotificationChannel[]>([])
 const dailyTplDrafts = ref<Record<number, string>>({})
 const savingDailyTpl = ref(false)
 
-// 机器人协议固定：QQ=Markdown、微信=纯文本（格式不可选，仅决定编辑高亮与预览样式）
-const isBotChannel = (typ: string): boolean => typ === 'qq' || typ === 'wx_clawbot'
-const fixedDailyFormat = (typ: string): string => (typ === 'qq' ? 'markdown' : 'text')
+// 日报卡：机器人通道（QQ/飞书）格式固定不开放选择
+const isBotChannel = (typ: string): boolean => typ === 'qq' || typ === 'feishu'
+const fixedDailyFormat = (typ: string): string => (typ === 'qq' || typ === 'feishu' ? 'markdown' : 'text')
 // 日报变量（后端派发时从日报载荷 values 替换；键集=DailyItemIDs 全集+date）
 const dailyPh = ['{{date}}', '{{requests}}', '{{allowed}}', '{{logged}}', '{{blocked}}', '{{distinct_ips}}', '{{bandwidth}}', '{{peak_qps}}', '{{attack_top}}', '{{top_ips}}', '{{top_paths}}', '{{cc_triggered}}', '{{autoban}}', '{{cert_status}}', '{{cert_expiring}}', '{{cluster_status}}', '{{nodes_summary}}', '{{uptime}}', '{{threat_db}}', '{{app_version}}', '{{api_calls}}', '{{mcp_calls}}', '{{task_status}}', '{{backup_status}}', '{{login_status}}']
 // 精美预置日报模板（事件与日报同族版式；分节=全局概览/安全风险/证书/集群与系统/运行状态）：
-// QQ=Markdown 分节表格（含 top_ips/top_paths/cert_expiring 多行变量），
-// 微信=纯文本分节行（iLink 协议无 markdown 能力），email=统一 HTML 卡片（日报版式）。
+// QQ=Markdown 分节表格（含 top_ips/top_paths/cert_expiring 多行变量），email=统一 HTML 卡片（日报版式）。
 const defaultDailyTplFor = (typ: string, lang: TplLang): string => {
   const L = tplLabelsFor(lang)
   const c = L.colon
@@ -1234,10 +1229,10 @@ const defaultDailyTplFor = (typ: string, lang: TplLang): string => {
     `    <div style="font-size:14px;line-height:1.7;color:${mailTheme.body};">{{body}}</div>`,
     [[L.date, '{{date}}'], [L.time, '{{time}}']],
     L.signature)
-  // QQ 日报预置=内置模板（模块拼装渲染形态）逐字镜像：标题/数据周期前缀/
+  // QQ/飞书 日报预置=内置模板（模块拼装渲染形态）逐字镜像：标题/数据周期前缀/
   // `:--- | ---:` 对齐分隔行/尾部分节线与 renderDailyFromValues 同口径；
   // 多值变量（{{top_ips}} 等）投递时展开语义表格（dailyMultiValueMd 同源）。
-  if (typ === 'qq') return [
+  if (typ === 'qq' || typ === 'feishu') return [
     `# ${L.dailyHeaderFull}`,
     `> ${L.dataPeriod} {{date}} · ${L.generatedAt} {{time}}`,
     '',
@@ -1310,10 +1305,10 @@ const defaultDailyTplFor = (typ: string, lang: TplLang): string => {
     `${L.dailyHeader}${lang === 'en' ? ' ({{date}})' : '（{{date}}）'}`,
     '────────────',
     '',
-    L.wxCluster,
+    L.txtCluster,
     line(L.clusterStatus, 'cluster_status'),
     line(L.uptime, 'uptime'),
-    line(L.wxAppVersion, 'app_version'),
+    line(L.txtAppVersion, 'app_version'),
     `${L.nodesSummary}${c}`,
     '{{nodes_summary}}',
     '',
@@ -1321,8 +1316,8 @@ const defaultDailyTplFor = (typ: string, lang: TplLang): string => {
     line(L.requests, 'requests'),
     line(L.allowed, 'allowed'),
     line(L.distinctIps, 'distinct_ips'),
-    line(L.wxBandwidth, 'bandwidth'),
-    line(L.wxPeakQps, 'peak_qps'),
+    line(L.txtBandwidth, 'bandwidth'),
+    line(L.txtPeakQps, 'peak_qps'),
     '',
     L.secSecurity,
     line(L.blocked, 'blocked'),
@@ -1334,7 +1329,7 @@ const defaultDailyTplFor = (typ: string, lang: TplLang): string => {
     '{{top_paths}}',
     line(L.cc, 'cc_triggered'),
     line(L.autoban, 'autoban'),
-    line(L.wxThreatDb, 'threat_db'),
+    line(L.txtThreatDb, 'threat_db'),
     '',
     L.secCert,
     line(L.certStatus, 'cert_status'),
@@ -1346,8 +1341,8 @@ const defaultDailyTplFor = (typ: string, lang: TplLang): string => {
     '',
     L.secRun,
     line(L.taskStatus, 'task_status'),
-    line(L.wxBackup, 'backup_status'),
-    line(L.wxLogin, 'login_status'),
+    line(L.txtBackup, 'backup_status'),
+    line(L.txtLogin, 'login_status'),
     '',
     '—— {{brand}}',
   ].join('\n')

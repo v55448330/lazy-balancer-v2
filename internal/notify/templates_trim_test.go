@@ -38,10 +38,6 @@ func TestRenderDailyForChannel_qqProtocolMarkdown(t *testing.T) {
 	if !strings.Contains(got, "| 请求数 |") {
 		t.Fatalf("qq 日报应为 markdown 表格（协议固定）: %q", got)
 	}
-	wx := renderDailyForChannel(msg, "wx_clawbot", "markdown")
-	if strings.Contains(wx, "|") {
-		t.Fatalf("wx 日报应为纯文本（协议固定）: %q", wx)
-	}
 }
 
 func TestRenderTitle_zeroVerbNoExtra(t *testing.T) {

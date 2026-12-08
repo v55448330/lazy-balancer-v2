@@ -33,7 +33,6 @@
                 <div class="ch-name" :title="ch.name">{{ ch.name }}</div>
                 <div class="ch-tags">
                   <StatusTag tone="info">{{ typeLabel(ch.type) }}</StatusTag>
-                  <StatusTag v-if="ch.type === 'wx_clawbot'" tone="warning">{{ t('app.notification.channels.betaBadge') }}</StatusTag>
                   <StatusTag v-if="!isMine(ch)" tone="info">{{ t('app.notification.channels.ownerTag', { id: ch.user_id }) }}</StatusTag>
                   <StatusTag v-if="rebindIncompleteIds.has(ch.id)" tone="danger">{{ t('app.notification.channels.rebindIncompleteTag') }}</StatusTag>
                   <StatusTag v-if="!ch.enabled" tone="warning">{{ t('app.notification.channels.disabledTag') }}</StatusTag>
@@ -92,7 +91,7 @@
     </SectionCard>
 
     <!-- 编辑弹窗（DialogHeader 规范）：基本信息 + 传输配置分组。
-         机器人协议固定（QQ=Markdown/微信=纯文本），无传输配置区；
+         机器人协议固定（QQ=Markdown），无传输配置区；
          webhook 保留 method/headers，email 保留 subject/body_format。
          宽度 760 = §26-1「分栏表单」档（含分区标题的基本信息 / 传输配置两组）；
          顶边由全局 6vh 决定，组件不再写 top。 -->
@@ -109,7 +108,7 @@
         <el-form-item :label="t('app.notification.channels.colType')" :title="t('app.notification.channels.helpType')">
           <el-radio-group v-if="!editTarget" v-model="drawerForm.type">
             <el-radio-button v-for="typ in CHANNEL_TYPES" :key="typ" :value="typ">
-              {{ typeLabel(typ) }}<span v-if="typ === 'wx_clawbot'" class="ch-beta-badge">{{ t('app.notification.channels.betaBadge') }}</span>
+              {{ typeLabel(typ) }}
             </el-radio-button>
           </el-radio-group>
           <span v-else>{{ typeLabel(drawerForm.type) }}</span>
@@ -117,6 +116,38 @@
         <el-form-item v-if="drawerForm.type === 'webhook' || drawerForm.type === 'email'" :label="targetLabel(drawerForm.type)" :title="t('app.notification.channels.helpTarget')">
           <el-input v-model="drawerForm.targetValue" :placeholder="targetPlaceholder(drawerForm.type)" />
         </el-form-item>
+        <!-- 飞书：结构化凭据三件套 + 配对区（用户自建应用凭据由用户自己提交） -->
+        <template v-else-if="drawerForm.type === 'feishu'">
+          <el-form-item :label="t('app.notification.channels.fsAppId')" :title="t('app.notification.channels.fsAppIdHint')">
+            <el-input v-model="drawerForm.fsAppId" :placeholder="t('app.notification.channels.fsAppIdPlaceholder')" />
+          </el-form-item>
+          <el-form-item :label="t('app.notification.channels.fsAppSecret')" :title="t('app.notification.channels.fsAppSecretHint')">
+            <el-input v-model="drawerForm.fsAppSecret" type="password" show-password :placeholder="fsSecretPlaceholder" autocomplete="new-password" />
+          </el-form-item>
+          <el-form-item :label="t('app.notification.channels.fsReceiverType')" :title="t('app.notification.channels.fsReceiverTypeHint')">
+            <el-radio-group v-model="drawerForm.fsReceiverType" :disabled="fsPairPhase === 'awaiting'">
+              <el-radio-button value="open_id">open_id</el-radio-button>
+              <el-radio-button value="chat_id">chat_id</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+          <el-divider />
+          <div class="bind-area bind-center">
+            <div class="bind-helper">
+              <el-button v-if="fsPairPhase === 'idle'" size="small" type="primary" plain :loading="fsPairLoading" @click="startFeishuPair">{{ t('app.notification.channels.fsPairGenerate') }}</el-button>
+              <code v-if="fsPairPhase === 'awaiting'" class="fs-pair-code">{{ fsPairCode }}</code>
+              <FormNote v-if="fsPairPhase === 'awaiting'" :text="t('app.notification.channels.fsPairCountdown', { time: fsCountdownText })" class="bind-tip" />
+              <el-alert v-if="fsPairPhase === 'confirmed'" type="success" :closable="false" show-icon class="bind-success-alert">
+                <template #title>{{ t('app.notification.channels.bindConfirmed') }}</template>
+              </el-alert>
+              <!-- 本分区唯一说明块：配对操作说明（§26-5：每分区最多一条） -->
+              <FormNote block>
+                <p v-if="fsPairPhase !== 'awaiting'">{{ t('app.notification.channels.feishuPairInstruction') }}</p>
+                <p v-else><span v-for="(p, i) in fsParts(t('app.notification.channels.feishuPairAwait'), fsPairCode)" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
+              </FormNote>
+            </div>
+            <FormNote v-if="fsPairPhase === 'confirmed' && drawerForm.targetValue" :text="t('app.notification.channels.bindReceiverCaptured', { id: drawerForm.targetValue })" class="bind-receiver" />
+          </div>
+        </template>
         <template v-else>
           <el-divider />
           <div class="bind-area bind-center">
@@ -132,24 +163,16 @@
               <img v-if="bindQrImg" :src="bindQrImg" class="bind-qr-img" />
               <FormNote v-if="bindPhase === 'scanning'" :text="t('app.notification.channels.bindScanHint')" class="bind-tip" />
               <FormNote v-if="bindPhase === 'scanning' && bindQrExpiresAt" :text="t('app.notification.channels.bindQrCountdown', { time: bindCountdownText })" class="bind-tip" />
-              <FormNote v-if="bindPhase === 'scanning' && !bindQrExpiresAt" :text="t('app.notification.channels.bindQrWxHint')" class="bind-tip" />
               <el-alert v-if="bindPhase === 'expired'" type="error" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindExpiredHint') }}</template>
               </el-alert>
-              <!-- 微信扫码的两个终止态（协议对齐，2026-12-08）：后端已结束会话，只能刷新二维码重来。 -->
-              <el-alert v-if="bindPhase === 'verify_code_blocked'" type="error" :closable="false" show-icon class="bind-success-alert">
-                <template #title>{{ t('app.notification.channels.verifyCodeBlocked') }}</template>
-              </el-alert>
-              <el-alert v-if="bindPhase === 'binded_redirect'" type="warning" :closable="false" show-icon class="bind-success-alert">
-                <template #title>{{ t('app.notification.channels.wxAlreadyBound') }}</template>
-              </el-alert>
-              <!-- 绑定会话发起失败（不是本人本次扫码的机器人 / 同一扫码正由另一个账号进行 /
+              <!-- 绑定会话发起失败（不是本人本次绑定的机器人 / 同一绑定正由另一个账号进行 /
                    限流 / 网络）：服务端没有这次会话，继续轮询只会一直拿到 idle；具体原因
                    由请求层按后端回执提示，这里只能刷新二维码重来。 -->
               <el-alert v-if="bindPhase === 'register_failed'" type="error" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindRegisterFailed') }}</template>
               </el-alert>
-              <el-button v-if="bindPhase === 'expired' || bindPhase === 'register_failed' || bindPhase === 'verify_code_blocked' || bindPhase === 'binded_redirect'" size="small" type="primary" :loading="bindLoading" @click="startBind">{{ t('app.notification.channels.bindRefresh') }}</el-button>
+              <el-button v-if="bindPhase === 'expired' || bindPhase === 'register_failed'" size="small" type="primary" :loading="bindLoading" @click="startBind">{{ t('app.notification.channels.bindRefresh') }}</el-button>
               <el-alert v-if="bindPhase === 'connecting'" type="info" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindConnecting') }}</template>
               </el-alert>
@@ -159,29 +182,19 @@
               <el-alert v-if="bindPhase === 'confirmed'" type="success" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindConfirmed') }}</template>
               </el-alert>
-              <!-- 本分区唯一说明块：已登录提示（条件行）+ 绑定操作说明，合并在一条块内
-                   （§26-5：每分区最多一条） -->
+              <!-- 本分区唯一说明块：绑定操作说明（§26-5：每分区最多一条） -->
               <FormNote block>
-                <p v-if="bindPhase === 'idle' && drawerForm.type === 'wx_clawbot' && wxAlreadyLoggedIn"><span v-for="(p, i) in bindParts(t('app.notification.channels.wxAlreadyLoggedInHint'))" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
-                <p><span v-for="(p, i) in bindParts(drawerForm.type === 'qq' ? t('app.notification.channels.qqBindHint') : t('app.notification.channels.wxSendMsgHint'))" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
+                <p><span v-for="(p, i) in bindParts(t('app.notification.channels.qqBindHint'))" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
               </FormNote>
             </div>
             <FormNote v-if="drawerForm.targetValue" :text="t('app.notification.channels.bindReceiverCaptured', { id: drawerForm.targetValue })" class="bind-receiver" />
           </div>
-          <!-- 手机端数字配对码（协议对齐，2026-12-08）：扫码后手机要求输入数字时出现，
-               输入的数字随下一次状态轮询提交；数字不匹配时提醒重输。 -->
-          <el-form-item v-if="bindPhase === 'need_verifycode'" :label="t('app.notification.channels.verifyCodeLabel')">
-            <div class="verify-code-row">
-              <el-input v-model="verifyCode" maxlength="8" inputmode="numeric" :placeholder="t('app.notification.channels.verifyCodePlaceholder')" style="width: var(--form-control-w-short)" @input="onVerifyCodeInput" @keyup.enter="submitVerifyCode" />
-              <el-button size="small" :loading="verifySubmitting" :disabled="verifyCode === ''" @click="submitVerifyCode">{{ t('app.notification.channels.verifyCodeSubmit') }}</el-button>
-            </div>
-            <FormNote :tone="verifyCodeMismatch ? 'warning' : undefined" :text="t(verifyCodeMismatch ? 'app.notification.channels.verifyCodeMismatch' : 'app.notification.channels.verifyCodeHint')" />
-          </el-form-item>
         </template>
       </el-form>
 
       <!-- 传输配置（编辑既有 webhook/email 通道）：请求方式/请求头/标题/正文格式。
-           消息正文模板已归通知规则（每通道模板），此处不再编辑模板。 -->
+           消息正文模板已归通知规则（每通道模板），此处不再编辑模板。
+           飞书编辑：消息形态三选一（缺省=卡片；正文模板同样归通知规则）。 -->
       <template v-if="editTarget && (drawerForm.type === 'webhook' || drawerForm.type === 'email')">
         <DialogSectionHeader :title="t('app.notification.channels.transportSection')" class="ch-form-section" />
         <el-form label-position="left" label-width="auto" class="settings-grid settings-grid--notes" :disabled="saving">
@@ -224,6 +237,22 @@
           <FormNote block><p>{{ t('app.notification.channels.transportMovedHint') }}</p></FormNote>
         </el-form>
       </template>
+      <template v-else-if="editTarget && drawerForm.type === 'feishu'">
+        <DialogSectionHeader :title="t('app.notification.channels.transportSection')" class="ch-form-section" />
+        <el-form label-position="left" label-width="auto" class="settings-grid settings-grid--notes" :disabled="saving">
+          <el-form-item :label="t('app.notification.channels.styleMsgType')">
+            <div class="field-col">
+              <el-radio-group v-model="styleForm.msg_type" size="small">
+                <el-radio-button value="interactive">{{ t('app.notification.channels.styleMsgCard') }}</el-radio-button>
+                <el-radio-button value="post">{{ t('app.notification.channels.styleMsgPost') }}</el-radio-button>
+                <el-radio-button value="text">{{ t('app.notification.channels.styleMsgText') }}</el-radio-button>
+              </el-radio-group>
+              <FormNote :text="t('app.notification.channels.styleMsgTypeHint')" />
+            </div>
+          </el-form-item>
+          <FormNote block><p>{{ t('app.notification.channels.transportMovedHint') }}</p></FormNote>
+        </el-form>
+      </template>
       <FormNote v-else-if="editTarget" block><p>{{ t('app.notification.channels.botProtocolHint') }}</p></FormNote>
       <template #footer>
         <el-button size="default" @click="drawerVisible = false">{{ t('app.notification.channels.cancel') }}</el-button>
@@ -237,7 +266,7 @@
 import EmptyState from '@/components/common/EmptyState.vue'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChatDotRound, ChatLineRound, Edit, Link, Message, Plus } from '@element-plus/icons-vue'
+import { ChatDotRound, Edit, Link, Message, Plus, Promotion } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import { formatDate } from '@/utils/date'
 import FormNote from '@/components/common/FormNote.vue'
@@ -261,7 +290,7 @@ import { toast } from '@/utils/feedback'
 const { t } = useI18n()
 const authStore = useAuthStore()
 
-const CHANNEL_TYPES: readonly NotificationChannelType[] = ['webhook', 'email', 'qq', 'wx_clawbot']
+const CHANNEL_TYPES: readonly NotificationChannelType[] = ['webhook', 'email', 'qq', 'feishu']
 
 const loading = ref(false)
 const loadError = ref(false)
@@ -326,24 +355,24 @@ const typeIcon = (typ: NotificationChannelType) => {
   switch (typ) {
     case 'webhook': return Link
     case 'email': return Message
-    case 'qq': return ChatDotRound
-    default: return ChatLineRound
+    case 'feishu': return Promotion
+    default: return ChatDotRound
   }
 }
 const typeLabel = (typ: NotificationChannelType | undefined): string => {
   switch (typ) {
     case 'webhook': return t('app.notification.channels.typeWebhook')
     case 'email': return t('app.notification.channels.typeEmail')
-    case 'qq': return t('app.notification.channels.typeQQ')
-    default: return t('app.notification.channels.typeWx')
+    case 'feishu': return t('app.notification.channels.typeFeishu')
+    default: return t('app.notification.channels.typeQQ')
   }
 }
 const targetLabelShort = (typ: NotificationChannelType): string => {
   switch (typ) {
     case 'webhook': return 'URL'
     case 'email': return '@'
-    case 'qq': return 'OpenID'
-    default: return 'wxid'
+    case 'feishu': return 'ID'
+    default: return 'OpenID'
   }
 }
 const targetField = (typ: NotificationChannelType): string => channelTargetKey(typ)
@@ -365,14 +394,18 @@ const displayTarget = (ch: NotificationChannel): string => {
   return v || '-'
 }
 
-// 卡片传输摘要（机器人协议固定：QQ=Markdown、微信=纯文本；webhook=请求方式、email=正文格式）
+// 卡片传输摘要（QQ=Markdown 固定；飞书=消息形态三选一；webhook=请求方式、email=正文格式）
 const transportSummary = (ch: NotificationChannel): string => {
   let sc: Record<string, string> = {}
   try { sc = JSON.parse(ch.style_config || '{}') as Record<string, string> } catch { sc = {} }
   if (ch.type === 'webhook') return (sc.method || 'POST').toUpperCase()
   if (ch.type === 'email') return sc.body_format === 'html' ? 'HTML' : t('app.notification.channels.styleFormatText')
-  if (ch.type === 'qq') return 'Markdown'
-  return t('app.notification.channels.styleFormatText') // 微信 iLink 仅文本
+  if (ch.type === 'feishu') {
+    if (sc.msg_type === 'post') return t('app.notification.channels.styleMsgPost')
+    if (sc.msg_type === 'text') return t('app.notification.channels.styleMsgText')
+    return t('app.notification.channels.styleMsgCard')
+  }
+  return 'Markdown'
 }
 
 // 「绑定测试」关键词加粗（提示更醒目，降低困惑）。
@@ -390,8 +423,8 @@ const bindParts = (s: string): { text: string; bold: boolean }[] => {
   if (rest) parts.push({ text: rest, bold: false })
   return parts
 }
-// 复合健康态（单一事实呈现，避免「在线+就绪+测试失败」自相矛盾）：
-// disabled > link_down > session_stale(wx) > unverified > test_failed > ready
+// 复合健康态（单一事实呈现，避免「在线+测试失败」自相矛盾）：
+// disabled > link_down(qq) > unverified > test_failed > ready
 // 判定逻辑单源在 utils/channelHealth（未验证必须早于验证失败：后端
 // last_test_ok 默认 0，从未测试的通道此前被误报「验证失败」）。
 type HealthTag = { state: ChannelHealthState; label: string; tone: Tone }
@@ -399,7 +432,6 @@ const healthTagOf = (state: ChannelHealthState): HealthTag => {
   const label = {
     disabled: t('app.notification.channels.healthDisabled'),
     link_down: t('app.notification.channels.healthLinkDown'),
-    session_stale: t('app.notification.channels.healthSessionStale'),
     unverified: t('app.notification.channels.healthUnverified'),
     test_failed: t('app.notification.channels.healthTestFailed'),
   } as const
@@ -410,19 +442,13 @@ const channelHealthTip = (ch: NotificationChannel): string => {
   const verified = ch.last_test_at ? formatDate(ch.last_test_at) : t('app.notification.channels.healthNeverVerified')
   return t('app.notification.channels.healthTooltip', { state: channelHealth(ch).label, time: verified })
 }
-// 会话就绪与测试结果是两轴：测试失败走 test_failed 徽章，不得折叠成
-// “会话失效”并引导重新绑定（可能中断投递）。这里只表达会话是否就绪。
-const wxSessionOk = (ch: NotificationChannel): boolean => ch.session_ready === true
 
-// 卡片说明位（恒占一行高，有无提示都等高——2026-12-03 用户裁定）：绑定未完成优先
-// 于会话失效（同一入口「重新绑定」，前者更严重且卡头已有危险标签）；皆无=空态。
+// 卡片说明位（恒占一行高，有无提示都等高——2026-12-03 用户裁定）：重绑未完成
+// 提示；皆无=空态。
 type ChannelCardNote = { text: string; action: string }
 const cardNote = (ch: NotificationChannel): ChannelCardNote | null => {
   if (rebindIncompleteIds.value.has(ch.id)) {
     return { text: t('app.notification.channels.rebindIncompleteHint'), action: t('app.notification.channels.rebindRetry') }
-  }
-  if (ch.type === 'wx_clawbot' && !wxSessionOk(ch)) {
-    return { text: t('app.notification.channels.wxSessionStaleHint'), action: t('app.notification.channels.rebindRetry') }
   }
   return null
 }
@@ -449,13 +475,31 @@ const fetchChannels = async (silent = false): Promise<void> => {
   }
 }
 
-const drawerForm = ref({ type: 'webhook' as NotificationChannelType, name: '', targetValue: '' })
+const drawerForm = ref({
+  type: 'webhook' as NotificationChannelType,
+  name: '',
+  targetValue: '',
+  // 飞书结构化 target 三件套（app_secret 编辑态留空=沿用库内，后端回填）。
+  fsAppId: '',
+  fsAppSecret: '',
+  fsReceiverType: 'open_id' as 'open_id' | 'chat_id',
+})
 const saving = ref(false)
 const canSave = computed(() => {
   if (drawerForm.value.name.trim() === '') return false
   const typ = drawerForm.value.type
+  // 飞书：新建须配对 confirmed（捕获 receive_id）+ 三键齐；编辑须 app_id/接收者
+  // 齐（app_secret 可空=沿用库内；接收者变更允许直接编辑——凭据随通道自带，
+  // 无服务端钉定面，与 QQ 重绑机制不同）。
+  if (typ === 'feishu') {
+    if (editTarget.value) {
+      return drawerForm.value.fsAppId.trim() !== '' && drawerForm.value.targetValue.trim() !== ''
+    }
+    return fsPairPhase.value === 'confirmed' && drawerForm.value.fsAppId.trim() !== ''
+      && drawerForm.value.fsAppSecret.trim() !== '' && drawerForm.value.targetValue.trim() !== ''
+  }
   // 机器人通道新建：须绑定会话 confirmed（收到「绑定测试」）才允许保存。
-  if ((typ === 'qq' || typ === 'wx_clawbot') && !editTarget.value) {
+  if (typ === 'qq' && !editTarget.value) {
     return bindPhase.value === 'confirmed' && drawerForm.value.targetValue.trim() !== ''
   }
   // 编辑脱敏目标：输入框置空是预期形态——未重新输入也允许保存（只改名称/样式），
@@ -466,7 +510,7 @@ const canSave = computed(() => {
 
 // 传输配置表单（键白名单=后端 validateChannelStyle；模板键保留回填不编辑——
 // 正文模板已归通知规则，保存时原样透传既有模板键避免覆盖丢失。
-// 机器人协议固定：QQ 恒 msg_type=markdown，微信纯文本，无表单控件）
+// 机器人协议固定：QQ 恒 msg_type=markdown，无表单控件）
 interface HeaderRow { name: string; value: string }
 // webhook 请求头预设（后端白名单同口径）：下拉选择+可创建 X-* 自定义头。
 const WEBHOOK_HEADER_PRESETS = ['Authorization', 'X-API-Key', 'Content-Type', 'Accept', 'User-Agent']
@@ -486,7 +530,7 @@ const buildStyleConfig = (): Record<string, unknown> => {
 }
 
 const targetLabel = (typ: NotificationChannelType): string => {
-  const map: Record<string, string> = { webhook: t('app.notification.channels.targetWebhookUrl'), email: t('app.notification.channels.targetEmail'), qq: t('app.notification.channels.targetQQ'), wx_clawbot: t('app.notification.channels.targetWx') }
+  const map: Record<string, string> = { webhook: t('app.notification.channels.targetWebhookUrl'), email: t('app.notification.channels.targetEmail'), qq: t('app.notification.channels.targetQQ') }
   return map[typ] ?? 'Target'
 }
 const targetPlaceholder = (typ: NotificationChannelType): string => {
@@ -494,6 +538,9 @@ const targetPlaceholder = (typ: NotificationChannelType): string => {
   const map: Record<string, string> = { webhook: t('app.notification.channels.targetWebhookPlaceholder'), email: t('app.notification.channels.targetEmailPlaceholder') }
   return map[typ] ?? ''
 }
+// 飞书密钥占位：编辑态留空=沿用库内（新建态提示必填）。
+const fsSecretPlaceholder = computed(() =>
+  editTarget.value ? t('app.notification.channels.fsSecretKeepPlaceholder') : t('app.notification.channels.fsSecretPlaceholder'))
 
 const saveDrawer = async (): Promise<void> => {
   if (saving.value || !canSave.value) return
@@ -507,21 +554,37 @@ const saveDrawer = async (): Promise<void> => {
     // resetDrawer）会把 editTarget 清空，保存后才判 `editTarget.value` 恒为
     // null，机器人通道的「保存即自动测试」整段被跳过（静默不回测）。
     const editing = editTarget.value
-    const key = { webhook: 'url', email: 'email', qq: 'openid', wx_clawbot: 'receiver' }[drawerForm.value.type] ?? 'target'
-    const target = JSON.stringify({ [key]: drawerForm.value.targetValue.trim() })
+    // 飞书结构化 target：app_id/receive_id_type/receive_id 必带，app_secret 仅在
+    // 用户填写时提交（编辑留空=沿用库内，后端 restoreStoredBotCredentials 回填）。
+    const feishuTarget = (): string => {
+      const ft: Record<string, string> = {
+        app_id: drawerForm.value.fsAppId.trim(),
+        receive_id_type: drawerForm.value.fsReceiverType,
+        receive_id: drawerForm.value.targetValue.trim(),
+      }
+      const secret = drawerForm.value.fsAppSecret.trim()
+      if (secret) ft.app_secret = secret
+      return JSON.stringify(ft)
+    }
+    const key = ({ webhook: 'url', email: 'email', qq: 'openid' } as Record<string, string>)[drawerForm.value.type] ?? 'target'
+    const target = drawerForm.value.type === 'feishu' ? feishuTarget() : JSON.stringify({ [key]: drawerForm.value.targetValue.trim() })
     if (editing) {
       // 编辑：名称/样式一次提交（样式全量覆盖=所见即所存）；target 由脱敏态
       // 决定——脱敏且未重新输入=省略键，防止脱敏串回写覆盖真实目标。
-      await request.put(`/notification/channels/${editing.id}`, {
-        ...channelEditPayload({
-          name: drawerForm.value.name.trim(),
-          targetValue: drawerForm.value.targetValue,
-          type: drawerForm.value.type,
-          targetMasked: editing.target_masked === true,
-          originalTarget: editing.target,
-        }),
-        style_config: buildStyleConfig(),
-      })
+      // 飞书不走 channelEditPayload（单键合并形态）：三键+可选密钥结构化提交。
+      const payload = drawerForm.value.type === 'feishu'
+        ? { name: drawerForm.value.name.trim(), target, style_config: buildStyleConfig() }
+        : {
+            ...channelEditPayload({
+              name: drawerForm.value.name.trim(),
+              targetValue: drawerForm.value.targetValue,
+              type: drawerForm.value.type,
+              targetMasked: editing.target_masked === true,
+              originalTarget: editing.target,
+            }),
+            style_config: buildStyleConfig(),
+          }
+      await request.put(`/notification/channels/${editing.id}`, payload)
       mfaAwareSuccess(t('app.notification.channels.updateSuccess'))
     } else {
       const res = await request.post<{ data?: { id?: number; reused?: boolean } }>('/notification/channels', { type: drawerForm.value.type, name: drawerForm.value.name.trim(), target })
@@ -540,9 +603,9 @@ const saveDrawer = async (): Promise<void> => {
     drawerVisible.value = false
     await fetchChannels()
     // 机器人通道保存后自动测试：按捕获的编辑目标类型判定（关闭抽屉已清
-    // editTarget，用 target 判型才能稳定触发），绑定「绑定测试」确认后立即
-    // 验证可达性，无需手动点测试。
-    if (editing.type === 'qq' || editing.type === 'wx_clawbot') {
+    // editTarget，用 target 判型才能稳定触发），QQ 绑定「绑定测试」确认 /
+    // 飞书配对确认后立即验证可达性，无需手动点测试。
+    if (editing.type === 'qq' || editing.type === 'feishu') {
       const cur = channels.value.find(c => c.id === editing.id)
       if (cur) await doTestChannel(cur)
     }
@@ -552,31 +615,20 @@ const saveDrawer = async (): Promise<void> => {
 const bindLoading = ref(false)
 const bindQrImg = ref('')
 // 绑定会话状态机：idle→scanning（扫码）→connecting（连接测试）→awaiting_message
-// （待发送“绑定测试”）→confirmed（入站确认+品牌回复，允许保存）。微信另有：
-// need_verifycode（手机要求输入数字配对码，等用户提交后继续轮询）、
-// verify_code_blocked / binded_redirect（后端已结束会话，只能刷新二维码）。
+// （待发送“绑定测试”）→confirmed（入站确认+品牌回复，允许保存）。
 // 终止态（只能刷新二维码重来）另有：expired（二维码失效，或服务端已没有这次绑定
 // 会话 / 等待超时）、register_failed（绑定会话发起失败）。
-const bindPhase = ref<'idle' | 'scanning' | 'connecting' | 'awaiting_message' | 'confirmed' | 'expired' | 'need_verifycode' | 'verify_code_blocked' | 'binded_redirect' | 'register_failed'>('idle')
+const bindPhase = ref<'idle' | 'scanning' | 'connecting' | 'awaiting_message' | 'confirmed' | 'expired' | 'register_failed'>('idle')
 const bindScannerID = ref('')
 const bindBotKey = ref('')
-const bindQrExpiresAt = ref<number | null>(null) // QQ 已知 TTL（expires_in）；wx 服务端驱动=null
+const bindQrExpiresAt = ref<number | null>(null) // 已知 TTL（expires_in）
 const bindQrLeft = ref(0)
-// 微信手机端数字配对码（协议对齐，2026-12-08）：扫码后状态含 need_verifycode 时输入，
-// 随下一次状态轮询提交；带着码仍被要求 = 上一次的数字不匹配。
-const verifyCode = ref('')
-const verifyCodePending = ref('') // 待随下一次轮询提交的码（提交后到响应前）
-const verifyCodeMismatch = ref(false) // 上一次提交的数字不匹配
-const verifySubmitting = ref(false) // 已提交、等状态轮询返回
-const onVerifyCodeInput = (v: string): void => {
-  verifyCode.value = v.replace(/\D/g, '').slice(0, 8)
-}
 let bindCountTimer: ReturnType<typeof setInterval> | null = null
 const bindCountdownText = computed(() => {
   const s = Math.max(0, bindQrLeft.value)
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 })
-// QQ 产码带 expires_in→倒计时，归零置 expired；wx 无客户端 TTL→不倒计时（提示尽快扫码）。
+// QQ 产码带 expires_in→倒计时，归零置 expired。
 const startQrCountdown = (expiresIn: number | undefined): void => {
   if (bindCountTimer) { clearInterval(bindCountTimer); bindCountTimer = null }
   if (!expiresIn) { bindQrExpiresAt.value = null; return }
@@ -590,19 +642,15 @@ const startQrCountdown = (expiresIn: number | undefined): void => {
     }
   }, 1000)
 }
-const wxAlreadyLoggedIn = ref(false) // 本人已有可用的微信机器人（待钉的扫码凭据，或通道里钉着凭据）→提示无需重复扫码
-const checkWxLoggedIn = async (): Promise<void> => {
-  try {
-    const res = await request.get<{ data?: { bot_ready?: boolean } }>('/notification/wx/bind-state', { silent: true })
-    wxAlreadyLoggedIn.value = res.data?.bot_ready === true
-  } catch { wxAlreadyLoggedIn.value = false }
-}
 // 切换通道类型：旧类型是机器人且已注册绑定会话时，先按旧三元组回收后端会话
 // （此刻 drawerForm.value.type 已是新类型，必须显式传旧值），再重置本地绑定态，
-// 否则切走会留下幽灵绑定会话；切到微信探测本人是否已有机器人（提示无需重复扫码）。
-watch(() => drawerForm.value.type, (typ, oldTyp) => {
-  if (bindRegistered && (oldTyp === 'qq' || oldTyp === 'wx_clawbot')) {
+// 否则切走会留下幽灵绑定会话。
+watch(() => drawerForm.value.type, (_, oldTyp) => {
+  if (bindRegistered && oldTyp === 'qq') {
     void cleanupBindSessionFor(oldTyp, bindScannerID.value, bindBotKey.value)
+  }
+  if (oldTyp === 'feishu' && fsPairPhase.value !== 'idle') {
+    void cancelFeishuPair()
   }
   bindPhase.value = 'idle'
   bindRegistered = false
@@ -610,28 +658,17 @@ watch(() => drawerForm.value.type, (typ, oldTyp) => {
   bindBotKey.value = ''
   bindQrImg.value = ''
   bindQrExpiresAt.value = null
-  verifyCode.value = ''
-  verifyCodePending.value = ''
-  verifyCodeMismatch.value = false
-  verifySubmitting.value = false
   stopBindPolling()
-  if (typ === 'wx_clawbot') void checkWxLoggedIn()
-  else wxAlreadyLoggedIn.value = false
 })
 const startBind = async (): Promise<boolean> => {
   bindLoading.value = true
   bindPhase.value = 'scanning'
   bindRegistered = false
-  verifyCode.value = ''
-  verifyCodeMismatch.value = false
-  verifyCodePending.value = ''
-  verifySubmitting.value = false
   // 代次守卫（DS-LV-6）：产码 / 出码在途时弹框被关闭或复位（停表递增代次），这条链
   // 已作废——不得再起新的轮询链与倒计时，也不得把结果写回已复位的表单。
   const gen = pollGen
   try {
-    const endpoint = drawerForm.value.type === 'qq' ? '/notification/qq/bind-code' : '/notification/wx/qr/start'
-    const res = await request.post<{ data?: { qr_content?: string; expires_in?: number } }>(endpoint, {})
+    const res = await request.post<{ data?: { qr_content?: string; expires_in?: number } }>('/notification/qq/bind-code', {})
     if (gen !== pollGen) return false
     const qrUrl = res.data?.qr_content ?? ''
     if (!qrUrl) {
@@ -643,7 +680,7 @@ const startBind = async (): Promise<boolean> => {
     if (gen !== pollGen) return false
     bindQrImg.value = qrImg
     pollScan()
-    startQrCountdown(Math.min(res.data?.expires_in ?? 300, 300)) // 统一 5min；wx 服务端更早 expired 优先
+    startQrCountdown(Math.min(res.data?.expires_in ?? 300, 300)) // 统一 5min；服务端更早 expired 优先
     return true
   } catch (e) {
     console.error(e)
@@ -665,80 +702,33 @@ const stopBindPolling = (): void => {
   if (bindTimeout !== null) { clearTimeout(bindTimeout); bindTimeout = null }
   if (bindCountTimer !== null) { clearInterval(bindCountTimer); bindCountTimer = null }
 }
-// 扫码轮询（顺序 setTimeout 链：wx qr/status 为长轮询 ≤40s，setInterval 会并发
-// 堆积且 confirmed 时多回调重复注册；顺序轮询避免）。confirmed/bound/终止态即停。
+// 扫码轮询（顺序 setTimeout 链：setInterval 会并发堆积且 confirmed 时多回调重复
+// 注册；顺序轮询避免）。confirmed/终止态即停。
 const pollScan = (): void => {
   stopBindPolling()
   const gen = pollGen
-  const isQQ = drawerForm.value.type === 'qq'
   const tick = async (): Promise<void> => {
     try {
-      if (isQQ) {
-        const res = await request.get<{ data?: { bound?: boolean; openid?: string; appid?: string; expired?: boolean; has_task?: boolean; status?: number } }>('/notification/qq/bind-code', { silent: true })
-        if (gen !== pollGen) return
-        if (res.data?.bound && res.data?.openid) {
-          bindScannerID.value = res.data.openid
-          bindBotKey.value = res.data.appid ?? ''
-          drawerForm.value.targetValue = res.data.openid
-          bindQrImg.value = ''
-          stopBindPolling()
-          void registerBindSession()
-          return
-        } else if (res.data?.expired || res.data?.has_task === false || res.data?.status === 3) {
-          bindPhase.value = 'expired'; bindQrImg.value = ''; stopBindPolling(); return
-        }
-      } else {
-        const sentCode = verifyCodePending.value
-        const qs = await request.get<{ data?: { confirmed?: boolean; scanner_id?: string; bot_key?: string; status?: string } }>('/notification/wx/qr/status', { silent: true, params: sentCode ? { verify_code: sentCode } : undefined })
-        if (gen !== pollGen) return
-        if (sentCode) verifySubmitting.value = false
-        const wxStatus = qs.data?.status ?? ''
-        if (qs.data?.confirmed) {
-          bindScannerID.value = qs.data.scanner_id ?? ''
-          bindBotKey.value = qs.data.bot_key ?? ''
-          drawerForm.value.targetValue = qs.data.scanner_id ?? ''
-          bindQrImg.value = ''
-          stopBindPolling()
-          void registerBindSession()
-          return
-        } else if (wxStatus === 'expired' || wxStatus === 'cancelled' || wxStatus === 'idle') {
-          // 二维码过期 / 被放弃 / 服务端已没有这次会话（等配对码跨过了会话期）：
-          // 只能刷新二维码重来。
-          bindPhase.value = 'expired'; bindQrImg.value = ''; stopBindPolling(); return
-        } else if (wxStatus === 'verify_code_blocked' || wxStatus === 'binded_redirect') {
-          // 后端已结束会话（数字错误次数过多 / 该微信已绑定、未签发新凭据）：只能刷新二维码
-          bindPhase.value = wxStatus; bindQrImg.value = ''; stopBindPolling(); return
-        } else if (wxStatus.includes('need_verifycode')) {
-          // 手机要求输入数字配对码：停止自动轮询等用户输入。已提交的码只随一次轮询
-          // 使用；带着码仍被要求 = 上一次的数字不匹配。
-          if (sentCode) verifyCodeMismatch.value = true
-          verifyCodePending.value = ''
-          bindPhase.value = 'need_verifycode'; bindQrImg.value = ''
-          stopBindPolling()
-          bindTimeout = setTimeout(() => { if (bindPhase.value === 'need_verifycode') bindPhase.value = 'expired' }, 300000)
-          return
-        } else if (sentCode && bindPhase.value === 'need_verifycode') {
-          // 数字已被接受：回到扫码进行中的展示，继续等手机确认
-          verifyCodePending.value = ''
-          bindPhase.value = 'scanning'
-        }
+      const res = await request.get<{ data?: { bound?: boolean; openid?: string; appid?: string; expired?: boolean; has_task?: boolean; status?: number } }>('/notification/qq/bind-code', { silent: true })
+      if (gen !== pollGen) return
+      if (res.data?.bound && res.data?.openid) {
+        bindScannerID.value = res.data.openid
+        bindBotKey.value = res.data.appid ?? ''
+        drawerForm.value.targetValue = res.data.openid
+        bindQrImg.value = ''
+        stopBindPolling()
+        void registerBindSession()
+        return
+      } else if (res.data?.expired || res.data?.has_task === false || res.data?.status === 3) {
+        bindPhase.value = 'expired'; bindQrImg.value = ''; stopBindPolling(); return
       }
     } catch {
-      if (gen !== pollGen) return
-      verifySubmitting.value = false /* keep polling */
+      if (gen !== pollGen) return /* keep polling */
     }
     bindTimer = setTimeout(() => { void tick() }, 3000)
   }
   bindTimer = setTimeout(() => { void tick() }, 1000)
   bindTimeout = setTimeout(() => { stopBindPolling(); if (bindPhase.value === 'scanning') bindPhase.value = 'expired' }, 300000)
-}
-// 提交手机端数字配对码：随下一次状态轮询带 verify_code；响应回来前按钮转圈。
-const submitVerifyCode = async (): Promise<void> => {
-  if (!/^\d{1,8}$/.test(verifyCode.value) || drawerForm.value.type !== 'wx_clawbot') return
-  verifySubmitting.value = true
-  verifyCodeMismatch.value = false
-  verifyCodePending.value = verifyCode.value
-  pollScan()
 }
 
 // 注册绑定会话→连接测试→轮询入站「绑定测试」确认（bindRegistered 防重复注册）。
@@ -801,6 +791,99 @@ onUnmounted(() => {
   clearRebindTimer()
 })
 
+// ===== 飞书配对（与 QQ 扫码绑定不同协议：REST 发起→用户在飞书发「绑定 码」→
+// 长连接入站匹配→REST 轮询取接收者）。会话在服务端按用户隔离，10min TTL；
+// 发起/轮询各有限流（后端 notify.bindRateLimited）。=====
+const fsPairPhase = ref<'idle' | 'awaiting' | 'confirmed'>('idle')
+const fsPairLoading = ref(false)
+const fsPairCode = ref('')
+const fsPairExpiresAt = ref<number | null>(null)
+const fsPairLeft = ref(0)
+let fsPollTimer: ReturnType<typeof setTimeout> | null = null
+let fsCountTimer: ReturnType<typeof setInterval> | null = null
+let fsGen = 0
+const fsCountdownText = computed(() => {
+  const s = Math.max(0, fsPairLeft.value)
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+})
+const stopFeishuPairPolling = (): void => {
+  fsGen++
+  if (fsPollTimer !== null) { clearTimeout(fsPollTimer); fsPollTimer = null }
+  if (fsCountTimer !== null) { clearInterval(fsCountTimer); fsCountTimer = null }
+}
+const startFeishuPair = async (): Promise<void> => {
+  if (fsPairLoading.value) return
+  fsPairLoading.value = true
+  const gen = fsGen
+  try {
+    // 编辑态带 channel_id：用库内凭据（不回传请求体密钥）；新建态三键发起。
+    const body = editTarget.value
+      ? { channel_id: editTarget.value.id }
+      : { app_id: drawerForm.value.fsAppId.trim(), app_secret: drawerForm.value.fsAppSecret.trim(), receive_id_type: drawerForm.value.fsReceiverType }
+    const res = await request.post<{ data?: { code?: string; expires_in?: number } }>('/notification/feishu/pair', body)
+    if (gen !== fsGen) return
+    const code = res.data?.code ?? ''
+    if (!code) return
+    fsPairCode.value = code
+    fsPairPhase.value = 'awaiting'
+    pollFeishuPair()
+    fsPairExpiresAt.value = Date.now() + (res.data?.expires_in ?? 300) * 1000
+    fsPairLeft.value = res.data?.expires_in ?? 300
+    if (fsCountTimer) clearInterval(fsCountTimer)
+    fsCountTimer = setInterval(() => {
+      fsPairLeft.value = Math.max(0, Math.round(((fsPairExpiresAt.value ?? 0) - Date.now()) / 1000))
+      if (fsPairLeft.value <= 0) {
+        if (fsCountTimer) { clearInterval(fsCountTimer); fsCountTimer = null }
+        if (fsPairPhase.value === 'awaiting') { fsPairPhase.value = 'idle'; fsPairCode.value = ''; stopFeishuPairPolling() }
+      }
+    }, 1000)
+  } catch (e) { console.error(e) } finally { fsPairLoading.value = false }
+}
+const pollFeishuPair = (): void => {
+  stopFeishuPairPolling()
+  const gen = fsGen
+  const tick = async (): Promise<void> => {
+    try {
+      const res = await request.get<{ data?: { bound?: boolean; app_id?: string; receive_id_type?: string; receive_id?: string } }>('/notification/feishu/pair', { silent: true })
+      // 这条链已被停表或被新一轮取代：丢弃响应，不再续排（DS-LV-6 同口径）。
+      if (gen !== fsGen) return
+      if (res.data?.bound && res.data?.receive_id) {
+        drawerForm.value.fsReceiverType = res.data.receive_id_type === 'chat_id' ? 'chat_id' : 'open_id'
+        drawerForm.value.targetValue = res.data.receive_id
+        fsPairPhase.value = 'confirmed'
+        fsPairCode.value = ''
+        stopFeishuPairPolling()
+        return
+      }
+    } catch { if (gen !== fsGen) return /* keep polling */ }
+    fsPollTimer = setTimeout(() => { void tick() }, 2500)
+  }
+  fsPollTimer = setTimeout(() => { void tick() }, 800)
+}
+const cancelFeishuPair = async (): Promise<void> => {
+  stopFeishuPairPolling()
+  fsPairPhase.value = 'idle'
+  fsPairCode.value = ''
+  fsPairExpiresAt.value = null
+  fsPairLeft.value = 0
+  try { await request.delete('/notification/feishu/pair', { silent: true }) } catch { /* 会话可能已过期：忽略 */ }
+}
+// 配对指令文案加粗「绑定 {code}」（与 bindParts 同族，关键词含动态码）。
+const fsParts = (s: string, code: string): { text: string; bold: boolean }[] => {
+  const kw = `${t('app.notification.channels.fsPairKeyword')} ${code}`
+  const parts: { text: string; bold: boolean }[] = []
+  let rest = s
+  let idx = rest.indexOf(kw)
+  while (idx >= 0) {
+    if (idx > 0) parts.push({ text: rest.slice(0, idx), bold: false })
+    parts.push({ text: kw, bold: true })
+    rest = rest.slice(idx + kw.length)
+    idx = rest.indexOf(kw)
+  }
+  if (rest) parts.push({ text: rest, bold: false })
+  return parts
+}
+
 // 会话归属由入参三元组显式决定（切类型回调执行时 drawerForm.value.type 已是
 // 新类型，必须由调用方传旧值），helper 不读当前表单类型。
 const cleanupBindSessionFor = async (typ: NotificationChannelType, scannerID: string, botKey: string): Promise<void> => {
@@ -821,11 +904,10 @@ const cleanupBindSession = async (): Promise<void> =>
 const clearRebindTimer = (): void => {
   if (rebindTimer !== null) { clearTimeout(rebindTimer); rebindTimer = null }
 }
-// 旧 bot 可用性探测：通道 target 未改动，link/session/test 字段即旧 bot 现状。
+// 旧 bot 可用性探测：通道 target 未改动，link/test 字段即旧 bot 现状。
 const botChannelAvailable = (ch: NotificationChannel | undefined): boolean => {
   if (!ch) return false
   if (ch.link_connected === true) return true
-  if (ch.type === 'wx_clawbot' && ch.session_ready === true) return true
   return ch.last_test_ok === true
 }
 // 重绑未完成（弹框关闭/扫码超时/未 confirmed/中途失败）：按旧 bot 可用性回滚，
@@ -860,7 +942,7 @@ const abortRebind = async (): Promise<void> => {
   rebind.value = null
   clearRebindTimer()
   stopBindPolling()
-  // 先清绑定会话/待钉凭据，再回滚 target：防 wx 回滚 PUT 误钉本轮新扫凭据。
+  // 先清绑定会话/待钉凭据，再回滚 target：防回滚 PUT 误钉本轮新绑凭据。
   await cleanupBindSession()
   bindQrImg.value = ''
   bindQrExpiresAt.value = null
@@ -896,10 +978,8 @@ const finalizeRebind = async (): Promise<void> => {
   clearRebindTimer()
   try {
     const target = JSON.stringify({ [targetField(rb.channelType)]: newTarget })
-    // 落库按重绑前基线还原启用态：重绑前停用的通道不得被静默拉起重新投递。微信的
-    // 保存体带 rebind 标记：服务端只在这时钉进这次扫码（绑定会话已确认）得到的机器人；
-    // 不带标记的普通保存不换机器人——回滚 PUT（旧 target）因此不会误钉本轮扫码。
-    await request.put(`/notification/channels/${rb.channelId}`, { target, enabled: rb.enabledBefore, ...(rb.channelType === 'wx_clawbot' ? { rebind: true } : {}) })
+    // 落库按重绑前基线还原启用态：重绑前停用的通道不得被静默拉起重新投递。
+    await request.put(`/notification/channels/${rb.channelId}`, { target, enabled: rb.enabledBefore })
     // 新 target 已落库（凭据已钉住），再清绑定会话/待钉凭据。
     await cleanupBindSession()
     markRebindIncomplete(rb.channelId, false)
@@ -916,7 +996,7 @@ const finalizeRebind = async (): Promise<void> => {
 }
 const startRebind = async (): Promise<void> => {
   const ch = editTarget.value
-  if (!ch || (ch.type !== 'qq' && ch.type !== 'wx_clawbot')) return
+  if (!ch || ch.type !== 'qq') return
   if (rebind.value || rebindStarting.value || writeBlocked.value) return
   // 旧 target 必须可解析且带接收者键（非属主脱敏/损坏值无法回滚，拒绝进入流程）。
   let readable = false
@@ -956,7 +1036,7 @@ const startRebind = async (): Promise<void> => {
 watch(bindPhase, (phase) => {
   if (!rebind.value) return
   if (phase === 'confirmed') void finalizeRebind()
-  else if (phase === 'expired' || phase === 'register_failed' || phase === 'verify_code_blocked' || phase === 'binded_redirect') void abortRebind()
+  else if (phase === 'expired' || phase === 'register_failed') void abortRebind()
 })
 
 const resetDrawer = (): void => {
@@ -974,8 +1054,11 @@ const resetDrawer = (): void => {
   bindRegistered = false
   bindScannerID.value = ''
   bindBotKey.value = ''
-  wxAlreadyLoggedIn.value = false
-  drawerForm.value = { type: 'webhook', name: '', targetValue: '' }
+  if (fsPairPhase.value !== 'idle') void cancelFeishuPair()
+  drawerForm.value = {
+    type: 'webhook', name: '', targetValue: '',
+    fsAppId: '', fsAppSecret: '', fsReceiverType: 'open_id',
+  }
   styleForm.value = emptyChannelStyleForm()
   styleExtras.value = {}
   headerRows.value = []
@@ -991,8 +1074,21 @@ const openEdit = (ch: NotificationChannel): void => {
   editTarget.value = ch
   // 脱敏 target 不回填（置空 + 占位提示）：脱敏串不是合法 target JSON，回填后
   // 保存未修改会把脱敏串当新目标覆盖真实接收者。
-  drawerForm.value = { type: ch.type, name: ch.name, targetValue: ch.target_masked ? '' : parseTargetValue(ch) }
-  if (ch.type === 'wx_clawbot') void checkWxLoggedIn()
+  // 飞书例外：掩码只去 app_secret，掩码行仍是合法 JSON 且含 receive_id——照常
+  // 回填（后端 restoreStoredBotCredentials 会在保存时回填密钥）。
+  drawerForm.value = {
+    type: ch.type, name: ch.name,
+    targetValue: ch.target_masked && ch.type !== 'feishu' ? '' : parseTargetValue(ch),
+    fsAppId: '', fsAppSecret: '', fsReceiverType: 'open_id',
+  }
+  if (ch.type === 'feishu') {
+    try {
+      const parsed = JSON.parse(ch.target) as Record<string, unknown>
+      drawerForm.value.fsAppId = typeof parsed.app_id === 'string' ? parsed.app_id : ''
+      drawerForm.value.fsReceiverType = parsed.receive_id_type === 'chat_id' ? 'chat_id' : 'open_id'
+    } catch { /* 坏 target 走表单默认态 */ }
+    drawerForm.value.fsAppSecret = ''
+  }
   // 回填既有样式（style_config JSON → 表单；缺省键=默认形态；未知键进
   // styleExtras 原样带回，保存不得抹掉）
   const s = channelStyleFormFrom(ch.style_config)
@@ -1023,7 +1119,7 @@ const toggleEnabled = async (ch: NotificationChannel): Promise<void> => {
     if (target) markRebindIncomplete(ch.id, false)
     await fetchChannels() // 刷新连接/会话/测试态，状态准确
     // 启用即复验：主动测一次使状态从「未验证」变为真实结果（失败给出引导）
-    if (target && (ch.type === 'qq' || ch.type === 'wx_clawbot')) {
+    if (target && (ch.type === 'qq' || ch.type === 'feishu')) {
       const cur = channels.value.find(c => c.id === ch.id)
       if (cur) await doTestChannel(cur)
     }
@@ -1041,9 +1137,9 @@ const doTestChannel = async (ch: NotificationChannel): Promise<void> => {
     // 投递记录写失败（notify.testDeliveryRecordFailed）时测试消息其实已经发出：
     // 不能提示「发送失败」（用户会重发造成重复外发），改用警告并显示后端文案。
     if (e instanceof ApiRequestError && e.messageKey === 'notify.testDeliveryRecordFailed') toast.warning(e.message)
-    // 发送前就能判定的原因（QQ / 微信通道没带机器人凭据）后端回稳定键、不外发：按键
-    // 渲染后的文案提示，用户才知道该去绑定机器人。
-    else if (e instanceof ApiRequestError && (e.messageKey === 'notify.qqBotUnbound' || e.messageKey === 'notify.wxBotUnbound')) toast.error(e.message)
+    // 发送前就能判定的原因（QQ 通道没带机器人凭据 / 飞书凭据或接收者问题）后端回
+    // 稳定键、不外发：按键渲染后的文案提示，用户才知道该去绑定/修配置。
+    if (e instanceof ApiRequestError && e.messageKey && (e.messageKey === 'notify.qqBotUnbound' || e.messageKey.startsWith('notify.feishu'))) toast.error(e.message)
     else toast.error(t('app.notification.channels.testFailed'))
   } finally {
     testingId.value = null
@@ -1054,10 +1150,7 @@ const testChannel = async (ch: NotificationChannel): Promise<void> => {
   if (writeBlocked.value || testingId.value !== null) return
   // 操作确认标准：测试会真实外发消息，需弹框确认。
   try {
-    const msg = (ch.type === 'wx_clawbot' && !ch.session_ready)
-      ? t('app.notification.channels.testConfirmWxNoSession', { name: ch.name })
-      : t('app.notification.channels.testConfirm', { name: ch.name })
-    await ElMessageBox.confirm(msg, t('app.notification.channels.confirmTitle'), { type: 'warning' })
+    await ElMessageBox.confirm(t('app.notification.channels.testConfirm', { name: ch.name }), t('app.notification.channels.confirmTitle'), { type: 'warning' })
   } catch { return }
   await doTestChannel(ch)
 }
@@ -1113,11 +1206,19 @@ defineExpose({ fetchChannels })
   display: flex; align-items: center; justify-content: center;
   flex: none;
 }
-.ch-beta-badge { margin-left: 6px; padding: 0 4px; border: 1px solid var(--el-color-warning); border-radius: 0; color: var(--el-color-warning); font-size: 10px; line-height: 14px; vertical-align: 1px; }
 .ch-icon-webhook { background: var(--primary-bg); color: var(--primary); }
 .ch-icon-email { background: var(--success-bg); color: var(--success); }
 .ch-icon-qq { background: var(--primary-bg); color: var(--primary); }
-.ch-icon-wx_clawbot { background: var(--success-bg); color: var(--success); }
+.ch-icon-feishu { background: var(--primary-bg); color: var(--primary); }
+
+/* 飞书配对码：大号等宽展示（6 位数字），居中 */
+.fs-pair-code {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
 
 .ch-head-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .ch-name { font-size: 14px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1161,7 +1262,6 @@ defineExpose({ fetchChannels })
 .bind-center { align-items: center; text-align: center; }
 .bind-receiver { text-align: center; word-break: break-all; color: var(--el-color-success-dark-2); }
 .bind-success-alert { margin-bottom: 8px; }
-.verify-code-row { display: flex; gap: 8px; width: 100%; align-items: center; }
 .field-col { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 /* 自定义请求头：label 与右侧第一行输入框（无行时与添加按钮）垂直对齐 */
 .headers-form-item { align-items: flex-start; }

@@ -40,7 +40,7 @@ export const dailySampleValues: ReadonlyArray<readonly [string, string]> = [
  * - json：webhook 载荷模板——值**一律 JSON 编码**（模板写 `"date": {{date}}`，
  *   运行时得 `"date": "2026-11-18"`），与后端 renderStyleTemplateJSON 同口径；
  * - markdown：QQ 富文本——多值变量（top_ips 等）展开为语义表格；
- * - text：微信纯文本/邮件纯文本——多行值原样保留。 */
+ * - text：纯文本——多行值原样保留。 */
 type DailySampleFormat = 'json' | 'markdown' | 'text'
 
 /** 把日报样例值代入模板占位符（预览用；事件变量由调用方先替换）。 */

@@ -25,8 +25,7 @@ const (
 	hardeningUser2ID = int64(702)
 )
 
-// newChannelHardeningRouter 通道加固相关端点（登录用户 uid，指定角色）。含微信扫码登录
-// 两个端点：保存微信通道一律要带本人扫码登录的机器人，通道用例靠它铺夹具。
+// newChannelHardeningRouter 通道加固相关端点（登录用户 uid，指定角色）。
 func newChannelHardeningRouter(h *Handlers, uid int64, role string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -36,8 +35,6 @@ func newChannelHardeningRouter(h *Handlers, uid int64, role string) *gin.Engine 
 		c.Set("username", "tester")
 		c.Next()
 	})
-	r.POST("/notification/wx/qr/start", h.StartWxQRLogin)
-	r.GET("/notification/wx/qr/status", h.GetWxQRStatus)
 	r.POST("/notification/channels", h.CreateNotificationChannel)
 	r.GET("/notification/channels", h.ListNotificationChannels)
 	r.PUT("/notification/channels/:id", h.UpdateNotificationChannel)
@@ -177,13 +174,6 @@ func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 		t.Fatalf("set global qq cred: %v", err)
 	}
 	t.Cleanup(func() { _ = notify.ClearQQBotCredentials() })
-	// 全局微信登录凭据同样已配置：非管理员保存时不得回退到它（2026-12-08 裁定）
-	if err := notify.SetSettings(map[string]string{
-		notify.KeyWxBotCred: `{"token":"global-wx","baseUrl":"http://wx","accountId":"global-wx-bot","userId":"global-wx-user"}`,
-	}); err != nil {
-		t.Fatalf("set global wx cred: %v", err)
-	}
-	t.Cleanup(func() { _ = notify.SetSettings(map[string]string{notify.KeyWxBotCred: ""}) })
 	user := newChannelHardeningRouter(h, hardeningUserID, "user")
 	admin := newChannelHardeningRouter(h, hardeningAdminID, "admin")
 
@@ -193,15 +183,10 @@ func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 		target map[string]string
 	}{
 		{"qq", map[string]string{"openid": "o1", "appid": "attacker-app", "secret": "attacker-sec"}},
-		{"wx_clawbot", map[string]string{"receiver": "r1", "token": "attacker-token"}},
-		{"wx_clawbot", map[string]string{"receiver": "r1", "baseurl": "http://127.0.0.1:9"}},
-		{"wx_clawbot", map[string]string{"receiver": "r1", "account_id": "a", "user_id": "u"}},
 		// 发送侧按结构体标签解码凭据（JSON 键不区分大小写）：大小写变体同样是凭据键
 		{"qq", map[string]string{"openid": "o1", "AppID": "attacker-app", "Secret": "attacker-sec"}},
-		{"wx_clawbot", map[string]string{"receiver": "r1", "Token": "attacker-token"}},
-		{"wx_clawbot", map[string]string{"receiver": "r1", "BaseURL": "http://127.0.0.1:9", "AccountID": "attacker-a"}},
 		// 白名单：非管理员只能提交接收者键，其余键（哪怕不是已知凭据键）一律拒
-		{"wx_clawbot", map[string]string{"receiver": "r1", "note": "attacker-note"}},
+		{"qq", map[string]string{"openid": "o1", "note": "attacker-note"}},
 	} {
 		status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody(c.typ, "bot", c.target))
 		if status != http.StatusBadRequest || out["message_key"] != "notify.channelTargetFieldNotAllowed" {
@@ -226,13 +211,8 @@ func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 	if len(qqTarget) != 3 || qqTarget["openid"] != "o1" || qqTarget["appid"] != "own-app" || qqTarget["secret"] != "own-sec" {
 		t.Fatalf("非管理员 QQ 通道目标=%v, want 接收者 + 本人绑定的机器人凭据", qqTarget)
 	}
-	// 微信同理（2026-12-08 裁定）：只给接收者、本人没扫码 → 提示先扫码，不钉全局
-	status, out = doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("wx_clawbot", "my-wx", map[string]string{"receiver": "r1"}))
-	if status != http.StatusBadRequest || out["message_key"] != "notify.wxBindRequired" {
-		t.Fatalf("非管理员没扫码建微信通道 status=%d key=%v, want 400 notify.wxBindRequired", status, out["message_key"])
-	}
 
-	// 管理员没有本人绑定、也没提交凭据 → 不再钉全局，提示先扫码（裁定同上）
+	// 管理员没有本人绑定、也没提交凭据 → 不再钉全局，提示先绑定（裁定同上）
 	status, out = doNotifyRequest(t, admin, http.MethodPost, "/notification/channels", channelBody("qq", "admin-qq", map[string]string{"openid": "o2"}))
 	if status != http.StatusBadRequest || out["message_key"] != "notify.qqBindRequired" {
 		t.Fatalf("管理员未绑定 status=%d key=%v, want 400 notify.qqBindRequired", status, out["message_key"])
@@ -242,10 +222,9 @@ func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 func TestListNotificationChannels_hidesBotCredentialsFromNonAdmin(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	// Given 非管理员名下两条带凭据的机器人通道（管理员替其建的存量形态）
+	// Given 非管理员名下一条带凭据的机器人通道（管理员替其建的存量形态）
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES
-		(?, 'qq', 'legacy-qq', '{"openid":"o9","appid":"global-app","secret":"global-sec"}', 1),
-		(?, 'wx_clawbot', 'legacy-wx', '{"receiver":"r9","token":"tk","baseurl":"http://x","account_id":"a","user_id":"u"}', 1)`, hardeningUserID, hardeningUserID); err != nil {
+		(?, 'qq', 'legacy-qq', '{"openid":"o9","appid":"global-app","secret":"global-sec"}', 1)`, hardeningUserID); err != nil {
 		t.Fatal(err)
 	}
 	user := newChannelHardeningRouter(h, hardeningUserID, "user")
@@ -254,17 +233,17 @@ func TestListNotificationChannels_hidesBotCredentialsFromNonAdmin(t *testing.T) 
 	// When 非管理员（属主本人）查看
 	_, out := doNotifyRequest(t, user, http.MethodGet, "/notification/channels", "")
 	channels, _ := out["data"].(map[string]any)["channels"].([]any)
-	if len(channels) != 2 {
-		t.Fatalf("非管理员可见通道数=%d, want 2", len(channels))
+	if len(channels) != 1 {
+		t.Fatalf("非管理员可见通道数=%d, want 1", len(channels))
 	}
 	for _, raw := range channels {
 		target, _ := raw.(map[string]any)["target"].(string)
-		for _, secret := range []string{"global-sec", "global-app", `"token"`, `"tk"`, `"baseurl"`, `"account_id"`, `"user_id"`, `"appid"`, `"secret"`} {
+		for _, secret := range []string{"global-sec", "global-app", `"appid"`, `"secret"`} {
 			if strings.Contains(target, secret) {
 				t.Errorf("非管理员读到了凭据键 %s: %s", secret, target)
 			}
 		}
-		if !strings.Contains(target, "o9") && !strings.Contains(target, "r9") {
+		if !strings.Contains(target, "o9") {
 			t.Errorf("接收者被一并抹掉: %s", target)
 		}
 	}
@@ -272,8 +251,8 @@ func TestListNotificationChannels_hidesBotCredentialsFromNonAdmin(t *testing.T) 
 	// 回归形状：管理员（非属主）视角口径不变——仍是既有的整体首尾脱敏，凭据读不走
 	_, out = doNotifyRequest(t, admin, http.MethodGet, "/notification/channels?user_id=701", "")
 	channels, _ = out["data"].(map[string]any)["channels"].([]any)
-	if len(channels) != 2 {
-		t.Fatalf("管理员可见通道数=%d, want 2", len(channels))
+	if len(channels) != 1 {
+		t.Fatalf("管理员可见通道数=%d, want 1", len(channels))
 	}
 	for _, raw := range channels {
 		row := raw.(map[string]any)
@@ -573,8 +552,8 @@ func TestBotChannelCredentialKeys_receiverOnlyAndCaseInsensitive(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
 	// Given 非管理员名下一条带「大小写变体」凭据键的存量通道（管理员经接口替他建的形态）
-	res, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (?, 'wx_clawbot', 'legacy-wx', ?, 1)`,
-		hardeningUserID, `{"receiver":"r9","Token":"tk","BaseURL":"http://x","AccountID":"a","UserID":"u"}`)
+	res, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (?, 'qq', 'legacy-qq', ?, 1)`,
+		hardeningUserID, `{"openid":"o9","AppID":"a-app","Secret":"a-sec"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -589,39 +568,39 @@ func TestBotChannelCredentialKeys_receiverOnlyAndCaseInsensitive(t *testing.T) {
 		t.Fatalf("属主可见通道数=%d, want 1", len(channels))
 	}
 	target, _ := channels[0].(map[string]any)["target"].(string)
-	for _, leak := range []string{"tk", "http://x", "Token", "token", "BaseURL", "baseurl", "AccountID", "UserID", "account_id"} {
+	for _, leak := range []string{"a-sec", "a-app", "AppID", "Secret", "appid", "secret"} {
 		if strings.Contains(target, leak) {
 			t.Errorf("属主读到了凭据 %q: %s", leak, target)
 		}
 	}
-	if !strings.Contains(target, "r9") {
+	if !strings.Contains(target, "o9") {
 		t.Errorf("接收者被一并抹掉: %s", target)
 	}
 
 	// 属主只改名、回写的接收者不变（不带凭据键）→ 库内变体键的凭据原样保留
-	status, out := doNotifyRequest(t, user, http.MethodPut, path, `{"name":"renamed","target":"{\"receiver\":\"r9\"}"}`)
+	status, out := doNotifyRequest(t, user, http.MethodPut, path, `{"name":"renamed","target":"{\"openid\":\"o9\"}"}`)
 	if status != http.StatusOK {
 		t.Fatalf("属主改名 status=%d body=%v", status, out)
 	}
-	if got := storedChannelTarget(t, id); got["receiver"] != "r9" || got["Token"] != "tk" || got["BaseURL"] != "http://x" {
+	if got := storedChannelTarget(t, id); got["openid"] != "o9" || got["AppID"] != "a-app" || got["Secret"] != "a-sec" {
 		t.Fatalf("改名后库内凭据丢了: %v", got)
 	}
 
 	// 属主改接收者（回写不带凭据键）→ 拒：库内凭据不得被带到别的接收者身上，行不变
-	status, out = doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"receiver\":\"r-new\"}"}`)
-	if status != http.StatusBadRequest || out["message_key"] != "notify.wxBindRequired" {
-		t.Fatalf("属主改接收者 status=%d key=%v, want 400 notify.wxBindRequired", status, out["message_key"])
+	status, out = doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"openid\":\"o-new\"}"}`)
+	if status != http.StatusBadRequest || out["message_key"] != "notify.qqBindRequired" {
+		t.Fatalf("属主改接收者 status=%d key=%v, want 400 notify.qqBindRequired", status, out["message_key"])
 	}
-	if got := storedChannelTarget(t, id); got["receiver"] != "r9" || got["Token"] != "tk" {
+	if got := storedChannelTarget(t, id); got["openid"] != "o9" || got["AppID"] != "a-app" {
 		t.Fatalf("被拒的改接收者落库了: %v", got)
 	}
 
 	// 属主自己提交凭据键（含变体写法）→ 拒，库内不变
-	status, out = doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"receiver\":\"r-x\",\"tOkEn\":\"mine\"}"}`)
+	status, out = doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"openid\":\"o-x\",\"sEcReT\":\"mine\"}"}`)
 	if status != http.StatusBadRequest || out["message_key"] != "notify.channelTargetFieldNotAllowed" {
 		t.Fatalf("属主提交变体凭据键 status=%d key=%v, want 400 notify.channelTargetFieldNotAllowed", status, out["message_key"])
 	}
-	if got := storedChannelTarget(t, id); got["receiver"] != "r9" || got["Token"] != "tk" {
+	if got := storedChannelTarget(t, id); got["openid"] != "o9" || got["Secret"] != "a-sec" {
 		t.Fatalf("被拒的更新落库了: %v", got)
 	}
 }

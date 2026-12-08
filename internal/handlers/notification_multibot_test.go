@@ -2,7 +2,7 @@ package handlers
 
 // 多机器人通道凭据回归（REST 层）：①双 QQ bot 扫码绑定不互覆全局凭据；
 // ②创建/更新通道时 target 缺凭据则钉住（qq 优先本用户最近绑定下发的凭据，
-// openid 匹配；wx 钉本人这次扫码登录的凭据，不回退全局）；③钉住后重复保存幂等复用。
+// openid 匹配，不回退全局）；③钉住后重复保存幂等复用。
 
 import (
 	"encoding/json"
@@ -29,8 +29,6 @@ func newMultiBotChannelRouter(t *testing.T, uid int64) *gin.Engine {
 	})
 	router.POST("/notification/qq/bind-code", h.PostQQBindCode)
 	router.GET("/notification/qq/bind-code", h.GetQQBindCode)
-	router.POST("/notification/wx/qr/start", h.StartWxQRLogin)
-	router.GET("/notification/wx/qr/status", h.GetWxQRStatus)
 	router.POST("/notification/channels", h.CreateNotificationChannel)
 	router.PUT("/notification/channels/:id", h.UpdateNotificationChannel)
 	return router
@@ -185,64 +183,23 @@ func TestChannelCreatePinsQQCredentials(t *testing.T) {
 	}
 }
 
-// 创建微信通道钉住本人扫码登录的凭据（2026-12-08 裁定：不再钉全局）：没扫码也没提交
-// 凭据 → 提示先扫码；扫码后钉的是这次扫码的机器人；重复保存幂等复用。
-func TestChannelCreatePinsWxCredentials(t *testing.T) {
-	setupSecurityPolicyTestDB(t)
-	env := setupWxQRMock(t)
-	router := newMultiBotChannelRouter(t, 42)
-	if err := notify.SetSettings(map[string]string{
-		notify.KeyWxBotCred: `{"token":"TW","baseUrl":"http://wx","accountId":"AW","userId":"UW"}`,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// 全局登录凭据在，但没扫码 → 不钉全局，提示先扫码
-	body := `{"type":"wx_clawbot","name":"多机器人测试","target":` + quoteJSONForTest(`{"receiver":"r1"}`) + `}`
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/notification/channels", strings.NewReader(body)))
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"notify.wxBindRequired"`) {
-		t.Fatalf("未扫码建微信通道 status=%d body=%s, want 400 notify.wxBindRequired", w.Code, w.Body.String())
-	}
-
-	// 扫码后保存 → 钉的是这次扫码的机器人
-	wxScanAndConfirm(t, env, router, "B42", "wx42@im.wechat")
-	id, reused := createChannel(t, router, "wx_clawbot", `{"receiver":"r1"}`)
-	if reused {
-		t.Fatal("首建不应 reused")
-	}
-	tm := channelTarget(t, id)
-	if tm["token"] != "T_B42" || tm["account_id"] != "B42" || tm["user_id"] != "wx42@im.wechat" || tm["baseurl"] != "http://B42" {
-		t.Errorf("微信通道钉住=%v, want 本人这次扫码的凭据", tm)
-	}
-	// 重复保存 → 幂等复用
-	id2, reused := createChannel(t, router, "wx_clawbot", `{"receiver":"r1"}`)
-	if !reused || id2 != id {
-		t.Errorf("重复保存 reused=%v id=%d, want true/%d", reused, id2, id)
-	}
-}
-
-// 更新通道 target 缺凭据：QQ 与微信都不再钉全局（2026-12-07 / 2026-12-08 裁定）——本人
-// 没扫码、名下也没有带凭据的同类型通道 → 提示先扫码，行不变；本人绑定后钉本人的。
+// 更新通道 target 缺凭据：QQ 不再钉全局（2026-12-07 裁定）——本人没绑定、名下也没有
+// 带凭据的同类型通道 → 提示先绑定，行不变；本人绑定后钉本人的。
 func TestChannelUpdatePinsCredentials(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := newMultiBotChannelRouter(t, 42)
 	if err := notify.SetSettings(map[string]string{
-		notify.KeyQQAppID:   "APP_A",
-		notify.KeyQQSecret:  "SEC_A",
-		notify.KeyWxBotCred: `{"token":"TW","baseUrl":"http://wx","accountId":"AW","userId":"UW"}`,
+		notify.KeyQQAppID:  "APP_A",
+		notify.KeyQQSecret: "SEC_A",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled, created_at, updated_at)
-		VALUES (42, 'qq', '存量QQ', '{"openid":"OU"}', 1, datetime('now'), datetime('now')),
-		       (42, 'wx_clawbot', '存量微信', '{"receiver":"RU"}', 1, datetime('now'), datetime('now'))`); err != nil {
+		VALUES (42, 'qq', '存量QQ', '{"openid":"OU"}', 1, datetime('now'), datetime('now'))`); err != nil {
 		t.Fatal(err)
 	}
-	var qqID, wxID int64
+	var qqID int64
 	if err := db.DB.QueryRow(`SELECT id FROM notification_channels WHERE type='qq'`).Scan(&qqID); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.DB.QueryRow(`SELECT id FROM notification_channels WHERE type='wx_clawbot'`).Scan(&wxID); err != nil {
 		t.Fatal(err)
 	}
 	put := func(id int64, target string) *httptest.ResponseRecorder {
@@ -267,25 +224,5 @@ func TestChannelUpdatePinsCredentials(t *testing.T) {
 	}
 	if tm := channelTarget(t, qqID); tm["appid"] != "APP_B" || tm["secret"] != "SEC_B" {
 		t.Errorf("更新后 QQ 钉住=%v, want APP_B/SEC_B", tm)
-	}
-	// 微信同理：全局凭据在，但本人没扫码 → 不钉，行不变
-	if w := put(wxID, `{"receiver":"RU"}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"notify.wxBindRequired"`) {
-		t.Fatalf("未扫码更新微信通道 status=%d body=%s, want 400 notify.wxBindRequired", w.Code, w.Body.String())
-	}
-	if tm := channelTarget(t, wxID); tm["token"] != nil || tm["receiver"] != "RU" {
-		t.Errorf("被拒的微信更新落库了或钉了全局: %v", tm)
-	}
-	// 回归形状：「重新绑定」扫码、绑定会话收到「绑定测试」确认后保存 → 钉的是这次扫码
-	// 的机器人，不是全局
-	wxScanAndConfirm(t, setupWxQRMock(t), router, "B42U", "wx42u@im.wechat")
-	wxConfirmBindSession(t, 42, "wx42u@im.wechat", "B42U")
-	body := `{"target":` + quoteJSONForTest(`{"receiver":"RU"}`) + `,"rebind":true}`
-	w = httptest.NewRecorder()
-	router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/notification/channels/"+itoa64(wxID), strings.NewReader(body)))
-	if w.Code != http.StatusOK {
-		t.Fatalf("本人扫码后更新微信通道 status=%d body=%s", w.Code, w.Body.String())
-	}
-	if tm := channelTarget(t, wxID); tm["token"] != "T_B42U" || tm["account_id"] != "B42U" {
-		t.Errorf("更新后微信钉住=%v, want 本人扫码的机器人 B42U", tm)
 	}
 }

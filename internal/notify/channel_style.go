@@ -6,7 +6,6 @@ package notify
 //   email:   subject_template（标题模板，同占位符）
 //   qq:      msg_type（text=默认文本 / markdown=官方富文本消息 msg_type=2，
 //            需机器人具备 markdown 权限，失败留痕可见）
-//   wx:      iLink 协议仅文本，无样式项
 //   通用:    daily_format（日报渲染格式覆盖，介于日报页配置与自动映射之间）
 // 存储：notification_channels.style_config（JSON）；投递读侧合并进
 // targetJSON（sender 以 target 内可选键消费，向后兼容旧通道）。
@@ -459,7 +458,7 @@ func templateDate(msg Message, ts time.Time) string {
 }
 
 // defaultEventTemplate 事件消息缺省精美模板（通道未自定义 content_template 时
-// 的回退形态，与前端 defaultTplFor 同构）：QQ=markdown 富文本、微信=纯文本分隔线。
+// 的回退形态，与前端 defaultTplFor 同构）：QQ=markdown 富文本。
 // 日报不走此回退（渲染底座已含分节+署名）。
 func defaultEventTemplate(typ string) string {
 	switch typ {
@@ -468,8 +467,10 @@ func defaultEventTemplate(typ string) string {
 		// → --- → 加粗标签列表（级别去 ⚠️、冒号后留一空格）→ --- → 品牌
 		// 引用页脚，全程无空行。
 		return "## 🔔 {{title}}\n---\n**{{body}}**\n---\n* **级别**： {{level}}\n* **事件名称**：{{event_title}}\n* **所属节点**：{{node}}\n* **发生时间**：{{time}}\n---\n> {{brand}} 通知中心"
-	case "wx_clawbot":
-		return "【{{title}}】\n────────────\n{{body}}\n────────────\n级别：⚠️ {{level}}\n事件名称：{{event_title}}\n所属节点：{{node}}\n发生时间：{{time}}\n\n—— {{brand}} 通知中心"
+	case ChannelTypeFeishu:
+		// 卡片头已显示标题：去掉 QQ 版式的前两行（## 标题与分隔线），正文与
+		// 标签列表、品牌引用页脚逐字同 QQ。
+		return "**{{body}}**\n---\n* **级别**： {{level}}\n* **事件名称**：{{event_title}}\n* **所属节点**：{{node}}\n* **发生时间**：{{time}}\n---\n> {{brand}} 通知中心"
 	}
 	return ""
 }
@@ -487,10 +488,10 @@ func renderBotMessage(tpl string, msg Message, ts time.Time, typ string) string 
 	if msg.dailyTemplatesSuppressed() {
 		tpl = ""
 	}
-	// QQ 日报自定义模板：多值变量（TOP IP/路径/临期证书/节点摘要）展开为
+	// QQ/飞书日报自定义模板：多值变量（TOP IP/路径/临期证书/节点摘要）展开为
 	// 语义表格（模板提供上下文标签，变量只出表格本体）——与内置模板同族
-	// 设计；微信（纯文本）与其他通道保持原始多行值，不注入 markdown 标记。
-	if msg.EventType == EvtDailyReport && typ == "qq" && msg.Fields != nil {
+	// 设计；其他通道保持原始多行值，不注入 markdown 标记。
+	if msg.EventType == EvtDailyReport && (typ == "qq" || typ == ChannelTypeFeishu) && msg.Fields != nil {
 		fields := make(map[string]string, len(msg.Fields))
 		for k, v := range msg.Fields {
 			fields[k] = v

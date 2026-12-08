@@ -196,9 +196,9 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 | apikey-usage-flusher | `RunTicker(60s)`（附表清理 1h 业务闸门，非第二调度源） | `api_keys.last_used` 批量落库 + 过期吊销 JWT/集群注册密钥清理 |
 | runtime-log-threshold | `RunTicker(30s)`（装配期同步首跑 `RefreshRuntimeLogSizeOnce`） | `global_config.runtime_log_size_mb` 应用到运行日志滚动阈值 |
 | runtime-tz-refresh | `RunTicker(30s)`（装配期同步首跑 `RefreshTimezoneOnce`） | `global_config.timezone` 应用到面板/任务/审计展示时区 |
-| notification-delivery | 自管理循环（10s tick+唤醒通道）——scope-exempt: daemon-run-body-loop | 投递队列扫描：pending→按用户启用通道发送（webhook/邮件/QQ/微信/MCP 推送），失败重试；MCP 会话超时清理（本循环不含通道健康探测） |
+| notification-delivery | 自管理循环（10s tick+唤醒通道）——scope-exempt: daemon-run-body-loop | 投递队列扫描：pending→按用户启用通道发送（webhook/邮件/QQ/MCP 推送），失败重试；MCP 会话超时清理（本循环不含通道健康探测） |
 | qq-bot-connection | 自管理阻塞循环（WebSocket 长连：鉴权/心跳/Resume 重连）——scope-exempt: daemon-run-body-loop | QQ 官方机器人事件网关（绑定指令收）；**RunsOn=MasterOnly**，掉线触发 notify_channel_down 告警 |
-| wx-bot-connection | 自管理阻塞循环（iLink 长轮询+REST 发送）——scope-exempt: daemon-run-body-loop | 微信个人 Bot（扫码登录态维护/绑定指令）；**RunsOn=MasterOnly**，掉线触发 notify_channel_down 告警 |
+| feishu-bot-connection | 自管理阻塞循环（WS 长连：事件分发/断线指数退避重连）——scope-exempt: daemon-run-body-loop | 飞书应用机器人事件长连接（接收配对绑定指令）；**RunsOn=MasterOnly**，无凭据时空转等待配对 |
 
 运行期常驻族 7 个 daemon（metrics-collector/threat-rollup-warmer/caddy-restart-watcher/ratelimit-bucket-sweep/apikey-usage-flusher/runtime-log-threshold/runtime-tz-refresh）描述符与工作体在 `taskengine_wire_runtime.go`；指标历史清理已并入 `maintenance-retention`（`taskengine_wire.go`，工作体 `services.go`）。跨包工作体经 `Set*` 钩子注入（main 在 `InitTaskEngine` 前装配），钩子未接线时空载体阻塞至停止（零 task_runs 噪音）。
 
@@ -427,7 +427,7 @@ task_runs 保留 90 天（maintenance-retention 每日清理）。`Engine.Stop` 
 | RunsOn | 语义 | 生产消费者（示例） |
 |---|---|---|
 | `RoleAny` | 两角色均调度 | cluster-sync、通知投递 etc. |
-| `RoleMasterOnly` | 仅主节点调度（从节点空闲，调度开关仍为开） | notification-daily-report、qq/wx-bot-connection |
+| `RoleMasterOnly` | 仅主节点调度（从节点空闲，调度开关仍为开） | notification-daily-report、qq-bot-connection |
 | `RoleSlaveOnly` | 仅从节点调度（主节点空闲） | notification-node-stats-report（每日 00:05 上报昨日统计块） |
 
 新增 `RoleSlaveOnly` 任务同样必须进默认 `StartLoop` 清单（§6.2-2）——角色门只

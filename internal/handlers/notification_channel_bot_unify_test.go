@@ -152,61 +152,32 @@ func TestUpdateNotificationChannel_qqUnboundOpenidIsRejected(t *testing.T) {
 func TestReceiverIdentity_oneIdentityBelongsToOneUser(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	// 2026-12-08 起微信通道一律带属主自己扫码登录的机器人（复用只认同一接收者）：这些
-	// 用例只关心身份冲突，每个微信用例保存前先让保存的人扫一次码。
-	env := setupWxQRMock(t)
-	seedWxUser(t, wxIdSave, "user")
 	seedGlobalQQBot(t)
-	// Given 另一个用户（显示名「李四」）已占了几个身份，其中一个微信通道已停用（裁定：停用仍占用）
+	// Given 另一个用户（显示名「李四」）已占了 QQ 身份（裁定：停用仍占用，QQ openid 排他）
 	if _, err := db.DB.Exec(`UPDATE users SET display_name='李四' WHERE id=?`, hardeningUser2ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES
 		(?, 'qq', 'other-qq', '{"openid":"o1","appid":"botA","secret":"s"}', 1),
-		(?, 'wx_clawbot', 'other-wx-disabled', '{"receiver":"wxid-x@im.wechat","token":"tk"}', 0),
-		(?, 'wx_clawbot', 'other-wx-group', '{"receiver":"1234567890@chatroom","token":"tk"}', 1),
-		(?, 'wx_clawbot', 'other-wx-unknown-form', '{"receiver":"bare-id","token":"tk"}', 1)`,
-		hardeningUser2ID, hardeningUser2ID, hardeningUser2ID, hardeningUser2ID); err != nil {
+		(?, 'qq', 'other-qq-disabled', '{"openid":"o2","appid":"botA","secret":"s"}', 0)`,
+		hardeningUser2ID, hardeningUser2ID); err != nil {
 		t.Fatal(err)
 	}
-	user := newChannelHardeningRouter(h, wxIdSave, "user")
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
 
 	// 本人绑定签出的恰好是同一只机器人下的同一 openid
-	setOwnQQBind(t, wxIdSave, qqBoundCred{AppID: "botA", Secret: "s2", OpenID: "o1"})
-	cases := []struct {
-		name       string
-		chanName   string
-		typ        string
-		target     map[string]string
-		wantStatus int
-	}{
-		{"QQ：同一只机器人下的同一 openid", "mine-qq", "qq", map[string]string{"openid": "o1"}, http.StatusConflict},
-		{"微信个人接收者（对方已停用）", "mine-wx-person", "wx_clawbot", map[string]string{"receiver": "wxid-x@im.wechat"}, http.StatusConflict},
-		{"微信群不排他", "mine-wx-group", "wx_clawbot", map[string]string{"receiver": "1234567890@chatroom"}, http.StatusOK},
-		{"对不上已知形态的接收者按个人排他", "mine-wx-unknown", "wx_clawbot", map[string]string{"receiver": "bare-id"}, http.StatusConflict},
+	setOwnQQBind(t, hardeningUserID, qqBoundCred{AppID: "botA", Secret: "s2", OpenID: "o1"})
+	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "mine-qq", map[string]string{"openid": "o1"}))
+	if status != http.StatusConflict || out["message_key"] != "notify.receiverAlreadyBound" {
+		t.Fatalf("同一只机器人下的同一 openid status=%d key=%v, want 409 notify.receiverAlreadyBound", status, out["message_key"])
 	}
-	for _, c := range cases {
-		if c.typ == "wx_clawbot" {
-			wxScanAndConfirm(t, env, user, "B_IDENTITY", "wx-id@im.wechat")
-		}
-		status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody(c.typ, c.chanName, c.target))
-		if status != c.wantStatus {
-			t.Errorf("%s: status=%d body=%v, want %d", c.name, status, out, c.wantStatus)
-			continue
-		}
-		if c.wantStatus == http.StatusConflict {
-			if out["message_key"] != "notify.receiverAlreadyBound" {
-				t.Errorf("%s: key=%v, want notify.receiverAlreadyBound", c.name, out["message_key"])
-			}
-			if params, _ := out["message_params"].([]any); len(params) != 1 || params[0] != "李四" {
-				t.Errorf("%s: message_params=%v, want [李四]", c.name, out["message_params"])
-			}
-		}
+	if params, _ := out["message_params"].([]any); len(params) != 1 || params[0] != "李四" {
+		t.Errorf("message_params=%v, want [李四]", out["message_params"])
 	}
 
 	// 另一只机器人下的同一 openid 字符串不是同一个身份
-	setOwnQQBind(t, wxIdSave, qqBoundCred{AppID: "botB", Secret: "s3", OpenID: "o1"})
-	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "other-bot", map[string]string{"openid": "o1"}))
+	setOwnQQBind(t, hardeningUserID, qqBoundCred{AppID: "botB", Secret: "s3", OpenID: "o1"})
+	status, out = doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "other-bot", map[string]string{"openid": "o1"}))
 	if status != http.StatusOK {
 		t.Fatalf("另一只机器人下的同一 openid status=%d body=%v, want 200", status, out)
 	}
@@ -215,17 +186,16 @@ func TestReceiverIdentity_oneIdentityBelongsToOneUser(t *testing.T) {
 	}
 }
 
-// 身份冲突只在身份变化时查：只改名、只换令牌都不查（否则存量重复的行连名字都改不了）；
-// 改成别人占用的接收者 → 409。换接收者只能走「重新绑定」，普通编辑直接拒。
+// 身份冲突只在身份变化时查：只改名、只换凭据（接收者不变）都不查（否则存量重复的
+// 行连名字都改不了）；身份变了 → 查，改成别人占用的身份 → 409。
 func TestUpdateNotificationChannel_identityConflictCheckedOnlyWhenIdentityChanges(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	seedWxUser(t, wxConflictA, "user")
-	// Given 存量重复：两个用户各有一条接收者相同的微信通道（裁定：存量不动）
+	// Given 存量重复：两个用户各有一条身份相同的 QQ 通道（裁定：存量不动）
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES
-		(?, 'wx_clawbot', 'dup-mine', '{"receiver":"dup@im.wechat","token":"tk1"}', 1),
-		(?, 'wx_clawbot', 'dup-other', '{"receiver":"dup@im.wechat","token":"tk2"}', 1),
-		(?, 'wx_clawbot', 'taken', '{"receiver":"taken@im.wechat","token":"tk3"}', 1)`, wxConflictA, hardeningUser2ID, hardeningUser2ID); err != nil {
+		(?, 'qq', 'dup-mine', '{"openid":"dup-openid","appid":"dup-app","secret":"s1"}', 1),
+		(?, 'qq', 'dup-other', '{"openid":"dup-openid","appid":"dup-app","secret":"s2"}', 1),
+		(?, 'qq', 'taken', '{"openid":"o-taken","appid":"botA","secret":"s3"}', 1)`, hardeningUserID, hardeningUser2ID, hardeningUser2ID); err != nil {
 		t.Fatal(err)
 	}
 	var id int64
@@ -233,26 +203,23 @@ func TestUpdateNotificationChannel_identityConflictCheckedOnlyWhenIdentityChange
 		t.Fatal(err)
 	}
 	path := "/notification/channels/" + strconv.FormatInt(id, 10)
-	user := newWxPerUserRouter(h, wxConflictA, "user")
-	t.Cleanup(func() { notify.WxConsumeScan(wxConflictA) })
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
 
 	// When/Then 只改名字、接收者不变 → 不查冲突（否则存量重复的行连名字都改不了）
-	status, out := doNotifyRequest(t, user, http.MethodPut, path, `{"name":"renamed","target":"{\"receiver\":\"dup@im.wechat\"}"}`)
+	status, out := doNotifyRequest(t, user, http.MethodPut, path, `{"name":"renamed","target":"{\"openid\":\"dup-openid\"}"}`)
 	if status != http.StatusOK {
 		t.Fatalf("只改名 status=%d body=%v, want 200", status, out)
 	}
-	// 普通编辑把接收者改成别人占用的 → 按换接收者拒（库内凭据不得被带到别的接收者身上）
-	status, out = doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"receiver\":\"taken@im.wechat\"}"}`)
-	if status != http.StatusBadRequest || out["message_key"] != "notify.wxBindRequired" {
-		t.Fatalf("普通编辑改接收者 status=%d key=%v, want 400 notify.wxBindRequired", status, out["message_key"])
+	// 普通编辑把接收者改成本人没绑定的 → 按换接收者拒（接收者变了不带回库内凭据）
+	status, out = doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"openid\":\"o-unbound\"}"}`)
+	if status != http.StatusBadRequest || out["message_key"] != "notify.qqBindRequired" {
+		t.Fatalf("普通编辑改接收者 status=%d key=%v, want 400 notify.qqBindRequired", status, out["message_key"])
 	}
-	// 重新绑定改成另一个已被对方占用的个人接收者 → 409
-	env := setupWxQRMock(t)
-	wxScanAndConfirm(t, env, user, "B_TAKEN", "wx-taken@im.wechat")
-	wxConfirmBindSession(t, wxConflictA, "wx-taken@im.wechat", "B_TAKEN")
-	status, out = doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"receiver\":\"taken@im.wechat\"}","rebind":true}`)
+	// 本人绑定改成已被对方占用的身份 → 409
+	setOwnQQBind(t, hardeningUserID, qqBoundCred{AppID: "botA", Secret: "s4", OpenID: "o-taken"})
+	status, out = doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"openid\":\"o-taken\"}"}`)
 	if status != http.StatusConflict || out["message_key"] != "notify.receiverAlreadyBound" {
-		t.Fatalf("重绑改成他人占用的接收者 status=%d key=%v, want 409 notify.receiverAlreadyBound", status, out["message_key"])
+		t.Fatalf("改成他人占用的身份 status=%d key=%v, want 409 notify.receiverAlreadyBound", status, out["message_key"])
 	}
 }
 
@@ -345,14 +312,13 @@ func TestUpdateNotificationChannel_qqIdentityHeldByOtherUserIsRejected(t *testin
 	}
 }
 
-// 多个用户同时保存同一个微信接收者：只放一个进来。判定与写入在同一个写事务里
+// 多个用户同时保存同一个 QQ 身份：只放一个进来。判定与写入在同一个写事务里
 // （BEGIN IMMEDIATE 即取写锁），后到的一方等前者提交后再判定。每轮 8 个请求抢同
-// 一个接收者、连抢 5 轮：两个请求几乎不重叠时「查后插」也碰不出重复，所以要凑够
+// 一个身份、连抢 5 轮：两个请求几乎不重叠时「查后插」也碰不出重复，所以要凑够
 // 并发才测得出判定与写入之间的窗口。
 func TestReceiverIdentity_concurrentSavesOfSameIdentityAdmitOne(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	env := setupWxQRMock(t)
 	const racers, rounds = 8, 5
 	routers := make([]*gin.Engine, 0, racers)
 	for i := range racers {
@@ -368,12 +334,15 @@ func TestReceiverIdentity_concurrentSavesOfSameIdentityAdmitOne(t *testing.T) {
 		body   string
 	}
 	for round := range rounds {
-		// 每人这一轮都重新扫码：上一轮保存成功的那个人，待钉凭据已被消费
-		for i, r := range routers {
-			wxScanAndConfirm(t, env, r, "B_RACE_"+strconv.Itoa(i), "race-u"+strconv.Itoa(i)+"@im.wechat")
+		openid := "race-" + strconv.Itoa(round)
+		// 每人这一轮都重新绑定同一身份（上一轮保存成功的那个人，内存绑定记录已被还原）
+		binds := map[int64]qqBoundCred{}
+		for i := range racers {
+			binds[int64(710+i)] = qqBoundCred{AppID: "race-app-" + strconv.Itoa(round), Secret: "s", OpenID: openid}
 		}
-		receiver := "race-" + strconv.Itoa(round) + "@im.wechat"
-		body := channelBody("wx_clawbot", "race", map[string]string{"receiver": receiver})
+		setOwnQQBinds(t, binds)
+		receiver := openid
+		body := channelBody("qq", "race", map[string]string{"openid": openid})
 		start := make(chan struct{})
 		results := make(chan outcome, racers)
 		for _, r := range routers {
@@ -404,11 +373,11 @@ func TestReceiverIdentity_concurrentSavesOfSameIdentityAdmitOne(t *testing.T) {
 			t.Errorf("第 %d 轮：成功 %d / 409 %d / 其它 %d, want 1/%d/0", round, ok, conflict, other, racers-1)
 		}
 		var n int
-		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_channels WHERE type='wx_clawbot' AND target LIKE ?`, `%"receiver":"`+receiver+`"%`).Scan(&n); err != nil {
+		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_channels WHERE type='qq' AND target LIKE ?`, `%"openid":"`+receiver+`"%`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		if n != 1 {
-			t.Errorf("第 %d 轮：同一接收者落库 %d 行, want 1", round, n)
+			t.Errorf("第 %d 轮：同一身份落库 %d 行, want 1", round, n)
 		}
 	}
 }
@@ -417,21 +386,19 @@ func TestReceiverIdentity_concurrentSavesOfSameIdentityAdmitOne(t *testing.T) {
 func TestCreateNotificationChannel_identityLookupFailureIsRejected(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	env := setupWxQRMock(t)
-	seedWxUser(t, wxIdLookup, "user")
 	// 判定要读 users.display_name：把这一列改名，让查询报错
 	if _, err := db.DB.Exec(`ALTER TABLE users RENAME COLUMN display_name TO display_name_unavailable`); err != nil {
 		t.Fatal(err)
 	}
-	user := newChannelHardeningRouter(h, wxIdLookup, "user")
-	wxScanAndConfirm(t, env, user, "B_LOOKUP", "wx-lookup@im.wechat")
-	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("wx_clawbot", "wx", map[string]string{"receiver": "x@im.wechat"}))
+	setOwnQQBind(t, hardeningUserID, qqBoundCred{AppID: "own-app", Secret: "own-sec", OpenID: "o-fail"})
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
+	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "lookup-fail", map[string]string{"openid": "o-fail"}))
 	if status != http.StatusInternalServerError || out["message_key"] != "notify.channelListQueryFailed" {
 		t.Fatalf("判定读库失败 status=%d key=%v, want 500 notify.channelListQueryFailed", status, out["message_key"])
 	}
 	// 这次保存的通道不得落库
 	var n int
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_channels WHERE user_id=? AND name='wx'`, wxIdLookup).Scan(&n); err != nil || n != 0 {
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_channels WHERE user_id=? AND name='lookup-fail'`, hardeningUserID).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("读库失败时仍落库 %d 行, want 0 (err=%v)", n, err)
 	}
 }
@@ -460,16 +427,14 @@ func TestReceiverIdentity_conflictParamFallbackAndSanitize(t *testing.T) {
 	// 端到端：没设置显示名用用户名；带换行的显示名压成单行
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	env := setupWxQRMock(t)
-	seedWxUser(t, wxIdParam, "user")
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES
-		(?, 'wx_clawbot', 'other-wx-1', '{"receiver":"p1@im.wechat","token":"tk"}', 1),
-		(?, 'wx_clawbot', 'other-wx-2', '{"receiver":"p2@im.wechat","token":"tk"}', 1)`, hardeningUser2ID, hardeningUser2ID); err != nil {
+		(?, 'qq', 'other-qq-1', '{"openid":"p1","appid":"param-app","secret":"tk"}', 1),
+		(?, 'qq', 'other-qq-2', '{"openid":"p2","appid":"param-app","secret":"tk"}', 1)`, hardeningUser2ID, hardeningUser2ID); err != nil {
 		t.Fatal(err)
 	}
-	user := newChannelHardeningRouter(h, wxIdParam, "user")
-	wxScanAndConfirm(t, env, user, "B_PARAM", "wx-param@im.wechat")
-	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("wx_clawbot", "wx-1", map[string]string{"receiver": "p1@im.wechat"}))
+	user := newChannelHardeningRouter(h, hardeningUserID, "user")
+	setOwnQQBind(t, hardeningUserID, qqBoundCred{AppID: "param-app", Secret: "tk", OpenID: "p1"})
+	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "mine-1", map[string]string{"openid": "p1"}))
 	if status != http.StatusConflict {
 		t.Fatalf("对方没设显示名 status=%d body=%v, want 409", status, out)
 	}
@@ -479,8 +444,8 @@ func TestReceiverIdentity_conflictParamFallbackAndSanitize(t *testing.T) {
 	if _, err := db.DB.Exec(`UPDATE users SET display_name=? WHERE id=?`, "李\n四", hardeningUser2ID); err != nil {
 		t.Fatal(err)
 	}
-	wxScanAndConfirm(t, env, user, "B_PARAM", "wx-param@im.wechat")
-	status, out = doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("wx_clawbot", "wx-2", map[string]string{"receiver": "p2@im.wechat"}))
+	setOwnQQBind(t, hardeningUserID, qqBoundCred{AppID: "param-app", Secret: "tk", OpenID: "p2"})
+	status, out = doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "mine-2", map[string]string{"openid": "p2"}))
 	if status != http.StatusConflict {
 		t.Fatalf("显示名带换行 status=%d body=%v, want 409", status, out)
 	}

@@ -72,7 +72,6 @@ test('日报模板键与事件正文模板键分离（类型派生）', () => {
   assert.equal(dailyBodyTplKey('webhook'), 'daily_payload_template')
   assert.equal(dailyBodyTplKey('email'), 'daily_body_template')
   assert.equal(dailyBodyTplKey('qq'), 'daily_content_template')
-  assert.equal(dailyBodyTplKey('wx_clawbot'), 'daily_content_template')
 })
 
 test('渲染模式生效值：显式优先，缺省只看日报模板键', () => {

@@ -31,7 +31,6 @@ func (h *Handlers) GetNotificationSettings(c *gin.Context) {
 		notify.KeySMTPHost, notify.KeySMTPPort, notify.KeySMTPUser, notify.KeySMTPPass, notify.KeySMTPFrom,
 		notify.KeySMTPTLS, notify.KeySMTPInsecure,
 		notify.KeyQQAppID, notify.KeyQQSecret,
-		notify.KeyWxBotCred,
 	)
 	warnAt, criticalAt := notify.BlockedThresholds()
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{

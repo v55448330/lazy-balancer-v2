@@ -44,14 +44,14 @@ test('CC-3：提示文案单行（zh ≤22 字 / en ≤40 字符）', () => {
     assert.ok(m, `找不到词条 ${key}`)
     return m![1]
   }
-  for (const key of ['wxSessionStaleHint', 'rebindIncompleteHint']) {
+  for (const key of ['rebindIncompleteHint']) {
     const z = pick(zh, key)
     const e = pick(en, key)
     assert.ok(z.length <= 22, `${key} 中文 ${z.length} 字 > 22：「${z}」`)
     assert.ok(e.length <= 40, `${key} 英文 ${e.length} 字符 > 40：「${e}」`)
   }
-  // 判别自检（R-1）：把中文文案换回旧长文案（60 字），同一判据必须判红。
-  const oldZh = zh.replace(/wxSessionStaleHint: '[^']*'/, "wxSessionStaleHint: '微信会话已失效（长时间无入站消息，iLink 上下文过期）。请让该微信先给机器人发一条消息重建会话，或重新扫码绑定。'")
-  assert.notEqual(oldZh, zh, '变异未生效：wxSessionStaleHint 词条形态变了')
-  assert.equal(pick(oldZh, 'wxSessionStaleHint').length <= 22, false, '旧长文案（60 字）必须判红')
+  // 判别自检（R-1）：把中文文案换成长文案，同一判据必须判红。
+  const oldZh = zh.replace(/rebindIncompleteHint: '[^']*'/, "rebindIncompleteHint: '绑定未完成：通道已停用，投递已暂停，旧机器人不可用时请重新完成绑定流程后重试。'")
+  assert.notEqual(oldZh, zh, '变异未生效：rebindIncompleteHint 词条形态变了')
+  assert.equal(pick(oldZh, 'rebindIncompleteHint').length <= 22, false, '旧长文案（38 字）必须判红')
 })

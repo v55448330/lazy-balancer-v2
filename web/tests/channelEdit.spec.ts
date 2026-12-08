@@ -46,27 +46,12 @@ test('未脱敏通道编辑保留原始 target 中的 bot 凭据', () => {
     appid: 'app-1',
     secret: 'secret-1',
   }, '只更新接收者键，不得销毁 per-channel appid/secret')
-  const wx = channelEditPayload({
-    name: 'wx-a',
-    targetValue: 'receiver-new',
-    type: 'wx_clawbot',
-    targetMasked: false,
-    originalTarget: JSON.stringify({ receiver: 'old', token: 'tok', baseurl: 'https://wx.test', account_id: 'acc' }),
-  })
-  assert.ok(wx.target, 'wx target 必须提交')
-  assert.deepEqual(JSON.parse(wx.target), {
-    receiver: 'receiver-new',
-    token: 'tok',
-    baseurl: 'https://wx.test',
-    account_id: 'acc',
-  })
 })
 
 test('类型→target 键映射与通道 target JSON 契约一致', () => {
   assert.equal(channelTargetKey('webhook'), 'url')
   assert.equal(channelTargetKey('email'), 'email')
   assert.equal(channelTargetKey('qq'), 'openid')
-  assert.equal(channelTargetKey('wx_clawbot'), 'receiver')
   assert.equal(channelTargetKey('unknown'), 'target', '未知类型回落 target 键')
 })
 

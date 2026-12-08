@@ -54,18 +54,17 @@ type NotificationRule struct {
 
 // RuleChannel 规则关联的通道摘要。
 type RuleChannel struct {
-	ID           int64  `json:"id"`
-	Type         string `json:"type"`
-	Name         string `json:"name"`
-	LastTestOK   bool   `json:"last_test_ok"`
-	SessionReady bool   `json:"session_ready"` // wx 会话上下文就绪（在线≠就绪；失效=会话待刷新）
+	ID         int64  `json:"id"`
+	Type       string `json:"type"`
+	Name       string `json:"name"`
+	LastTestOK bool   `json:"last_test_ok"`
 }
 
 // sanitizeRuleChannelIDs 规则保存时的通道就绪清洗（2026-11-22 用户裁定）：
-// 剔除已停用/不存在的通道、「已知测试失败」（last_test_at 非空且
-// last_test_ok=0——从未测试保留，未测≠失败）与「微信会话未就绪」（会话
-// 待刷新）的通道——失效通道自动取消选择，不再允许发送；重新绑定/测试通过
-// 后用户可再选。返回保序子集；显式空数组语义由调用方保留（'[]' 不经过此处）。
+// 剔除已停用/不存在的通道与「已知测试失败」（last_test_at 非空且
+// last_test_ok=0——从未测试保留，未测≠失败）的通道——失效通道自动取消选择，
+// 不再允许发送；测试通过后用户可再选。返回保序子集；显式空数组语义由调用方
+// 保留（'[]' 不经过此处）。
 func sanitizeRuleChannelIDs(database interface{ QueryRow(string, ...any) *sql.Row }, userID int64, ids []int64) []int64 {
 	if len(ids) == 0 {
 		return ids
@@ -81,9 +80,6 @@ func sanitizeRuleChannelIDs(database interface{ QueryRow(string, ...any) *sql.Ro
 			continue
 		}
 		if lastTestAt != "" && testOK == 0 {
-			continue
-		}
-		if typ == "wx_clawbot" && !notify.WxSessionReady(target) {
 			continue
 		}
 		out = append(out, id)
@@ -134,9 +130,6 @@ func (h *Handlers) GetNotificationRules(c *gin.Context) {
 			chRows.Close()
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.rulesQueryFailed", err))
 			return
-		}
-		if ch.Type == "wx_clawbot" {
-			ch.SessionReady = notify.WxSessionReady(target)
 		}
 		allChannels = append(allChannels, ch)
 	}

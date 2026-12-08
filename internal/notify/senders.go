@@ -1,12 +1,11 @@
 package notify
 
 // 通道适配器注册表：每个通道类型一个 Sender（发送+测试）。发送均短连按需
-// （webhook/email/MCP）或经连接管理器单例下发（QQ/微信长连由连接器 Daemon
+// （webhook/email/MCP）或经连接管理器单例下发（QQ 长连由连接器 Daemon
 // 维护，Sender 只把消息交给连接管理器队列——连接离线时返回明确错误）。
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -132,12 +131,5 @@ func TestChannel(ctx context.Context, typ, targetJSON string, restricted bool) e
 	if restricted {
 		ctx = withRestrictedOutbound(ctx)
 	}
-	err := testChannel(ctx, typ, targetJSON)
-	if err != nil {
-		// 属主不是管理员的微信通道：回执里的端点打码（投递记录侧在 sendOneChannel 同口径）。
-		if masked := restrictedBotSendError(restricted, typ, err.Error()); masked != err.Error() {
-			return errors.New(masked)
-		}
-	}
-	return err
+	return testChannel(ctx, typ, targetJSON)
 }
