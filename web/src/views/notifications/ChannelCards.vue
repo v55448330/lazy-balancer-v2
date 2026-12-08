@@ -148,10 +148,9 @@
                 <FormNote :text="t('app.notification.channels.fsPairCountdown', { time: fsCountdownText })" class="bind-tip" />
                 <p class="bind-await-line"><span v-for="(p, i) in fsParts(t('app.notification.channels.feishuPairAwait'), fsPairCode)" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
               </template>
-              <el-alert v-if="fsPairPhase === 'confirmed'" type="success" :closable="false" show-icon class="bind-success-alert">
+              <el-alert v-if="fsPairPhase === 'confirmed' && fsPairJustConfirmed" type="success" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindConfirmed') }}</template>
               </el-alert>
-              <p v-if="fsPairPhase === 'awaiting'" class="bind-await-line"><span v-for="(p, i) in fsParts(t('app.notification.channels.feishuPairAwait'), fsPairCode)" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
             </div>
             <FormNote v-if="fsPairPhase === 'confirmed' && drawerForm.targetValue" :text="t('app.notification.channels.bindReceiverCaptured', { id: drawerForm.targetValue })" class="bind-receiver" />
           </div>
@@ -803,6 +802,9 @@ onUnmounted(() => {
 // 长连接入站匹配→REST 轮询取接收者）。会话在服务端按用户隔离，10min TTL；
 // 发起/轮询各有限流（后端 notify.bindRateLimited）。=====
 const fsPairPhase = ref<'idle' | 'awaiting' | 'confirmed'>('idle')
+// 刚刚在本次弹框会话内配对成功（区别于「编辑已绑定通道的回显」——回显态不弹
+// 绑定成功提示，按钮直接是重新生成配对码）。
+const fsPairJustConfirmed = ref(false)
 const fsPairLoading = ref(false)
 const fsPairCode = ref('')
 const fsPairExpiresAt = ref<number | null>(null)
@@ -859,6 +861,7 @@ const pollFeishuPair = (): void => {
         drawerForm.value.fsReceiverType = res.data.receive_id_type === 'chat_id' ? 'chat_id' : 'open_id'
         drawerForm.value.targetValue = res.data.receive_id
         fsPairPhase.value = 'confirmed'
+        fsPairJustConfirmed.value = true
         fsPairCode.value = ''
         stopFeishuPairPolling()
         return
@@ -871,6 +874,7 @@ const pollFeishuPair = (): void => {
 const cancelFeishuPair = async (): Promise<void> => {
   stopFeishuPairPolling()
   fsPairPhase.value = 'idle'
+  fsPairJustConfirmed.value = false
   fsPairCode.value = ''
   fsPairExpiresAt.value = null
   fsPairLeft.value = 0
@@ -1104,6 +1108,10 @@ const openEdit = (ch: NotificationChannel): void => {
       drawerForm.value.fsReceiverType = parsed.receive_id_type === 'chat_id' ? 'chat_id' : 'open_id'
     } catch { /* 坏 target 走表单默认态 */ }
     drawerForm.value.fsAppSecret = ''
+    // 已绑定回显：确认态展示已捕获接收者 + 重新生成配对码按钮（不弹「绑定成功」，
+    // fsPairJustConfirmed=false）；无接收者=未绑定，走 idle 生成流程。
+    fsPairPhase.value = drawerForm.value.targetValue ? 'confirmed' : 'idle'
+    fsPairJustConfirmed.value = false
   }
   // 回填既有样式（style_config JSON → 表单；缺省键=默认形态；未知键进
   // styleExtras 原样带回，保存不得抹掉）
