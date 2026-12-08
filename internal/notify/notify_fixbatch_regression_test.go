@@ -12,7 +12,6 @@ package notify
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"net"
 	"strings"
 	"sync"
@@ -668,26 +667,12 @@ func TestEmailDailyReportContentTypeFollowsRenderedFormat(t *testing.T) {
 	}
 }
 
-// decodeMailBodyForTest 取 RFC822 正文（首个空行后 base64）解码还原。
+// decodeMailBodyForTest 取 RFC822 正文解码还原（html 邮件为 multipart/related，
+// 取首段 text/html；统一实现在 decodeRFC822FirstPart）。
 func decodeMailBodyForTest(t *testing.T, data string) string {
 	t.Helper()
-	var b64 strings.Builder
-	inBody := false
-	for _, line := range strings.Split(data, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if inBody && line != "" {
-			b64.WriteString(line)
-			continue
-		}
-		if line == "" {
-			inBody = true
-		}
-	}
-	body, err := base64.StdEncoding.DecodeString(b64.String())
-	if err != nil {
-		t.Fatalf("正文 base64 解码失败: %v", err)
-	}
-	return string(body)
+	_, body := decodeRFC822FirstPart(t, data)
+	return body
 }
 
 // ---- MCP 推送前置通道过滤 ------------------------------------

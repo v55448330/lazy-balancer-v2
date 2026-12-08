@@ -897,33 +897,62 @@ func renderDailyFromValues(date string, values map[string]string, items []string
 		raw, _ := json.MarshalIndent(obj, "", "  ")
 		return string(raw)
 	case "html":
-		// 版式（2026-11-22 第四轮裁定）：表头带/数据周期行/分区/指标表/页脚
-		// 共用同一 28px 内容列（旧版表头全宽+分区 24px 缩进+周期条独立内边距
-		// 三种错位）；分区用色条标题+分隔线，不再嵌套缩进卡。
-		sectionAccent := []string{"#3b82f6", "#ef4444", "#f59e0b", "#8b5cf6", "#06b6d4", "#64748b"}
+		// 信函版式（2026-12-08 用户裁定，取代 2026-11-22 的色条分区+指标卡网格）：
+		// 浅灰画布+白卡、品牌行（内嵌 logo）+品牌色横线、大标题、称呼与概述、
+		// 关键指标汇总行（标签列右侧竖线）、各分节小号灰标题+「标签|数值」行、
+		// 结尾提示与署名。直角：全程无圆角。全部分节共用同一 40px 内容列。
 		var b strings.Builder
-		b.WriteString(`<div style="max-width:640px;margin:0 auto;font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif;background:#ffffff;border:1px solid #e2e8f0;">`)
-		fmt.Fprintf(&b, `<div style="background:linear-gradient(135deg,#1e293b 0%%,#334155 100%%);padding:22px 28px;"><table style="width:100%%;border-collapse:collapse;"><tr><td style="color:#f8fafc;font-size:17px;font-weight:600;letter-spacing:.5px;">📊 %s 每日报告</td><td align="right" style="vertical-align:middle;"><span style="background:rgba(255,255,255,.14);color:#e2e8f0;font-size:12px;padding:4px 12px;border:1px solid rgba(255,255,255,.22);">%s</span></td></tr></table></div>`,
-			html.EscapeString(brand), html.EscapeString(date))
-		fmt.Fprintf(&b, `<div style="padding:0 28px;"><p style="margin:14px 0 4px;color:#94a3b8;font-size:12px;">数据周期 %s · 生成于 %s</p>`, html.EscapeString(date), now)
-		first := true
-		for si, sec := range dailySections {
+		b.WriteString(`<div style="background:#f1f5f9;padding:32px 12px;font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif;">`)
+		b.WriteString(`<div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;color:#0f172a;">`)
+		col := func(pad string, inner string) {
+			fmt.Fprintf(&b, `<div style="padding:%s;"><div style="padding:0 40px;">%s</div></div>`, pad, inner)
+		}
+		brandEsc, dateEsc := html.EscapeString(brand), html.EscapeString(date)
+		// 品牌行 + 品牌色横线
+		fmt.Fprintf(&b, `<div style="padding:28px 0 0;"><div style="padding:0 40px;"><table role="presentation" style="border-collapse:collapse;"><tr><td style="width:38px;vertical-align:middle;padding:0;"><img src="cid:%s" width="28" height="28" alt="" style="display:block;width:28px;height:28px;border:0;"></td><td style="vertical-align:middle;padding:0;font-size:20px;font-weight:600;line-height:28px;">%s</td></tr></table></div></div><div style="padding:14px 0 0;"><div style="padding:0 40px;"><div style="height:2px;line-height:2px;background:#3b82f6;font-size:0;">&nbsp;</div></div></div>`, emailLogoCID, brandEsc)
+		var letter strings.Builder
+		// 大标题 + 称呼与概述
+		fmt.Fprintf(&letter, `<div style="font-size:24px;font-weight:700;line-height:1.3;">%s 每日报告</div>`, dateEsc)
+		fmt.Fprintf(&letter, `<p style="margin:18px 0 0;font-size:14px;line-height:1.8;color:#334155;">您好！</p>`)
+		fmt.Fprintf(&letter, `<p style="margin:4px 0 0;font-size:14px;line-height:1.8;color:#334155;">以下是 %s 在 %s 的运行情况概览：</p>`, brandEsc, dateEsc)
+		// 关键指标汇总行（与分节互斥：进汇总的指标不在分节里重复）
+		letterKV := map[string]string{}
+		for _, r := range secRows(dailySummaryItems, enabled, label, val) {
+			letterKV[r[2]] = r[1]
+		}
+		if len(letterKV) > 0 {
+			letter.WriteString(`<table role="presentation" style="border-collapse:collapse;margin-top:20px;">`)
+			for _, r := range secRows(dailySummaryItems, enabled, label, val) {
+				fmt.Fprintf(&letter, `<tr><td style="padding:7px 28px 7px 0;border-right:1px solid #e5e7eb;font-size:14px;font-weight:600;white-space:nowrap;">%s</td><td style="padding:7px 0 7px 28px;font-size:14px;">%s</td></tr>`, html.EscapeString(r[0]), html.EscapeString(groupDigits(r[1])))
+			}
+			letter.WriteString(`</table>`)
+		}
+		hr := `<div style="margin-top:24px;border-top:1px solid #e5e7eb;font-size:0;line-height:0;">&nbsp;</div>`
+		// 分节：小号灰标题 + 行
+		for _, sec := range dailySections {
 			rows := secRows(sec.items, enabled, label, val)
-			if len(rows) == 0 {
+			filtered := rows[:0:0]
+			for _, r := range rows {
+				if _, done := letterKV[r[2]]; done {
+					continue
+				}
+				filtered = append(filtered, r)
+			}
+			if len(filtered) == 0 {
 				continue
 			}
-			accent := sectionAccent[si%len(sectionAccent)]
-			divider := "border-top:1px solid #f1f5f9;"
-			if first {
-				divider = ""
-				first = false
-			}
-			fmt.Fprintf(&b, `<div style="%spadding:16px 0 14px;">`, divider)
-			fmt.Fprintf(&b, `<div style="display:inline-block;width:4px;height:14px;background:%s;margin-right:8px;vertical-align:-1px;"></div><span style="font-size:14px;font-weight:600;color:#0f172a;">%s %s</span>`, accent, sec.emoji, html.EscapeString(sec.title))
-			b.WriteString(renderDailyHTMLSection(sec.title, rows))
-			b.WriteString(`</div>`)
+			letter.WriteString(hr)
+			fmt.Fprintf(&letter, `<div style="margin-top:22px;font-size:13px;color:#64748b;">%s</div>`, html.EscapeString(sec.title))
+			letter.WriteString(renderDailyHTMLSection(sec.title, filtered))
 		}
-		fmt.Fprintf(&b, `<p style="margin:8px 0 18px;color:#94a3b8;font-size:11px;text-align:center;">此邮件由 %s 通知中心自动发送</p></div></div>`, html.EscapeString(brand))
+		// 结尾提示 + 署名
+		letter.WriteString(hr)
+		fmt.Fprintf(&letter, `<p style="margin:20px 0 0;font-size:12px;line-height:1.8;color:#94a3b8;">此报告由 %s 通知中心自动发送，可在 通知中心 › 日报 调整内容与发送时间。</p>`, brandEsc)
+		letter.WriteString(`<p style="margin:22px 0 0;font-size:14px;line-height:1.5;color:#334155;">此致</p>`)
+		fmt.Fprintf(&letter, `<p style="margin:4px 0 0;font-size:14px;font-weight:700;line-height:1.5;">%s 团队</p>`, brandEsc)
+		col("28px 0 8px", letter.String())
+		col("20px 0 28px", ``)
+		b.WriteString(`</div></div>`)
 		return b.String()
 	case "markdown":
 		// QQ 原生 markdown 支持 #/## 标题、**加粗**、> 引用、- 列表（官方文档），
@@ -1050,8 +1079,9 @@ func mdMultiValueTable(item, value string) (string, bool) {
 	return "", false
 }
 
-// renderDailyHTMLSection 按分区内容选择版式：状态块/指标网格/明细表。
-// 邮件客户端只支持内联样式与 table 布局，故不复用前端卡片组件。
+// renderDailyHTMLSection 分节内容（信函版式）：状态行/「标签|数值」行/明细表，
+// 全部单栏细线、直角、无底色块。邮件客户端只支持内联样式与 table 布局，故不
+// 复用前端卡片组件。
 func renderDailyHTMLSection(title string, rows [][3]string) string {
 	esc := html.EscapeString
 	kv := map[string]string{}
@@ -1059,138 +1089,118 @@ func renderDailyHTMLSection(title string, rows [][3]string) string {
 		kv[r[2]] = r[1]
 	}
 	has := func(id string) bool { return kv[id] != "" }
-	kpi := func(id string) string {
-		if !has(id) {
-			return ""
-		}
-		label, value := "", kv[id]
+	labelOf := func(id string) string {
 		for _, r := range rows {
 			if r[2] == id {
-				label = r[0]
-				break
+				return r[0]
 			}
 		}
-		return `<td width="50%" style="background:#f8fafc;border:1px solid #e2e8f0;padding:10px 12px;vertical-align:top;"><div style="color:#64748b;font-size:11px;">` + esc(label) + `</div><div style="color:#0f172a;font-size:17px;font-weight:700;margin-top:3px;">` + esc(value) + `</div></td>`
+		return id
 	}
-	grid := func(ids []string) string {
-		var cells []string
-		for _, id := range ids {
-			if c := kpi(id); c != "" {
-				cells = append(cells, c)
-			}
-		}
-		if len(cells) == 0 {
-			return ""
-		}
+	const cellBorder = `border-bottom:1px solid #f1f5f9;`
+	metaTable := func(ids []string) string {
 		var b strings.Builder
-		b.WriteString(`<table role="presentation" style="width:100%;border-collapse:separate;border-spacing:6px;margin-top:8px;">`)
-		for i := 0; i < len(cells); i += 2 {
+		b.WriteString(`<table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:6px;">`)
+		for _, id := range ids {
+			if !has(id) {
+				continue
+			}
+			fmt.Fprintf(&b, `<tr><td style="padding:8px 16px 8px 0;%scolor:#334155;">%s</td><td align="right" style="padding:8px 0;%s">%s</td></tr>`, cellBorder, esc(labelOf(id)), cellBorder, esc(groupDigits(kv[id])))
+		}
+		b.WriteString(`</table>`)
+		return b.String()
+	}
+	// 明细表：表头无底色、细线下边线；数值列右对齐。
+	detailTable := func(head []string, body [][]string) string {
+		var b strings.Builder
+		b.WriteString(`<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;"><tr>`)
+		for i, h := range head {
+			al := "left"
+			if i > 0 && i < len(head)-1 {
+				al = "right"
+			}
+			fmt.Fprintf(&b, `<th align="%s" style="padding:7px 6px;border-bottom:1px solid #e5e7eb;color:#64748b;font-weight:600;">%s</th>`, al, esc(h))
+		}
+		b.WriteString(`</tr>`)
+		for _, r := range body {
 			b.WriteString(`<tr>`)
-			b.WriteString(cells[i])
-			if i+1 < len(cells) {
-				b.WriteString(cells[i+1])
-			} else {
-				b.WriteString(`<td width="50%"></td>`)
+			for i, c := range r {
+				al, color := "left", "#0f172a"
+				if i > 0 && i < len(r)-1 {
+					al = "right"
+				}
+				if i == len(r)-1 && len(r) > 2 {
+					color = "#64748b"
+				}
+				fmt.Fprintf(&b, `<td align="%s" style="padding:7px 6px;border-bottom:1px solid #f1f5f9;color:%s;">%s</td>`, al, color, esc(c))
 			}
 			b.WriteString(`</tr>`)
 		}
 		b.WriteString(`</table>`)
 		return b.String()
 	}
-	metaTable := func(ids []string) string {
-		var b strings.Builder
-		b.WriteString(`<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;">`)
-		for _, id := range ids {
-			if !has(id) {
-				continue
-			}
-			label := ""
-			for _, r := range rows {
-				if r[2] == id {
-					label = r[0]
-					break
-				}
-			}
-			fmt.Fprintf(&b, `<tr><td style="padding:5px 8px;color:#64748b;border-bottom:1px solid #f1f5f9;white-space:nowrap;">%s</td><td align="right" style="padding:5px 0;color:#0f172a;font-weight:600;border-bottom:1px solid #f1f5f9;">%s</td></tr>`, esc(label), esc(kv[id]))
-		}
-		b.WriteString(`</table>`)
-		return b.String()
-	}
-	multiTable := func(id, head string) string {
-		lines := strings.Split(kv[id], "\n")
-		if id == "nodes_summary" {
-			type nr struct{ node, req, blocked, ips, note string }
-			var out []nr
-			for _, ln := range lines {
-				m := nodesSummaryLine.FindStringSubmatch(ln)
-				if m == nil {
-					return metaTable([]string{id})
-				}
-				out = append(out, nr{m[1], m[2], m[3], m[4], strings.TrimPrefix(strings.TrimSpace(m[5]), "· ")})
-			}
-			var b strings.Builder
-			b.WriteString(`<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;"><tr style="background:#f8fafc;">` + `<th align="left" style="padding:6px;color:#64748b;font-weight:600;">节点</th><th align="right" style="padding:6px;color:#64748b;font-weight:600;">请求</th><th align="right" style="padding:6px;color:#64748b;font-weight:600;">拦截</th><th align="right" style="padding:6px;color:#64748b;font-weight:600;">独立IP</th><th align="left" style="padding:6px;color:#64748b;font-weight:600;">备注</th></tr>`)
-			for _, r := range out {
-				fmt.Fprintf(&b, `<tr><td style="padding:6px;border-top:1px solid #f1f5f9;">%s</td><td align="right" style="padding:6px;border-top:1px solid #f1f5f9;">%s</td><td align="right" style="padding:6px;border-top:1px solid #f1f5f9;">%s</td><td align="right" style="padding:6px;border-top:1px solid #f1f5f9;">%s</td><td style="padding:6px;border-top:1px solid #f1f5f9;color:#64748b;">%s</td></tr>`, esc(r.node), esc(r.req), esc(r.blocked), esc(r.ips), esc(r.note))
-			}
-			b.WriteString(`</table>`)
-			return b.String()
-		}
-		var b strings.Builder
-		b.WriteString(`<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;"><tr style="background:#f8fafc;"><th align="left" style="padding:6px;color:#64748b;font-weight:600;">` + esc(head) + `</th><th align="right" style="padding:6px;color:#64748b;font-weight:600;">次数</th></tr>`)
-		for _, ln := range lines {
-			i := strings.LastIndex(ln, "×")
-			if i < 0 {
+	multiTable := func(id string, head []string, cols func(string) []string) string {
+		var body [][]string
+		for _, ln := range strings.Split(kv[id], "\n") {
+			if c := cols(ln); c != nil {
+				body = append(body, c)
+			} else {
 				return metaTable([]string{id})
 			}
-			fmt.Fprintf(&b, `<tr><td style="padding:6px;border-top:1px solid #f1f5f9;">%s</td><td align="right" style="padding:6px;border-top:1px solid #f1f5f9;">%s</td></tr>`, esc(strings.TrimSpace(ln[:i])), esc(strings.TrimSpace(ln[i+len("×"):])))
 		}
-		b.WriteString(`</table>`)
-		return b.String()
+		return detailTable(head, body)
+	}
+	lastSplit := func(sep string) func(string) []string {
+		return func(ln string) []string {
+			i := strings.LastIndex(ln, sep)
+			if i < 0 {
+				return nil
+			}
+			return []string{strings.TrimSpace(ln[:i]), strings.TrimSpace(ln[i+len(sep):])}
+		}
 	}
 	switch title {
 	case "服务状态":
 		var b strings.Builder
 		if has("cluster_status") {
-			color := "#16a34a"
+			marker := "#16a34a"
 			if !strings.Contains(kv["cluster_status"], "正常") {
-				color = "#d97706"
+				marker = "#d97706"
 			}
-			fmt.Fprintf(&b, `<div style="margin-top:10px;background:#f8fafc;border:1px solid #e2e8f0;padding:10px 12px;"><span style="display:inline-block;width:7px;height:7px;border-radius:50%%;background:%s;margin-right:8px;"></span><span style="color:#64748b;font-size:12px;">集群状态</span><span style="float:right;color:#0f172a;font-size:13px;font-weight:700;">%s</span></div>`, color, esc(kv["cluster_status"]))
+			fmt.Fprintf(&b, `<table role="presentation" style="width:100%%;border-collapse:collapse;font-size:14px;margin-top:6px;"><tr><td style="width:9px;padding:8px 0;"><div style="width:8px;height:8px;background:%s;font-size:0;line-height:0;">&nbsp;</div></td><td style="padding:8px 0;color:#334155;">%s</td><td align="right" style="padding:8px 0;font-weight:600;">%s</td></tr></table>`, marker, esc(labelOf("cluster_status")), esc(kv["cluster_status"]))
 		}
 		if has("nodes_summary") {
-			b.WriteString(`<div style="margin-top:10px;color:#64748b;font-size:11px;">各节点摘要</div>`)
-			b.WriteString(multiTable("nodes_summary", "节点"))
+			b.WriteString(multiTable("nodes_summary", []string{"节点", "请求", "拦截", "独立IP", "备注"}, func(ln string) []string {
+				m := nodesSummaryLine.FindStringSubmatch(ln)
+				if m == nil {
+					return nil
+				}
+				note := strings.TrimSpace(m[5])
+				if note != "" {
+					note = strings.TrimPrefix(note, "· ")
+				}
+				return []string{m[1], groupDigits(m[2]), groupDigits(m[3]), groupDigits(m[4]), note}
+			}))
 		}
 		b.WriteString(metaTable([]string{"uptime", "app_version"}))
 		return b.String()
-	case "全局概览":
-		return grid([]string{"requests", "allowed", "distinct_ips", "bandwidth", "peak_qps"})
 	case "安全风险":
 		var b strings.Builder
-		b.WriteString(grid([]string{"blocked", "logged", "cc_triggered", "autoban"}))
-		b.WriteString(metaTable([]string{"attack_top", "threat_db"}))
+		b.WriteString(metaTable([]string{"logged", "cc_triggered", "autoban", "attack_top", "threat_db"}))
 		if has("top_ips") {
-			b.WriteString(`<div style="margin-top:10px;color:#64748b;font-size:11px;">TOP 攻击源 IP</div>`)
-			b.WriteString(multiTable("top_ips", "攻击源 IP"))
+			b.WriteString(multiTable("top_ips", []string{labelOf("top_ips"), "次数"}, lastSplit("×")))
 		}
 		if has("top_paths") {
-			b.WriteString(`<div style="margin-top:10px;color:#64748b;font-size:11px;">TOP 攻击路径</div>`)
-			b.WriteString(multiTable("top_paths", "攻击路径"))
+			b.WriteString(multiTable("top_paths", []string{labelOf("top_paths"), "次数"}, lastSplit("×")))
 		}
 		return b.String()
 	case "证书状态":
 		var b strings.Builder
-		b.WriteString(grid([]string{"cert_status"}))
+		b.WriteString(metaTable([]string{"cert_status"}))
 		if has("cert_expiring") {
-			b.WriteString(`<div style="margin-top:10px;color:#64748b;font-size:11px;">临期证书</div>`)
-			b.WriteString(multiTable("cert_expiring", "域名"))
+			b.WriteString(multiTable("cert_expiring", []string{labelOf("cert_expiring"), "到期日"}, lastSplit("·")))
 		}
 		return b.String()
-	case "接入与任务":
-		return grid([]string{"api_calls", "mcp_calls", "task_status", "backup_status"})
-	case "用户认证":
-		return grid([]string{"login_status"})
 	}
 	return metaTable(func() []string {
 		var ids []string
@@ -1200,6 +1210,40 @@ func renderDailyHTMLSection(title string, rows [][3]string) string {
 		return ids
 	}())
 }
+
+// groupDigits 纯十进制整数按千位分组（224641 → 224,641）；其它形态（带单位、
+// 文字、空串）原样返回。只用于邮件信函版式的展示层，值映射与其它格式不变。
+func groupDigits(v string) string {
+	if v == "" || strings.ContainsAny(v, "+-.,") {
+		return v
+	}
+	for _, c := range v {
+		if c < '0' || c > '9' {
+			return v
+		}
+	}
+	return humanGroups(v)
+}
+
+// humanGroups 给纯数字串插入千位逗号。
+func humanGroups(v string) string {
+	var b strings.Builder
+	pre := len(v) % 3
+	if pre > 0 {
+		b.WriteString(v[:pre])
+	}
+	for i := pre; i < len(v); i += 3 {
+		if b.Len() > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(v[i : i+3])
+	}
+	return b.String()
+}
+
+// dailySummaryItems 信函版式「关键指标汇总行」的指标与顺序（请求→放行→拦截→
+// 独立 IP）；启用且非空的才出行。
+var dailySummaryItems = []string{"requests", "allowed", "blocked", "distinct_ips"}
 
 // nodesSummaryLine 节点摘要行契约：`节点：请求 N · 拦截 N · 独立IP N[ · 附加]`
 var nodesSummaryLine = regexp.MustCompile(`^([^：]+)：请求 (\d+) · 拦截 (\d+) · 独立IP (\d+)(.*)$`)

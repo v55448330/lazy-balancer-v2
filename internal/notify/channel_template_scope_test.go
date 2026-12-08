@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -62,24 +63,64 @@ func scopeTestEmail(t *testing.T, style, channelTpl string, msg Message) (string
 		t.Fatalf("email send failed: %s", res.errMsg)
 	}
 	_, _, data := srv.capture()
+	// html 邮件是 multipart/related（text/html + 内嵌 logo）：取首段（正文）的
+	// Content-Type 与解码后的正文；纯文本邮件只有单段。
+	contentType, body := decodeRFC822FirstPart(t, data)
+	return contentType, body
+}
+
+// decodeRFC822FirstPart 解析邮件：返回 (正文档的 Content-Type 头, base64 解码后的
+// 正文)。html 邮件为 multipart/related（首段 text/html + 内嵌 logo），取首段；
+// 纯文本邮件为单段。正文档 = 其段头空行之后、下一段分界之前的内容。
+func decodeRFC822FirstPart(t *testing.T, data string) (string, string) {
+	t.Helper()
+	lines := strings.Split(data, "\n")
+	boundary := ""
+	// 阶段 0：顶层头；阶段 1：首段头；阶段 2：首段正文
+	phase := 0
 	contentType := ""
 	var b64 strings.Builder
-	inBody := false
-	for _, line := range strings.Split(data, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if strings.HasPrefix(line, "Content-Type:") {
-			contentType = line
+	for _, raw := range lines {
+		line := strings.TrimRight(raw, "\r")
+		switch phase {
+		case 0:
+			if strings.HasPrefix(line, "Content-Type:") {
+				contentType = line
+				if _, params, err := mime.ParseMediaType(strings.TrimSpace(strings.TrimPrefix(line, "Content-Type:"))); err == nil {
+					boundary = params["boundary"]
+				}
+			}
+			if line == "" {
+				phase = 1
+				if boundary == "" {
+					phase = 2 // 单段邮件：头后即正文
+				}
+			}
+		case 1:
+			if boundary != "" && strings.HasPrefix(line, "--"+boundary) {
+				continue // 首段起始分界行
+			}
+			if strings.HasPrefix(line, "Content-Type:") && boundary != "" {
+				contentType = line
+			}
+			if line == "" {
+				phase = 2
+			}
+		case 2:
+			if boundary != "" && strings.HasPrefix(line, "--"+boundary) {
+				phase = 3
+			}
+			if line != "" && phase == 2 {
+				b64.WriteString(line)
+			}
 		}
-		if inBody && line != "" {
-			b64.WriteString(line)
-		}
-		if line == "" {
-			inBody = true
-		}
+	}
+	if phase < 2 {
+		t.Fatalf("邮件缺段头/正文分隔: %q", data)
 	}
 	decoded, err := base64.StdEncoding.DecodeString(b64.String())
 	if err != nil {
-		t.Fatalf("正文 base64 解码失败: %v", err)
+		t.Fatalf("正文 base64 解码失败: %v（原始 %q）", err, b64.String()[:min(80, b64.Len())])
 	}
 	return contentType, string(decoded)
 }

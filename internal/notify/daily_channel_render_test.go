@@ -47,7 +47,7 @@ func TestRenderDailyForChannel_channelFormats(t *testing.T) {
 	}
 
 	email := renderDailyForChannel(msg, "email", "")
-	if !strings.Contains(email, "<table") || !strings.Contains(email, "1200") || strings.Contains(email, "攻击") {
+	if !strings.Contains(email, "<table") || !strings.Contains(email, "1,200") || strings.Contains(email, "攻击") {
 		t.Fatalf("email 渲染非 HTML 或未裁剪: %s", email)
 	}
 

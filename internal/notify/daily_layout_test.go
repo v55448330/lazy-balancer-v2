@@ -7,6 +7,7 @@ package notify
 //  2. HTML 版式统一宽度——表头带、数据周期行、分区卡、指标表、页脚全部
 //     落在同一内容列（同一左右内边距），不再出现表头宽/表格窄的三种错位。
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -46,11 +47,17 @@ func TestRenderDailyHTML_unifiedContentColumn(t *testing.T) {
 			t.Fatalf("遗留错位样式 %q 仍存在（表头/表格/分区须同一内容列）", legacy)
 		}
 	}
-	// 统一内容列：唯一水平内边距值（28px）贯穿表头带与正文容器
-	if !strings.Contains(html, "padding:22px 28px") || !strings.Contains(html, "padding:0 28px") {
-		t.Fatal("表头带与正文未共享同一 28px 内容列（宽度仍会错位）")
+	// 统一内容列（信函版式，2026-12-08）：品牌行/横线/正文各自只有唯一水平
+	// 内边距值（40px），不再有第二种水平内边距
+	if strings.Count(html, "padding:0 40px;") < 3 || strings.Contains(html, "padding:22px 28px") {
+		t.Fatal("品牌行与正文未共享同一 40px 内容列（宽度仍会错位）")
 	}
-	if strings.Index(html, "服务状态") > strings.Index(html, "全局概览") {
+	// 两值水平内边距只允许出现在最外层画布（padding:32px 12px）
+	if n := len(regexp.MustCompile(`padding:[0-9]+px [0-9]+px;`).FindAllString(html, -1)); n != 1 || !strings.Contains(html, "padding:32px 12px") {
+		t.Fatalf("两值水平内边距 %d 处（只允许画布 1 处；卡片内统一 padding:0 40px）", n)
+	}
+	// 信函版式：全局概览的标量指标进了汇总区，分节首位是服务状态
+	if i := strings.Index(html, "服务状态"); i <= 0 || i > strings.Index(html, "安全风险") || i < strings.Index(html, "运行情况概览") {
 		t.Fatal("HTML 服务状态未前置")
 	}
 }

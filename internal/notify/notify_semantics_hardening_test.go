@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log"
@@ -62,22 +61,8 @@ func resetSMTPCapture(s *fakeSMTPServer) {
 // decodeMailBody 取 RFC822 base64 正文（首个空行之后）。
 func decodeMailBody(t *testing.T, raw string) string {
 	t.Helper()
-	var b64 strings.Builder
-	inBody := false
-	for _, line := range strings.Split(raw, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if inBody && line != "" {
-			b64.WriteString(line)
-		}
-		if line == "" {
-			inBody = true
-		}
-	}
-	body, err := base64.StdEncoding.DecodeString(b64.String())
-	if err != nil {
-		t.Fatalf("正文 base64 解码失败: %v（原始 %q）", err, b64.String())
-	}
-	return string(body)
+	_, body := decodeRFC822FirstPart(t, raw)
+	return body
 }
 
 func TestEmailHTMLTemplate_escapesPlaceholderValues(t *testing.T) {

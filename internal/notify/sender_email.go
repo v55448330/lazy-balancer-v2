@@ -9,8 +9,10 @@ package notify
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +20,7 @@ import (
 	"mime"
 	"net"
 	"net/smtp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -256,8 +259,10 @@ func sendSMTPMail(ctx context.Context, host, port, user, pass, from, to, subject
 	return c.Quit()
 }
 
-// buildRFC822Message 组装邮件（主题 Q 编码、正文 base64 76 列折行；
-// htmlBody=true 时 Content-Type text/html——日报/模板的富文本形态）。
+// buildRFC822Message 组装邮件（主题 Q 编码、正文 base64 76 列折行）。
+// htmlBody=false：单段 text/plain。htmlBody=true：multipart/related——首段
+// text/html，其后品牌 logo 以 Content-ID 内联（正文 <img src="cid:…"> 引用）；
+// 不走 data: URI（Gmail 等客户端拦截）也不走外链（离线/被代理实例显示破图）。
 func buildRFC822Message(from, to, subject, body string, htmlBody bool) []byte {
 	var b bytes.Buffer
 	b.WriteString("From: " + from + "\r\n")
@@ -265,12 +270,25 @@ func buildRFC822Message(from, to, subject, body string, htmlBody bool) []byte {
 	b.WriteString("Subject: " + mime.QEncoding.Encode("utf-8", subject) + "\r\n")
 	b.WriteString("Date: " + time.Now().Format(time.RFC1123Z) + "\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
-	ct := "text/plain"
-	if htmlBody {
-		ct = "text/html"
+	if !htmlBody {
+		b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
+		b.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+		writeBase64Lines(&b, body)
+		return b.Bytes()
 	}
-	b.WriteString("Content-Type: " + ct + "; charset=UTF-8\r\n")
-	b.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+	boundary := "lb-" + hex.EncodeToString(randomBoundary())
+	fmt.Fprintf(&b, "Content-Type: multipart/related; boundary=\"%s\"\r\n\r\n", boundary)
+	fmt.Fprintf(&b, "--%s\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n", boundary)
+	writeBase64Lines(&b, body)
+	logo, _ := base64.StdEncoding.DecodeString(emailLogoPNGBase64)
+	fmt.Fprintf(&b, "\r\n--%s\r\nContent-Type: image/png; name=\"logo.png\"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <%s>\r\nContent-Disposition: inline; filename=\"logo.png\"\r\n\r\n", boundary, emailLogoCID)
+	writeBase64Lines(&b, string(logo))
+	fmt.Fprintf(&b, "\r\n--%s--\r\n", boundary)
+	return b.Bytes()
+}
+
+// writeBase64Lines 正文 base64 后按 76 列折行写入（RFC 2045）。
+func writeBase64Lines(b *bytes.Buffer, body string) {
 	enc := base64.StdEncoding.EncodeToString([]byte(body))
 	for len(enc) > 76 {
 		b.WriteString(enc[:76] + "\r\n")
@@ -279,7 +297,15 @@ func buildRFC822Message(from, to, subject, body string, htmlBody bool) []byte {
 	if enc != "" {
 		b.WriteString(enc + "\r\n")
 	}
-	return b.Bytes()
+}
+
+// randomBoundary multipart 分界串的随机源（crypto/rand；失败回退时间戳，不影响发送）。
+func randomBoundary() []byte {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return []byte(strconv.FormatInt(time.Now().UnixNano(), 16))
+	}
+	return buf
 }
 
 // SMTPDraft 未保存的 SMTP 配置草稿（测试先于保存：用户可先验证再保存，
