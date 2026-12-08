@@ -833,30 +833,32 @@ const TPL_LABELS: Record<TplLang, Record<string, string>> = {
 }
 const tplLabelsFor = (lang: TplLang): Record<string, string> => TPL_LABELS[lang]
 
-// 精美预置模板（各通道最佳实践形态，事件与日报同族版式）：
+// 预置模板（各通道最佳实践形态，事件与日报同族版式）：
 // - QQ：markdown 富文本（官方 msg_type=2；## 标题+emoji 分节+指标表+引用正文+品牌时间署名）
 // - webhook：完整六键 JSON（与默认载荷同构）
-// - email：统一内联样式 HTML 卡片（emailCardTpl 单源：品牌头+级别徽章+标题+元信息表+正文+署名）
-// 邮件卡片统一版式（事件/日报同族）：max-width 640、深色品牌头+级别徽章、标题、
-// 元信息 table、正文、品牌时间署名。内联样式+table 布局（邮件客户端兼容），直角对齐全站设计语言。
+// - email：信函版式 HTML（emailCardTpl 单源：内嵌 logo 品牌行+品牌色横线+标题+正文+
+//   「标签|数值」信息行+自动发送说明），与后端 emailLetterFrame 同形态、全程直角。
+// 邮件 html 一律 multipart/related 内嵌 logo（Content-ID lb-logo），模板里的 cid: 引用可用。
 const emailCardTpl = (titleTpl: string, bodyHtml: string, metaRows: [string, string][], footer: string): string => {
-  const meta = metaRows.map(([k, v]) => `      <tr><td style="padding:6px 0;color:${mailTheme.muted};">${k}</td><td style="padding:6px 0;text-align:right;color:${mailTheme.body};">${v}</td></tr>`).join('\n')
+  const meta = metaRows.map(([k, v]) => `      <tr><td style="padding:7px 28px 7px 0;border-right:1px solid ${mailTheme.line};font-size:14px;font-weight:600;white-space:nowrap;">${k}</td><td style="padding:7px 0 7px 28px;font-size:14px;">${v}</td></tr>`).join('\n')
   return [
-    '<div style="max-width:640px;margin:0 auto;font-family:\'Helvetica Neue\',Arial,\'PingFang SC\',\'Microsoft YaHei\',sans-serif;">',
-    `  <div style="background:${mailTheme.headerBg};padding:16px 24px;">`,
-    '    <table style="width:100%;border-collapse:collapse;"><tr>',
-    `      <td style="color:${mailTheme.headerText};font-size:16px;font-weight:600;">{{brand}}</td>`,
-    `      <td style="text-align:right;"><span style="background:${mailTheme.accent};color:${mailTheme.onAccent};font-size:11px;padding:2px 10px;">{{level}}</span></td>`,
-    '    </tr></table>',
-    '  </div>',
-    `  <div style="border:1px solid ${mailTheme.border};border-top:none;padding:24px;">`,
-    `    <h2 style="margin:0 0 16px;font-size:18px;color:${mailTheme.title};">${titleTpl}</h2>`,
+    `<div style="background:${mailTheme.canvas};padding:32px 12px;font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif;">`,
+    `  <div style="max-width:640px;margin:0 auto;background:${mailTheme.card};border:1px solid ${mailTheme.line};color:${mailTheme.title};">`,
+    '    <div style="padding:28px 0 0;"><div style="padding:0 40px;"><table role="presentation" style="border-collapse:collapse;"><tr>',
+    '      <td style="width:38px;vertical-align:middle;padding:0;"><img src="cid:lb-logo" width="28" height="28" alt="" style="display:block;width:28px;height:28px;border:0;"></td>',
+    `      <td style="vertical-align:middle;padding:0;font-size:20px;font-weight:600;line-height:28px;">{{brand}}</td>`,
+    '    </tr></table></div></div>',
+    `    <div style="padding:14px 0 0;"><div style="padding:0 40px;"><div style="height:2px;line-height:2px;background:${mailTheme.accent};font-size:0;">&nbsp;</div></div></div>`,
+    '    <div style="padding:28px 0 20px;"><div style="padding:0 40px;">',
+    `      <div style="font-size:20px;font-weight:700;line-height:1.35;">${titleTpl}</div>`,
     bodyHtml,
-    `    <table style="width:100%;font-size:12px;border-top:1px solid ${mailTheme.divider};margin-top:16px;border-collapse:collapse;">`,
+    '      <table role="presentation" style="border-collapse:collapse;margin-top:20px;">',
     meta,
-    '    </table>',
+    '      </table>',
+    `      <div style="margin-top:24px;border-top:1px solid ${mailTheme.line};font-size:0;line-height:0;">&nbsp;</div>`,
+    `      <p style="margin:20px 0 0;font-size:12px;line-height:1.8;color:${mailTheme.footnote};">${footer}</p>`,
+    '    </div></div>',
     '  </div>',
-    `  <p style="text-align:center;font-size:11px;color:${mailTheme.footnote};margin:16px 0;">${footer}</p>`,
     '</div>',
   ].join('\n')
 }
@@ -864,7 +866,7 @@ const defaultTplFor = (typ: string, lang: TplLang): string => {
   const L = tplLabelsFor(lang)
   if (typ === 'webhook') return JSON.stringify({ level: '{{level}}', time: '{{time}}', node: '{{node}}', title: '{{title}}', body: '{{body}}', event: '{{event}}' }, null, 2)
   if (typ === 'email') return emailCardTpl('{{title}}',
-    `    <div style="font-size:14px;line-height:1.7;color:${mailTheme.body};white-space:pre-wrap;">{{body}}</div>`,
+    `      <div style="margin-top:16px;font-size:14px;line-height:1.8;white-space:pre-wrap;">{{body}}</div>`,
     [[L.event, '{{event_title}}'], [L.node, '{{node}}'], [L.time, '{{time}}']],
     L.signature)
   // 事件缺省模板（QQ markdown）与后端 notify.defaultEventTemplate
@@ -1220,16 +1222,15 @@ const isBotChannel = (typ: string): boolean => typ === 'qq' || typ === 'feishu'
 const fixedDailyFormat = (typ: string): string => (typ === 'qq' || typ === 'feishu' ? 'markdown' : 'text')
 // 日报变量（后端派发时从日报载荷 values 替换；键集=DailyItemIDs 全集+date）
 const dailyPh = ['{{date}}', '{{requests}}', '{{allowed}}', '{{logged}}', '{{blocked}}', '{{distinct_ips}}', '{{bandwidth}}', '{{peak_qps}}', '{{attack_top}}', '{{top_ips}}', '{{top_paths}}', '{{cc_triggered}}', '{{autoban}}', '{{cert_status}}', '{{cert_expiring}}', '{{cluster_status}}', '{{nodes_summary}}', '{{uptime}}', '{{threat_db}}', '{{app_version}}', '{{api_calls}}', '{{mcp_calls}}', '{{task_status}}', '{{backup_status}}', '{{login_status}}']
-// 精美预置日报模板（事件与日报同族版式；分节=全局概览/安全风险/证书/集群与系统/运行状态）：
-// QQ=Markdown 分节表格（含 top_ips/top_paths/cert_expiring 多行变量），email=统一 HTML 卡片（日报版式）。
+// 预置日报模板（事件与日报同族版式；分节=全局概览/安全风险/证书/集群与系统/运行状态）：
+// QQ=Markdown 分节表格（含 top_ips/top_paths/cert_expiring 多行变量）；
+// email=只透传正文：后端已把日报渲染成完整信函（emailLetterFrame），预置再包一层
+// 会出现卡片套卡片；留一个 HTML 标签是为让后端按 text/html 发送。
 const defaultDailyTplFor = (typ: string, lang: TplLang): string => {
   const L = tplLabelsFor(lang)
   const c = L.colon
   const row = (label: string, key: string): string => `| ${label} | {{${key}}} |`
-  if (typ === 'email') return emailCardTpl(L.emailDailyTitle,
-    `    <div style="font-size:14px;line-height:1.7;color:${mailTheme.body};">{{body}}</div>`,
-    [[L.date, '{{date}}'], [L.time, '{{time}}']],
-    L.signature)
+  if (typ === 'email') return '<div>{{body}}</div>'
   // 飞书日报预置（2026-12-08 六轮实测裁定）：卡片单卡表格上限 3 张（11310）——
   // 仅 服务状态/全局概览 两张指标表，其余分节加粗标签列表，多值保持原始多行
   // （不注入 md 表格）；与后端 renderDailyMarkdownFeishu 布局镜像。

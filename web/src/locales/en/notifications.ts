@@ -420,7 +420,7 @@ export default {
         helpTarget: 'Destination: URL for Webhook, address for Email; bot channels require QR binding.',
         helpMethod: 'Webhook method: POST sends a JSON body; GET puts the payload in the query string.',
         helpHeaders: 'Custom headers (whitelisted) for receiver authentication or routing.',
-        helpSubject: 'Email subject template: supports {{title}}/{{level}}/{{event_title}}; {{body}} is not expanded.',
+        helpSubject: "Email subject template: supports the title, level and event_title placeholders (double braces); body is not expanded.",
         helpBodyFormat: 'Email body format: HTML templates escape placeholder values; text sends raw content.',
         healthDisabled: 'Disabled',
         healthLinkDown: 'Link down',

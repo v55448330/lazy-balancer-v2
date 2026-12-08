@@ -1,0 +1,43 @@
+// 词条消息语法守卫（2026-12-08 实录）：vue-i18n 把 `{{x}}` 当作「占位符里嵌占位符」
+// 解析，消息编译报 Not allowed nest placeholder → 用到该词条的组件整块渲染函数
+// 抛错（邮件通道编辑弹框的「传输配置」整个表单消失，只剩分区标题，且界面无任何
+// 提示）。词条文本里要显示字面量花括号必须写成 {'{'}…{'}'}（仓库既有口径）。
+//
+// 检查形态：遍历 zh-CN / en 两棵词条树的全部叶子字符串，裸 `{{` / `}}`（未被
+// {'{'} / {'}'} 转义）即违规。运行：cd web && node --test tests/i18nMessageSyntax.spec.ts
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { i18n } from '../src/i18n/index.ts'
+
+type Tree = Record<string, unknown>
+const messages = i18n.global.messages.value as Record<string, Tree>
+
+/** 把已转义的字面量花括号记号摘掉后，剩下的裸双花括号即违规。 */
+const RAW_DOUBLE_BRACE = /\{\{|\}\}/g
+const stripEscaped = (s: string): string => s.replaceAll("{'{'}", '§').replaceAll("{'}'}", '§')
+
+const offenders: string[] = []
+for (const [lang, tree] of Object.entries(messages)) {
+  const walk = (node: unknown, path: string) => {
+    if (typeof node === 'string') {
+      if (RAW_DOUBLE_BRACE.test(stripEscaped(node))) offenders.push(`${lang} ${path}: ${node.slice(0, 70)}`)
+      return
+    }
+    if (node && typeof node === 'object') {
+      for (const [k, v] of Object.entries(node as Tree)) walk(v, path ? `${path}.${k}` : k)
+    }
+  }
+  walk(tree, lang)
+}
+
+test('词条文本不得含裸双花括号（vue-i18n 嵌套占位符会让组件渲染抛错）', () => {
+  assert.deepEqual(offenders, [])
+})
+
+// 判别自检：守卫必须能认出事故形态，并放过仓库既有的转义写法。
+test('守卫鉴别力：裸双花括号判违规，转义写法放行', () => {
+  assert.equal(RAW_DOUBLE_BRACE.test(stripEscaped('支持 {{title}} 等占位符')), true)
+  assert.equal(RAW_DOUBLE_BRACE.test(stripEscaped("占位符 {'{'}title{'}'} 原样显示")), false)
+})

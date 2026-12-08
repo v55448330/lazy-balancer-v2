@@ -427,7 +427,7 @@ export default {
         helpTarget: '接收目标：Webhook 填 URL，邮件填收件地址；机器人通道需扫码绑定。',
         helpMethod: 'Webhook 请求方式：POST 发送 JSON 正文，GET 将载荷放在查询参数。',
         helpHeaders: '自定义请求头：仅允许白名单头，用于接收端鉴权或路由。',
-        helpSubject: '邮件主题模板：支持 {{title}}/{{level}}/{{event_title}} 等占位符，{{body}} 不展开。',
+        helpSubject: '邮件主题模板：支持 title、level、event_title 等占位符（双花括号写法）；body 不展开。',
         helpBodyFormat: '邮件正文格式：HTML 模板会对占位符值转义；纯文本按原文发送。',
         healthDisabled: '已停用',
         healthLinkDown: '连接离线',

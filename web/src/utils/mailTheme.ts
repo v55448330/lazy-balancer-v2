@@ -6,10 +6,11 @@
 import { tokens } from '../designTokens.ts'
 
 export const mailTheme = {
-  headerBg: tokens.surfaceCodeSoft,
-  headerText: tokens.surfaceHead,
+  // 信函版式（2026-12-08）：浅灰画布 + 白卡 + 品牌色横线
+  canvas: tokens.surfaceHover,
+  card: tokens.surfaceCard,
+  line: tokens.borderStrong,
   accent: tokens.primary,
-  onAccent: tokens.textOnAccent,
   border: tokens.border,
   divider: tokens.borderSubtle,
   title: tokens.textPrimary,
