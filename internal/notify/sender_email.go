@@ -126,36 +126,48 @@ func emailHTMLBody(bodyTemplate, bodyFormat string, msg Message) bool {
 	return bodyFormat != "text"
 }
 
-// wrapEmailHTML 事件邮件统一精美卡片：深色品牌头+级别徽章+标题+accent 条+
-// 浅色正文面板+事件/节点/时间元信息网格+署名。与日报卡片同族。
+// emailLetterFrame 邮件信函外框（日报与事件邮件共用，2026-12-08 用户裁定）：
+// 浅灰画布 + 居中白卡 + 品牌行（内嵌 logo，MIME cid）+ 品牌色横线 + 正文。
+// accent=横线色（事件随级别，日报恒品牌蓝）。全程直角、无渐变。
+func emailLetterFrame(brand, accent, inner string) string {
+	var b strings.Builder
+	b.WriteString(`<div style="background:#f1f5f9;padding:32px 12px;font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif;">`)
+	b.WriteString(`<div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;color:#0f172a;">`)
+	fmt.Fprintf(&b, `<div style="padding:28px 0 0;"><div style="padding:0 40px;"><table role="presentation" style="border-collapse:collapse;"><tr><td style="width:38px;vertical-align:middle;padding:0;"><img src="cid:%s" width="28" height="28" alt="" style="display:block;width:28px;height:28px;border:0;"></td><td style="vertical-align:middle;padding:0;font-size:20px;font-weight:600;line-height:28px;">%s</td></tr></table></div></div><div style="padding:14px 0 0;"><div style="padding:0 40px;"><div style="height:2px;line-height:2px;background:%s;font-size:0;">&nbsp;</div></div></div>`, emailLogoCID, html.EscapeString(brand), accent)
+	fmt.Fprintf(&b, `<div style="padding:28px 0 20px;"><div style="padding:0 40px;">%s</div></div>`, inner)
+	b.WriteString(`</div></div>`)
+	return b.String()
+}
+
+// wrapEmailHTML 事件邮件（缺省正文模板）信函版式：与日报同一外框；标题、一句
+// 引导、转义正文、「标签|数值」信息行（事件/节点/时间）、自动发送提示。
 // 正文一律转义：事件正文来自目录模板/外部输入（IP、UA、规则名），原样拼进
-// HTML 即注入面；日报受控 HTML 载荷走 htmlBody 分支、不经本函数——且只有
-// 实际渲染格式为 html 的日报才按 text/html 发送。
+// HTML 即注入面；日报受控 HTML 载荷走 htmlBody 分支、不经本函数。
 func wrapEmailHTML(msg Message, subject, body string, ts time.Time) string {
 	stamp := ts.Format("2006-01-02 15:04")
-	inner := html.EscapeString(body)
-	badge := map[string]string{"critical": "#ef4444", "warn": "#f59e0b", "info": "#3b82f6"}[msg.Level]
-	if badge == "" {
-		badge = "#3b82f6"
+	accent := map[string]string{"critical": "#ef4444", "warn": "#f59e0b"}[msg.Level]
+	if accent == "" {
+		accent = "#3b82f6"
 	}
-	brand := html.EscapeString(BrandName())
-	meta := ""
+	brand := BrandName()
+	var inner strings.Builder
+	fmt.Fprintf(&inner, `<div style="font-size:20px;font-weight:700;line-height:1.35;">%s</div>`, html.EscapeString(subject))
+	fmt.Fprintf(&inner, `<p style="margin:16px 0 0;font-size:14px;line-height:1.8;color:#334155;">您好！以下是 %s 通知中心在 %s 发出的一条通知：</p>`, html.EscapeString(brand), stamp)
+	fmt.Fprintf(&inner, `<div style="margin-top:16px;font-size:14px;line-height:1.8;color:#0f172a;white-space:pre-wrap;">%s</div>`, html.EscapeString(body))
+	row := func(label, value string) {
+		fmt.Fprintf(&inner, `<tr><td style="padding:7px 28px 7px 0;border-right:1px solid #e5e7eb;font-size:14px;font-weight:600;white-space:nowrap;">%s</td><td style="padding:7px 0 7px 28px;font-size:14px;">%s</td></tr>`, html.EscapeString(label), html.EscapeString(value))
+	}
+	inner.WriteString(`<table role="presentation" style="border-collapse:collapse;margin-top:20px;">`)
 	if msg.EventType != "" {
-		meta += fmt.Sprintf(`<tr><td style="padding:6px 0;color:#64748b;">事件</td><td style="padding:6px 0;text-align:right;color:#334155;">%s</td></tr>`, html.EscapeString(eventDisplayTitle(msg.EventType)))
+		row("事件", eventDisplayTitle(msg.EventType))
 	}
 	if msg.Node != "" {
-		meta += fmt.Sprintf(`<tr><td style="padding:6px 0;color:#64748b;">节点</td><td style="padding:6px 0;text-align:right;color:#334155;">%s</td></tr>`, html.EscapeString(msg.Node))
+		row("节点", msg.Node)
 	}
-	meta += fmt.Sprintf(`<tr><td style="padding:6px 0;color:#64748b;">时间</td><td style="padding:6px 0;text-align:right;color:#334155;">%s</td></tr>`, stamp)
-	return `<div style="max-width:640px;margin:0 auto;font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif;">` +
-		fmt.Sprintf(`<div style="background:#1e293b;padding:20px 28px;"><table style="width:100%%;border-collapse:collapse;"><tr><td style="color:#f8fafc;font-size:17px;font-weight:600;">%s</td><td style="text-align:right;"><span style="background:%s;color:#fff;font-size:11px;padding:3px 12px;">%s</span></td></tr></table></div>`, brand, badge, html.EscapeString(levelLabelZh(msg.Level))) +
-		`<div style="border:1px solid #e2e8f0;border-top:none;padding:28px;background:#ffffff;">` +
-		fmt.Sprintf(`<h2 style="margin:0 0 10px;font-size:20px;color:#0f172a;">%s</h2>`, html.EscapeString(subject)) +
-		fmt.Sprintf(`<div style="height:3px;width:48px;background:%s;margin:0 0 18px;"></div>`, badge) +
-		`<div style="background:#f8fafc;border:1px solid #eef2f7;padding:16px;font-size:14px;line-height:1.7;color:#334155;white-space:pre-wrap;">` + inner + `</div>` +
-		fmt.Sprintf(`<table style="width:100%%;font-size:12px;margin-top:18px;border-collapse:collapse;">%s</table>`, meta) +
-		`</div>` +
-		fmt.Sprintf(`<p style="text-align:center;font-size:11px;color:#94a3b8;margin:16px 0;">此邮件由 %s 通知中心自动发送</p></div>`, brand)
+	row("时间", stamp)
+	inner.WriteString(`</table>`)
+	fmt.Fprintf(&inner, `<div style="margin-top:24px;border-top:1px solid #e5e7eb;font-size:0;line-height:0;">&nbsp;</div><p style="margin:20px 0 0;font-size:12px;line-height:1.8;color:#94a3b8;">此邮件由 %s 通知中心自动发送。</p>`, html.EscapeString(brand))
+	return emailLetterFrame(brand, accent, inner.String())
 }
 
 func (s emailSender) Test(ctx context.Context, targetJSON string) error {

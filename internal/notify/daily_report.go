@@ -898,19 +898,11 @@ func renderDailyFromValues(date string, values map[string]string, items []string
 		return string(raw)
 	case "html":
 		// 信函版式（2026-12-08 用户裁定，取代 2026-11-22 的色条分区+指标卡网格）：
-		// 浅灰画布+白卡、品牌行（内嵌 logo）+品牌色横线、大标题、称呼与概述、
+		// 外框见 emailLetterFrame（品牌行+品牌色横线）；正文=大标题、称呼与概述、
 		// 关键指标汇总行（标签列右侧竖线）、各分节小号灰标题+「标签|数值」行、
-		// 结尾提示与署名。直角：全程无圆角。全部分节共用同一 40px 内容列。
-		var b strings.Builder
-		b.WriteString(`<div style="background:#f1f5f9;padding:32px 12px;font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif;">`)
-		b.WriteString(`<div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;color:#0f172a;">`)
-		col := func(pad string, inner string) {
-			fmt.Fprintf(&b, `<div style="padding:%s;"><div style="padding:0 40px;">%s</div></div>`, pad, inner)
-		}
-		brandEsc, dateEsc := html.EscapeString(brand), html.EscapeString(date)
-		// 品牌行 + 品牌色横线
-		fmt.Fprintf(&b, `<div style="padding:28px 0 0;"><div style="padding:0 40px;"><table role="presentation" style="border-collapse:collapse;"><tr><td style="width:38px;vertical-align:middle;padding:0;"><img src="cid:%s" width="28" height="28" alt="" style="display:block;width:28px;height:28px;border:0;"></td><td style="vertical-align:middle;padding:0;font-size:20px;font-weight:600;line-height:28px;">%s</td></tr></table></div></div><div style="padding:14px 0 0;"><div style="padding:0 40px;"><div style="height:2px;line-height:2px;background:#3b82f6;font-size:0;">&nbsp;</div></div></div>`, emailLogoCID, brandEsc)
+		// 结尾提示。直角：全程无圆角。全部分节共用同一 40px 内容列。
 		var letter strings.Builder
+		brandEsc, dateEsc := html.EscapeString(brand), html.EscapeString(date)
 		// 大标题 + 称呼与概述
 		fmt.Fprintf(&letter, `<div style="font-size:24px;font-weight:700;line-height:1.3;">%s 每日报告</div>`, dateEsc)
 		fmt.Fprintf(&letter, `<p style="margin:18px 0 0;font-size:14px;line-height:1.8;color:#334155;">您好！</p>`)
@@ -945,15 +937,10 @@ func renderDailyFromValues(date string, values map[string]string, items []string
 			fmt.Fprintf(&letter, `<div style="margin-top:22px;font-size:13px;color:#64748b;">%s</div>`, html.EscapeString(sec.title))
 			letter.WriteString(renderDailyHTMLSection(sec.title, filtered))
 		}
-		// 结尾提示 + 署名
+		// 结尾提示
 		letter.WriteString(hr)
 		fmt.Fprintf(&letter, `<p style="margin:20px 0 0;font-size:12px;line-height:1.8;color:#94a3b8;">此报告由 %s 通知中心自动发送，可在 通知中心 › 日报 调整内容与发送时间。</p>`, brandEsc)
-		letter.WriteString(`<p style="margin:22px 0 0;font-size:14px;line-height:1.5;color:#334155;">此致</p>`)
-		fmt.Fprintf(&letter, `<p style="margin:4px 0 0;font-size:14px;font-weight:700;line-height:1.5;">%s 团队</p>`, brandEsc)
-		col("28px 0 8px", letter.String())
-		col("20px 0 28px", ``)
-		b.WriteString(`</div></div>`)
-		return b.String()
+		return emailLetterFrame(brand, "#3b82f6", letter.String())
 	case "markdown":
 		// QQ 原生 markdown 支持 #/## 标题、**加粗**、> 引用、- 列表（官方文档），
 		// 表格经用户实测可渲染。标量入指标表，多值用加粗标签+无序列表拆行。

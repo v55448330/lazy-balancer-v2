@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+	"time"
 )
 
 func letterHTML() string {
@@ -27,8 +28,6 @@ func TestRenderDailyHTML_letterLayout(t *testing.T) {
 		`src="cid:` + emailLogoCID + `"`, // 品牌行内嵌 logo（MIME 内联资源）
 		"border-right:1px solid #e5e7eb", // 汇总行标签列右侧竖线
 		"2026-12-08 每日报告",
-		"此致",
-		"Lazy Balancer 团队",
 		"主节点(127.0.0.1:8000)", // 明细表仍承载多值
 		"运行情况概览",
 	} {
@@ -37,7 +36,7 @@ func TestRenderDailyHTML_letterLayout(t *testing.T) {
 		}
 	}
 	// 直角原则与旧版式残留：无圆角、无渐变、无指标卡网格、分节标题无表情符号
-	for _, legacy := range []string{"border-radius", "linear-gradient", "📊", "font-size:17px;font-weight:700", "#1e293b"} {
+	for _, legacy := range []string{"border-radius", "linear-gradient", "📊", "font-size:17px;font-weight:700", "#1e293b", "此致", "团队"} {
 		if strings.Contains(h, legacy) {
 			t.Fatalf("遗留样式 %q 仍存在", legacy)
 		}
@@ -128,4 +127,31 @@ func mimeBoundary(msg string) string {
 		return rest[1 : strings.Index(rest[1:], "\"")+1]
 	}
 	return rest[:strings.IndexAny(rest, ";\r\n")]
+}
+
+// 事件邮件（缺省正文模板）与日报同一信函版式（2026-12-08 用户裁定）：品牌行
+// （内嵌 logo）+横线、标题、一句引导、转义正文、「标签|数值」信息行、自动发送
+// 提示；横线色随级别。无深色头/徽章/正文面板/圆角，无「此致」署名。
+func TestWrapEmailHTML_letterLayout(t *testing.T) {
+	body := `外部输入 <a href="http://evil.example/x">点我</a>`
+	got := wrapEmailHTML(Message{EventType: EvtLoginFailed, Level: string(LevelWarn), Title: "登录失败", Node: "lb-node-01"},
+		"登录失败", body, time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC))
+	for _, want := range []string{`src="cid:` + emailLogoCID + `"`, ">登录失败<", "发出的一条通知", "&lt;a href=",
+		">事件<", ">节点<", ">lb-node-01<", ">时间<", ">2026-12-08 10:00<", "通知中心自动发送", "border-right:1px solid #e5e7eb"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("事件信函缺 %q", want)
+		}
+	}
+	for _, legacy := range []string{"border-radius", "linear-gradient", "#1e293b", "此致", "团队", `background:#f8fafc;border:1px solid #eef2f7`} {
+		if strings.Contains(got, legacy) {
+			t.Fatalf("事件邮件遗留样式 %q", legacy)
+		}
+	}
+	// 横线色随级别：warn=橙、critical=红、其它=蓝
+	for lv, color := range map[string]string{string(LevelWarn): "#f59e0b", string(LevelCritical): "#ef4444", string(LevelInfo): "#3b82f6"} {
+		g := wrapEmailHTML(Message{EventType: EvtLoginFailed, Level: lv}, "t", "b", time.Now())
+		if !strings.Contains(g, `background:`+color+`;`) {
+			t.Fatalf("级别 %s 横线应为 %s", lv, color)
+		}
+	}
 }
