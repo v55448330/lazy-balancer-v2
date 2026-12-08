@@ -421,3 +421,47 @@ func TestFeishuCard_shapesMultilineBody(t *testing.T) {
 		t.Errorf("KV 行应转加粗标签列表并与标签行同段（单 \\n）: %q", md)
 	}
 }
+
+// TestFeishuCard_keepsMarkdownTables 日报 markdown 表格必须整表连续（2026-12-08
+// 六轮实测裁定：lark_md 的表格要求行间单 \n，整形补的空行把表格拆成独立段落，
+// 表格语法失效——用户截图实证 | 指标 | 数值 | 字面量直出）。
+// 规则：以 | 开头且以 | 结尾的行视为表格行，连续表格行保持单 \n，表块与其它
+// 块之间仍空行分段。
+func TestFeishuCard_keepsMarkdownTables(t *testing.T) {
+	newNotifyConnectorDB(t)
+	body := strings.Join([]string{
+		"📊 Lazy Balancer 每日报告",
+		"> 数据周期 2026-12-07 · 生成于 2026-12-08 14:51",
+		"## 服务状态",
+		"| 指标 | 数值 |",
+		"| :--- | ---: |",
+		"| 集群状态 | 正常（主节点） |",
+		"| 应用版本 | v2.4.6-beta |",
+		"",
+		"## 全局概览",
+		"| 指标 | 数值 |",
+		"| :--- | ---: |",
+		"| 请求数 | 0 |",
+	}, "\n")
+	content, err := feishuContent("interactive", Message{Title: "每日日报"}, body)
+	if err != nil {
+		t.Fatalf("构造卡片: %v", err)
+	}
+	var card struct {
+		Body struct {
+			Elements []struct {
+				Content string `json:"content"`
+			} `json:"elements"`
+		} `json:"body"`
+	}
+	if json.Unmarshal([]byte(content), &card) != nil || len(card.Body.Elements) != 1 {
+		t.Fatalf("卡片形态异常: %.200s", content)
+	}
+	md := card.Body.Elements[0].Content
+	if !strings.Contains(md, "| 指标 | 数值 |\n| :--- | ---: |\n| 集群状态 | 正常（主节点） |\n| 应用版本 | v2.4.6-beta |") {
+		t.Errorf("表格必须整表连续（行间单 \\n，表前后空行分段）: %q", md)
+	}
+	if !strings.Contains(md, "| 应用版本 | v2.4.6-beta |\n\n## 全局概览") {
+		t.Errorf("表块与下一分节之间应空行分段: %q", md)
+	}
+}

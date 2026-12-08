@@ -161,18 +161,25 @@ func feishuCardBody(text string) string {
 		kept = append(kept, t)
 	}
 	var b strings.Builder
-	prevList := false
+	prevKind := ""
 	for i, ln := range kept {
-		isList := strings.HasPrefix(ln, "* ") || strings.HasPrefix(ln, "- ")
+		kind := "para"
+		switch {
+		case strings.HasPrefix(ln, "* ") || strings.HasPrefix(ln, "- "):
+			kind = "list"
+		case strings.HasPrefix(ln, "|") && strings.HasSuffix(ln, "|"):
+			// lark_md 表格行：必须整表连续（行间单 \n），拆成段落即失效。
+			kind = "table"
+		}
 		if i > 0 {
-			if isList && prevList {
+			if kind != "para" && kind == prevKind {
 				b.WriteByte('\n')
 			} else {
 				b.WriteString("\n\n")
 			}
 		}
 		b.WriteString(ln)
-		prevList = isList
+		prevKind = kind
 	}
 	return b.String()
 }
