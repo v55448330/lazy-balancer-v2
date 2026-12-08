@@ -1,0 +1,376 @@
+package notify
+
+// 飞书发送器回归（httptest 假飞书，零真实外呼）：卡片缺省形态与标题配色、
+// 富文本/纯文本形态、日报多值表格注入、30KB 超长截断（合法 UTF-8）、错误码
+// → 稳定键映射、任务即服务闸门（未运行=不外呼）、target 缺键不外呼。
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	larkevent "github.com/larksuite/oapi-sdk-go/v3/event"
+)
+
+// feishuFake 假飞书：租户令牌 + 发消息两个端点；业务码/HTTP 状态可注入。
+type feishuFake struct {
+	mu        sync.Mutex
+	messages  []string // 发消息端点捕获的 Content 原文
+	recvTypes []string // 捕获的 receive_id_type
+	code      int      // 发消息返回的业务码（0=成功）
+	status    int      // 发消息返回的 HTTP 状态（0=200）
+	tokenHits int
+}
+
+func (f *feishuFake) hits() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.tokenHits + len(f.messages)
+}
+
+func (f *feishuFake) server() *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/open-apis/auth/v3/tenant_access_token/internal":
+			f.mu.Lock()
+			f.tokenHits++
+			f.mu.Unlock()
+			fmt.Fprintf(w, `{"code":0,"tenant_access_token":"t-test","expire":7200}`)
+		case r.URL.Path == "/open-apis/im/v1/messages":
+			body, _ := readAllBody(r)
+			var payload struct {
+				Content string `json:"content"`
+			}
+			_ = json.Unmarshal(body, &payload)
+			f.mu.Lock()
+			f.messages = append(f.messages, payload.Content)
+			f.recvTypes = append(f.recvTypes, r.URL.Query().Get("receive_id_type"))
+			code, status := f.code, f.status
+			f.mu.Unlock()
+			if status != 0 {
+				w.WriteHeader(status)
+				if code == 0 {
+					// 非 2xx 时响应体不能带 code=0（SDK 以 Code==0 判成功）。
+					code = -1
+				}
+			}
+			fmt.Fprintf(w, `{"code":%d,"msg":"x"}`, code)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+}
+
+func readAllBody(r *http.Request) ([]byte, error) {
+	defer func() { _ = r.Body.Close() }()
+	buf := make([]byte, 0, 4096)
+	tmp := make([]byte, 4096)
+	for {
+		n, err := r.Body.Read(tmp)
+		buf = append(buf, tmp[:n]...)
+		if err != nil {
+			return buf, nil
+		}
+	}
+}
+
+func withFeishuFake(t *testing.T, f *feishuFake) {
+	t.Helper()
+	oldBase := feishuBaseURL
+	feishuBaseURL = f.server().URL
+	t.Cleanup(func() {
+		feishuBaseURL = oldBase
+	})
+	// 发送闸门开（任务即服务）：发送路径的行为测试需要过闸；闸门自身的
+	// 关闭形态由 TestFeishuSend_gateOnTaskRunning 单独钉。
+	oldProbe := taskRunningProbe
+	SetTaskRunningProbe(func(string) bool { return true })
+	t.Cleanup(func() { SetTaskRunningProbe(oldProbe) })
+}
+
+func feishuSendTarget(msgType string) string {
+	tpl := ""
+	if msgType != "" {
+		tpl = `,"msg_type":"` + msgType + `"`
+	}
+	return `{"app_id":"cli_t","app_secret":"sec_t","receive_id_type":"open_id","receive_id":"ou_t1"` + tpl + `}`
+}
+
+func TestFeishuSend_cardDefault(t *testing.T) {
+	newNotifyConnectorDB(t)
+	f := &feishuFake{}
+	withFeishuFake(t, f)
+
+	msg := Message{Level: string(LevelCritical), EventType: "cfg.caddy_apply_failed", Title: "标题", Body: "正文", Time: time.Unix(0, 0), Node: "master"}
+	if err := (feishuSender{}).Send(context.Background(), feishuSendTarget(""), msg); err != nil {
+		t.Fatalf("发送失败: %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.messages) != 1 {
+		t.Fatalf("消息数=%d, want 1", len(f.messages))
+	}
+	if f.recvTypes[0] != "open_id" {
+		t.Fatalf("receive_id_type=%q, want open_id 原样", f.recvTypes[0])
+	}
+	var card struct {
+		Schema string `json:"schema"`
+		Header struct {
+			Template string `json:"template"`
+			Title    struct {
+				Tag     string `json:"tag"`
+				Content string `json:"content"`
+			} `json:"title"`
+		} `json:"header"`
+		Body struct {
+			Elements []struct {
+				Tag     string `json:"tag"`
+				Content string `json:"content"`
+			} `json:"elements"`
+		} `json:"body"`
+	}
+	if err := json.Unmarshal([]byte(f.messages[0]), &card); err != nil {
+		t.Fatalf("卡片 JSON 解析失败: %v\n%s", err, f.messages[0])
+	}
+	if card.Schema != "2.0" {
+		t.Errorf("schema=%q, want 2.0", card.Schema)
+	}
+	if card.Header.Template != "red" || card.Header.Title.Content != "标题" || card.Header.Title.Tag != "plain_text" {
+		t.Errorf("header=%+v, want red/标题/plain_text", card.Header)
+	}
+	if len(card.Body.Elements) != 1 || card.Body.Elements[0].Tag != "markdown" {
+		t.Fatalf("body.elements=%+v, want 单个 markdown 元素", card.Body.Elements)
+	}
+	if !strings.Contains(card.Body.Elements[0].Content, "正文") {
+		t.Errorf("卡片正文缺模板渲染结果: %q", card.Body.Elements[0].Content)
+	}
+}
+
+func TestFeishuSend_headerTemplatesByLevel(t *testing.T) {
+	newNotifyConnectorDB(t)
+	for _, tc := range []struct {
+		level, evt, want string
+	}{
+		{string(LevelCritical), "cfg.caddy_apply_failed", "red"},
+		{string(LevelWarn), "cfg.caddy_apply_failed", "orange"},
+		{string(LevelInfo), "cfg.caddy_apply_failed", "blue"},
+		{string(LevelInfo), EvtDailyReport, "turquoise"},
+		{"", "", "green"}, // 通道测试消息
+	} {
+		f := &feishuFake{}
+		withFeishuFake(t, f)
+		msg := Message{Level: tc.level, EventType: tc.evt, Title: "标题", Body: "正文"}
+		if err := (feishuSender{}).Send(context.Background(), feishuSendTarget(""), msg); err != nil {
+			t.Fatalf("发送失败: %v", err)
+		}
+		var card struct {
+			Header struct {
+				Template string `json:"template"`
+			} `json:"header"`
+		}
+		if err := json.Unmarshal([]byte(f.messages[0]), &card); err != nil {
+			t.Fatalf("卡片解析失败: %v", err)
+		}
+		if card.Header.Template != tc.want {
+			t.Errorf("level=%q evt=%q template=%q, want %q", tc.level, tc.evt, card.Header.Template, tc.want)
+		}
+	}
+}
+
+func TestFeishuSend_postAndText(t *testing.T) {
+	newNotifyConnectorDB(t)
+	// 富文本：zh_cn.title + content=[[{tag:md,text}]]
+	f := &feishuFake{}
+	withFeishuFake(t, f)
+	if err := (feishuSender{}).Send(context.Background(), feishuSendTarget("post"), Message{Title: "标题", Body: "正文"}); err != nil {
+		t.Fatalf("post 发送失败: %v", err)
+	}
+	var post struct {
+		ZhCn struct {
+			Title   string `json:"title"`
+			Content [][]struct {
+				Tag  string `json:"tag"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"zh_cn"`
+	}
+	if err := json.Unmarshal([]byte(f.messages[0]), &post); err != nil {
+		t.Fatalf("post 解析失败: %v\n%s", err, f.messages[0])
+	}
+	if post.ZhCn.Title != "标题" || len(post.ZhCn.Content) != 1 || len(post.ZhCn.Content[0]) != 1 ||
+		post.ZhCn.Content[0][0].Tag != "md" || !strings.Contains(post.ZhCn.Content[0][0].Text, "正文") {
+		t.Fatalf("post 形态=%+v", post)
+	}
+
+	// 纯文本：无 markdown 标记
+	f2 := &feishuFake{}
+	withFeishuFake(t, f2)
+	if err := (feishuSender{}).Send(context.Background(), feishuSendTarget("text"), Message{Title: "标题", Body: "正文"}); err != nil {
+		t.Fatalf("text 发送失败: %v", err)
+	}
+	var text struct {
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal([]byte(f2.messages[0]), &text); err != nil {
+		t.Fatalf("text 解析失败: %v\n%s", err, f2.messages[0])
+	}
+	if !strings.Contains(text.Text, "标题") || !strings.Contains(text.Text, "正文") {
+		t.Fatalf("text 内容=%q", text.Text)
+	}
+	if strings.Contains(text.Text, "**") || strings.Contains(text.Text, "##") {
+		t.Fatalf("text 内容不得含 markdown 标记: %q", text.Text)
+	}
+}
+
+func TestFeishuSend_dailyMultiValueTable(t *testing.T) {
+	newNotifyConnectorDB(t)
+	f := &feishuFake{}
+	withFeishuFake(t, f)
+	// 与 QQ 同类用例同输入：日报多值变量在卡片正文渲染成语义表格。
+	msg := Message{EventType: EvtDailyReport, Title: "每日日报", Body: "成品",
+		Fields: map[string]string{
+			"top_ips":       "45.33.32.9 ×321\n1.2.3.4 ×120",
+			"cert_expiring": "a.com · 2026-11-25",
+			"nodes_summary": "slave-a：请求 22014 · 拦截 156 · 独立IP 402",
+			"requests":      "1200",
+		}}
+	target := `{"app_id":"cli_t","app_secret":"sec_t","receive_id_type":"open_id","receive_id":"ou_t1","content_template":"**TOP 攻击源 IP**\n{{top_ips}}\n**各节点摘要**\n{{nodes_summary}}\n请求 {{requests}}"}`
+	if err := (feishuSender{}).Send(context.Background(), target, msg); err != nil {
+		t.Fatalf("发送失败: %v", err)
+	}
+	f.mu.Lock()
+	content := f.messages[0]
+	f.mu.Unlock()
+	for _, want := range []string{"| 攻击源 IP | 次数 |", "| 45.33.32.9 | 321 |", "| 节点 | 请求 | 拦截 | 独立IP | 备注 |", "请求 1200"} {
+		if !strings.Contains(content, want) {
+			t.Fatalf("卡片正文缺多值表格 %q:\n%s", want, content)
+		}
+	}
+}
+
+func TestFeishuSend_truncatesToLimit(t *testing.T) {
+	newNotifyConnectorDB(t)
+	f := &feishuFake{}
+	withFeishuFake(t, f)
+	long := strings.Repeat("汉测字", 8000) // 40KB（UTF-8 每字 3 字节 ×3 字 = 9 字节/组 ×8000 ≈ 72KB）
+	head := long[:30]
+	if err := (feishuSender{}).Send(context.Background(), feishuSendTarget(""), Message{Title: "标题", Body: long}); err != nil {
+		t.Fatalf("发送失败: %v", err)
+	}
+	f.mu.Lock()
+	content := f.messages[0]
+	f.mu.Unlock()
+	if len(content) > feishuContentLimit {
+		t.Fatalf("content=%d 字节, 超过 %d", len(content), feishuContentLimit)
+	}
+	if !utf8.ValidString(content) {
+		t.Fatal("截断后的 content 不是合法 UTF-8")
+	}
+	if !strings.Contains(content, head[:30]) {
+		t.Fatal("截断应保留正文开头")
+	}
+}
+
+func TestFeishuSend_failureKeys(t *testing.T) {
+	newNotifyConnectorDB(t)
+	for _, tc := range []struct {
+		name   string
+		code   int
+		status int
+		want   string
+	}{
+		{"机器人不在会话", 230002, 0, "notify.feishuBotNotInChat"},
+		{"接收者不可用", 230013, 0, "notify.feishuReceiverUnavailable"},
+		{"消息超长", 230025, 0, "notify.feishuMessageTooLong"},
+		{"接收者无效", 230034, 0, "notify.feishuReceiverInvalid"},
+		{"频控", 99991400, 0, "notify.feishuRateLimited"},
+		{"卡片创建失败", 230099, 0, "notify.feishuMessageRejected"},
+		{"应用凭据无效", 10014, 0, "notify.feishuCredentialsInvalid"},
+		{"未知业务码", 123456, 0, "notify.feishuSendFailed"},
+		{"HTTP 500", 0, http.StatusInternalServerError, "notify.feishuSendFailed"},
+		{"HTTP 429", 0, http.StatusTooManyRequests, "notify.feishuRateLimited"},
+	} {
+		f := &feishuFake{code: tc.code, status: tc.status}
+		withFeishuFake(t, f)
+		err := (feishuSender{}).Send(context.Background(), feishuSendTarget(""), Message{Title: "t", Body: "b"})
+		if err == nil {
+			t.Fatalf("%s: 未返回错误", tc.name)
+		}
+		if key := SendFailureKey(err); key != tc.want {
+			t.Errorf("%s: key=%q, want %q", tc.name, key, tc.want)
+		}
+	}
+}
+
+func TestFeishuSend_gateOnTaskRunning(t *testing.T) {
+	newNotifyConnectorDB(t)
+	f := &feishuFake{}
+	withFeishuFake(t, f)
+	oldProbe := taskRunningProbe
+	SetTaskRunningProbe(func(string) bool { return false })
+	t.Cleanup(func() { SetTaskRunningProbe(oldProbe) })
+
+	err := (feishuSender{}).Send(context.Background(), feishuSendTarget(""), Message{Title: "t"})
+	if err == nil {
+		t.Fatal("任务未运行应失败")
+	}
+	if key := SendFailureKey(err); key != "" {
+		t.Fatalf("闸门错误不应带稳定键: %q", key)
+	}
+	if !strings.Contains(err.Error(), "服务未运行") {
+		t.Fatalf("错误文案=%q, want 含「服务未运行」", err.Error())
+	}
+	if f.hits() != 0 {
+		t.Fatalf("闸门关闭仍外呼 %d 次", f.hits())
+	}
+}
+
+func TestFeishuSend_missingTargetKeys(t *testing.T) {
+	newNotifyConnectorDB(t)
+	f := &feishuFake{}
+	withFeishuFake(t, f)
+	for _, target := range []string{
+		`{"app_id":"cli_t","app_secret":"sec_t","receive_id_type":"open_id"}`,
+		`{"app_id":"cli_t","receive_id_type":"open_id","receive_id":"ou_1"}`,
+		`{"receive_id_type":"open_id","receive_id":"ou_1"}`,
+		`{"app_id":"cli_t","app_secret":"sec_t","receive_id":"ou_1"}`,
+		`{bad`,
+	} {
+		err := (feishuSender{}).Send(context.Background(), target, Message{Title: "t"})
+		if err == nil || SendFailureKey(err) != "notify.feishuSendFailed" {
+			t.Fatalf("缺键 target %q 应回 notify.feishuSendFailed, got %v", target, err)
+		}
+	}
+	if f.hits() != 0 {
+		t.Fatalf("缺键 target 外呼 %d 次", f.hits())
+	}
+}
+
+// TestFeishuDispatcher_routesTextToPair 入站 text 事件走到配对处理（跨模块接线）。
+func TestFeishuDispatcher_routesTextToPair(t *testing.T) {
+	newNotifyConnectorDB(t)
+	clearFeishuPairs()
+	t.Cleanup(clearFeishuPairs)
+	code := startPair(t, 7, "cli_d", "sec_d")
+	// 构造 P2MessageReceiveV1 形态的最小 JSON 并经 dispatcher 分发（WS 与 HTTP
+	// 回调共用同一 Handle 入口）。
+	d := feishuDispatcher("cli_d")
+	payload := fmt.Sprintf(`{"schema":"2.0","header":{"event_id":"e1","event_type":"im.message.receive_v1","tenant_key":"tk","create_time":"1"},"event":{"message":{"message_type":"text","chat_type":"p2p","chat_id":"oc_x","content":"{\"text\":\"绑定 %s\"}"},"sender":{"sender_id":{"open_id":"ou_me"}}}}`, code)
+	req := &larkevent.EventReq{Body: []byte(payload)}
+	resp := d.Handle(context.Background(), req)
+	if resp == nil || !strings.Contains(string(resp.Body), "success") {
+		t.Fatalf("分发失败: %+v body=%s", resp, string(resp.Body))
+	}
+	_, _, r := PollFeishuPair(7)
+	if !r.Bound || r.ReceiveID != "ou_me" {
+		t.Fatalf("dispatcher 未把入站消息接到配对处理: %+v", r)
+	}
+}

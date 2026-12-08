@@ -1,7 +1,7 @@
 package notify
 
-// QQ/微信通道适配器错误路径测试（真 sqlite 表，零外呼）：目标校验、连接
-// 离线明确报错、iLink context_token 缺失 fail-loud、绑定会话入站确认闭环。
+// QQ 通道适配器错误路径测试（真 sqlite 表，零外呼）：目标校验、连接
+// 离线明确报错、绑定会话入站确认闭环。
 
 import (
 	"context"
@@ -46,23 +46,11 @@ func newNotifyConnectorDB(t *testing.T) {
 		secretKeyPath = oldKeyPath
 		resetSecretKeyCache()
 		_ = database.Close()
-		// per-bot / per-user 态隔离：登记表、wx 会话路由态与按用户的扫码会话/待钉凭据/
-		// 入站捕获清零，防跨测试污染。
+		// per-bot / per-user 态隔离：登记表清零，防跨测试污染。
 		qqLinks.mu.Lock()
 		qqLinks.links = nil
 		qqLinks.first = ""
 		qqLinks.mu.Unlock()
-		wxLinks.mu.Lock()
-		wxLinks.links = nil
-		wxLinks.first = ""
-		wxLinks.mu.Unlock()
-		wxCtxMu.Lock()
-		wxContextTokens = map[string]map[string]string{}
-		wxUpdatesBufs = map[string]string{}
-		wxLoginSessions = map[int64]*wxLoginSession{}
-		wxPinsByUser = map[int64]*wxUserPin{}
-		wxInboundByBot = map[string]wxInboundCapture{}
-		wxCtxMu.Unlock()
 	})
 }
 
@@ -102,51 +90,8 @@ func TestQQSenderSendMissingCredentials(t *testing.T) {
 	}
 }
 
-func TestWxSenderSendFailsLoudWithoutContextToken(t *testing.T) {
-	newNotifyConnectorDB(t)
-	// 通道带自己的登录凭据（2026-12-08 起不再回退全局），但接收方从未发过消息：
-	// context_token 缺失必须 fail-loud。
-	err := SendWxText(context.Background(), `{"receiver":"fresh-wxid-`+t.Name()+`","token":"test-token","account_id":"b@im.bot","user_id":"u@im.wechat"}`, "hello")
-	if err == nil || !strings.Contains(err.Error(), "会话上下文") {
-		t.Errorf("缺 context_token 应明确报错, got %v", err)
-	}
-}
-
-func TestWxSenderTestOfflineClearError(t *testing.T) {
-	newNotifyConnectorDB(t)
-	wxLinks.setFirst("B_OFF")
-	wxLinks.register("B_OFF").set(false, "")
-	// 通道带自己的凭据（2026-12-08 起不再回退全局），才走得到离线分支
-	err := wxSender{}.Test(context.Background(), `{"receiver":"wx1","token":"T_OFF","account_id":"B_OFF"}`)
-	if err == nil || !strings.Contains(err.Error(), "离线") {
-		t.Errorf("连接离线应明确报错, got %v", err)
-	}
-}
-
-func TestWxSplitTextChunking(t *testing.T) {
-	long := strings.Repeat("ab\n", 3000) // 9000 字符，含换行软边界
-	chunks := splitWxText(long, 2000)
-	if len(chunks) < 2 {
-		t.Fatalf("长文本应分片, got %d 片", len(chunks))
-	}
-	total := 0
-	for i, c := range chunks {
-		if len([]rune(c)) > 2000 {
-			t.Errorf("片 %d 超限: %d", i, len([]rune(c)))
-		}
-		total += len([]rune(c))
-	}
-	if total != len([]rune(long)) {
-		t.Errorf("分片丢失内容: %d != %d", total, len([]rune(long)))
-	}
-	short := splitWxText("短消息", 2000)
-	if len(short) != 1 || short[0] != "短消息" {
-		t.Errorf("短文本不应分片: %v", short)
-	}
-}
-
 // 入站「绑定测试」确认语义（替代旧绑定码落库闭环）：弹框注册会话→入站确认
-// （捕获 receiver/context）→幂等不重复确认；无会话→不匹配。入站确认不建
+// （捕获 receiver）→幂等不重复确认；无会话→不匹配。入站确认不建
 // 通道（建通道交弹框保存路径）。
 func TestConfirmBindSessionByInboundSemantics(t *testing.T) {
 	newNotifyConnectorDB(t)
@@ -158,7 +103,7 @@ func TestConfirmBindSessionByInboundSemantics(t *testing.T) {
 		t.Fatalf("注册后应 awaiting_message, got %q", phase)
 	}
 	// When 入站确认
-	if !ConfirmBindSessionByInbound("qq", "o456", "APP_A", "o456", "") {
+	if !ConfirmBindSessionByInbound("qq", "o456", "APP_A", "o456") {
 		t.Fatal("活跃会话应被确认")
 	}
 	phase, receiver := PollBindSession(7, "qq", "o456", "APP_A")
@@ -166,25 +111,11 @@ func TestConfirmBindSessionByInboundSemantics(t *testing.T) {
 		t.Errorf("确认后 phase=%q receiver=%q, want confirmed/o456", phase, receiver)
 	}
 	// Then 幂等：已确认不重复确认（不重复回执）
-	if ConfirmBindSessionByInbound("qq", "o456", "APP_A", "o456", "") {
+	if ConfirmBindSessionByInbound("qq", "o456", "APP_A", "o456") {
 		t.Error("已确认会话不应重复确认")
 	}
-	// Then wx 会话捕获 context_token，二次确认不覆盖
-	StartBindSession(7, "wx_clawbot", "wx1", "B1")
-	if !ConfirmBindSessionByInbound("wx_clawbot", "wx1", "B1", "wx1", "ctx-1") {
-		t.Fatal("wx 活跃会话应被确认")
-	}
-	if ConfirmBindSessionByInbound("wx_clawbot", "wx1", "B1", "wx1", "ctx-2") {
-		t.Error("wx 已确认会话不应重复确认")
-	}
-	bindSessionMu.Lock()
-	ctxTok := bindSessions[bindSessionKey("wx_clawbot", "wx1", "B1")].ContextToken
-	bindSessionMu.Unlock()
-	if ctxTok != "ctx-1" {
-		t.Errorf("二次确认改写 context_token: %q, want ctx-1", ctxTok)
-	}
 	// Then 无会话→不匹配（旧「无活跃会话」兜底已移除）
-	if ConfirmBindSessionByInbound("qq", "nobody", "APP_A", "nobody", "") {
+	if ConfirmBindSessionByInbound("qq", "nobody", "APP_A", "nobody") {
 		t.Error("无会话不应被确认")
 	}
 	// Then 旧「绑定 <验证码>」形态不再匹配（不向后兼容）
@@ -212,22 +143,6 @@ func TestQQConnectionStopClearsLinkAndBlocksSend(t *testing.T) {
 		t.Fatal("连接任务停止后首 bot 应置离线（残留假在线=根因）")
 	}
 	err := qqSender{}.Send(context.Background(), `{"openid":"o123","appid":"APP_STOP","secret":"SEC_STOP"}`, Message{Title: "t", Body: "b"})
-	if err == nil || !strings.Contains(err.Error(), "服务未运行") {
-		t.Errorf("停止后出站 Send 应失败含“服务未运行”, got %v", err)
-	}
-}
-
-func TestWxConnectionStopClearsLinkAndBlocksSend(t *testing.T) {
-	newNotifyConnectorDB(t)
-	wxLinks.setFirst("B_STOP")
-	wxLinks.register("B_STOP").set(true, "")
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	_ = RunWxBotConnection(ctx)
-	if connected, _, _ := WxLinkStatus(); connected {
-		t.Fatal("连接任务停止后首 bot 应置离线")
-	}
-	err := wxSender{}.Send(context.Background(), `{"receiver":"wxid_1","token":"T_STOP","account_id":"B_STOP"}`, Message{Title: "t", Body: "b"})
 	if err == nil || !strings.Contains(err.Error(), "服务未运行") {
 		t.Errorf("停止后出站 Send 应失败含“服务未运行”, got %v", err)
 	}

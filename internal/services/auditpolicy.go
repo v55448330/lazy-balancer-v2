@@ -78,7 +78,11 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"POST /api/v1/notification/daily/test":    AuditPolicyGeneric,
 	"POST /api/v1/notification/daily/trigger": AuditPolicyExplicit,
 	"POST /api/v1/notification/qq/bind-code":  AuditPolicySkip,
-	"POST /api/v1/notification/wx/qr/start":   AuditPolicySkip,
+	// 飞书配对：发起不复记（保存通道时统一「绑定」审计——与 QQ 产码同口径）；
+	// 取消属弹框收尾动作，handler 不留痕（与 bind-session DELETE 同为显式分类，
+	// Explicit=handler 自行决定留痕面）。
+	"POST /api/v1/notification/feishu/pair":   AuditPolicySkip,
+	"DELETE /api/v1/notification/feishu/pair": AuditPolicyExplicit,
 	// 通知通道 CRUD/测试：创建由中间件通用留痕；更新/删除/测试 handler 显式
 	// 留痕（通道名+结果；显式分类防双记；删除对属主与跨属主均记录）。
 	"POST /api/v1/notification/channels": AuditPolicyGeneric,

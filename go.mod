@@ -22,6 +22,7 @@ require (
 	github.com/corazawaf/coraza/v3 v3.8.1
 	github.com/glebarez/go-sqlite v1.23.0
 	github.com/gorilla/websocket v1.5.3
+	github.com/larksuite/oapi-sdk-go/v3 v3.14.0
 	github.com/pquerna/otp v1.5.0
 	golang.org/x/sync v0.24.0
 	golang.org/x/tools v0.51.0
@@ -45,6 +46,7 @@ require (
 	github.com/go-playground/validator/v10 v10.30.3 // indirect
 	github.com/goccy/go-json v0.10.6 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
+	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gotnospirit/makeplural v0.0.0-20180622080156-a5f48d94d976 // indirect
