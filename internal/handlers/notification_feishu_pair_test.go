@@ -6,6 +6,7 @@ package handlers
 // 更新路径：缺 app_secret 回填库内、换 app_id 未带新 secret 400。
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -214,22 +215,38 @@ func TestNotificationChannel_feishuMaskAndRestore(t *testing.T) {
 	}
 	path := "/notification/channels/" + strconv.FormatInt(id, 10)
 
-	// 列表任何视角读不到 app_secret；app_id/receive_id 保留
-	_, out := doNotifyRequest(t, user, http.MethodGet, "/notification/channels", "")
-	if outRaw, _ := out["data"].(map[string]any)["channels"].([]any); len(outRaw) == 1 {
-		target, _ := outRaw[0].(map[string]any)["target"].(string)
-		for _, leak := range []string{"sec_m", "app_secret"} {
-			if containsStr(target, leak) {
-				t.Errorf("属主读到了 %s: %s", leak, target)
-			}
+	// 三视角口径（与 QQ 机器人通道一致；2026-12-08 e2e 实测钉定）：
+	// ① 非管理员属主：凭据键从读侧剥除（app_secret 不回显，app_id/receive_id 保留）——
+	//    凭据由服务端钉入，属主不经手；
+	_, out := doNotifyRequest(t, user, http.MethodGet, "/notification/channels?user_id=9408", "")
+	if chs, _ := out["data"].(map[string]any)["channels"].([]any); len(chs) == 1 {
+		target, _ := chs[0].(map[string]any)["target"].(string)
+		if containsStr(target, "sec_m") {
+			t.Errorf("非管理员属主视角读到 app_secret: %s", target)
 		}
 		if !containsStr(target, "cli_m") || !containsStr(target, "oc_m") {
-			t.Errorf("掩码丢了非凭据键: %s", target)
+			t.Errorf("剥除丢了非凭据键: %s", target)
 		}
 	} else {
-		t.Fatal("列表缺通道行")
+		t.Fatal("非管理员属主视角列表缺通道行")
 	}
-	// 管理员代管视角同样无 app_secret，且非凭据键保留（整体掩码兜底不合格）
+	// ② 管理员属主：原文（管理员不属 ownerRestricted，排障需要原文）
+	seedNotifyUser(t, 9411, "admin")
+	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled, last_test_ok) VALUES
+		(9411, 'feishu', 'admin-own', '{"app_id":"cli_a1","app_secret":"sec_a1","receive_id_type":"chat_id","receive_id":"oc_a1"}', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	adminOwn := feishuPairRouter(h, 9411, "admin")
+	_, out = doNotifyRequest(t, adminOwn, http.MethodGet, "/notification/channels?user_id=9411", "")
+	if chs, _ := out["data"].(map[string]any)["channels"].([]any); len(chs) == 1 {
+		target, _ := chs[0].(map[string]any)["target"].(string)
+		if !containsStr(target, "sec_a1") {
+			t.Errorf("管理员属主视角应回原文（排障口径），实际: %s", target)
+		}
+	} else {
+		t.Fatal("管理员属主视角列表缺通道行")
+	}
+	// ③ 非属主（管理员代管视角）：掩码去 app_secret，非凭据键保留（整体掩码兜底不合格）
 	_, out = doNotifyRequest(t, admin, http.MethodGet, "/notification/channels?user_id=9408", "")
 	if chs, _ := out["data"].(map[string]any)["channels"].([]any); len(chs) == 1 {
 		target, _ := chs[0].(map[string]any)["target"].(string)
@@ -295,5 +312,23 @@ func TestFeishuPair_fieldWhitelist(t *testing.T) {
 	}))
 	if status != http.StatusBadRequest || out["message_key"] != "notify.channelTargetFieldNotAllowed" {
 		t.Fatalf("白名单外键 status=%d key=%v, want 400", status, out["message_key"])
+	}
+}
+
+// TestFeishuStyle_msgTypeCardOnly 消息形态暂时只允许卡片（2026-12-08 用户裁定）：
+// post/text 校验拒绝、interactive/缺省通过。发送器三形态渲染路径保留（代码
+// 不删），放开时只需放宽本白名单与前端禁用态。
+func TestFeishuStyle_msgTypeCardOnly(t *testing.T) {
+	if _, err := validateChannelStyle("feishu", json.RawMessage(`{"msg_type":"post"}`)); err == nil {
+		t.Error("msg_type=post 应被拒绝（暂时仅卡片）")
+	}
+	if _, err := validateChannelStyle("feishu", json.RawMessage(`{"msg_type":"text"}`)); err == nil {
+		t.Error("msg_type=text 应被拒绝（暂时仅卡片）")
+	}
+	if _, err := validateChannelStyle("feishu", json.RawMessage(`{"msg_type":"interactive"}`)); err != nil {
+		t.Errorf("msg_type=interactive 应通过: %v", err)
+	}
+	if _, err := validateChannelStyle("feishu", json.RawMessage(`{}`)); err != nil {
+		t.Errorf("缺省（无 msg_type）应通过: %v", err)
 	}
 }

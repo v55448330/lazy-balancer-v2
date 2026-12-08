@@ -199,9 +199,10 @@ func maskChannelTarget(typ, target string) string {
 	return maskEdges(target)
 }
 
-// maskFeishuSecret 飞书 target 掩码：去掉 app_secret 键后重新序列化（密钥任何
-// 视角都不回显，接收者/app_id 保留供编辑回填）；解析失败回空串（调用方走整体
-// 首尾掩码兜底）。
+// maskFeishuSecret 飞书 target 掩码：去掉 app_secret 键后重新序列化（只作用于
+// 非属主行；非管理员属主走 stripBotChannelCredentials 剥除凭据键、管理员属主回
+// 原文——与 QQ 三视角同口径）；接收者/app_id 保留供编辑回填；解析失败回空串
+// （调用方走整体首尾掩码兜底）。
 func maskFeishuSecret(target string) string {
 	var m map[string]any
 	if json.Unmarshal([]byte(target), &m) != nil || m == nil {
@@ -947,8 +948,10 @@ func validateChannelStyle(typ string, raw json.RawMessage) (string, error) {
 			if typ == "qq" && sv != "text" && sv != "markdown" {
 				return "", errors.New("msg_type 仅支持 text/markdown")
 			}
-			if typ == channelTypeFeishu && sv != "interactive" && sv != "post" && sv != "text" {
-				return "", errors.New("msg_type 仅支持 interactive/post/text")
+			if typ == channelTypeFeishu && sv != "interactive" {
+				// 2026-12-08 用户裁定：消息形态暂时只允许卡片（interactive）。
+				// 发送器 post/text 渲染路径保留，放开时改这里与前端禁用态即可。
+				return "", errors.New("msg_type 暂时仅支持卡片（interactive）")
 			}
 			out[k] = sv
 		case "daily_format":

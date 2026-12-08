@@ -374,3 +374,51 @@ func TestFeishuDispatcher_routesTextToPair(t *testing.T) {
 		t.Fatalf("dispatcher 未把入站消息接到配对处理: %+v", r)
 	}
 }
+
+// TestFeishuCard_shapesMultilineBody 卡片正文整形（2026-12-08 e2e 实测裁定）：
+// 飞书卡片 lark_md 的单 \n 是软换行（行全粘连），formatBotText/BindConfirmReply
+// 的多行正文 + 分隔线 + 署名直接进卡片会糊成一段。卡片路径统一整形：
+//   - 纯分隔线行（--- / ———— / ───）剔除（卡片 header/footer 已有分隔面）；
+//   - 署名行（—— 品牌）剔除（卡片页脚已署名）；
+//   - 空值标签行（`* **事件名称**：` 值为空）剔除；
+//   - 相邻非列表行之间补空行（\n\n，真分段）；连续列表行保持单 \n（同列表）。
+func TestFeishuCard_shapesMultilineBody(t *testing.T) {
+	newNotifyConnectorDB(t)
+	body := strings.Join([]string{
+		"【Lazy Balancer】通知通道绑定成功",
+		"——————————",
+		"通道：飞书",
+		"状态：消息可达，配置有效",
+		"* **级别**： 信息",
+		"* **事件名称**：",
+		"* **所属节点**：",
+		"* **发生时间**： 2026-12-08 13:27",
+		"—— Lazy Balancer",
+	}, "\n")
+	content, err := feishuContent("interactive", Message{Title: "通知通道绑定成功"}, body)
+	if err != nil {
+		t.Fatalf("构造卡片: %v", err)
+	}
+	var card struct {
+		Body struct {
+			Elements []struct {
+				Content string `json:"content"`
+			} `json:"elements"`
+		} `json:"body"`
+	}
+	if json.Unmarshal([]byte(content), &card) != nil || len(card.Body.Elements) != 1 {
+		t.Fatalf("卡片形态异常: %.200s", content)
+	}
+	md := card.Body.Elements[0].Content
+	for _, bad := range []string{"————", "—— Lazy Balancer", "**事件名称**：", "**所属节点**："} {
+		if strings.Contains(md, bad) {
+			t.Errorf("卡片正文残留 %q: %q", bad, md)
+		}
+	}
+	if !strings.Contains(md, "通道：飞书\n\n状态：消息可达") {
+		t.Errorf("相邻非列表行应分段（\\n\\n）: %q", md)
+	}
+	if !strings.Contains(md, "* **级别**： 信息\n* **发生时间**： 2026-12-08 13:27") {
+		t.Errorf("连续列表行应保持同段（单 \\n），空标签行剔除: %q", md)
+	}
+}

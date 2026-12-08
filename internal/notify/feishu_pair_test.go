@@ -203,3 +203,54 @@ func TestFeishuApps_dedupAndScope(t *testing.T) {
 		t.Fatalf("apps 缺凭据: %+v", apps)
 	}
 }
+
+// TestFeishuPair_invalidCodeHints 格式合法但不匹配的「绑定 <码>」→ 给发送者回执
+// 引导文案（2026-12-08 用户裁定：输入错误不能无提示）。防骚扰：同 app+接收者
+// 60s 内只回一次；非绑定文本不触发。
+func TestFeishuPair_invalidCodeHints(t *testing.T) {
+	newNotifyConnectorDB(t)
+	clearFeishuPairs()
+	t.Cleanup(clearFeishuPairs)
+	startPair(t, 7, "cli_a", "sec_a")
+
+	var got []string
+	old := feishuBindHintSink
+	feishuBindHintSink = func(appID, recvType, recvID, secret string) {
+		got = append(got, appID+"|"+recvType+"|"+recvID)
+	}
+	t.Cleanup(func() { feishuBindHintSink = old })
+
+	// 错误码 → 私聊回执 open_id
+	if HandleFeishuInbound("cli_a", "p2p", "", "ou_x", "绑定 000000") {
+		t.Fatal("错误码不应绑定")
+	}
+	if len(got) != 1 || got[0] != "cli_a|open_id|ou_x" {
+		t.Fatalf("错误码回执缺失/形态不对: %v", got)
+	}
+	// 60s 内重复错误码 → 不再回执（防骚扰）
+	got = nil
+	HandleFeishuInbound("cli_a", "p2p", "", "ou_x", "绑定 000001")
+	if len(got) != 0 {
+		t.Fatalf("限流窗内不应重复回执: %v", got)
+	}
+	// 非绑定文本 → 不回执
+	HandleFeishuInbound("cli_a", "p2p", "", "ou_x", "你好")
+	if len(got) != 0 {
+		t.Fatalf("非绑定文本不应回执: %v", got)
+	}
+	// 正确码绑定成功 → 不回执（成功走确认回复）
+	got = nil
+	code := startPair(t, 8, "cli_a", "sec_a")
+	if !HandleFeishuInbound("cli_a", "p2p", "", "ou_y", "绑定 "+code) {
+		t.Fatal("正确码应绑定")
+	}
+	if len(got) != 0 {
+		t.Fatalf("绑定成功不应触发错误回执: %v", got)
+	}
+	// 群聊错误码 → 回执到群 chat_id
+	got = nil
+	HandleFeishuInbound("cli_a", "group", "oc_g", "ou_z", "绑定 000002")
+	if len(got) != 1 || got[0] != "cli_a|chat_id|oc_g" {
+		t.Fatalf("群聊错误码回执形态不对: %v", got)
+	}
+}

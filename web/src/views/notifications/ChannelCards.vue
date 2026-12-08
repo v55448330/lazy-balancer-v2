@@ -244,8 +244,8 @@
             <div class="field-col">
               <el-radio-group v-model="styleForm.msg_type" size="small">
                 <el-radio-button value="interactive">{{ t('app.notification.channels.styleMsgCard') }}</el-radio-button>
-                <el-radio-button value="post">{{ t('app.notification.channels.styleMsgPost') }}</el-radio-button>
-                <el-radio-button value="text">{{ t('app.notification.channels.styleMsgText') }}</el-radio-button>
+                <el-radio-button value="post" disabled>{{ t('app.notification.channels.styleMsgPost') }}</el-radio-button>
+                <el-radio-button value="text" disabled>{{ t('app.notification.channels.styleMsgText') }}</el-radio-button>
               </el-radio-group>
               <FormNote :text="t('app.notification.channels.styleMsgTypeHint')" />
             </div>

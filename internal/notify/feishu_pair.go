@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math/big"
 	"regexp"
 	"sort"
@@ -223,6 +224,12 @@ func HandleFeishuInbound(appID, chatType, chatID, senderOpenID, text string) boo
 			}
 		}
 		feishuPairMu.Unlock()
+		// 错误码引导回执（2026-12-08 用户裁定：输入错误不能无提示）。私聊回发
+		// 送者 open_id、群聊回群 chat_id；同 app+接收者 60s 内只回一次（防骚扰
+		// 与限流）。异步发送：入站分发循环不得被外呼阻塞。
+		if chatType == "p2p" || chatType == "group" {
+			hintFeishuBindInvalid(appID, chatType, chatID, senderOpenID)
+		}
 		return false
 	}
 	s := feishuPairSessions[matchedUID]
@@ -284,4 +291,71 @@ func feishuDrawCode() string {
 		return fmt.Sprintf("%06d", time.Now().UnixNano()%1000000)
 	}
 	return fmt.Sprintf("%06d", n.Int64())
+}
+
+// ===== 错误码引导回执（2026-12-08 用户裁定：输入错误不能无提示） =====
+
+// feishuBindHintSink 发送缝：测试注入捕获；生产实现异步走 feishuSender 纯文本。
+var feishuBindHintSink = sendFeishuBindHint
+
+// feishuBindHintInterval 同 app+接收者的错误码回执最小间隔（防骚扰/防限流）。
+const feishuBindHintInterval = time.Minute
+
+var (
+	feishuHintMu   sync.Mutex
+	feishuHintLast = map[string]time.Time{}
+)
+
+// hintFeishuBindInvalid 对「绑定 <码>」格式合法但不匹配的入站消息回执引导：
+// 私聊回发送者 open_id、群聊回群 chat_id；限流窗外才发送。凭据取该应用任一
+// 在用会话（sessionSecretOf）——无在用会话（全部过期/作废）时无从发送，静默。
+func hintFeishuBindInvalid(appID, chatType, chatID, senderOpenID string) {
+	recvType, recvID := "open_id", senderOpenID
+	if chatType == "group" {
+		recvType, recvID = "chat_id", chatID
+	}
+	k := appKey(appID, recvType+"\x1f"+recvID)
+	now := time.Now()
+	feishuHintMu.Lock()
+	if now.Before(feishuHintLast[k]) {
+		feishuHintMu.Unlock()
+		return
+	}
+	feishuHintLast[k] = now.Add(feishuBindHintInterval)
+	feishuHintMu.Unlock()
+	secret := sessionSecretOf(appID)
+	if secret == "" {
+		return
+	}
+	feishuBindHintSink(appID, recvType, recvID, secret)
+}
+
+// feishuBindInvalidHint 错误码引导文案（飞书机器人消息为固定中文，与绑定成功
+// 确认回复同口径）。
+func feishuBindInvalidHint() string {
+	return "绑定码无效或已过期：请到面板通知中心的飞书通道弹框重新生成配对码，再向机器人发送「绑定 <新配对码>」（“绑定”二字 + 空格 + 6 位数字码）。"
+}
+
+// feishuHintSendTimeout 错误码回执外呼超时（与 lark 客户端超时同量级）。
+const feishuHintSendTimeout = 15 * time.Second
+
+// sendFeishuBindHint 生产发送实现：异步（入站分发循环不得被外呼阻塞），纯文本
+// 形态（formatBotText 版式：标题+正文+署名）。
+func sendFeishuBindHint(appID, recvType, recvID, secret string) {
+	go func() {
+		target, err := json.Marshal(map[string]string{
+			"app_id": appID, "app_secret": secret,
+			"receive_id_type": recvType, "receive_id": recvID,
+			"msg_type": "text",
+		})
+		if err != nil {
+			return
+		}
+		msg := Message{Level: string(LevelInfo), Title: "绑定提示", Body: feishuBindInvalidHint(), Time: time.Now()}
+		ctx, cancel := context.WithTimeout(context.Background(), feishuHintSendTimeout)
+		defer cancel()
+		if err := (feishuSender{}).Send(ctx, string(target), msg); err != nil {
+			log.Printf("WARN: 飞书绑定错误码回执发送失败（app=%s recv=%s）: %v", appID, recvID, err)
+		}
+	}()
 }

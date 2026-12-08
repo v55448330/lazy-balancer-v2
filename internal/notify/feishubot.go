@@ -12,6 +12,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -110,7 +112,7 @@ func init() { RegisterSender(ChannelTypeFeishu, feishuSender{}) }
 func feishuContent(msgType string, msg Message, text string) (string, error) {
 	switch msgType {
 	case "interactive":
-		return feishuCard(msg.Title, text, feishuHeaderTemplate(msg))
+		return feishuCard(msg.Title, feishuCardBody(text), feishuHeaderTemplate(msg))
 	case "post":
 		payload := map[string]any{
 			"zh_cn": map[string]any{
@@ -125,6 +127,63 @@ func feishuContent(msgType string, msg Message, text string) (string, error) {
 }
 
 const tagMd = "md"
+
+// feishuCardBody 卡片正文整形（2026-12-08 e2e 实测裁定）：飞书卡片 lark_md 的
+// 单 \n 是软换行，formatBotText/BindConfirmReply/事件模板的多行正文（分隔线、
+// 署名、空标签行）直接进卡片会糊成一段。整形规则：
+//   - 纯分隔线行（--- / ———— / ───）剔除——卡片 header/footer 已有分隔面；
+//   - 署名行（—— 开头）剔除——卡片页脚已署名；
+//   - 空值标签行（`* **事件名称**：` 值为空）剔除——空行引用是噪声；
+//   - 相邻非列表行之间补空行（\n\n，真分段）；连续列表行保持单 \n（同列表）。
+//
+// 只作用于 interactive 卡片路径；post/text 形态不整形（各自版式自承载）。
+func feishuCardBody(text string) string {
+	lines := strings.Split(text, "\n")
+	kept := make([]string, 0, len(lines))
+	for _, ln := range lines {
+		t := strings.TrimSpace(ln)
+		if t == "" {
+			continue
+		}
+		if isDividerOrSignatureLine(t) {
+			continue
+		}
+		if feishuEmptyLabelRowRe.MatchString(t) {
+			continue
+		}
+		kept = append(kept, t)
+	}
+	var b strings.Builder
+	prevList := false
+	for i, ln := range kept {
+		isList := strings.HasPrefix(ln, "* ") || strings.HasPrefix(ln, "- ")
+		if i > 0 {
+			if isList && prevList {
+				b.WriteByte('\n')
+			} else {
+				b.WriteString("\n\n")
+			}
+		}
+		b.WriteString(ln)
+		prevList = isList
+	}
+	return b.String()
+}
+
+// isDividerOrSignatureLine 纯分隔线（全由 - / — / ─ / 空白组成）或署名行
+// （—— 开头，如 "—— Lazy Balancer"）。
+func isDividerOrSignatureLine(t string) bool {
+	if strings.HasPrefix(t, "——") {
+		return true
+	}
+	if !strings.ContainsAny(t, "-—─") {
+		return false
+	}
+	return strings.Trim(t, "-—─ \t") == ""
+}
+
+// feishuEmptyLabelRowRe 事件模板的空值标签行：`* **事件名称**：`（冒号后无值）。
+var feishuEmptyLabelRowRe = regexp.MustCompile(`^\* \*\*[^*]+\*\*[：:]\s*$`)
 
 func marshalJSON(v any) (string, error) {
 	b, err := json.Marshal(v)
