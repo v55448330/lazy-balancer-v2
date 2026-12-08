@@ -119,24 +119,35 @@
         <!-- 飞书：结构化凭据三件套 + 配对区（用户自建应用凭据由用户自己提交） -->
         <template v-else-if="drawerForm.type === 'feishu'">
           <el-form-item :label="t('app.notification.channels.fsAppId')">
-            <div class="field-col">
-              <el-input v-model="drawerForm.fsAppId" :placeholder="t('app.notification.channels.fsAppIdPlaceholder')" />
-              <!-- 建应用+取凭据合并为应用 ID 的字段说明（2026-12-08 用户裁定文案，
-                   标准配置项说明样式=inline FormNote；块级形态会把说明挤到输入框上方） -->
-              <FormNote :text="t('app.notification.channels.feishuGuideField')" />
-            </div>
+            <el-input v-model="drawerForm.fsAppId" :placeholder="t('app.notification.channels.fsAppIdPlaceholder')" />
           </el-form-item>
           <el-form-item :label="t('app.notification.channels.fsAppSecret')" :title="t('app.notification.channels.fsAppSecretHint')">
             <el-input v-model="drawerForm.fsAppSecret" type="password" show-password :placeholder="fsSecretPlaceholder" autocomplete="new-password" />
           </el-form-item>
+          <!-- 配对引导（分区级说明块，含开发者后台跳转链接；2026-12-08 五轮实测
+               裁定：离开字段行修复标签错位，文案精简为一句+链接） -->
+          <FormNote block v-if="drawerForm.type === 'feishu'">
+            <p>{{ t('app.notification.channels.feishuGuidePre') }}<a href="https://open.feishu.cn/app" target="_blank" rel="noopener">open.feishu.cn</a>{{ t('app.notification.channels.feishuGuideTail') }}</p>
+          </FormNote>
           <!-- 接收者类型暂不开放（2026-12-08 用户裁定：暂不支持群聊，仅 open_id
                私聊）——隐藏控件，表单态恒 open_id -->
           <el-divider />
           <div class="bind-area bind-center">
             <div class="bind-helper">
               <el-button v-if="fsPairPhase === 'idle'" size="small" type="primary" plain :loading="fsPairLoading" @click="startFeishuPair">{{ t('app.notification.channels.fsPairGenerate') }}</el-button>
-              <code v-if="fsPairPhase === 'awaiting'" class="fs-pair-code">{{ fsPairCode }}</code>
-              <FormNote v-if="fsPairPhase === 'awaiting'" :text="t('app.notification.channels.fsPairCountdown', { time: fsCountdownText })" class="bind-tip" />
+              <el-button v-if="fsPairPhase === 'confirmed'" size="small" type="primary" plain :loading="fsPairLoading" @click="startFeishuPair">{{ t('app.notification.channels.fsPairRegenerate') }}</el-button>
+              <template v-if="fsPairPhase === 'awaiting'">
+                <div class="fs-pair-row">
+                  <code class="fs-pair-code">{{ fsPairCode }}</code>
+                  <el-tooltip :show-after="200" :content="t('common.app.views.keys.copy')" placement="top">
+                    <el-button size="small" link :aria-label="t('common.app.views.keys.copy')" @click="copyFeishuPairCode">
+                      <el-icon><CopyDocument /></el-icon>
+                    </el-button>
+                  </el-tooltip>
+                </div>
+                <FormNote :text="t('app.notification.channels.fsPairCountdown', { time: fsCountdownText })" class="bind-tip" />
+                <p class="bind-await-line"><span v-for="(p, i) in fsParts(t('app.notification.channels.feishuPairAwait'), fsPairCode)" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></p>
+              </template>
               <el-alert v-if="fsPairPhase === 'confirmed'" type="success" :closable="false" show-icon class="bind-success-alert">
                 <template #title>{{ t('app.notification.channels.bindConfirmed') }}</template>
               </el-alert>
@@ -262,7 +273,7 @@
 import EmptyState from '@/components/common/EmptyState.vue'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChatDotRound, Edit, Link, Message, Plus, Promotion } from '@element-plus/icons-vue'
+import { ChatDotRound, CopyDocument, Edit, Link, Message, Plus, Promotion } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import { formatDate } from '@/utils/date'
 import FormNote from '@/components/common/FormNote.vue'
@@ -281,6 +292,7 @@ import SectionCard from '@/components/common/SectionCard.vue'
 import type { NotificationChannel, NotificationChannelType, NotificationChannelsResponse } from '@/types/notifications.ts'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { channelHealthTone, type Tone } from '@/utils/statusTone'
+import { copyText } from '@/utils/copy'
 import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
@@ -864,6 +876,14 @@ const cancelFeishuPair = async (): Promise<void> => {
   fsPairLeft.value = 0
   try { await request.delete('/notification/feishu/pair', { silent: true }) } catch { /* 会话可能已过期：忽略 */ }
 }
+// 配对码复制（复用 utils/copy 单源；成功提示用通用「已复制」词条）。
+const copyFeishuPairCode = async (): Promise<void> => {
+  if (await copyText(fsPairCode.value)) {
+    toast.success(t('common.app.views.logViewer.copied'))
+    return
+  }
+  toast.error(t('common.app.views.mfa.copyFailedToast'))
+}
 // 配对指令文案加粗「绑定 {code}」（与 bindParts 同族，关键词含动态码）。
 const fsParts = (s: string, code: string): { text: string; bold: boolean }[] => {
   const kw = `${t('app.notification.channels.fsPairKeyword')} ${code}`
@@ -1215,6 +1235,9 @@ defineExpose({ fetchChannels })
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
+
+/* 配对码行：大号等宽码 + 复制按钮同行居中 */
+.fs-pair-row { display: flex; align-items: center; gap: 8px; }
 
 /* 配对等待说明：单行居中（加粗「绑定 码」段），与 QQ bind-tip 同形 */
 .bind-await-line { font-size: 12px; color: var(--text-regular); margin: 0; text-align: center; }
