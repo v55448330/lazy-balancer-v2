@@ -224,6 +224,7 @@ func init() {
 	Register("audit.nodeNumberWithHost", "节点 %d（%s）")
 	Register("audit.nodeOverwrittenReset", "已覆盖节点 #%d（%s），其审批与令牌已重置")
 	Register("audit.nodeRoleDemoted", "节点角色已降级")
+	Register("audit.nodeSlaveLimitReached", "从节点数量已达当前版本上限")
 	Register("audit.notificationChannelCreate", "创建通知通道")
 	Register("audit.notificationDailyTest", "测试发送通知日报")
 	Register("audit.notificationSmtpTest", "测试发送 SMTP 通知")

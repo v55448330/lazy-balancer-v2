@@ -380,3 +380,37 @@ export const autobanRuntimeTone = (error: boolean, enabled: boolean, dryRun: boo
   return dryRun ? 'warning' : 'success'
 }
 
+/** 安全策略测试结果：被拦截 / 请求失败=danger，命中未中断 / 无法确认=warning，通过 / 信任=success，其余=info */
+export const securityTestOutcomeTone = (outcome: string): Tone => {
+  switch (outcome) {
+    case 'blocked':
+    case 'error':
+      return 'danger'
+    case 'detected':
+    case 'inconclusive':
+      return 'warning'
+    case 'passed':
+    case 'trusted':
+      return 'success'
+    default:
+      return 'info'
+  }
+}
+
+/** 安全策略测试的策略状态：命中并中断=danger，命中未中断 / 放行=warning，未命中=success，未执行到=info */
+export const securityTestStatusTone = (status: string): Tone => {
+  switch (status) {
+    case 'hit':
+      return 'danger'
+    case 'detected':
+    case 'allowed':
+      return 'warning'
+    case 'miss':
+      return 'success'
+    default:
+      return 'info'
+  }
+}
+
+/** 安全策略测试的条件命中：命中=danger，未命中=info */
+export const securityTestCondTone = (hit: boolean): Tone => (hit ? 'danger' : 'info')

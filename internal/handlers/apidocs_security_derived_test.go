@@ -150,6 +150,7 @@ func TestAPIDocs_readOnlyKeyClaimMatchesWhitelistMethodsAndGroups(t *testing.T) 
 		"/api/v1/config/preview":                            "配置预览",
 		"/api/v1/config/import/validate":                    "导入校验",
 		"/api/v1/settings/oidc/test":                        "OIDC 发现探测",
+		"/api/v1/security/test/simulate":                    "安全策略测试（模拟请求）",
 	}
 	groups := make(map[string]string) // path → 注册组（admin/business）
 	derivedPaths := make(map[string]struct{})

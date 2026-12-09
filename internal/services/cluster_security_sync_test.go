@@ -352,7 +352,7 @@ func TestClusterSnapshot_securityAuxTablesRoundTrip(t *testing.T) {
 	if rule.ID != 3 || rule.Name != "aux rule" || rule.Description != "aux desc" || rule.ConditionLogic != "or" || rule.Action != "block" || rule.Score != 9 || !rule.Enabled || rule.UpdatedBy != 2 {
 		t.Fatalf("custom rule mismatch: %+v", rule)
 	}
-	if len(rule.Conditions) != 1 || rule.Conditions[0] != (models.CustomRuleCondition{Target: "uri", Operator: "contains", Pattern: "/admin"}) {
+	if len(rule.Conditions) != 1 || !reflect.DeepEqual(rule.Conditions[0], models.CustomRuleCondition{Target: "uri", Operator: "contains", Pattern: "/admin"}) {
 		t.Fatalf("custom rule conditions mismatch: %+v", rule.Conditions)
 	}
 	var auxPage *models.SecurityBlockPage

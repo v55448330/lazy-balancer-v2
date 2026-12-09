@@ -100,6 +100,7 @@ var antiFallbackScanTargets = map[string][]string{
 		"buildIPPrecheckDirectives",
 		"emitBodyProcessorRules",
 		"emitCustomRules",
+		"resolveCustomRuleIPRefs",
 		"emitCRSRuleGroupSelection",
 		"emitScopedCRSExclusions",
 		"ParseCRSExcludedRules",
@@ -114,6 +115,9 @@ var antiFallbackScanTargets = map[string][]string{
 // antiFallbackAllowlist 允许列表：函数名 → 赋值形态 → Ruling。
 // 类型②省略型/范围外字段的现行兜底，逐条披露于批 1+2/批 3 Ruling 报告。
 var antiFallbackAllowlist = map[string]map[string]string{
+	"resolveCustomRuleIPRefs": {
+		`return ""`: "空串=无待解析的名单引用/解析无问题（非库值兜底）：返回非空原因时调用方整条规则跳过发射并留痕——Ruling 2026-12-09",
+	},
 	"defaultBlockPageJSONMessage": {
 		`msg = "Request blocked"`: "页面 HTML 无 <title> 时的 JSON 默认消息（非 DB 列兜底；页面正文唯一的可读消息源缺失）——Ruling 2026-11-12",
 	},

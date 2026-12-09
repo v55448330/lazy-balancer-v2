@@ -25,7 +25,7 @@ export const MFA_SCOPE_GROUPS: MfaScopeGroup[] = [
   },
   {
     title: t('common.app.views.mfa.scopeGroupSecurity'),
-    items: [t('common.app.views.mfa.scopeSecurityPolicyCrud'), t('common.app.views.mfa.scopeCustomRuleCrud'), t('common.app.views.mfa.scopeBlockPageCrud'), t('common.app.views.mfa.scopeIpListCrud'), t('common.app.views.mfa.scopeLibUpdate'), t('common.app.views.mfa.scopeThreatCrawlerUpdate'), t('common.app.views.mfa.scopeAutobanConfig')],
+    items: [t('common.app.views.mfa.scopeSecurityPolicyCrud'), t('common.app.views.mfa.scopeCustomRuleCrud'), t('common.app.views.mfa.scopeBlockPageCrud'), t('common.app.views.mfa.scopeIpListCrud'), t('common.app.views.mfa.scopeLibUpdate'), t('common.app.views.mfa.scopeThreatCrawlerUpdate'), t('common.app.views.mfa.scopeAutobanConfig'), t('common.app.views.mfa.scopeSecurityTestReal')],
   },
   {
     title: t('common.app.views.mfa.scopeGroupUsersKeys'),

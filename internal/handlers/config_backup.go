@@ -1703,6 +1703,50 @@ func validateImportedCrawlerSources(rows []map[string]any) error {
 // validateSecurityCustomRule 的行级约束——此前导入对 security_custom_rules 零验证，
 // 篡改/损坏备份可带入 score=-5（coraza setvar:+-5 运行时减分，异常评分静默失真）
 // 或非法 action/名称。与布尔门同位：结构性校验阶段拒绝，零写入。
+// validateImportedCustomRuleIPListRefs 自定义规则「来源 IP」条件引用的 IP 名单存在性
+// （备份内解析哲学，与策略 ip_acl_list_refs 同口径）。备份携带 security_ip_lists 时
+// 以备份行为准（导入为全量替换）；未携带时以当前库为准。
+func validateImportedCustomRuleIPListRefs(ctx context.Context, database *sql.DB, tables map[string][]map[string]any) error {
+	known := map[int64]bool{}
+	if rows, carried := tables["security_ip_lists"]; carried {
+		for _, row := range rows {
+			if id, ok := backupInteger(row["id"]); ok {
+				known[int64(id)] = true
+			}
+		}
+	} else if database != nil {
+		rows, err := database.QueryContext(ctx, `SELECT id FROM security_ip_lists`)
+		if err != nil {
+			return importInfraReadFailure(fmt.Errorf("读取自定义规则引用的 IP 列表失败: %w", err))
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return importInfraReadFailure(fmt.Errorf("读取自定义规则引用的 IP 列表失败: %w", err))
+			}
+			known[id] = true
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return importInfraReadFailure(fmt.Errorf("读取自定义规则引用的 IP 列表失败: %w", err))
+		}
+		rows.Close()
+	}
+	for i, row := range tables["security_custom_rules"] {
+		condsJSON := backupString(row["conditions"])
+		if strings.TrimSpace(condsJSON) == "" {
+			continue
+		}
+		for _, refID := range customRuleConditionIPListRefs(condsJSON) {
+			if !known[refID] {
+				return fmt.Errorf("security_custom_rules 第 %d 行：来源 IP 条件引用的 IP 列表（id %d）在备份中不存在", i+1, refID)
+			}
+		}
+	}
+	return nil
+}
+
 func validateImportedSecurityCustomRules(rows []map[string]any) error {
 	for i, row := range rows {
 		// id 区间门。导入/还原经 restoreTable 按 dump 行**显式
@@ -2197,6 +2241,11 @@ func validateV2BackupRows(ctx context.Context, database *sql.DB, backup configBa
 	// 自定义规则行级验证（保存侧同款约束）。
 	if rows, ok := backup.Tables["security_custom_rules"]; ok {
 		if err := validateImportedSecurityCustomRules(rows); err != nil {
+			return err
+		}
+		// 来源 IP 条件引用的名单必须在备份内（备份未携带名单表时=当前库内）存在：
+		// 否则规则以启用态导入后在渲染时被整条跳过，界面却显示启用。
+		if err := validateImportedCustomRuleIPListRefs(ctx, database, backup.Tables); err != nil {
 			return err
 		}
 	}

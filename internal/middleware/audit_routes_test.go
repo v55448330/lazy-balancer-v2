@@ -18,6 +18,7 @@ func TestSetupRouter_writeRoutesHaveExplicitAuditClassification(t *testing.T) {
 	intentionalSkip := map[string]struct{}{
 		"POST /api/v1/admin-tls/inspect":         {},
 		"POST /api/v1/certificates/parse":        {},
+		"POST /api/v1/security/test/simulate":    {}, // 策略测试：按所选策略求值，不落库
 		"POST /api/v1/certificates/jobs/current": {},
 		"POST /api/v1/cluster/nodes/report":      {},
 		// 集群事件/统计上报机器接口（集群令牌认证，非运维用户写操作）。

@@ -72,6 +72,11 @@ func (h *Handlers) GenerateClusterRegisterToken(c *gin.Context) {
 			clusterMasterForbidden(c, err)
 			return
 		}
+		if errors.Is(err, services.ErrClusterSlaveLimitReached) {
+			recordAudit(c, "生成", "注册令牌", services.FormatAuditDetail(services.AuditResultPart("blocked"), services.AuditTextPart("audit.nodeSlaveLimitReached")))
+			c.JSON(http.StatusConflict, clusterErrorKeyedResponse(http.StatusConflict, "cluster.slaveLimitReached", err, services.ClusterSlaveNodeLimit()))
+			return
+		}
 		recordAudit(c, "生成", "注册令牌", services.FormatAuditDetail(services.AuditResultPart("failure"), services.AuditRawPart(err.Error())))
 		c.JSON(http.StatusInternalServerError, clusterErrorKeyedResponse(http.StatusInternalServerError, "cluster.registrationTokenGenerateFailed", err))
 		return
@@ -117,6 +122,11 @@ func (h *Handlers) RegisterClusterNode(c *gin.Context) {
 			// SQL 级角色条件命中 0 行（降级竞态）→ 403，与
 			// requireMaster 同文案同头形状，不折叠成 500。
 			clusterMasterForbidden(c, err)
+			return
+		}
+		if errors.Is(err, services.ErrClusterSlaveLimitReached) {
+			services.RecordAuditLog("system", "注册失败", "集群节点", services.FormatAuditDetail(services.AuditResultPart("blocked"), services.AuditTextPart("audit.nodeSlaveLimitReached")), c.ClientIP())
+			c.JSON(http.StatusConflict, clusterErrorKeyedResponse(http.StatusConflict, "cluster.slaveLimitReached", err, services.ClusterSlaveNodeLimit()))
 			return
 		}
 		if errors.Is(err, models.ErrInvalidClusterNodeName) {
@@ -410,6 +420,11 @@ func (h *Handlers) clusterNodeAction(c *gin.Context, action string, operation fu
 		// 非法访问地址是客户端可修正的输入问题，
 		// 此前落默认 500「更新地址节点失败」，用户以为服务端故障且拿不到规则
 		// 说明（同族入口 RegisterClusterNode/SetClusterMode/v2 导入均已 400）。
+		if errors.Is(err, services.ErrClusterSlaveLimitReached) {
+			auditFailure("blocked", services.AuditTextPart("audit.nodeSlaveLimitReached"))
+			c.JSON(http.StatusConflict, clusterErrorKeyedResponse(http.StatusConflict, "cluster.slaveLimitReached", err, services.ClusterSlaveNodeLimit()))
+			return
+		}
 		if errors.Is(err, models.ErrInvalidClusterAccessURL) {
 			auditFailure("invalid_request", services.AuditTextPart("audit.accessUrlNotValid"))
 			c.JSON(http.StatusBadRequest, clusterErrorKeyedResponse(http.StatusBadRequest, "cluster.accessUrlInvalid", err))

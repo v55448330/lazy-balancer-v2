@@ -3,16 +3,23 @@
     <PageHeader :title="t('app.security.policies.page.title')" :desc="t('app.security.policies.page.desc')">
       <template #icon><el-icon><Lock /></el-icon></template>
       <template #actions>
-        <div v-if="!isReadOnly" class="header-actions">
-                    <el-button size="default" :disabled="loading" @click="openDefaultsDialog">
-                      <el-icon><MagicStick /></el-icon>
-                      <span>{{ t('app.security.policies.defaults.btn') }}</span>
-                    </el-button>
-                    <el-button size="default" type="primary" :disabled="loading" @click="openDialog()">
-                      <el-icon><Plus /></el-icon>
-                      <span>{{ t('app.security.policies.page.create') }}</span>
-                    </el-button>
-                  </div>
+        <div class="header-actions">
+          <!-- 策略测试：模拟请求不改配置，只读节点也可用；真实请求由后端按主节点要求拒绝 -->
+          <el-button size="default" plain :disabled="loading" @click="securityTestVisible = true">
+            <el-icon><Aim /></el-icon>
+            <span>{{ t('app.security.policies.page.testBtn') }}</span>
+          </el-button>
+          <template v-if="!isReadOnly">
+            <el-button size="default" :disabled="loading" @click="openDefaultsDialog">
+              <el-icon><MagicStick /></el-icon>
+              <span>{{ t('app.security.policies.defaults.btn') }}</span>
+            </el-button>
+            <el-button size="default" type="primary" :disabled="loading" @click="openDialog()">
+              <el-icon><Plus /></el-icon>
+              <span>{{ t('app.security.policies.page.create') }}</span>
+            </el-button>
+          </template>
+          </div>
       </template>
     </PageHeader>
 
@@ -1164,6 +1171,7 @@
         </template>
       </template>
     </el-dialog>
+    <SecurityTestDialog v-model="securityTestVisible" :read-only="isReadOnly" />
 </template>
 
 <script setup lang="ts">
@@ -1173,7 +1181,7 @@ import { ref, onMounted, onUnmounted, computed, watch, h } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import { cityEnName } from '@/utils/cityEnNames'
 import { useI18n } from 'vue-i18n'
-import { Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document, MagicStick } from '@element-plus/icons-vue'
+import { Aim, Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document, MagicStick } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import type { CascaderOption, CascaderProps, LazyLoad } from 'element-plus'
 import { request, ApiRequestError, mfaAwareSuccess } from '@/utils/api'
@@ -1190,6 +1198,7 @@ import { useClampedPagination } from '@/composables/useClampedPagination'
 import type { CrsExcludedRow, CrsRuleOptionView, CrsDirectorySuggestion } from '@/composables/useCrsRuleIndex'
 import type { APIResponse, UserListItem } from '@/types'
 import SecurityBindingEditor from '@/components/SecurityBindingEditor.vue'
+import SecurityTestDialog from './SecurityTestDialog.vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
@@ -1213,6 +1222,8 @@ import { boolTone, defaultsPolicyTone, migrateChildTone, policyTypeTone } from '
 import { toast } from '@/utils/feedback'
 
 const { t, locale } = useI18n()
+// 策略测试弹框（安全策略页主入口）
+const securityTestVisible = ref(false)
 // 预置内容的显示名：默认策略/预置名单由服务端按身份下发 name_key（语言无关
 // 稳定码，单源 internal/models/default_presets.go），界面按词条渲染；用户自建
 // （无键）显示原文。未知键 fail-visible（见 utils/defaultPresets）。

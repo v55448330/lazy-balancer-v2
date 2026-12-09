@@ -14,7 +14,8 @@ import { i18n } from '../src/i18n/index.ts'
 type Tree = Record<string, unknown>
 const messages = i18n.global.messages.value as Record<string, Tree>
 /** 把已转义的字面量花括号记号摘掉后，剩下的裸双花括号即违规。 */
-const stripEscaped = (s: string): string => s.replaceAll("{'{'}", '§').replaceAll("{'}'}", '§')
+// 任何转义记号 {'x'}（含 {'@'} / {'{'} / {'}'}）都是合法的字面量写法
+const stripEscaped = (s: string): string => s.replace(/\{'[^']*'\}/g, '§')
 
 // 不带 /g：带全局标志的正则直接 .test() 会把 lastIndex 带到下一次调用，相邻两条
 // 违规词条的第二条可能漏报（守卫仍红，只是清单不全）。
@@ -24,7 +25,7 @@ const offenders: string[] = []
 for (const [lang, tree] of Object.entries(messages)) {
   const walk = (node: unknown, path: string) => {
     if (typeof node === 'string') {
-      if (RAW_DOUBLE_BRACE.test(stripEscaped(node))) offenders.push(`${lang} ${path}: ${node.slice(0, 70)}`)
+      if (RAW_DOUBLE_BRACE.test(stripEscaped(node).replaceAll('§§', '§§'))) offenders.push(`${lang} ${path}: ${node.slice(0, 70)}`)
       return
     }
     if (node && typeof node === 'object') {
@@ -36,6 +37,36 @@ for (const [lang, tree] of Object.entries(messages)) {
 
 test('词条文本不得含裸双花括号（vue-i18n 嵌套占位符会让组件渲染抛错）', () => {
   assert.deepEqual(offenders, [])
+})
+
+// 单花括号同样受限：`{` 后面只能是占位符名或转义记号（2026-12-09 实录：规则测试的
+// curl 占位词条示例里写了 '{"a":1}'，vue-i18n 把它当插值编译失败，整个字段连同输入框
+// 不渲染且无任何提示；双花括号守卫对它恒绿）。
+const AFTER_STRIP_PLACEHOLDER = /\{[A-Za-z0-9_]+\}/g
+const strayBraceOffenders: string[] = []
+for (const [lang, tree] of Object.entries(messages)) {
+  const walk = (node: unknown, path: string) => {
+    if (typeof node === 'string') {
+      const rest = stripEscaped(node).replace(AFTER_STRIP_PLACEHOLDER, '')
+      if (rest.includes('{') || rest.includes('}')) strayBraceOffenders.push(`${lang} ${path}: ${node.slice(0, 70)}`)
+      return
+    }
+    if (node && typeof node === 'object') {
+      for (const [k, v] of Object.entries(node as Tree)) walk(v, path ? `${path}.${k}` : k)
+    }
+  }
+  walk(tree, lang)
+}
+
+test('词条文本里的花括号只能是占位符或转义记号（其他形态会让组件渲染抛错）', () => {
+  assert.deepEqual(strayBraceOffenders, [])
+})
+
+test('判别自检：示例里的 JSON 花括号会被判违规', () => {
+  const bad = `curl --data '{"a":1}'`
+  const rest = stripEscaped(bad).replace(AFTER_STRIP_PLACEHOLDER, '')
+  assert.ok(rest.includes('{'))
+  assert.equal(stripEscaped('a {n} b').replace(AFTER_STRIP_PLACEHOLDER, '').includes('{'), false)
 })
 
 // 判别自检：守卫必须能认出事故形态，并放过仓库既有的转义写法。

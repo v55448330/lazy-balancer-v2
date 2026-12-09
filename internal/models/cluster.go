@@ -731,12 +731,14 @@ type ClusterNodeView struct {
 }
 
 type ClusterStatus struct {
-	NodeMode       string        `json:"node_mode"`
-	ClusterVersion int           `json:"cluster_version"`
-	MasterURL      string        `json:"master_url"`
-	SyncInterval   int           `json:"sync_interval"`
-	SyncUsers      bool          `json:"sync_users"`
-	SyncRules      bool          `json:"sync_rules"`
+	NodeMode       string `json:"node_mode"`
+	ClusterVersion int    `json:"cluster_version"`
+	MasterURL      string `json:"master_url"`
+	SyncInterval   int    `json:"sync_interval"`
+	SyncUsers      bool   `json:"sync_users"`
+	SyncRules      bool   `json:"sync_rules"`
+	// SlaveLimit 当前版本允许的从节点数量上限（主节点恒为 1，不在此列）。
+	SlaveLimit     int           `json:"slave_limit"`
 	SyncSecurity   bool          `json:"sync_security"`
 	ClusterActive  bool          `json:"cluster_active"`
 	AppliedVersion int           `json:"applied_version"`

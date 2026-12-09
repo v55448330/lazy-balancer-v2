@@ -83,6 +83,7 @@ const NON_PAGE_VIEWS: Record<string, true> = {
   'src/views/security/ThreatScreen.vue': true,
   'src/views/AsyncPageError.vue': true,
   'src/views/security/IPLocationAction.vue': true,
+  'src/views/security/SecurityTestDialog.vue': true,
   'src/views/notifications/ChannelCards.vue': true,
   'src/views/notifications/DeliveryLog.vue': true,
   'src/views/notifications/SystemCredentials.vue': true,

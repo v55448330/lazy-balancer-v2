@@ -2,7 +2,12 @@
   <SectionCard v-if="settingsOnly" class="controls-card" :title="status.node_mode === 'slave' ? t('common.app.views.cluster.syncSettingsSlaveTitle') : t('common.app.views.cluster.syncSettingsMasterTitle')">
     <template #icon><el-icon><Setting /></el-icon></template>
     <template #actions>
-      <el-button type="primary" size="small" :loading="tokenLoading" :disabled="readOnly" @click="$emit('generate-token')">{{ t('common.app.views.cluster.generateToken') }}</el-button>
+      <!-- 到版本上限：入口禁用，悬停说明原因（移除从节点后恢复） -->
+      <el-tooltip :disabled="!slaveLimitReached" :content="t('common.app.views.cluster.slaveLimitReachedTip', { limit: slaveLimit ?? 0 })" placement="top" :show-after="200">
+        <span class="token-btn-wrap">
+          <el-button type="primary" size="small" :loading="tokenLoading" :disabled="readOnly || slaveLimitReached" @click="$emit('generate-token')">{{ t('common.app.views.cluster.generateToken') }}</el-button>
+        </span>
+      </el-tooltip>
     </template>
     <el-form label-position="left" label-width="auto" class="settings-form settings-grid settings-grid--notes" :disabled="readOnly">
       <el-form-item v-for="item in syncSwitchItems" :key="item.key" :label="item.label">
@@ -157,6 +162,8 @@ const props = defineProps<{
   readonly pendingNodeId: number | null
   readonly loginNodeId: number | null
   readonly readOnly: boolean
+  readonly slaveLimitReached?: boolean
+  readonly slaveLimit?: number
 }>()
 
 const emit = defineEmits<{
@@ -259,6 +266,7 @@ const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => 
 </script>
 
 <style scoped>
+.token-btn-wrap { display: inline-flex; }
 /* + 2026-09-17 用户实证修正:原豁免覆盖
    全表所有含标签列(配置版本/健康同被压成块级,单行标签失去垂直居中)。
    精确化为「仅状态列且离线时长存在时」才块级叠行——在线(单标签)与

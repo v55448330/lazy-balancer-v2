@@ -36,6 +36,8 @@
           :pending-node-id="pendingNodeId"
           :login-node-id="loginNodeId"
           :read-only="isReadOnlyProp || status?.node_mode === 'slave'"
+          :slave-limit-reached="slaveLimitReached"
+          :slave-limit="status?.slave_limit"
           @generate-token="generateRegisterToken"
           @update-sync-field="updateSyncField"
           @approve="approveNode"
@@ -58,6 +60,8 @@
       :pending-node-id="pendingNodeId"
       :login-node-id="loginNodeId"
       :read-only="isReadOnlyProp"
+      :slave-limit-reached="slaveLimitReached"
+      :slave-limit="status?.slave_limit"
       @generate-token="generateRegisterToken"
       @update-sync-field="updateSyncField"
       @approve="approveNode"
@@ -545,6 +549,13 @@ const forgetPins = async (): Promise<void> => {
     forgettingPins.value = false
   }
 }
+
+// 从节点数量到当前版本上限（上限随集群状态下发；主节点恒为 1 不计）：生成注册令牌
+// 的入口禁用，后端三道闸（生成令牌 / 注册 / 审批）同一计数。
+const slaveLimitReached = computed(() => {
+  const limit = status.value?.slave_limit ?? 0
+  return limit > 0 && nodes.value.length >= limit
+})
 
 const generateRegisterToken = async (): Promise<void> => {
   // 重入守卫：同一 tick 内的双击不会等渲染出 loading —— 每枚令牌独立入库且

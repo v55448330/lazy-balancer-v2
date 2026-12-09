@@ -173,7 +173,7 @@ test('引用策略｜词条：列头 / 披露引导行 zh/en 双侧在位且可�
   assert.ok(en('common.app.views.secRules.customTab.colPolicyRefs').length > 0)
   assert.equal(i18n.global.te('common.app.views.secRules.common.refNone', 'zh-CN'), false, 'zh 不得残留 refNone 词条键')
   assert.equal(i18n.global.te('common.app.views.secRules.common.refNone', 'en'), false, 'en 不得残留 refNone 词条键')
-  assert.match(i18n.global.t('common.app.views.secRules.msgs.ipListDeleteRefLead', { n: 2 }, { locale: 'zh-CN' }), /^该名单正被 2 条启用中的安全策略引用/, 'IP 名单删除披露必须带条数并点明“启用”')
+  assert.match(i18n.global.t('common.app.views.secRules.msgs.ipListDeleteRefLead', { n: 2 }, { locale: 'zh-CN' }), /^该名单正被 2 条启用中的安全策略或自定义规则引用/, 'IP 名单删除披露必须带条数并点明“启用”')
   assert.match(en('common.app.views.secRules.msgs.ipListDeleteRefLead'), /\{n\}/, 'IP 名单删除披露 en 词条必须带 {n}')
   const blockedLead = i18n.global.t('common.app.views.secRules.msgs.ruleDeleteRefBlockedLead', { n: 2 }, { locale: 'zh-CN' })
   assert.match(blockedLead, /^该规则正被 2 条启用中的安全策略引用/, '引导行必须带条数并点明“启用”')

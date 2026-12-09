@@ -37,6 +37,8 @@ func newBackupTestHandlers(t *testing.T) *Handlers {
 	// 同包用例按同一 uid 跨用例累计，先跑的用例会让后面的用例莫名 429。
 	services.ResetNotifyActionWindowForTest()
 	t.Cleanup(services.ResetNotifyActionWindowForTest)
+	// 多节点流程的既有用例不受当前版本从节点上限（1 个）约束；上限本身的用例显式设回。
+	t.Cleanup(services.SetClusterSlaveNodeLimitForTest(100))
 	oldDB, oldMetricsDB, oldAuditDB := db.DB, db.MetricsDB, db.AuditDB
 	if err := db.Initialize(t.TempDir()); err != nil {
 		t.Fatalf("initialize test database: %v", err)

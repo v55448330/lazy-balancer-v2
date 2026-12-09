@@ -34,8 +34,11 @@ var (
 	// ErrNotMasterNode：请求已通过 handler 角色门，但在节点簿记
 	// 写语句执行前角色已降级（TOCTOU）。handler 应映射 403，与 requireMaster
 	// 同文案。
-	ErrNotMasterNode       = errors.New("该操作仅允许在主节点执行")
-	ErrInvalidSyncInterval = errors.New("同步间隔需在 10-86400 秒之间")
+	ErrNotMasterNode = errors.New("该操作仅允许在主节点执行")
+	// ErrClusterSlaveLimitReached：从节点数量已达当前版本上限——handler 映射 409。
+	// 生成注册令牌 / 新节点注册 / 审批三个环节同一判定，任一环节单独放行都能绕过。
+	ErrClusterSlaveLimitReached = errors.New("从节点数量已达当前版本上限")
+	ErrInvalidSyncInterval      = errors.New("同步间隔需在 10-86400 秒之间")
 	// ErrSyncUsersLocked 系统数据恒同步不可禁用。
 	ErrSyncUsersLocked = errors.New("系统数据为恒同步项（含用户/密钥/ACME），不允许禁用；证书随负载规则开关")
 )
@@ -321,7 +324,43 @@ func permanentClusterToken(registrationSecret string) string {
 	return "lb_cluster_" + hex.EncodeToString(hash[:])
 }
 
+// queryRower 是 *sql.DB 与 *sql.Tx 的最小公共面（计数类查询）。
+type queryRower interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// slaveNodeCount 未移除的从节点数（nodes 表的行都是主节点登记的从节点；待审批也
+// 计入——否则可以连续注册多个待审批节点绕过上限）。excludeID>0 时不计该节点。
+func slaveNodeCount(ctx context.Context, q queryRower, excludeID int) (int, error) {
+	var n int
+	query := `SELECT COUNT(*) FROM nodes WHERE COALESCE(mode,'slave')='slave'`
+	args := []any{}
+	if excludeID > 0 {
+		query += ` AND id<>?`
+		args = append(args, excludeID)
+	}
+	if err := q.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("统计从节点数量: %w", err)
+	}
+	return n, nil
+}
+
+// slaveLimitReached 当前从节点数（不含 excludeID）是否已达版本上限。
+func slaveLimitReached(ctx context.Context, q queryRower, excludeID int) (bool, error) {
+	n, err := slaveNodeCount(ctx, q, excludeID)
+	if err != nil {
+		return false, err
+	}
+	return n >= ClusterSlaveNodeLimit(), nil
+}
+
 func (s *ClusterService) GenerateRegisterToken(ctx context.Context, createdBy int, now time.Time) (string, time.Time, error) {
+	// 到上限不再签发注册令牌（移除节点后名额释放）；老部署已有的超额节点不受影响。
+	if reached, err := slaveLimitReached(ctx, s.db, 0); err != nil {
+		return "", time.Time{}, err
+	} else if reached {
+		return "", time.Time{}, ErrClusterSlaveLimitReached
+	}
 	// 令牌卫生：生成新令牌前作废所有未使用令牌（一次性语义——重新生成即让旧令牌
 	// 失效），并顺带删除已过期记录（GC），避免令牌表无限增长、旧令牌残留可复用。
 	// 作废与生成必须在同一事务：分两语句时 INSERT 失败会留下「旧令牌已删、新令牌
@@ -430,6 +469,21 @@ func (s *ClusterService) RegisterNode(ctx context.Context, req models.ClusterReg
 	}
 	if !masterNow {
 		return models.ClusterRegistration{}, ErrNotMasterNode
+	}
+
+	// 新节点（ip:port 没有既有行）到上限即拒绝；判定在消费令牌之前，事务回滚后
+	// 令牌仍可用（移除旧节点后无需重新生成）。既有节点重新注册不受上限影响。
+	var existingID int
+	err = tx.QueryRowContext(ctx, "SELECT id FROM nodes WHERE ip_address=? AND port=?", req.IPAddress, req.Port).Scan(&existingID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return models.ClusterRegistration{}, fmt.Errorf("查询已有节点: %w", err)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		if reached, rerr := slaveLimitReached(ctx, tx, 0); rerr != nil {
+			return models.ClusterRegistration{}, rerr
+		} else if reached {
+			return models.ClusterRegistration{}, ErrClusterSlaveLimitReached
+		}
 	}
 
 	result, err := tx.ExecContext(ctx, `UPDATE cluster_register_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>?`,
@@ -575,6 +629,15 @@ func (s *ClusterService) ApproveNode(ctx context.Context, nodeID int, now time.T
 	// nodes DDL 的历史列注释）——审批落 'online' 会让该列断言节点已上报，
 	// 与「尚未收到任何上报」的事实相反。写 'approved' 同时保留审批 SQL 的
 	// status='pending' 一次性判定（重复审批仍 0 行命中 → 409 语义不变）。
+	// 审批门：其余已批准的从节点数到上限时不得再批（多个待审批节点不能都批过）；
+	// 只数已批准的，否则上限为 1 时第一个待审批节点自己也把自己挡住。
+	var approvedOthers int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE COALESCE(mode,'slave')='slave' AND COALESCE(is_approved,0)=1 AND id<>?`, nodeID).Scan(&approvedOthers); err != nil {
+		return fmt.Errorf("统计已批准从节点: %w", err)
+	}
+	if approvedOthers >= ClusterSlaveNodeLimit() {
+		return ErrClusterSlaveLimitReached
+	}
 	result, err := s.db.ExecContext(ctx, `UPDATE nodes SET is_approved=1, status='approved', registration_secret_expires_at=?, cluster_token_hash=NULL, cluster_token_delivered=0 WHERE id=? AND status='pending' AND COALESCE(registration_secret,'')<>'' AND `+masterRoleConditionSQL,
 		now.UTC().Add(24*time.Hour), nodeID)
 	if err != nil {

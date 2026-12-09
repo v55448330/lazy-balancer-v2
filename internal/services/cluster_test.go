@@ -49,6 +49,9 @@ func newClusterTestService(t *testing.T) (*ClusterService, *sql.DB) {
 	stubUpdateRetrySleep(t) // 任务内重试等待即时化（威胁库失败路径测试）
 	database := setupIsolatedDB(t)
 	service := NewClusterService(database, "")
+	// 多节点流程的既有用例不受默认上限（1 个从节点）约束；上限本身的用例经
+	// SetClusterSlaveNodeLimitForTest 显式设回目标值。
+	t.Cleanup(SetClusterSlaveNodeLimitForTest(100))
 	// 显式注销全局注册表条目：Cleanup 后注册先执行，早于夹具的 Close/还原。
 	t.Cleanup(func() { unregisterClusterService(service) })
 	return service, database

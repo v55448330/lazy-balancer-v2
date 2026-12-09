@@ -519,6 +519,78 @@ func hasIPListRemarkControlChar(remark string) bool {
 	return false
 }
 
+type ipListRefCustomRule struct {
+	ID      int    `json:"id"`
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+}
+
+// customRuleIDsReferencingIPListTx 在事务内找出引用该名单的启用中自定义规则 id。
+func customRuleIDsReferencingIPListTx(tx *sql.Tx, listID int64) ([]int64, error) {
+	rows, err := tx.Query(`SELECT id, COALESCE(conditions,'[]') FROM security_custom_rules WHERE COALESCE(enabled,0)=1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		var conds string
+		if err := rows.Scan(&id, &conds); err != nil {
+			return nil, err
+		}
+		for _, refID := range customRuleConditionIPListRefs(conds) {
+			if refID == listID {
+				ids = append(ids, id)
+				break
+			}
+		}
+	}
+	return ids, rows.Err()
+}
+
+// customRuleConditionIPListRefs 解析规则 conditions JSON，收集来源 IP 条件引用的名单 id。
+// 坏 JSON 按「无引用」处理（保存侧已保证结构合法，带外直写不虚构引用关系）。
+func customRuleConditionIPListRefs(condsJSON string) []int64 {
+	var conds []models.CustomRuleCondition
+	if err := json.Unmarshal([]byte(condsJSON), &conds); err != nil {
+		return nil
+	}
+	var ids []int64
+	for _, cond := range conds {
+		ids = append(ids, cond.IPListIDs...)
+	}
+	return ids
+}
+
+// loadIPListRefCustomRules 一次读出全部启用态规则并解析其来源 IP 条件的名单引用。
+func loadIPListRefCustomRules() (map[int64][]ipListRefCustomRule, error) {
+	rows, err := db.DB.Query(`SELECT id, COALESCE(name,''), COALESCE(enabled,0), COALESCE(conditions,'[]') FROM security_custom_rules ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	refs := map[int64][]ipListRefCustomRule{}
+	for rows.Next() {
+		var id int64
+		var enabled int
+		var name, conds string
+		if err := rows.Scan(&id, &name, &enabled, &conds); err != nil {
+			return nil, err
+		}
+		ref := ipListRefCustomRule{ID: int(id), Name: name, Enabled: enabled != 0}
+		seen := map[int64]bool{}
+		for _, listID := range customRuleConditionIPListRefs(conds) {
+			if seen[listID] {
+				continue
+			}
+			seen[listID] = true
+			refs[listID] = append(refs[listID], ref)
+		}
+	}
+	return refs, rows.Err()
+}
+
 type ipListRefPolicy struct {
 	ID   int    `json:"id"`
 	Name string `json:"name"`
@@ -557,7 +629,10 @@ type ipListRow struct {
 	PresetAutoban bool `json:"preset_autoban"`
 	// TrustedProxyReferenced 名单被 Caddy 全局「受信代理网段」引用
 	// 引用视图纳入受信代理面——旧实现展示 0 引用但删除 409。不伪造 policy id。
-	TrustedProxyReferenced bool `json:"trusted_proxy_referenced"`
+	// RefCustomRules 通过「来源 IP」条件引用该名单的自定义规则（展示面；启用态决定
+	// 是否阻止删除，与策略引用同口径）。
+	RefCustomRules         []ipListRefCustomRule `json:"ref_custom_rules"`
+	TrustedProxyReferenced bool                  `json:"trusted_proxy_referenced"`
 	// TrustedProxyScope 受信代理引用范围的可读说明（空=未引用）。
 	TrustedProxyScope string `json:"trusted_proxy_scope,omitempty"`
 }
@@ -624,7 +699,17 @@ func loadTrustedProxyRefIDs() (map[int64]bool, error) {
 // 列表与详情共用，消除「同一资源两个读端点字段语义分叉」：详情此前恒零值
 // （ref_count=0 / ref_policies=null / trusted_proxy_* 零），消费详情的调用方
 // 会把被引用的名单看成 0 引用，且前端契约声明 ref_policies 为非可选数组。
-func applyIPListRefView(row *ipListRow, refs map[int64][]ipListRefPolicy, trustedProxyRefs map[int64]bool) {
+func applyIPListRefView(row *ipListRow, refs map[int64][]ipListRefPolicy, trustedProxyRefs map[int64]bool, ruleRefs map[int64][]ipListRefCustomRule) {
+	row.RefCustomRules = ruleRefs[int64(row.ID)]
+	if row.RefCustomRules == nil {
+		row.RefCustomRules = []ipListRefCustomRule{}
+	}
+	for _, ref := range row.RefCustomRules {
+		row.RefCount++
+		if ref.Enabled {
+			row.RefCountEnabled++
+		}
+	}
 	row.RefPolicies = refs[int64(row.ID)]
 	if row.RefPolicies == nil {
 		row.RefPolicies = []ipListRefPolicy{}
@@ -679,6 +764,12 @@ func (h *Handlers) ListIPLists(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 		return
 	}
+	// 自定义规则引用面（来源 IP 条件）——与 DeleteIPList 的 409 守卫同源。
+	ruleRefs, ruleRefErr := loadIPListRefCustomRules()
+	if ruleRefErr != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", ruleRefErr))
+		return
+	}
 	// 受信代理引用面（global_config.trusted_proxy_range_refs）——与
 	// DeleteIPList 的 409 守卫同源，消除「展示 0 引用却删不掉」的观测缺口。
 	trustedProxyRefs, tpErr := loadTrustedProxyRefIDs()
@@ -731,7 +822,7 @@ func (h *Handlers) ListIPLists(c *gin.Context) {
 		row.PresetAutoban = row.System && row.Name == services.AutobanPresetListName
 		row.NameKey = defaultPresetIPListKey(row.Name)
 		// 引用面装载与详情同源（applyIPListRefView）。
-		applyIPListRefView(row, refs, trustedProxyRefs)
+		applyIPListRefView(row, refs, trustedProxyRefs, ruleRefs)
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: lists})
 }
@@ -830,7 +921,12 @@ func (h *Handlers) GetIPList(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.trustedProxyRefsLoadFailed"))
 		return
 	}
-	applyIPListRefView(&row, refs, trustedProxyRefs)
+	ruleRefs, ruleRefErr := loadIPListRefCustomRules()
+	if ruleRefErr != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", ruleRefErr))
+		return
+	}
+	applyIPListRefView(&row, refs, trustedProxyRefs, ruleRefs)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: row})
 }
 
@@ -1255,6 +1351,15 @@ func (h *Handlers) DeleteIPList(c *gin.Context) {
 	}
 	if len(referencingPolicyIDs) > 0 {
 		c.JSON(http.StatusConflict, apimsg.Envelope(409, "security.ipListInUseByPolicies", len(referencingPolicyIDs)))
+		return
+	}
+	// 启用中的自定义规则通过「来源 IP」条件引用该名单：与策略引用同口径阻止删除
+	// （禁用规则的悬挂引用由重新启用时的保存校验兜底）。与删除同事务，防并发插入引用。
+	if refRuleIDs, refErr := customRuleIDsReferencingIPListTx(tx, listID); refErr != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", refErr))
+		return
+	} else if len(refRuleIDs) > 0 {
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, "security.ipListInUseByCustomRules", len(refRuleIDs)))
 		return
 	}
 	// 受信代理引用面守卫（2026-10-12，参照 crs_excluded 引用面守卫）：

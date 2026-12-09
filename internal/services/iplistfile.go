@@ -483,7 +483,9 @@ const ipListGCInterval = time.Hour
 // ipListGCScopePattern 是投影名/临时名两条 GC regex 共用的 scope 白名单
 // 表达式（单源）：两侧只允许各自的前后缀不同，scope 形态增改只改这里——
 // 逐字复制曾让单侧增改 scope 时另一侧失配（孤儿永不回收/误删用户文件）。
-const ipListGCScopePattern = `(u-[A-Za-z0-9][A-Za-z0-9._-]*|p[0-9]+-(acl|trust|bl|crsxc-([0-9]+|[0-9a-f]{12}))|tp|l4-(trust12|trust|deny|bl|allow)-[A-Za-z0-9][A-Za-z0-9._-]*)`
+// 自定义规则来源 IP 投影（cr<发射id>-c<条件下标>）与规则测试投影（crtest-<纳秒>）
+// 也在白名单内：规则删除后的投影、测试产生的临时投影由超龄 GC 回收。
+const ipListGCScopePattern = `(u-[A-Za-z0-9][A-Za-z0-9._-]*|p[0-9]+-(acl|trust|bl|crsxc-([0-9]+|[0-9a-f]{12}))|tp|l4-(trust12|trust|deny|bl|allow)-[A-Za-z0-9][A-Za-z0-9._-]*|cr[0-9]+-c[0-9]+|crtest-[0-9]+-c[0-9]+)`
 
 var ipListProjectedFileName = regexp.MustCompile(`^` + ipListGCScopePattern + `(-[0-9a-f]{12})?\.txt$`)
 
@@ -649,4 +651,27 @@ func ipListRuleOperand(scope string, entries []string, negated bool) (string, er
 		operand = "!" + operand
 	}
 	return operand, nil
+}
+
+// removeIPListProjectionsByPrefix 删除 scope 以 prefix 开头的投影文件并淘汰其运行期
+// 缓存（规则测试的临时投影求值后即删，不留给 GC）。
+func removeIPListProjectionsByPrefix(prefix string) {
+	entries, err := os.ReadDir(IPListDataDir)
+	if err != nil {
+		return
+	}
+	var removed []string
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".txt") {
+			continue
+		}
+		path := filepath.Join(IPListDataDir, name)
+		if err := os.Remove(path); err == nil {
+			removed = append(removed, path)
+		}
+	}
+	if len(removed) > 0 {
+		wafiplist.EvictIPListCache(removed...)
+	}
 }

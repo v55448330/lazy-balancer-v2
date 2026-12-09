@@ -252,6 +252,7 @@ func (s *ClusterService) UpdateSettings(ctx context.Context, req models.ClusterS
 
 func (s *ClusterService) Status(ctx context.Context) (models.ClusterStatus, error) {
 	var status models.ClusterStatus
+	status.SlaveLimit = ClusterSlaveNodeLimit()
 	var isMaster bool
 	var clusterToken string
 	var lastSync sql.NullTime

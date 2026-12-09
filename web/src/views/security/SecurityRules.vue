@@ -240,9 +240,10 @@
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.ipTab.colRef')" width="140">
               <template #default="{ row }">
-                <el-tooltip :show-after="200" v-if="row.ref_policies.length > 0 || row.trusted_proxy_referenced" placement="top" popper-class="ip-list-refs-popper" :popper-options="popperViewportSafe">
+                <el-tooltip :show-after="200" v-if="row.ref_policies.length > 0 || row.trusted_proxy_referenced || (row.ref_custom_rules && row.ref_custom_rules.length > 0)" placement="top" popper-class="ip-list-refs-popper" :popper-options="popperViewportSafe">
                   <template #content>
                     <div v-for="p in row.ref_policies" :key="p.id">{{ presetName(p) }}<template v-if="!p.enabled">{{ t('common.app.views.secRules.ipTab.refDisabledNote') }}</template></div>
+                    <div v-for="r in row.ref_custom_rules || []" :key="`rule-${r.id}`">{{ r.name }}{{ t('common.app.views.secRules.ipTab.refByRuleSuffix') }}<template v-if="!r.enabled">{{ t('common.app.views.secRules.ipTab.refDisabledNote') }}</template></div>
                     <div v-if="row.trusted_proxy_referenced">{{ row.trusted_proxy_scope || t('common.app.views.secRules.ipTab.trustedProxyScope') }}</div>
                   </template>
                   <span>{{ row.ref_count }}</span>
@@ -311,12 +312,16 @@
                 <el-option :label="t('common.app.views.secRules.ruleDialog.targetHeaders')" value="headers" />
                 <el-option :label="t('common.app.views.secRules.ruleDialog.targetBody')" value="body" />
                 <el-option label="User-Agent" value="user_agent" />
+                <el-option :label="t('common.app.views.secRules.ruleDialog.targetMethod')" value="method" />
+                <el-option :label="t('common.app.views.secRules.ruleDialog.targetClientIp')" value="client_ip" />
               </el-select>
               <el-select v-model="cond.operator" style="width: 160px" size="small">
-                <el-option :label="t('common.app.views.secRules.ruleDialog.opContains')" value="contains" />
-                <el-option :label="t('common.app.views.secRules.ruleDialog.opRegex')" value="regex" />
-                <el-option :label="t('common.app.views.secRules.ruleDialog.opEquals')" value="equals" />
-                <el-option :label="t('common.app.views.secRules.ruleDialog.opStartsWith')" value="starts_with" />
+                <el-option v-if="isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opIn')" value="in" />
+                <el-option v-if="isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opNotIn')" value="not_in" />
+                <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opContains')" value="contains" />
+                <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opRegex')" value="regex" />
+                <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opEquals')" value="equals" />
+                <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opStartsWith')" value="starts_with" />
               </el-select>
               <el-input
                 v-if="cond.target === 'headers'"
@@ -328,6 +333,46 @@
                 :class="{ 'is-error': !headerNameSaveAllowed(cond.header_name) }"
               />
               <div class="pattern-col">
+                <template v-if="cond.target === 'method'">
+                  <!-- 请求方法：固定选项多选（不提供自由输入） -->
+                    <el-select
+                      class="method-select"
+                      :model-value="conditionMethods(cond.pattern)"
+                      multiple
+                      size="small"
+                      :placeholder="t('common.app.views.secRules.ruleDialog.methodPlaceholder')"
+                      @update:model-value="cond.pattern = patternFromMethods($event)"
+                    >
+                      <el-option v-for="m in HTTP_METHOD_OPTIONS" :key="m" :label="m" :value="m" />
+                    </el-select>
+                  <FormNote :text="t('common.app.views.secRules.ruleDialog.methodTip')" />
+                </template>
+                <!-- 来源 IP：引用名单（多选）∪ 直接填写（每行一个 IP 或网段） -->
+                <div v-else-if="cond.target === 'client_ip'" class="client-ip-col">
+                    <el-select
+                      v-model="cond.ip_list_ids"
+                      class="ip-lists-select"
+                      multiple
+                      filterable
+                      collapse-tags
+                      collapse-tags-tooltip
+                      size="small"
+                      :placeholder="t('common.app.views.secRules.ruleDialog.clientIpListsPlaceholder')"
+                    >
+                      <el-option v-for="l in ipLists" :key="l.id" :label="l.name" :value="l.id" />
+                    </el-select>
+                    <el-input
+                      :model-value="inlineIpText(cond.pattern)"
+                      class="client-ip-input"
+                      type="textarea"
+                      :rows="3"
+                      :placeholder="t('common.app.views.secRules.ruleDialog.clientIpInlinePlaceholder')"
+                      @update:model-value="cond.pattern = parseInlineIps($event).join(',')"
+                    />
+                    <FormNote :text="t('common.app.views.secRules.ruleDialog.clientIpTip')" />
+                    <FormNote v-if="clientIpErrorText(cond)" :text="clientIpErrorText(cond)" tone="warning" />
+                </div>
+                <template v-else>
                 <div class="pattern-input-row">
                   <el-input v-model="cond.pattern" :placeholder="patternPlaceholder(cond)" size="small" :class="{ 'is-error': (cond.operator === 'regex' && !isValidRegex(cond.pattern)) || patternOverLimit(cond.pattern) }" />
                   <el-icon v-if="cond.operator === 'regex' && !isValidRegex(cond.pattern)" class="regex-error-icon"><WarningFilled /></el-icon>
@@ -337,7 +382,8 @@
                      按字符数看不出超限，故给出实时字节数 -->
                 <FormNote v-if="patternOverLimit(cond.pattern)" :text="t('common.app.views.secRules.ruleDialog.patternByteTip', { max: CUSTOM_RULE_MAX_PATTERN_BYTES, current: patternByteLength(cond.pattern) })" tone="warning" />
                 <FormNote v-if="cond.target === 'body'" :text="t('common.app.views.secRules.ruleDialog.bodyArgsTip')" />
-                <FormNote v-else-if="cond.target === 'headers' && cond.header_name" :text="t('common.app.views.secRules.ruleDialog.headerValueTip', { name: cond.header_name })" />
+                  <FormNote v-else-if="cond.target === 'headers' && cond.header_name" :text="t('common.app.views.secRules.ruleDialog.headerValueTip', { name: cond.header_name })" />
+                </template>
               </div>
               <el-button link type="danger" size="small" :disabled="isReadOnly || savingRule" @click="removeCondition(idx)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
                 <div v-if="cond.target === 'user_agent'" class="preset-section">
@@ -851,6 +897,16 @@ import { refDeleteDisclosure, type SecurityRefPolicy } from '@/utils/securityRef
 import { defaultPresetLabel, defaultPresetRowLabel } from '@/utils/defaultPresets'
 import { librarySourceLabel } from '@/utils/librarySources'
 import { activateOnce } from '@/utils/keyboardActivate'
+import {
+  HTTP_METHOD_OPTIONS,
+  conditionMethods,
+  inlineIpText,
+  isSetConditionTarget,
+  parseInlineIps,
+  patternFromMethods,
+  summarizeSetValue,
+  validateSetCondition,
+} from '@/utils/customRuleSetConditions'
 import { saveBlob } from '@/utils/download'
 import { useAuthStore } from '@/stores/auth'
 
@@ -1190,7 +1246,7 @@ const {
   confirmUpdate: confirmCrawlerUpdate,
 } = crawlerDialog
 interface CRSRuleFile { filename: string; category: string; size: number; updated_at: string }
-interface CustomRuleCondition { target: string; operator: string; pattern: string; header_name?: string }
+interface CustomRuleCondition { target: string; operator: string; pattern: string; header_name?: string; ip_list_ids?: number[] }
 // 规则列表条件摘要（2026-11-30 用户裁定）：列里只放「目标 + 匹配方式」（如“User-Agent 正则匹配”
 // “请求头 Content-Encoding 包含”），具体匹配内容进 tooltip；多条件只显示第一条 + 条数。
 // 词条与规则编辑器的目标/操作符下拉同源；未知 token（历史/带外写入）原样显示。
@@ -1199,12 +1255,16 @@ const CONDITION_TARGET_LABEL_KEYS: Readonly<Record<string, string>> = {
   args: 'common.app.views.secRules.ruleDialog.targetArgs',
   headers: 'common.app.views.secRules.ruleDialog.targetHeaders',
   body: 'common.app.views.secRules.ruleDialog.targetBody',
+  method: 'common.app.views.secRules.ruleDialog.targetMethod',
+  client_ip: 'common.app.views.secRules.ruleDialog.targetClientIp',
 }
 const CONDITION_OPERATOR_LABEL_KEYS: Readonly<Record<string, string>> = {
   contains: 'common.app.views.secRules.ruleDialog.opContains',
   regex: 'common.app.views.secRules.ruleDialog.opRegex',
   equals: 'common.app.views.secRules.ruleDialog.opEquals',
   starts_with: 'common.app.views.secRules.ruleDialog.opStartsWith',
+  in: 'common.app.views.secRules.ruleDialog.opIn',
+  not_in: 'common.app.views.secRules.ruleDialog.opNotIn',
 }
 const conditionTargetText = (cond: CustomRuleCondition): string => {
   const targetKey = hasOwn(CONDITION_TARGET_LABEL_KEYS, cond.target) ? CONDITION_TARGET_LABEL_KEYS[cond.target] : undefined
@@ -1216,7 +1276,10 @@ const conditionOperatorText = (cond: CustomRuleCondition): string => {
 }
 const conditionSummary = (cond: CustomRuleCondition): string => {
   const scope = cond.target === 'headers' && cond.header_name ? ` ${cond.header_name}` : ''
-  return `${conditionTargetText(cond)}${scope} ${conditionOperatorText(cond)}`
+  const value = isSetConditionTarget(cond.target)
+    ? ` ${summarizeSetValue(cond, { lists: (n) => t('common.app.views.secRules.ruleDialog.refListsCount', { n }), ips: (n) => t('common.app.views.secRules.ruleDialog.inlineIpCount', { n }) })}`
+    : ''
+  return `${conditionTargetText(cond)}${scope} ${conditionOperatorText(cond)}${value}`
 }
 // 列表 chip 的两段式摘要（2026-12-01 用户裁定）：目标与操作分开呈现；请求头条件不带
 // 具体头名——头名与匹配内容在悬停气泡里（conditionSummary 整句）。
@@ -1229,7 +1292,7 @@ const conditionChipParts = (cond: CustomRuleCondition): { target: string; operat
 interface CustomRule { id: number; name: string; description: string; conditions: CustomRuleCondition[]; condition_logic: 'and' | 'or'; action: string; score: number; enabled: boolean; ref_count: number; ref_count_enabled: number; ref_policies: SecurityRefPolicy[]; updated_at: string; updated_by: number }
 // 自动封禁名单条目携带加入时间/到期时间（UTC 墙钟串，formatDate 消费）
 interface IPListEntry { value: string; remark: string; created_at?: string; expires_at?: string }
-interface IPListRow { id: number; name: string; name_key?: string; description: string; category: string; entries: IPListEntry[]; entry_count: number; ref_count: number; ref_count_enabled?: number; ref_policies: SecurityRefPolicy[]; trusted_proxy_referenced?: boolean; trusted_proxy_scope?: string; created_by: number; created_at: string; updated_by: number; updated_at: string; system: boolean; preset_autoban?: boolean }
+interface IPListRow { id: number; name: string; name_key?: string; description: string; category: string; entries: IPListEntry[]; entry_count: number; ref_count: number; ref_count_enabled?: number; ref_policies: SecurityRefPolicy[]; trusted_proxy_referenced?: boolean; trusted_proxy_scope?: string; created_by: number; created_at: string; updated_by: number; updated_at: string; system: boolean; preset_autoban?: boolean; ref_custom_rules?: { id: number; name: string; enabled: boolean }[] }
 interface CRSUpdateInfo { readonly status: string; readonly trigger: string; readonly started_at: string; readonly finished_at: string; readonly message: string; readonly version: string }
 interface IP2RegionUpdateInfo { readonly status: string; readonly trigger: string; readonly started_at: string; readonly finished_at: string; readonly message: string; readonly version: string }
 interface ThreatUpdateInfo { running: boolean; trigger: string; started_at: string; finished_at: string; outcome: string }
@@ -1710,7 +1773,9 @@ const saveIpList = async () => {
 // 以服务端裁决为准（列表可能过期）。
 const ipListDeleteMessage = (row: IPListRow) => {
   const confirm = t('common.app.views.secRules.msgs.ipListDeleteConfirm', { name: presetName(row) })
-  const enabledCount = row.ref_policies.filter((p) => p.enabled).length
+  // 启用中的引用阻止删除：安全策略与自定义规则（来源 IP 条件）都算——确认框必须
+  // 先说清，不等用户点完才吃 409。
+  const enabledCount = row.ref_policies.filter((p) => p.enabled).length + (row.ref_custom_rules ?? []).filter((r) => r.enabled).length
   return enabledCount === 0 ? confirm : h('div', [h('div', confirm), h('p', { class: 'confirm-scope-lead' }, t('common.app.views.secRules.msgs.ipListDeleteRefLead', { n: enabledCount }))])
 }
 const deletingIpListId = ref<number | null>(null)
@@ -1941,6 +2006,25 @@ const fetchCRS = async () => {
 // 时支持），且 400 文案指向用户已不可见的字段——切换即清。
 const onConditionTargetChange = (cond: CustomRuleCondition) => {
   if (cond.target !== 'headers') cond.header_name = undefined
+  if (isSetConditionTarget(cond.target)) {
+    // 集合类目标只有「属于 / 不属于」；方法值是固定选项，进入时清空旧文本值。
+    cond.operator = 'in'
+    cond.pattern = ''
+    if (cond.target === 'client_ip' && !cond.ip_list_ids) cond.ip_list_ids = []
+  } else {
+    // 文本目标携带 ip_list_ids 会被后端拒收（400 文案指向已不可见的字段）——切换即清。
+    cond.ip_list_ids = undefined
+    if (cond.operator === 'in' || cond.operator === 'not_in') { cond.operator = 'contains'; cond.pattern = '' }
+  }
+}
+
+// 来源 IP 直接填写的实时校验（与保存门同口径）；无问题返回空串，模板据此不渲染提示。
+const clientIpErrorText = (cond: CustomRuleCondition): string => {
+  const invalid = validateSetCondition(cond)
+  if (!invalid) return ''
+  if (invalid.error === 'ipInvalid') return t('common.app.views.secRules.msgs.ipInvalid', { ip: invalid.detail })
+  if (invalid.error === 'ipRequired') return t('common.app.views.secRules.msgs.ipRequired')
+  return ''
 }
 
 const removeCondition = (idx: number) => {
@@ -2175,11 +2259,15 @@ const openRuleDialog = (row?: CustomRule) => {
     // 存量空条件规则：自动补一条空条件行，让用户可见地修正而非卡在无法保存的死角
     // 逐条深拷贝——浅拷贝数组会让弹框 v-model 直接改写
     // 列表行对象（取消/保存失败后表格展示未落库的修改态）。
-    const conditions = row.conditions.length ? row.conditions.map((c) => ({ ...c })) : [{ target: 'uri', operator: 'contains', pattern: '' }]
+    const conditions: CustomRuleCondition[] = row.conditions.length ? row.conditions.map((c) => ({ ...c })) : [{ target: 'uri', operator: 'contains', pattern: '' }]
+    // 来源 IP 条件的名单引用在编辑器里是多选框：缺省成空数组，避免 el-select 绑定 undefined
+    for (const c of conditions) if (c.target === 'client_ip' && !c.ip_list_ids) c.ip_list_ids = []
     ruleForm.value = { name: row.name, description: row.description, conditions, condition_logic: row.condition_logic ?? 'and', action: row.action, score: row.score, enabled: row.enabled }
   } else {
     ruleForm.value = { name: '', description: '', conditions: [{ target: 'uri', operator: 'contains', pattern: '' }], condition_logic: 'and', action: 'block', score: 5, enabled: true }
   }
+  // 来源 IP 条件要选名单：名单未加载过（首次直接打开规则弹框）时补一次。
+  if (!ipLists.value.length) void fetchIpLists()
   ruleDialogVisible.value = true
 }
 
@@ -2193,6 +2281,15 @@ const saveCustomRule = async () => {
     return
   }
   for (const cond of ruleForm.value.conditions) {
+    // 集合类条件（请求方法 / 来源 IP）：方法至少选一项；来源 IP 至少一项且每项合法。
+    if (isSetConditionTarget(cond.target)) {
+      const invalid = validateSetCondition(cond)
+      if (!invalid) continue
+      toast.error(invalid.error === 'ipInvalid'
+        ? t('common.app.views.secRules.msgs.ipInvalid', { ip: invalid.detail })
+        : t(`common.app.views.secRules.msgs.${invalid.error}`))
+      return
+    }
     if (!cond.pattern.trim()) { toast.error(t('common.app.views.secRules.msgs.patternRequired')); return }
     if (patternOverLimit(cond.pattern)) {
       toast.error(t('common.app.views.secRules.msgs.patternOverLimitErr', { max: CUSTOM_RULE_MAX_PATTERN_BYTES, preview: cond.pattern.slice(0, 20), bytes: patternByteLength(cond.pattern) }))
@@ -2298,6 +2395,9 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* 来源 IP 值区：名单多选在上、直接填写多行框在下，纵向排列 */
+.client-ip-col { display: flex; flex-direction: column; gap: 6px; }
+.method-select { width: 100%; }
 .count-tip { font-size: 12px; vertical-align: -1px; margin-left: 2px; color: var(--text-secondary); cursor: help; }
 /* 条件列（rule-cond-cell）的多条件布局已收敛到 styles/main.css
    （.rule-cond-cell/.cond-chip-list/.cond-chip 与其他表格全局规则同源），

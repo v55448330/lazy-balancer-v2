@@ -1036,8 +1036,15 @@ func validateCustomRulePatternLength(pattern string) error {
 // equals → @streq：@pm 是短语匹配（大小写不敏感+空格分词），
 // 与 UI「等于」承诺不符，收紧为大小写敏感精确匹配，存量规则行为随之收紧。
 var (
-	customRuleTargets   = map[string]string{"uri": "REQUEST_URI", "args": "ARGS", "body": "REQUEST_BODY|ARGS_POST|ARGS_POST_NAMES|XML:/*|XML://@*", "headers": "REQUEST_HEADERS", "user_agent": "REQUEST_HEADERS:User-Agent"}
+	customRuleTargets   = map[string]string{"method": "REQUEST_METHOD", "client_ip": "REMOTE_ADDR", "uri": "REQUEST_URI", "args": "ARGS", "body": "REQUEST_BODY|ARGS_POST|ARGS_POST_NAMES|XML:/*|XML://@*", "headers": "REQUEST_HEADERS", "user_agent": "REQUEST_HEADERS:User-Agent"}
 	customRuleOperators = map[string]string{"contains": "@contains", "regex": "@rx", "equals": "@streq", "starts_with": "@beginsWith"}
+	// customRuleSetTargets / customRuleSetOperators 是集合类条件（请求方法、来源 IP）
+	// 及其专属运算符（属于 / 不属于）：集合类目标只接受集合类运算符，反之亦然——
+	// 文本运算符套在方法/IP 上没有意义，集合运算符套在文本目标上会静默失效。
+	customRuleSetTargets   = map[string]bool{"method": true, "client_ip": true}
+	customRuleSetOperators = map[string]bool{"in": true, "not_in": true}
+	// customRuleMethods 请求方法条件的固定选项（用户裁定：只允许选择，不允许手填）。
+	customRuleMethods = []string{"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"}
 	// customRuleValidScores / customRuleValidActions 是内嵌自定义规则允许的分值与
 	// 动作集合，与 handlers 侧 validateSecurityCustomRule 的独立规则口径一致。
 	customRuleValidScores  = map[int]bool{1: true, 3: true, 5: true, 10: true, 20: true}
@@ -1072,10 +1079,18 @@ func validateConditions(conditions []models.CustomRuleCondition, maxPatternBytes
 	}
 	for i, cond := range conditions {
 		if _, ok := customRuleTargets[cond.Target]; !ok {
-			return fmt.Errorf("条件 %d 的 target 无效：%q（可选：uri、args、body、headers、user_agent）", i+1, cond.Target)
+			return fmt.Errorf("条件 %d 的 target 无效：%q（可选：uri、args、body、headers、user_agent、method、client_ip）", i+1, cond.Target)
 		}
-		if _, ok := customRuleOperators[cond.Operator]; !ok {
+		isSet := customRuleSetTargets[cond.Target]
+		if isSet {
+			if !customRuleSetOperators[cond.Operator] {
+				return fmt.Errorf("条件 %d 的 operator 无效：%q（请求方法 / 来源 IP 仅支持 in（属于）、not_in（不属于））", i+1, cond.Operator)
+			}
+		} else if _, ok := customRuleOperators[cond.Operator]; !ok {
 			return fmt.Errorf("条件 %d 的 operator 无效：%q（可选：contains、regex、equals、starts_with）", i+1, cond.Operator)
+		}
+		if cond.Target != "client_ip" && len(cond.IPListIDs) > 0 {
+			return fmt.Errorf("条件 %d：ip_list_ids 仅 target=client_ip 时支持", i+1)
 		}
 		// header_name 仅 target=headers 时允许携带（其他 target 携带=400，
 		// 防止静默忽略导致用户误以为已限定头名）；字符限 HTTP 头名 token
@@ -1089,10 +1104,14 @@ func validateConditions(conditions []models.CustomRuleCondition, maxPatternBytes
 		if cond.Target != "headers" && cond.HeaderName != "" {
 			return fmt.Errorf("条件 %d：header_name 仅 target=headers 时支持", i+1)
 		}
-		// 模式内容（空/纯空白、控制字符、尾部反斜杠）与保存/导入侧共用
-		// validateCustomRulePattern 单一实现——集群 apply 等绕过保存校验的路径
-		// 在这里兜底。
-		if err := validateCustomRulePattern(cond.Operator, cond.Pattern); err != nil {
+		if isSet {
+			if err := validateCustomRuleSetPattern(cond); err != nil {
+				return fmt.Errorf("条件 %d：%w", i+1, err)
+			}
+		} else if err := validateCustomRulePattern(cond.Operator, cond.Pattern); err != nil {
+			// 模式内容（空/纯空白、控制字符、尾部反斜杠）与保存/导入侧共用
+			// validateCustomRulePattern 单一实现——集群 apply 等绕过保存校验的路径
+			// 在这里兜底。
 			return fmt.Errorf("条件 %d：%w", i+1, err)
 		}
 		if maxPatternBytes > 0 {
@@ -1102,6 +1121,199 @@ func validateConditions(conditions []models.CustomRuleCondition, maxPatternBytes
 		}
 	}
 	return nil
+}
+
+// validateCustomRuleSetPattern 校验集合类条件的值：方法=固定选项内的非空集合（逗号
+// 分隔，大小写归一）；来源 IP=引用名单 ∪ 直接填写至少一项，直接填写的每一项必须是
+// 合法 IP 或网段，名单 id 必须为正数。
+func validateCustomRuleSetPattern(cond models.CustomRuleCondition) error {
+	if cond.Target == "method" {
+		methods, err := customRuleParseMethods(cond.Pattern)
+		if err != nil {
+			return err
+		}
+		if len(methods) == 0 {
+			return fmt.Errorf("请至少选择一个请求方法")
+		}
+		return nil
+	}
+	for _, id := range cond.IPListIDs {
+		if id <= 0 {
+			return fmt.Errorf("IP 名单 id 无效")
+		}
+	}
+	inline, err := customRuleParseInlineIPs(cond.Pattern)
+	if err != nil {
+		return err
+	}
+	if len(inline) == 0 && len(cond.IPListIDs) == 0 {
+		return fmt.Errorf("请选择 IP 名单或直接填写 IP 地址")
+	}
+	return nil
+}
+
+// customRuleParseMethods 把方法条件的值解析为去重的大写方法集合；任一项不在固定
+// 选项内即报错（带外数据绕过前端固定选项时在此兜底）。
+func customRuleParseMethods(pattern string) ([]string, error) {
+	allowed := make(map[string]bool, len(customRuleMethods))
+	for _, m := range customRuleMethods {
+		allowed[m] = true
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, part := range strings.Split(pattern, ",") {
+		m := strings.ToUpper(strings.TrimSpace(part))
+		if m == "" {
+			continue
+		}
+		if !allowed[m] {
+			return nil, fmt.Errorf("请求方法 %q 不在可选范围内", m)
+		}
+		if !seen[m] {
+			seen[m] = true
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+// customRuleParseInlineIPs 解析来源 IP 条件里直接填写的条目（逗号分隔的 IP / 网段）。
+func customRuleParseInlineIPs(pattern string) ([]string, error) {
+	var out []string
+	for _, part := range strings.Split(pattern, ",") {
+		entry := strings.TrimSpace(part)
+		if entry == "" {
+			continue
+		}
+		if strings.Contains(entry, "/") {
+			if _, _, err := net.ParseCIDR(entry); err != nil {
+				return nil, fmt.Errorf("IP 地址 %q 不是合法的 IP 或网段", entry)
+			}
+		} else if net.ParseIP(entry) == nil {
+			return nil, fmt.Errorf("IP 地址 %q 不是合法的 IP 或网段", entry)
+		}
+		out = append(out, entry)
+	}
+	return out, nil
+}
+
+// loadCustomRuleIPListEntries 装载来源 IP 条件引用的名单条目（变量仅为测试缝）。
+var loadCustomRuleIPListEntries = func(store caddyConfigStore, ids []int64) (map[int64][]string, error) {
+	// store=nil = 已提交视图（事件面/兜底路径）；渲染路径必须传事务视图——名单写路径
+	// 在事务内渲染，按已提交视图读会把更新前/导入前的旧条目发射出去。
+	effective := store
+	if effective == nil {
+		if db.GetDB() == nil {
+			return map[int64][]string{}, nil
+		}
+		effective = db.GetDB()
+	}
+	entries, _, err := loadIPListEntriesVia(effective, ids)
+	return entries, err
+}
+
+// resolveCustomRuleIPRefs 解析规则全部来源 IP 条件引用的名单：引用 id 未装载成功即
+// 视为缺失（名单已删除/装载失败/导入残留）——返回原因，调用方整条跳过。成功时把
+// 名单条目并集写入条件的 ResolvedIPEntries（同一渲染内不重复装载）。
+func resolveCustomRuleIPRefs(rules []models.CustomRule, store caddyConfigStore) string {
+	need := map[int64]bool{}
+	for i := range rules {
+		for _, cond := range rules[i].Conditions {
+			if cond.Target == "client_ip" && len(cond.IPListIDs) > 0 && !cond.IPRefsResolved {
+				for _, id := range cond.IPListIDs {
+					need[id] = true
+				}
+			}
+		}
+	}
+	if len(need) == 0 {
+		return ""
+	}
+	ids := make([]int64, 0, len(need))
+	for id := range need {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(a, b int) bool { return ids[a] < ids[b] })
+	entries, err := loadCustomRuleIPListEntries(store, ids)
+	if err != nil {
+		return fmt.Sprintf("引用的 IP 名单装载失败（相关规则跳过发射）: %v", err)
+	}
+	for i := range rules {
+		for j := range rules[i].Conditions {
+			cond := &rules[i].Conditions[j]
+			if cond.Target != "client_ip" || len(cond.IPListIDs) == 0 || cond.IPRefsResolved {
+				continue
+			}
+			var merged []string
+			seen := map[string]bool{}
+			for _, id := range cond.IPListIDs {
+				list, ok := entries[id]
+				if !ok {
+					return fmt.Sprintf("引用的 IP 名单（id %d）不存在或不可用，相关规则跳过发射", id)
+				}
+				for _, e := range list {
+					if !seen[e] {
+						seen[e] = true
+						merged = append(merged, e)
+					}
+				}
+			}
+			cond.ResolvedIPEntries, cond.IPRefsResolved = merged, true
+		}
+	}
+	return ""
+}
+
+// customRuleProjectionScope 来源 IP 条件投影文件的 scope：缺省按发射 id 与条件下标
+// （同一规则同一条件覆盖写，文件集不随渲染增长）；规则测试用随机前缀（见规则测试）。
+func customRuleProjectionScope(cr models.CustomRule, emitID, idx int) string {
+	if cr.ProjectionScopePrefix != "" {
+		return fmt.Sprintf("%s-c%d", cr.ProjectionScopePrefix, idx)
+	}
+	return fmt.Sprintf("cr%d-c%d", emitID, idx)
+}
+
+// customRuleSecOperand 返回条件的 SecRule 算子串（"算子 参数"整体）。集合类条件：
+// 方法=@within 固定选项集合；来源 IP=名单投影文件（@ipListFast，与策略 IP 访问控制
+// 同一投影机制——大名单不进规则行）；「不属于」=算子取反。
+func customRuleSecOperand(cond models.CustomRuleCondition, scope string) (string, error) {
+	switch cond.Target {
+	case "method":
+		methods, err := customRuleParseMethods(cond.Pattern)
+		if err != nil || len(methods) == 0 {
+			return "", fmt.Errorf("请求方法条件无效")
+		}
+		// 锚定正则做整值匹配：@within 是子串包含（"POS"/"T" 会被当成 POST/GET 的
+		// 片段命中或漏拦），与界面「命中其中任意一个方法」不符。
+		op := "@rx"
+		if cond.Operator == "not_in" {
+			op = "!@rx"
+		}
+		return op + " ^(?:" + strings.Join(methods, "|") + ")$", nil
+	case "client_ip":
+		// 引用的名单未解析成功（已删除/装载失败）：不得按「只剩直接填写」发射。
+		if len(cond.IPListIDs) > 0 && !cond.IPRefsResolved {
+			return "", fmt.Errorf("引用的 IP 名单不存在或不可用")
+		}
+		inline, err := customRuleParseInlineIPs(cond.Pattern)
+		if err != nil {
+			return "", err
+		}
+		merged, seen := append([]string(nil), cond.ResolvedIPEntries...), map[string]bool{}
+		for _, e := range merged {
+			seen[e] = true
+		}
+		for _, e := range inline {
+			if !seen[e] {
+				seen[e] = true
+				merged = append(merged, e)
+			}
+		}
+		// 空名单照样发射（与策略 IP 名单「始终发射」同口径）：属于=空集永不命中，
+		// 不属于=全部命中——跳过发射会让「不属于→拦截」静默失效。
+		return ipListRuleOperand(scope, merged, cond.Operator == "not_in")
+	}
+	return customRuleOperators[cond.Operator] + " " + escapeCorazaPattern(cond.Pattern), nil
 }
 
 // validateHeaderNameToken 校验请求头名 token：字母数字与 '-'（HTTP 头名的
@@ -1165,13 +1377,9 @@ func customRuleEmissionIssue(cr models.CustomRule) string {
 	if cr.Target == "" || cr.Operator == "" {
 		return "空条件"
 	}
-	if customRuleTargets[cr.Target] == "" || customRuleOperators[cr.Operator] == "" {
-		return "非法 target 或 operator"
-	}
-	if err := validateCustomRulePattern(cr.Operator, cr.Pattern); err != nil {
-		return err.Error()
-	}
-	return ""
+	// 旧形状与条件版走同一份校验（合成单条件）：集合类目标（方法 / 来源 IP）同样
+	// 只接受 in / not_in，不得借旧形状分支绕过。
+	return conditionsEmissionIssue([]models.CustomRuleCondition{{Target: cr.Target, Operator: cr.Operator, Pattern: cr.Pattern}})
 }
 
 // emitCustomRules writes user rules ahead of any DetectionOnly switch so a
@@ -1246,6 +1454,11 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 	// 避开 800000+ GeoIP 预检段与 9xxxxx CRS 规则段）。synthetic 只在无 id
 	// 规则上递增，保证彼此唯一。
 	synthetic := 0
+	if issue := resolveCustomRuleIPRefs(customRules, nil); issue != "" {
+		if msg := fmt.Sprintf("自定义规则 %s", issue); auditFailureShouldLog(msg) {
+			Logf("warn", "%s", msg)
+		}
+	}
 	for _, cr := range customRules {
 		if !cr.Enabled {
 			continue
@@ -1277,6 +1490,28 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 			synthetic++
 			emitID = 1000000 + synthetic
 		}
+		// 旧版单目标内嵌形状（无 conditions）在这里合成一条条件，后续算子构造、AND 链、
+		// OR 分支共用同一份——此前只有 OR 分支自行合成，算子表按 0 条建，取下标越界。
+		conditions := cr.Conditions
+		if len(conditions) == 0 {
+			conditions = []models.CustomRuleCondition{{Target: cr.Target, Operator: cr.Operator, Pattern: cr.Pattern}}
+		}
+		// 条件算子逐条预构造：来源 IP 条件的名单投影失败等情形整条跳过并留痕。
+		operands := make([]string, len(conditions))
+		for idx, cond := range conditions {
+			op, err := customRuleSecOperand(cond, customRuleProjectionScope(cr, emitID, idx))
+			if err != nil {
+				if msg := fmt.Sprintf("自定义规则 %d(%s) 条件 %d 无法发射：%v，已跳过发射", cr.ID, cr.Name, idx+1, err); auditFailureShouldLog(msg) {
+					Logf("warn", "%s", msg)
+				}
+				operands = nil
+				break
+			}
+			operands[idx] = op
+		}
+		if operands == nil {
+			continue
+		}
 		safeName := strings.ReplaceAll(cr.Name, "'", "")
 		// CRS v4 blocking evaluation reads tx.inbound_anomaly_score_pl1..4 —
 		// never the legacy tx.anomaly_score.
@@ -1296,10 +1531,6 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 			action = fmt.Sprintf("pass,log,msg:'自定义规则 %s 命中'", safeName)
 		}
 		if cr.ConditionLogic == "or" {
-			conditions := cr.Conditions
-			if len(conditions) == 0 {
-				conditions = []models.CustomRuleCondition{{Target: cr.Target, Operator: cr.Operator, Pattern: cr.Pattern}}
-			}
 			// 计分 pass 规则：分支只负责匹配并置命中标记，评分由父规则级单一
 			// 评分点执行一次。分支各自携带 setvar 时会按命中分支数重复累加
 			// （两条件同中即 2 倍分、三条件 3 倍），「放行计分」规则会因请求
@@ -1320,8 +1551,8 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 					scorePhase = 2
 				}
 				branchID := customRuleORConditionEmitID(emitID, idx)
-				sb.WriteString(fmt.Sprintf("SecRule %s \"%s %s\" \"id:%d,phase:%d,%s\"\n",
-					customRuleSecTarget(cond), customRuleOperators[cond.Operator], escapeCorazaPattern(cond.Pattern), branchID, phase, branchAction))
+				sb.WriteString(fmt.Sprintf("SecRule %s \"%s\" \"id:%d,phase:%d,%s\"\n",
+					customRuleSecTarget(cond), operands[idx], branchID, phase, branchAction))
 			}
 			if orScoring {
 				hitVar := customRuleORHitVar(emitID)
@@ -1344,7 +1575,7 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 		// 末条，发射形状不变。
 		starterAction := action
 		tailVar := ""
-		if len(cr.Conditions) > 1 && cr.Action != "log" {
+		if len(conditions) > 1 && cr.Action != "log" {
 			starterAction = strings.Replace(action, scoreVar+",", "", 1)
 			tailVar = "," + scoreVar
 		}
@@ -1354,12 +1585,12 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 		// body 规则的检测模式限制说明：DetectionOnly 在 phase:1 切换，body 只能
 		// phase:2 —— 检测模式下 body 拦截规则仅记录不阻断，属 coraza 相位约束。
 		phase := customRulePhase(cr)
-		if len(cr.Conditions) > 0 {
-			for idx, cond := range cr.Conditions {
+		if len(conditions) > 0 {
+			for idx, cond := range conditions {
 				// 非法 target/operator 已在上方 customRuleEmissionIssue 整条跳过，
 				// 此处不再静默丢弃单条条件，避免链式规则产生缺 ID 起始条或悬空 chain。
 				target := customRuleSecTarget(cond)
-				op := customRuleOperators[cond.Operator]
+				op := operands[idx]
 				// 链式规则仅起始条携带 id/phase/disruptive/msg；coraza v3 拒绝非起始条上的 disruptive 动作
 				// 链上所有条目共用同一相位（coraza 以起始条相位执行整条链）
 				var actions string
@@ -1374,12 +1605,8 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 				if idx < len(cr.Conditions)-1 {
 					actions += ",chain"
 				}
-				sb.WriteString(fmt.Sprintf("SecRule %s \"%s %s\" \"%s\"\n", target, op, escapeCorazaPattern(cond.Pattern), actions))
+				sb.WriteString(fmt.Sprintf("SecRule %s \"%s\" \"%s\"\n", target, op, actions))
 			}
-		} else {
-			target := customRuleSecTarget(models.CustomRuleCondition{Target: cr.Target, Pattern: cr.Pattern})
-			op := customRuleOperators[cr.Operator]
-			sb.WriteString(fmt.Sprintf("SecRule %s \"%s %s\" \"id:%d,phase:%d,%s\"\n", target, op, escapeCorazaPattern(cr.Pattern), emitID, phase, action))
 		}
 	}
 
@@ -2589,6 +2816,16 @@ func policyCustomRulesCached(p *models.SecurityPolicy, store caddyConfigStore) [
 		return p.CustomRulesCache
 	}
 	rules := resolvePolicyCustomRules(p.CustomRules, store)
+	// 来源 IP 条件引用的名单在这里解析一次并随缓存复用：只在渲染路径（带事务视图
+	// store）解析——事件面传 nil 且不发射，不做无消费的全量名单装载。发射侧对未
+	// 解析的规则仍会自行解析兜底。
+	if store != nil {
+		if issue := resolveCustomRuleIPRefs(rules, store); issue != "" {
+			if msg := fmt.Sprintf("自定义规则 %s", issue); auditFailureShouldLog(msg) {
+				Logf("warn", "%s", msg)
+			}
+		}
+	}
 	p.CustomRulesCache = rules
 	p.CustomRulesCached = true
 	return rules
@@ -3566,16 +3803,8 @@ func ValidateCustomRulesJSON(customRulesJSON string) error {
 			}
 			continue
 		}
-		if _, ok := customRuleTargets[r.Target]; !ok {
-			return fmt.Errorf("自定义规则 #%d 的 target 无效：%q（可选：uri、args、body、headers、user_agent）", i+1, r.Target)
-		}
-		if _, ok := customRuleOperators[r.Operator]; !ok {
-			return fmt.Errorf("自定义规则 #%d 的 operator 无效：%q（可选：contains、regex、equals、starts_with）", i+1, r.Operator)
-		}
-		if err := validateCustomRulePattern(r.Operator, r.Pattern); err != nil {
-			return fmt.Errorf("自定义规则 #%d：%w", i+1, err)
-		}
-		if err := validateCustomRulePatternLength(r.Pattern); err != nil {
+		// 旧形状与条件版共用同一份条件校验（合成单条件）。
+		if err := validateConditions([]models.CustomRuleCondition{{Target: r.Target, Operator: r.Operator, Pattern: r.Pattern}}, customRuleMaxPatternBytes); err != nil {
 			return fmt.Errorf("自定义规则 #%d：%w", i+1, err)
 		}
 	}

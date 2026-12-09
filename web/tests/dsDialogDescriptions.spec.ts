@@ -92,9 +92,9 @@ const headerViolations = (blocks: DialogBlock[]): string[] => {
   return out
 }
 
-test('DD-1：63 个弹框全部使用 DialogHeader、无裸标题', () => {
+test('DD-1：64 个弹框全部使用 DialogHeader、无裸标题', () => {
   const blocks = dialogBlocks()
-  assert.equal(blocks.length, 63, `弹框清单变化（${blocks.length}）：新增/删除弹框须同步 DS 审计台账`)
+  assert.equal(blocks.length, 64, `弹框清单变化（${blocks.length}）：新增/删除弹框须同步 DS 审计台账`)
   assert.deepEqual(headerViolations(blocks), [])
   // R-1 变异：裸标题 / 缺头，必须判红。
   assert.ok(headerViolations([{ file: 'x', line: 1, text: `<el-dialog :title="t('a')"><div /></el-dialog>` }]).length >= 1)
@@ -164,7 +164,7 @@ const labelViolations = (blocks: DialogBlock[]): string[] => {
 
 test('DD-3：弹框内每个字段都有可见标签', () => {
   const blocks = dialogBlocks()
-  assert.ok(blocks.length === 63)
+  assert.ok(blocks.length === 64)
   assert.deepEqual(labelViolations(blocks), [])
   // R-1 变异：裸字段必须判红；#label 插槽放行。
   assert.equal(labelViolations([{ file: 'x', line: 1, text: '<el-form-item><el-input /></el-form-item>' }]).length, 1)

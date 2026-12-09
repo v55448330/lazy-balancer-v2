@@ -631,6 +631,13 @@ type CustomRuleCondition struct {
 	// 值，存量规则兼容）。发射为 SecRule REQUEST_HEADERS:<name>（与内置
 	// Content-Type 判定同形）。
 	HeaderName string `json:"header_name,omitempty"`
+	// IPListIDs 仅 target=client_ip 时消费：引用的 security_ip_lists id；与 pattern
+	// 里直接填写的 IP/网段（逗号分隔）取并集。
+	IPListIDs []int64 `json:"ip_list_ids,omitempty"`
+	// IPRefsResolved / ResolvedIPEntries 是渲染期由引用解析填充的内部字段（不序列化）：
+	// ResolvedIPEntries=引用名单条目的并集；IPRefsResolved=本条件已完成解析。
+	IPRefsResolved    bool     `json:"-"`
+	ResolvedIPEntries []string `json:"-"`
 }
 
 type CustomRule struct {
@@ -644,6 +651,9 @@ type CustomRule struct {
 	Target         string                `json:"target,omitempty"`
 	Operator       string                `json:"operator,omitempty"`
 	Pattern        string                `json:"pattern,omitempty"`
+	// ProjectionScopePrefix 仅规则测试使用（json:"-"）：覆盖来源 IP 投影的 scope 前缀，
+	// 让每次求值用独一无二的投影文件，不与真实规则投影相互覆盖。
+	ProjectionScopePrefix string `json:"-"`
 }
 
 type SecurityCustomRule struct {

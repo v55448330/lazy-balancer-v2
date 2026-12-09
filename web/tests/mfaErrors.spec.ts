@@ -223,6 +223,7 @@ test('MFA 清单反查：middleware 全部写路由族均有清单锚点', () =>
     ['/api/v1/notification/channels', '通知通道增删改/测试'],
     ['/api/v1/notification/bind-session', '通知通道增删改/测试'],
     ['/api/v1/security/mcp-sessions/', 'MCP 会话强制断开'],
+    ['/api/v1/security/test/real', '安全策略测试（真实请求）'],
   ]
 
   const unmapped: string[] = []
@@ -277,6 +278,7 @@ const MFA_SCOPE_I18N_TABLE: Record<string, string> = {
   "scopeAdminTls": "管理 TLS 设置修改",
   "scopeApiKeyMgmt": "API 密钥创建/启停/删除（含自己的）",
   "scopeAutobanConfig": "自动封禁配置",
+  "scopeSecurityTestReal": "安全策略测试（真实请求）",
   "scopeBlockPageCrud": "拦截页面增删改",
   "scopeCaProviderChangeTest": "CA 提供商修改/测试",
   "scopeCaddyService": "Caddy 服务启动/停止/重启",
@@ -337,7 +339,7 @@ const MFA_SCOPE_I18N_TABLE: Record<string, string> = {
 const MFA_SCOPE_KEY_LAYOUT: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['scopeGroupRules', ['scopeCreate', 'scopeEdit', 'scopeDelete', 'scopeEnable', 'scopeDisable', 'scopeDuplicate']],
   ['scopeGroupCertDns', ['scopeDnsConfigCrud', 'scopeCertConfigCrud', 'scopeDnsCredentialTest', 'scopeCaProviderChangeTest', 'scopeTriggerIssue', 'scopeCertJobRetryDelete']],
-  ['scopeGroupSecurity', ['scopeSecurityPolicyCrud', 'scopeCustomRuleCrud', 'scopeBlockPageCrud', 'scopeIpListCrud', 'scopeLibUpdate', 'scopeThreatCrawlerUpdate', 'scopeAutobanConfig']],
+  ['scopeGroupSecurity', ['scopeSecurityPolicyCrud', 'scopeCustomRuleCrud', 'scopeBlockPageCrud', 'scopeIpListCrud', 'scopeLibUpdate', 'scopeThreatCrawlerUpdate', 'scopeAutobanConfig', 'scopeSecurityTestReal']],
   ['scopeGroupUsersKeys', ['scopeUserCrud', 'scopeProfileUpdate', 'scopeApiKeyMgmt', 'scopeMfaReset', 'scopeRecoveryCodes']],
   ['scopeGroupSystem', ['scopeSettingsSave', 'scopeConfigReloadValidate', 'scopeConfigImport', 'scopeConfigExportBackup', 'scopeAdminTls', 'scopeOidcConfig', 'scopeCaddyService', 'scopeRawCaddyOverwrite', 'scopeTaskMonitor', 'scopeSystemRestart']],
   ['scopeGroupCluster', ['scopeNodeApproval', 'scopeAccessUrl', 'scopeNodeSite', 'scopeNodeService', 'scopeForgetPin', 'scopeRegisterToken', 'scopeModeSwitch', 'scopeManualSync', 'scopeClusterSync', 'scopeReplicaLogin']],

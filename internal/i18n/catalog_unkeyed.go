@@ -223,6 +223,7 @@ func init() {
 	Register("cluster.registrationIdInvalid", "注册编号无效")
 	Register("cluster.registrationStatusQueryFailed", "查询注册状态失败")
 	Register("cluster.registrationTokenGenerateFailed", "生成注册令牌失败")
+	Register("cluster.slaveLimitReached", "从节点数量已达当前版本上限（%d 个）：移除一个从节点后再试")
 	Register("cluster.registrationTokenInvalid", "注册令牌无效或已过期")
 	Register("cluster.reportPayloadInvalid", "上报载荷无效")
 	Register("cluster.reporterNodeNotRegistered", "上报者节点未登记")

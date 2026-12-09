@@ -646,9 +646,14 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// +1 Explicit（2026-12-09）：配对发起
 		// POST /notification/feishu/pair 由 Skip 改 Explicit（handler 一直有留痕），
 		// Skip −1。
-		wantExplicit = 121
+		// +1 Skip（2026-12-09）：自定义规则草稿求值 POST /security/custom-rules/test
+		//（面板交互的即时测试：不落库、不改运行配置，不留操作审计）。
+		// 同日由安全策略测试两个端点取代（simulate / real）：面板交互的即时测试，
+		// 不落库、不改运行配置，不留操作审计；真实请求的安全事件走自身管线。
+		// Skip 净 +1。
+		wantExplicit = 122
 		wantGeneric  = 8
-		wantSkip     = 21
+		wantSkip     = 22
 	)
 	explicitCount, genericCount, skipCount := 0, 0, 0
 	for _, policy := range auditRoutePolicies {

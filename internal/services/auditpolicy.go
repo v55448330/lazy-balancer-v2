@@ -172,11 +172,14 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	// 已停用的零写入兼容端点（只读规则表拼回执）：成功路径不留痕，读失败也
 	// 不构成操作审计——曾把读失败记成「更新失败」，现在底层错误只进运行日志。
 	// 整条路由按「明确不留痕」登记，不再要求 handler 含审计调用。
-	"POST /api/v1/rules/batch-block-pages":                AuditPolicySkip,
-	"POST /api/v1/certificate-configs":                    AuditPolicyExplicit,
-	"PUT /api/v1/certificate-configs/:id":                 AuditPolicyExplicit,
-	"DELETE /api/v1/certificate-configs/:id":              AuditPolicyExplicit,
-	"POST /api/v1/certificate-configs/test":               AuditPolicyExplicit,
+	"POST /api/v1/rules/batch-block-pages":   AuditPolicySkip,
+	"POST /api/v1/certificate-configs":       AuditPolicyExplicit,
+	"PUT /api/v1/certificate-configs/:id":    AuditPolicyExplicit,
+	"DELETE /api/v1/certificate-configs/:id": AuditPolicyExplicit,
+	"POST /api/v1/certificate-configs/test":  AuditPolicyExplicit,
+	// 自定义规则测试：对草稿做纯求值，不落库、不改运行配置——不留操作审计。
+	"POST /api/v1/security/test/simulate":                 AuditPolicySkip,
+	"POST /api/v1/security/test/real":                     AuditPolicyExplicit,
 	"POST /api/v1/certificate-configs/:id/test":           AuditPolicyExplicit,
 	"PUT /api/v1/caddy/config":                            AuditPolicyExplicit,
 	"POST /api/v1/config/import":                          AuditPolicyExplicit,
@@ -268,7 +271,11 @@ var readOnlyWriteRoutes = map[string]struct{}{
 	// 开关（无 DB 写、无集群同步副作用），却被只读守卫按写方法拦截——只读
 	// 用户/从节点的大屏流量卡片永远为空且前端静默吞 403。与 GET 同属读展示
 	// 能力，三守卫（apiKeyReadOnlyGuard/mfaStepUpGuard/readOnlyGuard）放行。
-	"POST /api/v1/security/overview/threat-screen/collector":   {},
+	"POST /api/v1/security/overview/threat-screen/collector": {},
+	// 安全策略测试（模拟）：用独立引擎对所选策略求值，不落库、不改运行配置、
+	// 不产生安全事件，读语义；只读节点也可用。真实请求端点（/security/test/real）
+	// 不在此列——它向线上站点发真实请求并计入安全事件，保留完整写权限校验。
+	"POST /api/v1/security/test/simulate":                      {},
 	"DELETE /api/v1/security/overview/threat-screen/collector": {},
 }
 

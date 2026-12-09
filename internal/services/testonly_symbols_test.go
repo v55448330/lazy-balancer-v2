@@ -93,6 +93,7 @@ var testOnlyEntryList = map[string]bool{
 	"OverrideWafLivePathsForTest":             true,
 	"SetIP2RegionLiveProvincesForTest":        true,
 	"SetSecurityLibsDirsForTest":              true,
+	"SetClusterSlaveNodeLimitForTest":         true,
 	// 生产路径读写的注入钩子/观测计数器（自增/判 nil 点在生产热路径，
 	// 宿主不可迁移；同包或跨包测试观测/注入）。
 	"configDriftCheckForTest":                          true,

@@ -195,6 +195,56 @@ func validateBlockPagePayload(page *models.SecurityBlockPage) error {
 	return nil
 }
 
+func intsToStrings(ids []int64) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = strconv.FormatInt(id, 10)
+	}
+	return out
+}
+
+// missingCustomRuleIPListRefs 返回条件引用的、库里不存在的 IP 名单 id（字符串化）。
+func missingCustomRuleIPListRefs(conditions []models.CustomRuleCondition) []string {
+	seen := map[int64]bool{}
+	var ids []int64
+	for _, cond := range conditions {
+		for _, id := range cond.IPListIDs {
+			if id > 0 && !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 || db.DB == nil {
+		return nil
+	}
+	existing := map[int64]bool{}
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := db.DB.Query(`SELECT id FROM security_ip_lists WHERE id IN (`+ph+`)`, args...)
+	if err != nil {
+		// 查询失败按「全部缺失」处理：宁可拒绝保存，也不让引用不明的规则生效。
+		return intsToStrings(ids)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			existing[id] = true
+		}
+	}
+	var missing []string
+	for _, id := range ids {
+		if !existing[id] {
+			missing = append(missing, strconv.FormatInt(id, 10))
+		}
+	}
+	return missing
+}
+
 func validateSecurityCustomRule(rule *models.SecurityCustomRule) error {
 	// 负 ID 发射 id:crID+10000 会生成重复（id:10 撞
 	// body processor）或负 SecRule id，整份 coraza 配置被拒——本函数是
@@ -289,6 +339,12 @@ func (h *Handlers) CreateSecurityCustomRule(c *gin.Context) {
 	defer h.caddyOpMu.Unlock()
 	if err := validateSecurityCustomRule(&rule); err != nil {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+		return
+	}
+	// 来源 IP 条件引用的 IP 名单必须存在：否则规则在渲染时整条跳过（见发射侧），
+	// 用户却以为拦截已生效。
+	if missing := missingCustomRuleIPListRefs(rule.Conditions); len(missing) > 0 {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.customRuleIpListNotFound", strings.Join(missing, ",")))
 		return
 	}
 	conditionsJSON, _ := json.Marshal(rule.Conditions)
@@ -415,6 +471,13 @@ func (h *Handlers) UpdateSecurityCustomRule(c *gin.Context) {
 	if err := validateSecurityCustomRule(&merged); err != nil {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 		return
+	}
+	// 启用中的规则引用的名单必须存在（禁用规则可保留悬挂引用，重新启用时在此拦截）。
+	if merged.Enabled {
+		if missing := missingCustomRuleIPListRefs(merged.Conditions); len(missing) > 0 {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.customRuleIpListNotFound", strings.Join(missing, ",")))
+			return
+		}
 	}
 	conditionsJSON, _ := json.Marshal(merged.Conditions)
 	result, err := tx.ExecContext(caddyWriteCtx(c), `UPDATE security_custom_rules SET name=?, description=?, conditions=?, condition_logic=?, action=?, score=?, enabled=?, updated_by=?, updated_at=datetime('now') WHERE id=?`,

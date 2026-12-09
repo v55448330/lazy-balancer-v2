@@ -327,6 +327,8 @@ export interface ClusterStatus {
   readonly sync_interval: number
   readonly sync_users: boolean
   readonly sync_rules: boolean
+  /** 当前版本允许的从节点数量上限（主节点恒为 1，不在此列） */
+  readonly slave_limit?: number
   readonly sync_security: boolean
   readonly cluster_active: boolean
   readonly applied_version: number
