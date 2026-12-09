@@ -827,7 +827,18 @@ func (session *configImportSession) indeterminateCleanupNotice() importWarning {
 	return importWarn("backup.importCommitIndeterminateRulesRemovedCleanupPending", len(gone))
 }
 
+// 导入提交后 IP2Region 面板 searcher 的对账入口（services 的包级函数，变量仅为
+// 测试缝）：导入对 Caddy 是无条件强制重载，但面板 searcher 只有这里一个重建入口。
+var (
+	importIP2RegionStale     = services.IP2RegionSourceStale
+	importIP2RegionV6Enabled = services.IsIP2RegionV6Enabled
+	importIP2RegionConverge  = services.ConvergeIP2RegionSource
+)
+
 func (session *configImportSession) commit(affectedRuleIDs []string, certificates []importCertificate) error {
+	// 提交前的 apply 按事务视图渲染，但 xdb_v6_path 的发射判据（IsIP2RegionV6Enabled）
+	// 读已提交视图：备份里的 IPv6 开关与当前不同时，提交后要再按已提交视图重载一次。
+	v6FlagBefore := importIP2RegionV6Enabled()
 	runtime, err := session.h.snapshotImportRuntime(affectedRuleIDs)
 	if err != nil {
 		return &importCoordinatorError{phase: importPhaseSnapshot, err: session.abort(err), action: session.action}
@@ -887,6 +898,23 @@ func (session *configImportSession) commit(affectedRuleIDs []string, certificate
 	if err := db.BackfillDefaultPolicyMarkers(); err != nil {
 		services.Logf("warn", "导入后默认策略补标失败（下次 apply/重启自愈）: %v", err)
 	}
+	// 已提交视图里的 IP2Region 来源形态（库文件 / v6 开关行）与面板在役 searcher 不一致
+	// 时，在提交这一刻重建——导入后运行态必须与已提交数据一致，不等节拍对账。
+	if importIP2RegionStale() {
+		if err := importIP2RegionConverge(); err != nil {
+			services.Logf("error", "导入后 ip2region 内存缓存按已提交来源形态重建失败（节拍对账重试）: %v", err)
+		}
+	}
+	committedViewApplied := false
+	if importIP2RegionV6Enabled() != v6FlagBefore {
+		if err := session.h.caddyService.ApplyConfigForce(services.GenerateCaddyConfig()); err != nil {
+			services.Logf("error", "导入后 IPv6 地理库开关已变化，按已提交视图重载 Caddy 失败（下次重载/重启收敛）: %v", err)
+			// 数据库已是新开关而运行配置仍是旧开关：走与恢复失败同一可见面（横幅/状态）。
+			session.h.recordCaddyApplyFailure(fmt.Errorf("导入后 IPv6 地理库开关已变化，按已提交视图重载失败: %w", err), nil)
+		} else {
+			committedViewApplied = true
+		}
+	}
 	// 数据库已提交：WAF 文件保持导入后的状态，快照只服务回滚，丢弃。
 	if snapshot := session.wafSnapshot; snapshot != nil {
 		session.wafSnapshot = nil
@@ -894,7 +922,11 @@ func (session *configImportSession) commit(affectedRuleIDs []string, certificate
 	}
 	// commit 成功后才落 last-known-good（事务内 apply 有意不写），字节即
 	// 刚被 Caddy 接受的候选——导入的 LKG 因此恒为已提交视图。
-	session.h.caddyService.PersistLastGoodBytesInLock(appliedConfig)
+	if !committedViewApplied {
+		// 提交后已按已提交视图重载过：那次 apply 已把已提交视图写进 LKG，不得再用
+		// 提交前（旧开关）的字节覆盖回去。
+		session.h.caddyService.PersistLastGoodBytesInLock(appliedConfig)
+	}
 	session.runtime = nil
 	// 清理计划已在提交前挂到会话（session.pendingCleanup），实际删除由 close
 	// 在 Caddy 锁外执行；清理失败不否决导入（数据已提交），留痕审计 + 日志。

@@ -65,7 +65,7 @@ func TestSetIP2RegionV6Enabled_rebuildsPanelSearcherBothWays(t *testing.T) {
 
 // IPv6 开关不只经设置页改动：从节点集群同步、备份导入也会整体替换版本行。这些路径
 // 不经过 SetIP2RegionV6Enabled，面板查询器要靠运行期 30s 节拍对账收敛。
-func TestRefreshIP2RegionV6Once_convergesAfterFlagChangedOutsideToggle(t *testing.T) {
+func TestRefreshIP2RegionOnce_convergesAfterFlagChangedOutsideToggle(t *testing.T) {
 	setupIsolatedDB(t)
 	oldOverride := ip2RegionV6EnabledOverride
 	ip2RegionV6EnabledOverride = nil
@@ -93,20 +93,20 @@ func TestRefreshIP2RegionV6Once_convergesAfterFlagChangedOutsideToggle(t *testin
 		t.Fatalf("前置不成立：查询器未重建却能查到 IPv6 %q", got)
 	}
 	// When 运行期节拍对账
-	RefreshIP2RegionV6Once()
+	RefreshIP2RegionOnce()
 	// Then 面板查询器按新开关重建
 	if got := LookupRegion(v6Probe); got == "" {
 		t.Fatalf("开关被外部改开后，节拍对账没有重建面板查询器")
 	}
 	// 回归形状：开关未变时节拍是空操作（代际不变）
 	gen := GeoIPDataGeneration()
-	RefreshIP2RegionV6Once()
+	RefreshIP2RegionOnce()
 	if GeoIPDataGeneration() != gen {
 		t.Fatalf("开关未变仍重建了查询器")
 	}
 	// 关闭方向同样收敛
 	setFlag(false)
-	RefreshIP2RegionV6Once()
+	RefreshIP2RegionOnce()
 	if got := LookupRegion(v6Probe); got != "" {
 		t.Fatalf("开关被外部关掉后，节拍对账没有重建面板查询器 %q", got)
 	}
@@ -117,7 +117,7 @@ func TestRefreshIP2RegionV6Once_convergesAfterFlagChangedOutsideToggle(t *testin
 
 // 只读降级节点（从节点、live 缺失、在役 searcher 来自 dist）：对账必须按在役来源重建，
 // 否则永远不收敛且每拍失败。
-func TestRefreshIP2RegionV6Once_convergesFromDistSourcedSearcher(t *testing.T) {
+func TestRefreshIP2RegionOnce_convergesFromDistSourcedSearcher(t *testing.T) {
 	setupIsolatedDB(t)
 	if _, err := db.DB.Exec(`UPDATE global_config SET is_master=0 WHERE id=1`); err != nil {
 		t.Fatal(err)
@@ -144,13 +144,13 @@ func TestRefreshIP2RegionV6Once_convergesFromDistSourcedSearcher(t *testing.T) {
 	if _, err := db.DB.Exec(`UPDATE security_ip2region_version SET v6_enabled=1 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
-	RefreshIP2RegionV6Once()
+	RefreshIP2RegionOnce()
 	if got := LookupRegion(v6Probe); got == "" {
 		t.Fatalf("dist 在役的节点对账后仍查不到 IPv6（来源 %q，未按在役来源重建）", ip2regionSearcherSource)
 	}
 	// 第二拍是空操作
 	gen := GeoIPDataGeneration()
-	RefreshIP2RegionV6Once()
+	RefreshIP2RegionOnce()
 	if GeoIPDataGeneration() != gen {
 		t.Fatal("已收敛后仍重建")
 	}
@@ -176,7 +176,7 @@ func TestRuntimeTzRefreshTick_alsoConvergesIPv6Flag(t *testing.T) {
 		callsIPv6 := false
 		ast.Inspect(call.Args[3], func(m ast.Node) bool {
 			if c, ok := m.(*ast.CallExpr); ok {
-				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "RefreshIP2RegionV6Once" {
+				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "RefreshIP2RegionOnce" {
 					callsIPv6 = true
 				}
 			}
@@ -197,6 +197,45 @@ func TestRuntimeTzRefreshTick_alsoConvergesIPv6Flag(t *testing.T) {
 		return true
 	})
 	if !found {
-		t.Fatal("runtime-tz-refresh 的节拍体没有调用 RefreshIP2RegionV6Once")
+		t.Fatal("runtime-tz-refresh 的节拍体没有调用 RefreshIP2RegionOnce")
+	}
+}
+
+// v4 与 v6 同一套判据：v4 库文件被带外原位替换（集群同步之外的任何写路径）同样在节拍
+// 里收敛——形态比对含文件大小与修改时间，不是只看 v6 开关位。
+func TestRefreshIP2RegionOnce_convergesAfterV4FileReplacedOutOfBand(t *testing.T) {
+	setupIsolatedDB(t)
+	oldOverride := ip2RegionV6EnabledOverride
+	ip2RegionV6EnabledOverride = nil
+	t.Cleanup(func() { ip2RegionV6EnabledOverride = oldOverride })
+
+	dir := t.TempDir()
+	v4 := filepath.Join(dir, "ip2region.xdb")
+	writeTestXDB(t, v4, []xdbSegment{
+		{startIP: 0x01020300, endIP: 0x010203FF, region: "中国|0|广东省|深圳市|电信"},
+		{startIP: 0x72727200, endIP: 0x727272FF, region: "中国|0|江苏省|南京市|电信"},
+	})
+	withIP2RegionPaths(t, v4, filepath.Join(dir, "missing-dist.xdb"))
+	InitIP2Region()
+	const probe = "1.2.3.66"
+	if got := LookupRegion(probe); got != "中国|0|广东省|深圳市|电信" {
+		t.Fatalf("前置：装载后查询=%q", got)
+	}
+
+	// When 同一路径的库文件被换成另一份内容（仅内容变，路径不变）
+	writeTestXDB(t, v4, []xdbSegment{
+		{startIP: 0x01020300, endIP: 0x010203FF, region: "中国|0|浙江省|杭州市|阿里巴巴"},
+		{startIP: 0x72727200, endIP: 0x727272FF, region: "中国|0|江苏省|南京市|电信"},
+	})
+	if got := LookupRegion(probe); got != "中国|0|广东省|深圳市|电信" {
+		t.Fatalf("前置不成立：文件已换，在役 searcher 却已看到新内容 %q", got)
+	}
+	// Then 节拍对账后按新文件重建；再一拍是空操作
+	RefreshIP2RegionOnce()
+	if got := LookupRegion(probe); got != "中国|0|浙江省|杭州市|阿里巴巴" {
+		t.Fatalf("v4 库被替换后对账未收敛: %q", got)
+	}
+	if IP2RegionSourceStale() {
+		t.Fatal("收敛后仍判过期")
 	}
 }

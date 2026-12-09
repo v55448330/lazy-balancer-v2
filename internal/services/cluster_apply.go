@@ -401,6 +401,10 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 	// 不会短路标签自愈（fetch 路径内 rewriteVersionIfMissingOrStale）。
 	// changed 标志在函数作用域声明，供末段条件重载判定。
 	var crsChanged, xdbChanged, threatChanged bool
+	// IP2Region 来源形态变化（库文件之外还有 v6 开关行）：版本行不进节哈希、waf
+	// ref 只含 tag/sha，仅开关行变化时 xdbChanged 不置位——但 xdb_v6_path 是渲染
+	// 面键，不重载会让从端 Caddy 停在旧开关，与主端对同一 IPv6 客户端判定分叉。
+	var ip2RegionChanged bool
 	if switches.Security && (s.wafFilesDrifted(ctx) || (bookkeepingErr != nil && wafFilesRefDiffers(snapshot.WafFiles))) {
 		// 同步校验/应用只写应用日志与审计，不写其他任务的三库日志。
 		bundle, ferr := s.fetchWafFiles(ctx, snapshot.WafFiles)
@@ -463,6 +467,15 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 			}
 		}
 	}
+	// 在役 searcher 的来源形态与现状不一致（典型：仅 v6 开关行变化，文件未变——这一轮
+	// 不会进入上面的文件分支，版本行也不进节哈希）就在同步这一刻重建，并计入重载
+	// 判据——从节点同步后必须与主节点一致（数据、面板运行态、生成配置），不等节拍兜底。
+	if switches.Security && IP2RegionSourceStale() {
+		ip2RegionChanged = true
+		if err := ConvergeIP2RegionSource(); err != nil {
+			Logf("error", "同步后 ip2region 内存缓存按新来源形态重建失败(节拍对账重试): %v", err)
+		}
+	}
 	// 安全节替换 security_ip_lists 后重建爬虫运行快照（插件只读
 	// /app/data/crawler-ip-lists.json，不从 DB 派生；无此钩子时从节点/升主/
 	// 导入后执行面停在旧代或缺失，爬虫豁免/伪装判定与主节点分裂）。快照写
@@ -494,7 +507,7 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 	// last_good 兼容：渲染未变则既有 last_good 仍是当前运行配置的准确
 	// 快照，无需重写。
 	renderInputsChanged := !(skip.skip("users") && skip.skip("rules") && skip.skip("security"))
-	mustReload := renderInputsChanged || crsChanged || xdbChanged || threatChanged || certsChanged || brandingWritten || reloadCompensation || commitUncertainRetry
+	mustReload := renderInputsChanged || crsChanged || xdbChanged || threatChanged || certsChanged || brandingWritten || reloadCompensation || commitUncertainRetry || ip2RegionChanged
 	var reloadErr error
 	if mustReload {
 		// defer 释放：panic（gin.Recovery 恢复）后包级锁不得泄漏——否则后续

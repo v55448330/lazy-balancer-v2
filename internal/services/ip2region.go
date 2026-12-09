@@ -110,46 +110,142 @@ func SetIP2RegionV6Enabled(enabled bool) error {
 	return nil
 }
 
-// ip2regionV6Applied 在役 searcher 装载时采用的 v6 开关值（swapIP2RegionSearcher 记录）。
-var ip2regionV6Applied atomic.Bool
-
-// RefreshIP2RegionV6Once 运行期节拍（runtime-tz-refresh，30s）：开关被设置页以外的路径
-// 改动（从节点集群同步、备份导入整体替换 security_ip2region_version）时，面板查询器
-// 不会同步重建——按「在役 searcher 采用的开关 vs 当前库值」对账，不一致就重建。
-// 开关未变是空操作（一次轻量读）；重建失败时采用值不变，下一拍重试。
-func RefreshIP2RegionV6Once() {
-	if db.DB == nil {
-		return
-	}
-	want := IsIP2RegionV6Enabled()
-	if ip2regionV6Applied.Load() == want {
-		return
-	}
-	err := rebuildPanelSearcherFromCurrentSource()
-	if err == nil && ip2regionV6Applied.Load() == want {
-		WriteIP2RegionTreeCacheForToggle()
-		logStateTransition("ip2region-v6-reconcile", false)
-		TaskLogfState("runtime-tz-refresh", "ip2region-v6", "info", "IPv6 地理库开关已在别处变更，面板查询器已按新开关重建（v6=%v）", want)
-		return
-	}
-	// 失败只按状态转换记一次（每 30s 重试，恢复时记恢复）；与同节拍的时区/日志阈值读取同口径。
-	if logStateTransition("ip2region-v6-reconcile", true) != "" {
-		TaskLogfState("runtime-tz-refresh", "ip2region-v6", "warn", "IPv6 地理库开关已在别处变更，但面板查询器重建失败（每 30s 重试，恢复后记 info；v6=%v）: %v", want, err)
-	}
+// ip2RegionSourceState 是「IP2Region 库的来源形态」：面板 searcher 应当按哪个 v4 库、
+// 哪个 v6 库构造（路径 + 文件状态）。v4 与 v6 同一套判据——v6 多一个开关位，体现在
+// 路径是否为空上。任何一面（库文件被换、开关行被改、live 出现/消失）都让形态变化。
+type ip2RegionSourceState struct {
+	V4Path string
+	V4     ip2RegionFileStamp
+	V6Path string
+	V6     ip2RegionFileStamp
 }
 
-// rebuildPanelSearcherFromCurrentSource 对账重建：只读降级节点在役 searcher 可能来自
-// dist（live 缺失），按在役来源重建才收敛；来源不明按 live。不记日志（调用方按状态转换记）。
-func rebuildPanelSearcherFromCurrentSource() error {
-	path := ip2regionSearcherSource
+type ip2RegionFileStamp struct {
+	OK    bool
+	Size  int64
+	Mtime int64
+}
+
+func ip2RegionStampOf(path string) ip2RegionFileStamp {
 	if path == "" {
-		path = ip2regionLivePath
+		return ip2RegionFileStamp{}
 	}
-	searcher, err := openValidatedIP2RegionSearcher(path)
+	st, err := os.Stat(path)
+	if err != nil {
+		return ip2RegionFileStamp{}
+	}
+	return ip2RegionFileStamp{OK: true, Size: st.Size(), Mtime: st.ModTime().UnixNano()}
+}
+
+// ip2regionUnloadableLive 已确认不可装载的 live 库的文件状态：只读降级节点（live 损坏
+// 且不许本地覆盖）按 dist 只读装载后，live 仍「存在但不可用」——不记下这份状态就会恒判
+// 过期。文件被换（状态变化）即自动重新按 live 尝试。
+var ip2regionUnloadableLive atomic.Pointer[ip2RegionFileStamp]
+
+// ip2RegionLiveOpenable live 此刻能否打开（变量仅为测试缝）：区分内容损坏与
+// 权限/fd/卷异常等瞬时失败。
+var ip2RegionLiveOpenable = func() bool {
+	f, err := os.Open(ip2regionLivePath)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
+}
+
+func ip2RegionLiveUsable() bool {
+	stamp := ip2RegionStampOf(ip2regionLivePath)
+	if !stamp.OK {
+		return false
+	}
+	if bad := ip2regionUnloadableLive.Load(); bad != nil && *bad == stamp {
+		return false
+	}
+	return true
+}
+
+// currentIP2RegionSourceState 现在应当采用的来源形态：v4 = live 优先、缺失回落
+// dist；v6 = 开关打开时 live 优先、缺失回落 dist（ip2RegionV6PathForAttach）。
+func currentIP2RegionSourceState() ip2RegionSourceState {
+	state := ip2RegionSourceState{V6Path: ip2RegionV6PathForAttach()}
+	state.V4Path = ip2regionLivePath
+	if !ip2RegionLiveUsable() && ip2RegionStampOf(ip2regionDistPath).OK {
+		state.V4Path = ip2regionDistPath
+	}
+	state.V4 = ip2RegionStampOf(state.V4Path)
+	state.V6 = ip2RegionStampOf(state.V6Path)
+	return state
+}
+
+// ip2regionApplied 在役 searcher 装载时的来源形态（installValidatedIP2RegionSearcher
+// 记录；nil = 尚未装载）。
+var ip2regionApplied atomic.Pointer[ip2RegionSourceState]
+
+// IP2RegionSourceStale 在役 searcher 的来源形态是否已与「现在应当采用的形态」不一致
+// （库文件被换、v6 开关行被改、live 出现）。尚未装载过 = 不判过期（启动/同步/更新
+// 流程各自负责首次装载）。
+func IP2RegionSourceStale() bool {
+	applied := ip2regionApplied.Load()
+	return applied != nil && *applied != currentIP2RegionSourceState()
+}
+
+// ConvergeIP2RegionSource 按当前来源形态重建面板 searcher 并重建地域树缓存。不记
+// 成败日志（调用方按各自口径记）。供三处入口共用：集群同步落盘后、备份导入提交后、
+// 运行期节拍兜底。
+func ConvergeIP2RegionSource() error {
+	state := currentIP2RegionSourceState()
+	if state.V4Path == "" {
+		return nil // 无库可装：保持现状（查询回落哨兵）
+	}
+	searcher, err := openIP2RegionSearcherDual(state.V4Path, state.V6Path)
+	if err != nil && state.V4Path == ip2regionLivePath {
+		// live 存在但不可装载（掉电半写/带外损坏）：记下它的文件状态，视同缺失，
+		// 立即按回落来源（dist）重建；live 被换成好文件后状态变化，下一轮回到 live。
+		// 只有「文件此刻打得开却装不了」才是内容损坏；权限/fd/卷异常这类瞬时失败
+		// 不记录（保持每拍重试），否则好文件会被永久钉在回落来源上。
+		if ip2RegionLiveOpenable() {
+			unloadable := state.V4
+			ip2regionUnloadableLive.Store(&unloadable)
+		}
+		state = currentIP2RegionSourceState()
+		if state.V4Path == "" {
+			return err
+		}
+		searcher, err = openIP2RegionSearcherDual(state.V4Path, state.V6Path)
+	}
 	if err != nil {
 		return err
 	}
-	return installValidatedIP2RegionSearcher(searcher, path)
+	if err := installValidatedIP2RegionSearcher(searcher, state.V4Path); err != nil {
+		searcher.Close()
+		return err
+	}
+	rebuildRegionTreeCacheAfterConverge()
+	return nil
+}
+
+// rebuildRegionTreeCacheAfterConverge 对账重建后的地域树缓存重建（变量仅为测试缝）。
+var rebuildRegionTreeCacheAfterConverge = RebuildRegionTreeCacheForSync
+
+// RefreshIP2RegionOnce 运行期节拍（runtime-tz-refresh，30s）的兜底对账：来源形态被
+// 设置页以外的路径改动而各入口没收住时，在这里收敛。形态未变是空操作（几次 stat +
+// 一次开关点读）；重建失败按状态转换记一次，下一拍重试。
+func RefreshIP2RegionOnce() {
+	if db.DB == nil {
+		return
+	}
+	if !IP2RegionSourceStale() {
+		return
+	}
+	err := ConvergeIP2RegionSource()
+	if err == nil && !IP2RegionSourceStale() {
+		logStateTransition("ip2region-reconcile", false)
+		TaskLogfState("runtime-tz-refresh", "ip2region", "info", "IP2Region 库来源形态已在别处变更，面板查询器已按现状重建")
+		return
+	}
+	if logStateTransition("ip2region-reconcile", true) != "" {
+		TaskLogfState("runtime-tz-refresh", "ip2region", "warn", "IP2Region 库来源形态已在别处变更，但面板查询器重建失败（每 30s 重试，恢复后记 info）: %v", err)
+	}
 }
 
 // reloadIP2RegionForV6Toggle IPv6 开关切换后按当前开关重建在役 searcher（与启动
@@ -174,7 +270,7 @@ func reloadIP2RegionForV6Toggle() {
 			}
 		}
 	}
-	if err := rebuildPanelSearcherFromCurrentSource(); err != nil {
+	if err := ConvergeIP2RegionSource(); err != nil {
 		Logf("error", "ip2region: IPv6 开关切换后重建面板查询器失败（沿用旧查询器）: %v", err)
 	}
 }
@@ -244,6 +340,11 @@ func ip2RegionStartupRepairWritesAllowed() bool {
 // 主节点写 live 失败时只读装载不掩盖失败（ERROR 已先落），却让面板归属地与
 // 库状态保持可用，与从节点分支同一形态。
 func loadIP2RegionDistReadOnly(scene string) *ip2regionService.Ip2Region {
+	// 记下此刻 live 的文件状态：降级期间 live 视同缺失（来源形态对账不恒判过期）；
+	// live 被写入/替换后状态变化，对账自动回到 live。
+	if stamp := ip2RegionStampOf(ip2regionLivePath); stamp.OK {
+		ip2regionUnloadableLive.Store(&stamp)
+	}
 	s, err := openValidatedIP2RegionSearcher(ip2regionDistPath)
 	if err != nil {
 		Logf("error", "ip2region: %s，镜像内置库只读装载失败: %v", scene, err)
@@ -495,10 +596,16 @@ func swapIP2RegionSearcher(searcher *ip2regionService.Ip2Region, sourcePath stri
 	}
 	ip2regionSearcherSource = sourcePath
 	ip2regionGeneration.Add(1)
-	// 记录本份 searcher 采用的 v6 开关（运行期节拍据此对账）；库未装配按关闭。
-	if db.DB != nil {
-		ip2regionV6Applied.Store(IsIP2RegionV6Enabled())
+	// 记录在役来源形态（所有装载路径都经本函数：启动、更新热换、对账重建）。
+	// v4 = sourcePath 的文件状态；v6 = 当前开关下的附加路径及其文件状态。
+	if searcher == nil {
+		ip2regionApplied.Store(nil)
+	} else {
+		state := currentIP2RegionSourceState()
+		state.V4Path, state.V4 = sourcePath, ip2RegionStampOf(sourcePath)
+		ip2regionApplied.Store(&state)
 	}
+
 	if old != nil {
 		ip2regionSearchMu.Lock()
 		old.Close()

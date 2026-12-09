@@ -25,6 +25,8 @@ import (
 
 	"lazy-balancer-v2/internal/config"
 	"lazy-balancer-v2/internal/models"
+
+	"lazy-balancer-v2/internal/db"
 )
 
 // seedConditionalReloadRows 播种条件重载用例的基线行。种子不含 security 表行——
@@ -152,7 +154,18 @@ type reloadFactorFixture struct {
 	version  int
 }
 
+// reloadFixtureDefaultXdb 默认夹具的占位 xdb（不可装载；对应「主端不带 v6 库」的
+// 既有用例形态）。
+const reloadFixtureDefaultXdb = "XDB-MASTER-1"
+
 func newReloadFactorFixture(t *testing.T) *reloadFactorFixture {
+	t.Helper()
+	return newReloadFactorFixtureWithXdb(t, reloadFixtureDefaultXdb)
+}
+
+// newReloadFactorFixtureWithXdb 与 newReloadFactorFixture 同构，仅主节点 xdb 内容
+// 可指定：需要「从端在役 searcher 真实装载」的用例传真实 xdb 字节。
+func newReloadFactorFixtureWithXdb(t *testing.T, masterXdbPayload string) *reloadFactorFixture {
 	t.Helper()
 	fixture := &reloadFactorFixture{t: t}
 	clusterService, database := newClusterTestService(t)
@@ -174,7 +187,7 @@ func newReloadFactorFixture(t *testing.T) *reloadFactorFixture {
 	for path, payload := range map[string]string{
 		filepath.Join(masterCRS, "rules", "a.conf"):         "SecRule ARGS 1",
 		filepath.Join(masterCRS, "VERSION"):                 "v4.0.0\n",
-		masterXdb:                                           "XDB-MASTER-1",
+		masterXdb:                                           masterXdbPayload,
 		filepath.Join(masterWaf, "threat-ustc.iplist.fast"): "MASTER-FAST-1",
 	} {
 		if err := os.WriteFile(path, []byte(payload), 0644); err != nil {
@@ -183,8 +196,19 @@ func newReloadFactorFixture(t *testing.T) *reloadFactorFixture {
 	}
 	restoreMasterPaths := OverrideWafLivePathsForTest(masterCRS, masterXdb)
 	restoreMasterWaf := OverrideThreatWafDirForTest(masterWaf)
+	// 指定了 xdb 内容的用例同时让主端带上 v6 库：从端经同步收敛后文件态不漂移，
+	// 才能复现「仅开关行变化」的生产稳态。
+	oldV6Live, oldV6Dist := ip2regionV6LivePath, ip2regionV6DistPath
+	masterV6 := filepath.Join(masterTree, "ip2region_v6.xdb")
+	if masterXdbPayload != reloadFixtureDefaultXdb {
+		writeTestXDBV6(t, masterV6, defaultV6TestSegments())
+	}
+	ip2regionV6LivePath, ip2regionV6DistPath = masterV6, filepath.Join(masterTree, "missing-dist-v6.xdb")
+	restoreMasterV6 := func() { ip2regionV6LivePath, ip2regionV6DistPath = oldV6Live, oldV6Dist }
+	t.Cleanup(restoreMasterV6) // 中途 Fatal 也还原
 	bundle := BuildWafFileBundle()
 	ref := BuildWafFileRef()
+	restoreMasterV6()
 	restoreMasterWaf()
 	restoreMasterPaths()
 	if bundle == nil || ref == nil {
@@ -207,6 +231,9 @@ func newReloadFactorFixture(t *testing.T) *reloadFactorFixture {
 	restoreSlaveWaf := OverrideThreatWafDirForTest(fixture.slaveWaf)
 	restoreCertDir := SetCertDirForTest(filepath.Join(slaveTree, "certs"))
 	t.Cleanup(func() {
+		// 仅开关行的用例会真实装载 searcher：不卸载则残留到后续用例，每轮 apply 都
+		// 判过期并多一次 /load（乱序下既有「无变化不重载」断言判红）。
+		ResetIP2RegionSearcherForTest()
 		restoreCertDir()
 		restoreSlaveWaf()
 		restoreSlavePaths()
@@ -467,5 +494,271 @@ func TestSyncService_applySnapshot_reloadsWhenBrandingFileRewrittenInCompensatio
 	assertBrandingFile()
 	if got := loadCount(); got != 2 {
 		t.Fatalf("品牌文件已一致时 /load=%d, want 2（不得为无变化重试重载）", got)
+	}
+}
+
+// 从节点同步后必须与主节点一致——数据、面板运行态、生成的配置三面同时到达，不靠
+// 节拍对账。IP2Region 的 v4 与 v6 是同一套逻辑：在役 searcher 按哪些库构造的，与
+// 「现在应该是哪些」不一致，同步落盘这一刻就重建，并把 Caddy 重载算进去（xdb_v6_path
+// 是渲染面键：只有开关行变化、文件未变时，此前所有重载判据都不命中，从端 Caddy 停在
+// 旧开关直到下一次无关变更或重启）。
+func TestSyncService_applySnapshot_convergesIP2RegionWhenOnlyFlagRowChanges(t *testing.T) {
+	fixture := newReloadFactorFixtureWithXdb(t, string(buildTestXDB(t, []xdbSegment{
+		{startIP: 0x01020300, endIP: 0x010203FF, region: "中国|0|广东省|深圳市|电信"},
+		{startIP: 0x0A000000, endIP: 0x0AFFFFFF, region: "中国|0|广东省|广州市|电信"},
+		{startIP: 0x72727200, endIP: 0x727272FF, region: "中国|0|江苏省|南京市|电信"},
+	})))
+	oldOverride := ip2RegionV6EnabledOverride
+	ip2RegionV6EnabledOverride = nil
+	t.Cleanup(func() { ip2RegionV6EnabledOverride = oldOverride })
+	slaveTree := filepath.Dir(fixture.slaveXdb)
+	v6Live := filepath.Join(slaveTree, "ip2region_v6.xdb")
+	withIP2RegionV6Paths(t, v6Live, filepath.Join(slaveTree, "missing-dist-v6.xdb"))
+	if _, err := fixture.service.db.Exec(`UPDATE security_ip2region_version SET v6_enabled=0 WHERE id=1`); err != nil {
+		t.Fatalf("seed v6 flag: %v", err)
+	}
+
+	// Given 文件已收敛、在役 searcher 已按真实库装载（开关关闭）
+	fixture.apply(nil)
+	fixture.apply(nil)
+	if got := fixture.loadCount(); got != 1 {
+		t.Fatalf("前置：两次 apply 后 /load=%d, want 1", got)
+	}
+	if IP2RegionSourceStale() {
+		t.Fatalf("前置：文件收敛后在役 searcher 不应过期（来源 %+v）", ip2regionApplied.Load())
+	}
+	// 生产稳态：文件已收敛，下面的同步轮不会进入 WAF 文件分支（漂移门关闭）
+	if fixture.service.wafFilesDrifted(context.Background()) {
+		t.Fatal("前置不成立：文件态仍漂移——仅开关行的场景必须在不漂移时复现")
+	}
+	if _, err := os.Stat(v6Live); err != nil {
+		t.Fatalf("前置：v6 库应已经同步落盘 %s: %v", v6Live, err)
+	}
+	const v6Probe = "240e:56:4000:8000::1"
+	if got := LookupRegion(v6Probe); got != "" {
+		t.Fatalf("前置：开关关闭却能查到 IPv6 %q", got)
+	}
+	setSnapshotFlag := func(on bool) {
+		t.Helper()
+		rows := fixture.base.SecurityIP2RegionVersion
+		if len(rows) == 0 {
+			rows = []models.ClusterSecurityIP2RegionVersion{{ID: 1}}
+			fixture.base.SecurityIP2RegionVersion = rows
+		}
+		rows[0].V6Enabled = on
+	}
+
+	treeRebuilds := 0
+	oldTree := rebuildRegionTreeCacheAfterConverge
+	rebuildRegionTreeCacheAfterConverge = func() { treeRebuilds++ }
+	t.Cleanup(func() { rebuildRegionTreeCacheAfterConverge = oldTree })
+
+	// When 主节点只翻转了开关行（文件、节哈希、证书、品牌都没变）
+	setSnapshotFlag(true)
+	fixture.apply(nil)
+	// Then 同步这一刻：Caddy 重载（渲染面拿到新开关）+ 面板 searcher 已按新开关重建
+	if got := fixture.loadCount(); got != 2 {
+		t.Fatalf("仅开关行变化的同步后 /load=%d, want 2（xdb_v6_path 是渲染面键，从端 Caddy 停在旧开关）", got)
+	}
+	if IP2RegionSourceStale() {
+		t.Fatalf("同步后面板 searcher 仍是旧开关形态（来源 %+v）", ip2regionApplied.Load())
+	}
+	if got := LookupRegion(v6Probe); got == "" {
+		t.Fatal("同步后面板 IPv6 查询仍为空（searcher 未重建，等 30s 节拍才收敛）")
+	}
+	// 地域树是 v4+v6 并集口径：开关翻转后必须随 searcher 一起重建（选项树/校验端）
+	if treeRebuilds != 1 {
+		t.Fatalf("同步收敛后地域树缓存重建次数=%d, want 1", treeRebuilds)
+	}
+
+	// 关闭方向对称
+	setSnapshotFlag(false)
+	fixture.apply(nil)
+	if treeRebuilds != 2 {
+		t.Fatalf("关闭方向同步后地域树缓存重建次数=%d, want 2", treeRebuilds)
+	}
+	if got := fixture.loadCount(); got != 3 {
+		t.Fatalf("开关改回关闭的同步后 /load=%d, want 3", got)
+	}
+	if got := LookupRegion(v6Probe); got != "" {
+		t.Fatalf("开关关闭同步后面板仍能查到 IPv6 %q", got)
+	}
+	// 再来一轮无变化：不重载（已收敛，不是每轮都重载）
+	fixture.apply(nil)
+	if got := fixture.loadCount(); got != 3 {
+		t.Fatalf("已收敛后无变化的 apply 仍重载：/load=%d, want 3", got)
+	}
+	if treeRebuilds != 2 {
+		t.Fatalf("已收敛后无变化的 apply 仍重建地域树：次数=%d, want 2", treeRebuilds)
+	}
+}
+
+// 只读降级节点（从节点、live 存在但损坏、按 dist 只读装载）：什么都没变时不得恒判
+// 过期（否则节拍每 30 秒读一遍坏文件并刷失败告警，开关变化时也无法重建）。
+func TestIP2RegionSourceStale_slaveWithCorruptLiveIsNotPermanentlyStale(t *testing.T) {
+	setupIsolatedDB(t)
+	if _, err := db.DB.Exec(`UPDATE global_config SET is_master=0 WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	oldOverride := ip2RegionV6EnabledOverride
+	ip2RegionV6EnabledOverride = nil
+	t.Cleanup(func() { ip2RegionV6EnabledOverride = oldOverride })
+
+	dir := t.TempDir()
+	live := filepath.Join(dir, "live.xdb")
+	dist := filepath.Join(dir, "dist.xdb")
+	writeTestXDB(t, dist, []xdbSegment{
+		{startIP: 0x01020300, endIP: 0x010203FF, region: "中国|0|广东省|深圳市|电信"},
+		{startIP: 0x72727200, endIP: 0x727272FF, region: "中国|0|江苏省|南京市|电信"},
+	})
+	if err := os.WriteFile(live, []byte("corrupt-live"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v6 := filepath.Join(dir, "ip2region_v6.xdb")
+	writeTestXDBV6(t, v6, defaultV6TestSegments())
+	withIP2RegionPaths(t, live, dist)
+	withIP2RegionV6Paths(t, v6, filepath.Join(dir, "missing-dist-v6.xdb"))
+	InitIP2Region()
+	if got := LookupRegion("1.2.3.66"); got == "" {
+		t.Fatalf("前置：从节点应按 dist 只读装载并能查询，实际为空（来源 %q）", ip2regionSearcherSource)
+	}
+	if IP2RegionSourceStale() {
+		t.Fatalf("live 损坏的只读降级节点被判过期（来源 %+v，现状 %+v）", ip2regionApplied.Load(), currentIP2RegionSourceState())
+	}
+	// 回归形状：开关改开后能按新形态重建（回落 dist + v6），仍不恒判过期
+	if _, err := db.DB.Exec(`UPDATE security_ip2region_version SET v6_enabled=1 WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	RefreshIP2RegionOnce()
+	const v6Probe = "240e:56:4000:8000::1"
+	if got := LookupRegion(v6Probe); got == "" {
+		t.Fatal("live 损坏的降级节点开关改开后未重建（IPv6 查询为空）")
+	}
+	if got := LookupRegion("1.2.3.66"); got == "" {
+		t.Fatal("重建后 v4 查询变空")
+	}
+	if IP2RegionSourceStale() {
+		t.Fatalf("重建后仍恒判过期（来源 %+v）", ip2regionApplied.Load())
+	}
+	// live 被换成好文件：自动回到 live
+	writeTestXDB(t, live, []xdbSegment{
+		{startIP: 0x01020300, endIP: 0x010203FF, region: "中国|0|浙江省|杭州市|电信"},
+		{startIP: 0x72727200, endIP: 0x727272FF, region: "中国|0|江苏省|南京市|电信"},
+	})
+	if !IP2RegionSourceStale() {
+		t.Fatal("live 修复后应判过期（回到 live）")
+	}
+	RefreshIP2RegionOnce()
+	if ip2regionSearcherSource != live || IP2RegionSourceStale() {
+		t.Fatalf("live 修复后未回到 live：来源 %q stale=%v", ip2regionSearcherSource, IP2RegionSourceStale())
+	}
+}
+
+// 运行期 live 被损坏（不经启动降级）：对账重建要认出「live 存在但不可装载」，按回落
+// 来源重建并停止判过期，而不是每拍读一遍坏文件、永久失败。
+func TestConvergeIP2RegionSource_fallsBackWhenLiveBreaksAtRuntime(t *testing.T) {
+	setupIsolatedDB(t)
+	if _, err := db.DB.Exec(`UPDATE global_config SET is_master=0 WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	oldOverride := ip2RegionV6EnabledOverride
+	ip2RegionV6EnabledOverride = nil
+	t.Cleanup(func() { ip2RegionV6EnabledOverride = oldOverride })
+
+	dir := t.TempDir()
+	live := filepath.Join(dir, "live.xdb")
+	dist := filepath.Join(dir, "dist.xdb")
+	writeTestXDB(t, dist, []xdbSegment{
+		{startIP: 0x01020300, endIP: 0x010203FF, region: "中国|0|广东省|深圳市|电信"},
+		{startIP: 0x72727200, endIP: 0x727272FF, region: "中国|0|江苏省|南京市|电信"},
+	})
+	writeTestXDB(t, live, []xdbSegment{
+		{startIP: 0x01020300, endIP: 0x010203FF, region: "中国|0|浙江省|杭州市|电信"},
+		{startIP: 0x72727200, endIP: 0x727272FF, region: "中国|0|江苏省|南京市|电信"},
+	})
+	withIP2RegionPaths(t, live, dist)
+	InitIP2Region()
+	if IP2RegionSourceStale() || LookupRegion("1.2.3.66") == "" {
+		t.Fatalf("前置不成立：live 可装载时应稳定（stale=%v）", IP2RegionSourceStale())
+	}
+
+	// When 运行期 live 被写坏
+	if err := os.WriteFile(live, []byte("broken-at-runtime"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !IP2RegionSourceStale() {
+		t.Fatal("live 被改写后应判过期")
+	}
+	// Then 对账按回落来源重建并停止判过期；面板查询恢复（dist 内容）
+	RefreshIP2RegionOnce()
+	if IP2RegionSourceStale() {
+		t.Fatalf("live 损坏后对账仍恒判过期（来源 %+v）", ip2regionApplied.Load())
+	}
+	if got := LookupRegion("1.2.3.66"); got != "中国|0|广东省|深圳市|电信" {
+		t.Fatalf("未按 dist 回落重建: %q", got)
+	}
+	RefreshIP2RegionOnce()
+	if ip2regionSearcherSource != dist || IP2RegionSourceStale() {
+		t.Fatalf("第二拍不应反复重建：来源 %q stale=%v", ip2regionSearcherSource, IP2RegionSourceStale())
+	}
+}
+
+// live 打不开是瞬时失败（权限/fd/卷异常）而不是内容损坏：不得记成「不可装载」把
+// 好文件永久钉在回落来源上；文件打得开时才记录，故障消失后下一拍要回到回落来源并稳定。
+func TestConvergeIP2RegionSource_transientOpenFailureIsNotRecordedAsUnloadable(t *testing.T) {
+	setupIsolatedDB(t)
+	if _, err := db.DB.Exec(`UPDATE global_config SET is_master=0 WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	oldOverride := ip2RegionV6EnabledOverride
+	ip2RegionV6EnabledOverride = nil
+	t.Cleanup(func() { ip2RegionV6EnabledOverride = oldOverride })
+
+	dir := t.TempDir()
+	live := filepath.Join(dir, "live.xdb")
+	dist := filepath.Join(dir, "dist.xdb")
+	writeTestXDB(t, dist, []xdbSegment{
+		{startIP: 0x01020300, endIP: 0x010203FF, region: "中国|0|广东省|深圳市|电信"},
+		{startIP: 0x72727200, endIP: 0x727272FF, region: "中国|0|江苏省|南京市|电信"},
+	})
+	if err := os.WriteFile(live, []byte("corrupt-live"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	withIP2RegionPaths(t, live, dist)
+	InitIP2Region() // 启动只读降级：按 dist 装载并记下坏 live 的状态
+	if IP2RegionSourceStale() {
+		t.Fatalf("前置不成立：启动降级后不应判过期")
+	}
+	if ip2regionUnloadableLive.Load() == nil {
+		t.Fatal("前置不成立：启动降级应记下坏 live 的状态")
+	}
+
+	// Given 坏 live 被原位改写（状态变化 → 判过期），且此刻「打不开」是瞬时故障
+	if err := os.WriteFile(live, []byte("corrupt-live-rewritten"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !IP2RegionSourceStale() {
+		t.Fatal("前置不成立：live 改写后应判过期")
+	}
+	oldOpenable := ip2RegionLiveOpenable
+	ip2RegionLiveOpenable = func() bool { return false }
+	t.Cleanup(func() { ip2RegionLiveOpenable = oldOpenable })
+	ip2regionUnloadableLive.Store(nil)
+
+	// When 带着瞬时打开失败做一次重建（失败）
+	if err := ConvergeIP2RegionSource(); err == nil {
+		t.Fatal("前置不成立：live 打不开时重建应失败")
+	}
+	if ip2regionUnloadableLive.Load() != nil {
+		t.Fatal("瞬时打开失败被记成了「live 不可装载」——故障消失后也不会再按 live 重试")
+	}
+	// Then 故障消失：下一拍识别出内容损坏，按回落来源重建并稳定
+	ip2RegionLiveOpenable = oldOpenable
+	RefreshIP2RegionOnce()
+	if ip2regionSearcherSource != dist || IP2RegionSourceStale() {
+		t.Fatalf("故障消失后未按回落来源收敛：来源 %q stale=%v", ip2regionSearcherSource, IP2RegionSourceStale())
+	}
+	if got := LookupRegion("1.2.3.66"); got != "中国|0|广东省|深圳市|电信" {
+		t.Fatalf("回落后查询=%q", got)
 	}
 }

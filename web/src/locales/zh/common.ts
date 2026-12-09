@@ -66,7 +66,7 @@ export default {
     metricsCollect: '采集规则级实时指标',
     rateLimitSweep: '清扫过期限流桶，回收内存',
     logThresholdRefresh: '刷新运行日志的阈值配置',
-    tzRefresh: '刷新系统时区，并对账 IPv6 地理库开关',
+    tzRefresh: '刷新系统时区，并兜底对账 IP 地理库',
     secEventCollect: '从 Coraza/预检链路采集安全事件入库',
     notificationDelivery: '常驻投递：扫描通知投递队列按用户通道发送（webhook/邮件/QQ/飞书/MCP 推送），失败重试，通道健康探测与 MCP 会话清理',
     notificationDailyReport: '按各用户配置时间渲染昨日摘要（请求/拦截/攻击 TOP/证书/集群/封禁）并按用户订阅通道投递',

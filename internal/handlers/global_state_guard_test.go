@@ -169,6 +169,9 @@ func captureHandlerGlobalSeams() map[string]any {
 		// 集群事件上报的入总线缝：用例替换后漏复位会让后续事件断言静默失效。
 		"clusterEventPublish":               handlerGlobalPointer(clusterEventPublish),
 		"importCleanupShouldStop":           handlerGlobalPointer(importCleanupShouldStop),
+		"importIP2RegionStale":              handlerGlobalPointer(importIP2RegionStale),
+		"importIP2RegionV6Enabled":          handlerGlobalPointer(importIP2RegionV6Enabled),
+		"importIP2RegionConverge":           handlerGlobalPointer(importIP2RegionConverge),
 		"configImportBeforeLock":            handlerGlobalPointer(configImportBeforeLock),
 		"configBackupExportAfterDBSnapshot": handlerGlobalPointer(configBackupExportAfterDBSnapshot),
 		"maxLbbakTotalBytes":                maxLbbakTotalBytes,

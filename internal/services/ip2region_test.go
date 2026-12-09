@@ -34,6 +34,14 @@ type xdbSegment struct {
 // BufferCache search path runs without any network dependency.
 func writeTestXDB(t *testing.T, path string, segments []xdbSegment) {
 	t.Helper()
+	if err := os.WriteFile(path, buildTestXDB(t, segments), 0644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// buildTestXDB 返回最小可装载 v4 xdb 字节（与 writeTestXDB 同一构造）。
+func buildTestXDB(t *testing.T, segments []xdbSegment) []byte {
+	t.Helper()
 	const (
 		headerSize      = 256
 		vectorIndexSize = 256 * 256 * 8
@@ -87,9 +95,7 @@ func writeTestXDB(t *testing.T, path string, segments []xdbSegment) {
 	binary.LittleEndian.PutUint16(buf[16:], 4)
 	binary.LittleEndian.PutUint16(buf[18:], 4)
 
-	if err := os.WriteFile(path, buf, 0644); err != nil {
-		t.Fatal(err)
-	}
+	return buf
 }
 
 // withIP2RegionPaths points the singleton at the given files and resets the
@@ -99,21 +105,13 @@ func writeTestXDB(t *testing.T, path string, segments []xdbSegment) {
 func withIP2RegionPaths(t *testing.T, live, dist string) {
 	t.Helper()
 	oldLive, oldDist := ip2regionLivePath, ip2regionDistPath
-	ip2regionMu.Lock()
-	if ip2regionSearcher != nil {
-		ip2regionSearcher.Close()
-		ip2regionSearcher = nil
-	}
-	ip2regionSearcherSource = ""
-	ip2regionMu.Unlock()
+	ResetIP2RegionSearcherForTest()
+	oldUnloadable := ip2regionUnloadableLive.Load()
+	ip2regionUnloadableLive.Store(nil)
 	ip2regionLivePath, ip2regionDistPath = live, dist
 	t.Cleanup(func() {
-		ip2regionMu.Lock()
-		if ip2regionSearcher != nil {
-			ip2regionSearcher.Close()
-			ip2regionSearcher = nil
-		}
-		ip2regionMu.Unlock()
+		ResetIP2RegionSearcherForTest()
+		ip2regionUnloadableLive.Store(oldUnloadable)
 		ip2regionLivePath, ip2regionDistPath = oldLive, oldDist
 	})
 }
@@ -636,8 +634,7 @@ func TestGetIP2RegionProvinces_memoizesByStatKey(t *testing.T) {
 		t.Fatalf("open fixture searcher: %v", err)
 	}
 	ip2regionMu.Lock()
-	ip2regionSearcher = searcher
-	ip2regionSearcherSource = live
+	swapIP2RegionSearcher(searcher, live)
 	ip2regionMu.Unlock()
 
 	// When：同一份 xdb 上连续两次调用

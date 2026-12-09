@@ -220,13 +220,13 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 		ID:          "runtime-tz-refresh",
 		Family:      "system",
 		Name:        "时区与库开关刷新",
-		Description: "每 30s 读取配置时区并应用到面板/任务/审计展示，同时对账 IPv6 地理库开关（集群同步、备份导入改动后重建面板查询器）",
+		Description: "每 30s 读取配置时区并应用到面板/任务/审计展示；兜底对账 IP 地理库来源形态（库文件与 IPv6 开关被同步、导入之外的路径改动后重建面板查询器）",
 		Category:    "系统",
 		Kind:        taskengine.KindDaemon,
 		Run: func(rc taskengine.RunContext) error {
 			taskengine.RunTicker(rc.Ctx, 30*time.Second, nil, func(context.Context) {
 				RefreshTimezoneOnce()
-				RefreshIP2RegionV6Once()
+				RefreshIP2RegionOnce()
 			})
 			return nil
 		},
