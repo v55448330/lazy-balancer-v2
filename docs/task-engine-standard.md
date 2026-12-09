@@ -195,7 +195,7 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 | ratelimit-bucket-sweep | `RunTicker(60s)` | 删除已过窗的登录限流内存桶 |
 | apikey-usage-flusher | `RunTicker(60s)`（附表清理 1h 业务闸门，非第二调度源） | `api_keys.last_used` 批量落库 + 过期吊销 JWT/集群注册密钥清理 |
 | runtime-log-threshold | `RunTicker(30s)`（装配期同步首跑 `RefreshRuntimeLogSizeOnce`） | `global_config.runtime_log_size_mb` 应用到运行日志滚动阈值 |
-| runtime-tz-refresh | `RunTicker(30s)`（装配期同步首跑 `RefreshTimezoneOnce`） | `global_config.timezone` 应用到面板/任务/审计展示时区 |
+| runtime-tz-refresh | `RunTicker(30s)`（装配期同步首跑 `RefreshTimezoneOnce`） | `global_config.timezone` 应用到面板/任务/审计展示时区；`RefreshIP2RegionV6Once` 对账 `security_ip2region_version.v6_enabled`，被集群同步/备份导入改动后重建面板查询器 |
 | notification-delivery | 自管理循环（10s tick+唤醒通道）——scope-exempt: daemon-run-body-loop | 投递队列扫描：pending→按用户启用通道发送（webhook/邮件/QQ/飞书/MCP 推送），失败重试；MCP 会话超时清理（本循环不含通道健康探测） |
 | qq-bot-connection | 自管理阻塞循环（WebSocket 长连：鉴权/心跳/Resume 重连）——scope-exempt: daemon-run-body-loop | QQ 官方机器人事件网关（绑定指令收）；**RunsOn=MasterOnly**，掉线触发 notify_channel_down 告警 |
 | feishu-bot-connection | 自管理阻塞循环（WS 长连：事件分发/断线指数退避重连）——scope-exempt: daemon-run-body-loop | 飞书应用机器人事件长连接（接收配对绑定指令）；**RunsOn=MasterOnly**，无凭据时空转等待配对 |

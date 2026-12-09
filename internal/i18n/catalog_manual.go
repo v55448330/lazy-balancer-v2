@@ -102,8 +102,8 @@ func init() {
 	Register("notify.dailySendTimeInvalid", "日报发送时间无效（格式应为 HH:MM）")
 	Register("notify.dailyItemUnknown", "未知的日报项目: %s")
 	Register("notify.dailyTriggerForbidden", "仅管理员可手动触发日报")
-	Register("notify.qqBindTaskCreateFailed", "创建 QQ 扫码绑定任务失败: %s")
-	Register("notify.qqBindPollFailed", "查询 QQ 扫码绑定状态失败: %s")
+	Register("notify.qqBindTaskCreateFailed", "创建 QQ 扫码绑定任务失败，请稍后重试")
+	Register("notify.qqBindPollFailed", "查询 QQ 扫码绑定状态失败，请稍后重试")
 	// 规则保存：非空通道选择经就绪门清洗后为空（全部已停用/未通过测试）。
 	Register("notify.selectedChannelsAllUnavailable", "选定的通知通道均不可用（已停用/未通过测试）")
 	Register("notify.invalidRuleId", "无效规则 ID: %s")

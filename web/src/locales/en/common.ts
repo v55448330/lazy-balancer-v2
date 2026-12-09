@@ -66,7 +66,7 @@ export default {
     metricsCollect: 'Collects per-rule live metrics',
     rateLimitSweep: 'Sweeps expired rate-limit buckets to reclaim memory',
     logThresholdRefresh: 'Refreshes run-log threshold configuration',
-    tzRefresh: 'Refreshes timezone scheduling baselines',
+    tzRefresh: 'Refreshes the timezone and reconciles the IPv6 geo-library switch',
     secEventCollect: 'Collects security events from Coraza/pre-check into the store',
     notificationDelivery: 'Resident delivery: scans the notification queue and sends via user channels (webhook/email/QQ/Feishu/MCP), retries failures, probes channel health and cleans MCP sessions',
     notificationDailyReport: 'Renders yesterday\'s digest at each user\'s configured time (requests/blocks/top attacks/certs/cluster/bans) and delivers through subscribed channels',

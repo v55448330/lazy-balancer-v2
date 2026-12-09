@@ -23,6 +23,7 @@ var (
 	droppedCount atomic.Int64
 	stopCh       chan struct{}
 	stopOnce     sync.Once
+	stopMu       sync.Mutex    // 守护 stopCh 的关闭与置空（Stop 与测试夹具会并发调用）
 	loopDone     chan struct{} // 分发循环退出信号（Stop 后等待排空面；Start 置新）
 )
 
@@ -34,20 +35,24 @@ func Start() {
 	queue = make(chan Event, 1024)
 	stopCh = make(chan struct{})
 	loopDone = make(chan struct{})
-	go dispatchLoop()
+	// 循环持有本轮通道的本地引用：Stop 关停后把全局 stopCh 置空，循环不再读全局。
+	go dispatchLoop(queue, stopCh)
 }
 
 // Stop 停止分发循环（进程关停兜底；在途事件随进程回收——事实已在库）。
 // 集群转发队列不同：事件未落库，关停时把队列剩余条目全部落 spool，下次启动
 // 重传（不静默丢）。
 // 幂等且可早于 Start 调用：stopCh 未装配（启动失败早退路径）时只做队列落盘。
+// 关停通道的关闭不靠 stopOnce：Once 只保证「只排空一次」。先 Stop 后 Start 的形态下
+// Once 已被前一次 Stop 消耗，之后的 Stop 关不掉新起的循环（循环泄漏、永不停表）。
 func Stop() {
-	stopOnce.Do(func() {
-		if stopCh != nil {
-			close(stopCh)
-		}
-		drainClusterForwardQueueOnStop()
-	})
+	stopMu.Lock()
+	if stopCh != nil {
+		close(stopCh)
+		stopCh = nil
+	}
+	stopMu.Unlock()
+	stopOnce.Do(drainClusterForwardQueueOnStop)
 }
 
 // Bootstrap 进程启动挂接（cmd/server 启动链 DB 装配后调用一次）：启动分发
@@ -119,13 +124,19 @@ func Publish(evt Event) {
 	}
 }
 
-func dispatchLoop() {
+func dispatchLoop(events <-chan Event, stop <-chan struct{}) {
 	defer close(loopDone)
 	for {
+		// 关停优先：Stop 之后不再消费队列里积压的事件（在途事件随进程回收——事实已在库）。
 		select {
-		case <-stopCh:
+		case <-stop:
 			return
-		case evt := <-queue:
+		default:
+		}
+		select {
+		case <-stop:
+			return
+		case evt := <-events:
 			dispatch(evt)
 		}
 	}

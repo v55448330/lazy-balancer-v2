@@ -46,7 +46,9 @@ func (h *Handlers) PostQQBindCode(c *gin.Context) {
 	}
 	qrContent, task, err := notify.CreateBindTask()
 	if err != nil {
-		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.qqBindTaskCreateFailed", err.Error()))
+		// 传输层错误原文只进运行日志（可能含代理/内网地址），响应只回稳定键。
+		services.Logf("error", "QQ 扫码绑定：创建建码任务失败: %v", err)
+		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.qqBindTaskCreateFailed"))
 		return
 	}
 	qqTaskMu.Lock()
@@ -87,7 +89,8 @@ func (h *Handlers) GetQQBindCode(c *gin.Context) {
 	defer cancel()
 	result, err := notify.PollBindResult(ctx, task)
 	if err != nil {
-		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.qqBindPollFailed", err.Error()))
+		services.Logf("error", "QQ 扫码绑定：轮询绑定结果失败: %v", err)
+		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.qqBindPollFailed"))
 		return
 	}
 	if result.Status != notify.BindCompleted {

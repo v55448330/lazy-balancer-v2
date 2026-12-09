@@ -1277,7 +1277,7 @@ func TestAPIDocRoutes_writeEndpointsDocumentMFAStepUp(t *testing.T) {
 	checked := 0
 	for _, route := range apiDocRoutes {
 		key := route.Method + " " + route.Path
-		if !writeMethods[route.Method] && !sensitiveExportGets[key] {
+		if !writeMethods[route.Method] && !sensitiveExportGets[route.Path] {
 			continue
 		}
 		// 非 JWT 认证面（公开/集群机器/MCP 专用头）无 step-up 语义——
@@ -1900,7 +1900,7 @@ func TestAPIDocRoutes_nonAdminWriteEndpointsDocument403(t *testing.T) {
 	checked := 0
 	for _, route := range apiDocRoutes {
 		key := route.Method + " " + route.Path
-		if !writeMethods[route.Method] && !sensitiveExportGets[key] {
+		if !writeMethods[route.Method] && !sensitiveExportGets[route.Path] {
 			continue
 		}
 		if apiDocRouteUsesNonJWTAuth(route) || selfService[key] {

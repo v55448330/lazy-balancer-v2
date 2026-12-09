@@ -36,6 +36,15 @@ func TestValidateChannelStyle_webhookHeaderAllowlist(t *testing.T) {
 		{"下划线变体 x_forwarded_for", map[string]string{"x_forwarded_for": "1.2.3.4"}, true},
 		{"前导空白", map[string]string{" Host": "evil.example"}, true},
 		{"X- 超长名", map[string]string{"X-" + strings.Repeat("a", 64): "v"}, true},
+		// 头名必须满足 HTTP token 语法（RFC 9110 tchar）：回车换行、花括号、空格
+		// 一律拒绝，不依赖发送侧 net/http 兜底。
+		{"头名含回车换行（请求拆分形态）", map[string]string{"X-A\r\nHost: x": "v"}, true},
+		{"头名含花括号", map[string]string{"X-{v}": "v"}, true},
+		{"头名含空格", map[string]string{"X Good": "v"}, true},
+		{"合法 X- 名（字母数字连字符）", map[string]string{"X-Trace-Id-2": "v"}, false},
+		// RFC 9110 tchar（下划线/点等）是合法头名：既有的这类通道再次保存不得被新门误拒
+		{"合法 tchar 名 X-Custom_Key", map[string]string{"X-Custom_Key": "v"}, false},
+		{"合法 tchar 名 X-Sign.V1", map[string]string{"X-Sign.V1": "v"}, false},
 	}
 	for _, tc := range cases {
 		raw, _ := json.Marshal(map[string]any{"headers": tc.hdr})

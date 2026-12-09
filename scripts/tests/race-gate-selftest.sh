@@ -13,16 +13,13 @@ source_file="$repo_root/scripts/test-all.sh"
 
 check_race_gate_wiring() {
   local source="$1"
-  grep -F 'go test -race -count=1 -p 4 ./internal/taskengine ./internal/middleware ./cmd/...' "$source" >/dev/null &&
+  grep -F 'go test -race -count=1 -p 4 ./internal/taskengine ./internal/middleware ./internal/notify ./cmd/...' "$source" >/dev/null &&
     grep -F 'for module in wafiplist caddygeoip; do' "$source" >/dev/null &&
     grep -F '(cd "$module" && go test -race -count=1 -timeout=10m ./...)' "$source" >/dev/null &&
     grep -F 'race_listed="$(go test -list "^${prefix}" ./internal/services)"' "$source" >/dev/null &&
     grep -F 'grep -q "^${prefix}" <<<"$race_listed"' "$source" >/dev/null &&
     grep -F 'race_run_filter="$(IFS=' "$source" >/dev/null &&
-    grep -F -- '-run "${race_run_filter}" ./internal/services' "$source" >/dev/null &&
-    grep -F 'race_listed="$(go test -list "^${prefix}" ./internal/notify)"' "$source" >/dev/null &&
-    grep -F 'notify_race_filter="$(IFS=' "$source" >/dev/null &&
-    grep -F -- '-run "${notify_race_filter}" ./internal/notify' "$source" >/dev/null
+    grep -F -- '-run "${race_run_filter}" ./internal/services' "$source" >/dev/null
 }
 
 if ! check_race_gate_wiring "$source_file"; then

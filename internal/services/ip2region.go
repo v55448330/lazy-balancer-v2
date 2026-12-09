@@ -110,6 +110,48 @@ func SetIP2RegionV6Enabled(enabled bool) error {
 	return nil
 }
 
+// ip2regionV6Applied 在役 searcher 装载时采用的 v6 开关值（swapIP2RegionSearcher 记录）。
+var ip2regionV6Applied atomic.Bool
+
+// RefreshIP2RegionV6Once 运行期节拍（runtime-tz-refresh，30s）：开关被设置页以外的路径
+// 改动（从节点集群同步、备份导入整体替换 security_ip2region_version）时，面板查询器
+// 不会同步重建——按「在役 searcher 采用的开关 vs 当前库值」对账，不一致就重建。
+// 开关未变是空操作（一次轻量读）；重建失败时采用值不变，下一拍重试。
+func RefreshIP2RegionV6Once() {
+	if db.DB == nil {
+		return
+	}
+	want := IsIP2RegionV6Enabled()
+	if ip2regionV6Applied.Load() == want {
+		return
+	}
+	err := rebuildPanelSearcherFromCurrentSource()
+	if err == nil && ip2regionV6Applied.Load() == want {
+		WriteIP2RegionTreeCacheForToggle()
+		logStateTransition("ip2region-v6-reconcile", false)
+		TaskLogfState("runtime-tz-refresh", "ip2region-v6", "info", "IPv6 地理库开关已在别处变更，面板查询器已按新开关重建（v6=%v）", want)
+		return
+	}
+	// 失败只按状态转换记一次（每 30s 重试，恢复时记恢复）；与同节拍的时区/日志阈值读取同口径。
+	if logStateTransition("ip2region-v6-reconcile", true) != "" {
+		TaskLogfState("runtime-tz-refresh", "ip2region-v6", "warn", "IPv6 地理库开关已在别处变更，但面板查询器重建失败（每 30s 重试，恢复后记 info；v6=%v）: %v", want, err)
+	}
+}
+
+// rebuildPanelSearcherFromCurrentSource 对账重建：只读降级节点在役 searcher 可能来自
+// dist（live 缺失），按在役来源重建才收敛；来源不明按 live。不记日志（调用方按状态转换记）。
+func rebuildPanelSearcherFromCurrentSource() error {
+	path := ip2regionSearcherSource
+	if path == "" {
+		path = ip2regionLivePath
+	}
+	searcher, err := openValidatedIP2RegionSearcher(path)
+	if err != nil {
+		return err
+	}
+	return installValidatedIP2RegionSearcher(searcher, path)
+}
+
 // reloadIP2RegionForV6Toggle IPv6 开关切换后按当前开关重建在役 searcher（与启动
 // 装载同一构造口径：v4 live + 按开关附加 v6）。开启且 live v6 库缺失时先按镜像
 // 内置副本播种（与 InitIP2Region 的启动期播种同口径、同写入门）。失败只留痕：
@@ -120,11 +162,19 @@ func reloadIP2RegionForV6Toggle() {
 			if _, distErr := os.Stat(ip2regionV6DistPath); distErr == nil {
 				if err := copyFile(ip2regionV6DistPath, ip2regionV6LivePath); err != nil {
 					Logf("error", "ip2region: IPv6 库 dist 播种失败（面板查询器按无 v6 重建）: %v", err)
+				} else {
+					// 与启动期播种同口径：sidecar 与版本种子写「镜像内置」，面板版本不显示 unknown。
+					if _, vErr := db.DB.Exec(`UPDATE security_ip2region_version SET v6_version='bundled' WHERE id=1 AND (COALESCE(v6_version,'')='' OR v6_version='unknown')`); vErr != nil {
+						Logf("warn", "ip2region: 运行期播种后写 v6 版本种子失败: %v", vErr)
+					}
+					if rErr := rewriteVersionIfMissingOrStale(ip2regionV6LivePath+".version", "bundled"); rErr != nil {
+						Logf("warn", "ip2region: 运行期播种后写 v6 sidecar 失败: %v", rErr)
+					}
 				}
 			}
 		}
 	}
-	if err := Reload(); err != nil {
+	if err := rebuildPanelSearcherFromCurrentSource(); err != nil {
 		Logf("error", "ip2region: IPv6 开关切换后重建面板查询器失败（沿用旧查询器）: %v", err)
 	}
 }
@@ -445,6 +495,10 @@ func swapIP2RegionSearcher(searcher *ip2regionService.Ip2Region, sourcePath stri
 	}
 	ip2regionSearcherSource = sourcePath
 	ip2regionGeneration.Add(1)
+	// 记录本份 searcher 采用的 v6 开关（运行期节拍据此对账）；库未装配按关闭。
+	if db.DB != nil {
+		ip2regionV6Applied.Store(IsIP2RegionV6Enabled())
+	}
 	if old != nil {
 		ip2regionSearchMu.Lock()
 		old.Close()

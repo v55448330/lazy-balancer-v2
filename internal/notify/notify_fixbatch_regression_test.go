@@ -133,7 +133,7 @@ func mustExec(t *testing.T, d *sql.DB, q string, args ...any) {
 
 // ensureBusStoppedForTest 停掉分发循环并清空队列：让 Publish 走「队列未装配」
 // 丢弃分支（droppedCount），从而可观测「是否发布了事件」；不注册 cleanup
-// （避免 close 已关闭 stopCh），后续用 resetNotifyBusForTest 的测试会自建新通道。
+// （避免 close 已关闭 stopCh）。
 func ensureBusStoppedForTest(t *testing.T) {
 	t.Helper()
 	if started.Load() {

@@ -22,7 +22,7 @@ export default {
       metricsCollect: 'Metrics collection',
       rateLimitSweep: 'Rate-limit bucket sweep',
       logThresholdRefresh: 'Run-log threshold refresh',
-      tzRefresh: 'Timezone refresh',
+      tzRefresh: 'Timezone & library switch refresh',
       secEventCollect: 'Security event collection',
       notificationDelivery: 'Notification delivery',
       notificationDailyReport: 'Notification daily report',

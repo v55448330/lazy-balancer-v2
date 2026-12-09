@@ -1101,9 +1101,17 @@ func validateRuleChannelTemplates(database *sql.DB, userID int64, tpls map[strin
 	return nil
 }
 
+// webhookHeaderNameRe 头名 token 语法（RFC 9110 tchar 字符集，长度上限 64 与既有头名长度门一致）。
+var webhookHeaderNameRe = regexp.MustCompile("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]{1,64}$")
+
 // webhookHeaderAllowed 自定义头白名单：认证/内容协商类 + X- 前缀自定义。
 // 禁 Host/Cookie/Set-Cookie/Transfer-Encoding 等可致请求走私或会话泄漏的头。
 func webhookHeaderAllowed(name string) bool {
+	// HTTP 头名是 token（字母/数字/连字符，1–64）：回车换行、空格、冒号等一律在保存侧拒绝，
+	// 不依赖发送侧 net/http 兜底（保存侧是唯一一道门）。
+	if !webhookHeaderNameRe.MatchString(name) {
+		return false
+	}
 	lower := strings.ToLower(name)
 	switch lower {
 	case "authorization", "x-api-key", "content-type", "accept", "user-agent", "cache-control":

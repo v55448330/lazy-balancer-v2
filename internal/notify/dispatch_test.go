@@ -17,10 +17,9 @@ import (
 
 func resetNotifyBusForTest(t *testing.T) {
 	t.Helper()
-	// 每次给 Stop 一个未关闭通道（close 已关闭通道会 panic）；Once 同步换新。
-	// Stop 后等分发循环真实退出（loopDone）再换全局——在途 dispatch 仍会读
-	// 全局，立刻换会构成数据竞争（-race 门）。
-	stopCh = make(chan struct{})
+	// Stop 对 nil stopCh 安全：先停掉可能在跑的循环，等它真实退出（loopDone）
+	// 再换全局——在途 dispatch 仍会读全局，立刻换会构成数据竞争（-race 门）。
+	// 不得在这里给 stopCh 换新通道：循环持有的是启动时的旧通道，换新再 Stop 只会孤儿化旧循环。
 	Stop()
 	awaitLoopExit(t)
 	started.Store(false)
@@ -45,8 +44,10 @@ func awaitLoopExit(t *testing.T) {
 	done := loopDone
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
-		t.Logf("分发循环 3s 内未退出（继续，随进程回收）")
+	case <-time.After(30 * time.Second):
+		// 超时即判失败：循环还活着时调用方若继续改写 started/queue 等包级状态，就是与
+		// 在跑的循环的数据竞争，后续用例也会被残留循环污染。
+		t.Fatalf("分发循环 30s 内未退出（Stop 后必须及时退出）")
 	}
 }
 

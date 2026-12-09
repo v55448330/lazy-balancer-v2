@@ -24,7 +24,7 @@ export default {
       metricsCollect: '指标采集',
       rateLimitSweep: '限流桶清扫',
       logThresholdRefresh: '运行日志阈值刷新',
-      tzRefresh: '时区刷新',
+      tzRefresh: '时区与库开关刷新',
       secEventCollect: '安全事件采集',
       notificationDelivery: '通知投递',
       notificationDailyReport: '通知日报',
