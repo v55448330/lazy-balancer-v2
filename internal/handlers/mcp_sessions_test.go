@@ -15,6 +15,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/mcpserver"
+	"lazy-balancer-v2/internal/services"
 )
 
 // withIsolatedMCPDatabase 三句柄隔离夹具（与 mcpserver 同形：只还原 db.DB
@@ -53,10 +55,10 @@ func seedMCPSessionFixture(t *testing.T) {
 			VALUES ('sid-alice-stale', 7, 42, '10.0.0.1', 'agent/1', '2020-01-01 00:00:00', '2020-01-01 00:00:00')`,
 		`INSERT INTO mcp_sessions (session_id, user_id, api_key_id, ip, user_agent, first_seen, last_seen)
 			VALUES ('sid-bob-online', 8, 0, '10.0.0.2', 'agent/2', datetime('now'), datetime('now'))`,
-		"INSERT INTO mcp_tool_stats (date, tool, key_id, calls, errors) VALUES ('" + time.Now().Format("2006-01-02") + "', 'list_rules', 42, 10, 1)",
-		"INSERT INTO mcp_tool_stats (date, tool, key_id, calls, errors) VALUES ('" + time.Now().Format("2006-01-02") + "', 'get_rule', 42, 2, 2)",
-		"INSERT INTO mcp_tool_stats (date, tool, key_id, calls, errors) VALUES ('" + time.Now().AddDate(0, 0, -3).Format("2006-01-02") + "', 'list_rules', 42, 5, 0)",
-		"INSERT INTO mcp_tool_stats (date, tool, key_id, calls, errors) VALUES ('" + time.Now().AddDate(0, 0, -8).Format("2006-01-02") + "', 'list_rules', 42, 100, 0)",
+		"INSERT INTO mcp_tool_stats (date, tool, key_id, calls, errors) VALUES ('" + mcpserver.DayKey(time.Now()) + "', 'list_rules', 42, 10, 1)",
+		"INSERT INTO mcp_tool_stats (date, tool, key_id, calls, errors) VALUES ('" + mcpserver.DayKey(time.Now()) + "', 'get_rule', 42, 2, 2)",
+		"INSERT INTO mcp_tool_stats (date, tool, key_id, calls, errors) VALUES ('" + mcpserver.DayKey(time.Now().AddDate(0, 0, -3)) + "', 'list_rules', 42, 5, 0)",
+		"INSERT INTO mcp_tool_stats (date, tool, key_id, calls, errors) VALUES ('" + mcpserver.DayKey(time.Now().AddDate(0, 0, -8)) + "', 'list_rules', 42, 100, 0)",
 	}
 	for _, seed := range seeds {
 		if _, err := db.DB.Exec(seed); err != nil {
@@ -283,5 +285,73 @@ func TestGetMCPStatsAggregatesShape(t *testing.T) {
 	}
 	if trendSum != 17 {
 		t.Errorf("trend 合计=%d, want 17（12 今日+5 三天前；8 天前窗外不计）", trendSum)
+	}
+}
+
+// pickMCPZoneWithDifferentLocalDate 选一个此刻日历日 != time.Local 的 IANA
+// 时区（取两个日历日恒不同的固定偏移区，本机时区必与其中之一不同）。
+func pickMCPZoneWithDifferentLocalDate(t *testing.T) string {
+	t.Helper()
+	for _, name := range []string{"Etc/GMT+12", "Etc/GMT-14"} {
+		if loc, err := time.LoadLocation(name); err == nil &&
+			time.Now().In(loc).Format("2006-01-02") != time.Now().Format("2006-01-02") {
+			return name
+		}
+	}
+	t.Fatal("no candidate zone with a different calendar date than time.Local")
+	return ""
+}
+
+// TestGetMCPStats_dayKeysFollowConfiguredLocation 读侧日键单源：MCP 统计的
+// 今日/趋势日键必须与写侧（mcpserver.DayKey=CurrentLocation 推导）同推导——
+// 运行期改时区不重启窗口内，写侧落键当天即可被面板读到，趋势尾点跟随配置
+// 时区。
+func TestGetMCPStats_dayKeysFollowConfiguredLocation(t *testing.T) {
+	withIsolatedMCPDatabase(t)
+	zone := pickMCPZoneWithDifferentLocalDate(t)
+	if _, err := services.ConfigureLocation(zone); err != nil {
+		t.Fatalf("configure location: %v", err)
+	}
+	// 默认时区是 +08:00 固定区（init），Asia/Shanghai 与其偏移等价。
+	t.Cleanup(func() { _, _ = services.ConfigureLocation("Asia/Shanghai") })
+	wantDate := time.Now().In(services.CurrentLocation()).Format("2006-01-02")
+	if wantDate == time.Now().Format("2006-01-02") {
+		t.Fatalf("setup: zone %s must differ in calendar date from time.Local", zone)
+	}
+
+	// When 写侧（同推导日键）落一行今日统计，读侧聚合。
+	if _, err := db.DB.Exec(`INSERT INTO mcp_tool_stats (date, tool, key_id, calls, errors) VALUES (?, 'list_rules', 42, 3, 1)`, wantDate); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	_, router := newMCPSessionRouter(1, "admin")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/notification/mcp/stats", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	var payload struct {
+		Code int `json:"code"`
+		Data struct {
+			TodayCalls int64 `json:"today_calls"`
+			Trend      []struct {
+				Date  string `json:"date"`
+				Calls int64  `json:"calls"`
+			} `json:"trend"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode: %v body=%s", err, response.Body.String())
+	}
+
+	// Then 今日行可读（写读同键），趋势尾点 = 配置时区今日。
+	if payload.Data.TodayCalls != 3 {
+		t.Errorf("today_calls=%d, want 3（读侧日键必须与写侧同推导=配置时区）", payload.Data.TodayCalls)
+	}
+	if n := len(payload.Data.Trend); n != 7 {
+		t.Fatalf("trend=%d 点, want 7", n)
+	}
+	last := payload.Data.Trend[len(payload.Data.Trend)-1]
+	if last.Date != wantDate || last.Calls != 3 {
+		t.Errorf("trend last=%+v, want date=%q calls=3（趋势按配置时区分桶）", last, wantDate)
 	}
 }

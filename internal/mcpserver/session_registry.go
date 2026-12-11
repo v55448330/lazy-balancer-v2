@@ -30,6 +30,7 @@ import (
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/notify"
+	"lazy-balancer-v2/internal/services"
 )
 
 // mcpSessionIDHeader 与 mcp-go HeaderKeySessionID 同值（避免为常量引整个
@@ -215,19 +216,13 @@ func DisconnectSession(sessionID string) (deleted bool, err error) {
 	return affected > 0, nil
 }
 
-// MCPSwitchEnabled 全局开关（notify_settings KV 表键 notify.mcp_enabled，值
-// 恒 '1'/'0' 文本）。表/行缺失或读失败按启用——开关是便利层，故障锁死既有
-// Agent 接入不可取；命中行时仅 '1' 启用（'0'/异常字符串一律停用，与写侧只
-// 落 '1'/'0' 对称，避免意外值 fail-open）。
+// MCPSwitchEnabled 全局开关（notify_settings KV 表键 notify.mcp_enabled）。
+// 语义单源=notify.MCPEnabled()：显示侧（GET /notification/settings）与执行
+// 侧（/mcp 门与推送 hook）对同一键必须同值。缺行/读失败按启用——开关是便利
+// 层，故障锁死既有 Agent 接入不可取；命中行时仅 '1' 启用（'0'/异常字符串
+// 一律停用，与写侧只落 '1'/'0' 对称，避免意外值 fail-open）。
 func MCPSwitchEnabled() bool {
-	if db.DB == nil {
-		return true
-	}
-	var value string
-	if err := db.DB.QueryRow(`SELECT value FROM notify_settings WHERE key='notify.mcp_enabled'`).Scan(&value); err != nil {
-		return true
-	}
-	return value == "1"
+	return notify.MCPEnabled()
 }
 
 // registerNotifyPush 注册实时推送实现：按用户在线会话（30 分钟内有活动）逐
@@ -285,11 +280,21 @@ func mcpLogLevel(level string) string {
 	}
 }
 
+// DayKey t 在配置时区（services.CurrentLocation）的日历日键（YYYY-MM-DD）——
+// mcp_tool_stats 日键的单一推导源：写侧（recordToolStat）与面板读侧
+// （handlers GetMCPStats）必须「写与读同一推导」，运行期改时区不重启窗口内
+// 写读同键。日报读侧（notify/daily_report 的 d.Date，经 DailyLocation 注入
+// 的配置时区日历日）与它推导等价，保持各自实现（notify 不回引本包）。
+func DayKey(t time.Time) string {
+	return t.In(services.CurrentLocation()).Format("2006-01-02")
+}
+
 // recordToolStat 工具调用统计（mcp_tool_stats 按日×工具×Key upsert）：
 // errors 只计 IsError 结果与转发失败，不计传输外恒错形态以外的成功调用。
-// 属主 Key 缺失（单测/独立挂载无网关注入）记 key_id=0。日期取本机时区——
-// 统计口径与面板「今日」一致（会话表时间列的 UTC 口径只服务 30 分钟
-// 在线判定，两者互不引用）。失败静默：统计是旁路观测面，不得反压工具调用。
+// 属主 Key 缺失（单测/独立挂载无网关注入）记 key_id=0。日期取配置时区
+// （DayKey 单源）——统计口径与面板「今日」一致（会话表时间列的 UTC 口径只
+// 服务 30 分钟在线判定，两者互不引用）。失败静默：统计是旁路观测面，不得
+// 反压工具调用。
 func recordToolStat(ctx context.Context, tool string, failed bool) {
 	if db.DB == nil {
 		return
@@ -298,7 +303,7 @@ func recordToolStat(ctx context.Context, tool string, failed bool) {
 	if owner, ok := sessionOwnerFromContext(ctx); ok {
 		keyID = owner.keyID
 	}
-	date := time.Now().Format("2006-01-02")
+	date := DayKey(time.Now())
 	errs := 0
 	if failed {
 		errs = 1

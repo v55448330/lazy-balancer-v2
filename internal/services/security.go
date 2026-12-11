@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/i18n"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -584,7 +585,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	// off=全关)。计分动作(pass+setvar)只给分:检测/拦截模式下由 CRS 949 阈值
 	// 评估统一裁决是否拦截,custom_only 无 949 → 退化为检测计分(仅留事件)。
 	if customActive {
-		emitCustomRules(&sb, customRules, blockStatus)
+		emitCustomRules(&sb, customRules, blockStatus, p.ID)
 	}
 
 	if p.Mode == "detection" {
@@ -1051,6 +1052,47 @@ var (
 	customRuleValidActions = map[string]bool{"block": true, "log": true, "pass": true}
 )
 
+// CustomRuleConditionEnums 自定义规则条件的可选值清单，供 MCP 工具 schema 这类外部契约
+// 注入——与条件校验同一份映射（手抄枚举会与后端校验漂移：后端已支持的条件，契约里没有，
+// 调用方就建不出来）。各清单已排序。
+type CustomRuleConditionEnums struct {
+	Targets       []string // 全部 target
+	SetTargets    []string // 集合类 target（只接受 SetOperators）
+	TextOperators []string // 文本类条件的算子
+	SetOperators  []string // 集合类条件的算子：in（属于）/ not_in（不属于）
+	Methods       []string // 请求方法条件的固定选项
+}
+
+// CustomRuleConditionOptions 返回条件 target / 算子 / 请求方法选项的清单（见类型说明）。
+func CustomRuleConditionOptions() CustomRuleConditionEnums {
+	keys := func(m map[string]bool) []string {
+		out := make([]string, 0, len(m))
+		for key := range m {
+			out = append(out, key)
+		}
+		sort.Strings(out)
+		return out
+	}
+	targets := make([]string, 0, len(customRuleTargets))
+	for target := range customRuleTargets {
+		targets = append(targets, target)
+	}
+	sort.Strings(targets)
+	textOperators := make([]string, 0, len(customRuleOperators))
+	for operator := range customRuleOperators {
+		textOperators = append(textOperators, operator)
+	}
+	sort.Strings(textOperators)
+	methods := append([]string(nil), customRuleMethods...)
+	return CustomRuleConditionEnums{
+		Targets:       targets,
+		SetTargets:    keys(customRuleSetTargets),
+		TextOperators: textOperators,
+		SetOperators:  keys(customRuleSetOperators),
+		Methods:       methods,
+	}
+}
+
 // customRuleSecTarget 把条件映射为 SecRule target：headers 目标携带头名时
 // 收敛为 REQUEST_HEADERS:<name>（限定匹配该头的值；无头名=全部头的值，存量
 // 规则兼容）。2026-11-05：拦截 Content-Encoding: br 等按头名判定的规则此前
@@ -1062,6 +1104,41 @@ func customRuleSecTarget(cond models.CustomRuleCondition) string {
 		return target + ":" + cond.HeaderName
 	}
 	return target
+}
+
+// ValidationError 带稳定消息键的校验错误：接口响应按「键 + 参数」下发（前端按界面语言
+// 渲染，后端不带展示文案的翻译）；Error() 渲染中文母本——日志、导入校验报告等按文本
+// 消费的地方不受影响。
+type ValidationError struct {
+	Key  string
+	Args []any
+}
+
+func (e *ValidationError) Error() string {
+	text, _ := i18n.Text(e.Key, e.Args...)
+	return text
+}
+
+// conditionPrefixedKeys 集合类条件的失败原因 → 带条件序号的形态（「条件 N：<原因>」）。
+// 响应只带一层键 + 参数，序号要进模板就得各有一个键；中文母本与外层包裹逐字一致。
+var conditionPrefixedKeys = map[string]string{
+	"security.customRuleMethodRequired":   "security.customRuleCondMethodRequired",
+	"security.customRuleIpListIdInvalid":  "security.customRuleCondIpListIdInvalid",
+	"security.customRuleIpRequired":       "security.customRuleCondIpRequired",
+	"security.customRuleMethodNotAllowed": "security.customRuleCondMethodNotAllowed",
+	"security.customRuleIpInvalid":        "security.customRuleCondIpInvalid",
+}
+
+// conditionKeyed 把第 index 条条件的校验失败包成带条件序号的错误：原因是键化错误时换成
+// 带序号的键（接口响应按键 + 参数下发），否则按文本包裹。
+func conditionKeyed(index int, err error) error {
+	var keyed *ValidationError
+	if errors.As(err, &keyed) {
+		if prefixed, ok := conditionPrefixedKeys[keyed.Key]; ok {
+			return &ValidationError{Key: prefixed, Args: append([]any{index}, keyed.Args...)}
+		}
+	}
+	return fmt.Errorf("条件 %d：%w", index, err)
 }
 
 // validateConditions 是自定义规则条件校验的单一循环：写侧（保存/导入的
@@ -1079,18 +1156,18 @@ func validateConditions(conditions []models.CustomRuleCondition, maxPatternBytes
 	}
 	for i, cond := range conditions {
 		if _, ok := customRuleTargets[cond.Target]; !ok {
-			return fmt.Errorf("条件 %d 的 target 无效：%q（可选：uri、args、body、headers、user_agent、method、client_ip）", i+1, cond.Target)
+			return &ValidationError{Key: "security.customRuleCondTargetInvalid", Args: []any{i + 1, cond.Target}}
 		}
 		isSet := customRuleSetTargets[cond.Target]
 		if isSet {
 			if !customRuleSetOperators[cond.Operator] {
-				return fmt.Errorf("条件 %d 的 operator 无效：%q（请求方法 / 来源 IP 仅支持 in（属于）、not_in（不属于））", i+1, cond.Operator)
+				return &ValidationError{Key: "security.customRuleCondOperatorInvalidSet", Args: []any{i + 1, cond.Operator}}
 			}
 		} else if _, ok := customRuleOperators[cond.Operator]; !ok {
 			return fmt.Errorf("条件 %d 的 operator 无效：%q（可选：contains、regex、equals、starts_with）", i+1, cond.Operator)
 		}
 		if cond.Target != "client_ip" && len(cond.IPListIDs) > 0 {
-			return fmt.Errorf("条件 %d：ip_list_ids 仅 target=client_ip 时支持", i+1)
+			return &ValidationError{Key: "security.customRuleCondIpListIdsNotClientIp", Args: []any{i + 1}}
 		}
 		// header_name 仅 target=headers 时允许携带（其他 target 携带=400，
 		// 防止静默忽略导致用户误以为已限定头名）；字符限 HTTP 头名 token
@@ -1106,7 +1183,7 @@ func validateConditions(conditions []models.CustomRuleCondition, maxPatternBytes
 		}
 		if isSet {
 			if err := validateCustomRuleSetPattern(cond); err != nil {
-				return fmt.Errorf("条件 %d：%w", i+1, err)
+				return conditionKeyed(i+1, err)
 			}
 		} else if err := validateCustomRulePattern(cond.Operator, cond.Pattern); err != nil {
 			// 模式内容（空/纯空白、控制字符、尾部反斜杠）与保存/导入侧共用
@@ -1133,13 +1210,13 @@ func validateCustomRuleSetPattern(cond models.CustomRuleCondition) error {
 			return err
 		}
 		if len(methods) == 0 {
-			return fmt.Errorf("请至少选择一个请求方法")
+			return &ValidationError{Key: "security.customRuleMethodRequired"}
 		}
 		return nil
 	}
 	for _, id := range cond.IPListIDs {
 		if id <= 0 {
-			return fmt.Errorf("IP 名单 id 无效")
+			return &ValidationError{Key: "security.customRuleIpListIdInvalid"}
 		}
 	}
 	inline, err := customRuleParseInlineIPs(cond.Pattern)
@@ -1147,7 +1224,7 @@ func validateCustomRuleSetPattern(cond models.CustomRuleCondition) error {
 		return err
 	}
 	if len(inline) == 0 && len(cond.IPListIDs) == 0 {
-		return fmt.Errorf("请选择 IP 名单或直接填写 IP 地址")
+		return &ValidationError{Key: "security.customRuleIpRequired"}
 	}
 	return nil
 }
@@ -1167,7 +1244,7 @@ func customRuleParseMethods(pattern string) ([]string, error) {
 			continue
 		}
 		if !allowed[m] {
-			return nil, fmt.Errorf("请求方法 %q 不在可选范围内", m)
+			return nil, &ValidationError{Key: "security.customRuleMethodNotAllowed", Args: []any{m}}
 		}
 		if !seen[m] {
 			seen[m] = true
@@ -1187,10 +1264,10 @@ func customRuleParseInlineIPs(pattern string) ([]string, error) {
 		}
 		if strings.Contains(entry, "/") {
 			if _, _, err := net.ParseCIDR(entry); err != nil {
-				return nil, fmt.Errorf("IP 地址 %q 不是合法的 IP 或网段", entry)
+				return nil, &ValidationError{Key: "security.customRuleIpInvalid", Args: []any{entry}}
 			}
 		} else if net.ParseIP(entry) == nil {
-			return nil, fmt.Errorf("IP 地址 %q 不是合法的 IP 或网段", entry)
+			return nil, &ValidationError{Key: "security.customRuleIpInvalid", Args: []any{entry}}
 		}
 		out = append(out, entry)
 	}
@@ -1264,18 +1341,23 @@ func resolveCustomRuleIPRefs(rules []models.CustomRule, store caddyConfigStore) 
 	return ""
 }
 
-// customRuleProjectionScope 来源 IP 条件投影文件的 scope：缺省按发射 id 与条件下标
-// （同一规则同一条件覆盖写，文件集不随渲染增长）；规则测试用随机前缀（见规则测试）。
-func customRuleProjectionScope(cr models.CustomRule, emitID, idx int) string {
-	if cr.ProjectionScopePrefix != "" {
-		return fmt.Sprintf("%s-c%d", cr.ProjectionScopePrefix, idx)
+// customRuleProjectionScope 来源 IP 条件投影文件的 scope：按发射 id 与条件下标（同一规则
+// 同一条件覆盖写，文件集不随渲染增长；按 ID 数组引用同一条库内规则的多个策略共用一份）。
+// 内嵌在策略里的规则对象（接口直接提交规则对象数组、导入、集群同步带来的形状）一律编入
+// 策略身份——没写 id 时发射 id 是每次发射从头编号的合成号，带了 id 时两条策略也可以带
+// 同 id 不同内容的对象，只按 id 命名会落到同一个文件。
+func customRuleProjectionScope(cr models.CustomRule, emitID, policyID, idx int) string {
+	if cr.ID == 0 || cr.Embedded {
+		return fmt.Sprintf("cr%d-p%d-c%d", emitID, policyID, idx)
 	}
 	return fmt.Sprintf("cr%d-c%d", emitID, idx)
 }
 
 // customRuleSecOperand 返回条件的 SecRule 算子串（"算子 参数"整体）。集合类条件：
 // 方法=@within 固定选项集合；来源 IP=名单投影文件（@ipListFast，与策略 IP 访问控制
-// 同一投影机制——大名单不进规则行）；「不属于」=算子取反。
+// 同一投影机制——大名单不进规则行）；「不属于」=算子取反。返回错误=这条条件所在的
+// 规则整条不发射；失败面的改动必须同步 siteTestCustomRuleEmitted（策略测试的模拟
+// 按同一判据决定求值哪些规则）。
 func customRuleSecOperand(cond models.CustomRuleCondition, scope string) (string, error) {
 	switch cond.Target {
 	case "method":
@@ -1291,29 +1373,63 @@ func customRuleSecOperand(cond models.CustomRuleCondition, scope string) (string
 		}
 		return op + " ^(?:" + strings.Join(methods, "|") + ")$", nil
 	case "client_ip":
-		// 引用的名单未解析成功（已删除/装载失败）：不得按「只剩直接填写」发射。
-		if len(cond.IPListIDs) > 0 && !cond.IPRefsResolved {
-			return "", fmt.Errorf("引用的 IP 名单不存在或不可用")
-		}
-		inline, err := customRuleParseInlineIPs(cond.Pattern)
+		merged, err := customRuleIPLocations(cond)
 		if err != nil {
 			return "", err
-		}
-		merged, seen := append([]string(nil), cond.ResolvedIPEntries...), map[string]bool{}
-		for _, e := range merged {
-			seen[e] = true
-		}
-		for _, e := range inline {
-			if !seen[e] {
-				seen[e] = true
-				merged = append(merged, e)
-			}
 		}
 		// 空名单照样发射（与策略 IP 名单「始终发射」同口径）：属于=空集永不命中，
 		// 不属于=全部命中——跳过发射会让「不属于→拦截」静默失效。
 		return ipListRuleOperand(scope, merged, cond.Operator == "not_in")
 	}
 	return customRuleOperators[cond.Operator] + " " + escapeCorazaPattern(cond.Pattern), nil
+}
+
+// customRuleIPLocations 来源 IP 条件的名单位置全集：引用名单解析出的条目 ∪ 直接填写
+// 的条目（去重）。纯计算、不落盘——发射侧（customRuleSecOperand → 名单投影文件）与
+// 策略测试的发射面判据共用。
+func customRuleIPLocations(cond models.CustomRuleCondition) ([]string, error) {
+	// 引用的名单未解析成功（已删除/装载失败）：不得按「只剩直接填写」发射。
+	if len(cond.IPListIDs) > 0 && !cond.IPRefsResolved {
+		return nil, fmt.Errorf("引用的 IP 名单不存在或不可用")
+	}
+	inline, err := customRuleParseInlineIPs(cond.Pattern)
+	if err != nil {
+		return nil, err
+	}
+	merged, seen := append([]string(nil), cond.ResolvedIPEntries...), map[string]bool{}
+	for _, e := range merged {
+		seen[e] = true
+	}
+	for _, e := range inline {
+		if !seen[e] {
+			seen[e] = true
+			merged = append(merged, e)
+		}
+	}
+	return merged, nil
+}
+
+// siteTestCustomRuleEmitted 这条规则会不会被引擎发射。策略测试（模拟）只求值引擎真实
+// 发射的规则，否则面板会报出线上不存在的防护：规则级复用发射侧的 customRuleEmittable
+// （启用 ∧ id 不撞预检段 ∧ 无发射缺陷），条件级与 customRuleSecOperand 的失败面一致
+// （来源 IP 名单引用未解析 / 直接填写的地址非法 / 请求方法集合为空）。
+func siteTestCustomRuleEmitted(cr models.CustomRule) bool {
+	if !customRuleEmittable(cr) {
+		return false
+	}
+	for _, cond := range cr.Conditions {
+		switch cond.Target {
+		case "client_ip":
+			if _, err := customRuleIPLocations(cond); err != nil {
+				return false
+			}
+		case "method":
+			if methods, err := customRuleParseMethods(cond.Pattern); err != nil || len(methods) == 0 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // validateHeaderNameToken 校验请求头名 token：字母数字与 '-'（HTTP 头名的
@@ -1448,7 +1564,9 @@ func DecodeCustomRuleEmitID(emitID int) (int, bool) {
 	return 0, false
 }
 
-func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, blockStatus int) {
+// emitCustomRules 发射一条策略的自定义规则。policyID 只用于内嵌规则对象的来源 IP 投影
+// 命名（见 customRuleProjectionScope）；不带策略上下文的单规则发射传 0。
+func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, blockStatus, policyID int) {
 	// 旧版内嵌规则可能没有 id（0）：全部发射 id:10000 会在同一份 coraza 配置中
 	// 产生重复 SecRule id，按序分配唯一合成 id（1000000+序号——本地合成段，
 	// 避开 800000+ GeoIP 预检段与 9xxxxx CRS 规则段）。synthetic 只在无 id
@@ -1499,7 +1617,7 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 		// 条件算子逐条预构造：来源 IP 条件的名单投影失败等情形整条跳过并留痕。
 		operands := make([]string, len(conditions))
 		for idx, cond := range conditions {
-			op, err := customRuleSecOperand(cond, customRuleProjectionScope(cr, emitID, idx))
+			op, err := customRuleSecOperand(cond, customRuleProjectionScope(cr, emitID, policyID, idx))
 			if err != nil {
 				if msg := fmt.Sprintf("自定义规则 %d(%s) 条件 %d 无法发射：%v，已跳过发射", cr.ID, cr.Name, idx+1, err); auditFailureShouldLog(msg) {
 					Logf("warn", "%s", msg)
@@ -2945,6 +3063,9 @@ func resolvePolicyCustomRules(raw json.RawMessage, store caddyConfigStore) []mod
 	}
 	var embedded []models.CustomRule
 	if err := json.Unmarshal(raw, &embedded); err == nil {
+		for i := range embedded {
+			embedded[i].Embedded = true
+		}
 		return embedded
 	}
 	// 两种载荷形态（ID 数组/内嵌对象数组）均不可解析——自定义规则静默全丢

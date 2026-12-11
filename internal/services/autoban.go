@@ -414,16 +414,36 @@ type AutobanConfigQuerier interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
+// AutobanConfigColumns 是自动封禁配置的十列（列序即 ReadAutobanConfigFrom 的
+// SELECT 列序、COALESCE 默认值实参序与 Scan 目标序）。读侧 SELECT 由本单源
+// 构造，导入侧收敛比对（handlers configBackupAutobanColumns）经绊线测试与它
+// 对表——读侧换列/增列/删列而不动导入清单，会让导入比对出假的「无变化」。
+var AutobanConfigColumns = []string{
+	"autoban_enabled", "autoban_threshold", "autoban_window_minutes",
+	"autoban_duration", "autoban_scope", "autoban_dry_run", "autoban_escalation",
+	"autoban_counting_mode", "autoban_suspicion_multiplier", "autoban_confirm_floor_ratio",
+}
+
+// autobanConfigSelectSQL 由 AutobanConfigColumns 构造 SELECT 文本（启动期构造
+// 一次；手改 SQL 与清单漂移由 services 侧列序/逐列回读守卫测试钉住）。
+var autobanConfigSelectSQL = buildAutobanConfigSelectSQL()
+
+func buildAutobanConfigSelectSQL() string {
+	parts := make([]string, len(AutobanConfigColumns))
+	for i, column := range AutobanConfigColumns {
+		parts[i] = "COALESCE(" + column + ",?)"
+	}
+	return "SELECT " + strings.Join(parts, ", ") + " FROM global_config WHERE id=1"
+}
+
 // ReadAutobanConfigFrom 在调用方给定的视图上读十列（COALESCE 仅归一存量
 // NULL；读失败显性返回错误）。GetAutobanConfig 与导入侧共用本单源——
-// 两份手写 SELECT 的列/COALESCE 默认值漂移会让导入侧比对出假的「配置变化」。
+// SELECT 列来自 AutobanConfigColumns 单源，列序漂移会让导入侧比对出假的
+// 「配置变化」。
 func ReadAutobanConfigFrom(ctx context.Context, q AutobanConfigQuerier) (AutobanConfig, error) {
 	var en, threshold, window, dry, mult int
 	var duration, scope, escalation, mode, floor string
-	err := q.QueryRowContext(ctx, `SELECT COALESCE(autoban_enabled,?), COALESCE(autoban_threshold,?),
-		COALESCE(autoban_window_minutes,?), COALESCE(autoban_duration,?), COALESCE(autoban_scope,?), COALESCE(autoban_dry_run,?), COALESCE(autoban_escalation,?),
-		COALESCE(autoban_counting_mode,?), COALESCE(autoban_suspicion_multiplier,?), COALESCE(autoban_confirm_floor_ratio,?)
-		FROM global_config WHERE id=1`,
+	err := q.QueryRowContext(ctx, autobanConfigSelectSQL,
 		db.DefaultAutobanEnabled, db.DefaultAutobanThreshold, db.DefaultAutobanWindowMinutes,
 		db.DefaultAutobanDuration, db.DefaultAutobanScope, db.DefaultAutobanDryRun, db.DefaultAutobanEscalation,
 		db.DefaultAutobanCountingMode, db.DefaultAutobanSuspicionMultiplier, db.DefaultAutobanConfirmFloorRatio).Scan(

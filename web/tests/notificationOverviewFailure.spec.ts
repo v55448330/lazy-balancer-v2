@@ -62,15 +62,59 @@ test('通道测试：投递记录写失败的回执不说「发送失败」', ()
 
 test('通道测试：发送前就能判定的原因按键渲染后的文案提示（DESIGN_SPEC §25-8）', () => {
   const text = code('src/views/notifications/ChannelCards.vue')
+  assert.match(text, /import \{[^}]*ApiRequestError[^}]*\} from '@\/utils\/api'/)
+  // 消息已外发、只是投递记录没落下：提示「发送失败」会让用户重发（重复外发）。
+  assert.match(text, /if \(e instanceof ApiRequestError && e\.messageKey === 'notify\.testDeliveryRecordFailed'\) toast\.warning\(e\.message\)/)
   // QQ 通道没带机器人凭据：后端在任何请求发出之前回 notify.qqBotUnbound。
   // 飞书凭据/接收者问题（notify.feishu* 稳定键族）同理——只提示「测试消息发送
   // 失败」的话，用户不知道该去绑定机器人/修应用配置。
-  const KEYED = /if \(e instanceof ApiRequestError && e\.messageKey && \(e\.messageKey === 'notify\.qqBotUnbound' \|\| e\.messageKey\.startsWith\('notify\.feishu'\)\)\) toast\.error\(e\.message\)/
-  assert.match(text, KEYED, '未绑定机器人的回执必须按键渲染后的文案提示')
+  // 链形钉死：三支互斥（warning → else if 带键 error → else 通用 error）。
+  // 历史回归形态是「两条独立 if」——record-failed 键会同时命中首支警告与
+  // 兜底 else，多弹一条「发送失败」诱导重发。
+  const KEYED = /else if \(e instanceof ApiRequestError && e\.messageKey && \(e\.messageKey === 'notify\.qqBotUnbound' \|\| e\.messageKey\.startsWith\('notify\.feishu'\)\)\) toast\.error\(e\.message\)/
+  assert.match(text, KEYED, '带键分支必须是首支警告的 else if（三条对照各只弹一条）')
   // 通用提示仍在：带原始错误的回执（notify.testMessageSendFailed）不显示原文。
   assert.match(text, /else toast\.error\(t\('app\.notification\.channels\.testFailed'\)\)/)
   // 判别自检：去掉这条分支（旧代码只有通用提示），必须判红。
   const old = text.replace(KEYED, '')
   assert.notEqual(old, text, '变异未生效：带键分支形态变了')
   assert.doesNotMatch(old, KEYED)
+})
+
+test('通道测试 catch 链形守卫：record-failed 键只弹警告一条（拆链必红）', () => {
+  const text = code('src/views/notifications/ChannelCards.vue')
+  // 切出 doTestChannel 函数体再提取 catch（文件里另有多个 catch (e)，裸扫会跨函数）。
+  const fn = text.slice(text.indexOf('const doTestChannel'), text.indexOf('const testChannel'))
+  const m = fn.match(/catch \(e\) \{([\s\S]*?)\n  \} finally \{/)
+  assert.ok(m, 'doTestChannel 的 catch 块必须可提取（测试通道回执的唯一入口）')
+  // 从真实源文件提取 catch 块执行：桩只替换 ApiRequestError/toast/t，分支
+  // 逻辑跑的是仓库原文（不是手抄复刻）。
+  const runCatch = (body: string, messageKey: string | undefined): string[] => {
+    const calls: string[] = []
+    class ApiRequestError extends Error {
+      messageKey?: string
+      constructor(msg: string) { super(msg); this.messageKey = messageKey }
+    }
+    const toast = {
+      warning: (msg: string) => calls.push(`warning:${msg}`),
+      error: (msg: string) => calls.push(`error:${msg}`),
+    }
+    const t = (k: string) => `<${k}>`
+    new Function('e', 'ApiRequestError', 'toast', 't', body)(new ApiRequestError('后端文案'), ApiRequestError, toast, t)
+    return calls
+  }
+  // 目标形状：record-failed 键（消息已真实外发）只允许警告一条——再弹
+  // 「发送失败」会诱导用户重发造成重复外发。
+  assert.deepEqual(runCatch(m[1], 'notify.testDeliveryRecordFailed'), ['warning:后端文案'],
+    'record-failed 键必须只弹警告一条（else if 链形，兜底不得命中）')
+  // 对照形状：QQ/飞书带键回执只弹一条带键 error；无键原文只弹一条通用 error。
+  assert.deepEqual(runCatch(m[1], 'notify.qqBotUnbound'), ['error:后端文案'], 'qqBotUnbound 只弹一条带键 error')
+  assert.deepEqual(runCatch(m[1], 'notify.feishuAppSecretRequired'), ['error:后端文案'], 'notify.feishu* 只弹一条带键 error')
+  assert.deepEqual(runCatch(m[1], undefined), ['error:<app.notification.channels.testFailed>'], '无键回执只弹通用 error 一条')
+  // 判别自检（对旧代码红）：把 else if 拆回两条独立 if（回归引入的旧形态），
+  // 同一键必须双弹——证明守卫对拆链有判别力。
+  const old = m[1].replace('    else if (', '    if (')
+  assert.notEqual(old, m[1], '变异未生效：catch 已不是 else if 链形')
+  const oldCalls = runCatch(old, 'notify.testDeliveryRecordFailed')
+  assert.equal(oldCalls.length, 2, '拆链后 record-failed 键必须双弹（守卫判别力）')
 })

@@ -274,14 +274,14 @@ func DeliverDailyForAll(ctx context.Context, now time.Time) (int, error) {
 	// 仍按其 enabled 过滤；无行用户按默认启用纳入。
 	// 候选再过两道门（与事件订阅面同口径）：停用账号不收；没有启用通道的用户
 	// 不落行——否则每个槽都落一条「无启用的通知通道」的 dead 行并拉低概览成功率。
-	rows, err := db.DB.Query(`SELECT c.uid FROM (
+	rows, err := db.DB.QueryContext(ctx, `SELECT c.uid FROM (
 		SELECT nd.user_id AS uid FROM notification_daily nd
 		WHERE COALESCE(json_extract(nd.config,'$.enabled'),1)=1
 		UNION
 		SELECT u.id FROM users u
 		WHERE NOT EXISTS (SELECT 1 FROM notification_daily nd2 WHERE nd2.user_id=u.id)
 	) c
-	WHERE ` + AccountDeliverableSQL("c.uid") + `
+	WHERE `+AccountDeliverableSQL("c.uid")+`
 		AND EXISTS (SELECT 1 FROM notification_channels ch WHERE ch.user_id=c.uid AND ch.enabled=1)
 	ORDER BY 1`)
 	if err != nil {
@@ -295,6 +295,12 @@ func DeliverDailyForAll(ctx context.Context, now time.Time) (int, error) {
 		}
 	}
 	rows.Close()
+	// 枚举中断（读失败/连接断开）：Next 直接停、Scan 的错被吞——只查 Rows.Err()
+	// 才能区分「无人启用日报」与「名单读到一半断了」。截断名单继续消费（与既有
+	// 行为一致，漏发次日自愈），但必须留痕，与「各节点统计读取中断」同口径。
+	if err := rows.Err(); err != nil {
+		taskLogWarn(ctx, "daily", "日报用户枚举读取中断: %v", err)
+	}
 	scheduled := dailySlotScoped(ctx)
 	loc := dailyLocation()
 	rendered, skipped := 0, 0

@@ -102,3 +102,20 @@ test('摘要：名单条数 + 地址条数', () => {
   assert.equal(summarizeSetValue({ target: 'method', operator: 'in', pattern: 'GET,POST' }, labels), 'GET, POST')
   assert.equal(summarizeSetValue({ target: 'client_ip', operator: 'in', pattern: '10.0.0.1', ip_list_ids: [1, 2] }, labels), '2 个名单 + 1 个地址')
 })
+
+test('S5 来源 IP 说明与名单清空确认写明空名单的后果（中英文）', () => {
+  // 空名单：“属于”永不命中、“不属于”命中全部来源——引用它的“不属于 → 拦截”规则会拦下
+  // 所有非信任来源。说明与清空确认都必须点名，否则用户以为只是少了几条名单条目。
+  const zh = code('src/locales/zh/views.ts')
+  const en = code('src/locales/en/views.ts')
+  const zhTip = /'clientIpTip': '([^]*?)',\n/.exec(zh)?.[1] ?? ''
+  const enTip = /'clientIpTip': '([^]*?)',\n/.exec(en)?.[1] ?? ''
+  const zhClear = /'clearConfirmBody': '([^]*?)',\n/.exec(zh)?.[1] ?? ''
+  const enClear = /'clearConfirmBody': '([^]*?)',\n/.exec(en)?.[1] ?? ''
+  assert.match(zhTip, /空.*属于.*不属于.*所有来源/, 'zh 来源 IP 说明应写明空名单语义')
+  assert.match(zhClear, /清空.*不属于.*拦截.*所有来源/, 'zh 名单清空确认应写明被“不属于 → 拦截”规则引用时的后果')
+  assert.match(enTip, /[Ee]mpty.*\bin\b.*not in.*every source/, 'en 来源 IP 说明应写明空名单语义')
+  assert.match(enClear, /clear.*not in.*block.*every source/, 'en 名单清空确认应写明被 not in → block 规则引用时的后果')
+  // 判别自检：只写“取并集”的旧说明不满足
+  assert.doesNotMatch('来源 IP 取真实客户端地址；名单与直接填写取并集。条目较多时建议使用 IP 名单', /空.*属于.*不属于.*所有来源/)
+})

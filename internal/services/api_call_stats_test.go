@@ -205,3 +205,86 @@ func TestRecordRESTAPICallStatus_trimmedTokenWritebackIsNoop(t *testing.T) {
 		}
 	}
 }
+
+// pickZoneWithDifferentLocalDate 选一个此刻日历日 != time.Local 的 IANA 时区：
+// Etc/GMT+12（UTC−12）与 Etc/GMT−14（UTC+14）的日历日恒不相同（偏移跨度
+// 26h > 24h 必跨午夜），而 time.Local 的日历日必居两者之一（IANA 偏移域
+// [−12,+14]），故候选至少一个成立。
+func pickZoneWithDifferentLocalDate(t *testing.T) *time.Location {
+	t.Helper()
+	for _, name := range []string{"Etc/GMT+12", "Etc/GMT-14"} {
+		loc, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatalf("load location %s: %v", name, err)
+		}
+		if time.Now().In(loc).Format("2006-01-02") != time.Now().Format("2006-01-02") {
+			return loc
+		}
+	}
+	t.Fatal("no candidate zone with a different calendar date than time.Local")
+	return nil
+}
+
+// TestRESTCallOverview_followsConfiguredLocation 接入统计时间轴单源：日键与
+// 展示串必须跟随配置时区（CurrentLocation），不得按启动时的进程时区
+// （time.Local）计算——运行期改时区不重启窗口内与面板其余页面（走
+// CurrentLocation）保持一致；配置时区与进程时区相同（常态）时结果不变。
+func TestRESTCallOverview_followsConfiguredLocation(t *testing.T) {
+	snapshotLocationState(t)
+	loc := pickZoneWithDifferentLocalDate(t)
+	if _, err := ConfigureLocation(loc.String()); err != nil {
+		t.Fatalf("configure location: %v", err)
+	}
+	wantDate := time.Now().In(CurrentLocation()).Format("2006-01-02")
+	if wantDate == time.Now().Format("2006-01-02") {
+		t.Fatalf("setup: zone %s must differ in calendar date from time.Local", loc)
+	}
+
+	// When 配置时区 != 进程时区下采集一笔并回写 403。
+	tok := RecordRESTAPICallStart("probe-key", "GET", "/api/v1/probe-tz", "10.0.0.5")
+	RecordRESTAPICallStatus(tok, 403)
+	ov := GetRESTCallOverview()
+
+	// Then 今日聚合与 403 错误计数都落在配置时区的日期键上。
+	apiCallMu.Lock()
+	dayBucket := apiCallDay[wantDate]
+	apiCallMu.Unlock()
+	if dayBucket[0] == 0 || dayBucket[1] == 0 {
+		t.Fatalf("day bucket %q = %+v, want calls>0 errors>0（日键必须落在配置时区日期，不得按启动时区）", wantDate, dayBucket)
+	}
+
+	// And 趋势尾点 = 配置时区今日且计入本笔。
+	last := ov.Trend[len(ov.Trend)-1]
+	if last.Date != wantDate || last.Calls == 0 {
+		t.Fatalf("trend last=%+v, want date=%q calls>0（趋势按配置时区分桶）", last, wantDate)
+	}
+
+	// And 最近调用展示串 = 配置时区墙钟（与记录的 At 同一绝对时刻）。
+	apiCallMu.Lock()
+	recAt := apiCallRing[len(apiCallRing)-1].At
+	apiCallMu.Unlock()
+	got := ov.RecentCalls[len(ov.RecentCalls)-1]
+	if want := recAt.In(CurrentLocation()).Format("01-02 15:04:05"); got.Time != want {
+		t.Fatalf("recent time=%q, want 配置时区墙钟 %q（展示串不得按启动时区预格式化）", got.Time, want)
+	}
+}
+
+// TestRESTCallOverview_defaultLocationBasisUnchanged 常态回归（配置时区 ==
+// 进程时区/默认值）：日键与展示串 == 按 CurrentLocation 直接计算的结果——
+// 单源化不得改变两轴相同时的输出。
+func TestRESTCallOverview_defaultLocationBasisUnchanged(t *testing.T) {
+	tok := RecordRESTAPICallStart("probe-key", "GET", "/api/v1/probe-tz-default", "10.0.0.6")
+	RecordRESTAPICallStatus(tok, 200)
+	ov := GetRESTCallOverview()
+	wantDate := time.Now().In(CurrentLocation()).Format("2006-01-02")
+	if last := ov.Trend[len(ov.Trend)-1]; last.Date != wantDate {
+		t.Fatalf("trend last date=%q, want %q（CurrentLocation 基准）", last.Date, wantDate)
+	}
+	apiCallMu.Lock()
+	recAt := apiCallRing[len(apiCallRing)-1].At
+	apiCallMu.Unlock()
+	got := ov.RecentCalls[len(ov.RecentCalls)-1]
+	if want := recAt.In(CurrentLocation()).Format("01-02 15:04:05"); got.Time != want {
+		t.Fatalf("recent time=%q, want %q（CurrentLocation 基准）", got.Time, want)
+	}
+}

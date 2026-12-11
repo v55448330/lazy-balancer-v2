@@ -145,6 +145,48 @@ test('通道卡 15s 轮询随可见性暂停（仓库单源），不达标致轮
   assert.doesNotMatch(cards, /setInterval\(\(\) => \{ void fetchChannels\(true\) \}, 15000\)/, '裸 setInterval 常驻轮询必须清零')
 })
 
+// ── 用户筛选切换：用户发起的刷新不得被当成静默轮询 ──
+test('通道卡用户筛选 @change：零参箭头（裸引用会把选中 id 传进 silent 形参）', () => {
+  const cards = code(`${NOTIFICATIONS}/ChannelCards.vue`)
+  const sel = section(cards, 'v-model="filterUserId"', '</el-select>')
+  // fetchChannels(silent=false)：模板编译产物对裸标识符是「原样引用」——EP 的
+  // change 事件带选中值，选中用户时实参=用户 id → silent=true → 不出加载遮罩/
+  // 空态不切换；清空时实参 undefined 反而正常（失真只在「选中某用户」半边）。
+  assert.match(sel, /@change="\(\) => fetchChannels\(\)"/, '用户发起的筛选刷新必须零参调用')
+  assert.doesNotMatch(sel, /@change="fetchChannels"/, '裸函数引用形态必须清零')
+  // 判别自检：变异回裸引用（旧形态），守卫必红。
+  const old = sel.replace('@change="() => fetchChannels()"', '@change="fetchChannels"')
+  assert.notEqual(old, sel, '变异未生效：@change 形态变了')
+  assert.match(old, /@change="fetchChannels"/, '旧形态必须命中禁用模式（守卫判别力）')
+})
+
+// ── 规则读取会话内的通道 DTO：晚到旧响应不得覆盖当前视角 ──
+test('通道 DTO 写入必须位于规则读取会话 onSuccess（晚到旧会话不得覆盖当前视角）', () => {
+  const center = code(`${NOTIFICATIONS}/NotificationCenter.vue`)
+  // fetchChannels 只返回不写入：load 闭包内的副作用写入不受会话保护
+  // （viewAsyncState 只丢弃过期会话的 onSuccess/onError/onFinally，管不到闭包
+  // 内部写入）——「A 规则先到、A 通道后到」时 A 的通道集会覆盖当前视角 B 的，
+  // B 的规则卡伪脏、点「取消」把草稿基线裁成 []。
+  const fc = section(center, 'const fetchChannels = async', 'const rulesReadSession')
+  assert.match(fc, /Promise<NotificationChannel\[\] \| null>/, 'fetchChannels 必须返回通道列表（null=取数失败保留既有集合）')
+  assert.doesNotMatch(fc, /dailyFullChannels\.value =/, 'fetchChannels 不得直接写 dailyFullChannels（必须由会话 onSuccess 消费）')
+  assert.doesNotMatch(fc, /allChannels\.value =/, 'fetchChannels 不得直接写 allChannels')
+  const fetchRules = section(center, 'const fetchRules = (reseedDrafts: boolean)', 'const ruleWriteUrl')
+  assert.match(fetchRules, /const channels = await fetchChannels\(\)/, 'load 闭包必须取回通道列表')
+  assert.match(fetchRules, /return \{ res, channels \}/, '通道列表必须随响应交回会话（不得旁路写入）')
+  const success = section(center, 'onSuccess: (payload) => {', '\n      onError:')
+  assert.match(success, /dailyFullChannels\.value = payload\.channels/, 'dailyFullChannels 写入必须由会话 onSuccess 消费')
+  assert.match(success, /allChannels\.value = payload\.channels\.map/, 'allChannels 写入必须由会话 onSuccess 消费')
+  assert.match(success, /seedDailyTplDrafts\(\)/)
+  assert.ok(success.indexOf('dailyFullChannels.value') < success.indexOf('seedDailyTplDrafts()'),
+    '通道写入必须先于 seedDailyTplDrafts（草稿基线裁剪依赖全量通道）')
+  // 判别自检：把 dailyFullChannels 赋值移出 onSuccess（旧形态旁路写入），守卫必红。
+  const mutated = center.replace('        dailyFullChannels.value = payload.channels', '')
+  assert.notEqual(mutated, center, '变异未生效：onSuccess 写入形态变了')
+  assert.doesNotMatch(section(mutated, 'onSuccess: (payload) => {', '\n      onError:'), /dailyFullChannels\.value = payload\.channels/,
+    '旁路写入的旧形态必须判红（守卫判别力）')
+})
+
 // ── webhook 日报预览变量替换 ──
 test('日报样例替换：json=后端同口径（值一律 JSON 编码），文本/markdown 原样', () => {
   const json = renderDailySamples('{\n  "date": {{date}},\n  "requests": {{requests}}\n}', { format: 'json' })

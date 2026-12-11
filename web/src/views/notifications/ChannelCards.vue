@@ -8,7 +8,9 @@
             <el-radio-button value="">{{ t('app.notification.channels.filterAll') }}</el-radio-button>
             <el-radio-button v-for="typ in CHANNEL_TYPES" :key="typ" :value="typ">{{ typeLabel(typ) }}</el-radio-button>
           </el-radio-group>
-          <el-select v-if="isAdminUser" v-model="filterUserId" size="small" clearable :placeholder="t('app.notification.channels.allUsers')" style="width: 160px" @change="fetchChannels">
+          <!-- 用户发起的刷新：必须零参调用——裸引用编译产物是原样函数引用，
+               EP change 事件带选中值会把 user id 传进 silent 形参（不出加载态）。 -->
+          <el-select v-if="isAdminUser" v-model="filterUserId" size="small" clearable :placeholder="t('app.notification.channels.allUsers')" style="width: 160px" @change="() => fetchChannels()">
             <el-option v-for="u in userList" :key="u.id" :value="u.id" :label="u.username" />
           </el-select>
           <el-tooltip :show-after="200" :disabled="!writeBlocked" :content="writeBlockedReason">
@@ -1180,12 +1182,14 @@ const doTestChannel = async (ch: NotificationChannel): Promise<void> => {
     await request.post(`/notification/channels/${ch.id}/test`, {}, { silent: true })
     mfaAwareSuccess(t('app.notification.channels.testSuccess'))
   } catch (e) {
-    // 投递记录写失败（notify.testDeliveryRecordFailed）时测试消息其实已经发出：
-    // 不能提示「发送失败」（用户会重发造成重复外发），改用警告并显示后端文案。
+    // 三支互斥链形：record-failed 键（notify.testDeliveryRecordFailed）时测试
+    // 消息其实已经发出——不能提示「发送失败」（用户会重发造成重复外发），只
+    // 弹警告一条并显示后端文案；拆成两条独立 if 会让该键同时命中警告与下方
+    // 兜底 else，多弹一条「发送失败」。
     if (e instanceof ApiRequestError && e.messageKey === 'notify.testDeliveryRecordFailed') toast.warning(e.message)
     // 发送前就能判定的原因（QQ 通道没带机器人凭据 / 飞书凭据或接收者问题）后端回
     // 稳定键、不外发：按键渲染后的文案提示，用户才知道该去绑定/修配置。
-    if (e instanceof ApiRequestError && e.messageKey && (e.messageKey === 'notify.qqBotUnbound' || e.messageKey.startsWith('notify.feishu'))) toast.error(e.message)
+    else if (e instanceof ApiRequestError && e.messageKey && (e.messageKey === 'notify.qqBotUnbound' || e.messageKey.startsWith('notify.feishu'))) toast.error(e.message)
     else toast.error(t('app.notification.channels.testFailed'))
   } finally {
     testingId.value = null

@@ -913,21 +913,24 @@ const tplByteLength = computed(() => utf8ByteLength(tplText.value))
 
 // 全量通道 DTO（enabled/last_test_ok/style_config 单源）：rules 端点只回启用通道
 // （投递语义），停用通道经此补齐发送至选项的禁用态，同时作为日报模板草稿来源。
-const fetchChannels = async (): Promise<void> => {
+// 只返回不写入：本函数在规则读取会话的 load 闭包里执行，会话只丢弃过期会话的
+// onSuccess/onError——闭包内部的副作用写入不受保护，写在这里会被「先发出的旧
+// 响应」晚到覆盖当前视角（发送至选项串视角、规则卡伪脏、取消把草稿裁成 []）。
+// 写入由规则读取会话的 onSuccess 消费；null=取数失败不写入，全量通道集合保持原样
+// （可能仍是上一位用户的；集合为空时发送至选项才退化为 rules 端点的启用通道集）。
+const fetchChannels = async (): Promise<NotificationChannel[] | null> => {
   try {
     // 管理员视角：rulesUserId 未初始化时按本人（与规则 GET 的 uid 口径一致），
     // 避免无 user_id 时管理员的「全部用户通道」串入发送至选项。
     let url = '/notification/channels'
     if (isAdmin.value) {
       const uid = rulesUserId.value > 0 ? rulesUserId.value : authStore.user?.id
-      if (!uid) return
+      if (!uid) return null
       url = `/notification/channels?user_id=${uid}`
     }
     const res = await request.get<NotificationChannelsResponse>(url, { silent: true })
-    const list = res.data?.channels ?? []
-    dailyFullChannels.value = list
-    allChannels.value = list.map(c => ({ id: c.id, type: c.type, name: c.name, enabled: c.enabled, last_test_ok: c.last_test_ok }))
-  } catch { /* 通道 DTO 不可用时退化为 rules 端点的启用通道集 */ }
+    return res.data?.channels ?? []
+  } catch { return null }
 }
 
 // 规则读取会话：新请求作废在途旧请求——管理员切换用户、或保存后的刷新与
@@ -950,17 +953,23 @@ const fetchRules = (reseedDrafts: boolean): Promise<void> => {
       // 默认当前用户；管理员可选其他用户（规则/通道按用户区分，概览才全平台）
       const rulesUrl = isAdmin.value && rulesUserId.value > 0 ? `/notification/rules?user_id=${rulesUserId.value}` : '/notification/rules'
       const res = await request.get<{ code: number; data?: { rules: Rule[]; channels?: RuleChannel[]; catalog?: CatalogEvent[]; daily_items?: { id: string; label: string }[]; daily_modules?: { id: string; label: string; emoji: string; items: string[] }[] } }>(rulesUrl, { silent: true })
-      await fetchChannels()
-      return res
+      const channels = await fetchChannels()
+      return { res, channels }
     },
     {
       onStart: () => { loading.value = true },
-      onSuccess: (res) => {
+      onSuccess: (payload) => {
         rulesLoadError.value = false
-        rules.value = res.data?.rules ?? []
-        userChannels.value = res.data?.channels ?? []
-        eventCatalog.value = res.data?.catalog ?? []
-        dailyModules.value = res.data?.daily_modules ?? []
+        rules.value = payload.res.data?.rules ?? []
+        userChannels.value = payload.res.data?.channels ?? []
+        eventCatalog.value = payload.res.data?.catalog ?? []
+        dailyModules.value = payload.res.data?.daily_modules ?? []
+        // 全量通道 DTO 由本会话消费：过期会话的通道响应到此为止，不覆盖当前视角。
+        // 写入顺序必须在 seedDailyTplDrafts 之前（草稿基线按全量通道裁剪）。
+        if (payload.channels !== null) {
+          dailyFullChannels.value = payload.channels
+          allChannels.value = payload.channels.map(c => ({ id: c.id, type: c.type, name: c.name, enabled: c.enabled, last_test_ok: c.last_test_ok }))
+        }
         seedDailyTplDrafts()
         const owner = rulesOwnerUserId.value
         seedDrafts(reseedArmed || owner !== draftsOwnerUserId)

@@ -554,8 +554,10 @@ func TestPolicyCreateUpdate_ipListRefs(t *testing.T) {
 	router := newIPListRouter(t)
 	listID := seedIPListRow(t, "策略引用", `[{"value":"10.0.0.0/8","remark":""}]`)
 
+	// 显式阶段 1 且 IP 访问控制启用：省略类型 + 访问控制未启用时引用名单是阶段外字段，
+	// 创建时会被归零，这条「引用随创建落库」的形状就不存在了。
 	payload := map[string]any{
-		"name": "带引用策略", "mode": "off",
+		"name": "带引用策略", "policy_type": "stage1", "ip_acl_enabled": true,
 		"ip_acl_list_refs":  fmt.Sprintf("[%d]", listID),
 		"ip_whitelist_refs": "[]",
 	}

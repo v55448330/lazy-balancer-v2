@@ -170,6 +170,7 @@ func init() {
 	Register("audit.mfaResetVerifyFailed", "重置 MFA 前验证失败")
 	Register("audit.mfaSelfServiceJwtOnly", "MFA 自助操作仅限 JWT 会话（机器身份拒绝）")
 	Register("audit.migrateAutoBackupScopeUpgraded", "启动迁移：自动备份旧默认范围已升级为当前默认范围（含节点拓扑 cluster 分类）")
+	Register("audit.migrateAutobanScopeMultiselect", "启动迁移：自动封禁统计口径已从单选 %s 改写为多选集合 %s（count_human_failed 列退役）")
 	Register("audit.migrateCertJobCooldownAnnotated", "启动迁移：%d 条失败证书任务的冷却窗口已过期，message 追加终态说明“%s”")
 	Register("audit.migrateCertJobStatusNormalized", "cert_jobs 枚举外或 NULL 状态归一到 failed（不再回 queued，避免触发新签发）：%d 行")
 	Register("audit.migrateCertJobWaitingCANormalized", "启动迁移：证书任务失败语义统一，存量 waiting_ca 行转为 failed（保留消息/重试次数/退避窗口）：%d 条")

@@ -3828,6 +3828,11 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 		if len(backupString(page["json_content"])) > 64<<10 {
 			return fmt.Errorf("拦截页面 #%d（%s）：拦截页面 JSON 内容不能超过 64KB", index+1, name)
 		}
+		// JSON 变体必须是合法 JSON：与保存侧 validateBlockPagePayload 同口径（它会以
+		// application/json 下发给被拦的 API 客户端）。
+		if !blockPageJSONContentValid(backupString(page["json_content"])) {
+			return fmt.Errorf("拦截页面 #%d（%s）：JSON 内容不是合法的 JSON", index+1, name)
+		}
 		if backupBooleanEnabled(page["is_builtin"]) {
 			id, idOK := backupInteger(page["id"])
 			validIdentity := false

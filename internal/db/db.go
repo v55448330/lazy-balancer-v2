@@ -6602,7 +6602,15 @@ func migrateAutobanScopeMultiselect() error {
 	if _, err := DB.Exec("UPDATE global_config SET autoban_scope_multiselect_v1=1 WHERE id=1"); err != nil {
 		return err
 	}
-	log.Printf("自动封禁口径迁移：单选 %q → 多选集合 %q（count_human_failed 列退役）", scope, migrated)
+	// 值确实变化才留痕（与姊妹迁移同口径：配置值被改写须留痕）——全新库
+	// scope 已是合法集合、映射原样返回，值未变的「单选 X → 多选集合 X」行
+	// 是噪音。迁移运行于审计库就绪之前：审计进内存缓冲，由 InitializeAuditDB
+	// 末尾 flush 落 audit_log；marker 置位后不再触发，漏记无法补。
+	if migrated != scope {
+		detail, _ := i18n.Text("audit.migrateAutobanScopeMultiselect", scope, migrated)
+		log.Printf("%s", detail)
+		recordSystemAudit("启动迁移", "系统配置", "audit.migrateAutobanScopeMultiselect", scope, migrated)
+	}
 	return nil
 }
 

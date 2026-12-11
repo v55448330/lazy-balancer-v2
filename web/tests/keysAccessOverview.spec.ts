@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 
 import zhViews from '../src/locales/zh/views.ts'
 import enViews from '../src/locales/en/views.ts'
-import { code, openTags, repoCode } from './_helpers.ts'
+import { code, openTags, repoCode, section } from './_helpers.ts'
 
 const KEYS_PAGE = 'src/views/Keys.vue'
 const STATS_CARDS = 'src/views/settings/AccessStatsCards.vue'
@@ -170,4 +170,28 @@ test('词条：说明条与四个列头 zh/en 成对', () => {
     assert.equal(word(zh, `app.views.keys.${key}`), zhText, `zh keys.${key} 漂移`)
     assert.equal(word(en, `app.views.keys.${key}`), enText, `en keys.${key} 漂移`)
   }
+})
+
+test('REST 卡复制反馈用自己的词条（不得沿用 MCP 卡提示），MCP 卡不变', () => {
+  // REST API 卡复制的是 <origin>/api/v1，成功/失败提示都不得点名「MCP 服务地址」
+  //（40c5567f 重构把 MCP 卡提示整段搬给 REST 复制的残留）；失败分支同样要点名
+  // 正确对象，中文界面才能引导用户去手动复制对的地址。
+  const restFn = section(code(KEYS_PAGE), 'const copyRestBase', 'const copyMCPServiceURL')
+  assert.match(restFn, /t\('common\.app\.views\.keys\.restUrlCopied'\)/, 'REST 复制成功提示必须是 REST 词条')
+  assert.match(restFn, /t\('common\.app\.views\.keys\.restUrlCopyFailed'\)/, 'REST 复制失败提示必须引导复制 API 端点地址')
+  assert.doesNotMatch(restFn, /mcpUrlCopied|copyUrlFailed/, '不得沿用 MCP 卡的提示词条')
+  const mcpFn = section(code(KEYS_PAGE), 'const copyMCPServiceURL', 'onMounted(')
+  assert.match(mcpFn, /t\('common\.app\.views\.keys\.mcpUrlCopied'\)/, 'MCP 卡成功提示不变')
+  assert.match(mcpFn, /t\('common\.app\.views\.keys\.copyUrlFailed'\)/, 'MCP 卡失败提示不变')
+  const expected: ReadonlyArray<readonly [string, string, string]> = [
+    ['restUrlCopied', 'API 端点地址已复制', 'API endpoint URL copied'],
+    ['restUrlCopyFailed', '复制失败，请手动复制 API 端点地址', 'Copy failed — copy the API endpoint URL manually'],
+  ]
+  for (const [key, zhText, enText] of expected) {
+    assert.equal(word(zhViews, `app.views.keys.${key}`), zhText, `zh keys.${key} 漂移`)
+    assert.equal(word(enViews, `app.views.keys.${key}`), enText, `en keys.${key} 漂移`)
+  }
+  // R-1 判别自检：旧实现（REST 复制沿用 MCP 词条）必须判红。
+  const oldShape = "toast.success(t('common.app.views.keys.mcpUrlCopied')); toast.error(t('common.app.views.keys.copyUrlFailed'))"
+  assert.equal(/mcpUrlCopied|copyUrlFailed/.test(oldShape), true)
 })

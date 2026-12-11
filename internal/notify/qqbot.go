@@ -26,8 +26,15 @@ import (
 
 // QQAnyBotConfigured 任一 bot 凭据可枚举（通道钉住 ∪ 绑定会话待钉）——daemon Run
 // 包装门判据：pinned-only 形态（全局凭据已退役、仅通道带凭据）入站亦可启动。
+// 读失败=未知，按无凭据（fail-closed，与既有读失败同形态）：等待循环每 30s
+// 重试，读恢复后自动放行。本函数无 ctx 不留痕；连接任务起来之后，对账路径的读失败
+// 有任务日志（见 reconcile）——门没过、任务没起来时，这里的读失败没有留痕。
 func QQAnyBotConfigured() bool {
-	return len(qqEnumerateBots()) > 0
+	bots, err := qqEnumerateBots()
+	if err != nil {
+		return false
+	}
+	return len(bots) > 0
 }
 
 // （全局凭据读取 qqBotCredentials 已随全局概念退役移除——2026-12-08 用户裁定：
@@ -52,7 +59,9 @@ type qqBotCred struct {
 // qqEnumerateBots 枚举 distinct bots：各通道钉住凭据 ∪ 活跃绑定会话待钉凭据，按
 // appid 去重。序=通道按 id 升序（首元素=首 bot，无参在线态兼容锚点）。
 // 缺凭据/坏 JSON 的 target 跳过。全局凭据已退役（2026-12-08 裁定），不在枚举内。
-func qqEnumerateBots() []qqBotCred {
+// 读失败（查询错误/迭代中断）返回错误——空集+nil 会让调用方把「读不了」当成
+// 「无机器人」。
+func qqEnumerateBots() ([]qqBotCred, error) {
 	var bots []qqBotCred
 	seen := map[string]bool{}
 	add := func(appid, secret string) {
@@ -65,21 +74,25 @@ func qqEnumerateBots() []qqBotCred {
 	// 全局凭据已退役（2026-12-08 用户裁定）：枚举只扫用户通道凭据 ∪ 绑定会话待钉凭据。
 	if db.DB != nil {
 		rows, err := db.DB.Query(`SELECT target FROM notification_channels WHERE type='qq' ORDER BY id`)
-		if err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var target string
-				if rows.Scan(&target) != nil {
-					continue
-				}
-				var cfg struct {
-					AppID  string `json:"appid"`
-					Secret string `json:"secret"`
-				}
-				if json.Unmarshal([]byte(target), &cfg) == nil {
-					add(cfg.AppID, cfg.Secret)
-				}
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var target string
+			if rows.Scan(&target) != nil {
+				continue
 			}
+			var cfg struct {
+				AppID  string `json:"appid"`
+				Secret string `json:"secret"`
+			}
+			if json.Unmarshal([]byte(target), &cfg) == nil {
+				add(cfg.AppID, cfg.Secret)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
 		}
 	}
 	// 待绑定凭据：新 appid 一律追加（连接测试到确认前的提前建连死锁靠它破）；
@@ -101,7 +114,7 @@ func qqEnumerateBots() []qqBotCred {
 			bots = append(bots, b)
 		}
 	}
-	return bots
+	return bots, nil
 }
 
 // qqLinks per-bot 连接态登记表（通知中心页状态点数据源）。
@@ -238,14 +251,34 @@ func RunQQBotConnection(ctx context.Context) error { //scope-exempt: daemon-run-
 	// 清洁停止必须置离线：否则 per-bot 态残留 connected=true，Send/Test 门被
 	// 污染成假在线（停止后仍放行的实测根因）。任何退出路径统一收尾。
 	defer qqLinks.stopAll("连接任务已停止")
-	bots := qqEnumerateBots()
+	bots, enumErr := qqEnumerateBots()
+	if enumErr != nil {
+		// 启动即读失败：按空集启动（0 bot 不退出），对账下一拍重试补建。
+		taskLogWarn(ctx, "connect", "QQ 机器人枚举读失败（启动按空集，等待对账重试）: %v", enumErr)
+	}
 	// 0 bot 不退出：常驻等待绑定/保存新增凭据（wake/周期对账上线）。早退会使
 	// 首绑 bot 无 supervisor 对账→连接测试永卡（用户实测 QQ 客户端卡连接中根因）。
 	var wg sync.WaitGroup
 	defer wg.Wait() // Run 同步等待全部 bot 会话 goroutine 收口（引擎形态②子协程）
 	workers := map[string]*qqBotWorker{}
+	// enumFailing：上一拍枚举是否读失败（只在状态变化时记日志）。
+	enumFailing := false
 	reconcile := func() {
-		bots := qqEnumerateBots()
+		bots, enumErr := qqEnumerateBots()
+		if enumErr != nil {
+			// 读失败≠无机器人：按上次枚举保留现有会话，等下一拍重试——否则
+			// 瞬时读失败会把全部在线会话拆掉（入站断流、日志误报「移除」）。
+			// 读失败期间每拍都重试：只在进入失败时记一条，免得同一条告警刷满任务日志。
+			if !enumFailing {
+				taskLogWarn(ctx, "connect", "QQ 机器人枚举读失败，对账跳过并保留现有会话（读恢复前每拍重试）: %v", enumErr)
+				enumFailing = true
+			}
+			return
+		}
+		if enumFailing {
+			taskLogf(ctx, "connect", "QQ 机器人枚举读恢复，对账继续")
+			enumFailing = false
+		}
 		desired := map[string]qqBotCred{}
 		for _, b := range bots {
 			desired[b.AppID] = b
@@ -282,8 +315,6 @@ func RunQQBotConnection(ctx context.Context) error { //scope-exempt: daemon-run-
 				qqBotWorkerRun(wctx, b, link, w.reset)
 			}()
 			taskLogf(ctx, "connect", "QQ 机器人入站会话启动（bot=%s，开始鉴权建连）", b.AppID)
-		}
-		if len(bots) > 0 {
 		}
 	}
 	reconcile()

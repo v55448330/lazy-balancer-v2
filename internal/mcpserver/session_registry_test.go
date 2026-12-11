@@ -5,14 +5,17 @@ package mcpserver
 // POST 以 SSE 冲刷、全局开关停推、工具调用统计按日×工具×Key upsert。
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/notify"
+	"lazy-balancer-v2/internal/services"
 )
 
 // sessionRegistryTestHandler 装配真实传输层 handler，并模拟网关把属主随
@@ -180,6 +183,42 @@ func TestSessionRegistryPushDeliveredOnNextRequest(t *testing.T) {
 	}
 }
 
+// 全局开关显示/执行同源一致性：notify.MCPEnabled()（GET /notification/settings
+// 显示侧）与 mcpserver.MCPSwitchEnabled()（/mcp 门与推送 hook 执行侧）必须对
+// 同一键、同一缺行语义给出同值——缺行（全新库出厂稳态）=启用，两侧一致；
+// 命中行时仅 '1' 启用。分叉会让面板谎报「MCP 已停用」而 /mcp 实际放行。
+func TestMCPGlobalSwitchDisplayExecAgree(t *testing.T) {
+	withIsolatedMCPDatabase(t)
+	if _, err := db.DB.Exec(`INSERT INTO notify_settings(key, value) VALUES ('notify.mcp_enabled', '1')`); err != nil {
+		t.Fatalf("seed switch: %v", err)
+	}
+	if got := notify.MCPEnabled(); got != MCPSwitchEnabled() {
+		t.Fatalf("值 '1' 显示/执行分叉: MCPEnabled=%v, MCPSwitchEnabled=%v", got, MCPSwitchEnabled())
+	}
+	if !MCPSwitchEnabled() {
+		t.Fatalf("值 '1' 应启用")
+	}
+	if _, err := db.DB.Exec(`UPDATE notify_settings SET value='0' WHERE key='notify.mcp_enabled'`); err != nil {
+		t.Fatalf("switch off: %v", err)
+	}
+	if got := notify.MCPEnabled(); got != MCPSwitchEnabled() {
+		t.Fatalf("值 '0' 显示/执行分叉: MCPEnabled=%v, MCPSwitchEnabled=%v", got, MCPSwitchEnabled())
+	}
+	if MCPSwitchEnabled() {
+		t.Fatalf("值 '0' 应停用")
+	}
+	// 缺行（删除行=全新库出厂稳态）：两侧同值且按启用。
+	if _, err := db.DB.Exec(`DELETE FROM notify_settings WHERE key='notify.mcp_enabled'`); err != nil {
+		t.Fatalf("drop switch row: %v", err)
+	}
+	if got := notify.MCPEnabled(); got != MCPSwitchEnabled() {
+		t.Fatalf("缺行显示/执行分叉: MCPEnabled=%v, MCPSwitchEnabled=%v（缺行=启用，必须同值）", got, MCPSwitchEnabled())
+	}
+	if !MCPSwitchEnabled() {
+		t.Fatalf("缺行应按启用（执行侧 fail-open 为成文设计）")
+	}
+}
+
 func TestSessionRegistryGlobalSwitchBlocksPush(t *testing.T) {
 	withIsolatedMCPDatabase(t)
 	if _, err := db.DB.Exec(`INSERT INTO notify_settings(key, value) VALUES ('notify.mcp_enabled', '0')`); err != nil {
@@ -269,4 +308,47 @@ func callToolWithHandler(t *testing.T, handler http.Handler, name, arguments str
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + name + `","arguments":` + arguments + `}}`
 	response := postMCPJSON(t, handler, "", body)
 	return response.Body.String()
+}
+
+// pickZoneWithDifferentLocalDate 选一个此刻日历日 != time.Local 的 IANA 时区
+// （取两个日历日恒不同的固定偏移区，本机时区必与其中之一不同）。
+func pickZoneWithDifferentLocalDate(t *testing.T) string {
+	t.Helper()
+	for _, name := range []string{"Etc/GMT+12", "Etc/GMT-14"} {
+		if loc, err := time.LoadLocation(name); err == nil &&
+			time.Now().In(loc).Format("2006-01-02") != time.Now().Format("2006-01-02") {
+			return name
+		}
+	}
+	t.Fatal("no candidate zone with a different calendar date than time.Local")
+	return ""
+}
+
+// TestRecordToolStat_dayKeyFollowsConfiguredLocation 写侧日键单源：工具调用
+// 统计的日键必须取配置时区（DayKey=CurrentLocation 推导），与面板读侧、
+// 日报读侧同推导——运行期改时区不重启窗口内写入仍落在读侧可见的键上。
+func TestRecordToolStat_dayKeyFollowsConfiguredLocation(t *testing.T) {
+	withIsolatedMCPDatabase(t)
+	zone := pickZoneWithDifferentLocalDate(t)
+	if _, err := services.ConfigureLocation(zone); err != nil {
+		t.Fatalf("configure location: %v", err)
+	}
+	// 默认时区是 +08:00 固定区（init），Asia/Shanghai 与其偏移等价。
+	t.Cleanup(func() { _, _ = services.ConfigureLocation("Asia/Shanghai") })
+	wantDate := time.Now().In(services.CurrentLocation()).Format("2006-01-02")
+	if wantDate == time.Now().Format("2006-01-02") {
+		t.Fatalf("setup: zone %s must differ in calendar date from time.Local", zone)
+	}
+
+	// When 配置时区 != 进程时区下记录一次真实工具调用。
+	recordToolStat(context.Background(), "list_rules", false)
+
+	// Then 行落在配置时区的日键上（读侧按同推导查询可见）。
+	var date string
+	if err := db.DB.QueryRow(`SELECT date FROM mcp_tool_stats WHERE tool='list_rules'`).Scan(&date); err != nil {
+		t.Fatalf("stat row missing: %v", err)
+	}
+	if date != wantDate {
+		t.Fatalf("stat row date=%q, want %q（写侧日键必须跟随配置时区，不得按启动时区）", date, wantDate)
+	}
 }

@@ -940,11 +940,6 @@
             <template v-if="wizardForm.protocol === 'http' || wizardForm.protocol === 'tcp'">
               <DialogSectionHeader :title="t('common.app.rules.wizard.connectRetry')" />
 
-              <!-- 本分区唯一说明块：PROXY v2 采信规则是多句长说明 -->
-              <FormNote v-if="wizardForm.protocol === 'tcp'" block>
-                <p>{{ t('common.app.rules.wizard.proxyV2Hint') }}</p>
-              </FormNote>
-
               <el-form-item>
                 <template #label>{{ t('common.app.rules.wizard.retryWindow') }}
                 </template>
@@ -965,6 +960,11 @@
 
               <el-form-item v-if="wizardForm.protocol === 'tcp'" label="PROXY V2">
                 <el-switch v-model="wizardForm.tcp_proxy_protocol" />
+                <!-- 字段级说明块（§27.36.1 说明挂字段）：PROXY v2 采信规则是多句
+                     长说明，只解释本开关，不再挂在连接重试分区标题下 -->
+                <FormNote block scope="field">
+                  <p>{{ t('common.app.rules.wizard.proxyV2Hint') }}</p>
+                </FormNote>
               </el-form-item>
             </template>
 
@@ -3188,7 +3188,23 @@ const removeUpstream = (index: number) => {
 const onCustomRoutesToggle = (enabled: string | number | boolean): void => {
   // 开启时不再在此 mint 临时 id 播种——默认规则与临时 id 生成单源在 PathRulesEditor
   // （挂载时空清单自动播种一条），杜绝父级平行计数器与编辑器计数器撞 key。
-  if (!enabled) wizardForm.path_rules = []
+  if (enabled) return
+  // 关闭即清空是后端有意语义（关闭后保存显式提交空集，渲染零路径规则）；但已
+  // 配置的路径规则不得零提示蒸发——镜像 dynamic_dns 上游清理形态：列条数与清单
+  // 确认，取消回弹开关。
+  if (wizardForm.path_rules.length === 0) return
+  void ElMessageBox.confirm(
+    h('div', [
+      h('div', t('common.app.rules.msgs.customRoutesOffLead', { n: wizardForm.path_rules.length })),
+      h('ul', { class: 'confirm-scope-list' }, wizardForm.path_rules.map((rule) => h('li', rule.path || '/'))),
+    ]),
+    t('common.app.rules.msgs.customRoutesOffConfirmTitle'),
+    { type: 'warning', confirmButtonText: t('common.app.rules.common.confirm'), cancelButtonText: t('common.app.rules.common.cancel') },
+  ).then(
+    () => { wizardForm.path_rules = [] },
+    // 取消：开关回弹，路径规则原样保留
+    () => { wizardForm.custom_routes_enabled = true },
+  )
 }
 
 const updateRuleProxyTimeout = (field: keyof ProxyTimeoutConfig, value: number): void => {

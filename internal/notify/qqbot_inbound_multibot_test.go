@@ -332,7 +332,11 @@ func TestQQInboundSingleBotCompat(t *testing.T) {
 // JSON 的 target 跳过；无凭据源返回空。
 func TestQQEnumerateBotsDistinct(t *testing.T) {
 	newNotifyConnectorDB(t)
-	if bots := qqEnumerateBots(); len(bots) != 0 {
+	bots, err := qqEnumerateBots()
+	if err != nil {
+		t.Fatalf("枚举不应读失败: %v", err)
+	}
+	if len(bots) != 0 {
 		t.Fatalf("无凭据源应枚举空, got %+v", bots)
 	}
 	seedQQBotChannel(t, "APP_A", "SEC_A")
@@ -348,7 +352,10 @@ func TestQQEnumerateBotsDistinct(t *testing.T) {
 			t.Fatalf("播种通道失败: %v", err)
 		}
 	}
-	bots := qqEnumerateBots()
+	bots, err = qqEnumerateBots()
+	if err != nil {
+		t.Fatalf("枚举不应读失败: %v", err)
+	}
 	if len(bots) != 2 {
 		t.Fatalf("枚举数=%d, want 2（APP_A 全局优先 + APP_B）: %+v", len(bots), bots)
 	}
@@ -551,6 +558,88 @@ func TestQQSupervisorZeroBotsThenBindOnboards(t *testing.T) {
 	ws.waitReady(t, "APP_LATE")
 	waitLinkConnected(t, func() (bool, string, time.Time) { return QQLinkStatusFor("APP_LATE") }, true)
 
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("清洁停止应返回 nil, got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("停止后 Run 未收口")
+	}
+}
+
+// 枚举读失败≠无机器人：对账读到「读不了」时不得把在线会话当「已移除」拆掉
+// （入站断流+日志误报「QQ 机器人移除」），必须留痕并跳过本轮回收，等下一拍
+// 重试。真实失败机制：枚举依赖的通道表整表删除（DROP TABLE）。对照腿：读
+// 恢复且名单变化时回收照常（旧 bot 离线、新 bot 上线）。
+func TestQQReconcileKeepsSessionsOnEnumerationFailure(t *testing.T) {
+	newNotifyConnectorDB(t)
+	clearBindSessions()
+	t.Cleanup(clearBindSessions)
+	setupQQPlatformMock(t)
+	ws := setupQQWSMock(t)
+	seedQQBotChannel(t, "APP_A", "SEC_A")
+	logDir := t.TempDir()
+	oldLogDir := taskengine.LogDir()
+	taskengine.SetLogDir(logDir)
+	t.Cleanup(func() { taskengine.SetLogDir(oldLogDir) })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- RunQQBotConnection(ctx) }()
+	ws.waitReady(t, "APP_A")
+	waitLinkConnected(t, func() (bool, string, time.Time) { return QQLinkStatusFor("APP_A") }, true)
+
+	// 目标形状（真实读失败）：枚举查询的通道表整表删除，等两个对账拍。
+	if _, err := db.DB.Exec(`DROP TABLE notification_channels`); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2*botReconcileInterval + 500*time.Millisecond)
+	// Then 既有 worker 未被拆：链接仍在线（读失败≠无机器人）。
+	if c, _, _ := QQLinkStatusFor("APP_A"); !c {
+		t.Error("枚举读失败后 APP_A 会话不得被拆（对账必须跳过本轮回收）")
+	}
+	// Then 留痕：任务日志必须有「枚举读失败」告警（不是伪装成正常对账），且只在进入失败时记
+	// 一条——读失败期间每拍都重试，按拍记录会让同一条告警刷满任务日志、挤掉真实的连接历史。
+	logRaw, err := os.ReadFile(filepath.Join(logDir, "qq-bot-connection.log"))
+	if err != nil {
+		t.Fatalf("任务日志未落盘: %v", err)
+	}
+	if n := strings.Count(string(logRaw), "枚举读失败"); n != 1 {
+		t.Errorf("枚举读失败应留痕且只记一条（持续失败不按拍重复）: n=%d\n%s", n, logRaw)
+	}
+
+	// 对照腿（读恢复+名单变化）：重建通道表只带 APP_B——回收照常，APP_A 离线。
+	if _, err := db.DB.Exec(`CREATE TABLE notification_channels (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL,
+			target TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+			last_test_at DATETIME, last_test_ok INTEGER,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			UNIQUE(user_id, type, target))`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target) VALUES (7, 'qq', 'botB', '{"openid":"oB","appid":"APP_B","secret":"SEC_B"}')`); err != nil {
+		t.Fatal(err)
+	}
+	ws.waitReady(t, "APP_B")
+	waitLinkConnected(t, func() (bool, string, time.Time) { return QQLinkStatusFor("APP_B") }, true)
+	if c, _, _ := QQLinkStatusFor("APP_A"); c {
+		t.Error("读恢复后名单变化的回收必须照常（APP_A 应离线）")
+	}
+	// And 读恢复记一条，后续对账照常。
+	logRaw, err = os.ReadFile(filepath.Join(logDir, "qq-bot-connection.log"))
+	if err != nil {
+		t.Fatalf("任务日志未落盘: %v", err)
+	}
+	if n := strings.Count(string(logRaw), "枚举读恢复"); n != 1 {
+		t.Errorf("枚举读恢复应记一条: n=%d\n%s", n, logRaw)
+	}
+
+	// When 清洁停止
 	cancel()
 	select {
 	case err := <-done:

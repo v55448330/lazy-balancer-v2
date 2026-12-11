@@ -119,7 +119,11 @@ func TestEnumerateIncludesPendingBindCreds(t *testing.T) {
 	})
 	StartBindSessionWithCred(7, "qq", "scanner1", "APP_PENDING", "SEC_PENDING")
 	foundQQ := false
-	for _, b := range qqEnumerateBots() {
+	bots, err := qqEnumerateBots()
+	if err != nil {
+		t.Fatalf("枚举不应读失败: %v", err)
+	}
+	for _, b := range bots {
 		if b.AppID == "APP_PENDING" && b.Secret == "SEC_PENDING" {
 			foundQQ = true
 		}
@@ -161,7 +165,10 @@ func TestEnumerateFreshBindSecretOverridesStaleGlobal(t *testing.T) {
 		s.Phase = "confirmed"
 	}
 	bindSessionMu.Unlock()
-	bots := qqEnumerateBots()
+	bots, err := qqEnumerateBots()
+	if err != nil {
+		t.Fatalf("枚举不应读失败: %v", err)
+	}
 	if len(bots) == 0 || bots[0].AppID != "APP_SAME" {
 		t.Fatalf("枚举首元素应为通道 bot APP_SAME, got %+v", bots)
 	}

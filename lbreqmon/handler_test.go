@@ -190,3 +190,35 @@ type pipeHijackWriter struct {
 func (p *pipeHijackWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return p.conn, bufio.NewReadWriter(bufio.NewReader(p.conn), bufio.NewWriter(p.conn)), nil
 }
+
+// 1xx（信息性）不是最终状态：reverse_proxy 会把上游 1xx（如 103 Early Hints、
+// 100 Continue）先转发给下游，随后才写最终状态码——首个 1xx 钉状态会把请求
+// 结果记成 103/100。101 例外：协议升级的 101 即最终状态（升级路径另由
+// Hijack 补记同值）。
+func TestServeHTTP_informational1xxNotPinnedAsFinalStatus(t *testing.T) {
+	cases := []struct {
+		name  string
+		drive func(w http.ResponseWriter)
+		want  int
+	}{
+		{"early hints then final 200", func(w http.ResponseWriter) { w.WriteHeader(103); w.WriteHeader(http.StatusOK) }, http.StatusOK},
+		{"early hints then final 404", func(w http.ResponseWriter) { w.WriteHeader(103); w.WriteHeader(http.StatusNotFound) }, http.StatusNotFound},
+		{"continue then final 201", func(w http.ResponseWriter) { w.WriteHeader(http.StatusContinue); w.WriteHeader(http.StatusCreated) }, http.StatusCreated},
+		{"bare 101 stays pinned", func(w http.ResponseWriter) { w.WriteHeader(http.StatusSwitchingProtocols) }, http.StatusSwitchingProtocols},
+		{"bare 200 regression", func(w http.ResponseWriter) { w.WriteHeader(http.StatusOK) }, http.StatusOK},
+		{"bare 404 regression", func(w http.ResponseWriter) { w.WriteHeader(http.StatusNotFound) }, http.StatusNotFound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			next := caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+				tc.drive(w)
+				return nil
+			})
+			req := httptest.NewRequest(http.MethodGet, "http://example.test/hints", nil)
+			got, _ := serveOnce(t, req, next)
+			if got.Status != tc.want {
+				t.Fatalf("observed status=%d, want %d (1xx must not be pinned as the final status)", got.Status, tc.want)
+			}
+		})
+	}
+}

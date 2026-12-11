@@ -315,6 +315,8 @@ export default {
         discard: '放弃修改',
         dynamicUpstreamConfirmTitle: '切换为动态上游',
         dynamicUpstreamDisableLead: '切换为动态上游后，以下上游将被禁用（权重重新归一；切回静态上游后需自行恢复）：',
+        customRoutesOffConfirmTitle: '关闭自定义路由',
+        customRoutesOffLead: '关闭后，以下 {n} 条路径规则将被清空：',
         keepEditing: '继续编辑',
         unsavedConfirm: '有未保存的修改，关闭将丢弃本次编辑。是否继续？',
       },

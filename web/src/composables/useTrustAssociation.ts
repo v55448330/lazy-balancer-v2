@@ -49,12 +49,13 @@ export const fitAutoListName = (policyName: string, suffix: string): { name: str
   return { name: chars.slice(0, Math.max(0, room)).join('') + suffix, truncated: true }
 }
 
-// 名单名唯一性判据与后端同口径：创建时按 SQLite
-// `LOWER(name)=LOWER(?)` 去重（ASCII 大小写折叠），命中即 409。前端复用既有
-// 名单的查找如果按大小写敏感比较，`Web-白名单` 已存在时会错过、转而再次创建，
-// 换来一条 409 且本次「加入 IP」不发生（弹框一次性，用户没有改用既有名单的
-// 出口）。此处只折叠 ASCII（与 SQLite 内置 LOWER 一致）：非 ASCII 大小写变体
-// 后端视为不同名单，前端不得提前合并。
+// 名单名唯一性判据与后端同源：后端在写事务内按 strings.EqualFold 查重
+// （Unicode simple folding，securityiplists.go findDuplicateIPListName），命中即
+// 409。前端复用既有名单的查找如果按大小写敏感比较，`Web-白名单` 已存在时
+// 会错过、转而再次创建，换来一条 409 且本次「加入 IP」不发生（弹框一次性，
+// 用户没有改用既有名单的出口）。此处只折叠 ASCII（ipListNameKey）：名称仅差
+// 非 ASCII 大小写时两端口径分叉——前端判为不同名而转创建，随后被后端
+// EqualFold 查重 409 拦下（fail-closed，不会产生重名数据）。
 
 interface TrustPolicyLike {
   id: number
@@ -78,8 +79,8 @@ interface TrustListRef {
   trusted_proxy_referenced?: boolean
 }
 
-// 名单名唯一性口径（后端 CreateIPList 的 LOWER(name)=LOWER(?)）：只折叠
-// ASCII 大小写（非 ASCII 变体后端视为不同名单）。
+// 名单名唯一性口径：后端 CreateIPList/UpdateIPList 在写事务内按 EqualFold
+// 查重；前端只折叠 ASCII 大小写，非 ASCII 变体前端判不同名、后端 409 兜底。
 const ipListNameKey = (name: string): string => name.replace(/[A-Z]/g, (c) => c.toLowerCase())
 
 // 自动名单复用判据：只允许「未被其它策略、未被受信代理网段引用」的名单承接
@@ -91,8 +92,8 @@ const isAutoListReusable = (list: TrustListRef, policyId: number): boolean => {
   return list.trusted_proxy_referenced !== true
 }
 
-// 自动名已被占用时换本策略限定名：名单名全局唯一（后端 LOWER(name)=LOWER(?)
-// 命中即 409），而后缀策略 id 让「同名策略」与「超长截断后同前缀」的两个策略
+// 自动名已被占用时换本策略限定名：名单名全局唯一（后端写事务内 EqualFold
+// 查重，命中即 409），而后缀策略 id 让「同名策略」与「超长截断后同前缀」的两个策略
 // 各自落到不同名单；仅在与用户自建名单重名的极少数情况下继续递增。
 const LIST_NAME_ATTEMPT_LIMIT = 20
 const resolveScopedListName = (
@@ -192,7 +193,8 @@ export const useTrustAssociation = (options: {
     const listNow = options.getList()
     const isNameTaken = (name: string): boolean => listNow.some((l) => ipListNameKey(l.name) === ipListNameKey(name))
     // 同名列表只在「未被其它引用面引用」时可复用（category 无关）；判据与后端
-    // 唯一性口径同源（ASCII 大小写折叠）。被占用则换策略限定名走新建。
+    // 唯一性口径同源（前端折叠 ASCII，后端 EqualFold 查重 409 兜底）。被占用则
+    // 换策略限定名走新建。
     const sameName = listNow.find((l) => !l.system && ipListNameKey(l.name) === ipListNameKey(auto.name))
     const reuseTarget = sameName && isAutoListReusable(sameName, policy.id) ? sameName : null
     const createName = isNameTaken(auto.name) ? resolveScopedListName(policy.name, cfg.suffix, policy.id, isNameTaken) : auto.name

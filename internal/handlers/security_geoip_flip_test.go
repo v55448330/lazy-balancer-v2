@@ -23,8 +23,10 @@ func TestUpdateSecurityPolicy_geoipModeFlipWithoutEntriesRejected(t *testing.T) 
 	router := newSecurityRouter(t)
 	withIP2RegionUnloaded(t)
 
+	// 显式阶段 1（地域控制在本阶段内）：省略类型会被推断成别的阶段，地域名单作为
+	// 阶段外字段归零，这条翻转的形状就不存在了。
 	createTestPolicy(t, router, map[string]any{
-		"name": "flip-mode-only", "geoip_mode": "off", "geoip_countries": `["广东"]`,
+		"name": "flip-mode-only", "policy_type": "stage1", "geoip_mode": "off", "geoip_countries": `["广东"]`,
 	})
 	rec := putJSON(t, router, "/security/policies/1", map[string]any{"geoip_mode": "deny"})
 	if rec.Code != http.StatusBadRequest {
@@ -39,7 +41,7 @@ func TestUpdateSecurityPolicy_geoipModeFlipWithUnchangedEntriesRejected(t *testi
 	withIP2RegionUnloaded(t)
 
 	createTestPolicy(t, router, map[string]any{
-		"name": "flip-unchanged", "geoip_mode": "off", "geoip_countries": `["火星"]`,
+		"name": "flip-unchanged", "policy_type": "stage1", "geoip_mode": "off", "geoip_countries": `["火星"]`,
 	})
 	rec := putJSON(t, router, "/security/policies/1", map[string]any{
 		"geoip_mode": "deny", "geoip_countries": `["火星"]`,
@@ -56,7 +58,7 @@ func TestUpdateSecurityPolicy_offStateEditStillPassesWithoutXdb(t *testing.T) {
 	withIP2RegionUnloaded(t)
 
 	createTestPolicy(t, router, map[string]any{
-		"name": "off-edit", "geoip_mode": "off", "geoip_countries": `["广东"]`,
+		"name": "off-edit", "policy_type": "stage1", "geoip_mode": "off", "geoip_countries": `["广东"]`,
 	})
 	rec := putJSON(t, router, "/security/policies/1", map[string]any{"description": "still off"})
 	if rec.Code != http.StatusOK {

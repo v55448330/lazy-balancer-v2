@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -329,7 +330,7 @@ func threatRawCoverageStart(database *sql.DB) (string, error) {
 
 // securityOverviewDayWindowCounts 原始表单日窗口 [from,to) 的拦截/检测计数
 // （攻击面谓词同今日直算分支；窗口两端由调用方按本地日界换 UTC 文本）。
-func securityOverviewDayWindowCounts(database *sql.DB, from, to time.Time) (blocked, detected int, err error) {
+func securityOverviewDayWindowCounts(database securityOverviewQueryer, from, to time.Time) (blocked, detected int, err error) {
 	err = database.QueryRow(`SELECT COALESCE(SUM(action='blocked'),0), COALESCE(SUM(action='logged'),0)
 		FROM security_events
 		WHERE event_time >= ? AND event_time < ? AND `+services.AttackEventSQLPredicate("rule_triggered", "action"),
@@ -342,7 +343,7 @@ func securityOverviewDayWindowCounts(database *sql.DB, from, to time.Time) (bloc
 // （event_type='tcp' AND action=?——blocked/trust 由参数给定；检测拆分取
 // trust：L4 信任检测（id:12）审计行经摄取升格 logged→trust，logged 形态在
 // 生产不可达。to 为零值表示无上界）。
-func securityOverviewDayWindowTCPAction(database *sql.DB, from, to time.Time, action string) (int, error) {
+func securityOverviewDayWindowTCPAction(database securityOverviewQueryer, from, to time.Time, action string) (int, error) {
 	query := `SELECT COUNT(*) FROM security_events
 		WHERE event_type='tcp' AND action=? AND event_time >= ?`
 	args := []any{action, from.UTC().Format(securityOverviewEventTimeLayout)}
@@ -374,7 +375,7 @@ func clampedDelta(cur, prev int64) int64 {
 // 不在 map 中=0 基线）。「每规则末样本」经 MAX(id) 子查询连接取行（同时间戳
 // 双行时按写入序取末行，不依赖 SQLite bare-column 行为）。column 是包内常量
 // 白名单，非外部输入。
-func securityOverviewRuleMetricAnchorAt(database *sql.DB, at time.Time, column string) (map[string]int64, error) {
+func securityOverviewRuleMetricAnchorAt(database securityOverviewQueryer, at time.Time, column string) (map[string]int64, error) {
 	inner := `SELECT rule_id, MAX(id) AS id FROM metrics_history WHERE rule_id IS NOT NULL`
 	args := []any{}
 	if !at.IsZero() {
@@ -427,7 +428,7 @@ const (
 //
 // 两通道同公式语义：每规则 max(0, totalΔ − blockedΔ − loggedΔ) 后求和；
 // 无重置数据集上逐字段相等（对账钉测）。
-func securityOverviewNormalHTTPDiff(database *sql.DB, ydayStart, todayStart time.Time) (today, yesterday int, err error) {
+func securityOverviewNormalHTTPDiff(database securityOverviewQueryer, ydayStart, todayStart time.Time) (today, yesterday int, err error) {
 	todayDate := securityOverviewLocalDate(todayStart)
 	ydayDate := securityOverviewLocalDate(ydayStart)
 	// 今日窗口：[今日 0 点, 最新样本)——聚合行 local_date >= 今日日期。
@@ -467,7 +468,7 @@ func securityOverviewLocalDate(t time.Time) string {
 // [fromDate, toDate) 内是否有行（toDate 空=开右端，今日窗口到最新）。有行=
 // 该窗口聚合通道已激活；聚合表按日粒度独立保留，历史日行在位即代表该窗口
 // 走聚合（无行=功能上线前/新装，回落锚点差分）。
-func securityOverviewDailyAggWindowHasRows(database *sql.DB, fromDate, toDate string) (bool, error) {
+func securityOverviewDailyAggWindowHasRows(database securityOverviewQueryer, fromDate, toDate string) (bool, error) {
 	query := `SELECT EXISTS(SELECT 1 FROM metrics_daily_agg WHERE local_date >= ?`
 	args := []any{fromDate}
 	if toDate != "" {
@@ -484,7 +485,7 @@ func securityOverviewDailyAggWindowHasRows(database *sql.DB, fromDate, toDate st
 // 空=开右端）内逐规则正常请求求和：每规则窗口级 SUM(totalΔ−blockedΔ−loggedΔ)
 // 钳零后求和——与锚点差分的「每规则窗口内钳零」同构（无重置数据集对账恒
 // 等）。聚合行的差分增量在写侧已按采样点结算并含 /load 归零钳制。
-func securityOverviewDailyAggNormalSum(database *sql.DB, fromDate, toDate string) (int, error) {
+func securityOverviewDailyAggNormalSum(database securityOverviewQueryer, fromDate, toDate string) (int, error) {
 	query := `SELECT rule_id, SUM(requests_delta), SUM(blocked_delta), SUM(logged_delta)
 		FROM metrics_daily_agg WHERE local_date >= ?`
 	args := []any{fromDate}
@@ -518,7 +519,7 @@ func securityOverviewDailyAggNormalSum(database *sql.DB, fromDate, toDate string
 // securityOverviewNormalRuleSum 窗口 [from,to]（to 零值=最新样本）内逐规则
 // 正常请求求和：每规则 max(0, totalΔ − blockedΔ − loggedΔ)——三列同源自
 // lazybalancer_* 计数族，每规则独立钳制 /load 重置，逐规则钳零后求和。
-func securityOverviewNormalRuleSumRange(database *sql.DB, from, to time.Time) (int, error) {
+func securityOverviewNormalRuleSumRange(database securityOverviewQueryer, from, to time.Time) (int, error) {
 	totalAnchor, err := securityOverviewRuleMetricAnchorAt(database, to, securityOverviewColTotal)
 	if err != nil {
 		return 0, err
@@ -561,7 +562,7 @@ func securityOverviewNormalRuleSumRange(database *sql.DB, from, to time.Time) (i
 // 从 allowed 扣减；logged 列保留为归因明细（检测放行拆分可见性），写侧
 // 语义不变。写侧差分落库时已含重置钳制，读侧直接求和；per-rule 行只做
 // 归因明细，不参与全局求和。
-func securityOverviewNormalTCPDiff(database *sql.DB, ydayStart, todayStart time.Time) (today, yesterday int, err error) {
+func securityOverviewNormalTCPDiff(database securityOverviewQueryer, ydayStart, todayStart time.Time) (today, yesterday int, err error) {
 	layout := securityOverviewEventTimeLayout
 	if err := database.QueryRow(`SELECT COALESCE(SUM(allowed),0) FROM lb_l4_conn_history
 		WHERE rule_id='' AND timestamp >= ?`, todayStart.UTC().Format(layout)).Scan(&today); err != nil {
@@ -664,7 +665,7 @@ func securityOverviewAggRollupUsable(database *sql.DB, windowStartUTC time.Time,
 // 与原始表 event_time 秒级窗口同一日桶构造）；趋势与今日计数一样含「当前
 // 分钟截至最近一次固化」的事件。空 rule_triggered 事件写入侧照常聚进
 // rule 维度键（COALESCE ”），趋势求和不受影响。
-func loadOverviewAggregatesFromRollup(metricsDB *sql.DB, dayStarts []time.Time, today time.Time, now time.Time) (securityOverviewSourceAgg, error) {
+func loadOverviewAggregatesFromRollup(metricsDB securityOverviewQueryer, dayStarts []time.Time, today time.Time, now time.Time) (securityOverviewSourceAgg, error) {
 	const minuteLayout = "2006-01-02 15:04"
 	var firstErr error
 	track := func(err error) {
@@ -795,7 +796,7 @@ func loadOverviewAggregatesFromRollup(metricsDB *sql.DB, dayStarts []time.Time, 
 // 7 条逐日 COUNT 合并为单条窗口扫描（语义逐字保持，逐日边界 UTC 文本传参，
 // 等价性由现有趋势钉测钉住）；top-IP 排序补 client_ip 升序 tiebreak（并列
 // IP 展示顺序确定化，与增量重排的 Go 排序逐字对齐——严格对账的前提）。
-func loadOverviewAggregatesFromRaw(metricsDB *sql.DB, dayStarts []time.Time) (securityOverviewSourceAgg, error) {
+func loadOverviewAggregatesFromRaw(metricsDB securityOverviewQueryer, dayStarts []time.Time) (securityOverviewSourceAgg, error) {
 	const eventTimeLayout = "2006-01-02 15:04:05"
 	var firstErr error
 	track := func(err error) {
@@ -886,7 +887,7 @@ func loadOverviewAggregatesFromRaw(metricsDB *sql.DB, dayStarts []time.Time) (se
 // 覆盖、按 ≤10 个 IP 有界毫秒级；ip 维度 rollup 无规则维度、rule 维度
 // rollup 无 IP 维度，预聚合无法承载该细分（保留 raw 是结构与索引论证后的
 // 选择，非遗漏）。
-func loadTopIPFamilySubdivision(metricsDB *sql.DB, windowStartUTC string, topRows []topIPRow) (map[string]map[string]int, map[string]map[string]int, error) {
+func loadTopIPFamilySubdivision(metricsDB securityOverviewQueryer, windowStartUTC string, topRows []topIPRow) (map[string]map[string]int, map[string]map[string]int, error) {
 	familyCountsByIP := map[string]map[string]int{}
 	stageFamilyCountsByIP := map[string]map[string]int{}
 	if len(topRows) == 0 {
@@ -1074,6 +1075,13 @@ var securityOverviewAggRefreshWarnLast atomic.Int64
 // 模拟「重建期间摄取侧再次改判置位」——旧实现重建后无条件 Store(false)
 // 会把这次新置位一并吞掉（改判行 id ≤ 新水位，增量永不回溯）。
 var securityOverviewMutatedRebuildHookForTest func()
+
+// securityOverviewSnapshotSeamForTest 仅测试注入的快照缝：在水位元数据读取
+// 之后、聚合查询之前执行（生产恒 nil，零成本）。用于确定性模拟「全量重建
+// 窗口内的并发摄取提交」——提交发生的时刻在水位之后，重建聚合要么与水位
+// 同快照（看不到这批行，首次增量补齐一次），要么把它们既算进聚合又留给
+// 增量（双计）。
+var securityOverviewSnapshotSeamForTest func()
 
 func warnSecurityOverviewAggRefresh(err error) {
 	now := time.Now().UnixNano()
@@ -1394,38 +1402,66 @@ func cloneSecurityOverviewAggState(in securityOverviewAggState) securityOverview
 	return out
 }
 
+// securityOverviewQueryer 总览聚合读取面的最小查询接口：*sql.DB 与 *sql.Tx
+// 均满足。全量重建经只读事务（*sql.Tx，deferred BEGIN 单读快照）执行，增量
+// 与其余路径直接传 *sql.DB——两条路径共用同一组查询函数，查询函数不得感知
+// 句柄类型。
+type securityOverviewQueryer interface {
+	QueryRow(query string, args ...any) *sql.Row
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
 // computeSecurityOverviewAggregatesFull 全量重算：双路径取数（rollup/raw）+
 // top-IP 攻击族细分 + 日界窗口计数与正常请求差分 + 装配，并以本次数据状态
-// 铸造增量状态（水位=当时 MAX(id)、存活账本=当时全表行数）。fromRollup 由
-// 调用方传入（冷启动经可用性门判定；SWR 刷新按当前模式/切换语义强制）。
+// 铸造增量状态（水位=快照内 MAX(id)、存活账本=快照内窗口行数）。fromRollup
+// 由调用方传入（冷启动经可用性门判定；SWR 刷新按当前模式/切换语义强制）。
 // 水位元数据查询失败必须使整个构建失败——缺失水位的增量轨道会重复计数，
 // 不得带病入缓存。
+//
+// 全部读取持有同一个只读快照（WAL 下 deferred BEGIN）：水位、聚合、top-IP
+// 账本播种在同一事务内执行——聚合看到的行集与水位严格同界，构建窗口内并
+// 发摄取提交的行（id > 水位）对本事务不可见，由首次增量恰好补齐一次。若
+// 聚合脱离水位快照逐语句取数，水位之后提交的行会既进聚合又落入增量扫描
+// 区间（趋势/Top10/攻击族双计直到下次全量重建）。只读事务全程不取写锁，
+// 摄取侧并发写入不受阻塞。
 func computeSecurityOverviewAggregatesFull(metricsDB *sql.DB, dayStarts []time.Time, today time.Time, now time.Time, fromRollup bool) (securityOverviewAggregates, securityOverviewAggState, error) {
-	// 水位元数据**先于**聚合读取：先取 MAX(id)=M，再跑聚合查询——id ≤ M 的
-	// 行必然已提交、必然被聚合查询看到；M 之后插入的行 id > M，交给首次增量
-	// 扫描。逆序（先聚合后取水位）会让「聚合快照后、取水位前」插入的行既
-	// 不在基线又落在水位之下，永远缺计（破坏对账不变式）。
-	// 存活账本必须与核对侧（refreshSecurityOverviewAggIncremental 的窗口内
-	// COUNT）同口径：只数 event_time ≥ 窗口起点的行——全表 COUNT 会把窗口外
-	// 旧行（90 天保留 × 7 天窗口的常态）计入账本，使删除检测每轮误命中、
-	// 增量分支永不生效（回归钉测：窗口外行在场时增量必须真实生效）。
+	// ReadOnly 使驱动退回 deferred BEGIN（DSN 的 _txlock=immediate 只作用于
+	// 读写事务）：首条读语句锁定 WAL 单快照，之后所有语句读同一版本；
+	// 提交/回滚只释放读快照。
+	tx, txErr := metricsDB.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if txErr != nil {
+		return securityOverviewAggregates{}, securityOverviewAggState{}, txErr
+	}
+	defer tx.Rollback()
+
+	// 水位元数据与聚合查询同快照：MAX(id)=M 与聚合读到的行集严格同界——
+	// id ≤ M 的行必然已提交且被聚合查询看到；快照之外提交的行 id > M，交给
+	// 首次增量扫描恰好补齐一次。逆序（先聚合后取水位）会让「聚合快照后、
+	// 取水位前」插入的行既不在基线又落在水位之下，永远缺计（破坏对账不变
+	// 式）。存活账本必须与核对侧（refreshSecurityOverviewAggIncremental 的
+	// 窗口内 COUNT）同口径：只数 event_time ≥ 窗口起点的行——全表 COUNT 会
+	// 把窗口外旧行（90 天保留 × 7 天窗口的常态）计入账本，使删除检测每轮
+	// 误命中、增量分支永不生效（回归钉测：窗口外行在场时增量必须真实生效）。
 	var watermarkMaxID, watermarkTotal int64
-	if err := metricsDB.QueryRow(`SELECT (SELECT COALESCE(MAX(id),0) FROM security_events), (SELECT COUNT(*) FROM security_events WHERE event_time >= ?)`, dayStarts[0].UTC().Format(securityOverviewEventTimeLayout)).Scan(&watermarkMaxID, &watermarkTotal); err != nil {
+	if err := tx.QueryRow(`SELECT (SELECT COALESCE(MAX(id),0) FROM security_events), (SELECT COUNT(*) FROM security_events WHERE event_time >= ?)`, dayStarts[0].UTC().Format(securityOverviewEventTimeLayout)).Scan(&watermarkMaxID, &watermarkTotal); err != nil {
 		return securityOverviewAggregates{}, securityOverviewAggState{}, err
+	}
+	if hook := securityOverviewSnapshotSeamForTest; hook != nil {
+		hook()
 	}
 	var (
 		src    securityOverviewSourceAgg
 		srcErr error
 	)
 	if fromRollup {
-		src, srcErr = loadOverviewAggregatesFromRollup(metricsDB, dayStarts, today, now)
+		src, srcErr = loadOverviewAggregatesFromRollup(tx, dayStarts, today, now)
 	} else {
-		src, srcErr = loadOverviewAggregatesFromRaw(metricsDB, dayStarts)
+		src, srcErr = loadOverviewAggregatesFromRaw(tx, dayStarts)
 	}
 
 	// top10 逐 IP 攻击族细分：双路径都走原始表（理由见
 	// loadTopIPFamilySubdivision——有索引、有界、rollup 无对应维度）。
-	familyCountsByIP, stageFamilyCountsByIP, famErr := loadTopIPFamilySubdivision(metricsDB, dayStarts[0].UTC().Format(securityOverviewEventTimeLayout), src.topRows)
+	familyCountsByIP, stageFamilyCountsByIP, famErr := loadTopIPFamilySubdivision(tx, dayStarts[0].UTC().Format(securityOverviewEventTimeLayout), src.topRows)
 	if famErr != nil && srcErr == nil {
 		srcErr = famErr
 	}
@@ -1436,32 +1472,32 @@ func computeSecurityOverviewAggregatesFull(metricsDB *sql.DB, dayStarts []time.T
 	ydayStart := dayStarts[5]
 	todayDayStart := dayStarts[6]
 	var dayErr error
-	dayCounts.yesterdayBlocked, dayCounts.yesterdayDetected, dayErr = securityOverviewDayWindowCounts(metricsDB, ydayStart, todayDayStart)
+	dayCounts.yesterdayBlocked, dayCounts.yesterdayDetected, dayErr = securityOverviewDayWindowCounts(tx, ydayStart, todayDayStart)
 	if dayErr == nil {
 		// 昨日 TCP 检测：L4 信任检测（trust_detect）审计行经摄取升格为
 		// tcp+trust（与 HTTP stage0 DetectionOnly 对齐）；无该形态时为 0。
-		dayCounts.yesterdayDetectedTCP, dayErr = securityOverviewDayWindowTCPAction(metricsDB, ydayStart, todayDayStart, services.SecurityEventActionTrust)
+		dayCounts.yesterdayDetectedTCP, dayErr = securityOverviewDayWindowTCPAction(tx, ydayStart, todayDayStart, services.SecurityEventActionTrust)
 	}
 	if dayErr != nil && srcErr == nil {
 		srcErr = dayErr
 	}
-	dayCounts.yesterdayBlockedTCP, dayErr = securityOverviewDayWindowTCPAction(metricsDB, ydayStart, todayDayStart, "blocked")
+	dayCounts.yesterdayBlockedTCP, dayErr = securityOverviewDayWindowTCPAction(tx, ydayStart, todayDayStart, "blocked")
 	if dayErr != nil && srcErr == nil {
 		srcErr = dayErr
 	}
-	dayCounts.todayBlockedTCP, dayErr = securityOverviewDayWindowTCPAction(metricsDB, todayDayStart, time.Time{}, "blocked")
+	dayCounts.todayBlockedTCP, dayErr = securityOverviewDayWindowTCPAction(tx, todayDayStart, time.Time{}, "blocked")
 	if dayErr != nil && srcErr == nil {
 		srcErr = dayErr
 	}
-	dayCounts.todayDetectedTCP, dayErr = securityOverviewDayWindowTCPAction(metricsDB, todayDayStart, time.Time{}, services.SecurityEventActionTrust)
+	dayCounts.todayDetectedTCP, dayErr = securityOverviewDayWindowTCPAction(tx, todayDayStart, time.Time{}, services.SecurityEventActionTrust)
 	if dayErr != nil && srcErr == nil {
 		srcErr = dayErr
 	}
-	dayCounts.normalTodayHTTP, dayCounts.normalYesterdayHTTP, dayErr = securityOverviewNormalHTTPDiff(metricsDB, ydayStart, todayDayStart)
+	dayCounts.normalTodayHTTP, dayCounts.normalYesterdayHTTP, dayErr = securityOverviewNormalHTTPDiff(tx, ydayStart, todayDayStart)
 	if dayErr != nil && srcErr == nil {
 		srcErr = dayErr
 	}
-	dayCounts.normalTodayTCP, dayCounts.normalYesterdayTCP, dayErr = securityOverviewNormalTCPDiff(metricsDB, ydayStart, todayDayStart)
+	dayCounts.normalTodayTCP, dayCounts.normalYesterdayTCP, dayErr = securityOverviewNormalTCPDiff(tx, ydayStart, todayDayStart)
 	if dayErr != nil && srcErr == nil {
 		srcErr = dayErr
 	}
@@ -1478,7 +1514,7 @@ func computeSecurityOverviewAggregatesFull(metricsDB *sql.DB, dayStarts []time.T
 		// 没有它的历史累计会使增量 top-10 漏列或计数缩水（回归钉测：冲榜形态）。
 		// rollup 轨道增量不启用（rollup 读路径与原始表规模解耦），top-10 播种
 		// 仅作状态对齐，无增量消费面。
-		seedRows, seedErr := loadOverviewTopIPSeed(metricsDB, dayStarts[0].UTC().Format(securityOverviewEventTimeLayout))
+		seedRows, seedErr := loadOverviewTopIPSeed(tx, dayStarts[0].UTC().Format(securityOverviewEventTimeLayout))
 		if seedErr != nil {
 			return data, securityOverviewAggState{}, seedErr
 		}
@@ -1486,13 +1522,18 @@ func computeSecurityOverviewAggregatesFull(metricsDB *sql.DB, dayStarts []time.T
 			state.topIPs[row.ip] = topIPAccum{blocked: row.blocked, detected: row.detected, lastTime: row.lastTime}
 		}
 	}
+	// 只读事务正常收尾：Commit 失败（快照期间连接/库异常）按整轮失败上抛，
+	// 不得带残缺快照入缓存。
+	if err := tx.Commit(); err != nil {
+		return securityOverviewAggregates{}, securityOverviewAggState{}, err
+	}
 	return data, state, nil
 }
 
 // loadOverviewTopIPSeed 窗口内全量 per-IP 聚合（增量账本播种源，有界 500）：
 // 谓词/形状与 loadOverviewAggregatesFromRaw 的 top-IP 查询同口径，仅去展示
 // 截断（LIMIT 10）——账本必须覆盖「当前排名之外、靠新增事件冲榜」的候选。
-func loadOverviewTopIPSeed(metricsDB *sql.DB, windowStartUTC string) ([]topIPRow, error) {
+func loadOverviewTopIPSeed(metricsDB securityOverviewQueryer, windowStartUTC string) ([]topIPRow, error) {
 	rows, err := metricsDB.Query(`SELECT COALESCE(client_ip,''),
 		SUM(CASE WHEN action='blocked' THEN 1 ELSE 0 END) as b,
 		SUM(CASE WHEN action='logged' THEN 1 ELSE 0 END) as l,
@@ -1515,7 +1556,7 @@ func loadOverviewTopIPSeed(metricsDB *sql.DB, windowStartUTC string) ([]topIPRow
 
 // newSecurityOverviewAggState 由全量聚合结果铸造增量状态初值：日桶边界/标签、
 // 可累加结构（趋势桶/攻击族/top-IP 账本）与不可变窗口值。水位与存活账本由
-// 调用方回填（必须取自聚合读取之前的同一元数据查询）。
+// 调用方回填（必须取自与聚合查询同一只读快照的水位元数据）。
 func newSecurityOverviewAggState(dayStarts []time.Time, fromRollup bool, src securityOverviewSourceAgg, dayCounts securityOverviewAggregates) securityOverviewAggState {
 	state := securityOverviewAggState{
 		builtFromRollup:      fromRollup,

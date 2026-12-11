@@ -248,6 +248,31 @@ test('K TLS 证书详情重试成功后触发解析（验证块与预览不得�
   assert.ok(validate > assignKey, '回填后必须触发解析（derive 效果与正常加载路径一致）')
 })
 
+test('P 关闭自定义路由先列清单确认（取消回弹开关），空清单直接清', () => {
+  // 关闭即清空是后端有意语义（保存显式提交空集）；但已配置的路径规则不得在表单
+  // 层零提示蒸发——镜像同文件 dynamic_dns 上游清理形态：列条数与清单确认、取消
+  // 回弹开关（DESIGN_SPEC §20 后果披露）。
+  const body = section(page, 'const onCustomRoutesToggle', 'const updateRuleProxyTimeout')
+  assert.match(body, /if \(enabled\) return/, '开启分支零动作（播种单源在 PathRulesEditor）')
+  assert.match(body, /wizardForm\.path_rules\.length === 0/, '空清单直接清：无对象可披露，不算零提示清空')
+  const confirmAt = body.indexOf('ElMessageBox.confirm')
+  const clearAt = body.indexOf('wizardForm.path_rules = []')
+  assert.ok(confirmAt > 0 && clearAt > confirmAt, '清空只允许发生在确认分支（表单层提前清=零提示蒸发）')
+  const confirm = section(body, 'ElMessageBox.confirm', ').then(')
+  assert.match(confirm, /customRoutesOffLead/, '确认必须列将被清空的路径规则条数')
+  assert.match(confirm, /confirm-scope-list/, '清单走全局单源列表样式（§20-1）')
+  assert.match(body, /customRoutesOffConfirmTitle/, '确认框带标题词条')
+  assert.match(body, /wizardForm\.custom_routes_enabled = true/, '取消必须回弹开关')
+  // zh/en 母本钉（任一漂移必红）
+  assert.ok(code('src/locales/zh/rules.ts').includes('条路径规则将被清空'), '关闭清空确认文案必须在 zh 母本词条中')
+  assert.ok(code('src/locales/en/rules.ts').includes('clears the following'), 'en 母本须同批登记')
+  // R-1 判别自检：旧实现（零提示直接清，无确认无回弹）必须判红。
+  assert.equal(
+    /customRoutesOffLead[\s\S]*custom_routes_enabled = true/.test('if (!enabled) wizardForm.path_rules = []'),
+    false,
+  )
+})
+
 test('L 预览覆盖高级步全部可编辑项（请求体/Keepalive/代理超时/强制 HTTP1）', () => {
   const preview = section(page, ":title=\"t('common.app.rules.cfg.previewTitle')\"", '</el-descriptions>')
   assert.match(preview, /:label="t\('common\.app\.rules\.wizard\.bodySize'\)"/, '请求体大小 0=全局默认的特殊语义必须可核')
@@ -292,14 +317,23 @@ test('N 统计单飞锁在重试入口移交所有权（重试后不得永久冻
 })
 
 
-test('O PROXY V2 长说明走分区级说明块（不得行内导致换行错位）', () => {
-  // §26-5 修订：多句长说明 → 分区级说明块（置于「连接重试」分区标题下、每分区最多
-  // 一条），不再挂在 PROXY V2 字段下方成行。
-  const block = section(page, 'common.app.rules.wizard.connectRetry', 'caddyGlobalOverride')
-  assert.match(block, /<FormNote v-if="wizardForm\.protocol === 'tcp'" block>/)
-  assert.match(block, /<p>\{\{ t\('common\.app\.rules\.wizard\.proxyV2Hint'\) \}\}<\/p>/)
-  assert.doesNotMatch(block, /form-hint-inline[^\n]*proxyV2Hint/, '长说明不得用行内形态')
-  assert.doesNotMatch(block, /form-tip-line/, '控件下方成行说明已废止')
+test('O PROXY V2 长说明挂在 PROXY V2 字段（字段级块），连接重试分区标题下无说明块', () => {
+  // 说明三形态唯一口径（DESIGN_SPEC §27.36.1 第 1 条）：说明挂它解释的字段——
+  // 多句长说明=字段级块放该字段内容区；分区标题后不再挂说明块（此前整段说明
+  // 压在「连接重试」标题下，读起来像在解释重试配置）。行内/成行旧形态仍禁。
   const item = section(page, 'label="PROXY V2"', '</el-form-item>')
-  assert.doesNotMatch(item, /FormNote|form-tip/, 'PROXY V2 行内不再挂说明')
+  assert.match(item, /<el-switch v-model="wizardForm\.tcp_proxy_protocol" \/>/)
+  assert.match(
+    item,
+    /<FormNote block scope="field">\s*<p>\{\{ t\('common\.app\.rules\.wizard\.proxyV2Hint'\) \}\}<\/p>\s*<\/FormNote>/,
+    'PROXY v2 采信说明必须是字段内容区的字段级块',
+  )
+  assert.doesNotMatch(item, /form-hint-inline[^\n]*proxyV2Hint/, '长说明不得用行内形态')
+  assert.doesNotMatch(item, /form-tip-line/, '控件下方成行说明已废止')
+  const block = section(page, 'common.app.rules.wizard.connectRetry', 'caddyGlobalOverride')
+  assert.doesNotMatch(
+    block,
+    /<DialogSectionHeader[^>]*connectRetry'\)" \/>\s*<FormNote\b[^>]*\bblock\b/,
+    '分区标题下不再挂说明块',
+  )
 })

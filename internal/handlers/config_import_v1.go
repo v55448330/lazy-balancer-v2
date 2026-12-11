@@ -880,6 +880,10 @@ func (h *Handlers) ImportV1Config(c *gin.Context) {
 	}
 	rules, conversionWarnings := convertV1Rules(proxies, upstreams)
 	validRules, validationSkips, normalizations := validateConvertedV1Rules(rules, h.validateRuleListenPortForSave)
+	// 转换阶段软跳过与校验阶段跳过合并计数：两个转换跳过键的母本同写
+	// 「已跳过导入」，结果摘要的「跳过 N 条」与「已跳过规则」徽章必须与
+	// 告警同口径（只数校验阶段会少报）。
+	conversionSkips := countConversionSkips(conversionWarnings)
 	var allWarnings importWarnings
 	// v1CertificateWarnings 等产出的告警事实（importWarning），操作审计明细
 	// 与响应同取中文母本。
@@ -1029,7 +1033,7 @@ func (h *Handlers) ImportV1Config(c *gin.Context) {
 			// 出口共用 importPartialSuccess* 单源（此前 v1 自行内联两份同义文案，
 			// 措辞「，但」与单源的「（部分完成）：」分叉，只改单源会静默漂移）。
 			partialWarnings := append(append(importWarnings{}, allWarnings...), importPartialSuccessWarning(err))
-			partialData := importResultNoticeFields(v1RestoredCounts(imported, upstreamCount, tlsCount, len(validationSkips)), partialWarnings, disabledConflicts, false)
+			partialData := importResultNoticeFields(v1RestoredCounts(imported, upstreamCount, tlsCount, len(validationSkips)+conversionSkips), partialWarnings, disabledConflicts, false)
 			partialData["imported"] = imported
 			partialData["partial"] = true
 			c.JSON(http.StatusOK, importPartialSuccessResponse("导入", err).WithData(partialData))
@@ -1076,17 +1080,32 @@ func (h *Handlers) ImportV1Config(c *gin.Context) {
 		tlsSuffix = fmt.Sprintf("、TLS 规则 %d 条", tlsCount)
 	}
 	skipSuffix := ""
-	if len(validationSkips) > 0 {
-		skipSuffix = fmt.Sprintf("、跳过 %d 条", len(validationSkips))
+	skippedTotal := len(validationSkips) + conversionSkips
+	if skippedTotal > 0 {
+		skipSuffix = fmt.Sprintf("、跳过 %d 条", skippedTotal)
 	}
 	// 统计徽章与警告全部结构化下发（restored/notices/rule_warnings）：界面按词条
 	// 键渲染，不再解析 message 正文（2026-11-25 裁定：后端只下发稳定键与结构化
 	// 参数，文案由前端按界面语言渲染）。message 保留中文母本作日志/兼容口径。
-	successData := importResultNoticeFields(v1RestoredCounts(imported, upstreamCount, tlsCount, len(validationSkips)), allWarnings, disabledConflicts, false)
+	successData := importResultNoticeFields(v1RestoredCounts(imported, upstreamCount, tlsCount, skippedTotal), allWarnings, disabledConflicts, false)
 	successData["imported"] = imported
 	// 主文案走键化信封（此前是 Message 直写中文，靠「结构化弹框解析消费面」豁免）：
 	// 界面改读 restored，message 只留作日志/兼容口径，英文界面不再需要它。
 	c.JSON(http.StatusOK, apimsg.Envelope(0, "backup.v1ImportSucceeded", imported, upstreamCount, tlsSuffix, skipSuffix).WithData(successData))
+}
+
+// countConversionSkips 转换阶段软跳过计数（两个跳过键单源清单）：空域名与
+// 域名不可规范化两条告警的母本同写「已跳过导入」——摘要侧按键识别，不按
+// 文案子串判断（多语言裁定：后端文案不是判断条件）。key 为空=组合句告警
+// 节点（importNotice），不计。
+func countConversionSkips(warnings importWarnings) int {
+	skipped := 0
+	for _, w := range warnings {
+		if w.key == "backup.importRuleEmptyDomainSkipped" || w.key == "backup.importV1RuleDomainInvalidSkipped" {
+			skipped++
+		}
+	}
+	return skipped
 }
 
 // v1RestoredCounts v1 导入结果的结构化统计（与 message 同一组条数）：v1 只覆盖

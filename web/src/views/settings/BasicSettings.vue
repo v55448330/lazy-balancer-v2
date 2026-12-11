@@ -1700,7 +1700,9 @@ const resultStateFromResponse = (kind: 'restore' | 'import', res: ImportResponse
     ruleWarnings: data?.rule_warnings ?? [],
     reauth: data?.reauth_required === true,
     conflictsSummary: disabledConflicts.length > 0 ? t('app.settings.basic.conflictsDisabled', { count: disabledConflicts.length }) : '',
-    conflicts: disabledConflicts.map((conflict) => formatImportConflict(conflict, kind === 'restore')),
+    // 结果响应到达时冲突行已随事务落库为禁用态（冲突禁用在校验链内完成）：
+    // 还原与导入同一时态——完成时「已禁用」。预览路径（响应未到）才是将来时。
+    conflicts: disabledConflicts.map((conflict) => formatImportConflict(conflict, true)),
   }
 }
 

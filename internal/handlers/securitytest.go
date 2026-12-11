@@ -2,7 +2,7 @@ package handlers
 
 // 安全策略测试：入口在安全策略页，规则必选。先选请求方式——真实请求只能选该规则
 // 已绑定的策略（请求走线上完整链路，策略集合无法临时改变），模拟请求可以任选策略
-//（用所选策略渲染安全链后交给独立引擎求值）。
+//（按所选策略的配置对示例请求做判定，不编译规则引擎）。
 
 import (
 	"context"
@@ -249,8 +249,9 @@ func parseSecurityTestSample(c *gin.Context, req *securityTestRequest) (services
 	return sample, true
 }
 
-// TestSecuritySimulate 模拟请求：用所选策略渲染站点安全链，独立引擎求值；不碰运行
-// 配置、不产生安全事件。未绑定的策略排在绑定策略之后（绑定执行序优先）。
+// TestSecuritySimulate 模拟请求：按所选策略的配置对示例请求做判定（不编译规则引擎，
+// 求值范围与中断判定跟引擎同判据）；不碰运行配置、不产生安全事件。未绑定的策略排在
+// 绑定策略之后（绑定执行序优先）。
 func (h *Handlers) TestSecuritySimulate(c *gin.Context) {
 	in, ok := h.parseSecurityTestRequest(c, false)
 	if !ok {
@@ -500,12 +501,14 @@ func policyForSiteTestOptions(policyID int) *securityTestOptionsPolicy {
 	case models.PolicyTypeStage1, models.PolicyTypeStage3, models.PolicyTypeMixed:
 		p.WAF = full.Mode != "off"
 	}
-	p.IPControl = full.IPACLEnabled || !full.IPWhitelistEnabled
-	var countries, rules []json.RawMessage
+	// 摘要位与策略列表同源：「IP 访问控制」按 SecurityPolicyHasIPControl（信任名单配了条目
+	// 也算；引用名单装载失败、策略会被跳过渲染则不算），自定义规则条数只数启用且可发射
+	// 的引用（已禁用、已不存在的引用不计）。
+	p.IPControl = services.SecurityPolicyHasIPControl(full)
+	var countries []json.RawMessage
 	_ = json.Unmarshal(full.GeoIPCountries, &countries)
-	_ = json.Unmarshal(full.CustomRules, &rules)
 	p.GeoIP = full.GeoIPMode != "off" && len(countries) > 0
-	p.CustomRules = len(rules)
+	p.CustomRules = services.CountEnabledCustomRules(full.CustomRules)
 	p.CC = full.CCDetectEnabled || (full.HumanVerifyMode != "" && full.HumanVerifyMode != "off")
 	return p
 }

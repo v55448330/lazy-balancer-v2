@@ -1056,10 +1056,10 @@ const fetchMCPTools = async (): Promise<void> => {
 
 const copyRestBase = async (): Promise<void> => {
   if (await copyText(restBaseURL)) {
-    toast.success(t('common.app.views.keys.mcpUrlCopied'))
+    toast.success(t('common.app.views.keys.restUrlCopied'))
     return
   }
-  toast.error(t('common.app.views.keys.copyUrlFailed'))
+  toast.error(t('common.app.views.keys.restUrlCopyFailed'))
 }
 
 const copyMCPServiceURL = async (): Promise<void> => {

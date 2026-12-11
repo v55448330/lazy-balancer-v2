@@ -803,6 +803,7 @@ export default {
       "policy_whitelist": "请求 IP 在该策略的白名单内",
       "acl_deny": "请求 IP 在访问控制拒绝名单内",
       "acl_allow_only": "请求 IP 不在访问控制允许名单内",
+      "acl_bypass": "请求 IP 在访问控制绕过名单内，本策略的规则不会中断请求",
       "blacklist": "请求 IP 在黑名单内",
       "geoip_deny": "请求 IP 所属地域被地域规则拒绝",
       "geoip_allow": "请求 IP 所属地域不在地域允许名单内",

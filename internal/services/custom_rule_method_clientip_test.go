@@ -9,10 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/corazawaf/coraza/v3"
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -350,10 +353,98 @@ type fakeStore struct{}
 func (fakeStore) Query(string, ...any) (*sql.Rows, error) { return nil, errors.New("not used") }
 func (fakeStore) QueryRow(string, ...any) *sql.Row        { return nil }
 
-// 规则测试：请求体条件（表单 / JSON / XML）必须能命中；命中判定只认本规则 id。
-
+// emitCustomRuleText 把单条规则（不带策略上下文）发射成 SecRule 文本（空串=规则被发射侧跳过）。
 func emitCustomRuleText(cr models.CustomRule) string {
 	var sb strings.Builder
-	emitCustomRules(&sb, []models.CustomRule{cr}, 0)
+	emitCustomRules(&sb, []models.CustomRule{cr}, 0, 0)
 	return strings.TrimSpace(sb.String())
+}
+
+// ---------- 投影命名：没写 id 的规则跨策略不得撞名 ----------
+
+var clientIPProjectionPathRe = regexp.MustCompile(`@ipListFast ([^"]+)`)
+
+// clientIPProjectionPath 取渲染产物里来源 IP 投影的文件路径。
+func clientIPProjectionPath(t *testing.T, directives string) string {
+	t.Helper()
+	m := clientIPProjectionPathRe.FindStringSubmatch(directives)
+	if len(m) != 2 {
+		t.Fatalf("渲染产物里没有来源 IP 投影:\n%s", directives)
+	}
+	return m[1]
+}
+
+// 内嵌在策略里的规则对象（接口直接提交规则对象数组、导入、集群同步都会带来）发射 id 与
+// 投影 scope 不能只看对象自带的 id：没写 id 时发射 id 是每次发射从头编号的合成号，两条
+// 策略各带一条时同为 1000001；带了 id 时两条策略也可以带同 id 不同内容的对象（或与库内
+// 同 id 的规则内容不同）。来源 IP 投影必须把内嵌对象按策略分开——落到同一个文件时，后
+// 渲染的策略会覆盖先渲染的名单（该拦的不拦、不该拦的拦）。按 ID 数组引用库内规则的多个
+// 策略仍共用一份投影。
+func TestCustomRuleProjection_idLessRuleDoesNotCollideAcrossPolicies(t *testing.T) {
+	setupIsolatedDB(t)
+	withIPListDataDir(t)
+	embedded := func(pattern string) json.RawMessage {
+		raw, _ := json.Marshal([]map[string]any{{
+			"name": "名单内拦截", "enabled": true, "action": "block", "score": 5, "condition_logic": "and",
+			"conditions": []map[string]any{{"target": "client_ip", "operator": "in", "pattern": pattern}},
+		}})
+		return raw
+	}
+	a := &models.SecurityPolicy{ID: 61, Name: "策略 A", Mode: "custom_only", AnomalyThreshold: 5, CustomRules: embedded("203.0.113.0/24")}
+	b := &models.SecurityPolicy{ID: 62, Name: "策略 B", Mode: "custom_only", AnomalyThreshold: 5, CustomRules: embedded("198.51.100.0/24")}
+	dA := mustDirectives(BuildCorazaDirectives(a, nil, "", true, 0, "lb_x"))
+	dB := mustDirectives(BuildCorazaDirectives(b, nil, "", true, 0, "lb_x"))
+	pathA, pathB := clientIPProjectionPath(t, dA), clientIPProjectionPath(t, dB)
+	if pathA == pathB {
+		t.Fatalf("两条策略的来源 IP 投影落到了同一个文件，后渲染的会覆盖先渲染的名单: %q", pathA)
+	}
+	for path, want := range map[string]string{pathA: "203.0.113.0/24", pathB: "198.51.100.0/24"} {
+		got, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(got), want) {
+			t.Fatalf("投影 %s 的内容应含 %s: %q err=%v", path, want, got, err)
+		}
+	}
+	// 真实引擎：策略 A 的引擎只拦 A 名单里的来源
+	if interrupted, _ := runEngineDirectives(t, dA, sampleRequest{Method: "GET", URI: "/", ClientIP: "203.0.113.9"}, ""); !interrupted {
+		t.Fatalf("策略 A 名单内的来源应被策略 A 拦截（投影 %s）", pathA)
+	}
+	if interrupted, _ := runEngineDirectives(t, dA, sampleRequest{Method: "GET", URI: "/", ClientIP: "198.51.100.9"}, ""); interrupted {
+		t.Fatalf("策略 B 名单内的来源不应被策略 A 拦截（投影 %s）", pathA)
+	}
+
+	// 内嵌对象即使带 id 也按策略分开
+	embeddedWithID := func(pattern string) json.RawMessage {
+		raw, _ := json.Marshal([]map[string]any{{
+			"id": 77, "name": "内嵌带 id", "enabled": true, "action": "block", "score": 5, "condition_logic": "and",
+			"conditions": []map[string]any{{"target": "client_ip", "operator": "in", "pattern": pattern}},
+		}})
+		return raw
+	}
+	e := &models.SecurityPolicy{ID: 65, Name: "策略 E", Mode: "custom_only", AnomalyThreshold: 5, CustomRules: embeddedWithID("203.0.113.0/24")}
+	f := &models.SecurityPolicy{ID: 66, Name: "策略 F", Mode: "custom_only", AnomalyThreshold: 5, CustomRules: embeddedWithID("198.51.100.0/24")}
+	dE := mustDirectives(BuildCorazaDirectives(e, nil, "", true, 0, "lb_x"))
+	dF := mustDirectives(BuildCorazaDirectives(f, nil, "", true, 0, "lb_x"))
+	pathE, pathF := clientIPProjectionPath(t, dE), clientIPProjectionPath(t, dF)
+	if pathE == pathF {
+		t.Fatalf("两条策略各带一条同 id 的内嵌规则，来源 IP 投影落到了同一个文件: %q", pathE)
+	}
+	if interrupted, _ := runEngineDirectives(t, dE, sampleRequest{Method: "GET", URI: "/", ClientIP: "203.0.113.9"}, ""); !interrupted {
+		t.Fatalf("策略 E 名单内的来源应被策略 E 拦截（投影 %s）", pathE)
+	}
+	if interrupted, _ := runEngineDirectives(t, dE, sampleRequest{Method: "GET", URI: "/", ClientIP: "198.51.100.9"}, ""); interrupted {
+		t.Fatalf("策略 F 名单内的来源不应被策略 E 拦截（投影 %s）", pathE)
+	}
+
+	// 按 ID 数组引用库内同一条规则的多个策略：仍共用一份投影
+	if _, err := db.DB.Exec(`INSERT INTO security_custom_rules (id,name,action,condition_logic,conditions) VALUES (77,'库内规则','block','and',?)`,
+		`[{"target":"client_ip","operator":"in","pattern":"192.0.2.0/24"}]`); err != nil {
+		t.Fatal(err)
+	}
+	c := &models.SecurityPolicy{ID: 63, Name: "策略 C", Mode: "custom_only", AnomalyThreshold: 5, CustomRules: json.RawMessage(`[77]`)}
+	d := &models.SecurityPolicy{ID: 64, Name: "策略 D", Mode: "custom_only", AnomalyThreshold: 5, CustomRules: json.RawMessage(`[77]`)}
+	pathC := clientIPProjectionPath(t, mustDirectives(BuildCorazaDirectives(c, nil, "", true, 0, "lb_x")))
+	pathD := clientIPProjectionPath(t, mustDirectives(BuildCorazaDirectives(d, nil, "", true, 0, "lb_x")))
+	if pathC != pathD {
+		t.Fatalf("引用库内同一条规则的两个策略应共用一份投影: %q / %q", pathC, pathD)
+	}
 }

@@ -23,15 +23,17 @@ type taskHistoryResponse struct {
 	Code int `json:"code"`
 	Data struct {
 		Runs []struct {
-			ID         int64  `json:"id"`
-			TaskID     string `json:"task_id"`
-			Family     string `json:"family"`
-			Trigger    string `json:"trigger"`
-			Status     string `json:"status"`
-			Message    string `json:"message"`
-			StartedAt  string `json:"started_at"`
-			FinishedAt string `json:"finished_at"`
-			DurationMs int64  `json:"duration_ms"`
+			ID            int64    `json:"id"`
+			TaskID        string   `json:"task_id"`
+			Family        string   `json:"family"`
+			Trigger       string   `json:"trigger"`
+			Status        string   `json:"status"`
+			Message       string   `json:"message"`
+			StartedAt     string   `json:"started_at"`
+			FinishedAt    string   `json:"finished_at"`
+			DurationMs    int64    `json:"duration_ms"`
+			MessageKey    string   `json:"message_key"`
+			MessageParams []string `json:"message_params"`
 		} `json:"runs"`
 	} `json:"data"`
 }
@@ -292,5 +294,72 @@ func TestCertJobTimes_listShowsUpdatedAtHistoryKeepsInterval(t *testing.T) {
 	if lastRun.StartedAt != "2026-10-20 12:00:05" || lastRun.FinishedAt != "2026-10-20 12:00:05" || lastRun.DurationMs != 0 {
 		t.Fatalf("列表时间=(%q,%q,%d), want started=finished=updated_at(12:00:05)/duration=0",
 			lastRun.StartedAt, lastRun.FinishedAt, lastRun.DurationMs)
+	}
+}
+
+// Given 一条带稳定键与槽位参数的 cert_jobs 失败行（与列表 last_run 的
+// message_key/message_params 同源）。
+// When 请求 cert-job 历史。
+// Then 历史行必须随行下发同一组键与参数——键化渲染（storedMessageText）
+// 在英文界面要靠它把历史表与详情面板渲染成同一种语言；键丢在历史端点会让
+// 同一弹框「面板英文、历史表中文」。
+func TestGetSystemTaskHistory_certJobRowCarriesMessageKey(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	useTaskHistoryShanghaiLocation(t)
+
+	result, err := db.DB.Exec(`INSERT INTO cert_jobs (rule_id, domain, status, message, message_key, message_params, created_at, updated_at)
+		VALUES ('lb_histkey','hist-key.example.test','failed','CA 签发失败: dial tcp 203.0.113.9:443: i/o timeout',
+		        'cert.jobIssuanceFailed','["dial tcp 203.0.113.9:443: i/o timeout"]',
+		        '2026-10-20T04:00:00Z','2026-10-20T04:00:05Z')`)
+	if err != nil {
+		t.Fatalf("seed cert job with key: %v", err)
+	}
+	jobID, err := result.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	recorder, response := getTaskHistory(t, h.GetSystemTaskHistory, "cert-job:"+strconv.FormatInt(jobID, 10))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s, want 200", recorder.Code, recorder.Body.String())
+	}
+	if len(response.Data.Runs) != 1 {
+		t.Fatalf("runs=%d, want 1", len(response.Data.Runs))
+	}
+	run := response.Data.Runs[0]
+	if run.MessageKey != "cert.jobIssuanceFailed" {
+		t.Fatalf("历史行 message_key=%q, want cert.jobIssuanceFailed（历史端点不得丢稳定键）", run.MessageKey)
+	}
+	if len(run.MessageParams) != 1 || run.MessageParams[0] != "dial tcp 203.0.113.9:443: i/o timeout" {
+		t.Fatalf("历史行 message_params=%v, want [dial tcp 203.0.113.9:443: i/o timeout]（槽位参数随行下发）", run.MessageParams)
+	}
+}
+
+// 边界形状：无键的 cert_jobs 行（message_key 为 NULL）历史行不带键字段——
+// 前端 storedMessageText 回落 message 原文（预期形态，不是错误）。
+func TestGetSystemTaskHistory_certJobRowWithoutKeyFallsBackToMessage(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	useTaskHistoryShanghaiLocation(t)
+
+	result, err := db.DB.Exec(`INSERT INTO cert_jobs (rule_id, domain, status, message, created_at, updated_at)
+		VALUES ('lb_histnokey','hist-nokey.example.test','issued','签发完成','2026-10-20T04:00:00Z','2026-10-20T04:00:05Z')`)
+	if err != nil {
+		t.Fatalf("seed cert job without key: %v", err)
+	}
+	jobID, err := result.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	recorder, response := getTaskHistory(t, h.GetSystemTaskHistory, "cert-job:"+strconv.FormatInt(jobID, 10))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s, want 200", recorder.Code, recorder.Body.String())
+	}
+	run := response.Data.Runs[0]
+	if run.MessageKey != "" || len(run.MessageParams) != 0 {
+		t.Fatalf("无键行 message_key/params=(%q,%v), want 空（omitempty 不下发键字段）", run.MessageKey, run.MessageParams)
+	}
+	if run.Message != "签发完成" {
+		t.Fatalf("无键行 message=%q, want 原文随行", run.Message)
 	}
 }

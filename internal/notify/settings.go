@@ -121,12 +121,26 @@ func toArgs(keys []string) []any {
 	return out
 }
 
-// MCPEnabled MCP 推送通道全局开关（notify.mcp_enabled，'1'=开）。
-func MCPEnabled() bool { return GetSetting(KeyMCPEnabled) == "1" }
+// MCPEnabled MCP 推送通道全局开关（notify.mcp_enabled，'1'=开）。显示与执行
+// 的同一单源：GET /notification/settings 显示侧直接读本函数，执行侧
+// mcpserver.MCPSwitchEnabled 委托本函数——两侧必须对同一键给出同值。表/行
+// 缺失或读失败按启用（全新库出厂稳态=启用；开关是便利层，故障不得让面板
+// 谎报「已停用」而 /mcp 实际放行）。命中行时仅 '1' 启用（'0'/异常字符串
+// 一律停用，与写侧只落 '1'/'0' 对称，避免意外值 fail-open）。
+func MCPEnabled() bool {
+	if db.DB == nil {
+		return true
+	}
+	var value string
+	if err := db.DB.QueryRow(`SELECT value FROM notify_settings WHERE key=?`, KeyMCPEnabled).Scan(&value); err != nil {
+		return true
+	}
+	return value == "1"
+}
 
 // APIEnabled REST API 密钥接入全局开关（notify.api_enabled，'1'=开；
-// 缺行/读失败按启用——与 MCPEnabled 同语义，停用只影响 API Key 认证的
-// REST 请求，JWT 面板会话不受影响）。
+// 缺行/读失败按启用——与 MCPEnabled 同为缺行启用语义，停用只影响 API Key
+// 认证的 REST 请求，JWT 面板会话不受影响）。
 func APIEnabled() bool {
 	v := GetSetting(KeyAPIEnabled)
 	return v == "" || v == "1"

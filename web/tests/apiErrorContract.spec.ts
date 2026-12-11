@@ -109,6 +109,7 @@ type PayloadKind =
  *   clusterErrorKeyedResponse(status, key, cause)
  *   internalErrorKeyed(tag, status, key, cause)
  *   clusterError(c, status, message, err) / clusterErrorKeyed(c, status, message, key, err)
+ *   serviceErrResponse(status, err)——服务层校验错误：带键按键 + 参数下发，否则原文直出，业务码恒等于 status
  */
 const ASSEMBLER_STATUS: ReadonlyArray<readonly [RegExp, number]> = [
   [/^securityErrKeyed\(\s*((?:http\.Status[A-Za-z]+)|[A-Za-z_][\w.]*|\d+)\s*,/, 1],
@@ -116,6 +117,7 @@ const ASSEMBLER_STATUS: ReadonlyArray<readonly [RegExp, number]> = [
   [/^internalErrorKeyed\(\s*[^,]+,\s*((?:http\.Status[A-Za-z]+)|[A-Za-z_][\w.]*|\d+)\s*,/, 1],
   [/^clusterErrorKeyed\(\s*[^,]+,\s*((?:http\.Status[A-Za-z]+)|[A-Za-z_][\w.]*|\d+)\s*,/, 1],
   [/^clusterError\(\s*[^,]+,\s*((?:http\.Status[A-Za-z]+)|[A-Za-z_][\w.]*|\d+)\s*,/, 1],
+  [/^serviceErrResponse\(\s*((?:http\.Status[A-Za-z]+)|[A-Za-z_][\w.]*|\d+)\s*,/, 1],
 ]
 
 const classifyPayload = (rest: string): PayloadKind => {

@@ -331,7 +331,10 @@
                   <StatusTag :tone="taskResultTone(row.status)">{{ statusResultLabel(row.status) }}</StatusTag>
                 </template>
               </el-table-column>
-              <el-table-column prop="message" :label="t('app.settings.taskMonitor.col.message')" min-width="120" show-overflow-tooltip />
+              <!-- 消息列走键化渲染（storedMessageText）：cert-job 历史行带键时按界面语言渲染，引擎族行/无键行回落原文——与上方详情面板同一入口，英文界面同弹框语言一致。 -->
+              <el-table-column :label="t('app.settings.taskMonitor.col.message')" min-width="120" show-overflow-tooltip>
+                <template #default="{ row }">{{ storedMessageText(row) }}</template>
+              </el-table-column>
             </el-table>
           </div>
         </section>
@@ -436,6 +439,9 @@ interface RunRecord {
   started_at: string; finished_at: string; duration_ms: number
   // stage/entry_count 恒零死列已随后端删除——不再声明。
   message?: string
+  // cert-job 历史行随行下发键化三元组（与列表 last_run 同形）；引擎族行无键，回落 message 原文。
+  message_key?: string
+  message_params?: string[]
 }
 
 // 24h 分小时桶（GET /system/tasks/stats-24h-series；配置时区墙面小时，后端已对齐）

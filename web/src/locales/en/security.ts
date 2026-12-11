@@ -803,6 +803,7 @@ export default {
       "policy_whitelist": "Request IP is whitelisted by this policy",
       "acl_deny": "Request IP is in the access-control deny list",
       "acl_allow_only": "Request IP is outside the access-control allow list",
+      "acl_bypass": "Request IP is in the access-control bypass list, rules of this policy will not interrupt the request",
       "blacklist": "Request IP is blacklisted",
       "geoip_deny": "Request IP region is denied by the geo rule",
       "geoip_allow": "Request IP region is outside the geo allow list",

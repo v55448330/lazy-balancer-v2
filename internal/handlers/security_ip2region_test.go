@@ -5,12 +5,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/config"
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/notify"
 	"lazy-balancer-v2/internal/services"
 )
 
@@ -187,6 +189,39 @@ func TestSetIP2RegionV6Enabled_reloadFailureNoteRedacted(t *testing.T) {
 	}
 	if !strings.Contains(resp.Message, "<Caddy admin 端点>") {
 		t.Fatalf("message=%q, want 脱敏占位（RedactCaddyAdminEndpoint 同口径）", resp.Message)
+	}
+}
+
+// 开关「已保存但重载失败」时库设置变更事件照样要发——事件随「已保存」事实（与默认策略
+// 应用、名单热路径的退化分支同口径），订阅方不会因为一次重载失败漏掉这次变更。
+func TestSetIP2RegionV6Enabled_reloadFailureStillPublishesNotify(t *testing.T) {
+	setupIP2RegionHandlerTest(t)
+	withIsolatedGlobal(t) // 本函数体直写 notifyPublish seam（守卫按函数体扫描）
+	var mu sync.Mutex
+	var events []notify.Event
+	oldPublish := notifyPublish
+	notifyPublish = func(evt notify.Event) {
+		mu.Lock()
+		events = append(events, evt)
+		mu.Unlock()
+	}
+	t.Cleanup(func() { notifyPublish = oldPublish })
+
+	dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	adminURL := dead.URL
+	dead.Close()
+	h := &Handlers{cfg: &config.Config{CaddyAdminURL: adminURL}, caddyService: services.NewCaddyService(adminURL)}
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.PUT("/security/ip2region/v6-enabled", h.SetIP2RegionV6Enabled)
+	rec := putJSON(t, router, "/security/ip2region/v6-enabled", map[string]any{"enabled": true})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "已保存，但重载 Caddy 配置失败") {
+		t.Fatalf("status=%d body=%s，want 200 退化保存", rec.Code, rec.Body.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(events) != 1 || events[0].Type != notify.EvtLibSettingsChanged {
+		t.Fatalf("退化保存的事件=%+v，want 单条 EvtLibSettingsChanged", events)
 	}
 }
 

@@ -798,3 +798,117 @@ func TestImportV1Config_rejectsConcurrentImport(t *testing.T) {
 		t.Fatalf("body=%s, want 导入进行中文案", response.Body.String())
 	}
 }
+
+// 混合备份：转换阶段软跳过（空域名 + 域名不可规范化）必须计入「跳过 N 条」
+// 与「已跳过规则」徽章——两条跳过告警与校验阶段跳过的母本同写「已跳过导入」，
+// 摘要只数校验阶段会让同一响应里徽章数 < 同文「已跳过」的告警条数（少报）。
+func TestImportV1Config_countsConversionSkipsInSkippedTotal(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	gin.SetMode(gin.TestMode)
+	backup := `{
+		"proxy_config":{"config":[
+			{"pk":1,"fields":{"proxy_name":"conv-empty-domain","protocol":true,"listen":8451,"server_name":"","status":true,"upstream_list":[1]}},
+			{"pk":2,"fields":{"proxy_name":"conv-ip-domain","protocol":true,"listen":8452,"server_name":"192.0.2.9","status":true,"upstream_list":[2]}},
+			{"pk":3,"fields":{"proxy_name":"conv-valid-a","protocol":true,"listen":8453,"server_name":"valid-a.example.test","status":true,"upstream_list":[3]}},
+			{"pk":4,"fields":{"proxy_name":"conv-valid-b","protocol":true,"listen":8454,"server_name":"valid-b.example.test","status":true,"upstream_list":[4]}}
+		]},
+		"upstream_config":{"config":[
+			{"pk":1,"fields":{"status":true,"address":"127.0.0.1","port":9101,"weight":100}},
+			{"pk":2,"fields":{"status":true,"address":"127.0.0.1","port":9102,"weight":100}},
+			{"pk":3,"fields":{"status":true,"address":"127.0.0.1","port":9103,"weight":100}},
+			{"pk":4,"fields":{"status":true,"address":"127.0.0.1","port":9104,"weight":100}}
+		]}
+	}`
+	router := gin.New()
+	router.POST("/config/import/v1", h.ImportV1Config)
+	request := httptest.NewRequest(http.MethodPost, "/config/import/v1", strings.NewReader(backup))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("import status=%d body=%s, want 200", response.Code, response.Body.String())
+	}
+	var payload struct {
+		Data struct {
+			Restored []struct {
+				Key   string `json:"key"`
+				Count int    `json:"count"`
+			} `json:"restored"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode: %v body=%s", err, response.Body.String())
+	}
+	skipped, badgeSeen := 0, false
+	for _, r := range payload.Data.Restored {
+		if r.Key == "backup.restoredSkippedRules" {
+			badgeSeen, skipped = true, r.Count
+		}
+	}
+	if !badgeSeen {
+		t.Fatalf("restored 缺少已跳过规则徽章（converted+validation 跳过必须合并计数）: %+v", payload.Data.Restored)
+	}
+	if skipped != 2 {
+		t.Fatalf("skipped=%d, want 2（空域名 + 不可规范化域名两条转换阶段跳过）", skipped)
+	}
+	if !strings.Contains(response.Body.String(), "跳过 2 条") {
+		t.Fatalf("message 缺少「跳过 2 条」: %s", response.Body.String())
+	}
+	// 两条坏规则不落库、两条合法落库（跳过计数与实际落库对账）。
+	var badRules int
+	if err := db.DB.QueryRow("SELECT COUNT(*) FROM lb_rules WHERE name IN ('conv-empty-domain','conv-ip-domain')").Scan(&badRules); err != nil {
+		t.Fatal(err)
+	}
+	var goodRules int
+	if err := db.DB.QueryRow("SELECT COUNT(*) FROM lb_rules WHERE name IN ('conv-valid-a','conv-valid-b')").Scan(&goodRules); err != nil {
+		t.Fatal(err)
+	}
+	if badRules != 0 || goodRules != 2 {
+		t.Fatalf("落库对账: bad=%d good=%d, want 0/2", badRules, goodRules)
+	}
+}
+
+// 回归：零跳过（纯合法备份）不占徽章位、message 不出现「跳过」段。
+func TestImportV1Config_zeroSkipsOmitBadge(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	gin.SetMode(gin.TestMode)
+	backup := `{
+		"proxy_config":{"config":[
+			{"pk":1,"fields":{"proxy_name":"clean-rule-a","protocol":true,"listen":8461,"server_name":"clean-a.example.test","status":true,"upstream_list":[1]}},
+			{"pk":2,"fields":{"proxy_name":"clean-rule-b","protocol":true,"listen":8462,"server_name":"clean-b.example.test","status":true,"upstream_list":[2]}}
+		]},
+		"upstream_config":{"config":[
+			{"pk":1,"fields":{"status":true,"address":"127.0.0.1","port":9111,"weight":100}},
+			{"pk":2,"fields":{"status":true,"address":"127.0.0.1","port":9112,"weight":100}}
+		]}
+	}`
+	router := gin.New()
+	router.POST("/config/import/v1", h.ImportV1Config)
+	request := httptest.NewRequest(http.MethodPost, "/config/import/v1", strings.NewReader(backup))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("import status=%d body=%s, want 200", response.Code, response.Body.String())
+	}
+	var payload struct {
+		Data struct {
+			Restored []struct {
+				Key string `json:"key"`
+			} `json:"restored"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode: %v body=%s", err, response.Body.String())
+	}
+	for _, r := range payload.Data.Restored {
+		if r.Key == "backup.restoredSkippedRules" {
+			t.Fatalf("零跳过不得出现已跳过徽章: %+v", payload.Data.Restored)
+		}
+	}
+	if strings.Contains(response.Body.String(), "跳过") {
+		t.Fatalf("零跳过 message 不得含「跳过」段: %s", response.Body.String())
+	}
+}

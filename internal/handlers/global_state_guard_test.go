@@ -203,6 +203,8 @@ func captureHandlerGlobalSeams() map[string]any {
 		"queryThreatRecentBlocked": handlerGlobalPointer(queryThreatRecentBlocked),
 		// 安全总览改判重建并发窗口注入缝。
 		"securityOverviewMutatedRebuildHookForTest": handlerGlobalPointer(securityOverviewMutatedRebuildHookForTest),
+		// 安全总览全量重建的读快照缝（水位元数据读取之后、聚合之前注入）。
+		"securityOverviewSnapshotSeamForTest": handlerGlobalPointer(securityOverviewSnapshotSeamForTest),
 		// 事务补发缝。
 		"rollbackLeakedTx": handlerGlobalPointer(rollbackLeakedTx),
 		// 安全写收尾事件发布缝（热路径/默认策略批量 apply 的事件发布入口）。

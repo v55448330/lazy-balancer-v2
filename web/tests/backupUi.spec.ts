@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import ts from 'typescript'
 
+import zhSettings from '../src/locales/zh/settings.ts'
 import {
   BACKUP_SECTIONS,
   BACKUP_SECTION_TABLES,
@@ -213,6 +215,50 @@ test('分类选择统一走 query，纯 JSON 请求体不被改写', () => {
   assert.ok(!importBody.includes('parsed.sections'), '导入不得改写体内 sections')
 })
 
+/** zh 词条树取词（点路径 + {x} 插值）；取不到即抛错（断言报缺失，不静默回落）。 */
+const zhT = (key: string, params?: Record<string, unknown>): string => {
+  let node: unknown = zhSettings
+  for (const segment of key.split('.')) {
+    if (node === null || typeof node !== 'object' || !(segment in (node as Record<string, unknown>))) {
+      throw new Error(`missing zh entry: ${key}`)
+    }
+    node = (node as Record<string, unknown>)[segment]
+  }
+  if (typeof node !== 'string') throw new Error(`non-string zh entry: ${key}`)
+  let text = node
+  for (const [name, value] of Object.entries(params ?? {})) text = text.replaceAll(`{${name}}`, String(value))
+  return text
+}
+
+interface ImportResponseShape {
+  data?: { disabled_conflicts?: Array<{ name?: string; conflicts_with: Array<{ name?: string; reason?: string }> }> }
+}
+
+/**
+ * 运行期断言载体：抽出 BasicSettings.vue 里真实的 conflictIdentifier /
+ * formatImportConflict / resultStateFromResponse 源码切片，转译后以 zh 词条树求值。
+ * semiJoin/parenNote 是拼接样式替身——被断言的是时态词条选路，不是拼接格式。
+ * `builderSource` 可传入变异副本（判别自检：旧实现必须在此判红）。
+ */
+const evalConflictResult = (builderSource: string): {
+  resultStateFromResponse: (kind: 'restore' | 'import', res: ImportResponseShape) => { conflicts: string[]; conflictsSummary: string }
+  formatImportConflict: (conflict: { name?: string; conflicts_with: Array<{ name?: string; reason?: string }> }, alreadyDisabled?: boolean) => string
+} => {
+  const helpers = section(code('src/views/settings/BasicSettings.vue'), 'const conflictIdentifier', 'const showImportFailure')
+  const joined = `${helpers}\n${builderSource}\nreturn { formatImportConflict, resultStateFromResponse }`
+  const js = ts.transpileModule(joined, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  const exports = new Function('t', 'semiJoin', 'parenNote', js)(
+    zhT,
+    (items: string[]): string => items.join('; '),
+    (main: string, note: string): string => `${main}（${note}）`,
+  ) as { formatImportConflict: unknown; resultStateFromResponse: unknown }
+  assert.ok(typeof exports.formatImportConflict === 'function' && typeof exports.resultStateFromResponse === 'function', '切片求值失败（源码结构漂移）')
+  return exports as unknown as {
+    resultStateFromResponse: (kind: 'restore' | 'import', res: ImportResponseShape) => { conflicts: string[]; conflictsSummary: string }
+    formatImportConflict: (conflict: { name?: string; conflicts_with: Array<{ name?: string; reason?: string }> }, alreadyDisabled?: boolean) => string
+  }
+}
+
 // 自动备份还原与导入同口径：冲突自动禁用的规则必须出现在结果弹框里，
 // 否则「还原成功」后流量静默切走。
 test('自动备份还原结果展示冲突自动禁用明细', () => {
@@ -223,12 +269,37 @@ test('自动备份还原结果展示冲突自动禁用明细', () => {
   const importBody = section(page, 'const confirmImport', "const DEFAULT_GITHUB_PROXY_URL")
   assert.match(importBody, /restoreResult\.value = resultStateFromResponse\('import', res\)/, '导入入口走同一结果构造')
 
-  const builder = section(page, 'const resultStateFromResponse', '\n}\n')
+  // section() 切到结束 marker 为止不含 marker 本体；求值需要函数体闭合，补回 '\n}\n' 尾部。
+  const builder = section(page, 'const resultStateFromResponse', '\n}\n') + '\n}\n'
   assert.ok(builder.includes('disabled_conflicts'), '必须读取 data.disabled_conflicts')
   assert.ok(builder.includes('formatImportConflict'), '冲突明细必须复用 formatImportConflict')
   assert.match(builder, /t\('app\.settings\.basic\.conflictsDisabled', \{ count: disabledConflicts\.length \}\)/)
   assert.ok(code('src/locales/zh/settings.ts').includes('"conflictsDisabled": "冲突置为禁用：{count} 条"'), 'zh 母本须保留「冲突置为禁用」原文')
-  assert.match(builder, /formatImportConflict\(conflict, kind === 'restore'\)/, '还原路径的冲突文案须用已禁用时态')
+
+  // 运行期时态断言：结果响应到达时冲突行已随事务落库为禁用态——还原与导入两种
+  // kind 的冲突明细都必须是「已禁用」完成时态（此前导入路径写「将被禁用」，与同
+  // 弹框「重要提示」区「冲突置为禁用：N 条」时态相反）。
+  const conflict = { name: 'rule-a', conflicts_with: [{ name: 'rule-b', reason: '同域名互斥' }] }
+  const { resultStateFromResponse: run, formatImportConflict: previewConflict } = evalConflictResult(builder)
+  for (const kind of ['restore', 'import'] as const) {
+    const state = run(kind, { data: { disabled_conflicts: [conflict] } })
+    assert.equal(state.conflicts.length, 1)
+    assert.ok(state.conflicts[0].includes('已禁用'), `${kind} 结果冲突行必须是已禁用时态`)
+    assert.ok(!state.conflicts[0].includes('将被禁用'), `${kind} 结果冲突行不得出现将来时`)
+  }
+  // 预览路径（不带 alreadyDisabled 实参，响应未到）仍为将来时。
+  assert.ok(previewConflict(conflict).includes('将被禁用'), '预览仍为将来时')
+  // 判别自检：按 kind 分叉的旧实现（restore=已禁用、import=将被禁用）必须被判红。
+  const { resultStateFromResponse: defective } = evalConflictResult(builder.replace(/formatImportConflict\(conflict, [^)]*\)/, "formatImportConflict(conflict, kind === 'restore')"))
+  assert.throws(
+    () => {
+      const state = defective('import', { data: { disabled_conflicts: [conflict] } })
+      assert.ok(!state.conflicts[0].includes('将被禁用'), '导入路径的旧时态必须在此判红')
+    },
+    /导入路径的旧时态/,
+  )
+  // 源码钉：结果构造不得再按 kind 分叉时态（改回 kind === 'restore' 必红）。
+  assert.doesNotMatch(builder, /kind === 'restore'/)
 })
 
 // 还原结果弹框的按钮与分桶全部由结构化字段决定：会话吊销是后端

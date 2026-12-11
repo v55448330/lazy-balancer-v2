@@ -41,7 +41,10 @@ var (
 // MCP 路径在调用点排除）。状态码先按 200 占位入环，请求结束后由
 // RecordRESTAPICallStatus 用返回的 token 回写真实状态码。
 func RecordRESTAPICallStart(keyName, method, path, ip string) APICallToken {
-	now := time.Now()
+	// 日键与展示基准走配置时区（CurrentLocation 单源）：运行期改时区不重启
+	// 窗口内与面板其余页面（操作审计/自动封禁当日等）一致，不得按启动时的
+	// 进程时区计算。
+	now := time.Now().In(CurrentLocation())
 	date := now.Format("2006-01-02")
 	apiCallMu.Lock()
 	defer apiCallMu.Unlock()
@@ -109,17 +112,20 @@ type RecentAPICall struct {
 func GetRESTCallOverview() RESTCallOverview {
 	apiCallMu.Lock()
 	defer apiCallMu.Unlock()
-	now := time.Now()
+	// 日键/趋势/展示串与采集侧同一基准（配置时区，CurrentLocation 单源）。
+	now := time.Now().In(CurrentLocation())
 	today := now.Format("2006-01-02")
 	c := apiCallDay[today]
 	out := RESTCallOverview{TodayCalls: c[0], RecentCalls: []RecentAPICall{}}
 	if c[0] > 0 {
 		out.ErrorRate = float64(c[1]) / float64(c[0])
 	}
-	// 趋势：内存窗口内按日聚合（升序；环形可能不满 7 天——如实呈现）
+	// 趋势：内存窗口内按日聚合（升序；环形可能不满 7 天——如实呈现）。
+	// 归桶按配置时区换算（r.At 可能携带改时区前创建时的旧时区位置，直接
+	// Format 会按旧基准分桶）。
 	perDay := map[string]int64{}
 	for _, r := range apiCallRing {
-		perDay[r.At.Format("2006-01-02")]++
+		perDay[r.At.In(CurrentLocation()).Format("2006-01-02")]++
 	}
 	out.Trend = []RESTCallTrendPoint{}
 	for i := 6; i >= 0; i-- {
@@ -135,7 +141,9 @@ func GetRESTCallOverview() RESTCallOverview {
 	for i := n - 1; i >= start; i-- {
 		r := apiCallRing[i]
 		out.RecentCalls = append(out.RecentCalls, RecentAPICall{
-			Time: r.At.Format("01-02 15:04:05"), KeyName: r.KeyName,
+			// 展示串按配置时区预格式化（单源；r.At 自带位置可能是改时区前的
+			// 旧基准，直接 Format 会显示旧墙钟）。
+			Time: r.At.In(CurrentLocation()).Format("01-02 15:04:05"), KeyName: r.KeyName,
 			Method: r.Method, Path: r.Path, IP: r.IP, Status: r.Status,
 		})
 	}
@@ -158,7 +166,8 @@ func RecordRESTAPICallStatus(token APICallToken, status int) {
 		r.Status = status
 		if status >= 400 && !r.IsError {
 			r.IsError = true
-			date := r.At.Format("2006-01-02")
+			// 错误计数落配置时区日键（与采集侧同基准，CurrentLocation 单源）。
+			date := r.At.In(CurrentLocation()).Format("2006-01-02")
 			c := apiCallDay[date]
 			c[1]++
 			apiCallDay[date] = c

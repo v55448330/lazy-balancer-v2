@@ -179,7 +179,7 @@ func TestEmitCustomRules_skipsDirtyRuleAmongCleanOnes(t *testing.T) {
 	}
 
 	// When emitted
-	emitCustomRules(&sb, rules, 0)
+	emitCustomRules(&sb, rules, 0, 0)
 	got := sb.String()
 
 	// Then clean rules are emitted while dirty/empty rules are skipped without failing the whole config
@@ -215,7 +215,7 @@ func TestEmitCustomRules_invalidTargetOrOperatorSkipsWholeRule(t *testing.T) {
 	}
 
 	// When emitted
-	emitCustomRules(&sb, rules, 0)
+	emitCustomRules(&sb, rules, 0, 0)
 	got := sb.String()
 
 	// Then：非法 target/operator 的规则整条跳过（绝不产生缺 ID 起始条或悬空 chain 的部分发射）
@@ -275,7 +275,7 @@ func TestEmitCustomRules_invalidRuleLogsSkipAndSparesCleanRules(t *testing.T) {
 	}
 
 	// When emitted
-	emitCustomRules(&sb, rules, 0)
+	emitCustomRules(&sb, rules, 0, 0)
 	logged := logs.String()
 
 	// Then the two dirty rules are logged with their ID/name and the skip marker
@@ -314,7 +314,7 @@ func TestEmitCustomRules_multiConditionSetvarOnLastChainElement(t *testing.T) {
 	}
 
 	// When
-	emitCustomRules(&sb, rules, 0)
+	emitCustomRules(&sb, rules, 0, 0)
 	got := sb.String()
 
 	// Then：起始条动作串不得携带 setvar（起始条命中而末条未命中时不得泄漏计分）
@@ -365,7 +365,7 @@ func TestEmitCustomRules_singleConditionSetvarStaysOnRule(t *testing.T) {
 		}},
 	}
 
-	emitCustomRules(&sb, rules, 0)
+	emitCustomRules(&sb, rules, 0, 0)
 	got := sb.String()
 
 	want := `"id:10030,phase:1,pass,log,setvar:tx.inbound_anomaly_score_pl1=+1,msg:'自定义规则 单条件计分 命中'"`
@@ -383,7 +383,7 @@ func TestEmitCustomRules_assignsUniqueSyntheticIDsToLegacyIDLessRules(t *testing
 	}
 
 	// When：发射
-	emitCustomRules(&sb, rules, 0)
+	emitCustomRules(&sb, rules, 0, 0)
 	got := sb.String()
 
 	// Then：按序获得不同合成 id（1000000+n），不再共用 id:10000 造成重复 SecRule id
@@ -414,7 +414,7 @@ func TestEmitCustomRules_bodyTargetScansParsedBodyCollections(t *testing.T) {
 		{ID: 6, Name: "body包含", Enabled: true, Action: "block", Score: 5, Conditions: []models.CustomRuleCondition{
 			{Target: "body", Operator: "contains", Pattern: "evil"},
 		}},
-	}, 0)
+	}, 0, 0)
 
 	// When
 	got := sb.String()
@@ -442,7 +442,7 @@ func TestEmitCustomRules_emptyPatternSkipped(t *testing.T) {
 		base(2, "   "),
 		base(3, "\t"),
 		base(4, "/ok"),
-	}, 403)
+	}, 403, 0)
 	out := sb.String()
 	for _, id := range []string{"id:10001", "id:10002", "id:10003"} {
 		if strings.Contains(out, id) {
@@ -455,7 +455,7 @@ func TestEmitCustomRules_emptyPatternSkipped(t *testing.T) {
 	// 合法规则渲染形状（回归）：必须真实产出，且含目标算子——空输出也是失败
 	// （旧断言 `!= "" && !contains` 让空输出静默通过）。
 	var sb2 strings.Builder
-	emitCustomRules(&sb2, []models.CustomRule{base(4, "/ok")}, 403)
+	emitCustomRules(&sb2, []models.CustomRule{base(4, "/ok")}, 403, 0)
 	rendered := sb2.String()
 	if rendered == "" {
 		t.Fatal("valid rule must be emitted, got empty output")

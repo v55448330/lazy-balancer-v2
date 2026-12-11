@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -165,8 +166,8 @@ const (
 )
 
 // validateBlockPagePayload 是拦截页创建/编辑共用的载荷门：名称/描述/内容
-// 必填与长度、64KB 内容上限、内容类型默认值与白名单。空 ContentType 归一为
-// 默认 html（原地写回）。错误文案沿用端点既有 400 语义。
+// 必填与长度、64KB 内容上限、JSON 变体必须是合法 JSON、内容类型默认值与白名单。
+// 空 ContentType 归一为默认 html（原地写回）。错误文案沿用端点既有 400 语义。
 func validateBlockPagePayload(page *models.SecurityBlockPage) error {
 	if strings.TrimSpace(page.Name) == "" {
 		return fmt.Errorf("拦截页面名称不能为空")
@@ -186,6 +187,9 @@ func validateBlockPagePayload(page *models.SecurityBlockPage) error {
 	if len(page.JSONContent) > 64<<10 {
 		return fmt.Errorf("拦截页面 JSON 内容不能超过 64KB")
 	}
+	if !blockPageJSONContentValid(page.JSONContent) {
+		return &services.ValidationError{Key: "security.blockPageJsonInvalid"}
+	}
 	if page.ContentType == "" {
 		page.ContentType = models.DefaultBlockPageContentType
 	}
@@ -193,6 +197,13 @@ func validateBlockPagePayload(page *models.SecurityBlockPage) error {
 		return fmt.Errorf("内容类型不支持，可选：text/html、application/json、application/xml、text/plain（均 UTF-8）")
 	}
 	return nil
+}
+
+// blockPageJSONContentValid 拦截页的 JSON 变体是否可直接下发：留空（没有 JSON 变体）
+// 或合法 JSON。保存 / 编辑与导入两条落库通道共用——它会以 application/json 下发给
+// 被拦的 API 客户端，非法 JSON 让客户端解析失败。
+func blockPageJSONContentValid(jsonContent string) bool {
+	return jsonContent == "" || json.Valid([]byte(jsonContent))
 }
 
 func intsToStrings(ids []int64) []string {
@@ -338,7 +349,7 @@ func (h *Handlers) CreateSecurityCustomRule(c *gin.Context) {
 	h.caddyOpMu.Lock()
 	defer h.caddyOpMu.Unlock()
 	if err := validateSecurityCustomRule(&rule); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
 		return
 	}
 	// 来源 IP 条件引用的 IP 名单必须存在：否则规则在渲染时整条跳过（见发射侧），
@@ -469,7 +480,7 @@ func (h *Handlers) UpdateSecurityCustomRule(c *gin.Context) {
 		merged.Enabled = *req.Enabled
 	}
 	if err := validateSecurityCustomRule(&merged); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
 		return
 	}
 	// 启用中的规则引用的名单必须存在（禁用规则可保留悬挂引用，重新启用时在此拦截）。
@@ -646,7 +657,7 @@ func (h *Handlers) CreateSecurityBlockPage(c *gin.Context) {
 	h.caddyOpMu.Lock()
 	defer h.caddyOpMu.Unlock()
 	if err := validateBlockPagePayload(&req); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
 		return
 	}
 	// API 不允许创建默认拦截页：默认页仅 db 种子行，第二个
@@ -767,7 +778,7 @@ func (h *Handlers) UpdateSecurityBlockPage(c *gin.Context) {
 		page.ContentType = *req.ContentType
 	}
 	if err := validateBlockPagePayload(&page); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
 		return
 	}
 	// 内置备选页（限流/维护）与默认页同门禁（2026-09-25 用户裁定：不可编辑/删除）
@@ -1507,13 +1518,14 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 	}
 
 	// 策略实体单职化（2026-09-20 用户裁定「实体拆分」）：policy_type 可选——
-	// 显式 stage1/stage2/stage3 时阶段外字段归一零值（类型与内容不漂移，
-	// 归一先于内容校验）；缺省按归一后内容推断（models.InferPolicyType）；
-	// 显式 mixed 拒绝（存量兼容组不可新建）。类型仅作编辑约束与分组元数据，
-	// 渲染侧仍按功能字段发射（行为零变化）。
-	policyType, typeErr := resolveCreatePolicyType(&req)
+	// 类型确定后（显式 stage1/stage2/stage3，或缺省按内容推断 models.InferPolicyType）
+	// 阶段外字段归一零值（类型与内容不漂移，归一先于内容校验）；显式 mixed 拒绝
+	// （存量兼容组不可新建）。推断路径上「允许模式 + 空名单」的访问控制是在役的拦截，
+	// 不归零（见 inferredKeepFamilies）。类型仅作编辑约束与分组元数据，渲染侧仍按
+	// 功能字段发射（行为零变化）。
+	policyType, typeInferred, typeErr := resolveCreatePolicyType(&req)
 	if typeErr != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(typeErr)})
+		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, typeErr))
 		return
 	}
 	// trust_detection 仅 stage0（信任名单）策略消费——
@@ -1633,6 +1645,13 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 	// 空白名单保存已放开（2026-11 用户裁定）：allow 模式允许空生效集合保存，
 	// 用户确认「关联规则将拒绝所有请求」后即可落库——运行时语义不变（渲染层
 	// 空 allow 集恒拒，fail-closed；名单侧清空 409 门仍防运行期静默锁站）。
+	// 推断类型的阶段外归零放在全部校验之后、落库之前：非法的阶段外内容照常被上面的
+	// 校验拒绝，合法的阶段外内容不随内容落库（与显式类型路径同口径）。此前推断路径
+	// 不归零，CRS 组 / WAF 开关 / 默认为开的信任名单开关原样落库，这类策略在面板编辑
+	// 向导里保存时被更新的矛盾载荷门 400 拒绝（面板回带的正是这些库内休眠值）。
+	if typeInferred {
+		applyStageZerosToCreate(&req, policyType, inferredKeepFamilies(&req)...)
+	}
 	enabled := true
 	if req.Enabled != nil {
 		enabled = *req.Enabled
@@ -2142,6 +2161,10 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	// 策略实体单职化（同 Create 口径）：显式 policy_type=stage1/2/3 → 阶段外
 	// 字段指针强制设为类型零值（UPDATE 随之落零）；显式 mixed 拒绝；非法值
 	// 拒绝。nil=按合并后内容重推断（Exec 后读合并行回写）。
+	// 显式类型下的矛盾载荷判定可能要等读出库内现值才能下结论（回带的若是库内本就
+	// 不产生效果的休眠值，见 updateOutOfStageConflictAgainst）：有冲突时留一份归零前的
+	// 请求快照，归零照常进行，判定落在下方读出 stored 之后。
+	var outOfStageSnapshot *models.UpdateSecurityPolicyRequest
 	if req.PolicyType != nil {
 		// 旧编号兼容：stage4（旧 WAF）写入归一为四阶段体系的 stage3。
 		normalized := models.NormalizePolicyType(*req.PolicyType)
@@ -2155,10 +2178,11 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 			req.PolicyType = nil
 		case models.PolicyTypeStage0, models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage4, models.PolicyTypeStage3:
 			// 矛盾载荷显式拒绝，先于归零（与 Create 同口径）：静默归零后 200
-			// 会让调用方以为阶段外字段已生效。
-			if msg := updateOutOfStageConflict(&req, *req.PolicyType); msg != "" {
-				c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: msg})
-				return
+			// 会让调用方以为阶段外字段已生效。带冲突的请求是否只是回带库内现值，
+			// 要读出 stored 才知道——快照留到那时判定。
+			if updateOutOfStageConflict(&req, *req.PolicyType) != "" {
+				outOfStageSnapshot = new(models.UpdateSecurityPolicyRequest)
+				*outOfStageSnapshot = req
 			}
 			// 阶段外字段归零矩阵单源（outOfStageZeroFamilies）——
 			// Create/Update 共用同一份描述，逐字段赋值见 applyStageZerosToUpdate。
@@ -2264,6 +2288,20 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.policyCurrentValuesLoadFailed"))
 		}
 		return
+	}
+	if outOfStageSnapshot != nil {
+		msg := ""
+		if models.NormalizePolicyType(stored.PolicyType) == *outOfStageSnapshot.PolicyType {
+			// 类型不变：回带库内现值、且库内这个值本就不产生效果（休眠值）的阶段外字段随保存归零；在役的仍然 400。
+			msg = updateOutOfStageConflictAgainst(outOfStageSnapshot, &stored, *outOfStageSnapshot.PolicyType)
+		} else {
+			// 切换类型：同值也可能是当前阶段里生效中的配置，调用方得知道它会被丢掉——维持 400。
+			msg = updateOutOfStageConflict(outOfStageSnapshot, *outOfStageSnapshot.PolicyType)
+		}
+		if msg != "" {
+			c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: msg})
+			return
+		}
 	}
 	// 各门改用有效值(请求缺失回落存量),与门同口径
 	// ——此前 deref 裸值使部分更新误报 400,或把零值落库成宣称启用实际零强制。
@@ -6546,6 +6584,9 @@ func (h *Handlers) SetIP2RegionV6Enabled(c *gin.Context) {
 	// 开关变化改变 v4+v6 并集树（v6 段并入/移出选项树与校验 known 集）。
 	services.WriteIP2RegionTreeCacheForToggle()
 	recordAudit(c, "更新", "IP数据库", services.AuditRawDetail("IPv6 地理库已"+enabledStateLabel(enabled)) /* audit-detail raw */)
+	// 开关已落库：库设置变更事件随「已保存」事实发布，重载成功与否都发（与默认策略
+	// 应用的退化分支同口径——此前只在重载成功后发，订阅方会因一次重载失败漏掉这次变更）。
+	notifyPublish(notify.Event{Type: notify.EvtLibSettingsChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "CRS/IP 库", "3": "IPv6 开关"}})
 	applyErr := h.applyCaddyConfigE()
 	if applyErr != nil {
 		// 200 注记面向任意登录用户：/load 传输错误恒含 admin 地址，与
@@ -6555,7 +6596,6 @@ func (h *Handlers) SetIP2RegionV6Enabled(c *gin.Context) {
 		c.JSON(http.StatusOK, apimsg.Envelope(0, "security.savedButCaddyReloadFailed", services.RedactCaddyAdminEndpoint(applyErr.Error())))
 		return
 	}
-	notify.Publish(notify.Event{Type: notify.EvtLibSettingsChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "CRS/IP 库", "3": "IPv6 开关"}})
 	c.JSON(http.StatusOK, apimsg.Envelope(0, "security.updated"))
 }
 
@@ -6877,8 +6917,10 @@ func validateSecurityPolicyEnums(mode, ipACLMode, geoIPMode string, blockStatusC
 // (models.InferPolicyType 单一事实源）；显式 mixed 与非法值报错（mixed 为存量
 // 兼容组，不可新建）。旧编号 stage4 经 models.NormalizePolicyType 归一为 stage3
 // 后落库（读侧归一只做展示，写侧不得把退役编号原样存入）。
-// 显式类型时由本函数内部调用 applyStageZerosToCreate 归一阶段外字段。
-func resolveCreatePolicyType(req *models.CreateSecurityPolicyRequest) (string, error) {
+// 显式类型时由本函数内部调用 applyStageZerosToCreate 归一阶段外字段；推断类型
+// （第二个返回值 true）的归零由调用方放在全部校验之后、落库之前——非法的阶段外
+// 内容照常被校验拒绝，不能因为「反正要丢弃」就放行。
+func resolveCreatePolicyType(req *models.CreateSecurityPolicyRequest) (string, bool, error) {
 	switch req.PolicyType {
 	case "":
 		policyType := models.InferPolicyType(&models.SecurityPolicy{
@@ -6892,13 +6934,13 @@ func resolveCreatePolicyType(req *models.CreateSecurityPolicyRequest) (string, e
 			HumanVerifyMode: req.HumanVerifyMode, CCDetectEnabled: req.CCDetectEnabled,
 		})
 		if policyType == models.PolicyTypeMixed {
-			return "", fmt.Errorf("策略内容跨多个阶段，请显式按阶段类型（信任名单/IP 访问控制/CC 防护/WAF）分别创建")
+			return "", false, fmt.Errorf("策略内容跨多个阶段，请显式按阶段类型（信任名单/IP 访问控制/CC 防护/WAF）分别创建")
 		}
 		// 缺省类型推断路径与显式类型路径同口径归一拦截状态码：无页策略的
 		// deny 恒 403，落库非零值会让详情/列表宣称一个不生效的状态码
 		// （旧实现只对显式类型调用归一，API/MCP 省略 policy_type 即可落 404）。
 		req.BlockStatusCode = normalizeBlockStatusCode(req.BlockStatusCode, req.BlockPageID)
-		return policyType, nil
+		return policyType, true, nil
 	case models.PolicyTypeStage0, models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage4, models.PolicyTypeStage3:
 		// 创建路径的显式类型 = 「按该阶段类型落库」的全量归一契约（编辑器提交
 		// 完整表单、单测按全字段建策略均依赖它）；矛盾载荷的显式拒绝只落在
@@ -6906,11 +6948,11 @@ func resolveCreatePolicyType(req *models.CreateSecurityPolicyRequest) (string, e
 		// 二义），见 updateOutOfStageConflict。
 		normalized := models.NormalizePolicyType(req.PolicyType)
 		applyStageZerosToCreate(req, normalized)
-		return normalized, nil
+		return normalized, false, nil
 	case models.PolicyTypeMixed:
-		return "", fmt.Errorf("混合策略为存量兼容形态，请按阶段类型（信任名单/IP 访问控制/CC 防护/WAF）创建")
+		return "", false, fmt.Errorf("混合策略为存量兼容形态，请按阶段类型（信任名单/IP 访问控制/CC 防护/WAF）创建")
 	default:
-		return "", fmt.Errorf("无效的策略类型：%s（可选 stage0/stage1/stage2/stage3）", req.PolicyType)
+		return "", false, fmt.Errorf("无效的策略类型：%s（可选 stage0/stage1/stage2/stage3）", req.PolicyType)
 	}
 }
 
@@ -6986,8 +7028,26 @@ func normalizeBlockStatusCode(statusCode int, blockPageID int) int {
 	return statusCode
 }
 
-// applyStageZerosToCreate 显式类型提交时把阶段外字段归一为零值（类型与
-// 内容不漂移；归一先于内容校验，归一后的空内容天然通过各形状校验）。
+// aclDeniesEverything 「允许模式 + 空生效名单」的访问控制：否定算子配空集恒命中，线上恒拒
+// 全部来源（IP 预检与策略引擎都这么发射，不看策略类型）。
+func aclDeniesEverything(enabled bool, mode, list, refs string) bool {
+	return enabled && mode == "allow" && !jsonListPayloadNonEmpty(list) && !jsonListPayloadNonEmpty(refs)
+}
+
+// inferredKeepFamilies 推断类型路径上不归零的阶段外字段族。推断只看内容特征，而引擎按功能
+// 字段发射、不看类型：允许模式 + 空名单的访问控制没有内容特征（名单为空），推断会落到别的
+// 阶段，线上却恒拒全部来源——它是正在生效的拦截而不是休眠值，归零它等于接口照回 200、拦截
+// 被静默解除。其余阶段外族在推断类型下必然是休眠值（对应的内容特征为假）。
+func inferredKeepFamilies(req *models.CreateSecurityPolicyRequest) []stageZeroFamily {
+	if aclDeniesEverything(req.IPACLEnabled, req.IPACLMode, req.IPACLList, req.IPACLListRefs) {
+		return []stageZeroFamily{stageZeroIPACL}
+	}
+	return nil
+}
+
+// applyStageZerosToCreate 把阶段外字段归一为零值（类型与内容不漂移；归一先于内容校验，
+// 归一后的空内容天然通过各形状校验）。keep 列出的族这次不归零——只有推断类型路径用得到
+// （见 inferredKeepFamilies），显式类型路径不传。
 // stage0 仅保留信任名单+trust_detection（直通/保留检测二选一，无拦截页）；
 // stage1 保留 IP ACL/黑名单/GeoIP+拦截页（信任已归属阶段 0，一律清除）；
 // stage2 保留 CC 防护（人机挑战 + cc_* 阈值 + 挑战页——2026-09-25 用户裁定可配）；
@@ -6996,9 +7056,16 @@ func normalizeBlockStatusCode(statusCode int, blockPageID int) int {
 //
 // IPWhitelistEnabled 赋 &falseVal 而非 nil——nil 经
 // policyWhitelistDefault 落默认 1，与 Update 路径（false → 0）形状漂移。
-func applyStageZerosToCreate(req *models.CreateSecurityPolicyRequest, policyType string) {
+func applyStageZerosToCreate(req *models.CreateSecurityPolicyRequest, policyType string, keep ...stageZeroFamily) {
 	falseVal := false
 	for _, family := range outOfStageZeroFamilies(policyType) {
+		kept := false
+		for _, k := range keep {
+			kept = kept || k == family
+		}
+		if kept {
+			continue
+		}
 		switch family {
 		case stageZeroModeOff:
 			req.Mode = "off"
@@ -7209,6 +7276,96 @@ func updateOutOfStageConflict(req *models.UpdateSecurityPolicyRequest, policyTyp
 		}
 		return false
 	})
+}
+
+// updateOutOfStageConflictAgainst 与 updateOutOfStageConflict 同判据，但「回带值 = 库内
+// 现值、且库内这个值本就不产生效果」的字段先按未提供处理：省略类型创建策略的旧实现会把
+// 阶段外字段原样落库（休眠值），面板与 GET → PUT 原样回写的客户端保存时会原样回带这些
+// 值——它们不是这次要改的东西，随保存归零即可，不按矛盾载荷拒绝。
+//
+// 只放行休眠值。引擎按功能字段发射、不看策略类型，所以「在役」与「休眠」要按库内现值逐族
+// 判定，判据是「这个值会不会让引擎拦截或改写请求」：
+//   - 规则组 / 排除规则 / 自定义规则与 WAF 开关：只在 WAF 模式关闭时是休眠值；
+//   - IP 访问控制：allow + 空名单恒拒、生效名单带条目会真的拦截，都是在役的；deny / 绕过
+//     配空生效名单零强制，开关开着也只是休眠值；
+//   - 信任名单开关：只在名单（内联与引用）为空时是休眠值；
+//   - 地域：模式为 off 或名单为空时整族休眠；
+//   - 人机与 CC：人机关且 CC 检测关时，触发动作、阈值这些没有消费者，整族休眠；
+//   - 保留检测记录只被阶段 0 消费。
+//
+// 在役的值回带也不放行（随保存归零等于把在役的防护静默关掉）。真要改阶段外字段（与库内
+// 现值不同）仍然拒绝。
+func updateOutOfStageConflictAgainst(req *models.UpdateSecurityPolicyRequest, stored *models.SecurityPolicy, policyType string) string {
+	changes := *req
+	if stored.Mode == "" || stored.Mode == "off" {
+		dropIfEchoedList(&changes.CRSRuleGroups, stored.CRSRuleGroups)
+		dropIfEchoedList(&changes.CRSExcludedRules, stored.CRSExcludedRules)
+		dropIfEchoedList(&changes.CustomRules, stored.CustomRules)
+		dropIfEchoed(&changes.WAFCheckResponse, stored.WAFCheckResponse)
+		dropIfEchoed(&changes.LogRequestBody, stored.LogRequestBody)
+	}
+	if stored.IPACLMode != "allow" && !jsonListPayloadNonEmpty(stored.IPACLList) && !jsonListPayloadNonEmpty(stored.IPACLListRefs) {
+		dropIfEchoed(&changes.IPACLEnabled, stored.IPACLEnabled)
+	}
+	if !jsonListPayloadNonEmpty(string(stored.IPWhitelist)) && !jsonListPayloadNonEmpty(stored.IPWhitelistRefs) {
+		dropIfEchoed(&changes.IPWhitelistEnabled, stored.IPWhitelistEnabled)
+	}
+	if (stored.GeoIPMode != "deny" && stored.GeoIPMode != "allow") || !jsonListPayloadNonEmpty(string(stored.GeoIPCountries)) {
+		dropIfEchoed(&changes.GeoIPMode, stored.GeoIPMode)
+		dropIfEchoedList(&changes.GeoIPCountries, stored.GeoIPCountries)
+		dropIfEchoedList(&changes.GeoIPCrawlerEngines, stored.GeoIPCrawlerEngines)
+		dropIfEchoed(&changes.GeoIPCrawlerExempt, stored.GeoIPCrawlerExempt)
+	}
+	if (stored.HumanVerifyMode == "" || stored.HumanVerifyMode == "off") && !stored.CCDetectEnabled {
+		dropIfEchoed(&changes.HumanVerifyMode, stored.HumanVerifyMode)
+		dropIfEchoed(&changes.HumanVerifyType, stored.HumanVerifyType)
+		dropIfEchoed(&changes.HumanVerifyTTL, stored.HumanVerifyTTL)
+		dropIfEchoedList(&changes.HumanExemptPaths, stored.HumanExemptPaths)
+		dropIfEchoed(&changes.CCDetectEnabled, stored.CCDetectEnabled)
+		dropIfEchoed(&changes.CCRPSLimit, stored.CCRPSLimit)
+		dropIfEchoed(&changes.CCRPSWindow, stored.CCRPSWindow)
+		dropIfEchoed(&changes.CC4xxRatio, stored.CC4xxRatio)
+		dropIfEchoed(&changes.CCSessionAnomaly, stored.CCSessionAnomaly)
+		dropIfEchoed(&changes.CCSessionUAThreshold, stored.CCSessionUAThreshold)
+		dropIfEchoed(&changes.CCTriggerAction, stored.CCTriggerAction)
+		dropIfEchoed(&changes.CCQueueWaitSec, stored.CCQueueWaitSec)
+	}
+	dropIfEchoed(&changes.TrustDetection, stored.TrustDetection)
+	return updateOutOfStageConflict(&changes, policyType)
+}
+
+// dropIfEchoed 请求字段回带的正是库内现值时按未提供处理。
+func dropIfEchoed[T comparable](field **T, current T) {
+	if *field != nil && **field == current {
+		*field = nil
+	}
+}
+
+// dropIfEchoedList 清单类字段的回带判定：按 JSON 数组逐项比较（库里与请求的文本格式可以不同）。
+func dropIfEchoedList(field **string, current json.RawMessage) {
+	if *field != nil && jsonListsEqual(**field, string(current)) {
+		*field = nil
+	}
+}
+
+// jsonListsEqual 两个 JSON 数组文本是否逐项相同：只忽略空白；对象键序、元素顺序、数字写法
+// （1.0 / 1e2）、\u 转义不同都按不等处理（后果只是救援不生效、仍然 400，不会把不同内容判成
+// 相同）。任一侧不是合法数组时按原文比较。
+func jsonListsEqual(a, b string) bool {
+	var left, right []json.RawMessage
+	if json.Unmarshal([]byte(a), &left) != nil || json.Unmarshal([]byte(b), &right) != nil {
+		return strings.TrimSpace(a) == strings.TrimSpace(b)
+	}
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		var leftItem, rightItem bytes.Buffer
+		if json.Compact(&leftItem, left[i]) != nil || json.Compact(&rightItem, right[i]) != nil || leftItem.String() != rightItem.String() {
+			return false
+		}
+	}
+	return true
 }
 
 // countStage2Policies 统计给定策略 id 集合中 stage2（CC 防护）策略的数量——CC 防护

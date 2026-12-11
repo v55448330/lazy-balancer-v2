@@ -337,3 +337,23 @@ test('操作日志 IP 列头走词条（复用 API 接入页的“来源 IP”�
   assert.equal(at(treeOf('zh-CN'), 'views.keys.colSourceIp'), '来源 IP')
   assert.equal(at(treeOf('en'), 'views.keys.colSourceIp'), 'Source IP')
 })
+
+// ── 任务历史表消息列键化渲染 ──────────────────────────────────────────
+
+test('历史表 message 列走 storedMessageText 键化渲染，与详情面板同一入口', () => {
+  // 判别自检（对旧代码红）：键化批只给详情面板换了 storedMessageText，
+  // 历史表还是裸 prop="message" 直显后端中文原文——以下三条任一在旧代码上失败。
+  // 1) 历史列必须以模板形式走键化助手（storedMessageText(row)）：
+  assert.match(
+    taskMonitor,
+    /<el-table-column :label="t\('app\.settings\.taskMonitor\.col\.message'\)"[^]*?\{\{ storedMessageText\(row\) \}\}/,
+    '历史表消息列必须经 storedMessageText 渲染（cert-job 行带键按界面语言，无键回落原文）',
+  )
+  // 2) 裸 prop="message" 列不得残留（它是「面板英文、历史表中文」的根因）：
+  assert.doesNotMatch(taskMonitor, /prop="message"/, '消息列不得裸渲染后端原文')
+  // 3) 历史行类型必须声明键化三元组（后端 cert-job 历史随行下发）：
+  assert.match(taskMonitor, /message_key\?: string/, 'RunRecord 需声明 message_key')
+  assert.match(taskMonitor, /message_params\?: string\[\]/, 'RunRecord 需声明 message_params')
+  // 与详情面板同一助手单源（不得另写一份键渲染）：
+  assert.match(taskMonitor, /import \{ storedMessageText \} from '@\/utils\/storedMessage'/)
+})

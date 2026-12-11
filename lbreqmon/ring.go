@@ -210,10 +210,18 @@ type statusWriter struct {
 }
 
 func (w *statusWriter) WriteHeader(code int) {
-	if w.status == 0 {
+	if w.status == 0 && !informationalStatus(code) {
 		w.status = code
 	}
 	w.ResponseWriter.WriteHeader(code)
+}
+
+// informationalStatus 1xx（信息性）非最终状态，不钉观测状态（仍照常转发给
+// 下游）：reverse_proxy 会把上游 1xx（103 Early Hints / 100 Continue）先转
+// 发给下游，最终状态码随后到达——钉住首个 1xx 会把请求结果记成 103/100。
+// 101 例外：协议升级的 101 即最终状态（升级路径另由 Hijack 补记同值）。
+func informationalStatus(code int) bool {
+	return code >= 100 && code < 200 && code != http.StatusSwitchingProtocols
 }
 
 func (w *statusWriter) Write(b []byte) (int, error) {

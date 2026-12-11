@@ -315,6 +315,8 @@ export default {
         discard: 'Discard changes',
         dynamicUpstreamConfirmTitle: 'Switch to dynamic upstream',
         dynamicUpstreamDisableLead: 'After switching to a dynamic upstream the following upstreams will be disabled (weights are renormalized; restore them manually if you switch back):',
+        customRoutesOffConfirmTitle: 'Turn off custom routes',
+        customRoutesOffLead: 'Turning it off clears the following {n} path rules:',
         keepEditing: 'Keep editing',
         unsavedConfirm: 'There are unsaved changes; closing will discard them. Continue?',
       },

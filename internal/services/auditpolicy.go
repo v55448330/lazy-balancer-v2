@@ -177,7 +177,7 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"PUT /api/v1/certificate-configs/:id":    AuditPolicyExplicit,
 	"DELETE /api/v1/certificate-configs/:id": AuditPolicyExplicit,
 	"POST /api/v1/certificate-configs/test":  AuditPolicyExplicit,
-	// 自定义规则测试：对草稿做纯求值，不落库、不改运行配置——不留操作审计。
+	// 安全策略测试（模拟）：按策略配置对示例请求做判定，不落库、不改运行配置——不留操作审计。
 	"POST /api/v1/security/test/simulate":                 AuditPolicySkip,
 	"POST /api/v1/security/test/real":                     AuditPolicyExplicit,
 	"POST /api/v1/certificate-configs/:id/test":           AuditPolicyExplicit,
@@ -272,7 +272,7 @@ var readOnlyWriteRoutes = map[string]struct{}{
 	// 用户/从节点的大屏流量卡片永远为空且前端静默吞 403。与 GET 同属读展示
 	// 能力，三守卫（apiKeyReadOnlyGuard/mfaStepUpGuard/readOnlyGuard）放行。
 	"POST /api/v1/security/overview/threat-screen/collector": {},
-	// 安全策略测试（模拟）：用独立引擎对所选策略求值，不落库、不改运行配置、
+	// 安全策略测试（模拟）：按所选策略的配置对示例请求做判定，不落库、不改运行配置、
 	// 不产生安全事件，读语义；只读节点也可用。真实请求端点（/security/test/real）
 	// 不在此列——它向线上站点发真实请求并计入安全事件，保留完整写权限校验。
 	"POST /api/v1/security/test/simulate":                      {},

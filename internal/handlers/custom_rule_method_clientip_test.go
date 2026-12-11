@@ -1,7 +1,7 @@
 package handlers
 
 // 自定义规则的来源 IP 条件引用 IP 名单：保存时名单必须存在；被启用规则引用的名单
-// 禁止删除；名单的引用面展示包含规则引用。规则测试接口：手填字段或 curl 全文。
+// 禁止删除；名单的引用面展示包含规则引用。
 
 import (
 	"bytes"
@@ -181,6 +181,63 @@ func TestDeleteIPList_blockedByEnabledCustomRuleRef(t *testing.T) {
 	}
 	if code, body := del(t, disabledID); code != http.StatusOK {
 		t.Fatalf("仅禁用规则引用的名单应可删除: status=%d body=%s", code, body)
+	}
+}
+
+// 只被自定义规则引用的名单，「引用数」要把规则引用算进去——此前引用数只数策略引用，
+// 列表显示 0、悬浮却列出引用它的规则、删除被 409 拒绝（同一行的三个事实互相矛盾）。
+func TestIPListRefView_countsCustomRuleReferences(t *testing.T) {
+	setupSecurityPolicyTestDB(t)
+	g := newCustomRuleFullRouter(t)
+	res, err := db.DB.Exec(`INSERT INTO security_ip_lists (name, entries) VALUES ('只被规则引用', '["203.0.113.1"]')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listID, _ := res.LastInsertId()
+	if _, err := db.DB.Exec(`INSERT INTO security_custom_rules (name, conditions, action, score, enabled) VALUES ('引用名单', ?, 'block', 5, 1)`, fmt.Sprintf(`[{"target":"client_ip","operator":"in","ip_list_ids":[%d]}]`, listID)); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	g.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/security/ip-lists", nil))
+	var out struct {
+		Data []struct {
+			ID              int               `json:"id"`
+			RefCount        int               `json:"ref_count"`
+			RefCountEnabled int               `json:"ref_count_enabled"`
+			RefCustomRules  []json.RawMessage `json:"ref_custom_rules"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("parse: %v (%s)", err, rec.Body.String())
+	}
+	found := false
+	for _, row := range out.Data {
+		if row.ID != int(listID) {
+			continue
+		}
+		found = true
+		if row.RefCount != 1 || row.RefCountEnabled != 1 || len(row.RefCustomRules) != 1 {
+			t.Fatalf("只被启用规则引用的名单: ref_count=%d ref_count_enabled=%d ref_custom_rules=%d，应为 1/1/1", row.RefCount, row.RefCountEnabled, len(row.RefCustomRules))
+		}
+	}
+	if !found {
+		t.Fatalf("列表里没有这条名单: %s", rec.Body.String())
+	}
+
+	// 三类引用并存：策略引用（含禁用的）+ 规则引用 + 受信代理——引用数是总和，启用数只数启用的
+	row := ipListRow{ID: 5}
+	applyIPListRefView(&row,
+		map[int64][]ipListRefPolicy{5: {{ID: 1, Enabled: true}, {ID: 2, Enabled: false}}},
+		map[int64]bool{5: true},
+		map[int64][]ipListRefCustomRule{5: {{ID: 7, Enabled: true}, {ID: 8, Enabled: false}}})
+	if row.RefCount != 5 || row.RefCountEnabled != 3 {
+		t.Fatalf("三类引用并存: ref_count=%d ref_count_enabled=%d，应为 5/3", row.RefCount, row.RefCountEnabled)
+	}
+	// 没有任何引用：两个计数都是 0
+	zero := ipListRow{ID: 6}
+	applyIPListRefView(&zero, map[int64][]ipListRefPolicy{}, map[int64]bool{}, map[int64][]ipListRefCustomRule{})
+	if zero.RefCount != 0 || zero.RefCountEnabled != 0 {
+		t.Fatalf("无引用: ref_count=%d ref_count_enabled=%d，应为 0/0", zero.RefCount, zero.RefCountEnabled)
 	}
 }
 

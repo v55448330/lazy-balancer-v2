@@ -127,6 +127,33 @@ test('创建或编辑用户先占位再确认账号与权限变更', () => {
   assert.match(body, /finally \{\s*submitting\.value = false/, '取消与请求结束都必须释放占位')
 })
 
+test('OIDC 行无可编辑字段时编辑入口按行禁用并给原因（不发空载荷保存）', () => {
+  // OIDC 目标：显示名/密码只读（IdP 管理）、用户名编辑态恒锁，角色仅「本人或初
+  // 始化管理员」才锁——两种形态（OIDC+本人 / OIDC+初始化管理员）弹框内没有任何
+  // 可编辑字段，保存只会发空载荷并回「更新成功」。编辑入口按行禁用+tooltip 给
+  // 原因（与同列重置密码/删除的显式禁用同口径）；本地账号行与可改角色的 OIDC 行
+  // 不受影响。
+  const users = code('src/views/Users.vue')
+  const helper = section(users, 'const oidcEditLockedFor', 'const switchingIds')
+  assert.match(helper, /row\.auth_provider === 'oidc'/, '仅 OIDC 来源行')
+  assert.match(helper, /row\.id === authStore\.user\?\.id/, '覆盖 OIDC+本人')
+  assert.match(helper, /row\.is_setup_admin/, '覆盖 OIDC+初始化管理员')
+  const actions = section(users, '<el-table-column :label="t(\'common.app.views.users.actions\')"', '</el-table-column>')
+  assert.match(
+    actions,
+    /:disabled="isReadOnly \|\| oidcEditLockedFor\(row as UserListItem\) \|\| submitting"/,
+    '编辑按钮须按无可编辑字段的行禁用',
+  )
+  assert.match(actions, /t\('common\.app\.views\.users\.oidcNoEditableFields'\)/, 'tooltip 必须给禁用原因')
+  assert.ok(code('src/locales/zh/views.ts').includes('本行没有可编辑字段'), '禁用原因原文必须在 zh 母本词条中')
+  assert.ok(code('src/locales/en/views.ts').includes('no editable fields'), 'en 禁用原因须同批登记')
+  // R-1 判别自检：旧实现（编辑按钮仅 isReadOnly || submitting，任何行都可点）必须判红。
+  assert.equal(
+    /:disabled="isReadOnly \|\| oidcEditLockedFor[^"]*"/.test('<el-button :disabled="isReadOnly || submitting" @click="editUser(row)">'),
+    false,
+  )
+})
+
 test('重置密码由专用新密码弹框一次确认并提示会话吊销', () => {
   const body = section(code('src/views/Users.vue'), 'const resetPassword = async', 'const resetMfa')
   assert.doesNotMatch(body, /ElMessageBox\.confirm\(/, '专用重置弹框之后不得再弹同义确认')

@@ -328,7 +328,7 @@ type CreateSecurityPolicyRequest struct {
 	WAFCheckResponse    bool   `json:"waf_check_response"`
 	LogRequestBody      bool   `json:"log_request_body"`
 	// PolicyType：可选，∈ {stage0,stage1,stage2,stage3}；缺省（""）按内容推断；
-	// 显式提交时阶段外字段归一零值；显式 mixed 拒绝（兼容组不可新建）。
+	// 类型确定后（显式提交或缺省推断）阶段外字段归一零值；显式 mixed 拒绝（兼容组不可新建）。
 	PolicyType string `json:"policy_type"`
 	// TrustDetection：阶段 0「保留检测记录」开关（默认 false=直通上游）。
 	TrustDetection bool `json:"trust_detection"`
@@ -651,9 +651,10 @@ type CustomRule struct {
 	Target         string                `json:"target,omitempty"`
 	Operator       string                `json:"operator,omitempty"`
 	Pattern        string                `json:"pattern,omitempty"`
-	// ProjectionScopePrefix 仅规则测试使用（json:"-"）：覆盖来源 IP 投影的 scope 前缀，
-	// 让每次求值用独一无二的投影文件，不与真实规则投影相互覆盖。
-	ProjectionScopePrefix string `json:"-"`
+	// Embedded 该规则来自策略 custom_rules 的内嵌对象形状（不是按 ID 数组解析出的库行）。
+	// 内嵌对象的 id 由载荷自带，两条策略可以带同 id 不同内容的对象，来源 IP 投影的 scope
+	// 必须编入策略身份（见 services.customRuleProjectionScope）。渲染期填充，不序列化。
+	Embedded bool `json:"-"`
 }
 
 type SecurityCustomRule struct {

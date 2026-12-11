@@ -59,6 +59,7 @@ var productionInjectionSeams = map[string]string{
 	"updateRuleLockWindowHook":             "更新规则放锁窗口注入",
 	"disableRuleLockWindowHook":            "禁用规则放锁窗口注入",
 	"createSecurityCustomRulePreLockHook":  "创建自定义规则取锁前注入",
+	"securityOverviewSnapshotSeamForTest":  "安全总览全量重建读快照前注入",
 }
 
 // isTestOnlySeamName 报告包级 seam/入口名是否属于绊线识别面：*ForTest（历史

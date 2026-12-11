@@ -60,7 +60,7 @@ func orScoreDirectives(t *testing.T, rules []models.CustomRule) string {
 	t.Helper()
 	var sb strings.Builder
 	sb.WriteString("SecRuleEngine On\nSecRequestBodyAccess On\n")
-	emitCustomRules(&sb, rules, 0)
+	emitCustomRules(&sb, rules, 0, 0)
 	return sb.String()
 }
 
@@ -128,7 +128,7 @@ func TestEmitCustomRules_orPassScoreEmitsSingleScoringPoint(t *testing.T) {
 			{Target: "uri", Operator: "contains", Pattern: "/a"},
 			{Target: "uri", Operator: "contains", Pattern: "/b"},
 		},
-	}}, 0)
+	}}, 0, 0)
 	got := sb.String()
 	if n := strings.Count(got, "inbound_anomaly_score_pl1"); n != 1 {
 		t.Fatalf("评分 setvar 出现 %d 次, want 1（分支不得重复计分）:\n%s", n, got)

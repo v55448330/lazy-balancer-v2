@@ -147,6 +147,92 @@ func TestExemptPaths(t *testing.T) {
 	}
 }
 
+// 1xx（信息性）不得充当最终状态：上游 103 Early Hints / 100 Continue 经
+// reverse_proxy 先转发，最终状态码随后到达——statusCapture 钉住首个 1xx 会
+// 把 4xx 计数漏掉（CC 4xx 比例信号被稀释）。101 例外：协议升级的 101 即
+// 最终状态。
+func TestStatusCapture_informational1xxNotPinned(t *testing.T) {
+	cases := []struct {
+		name  string
+		codes []int
+		want  int
+	}{
+		{"early hints then final 200", []int{103, 200}, 200},
+		{"early hints then final 404", []int{103, 404}, 404},
+		{"bare 101 stays pinned", []int{101}, 101},
+		{"bare 200 regression", []int{200}, 200},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sw := &statusCapture{ResponseWriter: httptest.NewRecorder()}
+			for _, code := range tc.codes {
+				sw.WriteHeader(code)
+			}
+			if sw.status != tc.want {
+				t.Fatalf("captured status=%d, want %d", sw.status, tc.want)
+			}
+		})
+	}
+}
+
+// ServeHTTP 端到端：auto 模式放行的「103 → 最终码」请求必须按最终码进入
+// CC 计数——103→404 计入 4xx（比例信号不失真），103→200 不计入。
+func TestServeHTTP_earlyHintsNotCountedAsFinalStatus(t *testing.T) {
+	h := &HumanHandler{HumanConfig: HumanConfig{
+		Mode: "auto", Type: "js", TTLMinutes: 30, RuleID: "lb-1xx", Secret: "test-secret",
+		CCEnabled: true, CCRPSLimit: 1000000, CCWindowSec: 10, CC4xxRatio: 100,
+	}}
+	if err := h.Provision(caddy.Context{}); err != nil {
+		t.Fatal(err)
+	}
+	serve := func(status int) {
+		t.Helper()
+		next := caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+			w.WriteHeader(103)
+			w.WriteHeader(status)
+			return nil
+		})
+		r := httptest.NewRequest(http.MethodGet, "/protected", nil)
+		r.RemoteAddr = "203.0.113.77:5555"
+		if err := h.ServeHTTP(httptest.NewRecorder(), r, next); err != nil {
+			t.Fatalf("serve: %v", err)
+		}
+	}
+	key := h.RuleID + "|" + normalizeIP("203.0.113.77")
+	// 5 次 103→404：4xx 计数必须数到最终 404。
+	for range 5 {
+		serve(http.StatusNotFound)
+	}
+	stats := ccPeek(key, 10)
+	if stats.Count != 5 || stats.Status4xx != 5 {
+		t.Fatalf("after 5×(103→404): count=%d status4xx=%d, want 5/5", stats.Count, stats.Status4xx)
+	}
+	// 3 次 103→200：不得计入 4xx。
+	for range 3 {
+		serve(http.StatusOK)
+	}
+	stats = ccPeek(key, 10)
+	if stats.Count != 8 || stats.Status4xx != 5 {
+		t.Fatalf("after +3×(103→200): count=%d status4xx=%d, want 8/5", stats.Count, stats.Status4xx)
+	}
+	// 对照回归：纯 404（无 1xx）形状照常计数。
+	for range 2 {
+		r := httptest.NewRequest(http.MethodGet, "/protected", nil)
+		r.RemoteAddr = "203.0.113.77:5555"
+		next := caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+			w.WriteHeader(http.StatusNotFound)
+			return nil
+		})
+		if err := h.ServeHTTP(httptest.NewRecorder(), r, next); err != nil {
+			t.Fatalf("serve: %v", err)
+		}
+	}
+	stats = ccPeek(key, 10)
+	if stats.Count != 10 || stats.Status4xx != 7 {
+		t.Fatalf("after +2×404: count=%d status4xx=%d, want 10/7", stats.Count, stats.Status4xx)
+	}
+}
+
 // 挑战请求类型分流（2026-11-12 用户裁定）：API/XHR 与非幂等请求不得拿 HTML
 // 挑战页——前者解析失败，后者重定向会丢请求体。
 func TestChallengeResponseSplitsByRequestType(t *testing.T) {

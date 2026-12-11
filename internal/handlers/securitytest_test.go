@@ -283,6 +283,57 @@ func TestGetSecurityTestOptions_listsRulesAndPolicies(t *testing.T) {
 	}
 }
 
+// 摘要位与策略列表同源：「IP 访问控制」标记按 SecurityPolicyHasIPControl（信任名单配了
+// 条目=有；全关且空黑名单=无；引用名单装载失败、策略会被跳过渲染=无），自定义规则
+// 条数只数启用且可发射的引用（已禁用、已不存在的引用不计）。
+func TestGetSecurityTestOptions_summaryBitsMatchPolicyList(t *testing.T) {
+	g := newSiteTestEnv(t)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.DB.Exec(q, args...); err != nil {
+			t.Fatalf("seed %s: %v", q[:40], err)
+		}
+	}
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,ip_whitelist_enabled) VALUES (3,'IP 控制全关','blocking','stage1',1,'[]',0)`)
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,ip_whitelist,ip_whitelist_enabled) VALUES (4,'仅信任名单','blocking','stage1',1,'[]','["203.0.113.0/24"]',1)`)
+	exec(`INSERT INTO security_ip_lists (id,name,entries) VALUES (8,'损坏的名单','not-json')`)
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,ip_acl_enabled,ip_acl_mode,ip_acl_list,ip_acl_list_refs) VALUES (5,'名单装载失败','blocking','stage1',1,'[]',1,'deny','[]','[8]')`)
+	exec(`INSERT INTO security_custom_rules (id,name,action,enabled,condition_logic,conditions) VALUES (7,'已禁用规则','block',0,'and',?)`,
+		`[{"target":"uri","operator":"contains","pattern":"/off"}]`)
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,ip_whitelist_enabled) VALUES (6,'计数策略','blocking','stage1',1,'[1,7,99]',0)`)
+
+	rec := httptest.NewRecorder()
+	g.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/security/test/options", nil))
+	var out siteTestResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("options: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	want := map[int]struct {
+		ipControl   bool
+		customRules float64
+	}{
+		3: {false, 0},
+		4: {true, 0},
+		5: {false, 0},
+		6: {false, 1},
+	}
+	seen := 0
+	for _, p := range siteTestPolicies(t, out) {
+		id := int(p["policy_id"].(float64))
+		w, ok := want[id]
+		if !ok {
+			continue
+		}
+		seen++
+		if p["ip_control"] != w.ipControl || p["custom_rules"] != w.customRules {
+			t.Errorf("策略 %d 的摘要位不对: ip_control=%v custom_rules=%v，应为 %v / %v（%s）", id, p["ip_control"], p["custom_rules"], w.ipControl, w.customRules, rec.Body.String())
+		}
+	}
+	if seen != len(want) {
+		t.Fatalf("四种形状的策略都应列出: seen=%d body=%s", seen, rec.Body.String())
+	}
+}
+
 // 真实请求的结果判定：有事件且被中断=拦截；只可能来自安全链的合成状态码即使没查到
 // 事件也算拦截；403 / 429 没有事件不下结论（上游应用也可能回）；没拿到响应=失败。
 func TestSiteRealTestOutcome(t *testing.T) {

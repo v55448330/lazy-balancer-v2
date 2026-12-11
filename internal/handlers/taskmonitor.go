@@ -434,28 +434,40 @@ func (h *Handlers) certJobRunHistory(c *gin.Context, taskID string) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "system.databaseNotInitialized"))
 		return
 	}
-	var status, message string
+	var status, message, messageKey, messageParams string
 	var createdAt, updatedAt sql.NullString
-	if err := database.QueryRow(`SELECT status, COALESCE(message,''), created_at, updated_at FROM cert_jobs WHERE id=?`, jobID).
-		Scan(&status, &message, &createdAt, &updatedAt); dbQueryNotFoundKey(c, err, "system.taskNotFound", "certJobRunHistory query job") {
+	if err := database.QueryRow(`SELECT status, COALESCE(message,''), COALESCE(message_key,''), COALESCE(message_params,''), created_at, updated_at FROM cert_jobs WHERE id=?`, jobID).
+		Scan(&status, &message, &messageKey, &messageParams, &createdAt, &updatedAt); dbQueryNotFoundKey(c, err, "system.taskNotFound", "certJobRunHistory query job") {
 		return
 	}
 	// 时间口径与任务监控列表同源（services.CertJobRunTimes）：started=created_at、
 	// finished=updated_at、duration=两者差；缺失或不可解析保持零值（不得在
 	// 本层另写一份映射——列表与历史曾各自映射导致同一行时间语义冲突）。
 	startedAt, finishedAt, durationMs := services.CertJobRunTimes(createdAt.String, updatedAt.String)
-	run := taskengine.RunRecord{
-		ID:         int64(jobID),
-		TaskID:     taskID,
-		Family:     "cert-job",
-		Trigger:    "queue",
-		Status:     services.CertJobTaskResult(status),
-		Message:    message,
-		StartedAt:  startedAt,
-		FinishedAt: finishedAt,
-		DurationMs: durationMs,
+	// 键化三元组随历史行下发（与列表 last_run 同形；任务消息键化契约
+	// certjob_message.go「后端只下发稳定键 + 参数」）：详情面板与历史表走
+	// 同一 storedMessageText 渲染，英文界面同一弹框语言一致。无键行 omitempty
+	// 不下发键字段——前端回落 message 原文（引擎族历史行同形态）。
+	run := struct {
+		taskengine.RunRecord
+		MessageKey    string   `json:"message_key,omitempty"`
+		MessageParams []string `json:"message_params,omitempty"`
+	}{
+		RunRecord: taskengine.RunRecord{
+			ID:         int64(jobID),
+			TaskID:     taskID,
+			Family:     "cert-job",
+			Trigger:    "queue",
+			Status:     services.CertJobTaskResult(status),
+			Message:    message,
+			StartedAt:  startedAt,
+			FinishedAt: finishedAt,
+			DurationMs: durationMs,
+		},
+		MessageKey:    messageKey,
+		MessageParams: services.ParseJobMessageParams(messageParams),
 	}
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"runs": []taskengine.RunRecord{run}}})
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"runs": []any{run}}})
 }
 
 // GetSystemTaskStats24hSeries 24h 分小时桶成功/失败序列（全员可见）——

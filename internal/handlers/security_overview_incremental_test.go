@@ -557,3 +557,71 @@ func TestSecurityOverviewIncremental_mutatedSetDuringRebuildPreserved(t *testing
 	}
 	overviewIncAssertEqual(t, "重建期间改判收敛", refreshed, overviewIncFullReference(t, metrics))
 }
+
+// TestSecurityOverviewFullRebuild_concurrentCommitAfterWatermarkCountedOnce
+// 全量重建窗口内的并发摄取：提交发生在水位元数据读取之后、聚合查询之前
+// （经测试缝确定性注入，模拟摄取侧独立提交）。重建聚合必须与水位同快照
+// 自洽——基线不含缝内提交的行，首次增量恰好补齐一次（增量 == 全量重算）。
+// 若聚合读到缝内提交的行而水位停在缝前，这批行既进基线又被 `WHERE id >
+// 水位` 重扫，趋势/Top10/攻击族双计直到下一次全量重建。
+func TestSecurityOverviewFullRebuild_concurrentCommitAfterWatermarkCountedOnce(t *testing.T) {
+	setupSecurityPolicyTestDB(t)
+	withIsolatedGlobal(t) // 本函数体直写 securityOverviewSnapshotSeamForTest seam（守卫按函数体扫描）
+	resetSecurityOverviewAggCacheForTest()
+	t.Cleanup(resetSecurityOverviewAggCacheForTest)
+	metrics := db.MetricsDB
+	seedOverviewIncBaseline(t, metrics)
+	key := overviewIncTestKey(metrics)
+
+	// Given 缝内提交 3 行（今日事件：两行 blocked 同 IP、一行 logged）。
+	injected := []overviewIncEvent{
+		{eventTime: "2026-10-19 07:00:00", ip: "10.1.0.1", triggered: "942100", msg: "SQL Injection", action: "blocked"},
+		{eventTime: "2026-10-19 07:01:00", ip: "10.1.0.1", triggered: "942100", msg: "SQL Injection", action: "blocked"},
+		{eventTime: "2026-10-19 07:02:00", ip: "10.1.0.2", triggered: "941160", msg: "XSS", action: "logged"},
+	}
+	hookCalls := 0
+	securityOverviewSnapshotSeamForTest = func() {
+		hookCalls++
+		for _, e := range injected {
+			insertOverviewIncEvent(t, metrics, e)
+		}
+	}
+	t.Cleanup(func() { securityOverviewSnapshotSeamForTest = nil })
+
+	// When 冷启动全量建（缝在水位之后、聚合之前触发一次）。
+	cold, err := loadSecurityOverviewAggregates(metrics, overviewIncTestToday, overviewIncTestTodayStart, overviewIncTestTZ)
+	securityOverviewSnapshotSeamForTest = nil
+	if err != nil {
+		t.Fatalf("cold build: %v", err)
+	}
+	if hookCalls != 1 {
+		t.Fatalf("snapshot seam fired %d times, want 1", hookCalls)
+	}
+
+	// Then 重建基线与水位同快照：缝内提交的行不在基线里（基线 8 行）。
+	if got := overviewAggregateEventCount(cold); got != 8 {
+		t.Fatalf("cold trend events=%d, want 8（快照基线，不含缝内提交的 %d 行——含即双计前提成立）",
+			got, len(injected))
+	}
+
+	// And 首次增量把缝内提交补齐恰好一次：增量 == 全量重算，事件数 8+3。
+	refreshed, err := refreshSecurityOverviewAggregates(metrics, key, overviewIncTestToday)
+	if err != nil {
+		t.Fatalf("incremental refresh: %v", err)
+	}
+	overviewIncAssertEqual(t, "水位后提交", refreshed, overviewIncFullReference(t, metrics))
+	if got := overviewAggregateEventCount(refreshed); got != 11 {
+		t.Fatalf("first incremental trend events=%d, want 11（基线 8 + 缝内 3，恰好一次）", got)
+	}
+
+	// And 缝不再注入时（空缝=窗口零并发），冷建与重算仍逐字段相等——缝与
+	// 快照机制不得扰动常态路径。
+	securityOverviewSnapshotSeamForTest = func() {}
+	resetSecurityOverviewAggCacheForTest()
+	coldNoop, err := loadSecurityOverviewAggregates(metrics, overviewIncTestToday, overviewIncTestTodayStart, overviewIncTestTZ)
+	securityOverviewSnapshotSeamForTest = nil
+	if err != nil {
+		t.Fatalf("no-op seam cold build: %v", err)
+	}
+	overviewIncAssertEqual(t, "空缝冷建", coldNoop, overviewIncFullReference(t, metrics))
+}

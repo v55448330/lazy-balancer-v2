@@ -1,8 +1,9 @@
 package handlers
 
 // configBackupAutobanColumns 与 services.ReadAutobanConfigFrom 的列清单
-// parity 绊线：清单是导入侧「运行期收敛是否需要比对」的输入面，读侧是
-// 收敛判定的唯一事实源——两侧漂移会让导入比对到假的「无变化」。
+// parity 绊线：清单是导入侧「运行期收敛是否需要比对」的输入面，读侧 SELECT
+// 由 services.AutobanConfigColumns 单源构造（services 侧另有列序/逐列回读
+// 守卫钉住 SELECT 与清单一致）——两侧漂移会让导入比对到假的「无变化」。
 // cc_* 阈值已迁策略级（global_config 同名列零运行期消费），不得混入；
 // human_secret 单列登记（携带判定需要，但不属于十列比对）。
 
@@ -11,19 +12,15 @@ import (
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/services"
 )
 
 func TestConfigBackupAutobanColumns_matchReadAutobanConfigFrom(t *testing.T) {
 	newBackupTestHandlers(t)
-	// 读侧事实源：ReadAutobanConfigFrom 的 SELECT 列（经 PRAGMA 核对存在性，
-	// 列序以读侧 SQL 为准——此处按读侧语义序断言集合与顺序）。
-	want := []string{
-		"autoban_enabled", "autoban_threshold", "autoban_window_minutes",
-		"autoban_duration", "autoban_scope", "autoban_dry_run", "autoban_escalation",
-		"autoban_counting_mode", "autoban_suspicion_multiplier", "autoban_confirm_floor_ratio",
-	}
-	if !reflect.DeepEqual(configBackupAutobanColumns, want) {
-		t.Fatalf("configBackupAutobanColumns=%v, want 与 ReadAutobanConfigFrom 同集同序 %v", configBackupAutobanColumns, want)
+	// 读侧事实源：services.AutobanConfigColumns（读侧 SELECT 由它构造；
+	// 经 PRAGMA 核对存在性，列序以该单源为准断言集合与顺序）。
+	if !reflect.DeepEqual(configBackupAutobanColumns, services.AutobanConfigColumns) {
+		t.Fatalf("configBackupAutobanColumns=%v, want 与 ReadAutobanConfigFrom 同集同序 %v", configBackupAutobanColumns, services.AutobanConfigColumns)
 	}
 	for _, column := range configBackupAutobanColumns {
 		var exists int

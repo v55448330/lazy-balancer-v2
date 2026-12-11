@@ -17,10 +17,10 @@ func TestEmitCustomRules_conditionLogicANDMatchesLegacyShape(t *testing.T) {
 		},
 	}
 	var legacy strings.Builder
-	emitCustomRules(&legacy, []models.CustomRule{rule}, 0)
+	emitCustomRules(&legacy, []models.CustomRule{rule}, 0, 0)
 	rule.ConditionLogic = "and"
 	var explicit strings.Builder
-	emitCustomRules(&explicit, []models.CustomRule{rule}, 0)
+	emitCustomRules(&explicit, []models.CustomRule{rule}, 0, 0)
 	if legacy.String() != explicit.String() {
 		t.Fatalf("显式 AND 必须保持既有链式产物:\nlegacy:\n%s\nexplicit:\n%s", legacy.String(), explicit.String())
 	}
@@ -38,7 +38,7 @@ func TestEmitCustomRules_conditionLogicOREmitsIndependentRules(t *testing.T) {
 			{Target: "body", Operator: "contains", Pattern: "inject"},
 			{Target: "args", Operator: "equals", Pattern: "x"},
 		},
-	}}, 451)
+	}}, 451, 0)
 	got := sb.String()
 	lines := strings.Split(strings.TrimSpace(got), "\n")
 	if len(lines) != 3 {
@@ -66,7 +66,7 @@ func TestEmitCustomRules_conditionLogicORSingleAndInvalidShapes(t *testing.T) {
 	emitCustomRules(&single, []models.CustomRule{{
 		ID: 44, Name: "单条件 OR", Enabled: true, Action: "log", Score: 5, ConditionLogic: "or",
 		Conditions: []models.CustomRuleCondition{{Target: "uri", Operator: "contains", Pattern: "/one"}},
-	}}, 0)
+	}}, 0, 0)
 	lines := strings.Split(strings.TrimSpace(single.String()), "\n")
 	if len(lines) != 1 || !strings.Contains(lines[0], "id:3642816") || strings.Contains(lines[0], ",chain") {
 		t.Fatalf("单条件 OR 也必须使用独立分支 id 且不 chain:\n%s", single.String())
@@ -77,7 +77,7 @@ func TestEmitCustomRules_conditionLogicORSingleAndInvalidShapes(t *testing.T) {
 		{ID: 46, Name: "空条件 OR", Enabled: true, Action: "block", Score: 5, ConditionLogic: "or"},
 	} {
 		var sb strings.Builder
-		emitCustomRules(&sb, []models.CustomRule{rule}, 0)
+		emitCustomRules(&sb, []models.CustomRule{rule}, 0, 0)
 		if sb.Len() != 0 {
 			t.Fatalf("非法/空条件规则不得发射: %+v\n%s", rule, sb.String())
 		}
@@ -142,7 +142,7 @@ func TestEmitCustomRules_orConditionCountBoundPreventsIDCollision(t *testing.T) 
 		t.Fatal("超过 64 条件必须在发射侧拒绝，避免分支 id 跨父规则碰撞")
 	}
 	var sb strings.Builder
-	emitCustomRules(&sb, rules, 0)
+	emitCustomRules(&sb, rules, 0, 0)
 	if sb.Len() != 0 {
 		t.Fatalf("超限 OR 规则不得发射重复/越界分支 id:\n%s", sb.String())
 	}
@@ -201,7 +201,7 @@ func TestEmitCustomRules_headersWithHeaderNameTargetsNamedHeader(t *testing.T) {
 		},
 	}
 	var sb strings.Builder
-	emitCustomRules(&sb, []models.CustomRule{rule}, 0)
+	emitCustomRules(&sb, []models.CustomRule{rule}, 0, 0)
 	out := sb.String()
 	if !strings.Contains(out, "SecRule REQUEST_HEADERS:Content-Encoding") {
 		t.Fatalf("未收敛为 REQUEST_HEADERS:Content-Encoding:\n%s", out)
@@ -222,7 +222,7 @@ func TestEmitCustomRules_headersWithoutHeaderNameKeepsLegacyCollection(t *testin
 		},
 	}
 	var sb strings.Builder
-	emitCustomRules(&sb, []models.CustomRule{rule}, 0)
+	emitCustomRules(&sb, []models.CustomRule{rule}, 0, 0)
 	if !strings.Contains(sb.String(), `SecRule REQUEST_HEADERS "@contains attack"`) {
 		t.Fatalf("存量无头名规则发射必须保持不变:\n%s", sb.String())
 	}

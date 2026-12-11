@@ -695,10 +695,12 @@ func loadTrustedProxyRefIDs() (map[int64]bool, error) {
 	return ids, nil
 }
 
-// applyIPListRefView 把引用面（策略引用 + 受信代理引用）写入单行 DTO——
-// 列表与详情共用，消除「同一资源两个读端点字段语义分叉」：详情此前恒零值
+// applyIPListRefView 把引用面（策略引用 + 自定义规则引用 + 受信代理引用）写入单行
+// DTO——列表与详情共用，消除「同一资源两个读端点字段语义分叉」：详情此前恒零值
 // （ref_count=0 / ref_policies=null / trusted_proxy_* 零），消费详情的调用方
 // 会把被引用的名单看成 0 引用，且前端契约声明 ref_policies 为非可选数组。
+// ref_count / ref_count_enabled 是三类引用的合计（前者含禁用引用，后者只数会阻止
+// 删除的引用）——同一行的计数与 ref_policies / ref_custom_rules / 受信代理标记必须对得上。
 func applyIPListRefView(row *ipListRow, refs map[int64][]ipListRefPolicy, trustedProxyRefs map[int64]bool, ruleRefs map[int64][]ipListRefCustomRule) {
 	row.RefCustomRules = ruleRefs[int64(row.ID)]
 	if row.RefCustomRules == nil {
@@ -714,7 +716,7 @@ func applyIPListRefView(row *ipListRow, refs map[int64][]ipListRefPolicy, truste
 	if row.RefPolicies == nil {
 		row.RefPolicies = []ipListRefPolicy{}
 	}
-	row.RefCount = len(row.RefPolicies)
+	row.RefCount += len(row.RefPolicies)
 	for _, ref := range row.RefPolicies {
 		if ref.Enabled {
 			row.RefCountEnabled++

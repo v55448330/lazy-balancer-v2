@@ -7,11 +7,14 @@ package services
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -460,6 +463,80 @@ func TestAutobanConfig_validation(t *testing.T) {
 		if ValidAutobanScope(s) {
 			t.Errorf("ValidAutobanScope(%q)=true, want false", s)
 		}
+	}
+}
+
+// ---- 配置读取单源守卫：SELECT 列序 + 逐列回读 ----
+
+// autobanSelectRecorder 记录 ReadAutobanConfigFrom 实际发出的 SELECT 文本，
+// 供列序守卫断言。
+type autobanSelectRecorder struct {
+	inner AutobanConfigQuerier
+	sql   string
+}
+
+func (r *autobanSelectRecorder) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	r.sql = query
+	return r.inner.QueryRowContext(ctx, query, args...)
+}
+
+// Given 隔离库。
+// When 经记录型 Querier 跑 ReadAutobanConfigFrom。
+// Then 实际 SELECT 的 COALESCE 列序与 AutobanConfigColumns 完全一致——
+// 手改 SQL 与清单漂移在此爆红。
+func TestReadAutobanConfigFrom_selectColumnsFollowExportedList(t *testing.T) {
+	database := setupIsolatedDB(t)
+	rec := &autobanSelectRecorder{inner: database}
+	if _, err := ReadAutobanConfigFrom(context.Background(), rec); err != nil {
+		t.Fatalf("ReadAutobanConfigFrom: %v", err)
+	}
+	matches := regexp.MustCompile(`COALESCE\(([a-z_]+),\?`).FindAllStringSubmatch(rec.sql, -1)
+	got := make([]string, 0, len(matches))
+	for _, m := range matches {
+		got = append(got, m[1])
+	}
+	if len(got) != len(AutobanConfigColumns) {
+		t.Fatalf("SELECT 列数 %d 与 AutobanConfigColumns %d 漂移：%v", len(got), len(AutobanConfigColumns), got)
+	}
+	for i := range got {
+		if got[i] != AutobanConfigColumns[i] {
+			t.Fatalf("SELECT 第 %d 列 %q 与 AutobanConfigColumns 第 %d 列 %q 漂移（全列 %v）", i, got[i], i, AutobanConfigColumns[i], got)
+		}
+	}
+}
+
+// Given 十列直写两两互异的非默认值（auto_backup_enabled 置 1 作相邻列干扰）。
+// When ReadAutobanConfigFrom 回读。
+// Then 逐字段等于直写值——SELECT 列序、Scan 目标序任一错位（换列/增删列）
+// 都会读入相邻列，在此爆红。
+func TestReadAutobanConfigFrom_readbackMapsEachColumnToItsField(t *testing.T) {
+	database := setupIsolatedDB(t)
+	if _, err := database.Exec(`UPDATE global_config SET
+		autoban_enabled=1, auto_backup_enabled=1, autoban_threshold=31,
+		autoban_window_minutes=7, autoban_duration='45m', autoban_scope='logged,blocked',
+		autoban_dry_run=0, autoban_escalation='standard', autoban_counting_mode='evidence',
+		autoban_suspicion_multiplier=11, autoban_confirm_floor_ratio='0.6'
+		WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := ReadAutobanConfigFrom(context.Background(), database)
+	if err != nil {
+		t.Fatalf("ReadAutobanConfigFrom: %v", err)
+	}
+	if !cfg.Enabled || cfg.DryRun {
+		t.Fatalf("Enabled=%t DryRun=%t, want true/false（列错位会读入相邻列）", cfg.Enabled, cfg.DryRun)
+	}
+	if cfg.Threshold != 31 || cfg.WindowMinutes != 7 {
+		t.Fatalf("Threshold=%d WindowMinutes=%d, want 31/7", cfg.Threshold, cfg.WindowMinutes)
+	}
+	if cfg.Duration != "45m" || cfg.Scope != "logged,blocked" {
+		t.Fatalf("Duration=%q Scope=%q, want 45m/logged,blocked", cfg.Duration, cfg.Scope)
+	}
+	if cfg.Escalation != "standard" || cfg.CountingMode != "evidence" {
+		t.Fatalf("Escalation=%q CountingMode=%q, want standard/evidence", cfg.Escalation, cfg.CountingMode)
+	}
+	if cfg.SuspicionMultiplier != 11 || cfg.ConfirmFloorRatio != "0.6" {
+		t.Fatalf("SuspicionMultiplier=%d ConfirmFloorRatio=%q, want 11/0.6", cfg.SuspicionMultiplier, cfg.ConfirmFloorRatio)
 	}
 }
 

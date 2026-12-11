@@ -241,7 +241,10 @@ func TestPendingQQCredDoesNotOverrideExistingBotBeforeConfirm(t *testing.T) {
 		t.Fatal(err)
 	}
 	StartBindSessionWithCred(7, "qq", "scanner", "APP_LIVE", "SEC_PENDING")
-	bots := qqEnumerateBots()
+	bots, err := qqEnumerateBots()
+	if err != nil {
+		t.Fatalf("枚举不应读失败: %v", err)
+	}
 	for _, b := range bots {
 		if b.AppID == "APP_LIVE" && b.Secret != "SEC_LIVE" {
 			t.Fatalf("未确认的待绑定凭据覆盖了在线全局 bot：secret=%q", b.Secret)

@@ -91,6 +91,31 @@ test('DS-ACL-1：阶段 1 说明挂在字段上——单选说明紧贴单选组
   assert.equal(radioNote.test('<el-radio-group v-model="form.ip_acl_mode"></el-radio-group><el-select />\n<FormNote v-if="aclListTip" :text="aclListTip" />'), false)
 })
 
+// ── 规则向导高级步：PROXY v2 说明挂在字段上 ─────────────────────────────────
+
+/** 高级步模板段（预览步之前）。 */
+const advancedStepRegion = (rules: string): string => {
+  const start = rules.indexOf('<div v-show="currentStep === WIZARD_STEP.ADVANCED"')
+  const end = rules.indexOf('<div v-show="currentStep === WIZARD_STEP.PREVIEW"')
+  assert.ok(start > 0 && end > start, '规则向导步骤标记变了（扫描面坏了，守卫必须硬失败）')
+  return rules.slice(start, end)
+}
+
+// 说明挂在它解释的字段上（DESIGN_SPEC §27.36.1 第 1 条）：PROXY v2 的采信规则
+// 只解释 PROXY V2 一个开关，多句长说明以字段级块落在该字段内容区；连接重试
+// 分区标题下不再挂说明块（用户实测：整段说明压在「连接重试」标题下读起来像
+// 在解释重试配置）。
+test('规则向导高级步：PROXY v2 说明挂在 PROXY V2 字段内，连接重试分区标题下无说明块', () => {
+  const region = advancedStepRegion(code('src/views/Rules.vue'))
+  const fieldNote = /label="PROXY V2">\s*<el-switch v-model="wizardForm\.tcp_proxy_protocol" \/>\s*<FormNote block scope="field">\s*<p>\{\{ t\('common\.app\.rules\.wizard\.proxyV2Hint'\) \}\}<\/p>\s*<\/FormNote>\s*<\/el-form-item>/
+  const headerBlock = /connectRetry'\)" \/>\s*<FormNote\b[^>]*\bblock\b/
+  assert.match(region, fieldNote, 'PROXY v2 采信说明必须挂在 PROXY V2 字段内容区（字段级块）')
+  assert.doesNotMatch(region, headerBlock, '连接重试分区标题下不得再挂说明块')
+  // R-1 变异：说明退回分区标题下的分区块、或字段内说明丢失（开关裸挂），必须判红。
+  assert.equal(headerBlock.test('<DialogSectionHeader :title="t(\'x.connectRetry\')" />\n<FormNote v-if="p" block><p>x</p></FormNote>'), true)
+  assert.equal(fieldNote.test('<el-form-item label="PROXY V2"><el-switch v-model="wizardForm.tcp_proxy_protocol" /></el-form-item>'), false)
+})
+
 // ── DS-SC-5 系统资源：数值行 → 进度条 8 ─────────────────────────────────────
 
 const progressGapViolations = (card: string): string[] =>

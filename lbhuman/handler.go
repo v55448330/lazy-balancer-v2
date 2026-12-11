@@ -204,10 +204,19 @@ type statusCapture struct {
 }
 
 func (w *statusCapture) WriteHeader(code int) {
-	if w.status == 0 {
+	if w.status == 0 && !informationalStatus(code) {
 		w.status = code
 	}
 	w.ResponseWriter.WriteHeader(code)
+}
+
+// informationalStatus 1xx（信息性）非最终状态，不钉捕获状态（仍照常转发给
+// 下游）：上游 1xx（103 Early Hints / 100 Continue）经 reverse_proxy 先转
+// 发，最终状态码随后到达——钉住首个 1xx 会漏计 4xx（CC 4xx 比例信号被稀
+// 释）。101 例外：协议升级的 101 即最终状态。与 lbreqmon 的观测包装器同
+// 口径（两个独立模块各自单源，不得互相依赖）。
+func informationalStatus(code int) bool {
+	return code >= 100 && code < 200 && code != http.StatusSwitchingProtocols
 }
 
 func (w *statusCapture) Write(b []byte) (int, error) {

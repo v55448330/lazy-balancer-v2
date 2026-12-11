@@ -97,7 +97,7 @@ type mcpToolCallsDTO struct {
 	Calls int64  `json:"calls"`
 }
 
-// mcpTrendPointDTO 趋势点（date=YYYY-MM-DD 本机时区）。
+// mcpTrendPointDTO 趋势点（date=YYYY-MM-DD 配置时区，与写侧 DayKey 同推导）。
 type mcpTrendPointDTO struct {
 	Date  string `json:"date"`
 	Calls int64  `json:"calls"`
@@ -105,8 +105,10 @@ type mcpTrendPointDTO struct {
 
 // GetMCPStats GET /notification/mcp/stats——今日调用/在线会话数/今日错误率/
 // TOP 工具（今日，前 5）/近 7 天调用趋势（含今日，无调用日补零）。
+// 今日/趋势日键与写侧（mcpserver.DayKey）同推导：配置时区日历日——运行期
+// 改时区不重启窗口内写读同键，与同页 REST 列（api_call_stats）同基准。
 func (h *Handlers) GetMCPStats(c *gin.Context) {
-	today := time.Now().Format("2006-01-02")
+	today := mcpserver.DayKey(time.Now())
 	var todayCalls, totalErrors int64
 	if err := db.DB.QueryRow(`SELECT COALESCE(SUM(calls),0), COALESCE(SUM(errors),0)
 		FROM mcp_tool_stats WHERE date=?`, today).Scan(&todayCalls, &totalErrors); err != nil {
@@ -139,7 +141,7 @@ func (h *Handlers) GetMCPStats(c *gin.Context) {
 	}
 
 	// 近 7 天趋势：先取库内有数的日期，再按日历补零——缺数日呈现 0 而非缺口。
-	weekStart := time.Now().AddDate(0, 0, -6).Format("2006-01-02")
+	weekStart := mcpserver.DayKey(time.Now().AddDate(0, 0, -6))
 	trendRows, err := db.DB.Query(`SELECT date, SUM(calls) FROM mcp_tool_stats
 		WHERE date>=? GROUP BY date`, weekStart)
 	if err != nil {
@@ -157,7 +159,7 @@ func (h *Handlers) GetMCPStats(c *gin.Context) {
 	}
 	trend := make([]mcpTrendPointDTO, 0, 7)
 	for i := 6; i >= 0; i-- {
-		date := time.Now().AddDate(0, 0, -i).Format("2006-01-02")
+		date := mcpserver.DayKey(time.Now().AddDate(0, 0, -i))
 		trend = append(trend, mcpTrendPointDTO{Date: date, Calls: byDate[date]})
 	}
 

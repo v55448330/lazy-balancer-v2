@@ -20,7 +20,11 @@ func TestQQEnumerateBots_ignoresGlobalKeys(t *testing.T) {
 	if err := SetSettings(map[string]string{"notify.qq_appid": "APP_GLOBAL", "notify.qq_secret": "SEC_GLOBAL"}); err != nil {
 		t.Fatal(err)
 	}
-	if bots := qqEnumerateBots(); len(bots) != 0 {
+	bots, err := qqEnumerateBots()
+	if err != nil {
+		t.Fatalf("枚举不应读失败: %v", err)
+	}
+	if len(bots) != 0 {
 		t.Fatalf("全局键不得参与入站枚举，实际 %d 个: %+v", len(bots), bots)
 	}
 }

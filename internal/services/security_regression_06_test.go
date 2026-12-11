@@ -31,7 +31,7 @@ func TestEmitCustomRules_skipsNegativeIDs(t *testing.T) {
 			Action:     "block",
 			Score:      5,
 			Conditions: []models.CustomRuleCondition{{Target: "uri", Operator: "contains", Pattern: "x"}},
-		}}, 0)
+		}}, 0, 0)
 		if sb.Len() != 0 {
 			t.Fatalf("id=%d 负 ID 规则必须跳过发射，got=%q", id, sb.String())
 		}
@@ -45,7 +45,7 @@ func TestEmitCustomRules_skipsNegativeIDs(t *testing.T) {
 		Action:     "block",
 		Score:      5,
 		Conditions: []models.CustomRuleCondition{{Target: "uri", Operator: "contains", Pattern: "x"}},
-	}}, 0)
+	}}, 0, 0)
 	if !strings.Contains(sb.String(), "id:22345") {
 		t.Fatalf("合法规则未发射: %q", sb.String())
 	}

@@ -33,7 +33,7 @@ func TestEmitCustomRules_headerNameHonoredInAndAndOrShapes(t *testing.T) {
 		emitCustomRules(&sb, []models.CustomRule{{
 			ID: id, Name: "头名" + strings.ToUpper(logic), Enabled: true, Action: "block", Score: 5,
 			ConditionLogic: logic, Conditions: headerNameProbeConditions(),
-		}}, 0)
+		}}, 0, 0)
 		outByLogic[logic] = sb.String()
 	}
 	for logic, out := range outByLogic {

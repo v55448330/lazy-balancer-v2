@@ -8,6 +8,9 @@ package handlers
 // message_key + message_params 按界面语言渲染。参数经变参传入，实参只求值一次。
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/apimsg"
@@ -37,6 +40,21 @@ const securityErrLogTag = "安全处理器"
 // securityErrKeyed 是 serverErrMsg 的键化形态（域标签「安全处理器」，与 internalError 同源）。
 func securityErrKeyed(status int, key string, cause error, args ...any) models.APIResponse {
 	return internalErrorKeyed(securityErrLogTag, status, key, cause, args...)
+}
+
+// serviceErrResponse 服务层校验错误进响应：带稳定键的按键 + 参数下发（前端按界面语言
+// 渲染）；没有键的是键化裁定之前的遗留文案，仍按中文母本直出——这类写点只减不增
+// （TestServiceErrMsgSites_ratchet）。
+func serviceErrResponse(status int, err error) models.APIResponse {
+	var keyed *services.ValidationError
+	if errors.As(err, &keyed) {
+		params := make([]string, len(keyed.Args))
+		for index, arg := range keyed.Args {
+			params[index] = fmt.Sprint(arg)
+		}
+		return apimsg.EnvelopeKeyed(status, keyed.Key, params)
+	}
+	return models.APIResponse{Code: status, Message: apimsg.ErrMsg(err)}
 }
 
 // clusterErrorKeyedResponse 是 clusterError 的键化形态：日志口径保持

@@ -155,9 +155,9 @@
         <el-table-column :label="t('common.app.views.users.actions')" width="200" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
-            <el-tooltip :show-after="200" :disabled="!isReadOnly" :content="readOnlyMessage">
+            <el-tooltip :show-after="200" :disabled="!isReadOnly && !oidcEditLockedFor(row as UserListItem)" :content="oidcEditLockedFor(row as UserListItem) ? t('common.app.views.users.oidcNoEditableFields') : readOnlyMessage">
               <div>
-                <el-button type="primary" link size="small" :disabled="isReadOnly || submitting" @click="editUser(row as UserListItem)">
+                <el-button type="primary" link size="small" :disabled="isReadOnly || oidcEditLockedFor(row as UserListItem) || submitting" @click="editUser(row as UserListItem)">
                   {{ t('common.app.views.users.edit') }}
                 </el-button>
               </div>
@@ -311,6 +311,12 @@ const editingUser = ref<UserListItem | null>(null)
 // 角色不可改：编辑自己（会把自己降级/失权）与初始化管理员（后端 protected 恒 400）
 // 两条同因不同源的锁合流——模板与提交载荷共用本判据。
 const roleLocked = computed(() => editingSelf.value || editingUser.value?.is_setup_admin === true)
+// OIDC 目标行：显示名/密码只读（IdP 管理）、用户名编辑态恒锁，角色仅「本人或初始
+// 化管理员」才锁——两种形态（OIDC+本人 / OIDC+初始化管理员）弹框内没有任何可编辑
+// 字段，保存只会发空载荷并回「更新成功」。编辑入口按行禁用（与重置密码/删除的
+// 显式禁用同口径）；本地账号行与可改角色的 OIDC 行不受影响。
+const oidcEditLockedFor = (row: UserListItem): boolean =>
+  row.auth_provider === 'oidc' && (row.id === authStore.user?.id || row.is_setup_admin === true)
 const switchingIds = ref(new Set<number>())
 let usersRequestSeq = 0
 const form = ref({

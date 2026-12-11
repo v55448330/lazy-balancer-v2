@@ -3,7 +3,8 @@ package services
 // 安全策略测试（模拟请求）：不编译规则引擎，直接按策略配置对示例请求做判定——覆盖
 // 信任名单、IP 访问控制 / 黑名单、地域、自定义规则（含异常分阈值）；内置规则集（CRS）、
 // CC 防护 / 人机验证、响应检查没法脱离引擎或有状态，模拟不了，结果里逐项点名。
-// 判定用的条目集与线上一致（批量预载时已把引用的 IP 名单解析并聚合）。
+// 判定用的条目集与线上一致（批量预载时已把引用的 IP 名单解析并聚合）；求值范围与
+// 中断判定跟引擎同判据——只求值引擎会发射的规则，引擎不中断的命中只记录。
 
 import (
 	"encoding/json"
@@ -166,18 +167,27 @@ func SimulateRuleSecurity(rule SingleRuleConfig, _ []UpstreamConfig, ctx *Securi
 	}
 
 	country := siteTestCountryOf(clientIP)
+	// 信任并集：来源在链上任一非阶段 0 策略的启用信任名单里时，IP 预检整单只记录（预检里的
+	// 地域拦截因此对它失效；访问控制与黑名单在各策略自己的引擎里另有一份，照常生效）。
+	trustedByChain := false
+	for _, p := range policies {
+		if p.PolicyType != models.PolicyTypeStage0 && p.IPWhitelistEnabled && ipInEntryRanges(clientIP, mergedWhitelist(p)) {
+			trustedByChain = true
+			break
+		}
+	}
 	for i := range policies {
 		p := policies[i]
 		out := &res.Policies[i]
-		hit, blocked := siteTestPolicyHit(p, req, clientIP, country)
-		if hit.Name != "" {
-			out.Rules = append(out.Rules, hit)
-		}
-		if !blocked {
-			customRules, interrupt, score := siteTestCustomRules(p, req, clientIP)
+		d := siteTestPolicyHit(p, clientIP, country, trustedByChain)
+		out.Rules = append(out.Rules, d.hits...)
+		blocked := d.blocked
+		if !d.blocked {
+			customRules, interrupt, score := siteTestCustomRules(p, req, clientIP, d)
 			out.Rules = append(out.Rules, customRules...)
-			// 异常分阈值只在 WAF 拦截模式下裁决（与线上一致：仅自定义规则 / 仅记录模式没有阈值拦截）
-			if interrupt == nil && p.Mode == "blocking" && score > 0 && score >= p.AnomalyThreshold {
+			// 异常分阈值只在 WAF 拦截模式下裁决（与线上一致：仅自定义规则 / 仅记录模式没有
+			// 阈值拦截）；本策略的规则不会中断（白名单 / 绕过命中）时同样不裁决
+			if interrupt == nil && p.Mode == "blocking" && d.rulesInterrupt() && score > 0 && score >= p.AnomalyThreshold {
 				interrupt = &SiteTestRuleHit{Stage: SiteTestStageWAF, Name: "anomaly_threshold", Disruptive: true, Status: 403}
 				out.Rules = append(out.Rules, *interrupt)
 			}
@@ -238,30 +248,66 @@ func siteTestNotSimulated(policies []*models.SecurityPolicy) []string {
 	return out
 }
 
-// siteTestPolicyHit 按一条策略的配置判定示例请求的名单类防护：白名单（放行、跳过该
-// 策略）/ IP 访问控制 / 黑名单 / 地域。blocked=该结果会中断请求。
-func siteTestPolicyHit(p *models.SecurityPolicy, req CustomRuleSampleRequest, clientIP, country string) (SiteTestRuleHit, bool) {
+// siteTestPolicyDecision 一条策略的名单类判定。
+type siteTestPolicyDecision struct {
+	hits       []SiteTestRuleHit // 命中的名单类行（按引擎发射序；空=没命中）
+	blocked    bool              // 其中有中断请求的命中
+	bypassed   bool              // 命中「绕过」名单：本策略的规则只记录不中断，读请求体的条件不求值
+	detectOnly bool              // 本策略的规则只记录不中断（策略白名单命中）
+}
+
+// rulesInterrupt 本策略的自定义规则与异常分阈值会不会中断请求：白名单或绕过命中时不会——
+// 引擎不执行本策略规则的中断动作，命中只记录。
+func (d siteTestPolicyDecision) rulesInterrupt() bool {
+	return !d.detectOnly && !d.bypassed
+}
+
+// siteTestBlockedHit 一条中断请求的名单类命中（预检或策略引擎已中断，本策略后面的规则不执行）。
+func siteTestBlockedHit(stage, name string) siteTestPolicyDecision {
+	return siteTestPolicyDecision{hits: []SiteTestRuleHit{{Stage: stage, Name: name, Disruptive: true, Status: 403}}, blocked: true}
+}
+
+// siteTestPolicyHit 按一条策略的配置判定示例请求的名单类防护：白名单（本策略转为仅
+// 检测）/ IP 访问控制 / 黑名单 / 地域。trustedByChain=来源在链上任一非阶段 0 策略的启用
+// 信任名单里。
+//
+// 与引擎的求值序一致：黑名单与地域只在 IP 预检里求值，先于各策略自己的引擎；预检对信任
+// 并集（本策略或链上别的策略的信任名单）整单只记录，所以受信任的来源不会被地域拦截。
+// 访问控制与黑名单在策略自己的引擎里另有一份，只豁免本策略信任的来源——别的策略的信任
+// 管不到它。
+func siteTestPolicyHit(p *models.SecurityPolicy, clientIP, country string, trustedByChain bool) siteTestPolicyDecision {
 	if p.PolicyType == models.PolicyTypeStage0 {
-		return SiteTestRuleHit{}, false
+		return siteTestPolicyDecision{}
 	}
-	// 策略白名单：命中的来源跳过该策略的全部防护
-	if p.IPWhitelistEnabled && ipInEntryRanges(clientIP, mergedWhitelist(p)) {
-		return SiteTestRuleHit{Stage: SiteTestStageTrust, Name: "policy_whitelist"}, false
+	// 策略白名单：命中的来源在本策略里全评估、仅记录（引擎的信任名单 = 仅检测），
+	// 不会被本策略的任何规则中断。
+	trustedHere := p.IPWhitelistEnabled && ipInEntryRanges(clientIP, mergedWhitelist(p))
+	d := siteTestPolicyDecision{}
+	if trustedHere {
+		d.hits = append(d.hits, SiteTestRuleHit{Stage: SiteTestStageTrust, Name: "policy_whitelist"})
+		d.detectOnly = true
 	}
 	if p.IPACLEnabled {
-		acl := mergedACLList(p)
-		in := ipInEntryRanges(clientIP, acl)
+		in := ipInEntryRanges(clientIP, mergedACLList(p))
 		switch {
-		case p.IPACLMode == "deny" && in:
-			return SiteTestRuleHit{Stage: SiteTestStageIPACL, Name: "acl_deny", Disruptive: true, Status: 403}, true
-		case p.IPACLMode == "allow" && len(acl) > 0 && !in:
-			return SiteTestRuleHit{Stage: SiteTestStageIPACL, Name: "acl_allow_only", Disruptive: true, Status: 403}, true
+		case !trustedHere && p.IPACLMode == "deny" && in:
+			return siteTestBlockedHit(SiteTestStageIPACL, "acl_deny")
+		case !trustedHere && p.IPACLMode == "allow" && !in:
+			// 允许模式是否定算子：名单为空 = 谁都不在名单里 = 恒拒（与发射面同口径，不看名单长度）。
+			return siteTestBlockedHit(SiteTestStageIPACL, "acl_allow_only")
+		case p.IPACLMode == "绕过" && in:
+			// 绕过名单命中：引擎在本策略里不再执行规则的中断动作，且到不了第 2 阶段（链上其它
+			// 策略是独立事务，照常）。同一来源同时在本策略白名单里时，引擎先发信任（仅记录）、
+			// 后发绕过（关闭规则引擎），后写覆盖前写——绕过是终态，两条命中都记录。
+			d.hits = append(d.hits, SiteTestRuleHit{Stage: SiteTestStageIPACL, Name: "acl_bypass"})
+			d.bypassed = true
 		}
 	}
+	// 下面两项在 IP 预检里、先于策略引擎求值：绕过关不掉它们。
 	var blacklist []string
 	_ = json.Unmarshal(p.IPBlacklist, &blacklist)
-	if ipInEntryRanges(clientIP, aggregateIPEntries(blacklist)) {
-		return SiteTestRuleHit{Stage: SiteTestStageIPACL, Name: "blacklist", Disruptive: true, Status: 403}, true
+	if !trustedHere && ipInEntryRanges(clientIP, aggregateIPEntries(blacklist)) {
+		return siteTestBlockedHit(SiteTestStageIPACL, "blacklist")
 	}
 	if countries := geoipCountries(p); (p.GeoIPMode == "deny" || p.GeoIPMode == "allow") && len(countries) > 0 {
 		in := false
@@ -271,10 +317,15 @@ func siteTestPolicyHit(p *models.SecurityPolicy, req CustomRuleSampleRequest, cl
 			}
 		}
 		if (p.GeoIPMode == "deny" && in) || (p.GeoIPMode == "allow" && !in) {
-			return SiteTestRuleHit{Stage: SiteTestStageGeoIP, Name: "geoip_" + p.GeoIPMode, Disruptive: true, Status: 403}, true
+			if trustedHere || trustedByChain {
+				// 受信任的来源：地域规则照引擎只记录
+				d.hits = append(d.hits, SiteTestRuleHit{Stage: SiteTestStageGeoIP, Name: "geoip_" + p.GeoIPMode})
+			} else {
+				return siteTestBlockedHit(SiteTestStageGeoIP, "geoip_"+p.GeoIPMode)
+			}
 		}
 	}
-	return SiteTestRuleHit{}, false
+	return d
 }
 
 // siteTestCountryOf 请求 IP → 国家（测试可替换：单测环境没有地域库）。
@@ -322,28 +373,38 @@ func ipInEntryRanges(ip string, entries []string) bool {
 	return false
 }
 
-// siteTestCustomRules 按执行序对一条策略的启用自定义规则逐条求值，返回命中行与
-// 是否中断。block=中断；log=仅记录；pass=计分（是否拦截由异常分阈值统一裁决，分数
-// 不在这里算——阈值裁决见 SimulateRuleSecurity）。
-func siteTestCustomRules(p *models.SecurityPolicy, req CustomRuleSampleRequest, clientIP string) (rules []SiteTestRuleHit, interrupt *SiteTestRuleHit, score int) {
+// siteTestCustomRules 按执行序对一条策略会被引擎发射的自定义规则逐条求值，返回命中行与
+// 是否中断。block=中断；log=仅记录；pass=计分（是否拦截由异常分阈值统一裁决，分数不在
+// 这里算——阈值裁决见 SimulateRuleSecurity）。
+//
+// 命中只记录不中断的三种情形，与引擎一致：策略白名单命中（信任名单 = 全评估、仅记录）；
+// 绕过命中（本策略规则的中断动作不执行，且引擎到不了第 2 阶段——读请求体的条件不求值）；
+// 「检测」模式下读请求体的拦截规则（见 siteTestBodyDetectOnly）。
+func siteTestCustomRules(p *models.SecurityPolicy, req CustomRuleSampleRequest, clientIP string, d siteTestPolicyDecision) (rules []SiteTestRuleHit, interrupt *SiteTestRuleHit, score int) {
+	// 「全关」模式：引擎不发射自定义规则（只有 IP 控制照常）。
+	if p.Mode == "off" {
+		return nil, nil, 0
+	}
 	for _, cr := range policyCustomRulesCached(p, db.GetDB()) {
-		if !cr.Enabled || len(cr.Conditions) == 0 {
+		// 旧版单目标内嵌形状（没有 conditions，靠 target / operator / pattern 发射）这里不求值：
+		// 引擎会为它合成一条条件并发射，面板因此对这类规则报未命中（已知差距，另行呈报）。
+		if len(cr.Conditions) == 0 || !siteTestCustomRuleEmitted(cr) {
 			continue
 		}
+		orLogic := cr.ConditionLogic == "or"
 		conds := make([]CustomRuleConditionResult, 0, len(cr.Conditions))
 		allHit := true
 		for i, cond := range cr.Conditions {
-			hit := siteTestConditionHit(cond, req, clientIP)
+			hit := false
+			if !(d.bypassed && siteTestConditionAtBodyPhase(cr, orLogic, cond.Target)) {
+				hit = siteTestConditionHit(cond, req, clientIP)
+			}
 			conds = append(conds, CustomRuleConditionResult{Index: i, Target: cond.Target, Hit: hit})
 			if !hit {
 				allHit = false
 			}
 		}
-		logic := cr.ConditionLogic
-		if logic != "or" {
-			logic = "and"
-		}
-		if (logic == "and" && !allHit) || (logic == "or" && !anyHit(conds)) {
+		if (orLogic && !anyHit(conds)) || (!orLogic && !allHit) {
 			continue
 		}
 		// 名称即稳定键（自定义规则=规则名），说明文案由界面按语言渲染
@@ -351,7 +412,11 @@ func siteTestCustomRules(p *models.SecurityPolicy, req CustomRuleSampleRequest, 
 		switch cr.Action {
 		case "block":
 			row.Disruptive, row.Status = true, 403
-			interrupt = &row
+			if !d.rulesInterrupt() || siteTestBodyDetectOnly(p, cr, orLogic, conds) {
+				row.Disruptive, row.Status = false, 0
+			} else {
+				interrupt = &row
+			}
 		case "log":
 		default:
 			score += cr.Score
@@ -359,6 +424,34 @@ func siteTestCustomRules(p *models.SecurityPolicy, req CustomRuleSampleRequest, 
 		rules = append(rules, row)
 	}
 	return rules, interrupt, score
+}
+
+// siteTestConditionAtBodyPhase 这条条件是否只能在第 2 阶段求值（读请求体）：AND 链的全部
+// 条件共用链的相位（任一条件读请求体即整链第 2 阶段）；OR 的分支各自成规则，读请求体的
+// 分支在第 2 阶段。
+func siteTestConditionAtBodyPhase(cr models.CustomRule, orLogic bool, target string) bool {
+	if orLogic {
+		return target == "body"
+	}
+	return customRulePhase(cr) == 2
+}
+
+// siteTestBodyDetectOnly 「检测」模式下这条拦截规则的命中是否只能记录：第 2 阶段的拒绝
+// 排在引擎的检测切换之后（切换在第 1 阶段发出、持续到第 2 阶段）。OR 逻辑下命中的分支里
+// 有第 1 阶段的（拒绝先于检测切换执行）就仍会中断。
+func siteTestBodyDetectOnly(p *models.SecurityPolicy, cr models.CustomRule, orLogic bool, conds []CustomRuleConditionResult) bool {
+	if p.Mode != "detection" {
+		return false
+	}
+	if !orLogic {
+		return customRulePhase(cr) == 2
+	}
+	for i, c := range conds {
+		if c.Hit && !siteTestConditionAtBodyPhase(cr, true, cr.Conditions[i].Target) {
+			return false
+		}
+	}
+	return true
 }
 
 func anyHit(conds []CustomRuleConditionResult) bool {
