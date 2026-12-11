@@ -1519,10 +1519,10 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 
 	// 策略实体单职化（2026-09-20 用户裁定「实体拆分」）：policy_type 可选——
 	// 类型确定后（显式 stage1/stage2/stage3，或缺省按内容推断 models.InferPolicyType）
-	// 阶段外字段归一零值（类型与内容不漂移，归一先于内容校验）；显式 mixed 拒绝
-	// （存量兼容组不可新建）。推断路径上「允许模式 + 空名单」的访问控制是在役的拦截，
-	// 不归零（见 inferredKeepFamilies）。类型仅作编辑约束与分组元数据，渲染侧仍按
-	// 功能字段发射（行为零变化）。
+	// 阶段外字段归一零值；显式 mixed 拒绝（存量兼容组不可新建）。省略类型时
+	// 「允许模式 + 空名单」的访问控制会被推断到别的阶段、再被归零静默解除，所以这种形状
+	// 要求显式提交阶段 1（见 resolveCreatePolicyType）。类型仅作编辑约束与分组元数据，
+	// 渲染侧仍按功能字段发射（行为零变化）。
 	policyType, typeInferred, typeErr := resolveCreatePolicyType(&req)
 	if typeErr != nil {
 		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, typeErr))
@@ -1650,7 +1650,7 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 	// 不归零，CRS 组 / WAF 开关 / 默认为开的信任名单开关原样落库，这类策略在面板编辑
 	// 向导里保存时被更新的矛盾载荷门 400 拒绝（面板回带的正是这些库内休眠值）。
 	if typeInferred {
-		applyStageZerosToCreate(&req, policyType, inferredKeepFamilies(&req)...)
+		applyStageZerosToCreate(&req, policyType)
 	}
 	enabled := true
 	if req.Enabled != nil {
@@ -6936,6 +6936,14 @@ func resolveCreatePolicyType(req *models.CreateSecurityPolicyRequest) (string, b
 		if policyType == models.PolicyTypeMixed {
 			return "", false, fmt.Errorf("策略内容跨多个阶段，请显式按阶段类型（信任名单/IP 访问控制/CC 防护/WAF）分别创建")
 		}
+		// 「允许模式 + 空名单」的访问控制线上恒拒全部来源，而内容特征判定不把它算作阶段 1
+		// 能力（名单为空）：推断会落到别的阶段，阶段外归零就把这道恒拒静默丢掉。这种形状
+		// 必须显式按阶段 1 提交。名单载荷畸形时不算「空名单」，留给后面的解析报真实原因。
+		listEmpty := req.IPACLList == "" || jsonListPayloadIsEmptyArray(req.IPACLList)
+		refsEmpty := req.IPACLListRefs == "" || jsonListPayloadIsEmptyArray(req.IPACLListRefs)
+		if req.IPACLEnabled && req.IPACLMode == "allow" && listEmpty && refsEmpty {
+			return "", false, &services.ValidationError{Key: "security.policyAclAllowEmptyNeedsStage1"}
+		}
 		// 缺省类型推断路径与显式类型路径同口径归一拦截状态码：无页策略的
 		// deny 恒 403，落库非零值会让详情/列表宣称一个不生效的状态码
 		// （旧实现只对显式类型调用归一，API/MCP 省略 policy_type 即可落 404）。
@@ -7034,20 +7042,8 @@ func aclDeniesEverything(enabled bool, mode, list, refs string) bool {
 	return enabled && mode == "allow" && !jsonListPayloadNonEmpty(list) && !jsonListPayloadNonEmpty(refs)
 }
 
-// inferredKeepFamilies 推断类型路径上不归零的阶段外字段族。推断只看内容特征，而引擎按功能
-// 字段发射、不看类型：允许模式 + 空名单的访问控制没有内容特征（名单为空），推断会落到别的
-// 阶段，线上却恒拒全部来源——它是正在生效的拦截而不是休眠值，归零它等于接口照回 200、拦截
-// 被静默解除。其余阶段外族在推断类型下必然是休眠值（对应的内容特征为假）。
-func inferredKeepFamilies(req *models.CreateSecurityPolicyRequest) []stageZeroFamily {
-	if aclDeniesEverything(req.IPACLEnabled, req.IPACLMode, req.IPACLList, req.IPACLListRefs) {
-		return []stageZeroFamily{stageZeroIPACL}
-	}
-	return nil
-}
-
 // applyStageZerosToCreate 把阶段外字段归一为零值（类型与内容不漂移；归一先于内容校验，
-// 归一后的空内容天然通过各形状校验）。keep 列出的族这次不归零——只有推断类型路径用得到
-// （见 inferredKeepFamilies），显式类型路径不传。
+// 归一后的空内容天然通过各形状校验）。
 // stage0 仅保留信任名单+trust_detection（直通/保留检测二选一，无拦截页）；
 // stage1 保留 IP ACL/黑名单/GeoIP+拦截页（信任已归属阶段 0，一律清除）；
 // stage2 保留 CC 防护（人机挑战 + cc_* 阈值 + 挑战页——2026-09-25 用户裁定可配）；
@@ -7056,16 +7052,9 @@ func inferredKeepFamilies(req *models.CreateSecurityPolicyRequest) []stageZeroFa
 //
 // IPWhitelistEnabled 赋 &falseVal 而非 nil——nil 经
 // policyWhitelistDefault 落默认 1，与 Update 路径（false → 0）形状漂移。
-func applyStageZerosToCreate(req *models.CreateSecurityPolicyRequest, policyType string, keep ...stageZeroFamily) {
+func applyStageZerosToCreate(req *models.CreateSecurityPolicyRequest, policyType string) {
 	falseVal := false
 	for _, family := range outOfStageZeroFamilies(policyType) {
-		kept := false
-		for _, k := range keep {
-			kept = kept || k == family
-		}
-		if kept {
-			continue
-		}
 		switch family {
 		case stageZeroModeOff:
 			req.Mode = "off"
@@ -7226,6 +7215,12 @@ func jsonListPayloadNonEmpty(raw string) bool {
 	return len(entries) > 0
 }
 
+// jsonListPayloadIsEmptyArray 报告 JSON 数组载荷是否为合法的空数组（""、畸形、带条目都算否）。
+func jsonListPayloadIsEmptyArray(raw string) bool {
+	var entries []json.RawMessage
+	return json.Unmarshal([]byte(raw), &entries) == nil && len(entries) == 0
+}
+
 // updateOutOfStageConflict 判定更新请求在显式类型下的阶段外「显式生效」字段
 // （只看显式提供的指针，nil=不修改不算冲突）。
 func updateOutOfStageConflict(req *models.UpdateSecurityPolicyRequest, policyType string) string {
@@ -7304,7 +7299,8 @@ func updateOutOfStageConflictAgainst(req *models.UpdateSecurityPolicyRequest, st
 		dropIfEchoed(&changes.WAFCheckResponse, stored.WAFCheckResponse)
 		dropIfEchoed(&changes.LogRequestBody, stored.LogRequestBody)
 	}
-	if stored.IPACLMode != "allow" && !jsonListPayloadNonEmpty(stored.IPACLList) && !jsonListPayloadNonEmpty(stored.IPACLListRefs) {
+	if !aclDeniesEverything(stored.IPACLEnabled, stored.IPACLMode, stored.IPACLList, stored.IPACLListRefs) &&
+		!jsonListPayloadNonEmpty(stored.IPACLList) && !jsonListPayloadNonEmpty(stored.IPACLListRefs) {
 		dropIfEchoed(&changes.IPACLEnabled, stored.IPACLEnabled)
 	}
 	if !jsonListPayloadNonEmpty(string(stored.IPWhitelist)) && !jsonListPayloadNonEmpty(stored.IPWhitelistRefs) {

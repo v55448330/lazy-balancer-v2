@@ -399,15 +399,16 @@ func TestSimulateRuleSecurity_aclBlacklistWhitelistGeoFromConfig(t *testing.T) {
 	}
 	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,ip_acl_enabled,ip_acl_mode,ip_acl_list) VALUES (4,'访问控制','blocking','stage1',1,'[]',1,'deny','["10.0.0.0/8"]')`)
 	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,ip_blacklist,ip_whitelist,ip_whitelist_enabled) VALUES (5,'黑名单','blocking','stage1',1,'[]','["198.51.100.0/24"]','["203.0.113.0/24"]',1)`)
-	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,geoip_mode,geoip_countries) VALUES (6,'地域','blocking','stage1',1,'[]','deny','["美国"]')`)
-	old := siteTestCountryOf
-	siteTestCountryOf = func(ip string) string {
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,geoip_mode,geoip_countries) VALUES (6,'地域','blocking','stage1',1,'[]','deny','["United States"]')`)
+	// 来源的地域匹配键（线上的 X-LB-GeoIP-Loc）：海外是归一后的国名
+	old := siteTestLocOf
+	siteTestLocOf = func(ip string) string {
 		if ip == "8.8.8.8" {
-			return "美国"
+			return "United States"
 		}
-		return "中国"
+		return "广东省/深圳市"
 	}
-	t.Cleanup(func() { siteTestCountryOf = old })
+	t.Cleanup(func() { siteTestLocOf = old })
 	ctx := siteTestCtx(t)
 
 	res := mustSimulate(t, ctx, []*models.SecurityPolicy{policyByID(t, 4)}, CustomRuleSampleRequest{Method: "GET", URI: "/", ClientIP: "10.1.2.3"})
@@ -481,7 +482,7 @@ func siteTestHasStage(stages []string, want string) bool {
 // 文本类条件与引擎同一语义：区分大小写、正则、前缀、全等；多值目标任一命中即命中；
 // 集合类条件的属于 / 不属于。
 func TestSiteTestConditionHit(t *testing.T) {
-	req := CustomRuleSampleRequest{Method: "post", URI: "/items?id=7&name=Widget", Body: "user=admin&pass=x1", Headers: []CustomRuleSampleHeader{{Name: "X-Custom", Value: "abc"}, {Name: "User-Agent", Value: "curl/8"}}}
+	req := CustomRuleSampleRequest{Method: "post", URI: "/items?id=7&name=Widget", Body: "user=admin&pass=x1", Headers: []CustomRuleSampleHeader{{Name: "X-Custom", Value: "abc"}, {Name: "User-Agent", Value: "curl/8"}, {Name: "Content-Type", Value: "application/x-www-form-urlencoded"}}}
 	cond := func(target, op, pattern string) models.CustomRuleCondition {
 		return models.CustomRuleCondition{Target: target, Operator: op, Pattern: pattern}
 	}
@@ -509,16 +510,16 @@ func TestSiteTestConditionHit(t *testing.T) {
 		{cond("client_ip", "in", "203.0.113.1"), true},
 	}
 	for i, c := range cases {
-		if got := siteTestConditionHit(c.c, req, "203.0.113.1"); got != c.want {
+		if got := siteTestConditionHit(c.c, req, siteTestReadBody(req), "203.0.113.1"); got != c.want {
 			t.Fatalf("case %d (%s %s %q): got %v want %v", i, c.c.Target, c.c.Operator, c.c.Pattern, got, c.want)
 		}
 	}
 	named := models.CustomRuleCondition{Target: "headers", Operator: "contains", Pattern: "abc", HeaderName: "user-agent"}
-	if siteTestConditionHit(named, req, "203.0.113.1") {
+	if siteTestConditionHit(named, req, siteTestReadBody(req), "203.0.113.1") {
 		t.Fatal("限定请求头名时只看该头的值")
 	}
 	resolved := models.CustomRuleCondition{Target: "client_ip", Operator: "in", Pattern: "", ResolvedIPEntries: []string{"10.9.9.9"}}
-	if !siteTestConditionHit(resolved, req, "10.9.9.9") {
+	if !siteTestConditionHit(resolved, req, siteTestReadBody(req), "10.9.9.9") {
 		t.Fatal("引用名单解析出的条目应参与判定")
 	}
 }

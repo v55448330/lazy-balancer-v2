@@ -14,6 +14,7 @@ import (
 
 	"github.com/caddyserver/caddy/v2"
 	"github.com/caddyserver/caddy/v2/modules/caddyhttp"
+	"lazy-balancer-v2/geoipnames"
 )
 
 // testXdbCandidates lists locations that may hold an ip2region xdb for the
@@ -379,12 +380,11 @@ func TestServeHTTP_overseasEmitsCountryName(t *testing.T) {
 	}
 }
 
-// TestGeoipLocFor_usesNormalizedCountryColumn：Loc 只消费**已归一**的国家列
-// （归一是 normalizeTrafficCountryKey 单源，由 parseGeoIPRegion 前置完成）——
-// 本函数不再二次 TrimSpace/NormalizeCountry。历史形态（两处各自归一）在新增
-// 国家异体时单侧漏改会让 X-LB-GeoIP-Country 与 X-LB-GeoIP-Loc 口径分裂；
+// TestGeoipLocFor_usesNormalizedCountryColumn：Loc 只消费**已归一**的国家列（归一是
+// geoipnames.CountryForEmit 单源，由 parseGeoIPRegion 前置完成）。历史形态（两处各自
+// 归一）在新增国家异体时单侧漏改会让 X-LB-GeoIP-Country 与 X-LB-GeoIP-Loc 口径分裂；
 // 本用例按发射侧同口径归一后验证三态（国内 → 省/省-市；海外 → 归一化国名；
-// 不可解析 → 哨兵）。
+// 不可解析 → 哨兵）。逻辑本体在 geoipnames，这里守的是发射侧的取值口径。
 func TestGeoipLocFor_usesNormalizedCountryColumn(t *testing.T) {
 	cases := []struct{ country, province, city, want string }{
 		{"中国", "广东省", "深圳市", "广东省/深圳市"},
@@ -397,8 +397,8 @@ func TestGeoipLocFor_usesNormalizedCountryColumn(t *testing.T) {
 		{"", "广东省", "", "海外"},
 	}
 	for _, tc := range cases {
-		if got := geoipLocFor(normalizeTrafficCountryKey(tc.country), tc.province, tc.city); got != tc.want {
-			t.Errorf("geoipLocFor(normalize(%q),%q,%q)=%q; want %q", tc.country, tc.province, tc.city, got, tc.want)
+		if got := geoipnames.LocFor(geoipnames.CountryForEmit(tc.country), tc.province, tc.city); got != tc.want {
+			t.Errorf("LocFor(CountryForEmit(%q),%q,%q)=%q; want %q", tc.country, tc.province, tc.city, got, tc.want)
 		}
 	}
 }
@@ -656,23 +656,23 @@ func TestNormalizeCity_pinyinMappedAndPassthrough(t *testing.T) {
 		"0":             "",
 	}
 	for in, want := range cases {
-		if got := normalizeCity(in); got != want {
-			t.Fatalf("normalizeCity(%q) = %q, want %q", in, got, want)
+		if got := geoipnames.CityForEmit(in); got != want {
+			t.Fatalf("CityForEmit(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
 
 func TestNormalizeProvince_taiwanCityPromotion(t *testing.T) {
 	// 台湾城市误入省列时按台湾省发射（城市变量照常发原值）。
-	if got := normalizeProvince("桃园市"); got != "台湾省" {
-		t.Fatalf("normalizeProvince(桃园市) = %q, want 台湾省", got)
+	if got := geoipnames.ProvinceForEmit("桃园市"); got != "台湾省" {
+		t.Fatalf("ProvinceForEmit(桃园市) = %q, want 台湾省", got)
 	}
-	if got := normalizeProvince("上海"); got != "上海市" {
-		t.Fatalf("normalizeProvince(上海) = %q, want 上海市", got)
+	if got := geoipnames.ProvinceForEmit("上海"); got != "上海市" {
+		t.Fatalf("ProvinceForEmit(上海) = %q, want 上海市", got)
 	}
 	// UEruemqi 乱码省列按新疆发射（与树侧同步，段回收）。
-	if got := normalizeProvince("UEruemqi"); got != "新疆维吾尔自治区" {
-		t.Fatalf("normalizeProvince(UEruemqi) = %q, want 新疆维吾尔自治区", got)
+	if got := geoipnames.ProvinceForEmit("UEruemqi"); got != "新疆维吾尔自治区" {
+		t.Fatalf("ProvinceForEmit(UEruemqi) = %q, want 新疆维吾尔自治区", got)
 	}
 }
 
@@ -690,8 +690,8 @@ func TestNormalizeCity_autonomousPrefecture(t *testing.T) {
 		"九龙":    "九龙", // 香港地区名保持原值
 	}
 	for in, want := range cases {
-		if got := normalizeCity(in); got != want {
-			t.Fatalf("normalizeCity(%q) = %q, want %q", in, got, want)
+		if got := geoipnames.CityForEmit(in); got != want {
+			t.Fatalf("CityForEmit(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

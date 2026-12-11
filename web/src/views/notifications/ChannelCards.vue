@@ -233,8 +233,13 @@
                   <el-button size="small" link type="danger" class="header-del" @click="removeHeaderRow(i)">{{ t('app.notification.channels.delete') }}</el-button>
                 </div>
                 <el-button size="small" link type="primary" :disabled="headerRows.length >= 8" @click="addHeaderRow">+ {{ t('app.notification.channels.styleHeaderAdd') }}</el-button>
-                <!-- 允许头清单超 §26-5 同行阈值（中文 16 字 / 英文 40 字符）→ 块级说明 -->
-                <FormNote :text="t('app.notification.channels.styleHeadersHint')" />
+                <!-- 允许头清单超 §26-5 同行阈值（中文 16 字 / 英文 40 字符）：单字段多句说明按
+                     §27.33.1 选择顺序落字段级说明块（scope="field"，dsFormScope 对字段壳内说明块的
+                     硬要求）。非块 FormNote 的下置形态在这里不可用：空编辑器态「添加」按钮只有
+                     18px 高、落在首行 32px 行高带内，说明顶边落进带内，几何判据 D-1 从带底量出负间距。 -->
+                <FormNote block scope="field">
+                  <p>{{ t('app.notification.channels.styleHeadersHint') }}</p>
+                </FormNote>
               </div>
             </el-form-item>
           </template>
@@ -1323,8 +1328,8 @@ defineExpose({ fetchChannels })
 .headers-form-item { align-items: flex-start; }
 .headers-form-item :deep(.el-form-item__label) { line-height: 24px; }
 .header-rows { width: 100%; display: flex; flex-direction: column; gap: 8px; }
-/* 间距单源（§27.33）：容器 gap 已提供 8px，下置说明不再叠 margin-top。 */
-.header-rows > .form-hint-below { margin-top: 0; }
+/* 间距单源（§27.33）：容器 gap 已提供 8px，字段级说明块不再叠 margin-top。 */
+.header-rows > .form-note-block { margin-top: 0; }
 .header-row { display: grid; grid-template-columns: 180px 1fr auto; gap: 8px; align-items: center; }
 .header-name { width: 100%; }
 .header-value { width: 100%; }

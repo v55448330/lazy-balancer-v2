@@ -186,14 +186,20 @@ func TestFeishuApps_dedupAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 未发起配对：只含启用中的 feishu 通道凭据（停用通道与 qq 不在集合）
-	apps := feishuApps()
+	apps, err := feishuApps()
+	if err != nil {
+		t.Fatalf("健康库枚举不应报错: %v", err)
+	}
 	if len(apps) != 1 || apps[0].AppID != "cli_ch" {
 		t.Fatalf("apps=%+v, want 仅启用中的 cli_ch", apps)
 	}
 	// 配对会话的凭据并入集合；同凭据去重
 	startPair(t, 9, "cli_ch", "sec_ch") // 与通道相同 → 去重仍 1
 	startPair(t, 10, "cli_pair", "sec_pair")
-	apps = feishuApps()
+	apps, err = feishuApps()
+	if err != nil {
+		t.Fatalf("健康库枚举不应报错: %v", err)
+	}
 	if len(apps) != 2 {
 		t.Fatalf("apps=%+v, want 2（通道与配对会话去重后）", apps)
 	}
@@ -203,6 +209,37 @@ func TestFeishuApps_dedupAndScope(t *testing.T) {
 	}
 	if !found["cli_ch"] || !found["cli_pair"] {
 		t.Fatalf("apps 缺凭据: %+v", apps)
+	}
+}
+
+// 枚举成功的空名单仍是空名单：无启用通道、无配对会话时返回空集且不报错
+// （读失败报错≠空名单报错，两者必须可区分——对账靠它决定保留还是回收）。
+func TestFeishuApps_emptyRemainsEmpty(t *testing.T) {
+	newNotifyConnectorDB(t)
+	clearFeishuPairs()
+	t.Cleanup(clearFeishuPairs)
+	apps, err := feishuApps()
+	if err != nil {
+		t.Fatalf("空表枚举不应报错: %v", err)
+	}
+	if len(apps) != 0 {
+		t.Fatalf("apps=%+v, want 空集", apps)
+	}
+}
+
+// 读失败整体作为错误返回，不产生半份名单：枚举依赖的通道表整表删除（真实
+// 读失败机制）时必须报错，不得静默把读失败当成空集——否则对账会把现有
+// 长连接全部拆掉。
+func TestFeishuApps_readFailureReturnsError(t *testing.T) {
+	newNotifyConnectorDB(t)
+	clearFeishuPairs()
+	t.Cleanup(clearFeishuPairs)
+	if _, err := db.DB.Exec(`DROP TABLE notification_channels`); err != nil {
+		t.Fatal(err)
+	}
+	apps, err := feishuApps()
+	if err == nil {
+		t.Fatalf("读失败应作为错误返回, got apps=%+v err=nil", apps)
 	}
 }
 

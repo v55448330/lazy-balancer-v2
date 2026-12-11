@@ -814,6 +814,12 @@ export default {
     "condHit": "命中",
     "condMiss": "未命中",
     "notSimulated": "站点还启用了 {stages}，这类防护没法模拟，请用真实请求验证",
+    "bodySkipped": {
+      "empty_body": "示例请求没有请求体，请求体按空串参与规则匹配（线上一致）",
+      "no_body_processor": "示例请求的 Content-Type 不是表单、JSON、XML 或 multipart，引擎不检查这类请求的请求体，请求体按空串参与规则匹配（线上一致）",
+      "no_values": "请求体没有被解析出任何内容（与 Content-Type 不符、JSON / XML 不合法、multipart 缺边界等），请求体按空串参与规则匹配（线上一致）"
+    },
+    "bodyParseFailed": "示例请求的请求体解析失败：内置规则集对解析失败的守卫不在模拟范围，请用真实请求验证",
     "httpStatus": "HTTP 状态",
     "duration": "耗时",
     "sourceEffective": "请求 IP {ip} 已生效",

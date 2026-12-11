@@ -217,32 +217,54 @@ func TestUpdateSecurityPolicy_echoedOutOfStageValuesAreInert(t *testing.T) {
 }
 
 // 「允许模式 + 空名单」的访问控制线上恒拒全部来源，而内容特征判定不把它算作阶段 1 能力
-// （名单为空），省略类型时推断会落到别的阶段。它是正在生效的拦截而不是休眠值：推断路径的
-// 阶段外归零不得把它丢掉（丢了 = 接口照回 200、拦截被静默解除），照请求落库；其余休眠的
-// 阶段外字段照常归零。显式阶段 1 同载荷同样保留。
-func TestCreateSecurityPolicy_aclAllowEmptyWithoutExplicitTypeKeepsDenyAll(t *testing.T) {
+// （名单为空）：省略类型时推断会落到别的阶段，阶段外归零就会把这道恒拒静默丢掉。这种
+// 形状必须显式按阶段 1 提交——省略类型回 400 并带稳定键。名单载荷畸形时不抢答，留给后面
+// 的解析报真实原因。显式阶段 1 同载荷照常创建并保留。
+func TestCreateSecurityPolicy_aclAllowEmptyWithoutExplicitTypeRejected(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := newSecurityRouter(t)
-	// 信任名单开关默认为开、名单为空：休眠值，归零
-	body := map[string]any{"name": "空白名单", "ip_acl_enabled": true, "ip_acl_mode": "allow", "ip_acl_list": "[]", "ip_whitelist_enabled": true}
-	check := func(id int64, policyType string) {
+	body := map[string]any{"name": "空白名单", "ip_acl_enabled": true, "ip_acl_mode": "allow", "ip_acl_list": "[]"}
+	rejected := func(name string, payload map[string]any) {
 		t.Helper()
-		if got := loadPolicyStageRow(t, id); got.PolicyType != policyType || !got.ACLEnabled || got.WLEnabled {
-			t.Fatalf("空允许名单的访问控制应原样保留、休眠的信任名单开关归零: 落库=%+v", got)
-		}
-		var mode string
-		if err := db.DB.QueryRow(`SELECT COALESCE(ip_acl_mode,'') FROM security_policies WHERE id=?`, id).Scan(&mode); err != nil || mode != "allow" {
-			t.Fatalf("访问控制模式应保持 allow: mode=%s err=%v", mode, err)
+		payload["name"] = name
+		rec := postJSON(t, router, "/security/policies", payload)
+		var out keyedResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		if rec.Code != http.StatusBadRequest || out.MessageKey != "security.policyAclAllowEmptyNeedsStage1" {
+			t.Errorf("%s：status=%d key=%q body=%s，应为 400 / security.policyAclAllowEmptyNeedsStage1", name, rec.Code, out.MessageKey, rec.Body.String())
 		}
 	}
-	// 省略类型：推断为内容防护（名单为空不算阶段 1 能力），访问控制是在役的拦截——不归零
-	check(createPolicyID(t, router, body), "stage3")
-	// 对照：显式阶段 1 同样保留
-	explicit := map[string]any{"policy_type": "stage1"}
-	for k, v := range body {
-		explicit[k] = v
+	rejected("空的内联名单", body)
+	rejected("空的名单引用", map[string]any{"ip_acl_enabled": true, "ip_acl_mode": "allow", "ip_acl_list_refs": "[]"})
+	// Given 名单载荷畸形：不是「空名单」这个形状，400 的原因应是解析错误
+	for name, payload := range map[string]map[string]any{
+		"内联名单不是合法 JSON": {"ip_acl_list": "not-json"},
+		"名单引用不是合法 JSON": {"ip_acl_list_refs": "not-json"},
+	} {
+		payload["ip_acl_enabled"], payload["ip_acl_mode"] = true, "allow"
+		payload["name"] = name
+		rec := postJSON(t, router, "/security/policies", payload)
+		var out keyedResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		if rec.Code != http.StatusBadRequest || out.MessageKey == "security.policyAclAllowEmptyNeedsStage1" {
+			t.Errorf("%s：status=%d key=%q body=%s，应报解析错误而不是要求显式类型", name, rec.Code, out.MessageKey, rec.Body.String())
+		}
 	}
-	check(createPolicyID(t, router, explicit), "stage1")
+	// Then 被拒的策略不得落库
+	var count int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policies`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("被拒的策略不得落库: count=%d err=%v", count, err)
+	}
+	// 对照：显式阶段 1 同载荷照常创建，恒拒保留
+	body["policy_type"] = "stage1"
+	var aclEnabled int
+	var mode, list string
+	if err := db.DB.QueryRow(`SELECT ip_acl_enabled, COALESCE(ip_acl_mode,''), COALESCE(ip_acl_list,'[]') FROM security_policies WHERE id=?`, createPolicyID(t, router, body)).Scan(&aclEnabled, &mode, &list); err != nil {
+		t.Fatal(err)
+	}
+	if aclEnabled != 1 || mode != "allow" || list != "[]" {
+		t.Fatalf("显式阶段 1 的空白名单访问控制应原样保留: enabled=%d mode=%s list=%s", aclEnabled, mode, list)
+	}
 }
 
 // 休眠值按库内现值逐族看「引擎会不会因为它而拦截」：deny 模式配空生效名单的访问控制、

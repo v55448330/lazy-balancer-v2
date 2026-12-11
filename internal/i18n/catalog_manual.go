@@ -89,6 +89,7 @@ func init() {
 	Register("security.customRuleIpInvalid", "IP 地址 %q 不是合法的 IP 或网段")
 	Register("security.customRuleIpRequired", "请选择 IP 名单或直接填写 IP 地址")
 	Register("security.blockPageJsonInvalid", "拦截页面 JSON 内容不是合法的 JSON")
+	Register("security.policyAclAllowEmptyNeedsStage1", "IP 访问控制是允许模式且名单为空时会拒绝全部来源，请显式指定策略类型为阶段 1（IP 访问控制）后创建")
 	Register("security.ipListInUseByCustomRules", "该 IP 列表正被 %d 条启用的自定义规则引用，请先解除引用")
 	Register("security.customRuleTestRequestInvalid", "测试请求不完整：请填写请求方法与路径")
 	Register("security.customRuleTestClientIpInvalid", "请求 IP 不是合法的 IP 地址")

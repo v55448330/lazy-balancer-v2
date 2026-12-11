@@ -753,3 +753,19 @@ test('CA 提供商测试成功后刷新列表（陈旧凭证表单不得覆盖�
   const refetchAt = body.indexOf('await fetchCAProviders()')
   assert.ok(refetchAt > requestAt, '测试成功后必须重新拉取 CA 提供商列表')
 })
+
+test('集群主节点同步开关 en 说明可行内（说明在帮助图标右侧放得下才不判下置）', () => {
+  // FormNote 以「前一个非说明兄弟」（帮助图标）为控件测行内余量：1920×1080 下
+  // 主节点同步卡该行行内可用宽 ≈478px；旧句 "(certificate files follow this switch
+  // too)" 自然宽 ≈492px → 判下置，而 check:layout NOTE 组的探针从开关右缘起量
+  // （≈500px）→ 反过来报「可用宽度可容单行却下置」。缩到 ≈454px 后两侧一致，
+  // 说明与「System data」行同为行内形态（§27.35.1 说明行内优先；I18N.md §2.4：
+  // 放不下先精简文案）。改词条前先在 1920 实测行内形态，勿凭语感加长。
+  const en = code('src/locales/en/views.ts')
+  const shortTip = /'syncLbRulesTip': 'Rules, upstreams, path rules and certificate jobs \(cert files follow this switch too\)'/
+  assert.match(en, shortTip)
+  // 判别自检：回到旧长句（超 478px 行内预算）判据必须红。
+  const longAgain = en.replace('(cert files follow this switch too)', '(certificate files follow this switch too)')
+  assert.notEqual(longAgain, en, '自检样本未命中源码（词条已改，需同步判据）')
+  assert.doesNotMatch(longAgain, shortTip)
+})

@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -700,69 +699,24 @@ type geoIPRegionFields struct {
 	Loc      string // 地域规则匹配键
 }
 
-// parseGeoIPRegion 把 xdb region 行解析为发射字段。
-// 国家列统一 TrimSpace + NormalizeCountry 异体归一（复用统计桶入口的
-// normalizeTrafficCountryKey：「中国」保留、中文异体「美国」折叠为规范名、
-// 空/0/Reserved 归空串）——前变量/头发射原始列，而 geoipLocFor 与统计桶走
-// 归一值：同一 xdb 行会出现 Loc=United States 但 country_name=美国 的
-// 口径分裂，按 Country 头/变量的匹配对中文异体段恒不命中。
+// parseGeoIPRegion 把 xdb region 行解析为发射字段。解析与归一的单源是
+// geoipnames.ParseRegion：国家列 TrimSpace + 异体归一（「中国」保留、中文异体
+// 「美国」折叠为规范名、空/0/Reserved 归空串），省 / 市按发射侧口径规范化，地域
+// 规则匹配键 Loc 由已归一的国家列与规范化省 / 市列计算。前变量/头发射的就是这份
+// 归一值（历史形态：发射原始列时同一 xdb 行会出现 Loc=United States 而
+// country_name=美国 的口径分裂）。策略测试面板算来源的匹配键走同一个函数。
 func parseGeoIPRegion(region string) (geoIPRegionFields, bool) {
-	fields := strings.Split(region, "|")
-	if len(fields) < 5 {
+	emitted, ok := geoipnames.ParseRegion(region)
+	if !ok {
 		return geoIPRegionFields{}, false
 	}
-	out := geoIPRegionFields{Country: normalizeTrafficCountryKey(fields[0]), Region: region}
-	// 上方 len(fields)>=5 已保证,原两处 len>=3 守卫
-	// 恒真,直接执行块内逻辑。
-	if raw := fields[1]; raw != "" && raw != "0" {
-		// 省列规范化——xdb 存在双形态（上海/上海市）与
-		// 台湾城市误入省列；规范表已单源收敛进 geoipnames 包（选项树侧
-		// ProvinceForTree / 发射侧 ProvinceForEmit 同表驱动，见 region.go），
-		// 发射变量与选项树同规范化后 CEL 等值匹配才成立。
-		out.Province = normalizeProvince(raw)
-	}
-	// 市级粒度——region 第 3 列为城市；无效值（空/0）置空串，
-	// 使 CEL {http.vars.geoip.city} == X 对无城市段恒不命中。
-	// 城市列经 normalizeCity 规范化——xdb 部分段城市列为拼音/
-	// 英文（Guangzhou Shi/Taipei City），策略树侧已映射为中文，发射侧不映射
-	// 会导致「广东省/广州市」类城市级规则对这些段恒不命中。
-	// 台湾城市误入省列的段：城市名在省列（城市列是该段的乱码罗马化值）——
-	// 城市变量改发省列值，与树侧归并语义一致，使「台湾省/台中市」可命中。
-	if rawProv := strings.TrimSpace(fields[1]); geoipnames.IsTaiwanCity(rawProv) {
-		out.City = rawProv
-	} else if c := strings.TrimSpace(fields[2]); c != "" && c != "0" {
-		out.City = normalizeCity(c)
-	}
-	// 代码级不变量（树不变式）：省列归一为空时城市一律置空——不得发射
-	// 树侧不可表达的「/城市」Loc 或孤立城市变量。当前三份随包 xdb 全段扫描
-	// 该形态为 0 行，但 xdb 可在线更新，守卫把「新库引入脏形态」从静默
-	// 脏值变为显性丢弃。
-	if out.Province == "" {
-		out.City = ""
-	}
-	// geoipLocFor 承载三态判定。传入已归一的国家列（out.Country）——归一
-	// 是单源（normalizeTrafficCountryKey），Loc 与 country_name 不得各自
-	// 归一（历史形态：两处逐案等价，加新别名时单侧漏改会让两个头的口径分裂）。
-	out.Loc = geoipLocFor(out.Country, out.Province, out.City)
-	return out, true
-}
-
-// geoipLocFor 由**已归一**的国家列与规范化省/市列计算 X-LB-GeoIP-Loc 值：
-// 国内（country == 中国）→ 省 或 省/市；海外 → 归一化国名（域 G，历史——
-// 已解析海外行细化到国家，与选项树 Countries 同源同归一）；国家列不可解析为
-// 国名（空/0/Reserved/中国空白异形经归一折叠空串）→「海外」哨兵，与
-// fail-closed 哨兵同口径（deny+海外仍拦此类客户端）。
-func geoipLocFor(country, province, city string) string {
-	if country == "中国" {
-		if city != "" {
-			return province + "/" + city
-		}
-		return province
-	}
-	if country != "" {
-		return country
-	}
-	return "海外"
+	return geoIPRegionFields{
+		Country:  emitted.Country,
+		Region:   region,
+		Province: emitted.Province,
+		City:     emitted.City,
+		Loc:      emitted.Loc,
+	}, true
 }
 
 // realClientIP 取真实客户端 IP：优先 Caddy client_ip 变量（v2.3.x）——
@@ -788,21 +742,3 @@ func realClientIP(r *http.Request) string {
 // lazy-balancer-v2/geoipnames（收敛——此前与
 // internal/services 手工镜像双份，靠解析对侧源文本的镜像测试防漂移；
 // 中立叶模块经根/caddygeoip 双 replace 接线，与 wafiplist 同模式）。
-
-// normalizeProvince 发射侧省列规范化——单源 geoipnames.ProvinceForEmit
-// （下沉：此前与 internal/services.normalizeIP2Province 是
-// 两份手工镜像，语义分叉靠调用点补偿）。台湾城市误入省列时省变量按台湾省
-// 发射、城市变量改发省列值（见 setGeoIPPlaceholders——该类段的城市列是
-// 乱码值）；无效值（空/"0"）→ 空串；别名归一；不可识别（乱码）原样返回
-// （不出现在选项树中，策略不会配置）。
-func normalizeProvince(raw string) string {
-	return geoipnames.ProvinceForEmit(raw)
-}
-
-// normalizeCity 发射侧城市列规范化——单源 geoipnames.CityForEmit：表映射
-// 命中返回规范中文；无效值（空/"0"）→ 空串；未映射的 ASCII 城市原样返回
-// （选项树侧会过滤、策略不会配置，发射原值恒不命中——与 normalizeProvince
-// 的不可识别语义一致）；中文城市原样通过。
-func normalizeCity(raw string) string {
-	return geoipnames.CityForEmit(raw)
-}

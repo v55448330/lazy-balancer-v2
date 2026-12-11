@@ -63,3 +63,37 @@ test('ChannelCards 接线：target_masked 置空目标 + 占位提示 + 保存�
   assert.match(text, /targetMaskedPlaceholder/, '脱敏目标输入框必须有占位提示')
   assert.match(text, /style_config: buildStyleConfig\(\)/, '样式仍按全量覆盖提交')
 })
+
+// ── 编辑抽屉传输分区：请求头说明形态（§27.33 说明三形态） ────────────────────
+//
+// 请求头说明是「单字段多句」（允许清单 + 禁止清单），按 §27.33.1 的唯一选择顺序落
+// 字段级说明块（FormNote block scope="field"，dsFormScope 对字段壳内说明块的硬要求）。
+// 旧写法用非块 FormNote（实测自动）：说明在「添加请求头」按钮下方、容器 gap 8px——
+// 空编辑器态按钮只有 18px 高、落在首行 32px 行高带内，说明顶边落进带内，几何判据
+// D-1 从带底量出「下置说明未紧贴控件（-6px）」。块形态与行数/间距解耦，两个状态
+// （空编辑器 / 有行）同一几何结论。
+
+const headersNoteViolations = (text: string): string[] => {
+  const rowsAt = text.indexOf('class="header-rows"')
+  if (rowsAt < 0) return ['缺 .header-rows 请求头编辑器']
+  const seg = text.slice(rowsAt, text.indexOf('</el-form-item>', rowsAt))
+  const out: string[] = []
+  if (!seg.includes('<FormNote block scope="field">') || !seg.includes("t('app.notification.channels.styleHeadersHint')")) {
+    out.push('请求头说明必须是 <FormNote block scope="field">（下置形态在空编辑器态与首行 32px 带重叠）')
+  }
+  if (/\.header-rows > \.form-hint-below/.test(text)) out.push('下置形态的 margin 覆写已无对象：说明改字段级块后应钉 .form-note-block')
+  return out
+}
+
+test('webhook 请求头说明落字段级说明块（单字段多句 → 字段级块）', () => {
+  assert.deepEqual(headersNoteViolations(code('src/views/notifications/ChannelCards.vue')), [])
+})
+
+test('判据自检：请求头说明退回下置形态时判据必须报出违例', () => {
+  const src = code('src/views/notifications/ChannelCards.vue')
+  const reverted = src
+    .replace(/<FormNote block scope="field">\s*<p>\{\{ t\('app\.notification\.channels\.styleHeadersHint'\) \}\}<\/p>\s*<\/FormNote>/, `<FormNote :text="t('app.notification.channels.styleHeadersHint')" />`)
+    .replace('.header-rows > .form-note-block { margin-top: 0; }', '.header-rows > .form-hint-below { margin-top: 0; }')
+  assert.notEqual(reverted, src, '自检样本未命中源码（实现形态已变，需同步判据）')
+  assert.ok(headersNoteViolations(reverted).some((v) => /字段级说明块|margin 覆写/.test(v)), `判据未报出违例：${headersNoteViolations(reverted).join('；') || '无'}`)
+})

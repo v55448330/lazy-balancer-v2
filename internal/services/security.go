@@ -909,6 +909,13 @@ func hasStage0TrustDetection(policies []*models.SecurityPolicy) bool {
 	return false
 }
 
+// 引擎按 Content-Type 选 JSON / XML 请求体处理器的两条阶段 1 规则所用的正则（见
+// emitBodyProcessorRules）。策略测试面板按同一份正则判定示例请求的请求体会不会被读。
+const (
+	bodyProcessorJSONPattern = `(?i)^application/(?:[\w.+-]+?\+)?json(?:\s*;|$)`
+	bodyProcessorXMLPattern  = `(?i)^(?:application|text)/(?:[\w.+-]+?\+)?xml(?:\s*;|$)`
+)
+
 // emitBodyProcessorRules 发射 JSON/XML body processor 激活与畸形 body 守卫
 // (id:9/10/11)。coraza 不按自动启用 JSON/XML processor(与
 // ModSecurity 连接器不同,须 ctl 显式激活),否则 body 被兜底按 URLENCODED
@@ -934,8 +941,8 @@ func emitBodyProcessorRules(sb *strings.Builder, anomalyThreshold int) error {
 	if anomalyThreshold <= 0 {
 		return fmt.Errorf("异常阈值无效（anomaly_threshold=%d <=0）：该列为类型①值型列（写侧枚举 1/3/5/10/15/20 + 启动回填），疑似带外直写或旧备份绕过导入门", anomalyThreshold)
 	}
-	sb.WriteString(`SecRule REQUEST_HEADERS:Content-Type "@rx (?i)^application/(?:[\w.+-]+?\+)?json(?:\s*;|$)" "id:9,phase:1,pass,nolog,ctl:requestBodyProcessor=JSON"` + "\n")
-	sb.WriteString(`SecRule REQUEST_HEADERS:Content-Type "@rx (?i)^(?:application|text)/(?:[\w.+-]+?\+)?xml(?:\s*;|$)" "id:10,phase:1,pass,nolog,ctl:requestBodyProcessor=XML"` + "\n")
+	sb.WriteString(`SecRule REQUEST_HEADERS:Content-Type "@rx ` + bodyProcessorJSONPattern + `" "id:9,phase:1,pass,nolog,ctl:requestBodyProcessor=JSON"` + "\n")
+	sb.WriteString(`SecRule REQUEST_HEADERS:Content-Type "@rx ` + bodyProcessorXMLPattern + `" "id:10,phase:1,pass,nolog,ctl:requestBodyProcessor=XML"` + "\n")
 	sb.WriteString(fmt.Sprintf(`SecRule REQBODY_PROCESSOR_ERROR "@eq 1" "id:11,phase:2,pass,log,setvar:tx.inbound_anomaly_score_pl1=+%d,msg:'请求体解析失败'"`, anomalyThreshold) + "\n")
 	return nil
 }
@@ -1000,6 +1007,19 @@ func geoipLocOperator(countries []string, allowMode bool, exactSet map[string]bo
 		return "!" + op
 	}
 	return op
+}
+
+// geoipCountryExactSet 地域规则里按全值精确匹配的国名集——地域树的 Countries（live 优先、
+// 缓存兜底，与 ValidateGeoIPCountries 同源）；树缺失（无库且无缓存）时空集，国名条目
+// 退回后缀形态（见 geoipLocOperator）。预检发射与策略测试面板共用。
+func geoipCountryExactSet() map[string]bool {
+	exact := map[string]bool{}
+	if tree := GetIP2RegionRegionTree(); tree != nil {
+		for _, c := range tree.Countries {
+			exact[c] = true
+		}
+	}
+	return exact
 }
 
 // 自定义规则与策略引用的字段级上限（与全局请求体上限分离）
@@ -1457,6 +1477,17 @@ func conditionsEmissionIssue(conditions []models.CustomRuleCondition) string {
 	return ""
 }
 
+// customRuleEffectiveConditions 一条规则被发射时求值的条件：条件版原样；旧版单目标内嵌
+// 形状（没有 conditions、靠 target / operator / pattern 发射）合成一条。发射、发射前校验
+// 与策略测试面板共用这一份——各处自行合成会漂移。合成属省略型兼容：写侧保存 / 导入会
+// 把旧形状归一成 conditions，只有存量行没有 conditions，靠这条合成保持可求值。
+func customRuleEffectiveConditions(cr models.CustomRule) []models.CustomRuleCondition {
+	if len(cr.Conditions) > 0 {
+		return cr.Conditions
+	}
+	return []models.CustomRuleCondition{{Target: cr.Target, Operator: cr.Operator, Pattern: cr.Pattern}}
+}
+
 // customRuleEmissionIssue 在 conditionsEmissionIssue 基础上兼容旧版单目标内嵌形状
 // （无 conditions、靠 target/operator/pattern 发射），并对该形状同样校验 target/
 // operator 合法性。
@@ -1495,7 +1526,7 @@ func customRuleEmissionIssue(cr models.CustomRule) string {
 	}
 	// 旧形状与条件版走同一份校验（合成单条件）：集合类目标（方法 / 来源 IP）同样
 	// 只接受 in / not_in，不得借旧形状分支绕过。
-	return conditionsEmissionIssue([]models.CustomRuleCondition{{Target: cr.Target, Operator: cr.Operator, Pattern: cr.Pattern}})
+	return conditionsEmissionIssue(customRuleEffectiveConditions(cr))
 }
 
 // emitCustomRules writes user rules ahead of any DetectionOnly switch so a
@@ -1610,10 +1641,7 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 		}
 		// 旧版单目标内嵌形状（无 conditions）在这里合成一条条件，后续算子构造、AND 链、
 		// OR 分支共用同一份——此前只有 OR 分支自行合成，算子表按 0 条建，取下标越界。
-		conditions := cr.Conditions
-		if len(conditions) == 0 {
-			conditions = []models.CustomRuleCondition{{Target: cr.Target, Operator: cr.Operator, Pattern: cr.Pattern}}
-		}
+		conditions := customRuleEffectiveConditions(cr)
 		// 条件算子逐条预构造：来源 IP 条件的名单投影失败等情形整条跳过并留痕。
 		operands := make([]string, len(conditions))
 		for idx, cond := range conditions {
@@ -1717,10 +1745,10 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 				} else {
 					actions = fmt.Sprintf("phase:%d", phase)
 				}
-				if idx == len(cr.Conditions)-1 {
+				if idx == len(conditions)-1 {
 					actions += tailVar
 				}
-				if idx < len(cr.Conditions)-1 {
+				if idx < len(conditions)-1 {
 					actions += ",chain"
 				}
 				sb.WriteString(fmt.Sprintf("SecRule %s \"%s\" \"%s\"\n", target, op, actions))
@@ -2687,16 +2715,9 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 	// 逐策略——属主策略获配合成码（483+i）时链首显式抬码（disruptive 动作仅
 	// 允许链首段），未获码不带 status（默认 403 → 403 兜底错误路由，跟随
 	// 策略的默认层，回归形状）。
-	// 域 G：国名条目精确匹配集——树 Countries（live 优先、缓存
-	// 兜底，与 ValidateGeoIPCountries 同源）；树缺失（无库且无缓存）时空集，
-	// 国名条目退回后缀形态（geoipLocOperator 注释）。单次取树供全部策略链
+	// 域 G：国名条目精确匹配集——见 geoipCountryExactSet。单次取集供全部策略链
 	// 复用（同款：避免循环内重复全量扫描；树扫描本身有 memo）。
-	geoipCountryExact := map[string]bool{}
-	if tree := GetIP2RegionRegionTree(); tree != nil {
-		for _, c := range tree.Countries {
-			geoipCountryExact[c] = true
-		}
-	}
+	geoipCountryExact := geoipCountryExactSet()
 	for _, p := range policies {
 		if p == nil {
 			continue

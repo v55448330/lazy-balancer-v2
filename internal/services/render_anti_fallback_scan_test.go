@@ -138,12 +138,6 @@ var antiFallbackAllowlist = map[string]map[string]string{
 	"buildTCPBlockNotice": {
 		"brand = tcpBlockNoticeFallbackBrand": "branding app_name 空/未注入 → 默认品牌 'Lazy Balancer v2'：功能无配置项，默认文案即裁定行为——Ruling 2026-11-06",
 	},
-	// 只有旧版单条件行（target/operator/pattern 列）没有 conditions 数组；
-	// OR 渲染需要把旧行还原成一条条件，属类型②省略型的兼容重建——写侧
-	// 保存/导入会归一成 conditions，存量行由本兜底保持可渲染（Ruling 2026-10-27）。
-	"emitCustomRules": {
-		`conditions = []models.CustomRuleCondition{{Target: cr.Target, Operator: cr.Operator, Pattern: cr.Pattern}}`: "旧单条件行 conditions 为空 → 以 target/operator/pattern 重建一条条件：类型②省略型兼容（写侧/导入归一后恒有 conditions）——Ruling 2026-10-27",
-	},
 	"generateCaddyConfigWithCertSource": {
 		"weight = 1": "上游权重 weight<=0→1：upstreams.weight 非本批治理字段清单（范围外），原状保留；Caddy WRR 亦不接受零权重",
 		// 字符串列缺省（类型②省略型）：空串=未配置，默认值由 DB DEFAULT/写侧

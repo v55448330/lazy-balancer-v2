@@ -56,6 +56,18 @@ test('规则表列宽只来自单源：各列绑定 colW.<列>，列标签上不
   assert.doesNotMatch(page, /narrowTable/)
 })
 
+test('时间列先于更新者列：几何判据按「更新时间/Updated」表头取首个匹配列（en「Updated by」也命中）', () => {
+  // check:layout TB-23 用 /更新时间|Updated/ 在表头里找时间列并量「列宽 − 文本 − 内边距」。
+  // en 的更新者表头是「Updated by」，排在时间列之前会被误量——更新者列按内容定宽，
+  // 用户名超宽时读出「时间列被压缩（文本溢出）」的假违例。与安全策略 / 拦截页两表
+  // （更新时间列在更新者列之前）同序。
+  const timeAt = page.indexOf("t('common.app.rules.list.updatedAt')")
+  const byAt = page.indexOf("t('common.app.rules.list.updatedBy')")
+  assert.ok(timeAt >= 0, '规则表缺更新时间列')
+  assert.ok(byAt >= 0, '规则表缺更新者列')
+  assert.ok(timeAt < byAt, `更新时间列必须排在更新者列之前（时间列 idx ${timeAt}，更新者 idx ${byAt}）`)
+})
+
 test('三档合计均放得下：列宽合计 + 时间列 ≤ 该档最小视口的容器宽（1568 / 1280 零横滚）', () => {
   for (const lang of LANGS) {
     for (const tier of TIERS) {

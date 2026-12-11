@@ -83,6 +83,8 @@
           </template>
         </div>
         <FormNote v-if="simResult?.not_simulated?.length" :text="t('app.security.policies.test.notSimulated', { stages: stageList(simResult.not_simulated) })" />
+        <FormNote v-if="simResult?.request_body_skipped" :text="t(`app.security.policies.test.bodySkipped.${simResult.request_body_skipped}`)" />
+        <FormNote v-if="simResult?.request_body_parse_failed" :text="t('app.security.policies.test.bodyParseFailed')" />
         <FormNote v-if="realResult && realResult.source_effective !== undefined" :text="realResult.source_effective ? t('app.security.policies.test.sourceEffective', { ip: realResult.source_ip }) : t('app.security.policies.test.sourceNotEffective', { ip: realResult.source_ip })" />
         <FormNote v-if="realResult?.http.error" :text="realResult.http.error" tone="error" />
 
@@ -144,7 +146,16 @@ const { t } = useI18n()
 interface ConditionRow { index: number; target: string; hit: boolean }
 interface RuleRow { stage: string; rule_id: number; name: string; message: string; disruptive: boolean; status: number; is_custom: boolean; conditions?: ConditionRow[] }
 interface EventRow { policy_id: number; policy_name: string; rule_id: string; rule_name: string; rule_msg: string; action: string; event_type: string; client_ip: string }
-interface SimulateResult { outcome: string; blocked_by?: string; policies: { policy_id: number; policy_name: string; status: string; rules: RuleRow[] }[]; not_simulated: string[] }
+interface SimulateResult {
+  outcome: string
+  blocked_by?: string
+  policies: { policy_id: number; policy_name: string; status: string; rules: RuleRow[] }[]
+  not_simulated: string[]
+  /** 请求体没有被引擎检查的原因（稳定键，词条按语言渲染）；缺省=请求体被检查 */
+  request_body_skipped?: 'empty_body' | 'no_body_processor' | 'no_values'
+  /** 示例请求的请求体解析失败（线上的解析失败守卫不在模拟范围）；缺省=没有解析失败 */
+  request_body_parse_failed?: boolean
+}
 interface RealResult {
   outcome: string
   http: { status_code: number; duration_ms: number; error?: string }

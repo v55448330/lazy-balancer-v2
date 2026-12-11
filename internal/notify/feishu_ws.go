@@ -162,15 +162,35 @@ type feishuWSWorker struct {
 
 // RunFeishuBotConnection 连接监督主循环（Daemon Run 体）：reconcile 对账
 // feishuApps() 与在跑 worker（按 AppID+Secret 比对；凭据变了取消旧 worker、等
-// 收口、起新的），唤醒与周期到点都触发对账。ctx 取消取消全部 worker 并返回 nil。
+// 收口、起新的），唤醒与周期到点都触发对账；枚举读失败跳过本轮回收并保留现有
+// 会话（只在进入失败/恢复时各记一条日志）。ctx 取消取消全部 worker 并返回 nil。
 func RunFeishuBotConnection(ctx context.Context) error { //scope-exempt: daemon-run-body-loop
 	ctx = withTaskID(ctx, "feishu-bot-connection")
 	var wg sync.WaitGroup
 	defer wg.Wait() // Run 同步等待全部 worker 收口（引擎形态②子协程）
 	workers := map[string]*feishuWSWorker{}
-	reconcile := func() {
+	// enumFailing：上一拍枚举是否读失败（只在状态变化时记日志）。reconcile 的
+	// 三个调用点（首轮+循环两分支）都在本 goroutine，无并发读写。返回本轮有没有
+	// 真的对账（枚举读失败时跳过）。
+	enumFailing := false
+	reconcile := func() bool {
+		apps, enumErr := feishuApps()
+		if enumErr != nil {
+			// 读失败≠无应用：按上次枚举保留现有会话，等下一拍重试——否则瞬时
+			// 读失败会把全部在线长连接拆掉（入站断流、日志误报「移除」）。
+			// 读失败期间每拍都重试：只在进入失败时记一条，免得同一条告警刷满任务日志。
+			if !enumFailing {
+				taskLogWarn(ctx, "connect", "飞书应用凭据枚举读失败，对账跳过并保留现有长连接（读恢复前每拍重试）: %v", enumErr)
+				enumFailing = true
+			}
+			return false
+		}
+		if enumFailing {
+			taskLogf(ctx, "connect", "飞书应用凭据枚举读恢复，对账继续")
+			enumFailing = false
+		}
 		desired := map[string]feishuApp{}
-		for _, a := range feishuApps() {
+		for _, a := range apps {
 			desired[appKey(a.AppID, a.AppSecret)] = a
 		}
 		// 回收：不再枚举到的 app / 凭据变更（取消+等待收口）。
@@ -204,6 +224,7 @@ func RunFeishuBotConnection(ctx context.Context) error { //scope-exempt: daemon-
 			}()
 			taskLogf(ctx, "connect", "飞书应用长连接启动（app=%s，开始建连）", a.AppID)
 		}
+		return true
 	}
 	reconcile()
 	for {
@@ -214,8 +235,9 @@ func RunFeishuBotConnection(ctx context.Context) error { //scope-exempt: daemon-
 			}
 			return nil
 		case <-feishuWakeCh:
-			reconcile()
-			taskLogf(ctx, "connect", "飞书凭据变更，已对账长连接")
+			if reconcile() {
+				taskLogf(ctx, "connect", "飞书凭据变更，已对账长连接")
+			}
 		case <-time.After(feishuReconcileInterval):
 			reconcile()
 		}
@@ -258,7 +280,12 @@ func feishuWSWorkerRun(wctx context.Context, app feishuApp) {
 	}
 }
 
-// feishuBotConfigured 飞书凭据是否齐备（仅供测试与状态展示）。
+// feishuBotConfigured 飞书凭据是否齐备（仅供测试与状态展示）。枚举读失败按
+// 未配置处理（与 QQAnyBotConfigured 同口径），不报错。
 func feishuBotConfigured() bool {
-	return len(feishuApps()) > 0
+	apps, err := feishuApps()
+	if err != nil {
+		return false
+	}
+	return len(apps) > 0
 }

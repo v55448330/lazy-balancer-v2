@@ -134,7 +134,9 @@ type feishuApp struct {
 
 // feishuApps 长连接对账的凭据全集：启用中的 feishu 通道凭据 ∪ 未过期配对会话的
 // 凭据，按 AppID+Secret 去重，ORDER BY id 稳定（库行在前、会话按 uid 升序在后）。
-func feishuApps() []feishuApp {
+// 读失败（查询/迭代错误）整体作为错误返回——调用方不得把读失败当成空集，否则
+// 对账会把现有长连接全部拆掉（入站断流）；枚举成功的空名单仍是空名单。
+func feishuApps() ([]feishuApp, error) {
 	seen := map[string]bool{}
 	var out []feishuApp
 	add := func(id, secret string) {
@@ -150,19 +152,24 @@ func feishuApps() []feishuApp {
 	}
 	if db.DB != nil {
 		rows, err := db.DB.Query(`SELECT target FROM notification_channels WHERE type='feishu' AND enabled=1 ORDER BY id`)
-		if err == nil {
-			for rows.Next() {
-				var raw string
-				if rows.Scan(&raw) == nil {
-					var m struct {
-						AppID     string `json:"app_id"`
-						AppSecret string `json:"app_secret"`
-					}
-					_ = json.Unmarshal([]byte(raw), &m)
-					add(m.AppID, m.AppSecret)
-				}
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var raw string
+			if rows.Scan(&raw) != nil {
+				continue
 			}
-			_ = rows.Close()
+			var m struct {
+				AppID     string `json:"app_id"`
+				AppSecret string `json:"app_secret"`
+			}
+			_ = json.Unmarshal([]byte(raw), &m)
+			add(m.AppID, m.AppSecret)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
 		}
 	}
 	feishuPairMu.Lock()
@@ -176,7 +183,7 @@ func feishuApps() []feishuApp {
 		add(s.AppID, s.AppSecret)
 	}
 	feishuPairMu.Unlock()
-	return out
+	return out, nil
 }
 
 // HandleFeishuInbound 入站文本消息处理：匹配「绑定 <码>」→ 绑定接收者。返回是否

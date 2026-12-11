@@ -106,3 +106,64 @@ func CityForEmit(raw string) string {
 	name, _ := canonicalCity(trimmed)
 	return name
 }
+
+// CountryForEmit 发射侧国家列归一：TrimSpace；「中国」保留（国内分支值）；其余按
+// NormalizeCountry 折叠（中文异体归规范名，空 / 0 / Reserved 归空串）。
+func CountryForEmit(raw string) string {
+	country := strings.TrimSpace(raw)
+	if country == "中国" {
+		return country
+	}
+	return NormalizeCountry(country)
+}
+
+// RegionFields 是 xdb region 行的发射侧投影：Caddy 的 geoip 变量与 X-LB-GeoIP-* 头、
+// 流量统计桶、策略测试面板共用同一份归一值。
+type RegionFields struct {
+	Country  string // 国家列归一值（「中国」保留；空 / 0 / Reserved 归空串）
+	Province string // 省列规范化值（ProvinceForEmit）
+	City     string // 城市列规范化值（省列为空时恒为空）
+	Loc      string // 地域规则匹配键（见 LocFor）
+}
+
+// ParseRegion 把 xdb region 行（国家|省|市|ISP|国家代码）解析为发射侧投影；不足 5 列
+// 返回 ok=false（截断行不得发射）。省列归一为空时城市一律置空——不得产出策略树里
+// 表达不了的「/城市」匹配键（树不变式：省无效的行不进选项树）。
+func ParseRegion(region string) (RegionFields, bool) {
+	fields := strings.Split(region, "|")
+	if len(fields) < 5 {
+		return RegionFields{}, false
+	}
+	out := RegionFields{Country: CountryForEmit(fields[0])}
+	if raw := fields[1]; raw != "" && raw != "0" {
+		out.Province = ProvinceForEmit(raw)
+	}
+	// 市级粒度：城市列无效值置空串。台湾城市误入省列的段（城市列是该段的乱码
+	// 罗马化值）——城市取省列值，与树侧归并语义一致，使「台湾省/台中市」可命中。
+	if rawProv := strings.TrimSpace(fields[1]); IsTaiwanCity(rawProv) {
+		out.City = rawProv
+	} else if c := strings.TrimSpace(fields[2]); c != "" && c != "0" {
+		out.City = CityForEmit(c)
+	}
+	if out.Province == "" {
+		out.City = ""
+	}
+	out.Loc = LocFor(out.Country, out.Province, out.City)
+	return out, true
+}
+
+// LocFor 由已归一的国家列与规范化省 / 市列计算地域规则匹配键：国内（国家 = 中国）
+// 取 省 或 省/市；海外取归一国名；国家列不可解析为国名（空 / 0 / Reserved）落
+// 「海外」哨兵，与 fail-closed 哨兵同口径（deny + 海外仍拦此类客户端）。
+func LocFor(country, province, city string) string {
+	if country == "中国" {
+		if city != "" {
+			return province + "/" + city
+		}
+		return province
+	}
+	if country != "" {
+		return country
+	}
+	return "海外"
+}

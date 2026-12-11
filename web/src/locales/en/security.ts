@@ -814,6 +814,12 @@ export default {
     "condHit": "Matched",
     "condMiss": "Not matched",
     "notSimulated": "The site also enables {stages}; these cannot be simulated, verify them with a real request",
+    "bodySkipped": {
+      "empty_body": "The sample request has no body, so the request body takes part in rule matching as an empty string (same as live)",
+      "no_body_processor": "The Content-Type of the sample request is not form, JSON, XML or multipart; the engine does not inspect such a body, which takes part in rule matching as an empty string (same as live)",
+      "no_values": "Nothing could be parsed from the body (content does not match its Content-Type, invalid JSON / XML, multipart without a boundary, etc.), so the request body takes part in rule matching as an empty string (same as live)"
+    },
+    "bodyParseFailed": "The sample request's body failed to parse; the built-in rule set's guard against failed body parsing is not simulated here, verify it with a real request",
     "httpStatus": "HTTP status",
     "duration": "Time",
     "sourceEffective": "Request IP {ip} took effect",

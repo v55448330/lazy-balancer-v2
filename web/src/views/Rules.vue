@@ -313,16 +313,19 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="colW.updatedBy" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="updater-name">{{ getUpdaterName(row.updated_by || row.created_by) }}</span>
-          </template>
-        </el-table-column>
         <!-- 时间列禁止截断（2026-11-26 用户裁定）：宽度按完整时间戳预算（无 min 折行），
-             时间列不吃 show-overflow-tooltip（声明式省略只允许名称/域名列）。 -->
+             时间列不吃 show-overflow-tooltip（声明式省略只允许名称/域名列）。
+             时间列必须排在更新者列之前：check:layout TB-23 按 /更新时间|Updated/ 表头取
+             首个匹配列，en「Updated by」也命中，更新者在前会被误量其列宽（与安全策略 /
+             拦截页两表同序）。 -->
         <el-table-column :label="t('common.app.rules.list.updatedAt')" class-name="is-time" :width="updatedAtColumnWidth">
           <template #default="{ row }">
             <span class="updated-time">{{ formatUpdatedTime(row.updated_at) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('common.app.rules.list.updatedBy')" :width="colW.updatedBy" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span class="updater-name">{{ getUpdaterName(row.updated_by || row.created_by) }}</span>
           </template>
         </el-table-column>
         <el-table-column :label="t('common.app.rules.common.status')" :width="colW.status">

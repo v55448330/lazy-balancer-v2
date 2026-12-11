@@ -812,32 +812,23 @@ func (s *ClusterService) loadSnapshotGlobalSettings(ctx context.Context, store s
 		snapshot.BasicSettings.HumanSecret = &humanSecret
 	}
 
-	// 自动封禁十项配置随 users 节同步（镜像指针装载+COALESCE 兜底恒携带，
-	// 升主即按主端配置生效）。局部名 abn* 与上方自动备份组 ab* 区分（同一
-	// 函数作用域）。
-	var abnEnabled, abnDryRun bool
-	var abnThreshold, abnWindow, abnMult int
-	var abnDuration, abnScope, abnEscalation, abnMode, abnFloor string
-	if err := store.QueryRowContext(ctx, `SELECT COALESCE(autoban_enabled,?), COALESCE(autoban_threshold,?),
-		COALESCE(autoban_window_minutes,?), COALESCE(autoban_duration,?), COALESCE(autoban_scope,?), COALESCE(autoban_dry_run,?), COALESCE(autoban_escalation,?),
-		COALESCE(autoban_counting_mode,?), COALESCE(autoban_suspicion_multiplier,?), COALESCE(autoban_confirm_floor_ratio,?)
-		FROM global_config WHERE id=1`,
-		db.DefaultAutobanEnabled, db.DefaultAutobanThreshold, db.DefaultAutobanWindowMinutes,
-		db.DefaultAutobanDuration, db.DefaultAutobanScope, db.DefaultAutobanDryRun, db.DefaultAutobanEscalation,
-		db.DefaultAutobanCountingMode, db.DefaultAutobanSuspicionMultiplier, db.DefaultAutobanConfirmFloorRatio).Scan(
-		&abnEnabled, &abnThreshold, &abnWindow, &abnDuration, &abnScope, &abnDryRun, &abnEscalation, &abnMode, &abnMult, &abnFloor); err != nil {
+	// 自动封禁十项配置随 users 节同步（镜像指针装载 + COALESCE 兜底恒携带，升主即按主端
+	// 配置生效）。读取走十列单源 ReadAutobanConfigFrom——此前这里另有一份手写的十列
+	// SELECT，与读侧列序一致只靠快照同步测试间接保证。
+	autoban, err := ReadAutobanConfigFrom(ctx, store)
+	if err != nil {
 		return fmt.Errorf("读取自动封禁设置: %w", err)
 	}
-	snapshot.BasicSettings.AutobanEnabled = &abnEnabled
-	snapshot.BasicSettings.AutobanThreshold = &abnThreshold
-	snapshot.BasicSettings.AutobanWindowMinutes = &abnWindow
-	snapshot.BasicSettings.AutobanDuration = &abnDuration
-	snapshot.BasicSettings.AutobanScope = &abnScope
-	snapshot.BasicSettings.AutobanDryRun = &abnDryRun
-	snapshot.BasicSettings.AutobanEscalation = &abnEscalation
-	snapshot.BasicSettings.AutobanCountingMode = &abnMode
-	snapshot.BasicSettings.AutobanSuspicionMultiplier = &abnMult
-	snapshot.BasicSettings.AutobanConfirmFloorRatio = &abnFloor
+	snapshot.BasicSettings.AutobanEnabled = &autoban.Enabled
+	snapshot.BasicSettings.AutobanThreshold = &autoban.Threshold
+	snapshot.BasicSettings.AutobanWindowMinutes = &autoban.WindowMinutes
+	snapshot.BasicSettings.AutobanDuration = &autoban.Duration
+	snapshot.BasicSettings.AutobanScope = &autoban.Scope
+	snapshot.BasicSettings.AutobanDryRun = &autoban.DryRun
+	snapshot.BasicSettings.AutobanEscalation = &autoban.Escalation
+	snapshot.BasicSettings.AutobanCountingMode = &autoban.CountingMode
+	snapshot.BasicSettings.AutobanSuspicionMultiplier = &autoban.SuspicionMultiplier
+	snapshot.BasicSettings.AutobanConfirmFloorRatio = &autoban.ConfirmFloorRatio
 	return nil
 }
 

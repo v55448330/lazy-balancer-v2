@@ -152,3 +152,27 @@ test('P2/P4 弹框结构：先选请求方式；策略候选走 policyOptionsFor
   assert.ok(srcNote && srcNote[1].includes('127.0.0.1') && srcNote[1].includes('自动封禁'), '来源 IP 说明应点名回环地址与自动封禁')
   assert.equal(/「|」/.test(zh), false, '界面文本不使用直角引号')
 })
+
+test('结果区说明请求体为什么没被检查：后端给稳定原因键，界面按语言渲染，中英文键集一致', () => {
+  const dlg = code(DIALOG)
+  assert.ok(dlg.includes('simResult?.request_body_skipped'), '结果区应绑定 request_body_skipped（缺省不渲染）')
+  assert.ok(dlg.includes('app.security.policies.test.bodySkipped.'), '原因按稳定键取词条，不解析后端文本')
+  const reasons = (lang: 'zh' | 'en'): string[] => {
+    const block = section(code(`src/locales/${lang}/security.ts`), '"bodySkipped": {', '\n    }')
+    return [...block.matchAll(/"([a-z_]+)": "/g)].map((m) => m[1]).sort()
+  }
+  const zh = reasons('zh')
+  assert.deepEqual(zh, ['empty_body', 'no_body_processor', 'no_values'], '三种原因各有说明')
+  assert.deepEqual(reasons('en'), zh, '中英文键集一致')
+})
+
+test('结果区单独说明请求体解析失败：后端一个布尔事实，界面提示解析失败守卫不在模拟范围', () => {
+  const dlg = code(DIALOG)
+  assert.ok(dlg.includes('simResult?.request_body_parse_failed'), '结果区应绑定 request_body_parse_failed（缺省不渲染）')
+  for (const lang of ['zh', 'en'] as const) {
+    const note = code(`src/locales/${lang}/security.ts`).match(/"bodyParseFailed": "([^"]*)"/)
+    assert.ok(note, `${lang} 应有解析失败的说明词条`)
+    // 这条说明的核心是守卫不在模拟范围：少了它，用户会以为面板的结论已经算进了这条守卫
+    assert.ok(lang === 'zh' ? note[1].includes('守卫不在模拟范围') : note[1].includes('not simulated'), `${lang} 的说明要点名守卫不在模拟范围`)
+  }
+})

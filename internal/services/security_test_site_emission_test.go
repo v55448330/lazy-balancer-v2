@@ -4,6 +4,8 @@ package services
 // 期望值都先用真实引擎（coraza 事务）或渲染产物对照过——模拟一旦偏离引擎，这里先红。
 
 import (
+	"encoding/json"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,17 +26,9 @@ func siteTestSeed(t *testing.T, q string, args ...any) {
 // id）。只去掉审计输出（写插件不在测试进程里）。
 func runEngineDirectives(t *testing.T, directives string, req sampleRequest, contentType string) (bool, []int) {
 	t.Helper()
-	var kept []string
-	for _, line := range strings.Split(directives, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "SecAuditLog ") || strings.HasPrefix(trimmed, "SecAuditLogType ") {
-			continue
-		}
-		kept = append(kept, line)
-	}
-	waf, err := coraza.NewWAF(coraza.NewWAFConfig().WithDirectives(strings.Join(kept, "\n")))
+	waf, err := coraza.NewWAF(coraza.NewWAFConfig().WithDirectives(withoutAuditDirectives(directives)))
 	if err != nil {
-		t.Fatalf("coraza 引擎拒绝渲染指令: %v\n%s", err, strings.Join(kept, "\n"))
+		t.Fatalf("coraza 引擎拒绝渲染指令: %v\n%s", err, directives)
 	}
 	tx := waf.NewTransaction()
 	defer tx.Close()
@@ -65,9 +59,21 @@ func runEngineDirectives(t *testing.T, directives string, req sampleRequest, con
 	return it != nil, ids
 }
 
-// runPolicyEngine 渲染一条策略并跑真实事务。规则集引用与规则集相关的改写一并去掉：
-// 这里只验策略自己的规则，不带内置规则集。
-func runPolicyEngine(t *testing.T, p *models.SecurityPolicy, multiPolicy bool, req sampleRequest, contentType string) (bool, []int) {
+// withoutAuditDirectives 去掉审计输出行（写插件不在测试进程里）。
+func withoutAuditDirectives(directives string) string {
+	var kept []string
+	for _, line := range strings.Split(directives, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "SecAuditLog ") || strings.HasPrefix(trimmed, "SecAuditLogType ") {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.Join(kept, "\n")
+}
+
+// policyEngineDirectives 渲染一条策略并去掉内置规则集相关的行：这里只验策略自己的规则。
+func policyEngineDirectives(t *testing.T, p *models.SecurityPolicy, multiPolicy bool) string {
 	t.Helper()
 	d := mustDirectives(BuildCorazaDirectives(p, nil, "", multiPolicy, 0, "r1"))
 	var kept []string
@@ -78,7 +84,13 @@ func runPolicyEngine(t *testing.T, p *models.SecurityPolicy, multiPolicy bool, r
 		}
 		kept = append(kept, line)
 	}
-	return runEngineDirectives(t, strings.Join(kept, "\n"), req, contentType)
+	return strings.Join(kept, "\n")
+}
+
+// runPolicyEngine 渲染一条策略并跑真实事务（不带内置规则集）。
+func runPolicyEngine(t *testing.T, p *models.SecurityPolicy, multiPolicy bool, req sampleRequest, contentType string) (bool, []int) {
+	t.Helper()
+	return runEngineDirectives(t, policyEngineDirectives(t, p, multiPolicy), req, contentType)
 }
 
 func matchedRule(ids []int, want int) bool {
@@ -129,8 +141,8 @@ func TestSimulateRuleSecurity_detectionModeBodyBlockRuleOnlyRecords(t *testing.T
 	detect, blocking, detectOR, detectPhase1 := policyByID(t, 4), policyByID(t, 5), policyByID(t, 6), policyByID(t, 7)
 
 	// 引擎只解析带处理器的请求体（表单 / multipart / JSON / XML）。没有处理器的类型（text/plain，
-	// 以及不带 Content-Type 的请求）请求体条件不求值，拦截模式也不中断。模拟侧对这类请求仍按
-	// 原文求值（与引擎的这一处差异已另行呈报，不在本用例的修复范围），这里只钉「不中断」。
+	// 以及不带 Content-Type 的请求）请求体条件不求值，检测与拦截模式都不中断——模拟与引擎
+	// 同判据，并在结果里说明请求体条件为什么没求值。
 	for _, b := range []struct {
 		contentType, body string
 		engineParses      bool
@@ -141,20 +153,27 @@ func TestSimulateRuleSecurity_detectionModeBodyBlockRuleOnlyRecords(t *testing.T
 	} {
 		req := CustomRuleSampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: b.body, Headers: []CustomRuleSampleHeader{{Name: "Content-Type", Value: b.contentType}}}
 		res := mustSimulate(t, ctx, []*models.SecurityPolicy{detect}, req)
-		if res.Outcome != "detected" || res.Policies[0].Status != SiteTestStatusDetected || len(res.Policies[0].Rules) != 1 {
-			t.Fatalf("检测模式（%s）：请求体拦截规则应只记录不中断: %+v", b.contentType, res)
-		}
-		if r := res.Policies[0].Rules[0]; !r.IsCustom || r.Name != "请求体含 evil" || r.Disruptive || r.Status != 0 {
-			t.Fatalf("检测模式（%s）：命中行应是「未中断」: %+v", b.contentType, r)
+		if b.engineParses {
+			if res.Outcome != "detected" || res.Policies[0].Status != SiteTestStatusDetected || len(res.Policies[0].Rules) != 1 {
+				t.Fatalf("检测模式（%s）：请求体拦截规则应只记录不中断: %+v", b.contentType, res)
+			}
+			if r := res.Policies[0].Rules[0]; !r.IsCustom || r.Name != "请求体含 evil" || r.Disruptive || r.Status != 0 {
+				t.Fatalf("检测模式（%s）：命中行应是「未中断」: %+v", b.contentType, r)
+			}
+		} else if res.Outcome != "passed" || res.Policies[0].Status != SiteTestStatusMiss || len(res.Policies[0].Rules) != 0 || res.RequestBodySkipped != SiteTestRequestBodySkipNoProcessor {
+			t.Fatalf("检测模式（%s）：引擎不读这种请求体，请求体规则应不求值并说明原因: %+v", b.contentType, res)
 		}
 		// 引擎侧对照（真实事务）：检测模式下一律不中断；引擎解析这种请求体时规则被求值
 		engineReq := sampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: b.body}
 		if interrupted, ids := runPolicyEngine(t, detect, false, engineReq, b.contentType); interrupted || matchedRule(ids, 10003) != b.engineParses {
 			t.Fatalf("引擎对照（%s）：检测模式下请求体拦截规则不中断: interrupted=%v ids=%v", b.contentType, interrupted, ids)
 		}
-		// 拦截模式：引擎解析这种请求体时才中断
+		// 拦截模式：引擎解析这种请求体时才中断——模拟同判据
 		if interrupted, _ := runPolicyEngine(t, blocking, false, engineReq, b.contentType); interrupted != b.engineParses {
 			t.Fatalf("引擎对照（%s，拦截模式）：中断=%v，引擎解析请求体=%v", b.contentType, interrupted, b.engineParses)
+		}
+		if blocked := mustSimulate(t, ctx, []*models.SecurityPolicy{blocking}, req).Outcome == "blocked"; blocked != b.engineParses {
+			t.Fatalf("拦截模式（%s）：模拟拦截=%v，引擎中断=%v", b.contentType, blocked, b.engineParses)
 		}
 	}
 
@@ -440,7 +459,7 @@ func TestSimulateRuleSecurity_bypassIsFinalWhenSameIpAlsoWhitelisted(t *testing.
 	if interrupted, ids := runPolicyEngine(t, p, true, engineBody, "application/x-www-form-urlencoded"); interrupted || !matchedRule(ids, 5) || !matchedRule(ids, 10003) {
 		t.Fatalf("引擎对照：仅信任命中时读请求体的规则应被求值且不中断: interrupted=%v ids=%v", interrupted, ids)
 	}
-	res = mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.10", Body: "x=evil"})
+	res = mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.10", Body: "x=evil", Headers: []CustomRuleSampleHeader{{Name: "Content-Type", Value: "application/x-www-form-urlencoded"}}})
 	if res.Outcome != "detected" || len(res.Policies[0].Rules) != 2 || res.Policies[0].Rules[1].Name != "请求体含 evil" || res.Policies[0].Rules[1].Disruptive {
 		t.Fatalf("仅信任命中：读请求体的规则应被求值且只记录: %+v", res)
 	}
@@ -455,9 +474,9 @@ func TestSimulateRuleSecurity_geoipYieldsToTrustFromAnyPolicy(t *testing.T) {
 	siteTestSeed(t, `INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,ip_whitelist,ip_whitelist_enabled) VALUES (4,'信任名单','off','stage1',1,'[]','["203.0.113.0/24"]',1)`)
 	siteTestSeed(t, `INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,geoip_mode,geoip_countries) VALUES (5,'地域拦截','off','stage1',1,'[]','deny','["美国"]')`)
 	siteTestSeed(t, `INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,ip_acl_enabled,ip_acl_mode,ip_acl_list) VALUES (6,'拒绝名单','off','stage1',1,'[]',1,'deny','["203.0.113.9"]')`)
-	old := siteTestCountryOf
-	siteTestCountryOf = func(string) string { return "美国" }
-	t.Cleanup(func() { siteTestCountryOf = old })
+	old := siteTestLocOf
+	siteTestLocOf = func(string) string { return "美国" }
+	t.Cleanup(func() { siteTestLocOf = old })
 	ctx := siteTestCtx(t)
 	trust, geo, deny := policyByID(t, 4), policyByID(t, 5), policyByID(t, 6)
 
@@ -492,5 +511,257 @@ func TestSimulateRuleSecurity_geoipYieldsToTrustFromAnyPolicy(t *testing.T) {
 	res = mustSimulate(t, ctx, []*models.SecurityPolicy{trust, geo}, req)
 	if res.Outcome != "blocked" || res.BlockedBy != "地域拦截" || !res.Policies[1].Rules[0].Disruptive {
 		t.Fatalf("不受信任的来源应被地域拦截: %+v", res)
+	}
+}
+
+// 自定义规则的「请求体」条件读的是引擎解析请求体后填进集合的取值，引擎按 Content-Type 选
+// 请求体处理器：表单编码读原文与字段，JSON / XML / multipart 解析出取值，其余类型根本不读
+// 请求体；请求体为空或解析不出任何取值时同样没有可查的内容。面板照此求值，并在结果里
+// 如实说明请求体条件为什么没求值。每个形态都与真实引擎事务对照。
+func TestSimulateRuleSecurity_bodyConditionFollowsEngineBodyInspection(t *testing.T) {
+	setupIsolatedDB(t)
+	seedSiteTestSite(t)
+	siteTestSeed(t, `INSERT INTO security_custom_rules (id,name,action,condition_logic,conditions) VALUES (3,'请求体含 evil','block','and',?)`,
+		`[{"target":"body","operator":"contains","pattern":"evil"}]`)
+	siteTestSeed(t, `INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules) VALUES (4,'请求体规则','blocking','stage3',1,'[3]')`)
+	ctx := siteTestCtx(t)
+	p := policyByID(t, 4)
+	multipartValid := "--xyz\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\nevil\r\n--xyz--\r\n"
+	// 文件部分用的是扩展参数 filename*（字符集不是 us-ascii / utf-8）：引擎仍按文件处理
+	multipartFileStar := "--xyz\r\nContent-Disposition: form-data; name=\"f\"; filename*=gb2312''x.bin\r\n\r\nevil\r\n--xyz--\r\n"
+	cases := []struct {
+		name        string
+		contentType string
+		body        string
+		inspected   bool
+		skip        string // 引擎不读请求体的原因（会读=空串）
+	}{
+		{"表单编码", "application/x-www-form-urlencoded", "x=evil", true, ""},
+		{"表单编码带参数", "application/x-www-form-urlencoded; charset=utf-8", "x=evil", true, ""},
+		{"表单编码大小写与空白", " APPLICATION/X-WWW-FORM-URLENCODED ", "x=evil", true, ""},
+		{"合法 JSON", "application/json", `{"a":"evil"}`, true, ""},
+		{"合法 JSON 带参数", "application/json; charset=utf-8", `{"a":"evil"}`, true, ""},
+		{"JSON 复合类型", "application/vnd.api+json; charset=utf-8", `{"data":{"a":"evil"}}`, true, ""},
+		{"值带前导空白", " application/json", `{"a":"evil"}`, true, ""},
+		{"非法 JSON", "application/json", "x=evil", false, SiteTestRequestBodySkipNoValues},
+		{"XML", "text/xml", "x=evil", true, ""},
+		{"XML 带参数", "application/xml; charset=utf-8", "<a>evil</a>", true, ""},
+		{"合法 multipart", "multipart/form-data; boundary=xyz", multipartValid, true, ""},
+		{"文件部分不进集合（filename* 扩展参数）", "multipart/form-data; boundary=xyz", multipartFileStar, false, SiteTestRequestBodySkipNoValues},
+		{"缺边界的 multipart", "multipart/form-data; boundary=xyz", "x=evil", false, SiteTestRequestBodySkipNoValues},
+		{"纯文本", "text/plain", "x=evil", false, SiteTestRequestBodySkipNoProcessor},
+		{"不带 Content-Type", "", "x=evil", false, SiteTestRequestBodySkipNoProcessor},
+		{"空请求体", "application/x-www-form-urlencoded", "", false, SiteTestRequestBodySkipEmptyBody},
+	}
+	for _, c := range cases {
+		// 真实请求的头值在 HTTP 解析时已去掉首尾空白：引擎侧按去空白后的值喂，面板侧拿示例请求的原值
+		interrupted, ids := runPolicyEngine(t, p, true, sampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: c.body}, strings.TrimSpace(c.contentType))
+		engineHit := interrupted && matchedRule(ids, 10003)
+		sample := CustomRuleSampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: c.body}
+		if c.contentType != "" {
+			sample.Headers = []CustomRuleSampleHeader{{Name: "Content-Type", Value: c.contentType}}
+		}
+		res := mustSimulate(t, ctx, []*models.SecurityPolicy{p}, sample)
+		if panelHit := res.Outcome == "blocked"; panelHit != engineHit || panelHit != c.inspected {
+			t.Errorf("%s：面板拦截=%v，引擎命中=%v，应为 %v（面板=%+v）", c.name, panelHit, engineHit, c.inspected, res)
+		}
+		if res.RequestBodySkipped != c.skip {
+			t.Errorf("%s：结果应如实说明请求体条件为什么没求值：request_body_skipped=%q，应为 %q", c.name, res.RequestBodySkipped, c.skip)
+		}
+	}
+	// 只看第一个 Content-Type（与引擎同口径）：第一个不是表单编码时，第二个说了也不算
+	res := mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: "x=evil",
+		Headers: []CustomRuleSampleHeader{{Name: "Content-Type", Value: "text/plain"}, {Name: "Content-Type", Value: "application/x-www-form-urlencoded"}}})
+	if res.Outcome == "blocked" {
+		t.Errorf("只看第一个 Content-Type：面板不应报拦截: %+v", res)
+	}
+	// 第一个 Content-Type 的值是空串：后面的值不算第一个
+	res = mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: "x=evil",
+		Headers: []CustomRuleSampleHeader{{Name: "Content-Type", Value: ""}, {Name: "Content-Type", Value: "application/x-www-form-urlencoded"}}})
+	if res.Outcome == "blocked" || res.RequestBodySkipped != SiteTestRequestBodySkipNoProcessor {
+		t.Errorf("第一个 Content-Type 值为空：后面的值不算第一个，引擎不读请求体: %+v", res)
+	}
+}
+
+// 引擎的请求体处理器带三道上限：嵌套深度、参数个数、展开后的体积（JSON 的路径键按深度
+// 重复拼接，不设上限时体积会按请求体的平方放大）。上限之外的取值不进集合，规则条件读
+// 不到——面板与引擎同口径。每个形态都与真实引擎事务对照。
+func TestSimulateRuleSecurity_bodyLimitsFollowEngine(t *testing.T) {
+	setupIsolatedDB(t)
+	seedSiteTestSite(t)
+	siteTestSeed(t, `INSERT INTO security_custom_rules (id,name,action,condition_logic,conditions) VALUES (3,'请求体等于 evil','block','and',?)`,
+		`[{"target":"body","operator":"equals","pattern":"evil"}]`)
+	siteTestSeed(t, `INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules) VALUES (4,'请求体上限','blocking','stage3',1,'[3]')`)
+	ctx := siteTestCtx(t)
+	p := policyByID(t, 4)
+	// nested：depth 层数组包着 leaves 个叶子，最后一个叶子是 evil；form：pairs 对参数，最后一对的值是 evil
+	nested := func(depth, leaves int) string {
+		return strings.Repeat("[", depth) + strings.Repeat(`"x",`, leaves-1) + `"evil"` + strings.Repeat("]", depth)
+	}
+	form := func(pairs int) string { return strings.Repeat("a=1&", pairs-1) + "x=evil" }
+	cases := []struct {
+		name, contentType, body string
+		hit                     bool
+	}{
+		{"JSON 深度与个数都在上限内", "application/json", nested(8, 50), true},
+		{"JSON 嵌套超过深度上限", "application/json", nested(1100, 1), false},
+		{"JSON 叶子超过参数个数上限", "application/json", nested(4, 1500), false},
+		{"JSON 展开体积超过预算", "application/json", nested(40, 900), false},
+		{"表单参数超过个数上限", "application/x-www-form-urlencoded", form(1500), false},
+	}
+	for _, c := range cases {
+		interrupted, ids := runPolicyEngine(t, p, true, sampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: c.body}, c.contentType)
+		engineHit := interrupted && matchedRule(ids, 10003)
+		res := mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: c.body,
+			Headers: []CustomRuleSampleHeader{{Name: "Content-Type", Value: c.contentType}}})
+		if panelHit := res.Outcome == "blocked"; panelHit != engineHit || panelHit != c.hit {
+			t.Errorf("%s：面板拦截=%v，引擎命中=%v，应为 %v", c.name, panelHit, engineHit, c.hit)
+		}
+	}
+}
+
+// 旧版单目标内嵌规则（没有 conditions、靠 target / operator / pattern 发射）：引擎为它合成
+// 一条条件照常求值，面板不得跳过它（此前对这类规则恒报未命中）。
+func TestSimulateRuleSecurity_evaluatesLegacySingleTargetRule(t *testing.T) {
+	setupIsolatedDB(t)
+	seedSiteTestSite(t)
+	siteTestSeed(t, `INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules) VALUES (4,'旧版规则策略','blocking','stage3',1,?)`,
+		`[{"name":"旧版后台路径","target":"uri","operator":"contains","pattern":"/legacy","action":"block","enabled":true},{"name":"旧版请求体","target":"body","operator":"contains","pattern":"evil","action":"block","enabled":true}]`)
+	ctx := siteTestCtx(t)
+	p := policyByID(t, 4)
+
+	// 引擎对照（真实事务）：旧版单目标规则被发射并在第 1 阶段中断
+	if interrupted, ids := runPolicyEngine(t, p, true, sampleRequest{Method: "GET", URI: "/legacy/x", ClientIP: "203.0.113.9"}, ""); !interrupted || !matchedRule(ids, 1000001) {
+		t.Fatalf("引擎对照：旧版单目标规则应被发射并中断: interrupted=%v ids=%v", interrupted, ids)
+	}
+	res := mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: "GET", URI: "/legacy/x", ClientIP: "203.0.113.9"})
+	if res.Outcome != "blocked" || res.BlockedBy != "旧版规则策略" || len(res.Policies[0].Rules) != 1 || res.Policies[0].Rules[0].Name != "旧版后台路径" {
+		t.Fatalf("面板应求值旧版单目标规则: %+v", res)
+	}
+	// 合成条件的逐条件结果：只有下标 0 这一条
+	if conds := res.Policies[0].Rules[0].Conditions; len(conds) != 1 || conds[0].Index != 0 || conds[0].Target != "uri" || !conds[0].Hit {
+		t.Fatalf("旧版规则的合成条件应按下标 0 报告命中: %+v", conds)
+	}
+	// 未命中：路径不符
+	res = mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: "GET", URI: "/other", ClientIP: "203.0.113.9"})
+	if res.Outcome != "passed" || len(res.Policies[0].Rules) != 0 {
+		t.Fatalf("路径不符时旧版规则不应命中: %+v", res)
+	}
+	// 旧版请求体规则与条件版同口径：表单编码下命中
+	form := CustomRuleSampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: "x=evil", Headers: []CustomRuleSampleHeader{{Name: "Content-Type", Value: "application/x-www-form-urlencoded"}}}
+	if interrupted, ids := runPolicyEngine(t, p, true, sampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: "x=evil"}, "application/x-www-form-urlencoded"); !interrupted || !matchedRule(ids, 1000002) {
+		t.Fatalf("引擎对照：旧版请求体规则在表单编码下应中断: interrupted=%v ids=%v", interrupted, ids)
+	}
+	res = mustSimulate(t, ctx, []*models.SecurityPolicy{p}, form)
+	if res.Outcome != "blocked" || len(res.Policies[0].Rules) != 1 || res.Policies[0].Rules[0].Name != "旧版请求体" {
+		t.Fatalf("旧版请求体规则在表单编码下应命中: %+v", res)
+	}
+}
+
+// siteTestGeoXDB 装载一份测试用地理库并指向它：五段分别覆盖省市、国名、保留地址、只有省、
+// 国内无省，地域树的国名集里只有 United States。
+func siteTestGeoXDB(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	live := filepath.Join(dir, "ip2region.xdb")
+	writeTestXDB(t, live, []xdbSegment{
+		{startIP: 0x01020300, endIP: 0x010203FF, region: "中国|浙江省|杭州市|电信|CN"},
+		{startIP: 0x01020400, endIP: 0x010204FF, region: "United States|California|0|Google LLC|US"},
+		{startIP: 0x01020500, endIP: 0x010205FF, region: "Reserved|Reserved|Reserved|0|0"},
+		{startIP: 0x01020700, endIP: 0x010207FF, region: "中国|浙江省|0|阿里云|CN"},
+		{startIP: 0x01020800, endIP: 0x010208FF, region: "中国|0|0|0|CN"},
+	})
+	withIP2RegionPaths(t, live, filepath.Join(dir, "missing-dist.xdb"))
+	resetRegionTreeMemoForTest(t)
+	InitIP2Region()
+}
+
+// 来源的地域匹配键（线上的 X-LB-GeoIP-Loc）与发射侧同一套规则：国内为省或省/市、海外为
+// 归一后的国名、解析不了为「海外」哨兵，国内无省为空串。查库路径也走真实测试库。
+func TestSiteTestLoc_followsEmissionRules(t *testing.T) {
+	for region, want := range map[string]string{
+		"":                 "海外",
+		"中国|0":             "海外",
+		"0|0|0|内网IP|内网IP":  "海外",
+		"Reserved|0|0|0|0": "海外",
+		"中国|浙江省|杭州市|电信|CN": "浙江省/杭州市",
+		"中国|浙江省|0|阿里云|CN":  "浙江省",
+		"中国|台湾省|0|中华电信|CN": "台湾省",
+		"中国|0|0|0|CN":      "",
+		"United States|California|0|Google LLC|US": "United States",
+		"美国|California|0|0|US":                     "United States",
+		"Singapore|0|0|0|0":                        "Singapore",
+	} {
+		if got := siteTestLocFromRegion(region); got != want {
+			t.Errorf("region %q 的匹配键=%q，应为 %q", region, got, want)
+		}
+	}
+	setupIsolatedDB(t)
+	siteTestGeoXDB(t)
+	for ip, want := range map[string]string{
+		"1.2.3.5": "浙江省/杭州市",
+		"1.2.4.5": "United States",
+		"1.2.5.5": "海外",
+		"1.2.7.5": "浙江省",
+		"1.2.8.5": "",
+		"9.9.9.9": "海外",
+	} {
+		if got := siteTestLocOf(ip); got != want {
+			t.Errorf("来源 %s 的匹配键=%q，应为 %q", ip, got, want)
+		}
+	}
+}
+
+// 地域条目按来源的匹配键比对，与发射侧同一语义：条目带「/」或在国名集里按全值匹配，其余
+// 条目兼容「省/市」形态；「海外」条目覆盖哨兵与国名集里的国名；允许模式取反，解析不了的
+// 来源（空键）在拒绝模式下不误伤、在允许模式下拦截；内网来源不走地域规则。每个形态都与
+// 真实引擎事务对照。
+func TestSimulateRuleSecurity_geoipEntriesMatchLikeEngine(t *testing.T) {
+	setupIsolatedDB(t)
+	seedSiteTestSite(t)
+	siteTestGeoXDB(t)
+	old := siteTestLocOf
+	t.Cleanup(func() { siteTestLocOf = old })
+	ctx := siteTestCtx(t)
+	cases := []struct {
+		name, mode, entry, loc, source string
+		blocked                        bool
+	}{
+		{"省条目命中省", "deny", "浙江省", "浙江省", "", true},
+		{"省条目命中省市", "deny", "浙江省", "浙江省/杭州市", "", true},
+		{"省条目不命中别省", "deny", "浙江省", "江苏省/南京市", "", false},
+		{"省市条目精确命中", "deny", "浙江省/杭州市", "浙江省/杭州市", "", true},
+		{"省市条目不命中只有省的键", "deny", "浙江省/杭州市", "浙江省", "", false},
+		{"省市条目不命中同省别市", "deny", "浙江省/杭州市", "浙江省/宁波市", "", false},
+		{"国名条目精确命中", "deny", "United States", "United States", "", true},
+		{"国名条目不命中别的国名", "deny", "United States", "Japan", "", false},
+		{"国名的中文异体条目不命中国名", "deny", "美国", "United States", "", false},
+		{"海外条目命中哨兵", "deny", "海外", "海外", "", true},
+		{"海外条目命中国名", "deny", "海外", "United States", "", true},
+		{"海外条目不命中国内", "deny", "海外", "浙江省/杭州市", "", false},
+		{"允许模式：名单内放行", "allow", "浙江省", "浙江省/杭州市", "", false},
+		{"允许模式：名单外拦截", "allow", "浙江省", "江苏省/南京市", "", true},
+		{"允许模式：解析不了的来源也拦截", "allow", "浙江省", "", "", true},
+		{"拒绝模式：解析不了的来源不误伤", "deny", "浙江省", "", "", false},
+		{"内网来源不走地域规则（拒绝）", "deny", "海外", "海外", "192.168.1.9", false},
+		{"内网来源不走地域规则（允许）", "allow", "浙江省", "江苏省/南京市", "10.1.2.3", false},
+	}
+	for i, c := range cases {
+		id := 10 + i
+		source := c.source
+		if source == "" {
+			source = "198.51.100.9"
+		}
+		entries, _ := json.Marshal([]string{c.entry})
+		siteTestSeed(t, `INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,geoip_mode,geoip_countries) VALUES (?,?,'off','stage1',1,'[]',?,?)`,
+			id, c.name, c.mode, string(entries))
+		p := policyByID(t, id)
+		precheck := mustDirectives(buildIPPrecheckDirectives([]*models.SecurityPolicy{p}, "r1", ctx))
+		interrupted, _ := runEngineDirectives(t, precheck, sampleRequest{Method: "GET", URI: "/", ClientIP: source, Headers: map[string]string{"X-LB-GeoIP-Loc": c.loc}}, "")
+		siteTestLocOf = func(string) string { return c.loc }
+		res := mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: "GET", URI: "/", ClientIP: source})
+		if panel := res.Outcome == "blocked"; panel != interrupted || panel != c.blocked {
+			t.Errorf("%s：面板拦截=%v，引擎中断=%v，应为 %v", c.name, panel, interrupted, c.blocked)
+		}
 	}
 }

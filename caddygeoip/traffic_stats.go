@@ -140,18 +140,13 @@ func trafficEntryFor(country string) *trafficEntry {
 	return e
 }
 
-// normalizeTrafficCountryKey 归一统计/事件桶的国名键
-// TrimSpace 后海外异体（xdb 中文「美国」等）经 geoipnames.NormalizeCountry
-// 折叠为规范名——与发射侧 geoipLocFor（handler.go）同表同函数；「中国」
-// 保留（NormalizeCountry 对其返回空串，须前置保留）；无效值（空/0/Reserved）
-// 折叠为空串，由 trafficCountryKeyValid 过滤。归一在入口完成：app 聚合端点
-// 按翻译后中文名重建 map 是覆盖语义，异体分键会丢一桶计数。
+// normalizeTrafficCountryKey 归一统计/事件桶的国名键——单源
+// geoipnames.CountryForEmit，与发射侧变量 / 头、地域规则匹配键同一份归一：TrimSpace
+// 后海外异体（xdb 中文「美国」等）折叠为规范名，「中国」保留，无效值（空/0/Reserved）
+// 折叠为空串，由 trafficCountryKeyValid 过滤。归一在入口完成：app 聚合端点按翻译后
+// 中文名重建 map 是覆盖语义，异体分键会丢一桶计数。
 func normalizeTrafficCountryKey(country string) string {
-	country = strings.TrimSpace(country)
-	if country == "中国" {
-		return country
-	}
-	return geoipnames.NormalizeCountry(country)
+	return geoipnames.CountryForEmit(country)
 }
 
 // trafficNowUnix 秒级时钟测试缝——trafficRecord 的翻秒/保险丝判定经本函数

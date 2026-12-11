@@ -1278,6 +1278,7 @@
   "security.blockPageInUseByPolicies": "This block page is used by %d enabled security policies; remove the bindings first",
   "security.blockPageInUseByRuleStages": "This block page is referenced as the stage block page by %d rules; remove those references first",
   "security.blockPageJsonInvalid": "The JSON content of the block page is not valid JSON",
+  "security.policyAclAllowEmptyNeedsStage1": "An access control set to allow mode with an empty list rejects every source; create the policy with the explicit type stage1 (IP access control)",
   "security.blockPageLimitReached": "Block page limit reached (%d); clean up unused pages first",
   "security.blockPageNotFound": "Block page does not exist",
   "security.blockStatusCodeUpdateFailed": "Failed to update the block status code",
