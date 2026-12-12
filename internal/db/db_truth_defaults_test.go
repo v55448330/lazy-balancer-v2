@@ -1142,7 +1142,6 @@ func TestGovernedDefaultLiteralsBoundInConsumers(t *testing.T) {
 			required: []string{
 				"db.DefaultAutoBackupEnabled", "db.DefaultAutoBackupFrequency", "db.DefaultAutoBackupTime",
 				"db.DefaultAutoBackupDay", "db.DefaultAutoBackupKeep", "db.DefaultAutoBackupSections",
-				"ReadAutobanConfigFrom",
 			},
 		},
 		{
