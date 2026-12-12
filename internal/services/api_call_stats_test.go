@@ -259,11 +259,11 @@ func TestRESTCallOverview_followsConfiguredLocation(t *testing.T) {
 		t.Fatalf("trend last=%+v, want date=%q calls>0（趋势按配置时区分桶）", last, wantDate)
 	}
 
-	// And 最近调用展示串 = 配置时区墙钟（与记录的 At 同一绝对时刻）。
+	// And 最近调用展示串 = 配置时区墙钟（与记录的 At 同一绝对时刻；RecentCalls 最新在前）。
 	apiCallMu.Lock()
 	recAt := apiCallRing[len(apiCallRing)-1].At
 	apiCallMu.Unlock()
-	got := ov.RecentCalls[len(ov.RecentCalls)-1]
+	got := ov.RecentCalls[0]
 	if want := recAt.In(CurrentLocation()).Format("01-02 15:04:05"); got.Time != want {
 		t.Fatalf("recent time=%q, want 配置时区墙钟 %q（展示串不得按启动时区预格式化）", got.Time, want)
 	}
@@ -283,7 +283,7 @@ func TestRESTCallOverview_defaultLocationBasisUnchanged(t *testing.T) {
 	apiCallMu.Lock()
 	recAt := apiCallRing[len(apiCallRing)-1].At
 	apiCallMu.Unlock()
-	got := ov.RecentCalls[len(ov.RecentCalls)-1]
+	got := ov.RecentCalls[0]
 	if want := recAt.In(CurrentLocation()).Format("01-02 15:04:05"); got.Time != want {
 		t.Fatalf("recent time=%q, want %q（CurrentLocation 基准）", got.Time, want)
 	}

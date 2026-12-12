@@ -1126,8 +1126,9 @@ func TestGovernedDefaultLiteralsBoundInConsumers(t *testing.T) {
 			},
 		},
 		{
-			// 集群快照装载的自动备份/自动封禁默认值必须与 DDL、启动回填和
-			// 运行期读侧同源：主从 canonical 依赖同一 COALESCE 兜底。
+			// 集群快照装载的自动备份默认值与 DDL/回填同源，自动封禁十列则
+			// 委托单源 ReadAutobanConfigFrom（十列 db.DefaultAutoban* 由
+			// 上方 autoban.go 条目钉住），此处同时禁止手写 COALESCE 回流。
 			file: "../services/cluster_snapshot.go",
 			forbidden: []string{
 				"COALESCE(auto_backup_enabled,0)", "COALESCE(auto_backup_frequency,'daily')",
@@ -1141,10 +1142,7 @@ func TestGovernedDefaultLiteralsBoundInConsumers(t *testing.T) {
 			required: []string{
 				"db.DefaultAutoBackupEnabled", "db.DefaultAutoBackupFrequency", "db.DefaultAutoBackupTime",
 				"db.DefaultAutoBackupDay", "db.DefaultAutoBackupKeep", "db.DefaultAutoBackupSections",
-				"db.DefaultAutobanEnabled", "db.DefaultAutobanThreshold", "db.DefaultAutobanWindowMinutes",
-				"db.DefaultAutobanDuration", "db.DefaultAutobanScope", "db.DefaultAutobanDryRun",
-				"db.DefaultAutobanEscalation",
-				"db.DefaultAutobanCountingMode", "db.DefaultAutobanSuspicionMultiplier", "db.DefaultAutobanConfirmFloorRatio",
+				"ReadAutobanConfigFrom",
 			},
 		},
 		{
