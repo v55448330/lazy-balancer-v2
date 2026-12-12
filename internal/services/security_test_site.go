@@ -547,9 +547,11 @@ func splitSiteTestIPs(pattern string) []string {
 }
 
 // siteTestTextHit 文本运算符对取值集合是否命中（任一取值命中即命中；与引擎同一语义：
-// contains / starts_with / equals 区分大小写，regex 走 siteTestCompileRegex 与引擎 @rx
-// 同口径，非法正则 = 不命中）。正则只编译一次——请求体的取值可能有上千个。
+// 先对模式执行 strings.TrimSpace 与引擎 RuleParser.ParseOperator 对齐，contains /
+// starts_with / equals 区分大小写，regex 走 siteTestCompileRegex 与引擎 @rx 同口径，
+// 非法正则 = 不命中）。正则只编译一次——请求体的取值可能有上千个。
 func siteTestTextHit(operator, pattern string, values []string) bool {
+	pattern = strings.TrimSpace(pattern)
 	var matchRegex func(string) bool
 	if operator == "regex" {
 		var ok bool

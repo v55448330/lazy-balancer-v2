@@ -1100,3 +1100,64 @@ func TestSimulateRuleSecurity_regexMatchesEngineFlags(t *testing.T) {
 		}
 	}
 }
+
+// TestSimulateRuleSecurity_textOperatorTrimsPatternLikeEngine 核对四个文本运算符
+// （contains / starts_with / equals / regex）对匹配模式首尾空白的处理与引擎
+// RuleParser.ParseOperator 一致：引擎在反转义引号后对操作数执行 strings.TrimSpace，
+// 保留模式内部空白，且先去空白再进入正则/二进制正则编译。
+func TestSimulateRuleSecurity_textOperatorTrimsPatternLikeEngine(t *testing.T) {
+	setupIsolatedDB(t)
+	seedSiteTestSite(t)
+	ctx := siteTestCtx(t)
+	cases := []struct {
+		name        string
+		target      string
+		operator    string
+		pattern     string
+		uri         string
+		body        string
+		contentType string
+		want        bool
+	}{
+		{"contains前导空格匹配去空白结果", "uri", "contains", " evil", "/evil", "", "", true},
+		{"contains尾随空格匹配去空白结果", "uri", "contains", "evil ", "/evil", "", "", true},
+		{"contains首尾多空格匹配去空白结果", "uri", "contains", "  evil  ", "/evil", "", "", true},
+		{"starts_with前导空格匹配前缀", "uri", "starts_with", " /admin", "/admin/x", "", "", true},
+		{"starts_with尾随空格匹配前缀", "uri", "starts_with", "/admin ", "/admin/x", "", "", true},
+		{"equals首尾空格精确匹配", "uri", "equals", " /exact ", "/exact", "", "", true},
+		{"equals去空白后不匹配带空格的实参值", "args", "equals", " pass", "/?q=+pass", "", "", false},
+		{"regex首尾空格按去空白后编译", "uri", "regex", " ^/evil$ ", "/evil", "", "", true},
+		{"regex首尾空格叠加二进制字节匹配", "args", "regex", ` \x80 `, "/?q=%80", "", "", true},
+		{"regex首尾空格叠加二进制分支不启(?sm)", "body", "regex", ` ^evil$|\x80 `, "/", `{"k":"head\nevil\ntail"}`, "application/json", false},
+		{"Unicode空白按Go TrimSpace同口径去除", "uri", "equals", "\u00a0/evil\u3000", "/evil", "", "", true},
+		{"内部空格保留命中", "args", "equals", " foo bar ", "/?q=foo+bar", "", "", true},
+		{"内部空格保留不误伤无空格值", "args", "equals", " foo bar ", "/?q=foobar", "", "", false},
+		{"首尾空格与引号并存", "args", "contains", ` "evil" `, "/?q=%22evil%22", "", "", true},
+	}
+
+	for i, c := range cases {
+		ruleID := 700 + i
+		polID := 700 + i
+		rawConds, _ := json.Marshal([]models.CustomRuleCondition{{Target: c.target, Operator: c.operator, Pattern: c.pattern}})
+		siteTestSeed(t, `INSERT INTO security_custom_rules (id,name,action,condition_logic,conditions) VALUES (?,?,'block','and',?)`,
+			ruleID, c.name, string(rawConds))
+		siteTestSeed(t, `INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules) VALUES (?,?,'blocking','stage3',1,?)`,
+			polID, c.name, "["+strconv.Itoa(ruleID)+"]")
+		p := policyByID(t, polID)
+
+		method := "GET"
+		if c.body != "" {
+			method = "POST"
+		}
+		var headers []CustomRuleSampleHeader
+		if c.contentType != "" {
+			headers = []CustomRuleSampleHeader{{Name: "Content-Type", Value: c.contentType}}
+		}
+		engineHit, _ := runPolicyEngine(t, p, false, sampleRequest{Method: method, URI: c.uri, Body: c.body, ClientIP: "203.0.113.9"}, c.contentType)
+		res := mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: method, URI: c.uri, Body: c.body, Headers: headers, ClientIP: "203.0.113.9"})
+		panelHit := res.Outcome == "blocked"
+		if panelHit != engineHit || panelHit != c.want {
+			t.Errorf("%s：面板拦截=%v，引擎中断=%v，期望=%v", c.name, panelHit, engineHit, c.want)
+		}
+	}
+}
