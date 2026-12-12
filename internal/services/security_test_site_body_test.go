@@ -389,7 +389,7 @@ func TestSiteTestBody_deepJSONSkipsValidityCheck(t *testing.T) {
 	old := debug.SetMaxStack(4 << 20)
 	defer debug.SetMaxStack(old)
 	// 前 1000 个叶子取满个数上限（展开在这里停下，不报错），深嵌套在它后面
-	items, failed := siteTestJSONItems("[" + strings.Repeat(`"x",`, 1000) + strings.Repeat("[", 200000))
+	items, _, failed := siteTestJSONItems("[" + strings.Repeat(`"x",`, 1000) + strings.Repeat("[", 200000))
 	if !failed || len(items) != 2000 {
 		t.Fatalf("超深嵌套的 JSON 应判解析失败，已收集的取值保留: items=%d failed=%v", len(items), failed)
 	}

@@ -497,6 +497,7 @@ func TestSiteTestConditionHit(t *testing.T) {
 		{cond("uri", "regex", `^/items\?id=\d+&name=`), true},
 		{cond("uri", "regex", "("), false}, // 非法正则=不命中
 		{cond("args", "contains", "Widg"), true},
+		{cond("args", "equals", "name"), false}, // 查询参数名不进 ARGS
 		{cond("args", "equals", "admin"), false},
 		{cond("body", "contains", "admin"), true},
 		{cond("body", "equals", "pass"), true}, // 表单字段名
@@ -510,16 +511,16 @@ func TestSiteTestConditionHit(t *testing.T) {
 		{cond("client_ip", "in", "203.0.113.1"), true},
 	}
 	for i, c := range cases {
-		if got := siteTestConditionHit(c.c, req, siteTestReadBody(req), "203.0.113.1"); got != c.want {
+		if got := siteTestConditionHit(c.c, req, siteTestReadBody(req), "203.0.113.1", false); got != c.want {
 			t.Fatalf("case %d (%s %s %q): got %v want %v", i, c.c.Target, c.c.Operator, c.c.Pattern, got, c.want)
 		}
 	}
 	named := models.CustomRuleCondition{Target: "headers", Operator: "contains", Pattern: "abc", HeaderName: "user-agent"}
-	if siteTestConditionHit(named, req, siteTestReadBody(req), "203.0.113.1") {
+	if siteTestConditionHit(named, req, siteTestReadBody(req), "203.0.113.1", false) {
 		t.Fatal("限定请求头名时只看该头的值")
 	}
 	resolved := models.CustomRuleCondition{Target: "client_ip", Operator: "in", Pattern: "", ResolvedIPEntries: []string{"10.9.9.9"}}
-	if !siteTestConditionHit(resolved, req, siteTestReadBody(req), "10.9.9.9") {
+	if !siteTestConditionHit(resolved, req, siteTestReadBody(req), "10.9.9.9", false) {
 		t.Fatal("引用名单解析出的条目应参与判定")
 	}
 }

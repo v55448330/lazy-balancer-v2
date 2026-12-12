@@ -14,12 +14,13 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/netip"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tidwall/gjson"
+	"rsc.io/binaryregexp"
 
 	"lazy-balancer-v2/geoipnames"
 	"lazy-balancer-v2/internal/db"
@@ -446,11 +447,12 @@ func siteTestCustomRules(p *models.SecurityPolicy, req CustomRuleSampleRequest, 
 		allHit := true
 		for i, cond := range conditions {
 			hit := false
-			if !(d.bypassed && siteTestConditionAtBodyPhase(cr, orLogic, cond.Target)) {
+			bodyPhase := siteTestConditionAtBodyPhase(cr, orLogic, cond.Target)
+			if !(d.bypassed && bodyPhase) {
 				// 只有真的求值了才算读到请求体：命中绕过名单时引擎到不了第 2 阶段，
 				// 读请求体的条件不求值，结果里不解释它为什么没命中
 				readsBody = readsBody || cond.Target == "body"
-				hit = siteTestConditionHit(cond, req, body, clientIP)
+				hit = siteTestConditionHit(cond, req, body, clientIP, bodyPhase)
 			}
 			conds = append(conds, CustomRuleConditionResult{Index: i, Target: cond.Target, Hit: hit})
 			if !hit {
@@ -518,7 +520,8 @@ func anyHit(conds []CustomRuleConditionResult) bool {
 
 // siteTestConditionHit 一条自定义规则条件对示例请求是否命中（与引擎同一语义：
 // contains / starts_with / equals 区分大小写；regex 为正则；集合类条件为属于 / 不属于）。
-func siteTestConditionHit(cond models.CustomRuleCondition, req CustomRuleSampleRequest, body siteTestBody, clientIP string) bool {
+// bodyPhase 表示该条件是否在第 2 阶段求值（此时 ARGS 同时含查询参数与请求体参数的值）。
+func siteTestConditionHit(cond models.CustomRuleCondition, req CustomRuleSampleRequest, body siteTestBody, clientIP string, bodyPhase bool) bool {
 	switch cond.Target {
 	case "method":
 		return setMember(strings.Split(cond.Pattern, ","), strings.ToUpper(strings.TrimSpace(req.Method))) == (cond.Operator == "in")
@@ -527,7 +530,7 @@ func siteTestConditionHit(cond models.CustomRuleCondition, req CustomRuleSampleR
 		entries = append(entries, splitSiteTestIPs(cond.Pattern)...)
 		return ipInEntryRanges(clientIP, entries) == (cond.Operator == "in")
 	}
-	return siteTestTextHit(cond.Operator, cond.Pattern, siteTestTextValues(cond.Target, cond.HeaderName, req, body))
+	return siteTestTextHit(cond.Operator, cond.Pattern, siteTestTextValues(cond.Target, cond.HeaderName, req, body, bodyPhase))
 }
 
 func setMember(items []string, want string) bool {
@@ -544,13 +547,13 @@ func splitSiteTestIPs(pattern string) []string {
 }
 
 // siteTestTextHit 文本运算符对取值集合是否命中（任一取值命中即命中；与引擎同一语义：
-// contains / starts_with / equals 区分大小写，regex 为正则，非法正则 = 不命中）。正则只
-// 编译一次——请求体的取值可能有上千个。
+// contains / starts_with / equals 区分大小写，regex 走 siteTestCompileRegex 与引擎 @rx
+// 同口径，非法正则 = 不命中）。正则只编译一次——请求体的取值可能有上千个。
 func siteTestTextHit(operator, pattern string, values []string) bool {
-	var re *regexp.Regexp
+	var matchRegex func(string) bool
 	if operator == "regex" {
-		var err error
-		if re, err = regexp.Compile(pattern); err != nil {
+		var ok bool
+		if matchRegex, ok = siteTestCompileRegex(pattern); !ok {
 			return false
 		}
 	}
@@ -569,7 +572,7 @@ func siteTestTextHit(operator, pattern string, values []string) bool {
 				return true
 			}
 		case "regex":
-			if re.MatchString(v) {
+			if matchRegex(v) {
 				return true
 			}
 		}
@@ -577,9 +580,69 @@ func siteTestTextHit(operator, pattern string, values []string) bool {
 	return false
 }
 
+// siteTestCompileRegex 按引擎 @rx（coraza newRX）的同一逻辑编译自定义规则正则：普通 UTF-8
+// 表达式默认前置 (?sm)（多行锚定 + 点匹配换行）；含非 UTF-8 字节转义时走引擎同款二进制
+// 正则分支（rsc.io/binaryregexp，不前置 (?sm) 并按原始字节匹配）。非法正则返回 ok=false。
+func siteTestCompileRegex(pattern string) (func(string) bool, bool) {
+	if siteTestRegexMatchesArbitraryBytes(pattern) {
+		re, err := binaryregexp.Compile(pattern)
+		if err != nil {
+			return nil, false
+		}
+		return re.MatchString, true
+	}
+	re, err := regexp.Compile("(?sm)" + pattern)
+	if err != nil {
+		return nil, false
+	}
+	return re.MatchString, true
+}
+
+// siteTestRegexMatchesArbitraryBytes 检测正则里是否含解码后非合法 UTF-8 的十六进制
+// 字节转义（\xNN / \x{NN}），与 coraza @rx 的 matchesArbitraryBytes 判定同口径。
+func siteTestRegexMatchesArbitraryBytes(expr string) bool {
+	if !strings.Contains(expr, `\x`) {
+		return !utf8.ValidString(expr)
+	}
+	decoded := make([]byte, 0, len(expr))
+	for i := 0; i < len(expr); i++ {
+		c := expr[i]
+		if c != '\\' {
+			decoded = append(decoded, c)
+			continue
+		}
+		if i+3 >= len(expr) {
+			decoded = append(decoded, expr[i:]...)
+			break
+		}
+		if expr[i+1] != 'x' {
+			decoded = append(decoded, expr[i])
+			continue
+		}
+		sub := expr[i:]
+		advance := 3
+		if len(sub) >= 6 && sub[2] == '{' {
+			if end := strings.IndexByte(sub, '}'); end != -1 {
+				sub = `\x` + sub[3:end]
+				advance = end
+			}
+		}
+		v, mb, _, err := strconv.UnquoteChar(sub, 0)
+		if err != nil || mb {
+			decoded = append(decoded, expr[i])
+			continue
+		}
+		decoded = append(decoded, byte(v))
+		i += advance
+	}
+	return !utf8.Valid(decoded)
+}
+
 // siteTestTextValues 一条文本类目标在示例请求里的取值集合（任一命中即命中）。「请求体」
-// 的取值是引擎解析请求体后填进集合的内容（见 siteTestReadBody），不是请求体原文。
-func siteTestTextValues(target, headerName string, req CustomRuleSampleRequest, body siteTestBody) []string {
+// 的取值是引擎解析请求体后填进集合的内容（见 siteTestReadBody），不是请求体原文；
+// 「请求参数」（ARGS）只含参数值、不含参数名，第 1 阶段只取查询参数值，与请求体条件
+// 同在 AND 链（第 2 阶段）时另含请求体处理器写入 ARGS_POST 的值。
+func siteTestTextValues(target, headerName string, req CustomRuleSampleRequest, body siteTestBody, bodyPhase bool) []string {
 	uri := strings.TrimSpace(req.URI)
 	if uri == "" || !strings.HasPrefix(uri, "/") {
 		uri = "/" + uri
@@ -592,32 +655,26 @@ func siteTestTextValues(target, headerName string, req CustomRuleSampleRequest, 
 	case "headers":
 		return siteTestHeaderValues(req, headerName)
 	case "args":
-		// 查询参数的名与值（任一命中即命中）
-		return siteTestFormValues(siteTestQuery(uri), true)
+		_, values := siteTestFormPairs(siteTestQuery(uri))
+		if bodyPhase && len(body.postValues) > 0 {
+			if len(values) == 0 {
+				return body.postValues
+			}
+			values = append(values, body.postValues...)
+		}
+		return values
 	case "body":
 		return body.values
 	}
 	return nil
 }
 
-// siteTestFormValues 解析表单编码文本：字段的值，withNames 时也含字段名。
-func siteTestFormValues(form string, withNames bool) []string {
-	parsed, err := url.ParseQuery(form)
-	if err != nil {
-		return nil
-	}
-	var values []string
-	for k, vs := range parsed {
-		if withNames {
-			values = append(values, k)
-		}
-		values = append(values, vs...)
-	}
-	return values
-}
-
+// siteTestQuery 从 URI 取出查询串，与引擎 ProcessURI 同口径：先截断 # 锚点，再取第一个 ? 之后。
 func siteTestQuery(uri string) string {
-	if i := strings.Index(uri, "?"); i >= 0 {
+	if i := strings.IndexByte(uri, '#'); i >= 0 {
+		uri = uri[:i]
+	}
+	if i := strings.IndexByte(uri, '?'); i >= 0 {
 		return uri[i+1:]
 	}
 	return ""
@@ -637,6 +694,7 @@ func siteTestHeaderValues(req CustomRuleSampleRequest, headerName string) []stri
 // siteTestBody 示例请求的请求体在引擎眼里的样子。
 type siteTestBody struct {
 	values      []string // 「请求体」条件读到的取值（首项是 REQUEST_BODY 的值，没被处理器写入时是空串）
+	postValues  []string // 请求体处理器写入 ARGS_POST 的参数值（不含字段名、原文与 XML），第 2 阶段 ARGS 用
 	skip        string   // 请求体没有被引擎检查的原因（SiteTestRequestBodySkip*）；空=被检查
 	parseFailed bool     // 请求体处理器报错（引擎的解析失败守卫为此计分）
 }
@@ -677,7 +735,7 @@ func siteTestReadBody(req CustomRuleSampleRequest) siteTestBody {
 		return siteTestBody{values: []string{""}, skip: SiteTestRequestBodySkipNoProcessor}
 	}
 	values := []string{""}
-	var parsed []string
+	var parsed, postValues []string
 	failed := false
 	switch processor {
 	case "URLENCODED":
@@ -685,18 +743,19 @@ func siteTestReadBody(req CustomRuleSampleRequest) siteTestBody {
 		values[0] = req.Body
 		names, fields := siteTestFormPairs(req.Body)
 		parsed = append(names, fields...)
+		postValues = fields
 	case "JSON":
-		parsed, failed = siteTestJSONItems(req.Body)
+		parsed, postValues, failed = siteTestJSONItems(req.Body)
 	case "XML":
 		parsed, failed = siteTestXMLValues(req.Body)
 	case "MULTIPART":
-		parsed, failed = siteTestMultipartValues(req.Body, contentType)
+		parsed, postValues, failed = siteTestMultipartValues(req.Body, contentType)
 	}
 	values = append(values, parsed...)
 	if len(values) == 1 && values[0] == "" {
-		return siteTestBody{values: values, skip: SiteTestRequestBodySkipNoValues, parseFailed: failed}
+		return siteTestBody{values: values, postValues: postValues, skip: SiteTestRequestBodySkipNoValues, parseFailed: failed}
 	}
-	return siteTestBody{values: values, parseFailed: failed}
+	return siteTestBody{values: values, postValues: postValues, parseFailed: failed}
 }
 
 // siteTestBodyGuardEmitted 引擎会不会为这条策略发射请求体处理规则与解析失败守卫：拦截 /
@@ -823,10 +882,10 @@ const (
 // json.items.0，数组自身另有一条长度值（键=json.items）。与引擎填进 ARGS_POST /
 // ARGS_POST_NAMES 的内容同口径：不合法的 JSON 能读出多少算多少，字符串取去引号后的
 // 内容，null 为空串，其余取原文；请求体原文本身不进集合。参数个数到上限时停止；嵌套
-// 过深或展开体积超出预算时整篇停止——已收集的部分保留（引擎同口径）。第二个返回值是
-// 处理器是否报错（引擎的解析失败守卫为此计分）：嵌套过深、超出体积预算、嵌套层数超过
-// 上限、JSON 不合法，四种之一。
-func siteTestJSONItems(body string) ([]string, bool) {
+// 过深或展开体积超出预算时整篇停止——已收集的部分保留（引擎同口径）。返回全部键值、
+// 仅字段值（供第 2 阶段 ARGS_POST）与处理器是否报错（引擎的解析失败守卫为此计分：
+// 嵌套过深、超出体积预算、嵌套层数超过上限、JSON 不合法，四种之一）。
+func siteTestJSONItems(body string) (items, postValues []string, failed bool) {
 	w := &siteTestJSONWalk{}
 	w.budget = len(body) * siteTestJSONFlattenFactor
 	if w.budget < siteTestJSONFlattenFloor {
@@ -834,8 +893,8 @@ func siteTestJSONItems(body string) ([]string, bool) {
 	}
 	_, stopped := w.walk(gjson.Parse(body), "json", siteTestJSONMaxDepth)
 	// 合法性检查排在嵌套层数检查之后：它对超深输入会栈溢出，引擎也是先数层数再查合法性。
-	failed := stopped || siteTestJSONNestingExceeds(body, siteTestJSONMaxDepth) || !gjson.Valid(body)
-	return w.items, failed
+	failed = stopped || siteTestJSONNestingExceeds(body, siteTestJSONMaxDepth) || !gjson.Valid(body)
+	return w.items, w.values, failed
 }
 
 // siteTestJSONNestingExceeds JSON 文本的对象 / 数组嵌套是否超过 depth 层：逐字节数、不递归。
@@ -871,11 +930,12 @@ func siteTestJSONNestingExceeds(s string, depth int) bool {
 
 // siteTestJSONWalk 按引擎 readItems 的走法展开 JSON。
 type siteTestJSONWalk struct {
-	items     []string
-	args      int // 已收集的叶子数
-	lengths   int // 已收集的数组长度项数
-	usedBytes int // 已收集的键与值的字节数
-	budget    int // 展开体积预算
+	items     []string // 键与值交替（供 REQUEST_BODY|ARGS_POST|ARGS_POST_NAMES）
+	values    []string // 仅值（供 ARGS_POST）
+	args      int      // 已收集的叶子数
+	lengths   int      // 已收集的数组长度项数
+	usedBytes int      // 已收集的键与值的字节数
+	budget    int      // 展开体积预算
 }
 
 // walk 返回 truncated（参数个数到上限而停止）与 stopped（超过嵌套深度或超出体积预算而
@@ -929,6 +989,7 @@ func (w *siteTestJSONWalk) add(key, value string) bool {
 		return false
 	}
 	w.items = append(w.items, key, value)
+	w.values = append(w.values, value)
 	w.usedBytes += len(key) + len(value)
 	return true
 }
@@ -982,20 +1043,20 @@ func siteTestXMLTruncated(err error) bool {
 
 // siteTestMultipartValues multipart 请求体里普通字段的名与值（引擎填进 ARGS_POST /
 // ARGS_POST_NAMES 的内容；带文件名的部分是文件，不在这几个集合里）。内容类型不合法、
-// 或读到坏部分时停在它之前并报错——引擎同样只保留已读到的字段。返回取值与处理器是否报错。
-func siteTestMultipartValues(body, contentType string) ([]string, bool) {
+// 或读到坏部分时停在它之前并报错——引擎同样只保留已读到的字段。返回全部键值、字段值
+// 与处理器是否报错。
+func siteTestMultipartValues(body, contentType string) (items, postValues []string, failed bool) {
 	mediaType, params, err := mime.ParseMediaType(contentType)
 	if err != nil || !strings.HasPrefix(mediaType, "multipart/") {
-		return nil, true
+		return nil, nil, true
 	}
-	var values []string
 	parts := multipart.NewReader(strings.NewReader(body), params["boundary"])
 	for {
 		part, err := parts.NextPart()
 		if err != nil {
 			// 只有「读完了」这一种 EOF 不算错：标准库在收尾边界返回的是裸 io.EOF，
 			// 缺边界 / 被截断时返回的是包了一层的 EOF——引擎同样把后者当解析失败
-			return values, err != io.EOF
+			return items, postValues, err != io.EOF
 		}
 		if siteTestMultipartIsFile(part.Header.Get("Content-Disposition")) {
 			continue
@@ -1003,9 +1064,11 @@ func siteTestMultipartValues(body, contentType string) ([]string, bool) {
 		// 字段内容被截断是这里唯一可能的读错误（底层数据在内存里）：引擎同样容忍这一种，
 		// 保留已读到的内容并停止，不算解析失败
 		data, err := io.ReadAll(part)
-		values = append(values, part.FormName(), string(data))
+		val := string(data)
+		items = append(items, part.FormName(), val)
+		postValues = append(postValues, val)
 		if err != nil {
-			return values, false
+			return items, postValues, false
 		}
 	}
 }

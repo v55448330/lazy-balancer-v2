@@ -765,3 +765,338 @@ func TestSimulateRuleSecurity_geoipEntriesMatchLikeEngine(t *testing.T) {
 		}
 	}
 }
+
+// 「请求参数」目标（ARGS）只取参数值、不取参数名，解析口径与引擎一致（去锚点、按 & 切段、
+// 不因畸形转义或分号整段丢弃、受参数个数上限约束）。单条件或 OR 分支在第 1 阶段执行，
+// 只含查询参数值；与请求体条件同在 AND 链里时整链在第 2 阶段执行，额外包含表单 / JSON /
+// multipart 请求体处理器写入 ARGS_POST 的值（不含字段名、原文与 XML）。每个形态都与
+// 真实引擎事务对照。
+func TestSimulateRuleSecurity_argsTargetMatchesEngine(t *testing.T) {
+	setupIsolatedDB(t)
+	seedSiteTestSite(t)
+	ctx := siteTestCtx(t)
+
+	overLimitQuery := func() string {
+		var sb strings.Builder
+		sb.WriteString("/?")
+		for i := range siteTestArgumentLimit {
+			if i > 0 {
+				sb.WriteByte('&')
+			}
+			sb.WriteString("k")
+			sb.WriteString(strconv.Itoa(i))
+			sb.WriteString("=v")
+		}
+		sb.WriteString("&extra=pass")
+		return sb.String()
+	}()
+	mpBody := "--b\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\npass\r\n--b\r\nContent-Disposition: form-data; name=\"mark\"\r\n\r\ntrigger\r\n--b--\r\n"
+	mpNameOnly := "--b\r\nContent-Disposition: form-data; name=\"pass\"\r\n\r\ntrigger\r\n--b--\r\n"
+
+	cases := []struct {
+		name        string
+		logic       string
+		conds       []models.CustomRuleCondition
+		uri         string
+		body        string
+		contentType string
+		want        bool
+	}{
+		{
+			name:  "查询参数名不参与取值",
+			logic: "and",
+			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "pass"}},
+			uri:   "/?pass=x1",
+			want:  false,
+		},
+		{
+			name:  "查询参数值命中",
+			logic: "and",
+			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "pass"}},
+			uri:   "/?k=pass",
+			want:  true,
+		},
+		{
+			name:  "同名多值命中后者",
+			logic: "and",
+			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "pass"}},
+			uri:   "/?k=ok&k=pass",
+			want:  true,
+		},
+		{
+			name:  "无值参数名不命中",
+			logic: "and",
+			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "pass"}},
+			uri:   "/?pass",
+			want:  false,
+		},
+		{
+			name:  "无值参数值为空串",
+			logic: "and",
+			conds: []models.CustomRuleCondition{{Target: "args", Operator: "regex", Pattern: "^$"}},
+			uri:   "/?pass",
+			want:  true,
+		},
+		{
+			name:  "表单转义与加号还原",
+			logic: "and",
+			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "a b!"}},
+			uri:   "/?k=a+b%21",
+			want:  true,
+		},
+		{
+			name:  "畸形百分号转义不丢弃后续参数",
+			logic: "and",
+			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "pass"}},
+			uri:   "/?a=%ZZ&b=pass",
+			want:  true,
+		},
+		{
+			name:  "分号不作为分隔符也不报错",
+			logic: "and",
+			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "1;pass"}},
+			uri:   "/?a=1;pass",
+			want:  true,
+		},
+		{
+			name:  "锚点在查询串末尾时截断",
+			logic: "and",
+			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "pass"}},
+			uri:   "/?k=pass#frag",
+			want:  true,
+		},
+		{
+			name:  "锚点在问号之前时没有查询串",
+			logic: "and",
+			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "pass"}},
+			uri:   "/p#frag?k=pass",
+			want:  false,
+		},
+		{
+			name:        "第1阶段单条件不读表单请求体参数",
+			logic:       "and",
+			conds:       []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "pass"}},
+			uri:         "/",
+			body:        "k=pass",
+			contentType: "application/x-www-form-urlencoded",
+			want:        false,
+		},
+		{
+			name:  "OR逻辑参数分支仍在第1阶段不读请求体",
+			logic: "or",
+			conds: []models.CustomRuleCondition{
+				{Target: "args", Operator: "equals", Pattern: "pass"},
+				{Target: "body", Operator: "contains", Pattern: "never"},
+			},
+			uri:         "/",
+			body:        "k=pass",
+			contentType: "application/x-www-form-urlencoded",
+			want:        false,
+		},
+		{
+			name:  "超出参数个数上限的查询参数不进集合",
+			logic: "and",
+			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "pass"}},
+			uri:   overLimitQuery,
+			want:  false,
+		},
+		{
+			name:  "第2阶段AND链含表单请求体字段值",
+			logic: "and",
+			conds: []models.CustomRuleCondition{
+				{Target: "body", Operator: "contains", Pattern: "trigger"},
+				{Target: "args", Operator: "equals", Pattern: "pass"},
+			},
+			uri:         "/",
+			body:        "a=trigger&b=pass",
+			contentType: "application/x-www-form-urlencoded",
+			want:        true,
+		},
+		{
+			name:  "第2阶段AND链同时有查询与表单参数：命中查询参数值",
+			logic: "and",
+			conds: []models.CustomRuleCondition{
+				{Target: "body", Operator: "contains", Pattern: "trigger"},
+				{Target: "args", Operator: "equals", Pattern: "pass"},
+			},
+			uri:         "/?q=pass",
+			body:        "a=trigger&b=other",
+			contentType: "application/x-www-form-urlencoded",
+			want:        true,
+		},
+		{
+			name:  "第2阶段AND链同时有查询与表单参数：命中请求体参数值",
+			logic: "and",
+			conds: []models.CustomRuleCondition{
+				{Target: "body", Operator: "contains", Pattern: "trigger"},
+				{Target: "args", Operator: "equals", Pattern: "pass"},
+			},
+			uri:         "/?q=other",
+			body:        "a=trigger&b=pass",
+			contentType: "application/x-www-form-urlencoded",
+			want:        true,
+		},
+		{
+			name:  "第2阶段AND链不含表单请求体字段名",
+			logic: "and",
+			conds: []models.CustomRuleCondition{
+				{Target: "body", Operator: "contains", Pattern: "trigger"},
+				{Target: "args", Operator: "equals", Pattern: "pass"},
+			},
+			uri:         "/",
+			body:        "pass=trigger",
+			contentType: "application/x-www-form-urlencoded",
+			want:        false,
+		},
+		{
+			name:  "第2阶段AND链含JSON叶子值",
+			logic: "and",
+			conds: []models.CustomRuleCondition{
+				{Target: "body", Operator: "contains", Pattern: "trigger"},
+				{Target: "args", Operator: "equals", Pattern: "pass"},
+			},
+			uri:         "/",
+			body:        `{"a":"trigger","b":"pass"}`,
+			contentType: "application/json",
+			want:        true,
+		},
+		{
+			name:  "第2阶段AND链不含JSON路径键",
+			logic: "and",
+			conds: []models.CustomRuleCondition{
+				{Target: "body", Operator: "contains", Pattern: "trigger"},
+				{Target: "args", Operator: "contains", Pattern: "pass"},
+			},
+			uri:         "/",
+			body:        `{"pass":"trigger"}`,
+			contentType: "application/json",
+			want:        false,
+		},
+		{
+			name:  "第2阶段AND链含multipart普通字段值",
+			logic: "and",
+			conds: []models.CustomRuleCondition{
+				{Target: "body", Operator: "contains", Pattern: "trigger"},
+				{Target: "args", Operator: "equals", Pattern: "pass"},
+			},
+			uri:         "/",
+			body:        mpBody,
+			contentType: "multipart/form-data; boundary=b",
+			want:        true,
+		},
+		{
+			name:  "第2阶段AND链不含multipart字段名",
+			logic: "and",
+			conds: []models.CustomRuleCondition{
+				{Target: "body", Operator: "contains", Pattern: "trigger"},
+				{Target: "args", Operator: "equals", Pattern: "pass"},
+			},
+			uri:         "/",
+			body:        mpNameOnly,
+			contentType: "multipart/form-data; boundary=b",
+			want:        false,
+		},
+		{
+			name:  "第2阶段AND链XML不填入ARGS",
+			logic: "and",
+			conds: []models.CustomRuleCondition{
+				{Target: "body", Operator: "contains", Pattern: "pass"},
+				{Target: "args", Operator: "equals", Pattern: "pass"},
+			},
+			uri:         "/",
+			body:        "<r>pass</r>",
+			contentType: "application/xml",
+			want:        false,
+		},
+	}
+
+	for i, c := range cases {
+		ruleID := 500 + i
+		polID := 500 + i
+		rawConds, _ := json.Marshal(c.conds)
+		siteTestSeed(t, `INSERT INTO security_custom_rules (id,name,action,condition_logic,conditions) VALUES (?,?,'block',?,?)`,
+			ruleID, c.name, c.logic, string(rawConds))
+		siteTestSeed(t, `INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules) VALUES (?,?,'blocking','stage3',1,?)`,
+			polID, c.name, "["+strconv.Itoa(ruleID)+"]")
+		p := policyByID(t, polID)
+
+		method := "GET"
+		if c.body != "" {
+			method = "POST"
+		}
+		var headers []CustomRuleSampleHeader
+		if c.contentType != "" {
+			headers = []CustomRuleSampleHeader{{Name: "Content-Type", Value: c.contentType}}
+		}
+		engineHit, _ := runPolicyEngine(t, p, false, sampleRequest{Method: method, URI: c.uri, Body: c.body, ClientIP: "203.0.113.9"}, c.contentType)
+		res := mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: method, URI: c.uri, Body: c.body, Headers: headers, ClientIP: "203.0.113.9"})
+		panelHit := res.Outcome == "blocked"
+		if panelHit != engineHit || panelHit != c.want {
+			t.Errorf("%s：面板拦截=%v，引擎中断=%v，期望=%v", c.name, panelHit, engineHit, c.want)
+		}
+	}
+}
+
+// 自定义规则正则运算符按引擎 @rx 同口径默认前置 (?sm)（多行锚定 + 点匹配换行），用户
+// 在表达式里显式覆写标志（(?-m) / (?-s) / (?i)）照样生效，跨全部文本目标成立。每个
+// 形态都与真实引擎事务对照。
+func TestSimulateRuleSecurity_regexMatchesEngineFlags(t *testing.T) {
+	setupIsolatedDB(t)
+	seedSiteTestSite(t)
+	ctx := siteTestCtx(t)
+
+	cases := []struct {
+		name        string
+		target      string
+		pattern     string
+		uri         string
+		body        string
+		contentType string
+		want        bool
+	}{
+		{"JSON多行值^$锚定命中", "body", `^evil$`, "/", `{"k":"head\nevil\ntail"}`, "application/json", true},
+		{"JSON多行值点匹配换行命中", "body", `a.b`, "/", `{"k":"a\nb"}`, "application/json", true},
+		{"用户显式关闭多行标志生效", "body", `(?-m)^evil$`, "/", `{"k":"head\nevil\ntail"}`, "application/json", false},
+		{"用户显式关闭点匹配换行生效", "body", `(?-s)a.b`, "/", `{"k":"a\nb"}`, "application/json", false},
+		{"叠加忽略大小写标志命中", "body", `(?i)^EVIL$`, "/", `{"k":"x\nevil\ny"}`, "application/json", true},
+		{"交替分支均继承多行标志", "body", `^foo$|^evil$`, "/", `{"k":"x\nevil\ny"}`, "application/json", true},
+		{"XML多行文本^$锚定命中", "body", `^evil$`, "/", "<r>head\nevil\ntail</r>", "application/xml", true},
+		{"XML多行文本点匹配换行命中", "body", `head.*tail`, "/", "<r>head\nmid\ntail</r>", "application/xml", true},
+		{"查询参数解码含换行^$锚定命中", "args", `^evil$`, "/?q=head%0Aevil%0Atail", "", "", true},
+		{"查询参数解码含换行点匹配命中", "args", `a.b`, "/?q=a%0Ab", "", "", true},
+		{"单行URI不因多行标志误伤", "uri", `^/admin$`, "/admin/other", "", "", false},
+		// 非 UTF-8 字节转义触发引擎二进制正则分支（不前置 (?sm)，按原始字节匹配）
+		{"二进制正则分支不默认开启多行", "body", `^evil$|\x80`, "/", `{"k":"head\nevil\ntail"}`, "application/json", false},
+		{"二进制正则分支不默认点匹配换行", "body", `a.b|\xff`, "/", `{"k":"a\nb"}`, "application/json", false},
+		{"二进制正则分支花括号十六进制形态", "body", `^evil$|\x{ff}`, "/", `{"k":"head\nevil\ntail"}`, "application/json", false},
+		{"二进制正则分支双反斜杠触发与引擎同口径", "body", `^evil$|\\x80`, "/", `{"k":"head\nevil\ntail"}`, "application/json", false},
+		{"二进制正则分支显式写(?sm)照常生效", "body", `(?sm)^evil$|\x80`, "/", `{"k":"head\nevil\ntail"}`, "application/json", true},
+		{"二进制正则分支匹配原始非UTF8字节", "args", `\x80`, "/?q=%80", "", "", true},
+	}
+
+	for i, c := range cases {
+		ruleID := 600 + i
+		polID := 600 + i
+		rawConds, _ := json.Marshal([]models.CustomRuleCondition{{Target: c.target, Operator: "regex", Pattern: c.pattern}})
+		siteTestSeed(t, `INSERT INTO security_custom_rules (id,name,action,condition_logic,conditions) VALUES (?,?,'block','and',?)`,
+			ruleID, c.name, string(rawConds))
+		siteTestSeed(t, `INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules) VALUES (?,?,'blocking','stage3',1,?)`,
+			polID, c.name, "["+strconv.Itoa(ruleID)+"]")
+		p := policyByID(t, polID)
+
+		method := "GET"
+		if c.body != "" {
+			method = "POST"
+		}
+		var headers []CustomRuleSampleHeader
+		if c.contentType != "" {
+			headers = []CustomRuleSampleHeader{{Name: "Content-Type", Value: c.contentType}}
+		}
+		engineHit, _ := runPolicyEngine(t, p, false, sampleRequest{Method: method, URI: c.uri, Body: c.body, ClientIP: "203.0.113.9"}, c.contentType)
+		res := mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: method, URI: c.uri, Body: c.body, Headers: headers, ClientIP: "203.0.113.9"})
+		panelHit := res.Outcome == "blocked"
+		if panelHit != engineHit || panelHit != c.want {
+			t.Errorf("%s：面板拦截=%v，引擎中断=%v，期望=%v", c.name, panelHit, engineHit, c.want)
+		}
+	}
+}
