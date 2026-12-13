@@ -184,9 +184,13 @@ test('退役死词条整族清除：events.cc* / overview.status.human* / cc.pas
   // ccProtectionHint 是 events 命名空间活键，必须保留在 events 块内
   assert.match(eventsBlockZh, /"ccProtectionHint"/, 'zh events.ccProtectionHint 活键不得误删')
   assert.match(eventsBlockEn, /"ccProtectionHint"/, 'en events.ccProtectionHint 活键不得误删')
-  // overview.status.human* 五键
-  const statusBlockZh = section(zhSec, '"status": {', '\n    },')
-  const statusBlockEn = section(enSec, '"status": {', '\n    },')
+  // overview.status.human* 五键（先锚定 overview 块并加现役键正控，防前方同名 status 块切错对象假绿）
+  const overviewBlockZh = section(zhSec, '"overview": {', '\n   "policies"')
+  const overviewBlockEn = section(enSec, '"overview": {', '\n   "policies"')
+  const statusBlockZh = section(overviewBlockZh, '"status": {', '\n    },')
+  const statusBlockEn = section(overviewBlockEn, '"status": {', '\n    },')
+  assert.match(statusBlockZh, /"cardTitle": "防护运行状态"/, 'zh statusBlock 必须命中 overview.status 正控键')
+  assert.match(statusBlockEn, /"cardTitle": "Protection status"/, 'en statusBlock 必须命中 overview.status 正控键')
   for (const key of ['human', 'challenged', 'challengedTip', 'humanTip', 'humanPassRate']) {
     assert.doesNotMatch(statusBlockZh, new RegExp(`"${key}"`), `zh overview.status.${key} 死键必须删除`)
     assert.doesNotMatch(statusBlockEn, new RegExp(`"${key}"`), `en overview.status.${key} 死键必须删除`)

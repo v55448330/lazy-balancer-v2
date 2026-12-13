@@ -4002,6 +4002,13 @@ func (e *acmeLiveRefUnresolvedError) Unwrap() error { return e.inner }
 // ResolveCertificate 失败即进程退出（main.go），形成崩溃循环——导入必须
 // 整包 400（零写入语义，导入/预览双路径同序调用）。
 func validateV2BackupAdminTLS(config map[string]any) error {
+	return mergeAndValidateV2BackupAdminTLS(config, services.LoadAdminTLSConfigE)
+}
+
+// mergeAndValidateV2BackupAdminTLS 是 admin_tls_* 合并校验的单源：初检（锁外
+// live loader）与导入锁内复核（事务 loader）共用同一合并与校验序列，只换
+// live 值的读取通道——两通道各写一份会漂移出「锁内复核宽于/严于初检」的分叉。
+func mergeAndValidateV2BackupAdminTLS(config map[string]any, loadLive func() (services.AdminTLSConfig, error)) error {
 	if config == nil {
 		return nil
 	}
@@ -4020,7 +4027,7 @@ func validateV2BackupAdminTLS(config map[string]any) error {
 	}
 	// 合并校验用严格 loader——读失败中止导入/预览（不得用降级默认
 	// 值校验，否则携带部分 admin_tls_* 键的备份可能以错误基线通过校验）。
-	merged, err := services.LoadAdminTLSConfigE()
+	merged, err := loadLive()
 	if err != nil {
 		// 读的是**当前库**现状，不是备份内容：归入基础设施读失败族，由导入
 		// 入口映射为 500 + 固定文案（否则 400「备份校验失败」把管理员引向
@@ -4648,6 +4655,19 @@ func revalidateImportLiveDependencies(ctx context.Context, tx *sql.Tx, backup *c
 	// 证书到期后 TLS 端口无证书可用）。锁内按事务视图重跑同一不变量。
 	if _, certJobsCarried := backup.Tables["cert_jobs"]; !certJobsCarried && len(backup.Tables["lb_rules"]) > 0 {
 		if _, err := validateV2BackupCertJobsWithQuerier(ctx, backup.Tables, tx); err != nil {
+			return err
+		}
+	}
+	// 5) 管理面板 HTTPS 合并视图：备份携带 admin_tls_* 键时缺省列保留 live，
+	// 初检按锁外 live 行放行；初检→加锁窗口内并发改写 admin_tls_*（禁用/清空
+	// mode）会让初检的合并结论失效——「备份仅带启用开关 + live mode 被清空」
+	// 的合并视图=启用态空证书来源，落库后下次启动 ResolveCertificate 失败即
+	// 进程退出（崩溃循环）。判据与步骤 2 同一（全局配置区随包导入才有合并
+	// 视图），锁内按事务视图重跑同一合并校验。
+	if backup.Config != nil {
+		if err := mergeAndValidateV2BackupAdminTLS(backup.Config, func() (services.AdminTLSConfig, error) {
+			return services.LoadAdminTLSConfigEFromTx(ctx, tx)
+		}); err != nil {
 			return err
 		}
 	}

@@ -250,3 +250,84 @@ func TestSyncService_run_keepsRetryingOnProxyUnauthorized(t *testing.T) {
 		t.Fatalf("last_sync_error=%q, want 非令牌撤销 文案", stored)
 	}
 }
+
+// 「目标已降级」403 的三个识别通道各自钉死（均 transport_error 可重试，非令牌
+// 撤销/validation_failed）：① X-LB-Error-Code: master_required 头（当前主节点
+// 形态）；② 无头但 body 携带「该操作仅允许在主节点执行」原文（旧主节点兼容
+// 形态）；③ 头与原文皆无的裸 403 仍是前置代理拒绝形态（可重试，但文案必须
+// 走代理分支，不得误报「已降级」）。
+func TestSyncService_Pull_demotedMasterHeader403IsRetryable(t *testing.T) {
+	_, database := newClusterTestService(t)
+	master := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.Header().Set("X-LB-Error-Code", models.MasterRequiredErrorCode)
+		response.WriteHeader(http.StatusForbidden)
+		_, _ = response.Write([]byte(`{"code":403,"message":"unrelated gateway body"}`))
+	}))
+	defer master.Close()
+	if _, err := database.Exec("UPDATE global_config SET is_master=0, master_url=?, cluster_token='cluster-token' WHERE id=1", master.URL); err != nil {
+		t.Fatal(err)
+	}
+	service := NewSyncService(database, &config.Config{DataDir: t.TempDir()}, nil)
+
+	_, pullErr := service.Pull(context.Background())
+	if pullErr == nil || errors.Is(pullErr, errSyncTokenRevoked) {
+		t.Fatalf("header 403 error=%v, want retryable non-revocation failure", pullErr)
+	}
+	if got := syncErrorCode(pullErr); got != models.SyncErrorCodeTransportError {
+		t.Fatalf("code=%q, want %q（可重试，非 validation_failed）", got, models.SyncErrorCodeTransportError)
+	}
+	if !strings.Contains(pullErr.Error(), "目标主节点已降级为从节点") {
+		t.Fatalf("error=%v, want 降级自愈文案（须走 master_required 分支而非代理分支）", pullErr)
+	}
+}
+
+func TestSyncService_Pull_demotedMasterLegacyBody403IsRetryable(t *testing.T) {
+	_, database := newClusterTestService(t)
+	master := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.WriteHeader(http.StatusForbidden)
+		_, _ = response.Write([]byte(`{"code":403,"message":"` + ErrNotMasterNode.Error() + `"}`))
+	}))
+	defer master.Close()
+	if _, err := database.Exec("UPDATE global_config SET is_master=0, master_url=?, cluster_token='cluster-token' WHERE id=1", master.URL); err != nil {
+		t.Fatal(err)
+	}
+	service := NewSyncService(database, &config.Config{DataDir: t.TempDir()}, nil)
+
+	_, pullErr := service.Pull(context.Background())
+	if pullErr == nil || errors.Is(pullErr, errSyncTokenRevoked) {
+		t.Fatalf("legacy body 403 error=%v, want retryable non-revocation failure", pullErr)
+	}
+	if got := syncErrorCode(pullErr); got != models.SyncErrorCodeTransportError {
+		t.Fatalf("code=%q, want %q（可重试，非 validation_failed）", got, models.SyncErrorCodeTransportError)
+	}
+	if !strings.Contains(pullErr.Error(), "目标主节点已降级为从节点") {
+		t.Fatalf("error=%v, want 降级自愈文案（须走 master_required 分支）", pullErr)
+	}
+}
+
+func TestSyncService_Pull_plain403WithoutMasterRequiredStaysProxyRejection(t *testing.T) {
+	_, database := newClusterTestService(t)
+	master := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.WriteHeader(http.StatusForbidden)
+		_, _ = response.Write([]byte(`forbidden by gateway`))
+	}))
+	defer master.Close()
+	if _, err := database.Exec("UPDATE global_config SET is_master=0, master_url=?, cluster_token='cluster-token' WHERE id=1", master.URL); err != nil {
+		t.Fatal(err)
+	}
+	service := NewSyncService(database, &config.Config{DataDir: t.TempDir()}, nil)
+
+	_, pullErr := service.Pull(context.Background())
+	if pullErr == nil || errors.Is(pullErr, errSyncTokenRevoked) {
+		t.Fatalf("plain 403 error=%v, want retryable non-revocation failure", pullErr)
+	}
+	if got := syncErrorCode(pullErr); got != models.SyncErrorCodeTransportError {
+		t.Fatalf("code=%q, want %q", got, models.SyncErrorCodeTransportError)
+	}
+	if strings.Contains(pullErr.Error(), "目标主节点已降级为从节点") {
+		t.Fatalf("error=%v, 裸 403 不得误入降级自愈分支", pullErr)
+	}
+	if !strings.Contains(pullErr.Error(), "前置代理") {
+		t.Fatalf("error=%v, want 前置代理拒绝文案", pullErr)
+	}
+}

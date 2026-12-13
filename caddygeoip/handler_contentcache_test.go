@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -302,5 +303,35 @@ func TestGeoipSharedSearcher_rebuildOnInodeChangeWithSameForm(t *testing.T) {
 	}
 	if region, err := s2.Search("114.114.114.114"); err != nil || region == "" {
 		t.Fatalf("rebuilt instance must serve lookups: region=%q err=%v", region, err)
+	}
+}
+
+// —— 池构造的 IP 版本门 ——
+//
+// 池构造必须拒绝「文件 IP 版本与请求版本不符」的 xdb（v4 文件喂 v6 族 /
+// v6 文件喂 v4 族）：错误文案是 fail-stale 上报告警路径的可观察契约，
+// 语义（version）与拼写都钉在本用例上；两方向各自实证。
+func TestNewGeoipSearcherPool_rejectsXdbIPVersionMismatch(t *testing.T) {
+	// Given v4 夹具喂 v6 族。
+	v4Path := seedXdbCopy(t)
+	cleanupSharedSearcher(t, v4Path)
+	_, err := newGeoipSearcherPool(xdb.IPv6, v4Path)
+	if err == nil {
+		t.Fatal("v4 xdb 喂 v6 版本必须报错")
+	}
+	if !strings.Contains(err.Error(), "ip version not match") {
+		t.Fatalf("版本不符错误文案=%q, want 含 \"ip version not match\"（拼写漂移即红）", err.Error())
+	}
+
+	// And 反方向：v6 夹具喂 v4 族。
+	v6Path := filepath.Join(t.TempDir(), "ip2region_v6.xdb")
+	writeV6FixtureXDB(t, v6Path, defaultV6Fixtures(t))
+	cleanupSharedSearcher(t, v6Path)
+	_, err = newGeoipSearcherPool(xdb.IPv4, v6Path)
+	if err == nil {
+		t.Fatal("v6 xdb 喂 v4 版本必须报错")
+	}
+	if !strings.Contains(err.Error(), "ip version not match") {
+		t.Fatalf("版本不符错误文案=%q, want 含 \"ip version not match\"", err.Error())
 	}
 }

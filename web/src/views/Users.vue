@@ -111,7 +111,7 @@
         <el-table-column :label="t('common.app.views.users.status')" width="80">
           <template #default="{ row }">
             <!-- 只读态全部渲染但禁用，tooltip 显示原因（与规则页同构） -->
-            <el-tooltip :show-after="200" :disabled="!isReadOnly && !row.is_setup_admin" :content="row.is_setup_admin ? t('common.app.views.users.setupAdminNoDisable') : readOnlyMessage">
+            <el-tooltip :show-after="200" :disabled="!isReadOnly && !row.is_setup_admin && row.id !== authStore.user?.id" :content="row.is_setup_admin ? t('common.app.views.users.setupAdminNoDisable') : (row.id === authStore.user?.id ? t('common.app.views.users.cantDisableSelf') : readOnlyMessage)">
               <div>
                 <el-switch
                   v-model="row.is_enabled"

@@ -118,7 +118,6 @@ export const nodeModeTone = (mode: string | null | undefined): Tone => {
   return 'info'
 }
 
-/** 节点角色徽标（master 主节点高亮、slave 记录态）：口径与 nodeModeTone 同源。 */
 /** 用户角色：admin=danger（高权限需醒目）、其余 info。 */
 export const userRoleTone = (role: string | null | undefined): Tone => (role === 'admin' ? 'danger' : 'info')
 

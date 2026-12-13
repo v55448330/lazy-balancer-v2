@@ -290,7 +290,7 @@
                  唯一内容列，右端空白由表格自然留白。
                  列宽分配法（DS-TB-21，2026-12-01 用户裁定）：短列按语言补足内容预算——
                  负载策略 zh 88 / en 144（Least connections）、处理中 76/92、健康状态 88/96、
-                 状态 70/96（Enabled）——等额从名称列 min-width 让出（zh 300→278、en 172），
+                 状态 70/100（Enabled）——等额从名称列 min-width 让出（zh 300→278、en 161），
                  两语言静态合计恒等 1425（守卫 tests/dashboardTableWidthBudget.spec.ts）。 -->
             <el-table-column prop="name" :label="t('common.app.dashboard.ruleName')" :min-width="isEn ? 161 : 278" show-overflow-tooltip>
               <template #default="{ row }">

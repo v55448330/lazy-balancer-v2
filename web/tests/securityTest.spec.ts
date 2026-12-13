@@ -176,3 +176,12 @@ test('结果区单独说明请求体解析失败：后端一个布尔事实，�
     assert.ok(lang === 'zh' ? note[1].includes('守卫不在模拟范围') : note[1].includes('not simulated'), `${lang} 的说明要点名守卫不在模拟范围`)
   }
 })
+
+test('策略测试弹框阶段分组词汇：阶段 1 为 IP 访问控制与地域拦截（不含 WAF，WAF 归阶段 3）', () => {
+  for (const lang of ['zh', 'en'] as const) {
+    const stage1 = code(`src/locales/${lang}/security.ts`).match(/"policyStage":\s*\{[^\n]*"stage1":\s*"([^"]*)"/)
+    assert.ok(stage1, `${lang} 应有 policyStage.stage1 词条`)
+    assert.doesNotMatch(stage1[1], /\bWAF\b/i, `${lang} 阶段 1 分组标题不得标 WAF`)
+    assert.match(stage1[1], lang === 'zh' ? /IP 访问控制.*地域/ : /IP access control.*geo/i, `${lang} 阶段 1 应标明 IP 访问控制与地域`)
+  }
+})

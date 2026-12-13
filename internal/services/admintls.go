@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -86,18 +87,19 @@ func LoadAdminTLSConfigE() (AdminTLSConfig, error) {
 	return LoadAdminTLSConfigEFrom(db.DB)
 }
 
-// LoadAdminTLSConfigEFrom 是 LoadAdminTLSConfigE 的句柄显式变体：持有自身
-// 句柄的服务（多库形态，如集群从端 SyncService.applySnapshot）必须按服务
-// 句柄读，不得回落包级 db.DB——多库下「提交 A 库快照、按 B 库配置判重启」
-// 的静默错配即源于此。
-func LoadAdminTLSConfigEFrom(handle *sql.DB) (AdminTLSConfig, error) {
+// adminTLSQuerier 是 admin_tls_* 读取的句柄面：库句柄与写事务共用同一条 SQL
+// （*sql.DB 与 *sql.Tx 都满足），锁外初检与锁内复核读到的是同一份查询。
+type adminTLSQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// loadAdminTLSConfigEFromQuerier 是 SELECT 的单源：读失败一律 error，由调用方
+// 按场景处置（消费方契约见 LoadAdminTLSConfigE 注释）。
+func loadAdminTLSConfigEFromQuerier(ctx context.Context, q adminTLSQuerier) (AdminTLSConfig, error) {
 	cfg := AdminTLSConfig{Mode: "selfsigned"}
-	if handle == nil {
-		return cfg, fmt.Errorf("数据库未初始化")
-	}
 	var enabled int
 	var mode, cert, key string
-	err := handle.QueryRow(`SELECT COALESCE(admin_tls_enabled,0), COALESCE(admin_tls_mode,'selfsigned'),
+	err := q.QueryRowContext(ctx, `SELECT COALESCE(admin_tls_enabled,0), COALESCE(admin_tls_mode,'selfsigned'),
 		COALESCE(admin_tls_cert,''), COALESCE(admin_tls_key,'')
 		FROM global_config WHERE id=1`).Scan(&enabled, &mode, &cert, &key)
 	if err != nil {
@@ -108,6 +110,27 @@ func LoadAdminTLSConfigEFrom(handle *sql.DB) (AdminTLSConfig, error) {
 	cfg.Cert = cert
 	cfg.Key = key
 	return cfg, nil
+}
+
+// LoadAdminTLSConfigEFrom 是 LoadAdminTLSConfigE 的句柄显式变体：持有自身
+// 句柄的服务（多库形态，如集群从端 SyncService.applySnapshot）必须按服务
+// 句柄读，不得回落包级 db.DB——多库下「提交 A 库快照、按 B 库配置判重启」
+// 的静默错配即源于此。
+func LoadAdminTLSConfigEFrom(handle *sql.DB) (AdminTLSConfig, error) {
+	if handle == nil {
+		return AdminTLSConfig{Mode: "selfsigned"}, fmt.Errorf("数据库未初始化")
+	}
+	return loadAdminTLSConfigEFromQuerier(context.Background(), handle)
+}
+
+// LoadAdminTLSConfigEFromTx 是写事务内变体：导入锁内复核等「读取必须与后续
+// 写入同一快照」的场景必须走本变体——锁外初检读到的 live 行与加锁后的事务
+// 视图可能已被并发写改写，复核若仍走句柄读会沿用失效的初检结论。
+func LoadAdminTLSConfigEFromTx(ctx context.Context, tx *sql.Tx) (AdminTLSConfig, error) {
+	if tx == nil {
+		return AdminTLSConfig{Mode: "selfsigned"}, fmt.Errorf("数据库事务未初始化")
+	}
+	return loadAdminTLSConfigEFromQuerier(ctx, tx)
 }
 
 // ResolveCertificate returns the TLS certificate for the admin panel,

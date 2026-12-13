@@ -521,6 +521,12 @@ func (s *CaddyService) applyConfigWithOptions(config map[string]interface{}, opt
 	return data, nil
 }
 
+// caddyApplyFailedPublisher 应用失败通知的发布测试缝（生产恒
+// notify.PublishCaddyApplyFailed）：services 包测试不得装配全局通知总线
+// （Stop 后不可重启），与 handlers.notifyPublish / certJobOutcomeEventPublisher
+// 同族。
+var caddyApplyFailedPublisher = notify.PublishCaddyApplyFailed
+
 // applyRenderDegradationState 收敛本轮渲染的降级状态。
 // 必须在「同字节短路」与「成功 /load」两条出口都调用：降级键经 caddyPayload
 // 从载荷剔除、不参与字节比较，若只在真实 /load 后处理，则
@@ -538,20 +544,28 @@ func (s *CaddyService) applyConfigWithOptions(config map[string]interface{}, opt
 // 补落。非事务 apply（persist=true）仍即时留痕。
 func applyRenderDegradationState(config map[string]interface{}, persist bool) {
 	degraded, _ := config[caddyConfigDegradationKey].(string)
+	// 降级文本可能携带指向 admin 端点的传输失败原文（渲染器把 /load 的
+	// *url.Error 拼进降级说明），与 handlers 写路径（persistCaddyApplyBanner）
+	// 同口径：在进入全员可见面（缓存快照/延迟补落审计/即时审计/横幅持久化/
+	// 失败通知）前统一经 RedactCaddyAdminEndpoint 剥离；服务端日志保留原文。
+	visible := ""
+	if degraded != "" {
+		visible = RedactCaddyAdminEndpoint(degraded)
+	}
 	renderDegradationMu.Lock()
-	lastRenderDegradationV = degraded
+	lastRenderDegradationV = visible
 	// persist=false（事务内 apply）只标记待落，commit 成功后由
 	// recordCaddyApplyResult 补审计（否则 commit 失败会留下
 	// 「从未提交配置」的降级事件）。
-	renderDegradationAuditPendingV = degraded != "" && !persist
+	renderDegradationAuditPendingV = visible != "" && !persist
 	renderDegradationMu.Unlock()
-	if degraded == "" {
+	if visible == "" {
 		return
 	}
 	if !persist {
 		return
 	}
-	RecordAuditLog("system", "应用降级", "Caddy配置", AuditRawDetail(degraded), "")
+	RecordAuditLog("system", "应用降级", "Caddy配置", AuditRawDetail(visible), "")
 	if db.DB != nil {
 		// 标记状态变化驱动通知：仅「空 → 置值」的新失败发事件（已存在不重复发；
 		// 恢复走后台重载清除分支的 RowsAffected 判定）。
@@ -561,9 +575,9 @@ func applyRenderDegradationState(config map[string]interface{}, persist bool) {
 			Logf("warn", "读取写前 caddy_apply_error 失败（不重复发失败通知）: %v", err)
 		}
 		if prev == "" {
-			notify.PublishCaddyApplyFailed(degraded)
+			caddyApplyFailedPublisher(visible)
 		}
-		if _, err := db.DB.Exec(`UPDATE global_config SET caddy_apply_error=? WHERE id=1`, degraded); err != nil {
+		if _, err := db.DB.Exec(`UPDATE global_config SET caddy_apply_error=? WHERE id=1`, visible); err != nil {
 			Logf("warn", "D3: 持久化渲染降级横幅失败: %v", err)
 		}
 	}

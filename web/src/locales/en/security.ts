@@ -754,7 +754,7 @@ export default {
      "policiesNone": "No enabled policy is bound to this rule; use a simulated request to pick others",
      "policiesNote": "A real request can only select policies bound to the rule; a simulated request can select any enabled policy, with unbound ones evaluated after the bound ones",
      "unbound": "Not bound",
-     "policyStage": { "stage0": "Stage 0 · Trusted list", "stage1": "Stage 1 · Access control & WAF", "stage2": "Stage 2 · CC protection", "stage3": "Stage 3 · Content protection", "mixed": "Mixed policy" },
+     "policyStage": { "stage0": "Stage 0 · Trusted list", "stage1": "Stage 1 · IP access control & geo blocking", "stage2": "Stage 2 · CC protection", "stage3": "Stage 3 · Content protection", "mixed": "Mixed policy" },
      "policySummary": { "blocking": "Blocking", "detection": "Detect only", "custom_only": "Custom rules only", "off": "Off", "waf": "WAF", "ipControl": "IP access control", "geoIP": "Geo", "cc": "CC protection", "customRules": "Custom rules {n}" },
      "sourceIp": "Request IP",
      "sourceIpPlaceholder": "e.g. 203.0.113.9",

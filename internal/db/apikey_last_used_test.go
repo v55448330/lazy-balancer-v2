@@ -169,3 +169,48 @@ func TestCleanupExpiredRegistrationSecrets_slaveRoleSkipsTopologyWrite(t *testin
 		t.Fatalf("slave cleanup secret=%#v, want 保留（从端不得写拓扑簿记）", secret)
 	}
 }
+
+// flush 失败必须把脏键还原回脏集等下一次重试：丢失会让该键的 last_used
+// 永不落库（进程退出窗口内彻底丢失）。失败机制用真实 SQL——落库时目标表
+// 不存在（DROP），不得 mock Exec 返回值。
+func TestFlushAPIKeyLastUsed_failureRestoresDirtyKeysForRetry(t *testing.T) {
+	// Given
+	database := openMigrationTestDB(t)
+	if _, err := database.Exec(`CREATE TABLE api_keys (id INTEGER PRIMARY KEY, last_used DATETIME);
+		INSERT INTO api_keys (id) VALUES (7),(8);`); err != nil {
+		t.Fatal(err)
+	}
+	// currentDB 是包级全局，必须在注入本用例句柄之前保存；
+	// 测试结束复位，避免后续 GetDB()/flush 落到已关闭临时库。
+	oldCurrent := GetDB()
+	SetDB(database)
+	t.Cleanup(func() { SetDB(oldCurrent) })
+	MarkAPIKeyUsed(7)
+	MarkAPIKeyUsed(8)
+
+	// When：真实失败——落库目标表不存在。
+	if _, err := database.Exec("DROP TABLE api_keys"); err != nil {
+		t.Fatal(err)
+	}
+	if err := FlushAPIKeyLastUsed(); err == nil {
+		t.Fatal("目标表缺失时 flush 必须报错")
+	}
+
+	// Then：脏键已还原——修复表后重试必须把两枚键都落库。
+	if _, err := database.Exec(`CREATE TABLE api_keys (id INTEGER PRIMARY KEY, last_used DATETIME);
+		INSERT INTO api_keys (id) VALUES (7),(8);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := FlushAPIKeyLastUsed(); err != nil {
+		t.Fatalf("retry flush: %v", err)
+	}
+	for _, id := range []int{7, 8} {
+		var lastUsed sql.NullTime
+		if err := database.QueryRow("SELECT last_used FROM api_keys WHERE id=?", id).Scan(&lastUsed); err != nil {
+			t.Fatal(err)
+		}
+		if !lastUsed.Valid {
+			t.Fatalf("api key %d last_used is NULL——flush 失败后脏键未还原，重试丢失", id)
+		}
+	}
+}

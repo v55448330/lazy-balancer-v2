@@ -62,14 +62,14 @@
       <div class="oidc-step-body">
       <div class="step-title">{{ t('app.settings.oidc.steps.credentials') }}</div>
       <div class="cred-form">
-        <FormRow label="Client ID" label-width="96px" width="full">
+        <FormRow label="Client ID" label-width="144px" width="full">
           <el-input v-model="form.clientId" :placeholder="t('app.settings.oidc.clientIdPlaceholder')" clearable />
         </FormRow>
-        <FormRow label="Client Secret" label-width="96px" width="full">
+        <FormRow label="Client Secret" label-width="144px" width="full">
           <el-input v-model="form.clientSecret" type="password" show-password
             :placeholder="hasSecret ? t('app.settings.oidc.clientSecretSavedPlaceholder') : t('app.settings.oidc.clientSecretPlaceholder')" />
         </FormRow>
-        <FormRow :label="t('app.settings.oidc.displayNameLabel')" label-width="96px" width="full">
+        <FormRow :label="t('app.settings.oidc.displayNameLabel')" label-width="144px" width="full">
           <el-input v-model="form.displayName" :placeholder="t('app.settings.oidc.displayNamePlaceholder')" maxlength="30" />
         </FormRow>
       </div>
@@ -83,11 +83,11 @@
       <div class="oidc-step-body">
       <div class="step-title">{{ t('app.settings.oidc.steps.allowList') }}</div>
       <div class="cred-form">
-        <FormRow :label="t('app.settings.oidc.emailDomainsLabel')" label-width="96px" width="full"
+        <FormRow :label="t('app.settings.oidc.emailDomainsLabel')" label-width="144px" width="full"
           :hint="t('app.settings.oidc.emailDomainsHint', { max: OIDC_ALLOW_LIST_MAX_ENTRIES, chars: OIDC_ALLOW_LIST_ENTRY_MAX_CHARS })">
           <el-input v-model="form.allowedEmailDomains" :placeholder="t('app.settings.oidc.emailDomainsPlaceholder')" :maxlength="allowListMaxChars" clearable />
         </FormRow>
-        <FormRow :label="t('app.settings.oidc.groupsLabel')" label-width="96px" width="full"
+        <FormRow :label="t('app.settings.oidc.groupsLabel')" label-width="144px" width="full"
           :hint="t('app.settings.oidc.groupsHint', { max: OIDC_ALLOW_LIST_MAX_ENTRIES, chars: OIDC_ALLOW_LIST_ENTRY_MAX_CHARS })">
           <el-input v-model="form.allowedGroups" :placeholder="t('app.settings.oidc.groupsPlaceholder')" :maxlength="allowListMaxChars" clearable />
         </FormRow>
@@ -459,7 +459,6 @@ const copy = async (text: string) => {
 .oidc-step-body { flex: 1; min-width: 0; padding-right: 32px; }
 .step-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .cred-form { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; }
-/* 标签宽 144 档：最长标签「Email domains allow list」24 字符（§26-6） */
 .probe-ok { margin-top: 6px; font-size: 12.5px; color: var(--el-color-success); }
 .probe-err { margin-top: 6px; font-size: 12.5px; color: var(--el-color-danger); }
 .reg-info { margin-top: 4px; }

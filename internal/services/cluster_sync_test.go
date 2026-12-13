@@ -1238,6 +1238,24 @@ func TestSyncService_Pull_onMaster_skipsSyncErrorPersistence(t *testing.T) {
 	}
 }
 
+// 签名合法但指纹被单独篡改：HMAC 只覆盖 canonical 载荷，攻击者在途替换
+// Fingerprint 不会破坏签名——非空指纹必须与载荷 sha256 一致，不一致按
+// validation_failed 拒绝（完整性纵深，不得静默放行）。
+func TestVerifySnapshotIntegrity_validSignatureMismatchedFingerprintRejected(t *testing.T) {
+	const token = "cluster-token"
+	snapshot := signTestSnapshot(models.ClusterSnapshot{
+		Version: 1, SchemaVersion: CurrentSnapshotSchema, MinReaderVersion: CurrentSnapshotSchema,
+	}, token)
+	snapshot.Fingerprint = strings.Repeat("ab", sha256.Size) // 合法 hex、值错误
+
+	err := verifySnapshotIntegrity(snapshot, token, 0)
+	if err == nil || !strings.Contains(err.Error(), "指纹校验失败") {
+		t.Fatalf("mismatched fingerprint error=%v, want 指纹校验失败", err)
+	}
+	if got := syncErrorCode(err); got != models.SyncErrorCodeValidationFailed {
+		t.Fatalf("code=%q, want %q", got, models.SyncErrorCodeValidationFailed)
+	}
+}
 func signedTestSnapshot(version int, token string) models.ClusterSnapshot {
 	snapshot := models.ClusterSnapshot{
 		Version: version, SchemaVersion: CurrentSnapshotSchema, MinReaderVersion: CurrentSnapshotSchema,

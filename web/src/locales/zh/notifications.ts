@@ -312,7 +312,7 @@ export default {
       tplQqMdHint: "QQ 机器人固定以 Markdown 富文本发送（需机器人在 QQ 开放平台具备 markdown 权限）",
       tplFeishuMdHint: "飞书机器人默认以卡片发送，正文按 Markdown 渲染",
       editTemplateTitle: "编辑消息模板",
-      channelSelectHint: "勾选=仅投递到选定通道；全不选=不投递任何通道",
+      channelSelectHint: "勾选=仅投递到选定通道（保存后固定，后续新增通道需手动勾选）；全不选=不投递任何通道",
       channelDisabledHint: "已停用的通道不可选择（已选中的会自动移除），如需使用请先在“通道管理”启用",
       eventSelectHint: "勾选=订阅该事件；全不选=取消订阅本组全部事件",
       tplLangLabel: "语言",

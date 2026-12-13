@@ -195,7 +195,7 @@ func newGeoipSearcherPool(version *xdb.Version, path string) (*geoipSearcherPool
 		return nil, err
 	}
 	if got.Id != version.Id {
-		return nil, fmt.Errorf("ip verison not match: xdb file %s with ip version=%s, as %s expected", path, got.Name, version.Name)
+		return nil, fmt.Errorf("ip version not match: xdb file %s with ip version=%s, as %s expected", path, got.Name, version.Name)
 	}
 	p := &geoipSearcherPool{
 		searchers: make(chan *xdb.Searcher, geoipSearcherPoolSize+1),
@@ -204,8 +204,11 @@ func newGeoipSearcherPool(version *xdb.Version, path string) (*geoipSearcherPool
 	for range geoipSearcherPoolSize {
 		s, err := xdb.NewWithBuffer(version, cBuffer)
 		if err != nil {
+			// 真实序号必须在 CloseTimeout 之前取：排空后 len 恒为 0，
+			// 错误文案会恒报第 1 只。
+			idx := len(p.searchers) + 1
 			p.CloseTimeout(0)
-			return nil, fmt.Errorf("failed to create the %dth searcher: %w", len(p.searchers)+1, err)
+			return nil, fmt.Errorf("failed to create the %dth searcher: %w", idx, err)
 		}
 		p.searchers <- s
 	}

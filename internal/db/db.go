@@ -2995,7 +2995,7 @@ var startupMigrationWriteTx atomic.Int64
 //     回填、时间戳归一、孤儿行清理、权重/NTLM 归一、空名单归一、同步开关、
 //     CA 时间戳、内置拦截页种子、威胁源种子/display_name 跟进；以及
 //     withWriteTx（写事务计数）打开的全部迁移事务（整表重建/去重回填等）；
-//     以及 ensureNewColumns 第二趟的同表依赖回填（裸 DB.Exec，补列当刻一次）。
+//     以及 ensureNewColumns 第二趟的同表依赖回填（withWriteTx 单事务内，补列当刻一次）。
 //   - 不覆盖（有意）：createTables 的 DDL 整包（CREATE TABLE/INDEX IF NOT
 //     EXISTS + 两处无条件种子 DML：1 号默认拦截页 INSERT OR IGNORE 与
 //     security_ip2region_version (1,'unknown',1) 版本行 INSERT OR IGNORE）
@@ -4474,7 +4474,12 @@ func ensureNewColumns(columns, backfills map[string]string) error {
 	// 派生默认」（如 api_read_only=read_only），重跑会把用户设置的非对称只读
 	// 配置压平——即此路径（api_read_only=0/mcp_read_only=1 重启后
 	// 恢复为 0/0）。
-	addedThisRun := map[string]struct{}{}
+	// deferredColumn 是延后到第二趟的同表依赖列：ALTER 与回填都未执行，
+	// 待全部非依赖列补齐后在单一事务里整列完成。
+	type deferredColumn struct {
+		col, table, name, dtype, backfill string
+	}
+	var deferred []deferredColumn
 	for _, col := range keys {
 		dtype := columns[col]
 		parts := strings.Split(col, ".")
@@ -4491,37 +4496,41 @@ func ensureNewColumns(columns, backfills map[string]string) error {
 		// 启动的跳过判据，回填永久丢失（mfa_challenges.password_version 令存量
 		// 挑战按 0 校验；upstream_keepalive_timeout 残留旧默认 60）。SQLite DDL
 		// 可事务化：失败整体回滚→列不存在→下次启动重试 ALTER+回填。
-		// 回填引用同表他列时延后到第二趟（全部列补齐后）。
+		// 回填引用同表他列时整列（ALTER+回填）延后到第二趟：若本趟只提交
+		// ALTER，第二趟回填失败/崩溃仍会留下「列已在位、回填永久跳过」的
+		// 同一窗口。
 		backfill := backfills[col]
 		if backfill != "" && referencesSameTableColumn(backfill, table, name, columns) {
-			backfill = "" // 本趟只补列；回填在下方第二趟执行
+			deferred = append(deferred, deferredColumn{col, table, name, dtype, backfill})
+			continue
 		}
 		if err := addColumnWithBackfill(table, name, dtype, backfill); err != nil {
 			return err
 		}
 		existing[name] = struct{}{}
-		addedThisRun[col] = struct{}{}
 	}
-	// 第二趟：被延后的同表依赖回填（此时全部登记列已补齐）。只回填本次新增
-	// 的列——列已存在时回填必须视为已完成（见上方 addedThisRun 说明）。
-	// 裸 DB.Exec 计入零写口径：否则重跑回填在「二次启动零写」测试里不可见，
-	// 这类「每启动重写用户值」的回归会被静默放过。
-	for _, col := range keys {
-		backfill := backfills[col]
-		if backfill == "" {
-			continue
-		}
-		if _, added := addedThisRun[col]; !added {
-			continue
-		}
-		parts := strings.Split(col, ".")
-		table, name := parts[0], parts[1]
-		if !referencesSameTableColumn(backfill, table, name, columns) {
-			continue
-		}
-		startupMigrationWriteStatements.Add(1)
-		if _, err := DB.Exec(backfill); err != nil {
-			return fmt.Errorf("failed to backfill column %s: %w", col, err)
+	// 第二趟：被延后的同表依赖回填（此时全部登记列已补齐）。全部延后列的
+	// ALTER 与回填落同一事务——任一语句失败整体回滚，列不存在，下次启动
+	// 原样重试整列。只处理本次新增的列——列已存在时回填必须视为已完成
+	//（一次性派生语义：重跑会把用户设置的非对称只读压平，见上方说明）。
+	// 回填写语句仍逐条计入零写口径：否则重跑回填在「二次启动零写」测试里
+	// 不可见，这类「每启动重写用户值」的回归会被静默放过。
+	if len(deferred) > 0 {
+		if err := withWriteTx("deferred columns backfill", func(tx *sql.Tx) error {
+			for _, d := range deferred {
+				if _, err := tx.Exec("ALTER TABLE " + d.table + " ADD COLUMN " + d.name + " " + d.dtype); err != nil {
+					return fmt.Errorf("failed to add column %s.%s: %w", d.table, d.name, err)
+				}
+			}
+			for _, d := range deferred {
+				startupMigrationWriteStatements.Add(1)
+				if _, err := tx.Exec(d.backfill); err != nil {
+					return fmt.Errorf("failed to backfill column %s: %w", d.col, err)
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -6895,7 +6904,7 @@ type DefaultApplyItem struct {
 	Name    string `json:"name"`
 	NameKey string `json:"name_key"` // 预置内容的显示键（models.DefaultCatalogPresetIdentities 单源；空=未登记）
 	Stage   string `json:"stage,omitempty"`
-	Status  string `json:"status"` // created | exists | rebuilt | disabled
+	Status  string `json:"status"` // created | exists | rebuilt | updated | disabled（updated=默认定义更新后按新定义重建）
 	ID      int64  `json:"id"`
 }
 

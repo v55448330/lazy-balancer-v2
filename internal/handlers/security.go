@@ -1321,6 +1321,14 @@ func countApplyStatus(items []db.DefaultApplyItem, status string) int {
 	return n
 }
 
+// countApplyRebuilt 汇总「重建」项：rebuilt（脏引用删除重建）与 updated
+// （默认定义更新后的跟进重建）都是删除重建，审计汇总与 defaultApplyNotifyEvents
+// 的通知计数同口径——漏计 updated 会让审计显示「重建 0 项」而策略实际已被
+// 删除重建，误导排障与合规核对。
+func countApplyRebuilt(items []db.DefaultApplyItem) int {
+	return countApplyStatus(items, "rebuilt") + countApplyStatus(items, "updated")
+}
+
 // notifyPublish 是安全域写收尾事件发布的测试缝（生产=notify.Publish）。
 // 与 txCommitForTest 同格：测试替换后恢复，禁止生产路径绕过。
 var notifyPublish = notify.Publish
@@ -1437,10 +1445,10 @@ func (h *Handlers) ApplyDefaultPolicies(c *gin.Context) {
 	}
 	if req.Reset {
 		recordAudit(c, "重置", "安全策略", services.AuditRawDetail(fmt.Sprintf("%s：新建 %d 项 / 复用 %d 项 / 重建 %d 项",
-			auditVerb, countApplyStatus(items, "created"), countApplyStatus(items, "exists"), countApplyStatus(items, "rebuilt"))) /* audit-detail raw */)
+			auditVerb, countApplyStatus(items, "created"), countApplyStatus(items, "exists"), countApplyRebuilt(items))) /* audit-detail raw */)
 	} else {
 		recordAudit(c, "创建", "安全策略", services.AuditRawDetail(fmt.Sprintf("%s：新建 %d 项 / 复用 %d 项 / 重建 %d 项",
-			auditVerb, countApplyStatus(items, "created"), countApplyStatus(items, "exists"), countApplyStatus(items, "rebuilt"))) /* audit-detail raw */)
+			auditVerb, countApplyStatus(items, "created"), countApplyStatus(items, "exists"), countApplyRebuilt(items))) /* audit-detail raw */)
 	}
 	// 新建/重建的策略可能已被立即绑定（含既有绑定指向同名新行）——必须重渲染
 	// 配置，否则 Caddy 侧无安全链（创建成功≠生效）。

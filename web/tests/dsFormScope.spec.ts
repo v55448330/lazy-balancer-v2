@@ -129,6 +129,26 @@ test('DS-FR-1：FormRow 保证 32px 行高带，说明位置交给 FormNote 实�
   assert.match(row, /\.fr-unit\s*\{[^}]*align-items:\s*center/, '单位文本与控件中线对齐')
 })
 
+const formRowLabelWidthViolations = (text: string): string[] => {
+  const out: string[] = []
+  for (const m of text.matchAll(/<FormRow\b[^>]*\blabel-width="([^"]*)"/g)) {
+    const val = m[1] ?? ''
+    if (val !== '112px' && val !== '144px') out.push(`label-width="${val}"`)
+  }
+  return out
+}
+
+test('DS-FR-1：FormRow 的 label-width 只能取两档（112px / 144px）', () => {
+  const bad: string[] = []
+  for (const file of vueFiles()) {
+    for (const v of formRowLabelWidthViolations(code(file))) bad.push(`${file}: ${v}`)
+  }
+  assert.deepEqual(bad, [], `FormRow label-width 越出两档制（112px/144px）：\n${bad.join('\n')}`)
+  // R-1 判别自检：96px 等档外值必须报红，112px / 144px 放行
+  assert.deepEqual(formRowLabelWidthViolations('<FormRow label="X" label-width="96px" />'), ['label-width="96px"'])
+  assert.deepEqual(formRowLabelWidthViolations('<FormRow label="X" label-width="112px" /><FormRow label="Y" label-width="144px" />'), [])
+})
+
 test('DS-FM-1：标签行高带统一 32px（开关不再偏上）', () => {
   const css = code('src/styles/main.css')
   const labelRule = /:is\(\.el-form-item > \.el-form-item__label, \.el-form-item > \.el-form-item__label-wrap > \.el-form-item__label\)\s*\{[^}]*\}/.exec(css)

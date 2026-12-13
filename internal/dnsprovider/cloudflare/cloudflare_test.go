@@ -995,3 +995,37 @@ func TestSetUserAgent_versionized(t *testing.T) {
 		t.Fatalf("空串不得清空已有 UA: %q", userAgent)
 	}
 }
+
+// 正缓存 LRU 上限：容量满后插入新键必须淘汰最久未用键（防进程级无上限
+// 增长），命中触碰的键不得被纯插入淘汰（与 dnspod domainID 缓存同一判据）。
+func TestProvider_zoneIDCache_capacityEviction(t *testing.T) {
+	resetCloudflareCaches(t)
+	p := New("cf-token")
+
+	// 插入 capacity+50 个正缓存键。
+	for i := range zoneIDCacheCapacity + 50 {
+		p.putZoneIDCache(p.zoneIDCacheKey("zone-"+strconv.Itoa(i)), "1")
+	}
+	zoneIDCacheMu.Lock()
+	size := len(zoneIDCache)
+	zoneIDCacheMu.Unlock()
+	if size > zoneIDCacheCapacity {
+		t.Fatalf("正缓存无上限增长：size=%d cap=%d", size, zoneIDCacheCapacity)
+	}
+	// 使用序队首的最老键必须已被逐出，队尾新键在位。
+	if _, ok := p.getZoneIDCache(p.zoneIDCacheKey("zone-0")); ok {
+		t.Fatal("最老键 zone-0 未被淘汰——容量淘汰未生效")
+	}
+	if _, ok := p.getZoneIDCache(p.zoneIDCacheKey("zone-" + strconv.Itoa(zoneIDCacheCapacity+49))); !ok {
+		t.Fatal("最新键被误淘汰")
+	}
+	// 命中会触碰 LRU：反复命中的键不得被纯插入淘汰。
+	hotKey := p.zoneIDCacheKey("hot-zone")
+	p.putZoneIDCache(hotKey, "7")
+	for i := range 100 {
+		p.putZoneIDCache("fill-"+strconv.Itoa(i), "1")
+		if _, ok := p.getZoneIDCache(hotKey); !ok {
+			t.Fatalf("命中键在 %d 次插入后被淘汰——LRU 触碰语义失效", i+1)
+		}
+	}
+}

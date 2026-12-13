@@ -1568,3 +1568,66 @@ func TestIP2RegionUpdateRun_rollbackWithUnknownPreviousVersionWritesSentinel(t *
 		t.Fatalf("自愈轮 version=%q status=%q, want v3.1.0/success", version, status)
 	}
 }
+
+// v6 安装段真实 I/O 失败注入：live v6 路径是「含内容的目录」——备份的硬链接
+// （目录禁 link）与整文件复制（读目录 fd 报 EISDIR）都必然失败，rename 目标
+// 同样不可用。单任务双源语义下 v6 失败不得反噬 v4：v4 通道照常安装成功落
+// success，v6 源状态独立记 failed（点名备份失败），备份产物不得残留。
+func TestIP2RegionUpdate_v6InstallFailurePreservesV4AndRecordsFailed(t *testing.T) {
+	m := newTestIP2RegionManager(t)
+	setIP2RegionV6EnabledForTest(t, true)
+	seedIP2RegionVersionRow(t, "v3.0.0", true)
+	writeTestXDB(t, ip2regionLivePath, testSegments)
+	v6Live := filepath.Join(filepath.Dir(ip2regionLivePath), "ip2region_v6.xdb")
+	if err := os.MkdirAll(v6Live, 0o755); err != nil {
+		t.Fatalf("make v6 live path a directory: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(v6Live, "occupied"), []byte("occupied"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	withIP2RegionV6Paths(t, v6Live, filepath.Join(filepath.Dir(v6Live), "missing-v6-dist.xdb"))
+
+	m.fetchLatestTag = func(context.Context) (string, error) { return "v3.1.0", nil }
+	m.downloadXDB = fakeIP2RegionDownload(t, true)
+	m.downloadXDBV6 = func(_ context.Context, _ string, dest string, _ downloadProgressFunc) error {
+		writeTestXDBV6(t, dest, defaultV6TestSegments())
+		return nil
+	}
+	reloads := 0
+	m.reloader = func() error {
+		reloads++
+		return nil
+	}
+
+	m.run("manual", nil)
+
+	// v4 通道照常成功（v6 失败不反噬）
+	version, status, _, _, _, _, _ := ip2RegionVersionRow(t)
+	if version != "v3.1.0" || status != "success" {
+		t.Fatalf("v4 通道必须照常成功: version=%q status=%q", version, status)
+	}
+	if reloads != 1 {
+		t.Fatalf("reloads=%d, want 1（v4 新库已热换）", reloads)
+	}
+	if _, err := os.Stat(ip2regionLivePath); err != nil {
+		t.Fatalf("v4 live xdb missing: %v", err)
+	}
+	// v6 源独立终态 failed，点名备份失败
+	var v6Status, v6Msg string
+	if err := db.DB.QueryRow(`SELECT COALESCE(v6_update_status,''), COALESCE(v6_message,'') FROM security_ip2region_version WHERE id=1`).Scan(&v6Status, &v6Msg); err != nil {
+		t.Fatal(err)
+	}
+	if v6Status != "failed" {
+		t.Fatalf("v6_update_status=%q, want failed（安装段失败必须记源状态）", v6Status)
+	}
+	if !strings.Contains(v6Msg, "备份旧 IPv6 库") {
+		t.Fatalf("v6_message=%q, want 点名备份失败", v6Msg)
+	}
+	// 备份产物清理：v4 成功后 .bak 清理；v6 备份从未建成，不得留下半截 .bak
+	if _, err := os.Stat(ip2regionLivePath + ".bak"); !os.IsNotExist(err) {
+		t.Fatal("v4 live xdb .bak should be cleaned after success")
+	}
+	if _, err := os.Stat(v6Live + ".bak"); !os.IsNotExist(err) {
+		t.Fatal("v6 备份失败不得留下半截 .bak")
+	}
+}

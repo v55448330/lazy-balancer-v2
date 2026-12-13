@@ -145,11 +145,12 @@ func (r *botLinkRegistry) stopAll(err string) {
 // 凭据变更/钉住唤醒（qqWakeCh）命中时立即对账，不等周期。
 const botReconcileInterval = 1 * time.Second
 
-// botBackoff 断线重连退避（1s→2s→…→60s 封顶）。
+// botBackoff 断线重连退避（1s→2s→…→60s 封顶）：翻倍结果经 min 截断，
+// 到 60s 后不再增长（先翻倍后判界会让 attempt≥7 溢出到 64s）。
 func botBackoff(attempt int) time.Duration {
 	d := time.Second
 	for i := 1; i < attempt && d < time.Minute; i++ {
-		d *= 2
+		d = min(d*2, time.Minute)
 	}
 	return d
 }

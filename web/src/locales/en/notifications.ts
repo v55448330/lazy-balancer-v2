@@ -305,7 +305,7 @@ export default {
       tplQqMdHint: "QQ bots always send Markdown rich text (the bot needs markdown permission on the QQ open platform)",
       tplFeishuMdHint: "Feishu bots send a card by default; the body is rendered as Markdown",
       editTemplateTitle: "Edit message template",
-      channelSelectHint: "Checked = deliver only to selected channels; none checked = no delivery",
+      channelSelectHint: "Checked = deliver only to selected channels (pinned on save; newly added channels must be checked manually); none checked = no delivery",
       channelDisabledHint: "Disabled channels cannot be selected (already-selected ones are removed automatically); enable them in Channels first",
       eventSelectHint: "Checked = subscribe to the event; none checked = unsubscribe from every event in this group",
       tplLangLabel: "Language",

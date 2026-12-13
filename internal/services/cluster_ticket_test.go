@@ -2,7 +2,9 @@ package services
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"strings"
@@ -296,6 +298,73 @@ func TestClusterLoginTicketRejectsUnavailableUserAndKeepsClaims(t *testing.T) {
 			}
 			if _, _, _, err := service.ValidateLoginTicket(context.Background(), ticket, now); err != nil {
 				t.Fatalf("用户不可用驳回不得消费票据，恢复后应可校验: %v", err)
+			}
+		})
+	}
+}
+
+// 跨节点绑定：票据由主节点签给节点 7（HMAC 密钥=集群令牌，同主节点下的
+// 从节点可能持有同值令牌），被拿到 registration_id=8 的从节点提交时，载荷
+// 验签虽合法、绑定校验必须拒绝并返回 ErrInvalidLoginTicket（同时保留已验签
+// claims.Username 供审计归因，不误标为签名错误）。
+func TestClusterLoginTicketRejectsForeignNodeBinding(t *testing.T) {
+	now := time.Date(2026, 7, 31, 12, 0, 0, 0, time.UTC)
+	service, ticket := issueClusterLoginTicket(t, now)
+	if _, err := service.db.Exec("UPDATE global_config SET registration_id=8 WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	claims, _, _, err := service.ValidateLoginTicket(context.Background(), ticket, now)
+	if !errors.Is(err, ErrInvalidLoginTicket) {
+		t.Fatalf("跨节点绑定 error=%v, want ErrInvalidLoginTicket", err)
+	}
+	if errors.Is(err, ErrLoginTicketSignature) {
+		t.Fatalf("跨节点绑定 error=%v, 不应误标为 ErrLoginTicketSignature（HMAC 验签已通过）", err)
+	}
+	if claims.Username != "alice" {
+		t.Fatalf("claims.Username=%q, want alice（验签通过的跨节点票据应保留主体供审计归因）", claims.Username)
+	}
+}
+
+// 结构/载荷畸形分类钉测：结构拆分失败（缺分隔点）、载荷/签名段 base64 非法、
+// 验签合法但载荷非 JSON → 均回 ErrInvalidLoginTicket；其中 HMAC 不匹配类
+// （签名段被篡改/签名段 base64 非法）额外携带 ErrLoginTicketSignature 哨兵，
+// 结构/载荷类失败不得误归因签名。
+func TestClusterLoginTicketRejectsMalformedAndTamperedTickets(t *testing.T) {
+	now := time.Date(2026, 7, 31, 12, 0, 0, 0, time.UTC)
+	service, ticket := issueClusterLoginTicket(t, now)
+	parts := strings.Split(ticket, ".")
+	key := sha256.Sum256([]byte("lb_cluster_login-ticket-secret"))
+
+	badPayloadMac := hmac.New(sha256.New, key[:])
+	badPayloadMac.Write([]byte("%%"))
+	badPayload := "%%." + base64.RawURLEncoding.EncodeToString(badPayloadMac.Sum(nil))
+
+	nonJSONMac := hmac.New(sha256.New, key[:])
+	nonJSONMac.Write([]byte("bm90LWpzb24"))
+	nonJSON := "bm90LWpzb24." + base64.RawURLEncoding.EncodeToString(nonJSONMac.Sum(nil))
+
+	cases := []struct {
+		name          string
+		ticket        string
+		wantSignature bool
+	}{
+		{"missing dot", parts[0], false},
+		{"invalid base64 signature", parts[0] + ".!!!", true},
+		{"invalid base64 payload", badPayload, false},
+		{"signed non-json payload", nonJSON, false},
+		{"tampered signature", parts[0] + ".AAAA", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, _, err := service.ValidateLoginTicket(context.Background(), tc.ticket, now)
+			if !errors.Is(err, ErrInvalidLoginTicket) {
+				t.Fatalf("%s error=%v, want ErrInvalidLoginTicket", tc.name, err)
+			}
+			if tc.wantSignature && !errors.Is(err, ErrLoginTicketSignature) {
+				t.Fatalf("%s error=%v, want ErrLoginTicketSignature", tc.name, err)
+			}
+			if !tc.wantSignature && errors.Is(err, ErrLoginTicketSignature) {
+				t.Fatalf("%s error=%v, 不应归因 ErrLoginTicketSignature（结构/载荷类失败）", tc.name, err)
 			}
 		})
 	}

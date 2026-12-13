@@ -387,3 +387,42 @@ func TestIPListFullChainFallback_publishesNotify(t *testing.T) {
 	}
 	expectEvent("条目改写", "更新了")
 }
+
+// 默认定义跟进（updated）同样是一次删除重建：审计汇总的「重建」计数必须
+// 含 updated 项（与 defaultApplyNotifyEvents 的通知计数同口径），漏计会让
+// 审计显示「重建 0 项」而策略实际已被删除重建，误导排障与合规核对。
+func TestApplyDefaultPolicies_auditCountsUpdatedAsRebuilt(t *testing.T) {
+	env := newDefaultPoliciesTestEnv(t)
+	if rec := env.post(""); rec.Code != http.StatusOK {
+		t.Fatalf("first apply status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	// 弄旧但合法：引用清空是合法空集（policyRefsValid 通过、种子匹配失败）
+	// → 二次 apply 走「默认定义更新后的跟进」分支（status=updated）。
+	if _, err := db.DB.Exec(`UPDATE security_policies SET ip_acl_list_refs='[]' WHERE name='手动黑名单' AND COALESCE(is_default_policy,0)=1`); err != nil {
+		t.Fatalf("outdate refs: %v", err)
+	}
+	rec := env.post("")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("second apply status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var resp defaultPoliciesResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v body=%s", err, rec.Body.String())
+	}
+	var updated *db.DefaultApplyItem
+	for i := range resp.Data {
+		if resp.Data[i].Name == "手动黑名单" {
+			updated = &resp.Data[i]
+		}
+	}
+	if updated == nil || updated.Status != "updated" {
+		t.Fatalf("手动黑名单 status=%+v, want updated（前置：引用清空=合法但过期）", updated)
+	}
+	var detail string
+	if err := db.AuditDB.QueryRow(`SELECT detail FROM audit_log WHERE resource='安全策略' AND action='创建' ORDER BY id DESC LIMIT 1`).Scan(&detail); err != nil {
+		t.Fatalf("read audit: %v", err)
+	}
+	if !strings.Contains(detail, "重建 1 项") {
+		t.Fatalf("audit detail=%q, want 重建计数含 updated 项（与通知口径一致）", detail)
+	}
+}

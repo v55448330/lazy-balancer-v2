@@ -106,6 +106,68 @@ func TestBackgroundApplyFailureBanner_redactsAdminEndpoint(t *testing.T) {
 	}
 }
 
+// 渲染降级的持久化写点（后台 apply 的 persist 分支）与「应用失败」通知、
+// 「应用降级」审计同属全员可见面：降级文本可能携带指向 admin 端点的传输
+// 失败原文（渲染器把 /load 的 *url.Error 拼进降级说明），落库/发事件前必须
+// 与 handlers 写路径同口径经 RedactCaddyAdminEndpoint 剥离。
+func TestApplyRenderDegradationState_redactsAdminEndpoint(t *testing.T) {
+	initializeRedactTestDB(t)
+	oldPublisher := caddyApplyFailedPublisher
+	var published string
+	caddyApplyFailedPublisher = func(detail string) { published = detail }
+	t.Cleanup(func() { caddyApplyFailedPublisher = oldPublisher })
+	setLastRenderDegradation("")
+	t.Cleanup(func() { setLastRenderDegradation("") })
+
+	applyRenderDegradationState(map[string]interface{}{
+		caddyConfigDegradationKey: adminTransportErrorText,
+	}, true)
+
+	var banner string
+	if err := db.DB.QueryRow(`SELECT COALESCE(caddy_apply_error,'') FROM global_config WHERE id=1`).Scan(&banner); err != nil {
+		t.Fatalf("read banner: %v", err)
+	}
+	if strings.Contains(banner, "10.20.30.40") || strings.Contains(banner, "2019") {
+		t.Fatalf("渲染降级横幅持久化=%q, want 不含 admin 端点地址/端口", banner)
+	}
+	if !strings.Contains(banner, "<Caddy admin 端点>") {
+		t.Fatalf("渲染降级横幅持久化=%q, want 占位短语", banner)
+	}
+	if strings.Contains(published, "10.20.30.40") || strings.Contains(published, "2019") {
+		t.Fatalf("应用失败通知=%q, want 不含 admin 端点地址/端口", published)
+	}
+	if published == "" {
+		t.Fatal("空→置值的新失败必须发布应用失败通知（正控）")
+	}
+	var detail string
+	if err := db.AuditDB.QueryRow(`SELECT detail FROM audit_log WHERE action='应用降级' ORDER BY id DESC LIMIT 1`).Scan(&detail); err != nil {
+		t.Fatalf("read audit: %v", err)
+	}
+	if strings.Contains(detail, "10.20.30.40") || strings.Contains(detail, "2019") {
+		t.Fatalf("降级审计 detail=%q, want 不含 admin 端点地址/端口", detail)
+	}
+}
+
+// 事务内 apply（persist=false）经 LastRenderDegradation 与 TakePendingRenderDegradationAudit
+// 交给 commit 后收尾落横幅与审计——快照入口本身必须已脱敏，避免延迟补落审计漏出端点。
+func TestApplyRenderDegradationState_persistFalseRedactsPendingAudit(t *testing.T) {
+	setLastRenderDegradation("")
+	t.Cleanup(func() { setLastRenderDegradation("") })
+
+	applyRenderDegradationState(map[string]interface{}{
+		caddyConfigDegradationKey: adminTransportErrorText,
+	}, false)
+
+	last := LastRenderDegradation()
+	if strings.Contains(last, "10.20.30.40") || strings.Contains(last, "2019") || !strings.Contains(last, "<Caddy admin 端点>") {
+		t.Fatalf("LastRenderDegradation()=%q, want 已脱敏占位短语", last)
+	}
+	pending := TakePendingRenderDegradationAudit()
+	if strings.Contains(pending, "10.20.30.40") || strings.Contains(pending, "2019") || !strings.Contains(pending, "<Caddy admin 端点>") {
+		t.Fatalf("TakePendingRenderDegradationAudit()=%q, want 已脱敏占位短语", pending)
+	}
+}
+
 func initializeRedactTestDB(t *testing.T) {
 	t.Helper()
 	oldDB, oldMetricsDB, oldAuditDB := db.DB, db.MetricsDB, db.AuditDB

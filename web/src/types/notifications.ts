@@ -84,7 +84,7 @@ export type NotificationSettingsResponse = APIResponse<NotificationSettings>
 /**
  * PUT /notification/settings 请求体（部分更新：仅出现的键生效）。
  * secret 值留空=不修改（提交时省略键）。QQ 凭据不走本端点（扫码绑定自动
- * 落库）；阈值整体校验 0<warn<critical。
+ * 落库）；阈值整体校验 1 <= info < warn < critical。
  */
 export interface NotificationSettingsPayload {
   smtp?: {

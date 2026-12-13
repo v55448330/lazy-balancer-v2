@@ -328,6 +328,10 @@ test('日报渲染模式显式开关与消息卡预览样式', () => {
   assert.match(nc, /<FormNote :text="t\('app\.notification\.daily\.modulesHint'\)" \/>/, '模块描述=FormNote 行内形态')
   assert.match(nc, /<FormNote :text="t\('app\.notification\.rules\.dailyTimeHint'\)" \/>/, '投递时间描述=FormNote 行内形态')
   assert.match(nc, /t\('app\.notification\.rules\.channelSelectHint'\) \+ \(hasDisabledChannels \? '；' \+ t\('app\.notification\.rules\.channelDisabledHint'\) : ''\)/, '发送至两条描述合并为单条（条件拼接）')
+  const zhNotif = code('src/locales/zh/notifications.ts')
+  const enNotif = code('src/locales/en/notifications.ts')
+  assert.match(zhNotif, /channelSelectHint:[^\n]*保存后固定[^\n]*新增通道需手动勾选/, 'zh channelSelectHint 必须明示保存后固定且新增通道需手动勾选')
+  assert.match(enNotif, /channelSelectHint:[^\n]*pinned on save[^\n]*newly added channels must be checked manually/, 'en channelSelectHint must state channels are pinned on save and new ones need manual selection')
   assert.ok(!/form-hint.*modulesHint/.test(nc), '模块描述禁用遗留 form-hint')
   // QQ 日报预置=内置模板镜像：每日报告标题/数据周期前缀/对齐分隔行/尾部分节线
   assert.match(nc, /`# \$\{L\.dailyHeaderFull\}`/, '预置标题用内置形态（每日报告）')

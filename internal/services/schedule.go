@@ -489,7 +489,7 @@ func versionTableScheduleStrict(table string) ([]int, string, error) {
 	if database == nil {
 		return nil, "", errScheduleUnavailable
 	}
-	return scheduleRead(database, "schedule-read-"+table, versionTableScheduleQuery(table))
+	return scheduleReadStrict(database, "schedule-read-"+table, versionTableScheduleQuery(table))
 }
 
 // logScheduleReadFailure 排程/配置读取失败的状态转换留痕（文案必须是通用
@@ -509,6 +509,30 @@ func logScheduleReadFailure(key string, err error) {
 func logScheduleReadRecovered(key string) {
 	if lvl := logStateTransition(key, false); lvl != "" {
 		Logf(lvl, "读取配置已恢复（%s）", key)
+	}
+}
+
+// scheduleReadStrict 写路径的排程读取单源：读两列 + 归一，失败经
+// logScheduleReadFailureStrict 留痕（文案与读侧 fail-soft 区分——语义不同：
+// 写路径不做默认兜底，读到失败本轮槽推进被放弃、旧预约原样保留）。
+func scheduleReadStrict(querier scheduleRowQuerier, key, query string) ([]int, string, error) {
+	days, hhmm, err := scheduleRow(querier, query)
+	if err != nil {
+		logScheduleReadFailureStrict(key, err)
+		return nil, "", err
+	}
+	logScheduleReadRecovered(key)
+	return days, hhmm, nil
+}
+
+// logScheduleReadFailureStrict 写路径严格读失败的留痕：同一 logStateTransition
+// 状态机单源（首报 warn、恢复 info），但文案不与读侧 fail-soft 共用——严格读
+// 失败时不落任何排程（槽推进被放弃、旧预约保持原样），照搬「按默认值继续」
+// 会让日志声称发生了实际未发生的兜底，把排障者引向「已按默认排程执行过」的
+// 错误方向。
+func logScheduleReadFailureStrict(key string, err error) {
+	if lvl := logStateTransition(key, true); lvl != "" {
+		Logf(lvl, "读取配置失败（%s），保持原预约不推进: %v", key, err)
 	}
 }
 
@@ -631,10 +655,12 @@ func versionTableSlotAdvanceAssign(table string) (string, []any, error) {
 // versionTableScheduleTx 事务内读取版本表排程两列并归一（与 versionTableSchedule
 // 同一归一实现）。供「先建行再算槽」的写事务使用——事务内新建的行在事务外的
 // db.DB 连接上不可见。
-// 读失败同样留痕：写事务里排程不可读时本轮槽推进被放弃，没有留痕就只剩
-// 「自动更新莫名其妙停摆」这一现象。
+// 读失败同样留痕：写事务里排程不可读时本轮槽推进被放弃（整个事务回退、
+// next_update 保持旧值），没有留痕就只剩「自动更新莫名其妙停摆」这一现象。
+// 文案走严格变体——本读取属于写路径，失败不落任何排程，「按默认值继续」
+// 的读侧文案会声称发生了实际未发生的兜底。
 func versionTableScheduleTx(tx *sql.Tx, table string) ([]int, string, error) {
-	return scheduleRead(tx, "schedule-read-"+table, versionTableScheduleQuery(table))
+	return scheduleReadStrict(tx, "schedule-read-"+table, versionTableScheduleQuery(table))
 }
 
 // versionTableAutoUpdateEnabled 读版本表自动更新开关（读错 fail-closed）。
@@ -693,7 +719,7 @@ func globalTaskScheduleStrict(prefix string) ([]int, string, error) {
 	if database == nil {
 		return nil, "", errScheduleUnavailable
 	}
-	return scheduleRead(database, "schedule-read-"+prefix, globalTaskScheduleQuery(prefix))
+	return scheduleReadStrict(database, "schedule-read-"+prefix, globalTaskScheduleQuery(prefix))
 }
 
 // ThreatSchedule 读威胁库任务级排程（global_config 两列；与 threat_auto_update

@@ -25,12 +25,15 @@ import (
 var deliveryWakeCh = make(chan struct{}, 1)
 
 // ResendDelivery 把投递行重置回 pending 并唤醒投递循环。
-// 返回 (found, reset, err)：行不存在 → found=false；行已在 pending →
-// found=true, reset=false（未重复重置）。err 非空时行状态不变。
-// 通道测试行（event_type=channel.test）不参与重发：测试是手动即时外发留痕，
-// 重置回 pending 会让投递循环把同一条测试广播到全部订阅通道——拒绝重置
-// （found=true, reset=false, err=nil，调用方回 409）。UPDATE 条件同步排除该
-// 类型（行类型不可变，双保险覆盖并发窗口）。
+// 返回 (found, reset, err)：重置 UPDATE 按 status IN ('failed','dead','partial')
+// 过滤——命中 1 行才返回 found=true, reset=true；行不存在、或状态已是
+// pending/sent 等不可重置态时 UPDATE 命中 0 行，统一返回 found=false,
+// reset=false（调用方回 409：预检后已被并发消费/删除或状态已改变）。
+// err 非空时行状态不变。通道测试行（event_type=channel.test）不参与重发：
+// 测试是手动即时外发留痕，重置回 pending 会让投递循环把同一条测试广播到
+// 全部订阅通道——查询命中即提前拒绝（found=true, reset=false, err=nil，
+// 调用方回 409）。UPDATE 条件同步排除该类型（行类型不可变，双保险覆盖
+// 并发窗口）。
 func ResendDelivery(id int64, failedOnly bool) (found, reset bool, err error) {
 	var eventType string
 	err = db.DB.QueryRow(`SELECT event_type FROM notification_deliveries WHERE id=?`, id).Scan(&eventType)

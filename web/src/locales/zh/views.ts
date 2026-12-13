@@ -1499,6 +1499,7 @@ export default {
     'cancel': '取消',
     'cantChangeOwnRole': '不能修改自己的角色',
     'cantDeleteSelf': '不能删除当前登录账户',
+    'cantDisableSelf': '不能停用当前登录账户',
     'codeOrRecoveryPlaceholder': '当前 MFA 的 6 位验证码或恢复代码',
     'configureOidc': '配置 OIDC',
     'confirmDelete': '确认删除',

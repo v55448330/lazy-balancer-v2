@@ -1500,6 +1500,7 @@ export default {
     'cancel': 'Cancel',
     'cantChangeOwnRole': 'You can\'t change your own role',
     'cantDeleteSelf': 'You can\'t delete the account you\'re signed in with',
+    'cantDisableSelf': 'You can\'t disable the account you\'re signed in with',
     'codeOrRecoveryPlaceholder': 'The current 6-digit MFA code or a recovery code',
     'configureOidc': 'Configure OIDC',
     'confirmDelete': 'Delete',

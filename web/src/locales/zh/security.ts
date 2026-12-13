@@ -754,7 +754,7 @@ export default {
      "policiesNone": "该规则没有绑定启用中的策略，只能用模拟请求选其他策略",
      "policiesNote": "真实请求只能选该规则已绑定的策略；模拟请求可选任意启用的策略，未绑定的排在绑定策略之后",
      "unbound": "未绑定",
-     "policyStage": { "stage0": "阶段 0 · 信任名单", "stage1": "阶段 1 · 访问控制与 WAF", "stage2": "阶段 2 · CC 防护", "stage3": "阶段 3 · 内容防护", "mixed": "混合策略" },
+     "policyStage": { "stage0": "阶段 0 · 信任名单", "stage1": "阶段 1 · IP 访问控制与地域拦截", "stage2": "阶段 2 · CC 防护", "stage3": "阶段 3 · 内容防护", "mixed": "混合策略" },
      "policySummary": { "blocking": "拦截", "detection": "仅记录", "custom_only": "仅自定义规则", "off": "关闭", "waf": "WAF", "ipControl": "IP 访问控制", "geoIP": "地域", "cc": "CC 防护", "customRules": "自定义规则 {n}" },
      "sourceIp": "请求 IP",
      "sourceIpPlaceholder": "例如 203.0.113.9",

@@ -816,3 +816,80 @@ func TestReportNodeStatsToMaster_redirectTreatedAsFailure(t *testing.T) {
 		t.Fatalf("错误未带状态码: %v", err)
 	}
 }
+
+// ── 403「目标已降级」自愈形态（与 cluster_sync 同判据）──
+// 主节点降级为从节点后，事件上报收 403 + X-LB-Error-Code=master_required：
+// 这是可自愈形态（对方重新升主即恢复），必须落 spool 保住事件、重传被拒时
+// 保留文件，并在主节点恢复后重传成功；裸 403（无错误码）仍是永久拒绝。
+func TestClusterForward_masterRequired403SpoolsAndReplays(t *testing.T) {
+	flushClusterForwardQueue(t)
+	dir := t.TempDir()
+	overrideForwardSpoolDir(t, dir)
+	var demoted atomic.Bool
+	demoted.Store(true)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if demoted.Load() {
+			w.Header().Set("X-LB-Error-Code", "master_required")
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+	overrideClusterForwardRole(t, false, srv.URL, "tok-1")
+	_ = newQueueOnly(t)
+
+	Publish(Event{Type: EvtCaddyApplyFailed, Fields: map[string]string{"1": "node-x", "2": "detail"}})
+
+	// ① 活转发收 403+master_required：事件必须落 spool（不得永久丢弃）。
+	var entries []os.DirEntry
+	waitNotifyCond(t, "403 master_required 事件落 spool", func() bool {
+		entries = spoolJSONFiles(dir)
+		return len(entries) == 1
+	})
+
+	// ② spool 重传仍收 403+master_required：spool 文件必须保留（下轮再试）。
+	DrainClusterForwardSpool(t.Context())
+	entries = spoolJSONFiles(dir)
+	if len(entries) != 1 {
+		t.Fatalf("403 master_required 重传被拒后 spool 文件被删（应保留待自愈）: 残留 %d", len(entries))
+	}
+
+	// ③ 主节点重新升主（回 200）：下一轮重传成功、spool 清空。
+	demoted.Store(false)
+	DrainClusterForwardSpool(t.Context())
+	if n := len(spoolJSONFiles(dir)); n != 0 {
+		t.Fatalf("主节点恢复后重传成功 spool 残留 %d 个文件", n)
+	}
+	if hits.Load() < 3 {
+		t.Fatalf("上报命中=%d，want ≥3（1 活转发 + 2 spool 重传）", hits.Load())
+	}
+}
+
+// 回归形态：裸 403（无 X-LB-Error-Code）不含自愈信号，仍是永久拒绝——
+// 事件直接丢弃、spool 不落盘（spool 删除=无限重试必败载荷的既有语义）。
+func TestClusterForward_plain403RemainsPermanentDrop(t *testing.T) {
+	flushClusterForwardQueue(t)
+	dir := t.TempDir()
+	overrideForwardSpoolDir(t, dir)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(srv.Close)
+	overrideClusterForwardRole(t, false, srv.URL, "tok-1")
+	_ = newQueueOnly(t)
+
+	Publish(Event{Type: EvtCaddyApplyFailed, Fields: map[string]string{"1": "node-x", "2": "detail"}})
+	// 哨兵 job 排在事件 job 之后：worker 串行，哨兵回到即事件处置已落定。
+	flushClusterForwardQueue(t)
+	if hits.Load() == 0 {
+		t.Fatal("裸 403 上报未到达主节点")
+	}
+	if n := len(spoolJSONFiles(dir)); n != 0 {
+		t.Fatalf("裸 403 必须永久拒绝（事件丢弃、spool 不落盘）: 残留 %d 个文件", n)
+	}
+}

@@ -22,6 +22,7 @@ import (
 
 	"lazy-balancer-v2/internal/atomicfile"
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/netutil"
 )
 
@@ -417,11 +418,11 @@ func doClusterForwardRequest(client *http.Client, req *http.Request) (*http.Resp
 
 // checkClusterReportStatus 上报响应判成功：仅 2xx 成功（3xx 不再被当成功——
 // 主节点启用 HTTPS 后 302 静默丢事件并删 spool）。
-func checkClusterReportStatus(what string, code int) error {
+func checkClusterReportStatus(what string, code int, errCode string) error {
 	if code >= http.StatusOK && code < http.StatusMultipleChoices {
 		return nil
 	}
-	return &clusterReportStatusError{what: what, code: code}
+	return &clusterReportStatusError{what: what, code: code, errCode: errCode}
 }
 
 // postClusterEventReport 上报 POST（3s 超时，与 detach 通知同口径）。
@@ -444,7 +445,7 @@ func postClusterEventReport(masterURL, token string, report ClusterEventReport) 
 		return err
 	}
 	defer resp.Body.Close()
-	return checkClusterReportStatus("主节点上报", resp.StatusCode)
+	return checkClusterReportStatus("主节点上报", resp.StatusCode, resp.Header.Get("X-LB-Error-Code"))
 }
 
 // ── spool：故障兜底（2s 轮询重传，正常路径零轮询）──
@@ -552,9 +553,12 @@ func spoolClusterEvent(evt Event) {
 }
 
 // clusterReportStatusError 上报响应非 2xx（详情同旧文案，便于日志比对）。
+// errCode 携带主节点下发的 X-LB-Error-Code 机器错误码，供 permanent 区分
+// 「目标已降级」自愈形态与真实永久拒绝。
 type clusterReportStatusError struct {
-	what string
-	code int
+	what    string
+	code    int
+	errCode string
 }
 
 func (e *clusterReportStatusError) Error() string {
@@ -562,7 +566,13 @@ func (e *clusterReportStatusError) Error() string {
 }
 
 // permanent 永久拒绝判定：4xx 中除超时(408)/限流(429) 外重试必败。
+// 例外：403 + X-LB-Error-Code=master_required 表示目标已降级为从节点
+// （与 cluster_sync.go 的快照拉取同判据），对方重新升主后重传即恢复——
+// 保留事件/spool 等待自愈。裸 403（无该错误码）仍是永久拒绝。
 func (e *clusterReportStatusError) permanent() bool {
+	if e.code == http.StatusForbidden && e.errCode == models.MasterRequiredErrorCode {
+		return false
+	}
 	return e.code >= 400 && e.code < 500 && e.code != http.StatusRequestTimeout && e.code != http.StatusTooManyRequests
 }
 
@@ -771,5 +781,5 @@ func ReportNodeStatsToMaster(ctx context.Context, stats ClusterNodeStats) error 
 		return err
 	}
 	defer resp.Body.Close()
-	return checkClusterReportStatus("主节点统计上报", resp.StatusCode)
+	return checkClusterReportStatus("主节点统计上报", resp.StatusCode, resp.Header.Get("X-LB-Error-Code"))
 }

@@ -230,11 +230,13 @@ func (h *Handlers) recordCaddyApplyFailure(err, restoreErr error) {
 	h.writeApplyFailureBanner(caddyApplyFailureSubject("Caddy 配置应用失败"), err, restoreErr)
 }
 
-// persistCaddyApplyBanner 是 caddy_apply_error 列的唯一写点（清空分支除外）。
-// 该列是全员可见的全局信号（前端横幅 + /caddy/status，含只读 API Key 可见），
-// 而 /load 传输失败的 *url.Error 文本恒含「Post "http://<adminURL>/load"」与
-// 「dial tcp <admin>」——自定义 caddy_admin_url 时等于把内部控制面地址与端口
-// 披露给任意登录用户。所有写点统一经本函数剥离；服务端日志保留原文（仅运维
+// persistCaddyApplyBanner 是 handlers 写路径的 caddy_apply_error 落盘点（清空
+// 分支走 recordCaddyApplyResult 的清除分支）；services.applyRenderDegradationState
+// 的 persist 分支是后台渲染降级的另一处写点。该列是全员可见的全局信号（前端
+// 横幅 + /caddy/status，含只读 API Key 可见），而 /load 传输失败的 *url.Error
+// 文本恒含「Post "http://<adminURL>/load"」与「dial tcp <admin>」——自定义
+// caddy_admin_url 时等于把内部控制面地址与端口披露给任意登录用户。两处写点
+// 统一经 services.RedactCaddyAdminEndpoint 剥离；服务端日志保留原文（仅运维
 // 可见）。
 func persistCaddyApplyBanner(text string) {
 	if db.DB == nil {

@@ -248,3 +248,85 @@ func TestInitialize_restartPreservesAsymmetricAPIReadOnly(t *testing.T) {
 		t.Fatalf("api_read_only=%d mcp_read_only=%d, want 0/1（重启不得把非对称只读压平为 read_only）", apiRO, mcpRO)
 	}
 }
+
+// 同表依赖回填的整列原子性：延后列的 ALTER 与回填必须同事务——此前 ALTER
+// 在第一趟先行提交、回填第二趟裸跑，回填失败/崩溃时「列已存在」成为下次
+// 启动的跳过判据，回填永久丢失（与跨表回填的既有原子性同窗口）。失败必须
+// 整体回滚（列不存在，下次启动原样重试）；成功路径回填继承被引用列现值
+// （api_read_only/mcp_read_only 形态）；收敛后重跑零写语句。
+func TestEnsureNewColumns_deferredBackfillFailureRollsBackColumnAddition(t *testing.T) {
+	database := openMigrationTestDB(t)
+	if _, err := database.Exec(`CREATE TABLE probe (id INTEGER PRIMARY KEY, base INTEGER DEFAULT 0);
+		INSERT INTO probe (id,base) VALUES (1,5);`); err != nil {
+		t.Fatalf("seed probe table: %v", err)
+	}
+	columns := map[string]string{
+		"probe.base":    "INTEGER DEFAULT 0", // 物理已在位；登记只为让 derived 的回填构成同表依赖
+		"probe.derived": "INTEGER DEFAULT 0",
+	}
+	brokenBackfills := map[string]string{
+		"probe.derived": "UPDATE no_such_table SET derived=base", // 真实 SQL 失败：回填引用不存在的表
+	}
+
+	// When：延后回填失败。
+	if err := ensureNewColumns(columns, brokenBackfills); err == nil {
+		t.Fatal("延后回填失败必须向上返回错误")
+	}
+
+	// Then：整列（ALTER+回填）随事务回滚——列不存在，下次启动可原样重试。
+	var columnCount int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('probe') WHERE name='derived'`).Scan(&columnCount); err != nil {
+		t.Fatalf("inspect probe columns: %v", err)
+	}
+	if columnCount != 0 {
+		t.Fatal("延后回填失败后列仍存在——ALTER 已先行提交，回填将永久跳过")
+	}
+
+	// And：重试（有效回填）后列存在且回填继承被引用列现值。
+	if err := ensureNewColumns(columns, map[string]string{"probe.derived": "UPDATE probe SET derived=base"}); err != nil {
+		t.Fatalf("retry ensureNewColumns: %v", err)
+	}
+	var derived int
+	if err := database.QueryRow(`SELECT derived FROM probe WHERE id=1`).Scan(&derived); err != nil {
+		t.Fatalf("read backfilled column: %v", err)
+	}
+	if derived != 5 {
+		t.Fatalf("derived=%d, want 5（回填必须继承 base 现值）", derived)
+	}
+
+	// And：api_read_only/mcp_read_only 形态（双列回填继承 read_only 现值）。
+	if _, err := database.Exec(`CREATE TABLE probe2 (id INTEGER PRIMARY KEY, read_only INTEGER DEFAULT 0);
+		INSERT INTO probe2 (id,read_only) VALUES (1,1),(2,0);`); err != nil {
+		t.Fatalf("seed probe2 table: %v", err)
+	}
+	probe2Columns := map[string]string{
+		"probe2.read_only":     "INTEGER DEFAULT 0",
+		"probe2.api_read_only": "INTEGER DEFAULT 0",
+		"probe2.mcp_read_only": "INTEGER DEFAULT 0",
+	}
+	probe2Backfills := map[string]string{
+		"probe2.api_read_only": "UPDATE probe2 SET api_read_only=read_only",
+		"probe2.mcp_read_only": "UPDATE probe2 SET mcp_read_only=read_only",
+	}
+	if err := ensureNewColumns(probe2Columns, probe2Backfills); err != nil {
+		t.Fatalf("ensureNewColumns probe2: %v", err)
+	}
+	for id, want := range map[int]int{1: 1, 2: 0} {
+		var apiRO, mcpRO int
+		if err := database.QueryRow(`SELECT api_read_only, mcp_read_only FROM probe2 WHERE id=?`, id).Scan(&apiRO, &mcpRO); err != nil {
+			t.Fatalf("read probe2 row %d: %v", id, err)
+		}
+		if apiRO != want || mcpRO != want {
+			t.Fatalf("probe2 row %d api/mcp_read_only=%d/%d, want %d/%d（回填必须继承 read_only）", id, apiRO, mcpRO, want, want)
+		}
+	}
+
+	// And：收敛后重跑零写语句（列已在位，一次性回填视为已完成）。
+	before := startupMigrationWriteStatements.Load()
+	if err := ensureNewColumns(probe2Columns, probe2Backfills); err != nil {
+		t.Fatalf("second ensureNewColumns: %v", err)
+	}
+	if got := startupMigrationWriteStatements.Load() - before; got != 0 {
+		t.Fatalf("二次调用写语句=%d, want 0", got)
+	}
+}

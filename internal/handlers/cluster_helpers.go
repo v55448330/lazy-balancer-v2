@@ -18,7 +18,7 @@ type masterGateOptions struct {
 	forbiddenKey    string
 }
 
-const masterRequiredErrorCode = "master_required"
+const masterRequiredErrorCode = models.MasterRequiredErrorCode
 
 // requireMasterResult 统一三种入口的角色门结果：查询错误恒 500，确认从节点
 // 恒 403，主节点放行。角色读取仍复用 services.RoleOf（ClusterService.IsMaster

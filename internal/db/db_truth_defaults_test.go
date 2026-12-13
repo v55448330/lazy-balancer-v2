@@ -1484,7 +1484,8 @@ func TestGovernedDefaultLiteralsBoundInConsumers(t *testing.T) {
 // BoundInConsumers 与 forbidden 通道判别力钉测共用同一扫描口径。
 func governedDefaultSurface(fset *token.FileSet, file *ast.File) (literals []string, intConversions []string, selectors map[string]bool) {
 	selectors = map[string]bool{}
-	ast.Inspect(file, func(node ast.Node) bool {
+	var collect func(ast.Node) bool
+	collect = func(node ast.Node) bool {
 		switch n := node.(type) {
 		case *ast.BasicLit:
 			if n.Kind == token.STRING {
@@ -1502,13 +1503,23 @@ func governedDefaultSurface(fset *token.FileSet, file *ast.File) (literals []str
 			if x, ok := n.X.(*ast.Ident); ok {
 				selectors[x.Name+"."+n.Sel.Name] = true
 			}
+		case *ast.ValueSpec:
+			// 声明名不是引用：const DefaultFoo = ... 的 Names 若入集，
+			// db.go 的 required 条目会被常量声明自身空转满足——消费面全改
+			// 字面量后用例照样绿，判别力归零。跳过 Names，只遍历值表达式
+			//（值表达式里引用的其它常量仍是真实引用）。
+			for _, value := range n.Values {
+				ast.Inspect(value, collect)
+			}
+			return false
 		case *ast.Ident:
 			// 包内消费面（db.go 自身）无 db. 前缀：裸标识符同样登记，
 			// required 表按 "DefaultX" 形态断言（跨包仍按 "db.DefaultX"）。
 			selectors[n.Name] = true
 		}
 		return true
-	})
+	}
+	ast.Inspect(file, collect)
 	return literals, intConversions, selectors
 }
 

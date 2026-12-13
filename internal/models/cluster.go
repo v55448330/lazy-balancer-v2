@@ -32,6 +32,12 @@ var ErrInvalidClusterNodeIP = errors.New("节点地址必须是合法的 IP 地�
 // 再归一（控制字符剥离 + 截断），两侧共用同一上限。
 const ClusterNodeNameMaxLen = 100
 
+// MasterRequiredErrorCode 是「仅主节点可执行」的机器错误码（X-LB-Error-Code
+// 响应头值）：角色门恒随 403 下发。消费方（从节点快照同步、集群事件/统计
+// 上报）按它把 403 分类为「目标已降级为从节点」的自愈形态（可重试），而非
+// 令牌撤销类的永久拒绝。
+const MasterRequiredErrorCode = "master_required"
+
 type ClusterRegisterRequest struct {
 	Token string `json:"token" binding:"required"`
 	Name  string `json:"name" binding:"required,max=100"`
@@ -493,8 +499,9 @@ type ClusterUser struct {
 	OIDCSubject  string `json:"oidc_subject,omitempty"`
 	OIDCIssuer   string `json:"oidc_issuer,omitempty"`
 	// IsSetupAdmin 标记 break-glass 管理入口：**不随快照同步**——users 节在
-	// canonical 载荷里由 sanitizeUsersForHash 清零，本字段的下发值恒为 false
-	// （JSON 形状保留以兼容旧协议解析）。从节点落库后按「最低 id 的启用管理员」
+	// canonical 载荷里由 sanitizeUsersForHash 清零为 false，false 命中
+	// omitempty 后快照 JSON 直接不含该键；旧协议解析端把缺失键解码为零值
+	// false，行为兼容、无需版本门。从节点落库后按「最低 id 的启用管理员」
 	// 本地归一（db.EnsureSetupAdminFlag），故保护对象由各节点按本地用户表现算：
 	// 主端标记若带外落在非最低 id 的管理员上，从节点会保护另一行。备份导出/
 	// 还原走独立载荷，标记在其中如实落库。
