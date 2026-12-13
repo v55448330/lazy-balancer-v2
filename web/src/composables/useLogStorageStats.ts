@@ -31,7 +31,10 @@ interface LogStorageInfo {
   // （0 条 = 主路径全通，与「读不到」是相反结论）。
   cache_unavailable?: boolean
   retention_note: string
+  retention_key?: string | null
+  retention_params?: string[] | null
   config_source: string
+
 }
 
 interface LogStorageTarget {

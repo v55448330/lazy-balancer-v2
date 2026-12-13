@@ -67,10 +67,10 @@ test('事件规则保存：空勾选合法（不拦截），非空确认文案�
   assert.match(fn, /t\('app\.notification\.rules\.saveRuleConfirm'\)/, '零勾选仍可保存（回落普通确认）')
   // 空勾选不得被前置 return 拦截（全不选=取消订阅本组，合法保存）
   assert.doesNotMatch(fn, /events\.length === 0[\s\S]{0,60}return/)
-  // 保存不回传级别：后端保留逐事件级别；回传的「组聚合级别」是目录序最后一条启用行
-  // 的级别，会让新勾选的 info 级事件继承 warn/critical 门槛而永不投递。
-  assert.match(fn, /request\.post\(ruleWriteUrl\(rule\.id\), \{ events: d\.events, channel_ids: d\.channel_ids \}\)/, '卡头保存只提交事件/通道两键')
-  assert.doesNotMatch(fn, /min_level/, '保存不得回传 min_level')
+  // 保存不回传组级 min_level（避免让新勾选的 info 级事件继承组内其他行的级别）；
+  // 仅对显式勾选的多级聚合事件附带逐事件 event_min_levels。
+  assert.match(fn, /request\.post\(ruleWriteUrl\(rule\.id\), \{[\s\S]*events: d\.events,[\s\S]*channel_ids: d\.channel_ids/, '卡头保存提交事件与通道')
+  assert.doesNotMatch(fn, /\bmin_level\b/, '保存不得回传组级 min_level')
 })
 
 test('任务监控：通知任务族映射后端注册名（Go Descriptor 扫描对表，缺/多均红）', () => {
@@ -81,11 +81,12 @@ test('任务监控：通知任务族映射后端注册名（Go Descriptor 扫描
   for (const key of keys) assert.match(key, /^[a-z][A-Za-z0-9]*$/, `词条键必须是驼峰标识符（${key}）`)
 })
 
-test('事件规则草稿不承载级别：行草稿无 min_level，保存不回传（后端保留逐事件级别）', () => {
-  assert.match(CENTER, /interface RuleDraft \{ events: string\[\]; channel_ids: number\[\] \}/, '行草稿只有事件/通道两个字段（最低级别列已下线）')
-  assert.doesNotMatch(member(CENTER, 'const newRuleDraft ='), /min_level/, '草稿种子不得读行级别')
-  assert.doesNotMatch(member(CENTER, 'const ruleDraftDirty ='), /min_level/, '级别不参与未保存改动判定')
+test('事件规则草稿不承载组级 min_level：仅承载多级聚合事件的逐事件 event_min_levels', () => {
+  assert.match(CENTER, /interface RuleDraft \{ events: string\[\]; channel_ids: number\[\]; event_min_levels: Record<string, EventLevel> \}/, '行草稿仅承载事件/通道与逐事件聚合级别')
+  assert.doesNotMatch(member(CENTER, 'const newRuleDraft ='), /\bmin_level\b/, '草稿种子不得读组级 min_level')
+  assert.doesNotMatch(member(CENTER, 'const ruleDraftDirty ='), /\bmin_level\b/, '组级 min_level 不参与未保存改动判定')
 })
+
 
 test('任务监控：通知分类可翻译且排入分类序（不落 9 号兜底）', () => {
   assert.match(TASK_MONITOR, /'通知': 'notifications'/, 'categoryLabel 必须登记通知分类')

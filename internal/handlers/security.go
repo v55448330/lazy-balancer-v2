@@ -2859,8 +2859,9 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	deltaStr("策略类型", req.PolicyType, stored.PolicyType)
 	deltaBool("信任检测", req.TrustDetection, stored.TrustDetection)
 	// 人机验证（阶段 3）：UPDATE 列 ↔ delta 覆盖同步（守卫测试锁定）。
-	// 存量行空值就地归一为 schema 默认（off/slider/30/"[]"）——否则阶段归零
-	// 写入的显式默认值 vs 存量空串产生「→off」幽灵 delta（审计误报变更）。
+	// 存量行空值就地归一为 schema 默认（off/slider/db.DefaultHumanVerifyTTL/
+	// "[]"，归一值单源治理常量）——否则阶段归零写入的显式默认值 vs 存量空串
+	// 产生「→off」幽灵 delta（审计误报变更）。
 	// 归一直接落在 stored 字段上（守卫以 stored.<Field> 选择器锚定 delta 覆盖，
 	// 用局部变量会脱离静态对账面）。
 	if stored.HumanVerifyMode == "" {
@@ -2870,7 +2871,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 		stored.HumanVerifyType = "slider"
 	}
 	if stored.HumanVerifyTTL == 0 {
-		stored.HumanVerifyTTL = 30
+		stored.HumanVerifyTTL = db.DefaultHumanVerifyTTL
 	}
 	if len(stored.HumanExemptPaths) == 0 {
 		stored.HumanExemptPaths = json.RawMessage("[]")
@@ -6565,6 +6566,12 @@ func (h *Handlers) SetIP2RegionV6Enabled(c *gin.Context) {
 	// 整表替换静默回滚（开关「自己弹回」），或撞写锁 30s 后 500——与同表
 	// auto-update/schedule 端点同族 409 fast-fail。门先于 body 解析。
 	if rejectWriteDuringImport(c, "backup.importInProgressToggleIPv6GeoDB") {
+		return
+	}
+	// 与同族写端点同口径：超限请求体在绑定解析前按「请求体过大」413 拒绝
+	// （guardConfiguredJSONBody 家族），不得把超限交给 ShouldBindJSON 折成
+	// 400 的另一类结果。
+	if !guardConfiguredJSONBody(c) {
 		return
 	}
 	var req struct {

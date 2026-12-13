@@ -297,6 +297,8 @@ import {
   buildChannelStyleConfig, channelStyleExtras, channelStyleFormFrom, emptyChannelStyleForm, parseStyleConfig,
 } from '@/utils/channelStyle'
 import { channelEditPayload, channelTargetKey } from '@/utils/channelEdit'
+import { channelTypeLabel } from '@/utils/channelType'
+
 import { channelHealthState, type ChannelHealthState } from '@/utils/channelHealth'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
@@ -379,14 +381,7 @@ const typeIcon = (typ: NotificationChannelType) => {
     default: return ChatDotRound
   }
 }
-const typeLabel = (typ: NotificationChannelType | undefined): string => {
-  switch (typ) {
-    case 'webhook': return t('app.notification.channels.typeWebhook')
-    case 'email': return t('app.notification.channels.typeEmail')
-    case 'feishu': return t('app.notification.channels.typeFeishu')
-    default: return t('app.notification.channels.typeQQ')
-  }
-}
+const typeLabel = (typ: NotificationChannelType | string | undefined): string => channelTypeLabel(t, typ)
 const targetLabelShort = (typ: NotificationChannelType): string => {
   switch (typ) {
     case 'webhook': return 'URL'

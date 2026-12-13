@@ -42,7 +42,7 @@ test('侧栏接线：通知中心菜单项紧跟 API 密钥之后（铃铛图标
   assert.match(navItems, /navNotifications/, '侧栏文案必须走 navNotifications 词条')
 })
 
-test('通知页五 tab 投影：概览/规则/通道/投递/邮件服务', () => {
+test('通知页五 tab 投影：概览/规则/通道/投递/通知设置', () => {
   const text = code('src/views/notifications/NotificationCenter.vue')
   assert.match(text, /el-tabs/, '必须使用 tabs')
   // 取数失败由页面自己的错误条呈现（silent），调用形态允许携带请求选项。
@@ -88,11 +88,10 @@ test('规则编辑契约：行内草稿保存+每通道模板部分更新，不�
   assert.doesNotMatch(tplBlock, /enabled: true/, '模板保存不得强制启用规则')
   assert.doesNotMatch(tplBlock, /body_template:/, '每通道模板取代单一 body_template 直写')
   assert.match(tplBlock, /ElMessageBox\.confirm/, '模板保存需确认（取消不写）')
-  // 卡头统一保存：事件/通道两键部分更新 + 确认 + MFA 感知成功提示（级别不回传：后端保留
-  // 逐事件级别，回传组聚合级别会让新勾选的 info 级事件永不投递）
+  // 卡头统一保存：事件/通道部分更新（多级聚合事件可带逐事件 event_min_levels，禁止回传组级 min_level）
   const rowBlock = text.slice(text.indexOf('const anyRuleDirty'), text.indexOf('const cancelAllRuleDrafts'))
-  assert.match(rowBlock, /events: d\.events, channel_ids: d\.channel_ids \}/, '卡头保存只提交事件/通道两键')
-  assert.doesNotMatch(rowBlock, /min_level/, '卡头保存不得回传级别')
+  assert.match(rowBlock, /events: d\.events,[\s\S]*channel_ids: d\.channel_ids/, '卡头保存提交事件与通道')
+  assert.doesNotMatch(rowBlock, /\bmin_level\b/, '卡头保存不得回传组级 min_level')
   assert.match(rowBlock, /ElMessageBox\.confirm/, '卡头保存需确认（取消不写）')
   assert.match(rowBlock, /mfaAwareSuccess/, '卡头保存成功经 MFA 感知提示')
   // 摘要卡保存：项目/通道/时间三键部分更新 + 确认
@@ -100,9 +99,9 @@ test('规则编辑契约：行内草稿保存+每通道模板部分更新，不�
   assert.match(dailyBlock, /items: d\.items, channel_ids: d\.channel_ids, send_time: d\.send_time/, '卡保存只提交项目/通道/时间三键')
   assert.match(dailyBlock, /ElMessageBox\.confirm/, '卡保存需确认（取消不写）')
   assert.match(dailyBlock, /mfaAwareSuccess/, '卡保存成功经 MFA 感知提示')
-  // 最低级别列已下线：行草稿不承载级别、保存不回传（后端保留逐事件级别）
+  // 最低级别列已下线：行草稿不承载组级 min_level
   assert.doesNotMatch(text, /app\.notification\.rules\.minLevel/, '最低级别列已下线')
-  assert.doesNotMatch(member(text, 'const newRuleDraft ='), /min_level/, '行草稿不承载级别')
+  assert.doesNotMatch(member(text, 'const newRuleDraft ='), /\bmin_level\b/, '行草稿不承载组级 min_level')
   // 事件/发送至列=点击浮层内的 bordered 多选（绑定行草稿；停用/会话待刷新禁选，未测仅提示）
   assert.match(text, /<el-popover[^>]*trigger="click"/, '事件/发送至列必须为点击浮层多选')
   assert.match(text, /el-checkbox-group v-model="ruleDraftOf\(asRule\(row\)\)\.events"/, '事件列必须为浮层多选（绑定行草稿）')
@@ -367,8 +366,9 @@ test('通知中心全源码接线：REST 端点全量 + 预览防抖 + 模板单
   assert.match(nc, /const rulesUrl = isAdmin\.value && rulesUserId\.value > 0 \? `\/notification\/rules\?user_id=\$\{rulesUserId\.value\}` : '\/notification\/rules'/, '规则端点与用户筛选参数')
   assert.match(nc, /const ruleWriteUrl = \(ruleId: string\): string =>/, '规则写端点单源（含用户筛选参数）')
   assert.match(nc, /request\.post\(ruleWriteUrl\(/, '规则部分更新必须走 ruleWriteUrl')
-  // 日报测试/预览
-  assert.match(nc, /request\.post\('\/notification\/daily\/test'/, '日报测试发送端点')
+  // 日报测试/预览（管理员代管视角携带 ?user_id）
+  assert.match(nc, /\/notification\/daily\/test\?user_id=\$\{rulesUserId\.value\}/, '日报测试发送端点（代管视角）')
+  assert.match(nc, /request\.post\(dailyTestUrl, \{\}\)/, '日报测试发送经 dailyTestUrl 调用')
   assert.match(nc, /request\.post<[^>]*>\('\/notification\/daily\/preview'/, '日报预览端点')
   // 通道样式保存（每日摘要弹框的多 tab 保存路径）
   assert.match(nc, /request\.put\(`\/notification\/channels\/\$\{ch\.id\}`, \{ style_config: style \}\)/, '通道样式保存端点')
@@ -437,12 +437,14 @@ test('通知设置 DTO 与后端 JSON 同形：api_enabled/数值阈值，无 qq
   const types = code('src/types/notifications.ts')
   const settings = section(types, 'interface NotificationSettings {', '\n}')
   assert.match(settings, /api_enabled:\s*boolean/, '后端 GET 返回 api_enabled（Keys 全局开关消费）')
+  assert.match(settings, /attack_info_at:\s*number/, '信息阈值后端是 int（JSON number）')
   assert.match(settings, /attack_warn_at:\s*number/, '阈值后端是 int（JSON number），不得声明 string')
   assert.match(settings, /attack_critical_at:\s*number/, '阈值后端是 int（JSON number）')
   assert.doesNotMatch(settings, /wx_bot_cred_configured/, '后端不回显 wx 凭据布尔（凭据单源=扫码绑定）')
   assert.doesNotMatch(settings, /\bqq:\s*\{/, '后端不回显 qq 凭据对象（已删除手工字段）')
   const payload = section(types, 'export interface NotificationSettingsPayload {', '\n}')
   assert.match(payload, /api_enabled\?:\s*boolean/, 'PUT 支持 api_enabled')
+  assert.match(payload, /attack_info_at\?:\s*number/, 'PUT 信息阈值是 int')
   assert.match(payload, /attack_warn_at\?:\s*number/, 'PUT 阈值是 int')
   assert.match(payload, /attack_critical_at\?:\s*number/, 'PUT 阈值是 int')
   assert.doesNotMatch(payload, /\bqq\?:\s*\{/, 'PUT 不接受 qq 凭据（后端没有该路径）')

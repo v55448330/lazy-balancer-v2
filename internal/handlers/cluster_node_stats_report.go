@@ -36,9 +36,11 @@ func (h *Handlers) HandleClusterNodeStatsReport(c *gin.Context) {
 	if !h.requireMaster(c) {
 		return
 	}
-	// 统计窗口 [今日-2, 今日]（配置时区）：槽点上报昨日块，留两日迟到重试
-	// 余量；未来日期与更早日期直接 400——否则未来行永不被保留窗口清理
-	//（只删旧行），成为永久脏数据。
+	// 统计窗口 [今日-2, 今日]（配置时区）：未来日期与更早日期直接 400——否则
+	// 未来行永不被保留窗口清理（只删旧行），成为永久脏数据。窗口下界留到
+	// 今日-2 只为兼容时区边界与手动/延迟重试调用（如运维手工重放昨日块），
+	// 不是补报队列：从节点自动上报任务每日 00:05 单槽只报「昨日」块（见
+	// notification_tasks.go nextNodeStatsSlot），两天前的数据不会由自动任务补报。
 	if !clusterNodeStatsDateInWindow(date) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cluster.statsDateOutOfWindow"))
 		return

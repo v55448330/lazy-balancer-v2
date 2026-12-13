@@ -108,9 +108,17 @@ test('C1 分片响应：首片退化 200 不被末片成功覆盖', () => {
   assert.ok(merged?.message?.includes(CADDY_APPLY_FAILED_MARKER))
 })
 
-test('C2 分片响应：多片退化合并为一条并标注片数，重复后缀去重', () => {
+test('C2 分片响应：多片退化合并为一条并按真实失败分片数计数（不因同文案折叠少报）', () => {
   const duplicated = mergeBulkResults([{ message: DEGRADED }, undefined, { message: DEGRADED }])
-  assert.equal(duplicated?.message, DEGRADED)
+  assert.ok(duplicated?.message?.startsWith(DEGRADED))
+  assert.match(duplicated?.message ?? '', /另有 1 个分片同样应用失败/)
+  const mixed = mergeBulkResults([
+    { message: DEGRADED },
+    { message: DEGRADED },
+    { message: `已提交；但${CADDY_APPLY_FAILED_MARKER}：超时` },
+  ])
+  assert.ok(mixed?.message?.startsWith(DEGRADED))
+  assert.match(mixed?.message ?? '', /另有 2 个分片同样应用失败/)
   const distinct = mergeBulkResults([
     { message: DEGRADED },
     { message: `已提交；但${CADDY_APPLY_FAILED_MARKER}：超时` },
@@ -118,6 +126,7 @@ test('C2 分片响应：多片退化合并为一条并标注片数，重复后�
   assert.ok(distinct?.message?.startsWith(DEGRADED))
   assert.match(distinct?.message ?? '', /另有 1 个分片同样应用失败/)
 })
+
 
 test('C3 分片响应：无退化时保持末片文案；空输入返回 undefined', () => {
   assert.deepEqual(mergeBulkResults([{ message: 'a' }, { message: 'b' }]), { message: 'b' })

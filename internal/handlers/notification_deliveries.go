@@ -255,6 +255,8 @@ func (h *Handlers) ListNotificationDeliveries(c *gin.Context) {
 // ResendNotificationDelivery POST /notification/deliveries/:id/resend——
 // 属主或管理员把失败态投递（failed / dead / partial）重置回 pending 并唤醒投递
 // 循环；已送达的投递没有重发语义（重发=同一消息再发一遍）。按用户限流。
+// 通道测试行（event_type=channel.test）一律 409 拒绝：测试是手动即时外发留痕，
+// 重发会把同一条测试广播到全部订阅通道（底层 ResendDelivery 同门拒绝）。
 // body {"failed_only": bool}：failed_only 且 partial 时只重发失败通道
 // （retry_channel_ids 过滤，派发消费后清空）；否则重发全部通道。空 body=全量。
 // 审计详情=投递标题+通道名（禁「投递 #id」形态）。
@@ -278,8 +280,8 @@ func (h *Handlers) ResendNotificationDelivery(c *gin.Context) {
 	uid := contextUserID(c)
 	admin := isAdminRequest(c)
 	var owner int64
-	var status, title string
-	if err := db.DB.QueryRow(`SELECT user_id, status, title FROM notification_deliveries WHERE id=?`, id).Scan(&owner, &status, &title); err != nil {
+	var status, title, eventType string
+	if err := db.DB.QueryRow(`SELECT user_id, status, title, event_type FROM notification_deliveries WHERE id=?`, id).Scan(&owner, &status, &title, &eventType); err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.deliveryReadFailed", err))
 			return
@@ -289,6 +291,12 @@ func (h *Handlers) ResendNotificationDelivery(c *gin.Context) {
 	}
 	if owner != uid && !admin {
 		c.JSON(http.StatusForbidden, apimsg.Envelope(403, "notify.canOnlyResendOwnDelivery"))
+		return
+	}
+	if eventType == "channel.test" {
+		// 通道测试行不可重发（测试=手动即时外发，重发=再广播一遍）；
+		// 放在状态机之前——测试行无论 sent/failed 都没有重发语义。
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, "notify.channelTestNotResendable"))
 		return
 	}
 	if status == "pending" {

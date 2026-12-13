@@ -45,6 +45,7 @@ const STACK_VIEWS = [
   'src/views/settings/TaskMonitor.vue',
   'src/views/notifications/ChannelCards.vue',
   'src/views/settings/AccessStatsCards.vue',
+  'src/views/notifications/SystemCredentials.vue',
   'src/views/settings/BasicSettings.vue',
   'src/views/settings/ClusterSettings.vue',
   'src/views/settings/FreeCertificates.vue',
@@ -53,7 +54,6 @@ const STACK_VIEWS = [
 /** 单卡子视图：根必须是 SectionCard（卡头唯一形态）。 */
 const SINGLE_CARD_VIEWS = [
   'src/views/notifications/DeliveryLog.vue',
-  'src/views/notifications/SystemCredentials.vue',
   'src/views/settings/CaddyGlobalSettings.vue',
   'src/views/settings/McpSessionsCard.vue',
   'src/views/settings/cluster/ClusterMasterPanel.vue',

@@ -94,11 +94,11 @@ test('tab 重入刷新：三子组件挂 ref，activeTab 切换调用其实例�
   const center = code(`${NOTIFICATIONS}/NotificationCenter.vue`)
   assert.match(center, /<ChannelCards ref="channelCardsRef" \/>/, '通道卡必须挂 ref（否则重入陈旧）')
   assert.match(center, /<DeliveryLog ref="deliveryLogRef" \/>/, '投递记录必须挂 ref')
-  assert.match(center, /<SystemCredentials ref="systemCredentialsRef" \/>/, '邮件服务必须挂 ref')
+  assert.match(center, /<SystemCredentials ref="systemCredentialsRef" \/>/, '通知设置必须挂 ref')
   const watchTab = section(center, 'watch(activeTab,', '\n})')
   assert.match(watchTab, /channelCardsRef\.value\?\.fetchChannels\(/, '切回通道 tab 必须静默重取')
   assert.match(watchTab, /deliveryLogRef\.value\?\.fetchDeliveries\(\)/, '切回投递 tab 必须重取')
-  assert.match(watchTab, /systemCredentialsRef\.value\?\.fetchSettings\(\)/, '切回邮件服务 tab 必须重取')
+  assert.match(watchTab, /systemCredentialsRef\.value\?\.fetchSettings\(\)/, '切回通知设置 tab 必须重取')
   assert.match(watchTab, /fetchRules\(false\)/, '规则 tab 行为保持不变')
   // 被消费的三个 expose 必须仍在子组件里（脚本侧契约）
   assert.match(code(`${NOTIFICATIONS}/ChannelCards.vue`), /defineExpose\(\{ fetchChannels \}\)/)

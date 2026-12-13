@@ -34,7 +34,9 @@
         <template #default="scope">
           <div class="ch-expand">
             <div v-for="ch in scope.row.channels" :key="ch.channel_id" class="ch-expand-row">
-              <StatusTag :tone="sessionSentTone(ch.status)" class="ch-expand-name">{{ ch.channel_name }}</StatusTag>
+              <StatusTag tone="info" class="ch-expand-type">{{ channelTypeLabel(t, ch.channel_type) }}</StatusTag>
+
+              <span class="ch-expand-name" :title="ch.channel_name">{{ ch.channel_name }}</span>
               <StatusTag :tone="channelStatusTone(ch.status)">{{ channelStatusLabel(ch.status) }}</StatusTag>
               <span class="ch-expand-error" :class="{ 'ch-expand-error-failed': ch.status !== 'sent' }">{{ channelErrorText(ch) }}</span>
               <span class="ch-expand-dur">{{ ch.duration_ms ? ch.duration_ms + ' ms' : '—' }}</span>
@@ -138,7 +140,8 @@ import type {
   NotificationDelivery,
 } from '@/types/notifications.ts'
 import StatusTag from '@/components/common/StatusTag.vue'
-import { channelStatusTone, deliveryLevelTone, deliveryStatusTone, sessionSentTone } from '@/utils/statusTone'
+import { channelStatusTone, deliveryLevelTone, deliveryStatusTone } from '@/utils/statusTone'
+import { channelTypeLabel } from '@/utils/channelType'
 
 const { t, tm } = useI18n()
 
@@ -197,7 +200,9 @@ const channelCount = (row: { channels?: { status: string }[] }, success: boolean
   return chs.filter(ch => (ch.status === 'sent') === success).length
 }
 
-const isResendable = (row: NotificationDelivery): boolean => RESENDABLE.includes(row.status) || row.status === 'partial'
+// 通道测试留痕行是一次性连通性回执，不支持经事件投递管线重发（避免误播到全部通道）。
+const isResendable = (row: NotificationDelivery): boolean =>
+  row.event_type !== 'channel.test' && (RESENDABLE.includes(row.status) || row.status === 'partial')
 
 const fetchDeliveries = async (): Promise<void> => {
   const seq = ++deliveriesRequestSeq
@@ -279,7 +284,9 @@ defineExpose({ fetchDeliveries })
 /* 展开行：分通道投递结果（通道-状态-错误一一对应） */
 .ch-expand { padding: 4px 12px 8px 32px; display: flex; flex-direction: column; gap: 6px; }
 .ch-expand-row { display: flex; align-items: center; gap: 8px; min-height: 24px; }
-.ch-expand-name { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.ch-expand-type { flex: none; }
+.ch-expand-name { flex: none; max-width: 220px; font-size: 13px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .ch-expand-dur { flex: none; color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 .ch-expand-error { font-size: 12px; line-height: 1.5; color: var(--text-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 .ch-expand-error-failed { color: var(--el-color-danger-dark-2); }

@@ -198,7 +198,7 @@ func TestBlockedWarnThresholdNotBelowInfo(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	warnAt, criticalAt := BlockedThresholds()
+	_, warnAt, criticalAt := BlockedThresholdsAll()
 	if warnAt < MinBlockedWarnAt {
 		t.Fatalf("warn 阈值=%d < info 起点 %d（窗口会先 warn 后 info）", warnAt, MinBlockedWarnAt)
 	}

@@ -41,9 +41,10 @@ type cfServer struct {
 	// accountVerify/accountVerifyStatus 是 /accounts/{id}/tokens/verify 的
 	// 逐账户形态：status 缺省 active；statusHTTP 非 0/200 时按该状态返回
 	// 错误体（token 对该账户无验证权限的真实形态）。
-	accountVerify       map[string]string
-	accountVerifyStatus map[string]int
-	overrides           map[string]cfResponse
+	accountVerify              map[string]string
+	accountVerifyStatus        map[string]int
+	accountVerifyErrorMessages map[string]string
+	overrides                  map[string]cfResponse
 	// scriptedRecordPages 非 nil 时按页下发预制包络体（页 i = 第 i-1 个元素，
 	// 越界回退最后一个）——构造「中途短页 + total 显示仍有后续」的厂商观测
 	// 形态（页间漂移/服务端单页容量波动）。
@@ -235,7 +236,13 @@ func (s *cfServer) handle(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasPrefix(sub, "/accounts/") && strings.HasSuffix(sub, "/tokens/verify"):
 		accountID := strings.Split(strings.TrimPrefix(sub, "/accounts/"), "/")[0]
 		if status, ok := s.accountVerifyStatus[accountID]; ok && status != http.StatusOK {
-			s.writeError(w, status, 1000, "Invalid API Token")
+			message := "Invalid API Token"
+			if s.accountVerifyErrorMessages != nil {
+				if custom, ok := s.accountVerifyErrorMessages[accountID]; ok {
+					message = custom
+				}
+			}
+			s.writeError(w, status, 1000, message)
 			return
 		}
 		resultStatus := s.accountVerify[accountID]

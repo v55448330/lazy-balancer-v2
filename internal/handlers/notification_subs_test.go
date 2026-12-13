@@ -36,6 +36,7 @@ func newNotificationTestRouter(h *Handlers, uid int64, role string) *gin.Engine 
 	r.POST("/notification/deliveries/:id/resend", h.ResendNotificationDelivery)
 	r.GET("/notification/settings", h.GetNotificationSettings)
 	r.PUT("/notification/settings", h.UpdateNotificationSettings)
+	r.POST("/notification/daily/test", h.TestNotificationDaily)
 	r.POST("/notification/daily/trigger", h.TriggerNotificationDaily)
 	r.POST("/notification/settings/smtp-test", h.TestSMTPSettings)
 	return r

@@ -1,9 +1,11 @@
 package notify
 
 // 拦截聚合降噪（sec.blocked_aggregate）：滚动窗口（默认 5 分钟，进程内
-// 状态）内，每个级别至多一条——低于最低阈值（默认 10 次）不通知；跨过
-// 10/50/200 时分别补 info/warn/critical，窗口关闭时只补发未发级别。
-// 单次扫描或零星拦截不再触发通知，避免绕过最低阈值。
+// 状态）窗末单发最高级别 1 条——低于 info 阈值（默认 10 次）不通知；
+// info≤count<warnAt → info、warnAt≤count<criticalAt → warn、
+// count≥criticalAt → critical，每窗至多 1 条（与挑战聚合 sec.challenge_summary
+// 同形态）。窗内不逐级补发：中途发布把一次持续攻击拆成多条逐级告警，
+// 窗末单发既降噪又保留最终严重度。
 //
 // 聚合正文同时披露挑战数与自动封禁数：挑战（action=challenged）由摄取
 // 主路径与 IPC 路径经 RecordChallengeEvent 计数；自动封禁在
@@ -29,14 +31,13 @@ const (
 
 )
 
-// MinBlockedWarnAt 拦截聚合 warn 阈值下限=info 起点。低于它时 warn 会在
-// info 之前触发，同一窗口出现 warn→info 的级别倒序（配置/校验单源）。
-const MinBlockedWarnAt = blockedInfoAt
+// MinBlockedInfoAt 拦截聚合 info 阈值下限=1（低于 1 会让窗末判级永不触发，
+// 告警静默消失；配置/校验单源）。
+const MinBlockedInfoAt = 1
 
-// blockedThresholdsFn 阈值来源（测试缝；生产=BlockedThresholds，读取
-// notify_settings）。窗口开启时取一次——窗口内配置变更下一窗口生效，
-// 避免每个拦截事件都查一次库。
-var blockedThresholdsFn = BlockedThresholds
+// MinBlockedWarnAt 两档口径（无 info 键）存量配置的 warn 阈值下限=info 起点：
+// 读侧对存量值仍按它抬升（写侧新口径为三档严格递增，不再使用本下限）。
+const MinBlockedWarnAt = blockedInfoAt
 
 type blockedWindowState struct {
 	start      time.Time
@@ -46,10 +47,8 @@ type blockedWindowState struct {
 	topRule    map[string]int
 	topIP      map[string]int
 	topPath    map[string]int
-	// infoAt 为最低触发阈值；warnAt/criticalAt 在窗口开启时快照。
+	// 三档阈值在窗口开启时快照（BlockedThresholdsAll 严格递增校验后回传）。
 	infoAt, warnAt, criticalAt int
-	// 已发布的级别（每级别至多一条）：info 恒随首条发出。
-	infoSent, warnSent, criticalSent bool
 }
 
 var (
@@ -59,17 +58,18 @@ var (
 	blockedFlushCh   chan struct{}
 )
 
-// RecordBlockedEvent 安全事件摄取拦截分支调用：计数 + 按级别发布（首发
-// info / 跨阈值升级各一条）。ruleName 为命中规则名（TOP 统计维度）。发布
-// 恒走包级 Publish（无发布器注入缝）——需要隔离断言时以包级总线状态为准。
+// RecordBlockedEvent 安全事件摄取拦截分支调用：计数（窗内静默），仅在窗口
+// 跨期切换时随返回值带出旧窗结算事件（窗末单发）。ruleName 为命中规则名
+// （TOP 统计维度）。发布恒走包级 Publish（无发布器注入缝）——需要隔离断言
+// 时以包级总线状态为准。
 func RecordBlockedEvent(ruleName, clientIP, path string) {
 	for _, evt := range recordBlocked(ruleName, clientIP, path) {
 		Publish(evt)
 	}
 }
 
-// recordBlocked 计数并返回本轮需要发布的事件（0-1 条；纯内存，便于单测
-// 直接断言级别与文案而不依赖总线）。调用方负责发布。
+// recordBlocked 窗内累计计数，返回需要发布的事件（仅窗口跨期时带旧窗结算
+// 1 条；纯内存，便于单测直接断言级别与文案而不依赖总线）。调用方负责发布。
 func recordBlocked(ruleName string, extra ...string) []Event {
 	blockedInitWheel.Do(func() {
 		blockedFlushCh = make(chan struct{})
@@ -78,11 +78,22 @@ func recordBlocked(ruleName string, extra ...string) []Event {
 	blockedMu.Lock()
 	defer blockedMu.Unlock()
 	now := time.Now()
-	if blockedCurrent == nil || now.Sub(blockedCurrent.start) >= blockedWindow {
-		warnAt, criticalAt := blockedThresholdsFn()
+	var settled []Event
+	if blockedCurrent != nil && now.Sub(blockedCurrent.start) >= blockedWindow {
+		// 窗口跨期且 flush 尚未跑：先结算旧窗（窗末单发），不让旧窗数据被
+		// 新窗覆盖丢失；再开新窗。新窗首条累计低于阈值，本轮不会再结算。
+		if evt := buildBlockedWindowEvent(blockedCurrent); evt != nil {
+			settled = append(settled, *evt)
+		}
+		blockedCurrent = nil
+	}
+	if blockedCurrent == nil {
+		// 阈值在窗口开启时取一次快照：窗口内配置变更下一窗口生效，且不必
+		// 每个拦截事件都查一次库。
+		infoAt, warnAt, criticalAt := BlockedThresholdsAll()
 		blockedCurrent = &blockedWindowState{
 			start: now, topRule: map[string]int{}, topIP: map[string]int{}, topPath: map[string]int{},
-			infoAt: blockedInfoAt, warnAt: warnAt, criticalAt: criticalAt,
+			infoAt: infoAt, warnAt: warnAt, criticalAt: criticalAt,
 		}
 	}
 	w := blockedCurrent
@@ -102,18 +113,7 @@ func recordBlocked(ruleName string, extra ...string) []Event {
 			w.topPath[path]++
 		}
 	}
-	switch {
-	case w.criticalAt > 0 && w.count >= w.criticalAt && !w.criticalSent:
-		w.criticalSent = true
-		return []Event{blockedEventAtLevel(w, LevelCritical)}
-	case w.warnAt > 0 && w.count >= w.warnAt && !w.warnSent:
-		w.warnSent = true
-		return []Event{blockedEventAtLevel(w, LevelWarn)}
-	case w.infoAt > 0 && w.count >= w.infoAt && !w.infoSent:
-		w.infoSent = true
-		return []Event{blockedEventAtLevel(w, LevelInfo)}
-	}
-	return nil
+	return settled
 }
 
 // RecordChallengeEvent 摄取到 action=challenged 事件时调用（主路径与 IPC
@@ -194,36 +194,33 @@ func blockedFlushLoop() {
 	}
 }
 
-// takeBlockedWindowEvent 取走当前窗口并返回需要补发的汇总事件（无=不发布）。
-// 单次拦截窗口只有首发 info，flush 不再追加（降噪核心）；已发级别不重复。
+// buildBlockedWindowEvent 窗口结算：窗末按累计数判最高级别单发 1 条
+// （count < infoAt 不发布；info/warn/critical 三档见 BlockedThresholdsAll）。
+// flush 结算与 recordBlocked 跨期结算共用，保证每窗至多 1 条且不丢数据。
+func buildBlockedWindowEvent(w *blockedWindowState) *Event {
+	if w == nil || w.count == 0 {
+		return nil
+	}
+	infoAt := w.infoAt
+	if infoAt <= 0 {
+		infoAt = blockedInfoAt
+	}
+	if w.count < infoAt {
+		return nil // 低于最低阈值：不发布
+	}
+	evt := blockedEventAtLevel(w, blockedWindowLevel(w))
+	return &evt
+}
+
+// takeBlockedWindowEvent 取走当前窗口并结算（窗末单发最高级别 1 条，无=
+// 不发布）。recordBlocked 跨期已结算的旧窗不经此路径（指针已切换，无二次
+// 发布）。
 func takeBlockedWindowEvent() *Event {
 	blockedMu.Lock()
 	w := blockedCurrent
 	blockedCurrent = nil
 	blockedMu.Unlock()
-	if w == nil || w.count == 0 {
-		return nil
-	}
-	if w.count < w.infoAt && w.warnAt > w.count && w.criticalAt > w.count {
-		return nil // 低于最低阈值：不补发
-	}
-	level := blockedWindowLevel(w)
-	switch level {
-	case LevelCritical:
-		if w.criticalSent {
-			return nil
-		}
-	case LevelWarn:
-		if w.warnSent {
-			return nil
-		}
-	default:
-		if w.infoSent {
-			return nil
-		}
-	}
-	evt := blockedEventAtLevel(w, level)
-	return &evt
+	return buildBlockedWindowEvent(w)
 }
 
 func flushBlockedWindow() {
@@ -236,7 +233,7 @@ func flushBlockedWindow() {
 func blockedWindowLevel(w *blockedWindowState) Level {
 	warnAt, criticalAt := w.warnAt, w.criticalAt
 	if warnAt <= 0 || criticalAt <= 0 {
-		warnAt, criticalAt = blockedThresholdsFn()
+		_, warnAt, criticalAt = BlockedThresholdsAll()
 	}
 	if criticalAt > 0 && w.count >= criticalAt {
 		return LevelCritical
@@ -347,10 +344,11 @@ func recordChallengeSummary(reason, ip string, failed bool) {
 	defer challengeMu.Unlock()
 	now := time.Now()
 	if challengeCurrent == nil || now.Sub(challengeCurrent.start) >= blockedWindow {
-		warnAt, criticalAt := blockedThresholdsFn()
+		// 与拦截聚合同源读三档阈值（配置的 info 档对挑战摘要同样生效）。
+		infoAt, warnAt, criticalAt := BlockedThresholdsAll()
 		challengeCurrent = &challengeWindowState{
 			start: now, topReason: map[string]int{}, topIP: map[string]int{},
-			infoAt: blockedInfoAt, warnAt: warnAt, criticalAt: criticalAt,
+			infoAt: infoAt, warnAt: warnAt, criticalAt: criticalAt,
 		}
 	}
 	w := challengeCurrent

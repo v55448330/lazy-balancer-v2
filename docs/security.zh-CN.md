@@ -28,7 +28,7 @@ Caddy 审计写侧通过 Unix socket 把审计事务直接交给面板入库（D
 | WAF 引擎 | Coraza v3 (coraza-caddy v2.6.2) |
 | 规则集 | OWASP CRS v4.28.0（镜像内置）；运行期可手动/自动更新，实际版本可能更高 |
 | GeoIP | IP2Region v3.17.0（镜像内置，中国省级，IPv4；IPv6 库同代内置，开关见下方说明）；运行期自动更新跟随上游 `releases/latest` |
-| CC 防护（lb_human） | 面板内置插件，随镜像构建（无独立版本号）；阶段 2 · 人机挑战 + CC 异常检测。原阶段 2 配额限流已下线（caddy-ratelimit 插件仍随镜像编译，但不再参与安全链渲染） |
+| CC 防护（lb_human） | 面板内置插件，随镜像构建（无独立版本号）；阶段 2 · 人机挑战 + CC 异常检测。原阶段 2 配额限流已下线（caddy-ratelimit 插件已不再随镜像编译，镜像插件清单见 Dockerfile：l4/transform-encoder/ntlm-transport/coraza-caddy 与面板内置插件，不含 caddy-ratelimit） |
 
 > 地域规则的 IPv4 判定始终生效。IPv6 支持可开关（「规则集 → IP 地理库 → 更新 IP 库」内的「IPv6 数据源」开关，`v6_enabled`，默认关闭）：**开启且 IPv6 库可用**时，IPv6 客户端与 IPv4 同语义真实解析（海外精确到国家、国内精确到省）；**关闭（默认）或库不可用**时，IPv6 按「海外」处理（fail-closed）。开启会收窄既有「拦截海外」策略对 IPv6 客户端的兜底面（真实中国 IPv6 客户端从拦截转为放行），属阻断语义变化，须由用户显式决定。IP 库未安装时地域规则不可启用。
 >

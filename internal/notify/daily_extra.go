@@ -119,18 +119,25 @@ func joinLimitRows(rows [][2]string) string {
 	return strings.Join(parts, "\n")
 }
 
-// formatBytes 字节数→人类可读（GB/MB/KB/B）。
+// formatBytes 字节数→人类可读（KB/MB/GB/TB/PB/EB）。单位串 KMGTPE 共 6 位，
+// exp 先钳制到最大单位下标再按钳制后的 exp 重算除数：≥1 PiB 的原实现以
+// "KMGT"[exp] 取下标越界 panic（日报渲染整页失败），MaxInt64 的除数连乘也会
+// 越界失真。
 func formatBytes(n int64) string {
 	const unit = 1024
 	if n < unit {
 		return fmt.Sprintf("%d B", n)
 	}
-	div, exp := int64(unit), 0
-	for m := n / unit; m >= unit; m /= unit {
-		div *= unit
+	const units = "KMGTPE"
+	exp := 0
+	for m := n / unit; m >= unit && exp < len(units)-1; m /= unit {
 		exp++
 	}
-	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGT"[exp])
+	if exp >= len(units) {
+		exp = len(units) - 1
+	}
+	div := int64(unit) << (exp * 10)
+	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), units[exp])
 }
 
 // formatUptime 时长→「N 天 H 小时」/「H 小时 M 分」。

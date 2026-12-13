@@ -27,6 +27,7 @@ const (
 	KeyAPIEnabled       = "notify.api_enabled" // REST API 密钥接入全局开关（与 MCP 对称；缺省启用）
 	KeyAttackWarnAt     = "notify.attack_warn_at"
 	KeyAttackCriticalAt = "notify.attack_critical_at"
+	KeyAttackInfoAt     = "notify.attack_info_at"
 )
 
 // GetSetting 取单键值（未配置/库不可用返回空串）。
@@ -146,25 +147,48 @@ func APIEnabled() bool {
 	return v == "" || v == "1"
 }
 
-// BlockedThresholds 拦截聚合升级阈值（滚动窗口累计 ≥warn→warn、
-// ≥critical→critical）。设置缺省/非法（非正数或 critical≤warn）回落内置
-// 默认——阈值失效不得让告警静默消失或全部升级。
-func BlockedThresholds() (warnAt, criticalAt int) {
-	warnAt, criticalAt = blockedWarnAt, blockedCriticalAt
-	m := GetSettings(KeyAttackWarnAt, KeyAttackCriticalAt)
-	if w, err := strconv.Atoi(m[KeyAttackWarnAt]); err == nil && w > 0 {
+// BlockedThresholdsAll 拦截聚合三档阈值（窗末判级：count < infoAt 不发布、
+// infoAt≤count<warnAt → info、warnAt≤count<criticalAt → warn、
+// count≥criticalAt → critical）。带 info 键的配置按三档严格递增校验
+// （1 ≤ info < warn < critical），非法整体回落内置默认 10/50/200——阈值失效
+// 不得让告警静默消失或全部升级；拒绝而非静默抬升（写侧同口径校验，GET 回读
+// 与保存值必须一致）。
+func BlockedThresholdsAll() (infoAt, warnAt, criticalAt int) {
+	m := GetSettings(KeyAttackInfoAt, KeyAttackWarnAt, KeyAttackCriticalAt)
+	if _, hasInfo := m[KeyAttackInfoAt]; !hasInfo {
+		// 两档口径时代落库的配置（无 info 键）：保持原语义——info 档=内置
+		// 起点，warn 沿用旧下限（≥ 起点，允许等于：窗末按已达最高级别判级，
+		// 与旧版「第 10 次同时达 info/warn」等价）。不得按新口径把 warn=10
+		// 判非法而整体回落 50/200，那会把存量部署的警告阈值静默抬高。
+		infoAt, warnAt, criticalAt = blockedInfoAt, blockedWarnAt, blockedCriticalAt
+		if w, err := strconv.Atoi(m[KeyAttackWarnAt]); err == nil && w > 0 {
+			warnAt = w
+		}
+		if c, err := strconv.Atoi(m[KeyAttackCriticalAt]); err == nil && c > 0 {
+			criticalAt = c
+		}
+		if warnAt < MinBlockedWarnAt {
+			warnAt = MinBlockedWarnAt
+		}
+		if criticalAt <= warnAt {
+			return blockedInfoAt, blockedWarnAt, blockedCriticalAt
+		}
+		return infoAt, warnAt, criticalAt
+	}
+	// 起始=内置默认；带 info 键的配置数字照单全收后三档整体校验严格递增
+	// ——存量脏值（0/负数/倒挂）不做逐键抬升，整体回落内置默认。
+	infoAt, warnAt, criticalAt = blockedInfoAt, blockedWarnAt, blockedCriticalAt
+	if v, err := strconv.Atoi(m[KeyAttackInfoAt]); err == nil {
+		infoAt = v
+	}
+	if w, err := strconv.Atoi(m[KeyAttackWarnAt]); err == nil {
 		warnAt = w
 	}
-	if c, err := strconv.Atoi(m[KeyAttackCriticalAt]); err == nil && c > 0 {
+	if c, err := strconv.Atoi(m[KeyAttackCriticalAt]); err == nil {
 		criticalAt = c
 	}
-	// warn 低于 info 起点会让同一窗口先 warn 后 info（级别倒序）：抬到 info
-	// 起点；抬升后 critical 不再高于 warn 则整体回落内置默认。
-	if warnAt < blockedInfoAt {
-		warnAt = blockedInfoAt
+	if infoAt < MinBlockedInfoAt || warnAt <= infoAt || criticalAt <= warnAt {
+		return blockedInfoAt, blockedWarnAt, blockedCriticalAt
 	}
-	if criticalAt <= warnAt {
-		return blockedWarnAt, blockedCriticalAt
-	}
-	return warnAt, criticalAt
+	return infoAt, warnAt, criticalAt
 }

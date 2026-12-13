@@ -46,9 +46,15 @@ type LogStorageInfo struct {
 	// DBBacked 标记「纯库内行」：容量/清理全在 DB（如操作日志=audit_log 表按
 	// 保留期每日清理），没有轮转归档概念——前端不得把 keep_count=0 渲染成
 	// 「暂无归档」（会被读成归档失败）。文件族行不下发该字段。
-	DBBacked      bool   `json:"db_backed,omitempty"`
-	RetentionNote string `json:"retention_note,omitempty"`
-	ConfigSource  string `json:"config_source"`
+	DBBacked bool `json:"db_backed,omitempty"`
+	// RetentionKey/RetentionParams 时间型清理口径的稳定键与字符串参数（前端
+	// 按当前语言用 key+params 渲染）；RetentionNote 保留中文母本兜底。
+	// 只有下发保留口径的行携带（操作日志=月数单参、安全事件=四参），其余行
+	// 缺省（omitempty 不下发）。
+	RetentionKey    string   `json:"retention_key,omitempty"`
+	RetentionParams []string `json:"retention_params,omitempty"`
+	RetentionNote   string   `json:"retention_note,omitempty"`
+	ConfigSource    string   `json:"config_source"`
 	// Cache* 是安全事件行的「待补采缓存」口径（B 形态：IPC 主路径写入，失败
 	// 才落 fallback spool）。四字段可选——只有 security_events 行下发；旧后端
 	// 不下发时前端整段不渲染（缺席≠0 条）。
@@ -655,15 +661,20 @@ func (h *Handlers) GetLogStats(c *gin.Context) {
 	}
 	// 保留口径与事件上限只在所请求行内读取（各一次点查）。
 	if info := byKey("audit"); info != nil && want("audit") {
-		info.RetentionNote = apimsg.Tf("system.auditLogRetentionNote", strconv.FormatInt(globalConfigInt("audit_retention_months", db.DefaultAuditRetentionMonths), 10))
+		months := strconv.FormatInt(globalConfigInt("audit_retention_months", db.DefaultAuditRetentionMonths), 10)
+		info.RetentionKey = "system.auditLogRetentionNote"
+		info.RetentionParams = []string{months}
+		info.RetentionNote = apimsg.Tf("system.auditLogRetentionNote", months)
 	}
 	if info := byKey("security_events"); info != nil && want("security_events") {
-		// 安全事件行文案/行帽由 services 单源生成（显式
-		// security_events_retention_days/row_cap 生效，不再复用审计月数文案）；
-		// 其写入侧与审计日志同文件，大小限值随 audit_log_size_mb。
-		note, rowCap := services.SecurityEventsRetentionSnapshot()
-		info.RetentionNote = note
-		limitRows := int64(rowCap)
+		// 安全事件行键化摘要/行帽由 services 单源生成（稳定键+参数+中文兜底，
+		// 显式 security_events_retention_days/row_cap 生效，不再复用审计月数
+		// 文案）；其写入侧与审计日志同文件，大小限值随 audit_log_size_mb。
+		summary := services.SecurityEventsRetentionSnapshot()
+		info.RetentionKey = summary.Key
+		info.RetentionParams = summary.Params
+		info.RetentionNote = summary.Note
+		limitRows := int64(summary.RowCap)
 		info.LimitRows = &limitRows
 	}
 

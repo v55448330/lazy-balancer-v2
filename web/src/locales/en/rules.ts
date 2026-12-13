@@ -190,7 +190,8 @@ export default {
         pageTitle: 'Load balancing rules',
         protocolPort: '{protocol} · port {port}',
         retryNow: 'Retry now',
-        searchPlaceholder: 'Search name / domain / port',
+        searchPlaceholder: 'Search name / domain / port / ID',
+
         securityBindingsFailHint: 'Security policy binding data failed to load: the lock icon and flow projection may show as unbound (not the real state).',
         securityBindingsFailReloadTip: 'Security policy bindings failed to load; click Reload above first.',
         securityBindingsLoadingTip: 'Security policy bindings loading...',

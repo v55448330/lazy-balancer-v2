@@ -67,38 +67,191 @@ scan_scripts() {
     # perl -pi -e / python -c）：紧邻匹配漏掉它们等于第一道闸门对最常见的
     # 批量改写作业形态失效（事故形态正是「全仓 sed/perl 正则替换」）。
     grep -Eq '(re\.sub|re\.compile|sed[^|;&]*[[:space:]](-[A-Za-z]*i|--in-place)|perl[[:space:]][^|;&]*-[A-Za-z]*i|python[0-9.]*[[:space:]]+-c|shutil\.(copy|move)|\.write_text\(|open\([^)]*["'\'']w|writeFileSync|writeFile\()' "$f" && writes=1 || true
-    # dry-run 判据必须在可执行位置：剥掉「整行注释」（行首空白后 #）与
-    # 「非判据位置」的字符串字面量再匹配——echo/提示语里提一句 --dry-run
-    # 不构成只读模式（与 Python docstring 变体同族）。比较/case 选项位置
-    # 的引号词是运行期判据（[[ "$1" == "--dry-run" ]] / case --dry-run），
-    # 保留；其余引号串（echo 文案等）剥掉。Python 脚本另剥三引号文档串。
-    case "$f" in
-      *.py)
-        python3 - "$f" <<'PY' && dry=1 || true
+    # dry-run 判据必须在可执行位置：先剥掉不是可执行上下文的部分再匹配——
+    # 注释（含行内 # 之后）、Python docstring、heredoc 正文块、echo/printf 的
+    # 提示参数（含续行）、非判据位置的引号串，里头提一句 --dry-run 都不构成
+    # 只读模式。运行期判据保留：比较/case 选项位置（[[ "$1" == "--dry-run" ]]、
+    # [ "$1" = "--dry-run" ]、case --dry-run）、处于测试/比较操作数位置的
+    # 带引号 $DRY_RUN/${DRY_RUN…} 引用（[[ -n "${DRY_RUN:-}" ]]）、argparse
+    # add_argument 的选项名，以及未加引号的 DRY_RUN= 赋值与 $DRY_RUN 引用。
+    # 引号状态逐字符跟踪：注释里的撇号、注释里提及的 <<EOF、算术里的左移
+    # 都不是字符串/heredoc 起点，否则会把中间的真判据一并吞掉（误拦）。
+    python3 - "$f" "${f##*.}" <<'PY' && dry=1 || true
 import re, sys
-text = open(sys.argv[1], encoding='utf-8').read()
-# 剥三引号 docstring/字符串块（含跨行）；单行三引号同样剥掉
-text = re.sub(r'("""|\'\'\').*?\1', '', text, flags=re.S)
-code = "\n".join(ln for ln in text.splitlines() if not re.match(r'^\s*#', ln))
-sys.exit(0 if re.search(r'--dry-run|DRY_RUN', code) else 1)
+
+path, ext = sys.argv[1], sys.argv[2]
+text = open(path, encoding='utf-8').read()
+
+
+def scan(line, start=0, stop=None):
+    """从 start 起逐字符跟踪引号状态，返回第一个「引号外」的 stop 子串位置
+    （没有则 -1）。引号内的字符一律不参与判定。"""
+    quote = ''
+    i = start
+    while i < len(line):
+        ch = line[i]
+        if quote:
+            if ch == '\\':
+                i += 1
+            elif ch == quote:
+                quote = ''
+        elif ch in '\'"':
+            quote = ch
+        elif stop is not None and line.startswith(stop, i):
+            return i
+        i += 1
+    return -1
+
+
+def cut_shell_comment(line):
+    """截掉 shell 行内注释：只认引号外、且处于词首（行首或空白/命令分隔符
+    之后）的 #。${v#prefix}、$# 不是注释。"""
+    i = 0
+    while True:
+        at = scan(line, i, '#')
+        if at < 0:
+            return line
+        if at == 0 or line[at - 1] in ' \t;|&(':
+            return line[:at]
+        i = at + 1
+
+
+def heredoc_at(line):
+    """行内第一个可作 heredoc 起点的 <<：引号内、算术展开/算术命令
+    （$(( )) / (( ))）里的 << 是左移，不算。没有则 -1。"""
+    quote, arith, i = '', 0, 0
+    while i < len(line):
+        ch = line[i]
+        if quote:
+            if ch == '\\':
+                i += 1
+            elif ch == quote:
+                quote = ''
+        elif ch in '\'"':
+            quote = ch
+        elif line.startswith('((', i):
+            arith += 1
+            i += 1
+        elif arith and line.startswith('))', i):
+            arith -= 1
+            i += 1
+        elif not arith and line.startswith('<<', i):
+            return i
+        i += 1
+    return -1
+
+
+if ext == 'py':
+    # 行内注释先剥，且只认引号外的 #：注释里的撇号不是字符串起点（否则会与
+    # 后文的引号并成一段假字符串），注释里提及的三引号也不是块起点（否则会
+    # 与后文真实的块配对）——两种情形都会把中间的真判据一并吞掉。
+    lines = []
+    for line in text.split('\n'):
+        cut = scan(line, 0, '#')
+        lines.append(line if cut < 0 else line[:cut])
+    text = '\n'.join(lines)
+    # 三引号 docstring/字符串块（含跨行）整体剥掉
+    text = re.sub(r'("""|\'\'\').*?\1', '', text, flags=re.S)
+    # 单/双引号串不跨行（Python 的 \' 是转义）
+    string_re = r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\''
+    # argparse 选项声明区：add_argument(...) 的括号区（跳过字符串内的括号）
+    option_spans = []
+    pos = 0
+    while True:
+        hit = text.find('add_argument', pos)
+        if hit < 0:
+            break
+        depth, quote, i = 0, '', text.find('(', hit)
+        while 0 <= i < len(text):
+            ch = text[i]
+            if quote:
+                if ch == '\\':
+                    i += 1
+                elif ch == quote:
+                    quote = ''
+            elif ch in '\'"':
+                quote = ch
+            elif ch == '(':
+                depth += 1
+            elif ch == ')':
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        option_spans.append((hit, i))
+        pos = i
+    # 判据位置：==/!=/in（含 not in）前后任一侧；startswith/endswith/getenv/
+    # .get(/environ[ 之前。选项声明区里只有「选项名」串算判据，help= 文案不算。
+    keep_before = re.compile(r'(==\s*$|!=\s*$|\bin\s*$|\bnot\s+in\s*$|startswith\(\s*$|endswith\(\s*$|getenv\(\s*$|\.get\(\s*$|environ\[\s*$)')
+    keep_after = re.compile(r'^\s*(==|!=|\bin\b|\bnot\s+in\b)')
+    option_name = re.compile(r'^[\'"]-{1,2}[A-Za-z0-9][\w-]*[\'"]$')
+
+    def keep(m):
+        if any(a <= m.start() <= b for a, b in option_spans):
+            return bool(option_name.match(m.group(0)))
+        return bool(keep_before.search(text[:m.start()]) or keep_after.match(text[m.end():]))
+else:
+    # 续行折叠：行尾反斜杠把下一行并入同一逻辑行（echo 用法续行仍是提示参数）
+    text = re.sub(r'\\\r?\n[ \t]*', ' ', text)
+    # 注释先剥（整行与行内）：注释里提及的 <<EOF 不是 heredoc 起点，必须先于
+    # heredoc 识别剥掉，否则会从注释一路剥到后文真实终止行、吞掉中间的判据。
+    text = '\n'.join(cut_shell_comment(line) for line in text.split('\n'))
+    # heredoc 正文块：逐行状态机——识别 <<[-]? 定界符（<<\EOF、<<'END-USAGE'
+    # 同样算），正文到终止行为止；终止行缺失则剥到文件尾（残缺脚本的正文
+    # 同样不是判据）。here-string（<<<）与算术左移不匹配。
+    heredoc = re.compile(r'<<-?\s*\\?[\'"]?([A-Za-z_][\w-]*)[\'"]?')
+    lines = text.split('\n')
+    kept, i = [], 0
+    while i < len(lines):
+        line = lines[i]
+        kept.append(line)
+        at = heredoc_at(line)
+        i += 1
+        m = heredoc.match(line, at) if at >= 0 else None
+        if not m:
+            continue
+        term, dash = m.group(1), line[at:at + 3] == '<<-'
+        while i < len(lines):
+            body = lines[i]
+            reached = (body.lstrip('\t') if dash else body).rstrip() == term
+            kept.append(body if reached else '')
+            i += 1
+            if reached:
+                break
+    text = '\n'.join(kept)
+    # 判据位置：前邻比较运算符（==/!=/=~、[ " $x " = ] 的单等号）、-n/-z 测试
+    # 或 case/选项分隔符（case/in/|/;;/;&/esac）。比较的左操作数形态同样是
+    # 判据：选项字面量后接比较运算符或 case 分支括号（[ "--dry-run" = "$1" ]、
+    # "--dry-run") dry=1）；变量引用串（"$DRY_RUN"、"${DRY_RUN:-}"）后接比较
+    # 运算符或测试右括号（[[ "$DRY_RUN" == 1 ]]、[ "$DRY_RUN" ]）。裸赋值
+    # x="$DRY_RUN"、空操作 : "${DRY_RUN}" 不构成门控；提示串里的 DRY_RUN
+    # 字样（无 $ 引用）不是判据。
+    keep_at = re.compile(r'(==|!=|=~|\bcase|\bin|\||;;|;&|\besac)\s*$|[ \t]=(?!=)\s*$|-[nz][ \t]+$')
+    compare_after = re.compile(r'^\s*(==|!=|=|-eq\b|-ne\b|-gt\b|-lt\b|-ge\b|-le\b|\))')
+    operand_after = re.compile(r'^\s*(==|!=|=|-eq\b|-ne\b|-gt\b|-lt\b|-ge\b|-le\b|\]|\]\])')
+    option_literal = re.compile(r'^[\'"]--dry-run[\'"]$')
+
+    def keep(m):
+        if keep_at.search(text[:m.start()]):
+            return True
+        s, after = m.group(0), text[m.end():]
+        if option_literal.match(s):
+            return bool(compare_after.match(after))
+        if '$DRY_RUN' in s or '${DRY_RUN' in s:
+            return bool(operand_after.match(after))
+        return False
+    # shell 单引号内反斜杠不是转义，且字符串不跨行：x='a\' 不得与后文的引号
+    # 配成一段假字符串而吞掉中间的判据
+    string_re = r'"(?:\\.|[^"\\\n])*"|\'[^\'\n]*\''
+
+# 引号串按位置分判（不跨行：行内引号不成对时只影响本行）
+text = re.sub(string_re, lambda m: m.group(0) if keep(m) else '', text)
+if ext != 'py':
+    # echo/printf 的提示参数剥到下一个命令分隔符（; & |）或行尾为止：同一
+    # 命令行里更晚出现的真判据不受影响（判据在前的常见写法本就保留）。
+    text = re.sub(r'\b(?:echo|printf)\b[^;\n&|]*', '', text)
+sys.exit(0 if re.search(r'--dry-run|DRY_RUN', text) else 1)
 PY
-        ;;
-      *)
-        python3 - "$f" <<'PY' && dry=1 || true
-import re, sys
-text = open(sys.argv[1], encoding='utf-8').read()
-# 字符串字面量按位置分判：前邻 token 是比较运算符（==/!=/=~）或 case/选项
-# 分隔符（case/in/|/;;/;&/esac）时是运行期判据，保留；否则（echo 文案等）
-# 剥掉。转义字符不终止字符串；跨行引号串同样处理。
-keep = re.compile(r'(==|!=|=~|\bcase|\bin|\||;;|;&|\besac)\s*$')
-def strip(m):
-    return m.group(0) if keep.search(text[:m.start()]) else ''
-text = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', strip, text, flags=re.S)
-code = "\n".join(ln for ln in text.splitlines() if not re.match(r'^\s*#', ln))
-sys.exit(0 if re.search(r'--dry-run|DRY_RUN', code) else 1)
-PY
-        ;;
-    esac
     if (( traverses && writes && !dry )); then
       echo "ERROR: 批量改写脚本缺少 --dry-run 只读模式：$f" >&2
       bad=1

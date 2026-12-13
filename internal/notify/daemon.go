@@ -428,6 +428,16 @@ func RecordChannelTestDelivery(userID, channelID int64, typ, name string, ok boo
 // 与定时日报同管线（数据载荷落 pending → 派发侧按通道格式渲染），is_test=1
 // 区分定时全员日报（is_test=0）。
 func DeliverDailyForUser(userID int64, now time.Time) error {
+	// 入队前先判账号可收件：停用账号不收通知——与规则测试同口径即时回拒
+	// （ErrAccountDisabled），不落一条注定 dead 的投递行再报「已加入队列」。
+	// 代管视角下目标是管理员指定的账号，停用账号经界面可达。
+	deliverable, err := accountDeliverable(userID)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrNotifyStoreRead, err)
+	}
+	if !deliverable {
+		return ErrAccountDisabled
+	}
 	cfg, err := GetDailyConfig(userID)
 	if err != nil {
 		return err

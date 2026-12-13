@@ -662,6 +662,7 @@ func (p *Provider) VerifyToken(ctx context.Context) error {
 	if listErr != nil {
 		return listErr
 	}
+	lastDiagnostic := error(nil)
 	for _, accountID := range accounts {
 		// 预算耗尽/调用方取消即停止逐账户尝试——不得在 ctx 已死后继续
 		// 发起请求（每次请求都会立即失败，空转且拖延终态）。
@@ -672,15 +673,40 @@ func (p *Provider) VerifyToken(ctx context.Context) error {
 			Status string `json:"status"`
 		}
 		// 单账户验证失败（无权限/非 active）只淘汰该账户，继续下一个；
-		// 任一 active 即整体通过。
-		if err := p.apiCall(fallbackCtx, http.MethodGet, "/accounts/"+accountID+"/tokens/verify", nil, &accountResult); err == nil && accountResult.Status == "active" {
+		// 任一 active 即整体通过。非认证类失败（429 限流/5xx/网络错误）同样
+		// 只淘汰该账户，但保留最后一次作为诊断——它不能作为「值无效」的
+		// 证据，全部账户未通过时静默丢弃会把限流/网络故障误读成 Token 无效。
+		err := p.apiCall(fallbackCtx, http.MethodGet, "/accounts/"+accountID+"/tokens/verify", nil, &accountResult)
+		if err == nil && accountResult.Status == "active" {
 			return nil
+		}
+		if err != nil && !isAuthClassAccountVerifyError(err) {
+			lastDiagnostic = err
 		}
 	}
 	if err := fallbackCtx.Err(); err != nil {
 		return fmt.Errorf("Cloudflare API Token 账户级验证未在预算内完成（%s）: %w。用户级原始错误：%v", accountVerifyFallbackBudget, err, userErr)
 	}
+	if lastDiagnostic != nil {
+		return fmt.Errorf("Cloudflare API Token 在用户级验证失败，账户级逐账户验证亦未通过（token 可见 %d 个账户）。最后一次非认证类错误（限流/服务端/网络类，不能据此判定 Token 无效）：%v。%s。用户级原始错误：%v", len(accounts), lastDiagnostic, accountTokenGuidance, userErr)
+	}
 	return fmt.Errorf("Cloudflare API Token 在用户级验证失败，账户级逐账户验证亦未通过（token 可见 %d 个账户）。%s。用户级原始错误：%v", len(accounts), accountTokenGuidance, userErr)
+}
+
+// isAuthClassAccountVerifyError 报告单账户验证失败是否属「认证语义」类：
+// 401/403 状态，或 Token 值无效信号（code 9109 / invalid api token 文案）——
+// 这类失败是对「该账户对此 Token 不可用」的确定性回答，淘汰该账户即可、
+// 不入诊断；其余失败（429 限流/5xx/网络错误等非 API 形态或非认证语义）
+// 需保留为诊断，避免终态把资源/网络故障误读成 Token 无效。
+func isAuthClassAccountVerifyError(err error) bool {
+	var apiErr *apiError
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	if apiErr.Status == http.StatusUnauthorized || apiErr.Status == http.StatusForbidden {
+		return true
+	}
+	return isInvalidToken(apiErr)
 }
 
 // listVisibleAccounts 枚举当前 token 可见的账户 id（GET /accounts，Bearer 同

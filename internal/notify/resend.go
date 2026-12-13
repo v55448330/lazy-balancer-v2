@@ -27,7 +27,22 @@ var deliveryWakeCh = make(chan struct{}, 1)
 // ResendDelivery 把投递行重置回 pending 并唤醒投递循环。
 // 返回 (found, reset, err)：行不存在 → found=false；行已在 pending →
 // found=true, reset=false（未重复重置）。err 非空时行状态不变。
+// 通道测试行（event_type=channel.test）不参与重发：测试是手动即时外发留痕，
+// 重置回 pending 会让投递循环把同一条测试广播到全部订阅通道——拒绝重置
+// （found=true, reset=false, err=nil，调用方回 409）。UPDATE 条件同步排除该
+// 类型（行类型不可变，双保险覆盖并发窗口）。
 func ResendDelivery(id int64, failedOnly bool) (found, reset bool, err error) {
+	var eventType string
+	err = db.DB.QueryRow(`SELECT event_type FROM notification_deliveries WHERE id=?`, id).Scan(&eventType)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, false, nil
+		}
+		return true, false, err
+	}
+	if eventType == "channel.test" {
+		return true, false, nil
+	}
 	retryIDs := ""
 	if failedOnly {
 		var status string
@@ -51,7 +66,7 @@ func ResendDelivery(id int64, failedOnly bool) (found, reset bool, err error) {
 	}
 	res, err := db.DB.Exec(`UPDATE notification_deliveries
 		SET status='pending', attempts=0, error='', error_key=NULL, error_params=NULL, sent_at=NULL, created_at=?, retry_channel_ids=?
-		WHERE id=? AND status IN ('failed','dead','partial')`,
+		WHERE id=? AND status IN ('failed','dead','partial') AND event_type != 'channel.test'`,
 		time.Now().UTC().Format("2006-01-02 15:04:05"), retryIDs, id)
 	if err != nil {
 		return true, false, err

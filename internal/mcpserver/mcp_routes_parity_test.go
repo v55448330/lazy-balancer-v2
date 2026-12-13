@@ -183,7 +183,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"GET /api/v1/notification/daily":                  "JWT 会话专属：当前用户日报配置读取（自助 UI，MCP 不承载）",
 	"PUT /api/v1/notification/daily":                  "JWT 会话专属：当前用户日报配置保存（自助 UI，MCP 不承载）",
 	"POST /api/v1/notification/daily/preview":         "日报预览：按请求配置渲染昨日真实数据不落库（Web 控制台预览语义）",
-	"POST /api/v1/notification/daily/test":            "日报测试发送：当前用户即时投递动作（Web 控制台低频操作，Agent 无消费场景）",
+	"POST /api/v1/notification/daily/test":            "日报测试发送：本人或管理员代管目标用户的即时投递动作（Web 控制台低频操作，Agent 无消费场景）",
 	"GET /api/v1/security/test/options":               "安全策略测试的下拉数据：面板交互专用（Agent 无消费场景）",
 	"POST /api/v1/security/test/simulate":             "安全策略测试（模拟）：面板交互的即时求值，不落库不改配置（Agent 无消费场景）",
 	"POST /api/v1/security/test/real":                 "安全策略测试（真实请求）：面板交互发起的真实请求（Agent 无消费场景）",

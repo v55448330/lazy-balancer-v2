@@ -74,6 +74,7 @@ interface NotificationSettings {
   }
   mcp_enabled: boolean
   api_enabled: boolean
+  attack_info_at: number
   attack_warn_at: number
   attack_critical_at: number
 }
@@ -97,9 +98,11 @@ export interface NotificationSettingsPayload {
   }
   mcp_enabled?: boolean
   api_enabled?: boolean
+  attack_info_at?: number
   attack_warn_at?: number
   attack_critical_at?: number
 }
+
 
 /** GET /notification/mcp/stats（管理员）。 */
 interface McpTopTool {

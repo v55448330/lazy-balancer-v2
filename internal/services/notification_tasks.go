@@ -204,6 +204,9 @@ func registerNotificationTasks(te *taskengine.Engine) {
 // 每日 00:05 配置时区，次日零点后立即上报昨日块——早于默认 09:00 日报槽，
 // 保证主节点渲染时数据已在。失败轮不推进槽，引擎 Scheduled 退避兜底会在
 // 宽限窗内重投同一槽（瞬时故障/重启窗口的自然补报，无需任务体自建重试）。
+// 注意口径：本任务每日单槽只报「昨日」块，没有补报队列——昨日之后更早的
+// 日期不会由自动任务补报（主端 [今日-2, 今日] 接收窗口只服务于时区边界与
+// 手动/延迟重试调用，见 handlers 的 clusterNodeStatsDateInWindow）。
 func nextNodeStatsSlot(now time.Time) time.Time {
 	loc := CurrentLocation()
 	if loc == nil {

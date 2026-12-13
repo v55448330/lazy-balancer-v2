@@ -31,23 +31,24 @@ import (
 
 // NotificationRule 聚合规则视图（前端消费的唯一形态）。
 type NotificationRule struct {
-	ID               string            `json:"id"`                // 规则标识（group:<组> 或 daily）
-	Trigger          string            `json:"trigger"`           // event | daily
-	Title            string            `json:"title"`             // 显示名
-	Events           []string          `json:"events"`            // 已启用订阅的事件子集（组内全量选项=event_titles 键集）
-	EventTitles      map[string]string `json:"event_titles"`      // 事件 ID → 用户可读标题（禁止裸键展示）
-	EventLevels      map[string]string `json:"event_levels"`      // 事件 ID → 目录默认级别（info/warn/critical，标签配色）
-	MinLevel         string            `json:"min_level"`         // 最低级别
-	SendTime         string            `json:"send_time"`         // 日报投递时间
-	Items            []string          `json:"items"`             // 日报包含项目
-	Formats          map[string]string `json:"formats"`           // 日报 per-channel 格式
-	Channels         []RuleChannel     `json:"channels"`          // 接收通道：缺省=全部启用通道；空=显式不投递
-	ChannelIDs       []int64           `json:"channel_ids"`       // 显式选定通道：缺省=全部启用；空数组=显式不投递
-	ChannelTemplates map[string]string `json:"channel_templates"` // 通道 ID → 事件×通道模板
-	BodyTemplate     string            `json:"body_template"`     // 事件级消息模板
-	UpdatedAt        string            `json:"updated_at"`        // 最近更新（UTC 存储）
-	UpdatedBy        int64             `json:"updated_by"`        // 更新者用户 ID
-	UpdatedByName    string            `json:"updated_by_name"`   // 更新者显示名
+	ID               string            `json:"id"`                         // 规则标识（group:<组> 或 daily）
+	Trigger          string            `json:"trigger"`                    // event | daily
+	Title            string            `json:"title"`                      // 显示名
+	Events           []string          `json:"events"`                     // 已启用订阅的事件子集（组内全量选项=event_titles 键集）
+	EventTitles      map[string]string `json:"event_titles"`               // 事件 ID → 用户可读标题（禁止裸键展示）
+	EventLevels      map[string]string `json:"event_levels"`               // 事件 ID → 目录默认级别（info/warn/critical，标签配色）
+	EventMinLevels   map[string]string `json:"event_min_levels,omitempty"` // 事件 ID → 该行生效的订阅下限（空级别行回落目录级别）
+	MinLevel         string            `json:"min_level"`                  // 最低级别
+	SendTime         string            `json:"send_time"`                  // 日报投递时间
+	Items            []string          `json:"items"`                      // 日报包含项目
+	Formats          map[string]string `json:"formats"`                    // 日报 per-channel 格式
+	Channels         []RuleChannel     `json:"channels"`                   // 接收通道：缺省=全部启用通道；空=显式不投递
+	ChannelIDs       []int64           `json:"channel_ids"`                // 显式选定通道：缺省=全部启用；空数组=显式不投递
+	ChannelTemplates map[string]string `json:"channel_templates"`          // 通道 ID → 事件×通道模板
+	BodyTemplate     string            `json:"body_template"`              // 事件级消息模板
+	UpdatedAt        string            `json:"updated_at"`                 // 最近更新（UTC 存储）
+	UpdatedBy        int64             `json:"updated_by"`                 // 更新者用户 ID
+	UpdatedByName    string            `json:"updated_by_name"`            // 更新者显示名
 	Enabled          bool              `json:"enabled"`
 	Subscribed       bool              `json:"subscribed"` // 事件是否已订阅
 }
@@ -224,6 +225,16 @@ func (h *Handlers) GetNotificationRules(c *gin.Context) {
 				hasEnabled = true
 				rule.Events = append(rule.Events, e.ID)
 				rule.MinLevel = sub.level
+				// 逐事件级别回显（规则卡逐事件下限下拉的读面）：空级别行（历史
+				// 数据/默认订阅起始）回落目录级别，不落空串键值。
+				lv := sub.level
+				if strings.TrimSpace(lv) == "" {
+					lv = string(e.Level)
+				}
+				if rule.EventMinLevels == nil {
+					rule.EventMinLevels = map[string]string{}
+				}
+				rule.EventMinLevels[e.ID] = lv
 				if sub.tpl != "" {
 					rule.BodyTemplate = sub.tpl
 				}
@@ -350,6 +361,9 @@ func (h *Handlers) GetNotificationRules(c *gin.Context) {
 	}
 	sort.SliceStable(rules, func(i, j int) bool { return rankOf(rules[i]) < rankOf(rules[j]) })
 
+	// 三档拦截阈值（所有登录用户可读）：规则卡逐事件下限的选项说明与安全组
+	// 提示共用同一生效值（BlockedThresholdsAll 单源，非法组合回落内置默认）。
+	infoAt, warnAt, criticalAt := notify.BlockedThresholdsAll()
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"rules":       rules,
 		"channels":    allChannels, // 供「添加规则」向导选择通道
@@ -357,6 +371,11 @@ func (h *Handlers) GetNotificationRules(c *gin.Context) {
 		"daily_items": dailyItemsForWizard(),
 		// 大模块分组（2026-11-21 裁定：日报配置按模块选择）
 		"daily_modules": notify.DailyModules(),
+		"attack_thresholds": gin.H{
+			"info_at":     infoAt,
+			"warn_at":     warnAt,
+			"critical_at": criticalAt,
+		},
 	}})
 }
 
@@ -385,6 +404,7 @@ func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 		Enabled          *bool             `json:"enabled"`
 		Events           *[]string         `json:"events"` // 组内事件选择（inline 编辑；未选=取消订阅）
 		MinLevel         *string           `json:"min_level"`
+		EventMinLevels   map[string]string `json:"event_min_levels"` // 逐事件下限覆盖（键=组内事件 ID，值 ∈ info/warn/critical）
 		BodyTemplate     *string           `json:"body_template"`
 		ChannelIDs       *[]int64          `json:"channel_ids"`       // 显式通道选择：缺省=沿用既有；空数组=显式不投递
 		ChannelTemplates map[string]string `json:"channel_templates"` // 通道 ID → 事件×通道模板
@@ -495,6 +515,18 @@ func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 		if req.MinLevel != nil && !validSubLevel(*req.MinLevel) {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.invalidSubscriptionLevel"))
 			return
+		}
+		// 逐事件下限覆盖：键必须属于本组事件（组外键不得夹带改他组行）、值过
+		// 级别白名单。放在事务前——400 不触碰任何行。
+		for ev, lvl := range req.EventMinLevels {
+			if _, ok := catalogByEvent[ev]; !ok {
+				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.subscriptionEventNotInCatalog", ev))
+				return
+			}
+			if !validSubLevel(lvl) {
+				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.invalidSubscriptionLevel"))
+				return
+			}
 		}
 		// 规则级「事件×通道模板」保存门（与派发渲染同门）：webhook 必须是可
 		// 解析的 JSON 载荷模板、机器人/邮件模板长度受限。放在事务前——400 不
@@ -613,6 +645,12 @@ func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 			// 级别（组内事件可在订阅矩阵逐条配置，组保存不得用单一值回写全部）。
 			if req.MinLevel != nil && (!rowExisted || strings.TrimSpace(curLevel) == "") {
 				curLevel = *req.MinLevel
+			}
+			// 逐事件下限覆盖（event_min_levels）：显式给出该事件的级别直接设置，
+			// 含修改已有行（组级门槛是「新行起始」，逐事件覆盖才是精确控制）；
+			// 键缺省（不传）=既有行为不变。
+			if lvl, ok := req.EventMinLevels[ev]; ok {
+				curLevel = lvl
 			}
 			if req.BodyTemplate != nil {
 				curTpl = *req.BodyTemplate
@@ -764,18 +802,37 @@ func (h *Handlers) TestNotificationRule(c *gin.Context) {
 	c.JSON(http.StatusOK, apimsg.Envelope(0, "notify.testMessageQueued"))
 }
 
-// TestNotificationDaily POST /notification/daily/test——当前用户日报测试发送
-// （每日摘要卡「测试发送」；与定时日报同管线，结果见投递记录）。
+// TestNotificationDaily POST /notification/daily/test——日报测试发送（每日摘要
+// 卡「测试发送」；与定时日报同管线，结果见投递记录）。管理员 ?user_id 代管
+// 目标用户（落目标用户名下，与规则测试/规则视图同口径）；非管理员恒本人。
 func (h *Handlers) TestNotificationDaily(c *gin.Context) {
 	if !requireNotifyMaster(c) {
 		return
 	}
 	uid := contextUserID(c)
-	if !notifyTestAllowed(uid) {
+	// 日报测试是写动作（落投递队列），畸形 ?user_id 必须先 400 拒绝。
+	if v, specified, malformed := parseAdminUserIDFilter(c); malformed {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.malformedRequest"))
+		return
+	} else if specified {
+		uid = v
+	}
+	// 测试发送按操作者限流（与管理员代管视角的 uid 无关）：入队即外发一次。
+	if !notifyTestAllowed(contextUserID(c)) {
 		c.JSON(http.StatusTooManyRequests, apimsg.Envelope(429, "notify.testRateLimited"))
 		return
 	}
+	// 本路由为 Generic（auditRoutePolicies）且 FormatAuditAction 已映射
+	// 「测试/通知日报」：用户动作审计由中间件统一记录，handler 不得再记
+	// （单次动作双条，TestAuditGenericRoutesExactlyOnce 绊线）。管理员代管
+	// 的目标用户不进这条映射记录——目标留痕需路由转 Explicit（services 侧
+	// 策略变更，另行裁定）。
 	if err := notify.DeliverDailyForUser(uid, time.Now()); err != nil {
+		if errors.Is(err, notify.ErrAccountDisabled) {
+			// 停用账号：原因以稳定键回执（与规则测试同口径），不把原因塞进参数。
+			c.JSON(http.StatusBadGateway, apimsg.Envelope(502, notify.ReasonKeyAccountDisabled))
+			return
+		}
 		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.dailyReportSendFailed", apimsg.ErrMsg(err)))
 		return
 	}

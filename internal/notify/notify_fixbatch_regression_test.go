@@ -1,6 +1,6 @@
 package notify
 
-// 修复批回归（notify 域）：聚合器锁外读与首条单发、日报按用户
+// 修复批回归（notify 域）：聚合器锁外读与窗末单发、日报按用户
 // send_time 分槽（含宽限届满/is_test 水位）、昨日窗口本地日历日、认证计数按日
 // 分桶（含时区变更清理边界）、邮件正文转义与日报 Content-Type 跟随渲染格式、
 // MCP 推送前置通道过滤、峰值请求差分（含首样本无基线）、自动封禁窗口口径、
@@ -184,35 +184,26 @@ func TestRecordBlockedEventNoUnlockedRead(t *testing.T) {
 	resetBlockedStateForTest(t)
 }
 
-// TestRecordBlockedEventFirstOnlyPublishPerWindow 无并发、可观测断言：同一窗口
-// 低于最低阈值（10 次）不发布，达到阈值只发一条 info；窗口 flush 不再追加
-// 同级别汇总（单窗口同级别只发 1 条）。
-// 旧实现的锁外首条判定在「flush 置 nil / 窗口轮换」竞态下会重发首条——本用例
-// 与 TestRecordBlockedEventNoUnlockedRead（需 -race 才有 RED 证据）互补：
-// 后者是压测，本用例是确定性的行为钉。
+// TestRecordBlockedEventWindowEndPublishPerWindow 无并发、可观测断言：同一窗口
+// 窗内累计零发布（低于最低阈值与已达阈值都不发），窗口 flush 结算单发 1 条
+// 最高级别；结算后窗口清空，再次 flush 无发布。
 // 发布器曾是形参（publish func(Event)）但从未被调用——本用例传 no-op 仍观察到
 // 真实发布；该死缝已删除，断言只能经包级总线状态（DroppedCount）建立。
-func TestRecordBlockedEventFirstOnlyPublishPerWindow(t *testing.T) {
+func TestRecordBlockedEventWindowEndPublishPerWindow(t *testing.T) {
 	resetBlockedStateForTest(t)
 	ensureBusStoppedForTest(t) // queue=nil：Publish 走丢弃计数，可观测「发布了几条」
 	before := DroppedCount()
-	RecordBlockedEvent("r1", "203.0.113.1", "/r1")
-	RecordBlockedEvent("r1", "203.0.113.1", "/r1")
-	RecordBlockedEvent("r2", "203.0.113.2", "/r2")
+	for range 10 {
+		RecordBlockedEvent("r1", "203.0.113.1", "/r1")
+	}
 	if got := DroppedCount() - before; got != 0 {
-		t.Fatalf("低于最低阈值发布 %d 条, want 0", got)
-	}
-	for i := 0; i < 7; i++ {
-		RecordBlockedEvent("r2", "203.0.113.2", "/r2")
-	}
-	if got := DroppedCount() - before; got != 1 {
-		t.Fatalf("达到最低阈值发布 %d 条, want 1", got)
+		t.Fatalf("窗内累计拦截发布 %d 条, want 0（窗末才结算）", got)
 	}
 	flushBlockedWindow()
 	if got := DroppedCount() - before; got != 1 {
-		t.Fatalf("窗口 flush 后累计发布 %d 条, want 1（同级别不重复发）", got)
+		t.Fatalf("窗口 flush 结算发布 %d 条, want 1（窗末单发）", got)
 	}
-	// flush 已清空窗口：再次 flush 无发布。
+	// 结算已清空窗口：再次 flush 无发布。
 	flushBlockedWindow()
 	if got := DroppedCount() - before; got != 1 {
 		t.Fatalf("空窗口 flush 发布了事件（累计 %d 条, want 1）", got)

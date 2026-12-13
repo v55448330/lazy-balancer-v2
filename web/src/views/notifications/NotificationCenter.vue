@@ -200,6 +200,22 @@
                         </div>
                       </div>
                     </el-checkbox-group>
+                    <div v-if="checkedMultiLevelEvents(asRule(row)).length" class="notif-agg-levels">
+                      <div class="notif-level-head">{{ t('app.notification.rules.aggLevelTitle') }}</div>
+                      <div v-for="ev in checkedMultiLevelEvents(asRule(row))" :key="ev" class="notif-agg-level-row">
+                        <span class="notif-agg-level-name">{{ eventTitle(asRule(row), ev) }}</span>
+                        <el-radio-group
+                          :model-value="eventMinLevelInDraft(asRule(row), ev)"
+                          size="small"
+                          @update:model-value="(val) => setEventMinLevelInDraft(asRule(row), ev, val)"
+                        >
+                          <el-radio-button value="info">{{ t('app.notification.rules.aggLevelInfo', { n: attackThresholds.info_at }) }}</el-radio-button>
+                          <el-radio-button value="warn">{{ t('app.notification.rules.aggLevelWarn', { n: attackThresholds.warn_at }) }}</el-radio-button>
+                          <el-radio-button value="critical">{{ t('app.notification.rules.aggLevelCritical', { n: attackThresholds.critical_at }) }}</el-radio-button>
+                        </el-radio-group>
+                      </div>
+                      <div class="notif-pick-hint">{{ t('app.notification.rules.aggLevelHint') }}</div>
+                    </div>
                     <div class="notif-pick-hint">{{ t('app.notification.rules.eventSelectHint') }}</div>
                   </div>
                 </el-popover>
@@ -255,7 +271,7 @@
         <DeliveryLog ref="deliveryLogRef" />
       </el-tab-pane>
 
-      <!-- Tab 4: 邮件服务（管理员） -->
+      <!-- Tab 4: 通知设置（管理员）：SMTP 凭据 + 安全聚合阈值两张独立卡片 -->
       <el-tab-pane v-if="isAdmin" :label="t('app.notification.rules.smtpTab')" name="smtp">
         <SystemCredentials ref="systemCredentialsRef" />
       </el-tab-pane>
@@ -399,6 +415,7 @@ import { renderDailySamples } from '@/utils/dailySamples'
 import {
   channelTemplateByteLimit, mergeChannelTemplateDrafts, ruleTemplateIsHtml, toggleDailyModules, utf8ByteLength,
 } from '@/utils/notificationDrafts'
+import { channelTypeLabel as resolveChannelTypeLabel } from '@/utils/channelType'
 import { formatDate } from '@/utils/date'
 import ChannelCards from './ChannelCards.vue'
 import SystemCredentials from './SystemCredentials.vue'
@@ -411,7 +428,7 @@ const authStore = useAuthStore()
 const isAdmin = computed(() => authStore.user?.role === 'admin')
 const activeTab = ref('overview')
 // tab 重入刷新：三个子组件各自 defineExpose 取数入口，父组件按 tab 切换调用
-//（此前 expose 零消费 = 死导出，切回投递/邮件服务仍显示旧数据）。
+//（此前 expose 零消费 = 死导出，切回投递/通知设置仍显示旧数据）。
 const channelCardsRef = ref<{ fetchChannels: (silent?: boolean) => Promise<void> } | null>(null)
 const deliveryLogRef = ref<{ fetchDeliveries: () => Promise<void> } | null>(null)
 const systemCredentialsRef = ref<{ fetchSettings: () => Promise<void> } | null>(null)
@@ -419,7 +436,7 @@ const systemCredentialsRef = ref<{ fetchSettings: () => Promise<void> } | null>(
 interface RuleChannel { id: number; type: string; name: string; last_test_ok?: boolean; enabled?: boolean }
 interface Rule {
   id: string; trigger: string; title: string; events?: string[]
-  event_titles?: Record<string, string>; event_levels?: Record<string, string>; min_level?: string; send_time?: string
+  event_titles?: Record<string, string>; event_levels?: Record<string, string>; event_min_levels?: Record<string, string>; min_level?: string; send_time?: string
   channels: RuleChannel[]; channel_ids?: number[]; channel_templates?: Record<string, string>
   body_template: string; enabled: boolean
   updated_at?: string; updated_by?: number; updated_by_name?: string
@@ -435,7 +452,25 @@ const eventTitle = (row: Rule, ev: string): string => {
   return notificationEventTitle(tm, ev, (titles && hasOwn(titles, ev) ? titles[ev] : '') || ev)
 }
 
+const MULTI_LEVEL_AGGREGATE_EVENTS = ['sec.blocked_aggregate', 'sec.challenge_summary'] as const
+const isMultiLevelEvent = (ev: string): boolean => (MULTI_LEVEL_AGGREGATE_EVENTS as readonly string[]).includes(ev)
+const attackThresholds = ref<{ info_at: number; warn_at: number; critical_at: number }>({ info_at: 10, warn_at: 50, critical_at: 200 })
+
 const eventDescription = (rule: Rule, ev: string): string => {
+  if (ev === 'sec.blocked_aggregate') {
+    return t('app.notification.rules.aggBlockedDesc', {
+      info: attackThresholds.value.info_at,
+      warn: attackThresholds.value.warn_at,
+      critical: attackThresholds.value.critical_at,
+    })
+  }
+  if (ev === 'sec.challenge_summary') {
+    return t('app.notification.rules.aggChallengeDesc', {
+      info: attackThresholds.value.info_at,
+      warn: attackThresholds.value.warn_at,
+      critical: attackThresholds.value.critical_at,
+    })
+  }
   const m = (tm('app.notification.eventDescriptions') || {}) as Record<string, string>
   if (hasOwn(m, ev) && m[ev]) return m[ev]
   const found = eventCatalog.value.find(e => e.id === ev)
@@ -566,14 +601,7 @@ const trendChartOption = computed<EChartsOption>(() => {
   return squareChartCorners({ ...opt, yAxis: [...base, valueAxis({ min: 0, max: 100, splitLine: { show: false }, axisLabel: { formatter: '{value}%' } })] as EChartsOption['yAxis'] })
 })
 
-const channelTypeLabel = (typ: string): string => {
-  switch (typ) {
-    case 'webhook': return t('app.notification.channels.typeWebhook')
-    case 'email': return t('app.notification.channels.typeEmail')
-    case 'feishu': return t('app.notification.channels.typeFeishu')
-    default: return t('app.notification.channels.typeQQ')
-  }
-}
+const channelTypeLabel = (typ: string): string => resolveChannelTypeLabel(t, typ)
 const channelDistOption = computed<EChartsOption>(() => squareChartCorners(pieChartBase(
   channelDist.value.map((d, i) => ({ name: channelTypeLabel(d.type), value: d.count, itemStyle: { color: softPiePalette[i % softPiePalette.length] } })),
 )))
@@ -952,7 +980,7 @@ const fetchRules = (reseedDrafts: boolean): Promise<void> => {
     async () => {
       // 默认当前用户；管理员可选其他用户（规则/通道按用户区分，概览才全平台）
       const rulesUrl = isAdmin.value && rulesUserId.value > 0 ? `/notification/rules?user_id=${rulesUserId.value}` : '/notification/rules'
-      const res = await request.get<{ code: number; data?: { rules: Rule[]; channels?: RuleChannel[]; catalog?: CatalogEvent[]; daily_items?: { id: string; label: string }[]; daily_modules?: { id: string; label: string; emoji: string; items: string[] }[] } }>(rulesUrl, { silent: true })
+      const res = await request.get<{ code: number; data?: { rules: Rule[]; channels?: RuleChannel[]; catalog?: CatalogEvent[]; daily_items?: { id: string; label: string }[]; daily_modules?: { id: string; label: string; emoji: string; items: string[] }[]; attack_thresholds?: { info_at: number; warn_at: number; critical_at: number } } }>(rulesUrl, { silent: true })
       const channels = await fetchChannels()
       return { res, channels }
     },
@@ -964,6 +992,10 @@ const fetchRules = (reseedDrafts: boolean): Promise<void> => {
         userChannels.value = payload.res.data?.channels ?? []
         eventCatalog.value = payload.res.data?.catalog ?? []
         dailyModules.value = payload.res.data?.daily_modules ?? []
+        const th = payload.res.data?.attack_thresholds
+        if (th && Number.isInteger(th.info_at) && Number.isInteger(th.warn_at) && Number.isInteger(th.critical_at)) {
+          attackThresholds.value = { info_at: th.info_at, warn_at: th.warn_at, critical_at: th.critical_at }
+        }
         // 全量通道 DTO 由本会话消费：过期会话的通道响应到此为止，不覆盖当前视角。
         // 写入顺序必须在 seedDailyTplDrafts 之前（草稿基线按全量通道裁剪）。
         if (payload.channels !== null) {
@@ -1024,18 +1056,38 @@ const toggleRule = async (rule: Rule): Promise<void> => {
 // 选择类字段在表格/卡片内联编辑：草稿 dirty 时行内（卡头）呈现保存/取消；
 // 保存=确认后部分更新 POST，取消=回滚草稿。通道三态同口径：undefined=全部
 // （草稿呈现全选）、[]=不投递、非空=选定。
-// 行草稿不承载级别：最低级别列已下线，级别只由后端按事件保留（保存不回传——
-// 回传的组聚合级别会成为新订阅行的门槛，让 info 级事件永不投递）。
-interface RuleDraft { events: string[]; channel_ids: number[] }
+// 行草稿不承载组级 min_level（最低级别列已下线）：回传的组聚合级别会成为新订阅
+// 行的门槛，让 info 级事件永不投递。仅对多级聚合事件（窗末按累计数判级的
+// 拦截/挑战聚合）承载逐事件订阅下限 event_min_levels——用户自选收哪一档起。
+interface RuleDraft { events: string[]; channel_ids: number[]; event_min_levels: Record<string, EventLevel> }
 interface DailyDraft { items: string[]; channel_ids: number[]; send_time: string }
 const ruleDrafts = ref<Record<string, RuleDraft>>({})
 const dailyDraft = ref<DailyDraft | null>(null)
 const savingAllRules = ref(false)
 const savingDaily = ref(false)
+const normalizeEventMinLevel = (lv?: string): EventLevel => (lv === 'critical' || lv === 'warn' ? lv : 'info')
+const baselineEventMinLevels = (rule: Rule): Record<string, EventLevel> => {
+  const out: Record<string, EventLevel> = {}
+  for (const ev of MULTI_LEVEL_AGGREGATE_EVENTS) {
+    const raw = rule.event_min_levels && hasOwn(rule.event_min_levels, ev) ? rule.event_min_levels[ev] : undefined
+    out[ev] = normalizeEventMinLevel(raw)
+  }
+  return out
+}
 const newRuleDraft = (rule: Rule): RuleDraft => ({
   events: [...(rule.events ?? [])],
   channel_ids: baselineChannelIds(rule.channel_ids),
+  event_min_levels: baselineEventMinLevels(rule),
 })
+const checkedMultiLevelEvents = (rule: Rule): string[] => ruleDraftOf(rule).events.filter(isMultiLevelEvent)
+const eventMinLevelInDraft = (rule: Rule, ev: string): EventLevel => {
+  const levels = ruleDraftOf(rule).event_min_levels
+  return normalizeEventMinLevel(hasOwn(levels, ev) ? levels[ev] : undefined)
+}
+const setEventMinLevelInDraft = (rule: Rule, ev: string, lv: string | number | boolean | undefined): void => {
+  const d = ruleDraftOf(rule)
+  d.event_min_levels = { ...d.event_min_levels, [ev]: normalizeEventMinLevel(String(lv ?? 'info')) }
+}
 const newDailyDraft = (rule: Rule): DailyDraft => ({
   items: [...(rule.items ?? [])],
   channel_ids: baselineChannelIds(rule.channel_ids),
@@ -1085,10 +1137,18 @@ const armRuleDraftReseed = (rule: Rule): void => {
 // 空选=不投递（'[]' 落库语义），与保存侧同口径。
 const summarizePick = (names: string[]): string =>
   names.length > 2 ? `${names.slice(0, 2).join('、')} +${names.length - 2}` : names.join('、')
+const eventSummaryTitle = (rule: Rule, ev: string): string => {
+  const base = eventTitle(rule, ev)
+  if (!isMultiLevelEvent(ev)) return base
+  const lv = eventMinLevelInDraft(rule, ev)
+  if (lv === 'info') return base
+  const badge = lv === 'critical' ? t('app.notification.rules.aggLevelBadgeCritical') : t('app.notification.rules.aggLevelBadgeWarn')
+  return locale.value.startsWith('zh') ? `${base}（${badge}）` : `${base} (${badge})`
+}
 const ruleEventSummary = (rule: Rule): string => {
   const evs = ruleDraftOf(rule).events
   if (!evs.length) return t('app.notification.rules.noDelivery')
-  return summarizePick(evs.map(ev => eventTitle(rule, ev)))
+  return summarizePick(evs.map(ev => eventSummaryTitle(rule, ev)))
 }
 const ruleChannelSummary = (rule: Rule): string => {
   const ids = ruleDraftOf(rule).channel_ids
@@ -1105,8 +1165,9 @@ const sameSet = <T>(a: readonly T[], b: readonly T[]): boolean => {
 const ruleDraftDirty = (rule: Rule): boolean => {
   const d = ruleDrafts.value[rule.id]
   if (!d) return false
-  return !sameSet(d.events, rule.events ?? [])
-    || !sameSet(d.channel_ids, baselineChannelIds(rule.channel_ids))
+  if (!sameSet(d.events, rule.events ?? []) || !sameSet(d.channel_ids, baselineChannelIds(rule.channel_ids))) return true
+  const baseLevels = baselineEventMinLevels(rule)
+  return d.events.filter(isMultiLevelEvent).some(ev => eventMinLevelInDraft(rule, ev) !== baseLevels[ev])
 }
 const dailyDraftDirty = computed<boolean>(() => {
   const r = dailyRule.value
@@ -1138,9 +1199,20 @@ const saveAllRuleDrafts = async (): Promise<void> => {
     for (const rule of dirty) {
       const d = ruleDrafts.value[rule.id]
       if (!d) continue
-      await request.post(ruleWriteUrl(rule.id), { events: d.events, channel_ids: d.channel_ids })
+      const eventMinLevels: Record<string, EventLevel> = {}
+      for (const ev of d.events.filter(isMultiLevelEvent)) {
+        eventMinLevels[ev] = eventMinLevelInDraft(rule, ev)
+      }
+      await request.post(ruleWriteUrl(rule.id), {
+        events: d.events,
+        channel_ids: d.channel_ids,
+        ...(Object.keys(eventMinLevels).length ? { event_min_levels: eventMinLevels } : {}),
+      })
       rule.events = [...d.events]
       rule.channel_ids = [...d.channel_ids]
+      if (Object.keys(eventMinLevels).length) {
+        rule.event_min_levels = { ...(rule.event_min_levels ?? {}), ...eventMinLevels }
+      }
     }
     mfaAwareSuccess(t('app.notification.rules.saved'))
     await fetchRules(true) // 刷新更新用户/更新时间与草稿基线
@@ -1215,7 +1287,10 @@ const testDaily = async (): Promise<void> => {
   catch { return }
   testingDaily.value = true
   try {
-    await request.post('/notification/daily/test', {})
+    const dailyTestUrl = isAdmin.value && rulesUserId.value > 0 && rulesUserId.value !== authStore.user?.id
+      ? `/notification/daily/test?user_id=${rulesUserId.value}`
+      : '/notification/daily/test'
+    await request.post(dailyTestUrl, {})
     mfaAwareSuccess(t('app.notification.daily.testSent'))
   } catch (e) {
     if (!(e instanceof ApiRequestError)) toast.error(e instanceof Error ? e.message : t('common.app.api.requestFailed'))
@@ -1536,8 +1611,11 @@ const saveDailyTplFromDialog = async (): Promise<void> => {
     const full = dailyFullChannels.value.find(c => c.id === ch.id)
     if (!full) continue
     const draft = tplTexts.value[String(ch.id)] ?? ''
-    if (isBotChannel(ch.type) && utf8ByteLength(draft) > 2000) { toast.error(t('app.notification.daily.templateTooLong')); return }
-    if (ch.type === 'email' && utf8ByteLength(draft) > 4000) { toast.error(t('app.notification.daily.bodyTemplateTooLong')); return }
+    const byteLimit = channelTemplateByteLimit(ch.type)
+    if (byteLimit > 0 && utf8ByteLength(draft) > byteLimit) {
+      toast.error(ch.type === 'email' ? t('app.notification.daily.bodyTemplateTooLong') : t('app.notification.daily.templateTooLong'))
+      return
+    }
     const plan = planDailyChannelStyle({
       raw: full.style_config,
       type: ch.type,
@@ -1700,7 +1778,7 @@ onMounted(() => {
 })
 // 回到规则页即时刷新：通道管理里刚停用的通道必须立刻反映为禁选（已选自动移出草稿）。
 // 其余 tab 同理按需重取（子组件在首次渲染后保留实例，切回不会自动重挂载）：
-// 投递记录/邮件服务/通道卡都可能在别处被外部改动，陈旧展示会误导操作。
+// 投递记录/通知设置/通道卡都可能在别处被外部改动，陈旧展示会误导操作。
 watch(activeTab, v => {
   if (v === 'rules') void fetchRules(false)
   else if (v === 'channels') void channelCardsRef.value?.fetchChannels(true)
@@ -1806,6 +1884,9 @@ watch(activeTab, v => {
 .notif-level-section.is-critical .notif-level-head::before { background: var(--el-color-danger, var(--danger)); }
 .notif-level-section.is-warn .notif-level-head::before { background: var(--el-color-warning, var(--warning)); }
 .notif-level-section.is-info .notif-level-head::before { background: var(--el-color-primary, var(--primary)); }
+.notif-agg-levels { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--border-subtle); padding-top: 12px; }
+.notif-agg-level-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.notif-agg-level-name { font-size: 12px; color: var(--text-regular); font-weight: 500; }
 /* 弹框体限高与内部滚动走全局单源（DESIGN_SPEC §26-2，main.css 的
    .el-dialog .el-dialog__body）。此处只补「预览弹框禁横向滚动条」（§16）——
    自写 max-height 公式（曾为 100dvh − 180px / 100vh − 300px）一律废止。 */

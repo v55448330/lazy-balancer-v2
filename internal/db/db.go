@@ -628,7 +628,7 @@ func createTables() error {
 	-- 通知中心管理设置（KV，key/value）。键命名约束（前缀划分语义域，新增须遵守）：
 	--   notify.smtp_*        SMTP 发信配置（host/port/user/from/pass/tls/insecure）
 	--   notify.mcp_enabled / notify.api_enabled  对外接入开关（'1'/'0'）
-	--   notify.attack_warn_at / notify.attack_critical_at  聚合升级阈值（缺省 50/200）
+	--   notify.attack_info_at / notify.attack_warn_at / notify.attack_critical_at  聚合升级阈值（缺省 10/50/200）
 	-- 敏感键（smtp_pass）经 notify.secretbox AES-GCM
 	-- 静态加密落库（enc:v1: 前缀）；REST 响应只回「已配置」布尔，不回明文。
 	-- 主密钥文件 <data>/.notify_secret_key（0600）须随数据卷一同备份。

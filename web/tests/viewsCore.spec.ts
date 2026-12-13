@@ -383,6 +383,12 @@ test('只读 Key 工具清单与后端只读探测集一致', () => {
   const claimed = claim[2].split('；')[0].split(' / ').map((name) => name.trim()).sort()
   assert.deepEqual(claimed, probeTools, '文案清单必须与后端只读探测集逐一相同')
   assert.equal(Number(claim[1]), probeTools.length, '文案数量必须等于后端集合成员数')
+  const enClaim = code('src/locales/en/views.ts').match(/(\d+) read-probe POST tools \(([^)]*)\)/)
+  assert.ok(enClaim, 'Keys.vue 披露口径英文词条（en/views.ts）必须可解析出探测 POST 清单')
+  const enClaimed = enClaim[2].split(';')[0].split(' / ').map((name) => name.trim()).sort()
+  assert.deepEqual(enClaimed, probeTools, '英文文案清单必须与后端只读探测集逐一相同')
+  assert.equal(Number(enClaim[1]), probeTools.length, '英文文案数量必须等于后端集合成员数')
+
   // 不再负钉历史数值（原 `/5 个读探测 POST 工具/`）：上面两条正反双向对表已完整
   // 覆盖该不变量，硬编码「5」只会让后端合法扩展到 5 个探针时假红。
 })

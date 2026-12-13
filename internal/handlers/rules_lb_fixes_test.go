@@ -206,10 +206,13 @@ func TestUpdateRule_rejects_configured_admin_panel_port(t *testing.T) {
 	}
 }
 
-// 曾钉「读取口径 health_check_timeout NULL 默认 2」；库值唯一真相
-// 批 1+2：health_check_timeout 为 NOT NULL 值型列（fresh DDL），NULL 行结构上
-// 不可达——存量库可空列 NULL 由启动回填报 2 后直读，读侧 COALESCE 归一退役。
-// 展示层直读库值，无缺省替换。
+// 契约口径（勘误：读侧 COALESCE 归一并未退役）：health_check_timeout 在
+// fresh DDL 为 NOT NULL 值型列（db.go DEFAULT 2），存量库 NULL 由启动回填报
+// 2（updateWhere health_check_timeout IS NULL OR <=0）；读投影 lbRuleColumns
+// 仍保留 COALESCE(health_check_timeout, db.DefaultHealthCheckTimeout) 作 NULL
+// 兜底（rules_lifecycle_test 投影常量绑定钉测 + rules_audit_test 的 NULL 行
+// ListRules 回退 2 断言为活契约）。本用例钉的是另一半：非 NULL 库值原样
+// 展示，无缺省替换。
 
 func TestListRules_displaysStoredHealthCheckTimeoutVerbatim(t *testing.T) {
 	// Given：治理后合法落库值（如 7）——列表接口原样展示，不替换默认

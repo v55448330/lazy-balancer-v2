@@ -400,6 +400,127 @@ if ! grep -q '缺少 --dry-run' "${work}/bulk-dry-echo.out"; then
   echo "SELFTEST FAIL: echo 字符串豁免形态命中原因错误"; cat "${work}/bulk-dry-echo.out"; exit 1
 fi
 
+# 18) 未引号的 echo/printf 提示参数提及 --dry-run 不构成只读模式：裸参数与
+#     引号串同属提示语位置，「echo Usage: $0 --dry-run」曾被「字样出现即可
+#     豁免」的宽判据放行——剥未引号 echo/printf 参数后必须无可执行判据。
+mk_repo "$work/dryrun-echo-bare"
+cat > scripts/rewrite.sh <<'SH'
+#!/usr/bin/env bash
+echo Usage: $0 --dry-run
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+git add -A && git commit -qm script
+if bash scripts/check-bulk-edit-safety.sh >"${work}/bulk-dry-echo-bare.out" 2>&1; then
+  echo "SELFTEST FAIL: 未引号 echo 提示参数提及 --dry-run 的写盘脚本被放行"; cat "${work}/bulk-dry-echo-bare.out"; exit 1
+fi
+if ! grep -q '缺少 --dry-run' "${work}/bulk-dry-echo-bare.out"; then
+  echo "SELFTEST FAIL: 未引号 echo 参数豁免形态命中原因错误（应为缺 dry-run）"; cat "${work}/bulk-dry-echo-bare.out"; exit 1
+fi
+
+# 18b) 正例对照：echo 提示与真判据并存的脚本必须放行（剥 echo 参数不得把
+#      [[ ... == --dry-run ]] 判据一并剥掉）。
+mk_repo "$work/dryrun-echo-bare-ok"
+cat > scripts/rewrite.sh <<'SH'
+#!/usr/bin/env bash
+echo Usage: $0 --dry-run
+for f in *.go; do
+  if [[ "${1:-}" == "--dry-run" ]]; then echo "would rewrite $f"; continue; fi
+  sed -E -i 's/a/b/' "$f"
+done
+SH
+git add -A && git commit -qm script
+if ! bash scripts/check-bulk-edit-safety.sh >"${work}/bulk-dry-echo-bare-ok.out" 2>&1; then
+  echo "SELFTEST FAIL: 真判据与 echo 提示并存的批量脚本被误拦"; cat "${work}/bulk-dry-echo-bare-ok.out"; exit 1
+fi
+
+# 19) heredoc 正文块提及 --dry-run 不构成只读模式：用法提示 heredoc（cat <<EOF
+#     … 终止行）不是可执行上下文——正文里的字样曾按「文件出现即豁免」放行。
+mk_repo "$work/dryrun-heredoc"
+cat > scripts/rewrite.sh <<'SH'
+#!/usr/bin/env bash
+usage() {
+  cat <<'EOF'
+Usage: deploy --dry-run
+EOF
+}
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+git add -A && git commit -qm script
+if bash scripts/check-bulk-edit-safety.sh >"${work}/bulk-dry-heredoc.out" 2>&1; then
+  echo "SELFTEST FAIL: heredoc 正文提及 --dry-run 的写盘脚本被放行"; cat "${work}/bulk-dry-heredoc.out"; exit 1
+fi
+if ! grep -q '缺少 --dry-run' "${work}/bulk-dry-heredoc.out"; then
+  echo "SELFTEST FAIL: heredoc 豁免形态命中原因错误（应为缺 dry-run）"; cat "${work}/bulk-dry-heredoc.out"; exit 1
+fi
+
+# 19b) 正例对照：heredoc 用法提示与真判据并存的脚本必须放行（剥 heredoc 正文
+#      不得把 case 选项分支一并剥掉）。
+mk_repo "$work/dryrun-heredoc-ok"
+cat > scripts/rewrite.sh <<'SH'
+#!/usr/bin/env bash
+usage() {
+  cat <<'EOF'
+Usage: deploy --dry-run
+EOF
+}
+dry=0
+case "${1:-}" in
+  --dry-run) dry=1 ;;
+esac
+for f in *.go; do
+  if (( dry )); then echo "would rewrite $f"; continue; fi
+  sed -i 's/a/b/' "$f"
+done
+SH
+git add -A && git commit -qm script
+if ! bash scripts/check-bulk-edit-safety.sh >"${work}/bulk-dry-heredoc-ok.out" 2>&1; then
+  echo "SELFTEST FAIL: 真判据与 heredoc 提示并存的批量脚本被误拦"; cat "${work}/bulk-dry-heredoc-ok.out"; exit 1
+fi
+
+# 20) Python print/提示串（单双引号字面量）提及 --dry-run 不构成只读模式：
+#     print("usage: rewrite --dry-run") 曾被「只剥三引号」的旧判据放行——
+#     单/双引号字面量必须同样按位置剥除，仅保留运行期判据位置。
+mk_repo "$work/dryrun-py-print"
+cat > scripts/rewrite.py <<'PY'
+"""批量改写。"""
+import os, re, sys
+print("usage: rewrite --dry-run")
+for dp, _, fs in os.walk('.'):
+    for f in fs:
+        if f.endswith('.go'):
+            p = os.path.join(dp, f)
+            open(p, 'w').write(re.sub(r'\s+$', '', open(p).read()))
+PY
+git add -A && git commit -qm script
+if bash scripts/check-bulk-edit-safety.sh >"${work}/bulk-dry-pyprint.out" 2>&1; then
+  echo "SELFTEST FAIL: print 提示串提及 --dry-run 的写盘脚本被放行"; cat "${work}/bulk-dry-pyprint.out"; exit 1
+fi
+if ! grep -q '缺少 --dry-run' "${work}/bulk-dry-pyprint.out"; then
+  echo "SELFTEST FAIL: print 提示串豁免形态命中原因错误（应为缺 dry-run）"; cat "${work}/bulk-dry-pyprint.out"; exit 1
+fi
+
+# 20b) 正例对照：print 提示串与真判据（environ.get / in sys.argv）并存的
+#      Python 批量脚本必须放行（剥提示串不得把判据位置的引号串一并剥掉）。
+mk_repo "$work/dryrun-py-print-ok"
+cat > scripts/rewrite.py <<'PY'
+"""批量改写。"""
+import os, re, sys
+print("usage: rewrite --dry-run")
+DRY = os.environ.get("DRY_RUN") is not None or "--dry-run" in sys.argv
+for dp, _, fs in os.walk('.'):
+    for f in fs:
+        if f.endswith('.go'):
+            p = os.path.join(dp, f)
+            if DRY:
+                print("would rewrite", p)
+                continue
+            open(p, 'w').write(re.sub(r'\s+$', '', open(p).read()))
+PY
+git add -A && git commit -qm script
+if ! bash scripts/check-bulk-edit-safety.sh >"${work}/bulk-dry-pyprint-ok.out" 2>&1; then
+  echo "SELFTEST FAIL: 真判据与 print 提示并存的批量脚本被误拦"; cat "${work}/bulk-dry-pyprint-ok.out"; exit 1
+fi
+
 # 17d) 正例对照：真参数解析（case "$1" in --dry-run）的 .sh 批量脚本必须放行
 #      （剥字符串字面量不得把可执行位置的选项分支一并剥掉）。
 mk_repo "$work/dryrun-sh-arg"
@@ -417,6 +538,206 @@ SH
 git add -A && git commit -qm script
 if ! bash scripts/check-bulk-edit-safety.sh >"${work}/bulk-dry-sh-arg.out" 2>&1; then
   echo "SELFTEST FAIL: 真参数解析 --dry-run 的 .sh 批量脚本被误拦"; cat "${work}/bulk-dry-sh-arg.out"; exit 1
+fi
+
+# 21–29) dry-run 判据的双向边界：真判据必须放行（误拦=把正常脚本拦下），
+#        提示语必须拦截（漏放=假绿）。夹具从 stdin 读脚本正文，失败逐例累积
+#        后统一报告（一次跑全看齐两个方向的缺口）。
+dry_failures=0
+dry_case() {
+  local name="$1" ext="$2" verdict="$3"
+  mk_repo "$work/$name"
+  cat > "scripts/rewrite.$ext"
+  git add -A && git commit -qm script
+  local out="${work}/${name}.out"
+  if [ "$verdict" = pass ]; then
+    if ! bash scripts/check-bulk-edit-safety.sh >"$out" 2>&1; then
+      echo "SELFTEST FAIL: $name 真判据脚本被误拦"; cat "$out"; dry_failures=$((dry_failures + 1))
+    fi
+  else
+    if bash scripts/check-bulk-edit-safety.sh >"$out" 2>&1; then
+      echo "SELFTEST FAIL: $name 仅提示语提及 --dry-run 却被放行"; dry_failures=$((dry_failures + 1))
+    elif ! grep -q '缺少 --dry-run' "$out"; then
+      echo "SELFTEST FAIL: $name 命中原因错误（应为缺 dry-run）"; cat "$out"; dry_failures=$((dry_failures + 1))
+    fi
+  fi
+}
+
+# 21) 注释里的撇号不是字符串起点：剥引号串不得把注释与其后代码并成一段
+#     假字符串而吞掉真判据（# don't … + 后文单引号串）。
+dry_case dry21-py-comment-apostrophe py pass <<'PY'
+"""批量改写。"""
+import os, re, sys
+# don't edit below: the dry-run check must stay first
+if "--dry-run" in sys.argv:
+    sys.exit(0)
+for dp, _, fs in os.walk('.'):
+    for f in fs:
+        if f.endswith('.go'):
+            p = os.path.join(dp, f)
+            open(p, 'w').write(re.sub(r'\s+$', '', open(p).read()))
+PY
+
+# 22) 注释里提及 <<EOF 不是 heredoc 起点：不得从注释跨到后文真实终止行而
+#     吞掉中间的真判据。
+dry_case dry22-sh-comment-heredoc sh pass <<'SH'
+#!/usr/bin/env bash
+# usage text is printed via cat <<EOF (see below)
+if [[ "${1:-}" == "--dry-run" ]]; then exit 0; fi
+cat <<EOF
+Usage: deploy [--dry-run]
+EOF
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+
+# 23) 加引号的变量引用与单等号比较都是运行期判据：[[ -n "${DRY_RUN:-}" ]]、
+#     [[ "$DRY_RUN" == "1" ]]、[ "${1:-}" = "--dry-run" ]。
+dry_case dry23-sh-quoted-dryrun sh pass <<'SH'
+#!/usr/bin/env bash
+if [[ -n "${DRY_RUN:-}" ]]; then exit 0; fi
+if [[ "$DRY_RUN" == "1" ]]; then exit 0; fi
+if [ "${1:-}" = "--dry-run" ]; then exit 0; fi
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+
+# 24) echo 之后同一命令行里更晚出现的真判据不得被一并剥掉。
+dry_case dry24-sh-echo-then-check sh pass <<'SH'
+#!/usr/bin/env bash
+echo starting; [[ "${1:-}" == "--dry-run" ]] && exit 0
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+
+# 25) add_argument 里真正的选项名是判据（help= 文案里的提及不是）。
+dry_case dry25-py-argparse-option py pass <<'PY'
+import argparse, os, re
+ap = argparse.ArgumentParser()
+ap.add_argument('--apply', help='use --dry-run for preview')
+ap.add_argument("--dry-run", action="store_true")
+args = ap.parse_args()
+for dp, _, fs in os.walk('.'):
+    for f in fs:
+        if f.endswith('.go'):
+            p = os.path.join(dp, f)
+            if args.dry_run:
+                continue
+            open(p, 'w').write(re.sub(r'\s+$', '', open(p).read()))
+PY
+
+# 26) add_argument 的 help= 文案提及 --dry-run 不构成判据。
+dry_case dry26-py-argparse-help-only py block <<'PY'
+import argparse, os, re
+ap = argparse.ArgumentParser()
+ap.add_argument('--apply', help='use --dry-run for preview')
+args = ap.parse_args()
+for dp, _, fs in os.walk('.'):
+    for f in fs:
+        if f.endswith('.go'):
+            p = os.path.join(dp, f)
+            open(p, 'w').write(re.sub(r'\s+$', '', open(p).read()))
+PY
+
+# 27) 转义定界符（<<\EOF）与带连字符的定界符（<<'END-USAGE'）同样是 heredoc。
+dry_case dry27a-sh-heredoc-escaped sh block <<'SH'
+#!/usr/bin/env bash
+cat <<\EOF
+Usage: deploy --dry-run
+EOF
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+dry_case dry27b-sh-heredoc-dashed sh block <<'SH'
+#!/usr/bin/env bash
+cat <<'END-USAGE'
+Usage: deploy --dry-run
+END-USAGE
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+
+# 28) echo 的续行仍是同一命令的提示参数。
+dry_case dry28-sh-echo-continuation sh block <<'SH'
+#!/usr/bin/env bash
+echo Usage: deploy \
+  --dry-run
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+
+# 29) 提示串里出现 DRY_RUN 字样（无 $ 引用）不构成判据。
+dry_case dry29-sh-dryrun-hint sh block <<'SH'
+#!/usr/bin/env bash
+MSG="export DRY_RUN=1 to enable dry mode"
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+
+# 30) 行内注释里提及 <<EOF 不是 heredoc 起点（整行注释之外的另一形态）。
+dry_case dry30-sh-inline-comment-heredoc sh pass <<'SH'
+#!/usr/bin/env bash
+: "resize"  # see <<EOF note below
+if [[ "${1:-}" == "--dry-run" ]]; then exit 0; fi
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+
+# 31) 算术展开/算术命令里的 << 是左移，不是 heredoc 起始符。
+dry_case dry31-sh-arithmetic-left-shift sh pass <<'SH'
+#!/usr/bin/env bash
+x=$(( y << shift ))
+if [[ "${1:-}" == "--dry-run" ]]; then exit 0; fi
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+
+# 32) 变量引用串只有在测试/比较的操作数位置才是判据：裸赋值与空操作不是门控。
+dry_case dry32a-sh-dryrun-bare-assign sh block <<'SH'
+#!/usr/bin/env bash
+x="$DRY_RUN"
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+dry_case dry32b-sh-dryrun-noop sh block <<'SH'
+#!/usr/bin/env bash
+: "${DRY_RUN}"
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+
+# 33) 正例对照：作为测试操作数的变量引用串是判据。
+dry_case dry33-sh-dryrun-test-operand sh pass <<'SH'
+#!/usr/bin/env bash
+if [ "$DRY_RUN" ]; then exit 0; fi
+git ls-files -z '*.go' | xargs -0 sed -i 's/a/b/'
+SH
+
+# 34) 选项字面量作比较的左操作数（[ "--dry-run" = "$1" ]）同样是判据。
+dry_case dry34-sh-literal-left-operand sh pass <<'SH'
+#!/usr/bin/env bash
+if [ "--dry-run" = "$1" ]; then exit 0; fi
+find . -name '*.go' -exec sed -i 's/a/b/g' {} +
+SH
+
+# 35) shell 单引号内反斜杠不是转义、字符串不跨行：x='a\' 不得与后文的引号
+#     配成一段假字符串而吞掉中间的真判据。
+dry_case dry35-sh-single-quote-backslash sh pass <<'SH'
+#!/usr/bin/env bash
+x='a\'
+if [[ "$1" == "--dry-run" ]]; then exit 0; fi
+y='b'
+find . -name '*.go' -exec sed -i 's/a/b/g' {} +
+SH
+
+# 36) Python 注释里提及的三引号不是块起点：不得与后文真实三引号块配对而
+#     吞掉中间的真判据。
+dry_case dry36-py-comment-triple-quote py pass <<'PY'
+#!/usr/bin/env python3
+# note: avoid """ in strings
+import sys
+if "--dry-run" in sys.argv:
+    sys.exit(0)
+doc = """hello"""
+import os, re
+for dp, _, fs in os.walk('.'):
+    for f in fs:
+        if f.endswith('.go'):
+            p = os.path.join(dp, f)
+            open(p, 'w').write(re.sub(r'\s+$', '', open(p).read()))
+PY
+
+if (( dry_failures > 0 )); then
+  echo "SELFTEST FAIL: dry-run 判据用例失败 ${dry_failures} 例"; exit 1
 fi
 
 echo "bulk-edit safety selftest: PASS"

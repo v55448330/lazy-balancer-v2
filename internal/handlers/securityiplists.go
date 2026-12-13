@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"lazy-balancer-v2/internal/services"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -315,11 +316,16 @@ func validateIPListRefsExistence(q policyQueryRower, aclIDs, wlIDs []int64) (str
 	return "", nil
 }
 
-// builtinIPListLabel 内置名单的用户可读类别（按名单名分流——
-// 自动封禁预置名单不是威胁情报名单，提示语不得误称）。
+// builtinIPListLabel 内置名单的用户可读类别（按名单名分流——自动封禁预置
+// 名单与内置爬虫名单都不是威胁情报名单，提示语不得误称）。爬虫名单名由
+// services 爬虫源注册表单源（CrawlerSystemListNames 与播种/导入白名单同源），
+// 其余 system=1 名单按威胁情报口径。
 func builtinIPListLabel(name string) string {
 	if name == services.AutobanPresetListName {
 		return "内置自动封禁名单"
+	}
+	if slices.Contains(services.CrawlerSystemListNames(), name) {
+		return "内置爬虫名单"
 	}
 	return "内置威胁情报名单"
 }

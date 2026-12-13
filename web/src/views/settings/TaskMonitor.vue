@@ -992,10 +992,12 @@ const openDetail = async (row: TaskInfo) => {
   detailHistoryError.value = false
   try {
     const res = await request.get<APIResponse<{ runs: RunRecord[] }>>(`/system/tasks/${row.id}/history`, { silent: true })
-    if (seq === detailSeq) history.value = res.data?.runs || []
+    if (!res.data || !Array.isArray(res.data.runs)) throw new Error('missing task history data')
+    if (seq === detailSeq) history.value = res.data.runs
   } catch {
     if (seq === detailSeq) detailHistoryError.value = true
   }
+
 }
 
 // ===== 日志抽屉（content 纯文本解析） =====

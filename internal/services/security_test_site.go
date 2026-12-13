@@ -312,6 +312,11 @@ func siteTestPolicyHit(p *models.SecurityPolicy, clientIP, loc string, trustedBy
 		d.hits = append(d.hits, SiteTestRuleHit{Stage: SiteTestStageTrust, Name: "policy_whitelist"})
 		d.detectOnly = true
 	}
+	// aclSkipAfter：ACL 命中规则（deny 正命中 / allow 否定算子命中）携带
+	// skipAfter:SECURITY_RULES_END——命中后本段其后规则（黑名单）不再求值，
+	// 黑名单不出现在命中明细（引擎同一事务内单一 SECURITY_RULES_END 标记，
+	// 单策略引擎形状与 IP 预检形状同判据，引擎对照钉测锁定）。
+	aclSkipAfter := false
 	if p.IPACLEnabled {
 		in := ipInEntryRanges(clientIP, mergedACLList(p))
 		switch {
@@ -320,6 +325,14 @@ func siteTestPolicyHit(p *models.SecurityPolicy, clientIP, loc string, trustedBy
 		case !trustedHere && p.IPACLMode == "allow" && !in:
 			// 允许模式是否定算子：名单为空 = 谁都不在名单里 = 恒拒（与发射面同口径，不看名单长度）。
 			return siteTestBlockedHit(SiteTestStageIPACL, "acl_allow_only")
+		case trustedHere && p.IPACLMode == "deny" && in:
+			// 白名单命中（DetectionOnly）时 deny 规则仍被求值——命中只记录不中断。
+			d.hits = append(d.hits, SiteTestRuleHit{Stage: SiteTestStageIPACL, Name: "acl_deny"})
+			aclSkipAfter = true
+		case trustedHere && p.IPACLMode == "allow" && !in:
+			// 白名单命中时 allow 的否定算子照样命中（不在 allow 名单=拒绝），只记录。
+			d.hits = append(d.hits, SiteTestRuleHit{Stage: SiteTestStageIPACL, Name: "acl_allow_only"})
+			aclSkipAfter = true
 		case p.IPACLMode == "绕过" && in:
 			// 绕过名单命中：引擎在本策略里不再执行规则的中断动作，且到不了第 2 阶段（链上其它
 			// 策略是独立事务，照常）。同一来源同时在本策略白名单里时，引擎先发信任（仅记录）、
@@ -328,11 +341,17 @@ func siteTestPolicyHit(p *models.SecurityPolicy, clientIP, loc string, trustedBy
 			d.bypassed = true
 		}
 	}
-	// 下面两项在 IP 预检里、先于策略引擎求值：绕过关不掉它们。
+	// 黑名单：多策略时在 IP 预检里、先于策略引擎求值（绕过关不掉它）；
+	// 白名单命中（DetectionOnly）时同样照常求值——命中只记录不中断，且
+	// ACL 命中的 skipAfter 已把本段其后规则（含黑名单）跳过。
 	var blacklist []string
 	_ = json.Unmarshal(p.IPBlacklist, &blacklist)
-	if !trustedHere && ipInEntryRanges(clientIP, aggregateIPEntries(blacklist)) {
+	inBlacklist := ipInEntryRanges(clientIP, aggregateIPEntries(blacklist))
+	if !trustedHere && inBlacklist {
 		return siteTestBlockedHit(SiteTestStageIPACL, "blacklist")
+	}
+	if trustedHere && inBlacklist && !aclSkipAfter {
+		d.hits = append(d.hits, SiteTestRuleHit{Stage: SiteTestStageIPACL, Name: "blacklist"})
 	}
 	// 内网 / 回环 / 链路本地来源不走地域规则（引擎的链首放行，deny / allow 一律不拦）。
 	if countries := geoipCountries(p); (p.GeoIPMode == "deny" || p.GeoIPMode == "allow") && len(countries) > 0 && !ipInEntryRanges(clientIP, geoipPrivateRanges) {

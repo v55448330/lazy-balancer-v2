@@ -231,80 +231,140 @@ func TestPublishStartupAbnormal(t *testing.T) {
 	}
 }
 
-// ---- 拦截聚合：单次只发一条 / 阈值升级不重复级别 / 挑战与自动封禁计数 ----
+// ---- 拦截聚合：窗内静默累计 / 窗末按最高级别单发 1 条 / 挑战与自动封禁计数 ----
 
+// 窗末单发契约：窗内累计不发布；低于 info 阈值不结算；10 次窗末单发 1 条
+// info（正文含三项计数与 TOP 维度）；结算后窗口清空，同窗后续拦截开新窗。
 func TestBlockedAggregateSingleBlockPublishesOnce(t *testing.T) {
 	resetBlockedStateForTest(t)
-	for i := 0; i < 9; i++ {
+	for range 9 {
 		if evs := recordBlocked("r1", "203.0.113.5", "/login"); len(evs) != 0 {
-			t.Fatalf("第 %d 次拦截低于最低阈值却发布: %v", i+1, levels(evs))
+			t.Fatalf("窗内拦截低于最低阈值却发布: %v", levels(evs))
 		}
 	}
-	evs := recordBlocked("r1", "203.0.113.5", "/login") // 第 10 次达 info 阈值
-	if len(evs) != 1 || evs[0].Type != EvtBlockedAggregate || evs[0].Level != LevelInfo {
-		t.Fatalf("第 10 次拦截=%v, want 1 条 info 聚合", levels(evs))
+	if ev := takeBlockedWindowEvent(); ev != nil {
+		t.Fatalf("9 次拦截低于最低阈值却结算: %+v", ev)
 	}
-	body := renderBody(mustCatalog(t, EvtBlockedAggregate), evs[0])
+
+	// 重新开窗累计 10 次：窗末单发 1 条 info
+	resetBlockedStateForTest(t)
+	for range 10 {
+		if evs := recordBlocked("r1", "203.0.113.5", "/login"); len(evs) != 0 {
+			t.Fatalf("窗内拦截发布了 %v, want 0（窗末才结算）", levels(evs))
+		}
+	}
+	evt := takeBlockedWindowEvent()
+	if evt == nil || evt.Type != EvtBlockedAggregate || evt.Level != LevelInfo {
+		t.Fatalf("10 次拦截窗末=%+v, want 1 条 info 聚合", evt)
+	}
+	body := renderBody(mustCatalog(t, EvtBlockedAggregate), *evt)
 	if !strings.Contains(body, "拦截 10 次 / 挑战 0 次 / 自动封禁 0 次") {
 		t.Fatalf("聚合正文未含三项计数: %q", body)
 	}
 	if !strings.Contains(body, "TOP IP：203.0.113.5") || !strings.Contains(body, "TOP 路径：/login") {
 		t.Fatalf("聚合正文缺 TOP IP/路径: %q", body)
 	}
-	if evs := recordBlocked("r1", "203.0.113.5", "/login"); len(evs) != 0 {
-		t.Fatalf("同窗口后续拦截又发布了 %d 条", len(evs))
-	}
 	if ev := takeBlockedWindowEvent(); ev != nil {
-		t.Fatalf("已达阈值窗口 flush 又发布了事件: %+v", ev)
+		t.Fatalf("窗口结算后再次结算又发布: %+v", ev)
+	}
+	if evs := recordBlocked("r1", "203.0.113.5", "/login"); len(evs) != 0 {
+		t.Fatalf("新窗累计又发布了 %v", levels(evs))
 	}
 }
 
-func TestBlockedAggregateThresholdEscalatesOncePerLevel(t *testing.T) {
-	old := blockedThresholdsFn
-	blockedThresholdsFn = func() (int, int) { return 2, 4 }
-	t.Cleanup(func() { blockedThresholdsFn = old })
+// 内置默认 10/50/200：50 次窗末单发 1 条 warn、200 次窗末只发 1 条 critical
+// （不含 info/warn——旧实现逐级补发 info+warn+critical 三条）。
+func TestBlockedAggregateWindowEndDefaultThresholds(t *testing.T) {
+	newNotifySettingsDB(t) // 空配置=内置默认 10/50/200
 	resetBlockedStateForTest(t)
+	t.Cleanup(func() { resetBlockedStateForTest(t) })
 
-	e1 := recordBlocked("x", "203.0.113.5", "/x")
-	e2 := recordBlocked("x", "203.0.113.5", "/x")
-	e3 := recordBlocked("x", "203.0.113.5", "/x")
-	e4 := recordBlocked("x", "203.0.113.5", "/x")
-	e5 := recordBlocked("x", "203.0.113.5", "/x")
-	if len(e1) != 0 {
-		t.Fatalf("阈值以下发布了 %v, want 0", levels(e1))
+	for range 50 {
+		recordBlocked("x", "203.0.113.5", "/x")
 	}
-	if len(e2) != 1 || e2[0].Level != LevelWarn {
-		t.Fatalf("达 warn 阈值=%v, want 1 条 warn", levels(e2))
+	if evt := takeBlockedWindowEvent(); evt == nil || evt.Level != LevelWarn {
+		t.Fatalf("50 次拦截窗末=%+v, want 1 条 warn", evt)
 	}
-	if len(e3) != 0 {
-		t.Fatalf("未跨新阈值又发 %v", levels(e3))
+
+	resetBlockedStateForTest(t)
+	for range 200 {
+		recordBlocked("x", "203.0.113.5", "/x")
 	}
-	if len(e4) != 1 || e4[0].Level != LevelCritical {
-		t.Fatalf("达 critical 阈值=%v, want 1 条 critical", levels(e4))
+	evt := takeBlockedWindowEvent()
+	if evt == nil || evt.Level != LevelCritical {
+		t.Fatalf("200 次拦截窗末=%+v, want 仅 1 条 critical", evt)
 	}
-	if len(e5) != 0 {
-		t.Fatalf("同级别重复发 %v", levels(e5))
+}
+
+// 自定义三档阈值（notify_settings 三键）窗末判级：1<warn<critical 形状下
+// count=2→info、count=4→warn、count=6→critical，每窗至多 1 条。
+func TestBlockedAggregateWindowEndLevelByConfiguredThresholds(t *testing.T) {
+	newNotifySettingsDB(t)
+	if err := SetSettings(map[string]string{
+		"notify.attack_info_at": "2", "notify.attack_warn_at": "4", "notify.attack_critical_at": "6",
+	}); err != nil {
+		t.Fatal(err)
 	}
-	if ev := takeBlockedWindowEvent(); ev != nil {
-		t.Fatalf("升级已发后窗口 flush 重复发: %+v", ev)
+	resetBlockedStateForTest(t)
+	t.Cleanup(func() { resetBlockedStateForTest(t) })
+
+	// count=1：低于 info → 不发
+	recordBlocked("x", "203.0.113.5", "/x")
+	if evt := takeBlockedWindowEvent(); evt != nil {
+		t.Fatalf("count=1 结算=%+v, want nil", evt)
+	}
+
+	// count=2 → 窗末 1 条 info
+	resetBlockedStateForTest(t)
+	for range 2 {
+		recordBlocked("x", "203.0.113.5", "/x")
+	}
+	if evt := takeBlockedWindowEvent(); evt == nil || evt.Level != LevelInfo {
+		t.Fatalf("count=2（info=2）窗末=%+v, want 1 条 info", evt)
+	}
+
+	// count=4 → 窗末 1 条 warn（窗内不先发 info）
+	resetBlockedStateForTest(t)
+	for i := range 4 {
+		if evs := recordBlocked("x", "203.0.113.5", "/x"); len(evs) != 0 {
+			t.Fatalf("窗内第 %d 次拦截发布了 %v, want 0（旧实现窗内逐级补发）", i+1, levels(evs))
+		}
+	}
+	if evt := takeBlockedWindowEvent(); evt == nil || evt.Level != LevelWarn {
+		t.Fatalf("count=4（warn=4）窗末=%+v, want 仅 1 条 warn", evt)
+	}
+
+	// count=6 → 窗末 1 条 critical（不含 info/warn）
+	resetBlockedStateForTest(t)
+	for range 6 {
+		recordBlocked("x", "203.0.113.5", "/x")
+	}
+	evt := takeBlockedWindowEvent()
+	if evt == nil || evt.Level != LevelCritical {
+		t.Fatalf("count=6（critical=6）窗末=%+v, want 仅 1 条 critical", evt)
 	}
 }
 
 func TestBlockedAggregateCountsChallengesAndAutobans(t *testing.T) {
-	old := blockedThresholdsFn
-	blockedThresholdsFn = func() (int, int) { return 2, 100 }
-	t.Cleanup(func() { blockedThresholdsFn = old })
+	newNotifySettingsDB(t)
+	if err := SetSettings(map[string]string{
+		"notify.attack_info_at": "2", "notify.attack_warn_at": "100", "notify.attack_critical_at": "200",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	resetBlockedStateForTest(t)
+	t.Cleanup(func() { resetBlockedStateForTest(t) })
 
 	recordBlocked("SQLi", "203.0.113.6", "/item?id=1")
 	RecordChallengeEvent("cc_rate", "203.0.113.1")
 	RecordChallengeEvent("cc_rate", "203.0.113.1")
 	recordAutobanInWindow()
-	e := recordBlocked("SQLi", "203.0.113.6", "/item?id=1")
-	if len(e) != 1 {
-		t.Fatalf("达 warn 阈值发布 %d 条, want 1", len(e))
+	recordBlocked("SQLi", "203.0.113.6", "/item?id=1")
+	evt := takeBlockedWindowEvent()
+	if evt == nil {
+		t.Fatal("count=2（info=2）窗末应结算 1 条聚合")
 	}
-	body := renderBody(mustCatalog(t, EvtBlockedAggregate), e[0])
+	body := renderBody(mustCatalog(t, EvtBlockedAggregate), *evt)
 	if !strings.Contains(body, "拦截 2 次 / 挑战 2 次 / 自动封禁 1 次") {
 		t.Fatalf("聚合正文计数错误: %q", body)
 	}

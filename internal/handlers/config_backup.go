@@ -7639,12 +7639,18 @@ func collectImportCertificates(rows []map[string]any) ([]importCertificate, impo
 		if protocol == "tcp" {
 			continue
 		}
-		// 物化条件必须与渲染 availableCerts 同口径
-		// （enable_tls && tls_source=manual）——事务内归一已把非 manual 行的
-		// tls_cert/tls_key 清空，但内存备份行仍会把 acme_dns 行的私钥对物化到
-		// /app/certs（DB 已不引用），并产生误导性证书质量警告。
-		if tlsSource := backupString(row["tls_source"]); tlsSource != "" && tlsSource != "manual" {
-			continue
+		// 物化条件必须与 DB 侧证书列清空谓词同口径
+		// （normalizeRuleRowsForTransport：COALESCE(tls_source,'manual')<>'manual'
+		// 即清空，渲染 availableCerts 同按 COALESCE 消费）——内存备份行不经该
+		// SQL 归一，非 manual 值（acme_dns/垃圾值）与显式空串都会在这里把
+		// DB 已不引用的私钥对物化到 /app/certs，并产生误导性证书质量警告。
+		// nil/缺键与显式空串必须区分：restoreTable 把 NULL 归位默认 'manual'
+		// （backupTableNullDefaults）、缺键落列默认 'manual'，两类行的库侧材料
+		// 保留且渲染照常消费；显式空串原样落库 ''，被清空谓词命中。
+		if rawTLSSource := row["tls_source"]; rawTLSSource != nil {
+			if tlsSource, ok := rawTLSSource.(string); !ok || tlsSource != "manual" {
+				continue
+			}
 		}
 		// enable_tls 键缺失按 schema 默认 FALSE（db.go lb_rules DDL
 		// BOOLEAN DEFAULT FALSE；restoreTable 对缺键行落 0）——此前缺失即视为

@@ -35,20 +35,24 @@ export const isCaddyApplyDegraded = (res: BulkResponseLike | undefined | null): 
   !!res && ((CADDY_APPLY_FAILED_MESSAGE_KEYS as readonly string[]).includes(res.messageKey ?? '') || (res.message ?? '').includes(CADDY_APPLY_FAILED_MARKER))
 
 /**
- * 汇总批量分片响应：任一分片带退化后缀即合成一条警告文案（后缀去重；多片
- * 失败时标注片数），否则返回末片（成功文案单源保持不变）。
+ * 汇总批量分片响应：任一分片带退化后缀即合成一条警告文案（首条作主文案，
+ * 以真实退化分片数计数，不再因同文案折叠而少报分片数），否则返回末片
+ * （成功文案单源保持不变）。
  */
 export const mergeBulkResults = (
   results: ReadonlyArray<BulkResponseLike | undefined | null>,
 ): BulkResponseLike | undefined => {
   const defined = results.filter((r): r is BulkResponseLike => !!r)
   if (defined.length === 0) return undefined
-  const degraded: string[] = []
+  let firstDegraded: string | null = null
+  let degradedCount = 0
   for (const r of defined) {
-    const message = r.message ?? ''
-    if (isCaddyApplyDegraded(r) && !degraded.includes(message)) degraded.push(message)
+    if (!isCaddyApplyDegraded(r)) continue
+    if (firstDegraded === null) firstDegraded = r.message ?? ''
+    degradedCount++
   }
-  if (degraded.length === 0) return defined[defined.length - 1]
-  if (degraded.length === 1) return { message: degraded[0], messageKey: CADDY_APPLY_FAILED_MESSAGE_KEY }
-  return { message: t('common.app.views.impexp.bulkDegradedMore', { message: degraded[0], count: degraded.length - 1 }), messageKey: CADDY_APPLY_FAILED_MESSAGE_KEY }
+  if (degradedCount === 0) return defined[defined.length - 1]
+  if (degradedCount === 1) return { message: firstDegraded ?? '', messageKey: CADDY_APPLY_FAILED_MESSAGE_KEY }
+  return { message: t('common.app.views.impexp.bulkDegradedMore', { message: firstDegraded ?? '', count: degradedCount - 1 }), messageKey: CADDY_APPLY_FAILED_MESSAGE_KEY }
 }
+

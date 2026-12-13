@@ -33,6 +33,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatBytes } from '@/utils/formatBytes'
 import { formatInt } from '@/utils/formatInt'
+import { storedMessageText } from '@/utils/storedMessage'
 import { logStorageDisplayName } from '@/utils/logStorageName'
 import { useLogStorageStats } from '@/composables/useLogStorageStats'
 import { tokens } from '@/designTokens'
@@ -121,6 +122,14 @@ const sizeText = computed(() => {
   return humanSize(i.size_bytes)
 })
 
+// 保留策略文案优先按键 + 参数按当前界面语言渲染，缺键回落后端中文兜底。
+const retentionNoteText = computed(() => {
+  const i = info.value
+  if (!i) return ''
+  return storedMessageText({ message: i.retention_note, message_key: i.retention_key, message_params: i.retention_params })
+})
+
+
 const noteText = computed(() => {
   const i = info.value
   if (!i) return ''
@@ -134,7 +143,7 @@ const noteText = computed(() => {
   if (i.db_backed) {
     // 纯库内行(操作日志=audit_log 表按保留期清理):没有轮转归档概念,
     // keep_count=0 渲染「暂无归档」会被读成归档失败——只披露清理口径。
-    if (i.retention_note) parts.push(i.retention_note)
+    if (retentionNoteText.value) parts.push(retentionNoteText.value)
     return parts.join(t('common.app.views.logStorage.noteJoin'))
   }
   if (i.keep_count > 0) {
@@ -145,7 +154,7 @@ const noteText = computed(() => {
     parts.push(i.rotated_count > 0 ? t('common.app.views.logStorage.archivedCount', { count: i.rotated_count }) : t('common.app.views.logStorage.noArchive'))
   }
   if (i.rotated_bytes > 0) parts.push(t('common.app.views.logStorage.rotatedBytes', { size: humanSize(i.rotated_bytes) }))
-  if (i.keep_count === 0 && i.retention_note) parts.push(i.retention_note)
+  if (i.keep_count === 0 && retentionNoteText.value) parts.push(retentionNoteText.value)
   return parts.join(t('common.app.views.logStorage.noteJoin'))
 })
 
@@ -173,11 +182,12 @@ const tooltipContent = computed(() => {
   const i = info.value
   const parts: string[] = []
   if (i?.config_source) parts.push(i.config_source)
-  if (i?.retention_note) parts.push(i.retention_note)
+  if (retentionNoteText.value) parts.push(retentionNoteText.value)
   if (i?.limit_rows) parts.push(t('common.app.views.logStorage.tooltipOldestFirst'))
   if (cacheDetail.value) parts.push(cacheDetail.value)
   return parts.join(' · ')
 })
+
 </script>
 
 <style scoped>

@@ -31,7 +31,7 @@ func (h *Handlers) GetNotificationSettings(c *gin.Context) {
 		notify.KeySMTPHost, notify.KeySMTPPort, notify.KeySMTPUser, notify.KeySMTPPass, notify.KeySMTPFrom,
 		notify.KeySMTPTLS, notify.KeySMTPInsecure,
 	)
-	warnAt, criticalAt := notify.BlockedThresholds()
+	infoAt, warnAt, criticalAt := notify.BlockedThresholdsAll()
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"smtp": gin.H{
 			"host":            m[notify.KeySMTPHost],
@@ -45,13 +45,15 @@ func (h *Handlers) GetNotificationSettings(c *gin.Context) {
 		// SMTP 凭据不回显（机器人凭据归各用户自己的通道，不在本设置里）
 		"mcp_enabled":        notify.MCPEnabled(),
 		"api_enabled":        notify.APIEnabled(),
+		"attack_info_at":     infoAt,
 		"attack_warn_at":     warnAt,
 		"attack_critical_at": criticalAt,
 	}})
 }
 
 // UpdateNotificationSettings PUT /notification/settings——部分更新：仅出现
-// 在请求体中的键生效；secret 类传空串=清除。阈值整体校验 0<warn<critical。
+// 在请求体中的键生效；secret 类传空串=清除。三档阈值（info/warn/critical）
+// 以生效值合并请求值后整体校验 1<=info<warn<critical。
 func (h *Handlers) UpdateNotificationSettings(c *gin.Context) {
 	if !isAdminRequest(c) {
 		c.JSON(http.StatusForbidden, apimsg.Envelope(403, "notify.settingsAdminOnly"))
@@ -77,6 +79,7 @@ func (h *Handlers) UpdateNotificationSettings(c *gin.Context) {
 		// 入口已删——避免与扫码态互相踩踏）。
 		MCPEnabled       *bool `json:"mcp_enabled"`
 		APIEnabled       *bool `json:"api_enabled"`
+		AttackInfoAt     *int  `json:"attack_info_at"`
 		AttackWarnAt     *int  `json:"attack_warn_at"`
 		AttackCriticalAt *int  `json:"attack_critical_at"`
 	}
@@ -141,27 +144,33 @@ func (h *Handlers) UpdateNotificationSettings(c *gin.Context) {
 		updates[notify.KeyAPIEnabled] = v
 		changed = append(changed, notify.KeyAPIEnabled)
 	}
-	// 阈值：以生效值合并请求值后整体校验（0<warn<critical）。
-	warnAt, criticalAt := notify.BlockedThresholds()
+	// 三档阈值：以生效值合并请求值后整体校验（1 <= info < warn < critical）。
+	// 仅当请求携带任一阈值键时才校验——存量两档配置的生效值允许 warn 等于
+	// info 起点（读侧兼容口径），不得拦住其它设置的保存。
+	infoAt, warnAt, criticalAt := notify.BlockedThresholdsAll()
+	thresholdsTouched := req.AttackInfoAt != nil || req.AttackWarnAt != nil || req.AttackCriticalAt != nil
+	if req.AttackInfoAt != nil {
+		infoAt = *req.AttackInfoAt
+	}
 	if req.AttackWarnAt != nil {
 		warnAt = *req.AttackWarnAt
-		changed = append(changed, notify.KeyAttackWarnAt)
 	}
 	if req.AttackCriticalAt != nil {
 		criticalAt = *req.AttackCriticalAt
-		changed = append(changed, notify.KeyAttackCriticalAt)
 	}
-	// warn 不得低于 info 起点（否则窗口内先 warn 后 info，级别倒序）；critical
-	// 必须严格高于 warn。写入侧拒绝而非静默抬升——GET 回读与保存值必须一致。
-	if warnAt < notify.MinBlockedWarnAt || criticalAt <= warnAt {
+	// 写入侧拒绝而非静默抬升——GET 回读与保存值必须一致；info 低于下限 1
+	// 会让窗末判级永不触发（告警静默消失），同样拒绝。
+	if thresholdsTouched && (infoAt < notify.MinBlockedInfoAt || warnAt <= infoAt || criticalAt <= warnAt) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.attackThresholdsInvalid"))
 		return
 	}
-	if req.AttackWarnAt != nil {
+	if thresholdsTouched {
+		// 落盘=校验通过的生效三元组整组：只写请求里出现的键会让库内残留的
+		// 旧值/脏值在下次读取时复活，或让读侧整体回落把本次保存值吞掉。
+		updates[notify.KeyAttackInfoAt] = strconv.Itoa(infoAt)
 		updates[notify.KeyAttackWarnAt] = strconv.Itoa(warnAt)
-	}
-	if req.AttackCriticalAt != nil {
 		updates[notify.KeyAttackCriticalAt] = strconv.Itoa(criticalAt)
+		changed = append(changed, notify.KeyAttackInfoAt, notify.KeyAttackWarnAt, notify.KeyAttackCriticalAt)
 	}
 
 	if len(changed) == 0 {

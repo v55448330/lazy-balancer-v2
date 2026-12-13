@@ -35,7 +35,7 @@ func init() {
 	Register("notify.testMessageQueued", "测试消息已加入投递队列，结果见投递记录")
 	Register("notify.dailyReportTestQueued", "日报测试已加入投递队列，结果见投递记录")
 	Register("notify.smtpPortInvalid", "SMTP 端口必须为 1-65535 的数字")
-	Register("notify.attackThresholdsInvalid", "拦截告警阈值需满足 0 < warn < critical")
+	Register("notify.attackThresholdsInvalid", "拦截告警阈值需满足 1 ≤ 信息 < 警告 < 严重")
 	Register("notify.settingsSaved", "通知设置已保存")
 	// 投递行原因（web/docs/I18N.md 第 0 节方案 C）：发送前终止原因是一组封闭集合，
 	// 落库为「稳定键 + 槽位参数」+ 中文母本（notification_deliveries.error_key /
@@ -61,6 +61,7 @@ func init() {
 	Register("notify.channelLimitReached", "通道数量已达上限（%d 条）")
 	Register("notify.testRateLimited", "测试发送过于频繁，请稍后再试")
 	Register("notify.deliveryNotResendable", "该投递已送达或正在投递，无需重发")
+	Register("notify.channelTestNotResendable", "通道测试记录不支持重发，请在通道管理中重新测试")
 	Register("notify.resendRateLimited", "重发过于频繁，请稍后再试")
 	Register("notify.bindRateLimited", "绑定操作过于频繁，请稍后再试")
 	Register("notify.bindSessionTaken", "该绑定会话正由另一个用户进行")
@@ -327,7 +328,9 @@ func init() {
 	Register("backup.importCommitIndeterminateRulesRemovedCleanupPending", "数据库提交结果不确定：已按已提交视图确认本次导入移除的 %d 条规则，其证书文件/指标/日志将在导入收尾后清理（实际回滚时自动跳过）")
 
 	// 日志存储条的安全事件行保留提示（天数 + 行帽 + 体积上限同句表达）。
-	Register("security.eventsRetentionPolicySummary", "每日清理 · 保留 %d 天 / 上限 %d 行（按行计，单行最大约 %s，理论体积上限约 %s）")
+	// 四个槽位统一 %s：调用方把天数/行帽字符串化后与体积文案同形传入，
+	// 前后端渲染器按序替换，键与参数一并下发给前端按界面语言渲染。
+	Register("security.eventsRetentionPolicySummary", "每日清理 · 保留 %s 天 / 上限 %s 行（按行计，单行最大约 %s，理论体积上限约 %s）")
 
 	// 中间件认证/限流/只读守卫与 API 密钥、集群登录票据、OIDC 连接测试的响应词条：
 	// 认证类文案语义与措辞保持原样（键化不改口径），限流 429 由 clusterRateLimit

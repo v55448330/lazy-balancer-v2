@@ -170,7 +170,11 @@ func (qqSender) Send(ctx context.Context, targetJSON string, msg Message) error 
 	return SendQQC2CMarkdown(ctx, targetJSON, text)
 }
 
-// Test 所属 bot 连接离线时返回明确错误（面板「测试」按钮的语义：连接不在位即不可发）。
+// Test 所属 bot 连接离线时返回明确错误（面板「测试」按钮的语义：连接不在位
+// 即不可发）。载荷形态与 Send 同口径：缺省走 msg_type=2 markdown——「测试」
+// 真正预检机器人的 markdown 权限（sendQQRESTMarkdown 契约），权限缺失在测试
+// 阶段暴露，而不是测试通过后正式投递才失败；显式 text 样式的通道同样发
+// 纯文本，预检的始终是该通道正式投递真正使用的形态。
 func (qqSender) Test(ctx context.Context, targetJSON string) error {
 	if a, s := qqTargetCredentialPair(targetJSON); !qqCredentialsPaired(a, s) {
 		return errQQBotUnbound
@@ -182,7 +186,11 @@ func (qqSender) Test(ctx context.Context, targetJSON string) error {
 		}
 		return errors.New("QQ 机器人连接离线（连接任务未运行或凭据未配置）")
 	}
-	return SendQQC2C(ctx, targetJSON, formatBotText(testNotificationMessageFor("QQ 机器人")))
+	testText := formatBotText(testNotificationMessageFor("QQ 机器人"))
+	if ParseChannelStyle(targetJSON).MsgType == "text" {
+		return SendQQC2C(ctx, targetJSON, testText)
+	}
+	return SendQQC2CMarkdown(ctx, targetJSON, testText)
 }
 
 // SendQQC2C 发 QQ 单聊文本（投递 Daemon 通道适配器调用）。

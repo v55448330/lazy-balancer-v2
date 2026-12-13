@@ -945,18 +945,16 @@ func ReadAdminConfigBody(resp *http.Response) ([]byte, error) {
 // CLI 不可用回退路径承担），并持 CaddyOpLock 进入（本函数仅持 s.mu 保护
 // CaddyService 内部状态；与并发 apply/证书快照恢复的互斥由调用方的
 // CaddyOpLock 临界区承担）。
+//
+// 本函数的唯一入口是用户原始载荷（handlers 校验回退路径）：内部键剥除必须
+// 先于一切消费面（caddyPayload 单源，与 ApplyConfig 渲染载荷/PutCaddyConfig
+// 用户逃生口同口径）——用户携带的渲染器私有通道键（生成错误/证书快照）不得
+// 进入生成错误/证书快照消费面（渲染器自产候选的该类标记由 applyConfig*
+// 家族在同一前缀口径下消费），也不得随校验载荷 POST 给 Caddy。caddyPayload
+// 返回新顶层副本，入参不被改写。
 func (s *CaddyService) ValidateConfig(config map[string]interface{}) (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if message, ok := config[caddyConfigGenerationErrorKey].(string); ok {
-		return errors.New(message)
-	}
-	snapshot, hasSnapshot := config[caddyCertFilesSnapshotKey].(CertFilesSnapshot)
-	if hasSnapshot {
-		defer func() {
-			err = errors.Join(err, RestoreCertFiles(snapshot))
-		}()
-	}
 	data, err := json.Marshal(caddyPayload(config))
 	if err != nil {
 		return err

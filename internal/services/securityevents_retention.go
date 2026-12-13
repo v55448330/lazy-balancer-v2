@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"time"
 
@@ -50,6 +51,18 @@ const (
 	ThreatRollupLateBaselinePrefix = "threat_rollup_late_baseline:"
 )
 
+// SecurityEventsRetentionSummary 保留策略摘要的结构化结果：稳定键 + 字符串
+// 参数 + 中文母本兜底（I18N.md §0：后端不翻译，只出 key+params+note，前端
+// 按当前语言用 key+params 渲染、词条缺席时回退 note）。四个参数按模板槽序：
+// 保留天数、行数上限、单行最大体积、理论体积上限（四个参数同为字符串，
+// 与模板的四个 %s 槽一一对应，前后端渲染器按序替换）。
+type SecurityEventsRetentionSummary struct {
+	Key    string
+	Params []string
+	Note   string
+	RowCap int
+}
+
 // SecurityEventsRetentionSnapshot 一次读取策略并返回（面板摘要, 行数上限）：
 // 日志统计面板同一响应内需同时展示两项，收敛为单次
 // global_config 点查（此前 Summary 与 Max 各读一遍同一条 SQL）。
@@ -59,11 +72,23 @@ const (
 // 行帽按行不按字节：单行最坏 ≈ 请求头 64KiB + 请求体 64KiB + URI 8KiB +
 // rule_msg 2KiB（采集上限 securityEvents*Cap，另有文本截断标记）——摘要
 // 披露理论体积上限，避免「100 万行」被误读为固定小体积。
-// 摘要与行数上限不随界面语言变化：后端只出中文母本，前端按词条渲染。
-func SecurityEventsRetentionSnapshot() (string, int) {
+// 摘要与行数上限不随界面语言变化：后端只出稳定键 + 参数 + 中文母本兜底，
+// 前端按词条渲染。
+func SecurityEventsRetentionSnapshot() SecurityEventsRetentionSummary {
 	policy, _ := securityEventsRetentionPolicyFromDB()
-	return fmt.Sprintf(i18n.T("security.eventsRetentionPolicySummary"),
-		policy.Days, policy.Max, securityEventsRowMaxLabel(), securityEventsRowCapByteBudget(policy.Max)), policy.Max
+	params := []string{
+		strconv.Itoa(policy.Days),
+		strconv.Itoa(policy.Max),
+		securityEventsRowMaxLabel(),
+		securityEventsRowCapByteBudget(policy.Max),
+	}
+	key := "security.eventsRetentionPolicySummary"
+	return SecurityEventsRetentionSummary{
+		Key:    key,
+		Params: params,
+		Note:   fmt.Sprintf(i18n.T(key), params[0], params[1], params[2], params[3]),
+		RowCap: policy.Max,
+	}
 }
 
 // securityEventsRowMaxLabel 是单行上限的披露文案（KiB 取整，与摘要同单位）。

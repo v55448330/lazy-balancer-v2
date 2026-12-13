@@ -742,7 +742,9 @@ func CollectNodeStats(ctx context.Context, now time.Time) (ClusterNodeStats, err
 }
 
 // ReportNodeStatsToMaster 从节点上报昨日统计块（槽点单次，非轮询；
-// 失败仅留痕——次日重报覆盖，日报侧缺失标「未上报」）。
+// 失败仅留痕——次日重报覆盖，日报侧缺失标「未上报」）。本函数不排队重试，
+// 也没有补报队列：调用方（自动任务）每日单槽只报「昨日」，历史日期缺失只能
+// 经手动/延迟调用重放（主端 [今日-2, 今日] 接收窗口为此保留）。
 func ReportNodeStatsToMaster(ctx context.Context, stats ClusterNodeStats) error {
 	_, masterURL, token, _, err := clusterForwardRole()
 	if err != nil {

@@ -25,9 +25,14 @@ package services
 // 纳入命中面；守卫分支内的单一返回值字面量（`if v < 0 { return "-1s" }`）同属
 // 写死默认值形态。
 //
-// 机制边界（有意不纳入）：右值为常量/selector（`x = models.DefaultX`）或算术
-// （`x = 5 * time.Second`）——纯 AST 无法与普通变量/算术区分（`x = x + 1`），
-// 纳入会产生大量误报；`x := <字面量>` 是影子变量定义，不改写库值来源。
+// 具名常量在命中面内（与写字面量等价）：文件级声明经 packageConstValues，
+// 函数体内局部 const 声明（函数级/块级）由 fallbackAssignmentsInFunction
+// 就地并入同一张常量表，同名时局部声明按遮蔽语义覆盖包级值。
+//
+// 机制边界（有意不纳入）：右值为 selector（`x = models.DefaultX`——跨包
+// 标识符解析不到右值，纳入会把普通数据流拖进命中面）或算术
+// （`x = 5 * time.Second`——纯 AST 无法与普通数据流区分，`x = x + 1` 同理）；
+// `x := <字面量>` 是影子变量定义，不改写库值来源。
 
 import (
 	"bytes"
@@ -98,6 +103,9 @@ var antiFallbackScanTargets = map[string][]string{
 		"BuildCorazaDirectives",
 		"buildCorazaDirectivesWithIndex",
 		"buildIPPrecheckDirectives",
+		// WAF 活跃规则发射入口（请求体上限夹取见 antiFallbackAllowlist
+		// buildWafHandlerWithIndex 条目）。
+		"buildWafHandlerWithIndex",
 		"emitBodyProcessorRules",
 		"emitCustomRules",
 		"resolveCustomRuleIPRefs",
@@ -230,6 +238,14 @@ var antiFallbackAllowlist = map[string]map[string]string{
 	},
 	"ParseCRSExcludedRules": {
 		`entry.Scope = "all"`: "CRS 排除项 scope 缺省→all：旧格式/缺字段（集群同步、带外改库、降级版本写入）的防御归一到全局限定，属类型②省略型归一而非无效库值兜底——可达性 Ruling 披露",
+	},
+	// WAF 活跃规则的 SecRequestBodyLimit 夹取（常量夹取形态，守卫是范围上限
+	// 而非零值守卫）：min(用户限额, 1GiB) 与 coraza 引擎 Validate 上限对齐，
+	// 1GiB 是 coraza 引擎硬上限而非 DB 列省略型默认——夹取不会替任何库值，
+	// 只是防止用户限额超引擎上限时 413 语义被压平（发射点注释同口径）。
+	// 函数局部 const（corazaMax）随局部常量并入扫描常量表后进入命中面。
+	"buildWafHandlerWithIndex": {
+		"limitBytes = corazaMax": "WAF 请求体上限夹取 min(用户值, coraza Validate 上限 1GiB)：守卫为范围上限夹取（非零值守卫），上限=引擎硬约束非库值替值——Ruling 治理范围外",
 	},
 	// buildCorazaDirectivesWithIndex 的「信任名单 + 绕过」复合条件条目已退役：
 	// 该函数改为用单源布尔 emitTrustControl 开分支（不再以库值复合条件包裹
@@ -413,6 +429,20 @@ func fallbackAssignmentsInFunction(fset *token.FileSet, fn *ast.FuncDecl, consts
 	seen := map[string]bool{}
 	if fn.Body == nil {
 		return hits
+	}
+	// 函数体内局部 const 声明并入常量表（`v = 局部常量` 与写字面量等价）：
+	// 同名时局部声明按遮蔽语义覆盖包级值。命中面只增不减——被局部遮蔽的
+	// 包级常量仍在表里（该名字在本函数内语义上已属局部值，包级值不会被
+	// 本函数的守卫引用）。
+	if local := functionLocalConstValues(fn.Body); len(local) > 0 {
+		merged := make(map[string]ast.Expr, len(consts)+len(local))
+		for name, expr := range consts {
+			merged[name] = expr
+		}
+		for name, expr := range local {
+			merged[name] = expr
+		}
+		consts = merged
 	}
 	record := func(text string, pos token.Pos) {
 		position := fset.Position(pos).String()
@@ -850,6 +880,38 @@ func packageConstValues(file *ast.File) map[string]ast.Expr {
 	return values
 }
 
+// functionLocalConstValues 收集函数体内（任意嵌套块）局部 const 声明的
+// 名字 → 右值表达式。const 块与单声明同形（DeclStmt→GenDecl{Tok: CONST}）；
+// 无右值的重复项（新类型+隐式继承前值）跳过（与 packageConstValues 同口径），
+// 前值引用（`const b = a`）由 resolveBasicLitDepth 沿常量表二次解析。
+func functionLocalConstValues(body *ast.BlockStmt) map[string]ast.Expr {
+	values := map[string]ast.Expr{}
+	ast.Inspect(body, func(n ast.Node) bool {
+		decl, ok := n.(*ast.DeclStmt)
+		if !ok {
+			return true
+		}
+		gen, ok := decl.Decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			return true
+		}
+		for _, spec := range gen.Specs {
+			value, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for i, name := range value.Names {
+				if i >= len(value.Values) {
+					continue
+				}
+				values[name.Name] = value.Values[i]
+			}
+		}
+		return true
+	})
+	return values
+}
+
 // resolveBasicLit 把表达式解析成字面量：直接字面量、解析到字面量的具名常量、
 // 以及单实参类型转换（`int64(1073741824)`）三种形态归一。
 func resolveBasicLit(expr ast.Expr, consts map[string]ast.Expr) (*ast.BasicLit, bool) {
@@ -1160,6 +1222,22 @@ func TestFallbackScan_detectsEquivalentGuardShapes(t *testing.T) {
 			name:   "bool-default",
 			source: "package p\ntype opts struct{ Enabled bool; Timeout int }\nfunc f(o *opts) *opts { if o.Timeout == 0 { o.Enabled = true }; return o }\n",
 		},
+		{
+			// 函数级局部 const 兜底：局部常量声明并入常量表——`x = 局部常量` 与
+			// 写字面量等价，守卫比较与右值两侧都要能解析。
+			name:   "function-local-const-guard",
+			source: "package p\nfunc f(x int) int { const localMax = 5\nif x == 0 { x = localMax }\nreturn x }\n",
+		},
+		{
+			// 块级局部 const（if 体内的 const 声明同样在命中面）。
+			name:   "block-scoped-local-const",
+			source: "package p\nfunc f(x int) int { if x < 0 { const floor = 1\nx = floor }\nreturn x }\n",
+		},
+		{
+			// 局部 const 遮蔽包级同名常量：遮蔽语义下解析到局部值（兜底仍是兜底）。
+			name:   "function-local-const-shadows-package",
+			source: "package p\nconst v = 9\nfunc f(x int) int { const v = 5\nif x == 0 { x = v }\nreturn x }\n",
+		},
 	}
 	for _, fixture := range fixtures {
 		t.Run(fixture.name, func(t *testing.T) {
@@ -1180,6 +1258,55 @@ func TestFallbackScan_detectsEquivalentGuardShapes(t *testing.T) {
 			}
 			if hits := fallbackAssignmentsInFunction(fset, fn, packageConstValues(file)); len(hits) == 0 {
 				t.Fatalf("等价兜底形态未被扫描命中——机制存在绕过路径: %s", fixture.source)
+			}
+		})
+	}
+}
+
+// 函数局部 const 兜底必须被检出（函数级 / 块级 / 遮蔽包级同名值三形状）：
+// 局部常量并入常量表前，守卫比较与右值对局部名整体失明——`const corazaMax
+// = …` + `if v <= 0 { v = corazaMax }` 是渲染层写死兜底的现实书写。
+func TestAntiFallbackScan_functionLocalConstFallbackDetected(t *testing.T) {
+	fixtures := []struct {
+		name   string
+		source string
+	}{
+		{
+			name:   "function-level-local-const",
+			source: "package p\nfunc f(x int) int { const localMax = 5\nif x == 0 { x = localMax }\nreturn x }\n",
+		},
+		{
+			name:   "block-scoped-local-const",
+			source: "package p\nfunc f(x int) int { if x < 0 { const floor = 1\nx = floor }\nreturn x }\n",
+		},
+		{
+			name:   "local-const-shadows-package-const",
+			source: "package p\nconst v = 9\nfunc f(x int) int { const v = 5\nif x == 0 { x = v }\nreturn x }\n",
+		},
+		{
+			name:   "local-const-clamp",
+			source: "package p\nfunc f(v int64) int64 { const maxSize = int64(1073741824)\nif v > maxSize { v = maxSize }\nreturn v }\n",
+		},
+	}
+	for _, fixture := range fixtures {
+		t.Run(fixture.name, func(t *testing.T) {
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, fixture.name+".go", fixture.source, 0)
+			if err != nil {
+				t.Fatalf("parse fixture: %v", err)
+			}
+			var fn *ast.FuncDecl
+			for _, decl := range file.Decls {
+				if candidate, ok := decl.(*ast.FuncDecl); ok && candidate.Name.Name == "f" {
+					fn = candidate
+					break
+				}
+			}
+			if fn == nil {
+				t.Fatal("fixture function f not found")
+			}
+			if hits := fallbackAssignmentsInFunction(fset, fn, packageConstValues(file)); len(hits) == 0 {
+				t.Fatalf("函数局部 const 兜底未被扫描命中: %s", fixture.source)
 			}
 		})
 	}
