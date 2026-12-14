@@ -39,6 +39,9 @@
     <ClusterSettings
       v-else-if="activeTab === 'cluster'"
     />
+    <LicenseCloudSettings
+      v-else-if="activeTab === 'license'"
+    />
     <FreeCertificates
       v-else-if="activeTab === 'certificates'"
       v-model:global="global"
@@ -63,6 +66,7 @@ import { Setting } from '@element-plus/icons-vue'
 import BasicSettings from './settings/BasicSettings.vue'
 import CaddyGlobalSettings from './settings/CaddyGlobalSettings.vue'
 import ClusterSettings from './settings/ClusterSettings.vue'
+import LicenseCloudSettings from './settings/LicenseCloudSettings.vue'
 import FreeCertificates from './settings/FreeCertificates.vue'
 import APIKeys from '@/views/Keys.vue'
 import TaskMonitor from './settings/TaskMonitor.vue'

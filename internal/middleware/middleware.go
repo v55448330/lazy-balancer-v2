@@ -1059,6 +1059,15 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.POST("/settings/oidc/test", h.OIDCSettingsTest)
 				admin.DELETE("/settings/oidc", h.OIDCSettingsDelete)
 
+				// License / Pro entitlement (admin): 授权状态、在线激活、
+				// 离线授权包导入与清除。激活类入口在社区版权限下如实报告不可用。
+				admin.GET("/license", h.LicenseStatus)
+				admin.POST("/license/activate", h.LicenseActivate)
+				admin.POST("/license/offline", h.LicenseImportOffline)
+				admin.POST("/license/deactivate", h.LicenseDeactivate)
+				admin.PUT("/license/crowd-telemetry", h.LicenseCrowdTelemetry)
+				admin.POST("/license/sync", h.LicenseSync)
+
 				// Notification center admin: credentials/switches/thresholds
 				// (secret values are never echoed back; handler re-checks
 				// the admin role). Manual daily-report trigger lives at
@@ -1071,6 +1080,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.POST("/security/policies/apply-defaults", h.ApplyDefaultPolicies)
 				admin.POST("/security/policies", h.CreateSecurityPolicy)
 				admin.PUT("/security/policies/:id", h.UpdateSecurityPolicy)
+				admin.PUT("/security/policies/:id/rule-packs", h.UpdateSecurityPolicyRulePacks)
 				admin.DELETE("/security/policies/:id", h.DeleteSecurityPolicy)
 				admin.POST("/security/policies/:id/bind", h.BindRuleToPolicy)
 				admin.POST("/security/policies/:id/bindings/bulk", h.BulkUpdatePolicyBindings)

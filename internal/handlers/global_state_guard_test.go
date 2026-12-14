@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/testsupport"
 )
 
@@ -37,6 +38,9 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	// 处理器包测试默认在专业版权限下运行（说明见 entitledEntitlementForTests）；
+	// 门控用例经 useCommunityEntitlement 显式切回社区版。
+	entitlement.SetProvider(entitledEntitlementForTests{})
 	baseline := captureHandlerGlobalState()
 	code := m.Run()
 

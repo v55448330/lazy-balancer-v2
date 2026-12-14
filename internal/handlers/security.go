@@ -1132,6 +1132,11 @@ func (h *Handlers) GetSecurityPolicy(c *gin.Context) {
 		return
 	}
 	p.NameKey = detailKeys[p.ID]
+	// 详情是规则包选择唯一的列表外读取面：单独读这一列（列表与渲染路径不携带）。
+	if p.RulePackRefs, err = loadPolicyRulePackRefs(p.ID); err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
 
 	var bindings []string
 	rows, err := db.DB.Query("SELECT rule_caddy_id FROM security_policy_bindings WHERE policy_id=? ORDER BY rule_caddy_id ASC", id)
@@ -4635,6 +4640,19 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 		created = append(created, createdPolicy{ID: childID, Name: spec.name, PolicyType: spec.policyType})
 		newIDs = append(newIDs, childID)
 	}
+	// 商业规则包选择随 WAF（stage3）子策略走：它只对内容防护阶段有意义，拆分后
+	// 落到 stage3 子策略上（复用首轮子策略时同样覆盖——它承接的正是本策略的
+	// WAF 特征）。同事务；非 WAF 阶段子策略不携带。
+	for index, spec := range specs {
+		if spec.policyType != models.PolicyTypeStage3 {
+			continue
+		}
+		if _, err := tx.ExecContext(caddyWriteCtx(c), `UPDATE security_policies SET rule_pack_refs=(SELECT COALESCE(rule_pack_refs,'[]') FROM security_policies WHERE id=?) WHERE id=?`,
+			p.ID, newIDs[index]); err != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+			return
+		}
+	}
 	// 全量重映射：逐规则删原绑定+插全部子策略绑定；合并后超上限进 skipped
 	// （保留原绑定不动，防止静默丢防护）。
 	boundRules := []string{}
@@ -6823,26 +6841,29 @@ type securityPolicyDetail struct {
 	GeoIPMode          string `json:"geoip_mode"`
 	// 爬虫豁免两列必须出现在详情 DTO——前端编辑策略时读取并按此
 	// 回写；缺席会恒回写 false/默认三引擎，静默关闭豁免。
-	GeoIPCrawlerExempt   bool   `json:"geoip_crawler_exempt"`
-	GeoIPCrawlerEngines  string `json:"geoip_crawler_engines"`
-	WAFCheckResponse     bool   `json:"waf_check_response"`
-	LogRequestBody       bool   `json:"log_request_body"`
-	IPACLListRefs        string `json:"ip_acl_list_refs"`
-	IPWhitelistRefs      string `json:"ip_whitelist_refs"`
-	PolicyType           string `json:"policy_type"`
-	TrustDetection       bool   `json:"trust_detection"`
-	HumanVerifyMode      string `json:"human_verify_mode"`
-	HumanVerifyType      string `json:"human_verify_type"`
-	HumanVerifyTTL       int    `json:"human_verify_ttl"`
-	HumanExemptPaths     string `json:"human_exempt_paths"`
-	CCDetectEnabled      bool   `json:"cc_detect_enabled"`
-	CCRPSLimit           int    `json:"cc_rps_limit"`
-	CCRPSWindow          int    `json:"cc_rps_window"`
-	CC4xxRatio           int    `json:"cc_4xx_ratio"`
-	CCSessionAnomaly     bool   `json:"cc_session_anomaly"`
-	CCSessionUAThreshold int    `json:"cc_session_ua_threshold"`
-	CCTriggerAction      string `json:"cc_trigger_action"`
-	CCQueueWaitSec       int    `json:"cc_queue_wait_sec"`
+	GeoIPCrawlerExempt  bool   `json:"geoip_crawler_exempt"`
+	GeoIPCrawlerEngines string `json:"geoip_crawler_engines"`
+	WAFCheckResponse    bool   `json:"waf_check_response"`
+	LogRequestBody      bool   `json:"log_request_body"`
+	IPACLListRefs       string `json:"ip_acl_list_refs"`
+	IPWhitelistRefs     string `json:"ip_whitelist_refs"`
+	// RulePackRefs 商业规则包选择：以 JSON 数组原样输出（与写入接口的返回同形；
+	// 恒为数组，空选择为 []）。
+	RulePackRefs         json.RawMessage `json:"rule_pack_refs"`
+	PolicyType           string          `json:"policy_type"`
+	TrustDetection       bool            `json:"trust_detection"`
+	HumanVerifyMode      string          `json:"human_verify_mode"`
+	HumanVerifyType      string          `json:"human_verify_type"`
+	HumanVerifyTTL       int             `json:"human_verify_ttl"`
+	HumanExemptPaths     string          `json:"human_exempt_paths"`
+	CCDetectEnabled      bool            `json:"cc_detect_enabled"`
+	CCRPSLimit           int             `json:"cc_rps_limit"`
+	CCRPSWindow          int             `json:"cc_rps_window"`
+	CC4xxRatio           int             `json:"cc_4xx_ratio"`
+	CCSessionAnomaly     bool            `json:"cc_session_anomaly"`
+	CCSessionUAThreshold int             `json:"cc_session_ua_threshold"`
+	CCTriggerAction      string          `json:"cc_trigger_action"`
+	CCQueueWaitSec       int             `json:"cc_queue_wait_sec"`
 }
 
 func newSecurityPolicyDetail(p *models.SecurityPolicy) securityPolicyDetail {
@@ -6876,6 +6897,7 @@ func newSecurityPolicyDetail(p *models.SecurityPolicy) securityPolicyDetail {
 		LogRequestBody:      p.LogRequestBody,
 		IPACLListRefs:       p.IPACLListRefs,
 		IPWhitelistRefs:     p.IPWhitelistRefs,
+		RulePackRefs:        json.RawMessage(rulePackRefsOrDefault(p.RulePackRefs)),
 		PolicyType:          models.NormalizePolicyType(p.PolicyType),
 		TrustDetection:      p.TrustDetection,
 		HumanVerifyMode:     p.HumanVerifyMode,

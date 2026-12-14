@@ -1,0 +1,322 @@
+package handlers
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"lazy-balancer-v2/internal/apimsg"
+	"lazy-balancer-v2/internal/entitlement"
+	"lazy-balancer-v2/internal/models"
+	"lazy-balancer-v2/internal/notify"
+	"lazy-balancer-v2/internal/services"
+)
+
+// 授权端点（管理员）：节点侧只做三件事——校验输入、把在线激活的云端应答原样交给
+// 授权能力、如实报告结果。签名与机器指纹校验属于授权能力；云端应答与离线授权包
+// 一个字节都不改地转交。
+
+// licenseOfflinePackMaxBytes 离线授权包（授权 + 规则包 + 情报库清单的签名归档）
+// 的请求体上限；超限的包在读入内存前即被拒绝。
+const licenseOfflinePackMaxBytes = 8 << 20
+
+// LicenseStatus GET /license(admin)：当前授权状态。
+func (h *Handlers) LicenseStatus(c *gin.Context) {
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: h.licenseStatusData()})
+}
+
+// licenseActivationSupported 当前实例能否激活授权：需要带激活能力的授权能力、
+// 用于校验签名的云端公钥，以及可用的机器指纹（离线授权包据此绑定）。
+func (h *Handlers) licenseActivationSupported() bool {
+	if h.cfg == nil || strings.TrimSpace(h.cfg.LazySoftPublicKeyB64) == "" {
+		return false
+	}
+	return entitlement.CurrentStatus().ActivationSupported && entitlement.Fingerprint() != ""
+}
+
+// LicenseActivate POST /license/activate(admin)：用授权密钥向云端在线激活。
+func (h *Handlers) LicenseActivate(c *gin.Context) {
+	// 激活会触发一次配置重下发：导入窗口内重发会在未提交的事务上渲染，
+	// 与手动重载同一口径 409。
+	if rejectWriteDuringImport(c, "backup.importInProgressLicenseActivate") {
+		return
+	}
+	var req struct {
+		LicenseKey string `json:"license_key"`
+	}
+	if !guardConfiguredJSONBody(c) {
+		return
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
+		return
+	}
+	licenseKey := strings.TrimSpace(req.LicenseKey)
+	if licenseKey == "" {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.licenseKeyRequired"))
+		return
+	}
+	if !h.licenseActivationSupported() {
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.activationUnavailable"))
+		return
+	}
+
+	client := services.NewLazySoftCloudClient(h.cfg.LazySoftCloudURL, entitlement.AgentToken)
+	answer, err := client.Activate(c.Request.Context(), services.LazySoftActivateRequest{
+		LicenseKey:         licenseKey,
+		MachineFingerprint: entitlement.Fingerprint(),
+		NodeName:           h.cfg.NodeName,
+		LBVersion:          h.cfg.Version,
+	})
+	if err != nil {
+		h.respondLicenseCloudError(c, err)
+		return
+	}
+	status, err := entitlement.Activate(answer)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.activationFailed", err.Error()))
+		return
+	}
+	recordAudit(c, "激活授权", "授权", services.AuditRawDetail("在线激活授权密钥 "+licenseKeyPreview(licenseKey)) /* audit-detail raw */)
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
+		"status": status, "config_reloaded": h.applyCaddyConfigE() == nil,
+	}})
+}
+
+// LicenseImportOffline POST /license/offline(admin)：导入离线授权包。
+// 请求体就是 .lboffline 文档本身（JSON 对象）。
+func (h *Handlers) LicenseImportOffline(c *gin.Context) {
+	if rejectWriteDuringImport(c, "backup.importInProgressLicenseImportOffline") {
+		return
+	}
+	if !h.licenseActivationSupported() {
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.activationUnavailable"))
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, licenseOfflinePackMaxBytes)
+	raw, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			c.JSON(http.StatusRequestEntityTooLarge, apimsg.Envelope(http.StatusRequestEntityTooLarge, "license.offlinePackTooLarge"))
+			return
+		}
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.invalidOfflinePack"))
+		return
+	}
+	var document map[string]json.RawMessage
+	if !json.Valid(raw) || json.Unmarshal(raw, &document) != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.invalidOfflinePack"))
+		return
+	}
+
+	summary, err := entitlement.ImportOffline(raw)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.offlineImportFailed", err.Error()))
+		return
+	}
+	recordAudit(c, "导入授权", "授权", services.AuditRawDetail("导入离线授权包") /* audit-detail raw */)
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
+		"summary": summary, "config_reloaded": h.applyCaddyConfigE() == nil,
+	}})
+}
+
+// LicenseDeactivate POST /license/deactivate(admin)：清除授权并回到社区版。
+func (h *Handlers) LicenseDeactivate(c *gin.Context) {
+	if rejectWriteDuringImport(c, "backup.importInProgressLicenseDeactivate") {
+		return
+	}
+	if err := entitlement.Deactivate(); err != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "license.deactivateFailed", err.Error()))
+		return
+	}
+	recordAudit(c, "清除授权", "授权", services.AuditRawDetail("清除授权并回到社区版") /* audit-detail raw */)
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
+		"status": entitlement.CurrentStatus(), "config_reloaded": h.applyCaddyConfigE() == nil,
+	}})
+}
+
+// respondLicenseCloudError 区分「云端明确拒绝」（带原因的 400）与「云端不可用」
+// （网络失败或网关 5xx，502）；两者都不得被当成成功或吞掉原因。
+func (h *Handlers) respondLicenseCloudError(c *gin.Context, err error) {
+	var cloudErr *services.LazySoftCloudError
+	if errors.As(err, &cloudErr) && cloudErr.Status < http.StatusInternalServerError {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.activationFailed", cloudErr.Message))
+		return
+	}
+	services.Logf("warn", "授权激活无法到达云端 %s: %v", h.cfg.LazySoftCloudURL, err)
+	c.JSON(http.StatusBadGateway, apimsg.Envelope(http.StatusBadGateway, "license.cloudUnreachable"))
+}
+
+// licenseKeyPreview 审计留痕只记密钥的头尾，完整密钥不进审计日志。
+func licenseKeyPreview(licenseKey string) string {
+	if len(licenseKey) <= 8 {
+		return "****"
+	}
+	return licenseKey[:5] + "****" + licenseKey[len(licenseKey)-4:]
+}
+
+func (h *Handlers) licenseStatusData() gin.H {
+	feed, _ := services.CommercialIPFeedState()
+	// 列表字段恒为数组：未安装任何规则包时给 []，不给 null（前端按数组渲染）。
+	packs := entitlement.RulePackCatalog()
+	if packs == nil {
+		packs = []entitlement.RulePackInfo{}
+	}
+	return gin.H{
+		"status":                  entitlement.CurrentStatus(),
+		"crowd_telemetry":         services.CrowdTelemetryStatus(),
+		"ip_feed":                 feed,
+		"rule_packs":              packs,
+		"manifest_key_configured": strings.TrimSpace(h.lazySoftManifestKey()) != "",
+		"cloud_url":               h.lazySoftCloudURL(),
+	}
+}
+
+// LicenseSync POST /license/sync(admin，主节点)：立即同步商业规则包与商业 IP
+// 情报库（与两个定时任务同一工作体）；装了新规则包时重新下发配置。
+func (h *Handlers) LicenseSync(c *gin.Context) {
+	if rejectWriteDuringImport(c, "backup.importInProgressLicenseSync") {
+		return
+	}
+	if !requireMasterNode(c) {
+		return
+	}
+	packs, err := services.SyncLazySoftContent(c.Request.Context())
+	if err != nil {
+		h.respondLicenseSyncError(c, err)
+		return
+	}
+	recordAudit(c, "同步", "授权", services.AuditRawDetail("手动同步商业规则包与商业情报库") /* audit-detail raw */)
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
+		"rule_packs": packs.RulePacks, "ip_feed": packs.IPFeed, "config_reloaded": packs.ConfigReloaded,
+	}})
+}
+
+// respondLicenseSyncError 把同步错误映射为稳定键：未激活/缺签名公钥 → 409；
+// 云端不可达或拒绝（5xx/网络）→ 502；其余（验签不过、包损坏）→ 400 并带原因。
+func (h *Handlers) respondLicenseSyncError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, services.ErrLazySoftNotActivated):
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.notActivated"))
+	case errors.Is(err, services.ErrLazySoftOfflineLicensed):
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.offlineLicensedNoSync"))
+	case errors.Is(err, services.ErrLazySoftManifestKeyMissing):
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.manifestKeyMissing"))
+	default:
+		var cloudErr *services.LazySoftCloudError
+		if errors.As(err, &cloudErr) && cloudErr.Status < http.StatusInternalServerError {
+			// 云端明确拒绝（凭据失效等）：带原因的 400，不是「连不上」。
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.syncFailed", cloudErr.Message))
+			return
+		}
+		if services.IsCloudUnreachableError(err) {
+			c.JSON(http.StatusBadGateway, apimsg.Envelope(http.StatusBadGateway, "license.syncCloudError", err.Error()))
+			return
+		}
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.syncFailed", err.Error()))
+	}
+}
+
+// LicenseCrowdTelemetry PUT /license/crowd-telemetry(admin，主节点)：众包情报
+// 上报的自愿开关。开启需要授权含该特性；调度随之启停。
+func (h *Handlers) LicenseCrowdTelemetry(c *gin.Context) {
+	if !requireMasterNode(c) {
+		return
+	}
+	var req struct {
+		OptIn bool `json:"opt_in"`
+	}
+	if !guardConfiguredJSONBody(c) {
+		return
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
+		return
+	}
+	if err := services.SetCrowdTelemetryOptIn(req.OptIn); err != nil {
+		if errors.Is(err, services.ErrLazySoftCrowdUnavailable) {
+			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.crowdTelemetryUnavailable"))
+			return
+		}
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "common.serverInternalError"))
+		return
+	}
+	stateLabel := "关闭"
+	if req.OptIn {
+		stateLabel = "开启"
+	}
+	recordAudit(c, "更新", "授权", services.AuditRawDetail("众包情报上报："+stateLabel) /* audit-detail raw */)
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"crowd_telemetry": services.CrowdTelemetryStatus()}})
+}
+
+// ---- 云端指令宿主 ----
+
+// cloudCommandHost 云端管理指令在宿主侧的落点（services.CloudCommandHost）。
+type cloudCommandHost struct {
+	h *Handlers
+}
+
+// NewCloudCommandHost 返回交给任务引擎装配的指令宿主。
+func NewCloudCommandHost(h *Handlers) services.CloudCommandHost { return cloudCommandHost{h} }
+
+func (host cloudCommandHost) ReloadConfig() error { return host.h.applyCaddyConfigE() }
+
+func (host cloudCommandHost) RestartService(operator string) {
+	services.RecordAuditLog("cloud", "重启", "系统", services.AuditRawDetail("云端下发的管理指令触发服务重启") /* audit-detail raw */, "")
+	notify.Publish(notify.Event{Type: notify.EvtRestartRequested, Fields: map[string]string{"1": "LazySoft Cloud"}})
+	restartProcess()
+}
+
+func (host cloudCommandHost) Snapshot() services.CloudHostSnapshot {
+	return services.CloudHostSnapshot{
+		Version:    host.h.effectiveVersion(),
+		NodeName:   host.h.nodeName(),
+		UptimeSec:  getUptime(),
+		CPUPercent: cpuPercentOrZero(),
+	}
+}
+
+func (h *Handlers) effectiveVersion() string {
+	dataDir, version := "", ""
+	if h.cfg != nil {
+		dataDir, version = h.cfg.DataDir, h.cfg.Version
+	}
+	if branding := loadBrandingConfig(dataDir); branding.Version != "" {
+		version = branding.Version
+	}
+	return version
+}
+
+func (h *Handlers) lazySoftManifestKey() string {
+	if h.cfg == nil {
+		return ""
+	}
+	return h.cfg.LazySoftPublicKeyB64
+}
+
+func (h *Handlers) lazySoftCloudURL() string {
+	if h.cfg == nil {
+		return ""
+	}
+	return h.cfg.LazySoftCloudURL
+}
+
+func (h *Handlers) nodeName() string {
+	if h.cfg == nil {
+		return ""
+	}
+	return h.cfg.NodeName
+}
+
+func cpuPercentOrZero() float64 {
+	value, err := getCPUPercent()
+	if err != nil {
+		return 0
+	}
+	return value
+}

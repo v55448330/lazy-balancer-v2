@@ -42,6 +42,7 @@ import (
 
 	"lazy-balancer-v2/internal/apimsg"
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/notify"
 	"lazy-balancer-v2/internal/services"
@@ -695,8 +696,28 @@ func logOIDCStatusUnusable(err error) {
 	}
 }
 
+// oidcEntitled OIDC 单点登录属于专业版能力，是否可用由授权能力提供方判定。
+func oidcEntitled() bool {
+	return entitlement.FeatureEnabled(entitlement.FeatureOIDC)
+}
+
+// rejectOIDCWithoutEntitlement 管理端写入口的版本门：未获授权时 403 并带稳定键。
+func rejectOIDCWithoutEntitlement(c *gin.Context) bool {
+	if oidcEntitled() {
+		return false
+	}
+	c.JSON(http.StatusForbidden, apimsg.Envelope(http.StatusForbidden, "auth.oidcProFeatureRequired"))
+	return true
+}
+
 // OIDCStatus GET /auth/oidc/status(公开):登录页按钮显隐与展示名。
 func (h *Handlers) OIDCStatus(c *gin.Context) {
+	// 版本门：未获 OIDC 授权时按未启用呈现（库值可能经导入/快照带入完整配置），
+	// 并如实标注原因，登录页据此给出提示而不是只隐藏按钮。
+	if !oidcEntitled() {
+		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"enabled": false, "pro_feature": true}})
+		return
+	}
 	cfg, cfgErr := loadOIDCConfig()
 	if cfgErr != nil {
 		// 公开端点：读失败按未启用展示（fail-closed）；持续故障按 60s 窗口留痕，
@@ -884,6 +905,10 @@ func (h *Handlers) OIDCLogin(c *gin.Context) {
 	// 白名单机制由「固定文案集合」转为「键集合」，改措辞不再需要跨栈同步。
 	fail := func(msgKey string) {
 		c.Redirect(http.StatusFound, requestOrigin(c)+"/#/login?oidc_error="+url.QueryEscape(msgKey))
+	}
+	if !oidcEntitled() {
+		fail("auth.oidcProFeatureRequired")
+		return
 	}
 	cfg, cfgErr := loadOIDCConfig()
 	if cfgErr != nil {
@@ -1170,6 +1195,10 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 		}
 		c.Redirect(http.StatusFound, requestOrigin(c)+"/#/oidc/callback?error="+url.QueryEscape(msgKey))
 	}
+	if !oidcEntitled() {
+		fail("auth.oidcProFeatureRequired", services.AuditDetail{})
+		return
+	}
 	cfg, cfgErr := loadOIDCConfig()
 	if cfgErr != nil {
 		services.Logf("warn", "OIDC 回调读取配置失败: %v", cfgErr)
@@ -1418,12 +1447,17 @@ func (h *Handlers) OIDCSettings(c *gin.Context) {
 		// 访问白名单回显（admin 端点，值非敏感——域/组名本就是配置面数据）。
 		"allowed_email_domains": allowedEmailDomains,
 		"allowed_groups":        allowedGroups,
+		// OIDC 属专业版能力：前端据此决定表单是否可写。
+		"pro_feature_available": oidcEntitled(),
 	}})
 }
 
 // OIDCSettingsUpdate PUT /settings/oidc(admin)。
 // 空 client_secret=保持现值(掩码回显不应逼用户重填)。
 func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
+	if rejectOIDCWithoutEntitlement(c) {
+		return
+	}
 	// oidc_config 是 global_config 列，导入全量替换——窗口内提交会被静默覆盖
 	// （用户以为已启用而实际被清空），与同族 global_config 写者同口径 409。
 	if rejectWriteDuringImport(c, "backup.importInProgressSaveOIDCSettings") {
@@ -1654,6 +1688,9 @@ func oidcConfigUpdateAuditDetail(before, after OIDCConfig) services.AuditDetail 
 
 // OIDCSettingsTest POST /settings/oidc/test(admin)——完整发现+JWKS 探测。
 func (h *Handlers) OIDCSettingsTest(c *gin.Context) {
+	if rejectOIDCWithoutEntitlement(c) {
+		return
+	}
 	var req struct {
 		Issuer       string `json:"issuer"`
 		ClientID     string `json:"client_id"`

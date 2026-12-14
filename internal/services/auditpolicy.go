@@ -130,6 +130,14 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"PUT /api/v1/settings/oidc":       AuditPolicyExplicit,
 	"DELETE /api/v1/settings/oidc":    AuditPolicyExplicit,
 	"POST /api/v1/settings/oidc/test": AuditPolicyExplicit,
+	// 授权与云端（专业版）：handler 显式记录（激活/导入授权/清除授权/同步/众包开关）
+	// 与策略规则包选择（更新·安全策略）。
+	"POST /api/v1/license/activate":                AuditPolicyExplicit,
+	"POST /api/v1/license/offline":                 AuditPolicyExplicit,
+	"POST /api/v1/license/deactivate":              AuditPolicyExplicit,
+	"POST /api/v1/license/sync":                    AuditPolicyExplicit,
+	"PUT /api/v1/license/crowd-telemetry":          AuditPolicyExplicit,
+	"PUT /api/v1/security/policies/:id/rule-packs": AuditPolicyExplicit,
 	// 大屏流量采集租约：UI 生命周期内部动作（打开申请/关闭释放），
 	// 高频且无安全语义，显式跳过审计。
 	"POST /api/v1/security/overview/threat-screen/collector":   AuditPolicySkip,

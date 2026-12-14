@@ -63,6 +63,31 @@ var threatSystemLists = []ThreatSystemList{
 	{"netapi_attackers", "NetAPI Attackers 失陷主机名单", "NetAPI Compromised IPs（netapi.com）——威胁情报库更新任务维护，只读"},
 }
 
+// commercialSystemLists 商业威胁情报库（LazySoft 云端签名下发，专业版）的内置
+// 只读名单：一级/二级两个分级。与威胁情报库共用同一文件化名单机制
+// （threat-<Source>.iplist + .fast，策略按 sys:<Name> 引用），但不进威胁源表、
+// 不参与威胁库排程——内容由「商业情报库更新」任务从云端拉取并验签后写入，
+// 名单行在首次成功同步时创建，社区版与未激活实例零痕迹。
+var commercialSystemLists = []ThreatSystemList{
+	{"lazysoft_tier1", "LazySoft 商业威胁情报库（一级）", "LazySoft 商业威胁情报一级名单（云端签名下发，专业版）——商业情报库更新任务维护，只读"},
+	{"lazysoft_tier2", "LazySoft 商业威胁情报库（二级）", "LazySoft 商业威胁情报二级名单（云端签名下发，专业版）——商业情报库更新任务维护，只读"},
+}
+
+// CommercialSystemLists 返回商业威胁情报库名单种子的副本（防调用方篡改全局）。
+func CommercialSystemLists() []ThreatSystemList {
+	return slices.Clone(commercialSystemLists)
+}
+
+// IsCommercialThreatSource 报告一个源名是否属于商业威胁情报库。
+func IsCommercialThreatSource(source string) bool {
+	for _, sl := range commercialSystemLists {
+		if sl.Source == source {
+			return true
+		}
+	}
+	return false
+}
+
 // AutobanPresetListName 自动封禁预置名单行名（system=1 行）。db 不能反向
 // 依赖 services，故此处为 db 侧单源；services.AutobanPresetListName 与之
 // 同形（备份/迁移/策略种子统一经本常量引用，禁止再写字面量）。
@@ -305,9 +330,15 @@ func uniqueThreatListRenameTarget(canonical string, id int64) (string, error) {
 	}
 }
 
-// ThreatListNameBySource 源名 → 名单名（未登记返回空串）。
+// ThreatListNameBySource 源名 → 名单名（未登记返回空串）。威胁情报库与商业
+// 威胁情报库共用同一文件化机制，两份注册表一并映射。
 func ThreatListNameBySource(source string) string {
 	for _, sl := range ThreatSystemLists() {
+		if sl.Source == source {
+			return sl.Name
+		}
+	}
+	for _, sl := range commercialSystemLists {
 		if sl.Source == source {
 			return sl.Name
 		}

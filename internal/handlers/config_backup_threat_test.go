@@ -202,3 +202,39 @@ func TestConfigBackup_exportShipsThreatIplistEntries(t *testing.T) {
 func normalizeIplistText(s string) string {
 	return strings.Join(strings.Fields(s), "\n")
 }
+
+// 生产导出路径：商业情报名单文件在 waf 目录里存在，也不得进入 lbbak
+// （付费内容不随配置备份迁移；导入侧对这类条目一律忽略）。
+func TestConfigBackup_exportLeavesCommercialListFilesOut(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	wafDir := t.TempDir()
+	restore := services.OverrideThreatWafDirForTest(wafDir)
+	defer restore()
+	for source, content := range map[string]string{"ustc": "192.0.2.0/24\n", "lazysoft_tier1": "203.0.113.0/24\n", "lazysoft_tier2": "198.51.100.0/24\n"} {
+		if err := services.WriteThreatIplistCompiled(filepath.Join(wafDir, "threat-"+source+".iplist"), []byte(content)); err != nil {
+			t.Fatalf("seed %s: %v", source, err)
+		}
+	}
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.GET("/config/export", h.ExportConfigBackup)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/config/export?sections=security", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("export status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	payload, err := parseLbbak(rec.Body.Bytes())
+	if err != nil {
+		t.Fatalf("parse lbbak: %v", err)
+	}
+	if _, shipped := payload.ThreatIplists["lazysoft_tier1"]; shipped {
+		t.Fatal("导出包不得携带商业情报名单")
+	}
+	if _, shipped := payload.ThreatIplists["lazysoft_tier2"]; shipped {
+		t.Fatal("导出包不得携带商业情报名单")
+	}
+	if _, shipped := payload.ThreatIplists["ustc"]; !shipped {
+		t.Fatal("威胁库名单应照常导出")
+	}
+}

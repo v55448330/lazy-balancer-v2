@@ -365,6 +365,11 @@ func run() error {
 	services.SetThreatRollupWarmerRound(handlers.RunThreatRollupWarmerRound)
 	services.SetCaddyRestartWatcherRound(h.CaddyRestartWatcherOnce)
 	services.SetRateLimitBucketSweep(func() int { return middleware.SweepRateLimitBuckets(time.Now()) })
+	// 云端任务族（专业版）的宿主接线：云端源与清单签名公钥、云端管理指令在
+	// 宿主侧的落点（重载/重启/快照）、规则包更新后的配置重下发。
+	services.ConfigureLazySoftCloud(cfg.LazySoftCloudURL, cfg.LazySoftPublicKeyB64)
+	services.SetCloudCommandHost(handlers.NewCloudCommandHost(h))
+	services.SetLazySoftReloader(caddyReloader)
 	services.InitThreatUpdateManager()
 	services.InitTaskEngine(cfg.CaddyAdminURL, runtimeLogFile) // 前置设施——非任务
 	// 引擎收尾统一交由下方 tail defer（StopTaskEngine 幂等）；此处不再重复

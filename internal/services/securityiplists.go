@@ -561,15 +561,26 @@ func readThreatIplistEntries(listName string) ([]string, error) {
 	iplistPath := filepath.Join(wafDir, fmt.Sprintf("threat-%s.iplist", source))
 	vals, err := readThreatIplistPath(iplistPath)
 	if err != nil {
+		// 商业情报名单的空分级没有文件（云端合法下发空集时文件被清掉）：
+		// 已同步且为空时按空集读取，不算名单缺失。
+		if os.IsNotExist(err) && commercialTierEmpty(source) {
+			return []string{}, nil
+		}
 		// 严格模式由调用方跳过策略：两个文件都不可用时才报错。
 		return nil, fmt.Errorf("读取 %s 与其 .fast 均失败: %w", iplistPath, err)
 	}
 	return vals, nil
 }
 
-// threatSourceByListName 列表名 → 威胁源名（反向映射 ThreatListNameBySource）。
+// threatSourceByListName 列表名 → 威胁源名（反向映射 ThreatListNameBySource，
+// 威胁情报库与商业威胁情报库两份注册表一并映射）。
 func threatSourceByListName(listName string) string {
 	for _, sl := range db.ThreatSystemLists() {
+		if sl.Name == listName {
+			return sl.Source
+		}
+	}
+	for _, sl := range db.CommercialSystemLists() {
 		if sl.Name == listName {
 			return sl.Source
 		}

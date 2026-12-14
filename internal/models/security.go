@@ -206,6 +206,9 @@ type SecurityPolicy struct {
 
 	IPACLListRefs   string `json:"ip_acl_list_refs"`
 	IPWhitelistRefs string `json:"ip_whitelist_refs"`
+	// RulePackRefs 商业规则包选择（JSON 数组文本，专业版）：只有详情读取路径填充
+	// （独立的规则包选择读取），列表/渲染路径不携带；空=不序列化。
+	RulePackRefs string `json:"rule_pack_refs,omitempty"`
 	// MergedACLList / MergedWhitelist 是生成期由策略加载路径附加的「inline ∪ 引用
 	// IP 列表条目」合并集（去重、inline 优先）；nil 表示该策略未经引用解析
 	//（无引用或非生成路径加载），发射端回退 inline-only。不参与 JSON 序列化。

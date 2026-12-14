@@ -1,0 +1,222 @@
+package entitlement
+
+import (
+	"encoding/json"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+)
+
+// 授权能力是全实例的单一运行期权威：社区版默认值、专业版提供方替换、
+// 以及「本构建不带提供方」时各入口的稳定表现。
+
+func dateUTC(year, month, day int) time.Time {
+	return time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC)
+}
+
+func TestDefault_isCommunityEdition(t *testing.T) {
+	SetProvider(nil)
+	st := CurrentStatus()
+
+	if st.Edition != "community" || st.Active || st.InGrace {
+		t.Fatalf("默认状态应为未激活的社区版，实际 %+v", st)
+	}
+	if st.ActivationSupported {
+		t.Fatal("不带提供方的构建不得声称支持激活")
+	}
+	if got := SlaveNodeLimit(); got != CommunitySlaveNodeLimit {
+		t.Fatalf("从节点上限=%d，应为 %d", got, CommunitySlaveNodeLimit)
+	}
+	if st.MaxSlaveNodes != CommunitySlaveNodeLimit {
+		t.Fatalf("状态里的从节点上限=%d，应为 %d", st.MaxSlaveNodes, CommunitySlaveNodeLimit)
+	}
+	if st.Fingerprint != "" {
+		t.Fatalf("社区构建不应伪造机器指纹，实际 %q", st.Fingerprint)
+	}
+}
+
+func TestDefault_noFeatureIsEnabled(t *testing.T) {
+	SetProvider(nil)
+	for _, feature := range AllFeatures {
+		if FeatureEnabled(feature) {
+			t.Fatalf("社区版不应开放特性 %q", feature)
+		}
+	}
+	if FeatureEnabled("something-else") {
+		t.Fatal("未知特性不得被判为开放")
+	}
+}
+
+func TestStatus_featuresSerializeAsEmptyArray(t *testing.T) {
+	SetProvider(nil)
+	raw, err := json.Marshal(CurrentStatus())
+	if err != nil {
+		t.Fatalf("序列化状态: %v", err)
+	}
+	var decoded map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("反序列化状态: %v", err)
+	}
+	if got := string(decoded["features"]); got != "[]" {
+		t.Fatalf("features 应序列化为空数组，实际 %s", got)
+	}
+	if _, has := decoded["expires_at"]; has {
+		t.Fatal("未激活时不应输出 expires_at 字段")
+	}
+}
+
+func TestDefault_activationEntriesReportNotSupported(t *testing.T) {
+	SetProvider(nil)
+
+	if _, err := Activate(json.RawMessage(`{}`)); !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("Activate 应报 ErrNotSupported，实际 %v", err)
+	}
+	if _, err := ImportOffline(json.RawMessage(`{}`)); !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("ImportOffline 应报 ErrNotSupported，实际 %v", err)
+	}
+	if err := Deactivate(); !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("Deactivate 应报 ErrNotSupported，实际 %v", err)
+	}
+	if _, err := InstallRulePack([]byte(`{}`)); !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("InstallRulePack 应报 ErrNotSupported，实际 %v", err)
+	}
+	if packs := RulePackCatalog(); packs != nil {
+		t.Fatalf("社区构建的规则包目录应为空，实际 %+v", packs)
+	}
+	includes, err := RulePackIncludes(RulePackSelection{PackID: "pack-x"})
+	if err != nil || len(includes) != 0 {
+		t.Fatalf("社区构建不应渲染规则包指令，实际 includes=%v err=%v", includes, err)
+	}
+	if AgentToken() != "" {
+		t.Fatal("社区构建不应持有云端代理令牌")
+	}
+}
+
+type fakeProvider struct {
+	status Status
+	calls  int
+}
+
+func (f *fakeProvider) Status() Status { return f.status }
+func (f *fakeProvider) FeatureEnabled(feature string) bool {
+	return f.status.Active && feature == FeatureOIDC
+}
+func (f *fakeProvider) SlaveNodeLimit() int                      { return f.status.MaxSlaveNodes }
+func (f *fakeProvider) Fingerprint() string                      { return f.status.Fingerprint }
+func (f *fakeProvider) Activate(json.RawMessage) (Status, error) { f.calls++; return f.status, nil }
+func (f *fakeProvider) ImportOffline(json.RawMessage) (OfflineSummary, error) {
+	f.calls++
+	return OfflineSummary{RulePacks: []string{}}, nil
+}
+func (f *fakeProvider) Deactivate() error  { f.calls++; return nil }
+func (f *fakeProvider) AgentToken() string { return "agent-token" }
+func (f *fakeProvider) InstallRulePack([]byte) (RulePackInfo, error) {
+	f.calls++
+	return RulePackInfo{}, nil
+}
+func (f *fakeProvider) RulePackCatalog() []RulePackInfo { return []RulePackInfo{{PackID: "pack-x"}} }
+func (f *fakeProvider) RulePackIncludes(RulePackSelection) ([]string, error) {
+	f.calls++
+	return []string{"Include /app/data/lbpack/pack-x.rules"}, nil
+}
+
+func TestSetProvider_routesEveryEntry(t *testing.T) {
+	SetProvider(nil)
+	t.Cleanup(func() { SetProvider(nil) })
+
+	expires := dateUTC(2030, 1, 2)
+	pro := &fakeProvider{status: Status{
+		Edition: "pro", Active: true, ActivationSupported: true, LicenseKey: "LBPRO-A", Customer: "Acme",
+		Features: []string{FeatureOIDC}, MaxSlaveNodes: 0, ExpiresAt: &expires, Fingerprint: "fp:1",
+	}}
+	SetProvider(pro)
+
+	if got := CurrentStatus(); got.Edition != "pro" || !got.Active || got.Customer != "Acme" {
+		t.Fatalf("状态应来自提供方，实际 %+v", got)
+	}
+	if !FeatureEnabled(FeatureOIDC) || FeatureEnabled(FeatureCommercialWAF) {
+		t.Fatal("特性判定应完全交给提供方")
+	}
+	if got := SlaveNodeLimit(); got != 0 {
+		t.Fatalf("提供方给出的上限应原样返回（0=不限），实际 %d", got)
+	}
+	if _, err := Activate(json.RawMessage(`{}`)); err != nil {
+		t.Fatalf("Activate 应转发给提供方: %v", err)
+	}
+	if _, err := ImportOffline(json.RawMessage(`{}`)); err != nil {
+		t.Fatalf("ImportOffline 应转发给提供方: %v", err)
+	}
+	if err := Deactivate(); err != nil {
+		t.Fatalf("Deactivate 应转发给提供方: %v", err)
+	}
+	if _, err := InstallRulePack([]byte(`{}`)); err != nil {
+		t.Fatalf("InstallRulePack 应转发给提供方: %v", err)
+	}
+	includes, err := RulePackIncludes(RulePackSelection{PackID: "pack-x"})
+	if err != nil || len(includes) != 1 {
+		t.Fatalf("RulePackIncludes 应转发给提供方，实际 %v %v", includes, err)
+	}
+	if len(RulePackCatalog()) != 1 || AgentToken() != "agent-token" {
+		t.Fatal("目录与代理令牌应来自提供方")
+	}
+	if pro.calls != 5 {
+		t.Fatalf("提供方应被调用 5 次，实际 %d", pro.calls)
+	}
+
+	SetProvider(nil)
+	if CurrentStatus().Edition != "community" {
+		t.Fatal("SetProvider(nil) 应恢复社区版默认")
+	}
+}
+
+func TestSetProvider_concurrentReadersNeverSeeAPartialSwap(t *testing.T) {
+	SetProvider(nil)
+	t.Cleanup(func() { SetProvider(nil) })
+
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func(n int) {
+			defer wg.Done()
+			for range 500 {
+				if n%2 == 0 {
+					SetProvider(&fakeProvider{status: Status{Edition: "pro", MaxSlaveNodes: 0}})
+				}
+				// 取一次引用再读：状态与上限必须出自同一位提供方。
+				snapshot := Current()
+				st := snapshot.Status()
+				limit := snapshot.SlaveNodeLimit()
+				if st.Edition == "community" && limit != CommunitySlaveNodeLimit {
+					t.Errorf("读到了撕裂的提供方: %+v limit=%d", st, limit)
+					return
+				}
+				if st.Edition == "pro" && limit != 0 {
+					t.Errorf("读到了撕裂的提供方: %+v limit=%d", st, limit)
+					return
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
+}
+
+func TestAllFeatures_matchesTheLicenseClaim(t *testing.T) {
+	want := []string{
+		FeatureUnlimitedNodes, FeatureOIDC, FeatureCommercialWAF, FeatureCommercialIP,
+		FeatureCloudMgmt, FeatureAutoUpdate, FeatureCrowdTelemetry,
+	}
+	if len(AllFeatures) != len(want) {
+		t.Fatalf("特性清单=%v，应为 %v", AllFeatures, want)
+	}
+	seen := map[string]bool{}
+	for i, feature := range AllFeatures {
+		if feature != want[i] {
+			t.Fatalf("特性清单=%v，应为 %v", AllFeatures, want)
+		}
+		if seen[feature] {
+			t.Fatalf("特性 %q 重复", feature)
+		}
+		seen[feature] = true
+	}
+}

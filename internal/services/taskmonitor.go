@@ -114,6 +114,12 @@ var taskDisplayKeys = map[string]string{
 	"feishu-bot-connection":           "task.feishuBotConnection",
 	"notification-delivery-retention": "task.notificationDeliveryRetention",
 	"notification-apikey-expiry":      "task.apikeyExpiryWarning",
+	// 云端任务族（专业版）
+	"cloud-agent":            "task.cloudAgent",
+	"commercial-ip-feed":     "task.commercialIPFeed",
+	"rule-pack-update":       "task.rulePackUpdate",
+	"crowd-telemetry-report": "task.crowdTelemetry",
+	"release-check":          "task.releaseCheck",
 }
 
 // taskDisplayKey 返回任务族显示名稳定码；未登记返回空串（前端回落中文母本名）。

@@ -12,6 +12,10 @@
     <FormNote v-else-if="!configured" block class="mb12"><p>{{ t('app.settings.oidc.unconfiguredNote') }}</p></FormNote>
     <el-alert v-else-if="enabled" type="success" :closable="false" class="mb12"
       :title="t('app.settings.oidc.enabledBanner', { name: displayName || 'OIDC' })" />
+    <!-- 专业版能力门：授权不含 OIDC 时后端对保存/测试一律 403——界面显性提示并禁用
+         这两个入口；删除配置不受限（清除既有配置永远允许）。 -->
+    <el-alert v-if="!proFeature" type="info" :closable="false" show-icon class="mb12"
+      :title="t('app.settings.oidc.proRequiredBanner')" />
 
     <!-- 只读（从节点/非管理员）时整表单禁用：footer 按钮禁用是双保险而非唯一面，
          与 FreeCertificates/BasicSettings 的整表单 :disabled 口径一致。
@@ -105,10 +109,10 @@
     <template #footer>
       <!-- §26-3：辅助动作（连接测试）在左，右侧「暂停 / 删除 / 主操作」 -->
       <div class="dialog-footer">
-        <el-button size="default" class="footer-aux" :loading="testing" :disabled="isReadOnly || saving" @click="test">{{ t('app.settings.oidc.testBtn') }}</el-button>
+        <el-button size="default" class="footer-aux" :loading="testing" :disabled="isReadOnly || saving || !proFeature" @click="test">{{ t('app.settings.oidc.testBtn') }}</el-button>
         <el-button size="default" v-if="enabled" plain type="warning" :loading="saving" :disabled="isReadOnly" @click="toggleEnabled(false)">{{ t('app.settings.oidc.pauseBtn') }}</el-button>
         <el-button size="default" v-if="configured" plain type="danger" :disabled="saving || isReadOnly" @click="remove">{{ t('app.settings.oidc.deleteBtn') }}</el-button>
-        <el-button size="default" type="primary" :loading="saving" :disabled="isReadOnly" @click="save">{{ enabled ? t('app.settings.oidc.updateBtn') : t('app.settings.oidc.saveEnableBtn') }}</el-button>
+        <el-button size="default" type="primary" :loading="saving" :disabled="isReadOnly || !proFeature" @click="save">{{ enabled ? t('app.settings.oidc.updateBtn') : t('app.settings.oidc.saveEnableBtn') }}</el-button>
       </div>
     </template>
   </el-dialog>
@@ -153,6 +157,7 @@ const form = reactive({
 // 白名单文本 ↔ 数组：解析/格式化单源 utils/oidcAllowList（域条目含空白当分隔，
 // 用户组名保留内部空格——两侧口径有意不同，见该模块头注释）。
 const enabled = ref(false)
+const proFeature = ref(true)
 const displayName = ref('')
 const hasFetchedConfig = ref(false)
 const configured = computed(() => form.issuer !== '' || hasFetchedConfig.value)
@@ -228,7 +233,7 @@ const readSession = createLatestReadSession()
 const load = async () => {
   await readSession.run(
     // silent——非管理员打开入口时 403 不弹全局 toast(入口按角色收口)
-    (signal) => request.get<{ data?: { enabled?: boolean; issuer?: string; client_id?: string; display_name?: string; has_secret?: boolean; allowed_email_domains?: string[]; allowed_groups?: string[] } }>('/settings/oidc', { silent: true, signal }),
+    (signal) => request.get<{ data?: { enabled?: boolean; issuer?: string; client_id?: string; display_name?: string; has_secret?: boolean; allowed_email_domains?: string[]; allowed_groups?: string[]; pro_feature_available?: boolean } }>('/settings/oidc', { silent: true, signal }),
     {
       onStart: () => {
         invalidateProbe()
@@ -237,6 +242,8 @@ const load = async () => {
       onSuccess: (res) => {
         if (res.data) {
           enabled.value = !!res.data.enabled
+          // 专业版能力（后端按授权特性位下发；缺省视为具备——旧后端无此字段）。
+          proFeature.value = res.data.pro_feature_available !== false
           displayName.value = res.data.display_name || ''
           hasSecret.value = !!res.data.has_secret
           form.issuer = res.data.issuer || ''

@@ -153,14 +153,17 @@ test('COR-7：区域控制——启用开关说明同行、区域之间分隔线
 
 // ── COR-8 内容防护步骤分区 ─────────────────────────────────────────────────
 
-test('COR-8：内容防护步骤按「模式→阈值/规则组→响应检查→自定义/排除」分区，说明块拆分', () => {
+test('COR-8：内容防护步骤按「模式→阈值/规则组→商业规则包→响应检查→自定义/排除」分区，说明块拆分', () => {
   const waf = slice(POLICIES, 'currentStep === WIZARD_STEP.WAF_RULES', 'currentStep === WIZARD_STEP.IP_ACL')
   const headers = waf.match(/<DialogSectionHeader/g) ?? []
-  assert.equal(headers.length, 4, `应为 4 个分区标题（实际 ${headers.length}）`)
-  // 顺序：WAF 模式 → 阈值/规则组 → 响应检查 → 自定义/排除。
+  // 第五个分区=商业规则包（专业版，2026-12-15）：与 CRS 规则组同一套级联选择交互，
+  // 位于规则组之后、响应检查之前（DESIGN_SPEC §27.34.2）。
+  assert.equal(headers.length, 5, `应为 5 个分区标题（实际 ${headers.length}）`)
+  // 顺序：WAF 模式 → 阈值/规则组 → 商业规则包 → 响应检查 → 自定义/排除。
   const order = [
     'waf.modeLabel',
     'waf.thresholdLabel',
+    'waf.rulePacksLabel',
     'waf.checkResponseBody',
     'waf.customRulesLabel',
   ].map((key) => {

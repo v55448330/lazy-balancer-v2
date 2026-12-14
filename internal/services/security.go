@@ -296,6 +296,12 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	if ruleCaddyID == "" {
 		return "", fmt.Errorf("u-trust12 引擎投影缺少规则身份（ruleCaddyID 为空）——id:12 逐规则渲染，scope 必须编入规则身份（历史 HP-1）")
 	}
+	// 商业规则包的指令行在写任何字节之前取齐：授权能力报错时整条策略渲染失败，
+	// 不留下半份指令。
+	rulePackLines, err := policyRulePackIncludeLines(p.ID, p.Name, store)
+	if err != nil {
+		return "", err
+	}
 	// 渲染守卫（带外直写/旧快照残留）：mode 非四态枚举时下方 switch 静默落入
 	// 「仅 IP 控制/空串」分支——blocking 宣称与实际零 WAF 发射漂移。写侧/导入
 	// 已 400、启动归一把枚举外全集收敛为 off，此处为两窗口之间的带外脏行留痕
@@ -834,6 +840,13 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 		// DeleteByID 能命中；发射前的形态门注释见 scopeAllTargets 收集段）
 		for _, mapped := range scopeAllTargets {
 			sb.WriteString(fmt.Sprintf("SecRuleRemoveById %s\n", mapped))
+		}
+		// 商业规则包（专业版）：授权能力返回不透明的指令行，原样发射在 CRS 与
+		// 排除之后——商业规则明文永不出现在渲染产物、配置预览与 last_good 快照里；
+		// 授权能力报错即整条策略渲染失败（fail-visible，不静默少规则）。
+		for _, line := range rulePackLines {
+			sb.WriteString(line)
+			sb.WriteByte('\n')
 		}
 
 	}
@@ -1985,10 +1998,7 @@ func buildWafHandlerWithIndex(ruleCaddyID string, policy *models.SecurityPolicy,
 		}
 		directives += fmt.Sprintf("SecRequestBodyLimit %d\n", limitBytes)
 	}
-	return map[string]interface{}{
-		"handler":    "waf",
-		"directives": directives,
-	}, nil
+	return wafHandlerFields(directives), nil
 }
 
 // ipPrecheckAllowRuleID 是多策略 IP 预检中 allow 模式（白名单交集外拒绝）规则
@@ -2874,10 +2884,7 @@ func buildIPPrecheckHandler(policies []*models.SecurityPolicy, ruleCaddyID strin
 	if directives == "" {
 		return nil, nil
 	}
-	return map[string]interface{}{
-		"handler":    "waf",
-		"directives": directives,
-	}, nil
+	return wafHandlerFields(directives), nil
 }
 
 // buildTrustDetectDirectives 渲染信任保留检测路径（trust_detection=1，
@@ -2931,10 +2938,7 @@ func buildTrustDetectHandler(ruleCaddyID string, detectionTrust []string) (map[s
 	if err != nil {
 		return nil, err
 	}
-	return map[string]interface{}{
-		"handler":    "waf",
-		"directives": directives,
-	}, nil
+	return wafHandlerFields(directives), nil
 }
 
 // resolvePolicyCustomRules 解析策略的自定义规则引用：当前端存储为规则 ID 数组时

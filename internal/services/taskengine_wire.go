@@ -515,8 +515,8 @@ func runCertScanRound(ctx context.Context) error {
 	return nil
 }
 
-// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 29 任务（本文件 15 +
-// taskengine_wire_runtime.go 运行期族 7 + 通知装配 7）并启动默认循环。
+// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 34 任务（本文件 15 +
+// taskengine_wire_runtime.go 运行期族 7 + 通知装配 7 + 云端任务族 5）并启动默认循环。
 // 非幂等——调用方保证单次装配；重复调用前须先
 // StopTaskEngine（否则旧 scheduleLoop goroutine 泄漏、双引擎双写 task_runs）。
 // 测试环境须先 db.Initialize。
@@ -1132,6 +1132,9 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// 偏好套用并消费同一份偏好快照：显式停止的 daemon 注册即保持停止；偏好行
 	// 也因此已归属注册表内任务，不会被套用阶段当注册表外残行清理。
 	registerRuntimeLifecycleTasks(te, taskLoopPrefs)
+	// 云端任务族（专业版：纳管代理/商业情报库/规则包/众包上报/版本检查）——
+	// 同样先于偏好套用注册并消费同一份偏好快照。
+	registerLazySoftTasks(te, taskLoopPrefs)
 	applyTaskLoopPrefs(te, taskLoopPrefs)
 	// 业务驱动任务启动均按业务实态对齐（唯一清单见 businessTaskDrivers）。
 	SyncBusinessTaskDrivers()
@@ -1223,6 +1226,8 @@ var businessTaskDrivers = []businessTaskDriver{
 	{id: "crawlerbot-update", globalAutoUpdatePrefix: "crawler", stateFn: func() (bool, bool) { return globalTaskAutoUpdateState("crawler") }},
 	{id: "auto-backup", stateFn: AutoBackupEnabledState},
 	{id: AutobanTaskID, stateFn: autobanEnabledState},
+	// 众包情报上报：调度唯一前提=用户在本节点自愿且授权含该特性。
+	{id: CrowdTelemetryTaskID, stateFn: crowdTelemetryScheduleState},
 }
 
 // businessTaskIDForAutoUpdatePrefix global_config 自动更新列前缀 → 业务驱动
@@ -1248,7 +1253,7 @@ var businessDriverSyncPending atomic.Bool
 // 次遍历必然是完整的，其结论对整个驱动集成立。
 var businessDriverSyncMu sync.Mutex
 
-// SyncBusinessTaskDrivers 按当前 DB 实态统一对齐六个业务驱动任务调度。
+// SyncBusinessTaskDrivers 按当前 DB 实态统一对齐七个业务驱动任务调度。
 // 启动装配、配置导入、无待重试时的周期对账与 Promote 共用，避免只恢复其中
 // 一族。读失败（known=false）的任务保持现有调度态并登记重试：tick 侧
 // EnabledFn 本身 fail-closed（本轮不跑、下轮重新求值），无需在对齐层

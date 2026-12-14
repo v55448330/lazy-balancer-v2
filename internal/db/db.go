@@ -1175,6 +1175,32 @@ func createTables() error {
 		enabled INTEGER NOT NULL,
 		updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 	);
+	-- LazySoft 云端（专业版）节点本地状态，单行 id=1：
+	-- lazysoft_ip_feed 记录商业 IP 情报库最近一次成功同步的版本/摘要/条数与
+	-- 两个分级的名单内容哈希（内容未变即零写入）；lazysoft_crowd_state 记录
+	-- 众包上报的自愿开关与已上报水位。节点本地表：不进集群快照、不随配置
+	-- 备份（名单文件本身经 WAF 文件同步到达从节点，任务只在主节点运行）。
+	CREATE TABLE IF NOT EXISTS lazysoft_ip_feed (
+		id INTEGER PRIMARY KEY,
+		version TEXT NOT NULL DEFAULT '',
+		generated_at TEXT NOT NULL DEFAULT '',
+		sha256 TEXT NOT NULL DEFAULT '',
+		tier1_count INTEGER NOT NULL DEFAULT 0,
+		tier2_count INTEGER NOT NULL DEFAULT 0,
+		tier1_hash TEXT NOT NULL DEFAULT '',
+		tier2_hash TEXT NOT NULL DEFAULT '',
+		synced_at TEXT NOT NULL DEFAULT ''
+	);
+	INSERT OR IGNORE INTO lazysoft_ip_feed (id) VALUES (1);
+	CREATE TABLE IF NOT EXISTS lazysoft_crowd_state (
+		id INTEGER PRIMARY KEY,
+		opt_in INTEGER NOT NULL DEFAULT 0,
+		watermark INTEGER NOT NULL DEFAULT 0,
+		last_report_at TEXT NOT NULL DEFAULT '',
+		last_accepted INTEGER NOT NULL DEFAULT 0,
+		last_skipped INTEGER NOT NULL DEFAULT 0
+	);
+	INSERT OR IGNORE INTO lazysoft_crowd_state (id) VALUES (1);
 	-- 爬虫地址库（v2.3.8）：四个官方爬虫 IP 源，update_enabled 默认开；
 	-- 版本=成功更新日期（YYYY.MM.DD），独立源表/排程/状态机，不并入威胁情报库。
 	CREATE TABLE IF NOT EXISTS security_crawler_sources (
@@ -1694,6 +1720,10 @@ var newColumnsRegistry = map[string]string{
 	// id 列表；同样刻意可空——读路径一律 COALESCE(...,'[]') 归一（同上口径）。
 	"security_policies.ip_acl_list_refs":  "TEXT DEFAULT '[]'",
 	"security_policies.ip_whitelist_refs": "TEXT DEFAULT '[]'",
+	// 商业规则包选择列（专业版）：JSON 数组文本，每项=一条策略对某个商业规则包的
+	// 使用方式（包、版本、分组/规则选择、排除、仅检测）。刻意可空——读路径一律
+	// COALESCE(...,'[]') 归一（同上口径）；社区版恒为空数组。
+	"security_policies.rule_pack_refs": "TEXT DEFAULT '[]'",
 	// 自动备份(v2.3.x):设置五列 + 节点本地运行态 last_run
 	"global_config.auto_backup_enabled":          "INTEGER DEFAULT " + fmt.Sprint(DefaultAutoBackupEnabled),
 	"global_config.auto_backup_frequency":        "TEXT DEFAULT '" + DefaultAutoBackupFrequency + "'",
@@ -4910,6 +4940,7 @@ func migrateSecurityPoliciesNullable() error {
 			block_page_id INTEGER DEFAULT 0,
 			block_status_code INTEGER DEFAULT 0,
 			block_response_mode TEXT DEFAULT 'auto',
+			rule_pack_refs TEXT DEFAULT '[]',
 			enabled BOOLEAN DEFAULT TRUE,
 			updated_by INTEGER DEFAULT 0,
 			created_at DATETIME DEFAULT (datetime('now')),

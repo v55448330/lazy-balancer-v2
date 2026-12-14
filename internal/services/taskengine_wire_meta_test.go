@@ -252,6 +252,9 @@ func TestTaskEngineWire_PeriodicIntervalAndScheduledSlotPresent(t *testing.T) {
 		"notification-delivery-retention": 86400, "notification-apikey-expiry": 86400,
 		"cert-scan": 21600, "cert-manual-poll": 600,
 		"cert-waiting-ca": 30, "autoban": 60,
+		// 云端任务族（专业版）：情报库/规则包/版本检查 6h，众包上报 10min。
+		"commercial-ip-feed": 21600, "rule-pack-update": 21600, "release-check": 21600,
+		"crowd-telemetry-report": 600,
 	}
 	seen := map[string]bool{}
 	for _, m := range metas {

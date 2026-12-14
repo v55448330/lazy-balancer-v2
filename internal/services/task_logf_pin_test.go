@@ -182,6 +182,12 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	"cert-scan":                       taskengine.KindPeriodic,
 	"cert-manual-poll":                taskengine.KindPeriodic, "cert-waiting-ca": taskengine.KindPeriodic,
 	"autoban": taskengine.KindPeriodic,
+	// 云端任务族（专业版）：纳管代理常驻 + 四个循环族
+	"cloud-agent":            taskengine.KindDaemon,
+	"commercial-ip-feed":     taskengine.KindPeriodic,
+	"rule-pack-update":       taskengine.KindPeriodic,
+	"crowd-telemetry-report": taskengine.KindPeriodic,
+	"release-check":          taskengine.KindPeriodic,
 	// 运行期常驻族归口（引擎外调度器 → 注册任务）
 	"metrics-collector":         taskengine.KindDaemon,
 	"threat-rollup-warmer":      taskengine.KindDaemon,

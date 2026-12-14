@@ -29,7 +29,7 @@ test('更名词典：apikeys 页签/描述/页头 zh=API 接入 en=API access（
 })
 
 test('页签清单不变：apikeys 仍是 SETTINGS_TAB_IDS 成员（更名不改键）', () => {
-  assert.deepEqual([...SETTINGS_TAB_IDS], ['basic', 'cluster', 'certificates', 'apikeys', 'tasks'])
+  assert.deepEqual([...SETTINGS_TAB_IDS], ['basic', 'cluster', 'certificates', 'license', 'apikeys', 'tasks'])
 })
 
 test('Keys.vue 页头与侧栏文案仍走词条单源（不改字面量）', () => {

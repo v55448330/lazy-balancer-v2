@@ -91,6 +91,10 @@ export const AUDIT_ACTION_KEYS: Record<string, string> = {
   '恢复': 'recovered',
   '恢复失败': 'recoveryFailed',
   '重建': 'rebuilt',
+  // 授权与云端（专业版）
+  '激活授权': 'activateLicense',
+  '导入授权': 'importOfflineLicense',
+  '清除授权': 'deactivateLicense',
   '重试': 'retried',
   '重试失败': 'retryFailed',
   // 配置备份
@@ -195,6 +199,7 @@ export const AUDIT_RESOURCE_KEYS: Record<string, string> = {
   '登录票据': 'loginTicket',
   '系统': 'system',
   '系统配置': 'systemConfig',
+  '授权': 'license',
   '自动封禁': 'autoBan',
   '累犯记录': 'autoBanRecidivism',
   '自定义规则': 'customRule',

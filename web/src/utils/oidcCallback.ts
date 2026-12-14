@@ -122,6 +122,7 @@ const OIDC_BACKEND_MESSAGES: Record<string, string> = {
   'auth.oidcNotEnabled': 'common.app.oidc.errNotEnabled',
   'auth.oidcLoginTooFrequent': 'common.app.oidc.errLoginTooFrequent',
   'auth.oidcUnreachable': 'common.app.oidc.errUnreachable',
+  'auth.oidcProFeatureRequired': 'common.app.oidc.errProRequired',
   'auth.oidcStateGenerateFailed': 'common.app.oidc.errStateGenerateFailed',
   'auth.oidcNonceGenerateFailed': 'common.app.oidc.errNonceGenerateFailed',
   'auth.oidcStateBrowserMismatch': 'common.app.oidc.rejectBrowserMismatch',

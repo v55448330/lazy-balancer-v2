@@ -172,6 +172,12 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 		"maintenance-retention":     "系统",
 		"security-events-ingestion": "系统",
 		"startup:config-load":       "系统",
+		// 云端任务族（专业版）
+		"cloud-agent":            "系统",
+		"commercial-ip-feed":     "安全防护",
+		"rule-pack-update":       "安全防护",
+		"crowd-telemetry-report": "安全防护",
+		"release-check":          "系统",
 	}
 	for id, wantCategory := range wantCategories {
 		category, ok := got[id]

@@ -4,7 +4,7 @@
 //
 // 页键形如 `settings-basic`（utils/pageIds 的 PageId 与侧边栏 index 同形）。
 
-export const SETTINGS_TAB_IDS = ['basic', 'cluster', 'certificates', 'apikeys', 'tasks'] as const
+export const SETTINGS_TAB_IDS = ['basic', 'cluster', 'certificates', 'license', 'apikeys', 'tasks'] as const
 export type SettingsTabId = (typeof SETTINGS_TAB_IDS)[number]
 
 // i18n:标题/描述经 tSafe 取词条(键=common.app.views.layout.settingsTab/Desc.*),
@@ -19,8 +19,8 @@ export const settingsTabDesc = (tab: SettingsTabId): string =>
 
 /**
  * 分页是否消费 `/config`：基础设置（日志/大屏/安全事件/GitHub）与免费证书
- * （ACME 邮箱、证书天数、CA 提供商）两卡表单来自该端点；集群管理/任务监控/
- * API 密钥不读它。`configLoadFailed` 横幅的「保存已暂停」只在这些分页成立，
+ * （ACME 邮箱、证书天数、CA 提供商）两卡表单来自该端点；集群管理/授权与云端/
+ * 任务监控/API 密钥不读它。`configLoadFailed` 横幅的「保存已暂停」只在这些分页成立，
  * 否则会让人误判本页保存也失败。
  */
 const SETTINGS_TABS_CONSUMING_CONFIG: readonly SettingsTabId[] = ['basic', 'certificates']

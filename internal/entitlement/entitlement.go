@@ -1,0 +1,242 @@
+// Package entitlement 是本实例「能做什么」的单一运行期权威。
+//
+// 它只定义契约与社区版默认值：社区版一切特性关闭、从节点上限为社区上限、
+// 不支持激活。官方专业版镜像在构建期接入一个 Provider（私有模块），
+// 由它完成签名授权的验证、离线包导入、商业规则包的安装与指令渲染；
+// 接入后各处判断仍一律经本包读取，业务代码不得自行推断版本或特性。
+//
+// 规则包渲染契约：Provider.RulePackIncludes 只返回不透明的 Include 行，
+// 商业规则的明文永不出现在渲染结果、配置预览或 last_good 快照里。
+package entitlement
+
+import (
+	"encoding/json"
+	"errors"
+	"sync"
+	"time"
+)
+
+// CommunitySlaveNodeLimit 社区版允许的从节点数（主节点恒为 1，不在此列）。
+const CommunitySlaveNodeLimit = 1
+
+// ErrNotSupported 当前构建不带 Provider（社区版镜像），激活类入口一律不可用。
+var ErrNotSupported = errors.New("license activation is not available in this build")
+
+// 授权声明可携带的特性标识，与签发侧的清单逐一对应。
+const (
+	FeatureUnlimitedNodes = "unlimited_nodes"
+	FeatureOIDC           = "oidc"
+	FeatureCommercialWAF  = "commercial_waf"
+	FeatureCommercialIP   = "commercial_ip"
+	FeatureCloudMgmt      = "cloud_mgmt"
+	FeatureAutoUpdate     = "auto_update"
+	FeatureCrowdTelemetry = "crowd_telemetry"
+)
+
+// AllFeatures 签发侧可授予的全部特性（顺序即对外的展示顺序）。
+var AllFeatures = []string{
+	FeatureUnlimitedNodes,
+	FeatureOIDC,
+	FeatureCommercialWAF,
+	FeatureCommercialIP,
+	FeatureCloudMgmt,
+	FeatureAutoUpdate,
+	FeatureCrowdTelemetry,
+}
+
+// Status 当前实例的授权状态。
+type Status struct {
+	Edition             string     `json:"edition"`               // community | pro
+	Active              bool       `json:"active"`                // 授权有效（含宽限期）
+	InGrace             bool       `json:"in_grace"`              // 已过有效期、仍在宽限期内
+	ActivationSupported bool       `json:"activation_supported"`  // 当前构建是否带 Provider
+	LicenseKey          string     `json:"license_key,omitempty"` // 授权密钥（脱敏由提供方决定）
+	Customer            string     `json:"customer,omitempty"`
+	Features            []string   `json:"features"`
+	MaxSlaveNodes       int        `json:"max_slave_nodes"` // 0 = 不限
+	ExpiresAt           *time.Time `json:"expires_at,omitempty"`
+	Fingerprint         string     `json:"fingerprint"` // 机器指纹，离线授权包据此绑定
+}
+
+// RuleExclusion 单条商业规则的排除范围（与 CRS 排除同义：全部 / 路径前缀 / 来源 IP）。
+type RuleExclusion struct {
+	RuleID     string `json:"rule_id"`
+	PathPrefix string `json:"path_prefix,omitempty"`
+	ClientIP   string `json:"client_ip,omitempty"`
+}
+
+// RulePackSelection 一条安全策略对某个商业规则包的使用方式。
+type RulePackSelection struct {
+	PackID         string          `json:"pack_id"`
+	Version        string          `json:"version,omitempty"`         // 为空时使用已安装的最新版
+	SelectedGroups []string        `json:"selected_groups,omitempty"` // 为空 = 包内全部分组
+	SelectedRules  []string        `json:"selected_rules,omitempty"`
+	ExcludedRules  []RuleExclusion `json:"excluded_rules,omitempty"`
+	DetectionOnly  bool            `json:"detection_only,omitempty"`
+}
+
+// RuleMeta 单条商业规则的透明元数据（不含任何规则正文）。
+type RuleMeta struct {
+	RuleID        string   `json:"rule_id"`
+	GroupCode     string   `json:"group_code"`
+	GroupNameEN   string   `json:"group_name_en"`
+	GroupNameZH   string   `json:"group_name_zh"`
+	NameEN        string   `json:"name_en"`
+	NameZH        string   `json:"name_zh"`
+	SummaryEN     string   `json:"summary_en"`
+	SummaryZH     string   `json:"summary_zh"`
+	CVEIDs        []string `json:"cve_ids"`
+	Severity      string   `json:"severity"`
+	Phase         string   `json:"phase"`
+	DefaultAction string   `json:"default_action"`
+	UpdatedAt     string   `json:"updated_at"`
+}
+
+// RulePackInfo 一个商业规则包的目录信息（名称、更新时间、规则数量与逐条元数据）。
+type RulePackInfo struct {
+	PackID        string     `json:"pack_id"`
+	Slug          string     `json:"slug"`
+	NameEN        string     `json:"name_en"`
+	NameZH        string     `json:"name_zh"`
+	DescriptionEN string     `json:"description_en"`
+	DescriptionZH string     `json:"description_zh"`
+	Tier          string     `json:"tier"`
+	Version       string     `json:"version"`
+	UpdatedAt     string     `json:"updated_at"`
+	RuleCount     int        `json:"rule_count"`
+	Rules         []RuleMeta `json:"rules"`
+}
+
+// OfflineSummary 离线授权包导入后的结果摘要。
+type OfflineSummary struct {
+	LicenseKey    string   `json:"license_key,omitempty"`
+	ExpiresAt     string   `json:"expires_at,omitempty"`
+	RulePacks     []string `json:"rule_packs"`
+	IPFeedVersion string   `json:"ip_feed_version,omitempty"`
+}
+
+// Provider 由专业版模块实现并经 SetProvider 接入；业务代码只经本包的包级函数读取。
+type Provider interface {
+	Status() Status
+	FeatureEnabled(feature string) bool
+	// SlaveNodeLimit 返回从节点上限，0 表示不限。
+	SlaveNodeLimit() int
+	Fingerprint() string
+	// Activate 应用一次在线激活的应答（签名的授权声明与云端代理凭据）。
+	Activate(activation json.RawMessage) (Status, error)
+	// ImportOffline 导入离线授权包（签名归档：授权 + 规则包 + 情报库清单）。
+	ImportOffline(pack json.RawMessage) (OfflineSummary, error)
+	Deactivate() error
+	// AgentToken 云端集中纳管与情报下载使用的节点凭据，未激活时为空。
+	AgentToken() string
+	InstallRulePack(pack []byte) (RulePackInfo, error)
+	RulePackCatalog() []RulePackInfo
+	// RulePackIncludes 把一条策略对规则包的使用方式渲染成不透明的 Include 行。
+	RulePackIncludes(selection RulePackSelection) ([]string, error)
+}
+
+// communityProvider 社区版默认实现：没有可激活的东西，也没有任何 Pro 特性。
+type communityProvider struct{}
+
+func (communityProvider) Status() Status {
+	return Status{
+		Edition:             "community",
+		Active:              false,
+		ActivationSupported: false,
+		Features:            []string{},
+		MaxSlaveNodes:       CommunitySlaveNodeLimit,
+	}
+}
+
+func (communityProvider) FeatureEnabled(string) bool { return false }
+
+func (communityProvider) SlaveNodeLimit() int { return CommunitySlaveNodeLimit }
+
+func (communityProvider) Fingerprint() string { return "" }
+
+func (communityProvider) Activate(json.RawMessage) (Status, error) {
+	return Status{}, ErrNotSupported
+}
+
+func (communityProvider) ImportOffline(json.RawMessage) (OfflineSummary, error) {
+	return OfflineSummary{}, ErrNotSupported
+}
+
+func (communityProvider) Deactivate() error { return ErrNotSupported }
+
+func (communityProvider) AgentToken() string { return "" }
+
+func (communityProvider) InstallRulePack([]byte) (RulePackInfo, error) {
+	return RulePackInfo{}, ErrNotSupported
+}
+
+func (communityProvider) RulePackCatalog() []RulePackInfo { return nil }
+
+func (communityProvider) RulePackIncludes(RulePackSelection) ([]string, error) { return nil, nil }
+
+var (
+	providerMu sync.RWMutex
+	provider   Provider = communityProvider{}
+)
+
+// SetProvider 接入或替换 Provider；传 nil 恢复社区版默认实现。
+func SetProvider(p Provider) {
+	providerMu.Lock()
+	defer providerMu.Unlock()
+	if p == nil {
+		p = communityProvider{}
+	}
+	provider = p
+}
+
+func currentProvider() Provider {
+	providerMu.RLock()
+	defer providerMu.RUnlock()
+	return provider
+}
+
+// Current 返回当前的 Provider 引用。要同时读取多个值（例如状态与从节点上限）时
+// 取一次引用再读，保证各值出自同一位提供方；下面的每个包级函数各自取一次引用，
+// 两次调用之间可能发生替换。
+func Current() Provider { return currentProvider() }
+
+// CurrentStatus 当前授权状态。
+func CurrentStatus() Status { return currentProvider().Status() }
+
+// FeatureEnabled 某特性当前是否可用。
+func FeatureEnabled(feature string) bool { return currentProvider().FeatureEnabled(feature) }
+
+// SlaveNodeLimit 当前从节点上限，0 表示不限。
+func SlaveNodeLimit() int { return currentProvider().SlaveNodeLimit() }
+
+// Fingerprint 本机机器指纹，社区构建为空。
+func Fingerprint() string { return currentProvider().Fingerprint() }
+
+// Activate 应用一次在线激活应答。
+func Activate(activation json.RawMessage) (Status, error) {
+	return currentProvider().Activate(activation)
+}
+
+// ImportOffline 导入离线授权包。
+func ImportOffline(pack json.RawMessage) (OfflineSummary, error) {
+	return currentProvider().ImportOffline(pack)
+}
+
+// Deactivate 清除授权并回到社区版。
+func Deactivate() error { return currentProvider().Deactivate() }
+
+// AgentToken 云端代理凭据。
+func AgentToken() string { return currentProvider().AgentToken() }
+
+// InstallRulePack 安装一个商业规则包。
+func InstallRulePack(pack []byte) (RulePackInfo, error) {
+	return currentProvider().InstallRulePack(pack)
+}
+
+// RulePackCatalog 已安装规则包的目录。
+func RulePackCatalog() []RulePackInfo { return currentProvider().RulePackCatalog() }
+
+// RulePackIncludes 渲染一条策略对规则包的不透明 Include 行。
+func RulePackIncludes(selection RulePackSelection) ([]string, error) {
+	return currentProvider().RulePackIncludes(selection)
+}

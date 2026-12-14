@@ -56,6 +56,8 @@ var configBackupRuntimeTables = map[string]string{
 	// 任务引擎、会话与一次性令牌：节点本地运行态。
 	"task_runs":                "任务运行记录（本节点执行历史）",
 	"task_loop_prefs":          "任务循环偏好（本节点 UI 态）",
+	"lazysoft_ip_feed":         "商业 IP 情报库同步状态（本节点运行态；名单文件随 WAF 文件同步，授权不随备份迁移）",
+	"lazysoft_crowd_state":     "众包上报自愿开关与进度（本节点隐私选择，须在节点上重新同意）",
 	"cluster_register_tokens":  "集群注册令牌（本节点签发的一次性状态）",
 	"used_login_tickets":       "已用登录票据（一次性防重放状态）",
 	"mfa_challenges":           "MFA 挑战（短时一次性状态）",
@@ -578,6 +580,7 @@ var backupTableNullDefaults = map[string]map[string]any{
 		"geoip_countries": "[]", "geoip_mode": "deny", "waf_check_response": int64(0), "policy_type": "", "trust_detection": int64(0),
 		"log_request_body": int64(0), "geoip_crawler_exempt": int64(0), "geoip_crawler_engines": "[]",
 		"ip_acl_list_refs": "[]", "ip_whitelist_refs": "[]",
+		"rule_pack_refs":    "[]",
 		"human_verify_mode": "off", "human_verify_type": db.DefaultHumanVerifyType, "human_verify_ttl": int64(db.DefaultHumanVerifyTTL),
 		"human_exempt_paths": "[]",
 		"cc_detect_enabled":  int64(0), "cc_rps_limit": int64(db.DefaultCCRPSLimit), "cc_rps_window": int64(db.DefaultCCRPSWindow),
@@ -6044,6 +6047,9 @@ func (h *Handlers) buildLbbakExport(ctx context.Context, sel []string) (payload 
 	if wafFilePhase {
 		var complete bool
 		bundle, complete = services.BuildWafFileBundleInLockChecked()
+		// 完整性判定在剔除前完成（引用声明的全部组件都已物化）；商业情报名单
+		// 是付费内容，不随 lbbak 迁移——从导出视图里剔除。
+		bundle = services.StripCommercialThreatFiles(bundle)
 		if !complete {
 			// 缺件包（瞬时读失败）不得静默导出——恢复时
 			// 会静默缺少 CRS/xdb/威胁名单，且 manifest 只覆盖已写入条目。

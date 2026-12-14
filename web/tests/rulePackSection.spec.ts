@@ -1,0 +1,144 @@
+// 策略向导的商业规则包分区（SecurityPolicies.vue WAF 步）与其换算纯函数：
+//
+// 1. 换算不变量（utils/rulePackSelection）：契约里「全选」与「全不选」同义（都归一成
+//    空数组）；整组全选进 selected_groups、零散叶子进 selected_rules；排除项空值不出现；
+//    归一后的 JSON 形态稳定（脏判逐字比对的前提）。
+// 2. 接线：分区位于 CRS 之后、响应检查之前；沿用 CRS 规则组的级联交互（同一份级联
+//    props、parent 折叠、可搜索、折叠标签）；未获专业版授权时只给提示；目录与授权来自
+//    GET /license；策略保存成功后经独立端点整体替换，失败时对话框保持打开。
+// 3. 跨栈：端点、列与渲染钩子都在后端存在。
+//
+// 运行：cd web && npm test
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { code, repoCode } from './_helpers.ts'
+import type { RulePackInfo, RulePackSelection } from '../src/types/license.ts'
+import {
+  canonicalRulePackSelections,
+  rulePackCascaderOptions,
+  rulePackPathsFromSelection,
+  rulePackSelectionFromPaths,
+} from '../src/utils/rulePackSelection.ts'
+
+const meta = (group: string, ruleId: string) => ({
+  rule_id: ruleId, group_code: group, group_name_en: `Group ${group}`, group_name_zh: `${group} 组`,
+  name_en: `Rule ${ruleId}`, name_zh: `规则 ${ruleId}`, summary_en: '', summary_zh: '', cve_ids: [],
+  severity: 'high', phase: '2', default_action: 'deny', updated_at: '2026-12-14',
+})
+
+const pack: RulePackInfo = {
+  pack_id: 'pack-a', slug: 'pack-a', name_en: 'Pack A', name_zh: '甲包', description_en: '', description_zh: '',
+  tier: 'pro', version: '2026.12.14', updated_at: '2026-12-14', rule_count: 5,
+  rules: [meta('A', '1001'), meta('A', '1002'), meta('B', '2001'), meta('B', '2002'), meta('B', '2003')],
+}
+const selection = (overrides: Partial<RulePackSelection>): RulePackSelection => ({ pack_id: 'pack-a', ...overrides })
+
+test('全选与全不选在契约里同义：都归一成空数组', () => {
+  const all = rulePackPathsFromSelection(pack, selection({}), true)
+  assert.deepEqual(all, ['A/1001', 'A/1002', 'B/2001', 'B/2002', 'B/2003'], '空数组 = 包内全部 → 全部叶子')
+  for (const paths of [all, []]) {
+    const got = rulePackSelectionFromPaths(pack, paths, true, false, [])
+    assert.deepEqual([got.selected_groups, got.selected_rules], [[], []], `路径数 ${paths.length} 应归一为包内全部`)
+  }
+})
+
+test('整组全选进 selected_groups，零散叶子进 selected_rules（往返一致）', () => {
+  const byGroup = rulePackPathsFromSelection(pack, selection({ selected_groups: ['A'] }), true)
+  assert.deepEqual(byGroup, ['A/1001', 'A/1002'])
+  const back = rulePackSelectionFromPaths(pack, byGroup, true, false, [])
+  assert.deepEqual([back.selected_groups, back.selected_rules], [['A'], []])
+
+  const scattered = rulePackPathsFromSelection(pack, selection({ selected_rules: ['2001', '2003'] }), true)
+  assert.deepEqual(scattered, ['B/2001', 'B/2003'])
+  const backScattered = rulePackSelectionFromPaths(pack, scattered, true, false, [])
+  assert.deepEqual([backScattered.selected_groups, backScattered.selected_rules], [[], ['2001', '2003']])
+
+  // 分组 ∪ 单条的并集：A 组整组 + B 组一条 → 回写后 A 整组、B 零散。
+  const mixed = rulePackPathsFromSelection(pack, selection({ selected_groups: ['A'], selected_rules: ['2002'] }), true)
+  const backMixed = rulePackSelectionFromPaths(pack, mixed, true, false, [])
+  assert.deepEqual([backMixed.selected_groups, backMixed.selected_rules], [['A'], ['2002']])
+})
+
+test('排除项与仅检测随选择携带：空规则号的行丢弃，空路径/来源不出现', () => {
+  const got = rulePackSelectionFromPaths(pack, ['A/1001'], true, true, [
+    { rule_id: '', path_prefix: '/x' },
+    { rule_id: '1002', path_prefix: '', client_ip: '' },
+    { rule_id: '2001', path_prefix: '/api', client_ip: '10.0.0.0/8' },
+  ])
+  assert.equal(got.detection_only, true)
+  assert.deepEqual(got.excluded_rules, [
+    { rule_id: '1002' },
+    { rule_id: '2001', path_prefix: '/api', client_ip: '10.0.0.0/8' },
+  ])
+})
+
+test('归一后的 JSON 形态稳定：详情回带的缺省键补齐后逐字可比（脏判前提）', () => {
+  const fromDetail = canonicalRulePackSelections([{ pack_id: 'pack-a' }])
+  const roundTrip = canonicalRulePackSelections(JSON.parse(JSON.stringify(fromDetail)))
+  assert.equal(JSON.stringify(fromDetail), JSON.stringify(roundTrip))
+  assert.equal((fromDetail[0].selected_groups ?? []).length + (fromDetail[0].selected_rules ?? []).length + (fromDetail[0].excluded_rules ?? []).length, 0)
+  assert.equal(fromDetail[0].detection_only, false)
+  assert.deepEqual(canonicalRulePackSelections(undefined), [])
+})
+
+test('级联选项：一级分组按目录顺序、二级「规则号 — 名称」，按界面语言取名', () => {
+  const zh = rulePackCascaderOptions(pack, true)
+  assert.deepEqual(zh.map((node) => [node.value, node.label]), [['A', 'A 组'], ['B', 'B 组']])
+  assert.deepEqual(zh[1]?.children?.map((node) => [node.value, node.label]), [['2001', '2001 — 规则 2001'], ['2002', '2002 — 规则 2002'], ['2003', '2003 — 规则 2003']])
+  assert.equal(rulePackCascaderOptions(pack, false)[0].label, 'Group A')
+})
+
+const view = (): string => code('src/views/security/SecurityPolicies.vue')
+
+test('接线：分区位于 CRS 之后、响应检查之前，沿用 CRS 规则组的级联交互', () => {
+  const src = view()
+  const crs = src.indexOf("t('app.security.policies.waf.crsGroupsLabel')")
+  const section = src.indexOf("t('app.security.policies.waf.rulePacksLabel')")
+  // 注释会被 code() 剥掉：用响应检查分区的首个字段标签作右界。
+  const response = src.indexOf("t('app.security.policies.waf.checkResponseBody')")
+  assert.ok(crs > 0 && section > crs && response > section, '规则包分区必须夹在 CRS 分区之后、响应检查分区之前')
+  const block = src.slice(section, response)
+  assert.ok(block.includes(':props="crsGroupCascaderProps"'), '与 CRS 规则组共用同一份级联 props（多选）')
+  assert.ok(block.includes('show-checked-strategy="parent"'), '勾选分组折叠为单组标签（同 CRS）')
+  assert.ok(block.includes('filterable'), '可搜索（同 CRS）')
+  assert.ok(block.includes('collapse-tags'), '折叠标签（同 CRS）')
+  assert.ok(block.includes(':disabled="crsFieldsOff || isReadOnly"'), '禁用条件与 CRS 字段同口径')
+  assert.ok(block.includes('<el-form-item v-if="!rulePackLicensed"'), '未获授权时只给提示')
+})
+
+test('接线：目录与授权来自 GET /license（commercial_waf 特性位），非管理员静默', () => {
+  const src = view()
+  assert.ok(src.includes("request.get<APIResponse<LicenseOverview>>('/license', { silent: true })"))
+  assert.ok(src.includes("rulePackLicensed.value = res.data?.status?.features?.includes('commercial_waf') === true"))
+})
+
+test('接线：策略保存成功后经独立端点整体替换；失败时对话框保持打开（先于绑定同步与关闭）', () => {
+  const src = view()
+  const policySaved = src.indexOf('editingPolicyType.value = createPolicyType.value')
+  const rulePackPut = src.indexOf('request.put(`/security/policies/${editingId.value}/rule-packs`, { rule_pack_refs: editorRulePackSelections() })')
+  const bindings = src.indexOf('/bindings/bulk`', rulePackPut)
+  const close = src.indexOf('dialogVisible.value = false\n', rulePackPut)
+  assert.ok(policySaved > 0 && rulePackPut > policySaved && bindings > rulePackPut, '顺序必须是：策略落库 → 规则包替换 → 绑定同步')
+  const guarded = src.slice(src.lastIndexOf('if (rulePackLicensed.value', rulePackPut), rulePackPut)
+  assert.ok(guarded.includes('!== savedRulePackSelections'), '选择未变化不提交')
+  const failureBranch = src.slice(rulePackPut, bindings)
+  assert.ok(failureBranch.includes("toast.warning(t('app.security.policies.msg.rulePackSaveFailed'))") && failureBranch.includes('return'), '失败分支提示并返回（不走到关闭）')
+  assert.ok(close > rulePackPut, '关闭对话框在规则包替换之后')
+})
+
+test('接线：打开编辑从详情的 rule_pack_refs 初始化，复位表单时清空', () => {
+  const src = view()
+  assert.ok(src.includes('initRulePackEditor(d.rule_pack_refs ?? [])'), '编辑态由详情回带初始化')
+  assert.match(src, /const resetForm = \(\) => \{\s*form\.value = defaultForm\(\)\s*initRulePackEditor\(\[\]\)/, '新建/复位清空选择')
+  assert.match(src, /interface PolicyDetail \{[^\n]*rule_pack_refs\?: RulePackSelection\[\]/, '详情契约携带 rule_pack_refs')
+})
+
+test('跨栈：端点、策略列与渲染钩子都在后端存在', () => {
+  assert.ok(repoCode('internal/middleware/middleware.go').includes('admin.PUT("/security/policies/:id/rule-packs", h.UpdateSecurityPolicyRulePacks)'))
+  assert.ok(repoCode('internal/db/db.go').includes('"security_policies.rule_pack_refs"'))
+  const render = repoCode('internal/services/security.go')
+  assert.ok(render.includes('policyRulePackIncludeLines(p.ID, p.Name, store)'), 'WAF 渲染经规则包渲染钩子')
+  assert.ok(render.includes('for _, line := range rulePackLines'), '授权能力给出的指令行原样发射')
+})

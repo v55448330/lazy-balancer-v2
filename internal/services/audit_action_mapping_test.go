@@ -360,7 +360,7 @@ func loadFrontendAuditTone(t *testing.T) *frontendAuditTone {
 	tone := parseFrontendAuditTone(t, data, frontendAuditToneSource)
 	// 当前单源登记 77 条（+ 停止重签）；
 	// 等值门同时拦截整表漏解析与未经审查的新增/删除。
-	const registeredExceptionCount = 77
+	const registeredExceptionCount = 80
 	if len(tone.exceptions) != registeredExceptionCount {
 		t.Fatalf("%s 解析漂移：例外表解析到 %d 条（登记值 %d）——请同步审查映射并更新解析", frontendAuditToneSource, len(tone.exceptions), registeredExceptionCount)
 	}
@@ -651,7 +651,9 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// 同日由安全策略测试两个端点取代（simulate / real）：面板交互的即时测试，
 		// 不落库、不改运行配置，不留操作审计；真实请求的安全事件走自身管线。
 		// Skip 净 +1。
-		wantExplicit = 122
+		// +6 Explicit：授权与云端（在线激活/离线导入/清除授权/手动同步/众包开关，
+		// handler 显式留痕）与策略规则包选择（更新·安全策略）。
+		wantExplicit = 128
 		wantGeneric  = 8
 		wantSkip     = 22
 	)

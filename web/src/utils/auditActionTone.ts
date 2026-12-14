@@ -18,6 +18,8 @@ type AuditActionTone = 'success' | 'danger' | 'warning' | 'info'
 const ACTION_TONE_EXCEPTIONS: Record<string, AuditActionTone> = {
   // ── danger（无关键词可派生）──
   '删除': 'danger',
+  // 清除授权：节点回到社区版，专业版能力立即停用（风险操作）。
+  '清除授权': 'danger',
   '禁用': 'danger',
   '停止': 'danger',
   // 集群切从后 cluster-sync 保持用户停止态：节点不再同步（无关键词可派生）。
@@ -110,6 +112,9 @@ const ACTION_TONE_EXCEPTIONS: Record<string, AuditActionTone> = {
   // 丢弃、需人工取证）——按告警性事件呈现，不按 success 绿标淡化数据丢失。
   '库自愈': 'warning',
   // ── success（无关键词可派生）──
+  // 激活/导入授权：节点获得专业版能力（无「成功/完成」关键词可派生）。
+  '激活授权': 'success',
+  '导入授权': 'success',
   '创建': 'success',
   '启用': 'success',
   '审批': 'success',

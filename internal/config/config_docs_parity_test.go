@@ -37,3 +37,37 @@ func TestDeploymentDocs_documentJWTSecretStrengthThreshold(t *testing.T) {
 		}
 	}
 }
+
+// LazySoft 云端的两个环境变量必须在运维可见的部署文档里有自己的行：
+// 云端源决定授权密钥与节点凭据发往何处，签名公钥为空时激活入口直接报告不可用。
+// 文档缺行时，按文档部署的实例既不知道该配什么，也读不到「为什么不能激活」。
+func TestDeploymentDocs_documentLazySoftCloudEnvironment(t *testing.T) {
+	source, err := os.ReadFile("../../docs/deployment.zh-CN.md")
+	if err != nil {
+		t.Fatalf("read docs/deployment.zh-CN.md: %v", err)
+	}
+	for _, variable := range []struct {
+		name        string
+		mustMention []string
+	}{
+		{name: "LAZYSOFT_CLOUD_URL", mustMention: []string{"https://api.lazysoft.io", "https"}},
+		{name: "LAZYSOFT_PUBLIC_KEY", mustMention: []string{"Ed25519", "不可用"}},
+	} {
+		var row string
+		for _, line := range strings.Split(string(source), "\n") {
+			if strings.HasPrefix(line, "| `"+variable.name+"` |") {
+				row = line
+				break
+			}
+		}
+		if row == "" {
+			t.Errorf("docs/deployment.zh-CN.md 缺 %s 环境变量行", variable.name)
+			continue
+		}
+		for _, want := range variable.mustMention {
+			if !strings.Contains(row, want) {
+				t.Errorf("%s 文档行缺少 %q: %s", variable.name, want, row)
+			}
+		}
+	}
+}

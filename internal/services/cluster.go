@@ -345,13 +345,17 @@ func slaveNodeCount(ctx context.Context, q queryRower, excludeID int) (int, erro
 	return n, nil
 }
 
-// slaveLimitReached 当前从节点数（不含 excludeID）是否已达版本上限。
+// slaveLimitReached 当前从节点数（不含 excludeID）是否已达版本上限；上限为 0 表示不限。
 func slaveLimitReached(ctx context.Context, q queryRower, excludeID int) (bool, error) {
+	limit := ClusterSlaveNodeLimit()
+	if limit == 0 {
+		return false, nil
+	}
 	n, err := slaveNodeCount(ctx, q, excludeID)
 	if err != nil {
 		return false, err
 	}
-	return n >= ClusterSlaveNodeLimit(), nil
+	return n >= limit, nil
 }
 
 func (s *ClusterService) GenerateRegisterToken(ctx context.Context, createdBy int, now time.Time) (string, time.Time, error) {
@@ -631,11 +635,12 @@ func (s *ClusterService) ApproveNode(ctx context.Context, nodeID int, now time.T
 	// status='pending' 一次性判定（重复审批仍 0 行命中 → 409 语义不变）。
 	// 审批门：其余已批准的从节点数到上限时不得再批（多个待审批节点不能都批过）；
 	// 只数已批准的，否则上限为 1 时第一个待审批节点自己也把自己挡住。
+	// 上限为 0 表示不限。
 	var approvedOthers int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE COALESCE(mode,'slave')='slave' AND COALESCE(is_approved,0)=1 AND id<>?`, nodeID).Scan(&approvedOthers); err != nil {
 		return fmt.Errorf("统计已批准从节点: %w", err)
 	}
-	if approvedOthers >= ClusterSlaveNodeLimit() {
+	if limit := ClusterSlaveNodeLimit(); limit > 0 && approvedOthers >= limit {
 		return ErrClusterSlaveLimitReached
 	}
 	result, err := s.db.ExecContext(ctx, `UPDATE nodes SET is_approved=1, status='approved', registration_secret_expires_at=?, cluster_token_hash=NULL, cluster_token_delivered=0 WHERE id=? AND status='pending' AND COALESCE(registration_secret,'')<>'' AND `+masterRoleConditionSQL,

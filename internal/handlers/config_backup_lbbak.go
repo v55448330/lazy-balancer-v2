@@ -301,6 +301,11 @@ func parseLbbak(raw []byte) (*lbbakPayload, error) {
 			continue
 		}
 		source := strings.TrimSuffix(strings.TrimPrefix(name, lbbakEntryThreatPrefix), ".iplist")
+		// 商业情报名单不随配置备份迁移（付费内容）：备份包里若有这类条目一律
+		// 忽略——不落盘，也不因此拒绝整个备份。
+		if db.IsCommercialThreatSource(source) {
+			continue
+		}
 		if _, ok := db.CanonicalThreatSource(source); !ok {
 			return nil, fmt.Errorf("lbbak 威胁库条目名非法: %s", name)
 		}
@@ -394,7 +399,8 @@ func reconcileImportedThreatFiles(tables map[string][]map[string]any, payload *l
 		}
 		source := strings.TrimPrefix(name, "threat-")
 		source = strings.TrimSuffix(strings.TrimSuffix(source, ".fast"), ".iplist")
-		if source == "" || kept[source] || failed[source] {
+		// 商业情报名单由云端任务维护，不属于威胁源表的残留——导入不动它们。
+		if source == "" || kept[source] || failed[source] || db.IsCommercialThreatSource(source) {
 			continue
 		}
 		if err := os.Remove(filepath.Join(services.WafDir(), name)); err != nil && !os.IsNotExist(err) {

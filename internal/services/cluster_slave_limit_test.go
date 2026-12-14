@@ -7,10 +7,12 @@ package services
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -112,5 +114,116 @@ func TestApproveNode_rejectsWhenApprovedSlavesAtLimit(t *testing.T) {
 	}
 	if err := service.ApproveNode(ctx, pendingID, time.Now()); err != nil {
 		t.Fatalf("移除旧节点后应可审批: %v", err)
+	}
+}
+
+// fixedEntitlement 测试用授权能力提供方：只关心它报告的从节点上限。
+type fixedEntitlement struct{ limit int }
+
+func (f fixedEntitlement) Status() entitlement.Status {
+	return entitlement.Status{Edition: "pro", Active: true, Features: []string{}, MaxSlaveNodes: f.limit}
+}
+func (f fixedEntitlement) FeatureEnabled(string) bool { return false }
+func (f fixedEntitlement) SlaveNodeLimit() int        { return f.limit }
+func (f fixedEntitlement) Fingerprint() string        { return "" }
+func (f fixedEntitlement) Activate(json.RawMessage) (entitlement.Status, error) {
+	return entitlement.Status{}, entitlement.ErrNotSupported
+}
+func (f fixedEntitlement) ImportOffline(json.RawMessage) (entitlement.OfflineSummary, error) {
+	return entitlement.OfflineSummary{}, entitlement.ErrNotSupported
+}
+func (f fixedEntitlement) Deactivate() error { return entitlement.ErrNotSupported }
+func (f fixedEntitlement) AgentToken() string {
+	return ""
+}
+func (f fixedEntitlement) InstallRulePack([]byte) (entitlement.RulePackInfo, error) {
+	return entitlement.RulePackInfo{}, entitlement.ErrNotSupported
+}
+func (f fixedEntitlement) RulePackCatalog() []entitlement.RulePackInfo { return nil }
+func (f fixedEntitlement) RulePackIncludes(entitlement.RulePackSelection) ([]string, error) {
+	return nil, nil
+}
+
+// useEntitlementSlaveLimit 让上限改由授权能力提供方决定，并在用例结束时还原夹具取值。
+func useEntitlementSlaveLimit(t *testing.T, limit int) {
+	t.Helper()
+	t.Cleanup(SetClusterSlaveNodeLimitForTest(clusterSlaveLimitFromEntitlement))
+	entitlement.SetProvider(fixedEntitlement{limit: limit})
+	t.Cleanup(func() { entitlement.SetProvider(nil) })
+}
+
+// Given 授权能力提供方报告从节点不限（上限 0）
+// When 生成注册令牌、审批节点、读取集群状态
+// Then 三个环节都按「不限」处理，状态如实上报 0
+func TestClusterSlaveNodeLimit_zeroFromEntitlementMeansUnlimited(t *testing.T) {
+	service, database := newClusterTestService(t)
+	useEntitlementSlaveLimit(t, 0)
+	ctx := context.Background()
+	now := time.Now()
+
+	if got := ClusterSlaveNodeLimit(); got != 0 {
+		t.Fatalf("上限应取自提供方（0=不限），实际 %d", got)
+	}
+	seedSlaveNode(t, database, "10.1.0.11", 8000, true)
+	seedSlaveNode(t, database, "10.1.0.12", 8000, true)
+	if reached, err := slaveLimitReached(ctx, database, 0); err != nil || reached {
+		t.Fatalf("不限时有两个从节点也不应判为到上限，实际 reached=%v err=%v", reached, err)
+	}
+	if _, _, err := service.GenerateRegisterToken(ctx, 1, now); err != nil {
+		t.Fatalf("不限时应可继续生成令牌: %v", err)
+	}
+
+	seedSlaveNode(t, database, "10.1.0.13", 8000, false)
+	var pendingID int
+	if err := database.QueryRow(`SELECT id FROM nodes WHERE ip_address='10.1.0.13'`).Scan(&pendingID); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ApproveNode(ctx, pendingID, now); err != nil {
+		t.Fatalf("不限时应可继续审批: %v", err)
+	}
+
+	status, err := service.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.SlaveLimit != 0 {
+		t.Fatalf("状态应如实上报上限 0，实际 %d", status.SlaveLimit)
+	}
+}
+
+// Given 授权能力提供方报告上限 2
+// When 从节点数从 1 增长到 2
+// Then 第 2 个之前仍可签发令牌，到 2 之后拒绝
+func TestClusterSlaveNodeLimit_positiveValueFromEntitlementIsHonoured(t *testing.T) {
+	service, database := newClusterTestService(t)
+	useEntitlementSlaveLimit(t, 2)
+	ctx := context.Background()
+	now := time.Now()
+
+	if got := ClusterSlaveNodeLimit(); got != 2 {
+		t.Fatalf("上限应取自提供方，实际 %d", got)
+	}
+	seedSlaveNode(t, database, "10.1.0.11", 8000, true)
+	if _, _, err := service.GenerateRegisterToken(ctx, 1, now); err != nil {
+		t.Fatalf("一个从节点、上限 2 时应可生成令牌: %v", err)
+	}
+	seedSlaveNode(t, database, "10.1.0.12", 8000, true)
+	if _, _, err := service.GenerateRegisterToken(ctx, 1, now); !errors.Is(err, ErrClusterSlaveLimitReached) {
+		t.Fatalf("两个从节点、上限 2 时应拒绝生成令牌，实际 err=%v", err)
+	}
+}
+
+// Given 测试夹具显式设了上限
+// When 授权能力提供方报告另一个值
+// Then 夹具取值优先（多节点流程的既有用例不受提供方影响）
+func TestClusterSlaveNodeLimit_explicitOverrideWinsOverProvider(t *testing.T) {
+	_, _ = newClusterTestService(t)
+	entitlement.SetProvider(fixedEntitlement{limit: 0})
+	t.Cleanup(func() { entitlement.SetProvider(nil) })
+	restore := SetClusterSlaveNodeLimitForTest(3)
+	defer restore()
+
+	if got := ClusterSlaveNodeLimit(); got != 3 {
+		t.Fatalf("显式设置的上限应优先，实际 %d", got)
 	}
 }

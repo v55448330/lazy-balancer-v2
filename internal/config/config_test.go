@@ -752,3 +752,69 @@ func TestConfigFileKeys_everyKeyAppliesAndValidates(t *testing.T) {
 		})
 	}
 }
+
+// LazySoft 云端源：默认指向官方云端，可按环境覆盖，末尾斜杠归一。
+func TestLoad_lazysoftCloudURLDefaultsAndOverride(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("LAZYSOFT_CLOUD_URL", "")
+
+	loaded := loadForTest("")
+	if loaded.LazySoftCloudURL != defaultLazySoftCloudURL {
+		t.Fatalf("LazySoftCloudURL=%q, want %q", loaded.LazySoftCloudURL, defaultLazySoftCloudURL)
+	}
+
+	t.Setenv("LAZYSOFT_CLOUD_URL", " https://cloud.example.com/ ")
+	loaded = loadForTest("")
+	if loaded.LazySoftCloudURL != "https://cloud.example.com" {
+		t.Fatalf("LazySoftCloudURL=%q, want 去空白、去末尾斜杠的覆盖值", loaded.LazySoftCloudURL)
+	}
+}
+
+// 明文 http 且非回环地址的云端源一律回落默认值并告警：授权密钥与节点凭据
+// 不得明文外发。回环地址允许 http（本机联调）。
+func TestLoad_lazysoftCloudURLRejectsPlainHTTPBeyondLoopback(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret")
+
+	t.Setenv("LAZYSOFT_CLOUD_URL", "http://cloud.example.com")
+	cfg, warnings := LoadCollectWarnings("")
+	if cfg.LazySoftCloudURL != defaultLazySoftCloudURL {
+		t.Fatalf("明文外网地址应回落默认值，实际 %q", cfg.LazySoftCloudURL)
+	}
+	mentioned := false
+	for _, warning := range warnings {
+		if strings.Contains(warning, "LAZYSOFT_CLOUD_URL") {
+			mentioned = true
+		}
+	}
+	if !mentioned {
+		t.Fatalf("回落默认值必须留下指向该变量的告警，实际 %v", warnings)
+	}
+
+	t.Setenv("LAZYSOFT_CLOUD_URL", "ftp://cloud.example.com")
+	cfg, _ = LoadCollectWarnings("")
+	if cfg.LazySoftCloudURL != defaultLazySoftCloudURL {
+		t.Fatalf("非 http(s) 方案应回落默认值，实际 %q", cfg.LazySoftCloudURL)
+	}
+
+	t.Setenv("LAZYSOFT_CLOUD_URL", "http://127.0.0.1:8091")
+	cfg, _ = LoadCollectWarnings("")
+	if cfg.LazySoftCloudURL != "http://127.0.0.1:8091" {
+		t.Fatalf("回环明文地址应被接受（本机联调），实际 %q", cfg.LazySoftCloudURL)
+	}
+}
+
+// 云端签名公钥：默认为空（未配置即无法校验签名，激活入口据此如实报告不可用）；
+// 设置后去空白。
+func TestLoad_lazysoftPublicKeyTrimmed(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret")
+
+	t.Setenv("LAZYSOFT_PUBLIC_KEY", "")
+	if loaded := loadForTest(""); loaded.LazySoftPublicKeyB64 != "" {
+		t.Fatalf("LazySoftPublicKeyB64=%q, want 空", loaded.LazySoftPublicKeyB64)
+	}
+
+	t.Setenv("LAZYSOFT_PUBLIC_KEY", "  YWJj  ")
+	if loaded := loadForTest(""); loaded.LazySoftPublicKeyB64 != "YWJj" {
+		t.Fatalf("LazySoftPublicKeyB64=%q, want 去空白后的值", loaded.LazySoftPublicKeyB64)
+	}
+}

@@ -5,6 +5,8 @@
  * （新在前）；channel 取值 stable / beta / retired， retired 条目不参与更新判定。
  */
 
+import type { SystemUpdateInfo } from '@/types'
+
 /** 官网版本目录地址（与 lazy-balancer-site 发版链路同源）。 */
 export const VERSIONS_URL = 'https://www.lazybalancer.org/versions.json'
 
@@ -16,6 +18,44 @@ export interface RemoteVersionEntry {
   theme?: string
   notes?: string[]
   hints?: string[]
+}
+
+/**
+ * 后端「检查更新」结论的可采信判定（数据源优先级单源）。
+ *
+ * - authoritative：后端 release-check 任务已检查且验签通过——结论可采信，调用方
+ *   以它为准（有更新给出条目；无更新条目为 null），**不得再拉官网目录**（未签名
+ *   的目录不能与验签结论并存的两种口径各说各话）。
+ * - fallback：后端没有可采信结论（尚未检查、未配置签名公钥、检查失败、验签未
+ *   通过、响应无 update）——回退官网版本目录（社区部署未配置公钥时行为不变）。
+ */
+export type VerifiedReleaseVerdict =
+  | { kind: 'authoritative'; update: RemoteVersionEntry | null }
+  | { kind: 'fallback' }
+
+/** 按界面语言把后端的已验签结论折算成更新条目或回退判定。 */
+export function verdictFromVerifiedRelease(
+  info: SystemUpdateInfo | undefined | null,
+  locale: string,
+): VerifiedReleaseVerdict {
+  if (!info || !info.checked_at || info.check_error_key || !info.signature_verified) {
+    return { kind: 'fallback' }
+  }
+  if (!info.update_available || !info.latest_version) {
+    return { kind: 'authoritative', update: null }
+  }
+  const zh = locale.startsWith('zh')
+  const primary = zh ? info.release_notes_zh : info.release_notes_en
+  const secondary = zh ? info.release_notes_en : info.release_notes_zh
+  const notesText = (primary && primary.trim()) || secondary || ''
+  return {
+    kind: 'authoritative',
+    update: {
+      version: info.latest_version,
+      channel: info.channel,
+      notes: notesText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+    },
+  }
 }
 
 interface RemoteVersionsPayload {

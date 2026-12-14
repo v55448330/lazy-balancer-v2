@@ -37,6 +37,18 @@ func TestMCPToolSpecs_cover_registeredGinRoutes(t *testing.T) {
 // 无机制迫使决策者考虑 MCP 暴露——本清单 + 双向断言补上：新增无工具路由必须
 // 在此登记豁免理由（或补工具）；清单项不再注册时测试同样报错，防清单腐化。
 var mcpUncoveredRoutes = map[string]string{
+	// —— 授权与云端（专业版）：激活/离线导入/清除/同步/众包自愿开关是节点级的
+	//    授权管理动作（改变本节点能力面与对外上报行为），只应由管理员在面板完成；
+	//    Agent 不应远程改变节点授权或隐私选择。规则包选择随策略编辑端点族
+	//    （/security/policies）由 update_security_policy 工具承载的通用载荷之外的
+	//    独立端点，同样不暴露。
+	"GET /api/v1/license":                          "授权与云端概况：节点授权状态与云端同步状态，Agent 无消费场景",
+	"POST /api/v1/license/activate":                "在线激活授权：改变本节点能力面，仅限管理员面板操作",
+	"POST /api/v1/license/offline":                 "导入离线授权包：改变本节点能力面，仅限管理员面板操作",
+	"POST /api/v1/license/deactivate":              "清除授权：专业版能力立即停用，仅限管理员面板操作",
+	"POST /api/v1/license/sync":                    "手动同步云端内容：与规则包/情报库定时任务同体，Agent 可等待任务周期",
+	"PUT /api/v1/license/crowd-telemetry":          "众包情报上报自愿开关：节点隐私选择，Agent 不应远程改变",
+	"PUT /api/v1/security/policies/:id/rule-packs": "策略的规则包选择：专业版策略编辑附属端点，随策略编辑在面板完成",
 	// —— 集群内部机器接口（2026-11-22 集中汇聚）：仅从节点持集群令牌调用，
 	//    MCP 认证为 API Key（用户身份）且目标为同一节点自身——Agent 无场景。
 	"POST /api/v1/cluster/events/report":     "从节点事件上报：集群令牌认证的机器接口，MCP 以 API Key 认证且无集群令牌来源",

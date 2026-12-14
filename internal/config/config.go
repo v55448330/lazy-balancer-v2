@@ -52,6 +52,45 @@ type Config struct {
 
 	// Backup: 自动备份落盘目录（调度器仅主节点运行）
 	BackupDir string `json:"backup_dir"`
+
+	// LazySoft: LazySoftCloudURL 是授权激活、商业规则包与威胁情报分发、集中纳管
+	// 唯一的云端源；LazySoftPublicKeyB64 是校验云端签名（授权、规则包、情报库、
+	// 版本清单）的 Ed25519 公钥（base64）。公钥未配置时节点无法校验任何签名，
+	// 激活入口据此如实报告不可用。
+	LazySoftCloudURL     string `json:"lazysoft_cloud_url"`
+	LazySoftPublicKeyB64 string `json:"lazysoft_public_key_b64"`
+}
+
+// defaultLazySoftCloudURL 官方云端源。
+const defaultLazySoftCloudURL = "https://api.lazysoft.io"
+
+// resolveLazySoftCloudURL 归一云端源：只接受 https，或指向回环地址的明文 http
+// （本机联调）；其余一律回落官方源并告警——授权密钥与节点凭据不得明文发往
+// 非回环地址。
+func resolveLazySoftCloudURL(raw string, warnf configWarnf) string {
+	value := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if value == "" {
+		return defaultLazySoftCloudURL
+	}
+	parsed, err := url.Parse(value)
+	if err == nil && parsed.Host != "" {
+		if parsed.Scheme == "https" {
+			return value
+		}
+		if parsed.Scheme == "http" && hostIsLoopback(parsed.Hostname()) {
+			return value
+		}
+	}
+	warnf("LAZYSOFT_CLOUD_URL=%q 不可用（只接受 https，或回环地址的明文 http），已回落 %s", raw, defaultLazySoftCloudURL)
+	return defaultLazySoftCloudURL
+}
+
+func hostIsLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // configWarnf 是启动期告警出口：LoadCollectWarnings 把告警收集给调用方，在
@@ -287,6 +326,8 @@ func load(path string, warnf configWarnf) *Config {
 	if abs, err := filepath.Abs(cfg.BackupDir); err == nil {
 		cfg.BackupDir = abs
 	}
+	cfg.LazySoftCloudURL = resolveLazySoftCloudURL(getEnv("LAZYSOFT_CLOUD_URL", ""), warnf)
+	cfg.LazySoftPublicKeyB64 = strings.TrimSpace(getEnv("LAZYSOFT_PUBLIC_KEY", ""))
 
 	// static_dir 与 data_dir/backup_dir 同口径：消费侧直接字符串拼接
 	// （r.Static(cfg.StaticDir+"/assets")），相对值会按**进程 cwd** 解析——

@@ -197,6 +197,10 @@ func pruneOrphanThreatFiles() {
 		Logf("warn", "威胁名单孤儿文件对账：遍历威胁源失败，跳过本轮: %v", rowsErr)
 		return
 	}
+	// 商业威胁情报库的名单文件不在威胁源表里（云端任务维护的节点内容），不是孤儿。
+	for _, sl := range db.CommercialSystemLists() {
+		known[sl.Source] = struct{}{}
+	}
 	dir := WafDir()
 	entries, err := os.ReadDir(dir)
 	if err != nil {

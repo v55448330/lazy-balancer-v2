@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
 )
 
@@ -65,5 +66,58 @@ func TestReconcileImportedThreatFiles_keepsLocalFilesWhenTableAbsent(t *testing.
 	}
 	if _, err := os.Stat(filepath.Join(dir, "threat-legacy.iplist")); err != nil {
 		t.Fatalf("表缺席时本地文件不得删除: %v", err)
+	}
+}
+
+// 商业情报名单不在威胁源表里（云端任务维护的节点内容）：导入后的残留扫描
+// 不得把它们当「源已删除」清掉。
+func TestReconcileImportedThreatFiles_keepsCommercialListFiles(t *testing.T) {
+	dir := t.TempDir()
+	restore := services.OverrideThreatWafDirForTest(dir)
+	defer restore()
+	for _, name := range []string{"threat-kept.iplist", "threat-lazysoft_tier1.iplist", "threat-lazysoft_tier1.iplist.fast", "threat-lazysoft_tier2.iplist", "threat-removed.iplist"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("1.2.3.4\n"), 0o644); err != nil {
+			t.Fatalf("seed %s: %v", name, err)
+		}
+	}
+	tables := map[string][]map[string]any{
+		"security_threat_sources": {{"name": "kept", "version": "v1", "update_status": "success"}},
+	}
+
+	reconcileImportedThreatFiles(tables, nil, nil)
+
+	for _, name := range []string{"threat-lazysoft_tier1.iplist", "threat-lazysoft_tier1.iplist.fast", "threat-lazysoft_tier2.iplist"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("商业情报名单 %s 不得随导入被删除: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "threat-removed.iplist")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("已删源的残留文件仍应删除: %v", err)
+	}
+}
+
+// 备份包里若混入商业情报名单条目（付费内容不随配置备份迁移），导入忽略它，
+// 不落盘也不因此拒绝整个备份。
+func TestParseLbbak_ignoresCommercialThreatEntries(t *testing.T) {
+	wafDir := t.TempDir()
+	restore := services.OverrideThreatWafDirForTest(wafDir)
+	t.Cleanup(restore)
+
+	// 用生产组包入口构造一份「混入了商业条目」的备份包（模拟外来备份）。
+	raw, err := buildLbbakPayloadWithThreatIplists([]byte(`{"version":2}`),
+		&services.WafFileBundle{ThreatFiles: []models.ThreatFileEntry{{Name: "ustc"}, {Name: "lazysoft_tier1"}}},
+		map[string][]byte{"ustc": []byte("192.0.2.0/24\n"), "lazysoft_tier1": []byte("203.0.113.0/24\n")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := parseLbbak(raw)
+	if err != nil {
+		t.Fatalf("商业条目应被忽略而不是拒绝整个备份: %v", err)
+	}
+	if _, carried := payload.ThreatIplists["lazysoft_tier1"]; carried {
+		t.Fatal("商业情报名单不得进入导入载荷")
+	}
+	if _, carried := payload.ThreatIplists["ustc"]; !carried {
+		t.Fatal("威胁库条目应照常进入导入载荷")
 	}
 }

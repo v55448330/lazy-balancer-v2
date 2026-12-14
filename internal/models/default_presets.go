@@ -22,6 +22,9 @@ const (
 	// 该表只允许改 update_enabled，展示名是产品内容；与 IP 名单名是两组
 	// 不同串（名单名带「名单/综合黑名单/失陷主机名单」后缀）。
 	DefaultCatalogPresetKindThreatSource = "threat_source"
+	// DefaultCatalogPresetKindCloudList 云端集中纳管下发的名单（system=1，首次云端同步时
+	// 才创建）：名字由 services 的常量产出，与该常量组的双向一致性由 services 侧守卫钉住。
+	DefaultCatalogPresetKindCloudList = "cloud_list"
 )
 
 // DefaultCatalogPresetKeyPrefix 显示键前缀：`default_preset.<后缀>`。
@@ -59,6 +62,9 @@ var DefaultCatalogPresetIdentities = []DefaultCatalogPresetIdentity{
 	{"Emerging Threats 失陷主机名单", DefaultCatalogPresetKindSystemList, "default_preset.systemEt"},
 	{"NetAPI Attackers 失陷主机名单", DefaultCatalogPresetKindSystemList, "default_preset.systemNetapi"},
 	{"自动封禁名单", DefaultCatalogPresetKindSystemList, "default_preset.systemAutoban"},
+	// 云端集中纳管下发的名单（security_ip_lists，system=1；策略 refs "sys:<名>"）
+	{"云端下发黑名单", DefaultCatalogPresetKindCloudList, "default_preset.cloudBlacklist"},
+	{"云端下发白名单", DefaultCatalogPresetKindCloudList, "default_preset.cloudWhitelist"},
 	// 内置爬虫地址库名单（v2.3.8，system=1；名字=引擎注册表产出）
 	{"Google 官方爬虫 IP（common-crawlers）", DefaultCatalogPresetKindCrawlerList, "default_preset.crawlerGoogle"},
 	{"OpenAI 官方爬虫 IP（GPTBot）", DefaultCatalogPresetKindCrawlerList, "default_preset.crawlerOpenai"},

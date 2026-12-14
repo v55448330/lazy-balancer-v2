@@ -99,6 +99,26 @@ export interface SystemInfo {
   uptime?: number
   network_ips: Record<string, string>
   version?: string
+  /** 版本更新检查结果（release-check 任务写入；尚未检查过时缺省）。 */
+  update?: SystemUpdateInfo
+}
+
+/** GET /system/info 的 update 字段：已签名版本清单的核对结果（只暴露验签通过的信息）。 */
+export interface SystemUpdateInfo {
+  channel: string
+  current_version: string
+  latest_version?: string
+  latest_tag?: string
+  release_notes_en?: string
+  release_notes_zh?: string
+  image_ref?: string
+  image_digest?: string
+  published_at?: string
+  update_available: boolean
+  signature_verified: boolean
+  checked_at?: string
+  /** 最近一次检查失败的原因键（前端按词条渲染）；空=最近一次检查成功。 */
+  check_error_key?: string
 }
 
 export interface MetricsOverview {

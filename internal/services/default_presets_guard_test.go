@@ -95,6 +95,9 @@ func TestDefaultCatalogPresetDisplayKeysAreStableAndLocalized(t *testing.T) {
 		seededSystemListDescriptions[sl.Name] = sl.Description
 	}
 	seededSystemListDescriptions[AutobanPresetListName] = autobanPresetListDescription
+	// 云端下发名单首次由云端同步创建，描述母本在 services 常量里。
+	seededSystemListDescriptions[CloudBlacklistListName] = CloudBlacklistListDescription
+	seededSystemListDescriptions[CloudWhitelistListName] = CloudWhitelistListDescription
 	for _, src := range crawlerBotSources {
 		name := crawlerDisplayName(src.Name)
 		seededSystemListDescriptions[name] = name
@@ -122,7 +125,7 @@ func TestDefaultCatalogPresetDisplayKeysAreStableAndLocalized(t *testing.T) {
 		switch identity.Kind {
 		case models.DefaultCatalogPresetKindList, models.DefaultCatalogPresetKindPolicy,
 			models.DefaultCatalogPresetKindSystemList, models.DefaultCatalogPresetKindCrawlerList,
-			models.DefaultCatalogPresetKindThreatSource:
+			models.DefaultCatalogPresetKindThreatSource, models.DefaultCatalogPresetKindCloudList:
 		default:
 			t.Errorf("预置 %q 的类别 %q 未知", identity.Name, identity.Kind)
 		}
@@ -192,6 +195,30 @@ func TestDefaultCatalogPresetDisplayKeysAreStableAndLocalized(t *testing.T) {
 				t.Errorf("en 预置 %s.%s 含汉字（英文界面漏译）：%q", suffix, field, value)
 			}
 		}
+	}
+}
+
+// 云端集中纳管下发的名单（services 的名单名常量）必须与身份清单双向一致：名单改了名
+// 不登记 → 英文界面直出中文名；清单里留着已退役的名单 → 死条目。
+func TestCloudPresetIdentitiesCoverCloudLists(t *testing.T) {
+	cloudLists := map[string]string{CloudBlacklistListName: CloudBlacklistListDescription, CloudWhitelistListName: CloudWhitelistListDescription}
+	seen := map[string]bool{}
+	for _, identity := range models.DefaultCatalogPresetIdentities {
+		if identity.Kind != models.DefaultCatalogPresetKindCloudList {
+			continue
+		}
+		if _, ok := cloudLists[identity.Name]; !ok {
+			t.Errorf("云端名单身份 %q 不是任何云端下发名单（死条目）", identity.Name)
+		}
+		seen[identity.Name] = true
+	}
+	for name := range cloudLists {
+		if !seen[name] {
+			t.Errorf("云端下发名单 %q 未登记显示键——英文界面会直出中文名", name)
+		}
+	}
+	if !IsCloudManagedListName(CloudBlacklistListName) || !IsCloudManagedListName(CloudWhitelistListName) || IsCloudManagedListName(AutobanPresetListName) {
+		t.Fatal("云端下发名单的判定只认黑/白名单两个名字")
 	}
 }
 

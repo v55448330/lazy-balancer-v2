@@ -635,11 +635,13 @@ func scanThreatFastFilesChecked() (map[string]string, error) {
 	return result, nil
 }
 
-// validThreatFileName 威胁库源名白名单（与内置三源单一对应，
-// 协议合法输入不变；其余一律拒绝）。
+// validThreatFileName 威胁名单源名白名单：内置威胁源与商业威胁情报库的分级
+// （后者的名单文件同样要经 WAF 文件同步到达从节点）；其余一律拒绝。
 func validThreatFileName(name string) bool {
-	_, ok := db.CanonicalThreatSource(name)
-	return ok
+	if _, ok := db.CanonicalThreatSource(name); ok {
+		return true
+	}
+	return db.IsCommercialThreatSource(name)
 }
 
 // scanThreatFastFiles 是 scanThreatFastFilesChecked 的静默容错形态

@@ -158,7 +158,7 @@ type Descriptor struct {
 
 已删除：`SilentProbes`/`RecordFailuresOnly`/`SignalledWork`/`AsKind`/`Cadence`/`Singleton`——Kind 单独决定全部行为；`ToggleFn`/`ToggleName`（2026-10-11）——v2.0 调度开关统一（StartLoop/StopLoop）后声明族零消费退役，TaskMeta/TaskInfo 的 `toggleable`/`toggle_name` 序列化字段一并删除；`ManualRun`（勘误）——手动触发能力由 Kind 派生（DescribeAll `CanTrigger`），声明字段无消费；`TaskMeta.Enabled`（任务监控只认 `loop_on`，`Lookup/DescribeAll` 不再求值 `EnabledFn`）——`Descriptor.EnabledFn` 仍保留为 Scheduled/Periodic 调度门。
 
-## 2. 任务清单（29 注册任务；实时全集以 `DescribeAll` 为准）
+## 2. 任务清单（34 注册任务；实时全集以 `DescribeAll` 为准）
 
 ### 定时（7）——排程槽驱动，Run 纯业务
 
@@ -182,11 +182,12 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 （1s→5s→30s 封顶，连续失败节流 WARN）——但那要求 Run 至少执行过一次；
 纯排程读取失败（连首轮都无法投递）不在退避覆盖面内。
 
-### 常驻（13）——Run 阻塞至停止（`RunTicker` 节拍或自管理阻塞循环）
+### 常驻（14）——Run 阻塞至停止（`RunTicker` 节拍或自管理阻塞循环）
 
 | 任务 | Run 体 | 实际工作 |
 |---|---|---|
 | security-events-ingestion | `runIngestionLoop(ctx)`（形态② 自管理循环，内部 2s ticker） | 尾读 coraza 审计日志 |
+| cloud-agent | `runCloudAgentLoop(ctx)`（形态② 自管理阻塞循环：条件满足时运行专业版注入的出向长连接，不满足时空闲等待）——scope-exempt: daemon-run-body-loop | 专业版云端集中纳管：心跳上报节点指标、执行云端下发的管理指令（重载配置/更新规则包/更新情报库/诊断/重启）并回执；**RunsOn=RoleAny**，未激活或授权不含 `cloud_mgmt` 时空闲 |
 | cert-issuance | daemonLifecycleRun（真实 StartACME/StopACME 挂钩——B 完全标准化）+ `RunTicker(100ms, WakeCh, DispatchOnce)` 派发泵 | CAQueueManager+证书 worker（引擎 daemon 即生命周期所有者）——**RunsOn=MasterOnly** |
 | cluster-sync | Run 体按角色分流：从节点=daemonLifecycleRun（真实 SyncService.Start/Stop 挂钩，Halted/Resume 内部状态机保留）；主节点=masterSyncServingLifecycleRun（服务面巡检：节点在线/版本滞后，`masterSyncServingLoop` 内部 ticker） | **RunsOn=RoleAny + RestartOnRoleFlip**（2026-10-03 裁定：两角色同启停语义，角色翻转换代重启使 Run 分支与角色同步切换；原「RunsOn=SlaveOnly」口径已随主节点巡检引入过期） |
 | metrics-collector | `RunTicker(cfg.MetricsInterval)`（bootstrap 立即首轮） | Caddy admin `/metrics` 抓取与仪表盘聚合 |
@@ -223,7 +224,7 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 且状态列呈现 `failed`（修复前恒 `idle`「空闲」，采集/签发静默停摆无信号）；
 显式停止调度后回 `idle`。
 
-### 循环（8）——固定间隔，每轮独立执行+记录
+### 循环（12）——固定间隔，每轮独立执行+记录
 
 | 任务 | 间隔 |
 |---|---|
@@ -235,6 +236,10 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 | notification-delivery-retention | 24h（按保留期删除过期通知投递记录与每通道结果，500 行/批让锁推进；失败进任务失败终态） |
 | notification-apikey-expiry | 24h（扫描 7 天内到期的启用 API 密钥，发布 apikey.expiry_warning 临期预警） |
 | autoban | 60s（调度唯一前提=业务启用：PUT 保存联动启停+启动按库实态对齐，Descriptor 无 EnabledFn；观察模式默认开） |
+| commercial-ip-feed | 6h（专业版；EnabledFn=授权含 `commercial_ip` 且有云端凭据；**RunsOn=MasterOnly**） |
+| rule-pack-update | 6h（专业版；EnabledFn=授权含 `commercial_waf` 且有云端凭据；安装后重下发配置；**RunsOn=MasterOnly**） |
+| crowd-telemetry-report | 10min（专业版；业务驱动任务——调度唯一前提=用户自愿且授权含 `crowd_telemetry`，Descriptor 无 EnabledFn；**RunsOn=MasterOnly**） |
+| release-check | 6h（EnabledFn=已配置云端签名公钥；RoleAny；验签通过才暴露「有更新」） |
 
 
 另：cert-job 动态行（`cert_jobs` 表逐单镜像）为签发工作项视图，不入引擎注册表。
@@ -336,10 +341,10 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 
 ### 4.2 业务开关与调度开关同源（2026-10-17 用户裁定）
 
-六个业务驱动任务（threat/CRS/IP2Region/crawlerbot-update/auto-backup/autoban）的业务启用状态**就是调度任务本身**，因此业务开关与引擎调度开关必须双向同源：
+七个业务驱动任务（threat/CRS/IP2Region/crawlerbot-update/auto-backup/autoban/crowd-telemetry-report）的业务启用状态**就是调度任务本身**，因此业务开关与引擎调度开关必须双向同源：
 
 - 业务页开启 → 写业务字段后立即 `StartLoop`；关闭 → 立即 `StopLoop`。
-- 任务监控的六个业务驱动任务调度开关**只读**：只允许查看 `loop_on`，不得从引擎或任务监控反写业务配置；非业务驱动任务仍可由任务监控启停。任务清单唯一事实源=`businessTaskDrivers`。
+- 任务监控的七个业务驱动任务调度开关**只读**：只允许查看 `loop_on`，不得从引擎或任务监控反写业务配置；非业务驱动任务仍可由任务监控启停。任务清单唯一事实源=`businessTaskDrivers`。
 - 启动装配按业务实态对齐 `loop_on`；首槽武装必须覆盖全部四个规则库源表，缺槽时开启业务即补槽。
 - `EnabledFn` 仅作执行面纵深校验，不向任务视图暴露额外「业务开关」字段；`TaskMeta.Enabled` 已删除，任务监控与详情只展示 `loop_on` 调度开关（`Lookup/DescribeAll` 不求值 `EnabledFn`），另以只读 `business_driven` 标记驱动 toggle 禁用（不是第二个开关）。
 - 对齐时的读取分三态（`known`）：库瞬断/未初始化（`known=false`）**不得**落 `StopLoop`——保留上一次生效的调度态并登记待重试，由 60s 角色对账周期重对齐，读恢复即收敛到业务实态；tick 侧 `EnabledFn` 仍按二态 fail-closed（读错本轮不跑、下轮重新求值），两者不得混用同一口径。
@@ -442,7 +447,7 @@ task_runs 保留 90 天（maintenance-retention 每日清理）。`Engine.Stop` 
 | 一次性协程 | `WaitGroup`/deadline 收口 | `internal/services/cluster_apply.go:31-34`、`internal/handlers/config_import_coordinator.go:594-598` |
 | 引擎内部 tick | 位于 `internal/taskengine` | `engine.go:934/1960` |
 | Teardown 清理 | 仅在停止/关闭路径执行 | `db.Close` 内 flusher 停止 |
-| daemon Run 体自管理阻塞循环（§0.2 形态②） | Run 派生 + ctx 取消即退 + Run 存活即任务运行中 | `runIngestionLoop`（securityevents.go）、`masterSyncServingLoop`（cluster_masterserving.go） |
+| daemon Run 体自管理阻塞循环（§0.2 形态②） | Run 派生 + ctx 取消即退 + Run 存活即任务运行中 | `runIngestionLoop`（securityevents.go）、`masterSyncServingLoop`（cluster_masterserving.go）、`runCloudAgentLoop`（taskengine_wire_lazysoft.go） |
 | 引擎附属对账循环 | 位于 internal/services、服务于引擎自身角色/状态收敛、不受用户停止看门狗影响、有代际停机与有界排空（判据可机器识别：函数名+代际停机断言） | `taskengine_wire.go` `startRoleReconciler` |
 
 新增任何超出上表的循环形态 = 违规，必须先注册任务。

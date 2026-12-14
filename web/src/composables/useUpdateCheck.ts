@@ -1,6 +1,9 @@
 import { computed, ref } from 'vue'
 import { appVersion } from '@/utils/branding'
-import { fetchRemoteVersions, isNewer, pickLatestChannel, type RemoteVersionEntry } from '@/utils/versionCheck'
+import { fetchRemoteVersions, isNewer, pickLatestChannel, verdictFromVerifiedRelease, type RemoteVersionEntry, type VerifiedReleaseVerdict } from '@/utils/versionCheck'
+import { i18n } from '@/i18n/index'
+import { request } from '@/utils/api'
+import type { SystemInfo } from '@/types'
 
 /**
  * 面板「检查更新」单一状态源：进入基础设置页时检查一次官网版本目录（零轮询，
@@ -24,8 +27,28 @@ export function useUpdateCheck() {
   /** 入口徽标展示的版本号：稳定版更新优先，其次测试版；无更新为空串。 */
   const badgeVersion = computed(() => stableUpdate.value?.version ?? betaUpdate.value?.version ?? '')
 
-  /** 拉取远端目录并落定两个更新条目；失败静默（versionCheck 内部吞错返回 null）。 */
+  /**
+   * 后端已验签的结论（GET /system/info 的 update）：拿不到或不可采信一律按回退
+   * 处理，失败静默（与官网目录拉取同口径，零打扰、零 console 噪音）。
+   */
+  const verifiedVerdict = async (): Promise<VerifiedReleaseVerdict> => {
+    try {
+      const res = await request.get<{ data: SystemInfo }>('/system/info')
+      return verdictFromVerifiedRelease(res.data?.update, i18n.global.locale.value)
+    } catch {
+      return { kind: 'fallback' }
+    }
+  }
+
+  /** 先取后端结论；有可采信结论以它为准，否则拉官网目录并落定两个更新条目。 */
   const check = async (): Promise<void> => {
+    const verdict = await verifiedVerdict()
+    if (verdict.kind === 'authoritative') {
+      const entry = verdict.update
+      stableUpdate.value = entry !== null && entry.channel !== 'beta' ? entry : null
+      betaUpdate.value = entry !== null && entry.channel === 'beta' ? entry : null
+      return
+    }
     const versions = await fetchRemoteVersions()
     if (versions === null) return
     const current = appVersion.value

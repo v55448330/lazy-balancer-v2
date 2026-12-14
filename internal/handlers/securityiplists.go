@@ -334,6 +334,24 @@ func validateBuiltinIPListRefs(builtin map[int64]string, aclIDs, wlIDs, excluded
 	if len(builtin) == 0 {
 		return ""
 	}
+	// 云端下发名单不是威胁情报源：它由运营方经云端指令下发，黑/白名单语义由下发的内容
+	// 决定，所以不套用威胁名单的「仅限黑名单模式」门禁——它们可以像用户名单一样被引用，
+	// 只是在面板里只读。威胁情报、自动封禁、爬虫名单的规则不变。
+	filtered := make(map[int64]string, len(builtin))
+	cloudManaged := false
+	for id, name := range builtin {
+		if services.IsCloudManagedListName(name) {
+			cloudManaged = true
+			continue
+		}
+		filtered[id] = name
+	}
+	if cloudManaged {
+		if len(filtered) == 0 {
+			return ""
+		}
+		builtin = filtered
+	}
 	in := func(ids []int64) (int64, bool) {
 		for _, id := range ids {
 			if _, ok := builtin[id]; ok {
@@ -1084,19 +1102,23 @@ func (h *Handlers) UpdateIPList(c *gin.Context) {
 	// 分类/描述三字段锁定（2026-10-14 用户裁定）——自动封禁任务按名单名定位
 	// 预置行，改名即失联；分类/描述是预置行身份的一部分，同样禁改。
 	autobanPreset := system != 0 && name == services.AutobanPresetListName
-	if system != 0 && !autobanPreset {
+	// 云端下发名单同理：内容由云端指令 sync_ip_lists 维护（经本入口落库），名称/
+	// 分类/描述锁定——策略按名单 ID 引用，改名或改分类会让它脱离「云端下发」身份。
+	cloudManaged := system != 0 && services.IsCloudManagedListName(name)
+	if system != 0 && !autobanPreset && !cloudManaged {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.builtinIpListReadOnly"))
 		return
 	}
-	if autobanPreset && req.Name != nil && *req.Name != name {
+	locked := autobanPreset || cloudManaged
+	if locked && req.Name != nil && *req.Name != name {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.autoBanListNameCannotBeChanged"))
 		return
 	}
-	if autobanPreset && req.Category != nil && *req.Category != category {
+	if locked && req.Category != nil && *req.Category != category {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.autoBanListCategoryCannotBeChanged"))
 		return
 	}
-	if autobanPreset && req.Description != nil && *req.Description != description {
+	if locked && req.Description != nil && *req.Description != description {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.autoBanListDescriptionCannotBeChanged"))
 		return
 	}

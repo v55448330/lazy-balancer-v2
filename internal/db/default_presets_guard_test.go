@@ -39,6 +39,12 @@ func TestDefaultCatalogPresetIdentitiesCoverSeedSources(t *testing.T) {
 			seen[identity.Name] = true
 			continue
 		}
+		if identity.Kind == models.DefaultCatalogPresetKindCloudList {
+			// 云端下发名单的名字由 services 的常量产出，首次云端同步时才创建——
+			// 双向一致性同样在 services 包的守卫里钉。
+			seen[identity.Name] = true
+			continue
+		}
 		kind, ok := seedKind[identity.Name]
 		if !ok {
 			t.Errorf("预置身份 %q 不是任何播种源里的条目（死条目：清单与实际预置漂移）", identity.Name)

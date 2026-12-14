@@ -417,6 +417,67 @@
                 <p v-if="hasResponsePhaseGroupWithoutCheck"><FormNote tone="warning" :text="t('app.security.policies.waf.responsePhaseWarn')" /></p>
               </FormNote>
             </el-form-item>
+            <!-- 分区 2b · 商业规则包（专业版）：与 CRS 规则组同一套「分组 → 规则」级联选择
+                 （父子联动、勾选分组即全选、不选即包内全部），每包可单独启用、设为仅检测、
+                 叠加排除。选择不进策略通用载荷：策略保存后经
+                 PUT /security/policies/:id/rule-packs 整体替换。未获授权时只给提示。 -->
+            <DialogSectionHeader :title="t('app.security.policies.waf.rulePacksLabel')" />
+            <el-form-item v-if="!rulePackLicensed" :label="t('app.security.policies.waf.rulePacksLabel')">
+              <FormNote :text="t('app.security.policies.waf.rulePacksProRequired')" />
+            </el-form-item>
+            <template v-else>
+              <el-form-item v-for="pack in rulePacks" :key="pack.pack_id" :label="rulePackName(pack)">
+                <el-switch
+                  v-model="rulePackEnabled[pack.pack_id]"
+                  :aria-label="rulePackName(pack)"
+                  :disabled="crsFieldsOff || isReadOnly"
+                />
+                <FormNote :text="t('app.security.policies.waf.rulePackMeta', { version: pack.version, count: pack.rule_count })" />
+              </el-form-item>
+              <template v-for="pack in enabledRulePacks" :key="`${pack.pack_id}-scope`">
+                <el-form-item :label="t('app.security.policies.waf.rulePackRules')">
+                  <el-cascader
+                    v-model="rulePackPaths[pack.pack_id]"
+                    :options="rulePackOptions(pack)"
+                    :props="crsGroupCascaderProps"
+                    show-checked-strategy="parent"
+                    :disabled="crsFieldsOff || isReadOnly"
+                    filterable
+                    collapse-tags
+                    collapse-tags-tooltip
+                    :show-all-levels="false"
+                    :placeholder="t('app.security.policies.waf.rulePackPlaceholder')"
+                    style="width: 100%"
+                  />
+                  <FormNote block scope="field"><p>{{ t('app.security.policies.waf.rulePackTip') }}</p></FormNote>
+                </el-form-item>
+                <el-form-item :label="t('app.security.policies.waf.rulePackDetectionOnly')">
+                  <el-switch v-model="rulePackDetectionOnly[pack.pack_id]" :disabled="crsFieldsOff || isReadOnly" />
+                  <FormNote :text="t('app.security.policies.waf.rulePackDetectionOnlyTip')" />
+                </el-form-item>
+                <el-form-item :label="t('app.security.policies.waf.exclusionLabel')">
+                  <div class="rule-pack-exclusions">
+                    <div v-for="(row, index) in rulePackExclusions[pack.pack_id]" :key="index" class="rule-pack-exclusion">
+                      <el-select
+                        v-model="row.rule_id"
+                        style="width: var(--form-control-w-long)"
+                        filterable
+                        :disabled="crsFieldsOff || isReadOnly"
+                        :placeholder="t('app.security.policies.waf.rulePackExclusionRulePlaceholder')"
+                      >
+                        <el-option v-for="meta in pack.rules" :key="meta.rule_id" :label="`${meta.rule_id} — ${rulePackRuleName(meta)}`" :value="meta.rule_id" />
+                      </el-select>
+                      <el-input v-model="row.path_prefix" style="width: var(--form-control-w-mid)" :disabled="crsFieldsOff || isReadOnly" :placeholder="t('app.security.policies.waf.rulePackExclusionPathPlaceholder')" />
+                      <el-input v-model="row.client_ip" style="width: var(--form-control-w-short)" :disabled="crsFieldsOff || isReadOnly" :placeholder="t('app.security.policies.waf.rulePackExclusionIpPlaceholder')" />
+                      <IconButton :icon="Delete" :label="t('app.security.policies.waf.rulePackExclusionRemove')" :disabled="crsFieldsOff || isReadOnly" @click="removeRulePackExclusion(pack.pack_id, index)" />
+                    </div>
+                    <el-button size="small" :disabled="crsFieldsOff || isReadOnly" @click="addRulePackExclusion(pack.pack_id)">
+                      {{ t('app.security.policies.waf.rulePackExclusionAdd') }}
+                    </el-button>
+                  </div>
+                </el-form-item>
+              </template>
+            </template>
             <!-- 分区 3 · 响应检查：两个开关都带字段级说明（行内），不再混入其它区的长文。 -->
             <DialogSectionHeader :title="`${t('app.security.policies.waf.checkResponseBody')} / ${t('app.security.policies.waf.logRequestBody')}`" />
             <el-form-item :label="t('app.security.policies.waf.checkResponseBody')">
@@ -1182,11 +1243,11 @@
 <script setup lang="ts">
 import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { ref, onMounted, onUnmounted, computed, watch, h } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch, h, reactive } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import { cityEnName } from '@/utils/cityEnNames'
 import { useI18n } from 'vue-i18n'
-import { Aim, Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document, MagicStick } from '@element-plus/icons-vue'
+import { Aim, Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document, MagicStick, Delete } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import type { CascaderNode, CascaderProps } from 'element-plus'
 import { request, ApiRequestError, mfaAwareSuccess } from '@/utils/api'
@@ -1202,12 +1263,23 @@ import { useCrsRuleIndex, useCrsRuleDirectory, issueCrsIndexSession, crsRuleLabe
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import type { CrsExcludedRow, CrsDirectorySuggestion } from '@/composables/useCrsRuleIndex'
 import type { APIResponse, UserListItem } from '@/types'
+import type { LicenseOverview, RuleExclusion, RulePackInfo, RulePackSelection } from '@/types/license'
+import {
+  canonicalRulePackSelections,
+  rulePackCascaderOptions,
+  rulePackDisplayName,
+  rulePackPathsFromSelection as rulePackPathsFromSelectionUtil,
+  rulePackRuleDisplayName,
+  rulePackSelectionFromPaths as rulePackSelectionFromPathsUtil,
+  type RulePackGroupNode,
+} from '@/utils/rulePackSelection'
 import SecurityBindingEditor from '@/components/SecurityBindingEditor.vue'
 import SecurityTestDialog from './SecurityTestDialog.vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import FormNote from '@/components/common/FormNote.vue'
+import IconButton from '@/components/common/IconButton.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import { builtinBlockPageLabel, type BlockPageLike } from '@/utils/builtinBlockPages'
 import { POLICY_TYPE_LABELS, POLICY_TYPE_SHORT_LABELS, STAGE_BLOCK_STATUS_OPTIONS, aclProducesBlocking, addressAllowDenyConflictText, blockPageMissing, blockPageStageCanIntercept, buildStageModel, ccWindowBudget, chunkForBulk, customRuleCanBlockInMode, entriesIntersect, ensureSharedEntries, formatAclModeDetail, hasGeoIPControl, hasIPACLControl, hasOtherStage2Binding, hasStage3Features, hasTrustEntries, inferPolicyType, normalizePolicyType, mergeChainOrder, mergeIpEntryCount, mergeIpEntryValues, normalizePolicyChainOrder, parseCrsFilename, parseIPList, parseRefIds, parseUnknownIds, parseUnknownStrings, pickDefaultPolicyTab, sharedEntriesCache, subscribeSharedEntriesCache, trustHitMode, wafModeLabel, IP_LIST_CATEGORIES, MAX_POLICIES_PER_RULE, policySupportsTcp, TCP_BIND_UNSUPPORTED_REASON, SECURITY_BULK_LIMITS, resolveBlockPageAttribution, type BlockPageAttribution, type BlockPageChainPolicy, type BlockPageStage } from '@/utils/securityStages'
@@ -1244,7 +1316,7 @@ const securityTestVisible = ref(false)
 // （无键）显示原文。未知键 fail-visible（见 utils/defaultPresets）。
 const presetName = (row: { name: string; name_key?: string }): string => defaultPresetRowLabel(row, 'name', t)
 
-interface PolicyDetail { id: number; name: string; name_key?: string; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number; }
+interface PolicyDetail { id: number; name: string; name_key?: string; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number;  rule_pack_refs?: RulePackSelection[] }
 // 规则行消费面（关联规则行内执行序/投影数据源；协议与域名等展示字段）
 interface Rule { caddy_id: string; name: string; domain: string; listen_port: number; protocol: string }
 // v2.2.0 多策略绑定：/security/bindings 的值从单 BindingInfo 改为数组（rank 序=执行序；
@@ -3463,6 +3535,7 @@ async function openDialog(row?: PolicySummary) {
     geoipCountries.value = parseIPList(d.geoip_countries)
     form.value.geoip_enabled = (d.geoip_mode ?? 'off') !== 'off' && geoipCountries.value.length > 0
       crsRuleGroups.value = normalizeCrsGroups(parseIPList(d.crs_rule_groups))
+      initRulePackEditor(d.rule_pack_refs ?? [])
       crsExcludedRows.value = parseCrsExcludedRules(d.crs_excluded_rules)
       selectedCustomRules.value = parseCustomRuleIds(d.custom_rules)
       boundRules.value = res.data?.bindings || []
@@ -3516,6 +3589,7 @@ async function openDialog(row?: PolicySummary) {
 
 const resetForm = () => {
   form.value = defaultForm()
+  initRulePackEditor([])
   ipACLList.value = []; ipWhitelist.value = []; ipWhitelistEnabled.value = false; ipBlacklistSelf.value = []; ipACLListRefs.value = []; ipWhitelistRefs.value = []; geoipCountries.value = []; crsRuleGroups.value = []; crsExcludedRows.value = []; selectedCustomRules.value = []; boundRules.value = []; editingId.value = null
   bindingOrderEdits.value = {}
 }
@@ -3537,6 +3611,71 @@ const wizardStateSnapshot = (): string => JSON.stringify({
   bindingOrderEdits: bindingOrderEdits.value,
 })
 const wizardDirty = computed(() => dialogVisible.value && wizardSnapshot !== '' && wizardStateSnapshot() !== wizardSnapshot)
+
+// ---- 商业规则包（专业版）----
+// 已安装目录与授权特性来自 GET /license（管理员接口，非管理员静默为空）。
+// 选择不进策略通用载荷（那套载荷带阶段归零矩阵）：编辑器只维护内存态，策略保存
+// 成功后经 PUT /security/policies/:id/rule-packs 整体替换。
+const rulePacks = ref<RulePackInfo[]>([])
+const rulePackLicensed = ref(false)
+/** 每包是否启用（启用 = 出现在策略的规则包选择里）。 */
+const rulePackEnabled = reactive<Record<string, boolean>>({})
+/** 级联值：叶子路径 [分组, 规则号]；不选 = 包内全部。 */
+const rulePackPaths = reactive<Record<string, string[]>>({})
+const rulePackDetectionOnly = reactive<Record<string, boolean>>({})
+const rulePackExclusions = reactive<Record<string, RuleExclusion[]>>({})
+/** 打开编辑器时的基线：保存时据此判断规则包选择是否变化。 */
+let savedRulePackSelections: string = '[]'
+
+const loadRulePackCatalog = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
+    rulePacks.value = res.data?.rule_packs ?? []
+    rulePackLicensed.value = res.data?.status?.features?.includes('commercial_waf') === true
+  } catch {
+    rulePacks.value = []
+    rulePackLicensed.value = false
+  }
+}
+
+const enabledRulePacks = computed(() => rulePacks.value.filter((pack) => rulePackEnabled[pack.pack_id] === true))
+
+const zhLocale = computed(() => locale.value.startsWith('zh'))
+const rulePackName = (pack: RulePackInfo): string => rulePackDisplayName(pack, zhLocale.value)
+const rulePackRuleName = (meta: RulePackInfo['rules'][number]): string => rulePackRuleDisplayName(meta, zhLocale.value)
+const rulePackOptions = (pack: RulePackInfo): RulePackGroupNode[] => rulePackCascaderOptions(pack, zhLocale.value)
+const rulePackPathsFromSelection = (pack: RulePackInfo, selection: RulePackSelection): string[] =>
+  rulePackPathsFromSelectionUtil(pack, selection, zhLocale.value)
+const rulePackSelectionFromPaths = (pack: RulePackInfo, paths: string[]): RulePackSelection =>
+  rulePackSelectionFromPathsUtil(pack, paths, zhLocale.value, rulePackDetectionOnly[pack.pack_id] === true, rulePackExclusions[pack.pack_id] ?? [])
+
+const editorRulePackSelections = (): RulePackSelection[] => enabledRulePacks.value.map((pack) => rulePackSelectionFromPaths(pack, rulePackPaths[pack.pack_id] ?? []))
+
+const initRulePackEditor = (selections: RulePackSelection[]): void => {
+  for (const key of Object.keys(rulePackEnabled)) delete rulePackEnabled[key]
+  for (const key of Object.keys(rulePackPaths)) delete rulePackPaths[key]
+  for (const key of Object.keys(rulePackDetectionOnly)) delete rulePackDetectionOnly[key]
+  for (const key of Object.keys(rulePackExclusions)) delete rulePackExclusions[key]
+  const canonical = canonicalRulePackSelections(selections)
+  for (const selection of canonical) {
+    const pack = rulePacks.value.find((item) => item.pack_id === selection.pack_id)
+    rulePackEnabled[selection.pack_id] = true
+    rulePackPaths[selection.pack_id] = pack ? rulePackPathsFromSelection(pack, selection) : []
+    rulePackDetectionOnly[selection.pack_id] = selection.detection_only === true
+    rulePackExclusions[selection.pack_id] = (selection.excluded_rules ?? []).map((row: RuleExclusion) => ({ rule_id: row.rule_id, path_prefix: row.path_prefix ?? '', client_ip: row.client_ip ?? '' }))
+  }
+  savedRulePackSelections = JSON.stringify(canonical)
+}
+
+const addRulePackExclusion = (packId: string): void => {
+  const rows = rulePackExclusions[packId] ?? []
+  rows.push({ rule_id: '', path_prefix: '', client_ip: '' })
+  rulePackExclusions[packId] = rows
+}
+
+const removeRulePackExclusion = (packId: string, index: number): void => {
+  rulePackExclusions[packId]?.splice(index, 1)
+}
 
 const resetWizard = () => {
   currentStep.value = WIZARD_STEP.BASIC
@@ -3792,6 +3931,17 @@ const handleSave = async () => {
       // 保持打开重试时用户停留在此错乱视图）。
       editingPolicyType.value = createPolicyType.value
     }
+    // 商业规则包选择（专业版）：策略行已落库，选择经独立端点整体替换。未获授权或
+    // 选择未变化不提交；失败时对话框保持打开以便重试（策略本体已保存）。
+    if (rulePackLicensed.value && JSON.stringify(editorRulePackSelections()) !== savedRulePackSelections) {
+      try {
+        await request.put(`/security/policies/${editingId.value}/rule-packs`, { rule_pack_refs: editorRulePackSelections() })
+        savedRulePackSelections = JSON.stringify(editorRulePackSelections())
+      } catch {
+        toast.warning(t('app.security.policies.msg.rulePackSaveFailed'))
+        return
+      }
+    }
     // v2.2.0 多策略绑定保存组合：新增/取消走策略侧批量端点
     // （单事务批量增删本策略绑定行，不触碰兄弟绑定——与原逐规则
     // additive POST/DELETE 语义一致，但从 N 次全链请求收敛为 1 次单渲染请求）。
@@ -4031,6 +4181,7 @@ onMounted(async () => {
   const focusId = Number(query.get(DEEP_LINK_PARAMS.policyId) || 0)
   if (search || query.has(DEEP_LINK_PARAMS.policyId)) window.history.replaceState(null, '', window.location.pathname)
   const loaded = await fetchData()
+  void loadRulePackCatalog()
   // 首屏默认落在第一个非空类型（全空回落阶段 1）——硬编码阶段 1 会让只部署
   // 阶段 0/2/3 策略的站点首屏看到空表 +「暂无安全策略」。
   if (loaded) activeTypeTab.value = pickDefaultPolicyTab(policyTypeCounts.value)
@@ -4332,6 +4483,18 @@ onMounted(async () => {
 .view-policy-label { color: var(--text-secondary); flex: 0 0 96px; }
 .view-policy-value { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; }
 .view-policy-empty { font-size: 12px; color: var(--text-muted); }
+.rule-pack-exclusions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.rule-pack-exclusion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
 </style>
 
 <!-- el-tooltip popper 挂载到 body， scoped 样式无法命中，单独非 scoped 块 -->
