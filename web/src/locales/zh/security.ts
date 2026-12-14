@@ -925,6 +925,7 @@ export default {
      "crsPlaceholder": "留空加载全部 CRS 规则",
      "crsTip": "选择后仅加载所选规则组，留空加载全部 CRS 规则",
      "crsTip2": "初始化与拦截评估为系统基础规则，随策略自动加载；通用误报豁免在选择全部规则时自动包含",
+     "crsMaxEntriesWarn": "已选 {count} 条规则，超过上限 {max} 条：请改为勾选整组，并在下方“排除规则”中剔除个别规则",
      "customOnlyHint": "仅自定义模式：CRS 不生效，以下 CRS 配置不可用",
      "customRulesLabel": "自定义规则",
      "customRulesPlaceholder": "选择要包含的自定义规则",

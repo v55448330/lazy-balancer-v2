@@ -365,18 +365,20 @@
               </FormNote>
             </el-form-item>
             <el-form-item :label="t('app.security.policies.waf.crsGroupsLabel')">
-              <!-- 懒加载级联多选：一级规则组节点（剔 01/49/59），展开组时才生成该组
-                   规则叶（剔 901/949/959，label「ID — 描述」+ 副行「文件 · 分类」仿
-                   旧版两行样式）；checkStrictly 允许组 + 单规则混选，值↔路径由
-                   crsGroupCascaderValue 双向桥接（组→[组号]、规则→[组号, 规则ID]），
-                   写回取路径末段保持存储契约（两位组号 ∪ 6 位规则 ID）不变；陈旧规则
-                   ID/遗留文件名无法映射路径，以 ghost 标签兜底展示可单独删除；:key
-                   在索引就绪后重挂载，避免在途期间展开组缓存空叶。 -->
+              <!-- 标准父子联动级联多选：一级规则组节点（剔 01/49/59）→ 二级规则叶
+                   （剔 901/949/959，label「ID — 描述」+ 副行「文件 · 分类」）；勾选一级
+                   自动全选右侧二级并经 show-checked-strategy="parent" 折叠为单组标签，
+                   反选部分二级时一级呈半选态，满选写回时自动折叠为两位组号（保持后端
+                   两位组号 ∪ 6 位规则 ID 存储契约不变）；索引未就绪/失败时组节点退化为
+                   可选叶子不阻塞整组选择；陈旧规则 ID/遗留文件名由下方 ghost 标签承载。 -->
               <el-cascader
                 :key="crsIndexLoaded ? 'ready' : 'pending'"
                 v-model="crsGroupCascaderValue"
+                :options="crsGroupCascaderOptions"
                 :props="crsGroupCascaderProps"
-                :disabled="crsFieldsOff"
+                :filter-method="filterCrsCascaderNode"
+                show-checked-strategy="parent"
+                :disabled="crsFieldsOff || isReadOnly"
                 filterable
                 collapse-tags
                 collapse-tags-tooltip
@@ -406,10 +408,11 @@
                   @close="removeCrsGroupValue(opt.value)"
                 >{{ opt.label }}</StatusTag>
               </div>
-              <!-- 规则组口径 + 跨策略重复 / 响应阶段缺检查提醒：规则组字段的字段级说明 -->
+              <!-- 规则组口径 + 跨策略重复 / 响应阶段缺检查 / 超条目上限提醒：规则组字段的字段级说明 -->
               <FormNote block scope="field">
                 <p>{{ t('app.security.policies.waf.crsTip') }}</p>
                 <p>{{ t('app.security.policies.waf.crsTip2') }}</p>
+                <p v-if="crsRuleGroupsOverLimit"><FormNote tone="warning" :text="t('app.security.policies.waf.crsMaxEntriesWarn', { count: crsRuleGroups.length, max: CRS_RULE_GROUPS_MAX_ENTRIES })" /></p>
                 <p v-if="wafStepCrsAlert"><FormNote tone="warning" :text="wafStepCrsAlert" /></p>
                 <p v-if="hasResponsePhaseGroupWithoutCheck"><FormNote tone="warning" :text="t('app.security.policies.waf.responsePhaseWarn')" /></p>
               </FormNote>
@@ -560,9 +563,11 @@
                       </div>
                     </template>
                   </el-table-column>
-                  <el-table-column label="" width="60">
+                  <el-table-column label="" width="84">
                     <template #default="{ $index }">
-                      <el-button link type="danger" size="small" :disabled="crsFieldsOff || isReadOnly" @click="removeExcludedRule($index)">{{ t('app.security.policies.common.delete') }}</el-button>
+                      <div class="row-actions">
+                        <el-button link type="danger" size="small" :disabled="crsFieldsOff || isReadOnly" @click="removeExcludedRule($index)">{{ t('app.security.policies.common.delete') }}</el-button>
+                      </div>
                     </template>
                   </el-table-column>
                 </el-table>
@@ -1183,7 +1188,7 @@ import { cityEnName } from '@/utils/cityEnNames'
 import { useI18n } from 'vue-i18n'
 import { Aim, Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document, MagicStick } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
-import type { CascaderOption, CascaderProps, LazyLoad } from 'element-plus'
+import type { CascaderNode, CascaderProps } from 'element-plus'
 import { request, ApiRequestError, mfaAwareSuccess } from '@/utils/api'
 import { showSaveResult } from '@/utils/saveResult'
 import { defaultsFlowOpening, defaultsFlowSettled, defaultsFlowStarting, failedDefaultItems, type DefaultFailedItem } from '@/utils/defaultPolicyApply'
@@ -1195,7 +1200,7 @@ import { formatDate } from '@/utils/date'
 import { useAuthStore } from '@/stores/auth'
 import { useCrsRuleIndex, useCrsRuleDirectory, issueCrsIndexSession, crsRuleLabelView, parseCrsExcludedRules, CRS_EXCLUDED_MAX_ROWS } from '@/composables/useCrsRuleIndex'
 import { useClampedPagination } from '@/composables/useClampedPagination'
-import type { CrsExcludedRow, CrsRuleOptionView, CrsDirectorySuggestion } from '@/composables/useCrsRuleIndex'
+import type { CrsExcludedRow, CrsDirectorySuggestion } from '@/composables/useCrsRuleIndex'
 import type { APIResponse, UserListItem } from '@/types'
 import SecurityBindingEditor from '@/components/SecurityBindingEditor.vue'
 import SecurityTestDialog from './SecurityTestDialog.vue'
@@ -1211,7 +1216,17 @@ import { fetchAllCrsRuleFiles } from '@/utils/crsRuleFiles'
 import { updaterName } from '@/utils/updaterName'
 import { hasOwn } from '@/utils/hasOwn'
 import { SECURITY_DESCRIPTION_MAX_RUNES, SECURITY_NAME_MAX_RUNES } from '@/utils/securityLimits'
-import { CRS_HIDDEN_GROUP_CODES, CRS_INFRA_GROUP_CODES, isInfraRuleId, normalizeCrsGroups } from '@/utils/crsGroups'
+import {
+  CRS_HIDDEN_GROUP_CODES,
+  CRS_INFRA_GROUP_CODES,
+  CRS_RULE_GROUPS_MAX_ENTRIES,
+  buildCrsCascaderOptions,
+  cascaderPathsToCrsGroups,
+  crsGroupsToCascaderPaths,
+  matchesCrsCascaderFilter,
+  normalizeCrsGroups,
+  type CrsCascaderNode,
+} from '@/utils/crsGroups'
 import { DEEP_LINK_PARAMS, EVENTS_AUTOBAN_CONFIG, pageUrl } from '@/utils/deepLink'
 import { policyDeleteScope } from '@/utils/securityPolicyList'
 import { buildPolicyPayload, ccDetectWithoutHumanWarning, ccEffectiveAction, ccFormFromIntervention, ccInterventionFromForm, ccStage2PageOptions, challengePageMissingWidget as challengePageNeedsWidgetCheck, crawlerExemptionNeedsEngines, trustEnabledForPolicyType, type CCIntervention } from '@/utils/policyPayload'
@@ -2408,7 +2423,7 @@ const removeCrsGroupValue = (value: string): void => {
 // 不再出现在可选组中），不在此列。
 const crsResponsePhaseGroupCodes = ['50', '51', '52', '53', '54', '55', '56', '80']
 const hasResponsePhaseGroupWithoutCheck = computed(
-  () => (form.value.mode === 'blocking' || form.value.mode === 'detection') && !form.value.waf_check_response && crsRuleGroups.value.some((g) => crsResponsePhaseGroupCodes.includes(g)),
+  () => (form.value.mode === 'blocking' || form.value.mode === 'detection') && !form.value.waf_check_response && crsRuleGroups.value.some((g) => crsResponsePhaseGroupCodes.includes(/^\d{6}$/.test(g) && g.startsWith('9') ? g.slice(1, 3) : g)),
 )
 
 // 区间遗留形态（6 位数字 a-b / a:b）单源判定：评估组排除交集判定与排除行
@@ -2465,62 +2480,23 @@ const crsExclusionGroupOptions = computed(() => {
   return [...seen.entries()].map(([value, label]) => ({ value, label }))
 })
 
-// CRS 规则组多选 cascader 的懒加载实现：一级返回组节点（label 沿用「请求 · 942 ·
-// SQL 注入」），展开组时才从已缓存索引按文件名两位组号切出该组规则叶（相位与组号
-// 一一对应：REQUEST/RESPONSE 前缀决定）。懒的是组件挂载不是数据获取——索引仍由
-// useCrsRuleIndex 一次性拉回（约 832 条），叶节点数组仅在组展开时生成，832 条全集
-// 不随 cascader 挂载渲染。剔除口径：组节点由 crsGroupOptions（剔 01/49/59）保证；
-// 规则叶剔基础设施 ID（901/949/959，写入面同语义剥离，提供选项=选了保存后消失）。
-// （排除行的目标选择已改走目录自动补全，不再消费级联；其 ghost 判定仍走下方
-// crsValueToPath 的 exclusion 侧映射。）
-
-// 级联节点数据：组节点（leaf:false）+ 规则叶（leaf:true，isRule/file/category/
-// fullLabel 供默认插槽按旧版 crs-rule-option 两行样式渲染）
-interface CrsCascaderOption extends CascaderOption {
-  value: string
-  label: string
-  isRule?: boolean
-  file?: string
-  category?: string
-  fullLabel?: string
-}
-
 // 从 CRS 文件名提取两位组号（REQUEST-942-*.conf → "42"）——解析单源 parseCrsFilename
 const crsGroupCodeOfFile = (file: string): string => parseCrsFilename(file)?.code ?? ''
 
-const crsGroupCascaderLazyLoad: LazyLoad = (node, resolve) => {
-  // 一级：组节点（常渲染可浏览）
-  if (node.level === 0) {
-    resolve(crsGroupOptions.value.map((g): CrsCascaderOption => ({ value: g.value, label: g.label, leaf: false })))
-    return
-  }
-  // 二级：展开组时才生成该组规则叶（索引已按 id 升序）
-  const code = typeof node.value === 'string' ? node.value : ''
-  const rules: CrsRuleOptionView[] = crsIndexOptions.value.filter((r) =>
-    crsGroupCodeOfFile(r.file) === code && !isInfraRuleId(r.id))
-  resolve(rules.map((r): CrsCascaderOption => ({
-    value: r.id,
-    label: `${r.id} — ${r.label}`,
-    leaf: true,
-    isRule: true,
-    file: r.file,
-    category: r.category,
-    fullLabel: r.fullLabel,
-  })))
-}
+// CRS 规则组二级选项树（单源 utils/crsGroups.buildCrsCascaderOptions）：
+// 索引由 useCrsRuleIndex 一次性拉取缓存，Element Plus 仅渲染当前展开列的节点。
+const crsGroupCascaderOptions = computed<CrsCascaderNode[]>(() =>
+  buildCrsCascaderOptions(crsGroupOptions.value, crsIndexOptions.value))
 
 const crsGroupCascaderProps: CascaderProps = {
-  lazy: true,
   multiple: true,
-  checkStrictly: true,
-  lazyLoad: crsGroupCascaderLazyLoad,
 }
 
-// 存储值 → 级联路径：两位组号 → [组号]（组须在对应侧可选组列表内）；6 位规则 ID
-// → [组号, 规则ID]（组号由索引条目文件名解析，且该组节点存在）。无法映射（陈旧
-// ID/遗留文件名/索引未就绪/被剔除口径的值）返回 null——group 侧（crs_rule_groups
-// 桥接）不可映射值交 ghost 标签兜底；exclusion 侧（排除行 ghost 判定）返回空
-// ghost，可映射值视为已知目标不再提示。
+const filterCrsCascaderNode = (node: CascaderNode, keyword: string): boolean =>
+  matchesCrsCascaderFilter(node, keyword)
+
+// 排除行目标归属判定（exclusion 侧 ghost 兜底复用）：两位组号或 6 位规则 ID 命中已知
+// 集合即视为有效目标，无法映射返回 null 触发行内 ghost 标签。
 type CrsCascaderSide = 'group' | 'exclusion'
 const crsValueToPath = (value: string, side: CrsCascaderSide): string[] | null => {
   const v = value.trim()
@@ -2537,23 +2513,30 @@ const crsValueToPath = (value: string, side: CrsCascaderSide): string[] | null =
   return null
 }
 
-// crs_rule_groups ↔ 级联路径双向桥接：读侧把可映射存储值翻译为路径数组；写侧把
-// 路径压平回存储值（取路径末段：组→组号、规则→规则 ID），无法映射的值原样保留
+// crs_rule_groups ↔ 标准父子联动级联叶路径双向桥接（纯函数单源 utils/crsGroups）：
+// 读侧把两位组号展开为组内全部叶路径；写侧对满选组自动折叠回两位组号，无法映射的
+// ghost 值原样保留。
 const crsGroupCascaderValue = computed<string[][]>({
-  get: () => {
-    const paths: string[][] = []
-    for (const raw of crsRuleGroups.value) {
-      const path = crsValueToPath(raw, 'group')
-      if (path) paths.push(path)
-    }
-    return paths
-  },
+  get: () => crsGroupsToCascaderPaths(crsRuleGroups.value, crsGroupCascaderOptions.value),
   set: (paths) => {
-    const selected = paths.map((p) => p[p.length - 1]).filter((v) => v !== '')
-    const ghosts = crsRuleGroups.value.filter((v) => crsValueToPath(v, 'group') === null)
-    crsRuleGroups.value = [...new Set([...selected, ...ghosts])]
+    crsRuleGroups.value = cascaderPathsToCrsGroups(paths, crsGroupCascaderOptions.value, crsRuleGroups.value)
   },
 })
+
+const crsRuleGroupsOverLimit = computed(
+  () => !crsFieldsOff.value && crsRuleGroups.value.length > CRS_RULE_GROUPS_MAX_ENTRIES,
+)
+
+const validateCrsRuleGroups = (): boolean => {
+  if (crsRuleGroupsOverLimit.value) {
+    toast.error(t('app.security.policies.waf.crsMaxEntriesWarn', {
+      count: crsRuleGroups.value.length,
+      max: CRS_RULE_GROUPS_MAX_ENTRIES,
+    }))
+    return false
+  }
+  return true
+}
 
 // 排除目标建议源：el-autocomplete 每次输入回调（自带 300ms 防抖）——目录已加载
 // 则过滤（id 数字前缀 ∪ msg 关键字，≤50 条）；未加载/加载失败时目录为空，回调
@@ -2826,6 +2809,7 @@ const nextStep = (): void => {
     return
   }
   if (currentStep.value === WIZARD_STEP.WAF_RULES) {
+    if (!validateCrsRuleGroups()) return
     if (!validateExcludedRules()) return
     moveToAdjacentWizardStep(1)
     return
@@ -3683,7 +3667,7 @@ const handleSave = async () => {
     currentStep.value = WIZARD_STEP.IP_ACL
     return
   }
-  if (typeAllowsStage(3) && !validateExcludedRules()) {
+  if (typeAllowsStage(3) && (!validateCrsRuleGroups() || !validateExcludedRules())) {
     currentStep.value = WIZARD_STEP.WAF_RULES
     return
   }
@@ -4143,13 +4127,12 @@ onMounted(async () => {
 .exclusion-empty-tip { flex: 1; min-width: 0; font-size: 12px; color: var(--text-muted); line-height: 1.5; }
 /* 条目多时限高内部滚动（:max-height 由 el-table 实现表头 sticky 固定），不撑高弹框 */
 .exclusion-table { flex: 1 1 auto; min-width: 0; }
-/* 行内两列顶部对齐：td 统一顶部对齐，合并列（单行控件组 ~32px）与删除列（24px
-   按钮）首行基线一致；ghost 标签 / 冲突图标内联于合并列，出现或消失只改变
-   cascader 可用宽度，不影响行高与删除列位置 */
+/* 行内两列顶部对齐：td 统一顶部对齐，合并列首行控件（28px）与删除列 .row-actions
+   （28px flex 居中）首行中线一致；即使条件控件折到第二行，删除按钮仍锁定与首行对齐 */
 .exclusion-table :deep(td.el-table__cell) { vertical-align: top; }
 /* 单行合并行：目标 × 作用域 × 条件一条排除一行。1080px 弹框全宽下不换行；
    窄于该宽度 flex-wrap 优雅折行（条件控件先折），首行对齐不乱 */
-.exclusion-row-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 24px; }
+.exclusion-row-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 28px; }
 /* 子组件根尺寸一律经 :deep 下发——el-cascader/el-select/el-radio-group/el-tag/el-icon
    的根元素不继承父组件 data-v，scoped 块内按裸类名命中不到 */
 .exclusion-row-cell :deep(.exclusion-target-select) { flex: 2 1 240px; min-width: 200px; max-width: 100%; }

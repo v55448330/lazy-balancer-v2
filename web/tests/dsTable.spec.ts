@@ -8,7 +8,7 @@
 //   DS-TB-4 行高 52 / 单元格 12×16         → test 3（令牌 + th/td 规则逐值比对）
 //   DS-TB-5/6 空态三形态（见 DS-TB-6）    → test 4（裸 el-empty / empty-text="" = 0；#empty 必须 EmptyState；非空 :empty-text 纯文本空态合法）
 //   DS-TB-7 分页单源                       → test 5（el-pagination 只在 TablePager；layout/page-sizes/容器类 = 0）
-//   DS-TB-8 操作列 .row-actions            → test 6（操作列切片必须含 row-actions；定义只在 main.css）
+//   DS-TB-8 操作列 .row-actions            → test 6（含无表头 label="" 按钮列：必须 .row-actions + size="small" + width >= 80；定义只在 main.css）
 //   DS-TB-9 加载态统一                     → test 3（.el-loading-mask 单一规则在 main.css）
 //   DS-TB-10 表格高度三档 + auto           → test 7（字面高度 ∈ {240,360,480} 或 TABLE_HEIGHT 常量）
 //
@@ -119,6 +119,30 @@ const actionColumnSlices = (text: string): string[] => {
     slices.push(sliceOf(text, m.index, 'el-table-column'))
   }
   return slices
+}
+
+/** 无表头单按钮操作列（label="" 且单元格含 el-button，如排除规则/IP 名单删除列、查看列）：
+ * .ds-table 单元格水平内边距 2×16=32px，width < 80 时内容宽不足 48px，中英文「删除/Delete」
+ * 会截断省略号；未包 .row-actions 则无法与 28px 行内控件中线对齐。 */
+const UNNAMED_ACTION_COL_MIN_W = 80
+const unnamedActionColViolations = (text: string): string[] => {
+  const out: string[] = []
+  const re = /<el-table-column(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/g
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+    const tag = m[0]
+    if (!/\slabel\s*=\s*""/.test(tag)) continue
+    const slice = sliceOf(text, m.index, 'el-table-column')
+    if (!/<el-button\b/.test(slice)) continue
+    const width = Number(/\bwidth="(\d+)"/.exec(tag)?.[1] ?? 0)
+    const reasons: string[] = []
+    if (!/row-actions/.test(slice)) reasons.push('缺少 .row-actions 包裹')
+    if (width < UNNAMED_ACTION_COL_MIN_W) reasons.push(`width=${width} < ${UNNAMED_ACTION_COL_MIN_W}`)
+    for (const btn of slice.match(/<el-button(?=[\s>])(?:[^>"']|"[^"]*"|'[^']*')*>/g) ?? []) {
+      if (!/\ssize="small"/.test(btn)) reasons.push('按钮缺少 size="small"')
+    }
+    if (reasons.length > 0) out.push(`${tag} → ${reasons.join('；')}`)
+  }
+  return out
 }
 
 test('DS-TB-1/2：全仓无 header-cell-style、无 align="center"', () => {
@@ -277,6 +301,17 @@ test('DS-TB-8：操作列全部包 .row-actions，且定义只在 main.css', () 
   assert.match(source('src/styles/main.css'), /\.row-actions\s*\{[\s\S]*?height:\s*28px/)
   const legacy = VUE.filter((f) => code(f).includes('op-buttons'))
   assert.deepEqual(legacy, [], `.op-buttons 已收敛到 .row-actions：${legacy.join(', ')}`)
+
+  // 判别自测：无表头单按钮操作列（label=""）缺 .row-actions 或 width < 80 必须被拦截；
+  // 合规形态（width >= 80 + .row-actions + size="small"）不误报。
+  const badUnnamed = '<el-table-column label="" width="60"><template #default><el-button link size="small">删</el-button></template></el-table-column>'
+  const goodUnnamed = '<el-table-column label="" width="84"><template #default><div class="row-actions"><el-button link size="small">删</el-button></div></template></el-table-column>'
+  assert.equal(unnamedActionColViolations(badUnnamed).length, 1)
+  assert.match(unnamedActionColViolations(badUnnamed)[0]!, /row-actions/)
+  assert.match(unnamedActionColViolations(badUnnamed)[0]!, /width=60 < 80/)
+  assert.equal(unnamedActionColViolations(goodUnnamed).length, 0)
+  const unnamedBad = VUE.flatMap((f) => unnamedActionColViolations(code(f)).map((msg) => `${f}: ${msg}`))
+  assert.deepEqual(unnamedBad, [], `无表头按钮操作列必须包 .row-actions、size="small" 且 width ≥ ${UNNAMED_ACTION_COL_MIN_W}：\n${unnamedBad.join('\n')}`)
 })
 
 test('DS-TB-10：表格高度 ∈ {240,360,440,480,484,600} 或 TABLE_HEIGHT 常量（484=任务历史 10×44+表头）', () => {

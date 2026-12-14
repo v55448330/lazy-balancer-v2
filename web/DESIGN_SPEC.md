@@ -622,7 +622,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 - **DS-TB-5** 列表表 stripe；键值详情表可 `ds-table--plain`（未强制改造，随 B4 颜色批收口）。✅（保持现状，不再逐表改造）
 - **DS-TB-6** 空态口径（2026-12-07 用户裁定，措辞对齐落地，见 §27.42）：禁裸 `<el-empty>` 与 `empty-text=""`；图文空态用 `EmptyState`；表格内允许**非空** `:empty-text` 的纯文本空态（EP 默认或一句话文案，不配图）；密钥页主表是有意保留的纯文本例外（`keysAccessOverview.spec.ts` 钉住）。✅（守卫 `dsTable.spec` DS-TB-5/6：裸 el-empty、空串、`#empty` 槽三种形态）
 - **DS-TB-7** 分页单源（`<el-pagination>` 只在 TablePager；无自建 `*-pagination` 容器类）。**分页行说明位**（2026-12-03 用户裁定）：只经 `TablePager` 的 `#notes` 插槽（`el-text` small / `StatusTag`+悬停指引），说明只在位内换行、分页器恒在行尾；页面不得把说明直接放在分页器旁（操作日志页曾因整句提示把分页器挤到第二行左侧）。✅
-- **DS-TB-8** 操作列必须 `.row-actions`，定义只在 main.css；`.op-buttons` 已删除。✅
+- **DS-TB-8** 操作列（含无表头 `label=""` 单按钮操作列，如弹框内删除/查看列）必须包 `.row-actions`、按钮 `size="small"`，且无表头文字操作列固定 `width >= 80`（扣除 `2×16px` `--cell-pad-x` 后留足 `≥48px` 内容宽，确保中英文「删除 / Delete / 查看 / View」不截断且与 28px 行内控件中线对齐）；定义只在 main.css；`.op-buttons` 已删除。✅
 - **DS-TB-9** 加载态统一 EP `v-loading`；遮罩底色单源 main.css，组件禁写。✅
 - **DS-TB-10** 高度 ∈ {240,360,480} 或 `TABLE_HEIGHT`。✅
 - **DS-TB-11/12** 排序仅数值/时间列、单列、无 `default-sort`；固定列只右。→ **被取代，不再独立跟踪**：排序三要求由 DS-TB-15/16/17 承接（可排序列白名单 + 显式 `sort-orders`、单列客户端排序、三处现状白名单），固定列由 DS-TB-19/20 承接（操作列 `fixed="right"`、横向滚动时必须无固定列）。
@@ -2047,3 +2047,8 @@ CDP 前后数值见交付报告。
 **背景**：DS-TB-6 首句「空态必须 `EmptyState`」出自 63b7aa53（2026-11-26），该提交的清零范围只有 `empty-text=""` 与裸 `<el-empty>`（§27.8 验收表），守卫 `dsTable.spec` DS-TB-5/6 也只管这两种形态加 `#empty` 槽。落地现状是三种合法空态并存：19 张表 `#empty` + `EmptyState`（图文）、7 张表非空 `:empty-text`（纯文本）、22 张表不定制（EP 默认纯文本）。措辞宽于落地与守卫；按措辞收紧会踩坑（改 `Keys.vue` 主表即红 `keysAccessOverview.spec`，只改 7 处又漏 22 张）。
 
 **裁定（用户选项「改规范措辞」）**：DS-TB-6 改为与落地一致——禁裸 `<el-empty>` 与 `empty-text=""`；表格内允许非空 `:empty-text` 的纯文本空态；图文空态用 `EmptyState`；密钥页主表是有意保留的纯文本例外。不改实现，守卫范围不变。
+
+## 27.43 表格无表头操作列对齐与最小宽（DS-TB-8 补强｜2026-12-14）
+
+- **背景**：安全策略「排除规则」表与 IP 名单编辑弹框的条目表删除列均写 `label="" width="60"` 且未包 `.row-actions`——`.ds-table` 单元格水平内边距 `2×16px = 32px`，内容区仅剩 `28px`，中英文「删除 / Delete」均溢出显示 `删除 ...`；且裸小按钮高约 18–20px，与左侧 28px 行内输入框贴顶错位。
+- **规则**：无表头单按钮操作列纳入 DS-TB-8 守卫（`tests/dsTable.spec.ts`）：一律包 `<div class="row-actions">`（28px flex 居中）、按钮 `size="small"`、列宽固定 `width >= 80`（删除列取 `84`，内容宽 `52px` 兼容英文 `Delete`）。

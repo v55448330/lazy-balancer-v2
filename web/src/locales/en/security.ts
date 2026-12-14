@@ -925,6 +925,7 @@ export default {
      "crsPlaceholder": "Leave empty to load all CRS rules",
      "crsTip": "When set, only selected rule groups load; leave empty to load all CRS rules",
      "crsTip2": "Initialization and blocking evaluation are system base rules loaded automatically with the policy; the generic false-positive exemption is included automatically when all rules are selected",
+     "crsMaxEntriesWarn": "{count} rules selected, exceeding the limit of {max}: select whole rule groups and exclude individual rules under \"Excluded Rules\" below",
      "customOnlyHint": "Custom-only mode: CRS is inactive and CRS settings below are unavailable",
      "customRulesLabel": "Custom Rules",
      "customRulesPlaceholder": "Select custom rules to include",

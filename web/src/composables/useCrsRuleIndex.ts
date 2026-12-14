@@ -112,7 +112,7 @@ export const parseCrsExcludedRules = (raw: string | undefined | null): CrsExclud
 }
 
 /** 下拉选项视图：label/fullLabel 由 crsRuleLabelView 构造（截断/悬浮全文），副行 file · category */
-export interface CrsRuleOptionView {
+interface CrsRuleOptionView {
   readonly id: string
   readonly label: string
   readonly fullLabel: string

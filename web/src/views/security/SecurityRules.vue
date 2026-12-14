@@ -529,9 +529,11 @@
                   </template>
                 </el-table-column>
               </template>
-              <el-table-column v-if="!ipListDialogReadOnly" label="" width="60">
+              <el-table-column v-if="!ipListDialogReadOnly" label="" width="84">
                 <template #default="{ $index }">
-                  <el-button link type="danger" size="small" :disabled="savingIpList" @click="removeIpListEntry(ipListPagedIndexes[$index] ?? -1)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
+                  <div class="row-actions">
+                    <el-button link type="danger" size="small" :disabled="savingIpList" @click="removeIpListEntry(ipListPagedIndexes[$index] ?? -1)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
+                  </div>
                 </template>
               </el-table-column>
               </el-table>
