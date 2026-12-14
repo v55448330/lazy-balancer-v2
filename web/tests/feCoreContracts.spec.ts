@@ -88,11 +88,21 @@ test('慢车道在途窗口保留 pending 并在收尾立即补跑', () => {
   assert.ok(finallyAt > 0 && pendingResetAt > finallyAt && rerunAt > pendingResetAt, '收尾必须先消费 pending 再补跑，持续失败也不得热循环')
 })
 
-test('实时流量图 tooltip 与坐标轴都标明每秒速率', () => {
+test('实时流量图与规则历史流量图的纵轴和 tooltip 均正确挂入 axisLabel 单位格式化', () => {
   const text = code(DASHBOARD)
   assert.match(text, /const formatTrafficRate = \(value: number\): string => `\$\{formatBytes\(value\)\}\/s`/)
-  const chart = section(text, 'const trafficChartOption =', 'const connChartOption =')
-  assert.equal(chart.match(/formatTrafficRate/g)?.length, 2)
+
+  const traffic = section(text, 'const trafficChartOption =', 'const connChartOption =')
+  assert.match(traffic, /yExtra:\s*\{[\s\S]*axisLabel:\s*\{\s*formatter:\s*formatTrafficRate\s*\}/, '实时流量图纵轴必须经 yExtra.axisLabel.formatter 传 formatTrafficRate')
+  assert.match(traffic, /tooltipFormatter:\s*formatAxisTooltip\(formatTrafficRate\)/, '实时流量图 tooltip 必须按速率格式化')
+
+  const historyBytes = section(text, 'const ruleBytesChartOption =', 'const ruleRankValue =')
+  assert.match(historyBytes, /yExtra:\s*\{[\s\S]*axisLabel:\s*\{\s*formatter:\s*formatBytes\s*\}/, '规则历史流量图纵轴必须经 yExtra.axisLabel.formatter 传 formatBytes')
+  assert.match(historyBytes, /tooltipFormatter:\s*formatAxisTooltip\(formatBytes\)/, '规则历史流量图 tooltip 必须按字节单位格式化')
+  assert.match(historyBytes, /xAxisExtra:\s*\{[\s\S]*axisLabel:\s*\{\s*interval:/, '规则历史流量图横轴 interval 必须落在 axisLabel 内')
+
+  const historyReqs = section(text, 'const ruleRequestsChartOption =', 'const ruleBytesChartOption =')
+  assert.match(historyReqs, /xAxisExtra:\s*\{[\s\S]*axisLabel:\s*\{\s*interval:/, '规则历史请求图横轴 interval 必须落在 axisLabel 内')
 })
 
 test('历史统计只有一个数据桶时显示空态而非空坐标轴', () => {

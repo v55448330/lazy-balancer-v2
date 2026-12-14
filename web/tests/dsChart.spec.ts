@@ -111,3 +111,27 @@ test('DS-CH-2/4：chartBase 只从 designTokens 取色（c1–c6 / 令牌）', (
   assert.doesNotMatch(base, /#[0-9a-fA-F]{3,8}\b/, 'chartBase 禁写色值字面量')
   assert.match(base, /export const chartPalette = chartSeriesColors/)
 })
+
+test('DS-CH-14：轴扩展参数禁顶层 formatter/interval，chartBase 强类型约束', () => {
+  const TOP_Y_FORMATTER = /\b[xy]Extra\s*:\s*\{\s*(?:[^{}]*,\s*)?formatter\s*:/
+  const TOP_X_INTERVAL = /\bxAxisExtra\s*:\s*\{\s*(?:[^{}]*,\s*)?interval\s*:/
+  // R-1 判别自检：顶层误写必须命中，嵌套 axisLabel 必须放行
+  assert.equal(TOP_Y_FORMATTER.test('{ yExtra: { formatter: formatBytes } }'), true)
+  assert.equal(TOP_Y_FORMATTER.test('{ yExtra: { min: 0, formatter: formatBytes } }'), true)
+  assert.equal(TOP_Y_FORMATTER.test('{ yExtra: { axisLabel: { formatter: formatBytes } } }'), false)
+  assert.equal(TOP_X_INTERVAL.test("{ xAxisExtra: { interval: 'auto' } }"), true)
+  assert.equal(TOP_X_INTERVAL.test("{ xAxisExtra: { boundaryGap: false, axisLabel: { interval: 3 } } }"), false)
+
+  const bad: string[] = []
+  for (const f of CHART_PAGES) {
+    const text = code(f)
+    if (TOP_Y_FORMATTER.test(text)) bad.push(`${f}: yExtra/xExtra 顶层出现 formatter（必须放进 axisLabel.formatter）`)
+    if (TOP_X_INTERVAL.test(text)) bad.push(`${f}: xAxisExtra 顶层出现 interval（必须放进 axisLabel.interval）`)
+  }
+  assert.deepEqual(bad, [], bad.join('\n'))
+
+  const base = code('src/utils/chartBase.ts')
+  assert.doesNotMatch(base, /export const valueAxis = \(extra\?: Record<string, unknown>/, 'valueAxis 必须使用 ECharts 强类型而非 Record<string, unknown>')
+  assert.doesNotMatch(base, /yExtra\?: Record<string, unknown>/, 'axisChartBase.yExtra 必须使用 ECharts 强类型')
+  assert.doesNotMatch(base, /xAxisExtra\?: Record<string, unknown>/, 'axisChartBase.xAxisExtra 必须使用 ECharts 强类型')
+})

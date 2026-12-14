@@ -8,8 +8,23 @@
 //
 // 视觉基线来源：Dashboard/SecurityOverview/TaskMonitor 三参考页（2026-11-19 提取），
 // B5 批把三页自写 option 全部迁入。
-import type { EChartsOption, LineSeriesOption, BarSeriesOption, PieSeriesOption, TooltipComponentFormatterCallbackParams } from 'echarts'
+import type {
+  EChartsOption,
+  LineSeriesOption,
+  BarSeriesOption,
+  PieSeriesOption,
+  TooltipComponentFormatterCallbackParams,
+  XAXisComponentOption,
+  YAXisComponentOption,
+} from 'echarts'
 import { chart as chartSeriesColors, tokens } from '../designTokens.ts'
+
+/** 类目轴扩展参数（强类型：编译期拦截顶层 interval 等无效键，必须嵌套在 axisLabel 内）。 */
+type CategoryAxisExtra = Omit<Extract<XAXisComponentOption, { type?: 'category' }>, 'type' | 'data'>
+/** 数值 Y 轴扩展参数（强类型：编译期拦截顶层 formatter，必须嵌套在 axisLabel 内）。 */
+type ValueYAxisExtra = Omit<Extract<YAXisComponentOption, { type?: 'value' }>, 'type'>
+/** 横向条形图数值 X 轴扩展参数。 */
+type ValueXAxisExtra = Omit<Extract<XAXisComponentOption, { type?: 'value' }>, 'type'>
 
 /** 轴触发图表同款 tooltip（白底 95% / 灰边 / 12px 常规字）。 */
 const chartTooltip = {
@@ -19,9 +34,24 @@ const chartTooltip = {
   textStyle: { color: tokens.textRegular, fontSize: 12 },
 }
 
-/** 类目轴（灰轴线 / 10px 浅灰标签）；extra 可追加 interval 等页面级参数。 */
-const categoryAxis = (data: string[], extra?: Record<string, unknown>): EChartsOption['xAxis'] => {
-  const { axisLabel, axisLine, ...rest } = (extra ?? {}) as { axisLabel?: Record<string, unknown>; axisLine?: Record<string, unknown> }
+/** 轴触发图表数值格式化 tooltip：逐序列格式化数值，计数器重置等 null/'-' 缺口显示 '-'。 */
+export const formatAxisTooltip = (
+  formatValue: (value: number) => string,
+): ((params: TooltipComponentFormatterCallbackParams) => string) => (params) => {
+  const items = Array.isArray(params) ? params : [params]
+  let result = `${items[0]?.name ?? ''}<br/>`
+  items.forEach((item) => {
+    const raw = item.value
+    const num = raw === null || raw === undefined || raw === '' || raw === '-' ? NaN : Number(raw)
+    const formatted = Number.isFinite(num) ? formatValue(num) : '-'
+    result += `${item.marker ?? ''} ${item.seriesName ?? ''}: ${formatted}<br/>`
+  })
+  return result
+}
+
+/** 类目轴（灰轴线 / 10px 浅灰标签）；extra 可追加 axisLabel.interval 等页面级参数。 */
+const categoryAxis = (data: string[], extra?: CategoryAxisExtra): EChartsOption['xAxis'] => {
+  const { axisLabel, axisLine, ...rest } = extra ?? {}
   return {
     type: 'category',
     data,
@@ -32,8 +62,8 @@ const categoryAxis = (data: string[], extra?: Record<string, unknown>): EChartsO
 }
 
 /** 数值轴（无轴线 / 浅灰分隔线 / 10px 标签）。 */
-export const valueAxis = (extra?: Record<string, unknown>): EChartsOption['yAxis'] => {
-  const { axisLabel, splitLine, ...rest } = (extra ?? {}) as { axisLabel?: Record<string, unknown>; splitLine?: Record<string, unknown> }
+export const valueAxis = (extra?: ValueYAxisExtra): EChartsOption['yAxis'] => {
+  const { axisLabel, splitLine, ...rest } = extra ?? {}
   return {
     type: 'value',
     axisLine: { show: false },
@@ -85,8 +115,8 @@ export const axisChartBase = (
   xData: string[],
   series: EChartsOption['series'],
   opts?: {
-    yExtra?: Record<string, unknown>
-    xAxisExtra?: Record<string, unknown>
+    yExtra?: ValueYAxisExtra
+    xAxisExtra?: CategoryAxisExtra
     legendTop?: boolean
     grid?: EChartsOption['grid']
     tooltipFormatter?: (params: TooltipComponentFormatterCallbackParams) => string
@@ -114,15 +144,24 @@ export const horizontalAxisChartBase = (
   legend: string[],
   categories: string[],
   series: EChartsOption['series'],
-  opts?: { xExtra?: Record<string, unknown> },
-): EChartsOption => ({
-  tooltip: chartTooltip,
-  legend: { data: legend, icon: 'rect', type: legend.length > 6 ? 'scroll' : 'plain', bottom: 0, textStyle: { fontSize: 11, color: tokens.textSecondary } },
-  grid: { left: 8, right: 24, top: 15, bottom: 32, containLabel: true },
-  xAxis: { type: 'value', axisLine: { show: false }, axisLabel: { fontSize: 10, color: tokens.textMuted }, splitLine: { lineStyle: { color: tokens.borderSubtle } }, ...opts?.xExtra },
-  yAxis: { type: 'category', data: categories, axisLine: { lineStyle: { color: tokens.border } }, axisLabel: { fontSize: 10, color: tokens.textSecondary, width: 90, overflow: 'truncate' } },
-  series,
-})
+  opts?: { xExtra?: ValueXAxisExtra },
+): EChartsOption => {
+  const { axisLabel, splitLine, ...xRest } = opts?.xExtra ?? {}
+  return {
+    tooltip: chartTooltip,
+    legend: { data: legend, icon: 'rect', type: legend.length > 6 ? 'scroll' : 'plain', bottom: 0, textStyle: { fontSize: 11, color: tokens.textSecondary } },
+    grid: { left: 8, right: 24, top: 15, bottom: 32, containLabel: true },
+    xAxis: {
+      type: 'value',
+      axisLine: { show: false },
+      axisLabel: { fontSize: 10, color: tokens.textMuted, ...(axisLabel ?? {}) },
+      splitLine: { lineStyle: { color: tokens.borderSubtle }, ...(splitLine ?? {}) },
+      ...xRest,
+    },
+    yAxis: { type: 'category', data: categories, axisLine: { lineStyle: { color: tokens.border } }, axisLabel: { fontSize: 10, color: tokens.textSecondary, width: 90, overflow: 'truncate' } },
+    series,
+  }
+}
 
 /** 饼图基线：item tooltip + 底部滚动 legend。 */
 export const pieChartBase = (

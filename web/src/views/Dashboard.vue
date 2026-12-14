@@ -441,7 +441,7 @@ import { getStrategyLabel } from '@/utils/strategyLabels'
 import { hostPortKey } from '@/utils/upstreamKeys'
 import { ruleHealthLevelOfUpstreams, type RuleHealthLevel } from '@/utils/ruleHealth'
 import '@/utils/echarts' // 统一注册（副作用，全站单点）
-import type { EChartsOption, LineSeriesOption, TooltipComponentFormatterCallbackParams } from 'echarts'
+import type { EChartsOption, LineSeriesOption } from 'echarts'
 import VChart from 'vue-echarts'
 import { useAuthStore } from '@/stores/auth'
 import { request, mfaAwareSuccess } from '@/utils/api'
@@ -454,7 +454,7 @@ import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import { usePollingTask } from '@/composables/usePollingTask'
 import { httpStatusColors } from '@/utils/chartTheme'
-import { axisChartBase, chartColors, lineSeries } from '@/utils/chartBase'
+import { axisChartBase, chartColors, formatAxisTooltip, lineSeries } from '@/utils/chartBase'
 import { resolveNodeRole } from '@/utils/nodeRole'
 import { buildRuleMetricsUnavailable, METRIC_RELOAD_RESET_NOTE, ruleMetricCellTitle } from '@/utils/dashboardMetrics'
 import { ruleCardOverflowHint } from '@/utils/dashboardHints'
@@ -738,7 +738,7 @@ const ruleRequestsChartOption = computed<EChartsOption>(() => {
     mk('4xx', 'status4xx', httpStatusColors.s4xx),
     mk('5xx', 'status5xx', httpStatusColors.s5xx),
     mk('Block', 'blocked', httpStatusColors.blocked),
-  ], { xAxisExtra: { interval: ruleHistoryBucketSeconds.value >= 900 ? 'auto' : undefined } })
+  ], { xAxisExtra: { axisLabel: { interval: ruleHistoryBucketSeconds.value >= 900 ? 'auto' : undefined } } })
 })
 
 const ruleBytesChartOption = computed<EChartsOption>(() => {
@@ -747,7 +747,11 @@ const ruleBytesChartOption = computed<EChartsOption>(() => {
   return axisChartBase([t('common.app.dashboard.legendInbound'), t('common.app.dashboard.legendOutbound')], ruleHistoryDeltas.value.labels, [
     mk(t('common.app.dashboard.legendInbound'), 'bytesIn', chartColors.blue),
     mk(t('common.app.dashboard.legendOutbound'), 'bytesOut', chartColors.green),
-  ], { yExtra: { formatter: formatBytes }, xAxisExtra: { interval: ruleHistoryBucketSeconds.value >= 900 ? 'auto' : undefined } })
+  ], {
+    yExtra: { axisLabel: { formatter: formatBytes } },
+    xAxisExtra: { axisLabel: { interval: ruleHistoryBucketSeconds.value >= 900 ? 'auto' : undefined } },
+    tooltipFormatter: formatAxisTooltip(formatBytes),
+  })
 })
 
 const ruleRankValue = (caddyId: string): number => {
@@ -823,16 +827,8 @@ const trafficChartOption = computed<EChartsOption>(() => axisChartBase(
     lineSeries(t('common.app.dashboard.legendOutbound'), chartColors.green, trafficOutHistory.value, { showSymbol: trafficOutHistory.value.length < 2 }),
   ],
   {
-    yExtra: { formatter: formatTrafficRate },
-    tooltipFormatter: (params: TooltipComponentFormatterCallbackParams) => {
-      const items = Array.isArray(params) ? params : [params]
-      let result = `${items[0]?.name ?? ''}<br/>`
-      items.forEach((item) => {
-        const value = typeof item.value === 'number' ? item.value : Number(item.value ?? 0)
-        result += `${item.marker} ${item.seriesName}: ${formatTrafficRate(value)}<br/>`
-      })
-      return result
-    },
+    yExtra: { axisLabel: { formatter: formatTrafficRate } },
+    tooltipFormatter: formatAxisTooltip(formatTrafficRate),
   },
 ))
 

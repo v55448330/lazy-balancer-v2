@@ -2052,3 +2052,8 @@ CDP 前后数值见交付报告。
 
 - **背景**：安全策略「排除规则」表与 IP 名单编辑弹框的条目表删除列均写 `label="" width="60"` 且未包 `.row-actions`——`.ds-table` 单元格水平内边距 `2×16px = 32px`，内容区仅剩 `28px`，中英文「删除 / Delete」均溢出显示 `删除 ...`；且裸小按钮高约 18–20px，与左侧 28px 行内输入框贴顶错位。
 - **规则**：无表头单按钮操作列纳入 DS-TB-8 守卫（`tests/dsTable.spec.ts`）：一律包 `<div class="row-actions">`（28px flex 居中）、按钮 `size="small"`、列宽固定 `width >= 80`（删除列取 `84`，内容宽 `52px` 兼容英文 `Delete`）。
+
+## 27.44 图表坐标轴扩展参数强类型与流量单位格式化（DS-CH-14｜2026-12-14）
+
+- **背景**：仪表盘实时流量图与规则历史统计流量图在接入 `chartBase` 时将 `formatter` 误置于 `yExtra` 顶层（ECharts 忽略顶层 `yAxis.formatter`，仅消费 `yAxis.axisLabel.formatter`），导致纵轴退化为纯字节数字；同次迁移还将历史统计两图的 `interval` 误置于 `xAxisExtra` 顶层；同时历史流量图缺失 `tooltipFormatter` 致悬浮提示显示原始字节数。根本诱因是 `chartBase.ts` 的轴扩展参数使用宽松的 `Record<string, unknown>` 绕过了类型检查。
+- **规则**：`chartBase.ts` 的数值轴/类目轴扩展参数必须绑定 ECharts 精确轴选项类型（禁止退回 `Record<string, unknown>`），编译期即拒绝非法顶层键；全站图表页 `yExtra`/`xExtra` 禁止顶层 `formatter`、`xAxisExtra` 禁止顶层 `interval`（守卫 `tests/dsChart.spec.ts` DS-CH-14）；流量/字节类图表的纵轴与 Tooltip 必须成对使用站内单源 `formatBytes`（速率图用 `${formatBytes(v)}/s`，累计增量图用 `formatBytes(v)`，缺口 `null` 显示 `-`）。

@@ -128,6 +128,31 @@ test('chartBase：三档基线 + 图例滚动 + tooltip/grid 单源', () => {
   const horizontal = chartBase.horizontalAxisChartBase(['a'], ['x'], [])
   const yAxis = horizontal.yAxis as { type?: string }
   assert.equal(yAxis.type, 'category')
+  const fmtAxis = chartBase.axisChartBase(['in', 'out'], ['12:00'], [chartBase.lineSeries('in', '#fff', [20480])], {
+    yExtra: { axisLabel: { formatter: (v: number) => `${v / 1024} KB/s` } },
+    xAxisExtra: { axisLabel: { interval: 'auto' } },
+    tooltipFormatter: chartBase.formatAxisTooltip((v) => `${v / 1024} KB`),
+  })
+  const fmtYAxis = fmtAxis.yAxis as { axisLabel?: { formatter?: (v: number) => string }; formatter?: unknown }
+  const fmtXAxis = fmtAxis.xAxis as { axisLabel?: { interval?: string | number }; interval?: unknown }
+  assert.equal(fmtYAxis.formatter, undefined, 'yAxis 顶层不得携带无效 formatter')
+  assert.equal(fmtYAxis.axisLabel?.formatter?.(20480), '20 KB/s')
+  assert.equal(fmtXAxis.interval, undefined, 'xAxis 顶层不得携带无效 interval')
+  assert.equal(fmtXAxis.axisLabel?.interval, 'auto')
+  const fmtTooltip = fmtAxis.tooltip as { formatter?: (p: unknown) => string }
+  assert.equal(typeof fmtTooltip.formatter, 'function')
+  // 常规数值 + 零值 + 计数器重置 null 缺口 + 单项形态
+  const rendered = fmtTooltip.formatter!([
+    { name: '12:00', marker: '<m1>', seriesName: '入站', value: 20480 },
+    { name: '12:00', marker: '<m2>', seriesName: '出站', value: null },
+    { name: '12:00', marker: '<m3>', seriesName: '缺口', value: '-' },
+  ])
+  assert.equal(rendered, '12:00<br/><m1> 入站: 20 KB<br/><m2> 出站: -<br/><m3> 缺口: -<br/>')
+  assert.equal(
+    fmtTooltip.formatter!({ name: '12:05', marker: '<m>', seriesName: '入站', value: 0 }),
+    '12:05<br/><m> 入站: 0 KB<br/>',
+  )
+
   assert.ok(chartBase.valueAxis({ axisLabel: { formatter: '{value}%' } }))
   assert.ok(chartBase.barSeries('a', '#fff', [1], { stack: 'total' }))
   const pie = chartBase.pieChartBase([{ name: 'a', value: 1 }])
