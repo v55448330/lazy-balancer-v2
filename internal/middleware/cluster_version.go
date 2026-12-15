@@ -155,6 +155,7 @@ var globalConfigSyncedColumns = []string{
 	"mfa_write_guard", "mfa_lockout_enabled", "github_proxy_url", "human_secret",
 	"auto_backup_enabled", "auto_backup_frequency", "auto_backup_time",
 	"auto_backup_day", "auto_backup_keep", "auto_backup_sections",
+	"cloud_backup_enabled", "cloud_backup_interval_hours", "cloud_backup_keep",
 	"trusted_proxy_enabled", "trusted_proxy_ranges", "trusted_proxy_range_refs",
 	"trusted_proxy_headers", "trusted_proxy_strict",
 	"threat_auto_update", "threat_schedule_days", "threat_schedule_time",

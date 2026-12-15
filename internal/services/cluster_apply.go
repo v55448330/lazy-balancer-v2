@@ -2292,6 +2292,18 @@ func updateSnapshotSettings(ctx context.Context, tx *sql.Tx, snapshot models.Clu
 		settingClauses = append(settingClauses, "auto_backup_sections=?")
 		settingArgs = append(settingArgs, *settings.AutoBackupSections)
 	}
+	if settings.CloudBackupEnabled != nil {
+		settingClauses = append(settingClauses, "cloud_backup_enabled=?")
+		settingArgs = append(settingArgs, *settings.CloudBackupEnabled)
+	}
+	if settings.CloudBackupIntervalHours != nil {
+		settingClauses = append(settingClauses, "cloud_backup_interval_hours=?")
+		settingArgs = append(settingArgs, *settings.CloudBackupIntervalHours)
+	}
+	if settings.CloudBackupKeep != nil {
+		settingClauses = append(settingClauses, "cloud_backup_keep=?")
+		settingArgs = append(settingArgs, *settings.CloudBackupKeep)
+	}
 	if settings.ThreatAutoUpdate != nil {
 		settingClauses = append(settingClauses, "threat_auto_update=?")
 		settingArgs = append(settingArgs, *settings.ThreatAutoUpdate)

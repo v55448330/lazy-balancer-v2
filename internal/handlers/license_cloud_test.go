@@ -306,12 +306,27 @@ func TestLicense_crowdTelemetry_optInRequiresLicenseAndWritesNodeLocalChoice(t *
 
 	entitlement.SetProvider(rec)
 	rec.token = "tok-1"
-	code, data, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/crowd-telemetry", `{"opt_in":true}`)
+
+	// 开启必须带当前版本的授权文本：缺版本或版本不符都 400，且不得留下同意记录。
+	for _, body := range []string{`{"opt_in":true}`, `{"opt_in":true,"consent_version":"v0"}`} {
+		code, _, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/crowd-telemetry", body)
+		if code != http.StatusBadRequest || message[0] != "license.crowdConsentRequired" {
+			t.Fatalf("缺少授权文本版本应 400 license.crowdConsentRequired，实际 %d %v", code, message)
+		}
+	}
+	if state := services.CrowdTelemetryStatus(); state.OptIn || state.Consent.Version != "" {
+		t.Fatalf("未同意不得开启: %+v", state)
+	}
+
+	code, data, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/crowd-telemetry", `{"opt_in":true,"consent_version":"v1","locale":"zh-CN"}`)
 	if code != http.StatusOK {
 		t.Fatalf("opt in: %d %v", code, message)
 	}
 	if nested(t, data, "crowd_telemetry")["opt_in"] != true || !services.CrowdTelemetryStatus().OptIn {
 		t.Fatalf("自愿后开关应为开: %v", data)
+	}
+	if consent := nested(t, data, "consent"); consent["text_version"] != "v1" || nested(t, consent, "consented")["locale"] != "zh-CN" {
+		t.Fatalf("应答应带同意记录: %v", data)
 	}
 
 	code, data, message = licenseCall(t, router, http.MethodPut, "/api/v1/license/crowd-telemetry", `{"opt_in":false}`)

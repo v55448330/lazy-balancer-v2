@@ -125,6 +125,10 @@ const ACTION_TONE_EXCEPTIONS: Record<string, AuditActionTone> = {
   '自动解封': 'success',
   // 自动检测（例行探测成功完成）不含成功/完成字面——保持原 success。
   '自动检测': 'success',
+  // 查看恢复密钥（敏感凭据展示）/标记误报（数据标注动作）——告警性呈现，
+  // 无中文派生词可命中，必须显式登记。
+  '查看': 'warning',
+  '标记': 'warning',
 }
 
 const DANGER_WORDS = ['失败', '拒绝', '阻断', '异常'] as const

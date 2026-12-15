@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
@@ -41,18 +42,35 @@ type lazysoftFakeProvider struct {
 	// includes 是规则包渲染钩子的替身：按策略选择返回不透明指令行；nil=不出行。
 	includes     func(selection entitlement.RulePackSelection) ([]string, error)
 	includesSeen []entitlement.RulePackSelection
+	// frozen：永久授权的更新服务已到期（内容冻结：功能保留、内容不再下发）。
+	frozen bool
+	// expiresAt：按年授权的到期时刻（nil = 无到期时刻）。
+	expiresAt *time.Time
+	// activated：经 Activate 收到的原始应答（授权刷新用例据此断言）。
+	activated [][]byte
 }
 
 func (p *lazysoftFakeProvider) Status() entitlement.Status {
 	if p.inactive {
 		return entitlement.Status{Edition: "community"}
 	}
-	return entitlement.Status{Edition: "pro", Active: true, ActivationSupported: true, Features: entitlement.AllFeatures, MaxSlaveNodes: 0}
+	status := entitlement.Status{
+		Edition: "pro", Active: true, ActivationSupported: true, Features: entitlement.AllFeatures, MaxSlaveNodes: 0,
+		TermType: "perpetual", UpdateServiceExpired: p.frozen,
+	}
+	if p.expiresAt != nil {
+		status.TermType = "annual"
+		status.ExpiresAt = p.expiresAt
+	}
+	return status
 }
 func (p *lazysoftFakeProvider) FeatureEnabled(string) bool { return true }
 func (p *lazysoftFakeProvider) SlaveNodeLimit() int        { return 0 }
 func (p *lazysoftFakeProvider) Fingerprint() string        { return "fp:lazysoft-test" }
-func (p *lazysoftFakeProvider) Activate(json.RawMessage) (entitlement.Status, error) {
+func (p *lazysoftFakeProvider) Activate(raw json.RawMessage) (entitlement.Status, error) {
+	p.mu.Lock()
+	p.activated = append(p.activated, append([]byte(nil), raw...))
+	p.mu.Unlock()
 	return p.Status(), nil
 }
 func (p *lazysoftFakeProvider) ImportOffline(json.RawMessage) (entitlement.OfflineSummary, error) {

@@ -188,6 +188,9 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	"rule-pack-update":       taskengine.KindPeriodic,
 	"crowd-telemetry-report": taskengine.KindPeriodic,
 	"release-check":          taskengine.KindPeriodic,
+	"rule-stats-report":      taskengine.KindPeriodic,
+	"cloud-backup":           taskengine.KindPeriodic,
+	"license-expiry-check":   taskengine.KindPeriodic,
 	// 运行期常驻族归口（引擎外调度器 → 注册任务）
 	"metrics-collector":         taskengine.KindDaemon,
 	"threat-rollup-warmer":      taskengine.KindDaemon,

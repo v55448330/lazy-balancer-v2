@@ -56,6 +56,12 @@ type Status struct {
 	MaxSlaveNodes       int        `json:"max_slave_nodes"` // 0 = 不限
 	ExpiresAt           *time.Time `json:"expires_at,omitempty"`
 	Fingerprint         string     `json:"fingerprint"` // 机器指纹，离线授权包据此绑定
+	// 授权期限（声明 v2）：annual 按年、perpetual 永久；永久授权的内容服务截止由
+	// UpdateServiceUntil 表达，过期后功能保留、内容冻结（不再下发新规则包与情报库）。
+	TermType             string     `json:"term_type,omitempty"`            // annual | perpetual；空 = annual
+	UpdateServiceUntil   *time.Time `json:"update_service_until,omitempty"` // 内容服务截止
+	UpdateServiceExpired bool       `json:"update_service_expired"`         // 内容服务已到期
+	LicenseRevision      int64      `json:"license_revision,omitempty"`     // 续期递增，节点据此刷新声明
 }
 
 // RuleExclusion 单条商业规则的排除范围（与 CRS 排除同义：全部 / 路径前缀 / 来源 IP）。
@@ -90,6 +96,9 @@ type RuleMeta struct {
 	Phase         string   `json:"phase"`
 	DefaultAction string   `json:"default_action"`
 	UpdatedAt     string   `json:"updated_at"`
+	// 规则状态（声明 v2，随包目录逐条透传）：active | canary | retired，
+	// 缺省（空）= active；canary 由专业版渲染层按仅记录发射、retired 不发射。
+	Status string `json:"status,omitempty"`
 }
 
 // RulePackInfo 一个商业规则包的目录信息（名称、更新时间、规则数量与逐条元数据）。

@@ -1228,6 +1228,8 @@ var businessTaskDrivers = []businessTaskDriver{
 	{id: AutobanTaskID, stateFn: autobanEnabledState},
 	// 众包情报上报：调度唯一前提=用户在本节点自愿且授权含该特性。
 	{id: CrowdTelemetryTaskID, stateFn: crowdTelemetryScheduleState},
+	// 云备份：调度唯一前提=设置开启且授权含云端能力并有节点凭据。
+	{id: CloudBackupTaskID, stateFn: CloudBackupEnabledState},
 }
 
 // businessTaskIDForAutoUpdatePrefix global_config 自动更新列前缀 → 业务驱动

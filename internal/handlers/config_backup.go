@@ -54,19 +54,21 @@ var configBackupRuntimeTables = map[string]string{
 	"notification_daily":             "通知日报运行记录",
 	"cluster_node_daily_stats":       "从节点日报统计（主端聚合派生，次日重算）",
 	// 任务引擎、会话与一次性令牌：节点本地运行态。
-	"task_runs":                "任务运行记录（本节点执行历史）",
-	"task_loop_prefs":          "任务循环偏好（本节点 UI 态）",
-	"lazysoft_ip_feed":         "商业 IP 情报库同步状态（本节点运行态；名单文件随 WAF 文件同步，授权不随备份迁移）",
-	"lazysoft_crowd_state":     "众包上报自愿开关与进度（本节点隐私选择，须在节点上重新同意）",
-	"cluster_register_tokens":  "集群注册令牌（本节点签发的一次性状态）",
-	"used_login_tickets":       "已用登录票据（一次性防重放状态）",
-	"mfa_challenges":           "MFA 挑战（短时一次性状态）",
-	"revoked_jti":              "吊销 JWT 记账（本节点会话状态）",
-	"auto_backups":             "自动备份历史（本节点落盘文件索引）",
-	"cluster_applied_sections": "从节点节应用记账（主端派生）",
-	"autoban_recidivism":       "自动封禁再犯计数（运行态）",
-	"mcp_sessions":             "MCP 会话（本节点连接状态）",
-	"mcp_tool_stats":           "MCP 工具调用统计（运行态计数）",
+	"task_runs":                   "任务运行记录（本节点执行历史）",
+	"task_loop_prefs":             "任务循环偏好（本节点 UI 态）",
+	"lazysoft_ip_feed":            "商业 IP 情报库同步状态（本节点运行态；名单文件随 WAF 文件同步，授权不随备份迁移）",
+	"lazysoft_crowd_state":        "众包上报自愿开关与进度（本节点隐私选择，须在节点上重新同意）",
+	"lazysoft_cloud_backup_state": "云备份运行态（最近一次备份的时间与结果；本节点运行态，不随配置备份）",
+	"lazysoft_rule_hit_stats":     "商业规则命中统计（指标库里的节点本地运行态，随云端代理心跳上报）",
+	"cluster_register_tokens":     "集群注册令牌（本节点签发的一次性状态）",
+	"used_login_tickets":          "已用登录票据（一次性防重放状态）",
+	"mfa_challenges":              "MFA 挑战（短时一次性状态）",
+	"revoked_jti":                 "吊销 JWT 记账（本节点会话状态）",
+	"auto_backups":                "自动备份历史（本节点落盘文件索引）",
+	"cluster_applied_sections":    "从节点节应用记账（主端派生）",
+	"autoban_recidivism":          "自动封禁再犯计数（运行态）",
+	"mcp_sessions":                "MCP 会话（本节点连接状态）",
+	"mcp_tool_stats":              "MCP 工具调用统计（运行态计数）",
 	// 独立库：审计库与指标库各有保留期/归档策略，不随配置备份搬迁。
 	"audit_log":                    "审计库（独立数据库，随审计保留期管理）",
 	"audit_migration_state":        "审计迁移标记（独立数据库内部状态）",
@@ -661,6 +663,8 @@ var backupBooleanConfigKeys = []string{
 	"cc_detect_enabled", "cc_session_anomaly", // CC 检测布尔两键（同 D2 口径）
 	// 自动备份开关为 INTEGER 0/1 语义列，补入配置键枚举。
 	"auto_backup_enabled",
+	// 云备份开关同为 INTEGER 0/1 语义列（随 users 节同步、随备份导出）。
+	"cloud_backup_enabled",
 	// 威胁库/爬虫库任务总闸同为 INTEGER 0/1 语义列——
 	// 字符串形态落库后被 Scan(&int) fail-closed 关闭，UI 却显示启用。
 	"threat_auto_update", "crawler_auto_update",

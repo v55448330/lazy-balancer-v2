@@ -79,14 +79,27 @@ type CloudHostSnapshot struct {
 }
 
 // CloudNodeMetrics 心跳携带的节点指标（字段与云端纳管协议逐一对应）。
+// CloudSlaveNode 心跳里的一台已审批从节点。
+type CloudSlaveNode struct {
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+}
+
 type CloudNodeMetrics struct {
-	SlaveCount      int     `json:"slave_count"`
-	RulePackVersion string  `json:"rule_pack_version"`
-	IPFeedVersion   string  `json:"ip_feed_version"`
-	Blocked24h      int64   `json:"blocked_24h"`
-	Requests24h     int64   `json:"requests_24h"`
-	ActiveRules     int     `json:"active_rules"`
-	CPUPercent      float64 `json:"cpu_percent"`
+	SlaveCount      int    `json:"slave_count"`
+	RulePackVersion string `json:"rule_pack_version"`
+	// RulePacks 是启用策略实际选择的商业包 ID；nil=旧版/未知，[]=已知但未选用。
+	RulePacks      []string         `json:"rule_packs"`
+	IPFeedVersion  string           `json:"ip_feed_version"`
+	Blocked24h     int64            `json:"blocked_24h"`
+	Requests24h    int64            `json:"requests_24h"`
+	ActiveRules    int              `json:"active_rules"`
+	CPUPercent     float64          `json:"cpu_percent"`
+	SlaveNodes     []CloudSlaveNode `json:"slave_nodes"`
+	RuleHits       []CloudRuleHit   `json:"rule_hits"`
+	CrowdOptIn     bool             `json:"crowd_opt_in"`
+	ConsentVersion string           `json:"consent_version,omitempty"`
+	BackupLastAt   string           `json:"backup_last_at,omitempty"`
 }
 
 var (
@@ -302,14 +315,55 @@ func CloudHeartbeatMetrics() CloudNodeMetrics {
 		_ = database.QueryRow(`SELECT COUNT(*) FROM lb_rules WHERE enabled=1`).Scan(&metrics.ActiveRules)
 	}
 	metrics.RulePackVersion = describeRulePackVersions()
+	metrics.RulePacks = selectedCommercialRulePackIDs()
 	if feed, err := CommercialIPFeedState(); err == nil {
 		metrics.IPFeedVersion = feed.Version
 	}
+	metrics.SlaveNodes = approvedSlaveNodes()
+	metrics.RuleHits = recentRuleHits(ruleHitRetentionDays)
+	if crowd := CrowdTelemetryStatus(); crowd.OptIn {
+		metrics.CrowdOptIn = true
+		metrics.ConsentVersion = crowd.Consent.Version
+	}
+	metrics.BackupLastAt = cloudBackupLastRunAt()
 	if db.MetricsDB != nil {
 		_ = db.MetricsDB.QueryRow(`SELECT COUNT(*) FROM security_events WHERE action='blocked' AND event_time >= datetime('now','-1 day')`).Scan(&metrics.Blocked24h)
 		metrics.Requests24h = requestsLast24h()
 	}
 	return metrics
+}
+
+// approvedSlaveNodes 已审批从节点的名称与版本（版本取健康快照里的 version / lb_version）。
+func approvedSlaveNodes() []CloudSlaveNode {
+	database := db.GetDB()
+	if database == nil {
+		return []CloudSlaveNode{}
+	}
+	rows, err := database.Query(`SELECT COALESCE(name,''), COALESCE(health_json,'') FROM nodes WHERE COALESCE(is_approved,0)=1 ORDER BY id`)
+	if err != nil {
+		return []CloudSlaveNode{}
+	}
+	defer rows.Close()
+	out := []CloudSlaveNode{}
+	for rows.Next() {
+		var node CloudSlaveNode
+		var health string
+		if err := rows.Scan(&node.Name, &health); err != nil {
+			continue
+		}
+		var snapshot struct {
+			Version   string `json:"version"`
+			LBVersion string `json:"lb_version"`
+		}
+		if json.Unmarshal([]byte(health), &snapshot) == nil {
+			node.Version = snapshot.Version
+			if node.Version == "" {
+				node.Version = snapshot.LBVersion
+			}
+		}
+		out = append(out, node)
+	}
+	return out
 }
 
 // CloudAgentIdentity 云端代理上报的节点身份：与面板自身同一读取源——宿主快照里的
@@ -376,6 +430,39 @@ func describeRulePackVersions() string {
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, ",")
+}
+
+// selectedCommercialRulePackIDs 汇总启用策略的 rule_pack_refs；不使用版本串反推覆盖。
+func selectedCommercialRulePackIDs() []string {
+	database := db.GetDB()
+	if database == nil {
+		return nil
+	}
+	rows, err := database.Query(`SELECT COALESCE(rule_pack_refs,'[]') FROM security_policies WHERE COALESCE(enabled,1)=1`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil
+		}
+		selections, err := ParseRulePackSelections(raw)
+		if err != nil {
+			continue
+		}
+		for _, selection := range selections {
+			seen[selection.PackID] = true
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for id := range seen {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // ---- cloud-agent 任务体 ----
@@ -446,7 +533,14 @@ func watchCloudAgentEligibility(ctx context.Context, cancel context.CancelFunc) 
 // ---- 循环任务体 ----
 
 func lazySoftContentEnabled(feature string) bool {
-	return entitlement.FeatureEnabled(feature) && strings.TrimSpace(entitlement.AgentToken()) != ""
+	return entitlement.FeatureEnabled(feature) && !lazySoftContentFrozen() && strings.TrimSpace(entitlement.AgentToken()) != ""
+}
+
+// lazySoftContentFrozen 内容冻结：永久授权的更新服务已到期——功能保留，但不再
+// 下发新的规则包、情报库与版本。
+func lazySoftContentFrozen() bool {
+	status := entitlement.CurrentStatus()
+	return status.TermType == "perpetual" && status.UpdateServiceExpired
 }
 
 func runCommercialIPFeedTask(rc taskengine.RunContext) error {
@@ -522,8 +616,31 @@ func runReleaseCheckTask(rc taskengine.RunContext) error {
 	if host := currentCloudCommandHost(); host != nil {
 		version = host.Snapshot().Version
 	}
+	if lazySoftContentFrozen() {
+		// 内容冻结：保留上一次已验证的版本信息，但不再提示更新。
+		info := LatestReleaseInfo()
+		info.UpdateAvailable = false
+		info.CheckErrorKey = ReleaseCheckErrorFrozen
+		latestReleaseInfo.Store(&info)
+		TaskLogfContext(rc.Ctx, ReleaseCheckTaskID, "check", "更新服务已到期：功能保留，不再提示新版本")
+		return nil
+	}
 	info, err := checkLatestRelease(rc.Ctx, version)
 	if err != nil {
+		if errors.Is(err, ErrLazySoftNoRelease) {
+			// 通道暂无版本是检查结果而不是故障：不按任务失败处理。
+			TaskLogfContext(rc.Ctx, ReleaseCheckTaskID, "check", "当前通道暂无发布版本")
+			return nil
+		}
+		if errors.Is(err, ErrLazySoftManifestKeyMissing) {
+			TaskLogfWarnContext(rc.Ctx, ReleaseCheckTaskID, "check", "版本检查未配置签名公钥: %v", err)
+			return err
+		}
+		if !errors.Is(err, ErrLazySoftReleaseSignatureInvalid) {
+			// 云端不可达是检查结果而不是故障：保留上一次已验证的结论，不按任务失败处理。
+			TaskLogfWarnContext(rc.Ctx, ReleaseCheckTaskID, "check", "云端暂不可达: %v", err)
+			return nil
+		}
 		TaskLogfWarnContext(rc.Ctx, ReleaseCheckTaskID, "check", "版本检查失败: %v", err)
 		return err
 	}
@@ -609,6 +726,48 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 	})
 
 	mustRegisterTask(te, taskengine.Descriptor{
+		ID:          CloudBackupTaskID,
+		Family:      "cloud",
+		Name:        "云备份",
+		Description: "把配置备份加密后上传到 LazySoft 云端（专业版）；云端无法解密，恢复时在本节点或凭恢复密钥还原",
+		Category:    "系统",
+		Kind:        taskengine.KindPeriodic,
+		RunsOn:      taskengine.RoleMasterOnly,
+		IntervalFn:  cloudBackupInterval,
+		EnabledFn:   func() bool { on, _ := CloudBackupEnabledState(); return on },
+		StatusFn:    cloudBackupStatusText,
+		Run:         runCloudBackupTask,
+	})
+
+	mustRegisterTask(te, taskengine.Descriptor{
+		ID:          LicenseExpiryCheckTaskID,
+		Family:      "cloud",
+		Name:        "授权到期检查",
+		Description: "每天检查授权有效期与更新服务期：按年授权到期前 30 天提醒续期，永久授权的更新服务到期后提醒",
+		Category:    "系统",
+		Kind:        taskengine.KindPeriodic,
+		RunsOn:      taskengine.RoleAny,
+		IntervalFn:  func() time.Duration { return 24 * time.Hour },
+		EnabledFn:   func() bool { return entitlement.CurrentStatus().Active },
+		StatusFn:    licenseExpiryStatusText,
+		Run:         runLicenseExpiryCheckTask,
+	})
+
+	mustRegisterTask(te, taskengine.Descriptor{
+		ID:          RuleStatsReportTaskID,
+		Family:      "cloud",
+		Name:        "规则命中统计",
+		Description: "每天汇总商业规则的命中次数与误报反馈（不含 IP、域名与 URI）报给云端，用于规则评审",
+		Category:    "安全防护",
+		Kind:        taskengine.KindPeriodic,
+		RunsOn:      taskengine.RoleMasterOnly,
+		IntervalFn:  func() time.Duration { return 24 * time.Hour },
+		EnabledFn:   func() bool { return entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF) },
+		StatusFn:    ruleStatsStatusText,
+		Run:         runRuleStatsReportTask,
+	})
+
+	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          ReleaseCheckTaskID,
 		Family:      "cloud",
 		Name:        "版本更新检查",
@@ -622,7 +781,7 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Run:         runReleaseCheckTask,
 	})
 
-	for _, id := range []string{CloudAgentTaskID, CommercialIPFeedTaskID, RulePackUpdateTaskID, ReleaseCheckTaskID} {
+	for _, id := range []string{CloudAgentTaskID, CommercialIPFeedTaskID, RulePackUpdateTaskID, ReleaseCheckTaskID, RuleStatsReportTaskID, CloudBackupTaskID, LicenseExpiryCheckTaskID} {
 		if enabled, found := taskLoopPrefs[id]; found && !enabled {
 			continue
 		}

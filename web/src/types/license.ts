@@ -13,6 +13,9 @@ export type LicenseFeature =
   | 'auto_update'
   | 'crowd_telemetry'
 
+/** 授权期限类型（缺省 = annual，按年；仅在类型契约内消费，不跨文件导出）。 */
+type LicenseTermType = 'annual' | 'perpetual'
+
 /** GET /license 的 status。 */
 interface LicenseStatus {
   edition: 'community' | 'pro'
@@ -25,7 +28,29 @@ interface LicenseStatus {
   /** 0 = 不限。 */
   max_slave_nodes: number
   expires_at?: string
+  /** 按年 = 有效期即更新服务期；永久 = 以 update_service_until 为准。 */
+  term_type?: LicenseTermType
+  /** 永久授权的内容更新服务截止时刻（RFC3339 UTC）。 */
+  update_service_until?: string
+  /** 永久授权且更新服务期已过：功能保留，规则包/情报库/新版本不再下发。 */
+  update_service_expired?: boolean
+  /** 续期时递增；在线节点发现不一致即调刷新。 */
+  license_revision?: number
   fingerprint: string
+}
+
+/** 一次众包同意记录（文本版本 + 同意时刻 + 界面语言；仅在类型契约内消费）。 */
+interface CrowdConsentRecord {
+  version: string
+  consented_at: string
+  locale: string
+}
+
+/** GET /license/crowd-consent：当前授权文本版本与本地同意状态。 */
+export interface CrowdConsentInfo {
+  text_version: string
+  consented: CrowdConsentRecord | null
+  region: string
 }
 
 /** 众包情报上报的自愿开关与进度。 */
@@ -36,6 +61,8 @@ interface CrowdTelemetryState {
   last_report_at: string
   last_accepted: number
   last_skipped: number
+  /** 最近一次同意记录（C9：crowd_telemetry 块增 consent）。 */
+  consent?: CrowdConsentRecord
 }
 
 /** 商业 IP 情报库最近一次成功同步的状态。 */
@@ -63,6 +90,8 @@ export interface RuleMeta {
   phase: string
   default_action: string
   updated_at: string
+  /** 规则状态（C2）：active | canary | retired，缺省 active；canary = 试点 · 仅记录。 */
+  status?: string
 }
 
 /** 一个商业规则包的目录信息。 */
@@ -105,4 +134,58 @@ export interface LicenseOverview {
   rule_packs: RulePackInfo[]
   manifest_key_configured: boolean
   cloud_url: string
+}
+
+/** 一份云端备份的透明元数据（密文；云端零知识，不可解密）。 */
+export interface CloudBackupItem {
+  backup_id: string
+  node_id?: string
+  node_name?: string
+  created_at: string
+  size_bytes: number
+  lb_version?: string
+  sections?: string[]
+}
+
+/** GET /settings/cloud-backup：设置 + 最近执行状态 + 云端备份清单。 */
+export interface CloudBackupSettingsResponse {
+  /** 授权态（顶层冗余；false = 云备份不可用，界面按专业版提示处理）。 */
+  licensed?: boolean
+  enabled: boolean
+  interval_hours: number
+  keep: number
+  last_run_at?: string
+  /** 最近一次执行结果的稳定码（success / failed / …；未知码原样显示）。 */
+  last_result?: string
+  /** 失败时的稳定错误键（经 apiMessages 渲染）。 */
+  last_error_key?: string
+  next_run_at?: string
+  cloud_usage_bytes?: number
+  cloud_quota_bytes?: number
+  /** 恢复密钥是否已生成（首次开启时生成；密钥本体只显示一次）。 */
+  recovery_key_issued?: boolean
+  backups?: CloudBackupItem[]
+  /** 云端备份清单读取失败时的稳定错误键（清单可缺省，其余状态照常渲染）。 */
+  backups_error_key?: string
+}
+
+/** POST /settings/cloud-backup/restore/preview：与 POST /config/import/validate 同形
+ * （importValidateResponse）：预览渲染复用本地备份还原的同一套字段（summary 分类计数 +
+ * warnings），无自拟版本兼容字段。 */
+export interface CloudRestorePreview {
+  valid: boolean
+  type?: string
+  error?: string
+  error_node?: MessageNodeLike
+  summary?: Record<string, number>
+  warnings?: string[]
+  disabled_conflicts?: unknown[]
+  has_waf_files?: boolean
+}
+
+/** error_node 的最小形状（结构化消息节点；完整类型归 utils/apiMessage，契约层只透传）。 */
+interface MessageNodeLike {
+  key?: string
+  args?: unknown[]
+  [key: string]: unknown
 }

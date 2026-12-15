@@ -31,15 +31,34 @@ const crowdReportBatchLimit = 2000
 // ErrLazySoftCrowdUnavailable 当前节点不能参与众包：授权不含该特性或未激活。
 var ErrLazySoftCrowdUnavailable = errors.New("当前授权不支持众包情报上报")
 
+// CrowdConsentTextVersion 当前众包隐私授权文本的版本：前端中英文案与它一一对应，
+// 文案实质性变更时递增，节点据此要求用户重新确认。
+const CrowdConsentTextVersion = "v1"
+
+// CrowdConsentRecord 一次同意的记录：文本版本、时间与界面语言。
+type CrowdConsentRecord struct {
+	Version     string `json:"version"`
+	ConsentedAt string `json:"consented_at"`
+	Locale      string `json:"locale"`
+}
+
+// CrowdConsentView 面板读取的同意状态：当前要求的文本版本与本机最近一次同意。
+type CrowdConsentView struct {
+	TextVersion string              `json:"text_version"`
+	Consented   *CrowdConsentRecord `json:"consented"`
+}
+
 // CrowdTelemetryState 众包上报的开关与进度（节点本地）。
 type CrowdTelemetryState struct {
-	OptIn        bool   `json:"opt_in"`
-	Licensed     bool   `json:"licensed"`
-	Eligible     bool   `json:"eligible"`
-	LastReportAt string `json:"last_report_at"`
-	LastAccepted int    `json:"last_accepted"`
-	LastSkipped  int    `json:"last_skipped"`
-	Watermark    int64  `json:"-"`
+	OptIn        bool               `json:"opt_in"`
+	Licensed     bool               `json:"licensed"`
+	Eligible     bool               `json:"eligible"`
+	LastReportAt string             `json:"last_report_at"`
+	LastAccepted int                `json:"last_accepted"`
+	LastSkipped  int                `json:"last_skipped"`
+	Consent      CrowdConsentRecord `json:"consent"`
+	Region       string             `json:"region,omitempty"`
+	Watermark    int64              `json:"-"`
 }
 
 func crowdTelemetryLicensed() bool {
@@ -62,13 +81,65 @@ func CrowdTelemetryStatus() CrowdTelemetryState {
 		return state
 	}
 	var optIn int
-	err := database.QueryRow(`SELECT COALESCE(opt_in,0), COALESCE(watermark,0), COALESCE(last_report_at,''), COALESCE(last_accepted,0), COALESCE(last_skipped,0) FROM lazysoft_crowd_state WHERE id=1`).
-		Scan(&optIn, &state.Watermark, &state.LastReportAt, &state.LastAccepted, &state.LastSkipped)
+	err := database.QueryRow(`SELECT COALESCE(opt_in,0), COALESCE(watermark,0), COALESCE(last_report_at,''), COALESCE(last_accepted,0), COALESCE(last_skipped,0),
+		COALESCE(consent_version,''), COALESCE(consented_at,''), COALESCE(consent_locale,''), COALESCE(region,'') FROM lazysoft_crowd_state WHERE id=1`).
+		Scan(&optIn, &state.Watermark, &state.LastReportAt, &state.LastAccepted, &state.LastSkipped,
+			&state.Consent.Version, &state.Consent.ConsentedAt, &state.Consent.Locale, &state.Region)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		Logf("warn", "读取众包上报状态失败: %v", err)
 	}
 	state.OptIn = optIn == 1
 	return state
+}
+
+// CrowdTelemetryEligible 当前节点是否具备参与众包的资格（授权含该特性且已激活）。
+func CrowdTelemetryEligible() bool { return crowdTelemetryEligible() }
+
+// CrowdConsentStatus 当前要求的授权文本版本与本机最近一次同意（没有则为 nil）。
+func CrowdConsentStatus() CrowdConsentView {
+	status := CrowdConsentView{TextVersion: CrowdConsentTextVersion}
+	record := CrowdTelemetryStatus().Consent
+	if record.Version != "" || record.ConsentedAt != "" {
+		status.Consented = &record
+	}
+	return status
+}
+
+// ConsentCrowdTelemetry 用户在授权弹框里同意后开启众包上报：记录文本版本、时间与
+// 界面语言，再把开关打开（水位落在同意时刻）。
+func ConsentCrowdTelemetry(locale string) error {
+	if !crowdTelemetryEligible() {
+		return ErrLazySoftCrowdUnavailable
+	}
+	if err := setCrowdOptInRaw(true); err != nil {
+		return err
+	}
+	database := db.GetDB()
+	if database == nil {
+		return errors.New("数据库未初始化")
+	}
+	if _, err := database.Exec(`UPDATE lazysoft_crowd_state SET consent_version=?, consented_at=?, consent_locale=? WHERE id=1`,
+		CrowdConsentTextVersion, time.Now().UTC().Format(crsTimeLayout), strings.TrimSpace(locale)); err != nil {
+		return err
+	}
+	applyBusinessTaskLoop(CrowdTelemetryTaskID, true)
+	return nil
+}
+
+// WithdrawCrowdTelemetry 用户撤回同意：先停止上报，再按需请求云端删除已上报的观测。
+// 删除请求失败时开关保持关闭，错误原样返回给调用方。
+func WithdrawCrowdTelemetry(deleteReported bool) (int, error) {
+	if err := SetCrowdTelemetryOptIn(false); err != nil {
+		return 0, err
+	}
+	if !deleteReported {
+		return 0, nil
+	}
+	client, err := lazySoftNodeClient()
+	if err != nil {
+		return 0, err
+	}
+	return client.RequestCrowdDeletion(context.Background(), crowdReporterHash(entitlement.Fingerprint()))
 }
 
 // SetCrowdTelemetryOptIn 用户自愿开关。开启需要节点具备资格；开启时水位落在
@@ -174,15 +245,21 @@ func runCrowdTelemetryReport(ctx context.Context) error {
 		TaskLogf("crowd-telemetry-report", "report", "没有可上报的新增拦截观测")
 		return nil
 	}
-	summary, err := client.ReportCrowd(ctx, crowdReporterHash(entitlement.Fingerprint()), items)
+	consent := LazySoftCrowdConsent{TextVersion: state.Consent.Version, ConsentedAt: state.Consent.ConsentedAt, Locale: state.Consent.Locale}
+	if consent.TextVersion == "" {
+		// 没有同意记录却处于开启态（旧版本遗留）：不上报，等用户重新确认。
+		TaskLogf("crowd-telemetry-report", "report", "缺少隐私授权记录，暂不上报：请重新确认授权")
+		return nil
+	}
+	summary, err := client.ReportCrowdConsented(ctx, crowdReporterHash(entitlement.Fingerprint()), items, consent)
 	if err != nil {
 		return fmt.Errorf("上报众包情报失败: %w", err)
 	}
 	if db.DB == nil {
 		return errors.New("数据库未初始化")
 	}
-	if _, err := db.DB.Exec(`UPDATE lazysoft_crowd_state SET watermark=?, last_report_at=?, last_accepted=?, last_skipped=? WHERE id=1`,
-		maxID, time.Now().UTC().Format(crsTimeLayout), summary.Accepted, summary.Skipped); err != nil {
+	if _, err := db.DB.Exec(`UPDATE lazysoft_crowd_state SET watermark=?, last_report_at=?, last_accepted=?, last_skipped=?, region=COALESCE(NULLIF(?,''), region) WHERE id=1`,
+		maxID, time.Now().UTC().Format(crsTimeLayout), summary.Accepted, summary.Skipped, summary.Region); err != nil {
 		return err
 	}
 	TaskLogf("crowd-telemetry-report", "report", "已上报 %d 组拦截观测（云端接收 %d，跳过 %d）", len(items), summary.Accepted, summary.Skipped)

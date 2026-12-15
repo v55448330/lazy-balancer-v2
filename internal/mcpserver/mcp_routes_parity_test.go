@@ -42,13 +42,23 @@ var mcpUncoveredRoutes = map[string]string{
 	//    Agent 不应远程改变节点授权或隐私选择。规则包选择随策略编辑端点族
 	//    （/security/policies）由 update_security_policy 工具承载的通用载荷之外的
 	//    独立端点，同样不暴露。
-	"GET /api/v1/license":                          "授权与云端概况：节点授权状态与云端同步状态，Agent 无消费场景",
-	"POST /api/v1/license/activate":                "在线激活授权：改变本节点能力面，仅限管理员面板操作",
-	"POST /api/v1/license/offline":                 "导入离线授权包：改变本节点能力面，仅限管理员面板操作",
-	"POST /api/v1/license/deactivate":              "清除授权：专业版能力立即停用，仅限管理员面板操作",
-	"POST /api/v1/license/sync":                    "手动同步云端内容：与规则包/情报库定时任务同体，Agent 可等待任务周期",
-	"PUT /api/v1/license/crowd-telemetry":          "众包情报上报自愿开关：节点隐私选择，Agent 不应远程改变",
-	"PUT /api/v1/security/policies/:id/rule-packs": "策略的规则包选择：专业版策略编辑附属端点，随策略编辑在面板完成",
+	"GET /api/v1/license":             "授权与云端概况：节点授权状态与云端同步状态，Agent 无消费场景",
+	"POST /api/v1/license/activate":   "在线激活授权：改变本节点能力面，仅限管理员面板操作",
+	"POST /api/v1/license/offline":    "导入离线授权包：改变本节点能力面，仅限管理员面板操作",
+	"POST /api/v1/license/deactivate": "清除授权：专业版能力立即停用，仅限管理员面板操作",
+	"POST /api/v1/license/sync":       "手动同步云端内容：与规则包/情报库定时任务同体，Agent 可等待任务周期",
+	// —— 众包隐私授权与云备份（2026-12-15）：同意/撤回是节点所有者的隐私选择，
+	//    恢复密钥与云端备份还原是只此一次的高敏动作，均只应由管理员在面板完成。
+	"GET /api/v1/license/crowd-consent":                  "众包隐私授权状态：节点所有者的隐私选择，Agent 无消费场景",
+	"GET /api/v1/settings/cloud-backup":                  "云备份设置与列表：含恢复所需的高敏元数据，Agent 无消费场景",
+	"PUT /api/v1/settings/cloud-backup":                  "更新云备份设置：改变本节点对外上传行为，仅限管理员面板操作",
+	"POST /api/v1/settings/cloud-backup/run":             "立即云备份：触发对外上传，仅限管理员面板操作",
+	"GET /api/v1/settings/cloud-backup/recovery-key":     "恢复密钥只显示一次：高敏动作，仅限管理员面板操作",
+	"POST /api/v1/settings/cloud-backup/restore/preview": "云备份还原预览：解密在本节点完成，Agent 不应触发",
+	"POST /api/v1/settings/cloud-backup/restore":         "从云备份还原：整库覆盖，仅限管理员面板操作",
+	"POST /api/v1/security/events/:id/false-positive":    "标记误报：只累计到规则号的质量反馈，随心跳上报，Agent 无消费场景",
+	"PUT /api/v1/license/crowd-telemetry":                "众包情报上报自愿开关：节点隐私选择，Agent 不应远程改变",
+	"PUT /api/v1/security/policies/:id/rule-packs":       "策略的规则包选择：专业版策略编辑附属端点，随策略编辑在面板完成",
 	// —— 集群内部机器接口（2026-11-22 集中汇聚）：仅从节点持集群令牌调用，
 	//    MCP 认证为 API Key（用户身份）且目标为同一节点自身——Agent 无场景。
 	"POST /api/v1/cluster/events/report":     "从节点事件上报：集群令牌认证的机器接口，MCP 以 API Key 认证且无集群令牌来源",

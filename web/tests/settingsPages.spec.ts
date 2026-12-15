@@ -65,6 +65,33 @@ test('分页清单：两处消费方共用单源，不再自带第二份映射',
   assert.doesNotMatch(layout, /'settings-basic': '系统设置 \/ 基础设置'/)
 })
 
+test('DS-P-10 设置页归属：一个概念一个入口（§27.45）', () => {
+  // 概念 → 唯一入口：版本更新=基础设置；众包开关=基础设置 › 安全防护；
+  // 规则包/情报库版本=安全 › 策略编辑器；授权页只剩授权状态/激活/云端连接。
+  const settingsDir = 'src/views/settings/'
+  const settingsViews = [
+    'BasicSettings.vue', 'ClusterSettings.vue', 'FreeCertificates.vue',
+    'LicenseCloudSettings.vue', 'OIDCSettings.vue', 'TaskMonitor.vue', 'CaddyGlobalSettings.vue',
+  ].map((name) => `${settingsDir}${name}`)
+  // 1) 版本更新 UI 全设置页恰一次（useUpdateCheck 消费面）
+  const updateUsages = settingsViews.filter((file) => code(file).includes('useUpdateCheck('))
+  assert.deepEqual(updateUsages, ['src/views/settings/BasicSettings.vue'], '版本更新入口只在基础设置')
+  // 2) 授权页不再渲染已拆走的卡片（释放卡/云端内容卡/众包卡）
+  const license = code('src/views/settings/LicenseCloudSettings.vue')
+  for (const key of ['license.releaseCard', 'license.cloudCard', 'license.crowdTelemetry', 'license.ipFeed']) {
+    assert.ok(!license.includes(key), `授权页残留 ${key}（DS-P-10：概念已迁归属页）`)
+  }
+  // 3) 众包开关唯一写点在基础设置：PUT /license/crowd-telemetry 只在 BasicSettings 出现
+  const basic = code('src/views/settings/BasicSettings.vue')
+  assert.ok(basic.includes("request.put('/license/crowd-telemetry'"), '众包开关写点在基础设置')
+  for (const file of settingsViews.filter((f) => !f.endsWith('BasicSettings.vue'))) {
+    assert.ok(!code(file).includes('crowd-telemetry'), `${file} 不得有众包写点`)
+  }
+  // 4) 同意弹框组件唯一挂载面 = 基础设置（弹框正文词条单源 app.settings.crowdConsent）
+  assert.ok(basic.includes('CrowdConsentDialog'), '基础设置挂载同意弹框')
+  assert.ok(!license.includes('CrowdConsentDialog'), '授权页不挂同意弹框')
+})
+
 test('分页是否消费 /config：仅基础设置与免费证书（配置失败横幅只在这两页有意义）', () => {
   assert.equal(settingsTabConsumesConfig('basic'), true)
   assert.equal(settingsTabConsumesConfig('certificates'), true)

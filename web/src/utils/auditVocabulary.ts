@@ -159,6 +159,9 @@ export const AUDIT_ACTION_KEYS: Record<string, string> = {
   '测试成功': 'testPassed',
   '测试失败': 'testFailed',
   '测试': 'test',
+  // 云备份/误报回流新写点（cloudbackup.go / security 误报标记）
+  '查看': 'viewed',
+  '标记': 'marked',
 }
 
 // ── 对象（Resource）枚举：69 词 ──────────────────────────────────────
@@ -236,6 +239,7 @@ export const AUDIT_RESOURCE_KEYS: Record<string, string> = {
   '威胁源': 'threatSources',
   '证书配置': 'certificateConfig',
   '指标库': 'metricsDb',
+  '云备份': 'cloudBackup',
   // 存量词：当前写点已不产出（词表归一迁到 用户认证），仅历史行展示用；
   // 若扫描器再次发现写点产出此值，钉测会以「存量词复活」报红。
   '安全审计': 'securityAuditLegacy',

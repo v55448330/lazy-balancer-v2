@@ -267,7 +267,7 @@ test('DS-TB-7：分页单源（el-pagination 只在 TablePager；layout/page-siz
   assert.match(pagerCss, /\.ds-table__pager-notes \{ flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap;/, '说明位必须可收缩且内部换行')
   // 页面不得把提示直接放在分页器旁（挤占分页器）：<TablePager 前 6 行内不得出现
   // el-text / StatusTag / el-alert 的 v-if、v-show 形态，或不带 block 的 FormNote（说明只允许经 #notes）。
-  const NOTE_BY_PAGER = /<(el-text|StatusTag|el-alert)[^>]*\sv-(if|show)=|<FormNote(?![^>]*\sblock)[\s>\/]/
+  const NOTE_BY_PAGER = /<(el-text|StatusTag|el-alert)[^>]*\sv-(if|show)=|<FormNote(?![^>]*\sblock)[\s>\/]|<LogStorageBar[\s>\/]/
   const noteBesidePager = (src: string): boolean => {
     const lines = src.split('\n')
     return lines.some((line, i) => line.includes('<TablePager') && lines.slice(Math.max(0, i - 6), i).some((l) => NOTE_BY_PAGER.test(l)))
@@ -277,7 +277,15 @@ test('DS-TB-7：分页单源（el-pagination 只在 TablePager；layout/page-siz
   // 判别自检：旧形态（整句提示 / FormNote 直接放在分页器旁）必须判红。
   assert.equal(noteBesidePager('<div class="row">\n  <el-text v-if="capped" type="warning">cap</el-text>\n  <TablePager :total="1" />\n</div>'), true)
   assert.equal(noteBesidePager('<div class="row">\n  <FormNote :text="count" />\n  <TablePager :total="1" small />\n</div>'), true)
+  assert.equal(noteBesidePager('<div class="row">\n  <LogStorageBar log-key="audit" />\n  <TablePager :total="1" />\n</div>'), true, '日志统计条直接放在分页器旁必须判红')
   assert.equal(noteBesidePager('<TablePager :total="1">\n  <template #notes>\n    <FormNote :text="count" />\n  </template>\n</TablePager>'), false)
+  // 日志统计与分页共用同一行高/字号；统计条不再自行降到 12px。
+  assert.match(pagerCss, /\.ds-table__pager-notes \{[^}]*font-size: 13px;/, '分页说明位与分页器统一 13px')
+  assert.match(pagerCss, /\.ds-table__pager \.el-pagination \{ font-size: 13px; \}/, '分页器本身也必须显式使用 13px，不能依赖 EP 默认值')
+  assert.match(pagerCss, /\.ds-table__pager \.ds-table__pager-notes \.log-storage-bar,\s*\.ds-table__pager \.ds-table__pager-notes \.el-text \{ font-size: inherit; \}/, '统计与说明必须覆盖 scoped 样式的后置优先级')
+  for (const file of ['src/views/AuditLog.vue', 'src/views/security/SecurityEvents.vue']) {
+    assert.doesNotMatch(code(file), /<LogStorageBar[^>]*margin-right:\s*auto/, `${file} 不得再用外边距拼接统计与分页`)
+  }
 })
 
 test('DS-TB-8：操作列全部包 .row-actions，且定义只在 main.css', () => {

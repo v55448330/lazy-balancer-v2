@@ -1,0 +1,909 @@
+package services
+
+// 云备份（专业版）：把配置备份在节点侧加密后上传到 LazySoft 云端；云端零知识——
+// 只存密文，既不能解密也不能查看内容。数据密钥随机生成，分别用节点设备密钥与
+// 租户恢复密钥各包装一份：上传节点凭设备密钥恢复，其他节点凭恢复密钥恢复。
+// 密文按 8 MiB 分块、逐块独立认证加密，支持断点续传。
+
+import (
+	"bytes"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/ecdh"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base32"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"lazy-balancer-v2/internal/atomicfile"
+	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
+	"lazy-balancer-v2/internal/taskengine"
+)
+
+// CloudBackupTaskID 云备份任务。
+const CloudBackupTaskID = "cloud-backup"
+
+// cloudBackupChunkSize 单个分块的明文上限。
+const cloudBackupChunkSize = 8 << 20
+
+// 云端备份失败的稳定键（面板按界面语言展示）。
+const (
+	CloudBackupErrorQuota               = "cloudbackup.quotaExceeded"
+	CloudBackupErrorCloud               = "cloudbackup.cloudFailed"
+	CloudBackupErrorExport              = "cloudbackup.exportFailed"
+	CloudBackupErrorKey                 = "cloudbackup.keyFailed"
+	CloudBackupErrorIntegrity           = "cloudbackup.integrityFailed"
+	CloudBackupErrorRecoveryKeyRequired = "cloudbackup.recoveryKeyRequired"
+)
+
+var (
+	ErrCloudBackupQuotaExceeded       = errors.New("云端备份配额已满")
+	ErrCloudBackupIntegrity           = errors.New("云端备份校验失败")
+	ErrCloudBackupKeys                = errors.New("云端备份密钥不可用")
+	ErrCloudBackupRecoveryKeyRequired = errors.New("cloud backup recovery key required")
+)
+
+// CloudBackupChunkError 某个分块解密或校验失败。
+type CloudBackupChunkError struct {
+	Index int
+	Err   error
+}
+
+func (e *CloudBackupChunkError) Error() string {
+	return fmt.Sprintf("备份分块 %d 校验失败: %v", e.Index, e.Err)
+}
+func (e *CloudBackupChunkError) Unwrap() error { return e.Err }
+
+// CloudBackupHeader 备份头（明文，随密文一起上传；同时作为每个分块的附加认证数据）。
+type CloudBackupHeader struct {
+	Format          string   `json:"format"`
+	Version         int      `json:"version"`
+	NodeID          string   `json:"node_id,omitempty"`
+	TenantID        string   `json:"tenant_id,omitempty"`
+	LBVersion       string   `json:"lb_version"`
+	CreatedAt       string   `json:"created_at"`
+	Sections        []string `json:"sections"`
+	PlaintextSHA256 string   `json:"plaintext_sha256"`
+	PlaintextSize   int64    `json:"plaintext_size"`
+	ChunkSize       int      `json:"chunk_size"`
+	ChunkCount      int      `json:"chunk_count"`
+	WrapDevice      string   `json:"wrap_device"`           // 设备密钥包装的数据密钥
+	WrapTenant      string   `json:"wrap_tenant,omitempty"` // 租户恢复密钥包装的数据密钥
+}
+
+// CloudBackupMeta 一次备份的来源信息。
+type CloudBackupMeta struct {
+	NodeID    string
+	TenantID  string
+	LBVersion string
+	Sections  []string
+}
+
+// CloudBackupState 节点本地的云备份运行态。
+type CloudBackupState struct {
+	LastRunAt    string `json:"last_run_at"`
+	LastResult   string `json:"last_result"` // success | failed
+	LastErrorKey string `json:"last_error_key,omitempty"`
+}
+
+var (
+	cloudBackupDataDir  string
+	cloudBackupExporter func(ctx context.Context) ([]byte, []string, error)
+)
+
+// SetCloudBackupDataDir 云备份密钥文件的存放根目录（装配时由 main 注入；空 = 不可用）。
+func SetCloudBackupDataDir(dir string) { cloudBackupDataDir = strings.TrimSpace(dir) }
+
+// SetCloudBackupExporter 注入「导出配置备份」的入口（复用面板现有的 lbbak 导出）。
+func SetCloudBackupExporter(fn func(ctx context.Context) ([]byte, []string, error)) {
+	cloudBackupExporter = fn
+}
+
+// ---- 设置 ----
+
+// CloudBackupSettings 读取云备份设置（开关、间隔小时、云端保留份数）。
+func CloudBackupSettings() (enabled bool, intervalHours, keep int, err error) {
+	database := db.GetDB()
+	if database == nil {
+		return false, db.DefaultCloudBackupIntervalHours, db.DefaultCloudBackupKeep, errors.New("数据库未初始化")
+	}
+	err = database.QueryRow(`SELECT COALESCE(cloud_backup_enabled,?), COALESCE(cloud_backup_interval_hours,?), COALESCE(cloud_backup_keep,?) FROM global_config WHERE id=1`,
+		db.DefaultCloudBackupEnabled, db.DefaultCloudBackupIntervalHours, db.DefaultCloudBackupKeep).Scan(&enabled, &intervalHours, &keep)
+	return enabled, intervalHours, keep, err
+}
+
+// SetCloudBackupSettings 写入云备份设置并立即对齐任务调度。间隔取 6/12/24/48/168 小时，
+// 保留份数 7–90。
+func SetCloudBackupSettings(enabled bool, intervalHours, keep int) error {
+	switch intervalHours {
+	case 6, 12, 24, 48, 168:
+	default:
+		return fmt.Errorf("云备份间隔 %d 小时不合法", intervalHours)
+	}
+	if keep < 7 || keep > 90 {
+		return fmt.Errorf("云端保留份数 %d 不合法", keep)
+	}
+	database := db.GetDB()
+	if database == nil {
+		return errors.New("数据库未初始化")
+	}
+	if _, err := database.Exec(`UPDATE global_config SET cloud_backup_enabled=?, cloud_backup_interval_hours=?, cloud_backup_keep=? WHERE id=1`, enabled, intervalHours, keep); err != nil {
+		return err
+	}
+	on, _ := CloudBackupEnabledState()
+	applyBusinessTaskLoop(CloudBackupTaskID, on)
+	return nil
+}
+
+// CloudBackupEnabledState 任务调度门：设置开启且授权含云端能力并有节点凭据。
+func CloudBackupEnabledState() (enabled, known bool) {
+	on, _, _, err := CloudBackupSettings()
+	if err != nil {
+		return false, false
+	}
+	return on && cloudBackupLicensed(), true
+}
+
+func cloudBackupLicensed() bool {
+	return entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && strings.TrimSpace(entitlement.AgentToken()) != ""
+}
+
+// CloudBackupLicensed 当前节点能否使用云备份（授权含云端能力且有节点凭据）。
+func CloudBackupLicensed() bool { return cloudBackupLicensed() }
+
+// ListCloudBackups 列出本租户在云端的备份（只有元数据，云端不持有明文）。
+func ListCloudBackups(ctx context.Context) ([]LazySoftCloudBackup, error) {
+	client, err := lazySoftNodeClient()
+	if err != nil {
+		return nil, err
+	}
+	list, err := client.CloudBackupList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if list == nil {
+		list = []LazySoftCloudBackup{}
+	}
+	return list, nil
+}
+
+// FetchCloudBackupPlaintext 下载并解开一份云端备份：本节点上传的凭设备密钥，
+// 其他节点上传的凭恢复密钥（配合云控制台签发的恢复票）。
+func FetchCloudBackupPlaintext(ctx context.Context, backupID, ticket, recoveryKey string) ([]byte, error) {
+	if cloudBackupDataDir == "" {
+		return nil, ErrCloudBackupKeys
+	}
+	client, err := lazySoftNodeClient()
+	if err != nil {
+		return nil, err
+	}
+	raw, err := client.CloudBackupDownload(ctx, backupID, ticket)
+	if err != nil {
+		return nil, err
+	}
+	header, chunks, err := DecodeCloudBackup(raw)
+	if err != nil {
+		return nil, err
+	}
+	var devicePriv *ecdh.PrivateKey
+	if priv, err := loadOrCreateDeviceKey(cloudBackupDataDir); err == nil {
+		devicePriv = priv
+	}
+	return OpenCloudBackup(header, chunks, devicePriv, strings.TrimSpace(recoveryKey))
+}
+
+// CloudBackupErrorKeyFor 把一次云备份失败折成稳定键（面板按界面语言展示）。
+func CloudBackupErrorKeyFor(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, ErrCloudBackupQuotaExceeded):
+		return CloudBackupErrorQuota
+	case errors.Is(err, ErrCloudBackupIntegrity):
+		return CloudBackupErrorIntegrity
+	case errors.Is(err, ErrCloudBackupRecoveryKeyRequired):
+		return CloudBackupErrorRecoveryKeyRequired
+	case errors.Is(err, ErrCloudBackupKeys):
+		return CloudBackupErrorKey
+	default:
+		return CloudBackupErrorCloud
+	}
+}
+
+// cloudBackupInterval 任务间隔（设置值；读失败用默认值）。
+func cloudBackupInterval() time.Duration {
+	_, hours, _, err := CloudBackupSettings()
+	if err != nil || hours <= 0 {
+		hours = db.DefaultCloudBackupIntervalHours
+	}
+	return time.Duration(hours) * time.Hour
+}
+
+// CloudBackupRunState 读取最近一次备份的运行态。
+func CloudBackupRunState() (CloudBackupState, error) {
+	var state CloudBackupState
+	database := db.GetDB()
+	if database == nil {
+		return state, errors.New("数据库未初始化")
+	}
+	err := database.QueryRow(`SELECT COALESCE(last_run_at,''), COALESCE(last_result,''), COALESCE(last_error_key,'') FROM lazysoft_cloud_backup_state WHERE id=1`).
+		Scan(&state.LastRunAt, &state.LastResult, &state.LastErrorKey)
+	return state, err
+}
+
+func setCloudBackupState(result, errKey string) {
+	if database := db.GetDB(); database != nil {
+		_, _ = database.Exec(`UPDATE lazysoft_cloud_backup_state SET last_run_at=?, last_result=?, last_error_key=? WHERE id=1`,
+			time.Now().UTC().Format(crsTimeLayout), result, errKey)
+	}
+}
+
+// cloudBackupLastRunAt 心跳携带的最近一次云备份时间。
+func cloudBackupLastRunAt() string {
+	state, err := CloudBackupRunState()
+	if err != nil {
+		return ""
+	}
+	return state.LastRunAt
+}
+
+// ---- 密钥 ----
+
+// loadOrCreateDeviceKey 节点设备密钥（X25519）：落 <data>/license/device_key，0600。
+func loadOrCreateDeviceKey(dataDir string) (*ecdh.PrivateKey, error) {
+	if dataDir == "" {
+		return nil, ErrCloudBackupKeys
+	}
+	path := filepath.Join(dataDir, "license", "device_key")
+	if raw, err := os.ReadFile(path); err == nil {
+		seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
+		if err != nil {
+			return nil, fmt.Errorf("%w: 设备密钥文件损坏", ErrCloudBackupKeys)
+		}
+		return ecdh.X25519().NewPrivateKey(seed)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	priv, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	seed := priv.Bytes()
+	if len(seed) == 64 {
+		seed = seed[:32]
+	}
+	if err := writeSecretFile(path, []byte(base64.StdEncoding.EncodeToString(seed)+"\n")); err != nil {
+		return nil, err
+	}
+	return priv, nil
+}
+
+// tenantPublicKey 本节点记录的租户恢复密钥公钥。
+func tenantPublicKey(dataDir string) (*ecdh.PublicKey, error) {
+	if dataDir == "" {
+		return nil, ErrCloudBackupKeys
+	}
+	raw, err := os.ReadFile(filepath.Join(dataDir, "license", "tenant_pub"))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrCloudBackupKeys, err)
+	}
+	seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
+	if err != nil {
+		return nil, fmt.Errorf("%w: 租户公钥文件损坏", ErrCloudBackupKeys)
+	}
+	return ecdh.X25519().NewPublicKey(seed)
+}
+
+func writeSecretFile(path string, content []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	// 密钥文件经原子写落盘（0600）：不留下半写的密钥，也不绕过落盘守卫。
+	return atomicfile.WriteAtomic(path, content, 0o600)
+}
+
+// syncTenantPublicKey reads and caches an existing tenant public key. It never
+// creates one: only the explicit recovery-key UI flow may call the PUT endpoint.
+func syncTenantPublicKey(ctx context.Context, client *LazySoftCloudClient) (bool, error) {
+	if cloudBackupDataDir == "" {
+		return false, ErrCloudBackupKeys
+	}
+	existing, found, err := client.CloudBackupTenantKey(ctx)
+	if err != nil || !found {
+		return found, err
+	}
+	pub, err := base64.StdEncoding.DecodeString(existing)
+	if err != nil {
+		return false, fmt.Errorf("%w: 云端公钥不可解析", ErrCloudBackupKeys)
+	}
+	if _, err := ecdh.X25519().NewPublicKey(pub); err != nil {
+		return false, fmt.Errorf("%w: 云端公钥无效", ErrCloudBackupKeys)
+	}
+	pubPath := filepath.Join(cloudBackupDataDir, "license", "tenant_pub")
+	if err := writeSecretFile(pubPath, []byte(existing+"\n")); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// EnsureTenantKey 保证云端有本租户的恢复密钥公钥。云端没有时由本节点生成密钥对、
+// 上传公钥并把恢复密钥（私钥）返回给用户——只此一次；节点与云端都不保存私钥。
+func EnsureTenantKey(ctx context.Context) (recoveryKey string, created bool, err error) {
+	if cloudBackupDataDir == "" {
+		return "", false, ErrCloudBackupKeys
+	}
+	client, err := lazySoftNodeClient()
+	if err != nil {
+		return "", false, err
+	}
+	found, err := syncTenantPublicKey(ctx, client)
+	if err != nil {
+		return "", false, err
+	}
+	if found {
+		return "", false, nil
+	}
+	priv, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return "", false, err
+	}
+	pubB64 := base64.StdEncoding.EncodeToString(priv.PublicKey().Bytes())
+	if err := client.CloudBackupPutTenantKey(ctx, pubB64); err != nil {
+		var cloudErr *LazySoftCloudError
+		if errors.As(err, &cloudErr) && (cloudErr.Status == http.StatusConflict || cloudErr.Code == "backup_key_exists") {
+			found, syncErr := syncTenantPublicKey(ctx, client)
+			if syncErr != nil {
+				return "", false, syncErr
+			}
+			if found {
+				return "", false, nil
+			}
+		}
+		return "", false, err
+	}
+	pubPath := filepath.Join(cloudBackupDataDir, "license", "tenant_pub")
+	if err := writeSecretFile(pubPath, []byte(pubB64+"\n")); err != nil {
+		return "", false, err
+	}
+	return FormatRecoveryKey(priv), true, nil
+}
+
+// FormatRecoveryKey 恢复密钥的呈现形式：32 字节种子 base32，13 组、组间连字符。
+func FormatRecoveryKey(priv *ecdh.PrivateKey) string {
+	seed := priv.Bytes()
+	if len(seed) == 64 {
+		seed = seed[:32]
+	}
+	encoded := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(seed)
+	var out strings.Builder
+	for i := 0; i < len(encoded); i += 4 {
+		if i > 0 {
+			out.WriteByte('-')
+		}
+		out.WriteString(encoded[i:min(i+4, len(encoded))])
+	}
+	return out.String()
+}
+
+// ParseRecoveryKey 解析用户输入的恢复密钥（大小写不敏感，忽略空格与连字符）。
+func ParseRecoveryKey(formatted string) (*ecdh.PrivateKey, error) {
+	cleaned := strings.ToUpper(strings.NewReplacer("-", "", " ", "", "\n", "", "\t", "").Replace(formatted))
+	seed, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(cleaned)
+	if err != nil || len(seed) != 32 {
+		return nil, errors.New("恢复密钥格式无效")
+	}
+	return ecdh.X25519().NewPrivateKey(seed)
+}
+
+// ---- 加密 ----
+
+type wrappedKey struct {
+	Eph string `json:"eph"` // 临时公钥
+	Ct  string `json:"ct"`  // nonce + 密文
+}
+
+// hkdfWrapKey 由协商密钥派生包装密钥；wrapName 绑定用途（设备 / 租户），两者不可互换。
+func hkdfWrapKey(shared []byte, wrapName string) []byte {
+	h := sha256.New()
+	h.Write([]byte("lazysoft-backup-wrap-v1"))
+	h.Write([]byte{0})
+	h.Write(shared)
+	h.Write([]byte(wrapName))
+	return h.Sum(nil)
+}
+
+func sealWith(key, aad, plaintext []byte) ([]byte, error) {
+	gcm, err := cipher.NewGCM(mustAES(key))
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return gcm.Seal(nonce, nonce, plaintext, aad), nil
+}
+
+func openWith(key, aad, sealed []byte) ([]byte, error) {
+	gcm, err := cipher.NewGCM(mustAES(key))
+	if err != nil {
+		return nil, err
+	}
+	if len(sealed) < gcm.NonceSize() {
+		return nil, ErrCloudBackupIntegrity
+	}
+	return gcm.Open(nil, sealed[:gcm.NonceSize()], sealed[gcm.NonceSize():], aad)
+}
+
+// cloudBackupChunkNonce derives a unique nonce from the chunk index. The data
+// key is random per backup, so index nonces are never reused under the same key.
+func cloudBackupChunkNonce(index int) [12]byte {
+	var nonce [12]byte
+	binary.BigEndian.PutUint64(nonce[4:], uint64(index))
+	return nonce
+}
+
+// sealChunk emits C4 wire data: ciphertext+tag only; the index nonce is not sent.
+func sealChunk(key, aad, plaintext []byte, index int) ([]byte, error) {
+	gcm, err := cipher.NewGCM(mustAES(key))
+	if err != nil {
+		return nil, err
+	}
+	nonce := cloudBackupChunkNonce(index)
+	return gcm.Seal(nil, nonce[:], plaintext, aad), nil
+}
+
+func openChunk(key, aad, sealed []byte, index int) ([]byte, error) {
+	gcm, err := cipher.NewGCM(mustAES(key))
+	if err != nil {
+		return nil, err
+	}
+	nonce := cloudBackupChunkNonce(index)
+	return gcm.Open(nil, nonce[:], sealed, aad)
+}
+
+func mustAES(key []byte) cipher.Block {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		panic(err) // 密钥长度由本文件恒定为 32 字节
+	}
+	return block
+}
+
+// sealDataKey 用一次性临时密钥对与对端公钥协商，包装数据密钥。
+func sealDataKey(peer *ecdh.PublicKey, dataKey []byte, wrapName string) (string, error) {
+	eph, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return "", err
+	}
+	shared, err := eph.ECDH(peer)
+	if err != nil {
+		return "", err
+	}
+	sealed, err := sealWith(hkdfWrapKey(shared, wrapName), []byte("lazysoft-backup-dk-v1:"+wrapName), dataKey)
+	if err != nil {
+		return "", err
+	}
+	raw, _ := json.Marshal(wrappedKey{Eph: base64.StdEncoding.EncodeToString(eph.PublicKey().Bytes()), Ct: base64.StdEncoding.EncodeToString(sealed)})
+	return string(raw), nil
+}
+
+func openDataKey(priv *ecdh.PrivateKey, wrapped, wrapName string) ([]byte, error) {
+	var record wrappedKey
+	if err := json.Unmarshal([]byte(wrapped), &record); err != nil {
+		return nil, fmt.Errorf("%w: 包装记录不可解析", ErrCloudBackupIntegrity)
+	}
+	ephRaw, err := base64.StdEncoding.DecodeString(record.Eph)
+	if err != nil {
+		return nil, fmt.Errorf("%w: 临时公钥不可解析", ErrCloudBackupIntegrity)
+	}
+	sealed, err := base64.StdEncoding.DecodeString(record.Ct)
+	if err != nil {
+		return nil, fmt.Errorf("%w: 包装密文不可解析", ErrCloudBackupIntegrity)
+	}
+	eph, err := ecdh.X25519().NewPublicKey(ephRaw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: 临时公钥无效", ErrCloudBackupIntegrity)
+	}
+	shared, err := priv.ECDH(eph)
+	if err != nil {
+		return nil, fmt.Errorf("%w: 密钥不匹配", ErrCloudBackupIntegrity)
+	}
+	return openWith(hkdfWrapKey(shared, wrapName), []byte("lazysoft-backup-dk-v1:"+wrapName), sealed)
+}
+
+// cloudBackupHeaderHash 头的规范化散列：作为每个分块的附加认证数据，头被改写即解不开。
+func cloudBackupHeaderHash(header CloudBackupHeader) []byte {
+	raw, _ := json.Marshal(header)
+	sum := sha256.Sum256(raw)
+	return sum[:]
+}
+
+func chunkAAD(headerHash []byte, index int) []byte {
+	aad := append([]byte{}, headerHash...)
+	var indexBytes [4]byte
+	binary.BigEndian.PutUint32(indexBytes[:], uint32(index))
+	return append(aad, indexBytes[:]...)
+}
+
+// SealCloudBackup 加密一份导出：生成数据密钥 → 逐块认证加密 → 用设备与租户公钥各包装一次。
+func SealCloudBackup(plaintext []byte, meta CloudBackupMeta, devicePriv *ecdh.PrivateKey, tenantPub *ecdh.PublicKey) (CloudBackupHeader, [][]byte, error) {
+	if devicePriv == nil || tenantPub == nil {
+		return CloudBackupHeader{}, nil, ErrCloudBackupKeys
+	}
+	dataKey := make([]byte, 32)
+	if _, err := rand.Read(dataKey); err != nil {
+		return CloudBackupHeader{}, nil, err
+	}
+	sum := sha256.Sum256(plaintext)
+	header := CloudBackupHeader{
+		Format: "lbcbackup", Version: 1, NodeID: meta.NodeID, TenantID: meta.TenantID, LBVersion: meta.LBVersion,
+		CreatedAt: time.Now().UTC().Format(time.RFC3339), Sections: meta.Sections,
+		PlaintextSHA256: hex.EncodeToString(sum[:]), PlaintextSize: int64(len(plaintext)),
+		ChunkSize: cloudBackupChunkSize, ChunkCount: (len(plaintext) + cloudBackupChunkSize - 1) / cloudBackupChunkSize,
+	}
+	var err error
+	if header.WrapDevice, err = sealDataKey(devicePriv.PublicKey(), dataKey, "device"); err != nil {
+		return CloudBackupHeader{}, nil, err
+	}
+	if header.WrapTenant, err = sealDataKey(tenantPub, dataKey, "tenant"); err != nil {
+		return CloudBackupHeader{}, nil, err
+	}
+	headerHash := cloudBackupHeaderHash(header)
+	chunks := make([][]byte, 0, header.ChunkCount)
+	for index := range header.ChunkCount {
+		start := index * cloudBackupChunkSize
+		end := min(start+cloudBackupChunkSize, len(plaintext))
+		sealed, err := sealChunk(dataKey, chunkAAD(headerHash, index), plaintext[start:end], index)
+		if err != nil {
+			return CloudBackupHeader{}, nil, err
+		}
+		chunks = append(chunks, sealed)
+	}
+	return header, chunks, nil
+}
+
+// OpenCloudBackup 解密一份备份：优先用设备密钥，其次用用户输入的恢复密钥。
+func OpenCloudBackup(header CloudBackupHeader, chunks [][]byte, devicePriv *ecdh.PrivateKey, recoveryKey string) ([]byte, error) {
+	if header.Format != "lbcbackup" || header.Version != 1 || len(chunks) != header.ChunkCount {
+		return nil, ErrCloudBackupIntegrity
+	}
+	dataKey, err := cloudBackupUnwrapDataKey(header, devicePriv, recoveryKey)
+	if err != nil {
+		return nil, err
+	}
+	headerHash := cloudBackupHeaderHash(header)
+	out := make([]byte, 0, header.PlaintextSize)
+	for index, chunk := range chunks {
+		plain, err := openChunk(dataKey, chunkAAD(headerHash, index), chunk, index)
+		if err != nil {
+			return nil, &CloudBackupChunkError{Index: index, Err: err}
+		}
+		out = append(out, plain...)
+	}
+	if int64(len(out)) != header.PlaintextSize {
+		return nil, ErrCloudBackupIntegrity
+	}
+	sum := sha256.Sum256(out)
+	if hex.EncodeToString(sum[:]) != header.PlaintextSHA256 {
+		return nil, ErrCloudBackupIntegrity
+	}
+	return out, nil
+}
+
+func cloudBackupUnwrapDataKey(header CloudBackupHeader, devicePriv *ecdh.PrivateKey, recoveryKey string) ([]byte, error) {
+	if devicePriv != nil && header.WrapDevice != "" {
+		if key, err := openDataKey(devicePriv, header.WrapDevice, "device"); err == nil {
+			return key, nil
+		}
+	}
+	if recoveryKey != "" && header.WrapTenant != "" {
+		priv, err := ParseRecoveryKey(recoveryKey)
+		if err != nil {
+			return nil, err
+		}
+		return openDataKey(priv, header.WrapTenant, "tenant")
+	}
+	return nil, ErrCloudBackupIntegrity
+}
+
+// ---- 帧格式（下载体：头长度 + 头 JSON + 逐块「长度 + 密文」） ----
+
+// EncodeCloudBackup 序列化一份密文备份。
+func EncodeCloudBackup(header CloudBackupHeader, chunks [][]byte) []byte {
+	headerRaw, _ := json.Marshal(header)
+	var out bytes.Buffer
+	writeFrameLength(&out, len(headerRaw))
+	out.Write(headerRaw)
+	for _, chunk := range chunks {
+		writeFrameLength(&out, len(chunk))
+		out.Write(chunk)
+	}
+	return out.Bytes()
+}
+
+// DecodeCloudBackup 解析下载体；任何截断或长度不符都报校验失败。
+func DecodeCloudBackup(raw []byte) (CloudBackupHeader, [][]byte, error) {
+	var header CloudBackupHeader
+	if len(raw) < 4 {
+		return header, nil, ErrCloudBackupIntegrity
+	}
+	headerLen := int(binary.BigEndian.Uint32(raw[:4]))
+	if headerLen <= 0 || headerLen > 64<<10 || len(raw) < 4+headerLen {
+		return header, nil, ErrCloudBackupIntegrity
+	}
+	if err := json.Unmarshal(raw[4:4+headerLen], &header); err != nil {
+		return header, nil, ErrCloudBackupIntegrity
+	}
+	chunks := make([][]byte, 0, header.ChunkCount)
+	for offset := 4 + headerLen; offset < len(raw); {
+		if len(raw)-offset < 4 {
+			return CloudBackupHeader{}, nil, ErrCloudBackupIntegrity
+		}
+		chunkLen := int(binary.BigEndian.Uint32(raw[offset : offset+4]))
+		if chunkLen < 0 || len(raw)-offset-4 < chunkLen {
+			return CloudBackupHeader{}, nil, ErrCloudBackupIntegrity
+		}
+		chunks = append(chunks, append([]byte(nil), raw[offset+4:offset+4+chunkLen]...))
+		offset += 4 + chunkLen
+	}
+	if len(chunks) != header.ChunkCount {
+		return CloudBackupHeader{}, nil, ErrCloudBackupIntegrity
+	}
+	return header, chunks, nil
+}
+
+func writeFrameLength(out *bytes.Buffer, n int) {
+	var lenBytes [4]byte
+	binary.BigEndian.PutUint32(lenBytes[:], uint32(n))
+	out.Write(lenBytes[:])
+}
+
+// ---- 任务 ----
+
+func runCloudBackupTask(rc taskengine.RunContext) error {
+	if on, known := CloudBackupEnabledState(); !known || !on {
+		return taskengine.ErrTaskSkipped
+	}
+	if cloudBackupExporter == nil || cloudBackupDataDir == "" {
+		setCloudBackupState("failed", CloudBackupErrorExport)
+		err := errors.New("云备份未装配导出器或数据目录")
+		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "export", "云备份不可用: %v", err)
+		return err
+	}
+	if err := updateRunWriteGate(rc.Ctx); err != nil {
+		return err
+	}
+	client, err := lazySoftNodeClient()
+	if err == nil {
+		var found bool
+		found, err = syncTenantPublicKey(rc.Ctx, client)
+		if err == nil && !found {
+			err = ErrCloudBackupRecoveryKeyRequired
+		}
+	}
+	if err != nil {
+		key := CloudBackupErrorKey
+		if errors.Is(err, ErrCloudBackupRecoveryKeyRequired) {
+			key = CloudBackupErrorRecoveryKeyRequired
+		}
+		setCloudBackupState("failed", key)
+		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "keys", "准备云备份密钥失败: %v", err)
+		return err
+	}
+	devicePriv, err := loadOrCreateDeviceKey(cloudBackupDataDir)
+	if err != nil {
+		setCloudBackupState("failed", CloudBackupErrorKey)
+		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "keys", "读取设备密钥失败: %v", err)
+		return err
+	}
+	tenantPub, err := tenantPublicKey(cloudBackupDataDir)
+	if err != nil {
+		setCloudBackupState("failed", CloudBackupErrorKey)
+		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "keys", "读取租户恢复密钥公钥失败: %v", err)
+		return err
+	}
+	payload, sections, err := cloudBackupExporter(rc.Ctx)
+	if err != nil {
+		setCloudBackupState("failed", CloudBackupErrorExport)
+		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "export", "导出配置备份失败: %v", err)
+		return err
+	}
+	id := CurrentCloudAgentIdentity()
+	header, chunks, err := SealCloudBackup(payload, CloudBackupMeta{NodeID: id.NodeName, LBVersion: id.LBVersion, Sections: sections}, devicePriv, tenantPub)
+	if err != nil {
+		setCloudBackupState("failed", CloudBackupErrorKey)
+		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "seal", "加密备份失败: %v", err)
+		return err
+	}
+	if err := uploadCloudBackup(rc.Ctx, header, chunks); err != nil {
+		key := CloudBackupErrorCloud
+		if errors.Is(err, ErrCloudBackupQuotaExceeded) {
+			key = CloudBackupErrorQuota
+		}
+		setCloudBackupState("failed", key)
+		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "upload", "上传云端备份失败: %v", err)
+		return err
+	}
+	setCloudBackupState("success", "")
+	TaskLogfContext(rc.Ctx, CloudBackupTaskID, "upload", "已上传云端备份：%d 个分块，明文 %d 字节", len(chunks), len(payload))
+	return nil
+}
+
+// uploadCloudBackup 按契约走 init → 逐块 → complete；整体散列与大小按密文计算。
+func uploadCloudBackup(ctx context.Context, header CloudBackupHeader, chunks [][]byte) error {
+	client, err := lazySoftNodeClient()
+	if err != nil {
+		return err
+	}
+	var size int64
+	digest := sha256.New()
+	for _, chunk := range chunks {
+		size += int64(len(chunk))
+		digest.Write(chunk)
+	}
+	sum := hex.EncodeToString(digest.Sum(nil))
+	ack, err := client.CloudBackupInit(ctx, LazySoftCloudBackupInit{Size: size, SHA256: sum, LBVersion: header.LBVersion, Sections: header.Sections, NodeID: header.NodeID, Header: header})
+	if err != nil {
+		return mapCloudBackupError(err)
+	}
+	for index, chunk := range chunks {
+		if err := client.CloudBackupPutChunk(ctx, ack.UploadID, index, chunk); err != nil {
+			return mapCloudBackupError(err)
+		}
+	}
+	if _, err := client.CloudBackupComplete(ctx, ack.UploadID, sum); err != nil {
+		return mapCloudBackupError(err)
+	}
+	return nil
+}
+
+func mapCloudBackupError(err error) error {
+	var cloudErr *LazySoftCloudError
+	if errors.As(err, &cloudErr) && (cloudErr.Status == http.StatusRequestEntityTooLarge || cloudErr.Code == "backup_quota_exceeded") {
+		return fmt.Errorf("%w: %s", ErrCloudBackupQuotaExceeded, cloudErr.Message)
+	}
+	return err
+}
+
+// cloudBackupStatusText 任务监控里的状态行。
+func cloudBackupStatusText() string {
+	state, err := CloudBackupRunState()
+	if err != nil || state.LastRunAt == "" {
+		return ""
+	}
+	return fmt.Sprintf("上次备份 %s（%s）", state.LastRunAt, state.LastResult)
+}
+
+// ---- 云端接口 ----
+
+// LazySoftCloudBackupInit 发起一次上传（大小与散列均按密文计）。
+type LazySoftCloudBackupInit struct {
+	Size      int64             `json:"size"`
+	SHA256    string            `json:"sha256"`
+	LBVersion string            `json:"lb_version"`
+	Sections  []string          `json:"sections"`
+	NodeID    string            `json:"node_id,omitempty"`
+	Header    CloudBackupHeader `json:"header"` // 备份头（含两个包装后的数据密钥）
+}
+
+type LazySoftCloudBackupInitAck struct {
+	UploadID  string `json:"upload_id"`
+	ChunkSize int    `json:"chunk_size"`
+}
+
+type LazySoftCloudBackupCompleteAck struct {
+	BackupID  string `json:"backup_id"`
+	CreatedAt string `json:"created_at"`
+}
+
+// LazySoftCloudBackup 云端一份备份的元数据（云端只知道这些与密文）。
+type LazySoftCloudBackup struct {
+	ID        string `json:"backup_id"`
+	NodeID    string `json:"node_id"`
+	NodeName  string `json:"node_name"`
+	Size      int64  `json:"size"`
+	SHA256    string `json:"sha256"`
+	LBVersion string `json:"lb_version"`
+	CreatedAt string `json:"created_at"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+// CloudBackupTenantKey 读取租户恢复密钥公钥；云端没有时 found=false。
+func (c *LazySoftCloudClient) CloudBackupTenantKey(ctx context.Context) (publicKeyB64 string, found bool, err error) {
+	raw, err := c.do(ctx, http.MethodGet, "/api/v1/edge/backups/tenant-key", nil, true)
+	var cloudErr *LazySoftCloudError
+	if errors.As(err, &cloudErr) && cloudErr.Status == http.StatusNotFound {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	var out struct {
+		PublicKeyB64 string `json:"public_key_b64"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return "", false, err
+	}
+	return out.PublicKeyB64, true, nil
+}
+
+// CloudBackupPutTenantKey 上传租户恢复密钥公钥。
+func (c *LazySoftCloudClient) CloudBackupPutTenantKey(ctx context.Context, publicKeyB64 string) error {
+	_, err := c.do(ctx, http.MethodPost, "/api/v1/edge/backups/tenant-key", map[string]string{"public_key_b64": publicKeyB64}, true)
+	return err
+}
+
+// CloudBackupInit 发起上传。
+func (c *LazySoftCloudClient) CloudBackupInit(ctx context.Context, init LazySoftCloudBackupInit) (LazySoftCloudBackupInitAck, error) {
+	var out LazySoftCloudBackupInitAck
+	raw, err := c.do(ctx, http.MethodPost, "/api/v1/edge/backups/init", init, true)
+	if err != nil {
+		return out, err
+	}
+	return out, json.Unmarshal(raw, &out)
+}
+
+// CloudBackupPutChunk 上传一个密文分块（原始字节）。
+func (c *LazySoftCloudClient) CloudBackupPutChunk(ctx context.Context, uploadID string, index int, chunk []byte) error {
+	resp, err := c.sendTyped(ctx, http.MethodPut, "/api/v1/edge/backups/"+url.PathEscape(uploadID)+"/chunks/"+fmt.Sprint(index), chunk, "application/octet-stream", true)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return nil
+}
+
+// CloudBackupComplete 结束上传并校验整体散列。
+func (c *LazySoftCloudClient) CloudBackupComplete(ctx context.Context, uploadID, sha256 string) (LazySoftCloudBackupCompleteAck, error) {
+	var out LazySoftCloudBackupCompleteAck
+	raw, err := c.do(ctx, http.MethodPost, "/api/v1/edge/backups/"+url.PathEscape(uploadID)+"/complete", map[string]string{"sha256": sha256}, true)
+	if err != nil {
+		return out, err
+	}
+	return out, json.Unmarshal(raw, &out)
+}
+
+// CloudBackupList 列出本租户的云端备份。
+func (c *LazySoftCloudClient) CloudBackupList(ctx context.Context) ([]LazySoftCloudBackup, error) {
+	raw, err := c.do(ctx, http.MethodGet, "/api/v1/edge/backups", nil, true)
+	if err != nil {
+		return nil, err
+	}
+	var listing struct {
+		Items []LazySoftCloudBackup `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &listing); err != nil {
+		return nil, err
+	}
+	return listing.Items, nil
+}
+
+// CloudBackupDownload 下载一份密文备份（非本节点上传的备份需要恢复票）。
+func (c *LazySoftCloudClient) CloudBackupDownload(ctx context.Context, backupID, ticket string) ([]byte, error) {
+	path := "/api/v1/edge/backups/" + url.PathEscape(backupID) + "/download"
+	if ticket != "" {
+		path += "?ticket=" + url.QueryEscape(ticket)
+	}
+	resp, err := c.sendTyped(ctx, http.MethodGet, path, nil, "application/json", true)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	return io.ReadAll(io.LimitReader(resp.Body, 4<<30))
+}

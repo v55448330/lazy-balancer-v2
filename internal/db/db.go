@@ -213,6 +213,10 @@ const (
 	DefaultAutoBackupTime      = "03:00"
 	DefaultAutoBackupDay       = 1
 	DefaultAutoBackupKeep      = 7
+	// 云备份默认值：关闭、每 24 小时一次、云端保留 14 份。
+	DefaultCloudBackupEnabled       = 0
+	DefaultCloudBackupIntervalHours = 24
+	DefaultCloudBackupKeep          = 14
 	// 自动封禁十列治理默认：DDL、启动回填、services 读侧 COALESCE 与
 	// 无库默认结构体共用。枚举/边界仍由 services 校验持有，db 不反向依赖。
 	DefaultAutobanEnabled       = 0
@@ -910,6 +914,9 @@ func createTables() error {
 		auto_backup_sections TEXT DEFAULT '` + DefaultAutoBackupSections + `',
 		auto_backup_sections_version INTEGER NOT NULL DEFAULT 0,
 		auto_backup_last_run DATETIME,
+		cloud_backup_enabled INTEGER DEFAULT ` + fmt.Sprint(DefaultCloudBackupEnabled) + `,
+		cloud_backup_interval_hours INTEGER DEFAULT ` + fmt.Sprint(DefaultCloudBackupIntervalHours) + `,
+		cloud_backup_keep INTEGER DEFAULT ` + fmt.Sprint(DefaultCloudBackupKeep) + `,
 	-- 威胁大屏本站坐标(v3,node-local):面板设置里的公网坐标,0,0=未设置(前端
 	-- 回退地图视觉中心);节点属性不入集群同步(先例 auto_backup_last_run)。
 	server_map_lat REAL NOT NULL DEFAULT 0,
@@ -1198,9 +1205,21 @@ func createTables() error {
 		watermark INTEGER NOT NULL DEFAULT 0,
 		last_report_at TEXT NOT NULL DEFAULT '',
 		last_accepted INTEGER NOT NULL DEFAULT 0,
-		last_skipped INTEGER NOT NULL DEFAULT 0
+		last_skipped INTEGER NOT NULL DEFAULT 0,
+		consent_version TEXT NOT NULL DEFAULT '',
+		consented_at TEXT NOT NULL DEFAULT '',
+		consent_locale TEXT NOT NULL DEFAULT '',
+		region TEXT NOT NULL DEFAULT ''
 	);
 	INSERT OR IGNORE INTO lazysoft_crowd_state (id) VALUES (1);
+	-- 云备份运行态（节点本地）：最近一次备份的时间、结果与稳定错误键。
+	CREATE TABLE IF NOT EXISTS lazysoft_cloud_backup_state (
+		id INTEGER PRIMARY KEY,
+		last_run_at TEXT NOT NULL DEFAULT '',
+		last_result TEXT NOT NULL DEFAULT '',
+		last_error_key TEXT NOT NULL DEFAULT ''
+	);
+	INSERT OR IGNORE INTO lazysoft_cloud_backup_state (id) VALUES (1);
 	-- 爬虫地址库（v2.3.8）：四个官方爬虫 IP 源，update_enabled 默认开；
 	-- 版本=成功更新日期（YYYY.MM.DD），独立源表/排程/状态机，不并入威胁情报库。
 	CREATE TABLE IF NOT EXISTS security_crawler_sources (
@@ -1724,6 +1743,16 @@ var newColumnsRegistry = map[string]string{
 	// 使用方式（包、版本、分组/规则选择、排除、仅检测）。刻意可空——读路径一律
 	// COALESCE(...,'[]') 归一（同上口径）；社区版恒为空数组。
 	"security_policies.rule_pack_refs": "TEXT DEFAULT '[]'",
+	// 众包隐私授权记录（节点本地）：同意的授权文本版本、时间与界面语言，以及云端
+	// 回报的上报区域。节点本地表：不进集群快照、不随配置备份。
+	"lazysoft_crowd_state.consent_version": "TEXT NOT NULL DEFAULT ''",
+	"lazysoft_crowd_state.consented_at":    "TEXT NOT NULL DEFAULT ''",
+	"lazysoft_crowd_state.consent_locale":  "TEXT NOT NULL DEFAULT ''",
+	"lazysoft_crowd_state.region":          "TEXT NOT NULL DEFAULT ''",
+	// 云备份三设置列（随 users 节同步，升主后调度直接生效）
+	"global_config.cloud_backup_enabled":        "INTEGER DEFAULT " + fmt.Sprint(DefaultCloudBackupEnabled),
+	"global_config.cloud_backup_interval_hours": "INTEGER DEFAULT " + fmt.Sprint(DefaultCloudBackupIntervalHours),
+	"global_config.cloud_backup_keep":           "INTEGER DEFAULT " + fmt.Sprint(DefaultCloudBackupKeep),
 	// 自动备份(v2.3.x):设置五列 + 节点本地运行态 last_run
 	"global_config.auto_backup_enabled":          "INTEGER DEFAULT " + fmt.Sprint(DefaultAutoBackupEnabled),
 	"global_config.auto_backup_frequency":        "TEXT DEFAULT '" + DefaultAutoBackupFrequency + "'",

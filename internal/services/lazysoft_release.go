@@ -32,6 +32,7 @@ const (
 	ReleaseCheckErrorNoRelease   = "license.releaseCheckNoRelease"
 	ReleaseCheckErrorSignature   = "license.releaseCheckSignatureInvalid"
 	ReleaseCheckErrorUnavailable = "license.releaseCheckUnavailable"
+	ReleaseCheckErrorFrozen      = "license.releaseCheckUpdateServiceExpired"
 )
 
 // ReleaseInfo 最近一次版本检查的结果。

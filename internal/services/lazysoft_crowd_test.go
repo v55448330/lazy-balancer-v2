@@ -133,7 +133,7 @@ func TestRunCrowdTelemetryReport_reportsOnlyPostConsentBlockedPublicIPsWithMinim
 
 	// 同意之前的历史事件：不追溯。
 	insertSecurityEventForCrowd(t, "203.0.113.1", "waf", "blocked", "949110", "/old")
-	if err := SetCrowdTelemetryOptIn(true); err != nil {
+	if err := ConsentCrowdTelemetry("zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -160,9 +160,14 @@ func TestRunCrowdTelemetryReport_reportsOnlyPostConsentBlockedPublicIPsWithMinim
 	if auth != "Bearer tok-1" {
 		t.Fatalf("上报应带节点凭据，实际 %q", auth)
 	}
-	// 请求体只有两个键；items 每项只有脱敏字段——域名、URI、请求体永不出现在上报里。
-	if len(body) != 2 {
+	// 请求体只有三个键（reporter_hash、consent、items）；consent 只有授权文本版本、
+	// 同意时间与界面语言；items 每项只有脱敏字段——域名、URI、请求体永不出现在上报里。
+	if len(body) != 3 || body["consent"] == nil {
 		t.Fatalf("请求体键集不符: %v", body)
+	}
+	var consent map[string]json.RawMessage
+	if err := json.Unmarshal(body["consent"], &consent); err != nil || len(consent) != 3 {
+		t.Fatalf("consent 应恰含 text_version、consented_at、locale: %v %v", consent, err)
 	}
 	var reporter string
 	_ = json.Unmarshal(body["reporter_hash"], &reporter)
@@ -217,7 +222,7 @@ func TestRunCrowdTelemetryReport_cloudFailureKeepsWatermarkForRetry(t *testing.T
 	defer server.Close()
 	ConfigureLazySoftCloud(server.URL, "")
 	t.Cleanup(func() { ConfigureLazySoftCloud("", "") })
-	if err := SetCrowdTelemetryOptIn(true); err != nil {
+	if err := ConsentCrowdTelemetry("zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	insertSecurityEventForCrowd(t, "203.0.113.7", "waf", "blocked", "949110", "/x")
@@ -250,7 +255,7 @@ func TestRunCrowdTelemetryReport_largeBacklogIsReportedInBatches(t *testing.T) {
 	defer server.Close()
 	ConfigureLazySoftCloud(server.URL, "")
 	t.Cleanup(func() { ConfigureLazySoftCloud("", "") })
-	if err := SetCrowdTelemetryOptIn(true); err != nil {
+	if err := ConsentCrowdTelemetry("zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	total := crowdReportBatchLimit + 7

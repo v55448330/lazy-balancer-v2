@@ -754,6 +754,17 @@ func (s *ClusterService) loadSnapshotGlobalSettings(ctx context.Context, store s
 	snapshot.BasicSettings.AutoBackupDay = &abDay
 	snapshot.BasicSettings.AutoBackupKeep = &abKeep
 	snapshot.BasicSettings.AutoBackupSections = &abSections
+	// 云备份三设置列随 users 节同步（同上口径：指针装载 + COALESCE 兜底恒携带）。
+	var cbEnabled bool
+	var cbInterval, cbKeep int
+	if err := store.QueryRowContext(ctx, `SELECT COALESCE(cloud_backup_enabled,?), COALESCE(cloud_backup_interval_hours,?), COALESCE(cloud_backup_keep,?)
+		FROM global_config WHERE id=1`,
+		db.DefaultCloudBackupEnabled, db.DefaultCloudBackupIntervalHours, db.DefaultCloudBackupKeep).Scan(&cbEnabled, &cbInterval, &cbKeep); err != nil {
+		return fmt.Errorf("读取云备份设置: %w", err)
+	}
+	snapshot.BasicSettings.CloudBackupEnabled = &cbEnabled
+	snapshot.BasicSettings.CloudBackupIntervalHours = &cbInterval
+	snapshot.BasicSettings.CloudBackupKeep = &cbKeep
 	// 威胁库任务级排程三列随 users 节同步（镜像
 	// 自动备份组：指针装载+COALESCE 兜底恒携带，升主即生效）。
 	var threatAuto bool

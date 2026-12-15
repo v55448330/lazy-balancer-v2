@@ -453,6 +453,14 @@ func TestCloudHeartbeatMetrics_readsLocalState(t *testing.T) {
 	insertSecurityEventForCrowd(t, "203.0.113.7", "waf", "blocked", "949110", "/a")
 	insertSecurityEventForCrowd(t, "203.0.113.8", "tcp", "blocked", "", "/b")
 	insertSecurityEventForCrowd(t, "203.0.113.9", "waf", "logged", "949110", "/c")
+	// 云端覆盖判定消费启用策略实际选择的包，而不是已安装版本串；禁用策略和畸形行不参与。
+	if _, err := db.DB.Exec(`INSERT INTO security_policies (name,mode,anomaly_threshold,crs_rule_groups,enabled,rule_pack_refs) VALUES
+		('p1','blocking',80,'[]',1,'[{"pack_id":"cve"}]'),
+		('p2','blocking',80,'[]',0,'[{"pack_id":"disabled-pack"}]'),
+		('p3','blocking',80,'[]',1,'not-json'),
+		('p4','blocking',80,'[]',1,'[{"pack_id":"api-shield"}]')`); err != nil {
+		t.Fatal(err)
+	}
 
 	metrics := CloudHeartbeatMetrics()
 	if metrics.SlaveCount != 1 {
@@ -469,6 +477,9 @@ func TestCloudHeartbeatMetrics_readsLocalState(t *testing.T) {
 	}
 	if metrics.RulePackVersion != "api-shield@2026.11.20,cve@2026.12.14" {
 		t.Errorf("规则包版本串不符: %q", metrics.RulePackVersion)
+	}
+	if got := strings.Join(metrics.RulePacks, ","); got != "api-shield,cve" {
+		t.Errorf("启用策略实际选择的规则包=%q，应为 api-shield,cve（去重、排除禁用）", got)
 	}
 	if metrics.CPUPercent != 12.5 {
 		t.Errorf("CPU 取自宿主快照: %v", metrics.CPUPercent)

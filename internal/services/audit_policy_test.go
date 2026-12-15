@@ -134,8 +134,9 @@ func TestTaskTriggerSelfRecordsAudit_familySplit(t *testing.T) {
 	}
 	// When/Then 14 个非自记可触发族报告 false（handler 显式补记「触发/任务监控」）
 	handlerRecorded := []string{"config-watchdog", "maintenance-retention", "cert-scan", "cert-manual-poll", "cert-waiting-ca", "autoban", "notification-daily-report", "notification-delivery-retention", "notification-apikey-expiry", "notification-node-stats-report",
-		// 云端任务族（2026-12-15）：四个循环族任务体零审计，手动触发由 handler 补记。
-		"commercial-ip-feed", "rule-pack-update", "crowd-telemetry-report", "release-check"}
+		// 云端任务族（2026-12-15）：七个循环族任务体零审计，手动触发由 handler 补记。
+		"commercial-ip-feed", "rule-pack-update", "crowd-telemetry-report", "release-check",
+		"rule-stats-report", "cloud-backup", "license-expiry-check"}
 	for _, id := range handlerRecorded {
 		if TaskTriggerSelfRecordsAudit(id) {
 			t.Fatalf("非自记族 %s 应报告 false（任务体零审计，handler 不补记则手动触发无痕）", id)

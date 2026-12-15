@@ -222,14 +222,29 @@ func (h *Handlers) respondLicenseSyncError(c *gin.Context, err error) {
 	}
 }
 
+// LicenseCrowdConsent GET /license/crowd-consent(admin)：当前要求的隐私授权文本
+// 版本、本机最近一次同意记录与云端回报的上报区域。授权文本本身只在前端词条。
+func (h *Handlers) LicenseCrowdConsent(c *gin.Context) {
+	view := services.CrowdConsentStatus()
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
+		"text_version": view.TextVersion,
+		"consented":    view.Consented,
+		"region":       services.CrowdTelemetryStatus().Region,
+	}})
+}
+
 // LicenseCrowdTelemetry PUT /license/crowd-telemetry(admin，主节点)：众包情报
-// 上报的自愿开关。开启需要授权含该特性；调度随之启停。
+// 上报的自愿开关。开启必须携带当前版本的授权文本（用户已在弹框里勾选同意），
+// 节点记录同意时间与界面语言；关闭可选择同时请求云端删除已上报的观测。
 func (h *Handlers) LicenseCrowdTelemetry(c *gin.Context) {
 	if !requireMasterNode(c) {
 		return
 	}
 	var req struct {
-		OptIn bool `json:"opt_in"`
+		OptIn          bool   `json:"opt_in"`
+		ConsentVersion string `json:"consent_version,omitempty"`
+		DeleteReported bool   `json:"delete_reported,omitempty"`
+		Locale         string `json:"locale,omitempty"`
 	}
 	if !guardConfiguredJSONBody(c) {
 		return
@@ -238,20 +253,44 @@ func (h *Handlers) LicenseCrowdTelemetry(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
 		return
 	}
-	if err := services.SetCrowdTelemetryOptIn(req.OptIn); err != nil {
-		if errors.Is(err, services.ErrLazySoftCrowdUnavailable) {
-			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.crowdTelemetryUnavailable"))
-			return
-		}
-		c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "common.serverInternalError"))
+	if req.OptIn && !services.CrowdTelemetryEligible() {
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.crowdTelemetryUnavailable"))
 		return
 	}
-	stateLabel := "关闭"
-	if req.OptIn {
-		stateLabel = "开启"
+	if req.OptIn && strings.TrimSpace(req.ConsentVersion) != services.CrowdConsentTextVersion {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.crowdConsentRequired"))
+		return
 	}
-	recordAudit(c, "更新", "授权", services.AuditRawDetail("众包情报上报："+stateLabel) /* audit-detail raw */)
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"crowd_telemetry": services.CrowdTelemetryStatus()}})
+	deleted := 0
+	var err error
+	if req.OptIn {
+		err = services.ConsentCrowdTelemetry(req.Locale)
+	} else {
+		deleted, err = services.WithdrawCrowdTelemetry(req.DeleteReported)
+	}
+	if err != nil {
+		switch {
+		case errors.Is(err, services.ErrLazySoftCrowdUnavailable):
+			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.crowdTelemetryUnavailable"))
+		case services.IsCloudUnreachableError(err):
+			c.JSON(http.StatusBadGateway, apimsg.Envelope(http.StatusBadGateway, "license.cloudUnreachable"))
+		default:
+			c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "common.serverInternalError"))
+		}
+		return
+	}
+	detail := "众包情报上报：关闭"
+	if req.OptIn {
+		detail = "众包情报上报：同意隐私授权并开启"
+	} else if req.DeleteReported {
+		detail = "众包情报上报：关闭并请求删除已上报记录"
+	}
+	recordAudit(c, "更新", "授权", services.AuditRawDetail(detail) /* audit-detail raw */)
+	data := gin.H{"crowd_telemetry": services.CrowdTelemetryStatus(), "consent": services.CrowdConsentStatus()}
+	if !req.OptIn {
+		data["delete_requested"] = deleted
+	}
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: data})
 }
 
 // ---- 云端指令宿主 ----

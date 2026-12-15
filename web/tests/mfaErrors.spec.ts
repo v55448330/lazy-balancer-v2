@@ -191,6 +191,7 @@ test('MFA 清单反查：middleware 全部写路由族均有清单锚点', () =>
     ['/api/v1/config/validate', '配置重载'],
     ['/api/v1/config', '基础设置'],
     ['/api/v1/license', '授权与云端内容管理（激活/导入离线授权包/同步/清除/众包开关）'],
+    ['/api/v1/settings/cloud-backup', '云备份（设置/立即备份/恢复密钥/云端恢复）'],
     ['/api/v1/settings/auto-backup', '自动备份'],
     ['/api/v1/auto-backup', '自动备份'],
     ['/api/v1/settings/oidc', 'OIDC 配置'],
@@ -204,6 +205,7 @@ test('MFA 清单反查：middleware 全部写路由族均有清单锚点', () =>
     ['/api/v1/security/block-pages', '拦截页面'],
     ['/api/v1/security/ip-lists', 'IP 名单'],
     ['/api/v1/security/autoban', '自动封禁'],
+    ['/api/v1/security/events/:id/false-positive', '规则误报反馈标记'],
     ['/api/v1/rules/batch-block-pages', '拦截页面'],
     // 规则族锚点用该组 item「复制」：原锚点「负载规则」与分组标题同名，只由
     // 标题满足——该组 items 全删后反查仍绿。items 是裸动词（创建/编辑/…/复制），
@@ -280,7 +282,9 @@ const MFA_SCOPE_I18N_TABLE: Record<string, string> = {
   "scopeApiKeyMgmt": "API 密钥创建/启停/删除（含自己的）",
   "scopeAutobanConfig": "自动封禁配置",
   "scopeSecurityTestReal": "安全策略测试（真实请求）",
+  "scopeFalsePositiveMark": "规则误报反馈标记",
   "scopeLicenseCloud": "授权与云端内容管理（激活/导入离线授权包/同步/清除/众包开关）",
+  "scopeCloudBackup": "云备份（设置/立即备份/恢复密钥/云端恢复）",
   "scopeBlockPageCrud": "拦截页面增删改",
   "scopeCaProviderChangeTest": "CA 提供商修改/测试",
   "scopeCaddyService": "Caddy 服务启动/停止/重启",
@@ -341,9 +345,9 @@ const MFA_SCOPE_I18N_TABLE: Record<string, string> = {
 const MFA_SCOPE_KEY_LAYOUT: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['scopeGroupRules', ['scopeCreate', 'scopeEdit', 'scopeDelete', 'scopeEnable', 'scopeDisable', 'scopeDuplicate']],
   ['scopeGroupCertDns', ['scopeDnsConfigCrud', 'scopeCertConfigCrud', 'scopeDnsCredentialTest', 'scopeCaProviderChangeTest', 'scopeTriggerIssue', 'scopeCertJobRetryDelete']],
-  ['scopeGroupSecurity', ['scopeSecurityPolicyCrud', 'scopeCustomRuleCrud', 'scopeBlockPageCrud', 'scopeIpListCrud', 'scopeLibUpdate', 'scopeThreatCrawlerUpdate', 'scopeAutobanConfig', 'scopeSecurityTestReal']],
+  ['scopeGroupSecurity', ['scopeSecurityPolicyCrud', 'scopeCustomRuleCrud', 'scopeBlockPageCrud', 'scopeIpListCrud', 'scopeLibUpdate', 'scopeThreatCrawlerUpdate', 'scopeAutobanConfig', 'scopeSecurityTestReal', 'scopeFalsePositiveMark']],
   ['scopeGroupUsersKeys', ['scopeUserCrud', 'scopeProfileUpdate', 'scopeApiKeyMgmt', 'scopeMfaReset', 'scopeRecoveryCodes']],
-  ['scopeGroupSystem', ['scopeSettingsSave', 'scopeLicenseCloud', 'scopeConfigReloadValidate', 'scopeConfigImport', 'scopeConfigExportBackup', 'scopeAdminTls', 'scopeOidcConfig', 'scopeCaddyService', 'scopeRawCaddyOverwrite', 'scopeTaskMonitor', 'scopeSystemRestart']],
+  ['scopeGroupSystem', ['scopeSettingsSave', 'scopeLicenseCloud', 'scopeCloudBackup', 'scopeConfigReloadValidate', 'scopeConfigImport', 'scopeConfigExportBackup', 'scopeAdminTls', 'scopeOidcConfig', 'scopeCaddyService', 'scopeRawCaddyOverwrite', 'scopeTaskMonitor', 'scopeSystemRestart']],
   ['scopeGroupCluster', ['scopeNodeApproval', 'scopeAccessUrl', 'scopeNodeSite', 'scopeNodeService', 'scopeForgetPin', 'scopeRegisterToken', 'scopeModeSwitch', 'scopeManualSync', 'scopeClusterSync', 'scopeReplicaLogin']],
   ['scopeGroupNotify', ['scopeNotifyChannelCrud', 'scopeNotifyQQBind', 'scopeNotifyFeishuPair', 'scopeNotifySubs', 'scopeNotifyRules', 'scopeNotifyDeliveryResend', 'scopeNotifySettings', 'scopeMcpSessionDisconnect']],
 ]

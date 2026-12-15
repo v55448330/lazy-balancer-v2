@@ -10,10 +10,18 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { parseToRgb } from 'polished'
 
 import { member, code } from './_helpers.ts'
+import { threatGlobeBackground } from '../src/utils/threatTokens.ts'
 
 const globeSrc = code('src/utils/threatGlobe.ts')
+
+test('globe.gl 背景色必须能被其实际使用的 polished 解析器接受', () => {
+  // 判别自检：v2.4.6 的 transparent 在该解析器中必红，而不是仅断言一个新常量。
+  assert.throws(() => parseToRgb('transparent'))
+  assert.deepEqual(parseToRgb(threatGlobeBackground), { red: 2, green: 7, blue: 19, alpha: 0 })
+})
 
 // member() 的可判定前置：切片必须真的包含嵌套块。缩进启发式会在函数内第一个
 // 内层块收尾处截断，块内 banned 标记的 doesNotMatch 断言会假绿——这里先证明

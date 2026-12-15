@@ -120,6 +120,9 @@ var taskDisplayKeys = map[string]string{
 	"rule-pack-update":       "task.rulePackUpdate",
 	"crowd-telemetry-report": "task.crowdTelemetry",
 	"release-check":          "task.releaseCheck",
+	"rule-stats-report":      "task.ruleStatsReport",
+	"cloud-backup":           "task.cloudBackup",
+	"license-expiry-check":   "task.licenseExpiryCheck",
 }
 
 // taskDisplayKey 返回任务族显示名稳定码；未登记返回空串（前端回落中文母本名）。

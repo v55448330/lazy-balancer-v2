@@ -159,7 +159,8 @@ func TestInitTaskEngine_nonExemptTasksLoopOn(t *testing.T) {
 	// 角色门（roleAllows）在执行面拦停主节点，**不设** loopEnabled——把它列进
 	// 豁免会让「从节点上报永不调度」的装配缺口重新静默通过。
 	// crowd-telemetry-report 同 autoban：调度唯一前提=用户自愿且授权含该特性（业务驱动）。
-	exempt := map[string]bool{"cert-waiting-ca": true, "autoban": true, "auto-backup": true, CrowdTelemetryTaskID: true}
+	// cloud-backup 同 autoban：业务驱动任务——调度唯一前提=设置开启且授权含云端能力。
+	exempt := map[string]bool{"cert-waiting-ca": true, "autoban": true, "auto-backup": true, CrowdTelemetryTaskID: true, CloudBackupTaskID: true}
 	for _, meta := range te.DescribeAll() {
 		if meta.Kind == taskengine.KindOneshot || exempt[meta.ID] {
 			continue

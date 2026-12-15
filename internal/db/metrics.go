@@ -532,6 +532,16 @@ func initMetricsSchema(db *sql.DB) error {
 		request_body TEXT DEFAULT ''
 	);
 
+	-- 规则命中统计（节点本地）：商业规则「日期 × 规则号」的拦截次数与误报反馈数，
+	-- 随云端代理心跳上报；不含来源 IP、域名或 URI。
+	CREATE TABLE IF NOT EXISTS lazysoft_rule_hit_stats (
+		day TEXT NOT NULL,
+		rule_id TEXT NOT NULL,
+		hits INTEGER NOT NULL DEFAULT 0,
+		false_positives INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (day, rule_id)
+	);
+
 	CREATE INDEX IF NOT EXISTS idx_security_events_time ON security_events(event_time DESC);
 	CREATE INDEX IF NOT EXISTS idx_security_events_rule ON security_events(rule_caddy_id);
 	CREATE INDEX IF NOT EXISTS idx_security_events_action_time ON security_events(action, event_time DESC);

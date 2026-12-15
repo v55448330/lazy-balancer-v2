@@ -132,12 +132,18 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"POST /api/v1/settings/oidc/test": AuditPolicyExplicit,
 	// 授权与云端（专业版）：handler 显式记录（激活/导入授权/清除授权/同步/众包开关）
 	// 与策略规则包选择（更新·安全策略）。
-	"POST /api/v1/license/activate":                AuditPolicyExplicit,
-	"POST /api/v1/license/offline":                 AuditPolicyExplicit,
-	"POST /api/v1/license/deactivate":              AuditPolicyExplicit,
-	"POST /api/v1/license/sync":                    AuditPolicyExplicit,
-	"PUT /api/v1/license/crowd-telemetry":          AuditPolicyExplicit,
-	"PUT /api/v1/security/policies/:id/rule-packs": AuditPolicyExplicit,
+	"POST /api/v1/license/activate":       AuditPolicyExplicit,
+	"POST /api/v1/license/offline":        AuditPolicyExplicit,
+	"POST /api/v1/license/deactivate":     AuditPolicyExplicit,
+	"POST /api/v1/license/sync":           AuditPolicyExplicit,
+	"PUT /api/v1/license/crowd-telemetry": AuditPolicyExplicit,
+	// 云备份与规则误报（2026-12-15）：handler 显式记审计（更新/还原/标记）；
+	// 立即备份经 TriggerTaskAsync 的审计上下文归人。
+	"PUT /api/v1/settings/cloud-backup":               AuditPolicyExplicit,
+	"POST /api/v1/settings/cloud-backup/run":          AuditPolicyExplicit,
+	"POST /api/v1/settings/cloud-backup/restore":      AuditPolicyExplicit,
+	"POST /api/v1/security/events/:id/false-positive": AuditPolicyExplicit,
+	"PUT /api/v1/security/policies/:id/rule-packs":    AuditPolicyExplicit,
 	// 大屏流量采集租约：UI 生命周期内部动作（打开申请/关闭释放），
 	// 高频且无安全语义，显式跳过审计。
 	"POST /api/v1/security/overview/threat-screen/collector":   AuditPolicySkip,
@@ -150,10 +156,12 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"POST /api/v1/auto-backup/:id/restore": AuditPolicyExplicit,
 	"POST /api/v1/config/preview":          AuditPolicySkip,
 	"POST /api/v1/config/import/validate":  AuditPolicySkip,
-	"PUT /api/v1/config":                   AuditPolicyExplicit,
-	"PUT /api/v1/admin-tls":                AuditPolicyExplicit,
-	"POST /api/v1/admin-tls/inspect":       AuditPolicySkip,
-	"POST /api/v1/system/restart":          AuditPolicyGeneric,
+	// 云备份还原预览：只解密与校验、不落库，明确不留痕（真正还原才记审计）。
+	"POST /api/v1/settings/cloud-backup/restore/preview": AuditPolicySkip,
+	"PUT /api/v1/config":             AuditPolicyExplicit,
+	"PUT /api/v1/admin-tls":          AuditPolicyExplicit,
+	"POST /api/v1/admin-tls/inspect": AuditPolicySkip,
+	"POST /api/v1/system/restart":    AuditPolicyGeneric,
 	// 任务监控（v2.3.4）：toggle/cancel/control 三操作 handler 均显式留痕。
 	// 任务触发：升为 Explicit——Skip 前提「任务体 defer
 	// 单记」随 v2.0 可触发族扩容失效（时仅 3 自记族；现注册全集 29 族中
@@ -252,7 +260,9 @@ var readOnlyWriteRoutes = map[string]struct{}{
 	"POST /api/v1/certificates/jobs/current": {},
 	"POST /api/v1/certificates/parse":        {},
 	"POST /api/v1/config/import/validate":    {},
-	"POST /api/v1/config/preview":            {},
+	// 云备份还原预览：只做解密与校验、不落库（与导入校验同口径，明确不留痕）。
+	"POST /api/v1/settings/cloud-backup/restore/preview": {},
+	"POST /api/v1/config/preview":                        {},
 	// 2026-09-10 裁定(全项目审计·权限模型执行缺口,同日用户终裁):仅移除
 	// admin-tls/inspect——上传/解析管理面 TLS 证书属管理面编辑流,非管理员禁用。
 	// certificate-configs 两条 test 路由已移出

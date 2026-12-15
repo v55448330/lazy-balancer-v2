@@ -345,6 +345,10 @@ func run() error {
 		_, err := h.RunAutoBackupOnce(ctx, trigger, operator, engineRunID)
 		return err
 	})
+	// 云备份的导出器与密钥目录同样必须先于 InitTaskEngine 装配：任务体只经
+	// 这里取配置导出包，密钥文件落数据目录 license/ 下。
+	services.SetCloudBackupDataDir(cfg.DataDir)
+	services.SetCloudBackupExporter(h.ExportLbbakForCloudBackup)
 	// 威胁库依赖（reloader/投影回调/manager 单例）必须先于
 	// InitTaskEngine 装配——引擎启动即按 due 槽调度 threat，manager nil 曾让
 	// Run 落 success（威胁库永不更新且缺陷不可见）。与 auto-backup executor

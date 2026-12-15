@@ -1066,7 +1066,22 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.POST("/license/offline", h.LicenseImportOffline)
 				admin.POST("/license/deactivate", h.LicenseDeactivate)
 				admin.PUT("/license/crowd-telemetry", h.LicenseCrowdTelemetry)
+				admin.GET("/license/crowd-consent", h.LicenseCrowdConsent)
 				admin.POST("/license/sync", h.LicenseSync)
+
+				// Cloud backup (professional edition): the node encrypts the
+				// export before upload; restore decrypts locally and reuses the
+				// same preview/restore chain as local backups.
+				admin.GET("/settings/cloud-backup", h.CloudBackupSettings)
+				admin.PUT("/settings/cloud-backup", h.UpdateCloudBackupSettings)
+				admin.POST("/settings/cloud-backup/run", h.RunCloudBackupNow)
+				admin.GET("/settings/cloud-backup/recovery-key", h.CloudBackupRecoveryKey)
+				admin.POST("/settings/cloud-backup/restore/preview", h.CloudBackupRestorePreview)
+				admin.POST("/settings/cloud-backup/restore", h.CloudBackupRestore)
+
+				// Rule quality feedback: a blocked event flagged as a false
+				// positive only counts towards its rule id.
+				admin.POST("/security/events/:id/false-positive", h.SecurityEventFalsePositive)
 
 				// Notification center admin: credentials/switches/thresholds
 				// (secret values are never echoed back; handler re-checks

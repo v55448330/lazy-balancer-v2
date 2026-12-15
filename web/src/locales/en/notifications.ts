@@ -79,6 +79,8 @@ export default {
         'task.manual_action': 'Task manual action',
         'notify.channel_changed': 'Notification channel changed',
         'notify.rule_changed': 'Notification rule changed',
+        'license.expiring_soon': 'License expiring soon',
+        'license.update_service_expired': 'Update service expired',
       },
       // 事件说明多语言（键=事件 ID；后端 catalog_descriptions.go 中文为单源）
       eventDescriptions: {
@@ -153,9 +155,12 @@ export default {
         'task.succeeded': 'Alerts when any type of task succeeds, with its type and name. Off by default.',
         'task.failed': 'Alerts when any type of task fails, with its type, name, and error summary.',
         'task.manual_action': 'Alerts when a user manually triggers, starts/stops, or cancels a task.',
+        'license.expiring_soon': 'Reminds daily while a Pro license is within 30 days of expiry, until renewed or deactivated.',
+        'license.update_service_expired': 'Reminds when the update-service term of a perpetual license ends; features keep working but rule packs and intel feeds stop updating.',
       },
       eventGroups: {
         '认证': 'Authentication',
+        '授权': 'License',
         '配置': 'Configuration',
         '安全': 'Security',
         '证书': 'Certificates',

@@ -158,7 +158,7 @@ type Descriptor struct {
 
 已删除：`SilentProbes`/`RecordFailuresOnly`/`SignalledWork`/`AsKind`/`Cadence`/`Singleton`——Kind 单独决定全部行为；`ToggleFn`/`ToggleName`（2026-10-11）——v2.0 调度开关统一（StartLoop/StopLoop）后声明族零消费退役，TaskMeta/TaskInfo 的 `toggleable`/`toggle_name` 序列化字段一并删除；`ManualRun`（勘误）——手动触发能力由 Kind 派生（DescribeAll `CanTrigger`），声明字段无消费；`TaskMeta.Enabled`（任务监控只认 `loop_on`，`Lookup/DescribeAll` 不再求值 `EnabledFn`）——`Descriptor.EnabledFn` 仍保留为 Scheduled/Periodic 调度门。
 
-## 2. 任务清单（34 注册任务；实时全集以 `DescribeAll` 为准）
+## 2. 任务清单（37 注册任务；实时全集以 `DescribeAll` 为准）
 
 ### 定时（7）——排程槽驱动，Run 纯业务
 
@@ -224,7 +224,7 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 且状态列呈现 `failed`（修复前恒 `idle`「空闲」，采集/签发静默停摆无信号）；
 显式停止调度后回 `idle`。
 
-### 循环（12）——固定间隔，每轮独立执行+记录
+### 循环（15）——固定间隔，每轮独立执行+记录
 
 | 任务 | 间隔 |
 |---|---|
@@ -239,7 +239,10 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 | commercial-ip-feed | 6h（专业版；EnabledFn=授权含 `commercial_ip` 且有云端凭据；**RunsOn=MasterOnly**） |
 | rule-pack-update | 6h（专业版；EnabledFn=授权含 `commercial_waf` 且有云端凭据；安装后重下发配置；**RunsOn=MasterOnly**） |
 | crowd-telemetry-report | 10min（专业版；业务驱动任务——调度唯一前提=用户自愿且授权含 `crowd_telemetry`，Descriptor 无 EnabledFn；**RunsOn=MasterOnly**） |
-| release-check | 6h（EnabledFn=已配置云端签名公钥；RoleAny；验签通过才暴露「有更新」） |
+| release-check | 6h（EnabledFn=已配置云端签名公钥；RoleAny；验签通过才暴露「有更新」；通道暂无版本与云端不可达记为检查结果、不算任务失败；更新服务到期后不再提示更新） |
+| rule-stats-report | 24h（专业版；EnabledFn=授权含 `commercial_waf`；汇总昨日商业规则「日期 × 规则号」的拦截次数与误报反馈，随云端代理心跳上报，不含 IP、域名与 URI；**RunsOn=MasterOnly**） |
+| cloud-backup | 6h/12h/24h/48h/168h（专业版；业务驱动任务——调度唯一前提=设置开启且授权含 `cloud_mgmt` 并有节点凭据，设置三列随 users 节同步；节点侧加密后分块上传，云端零知识；**RunsOn=MasterOnly**） |
+| license-expiry-check | 24h（专业版；EnabledFn=授权有效；RoleAny；按年授权到期前 30 天与永久授权更新服务到期后，每天经通知中心提醒一次，去重在发布侧） |
 
 
 另：cert-job 动态行（`cert_jobs` 表逐单镜像）为签发工作项视图，不入引擎注册表。
@@ -341,7 +344,7 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 
 ### 4.2 业务开关与调度开关同源（2026-10-17 用户裁定）
 
-七个业务驱动任务（threat/CRS/IP2Region/crawlerbot-update/auto-backup/autoban/crowd-telemetry-report）的业务启用状态**就是调度任务本身**，因此业务开关与引擎调度开关必须双向同源：
+八个业务驱动任务（threat/CRS/IP2Region/crawlerbot-update/auto-backup/autoban/crowd-telemetry-report/cloud-backup）的业务启用状态**就是调度任务本身**，因此业务开关与引擎调度开关必须双向同源：
 
 - 业务页开启 → 写业务字段后立即 `StartLoop`；关闭 → 立即 `StopLoop`。
 - 任务监控的七个业务驱动任务调度开关**只读**：只允许查看 `loop_on`，不得从引擎或任务监控反写业务配置；非业务驱动任务仍可由任务监控启停。任务清单唯一事实源=`businessTaskDrivers`。

@@ -16,52 +16,54 @@ import "strings"
 
 // 事件 ID 常量（发布方使用；订阅矩阵 event_type 存同一字符串）。
 const (
-	EvtLoginSuccess           = "auth.login_success"
-	EvtLoginFailed            = "auth.login_failed"
-	EvtPasswordChanged        = "auth.password_changed"
-	EvtMFAChanged             = "auth.mfa_changed"
-	EvtMFAVerifyFailed        = "auth.mfa_verify_failed" // MFA 验证码校验失败（安全可观测）
-	EvtUserCreated            = "auth.user_created"
-	EvtUserDeleted            = "auth.user_deleted"
-	EvtUserStatusChanged      = "auth.user_status_changed" // 启用/禁用
-	EvtPasswordReset          = "auth.password_reset"      // 管理员重置密码
-	EvtAPIKeyCreated          = "auth.apikey_created"
-	EvtAPIKeyDeleted          = "auth.apikey_deleted"
-	EvtRuleCreated            = "cfg.rule_created"
-	EvtRuleUpdated            = "cfg.rule_updated"
-	EvtRuleDeleted            = "cfg.rule_deleted"
-	EvtRuleToggled            = "cfg.rule_toggled"
-	EvtGlobalChanged          = "cfg.global_changed"
-	EvtCaddyApplyFailed       = "cfg.caddy_apply_failed"
-	EvtCaddyRecovered         = "cfg.caddy_recovered" // 应用失败标记清除的配置恢复（仅失败→成功转变，warn）
-	EvtImportDone             = "cfg.import_done"
-	EvtImportFailed           = "cfg.import_failed"
-	EvtBackupDone             = "cfg.backup_done"
-	EvtBackupFailed           = "cfg.backup_failed"
-	EvtRestoreDone            = "cfg.restore_done"
-	EvtRestoreFailed          = "cfg.restore_failed"
-	EvtBlockedAggregate       = "sec.blocked_aggregate"
-	EvtChallengeSummary       = "sec.challenge_summary"
-	EvtCCTriggered            = "sec.cc_triggered"
-	EvtAutobanTriggered       = "sec.autoban_triggered"
-	EvtAutobanSummary         = "sec.autoban_summary"
-	EvtAutobanExpired         = "sec.autoban_expired"
-	EvtCertIssued             = "cert.issued"
-	EvtCertFailed             = "cert.failed"
-	EvtCertExpiryWarning      = "cert.expiry_warning"
-	EvtClusterOffline         = "cluster.offline"
-	EvtClusterRoleChanged     = "cluster.role_changed"
-	EvtClusterNodeJoined      = "cluster.node_joined"
-	EvtClusterNodeRemoved     = "cluster.node_removed"
-	EvtClusterSyncDrift       = "cluster.sync_drift"
-	EvtStartupCompleted       = "sys.startup_completed"
-	EvtStartupAbnormal        = "sys.startup_abnormal"
-	EvtDailyReport            = "sys.daily_report"
-	EvtNotifyChannelDown      = "notify.channel_down"      // 通道掉线自监控（走其它还活着的通道告警）
-	EvtNotifyChannelRecovered = "notify.channel_recovered" // 通道恢复（与掉线成对）
-	EvtTaskSucceeded          = "task.succeeded"           // 任意类型任务执行成功
-	EvtTaskFailed             = "task.failed"              // 任意类型任务执行失败
-	EvtAPIKeyExpiryWarning    = "apikey.expiry_warning"    // API 密钥临期预警
+	EvtLoginSuccess                = "auth.login_success"
+	EvtLoginFailed                 = "auth.login_failed"
+	EvtPasswordChanged             = "auth.password_changed"
+	EvtMFAChanged                  = "auth.mfa_changed"
+	EvtMFAVerifyFailed             = "auth.mfa_verify_failed" // MFA 验证码校验失败（安全可观测）
+	EvtUserCreated                 = "auth.user_created"
+	EvtUserDeleted                 = "auth.user_deleted"
+	EvtUserStatusChanged           = "auth.user_status_changed" // 启用/禁用
+	EvtPasswordReset               = "auth.password_reset"      // 管理员重置密码
+	EvtAPIKeyCreated               = "auth.apikey_created"
+	EvtAPIKeyDeleted               = "auth.apikey_deleted"
+	EvtRuleCreated                 = "cfg.rule_created"
+	EvtRuleUpdated                 = "cfg.rule_updated"
+	EvtRuleDeleted                 = "cfg.rule_deleted"
+	EvtRuleToggled                 = "cfg.rule_toggled"
+	EvtGlobalChanged               = "cfg.global_changed"
+	EvtCaddyApplyFailed            = "cfg.caddy_apply_failed"
+	EvtCaddyRecovered              = "cfg.caddy_recovered" // 应用失败标记清除的配置恢复（仅失败→成功转变，warn）
+	EvtImportDone                  = "cfg.import_done"
+	EvtImportFailed                = "cfg.import_failed"
+	EvtBackupDone                  = "cfg.backup_done"
+	EvtBackupFailed                = "cfg.backup_failed"
+	EvtLicenseExpiringSoon         = "license.expiring_soon"          // 按年授权到期前 30 天，每日最多一条
+	EvtLicenseUpdateServiceExpired = "license.update_service_expired" // 永久授权的更新服务到期
+	EvtRestoreDone                 = "cfg.restore_done"
+	EvtRestoreFailed               = "cfg.restore_failed"
+	EvtBlockedAggregate            = "sec.blocked_aggregate"
+	EvtChallengeSummary            = "sec.challenge_summary"
+	EvtCCTriggered                 = "sec.cc_triggered"
+	EvtAutobanTriggered            = "sec.autoban_triggered"
+	EvtAutobanSummary              = "sec.autoban_summary"
+	EvtAutobanExpired              = "sec.autoban_expired"
+	EvtCertIssued                  = "cert.issued"
+	EvtCertFailed                  = "cert.failed"
+	EvtCertExpiryWarning           = "cert.expiry_warning"
+	EvtClusterOffline              = "cluster.offline"
+	EvtClusterRoleChanged          = "cluster.role_changed"
+	EvtClusterNodeJoined           = "cluster.node_joined"
+	EvtClusterNodeRemoved          = "cluster.node_removed"
+	EvtClusterSyncDrift            = "cluster.sync_drift"
+	EvtStartupCompleted            = "sys.startup_completed"
+	EvtStartupAbnormal             = "sys.startup_abnormal"
+	EvtDailyReport                 = "sys.daily_report"
+	EvtNotifyChannelDown           = "notify.channel_down"      // 通道掉线自监控（走其它还活着的通道告警）
+	EvtNotifyChannelRecovered      = "notify.channel_recovered" // 通道恢复（与掉线成对）
+	EvtTaskSucceeded               = "task.succeeded"           // 任意类型任务执行成功
+	EvtTaskFailed                  = "task.failed"              // 任意类型任务执行失败
+	EvtAPIKeyExpiryWarning         = "apikey.expiry_warning"    // API 密钥临期预警
 	// ── 2026-11-21 用户裁定「全部都做」：写操作通知事件查漏补缺（T1+T2 全量）──
 	EvtCaddyLifecycle         = "cfg.caddy_lifecycle"           // Caddy 启动/停止/重启
 	EvtOIDCChanged            = "cfg.oidc_changed"              // OIDC 单点登录配置（动作参数）
@@ -125,6 +127,8 @@ var catalog = []catalogEntry{
 	{EvtImportFailed, LevelCritical, true, "配置导入失败", "配置导入失败：%s"},
 	{EvtBackupDone, LevelInfo, false, "自动备份完成", "自动备份完成：%s"},
 	{EvtBackupFailed, LevelCritical, true, "自动备份失败", "自动备份失败：%s"},
+	{EvtLicenseExpiringSoon, LevelWarn, true, "授权即将到期", "专业版授权将于 %s 到期（剩余 %s 天），请及时续期。"},
+	{EvtLicenseUpdateServiceExpired, LevelWarn, true, "更新服务已到期", "永久授权的内容更新服务于 %s 到期：功能保留，规则包与情报库不再更新。"},
 	{EvtRestoreDone, LevelInfo, false, "还原完成", "%s 完成了配置还原"},
 	{EvtRestoreFailed, LevelCritical, true, "还原失败", "配置还原失败：%s"},
 	{EvtBlockedAggregate, LevelInfo, true, "拦截事件聚合", "%s内拦截 %s 次 / 挑战 %s 次 / 自动封禁 %s 次（TOP 规则：%s；TOP IP：%s；TOP 路径：%s）"},
@@ -232,6 +236,8 @@ func catalogGroup(id string) string {
 		return "安全"
 	case strings.HasPrefix(id, "cert."):
 		return "证书"
+	case strings.HasPrefix(id, "license."):
+		return "授权"
 	case strings.HasPrefix(id, "cluster."):
 		return "集群"
 	case strings.HasPrefix(id, "task."):

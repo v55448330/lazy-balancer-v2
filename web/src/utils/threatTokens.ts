@@ -59,3 +59,7 @@ export const threatAlpha = (hex: string, alpha: number): string => {
   const b = parseInt(full.slice(4, 6), 16)
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
+
+// globe.gl 经 polished 解析背景色；CSS 关键字 transparent 在该解析器中非法。
+// 透明色从既有背景令牌派生，保持视觉不变，也避免引擎色值与 CSS 各自维护。
+export const threatGlobeBackground = threatAlpha(threatTokens.bg, 0)

@@ -621,7 +621,7 @@ page-sizes=`10/20/50/100`，容器 `.ds-table__pager` 右对齐、上距 16）�
 - **DS-TB-4** 行高 52、单元格 12×16、表头 44（CDP 断言见 `check:row-align`）。✅
 - **DS-TB-5** 列表表 stripe；键值详情表可 `ds-table--plain`（未强制改造，随 B4 颜色批收口）。✅（保持现状，不再逐表改造）
 - **DS-TB-6** 空态口径（2026-12-07 用户裁定，措辞对齐落地，见 §27.42）：禁裸 `<el-empty>` 与 `empty-text=""`；图文空态用 `EmptyState`；表格内允许**非空** `:empty-text` 的纯文本空态（EP 默认或一句话文案，不配图）；密钥页主表是有意保留的纯文本例外（`keysAccessOverview.spec.ts` 钉住）。✅（守卫 `dsTable.spec` DS-TB-5/6：裸 el-empty、空串、`#empty` 槽三种形态）
-- **DS-TB-7** 分页单源（`<el-pagination>` 只在 TablePager；无自建 `*-pagination` 容器类）。**分页行说明位**（2026-12-03 用户裁定）：只经 `TablePager` 的 `#notes` 插槽（`el-text` small / `StatusTag`+悬停指引），说明只在位内换行、分页器恒在行尾；页面不得把说明直接放在分页器旁（操作日志页曾因整句提示把分页器挤到第二行左侧）。✅
+- **DS-TB-7** 分页单源（`<el-pagination>` 只在 TablePager；无自建 `*-pagination` 容器类）。**分页行说明位**（2026-12-03 用户裁定；2026-12-16 纳入日志统计）：说明与 `LogStorageBar` 只经 `TablePager` 的 `#notes` 插槽，说明只在位内换行、分页器恒在行尾；页面不得把说明或日志统计直接放在分页器旁，也不得另建页脚 flex 或用 `margin-right:auto` 拼接（操作日志整句提示曾把分页器挤到第二行；安全/操作日志的统计条曾因双页脚链路与分页器错位）。说明位正文与分页器统一 13px，`LogStorageBar` 继承该字号；徽标保持组件自身语义尺寸。✅
 - **DS-TB-8** 操作列（含无表头 `label=""` 单按钮操作列，如弹框内删除/查看列）必须包 `.row-actions`、按钮 `size="small"`，且无表头文字操作列固定 `width >= 80`（扣除 `2×16px` `--cell-pad-x` 后留足 `≥48px` 内容宽，确保中英文「删除 / Delete / 查看 / View」不截断且与 28px 行内控件中线对齐）；定义只在 main.css；`.op-buttons` 已删除。✅
 - **DS-TB-9** 加载态统一 EP `v-loading`；遮罩底色单源 main.css，组件禁写。✅
 - **DS-TB-10** 高度 ∈ {240,360,480} 或 `TABLE_HEIGHT`。✅
@@ -2065,3 +2065,50 @@ CDP 前后数值见交付报告。
 
 - **背景**：仪表盘实时流量图与规则历史统计流量图在接入 `chartBase` 时将 `formatter` 误置于 `yExtra` 顶层（ECharts 忽略顶层 `yAxis.formatter`，仅消费 `yAxis.axisLabel.formatter`），导致纵轴退化为纯字节数字；同次迁移还将历史统计两图的 `interval` 误置于 `xAxisExtra` 顶层；同时历史流量图缺失 `tooltipFormatter` 致悬浮提示显示原始字节数。根本诱因是 `chartBase.ts` 的轴扩展参数使用宽松的 `Record<string, unknown>` 绕过了类型检查。
 - **规则**：`chartBase.ts` 的数值轴/类目轴扩展参数必须绑定 ECharts 精确轴选项类型（禁止退回 `Record<string, unknown>`），编译期即拒绝非法顶层键；全站图表页 `yExtra`/`xExtra` 禁止顶层 `formatter`、`xAxisExtra` 禁止顶层 `interval`（守卫 `tests/dsChart.spec.ts` DS-CH-14）；流量/字节类图表的纵轴与 Tooltip 必须成对使用站内单源 `formatBytes`（速率图用 `${formatBytes(v)}/s`，累计增量图用 `formatBytes(v)`，缺口 `null` 显示 `-`）。
+
+## 27.45 设置页归属收口、众包同意弹框、试点规则标记（2026-12-15）
+
+> 来源：LazySoft v2 设计（授权状态卡增期限/更新服务，云端内容卡拆走、版本更新收口基础设置、
+> 众包开关迁基础设置 › 安全防护、云备份卡进备份域）。三条新条款均带源码级守卫。
+
+### 27.45.1 条款
+
+- **DS-P-10 设置页归属：一个概念一个入口**。设置域内每个概念只有一个渲染入口：
+  版本更新 = 基础设置（`useUpdateCheck` 全设置域恰一次消费）；众包开关 = 基础设置 ›
+  安全防护（`PUT /license/crowd-telemetry` 全设置域唯一写点）；商业规则包与情报库的
+  版本/条数 = 安全 › 策略编辑器（情报库版本行挂在引用 IP 名单选择下方）；授权页只剩
+  授权状态、激活与云端连接一行（地址 + 签名公钥 + 测试连接）。授权页不得再渲染版本
+  更新卡、云端内容卡与众包卡。
+  守卫：`tests/settingsPages.spec.ts` DS-P-10（跨设置视图扫描 useUpdateCheck 消费面与
+  crowd 写点唯一性）+ `tests/licenseSettings.spec.ts`（授权页负钉 releaseCard/cloudCard/
+  crowdTelemetry/ipFeed 与 `/system/info`）。
+- **DS-DG-12 众包隐私同意弹框**。`CrowdConsentDialog` 是同意文本的唯一载体：正文
+  列点固定六条（上报内容 / 不上报 / 用途 / 接收方与保留期 / 生效范围 / 撤回），文案仅来自
+  词条 `app.settings.crowdConsent.*`（区域稳定码经 `hasOwn` 词表、未登记原样回退）；
+  主按钮（同意并开启）在勾选「我已阅读并同意」前禁用——不勾选不能开启，组件内不发请求
+  （confirm 事件交宿主）；view 模式（查看授权文本）不渲染勾选与主按钮；同意确认必带
+  `consent_version`，400 `license.crowdConsentRequired` → 弹框重新打开重新确认。关闭走
+  两选一确认框（仅关闭 / 关闭并请求删除已上报记录），删除请求按回带计数 toast。
+  守卫：`tests/crowdConsentDialog.spec.ts`。
+- **DS-ST-9 试点规则标记**。商业规则包目录中 `status === 'canary'` 的规则（随包清单下发
+  的稳定码，缺省 active）必须以 `StatusTag tone="warning"` 标记「试点 · 仅记录」
+  （排除规则下拉选项内联标签，popper 挂 body 的视觉走非 scoped 块 `.rule-pack-rule-option`），
+  包级 meta 行同时给试点计数「试点规则 {count} 条（仅记录）」；包 meta 行三参数齐备
+  （版本 / 条数 / 更新日期）。情报库版本行（`app.security.policies.common.cloudFeedLine`）
+  恰挂在信任名单与 IP 访问控制两处引用名单选择下方，数据源 `GET /license` 的 `ip_feed`。
+  守卫：`tests/canaryRuleTag.spec.ts`（zh/en 词条同批、参数化文案与两处版本行计数）。
+
+### 27.45.2 词条与跨栈对表
+
+- 众包/云备份面板审计沿用既有惯例：后端按**原文动作/资源**入库（`更新/授权`、
+  `更新/云备份`、`查看/云备份`、`还原/云备份`、`标记/安全事件`），前端词表只补
+  新词（`查看`/`标记` 动作与 `云备份` 资源，`tests/auditVocabularyPairs.spec.ts`
+  全仓扫描钉住；色调 `查看`/`标记` 显式登记为 warning，`utils/auditActionTone.ts`）。
+- 云备份「从云端恢复」的预览与本地备份还原同形（`POST /config/import/validate` 的
+  `importValidateResponse`）：版本标签按 `type`、分类计数走 `importSummaryLabel`
+  单源、`warnings` 原样列表；无自拟版本兼容字段（`error_node` 结构化节点优先按语言渲染）。
+- 任务词条：`task.cloudBackup`（云备份 / Cloud backup）与 `task.ruleStatsReport`
+  （规则命中统计 / Rule hit statistics）在 `misc.ts` taskNames 与 `common.ts` taskDesc
+  双语同批；后端 `taskDisplayKeys` 覆盖由 Go 守卫钉住。
+- 授权状态卡期限类型按后端稳定字段判定（`term_type` 缺省 = annual；`update_service_expired`
+  布尔门控内联提示，前端不算过期）。

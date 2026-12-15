@@ -1,13 +1,15 @@
 <template>
   <!-- 系统设置分页子页：Settings.vue 已提供唯一 .page 根，这里只做 .page-stack（§27.32.6）。
-       页面只读展示来自 GET /license 与 GET /system/info 的真实状态；写操作逐项反馈，
-       失败由响应拦截器按稳定键提示。 -->
+       页面只读展示来自 GET /license 的真实状态；写操作逐项反馈，失败由响应拦截器按稳定键提示。
+       「一个概念一个入口」（§27.45 DS-P-10）：版本更新在基础设置，众包开关在基础设置 › 安全防护，
+       规则包/情报库版本在安全 › 策略编辑器——本页只剩授权状态、激活与云端连接。 -->
   <div class="page-stack">
     <el-alert v-if="loadFailed" type="error" :closable="false" show-icon class="error-banner" :title="t('app.settings.license.loadFailed')">
       <el-button size="default" link type="danger" @click="load">{{ t('app.settings.license.reload') }}</el-button>
     </el-alert>
 
     <SectionCard :title="t('app.settings.license.statusCard')">
+      <el-alert v-if="status.update_service_expired === true" type="warning" :closable="false" show-icon class="mb12" :title="t('app.settings.license.updateServiceExpiredNotice')" />
       <el-form label-position="left" label-width="auto" class="page-form" @submit.prevent>
         <el-form-item :label="t('app.settings.license.edition')">
           <StatusTag :tone="licenseEditionTone(status.edition, status.active)">{{ isPro ? t('app.settings.license.editionPro') : t('app.settings.license.editionCommunity') }}</StatusTag>
@@ -19,8 +21,14 @@
         <el-form-item v-if="isPro && status.license_key" :label="t('app.settings.license.licenseKey')">
           <span class="license-code">{{ status.license_key }}</span>
         </el-form-item>
+        <el-form-item v-if="isPro" :label="t('app.settings.license.termType')">
+          <StatusTag tone="info">{{ termLabel }}</StatusTag>
+        </el-form-item>
         <el-form-item v-if="isPro" :label="t('app.settings.license.expiresAt')">
           <span>{{ expiryLabel }}</span>
+        </el-form-item>
+        <el-form-item v-if="isPro && status.update_service_until" :label="t('app.settings.license.updateServiceUntil')">
+          <span>{{ formatDate(status.update_service_until) }}</span>
         </el-form-item>
         <el-form-item :label="t('app.settings.license.nodeLimit')">
           <span>{{ nodeLimitLabel }}</span>
@@ -29,6 +37,14 @@
           <div class="license-tags">
             <StatusTag v-for="feature in status.features" :key="feature" tone="info">{{ featureLabel(feature) }}</StatusTag>
           </div>
+        </el-form-item>
+        <el-form-item :label="t('app.settings.license.connLabel')">
+          <span class="license-code license-conn-url">{{ overview.cloud_url || '—' }}</span>
+          <StatusTag :tone="manifestKeyTone(overview.manifest_key_configured)">
+            {{ overview.manifest_key_configured ? t('app.settings.license.manifestKeyConfigured') : t('app.settings.license.manifestKeyMissing') }}
+          </StatusTag>
+          <el-button size="small" :loading="syncing" :disabled="busy" @click="sync">{{ t('app.settings.license.connTestBtn') }}</el-button>
+          <FormNote :text="t('app.settings.license.manifestKeyHint')" />
         </el-form-item>
       </el-form>
       <FormNote v-if="loaded && !status.activation_supported" block>
@@ -65,70 +81,6 @@
         </el-button>
       </template>
     </SectionCard>
-
-    <SectionCard :title="t('app.settings.license.cloudCard')">
-      <template v-if="isPro" #actions>
-        <el-button size="small" :loading="syncing" :disabled="busy" @click="sync">{{ t('app.settings.license.syncBtn') }}</el-button>
-      </template>
-      <el-form label-position="left" label-width="auto" class="page-form" @submit.prevent>
-        <el-form-item :label="t('app.settings.license.cloudUrl')">
-          <span class="license-code">{{ overview.cloud_url || '—' }}</span>
-        </el-form-item>
-        <el-form-item :label="t('app.settings.license.manifestKey')">
-          <StatusTag :tone="manifestKeyTone(overview.manifest_key_configured)">
-            {{ overview.manifest_key_configured ? t('app.settings.license.manifestKeyConfigured') : t('app.settings.license.manifestKeyMissing') }}
-          </StatusTag>
-        </el-form-item>
-        <el-form-item :label="t('app.settings.license.ipFeed')">
-          <span>{{ ipFeedLabel }}</span>
-        </el-form-item>
-        <el-form-item :label="t('app.settings.license.rulePacks')">
-          <ul v-if="overview.rule_packs.length > 0" class="license-list">
-            <li v-for="pack in overview.rule_packs" :key="pack.pack_id">
-              <span>{{ packName(pack) }}</span>
-              <span class="license-muted">{{ t('app.settings.license.rulePackSummary', { count: pack.rule_count, date: formatDate(pack.updated_at) }) }}</span>
-            </li>
-          </ul>
-          <span v-else>{{ t('app.settings.license.rulePacksEmpty') }}</span>
-        </el-form-item>
-      </el-form>
-      <FormNote v-if="loaded && !overview.manifest_key_configured" block>
-        <p>{{ t('app.settings.license.manifestKeyHint') }}</p>
-      </FormNote>
-    </SectionCard>
-
-    <SectionCard :title="t('app.settings.license.crowdTelemetry')">
-      <el-form label-position="left" label-width="auto" class="page-form" @submit.prevent>
-        <el-form-item :label="t('app.settings.license.crowdTelemetry')">
-          <el-switch v-model="crowdOptIn" :disabled="busy || !overview.crowd_telemetry.eligible" :loading="crowdSaving" @change="setCrowdOptIn" />
-          <FormNote :text="crowdHint" />
-        </el-form-item>
-        <el-form-item
-          v-if="overview.crowd_telemetry.last_report_at"
-          :label="t('app.settings.license.crowdTelemetryLast', { time: formatDate(overview.crowd_telemetry.last_report_at), accepted: overview.crowd_telemetry.last_accepted })"
-        />
-      </el-form>
-    </SectionCard>
-
-    <SectionCard :title="t('app.settings.license.releaseCard')">
-      <el-form label-position="left" label-width="auto" class="page-form" @submit.prevent>
-        <el-form-item :label="t('app.settings.basic.system.version')">
-          <StatusTag tone="info">{{ currentVersion || '—' }}</StatusTag>
-          <FormNote :text="releaseNote" />
-        </el-form-item>
-        <template v-if="releaseAvailable">
-          <el-form-item :label="t('app.settings.license.releaseLatestLabel')">
-            <StatusTag tone="warning">{{ releaseLatestVersion }}</StatusTag>
-            <FormNote :text="t('app.settings.license.releasePublishedAt', { date: formatDate(releasePublishedAt) })" />
-          </el-form-item>
-          <el-form-item :label="t('app.settings.license.releaseNotesLabel')">
-            <ul class="license-list">
-              <li v-for="note in releaseNotes" :key="note">{{ note }}</li>
-            </ul>
-          </el-form-item>
-        </template>
-      </el-form>
-    </SectionCard>
   </div>
 </template>
 
@@ -142,14 +94,13 @@ import FormNote from '@/components/common/FormNote.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { mfaAwareSuccess, request } from '@/utils/api'
 import { formatDate } from '@/utils/date'
-import { apiMessageText } from '@/utils/apiMessage'
 import { licenseEditionTone, manifestKeyTone } from '@/utils/statusTone'
-import type { APIResponse, SystemInfo, SystemUpdateInfo } from '@/types'
-import type { LicenseFeature, LicenseOverview, RulePackInfo } from '@/types/license'
+import type { APIResponse } from '@/types'
+import type { LicenseFeature, LicenseOverview } from '@/types/license'
 
 defineOptions({ name: 'LicenseCloudSettings' })
 
-const { t, tm, locale } = useI18n()
+const { t, tm } = useI18n()
 
 const emptyOverview = (): LicenseOverview => ({
   status: {
@@ -173,32 +124,19 @@ const activating = ref(false)
 const importing = ref(false)
 const syncing = ref(false)
 const deactivating = ref(false)
-const crowdSaving = ref(false)
-const busy = computed(() => activating.value || importing.value || syncing.value || deactivating.value || crowdSaving.value)
+const busy = computed(() => activating.value || importing.value || syncing.value || deactivating.value)
 
 const licenseKey = ref('')
 const offlineInput = ref<HTMLInputElement | null>(null)
-const crowdOptIn = ref(false)
-
-const release = ref<SystemUpdateInfo | null>(null)
-const currentVersion = ref('')
 
 const load = async (): Promise<void> => {
   loadFailed.value = false
   try {
     const res = await request.get<APIResponse<LicenseOverview>>('/license')
     overview.value = { ...emptyOverview(), ...(res.data ?? {}) }
-    crowdOptIn.value = overview.value.crowd_telemetry.opt_in
     loaded.value = true
   } catch {
     loadFailed.value = true
-  }
-  try {
-    const info = await request.get<APIResponse<SystemInfo>>('/system/info')
-    currentVersion.value = info.data?.version ?? ''
-    release.value = info.data?.update ?? null
-  } catch {
-    release.value = null
   }
 }
 
@@ -236,12 +174,13 @@ const onOfflineFile = async (event: Event): Promise<void> => {
   }
 }
 
+// 云端连接检测：调既有同步端点一次（同步即最真实的连通性验证），结果 toast。
 const sync = async (): Promise<void> => {
   if (busy.value) return
   syncing.value = true
   try {
     await request.post('/license/sync')
-    mfaAwareSuccess(t('app.settings.license.syncDone'))
+    mfaAwareSuccess(t('app.settings.license.connTestDone'))
     await load()
   } catch {
     /* 拦截器已按键提示 */
@@ -272,23 +211,13 @@ const deactivate = async (): Promise<void> => {
   }
 }
 
-const setCrowdOptIn = async (value: string | number | boolean): Promise<void> => {
-  const optIn = value === true
-  crowdSaving.value = true
-  try {
-    await request.put('/license/crowd-telemetry', { opt_in: optIn })
-    overview.value.crowd_telemetry.opt_in = optIn
-  } catch {
-    crowdOptIn.value = overview.value.crowd_telemetry.opt_in
-  } finally {
-    crowdSaving.value = false
-  }
-}
-
 const stateNote = computed(() => {
   if (!isPro.value) return t('app.settings.license.stateInactive')
   return status.value.in_grace ? t('app.settings.license.stateGrace') : t('app.settings.license.stateActive')
 })
+
+// 期限类型：后端缺省（旧授权）按 annual 展示（C1：缺省 = annual）。
+const termLabel = computed(() => (status.value.term_type === 'perpetual' ? t('app.settings.license.termPerpetual') : t('app.settings.license.termAnnual')))
 
 const expiryLabel = computed(() => (status.value.expires_at ? formatDate(status.value.expires_at) : t('app.settings.license.noExpiry')))
 
@@ -304,40 +233,6 @@ const featureLabel = (feature: LicenseFeature): string => {
   return Object.prototype.hasOwnProperty.call(names, feature) ? names[feature] : feature
 }
 
-const packName = (pack: RulePackInfo): string => (locale.value.startsWith('zh') ? pack.name_zh : pack.name_en) || pack.name_zh || pack.name_en || pack.slug || pack.pack_id
-
-const ipFeedLabel = computed(() => {
-  const feed = overview.value.ip_feed
-  if (!feed.synced_at) return t('app.settings.license.ipFeedEmpty')
-  return t('app.settings.license.ipFeedSummary', { version: feed.version, tier1: feed.tier1_count, tier2: feed.tier2_count })
-})
-
-const crowdHint = computed(() => {
-  if (!overview.value.crowd_telemetry.eligible) return t('app.settings.license.crowdTelemetryUnavailable')
-  return t('app.settings.license.crowdTelemetryHint')
-})
-
-const releaseAvailable = computed(() => release.value?.signature_verified === true && release.value.update_available === true && !!release.value.latest_version)
-const releaseLatestVersion = computed(() => release.value?.latest_version ?? '')
-const releasePublishedAt = computed(() => release.value?.published_at ?? '')
-const releaseNotes = computed<string[]>(() => {
-  const info = release.value
-  if (!info) return []
-  const zh = locale.value.startsWith('zh')
-  const primary = zh ? info.release_notes_zh : info.release_notes_en
-  const secondary = zh ? info.release_notes_en : info.release_notes_zh
-  return ((primary && primary.trim()) || secondary || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-})
-const releaseNote = computed(() => {
-  const info = release.value
-  if (!info?.checked_at) return ''
-  if (info.check_error_key) {
-    return apiMessageText({ message_key: info.check_error_key }, locale.value.startsWith('zh') ? 'zh-CN' : 'en') ?? t('app.settings.license.releaseCheckFailed')
-  }
-  if (releaseAvailable.value) return t('app.settings.license.releaseAvailable', { version: info.latest_version })
-  return `${t('app.settings.license.releaseLatest')} · ${t('app.settings.license.releaseCheckedAt', { time: formatDate(info.checked_at) })}`
-})
-
 onMounted(() => {
   void load()
 })
@@ -352,17 +247,9 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 8px;
 }
-.license-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.license-muted {
-  color: var(--text-secondary);
-  margin-left: 8px;
+.license-conn-url {
+  max-width: 320px;
+  margin-right: 8px;
 }
 .license-file-input {
   display: none;

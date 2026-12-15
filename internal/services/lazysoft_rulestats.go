@@ -1,0 +1,202 @@
+package services
+
+// 规则命中统计（专业版）：把商业规则的拦截命中按规则号按天汇总，经云端代理心跳
+// 带给云端做规则评审（试点是否命中、是否误报多）。统计里只有日期、规则号与计数——
+// 不含来源 IP、域名、URI；面板上的「误报」也只累计到规则号。
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
+	"lazy-balancer-v2/internal/taskengine"
+)
+
+// RuleStatsReportTaskID 每日汇总规则命中的任务。
+const RuleStatsReportTaskID = "rule-stats-report"
+
+// ruleHitRetentionDays 心跳携带的统计天数：云端幂等入库，多带几天补漏。
+const ruleHitRetentionDays = 3
+
+// CloudRuleHit 一条「日期 × 规则号」的命中统计。
+type CloudRuleHit struct {
+	Day            string `json:"day"`
+	RuleID         string `json:"rule_id"`
+	Hits           int64  `json:"hits"`
+	FalsePositives int64  `json:"false_positives"`
+	Action         string `json:"action"` // deny | log（试点规则为仅记录）
+}
+
+// commercialRuleIDs 已安装商业规则包的规则号 → 规则元数据（动作与状态）。
+func commercialRuleMeta() map[string]entitlement.RuleMeta {
+	meta := map[string]entitlement.RuleMeta{}
+	for _, pack := range entitlement.RulePackCatalog() {
+		for _, rule := range pack.Rules {
+			if id := strings.TrimSpace(rule.RuleID); id != "" {
+				meta[id] = rule
+			}
+		}
+	}
+	return meta
+}
+
+// ruleHitAction 规则在节点上的实际动作：试点规则只记日志，其余按默认动作。
+func ruleHitAction(meta entitlement.RuleMeta) string {
+	if meta.Status == "canary" || strings.EqualFold(strings.TrimSpace(meta.DefaultAction), "log") {
+		return "log"
+	}
+	return "deny"
+}
+
+// aggregateRuleHits 汇总某一天（UTC，YYYY-MM-DD）被拦截的商业规则命中并落库；
+// 返回当天的统计行。没有安装任何商业规则包时什么都不统计。
+func aggregateRuleHits(ctx context.Context, day string) ([]CloudRuleHit, error) {
+	if db.MetricsDB == nil {
+		return nil, errors.New("指标库未初始化")
+	}
+	meta := commercialRuleMeta()
+	if len(meta) == 0 {
+		return []CloudRuleHit{}, nil
+	}
+	ids := make([]string, 0, len(meta))
+	for id := range meta {
+		ids = append(ids, id)
+	}
+	start, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return nil, fmt.Errorf("统计日期无效: %w", err)
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, 0, len(ids)+3)
+	args = append(args, day, start.Format("2006-01-02 15:04:05"), start.AddDate(0, 0, 1).Format("2006-01-02 15:04:05"))
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	if _, err := db.MetricsDB.ExecContext(ctx, `INSERT INTO lazysoft_rule_hit_stats (day, rule_id, hits, false_positives)
+		SELECT ?, COALESCE(rule_triggered,''), COUNT(*), 0 FROM security_events
+		WHERE action='blocked' AND event_time >= ? AND event_time < ? AND COALESCE(rule_triggered,'') IN (`+placeholders+`)
+		GROUP BY rule_triggered
+		ON CONFLICT(day, rule_id) DO UPDATE SET hits=excluded.hits`, args...); err != nil {
+		return nil, fmt.Errorf("汇总规则命中失败: %w", err)
+	}
+	return ruleHitsForDay(ctx, day)
+}
+
+// ruleHitsForDay 读取某天已落库的统计行（只含当前目录里的规则号）。
+func ruleHitsForDay(ctx context.Context, day string) ([]CloudRuleHit, error) {
+	meta := commercialRuleMeta()
+	rows, err := db.MetricsDB.QueryContext(ctx, `SELECT day, rule_id, hits, false_positives FROM lazysoft_rule_hit_stats WHERE day=? ORDER BY rule_id`, day)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []CloudRuleHit{}
+	for rows.Next() {
+		var hit CloudRuleHit
+		if err := rows.Scan(&hit.Day, &hit.RuleID, &hit.Hits, &hit.FalsePositives); err != nil {
+			return nil, err
+		}
+		if m, ok := meta[hit.RuleID]; ok {
+			hit.Action = ruleHitAction(m)
+			out = append(out, hit)
+		}
+	}
+	return out, rows.Err()
+}
+
+// recentRuleHits 最近几天的统计行（随心跳上报）。
+func recentRuleHits(days int) []CloudRuleHit {
+	if db.MetricsDB == nil {
+		return nil
+	}
+	meta := commercialRuleMeta()
+	if len(meta) == 0 {
+		return nil
+	}
+	since := time.Now().UTC().AddDate(0, 0, -(days - 1)).Format("2006-01-02")
+	rows, err := db.MetricsDB.Query(`SELECT day, rule_id, hits, false_positives FROM lazysoft_rule_hit_stats WHERE day >= ? ORDER BY day, rule_id LIMIT 4000`, since)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []CloudRuleHit{}
+	for rows.Next() {
+		var hit CloudRuleHit
+		if err := rows.Scan(&hit.Day, &hit.RuleID, &hit.Hits, &hit.FalsePositives); err != nil {
+			return out
+		}
+		if m, ok := meta[hit.RuleID]; ok {
+			hit.Action = ruleHitAction(m)
+			out = append(out, hit)
+		}
+	}
+	return out
+}
+
+// RecordRuleFalsePositive 用户在安全事件上标记「误报」：只按规则号累计到当天，
+// 随下一次规则命中统计带给云端；不记录也不外发任何请求内容。
+func RecordRuleFalsePositive(ruleID string) error {
+	ruleID = strings.TrimSpace(ruleID)
+	if ruleID == "" {
+		return errors.New("规则号不能为空")
+	}
+	if db.MetricsDB == nil {
+		return errors.New("指标库未初始化")
+	}
+	day := time.Now().UTC().Format("2006-01-02")
+	_, err := db.MetricsDB.Exec(`INSERT INTO lazysoft_rule_hit_stats (day, rule_id, hits, false_positives) VALUES (?,?,0,1)
+		ON CONFLICT(day, rule_id) DO UPDATE SET false_positives=false_positives+1`, day, ruleID)
+	return err
+}
+
+// SecurityEventRuleID 一条安全事件命中的规则号（指标库里没有该行时返回空）。
+func SecurityEventRuleID(id int64) (string, error) {
+	if db.MetricsDB == nil {
+		return "", errors.New("指标库未初始化")
+	}
+	var ruleID string
+	err := db.MetricsDB.QueryRow(`SELECT COALESCE(rule_triggered,'') FROM security_events WHERE id=?`, id).Scan(&ruleID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return ruleID, err
+}
+
+// runRuleStatsReportTask 任务体：汇总昨天的商业规则命中。社区版（没有商业 WAF
+// 能力）直接跳过。
+func runRuleStatsReportTask(rc taskengine.RunContext) error {
+	if !entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF) {
+		return taskengine.ErrTaskSkipped
+	}
+	day := time.Now().UTC().AddDate(0, 0, -1).Format("2006-01-02")
+	rows, err := aggregateRuleHits(rc.Ctx, day)
+	if err != nil {
+		TaskLogfWarnContext(rc.Ctx, RuleStatsReportTaskID, "aggregate", "汇总规则命中失败: %v", err)
+		return err
+	}
+	var hits int64
+	for _, row := range rows {
+		hits += row.Hits
+	}
+	TaskLogfContext(rc.Ctx, RuleStatsReportTaskID, "aggregate", "已汇总 %s 的规则命中：%d 条规则，共 %d 次拦截", day, len(rows), hits)
+	return nil
+}
+
+// ruleStatsStatusText 任务监控里的状态行。
+func ruleStatsStatusText() string {
+	if db.MetricsDB == nil {
+		return ""
+	}
+	var latest sql.NullString
+	var rows int
+	_ = db.MetricsDB.QueryRow(`SELECT MAX(day), COUNT(*) FROM lazysoft_rule_hit_stats`).Scan(&latest, &rows)
+	if !latest.Valid || rows == 0 {
+		return ""
+	}
+	return fmt.Sprintf("最近统计 %s（%d 条规则）", latest.String, rows)
+}

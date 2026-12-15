@@ -117,6 +117,31 @@
             <el-switch v-model="settings.mfa_lockout_enabled" :disabled="formFrozen" />
             <FormNote :text="t('app.settings.basic.security.lockoutHint')" />
           </el-form-item>
+          <!-- 众包情报上报（自愿）：开关在基础设置 › 安全防护（§27.45 DS-P-10 一个概念一个入口）；
+               开启必须先过同意弹框（DS-DG-12），关闭可选请求删除已上报记录。授权数据来自
+               GET /license（crowd_telemetry 含 consent），文本版本与区域来自 GET /license/crowd-consent。 -->
+          <el-form-item :label="t('app.settings.basic.security.crowdLabel')">
+            <el-switch
+              v-model="crowdOptIn"
+              :disabled="formFrozen || !crowdState.eligible"
+              :loading="crowdSaving"
+              @change="onCrowdToggle"
+            />
+            <AccessibleLink
+              v-if="crowdConsentRecord"
+              type="info"
+              underline="never"
+              size="small"
+              class="tip-link"
+              style="margin-left: 6px"
+              @click="openCrowdConsentDialog(true)"
+            >{{ t('app.settings.basic.security.crowdViewConsent') }}</AccessibleLink>
+            <FormNote :text="crowdHint" />
+            <!-- 同意状态行：已于 {time} 同意《众包情报参与授权》{version} -->
+            <FormNote v-if="crowdConsentRecord" block scope="field">
+              <p>{{ t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.consented_at), version: crowdConsentRecord.version }) }}</p>
+            </FormNote>
+          </el-form-item>
           <el-form-item :label="t('app.settings.basic.tls.forceLabel')">
             <el-switch v-model="adminTls.enabled" :disabled="formFrozen || !adminTlsLoaded" @change="onAdminTlsToggle" />
             <el-button v-if="adminTls.enabled" size="small" style="margin-left: 8px;" :disabled="formFrozen" @click="openAdminTlsDialog">{{ t('app.settings.basic.tls.configBtn') }}</el-button>
@@ -195,6 +220,50 @@
         </div>
         <el-text type="info" size="small" class="backup-tip">{{ t('app.settings.basic.system.backupNote') }}</el-text>
       </div>
+    </SectionCard>
+
+    <!-- 云备份（专业版，§27.45 DS-P-10 归属备份域）：节点侧加密后上传云端，云端零知识。
+         设置读写走 GET/PUT /settings/cloud-backup；立即备份/恢复密钥/从云端恢复三个动作。
+         未激活专业版时整卡降级为提示。 -->
+    <SectionCard v-if="cloudBackupCardVisible" :title="t('app.settings.cloudBackup.card')">
+      <template #icon><el-icon><UploadFilled /></el-icon></template>
+      <FormNote v-if="!isProLicense" block><p>{{ t('app.settings.cloudBackup.proHint') }}</p></FormNote>
+      <template v-else>
+        <el-form label-position="left" label-width="auto" class="page-form" @submit.prevent>
+          <el-form-item :label="t('app.settings.cloudBackup.enableLabel')">
+            <el-switch v-model="cloudBackupForm.enabled" :disabled="cloudBusy || !cloudBackupLoaded" @change="saveCloudBackupSettings" />
+            <FormNote :text="t('app.settings.cloudBackup.enableHint')" />
+          </el-form-item>
+          <el-form-item :label="t('app.settings.cloudBackup.intervalLabel')">
+            <el-select v-model="cloudBackupForm.interval_hours" :disabled="cloudBusy || !cloudBackupLoaded" style="width: 160px">
+              <el-option v-for="hours in CLOUD_BACKUP_INTERVALS" :key="hours" :value="hours" :label="hours >= 24 && hours % 24 === 0 ? t('app.settings.cloudBackup.intervalDays', { n: hours / 24 }) : t('app.settings.cloudBackup.intervalHours', { n: hours })" />
+            </el-select>
+            <el-select v-model="cloudBackupForm.keep" :disabled="cloudBusy || !cloudBackupLoaded" style="width: 160px; margin-left: 12px">
+              <el-option v-for="keep in CLOUD_BACKUP_KEEP" :key="keep" :value="keep" :label="t('app.settings.cloudBackup.keepCount', { n: keep })" />
+            </el-select>
+            <el-button size="small" type="primary" :loading="cloudBackupSaving" :disabled="cloudBusy || !cloudBackupLoaded" style="margin-left: 12px" @click="saveCloudBackupSettings">
+              {{ t('app.settings.cloudBackup.saveBtn') }}
+            </el-button>
+          </el-form-item>
+          <el-form-item :label="t('app.settings.cloudBackup.lastRunLabel')">
+            <span>{{ cloudBackupLastRunLabel }}</span>
+          </el-form-item>
+          <el-form-item :label="t('app.settings.cloudBackup.lastResultLabel')">
+            <StatusTag :tone="backupResultTone(cloudBackupStatus?.last_result)">{{ cloudBackupLastResultLabel }}</StatusTag>
+          </el-form-item>
+          <el-form-item :label="t('app.settings.cloudBackup.nextRunLabel')">
+            <span>{{ cloudBackupNextRunLabel }}</span>
+          </el-form-item>
+          <el-form-item v-if="cloudBackupUsageLabel" :label="t('app.settings.cloudBackup.usageLabel')">
+            <span>{{ cloudBackupUsageLabel }}</span>
+          </el-form-item>
+        </el-form>
+        <div class="backup-actions">
+          <el-button size="small" type="primary" plain :loading="cloudBackupRunning" :disabled="cloudBusy || !cloudBackupLoaded" @click="runCloudBackupNow">{{ t('app.settings.cloudBackup.runBtn') }}</el-button>
+          <el-button size="small" :loading="cloudRecoveryLoading" :disabled="cloudBusy || !cloudBackupLoaded" @click="showRecoveryKey">{{ t('app.settings.cloudBackup.recoveryKeyBtn') }}</el-button>
+          <el-button size="small" :disabled="cloudBusy || !cloudBackupLoaded" @click="openCloudRestoreDialog">{{ t('app.settings.cloudBackup.restoreBtn') }}</el-button>
+        </div>
+      </template>
     </SectionCard>
 
     <el-dialog v-model="adminTlsDialogVisible" class="dlg-form" width="min(640px, 94vw)" destroy-on-close @closed="onAdminTlsDialogClose">
@@ -533,6 +602,98 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 恢复密钥弹框：密钥只在首次开启时由后端返回一次（200），之后 409
+         cloudBackup.recoveryKeyShownOnce——恢复密钥按钮改弹「只显示一次」提醒。 -->
+    <el-dialog v-model="recoveryKeyVisible" class="dlg-form" width="min(640px, 94vw)" destroy-on-close>
+      <template #header>
+        <DialogHeader :icon="Key" :title="t('app.settings.cloudBackup.recoveryKeyTitle')" />
+      </template>
+      <FormNote block tone="warning"><p>{{ t('app.settings.cloudBackup.recoveryKeyHint') }}</p></FormNote>
+      <div class="recovery-key-panel">
+        <span class="license-code">{{ recoveryKeyValue }}</span>
+        <el-button size="small" type="primary" plain @click="copyRecoveryKey">{{ t('app.settings.cloudBackup.copyBtn') }}</el-button>
+      </div>
+      <template #footer>
+        <el-button size="default" @click="recoveryKeyVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 从云端恢复弹框：列云端备份 → 选一份预览（分区条数/版本兼容）→ 确认恢复。
+         跨节点恢复需要恢复密钥（上传节点自身免填）。 -->
+    <el-dialog v-model="cloudRestoreVisible" class="dlg-form" width="min(960px, 94vw)" destroy-on-close @opened="fetchCloudBackupStatus" @closed="onCloudRestoreClosed">
+      <template #header>
+        <DialogHeader :icon="UploadFilled" :title="t('app.settings.cloudBackup.restoreDialogTitle')" :subtitle="t('app.settings.cloudBackup.restoreSubtitle')" />
+      </template>
+      <div class="dialog-panel dialog-panel--flush cloud-restore-list">
+        <el-table class="ds-table" v-loading="cloudRestoreListLoading" :data="cloudBackups" size="small" :max-height="360">
+          <el-table-column width="48">
+            <template #default="{ row }">
+              <el-radio v-model="cloudRestoreBackupId" :value="row.backup_id" :aria-label="row.backup_id"><span></span></el-radio>
+            </template>
+          </el-table-column>
+          <el-table-column class-name="is-time" :label="t('app.settings.cloudBackup.colTime')" width="176">
+            <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+          </el-table-column>
+          <el-table-column :label="t('app.settings.cloudBackup.colNode')" min-width="140">
+            <template #default="{ row }">{{ row.node_name || row.node_id || '—' }}</template>
+          </el-table-column>
+          <el-table-column :label="t('app.settings.cloudBackup.colVersion')" width="110">
+            <template #default="{ row }">{{ row.lb_version || '—' }}</template>
+          </el-table-column>
+          <el-table-column :label="t('app.settings.cloudBackup.colSize')" width="100">
+            <template #default="{ row }">{{ formatBackupSize(row.size_bytes) }}</template>
+          </el-table-column>
+          <el-table-column :label="t('app.settings.cloudBackup.restoreAction')" width="90">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <el-button link type="primary" size="small" :disabled="cloudBusy" @click="previewCloudRestore(row as CloudBackupItem)">{{ t('app.settings.cloudBackup.restoreAction') }}</el-button>
+              </div>
+            </template>
+          </el-table-column>
+          <template #empty><EmptyState :description="t('app.settings.cloudBackup.restoreEmpty')" :image-size="70" /></template>
+        </el-table>
+      </div>
+      <!-- 恢复预览与本地备份还原同形（POST /config/import/validate）：版本标签按 type、
+           分类计数走 importSummaryLabel 单源、warnings 原样列表；无效预览给原因。 -->
+      <template v-if="cloudRestorePreview">
+        <DialogSectionHeader :title="t('app.settings.cloudBackup.restorePreviewHeading')" />
+        <div v-if="!cloudRestorePreview.valid && (cloudRestorePreview.error || cloudRestorePreview.error_node)" class="info-note-bar import-alert"><span class="info-note-desc">{{ cloudRestorePreviewErrorText }}</span></div>
+        <template v-else>
+          <StatusTag :tone="importVersionTone(cloudRestorePreview.type)">
+            {{ cloudRestorePreview.type === 'v1' ? t('app.settings.basic.import.v1Compat') : t('app.settings.basic.import.v2Full') }}
+          </StatusTag>
+          <div class="import-summary">
+            <span v-for="(count, key) in cloudRestorePreview.summary" :key="key" class="import-summary-chip" :class="{ 'is-zero': !count }">
+              {{ importSummaryLabel(String(key)) }}·{{ count }}
+            </span>
+          </div>
+          <ul v-if="cloudRestorePreview.warnings?.length" class="import-warnings">
+            <li v-for="warning in cloudRestorePreview.warnings" :key="warning">{{ warning }}</li>
+          </ul>
+        </template>
+      </template>
+      <el-form-item :label="t('app.settings.cloudBackup.restoreKeyLabel')" class="cloud-restore-key">
+        <el-input v-model="cloudRestoreKey" type="password" show-password style="width: var(--form-control-w-long)" :placeholder="t('app.settings.cloudBackup.restoreKeyPlaceholder')" :disabled="cloudBusy" />
+      </el-form-item>
+      <template #footer>
+        <el-button size="default" @click="cloudRestoreVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
+        <el-button size="default" type="primary" :loading="cloudRestoring" :disabled="!cloudRestoreReady" @click="confirmCloudRestore">
+          {{ t('app.settings.cloudBackup.restoreStartBtn') }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 众包隐私授权弹框（DS-DG-12）：同意/查看授权文本共用一份词条正文。 -->
+    <CrowdConsentDialog
+      :visible="crowdConsentVisible"
+      :view="crowdConsentView"
+      :busy="crowdSaving"
+      :text-version="crowdConsentTextVersion"
+      :region="crowdConsentRegion"
+      @update:visible="crowdConsentVisible = $event"
+      @confirm="confirmCrowdConsent"
+    />
   </div>
 
   <!-- 写操作验证「支持的操作」清单——与后端 mfaStepUpGuard
@@ -584,7 +745,7 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import FormNote from '@/components/common/FormNote.vue'
 import { ElMessageBox } from 'element-plus'
-import { request, mfaAwareSuccess, suspendSessionExpiredHandling } from '@/utils/api'
+import { request, mfaAwareSuccess, suspendSessionExpiredHandling, ApiRequestError } from '@/utils/api'
 import { formatBytes } from '@/utils/formatBytes'
 import { isConfigUnchanged } from '@/utils/saveResult'
 import { isConnectionInterruption } from '@/utils/connectionInterruption'
@@ -606,18 +767,21 @@ import { createImportPreviewSession, importPreviewFingerprint, invalidateImportP
 import { createLatestReadSession } from '@/utils/viewAsyncState'
 import { importFailureLines, importFailureReport } from '@/utils/importFailure'
 import { importSummaryLabel } from '@/utils/importSummaryLabels'
+import { copyText } from '@/utils/copy'
+import CrowdConsentDialog from '@/components/settings/CrowdConsentDialog.vue'
+import type { CloudBackupItem, CloudBackupSettingsResponse, CrowdConsentInfo, CloudRestorePreview, LicenseOverview } from '@/types/license'
 import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
 import { renderMessageNode, type ApiMessageLocale, type MessageNode } from '@/utils/apiMessage'
 import { saveBlob } from '@/utils/download'
-import { Setting, InfoFilled, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight } from '@element-plus/icons-vue'
+import { Setting, InfoFilled, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight, Key, UploadFilled } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
-import type { SystemInfo } from '@/types'
+import type { APIResponse, SystemInfo } from '@/types'
 import StatusTag from '@/components/common/StatusTag.vue'
-import { importVersionTone, nodeModeTone, successOrDangerTone } from '@/utils/statusTone'
+import { backupResultTone, importVersionTone, nodeModeTone, successOrDangerTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
 
 const { t, locale } = useI18n()
@@ -1079,6 +1243,333 @@ const deleteAutoBackup = async (row: AutoBackupRow): Promise<void> => {
     deletingBackupId.value = null
   }
 }
+
+// —— 云备份（专业版）：设置/状态/立即备份/恢复密钥/从云端恢复 ——
+// 数据源与写入走独立端点（GET/PUT /settings/cloud-backup 等），不参与本卡 /config
+// 保存载荷与未保存守卫（cloudBackup 表单自管，随改随存）。
+const CLOUD_BACKUP_INTERVALS = [6, 12, 24, 48, 168] as const
+const CLOUD_BACKUP_KEEP = [7, 14, 30] as const
+
+const licenseOverview = ref<LicenseOverview | null>(null)
+const isProLicense = computed(() => licenseOverview.value?.status?.edition === 'pro' && licenseOverview.value?.status?.active === true)
+const licenseLoaded = ref(false)
+// 加载完成前不渲染整卡（避免「未授权」提示在加载间隙闪现）。
+const cloudBackupCardVisible = computed(() => licenseLoaded.value)
+
+const loadLicenseSnapshot = async (): Promise<boolean> => {
+  let pro = false
+  try {
+    const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
+    licenseOverview.value = res.data ?? null
+    crowdState.value = licenseOverview.value?.crowd_telemetry ?? emptyCrowdState()
+    crowdOptIn.value = crowdState.value.opt_in
+    pro = licenseOverview.value?.status?.edition === 'pro' && licenseOverview.value?.status?.active === true
+  } catch {
+    // 非管理员/静默失败：云备份卡不渲染，众包开关保持禁用默认态
+    licenseOverview.value = null
+    crowdState.value = emptyCrowdState()
+  } finally {
+    licenseLoaded.value = true
+  }
+  return pro
+}
+
+const emptyCrowdState = (): LicenseOverview['crowd_telemetry'] => ({
+  opt_in: false, licensed: false, eligible: false, last_report_at: '', last_accepted: 0, last_skipped: 0,
+})
+
+// —— 众包情报上报（基础设置 › 安全防护）——
+const crowdState = ref<LicenseOverview['crowd_telemetry']>(emptyCrowdState())
+const crowdOptIn = ref(false)
+const crowdSaving = ref(false)
+const crowdConsentVisible = ref(false)
+const crowdConsentView = ref(false)
+const crowdConsentInfo = ref<CrowdConsentInfo | null>(null)
+const crowdConsentRecord = computed(() => crowdState.value.consent ?? crowdConsentInfo.value?.consented ?? null)
+const crowdConsentTextVersion = computed(() => crowdConsentInfo.value?.text_version ?? crowdConsentRecord.value?.version ?? 'v1')
+const crowdConsentRegion = computed(() => crowdConsentInfo.value?.region ?? 'global')
+
+const crowdHint = computed(() => (!crowdState.value.eligible ? t('app.settings.basic.security.crowdUnavailable') : t('app.settings.basic.security.crowdHint')))
+
+// 拉取授权文本版本与区域（打开弹框时一次；失败不阻塞——词条回退 v1/global 由 computed 兜底）。
+const fetchCrowdConsentInfo = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<CrowdConsentInfo>>('/license/crowd-consent', { silent: true })
+    crowdConsentInfo.value = res.data ?? null
+  } catch {
+    crowdConsentInfo.value = null
+  }
+}
+
+const openCrowdConsentDialog = (view: boolean): void => {
+  crowdConsentView.value = view
+  crowdConsentVisible.value = true
+  if (!crowdConsentInfo.value) void fetchCrowdConsentInfo()
+}
+
+// 开关变化：ON → 同意弹框（DS-DG-12 勾选后才可确认）；OFF → 二选一确认框。
+const onCrowdToggle = (value: string | number | boolean): void => {
+  if (value === true) {
+    crowdOptIn.value = false
+    openCrowdConsentDialog(false)
+    return
+  }
+  void crowdOptOutFlow()
+}
+
+const confirmCrowdConsent = async (): Promise<void> => {
+  if (crowdSaving.value) return
+  crowdSaving.value = true
+  try {
+    await request.put('/license/crowd-telemetry', { opt_in: true, consent_version: crowdConsentTextVersion.value })
+    crowdOptIn.value = true
+    crowdConsentVisible.value = false
+    await loadLicenseSnapshot()
+    mfaAwareSuccess(t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.value?.consented_at ?? ''), version: crowdConsentTextVersion.value }))
+  } catch (error) {
+    // 400 license.crowdConsentRequired（文本升版/未同意）：弹框保持打开重新确认
+    if (error instanceof ApiRequestError && error.messageKey === 'license.crowdConsentRequired') {
+      crowdConsentVisible.value = true
+      void fetchCrowdConsentInfo()
+      toast.warning(t('app.settings.basic.security.crowdConsentReopen'))
+    } else {
+      crowdConsentVisible.value = false
+    }
+  } finally {
+    crowdSaving.value = false
+  }
+}
+
+const crowdOptOutFlow = async (): Promise<void> => {
+  // 占位先于确认：确认框悬挂期开关已在途，第二击不再叠一个确认框。
+  crowdSaving.value = true
+  let deleteReported = false
+  try {
+    try {
+      await ElMessageBox.confirm(t('app.settings.basic.security.crowdOffBody'), t('app.settings.basic.security.crowdOffTitle'), {
+        type: 'warning',
+        distinguishCancelAndClose: true,
+        confirmButtonText: t('app.settings.basic.security.crowdOffOnly'),
+        cancelButtonText: t('app.settings.basic.security.crowdOffDelete'),
+        cancelButtonClass: 'el-button--danger',
+      })
+    } catch (action) {
+      // confirm=仅关闭；cancel=关闭并请求删除；close/X=放弃本次操作（开关弹回原值）
+      if (action !== 'cancel') {
+        crowdOptIn.value = crowdState.value.opt_in
+        return
+      }
+      deleteReported = true
+    }
+    const res = await request.put<APIResponse<{ delete_requested?: number }>>('/license/crowd-telemetry', { opt_in: false, ...(deleteReported ? { delete_reported: true } : {}) })
+    const deleted = res.data?.delete_requested
+    if (deleteReported && typeof deleted === 'number') {
+      mfaAwareSuccess(t('app.settings.basic.security.crowdDeleteRequested', { count: deleted }))
+    } else {
+      mfaAwareSuccess(t('app.settings.basic.security.crowdOffDone'))
+    }
+    await loadLicenseSnapshot()
+    crowdOptIn.value = false
+  } catch {
+    // 拦截器已按键提示；开关回当前授权真实值
+    crowdOptIn.value = crowdState.value.opt_in
+  } finally {
+    crowdSaving.value = false
+  }
+}
+
+// —— 云备份设置与状态 ——
+const cloudBackupForm = ref({ enabled: false, interval_hours: 24, keep: 14 })
+const cloudBackupStatus = ref<CloudBackupSettingsResponse | null>(null)
+const cloudBackupLoaded = ref(false)
+const cloudBackupSaving = ref(false)
+const cloudBackupRunning = ref(false)
+const cloudRecoveryLoading = ref(false)
+const cloudBusy = computed(() => cloudBackupSaving.value || cloudBackupRunning.value || cloudRecoveryLoading.value || cloudRestoring.value || cloudRestoreListLoading.value)
+
+const cloudBackupLastRunLabel = computed(() => (cloudBackupStatus.value?.last_run_at ? formatDate(cloudBackupStatus.value.last_run_at) : '—'))
+const cloudBackupLastResultLabel = computed(() => {
+  const result = cloudBackupStatus.value?.last_result
+  if (!result || result === 'success') return t('app.settings.cloudBackup.lastSuccess')
+  if (result === 'failed') return t('app.settings.cloudBackup.lastFailed')
+  return cloudBackupStatus.value?.last_run_at ? result : t('app.settings.cloudBackup.lastNever')
+})
+const cloudBackupNextRunLabel = computed(() => (cloudBackupStatus.value?.next_run_at ? formatDate(cloudBackupStatus.value.next_run_at) : '—'))
+const cloudBackupUsageLabel = computed(() => {
+  const used = cloudBackupStatus.value?.cloud_usage_bytes
+  if (!used || used <= 0) return ''
+  const quota = cloudBackupStatus.value?.cloud_quota_bytes
+  const usedText = formatBytes(used)
+  return quota && quota > 0 ? t('app.settings.cloudBackup.usageValue', { used: usedText, quota: formatBytes(quota) }) : usedText
+})
+
+const applyCloudBackupState = (data: CloudBackupSettingsResponse): void => {
+  cloudBackupForm.value = {
+    enabled: data.enabled === true,
+    interval_hours: data.interval_hours || 24,
+    keep: data.keep || 14,
+  }
+  cloudBackupStatus.value = data
+  cloudBackups.value = data.backups ?? []
+  cloudBackupLoaded.value = true
+}
+
+const fetchCloudBackupStatus = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<CloudBackupSettingsResponse>>('/settings/cloud-backup', { silent: true })
+    // licensed=false（授权中途失效）：不落设置态，卡片按未激活专业版提示渲染
+    if (res.data && res.data.licensed !== false) applyCloudBackupState(res.data)
+  } catch {
+    cloudBackupLoaded.value = false
+  }
+}
+
+const saveCloudBackupSettings = async (): Promise<void> => {
+  if (cloudBackupSaving.value) return
+  cloudBackupSaving.value = true
+  try {
+    await request.put('/settings/cloud-backup', { ...cloudBackupForm.value })
+    mfaAwareSuccess(t('app.settings.cloudBackup.saved'))
+    await fetchCloudBackupStatus()
+  } catch {
+    // 拦截器已按键提示
+  } finally {
+    cloudBackupSaving.value = false
+  }
+}
+
+// 立即备份：202=受理（任务引擎异步执行），刷新一次状态；进度与结果在任务监控可见。
+const runCloudBackupNow = async (): Promise<void> => {
+  if (cloudBackupRunning.value) return
+  cloudBackupRunning.value = true
+  try {
+    try {
+      await ElMessageBox.confirm(t('app.settings.cloudBackup.runConfirm'), t('app.settings.cloudBackup.runBtn'), {
+        type: 'info', confirmButtonText: t('app.settings.cloudBackup.runBtn'), cancelButtonText: t('app.settings.basic.actions.cancel'),
+      })
+    } catch { return }
+    await request.post('/settings/cloud-backup/run')
+    mfaAwareSuccess(t('app.settings.cloudBackup.runStarted'))
+    await fetchCloudBackupStatus()
+  } catch {
+    // 拦截器已按键提示（409=已有备份在执行等）
+  } finally {
+    cloudBackupRunning.value = false
+  }
+}
+
+const recoveryKeyVisible = ref(false)
+const recoveryKeyValue = ref('')
+
+const showRecoveryKey = async (): Promise<void> => {
+  if (cloudRecoveryLoading.value) return
+  cloudRecoveryLoading.value = true
+  try {
+    // silent：409 cloudBackup.recoveryKeyShownOnce 由本组件按词条提示，不走全局 toast
+    const res = await request.get<APIResponse<{ recovery_key: string }>>('/settings/cloud-backup/recovery-key', { silent: true })
+    recoveryKeyValue.value = res.data?.recovery_key ?? ''
+    recoveryKeyVisible.value = true
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 409 && error.messageKey === 'cloudBackup.recoveryKeyShownOnce') {
+      toast.warning(t('app.settings.cloudBackup.shownOnceNotice'))
+    }
+  } finally {
+    cloudRecoveryLoading.value = false
+  }
+}
+
+const copyRecoveryKey = async (): Promise<void> => {
+  if (await copyText(recoveryKeyValue.value)) mfaAwareSuccess(t('app.settings.cloudBackup.copied'))
+}
+
+// —— 从云端恢复 ——
+const cloudBackups = ref<CloudBackupItem[]>([])
+const cloudRestoreVisible = ref(false)
+const cloudRestoreListLoading = ref(false)
+const cloudRestoreBackupId = ref('')
+const cloudRestoreKey = ref('')
+const cloudRestorePreview = ref<CloudRestorePreview | null>(null)
+const cloudRestoring = ref(false)
+
+const openCloudRestoreDialog = (): void => {
+  cloudRestoreBackupId.value = ''
+  cloudRestoreKey.value = ''
+  cloudRestorePreview.value = null
+  cloudRestoreVisible.value = true
+}
+
+const onCloudRestoreClosed = (): void => {
+  cloudRestoreBackupId.value = ''
+  cloudRestoreKey.value = ''
+  cloudRestorePreview.value = null
+}
+
+// 预览无效时的原因：与本地导入预览同口径——error_node 结构化节点优先按语言渲染，
+// 渲染不出回落中文母本（数据层兜底），两者皆无给通用文案。
+const cloudRestorePreviewErrorText = computed(() => {
+  const preview = cloudRestorePreview.value
+  if (!preview) return ''
+  if (preview.error_node) {
+    const text = renderMessageNode(preview.error_node as MessageNode, apiLocale())
+    if (text !== null) return text
+  }
+  return preview.error || t('app.settings.basic.import.validateRequestFail')
+})
+
+// 确认门与本地导入弹框同口径：有效预览 + 已选备份；版本兼容判定在后端校验内完成。
+const cloudRestoreReady = computed(() => cloudRestorePreview.value?.valid === true && cloudRestoreBackupId.value !== '')
+
+const previewCloudRestore = async (item: CloudBackupItem): Promise<void> => {
+  if (cloudRestoring.value || cloudRestoreListLoading.value) return
+  cloudRestoreBackupId.value = item.backup_id
+  cloudRestoreListLoading.value = true
+  cloudRestorePreview.value = null
+  try {
+    const res = await request.post<APIResponse<CloudRestorePreview>>('/settings/cloud-backup/restore/preview', {
+      backup_id: item.backup_id,
+      ...(cloudRestoreKey.value.trim() ? { recovery_key: cloudRestoreKey.value.trim() } : {}),
+    })
+    cloudRestorePreview.value = res.data ?? null
+  } catch {
+    // 拦截器已按键提示；预览失败保持无预览态（确认按钮不可用）
+    cloudRestorePreview.value = null
+  } finally {
+    cloudRestoreListLoading.value = false
+  }
+}
+
+const confirmCloudRestore = async (): Promise<void> => {
+  if (!cloudRestoreReady.value || cloudRestoring.value) return
+  // 占位先于确认：确认框悬挂期按钮已进入在途态，第二击不会再叠一个确认框。
+  cloudRestoring.value = true
+  try {
+    try {
+      await ElMessageBox.confirm(t('app.settings.cloudBackup.restoreConfirmDialog'), t('app.settings.cloudBackup.restoreDialogTitle'), {
+        type: 'warning', confirmButtonText: t('app.settings.cloudBackup.restoreStartBtn'), cancelButtonText: t('app.settings.basic.actions.cancel'),
+      })
+    } catch { return }
+    await request.post('/settings/cloud-backup/restore', {
+      backup_id: cloudRestoreBackupId.value,
+      ...(cloudRestoreKey.value.trim() ? { recovery_key: cloudRestoreKey.value.trim() } : {}),
+    })
+    mfaAwareSuccess(t('app.settings.cloudBackup.restoreDone'))
+    cloudRestoreVisible.value = false
+    await fetchCloudBackupStatus()
+  } catch {
+    // 拦截器已按键提示
+  } finally {
+    cloudRestoring.value = false
+  }
+}
+
+// 云备份与授权快照进页各拉一次（失败显性化为卡片不渲染/开关禁用，不阻塞基础设置主表单）；
+// 专业版判定落定后再拉云备份状态（授权未激活时不必请求）。
+onMounted(() => {
+  void loadLicenseSnapshot().then((pro) => {
+    if (pro) void fetchCloudBackupStatus()
+  })
+})
+
 
 interface ImportValidation {
   valid: boolean
@@ -2325,4 +2816,11 @@ const handleSave = async () => {
 .release-notes li { padding: 8px 0; font-size: 12.5px; color: var(--el-text-color-regular); line-height: 1.65; border-bottom: 1px dashed var(--el-border-color-lighter, var(--border)); }
 .release-notes li:last-child { border-bottom: none; }
 .release-footer { display: flex; align-items: center; justify-content: space-between; }
+
+/* 云备份卡与恢复弹框：卡片动作行沿用 .backup-actions；恢复密钥面板等宽展示。 */
+.recovery-key-panel { display: flex; align-items: center; gap: 12px; }
+.recovery-key-panel .license-code { flex: 1; }
+.cloud-restore-list { margin-bottom: 12px; }
+.cloud-restore-preview { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 12px; }
+.cloud-restore-key { margin-top: 8px; }
 </style>

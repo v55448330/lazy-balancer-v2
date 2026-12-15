@@ -360,7 +360,8 @@ func loadFrontendAuditTone(t *testing.T) *frontendAuditTone {
 	tone := parseFrontendAuditTone(t, data, frontendAuditToneSource)
 	// 当前单源登记 77 条（+ 停止重签）；
 	// 等值门同时拦截整表漏解析与未经审查的新增/删除。
-	const registeredExceptionCount = 80
+	// 2026-12-15：+2（查看/标记 → warning：恢复密钥查看与误报标记属需留意的动作）。
+	const registeredExceptionCount = 82
 	if len(tone.exceptions) != registeredExceptionCount {
 		t.Fatalf("%s 解析漂移：例外表解析到 %d 条（登记值 %d）——请同步审查映射并更新解析", frontendAuditToneSource, len(tone.exceptions), registeredExceptionCount)
 	}
@@ -653,9 +654,9 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// Skip 净 +1。
 		// +6 Explicit：授权与云端（在线激活/离线导入/清除授权/手动同步/众包开关，
 		// handler 显式留痕）与策略规则包选择（更新·安全策略）。
-		wantExplicit = 128
+		wantExplicit = 132
 		wantGeneric  = 8
-		wantSkip     = 22
+		wantSkip     = 23
 	)
 	explicitCount, genericCount, skipCount := 0, 0, 0
 	for _, policy := range auditRoutePolicies {
@@ -692,7 +693,8 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 // 仍恒有审计（RunAutoBackupOnce 内成功/失败双路径），此处豁免的是静态扫
 // 描的字面量可达性，不是审计本身。
 var engineMediatedAuditRoutes = map[string]bool{
-	"POST /api/v1/auto-backup/run": true,
+	"POST /api/v1/auto-backup/run":           true,
+	"POST /api/v1/settings/cloud-backup/run": true,
 }
 
 func TestAuditExplicitHandlersRecord(t *testing.T) {

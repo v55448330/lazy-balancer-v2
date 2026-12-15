@@ -83,6 +83,9 @@ export default {
         'task.manual_action': '任务手动操作',
         'notify.channel_changed': '通知通道变更',
         'notify.rule_changed': '通知规则变更',
+        // 授权族（catalog.go 的 license 区段；zh 与 TitleFormat 同文）
+        'license.expiring_soon': '授权即将到期',
+        'license.update_service_expired': '更新服务已到期',
       },
       // 事件说明多语言（键=事件 ID；后端 catalog_descriptions.go 中文为单源）
       eventDescriptions: {
@@ -157,10 +160,13 @@ export default {
         'task.succeeded': '任意类型的任务执行成功时提醒，正文带任务类型与任务名；默认关闭。',
         'task.failed': '任意类型的任务执行失败时提醒，正文带任务类型、任务名和错误摘要。',
         'task.manual_action': '用户手动触发、启停或取消任务时提醒。',
+        'license.expiring_soon': '专业版授权 30 天内到期时每天提醒一次，直到续期或清除授权。',
+        'license.update_service_expired': '永久授权的内容更新服务到期时提醒；功能保留，规则包与情报库不再更新。',
       },
       // 事件分组多语言（键=后端 catalogGroup 中文分组名）
       eventGroups: {
         '认证': '认证',
+        '授权': '授权',
         '配置': '配置',
         '安全': '安全',
         '证书': '证书',

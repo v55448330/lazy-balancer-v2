@@ -21,7 +21,7 @@ import { planTrafficArcs } from '@/utils/threatFlowRules'
 import { sphereSurfacePoint, DOT_LAT_TOP, DOT_LAT_BOTTOM } from '@/utils/threatProjection'
 import { buildSphericalArc, SPHERICAL_ARC_SAMPLES } from '@/utils/threatArcCurve'
 import { tSafe as t } from '../i18n/tSafe.ts'
-import { threatAlpha, threatTokens } from './threatTokens.ts'
+import { threatAlpha, threatGlobeBackground, threatTokens } from './threatTokens.ts'
 
 interface ArcDatum {
   startLat: number
@@ -331,7 +331,7 @@ export function createThreatGlobe(container: HTMLElement, opts?: ThreatSceneOpti
   const oceanMat = new THREE.MeshBasicMaterial({ color: threatTokens.bgDeep })
   globe.globeMaterial(oceanMat)
   globe
-    .backgroundColor('transparent')
+    .backgroundColor(threatGlobeBackground)
     .showAtmosphere(true)
     .atmosphereColor(threatTokens.accent)
     .atmosphereAltitude(0.16)

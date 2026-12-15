@@ -308,6 +308,8 @@
               </el-select>
               <!-- 引用口径 + 条数合计 + 地址级冲突提醒（本区条目：信任 IP × 他策略黑名单）都挂在引用名单字段下 -->
               <FormNote :text="t('app.security.policies.acl.refTip')" />
+              <!-- 云端情报库版本（DS-ST-9 同批 DS-P-10：情报库版本归属 IP 名单选择处） -->
+              <FormNote v-if="cloudFeedLine" block scope="field"><p>{{ cloudFeedLine }}</p></FormNote>
               <FormNote v-if="showWhitelistRefHint || whitelistSectionAlert" block scope="field">
                 <p v-if="showWhitelistRefHint"><FormNote tone="warning" :text="whitelistRefHint" /></p>
                 <p v-if="whitelistSectionAlert"><FormNote tone="warning" :text="whitelistSectionAlert" /></p>
@@ -432,7 +434,9 @@
                   :aria-label="rulePackName(pack)"
                   :disabled="crsFieldsOff || isReadOnly"
                 />
-                <FormNote :text="t('app.security.policies.waf.rulePackMeta', { version: pack.version, count: pack.rule_count })" />
+                <FormNote :text="t('app.security.policies.waf.rulePackMeta', { version: pack.version, count: pack.rule_count, date: formatDate(pack.updated_at) })" />
+                <!-- 试点规则（§27.45 DS-ST-9）：随包目录带 status，包内计数与逐条标记同口径「仅记录」。 -->
+                <FormNote v-if="rulePackCanaryCount(pack) > 0" :text="t('app.security.policies.waf.rulePackCanaryCount', { count: rulePackCanaryCount(pack) })" />
               </el-form-item>
               <template v-for="pack in enabledRulePacks" :key="`${pack.pack_id}-scope`">
                 <el-form-item :label="t('app.security.policies.waf.rulePackRules')">
@@ -465,7 +469,12 @@
                         :disabled="crsFieldsOff || isReadOnly"
                         :placeholder="t('app.security.policies.waf.rulePackExclusionRulePlaceholder')"
                       >
-                        <el-option v-for="meta in pack.rules" :key="meta.rule_id" :label="`${meta.rule_id} — ${rulePackRuleName(meta)}`" :value="meta.rule_id" />
+                        <el-option v-for="meta in pack.rules" :key="meta.rule_id" :label="`${meta.rule_id} — ${rulePackRuleName(meta)}`" :value="meta.rule_id">
+                          <div class="rule-pack-rule-option">
+                            <span>{{ meta.rule_id }} — {{ rulePackRuleName(meta) }}</span>
+                            <StatusTag v-if="meta.status === 'canary'" tone="warning">{{ t('app.security.policies.waf.canaryTag') }}</StatusTag>
+                          </div>
+                        </el-option>
                       </el-select>
                       <el-input v-model="row.path_prefix" style="width: var(--form-control-w-mid)" :disabled="crsFieldsOff || isReadOnly" :placeholder="t('app.security.policies.waf.rulePackExclusionPathPlaceholder')" />
                       <el-input v-model="row.client_ip" style="width: var(--form-control-w-short)" :disabled="crsFieldsOff || isReadOnly" :placeholder="t('app.security.policies.waf.rulePackExclusionIpPlaceholder')" />
@@ -693,6 +702,8 @@
                 </el-select>
                 <!-- 引用口径说明与条数合计挂在「引用名单」字段下：整宽控件 → 自动下置为整宽块 -->
                 <FormNote :text="t('app.security.policies.acl.refTip')" />
+                <!-- 云端情报库版本（黑名单形态引用的来源库说明） -->
+                <FormNote v-if="cloudFeedLine" block scope="field"><p>{{ cloudFeedLine }}</p></FormNote>
                 <FormNote v-if="showAclRefHint" tone="warning" :text="aclRefHint" />
               </el-form-item>
               <!-- 访问控制区地址级冲突实时警告（本区条目：ACL 列表 + 黑名单）：
@@ -3618,6 +3629,10 @@ const wizardDirty = computed(() => dialogVisible.value && wizardSnapshot !== '' 
 // 成功后经 PUT /security/policies/:id/rule-packs 整体替换。
 const rulePacks = ref<RulePackInfo[]>([])
 const rulePackLicensed = ref(false)
+const rulePackIpFeed = ref<LicenseOverview['ip_feed'] | null>(null)
+const rulePackCloudFeedLicensed = ref(false)
+/** 试点（canary）规则数：包内随目录带 status（active|canary|retired）。 */
+const rulePackCanaryCount = (pack: RulePackInfo): number => (pack.rules ?? []).filter((meta) => meta.status === 'canary').length
 /** 每包是否启用（启用 = 出现在策略的规则包选择里）。 */
 const rulePackEnabled = reactive<Record<string, boolean>>({})
 /** 级联值：叶子路径 [分组, 规则号]；不选 = 包内全部。 */
@@ -3632,11 +3647,24 @@ const loadRulePackCatalog = async (): Promise<void> => {
     const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
     rulePacks.value = res.data?.rule_packs ?? []
     rulePackLicensed.value = res.data?.status?.features?.includes('commercial_waf') === true
+    rulePackIpFeed.value = res.data?.ip_feed ?? null
+    rulePackCloudFeedLicensed.value = res.data?.status?.features?.includes('commercial_ip') === true
   } catch {
     rulePacks.value = []
     rulePackLicensed.value = false
+    rulePackIpFeed.value = null
+    rulePackCloudFeedLicensed.value = false
   }
 }
+
+// 云端情报库版本（§27.45 DS-P-10：情报库版本归属 IP 名单选择处，不再放授权页）。
+// 授权含 commercial_ip 且最近一次同步成功时，在引用 IP 名单选择处展示版本与两级条数。
+const cloudFeedLine = computed(() => {
+  if (!rulePackCloudFeedLicensed.value) return ''
+  const feed = rulePackIpFeed.value
+  if (!feed?.synced_at) return ''
+  return t('app.security.policies.common.cloudFeedLine', { version: feed.version, tier1: feed.tier1_count, tier2: feed.tier2_count })
+})
 
 const enabledRulePacks = computed(() => rulePacks.value.filter((pack) => rulePackEnabled[pack.pack_id] === true))
 
@@ -4495,6 +4523,8 @@ onMounted(async () => {
   gap: 8px;
   width: 100%;
 }
+/* 排除规则下拉选项：名称 + 试点标记（DS-ST-9 StatusTag）同行——popper 挂 body，
+ * scoped 命中不了，视觉在下方非 scoped 块（.rule-pack-rule-option）。 */
 </style>
 
 <!-- el-tooltip popper 挂载到 body， scoped 样式无法命中，单独非 scoped 块 -->
@@ -4503,6 +4533,10 @@ onMounted(async () => {
 /* 兜底：关联规则多时 popper 可超视口——flip 回退之外由内部滚动承接*/
 .policy-rules-popper { max-height: 60vh; overflow-y: auto; }
 .policy-rules-popper .el-dropdown-menu { padding: 4px 0; }
+
+/* 排除规则下拉选项（popper 挂 body）：名称 + 试点标记（DS-ST-9 StatusTag）同行两段 */
+.rule-pack-rule-option { display: flex; align-items: center; gap: 8px; justify-content: space-between; width: 100%; }
+.rule-pack-rule-option .el-tag { flex-shrink: 0; }
 
 /* 策略向导弹框整体限高（flex 列）：弹框不超视口，唯一滚动容器=正文
  * （关联规则多时只出一条滚动条；header/步骤条/footer 固定）。 */

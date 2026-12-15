@@ -301,19 +301,20 @@
         </el-table-column>
       </el-table>
 
-      <div class="events-footer">
-        <!-- 统计口径：安全事件主容量 = 事件行数/行帽（库内真实容量），另附待补采
-             缓存条数（IPC 正常时恒为 0）与库体量；audit.log 文件体量不再当作
-             该行容量展示（写入侧同文件、随轮转与缓存漂移，会误导容量判断）。 -->
-        <LogStorageBar log-key="security_events" :refresh-key="logStorageRefreshKey" class="events-storage" />
-        <TablePager
-          v-model:current-page="page"
-          v-model:page-size="pageSize"
-          :total="total"
-          @size-change="handleSizeChange"
-          @current-change="fetchEvents"
-        />
-      </div>
+      <TablePager
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :total="total"
+        @size-change="handleSizeChange"
+        @current-change="fetchEvents"
+      >
+        <template #notes>
+          <!-- 统计口径：安全事件主容量 = 事件行数/行帽（库内真实容量），另附待补采
+               缓存条数（IPC 正常时恒为 0）与库体量；audit.log 文件体量不再当作
+               该行容量展示（写入侧同文件、随轮转与缓存漂移，会误导容量判断）。 -->
+          <LogStorageBar log-key="security_events" :refresh-key="logStorageRefreshKey" />
+        </template>
+      </TablePager>
     </el-card>
 
     <!-- 触发详情弹框（统一）：全部触发类型共用同一风格与交互；
@@ -1564,7 +1565,4 @@ const refreshPage = (): void => {
 .autoban-confirm-box .el-message-box__message { display: block; padding: 4px 0 0; }
 .autoban-confirm-box .el-message-box__btns { padding: 16px 24px 20px 0; }
 
-/* 日志统计与分页固定同一行：统计占满剩余宽度并在内部省略，分页不换行、不被挤压。 */
-.events-footer { margin-top: 16px; display: flex; align-items: center; gap: 16px; flex-wrap: nowrap; }
-.events-storage { flex: 1 1 auto; min-width: 0; }
 </style>

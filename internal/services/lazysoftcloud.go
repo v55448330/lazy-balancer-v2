@@ -164,6 +164,48 @@ type LazySoftCrowdIngestSummary struct {
 	Skipped     int      `json:"skipped"`
 	Promoted    int      `json:"promoted"`
 	PromotedIPs []string `json:"promoted_ips"`
+	Region      string   `json:"region,omitempty"` // 接收上报的云端区域
+}
+
+// LazySoftCrowdConsent 众包隐私授权记录：文本版本、同意时间与同意时的界面语言。
+// 授权文本本身只存在于前端词条，节点与云端只记录版本。
+type LazySoftCrowdConsent struct {
+	TextVersion string `json:"text_version"`
+	ConsentedAt string `json:"consented_at"`
+	Locale      string `json:"locale"`
+}
+
+// ReportCrowdConsented 上报一批观测并附上同意记录（需节点凭据）。
+func (c *LazySoftCloudClient) ReportCrowdConsented(ctx context.Context, reporterHash string, items []LazySoftCrowdReportItem, consent LazySoftCrowdConsent) (LazySoftCrowdIngestSummary, error) {
+	var out LazySoftCrowdIngestSummary
+	if items == nil {
+		items = []LazySoftCrowdReportItem{}
+	}
+	raw, err := c.do(ctx, http.MethodPost, "/api/v1/crowd/report", struct {
+		ReporterHash string                    `json:"reporter_hash"`
+		Consent      LazySoftCrowdConsent      `json:"consent"`
+		Items        []LazySoftCrowdReportItem `json:"items"`
+	}{ReporterHash: reporterHash, Consent: consent, Items: items}, true)
+	if err != nil {
+		return out, err
+	}
+	return out, json.Unmarshal(raw, &out)
+}
+
+// RequestCrowdDeletion 用户撤回同意时请求删除本节点已上报的观测；返回云端删除的条数。
+func (c *LazySoftCloudClient) RequestCrowdDeletion(ctx context.Context, reporterHash string) (int, error) {
+	var out struct {
+		Deleted int `json:"deleted"`
+	}
+	raw, err := c.do(ctx, http.MethodPost, "/api/v1/crowd/report", struct {
+		ReporterHash   string                    `json:"reporter_hash"`
+		DeleteReported bool                      `json:"delete_reported"`
+		Items          []LazySoftCrowdReportItem `json:"items"`
+	}{ReporterHash: reporterHash, DeleteReported: true, Items: []LazySoftCrowdReportItem{}}, true)
+	if err != nil {
+		return 0, err
+	}
+	return out.Deleted, json.Unmarshal(raw, &out)
 }
 
 // ReportCrowd 上报一批已脱敏的拦截观测（需节点凭据）。reporterHash 是节点
@@ -215,6 +257,11 @@ func (c *LazySoftCloudClient) do(ctx context.Context, method, path string, body 
 }
 
 func (c *LazySoftCloudClient) send(ctx context.Context, method, path string, payload []byte, withAuth bool) (*http.Response, error) {
+	return c.sendTyped(ctx, method, path, payload, "application/json", withAuth)
+}
+
+// sendTyped 发一次请求；contentType 用于区分 JSON 与原始二进制（备份分块）。
+func (c *LazySoftCloudClient) sendTyped(ctx context.Context, method, path string, payload []byte, contentType string, withAuth bool) (*http.Response, error) {
 	var reader io.Reader
 	if payload != nil {
 		reader = bytes.NewReader(payload)
@@ -224,7 +271,7 @@ func (c *LazySoftCloudClient) send(ctx context.Context, method, path string, pay
 		return nil, err
 	}
 	if payload != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Set("Accept", "application/json")
 	if withAuth && c.token != nil {

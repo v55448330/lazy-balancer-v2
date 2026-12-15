@@ -32,7 +32,8 @@ const enDesc: Record<string, string> = enLocale.app.notification.eventDescriptio
 const parseCatalogTitles = (): Map<string, string> => {
   const src = repoCode('internal/notify/catalog.go')
   const constToID = new Map<string, string>()
-  for (const m of src.matchAll(/^\s*(Evt[A-Za-z0-9_]+)\s*=\s*"([a-z0-9_.]+)"/gm)) {
+  // 事件 ID 允许 camelCase 段（license.expiringSoon 等）——字符类须含大写。
+  for (const m of src.matchAll(/^\s*(Evt[A-Za-z0-9_]+)\s*=\s*"([a-zA-Z0-9_.]+)"/gm)) {
     constToID.set(m[1], m[2])
   }
   assert.ok(constToID.size > 40, `catalog 常量解析异常（${constToID.size}）——扫描器失效`)
@@ -89,7 +90,7 @@ test('事件标题对表：zh 文案与 catalog TitleFormat 同文，en 全部�
 const parseCatalogDescriptions = (): Map<string, string> => {
   const src = repoCode('internal/notify/catalog_descriptions.go')
   const out = new Map<string, string>()
-  for (const m of src.matchAll(/^\s*"([a-z0-9_.]+)":\s*"([^"]*)",/gm)) out.set(m[1], m[2])
+  for (const m of src.matchAll(/^\s*"([a-zA-Z0-9_.]+)":\s*"([^"]*)",/gm)) out.set(m[1], m[2])
   assert.ok(out.size > 40, `catalog_descriptions 解析异常（${out.size}）——扫描器失效`)
   return out
 }

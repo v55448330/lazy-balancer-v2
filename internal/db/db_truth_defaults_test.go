@@ -73,6 +73,10 @@ func TestFreshSchemaDefaults_MatchGovernedConstants(t *testing.T) {
 		{"global_config", "auto_backup_time", "'" + DefaultAutoBackupTime + "'", 0},
 		{"global_config", "auto_backup_day", fmt.Sprint(DefaultAutoBackupDay), 0},
 		{"global_config", "auto_backup_keep", fmt.Sprint(DefaultAutoBackupKeep), 0},
+		// 云备份三列治理默认（读侧 COALESCE 同源）。
+		{"global_config", "cloud_backup_enabled", fmt.Sprint(DefaultCloudBackupEnabled), 0},
+		{"global_config", "cloud_backup_interval_hours", fmt.Sprint(DefaultCloudBackupIntervalHours), 0},
+		{"global_config", "cloud_backup_keep", fmt.Sprint(DefaultCloudBackupKeep), 0},
 		// 应用日志级别：fresh DDL DEFAULT 与面板读侧 COALESCE 绑定参数同源。
 		{"global_config", "log_level", "'" + DefaultLogLevel + "'", 0},
 	}
@@ -809,6 +813,7 @@ var freshOriginalColumns = map[string][]string{
 	// 云端（专业版）节点本地状态：随建表脚本整表创建（存量库同样执行 CREATE TABLE IF NOT EXISTS）。
 	"lazysoft_ip_feed":               {"id", "version", "generated_at", "sha256", "tier1_count", "tier2_count", "tier1_hash", "tier2_hash", "synced_at"},
 	"lazysoft_crowd_state":           {"id", "opt_in", "watermark", "last_report_at", "last_accepted", "last_skipped"},
+	"lazysoft_cloud_backup_state":    {"id", "last_run_at", "last_result", "last_error_key"},
 	"mfa_challenges":                 {"token", "user_id", "expires_at", "consumed", "created_at"},
 	"nodes":                          {"id", "name", "mode", "ip_address", "port", "is_approved", "sync_interval", "status", "last_seen", "created_at"},
 	"notification_channels":          {"id", "user_id", "type", "name", "target", "style_config", "enabled", "last_test_at", "last_test_ok", "created_at", "updated_at"},
@@ -1197,6 +1202,17 @@ func TestGovernedDefaultLiteralsBoundInConsumers(t *testing.T) {
 			required: []string{
 				"db.DefaultAutoBackupEnabled", "db.DefaultAutoBackupFrequency",
 				"db.DefaultAutoBackupTime", "db.DefaultAutoBackupDay", "db.DefaultAutoBackupKeep",
+			},
+		},
+		{
+			// 云备份设置的读侧默认值同一常量族：services 的设置读取与任务间隔都绑定
+			// db 治理常量，DDL 默认值调整后读侧不得静默分叉。
+			file: "../services/lazysoft_cloudbackup.go",
+			forbidden: []string{
+				"COALESCE(cloud_backup_enabled,0)", "COALESCE(cloud_backup_interval_hours,24)", "COALESCE(cloud_backup_keep,14)",
+			},
+			required: []string{
+				"db.DefaultCloudBackupEnabled", "db.DefaultCloudBackupIntervalHours", "db.DefaultCloudBackupKeep",
 			},
 		},
 		{
