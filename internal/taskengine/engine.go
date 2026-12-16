@@ -993,22 +993,38 @@ func (e *Engine) WaitInFlightRuns(ctx context.Context) bool {
 // Daemon: 启动/停止自管理循环
 
 func (e *Engine) StartLoop(id string) {
+	e.startLoop(id, nil)
+}
+
+// StartLoopIf 在任务控制锁内完成准入复核与开启，供读取过外部快照的对账方
+// 避免用陈旧快照复活并发的用户停止。allow 与 StopLoop 共用 r.mu：回调读到
+// 拒绝值即保持原状，读到允许值后，并发的 StopLoop 只能排在开启之后落定。
+// 回调不得调用引擎方法（会重入同一把任务锁）。
+func (e *Engine) StartLoopIf(id string, allow func() bool) bool {
+	return e.startLoop(id, allow)
+}
+
+func (e *Engine) startLoop(id string, allow func() bool) bool {
 	if e.stopped.Load() {
-		return
+		return false
 	}
 	e.mu.RLock()
 	r := e.regs[id]
 	e.mu.RUnlock()
 	if r == nil {
-		return
+		return false
 	}
 	// 触发类无调度语义（标准 §4：显示禁用开关）——引擎侧纵深守卫：handler
 	// 门是唯一拒绝点时，任何代码路径（自动唤醒/测试装配/未来调用方）都能让
 	// loop_on 假开，并触发调度侧副作用（ResetScheduleProgress/lastCheck）。
 	if r.desc.Kind == KindOneshot {
-		return
+		return false
 	}
 	r.mu.Lock()
+	if allow != nil && !safeBool(id+".StartLoopAdmission", allow) {
+		r.mu.Unlock()
+		return false
+	}
 	wasOn := r.loopEnabled
 	r.loopEnabled = true
 	if !wasOn {
@@ -1031,6 +1047,7 @@ func (e *Engine) StartLoop(id string) {
 	if r.desc.Kind == KindDaemon && e.roleAllows(r.desc.RunsOn) {
 		e.tryStartDaemon(r, !wasOn)
 	}
+	return true
 }
 
 // RearmLoop 重置首轮节拍（依赖服务就绪补跑 / 新工作入队唤醒）。

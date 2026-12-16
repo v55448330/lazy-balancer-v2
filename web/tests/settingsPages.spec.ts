@@ -19,7 +19,7 @@ import { code, section } from './_helpers.ts'
 const zhViewsLayout = (): string => code('src/locales/zh/views.ts')
 
 test('分页清单：页键 ↔ 页头标题/描述一一对应（可见文案即契约）', () => {
-  assert.deepEqual([...SETTINGS_TAB_IDS], ['basic', 'cluster', 'certificates', 'license', 'apikeys', 'tasks'])
+  assert.deepEqual([...SETTINGS_TAB_IDS], ['basic', 'cluster', 'certificates', 'apikeys', 'tasks'])
   // i18n:标题/描述经 settingsTabTitle/settingsTabDesc(词条 layout.settingsTab/settingsDesc.*)。
   // 断言必须落在 settingsTab/settingsDesc 块内：全文件子串匹配会被其它块同形
   // 键满足——删掉 settingsTab 块内页键也恒绿。（layout 平铺页键已随 settingsTab
@@ -47,6 +47,7 @@ test('分页清单：settings-<tab> 页键可逆映射，非设置页与未知�
   assert.equal(settingsTabOfPage('security-policies'), null)
   assert.equal(settingsTabOfPage('settings-unknown'), null)
   assert.equal(settingsTabOfPage('settings-'), null)
+  assert.equal(settingsTabOfPage('settings-license'), null, '独立授权页键随分页退役，不留伪路由')
 })
 
 test('分页清单：两处消费方共用单源，不再自带第二份映射', () => {
@@ -65,22 +66,22 @@ test('分页清单：两处消费方共用单源，不再自带第二份映射',
   assert.doesNotMatch(layout, /'settings-basic': '系统设置 \/ 基础设置'/)
 })
 
-test('DS-P-10 设置页归属：一个概念一个入口（§27.45）', () => {
-  // 概念 → 唯一入口：版本更新=基础设置；众包开关=基础设置 › 安全防护；
-  // 规则包/情报库版本=安全 › 策略编辑器；授权页只剩授权状态/激活/云端连接。
+test('DS-P-10/11 设置页归属：一个概念一个入口（§27.45/46）', () => {
+  // 概念 → 唯一入口：版本更新、授权、云服务与众包开关都在基础设置；
+  // 商业内容安装在规则库页，策略使用/排除只在策略编辑器。
   const settingsDir = 'src/views/settings/'
   const settingsViews = [
     'BasicSettings.vue', 'ClusterSettings.vue', 'FreeCertificates.vue',
-    'LicenseCloudSettings.vue', 'OIDCSettings.vue', 'TaskMonitor.vue', 'CaddyGlobalSettings.vue',
+    'OIDCSettings.vue', 'TaskMonitor.vue', 'CaddyGlobalSettings.vue',
   ].map((name) => `${settingsDir}${name}`)
   // 1) 版本更新 UI 全设置页恰一次（useUpdateCheck 消费面）
   const updateUsages = settingsViews.filter((file) => code(file).includes('useUpdateCheck('))
   assert.deepEqual(updateUsages, ['src/views/settings/BasicSettings.vue'], '版本更新入口只在基础设置')
-  // 2) 授权页不再渲染已拆走的卡片（释放卡/云端内容卡/众包卡）
-  const license = code('src/views/settings/LicenseCloudSettings.vue')
-  for (const key of ['license.releaseCard', 'license.cloudCard', 'license.crowdTelemetry', 'license.ipFeed']) {
-    assert.ok(!license.includes(key), `授权页残留 ${key}（DS-P-10：概念已迁归属页）`)
-  }
+  // 2) 独立授权页完整退役，导航与 Settings 分支均无残留。
+  const settings = code('src/views/Settings.vue')
+  const layout = code('src/components/layout/AppLayout.vue')
+  assert.ok(!settings.includes('LicenseCloudSettings') && !settings.includes("activeTab === 'license'"))
+  assert.ok(!layout.includes('settings-license'))
   // 3) 众包开关唯一写点在基础设置：PUT /license/crowd-telemetry 只在 BasicSettings 出现
   const basic = code('src/views/settings/BasicSettings.vue')
   assert.ok(basic.includes("request.put('/license/crowd-telemetry'"), '众包开关写点在基础设置')
@@ -89,7 +90,7 @@ test('DS-P-10 设置页归属：一个概念一个入口（§27.45）', () => {
   }
   // 4) 同意弹框组件唯一挂载面 = 基础设置（弹框正文词条单源 app.settings.crowdConsent）
   assert.ok(basic.includes('CrowdConsentDialog'), '基础设置挂载同意弹框')
-  assert.ok(!license.includes('CrowdConsentDialog'), '授权页不挂同意弹框')
+  assert.ok(basic.includes("request.put('/license/cloud-opt-in'"), '云服务写点在基础设置')
 })
 
 test('分页是否消费 /config：仅基础设置与免费证书（配置失败横幅只在这两页有意义）', () => {

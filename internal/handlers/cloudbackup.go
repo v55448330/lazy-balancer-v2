@@ -22,6 +22,17 @@ import (
 
 const cloudBackupCloudTimeout = 20 * time.Second
 
+func cloudBackupNextRunRFC3339(value string, loc *time.Location) string {
+	if loc == nil {
+		loc = time.UTC
+	}
+	parsed, err := time.ParseInLocation("2006-01-02 15:04:05", value, loc)
+	if err != nil {
+		return ""
+	}
+	return parsed.Format(time.RFC3339)
+}
+
 // ExportLbbakForCloudBackup 云备份任务体取「配置导出包」的入口：与本地自动备份
 // 同一导出函数（全部分区），返回原始字节与分区清单；加密与上传由任务体完成。
 func (h *Handlers) ExportLbbakForCloudBackup(ctx context.Context) ([]byte, []string, error) {
@@ -49,6 +60,12 @@ func (h *Handlers) CloudBackupSettings(c *gin.Context) {
 			data["backups"] = list
 		} else {
 			data["backups_error_key"] = services.CloudBackupErrorKeyFor(err)
+		}
+	}
+	data["next_run_at"] = nil
+	if task, ok := services.CloudBackupTaskView(); ok && task.NextRunAt != "" {
+		if nextRun := cloudBackupNextRunRFC3339(task.NextRunAt, services.CurrentLocation()); nextRun != "" {
+			data["next_run_at"] = nextRun
 		}
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: data})

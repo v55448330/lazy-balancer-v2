@@ -199,6 +199,9 @@ func reconcileTaskEngineRoleFor(te *taskengine.Engine) {
 		Logf("warn", "任务引擎角色对账读取失败（下一轮看门狗重试）: %v", err)
 		return
 	}
+	// 授权有效期会随时间自然翻转，不需要新调度器：复用现有引擎对账循环，
+	// 把 Pro 周期任务收敛到真实启停态，同时保持显式用户停止偏好。
+	SyncEntitlementTaskDrivers()
 	if roleMaster == te.IsMaster() {
 		return
 	}
@@ -1136,6 +1139,9 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// 同样先于偏好套用注册并消费同一份偏好快照。
 	registerLazySoftTasks(te, taskLoopPrefs)
 	applyTaskLoopPrefs(te, taskLoopPrefs)
+	// 授权任务先按有效特性对齐；业务驱动任务随后按自己的开关对齐，
+	// 因此云备份/众包不会因 Pro 激活被隐式开启。
+	SyncEntitlementTaskDrivers()
 	// 业务驱动任务启动均按业务实态对齐（唯一清单见 businessTaskDrivers）。
 	SyncBusinessTaskDrivers()
 	// BootSync 任务同步执行（startup:config-load——面板监听前完成，

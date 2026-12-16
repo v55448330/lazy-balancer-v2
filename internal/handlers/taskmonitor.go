@@ -83,6 +83,10 @@ func triggerAuditContext(c *gin.Context, family, name string) services.TriggerAu
 // respondTaskTriggerAdmissionError 统一同步 admission 的 HTTP 映射。
 // 审计由触发服务/调用方按既有单记口径处理，本 helper 只写响应。
 func respondTaskTriggerAdmissionError(c *gin.Context, err error) {
+	if errors.Is(err, services.ErrTaskNotEntitled) {
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.taskUnavailable"))
+		return
+	}
 	if errors.Is(err, taskengine.ErrNotMaster) {
 		c.JSON(http.StatusForbidden, apimsg.Envelope(403, "system.taskTriggerRejected", apimsg.ErrMsg(err)))
 		return
@@ -156,6 +160,10 @@ func (h *Handlers) TriggerSystemTask(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "system.taskTriggerNotSupported"))
 				return
 			}
+			if err := services.CheckTaskEntitlement(id); err != nil {
+				respondTaskTriggerAdmissionError(c, err)
+				return
+			}
 			// v2.0：单飞由引擎 CAS 强制；在跑任务同步 409
 			// （曾异步吞错恒 200+apidocs 409 不可达——双击假成功）
 			if te.IsTaskInFlight(id) {
@@ -225,6 +233,12 @@ func (h *Handlers) ToggleSystemTask(c *gin.Context) {
 			if services.IsBusinessDrivenTask(id) {
 				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "system.taskToggleControlledByFeaturePage"))
 				return
+			}
+			if *req.Enabled {
+				if err := services.CheckTaskEntitlement(id); err != nil {
+					respondTaskTriggerAdmissionError(c, err)
+					return
+				}
 			}
 			// 用户显式启停落节点本地偏好（重启后不得按默认清单复活）。
 			// 先持久化再切换内存态：写失败时调度状态必须原样保留并响亮

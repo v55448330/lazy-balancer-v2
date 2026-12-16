@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -108,6 +109,8 @@ func (s *SyncService) Report(ctx context.Context) error {
 		SectionHashes:            sectionHashes,
 		SectionHashesUnavailable: sectionHashes == nil,
 		Health: models.ClusterHealth{
+			NodeKey:          entitlement.NodeKey(),
+			LBVersion:        s.cfg.Version,
 			CaddyOK:          caddyErr == nil,
 			RulesCount:       rulesCount,
 			CertsExpiring30d: expiringCount,

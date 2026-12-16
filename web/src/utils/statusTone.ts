@@ -253,8 +253,13 @@ export const auditTone = (action: string): Tone => actionTagType(action)
 export const licenseEditionTone = (edition: string | null | undefined, active: boolean): Tone =>
   (edition === 'pro' && active ? 'success' : 'info')
 
-/** 云端签名公钥：已配置 = success；未配置（验不了签）= warning。 */
-export const manifestKeyTone = (configured: boolean): Tone => (configured ? 'success' : 'warning')
+/** 云连接：online=success，degraded=warning，unauthorized=danger，其余中性。 */
+export const cloudConnectionTone = (state: string | null | undefined): Tone => {
+  if (state === 'online') return 'success'
+  if (state === 'degraded') return 'warning'
+  if (state === 'unauthorized') return 'danger'
+  return 'info'
+}
 
 /** 拦截页内容类型：html=primary、json=success、xml=warning、其余 info。 */
 export const contentTypeTone = (ct?: string): Tone => {

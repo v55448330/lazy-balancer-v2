@@ -204,7 +204,7 @@ func TestSetProvider_concurrentReadersNeverSeeAPartialSwap(t *testing.T) {
 func TestAllFeatures_matchesTheLicenseClaim(t *testing.T) {
 	want := []string{
 		FeatureUnlimitedNodes, FeatureOIDC, FeatureCommercialWAF, FeatureCommercialIP,
-		FeatureCloudMgmt, FeatureAutoUpdate, FeatureCrowdTelemetry,
+		FeatureCloudMgmt, FeatureSecurityAudit, FeatureAutoUpdate, FeatureCrowdTelemetry,
 	}
 	if len(AllFeatures) != len(want) {
 		t.Fatalf("特性清单=%v，应为 %v", AllFeatures, want)

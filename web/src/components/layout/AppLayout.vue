@@ -82,10 +82,6 @@
             <el-icon><Lock /></el-icon>
             <template #title>{{ NAV_LABELS['settings-certificates'] }}</template>
           </el-menu-item>
-          <el-menu-item index="settings-license" @click="goPage('settings-license')">
-            <el-icon><Medal /></el-icon>
-            <template #title>{{ NAV_LABELS['settings-license'] }}</template>
-          </el-menu-item>
           <el-menu-item index="settings-apikeys" @click="goPage('settings-apikeys')">
             <el-icon><Key /></el-icon>
             <template #title>{{ NAV_LABELS['settings-apikeys'] }}</template>
@@ -229,7 +225,7 @@ import { useAuthStore } from '@/stores/auth'
 import { accountInitial, accountTriggerLabel, sidebarCollapsed, sidebarOverlay, sidebarWidth, toggleSidebarState } from '@/utils/sidebarLayout'
 import type { PageId } from '@/utils/pageIds'
 import { request } from '@/utils/api'
-import {Timer,  DataAnalysis, List, Setting, Cpu, User, Connection, Lock, Key, Document, Warning, Notebook, Bell, Medal } from '@element-plus/icons-vue'
+import {Timer,  DataAnalysis, List, Setting, Cpu, User, Connection, Lock, Key, Document, Warning, Notebook, Bell } from '@element-plus/icons-vue'
 import ProfileDialog from '@/components/ProfileDialog.vue'
 import AppLogo from '@/components/AppLogo.vue'
 import { appName, footerHtml } from '@/utils/branding'

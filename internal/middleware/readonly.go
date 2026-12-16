@@ -72,7 +72,8 @@ func isReadOnlyGuardWhitelisted(path string) bool {
 	// 本守卫（仅 admin/business 组级）——两条目为挪组防御（若日后路由
 	// 挪入组级，白名单仍须放行，对齐 middleware.go mfaStepUpGuard 同款
 	// 防御性豁免）。
-	return path == "/api/v1/auth/login" ||
+	return path == "/api/v1/license/cloud-opt-in" ||
+		path == "/api/v1/auth/login" ||
 		path == "/api/v1/auth/logout" ||
 		path == "/api/v1/auth/mfa/verify-step" ||
 		// 原「path == /api/v1/cluster 精确匹配」已删——

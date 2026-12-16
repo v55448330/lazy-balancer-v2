@@ -106,6 +106,7 @@ func setupLicenseTest(t *testing.T) (*gin.Engine, *Handlers, *recordingEntitleme
 	router.POST("/api/v1/license/activate", h.LicenseActivate)
 	router.POST("/api/v1/license/offline", h.LicenseImportOffline)
 	router.POST("/api/v1/license/deactivate", h.LicenseDeactivate)
+	router.PUT("/api/v1/license/cloud-opt-in", h.LicenseCloudOptIn)
 	router.POST("/api/v1/license/sync", h.LicenseSync)
 	router.PUT("/api/v1/license/crowd-telemetry", h.LicenseCrowdTelemetry)
 	return router, h, rec

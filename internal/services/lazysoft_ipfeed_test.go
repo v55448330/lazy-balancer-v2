@@ -48,7 +48,15 @@ type lazysoftFakeProvider struct {
 	expiresAt *time.Time
 	// activated：经 Activate 收到的原始应答（授权刷新用例据此断言）。
 	activated [][]byte
+	// 集群身份只用于集群同步/心跳测试；零值表示旧版未携带这些能力。
+	clusterID       string
+	enrollmentToken string
+	nodeKey         string
 }
+
+func (p *lazysoftFakeProvider) ClusterID() string       { return p.clusterID }
+func (p *lazysoftFakeProvider) EnrollmentToken() string { return p.enrollmentToken }
+func (p *lazysoftFakeProvider) NodeKey() string         { return p.nodeKey }
 
 func (p *lazysoftFakeProvider) Status() entitlement.Status {
 	if p.inactive {

@@ -29,6 +29,7 @@ const (
 	FeatureCommercialWAF  = "commercial_waf"
 	FeatureCommercialIP   = "commercial_ip"
 	FeatureCloudMgmt      = "cloud_mgmt"
+	FeatureSecurityAudit  = "security_audit"
 	FeatureAutoUpdate     = "auto_update"
 	FeatureCrowdTelemetry = "crowd_telemetry"
 )
@@ -40,6 +41,7 @@ var AllFeatures = []string{
 	FeatureCommercialWAF,
 	FeatureCommercialIP,
 	FeatureCloudMgmt,
+	FeatureSecurityAudit,
 	FeatureAutoUpdate,
 	FeatureCrowdTelemetry,
 }
@@ -62,6 +64,101 @@ type Status struct {
 	UpdateServiceUntil   *time.Time `json:"update_service_until,omitempty"` // 内容服务截止
 	UpdateServiceExpired bool       `json:"update_service_expired"`         // 内容服务已到期
 	LicenseRevision      int64      `json:"license_revision,omitempty"`     // 续期递增，节点据此刷新声明
+}
+
+// FeatureCatalogEntry 是一项能力的完整展示投影：社区版也返回全部八项，
+// enabled 如实为 false；scope 区分纯本节点能力与需要云端连接的能力。
+type FeatureCatalogEntry struct {
+	Key     string `json:"key"`
+	Enabled bool   `json:"enabled"`
+	Scope   string `json:"scope"` // node | cloud
+}
+
+// FeatureCatalog 按稳定展示顺序返回全部能力，而不是只返回已授予子集。
+func FeatureCatalog() []FeatureCatalogEntry {
+	status := currentProvider().Status()
+	out := make([]FeatureCatalogEntry, 0, len(AllFeatures))
+	for _, feature := range AllFeatures {
+		scope := "node"
+		switch feature {
+		case FeatureCloudMgmt, FeatureAutoUpdate, FeatureCrowdTelemetry:
+			scope = "cloud"
+		}
+		enabled := false
+		for _, granted := range status.Features {
+			if granted == feature {
+				enabled = true
+				break
+			}
+		}
+		out = append(out, FeatureCatalogEntry{Key: feature, Enabled: enabled, Scope: scope})
+	}
+	return out
+}
+
+// ClusterLicenseSync 是主节点发给从节点的授权载荷。签名授权与集群注册秘密
+// 可以共享；任何节点的 AgentToken/NodeID/TenantID 都刻意不在此结构内。
+type ClusterLicenseSync struct {
+	License         json.RawMessage `json:"license"`
+	ClusterID       string          `json:"cluster_id"`
+	EnrollmentToken string          `json:"enrollment_token"`
+}
+
+// ClusterProvider 是支持集群授权传播与逐节点云端注册的 Provider 扩展。
+// 旧 Provider/测试替身不实现时，对应集群字段保持缺省，不影响原有契约。
+type ClusterProvider interface {
+	ClusterLicenseSync() (ClusterLicenseSync, error)
+	ApplyClusterLicenseSync(ClusterLicenseSync) error
+	ClusterID() string
+	EnrollmentToken() string
+	NodeKey() string
+}
+
+// CurrentClusterLicense 导出主节点签名授权与集群身份；不导出本节点代理凭据。
+func CurrentClusterLicense() (ClusterLicenseSync, bool, error) {
+	p, ok := currentProvider().(interface {
+		ClusterLicenseSync() (ClusterLicenseSync, error)
+	})
+	if !ok {
+		return ClusterLicenseSync{}, false, nil
+	}
+	payload, err := p.ClusterLicenseSync()
+	return payload, true, err
+}
+
+// ApplyClusterLicense 应用经集群快照认证的主节点授权，保留本节点代理凭据。
+func ApplyClusterLicense(payload ClusterLicenseSync) (bool, error) {
+	p, ok := currentProvider().(interface {
+		ApplyClusterLicenseSync(ClusterLicenseSync) error
+	})
+	if !ok {
+		return false, nil
+	}
+	return true, p.ApplyClusterLicenseSync(payload)
+}
+
+// ClusterID 当前集群的云身份。
+func ClusterID() string {
+	if p, ok := currentProvider().(interface{ ClusterID() string }); ok {
+		return p.ClusterID()
+	}
+	return ""
+}
+
+// EnrollmentToken 当前集群的注册秘密；仅用于本节点向云端 enroll，绝不等于 agent token。
+func EnrollmentToken() string {
+	if p, ok := currentProvider().(interface{ EnrollmentToken() string }); ok {
+		return p.EnrollmentToken()
+	}
+	return ""
+}
+
+// NodeKey 当前节点在云端集群内的稳定键（enroll 后的 node_id）。
+func NodeKey() string {
+	if p, ok := currentProvider().(interface{ NodeKey() string }); ok {
+		return p.NodeKey()
+	}
+	return ""
 }
 
 // RuleExclusion 单条商业规则的排除范围（与 CRS 排除同义：全部 / 路径前缀 / 来源 IP）。

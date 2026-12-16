@@ -187,7 +187,7 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 | 任务 | Run 体 | 实际工作 |
 |---|---|---|
 | security-events-ingestion | `runIngestionLoop(ctx)`（形态② 自管理循环，内部 2s ticker） | 尾读 coraza 审计日志 |
-| cloud-agent | `runCloudAgentLoop(ctx)`（形态② 自管理阻塞循环：条件满足时运行专业版注入的出向长连接，不满足时空闲等待）——scope-exempt: daemon-run-body-loop | 专业版云端集中纳管：心跳上报节点指标、执行云端下发的管理指令（重载配置/更新规则包/更新情报库/诊断/重启）并回执；**RunsOn=RoleAny**，未激活或授权不含 `cloud_mgmt` 时空闲 |
+| cloud-agent | `runCloudAgentLoop(ctx)`（形态② 自管理阻塞循环：条件满足时运行专业版注入的出向长连接，不满足时空闲等待）——scope-exempt: daemon-run-body-loop | 专业版云端集中纳管：逐节点自愿开启后经同一代理 enroll/心跳/执行云端指令并回执；**RunsOn=RoleAny**，未 opt-in、未激活、授权不含 `cloud_mgmt` 或集群身份/凭据未就绪时空闲 |
 | cert-issuance | daemonLifecycleRun（真实 StartACME/StopACME 挂钩——B 完全标准化）+ `RunTicker(100ms, WakeCh, DispatchOnce)` 派发泵 | CAQueueManager+证书 worker（引擎 daemon 即生命周期所有者）——**RunsOn=MasterOnly** |
 | cluster-sync | Run 体按角色分流：从节点=daemonLifecycleRun（真实 SyncService.Start/Stop 挂钩，Halted/Resume 内部状态机保留）；主节点=masterSyncServingLifecycleRun（服务面巡检：节点在线/版本滞后，`masterSyncServingLoop` 内部 ticker） | **RunsOn=RoleAny + RestartOnRoleFlip**（2026-10-03 裁定：两角色同启停语义，角色翻转换代重启使 Run 分支与角色同步切换；原「RunsOn=SlaveOnly」口径已随主节点巡检引入过期） |
 | metrics-collector | `RunTicker(cfg.MetricsInterval)`（bootstrap 立即首轮） | Caddy admin `/metrics` 抓取与仪表盘聚合 |
@@ -236,13 +236,13 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 | notification-delivery-retention | 24h（按保留期删除过期通知投递记录与每通道结果，500 行/批让锁推进；失败进任务失败终态） |
 | notification-apikey-expiry | 24h（扫描 7 天内到期的启用 API 密钥，发布 apikey.expiry_warning 临期预警） |
 | autoban | 60s（调度唯一前提=业务启用：PUT 保存联动启停+启动按库实态对齐，Descriptor 无 EnabledFn；观察模式默认开） |
-| commercial-ip-feed | 6h（专业版；EnabledFn=授权含 `commercial_ip` 且有云端凭据；**RunsOn=MasterOnly**） |
-| rule-pack-update | 6h（专业版；EnabledFn=授权含 `commercial_waf` 且有云端凭据；安装后重下发配置；**RunsOn=MasterOnly**） |
+| commercial-ip-feed | 6h（专业版；授权含 `commercial_ip` 时自动开启、失权自动停止，用户显式停止优先；**无 EnabledFn 隐藏门，RunsOn=MasterOnly**） |
+| rule-pack-update | 6h（专业版；授权含 `commercial_waf` 时自动开启、失权自动停止，用户显式停止优先；安装后重下发配置；**无 EnabledFn 隐藏门，RunsOn=MasterOnly**） |
 | crowd-telemetry-report | 10min（专业版；业务驱动任务——调度唯一前提=用户自愿且授权含 `crowd_telemetry`，Descriptor 无 EnabledFn；**RunsOn=MasterOnly**） |
-| release-check | 6h（EnabledFn=已配置云端签名公钥；RoleAny；验签通过才暴露「有更新」；通道暂无版本与云端不可达记为检查结果、不算任务失败；更新服务到期后不再提示更新） |
-| rule-stats-report | 24h（专业版；EnabledFn=授权含 `commercial_waf`；汇总昨日商业规则「日期 × 规则号」的拦截次数与误报反馈，随云端代理心跳上报，不含 IP、域名与 URI；**RunsOn=MasterOnly**） |
+| release-check | 6h（授权含 `auto_update` 时自动开启、失权自动停止；RoleAny；验签通过才暴露「有更新」；签名公钥缺失/通道暂无版本/云端不可达均在真实运行结果中可见，不用 EnabledFn 静默零跑；更新服务到期后不再提示更新） |
+| rule-stats-report | 24h（专业版；授权含 `commercial_waf` 时自动开启、失权自动停止；**无 EnabledFn 隐藏门**；汇总昨日商业规则「日期 × 规则号」的拦截次数与误报反馈，随云端代理心跳上报，不含 IP、域名与 URI；**RunsOn=MasterOnly**） |
 | cloud-backup | 6h/12h/24h/48h/168h（专业版；业务驱动任务——调度唯一前提=设置开启且授权含 `cloud_mgmt` 并有节点凭据，设置三列随 users 节同步；节点侧加密后分块上传，云端零知识；**RunsOn=MasterOnly**） |
-| license-expiry-check | 24h（专业版；EnabledFn=授权有效；RoleAny；按年授权到期前 30 天与永久授权更新服务到期后，每天经通知中心提醒一次，去重在发布侧） |
+| license-expiry-check | 24h（专业版；授权有效自动开启、失权自动停止；**无 EnabledFn 隐藏门**；RoleAny；按年授权到期前 30 天与永久授权更新服务到期后，每天经通知中心提醒一次，去重在发布侧） |
 
 
 另：cert-job 动态行（`cert_jobs` 表逐单镜像）为签发工作项视图，不入引擎注册表。
@@ -358,6 +358,16 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 - `Descriptor.RunsOn` 是**执行调度**唯一角色事实源（引擎 tick/Trigger/RunSync/BootSync）；它不承担面板 API 权限语义，不与集群只读写门混用。
 - 写端点状态码统一：引擎未初始化 `503`、任务不存在 `404`、语义拒绝（常驻族触发、触发类 toggle、业务驱动族 toggle 等）`400`。
 - 引擎角色种子（启动装配读 `global_config.is_master`）读失败时 warn + 重试一次，仍失败按**从节点 fail-closed** 启动（不得沿用引擎默认主节点——否则会拉起 master-only daemon 并放开写面）；后续并发角色翻转由 `SetRole` 正常收敛。
+
+### 4.4 授权驱动任务的自动启停（2026-12-16 用户裁定）
+
+- `commercial-ip-feed` / `rule-pack-update` / `rule-stats-report` / `release-check` / `license-expiry-check` 的调度由当前签名授权驱动：失权自动 `StopLoop`，有效授权恢复自动 `StartLoop`。授权自然到期由既有引擎角色对账周期收敛；激活、刷新、清除、集群授权应用立即收敛，**不新增调度器**。
+- 自动启停不写 `task_loop_prefs`。用户显式 `enabled=0` 永远优先，跨失权→复权→进程重启均保持停止；自动恢复只适用于无显式停止记录或用户显式开启的任务。
+- 上述描述符不得用授权型 `EnabledFn` 制造 `loop_on=true` 却永久零执行的隐藏态。内容冻结、凭据缺失、云端拒绝等只能形成真实运行结果/日志，或真实停止调度。
+- 未获权时，通用任务监控的手动 Trigger 与恢复调度 Start 同步返回 `409 license.taskUnavailable`，不落运行行、不写 `enabled=1` 偏好；执行体另有同一授权门，准入后失权或其他代码入口直跑时返回 `ErrTaskSkipped`，由引擎落真实 `skipped` 运行记录与任务日志。
+- 自动对账的启动决策经 `StartLoopIf` 在引擎任务控制锁内重读当前偏好与授权。函数起点的偏好快照只用于筛选；若快照之后用户已写入 `enabled=0` 并 `StopLoop`，对账不得用旧快照复活任务。
+- `cloud-backup` 与 `crowd-telemetry-report` 仍是业务驱动任务：授权只是业务资格之一，复权不得越过用户备份开关或众包隐私同意；失权由既有业务驱动对账停调。
+- `cloud-agent` 复用唯一常驻代理承载连接状态。云端服务必须逐节点 opt-in；授权激活、集群同步只传播签名授权与集群身份，不隐式开启云端服务或众包，也不同步任何节点的私有 agent token。
 
 ## 5. 记录与日志口径
 

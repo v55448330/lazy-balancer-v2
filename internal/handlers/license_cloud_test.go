@@ -347,7 +347,7 @@ func TestLicense_status_listsCloudOverview(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("status: %d %v", code, message)
 	}
-	for _, key := range []string{"status", "crowd_telemetry", "ip_feed", "rule_packs", "manifest_key_configured", "cloud_url"} {
+	for _, key := range []string{"status", "crowd_telemetry", "ip_feed", "rule_packs", "manifest_key_configured", "cloud_opt_in", "cloud_connection", "cloud_url"} {
 		if _, ok := data[key]; !ok {
 			t.Errorf("状态概况缺 %s: %v", key, data)
 		}

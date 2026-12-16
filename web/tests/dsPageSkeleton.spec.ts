@@ -49,7 +49,6 @@ const STACK_VIEWS = [
   'src/views/settings/BasicSettings.vue',
   'src/views/settings/ClusterSettings.vue',
   'src/views/settings/FreeCertificates.vue',
-  'src/views/settings/LicenseCloudSettings.vue',
 ]
 
 /** 单卡子视图：根必须是 SectionCard（卡头唯一形态）。 */
@@ -80,7 +79,6 @@ const isTeleportedRoot = (tag: string): boolean => /(?:^el-)?(?:dialog|drawer)$/
 const NON_PAGE_VIEWS: Record<string, true> = {
   // 任务监控是 Settings 页签的子页：`.page` 根由 Settings.vue 提供，自身只能是 .page-stack。
   'src/views/settings/TaskMonitor.vue': true,
-  'src/views/settings/LicenseCloudSettings.vue': true,
   'src/views/Login.vue': true,
   'src/views/security/ThreatScreen.vue': true,
   'src/views/AsyncPageError.vue': true,

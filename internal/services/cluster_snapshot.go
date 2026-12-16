@@ -22,6 +22,7 @@ import (
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/dnsprovider/ownership"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -288,6 +289,12 @@ func (s *ClusterService) buildFullSnapshot(ctx context.Context, store snapshotSt
 	}
 	snapshot.MasterSyncSwitches = &models.ClusterSyncSwitchesPayload{
 		Users: switches.Users, Rules: switches.Rules, Security: switches.Security,
+	}
+	if licensePayload, supported, err := entitlement.CurrentClusterLicense(); supported {
+		if err != nil {
+			return models.ClusterSnapshot{}, fmt.Errorf("导出集群授权: %w", err)
+		}
+		snapshot.ClusterLicense = &licensePayload
 	}
 	snapshot.SectionHashes = ComputeSnapshotSectionHashes(&snapshot)
 	snapshot.SchemaVersion = CurrentSnapshotSchema

@@ -182,22 +182,91 @@
 
     <SectionCard class="info-card" :title="t('app.settings.basic.system.title')">
       <template #icon><el-icon><InfoFilled /></el-icon></template>
+      <el-alert v-if="licenseLoadFailed" type="error" :closable="false" show-icon class="error-banner" :title="t('app.settings.license.loadFailed')">
+        <el-button size="default" link type="danger" @click="loadLicenseSnapshot">{{ t('app.settings.license.reload') }}</el-button>
+      </el-alert>
+      <el-alert v-if="status.update_service_expired === true" type="warning" :closable="false" show-icon class="mb12" :title="t('app.settings.license.updateServiceExpiredNotice')" />
       <div class="info-list">
         <div class="info-item">
           <span class="info-label">{{ t('app.settings.basic.system.version') }}</span>
-          <div class="version-actions">
-            <!-- 检查更新入口：进页拉取一次官网版本目录，仅在有更新时渲染；
-                 AccessibleLink 保证键盘/读屏可达（与页内「支持的操作」同族）。
-                 提示置于版本号标签左侧，small 号不加粗。 -->
-            <AccessibleLink v-if="updateAvailable" type="warning" size="small" class="update-hint-link" @click="openUpdateDialog">{{ t('app.settings.basic.update.badgeHint', { title: t('app.settings.basic.update.title'), version: updateBadgeVersion }) }}</AccessibleLink>
-            <StatusTag tone="info">{{ appVersion }}</StatusTag>
+          <div class="info-value"><StatusTag tone="info">{{ appVersion }}</StatusTag></div>
+          <div class="info-actions">
+            <AccessibleLink v-if="updateAvailable" type="warning" size="small" @click="openUpdateDialog">{{ t('app.settings.basic.update.badgeHint', { title: t('app.settings.basic.update.title'), version: updateBadgeVersion }) }}</AccessibleLink>
           </div>
         </div>
         <div class="info-item">
           <span class="info-label">{{ t('app.settings.basic.system.runMode') }}</span>
-          <StatusTag :tone="nodeModeTone(authStore.nodeMode)">
-            {{ authStore.nodeMode === 'master' ? t('app.settings.basic.system.master') : authStore.nodeMode === 'slave' ? t('app.settings.basic.system.slave') : t('app.settings.basic.system.loading') }}
-          </StatusTag>
+          <div class="info-value">
+            <StatusTag :tone="nodeModeTone(authStore.nodeMode)">
+              {{ authStore.nodeMode === 'master' ? t('app.settings.basic.system.master') : authStore.nodeMode === 'slave' ? t('app.settings.basic.system.slave') : t('app.settings.basic.system.loading') }}
+            </StatusTag>
+          </div>
+        </div>
+        <div class="info-item">
+          <span class="info-label">{{ t('app.settings.license.edition') }}</span>
+          <div class="info-value license-state-value">
+            <StatusTag :tone="licenseEditionTone(licenseEditionForTone, status.active)">{{ licenseEditionLabel }}</StatusTag>
+            <span class="info-secondary">{{ stateNote }}</span>
+          </div>
+          <div v-if="isProLicense" class="info-actions">
+            <el-button size="small" plain type="danger" :loading="deactivating" :disabled="licenseBusy" @click="deactivate">{{ t('app.settings.license.deactivateBtn') }}</el-button>
+          </div>
+        </div>
+        <div v-if="isProLicense && status.customer" class="info-item">
+          <span class="info-label">{{ t('app.settings.license.customer') }}</span>
+          <div class="info-value">{{ status.customer }}</div>
+        </div>
+        <div v-if="isProLicense && status.license_key" class="info-item">
+          <span class="info-label">{{ t('app.settings.license.licenseKey') }}</span>
+          <div class="info-value license-code">{{ status.license_key }}</div>
+        </div>
+        <div v-if="isProLicense" class="info-item">
+          <span class="info-label">{{ t('app.settings.license.termType') }}</span>
+          <div class="info-value"><StatusTag tone="info">{{ termLabel }}</StatusTag></div>
+        </div>
+        <div v-if="isProLicense" class="info-item">
+          <span class="info-label">{{ t('app.settings.license.expiresAt') }}</span>
+          <div class="info-value">{{ expiryLabel }}</div>
+        </div>
+        <div v-if="isProLicense && status.update_service_until" class="info-item">
+          <span class="info-label">{{ t('app.settings.license.updateServiceUntil') }}</span>
+          <div class="info-value">{{ formatDate(status.update_service_until) }}</div>
+        </div>
+        <div class="info-item info-item--features">
+          <span class="info-label">{{ t('app.settings.license.features') }}</span>
+          <div class="license-features">
+            <div v-for="feature in featureCatalog" :key="feature.key" class="license-feature">
+              <span>{{ featureLabel(feature.key) }}</span>
+              <StatusTag :tone="boolTone(feature.enabled)">{{ !licenseSnapshotConfirmed ? t('app.settings.license.featureUnknown') : feature.enabled ? t('app.settings.license.featureEnabled') : t('app.settings.license.featureDisabled') }}</StatusTag>
+            </div>
+          </div>
+        </div>
+        <div class="info-item">
+          <span class="info-label">{{ t('app.settings.license.cloudOptInLabel') }}</span>
+          <div class="info-value">
+            <el-switch :model-value="cloudOptIn" :loading="cloudOptInSaving" :disabled="!isProLicense || cloudOptInSaving" :aria-label="t('app.settings.license.cloudOptInLabel')" @change="setCloudOptIn" />
+          </div>
+          <div class="info-actions">
+            <el-button v-if="isProLicense" size="small" :loading="syncing" :disabled="licenseBusy" @click="sync">{{ t('app.settings.license.connTestBtn') }}</el-button>
+          </div>
+        </div>
+        <div class="info-item">
+          <span class="info-label">{{ t('app.settings.license.connLabel') }}</span>
+          <div class="info-value"><StatusTag :tone="cloudConnectionTone(cloudConnection.state)">{{ cloudConnectionLabel }}</StatusTag></div>
+        </div>
+        <div class="info-item">
+          <span class="info-label">{{ t('app.settings.license.lastHeartbeat') }}</span>
+          <div class="info-value">{{ cloudConnection.last_heartbeat_at ? formatDate(cloudConnection.last_heartbeat_at) : '—' }}</div>
+        </div>
+        <div class="info-item info-item--activation">
+          <span class="info-label">{{ t('app.settings.license.activateKeyLabel') }}</span>
+          <div class="info-value">
+            <el-input v-model="licenseKey" style="width: var(--form-control-w-long)" :placeholder="t('app.settings.license.activateKeyPlaceholder')" :disabled="licenseBusy || !status.activation_supported" clearable @keyup.enter="activate" />
+          </div>
+          <div class="info-actions">
+            <el-button size="small" :loading="licenseImporting" :disabled="licenseBusy || !status.activation_supported" @click="offlineInput?.click()">{{ t('app.settings.license.offlineBtn') }}</el-button>
+            <el-button size="small" type="primary" :loading="activating" :disabled="licenseBusy || !status.activation_supported || !licenseKey.trim()" @click="activate">{{ t('app.settings.license.activateBtn') }}</el-button>
+          </div>
         </div>
         <div class="info-item">
           <span class="info-label">{{ t('app.settings.basic.system.backup') }}</span>
@@ -211,60 +280,99 @@
             <el-tooltip :show-after="200" :disabled="!backupDisabled" :content="t('app.settings.basic.system.backupDisabledTip')">
               <div><el-button size="small" :icon="Timer" :disabled="backupDisabled" @click="openAutoBackupDialog">{{ t('app.settings.basic.autoBackup.title') }}</el-button></div>
             </el-tooltip>
+            <el-button size="small" :icon="UploadFilled" :disabled="backupDisabled || !licenseSnapshotConfirmed" @click="openCloudBackupDialog">{{ t('app.settings.cloudBackup.card') }}</el-button>
           </div>
         </div>
-
         <div class="info-item">
           <span class="info-label">{{ t('app.settings.basic.system.restart') }}</span>
-          <el-button size="small" type="danger" plain :disabled="isReadOnly" :loading="restarting" @click="handleRestart">{{ t('app.settings.basic.system.restartBtn') }}</el-button>
+          <div class="info-actions"><el-button size="small" type="danger" plain :disabled="isReadOnly" :loading="restarting" @click="handleRestart">{{ t('app.settings.basic.system.restartBtn') }}</el-button></div>
         </div>
         <el-text type="info" size="small" class="backup-tip">{{ t('app.settings.basic.system.backupNote') }}</el-text>
       </div>
+      <FormNote v-if="licenseSnapshotConfirmed && !status.activation_supported" block><p>{{ t('app.settings.license.activationUnsupported') }}</p></FormNote>
+      <FormNote block><p>{{ t('app.settings.license.offlineHint') }}</p></FormNote>
+      <input ref="offlineInput" type="file" accept=".lboffline,.json,application/json" class="license-file-input" @change="onOfflineFile" />
     </SectionCard>
 
-    <!-- 云备份（专业版，§27.45 DS-P-10 归属备份域）：节点侧加密后上传云端，云端零知识。
-         设置读写走 GET/PUT /settings/cloud-backup；立即备份/恢复密钥/从云端恢复三个动作。
-         未激活专业版时整卡降级为提示。 -->
-    <SectionCard v-if="cloudBackupCardVisible" :title="t('app.settings.cloudBackup.card')">
-      <template #icon><el-icon><UploadFilled /></el-icon></template>
+    <el-dialog v-model="cloudBackupVisible" class="dlg-form" width="min(960px, 94vw)" destroy-on-close @opened="onCloudBackupOpened" @close="onCloudBackupClose">
+      <template #header>
+        <DialogHeader :icon="UploadFilled" :title="t('app.settings.cloudBackup.card')" :subtitle="t('app.settings.cloudBackup.dialogSubtitle')" />
+      </template>
       <FormNote v-if="!isProLicense" block><p>{{ t('app.settings.cloudBackup.proHint') }}</p></FormNote>
       <template v-else>
-        <el-form label-position="left" label-width="auto" class="page-form" @submit.prevent>
-          <el-form-item :label="t('app.settings.cloudBackup.enableLabel')">
-            <el-switch v-model="cloudBackupForm.enabled" :disabled="cloudBusy || !cloudBackupLoaded" @change="saveCloudBackupSettings" />
-            <FormNote :text="t('app.settings.cloudBackup.enableHint')" />
-          </el-form-item>
-          <el-form-item :label="t('app.settings.cloudBackup.intervalLabel')">
-            <el-select v-model="cloudBackupForm.interval_hours" :disabled="cloudBusy || !cloudBackupLoaded" style="width: 160px">
-              <el-option v-for="hours in CLOUD_BACKUP_INTERVALS" :key="hours" :value="hours" :label="hours >= 24 && hours % 24 === 0 ? t('app.settings.cloudBackup.intervalDays', { n: hours / 24 }) : t('app.settings.cloudBackup.intervalHours', { n: hours })" />
-            </el-select>
-            <el-select v-model="cloudBackupForm.keep" :disabled="cloudBusy || !cloudBackupLoaded" style="width: 160px; margin-left: 12px">
-              <el-option v-for="keep in CLOUD_BACKUP_KEEP" :key="keep" :value="keep" :label="t('app.settings.cloudBackup.keepCount', { n: keep })" />
-            </el-select>
-            <el-button size="small" type="primary" :loading="cloudBackupSaving" :disabled="cloudBusy || !cloudBackupLoaded" style="margin-left: 12px" @click="saveCloudBackupSettings">
-              {{ t('app.settings.cloudBackup.saveBtn') }}
-            </el-button>
-          </el-form-item>
-          <el-form-item :label="t('app.settings.cloudBackup.lastRunLabel')">
-            <span>{{ cloudBackupLastRunLabel }}</span>
-          </el-form-item>
-          <el-form-item :label="t('app.settings.cloudBackup.lastResultLabel')">
-            <StatusTag :tone="backupResultTone(cloudBackupStatus?.last_result)">{{ cloudBackupLastResultLabel }}</StatusTag>
-          </el-form-item>
-          <el-form-item :label="t('app.settings.cloudBackup.nextRunLabel')">
-            <span>{{ cloudBackupNextRunLabel }}</span>
-          </el-form-item>
-          <el-form-item v-if="cloudBackupUsageLabel" :label="t('app.settings.cloudBackup.usageLabel')">
-            <span>{{ cloudBackupUsageLabel }}</span>
-          </el-form-item>
-        </el-form>
-        <div class="backup-actions">
-          <el-button size="small" type="primary" plain :loading="cloudBackupRunning" :disabled="cloudBusy || !cloudBackupLoaded" @click="runCloudBackupNow">{{ t('app.settings.cloudBackup.runBtn') }}</el-button>
-          <el-button size="small" :loading="cloudRecoveryLoading" :disabled="cloudBusy || !cloudBackupLoaded" @click="showRecoveryKey">{{ t('app.settings.cloudBackup.recoveryKeyBtn') }}</el-button>
-          <el-button size="small" :disabled="cloudBusy || !cloudBackupLoaded" @click="openCloudRestoreDialog">{{ t('app.settings.cloudBackup.restoreBtn') }}</el-button>
+      <el-alert v-if="cloudBackupLoadFailed" type="error" :closable="false" show-icon class="error-banner" :title="t('app.settings.cloudBackup.loadFailed')">
+        <el-button size="default" link type="danger" @click="fetchCloudBackupStatus">{{ t('app.settings.basic.actions.retry') }}</el-button>
+      </el-alert>
+      <el-form label-position="left" label-width="auto" class="cloud-backup-form" @submit.prevent>
+        <DialogSectionHeader :title="t('app.settings.cloudBackup.scheduleHeading')" />
+        <el-form-item :label="t('app.settings.cloudBackup.enableLabel')">
+          <el-switch v-model="cloudBackupForm.enabled" :disabled="cloudBusy || !cloudBackupLoaded" />
+          <FormNote :text="t('app.settings.cloudBackup.enableHint')" />
+        </el-form-item>
+        <el-form-item :label="t('app.settings.cloudBackup.intervalLabel')">
+          <el-select v-model="cloudBackupForm.interval_hours" :disabled="cloudBusy || !cloudBackupLoaded" style="width: var(--form-control-w-short)">
+            <el-option v-for="hours in CLOUD_BACKUP_INTERVALS" :key="hours" :value="hours" :label="hours >= 24 && hours % 24 === 0 ? t('app.settings.cloudBackup.intervalDays', { n: hours / 24 }) : t('app.settings.cloudBackup.intervalHours', { n: hours })" />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('app.settings.cloudBackup.keepLabel')">
+          <el-select v-model="cloudBackupForm.keep" :disabled="cloudBusy || !cloudBackupLoaded" style="width: var(--form-control-w-short)">
+            <el-option v-for="keep in CLOUD_BACKUP_KEEP" :key="keep" :value="keep" :label="t('app.settings.cloudBackup.keepCount', { n: keep })" />
+          </el-select>
+        </el-form-item>
+        <DialogSectionHeader :title="t('app.settings.cloudBackup.statusHeading')" />
+        <el-form-item :label="t('app.settings.cloudBackup.lastRunLabel')"><span>{{ cloudBackupLastRunLabel }}</span></el-form-item>
+        <el-form-item :label="t('app.settings.cloudBackup.lastResultLabel')"><StatusTag :tone="backupResultTone(cloudBackupStatus?.last_result)">{{ cloudBackupLastResultLabel }}</StatusTag></el-form-item>
+        <el-form-item :label="t('app.settings.cloudBackup.nextRunLabel')"><span>{{ cloudBackupNextRunLabel }}</span></el-form-item>
+        <el-form-item v-if="cloudBackupUsageLabel" :label="t('app.settings.cloudBackup.usageLabel')"><span>{{ cloudBackupUsageLabel }}</span></el-form-item>
+        <template v-if="recoveryKeyValue">
+          <DialogSectionHeader :title="t('app.settings.cloudBackup.recoveryKeyTitle')" />
+          <FormNote block tone="warning"><p>{{ t('app.settings.cloudBackup.recoveryKeyHint') }}</p></FormNote>
+          <div class="recovery-key-panel">
+            <span class="license-code">{{ recoveryKeyValue }}</span>
+            <el-button size="small" type="primary" plain @click="copyRecoveryKey">{{ t('app.settings.cloudBackup.copyBtn') }}</el-button>
+          </div>
+        </template>
+        <DialogSectionHeader :title="t('app.settings.cloudBackup.historyHeading')" />
+        <div class="dialog-panel dialog-panel--flush cloud-restore-list">
+          <el-table class="ds-table" v-loading="!cloudBackupLoaded || cloudRestoreListLoading" :data="cloudBackups" size="small" :max-height="360">
+            <el-table-column class-name="is-time" :label="t('app.settings.cloudBackup.colTime')" width="176"><template #default="{ row }">{{ formatDate(row.created_at) }}</template></el-table-column>
+            <el-table-column :label="t('app.settings.cloudBackup.colNode')" min-width="140" show-overflow-tooltip><template #default="{ row }">{{ row.node_name || row.node_id || '—' }}</template></el-table-column>
+            <el-table-column :label="t('app.settings.cloudBackup.colVersion')" width="110"><template #default="{ row }">{{ row.lb_version || '—' }}</template></el-table-column>
+            <el-table-column :label="t('app.settings.cloudBackup.colSize')" width="100"><template #default="{ row }">{{ formatBackupSize(row.size_bytes) }}</template></el-table-column>
+            <el-table-column :label="t('app.settings.cloudBackup.restoreAction')" width="90">
+              <template #default="{ row }"><div class="row-actions"><el-button link type="primary" size="small" :disabled="cloudBusy" @click="previewCloudRestore(row as CloudBackupItem)">{{ t('app.settings.cloudBackup.restoreAction') }}</el-button></div></template>
+            </el-table-column>
+            <template #empty><EmptyState :description="cloudBackupEmptyText" :image-size="70" /></template>
+          </el-table>
+        </div>
+        <template v-if="cloudRestorePreview">
+          <DialogSectionHeader :title="t('app.settings.cloudBackup.restorePreviewHeading')" />
+          <FormNote v-if="!cloudRestorePreview.valid" block tone="warning"><p>{{ cloudRestorePreviewErrorText }}</p></FormNote>
+          <template v-else>
+            <StatusTag :tone="importVersionTone(cloudRestorePreview.type)">{{ cloudRestorePreview.type === 'v1' ? t('app.settings.basic.import.v1Compat') : t('app.settings.basic.import.v2Full') }}</StatusTag>
+            <div class="import-summary"><span v-for="(count, key) in cloudRestorePreview.summary" :key="key" class="import-summary-chip" :class="{ 'is-zero': !count }">{{ importSummaryLabel(String(key)) }}·{{ count }}</span></div>
+            <ul v-if="cloudRestorePreview.warnings?.length" class="import-warnings"><li v-for="warning in cloudRestorePreview.warnings" :key="warning">{{ warning }}</li></ul>
+          </template>
+        </template>
+        <el-form-item v-if="cloudRestoreBackupId" :label="t('app.settings.cloudBackup.restoreKeyLabel')" class="cloud-restore-key">
+          <el-input v-model="cloudRestoreKey" type="password" show-password style="width: var(--form-control-w-long)" :placeholder="t('app.settings.cloudBackup.restoreKeyPlaceholder')" :disabled="cloudBusy" />
+        </el-form-item>
+        <div v-if="cloudRestorePreview?.valid" class="cloud-restore-actions">
+          <el-button size="default" type="primary" :loading="cloudRestoring" :disabled="!cloudRestoreReady || cloudBusy" @click="confirmCloudRestore">{{ t('app.settings.cloudBackup.restoreStartBtn') }}</el-button>
+        </div>
+      </el-form>
+      </template>
+      <template #footer>
+        <div class="cloud-backup-footer">
+          <div v-if="isProLicense" class="cloud-backup-footer__secondary">
+            <el-button size="default" plain :loading="cloudBackupRunning" :disabled="cloudBusy || !cloudBackupLoaded" @click="runCloudBackupNow">{{ t('app.settings.cloudBackup.runBtn') }}</el-button>
+            <el-button size="default" :loading="cloudRecoveryLoading" :disabled="cloudBusy || !cloudBackupLoaded" @click="showRecoveryKey">{{ t('app.settings.cloudBackup.recoveryKeyBtn') }}</el-button>
+          </div>
+          <el-button size="default" @click="cloudBackupVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
+          <el-button v-if="isProLicense" size="default" type="primary" :loading="cloudBackupSaving" :disabled="cloudBusy || !cloudBackupLoaded" @click="saveCloudBackupSettings">{{ t('app.settings.cloudBackup.saveBtn') }}</el-button>
         </div>
       </template>
-    </SectionCard>
+    </el-dialog>
 
     <el-dialog v-model="adminTlsDialogVisible" class="dlg-form" width="min(640px, 94vw)" destroy-on-close @closed="onAdminTlsDialogClose">
       <template #header>
@@ -603,87 +711,6 @@
       </template>
     </el-dialog>
 
-    <!-- 恢复密钥弹框：密钥只在首次开启时由后端返回一次（200），之后 409
-         cloudBackup.recoveryKeyShownOnce——恢复密钥按钮改弹「只显示一次」提醒。 -->
-    <el-dialog v-model="recoveryKeyVisible" class="dlg-form" width="min(640px, 94vw)" destroy-on-close>
-      <template #header>
-        <DialogHeader :icon="Key" :title="t('app.settings.cloudBackup.recoveryKeyTitle')" />
-      </template>
-      <FormNote block tone="warning"><p>{{ t('app.settings.cloudBackup.recoveryKeyHint') }}</p></FormNote>
-      <div class="recovery-key-panel">
-        <span class="license-code">{{ recoveryKeyValue }}</span>
-        <el-button size="small" type="primary" plain @click="copyRecoveryKey">{{ t('app.settings.cloudBackup.copyBtn') }}</el-button>
-      </div>
-      <template #footer>
-        <el-button size="default" @click="recoveryKeyVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 从云端恢复弹框：列云端备份 → 选一份预览（分区条数/版本兼容）→ 确认恢复。
-         跨节点恢复需要恢复密钥（上传节点自身免填）。 -->
-    <el-dialog v-model="cloudRestoreVisible" class="dlg-form" width="min(960px, 94vw)" destroy-on-close @opened="fetchCloudBackupStatus" @closed="onCloudRestoreClosed">
-      <template #header>
-        <DialogHeader :icon="UploadFilled" :title="t('app.settings.cloudBackup.restoreDialogTitle')" :subtitle="t('app.settings.cloudBackup.restoreSubtitle')" />
-      </template>
-      <div class="dialog-panel dialog-panel--flush cloud-restore-list">
-        <el-table class="ds-table" v-loading="cloudRestoreListLoading" :data="cloudBackups" size="small" :max-height="360">
-          <el-table-column width="48">
-            <template #default="{ row }">
-              <el-radio v-model="cloudRestoreBackupId" :value="row.backup_id" :aria-label="row.backup_id"><span></span></el-radio>
-            </template>
-          </el-table-column>
-          <el-table-column class-name="is-time" :label="t('app.settings.cloudBackup.colTime')" width="176">
-            <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
-          </el-table-column>
-          <el-table-column :label="t('app.settings.cloudBackup.colNode')" min-width="140">
-            <template #default="{ row }">{{ row.node_name || row.node_id || '—' }}</template>
-          </el-table-column>
-          <el-table-column :label="t('app.settings.cloudBackup.colVersion')" width="110">
-            <template #default="{ row }">{{ row.lb_version || '—' }}</template>
-          </el-table-column>
-          <el-table-column :label="t('app.settings.cloudBackup.colSize')" width="100">
-            <template #default="{ row }">{{ formatBackupSize(row.size_bytes) }}</template>
-          </el-table-column>
-          <el-table-column :label="t('app.settings.cloudBackup.restoreAction')" width="90">
-            <template #default="{ row }">
-              <div class="row-actions">
-                <el-button link type="primary" size="small" :disabled="cloudBusy" @click="previewCloudRestore(row as CloudBackupItem)">{{ t('app.settings.cloudBackup.restoreAction') }}</el-button>
-              </div>
-            </template>
-          </el-table-column>
-          <template #empty><EmptyState :description="t('app.settings.cloudBackup.restoreEmpty')" :image-size="70" /></template>
-        </el-table>
-      </div>
-      <!-- 恢复预览与本地备份还原同形（POST /config/import/validate）：版本标签按 type、
-           分类计数走 importSummaryLabel 单源、warnings 原样列表；无效预览给原因。 -->
-      <template v-if="cloudRestorePreview">
-        <DialogSectionHeader :title="t('app.settings.cloudBackup.restorePreviewHeading')" />
-        <div v-if="!cloudRestorePreview.valid && (cloudRestorePreview.error || cloudRestorePreview.error_node)" class="info-note-bar import-alert"><span class="info-note-desc">{{ cloudRestorePreviewErrorText }}</span></div>
-        <template v-else>
-          <StatusTag :tone="importVersionTone(cloudRestorePreview.type)">
-            {{ cloudRestorePreview.type === 'v1' ? t('app.settings.basic.import.v1Compat') : t('app.settings.basic.import.v2Full') }}
-          </StatusTag>
-          <div class="import-summary">
-            <span v-for="(count, key) in cloudRestorePreview.summary" :key="key" class="import-summary-chip" :class="{ 'is-zero': !count }">
-              {{ importSummaryLabel(String(key)) }}·{{ count }}
-            </span>
-          </div>
-          <ul v-if="cloudRestorePreview.warnings?.length" class="import-warnings">
-            <li v-for="warning in cloudRestorePreview.warnings" :key="warning">{{ warning }}</li>
-          </ul>
-        </template>
-      </template>
-      <el-form-item :label="t('app.settings.cloudBackup.restoreKeyLabel')" class="cloud-restore-key">
-        <el-input v-model="cloudRestoreKey" type="password" show-password style="width: var(--form-control-w-long)" :placeholder="t('app.settings.cloudBackup.restoreKeyPlaceholder')" :disabled="cloudBusy" />
-      </el-form-item>
-      <template #footer>
-        <el-button size="default" @click="cloudRestoreVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
-        <el-button size="default" type="primary" :loading="cloudRestoring" :disabled="!cloudRestoreReady" @click="confirmCloudRestore">
-          {{ t('app.settings.cloudBackup.restoreStartBtn') }}
-        </el-button>
-      </template>
-    </el-dialog>
-
     <!-- 众包隐私授权弹框（DS-DG-12）：同意/查看授权文本共用一份词条正文。 -->
     <CrowdConsentDialog
       :visible="crowdConsentVisible"
@@ -693,6 +720,13 @@
       :region="crowdConsentRegion"
       @update:visible="crowdConsentVisible = $event"
       @confirm="confirmCrowdConsent"
+    />
+    <ProOnboardingDialog
+      :visible="proOnboardingVisible"
+      :busy="proOnboardingSaving"
+      @update:visible="proOnboardingVisible = $event"
+      @confirm="confirmProOnboarding"
+      @dismiss="dismissProOnboarding"
     />
   </div>
 
@@ -769,11 +803,13 @@ import { importFailureLines, importFailureReport } from '@/utils/importFailure'
 import { importSummaryLabel } from '@/utils/importSummaryLabels'
 import { copyText } from '@/utils/copy'
 import CrowdConsentDialog from '@/components/settings/CrowdConsentDialog.vue'
-import type { CloudBackupItem, CloudBackupSettingsResponse, CrowdConsentInfo, CloudRestorePreview, LicenseOverview } from '@/types/license'
+import ProOnboardingDialog from '@/components/settings/ProOnboardingDialog.vue'
+import type { CloudBackupItem, CloudBackupSettingsResponse, CloudConnectionState, CloudConnectionStatus, CrowdConsentInfo, CloudRestorePreview, LicenseFeature, LicenseFeatureCatalogEntry, LicenseOverview } from '@/types/license'
+import { normalizeCloudBackupStatus } from '@/utils/cloudBackupStatus'
 import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
 import { renderMessageNode, type ApiMessageLocale, type MessageNode } from '@/utils/apiMessage'
 import { saveBlob } from '@/utils/download'
-import { Setting, InfoFilled, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight, Key, UploadFilled } from '@element-plus/icons-vue'
+import { Setting, InfoFilled, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight, UploadFilled } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
@@ -781,10 +817,11 @@ import SectionCard from '@/components/common/SectionCard.vue'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import type { APIResponse, SystemInfo } from '@/types'
 import StatusTag from '@/components/common/StatusTag.vue'
-import { backupResultTone, importVersionTone, nodeModeTone, successOrDangerTone } from '@/utils/statusTone'
+import { backupResultTone, boolTone, cloudConnectionTone, importVersionTone, licenseEditionTone, nodeModeTone, successOrDangerTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
+import { safeLocalStorageGet, safeLocalStorageSet } from '@/utils/safeWebStorage'
 
-const { t, locale } = useI18n()
+const { t, tm, locale } = useI18n()
 // 列表拼接分隔符随语言(en 逗号/zh 顿号)
 const listJoin = (arr: string[]): string => arr.join(locale.value === 'en' ? ', ' : '、')
 // 分号分隔符随语言(en 「; 」/zh 「；」)——冲突对手列表拼接用。
@@ -1250,29 +1287,223 @@ const deleteAutoBackup = async (row: AutoBackupRow): Promise<void> => {
 const CLOUD_BACKUP_INTERVALS = [6, 12, 24, 48, 168] as const
 const CLOUD_BACKUP_KEEP = [7, 14, 30] as const
 
-const licenseOverview = ref<LicenseOverview | null>(null)
-const isProLicense = computed(() => licenseOverview.value?.status?.edition === 'pro' && licenseOverview.value?.status?.active === true)
-const licenseLoaded = ref(false)
-// 加载完成前不渲染整卡（避免「未授权」提示在加载间隙闪现）。
-const cloudBackupCardVisible = computed(() => licenseLoaded.value)
+const emptyLicenseOverview = (): LicenseOverview => ({
+  status: {
+    edition: 'community', active: false, in_grace: false, activation_supported: false,
+    features: [], feature_catalog: [], fingerprint: '',
+  },
+  crowd_telemetry: { opt_in: false, licensed: false, eligible: false, last_report_at: '', last_accepted: 0, last_skipped: 0 },
+  ip_feed: { version: '', generated_at: '', sha256: '', tier1_count: 0, tier2_count: 0, synced_at: '' },
+  rule_packs: [],
+  manifest_key_configured: false,
+  cloud_url: '',
+  cloud_opt_in: false,
+  cloud_connection: { state: 'disabled', connected: false, last_heartbeat_at: '', last_error_key: '' },
+})
+
+const licenseOverview = ref<LicenseOverview>(emptyLicenseOverview())
+const status = computed(() => licenseOverview.value.status)
+const isProLicense = computed(() => status.value.edition === 'pro' && status.value.active === true)
+const licenseLoadFailed = ref(false)
+const licenseSnapshotConfirmed = ref(false)
+let licenseSnapshotGeneration = 0
 
 const loadLicenseSnapshot = async (): Promise<boolean> => {
+  const generation = ++licenseSnapshotGeneration
+  const wasPro = isProLicense.value
   let pro = false
+  licenseLoadFailed.value = false
   try {
     const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
-    licenseOverview.value = res.data ?? null
-    crowdState.value = licenseOverview.value?.crowd_telemetry ?? emptyCrowdState()
+    if (generation !== licenseSnapshotGeneration) return isProLicense.value
+    const defaults = emptyLicenseOverview()
+    licenseOverview.value = {
+      ...defaults,
+      ...(res.data ?? {}),
+      status: { ...defaults.status, ...(res.data?.status ?? {}) },
+    }
+    crowdState.value = licenseOverview.value.crowd_telemetry ?? emptyCrowdState()
     crowdOptIn.value = crowdState.value.opt_in
-    pro = licenseOverview.value?.status?.edition === 'pro' && licenseOverview.value?.status?.active === true
+    licenseSnapshotConfirmed.value = true
+    pro = isProLicense.value
+    if (pro && !wasPro && safeLocalStorageGet(PRO_ONBOARDING_STORAGE_KEY) !== 'seen') openProOnboarding()
   } catch {
-    // 非管理员/静默失败：云备份卡不渲染，众包开关保持禁用默认态
-    licenseOverview.value = null
-    crowdState.value = emptyCrowdState()
-  } finally {
-    licenseLoaded.value = true
+    if (generation !== licenseSnapshotGeneration) return isProLicense.value
+    licenseLoadFailed.value = true
   }
   return pro
 }
+
+const activating = ref(false)
+const licenseImporting = ref(false)
+const syncing = ref(false)
+const deactivating = ref(false)
+const cloudOptInSaving = ref(false)
+const licenseBusy = computed(() => activating.value || licenseImporting.value || syncing.value || deactivating.value || cloudOptInSaving.value)
+const licenseKey = ref('')
+const offlineInput = ref<HTMLInputElement | null>(null)
+
+const activate = async (): Promise<void> => {
+  const key = licenseKey.value.trim()
+  if (!key || licenseBusy.value || !status.value.activation_supported) return
+  activating.value = true
+  try {
+    await request.post('/license/activate', { license_key: key })
+    mfaAwareSuccess(t('app.settings.license.activated'))
+    licenseKey.value = ''
+    await loadLicenseSnapshot()
+    openProOnboarding()
+  } catch {
+    /* 拦截器已按键提示 */
+  } finally {
+    activating.value = false
+  }
+}
+
+const onOfflineFile = async (event: Event): Promise<void> => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || licenseBusy.value || !status.value.activation_supported) return
+  licenseImporting.value = true
+  try {
+    const body = await file.text()
+    await request.post('/license/offline', body, { headers: { 'Content-Type': 'application/json' } })
+    mfaAwareSuccess(t('app.settings.license.offlineImported'))
+    await loadLicenseSnapshot()
+    openProOnboarding()
+  } catch {
+    /* 拦截器已按键提示 */
+  } finally {
+    licenseImporting.value = false
+  }
+}
+
+const sync = async (): Promise<void> => {
+  if (licenseBusy.value || !isProLicense.value) return
+  syncing.value = true
+  try {
+    await request.post('/license/sync')
+    mfaAwareSuccess(t('app.settings.license.connTestDone'))
+    await loadLicenseSnapshot()
+  } catch {
+    /* 拦截器已按键提示 */
+  } finally {
+    syncing.value = false
+  }
+}
+
+const deactivate = async (): Promise<void> => {
+  if (licenseBusy.value || !isProLicense.value) return
+  try {
+    await ElMessageBox.confirm(t('app.settings.license.deactivateConfirm'), t('app.settings.license.deactivateTitle'), {
+      type: 'warning',
+      confirmButtonText: t('app.settings.license.deactivateBtn'),
+      cancelButtonText: t('app.settings.oidc.actions.cancel'),
+    })
+  } catch {
+    return
+  }
+  deactivating.value = true
+  try {
+    await request.post('/license/deactivate')
+    mfaAwareSuccess(t('app.settings.license.deactivated'))
+    await loadLicenseSnapshot()
+  } catch {
+    /* 拦截器已按键提示 */
+  } finally {
+    deactivating.value = false
+  }
+}
+
+const cloudOptIn = computed(() => licenseOverview.value.cloud_opt_in === true)
+const setCloudOptIn = async (value: string | number | boolean): Promise<void> => {
+  const enabled = value === true
+  if (!isProLicense.value || cloudOptInSaving.value || licenseBusy.value) return
+  cloudOptInSaving.value = true
+  try {
+    await request.put('/license/cloud-opt-in', { enabled })
+    await loadLicenseSnapshot()
+    mfaAwareSuccess(t('app.settings.license.cloudOptInSaved'))
+  } catch {
+    /* 拦截器已按键提示；model-value 保持服务端状态 */
+  } finally {
+    cloudOptInSaving.value = false
+  }
+}
+
+const PRO_ONBOARDING_STORAGE_KEY = 'lb_pro_onboarding_v1'
+const proOnboardingVisible = ref(false)
+const proOnboardingSaving = ref(false)
+const openProOnboarding = (): void => {
+  if (isProLicense.value) proOnboardingVisible.value = true
+}
+
+const confirmProOnboarding = async (choices: { cloud: boolean; crowd: boolean }): Promise<void> => {
+  if (proOnboardingSaving.value) return
+  proOnboardingSaving.value = true
+  try {
+    const cloudChanged = choices.cloud && !licenseOverview.value?.cloud_opt_in
+    if (cloudChanged) await request.put('/license/cloud-opt-in', { enabled: true })
+    safeLocalStorageSet(PRO_ONBOARDING_STORAGE_KEY, 'seen')
+    proOnboardingVisible.value = false
+    await loadLicenseSnapshot()
+    if (cloudChanged) mfaAwareSuccess(t('app.settings.proOnboarding.saved'))
+    if (choices.crowd && !crowdState.value.opt_in) openCrowdConsentDialog(false)
+  } catch {
+    /* 写失败时保留弹框与当前选择，用户可重试或暂不设置 */
+  } finally {
+    proOnboardingSaving.value = false
+  }
+}
+
+const dismissProOnboarding = (): void => {
+  safeLocalStorageSet(PRO_ONBOARDING_STORAGE_KEY, 'seen')
+  proOnboardingVisible.value = false
+}
+
+const licenseEditionLabel = computed(() => !licenseSnapshotConfirmed.value ? t('app.settings.license.editionUnknown') : isProLicense.value ? t('app.settings.license.editionPro') : t('app.settings.license.editionCommunity'))
+const stateNote = computed(() => {
+  if (!licenseSnapshotConfirmed.value) return t('app.settings.license.stateUnknown')
+  if (!isProLicense.value) return t('app.settings.license.stateInactive')
+  return status.value.in_grace ? t('app.settings.license.stateGrace') : t('app.settings.license.stateActive')
+})
+const termLabel = computed(() => (status.value.term_type === 'perpetual' ? t('app.settings.license.termPerpetual') : t('app.settings.license.termAnnual')))
+const expiryLabel = computed(() => (status.value.expires_at ? formatDate(status.value.expires_at) : t('app.settings.license.noExpiry')))
+
+const PRO_FEATURE_SCOPES: Record<LicenseFeature, 'node' | 'cloud'> = {
+  unlimited_nodes: 'node', oidc: 'node', commercial_waf: 'node', commercial_ip: 'node',
+  cloud_mgmt: 'cloud', security_audit: 'node', auto_update: 'node', crowd_telemetry: 'cloud',
+}
+const featureCatalog = computed<LicenseFeatureCatalogEntry[]>(() => {
+  const licensed = new Set(status.value.features)
+  return (Object.keys(PRO_FEATURE_SCOPES) as LicenseFeature[]).map((key) => {
+    const item = status.value.feature_catalog?.find((entry) => entry.key === key)
+    return {
+      key,
+      scope: item?.scope ?? PRO_FEATURE_SCOPES[key],
+      enabled: isProLicense.value && (item?.enabled ?? licensed.has(key)),
+    }
+  })
+})
+const featureLabel = (feature: LicenseFeature): string => {
+  const names = tm('app.settings.license.featureNames') as Record<string, string>
+  return Object.prototype.hasOwnProperty.call(names, feature) ? names[feature] : feature
+}
+const licenseEditionForTone = computed(() => (licenseSnapshotConfirmed.value ? status.value.edition : null))
+const cloudConnection = computed<CloudConnectionStatus>(() => {
+  if (!licenseSnapshotConfirmed.value) return {
+    state: 'not_configured' as CloudConnectionState, connected: false, last_heartbeat_at: '', last_error_key: '',
+  }
+  return licenseOverview.value.cloud_connection ?? {
+    state: 'disabled' as CloudConnectionState, connected: false, last_heartbeat_at: '', last_error_key: '',
+  }
+})
+const cloudConnectionLabel = computed(() => {
+  const names = tm('app.settings.license.cloudStates') as Record<string, string>
+  const state = cloudConnection.value.state
+  return Object.prototype.hasOwnProperty.call(names, state) ? names[state] : state
+})
 
 const emptyCrowdState = (): LicenseOverview['crowd_telemetry'] => ({
   opt_in: false, licensed: false, eligible: false, last_report_at: '', last_accepted: 0, last_skipped: 0,
@@ -1379,9 +1610,11 @@ const crowdOptOutFlow = async (): Promise<void> => {
 }
 
 // —— 云备份设置与状态 ——
+const cloudBackupVisible = ref(false)
 const cloudBackupForm = ref({ enabled: false, interval_hours: 24, keep: 14 })
 const cloudBackupStatus = ref<CloudBackupSettingsResponse | null>(null)
 const cloudBackupLoaded = ref(false)
+const cloudBackupLoadFailed = ref(false)
 const cloudBackupSaving = ref(false)
 const cloudBackupRunning = ref(false)
 const cloudRecoveryLoading = ref(false)
@@ -1390,11 +1623,13 @@ const cloudBusy = computed(() => cloudBackupSaving.value || cloudBackupRunning.v
 const cloudBackupLastRunLabel = computed(() => (cloudBackupStatus.value?.last_run_at ? formatDate(cloudBackupStatus.value.last_run_at) : '—'))
 const cloudBackupLastResultLabel = computed(() => {
   const result = cloudBackupStatus.value?.last_result
-  if (!result || result === 'success') return t('app.settings.cloudBackup.lastSuccess')
+  if (!result) return t('app.settings.cloudBackup.lastNever')
+  if (result === 'success') return t('app.settings.cloudBackup.lastSuccess')
   if (result === 'failed') return t('app.settings.cloudBackup.lastFailed')
-  return cloudBackupStatus.value?.last_run_at ? result : t('app.settings.cloudBackup.lastNever')
+  return result
 })
 const cloudBackupNextRunLabel = computed(() => (cloudBackupStatus.value?.next_run_at ? formatDate(cloudBackupStatus.value.next_run_at) : '—'))
+const cloudBackupEmptyText = computed(() => cloudBackupLoadFailed.value ? t('app.settings.cloudBackup.restoreLoadFailed') : t('app.settings.cloudBackup.restoreEmpty'))
 const cloudBackupUsageLabel = computed(() => {
   const used = cloudBackupStatus.value?.cloud_usage_bytes
   if (!used || used <= 0) return ''
@@ -1409,23 +1644,42 @@ const applyCloudBackupState = (data: CloudBackupSettingsResponse): void => {
     interval_hours: data.interval_hours || 24,
     keep: data.keep || 14,
   }
-  cloudBackupStatus.value = data
+  cloudBackupStatus.value = normalizeCloudBackupStatus(data)
   cloudBackups.value = data.backups ?? []
   cloudBackupLoaded.value = true
 }
 
 const fetchCloudBackupStatus = async (): Promise<void> => {
+  if (!isProLicense.value || !cloudBackupVisible.value) return
+  cloudRestoreListLoading.value = true
+  cloudBackupLoadFailed.value = false
   try {
     const res = await request.get<APIResponse<CloudBackupSettingsResponse>>('/settings/cloud-backup', { silent: true })
-    // licensed=false（授权中途失效）：不落设置态，卡片按未激活专业版提示渲染
     if (res.data && res.data.licensed !== false) applyCloudBackupState(res.data)
+    else {
+      cloudBackupLoaded.value = false
+      cloudBackupLoadFailed.value = true
+    }
   } catch {
     cloudBackupLoaded.value = false
+    cloudBackupLoadFailed.value = true
+  } finally {
+    cloudRestoreListLoading.value = false
   }
 }
 
+const openCloudBackupDialog = (): void => {
+  if (backupDisabled.value || !licenseSnapshotConfirmed.value) return
+  cloudBackupLoaded.value = false
+  cloudBackupVisible.value = true
+}
+
+const onCloudBackupOpened = (): void => {
+  if (isProLicense.value) void fetchCloudBackupStatus()
+}
+
 const saveCloudBackupSettings = async (): Promise<void> => {
-  if (cloudBackupSaving.value) return
+  if (!isProLicense.value || backupDisabled.value || cloudBackupSaving.value || !cloudBackupLoaded.value) return
   cloudBackupSaving.value = true
   try {
     await request.put('/settings/cloud-backup', { ...cloudBackupForm.value })
@@ -1440,7 +1694,7 @@ const saveCloudBackupSettings = async (): Promise<void> => {
 
 // 立即备份：202=受理（任务引擎异步执行），刷新一次状态；进度与结果在任务监控可见。
 const runCloudBackupNow = async (): Promise<void> => {
-  if (cloudBackupRunning.value) return
+  if (!isProLicense.value || backupDisabled.value || cloudBackupRunning.value || !cloudBackupLoaded.value) return
   cloudBackupRunning.value = true
   try {
     try {
@@ -1458,23 +1712,25 @@ const runCloudBackupNow = async (): Promise<void> => {
   }
 }
 
-const recoveryKeyVisible = ref(false)
 const recoveryKeyValue = ref('')
+let cloudRecoveryGeneration = 0
 
 const showRecoveryKey = async (): Promise<void> => {
-  if (cloudRecoveryLoading.value) return
+  if (!isProLicense.value || backupDisabled.value || cloudRecoveryLoading.value || !cloudBackupLoaded.value) return
+  const generation = ++cloudRecoveryGeneration
   cloudRecoveryLoading.value = true
   try {
     // silent：409 cloudBackup.recoveryKeyShownOnce 由本组件按词条提示，不走全局 toast
     const res = await request.get<APIResponse<{ recovery_key: string }>>('/settings/cloud-backup/recovery-key', { silent: true })
+    if (generation !== cloudRecoveryGeneration || !cloudBackupVisible.value) return
     recoveryKeyValue.value = res.data?.recovery_key ?? ''
-    recoveryKeyVisible.value = true
   } catch (error) {
+    if (generation !== cloudRecoveryGeneration || !cloudBackupVisible.value) return
     if (error instanceof ApiRequestError && error.status === 409 && error.messageKey === 'cloudBackup.recoveryKeyShownOnce') {
       toast.warning(t('app.settings.cloudBackup.shownOnceNotice'))
     }
   } finally {
-    cloudRecoveryLoading.value = false
+    if (generation === cloudRecoveryGeneration) cloudRecoveryLoading.value = false
   }
 }
 
@@ -1484,24 +1740,20 @@ const copyRecoveryKey = async (): Promise<void> => {
 
 // —— 从云端恢复 ——
 const cloudBackups = ref<CloudBackupItem[]>([])
-const cloudRestoreVisible = ref(false)
 const cloudRestoreListLoading = ref(false)
 const cloudRestoreBackupId = ref('')
 const cloudRestoreKey = ref('')
 const cloudRestorePreview = ref<CloudRestorePreview | null>(null)
 const cloudRestoring = ref(false)
 
-const openCloudRestoreDialog = (): void => {
+const onCloudBackupClose = (): void => {
+  cloudRecoveryGeneration++
+  cloudRecoveryLoading.value = false
   cloudRestoreBackupId.value = ''
   cloudRestoreKey.value = ''
   cloudRestorePreview.value = null
-  cloudRestoreVisible.value = true
-}
-
-const onCloudRestoreClosed = (): void => {
-  cloudRestoreBackupId.value = ''
-  cloudRestoreKey.value = ''
-  cloudRestorePreview.value = null
+  recoveryKeyValue.value = ''
+  cloudBackupLoaded.value = false
 }
 
 // 预览无效时的原因：与本地导入预览同口径——error_node 结构化节点优先按语言渲染，
@@ -1520,7 +1772,7 @@ const cloudRestorePreviewErrorText = computed(() => {
 const cloudRestoreReady = computed(() => cloudRestorePreview.value?.valid === true && cloudRestoreBackupId.value !== '')
 
 const previewCloudRestore = async (item: CloudBackupItem): Promise<void> => {
-  if (cloudRestoring.value || cloudRestoreListLoading.value) return
+  if (!isProLicense.value || backupDisabled.value || cloudRestoring.value || cloudRestoreListLoading.value) return
   cloudRestoreBackupId.value = item.backup_id
   cloudRestoreListLoading.value = true
   cloudRestorePreview.value = null
@@ -1539,7 +1791,7 @@ const previewCloudRestore = async (item: CloudBackupItem): Promise<void> => {
 }
 
 const confirmCloudRestore = async (): Promise<void> => {
-  if (!cloudRestoreReady.value || cloudRestoring.value) return
+  if (!isProLicense.value || backupDisabled.value || !cloudRestoreReady.value || cloudRestoring.value) return
   // 占位先于确认：确认框悬挂期按钮已进入在途态，第二击不会再叠一个确认框。
   cloudRestoring.value = true
   try {
@@ -1553,7 +1805,9 @@ const confirmCloudRestore = async (): Promise<void> => {
       ...(cloudRestoreKey.value.trim() ? { recovery_key: cloudRestoreKey.value.trim() } : {}),
     })
     mfaAwareSuccess(t('app.settings.cloudBackup.restoreDone'))
-    cloudRestoreVisible.value = false
+    cloudRestoreBackupId.value = ''
+    cloudRestoreKey.value = ''
+    cloudRestorePreview.value = null
     await fetchCloudBackupStatus()
   } catch {
     // 拦截器已按键提示
@@ -1562,12 +1816,9 @@ const confirmCloudRestore = async (): Promise<void> => {
   }
 }
 
-// 云备份与授权快照进页各拉一次（失败显性化为卡片不渲染/开关禁用，不阻塞基础设置主表单）；
-// 专业版判定落定后再拉云备份状态（授权未激活时不必请求）。
+// 授权快照进页拉一次；云备份只在用户打开弹框后读取，不为隐藏内容增加进页请求。
 onMounted(() => {
-  void loadLicenseSnapshot().then((pro) => {
-    if (pro) void fetchCloudBackupStatus()
-  })
+  void loadLicenseSnapshot()
 })
 
 
@@ -2733,16 +2984,31 @@ const handleSave = async () => {
    form-tip-line（main.css 唯一事实源），scoped 重复定义删除 */
 .info-list { padding: 4px 0; }
 .info-item {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  gap: 12px;
   padding: 12px 0;
   border-bottom: 1px solid var(--border-subtle);
 }
 .info-item:last-child { border-bottom: none; }
 .info-label { color: var(--text-secondary); font-size: 13px; }
+.info-value { grid-column: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.info-value .el-input { max-width: 100%; }
+.info-actions { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.info-actions .el-button + .el-button { margin-left: 0; }
+.info-secondary { color: var(--text-muted); font-size: 12px; }
+.license-state-value { flex-wrap: nowrap; }
+.info-item--features { align-items: start; }
+.license-features { grid-column: 2 / 4; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.license-feature { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.license-code { overflow-wrap: anywhere; }
+.license-file-input { display: none; }
+.info-item--activation { grid-template-columns: auto minmax(0, 1fr); }
+.info-item--activation .info-actions { grid-column: 2; justify-content: flex-start; }
 .btn-text { margin-left: 4px; }
 .backup-actions { display: flex; align-items: center; gap: 8px; }
+.info-item > .backup-actions { grid-column: 2 / 4; justify-content: flex-start; }
 .import-input { display: none; }
 .backup-tip { display: block; margin-top: 8px; line-height: 1.5; }
 /* .log-toolbar / .log-viewer 已收敛 main.css（DS-LG 单源）。 */
@@ -2806,9 +3072,7 @@ const handleSave = async () => {
 .tls-cert-info-row .is-expired { color: var(--el-color-danger); font-weight: 600; }
 .import-waf-hint { display: block; }
 
-/* 检查更新：版本行入口组与弹框发布说明（插值渲染，与 info-note-bar 的虚线 hairline 同族）。 */
-.version-actions { display: flex; align-items: center; gap: 8px; }
-.update-hint-link { font-weight: normal; font-size: 12px; }
+/* 检查更新：弹框发布说明（插值渲染，与 info-note-bar 的虚线 hairline 同族）。 */
 .release-version-row { display: flex; align-items: center; gap: 8px; }
 .release-version { font-size: 20px; font-weight: 600; color: var(--el-text-color-primary); }
 .release-theme { margin: 6px 0 0; font-size: 12.5px; color: var(--el-text-color-secondary); line-height: 1.6; }
@@ -2817,10 +3081,14 @@ const handleSave = async () => {
 .release-notes li:last-child { border-bottom: none; }
 .release-footer { display: flex; align-items: center; justify-content: space-between; }
 
-/* 云备份卡与恢复弹框：卡片动作行沿用 .backup-actions；恢复密钥面板等宽展示。 */
+/* 云备份：历史与恢复预览同弹框；footer 左侧辅助动作、右侧关闭/保存。 */
 .recovery-key-panel { display: flex; align-items: center; gap: 12px; }
 .recovery-key-panel .license-code { flex: 1; }
 .cloud-restore-list { margin-bottom: 12px; }
-.cloud-restore-preview { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 12px; }
 .cloud-restore-key { margin-top: 8px; }
+.cloud-restore-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.cloud-backup-footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.cloud-backup-footer .el-button + .el-button { margin-left: 0; }
+.cloud-backup-footer__secondary { display: flex; gap: 8px; margin-right: auto; }
+.cloud-backup-footer__secondary .el-button + .el-button { margin-left: 0; }
 </style>

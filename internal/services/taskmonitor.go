@@ -385,6 +385,21 @@ var beforeTaskMonitorCertJobsQuery = func() {}
 // 注入缝，供关停交错回归测试使用。
 var beforeTaskMonitorWaitingCAQuery = func() {}
 
+// CloudBackupTaskView returns the cloud-backup row from the same task-monitor projection
+// used by /system/tasks, including real run history and next-run scheduling.
+func CloudBackupTaskView() (TaskInfo, bool) {
+	te := TaskEngine()
+	if te == nil {
+		return TaskInfo{}, false
+	}
+	for _, row := range collectEngineFamilies(te) {
+		if row.ID == CloudBackupTaskID {
+			return row, true
+		}
+	}
+	return TaskInfo{}, false
+}
+
 // collectEngineFamilies 引擎注册族统一视图（终态：零特化零收集器——
 // 元数据/开关/下一槽/状态镜像全来自 DescribeAll，最近运行与 24h 统计
 // 来自 task_runs，下次时间兜底 last+interval）。

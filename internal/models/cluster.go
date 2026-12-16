@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"lazy-balancer-v2/internal/entitlement"
 )
 
 var ErrInvalidClusterAccessURL = errors.New("访问地址必须是无凭证、查询参数或片段的 HTTP 或 HTTPS URL")
@@ -309,6 +311,10 @@ const (
 )
 
 type ClusterHealth struct {
+	// NodeKey/LBVersion 让主节点的拓扑心跳能与从节点自己的直连心跳合并；
+	// 缺省表示旧从节点尚未上报，主节点使用稳定的本地节点 ID 兜底。
+	NodeKey          string        `json:"node_key,omitempty"`
+	LBVersion        string        `json:"lb_version,omitempty"`
 	CaddyOK          bool          `json:"caddy_ok"`
 	RulesCount       int           `json:"rules_count"`
 	CertsExpiring30d int           `json:"certs_expiring_30d"`
@@ -623,6 +629,9 @@ type ClusterSnapshot struct {
 	// 从节点按本地 registration_id 取自己的一项应用；加性可选字段，旧从端
 	// 忽略未知字段，旧主端缺省时新从端保持本地现值（先例 LockedUsers）。
 	NodeSites map[int]ClusterNodeSite `json:"node_sites,omitempty"`
+	// ClusterLicense 是主节点签名授权与集群身份；仅在 Pro Provider 支持时出现。
+	// 空 license 表示主节点明确回到社区态。任何节点的私有 agent token 均不在此。
+	ClusterLicense *entitlement.ClusterLicenseSync `json:"cluster_license,omitempty"`
 }
 
 // ClusterNodeSite 是单节点的威胁大屏站点坐标（0,0=未设置）。

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/taskengine"
 )
 
@@ -151,24 +152,40 @@ func TestArmSecurityLibraryFirstSlots_includesCrawler(t *testing.T) {
 }
 
 func TestInitTaskEngine_nonExemptTasksLoopOn(t *testing.T) {
-	// Given：默认启动装配（crawler_auto_update 默认开启）
+	// Given：社区版默认启动装配（crawler_auto_update 默认开启）。
+	entitlement.SetProvider(nil)
+	t.Cleanup(func() { entitlement.SetProvider(nil) })
 	te := newWireTestEngine(t)
-	// Then：除明确豁免（cert-waiting-ca 默认关、autoban/auto-backup 按业务开关）外，
-	// 所有非 oneshot 任务都必须 loop_on，新增任务不得漏进默认 StartLoop。
-	// notification-node-stats-report 必须同受本条约束：RoleSlaveOnly 只由引擎
-	// 角色门（roleAllows）在执行面拦停主节点，**不设** loopEnabled——把它列进
-	// 豁免会让「从节点上报永不调度」的装配缺口重新静默通过。
-	// crowd-telemetry-report 同 autoban：调度唯一前提=用户自愿且授权含该特性（业务驱动）。
-	// cloud-backup 同 autoban：业务驱动任务——调度唯一前提=设置开启且授权含云端能力。
+	// 授权驱动任务在社区版默认真实停调；获权后仍由同一默认装配自动开启。
+	// 其余非 oneshot 任务始终默认 loop_on，新增任务不得漏进默认 StartLoop。
+	entitlementDriven := map[string]bool{
+		CommercialIPFeedTaskID: true, RulePackUpdateTaskID: true, RuleStatsReportTaskID: true,
+		LicenseExpiryCheckTaskID: true, ReleaseCheckTaskID: true,
+	}
+	// notification-node-stats-report 不在豁免内：RoleSlaveOnly 只由引擎角色门
+	// 在执行面拦停主节点，不能用 loopEnabled 代替角色门。
+	// crowd-telemetry-report/cloud-backup 是业务驱动任务，只看各自的业务开关。
 	exempt := map[string]bool{"cert-waiting-ca": true, "autoban": true, "auto-backup": true, CrowdTelemetryTaskID: true, CloudBackupTaskID: true}
-	for _, meta := range te.DescribeAll() {
-		if meta.Kind == taskengine.KindOneshot || exempt[meta.ID] {
-			continue
-		}
-		if !meta.LoopOn {
-			t.Errorf("任务 %s 未进入默认调度（kind=%s）", meta.ID, meta.Kind)
+	assertLoops := func(entitled bool) {
+		t.Helper()
+		for _, meta := range te.DescribeAll() {
+			if meta.Kind == taskengine.KindOneshot || exempt[meta.ID] {
+				continue
+			}
+			want := entitled || !entitlementDriven[meta.ID]
+			if meta.LoopOn != want {
+				t.Errorf("任务 %s loop_on=%v want=%v（entitled=%v kind=%s）", meta.ID, meta.LoopOn, want, entitled, meta.Kind)
+			}
 		}
 	}
+	// Then：社区版只停授权驱动族，其他任务不回归。
+	assertLoops(false)
+
+	// When：有效 Pro 授权到位并执行既有对账。
+	useLazySoftFakeProvider(t, &lazysoftFakeProvider{})
+	SyncEntitlementTaskDrivers()
+	// Then：五个授权驱动任务全部真实启动，而非仅在任务体内空跑。
+	assertLoops(true)
 }
 
 // 到期判定必须与同族「双布局单源解析」同口径：库内 RFC3339 形态的未来槽

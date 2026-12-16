@@ -6,7 +6,7 @@ package services
 //   - cloud-agent（常驻，任意角色）：与云端保持一条出向长连接——心跳上报节点
 //     状态、执行云端下发的管理指令并回执。连接与协议实现属于专业版模块，经
 //     SetCloudAgentRun 注入；这里只管生命周期：未激活或授权不含该特性时空闲
-//     等待，激活/清除后经 WakeCloudAgent 重新评估。
+//     等待，激活/清除/opt-in 后经 WakeCloudAgent 重新评估。
 //   - commercial-ip-feed（循环 6h，主节点）：拉取签名的商业 IP 情报库并落名单。
 //   - rule-pack-update（循环 6h，主节点）：同步商业规则包。
 //   - crowd-telemetry-report（循环 10min，主节点）：用户自愿的众包情报上报；
@@ -85,9 +85,24 @@ type CloudSlaveNode struct {
 	Version string `json:"version,omitempty"`
 }
 
+// CloudHeartbeatNode 是主节点权威拓扑中的一台真实节点。Health 原样携带
+// 现有 health_json 快照；State 来自集群节点状态判据，离线节点绝不伪造成在线。
+type CloudHeartbeatNode struct {
+	NodeKey   string          `json:"node_key"`
+	Name      string          `json:"name"`
+	Role      string          `json:"role"`
+	State     string          `json:"state"`
+	LastSeen  string          `json:"last_seen"`
+	LBVersion string          `json:"lb_version"`
+	Health    json.RawMessage `json:"health,omitempty"`
+}
+
 type CloudNodeMetrics struct {
-	SlaveCount      int    `json:"slave_count"`
-	RulePackVersion string `json:"rule_pack_version"`
+	ClusterID       string               `json:"cluster_id"`
+	NodeKey         string               `json:"node_key"`
+	Nodes           []CloudHeartbeatNode `json:"nodes"`
+	SlaveCount      int                  `json:"slave_count"`
+	RulePackVersion string               `json:"rule_pack_version"`
 	// RulePacks 是启用策略实际选择的商业包 ID；nil=旧版/未知，[]=已知但未选用。
 	RulePacks      []string         `json:"rule_packs"`
 	IPFeedVersion  string           `json:"ip_feed_version"`
@@ -155,9 +170,10 @@ func currentLazySoftReloader() func() error {
 
 // cloudAgentEligible 代理可连接的条件：有注入的运行体、授权含云端纳管、有凭据。
 func cloudAgentEligible() bool {
-	return currentCloudAgentRun() != nil &&
-		entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) &&
-		strings.TrimSpace(entitlement.AgentToken()) != ""
+	hasCredentials := strings.TrimSpace(entitlement.AgentToken()) != "" ||
+		(strings.TrimSpace(entitlement.ClusterID()) != "" && strings.TrimSpace(entitlement.EnrollmentToken()) != "")
+	return currentCloudAgentRun() != nil && CloudOptIn() &&
+		entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && hasCredentials
 }
 
 // ---- 云端管理指令（目录=云端控制台 commandCatalog，九条）----
@@ -326,11 +342,84 @@ func CloudHeartbeatMetrics() CloudNodeMetrics {
 		metrics.ConsentVersion = crowd.Consent.Version
 	}
 	metrics.BackupLastAt = cloudBackupLastRunAt()
+	metrics.ClusterID = entitlement.ClusterID()
+	metrics.NodeKey = entitlement.NodeKey()
+	metrics.Nodes = cloudHeartbeatTopology()
 	if db.MetricsDB != nil {
 		_ = db.MetricsDB.QueryRow(`SELECT COUNT(*) FROM security_events WHERE action='blocked' AND event_time >= datetime('now','-1 day')`).Scan(&metrics.Blocked24h)
 		metrics.Requests24h = requestsLast24h()
 	}
 	return metrics
+}
+
+// cloudHeartbeatTopology 主节点返回本机+完整 nodes 表；从节点不返回拓扑。
+// 从节点自身状态由已认证的 agent 连接直接上报，不能走主节点拓扑写入口。
+// 直接查询只取心跳所需列，避免 Nodes() 的分区哈希聚合在每次心跳重复计算。
+func cloudHeartbeatTopology() []CloudHeartbeatNode {
+	identity := CurrentCloudAgentIdentity()
+	self := CloudHeartbeatNode{
+		NodeKey: entitlement.NodeKey(), Name: identity.NodeName, Role: identity.ClusterRole,
+		State: "online", LastSeen: time.Now().UTC().Format(time.RFC3339), LBVersion: identity.LBVersion,
+	}
+	if self.NodeKey == "" {
+		self.NodeKey = identity.ClusterRole
+	}
+	if identity.ClusterRole != "master" {
+		return nil
+	}
+	out := []CloudHeartbeatNode{self}
+	database := db.GetDB()
+	if database == nil {
+		return out
+	}
+	var syncInterval int
+	if err := database.QueryRow(`SELECT COALESCE(sync_interval,?) FROM global_config WHERE id=1`, db.DefaultSyncInterval).Scan(&syncInterval); err != nil {
+		return out
+	}
+	rows, err := database.Query(`SELECT id, COALESCE(name,''), COALESCE(is_approved,0), COALESCE(health_json,''), last_seen FROM nodes ORDER BY id`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	now := time.Now().UTC()
+	for rows.Next() {
+		var id int
+		var approved bool
+		var lastSeen sql.NullTime
+		var healthText string
+		node := CloudHeartbeatNode{Role: "slave"}
+		if err := rows.Scan(&id, &node.Name, &approved, &healthText, &lastSeen); err != nil {
+			continue
+		}
+		node.NodeKey = fmt.Sprintf("slave-%d", id)
+		if health, err := DecodeClusterHealth(healthText); err == nil && health != nil {
+			if health.NodeKey != "" {
+				node.NodeKey = health.NodeKey
+			}
+			node.LBVersion = health.LBVersion
+		}
+		if node.LBVersion == "" && healthText != "" {
+			var legacy struct {
+				Version   string `json:"version"`
+				LBVersion string `json:"lb_version"`
+			}
+			if json.Unmarshal([]byte(healthText), &legacy) == nil {
+				node.LBVersion = legacy.LBVersion
+				if node.LBVersion == "" {
+					node.LBVersion = legacy.Version
+				}
+			}
+		}
+		node.State = ComputeNodeStatus(approved, lastSeen.Time, syncInterval, now)
+		if lastSeen.Valid {
+			node.LastSeen = lastSeen.Time.UTC().Format(time.RFC3339)
+		}
+		if json.Valid([]byte(healthText)) && healthText != "" {
+			node.Health = json.RawMessage(healthText)
+		}
+		out = append(out, node)
+	}
+	return out
 }
 
 // approvedSlaveNodes 已审批从节点的名称与版本（版本取健康快照里的 version / lb_version）。
@@ -675,7 +764,7 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		ID:          CloudAgentTaskID,
 		Family:      "cloud",
 		Name:        "云端集中纳管",
-		Description: "专业版：与 LazySoft 云端保持一条出向长连接（心跳上报节点状态、执行云端下发的管理指令并回执）；未激活或授权不含该特性时空闲等待，激活后自动连上",
+		Description: "专业版：本节点明确开启云端服务后与 LazySoft 云端保持一条出向长连接（enroll、心跳、执行云端指令并回执）；未开启、未激活或授权不含该特性时空闲等待",
 		Category:    "系统",
 		Kind:        taskengine.KindDaemon,
 		RunsOn:      taskengine.RoleAny,
@@ -693,9 +782,8 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleMasterOnly,
 		IntervalFn:  func() time.Duration { return lazySoftContentInterval },
-		EnabledFn:   func() bool { return lazySoftContentEnabled(entitlement.FeatureCommercialIP) },
 		StatusFn:    commercialFeedStatusText,
-		Run:         runCommercialIPFeedTask,
+		Run:         withEntitlementTaskAdmission(CommercialIPFeedTaskID, runCommercialIPFeedTask),
 	})
 
 	mustRegisterTask(te, taskengine.Descriptor{
@@ -707,9 +795,8 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleMasterOnly,
 		IntervalFn:  func() time.Duration { return lazySoftContentInterval },
-		EnabledFn:   func() bool { return lazySoftContentEnabled(entitlement.FeatureCommercialWAF) },
 		StatusFn:    rulePackStatusText,
-		Run:         runRulePackUpdateTask,
+		Run:         withEntitlementTaskAdmission(RulePackUpdateTaskID, runRulePackUpdateTask),
 	})
 
 	mustRegisterTask(te, taskengine.Descriptor{
@@ -748,9 +835,8 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleAny,
 		IntervalFn:  func() time.Duration { return 24 * time.Hour },
-		EnabledFn:   func() bool { return entitlement.CurrentStatus().Active },
 		StatusFn:    licenseExpiryStatusText,
-		Run:         runLicenseExpiryCheckTask,
+		Run:         withEntitlementTaskAdmission(LicenseExpiryCheckTaskID, runLicenseExpiryCheckTask),
 	})
 
 	mustRegisterTask(te, taskengine.Descriptor{
@@ -762,9 +848,8 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleMasterOnly,
 		IntervalFn:  func() time.Duration { return 24 * time.Hour },
-		EnabledFn:   func() bool { return entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF) },
 		StatusFn:    ruleStatsStatusText,
-		Run:         runRuleStatsReportTask,
+		Run:         withEntitlementTaskAdmission(RuleStatsReportTaskID, runRuleStatsReportTask),
 	})
 
 	mustRegisterTask(te, taskengine.Descriptor{
@@ -776,9 +861,8 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleAny,
 		IntervalFn:  func() time.Duration { return lazySoftContentInterval },
-		EnabledFn:   func() bool { return strings.TrimSpace(lazySoftManifestKey()) != "" },
 		StatusFn:    releaseStatusText,
-		Run:         runReleaseCheckTask,
+		Run:         withEntitlementTaskAdmission(ReleaseCheckTaskID, runReleaseCheckTask),
 	})
 
 	for _, id := range []string{CloudAgentTaskID, CommercialIPFeedTaskID, RulePackUpdateTaskID, ReleaseCheckTaskID, RuleStatsReportTaskID, CloudBackupTaskID, LicenseExpiryCheckTaskID} {

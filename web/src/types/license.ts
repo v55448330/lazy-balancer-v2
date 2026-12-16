@@ -1,7 +1,7 @@
 // 授权与云端 / 安全策略规则包的 REST 契约类型（单一事实源，对应主仓
 // internal/handlers/license.go、security_rulepacks.go 与 internal/entitlement）。
-// 消费方：views/settings/LicenseCloudSettings.vue、views/security/SecurityPolicies.vue、
-// composables/useUpdateCheck.ts（SystemInfo.update）。
+// 消费方：views/settings/BasicSettings.vue、views/security/SecurityRules.vue、
+// views/security/SecurityPolicies.vue、composables/useUpdateCheck.ts（SystemInfo.update）。
 
 /** 授权可携带的特性标识（与签发侧清单一一对应）。 */
 export type LicenseFeature =
@@ -10,6 +10,7 @@ export type LicenseFeature =
   | 'commercial_waf'
   | 'commercial_ip'
   | 'cloud_mgmt'
+  | 'security_audit'
   | 'auto_update'
   | 'crowd_telemetry'
 
@@ -25,8 +26,8 @@ interface LicenseStatus {
   license_key?: string
   customer?: string
   features: LicenseFeature[]
-  /** 0 = 不限。 */
-  max_slave_nodes: number
+  /** 全量专业能力目录：社区版同样返回八项，enabled 表达当前授权。 */
+  feature_catalog?: LicenseFeatureCatalogEntry[]
   expires_at?: string
   /** 按年 = 有效期即更新服务期；永久 = 以 update_service_until 为准。 */
   term_type?: LicenseTermType
@@ -37,6 +38,22 @@ interface LicenseStatus {
   /** 续期时递增；在线节点发现不一致即调刷新。 */
   license_revision?: number
   fingerprint: string
+}
+
+/** 专业版能力目录项（稳定键 + 授权态 + 生效范围）。 */
+export interface LicenseFeatureCatalogEntry {
+  key: LicenseFeature
+  enabled: boolean
+  scope: 'node' | 'cloud'
+}
+
+export type CloudConnectionState = 'disabled' | 'not_configured' | 'connecting' | 'online' | 'degraded' | 'unauthorized'
+
+export interface CloudConnectionStatus {
+  state: CloudConnectionState
+  connected: boolean
+  last_heartbeat_at: string
+  last_error_key: string
 }
 
 /** 一次众包同意记录（文本版本 + 同意时刻 + 界面语言；仅在类型契约内消费）。 */
@@ -133,7 +150,10 @@ export interface LicenseOverview {
   ip_feed: IPFeedState
   rule_packs: RulePackInfo[]
   manifest_key_configured: boolean
+  /** 旧响应字段：仅作传输兼容，界面禁止展示。 */
   cloud_url: string
+  cloud_opt_in: boolean
+  cloud_connection?: CloudConnectionStatus
 }
 
 /** 一份云端备份的透明元数据（密文；云端零知识，不可解密）。 */
@@ -154,6 +174,12 @@ export interface CloudBackupSettingsResponse {
   enabled: boolean
   interval_hours: number
   keep: number
+  /** 后端原始运行态；normalizeCloudBackupStatus 展开给弹框。 */
+  state?: {
+    last_run_at?: string
+    last_result?: string
+    last_error_key?: string
+  }
   last_run_at?: string
   /** 最近一次执行结果的稳定码（success / failed / …；未知码原样显示）。 */
   last_result?: string

@@ -160,6 +160,9 @@ func TestRunCloudAgentLoop_runsInjectedAgentOnlyWhenEligible(t *testing.T) {
 
 	t.Run("已激活且授权含纳管：立即连接，停止时随 ctx 退出", func(t *testing.T) {
 		useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+		if err := SetCloudOptIn(true); err != nil {
+			t.Fatal(err)
+		}
 		started := make(chan struct{}, 1)
 		var runs atomic.Int32
 		SetCloudAgentRun(recordingAgentRun(started, &runs))
@@ -180,8 +183,11 @@ func TestRunCloudAgentLoop_runsInjectedAgentOnlyWhenEligible(t *testing.T) {
 		var runs atomic.Int32
 		SetCloudAgentRun(recordingAgentRun(started, &runs))
 		t.Cleanup(func() { SetCloudAgentRun(nil) })
-		// 凭据出现（用户完成激活）并唤醒。
+		// 用户明确选择云端服务且凭据出现（enroll 完成）后唤醒。
 		useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+		if err := SetCloudOptIn(true); err != nil {
+			t.Fatal(err)
+		}
 		WakeCloudAgent()
 		awaitSignal(t, started, "唤醒后的代理启动")
 		cancel()
@@ -194,6 +200,9 @@ func TestRunCloudAgentLoop_dropsConnectionWhenLicenseIsCleared(t *testing.T) {
 	setupIsolatedDB(t)
 	shortenAgentTicks(t)
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	if err := SetCloudOptIn(true); err != nil {
+		t.Fatal(err)
+	}
 	started := make(chan struct{}, 1)
 	stopped := make(chan struct{}, 1)
 	var runs atomic.Int32
@@ -535,11 +544,9 @@ func TestLazySoftTasks_registeredWithExpectedContracts(t *testing.T) {
 		if meta.Kind != expect.kind || meta.IntervalSec != int(expect.interval.Seconds()) || meta.CanTrigger != expect.triggerable {
 			t.Errorf("%s: kind=%v interval=%ds triggerable=%v，与任务契约不符", id, meta.Kind, meta.IntervalSec, meta.CanTrigger)
 		}
-		if !meta.LoopOn && id != CrowdTelemetryTaskID {
-			t.Errorf("%s 应默认启动调度", id)
-		}
-		if meta.LoopOn && id == CrowdTelemetryTaskID {
-			t.Errorf("%s 是业务驱动任务，未自愿时不得启动调度", id)
+		wantLoop := id == CloudAgentTaskID
+		if meta.LoopOn != wantLoop {
+			t.Errorf("%s loop_on=%v，want %v（社区版 Pro 周期任务真实停调；cloud-agent 仅常驻空闲）", id, meta.LoopOn, wantLoop)
 		}
 	}
 	if !IsBusinessDrivenTask(CrowdTelemetryTaskID) {

@@ -17,6 +17,35 @@ import { code, elementSlice, goConstExpr, openTags, repoCode, section } from './
 // 下次备份调度口径、立即备份的卸载收尾，以及备份四分类前后端单源一致性。
 const page = code('src/views/settings/BasicSettings.vue')
 
+test('DS-IM-9 云备份唯一入口在配置备份行，单弹框承载计划/状态/历史/恢复', () => {
+  const backupRow = section(page, "t('app.settings.basic.system.backup')", "t('app.settings.basic.system.restart')")
+  assert.match(backupRow, /@click="openCloudBackupDialog"/)
+  assert.doesNotMatch(page, /<SectionCard[^>]*cloudBackup\.card/)
+  const dialog = section(page, 'v-model="cloudBackupVisible"', '</el-dialog>')
+  for (const marker of ['cloudBackupForm.enabled', 'cloudBackupForm.interval_hours', 'cloudBackupForm.keep', 'cloudBackupLastResultLabel', 'cloudBackups', 'runCloudBackupNow', 'showRecoveryKey', 'recoveryKeyValue', 'previewCloudRestore', 'cloudRestorePreview', 'confirmCloudRestore']) {
+    assert.ok(dialog.includes(marker), `云备份弹框缺 ${marker}`)
+  }
+  assert.match(dialog, /@opened="onCloudBackupOpened"/)
+  assert.match(page, /normalizeCloudBackupStatus\(data\)/, '弹框必须消费嵌套 state 的统一归一函数')
+  const resultLabel = section(page, 'const cloudBackupLastResultLabel = computed', 'const cloudBackupNextRunLabel')
+  assert.match(resultLabel, /if \(!result\) return t\('app\.settings\.cloudBackup\.lastNever'\)/, '无结果必须显示尚未执行，不得冒充成功')
+  assert.ok(!page.includes('cloudRestoreVisible'), '恢复预览并入云备份弹框，不保留第二个恢复弹框')
+  assert.ok(!page.includes('recoveryKeyVisible'), '一次性恢复密钥也在同弹框内展示，不叠加密钥弹框')
+  const mount = section(page, 'onMounted(() => {', 'interface ImportValidation')
+  assert.doesNotMatch(mount, /fetchCloudBackupStatus/, '进页不预拉云备份，只在弹框打开且专业版有效时读取')
+  for (const [start, end] of [
+    ['const saveCloudBackupSettings = async', 'const runCloudBackupNow = async'],
+    ['const runCloudBackupNow = async', 'const recoveryKeyValue'],
+    ['const showRecoveryKey = async', 'const copyRecoveryKey = async'],
+    ['const previewCloudRestore = async', 'const confirmCloudRestore = async'],
+    ['const confirmCloudRestore = async', 'onMounted(() => {'],
+  ] as const) {
+    const fn = section(page, start, end)
+    assert.match(fn, /!isProLicense\.value/, `${start} 缺专业版函数门`)
+    assert.match(fn, /backupDisabled\.value/, `${start} 缺主节点/只读函数门`)
+  }
+})
+
 test('新文件入口先清旧内容，超大拒绝不可回用旧备份', () => {
   // 终点用「下一个函数声明」而非注释文本——注释终点可能落在本函数内部，
   // 切片会延伸到后续函数（该区间出现 48MB 字样即假红）。

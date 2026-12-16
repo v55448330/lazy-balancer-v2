@@ -1554,6 +1554,8 @@
   "license.activationUnavailable": "This instance cannot activate a license: the licensing component is missing, the cloud signing public key is not configured, or the machine fingerprint is unavailable",
   "license.activationFailed": "License activation failed: %s",
   "license.cloudUnreachable": "Cannot reach the LazySoft cloud; check the network or the cloud address configuration",
+  "license.cloudOptInUnavailable": "Cloud service settings are unavailable with the current license or node state",
+  "license.taskUnavailable": "The current license does not include the capability required by this task, so it cannot be run or resumed",
   "license.invalidOfflinePack": "The offline license pack is not a valid JSON object",
   "license.offlinePackTooLarge": "The offline license pack exceeds the size limit",
   "license.offlineImportFailed": "Failed to import the offline license pack: %s",

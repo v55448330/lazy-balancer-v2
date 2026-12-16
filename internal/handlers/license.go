@@ -160,6 +160,11 @@ func licenseKeyPreview(licenseKey string) string {
 	return licenseKey[:5] + "****" + licenseKey[len(licenseKey)-4:]
 }
 
+type licenseStatusView struct {
+	entitlement.Status
+	FeatureCatalog []entitlement.FeatureCatalogEntry `json:"feature_catalog"`
+}
+
 func (h *Handlers) licenseStatusData() gin.H {
 	feed, _ := services.CommercialIPFeedState()
 	// 列表字段恒为数组：未安装任何规则包时给 []，不给 null（前端按数组渲染）。
@@ -168,13 +173,49 @@ func (h *Handlers) licenseStatusData() gin.H {
 		packs = []entitlement.RulePackInfo{}
 	}
 	return gin.H{
-		"status":                  entitlement.CurrentStatus(),
+		"status":                  licenseStatusView{Status: entitlement.CurrentStatus(), FeatureCatalog: entitlement.FeatureCatalog()},
+		"cloud_opt_in":            services.CloudOptIn(),
+		"cloud_connection":        services.CloudConnection(),
 		"crowd_telemetry":         services.CrowdTelemetryStatus(),
 		"ip_feed":                 feed,
 		"rule_packs":              packs,
 		"manifest_key_configured": strings.TrimSpace(h.lazySoftManifestKey()) != "",
 		"cloud_url":               h.lazySoftCloudURL(),
 	}
+}
+
+// LicenseCloudOptIn PUT /license/cloud-opt-in(admin)：本节点云端服务自愿开关。
+// 这是节点本地隐私选择，所以从节点管理员也可操作；不参与集群同步。
+func (h *Handlers) LicenseCloudOptIn(c *gin.Context) {
+	if rejectWriteDuringImport(c, "backup.importInProgressSaveBasicSettings") {
+		return
+	}
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !guardConfiguredJSONBody(c) {
+		return
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
+		return
+	}
+	if err := services.SetCloudOptIn(req.Enabled); err != nil {
+		if errors.Is(err, services.ErrCloudOptInUnavailable) {
+			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudOptInUnavailable"))
+			return
+		}
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "common.serverInternalError"))
+		return
+	}
+	detail := "云端服务：关闭"
+	if req.Enabled {
+		detail = "云端服务：开启"
+	}
+	recordAudit(c, "更新", "授权", services.AuditRawDetail(detail) /* audit-detail raw */)
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
+		"cloud_opt_in": services.CloudOptIn(), "cloud_connection": services.CloudConnection(),
+	}})
 }
 
 // LicenseSync POST /license/sync(admin，主节点)：立即同步商业规则包与商业 IP

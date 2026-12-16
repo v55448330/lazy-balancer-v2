@@ -1062,6 +1062,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				// License / Pro entitlement (admin): 授权状态、在线激活、
 				// 离线授权包导入与清除。激活类入口在社区版权限下如实报告不可用。
 				admin.GET("/license", h.LicenseStatus)
+				admin.PUT("/license/cloud-opt-in", h.LicenseCloudOptIn)
 				admin.POST("/license/activate", h.LicenseActivate)
 				admin.POST("/license/offline", h.LicenseImportOffline)
 				admin.POST("/license/deactivate", h.LicenseDeactivate)

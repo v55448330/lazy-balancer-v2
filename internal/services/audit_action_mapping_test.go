@@ -652,9 +652,9 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// 同日由安全策略测试两个端点取代（simulate / real）：面板交互的即时测试，
 		// 不落库、不改运行配置，不留操作审计；真实请求的安全事件走自身管线。
 		// Skip 净 +1。
-		// +6 Explicit：授权与云端（在线激活/离线导入/清除授权/手动同步/众包开关，
-		// handler 显式留痕）与策略规则包选择（更新·安全策略）。
-		wantExplicit = 132
+		// +7 Explicit：授权与云端（在线激活/离线导入/清除授权/手动同步/众包开关/
+		// 节点本地云服务开关，handler 显式留痕）与策略规则包选择（更新·安全策略）。
+		wantExplicit = 133
 		wantGeneric  = 8
 		wantSkip     = 23
 	)

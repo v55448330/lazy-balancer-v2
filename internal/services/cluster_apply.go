@@ -16,6 +16,7 @@ import (
 	"lazy-balancer-v2/internal/config"
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/dnsprovider/ownership"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -238,6 +239,14 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 			WHERE id=1 AND `+slaveRoleConditionSQL,
 			snapshot.MasterSyncSwitches.Rules, snapshot.MasterSyncSwitches.Security); err != nil {
 			return fmt.Errorf("镜像同步开关: %w", err)
+		}
+	}
+	// 授权文件是外部原子状态，不能随 SQL 事务回滚；在任何数据库替换前完成，
+	// 失败则本轮不落 applied_version，下一轮同一快照仍会重试。Provider 负责
+	// 验签并保留本节点 enroll 凭据，主节点 token 永不进入该载荷。
+	if snapshot.ClusterLicense != nil {
+		if supported, err := entitlement.ApplyClusterLicense(*snapshot.ClusterLicense); supported && err != nil {
+			return fmt.Errorf("应用集群签名授权: %w", err)
 		}
 	}
 	// 规则轴不同步、安全节本轮重放：保留的本地绑定命中的策略对象会被主端

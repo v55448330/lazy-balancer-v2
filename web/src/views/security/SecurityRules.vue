@@ -45,8 +45,11 @@
           <template #default="{ row }">
             <!-- 库状态读取失败/首次响应未落地时开关态不可信——显示「—」并禁用，
                  不得按本地默认 true 冒充「已开启」 -->
-            <span v-if="!row.autoUpdateKnown" class="text-secondary" :title="t('common.app.views.secRules.lib.autoUpdateUnknownTip')">—</span>
-            <el-switch v-else :model-value="row.autoUpdate" :loading="autoUpdateSaving.has(row.key)" :disabled="isReadOnly || isSlaveNode || autoUpdateSaving.has(row.key)" @change="(v: string | number | boolean) => toggleLibAutoUpdate(row as LibRow, v === true)" />
+            <template v-if="!row.commercial">
+              <span v-if="!row.autoUpdateKnown" class="text-secondary" :title="t('common.app.views.secRules.lib.autoUpdateUnknownTip')">—</span>
+              <el-switch v-else :model-value="row.autoUpdate" :loading="autoUpdateSaving.has(row.key)" :disabled="isReadOnly || isSlaveNode || autoUpdateSaving.has(row.key)" @change="(v: string | number | boolean) => toggleLibAutoUpdate(row as LibRow, v === true)" />
+            </template>
+            <span v-else class="text-secondary">—</span>
           </template>
         </el-table-column>
         <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colLastUpdate')" class-name="is-time" width="176">
@@ -58,7 +61,7 @@
         <el-table-column :label="t('common.app.views.secRules.common.actions')" width="170">
           <template #default="{ row }">
               <div class="row-actions">
-            <el-button size="small" link type="primary" :data-lib-key="row.key" @click="openLibDialog(row as LibRow)">{{ t('common.app.views.secRules.lib.updateDetail') }}</el-button>
+            <el-button size="small" link type="primary" :data-lib-key="row.key" @click="openLibDialog(row as LibRow)">{{ row.commercial ? t('common.app.views.secRules.lib.policyUsage') : t('common.app.views.secRules.lib.updateDetail') }}</el-button>
               </div>
             </template>
         </el-table-column>
@@ -911,6 +914,8 @@ import {
 } from '@/utils/customRuleSetConditions'
 import { saveBlob } from '@/utils/download'
 import { useAuthStore } from '@/stores/auth'
+import type { LicenseOverview } from '@/types/license'
+import { rulePackDisplayName } from '@/utils/rulePackSelection'
 
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { useLibUpdateDialog } from '@/composables/useLibUpdateDialog'
@@ -922,7 +927,7 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import { ip2regionSourceTone, libraryTone, logicTone, boolTone, customActionTone, type Tone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 // —— 威胁情报库（v2.3.x 第二张规则来源卡）——
 interface ThreatSource {
   id: number; name: string; display_name: string; name_key?: string; url: string; format: string
@@ -1045,7 +1050,64 @@ interface LibRow {
   autoUpdateKnown: boolean
   lastChecked: string
   nextUpdate: string
+  commercial?: boolean
 }
+
+// 商业内容只读附加到既有库表：安装版本与条数来自 GET /license；策略使用/排除仍在策略页编辑。
+const licenseOverview = ref<LicenseOverview | null>(null)
+const commercialLibraryLoaded = ref(false)
+const commercialLibraryError = ref(false)
+const fetchCommercialLibraries = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
+    licenseOverview.value = res.data ?? null
+    commercialLibraryError.value = false
+  } catch {
+    commercialLibraryError.value = true
+  } finally {
+    commercialLibraryLoaded.value = true
+  }
+}
+
+const commercialLibraryRows = computed<LibRow[]>(() => {
+  if (!commercialLibraryLoaded.value) return []
+  const overview = licenseOverview.value
+  const features = overview?.status.features ?? []
+  const failed = commercialLibraryError.value
+  const feed = overview?.ip_feed
+  const feedInstalled = Boolean(feed?.synced_at)
+  const rows: LibRow[] = [{
+    key: 'commercial-ip', icon: Aim, iconClass: 'lib-icon--threat',
+    name: t('common.app.views.secRules.lib.commercialIpLibrary'), sub: '',
+    version: failed ? '—' : feedInstalled ? feed?.version || '—' : t('common.app.views.secRules.lib.notInstalled'),
+    count: feedInstalled ? formatInt((feed?.tier1_count ?? 0) + (feed?.tier2_count ?? 0)) + t('common.app.views.secRules.lib.entriesUnit') : '—',
+    status: failed ? 'failed' : !features.includes('commercial_ip') ? 'disabled' : feedInstalled ? 'idle' : 'not-installed',
+    autoUpdate: false, autoUpdateKnown: false,
+    lastChecked: feedInstalled ? formatDate(feed?.synced_at) || '—' : '—', nextUpdate: '—', commercial: true,
+  }]
+  const packs = overview?.rule_packs ?? []
+  if (packs.length === 0) {
+    rows.unshift({
+      key: 'commercial-waf', icon: Lock, iconClass: 'lib-icon--crs',
+      name: t('common.app.views.secRules.lib.commercialWafLibrary'), sub: '',
+      version: failed ? '—' : t('common.app.views.secRules.lib.notInstalled'), count: '—',
+      status: failed ? 'failed' : features.includes('commercial_waf') ? 'not-installed' : 'disabled',
+      autoUpdate: false, autoUpdateKnown: false, lastChecked: '—', nextUpdate: '—', commercial: true,
+    })
+  } else {
+    rows.unshift(...packs.map((pack) => ({
+      key: `commercial-waf-${pack.pack_id}`, icon: Lock, iconClass: 'lib-icon--crs',
+      name: rulePackDisplayName(pack, locale.value.startsWith('zh')),
+      sub: t('common.app.views.secRules.lib.commercialWafLibrary'),
+      version: pack.version || t('common.app.views.secRules.lib.notInstalled'),
+      count: formatInt(pack.rule_count) + t('common.app.views.secRules.lib.entriesUnit'),
+      status: failed ? 'failed' : features.includes('commercial_waf') ? 'idle' : 'disabled',
+      autoUpdate: false, autoUpdateKnown: false,
+      lastChecked: formatDate(pack.updated_at) || '—', nextUpdate: '—', commercial: true,
+    })))
+  }
+  return rows
+})
 
 const libRows = computed<LibRow[]>(() => {
   const rows: LibRow[] = [
@@ -1119,6 +1181,7 @@ const libRows = computed<LibRow[]>(() => {
       nextUpdate: configured ? summary.nextUpdate : '—',
     })
   }
+  rows.push(...commercialLibraryRows.value)
   return rows
 })
 
@@ -1160,7 +1223,7 @@ const applyLibAutoUpdate = async (key: string, val: boolean): Promise<void> => {
   else if (key === 'crawler') await request.put('/security/crawler-lib/auto-update', { auto_update: val })
 }
 const toggleLibAutoUpdate = async (row: LibRow, val: boolean): Promise<void> => {
-  if (writeBlocked()) return
+  if (writeBlocked() || row.commercial) return
   if (autoUpdateSaving.value.has(row.key)) return
   if (!val) {
     try {
@@ -1192,6 +1255,10 @@ const setLibAutoUpdateShown = (key: string, val: boolean): void => {
 
 // 更新/日志按钮：打开对应库的更新弹框（autoStart=false 时仅查看日志）。
 const openLibDialog = (row: LibRow) => {
+  if (row.commercial) {
+    authStore.setCurrentPage('security-policies')
+    return
+  }
   if (row.key === 'crs') {
     manualUpdate()
   } else if (row.key === 'ip2region') {
@@ -2366,7 +2433,7 @@ const formatSize = (b: number) => formatBytes(b)
 // 四库信息低频回刷（60s）：后台定时更新完成后卡片不再停留旧版本/旧「已最新」，
 // 更新失败也能自行浮出；隐藏页停表、恢复可见立即补一轮（全站轮询同口径）。
 const refreshLibraryInfo = (): void => {
-  void fetchCRS(); void fetchIP2RegionInfo(); void fetchThreatLib(); void fetchCrawlerLib()
+  void fetchCRS(); void fetchIP2RegionInfo(); void fetchThreatLib(); void fetchCrawlerLib(); void fetchCommercialLibraries()
 }
 let libraryRefreshTimer: ReturnType<typeof createVisibilityIntervals> | null = null
 
@@ -2380,7 +2447,7 @@ onMounted(() => {
     activeTab.value = urlTab
   }
   if (query.has(DEEP_LINK_PARAMS.securityRulesTab)) window.history.replaceState(null, '', window.location.pathname)
-  fetchCRS(); fetchIP2RegionInfo(); fetchRules(); fetchCustomRules(); fetchUsers(); fetchIpLists(); fetchThreatLib(); fetchCrawlerLib()
+  fetchCRS(); fetchIP2RegionInfo(); fetchRules(); fetchCustomRules(); fetchUsers(); fetchIpLists(); fetchThreatLib(); fetchCrawlerLib(); void fetchCommercialLibraries()
   libraryRefreshTimer = createVisibilityIntervals({ intervals: [{ tick: refreshLibraryInfo, ms: 60_000 }] })
   libraryRefreshTimer.start()
 })

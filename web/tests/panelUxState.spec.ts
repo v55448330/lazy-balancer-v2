@@ -1,0 +1,121 @@
+// 授权与云备份面板的异步/失败态回归守卫（PanelUXReview）。
+// node --test 无 .vue 装载器；按本套件既有约定限段钉住真实状态机的写回顺序，
+// 并对关键世代守卫做变异自检，避免断言本身随实现一起被删仍假绿。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { code, section } from './_helpers.ts'
+
+const basic = (): string => code('src/views/settings/BasicSettings.vue')
+const licenseLoader = (src: string): string => section(src, 'const loadLicenseSnapshot = async', 'const activating = ref')
+
+const assertLatestLicenseGeneration = (src: string): void => {
+  const load = licenseLoader(src)
+  assert.match(load, /const generation = \+\+licenseSnapshotGeneration/, '每次快照读取必须取得新世代')
+  const response = load.indexOf('await request.get')
+  const guard = load.indexOf('if (generation !== licenseSnapshotGeneration) return')
+  assert.ok(response >= 0 && guard > response, '响应落地后、任何状态写回前必须核对世代')
+  for (const write of ['licenseOverview.value =', 'crowdState.value =', 'crowdOptIn.value =', 'licenseSnapshotConfirmed.value = true']) {
+    assert.ok(load.indexOf(write) > guard, `${write} 不得绕过最新世代守卫`)
+  }
+  const failed = section(load, '} catch {', '\n  return pro')
+  assert.match(failed, /if \(generation !== licenseSnapshotGeneration\) return/, '旧请求失败不得覆盖新请求状态')
+}
+
+test('授权快照只允许最新世代写回 license/crowd/确认状态（含变异自检）', () => {
+  const src = basic()
+  assertLatestLicenseGeneration(src)
+  assert.throws(
+    () => assertLatestLicenseGeneration(src.replace('if (generation !== licenseSnapshotGeneration) return', '')),
+    /响应落地后|不得绕过最新世代守卫/,
+    '删除首个世代守卫必须让守卫测试变红',
+  )
+})
+
+test('授权读取失败保留最后确认快照；首次失败不把 activation_supported 未知说成 false', () => {
+  const src = basic()
+  const load = licenseLoader(src)
+  const failed = section(load, '} catch {', '\n  return pro')
+  for (const forbidden of ['licenseOverview.value =', 'crowdState.value =', 'crowdOptIn.value =']) {
+    assert.doesNotMatch(failed, new RegExp(forbidden.replace(/[.*]/g, '\\$&')), `失败分支不得重置 ${forbidden}`)
+  }
+  assert.match(failed, /licenseLoadFailed\.value = true/)
+  assert.match(src, /const licenseSnapshotConfirmed = ref\(false\)/)
+  assert.match(load, /licenseSnapshotConfirmed\.value = true/, '只有成功响应才能确认快照')
+  assert.match(src, /v-if="licenseSnapshotConfirmed && !status\.activation_supported"/, '未知激活能力不得显示为不支持')
+})
+
+test('首次授权读取失败：授权版本与状态为未知，不确认 Community/未激活', () => {
+  const src = basic()
+  assert.match(src, /const licenseEditionLabel = computed\(\(\) => !licenseSnapshotConfirmed\.value \? t\('app\.settings\.license\.editionUnknown'\) : isProLicense\.value/)
+  assert.match(src, /<StatusTag :tone="licenseEditionTone\(licenseEditionForTone, status\.active\)">\{\{ licenseEditionLabel \}\}<\/StatusTag>/)
+  assert.match(src, /const licenseEditionForTone = computed\(\(\) => \(licenseSnapshotConfirmed\.value \? status\.value\.edition : null\)\)/)
+  const note = section(src, 'const stateNote = computed', 'const termLabel =')
+  assert.match(note, /if \(!licenseSnapshotConfirmed\.value\) return t\('app\.settings\.license\.stateUnknown'\)/)
+  for (const locale of ['zh', 'en'] as const) {
+    const localeSource = code(`src/locales/${locale}/settings.ts`)
+    assert.ok(localeSource.includes('"editionUnknown":') && localeSource.includes('"stateUnknown":'), `${locale} 缺授权未知词条`)
+  }
+})
+
+test('首次授权读取失败：八项能力显示 Unknown 而非 Disabled', () => {
+  const src = basic()
+  const features = section(src, '<div class="license-features">', '</div>\n        </div>\n        <div class="info-item">')
+  assert.match(features, /<StatusTag :tone="boolTone\(feature\.enabled\)">/)
+  assert.match(features, /!licenseSnapshotConfirmed \? t\('app\.settings\.license\.featureUnknown'\) : feature\.enabled/)
+  for (const locale of ['zh', 'en'] as const) {
+    assert.ok(code(`src/locales/${locale}/settings.ts`).includes('"featureUnknown":'), `${locale} 缺 featureUnknown`)
+  }
+})
+
+test('首次授权读取失败：云连接为 not_configured，不得断言已停用', () => {
+  const src = basic()
+  const connection = section(src, 'const cloudConnection = computed', 'const cloudConnectionLabel =')
+  assert.match(connection, /if \(!licenseSnapshotConfirmed\.value\) return \{[\s\S]*?state: 'not_configured' as (?:const|CloudConnectionState)/)
+})
+
+test('首次授权读取失败：云备份入口禁用且函数级拒绝，成功后恢复', () => {
+  const src = basic()
+  const backup = section(src, "t('app.settings.basic.system.backup')", "t('app.settings.basic.system.restart')")
+  assert.match(backup, /<el-button size="small" :icon="UploadFilled" :disabled="backupDisabled \|\| !licenseSnapshotConfirmed"/)
+  const open = section(src, 'const openCloudBackupDialog =', 'const onCloudBackupOpened =')
+  assert.match(open, /backupDisabled\.value \|\| !licenseSnapshotConfirmed\.value/)
+  assert.doesNotMatch(src, /licenseLoaded/, '已尝试读取不等于快照已确认，不得保留会误开门禁的 licenseLoaded')
+})
+test('关闭云备份弹框作废恢复密钥在途请求，旧响应/错误/收尾均不得写入新会话', () => {
+  const src = basic()
+  const load = section(src, 'const showRecoveryKey = async', 'const copyRecoveryKey = async')
+  assert.match(load, /const generation = \+\+cloudRecoveryGeneration/)
+  const response = load.indexOf('await request.get')
+  const guard = load.indexOf('if (generation !== cloudRecoveryGeneration || !cloudBackupVisible.value) return')
+  assert.ok(response >= 0 && guard > response, '密钥响应写回前必须核对弹框会话')
+  assert.ok(load.indexOf('recoveryKeyValue.value =') > guard, '旧响应不得重新填入一次性恢复密钥')
+  const failed = section(load, '} catch (error) {', '} finally {')
+  assert.match(failed, /if \(generation !== cloudRecoveryGeneration \|\| !cloudBackupVisible\.value\) return/, '旧请求错误不得在新会话提示')
+  const finished = section(load, '} finally {', '\n  }')
+  assert.match(finished, /if \(generation === cloudRecoveryGeneration\) cloudRecoveryLoading\.value = false/, '旧请求不得清除新请求在途态')
+
+  const closed = section(src, 'const onCloudBackupClose =', 'const cloudRestorePreviewErrorText')
+  assert.match(src, /@close="onCloudBackupClose"/, '关闭开始即作废请求，不等关闭动画结束')
+  assert.match(closed, /cloudRecoveryGeneration\+\+/, '关闭必须推进恢复密钥请求世代')
+  assert.match(closed, /cloudRecoveryLoading\.value = false/, '关闭必须复位在途态以允许重开后重新请求')
+  assert.match(closed, /recoveryKeyValue\.value = ''/)
+})
+
+test('云端历史读取失败使用错误空态，不冒充暂无备份', () => {
+  const src = basic()
+  assert.match(src, /const cloudBackupEmptyText = computed\(\(\) => cloudBackupLoadFailed\.value \? t\('app\.settings\.cloudBackup\.restoreLoadFailed'\) : t\('app\.settings\.cloudBackup\.restoreEmpty'\)\)/)
+  const dialog = section(src, 'v-model="cloudBackupVisible"', '</el-dialog>')
+  assert.match(dialog, /<EmptyState :description="cloudBackupEmptyText"/)
+  for (const locale of ['zh', 'en'] as const) {
+    assert.ok(code(`src/locales/${locale}/settings.ts`).includes('"restoreLoadFailed":'), `${locale} 缺 restoreLoadFailed`)
+  }
+})
+
+test('商业库读取失败时版本未知，只有成功响应确认缺失才显示未安装', () => {
+  const src = code('src/views/security/SecurityRules.vue')
+  const rows = section(src, 'const commercialLibraryRows = computed', 'const libRows = computed')
+  assert.match(rows, /version: failed \? '—' : feedInstalled \? feed\?\.version \|\| '—' : t\('common\.app\.views\.secRules\.lib\.notInstalled'\)/)
+  const noPacks = section(rows, 'if (packs.length === 0)', '} else {')
+  assert.match(noPacks, /version: failed \? '—' : t\('common\.app\.views\.secRules\.lib\.notInstalled'\)/)
+})
