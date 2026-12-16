@@ -1477,6 +1477,8 @@
   "system.taskNotFound": "Task does not exist",
   "system.taskNotRunningOrNotCancelable": "The task is not running or does not support cancellation",
   "system.taskNotSchedulableTriggerOnly": "Trigger-type tasks cannot be scheduled — they run only on manual/code triggers",
+  "system.taskPreferenceSaveFailed": "Failed to save task scheduling preference; scheduling state unchanged",
+  "system.taskPreferenceRollbackFailed": "Failed to restore task scheduling preference; verify task state and retry",
   "system.taskPreferenceSaveFailedStateUnchanged": "Failed to save task scheduling preference; scheduling state unchanged: %s",
   "system.taskRestarted": "Restarted task %s",
   "system.taskScheduleResumed": "Resumed %s schedule",

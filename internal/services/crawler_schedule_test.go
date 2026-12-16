@@ -162,6 +162,8 @@ func TestInitTaskEngine_nonExemptTasksLoopOn(t *testing.T) {
 		CommercialIPFeedTaskID: true, RulePackUpdateTaskID: true, RuleStatsReportTaskID: true,
 		LicenseExpiryCheckTaskID: true, ReleaseCheckTaskID: true,
 	}
+	// cloud-agent 还必须有本节点 opt-in、凭据与专业装配，不能只凭授权默认常驻。
+	optInDriven := map[string]bool{CloudAgentTaskID: true}
 	// notification-node-stats-report 不在豁免内：RoleSlaveOnly 只由引擎角色门
 	// 在执行面拦停主节点，不能用 loopEnabled 代替角色门。
 	// crowd-telemetry-report/cloud-backup 是业务驱动任务，只看各自的业务开关。
@@ -172,7 +174,7 @@ func TestInitTaskEngine_nonExemptTasksLoopOn(t *testing.T) {
 			if meta.Kind == taskengine.KindOneshot || exempt[meta.ID] {
 				continue
 			}
-			want := entitled || !entitlementDriven[meta.ID]
+			want := (entitled || !entitlementDriven[meta.ID]) && !optInDriven[meta.ID]
 			if meta.LoopOn != want {
 				t.Errorf("任务 %s loop_on=%v want=%v（entitled=%v kind=%s）", meta.ID, meta.LoopOn, want, entitled, meta.Kind)
 			}

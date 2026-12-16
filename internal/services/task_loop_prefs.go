@@ -18,6 +18,8 @@ package services
 // 节点本地：本表不进集群快照也不进配置备份/导入（备份表清单显式枚举）。
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -45,10 +47,37 @@ func RecordTaskLoopPref(taskID string, enabled bool) error {
 	return err
 }
 
+// TaskLoopPreference 读取单任务偏好，供启动失败时恢复原状。
+func TaskLoopPreference(taskID string) (enabled, found bool, err error) {
+	if db.DB == nil {
+		return false, false, fmt.Errorf("任务调度偏好：数据库未初始化")
+	}
+	var raw int
+	err = db.DB.QueryRow(`SELECT enabled FROM task_loop_prefs WHERE task_id=?`, taskID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	return raw != 0, true, nil
+}
+
+// RestoreTaskLoopPref 在启动被拒绝或引擎停止时恢复原偏好；found=false 删除本次写入。
+func RestoreTaskLoopPref(taskID string, enabled, found bool) error {
+	if !found {
+		if db.DB == nil {
+			return fmt.Errorf("任务调度偏好：数据库未初始化")
+		}
+		_, err := db.DB.Exec(`DELETE FROM task_loop_prefs WHERE task_id=?`, taskID)
+		return err
+	}
+	return RecordTaskLoopPref(taskID, enabled)
+}
+
 // loadTaskLoopPrefs 读取全部偏好为映射（task_id -> enabled）。读取失败返回空
 // 映射（按默认启动清单运行）；调用方不得把它当作「全部关闭」。
-// 单任务版 loadTaskLoopPref 仅测试消费（生产零调用）
-// 已删除——测试一律经本函数取单键。
+// 单任务生产读取/回滚使用 TaskLoopPreference / RestoreTaskLoopPref；测试取多键仍经本函数。
 func loadTaskLoopPrefs() map[string]bool {
 	prefs := map[string]bool{}
 	if db.DB == nil {

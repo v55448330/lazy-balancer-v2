@@ -264,6 +264,7 @@ func captureHandlerGlobalSeams() map[string]any {
 		"toastSummaryBetweenMaxAndAggregateForTest": handlerGlobalPointer(toastSummaryBetweenMaxAndAggregateForTest),
 		"ipListCommitTxForTest":                     handlerGlobalPointer(ipListCommitTxForTest),
 		"beforeSystemTaskLogDBQuery":                handlerGlobalPointer(beforeSystemTaskLogDBQuery),
+		"beforeSystemTaskStart":                     handlerGlobalPointer(beforeSystemTaskStart),
 		"exitProcess":                               handlerGlobalPointer(exitProcess),
 		// 类型派生完备门捕获的函数引用初始化缝（var x = pkg.Func /
 		// var x = localFunc）与可替换客户端缝——AST 形态判据曾整体漏检。

@@ -37,6 +37,9 @@ func entitlementTaskDriverEnabled(provider entitlement.Provider, driver entitlem
 // CheckTaskEntitlement 对手动 Trigger/Start 与自动对账使用同一授权判据；
 // 非授权驱动任务不受此门影响。
 func CheckTaskEntitlement(id string) error {
+	if id == CloudAgentTaskID && !cloudAgentEligible() {
+		return ErrTaskNotEntitled
+	}
 	for _, driver := range entitlementTaskDrivers {
 		if driver.id == id && !entitlementTaskDriverEnabled(entitlement.Current(), driver) {
 			return ErrTaskNotEntitled
@@ -55,6 +58,42 @@ func withEntitlementTaskAdmission(id string, run func(taskengine.RunContext) err
 		}
 		return run(rc)
 	}
+}
+
+// SyncCloudAgentTaskDriver 把「有效授权 + 本节点选择 + 可用凭据 + 已装配 agent」
+// 映射到常驻任务的可见调度态。显式停止优先；自动对账不写用户偏好。
+func SyncCloudAgentTaskDriver() {
+	te := TaskEngine()
+	if te == nil {
+		return
+	}
+	meta, ok := te.Lookup(CloudAgentTaskID)
+	if !ok || meta.Kind != taskengine.KindDaemon {
+		return
+	}
+	// 异常重拉预算用尽必须等用户显式重启，自动对账不得清除终态或开启新预算。
+	if meta.RestartExhausted {
+		return
+	}
+	enabled := cloudAgentEligible()
+	prefs := loadTaskLoopPrefs()
+	if explicitlyStopped, found := prefs[CloudAgentTaskID]; found && !explicitlyStopped {
+		enabled = false
+	}
+	if meta.LoopOn == enabled {
+		return
+	}
+	if !enabled {
+		te.StopLoop(CloudAgentTaskID)
+		return
+	}
+	te.StartLoopIf(CloudAgentTaskID, func() bool {
+		currentPrefs := loadTaskLoopPrefs()
+		if explicitlyStopped, found := currentPrefs[CloudAgentTaskID]; found && !explicitlyStopped {
+			return false
+		}
+		return cloudAgentEligible()
+	})
 }
 
 // SyncEntitlementTaskDrivers 把授权态映射到可见的 loop_on。自动 StopLoop/StartLoop
@@ -96,6 +135,7 @@ func SyncEntitlementTaskDrivers() {
 			return entitlementTaskDriverEnabled(entitlement.Current(), driver)
 		})
 	}
+	SyncCloudAgentTaskDriver()
 }
 
 // EntitlementChanged 是授权激活、刷新、清除与集群授权应用的统一后处理：

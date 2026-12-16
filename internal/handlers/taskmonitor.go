@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -192,6 +193,26 @@ func (h *Handlers) TriggerSystemTask(c *gin.Context) {
 	respondTaskEngineUnavailable(c)
 }
 
+// taskControlMu 串行化用户任务控制的偏好快照、写入、启动与失败回滚。
+// 管理操作频率低，短临界区可避免失败请求用过期快照覆盖另一请求的新偏好。
+var taskControlMu sync.Mutex
+
+// beforeSystemTaskStart 是启动竞态测试缝（生产 no-op），落在实际启动调用之前。
+var beforeSystemTaskStart = func() {}
+
+func rejectSystemTaskStart(c *gin.Context, te *taskengine.Engine, id string, previousEnabled, previousFound bool) {
+	if err := services.RestoreTaskLoopPref(id, previousEnabled, previousFound); err != nil {
+		services.Logf("error", "任务调度偏好回滚失败: %v", err)
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "system.taskPreferenceRollbackFailed"))
+		return
+	}
+	if te.IsStopped() {
+		respondTaskEngineStopped(c)
+		return
+	}
+	respondTaskTriggerAdmissionError(c, services.ErrTaskNotEntitled)
+}
+
 // ToggleSystemTask 调度开关（admin；body {"enabled": bool}）。
 // v2.0：统一路由引擎循环开关（StartLoop/StopLoop）——Kind 决定语义：
 // 定时/循环=停止/恢复调度；常驻=启停自管理循环；
@@ -224,6 +245,8 @@ func (h *Handlers) ToggleSystemTask(c *gin.Context) {
 			return
 		}
 		if m, ok := te.Lookup(id); ok {
+			taskControlMu.Lock()
+			defer taskControlMu.Unlock()
 			if m.Kind == taskengine.KindOneshot {
 				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "system.taskNotSchedulableTriggerOnly"))
 				return
@@ -240,6 +263,12 @@ func (h *Handlers) ToggleSystemTask(c *gin.Context) {
 					return
 				}
 			}
+			previousEnabled, previousFound, preferenceErr := services.TaskLoopPreference(id)
+			if preferenceErr != nil {
+				services.Logf("error", "任务调度偏好读取失败: %v", preferenceErr)
+				c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "system.taskPreferenceSaveFailed"))
+				return
+			}
 			// 用户显式启停落节点本地偏好（重启后不得按默认清单复活）。
 			// 先持久化再切换内存态：写失败时调度状态必须原样保留并响亮
 			// 500——此前先切换再吞 WARN，响应仍 200 且偏好零行，重启后按
@@ -249,7 +278,11 @@ func (h *Handlers) ToggleSystemTask(c *gin.Context) {
 				return
 			}
 			if *req.Enabled {
-				te.StartLoop(id)
+				beforeSystemTaskStart()
+				if !te.StartLoopIf(id, func() bool { return services.CheckTaskEntitlement(id) == nil }) {
+					rejectSystemTaskStart(c, te, id, previousEnabled, previousFound)
+					return
+				}
 			} else {
 				te.StopLoop(id)
 			}
@@ -368,6 +401,20 @@ func (h *Handlers) ControlSystemTask(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "system.taskStartStopNotSupported"))
 		return
 	}
+	taskControlMu.Lock()
+	defer taskControlMu.Unlock()
+	if req.Action != "stop" {
+		if err := services.CheckTaskEntitlement(id); err != nil {
+			respondTaskTriggerAdmissionError(c, err)
+			return
+		}
+	}
+	previousEnabled, previousFound, preferenceErr := services.TaskLoopPreference(id)
+	if preferenceErr != nil {
+		services.Logf("error", "任务调度偏好读取失败: %v", preferenceErr)
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "system.taskPreferenceSaveFailed"))
+		return
+	}
 	// 用户显式启停落节点本地偏好；restart 的终态为运行。与 toggle 同口径：
 	// 先持久化再动作——写失败即 500 且内存态不动（否则「已重启」是假信号，
 	// 重启后偏好仍是旧值）。
@@ -377,12 +424,20 @@ func (h *Handlers) ControlSystemTask(c *gin.Context) {
 	}
 	switch req.Action {
 	case "start":
-		te.StartLoop(id)
+		beforeSystemTaskStart()
+		if !te.StartLoopIf(id, func() bool { return services.CheckTaskEntitlement(id) == nil }) {
+			rejectSystemTaskStart(c, te, id, previousEnabled, previousFound)
+			return
+		}
 	case "stop":
 		te.StopLoop(id)
 	case "restart":
 		te.StopLoop(id)
-		te.StartLoop(id)
+		beforeSystemTaskStart()
+		if !te.StartLoopIf(id, func() bool { return services.CheckTaskEntitlement(id) == nil }) {
+			rejectSystemTaskStart(c, te, id, previousEnabled, previousFound)
+			return
+		}
 	}
 	switch req.Action {
 	case "start":

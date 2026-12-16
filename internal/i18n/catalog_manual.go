@@ -11,6 +11,8 @@ func init() {
 	Register("security.ipv6ToggleSaveFailed", "保存 IPv6 开关失败")
 	// 从节点服务控制执行失败 5xx 固定文案（票据凭证端点，底层错误只进审计+日志）。
 	Register("cluster.serviceControlFailed", "服务控制执行失败")
+	Register("system.taskPreferenceRollbackFailed", "任务调度偏好回滚失败，请核对任务状态后重试")
+	Register("system.taskPreferenceSaveFailed", "任务调度偏好保存失败，调度状态未改变")
 
 	// 通知中心 REST（订阅/投递/设置）响应词条：只有键与中文母本，英文译文归前端。
 	Register("notify.settingsAdminOnly", "仅管理员可管理通知设置")

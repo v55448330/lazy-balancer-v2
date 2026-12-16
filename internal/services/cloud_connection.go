@@ -62,6 +62,7 @@ func SetCloudOptIn(enabled bool) error {
 	cloudConnectionRuntime.connected = false
 	cloudConnectionRuntime.lastErrorKey = ""
 	cloudConnectionRuntime.Unlock()
+	SyncCloudAgentTaskDriver()
 	WakeCloudAgent()
 	return nil
 }

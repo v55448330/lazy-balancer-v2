@@ -544,9 +544,8 @@ func TestLazySoftTasks_registeredWithExpectedContracts(t *testing.T) {
 		if meta.Kind != expect.kind || meta.IntervalSec != int(expect.interval.Seconds()) || meta.CanTrigger != expect.triggerable {
 			t.Errorf("%s: kind=%v interval=%ds triggerable=%v，与任务契约不符", id, meta.Kind, meta.IntervalSec, meta.CanTrigger)
 		}
-		wantLoop := id == CloudAgentTaskID
-		if meta.LoopOn != wantLoop {
-			t.Errorf("%s loop_on=%v，want %v（社区版 Pro 周期任务真实停调；cloud-agent 仅常驻空闲）", id, meta.LoopOn, wantLoop)
+		if meta.LoopOn {
+			t.Errorf("%s loop_on=true，want false（社区版 Pro 周期任务与无资格 cloud-agent 都必须真实停调）", id)
 		}
 	}
 	if !IsBusinessDrivenTask(CrowdTelemetryTaskID) {

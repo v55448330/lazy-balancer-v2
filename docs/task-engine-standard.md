@@ -187,7 +187,7 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 | 任务 | Run 体 | 实际工作 |
 |---|---|---|
 | security-events-ingestion | `runIngestionLoop(ctx)`（形态② 自管理循环，内部 2s ticker） | 尾读 coraza 审计日志 |
-| cloud-agent | `runCloudAgentLoop(ctx)`（形态② 自管理阻塞循环：条件满足时运行专业版注入的出向长连接，不满足时空闲等待）——scope-exempt: daemon-run-body-loop | 专业版云端集中纳管：逐节点自愿开启后经同一代理 enroll/心跳/执行云端指令并回执；**RunsOn=RoleAny**，未 opt-in、未激活、授权不含 `cloud_mgmt` 或集群身份/凭据未就绪时空闲 |
+| cloud-agent | `runCloudAgentLoop(ctx)`（形态② 自管理阻塞循环：资格满足时运行专业版注入的出向长连接）——scope-exempt: daemon-run-body-loop | 专业版云端集中纳管：逐节点自愿开启后经同一代理 enroll/心跳/执行云端指令并回执；**RunsOn=RoleAny**。`SyncCloudAgentTaskDriver` 以有效授权、opt-in、凭据和 agent 装配为调度前提；未满足即真实 `StopLoop`，显式用户停止优先，运行中失权/关闭即取消连接 |
 | cert-issuance | daemonLifecycleRun（真实 StartACME/StopACME 挂钩——B 完全标准化）+ `RunTicker(100ms, WakeCh, DispatchOnce)` 派发泵 | CAQueueManager+证书 worker（引擎 daemon 即生命周期所有者）——**RunsOn=MasterOnly** |
 | cluster-sync | Run 体按角色分流：从节点=daemonLifecycleRun（真实 SyncService.Start/Stop 挂钩，Halted/Resume 内部状态机保留）；主节点=masterSyncServingLifecycleRun（服务面巡检：节点在线/版本滞后，`masterSyncServingLoop` 内部 ticker） | **RunsOn=RoleAny + RestartOnRoleFlip**（2026-10-03 裁定：两角色同启停语义，角色翻转换代重启使 Run 分支与角色同步切换；原「RunsOn=SlaveOnly」口径已随主节点巡检引入过期） |
 | metrics-collector | `RunTicker(cfg.MetricsInterval)`（bootstrap 立即首轮） | Caddy admin `/metrics` 抓取与仪表盘聚合 |
@@ -367,7 +367,7 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 - 未获权时，通用任务监控的手动 Trigger 与恢复调度 Start 同步返回 `409 license.taskUnavailable`，不落运行行、不写 `enabled=1` 偏好；执行体另有同一授权门，准入后失权或其他代码入口直跑时返回 `ErrTaskSkipped`，由引擎落真实 `skipped` 运行记录与任务日志。
 - 自动对账的启动决策经 `StartLoopIf` 在引擎任务控制锁内重读当前偏好与授权。函数起点的偏好快照只用于筛选；若快照之后用户已写入 `enabled=0` 并 `StopLoop`，对账不得用旧快照复活任务。
 - `cloud-backup` 与 `crowd-telemetry-report` 仍是业务驱动任务：授权只是业务资格之一，复权不得越过用户备份开关或众包隐私同意；失权由既有业务驱动对账停调。
-- `cloud-agent` 复用唯一常驻代理承载连接状态。云端服务必须逐节点 opt-in；授权激活、集群同步只传播签名授权与集群身份，不隐式开启云端服务或众包，也不同步任何节点的私有 agent token。
+- `cloud-agent` 复用唯一常驻代理承载连接状态，并由 `SyncCloudAgentTaskDriver` 在授权、opt-in 或凭据变化时真实启停。云端服务必须逐节点 opt-in；授权激活、集群同步只传播签名授权与集群身份，不隐式开启云端服务或众包，也不同步任何节点的私有 agent token。显式停止不会被自动对账复活。
 
 ## 5. 记录与日志口径
 
