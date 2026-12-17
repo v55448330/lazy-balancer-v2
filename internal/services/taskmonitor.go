@@ -99,6 +99,7 @@ var taskDisplayKeys = map[string]string{
 	"ip2region":                       "task.ip2regionUpdate",
 	"autoban":                         "task.autoban",
 	"auto-backup":                     "task.autoBackup",
+	AppUpgradeTaskID:                  "task.appUpgrade",
 	"startup:config-load":             "task.configLoad",
 	"metrics-collector":               "task.metricsCollect",
 	"threat-rollup-warmer":            "task.rollupWarmup",

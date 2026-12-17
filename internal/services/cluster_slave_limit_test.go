@@ -29,9 +29,6 @@ func seedSlaveNode(t *testing.T, database *sql.DB, ip string, port int, approved
 }
 
 func TestClusterSlaveLimit_communityEditionAllowsOneSlave(t *testing.T) {
-	if Edition != "community" {
-		t.Fatalf("Edition=%q", Edition)
-	}
 	if got := ClusterSlaveNodeLimit(); got != 1 {
 		t.Fatalf("从节点上限=%d，应为 1", got)
 	}

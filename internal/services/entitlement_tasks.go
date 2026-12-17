@@ -15,13 +15,18 @@ type entitlementTaskDriver struct {
 	feature string // 空=只要求有效 Pro 授权
 }
 
+// license-expiry-check 刻意不在此列：它是免费的失权清理/提醒 housekeeping，
+// 必须在 active→inactive 之后仍越过执行准入完成 Caddy 与商业名单收敛。
 var entitlementTaskDrivers = []entitlementTaskDriver{
 	{id: CommercialIPFeedTaskID, feature: entitlement.FeatureCommercialIP},
 	{id: RulePackUpdateTaskID, feature: entitlement.FeatureCommercialWAF},
 	{id: RuleStatsReportTaskID, feature: entitlement.FeatureCommercialWAF},
-	{id: LicenseExpiryCheckTaskID},
 	{id: ReleaseCheckTaskID, feature: entitlement.FeatureAutoUpdate},
 }
+
+// IsMandatorySafetyTask 报告任务是否承担不可由用户停用的安全收敛。
+// 引擎正常 Stop/Shutdown 不受影响；该谓词只用于用户偏好与通用调度写入口。
+func IsMandatorySafetyTask(id string) bool { return id == LicenseExpiryCheckTaskID }
 
 // ErrTaskNotEntitled 是授权驱动任务的稳定手动准入错误。HTTP 层据 errors.Is
 // 映射稳定消息键，不能依赖任务体各自返回的云端/本地错误文本。
@@ -144,7 +149,24 @@ func EntitlementChanged() {
 	if database := db.GetDB(); database != nil {
 		clusterSnapshotCaches.Delete(database)
 	}
+	reloadRequired := observeLicenseRuntimeTransition()
+	commercialIP := entitlement.FeatureEnabled(entitlement.FeatureCommercialIP)
 	SyncEntitlementTaskDrivers()
 	SyncBusinessTaskDrivers()
+	if !commercialIP {
+		if err := purgeCommercialIPFeed(); err != nil {
+			// 渲染侧授权门仍保证引用按空集处理；错误显性留痕，不把清理失败吞掉。
+			Logf("error", "失权后清除商业 IP 情报库失败（引用已按空集收敛）: %v", err)
+		}
+	}
+	if reloadRequired {
+		if reload := currentLazySoftReloader(); reload != nil {
+			err := reload()
+			recordSystemReloadAudit("license_entitlement", err)
+			if err == nil {
+				markLicenseRuntimeConvergenceSucceeded()
+			}
+		}
+	}
 	WakeCloudAgent()
 }

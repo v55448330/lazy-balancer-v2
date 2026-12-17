@@ -1,9 +1,9 @@
 // Package entitlement 是本实例「能做什么」的单一运行期权威。
 //
-// 它只定义契约与社区版默认值：社区版一切特性关闭、从节点上限为社区上限、
-// 不支持激活。官方专业版镜像在构建期接入一个 Provider（私有模块），
-// 由它完成签名授权的验证、离线包导入、商业规则包的安装与指令渲染；
-// 接入后各处判断仍一律经本包读取，业务代码不得自行推断版本或特性。
+// 它只定义契约与未接入 Provider 时的社区默认值：一切 Pro 特性关闭、从节点
+// 上限为社区上限。统一镜像由私有 overlay 接入 Provider，由它完成签名授权的
+// 验证、离线包导入、商业规则包的安装与指令渲染；未激活时仍报告 community。
+// 各处判断一律经本包读取，业务代码不得自行推断版本或特性。
 //
 // 规则包渲染契约：Provider.RulePackIncludes 只返回不透明的 Include 行，
 // 商业规则的明文永不出现在渲染结果、配置预览或 last_good 快照里。
@@ -19,7 +19,8 @@ import (
 // CommunitySlaveNodeLimit 社区版允许的从节点数（主节点恒为 1，不在此列）。
 const CommunitySlaveNodeLimit = 1
 
-// ErrNotSupported 当前构建不带 Provider（社区版镜像），激活类入口一律不可用。
+// ErrNotSupported 运行期未接入 Provider（裸主仓开发/测试）时，激活类入口不可用。
+// 错误文本保持稳定，避免把既有 API 错误映射改坏。
 var ErrNotSupported = errors.New("license activation is not available in this build")
 
 // 授权声明可携带的特性标识，与签发侧的清单逐一对应。
@@ -241,7 +242,7 @@ type Provider interface {
 	RulePackIncludes(selection RulePackSelection) ([]string, error)
 }
 
-// communityProvider 社区版默认实现：没有可激活的东西，也没有任何 Pro 特性。
+// communityProvider 未接入运行期 Provider 时的安全默认实现。
 type communityProvider struct{}
 
 func (communityProvider) Status() Status {

@@ -588,9 +588,10 @@ func TestAuditSourcePart_dynamicCallSitesTripwire(t *testing.T) {
 // 内部来源码必须渲染中文（映射值不得回显内部码）。
 func TestAuditSourcePart_internalCodesRenderChinese(t *testing.T) {
 	want := map[string]string{
-		"runtime_reconcile":  "来源：运行时对账",
-		"runtime_sweep":      "来源：运行时清扫",
-		"promote_or_startup": "来源：升主或启动补建",
+		"runtime_reconcile":   "来源：运行时对账",
+		"runtime_sweep":       "来源：运行时清扫",
+		"promote_or_startup":  "来源：升主或启动补建",
+		"license_entitlement": "来源：授权状态变更",
 	}
 	for code, expected := range want {
 		if got := AuditSourcePart(code).Text(); got != expected {

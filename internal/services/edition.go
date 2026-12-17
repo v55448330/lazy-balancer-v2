@@ -4,9 +4,6 @@ package services
 
 import "lazy-balancer-v2/internal/entitlement"
 
-// Edition 当前版本标识。
-const Edition = "community"
-
 // clusterSlaveLimitFromEntitlement 表示上限由授权能力提供方决定（生产路径的恒定取值）。
 const clusterSlaveLimitFromEntitlement = -1
 

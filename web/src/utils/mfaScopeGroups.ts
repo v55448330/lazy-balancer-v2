@@ -33,7 +33,7 @@ export const MFA_SCOPE_GROUPS: MfaScopeGroup[] = [
   },
   {
     title: t('common.app.views.mfa.scopeGroupSystem'),
-    items: [t('common.app.views.mfa.scopeSettingsSave'), t('common.app.views.mfa.scopeLicenseCloud'), t('common.app.views.mfa.scopeCloudBackup'), t('common.app.views.mfa.scopeConfigReloadValidate'), t('common.app.views.mfa.scopeConfigImport'), t('common.app.views.mfa.scopeConfigExportBackup'), t('common.app.views.mfa.scopeAdminTls'), t('common.app.views.mfa.scopeOidcConfig'), t('common.app.views.mfa.scopeCaddyService'), t('common.app.views.mfa.scopeRawCaddyOverwrite'), t('common.app.views.mfa.scopeTaskMonitor'), t('common.app.views.mfa.scopeSystemRestart')],
+    items: [t('common.app.views.mfa.scopeSettingsSave'), t('common.app.views.mfa.scopeLicenseCloud'), t('common.app.views.mfa.scopeCloudBackup'), t('common.app.views.mfa.scopeConfigReloadValidate'), t('common.app.views.mfa.scopeConfigImport'), t('common.app.views.mfa.scopeConfigExportBackup'), t('common.app.views.mfa.scopeAdminTls'), t('common.app.views.mfa.scopeOidcConfig'), t('common.app.views.mfa.scopeCaddyService'), t('common.app.views.mfa.scopeRawCaddyOverwrite'), t('common.app.views.mfa.scopeTaskMonitor'), t('common.app.views.mfa.scopeSystemRestart'), t('common.app.views.mfa.scopeAppUpgrade')],
   },
   {
     title: t('common.app.views.mfa.scopeGroupCluster'),

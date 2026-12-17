@@ -1,5 +1,5 @@
-// 授权并入基础设置（DESIGN_SPEC §27.46 DS-P-11）：
-// 独立页/导航/页键完整退役；完整专业版能力目录、云服务与连接状态归入版本/授权卡。
+// 授权并入基础设置（DESIGN_SPEC §27.46 DS-P-11）：版本、授权、系统维护分卡；
+// 社区版按需预览能力，专业版查看实际授权项，云服务控件不扩散到其它设置卡。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
@@ -8,6 +8,7 @@ import { code, section } from './_helpers.ts'
 import { SETTINGS_TAB_IDS, settingsTabOfPage } from '../src/utils/settingsPages.ts'
 
 const basic = (): string => code('src/views/settings/BasicSettings.vue')
+const card = (): string => code('src/components/settings/LicenseCard.vue')
 const ALL_FEATURES = ['unlimited_nodes', 'oidc', 'commercial_waf', 'commercial_ip', 'cloud_mgmt', 'security_audit', 'auto_update', 'crowd_telemetry'] as const
 
 test('独立授权页、导航、路由与组件无残留', () => {
@@ -21,7 +22,22 @@ test('独立授权页、导航、路由与组件无残留', () => {
   assert.doesNotMatch(section(views, 'settingsDesc: {', '},'), /^\s*license:/m)
 })
 
-test('版本/授权卡消费 GET /license，保留五个授权/云端写入口', () => {
+test('版本卡只含版本与更新；授权和系统维护各自独立成卡', () => {
+  const src = basic()
+  const version = section(src, '<SectionCard class="info-card" :title="t(\'app.settings.basic.system.title\')">', '</SectionCard>')
+  assert.match(version, /basic\.system\.version/)
+  assert.match(version, /openUpdateDialog/)
+  for (const forbidden of ['system.runMode', 'system.backup', 'system.restart', 'settings.license', 'featureCatalog']) {
+    assert.ok(!version.includes(forbidden), `版本卡不得混入 ${forbidden}`)
+  }
+  const maintenance = section(src, "t('app.settings.basic.system.maintenanceTitle')", '</SectionCard>')
+  for (const marker of ['system.runMode', 'system.backup', 'system.restart']) assert.ok(maintenance.includes(marker), `系统维护卡缺 ${marker}`)
+  assert.doesNotMatch(maintenance, /settings\.license|featureCatalog/)
+  assert.match(src, /<LicenseCard[\s\S]*?:overview="licenseOverview"[\s\S]*?:snapshot-confirmed="licenseSnapshotConfirmed"/)
+  assert.match(card(), /<SectionCard[^>]*:title="t\('app\.settings\.license\.title'\)"/)
+})
+
+test('授权宿主消费 GET /license，保留五个授权/云端写入口', () => {
   const src = basic()
   assert.ok(src.includes("request.get<APIResponse<LicenseOverview>>('/license'"))
   for (const write of [
@@ -31,43 +47,58 @@ test('版本/授权卡消费 GET /license，保留五个授权/云端写入口',
     "request.post('/license/deactivate'",
     "request.put('/license/cloud-opt-in', { enabled })",
   ]) assert.ok(src.includes(write), `缺写入口 ${write}`)
+  assert.ok(!card().includes('request.'), '授权卡只负责呈现与事件，写请求仍归宿主')
 })
 
-test('八项专业版能力在社区版与专业版均展示，逐项带启用/禁用标签', () => {
-  const src = basic()
-  assert.match(src, /status\.value\.feature_catalog/)
+test('社区默认精简，按需预览八项；专业版默认展开实际授权项', () => {
+  const src = card()
+  assert.match(src, /const catalogPreviewOpen = ref\(false\)/)
+  assert.match(src, /v-if="isProLicense \|\| catalogPreviewOpen"/)
+  assert.match(src, /v-if="!isProLicense"[^>]*@click="catalogPreviewOpen = !catalogPreviewOpen"/)
   assert.match(src, /v-for="feature in featureCatalog"/)
-  assert.match(src, /:tone="boolTone\(feature\.enabled\)"/)
-  assert.match(src, /feature\.enabled \? t\('app\.settings\.license\.featureEnabled'\) : t\('app\.settings\.license\.featureDisabled'\)/)
-  const item = section(src, "t('app.settings.license.features')", "t('app.settings.license.cloudOptInLabel')")
-  assert.doesNotMatch(item, /v-if="isPro/, '能力目录不得只在专业版渲染')
+  const state = section(src, 'const featureStateLabel =', 'const featureLabel =')
+  assert.match(state, /if \(!props\.snapshotConfirmed\)[\s\S]*featureUnknown/)
+  assert.match(state, /if \(!isProLicense\.value\)[\s\S]*featurePreview/)
+  assert.match(state, /feature\.enabled[\s\S]*featureEnabled[\s\S]*featureDisabled/)
   const types = code('src/types/license.ts')
   for (const feature of ALL_FEATURES) {
     assert.ok(types.includes(`'${feature}'`), `类型缺 ${feature}`)
+    assert.ok(src.includes(`${feature}:`), `授权卡目录缺 ${feature}`)
     for (const locale of ['zh', 'en'] as const) {
       assert.ok(code(`src/locales/${locale}/settings.ts`).includes(`"${feature}":`), `${locale} 缺 ${feature}`)
     }
   }
 })
 
-test('不展示从节点上限、云端地址或公钥；云端只显示状态与最近心跳', () => {
-  const src = basic()
+test('云服务与连接状态只在有效专业版渲染，社区不出现禁用控件', () => {
+  const src = card()
+  const cloud = section(src, '<div v-if="isProLicense" class="license-cloud">', '</div>\n\n    <div v-if="activationOpen"')
+  for (const marker of ['cloudOptInLabel', 'cloudConnectionLabel', 'cloudConnection.last_heartbeat_at', "emit('sync')", "emit('cloud-opt-in', $event === true)"]) {
+    assert.ok(cloud.includes(marker), `专业版云服务区缺 ${marker}`)
+  }
+  assert.doesNotMatch(cloud, /cloud_url|fingerprint/)
+})
+
+test('不展示节点数量上限、云端地址或公钥', () => {
+  const src = `${basic()}\n${card()}`
   for (const forbidden of ['nodeLimitLabel', 'license.nodeLimit', 'overview.cloud_url', 'license.manifestKey', 'max_slave_nodes']) {
     assert.ok(!src.includes(forbidden), `禁止展示 ${forbidden}`)
   }
-  assert.match(src, /cloudConnectionLabel/)
-  assert.match(src, /cloudConnection\.last_heartbeat_at/)
-  assert.match(src, /cloudConnectionTone\(cloudConnection\.state\)/)
+  for (const locale of ['zh', 'en'] as const) {
+    const translations = code(`src/locales/${locale}/settings.ts`)
+    assert.ok(!translations.includes('"unlimited_nodes": "不限从节点"'))
+    assert.ok(!translations.includes('"unlimited_nodes": "Unlimited slaves"'))
+  }
 })
 
-test('动作位于独立动作区，不附着版本标签或授权输入框', () => {
-  const src = basic()
-  const version = section(src, "t('app.settings.basic.system.version')", "t('app.settings.basic.system.runMode')")
-  assert.ok(version.includes('info-actions'), '版本更新动作有独立动作区')
-  const activation = section(src, "t('app.settings.license.activateKeyLabel')", "t('app.settings.basic.system.backup')")
-  const input = section(activation, 'class="info-value"', '</div>')
-  assert.ok(!input.includes('activateBtn'), '激活按钮不得塞在授权输入框内容区')
-  assert.match(activation, /class="info-actions"[^>]*>[\s\S]*?@click="activate"/)
+test('激活与离线导入位于独立动作区，不附着授权输入框', () => {
+  const src = card()
+  const activation = section(src, '<div v-if="activationOpen" class="license-activation">', '<input ref="offlineInput"')
+  const input = section(activation, '<el-input', '/>')
+  assert.ok(!input.includes('activateBtn'), '激活按钮不得塞在授权输入框内')
+  const actions = section(activation, '<div class="license-activation-actions">', '</div>')
+  assert.match(actions, /offlineBtn/)
+  assert.match(actions, /activateBtn/)
 })
 
 test('授权与云服务写函数有函数体自门，不只依赖 disabled', () => {
@@ -75,7 +106,7 @@ test('授权与云服务写函数有函数体自门，不只依赖 disabled', ()
   assert.match(section(src, 'const activate = async', 'const onOfflineFile = async'), /!status\.value\.activation_supported/)
   assert.match(section(src, 'const onOfflineFile = async', 'const sync = async'), /!status\.value\.activation_supported/)
   assert.match(section(src, 'const sync = async', 'const deactivate = async'), /!isProLicense\.value/)
-  assert.match(section(src, 'const deactivate = async', 'const stateNote ='), /!isProLicense\.value/)
+  assert.match(section(src, 'const deactivate = async', 'const setCloudOptIn ='), /!isProLicense\.value/)
   const optIn = section(src, 'const setCloudOptIn = async', 'const proOnboardingVisible')
   assert.match(optIn, /!isProLicense\.value/)
   assert.match(optIn, /cloudOptInSaving\.value/)

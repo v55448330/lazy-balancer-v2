@@ -678,6 +678,7 @@ export default {
     'scopeSecurityPolicyCrud': 'Security policy create/edit/delete, bind/split',
     'scopeSettingsSave': 'Basic settings / Caddy global config save',
     'scopeSystemRestart': 'System restart',
+    'scopeAppUpgrade': 'Application upgrades (preflight/backup/execute)',
     'scopeTaskMonitor': 'Task monitor run/unschedule/cancel/restart',
     'scopeThreatCrawlerUpdate': 'Threat intel / crawler DB update and toggles',
     'scopeTriggerIssue': 'Trigger certificate issuance',

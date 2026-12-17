@@ -394,6 +394,7 @@ func init() {
 	Register("audit.sourceDomainMismatch", "来源：规则域名变更")
 	Register("audit.sourceFirstIssuanceRetry", "来源：首次签发重试")
 	Register("audit.sourceIp2regionUpdate", "来源：IP 库更新")
+	Register("audit.sourceLicenseEntitlement", "来源：授权状态变更")
 	Register("audit.sourceManual", "来源：手动操作")
 	Register("audit.sourceMasterNode", "来源：主节点")
 	Register("audit.sourcePromoteOrStartup", "来源：升主或启动补建")

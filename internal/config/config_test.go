@@ -803,14 +803,13 @@ func TestLoad_lazysoftCloudURLRejectsPlainHTTPBeyondLoopback(t *testing.T) {
 	}
 }
 
-// 云端签名公钥：默认为空（未配置即无法校验签名，激活入口据此如实报告不可用）；
-// 设置后去空白。
+// 云端签名公钥：缺省使用内置官方信任锚；隔离测试显式覆盖后去空白。
 func TestLoad_lazysoftPublicKeyTrimmed(t *testing.T) {
 	t.Setenv("JWT_SECRET", "test-secret")
 
 	t.Setenv("LAZYSOFT_PUBLIC_KEY", "")
-	if loaded := loadForTest(""); loaded.LazySoftPublicKeyB64 != "" {
-		t.Fatalf("LazySoftPublicKeyB64=%q, want 空", loaded.LazySoftPublicKeyB64)
+	if loaded := loadForTest(""); loaded.LazySoftPublicKeyB64 != defaultLazySoftPublicKeyB64 {
+		t.Fatalf("LazySoftPublicKeyB64=%q, want 内置官方公钥", loaded.LazySoftPublicKeyB64)
 	}
 
 	t.Setenv("LAZYSOFT_PUBLIC_KEY", "  YWJj  ")

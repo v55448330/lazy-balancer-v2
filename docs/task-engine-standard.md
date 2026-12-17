@@ -158,7 +158,7 @@ type Descriptor struct {
 
 已删除：`SilentProbes`/`RecordFailuresOnly`/`SignalledWork`/`AsKind`/`Cadence`/`Singleton`——Kind 单独决定全部行为；`ToggleFn`/`ToggleName`（2026-10-11）——v2.0 调度开关统一（StartLoop/StopLoop）后声明族零消费退役，TaskMeta/TaskInfo 的 `toggleable`/`toggle_name` 序列化字段一并删除；`ManualRun`（勘误）——手动触发能力由 Kind 派生（DescribeAll `CanTrigger`），声明字段无消费；`TaskMeta.Enabled`（任务监控只认 `loop_on`，`Lookup/DescribeAll` 不再求值 `EnabledFn`）——`Descriptor.EnabledFn` 仍保留为 Scheduled/Periodic 调度门。
 
-## 2. 任务清单（37 注册任务；实时全集以 `DescribeAll` 为准）
+## 2. 任务清单（38 注册任务；实时全集以 `DescribeAll` 为准）
 
 ### 定时（7）——排程槽驱动，Run 纯业务
 
@@ -242,7 +242,7 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 | release-check | 6h（授权含 `auto_update` 时自动开启、失权自动停止；RoleAny；验签通过才暴露「有更新」；签名公钥缺失/通道暂无版本/云端不可达均在真实运行结果中可见，不用 EnabledFn 静默零跑；更新服务到期后不再提示更新） |
 | rule-stats-report | 24h（专业版；授权含 `commercial_waf` 时自动开启、失权自动停止；**无 EnabledFn 隐藏门**；汇总昨日商业规则「日期 × 规则号」的拦截次数与误报反馈，随云端代理心跳上报，不含 IP、域名与 URI；**RunsOn=MasterOnly**） |
 | cloud-backup | 6h/12h/24h/48h/168h（专业版；业务驱动任务——调度唯一前提=设置开启且授权含 `cloud_mgmt` 并有节点凭据，设置三列随 users 节同步；节点侧加密后分块上传，云端零知识；**RunsOn=MasterOnly**） |
-| license-expiry-check | 24h（专业版；授权有效自动开启、失权自动停止；**无 EnabledFn 隐藏门**；RoleAny；按年授权到期前 30 天与永久授权更新服务到期后，每天经通知中心提醒一次，去重在发布侧） |
+| license-expiry-check | 24h（**强制安全任务，用户不可停止**；RoleAny；Community 同样运行，按年授权到期前提醒，并在硬到期时执行商业规则/情报失权收敛；legacy disabled 偏好忽略） |
 
 
 另：cert-job 动态行（`cert_jobs` 表逐单镜像）为签发工作项视图，不入引擎注册表。
@@ -266,11 +266,12 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 有界退避重试，仍有残留 running 行时视图按中断呈现，且进程内无在途执行时不再
 显示运行中（「运行」按钮可用）。从节点上的 master-only 族状态镜像不采纳。
 
-### 触发（1）
+### 触发（2）
 
 | 任务 | 说明 |
 |---|---|
 | startup:config-load | 引擎 BootSync 启动单次 + 手动重载 + `caddy-restart` 自愈触发 |
+| app-upgrade | 主节点手动触发：把已验签镜像摘要、版本与一致性备份组成的一次性计划交给主机更新器；任务成功只表示交接完成，容器替换、健康门禁与回滚阶段由升级面板的持久状态文件呈现 |
 
 ## 3. cert-waiting-ca 特例（默认关闭 + 唤醒/自停）
 
@@ -361,7 +362,8 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 
 ### 4.4 授权驱动任务的自动启停（2026-12-16 用户裁定）
 
-- `commercial-ip-feed` / `rule-pack-update` / `rule-stats-report` / `release-check` / `license-expiry-check` 的调度由当前签名授权驱动：失权自动 `StopLoop`，有效授权恢复自动 `StartLoop`。授权自然到期由既有引擎角色对账周期收敛；激活、刷新、清除、集群授权应用立即收敛，**不新增调度器**。
+- `commercial-ip-feed` / `rule-pack-update` / `rule-stats-report` / `release-check` 的调度由当前签名授权驱动：失权自动 `StopLoop`，有效授权恢复自动 `StartLoop`。激活、刷新、清除、集群授权应用立即收敛，**不新增调度器**。
+- `license-expiry-check` 是强制安全任务：Community 也默认运行；用户停止返回 `system.taskMandatorySafety`，启动与偏好应用忽略 legacy `enabled=0`，引擎正常关停与手动 Trigger 语义不变。硬到期的规则/feed 收敛不新增调度器。
 - 自动启停不写 `task_loop_prefs`。用户显式 `enabled=0` 永远优先，跨失权→复权→进程重启均保持停止；自动恢复只适用于无显式停止记录或用户显式开启的任务。
 - 上述描述符不得用授权型 `EnabledFn` 制造 `loop_on=true` 却永久零执行的隐藏态。内容冻结、凭据缺失、云端拒绝等只能形成真实运行结果/日志，或真实停止调度。
 - 未获权时，通用任务监控的手动 Trigger 与恢复调度 Start 同步返回 `409 license.taskUnavailable`，不落运行行、不写 `enabled=1` 偏好；执行体另有同一授权门，准入后失权或其他代码入口直跑时返回 `ErrTaskSkipped`，由引擎落真实 `skipped` 运行记录与任务日志。

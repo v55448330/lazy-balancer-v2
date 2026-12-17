@@ -80,6 +80,9 @@ cd web && npm ci && npm run build && cd ..
 #    After building, compare the stamp with the current commit:
 git rev-parse HEAD && cat web/dist/build-info.json
 
+#    The unified image always compiles the Pro overlay/lbpro. Keep the private
+#    lazy-balancer-pro checkout beside this repository, or set PRO_REPO=/path/to/it.
+#    Online activation and offline import need no image rebuild.
 # 2) Docker Compose (Linux; the primary node uses host networking)
 #    Mind the channel: the checked-in docker-compose.yml pins the **current
 #    release** tag (single-track: identical to the VERSION build arg and the
@@ -91,6 +94,7 @@ docker compose up -d
 #    (beta carries the -beta suffix and the panel shows it; stable has no
 #    suffix) - the rule is tag == APP_VERSION
 docker buildx build --platform linux/amd64,linux/arm64 \
+  --build-context pro="${PRO_REPO:-../lazy-balancer-pro}" \
   --build-arg VERSION=v2.4.6 \
   --provenance=false --sbom=false \
   -t v55448330/lazy-balancer-v2:v2.4.6 --push .   # current release tag

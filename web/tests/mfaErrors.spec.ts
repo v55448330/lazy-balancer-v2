@@ -168,6 +168,7 @@ test('MFA 清单反查：middleware 全部写路由族均有清单锚点', () =>
     ['/api/v1/users', '用户增删改'],
     ['/api/v1/admin-tls', '管理 TLS'],
     ['/api/v1/system/restart', '系统重启'],
+    ['/api/v1/system/app-upgrade', '应用版本升级（预检/备份/执行）'],
     ['/api/v1/system/tasks/', '任务监控'],
     ['/api/v1/caddy/config', '原始 Caddy 配置覆写（JSON 逃生口）'],
     ['/api/v1/caddy/', 'Caddy 服务启动'],
@@ -253,7 +254,7 @@ test('MFA 清单反查：middleware 全部写路由族均有清单锚点', () =>
 //   ② zh 母本钉原文：views.ts 逐键含原 zh 字面量（键↔文案绑定）；
 //   ③ 运行时等值：tSafe(key) === 原 zh 字面量（tSafe zh 直出逐字等价，
 //      上方族锚点/清单覆盖用例因此不受键化影响）。
-test('MFA 清单词条键化：56 键三向对表（调用点/zh 母本/运行时）', () => {
+test('MFA 清单词条键化：57 键三向对表（调用点/zh 母本/运行时）', () => {
   const src = code('src/utils/mfaScopeGroups.ts')
   const zhViews = code('src/locales/zh/views.ts')
   for (const [key, zh] of Object.entries(MFA_SCOPE_I18N_TABLE) as Array<[string, string]>) {
@@ -336,6 +337,7 @@ const MFA_SCOPE_I18N_TABLE: Record<string, string> = {
   "scopeSecurityPolicyCrud": "安全策略增删改/绑定/拆分",
   "scopeSettingsSave": "基础设置/Caddy 全局配置保存",
   "scopeSystemRestart": "系统重启",
+  "scopeAppUpgrade": "应用版本升级（预检/备份/执行）",
   "scopeTaskMonitor": "任务监控 运行/停止调度/取消/重启",
   "scopeThreatCrawlerUpdate": "威胁情报库/爬虫库更新与开关",
   "scopeTriggerIssue": "触发证书签发",
@@ -347,7 +349,7 @@ const MFA_SCOPE_KEY_LAYOUT: ReadonlyArray<readonly [string, readonly string[]]> 
   ['scopeGroupCertDns', ['scopeDnsConfigCrud', 'scopeCertConfigCrud', 'scopeDnsCredentialTest', 'scopeCaProviderChangeTest', 'scopeTriggerIssue', 'scopeCertJobRetryDelete']],
   ['scopeGroupSecurity', ['scopeSecurityPolicyCrud', 'scopeCustomRuleCrud', 'scopeBlockPageCrud', 'scopeIpListCrud', 'scopeLibUpdate', 'scopeThreatCrawlerUpdate', 'scopeAutobanConfig', 'scopeSecurityTestReal', 'scopeFalsePositiveMark']],
   ['scopeGroupUsersKeys', ['scopeUserCrud', 'scopeProfileUpdate', 'scopeApiKeyMgmt', 'scopeMfaReset', 'scopeRecoveryCodes']],
-  ['scopeGroupSystem', ['scopeSettingsSave', 'scopeLicenseCloud', 'scopeCloudBackup', 'scopeConfigReloadValidate', 'scopeConfigImport', 'scopeConfigExportBackup', 'scopeAdminTls', 'scopeOidcConfig', 'scopeCaddyService', 'scopeRawCaddyOverwrite', 'scopeTaskMonitor', 'scopeSystemRestart']],
+  ['scopeGroupSystem', ['scopeSettingsSave', 'scopeLicenseCloud', 'scopeCloudBackup', 'scopeConfigReloadValidate', 'scopeConfigImport', 'scopeConfigExportBackup', 'scopeAdminTls', 'scopeOidcConfig', 'scopeCaddyService', 'scopeRawCaddyOverwrite', 'scopeTaskMonitor', 'scopeSystemRestart', 'scopeAppUpgrade']],
   ['scopeGroupCluster', ['scopeNodeApproval', 'scopeAccessUrl', 'scopeNodeSite', 'scopeNodeService', 'scopeForgetPin', 'scopeRegisterToken', 'scopeModeSwitch', 'scopeManualSync', 'scopeClusterSync', 'scopeReplicaLogin']],
   ['scopeGroupNotify', ['scopeNotifyChannelCrud', 'scopeNotifyQQBind', 'scopeNotifyFeishuPair', 'scopeNotifySubs', 'scopeNotifyRules', 'scopeNotifyDeliveryResend', 'scopeNotifySettings', 'scopeMcpSessionDisconnect']],
 ]

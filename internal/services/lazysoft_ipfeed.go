@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -105,7 +106,7 @@ func ConfigureLazySoftCloud(cloudURL, publicKeyB64 string) {
 	})
 }
 
-// lazySoftNodeClient 带节点凭据的云端客户端：没有凭据（社区版构建或未激活）
+// lazySoftNodeClient 带节点凭据的云端客户端：没有凭据（未激活或离线授权）
 // 就不联网。需要验签的下发物由各自的同步函数先检查签名公钥。
 func lazySoftNodeClient() (*LazySoftCloudClient, error) {
 	token := strings.TrimSpace(entitlement.AgentToken())
@@ -207,9 +208,19 @@ func syncCommercialIPFeed(ctx context.Context) (IPFeedSyncResult, error) {
 	}, nil
 }
 
+// commercialIPFeedMu 串行化商业名单的写/清理与离线快照恢复，防止第二级失败
+// 回滚时并发更新又把另一级覆盖回去。
+var commercialIPFeedMu sync.Mutex
+
 // applyCommercialIPFeed 把验签后的清单落成两个内置只读名单并记录同步状态。
 // 内容未变（哈希一致且名单文件可用）零写入。
 func applyCommercialIPFeed(feed *CommercialIPFeed) (IPFeedApplyResult, error) {
+	commercialIPFeedMu.Lock()
+	defer commercialIPFeedMu.Unlock()
+	return applyCommercialIPFeedLocked(feed)
+}
+
+func applyCommercialIPFeedLocked(feed *CommercialIPFeed) (IPFeedApplyResult, error) {
 	var out IPFeedApplyResult
 	// 下载到落盘之间的降级窗口复核（与威胁库成功写路径同一不变量）。
 	if err := updateRunWriteGate(nil); err != nil {
@@ -237,6 +248,156 @@ func applyCommercialIPFeed(feed *CommercialIPFeed) (IPFeedApplyResult, error) {
 	return out, err
 }
 
+// commercialIPFeedFileSnapshot 记录一个受影响文件是否存在及其原始字节/权限。
+type commercialIPFeedFileSnapshot struct {
+	path   string
+	data   []byte
+	mode   os.FileMode
+	exists bool
+}
+
+type commercialIPListRowSnapshot struct {
+	id          int64
+	name        string
+	description sql.NullString
+	category    sql.NullString
+	entries     sql.NullString
+	createdBy   sql.NullInt64
+	createdAt   sql.NullString
+	updatedBy   sql.NullInt64
+	updatedAt   sql.NullString
+	system      sql.NullInt64
+}
+
+type commercialIPFeedSnapshot struct {
+	state          IPFeedState
+	files          []commercialIPFeedFileSnapshot
+	listRows       []commercialIPListRowSnapshot
+	clusterVersion int64
+}
+
+func captureCommercialIPFeed() (commercialIPFeedSnapshot, error) {
+	state, err := CommercialIPFeedState()
+	if err != nil {
+		return commercialIPFeedSnapshot{}, err
+	}
+	snapshot := commercialIPFeedSnapshot{state: state}
+	database := db.GetDB()
+	if database == nil {
+		return commercialIPFeedSnapshot{}, errors.New("快照商业 IP 情报库：数据库未初始化")
+	}
+	if err := database.QueryRow(`SELECT COALESCE(cluster_version,0) FROM global_config WHERE id=1`).Scan(&snapshot.clusterVersion); err != nil {
+		return commercialIPFeedSnapshot{}, err
+	}
+	// 快照完整保留同名用户行/系统行的原始 ID 与可空列，回滚不是简单删系统行。
+	for _, sl := range db.CommercialSystemLists() {
+		rows, queryErr := database.Query(`SELECT id,name,description,category,entries,created_by,created_at,updated_by,updated_at,system FROM security_ip_lists WHERE name=? ORDER BY id`, sl.Name)
+		if queryErr != nil {
+			return commercialIPFeedSnapshot{}, queryErr
+		}
+		for rows.Next() {
+			var row commercialIPListRowSnapshot
+			if err := rows.Scan(&row.id, &row.name, &row.description, &row.category, &row.entries, &row.createdBy, &row.createdAt, &row.updatedBy, &row.updatedAt, &row.system); err != nil {
+				rows.Close()
+				return commercialIPFeedSnapshot{}, err
+			}
+			snapshot.listRows = append(snapshot.listRows, row)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return commercialIPFeedSnapshot{}, err
+		}
+		rows.Close()
+	}
+	for _, sl := range db.CommercialSystemLists() {
+		for _, suffix := range []string{".iplist", ".iplist.fast"} {
+			path := filepath.Join(wafDir, "threat-"+sl.Source+suffix)
+			entry := commercialIPFeedFileSnapshot{path: path}
+			info, statErr := os.Stat(path)
+			switch {
+			case errors.Is(statErr, os.ErrNotExist):
+				snapshot.files = append(snapshot.files, entry)
+				continue
+			case statErr != nil:
+				return commercialIPFeedSnapshot{}, statErr
+			case !info.Mode().IsRegular():
+				return commercialIPFeedSnapshot{}, fmt.Errorf("商业名单快照 %s 不是普通文件", path)
+			}
+			entry.data, err = os.ReadFile(path)
+			if err != nil {
+				return commercialIPFeedSnapshot{}, err
+			}
+			entry.mode, entry.exists = info.Mode().Perm(), true
+			snapshot.files = append(snapshot.files, entry)
+		}
+	}
+	return snapshot, nil
+}
+
+func restoreCommercialIPFeed(snapshot commercialIPFeedSnapshot) error {
+	var errs []error
+	for _, entry := range snapshot.files {
+		if entry.exists {
+			if err := writeFileAtomicSynced(entry.path, entry.data, entry.mode); err != nil {
+				errs = append(errs, err)
+			}
+		} else if err := os.Remove(entry.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	database := db.GetDB()
+	if database == nil {
+		errs = append(errs, errors.New("恢复商业 IP 情报库状态：数据库未初始化"))
+		return errors.Join(errs...)
+	}
+	// 删除本轮可能新建的行，再按原 ID/原可空值恢复完整旧集合；策略 refs 因 ID
+	// 逐字恢复而继续指向同一行。cluster_version 最后恢复，覆盖这些 DB 操作的触发器。
+	for _, sl := range db.CommercialSystemLists() {
+		if _, err := database.Exec(`DELETE FROM security_ip_lists WHERE name=?`, sl.Name); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	for _, row := range snapshot.listRows {
+		_, err := database.Exec(`INSERT INTO security_ip_lists (id,name,description,category,entries,created_by,created_at,updated_by,updated_at,system) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+			row.id, row.name, row.description, row.category, row.entries, row.createdBy, row.createdAt, row.updatedBy, row.updatedAt, row.system)
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	state := snapshot.state
+	_, err := database.Exec(`UPDATE lazysoft_ip_feed SET version=?, generated_at=?, sha256=?, tier1_count=?, tier2_count=?, tier1_hash=?, tier2_hash=?, synced_at=? WHERE id=1`,
+		state.Version, state.GeneratedAt, state.SHA256, state.Tier1Count, state.Tier2Count, state.Tier1Hash, state.Tier2Hash, state.SyncedAt)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	if _, err := database.Exec(`UPDATE global_config SET cluster_version=? WHERE id=1`, snapshot.clusterVersion); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+// applyOfflineIPFeedAtomic 在两个名单文件与同步态之间提供失败回滚。所有输入
+// 已先经 ValidateOfflineIPFeed 校验；任一后续写失败都恢复进入本轮前的真实字节与行。
+func applyOfflineIPFeedAtomic(feed *CommercialIPFeed) (IPFeedApplyResult, error) {
+	commercialIPFeedMu.Lock()
+	defer commercialIPFeedMu.Unlock()
+	snapshot, err := captureCommercialIPFeed()
+	if err != nil {
+		return IPFeedApplyResult{}, fmt.Errorf("快照原商业 IP 情报库失败: %w", err)
+	}
+	out, applyErr := applyCommercialIPFeedLocked(feed)
+	if applyErr == nil {
+		return out, nil
+	}
+	if restoreErr := restoreCommercialIPFeed(snapshot); restoreErr != nil {
+		return IPFeedApplyResult{}, errors.Join(applyErr, fmt.Errorf("恢复原商业 IP 情报库失败: %w", restoreErr))
+	}
+	return IPFeedApplyResult{}, applyErr
+}
+
+// commercialTierWriter 是名单编译写盘的测试缝；生产始终使用既有真实写入器。
+var commercialTierWriter = writeThreatIplistCompiled
+
 // writeCommercialTierList 写一个分级的名单。空分级清掉名单文件（云端合法地
 // 下发空集时不得留下过期名单）；哈希一致且文件可用时零写入；名单行缺失时补建
 // （首次同步或备份还原后）并递增集群版本，让从节点拿到新的名单行。
@@ -261,7 +422,7 @@ func writeCommercialTierList(source string, entries []string, storedHash string)
 			return false, fmt.Errorf("商业情报名单 %s 已创建但集群版本未递增: %w", name, err)
 		}
 	}
-	if err := writeThreatIplistCompiled(filepath.Join(wafDir, "threat-"+source+".iplist"), entries); err != nil {
+	if err := commercialTierWriter(filepath.Join(wafDir, "threat-"+source+".iplist"), entries); err != nil {
 		return false, fmt.Errorf("写入商业情报名单 %s 失败: %w", name, err)
 	}
 	return true, nil
@@ -298,6 +459,28 @@ func commercialListDescription(source string) string {
 		}
 	}
 	return ""
+}
+
+// purgeCommercialIPFeed 清除付费情报的内容与同步态，但保留 system 名单行和策略
+// 引用。loadIPListEntriesVia 的授权门会把这些引用渲染为空集，因此即使清理遇到
+// I/O 错误，失权节点也不会继续消费旧文件；配置仍可正常生成与应用。
+func purgeCommercialIPFeed() error {
+	commercialIPFeedMu.Lock()
+	defer commercialIPFeedMu.Unlock()
+	var errs []error
+	for _, sl := range db.CommercialSystemLists() {
+		if _, err := removeCommercialTierFiles(sl.Source); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if db.GetDB() == nil {
+		return errors.Join(errs...)
+	}
+	_, err := db.GetDB().Exec(`UPDATE lazysoft_ip_feed SET version='', generated_at='', sha256='', tier1_count=0, tier2_count=0, tier1_hash='', tier2_hash='', synced_at='' WHERE id=1`)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 // convergeCommercialLists 名单内容变化后的引用面收敛：与威胁库同一套热路径

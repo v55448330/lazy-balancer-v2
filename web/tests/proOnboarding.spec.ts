@@ -41,7 +41,7 @@ test('保存选择：只有显式勾选云服务才 PUT；众包转既有同意�
   assert.match(confirm, /choices\.crowd && !crowdState\.value\.opt_in/)
   assert.match(confirm, /openCrowdConsentDialog\(false\)/)
   assert.doesNotMatch(confirm, /crowd-telemetry/)
-  const dismiss = section(src, 'const dismissProOnboarding =', 'const stateNote =')
+  const dismiss = section(src, 'const dismissProOnboarding =', 'const emptyCrowdState =')
   assert.doesNotMatch(dismiss, /request\./)
 })
 

@@ -26,6 +26,13 @@ check_bin() { # $1=特征串 $2=说明
 }
 
 echo "R-17 发布产物包含性验证（${CONTAINER}）"
+# 统一镜像的运行产物必须实际带 lbpro Caddy 模块；只在 Dockerfile 写 --with
+# 而无法注册时，商业规则 Include 会在运行期才暴露缺模块。
+if docker exec "$CONTAINER" /usr/local/bin/caddy list-modules 2>/dev/null | grep -q '^lbpro\.rulesfs'; then
+  echo "  ✓ caddy: lbpro.rulesfs 已编译并注册"
+else
+  echo "  ✗ caddy 缺少 lbpro.rulesfs（统一镜像未包含 Pro 模块）"; fail=1
+fi
 check_asset "today_detected_tcp" "总览检测列 TCP 拆分字段"
 # 二进制特征核验（R-17 第 2 条：UI 资产 + 二进制逐项 grep）：后端 JSON 键是
 # 产线构建幸存的字面量（struct tag 不受压缩影响），与 UI 侧同一特征串互为印证。

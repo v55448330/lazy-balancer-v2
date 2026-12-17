@@ -677,6 +677,7 @@ export default {
     'scopeSecurityPolicyCrud': '安全策略增删改/绑定/拆分',
     'scopeSettingsSave': '基础设置/Caddy 全局配置保存',
     'scopeSystemRestart': '系统重启',
+    'scopeAppUpgrade': '应用版本升级（预检/备份/执行）',
     'scopeTaskMonitor': '任务监控 运行/停止调度/取消/重启',
     'scopeThreatCrawlerUpdate': '威胁情报库/爬虫库更新与开关',
     'scopeTriggerIssue': '触发证书签发',

@@ -154,6 +154,8 @@ func TestConfigProductionSourcesHaveNoDirectFileWrite(t *testing.T) {
 		"services/waffiles_sync.go":       "WAF 文件树同步专用实现",
 		"taskengine/engine.go":            "任务追加日志",
 		"testsupport/tmpdir.go":           "测试环境临时目录可写探针",
+		"services/appupgrade/service.go":  "Ruling: 仅零字节预检可写探针直建直删；request/backup/status 均由 atomicfile 持久化",
+		"../cmd/updater/lock.go":          "Ruling: 无内容且永不替换的 flock 进程锁 inode；原子 rename 会破坏跨进程互斥",
 	}
 	scanned := 0
 	cmdScanned := 0

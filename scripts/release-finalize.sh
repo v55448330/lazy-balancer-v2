@@ -130,6 +130,7 @@ fi
 if [[ "$DRY_RUN" == "1" ]]; then
   echo "DRY-RUN 预览（未执行任何写操作）："
   echo "  tag=$TAG channel=$CHANNEL skip-cloud=$SKIP_CLOUD"
+  echo "  pro 构建上下文：${PRO_REPO:-../lazy-balancer-pro}"
   echo "  镜像 tag 清单：$(release_image_tags "${TAG:-<tag>}" "${CHANNEL:-<channel>}")"
   echo "  步骤清单：①HEAD/dist 基线对账 → ②npm run build → ③Dockerfile 解析自检 → ④compose 本地构建+部署+env 抽查 → ⑤buildx 双架构推送(--skip-cloud 跳过) → ⑥一次性容器终验"
   echo "  当前 dist 戳：$(python3 -c "import json;print(json.load(open('web/dist/build-info.json'))['commit'][:12])" 2>/dev/null || echo MISSING)"
@@ -139,6 +140,9 @@ fi
 [[ -n "$TAG" && -n "$CHANNEL" ]] || { echo "用法: --tag vX.Y.Z[-beta] --push-channel beta|stable [--skip-cloud]"; exit 2; }
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# 同一 Dockerfile 始终需要 Pro 命名上下文；compose 也读取此环境变量。
+PRO_REPO="${PRO_REPO:-$REPO_ROOT/../lazy-balancer-pro}"
+export PRO_REPO
 cd "$REPO_ROOT"
 FAILURES=()
 # 发版 builder 可覆盖：DNS 污染期默认 lazy-builder 解析 proxy.golang.org 失败，
@@ -172,6 +176,16 @@ UNTRACKED="$(git ls-files --others --exclude-standard)"
 if [[ -n "$UNTRACKED" ]]; then
   fail "工作树存在未跟踪文件（会被 COPY 进镜像）：$(printf '%s' "$UNTRACKED" | head -5 | tr '\n' ' ')"
 fi
+if [[ ! -f "$PRO_REPO/go.mod" || ! -f "$PRO_REPO/overlay/cmd/server/pro_overlay.go" ]]; then
+  fail "Pro 仓不完整：PRO_REPO=$PRO_REPO（需要 go.mod 与 overlay/cmd/server/pro_overlay.go）"
+else
+  PRO_HEAD="$(git -C "$PRO_REPO" rev-parse HEAD 2>/dev/null || echo MISSING)"
+  [[ "$PRO_HEAD" != "MISSING" ]] || fail "PRO_REPO 不是 git 工作树：$PRO_REPO"
+  git -C "$PRO_REPO" diff --quiet HEAD || fail "Pro 工作树不干净：存在未提交变更"
+  PRO_UNTRACKED="$(git -C "$PRO_REPO" ls-files --others --exclude-standard)"
+  [[ -z "$PRO_UNTRACKED" ]] || fail "Pro 工作树存在未跟踪文件（会被命名上下文 COPY 进镜像）"
+  pass "Pro 构建上下文：$PRO_REPO @ $PRO_HEAD"
+fi
 DIST_STAMP="$(python3 -c "import json;print(json.load(open('web/dist/build-info.json'))['commit'])" 2>/dev/null || echo MISSING)"
 if [[ "$DIST_STAMP" == "$HEAD" ]]; then
   pass "dist 构建戳 == HEAD ($HEAD)"
@@ -202,7 +216,7 @@ pre_push_gate
 # ── ③ Dockerfile 解析自检（注释误插/断链即红）──
 step "③ Dockerfile 解析自检"
 if command -v docker > /dev/null; then
-  ( docker buildx build --check . > /tmp/finalize-dfcheck.log 2>&1 ) \
+  ( docker buildx build --check --build-context "pro=$PRO_REPO" . > /tmp/finalize-dfcheck.log 2>&1 ) \
     && pass "docker buildx --check 通过" \
     || fail "Dockerfile 解析失败（见 /tmp/finalize-dfcheck.log）——检查误插入的无 # 注释行/断链"
 else
@@ -233,9 +247,11 @@ else
   [[ -n "${HTTP_PROXY:-}" ]] && PROXY_ARGS="HTTP_PROXY=$HTTP_PROXY HTTPS_PROXY=$HTTPS_PROXY"
   # latest 归属由 release_image_tags 单源决定（stable 才推 latest；beta 只推 tag）。
   IMAGE_TAGS="$(release_image_tags "$TAG" "$CHANNEL")"
-  TAG_ARGS=""
-  for t in $IMAGE_TAGS; do TAG_ARGS="$TAG_ARGS -t \"$t\""; done
-  ( eval "$PROXY_ARGS docker buildx build --builder \"$BUILDER\" --platform linux/amd64,linux/arm64 --provenance=false --sbom=false --build-arg VERSION=\"$TAG\" $TAG_ARGS --push . > /tmp/finalize-push.log 2>&1" ) \
+  TAG_ARGS=()
+  for t in $IMAGE_TAGS; do TAG_ARGS+=(-t "$t"); done
+  ( docker buildx build --builder "$BUILDER" --platform linux/amd64,linux/arm64 \
+      --provenance=false --sbom=false --build-arg VERSION="$TAG" \
+      --build-context "pro=$PRO_REPO" "${TAG_ARGS[@]}" --push . > /tmp/finalize-push.log 2>&1 ) \
     && pass "buildx 推送成功（${IMAGE_TAGS}）" || fail "buildx 推送失败（见 /tmp/finalize-push.log）"
   # 推送后强拉对账（daemon 缓存可能 stale）；拉取失败不终止——⑥ 一次性容器
   # 终验才是权威判据（无代理环境 pull 走直连可能失败）。

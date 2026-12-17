@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/wafiplist"
 )
@@ -239,6 +240,12 @@ func loadIPListEntriesVia(store caddyConfigStore, ids []int64) (map[int64][]stri
 				continue
 			}
 			if system == 1 && threatSourceByListName(name) != "" {
+				source := threatSourceByListName(name)
+				if db.IsCommercialThreatSource(source) && !entitlement.FeatureEnabled(entitlement.FeatureCommercialIP) {
+					// 保留名单行/策略引用但零付费内容：失权后的渲染仍为合法配置。
+					entries[id] = []string{}
+					continue
+				}
 				// 威胁库（RDB 文件化名单）：读.iplist 文件（源文件）。
 				// 以「名字映射到威胁源」路由而非 system=1——自动封禁预置名单
 				// 同为 system=1 但条目在 DB entries，走文件分支会恒失败并触发

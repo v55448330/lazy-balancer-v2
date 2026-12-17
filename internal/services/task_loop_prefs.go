@@ -132,6 +132,11 @@ func applyTaskLoopPrefs(te *taskengine.Engine, prefs map[string]bool) {
 		if meta.Kind == taskengine.KindOneshot {
 			continue
 		}
+		if IsMandatorySafetyTask(taskID) {
+			// 旧版本/带外写入的 enabled=0 不得让失权收敛在重启后停摆。
+			te.StartLoop(taskID)
+			continue
+		}
 		if enabled {
 			te.StartLoop(taskID)
 		} else {

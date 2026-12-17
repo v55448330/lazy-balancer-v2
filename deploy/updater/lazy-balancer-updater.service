@@ -1,0 +1,18 @@
+[Unit]
+Description=Lazy Balancer signed one-shot application upgrade
+After=docker.service
+Requires=docker.service
+ConditionPathExists=/var/lib/lazy-balancer/app-upgrades/current
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/lazy-balancer/updater.env
+ExecStart=/usr/local/lib/lazy-balancer/updater-run.sh /var/lib/lazy-balancer/app-upgrades
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/lazy-balancer/app-upgrades /run/lock
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=

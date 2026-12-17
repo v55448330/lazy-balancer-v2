@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
@@ -45,7 +46,6 @@ func TestTaskWriteHandlers_rejectUnentitledProTasks(t *testing.T) {
 		services.CommercialIPFeedTaskID,
 		services.RulePackUpdateTaskID,
 		services.RuleStatsReportTaskID,
-		services.LicenseExpiryCheckTaskID,
 		services.ReleaseCheckTaskID,
 	}
 	for _, id := range ids {
@@ -79,6 +79,66 @@ func TestTaskWriteHandlers_rejectUnentitledProTasks(t *testing.T) {
 				t.Fatalf("未获权 Start 不得落 enabled=1 偏好: enabled=%d found=%v", enabled, found)
 			}
 		})
+	}
+}
+
+// 授权到期检查是免费的失权清理 housekeeping：Community 也可手动触发与恢复调度；
+// 触发执行后以 skipped 落定（无提醒可发），Start 则真实开启并持久化用户偏好。
+func TestTaskWriteHandlers_allowLicenseExpiryHousekeepingWithoutEntitlement(t *testing.T) {
+	newBackupTestHandlers(t)
+	initTaskEngineForTest(t)
+	entitlement.SetProvider(nil)
+	t.Cleanup(func() { entitlement.SetProvider(nil) })
+	router, _ := taskMonitorRouter()
+	id := services.LicenseExpiryCheckTaskID
+
+	// Trigger：准入放行并返回 200 running；真实工作体执行后落 manual/skipped。
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/system/tasks/"+id+"/trigger", nil))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"status":"running"`) {
+		t.Fatalf("housekeeping Trigger status=%d body=%s, want 200 running", response.Code, response.Body.String())
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		var trigger, status string
+		err := db.DB.QueryRow(`SELECT COALESCE(trigger,''),COALESCE(status,'') FROM task_runs WHERE task_id=? ORDER BY id DESC LIMIT 1`, id).Scan(&trigger, &status)
+		if err == nil && trigger == "manual" && status == "skipped" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("housekeeping 未落定 manual/skipped: trigger=%q status=%q err=%v", trigger, status, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// Start：从停止态恢复必须返回 200、loop_on=true，并落 enabled=1 偏好。
+	te := services.TaskEngine()
+	te.StopLoop(id)
+	response = httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/system/tasks/"+id+"/toggle", strings.NewReader(`{"enabled":true}`))
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("housekeeping Start status=%d body=%s, want 200", response.Code, response.Body.String())
+	}
+	if meta, _ := te.Lookup(id); !meta.LoopOn {
+		t.Fatal("housekeeping Start 必须真实开启调度")
+	}
+	if enabled, found := taskLoopPrefRow(t, id); !found || enabled != 1 {
+		t.Fatalf("housekeeping Start 必须落 enabled=1 偏好: enabled=%d found=%v", enabled, found)
+	}
+
+	// Stop：强制安全任务返回稳定冲突键，运行态与既有 enabled=1 偏好均不变。
+	response = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodPost, "/system/tasks/"+id+"/toggle", strings.NewReader(`{"enabled":false}`))
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusConflict || decodeTaskAdmissionResponse(t, response) != "system.taskMandatorySafety" {
+		t.Fatalf("强制安全任务 Stop status=%d body=%s, want 409 system.taskMandatorySafety", response.Code, response.Body.String())
+	}
+	if meta, _ := te.Lookup(id); !meta.LoopOn {
+		t.Fatal("被拒绝的 Stop 不得停止强制安全任务")
+	}
+	if enabled, found := taskLoopPrefRow(t, id); !found || enabled != 1 {
+		t.Fatalf("被拒绝的 Stop 不得改写偏好: enabled=%d found=%v", enabled, found)
 	}
 }
 

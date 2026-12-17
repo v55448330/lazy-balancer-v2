@@ -127,6 +127,19 @@ func TestAPIDocRoutes_writeRetrySemanticsExhaustive(t *testing.T) {
 	}
 }
 
+func TestAPIDocRoutes_appUpgradeRetrySemanticsAreNonIdempotent(t *testing.T) {
+	preflight := operationDescription(routesEntry(t, "POST /system/app-upgrade/preflight"))
+	if !strings.Contains(preflight, "新的短时预检令牌") || !strings.Contains(preflight, "不可安全重试") {
+		t.Fatalf("预检未披露新令牌与非幂等语义: %q", preflight)
+	}
+	start := operationDescription(routesEntry(t, "POST /system/app-upgrade"))
+	for _, wanted := range []string{"不可安全重试", "一致性备份", "主机 updater", "先查询升级状态"} {
+		if !strings.Contains(start, wanted) {
+			t.Errorf("升级提交重试语义缺 %q: %q", wanted, start)
+		}
+	}
+}
+
 // 白名单不得残留已删除的路由（登记项必须仍是文档中的 DELETE 端点）。
 func TestAPIDocRoutes_idempotentDeleteWhitelistHasNoStaleEntries(t *testing.T) {
 	documented := make(map[string]struct{}, len(apiDocRoutes))

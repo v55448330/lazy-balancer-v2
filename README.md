@@ -78,6 +78,8 @@ cd web && npm ci && npm run build && cd ..
 #    来自后端，看不出来）。构建完比对戳与当前提交，不一致说明产物过期：
 git rev-parse HEAD && cat web/dist/build-info.json
 
+#    统一镜像始终编译 Pro overlay/lbpro：将 lazy-balancer-pro 私有仓放在主仓同级，
+#    或设置 PRO_REPO=/path/to/lazy-balancer-pro；激活与离线导入不需要重建镜像。
 # 2) Docker Compose（Linux；主节点为 host 网络）
 #    注意通道：仓库里的 docker-compose.yml 钉的是**当前发布**的 tag（单轨口径，
 #    与 VERSION 构建参数、前端版本回退值逐字相同）——测试版周期内是 vX.Y.Z-beta，
@@ -87,6 +89,7 @@ docker compose up -d
 # 3) 或直接构建并推送镜像：VERSION 与镜像 tag 逐字相同（测试版带 -beta 后缀，
 #    面板显示带 -beta 后缀；正式版不带）——判定口径「tag == APP_VERSION」
 docker buildx build --platform linux/amd64,linux/arm64 \
+  --build-context pro="${PRO_REPO:-../lazy-balancer-pro}" \
   --build-arg VERSION=v2.4.6 \
   --provenance=false --sbom=false \
   -t v55448330/lazy-balancer-v2:v2.4.6 --push .   # 当前发布 tag

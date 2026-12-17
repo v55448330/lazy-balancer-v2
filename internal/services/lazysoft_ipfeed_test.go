@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -72,7 +73,7 @@ func (p *lazysoftFakeProvider) Status() entitlement.Status {
 	}
 	return status
 }
-func (p *lazysoftFakeProvider) FeatureEnabled(string) bool { return true }
+func (p *lazysoftFakeProvider) FeatureEnabled(string) bool { return !p.inactive }
 func (p *lazysoftFakeProvider) SlaveNodeLimit() int        { return 0 }
 func (p *lazysoftFakeProvider) Fingerprint() string        { return "fp:lazysoft-test" }
 func (p *lazysoftFakeProvider) Activate(raw json.RawMessage) (entitlement.Status, error) {
@@ -101,6 +102,9 @@ func (p *lazysoftFakeProvider) RulePackCatalog() []entitlement.RulePackInfo {
 	return p.catalog
 }
 func (p *lazysoftFakeProvider) RulePackIncludes(selection entitlement.RulePackSelection) ([]string, error) {
+	if p.inactive {
+		return nil, nil
+	}
 	p.mu.Lock()
 	p.includesSeen = append(p.includesSeen, selection)
 	render := p.includes
@@ -227,6 +231,40 @@ func withField(t *testing.T, raw []byte, key string, value any) []byte {
 		t.Fatal(err)
 	}
 	return out
+}
+
+func commercialListIDsForTest(t *testing.T) []int64 {
+	t.Helper()
+	ids := []int64{}
+	for _, sl := range db.CommercialSystemLists() {
+		rows, err := db.DB.Query(`SELECT id FROM security_ip_lists WHERE name=? ORDER BY id`, sl.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				t.Fatal(err)
+			}
+			ids = append(ids, id)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		rows.Close()
+	}
+	return ids
+}
+
+func clusterVersionForTest(t *testing.T) int64 {
+	t.Helper()
+	var version int64
+	if err := db.DB.QueryRow(`SELECT COALESCE(cluster_version,0) FROM global_config WHERE id=1`).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	return version
 }
 
 func readIPFeedStateForTest(t *testing.T) IPFeedState {
@@ -539,6 +577,175 @@ func TestPruneOrphanThreatFiles_keepsCommercialListFiles(t *testing.T) {
 }
 
 // lbbak 导出不带付费内容：商业情报名单文件从导出用 bundle 里剔除，其余不变。
+func TestEntitlementChanged_communityPurgesCommercialFeedButKeepsPolicyValid(t *testing.T) {
+	// Given 有效 commercial_ip 授权已写入真实名单，且一条 deny 策略引用一级名单。
+	resetLicenseRuntimeObservationForTest(t)
+	newWireTestEngine(t)
+	database := db.DB
+	restore := OverrideThreatWafDirForTest(t.TempDir())
+	defer restore()
+	provider := &lazysoftFakeProvider{token: "tok-1"}
+	useLazySoftFakeProvider(t, provider)
+	EntitlementChanged() // 先建立在位 Pro 基线，后面的 downgrade 才是真实过渡。
+	feed := sampleIPFeed()
+	if _, err := applyCommercialIPFeed(&feed); err != nil {
+		t.Fatal(err)
+	}
+	listName := db.CommercialSystemLists()[0].Name
+	var listID int64
+	if err := database.QueryRow(`SELECT id FROM security_ip_lists WHERE name=?`, listName).Scan(&listID); err != nil {
+		t.Fatal(err)
+	}
+	result, err := database.Exec(`INSERT INTO security_policies (name,mode,ip_acl_mode,ip_acl_list,ip_acl_enabled,ip_acl_list_refs,enabled)
+		VALUES ('commercial-ref','off','deny','[]',1,?,1)`, fmtListIDs(listID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	policyID, _ := result.LastInsertId()
+	if _, err := database.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) VALUES ('lb_commercial_ref',?)`, policyID); err != nil {
+		t.Fatal(err)
+	}
+	policy := GetSecurityPolicyForRule("lb_commercial_ref")
+	before := mustDirectives(BuildCorazaDirectives(policy, nil, "", false, 0, "lb_commercial_ref"))
+	if got := readRenderedIPList(t, before, "-acl"); !strings.Contains(got, "203.0.113.0/24") {
+		t.Fatalf("失权前投影必须含商业名单: %q", got)
+	}
+
+	// When 授权降为 community，统一后处理触发真实重渲染/重载。
+	provider.inactive = true
+	var reloaded string
+	SetLazySoftReloader(func() error {
+		// 真实全量重载会重新加载策略并解析 refs，不复用第一次渲染的合并缓存。
+		currentPolicy := GetSecurityPolicyForRule("lb_commercial_ref")
+		reloaded = mustDirectives(BuildCorazaDirectives(currentPolicy, nil, "", false, 0, "lb_commercial_ref"))
+		return nil
+	})
+	t.Cleanup(func() { SetLazySoftReloader(nil) })
+	EntitlementChanged()
+
+	// Then 原策略/引用保留，但商业文件与同步态清零，运行投影为空而非渲染失败。
+	for _, sl := range db.CommercialSystemLists() {
+		for _, suffix := range []string{".iplist", ".iplist.fast"} {
+			path := filepath.Join(wafDir, "threat-"+sl.Source+suffix)
+			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("降级后商业文件 %s 仍存在: %v", path, err)
+			}
+		}
+	}
+	if state := readIPFeedStateForTest(t); state.SyncedAt != "" || state.Version != "" || state.Tier1Count != 0 || state.Tier2Count != 0 {
+		t.Fatalf("降级后商业同步态未清零: %+v", state)
+	}
+	if reloaded == "" {
+		t.Fatal("降级未触发 Caddy 重渲染/重载")
+	}
+	if got := readRenderedIPList(t, reloaded, "-acl"); got != "" {
+		t.Fatalf("降级后的策略投影仍含付费情报: %q", got)
+	}
+	var storedRefs string
+	if err := database.QueryRow(`SELECT ip_acl_list_refs FROM security_policies WHERE id=?`, policyID).Scan(&storedRefs); err != nil {
+		t.Fatal(err)
+	}
+	if storedRefs != fmtListIDs(listID) {
+		t.Fatalf("为保配置有效，策略引用应保留，实际 %s", storedRefs)
+	}
+	if meta, _ := TaskEngine().Lookup(CommercialIPFeedTaskID); meta.LoopOn {
+		t.Fatal("community 必须停止商业情报任务")
+	}
+}
+
+func TestApplyOfflineIPFeed_secondTierWriteFailureRestoresPreviousSnapshot(t *testing.T) {
+	// Given 上一份离线名单已落盘。
+	setupIsolatedDB(t)
+	restore := OverrideThreatWafDirForTest(t.TempDir())
+	defer restore()
+	oldSnapshot := LazySoftIPFeedSnapshot{Version: "old", UpdatedAt: "old-time", Tier1CIDRs: []string{"192.0.2.0/24"}, Tier2CIDRs: []string{"198.51.100.0/24"}}
+	if _, err := ApplyOfflineIPFeed(oldSnapshot); err != nil {
+		t.Fatal(err)
+	}
+	oldRaw, err := os.ReadFile(filepath.Join(wafDir, "threat-lazysoft_tier1.iplist"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldState := readIPFeedStateForTest(t)
+	oldListIDs := commercialListIDsForTest(t)
+	oldClusterVersion := clusterVersionForTest(t)
+
+	// When 新快照已改一级名单后，二级编译写入失败。
+	previousWriter := commercialTierWriter
+	commercialTierWriter = func(path string, entries []string) error {
+		if strings.Contains(path, "lazysoft_tier2") {
+			return errors.New("注入二级写盘失败")
+		}
+		return writeThreatIplistCompiled(path, entries)
+	}
+	t.Cleanup(func() { commercialTierWriter = previousWriter })
+	newSnapshot := oldSnapshot
+	newSnapshot.Version = "new"
+	newSnapshot.Tier1CIDRs = []string{"203.0.113.0/24"}
+	newSnapshot.Tier2CIDRs = []string{"198.51.110.0/24"} // 强制第二级真实重写
+	_, err = ApplyOfflineIPFeed(newSnapshot)
+
+	// Then 整个 feed 回滚：一级字节与数据库状态均保持旧值。
+	if err == nil || !strings.Contains(err.Error(), "注入二级写盘失败") {
+		t.Fatalf("必须返回第二级失败，实际 %v", err)
+	}
+	currentRaw, readErr := os.ReadFile(filepath.Join(wafDir, "threat-lazysoft_tier1.iplist"))
+	if readErr != nil || string(currentRaw) != string(oldRaw) {
+		t.Fatalf("失败后一级名单未恢复旧字节: %q err=%v，want %q", currentRaw, readErr, oldRaw)
+	}
+	if state := readIPFeedStateForTest(t); state != oldState {
+		t.Fatalf("失败后同步态未恢复: got %+v want %+v", state, oldState)
+	}
+	if got := commercialListIDsForTest(t); !slices.Equal(got, oldListIDs) {
+		t.Fatalf("失败后原名单行集合未恢复: got %v want %v", got, oldListIDs)
+	}
+	if got := clusterVersionForTest(t); got != oldClusterVersion {
+		t.Fatalf("失败后 cluster_version=%d, want 原值 %d", got, oldClusterVersion)
+	}
+}
+
+func TestApplyOfflineIPFeed_failedFirstCommitLeavesNoRowsOrClusterVersionBump(t *testing.T) {
+	// Given 全新节点没有任何商业名单行，cluster_version 已知。
+	setupIsolatedDB(t)
+	restore := OverrideThreatWafDirForTest(t.TempDir())
+	defer restore()
+	initialVersion := clusterVersionForTest(t)
+	previousWriter := commercialTierWriter
+	commercialTierWriter = func(path string, entries []string) error {
+		if strings.Contains(path, "lazysoft_tier2") {
+			return errors.New("首次导入二级写盘失败")
+		}
+		return writeThreatIplistCompiled(path, entries)
+	}
+	t.Cleanup(func() { commercialTierWriter = previousWriter })
+
+	// When 一级已经创建名单行/写文件并 bump，二级失败。
+	_, err := ApplyOfflineIPFeed(LazySoftIPFeedSnapshot{
+		Version: "first", UpdatedAt: "now", Tier1CIDRs: []string{"192.0.2.0/24"}, Tier2CIDRs: []string{"198.51.100.0/24"},
+	})
+
+	// Then 回滚必须覆盖新增名单行与集群版本，而不只是 feed 文件/状态。
+	if err == nil || !strings.Contains(err.Error(), "首次导入二级写盘失败") {
+		t.Fatalf("必须返回注入失败，实际 %v", err)
+	}
+	if got := commercialListIDsForTest(t); len(got) != 0 {
+		t.Fatalf("首次导入失败后不得残留商业名单行: %v", got)
+	}
+	if got := clusterVersionForTest(t); got != initialVersion {
+		t.Fatalf("失败导入不得递增 cluster_version: got %d want %d", got, initialVersion)
+	}
+	if state := readIPFeedStateForTest(t); state.SyncedAt != "" || state.Version != "" {
+		t.Fatalf("首次导入失败后 feed 状态应为空: %+v", state)
+	}
+	for _, sl := range db.CommercialSystemLists() {
+		for _, suffix := range []string{".iplist", ".iplist.fast"} {
+			if _, err := os.Stat(filepath.Join(wafDir, "threat-"+sl.Source+suffix)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("首次导入失败后不得残留 %s%s: %v", sl.Source, suffix, err)
+			}
+		}
+	}
+}
+
 func TestStripCommercialThreatFiles(t *testing.T) {
 	bundle := &WafFileBundle{ThreatFiles: []models.ThreatFileEntry{
 		{Name: "ustc"}, {Name: "lazysoft_tier1"}, {Name: "lazysoft_tier2"},

@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -29,10 +31,16 @@ func (h *Handlers) LicenseStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: h.licenseStatusData()})
 }
 
+func validLazySoftPublicKey(raw string) bool {
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(raw))
+	return err == nil && len(decoded) == ed25519.PublicKeySize
+}
+
 // licenseActivationSupported 当前实例能否激活授权：需要带激活能力的授权能力、
-// 用于校验签名的云端公钥，以及可用的机器指纹（离线授权包据此绑定）。
+// 形态有效的签名公钥，以及可用的机器指纹（离线授权包据此绑定）。畸形覆盖必须在
+// 任何云端请求之前关闭入口；Provider 收到应答后仍执行完整签名验证。
 func (h *Handlers) licenseActivationSupported() bool {
-	if h.cfg == nil || strings.TrimSpace(h.cfg.LazySoftPublicKeyB64) == "" {
+	if h.cfg == nil || !validLazySoftPublicKey(h.cfg.LazySoftPublicKeyB64) {
 		return false
 	}
 	return entitlement.CurrentStatus().ActivationSupported && entitlement.Fingerprint() != ""
@@ -136,7 +144,7 @@ func (h *Handlers) LicenseDeactivate(c *gin.Context) {
 	}
 	recordAudit(c, "清除授权", "授权", services.AuditRawDetail("清除授权并回到社区版") /* audit-detail raw */)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
-		"status": entitlement.CurrentStatus(), "config_reloaded": h.applyCaddyConfigE() == nil,
+		"status": h.licenseStatusData()["status"], "config_reloaded": h.applyCaddyConfigE() == nil,
 	}})
 }
 
@@ -167,19 +175,21 @@ type licenseStatusView struct {
 
 func (h *Handlers) licenseStatusData() gin.H {
 	feed, _ := services.CommercialIPFeedState()
+	status := entitlement.CurrentStatus()
+	status.ActivationSupported = h.licenseActivationSupported()
 	// 列表字段恒为数组：未安装任何规则包时给 []，不给 null（前端按数组渲染）。
 	packs := entitlement.RulePackCatalog()
 	if packs == nil {
 		packs = []entitlement.RulePackInfo{}
 	}
 	return gin.H{
-		"status":                  licenseStatusView{Status: entitlement.CurrentStatus(), FeatureCatalog: entitlement.FeatureCatalog()},
+		"status":                  licenseStatusView{Status: status, FeatureCatalog: entitlement.FeatureCatalog()},
 		"cloud_opt_in":            services.CloudOptIn(),
 		"cloud_connection":        services.CloudConnection(),
 		"crowd_telemetry":         services.CrowdTelemetryStatus(),
 		"ip_feed":                 feed,
 		"rule_packs":              packs,
-		"manifest_key_configured": strings.TrimSpace(h.lazySoftManifestKey()) != "",
+		"manifest_key_configured": validLazySoftPublicKey(h.lazySoftManifestKey()),
 		"cloud_url":               h.lazySoftCloudURL(),
 	}
 }

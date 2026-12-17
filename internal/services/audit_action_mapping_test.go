@@ -654,9 +654,11 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// Skip 净 +1。
 		// +7 Explicit：授权与云端（在线激活/离线导入/清除授权/手动同步/众包开关/
 		// 节点本地云服务开关，handler 显式留痕）与策略规则包选择（更新·安全策略）。
-		wantExplicit = 133
+		// +1 Explicit：签名应用升级提交（StartAppUpgrade → TriggerTaskAsync
+		// → RecordTaskTriggerResult）；+1 Skip：预检只写短时令牌与零字节探针。
+		wantExplicit = 134
 		wantGeneric  = 8
-		wantSkip     = 23
+		wantSkip     = 24
 	)
 	explicitCount, genericCount, skipCount := 0, 0, 0
 	for _, policy := range auditRoutePolicies {
@@ -695,6 +697,9 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 var engineMediatedAuditRoutes = map[string]bool{
 	"POST /api/v1/auto-backup/run":           true,
 	"POST /api/v1/settings/cloud-backup/run": true,
+	// 签名应用升级经 TriggerTaskAsync 的统一完成回调 RecordTaskTriggerResult
+	// 留痕；handler 只预取 TriggerAuditContext，审计不在 handler 字面量体内。
+	"POST /api/v1/system/app-upgrade": true,
 }
 
 func TestAuditExplicitHandlersRecord(t *testing.T) {

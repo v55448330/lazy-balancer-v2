@@ -163,6 +163,10 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"PUT /api/v1/admin-tls":          AuditPolicyExplicit,
 	"POST /api/v1/admin-tls/inspect": AuditPolicySkip,
 	"POST /api/v1/system/restart":    AuditPolicyGeneric,
+	// 预检只生成短时候选令牌与可写探针，不修改业务配置，显式跳过；
+	// 升级提交由 TriggerTaskAsync 按操作者显式记录，中间件不复记。
+	"POST /api/v1/system/app-upgrade/preflight": AuditPolicySkip,
+	"POST /api/v1/system/app-upgrade":           AuditPolicyExplicit,
 	// 任务监控（v2.3.4）：toggle/cancel/control 三操作 handler 均显式留痕。
 	// 任务触发：升为 Explicit——Skip 前提「任务体 defer
 	// 单记」随 v2.0 可触发族扩容失效（时仅 3 自记族；现注册全集 29 族中

@@ -156,12 +156,13 @@ func TestInitTaskEngine_nonExemptTasksLoopOn(t *testing.T) {
 	entitlement.SetProvider(nil)
 	t.Cleanup(func() { entitlement.SetProvider(nil) })
 	te := newWireTestEngine(t)
-	// 授权驱动任务在社区版默认真实停调；获权后仍由同一默认装配自动开启。
-	// 其余非 oneshot 任务始终默认 loop_on，新增任务不得漏进默认 StartLoop。
+	// 付费内容/更新任务在社区版默认真实停调；获权后由同一默认装配开启。
+	// license-expiry-check 是强制失权收敛安全任务，Community 也必须 loop_on=true。
 	entitlementDriven := map[string]bool{
 		CommercialIPFeedTaskID: true, RulePackUpdateTaskID: true, RuleStatsReportTaskID: true,
-		LicenseExpiryCheckTaskID: true, ReleaseCheckTaskID: true,
+		ReleaseCheckTaskID: true,
 	}
+	mandatorySafety := map[string]bool{LicenseExpiryCheckTaskID: true}
 	// cloud-agent 还必须有本节点 opt-in、凭据与专业装配，不能只凭授权默认常驻。
 	optInDriven := map[string]bool{CloudAgentTaskID: true}
 	// notification-node-stats-report 不在豁免内：RoleSlaveOnly 只由引擎角色门
@@ -174,7 +175,7 @@ func TestInitTaskEngine_nonExemptTasksLoopOn(t *testing.T) {
 			if meta.Kind == taskengine.KindOneshot || exempt[meta.ID] {
 				continue
 			}
-			want := (entitled || !entitlementDriven[meta.ID]) && !optInDriven[meta.ID]
+			want := mandatorySafety[meta.ID] || (entitled || !entitlementDriven[meta.ID]) && !optInDriven[meta.ID]
 			if meta.LoopOn != want {
 				t.Errorf("任务 %s loop_on=%v want=%v（entitled=%v kind=%s）", meta.ID, meta.LoopOn, want, entitled, meta.Kind)
 			}

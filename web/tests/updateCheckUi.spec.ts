@@ -12,7 +12,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code, registerModuleHooks } from './_helpers.ts'
+import { code, registerModuleHooks, section } from './_helpers.ts'
 import { STUB_API } from './_stubs.ts'
 
 // 动态 import：branding → api.ts 链含字节级依赖（element-plus 的 CSS 导入），
@@ -174,7 +174,7 @@ test('拉取失败/超时静默跳过：条目保持空、无异常外泄、cons
 
 test('接线钉：版本行徽标经 AccessibleLink 键盘可达，文案与弹框打开动作齐备', () => {
   const src = code('src/views/settings/BasicSettings.vue')
-  const badge = src.slice(src.indexOf("t('app.settings.basic.system.version')"), src.indexOf("t('app.settings.basic.system.runMode')"))
+  const badge = section(src, '<SectionCard class="info-card" :title="t(\'app.settings.basic.system.title\')">', '</SectionCard>')
   assert.ok(badge.includes('<StatusTag tone="info">{{ appVersion }}</StatusTag>'), '版本行原样保留')
   assert.ok(badge.includes('v-if="updateAvailable"'), '徽标仅在有更新时渲染')
   assert.ok(badge.includes('<AccessibleLink'), '徽标必须是键盘可达组件（AccessibleLink）')

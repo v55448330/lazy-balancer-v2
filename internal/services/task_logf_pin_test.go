@@ -202,6 +202,7 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	"security-events-ingestion": taskengine.KindDaemon, "cert-issuance": taskengine.KindDaemon,
 	"cluster-sync":        taskengine.KindDaemon,
 	"startup:config-load": taskengine.KindOneshot,
+	AppUpgradeTaskID:      taskengine.KindOneshot,
 	// 通知中心（2026-11-18）：投递常驻/日报定时/QQ+飞书长连出站
 	"notification-delivery":     taskengine.KindDaemon,
 	"qq-bot-connection":         taskengine.KindDaemon,

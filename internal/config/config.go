@@ -55,14 +55,19 @@ type Config struct {
 
 	// LazySoft: LazySoftCloudURL 是授权激活、商业规则包与威胁情报分发、集中纳管
 	// 唯一的云端源；LazySoftPublicKeyB64 是校验云端签名（授权、规则包、情报库、
-	// 版本清单）的 Ed25519 公钥（base64）。公钥未配置时节点无法校验任何签名，
-	// 激活入口据此如实报告不可用。
+	// 版本清单）的 Ed25519 公钥（base64）。默认锚定官方公钥，环境变量仅供隔离测试
+	// 或明确的信任锚覆盖；任何云端下发物仍必须验签。
 	LazySoftCloudURL     string `json:"lazysoft_cloud_url"`
 	LazySoftPublicKeyB64 string `json:"lazysoft_public_key_b64"`
 }
 
-// defaultLazySoftCloudURL 官方云端源。
-const defaultLazySoftCloudURL = "https://api.lazysoft.io"
+const (
+	// defaultLazySoftCloudURL 官方云端源。
+	defaultLazySoftCloudURL = "https://api.lazysoft.io"
+	// defaultLazySoftPublicKeyB64 官方 Ed25519 根公钥（key id 54c59cdcf393）。
+	// 公钥可以公开；私钥由云端离线保管，绝不进入源码、构建上下文或日志。
+	defaultLazySoftPublicKeyB64 = "h/Y9J+3i0zjbe2z7iDOChzVsanPi2O2huvYvX5SCI8M="
+)
 
 // resolveLazySoftCloudURL 归一云端源：只接受 https，或指向回环地址的明文 http
 // （本机联调）；其余一律回落官方源并告警——授权密钥与节点凭据不得明文发往
@@ -327,7 +332,7 @@ func load(path string, warnf configWarnf) *Config {
 		cfg.BackupDir = abs
 	}
 	cfg.LazySoftCloudURL = resolveLazySoftCloudURL(getEnv("LAZYSOFT_CLOUD_URL", ""), warnf)
-	cfg.LazySoftPublicKeyB64 = strings.TrimSpace(getEnv("LAZYSOFT_PUBLIC_KEY", ""))
+	cfg.LazySoftPublicKeyB64 = strings.TrimSpace(getEnv("LAZYSOFT_PUBLIC_KEY", defaultLazySoftPublicKeyB64))
 
 	// static_dir 与 data_dir/backup_dir 同口径：消费侧直接字符串拼接
 	// （r.Static(cfg.StaticDir+"/assets")），相对值会按**进程 cwd** 解析——

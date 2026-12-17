@@ -1,0 +1,105 @@
+package appupgrade
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+
+	"lazy-balancer-v2/internal/lazysoftsig"
+)
+
+var (
+	sha256DigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	planIDPattern       = regexp.MustCompile(`^[0-9a-f]{32}$`)
+)
+
+// VerifyManifest authenticates every field that selects executable image content.
+func VerifyManifest(manifest Manifest, channel, publicKeyB64 string) error {
+	if manifest.Channel != channel || manifest.Version == "" || manifest.Tag == "" || manifest.Tag != manifest.Version ||
+		!validImageRef(manifest.ImageRef) || !sha256DigestPattern.MatchString(manifest.ImageDigest) {
+		return errorf(ErrorManifestInvalid, nil)
+	}
+	public, err := lazysoftsig.ParsePublicKey(publicKeyB64)
+	if err != nil {
+		return errorf(ErrorManifestSignature, err)
+	}
+	digest := lazysoftsig.ReleaseDigest(manifest.Channel, manifest.Version, manifest.Tag, manifest.ImageRef, manifest.ImageDigest)
+	if err := lazysoftsig.Verify(public, digest, manifest.SignatureB64); err != nil {
+		return errorf(ErrorManifestSignature, err)
+	}
+	return nil
+}
+
+func validImageRef(ref string) bool {
+	if ref == "" || len(ref) > 512 || strings.ContainsAny(ref, " \t\r\n@") || strings.Contains(ref, "://") {
+		return false
+	}
+	return !strings.HasPrefix(ref, "/") && !strings.HasSuffix(ref, "/") && !strings.HasSuffix(ref, ":")
+}
+
+// PinnedReference removes an optional tag and pins the signed repository digest.
+func PinnedReference(manifest Manifest) (string, error) {
+	if !validImageRef(manifest.ImageRef) || !sha256DigestPattern.MatchString(manifest.ImageDigest) {
+		return "", errorf(ErrorManifestInvalid, nil)
+	}
+	repository := manifest.ImageRef
+	lastSlash, lastColon := strings.LastIndex(repository, "/"), strings.LastIndex(repository, ":")
+	if lastColon > lastSlash {
+		repository = repository[:lastColon]
+	}
+	if repository == "" {
+		return "", errorf(ErrorManifestInvalid, nil)
+	}
+	return repository + "@" + manifest.ImageDigest, nil
+}
+
+// IsNewerVersion compares two explicit three-part versions and prerelease labels.
+func IsNewerVersion(current, candidate string) bool {
+	currentParts, currentPre, ok := parseVersion(current)
+	if !ok {
+		return false
+	}
+	candidateParts, candidatePre, ok := parseVersion(candidate)
+	if !ok {
+		return false
+	}
+	for index := range currentParts {
+		if candidateParts[index] != currentParts[index] {
+			return candidateParts[index] > currentParts[index]
+		}
+	}
+	switch {
+	case currentPre == candidatePre:
+		return false
+	case candidatePre == "":
+		return true
+	case currentPre == "":
+		return false
+	default:
+		return candidatePre > currentPre
+	}
+}
+
+func parseVersion(raw string) ([3]int, string, bool) {
+	var numbers [3]int
+	text := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(raw)), "v")
+	pre := ""
+	if dash := strings.IndexByte(text, '-'); dash >= 0 {
+		pre, text = text[dash+1:], text[:dash]
+		if pre == "" {
+			return numbers, "", false
+		}
+	}
+	parts := strings.Split(text, ".")
+	if len(parts) != 3 {
+		return numbers, "", false
+	}
+	for index, part := range parts {
+		number, err := strconv.Atoi(part)
+		if err != nil || number < 0 || (len(part) > 1 && part[0] == '0') {
+			return numbers, "", false
+		}
+		numbers[index] = number
+	}
+	return numbers, pre, true
+}

@@ -1137,6 +1137,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	registerRuntimeLifecycleTasks(te, taskLoopPrefs)
 	// 云端任务族（专业版：纳管代理/商业情报库/规则包/众包上报/版本检查）——
 	// 同样先于偏好套用注册并消费同一份偏好快照。
+	registerAppUpgradeTask(te)
 	registerLazySoftTasks(te, taskLoopPrefs)
 	applyTaskLoopPrefs(te, taskLoopPrefs)
 	// 授权任务先按有效特性对齐；业务驱动任务随后按自己的开关对齐，

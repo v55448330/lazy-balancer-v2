@@ -45,6 +45,10 @@ services:
     logging: *common-logging
     build:
       context: .
+      # 统一镜像必须编译 Pro overlay 与 lbpro；默认使用同级私有仓，可用
+      # PRO_REPO=/path/to/lazy-balancer-pro 覆盖。授权仍在运行期激活。
+      additional_contexts:
+        pro: ${PRO_REPO:-../lazy-balancer-pro}
       args:
         # 版本号硬编码点之一（本行即 compose build.args.VERSION）。全仓其余
         # 位置=Dockerfile ARG VERSION、本文件两处 image tag、README 两版

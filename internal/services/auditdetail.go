@@ -434,7 +434,8 @@ var auditSourceTextMap = map[string]string{
 	"domain_mismatch": "来源：规则域名变更",
 	// 配置导入/还原提交链：备份携带的 waiting_ca 存量在 finish 阶段保窗归一
 	// 为 failed 的留痕行（handlers/config_backup.go 导入归一审计）。
-	"config_import": "来源：配置导入",
+	"config_import":       "来源：配置导入",
+	"license_entitlement": "来源：授权状态变更",
 }
 
 // AuditSourcePart 是「来源：<来源码文本>」段；未收录的码走 audit.sourceUnmapped

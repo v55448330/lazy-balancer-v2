@@ -830,7 +830,7 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		ID:          LicenseExpiryCheckTaskID,
 		Family:      "cloud",
 		Name:        "授权到期检查",
-		Description: "每天检查授权有效期与更新服务期：按年授权到期前 30 天提醒续期，永久授权的更新服务到期后提醒",
+		Description: "每天检查授权有效期、提醒续期并执行失权收敛；这是不可停止的强制安全任务",
 		Category:    "系统",
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleAny,
@@ -866,8 +866,10 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 	})
 
 	for _, id := range []string{CloudAgentTaskID, CommercialIPFeedTaskID, RulePackUpdateTaskID, ReleaseCheckTaskID, RuleStatsReportTaskID, CloudBackupTaskID, LicenseExpiryCheckTaskID} {
-		if enabled, found := taskLoopPrefs[id]; found && !enabled {
-			continue
+		if !IsMandatorySafetyTask(id) {
+			if enabled, found := taskLoopPrefs[id]; found && !enabled {
+				continue
+			}
 		}
 		te.StartLoop(id)
 	}

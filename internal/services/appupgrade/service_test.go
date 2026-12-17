@@ -1,0 +1,218 @@
+package appupgrade
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"lazy-balancer-v2/internal/lazysoftsig"
+)
+
+func signedManifestForTest(t *testing.T, private ed25519.PrivateKey) Manifest {
+	t.Helper()
+	manifest := Manifest{
+		Channel: "stable", Version: "v2.5.0", Tag: "v2.5.0",
+		ImageRef:    "registry.example.test/lazysoft/lazy-balancer:v2.5.0",
+		ImageDigest: "sha256:" + strings.Repeat("a", 64),
+	}
+	digest := lazysoftsig.ReleaseDigest(manifest.Channel, manifest.Version, manifest.Tag, manifest.ImageRef, manifest.ImageDigest)
+	manifest.SignatureB64 = base64.StdEncoding.EncodeToString(ed25519.Sign(private, digest))
+	return manifest
+}
+
+func newServiceForTest(t *testing.T, public ed25519.PublicKey) *Service {
+	t.Helper()
+	service, err := NewService(Config{
+		DataDir: t.TempDir(), CurrentVersion: "v2.4.6", Channel: "stable",
+		ContainerName: "lazy-balancer", PublicKeyB64: base64.StdEncoding.EncodeToString(public),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service
+}
+
+func TestServiceCreatePlan_verifiesManifestAndPersistsBackup(t *testing.T) {
+	// Given a signed newer image and a real configuration snapshot.
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newServiceForTest(t, private.Public().(ed25519.PublicKey))
+	backup := []byte("consistent lbbak bytes")
+
+	// When creating the host handoff.
+	plan, err := service.CreatePlan(signedManifestForTest(t, private), backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Then the signed digest, backup checksum and non-sensitive status survive a restart.
+	if plan.ID == "" || plan.Request.ContainerName != "lazy-balancer" || plan.Request.BackupSHA256 == "" {
+		t.Fatalf("incomplete plan: %+v", plan)
+	}
+	jobDir := filepath.Join(service.Root(), "jobs", plan.ID)
+	for _, name := range []string{"request.json", "backup.lbbak", "status.json"} {
+		info, err := os.Stat(filepath.Join(jobDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+			t.Fatalf("%s mode=%o, want 0600", name, info.Mode().Perm())
+		}
+	}
+	stored, err := os.ReadFile(filepath.Join(jobDir, "backup.lbbak"))
+	if err != nil || string(stored) != string(backup) {
+		t.Fatalf("backup changed: %q, %v", stored, err)
+	}
+	status, err := service.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.ID != plan.ID || status.State != StateQueued || status.Stage != StagePrepared || !status.HelperRequired {
+		t.Fatalf("unexpected initial status: %+v", status)
+	}
+	var request Request
+	raw, err := os.ReadFile(filepath.Join(jobDir, "request.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &request); err != nil {
+		t.Fatal(err)
+	}
+	if request.Manifest.ImageDigest != plan.Request.Manifest.ImageDigest || request.Manifest.SignatureB64 == "" {
+		t.Fatal("signed image identity was not preserved")
+	}
+	if strings.Contains(string(raw), base64.StdEncoding.EncodeToString(private.Public().(ed25519.PublicKey))) {
+		t.Fatal("request must not carry a replaceable trust root")
+	}
+}
+
+func TestServiceCreatePlan_rejectsUntrustedOrStaleImages(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, otherPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		mutate  func(*Manifest)
+		key     ed25519.PrivateKey
+		wantKey string
+	}{
+		{name: "signature", key: otherPrivate, wantKey: ErrorManifestSignature},
+		{name: "digest", key: private, mutate: func(m *Manifest) { m.ImageDigest = "sha256:" + strings.Repeat("b", 64) }, wantKey: ErrorManifestSignature},
+		{name: "not newer", key: private, mutate: func(m *Manifest) { m.Version = "v2.4.6"; m.Tag = "v2.4.6" }, wantKey: ErrorNoNewerVersion},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			service := newServiceForTest(t, private.Public().(ed25519.PublicKey))
+			manifest := signedManifestForTest(t, test.key)
+			if test.mutate != nil {
+				test.mutate(&manifest)
+				if test.wantKey != ErrorManifestSignature {
+					digest := lazysoftsig.ReleaseDigest(manifest.Channel, manifest.Version, manifest.Tag, manifest.ImageRef, manifest.ImageDigest)
+					manifest.SignatureB64 = base64.StdEncoding.EncodeToString(ed25519.Sign(private, digest))
+				}
+			}
+			_, err := service.CreatePlan(manifest, []byte("backup"))
+			var upgradeErr *Error
+			if !errors.As(err, &upgradeErr) || upgradeErr.Key != test.wantKey {
+				t.Fatalf("error=%v, want key %s", err, test.wantKey)
+			}
+		})
+	}
+}
+
+func TestServiceCreatePlan_singleActiveJob(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newServiceForTest(t, private.Public().(ed25519.PublicKey))
+	manifest := signedManifestForTest(t, private)
+	if _, err := service.CreatePlan(manifest, []byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.CreatePlan(manifest, []byte("second"))
+	var upgradeErr *Error
+	if !errors.As(err, &upgradeErr) || upgradeErr.Key != ErrorUpgradeActive {
+		t.Fatalf("second active plan error=%v", err)
+	}
+}
+
+func TestServiceActivate_handsOffExactlyCurrentPlan(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newServiceForTest(t, private.Public().(ed25519.PublicKey))
+	plan, err := service.CreatePlan(signedManifestForTest(t, private), []byte("backup"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Activate(plan.ID); err != nil {
+		t.Fatal(err)
+	}
+	status, err := service.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Stage != StageAwaitingUpdater || status.State != StateQueued {
+		t.Fatalf("handoff status=%+v", status)
+	}
+	if err := service.Activate("different-job"); err == nil {
+		t.Fatal("stale task generation must not activate another plan")
+	}
+}
+
+func TestServiceActivate_acceptsWatcherAlreadyRunning(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newServiceForTest(t, private.Public().(ed25519.PublicKey))
+	plan, err := service.CreatePlan(signedManifestForTest(t, private), []byte("backup"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	running := plan.Status
+	running.State, running.Stage = StateRunning, StageVerifying
+	if err := WriteStatus(filepath.Join(service.Root(), "jobs", plan.ID), running); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Activate(plan.ID); err != nil {
+		t.Fatalf("path watcher won the handoff race: %v", err)
+	}
+}
+
+func TestServicePreflight_reportsWritableBackupDestination(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newServiceForTest(t, private.Public().(ed25519.PublicKey))
+	report, err := service.Preflight(signedManifestForTest(t, private))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.Ready || len(report.Checks) < 4 {
+		t.Fatalf("preflight=%+v", report)
+	}
+	for _, check := range report.Checks {
+		if check.Status != "passed" || check.Key == "" {
+			t.Fatalf("unexpected check: %+v", check)
+		}
+	}
+}

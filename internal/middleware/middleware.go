@@ -992,6 +992,8 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				// handler 内部均无角色检查）。读取类端点（GET/inspect）保留 business。
 				admin.PUT("/admin-tls", h.UpdateAdminTLS)
 				admin.POST("/system/restart", h.RestartService)
+				admin.POST("/system/app-upgrade/preflight", h.PreflightAppUpgrade)
+				admin.POST("/system/app-upgrade", h.StartAppUpgrade)
 				admin.PUT("/caddy/config", h.PutCaddyConfig)
 				admin.GET("/caddy/config", h.GetCaddyConfig)
 				admin.POST("/caddy/start", h.StartCaddy)
@@ -1163,6 +1165,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 			business.Use(readOnlyGuard(db.DB), mfaStepUpGuard(db.DB))
 			{
 				// 任务监控聚合视图（全员可见；从节点经 readOnlyGuard 只读可用）
+				business.GET("/system/app-upgrade", h.GetAppUpgrade)
 				business.GET("/system/tasks", h.ListSystemTasks)
 				business.GET("/system/tasks/stats-24h-series", h.GetSystemTaskStats24hSeries)
 				business.GET("/system/tasks/:id/history", h.GetSystemTaskHistory)

@@ -14,6 +14,7 @@ export default {
       certScanReconcile: 'Certificate scan & state reconciliation',
       caRescan: 'CA wait rescan',
       autoBackup: 'Auto backup',
+      appUpgrade: 'Application upgrade',
       clusterSync: 'Cluster sync',
       apiKeyUsagePersist: 'API key usage persist',
       caddyWatch: 'Caddy restart self-healing watch',

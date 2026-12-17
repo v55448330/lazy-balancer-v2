@@ -59,7 +59,9 @@ func (r *recordingEntitlement) Fingerprint() string { return r.fingerprint }
 // 社区版（未激活），用于「未激活」与「离线授权（已激活、无云端凭据）」的区分。
 func (r *recordingEntitlement) Status() entitlement.Status {
 	if r.inactive {
-		return entitlement.Status{Edition: "community"}
+		// 真实 Pro Provider 的未激活态仍支持激活；activation_supported 的公钥校验
+		// 由 Handler 投影补齐，不能由这个零值替实现掩盖问题。
+		return entitlement.Status{Edition: "community", ActivationSupported: true}
 	}
 	status := r.entitledEntitlementForTests.Status()
 	expires := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -99,7 +101,8 @@ func setupLicenseTest(t *testing.T) (*gin.Engine, *Handlers, *recordingEntitleme
 	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
 	h.cfg.NodeName = "edge-1"
 	h.cfg.Version = "v9.9.9-test"
-	h.cfg.LazySoftPublicKeyB64 = "test-public-key"
+	// 合法形态的隔离测试信任锚（32 字节 Ed25519 公钥的 base64）。
+	h.cfg.LazySoftPublicKeyB64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
 	router := gin.New()
 	router.GET("/api/v1/license", h.LicenseStatus)
@@ -244,6 +247,32 @@ func TestLicense_activate_unavailableWithoutManifestKey(t *testing.T) {
 	}
 	if cloud.hits.Load() != 0 {
 		t.Fatal("未配置签名公钥时不得请求云端（应答注定无法校验）")
+	}
+}
+
+func TestLicense_malformedManifestKeyDisablesActivationBeforeIO(t *testing.T) {
+	// Given 运行期 Provider 正常，但隔离覆盖的信任锚不是合法 Ed25519 公钥。
+	router, h, rec := setupLicenseTest(t)
+	cloud := newFakeCloud(t, http.StatusOK, `{}`)
+	h.cfg.LazySoftCloudURL = cloud.server.URL
+	h.cfg.LazySoftPublicKeyB64 = "not-base64!"
+
+	// When 读取状态并尝试在线激活/离线导入。
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/license", nil))
+	status := nested(t, responseData(t, response), "status")
+	code, _, _ := licenseCall(t, router, http.MethodPost, "/api/v1/license/activate", `{"license_key":"LBPRO-KEY"}`)
+	offlineCode, _, _ := licenseCall(t, router, http.MethodPost, "/api/v1/license/offline", `{"format_version":1}`)
+
+	// Then 状态预先如实报不可用，两种入口均 fail-closed，且在线入口零云端请求。
+	if supported, ok := status["activation_supported"].(bool); !ok || supported {
+		t.Fatalf("畸形信任锚必须令 activation_supported=false，实际 %#v", status["activation_supported"])
+	}
+	if code != http.StatusConflict || offlineCode != http.StatusConflict {
+		t.Fatalf("畸形信任锚的在线/离线入口均应 409，实际 %d/%d", code, offlineCode)
+	}
+	if cloud.hits.Load() != 0 || rec.applied != nil || rec.imported != nil {
+		t.Fatalf("畸形信任锚不得触达云端或 Provider: hits=%d applied=%v imported=%v", cloud.hits.Load(), rec.applied, rec.imported)
 	}
 }
 
@@ -418,6 +447,25 @@ func TestLicense_deactivate_clearsAndReturnsProviderStatus(t *testing.T) {
 	}
 	if status := nested(t, data, "status"); status["edition"] != "pro" {
 		t.Fatalf("应返回清除后的状态（由授权能力给出）: %v", status)
+	}
+}
+
+func TestLicense_deactivate_malformedManifestKeyReportsActivationUnsupported(t *testing.T) {
+	// Given Pro Provider 已清除授权，但隔离测试把信任锚覆盖成畸形值。
+	router, h, rec := setupLicenseTest(t)
+	h.cfg.LazySoftPublicKeyB64 = "not-base64!"
+	rec.inactive = true
+
+	// When 清除授权接口返回状态。
+	code, data, message := licenseCall(t, router, http.MethodPost, "/api/v1/license/deactivate", "")
+
+	// Then 与 GET /license 使用同一校验投影，不得广告可激活。
+	if code != http.StatusOK || rec.deactivated != 1 {
+		t.Fatalf("清除授权应成功: code=%d calls=%d message=%v", code, rec.deactivated, message)
+	}
+	status := nested(t, data, "status")
+	if supported, ok := status["activation_supported"].(bool); !ok || supported {
+		t.Fatalf("畸形信任锚下 activation_supported=false，实际 %#v", status["activation_supported"])
 	}
 }
 

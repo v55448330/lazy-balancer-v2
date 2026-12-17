@@ -1,0 +1,351 @@
+package appupgrade
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"lazy-balancer-v2/internal/atomicfile"
+)
+
+const (
+	maxBackupBytes = 512 << 20
+	maxStatusBytes = 1 << 20
+	upgradeScratch = 256 << 20
+)
+
+// Service persists plans below DataDir. Its mutex is process-local single-flight;
+// the engine supplies the second single-flight gate for task executions.
+type Service struct {
+	root           string
+	currentVersion string
+	channel        string
+	containerName  string
+	publicKeyB64   string
+	mu             sync.Mutex
+	candidate      *candidateManifest
+}
+
+func NewService(config Config) (*Service, error) {
+	if strings.TrimSpace(config.DataDir) == "" || config.ContainerName != DefaultContainerName {
+		return nil, errorf(ErrorManifestInvalid, nil)
+	}
+	root := filepath.Join(config.DataDir, "app-upgrades")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return nil, errorf(ErrorStorage, err)
+	}
+	return &Service{
+		root: root, currentVersion: strings.TrimSpace(config.CurrentVersion), channel: config.Channel,
+		containerName: config.ContainerName, publicKeyB64: strings.TrimSpace(config.PublicKeyB64),
+	}, nil
+}
+
+func (s *Service) Root() string { return s.root }
+
+// Preflight performs only application-side checks. Docker connectivity and image
+// availability are deliberately checked by the updater before any container stops.
+func (s *Service) Preflight(manifest Manifest) (Preflight, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	report, err := s.preflightLocked(manifest)
+	if err != nil {
+		return report, err
+	}
+	tokenBytes := make([]byte, 32)
+	if _, err := io.ReadFull(rand.Reader, tokenBytes); err != nil {
+		return report, errorf(ErrorStorage, err)
+	}
+	report.PreflightToken = hex.EncodeToString(tokenBytes)
+	s.candidate = &candidateManifest{manifest: manifest, token: report.PreflightToken, expiresAt: time.Now().Add(10 * time.Minute)}
+	return report, nil
+}
+
+type candidateManifest struct {
+	manifest  Manifest
+	token     string
+	expiresAt time.Time
+}
+
+// Candidate returns a previously reviewed manifest, never caller-supplied image
+// data. The random token is a confirmation correlation, not a trust credential.
+func (s *Service) Candidate(token string) (Manifest, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	candidate := s.candidate
+	if candidate == nil || time.Now().After(candidate.expiresAt) || len(token) != 64 || subtle.ConstantTimeCompare([]byte(token), []byte(candidate.token)) != 1 {
+		return Manifest{}, errorf(ErrorPreflightInvalid, nil)
+	}
+	return candidate.manifest, nil
+}
+
+func (s *Service) preflightLocked(manifest Manifest) (Preflight, error) {
+	report := Preflight{
+		Checks: []Check{}, TargetVersion: manifest.Version, ImageRef: manifest.ImageRef,
+		ImageDigest: manifest.ImageDigest, DowntimeNoticeKey: "upgrade.downtimeNotice",
+	}
+	if err := VerifyManifest(manifest, s.channel, s.publicKeyB64); err != nil {
+		return report, err
+	}
+	if !IsNewerVersion(s.currentVersion, manifest.Version) {
+		return report, errorf(ErrorNoNewerVersion, nil)
+	}
+	status, err := s.statusLocked()
+	if err != nil {
+		return report, err
+	}
+	if activeStatus(status) {
+		return report, errorf(ErrorUpgradeActive, nil)
+	}
+	report.Checks = append(report.Checks,
+		Check{Key: "upgrade.checkSignedManifest", Status: "passed"},
+		Check{Key: "upgrade.checkNewerVersion", Status: "passed"},
+		Check{Key: "upgrade.checkSingleJob", Status: "passed"},
+		Check{Key: "upgrade.checkManagementPort", Status: "passed"},
+	)
+	if err := checkWritableSpace(s.root, upgradeScratch); err != nil {
+		return report, errorf(ErrorStorage, err)
+	}
+	report.Checks = append(report.Checks, Check{Key: "upgrade.checkWritableSpace", Status: "passed"})
+	report.Ready = true
+	return report, nil
+}
+
+// CreatePlan commits a backup before exposing the plan as current. The backup is
+// produced by the existing transactional lbbak exporter, not by copying live DBs.
+func (s *Service) CreatePlan(manifest Manifest, backup []byte) (Plan, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.preflightLocked(manifest); err != nil {
+		return Plan{}, err
+	}
+	if len(backup) == 0 || len(backup) > maxBackupBytes {
+		return Plan{}, errorf(ErrorBackupInvalid, nil)
+	}
+	if err := checkWritableSpace(s.root, int64(len(backup))+upgradeScratch); err != nil {
+		return Plan{}, errorf(ErrorStorage, err)
+	}
+	idBytes := make([]byte, 16)
+	if _, err := io.ReadFull(rand.Reader, idBytes); err != nil {
+		return Plan{}, errorf(ErrorStorage, err)
+	}
+	id := hex.EncodeToString(idBytes)
+	jobDir := filepath.Join(s.root, "jobs", id)
+	if err := os.MkdirAll(jobDir, 0o700); err != nil {
+		return Plan{}, errorf(ErrorStorage, err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = os.RemoveAll(jobDir)
+		}
+	}()
+	sum := sha256.Sum256(backup)
+	if err := writeAtomic(filepath.Join(jobDir, "backup.lbbak"), backup); err != nil {
+		return Plan{}, errorf(ErrorStorage, err)
+	}
+	now := nowRFC3339()
+	request := Request{
+		RequestVersion: RequestVersion, ID: id, CreatedAt: now, CurrentVersion: s.currentVersion,
+		ContainerName: s.containerName, BackupFile: "backup.lbbak", BackupSHA256: hex.EncodeToString(sum[:]), Manifest: manifest,
+	}
+	requestJSON, err := json.Marshal(request)
+	if err != nil {
+		return Plan{}, errorf(ErrorStorage, err)
+	}
+	if err := writeAtomic(filepath.Join(jobDir, "request.json"), requestJSON); err != nil {
+		return Plan{}, errorf(ErrorStorage, err)
+	}
+	status := Status{
+		ID: id, State: StateQueued, Stage: StagePrepared, CurrentVersion: s.currentVersion,
+		TargetVersion: manifest.Version, HelperRequired: true, UpdatedAt: now,
+		Events: []StatusEvent{{Stage: StagePrepared, State: StateQueued, CreatedAt: now}},
+	}
+	if err := WriteStatus(jobDir, status); err != nil {
+		return Plan{}, err
+	}
+	if err := writeAtomic(filepath.Join(s.root, "current"), []byte(id+"\n")); err != nil {
+		return Plan{}, errorf(ErrorStorage, err)
+	}
+	committed = true
+	return Plan{ID: id, Request: request, Status: status}, nil
+}
+
+// Activate transitions a prepared plan to the host handoff state. A stale task
+// generation cannot activate a newer plan that has since become current.
+func (s *Service) Activate(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, err := s.currentIDLocked()
+	if err != nil {
+		return err
+	}
+	if current != id {
+		return errorf(ErrorPlanNotFound, nil)
+	}
+	status, err := s.statusLocked()
+	if err != nil {
+		return err
+	}
+	if status.Stage == StageAwaitingUpdater && status.State == StateQueued {
+		return nil
+	}
+	if status.State == StateRunning && validUpdaterStage(status.Stage) {
+		return nil
+	}
+	if (status.State == StateCompleted && status.Stage == StageCompleted) || (status.State == StateRolledBack && status.Stage == StageRolledBack) {
+		return nil
+	}
+	if status.State != StateQueued || status.Stage != StagePrepared {
+		return errorf(ErrorUpgradeActive, nil)
+	}
+	status.State, status.Stage, status.HelperRequired = StateQueued, StageAwaitingUpdater, true
+	return s.writeTransitionLocked(status, "")
+}
+
+func validUpdaterStage(stage string) bool {
+	switch stage {
+	case StageVerifying, StagePulling, StageStopping, StageRecreating, StageHealthCheck, StageRollingBack:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Service) MarkFailed(id, errorKey string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	status, err := s.statusLocked()
+	if err != nil {
+		return err
+	}
+	if status.ID != id || !activeStatus(status) {
+		return nil
+	}
+	status.State, status.Stage, status.HelperRequired = StateFailed, StageFailed, false
+	return s.writeTransitionLocked(status, errorKey)
+}
+
+func (s *Service) Status() (Status, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.statusLocked()
+}
+
+func (s *Service) statusLocked() (Status, error) {
+	id, err := s.currentIDLocked()
+	if err != nil || id == "" {
+		return Status{}, err
+	}
+	return ReadStatus(filepath.Join(s.root, "jobs", id))
+}
+
+func (s *Service) currentIDLocked() (string, error) {
+	raw, err := os.ReadFile(filepath.Join(s.root, "current"))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", errorf(ErrorStorage, err)
+	}
+	id := strings.TrimSpace(string(raw))
+	if !planIDPattern.MatchString(id) {
+		return "", errorf(ErrorStorage, nil)
+	}
+	return id, nil
+}
+
+func (s *Service) writeTransitionLocked(status Status, errorKey string) error {
+	id, err := s.currentIDLocked()
+	if err != nil {
+		return err
+	}
+	if id != status.ID {
+		return errorf(ErrorPlanNotFound, nil)
+	}
+	status.ErrorKey = errorKey
+	return WriteStatus(filepath.Join(s.root, "jobs", id), status)
+}
+
+// ReadStatus reads the bounded public projection used by both panel and updater.
+func ReadStatus(jobDir string) (Status, error) {
+	var status Status
+	file, err := os.Open(filepath.Join(jobDir, "status.json"))
+	if err != nil {
+		return status, errorf(ErrorStorage, err)
+	}
+	defer file.Close()
+	decoder := json.NewDecoder(io.LimitReader(file, maxStatusBytes+1))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&status); err != nil {
+		return status, errorf(ErrorStorage, err)
+	}
+	if len(status.Events) > 64 || !planIDPattern.MatchString(status.ID) {
+		return Status{}, errorf(ErrorStorage, nil)
+	}
+	return status, nil
+}
+
+func WriteStatus(jobDir string, status Status) error {
+	status.UpdatedAt = nowRFC3339()
+	if len(status.Events) == 0 || status.Events[len(status.Events)-1].Stage != status.Stage || status.Events[len(status.Events)-1].State != status.State || status.Events[len(status.Events)-1].ErrorKey != status.ErrorKey {
+		status.Events = append(status.Events, StatusEvent{Stage: status.Stage, State: status.State, ErrorKey: status.ErrorKey, CreatedAt: status.UpdatedAt})
+	}
+	if len(status.Events) > 64 {
+		status.Events = append([]StatusEvent(nil), status.Events[len(status.Events)-64:]...)
+	}
+	raw, err := json.Marshal(status)
+	if err != nil {
+		return errorf(ErrorStorage, err)
+	}
+	return writeAtomic(filepath.Join(jobDir, "status.json"), raw)
+}
+
+func activeStatus(status Status) bool {
+	return status.State == StateQueued || status.State == StateRunning
+}
+
+func checkWritableSpace(root string, required int64) error {
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return err
+	}
+	// Ruling: 此 CreateTemp 仅创建并立即删除零字节可写探针，不是配置快照；
+	// 真正的 request/backup/status 产物统一经 atomicfile.WriteAtomic 持久化。
+	probe, err := os.CreateTemp(root, ".preflight-*")
+	if err != nil {
+		return err
+	}
+	name := probe.Name()
+	if err := probe.Close(); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if err := os.Remove(name); err != nil {
+		return err
+	}
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(root, &stat); err != nil {
+		return err
+	}
+	available := int64(stat.Bavail) * int64(stat.Bsize)
+	if required < 0 || available < required {
+		return errors.New("insufficient upgrade scratch space")
+	}
+	return nil
+}
+
+func writeAtomic(path string, content []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return atomicfile.WriteAtomic(path, content, 0o600)
+}

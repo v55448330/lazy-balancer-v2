@@ -120,9 +120,8 @@ func TestAuditResultText_translates_partial_result(t *testing.T) {
 	}
 }
 
-// 20 个可手动触发族的自记分流必须与现实一致——6 族任务体自记审计
-// （handler 跳过复记），14 个 Periodic 族任务体零审计（handler 补记）；
-// 常驻（daemon）族恒不可手动触发（CanTrigger=Kind!=daemon），不在分流面。
+// 可手动触发族的自记分流必须与现实一致：任务体自记审计的族由 handler 跳过复记，
+// 其余可触发族由 handler 补记；常驻（daemon）族恒不可手动触发，不在分流面。
 // 集合漂移（新增可触发族未评估/自记机制撤销）会在这里当场失败。
 func TestTaskTriggerSelfRecordsAudit_familySplit(t *testing.T) {
 	// Given 6 个自记族（任务体 defer/执行器/载入审计，operator 经 RunContext 归人）
@@ -132,11 +131,13 @@ func TestTaskTriggerSelfRecordsAudit_familySplit(t *testing.T) {
 			t.Fatalf("自记族 %s 应报告 true（handler 复记会双审计，违反单记口径）", id)
 		}
 	}
-	// When/Then 14 个非自记可触发族报告 false（handler 显式补记「触发/任务监控」）
+	// When/Then 非自记可触发族报告 false（handler 显式补记「触发/任务监控」）
 	handlerRecorded := []string{"config-watchdog", "maintenance-retention", "cert-scan", "cert-manual-poll", "cert-waiting-ca", "autoban", "notification-daily-report", "notification-delivery-retention", "notification-apikey-expiry", "notification-node-stats-report",
-		// 云端任务族（2026-12-15）：七个循环族任务体零审计，手动触发由 handler 补记。
+		// 云端循环族任务体零审计，手动触发由 handler 补记。
 		"commercial-ip-feed", "rule-pack-update", "crowd-telemetry-report", "release-check",
-		"rule-stats-report", "cloud-backup", "license-expiry-check"}
+		"rule-stats-report", "cloud-backup", "license-expiry-check",
+		// app-upgrade 任务体只交接已签发计划，不写审计；StartAppUpgrade 经统一 trigger 补记。
+		"app-upgrade"}
 	for _, id := range handlerRecorded {
 		if TaskTriggerSelfRecordsAudit(id) {
 			t.Fatalf("非自记族 %s 应报告 false（任务体零审计，handler 不补记则手动触发无痕）", id)

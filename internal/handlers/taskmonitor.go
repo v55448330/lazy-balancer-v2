@@ -251,6 +251,10 @@ func (h *Handlers) ToggleSystemTask(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "system.taskNotSchedulableTriggerOnly"))
 				return
 			}
+			if services.IsMandatorySafetyTask(id) && !*req.Enabled {
+				c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "system.taskMandatorySafety"))
+				return
+			}
 			// 业务驱动任务（自动更新/自动备份/自动封禁）只能由对应业务页开关
 			// 修改；引擎只同步 loop_on，禁止在任务监控反写业务配置或另开第二入口。
 			if services.IsBusinessDrivenTask(id) {

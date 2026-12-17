@@ -42,36 +42,36 @@ test('授权读取失败保留最后确认快照；首次失败不把 activation
   assert.match(failed, /licenseLoadFailed\.value = true/)
   assert.match(src, /const licenseSnapshotConfirmed = ref\(false\)/)
   assert.match(load, /licenseSnapshotConfirmed\.value = true/, '只有成功响应才能确认快照')
-  assert.match(src, /v-if="licenseSnapshotConfirmed && !status\.activation_supported"/, '未知激活能力不得显示为不支持')
+  assert.match(code('src/components/settings/LicenseCard.vue'), /v-if="snapshotConfirmed && !status\.activation_supported"/, '未知激活能力不得显示为不支持')
 })
 
 test('首次授权读取失败：授权版本与状态为未知，不确认 Community/未激活', () => {
-  const src = basic()
-  assert.match(src, /const licenseEditionLabel = computed\(\(\) => !licenseSnapshotConfirmed\.value \? t\('app\.settings\.license\.editionUnknown'\) : isProLicense\.value/)
+  const src = code('src/components/settings/LicenseCard.vue')
+  assert.match(src, /const licenseEditionLabel = computed\(\(\) => !props\.snapshotConfirmed \? t\('app\.settings\.license\.editionUnknown'\) : isProLicense\.value/)
   assert.match(src, /<StatusTag :tone="licenseEditionTone\(licenseEditionForTone, status\.active\)">\{\{ licenseEditionLabel \}\}<\/StatusTag>/)
-  assert.match(src, /const licenseEditionForTone = computed\(\(\) => \(licenseSnapshotConfirmed\.value \? status\.value\.edition : null\)\)/)
+  assert.match(src, /const licenseEditionForTone = computed\(\(\) => props\.snapshotConfirmed \? status\.value\.edition : null\)/)
   const note = section(src, 'const stateNote = computed', 'const termLabel =')
-  assert.match(note, /if \(!licenseSnapshotConfirmed\.value\) return t\('app\.settings\.license\.stateUnknown'\)/)
+  assert.match(note, /if \(!props\.snapshotConfirmed\) return t\('app\.settings\.license\.stateUnknown'\)/)
   for (const locale of ['zh', 'en'] as const) {
     const localeSource = code(`src/locales/${locale}/settings.ts`)
     assert.ok(localeSource.includes('"editionUnknown":') && localeSource.includes('"stateUnknown":'), `${locale} 缺授权未知词条`)
   }
 })
 
-test('首次授权读取失败：八项能力显示 Unknown 而非 Disabled', () => {
-  const src = basic()
-  const features = section(src, '<div class="license-features">', '</div>\n        </div>\n        <div class="info-item">')
-  assert.match(features, /<StatusTag :tone="boolTone\(feature\.enabled\)">/)
-  assert.match(features, /!licenseSnapshotConfirmed \? t\('app\.settings\.license\.featureUnknown'\) : feature\.enabled/)
+test('首次授权读取失败：能力显示 Unknown，不冒充社区预览或专业版禁用项', () => {
+  const src = code('src/components/settings/LicenseCard.vue')
+  const state = section(src, 'const featureStateLabel =', 'const featureLabel =')
+  assert.match(state, /if \(!props\.snapshotConfirmed\) return t\('app\.settings\.license\.featureUnknown'\)/)
+  assert.match(state, /if \(!isProLicense\.value\) return t\('app\.settings\.license\.featurePreview'\)/)
   for (const locale of ['zh', 'en'] as const) {
     assert.ok(code(`src/locales/${locale}/settings.ts`).includes('"featureUnknown":'), `${locale} 缺 featureUnknown`)
   }
 })
 
 test('首次授权读取失败：云连接为 not_configured，不得断言已停用', () => {
-  const src = basic()
+  const src = code('src/components/settings/LicenseCard.vue')
   const connection = section(src, 'const cloudConnection = computed', 'const cloudConnectionLabel =')
-  assert.match(connection, /if \(!licenseSnapshotConfirmed\.value\) return \{[\s\S]*?state: 'not_configured' as (?:const|CloudConnectionState)/)
+  assert.match(connection, /if \(!props\.snapshotConfirmed\) return \{[\s\S]*?state: 'not_configured' as (?:const|CloudConnectionState)/)
 })
 
 test('首次授权读取失败：云备份入口禁用且函数级拒绝，成功后恢复', () => {

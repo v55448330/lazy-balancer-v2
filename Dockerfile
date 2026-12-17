@@ -1,6 +1,9 @@
 # 编译阶段固定在构建机架构执行（--platform=$BUILDPLATFORM）：buildx 多架构构建
 # 不会为目标架构起 QEMU 跑 Go 工具链（跨架构编译慢数倍）。产物架构由下方
 # GOOS/GOARCH 显式指定；CGO_ENABLED=0 使交叉编译无需目标架构的 C 工具链。
+# 唯一运行镜像始终包含专业版源码；私有仓经命名构建上下文 pro 提供：
+# docker build --build-context pro=/path/to/lazy-balancer-pro ...
+# 不在主仓复制私有源码，也不按构建参数裁剪能力；授权状态由运行期 Provider 决定。
 FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS xcaddy-builder
 RUN apk add --no-cache git
 # GOPROXY 逗号多级回退：阿里云 404/410 时依次回落 goproxy.cn、直连；
@@ -29,7 +32,7 @@ ENV GOTOOLCHAIN=auto
 # 架构（本阶段已固定在 BUILDPLATFORM 上执行，必须显式指定产物平台）。
 ARG TARGETOS=linux
 ARG TARGETARCH
-# xcaddy 阶段只需七个本地目录（--with 引用），窄化 COPY 面——整目录复制会让
+# xcaddy 阶段只需主仓七个本地目录与 pro 命名上下文（--with 引用），窄化 COPY 面——整目录复制会让
 # 任何前端/文档变更 bust 该层并重跑 xcaddy build（缓存挂载兜底仍需分钟级增量
 # 编译）。backend 阶段同样用显式清单（见该阶段注释）。geoipnames 是零依赖
 # 共享表库——
@@ -42,6 +45,10 @@ COPY geoipnames/ geoipnames/
 COPY caddyl4sec/ caddyl4sec/
 COPY lbreqmon/ lbreqmon/
 COPY lbhuman/ lbhuman/
+# 专业版规则内存盘插件与其根模块均来自 pro 命名上下文。插件导入
+# lazybalancerpro/pkg/{lbpack,license}，主模块 replace 必须指向 /app/pro。
+COPY --from=pro go.mod go.sum ./pro/
+COPY --from=pro pkg/ ./pro/pkg/
 # 双缓存挂载（模块+编译缓存）按 builder 持久（lazy-builder GC 48h）：
 # 根治冷缓存全量重编 42 分钟——命中缓存后增量编译只需数分钟。
 # 3 次重试兜底镜像源偶发供应与 sum.golang.org 校验不符的比特
@@ -66,6 +73,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       --with github.com/caddyserver/transform-encoder@ba4124974830222da7f12a091cf11ddf4d49363f \
       --with github.com/caddyserver/ntlm-transport@v0.1.2 \
       --replace github.com/go-chi/chi/v5=github.com/go-chi/chi/v5@v5.5.0 \
+      --replace lazybalancerpro=/app/pro \
       --with github.com/corazawaf/coraza-caddy/v2@v2.6.2 \
       --with lazy-balancer-v2/caddygeoip=./caddygeoip \
       --with lazy-balancer-v2/caddydeps=./caddydeps \
@@ -73,14 +81,16 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       --with lazy-balancer-v2/geoipnames=./geoipnames \
       --with lazy-balancer-v2/caddyl4sec=./caddyl4sec \
       --with lazy-balancer-v2/lbreqmon=./lbreqmon \
-      --with lazy-balancer-v2/lbhuman=./lbhuman; then \
+      --with lazy-balancer-v2/lbhuman=./lbhuman \
+      --with lazybalancerpro/pkg/caddylbpro=./pro/pkg/caddylbpro; then \
       built=1; break; \
     fi; \
     echo ">>> xcaddy build 第 ${attempt}/3 次失败，10s 后重试" >&2; \
     sleep 10; \
   done; \
   [ "$built" -eq 1 ] || { echo ">>> xcaddy build 3 次全部失败" >&2; exit 1; }; \
-  [ -f /app/caddy ] || { echo ">>> 构建成功但 /app/caddy 未生成" >&2; exit 1; }
+  [ -f /app/caddy ] || { echo ">>> 构建成功但 /app/caddy 未生成" >&2; exit 1; }; \
+  go version -m /app/caddy | grep -q 'lazybalancerpro/pkg/caddylbpro' || { echo ">>> Caddy 缺少 lbpro 模块" >&2; exit 1; }
 # 构建期断言：镜像扫描要求的最低依赖版本未被 MVS 抬升到位则直接失败
 # （版本下限：grpc>=v1.83.2、otel>=v1.47、x/net>=v0.62、x/crypto>=v0.58、
 #  go-jose/v4>=v4.1.9（2026-12-02 升级，含 10-30 安全修复）、cel.dev/cel-go>=v0.32.0、go-chi/chi/v5>=v5.4.0、klauspost/compress>=v1.20.2（CVE 修复版本）——
@@ -164,17 +174,28 @@ COPY caddyl4sec/ ./caddyl4sec/
 COPY lbhuman/ ./lbhuman/
 COPY lbreqmon/ ./lbreqmon/
 COPY config/ ./config/
+# Pro 仓保持独立开发；overlay 只在镜像构建阶段并入主模块，影子 go.mod 不复制。
+# 该接线在所有镜像中一致，未激活实例仍由 Provider 报告 community 并关闭 Pro 特性。
+COPY --from=pro go.mod go.sum /app/pro/
+COPY --from=pro pkg/ /app/pro/pkg/
+COPY --from=pro overlay/internal/prooverlay/ ./internal/prooverlay/
+COPY --from=pro overlay/cmd/server/pro_overlay.go ./cmd/server/pro_overlay.go
 WORKDIR /app/cmd/server
 # 双缓存挂载（模块+编译缓存，lazy-builder GC 48h）：增量编译只重编改动包；
 # 纯本地编译无网络请求，无需重试。
 # 产物平台显式取自 TARGETOS/TARGETARCH（本阶段跑在 BUILDPLATFORM 上）：
 # -trimpath 去掉构建机绝对路径（可复现构建，panic 栈只留模块相对路径）；
 # -ldflags="-s -w" 去符号表与 DWARF（版本号走运行时 APP_VERSION，不经 ldflags）。
+# require+replace 只在构建阶段修改容器内模块文件，主仓 go.mod 不依赖私有仓。
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
+    go mod edit -require=lazybalancerpro@v0.0.0 -replace=lazybalancerpro=/app/pro && \
+    go mod tidy && \
     CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-$(go env GOARCH)}" \
     go build -trimpath -ldflags="-s -w" -o lazy-balancer && \
-    go version -m lazy-balancer | grep -q 'go1.27.4' || { echo ">>> 后端二进制未使用 go1.27.4 构建" >&2; exit 1; }
+    go version -m lazy-balancer | tee /tmp/backend-mods.txt && \
+    grep -q 'go1.27.4' /tmp/backend-mods.txt && \
+    grep -q 'lazybalancerpro' /tmp/backend-mods.txt || { echo ">>> 后端二进制缺少 Go 版本或 Pro Provider" >&2; exit 1; }
 
 # Final image
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf

@@ -16,6 +16,7 @@ export default {
       certScanReconcile: '证书扫描与状态对账',
       caRescan: 'CA 等待补扫',
       autoBackup: '自动备份',
+      appUpgrade: '应用版本升级',
       clusterSync: '集群同步',
       apiKeyUsagePersist: 'API Key 使用时间落库',
       caddyWatch: 'Caddy 重启自愈监听',

@@ -149,6 +149,11 @@ var mcpUncoveredRoutes = map[string]string{
 	"GET /api/v1/security/crs/setup":            "CRS setup.conf 配置文件原文查看，面板 CRS 配置展示用；Agent 排查规则走 get_crs_rule/get_crs_rule_index",
 	"GET /api/v1/security/events/count":         "IP 弹框上下文查询(近 N 天单 IP 事件计数),轻量专用端点;MCP 场景用 list_security_events 的 ip 过滤+total 覆盖同等信息",
 	"GET /api/v1/system/tasks/stats-24h-series": "面板“近 24 小时执行”时间序列图专用聚合（task_runs 分小时桶）；Agent 查任务状态用 list_system_tasks/get_system_task_history 覆盖同等信息",
+	// 签名主机升级不是 MCP 主机控制面：状态是面板轮询投影；预检/提交仅管理员
+	// 面板 + MFA 操作，MCP/API Key 不走 428，且容器变更由主机 updater 独立执行。
+	"GET /api/v1/system/app-upgrade":            "升级阶段是面板轮询投影，Agent 无消费场景",
+	"POST /api/v1/system/app-upgrade/preflight": "签名主机升级预检仅管理员面板 + MFA；MCP 不承担预检令牌生命周期",
+	"POST /api/v1/system/app-upgrade":           "签名主机升级仅管理员面板 + MFA 提交，由主机 updater 执行；不开放 Agent 主机控制",
 	// —— 威胁情报库（v2.3.x）：内置只读源的面板管理面。CRS/IP2Region 同族端点
 	//    已有 toggle/trigger 工具覆盖，威胁库按面板低频操作口径未补工具（能力面
 	//    不一致为已知状态，如需 Agent 侧管理再按需补） ——
