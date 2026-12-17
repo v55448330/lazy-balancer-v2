@@ -1019,10 +1019,11 @@ export default {
         "cloudOptInLabel": "云服务",
         "cloudOptInSaved": "云服务设置已保存",
         "lastHeartbeat": "最近心跳",
-        "capabilityTitle": "专业版能力目录",
+        "capabilityTitle": "专业版功能一览",
+        "capabilitySubtitle": "从本地防护到多集群运营，激活后按实际授权启用",
         "activeEntitlements": "当前专业版权益",
-        "previewFeatures": "预览专业版能力",
-        "hideFeatures": "收起能力目录",
+        "nodeGroup": "节点安全与接入",
+        "cloudGroup": "云端管理与持续服务",
         "featureEnabled": "已启用",
         "featureDisabled": "未包含",
         "featureUnknown": "未知",
@@ -1053,14 +1054,24 @@ export default {
         "offlineImported": "离线授权包已导入",
         "deactivated": "授权已清除",
         "featureNames": {
-          "unlimited_nodes": "集群扩展",
+          "unlimited_nodes": "无限集群与节点",
           "oidc": "OIDC 单点登录",
-          "commercial_waf": "托管防护服务规则包",
-          "commercial_ip": "托管防护服务 IP 情报",
-          "cloud_mgmt": "云端集中纳管",
-          "security_audit": "安全审计增强",
-          "auto_update": "自动更新",
-          "crowd_telemetry": "众包情报上报"
+          "commercial_waf": "托管 WAF 规则库",
+          "commercial_ip": "实时 IP 威胁情报",
+          "cloud_mgmt": "多集群云管理",
+          "security_audit": "云端安全检查",
+          "auto_update": "签名更新与自动回滚",
+          "crowd_telemetry": "威胁情报共享"
+        },
+        "featureDescriptions": {
+          "unlimited_nodes": "不限制集群、主从节点及集中纳管数量，按业务规模自由扩展",
+          "oidc": "接入企业身份源，统一登录认证与账号生命周期管理",
+          "commercial_waf": "持续更新的 CVE 虚拟补丁与 WAF 规则，支持逐规则、路径和来源排除",
+          "commercial_ip": "全球恶意 IP 与实时情报持续更新，可直接用于全局访问预检和名单排除",
+          "cloud_mgmt": "统一查看多集群拓扑与节点状态，并进行远程升级和集中管理",
+          "security_audit": "验证域名资产，执行 TLS 与 HTTP 安全扫描，输出风险报告和整改建议",
+          "auto_update": "签名版本检查、升级预检、自动备份、健康门与失败自动回滚",
+          "crowd_telemetry": "在明确隐私授权后共享脱敏威胁证据，不参与能力目录展示"
         }
       },
       "crowdConsent": {
@@ -1130,7 +1141,7 @@ export default {
         "restoreAction": "恢复"
       },
       "appUpgrade": {
-        "title": "应用版本升级",
+        "title": "版本与升级",
         "preflightBtn": "检查升级",
         "loadFailed": "升级状态读取失败，当前保留上次状态",
         "currentVersion": "当前版本",

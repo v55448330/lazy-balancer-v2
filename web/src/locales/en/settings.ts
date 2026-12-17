@@ -1019,10 +1019,11 @@ export default {
         "cloudOptInLabel": "Cloud service",
         "cloudOptInSaved": "Cloud service setting saved",
         "lastHeartbeat": "Last heartbeat",
-        "capabilityTitle": "Pro capability catalog",
+        "capabilityTitle": "Professional capabilities",
+        "capabilitySubtitle": "From local defense to multi-cluster operations, enabled according to your license",
         "activeEntitlements": "Active Pro entitlements",
-        "previewFeatures": "Preview Pro capabilities",
-        "hideFeatures": "Hide capability catalog",
+        "nodeGroup": "Node security and access",
+        "cloudGroup": "Cloud operations and continuous services",
         "featureEnabled": "Enabled",
         "featureDisabled": "Not included",
         "featureUnknown": "Unknown",
@@ -1053,14 +1054,24 @@ export default {
         "offlineImported": "Offline license pack imported",
         "deactivated": "License cleared",
         "featureNames": {
-          "unlimited_nodes": "Cluster scaling",
+          "unlimited_nodes": "Unlimited clusters and nodes",
           "oidc": "OIDC single sign-on",
-          "commercial_waf": "Managed defense service rule packs",
-          "commercial_ip": "Managed defense service IP intelligence",
-          "cloud_mgmt": "Cloud management",
-          "security_audit": "Enhanced security audit",
-          "auto_update": "Automatic updates",
-          "crowd_telemetry": "Crowd telemetry"
+          "commercial_waf": "Managed WAF rules",
+          "commercial_ip": "Real-time IP threat intelligence",
+          "cloud_mgmt": "Multi-cluster cloud management",
+          "security_audit": "Cloud security assessment",
+          "auto_update": "Signed upgrades and automatic rollback",
+          "crowd_telemetry": "Threat intelligence sharing"
+        },
+        "featureDescriptions": {
+          "unlimited_nodes": "No limits on clusters, master/follower nodes or centrally managed deployments",
+          "oidc": "Connect your enterprise identity provider for unified authentication and account lifecycle management",
+          "commercial_waf": "Continuously maintained CVE virtual patches and WAF rules with per-rule, path and source exclusions",
+          "commercial_ip": "Continuous global malicious-IP intelligence for global prechecks and list exclusions",
+          "cloud_mgmt": "View multi-cluster topology and node health, and manage remote upgrades from one place",
+          "security_audit": "Verify domain ownership, scan TLS and HTTP exposure, and receive a risk report with remediation guidance",
+          "auto_update": "Signed release checks, upgrade preflight, automatic backup, health gates and rollback on failure",
+          "crowd_telemetry": "Shares anonymized threat evidence only after explicit privacy consent; not presented as a capability benefit"
         }
       },
       "crowdConsent": {
@@ -1130,7 +1141,7 @@ export default {
         "restoreAction": "Restore"
       },
       "appUpgrade": {
-        "title": "Application upgrade",
+        "title": "Version and upgrades",
         "preflightBtn": "Check upgrade",
         "loadFailed": "Failed to read upgrade status; the last known state is preserved",
         "currentVersion": "Current version",

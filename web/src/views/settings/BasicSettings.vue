@@ -155,20 +155,14 @@
         </el-form>
     </SectionCard>
 
-    <SectionCard class="info-card" :title="t('app.settings.basic.system.title')">
-      <template #icon><el-icon><InfoFilled /></el-icon></template>
-      <div class="info-list">
-        <div class="info-item">
-          <span class="info-label">{{ t('app.settings.basic.system.version') }}</span>
-          <div class="info-value"><StatusTag tone="info">{{ appVersion }}</StatusTag></div>
-          <div class="info-actions">
-            <AccessibleLink v-if="updateAvailable" type="warning" size="small" @click="openUpdateDialog">{{ t('app.settings.basic.update.badgeHint', { title: t('app.settings.basic.update.title'), version: updateBadgeVersion }) }}</AccessibleLink>
-          </div>
-        </div>
-      </div>
-    </SectionCard>
-
-    <AppUpgradePanel :disabled="isReadOnly" />
+    <div class="settings-status-grid">
+    <AppUpgradePanel
+      :disabled="isReadOnly"
+      :current-version="appVersion"
+      :update-available="updateAvailable"
+      :update-badge-version="updateBadgeVersion"
+      @open-update="openUpdateDialog"
+    />
 
     <LicenseCard
       v-model:license-key="licenseKey"
@@ -225,6 +219,7 @@
         <el-text type="info" size="small" class="backup-tip">{{ t('app.settings.basic.system.backupNote') }}</el-text>
       </div>
     </SectionCard>
+    </div>
 
     <el-dialog v-model="cloudBackupVisible" class="dlg-form" width="min(960px, 94vw)" destroy-on-close @opened="onCloudBackupOpened" @close="onCloudBackupClose">
       <template #header>
@@ -743,7 +738,7 @@ import { normalizeCloudBackupStatus } from '@/utils/cloudBackupStatus'
 import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
 import { renderMessageNode, type ApiMessageLocale, type MessageNode } from '@/utils/apiMessage'
 import { saveBlob } from '@/utils/download'
-import { Setting, InfoFilled, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight, UploadFilled } from '@element-plus/icons-vue'
+import { Setting, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight, UploadFilled } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
@@ -2831,6 +2826,9 @@ const handleSave = async () => {
 </script>
 
 <style scoped>
+.settings-status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--page-gap); align-items: start; }
+.settings-status-grid > * { min-width: 0; }
+@media (max-width: 1280px) { .settings-status-grid { grid-template-columns: minmax(0, 1fr); } }
 .section-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .section-chip {
   border: 1px solid var(--el-border-color-lighter);

@@ -38,11 +38,11 @@ export default {
           cloud_connection: 'Cloud connection',
         },
         featureNames: {
-          commercial_waf: 'Managed Defense Service rule packs',
-          commercial_ip: 'Managed Defense Service IP intelligence',
-          cloud_mgmt: 'Cloud management',
+          commercial_waf: 'Managed WAF rules',
+          commercial_ip: 'Real-time IP threat intelligence',
+          cloud_mgmt: 'Multi-cluster cloud management',
           security_audit: 'Cloud security checks',
-          crowd_telemetry: 'Voluntary threat data sharing',
+          crowd_telemetry: 'Threat intelligence sharing',
         },
         managedDefense: {
           title: 'Managed Defense Service',

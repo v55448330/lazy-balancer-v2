@@ -19,17 +19,17 @@ test('独立授权分页无残留，唯一入口是基础设置授权卡', () =>
   assert.match(basic(), /<LicenseCard[\s\S]*?:overview="licenseOverview"[\s\S]*?:snapshot-confirmed="licenseSnapshotConfirmed"/)
 })
 
-test('版本卡只含版本与更新；系统维护与授权弹框各自独立', () => {
+test('版本与升级合并；全宽设置与三卡状态行消除右侧空白', () => {
   const src = basic()
-  const version = section(src, '<SectionCard class="info-card" :title="t(\'app.settings.basic.system.title\')">', '</SectionCard>')
-  assert.match(version, /basic\.system\.version/)
-  assert.match(version, /openUpdateDialog/)
-  for (const forbidden of ['system.runMode', 'system.backup', 'system.restart', 'settings.license', 'featureCatalog']) {
-    assert.ok(!version.includes(forbidden), `版本卡不得混入 ${forbidden}`)
-  }
+  assert.doesNotMatch(src, /system\.title/)
+  assert.match(src, /<AppUpgradePanel[\s\S]*?:current-version="appVersion"[\s\S]*?:update-available="updateAvailable"[\s\S]*?@open-update="openUpdateDialog"/)
+  assert.match(src, /<div class="settings-status-grid">/)
   const maintenance = section(src, "t('app.settings.basic.system.maintenanceTitle')", '</SectionCard>')
   for (const marker of ['system.runMode', 'system.backup', 'system.restart']) assert.ok(maintenance.includes(marker), `系统维护卡缺 ${marker}`)
   assert.doesNotMatch(maintenance, /settings\.license|featureCatalog/)
+  const shell = code('src/views/Settings.vue')
+  assert.match(shell, /grid-template-columns: minmax\(0, 1fr\)/)
+  assert.doesNotMatch(shell, /5\.2fr|6\.8fr/)
   assert.match(card(), /<SectionCard[^>]*:title="t\('app\.settings\.license\.title'\)"/)
   assert.match(card(), /<el-dialog[^>]*v-model="licenseDialogVisible"/)
   const cardBody = section(card(), '<SectionCard', '<el-dialog')
@@ -49,16 +49,26 @@ test('授权宿主消费 GET /license，保留五个授权/云端写入口', () 
   assert.ok(!card().includes('request.'), '授权卡只负责呈现与事件，写请求仍归宿主')
 })
 
-test('社区版可从同一弹框预览真实目录；专业版显示实际门状态', () => {
+test('能力目录常显并按节点与云端分组，隐私共享不冒充收益', () => {
   const src = card()
-  assert.match(src, /const catalogPreviewOpen = ref\(false\)/)
-  assert.match(src, /v-if="isProLicense \|\| catalogPreviewOpen"/)
-  assert.match(src, /v-for="feature in featureCatalog"/)
-  assert.match(src, /featureCatalogEntries\(props\.overview\)/)
+  assert.doesNotMatch(src, /catalogPreviewOpen|hideFeatures|previewFeatures/)
+  assert.match(src, /class="license-dialog-layout"/)
+  assert.match(src, /v-for="feature in nodeFeatures"/)
+  assert.match(src, /v-for="feature in cloudFeatures"/)
+  assert.match(src, /featureCatalogEntries\(props\.overview\)\.filter\(\(entry\) => entry\.key !== 'crowd_telemetry'\)/)
+  assert.match(src, /featureDescription\(feature\.key\)/)
   const state = section(src, 'const featureStateLabel =', 'const featureLabel =')
   assert.match(state, /if \(!props\.snapshotConfirmed\)[\s\S]*featureUnknown/)
   assert.match(state, /if \(!isProLicense\.value\)[\s\S]*featurePreview/)
   assert.match(state, /feature\.enabled[\s\S]*featureEnabled[\s\S]*featureDisabled/)
+  for (const locale of ['zh', 'en']) {
+    const dict = code(`src/locales/${locale}/settings.ts`)
+    assert.match(dict, /featureDescriptions/)
+    assert.match(dict, /unlimited_nodes/)
+    assert.match(dict, /security_audit/)
+  }
+  assert.ok(code('src/locales/zh/settings.ts').includes('"security_audit": "云端安全检查"'))
+  assert.ok(!code('src/locales/zh/settings.ts').includes('"security_audit": "安全审计增强"'))
 })
 
 test('隐私数据共享只在弹框，开关仍由 BasicSettings 的唯一 consent 写路径处理', () => {

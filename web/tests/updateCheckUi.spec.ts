@@ -172,16 +172,16 @@ test('拉取失败/超时静默跳过：条目保持空、无异常外泄、cons
   }
 })
 
-test('接线钉：版本行徽标经 AccessibleLink 键盘可达，文案与弹框打开动作齐备', () => {
-  const src = code('src/views/settings/BasicSettings.vue')
-  const badge = section(src, '<SectionCard class="info-card" :title="t(\'app.settings.basic.system.title\')">', '</SectionCard>')
-  assert.ok(badge.includes('<StatusTag tone="info">{{ appVersion }}</StatusTag>'), '版本行原样保留')
+test('接线钉：合并卡版本行徽标经 AccessibleLink 键盘可达，文案与弹框打开动作齐备', () => {
+  const src = code('src/components/settings/AppUpgradePanel.vue')
+  const badge = section(src, 'appUpgrade.currentVersion', 'appUpgrade.targetVersion')
+  assert.ok(badge.includes('<StatusTag tone="info">{{ currentVersion ||'), '版本行使用合并后的唯一当前版本')
   assert.ok(badge.includes('v-if="updateAvailable"'), '徽标仅在有更新时渲染')
   assert.ok(badge.includes('<AccessibleLink'), '徽标必须是键盘可达组件（AccessibleLink）')
-  assert.ok(badge.includes('@click="openUpdateDialog"'), '点击打开弹框')
-  // 徽标文案词条化（badgeHint 参数化 title/version）：调用点钉键 + zh 母本钉原文。
+  assert.ok(badge.includes('@click="emit(\'open-update\')"'), '点击打开宿主的发布说明弹框')
   assert.ok(badge.includes("t('app.settings.basic.update.badgeHint'") && badge.includes('version: updateBadgeVersion'), '徽标文案走 badgeHint 词条（title/version 参数化）')
   assert.ok(code('src/locales/zh/settings.ts').includes('"badgeHint": "{title} {version}，点击查看"'), '徽标原文必须在 zh 母本词条中')
+  assert.ok(code('src/views/settings/BasicSettings.vue').includes('@open-update="openUpdateDialog"'))
 })
 
 test('接线钉：弹框 = DialogHeader + el-tabs，无更新内容的 tab 隐藏，说明插值渲染', () => {

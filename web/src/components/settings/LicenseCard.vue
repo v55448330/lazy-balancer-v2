@@ -22,7 +22,7 @@
 
     <el-dialog
       v-model="licenseDialogVisible"
-      width="min(960px, 94vw)"
+      width="min(1200px, 94vw)"
       class="dlg-form"
       destroy-on-close
       :close-on-click-modal="false"
@@ -32,6 +32,8 @@
       </template>
 
       <el-alert v-if="status.update_service_expired === true" type="warning" :closable="false" show-icon class="mb12" :title="t('app.settings.license.updateServiceExpiredNotice')" />
+      <div class="license-dialog-layout">
+      <div class="license-controls">
       <div class="license-summary">
         <FormRow :label="t('app.settings.license.edition')">
           <div class="license-inline">
@@ -107,6 +109,65 @@
         </FormRow>
       </div>
 
+      <div v-if="isProLicense" class="managed-defense">
+        <div class="license-section-head">
+          <DialogSectionHeader :title="t('app.settings.license.managedDefense.title')" />
+          <el-button size="small" :loading="syncing" :disabled="busy || !managedDefenseLicensed || status.update_service_expired" @click="emit('sync')">
+            {{ t('app.settings.license.managedDefense.syncNow') }}
+          </el-button>
+        </div>
+        <FormRow :label="t('app.settings.license.managedDefense.policyVersion')">
+          <span class="license-code">{{ overview.managed_defense?.policy_version || '—' }}</span>
+        </FormRow>
+        <FormRow v-for="content in managedContentRows" :key="content.key" :label="content.label">
+          <div class="managed-content">
+            <span>{{ content.value.version || '—' }}</span>
+            <span class="license-secondary">{{ t('app.settings.license.managedDefense.lastKnownGood') }}: {{ content.value.last_known_good_version || '—' }}</span>
+            <StatusTag v-if="content.value.error_code" tone="danger">{{ managedDefenseErrorLabel(content.value.error_code) }}</StatusTag>
+          </div>
+        </FormRow>
+        <FormNote v-if="!managedDefenseLicensed" block><p>{{ t('app.settings.license.managedDefenseUnavailable') }}</p></FormNote>
+      </div>
+
+      </div>
+
+      <div class="license-catalog">
+        <DialogSectionHeader :title="isProLicense ? t('app.settings.license.activeEntitlements') : t('app.settings.license.capabilityTitle')" />
+        <FormNote block><p>{{ t('app.settings.license.capabilitySubtitle') }}</p></FormNote>
+        <section v-if="nodeFeatures.length" class="license-feature-group">
+          <h3 class="license-feature-group-title">{{ t('app.settings.license.nodeGroup') }}</h3>
+          <div class="license-features">
+            <div v-for="feature in nodeFeatures" :key="feature.key" class="license-feature">
+              <div class="license-feature-text">
+                <span class="license-feature-name">{{ featureLabel(feature.key) }}</span>
+                <span class="license-feature-description">{{ featureDescription(feature.key) }}</span>
+              </div>
+              <StatusTag v-if="!snapshotConfirmed" tone="info">{{ featureStateLabel(feature) }}</StatusTag>
+              <StatusTag v-else-if="!isProLicense" tone="primary">{{ featureStateLabel(feature) }}</StatusTag>
+              <StatusTag v-else :tone="boolTone(feature.enabled)">{{ featureStateLabel(feature) }}</StatusTag>
+            </div>
+          </div>
+        </section>
+        <section v-if="cloudFeatures.length" class="license-feature-group">
+          <h3 class="license-feature-group-title">{{ t('app.settings.license.cloudGroup') }}</h3>
+          <div class="license-features">
+            <div v-for="feature in cloudFeatures" :key="feature.key" class="license-feature">
+              <div class="license-feature-text">
+                <span class="license-feature-name">{{ featureLabel(feature.key) }}</span>
+                <span class="license-feature-description">{{ featureDescription(feature.key) }}</span>
+                <span v-if="feature.key === 'cloud_mgmt'" class="license-feature-includes">
+                  <span v-for="capability in cloudMgmtCapabilities" :key="capability">{{ capabilityLabel(capability) }}</span>
+                </span>
+              </div>
+              <StatusTag v-if="!snapshotConfirmed" tone="info">{{ featureStateLabel(feature) }}</StatusTag>
+              <StatusTag v-else-if="!isProLicense" tone="primary">{{ featureStateLabel(feature) }}</StatusTag>
+              <StatusTag v-else :tone="boolTone(feature.enabled)">{{ featureStateLabel(feature) }}</StatusTag>
+            </div>
+          </div>
+        </section>
+      </div>
+      </div>
+
       <div v-if="isProLicense" class="license-privacy">
         <DialogSectionHeader :title="t('app.settings.license.privacyTitle')" />
         <FormRow :label="t('app.settings.license.crowdDataLabel')">
@@ -128,49 +189,6 @@
             <p v-if="crowdConsentRecord">{{ t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.consented_at), version: crowdConsentRecord.version }) }}</p>
           </FormNote>
         </FormRow>
-      </div>
-
-      <div v-if="isProLicense" class="managed-defense">
-        <div class="license-section-head">
-          <DialogSectionHeader :title="t('app.settings.license.managedDefense.title')" />
-          <el-button size="small" :loading="syncing" :disabled="busy || !managedDefenseLicensed || status.update_service_expired" @click="emit('sync')">
-            {{ t('app.settings.license.managedDefense.syncNow') }}
-          </el-button>
-        </div>
-        <FormRow :label="t('app.settings.license.managedDefense.policyVersion')">
-          <span class="license-code">{{ overview.managed_defense?.policy_version || '—' }}</span>
-        </FormRow>
-        <FormRow v-for="content in managedContentRows" :key="content.key" :label="content.label">
-          <div class="managed-content">
-            <span>{{ content.value.version || '—' }}</span>
-            <span class="license-secondary">{{ t('app.settings.license.managedDefense.lastKnownGood') }}: {{ content.value.last_known_good_version || '—' }}</span>
-            <StatusTag v-if="content.value.error_code" tone="danger">{{ managedDefenseErrorLabel(content.value.error_code) }}</StatusTag>
-          </div>
-        </FormRow>
-        <FormNote v-if="!managedDefenseLicensed" block><p>{{ t('app.settings.license.managedDefenseUnavailable') }}</p></FormNote>
-      </div>
-
-      <div class="license-catalog">
-        <div class="license-section-head">
-          <DialogSectionHeader :title="isProLicense ? t('app.settings.license.activeEntitlements') : t('app.settings.license.capabilityTitle')" />
-          <el-button v-if="!isProLicense" size="small" link type="primary" :aria-expanded="catalogPreviewOpen" @click="catalogPreviewOpen = !catalogPreviewOpen">
-            {{ catalogPreviewOpen ? t('app.settings.license.hideFeatures') : t('app.settings.license.previewFeatures') }}
-          </el-button>
-        </div>
-        <div v-if="isProLicense || catalogPreviewOpen" class="license-features">
-          <div v-for="feature in featureCatalog" :key="feature.key" class="license-feature">
-            <div class="license-feature-text">
-              <span>{{ featureLabel(feature.key) }}</span>
-              <span class="license-feature-scope">{{ t(feature.scope === 'cloud' ? 'app.settings.license.scopeCloud' : 'app.settings.license.scopeNode') }}</span>
-              <span v-if="feature.key === 'cloud_mgmt'" class="license-feature-includes">
-                <span v-for="capability in cloudMgmtCapabilities" :key="capability">{{ capabilityLabel(capability) }}</span>
-              </span>
-            </div>
-            <StatusTag v-if="!snapshotConfirmed" tone="info">{{ featureStateLabel(feature) }}</StatusTag>
-            <StatusTag v-else-if="!isProLicense" tone="primary">{{ featureStateLabel(feature) }}</StatusTag>
-            <StatusTag v-else :tone="boolTone(feature.enabled)">{{ featureStateLabel(feature) }}</StatusTag>
-          </div>
-        </div>
       </div>
 
       <template #footer>
@@ -242,7 +260,6 @@ const emit = defineEmits<{
 const { t, tm } = useI18n()
 const offlineInput = ref<HTMLInputElement | null>(null)
 const licenseDialogVisible = ref(false)
-const catalogPreviewOpen = ref(false)
 const status = computed(() => props.overview.status)
 const isProLicense = computed(() => status.value.edition === 'pro' && status.value.active === true)
 const cloudManagementLicensed = computed(() => isProLicense.value && licenseFeatureEnabled(props.overview, 'cloud_mgmt'))
@@ -257,9 +274,11 @@ const stateNote = computed(() => {
 const termLabel = computed(() => status.value.term_type === 'perpetual' ? t('app.settings.license.termPerpetual') : t('app.settings.license.termAnnual'))
 const expiryLabel = computed(() => status.value.expires_at ? formatDate(status.value.expires_at) : t('app.settings.license.noExpiry'))
 const licenseEditionForTone = computed(() => props.snapshotConfirmed ? status.value.edition : null)
-const featureCatalog = computed<LicenseFeatureCatalogEntry[]>(() => featureCatalogEntries(props.overview))
+const featureCatalog = computed<LicenseFeatureCatalogEntry[]>(() => featureCatalogEntries(props.overview).filter((entry) => entry.key !== 'crowd_telemetry'))
+const nodeFeatures = computed(() => featureCatalog.value.filter((entry) => entry.scope === 'node'))
+const cloudFeatures = computed(() => featureCatalog.value.filter((entry) => entry.scope === 'cloud'))
 
-// 社区版只预览真实目录；未知快照不得被误画成未授权，专业版才显示实际授权项。
+// 社区版与专业版都常显真实目录；未知快照不误画成未授权，隐私共享不进入收益目录。
 const featureStateLabel = (feature: LicenseFeatureCatalogEntry): string => {
   if (!props.snapshotConfirmed) return t('app.settings.license.featureUnknown')
   if (!isProLicense.value) return t('app.settings.license.featurePreview')
@@ -268,6 +287,11 @@ const featureStateLabel = (feature: LicenseFeatureCatalogEntry): string => {
 const featureLabel = (feature: LicenseFeature): string => {
   const names = tm('app.settings.license.featureNames') as Record<string, string>
   return Object.prototype.hasOwnProperty.call(names, feature) ? names[feature] : feature
+}
+
+const featureDescription = (feature: LicenseFeature): string => {
+  const descriptions = tm('app.settings.license.featureDescriptions') as Record<string, string>
+  return Object.prototype.hasOwnProperty.call(descriptions, feature) ? descriptions[feature] : ''
 }
 
 const cloudMgmtCapabilities = ['cloud_backup', 'managed_nodes', 'cloud_connection'] as const
@@ -309,8 +333,11 @@ const onOfflineFile = (event: Event): void => {
 </script>
 
 <style scoped>
+.license-dialog-layout { display: grid; grid-template-columns: minmax(280px, .85fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
+.license-controls { min-width: 0; padding-right: 24px; border-right: 1px solid var(--border-subtle); }
 .license-summary, .license-cloud, .license-privacy, .managed-defense { padding: 4px 0; }
-.license-cloud, .license-privacy, .managed-defense, .license-catalog { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
+.license-cloud, .license-privacy, .managed-defense { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
+.license-catalog { min-width: 0; padding: 4px 0; }
 .license-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .license-secondary { color: var(--text-muted); font-size: 12px; }
 .license-code { overflow-wrap: anywhere; }
@@ -318,17 +345,21 @@ const onOfflineFile = (event: Event): void => {
 .license-activation-actions { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .license-activation-actions .el-button + .el-button { margin-left: 0; }
 .license-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.license-features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; margin-top: 12px; }
-.license-feature { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
+.license-feature-group + .license-feature-group { margin-top: 20px; }
+.license-feature-group-title { margin: 0 0 8px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.license-features { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+.license-feature { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-height: 48px; padding: 12px 0; border-bottom: 1px solid var(--border-subtle); }
 .license-feature-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
-.license-feature-scope, .license-feature-includes { color: var(--text-muted); font-size: 12px; }
+.license-feature-name { color: var(--text-regular); font-weight: 600; }
+.license-feature-description, .license-feature-includes { color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
 .license-feature-includes { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .managed-content { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .license-dialog-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .license-dialog-footer .el-button + .el-button { margin-left: 0; }
 .license-file-input { display: none; }
 
-@media (max-width: 768px) {
-  .license-features { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 900px) {
+  .license-dialog-layout { grid-template-columns: minmax(0, 1fr); }
+  .license-controls { padding-right: 0; padding-bottom: 16px; border-right: 0; border-bottom: 1px solid var(--border-subtle); }
 }
 </style>

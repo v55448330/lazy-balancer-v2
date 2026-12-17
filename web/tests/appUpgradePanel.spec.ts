@@ -19,6 +19,11 @@ test('AppUpgradePanel keeps signed preflight, real stages and visibility polling
   assert.match(panel, /localizedKey\(displayKey\)/)
   assert.match(panel, /upgrade\.downtimeNotice/)
   assert.match(panel, /helper_required/)
+  assert.match(panel, /currentVersion\?: string/)
+  assert.match(panel, /updateAvailable\?: boolean/)
+  assert.match(panel, /updateBadgeVersion\?: string/)
+  assert.match(panel, /emit\('open-update'\)/)
+  assert.doesNotMatch(code('src/views/settings/BasicSettings.vue'), /basic\.system\.title/)
   assert.equal((panel.match(/<el-button\b/g) || []).length, (panel.match(/<el-button\b[^>]*\bsize="small"/g) || []).length)
 
   const mutated = panel.replace('createVisibilityIntervals(', 'notPolled(')

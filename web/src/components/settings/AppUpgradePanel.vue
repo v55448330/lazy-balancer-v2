@@ -11,8 +11,11 @@
     <el-alert v-if="actionErrorKey" type="error" :closable="false" show-icon :title="localizedKey(actionErrorKey)" class="upgrade-alert" />
 
     <div class="upgrade-summary" aria-live="polite">
-      <FormRow :label="t('app.settings.appUpgrade.currentVersion')">
-        <span>{{ overview.release.current_version || status.current_version || '—' }}</span>
+      <FormRow class="upgrade-current-row" :label="t('app.settings.appUpgrade.currentVersion')">
+        <div class="upgrade-current">
+          <StatusTag tone="info">{{ currentVersion || overview.release.current_version || status.current_version || '—' }}</StatusTag>
+          <AccessibleLink v-if="updateAvailable" type="warning" size="small" @click="emit('open-update')">{{ t('app.settings.basic.update.badgeHint', { title: t('app.settings.basic.update.title'), version: updateBadgeVersion }) }}</AccessibleLink>
+        </div>
       </FormRow>
       <FormRow :label="t('app.settings.appUpgrade.targetVersion')">
         <span>{{ status.target_version || overview.release.latest_version || '—' }}</span>
@@ -58,6 +61,7 @@ import { Download } from '@element-plus/icons-vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import FormRow from '@/components/common/FormRow.vue'
+import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
@@ -70,7 +74,13 @@ import { mfaAwareSuccess } from '@/utils/api'
 import { stateTone } from '@/utils/statusTone'
 
 defineOptions({ name: 'AppUpgradePanel' })
-const props = withDefaults(defineProps<{ disabled?: boolean }>(), { disabled: false })
+const props = withDefaults(defineProps<{
+  disabled?: boolean
+  currentVersion?: string
+  updateAvailable?: boolean
+  updateBadgeVersion?: string
+}>(), { disabled: false, currentVersion: '', updateAvailable: false, updateBadgeVersion: '' })
+const emit = defineEmits<{ (e: 'open-update'): void }>()
 const disabled = computed(() => props.disabled)
 
 const { t, te } = useI18n()
@@ -148,11 +158,14 @@ onUnmounted(() => polling.stop())
 </script>
 
 <style scoped>
-.upgrade-summary { padding: 4px 0; }
+.upgrade-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; padding: 4px 0; }
+.upgrade-current-row { grid-column: 1 / -1; }
+.upgrade-current { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .upgrade-alert { margin-top: 12px; }
 .upgrade-preflight { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
 .upgrade-digest { overflow-wrap: anywhere; }
 .upgrade-checks { margin: 8px 0 16px; }
 .upgrade-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .upgrade-actions .el-button + .el-button { margin-left: 0; }
+@media (max-width: 640px) { .upgrade-summary { grid-template-columns: minmax(0, 1fr); } }
 </style>

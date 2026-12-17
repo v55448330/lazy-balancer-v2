@@ -38,11 +38,11 @@ export default {
           cloud_connection: '云端连接',
         },
         featureNames: {
-          commercial_waf: '托管防护服务规则包',
-          commercial_ip: '托管防护服务 IP 情报',
-          cloud_mgmt: '云端管理',
+          commercial_waf: '托管 WAF 规则库',
+          commercial_ip: '实时 IP 威胁情报',
+          cloud_mgmt: '多集群云管理',
           security_audit: '云端安全检查',
-          crowd_telemetry: '自愿威胁数据共享',
+          crowd_telemetry: '威胁情报共享',
         },
         managedDefense: {
           title: '托管防护服务',
