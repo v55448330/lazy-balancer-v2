@@ -661,11 +661,11 @@ type ipListRow struct {
 	TrustedProxyScope string `json:"trusted_proxy_scope,omitempty"`
 }
 
-// loadIPListRefPolicies 一次查询全部策略的两列 refs 并在 Go 侧解析引用关系。
+// loadIPListRefPolicies 一次查询全部策略的名单引用列并在 Go 侧解析引用关系。
 // 刻意不用 SQL LIKE（"5" 会命中 "[15]"、"[51]"——15 误报对 5 的假阳性），
 // JSON 解析是唯一精确口径。
 func loadIPListRefPolicies() (map[int64][]ipListRefPolicy, error) {
-	rows, err := db.DB.Query("SELECT id, COALESCE(name,''), COALESCE(enabled,0), COALESCE(ip_acl_list_refs,'[]'), COALESCE(ip_whitelist_refs,'[]'), COALESCE(crs_excluded_rules,'[]'), COALESCE(is_default_policy,0) FROM security_policies")
+	rows, err := db.DB.Query("SELECT id, COALESCE(name,''), COALESCE(enabled,0), COALESCE(ip_acl_list_refs,'[]'), COALESCE(ip_whitelist_refs,'[]'), COALESCE(crs_excluded_rules,'[]'), COALESCE(rule_pack_refs,'[]'), COALESCE(is_default_policy,0) FROM security_policies")
 	if err != nil {
 		return nil, err
 	}
@@ -673,8 +673,8 @@ func loadIPListRefPolicies() (map[int64][]ipListRefPolicy, error) {
 	refs := make(map[int64][]ipListRefPolicy)
 	for rows.Next() {
 		var policyID, enabled, isDefault int
-		var policyName, aclRefs, wlRefs, crsExcluded string
-		if err := rows.Scan(&policyID, &policyName, &enabled, &aclRefs, &wlRefs, &crsExcluded, &isDefault); err != nil {
+		var policyName, aclRefs, wlRefs, crsExcluded, rulePackRefs string
+		if err := rows.Scan(&policyID, &policyName, &enabled, &aclRefs, &wlRefs, &crsExcluded, &rulePackRefs, &isDefault); err != nil {
 			return nil, err
 		}
 		ref := ipListRefPolicy{ID: policyID, Name: policyName, NameKey: defaultPresetPolicyKey(isDefault != 0, policyName), Enabled: enabled != 0}
@@ -692,6 +692,17 @@ func loadIPListRefPolicies() (map[int64][]ipListRefPolicy, error) {
 		}
 		// 补排除条目 listRefs 面（409 守卫已覆盖，仅补展示口径）。
 		for _, listID := range crsExcludedListRefs(crsExcluded) {
+			if _, dup := seenList[listID]; dup {
+				continue
+			}
+			seenList[listID] = struct{}{}
+			refs[listID] = append(refs[listID], ref)
+		}
+		selections, err := services.ParseRulePackSelections(rulePackRefsOrDefault(rulePackRefs))
+		if err != nil {
+			return nil, err
+		}
+		for _, listID := range services.RulePackIPListRefs(selections) {
 			if _, dup := seenList[listID]; dup {
 				continue
 			}
@@ -1345,7 +1356,7 @@ func (h *Handlers) DeleteIPList(c *gin.Context) {
 	// DeleteSecurityCustomRule/DeleteSecurityBlockPage 同口径——禁用策略的
 	// 悬空引用由重启用门兜底（重启用按有效形态过
 	// validateIPListRefsExistence，禁用期间被删的列表不得静默激活）。
-	rows, err := tx.QueryContext(caddyWriteCtx(c), "SELECT id, COALESCE(ip_acl_list_refs,'[]'), COALESCE(ip_whitelist_refs,'[]'), COALESCE(crs_excluded_rules,'[]') FROM security_policies WHERE enabled=1")
+	rows, err := tx.QueryContext(caddyWriteCtx(c), "SELECT id, COALESCE(ip_acl_list_refs,'[]'), COALESCE(ip_whitelist_refs,'[]'), COALESCE(crs_excluded_rules,'[]'), COALESCE(rule_pack_refs,'[]') FROM security_policies WHERE enabled=1")
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 		return
@@ -1353,8 +1364,8 @@ func (h *Handlers) DeleteIPList(c *gin.Context) {
 	referencingPolicyIDs := make(map[int64]struct{})
 	for rows.Next() {
 		var policyID int64
-		var aclRefs, wlRefs, crsExcluded string
-		if err := rows.Scan(&policyID, &aclRefs, &wlRefs, &crsExcluded); err != nil {
+		var aclRefs, wlRefs, crsExcluded, rulePackRefs string
+		if err := rows.Scan(&policyID, &aclRefs, &wlRefs, &crsExcluded, &rulePackRefs); err != nil {
 			rows.Close()
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 			return
@@ -1369,6 +1380,17 @@ func (h *Handlers) DeleteIPList(c *gin.Context) {
 		// crs_excluded_rules 作用域条目的 listRefs 同为引用（JSON 对象数组，
 		// 读侧双格式归一后收集；旧 []string 格式恒无引用）。
 		for _, refID := range crsExcludedListRefs(crsExcluded) {
+			if refID == listID {
+				referencingPolicyIDs[policyID] = struct{}{}
+			}
+		}
+		selections, parseErr := services.ParseRulePackSelections(rulePackRefsOrDefault(rulePackRefs))
+		if parseErr != nil {
+			rows.Close()
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", parseErr))
+			return
+		}
+		for _, refID := range services.RulePackIPListRefs(selections) {
 			if refID == listID {
 				referencingPolicyIDs[policyID] = struct{}{}
 			}

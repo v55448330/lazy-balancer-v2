@@ -1,5 +1,5 @@
 // 专业版可选服务引导（DESIGN_SPEC §27.46 DS-DG-13）。
-// 弹框只产出明确选择；云服务经宿主 cloud-opt-in，众包必须再过既有同意文本。
+// 弹框只产出明确选择；云服务与众包分别进入独立隐私同意弹框。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { code, section } from './_helpers.ts'
@@ -20,27 +20,37 @@ test('弹框无请求副作用：云服务与众包默认不选，明确保存/�
   assert.match(src, /proOnboarding\.confirm/)
 })
 
-test('有效专业版激活/离线导入后主动引导，同步首次出现按本地标记提示一次', () => {
+test('仅首次 Community→Pro 激活应答提供引导，登录与同步快照不触发', () => {
   const src = basic()
-  assert.match(src, /safeLocalStorageGet\(PRO_ONBOARDING_STORAGE_KEY\)/)
   assert.match(src, /safeLocalStorageSet\(PRO_ONBOARDING_STORAGE_KEY, 'seen'\)/)
-  const load = section(src, 'const loadLicenseSnapshot = async', 'const emptyCrowdState')
-  assert.match(load, /const wasPro = isProLicense\.value/)
-  assert.match(load, /pro && !wasPro/)
-  assert.match(load, /openProOnboarding\(\)/)
-  assert.match(section(src, 'const activate = async', 'const onOfflineFile = async'), /openProOnboarding\(\)/)
-  assert.match(section(src, 'const onOfflineFile = async', 'const sync = async'), /openProOnboarding\(\)/)
+  const load = section(src, 'const loadLicenseSnapshot = async', 'const activating = ref')
+  assert.doesNotMatch(load, /proOnboarding|PRO_ONBOARDING_STORAGE_KEY/)
+  for (const [start, end] of [['const activate = async', 'const onOfflineFile = async'], ['const onOfflineFile = async', 'const sync = async']] as const) {
+    const action = section(src, start, end)
+    assert.match(action, /offerProOnboarding\(res\.data\)/)
+    assert.doesNotMatch(action, /proOnboardingVisible\.value = true/)
+  }
 })
 
-test('保存选择：只有显式勾选云服务才 PUT；众包转既有同意弹框，不直接开启', () => {
+test('关闭引导后重新激活不重复弹出，seen 读取只位于真实激活引导门', () => {
+  const src = basic()
+  assert.match(src, /import \{ safeLocalStorageGet, safeLocalStorageSet \} from '@\/utils\/safeWebStorage'/)
+  const offer = section(src, 'const offerProOnboarding =', 'const confirmProOnboarding =')
+  assert.match(offer, /shouldOfferProOnboarding\(data\)/, '必须先由激活应答证明是首次 Community→Pro')
+  assert.match(offer, /safeLocalStorageGet\(PRO_ONBOARDING_STORAGE_KEY\) === 'seen'/, '已关闭/保存过引导时不得重复弹出')
+  assert.match(offer, /proOnboardingVisible\.value = true/)
+  assert.doesNotMatch(section(src, 'const loadLicenseSnapshot = async', 'const activating = ref'), /safeLocalStorageGet|offerProOnboarding/)
+})
+
+test('保存选择不直接写服务开关，云服务与众包分别进入独立同意弹框', () => {
   const src = basic()
   const confirm = section(src, 'const confirmProOnboarding = async', 'const dismissProOnboarding')
   assert.match(confirm, /if \(proOnboardingSaving\.value\) return/)
-  assert.match(confirm, /const cloudChanged = choices\.cloud && !licenseOverview\.value\?\.cloud_opt_in/)
-  assert.match(confirm, /if \(cloudChanged\) await request\.put\('\/license\/cloud-opt-in', \{ enabled: true \}\)/)
-  assert.match(confirm, /choices\.crowd && !crowdState\.value\.opt_in/)
-  assert.match(confirm, /openCrowdConsentDialog\(false\)/)
-  assert.doesNotMatch(confirm, /crowd-telemetry/)
+  assert.match(confirm, /const cloudChanged = choices\.cloud && !licenseOverview\.value\.cloud_opt_in/)
+  assert.match(confirm, /if \(cloudChanged\) openCloudConsentDialog\(false\)/)
+  assert.match(confirm, /const crowdChanged = choices\.crowd && !crowdState\.value\.opt_in/)
+  assert.match(confirm, /else if \(crowdChanged\) openCrowdConsentDialog\(false\)/)
+  assert.doesNotMatch(confirm, /request\.(put|post)/)
   const dismiss = section(src, 'const dismissProOnboarding =', 'const emptyCrowdState =')
   assert.doesNotMatch(dismiss, /request\./)
 })

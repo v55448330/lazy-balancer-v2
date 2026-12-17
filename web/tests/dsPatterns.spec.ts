@@ -302,14 +302,16 @@ test('DS-TS-3/4/5/6/7：KPI 档位、aria-pressed、域令牌隔离、减少动�
 
 test('DS-IM-3/5：导入/导出分类 chip 有 aria-pressed、确认按钮受四条件门控', () => {
   const page = code('src/views/settings/BasicSettings.vue')
-  assert.match(page, /:aria-pressed="importSections\.includes\(sec\.key\)"/)
+  const restore = code('src/components/settings/RestoreFlowDialog.vue')
+  const local = code('src/components/settings/LocalBackupRestoreDialog.vue')
+  assert.match(restore, /:aria-pressed="sections\.includes\(sec\.key\)"/)
   assert.match(page, /:aria-pressed="exportSections\.includes\(sec\.key\)"/)
   assert.match(
-    page,
-    /:disabled="!importValidation\?\.valid \|\| !importPreviewSelected \|\| backupDisabled"/,
-    '确认导入必须在「无有效校验 / 0 分类 / 只读 / 非主节点」时禁用',
+    restore,
+    /:disabled="!preview\?\.valid \|\| sections\.length === 0 \|\| validating \|\| disabled"/,
+    '确认导入必须在「无有效校验 / 0 分类 / 校验在途 / 只读 / 非主节点」时禁用',
   )
   // 文件选择：显式按钮 + 隐藏 input
-  assert.match(page, /\.import-input\s*\{\s*display:\s*none/)
-  assert.match(page, /<input ref="importInput" type="file"/)
+  assert.match(local, /\.local-restore-input\s*\{\s*display:\s*none/)
+  assert.match(local, /<input ref="fileInput" type="file"/)
 })

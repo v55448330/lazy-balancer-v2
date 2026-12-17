@@ -11,8 +11,8 @@ export default {
       secRules: {
         lib: {
           managedDefenseService: 'Managed Defense Service',
-          managedWafLibrary: 'Managed Defense Service rule packs',
-          managedIpLibrary: 'Managed Defense Service IP intelligence',
+          managedWafLibrary: 'Lazy intelligence rule library',
+          managedIpLibrary: 'Lazy threat address library',
           managedIpLibraryScope: 'Delivered by the master to every HTTP rule and IP precheck; per-rule trust and allow exemptions are unchanged, and slaves receive the same version through cluster sync',
           policyUsage: 'Policy usage and exclusions',
           notInstalled: 'Not installed',
@@ -21,9 +21,12 @@ export default {
     },
     settings: {
       license: {
-        dialogTitle: 'License & Cloud',
-        dialogSubtitle: 'Manage licensing, cloud services, privacy data sharing and managed defense content',
-        manageEntry: 'License & Cloud',
+        dialogTitle: 'License management',
+        dialogSubtitle: 'Manage license status, activation and the complete Pro capability catalog',
+        manageEntry: 'License management',
+        cloudEntry: 'Cloud & sharing',
+        cloudDialogTitle: 'Cloud services & sharing',
+        cloudDialogSubtitle: 'Manage cloud connection, content synchronization and privacy data sharing',
         cloudOptInUnavailable: 'The current license does not include cloud management; this control is read-only',
         managedDefenseUnavailable: 'The current license includes neither managed rule packs nor IP intelligence',
         privacyTitle: 'Privacy and data sharing',
@@ -38,8 +41,8 @@ export default {
           cloud_connection: 'Cloud connection',
         },
         featureNames: {
-          commercial_waf: 'Managed WAF rules',
-          commercial_ip: 'Real-time IP threat intelligence',
+          commercial_waf: 'Lazy intelligence rule library',
+          commercial_ip: 'Lazy threat address library',
           cloud_mgmt: 'Multi-cluster cloud management',
           security_audit: 'Cloud security checks',
           crowd_telemetry: 'Threat intelligence sharing',
@@ -47,8 +50,8 @@ export default {
         managedDefense: {
           title: 'Managed Defense Service',
           policyVersion: 'Policy version',
-          rulePacks: 'Rule packs',
-          ipFeed: 'IP intelligence',
+          rulePacks: 'Lazy intelligence rule library',
+          ipFeed: 'Lazy threat address library',
           lastKnownGood: 'Last-known-good',
           syncNow: 'Sync now',
           errors: {

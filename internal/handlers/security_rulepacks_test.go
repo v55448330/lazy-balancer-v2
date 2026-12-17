@@ -104,6 +104,74 @@ func TestUpdateSecurityPolicyRulePacks_writesSelectionBumpsClusterVersionAndFeed
 	}
 }
 
+func TestUpdateSecurityPolicyRulePacks_validatesAndPersistsOnlyIPListIDs(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	router := rulePackRouter(h)
+	policyID := seedRulePackPolicy(t, "managed-list-policy", "stage3")
+	useProEntitlementForRulePacks(t)
+	customID := seedHandlerIPList(t, "managed-custom", `[{"value":"198.51.100.9","remark":""}]`)
+	builtinResult, err := db.DB.Exec(`INSERT INTO security_ip_lists (name,entries,system) VALUES ('managed-builtin','[]',1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	builtinID, _ := builtinResult.LastInsertId()
+	path := fmt.Sprintf("/security/policies/%d/rule-packs", policyID)
+	body := func(listID int64) string {
+		return fmt.Sprintf(`{"rule_pack_refs":[{"pack_id":"pack-a","excluded_rules":[{"rule_id":"98101","listRefs":[%d]}]}]}`, listID)
+	}
+	cases := map[string]struct {
+		listID     int64
+		wantReason string
+	}{
+		"不存在":  {listID: 424242, wantReason: "不存在的 IP 列表"},
+		"内置名单": {listID: builtinID, wantReason: "内置"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			before := clusterVersionForTest(t)
+			code, _, message := licenseCall(t, router, http.MethodPut, path, body(tc.listID))
+			if code != http.StatusBadRequest || !strings.HasPrefix(message[0], "security.rulePackRefsInvalid") || !strings.Contains(strings.Join(message, " "), tc.wantReason) {
+				t.Fatalf("status=%d message=%v, want stable rulePackRefsInvalid with reason %q", code, message, tc.wantReason)
+			}
+			if clusterVersionForTest(t) != before || storedRulePackRefs(t, policyID) != "[]" {
+				t.Fatal("rejected references must not write or bump cluster version")
+			}
+		})
+	}
+
+	code, _, message := licenseCall(t, router, http.MethodPut, path, body(customID))
+	if code != http.StatusOK {
+		t.Fatalf("valid custom list status=%d message=%v", code, message)
+	}
+	want := fmt.Sprintf(`[{"pack_id":"pack-a","excluded_rules":[{"rule_id":"98101","listRefs":[%d]}]}]`, customID)
+	if got := storedRulePackRefs(t, policyID); got != want {
+		t.Fatalf("stored refs=%q, want IDs only %q", got, want)
+	}
+}
+
+func TestDeleteIPList_blockedByManagedRuleExclusionListRef(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	router := rulePackRouter(h)
+	router.DELETE("/security/ip-lists/:id", h.DeleteIPList)
+	listID := seedHandlerIPList(t, "managed-delete-guard", `[{"value":"198.51.100.9","remark":""}]`)
+	refs := fmt.Sprintf(`[{"pack_id":"pack-a","excluded_rules":[{"rule_id":"98101","listRefs":[%d]}]}]`, listID)
+	if _, err := db.DB.Exec(`INSERT INTO security_policies (name,mode,enabled,rule_pack_refs) VALUES ('managed-ref','blocking',1,?)`, refs); err != nil {
+		t.Fatal(err)
+	}
+	referenceView, err := loadIPListRefPolicies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if policies := referenceView[listID]; len(policies) != 1 || policies[0].Name != "managed-ref" {
+		t.Fatalf("managed exclusion must appear in list reference view: %+v", policies)
+	}
+
+	response := deleteRequest(t, router, fmt.Sprintf("/security/ip-lists/%d", listID))
+	if response.Code != http.StatusConflict {
+		t.Fatalf("referenced managed exclusion list deletion status=%d body=%s, want 409", response.Code, response.Body.String())
+	}
+}
+
 func TestUpdateSecurityPolicyRulePacks_refusesWhatItMust(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	router := rulePackRouter(h)
@@ -125,6 +193,10 @@ func TestUpdateSecurityPolicyRulePacks_refusesWhatItMust(t *testing.T) {
 		"社区版写非空选择":   {arrange: func(t *testing.T) { useCommunityEntitlement(t) }, path: path(wafID), body: nonEmpty, wantCode: http.StatusForbidden, wantKey: "security.rulePackProFeatureRequired"},
 		"载荷不是选择数组":   {arrange: func(t *testing.T) { useProEntitlementForRulePacks(t) }, path: path(wafID), body: `{"rule_pack_refs":{"pack_id":"x"}}`, wantCode: http.StatusBadRequest, wantKey: "security.rulePackRefsInvalid"},
 		"载荷夹带未知字段":   {arrange: func(t *testing.T) { useProEntitlementForRulePacks(t) }, path: path(wafID), body: `{"rule_pack_refs":[{"pack_id":"a","rules":[]}]}`, wantCode: http.StatusBadRequest, wantKey: "security.rulePackRefsInvalid"},
+		"显式空 IP 作用域": {arrange: func(t *testing.T) { useProEntitlementForRulePacks(t) }, path: path(wafID), body: `{"rule_pack_refs":[{"pack_id":"a","excluded_rules":[{"rule_id":"98101","client_ip":""}]}]}`, wantCode: http.StatusBadRequest, wantKey: "security.rulePackRefsInvalid"},
+		"显式空名单作用域":   {arrange: func(t *testing.T) { useProEntitlementForRulePacks(t) }, path: path(wafID), body: `{"rule_pack_refs":[{"pack_id":"a","excluded_rules":[{"rule_id":"98101","listRefs":[]}]}]}`, wantCode: http.StatusBadRequest, wantKey: "security.rulePackRefsInvalid"},
+		"显式空路径作用域":   {arrange: func(t *testing.T) { useProEntitlementForRulePacks(t) }, path: path(wafID), body: `{"rule_pack_refs":[{"pack_id":"a","excluded_rules":[{"rule_id":"98101","path_prefix":""}]}]}`, wantCode: http.StatusBadRequest, wantKey: "security.rulePackRefsInvalid"},
+		"第二个 IP 非法":  {arrange: func(t *testing.T) { useProEntitlementForRulePacks(t) }, path: path(wafID), body: `{"rule_pack_refs":[{"pack_id":"a","excluded_rules":[{"rule_id":"98101","client_ip":"192.0.2.1,bad-ip"}]}]}`, wantCode: http.StatusBadRequest, wantKey: "security.rulePackRefsInvalid"},
 		"从节点（主节点写门）": {arrange: func(t *testing.T) { useProEntitlementForRulePacks(t); demoteNode(t) }, path: path(wafID), body: nonEmpty, wantCode: http.StatusForbidden, wantKey: "cluster."},
 	}
 	for name, tc := range cases {

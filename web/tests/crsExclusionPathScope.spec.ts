@@ -168,16 +168,17 @@ test('目录加载（rule-index 端点）：失败静默降级 → 重试成功�
 // ── D. 视图接线钉 ──
 
 const page = code('src/views/security/SecurityPolicies.vue')
+const editor = code('src/components/security/RuleExclusionEditor.vue')
 
 test('scope radios 新增路径 URI 选项，行内 path 输入框（前缀匹配提示 + 256 上限）', () => {
-  const radios = section(page, '<el-radio-group v-model="row.scope"', '</el-radio-group>')
+  const radios = section(editor, '<el-radio-group v-model="row.scope"', '</el-radio-group>')
   // i18n 后:选项文案为词条插值,value 契约值不变
   assert.match(radios, /<el-radio value="all">\{\{ t\('app\.security\.policies\.waf\.scopeAll'\) \}\}<\/el-radio>/, '旧选项回归钉')
   assert.match(radios, /<el-radio value="ip">\{\{ t\('app\.security\.policies\.waf\.scopeIp'\) \}\}<\/el-radio>/, '旧选项回归钉')
   assert.match(radios, /<el-radio value="list">\{\{ t\('app\.security\.policies\.waf\.scopeList'\) \}\}<\/el-radio>/, '旧选项回归钉')
   assert.match(radios, /<el-radio value="path">\{\{ t\('app\.security\.policies\.waf\.scopePath'\) \}\}<\/el-radio>/)
 
-  const pathInput = section(page, 'v-else-if="row.scope === \'path\'"', '/>')
+  const pathInput = section(editor, 'v-if="row.scope === \'path\' ||', '/>')
   assert.match(pathInput, /v-model="row\.path"/)
   // i18n 后双钉:占位符钉键,zh 母本钉原文(前缀匹配语义披露)
   assert.match(pathInput, /:placeholder="t\('app\.security\.policies\.waf\.pathPlaceholder'\)"/)
@@ -211,9 +212,11 @@ test('校验与作用域切换：path 作用域必填路径；切换清残留对
   assert.match(validate, /t\('app\.security\.policies\.msg\.exclusionNoIp'/, '旧校验回归钉')
   assert.match(validate, /t\('app\.security\.policies\.msg\.exclusionNoList'/, '旧校验回归钉')
 
-  const scopeChange = member(page, 'const onScopeChange')
+  const scopeChange = member(editor, 'const onScopeChange')
   assert.match(scopeChange, /row\.path = ''/, '离开 path 作用域必须清残留路径')
-  assert.match(scopeChange, /else \{ row\.ips = \[\]; row\.listRefs = \[\] \}/, '进入 path 作用域清 IP/列表残留')
+  assert.match(scopeChange, /else if \(row\.scope === 'path'\) \{ row\.ips = \[\]; row\.listRefs = \[\] \}/, '进入 path 作用域清 IP/列表残留')
+  assert.match(scopeChange, /else if \(row\.scope === 'path_ip'\) \{ row\.listRefs = \[\] \}/, 'path+IP 仅清名单条件，保留路径与 IP')
+  assert.match(scopeChange, /else if \(row\.scope === 'path_list'\) \{ row\.ips = \[\] \}/, 'path+list 仅清直接 IP 条件，保留路径与名单')
   // 待校验行判定含 path（只填路径的行必须走校验门）
   const filled = section(page, 'const isFilledExclusionRow', '\nconst validateExcludedRules')
   assert.match(filled, /row\.path/)
@@ -221,7 +224,7 @@ test('校验与作用域切换：path 作用域必填路径；切换清残留对
 
 test('tip 文案：两处作用域说明更新为 IP/IP 名单/路径', () => {
   // i18n 后:同源词条两处接线(空态提示+表尾提示),计数钉键而非字面量
-  assert.equal((page.match(/t\('app\.security\.policies\.waf\.exclusion(?:EmptyTip|TableTip)'\)/g) ?? []).length, 2, '空态提示与表尾提示同文案各一处')
+  assert.equal((`${page}\n${editor}`.match(/t\('app\.security\.policies\.waf\.exclusion(?:EmptyTip|TableTip)'\)/g) ?? []).length, 2, '空态提示与表尾提示同文案各一处')
   assert.ok(code('src/locales/zh/security.ts').includes('作用域限定排除仅对所选来源 IP、IP 名单或路径生效'), '两处 tip 的共享原文必须在 zh 母本词条中')
 })
 
@@ -237,7 +240,7 @@ test('target 自动补全：el-autocomplete 接线目录数据源，级联退役
   // 建议项两列：id 列 + 描述列（msg（file））
   assert.match(autocomplete, /crs-rule-suggestion/)
   // 级联退役：排除行单元内不再出现 el-cascader（CRS 规则组/区域选择 cascader 不在本列）
-  const rowCell = section(page, '<div class="exclusion-row-cell">', '</el-radio-group>')
+  const rowCell = section(editor, '<div class="exclusion-row-cell">', '</el-radio-group>')
   assert.doesNotMatch(rowCell, /<el-cascader/)
   assert.doesNotMatch(page, /crsExclusionCascaderProps/, '排除级联 props 必须移除')
   assert.doesNotMatch(page, /exclusionTargetPath/, '级联回填函数必须移除')
@@ -253,8 +256,8 @@ test('WAF 步骤首次进入惰性加载目录一次', () => {
   assert.match(page, /useCrsRuleDirectory\(\)/)
 })
 
-test('新增行与只读详情：addExcludedRule 带 path 空串；详情排除行披露「路径 /api/x」', () => {
-  const addRow = member(page, 'const addExcludedRule')
+test('新增行与只读详情：共享编辑器 addRow 带 path 空串；详情排除行披露「路径 /api/x」', () => {
+  const addRow = member(editor, 'const addRow')
   assert.match(addRow, /path: ''/)
 
   const detail = member(page, 'const viewPolicySections')

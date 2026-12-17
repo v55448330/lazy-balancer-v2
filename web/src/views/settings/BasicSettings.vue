@@ -161,8 +161,11 @@
       :current-version="appVersion"
       :update-available="updateAvailable"
       :update-badge-version="updateBadgeVersion"
+      :edition-label="licenseEditionLabel"
+      :edition="licenseSnapshotConfirmed ? status.edition : null"
+      :edition-active="isProLicense"
       @open-update="openUpdateDialog"
-    />
+    >
 
     <LicenseCard
       v-model:license-key="licenseKey"
@@ -185,6 +188,7 @@
       @crowd-opt-in="onCrowdToggle"
       @crowd-view-consent="openCrowdConsentDialog(true)"
     />
+    </AppUpgradePanel>
 
     <SectionCard class="info-card" :title="t('app.settings.basic.system.maintenanceTitle')">
       <template #icon><el-icon><Setting /></el-icon></template>
@@ -221,85 +225,7 @@
     </SectionCard>
     </div>
 
-    <el-dialog v-model="cloudBackupVisible" class="dlg-form" width="min(960px, 94vw)" destroy-on-close @opened="onCloudBackupOpened" @close="onCloudBackupClose">
-      <template #header>
-        <DialogHeader :icon="UploadFilled" :title="t('app.settings.cloudBackup.card')" :subtitle="t('app.settings.cloudBackup.dialogSubtitle')" />
-      </template>
-      <FormNote v-if="!isProLicense" block><p>{{ t('app.settings.cloudBackup.proHint') }}</p></FormNote>
-      <template v-else>
-      <el-alert v-if="cloudBackupLoadFailed" type="error" :closable="false" show-icon class="error-banner" :title="t('app.settings.cloudBackup.loadFailed')">
-        <el-button size="default" link type="danger" @click="fetchCloudBackupStatus">{{ t('app.settings.basic.actions.retry') }}</el-button>
-      </el-alert>
-      <el-form label-position="left" label-width="auto" class="cloud-backup-form" @submit.prevent>
-        <DialogSectionHeader :title="t('app.settings.cloudBackup.scheduleHeading')" />
-        <el-form-item :label="t('app.settings.cloudBackup.enableLabel')">
-          <el-switch v-model="cloudBackupForm.enabled" :disabled="cloudBusy || !cloudBackupLoaded" />
-          <FormNote :text="t('app.settings.cloudBackup.enableHint')" />
-        </el-form-item>
-        <el-form-item :label="t('app.settings.cloudBackup.intervalLabel')">
-          <el-select v-model="cloudBackupForm.interval_hours" :disabled="cloudBusy || !cloudBackupLoaded" style="width: var(--form-control-w-short)">
-            <el-option v-for="hours in CLOUD_BACKUP_INTERVALS" :key="hours" :value="hours" :label="hours >= 24 && hours % 24 === 0 ? t('app.settings.cloudBackup.intervalDays', { n: hours / 24 }) : t('app.settings.cloudBackup.intervalHours', { n: hours })" />
-          </el-select>
-        </el-form-item>
-        <el-form-item :label="t('app.settings.cloudBackup.keepLabel')">
-          <el-select v-model="cloudBackupForm.keep" :disabled="cloudBusy || !cloudBackupLoaded" style="width: var(--form-control-w-short)">
-            <el-option v-for="keep in CLOUD_BACKUP_KEEP" :key="keep" :value="keep" :label="t('app.settings.cloudBackup.keepCount', { n: keep })" />
-          </el-select>
-        </el-form-item>
-        <DialogSectionHeader :title="t('app.settings.cloudBackup.statusHeading')" />
-        <el-form-item :label="t('app.settings.cloudBackup.lastRunLabel')"><span>{{ cloudBackupLastRunLabel }}</span></el-form-item>
-        <el-form-item :label="t('app.settings.cloudBackup.lastResultLabel')"><StatusTag :tone="backupResultTone(cloudBackupStatus?.last_result)">{{ cloudBackupLastResultLabel }}</StatusTag></el-form-item>
-        <el-form-item :label="t('app.settings.cloudBackup.nextRunLabel')"><span>{{ cloudBackupNextRunLabel }}</span></el-form-item>
-        <el-form-item v-if="cloudBackupUsageLabel" :label="t('app.settings.cloudBackup.usageLabel')"><span>{{ cloudBackupUsageLabel }}</span></el-form-item>
-        <template v-if="recoveryKeyValue">
-          <DialogSectionHeader :title="t('app.settings.cloudBackup.recoveryKeyTitle')" />
-          <FormNote block tone="warning"><p>{{ t('app.settings.cloudBackup.recoveryKeyHint') }}</p></FormNote>
-          <div class="recovery-key-panel">
-            <span class="license-code">{{ recoveryKeyValue }}</span>
-            <el-button size="small" type="primary" plain @click="copyRecoveryKey">{{ t('app.settings.cloudBackup.copyBtn') }}</el-button>
-          </div>
-        </template>
-        <DialogSectionHeader :title="t('app.settings.cloudBackup.historyHeading')" />
-        <div class="dialog-panel dialog-panel--flush cloud-restore-list">
-          <el-table class="ds-table" v-loading="!cloudBackupLoaded || cloudRestoreListLoading" :data="cloudBackups" size="small" :max-height="360">
-            <el-table-column class-name="is-time" :label="t('app.settings.cloudBackup.colTime')" width="176"><template #default="{ row }">{{ formatDate(row.created_at) }}</template></el-table-column>
-            <el-table-column :label="t('app.settings.cloudBackup.colNode')" min-width="140" show-overflow-tooltip><template #default="{ row }">{{ row.node_name || row.node_id || '—' }}</template></el-table-column>
-            <el-table-column :label="t('app.settings.cloudBackup.colVersion')" width="110"><template #default="{ row }">{{ row.lb_version || '—' }}</template></el-table-column>
-            <el-table-column :label="t('app.settings.cloudBackup.colSize')" width="100"><template #default="{ row }">{{ formatBackupSize(row.size_bytes) }}</template></el-table-column>
-            <el-table-column :label="t('app.settings.cloudBackup.restoreAction')" width="90">
-              <template #default="{ row }"><div class="row-actions"><el-button link type="primary" size="small" :disabled="cloudBusy" @click="previewCloudRestore(row as CloudBackupItem)">{{ t('app.settings.cloudBackup.restoreAction') }}</el-button></div></template>
-            </el-table-column>
-            <template #empty><EmptyState :description="cloudBackupEmptyText" :image-size="70" /></template>
-          </el-table>
-        </div>
-        <template v-if="cloudRestorePreview">
-          <DialogSectionHeader :title="t('app.settings.cloudBackup.restorePreviewHeading')" />
-          <FormNote v-if="!cloudRestorePreview.valid" block tone="warning"><p>{{ cloudRestorePreviewErrorText }}</p></FormNote>
-          <template v-else>
-            <StatusTag :tone="importVersionTone(cloudRestorePreview.type)">{{ cloudRestorePreview.type === 'v1' ? t('app.settings.basic.import.v1Compat') : t('app.settings.basic.import.v2Full') }}</StatusTag>
-            <div class="import-summary"><span v-for="(count, key) in cloudRestorePreview.summary" :key="key" class="import-summary-chip" :class="{ 'is-zero': !count }">{{ importSummaryLabel(String(key)) }}·{{ count }}</span></div>
-            <ul v-if="cloudRestorePreview.warnings?.length" class="import-warnings"><li v-for="warning in cloudRestorePreview.warnings" :key="warning">{{ warning }}</li></ul>
-          </template>
-        </template>
-        <el-form-item v-if="cloudRestoreBackupId" :label="t('app.settings.cloudBackup.restoreKeyLabel')" class="cloud-restore-key">
-          <el-input v-model="cloudRestoreKey" type="password" show-password style="width: var(--form-control-w-long)" :placeholder="t('app.settings.cloudBackup.restoreKeyPlaceholder')" :disabled="cloudBusy" />
-        </el-form-item>
-        <div v-if="cloudRestorePreview?.valid" class="cloud-restore-actions">
-          <el-button size="default" type="primary" :loading="cloudRestoring" :disabled="!cloudRestoreReady || cloudBusy" @click="confirmCloudRestore">{{ t('app.settings.cloudBackup.restoreStartBtn') }}</el-button>
-        </div>
-      </el-form>
-      </template>
-      <template #footer>
-        <div class="cloud-backup-footer">
-          <div v-if="isProLicense" class="cloud-backup-footer__secondary">
-            <el-button size="default" plain :loading="cloudBackupRunning" :disabled="cloudBusy || !cloudBackupLoaded" @click="runCloudBackupNow">{{ t('app.settings.cloudBackup.runBtn') }}</el-button>
-            <el-button size="default" :loading="cloudRecoveryLoading" :disabled="cloudBusy || !cloudBackupLoaded" @click="showRecoveryKey">{{ t('app.settings.cloudBackup.recoveryKeyBtn') }}</el-button>
-          </div>
-          <el-button size="default" @click="cloudBackupVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
-          <el-button v-if="isProLicense" size="default" type="primary" :loading="cloudBackupSaving" :disabled="cloudBusy || !cloudBackupLoaded" @click="saveCloudBackupSettings">{{ t('app.settings.cloudBackup.saveBtn') }}</el-button>
-        </div>
-      </template>
-    </el-dialog>
+    <CloudBackupDialog v-model:visible="cloudBackupVisible" :licensed="isProLicense" :disabled="backupDisabled" />
 
     <el-dialog v-model="adminTlsDialogVisible" class="dlg-form" width="min(640px, 94vw)" destroy-on-close @closed="onAdminTlsDialogClose">
       <template #header>
@@ -422,88 +348,13 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="importDialogVisible" width="min(640px, 94vw)" :close-on-click-modal="false" class="backup-dialog dlg-form" @close="onImportDialogClosed">
-      <template #header>
-        <DialogHeader :icon="Upload" :title="t('app.settings.basic.import.title')" :subtitle="t('app.settings.basic.import.subtitle')" />
-      </template>
-      <div class="import-picker">
-        <el-button size="default" v-if="importBackupId === null" :icon="Upload" @click="chooseImportFile">{{ t('app.settings.basic.import.chooseFile') }}</el-button>
-        <template v-if="importFileName">
-          <span class="import-filename">{{ importFileName }}</span>
-          <StatusTag v-if="importBackupId !== null" tone="info">{{ t('app.settings.basic.import.serverBackup') }}</StatusTag>
-        </template>
-        <FormNote v-else :text="t('app.settings.basic.import.formatsHint')" />
-      </div>
-      <input ref="importInput" type="file" accept="application/json,.json,.bak,.lbbak,application/gzip" class="import-input" @change="handleImportFile" />
-
-      <div v-if="importValidating" v-loading="true" class="import-validating">{{ t('app.settings.basic.import.validating') }}</div>
-
-      <template v-if="importValidation && !importValidating">
-        <div v-if="!importValidation.valid && (importValidation.error_node || importValidation.error)" class="info-note-bar import-alert"><span class="info-note-desc">{{ importValidationErrorText(importValidation) }}</span></div>
-        <!-- 预览无效且带有具体原因就显示原因，与已选分类数、数据源无关：服务器备份的
-             可导入分类要等预览成功才知道；本地文件超过大小上限被拒时分类同样为空。
-             预览无效时分类 chip 保持可见可用——取消勾选坏行分类后 revalidateImport
-             自动重校验恢复 valid 即解锁确认；0 分类时保留校验对象与 chip，仅隐藏
-             预览并禁用确认，用户可直接重新勾选，并由「未选择导入分类」替代上一轮
-             预览留下的旧错误（toggleImportSection 清掉）。 -->
-        <div class="import-result">
-          <div class="import-sections">
-            <div class="import-sections-label">{{ t('app.settings.basic.import.sectionsLabel') }}</div>
-            <div class="section-chips">
-              <button
-                v-for="sec in BACKUP_SECTIONS" :key="sec.key"
-                type="button" class="section-chip"
-                :aria-pressed="importSections.includes(sec.key)"
-                :class="{ 'is-active': importSections.includes(sec.key), 'is-disabled': !importSelectableSections.includes(sec.key) }"
-                @click="toggleImportSection(sec.key)"
-              >{{ sec.label }}</button>
-            </div>
-            <el-text v-if="importValidation.type === 'v1'" type="info" size="small" class="import-v1-hint">{{ t('app.settings.basic.import.v1OnlyHint') }}</el-text>
-            <el-text v-else-if="!importValidation.valid && importPreviewSelected" type="warning" size="small" class="import-v1-hint">{{ t('app.settings.basic.import.revalidateHint') }}</el-text>
-          </div>
-          <!-- 0 选择时摘要/冲突/覆盖范围必须一并隐藏（否则与「本次不会
-               覆盖任何数据」并存，展示的是上次选择的陈旧预览）。 -->
-          <template v-if="importValidation.valid && importPreviewSelected">
-            <StatusTag :tone="importVersionTone(importValidation.type)">
-              {{ importValidation.type === 'v1' ? t('app.settings.basic.import.v1Compat') : t('app.settings.basic.import.v2Full') }}
-            </StatusTag>
-            <div class="import-summary">
-              <span v-for="(count, key) in importValidation.summary" :key="key" class="import-summary-chip" :class="{ 'is-zero': !count }">
-                {{ importSummaryLabel(key) }}·{{ count }}
-              </span>
-            </div>
-            <!-- 勾选「安全防护」但备份无规则库文件时预览提示(后端兜底
-                 跳过规则库版本记录表并在导入结果 warnings 中说明)
-                 has_waf_files 已纳入威胁库名单条目，
-                 本提示仅剩「CRS/IP2Region/威胁名单条目全无」形态——文案按真实能力
-                 点明缺失的是规则库版本文件，避免与「导入将落盘名单文件」矛盾 -->
-            <el-text
-              v-if="importValidation.has_waf_files === false && importSections.includes('security')"
-              type="warning" size="small" class="import-waf-hint"
-            >{{ t('app.settings.basic.import.noRuleLibNote') }}</el-text>
-            <ul v-if="importValidation.warnings?.length" class="import-warnings">
-              <li v-for="warning in importValidation.warnings" :key="warning">{{ warning }}</li>
-            </ul>
-            <ul v-if="importValidation.disabled_conflicts.length" class="import-warnings import-conflicts">
-              <li v-for="conflict in importValidation.disabled_conflicts" :key="conflict.caddy_id || conflict.name">
-                {{ formatImportConflict(conflict) }}
-              </li>
-            </ul>
-            <!-- 空分类选择不再拼出「将仅覆盖所选分类：，」残句
-                 （0 选择的文案已由下方 v-else 分支承担，本块恒有 ≥1 分类） -->
-            <div v-if="importValidation.type !== 'v1'" class="info-note-bar import-alert"><span class="info-note-desc">{{ importSections.length === BACKUP_SECTIONS.length ? t('app.settings.basic.import.coverAll') : t('app.settings.basic.import.coverSelected', { list: listJoin(importSections.map((k) => BACKUP_SECTIONS.find((s) => s.key === k)?.label || k)) }) }}</span></div>
-            <FormNote v-else block><p>{{ t('app.settings.basic.import.v1Scope') }}</p></FormNote>
-          </template>
-          <div v-else-if="!importPreviewSelected" class="info-note-bar import-alert"><span class="info-note-desc">{{ t('app.settings.basic.import.noneSelected') }}</span></div>
-        </div>
-      </template>
-
-      <template #footer>
-        <el-button size="default" @click="importDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
-        <!-- 未选分类、无有效校验、只读或非主节点一律置灰（函数级守卫见 confirmImport）-->
-        <el-button size="default" type="primary" :disabled="!importValidation?.valid || !importPreviewSelected || backupDisabled" :loading="importing" @click="confirmImport">{{ t('app.settings.basic.import.confirmBtn') }}</el-button>
-      </template>
-    </el-dialog>
+    <LocalBackupRestoreDialog
+      v-model:visible="importDialogVisible"
+      :server-backup="importServerBackup"
+      :disabled="backupDisabled"
+      @success="onLocalRestoreSuccess"
+      @finished="onLocalRestoreFinished"
+    />
 
     <el-dialog v-model="exportDialogVisible" width="min(640px, 94vw)" :close-on-click-modal="false" class="backup-dialog dlg-form">
       <template #header>
@@ -638,6 +489,14 @@
       </template>
     </el-dialog>
 
+    <CloudConsentDialog
+      :visible="cloudConsentVisible"
+      :view="cloudConsentView"
+      :busy="cloudOptInSaving"
+      text-version="v1"
+      @update:visible="onCloudConsentVisibleChange"
+      @confirm="confirmCloudConsent"
+    />
     <!-- 众包隐私授权弹框（DS-DG-12）：同意/查看授权文本共用一份词条正文。 -->
     <CrowdConsentDialog
       :visible="crowdConsentVisible"
@@ -685,17 +544,6 @@
     </template>
   </el-dialog>
 
-  <RestoreResultDialog
-    :visible="restoreResult.visible"
-    :kind="restoreResult.kind"
-    :restored="restoreResult.restored"
-    :notices="restoreResult.notices"
-    :rule-warnings="restoreResult.ruleWarnings"
-    :conflicts-summary="restoreResult.conflictsSummary"
-    :conflicts="restoreResult.conflicts"
-    :reauth="restoreResult.reauth"
-    @close="onRestoreResultClose"
-  />
 </template>
 
 <script setup lang="ts">
@@ -706,14 +554,12 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import FormNote from '@/components/common/FormNote.vue'
 import { ElMessageBox } from 'element-plus'
-import { request, mfaAwareSuccess, suspendSessionExpiredHandling, ApiRequestError } from '@/utils/api'
+import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
 import { formatBytes } from '@/utils/formatBytes'
 import { isConfigUnchanged } from '@/utils/saveResult'
-import { isConnectionInterruption } from '@/utils/connectionInterruption'
 import LogStorageBar from '@/components/LogStorageBar.vue'
 import { useLogTailPolling } from '@/composables/useLogTailPolling'
 import { useSettingsDraft, useSettingsFormTracker, type AdminTlsCertInfo } from '@/composables/useSettingsDraft'
-import { confirmLeavingSettingsPage } from '@/composables/useSettingsLeaveGuard'
 import { restartServiceWithFeedback } from '@/utils/restart'
 import { adminTlsConfirmDisabled, adminTlsPendingChange, adminTlsReusesSavedCert, adminTlsSendsStagedCert } from '@/utils/adminTlsGate'
 import { formatDate, formatDateShort } from '@/utils/date'
@@ -722,21 +568,18 @@ import { shouldToastQuietPollError } from '@/utils/pollErrorToast'
 import { displaySecurityEventsRetentionDays, displaySecurityEventsRowCap, displayThreatScreenMode, securityEventsWritePayload, threatScreenWritePayload } from '@/utils/configValues'
 import { CHINA_SITE_CHOICES, COUNTRY_SITE_CHOICES, coordsForSiteLocation, nearestSiteLocation } from '@/utils/siteLocation'
 import { useSiteChoiceLabel } from '@/composables/useSiteChoiceLabel'
-import RestoreResultDialog from '@/components/settings/RestoreResultDialog.vue'
-import { BACKUP_SECTIONS, backupSectionsInSummary, importConfirmMessage, normalizeBackupSectionKeys } from '@/utils/backupSections'
-import { createImportPreviewSession, importPreviewFingerprint, invalidateImportPreviews, type ImportPreviewSession } from '@/utils/importPreview'
+import CloudBackupDialog from '@/components/CloudBackupDialog.vue'
+import LocalBackupRestoreDialog from '@/components/settings/LocalBackupRestoreDialog.vue'
+import { BACKUP_SECTIONS, normalizeBackupSectionKeys } from '@/utils/backupSections'
 import { createLatestReadSession } from '@/utils/viewAsyncState'
-import { importFailureLines, importFailureReport } from '@/utils/importFailure'
-import { importSummaryLabel } from '@/utils/importSummaryLabels'
-import { copyText } from '@/utils/copy'
+import CloudConsentDialog from '@/components/settings/CloudConsentDialog.vue'
 import CrowdConsentDialog from '@/components/settings/CrowdConsentDialog.vue'
+import { shouldOfferProOnboarding, type LicenseActivationResponse } from '@/composables/licenseCloud'
 import ProOnboardingDialog from '@/components/settings/ProOnboardingDialog.vue'
 import AppUpgradePanel from '@/components/settings/AppUpgradePanel.vue'
 import LicenseCard from '@/components/settings/LicenseCard.vue'
-import type { CloudBackupItem, CloudBackupSettingsResponse, CrowdConsentInfo, CloudRestorePreview, LicenseOverview } from '@/types/license'
-import { normalizeCloudBackupStatus } from '@/utils/cloudBackupStatus'
+import type { CrowdConsentInfo, LicenseOverview } from '@/types/license'
 import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
-import { renderMessageNode, type ApiMessageLocale, type MessageNode } from '@/utils/apiMessage'
 import { saveBlob } from '@/utils/download'
 import { Setting, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight, UploadFilled } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
@@ -746,7 +589,7 @@ import SectionCard from '@/components/common/SectionCard.vue'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import type { APIResponse, SystemInfo } from '@/types'
 import StatusTag from '@/components/common/StatusTag.vue'
-import { backupResultTone, importVersionTone, nodeModeTone, successOrDangerTone } from '@/utils/statusTone'
+import { nodeModeTone, successOrDangerTone } from '@/utils/statusTone'
 import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
 import { toast } from '@/utils/feedback'
 import { safeLocalStorageGet, safeLocalStorageSet } from '@/utils/safeWebStorage'
@@ -754,8 +597,6 @@ import { safeLocalStorageGet, safeLocalStorageSet } from '@/utils/safeWebStorage
 const { t, locale } = useI18n()
 // 列表拼接分隔符随语言(en 逗号/zh 顿号)
 const listJoin = (arr: string[]): string => arr.join(locale.value === 'en' ? ', ' : '、')
-// 分号分隔符随语言(en 「; 」/zh 「；」)——冲突对手列表拼接用。
-const semiJoin = (arr: string[]): string => arr.join(locale.value === 'en' ? '; ' : '；')
 // 括注随语言(en 半角括号带前空格/zh 全角括号)——冲突行与备份明细的
 // 「主文（补充）」拼接用，en 界面不再渲染 zh 全角标点。
 const parenNote = (main: string, note: string): string =>
@@ -765,7 +606,6 @@ const authStore = useAuthStore()
 const isReadOnly = computed(() => authStore.readOnlyReason !== null)
 const backupDisabled = computed(() => isReadOnly.value || authStore.nodeMode !== 'master')
 const exporting = ref(false)
-const importing = ref(false)
 const appVersion = ref('-')
 
 // 检查更新：进页拉取一次官网版本目录（失败静默零打扰），有更新才显示入口与弹框。
@@ -851,25 +691,6 @@ watch(appLogAutoRefresh, (enabled) => {
 // configBackupSections 为其镜像，默认全选）。
 const exportSections = ref<string[]>(BACKUP_SECTIONS.map((s) => s.key))
 const exportDialogVisible = ref(false)
-const toggleImportSection = (key: string): void => {
-  const validation = importValidation.value
-  // 预览无效时分类开关保持可用——剔除坏行分类后重校验
-  // 即恢复可导入，「未选分类坏行不误拒」契约方才 UI 可达
-  if (!validation) return
-  // 不可选分类（V1 的非规则分类、服务器备份未包含的分类）与 chip 的禁用态同门
-  if (!importSelectableSections.value.includes(key)) return
-  importSections.value = importSections.value.includes(key)
-    ? importSections.value.filter((k) => k !== key)
-    : [...importSections.value, key]
-  // 取消到 0 个分类：上一轮预览的错误原因随之作废（含结构化节点 error_node 与
-  // 中文母本 error 两个字段），改由「未选择导入分类」提示接管。没有预览会话的
-  // 失败态（如文件超过大小上限被拒）不经此路径，原因继续显示。
-  if (importSections.value.length === 0 && importPreviewSession) {
-    importValidation.value = { ...validation, error: '', error_node: undefined }
-  }
-  void revalidateImport()
-}
-
 const toggleExportSection = (key: string): void => {
   exportSections.value = exportSections.value.includes(key)
     ? exportSections.value.filter((k) => k !== key)
@@ -1211,12 +1032,7 @@ const deleteAutoBackup = async (row: AutoBackupRow): Promise<void> => {
   }
 }
 
-// —— 云备份（专业版）：设置/状态/立即备份/恢复密钥/从云端恢复 ——
-// 数据源与写入走独立端点（GET/PUT /settings/cloud-backup 等），不参与本卡 /config
-// 保存载荷与未保存守卫（cloudBackup 表单自管，随改随存）。
-const CLOUD_BACKUP_INTERVALS = [6, 12, 24, 48, 168] as const
-const CLOUD_BACKUP_KEEP = [7, 14, 30] as const
-
+// —— 授权快照与可选云服务 ——
 const emptyLicenseOverview = (): LicenseOverview => ({
   status: {
     edition: 'community', active: false, in_grace: false, activation_supported: false,
@@ -1243,11 +1059,13 @@ const cloudManagementLicensed = computed(() => isProLicense.value && licenseFeat
 const managedDefenseLicensed = computed(() => isProLicense.value && (licenseFeatureEnabled(licenseOverview.value, 'commercial_waf') || licenseFeatureEnabled(licenseOverview.value, 'commercial_ip')))
 const licenseLoadFailed = ref(false)
 const licenseSnapshotConfirmed = ref(false)
+const licenseEditionLabel = computed(() => !licenseSnapshotConfirmed.value
+  ? t('app.settings.license.editionUnknown')
+  : isProLicense.value ? t('app.settings.license.editionPro') : t('app.settings.license.editionCommunity'))
 let licenseSnapshotGeneration = 0
 
 const loadLicenseSnapshot = async (): Promise<boolean> => {
   const generation = ++licenseSnapshotGeneration
-  const wasPro = isProLicense.value
   let pro = false
   licenseLoadFailed.value = false
   try {
@@ -1262,7 +1080,6 @@ const loadLicenseSnapshot = async (): Promise<boolean> => {
     crowdState.value = licenseOverview.value.crowd_telemetry ?? emptyCrowdState()
     licenseSnapshotConfirmed.value = true
     pro = isProLicense.value
-    if (pro && !wasPro && safeLocalStorageGet(PRO_ONBOARDING_STORAGE_KEY) !== 'seen') openProOnboarding()
   } catch {
     if (generation !== licenseSnapshotGeneration) return isProLicense.value
     licenseLoadFailed.value = true
@@ -1283,11 +1100,11 @@ const activate = async (): Promise<void> => {
   if (!key || licenseBusy.value || !status.value.activation_supported) return
   activating.value = true
   try {
-    await request.post('/license/activate', { license_key: key })
+    const res = await request.post<APIResponse<LicenseActivationResponse>>('/license/activate', { license_key: key })
     mfaAwareSuccess(t('app.settings.license.activated'))
     licenseKey.value = ''
-    await loadLicenseSnapshot()
-    openProOnboarding()
+    const activatedPro = await loadLicenseSnapshot()
+    if (activatedPro) offerProOnboarding(res.data)
   } catch {
     /* 拦截器已按键提示 */
   } finally {
@@ -1300,10 +1117,10 @@ const onOfflineFile = async (file: File): Promise<void> => {
   licenseImporting.value = true
   try {
     const body = await file.text()
-    await request.post('/license/offline', body, { headers: { 'Content-Type': 'application/json' } })
+    const res = await request.post<APIResponse<LicenseActivationResponse>>('/license/offline', body, { headers: { 'Content-Type': 'application/json' } })
     mfaAwareSuccess(t('app.settings.license.offlineImported'))
-    await loadLicenseSnapshot()
-    openProOnboarding()
+    const activatedPro = await loadLicenseSnapshot()
+    if (activatedPro) offerProOnboarding(res.data)
   } catch {
     /* 拦截器已按键提示 */
   } finally {
@@ -1348,41 +1165,81 @@ const deactivate = async (): Promise<void> => {
   }
 }
 
+const cloudConsentVisible = ref(false)
+const cloudConsentView = ref(false)
+const proOnboardingCrowdPending = ref(false)
+
+const openCloudConsentDialog = (view: boolean): void => {
+  cloudConsentView.value = view
+  cloudConsentVisible.value = true
+}
+
+const onCloudConsentVisibleChange = (visible: boolean): void => {
+  cloudConsentVisible.value = visible
+  if (!visible) proOnboardingCrowdPending.value = false
+}
+
+const persistCloudOptIn = async (enabled: boolean): Promise<void> => {
+  cloudOptInSaving.value = true
+  try {
+    await request.put('/license/cloud-opt-in', enabled
+      ? { enabled: true, consent_version: 'v1', locale: locale.value }
+      : { enabled: false })
+    cloudConsentVisible.value = false
+    await loadLicenseSnapshot()
+    mfaAwareSuccess(t('app.settings.license.cloudOptInSaved'))
+  } finally {
+    cloudOptInSaving.value = false
+  }
+}
+
 const setCloudOptIn = async (value: string | number | boolean): Promise<void> => {
   const enabled = value === true
   if (!cloudManagementLicensed.value || cloudOptInSaving.value || licenseBusy.value) return
-  cloudOptInSaving.value = true
+  if (enabled) {
+    openCloudConsentDialog(false)
+    return
+  }
   try {
-    await request.put('/license/cloud-opt-in', { enabled })
-    await loadLicenseSnapshot()
-    mfaAwareSuccess(t('app.settings.license.cloudOptInSaved'))
+    await persistCloudOptIn(false)
   } catch {
     /* 拦截器已按键提示；model-value 保持服务端状态 */
-  } finally {
-    cloudOptInSaving.value = false
+  }
+}
+
+const confirmCloudConsent = async (): Promise<void> => {
+  if (!cloudManagementLicensed.value || cloudOptInSaving.value || licenseBusy.value) return
+  const openCrowdNext = proOnboardingCrowdPending.value
+  proOnboardingCrowdPending.value = false
+  try {
+    await persistCloudOptIn(true)
+    if (openCrowdNext) openCrowdConsentDialog(false)
+  } catch {
+    proOnboardingCrowdPending.value = openCrowdNext
+    cloudConsentVisible.value = true
   }
 }
 
 const PRO_ONBOARDING_STORAGE_KEY = 'lb_pro_onboarding_v1'
 const proOnboardingVisible = ref(false)
 const proOnboardingSaving = ref(false)
-const openProOnboarding = (): void => {
-  if (isProLicense.value) proOnboardingVisible.value = true
+
+const offerProOnboarding = (data?: LicenseActivationResponse | null): void => {
+  if (!shouldOfferProOnboarding(data) || safeLocalStorageGet(PRO_ONBOARDING_STORAGE_KEY) === 'seen') return
+  proOnboardingVisible.value = true
 }
 
 const confirmProOnboarding = async (choices: { cloud: boolean; crowd: boolean }): Promise<void> => {
   if (proOnboardingSaving.value) return
   proOnboardingSaving.value = true
   try {
-    const cloudChanged = choices.cloud && !licenseOverview.value?.cloud_opt_in
-    if (cloudChanged) await request.put('/license/cloud-opt-in', { enabled: true })
+    const cloudChanged = choices.cloud && !licenseOverview.value.cloud_opt_in
+    const crowdChanged = choices.crowd && !crowdState.value.opt_in
     safeLocalStorageSet(PRO_ONBOARDING_STORAGE_KEY, 'seen')
     proOnboardingVisible.value = false
-    await loadLicenseSnapshot()
-    if (cloudChanged) mfaAwareSuccess(t('app.settings.proOnboarding.saved'))
-    if (choices.crowd && !crowdState.value.opt_in) openCrowdConsentDialog(false)
-  } catch {
-    /* 写失败时保留弹框与当前选择，用户可重试或暂不设置 */
+    proOnboardingCrowdPending.value = cloudChanged && crowdChanged
+    if (cloudChanged) openCloudConsentDialog(false)
+    else if (crowdChanged) openCrowdConsentDialog(false)
   } finally {
     proOnboardingSaving.value = false
   }
@@ -1436,7 +1293,7 @@ const confirmCrowdConsent = async (): Promise<void> => {
   if (crowdSaving.value) return
   crowdSaving.value = true
   try {
-    await request.put('/license/crowd-telemetry', { opt_in: true, consent_version: crowdConsentTextVersion.value })
+    await request.put('/license/crowd-telemetry', { opt_in: true, consent_version: crowdConsentTextVersion.value, locale: locale.value })
     crowdConsentVisible.value = false
     await loadLicenseSnapshot()
     mfaAwareSuccess(t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.value?.consented_at ?? ''), version: crowdConsentTextVersion.value }))
@@ -1474,7 +1331,7 @@ const crowdOptOutFlow = async (): Promise<void> => {
       }
       deleteReported = true
     }
-    const res = await request.put<APIResponse<{ delete_requested?: number }>>('/license/crowd-telemetry', { opt_in: false, ...(deleteReported ? { delete_reported: true } : {}) })
+    const res = await request.put<APIResponse<{ delete_requested?: number }>>('/license/crowd-telemetry', { opt_in: false, locale: locale.value, ...(deleteReported ? { delete_reported: true } : {}) })
     const deleted = res.data?.delete_requested
     if (deleteReported && typeof deleted === 'number') {
       mfaAwareSuccess(t('app.settings.basic.security.crowdDeleteRequested', { count: deleted }))
@@ -1489,211 +1346,11 @@ const crowdOptOutFlow = async (): Promise<void> => {
   }
 }
 
-// —— 云备份设置与状态 ——
+// 云备份与云还原由共享组件承载；打开前仍复查主节点与授权快照。
 const cloudBackupVisible = ref(false)
-const cloudBackupForm = ref({ enabled: false, interval_hours: 24, keep: 14 })
-const cloudBackupStatus = ref<CloudBackupSettingsResponse | null>(null)
-const cloudBackupLoaded = ref(false)
-const cloudBackupLoadFailed = ref(false)
-const cloudBackupSaving = ref(false)
-const cloudBackupRunning = ref(false)
-const cloudRecoveryLoading = ref(false)
-const cloudBusy = computed(() => cloudBackupSaving.value || cloudBackupRunning.value || cloudRecoveryLoading.value || cloudRestoring.value || cloudRestoreListLoading.value)
-
-const cloudBackupLastRunLabel = computed(() => (cloudBackupStatus.value?.last_run_at ? formatDate(cloudBackupStatus.value.last_run_at) : '—'))
-const cloudBackupLastResultLabel = computed(() => {
-  const result = cloudBackupStatus.value?.last_result
-  if (!result) return t('app.settings.cloudBackup.lastNever')
-  if (result === 'success') return t('app.settings.cloudBackup.lastSuccess')
-  if (result === 'failed') return t('app.settings.cloudBackup.lastFailed')
-  return result
-})
-const cloudBackupNextRunLabel = computed(() => (cloudBackupStatus.value?.next_run_at ? formatDate(cloudBackupStatus.value.next_run_at) : '—'))
-const cloudBackupEmptyText = computed(() => cloudBackupLoadFailed.value ? t('app.settings.cloudBackup.restoreLoadFailed') : t('app.settings.cloudBackup.restoreEmpty'))
-const cloudBackupUsageLabel = computed(() => {
-  const used = cloudBackupStatus.value?.cloud_usage_bytes
-  if (!used || used <= 0) return ''
-  const quota = cloudBackupStatus.value?.cloud_quota_bytes
-  const usedText = formatBytes(used)
-  return quota && quota > 0 ? t('app.settings.cloudBackup.usageValue', { used: usedText, quota: formatBytes(quota) }) : usedText
-})
-
-const applyCloudBackupState = (data: CloudBackupSettingsResponse): void => {
-  cloudBackupForm.value = {
-    enabled: data.enabled === true,
-    interval_hours: data.interval_hours || 24,
-    keep: data.keep || 14,
-  }
-  cloudBackupStatus.value = normalizeCloudBackupStatus(data)
-  cloudBackups.value = data.backups ?? []
-  cloudBackupLoaded.value = true
-}
-
-const fetchCloudBackupStatus = async (): Promise<void> => {
-  if (!isProLicense.value || !cloudBackupVisible.value) return
-  cloudRestoreListLoading.value = true
-  cloudBackupLoadFailed.value = false
-  try {
-    const res = await request.get<APIResponse<CloudBackupSettingsResponse>>('/settings/cloud-backup', { silent: true })
-    if (res.data && res.data.licensed !== false) applyCloudBackupState(res.data)
-    else {
-      cloudBackupLoaded.value = false
-      cloudBackupLoadFailed.value = true
-    }
-  } catch {
-    cloudBackupLoaded.value = false
-    cloudBackupLoadFailed.value = true
-  } finally {
-    cloudRestoreListLoading.value = false
-  }
-}
-
 const openCloudBackupDialog = (): void => {
   if (backupDisabled.value || !licenseSnapshotConfirmed.value) return
-  cloudBackupLoaded.value = false
   cloudBackupVisible.value = true
-}
-
-const onCloudBackupOpened = (): void => {
-  if (isProLicense.value) void fetchCloudBackupStatus()
-}
-
-const saveCloudBackupSettings = async (): Promise<void> => {
-  if (!isProLicense.value || backupDisabled.value || cloudBackupSaving.value || !cloudBackupLoaded.value) return
-  cloudBackupSaving.value = true
-  try {
-    await request.put('/settings/cloud-backup', { ...cloudBackupForm.value })
-    mfaAwareSuccess(t('app.settings.cloudBackup.saved'))
-    await fetchCloudBackupStatus()
-  } catch {
-    // 拦截器已按键提示
-  } finally {
-    cloudBackupSaving.value = false
-  }
-}
-
-// 立即备份：202=受理（任务引擎异步执行），刷新一次状态；进度与结果在任务监控可见。
-const runCloudBackupNow = async (): Promise<void> => {
-  if (!isProLicense.value || backupDisabled.value || cloudBackupRunning.value || !cloudBackupLoaded.value) return
-  cloudBackupRunning.value = true
-  try {
-    try {
-      await ElMessageBox.confirm(t('app.settings.cloudBackup.runConfirm'), t('app.settings.cloudBackup.runBtn'), {
-        type: 'info', confirmButtonText: t('app.settings.cloudBackup.runBtn'), cancelButtonText: t('app.settings.basic.actions.cancel'),
-      })
-    } catch { return }
-    await request.post('/settings/cloud-backup/run')
-    mfaAwareSuccess(t('app.settings.cloudBackup.runStarted'))
-    await fetchCloudBackupStatus()
-  } catch {
-    // 拦截器已按键提示（409=已有备份在执行等）
-  } finally {
-    cloudBackupRunning.value = false
-  }
-}
-
-const recoveryKeyValue = ref('')
-let cloudRecoveryGeneration = 0
-
-const showRecoveryKey = async (): Promise<void> => {
-  if (!isProLicense.value || backupDisabled.value || cloudRecoveryLoading.value || !cloudBackupLoaded.value) return
-  const generation = ++cloudRecoveryGeneration
-  cloudRecoveryLoading.value = true
-  try {
-    // silent：409 cloudBackup.recoveryKeyShownOnce 由本组件按词条提示，不走全局 toast
-    const res = await request.get<APIResponse<{ recovery_key: string }>>('/settings/cloud-backup/recovery-key', { silent: true })
-    if (generation !== cloudRecoveryGeneration || !cloudBackupVisible.value) return
-    recoveryKeyValue.value = res.data?.recovery_key ?? ''
-  } catch (error) {
-    if (generation !== cloudRecoveryGeneration || !cloudBackupVisible.value) return
-    if (error instanceof ApiRequestError && error.status === 409 && error.messageKey === 'cloudBackup.recoveryKeyShownOnce') {
-      toast.warning(t('app.settings.cloudBackup.shownOnceNotice'))
-    }
-  } finally {
-    if (generation === cloudRecoveryGeneration) cloudRecoveryLoading.value = false
-  }
-}
-
-const copyRecoveryKey = async (): Promise<void> => {
-  if (await copyText(recoveryKeyValue.value)) mfaAwareSuccess(t('app.settings.cloudBackup.copied'))
-}
-
-// —— 从云端恢复 ——
-const cloudBackups = ref<CloudBackupItem[]>([])
-const cloudRestoreListLoading = ref(false)
-const cloudRestoreBackupId = ref('')
-const cloudRestoreKey = ref('')
-const cloudRestorePreview = ref<CloudRestorePreview | null>(null)
-const cloudRestoring = ref(false)
-
-const onCloudBackupClose = (): void => {
-  cloudRecoveryGeneration++
-  cloudRecoveryLoading.value = false
-  cloudRestoreBackupId.value = ''
-  cloudRestoreKey.value = ''
-  cloudRestorePreview.value = null
-  recoveryKeyValue.value = ''
-  cloudBackupLoaded.value = false
-}
-
-// 预览无效时的原因：与本地导入预览同口径——error_node 结构化节点优先按语言渲染，
-// 渲染不出回落中文母本（数据层兜底），两者皆无给通用文案。
-const cloudRestorePreviewErrorText = computed(() => {
-  const preview = cloudRestorePreview.value
-  if (!preview) return ''
-  if (preview.error_node) {
-    const text = renderMessageNode(preview.error_node as MessageNode, apiLocale())
-    if (text !== null) return text
-  }
-  return preview.error || t('app.settings.basic.import.validateRequestFail')
-})
-
-// 确认门与本地导入弹框同口径：有效预览 + 已选备份；版本兼容判定在后端校验内完成。
-const cloudRestoreReady = computed(() => cloudRestorePreview.value?.valid === true && cloudRestoreBackupId.value !== '')
-
-const previewCloudRestore = async (item: CloudBackupItem): Promise<void> => {
-  if (!isProLicense.value || backupDisabled.value || cloudRestoring.value || cloudRestoreListLoading.value) return
-  cloudRestoreBackupId.value = item.backup_id
-  cloudRestoreListLoading.value = true
-  cloudRestorePreview.value = null
-  try {
-    const res = await request.post<APIResponse<CloudRestorePreview>>('/settings/cloud-backup/restore/preview', {
-      backup_id: item.backup_id,
-      ...(cloudRestoreKey.value.trim() ? { recovery_key: cloudRestoreKey.value.trim() } : {}),
-    })
-    cloudRestorePreview.value = res.data ?? null
-  } catch {
-    // 拦截器已按键提示；预览失败保持无预览态（确认按钮不可用）
-    cloudRestorePreview.value = null
-  } finally {
-    cloudRestoreListLoading.value = false
-  }
-}
-
-const confirmCloudRestore = async (): Promise<void> => {
-  if (!isProLicense.value || backupDisabled.value || !cloudRestoreReady.value || cloudRestoring.value) return
-  // 占位先于确认：确认框悬挂期按钮已进入在途态，第二击不会再叠一个确认框。
-  cloudRestoring.value = true
-  try {
-    try {
-      await ElMessageBox.confirm(t('app.settings.cloudBackup.restoreConfirmDialog'), t('app.settings.cloudBackup.restoreDialogTitle'), {
-        type: 'warning', confirmButtonText: t('app.settings.cloudBackup.restoreStartBtn'), cancelButtonText: t('app.settings.basic.actions.cancel'),
-      })
-    } catch { return }
-    await request.post('/settings/cloud-backup/restore', {
-      backup_id: cloudRestoreBackupId.value,
-      ...(cloudRestoreKey.value.trim() ? { recovery_key: cloudRestoreKey.value.trim() } : {}),
-    })
-    mfaAwareSuccess(t('app.settings.cloudBackup.restoreDone'))
-    cloudRestoreBackupId.value = ''
-    cloudRestoreKey.value = ''
-    cloudRestorePreview.value = null
-    await fetchCloudBackupStatus()
-  } catch {
-    // 拦截器已按键提示
-  } finally {
-    cloudRestoring.value = false
-  }
 }
 
 // 授权快照进页拉一次；云备份只在用户打开弹框后读取，不为隐藏内容增加进页请求。
@@ -1702,432 +1359,27 @@ onMounted(() => {
 })
 
 
-interface ImportValidation {
-  valid: boolean
-  type?: string
-  has_waf_files?: boolean
-  error?: string
-  /** 错误文案的结构化节点（后端 error_node）：按界面语言渲染，error 是中文母本兜底。 */
-  error_node?: MessageNode
-  summary?: Record<string, number>
-  warnings?: string[]
-  disabled_conflicts: DisabledRuleConflict[]
-}
-
-interface RuleConflictOpponent {
-  name?: string
-  caddy_id?: string
-  reason: string
-}
-
-interface DisabledRuleConflict {
-  name?: string
-  caddy_id?: string
-  reason: string
-  conflicts_with: RuleConflictOpponent[]
-}
-
-// 导入/还原结果的界面数据源全部是结构化字段（后端 config_backup.go 的
-// importResultPayload）：restored=统计徽章、notices=重要提示、rule_warnings=
-// 规则级警告、reauth_required=会话已吊销。warnings/summary 是中文母本平铺
-// （日志/兼容口径），界面不再解析。
-interface ImportResult {
-  restored?: { key: string; count: number }[]
-  notices?: MessageNode[]
-  rule_warnings?: MessageNode[]
-  reauth_required?: boolean
-  disabled_conflicts: DisabledRuleConflict[]
-}
-
-interface ImportResponse {
-  data?: ImportResult
-}
-
-// 结果弹框（RestoreResultDialog）的状态：全部字段来自结构化响应，界面按键渲染。
-interface RestoreResultState {
-  visible: boolean
-  kind: 'restore' | 'import'
-  restored: { key: string; count: number }[]
-  notices: MessageNode[]
-  ruleWarnings: MessageNode[]
-  reauth: boolean
-  conflictsSummary: string
-  conflicts: string[]
-}
-
 const importDialogVisible = ref(false)
-const importFileName = ref('')
-// 数据源：null=本地文件；非空=备份历史里的服务器备份行 ID（「还原」入口）——
-// 文件在服务器上，预览与确认只带 backup_id，不上传、不换文件。
-const importBackupId = ref<number | null>(null)
-const importSections = ref<string[]>([])
-const importFileIsLbbak = ref(false)
-const IMPORT_MAX_BYTES = 128 * 1024 * 1024
-const importFileContent = ref<string | Blob>('')
-const importValidation = ref<ImportValidation | null>(null)
-const importValidating = ref(false)
-// 0 个分类 = 无可导内容。原实现 revalidateImport 早退，弹框却继续显示
-// 上一次选择的校验摘要/冲突，按钮也可点（点了才提示）——预览与按钮必须同门。
-const importPreviewSelected = computed<boolean>(() => importSections.value.length > 0)
-const importInput = ref<HTMLInputElement | null>(null)
-let importValidationSeq = 0
-// 预览会话：按「内容指纹 + 所选分类」复用上一次校验结果，分类连续切换时取消
-// 上一轮在途请求——勾选分类不再重传整份备份（上限 128MB）。
-let importPreviewSession: ImportPreviewSession<ImportValidation> | null = null
-// 服务器备份实际包含的分类：取自首轮（全部分类）预览的 summary——之后按所选
-// 分类重校验时 summary 会随之收窄，不能再用它判断包含范围。
-const importBackupSections = ref<readonly string[]>([])
-// 当前可选的分类：V1 备份只开放负载规则；服务器备份只开放它实际包含的分类。
-const importSelectableSections = computed<readonly string[]>(() => BACKUP_SECTIONS
-  .map((sec) => sec.key)
-  .filter((key) => !(importValidation.value?.type === 'v1' && key !== 'rules') && (importBackupId.value === null || importBackupSections.value.includes(key))))
+const importServerBackup = ref<{ id: number; filename: string } | null>(null)
 
-// 摘要标签单源 utils/importSummaryLabels（后端表集完整覆盖由跨栈测试钉住）——
-// 原页内表只覆盖 12 个键，其余按原键回退，用户会在预览里看到后端表名。
-
-const conflictIdentifier = (conflict: { name?: string; caddy_id?: string }): string => conflict.name || conflict.caddy_id || t('app.settings.basic.import.unnamedRule')
-
-const formatImportConflict = (conflict: DisabledRuleConflict, alreadyDisabled = false): string => {
-  const opponents = semiJoin(conflict.conflicts_with
-    .map((opponent) => parenNote(conflictIdentifier(opponent), opponent.reason)))
-  return t('app.settings.basic.import.conflictLine', { rule: conflictIdentifier(conflict), state: alreadyDisabled ? t('app.settings.basic.import.alreadyDisabled') : t('app.settings.basic.import.willDisable'), opponents })
-}
-
-// showImportFailure 导入/还原失败响应的处置结果弹框。
-//
-// 全局拦截器只弹 message toast（阶段 + 真实错误），而失败分支的事实披露在
-// data.warnings：规则库文件面三态判决（已回退一致/回退失败可能分裂/提交结果
-// 不确定的人工核对指引）与软跳过/归一化清单。丢在 toast 之外等于只有审计库
-// 可见——运维会按「已回滚、无需动作」处理，而 WAF 执行面可能已与库分裂。
-// 无附加事实时不重复弹框（toast 已覆盖）。
-const showImportFailure = async (error: unknown, fallbackMessage: string, title: string): Promise<void> => {
-  const report = importFailureReport(error, fallbackMessage)
-  if (report.warnings.length === 0 && report.conflictCount === 0) return
-  const lines = importFailureLines(report)
-  try {
-    await ElMessageBox.alert(
-      h('div', lines.map((line) => h('div', line))),
-      title,
-      { confirmButtonText: t('app.settings.basic.actions.gotIt'), type: 'error' },
-    )
-  } catch {
-    // 弹框被关闭（X/ESC）不影响任何状态：失败已由后端回滚或文件面判决披露。
-  }
-}
-
-// 导入/还原是分钟级同步请求（timeout:0）：断连时后端可能仍在提交，全局拦截器
-// 的「网络连接失败」会被读成「没执行」。显式告知 + 操作日志入口，结果以审计为准。
-const showTransferInterruption = async (message: string): Promise<void> => {
-  try {
-    await ElMessageBox.confirm(message, t('app.settings.basic.interruptedTitle'), {
-      type: 'warning',
-      confirmButtonText: t('app.settings.basic.gotoAuditLog'),
-      cancelButtonText: t('app.settings.basic.actions.gotIt'),
-    })
-  } catch {
-    return
-  }
-  // 该入口直接离开设置页：与侧栏同一守卫（有未保存改动先确认，留在本页不跳）。
-  if (await confirmLeavingSettingsPage('audit-log', authStore.currentPage)) authStore.setCurrentPage('audit-log')
-}
-
-// 打开导入弹框。serverBackup 省略=本地文件数据源；给出=备份历史里的服务器备份
-// （「还原」入口）：文件在服务器上，预览与确认只带 backup_id，不上传、不换文件。
 const triggerImport = (serverBackup: Pick<AutoBackupRow, 'id' | 'filename'> | null = null): void => {
   if (backupDisabled.value) return
-  importValidationSeq++
-  importValidating.value = false
-  importPreviewSession?.dispose()
-  importPreviewSession = null
-  // 预览结果依赖打开弹框时的库状态（冲突/悬挂告警/策略引用都会随配置变化），
-  // 故每次打开都清空跨会话缓存——否则同一份备份在配置改变后仍返回旧预览。
-  invalidateImportPreviews()
-  importBackupId.value = serverBackup?.id ?? null
-  importFileName.value = serverBackup?.filename ?? ''
-  importFileContent.value = ''
-  importFileIsLbbak.value = false
-  importSections.value = []
-  importValidation.value = null
+  importServerBackup.value = serverBackup ? { id: serverBackup.id, filename: serverBackup.filename } : null
   importDialogVisible.value = true
-  // 服务器备份没有本地字节可采样：会话键取行 ID + 文件名（文件名带时间戳，
-  // 行 ID 被复用时键随之分离）。
-  if (serverBackup) void startImportValidation(`server-backup:${serverBackup.id}:${serverBackup.filename}`)
 }
 
-const onImportDialogClosed = (): void => {
-  importValidationSeq++
-  importValidating.value = false
-  // 关闭即取消在途预览上传并丢弃会话（缓存按内容指纹留在会话层之外）
-  importPreviewSession?.dispose()
-  importPreviewSession = null
-  // 关闭即释放备份内容(lbbak Blob/JSON 字符串),不驻留至下次选择
-  importFileContent.value = ''
-  importFileName.value = ''
-  importFileIsLbbak.value = false
-  importValidation.value = null
-  importSections.value = []
-  importBackupId.value = null
-  importBackupSections.value = []
-  // 服务器备份的行级在途态随弹框关闭释放（还原成功/取消/关闭均经此）
+const onLocalRestoreSuccess = (): void => {
+  autoBackupVisible.value = false
   restoringBackupId.value = null
 }
 
-const chooseImportFile = (): void => {
-  importInput.value?.click()
+const onLocalRestoreFinished = (): void => {
+  restoringBackupId.value = null
 }
 
-const handleImportFile = async (event: Event): Promise<void> => {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  const validationSeq = ++importValidationSeq
-  // 上一份文件的预览会话随新文件作废：超大文件分支此后直接返回，会话若留着，
-  // 点分类会用旧会话重新校验（缓存命中时把上一份文件的预览显示在新文件名下）；
-  // dispose 同时中止仍在途的旧上传。
-  importPreviewSession?.dispose()
-  importPreviewSession = null
-  importFileName.value = file.name
-  // 新文件一选定即作废旧内容；任何后续拒绝分支都不能让旧字节配新文件名。
-  importFileContent.value = ''
-  importFileIsLbbak.value = false
-  importSections.value = []
-  importValidation.value = null
-  importValidating.value = false
-  if (file.size > IMPORT_MAX_BYTES) {
-    // 先于全量读入内存拒绝(后端 413 同口径),防超大文件撑爆标签页
-    importValidation.value = { valid: false, error: t('app.settings.basic.import.tooLarge'), disabled_conflicts: [] }
-    return
-  }
-  importValidating.value = true
-  // 同一弹框内换文件必须作废模块级预览缓存：缓存键只采样首尾各 512KiB + 长度，
-  // 新旧备份长度相同且改动落在中段时指纹相同，会拿到上一份备份的预览结论
-  // （「无冲突/校验正常」），与随后导入的真实结果不一致。缓存只对当前这份备份负责。
-  invalidateImportPreviews()
-  try {
-    // v2.3.0 lbbak 为二进制 tar.gz——按魔数选择读取与提交方式。
-    // 先剥 UTF-8 BOM 再做魔数检测（与后端 config_backup.go
-    // 同口径——BOM \xef\xbb\xbf 与 gzip 魔数不冲突，剥 BOM 必须在魔数检测之前），
-    // 否则带 BOM 的 lbbak 前端误判为 JSON、带 BOM 的 JSON 提交体解析失败
-    const bomProbe = new Uint8Array(await file.slice(0, 3).arrayBuffer())
-    const bomLen = bomProbe[0] === 0xef && bomProbe[1] === 0xbb && bomProbe[2] === 0xbf ? 3 : 0
-    const head = new Uint8Array(await file.slice(bomLen, bomLen + 2).arrayBuffer())
-    const isLbbak = head[0] === 0x1f && head[1] === 0x8b
-    importFileIsLbbak.value = isLbbak
-    if (isLbbak) {
-      importFileContent.value = file.slice(bomLen)
-    } else {
-      importFileContent.value = await file.slice(bomLen).text()
-    }
-    // 为本次备份建立预览会话（内容指纹只在换文件时算一次；首尾采样，
-    // 不把整份 Blob 复制成第二个 ArrayBuffer）
-    const fingerprint = await importPreviewFingerprint(importFileContent.value)
-    if (validationSeq !== importValidationSeq) return
-    await startImportValidation(fingerprint)
-  } catch {
-    if (validationSeq === importValidationSeq) {
-      importValidation.value = { valid: false, error: t('app.settings.basic.import.validateRequestFail'), disabled_conflicts: [] }
-    }
-  } finally {
-    if (validationSeq === importValidationSeq) {
-      importValidating.value = false
-    }
-  }
-}
-
-// 预览请求失败的弹框文案：两种数据源都在弹框内显示失败原因——全局提示几秒即逝，
-// 而失败态下没有重试入口（服务器备份的分类还全禁用）。拦截器已把各类失败统一成带
-// 本地化文案的 ApiRequestError；没有可用原因时回落通用文案。
-const importValidateFailureText = (error: unknown): string =>
-  error instanceof Error && error.message ? error.message : t('app.settings.basic.import.validateRequestFail')
-
-const apiLocale = (): ApiMessageLocale => (locale.value === 'en' ? 'en' : 'zh-CN')
-
-// 预览错误优先按结构化节点渲染（后端 error_node）。渲染不出时显性回落中文母本并
-// 告警——后端已键化的错误不得在英文界面静默显示中文。
-const importValidationErrorText = (validation: ImportValidation): string => {
-  if (validation.error_node) {
-    const text = renderMessageNode(validation.error_node, apiLocale())
-    if (text !== null) return text
-    console.warn('[import] error_node 渲染失败，回落中文母本', validation.error_node)
-  }
-  return validation.error ?? ''
-}
-
-// 为当前数据源建立预览会话并发起首轮校验（请求全部分类，后端按备份范围取交集）
-// ——文件导入与服务器备份共用。响应回来时序号已推进（关闭/换源）则丢弃。
-// 首轮默认选择=当前全部可选分类：V1 仅负载规则（锁定），服务器备份仅它实际
-// 包含的分类，其余全选。无 WAF 规则库文件的备份不整类剔除「安全防护」(该分类
-// 同时含策略表)——后端兜底:跳过规则库版本记录表,并在响应 warnings 中说明。
-const startImportValidation = async (fingerprint: string): Promise<void> => {
-  const validationSeq = importValidationSeq
-  importValidating.value = true
-  importPreviewSession?.dispose()
-  importPreviewSession = createImportPreviewSession<ImportValidation>({
-    fingerprint,
-    send: (sections, signal) => postImportValidation(sections, signal),
-  })
-  try {
-    const preview = await importPreviewSession.validate(BACKUP_SECTIONS.map((sec) => sec.key))
-    const data = preview.value
-    if (validationSeq !== importValidationSeq) return
-    if (importBackupId.value !== null) importBackupSections.value = backupSectionsInSummary(data?.summary)
-    importValidation.value = data ?? null
-    importSections.value = [...importSelectableSections.value]
-  } catch (error) {
-    if (validationSeq === importValidationSeq) {
-      importValidation.value = { valid: false, error: importValidateFailureText(error), disabled_conflicts: [] }
-    }
-  } finally {
-    if (validationSeq === importValidationSeq) {
-      importValidating.value = false
-    }
-  }
-}
-
-// 预览校验请求统一构造——携带当前分类选择（后端
-// ValidateConfigImport 在校验前按 sections 过滤未选分类的表，坏行不误拒，
-// summary/warnings 亦只含所选分类）。分类选择一律经 ?sections= query，请求体
-// 保持原始字节：v3 纯 JSON 的体内 sections 参与校验和，改写会被判成「已篡改」。
-// 请求可被 signal 取消：分类连续切换时旧轮次的上传不再占用带宽。
-const postImportValidation = async (sections: readonly string[], signal: AbortSignal): Promise<ImportValidation> => {
-  const isLbbak = importFileIsLbbak.value
-  // 服务器备份的文件在服务器上：请求体为空，只带 backup_id。
-  const backupId = importBackupId.value
-  const endpoint = `/config/import/validate?sections=${encodeURIComponent(sections.join(','))}` + (backupId === null ? '' : `&backup_id=${backupId}`)
-  const body: string | Blob | undefined = backupId === null ? importFileContent.value : undefined
-  const res = await request.post<{ data: ImportValidation }>(endpoint, body, {
-    headers: { 'Content-Type': isLbbak ? 'application/octet-stream' : 'application/json' },
-    timeout: 0,
-    signal,
-  })
-  return res.data
-}
-
-// 分类切换后按所选分类重校验——预览结果始终反映当前选择（与导入同参）。
-// 面板保持显示（不闪 loading）；同一份备份的同一分类集合直接命中会话缓存，
-// 不再重传备份；并发切换经 importValidationSeq 只取最新响应（在途请求同时被
-// 会话层取消）。
-const revalidateImport = async (): Promise<void> => {
-  const sections = importSections.value
-  // 从节点/只读会话的校验端点必然 403（master_required）：不重发，并清掉上一轮
-  // 摘要——节点模式变化后旧结论不再可信，留着会让「可导入」的陈旧结论继续显示。
-  if (backupDisabled.value) {
-    importValidationSeq++
-    importValidation.value = null
-    return
-  }
-  // 校验不消费分类（仅负载规则）；空选择无可导内容（确认时拦截）——不重发。
-  // 保留校验对象以维持分类 chip 可点；模板按 importPreviewSelected 隐藏旧摘要、
-  // 冲突与错误并禁用确认。推进序号使在途旧响应失效，避免重新勾选前写回陈旧预览。
-  if (sections.length === 0) {
-    importValidationSeq++
-    return
-  }
-  if (importValidation.value?.type === 'v1') return
-  if (!importPreviewSession) return
-  const session = importPreviewSession
-  const validationSeq = ++importValidationSeq
-  try {
-    const data = (await session.validate(sections)).value
-    if (validationSeq !== importValidationSeq) return
-    importValidation.value = data ?? null
-  } catch (error) {
-    if (validationSeq === importValidationSeq) {
-      importValidation.value = { valid: false, error: importValidateFailureText(error), disabled_conflicts: [] }
-    }
-  }
-}
-
-// 服务器备份的提交：按所选分类还原。请求发出之后的处置（结果弹框/断连/失败）
-// 沿用还原分支。
-const submitRestore = async (backupId: number): Promise<void> => {
-  try {
-    // 还原走导入 core(config_backup.go importConfigBackupCore),响应同样携带
-    // 结构化结果(restored/notices/rule_warnings/reauth_required)与
-    // data.disabled_conflicts——与导入弹框同口径展示：冲突自动禁用的规则若无
-    // 提示，业务流量会在「还原成功」后静默切走。
-    const res = await request.post<ImportResponse>(`/auto-backup/${backupId}/restore?sections=${encodeURIComponent(importSections.value.join(','))}`, undefined, { timeout: 0 })
-    importDialogVisible.value = false
-    autoBackupVisible.value = false
-    // 完成统计走结构化弹框(2026-11 用户需求):统计徽章网格+全局提示+规则警告
-    // 滚动区,替代轻量 alert(内容多时不可读)。会话吊销已发生(系统数据还原):
-    // 挂起 401 处置,统计弹框不被过期框遮挡、不在用户读到结果前被踢回登录;
-    // 弹框按钮 reload 后挂起态随整页重载消亡。
-    suspendSessionExpiredHandling()
-    restoreResult.value = resultStateFromResponse('restore', res)
-  } catch (error: unknown) {
-    // 分钟级同步请求断连：后端可能仍在提交，必须显性告知并给审计入口——
-    // 全局「网络连接失败」会被读成「没执行」。
-    if (isConnectionInterruption(error)) {
-      await showTransferInterruption(t('app.settings.basic.restore.interrupted'))
-      return
-    }
-    // 全局拦截器已弹 message toast；失败响应携带的文件面判决（回退失败=文件与
-    // 版本记录可能分裂 / 提交结果不确定=需人工核对）必须展示——回滚只覆盖库侧，
-    // 回退失败或提交不确定时执行面可能已与库分叉，不得按「已回滚即无需动作」处理。
-    await showImportFailure(error, t('app.settings.basic.restore.failTitle'), t('app.settings.basic.restore.failShort'))
-  }
-}
-
-const confirmImport = async (): Promise<void> => {
-  // 入口按钮禁用只是呈现层：函数级再守一道（角色/节点模式在弹框打开期间可能
-  // 已变化——主节点被降为从节点后两条端点必然 403 master_required）。
-  // 判据与同卡其余写入口同源（backupDisabled = 只读 ∪ 非主节点）。
-  if (backupDisabled.value) return
-  const validation = importValidation.value
-  if (!validation?.valid || importing.value) return
-  // 未选分类先于最终确认弹框拦截（路径强制 ['rules']，不可达此分支）
-  if (importSections.value.length === 0) { toast.warning(t('app.settings.basic.import.needSection')); return }
-  // 全量导入是全仓破坏性最强的操作（覆盖规则、用户、密钥、证书任务与全部凭证），
-  // 此前是唯一缺二次确认弹框的破坏性操作——「确认导入」按钮与警示文案不足以兜底误点。
-  try {
-    // 文案单源在 utils/backupSections（V1 仅覆盖规则及其策略绑定；V2 全量含
-    // 节点拓扑）——预览与最终确认必须同一覆盖面口径。
-    await ElMessageBox.confirm(
-      importConfirmMessage(validation.type, importSections.value),
-      t('app.settings.basic.import.finalConfirm'),
-      { type: 'warning', confirmButtonText: t('app.settings.basic.import.confirmBtn'), cancelButtonText: t('app.settings.basic.actions.cancel') },
-    )
-  } catch {
-    return
-  }
-  importing.value = true
-  try {
-    if (importBackupId.value !== null) {
-      await submitRestore(importBackupId.value)
-      return
-    }
-    let endpoint = validation.type === 'v1' ? '/config/import/v1' : '/config/import'
-    // 分类选择一律经 query（v1 路径忽略该参数）：v3 纯 JSON 的体内 sections
-    // 参与校验和，改写会被判成「已篡改」，请求体恒为原始字节。
-    if (validation.type !== 'v1') {
-      endpoint = `/config/import?sections=${encodeURIComponent(importSections.value.join(','))}`
-    }
-    const importBody: string | Blob = importFileContent.value
-    const res = await request.post<ImportResponse>(endpoint, importBody, {
-      headers: { 'Content-Type': importFileIsLbbak.value ? 'application/octet-stream' : 'application/json' },
-      timeout: 0,
-    })
-    importDialogVisible.value = false
-    // 完成统计走结构化弹框(与还原同款,2026-11 用户需求);导入含系统数据分类
-    // 同样吊销全部会话——同还原挂起 401 处置,统计弹框不被过期框遮挡/踢回登录
-    suspendSessionExpiredHandling()
-    restoreResult.value = resultStateFromResponse('import', res)
-  } catch (error: unknown) {
-    // 分钟级同步请求断连：导入可能仍在后台提交，必须显式告知并给审计入口。
-    if (isConnectionInterruption(error)) {
-      await showTransferInterruption(t('app.settings.basic.import.interrupted'))
-      return
-    }
-    // 全局拦截器只弹 message toast；失败响应的 data.warnings（规则库文件面
-    // 三态判决/提交不确定的人工核对指引/软跳过清单）与冲突明细必须同框展示，
-    // 与成功路径同口径。
-    await showImportFailure(error, t('app.settings.basic.import.failTitle'), t('app.settings.basic.import.failShort'))
-  } finally {
-    importing.value = false
-  }
-}
+watch(importDialogVisible, (visible) => {
+  if (!visible) restoringBackupId.value = null
+})
 
 // 本卡读写的配置键（父级传入完整配置对象；此处只声明本卡可能访问的字段，
 // 缺失键由下方 computed 归一默认值——键本身已在 GlobalConfigData 声明）。
@@ -2295,38 +1547,6 @@ const formFrozen = computed(() => isReadOnly.value || saving.value)
 // 大屏本站坐标：地点选择（中国城市/海外国家）→ 经纬度；替代按公网 IP
 // 归属地自动检测（常落到省会/国家质心，无法精确到城市）。
 const siteLocationKey = ref('')
-
-// 还原完成结构化结果弹框状态(组件 RestoreResultDialog)
-const onRestoreResultClose = (): void => {
-  restoreResult.value.visible = false
-  // 会话已吊销(还原含系统数据)或导入/还原成功后配置已变——关闭即刷新取新状态
-  window.location.reload()
-}
-
-const restoreResult = ref<RestoreResultState>({
-  visible: false, kind: 'restore', restored: [], notices: [], ruleWarnings: [], reauth: false, conflictsSummary: '', conflicts: [],
-})
-
-// 结果弹框状态：只取结构化字段（后端 config_backup.go 的 importResultPayload）——
-// 统计徽章是「名词键 + 计数」、提示与警告是文案节点树，界面按键渲染；不再解析
-// 后端 message 正文，也不再用文案子串判断按钮。冲突明细由前端渲染（数据：规则名
-// + 原因，非界面文案）。
-const resultStateFromResponse = (kind: 'restore' | 'import', res: ImportResponse): RestoreResultState => {
-  const data = res.data
-  const disabledConflicts = data?.disabled_conflicts ?? []
-  return {
-    visible: true,
-    kind,
-    restored: data?.restored ?? [],
-    notices: data?.notices ?? [],
-    ruleWarnings: data?.rule_warnings ?? [],
-    reauth: data?.reauth_required === true,
-    conflictsSummary: disabledConflicts.length > 0 ? t('app.settings.basic.conflictsDisabled', { count: disabledConflicts.length }) : '',
-    // 结果响应到达时冲突行已随事务落库为禁用态（冲突禁用在校验链内完成）：
-    // 还原与导入同一时态——完成时「已禁用」。预览路径（响应未到）才是将来时。
-    conflicts: disabledConflicts.map((conflict) => formatImportConflict(conflict, true)),
-  }
-}
 
 // 站点位置下拉选项按 locale 映射(2026-11 用户需求):en 下中国省名走 provinces
 // 词条(裸键 fallback 原名);国家名源表 COUNTRY_CENTROIDS 键为中文国名,en 下经
@@ -2572,9 +1792,6 @@ onUnmounted(() => {
   disposed = true
   autoBackupReadSession.invalidate()
   appLogTail.stop()
-  // 卸载即取消在途的预览上传（组件销毁后响应无处落地）
-  importPreviewSession?.dispose()
-  importPreviewSession = null
   if (tlsProtocolFallbackTimer) clearTimeout(tlsProtocolFallbackTimer)
   tlsProtocolFallbackTimer = null
 })
@@ -2826,7 +2043,7 @@ const handleSave = async () => {
 </script>
 
 <style scoped>
-.settings-status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--page-gap); align-items: start; }
+.settings-status-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--page-gap); align-items: start; }
 .settings-status-grid > * { min-width: 0; }
 @media (max-width: 1280px) { .settings-status-grid { grid-template-columns: minmax(0, 1fr); } }
 .section-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -2848,19 +2065,9 @@ const handleSave = async () => {
   font-weight: 500;
 }
 .section-chip.is-disabled { cursor: not-allowed; opacity: .5; }
-.import-summary-chip {
-  display: inline-flex; align-items: center;
-  border-radius: 0; padding: 2px 8px; margin: 0 6px 6px 0;
-  background: var(--el-fill-color); color: var(--el-text-color-regular);
-  font-size: 12px; font-variant-numeric: tabular-nums;
-}
-.import-summary-chip.is-zero { opacity: .45; }
-.import-v1-hint { margin-top: 6px; display: inline-block; }
 /* 全选/全不选与告警条之间留出间距;chips 单行不换行(弹框 720px) */
 .backup-dialog-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 8px; margin-bottom: 16px; }
-.backup-dialog .section-chips, .import-sections .section-chips { flex-wrap: wrap; }
-.import-sections { border: 1px solid var(--el-border-color-lighter); border-radius: 0; padding: 12px 12px; margin-bottom: 12px; }
-.import-sections-label { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.backup-dialog .section-chips { flex-wrap: wrap; }
 
 .compact-select { width: var(--form-control-w-mid); max-width: 100%; } /* 时区等一般单选下拉 = 中档 320（§27.35） */
 /* 旧式 el-text tip-inline/tip-block 已全量归一全局 form-tip-inline/
@@ -2880,23 +2087,13 @@ const handleSave = async () => {
 .info-value .el-input { max-width: 100%; }
 .info-actions { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .info-actions .el-button + .el-button { margin-left: 0; }
-.license-code { overflow-wrap: anywhere; }
 .btn-text { margin-left: 4px; }
 .backup-actions { display: flex; align-items: center; gap: 8px; }
 .info-item > .backup-actions { grid-column: 2 / 4; justify-content: flex-start; }
-.import-input { display: none; }
 .backup-tip { display: block; margin-top: 8px; line-height: 1.5; }
 /* .log-toolbar / .log-viewer 已收敛 main.css（DS-LG 单源）。 */
-.import-picker { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
 /* 间距单源（§27.33）：容器已有 gap，行内说明不再叠 margin-left。 */
-.import-picker > .form-hint-inline, .auto-backup-chips-actions > .form-hint-inline { margin-left: 0; }
-.import-filename { font-size: 13px; color: var(--el-text-color-primary); }
-.import-validating { padding: 24px 0; text-align: center; color: var(--el-text-color-secondary); font-size: 13px; }
-.import-result { display: flex; flex-direction: column; gap: 12px; }
-.import-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--el-text-color-primary); }
-.import-warnings { margin: 0; padding-left: 16px; font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.8; }
-.import-conflicts { color: var(--el-color-warning-dark-2); }
-.import-alert { margin-top: 4px; }
+.auto-backup-chips-actions > .form-hint-inline { margin-left: 0; }
 
 .mfa-scope-items {
   font-size: 12px;
@@ -2945,7 +2142,6 @@ const handleSave = async () => {
 .tls-cert-info-row { display: flex; gap: 8px; }
 .tls-cert-info-label { flex: 0 0 60px; color: var(--text-secondary); }
 .tls-cert-info-row .is-expired { color: var(--el-color-danger); font-weight: 600; }
-.import-waf-hint { display: block; }
 
 /* 检查更新：弹框发布说明（插值渲染，与 info-note-bar 的虚线 hairline 同族）。 */
 .release-version-row { display: flex; align-items: center; gap: 8px; }
@@ -2955,15 +2151,4 @@ const handleSave = async () => {
 .release-notes li { padding: 8px 0; font-size: 12.5px; color: var(--el-text-color-regular); line-height: 1.65; border-bottom: 1px dashed var(--el-border-color-lighter, var(--border)); }
 .release-notes li:last-child { border-bottom: none; }
 .release-footer { display: flex; align-items: center; justify-content: space-between; }
-
-/* 云备份：历史与恢复预览同弹框；footer 左侧辅助动作、右侧关闭/保存。 */
-.recovery-key-panel { display: flex; align-items: center; gap: 12px; }
-.recovery-key-panel .license-code { flex: 1; }
-.cloud-restore-list { margin-bottom: 12px; }
-.cloud-restore-key { margin-top: 8px; }
-.cloud-restore-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
-.cloud-backup-footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.cloud-backup-footer .el-button + .el-button { margin-left: 0; }
-.cloud-backup-footer__secondary { display: flex; gap: 8px; margin-right: auto; }
-.cloud-backup-footer__secondary .el-button + .el-button { margin-left: 0; }
 </style>

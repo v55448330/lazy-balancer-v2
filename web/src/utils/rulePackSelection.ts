@@ -8,6 +8,8 @@
 // 供「选择是否变化」的脏判逐字比对。
 
 import type { RuleExclusion, RulePackInfo, RulePackSelection } from '@/types/license'
+import type { CrsExcludedRow } from '@/composables/useCrsRuleIndex'
+import { isValidCidr } from './ipAddress.ts'
 
 /** 级联节点（与 element-plus 的 CascaderOption 同形：带索引签名）。 */
 export interface RulePackGroupNode {
@@ -93,11 +95,57 @@ export const rulePackSelectionFromPaths = (
   }
 }
 
-/** 排除项归一：空路径 / 空来源不出现（后端以「缺省=无条件」判定）。 */
+/** 后端商业排除行 → 与 CRS 共用的编辑器行。 */
+export const ruleExclusionToEditorRow = (row: RuleExclusion): CrsExcludedRow => {
+  const listRefs = (row.listRefs ?? []).filter((id) => Number.isInteger(id) && id > 0)
+  const ips = (row.client_ip ?? '').split(',').map((ip) => ip.trim()).filter((ip) => ip !== '')
+  const path = row.path_prefix ?? ''
+  if (path && listRefs.length > 0) return { target: row.rule_id, scope: 'path_list', ips: [], listRefs, path }
+  if (path && ips.length > 0) return { target: row.rule_id, scope: 'path_ip', ips, listRefs: [], path }
+  if (listRefs.length > 0) return { target: row.rule_id, scope: 'list', ips: [], listRefs, path: '' }
+  if (path) return { target: row.rule_id, scope: 'path', ips: [], listRefs: [], path }
+  if (ips.length > 0) return { target: row.rule_id, scope: 'ip', ips, listRefs: [], path: '' }
+  return { target: row.rule_id, scope: 'all', ips: [], listRefs: [], path: '' }
+}
+
+/** 共用编辑器行 → 商业排除契约；组合路径作用域同时保留来源条件。 */
+export const editorRowToRuleExclusion = (row: CrsExcludedRow): RuleExclusion => ({
+  rule_id: row.target,
+  ...((row.scope === 'path' || row.scope === 'path_ip' || row.scope === 'path_list') && row.path ? { path_prefix: row.path } : {}),
+  ...((row.scope === 'ip' || row.scope === 'path_ip') && row.ips.length > 0 ? { client_ip: row.ips.join(',') } : {}),
+  ...((row.scope === 'list' || row.scope === 'path_list') && row.listRefs.length > 0 ? { listRefs: [...row.listRefs] } : {}),
+})
+
+interface ManagedExclusionIssue {
+  kind: 'target' | 'ip' | 'list' | 'path' | 'pathSlash' | 'pathChars' | 'invalidIp'
+  entry?: string
+}
+
+/** 托管排除保存校验：显式作用域缺值不得归一成全局排除；逗号分隔地址逐项校验。 */
+export const managedExclusionIssue = (row: CrsExcludedRow): ManagedExclusionIssue | null => {
+  const path = row.path.trim()
+  if (row.target.trim() === '' && row.scope === 'all' && row.ips.length === 0 && row.listRefs.length === 0 && path === '') return null
+  if (row.target.trim() === '') return { kind: 'target' }
+  if (row.scope === 'path' || row.scope === 'path_ip' || row.scope === 'path_list') {
+    if (path === '') return { kind: 'path' }
+    if (!path.startsWith('/')) return { kind: 'pathSlash' }
+    if (path.length > 256 || /[\s"'\\]/.test(path) || /[\u0000-\u0008\u000e-\u001f\u007f]/.test(path)) return { kind: 'pathChars' }
+  }
+  if (row.scope === 'ip' || row.scope === 'path_ip') {
+    if (row.ips.length === 0) return { kind: 'ip' }
+    const invalid = row.ips.find((entry) => !isValidCidr(entry))
+    if (invalid !== undefined) return { kind: 'invalidIp', entry: invalid }
+  }
+  if ((row.scope === 'list' || row.scope === 'path_list') && row.listRefs.length === 0) return { kind: 'list' }
+  return null
+}
+
+/** 排除项归一：空路径 / 空来源 / 空名单不出现（后端以「缺省=无条件」判定）。 */
 const normalizeExclusion = (row: RuleExclusion): RuleExclusion => ({
   rule_id: row.rule_id,
   ...(row.path_prefix ? { path_prefix: row.path_prefix } : {}),
   ...(row.client_ip ? { client_ip: row.client_ip } : {}),
+  ...(row.listRefs && row.listRefs.length > 0 ? { listRefs: [...row.listRefs] } : {}),
 })
 
 /** 详情回带的选择归一成稳定形态（缺省键补空数组、排除项去空值），作为脏判基线。 */

@@ -3782,6 +3782,27 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 				}
 			}
 		}
+		// 托管规则排除与 CRS 排除共用名单引用语义，但持久化结构不同。
+		// 这里同时执行严格形状解析、存在性与所有 system=1 名单的角色门。
+		if rawRulePacks, exists := policy["rule_pack_refs"]; exists && rawRulePacks != nil {
+			rulePackText, ok := rawRulePacks.(string)
+			if !ok {
+				return fmt.Errorf("安全策略 #%d（%s）：rule_pack_refs 需为 JSON 数组文本，实际类型 %T", index+1, name, rawRulePacks)
+			}
+			selections, err := services.ParseRulePackSelections(rulePackRefsOrDefault(rulePackText))
+			if err != nil {
+				return fmt.Errorf("安全策略 #%d（%s）：rule_pack_refs 不合法: %w", index+1, name, err)
+			}
+			for _, refID := range services.RulePackIPListRefs(selections) {
+				convertedID := int(refID)
+				if _, found := ipListIDs[convertedID]; !found || int64(convertedID) != refID {
+					return fmt.Errorf("安全策略 #%d（%s）：rule_pack_refs 引用了不存在的 IP 列表 %d", index+1, name, refID)
+				}
+				if _, builtin := builtinIPLists[refID]; builtin {
+					return fmt.Errorf("安全策略 #%d（%s）：rule_pack_refs 不能引用内置 IP 列表 %d", index+1, name, refID)
+				}
+			}
+		}
 		for _, field := range []string{"ip_acl_list_refs", "ip_whitelist_refs"} {
 			raw, exists := policy[field]
 			if !exists || raw == nil {
@@ -4806,10 +4827,11 @@ func revalidateImportTrustedProxyRefs(ctx context.Context, tx *sql.Tx, backup *c
 }
 
 // revalidateImportLivePolicyIPListRefs 锁内复核「名单表被替换、策略表保持 live」
-// 组合下 live 策略的三个引用面（与删除守卫同集合）：
+// 组合下 live 策略的四个引用面（与删除守卫同集合）：
 //   - security_policies.ip_acl_list_refs
 //   - security_policies.ip_whitelist_refs
 //   - security_policies.crs_excluded_rules 条目内 listRefs（读侧双格式归一）
+//   - security_policies.rule_pack_refs 托管规则排除条目内 listRefs
 //
 // 判据一（存在性）：引用 id 必须存在于「导入后名单集合」（=备份携带的名单行
 // id 集）。初检（validateV2BackupSecurityPoliciesWithQuerier）只遍历备份携带
@@ -4837,7 +4859,7 @@ func revalidateImportLivePolicyIPListRefs(ctx context.Context, tx *sql.Tx, backu
 			}
 		}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(name,''), COALESCE(ip_acl_mode,''), COALESCE(ip_acl_list_refs,'[]'), COALESCE(ip_whitelist_refs,'[]'), COALESCE(crs_excluded_rules,'[]') FROM security_policies`)
+	rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(name,''), COALESCE(ip_acl_mode,''), COALESCE(ip_acl_list_refs,'[]'), COALESCE(ip_whitelist_refs,'[]'), COALESCE(crs_excluded_rules,'[]'), COALESCE(rule_pack_refs,'[]') FROM security_policies`)
 	if err != nil {
 		return importInfraReadFailure(fmt.Errorf("锁内读取安全策略的名单引用失败: %w", err))
 	}
@@ -4849,8 +4871,8 @@ func revalidateImportLivePolicyIPListRefs(ctx context.Context, tx *sql.Tx, backu
 	var builtinMessage string
 	for rows.Next() {
 		var policyID int64
-		var policyName, aclMode, aclRefs, whitelistRefs, crsExcluded string
-		if err := rows.Scan(&policyID, &policyName, &aclMode, &aclRefs, &whitelistRefs, &crsExcluded); err != nil {
+		var policyName, aclMode, aclRefs, whitelistRefs, crsExcluded, rulePackRefs string
+		if err := rows.Scan(&policyID, &policyName, &aclMode, &aclRefs, &whitelistRefs, &crsExcluded, &rulePackRefs); err != nil {
 			return importInfraReadFailure(fmt.Errorf("锁内读取安全策略的名单引用失败: %w", err))
 		}
 		check := func(listID int64) {
@@ -4864,6 +4886,11 @@ func revalidateImportLivePolicyIPListRefs(ctx context.Context, tx *sql.Tx, backu
 		aclRefIDs := parseIPListRefsIDs(aclRefs)
 		wlRefIDs := parseIPListRefsIDs(whitelistRefs)
 		excludedRefIDs := crsExcludedListRefs(crsExcluded)
+		selections, parseErr := services.ParseRulePackSelections(rulePackRefsOrDefault(rulePackRefs))
+		if parseErr != nil {
+			return fmt.Errorf("导入后安全策略 %q(#%d) 的 rule_pack_refs 不合法: %w", policyName, policyID, parseErr)
+		}
+		managedRefIDs := services.RulePackIPListRefs(selections)
 		for _, listID := range aclRefIDs {
 			check(listID)
 		}
@@ -4872,6 +4899,12 @@ func revalidateImportLivePolicyIPListRefs(ctx context.Context, tx *sql.Tx, backu
 		}
 		for _, listID := range excludedRefIDs {
 			check(listID)
+		}
+		for _, listID := range managedRefIDs {
+			check(listID)
+			if _, builtin := builtinLists[listID]; builtin && builtinMessage == "" {
+				builtinMessage = fmt.Sprintf("导入后安全策略 %q(#%d)：rule_pack_refs 不能引用内置地址列表 #%d", policyName, policyID, listID)
+			}
 		}
 		// 内置名单角色门：空 ip_acl_mode 按 deny 归一（与初检/写侧同口径）。
 		if builtinMessage == "" && len(builtinLists) > 0 {

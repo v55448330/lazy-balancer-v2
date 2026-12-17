@@ -990,7 +990,6 @@ export default {
         "saved": "可选服务选择已保存"
       },
       "license": {
-        "title": "授权",
         "edition": "版本",
         "editionPro": "专业版",
         "editionCommunity": "社区版",
@@ -1056,8 +1055,8 @@ export default {
         "featureNames": {
           "unlimited_nodes": "无限集群与节点",
           "oidc": "OIDC 单点登录",
-          "commercial_waf": "托管 WAF 规则库",
-          "commercial_ip": "实时 IP 威胁情报",
+          "commercial_waf": "Lazy 情报规则库",
+          "commercial_ip": "Lazy 威胁地址库",
           "cloud_mgmt": "多集群云管理",
           "security_audit": "云端安全检查",
           "auto_update": "签名更新与自动回滚",

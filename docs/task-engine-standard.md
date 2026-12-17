@@ -158,7 +158,7 @@ type Descriptor struct {
 
 已删除：`SilentProbes`/`RecordFailuresOnly`/`SignalledWork`/`AsKind`/`Cadence`/`Singleton`——Kind 单独决定全部行为；`ToggleFn`/`ToggleName`（2026-10-11）——v2.0 调度开关统一（StartLoop/StopLoop）后声明族零消费退役，TaskMeta/TaskInfo 的 `toggleable`/`toggle_name` 序列化字段一并删除；`ManualRun`（勘误）——手动触发能力由 Kind 派生（DescribeAll `CanTrigger`），声明字段无消费；`TaskMeta.Enabled`（任务监控只认 `loop_on`，`Lookup/DescribeAll` 不再求值 `EnabledFn`）——`Descriptor.EnabledFn` 仍保留为 Scheduled/Periodic 调度门。
 
-## 2. 任务清单（38 注册任务；实时全集以 `DescribeAll` 为准）
+## 2. 任务清单（37 注册任务；实时全集以 `DescribeAll` 为准）
 
 ### 定时（7）——排程槽驱动，Run 纯业务
 
@@ -187,7 +187,7 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 | 任务 | Run 体 | 实际工作 |
 |---|---|---|
 | security-events-ingestion | `runIngestionLoop(ctx)`（形态② 自管理循环，内部 2s ticker） | 尾读 coraza 审计日志 |
-| cloud-agent | `runCloudAgentLoop(ctx)`（形态② 自管理阻塞循环：资格满足时运行专业版注入的出向长连接）——scope-exempt: daemon-run-body-loop | 专业版云端集中纳管：逐节点自愿开启后经同一代理 enroll/心跳/执行云端指令并回执；**RunsOn=RoleAny**。`SyncCloudAgentTaskDriver` 以有效授权、opt-in、凭据和 agent 装配为调度前提；未满足即真实 `StopLoop`，显式用户停止优先，运行中失权/关闭即取消连接 |
+| cloud-agent | `runCloudAgentLoop(ctx)`（形态② 自管理阻塞循环：资格满足时运行专业版注入的出向长连接）——scope-exempt: daemon-run-body-loop | 专业版云端集中纳管：逐节点确认开启后经同一代理 enroll/心跳/执行云端指令并回执；**RunsOn=RoleAny**。`SyncCloudAgentTaskDriver` 以有效授权、opt-in、凭据和 agent 装配为调度前提；未满足即真实 `StopLoop`，显式用户停止优先，运行中失权/关闭即取消连接 |
 | cert-issuance | daemonLifecycleRun（真实 StartACME/StopACME 挂钩——B 完全标准化）+ `RunTicker(100ms, WakeCh, DispatchOnce)` 派发泵 | CAQueueManager+证书 worker（引擎 daemon 即生命周期所有者）——**RunsOn=MasterOnly** |
 | cluster-sync | Run 体按角色分流：从节点=daemonLifecycleRun（真实 SyncService.Start/Stop 挂钩，Halted/Resume 内部状态机保留）；主节点=masterSyncServingLifecycleRun（服务面巡检：节点在线/版本滞后，`masterSyncServingLoop` 内部 ticker） | **RunsOn=RoleAny + RestartOnRoleFlip**（2026-10-03 裁定：两角色同启停语义，角色翻转换代重启使 Run 分支与角色同步切换；原「RunsOn=SlaveOnly」口径已随主节点巡检引入过期） |
 | metrics-collector | `RunTicker(cfg.MetricsInterval)`（bootstrap 立即首轮） | Caddy admin `/metrics` 抓取与仪表盘聚合 |
@@ -224,7 +224,7 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 且状态列呈现 `failed`（修复前恒 `idle`「空闲」，采集/签发静默停摆无信号）；
 显式停止调度后回 `idle`。
 
-### 循环（15）——固定间隔，每轮独立执行+记录
+### 循环（14）——固定间隔，每轮独立执行+记录
 
 | 任务 | 间隔 |
 |---|---|
@@ -236,9 +236,8 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 | notification-delivery-retention | 24h（按保留期删除过期通知投递记录与每通道结果，500 行/批让锁推进；失败进任务失败终态） |
 | notification-apikey-expiry | 24h（扫描 7 天内到期的启用 API 密钥，发布 apikey.expiry_warning 临期预警） |
 | autoban | 60s（调度唯一前提=业务启用：PUT 保存联动启停+启动按库实态对齐，Descriptor 无 EnabledFn；观察模式默认开） |
-| commercial-ip-feed | 6h（专业版；授权含 `commercial_ip` 时自动开启、失权自动停止，用户显式停止优先；**无 EnabledFn 隐藏门，RunsOn=MasterOnly**） |
-| rule-pack-update | 6h（专业版；授权含 `commercial_waf` 时自动开启、失权自动停止，用户显式停止优先；安装后重下发配置；**无 EnabledFn 隐藏门，RunsOn=MasterOnly**） |
-| crowd-telemetry-report | 10min（专业版；业务驱动任务——调度唯一前提=用户自愿且授权含 `crowd_telemetry`，Descriptor 无 EnabledFn；**RunsOn=MasterOnly**） |
+| rule-pack-update | 6h（专业版；唯一托管防护内容更新任务，协调 Lazy 情报规则库与 Lazy 威胁地址库；只开放手动准入，安装或激活不自动开启周期调度；用户显式停止优先；**无 EnabledFn 隐藏门，RunsOn=MasterOnly**） |
+| crowd-telemetry-report | 10min（专业版；业务驱动任务——调度唯一前提=用户确认开启且授权含 `crowd_telemetry`，Descriptor 无 EnabledFn；**RunsOn=MasterOnly**） |
 | release-check | 6h（授权含 `auto_update` 时自动开启、失权自动停止；RoleAny；验签通过才暴露「有更新」；签名公钥缺失/通道暂无版本/云端不可达均在真实运行结果中可见，不用 EnabledFn 静默零跑；更新服务到期后不再提示更新） |
 | rule-stats-report | 24h（专业版；授权含 `commercial_waf` 时自动开启、失权自动停止；**无 EnabledFn 隐藏门**；汇总昨日商业规则「日期 × 规则号」的拦截次数与误报反馈，随云端代理心跳上报，不含 IP、域名与 URI；**RunsOn=MasterOnly**） |
 | cloud-backup | 6h/12h/24h/48h/168h（专业版；业务驱动任务——调度唯一前提=设置开启且授权含 `cloud_mgmt` 并有节点凭据，设置三列随 users 节同步；节点侧加密后分块上传，云端零知识；**RunsOn=MasterOnly**） |

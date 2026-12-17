@@ -1,5 +1,5 @@
-// 授权入口与版本/维护分卡（DESIGN_SPEC §27.47 DS-P-12）：
-// 卡片只给摘要与入口，授权/云端/隐私/能力目录统一在专属弹框。
+// 授权入口与版本/维护分卡（DESIGN_SPEC §27.48 DS-P-13/DS-DG-14）：
+// 版本、版本标签与升级合并；授权管理、云服务与共享分属两个弹框。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
@@ -19,7 +19,7 @@ test('独立授权分页无残留，唯一入口是基础设置授权卡', () =>
   assert.match(basic(), /<LicenseCard[\s\S]*?:overview="licenseOverview"[\s\S]*?:snapshot-confirmed="licenseSnapshotConfirmed"/)
 })
 
-test('版本与升级合并；全宽设置与三卡状态行消除右侧空白', () => {
+test('版本、版本标签与升级合并；设置恢复双栏且三卡状态行消失', () => {
   const src = basic()
   assert.doesNotMatch(src, /system\.title/)
   assert.match(src, /<AppUpgradePanel[\s\S]*?:current-version="appVersion"[\s\S]*?:update-available="updateAvailable"[\s\S]*?@open-update="openUpdateDialog"/)
@@ -28,11 +28,11 @@ test('版本与升级合并；全宽设置与三卡状态行消除右侧空白',
   for (const marker of ['system.runMode', 'system.backup', 'system.restart']) assert.ok(maintenance.includes(marker), `系统维护卡缺 ${marker}`)
   assert.doesNotMatch(maintenance, /settings\.license|featureCatalog/)
   const shell = code('src/views/Settings.vue')
-  assert.match(shell, /grid-template-columns: minmax\(0, 1fr\)/)
-  assert.doesNotMatch(shell, /5\.2fr|6\.8fr/)
-  assert.match(card(), /<SectionCard[^>]*:title="t\('app\.settings\.license\.title'\)"/)
+  assert.match(shell, /grid-template-columns: minmax\(0, 5fr\) minmax\(0, 7fr\)/)
+  assert.doesNotMatch(card(), /<SectionCard/)
   assert.match(card(), /<el-dialog[^>]*v-model="licenseDialogVisible"/)
-  const cardBody = section(card(), '<SectionCard', '<el-dialog')
+  assert.match(card(), /<el-dialog[^>]*v-model="cloudDialogVisible"/)
+  const cardBody = section(card(), '<div class="license-entry-panel">', '<el-dialog')
   assert.doesNotMatch(cardBody, /license-activation|license-catalog|license-cloud|license-privacy/)
 })
 
@@ -40,11 +40,11 @@ test('授权宿主消费 GET /license，保留五个授权/云端写入口', () 
   const src = basic()
   assert.ok(src.includes("request.get<APIResponse<LicenseOverview>>('/license'"))
   for (const write of [
-    "request.post('/license/activate'",
-    "request.post('/license/offline'",
+    "request.post<APIResponse<LicenseActivationResponse>>('/license/activate'",
+    "request.post<APIResponse<LicenseActivationResponse>>('/license/offline'",
     "request.post('/license/sync'",
     "request.post('/license/deactivate'",
-    "request.put('/license/cloud-opt-in', { enabled })",
+    "request.put('/license/cloud-opt-in', enabled",
   ]) assert.ok(src.includes(write), `缺写入口 ${write}`)
   assert.ok(!card().includes('request.'), '授权卡只负责呈现与事件，写请求仍归宿主')
 })

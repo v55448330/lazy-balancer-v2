@@ -77,6 +77,7 @@ func (r *recordingEntitlement) Activate(activation json.RawMessage) (entitlement
 	if r.activateErr != nil {
 		return entitlement.Status{}, r.activateErr
 	}
+	r.inactive = false
 	return r.Status(), nil
 }
 
@@ -85,6 +86,7 @@ func (r *recordingEntitlement) ImportOffline(pack json.RawMessage) (entitlement.
 	if r.importErr != nil {
 		return entitlement.OfflineSummary{}, r.importErr
 	}
+	r.inactive = false
 	return entitlement.OfflineSummary{LicenseKey: "LBPRO-OFF", ExpiresAt: "2030-01-01T00:00:00Z", RulePacks: []string{"pack-a"}, IPFeedVersion: "2026.12.14"}, nil
 }
 

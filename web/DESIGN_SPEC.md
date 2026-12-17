@@ -2181,3 +2181,12 @@ CDP 前后数值见交付报告。
   说明与库行必须展示全局生效和从节点同步口径。守卫：Go
   `TestBuildIPPrecheckDirectives_globalManagedFeedAndPerRuleTrust` +
   `tests/defensePresentation.spec.ts`。
+
+## 27.48 面板壳修订：双栏设置、授权云分框与统一排除编辑（2026-12-18）
+
+- **DS-P-13 设置双栏与版本授权合并卡**。设置基础域恢复 `5fr : 7fr` 双栏，禁止退回全宽单列；当前版本、版本（社区版/专业版）标签与升级状态共用 `AppUpgradePanel` 一张卡，两个标签相邻，禁止第三张孤立状态卡。授权卡作为合并卡的内嵌内容，不再嵌套 `SectionCard`。守卫：`tests/panelShellRevision.spec.ts`。
+- **DS-DG-14 授权与云服务分框**。本条取代 DS-P-12 的单弹框形态以及 DS-PRIV-1、DS-MD-1 的展示位置。合并卡只提供“授权管理”“云服务与共享”两个对应入口；授权弹框只含授权状态、激活/清除操作与常显能力目录，云服务连接、托管内容同步、隐私数据共享归独立云弹框。能力目录不得折叠，每项同时展示用户收益与真实授权状态；目录仍只认 DS-LIC-1 的后端真实门。守卫：`tests/panelShellRevision.spec.ts`。
+- **DS-LIB-3 商业资源用户名**。`commercial_waf` 的统一样名是“Lazy 情报规则库”，`commercial_ip` 是“Lazy 威胁地址库”；稳定后端 key、pack_id、source ID 与存储引用不变。本条取代 DS-LIB-2 中这两类资源的 umbrella 展示名，不影响任务与同步机制。
+- **DS-EX-1 CRS、托管与自定义规则共用排除编辑器**。三类规则的排除条目都使用同一 `RuleExclusionEditor` 交互：目标规则 + 全部 IP / 指定 IP / IP 名单 / 路径前缀；禁止托管规则另留“路径输入 + 来源 IP 输入”的第二套行形态。自定义规则目标与 CRS 共用既有 `crs_excluded_rules` 契约；不得新增调度或第二份策略写点。守卫：`tests/panelShellRevision.spec.ts`。
+- **DS-IM-10 本地、服务器与云端共用还原流**。`LocalBackupRestoreDialog` 与 `CloudRestoreDialog` 复用 `RestoreFlowDialog/useBackupRestoreFlow` 的预览、分类、冲突/警告、最终确认与结构化结果；云端只增加恢复密钥/解密获取。BasicSettings 只负责打开组件与传递服务器备份，不再保留内联导入、云恢复或重复结果状态。本条取代 DS-IM-9 的“同弹框内联预览”形态，不增加第二套内联表单。守卫：`tests/backupUi.spec.ts`、`tests/cloudRestoreFlow.spec.ts`。
+- **DS-DG-15 首次激活与独立隐私同意**。只有在线/离线激活应答明确报告首次 Community→Pro，且激活后的 `/license` 快照刷新成功并确认为专业版时，才提供可选后续配置；快照读取失败不得沿用激活前快照弹引导。GET /license 登录、刷新与集群同步不得触发引导，引导自身不得直接写服务开关。云服务与威胁数据共享分别经 `CloudConsentDialog`、`CrowdConsentDialog` 明确同意后开启，请求携带当前 locale 与对应 consent_version；不得自动启用。守卫：`tests/activationPrivacy.spec.ts`、`tests/cloudConsentDialog.spec.ts`、`tests/proOnboarding.spec.ts`。

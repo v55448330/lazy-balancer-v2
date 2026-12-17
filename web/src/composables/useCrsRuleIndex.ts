@@ -51,8 +51,8 @@ export const crsRuleLabelView = (entry: Pick<CrsRuleIndexEntry, 'msg' | 'categor
   }
 }
 
-/** 策略字段 crs_excluded_rules 的行形状（存储：对象数组 JSON 文本） */
-type CrsExclusionScope = 'all' | 'ip' | 'list' | 'path'
+/** 策略字段 crs_excluded_rules 的行形状；path_ip/path_list 仅托管排除编辑器使用，不进入 CRS 载荷。 */
+type CrsExclusionScope = 'all' | 'ip' | 'list' | 'path' | 'path_ip' | 'path_list'
 export interface CrsExcludedRow {
   target: string
   scope: CrsExclusionScope

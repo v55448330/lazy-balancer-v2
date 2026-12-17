@@ -32,7 +32,8 @@ const openTagOf = (text: string, tag: string): string[] =>
  *  - NotificationCenter 2：事件/通道选择触发器（自绘 select 触发器，浮层定位依赖原生盒）；
  *  - RuleFlowDialog 1：流量路径卡片节点（可选卡片，非按钮语义）；
  *  - SecurityEvents 1：封禁预设卡片（可选卡片）；
- *  - BasicSettings 3：备份分区 chip（多选 chip，非提交按钮）；
+ *  - BasicSettings 2：导出/自动备份分区 chip（多选 chip，非提交按钮）；
+ *  - RestoreFlowDialog 1：共享还原文档分类 chip（多选 chip，非提交按钮）；
  *  - SecurityPolicies 1：关联规则计数 chip（可点击数字，非按钮语义）。 */
 const NATIVE_BUTTON_WHITELIST: Record<string, number> = {
   'src/views/security/ThreatScreen.vue': 12,
@@ -43,7 +44,8 @@ const NATIVE_BUTTON_WHITELIST: Record<string, number> = {
   'src/views/notifications/NotificationCenter.vue': 2,
   'src/components/RuleFlowDialog.vue': 1,
   'src/views/security/SecurityEvents.vue': 1,
-  'src/views/settings/BasicSettings.vue': 3,
+  'src/views/settings/BasicSettings.vue': 2,
+  'src/components/settings/RestoreFlowDialog.vue': 1,
   'src/views/security/SecurityPolicies.vue': 1,
 }
 

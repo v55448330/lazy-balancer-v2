@@ -61,20 +61,18 @@ test('接线：拦截器透传响应体，导入/还原失败路径复用同一�
   assert.match(api, /this\.status = status[\s\S]*this\.data = data/, '构造参数必须落到只读字段')
   assert.match(api, /new ApiRequestError\(message, status, error\.response\?\.data\)/, '错误分支必须透传 error.response.data')
 
-  const page = code('src/views/settings/BasicSettings.vue')
-  const helper = section(page, 'const showImportFailure', 'const triggerImport')
-  assert.match(helper, /importFailureReport\(error, fallbackMessage\)/)
+  const flow = code('src/composables/useBackupRestoreFlow.ts')
+  const helper = section(flow, 'const showFailure = async', 'const confirm = async')
+  assert.match(helper, /importFailureReport\(error, fallback\)/)
   assert.match(helper, /importFailureLines\(report\)/)
   assert.match(helper, /ElMessageBox\.alert/)
 
-  const restore = section(page, 'const submitRestore', 'const confirmImport')
-  assert.match(restore, /showImportFailure\(error, t\('app\.settings\.basic\.restore\.failTitle'\), t\('app\.settings\.basic\.restore\.failShort'\)\)/, '还原失败必须展示 warnings')
-  // 结构负钉：失败分支（catch）不得消费成功口径键/「配置未受影响」类断言——
-  // 文件面可能已分裂（裸中文负钉 i18n 后空转；成功路径的 restore.success 属合法）。
-  const restoreCatchAt = restore.indexOf('} catch (error: unknown) {')
-  assert.ok(restoreCatchAt > 0, '还原缺失败分支')
-  assert.doesNotMatch(restore.slice(restoreCatchAt), /restore\.success|restore\.done|notAffected|configUnaffected|配置未受影响/)
-
-  const importFn = section(page, 'const confirmImport', 'interface BasicSettingsConfig')
-  assert.match(importFn, /showImportFailure\(error, t\('app\.settings\.basic\.import\.failTitle'\), t\('app\.settings\.basic\.import\.failShort'\)\)/, '导入失败必须展示 warnings')
+  const confirm = section(flow, 'const confirm = async', 'const closeResult =')
+  assert.match(confirm, /const isImport = current\.kind === 'import'/)
+  assert.match(confirm, /t\(isImport \? 'app\.restore\.importFailShort' : 'app\.restore\.restoreFailShort'\)/)
+  assert.match(confirm, /t\(isImport \? 'app\.restore\.importFailTitle' : 'app\.restore\.restoreFailTitle'\)/)
+  assert.match(confirm, /await showFailure\(/, '导入与还原失败必须共用 warnings 展示函数')
+  const catchAt = confirm.indexOf('} catch (error: unknown) {')
+  assert.ok(catchAt > 0, '共享还原缺失败分支')
+  assert.doesNotMatch(confirm.slice(catchAt), /restore\.success|restore\.done|notAffected|configUnaffected|配置未受影响/)
 })

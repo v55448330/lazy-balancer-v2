@@ -432,6 +432,7 @@ func init() {
 	Register("license.activationFailed", "授权激活失败：%s")
 	Register("license.cloudUnreachable", "无法连接 LazySoft 云端，请检查网络或云端地址配置")
 	Register("license.cloudOptInUnavailable", "当前授权或节点状态不允许变更云端服务开关")
+	Register("license.cloudConsentRequired", "开启云服务前需要确认隐私说明")
 	Register("license.invalidOfflinePack", "离线授权包不是合法的 JSON 对象")
 	Register("license.offlinePackTooLarge", "离线授权包超过大小上限")
 	Register("license.offlineImportFailed", "离线授权包导入失败：%s")

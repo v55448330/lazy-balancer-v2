@@ -99,6 +99,12 @@ func (h *Handlers) replacePolicyRulePacks(c *gin.Context, policyID string, selec
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.rulePackNeedWafPolicy"))
 		return errRulePackRefused
 	}
+	if message, err := validateRulePackIPListRefs(tx, selections); err != nil {
+		return internal(err)
+	} else if message != "" {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.rulePackRefsInvalid", message))
+		return errRulePackRefused
+	}
 	normalized, err := json.Marshal(selections)
 	if err != nil {
 		return internal(err)
@@ -115,6 +121,49 @@ func (h *Handlers) replacePolicyRulePacks(c *gin.Context, policyID string, selec
 		return internal(err)
 	}
 	return nil
+}
+
+// validateRulePackIPListRefs 在写事务内同时校验存在性与自定义名单角色。
+// system=1 一律拒绝（含云端托管名单），防止只读/内置内容被当作排除放行集。
+func validateRulePackIPListRefs(q policyQueryRower, selections []entitlement.RulePackSelection) (string, error) {
+	refs := services.RulePackIPListRefs(selections)
+	if len(refs) == 0 {
+		return "", nil
+	}
+	type listRole struct {
+		exists bool
+		system bool
+	}
+	found := make(map[int64]listRole, len(refs))
+	for _, chunk := range chunkIDs(refs, 500) {
+		rows, err := q.Query("SELECT id, COALESCE(system,0) FROM security_ip_lists WHERE id IN ("+chunk.placeholders+")", chunk.args...)
+		if err != nil {
+			return "", err
+		}
+		for rows.Next() {
+			var id int64
+			var system int
+			if err := rows.Scan(&id, &system); err != nil {
+				rows.Close()
+				return "", err
+			}
+			found[id] = listRole{exists: true, system: system != 0}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return "", err
+		}
+	}
+	for _, id := range refs {
+		role := found[id]
+		if !role.exists {
+			return fmt.Sprintf("托管规则排除引用了不存在的 IP 列表 #%d", id), nil
+		}
+		if role.system {
+			return fmt.Sprintf("IP 列表 #%d 是内置名单，不能用于托管规则排除", id), nil
+		}
+	}
+	return "", nil
 }
 
 // rulePackPolicyTypeAllowed 规则包只属于内容防护（WAF）阶段；旧版未分类策略

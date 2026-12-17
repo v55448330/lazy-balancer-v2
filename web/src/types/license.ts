@@ -126,11 +126,12 @@ export interface RulePackInfo {
   rules: RuleMeta[]
 }
 
-/** 一条规则的排除范围（全部 / 路径前缀 / 来源 IP）。 */
+/** 一条规则的排除范围（全部 / 路径前缀 / 来源 IP / IP 名单）。 */
 export interface RuleExclusion {
   rule_id: string
   path_prefix?: string
   client_ip?: string
+  listRefs?: number[]
 }
 
 /** 一条安全策略对某个商业规则包的使用方式。 */
@@ -208,25 +209,4 @@ export interface CloudBackupSettingsResponse {
   backups?: CloudBackupItem[]
   /** 云端备份清单读取失败时的稳定错误键（清单可缺省，其余状态照常渲染）。 */
   backups_error_key?: string
-}
-
-/** POST /settings/cloud-backup/restore/preview：与 POST /config/import/validate 同形
- * （importValidateResponse）：预览渲染复用本地备份还原的同一套字段（summary 分类计数 +
- * warnings），无自拟版本兼容字段。 */
-export interface CloudRestorePreview {
-  valid: boolean
-  type?: string
-  error?: string
-  error_node?: MessageNodeLike
-  summary?: Record<string, number>
-  warnings?: string[]
-  disabled_conflicts?: unknown[]
-  has_waf_files?: boolean
-}
-
-/** error_node 的最小形状（结构化消息节点；完整类型归 utils/apiMessage，契约层只透传）。 */
-interface MessageNodeLike {
-  key?: string
-  args?: unknown[]
-  [key: string]: unknown
 }

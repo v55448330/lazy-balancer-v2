@@ -1,0 +1,57 @@
+// Post-activation guidance and the two independent privacy consents; deep-merged by the i18n entry.
+export default {
+  app: {
+    settings: {
+      proOnboarding: {
+        title: 'Pro next steps',
+        subtitle: 'Cloud service and threat data sharing have separate confirmations and remain off by default',
+        intro: 'Pro is ready. Neither service is required for local Pro capabilities; you can configure them later.',
+        cloudLabel: 'Cloud service',
+        cloudHint: 'Review the cloud privacy notice first; the cloud agent does not connect before confirmation.',
+        crowdLabel: 'Threat data sharing',
+        crowdHint: 'Review the shared fields and withdrawal terms first; no observation is reported before confirmation.',
+        privacyNote: 'Saving these choices only opens the corresponding privacy confirmations; it does not enable either service. Neither service enables the other.',
+        dismiss: 'Not now',
+        confirm: 'Continue setup',
+        saved: 'Next-step choices saved',
+      },
+      license: {
+        privacyTitle: 'Privacy and data sharing',
+        privacyHint: 'Cloud connectivity and threat data sharing have separate confirmations and switches; local protection depends on neither.',
+        crowdDataLabel: 'Threat data sharing',
+        crowdDataHint: 'When enabled, reports full public source IPv4 addresses, IPv6 networks normalized to /64, attack categories, rule IDs, aggregate counts and observation times. Domains, URIs, headers, bodies and full requests are excluded. Withdraw and request deletion of reported observations at any time.',
+        viewConsent: 'View data-sharing consent',
+      },
+      cloudConsent: {
+        title: 'Cloud service privacy confirmation',
+        intro: 'Before enabling the cloud agent, review the cloud interaction fields, purposes, safeguards and withdrawal boundaries.',
+        bulletIdentity: 'Identity and activation fields: node_name, node_key, cluster_id, machine_fingerprint, lb_version, edition, features and license_active. Online activation also sends license_key; node credentials authenticate cloud requests.',
+        bulletTelemetry: 'Operations and management fields: uptime_seconds, cpu_percent, node_mode, nodes (name/role/state/last_seen/lb_version/health), slave_count, slave_nodes, active_rules, requests_24h, blocked_24h, rule_pack_version, rule_packs, ip_feed (version/generated_at/tier1_count/tier2_count/synced_at), rule_hits, release (channel/latest_version/update_available/last_check_ok), tasks, backup_last_at, crowd_opt_in and consent_version.',
+        bulletBackup: 'Cloud backup is a separate switch: enabling it separately uploads configuration ciphertext plus backup_id, node_id, tenant_id, lb_version, created_at, sections, size_bytes, plaintext_sha256, plaintext_size, chunk_size, chunk_count, wrap_device and wrap_tenant. Plaintext may contain rules, users, credentials and private keys, but encryption happens on this node and the cloud cannot decrypt it.',
+        bulletPurpose: 'Purpose: node enrollment and heartbeats, cloud management commands and results, managed rule/IP intelligence distribution and release checks. The agent can perform the same config reload, restart, IP-list and policy synchronization actions available in the panel.',
+        bulletSecurity: 'Transport and retention: cloud interactions use HTTPS and downloaded licenses/content are signature-verified. The cloud retains connection, command and result records. Cloud backups retain your configured number of copies and roll-delete the oldest ciphertext; disabling cloud service does not automatically delete existing cloud records.',
+        bulletWithdraw: 'Withdrawal: disabling stops cloud-agent heartbeats and remote commands while retaining the local historical confirmation; re-enabling requires confirmation again. Separately enabled cloud backup must be disabled in its own settings, and existing cloud records are not deleted automatically.',
+        ack: 'I have read and confirm the cloud service privacy notice ({version})',
+        agreeBtn: 'Confirm and enable cloud service',
+        viewClose: 'Close',
+      },
+      crowdConsent: {
+        title: 'Threat data-sharing consent',
+        intro: 'Review the shared fields, recipient, purpose, retention/deletion and withdrawal. Local protection does not depend on this choice.',
+        bulletReport: 'Fields sent: full blocked public source IPv4 addresses, IPv6 network addresses normalized to /64, attack category (category), rule ID (rule_id), aggregate hit count (hit_count) and observation time (observed_at).',
+        bulletNever: 'Never sent: domains (domain), URIs, request headers (headers), request bodies (body), response content, full requests or configuration backups.',
+        bulletPurpose: 'Purpose: the LazySoft cloud security service correlates block observations across nodes and validates threat intelligence; it is not a condition for unlocking local capabilities.',
+        bulletRecipient: 'Recipient and retention: LazySoft cloud security service (region: {region}). Transport uses HTTPS. Shared observations and confirmation records are retained for that processing; you can request deletion of observations reported by this node.',
+        bulletScope: 'Scope: this node only, covering new observations aggregated while enabled after confirmation. Earlier events are not backfilled. Each node confirms independently; cluster sync does not enable sharing.',
+        bulletWithdraw: 'Withdrawal: disable at any time to stop subsequent reports immediately, optionally requesting deletion of observations already reported by this node. The local historical confirmation is retained; re-enabling requires confirmation again.',
+        ack: 'I have read and accept the threat data-sharing consent ({version})',
+        agreeBtn: 'Accept and enable sharing',
+        viewClose: 'Close',
+        regions: {
+          global: 'Global',
+          cn: 'China',
+        },
+      },
+    },
+  },
+}

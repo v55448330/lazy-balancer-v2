@@ -11,8 +11,8 @@ export default {
       secRules: {
         lib: {
           managedDefenseService: '托管防护服务',
-          managedWafLibrary: '托管防护服务规则包',
-          managedIpLibrary: '托管防护服务 IP 情报',
+          managedWafLibrary: 'Lazy 情报规则库',
+          managedIpLibrary: 'Lazy 威胁地址库',
           managedIpLibraryScope: '主节点下发到每条 HTTP 规则与 IP 预检；逐规则信任与 allow 豁免保持不变，从节点经集群同步使用同一版本',
           policyUsage: '策略使用与排除',
           notInstalled: '未安装',
@@ -21,9 +21,12 @@ export default {
     },
     settings: {
       license: {
-        dialogTitle: '授权与云端',
-        dialogSubtitle: '管理授权、云服务、隐私数据共享与托管防护内容',
-        manageEntry: '授权与云端',
+        dialogTitle: '授权管理',
+        dialogSubtitle: '管理授权状态、激活与完整专业能力目录',
+        manageEntry: '授权管理',
+        cloudEntry: '云服务与共享',
+        cloudDialogTitle: '云服务与共享',
+        cloudDialogSubtitle: '管理云端连接、内容同步与隐私数据共享',
         cloudOptInUnavailable: '当前授权不含云端管理，开关保持只读',
         managedDefenseUnavailable: '当前授权不含托管规则包或 IP 情报',
         privacyTitle: '隐私与数据共享',
@@ -38,8 +41,8 @@ export default {
           cloud_connection: '云端连接',
         },
         featureNames: {
-          commercial_waf: '托管 WAF 规则库',
-          commercial_ip: '实时 IP 威胁情报',
+          commercial_waf: 'Lazy 情报规则库',
+          commercial_ip: 'Lazy 威胁地址库',
           cloud_mgmt: '多集群云管理',
           security_audit: '云端安全检查',
           crowd_telemetry: '威胁情报共享',
@@ -47,8 +50,8 @@ export default {
         managedDefense: {
           title: '托管防护服务',
           policyVersion: '策略版本',
-          rulePacks: '规则包',
-          ipFeed: 'IP 情报',
+          rulePacks: 'Lazy 情报规则库',
+          ipFeed: 'Lazy 威胁地址库',
           lastKnownGood: '可用版本',
           syncNow: '立即同步',
           errors: {

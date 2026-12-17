@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { code, section } from './_helpers.ts'
 
 const basic = (): string => code('src/views/settings/BasicSettings.vue')
+const cloud = (): string => code('src/components/CloudBackupDialog.vue')
 const licenseLoader = (src: string): string => section(src, 'const loadLicenseSnapshot = async', 'const activating = ref')
 
 const assertLatestLicenseGeneration = (src: string): void => {
@@ -78,35 +79,35 @@ test('首次授权读取失败：云备份入口禁用且函数级拒绝，成�
   const src = basic()
   const backup = section(src, "t('app.settings.basic.system.backup')", "t('app.settings.basic.system.restart')")
   assert.match(backup, /<el-button size="small" :icon="UploadFilled" :disabled="backupDisabled \|\| !licenseSnapshotConfirmed"/)
-  const open = section(src, 'const openCloudBackupDialog =', 'const onCloudBackupOpened =')
+  const open = section(src, 'const openCloudBackupDialog =', 'onMounted(() => {')
   assert.match(open, /backupDisabled\.value \|\| !licenseSnapshotConfirmed\.value/)
   assert.doesNotMatch(src, /licenseLoaded/, '已尝试读取不等于快照已确认，不得保留会误开门禁的 licenseLoaded')
 })
 test('关闭云备份弹框作废恢复密钥在途请求，旧响应/错误/收尾均不得写入新会话', () => {
-  const src = basic()
+  const src = cloud()
   const load = section(src, 'const showRecoveryKey = async', 'const copyRecoveryKey = async')
-  assert.match(load, /const generation = \+\+cloudRecoveryGeneration/)
+  assert.match(load, /const generation = \+\+recoveryGeneration/)
   const response = load.indexOf('await request.get')
-  const guard = load.indexOf('if (generation !== cloudRecoveryGeneration || !cloudBackupVisible.value) return')
+  const guard = load.indexOf('if (generation !== recoveryGeneration || !props.visible) return')
   assert.ok(response >= 0 && guard > response, '密钥响应写回前必须核对弹框会话')
   assert.ok(load.indexOf('recoveryKeyValue.value =') > guard, '旧响应不得重新填入一次性恢复密钥')
   const failed = section(load, '} catch (error) {', '} finally {')
-  assert.match(failed, /if \(generation !== cloudRecoveryGeneration \|\| !cloudBackupVisible\.value\) return/, '旧请求错误不得在新会话提示')
+  assert.match(failed, /if \(generation !== recoveryGeneration \|\| !props\.visible\) return/, '旧请求错误不得在新会话提示')
   const finished = section(load, '} finally {', '\n  }')
-  assert.match(finished, /if \(generation === cloudRecoveryGeneration\) cloudRecoveryLoading\.value = false/, '旧请求不得清除新请求在途态')
+  assert.match(finished, /if \(generation === recoveryGeneration\) recoveryLoading\.value = false/, '旧请求不得清除新请求在途态')
 
-  const closed = section(src, 'const onCloudBackupClose =', 'const cloudRestorePreviewErrorText')
-  assert.match(src, /@close="onCloudBackupClose"/, '关闭开始即作废请求，不等关闭动画结束')
-  assert.match(closed, /cloudRecoveryGeneration\+\+/, '关闭必须推进恢复密钥请求世代')
-  assert.match(closed, /cloudRecoveryLoading\.value = false/, '关闭必须复位在途态以允许重开后重新请求')
+  const closed = section(src, 'const onClose =', 'onUnmounted(() => {')
+  assert.match(src, /@close="onClose"/, '关闭开始即作废请求，不等关闭动画结束')
+  assert.match(closed, /recoveryGeneration\+\+/, '关闭必须推进恢复密钥请求世代')
+  assert.match(closed, /recoveryLoading\.value = false/, '关闭必须复位在途态以允许重开后重新请求')
   assert.match(closed, /recoveryKeyValue\.value = ''/)
 })
 
 test('云端历史读取失败使用错误空态，不冒充暂无备份', () => {
-  const src = basic()
-  assert.match(src, /const cloudBackupEmptyText = computed\(\(\) => cloudBackupLoadFailed\.value \? t\('app\.settings\.cloudBackup\.restoreLoadFailed'\) : t\('app\.settings\.cloudBackup\.restoreEmpty'\)\)/)
-  const dialog = section(src, 'v-model="cloudBackupVisible"', '</el-dialog>')
-  assert.match(dialog, /<EmptyState :description="cloudBackupEmptyText"/)
+  const src = cloud()
+  assert.match(src, /const emptyText = computed\(\(\) => t\(loadFailed\.value \? 'app\.settings\.cloudBackup\.restoreLoadFailed' : 'app\.settings\.cloudBackup\.restoreEmpty'\)\)/)
+  const dialog = section(src, '<el-dialog', '</el-dialog>')
+  assert.match(dialog, /<EmptyState :description="emptyText"/)
   for (const locale of ['zh', 'en'] as const) {
     assert.ok(code(`src/locales/${locale}/settings.ts`).includes('"restoreLoadFailed":'), `${locale} 缺 restoreLoadFailed`)
   }

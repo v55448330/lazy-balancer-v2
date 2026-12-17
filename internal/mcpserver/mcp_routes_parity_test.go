@@ -50,6 +50,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"POST /api/v1/license/sync":        "手动同步云端内容：与规则包/情报库定时任务同体，Agent 可等待任务周期",
 	// —— 众包隐私授权与云备份（2026-12-15）：同意/撤回是节点所有者的隐私选择，
 	//    恢复密钥与云端备份还原是只此一次的高敏动作，均只应由管理员在面板完成。
+	"GET /api/v1/license/cloud-consent":                  "云服务隐私确认状态：节点所有者的隐私选择，Agent 无消费场景",
 	"GET /api/v1/license/crowd-consent":                  "众包隐私授权状态：节点所有者的隐私选择，Agent 无消费场景",
 	"GET /api/v1/settings/cloud-backup":                  "云备份设置与列表：含恢复所需的高敏元数据，Agent 无消费场景",
 	"PUT /api/v1/settings/cloud-backup":                  "更新云备份设置：改变本节点对外上传行为，仅限管理员面板操作",

@@ -258,7 +258,8 @@ var (
 // ParseRulePackSelections 严格解析并校验一份规则包选择载荷（策略的 rule_pack_refs
 // 列）：必须是 JSON 数组，每项恰为授权能力的选择结构——未知键拒绝（防止把规则
 // 正文之类的字段塞进策略列），pack_id/version 只接受安全字符，排除项必须带
-// rule_id、路径以 / 开头、来源 IP 是合法地址，同一规则包不得重复出现。
+// rule_id、路径以 / 开头、逗号分隔来源逐项为合法地址；显式空作用域拒绝，
+// 只有完全省略作用域字段才是全局排除。同一规则包不得重复出现。
 func ParseRulePackSelections(raw string) ([]entitlement.RulePackSelection, error) {
 	text := strings.TrimSpace(raw)
 	decoder := json.NewDecoder(strings.NewReader(text))
@@ -272,6 +273,14 @@ func ParseRulePackSelections(raw string) ([]entitlement.RulePackSelection, error
 	}
 	if selections == nil {
 		selections = []entitlement.RulePackSelection{}
+	}
+	// 保留排除字段的“出现与否”：显式空 client_ip/listRefs/path_prefix 是不完整
+	// 作用域，不能在结构体零值归一后退化成全局排除；省略全部三者才是全局排除。
+	var exclusionFields []struct {
+		ExcludedRules []map[string]json.RawMessage `json:"excluded_rules"`
+	}
+	if err := json.Unmarshal([]byte(text), &exclusionFields); err != nil {
+		return nil, fmt.Errorf("规则包排除项形状读取失败: %w", err)
 	}
 	seen := map[string]bool{}
 	for index, selection := range selections {
@@ -294,22 +303,115 @@ func ParseRulePackSelections(raw string) ([]entitlement.RulePackSelection, error
 				return nil, fmt.Errorf("规则包 %s 的规则选择含空值", selection.PackID)
 			}
 		}
-		for _, exclusion := range selection.ExcludedRules {
+		for exclusionIndex, exclusion := range selection.ExcludedRules {
+			fields := exclusionFields[index].ExcludedRules[exclusionIndex]
+			if _, present := fields["path_prefix"]; present && strings.TrimSpace(exclusion.PathPrefix) == "" {
+				return nil, fmt.Errorf("规则包 %s 的排除项 %s 显式携带了空路径", selection.PackID, exclusion.RuleID)
+			}
+			if _, present := fields["client_ip"]; present && strings.TrimSpace(exclusion.ClientIP) == "" {
+				return nil, fmt.Errorf("规则包 %s 的排除项 %s 显式携带了空来源 IP", selection.PackID, exclusion.RuleID)
+			}
+			if _, present := fields["listRefs"]; present && len(exclusion.ListRefs) == 0 {
+				return nil, fmt.Errorf("规则包 %s 的排除项 %s 显式携带了空名单引用", selection.PackID, exclusion.RuleID)
+			}
 			switch {
 			case strings.TrimSpace(exclusion.RuleID) == "":
 				return nil, fmt.Errorf("规则包 %s 的排除项缺少规则号", selection.PackID)
 			case exclusion.PathPrefix != "" && !strings.HasPrefix(exclusion.PathPrefix, "/"):
 				return nil, fmt.Errorf("规则包 %s 的排除项路径 %q 必须以 / 开头", selection.PackID, exclusion.PathPrefix)
+			case exclusion.ClientIP != "" && len(exclusion.ListRefs) > 0:
+				return nil, fmt.Errorf("规则包 %s 的排除项 %s 不允许同时携带 client_ip 与 listRefs", selection.PackID, exclusion.RuleID)
 			case exclusion.ClientIP != "":
-				if _, err := netip.ParsePrefix(exclusion.ClientIP); err != nil {
-					if _, err := netip.ParseAddr(exclusion.ClientIP); err != nil {
-						return nil, fmt.Errorf("规则包 %s 的排除项来源 %q 不是合法地址", selection.PackID, exclusion.ClientIP)
+				for _, entry := range strings.Split(exclusion.ClientIP, ",") {
+					entry = strings.TrimSpace(entry)
+					if entry == "" {
+						return nil, fmt.Errorf("规则包 %s 的排除项来源 %q 含空地址", selection.PackID, exclusion.ClientIP)
+					}
+					if _, err := netip.ParsePrefix(entry); err != nil {
+						if _, err := netip.ParseAddr(entry); err != nil {
+							return nil, fmt.Errorf("规则包 %s 的排除项来源条目 %q 不是合法地址", selection.PackID, entry)
+						}
 					}
 				}
+			}
+			seenListRefs := make(map[int64]struct{}, len(exclusion.ListRefs))
+			for _, listID := range exclusion.ListRefs {
+				if listID <= 0 {
+					return nil, fmt.Errorf("规则包 %s 的排除项 %s 含非正数名单引用 %d", selection.PackID, exclusion.RuleID, listID)
+				}
+				if _, duplicate := seenListRefs[listID]; duplicate {
+					return nil, fmt.Errorf("规则包 %s 的排除项 %s 重复引用名单 %d", selection.PackID, exclusion.RuleID, listID)
+				}
+				seenListRefs[listID] = struct{}{}
 			}
 		}
 	}
 	return selections, nil
+}
+
+// RulePackIPListRefs 收集托管规则排除引用的全部名单 ID，去重并保持首次出现顺序。
+// 保存、删除守卫、备份导入与渲染共用这一引用面，避免某个入口漏掉嵌套 listRefs。
+func RulePackIPListRefs(selections []entitlement.RulePackSelection) []int64 {
+	var refs []int64
+	seen := make(map[int64]struct{})
+	for _, selection := range selections {
+		for _, exclusion := range selection.ExcludedRules {
+			for _, listID := range exclusion.ListRefs {
+				if _, duplicate := seen[listID]; duplicate {
+					continue
+				}
+				seen[listID] = struct{}{}
+				refs = append(refs, listID)
+			}
+		}
+	}
+	return refs
+}
+
+// resolveRulePackIPListRefs 仅在渲染副本上展开名单当前条目。ResolvedIPs 的
+// JSON 标签为 "-"，因此无论后续如何序列化选择，都不会把地址写回策略列。
+func resolveRulePackIPListRefs(store caddyConfigStore, selections []entitlement.RulePackSelection) error {
+	refs := RulePackIPListRefs(selections)
+	if len(refs) == 0 {
+		return nil
+	}
+	entriesByID, failedIDs, err := loadIPListEntriesVia(store, refs)
+	if err != nil {
+		return fmt.Errorf("装载托管规则排除名单失败: %w", err)
+	}
+	for _, listID := range refs {
+		if failedIDs[listID] {
+			return fmt.Errorf("托管规则排除名单 #%d 的条目装载失败", listID)
+		}
+		if _, exists := entriesByID[listID]; !exists {
+			return fmt.Errorf("托管规则排除引用了不存在的 IP 列表 #%d", listID)
+		}
+	}
+	for selectionIndex := range selections {
+		for exclusionIndex := range selections[selectionIndex].ExcludedRules {
+			exclusion := &selections[selectionIndex].ExcludedRules[exclusionIndex]
+			if len(exclusion.ListRefs) == 0 {
+				continue
+			}
+			resolved := make([]string, 0)
+			seen := make(map[string]struct{})
+			for _, listID := range exclusion.ListRefs {
+				for _, entry := range entriesByID[listID] {
+					entry = strings.TrimSpace(entry)
+					if entry == "" {
+						continue
+					}
+					if _, duplicate := seen[entry]; duplicate {
+						continue
+					}
+					seen[entry] = struct{}{}
+					resolved = append(resolved, entry)
+				}
+			}
+			exclusion.ResolvedIPs = resolved
+		}
+	}
+	return nil
 }
 
 // RulePackFeatureEnabled 当前授权是否允许策略使用商业规则包。
@@ -342,6 +444,9 @@ func policyRulePackIncludeLines(policyID int, policyName string, store caddyConf
 	selections, err := ParseRulePackSelections(raw)
 	if err != nil {
 		return nil, fmt.Errorf("策略 %q 的规则包选择不可用（%v）——请在策略编辑器里重新保存规则包选择", policyName, err)
+	}
+	if err := resolveRulePackIPListRefs(store, selections); err != nil {
+		return nil, fmt.Errorf("策略 %q 的规则包选择不可用: %w", policyName, err)
 	}
 	var lines []string
 	for _, selection := range selections {

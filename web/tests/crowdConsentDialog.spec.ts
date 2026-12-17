@@ -78,7 +78,7 @@ test('同意确认：必带 consent_version；文本升版 400 → 弹框重开'
 
 test('关闭流程：两选一确认框（仅关闭 / 关闭并请求删除），删除请求回带计数 toast', () => {
   const src = basic()
-  const flow = section(src, 'const crowdOptOutFlow = async', 'const cloudBackupForm')
+  const flow = section(src, 'const crowdOptOutFlow = async', 'const cloudBackupVisible = ref(false)')
   assert.match(flow, /distinguishCancelAndClose: true/, 'confirm/cancel/close 三态（X=放弃不写）')
   assert.match(flow, /crowdOffOnly/, '仅关闭')
   assert.match(flow, /crowdOffDelete/, '关闭并请求删除')

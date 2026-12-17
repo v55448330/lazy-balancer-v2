@@ -15,7 +15,7 @@ import { patternByteLength } from '../src/utils/customRuleLimits.ts'
 const page = code('src/views/settings/BasicSettings.vue')
 
 test('A 删除备份后的刷新不得覆盖未保存的自动备份表单', () => {
-  const del = section(page, 'const deleteAutoBackup = async', 'interface ImportValidation')
+  const del = section(page, 'const deleteAutoBackup = async', 'const emptyLicenseOverview =')
   assert.match(del, /await fetchAutoBackup\(true\)/, '缺省 quiet=false 会用服务端值整体覆盖表单')
   assert.doesNotMatch(del, /await fetchAutoBackup\(\)/)
 })
@@ -32,7 +32,7 @@ test('B 备份行还原/删除有在途门（占位先于打开弹框/确认、�
   const occupy = restore.indexOf('restoringBackupId.value = row.id')
   const open = restore.indexOf('triggerImport(row)')
   assert.ok(guard > 0 && occupy > guard && open > occupy, '占位必须先于打开弹框')
-  assert.match(section(page, 'const onImportDialogClosed', 'const chooseImportFile'), /restoringBackupId\.value = null/, '在途态必须在导入弹框关闭时释放')
+  assert.match(section(page, 'watch\(importDialogVisible', '\n\}\)'), /if \(!visible\) restoringBackupId\.value = null/, '在途态必须在导入弹框关闭时释放')
 
   const del = member(page, 'const deleteAutoBackup = async')
   assert.match(del, /if \(backupDisabled\.value \|\| autoBackupActionBusy\.value\) return/)

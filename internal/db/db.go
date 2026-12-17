@@ -1210,7 +1210,10 @@ func createTables() error {
 		consented_at TEXT NOT NULL DEFAULT '',
 		consent_locale TEXT NOT NULL DEFAULT '',
 		region TEXT NOT NULL DEFAULT '',
-		cloud_opt_in INTEGER NOT NULL DEFAULT 0
+		cloud_opt_in INTEGER NOT NULL DEFAULT 0,
+		cloud_consent_version TEXT NOT NULL DEFAULT '',
+		cloud_consented_at TEXT NOT NULL DEFAULT '',
+		cloud_consent_locale TEXT NOT NULL DEFAULT ''
 	);
 	INSERT OR IGNORE INTO lazysoft_crowd_state (id) VALUES (1);
 	-- 云备份运行态（节点本地）：最近一次备份的时间、结果与稳定错误键。
@@ -1752,6 +1755,10 @@ var newColumnsRegistry = map[string]string{
 	"lazysoft_crowd_state.region":          "TEXT NOT NULL DEFAULT ''",
 	// 云端连接是逐节点隐私选择；与众包开关一样留在节点本地，绝不随集群/备份覆盖。
 	"lazysoft_crowd_state.cloud_opt_in": "INTEGER NOT NULL DEFAULT 0",
+	// 云服务隐私确认与开关同为节点本地状态；撤回只关开关，保留历史确认记录。
+	"lazysoft_crowd_state.cloud_consent_version": "TEXT NOT NULL DEFAULT ''",
+	"lazysoft_crowd_state.cloud_consented_at":    "TEXT NOT NULL DEFAULT ''",
+	"lazysoft_crowd_state.cloud_consent_locale":  "TEXT NOT NULL DEFAULT ''",
 	// 云备份三设置列（随 users 节同步，升主后调度直接生效）
 	"global_config.cloud_backup_enabled":        "INTEGER DEFAULT " + fmt.Sprint(DefaultCloudBackupEnabled),
 	"global_config.cloud_backup_interval_hours": "INTEGER DEFAULT " + fmt.Sprint(DefaultCloudBackupIntervalHours),

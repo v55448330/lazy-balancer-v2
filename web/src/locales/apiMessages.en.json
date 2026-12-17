@@ -1559,6 +1559,7 @@
   "license.activationFailed": "License activation failed: %s",
   "license.cloudUnreachable": "Cannot reach the LazySoft cloud; check the network or the cloud address configuration",
   "license.cloudOptInUnavailable": "Cloud service settings are unavailable with the current license or node state",
+  "license.cloudConsentRequired": "Confirm the cloud service privacy notice before enabling cloud service",
   "license.taskUnavailable": "The current license does not include the capability required by this task, so it cannot be run or resumed",
   "license.contentUpdateExpired": "The perpetual license content update service has expired; new content cannot be downloaded or installed until the update service is renewed",
   "license.invalidOfflinePack": "The offline license pack is not a valid JSON object",

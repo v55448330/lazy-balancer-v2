@@ -130,18 +130,11 @@ test('基线变更能驱动脏态重算（保存回填只改基线、不动表�
 // —— 断连提示与操作日志入口 ——
 
 test('导入/还原的断连提示给出操作日志入口（不是只弹一句网络失败）', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
-  const importBody = section(page, 'const confirmImport', 'const DEFAULT_GITHUB_PROXY_URL')
-  const restoreBody = section(page, 'const submitRestore', 'const confirmImport')
-  for (const [name, body, messageKey] of [
-    ['导入', importBody, 'import.interrupted'],
-    ['还原', restoreBody, 'restore.interrupted'],
-  ] as const) {
-    assert.match(body, /isConnectionInterruption\(error\)/, `${name}必须识别断连`)
-    assert.ok(body.includes(messageKey), `${name}断连文案键`)
-    assert.match(body, /showTransferInterruption\(/, `${name}断连提示必须走统一入口（含操作日志跳转）`)
-  }
-  const handler = section(page, 'const showTransferInterruption', 'const triggerImport')
+  const flow = code('src/composables/useBackupRestoreFlow.ts')
+  const confirm = section(flow, 'const confirm = async', 'const closeResult =')
+  assert.match(confirm, /isConnectionInterruption\(error\)/)
+  assert.match(confirm, /showTransferInterruption\(t\(current\.kind === 'import' \? 'app\.restore\.importInterrupted' : 'app\.restore\.restoreInterrupted'\)\)/)
+  const handler = section(flow, 'const showTransferInterruption', 'const showFailure = async')
   assert.match(handler, /ElMessageBox\.confirm/, '入口在确认框里给出（取消=知道了）')
   assert.match(handler, /gotoAuditLog/)
   // 该入口直接离开设置页，必须与侧栏同一守卫：有未保存改动先确认，留在本页不跳。

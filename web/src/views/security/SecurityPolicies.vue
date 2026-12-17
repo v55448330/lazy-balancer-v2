@@ -460,11 +460,16 @@
                   <FormNote :text="t('app.security.policies.waf.rulePackDetectionOnlyTip')" />
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.waf.exclusionLabel')">
-                  <div class="rule-pack-exclusions">
-                    <div v-for="(row, index) in rulePackExclusions[pack.pack_id]" :key="index" class="rule-pack-exclusion">
+                  <RuleExclusionEditor
+                    v-model:rows="rulePackExclusions[pack.pack_id]"
+                    :ip-lists="customIpLists"
+                    combined-scopes
+                    :disabled="crsFieldsOff || isReadOnly"
+                  >
+                    <template #target="{ row }">
                       <el-select
-                        v-model="row.rule_id"
-                        style="width: var(--form-control-w-long)"
+                        v-model="row.target"
+                        class="exclusion-target-select"
                         filterable
                         :disabled="crsFieldsOff || isReadOnly"
                         :placeholder="t('app.security.policies.waf.rulePackExclusionRulePlaceholder')"
@@ -476,14 +481,8 @@
                           </div>
                         </el-option>
                       </el-select>
-                      <el-input v-model="row.path_prefix" style="width: var(--form-control-w-mid)" :disabled="crsFieldsOff || isReadOnly" :placeholder="t('app.security.policies.waf.rulePackExclusionPathPlaceholder')" />
-                      <el-input v-model="row.client_ip" style="width: var(--form-control-w-short)" :disabled="crsFieldsOff || isReadOnly" :placeholder="t('app.security.policies.waf.rulePackExclusionIpPlaceholder')" />
-                      <IconButton :icon="Delete" :label="t('app.security.policies.waf.rulePackExclusionRemove')" :disabled="crsFieldsOff || isReadOnly" @click="removeRulePackExclusion(pack.pack_id, index)" />
-                    </div>
-                    <el-button size="small" :disabled="crsFieldsOff || isReadOnly" @click="addRulePackExclusion(pack.pack_id)">
-                      {{ t('app.security.policies.waf.rulePackExclusionAdd') }}
-                    </el-button>
-                  </div>
+                    </template>
+                  </RuleExclusionEditor>
                 </el-form-item>
               </template>
             </template>
@@ -505,149 +504,49 @@
             <el-form-item :label="t('app.security.policies.waf.exclusionLabel')" for="radio---11">
               <input type="text" id="radio---11" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
               <div class="exclusion-body">
-
-              <!-- 表格行编辑器：目标（目录自动补全，可自由输入）× 作用域（全部 IP/指定 IP/
-                   地址列表/路径 URI）× 条件控件（ip → 标签输入 + isValidCidr 即时拒绝；
-                   list → 引用 /security/ip-lists 列表；path → URI 前缀输入）× 删除。
-                   上限 50 行；旧字符串数组存储读取时已归一为 scope:all 行，保存统一写
-                   对象数组。
-                    布局：空态不渲染表格——单行紧凑引导（说明 + 添加按钮）避免挤占弹框
-                    高度；有条目才渲染表格，条目多时容器 max-height 260px 内部滚动（表头
-                    sticky 固定），不再撑高弹框。每条排除单行呈现（目标 × 作用域 × 条件
-                    合并列）：行内控件统一 small（24px）同高 + 单元格顶部对齐；目标输入
-                    弹性占满剩余宽（min 200px）、radios 自然紧凑、条件控件内联于 radios
-                    之后（all 灰字短提示 / ip 标签输入 / list 紧凑选择 / path 前缀输入），
-                    行高 ~32-40px（原双行 60px+）；合并列 min-width 560 + 删除列 60 低于
-                    弹框内容宽 → 1080px 全宽不换行、无横向滚动；条目数徽标随工具行。 -->
-              <!-- 2026-09-19 用户裁定:空态按钮在首行(与「排除规则」标题同一
-                   水平线、内容列左对齐),描述文字居其下 -->
-              <div v-if="crsExcludedRows.length === 0" class="exclusion-empty">
-                <el-button size="small" type="primary" plain :disabled="crsFieldsOff || isReadOnly" @click="addExcludedRule">{{ t('app.security.policies.waf.addExclusion') }}</el-button>
-                <span class="exclusion-empty-tip">{{ t('app.security.policies.waf.exclusionEmptyTip') }}</span>
-              </div>
-              <template v-else>
-                <el-table :data="crsExcludedRows" size="small" class="ds-table exclusion-table" :max-height="240">
-                  <!-- 单行合并列：目标规则 × 作用域 × 条件，一条排除规则一行呈现——
-                       左起：目标自动补全输入（弹性占满剩余，min 200px）+ ghost 内联标签 +
-                       冲突警告图标（tooltip 悬浮）→ 作用域 radios（自然宽）→ 条件控件
-                       内联随 radios 之后，条件区为恒定槽位（见下方 CSS——四态同
-                       flex 规格，切换作用域不改变剩余空间分配，输入框宽与
-                       radios 位置恒定不抖动），行高 ~32-40px；1080px 弹框全宽下
-                       不换行，窄于该宽度时 flex-wrap 优雅折行且首行对齐不乱；ghost /
-                       冲突图标出现只挤压目标输入宽度，不改行结构 -->
-                  <el-table-column :label="t('app.security.policies.waf.exclusionColTarget')" min-width="560">
-                    <template #default="{ row }">
-                      <div class="exclusion-row-cell">
-                        <!-- 目标自动补全（数据源 = 既有 rule-index 索引单例，WAF 步骤
-                             首次进入惰性取一次）：按 id 数字前缀或 msg 关键字过滤，
-                             ≤50 条建议（901 初始化规则不出建议，后端硬拒）；选中回填
-                             规则 id。索引缺失/加载失败时 search 恒空建议——输入框
-                             退化为纯自由输入不阻塞（组号两位/6 位 ID/遗留文件名等
-                             目录外形态本就允许手输，后端 SecRuleRemoveById 兼容）。
-                             不能映射为已知值的存量 target 仍由右侧 ghost 标签兜底，
-                             可清除（×）。 -->
-                        <el-autocomplete
-                          v-model="row.target"
-                          :fetch-suggestions="fetchExclusionSuggestions"
-                          size="small"
-                          clearable
-                          :disabled="crsFieldsOff || isReadOnly"
-                          popper-class="crs-rule-popper"
-                          :placeholder="t('app.security.policies.waf.exclusionSearchPlaceholder')"
-                          class="exclusion-target-select"
->
-                          <template #default="{ item }">
-                            <div class="crs-rule-suggestion" :title="`${item.value} — ${item.fullMsg}`">
-                              <span class="crs-rule-suggestion-id">{{ item.value }}</span>
-                              <span class="crs-rule-suggestion-desc">{{ t('app.security.policies.waf.suggestionDesc', { label: item.label, file: item.file }) }}</span>
-                            </div>
-                          </template>
-                        </el-autocomplete>
-                        <StatusTag
-                          v-if="exclusionRowGhostLabel(row.target) !== ''"
-                          tone="info"
-                          class="exclusion-target-ghost"
-                          :title="exclusionRowGhostTitle(row.target)"
-                          :closable="!crsFieldsOff && !isReadOnly"
-                          :disable-transitions="true"
-                          @close="row.target = ''"
-                        >{{ exclusionRowGhostLabel(row.target) }}</StatusTag>
-                        <!-- 行级矛盾提示：目标同时出现在规则组正选与排除清单（单条 ID 矛盾 /
-                             整组冗余），排除恒优先——提示而非阻断。行内警告图标 +
-                             tooltip 悬浮展示全文，不占布局流 -->
-                        <el-tooltip
-                          v-if="exclusionRowConflict(row as CrsExcludedRow)"
-                          :content="exclusionRowConflict(row as CrsExcludedRow)"
-                          placement="top"
-                          :show-after="200"
->
-                          <el-icon class="exclusion-conflict-icon"><WarningFilled /></el-icon>
-                        </el-tooltip>
-                        <el-radio-group v-model="row.scope" size="small" class="exclusion-scope-radios" :disabled="crsFieldsOff || isReadOnly" @change="onScopeChange(row as CrsExcludedRow)">
-                          <el-radio value="all">{{ t('app.security.policies.waf.scopeAll') }}</el-radio>
-                          <el-radio value="ip">{{ t('app.security.policies.waf.scopeIp') }}</el-radio>
-                          <el-radio value="list">{{ t('app.security.policies.waf.scopeList') }}</el-radio>
-                          <el-radio value="path">{{ t('app.security.policies.waf.scopePath') }}</el-radio>
-                        </el-radio-group>
-                        <!-- 条件控件内联于 radios 之后：all → 灰字短提示（自然宽、不预留
-                             布局空间）/ ip → 标签输入 / list → 列表多选（紧凑宽）/
-                             path → URI 前缀输入（@beginsWith 前缀匹配，≤256 字符）；
-                             切换只影响 radios 之后的空位，radios 与目标输入位置不抖动 -->
-                        <el-select
-                          v-if="row.scope === 'ip'"
-                          v-model="row.ips"
-                          size="small"
-                          multiple
-                          filterable
-                          allow-create
-                          default-first-option
-                          :disabled="crsFieldsOff || isReadOnly"
-                          :placeholder="t('app.security.policies.common.ipEntryPlaceholder')"
-                          class="exclusion-scope-control-ip"
-                          @change="(value: string[]) => onExclusionIpsChange(row as CrsExcludedRow, value)"
-                        />
-                        <el-select
-                          v-else-if="row.scope === 'list'"
-                          v-model="row.listRefs"
-                          size="small"
-                          multiple
-                          filterable
-                          :disabled="crsFieldsOff || isReadOnly"
-                          :placeholder="t('app.security.policies.waf.ipListSelectPlaceholder')"
-                          class="exclusion-scope-control-list"
->
-                          <el-option-group v-if="customIpLists.length > 0" :label="t('app.security.policies.common.groupCustom')">
-                  <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
-                </el-option-group>
-                        </el-select>
-                        <el-input
-                          v-else-if="row.scope === 'path'"
-                          v-model="row.path"
-                          size="small"
-                          :disabled="crsFieldsOff || isReadOnly"
-                          maxlength="256"
-                          :placeholder="t('app.security.policies.waf.pathPlaceholder')"
-                          class="exclusion-scope-control-path"
-                        />
-                        <span v-else class="exclusion-scope-all">{{ t('app.security.policies.waf.scopeAllHint') }}</span>
+              <RuleExclusionEditor
+                v-model:rows="crsExcludedRows"
+                :ip-lists="customIpLists"
+                :disabled="exclusionFieldsOff || isReadOnly"
+                :max-rows="CRS_EXCLUDED_MAX_ROWS"
+              >
+                <template #target="{ row }">
+                  <el-autocomplete
+                    v-model="row.target"
+                    :fetch-suggestions="fetchExclusionSuggestions"
+                    size="small"
+                    clearable
+                    :disabled="exclusionFieldsOff || isReadOnly"
+                    popper-class="crs-rule-popper"
+                    :placeholder="t('app.security.policies.waf.exclusionSearchPlaceholder')"
+                    class="exclusion-target-select"
+                  >
+                    <template #default="{ item }">
+                      <div class="crs-rule-suggestion" :title="`${item.value} — ${item.fullMsg}`">
+                        <span class="crs-rule-suggestion-id">{{ item.value }}</span>
+                        <span class="crs-rule-suggestion-desc">{{ t('app.security.policies.waf.suggestionDesc', { label: item.label, file: item.file }) }}</span>
                       </div>
                     </template>
-                  </el-table-column>
-                  <el-table-column label="" width="84">
-                    <template #default="{ $index }">
-                      <div class="row-actions">
-                        <el-button link type="danger" size="small" :disabled="crsFieldsOff || isReadOnly" @click="removeExcludedRule($index)">{{ t('app.security.policies.common.delete') }}</el-button>
-                      </div>
-                    </template>
-                  </el-table-column>
-                </el-table>
-                <div class="exclusion-toolbar">
-                  <el-button size="small" type="primary" plain :disabled="crsFieldsOff || isReadOnly || crsExcludedRows.length >= CRS_EXCLUDED_MAX_ROWS" @click="addExcludedRule">{{ t('app.security.policies.waf.addExclusion') }}</el-button>
-                  <StatusTag tone="info" class="exclusion-count">{{ crsExcludedRows.length }}/{{ CRS_EXCLUDED_MAX_ROWS }}</StatusTag>
-                </div>
-
-              </template>
-            
+                  </el-autocomplete>
+                  <StatusTag
+                    v-if="exclusionRowGhostLabel(row.target) !== ''"
+                    tone="info"
+                    class="exclusion-target-ghost"
+                    :title="exclusionRowGhostTitle(row.target)"
+                    :closable="!exclusionFieldsOff && !isReadOnly"
+                    :disable-transitions="true"
+                    @close="row.target = ''"
+                  >{{ exclusionRowGhostLabel(row.target) }}</StatusTag>
+                  <el-tooltip
+                    v-if="exclusionRowConflict(row as CrsExcludedRow)"
+                    :content="exclusionRowConflict(row as CrsExcludedRow)"
+                    placement="top"
+                    :show-after="200"
+                  >
+                    <el-icon class="exclusion-conflict-icon"><WarningFilled /></el-icon>
+                  </el-tooltip>
+                </template>
+              </RuleExclusionEditor>
               </div>
               <!-- 排除口径（有条目时；空态自带引导文案，不重复）+ 拦截评估排除与规则组冲突提醒：排除项字段的字段级说明 -->
               <FormNote v-if="crsExcludedRows.length > 0 || blockingEvalExclusionAlert" block scope="field">
@@ -1258,7 +1157,7 @@ import { ref, onMounted, onUnmounted, computed, watch, h, reactive } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import { cityEnName } from '@/utils/cityEnNames'
 import { useI18n } from 'vue-i18n'
-import { Aim, Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document, MagicStick, Delete } from '@element-plus/icons-vue'
+import { Aim, Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document, MagicStick } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import type { CascaderNode, CascaderProps } from 'element-plus'
 import { request, ApiRequestError, mfaAwareSuccess } from '@/utils/api'
@@ -1274,9 +1173,12 @@ import { useCrsRuleIndex, useCrsRuleDirectory, issueCrsIndexSession, crsRuleLabe
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import type { CrsExcludedRow, CrsDirectorySuggestion } from '@/composables/useCrsRuleIndex'
 import type { APIResponse, UserListItem } from '@/types'
-import type { LicenseOverview, RuleExclusion, RulePackInfo, RulePackSelection } from '@/types/license'
+import type { LicenseOverview, RulePackInfo, RulePackSelection } from '@/types/license'
 import {
   canonicalRulePackSelections,
+  editorRowToRuleExclusion,
+  managedExclusionIssue,
+  ruleExclusionToEditorRow,
   rulePackCascaderOptions,
   rulePackDisplayName,
   rulePackPathsFromSelection as rulePackPathsFromSelectionUtil,
@@ -1291,7 +1193,7 @@ import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import IconButton from '@/components/common/IconButton.vue'
+import RuleExclusionEditor from '@/components/security/RuleExclusionEditor.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import { builtinBlockPageLabel, type BlockPageLike } from '@/utils/builtinBlockPages'
 import { POLICY_TYPE_LABELS, POLICY_TYPE_SHORT_LABELS, STAGE_BLOCK_STATUS_OPTIONS, aclProducesBlocking, addressAllowDenyConflictText, blockPageMissing, blockPageStageCanIntercept, buildStageModel, ccWindowBudget, chunkForBulk, customRuleCanBlockInMode, entriesIntersect, ensureSharedEntries, formatAclModeDetail, hasGeoIPControl, hasIPACLControl, hasOtherStage2Binding, hasStage3Features, hasTrustEntries, inferPolicyType, normalizePolicyType, mergeChainOrder, mergeIpEntryCount, mergeIpEntryValues, normalizePolicyChainOrder, parseCrsFilename, parseIPList, parseRefIds, parseUnknownIds, parseUnknownStrings, pickDefaultPolicyTab, sharedEntriesCache, subscribeSharedEntriesCache, trustHitMode, wafModeLabel, IP_LIST_CATEGORIES, MAX_POLICIES_PER_RULE, policySupportsTcp, TCP_BIND_UNSUPPORTED_REASON, SECURITY_BULK_LIMITS, resolveBlockPageAttribution, type BlockPageAttribution, type BlockPageChainPolicy, type BlockPageStage } from '@/utils/securityStages'
@@ -2626,29 +2528,11 @@ const validateCrsRuleGroups = (): boolean => {
 // 则过滤（id 数字前缀 ∪ msg 关键字，≤50 条）；未加载/加载失败时目录为空，回调
 // 空建议 = 输入框退化为纯自由输入，不阻塞。
 const fetchExclusionSuggestions = (queryString: string, cb: (items: CrsDirectorySuggestion[]) => void): void => {
-  cb(searchCrsDirectory(queryString))
-}
-
-// ================= 排除规则行编辑器 =================
-const addExcludedRule = (): void => {
-  if (crsExcludedRows.value.length >= CRS_EXCLUDED_MAX_ROWS) return
-  crsExcludedRows.value.push({ target: '', scope: 'all', ips: [], listRefs: [], path: '' })
-}
-
-const removeExcludedRule = (idx: number): void => {
-  crsExcludedRows.value.splice(idx, 1)
-}
-
-// 指定 IP 标签输入即时校验：非法条目立即拒绝（toast + 回滚为仅合法条目），
-// 与 ACL 内联名单位同一 isValidCidr 口径（后端 400 为最终裁决，此处前置拦截）
-const onExclusionIpsChange = (row: CrsExcludedRow, value: string[]): void => {
-  const invalid = value.find((entry) => !isValidCidr(entry))
-  if (invalid !== undefined) {
-    toast.error(t('app.security.policies.msg.invalidCidr', { items: invalid }))
-    row.ips = value.filter((entry) => isValidCidr(entry))
-    return
-  }
-  row.ips = value
+  const query = queryString.trim().toLowerCase()
+  const customSuggestions = query === '' ? [] : allCustomRules.value
+    .filter((rule) => String(rule.id).startsWith(query) || rule.name.toLowerCase().includes(query))
+    .map((rule) => ({ value: String(rule.id), label: rule.name, file: t('app.security.policies.waf.customRulesLabel'), fullMsg: rule.name }))
+  cb([...customSuggestions, ...searchCrsDirectory(queryString)].slice(0, 50))
 }
 
 // 行级矛盾提示：目标同时出现在规则组正选与排除清单——排除恒优先。
@@ -2660,16 +2544,6 @@ const exclusionRowConflict = (row: CrsExcludedRow): string => {
   if (target === '' || form.value.mode !== 'blocking' && form.value.mode !== 'detection') return ''
   if (!crsRuleGroups.value.includes(target)) return ''
   return /^\d{2}$/.test(target) ? t('app.security.policies.conflict.redundant') : t('app.security.policies.conflict.contradicts')
-}
-
-// 提交口径：全空行（无目标且无条件）静默丢弃，其余按 target+scope+ips+listRefs+path 去重
-// 作用域切换清残留——否则 scope=all 残留 ips 保存 400，
-// scope=list 残留 ips 被静默并入匹配集（语义漂移且 UI 不可见）。
-const onScopeChange = (row: CrsExcludedRow): void => {
-  if (row.scope === 'all') { row.ips = []; row.listRefs = []; row.path = '' }
-  else if (row.scope === 'ip') { row.listRefs = []; row.path = '' }
-  else if (row.scope === 'list') { row.ips = []; row.path = '' }
-  else { row.ips = []; row.listRefs = [] }
 }
 
 type SerializedExcludedRow = Omit<CrsExcludedRow, 'path'> & { path?: string }
@@ -2741,6 +2615,29 @@ const validateExcludedRules = (): boolean => {
   return true
 }
 
+// 托管排除与 CRS 共用行形状，但允许路径+来源组合；所有启用包在跨步和保存前同门校验。
+const validateManagedExclusions = (): boolean => {
+  for (const pack of enabledRulePacks.value) {
+    const rows = rulePackExclusions[pack.pack_id] ?? []
+    for (let index = 0; index < rows.length; index++) {
+      const issue = managedExclusionIssue(rows[index])
+      if (issue === null) continue
+      const n = index + 1
+      switch (issue.kind) {
+        case 'target': toast.error(t('app.security.policies.msg.exclusionNoTarget', { n })); break
+        case 'ip': toast.error(t('app.security.policies.msg.exclusionNoIp', { n })); break
+        case 'list': toast.error(t('app.security.policies.msg.exclusionNoList', { n })); break
+        case 'path': toast.error(t('app.security.policies.msg.exclusionNoPath', { n })); break
+        case 'pathSlash': toast.error(t('app.security.policies.msg.exclusionPathSlash', { n })); break
+        case 'pathChars': toast.error(t('app.security.policies.msg.exclusionPathChars', { n })); break
+        case 'invalidIp': toast.error(t('app.security.policies.msg.invalidCidr', { items: issue.entry })); break
+      }
+      return false
+    }
+  }
+  return true
+}
+
 // 预览目标 label：两位组号 → 组选项 label；6 位 ID → 索引「ID — 描述」（截断版）；
 // 旧文件名/未知值 → 解析化文件形态或原值
 const exclusionTargetLabel = (target: string): string => {
@@ -2757,7 +2654,7 @@ const exclusionTargetLabel = (target: string): string => {
 // 表示无需 ghost（空 target 或可映射路径）。
 const exclusionRowGhostLabel = (target: string): string => {
   const v = target.trim()
-  if (v === '' || crsValueToPath(v, 'exclusion') !== null) return ''
+  if (v === '' || allCustomRules.value.some((rule) => String(rule.id) === v) || crsValueToPath(v, 'exclusion') !== null) return ''
   return crsGhostOptionFor(v)?.label ?? exclusionTargetLabel(v)
 }
 
@@ -2769,7 +2666,7 @@ const exclusionRowGhostLabel = (target: string): string => {
 // （现状行为不变）。返回空串仅当 ghost 标签本身不渲染。
 const exclusionRowGhostTitle = (target: string): string => {
   const v = target.trim()
-  if (v === '' || crsValueToPath(v, 'exclusion') !== null) return ''
+  if (v === '' || allCustomRules.value.some((rule) => String(rule.id) === v) || crsValueToPath(v, 'exclusion') !== null) return ''
   if (CRS_RANGE_TARGET_RE.test(v)) {
     return t('app.security.policies.waf.rangeGhostTitle')
   }
@@ -2780,6 +2677,8 @@ const exclusionRowGhostTitle = (target: string): string => {
 
 // CRS 配置面禁用门(2026-09-09 四态化):off=全关、custom_only=仅自定义,两者 CRS 均不生效
 const crsFieldsOff = computed(() => form.value.mode === 'off' || form.value.mode === 'custom_only')
+// 排除同时服务 CRS 与自定义规则；仅自定义模式下 CRS 配置关闭，但排除编辑器仍可写。
+const exclusionFieldsOff = computed(() => form.value.mode === 'off')
 
 
 // 内置威胁名单仅可用于黑名单模式（2026-09-24 用户裁定，与后端
@@ -2894,7 +2793,7 @@ const nextStep = (): void => {
   }
   if (currentStep.value === WIZARD_STEP.WAF_RULES) {
     if (!validateCrsRuleGroups()) return
-    if (!validateExcludedRules()) return
+    if (!validateExcludedRules() || !validateManagedExclusions()) return
     moveToAdjacentWizardStep(1)
     return
   }
@@ -3639,7 +3538,7 @@ const rulePackEnabled = reactive<Record<string, boolean>>({})
 /** 级联值：叶子路径 [分组, 规则号]；不选 = 包内全部。 */
 const rulePackPaths = reactive<Record<string, string[]>>({})
 const rulePackDetectionOnly = reactive<Record<string, boolean>>({})
-const rulePackExclusions = reactive<Record<string, RuleExclusion[]>>({})
+const rulePackExclusions = reactive<Record<string, CrsExcludedRow[]>>({})
 /** 打开编辑器时的基线：保存时据此判断规则包选择是否变化。 */
 let savedRulePackSelections: string = '[]'
 
@@ -3678,7 +3577,7 @@ const rulePackOptions = (pack: RulePackInfo): RulePackGroupNode[] => rulePackCas
 const rulePackPathsFromSelection = (pack: RulePackInfo, selection: RulePackSelection): string[] =>
   rulePackPathsFromSelectionUtil(pack, selection, zhLocale.value)
 const rulePackSelectionFromPaths = (pack: RulePackInfo, paths: string[]): RulePackSelection =>
-  rulePackSelectionFromPathsUtil(pack, paths, zhLocale.value, rulePackDetectionOnly[pack.pack_id] === true, rulePackExclusions[pack.pack_id] ?? [])
+  rulePackSelectionFromPathsUtil(pack, paths, zhLocale.value, rulePackDetectionOnly[pack.pack_id] === true, (rulePackExclusions[pack.pack_id] ?? []).map(editorRowToRuleExclusion))
 
 const editorRulePackSelections = (): RulePackSelection[] => enabledRulePacks.value.map((pack) => rulePackSelectionFromPaths(pack, rulePackPaths[pack.pack_id] ?? []))
 
@@ -3693,19 +3592,9 @@ const initRulePackEditor = (selections: RulePackSelection[]): void => {
     rulePackEnabled[selection.pack_id] = true
     rulePackPaths[selection.pack_id] = pack ? rulePackPathsFromSelection(pack, selection) : []
     rulePackDetectionOnly[selection.pack_id] = selection.detection_only === true
-    rulePackExclusions[selection.pack_id] = (selection.excluded_rules ?? []).map((row: RuleExclusion) => ({ rule_id: row.rule_id, path_prefix: row.path_prefix ?? '', client_ip: row.client_ip ?? '' }))
+    rulePackExclusions[selection.pack_id] = (selection.excluded_rules ?? []).map(ruleExclusionToEditorRow)
   }
   savedRulePackSelections = JSON.stringify(canonical)
-}
-
-const addRulePackExclusion = (packId: string): void => {
-  const rows = rulePackExclusions[packId] ?? []
-  rows.push({ rule_id: '', path_prefix: '', client_ip: '' })
-  rulePackExclusions[packId] = rows
-}
-
-const removeRulePackExclusion = (packId: string, index: number): void => {
-  rulePackExclusions[packId]?.splice(index, 1)
 }
 
 const resetWizard = () => {
@@ -3837,7 +3726,7 @@ const handleSave = async () => {
     currentStep.value = WIZARD_STEP.IP_ACL
     return
   }
-  if (typeAllowsStage(3) && (!validateCrsRuleGroups() || !validateExcludedRules())) {
+  if (typeAllowsStage(3) && (!validateCrsRuleGroups() || !validateExcludedRules() || !validateManagedExclusions())) {
     currentStep.value = WIZARD_STEP.WAF_RULES
     return
   }
@@ -4234,6 +4123,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.exclusion-body { width: 100%; min-width: 0; }
 /* .table-toolbar 已收敛 main.css（DS-FT 单源：右对齐工具行）。 */
 /* .rules-pagination 已收敛 styles/main.css（四处逐字重复单源化） */
 
@@ -4296,56 +4186,6 @@ onMounted(async () => {
 /* —— 排除规则行编辑器（WAF 步骤）——
    空态不渲染表格：单行紧凑引导（12px 灰调说明 + 添加按钮贴右），
    高度约一行，避免 el-empty 撑高挤占弹框；有条目才渲染表格。 */
-.exclusion-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; }
-/* 排除编辑器外层容器：el-form-item__content 是 flex 列，裸 div 子项收缩到内容
-   自然宽（旧行比同步骤全宽控件窄 ~100px+，2026-11-03 用户验收反馈）——
-   width:100% 填满内容列（与同步骤 cascader/select 全宽控件同机制，不写死 px） */
-.exclusion-body { width: 100%; min-width: 0; }
-/* CC/拦截页步信息说明：移出 form-item 作兄弟节点后与字段列同一左边缘（正文留白
-   24 已由「弹框三段式」提供）。旧 .cc-step-note 再内缩 20px 的写法与投影条 / 字段
-   列都错开（2026-11-26 用户实测「CC 防护步骤仍然乱」的错位来源），已删除。 */
-/* 标签行高 32px、small 按钮 24px——按钮下移 4px 使两者中线重合(垂直居中) */
-.exclusion-empty > .el-button { margin-top: 4px; }
-.exclusion-empty-tip { flex: 1; min-width: 0; font-size: 12px; color: var(--text-muted); line-height: 1.5; }
-/* 条目多时限高内部滚动（:max-height 由 el-table 实现表头 sticky 固定），不撑高弹框 */
-.exclusion-table { flex: 1 1 auto; min-width: 0; }
-/* 行内两列顶部对齐：td 统一顶部对齐，合并列首行控件（28px）与删除列 .row-actions
-   （28px flex 居中）首行中线一致；即使条件控件折到第二行，删除按钮仍锁定与首行对齐 */
-.exclusion-table :deep(td.el-table__cell) { vertical-align: top; }
-/* 单行合并行：目标 × 作用域 × 条件一条排除一行。1080px 弹框全宽下不换行；
-   窄于该宽度 flex-wrap 优雅折行（条件控件先折），首行对齐不乱 */
-.exclusion-row-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 28px; }
-/* 子组件根尺寸一律经 :deep 下发——el-cascader/el-select/el-radio-group/el-tag/el-icon
-   的根元素不继承父组件 data-v，scoped 块内按裸类名命中不到 */
-.exclusion-row-cell :deep(.exclusion-target-select) { flex: 2 1 240px; min-width: 200px; max-width: 100%; }
-/* ghost 兜底标签：级联无法映射路径的已存值（遗留文件名/陈旧规则 ID/被剔口径值）
-   以可读标签内联呈现于 cascader 右侧，可删除；限宽省略 + title 悬浮全文 */
-.exclusion-row-cell :deep(.exclusion-target-ghost) { flex: 0 1 auto; min-width: 0; margin-top: 0; }
-.exclusion-row-cell :deep(.exclusion-target-ghost .el-tag__content) { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 行级矛盾提示（与规则组选择冲突/冗余）：不占布局流的行内警告图标，tooltip 悬浮
-   展示全文；固定 16px 宽度占位稳定，出现/消失不推移其他控件 */
-.exclusion-row-cell :deep(.exclusion-conflict-icon) { flex: 0 0 auto; font-size: 16px; color: var(--warning); cursor: help; vertical-align: middle; }
-/* 作用域 radios 自然紧凑宽；条件控件内联其后，条件区为恒定槽位——四态（ip 标签
-   输入 / list 选择器 / path 前缀输入 / all 灰字短提示）同 flex 规格（1 1 200、
-   min 160；ip/path max 300、list/all max 240），切换作用域不改变剩余空间分配，
-   目标输入宽与 radios 位置恒定不抖动；控件统一 small（24px）与目标输入同高。
-   ip/list 给确定 flex-basis（200px）而非 auto：el-select 根元素默认 width:100%
-   （--el-select-width），basis:auto 会以整行宽参与 flex 折行判定（clamp 到
-   max-width 240），行宽不足时被提前折到第二行 */
-.exclusion-row-cell :deep(.exclusion-scope-radios) { flex: 0 0 auto; }
-.exclusion-row-cell :deep(.exclusion-scope-radios .el-radio) { margin-right: 8px; }
-.exclusion-row-cell :deep(.exclusion-scope-radios .el-radio:last-child) { margin-right: 0; }
-.exclusion-row-cell :deep(.exclusion-scope-control-ip) { flex: 1 1 200px; min-width: 160px; max-width: 300px; }
-.exclusion-row-cell :deep(.exclusion-scope-control-list) { flex: 1 1 200px; min-width: 160px; max-width: 240px; }
-/* path 前缀输入与 ip 标签输入同一 flex 规格（四态条件区同槽位，切换作用域不抖动） */
-.exclusion-row-cell :deep(.exclusion-scope-control-path) { flex: 1 1 200px; min-width: 160px; max-width: 300px; }
-.exclusion-row-cell :deep(.exclusion-scope-all) { flex: 1 1 200px; min-width: 160px; max-width: 240px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-/* ghost 兜底标签容器（crs_rule_groups 下方，普通 div） */
-.crs-ghost-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.crs-ghost-tags :deep(.el-tag__content) { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.exclusion-toolbar { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin-top: 8px; }
-/* 条目数徽标（N/50）随工具行右侧 */
-.exclusion-count { margin-left: auto; }
 
 .rule-bind-field { width: 100%; }
 .bindings-step-body { width: 100%; min-width: 0; }
@@ -4514,18 +4354,6 @@ onMounted(async () => {
 .view-policy-label { color: var(--text-secondary); flex: 0 0 96px; }
 .view-policy-value { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; }
 .view-policy-empty { font-size: 12px; color: var(--text-muted); }
-.rule-pack-exclusions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-}
-.rule-pack-exclusion {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
 /* 排除规则下拉选项：名称 + 试点标记（DS-ST-9 StatusTag）同行——popper 挂 body，
  * scoped 命中不了，视觉在下方非 scoped 块（.rule-pack-rule-option）。 */
 </style>

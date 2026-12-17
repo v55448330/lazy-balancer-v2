@@ -88,10 +88,11 @@ test('auto-backup save rechecks node mode after the dialog is open', () => {
 })
 
 test('deselecting every import category keeps chips available and invalidates older reads', () => {
-  const revalidate = section(basic(), 'const revalidateImport = async', 'const confirmImport')
-  const emptySelection = section(revalidate, 'if (sections.length === 0) {', "if (importValidation.value?.type === 'v1') return")
-  assert.match(emptySelection, /importValidationSeq\+\+/)
-  assert.doesNotMatch(emptySelection, /importValidation\.value = null/, 'clearing validation removes the only controls that can restore a category')
+  const flow = code('src/composables/useBackupRestoreFlow.ts')
+  const revalidate = section(flow, 'const revalidate = async', 'const toggleSection')
+  const emptySelection = section(revalidate, 'if (sections.value.length === 0) {', "if (preview.value?.type === 'v1') return")
+  assert.match(emptySelection, /validationSeq\+\+/)
+  assert.doesNotMatch(emptySelection, /preview\.value = null/, 'clearing preview removes the only controls that can restore a category')
 })
 
 test('Caddy numeric clear operations produce numbers instead of null payload values', () => {

@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -237,8 +238,12 @@ func TestParseRulePackSelections_shapes(t *testing.T) {
 	valid := map[string]int{ // 载荷 → 项数
 		`[]`:                                  0,
 		`[{"pack_id":"cve-virtual-patches"}]`: 1,
+		`[{"pack_id":"cve-virtual-patches","excluded_rules":[{"rule_id":"r-global"}]}]`: 1,
 		`[{"pack_id":"cve-virtual-patches","version":"2026.12.14","selected_groups":["group-a"],"selected_rules":["r1"],
 		  "excluded_rules":[{"rule_id":"r2","path_prefix":"/api","client_ip":"10.0.0.0/8"}],"detection_only":true}]`: 1,
+		`[{"pack_id":"cve-virtual-patches","excluded_rules":[{"rule_id":"r2","listRefs":[3,4]}]}]`:                                            1,
+		`[{"pack_id":"cve-virtual-patches","excluded_rules":[{"rule_id":"r2","path_prefix":"/api","listRefs":[3]}]}]`:                         1,
+		`[{"pack_id":"cve-virtual-patches","excluded_rules":[{"rule_id":"r2","path_prefix":"/api","client_ip":"192.0.2.1, 2001:db8::/32"}]}]`: 1,
 	}
 	for raw, want := range valid {
 		selections, err := ParseRulePackSelections(raw)
@@ -257,6 +262,18 @@ func TestParseRulePackSelections_shapes(t *testing.T) {
 		"排除项缺 rule_id":     `[{"pack_id":"a","excluded_rules":[{"path_prefix":"/x"}]}]`,
 		"排除项路径不以 / 开头":     `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","path_prefix":"api"}]}]`,
 		"排除项来源 IP 不是地址":    `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","client_ip":"not-an-ip"}]}]`,
+		"第二个来源 IP 不是地址":    `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","client_ip":"192.0.2.1,not-an-ip"}]}]`,
+		"来源 IP 列表含空项":      `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","client_ip":"192.0.2.1,,2001:db8::1"}]}]`,
+		"显式空来源不得变全局排除":     `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","client_ip":""}]}]`,
+		"显式空路径不得变全局排除":     `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","path_prefix":""}]}]`,
+		"显式空名单不得变全局排除":     `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","listRefs":[]}]}]`,
+		"组合路径空来源不得丢路径":     `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","path_prefix":"/api","client_ip":""}]}]`,
+		"组合路径空名单不得丢路径":     `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","path_prefix":"/api","listRefs":[]}]}]`,
+		"名单引用含零":           `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","listRefs":[0]}]}]`,
+		"名单引用含负数":          `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","listRefs":[-1]}]}]`,
+		"名单引用重复":           `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","listRefs":[3,3]}]}]`,
+		"来源 IP 与名单引用互斥":    `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","client_ip":"192.0.2.1","listRefs":[3]}]}]`,
+		"客户端不得提交解析后地址":     `[{"pack_id":"a","excluded_rules":[{"rule_id":"r1","listRefs":[3],"resolved_ips":["192.0.2.1"]}]}]`,
 		"同一规则包重复出现":        `[{"pack_id":"a"},{"pack_id":"a"}]`,
 		"版本号含非法字符":         `[{"pack_id":"a","version":"1;rm -rf"}]`,
 	}
@@ -264,6 +281,75 @@ func TestParseRulePackSelections_shapes(t *testing.T) {
 		if _, err := ParseRulePackSelections(raw); err == nil {
 			t.Errorf("%s: 应拒绝 %s", name, raw)
 		}
+	}
+}
+
+func TestPolicyRulePackIncludeLines_resolvesCurrentCustomIPListEntries(t *testing.T) {
+	_, database := newClusterTestService(t)
+	first, err := database.Exec(`INSERT INTO security_ip_lists (name,entries) VALUES ('managed-a',?)`,
+		`[{"value":"198.51.100.9","remark":""},{"value":"192.0.2.1","remark":""}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstID, _ := first.LastInsertId()
+	second, err := database.Exec(`INSERT INTO security_ip_lists (name,entries) VALUES ('managed-b',?)`,
+		`[{"value":"203.0.113.0/24","remark":""},{"value":"198.51.100.9","remark":""}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondID, _ := second.LastInsertId()
+	raw := fmt.Sprintf(`[{"pack_id":"pack-a","excluded_rules":[{"rule_id":"98101","path_prefix":"/api","listRefs":[%d,%d]}]}]`, firstID, secondID)
+	result, err := database.Exec(`INSERT INTO security_policies (name,mode,enabled,rule_pack_refs) VALUES ('managed-list','blocking',1,?)`, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policyID, _ := result.LastInsertId()
+	provider := &lazysoftFakeProvider{token: "tok-1", includes: func(selection entitlement.RulePackSelection) ([]string, error) {
+		return []string{"Include /lbpro/" + selection.PackID + "/rules.conf"}, nil
+	}}
+	useLazySoftFakeProvider(t, provider)
+
+	lines, err := policyRulePackIncludeLines(int(policyID), "managed-list", database)
+	if err != nil || len(lines) != 1 {
+		t.Fatalf("render list-backed selection: lines=%v err=%v", lines, err)
+	}
+	if len(provider.includesSeen) != 1 {
+		t.Fatalf("provider calls=%d, want 1", len(provider.includesSeen))
+	}
+	exclusion := provider.includesSeen[0].ExcludedRules[0]
+	if got := strings.Join(exclusion.ResolvedIPs, ","); got != "198.51.100.9,192.0.2.1,203.0.113.0/24" {
+		t.Fatalf("resolved addresses=%q, want current entries deduplicated in reference order", got)
+	}
+	if len(exclusion.ListRefs) != 2 || exclusion.ListRefs[0] != firstID || exclusion.ListRefs[1] != secondID {
+		t.Fatalf("stable list IDs must survive rendering: %+v", exclusion.ListRefs)
+	}
+	var stored string
+	if err := database.QueryRow(`SELECT rule_pack_refs FROM security_policies WHERE id=?`, policyID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != raw || strings.Contains(stored, "resolved") {
+		t.Fatalf("render must never persist resolved addresses: %q", stored)
+	}
+
+	// A later render observes changed list contents instead of reusing resolved values.
+	if _, err := database.Exec(`UPDATE security_ip_lists SET entries=? WHERE id=?`,
+		`[{"value":"203.0.113.99","remark":""}]`, firstID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := policyRulePackIncludeLines(int(policyID), "managed-list", database); err != nil {
+		t.Fatal(err)
+	}
+	exclusion = provider.includesSeen[len(provider.includesSeen)-1].ExcludedRules[0]
+	if got := strings.Join(exclusion.ResolvedIPs, ","); got != "203.0.113.99,203.0.113.0/24,198.51.100.9" {
+		t.Fatalf("updated resolved addresses=%q", got)
+	}
+
+	// Out-of-band dangling references fail rendering rather than silently dropping a scope.
+	if _, err := database.Exec(`DELETE FROM security_ip_lists WHERE id=?`, secondID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := policyRulePackIncludeLines(int(policyID), "managed-list", database); err == nil {
+		t.Fatal("dangling managed exclusion list reference must fail rendering")
 	}
 }
 

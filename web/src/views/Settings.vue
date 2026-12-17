@@ -333,6 +333,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.basic-settings-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--page-gap); align-items: start; }
+.basic-settings-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--page-gap); align-items: start; }
 .basic-settings-grid > * { min-width: 0; }
+@media (max-width: 1280px) { .basic-settings-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>

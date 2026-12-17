@@ -17,6 +17,10 @@ import zhNotifications from '../locales/zh/notifications.ts'
 import enNotifications from '../locales/en/notifications.ts'
 import zhDefense from '../locales/zh/defense.ts'
 import enDefense from '../locales/en/defense.ts'
+import zhPrivacy from '../locales/zh/privacy.ts'
+import enPrivacy from '../locales/en/privacy.ts'
+import zhRestore from '../locales/zh/restore.ts'
+import enRestore from '../locales/en/restore.ts'
 
 type Tree = Record<string, unknown>
 
@@ -41,8 +45,8 @@ function deepMerge(base: Tree, ...sources: Tree[]): Tree {
 //   t('app.x.*')(C/F 形态)        → messages.app = T
 //   t('common.app.x.*')(A/B/E/D) → messages.common.app = T.app ∪ T 根级散域键
 // 同树双路径加倍词条体积(P5 优化项:统一调用前缀后收敛),运行期语义一致。
-const zhTree = deepMerge({}, zhCommon, zhRules, zhSecurity, zhMisc, zhSettings, zhViews, zhNotifications as Tree, zhDefense as Tree)
-const enTree = deepMerge({}, enCommon, enRules, enSecurity, enMisc, enSettings, enViews, enNotifications as Tree, enDefense as Tree)
+const zhTree = deepMerge({}, zhCommon, zhRules, zhSecurity, zhMisc, zhSettings, zhViews, zhNotifications as Tree, zhDefense as Tree, zhPrivacy as Tree, zhRestore as Tree)
+const enTree = deepMerge({}, enCommon, enRules, enSecurity, enMisc, enSettings, enViews, enNotifications as Tree, enDefense as Tree, enPrivacy as Tree, enRestore as Tree)
 
 function commonApp(tree: Tree): Tree {
   const app = isPlainObject(tree.app) ? { ...tree.app } : {}

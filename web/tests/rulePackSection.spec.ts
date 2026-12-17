@@ -17,6 +17,7 @@ import { code, repoCode } from './_helpers.ts'
 import type { RulePackInfo, RulePackSelection } from '../src/types/license.ts'
 import {
   canonicalRulePackSelections,
+  managedExclusionIssue,
   rulePackCascaderOptions,
   rulePackPathsFromSelection,
   rulePackSelectionFromPaths,
@@ -74,6 +75,22 @@ test('排除项与仅检测随选择携带：空规则号的行丢弃，空路�
   ])
 })
 
+test('托管排除保存前拒绝空作用域与第二个非法 IP，合法双地址通过', () => {
+  const row = (overrides: Partial<Parameters<typeof managedExclusionIssue>[0]>): Parameters<typeof managedExclusionIssue>[0] => ({
+    target: '1001', scope: 'all', ips: [], listRefs: [], path: '', ...overrides,
+  })
+  assert.equal(managedExclusionIssue(row({ scope: 'all' })), null)
+  assert.equal(managedExclusionIssue(row({ scope: 'ip', ips: ['203.0.113.4', '2001:db8::/32'] })), null)
+  assert.deepEqual(managedExclusionIssue(row({ scope: 'ip', ips: ['203.0.113.4', 'bad-ip'] })), { kind: 'invalidIp', entry: 'bad-ip' })
+  assert.deepEqual(managedExclusionIssue(row({ scope: 'ip' })), { kind: 'ip' })
+  assert.deepEqual(managedExclusionIssue(row({ scope: 'list' })), { kind: 'list' })
+  assert.deepEqual(managedExclusionIssue(row({ scope: 'path' })), { kind: 'path' })
+  assert.deepEqual(managedExclusionIssue(row({ scope: 'path_ip', path: '/api' })), { kind: 'ip' })
+  assert.deepEqual(managedExclusionIssue(row({ scope: 'path_list', path: '/api' })), { kind: 'list' })
+  assert.deepEqual(managedExclusionIssue(row({ scope: 'path_ip', ips: ['203.0.113.4'] })), { kind: 'path' })
+  assert.deepEqual(managedExclusionIssue(row({ scope: 'path_list', listRefs: [7] })), { kind: 'path' })
+})
+
 test('归一后的 JSON 形态稳定：详情回带的缺省键补齐后逐字可比（脏判前提）', () => {
   const fromDetail = canonicalRulePackSelections([{ pack_id: 'pack-a' }])
   const roundTrip = canonicalRulePackSelections(JSON.parse(JSON.stringify(fromDetail)))
@@ -118,6 +135,7 @@ test('接线：目录与授权来自 GET /license（commercial_waf 特性位）�
 
 test('接线：策略保存成功后经独立端点整体替换；失败时对话框保持打开（先于绑定同步与关闭）', () => {
   const src = view()
+  assert.equal(src.match(/validateManagedExclusions\(\)/g)?.length, 2, '跨步与最终保存共用同一托管排除校验')
   const policySaved = src.indexOf('editingPolicyType.value = createPolicyType.value')
   const rulePackPut = src.indexOf('request.put(`/security/policies/${editingId.value}/rule-packs`, { rule_pack_refs: editorRulePackSelections() })')
   const bindings = src.indexOf('/bindings/bulk`', rulePackPut)

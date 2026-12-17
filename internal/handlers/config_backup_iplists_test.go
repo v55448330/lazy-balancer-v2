@@ -109,6 +109,73 @@ func TestImportConfigBackup_acceptsValidIPListReferences(t *testing.T) {
 	}
 }
 
+func TestImportConfigBackup_validatesManagedRuleExclusionIPListRefs(t *testing.T) {
+	cases := []struct {
+		name       string
+		listRef    func(customID, builtinID int64) int64
+		wantStatus int
+	}{
+		{name: "自定义名单有效", listRef: func(customID, _ int64) int64 { return customID }, wantStatus: http.StatusOK},
+		{name: "名单不存在", listRef: func(_, _ int64) int64 { return 424242 }, wantStatus: http.StatusBadRequest},
+		{name: "内置名单拒绝", listRef: func(_, builtinID int64) int64 { return builtinID }, wantStatus: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newBackupTestHandlers(t)
+			customID := seedIPListRow(t, "managed-import-custom", `[{"value":"198.51.100.9","remark":""}]`)
+			var builtinID int64
+			if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE system=1 ORDER BY id LIMIT 1`).Scan(&builtinID); err != nil {
+				t.Fatal(err)
+			}
+			refs := fmt.Sprintf(`[{"pack_id":"pack-a","excluded_rules":[{"rule_id":"98101","listRefs":[%d]}]}]`, tc.listRef(customID, builtinID))
+			backup := buildBackup(t, backupFixtureOptions{
+				FillAll: true,
+				Omit:    map[string]struct{}{"security_ip_lists": {}},
+				Tables: map[string][]map[string]any{
+					"security_policies": {{"id": 7, "name": "managed-import-policy", "mode": "off", "rule_pack_refs": refs}},
+				},
+				EmptyConfigIfNil: true,
+			})
+
+			response := postBackupImport(t, h, backup)
+			if response.Code != tc.wantStatus {
+				t.Fatalf("status=%d body=%s, want %d", response.Code, response.Body.String(), tc.wantStatus)
+			}
+			if tc.wantStatus == http.StatusOK {
+				var stored string
+				if err := db.DB.QueryRow(`SELECT rule_pack_refs FROM security_policies WHERE id=7`).Scan(&stored); err != nil {
+					t.Fatal(err)
+				}
+				if stored != refs {
+					t.Fatalf("stored refs=%q, want %q", stored, refs)
+				}
+			}
+		})
+	}
+}
+
+func TestImport_livePolicyManagedRuleExclusionRefsDanglingWhenListsReplaced(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	liveListID := seedIPListRow(t, "live-managed-scope", `[{"value":"198.51.100.9","remark":""}]`)
+	refs := fmt.Sprintf(`[{"pack_id":"pack-a","excluded_rules":[{"rule_id":"98101","listRefs":[%d]}]}]`, liveListID)
+	if _, err := db.DB.Exec(`INSERT INTO security_policies (id,name,mode,enabled,rule_pack_refs) VALUES (8,'托管排除策略','blocking',1,?)`, refs); err != nil {
+		t.Fatal(err)
+	}
+	backup := buildBackup(t, backupFixtureOptions{
+		FillAll: true,
+		Omit:    map[string]struct{}{"security_policies": {}},
+		Tables: map[string][]map[string]any{
+			"security_ip_lists": {{"id": 9004, "name": "replacement-managed", "entries": "[]"}},
+		},
+		EmptyConfigIfNil: true,
+	})
+
+	response := postBackupImport(t, h, backup)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "托管排除策略") {
+		t.Fatalf("status=%d body=%s, want dangling managed exclusion rejection", response.Code, response.Body.String())
+	}
+}
+
 // refs 形状门——必须是整数数组的 JSON 文本（字符串列），非数组 JSON、
 // 非整数元素、非字符串类型均 400 点名字段。
 func TestImportConfigBackup_rejectsMalformedIPListRefs(t *testing.T) {

@@ -155,11 +155,15 @@ func NodeKey() string {
 	return ""
 }
 
-// RuleExclusion 单条商业规则的排除范围（与 CRS 排除同义：全部 / 路径前缀 / 来源 IP）。
+// RuleExclusion 单条商业规则的排除范围（与 CRS 排除同义：全部 / 路径前缀 / 来源 IP / IP 名单）。
+// ListRefs 是持久化的名单 ID；ResolvedIPs 只由渲染层按当前名单内容填充，
+// 不进入 API/数据库 JSON，但专业版会把其计入选择哈希以生成新的规则文件。
 type RuleExclusion struct {
-	RuleID     string `json:"rule_id"`
-	PathPrefix string `json:"path_prefix,omitempty"`
-	ClientIP   string `json:"client_ip,omitempty"`
+	RuleID      string   `json:"rule_id"`
+	PathPrefix  string   `json:"path_prefix,omitempty"`
+	ClientIP    string   `json:"client_ip,omitempty"`
+	ListRefs    []int64  `json:"listRefs,omitempty"`
+	ResolvedIPs []string `json:"-"`
 }
 
 // RulePackSelection 一条安全策略对某个商业规则包的使用方式。

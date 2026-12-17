@@ -50,6 +50,9 @@ func postLbbakImport(g http.Handler, t *testing.T, body []byte, query string) *h
 	req := httptest.NewRequest(http.MethodPost, "/config/import"+query, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/octet-stream")
 	g.ServeHTTP(rec, req)
+	// 提交后的文件清理由后台 goroutine 执行；HTTP 200 不代表导入窗口已释放。
+	// 同一用例紧接着发起第二次导入时必须等待该屏障，否则按调度时序偶发 409。
+	waitImportCleanup()
 	return rec
 }
 

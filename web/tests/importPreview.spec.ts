@@ -207,27 +207,33 @@ test('缓存命中刷新热度（LRU）：反复勾选的备份不被一次性�
 })
 
 test('组件接线：预览经会话复用，请求带 abort signal，关闭/换文件即取消', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
-  const preview = section(page, 'const postImportValidation', 'const revalidateImport')
+  const local = code('src/components/settings/LocalBackupRestoreDialog.vue')
+  const flow = code('src/composables/useBackupRestoreFlow.ts')
+  const preview = section(local, 'const fileAdapter', 'const releaseFile')
   assert.match(preview, /signal/, '预览请求必须可被取消')
   assert.match(preview, /\?sections=/, '预览必须携带 sections query')
   assert.doesNotMatch(preview, /JSON\.parse/, '预览不得为注入 sections 重新序列化请求体')
 
-  const revalidate = section(page, 'const revalidateImport', 'const confirmImport')
-  assert.match(revalidate, /const session = importPreviewSession/, '分类切换必须走会话缓存/取消层')
-  assert.match(revalidate, /session\.validate\(sections\)/)
-  assert.doesNotMatch(revalidate, /postImportValidation\(sections\)/, '分类切换不得直接重传备份')
+  const revalidate = section(flow, 'const revalidate = async', 'const toggleSection')
+  assert.match(revalidate, /const session = previewSession/, '分类切换必须走会话缓存/取消层')
+  assert.match(revalidate, /session\.validate\(sections\.value\)/)
+  assert.doesNotMatch(revalidate, /current\.validate\(sections\.value/, '分类切换不得直接重传备份')
 
-  const upload = section(page, 'const handleImportFile', 'const postImportValidation')
-  assert.match(upload, /const fingerprint = await importPreviewFingerprint\(importFileContent\.value\)/, '会话键来自内容指纹')
-  assert.match(upload, /createImportPreviewSession<ImportValidation>\(\{\s*fingerprint,/)
-  // 换文件必须作废预览缓存：指纹只采样首尾各 512KiB + 长度，同长度且改动落在
-  // 中段的两份备份指纹相同 → 会显示上一份备份的预览结论，与导入实际结果不一致。
-  assert.match(upload, /invalidateImportPreviews\(\)/, '同一弹框内换文件必须清空预览缓存')
+  const upload = section(local, 'const handleFile', 'const onResultClose')
+  assert.match(upload, /const fingerprint = await importPreviewFingerprint\(fileContent\.value\)/, '会话键来自内容指纹')
+  const start = section(flow, 'const startValidation = async', 'const revalidate = async')
+  assert.match(start, /createImportPreviewSession<RestorePreview>\(\{\s*fingerprint: current\.fingerprint,/)
+  assert.match(start, /send: \(selected, signal\) => current\.validate\(selected, signal\)/)
 
-  const closed = section(page, 'const onImportDialogClosed', 'const chooseImportFile')
-  assert.match(closed, /importPreviewSession\?\.dispose\(\)/, '关闭弹框必须取消在途上传')
-  assert.match(closed, /importPreviewSession = null/)
+  // 换文件与重新打开都经 flow.begin 作废旧会话和模块级缓存；关闭经 reset 走同一清理。
+  assert.match(section(flow, 'const begin =', 'const reset ='), /invalidateImportPreviews\(\)/)
+  assert.match(upload, /flow\.begin\(fileAdapter\(file\.name, fingerprint\), false\)/)
+  const closed = section(local, 'watch\(\(\) => \[props\.visible', 'const close =')
+  assert.match(closed, /releaseFile\(\)/)
+  assert.match(closed, /flow\.reset\(\)/)
+  const cleared = section(flow, 'const clearPreviewState', 'const begin =')
+  assert.match(cleared, /previewSession\?\.dispose\(\)/)
+  assert.match(cleared, /previewSession = null/)
 })
 
 // 缓存时效：预览事实依赖服务端「当时」的库状态，跨会话常驻会让同一份备份在
@@ -265,9 +271,10 @@ test('invalidateImportPreviews 清空跨会话缓存，且弹框打开时调用�
   assert.equal((await session.validate(['users'])).cached, false)
   assert.equal(sent.length, 2)
 
-  const page = code('src/views/settings/BasicSettings.vue')
-  const trigger = section(page, 'const triggerImport = (', 'const onImportDialogClosed')
-  assert.match(trigger, /invalidateImportPreviews\(\)/, '打开导入弹框必须清空预览缓存')
+  const local = code('src/components/settings/LocalBackupRestoreDialog.vue')
+  const flow = code('src/composables/useBackupRestoreFlow.ts')
+  assert.match(section(local, 'const openSource =', 'watch\(\(\) => \[props\.visible'), /flow\.begin\(/, '打开导入弹框必须建立新预览会话')
+  assert.match(section(flow, 'const begin =', 'const reset ='), /invalidateImportPreviews\(\)/, '新会话必须清空跨会话预览缓存')
 })
 
 // ── 摘要标签：后端表集全覆盖（预览不得泄漏内部表名） ──────────────
@@ -282,10 +289,10 @@ test('导入摘要标签覆盖后端 configBackupTables 全集（跨栈单源）
     assert.notEqual(label, table, `表 ${table} 缺中文标签——预览会直接显示内部表名`)
     assert.ok(label.trim().length > 0)
   }
-  // 页面不再自带第二份键集（标签表单源 utils/importSummaryLabels）
-  const page = code('src/views/settings/BasicSettings.vue')
-  assert.match(page, /\{\{ importSummaryLabel\(key\) \}\}·\{\{ count \}\}/)
-  assert.doesNotMatch(page, /const summaryLabels: Record<string, string>/, '页内标签表必须删除')
+  // 共享恢复层不自带第二份键集（标签表单源 utils/importSummaryLabels）
+  const restore = code('src/components/settings/RestoreFlowDialog.vue')
+  assert.match(restore, /\{\{ importSummaryLabel\(String\(key\)\) \}\}·\{\{ count \}\}/)
+  assert.doesNotMatch(restore, /const summaryLabels: Record<string, string>/, '组件内标签表必须删除')
 })
 
 test('未知摘要键回退原键（fail-visible，不静默吞成空串）', () => {

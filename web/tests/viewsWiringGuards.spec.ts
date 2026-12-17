@@ -487,16 +487,19 @@ test('各写函数入口自带只读/在途守卫（纵深防御）', () => {
     ['const saveAutoBackupSettings = async', '\nconst ', /if \(backupDisabled\.value \|\| !autoBackupSectionsValid\.value/],
     ['const restoreAutoBackup = ', '\nconst ', /if \(backupDisabled\.value \|\| autoBackupActionBusy\.value\) return/],
     ['const deleteAutoBackup = async', '\nconst ', /if \(backupDisabled\.value \|\| autoBackupActionBusy\.value\) return/],
-    ['const confirmImport = async', '\nconst ', /if \(backupDisabled\.value\) return/],
+    ['const triggerImport = ', '\nconst ', /if \(backupDisabled\.value\) return/],
   ]
   for (const [start, end, pattern] of checks) {
     assert.match(section(basic, start, end), pattern, `${start} 缺函数级写守卫`)
   }
-  // 导入是全卡破坏性最强的动作：确认与「勾分类重校验」都要节点模式门（从节点上
-  // 两条端点必然 403 master_required），入口按钮同口径，不得只判只读。
-  assert.match(basic, /<el-button[^>]*type="primary"[^>]*:disabled="!importValidation\?\.valid \|\| !importPreviewSelected \|\| backupDisabled"[^>]*:loading="importing"[^>]*@click="confirmImport"[^>]*>\{\{ t\('app\.settings\.basic\.import\.confirmBtn'\) \}\}<\/el-button>/, '确认导入按钮必须含节点模式门')
-  assert.ok(code('src/locales/zh/settings.ts').includes('"confirmBtn": "确认导入"'), '确认导入文案原文必须在 zh 母本词条中')
-  assert.match(section(basic, 'const revalidateImport = async', '\nconst '), /if \(backupDisabled\.value\) \{/, '勾分类重校验必须早退（从节点必 403）')
+  // 共享恢复层的确认与「勾分类重校验」都要节点模式门（从节点上两条端点必然 403），
+  // 入口按钮同口径，不得只判只读。
+  const flow = code('src/composables/useBackupRestoreFlow.ts')
+  assert.match(section(flow, 'const confirm = async', 'const closeResult ='), /options\.disabled\(\)/, '确认导入必须有函数级只读/节点门')
+  assert.match(section(flow, 'const revalidate = async', 'const toggleSection'), /if \(options\.disabled\(\)\) \{/, '勾分类重校验必须早退（从节点必 403）')
+  const restore = code('src/components/settings/RestoreFlowDialog.vue')
+  assert.match(restore, /:disabled="!preview\?\.valid \|\| sections\.length === 0 \|\| validating \|\| disabled"/, '确认导入按钮必须含未校验与节点模式门')
+  assert.ok(code('src/locales/zh/restore.ts').includes('confirmImportBtn'), '确认导入文案必须在共享 restore 词条中')
   const caddy = code('src/views/settings/CaddyGlobalSettings.vue')
   assert.match(section(caddy, 'const confirmSaveAsList = async', '\nconst '), /if \(isReadOnly\.value \|\| savingList\.value\) return/)
   const free = code('src/views/settings/FreeCertificates.vue')

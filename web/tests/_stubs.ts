@@ -84,6 +84,7 @@ export const request = {
   put: (...args) => globalThis.__put(...args),
 }
 export const mfaAwareSuccess = (message) => globalThis.__calls?.push({ fn: 'mfaAwareSuccess', arg: message })
+export const suspendSessionExpiredHandling = () => {}
 `)
 
 /** saveResult 替身：记录 showSaveResult 的完整入参。 */

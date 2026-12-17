@@ -990,7 +990,6 @@ export default {
         "saved": "Optional service choices saved"
       },
       "license": {
-        "title": "License",
         "edition": "Edition",
         "editionPro": "Pro",
         "editionCommunity": "Community",
@@ -1056,8 +1055,8 @@ export default {
         "featureNames": {
           "unlimited_nodes": "Unlimited clusters and nodes",
           "oidc": "OIDC single sign-on",
-          "commercial_waf": "Managed WAF rules",
-          "commercial_ip": "Real-time IP threat intelligence",
+          "commercial_waf": "Lazy intelligence rule library",
+          "commercial_ip": "Lazy threat address library",
           "cloud_mgmt": "Multi-cluster cloud management",
           "security_audit": "Cloud security assessment",
           "auto_update": "Signed upgrades and automatic rollback",

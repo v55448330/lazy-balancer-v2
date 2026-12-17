@@ -21,6 +21,7 @@ import {
 } from '../src/utils/defaultPresets.ts'
 
 const POLICIES = code('src/views/security/SecurityPolicies.vue')
+const EXCLUSION_EDITOR = code('src/components/security/RuleExclusionEditor.vue')
 
 const captureWarnings = (run: () => void): string[] => {
   const warnings: string[] = []
@@ -155,7 +156,7 @@ test('策略列表/详情：表格名、开关 aria、查看标题、迁移预�
 
 test('策略页选择器/冲突提示/绑定链：名单名与对端策略名都按键渲染', () => {
   // IP 名单选择器三组（自定义×3 + 内置×1）
-  assert.equal((POLICIES.match(/name: presetName\(l\), count: l\.entry_count/g) ?? []).length, 4)
+  assert.equal((`${POLICIES}\n${EXCLUSION_EDITOR}`.match(/name: (?:presetName|listLabel)\(l(?:ist)?\), count: l(?:ist)?\.entry_count/g) ?? []).length, 4)
   assert.doesNotMatch(POLICIES, /name: l\.name, count: l\.entry_count/, '选择器不得直出名单名')
   // 冲突提示里的引用名单
   assert.match(POLICIES, /name: list \? presetName\(list\) : `#\$\{id\}`/)

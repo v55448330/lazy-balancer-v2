@@ -14,6 +14,7 @@
       <FormRow class="upgrade-current-row" :label="t('app.settings.appUpgrade.currentVersion')">
         <div class="upgrade-current">
           <StatusTag tone="info">{{ currentVersion || overview.release.current_version || status.current_version || '—' }}</StatusTag>
+          <StatusTag v-if="editionLabel" :tone="licenseEditionTone(edition, editionActive)">{{ editionLabel }}</StatusTag>
           <AccessibleLink v-if="updateAvailable" type="warning" size="small" @click="emit('open-update')">{{ t('app.settings.basic.update.badgeHint', { title: t('app.settings.basic.update.title'), version: updateBadgeVersion }) }}</AccessibleLink>
         </div>
       </FormRow>
@@ -51,6 +52,7 @@
         </el-button>
       </div>
     </div>
+    <slot />
   </SectionCard>
 </template>
 
@@ -71,7 +73,7 @@ import {
 } from '@/api/appUpgrade'
 import { formatDate } from '@/utils/date'
 import { mfaAwareSuccess } from '@/utils/api'
-import { stateTone } from '@/utils/statusTone'
+import { licenseEditionTone, stateTone } from '@/utils/statusTone'
 
 defineOptions({ name: 'AppUpgradePanel' })
 const props = withDefaults(defineProps<{
@@ -79,7 +81,10 @@ const props = withDefaults(defineProps<{
   currentVersion?: string
   updateAvailable?: boolean
   updateBadgeVersion?: string
-}>(), { disabled: false, currentVersion: '', updateAvailable: false, updateBadgeVersion: '' })
+  editionLabel?: string
+  edition?: string | null
+  editionActive?: boolean
+}>(), { disabled: false, currentVersion: '', updateAvailable: false, updateBadgeVersion: '', editionLabel: '', edition: null, editionActive: false })
 const emit = defineEmits<{ (e: 'open-update'): void }>()
 const disabled = computed(() => props.disabled)
 

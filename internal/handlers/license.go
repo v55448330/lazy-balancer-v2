@@ -46,6 +46,18 @@ func (h *Handlers) licenseActivationSupported() bool {
 	return entitlement.CurrentStatus().ActivationSupported && entitlement.Fingerprint() != ""
 }
 
+type licenseActivationResult struct {
+	Method              string `json:"method"`
+	FirstCommunityToPro bool   `json:"first_community_to_pro"`
+}
+
+func newLicenseActivationResult(method string, before, after entitlement.Status) licenseActivationResult {
+	return licenseActivationResult{
+		Method:              method,
+		FirstCommunityToPro: before.Edition == "community" && after.Edition == "pro" && after.Active,
+	}
+}
+
 // LicenseActivate POST /license/activate(admin)：用授权密钥向云端在线激活。
 func (h *Handlers) LicenseActivate(c *gin.Context) {
 	// 激活会触发一次配置重下发：导入窗口内重发会在未提交的事务上渲染，
@@ -73,6 +85,7 @@ func (h *Handlers) LicenseActivate(c *gin.Context) {
 		return
 	}
 
+	previousStatus := entitlement.CurrentStatus()
 	client := services.NewLazySoftCloudClient(h.cfg.LazySoftCloudURL, entitlement.AgentToken)
 	answer, err := client.Activate(c.Request.Context(), services.LazySoftActivateRequest{
 		LicenseKey:         licenseKey,
@@ -92,6 +105,7 @@ func (h *Handlers) LicenseActivate(c *gin.Context) {
 	recordAudit(c, "激活授权", "授权", services.AuditRawDetail("在线激活授权密钥 "+licenseKeyPreview(licenseKey)) /* audit-detail raw */)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"status": status, "config_reloaded": h.applyCaddyConfigE() == nil,
+		"activation": newLicenseActivationResult("online", previousStatus, status),
 	}})
 }
 
@@ -122,6 +136,7 @@ func (h *Handlers) LicenseImportOffline(c *gin.Context) {
 		return
 	}
 
+	previousStatus := entitlement.CurrentStatus()
 	summary, err := entitlement.ImportOffline(raw)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.offlineImportFailed", err.Error()))
@@ -130,6 +145,7 @@ func (h *Handlers) LicenseImportOffline(c *gin.Context) {
 	recordAudit(c, "导入授权", "授权", services.AuditRawDetail("导入离线授权包") /* audit-detail raw */)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"summary": summary, "config_reloaded": h.applyCaddyConfigE() == nil,
+		"activation": newLicenseActivationResult("offline", previousStatus, entitlement.CurrentStatus()),
 	}})
 }
 
@@ -195,14 +211,23 @@ func (h *Handlers) licenseStatusData() gin.H {
 	}
 }
 
-// LicenseCloudOptIn PUT /license/cloud-opt-in(admin)：本节点云端服务自愿开关。
+// LicenseCloudConsent GET /license/cloud-consent(admin)：当前云服务隐私确认文本
+// 版本与本机最近一次确认记录。确认文本只在前端词条。
+func (h *Handlers) LicenseCloudConsent(c *gin.Context) {
+	view := services.CloudConsentStatus()
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: view})
+}
+
+// LicenseCloudOptIn PUT /license/cloud-opt-in(admin)：本节点云端服务开关。
 // 这是节点本地隐私选择，所以从节点管理员也可操作；不参与集群同步。
 func (h *Handlers) LicenseCloudOptIn(c *gin.Context) {
 	if rejectWriteDuringImport(c, "backup.importInProgressSaveBasicSettings") {
 		return
 	}
 	var req struct {
-		Enabled bool `json:"enabled"`
+		Enabled        bool   `json:"enabled"`
+		ConsentVersion string `json:"consent_version,omitempty"`
+		Locale         string `json:"locale,omitempty"`
 	}
 	if !guardConfiguredJSONBody(c) {
 		return
@@ -211,12 +236,21 @@ func (h *Handlers) LicenseCloudOptIn(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
 		return
 	}
-	if err := services.SetCloudOptIn(req.Enabled); err != nil {
-		if errors.Is(err, services.ErrCloudOptInUnavailable) {
+	var err error
+	if req.Enabled {
+		err = services.ConsentCloudOptIn(req.ConsentVersion, req.Locale)
+	} else {
+		err = services.WithdrawCloudOptIn()
+	}
+	if err != nil {
+		switch {
+		case errors.Is(err, services.ErrCloudConsentRequired):
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.cloudConsentRequired"))
+		case errors.Is(err, services.ErrCloudOptInUnavailable):
 			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudOptInUnavailable"))
-			return
+		default:
+			c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "common.serverInternalError"))
 		}
-		c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "common.serverInternalError"))
 		return
 	}
 	detail := "云端服务：关闭"
@@ -226,6 +260,7 @@ func (h *Handlers) LicenseCloudOptIn(c *gin.Context) {
 	recordAudit(c, "更新", "授权", services.AuditRawDetail(detail) /* audit-detail raw */)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"cloud_opt_in": services.CloudOptIn(), "cloud_connection": services.CloudConnection(),
+		"consent": services.CloudConsentStatus(),
 	}})
 }
 

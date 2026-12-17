@@ -51,7 +51,7 @@ func assertEightFeatureCatalogEntries(t *testing.T, data map[string]any) []any {
 func TestLicense_cloudOptInRoundTripAndConnectionContract(t *testing.T) {
 	router, _, _ := setupLicenseTest(t)
 
-	code, data, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", `{"enabled":true}`)
+	code, data, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", `{"enabled":true,"consent_version":"v1"}`)
 	if code != http.StatusOK || data["cloud_opt_in"] != true {
 		t.Fatalf("enable cloud opt-in: code=%d data=%v message=%v", code, data, message)
 	}
@@ -93,7 +93,7 @@ func TestLicense_cloudOptInImportWindowAndSlaveContract(t *testing.T) {
 			// Given an active import on either node role, the node-local write must
 			// fast-fail without consuming the user's opt-in choice.
 			closeWindow := beginImportWindowForTest(t)
-			code, _, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", `{"enabled":true}`)
+			code, _, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", `{"enabled":true,"consent_version":"v1"}`)
 			if code != http.StatusConflict || len(message) == 0 || message[0] != "backup.importInProgressSaveBasicSettings" {
 				t.Fatalf("import-window opt-in: code=%d message=%v", code, message)
 			}
@@ -104,7 +104,7 @@ func TestLicense_cloudOptInImportWindowAndSlaveContract(t *testing.T) {
 			// When the import closes, both master and slave retain their existing
 			// node-local opt-in behavior; the guard is not a master-only role gate.
 			closeWindow()
-			code, data, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", `{"enabled":true}`)
+			code, data, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", `{"enabled":true,"consent_version":"v1"}`)
 			if code != http.StatusOK || data["cloud_opt_in"] != true {
 				t.Fatalf("post-import opt-in: code=%d data=%v message=%v", code, data, message)
 			}
@@ -115,7 +115,7 @@ func TestLicense_cloudOptInImportWindowAndSlaveContract(t *testing.T) {
 func TestLicense_cloudOptInRejectsCommunity(t *testing.T) {
 	router, _, _ := setupLicenseTest(t)
 	useCommunityEntitlement(t)
-	code, _, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", `{"enabled":true}`)
+	code, _, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", `{"enabled":true,"consent_version":"v1"}`)
 	if code != http.StatusConflict || message[0] != "license.cloudOptInUnavailable" {
 		t.Fatalf("community opt-in: code=%d message=%v", code, message)
 	}
