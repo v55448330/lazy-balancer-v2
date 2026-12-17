@@ -117,8 +117,7 @@ var taskDisplayKeys = map[string]string{
 	"notification-apikey-expiry":      "task.apikeyExpiryWarning",
 	// 云端任务族（专业版）
 	"cloud-agent":            "task.cloudAgent",
-	"commercial-ip-feed":     "task.commercialIPFeed",
-	"rule-pack-update":       "task.rulePackUpdate",
+	"rule-pack-update":       "task.managedDefenseUpdate",
 	"crowd-telemetry-report": "task.crowdTelemetry",
 	"release-check":          "task.releaseCheck",
 	"rule-stats-report":      "task.ruleStatsReport",

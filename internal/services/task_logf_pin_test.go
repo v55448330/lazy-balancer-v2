@@ -184,7 +184,6 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	"autoban": taskengine.KindPeriodic,
 	// 云端任务族（专业版）：纳管代理常驻 + 四个循环族
 	"cloud-agent":            taskengine.KindDaemon,
-	"commercial-ip-feed":     taskengine.KindPeriodic,
 	"rule-pack-update":       taskengine.KindPeriodic,
 	"crowd-telemetry-report": taskengine.KindPeriodic,
 	"release-check":          taskengine.KindPeriodic,

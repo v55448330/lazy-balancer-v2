@@ -30,7 +30,27 @@ import (
 const (
 	commercialTier1Source = "lazysoft_tier1"
 	commercialTier2Source = "lazysoft_tier2"
+	// managedDefensePrecheckRuleID 复用历史全局威胁情报归因段；每条 HTTP 规则
+	// 的预检独立求值，信任与 allow 豁免仍只属于当前规则。
+	managedDefensePrecheckRuleID = 14
 )
+
+// globalManagedIPFeedEntries 读取当前 last-known-good 托管 IP 情报。无需策略逐条
+// 引用；失权零发射，非空同步后的文件丢失必须报错而不是静默放行。
+func globalManagedIPFeedEntries() ([]string, error) {
+	if !entitlement.FeatureEnabled(entitlement.FeatureCommercialIP) {
+		return nil, nil
+	}
+	var entries []string
+	for _, list := range db.CommercialSystemLists() {
+		values, err := readThreatIplistEntries(list.Name)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, values...)
+	}
+	return wafiplist.AggregateIPEntries(entries), nil
+}
 
 var (
 	// ErrLazySoftNotActivated 节点没有云端凭据（社区版构建或未激活）：情报类
@@ -44,6 +64,9 @@ var (
 	ErrLazySoftManifestKeyMissing = errors.New("未配置云端签名公钥")
 	// ErrLazySoftCloudNotConfigured 云端源未配置（装配期之前的窗口）。
 	ErrLazySoftCloudNotConfigured = errors.New("未配置云端源")
+	// ErrLazySoftContentFrozen 永久授权的内容更新服务已到期；功能保留，
+	// 但任何任务、面板或云指令都不得再下载并安装新内容。
+	ErrLazySoftContentFrozen = errors.New("永久授权的内容更新服务已到期")
 )
 
 // CommercialIPFeed 云端签名下发的商业 IP 情报库清单，字段与云端逐一对应。

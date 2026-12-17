@@ -309,7 +309,7 @@
               <!-- 引用口径 + 条数合计 + 地址级冲突提醒（本区条目：信任 IP × 他策略黑名单）都挂在引用名单字段下 -->
               <FormNote :text="t('app.security.policies.acl.refTip')" />
               <!-- 云端情报库版本（DS-ST-9 同批 DS-P-10：情报库版本归属 IP 名单选择处） -->
-              <FormNote v-if="cloudFeedLine" block scope="field"><p>{{ cloudFeedLine }}</p></FormNote>
+              <FormNote v-if="cloudFeedLine" block scope="field"><p>{{ cloudFeedLine }}</p><p>{{ cloudFeedScopeLine }}</p></FormNote>
               <FormNote v-if="showWhitelistRefHint || whitelistSectionAlert" block scope="field">
                 <p v-if="showWhitelistRefHint"><FormNote tone="warning" :text="whitelistRefHint" /></p>
                 <p v-if="whitelistSectionAlert"><FormNote tone="warning" :text="whitelistSectionAlert" /></p>
@@ -453,7 +453,7 @@
                     :placeholder="t('app.security.policies.waf.rulePackPlaceholder')"
                     style="width: 100%"
                   />
-                  <FormNote block scope="field"><p>{{ t('app.security.policies.waf.rulePackTip') }}</p></FormNote>
+                  <FormNote block scope="field"><p>{{ t('app.security.policies.waf.managedRulePackTip') }}</p></FormNote>
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.waf.rulePackDetectionOnly')">
                   <el-switch v-model="rulePackDetectionOnly[pack.pack_id]" :disabled="crsFieldsOff || isReadOnly" />
@@ -703,7 +703,7 @@
                 <!-- 引用口径说明与条数合计挂在「引用名单」字段下：整宽控件 → 自动下置为整宽块 -->
                 <FormNote :text="t('app.security.policies.acl.refTip')" />
                 <!-- 云端情报库版本（黑名单形态引用的来源库说明） -->
-                <FormNote v-if="cloudFeedLine" block scope="field"><p>{{ cloudFeedLine }}</p></FormNote>
+                <FormNote v-if="cloudFeedLine" block scope="field"><p>{{ cloudFeedLine }}</p><p>{{ cloudFeedScopeLine }}</p></FormNote>
                 <FormNote v-if="showAclRefHint" tone="warning" :text="aclRefHint" />
               </el-form-item>
               <!-- 访问控制区地址级冲突实时警告（本区条目：ACL 列表 + 黑名单）：
@@ -1284,6 +1284,7 @@ import {
   rulePackSelectionFromPaths as rulePackSelectionFromPathsUtil,
   type RulePackGroupNode,
 } from '@/utils/rulePackSelection'
+import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
 import SecurityBindingEditor from '@/components/SecurityBindingEditor.vue'
 import SecurityTestDialog from './SecurityTestDialog.vue'
 import DialogHeader from '@/components/DialogHeader.vue'
@@ -3646,9 +3647,9 @@ const loadRulePackCatalog = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
     rulePacks.value = res.data?.rule_packs ?? []
-    rulePackLicensed.value = res.data?.status?.features?.includes('commercial_waf') === true
+    rulePackLicensed.value = licenseFeatureEnabled(res.data, 'commercial_waf')
     rulePackIpFeed.value = res.data?.ip_feed ?? null
-    rulePackCloudFeedLicensed.value = res.data?.status?.features?.includes('commercial_ip') === true
+    rulePackCloudFeedLicensed.value = licenseFeatureEnabled(res.data, 'commercial_ip')
   } catch {
     rulePacks.value = []
     rulePackLicensed.value = false
@@ -3665,6 +3666,8 @@ const cloudFeedLine = computed(() => {
   if (!feed?.synced_at) return ''
   return t('app.security.policies.common.cloudFeedLine', { version: feed.version, tier1: feed.tier1_count, tier2: feed.tier2_count })
 })
+
+const cloudFeedScopeLine = computed(() => cloudFeedLine.value ? t('app.security.policies.common.cloudFeedScopeLine') : '')
 
 const enabledRulePacks = computed(() => rulePacks.value.filter((pack) => rulePackEnabled[pack.pack_id] === true))
 

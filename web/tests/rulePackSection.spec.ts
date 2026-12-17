@@ -111,7 +111,9 @@ test('接线：分区位于 CRS 之后、响应检查之前，沿用 CRS 规则�
 test('接线：目录与授权来自 GET /license（commercial_waf 特性位），非管理员静默', () => {
   const src = view()
   assert.ok(src.includes("request.get<APIResponse<LicenseOverview>>('/license', { silent: true })"))
-  assert.ok(src.includes("rulePackLicensed.value = res.data?.status?.features?.includes('commercial_waf') === true"))
+  assert.ok(src.includes("rulePackLicensed.value = licenseFeatureEnabled(res.data, 'commercial_waf')"))
+  assert.ok(src.includes("rulePackCloudFeedLicensed.value = licenseFeatureEnabled(res.data, 'commercial_ip')"))
+  assert.ok(src.includes("t('app.security.policies.waf.managedRulePackTip')"), '编辑面必须说明组/单规则、仅检测、逐规则排除与元数据边界')
 })
 
 test('接线：策略保存成功后经独立端点整体替换；失败时对话框保持打开（先于绑定同步与关闭）', () => {

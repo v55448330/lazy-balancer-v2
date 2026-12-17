@@ -134,7 +134,7 @@ func TestTaskTriggerSelfRecordsAudit_familySplit(t *testing.T) {
 	// When/Then 非自记可触发族报告 false（handler 显式补记「触发/任务监控」）
 	handlerRecorded := []string{"config-watchdog", "maintenance-retention", "cert-scan", "cert-manual-poll", "cert-waiting-ca", "autoban", "notification-daily-report", "notification-delivery-retention", "notification-apikey-expiry", "notification-node-stats-report",
 		// 云端循环族任务体零审计，手动触发由 handler 补记。
-		"commercial-ip-feed", "rule-pack-update", "crowd-telemetry-report", "release-check",
+		"rule-pack-update", "crowd-telemetry-report", "release-check",
 		"rule-stats-report", "cloud-backup", "license-expiry-check",
 		// app-upgrade 任务体只交接已签发计划，不写审计；StartAppUpgrade 经统一 trigger 补记。
 		"app-upgrade"}

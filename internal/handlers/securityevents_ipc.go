@@ -224,8 +224,24 @@ func humanEventAttributionFor(ruleID string) humanEventAttribution {
 // Stop 后不可重启，且会污染同包后续用例的全局态）。
 var ipcRecordBlockedEvent = notify.RecordBlockedEvent
 
+const humanEventEvidenceCapBytes = 16 * 1024
+
+// normalizeHumanEventEvidence 只接受有界 JSON 对象；数组、标量、畸形与超
+// 限值都按证据未知落库，绝不以当前策略或窗口值补造历史。对象内容对摄取侧
+// 保持 opaque，字段由 lbhuman 写侧与前端共同演进。
+func normalizeHumanEventEvidence(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return ""
+	}
+	if len(raw) > humanEventEvidenceCapBytes || len(raw) < 2 || raw[0] != '{' || !json.Valid(raw) {
+		return ""
+	}
+	return string(raw)
+}
+
 // handleIngestHuman 人机验证事件摄入（POST /security-events/ingest-human）：
-// 紧凑 JSON 行（ts/rule_id/client_ip/method/uri/kind/reason），直写 security_events
+// 紧凑 JSON 行（ts/rule_id/client_ip/method/uri/kind/reason/cc_evidence），直写 security_events
 // （event_type=human；challenge/fail 落库 action=challenged、rate_reject 落库
 // action=blocked/rule=cc_rate_reject、pass 跳过不落库、未知 kind 跳过+warn 留痕）。
 // anomaly_score 不写（恒 0）：人机通道无 coraza 评分段，也不走 WAF 管线的
@@ -243,14 +259,15 @@ func (s *SecurityEventsIPCServer) handleIngestHuman(w http.ResponseWriter, r *ht
 		return
 	}
 	type humanEventRow struct {
-		Ts       int64  `json:"ts"`
-		RuleID   string `json:"rule_id"`
-		ClientIP string `json:"client_ip"`
-		Method   string `json:"method"`
-		URI      string `json:"uri"`
-		UA       string `json:"ua"`     // 写侧已停止发射（人机不携带 UA 契约）；解析仅向后兼容旧版在途批，落库不消费
-		Kind     string `json:"kind"`   // challenge | pass | fail | rate_reject（未知 kind 跳过不落库+warn）
-		Reason   string `json:"reason"` // CC 触发原因（session_anomaly/rps_spike/4xx_ratio；非 CC 触发空）
+		Ts         int64           `json:"ts"`
+		RuleID     string          `json:"rule_id"`
+		ClientIP   string          `json:"client_ip"`
+		Method     string          `json:"method"`
+		URI        string          `json:"uri"`
+		UA         string          `json:"ua"`          // 写侧已停止发射（人机不携带 UA 契约）；解析仅向后兼容旧版在途批，落库不消费
+		Kind       string          `json:"kind"`        // challenge | pass | fail | rate_reject（未知 kind 跳过不落库+warn）
+		Reason     string          `json:"reason"`      // CC 触发主原因（session_anomaly/rps_spike/4xx_ratio；非 CC 触发空）
+		CCEvidence json.RawMessage `json:"cc_evidence"` // 触发瞬间的 opaque 快照；旧事件缺省=未知
 	}
 	var rows []humanEventRow
 	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&rows); err != nil {
@@ -365,14 +382,18 @@ func (s *SecurityEventsIPCServer) handleIngestHuman(w http.ResponseWriter, r *ht
 		if label := services.AutobanCCTriggerReasonLabel(row.Reason); label != "" {
 			ruleMsg += "（" + label + "）"
 		}
+		evidence := normalizeHumanEventEvidence(row.CCEvidence)
+		if len(row.CCEvidence) > 0 && evidence == "" {
+			services.Logf("warn", "安全事件 IPC 人机事件 cc_evidence 非有效有界 JSON 对象，按证据未知落库: kind=%q rule_id=%s ip=%s", row.Kind, row.RuleID, row.ClientIP)
+		}
 		// 字段上限与 WAF 管线路同源（直写绕过管线但单行体积契约不变）：
 		// rule_msg 超限按 UTF-8 边界截断并追加标记；uri 裁剪已前移到准入段
 		//（与通知聚合共用同一裁剪值），避免一条人机行
 		// 可达 ~1MiB、与保留摘要披露的「单行最大约 64KiB」失真。
 		ruleMsg = services.SecurityEventsClipRuleMsgField(ruleMsg)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO security_events (event_time, rule_caddy_id, policy_id, client_ip, method, uri, event_type, rule_triggered, rule_msg, action, rule_name, policy_name)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-			ts, row.RuleID, attr.policyID, row.ClientIP, row.Method, row.URI, "human", rule, ruleMsg, action, ruleName, attr.policyName); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO security_events (event_time, rule_caddy_id, policy_id, client_ip, method, uri, event_type, rule_triggered, rule_msg, action, rule_name, policy_name, cc_evidence)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			ts, row.RuleID, attr.policyID, row.ClientIP, row.Method, row.URI, "human", rule, ruleMsg, action, ruleName, attr.policyName, evidence); err != nil {
 			http.Error(w, "human event insert: "+err.Error(), http.StatusInternalServerError)
 			return
 		}

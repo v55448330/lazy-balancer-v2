@@ -2492,6 +2492,10 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 	if ruleCaddyID == "" {
 		return "", fmt.Errorf("u-* 预检投影缺少规则身份（ruleCaddyID 为空）——预检逐规则渲染，scope 必须编入规则身份（历史 HP-1）")
 	}
+	managedIPFeed, err := globalManagedIPFeedEntries()
+	if err != nil {
+		return "", fmt.Errorf("读取托管防护服务全局 IP 情报失败: %w", err)
+	}
 	var allowLists [][]string
 	// 始终发射收敛（2026-10-15 用户裁定）：deny ACL 开启即计入发射面（逐策略
 	// 链可空名单=空文件算子永不命中，空↔非空纯内容变化走热路径）；allow 为
@@ -2541,7 +2545,7 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 	// 检测收敛到 flag（空并集恒发射 id:12）；信任并集维持内容门控
 	// （ip_whitelist_enabled 表默认值=1 非刻意 opt-in，flag 门控会使全部默认
 	// 站点凭空获得预检，门禁钉测实证）。
-	if !hasDenyACL && !hasBlacklist && len(allowLists) == 0 && !hasGeoIP && !hasStage0Detection && len(detectionTrust) == 0 {
+	if !hasDenyACL && !hasBlacklist && len(allowLists) == 0 && !hasGeoIP && !hasStage0Detection && len(detectionTrust) == 0 && len(managedIPFeed) == 0 {
 		return "", nil
 	}
 	var sb strings.Builder
@@ -2710,6 +2714,17 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 		}
 		sb.WriteString(fmt.Sprintf("SecRule REMOTE_ADDR \"%s\" \"id:%d,phase:1,pass,nolog,skipAfter:SECURITY_RULES_END\"\n", operand, ipPrecheckAllowExemptRuleID))
 	}
+	// 托管防护服务的全局 IP 情报在每条 HTTP 规则的预检发射，无需逐策略引用。
+	// 位于逐规则信任与 allow 全局豁免之后：信任仍只影响当前规则，allow 命中
+	// 仍跳过后续预检；位于 GeoIP 与 WAF 之前，主节点下发的名单在入口统一生效。
+	if len(managedIPFeed) > 0 {
+		operand, err := ipListRuleOperand(precheckProjectionScope("managed-ip", ruleCaddyID), managedIPFeed, false)
+		if err != nil {
+			return "", err
+		}
+		sb.WriteString(fmt.Sprintf("SecRule REMOTE_ADDR \"%s\" \"id:%d,phase:1,deny,status:403,log,msg:'Managed Defense Service IP feed',skipAfter:SECURITY_RULES_END\"\n", operand, managedDefensePrecheckRuleID))
+	}
+
 	// 逐策略 GeoIP 链（阶段 1：GeoIP 自策略引擎 id:8 迁入预检，id=800000+policyID
 	// 精确归因段）。链首 deny+skipAfter+chain（disruptive 动作仅允许链首段，
 	// 续段 X-LB-GeoIP-Loc 匹配策略 geoip_countries（caddygeoip pass

@@ -14,6 +14,11 @@ import (
 	"time"
 )
 
+func stashReasonForTest(ruleID, ip, reason string) {
+	h := &HumanHandler{HumanConfig: HumanConfig{RuleID: ruleID, CCWindowSec: 10, CCTriggerAction: "challenge"}}
+	stashCCTriggerEvidence(h, ip, CCWindowStats{WindowStart: 100, WindowSec: 10, Count: 51}, []string{reason})
+}
+
 // Given CC 触发点暂存 session_anomaly 原因。
 // When 同 ruleID|IP 发放挑战事件上报。
 // Then 投递 payload 携带 reason=session_anomaly（一次性消费）。
@@ -27,7 +32,7 @@ func TestHumanEventDelivery_ccTriggerReasonCarried(t *testing.T) {
 	defer srv.Close()
 	resetHumanEventPosterForTest(t, srv.URL)
 
-	stashCCTriggerReason("lb-cc", "203.0.113.90", "session_anomaly")
+	stashReasonForTest("lb-cc", "203.0.113.90", "session_anomaly")
 	reportHumanEvent("lb-cc", "203.0.113.90", http.MethodGet, "/", "challenge")
 	if !drainHumanEventsForTest(10 * time.Second) {
 		t.Fatal("queue must drain")
@@ -52,7 +57,7 @@ func TestHumanEventDelivery_ccTriggerReasonConsumedOnce(t *testing.T) {
 	defer srv.Close()
 	resetHumanEventPosterForTest(t, srv.URL)
 
-	stashCCTriggerReason("lb-cc2", "203.0.113.91", "rps_spike")
+	stashReasonForTest("lb-cc2", "203.0.113.91", "rps_spike")
 	reportHumanEvent("lb-cc2", "203.0.113.91", http.MethodGet, "/", "challenge")
 	reportHumanEvent("lb-cc2", "203.0.113.91", http.MethodGet, "/", "challenge")
 	if !drainHumanEventsForTest(10 * time.Second) {

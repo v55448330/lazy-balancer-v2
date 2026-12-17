@@ -159,6 +159,9 @@ func (h *HumanHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, next ca
 	}
 
 	if h.Mode == "force" {
+		// reload 可能保留同 rule|IP 的自动触发待发快照；force 挑战不是
+		// 阈值触发，必须先隔离旧证据再发放。
+		clearCCTriggerEvidence(h.RuleID, ip)
 		h.serveChallengeForRequest(w, r, ip)
 		return nil
 	}
@@ -173,7 +176,9 @@ func (h *HumanHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, next ca
 		trig := evalCC(current, h.CCRPSLimit, h.CC4xxRatio, h.CCSessionUA, h.CCSession)
 		if trig.Triggered {
 			recordCCTrigger(trig.Reason)
-			stashCCTriggerReason(h.RuleID, ip, trig.Reason)
+			// current 是本次触发请求之前的窗口值；本请求在挑战/排队/拒绝后
+			// 直接返回，不经 ccRecord，快照必须保持这一口径。
+			stashCCTriggerEvidence(h, ip, current, trig.MatchedReasons)
 			h.serveCCTriggerAction(w, r, ip)
 			return nil
 		}

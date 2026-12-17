@@ -117,31 +117,6 @@
             <el-switch v-model="settings.mfa_lockout_enabled" :disabled="formFrozen" />
             <FormNote :text="t('app.settings.basic.security.lockoutHint')" />
           </el-form-item>
-          <!-- 众包情报上报（自愿）：开关在基础设置 › 安全防护（§27.45 DS-P-10 一个概念一个入口）；
-               开启必须先过同意弹框（DS-DG-12），关闭可选请求删除已上报记录。授权数据来自
-               GET /license（crowd_telemetry 含 consent），文本版本与区域来自 GET /license/crowd-consent。 -->
-          <el-form-item :label="t('app.settings.basic.security.crowdLabel')">
-            <el-switch
-              v-model="crowdOptIn"
-              :disabled="formFrozen || !crowdState.eligible"
-              :loading="crowdSaving"
-              @change="onCrowdToggle"
-            />
-            <AccessibleLink
-              v-if="crowdConsentRecord"
-              type="info"
-              underline="never"
-              size="small"
-              class="tip-link"
-              style="margin-left: 6px"
-              @click="openCrowdConsentDialog(true)"
-            >{{ t('app.settings.basic.security.crowdViewConsent') }}</AccessibleLink>
-            <FormNote :text="crowdHint" />
-            <!-- 同意状态行：已于 {time} 同意《众包情报参与授权》{version} -->
-            <FormNote v-if="crowdConsentRecord" block scope="field">
-              <p>{{ t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.consented_at), version: crowdConsentRecord.version }) }}</p>
-            </FormNote>
-          </el-form-item>
           <el-form-item :label="t('app.settings.basic.tls.forceLabel')">
             <el-switch v-model="adminTls.enabled" :disabled="formFrozen || !adminTlsLoaded" @change="onAdminTlsToggle" />
             <el-button v-if="adminTls.enabled" size="small" style="margin-left: 8px;" :disabled="formFrozen" @click="openAdminTlsDialog">{{ t('app.settings.basic.tls.configBtn') }}</el-button>
@@ -206,12 +181,15 @@
       :syncing="syncing"
       :deactivating="deactivating"
       :cloud-opt-in-saving="cloudOptInSaving"
+      :crowd-saving="crowdSaving"
       @reload="loadLicenseSnapshot"
       @activate="activate"
       @offline="onOfflineFile"
       @sync="sync"
       @deactivate="deactivate"
       @cloud-opt-in="setCloudOptIn"
+      @crowd-opt-in="onCrowdToggle"
+      @crowd-view-consent="openCrowdConsentDialog(true)"
     />
 
     <SectionCard class="info-card" :title="t('app.settings.basic.system.maintenanceTitle')">
@@ -774,6 +752,7 @@ import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import type { APIResponse, SystemInfo } from '@/types'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { backupResultTone, importVersionTone, nodeModeTone, successOrDangerTone } from '@/utils/statusTone'
+import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
 import { toast } from '@/utils/feedback'
 import { safeLocalStorageGet, safeLocalStorageSet } from '@/utils/safeWebStorage'
 
@@ -1251,6 +1230,11 @@ const emptyLicenseOverview = (): LicenseOverview => ({
   crowd_telemetry: { opt_in: false, licensed: false, eligible: false, last_report_at: '', last_accepted: 0, last_skipped: 0 },
   ip_feed: { version: '', generated_at: '', sha256: '', tier1_count: 0, tier2_count: 0, synced_at: '' },
   rule_packs: [],
+  managed_defense: {
+    policy_version: '',
+    rule_packs: { version: '', last_known_good_version: '' },
+    ip_feed: { version: '', last_known_good_version: '' },
+  },
   manifest_key_configured: false,
   cloud_url: '',
   cloud_opt_in: false,
@@ -1260,6 +1244,8 @@ const emptyLicenseOverview = (): LicenseOverview => ({
 const licenseOverview = ref<LicenseOverview>(emptyLicenseOverview())
 const status = computed(() => licenseOverview.value.status)
 const isProLicense = computed(() => status.value.edition === 'pro' && status.value.active === true)
+const cloudManagementLicensed = computed(() => isProLicense.value && licenseFeatureEnabled(licenseOverview.value, 'cloud_mgmt'))
+const managedDefenseLicensed = computed(() => isProLicense.value && (licenseFeatureEnabled(licenseOverview.value, 'commercial_waf') || licenseFeatureEnabled(licenseOverview.value, 'commercial_ip')))
 const licenseLoadFailed = ref(false)
 const licenseSnapshotConfirmed = ref(false)
 let licenseSnapshotGeneration = 0
@@ -1279,7 +1265,6 @@ const loadLicenseSnapshot = async (): Promise<boolean> => {
       status: { ...defaults.status, ...(res.data?.status ?? {}) },
     }
     crowdState.value = licenseOverview.value.crowd_telemetry ?? emptyCrowdState()
-    crowdOptIn.value = crowdState.value.opt_in
     licenseSnapshotConfirmed.value = true
     pro = isProLicense.value
     if (pro && !wasPro && safeLocalStorageGet(PRO_ONBOARDING_STORAGE_KEY) !== 'seen') openProOnboarding()
@@ -1332,15 +1317,15 @@ const onOfflineFile = async (file: File): Promise<void> => {
 }
 
 const sync = async (): Promise<void> => {
-  if (licenseBusy.value || !isProLicense.value) return
+  if (licenseBusy.value || !managedDefenseLicensed.value || status.value.update_service_expired) return
   syncing.value = true
   try {
     await request.post('/license/sync')
     mfaAwareSuccess(t('app.settings.license.connTestDone'))
-    await loadLicenseSnapshot()
   } catch {
-    /* 拦截器已按键提示 */
+    /* 拦截器已按键提示；部分成功仍由下方刷新进入逐类状态 */
   } finally {
+    await loadLicenseSnapshot()
     syncing.value = false
   }
 }
@@ -1370,7 +1355,7 @@ const deactivate = async (): Promise<void> => {
 
 const setCloudOptIn = async (value: string | number | boolean): Promise<void> => {
   const enabled = value === true
-  if (!isProLicense.value || cloudOptInSaving.value || licenseBusy.value) return
+  if (!cloudManagementLicensed.value || cloudOptInSaving.value || licenseBusy.value) return
   cloudOptInSaving.value = true
   try {
     await request.put('/license/cloud-opt-in', { enabled })
@@ -1417,9 +1402,8 @@ const emptyCrowdState = (): LicenseOverview['crowd_telemetry'] => ({
   opt_in: false, licensed: false, eligible: false, last_report_at: '', last_accepted: 0, last_skipped: 0,
 })
 
-// —— 众包情报上报（基础设置 › 安全防护）——
+// —— 威胁数据共享（授权弹框 › 隐私与数据共享；本宿主唯一写点）——
 const crowdState = ref<LicenseOverview['crowd_telemetry']>(emptyCrowdState())
-const crowdOptIn = ref(false)
 const crowdSaving = ref(false)
 const crowdConsentVisible = ref(false)
 const crowdConsentView = ref(false)
@@ -1427,8 +1411,6 @@ const crowdConsentInfo = ref<CrowdConsentInfo | null>(null)
 const crowdConsentRecord = computed(() => crowdState.value.consent ?? crowdConsentInfo.value?.consented ?? null)
 const crowdConsentTextVersion = computed(() => crowdConsentInfo.value?.text_version ?? crowdConsentRecord.value?.version ?? 'v1')
 const crowdConsentRegion = computed(() => crowdConsentInfo.value?.region ?? 'global')
-
-const crowdHint = computed(() => (!crowdState.value.eligible ? t('app.settings.basic.security.crowdUnavailable') : t('app.settings.basic.security.crowdHint')))
 
 // 拉取授权文本版本与区域（打开弹框时一次；失败不阻塞——词条回退 v1/global 由 computed 兜底）。
 const fetchCrowdConsentInfo = async (): Promise<void> => {
@@ -1449,7 +1431,6 @@ const openCrowdConsentDialog = (view: boolean): void => {
 // 开关变化：ON → 同意弹框（DS-DG-12 勾选后才可确认）；OFF → 二选一确认框。
 const onCrowdToggle = (value: string | number | boolean): void => {
   if (value === true) {
-    crowdOptIn.value = false
     openCrowdConsentDialog(false)
     return
   }
@@ -1461,7 +1442,6 @@ const confirmCrowdConsent = async (): Promise<void> => {
   crowdSaving.value = true
   try {
     await request.put('/license/crowd-telemetry', { opt_in: true, consent_version: crowdConsentTextVersion.value })
-    crowdOptIn.value = true
     crowdConsentVisible.value = false
     await loadLicenseSnapshot()
     mfaAwareSuccess(t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.value?.consented_at ?? ''), version: crowdConsentTextVersion.value }))
@@ -1495,7 +1475,6 @@ const crowdOptOutFlow = async (): Promise<void> => {
     } catch (action) {
       // confirm=仅关闭；cancel=关闭并请求删除；close/X=放弃本次操作（开关弹回原值）
       if (action !== 'cancel') {
-        crowdOptIn.value = crowdState.value.opt_in
         return
       }
       deleteReported = true
@@ -1508,10 +1487,8 @@ const crowdOptOutFlow = async (): Promise<void> => {
       mfaAwareSuccess(t('app.settings.basic.security.crowdOffDone'))
     }
     await loadLicenseSnapshot()
-    crowdOptIn.value = false
   } catch {
     // 拦截器已按键提示；开关回当前授权真实值
-    crowdOptIn.value = crowdState.value.opt_in
   } finally {
     crowdSaving.value = false
   }

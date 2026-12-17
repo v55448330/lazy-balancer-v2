@@ -43,7 +43,6 @@ func TestTaskWriteHandlers_rejectUnentitledProTasks(t *testing.T) {
 	t.Cleanup(func() { entitlement.SetProvider(nil) })
 	router, _ := taskMonitorRouter()
 	ids := []string{
-		services.CommercialIPFeedTaskID,
 		services.RulePackUpdateTaskID,
 		services.RuleStatsReportTaskID,
 		services.ReleaseCheckTaskID,

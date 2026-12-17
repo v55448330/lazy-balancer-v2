@@ -15,7 +15,7 @@ const assertLatestLicenseGeneration = (src: string): void => {
   const response = load.indexOf('await request.get')
   const guard = load.indexOf('if (generation !== licenseSnapshotGeneration) return')
   assert.ok(response >= 0 && guard > response, '响应落地后、任何状态写回前必须核对世代')
-  for (const write of ['licenseOverview.value =', 'crowdState.value =', 'crowdOptIn.value =', 'licenseSnapshotConfirmed.value = true']) {
+  for (const write of ['licenseOverview.value =', 'crowdState.value =', 'licenseSnapshotConfirmed.value = true']) {
     assert.ok(load.indexOf(write) > guard, `${write} 不得绕过最新世代守卫`)
   }
   const failed = section(load, '} catch {', '\n  return pro')
@@ -36,7 +36,7 @@ test('授权读取失败保留最后确认快照；首次失败不把 activation
   const src = basic()
   const load = licenseLoader(src)
   const failed = section(load, '} catch {', '\n  return pro')
-  for (const forbidden of ['licenseOverview.value =', 'crowdState.value =', 'crowdOptIn.value =']) {
+  for (const forbidden of ['licenseOverview.value =', 'crowdState.value =']) {
     assert.doesNotMatch(failed, new RegExp(forbidden.replace(/[.*]/g, '\\$&')), `失败分支不得重置 ${forbidden}`)
   }
   assert.match(failed, /licenseLoadFailed\.value = true/)

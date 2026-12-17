@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"lazy-balancer-v2/internal/services"
 	"lazy-balancer-v2/internal/taskengine"
 )
 
@@ -28,6 +29,7 @@ func TestRespondTaskTriggerAdmissionError_statusMapping(t *testing.T) {
 		wantBody string
 	}{
 		{"not master", taskengine.ErrNotMaster, http.StatusForbidden, ""},
+		{"content update service expired", services.ErrLazySoftContentFrozen, http.StatusConflict, "license.contentUpdateExpired"},
 		{"already running", taskengine.ErrAlreadyRunning, http.StatusConflict, ""},
 		{"scheduling paused", taskengine.ErrSchedulingPaused, http.StatusConflict, ""},
 		{"engine stopped", taskengine.ErrEngineStopped, http.StatusServiceUnavailable, "任务引擎已停止"},

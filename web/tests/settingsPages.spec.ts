@@ -67,8 +67,8 @@ test('分页清单：两处消费方共用单源，不再自带第二份映射',
 })
 
 test('DS-P-10/11 设置页归属：一个概念一个入口（§27.45/46）', () => {
-  // 概念 → 唯一入口：版本更新、授权、云服务与众包开关都在基础设置；
-  // 商业内容安装在规则库页，策略使用/排除只在策略编辑器。
+  // 概念 → 唯一入口：版本更新、授权、云服务与隐私数据共享都由基础设置宿主承载；
+  // 众包控件在授权弹框，商业内容安装在规则库页，策略使用/排除只在策略编辑器。
   const settingsDir = 'src/views/settings/'
   const settingsViews = [
     'BasicSettings.vue', 'ClusterSettings.vue', 'FreeCertificates.vue',

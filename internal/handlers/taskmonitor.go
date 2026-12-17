@@ -84,6 +84,10 @@ func triggerAuditContext(c *gin.Context, family, name string) services.TriggerAu
 // respondTaskTriggerAdmissionError 统一同步 admission 的 HTTP 映射。
 // 审计由触发服务/调用方按既有单记口径处理，本 helper 只写响应。
 func respondTaskTriggerAdmissionError(c *gin.Context, err error) {
+	if errors.Is(err, services.ErrLazySoftContentFrozen) {
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.contentUpdateExpired"))
+		return
+	}
 	if errors.Is(err, services.ErrTaskNotEntitled) {
 		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.taskUnavailable"))
 		return

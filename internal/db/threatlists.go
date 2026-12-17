@@ -69,8 +69,8 @@ var threatSystemLists = []ThreatSystemList{
 // 不参与威胁库排程——内容由「商业情报库更新」任务从云端拉取并验签后写入，
 // 名单行在首次成功同步时创建，社区版与未激活实例零痕迹。
 var commercialSystemLists = []ThreatSystemList{
-	{"lazysoft_tier1", "LazySoft 商业威胁情报库（一级）", "LazySoft 商业威胁情报一级名单（云端签名下发，专业版）——商业情报库更新任务维护，只读"},
-	{"lazysoft_tier2", "LazySoft 商业威胁情报库（二级）", "LazySoft 商业威胁情报二级名单（云端签名下发，专业版）——商业情报库更新任务维护，只读"},
+	{"lazysoft_tier1", "LazySoft 托管威胁情报库（一级）", "LazySoft 托管威胁情报一级名单（云端签名下发，专业版）——托管防护服务更新任务维护，只读"},
+	{"lazysoft_tier2", "LazySoft 托管威胁情报库（二级）", "LazySoft 托管威胁情报二级名单（云端签名下发，专业版）——托管防护服务更新任务维护，只读"},
 }
 
 // CommercialSystemLists 返回商业威胁情报库名单种子的副本（防调用方篡改全局）。

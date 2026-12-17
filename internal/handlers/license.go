@@ -189,6 +189,7 @@ func (h *Handlers) licenseStatusData() gin.H {
 		"crowd_telemetry":         services.CrowdTelemetryStatus(),
 		"ip_feed":                 feed,
 		"rule_packs":              packs,
+		"managed_defense":         services.ManagedDefenseStatus(),
 		"manifest_key_configured": validLazySoftPublicKey(h.lazySoftManifestKey()),
 		"cloud_url":               h.lazySoftCloudURL(),
 	}
@@ -242,7 +243,7 @@ func (h *Handlers) LicenseSync(c *gin.Context) {
 		h.respondLicenseSyncError(c, err)
 		return
 	}
-	recordAudit(c, "同步", "授权", services.AuditRawDetail("手动同步商业规则包与商业情报库") /* audit-detail raw */)
+	recordAudit(c, "同步", "授权", services.AuditRawDetail("手动同步托管规则包与威胁情报") /* audit-detail raw */)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"rule_packs": packs.RulePacks, "ip_feed": packs.IPFeed, "config_reloaded": packs.ConfigReloaded,
 	}})
@@ -258,6 +259,10 @@ func (h *Handlers) respondLicenseSyncError(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.offlineLicensedNoSync"))
 	case errors.Is(err, services.ErrLazySoftManifestKeyMissing):
 		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.manifestKeyMissing"))
+	case errors.Is(err, services.ErrLazySoftContentFrozen):
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.contentUpdateExpired"))
+	case errors.Is(err, services.ErrTaskNotEntitled):
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.taskUnavailable"))
 	default:
 		var cloudErr *services.LazySoftCloudError
 		if errors.As(err, &cloudErr) && cloudErr.Status < http.StatusInternalServerError {

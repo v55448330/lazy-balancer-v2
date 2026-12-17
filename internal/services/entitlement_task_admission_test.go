@@ -25,7 +25,6 @@ func TestEntitlementTasks_manualTriggerWithoutEntitlementSkipsBeforeCloud(t *tes
 	useReleaseCloud(t, cloud, public)
 
 	for _, id := range []string{
-		CommercialIPFeedTaskID,
 		RulePackUpdateTaskID,
 		RuleStatsReportTaskID,
 		ReleaseCheckTaskID,
@@ -61,7 +60,8 @@ func TestEntitlementTasks_manualTriggerWithoutEntitlementSkipsBeforeCloud(t *tes
 // Community/授权未激活形状。
 type featureDeniedEntitlementProvider struct {
 	entitlement.Provider
-	denied string
+	denied       string
+	deniedSecond string
 }
 
 func (p *featureDeniedEntitlementProvider) Status() entitlement.Status {
@@ -69,27 +69,37 @@ func (p *featureDeniedEntitlementProvider) Status() entitlement.Status {
 }
 
 func (p *featureDeniedEntitlementProvider) FeatureEnabled(feature string) bool {
-	return feature != p.denied
+	return feature != p.denied && feature != p.deniedSecond
 }
 
 func TestCheckTaskEntitlement_requiresEachDriversSpecificFeature(t *testing.T) {
 	base := entitlement.Current()
 	t.Cleanup(func() { entitlement.SetProvider(nil) })
 	for _, tc := range []struct {
-		id      string
-		feature string
+		id            string
+		feature       string
+		secondFeature string
 	}{
-		{id: CommercialIPFeedTaskID, feature: entitlement.FeatureCommercialIP},
-		{id: RulePackUpdateTaskID, feature: entitlement.FeatureCommercialWAF},
+		{id: RulePackUpdateTaskID, feature: entitlement.FeatureCommercialWAF, secondFeature: entitlement.FeatureCommercialIP},
 		{id: RuleStatsReportTaskID, feature: entitlement.FeatureCommercialWAF},
 		{id: ReleaseCheckTaskID, feature: entitlement.FeatureAutoUpdate},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
-			entitlement.SetProvider(&featureDeniedEntitlementProvider{Provider: base, denied: tc.feature})
+			entitlement.SetProvider(&featureDeniedEntitlementProvider{Provider: base, denied: tc.feature, deniedSecond: tc.secondFeature})
 			if err := CheckTaskEntitlement(tc.id); !errors.Is(err, ErrTaskNotEntitled) {
 				t.Fatalf("缺少 %s 时 err=%v, want ErrTaskNotEntitled", tc.feature, err)
 			}
 		})
+	}
+	// 托管防护更新只需任一内容能力：只有 WAF 或只有 IP 情报都可手动运行，
+	// 工作体仍会分别跳过未获权内容。
+	entitlement.SetProvider(&featureDeniedEntitlementProvider{Provider: base, denied: entitlement.FeatureCommercialWAF})
+	if err := CheckTaskEntitlement(RulePackUpdateTaskID); err != nil {
+		t.Fatalf("仅含 commercial_ip 时必须允许统一更新任务: %v", err)
+	}
+	entitlement.SetProvider(&featureDeniedEntitlementProvider{Provider: base, denied: entitlement.FeatureCommercialIP})
+	if err := CheckTaskEntitlement(RulePackUpdateTaskID); err != nil {
+		t.Fatalf("仅含 commercial_waf 时必须允许统一更新任务: %v", err)
 	}
 	// 到期检查是免费 housekeeping：有效 Pro 与已经失权的 Community 都必须放行，
 	// 否则已失权状态会在准入层短路，永远到不了清理/重载工作体。
@@ -124,10 +134,10 @@ func (p *blockingStatusEntitlementProvider) FeatureEnabled(string) bool { return
 // 并 StopLoop，最后对账才依据旧快照做启动决策。最终必须尊重用户停止。
 func TestSyncEntitlementTaskDrivers_doesNotResurrectStopAfterPreferenceSnapshot(t *testing.T) {
 	te := newWireTestEngine(t)
-	if err := RecordTaskLoopPref(CommercialIPFeedTaskID, true); err != nil {
+	if err := RecordTaskLoopPref(RulePackUpdateTaskID, true); err != nil {
 		t.Fatal(err)
 	}
-	te.StartLoop(CommercialIPFeedTaskID)
+	te.StartLoop(RulePackUpdateTaskID)
 	provider := &blockingStatusEntitlementProvider{
 		Provider: entitlement.Current(),
 		started:  make(chan struct{}),
@@ -148,10 +158,10 @@ func TestSyncEntitlementTaskDrivers_doesNotResurrectStopAfterPreferenceSnapshot(
 	}
 
 	// 与 ToggleSystemTask(enabled=false) 相同的持久化→停调顺序。
-	if err := RecordTaskLoopPref(CommercialIPFeedTaskID, false); err != nil {
+	if err := RecordTaskLoopPref(RulePackUpdateTaskID, false); err != nil {
 		t.Fatal(err)
 	}
-	te.StopLoop(CommercialIPFeedTaskID)
+	te.StopLoop(RulePackUpdateTaskID)
 	close(provider.proceed)
 	select {
 	case <-reconciled:
@@ -159,10 +169,10 @@ func TestSyncEntitlementTaskDrivers_doesNotResurrectStopAfterPreferenceSnapshot(
 		t.Fatal("对账未在授权状态放行后完成")
 	}
 
-	if meta, ok := te.Lookup(CommercialIPFeedTaskID); !ok || meta.LoopOn {
+	if meta, ok := te.Lookup(RulePackUpdateTaskID); !ok || meta.LoopOn {
 		t.Fatalf("初始快照之后用户停止的任务不得复活: ok=%v meta=%+v", ok, meta)
 	}
-	if prefs := loadTaskLoopPrefs(); prefs[CommercialIPFeedTaskID] {
+	if prefs := loadTaskLoopPrefs(); prefs[RulePackUpdateTaskID] {
 		t.Fatal("对账不得改写用户 enabled=0 偏好")
 	}
 }

@@ -77,22 +77,15 @@ type FeatureCatalogEntry struct {
 
 // FeatureCatalog 按稳定展示顺序返回全部能力，而不是只返回已授予子集。
 func FeatureCatalog() []FeatureCatalogEntry {
-	status := currentProvider().Status()
+	provider := currentProvider()
 	out := make([]FeatureCatalogEntry, 0, len(AllFeatures))
 	for _, feature := range AllFeatures {
 		scope := "node"
 		switch feature {
-		case FeatureCloudMgmt, FeatureAutoUpdate, FeatureCrowdTelemetry:
+		case FeatureCloudMgmt, FeatureSecurityAudit, FeatureAutoUpdate, FeatureCrowdTelemetry:
 			scope = "cloud"
 		}
-		enabled := false
-		for _, granted := range status.Features {
-			if granted == feature {
-				enabled = true
-				break
-			}
-		}
-		out = append(out, FeatureCatalogEntry{Key: feature, Enabled: enabled, Scope: scope})
+		out = append(out, FeatureCatalogEntry{Key: feature, Enabled: provider.FeatureEnabled(feature), Scope: scope})
 	}
 	return out
 }

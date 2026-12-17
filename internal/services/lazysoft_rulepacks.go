@@ -16,10 +16,12 @@ import (
 	"net/netip"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
+	"lazy-balancer-v2/internal/taskengine"
 )
 
 // RulePackSyncResult 一次规则包同步的结果摘要。
@@ -101,29 +103,149 @@ type LazySoftContentSyncResult struct {
 	ConfigReloaded bool               `json:"config_reloaded"`
 }
 
-// SyncLazySoftContent 同步商业规则包与商业 IP 情报库（手动同步入口；两个定时
-// 任务各自调用同一对工作体）。装了新规则包时重新下发配置。
+// ManagedDefenseContentStatus 一类托管内容的当前生效版本、last-known-good 与
+// 最近一次同步错误。版本只从已安装目录/已成功落盘状态读取，失败不会伪造新版。
+type ManagedDefenseContentStatus struct {
+	Version              string `json:"version"`
+	LastKnownGoodVersion string `json:"last_known_good_version"`
+	ErrorCode            string `json:"error_code,omitempty"`
+}
+
+// ManagedDefenseStatus 对外只暴露一个聚合策略版本；两类内容仍各自保留稳定版
+// 本与错误，任一类同步失败不会抹掉另一类的 last-known-good。
+type ManagedDefenseStatusView struct {
+	PolicyVersion string                      `json:"policy_version"`
+	RulePacks     ManagedDefenseContentStatus `json:"rule_packs"`
+	IPFeed        ManagedDefenseContentStatus `json:"ip_feed"`
+}
+
+var managedDefenseRunErrors = struct {
+	sync.RWMutex
+	rulePacks             string
+	ipFeed                string
+	rulePackReloadPending bool
+}{}
+
+var errManagedDefenseReload = errors.New("托管防护配置重下发失败")
+
+func recordManagedDefenseResult(content string, err error) {
+	managedDefenseRunErrors.Lock()
+	defer managedDefenseRunErrors.Unlock()
+	code := managedDefenseErrorCode(err)
+	switch content {
+	case "rule_packs":
+		managedDefenseRunErrors.rulePacks = code
+	case "ip_feed":
+		managedDefenseRunErrors.ipFeed = code
+	}
+}
+
+// managedDefenseErrorCode 是界面消费的稳定错误码；后端错误原文只进任务日志，
+// 不作为前端判断或展示键。
+func managedDefenseErrorCode(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, ErrLazySoftNotActivated):
+		return "not_activated"
+	case errors.Is(err, ErrLazySoftOfflineLicensed):
+		return "offline_no_credentials"
+	case errors.Is(err, ErrLazySoftManifestKeyMissing):
+		return "manifest_key_missing"
+	case errors.Is(err, errManagedDefenseReload):
+		return "reload_failed"
+	case errors.Is(err, ErrLazySoftCloudNotConfigured):
+		return "cloud_not_configured"
+	case errors.Is(err, ErrLazySoftContentFrozen):
+		return "update_service_expired"
+	case errors.Is(err, taskengine.ErrTaskSkipped):
+		return "role_skipped"
+	case IsCloudUnreachableError(err):
+		return "cloud_unreachable"
+	default:
+		return "sync_failed"
+	}
+}
+
+// ManagedDefenseStatus 返回当前真实安装/落盘状态的只读投影。聚合版本由稳定包 ID、
+// 包版本与情报版本确定；任一内容变化都会改变它，与下载端点及 pack ID 无关。
+func ManagedDefenseStatus() ManagedDefenseStatusView {
+	var out ManagedDefenseStatusView
+	packVersions := describeRulePackVersions()
+	feed, _ := CommercialIPFeedState()
+	out.RulePacks.Version = packVersions
+	out.RulePacks.LastKnownGoodVersion = packVersions
+	out.IPFeed.Version = feed.Version
+	out.IPFeed.LastKnownGoodVersion = feed.Version
+	managedDefenseRunErrors.RLock()
+	out.RulePacks.ErrorCode = managedDefenseRunErrors.rulePacks
+	out.IPFeed.ErrorCode = managedDefenseRunErrors.ipFeed
+	managedDefenseRunErrors.RUnlock()
+	if packVersions == "" && feed.Version == "" {
+		return out
+	}
+	digest := sha256.Sum256([]byte("rule_packs=" + packVersions + "\nip_feed=" + feed.Version))
+	out.PolicyVersion = "mds-" + hex.EncodeToString(digest[:8])
+	return out
+}
+
+// SyncLazySoftContent 是托管防护服务唯一内容协调工作体：两类已获权内容各自
+// 拉取、验签并保留 last-known-good；一类失败不阻断另一类。规则包有成功变更时
+// 只重下发一次配置，任一错误都如实返回，且成功项仍在状态中可见。
 func SyncLazySoftContent(ctx context.Context) (LazySoftContentSyncResult, error) {
 	var out LazySoftContentSyncResult
-	packs, err := syncRulePacks(ctx)
-	if err != nil {
-		return out, err
+	if lazySoftContentFrozen() {
+		recordManagedDefenseResult("rule_packs", ErrLazySoftContentFrozen)
+		recordManagedDefenseResult("ip_feed", ErrLazySoftContentFrozen)
+		return out, ErrLazySoftContentFrozen
 	}
-	out.RulePacks = packs
-	feed, err := syncCommercialIPFeed(ctx)
-	if err != nil {
-		return out, err
+	wafEnabled := entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF)
+	ipEnabled := entitlement.FeatureEnabled(entitlement.FeatureCommercialIP)
+	if !wafEnabled && !ipEnabled {
+		// 保留未激活节点的既有错误契约；有效 Pro 但两项都未授予则走统一准入门。
+		if !entitlement.CurrentStatus().Active {
+			_, err := syncRulePacks(ctx)
+			recordManagedDefenseResult("rule_packs", err)
+			return out, err
+		}
+		return out, ErrTaskNotEntitled
 	}
-	out.IPFeed = feed
-	if len(packs.Installed) > 0 {
+
+	var packErr error
+	if wafEnabled {
+		out.RulePacks, packErr = syncRulePacks(ctx)
+	}
+	recordManagedDefenseResult("rule_packs", packErr)
+	var feedErr error
+	if ipEnabled {
+		out.IPFeed, feedErr = syncCommercialIPFeed(ctx)
+	}
+	recordManagedDefenseResult("ip_feed", feedErr)
+
+	managedDefenseRunErrors.Lock()
+	managedDefenseRunErrors.rulePackReloadPending = managedDefenseRunErrors.rulePackReloadPending || len(out.RulePacks.Installed) > 0
+	reloadPending := managedDefenseRunErrors.rulePackReloadPending
+	managedDefenseRunErrors.Unlock()
+
+	var reloadErr error
+	if reloadPending {
 		if reload := currentLazySoftReloader(); reload != nil {
 			if err := reload(); err != nil {
-				return out, fmt.Errorf("规则包已更新但配置重下发失败: %w", err)
+				reloadErr = fmt.Errorf("%w: %v", errManagedDefenseReload, err)
 			}
 		}
-		out.ConfigReloaded = true
+		managedDefenseRunErrors.Lock()
+		managedDefenseRunErrors.rulePackReloadPending = reloadErr != nil
+		managedDefenseRunErrors.Unlock()
+		if reloadErr != nil {
+			recordManagedDefenseResult("rule_packs", reloadErr)
+		} else {
+			// 重下发成功后，只保留内容拉取/验签自身的错误；没有则清空。
+			recordManagedDefenseResult("rule_packs", packErr)
+			out.ConfigReloaded = true
+		}
 	}
-	return out, nil
+	return out, errors.Join(packErr, feedErr, reloadErr)
 }
 
 // ---- 策略的规则包选择：载荷校验与渲染钩子 ----

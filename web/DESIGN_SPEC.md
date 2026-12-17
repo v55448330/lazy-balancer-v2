@@ -2075,7 +2075,8 @@ CDP 前后数值见交付报告。
 
 - **DS-P-10 设置页归属：一个概念一个入口**。设置域内每个概念只有一个渲染入口：
   版本更新 = 基础设置 › 版本卡（`useUpdateCheck` 全设置域恰一次消费）；众包开关 =
-  基础设置 › 安全防护（`PUT /license/crowd-telemetry` 全设置域唯一写点）；商业规则包
+  授权弹框 › 隐私与数据共享（§27.47 取代原“基础设置 › 安全防护”位置；
+  `PUT /license/crowd-telemetry` 全设置域唯一写点仍在 BasicSettings 宿主）；商业规则包
   与情报库的版本/条数 = 安全 › 策略编辑器（情报库版本行挂在引用 IP 名单选择下方）；
   授权状态、激活、云服务与能力目录只归基础设置 › 授权卡（DS-P-11），不得在版本卡、
   系统维护卡或其它设置页重复渲染。
@@ -2144,3 +2145,37 @@ CDP 前后数值见交付报告。
   已安装库表，展示名称、安装版本、条数、授权状态与同步时间。商业行的唯一动作跳到
   SecurityPolicies 查看/编辑策略使用与排除，不提供第二份更新开关、来源编辑、规则选择或排除编辑。
   SecurityPolicies 保留唯一规则包选择与排除写点。守卫：`tests/commercialLibraries.spec.ts`。
+
+## 27.47 授权云弹框、托管防护编排与全局情报口径（2026-12-17）
+
+- **DS-P-12 版本与授权入口**：基础设置的版本卡只放当前版本与更新入口；`LicenseCard`
+  在卡片内只给授权摘要与“授权与云端”入口，摘要、在线激活、离线导入、云服务、
+  隐私数据共享和八项能力全部进入同一个 `el-dialog`，不得在卡片里再展开第二套内联
+  编辑器。社区版从同一入口可发现能力预览，预览项按后端 `feature_catalog.enabled=false`
+  显示未包含，不伪造可写控件。守卫：`tests/licenseSettings.spec.ts`。
+- **DS-LIC-1 能力目录只认真实门**：目录顺序、八项 key、enabled 与 node/cloud scope
+  一律来自 `GET /license.status.feature_catalog`；前端不得再用本地特性清单或
+  `status.features` 推导第二份目录。`security_audit` 的显示语义是云端安全检查，
+  scope=cloud；`cloud_backup` 是 `cloud_mgmt` 下的包含能力，不是第九个授权 key。
+  守卫：`tests/defensePresentation.spec.ts` + Go `TestFeatureCatalog_usesRuntimeGatesAndCloudScopes`。
+- **DS-PRIV-1 数据共享而非收益宣传**：众包上报在授权弹框的“隐私与数据共享”区呈现，
+  明示外发数据、接收方和撤回；开启仍必须过既有 consent 版本门与 `crowd_telemetry`
+  授权门，写点仍只有 BasicSettings 宿主，组件只发事件。守卫：同上及
+  `tests/settingsPages.spec.ts`。
+- **DS-MD-1 一个任务、一个策略版本、逐类 last-known-good**：`rule-pack-update` 是
+  规则包与 IP 情报的唯一 taskengine 周期任务，默认不因安装/激活而开启；手动同步与
+  云端更新指令复用同一协调工作体。授权弹框展示一个 `managed_defense.policy_version`，
+  以及 rule_packs / ip_feed 各自的稳定版本、错误码和 last-known-good；一类失败不得
+  阻断另一类。保留 pack ID 与 `GET /edge/rule-packs` 下载契约。守卫：
+  `tests/defensePresentation.spec.ts` + Go managed-defense 定向测试。
+- **DS-LIB-2 统一“Managed Defense Service / 托管防护服务”命名**：所有面向用户的
+  商业 umbrella 文案（能力、库行、任务、策略分区）使用这一对名称；具体包名、规则名、
+  pack_id、source ID 和存储引用保持不变。现有规则组/单规则选择、仅检测、逐规则路径/
+  来源排除仍在原策略编辑器，目录只显示元数据，绝不展示明文规则。守卫：
+  `tests/commercialLibraries.spec.ts`、`tests/rulePackSection.spec.ts`。
+- **DS-IPG-1 主节点 IP 情报全局生效**：托管 IP 情报无需策略引用即进入每条 HTTP
+  规则的 IP 预检；名单文件继续走既有主从同步。阶段 0 直通/保留检测、当前规则信任与
+  allow 全局豁免顺序保持不变，信任不得扩散到其它规则。策略编辑器的信任/ACL 名单
+  说明与库行必须展示全局生效和从节点同步口径。守卫：Go
+  `TestBuildIPPrecheckDirectives_globalManagedFeedAndPerRuleTrust` +
+  `tests/defensePresentation.spec.ts`。

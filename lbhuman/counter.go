@@ -133,28 +133,35 @@ func init() {
 	}()
 }
 
-// CCTriggerResult CC 触发判定结果。
+// CCTriggerResult CC 触发判定结果。Reason 保持既有优先级主原因；
+// MatchedReasons 记录同一快照同时满足的全部条件，仅用于触发取证。
 type CCTriggerResult struct {
-	Triggered bool
-	Reason    string // "rps_spike" | "4xx_ratio" | "session_anomaly"
+	Triggered      bool
+	Reason         string   // "rps_spike" | "4xx_ratio" | "session_anomaly"
+	MatchedReasons []string // 与判定优先级同序；未触发为 nil
 }
 
 // evalCC 判定是否触发 CC（突刺/4xx 比例/会话异常）。
 // 阈值来自渲染配置（自动封禁 CC 检测规则）；窗口长度由 stats.WindowSec 携带
 // （计数器登记值），不再单独传参。
 func evalCC(stats CCWindowStats, rpsLimit, ratio4xx, sessionUACount int, sessionAnomaly bool) CCTriggerResult {
+	var reasons []string
 	// 真 RPS 语义：窗口总计数 > rps × 窗口秒数才触发（旧实现直接比 Count，
 	// 40+10s=平均 4 RPS 即触发——现代页面首屏 30-80 资源正常用户即被挑战）。
 	if rpsLimit > 0 && stats.WindowSec > 0 && stats.Count > rpsLimit*stats.WindowSec {
-		return CCTriggerResult{Triggered: true, Reason: "rps_spike"}
+		reasons = append(reasons, "rps_spike")
 	}
 	if ratio4xx > 0 && stats.Count >= 20 && stats.Status4xx*100 >= stats.Count*ratio4xx {
-		return CCTriggerResult{Triggered: true, Reason: "4xx_ratio"}
+		reasons = append(reasons, "4xx_ratio")
 	}
 	// 会话异常：UA 数超阈+请求量下限（>=20）——独立于 RPS 阈值，
 	// 避免被 rps_spike 优先级遮蔽而无法单独观测该触发类型。
 	if sessionAnomaly && sessionUACount > 0 && stats.UASetSize > sessionUACount && stats.Count >= 20 {
-		return CCTriggerResult{Triggered: true, Reason: "session_anomaly"}
+		reasons = append(reasons, "session_anomaly")
 	}
-	return CCTriggerResult{}
+	if len(reasons) == 0 {
+		return CCTriggerResult{}
+	}
+	// Reason 仍是原先首个命中条件，统计、通知与自动封禁归因不变。
+	return CCTriggerResult{Triggered: true, Reason: reasons[0], MatchedReasons: reasons}
 }

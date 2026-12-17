@@ -11,17 +11,17 @@ import (
 // entitlementTaskDriver 只描述「授权即调度」的 Pro 周期任务。业务驱动的
 // 云备份与众包仍在 businessTaskDrivers，不会因这里获权而隐式开启。
 type entitlementTaskDriver struct {
-	id      string
-	feature string // 空=只要求有效 Pro 授权
+	id       string
+	features []string // 空=有效 Pro；多项=任一能力即可准入
+	auto     bool     // 是否允许授权对账自动开启；false 只开放手动准入与失权收敛
 }
 
 // license-expiry-check 刻意不在此列：它是免费的失权清理/提醒 housekeeping，
 // 必须在 active→inactive 之后仍越过执行准入完成 Caddy 与商业名单收敛。
 var entitlementTaskDrivers = []entitlementTaskDriver{
-	{id: CommercialIPFeedTaskID, feature: entitlement.FeatureCommercialIP},
-	{id: RulePackUpdateTaskID, feature: entitlement.FeatureCommercialWAF},
-	{id: RuleStatsReportTaskID, feature: entitlement.FeatureCommercialWAF},
-	{id: ReleaseCheckTaskID, feature: entitlement.FeatureAutoUpdate},
+	{id: RulePackUpdateTaskID, features: []string{entitlement.FeatureCommercialWAF, entitlement.FeatureCommercialIP}},
+	{id: RuleStatsReportTaskID, features: []string{entitlement.FeatureCommercialWAF}, auto: true},
+	{id: ReleaseCheckTaskID, features: []string{entitlement.FeatureAutoUpdate}, auto: true},
 }
 
 // IsMandatorySafetyTask 报告任务是否承担不可由用户停用的安全收敛。
@@ -36,12 +36,23 @@ func entitlementTaskDriverEnabled(provider entitlement.Provider, driver entitlem
 	if !provider.Status().Active {
 		return false
 	}
-	return driver.feature == "" || provider.FeatureEnabled(driver.feature)
+	if len(driver.features) == 0 {
+		return true
+	}
+	for _, feature := range driver.features {
+		if provider.FeatureEnabled(feature) {
+			return true
+		}
+	}
+	return false
 }
 
 // CheckTaskEntitlement 对手动 Trigger/Start 与自动对账使用同一授权判据；
 // 非授权驱动任务不受此门影响。
 func CheckTaskEntitlement(id string) error {
+	if id == RulePackUpdateTaskID && lazySoftContentFrozen() {
+		return ErrLazySoftContentFrozen
+	}
 	if id == CloudAgentTaskID && !cloudAgentEligible() {
 		return ErrTaskNotEntitled
 	}
@@ -116,10 +127,7 @@ func SyncEntitlementTaskDrivers() {
 		if !ok || meta.Kind != taskengine.KindPeriodic {
 			continue
 		}
-		enabled := active
-		if enabled && driver.feature != "" {
-			enabled = provider.FeatureEnabled(driver.feature)
-		}
+		enabled := active && entitlementTaskDriverEnabled(provider, driver)
 		if explicitlyStopped, found := prefs[driver.id]; found && !explicitlyStopped {
 			enabled = false
 		}
@@ -129,6 +137,13 @@ func SyncEntitlementTaskDrivers() {
 		if !enabled {
 			te.StopLoop(driver.id)
 			continue
+		}
+		if !driver.auto {
+			// 托管防护更新只开放手动准入；已安装/已激活本身不开启调度，
+			// 但用户曾经显式 enabled=1 时，失权后的复权必须恢复该选择。
+			if explicitlyEnabled, found := prefs[driver.id]; !found || !explicitlyEnabled {
+				continue
+			}
 		}
 		// StartLoopIf 与 StopLoop 共用任务锁；回调必须读取当前偏好与授权，
 		// 不能复用函数开头的快照，否则快照后的用户停止会被本轮对账复活。

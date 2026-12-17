@@ -7,58 +7,52 @@ import (
 	"lazy-balancer-v2/internal/taskengine"
 )
 
-// 授权驱动的周期任务必须把不可用状态体现在真实调度开关上；用户显式停止
-// 是节点本地偏好，授权失效/恢复与进程重启都不得把它复活。
-func TestEntitlementTaskDrivers_followAuthorizationAndPreserveUserStop(t *testing.T) {
+// 托管防护更新是显式选择：安装、激活、刷新和集群授权应用都只开放准入，
+// 不得因此开启周期调度；用户手动开启后，失权停止、复权恢复且保留显式停止。
+func TestEntitlementTaskDrivers_managedDefenseRequiresExplicitScheduling(t *testing.T) {
 	te := newWireTestEngine(t)
 	entitlement.SetProvider(nil)
 	t.Cleanup(func() { entitlement.SetProvider(nil) })
 
-	// Given：社区版的商业情报任务初始可能沿默认清单开启。
-	// When：按当前授权对账。Then：真实调度必须关闭，而不是 loop_on=true 空跑。
-	SyncEntitlementTaskDrivers()
-	if meta, ok := te.Lookup(CommercialIPFeedTaskID); !ok || meta.LoopOn {
-		t.Fatalf("社区版商业情报任务必须真实停调: ok=%v meta=%+v", ok, meta)
-	}
-
-	// 有效授权自动开启；失效再次自动关闭。
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
-	SyncEntitlementTaskDrivers()
-	if meta, _ := te.Lookup(CommercialIPFeedTaskID); !meta.LoopOn {
-		t.Fatal("有效 commercial_ip 授权必须自动开启调度")
-	}
-	entitlement.SetProvider(nil)
-	SyncEntitlementTaskDrivers()
-	if meta, _ := te.Lookup(CommercialIPFeedTaskID); meta.LoopOn {
-		t.Fatal("授权失效必须自动停止调度")
-	}
-
-	// Given：用户明确停止一次。When：授权反复恢复并模拟重启默认装配。
-	// Then：自动对账不改偏好，也绝不越过显式停止。
-	if err := RecordTaskLoopPref(CommercialIPFeedTaskID, false); err != nil {
-		t.Fatal(err)
-	}
 	for range 2 {
+		SyncEntitlementTaskDrivers()
 		useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
 		SyncEntitlementTaskDrivers()
-		if meta, _ := te.Lookup(CommercialIPFeedTaskID); meta.LoopOn {
-			t.Fatal("授权恢复不得复活用户显式停止")
+		if meta, ok := te.Lookup(RulePackUpdateTaskID); !ok || meta.LoopOn {
+			t.Fatalf("仅安装或激活不得自动开启托管防护更新: ok=%v meta=%+v", ok, meta)
 		}
 		entitlement.SetProvider(nil)
 		SyncEntitlementTaskDrivers()
 	}
-	te.StartLoop(CommercialIPFeedTaskID) // 模拟重启时的默认启动清单。
-	applyTaskLoopPrefs(te, loadTaskLoopPrefs())
+
+	if err := RecordTaskLoopPref(RulePackUpdateTaskID, true); err != nil {
+		t.Fatal(err)
+	}
+	te.StartLoop(RulePackUpdateTaskID)
+	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	entitlement.SetProvider(nil)
+	SyncEntitlementTaskDrivers()
+	if meta, _ := te.Lookup(RulePackUpdateTaskID); meta.LoopOn {
+		t.Fatal("失权必须停止用户已开启的托管防护更新")
+	}
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
 	SyncEntitlementTaskDrivers()
-	if meta, _ := te.Lookup(CommercialIPFeedTaskID); meta.LoopOn {
-		t.Fatal("重启后授权对账仍须保留用户停止")
+	if meta, _ := te.Lookup(RulePackUpdateTaskID); !meta.LoopOn {
+		t.Fatal("复权应恢复用户显式开启的调度")
 	}
-	if prefs := loadTaskLoopPrefs(); prefs[CommercialIPFeedTaskID] {
+
+	if err := RecordTaskLoopPref(RulePackUpdateTaskID, false); err != nil {
+		t.Fatal(err)
+	}
+	te.StopLoop(RulePackUpdateTaskID)
+	SyncEntitlementTaskDrivers()
+	if meta, _ := te.Lookup(RulePackUpdateTaskID); meta.LoopOn {
+		t.Fatal("授权对账不得复活用户显式停止")
+	}
+	if prefs := loadTaskLoopPrefs(); prefs[RulePackUpdateTaskID] {
 		t.Fatal("授权自动对账不得改写用户偏好")
 	}
 
-	// 业务驱动的云备份/众包仍只看自己的业务开关，不能因 Pro 激活自动开启。
 	for _, id := range []string{CloudBackupTaskID, CrowdTelemetryTaskID} {
 		if meta, _ := te.Lookup(id); meta.LoopOn {
 			t.Fatalf("业务驱动任务 %s 不得被授权对账自动开启", id)
@@ -73,10 +67,13 @@ func TestLazySoftPeriodicTasks_haveNoHiddenEntitlementGate(t *testing.T) {
 	te := newWireTestEngine(t)
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: ""}) // 离线 Pro 也保留本地能力与可见调度。
 	SyncEntitlementTaskDrivers()
-	for _, id := range []string{CommercialIPFeedTaskID, RulePackUpdateTaskID, RuleStatsReportTaskID, LicenseExpiryCheckTaskID} {
+	for _, id := range []string{RuleStatsReportTaskID, LicenseExpiryCheckTaskID} {
 		meta, ok := te.Lookup(id)
 		if !ok || meta.Kind != taskengine.KindPeriodic || !meta.LoopOn {
 			t.Errorf("%s 必须是已开启的 Periodic 任务: ok=%v meta=%+v", id, ok, meta)
 		}
+	}
+	if meta, ok := te.Lookup(RulePackUpdateTaskID); !ok || meta.Kind != taskengine.KindPeriodic || meta.LoopOn {
+		t.Errorf("离线专业版不得自动开启托管防护更新: ok=%v meta=%+v", ok, meta)
 	}
 }

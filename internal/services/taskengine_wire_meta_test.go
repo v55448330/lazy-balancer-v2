@@ -254,7 +254,7 @@ func TestTaskEngineWire_PeriodicIntervalAndScheduledSlotPresent(t *testing.T) {
 		"cert-waiting-ca": 30, "autoban": 60,
 		// 云端任务族（专业版）：情报库/规则包/版本检查 6h，众包上报 10min，
 		// 规则命中统计与云备份每天一次（云备份间隔取设置，默认 24h）。
-		"commercial-ip-feed": 21600, "rule-pack-update": 21600, "release-check": 21600,
+		"rule-pack-update": 21600, "release-check": 21600,
 		"crowd-telemetry-report": 600,
 		"rule-stats-report":      86400,
 		"cloud-backup":           86400,

@@ -188,6 +188,18 @@ func TestLicense_statusReportsEntitlement(t *testing.T) {
 	if code != http.StatusOK || status["edition"] != "pro" || status["activation_supported"] != true || status["fingerprint"] != "fp:test" {
 		t.Fatalf("状态应原样来自授权能力: %d %v", code, status)
 	}
+	managed := nested(t, data, "managed_defense")
+	if _, ok := managed["policy_version"].(string); !ok {
+		t.Fatalf("managed_defense.policy_version must be visible: %v", managed)
+	}
+	for _, content := range []string{"rule_packs", "ip_feed"} {
+		view := nested(t, managed, content)
+		for _, field := range []string{"version", "last_known_good_version"} {
+			if _, ok := view[field].(string); !ok {
+				t.Fatalf("managed_defense.%s.%s missing: %v", content, field, view)
+			}
+		}
+	}
 }
 
 // 接口文档示例与实现同形：GET /license 的状态字段集必须与文档示例逐键一致

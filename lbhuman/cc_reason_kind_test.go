@@ -1,8 +1,8 @@
 package lbhuman
 
-// CC 触发原因仅发放族事件消费：pass/fail 是验证流程事件，跨 kind 并发
-// 同键不得窃取待发放挑战的原因；rate_reject 消费但不携带（blocked 口径
-// 不做挑战归因，且即消防止滞留污染后续挑战归因）。
+// CC 触发快照由 challenge/fail/rate_reject 消费，但既有 reason 侧效应
+// 只属 challenge：fail/rate_reject 不新增通知或自动封禁归因；pass 不消费
+// 待发快照，仅清除已发放挑战的 latest，防止旧证据滞留。
 // 另钉 socket env 契约（与 caddygeoip/caddyl4sec 同口径）：未设置=默认
 // socket；显式空串/纯空白=关闭上报（不建客户端、不拨号）。
 
@@ -22,8 +22,8 @@ import (
 
 // Given CC 触发点暂存原因。
 // When 同键验证失败事件先上报（并发验证流程），随后挑战发放上报。
-// Then fail 不携带原因，且原因保留给挑战发放（不被跨 kind 窃取）。
-func TestCCTriggerReason_failDoesNotSteal(t *testing.T) {
+// Then fail 复用同一历史原因，且待发挑战仍可取得自己的快照。
+func TestCCTriggerReason_failReusesEvidenceWithoutConsumingPending(t *testing.T) {
 	var batches [][]map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
@@ -35,7 +35,7 @@ func TestCCTriggerReason_failDoesNotSteal(t *testing.T) {
 	defer srv.Close()
 	resetHumanEventPosterForTest(t, srv.URL)
 
-	stashCCTriggerReason("lb-kind-fail", "203.0.113.93", "session_anomaly")
+	stashReasonForTest("lb-kind-fail", "203.0.113.93", "session_anomaly")
 	reportHumanEvent("lb-kind-fail", "203.0.113.93", http.MethodGet, "/", "fail")
 	reportHumanEvent("lb-kind-fail", "203.0.113.93", http.MethodGet, "/", "challenge")
 	if !drainHumanEventsForTest(10 * time.Second) {
@@ -45,17 +45,20 @@ func TestCCTriggerReason_failDoesNotSteal(t *testing.T) {
 		t.Fatalf("batches=%d, want 2", len(batches))
 	}
 	if _, has := batches[0][0]["reason"]; has {
-		t.Fatalf("fail 事件不得携带 CC 触发原因: %v", batches[0])
+		t.Fatalf("fail 不得新增 reason 通知/归因侧效应: %v", batches[0])
+	}
+	if _, has := batches[0][0]["cc_evidence"]; !has {
+		t.Fatalf("fail 必须复用触发历史证据: %v", batches[0])
 	}
 	if batches[1][0]["reason"] != "session_anomaly" {
-		t.Fatalf("挑战发放必须拿到保留的原因（不被 fail 窃取）: %v", batches[1])
+		t.Fatalf("挑战发放必须拿到自己的待发原因（不被 fail 窃取）: %v", batches[1])
 	}
 }
 
 // Given CC 触发点暂存原因。
 // When 同键验证通过事件先上报，随后挑战发放上报。
-// Then pass 不携带原因，且原因保留给挑战发放。
-func TestCCTriggerReason_passDoesNotSteal(t *testing.T) {
+// Then pass 不携带原因，且不窃取尚未发放的挑战快照。
+func TestCCTriggerReason_passDoesNotStealPendingSnapshot(t *testing.T) {
 	var batches [][]map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
@@ -67,7 +70,7 @@ func TestCCTriggerReason_passDoesNotSteal(t *testing.T) {
 	defer srv.Close()
 	resetHumanEventPosterForTest(t, srv.URL)
 
-	stashCCTriggerReason("lb-kind-pass", "203.0.113.94", "rps_spike")
+	stashReasonForTest("lb-kind-pass", "203.0.113.94", "rps_spike")
 	reportHumanEvent("lb-kind-pass", "203.0.113.94", http.MethodGet, "/", "pass")
 	reportHumanEvent("lb-kind-pass", "203.0.113.94", http.MethodGet, "/", "challenge")
 	if !drainHumanEventsForTest(10 * time.Second) {
@@ -80,15 +83,14 @@ func TestCCTriggerReason_passDoesNotSteal(t *testing.T) {
 		t.Fatalf("pass 事件不得携带 CC 触发原因: %v", batches[0])
 	}
 	if batches[1][0]["reason"] != "rps_spike" {
-		t.Fatalf("挑战发放必须拿到保留的原因（不被 pass 窃取）: %v", batches[1])
+		t.Fatalf("pass 不得窃取尚未发放的挑战原因: %v", batches[1])
 	}
 }
 
 // Given CC 触发点暂存原因（action=reject 形态）。
 // When rate_reject 上报，随后同键挑战上报。
-// Then rate_reject 不携带原因（blocked 口径），且原因已被即消——
-// 后续挑战不携带滞留原因（不污染归因）。
-func TestCCTriggerReason_rateRejectConsumesWithoutCarrying(t *testing.T) {
+// Then rate_reject 携带主原因及 reject 快照，且快照即消——后续挑战不携带滞留原因。
+func TestCCTriggerReason_rateRejectCarriesReasonAndConsumesSnapshot(t *testing.T) {
 	var batches [][]map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
@@ -100,7 +102,8 @@ func TestCCTriggerReason_rateRejectConsumesWithoutCarrying(t *testing.T) {
 	defer srv.Close()
 	resetHumanEventPosterForTest(t, srv.URL)
 
-	stashCCTriggerReason("lb-kind-reject", "203.0.113.95", "4xx_ratio")
+	h := &HumanHandler{HumanConfig: HumanConfig{RuleID: "lb-kind-reject", CCWindowSec: 10, CCTriggerAction: "reject"}}
+	stashCCTriggerEvidence(h, "203.0.113.95", CCWindowStats{WindowStart: 100, WindowSec: 10, Count: 20, Status4xx: 20}, []string{"4xx_ratio"})
 	reportHumanEvent("lb-kind-reject", "203.0.113.95", http.MethodGet, "/", "rate_reject")
 	reportHumanEvent("lb-kind-reject", "203.0.113.95", http.MethodGet, "/", "challenge")
 	if !drainHumanEventsForTest(10 * time.Second) {
@@ -110,7 +113,11 @@ func TestCCTriggerReason_rateRejectConsumesWithoutCarrying(t *testing.T) {
 		t.Fatalf("batches=%d, want 2", len(batches))
 	}
 	if _, has := batches[0][0]["reason"]; has {
-		t.Fatalf("rate_reject 属 blocked 口径，不得携带挑战归因原因: %v", batches[0])
+		t.Fatalf("rate_reject 不得新增 reason 通知/归因侧效应: %v", batches[0])
+	}
+	evidence, ok := batches[0][0]["cc_evidence"].(map[string]any)
+	if !ok || evidence["action"] != "reject" {
+		t.Fatalf("rate_reject 必须携带 reject 快照: %v", batches[0])
 	}
 	if _, has := batches[1][0]["reason"]; has {
 		t.Fatalf("rate_reject 必须即消暂存原因，后续挑战不得携带滞留原因: %v", batches[1])

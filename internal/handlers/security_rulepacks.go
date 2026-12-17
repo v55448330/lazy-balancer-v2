@@ -67,7 +67,7 @@ func (h *Handlers) UpdateSecurityPolicyRulePacks(c *gin.Context) {
 	if writeErr != nil {
 		return
 	}
-	recordAudit(c, "更新", "安全策略", services.AuditRawDetail(fmt.Sprintf("策略 #%s 商业规则包：%s", policyID, rulePackSelectionsLabel(selections))) /* audit-detail raw */)
+	recordAudit(c, "更新", "安全策略", services.AuditRawDetail(fmt.Sprintf("策略 #%s 托管防护规则包：%s", policyID, rulePackSelectionsLabel(selections))) /* audit-detail raw */)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"rule_pack_refs": selections, "config_reloaded": h.applyCaddyConfigE() == nil,
 	}})

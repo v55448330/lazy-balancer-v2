@@ -117,7 +117,7 @@ func TestApplyOfflineIPFeed_writesSystemListsAndRejectsMalformedCIDR(t *testing.
 	if state.Version != snapshot.Version || state.Tier1Count != 2 || state.Tier2Count != 1 || state.SyncedAt == "" {
 		t.Fatalf("离线快照的同步状态未落库: %+v", state)
 	}
-	entries, err := readThreatIplistEntries("LazySoft 商业威胁情报库（一级）")
+	entries, err := readThreatIplistEntries(db.CommercialSystemLists()[0].Name)
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("渲染层应能按名单名读到离线快照落盘的商业名单: %v %v", entries, err)
 	}
@@ -157,7 +157,7 @@ func TestApplyOfflineIPFeed_writesSystemListsAndRejectsMalformedCIDR(t *testing.
 	if !cleared.Tier1Changed || !cleared.Tier2Changed || cleared.Tier1Count != 0 || cleared.Tier2Count != 0 {
 		t.Fatalf("空分级应清掉两个名单: %+v", cleared)
 	}
-	if entries, err := readThreatIplistEntries("LazySoft 商业威胁情报库（一级）"); err != nil || len(entries) != 0 {
+	if entries, err := readThreatIplistEntries(db.CommercialSystemLists()[0].Name); err != nil || len(entries) != 0 {
 		t.Fatalf("清空后渲染层应读到空名单: %v %v", entries, err)
 	}
 }

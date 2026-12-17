@@ -1055,8 +1055,8 @@ export default {
         "featureNames": {
           "unlimited_nodes": "Cluster scaling",
           "oidc": "OIDC single sign-on",
-          "commercial_waf": "Commercial WAF rule packs",
-          "commercial_ip": "Commercial IP feed",
+          "commercial_waf": "Managed defense service rule packs",
+          "commercial_ip": "Managed defense service IP intelligence",
           "cloud_mgmt": "Cloud management",
           "security_audit": "Enhanced security audit",
           "auto_update": "Automatic updates",

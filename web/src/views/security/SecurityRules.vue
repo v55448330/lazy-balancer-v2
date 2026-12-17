@@ -916,6 +916,7 @@ import { saveBlob } from '@/utils/download'
 import { useAuthStore } from '@/stores/auth'
 import type { LicenseOverview } from '@/types/license'
 import { rulePackDisplayName } from '@/utils/rulePackSelection'
+import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
 
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { useLibUpdateDialog } from '@/composables/useLibUpdateDialog'
@@ -1072,16 +1073,17 @@ const fetchCommercialLibraries = async (): Promise<void> => {
 const commercialLibraryRows = computed<LibRow[]>(() => {
   if (!commercialLibraryLoaded.value) return []
   const overview = licenseOverview.value
-  const features = overview?.status.features ?? []
+  const wafEnabled = licenseFeatureEnabled(overview, 'commercial_waf')
+  const ipEnabled = licenseFeatureEnabled(overview, 'commercial_ip')
   const failed = commercialLibraryError.value
   const feed = overview?.ip_feed
   const feedInstalled = Boolean(feed?.synced_at)
   const rows: LibRow[] = [{
     key: 'commercial-ip', icon: Aim, iconClass: 'lib-icon--threat',
-    name: t('common.app.views.secRules.lib.commercialIpLibrary'), sub: '',
+    name: t('common.app.views.secRules.lib.managedIpLibrary'), sub: t('common.app.views.secRules.lib.managedIpLibraryScope'),
     version: failed ? '—' : feedInstalled ? feed?.version || '—' : t('common.app.views.secRules.lib.notInstalled'),
     count: feedInstalled ? formatInt((feed?.tier1_count ?? 0) + (feed?.tier2_count ?? 0)) + t('common.app.views.secRules.lib.entriesUnit') : '—',
-    status: failed ? 'failed' : !features.includes('commercial_ip') ? 'disabled' : feedInstalled ? 'idle' : 'not-installed',
+    status: failed || overview?.managed_defense?.ip_feed?.error_code ? 'failed' : !ipEnabled ? 'disabled' : feedInstalled ? 'idle' : 'not-installed',
     autoUpdate: false, autoUpdateKnown: false,
     lastChecked: feedInstalled ? formatDate(feed?.synced_at) || '—' : '—', nextUpdate: '—', commercial: true,
   }]
@@ -1089,19 +1091,19 @@ const commercialLibraryRows = computed<LibRow[]>(() => {
   if (packs.length === 0) {
     rows.unshift({
       key: 'commercial-waf', icon: Lock, iconClass: 'lib-icon--crs',
-      name: t('common.app.views.secRules.lib.commercialWafLibrary'), sub: '',
+      name: t('common.app.views.secRules.lib.managedDefenseService'), sub: t('common.app.views.secRules.lib.managedWafLibrary'),
       version: failed ? '—' : t('common.app.views.secRules.lib.notInstalled'), count: '—',
-      status: failed ? 'failed' : features.includes('commercial_waf') ? 'not-installed' : 'disabled',
+      status: failed || overview?.managed_defense?.rule_packs?.error_code ? 'failed' : wafEnabled ? 'not-installed' : 'disabled',
       autoUpdate: false, autoUpdateKnown: false, lastChecked: '—', nextUpdate: '—', commercial: true,
     })
   } else {
     rows.unshift(...packs.map((pack) => ({
       key: `commercial-waf-${pack.pack_id}`, icon: Lock, iconClass: 'lib-icon--crs',
       name: rulePackDisplayName(pack, locale.value.startsWith('zh')),
-      sub: t('common.app.views.secRules.lib.commercialWafLibrary'),
+      sub: t('common.app.views.secRules.lib.managedWafLibrary'),
       version: pack.version || t('common.app.views.secRules.lib.notInstalled'),
       count: formatInt(pack.rule_count) + t('common.app.views.secRules.lib.entriesUnit'),
-      status: failed ? 'failed' : features.includes('commercial_waf') ? 'idle' : 'disabled',
+      status: failed || overview?.managed_defense?.rule_packs?.error_code ? 'failed' : wafEnabled ? 'idle' : 'disabled',
       autoUpdate: false, autoUpdateKnown: false,
       lastChecked: formatDate(pack.updated_at) || '—', nextUpdate: '—', commercial: true,
     })))

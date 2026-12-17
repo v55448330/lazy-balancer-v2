@@ -2,13 +2,13 @@ package services
 
 // taskengine_wire_lazysoft.go —— LazySoft 云端任务族的注册与装配（专业版）。
 //
-// 五个任务，各自独立的身份与职责：
+// 任务族身份与职责：
 //   - cloud-agent（常驻，任意角色）：与云端保持一条出向长连接——心跳上报节点
 //     状态、执行云端下发的管理指令并回执。连接与协议实现属于专业版模块，经
 //     SetCloudAgentRun 注入；这里只管生命周期：未激活或授权不含该特性时空闲
 //     等待，激活/清除/opt-in 后经 WakeCloudAgent 重新评估。
-//   - commercial-ip-feed（循环 6h，主节点）：拉取签名的商业 IP 情报库并落名单。
-//   - rule-pack-update（循环 6h，主节点）：同步商业规则包。
+//   - rule-pack-update（循环 6h，主节点）：唯一托管防护内容更新任务，协调规则包
+//     与 IP 情报；只开放手动准入，安装或激活本身不开启周期调度。
 //   - crowd-telemetry-report（循环 10min，主节点）：用户自愿的众包情报上报；
 //     调度由业务开关（自愿 + 授权）驱动，任务页开关只读。
 //   - release-check（循环 6h，任意角色）：核对当前通道的最新版本清单。
@@ -35,11 +35,10 @@ import (
 
 // 任务 ID 与节拍。
 const (
-	CloudAgentTaskID       = "cloud-agent"
-	CommercialIPFeedTaskID = "commercial-ip-feed"
-	RulePackUpdateTaskID   = "rule-pack-update"
-	CrowdTelemetryTaskID   = "crowd-telemetry-report"
-	ReleaseCheckTaskID     = "release-check"
+	CloudAgentTaskID     = "cloud-agent"
+	RulePackUpdateTaskID = "rule-pack-update"
+	CrowdTelemetryTaskID = "crowd-telemetry-report"
+	ReleaseCheckTaskID   = "release-check"
 
 	lazySoftContentInterval = 6 * time.Hour
 	crowdTelemetryInterval  = 10 * time.Minute
@@ -204,21 +203,9 @@ func ExecuteCloudCommand(ctx context.Context, commandType string, payload json.R
 			return nil, nil, fmt.Errorf("重载配置失败: %w", err)
 		}
 		return map[string]any{"reloaded": true}, nil, nil
-	case "update_rule_packs":
-		result, err := syncRulePacks(ctx)
-		if err != nil {
-			return nil, nil, err
-		}
-		if len(result.Installed) > 0 {
-			if reload := currentLazySoftReloader(); reload != nil {
-				if err := reload(); err != nil {
-					return result, nil, fmt.Errorf("规则包已更新但配置重下发失败: %w", err)
-				}
-			}
-		}
-		return result, nil, nil
-	case "update_ip_feed":
-		result, err := syncCommercialIPFeed(ctx)
+	case "update_rule_packs", "update_ip_feed":
+		// 保留既有云端指令与 edge 下载契约；节点侧统一经同一内容协调工作体。
+		result, err := SyncLazySoftContent(ctx)
 		return result, nil, err
 	case "collect_diagnostics":
 		return collectCloudDiagnostics(), nil, nil
@@ -632,54 +619,29 @@ func lazySoftContentFrozen() bool {
 	return status.TermType == "perpetual" && status.UpdateServiceExpired
 }
 
-func runCommercialIPFeedTask(rc taskengine.RunContext) error {
-	result, err := syncCommercialIPFeed(rc.Ctx)
-	if err != nil {
-		TaskLogfWarnContext(rc.Ctx, CommercialIPFeedTaskID, "sync", "商业情报库同步失败: %v", err)
-		return err
-	}
-	if result.Changed {
-		TaskLogfContext(rc.Ctx, CommercialIPFeedTaskID, "sync", "商业情报库已更新到 %s（一级 %d 条、二级 %d 条）", result.Version, result.Tier1Count, result.Tier2Count)
-	} else {
-		TaskLogfContext(rc.Ctx, CommercialIPFeedTaskID, "sync", "商业情报库 %s 内容未变化（一级 %d 条、二级 %d 条）", result.Version, result.Tier1Count, result.Tier2Count)
-	}
-	return nil
-}
-
-func commercialFeedStatusText() string {
-	state, err := CommercialIPFeedState()
-	if err != nil || state.SyncedAt == "" {
-		return ""
-	}
-	return fmt.Sprintf("%s · 一级 %d 条 / 二级 %d 条", state.Version, state.Tier1Count, state.Tier2Count)
-}
-
 func runRulePackUpdateTask(rc taskengine.RunContext) error {
-	result, err := syncRulePacks(rc.Ctx)
+	result, err := SyncLazySoftContent(rc.Ctx)
+	if len(result.RulePacks.Installed) > 0 {
+		TaskLogfContext(rc.Ctx, RulePackUpdateTaskID, "sync", "已安装/更新托管防护规则包: %s", strings.Join(result.RulePacks.Installed, ", "))
+	} else {
+		TaskLogfContext(rc.Ctx, RulePackUpdateTaskID, "sync", "托管防护规则包已是最新（%d 个包无变化）", len(result.RulePacks.Unchanged))
+	}
+	if result.IPFeed.Version != "" {
+		TaskLogfContext(rc.Ctx, RulePackUpdateTaskID, "sync", "托管 IP 情报版本 %s（一级 %d 条、二级 %d 条，变化=%t）", result.IPFeed.Version, result.IPFeed.Tier1Count, result.IPFeed.Tier2Count, result.IPFeed.Changed)
+	}
 	if err != nil {
-		TaskLogfWarnContext(rc.Ctx, RulePackUpdateTaskID, "sync", "商业规则包同步失败: %v", err)
+		TaskLogfWarnContext(rc.Ctx, RulePackUpdateTaskID, "sync", "托管防护服务同步失败（各类内容保留 last-known-good）: %v", err)
 		return err
 	}
-	if len(result.Installed) == 0 {
-		TaskLogfContext(rc.Ctx, RulePackUpdateTaskID, "sync", "商业规则包已是最新（%d 个包无变化）", len(result.Unchanged))
-		return nil
-	}
-	if reload := currentLazySoftReloader(); reload != nil {
-		if err := reload(); err != nil {
-			TaskLogfWarnContext(rc.Ctx, RulePackUpdateTaskID, "reload", "规则包已更新但配置重下发失败: %v", err)
-			return err
-		}
-	}
-	TaskLogfContext(rc.Ctx, RulePackUpdateTaskID, "sync", "已安装/更新商业规则包: %s", strings.Join(result.Installed, ", "))
 	return nil
 }
 
 func rulePackStatusText() string {
-	versions := describeRulePackVersions()
-	if versions == "" {
+	status := ManagedDefenseStatus()
+	if status.PolicyVersion == "" {
 		return ""
 	}
-	return versions
+	return status.PolicyVersion
 }
 
 func runCrowdTelemetryTask(rc taskengine.RunContext) error {
@@ -774,23 +736,10 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 	})
 
 	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          CommercialIPFeedTaskID,
-		Family:      "cloud",
-		Name:        "商业情报库更新",
-		Description: "专业版：每 6 小时从 LazySoft 云端拉取签名的商业 IP 情报库，验签后写入一级/二级内置名单（从节点经集群同步获得名单文件）",
-		Category:    "安全防护",
-		Kind:        taskengine.KindPeriodic,
-		RunsOn:      taskengine.RoleMasterOnly,
-		IntervalFn:  func() time.Duration { return lazySoftContentInterval },
-		StatusFn:    commercialFeedStatusText,
-		Run:         withEntitlementTaskAdmission(CommercialIPFeedTaskID, runCommercialIPFeedTask),
-	})
-
-	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          RulePackUpdateTaskID,
 		Family:      "cloud",
-		Name:        "商业规则包更新",
-		Description: "专业版：每 6 小时同步 LazySoft 云端发布的商业 WAF 规则包（CVE 虚拟补丁等），版本变化的包下载并安装后重新下发配置",
+		Name:        "托管防护服务更新",
+		Description: "专业版：每 6 小时协调托管规则包与全局 IP 情报；逐类保留稳定版本、错误与 last-known-good，规则包变化后只重下发一次配置",
 		Category:    "安全防护",
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleMasterOnly,
@@ -865,7 +814,8 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Run:         withEntitlementTaskAdmission(ReleaseCheckTaskID, runReleaseCheckTask),
 	})
 
-	for _, id := range []string{CloudAgentTaskID, CommercialIPFeedTaskID, RulePackUpdateTaskID, ReleaseCheckTaskID, RuleStatsReportTaskID, CloudBackupTaskID, LicenseExpiryCheckTaskID} {
+	// rule-pack-update 刻意不在默认启动清单：只有用户明确开启才周期执行。
+	for _, id := range []string{CloudAgentTaskID, ReleaseCheckTaskID, RuleStatsReportTaskID, CloudBackupTaskID, LicenseExpiryCheckTaskID} {
 		if !IsMandatorySafetyTask(id) {
 			if enabled, found := taskLoopPrefs[id]; found && !enabled {
 				continue

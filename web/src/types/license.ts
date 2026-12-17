@@ -143,12 +143,27 @@ export interface RulePackSelection {
   detection_only?: boolean
 }
 
+/** 一类托管内容的当前版本、last-known-good 与稳定错误码。 */
+export interface ManagedDefenseContentStatus {
+  version: string
+  last_known_good_version: string
+  error_code?: string
+}
+
+/** 托管防护服务：一个聚合策略版本 + 两类内容各自的状态。 */
+interface ManagedDefenseStatus {
+  policy_version: string
+  rule_packs: ManagedDefenseContentStatus
+  ip_feed: ManagedDefenseContentStatus
+}
+
 /** GET /license。 */
 export interface LicenseOverview {
   status: LicenseStatus
   crowd_telemetry: CrowdTelemetryState
   ip_feed: IPFeedState
   rule_packs: RulePackInfo[]
+  managed_defense: ManagedDefenseStatus
   manifest_key_configured: boolean
   /** 旧响应字段：仅作传输兼容，界面禁止展示。 */
   cloud_url: string

@@ -522,6 +522,12 @@ func TestRequestsLast24h_withoutADayOldSample(t *testing.T) {
 	}
 }
 
+func TestManagedDefenseTask_hasStableDisplayKey(t *testing.T) {
+	if got := taskDisplayKeys[RulePackUpdateTaskID]; got != "task.managedDefenseUpdate" {
+		t.Fatalf("display key=%q, want task.managedDefenseUpdate", got)
+	}
+}
+
 func TestLazySoftTasks_registeredWithExpectedContracts(t *testing.T) {
 	te := newWireTestEngine(t)
 	want := map[string]struct {
@@ -530,11 +536,10 @@ func TestLazySoftTasks_registeredWithExpectedContracts(t *testing.T) {
 		interval    time.Duration
 		triggerable bool
 	}{
-		CloudAgentTaskID:       {taskengine.KindDaemon, taskengine.RoleAny, 0, false},
-		CommercialIPFeedTaskID: {taskengine.KindPeriodic, taskengine.RoleMasterOnly, lazySoftContentInterval, true},
-		RulePackUpdateTaskID:   {taskengine.KindPeriodic, taskengine.RoleMasterOnly, lazySoftContentInterval, true},
-		CrowdTelemetryTaskID:   {taskengine.KindPeriodic, taskengine.RoleMasterOnly, crowdTelemetryInterval, true},
-		ReleaseCheckTaskID:     {taskengine.KindPeriodic, taskengine.RoleAny, lazySoftContentInterval, true},
+		CloudAgentTaskID:     {taskengine.KindDaemon, taskengine.RoleAny, 0, false},
+		RulePackUpdateTaskID: {taskengine.KindPeriodic, taskengine.RoleMasterOnly, lazySoftContentInterval, true},
+		CrowdTelemetryTaskID: {taskengine.KindPeriodic, taskengine.RoleMasterOnly, crowdTelemetryInterval, true},
+		ReleaseCheckTaskID:   {taskengine.KindPeriodic, taskengine.RoleAny, lazySoftContentInterval, true},
 	}
 	for id, expect := range want {
 		meta, ok := te.Lookup(id)
@@ -550,5 +555,11 @@ func TestLazySoftTasks_registeredWithExpectedContracts(t *testing.T) {
 	}
 	if !IsBusinessDrivenTask(CrowdTelemetryTaskID) {
 		t.Error("众包上报应是业务驱动任务（任务页开关只读）")
+	}
+	if _, ok := te.Lookup("commercial-ip-feed"); ok {
+		t.Fatal("商业情报不得再有独立的引擎任务；它与规则包共用托管防护更新任务")
+	}
+	if meta, _ := te.Lookup(RulePackUpdateTaskID); meta.LoopOn {
+		t.Fatal("仅安装专业版内容不得自动开启托管防护更新调度")
 	}
 }

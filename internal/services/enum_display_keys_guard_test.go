@@ -360,17 +360,17 @@ func TestTaskDisplayKeysCoverRegisteredTasks(t *testing.T) {
 		t.Fatalf("注册任务仅 %d 个，注册表未装载完整——守卫会假绿", len(registered))
 	}
 
-	zhNames := readWebLocale(t, "zh", "misc.ts")
-	enNames := readWebLocale(t, "en", "misc.ts")
-	zhDesc := readWebLocale(t, "zh", "common.ts")
-	enDesc := readWebLocale(t, "en", "common.ts")
+	zhNames := readWebLocale(t, "zh", "misc.ts") + readWebLocale(t, "zh", "defense.ts")
+	enNames := readWebLocale(t, "en", "misc.ts") + readWebLocale(t, "en", "defense.ts")
+	zhDesc := readWebLocale(t, "zh", "common.ts") + readWebLocale(t, "zh", "defense.ts")
+	enDesc := readWebLocale(t, "en", "common.ts") + readWebLocale(t, "en", "defense.ts")
 	for key := range keys {
 		suffix := strings.TrimPrefix(key, "task.")
 		for locale, content := range map[string]string{"zh": zhNames, "en": enNames} {
-			assertLocaleEntry(t, content, locale, "misc.ts", suffix, "flat")
+			assertLocaleEntry(t, content, locale, "misc.ts+defense.ts", suffix, "flat")
 		}
 		for locale, content := range map[string]string{"zh": zhDesc, "en": enDesc} {
-			assertLocaleEntry(t, content, locale, "common.ts", suffix, "flat")
+			assertLocaleEntry(t, content, locale, "common.ts+defense.ts", suffix, "flat")
 		}
 	}
 }

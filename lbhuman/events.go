@@ -27,20 +27,20 @@ const (
 	humanEventQueueCap = 1024
 )
 
-// humanEvent 人机事件行。**契约：人机不携带 UA**（用户裁定）：
-// 摄取侧 handleIngestHuman 解析 ua 但从不落库（security_events 无
-// UA 列），端到端采集即丢——产生侧停止采集，不再发射 ua 键。取证上下文
-// 与 WAF 的不对称是有意取舍（落库方案影响面大不取）；cookie UA 绑定/CC
-// UA 指纹/实时会话 UA 展示各有独立消费面，不经本事件通道。
+// humanEvent 人机事件行。**契约：人机不携带 UA 原文**（用户裁定）：
+// CC 快照只携带窗口内不同 UA 指纹的数量，不携带指纹或 UA 原文。
+// evidence 只在 CC 阈值触发的 challenge/fail/rate_reject 上存在；普通放行、
+// force 挑战与历史事件保持 nil，摄取侧不得用当前策略补造历史证据。
 type humanEvent struct {
-	ruleID string
-	ip     string
-	method string
-	uri    string
-	kind   string
-	reason string        // CC 触发原因（session_anomaly/rps_spike/4xx_ratio；非 CC 触发空）
-	ts     int64         // 发生（入队）时刻 unix 毫秒——投递时刻会随队列积压漂移
-	done   chan struct{} // 非 nil=排空探针：worker 处理到该事件即关闭
+	ruleID   string
+	ip       string
+	method   string
+	uri      string
+	kind     string
+	reason   string             // 既有主原因（MatchedReasons[0]；非 CC 触发空）
+	evidence *ccTriggerEvidence // 触发瞬间的只读快照
+	ts       int64              // 发生（入队）时刻 unix 毫秒——投递时刻会随队列积压漂移
+	done     chan struct{}      // 非 nil=排空探针：worker 处理到该事件即关闭
 }
 
 type humanEventPoster struct {
@@ -111,42 +111,210 @@ func (p *humanEventPoster) shouldReport(ip, kind string, now time.Time) bool {
 	return true
 }
 
-// ccTriggerReasons CC 触发原因暂存（ruleID|normalizeIP → reason）：触发点
-// （ServeHTTP CC 判定）与发放事件上报点（serveChallengeForRequest 族）分离，
-// 按键暂存-一次性消费贯通原因，不改 reportHumanEvent 签名（13 调用点零扰动）。
-// 同键并发触发按后值覆盖（同窗口同原因，语义无损）；消费即删不滞留。
-// 消费按 kind 门控（takeCCTriggerReason）：仅发放族消费，防跨 kind 窃取。
-var ccTriggerReasons sync.Map
+const (
+	// 快照表与 challengeMaterialCap 同量级。仅异常触发路径写入；正常请求
+	// 不分配、不查表。每个 key 的待发队列另有硬上限，防止异常路径在事件
+	// 上报前反复交错造成无界增长。
+	ccTriggerEvidenceKeyCap     = challengeMaterialCap
+	ccTriggerEvidencePendingCap = 16
+)
 
-// stashCCTriggerReason 触发点暂存原因（仅 CC 判定触发时调用）。
-func stashCCTriggerReason(ruleID, ip, reason string) {
-	ccTriggerReasons.Store(ruleID+"|"+normalizeIP(ip), reason)
+// ccTriggerThresholds 是触发时生效的策略阈值，不是观测计数。
+type ccTriggerThresholds struct {
+	RPSLimit       int  `json:"rps_limit"`
+	Ratio4xx       int  `json:"ratio_4xx_percent"`
+	SessionAnomaly bool `json:"session_anomaly"`
+	SessionUACount int  `json:"session_ua_count"`
 }
 
-// takeCCTriggerReason 发放上报点消费原因（一次性；无暂存返回空串）。
-// 仅发放族 kind 消费：pass/fail 是验证流程事件，不得跨 kind 窃取待发放
-// 挑战的原因；rate_reject 即消但不携带（blocked 口径不做挑战归因，
-// 防滞留原因污染后续挑战归因）。
-func takeCCTriggerReason(ruleID, ip, kind string) string {
-	if kind != "challenge" && kind != "rate_reject" {
-		return ""
+// ccTriggerEvidence 是 challenge/fail/rate_reject 共用的触发证据信封。
+// RequestCount/Status4xxCount/DistinctUACount 全部位于触发请求之前；
+// 触发请求自身不进入固定窗口计数器。
+type ccTriggerEvidence struct {
+	Version         int                 `json:"version"`
+	NodeName        string              `json:"node_name"`
+	RuleID          string              `json:"rule_id"`
+	IPKey           string              `json:"ip_key"`
+	WindowStart     int64               `json:"window_start"`
+	WindowSec       int                 `json:"window_sec"`
+	RequestCount    int                 `json:"request_count"`
+	Status4xxCount  int                 `json:"status_4xx_count"`
+	DistinctUACount int                 `json:"distinct_ua_count"`
+	MatchedReasons  []string            `json:"matched_reasons"`
+	Thresholds      ccTriggerThresholds `json:"thresholds"`
+	Action          string              `json:"action"`
+	ExpiresAt       time.Time           `json:"-"`
+}
+
+type ccTriggerEvidenceEntry struct {
+	pending []*ccTriggerEvidence
+	latest  *ccTriggerEvidence // 最近已发放的 challenge 供其后续 fail 复用
+}
+
+var ccTriggerEvidenceStore = struct {
+	sync.Mutex
+	entries map[string]*ccTriggerEvidenceEntry
+}{entries: map[string]*ccTriggerEvidenceEntry{}}
+
+func ccTriggerEvidenceKey(ruleID, ip string) string {
+	return ruleID + "|" + normalizeIP(ip)
+}
+
+// evictCCTriggerEvidenceLocked 清理当前 key 的过期项；容量满时才扫描全表，
+// 避免异常洪峰下每次触发都付出 O(key 数) 的清扫成本。调用方持锁。
+func evictCCTriggerEvidenceLocked(key string, now time.Time) {
+	entry := ccTriggerEvidenceStore.entries[key]
+	if entry == nil {
+		return
 	}
-	if v, ok := ccTriggerReasons.LoadAndDelete(ruleID + "|" + normalizeIP(ip)); ok {
-		if kind == "challenge" {
-			return v.(string)
+	pending := entry.pending[:0]
+	for _, evidence := range entry.pending {
+		if now.Before(evidence.ExpiresAt) {
+			pending = append(pending, evidence)
 		}
 	}
-	return ""
+	entry.pending = pending
+	if entry.latest != nil && !now.Before(entry.latest.ExpiresAt) {
+		entry.latest = nil
+	}
+	if len(entry.pending) == 0 && entry.latest == nil {
+		delete(ccTriggerEvidenceStore.entries, key)
+	}
+}
+
+func makeRoomForCCTriggerEvidenceLocked(now time.Time) {
+	for key := range ccTriggerEvidenceStore.entries {
+		evictCCTriggerEvidenceLocked(key, now)
+	}
+	for len(ccTriggerEvidenceStore.entries) >= ccTriggerEvidenceKeyCap {
+		oldestKey := ""
+		var oldest time.Time
+		for key, entry := range ccTriggerEvidenceStore.entries {
+			var expires time.Time
+			if entry.latest != nil {
+				expires = entry.latest.ExpiresAt
+			} else if len(entry.pending) > 0 {
+				expires = entry.pending[0].ExpiresAt
+			}
+			if oldestKey == "" || expires.Before(oldest) {
+				oldestKey, oldest = key, expires
+			}
+		}
+		if oldestKey == "" {
+			return
+		}
+		delete(ccTriggerEvidenceStore.entries, oldestKey)
+	}
+}
+
+// stashCCTriggerEvidence 在触发点定格配置与窗口计数。pending 按 FIFO 对接
+// challenge/rate_reject；同 key 的并发触发不会互相覆盖。challenge 的 latest
+// 保留到挑战材料 TTL，供同一 normalized key 的后续失败事件复用同一历史快照。
+func stashCCTriggerEvidence(h *HumanHandler, ip string, stats CCWindowStats, reasons []string) {
+	action := h.CCTriggerAction
+	if action == "" {
+		action = "challenge"
+	}
+	nodeName := strings.TrimSpace(os.Getenv("NODE_NAME"))
+	if nodeName == "" {
+		nodeName = "node-1"
+	}
+	now := timeNow()
+	evidence := &ccTriggerEvidence{
+		Version: 1, NodeName: nodeName, RuleID: h.RuleID, IPKey: normalizeIP(ip),
+		WindowStart: stats.WindowStart, WindowSec: stats.WindowSec,
+		RequestCount: stats.Count, Status4xxCount: stats.Status4xx, DistinctUACount: stats.UASetSize,
+		MatchedReasons: append([]string(nil), reasons...),
+		Thresholds:     ccTriggerThresholds{RPSLimit: h.CCRPSLimit, Ratio4xx: h.CC4xxRatio, SessionAnomaly: h.CCSession, SessionUACount: h.CCSessionUA},
+		Action:         action, ExpiresAt: now.Add(challengeTokenTTL),
+	}
+	key := ccTriggerEvidenceKey(h.RuleID, ip)
+	ccTriggerEvidenceStore.Lock()
+	defer ccTriggerEvidenceStore.Unlock()
+	evictCCTriggerEvidenceLocked(key, now)
+	entry := ccTriggerEvidenceStore.entries[key]
+	if entry == nil {
+		makeRoomForCCTriggerEvidenceLocked(now)
+		entry = &ccTriggerEvidenceEntry{}
+		ccTriggerEvidenceStore.entries[key] = entry
+	}
+	entry.pending = append(entry.pending, evidence)
+	if len(entry.pending) > ccTriggerEvidencePendingCap {
+		copy(entry.pending, entry.pending[len(entry.pending)-ccTriggerEvidencePendingCap:])
+		entry.pending = entry.pending[:ccTriggerEvidencePendingCap]
+	}
+	if action == "challenge" {
+		entry.latest = evidence
+	}
+}
+
+// takeCCTriggerEvidence 只允许 challenge/fail/rate_reject 消费快照。
+// challenge/rate_reject 各消费一个待发快照；fail 只读最近 challenge 的历史
+// 快照；pass 清除该 key，任何普通请求都不会生成或携带证据。
+func takeCCTriggerEvidence(ruleID, ip, kind string) *ccTriggerEvidence {
+	if kind != "challenge" && kind != "fail" && kind != "rate_reject" && kind != "pass" {
+		return nil
+	}
+	key := ccTriggerEvidenceKey(ruleID, ip)
+	ccTriggerEvidenceStore.Lock()
+	defer ccTriggerEvidenceStore.Unlock()
+	if kind == "pass" {
+		if entry := ccTriggerEvidenceStore.entries[key]; entry != nil {
+			entry.latest = nil
+			if len(entry.pending) == 0 {
+				delete(ccTriggerEvidenceStore.entries, key)
+			}
+		}
+		return nil
+	}
+	evictCCTriggerEvidenceLocked(key, timeNow())
+	entry := ccTriggerEvidenceStore.entries[key]
+	if entry == nil {
+		return nil
+	}
+	if kind == "fail" {
+		return entry.latest
+	}
+	if len(entry.pending) == 0 {
+		// 新 challenge 没有新触发（例如 reload 后的 force 模式）：连同
+		// latest 一并失效，后续 fail 不得误挂上一轮自动触发的证据。
+		delete(ccTriggerEvidenceStore.entries, key)
+		return nil
+	}
+	evidence := entry.pending[0]
+	entry.pending = entry.pending[1:]
+	if kind == "rate_reject" || evidence.Action != "challenge" {
+		entry.latest = nil
+	}
+	if len(entry.pending) == 0 && entry.latest == nil {
+		delete(ccTriggerEvidenceStore.entries, key)
+	}
+	return evidence
+}
+
+// clearCCTriggerEvidence 丢弃 reload 前同 key 的待发与最近快照；
+// 仅 force 挑战等非阈值路径调用，防止旧快照误挂到新事件。
+func clearCCTriggerEvidence(ruleID, ip string) {
+	key := ccTriggerEvidenceKey(ruleID, ip)
+	ccTriggerEvidenceStore.Lock()
+	delete(ccTriggerEvidenceStore.entries, key)
+	ccTriggerEvidenceStore.Unlock()
 }
 
 // reportHumanEvent 异步上报（非阻塞：投递到缓冲 channel，单 worker 串行发送；
 // 队列满即丢弃计数，投递失败计数——监控事件不阻塞请求路径）。
 // ts 在入队时刻定格：事件时间戳=发生时刻，不随队列积压/投递阻塞漂移。
-// 不采集 UA（契约见 humanEvent 注释：人机不携带 UA，摄取侧不落库）。
 func reportHumanEvent(ruleID, ip, method, uri, kind string) {
+	evidence := takeCCTriggerEvidence(ruleID, ip, kind)
+	reason := ""
+	// reason 驱动既有通知与自动封禁归因，只保留 challenge 的既有侧效应；
+	// fail/rate_reject 的历史原因仅存在 cc_evidence 中。
+	if kind == "challenge" && evidence != nil && len(evidence.MatchedReasons) > 0 {
+		reason = evidence.MatchedReasons[0]
+	}
 	startHumanEventWorker()
 	select {
-	case humanEventQueue <- humanEvent{ruleID: ruleID, ip: ip, method: method, uri: uri, kind: kind, reason: takeCCTriggerReason(ruleID, ip, kind), ts: time.Now().UnixMilli()}:
+	case humanEventQueue <- humanEvent{ruleID: ruleID, ip: ip, method: method, uri: uri, kind: kind, reason: reason, evidence: evidence, ts: time.Now().UnixMilli()}:
 	default:
 		humanEventDropped.Add(1)
 	}
@@ -276,6 +444,9 @@ func (p *humanEventPoster) deliver(ev humanEvent) {
 	}
 	if ev.reason != "" {
 		entry["reason"] = ev.reason
+	}
+	if ev.evidence != nil {
+		entry["cc_evidence"] = ev.evidence
 	}
 	payload := []map[string]any{entry}
 	raw, err := json.Marshal(payload)

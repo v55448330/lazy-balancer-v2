@@ -140,6 +140,30 @@ func demoteNode(t *testing.T) {
 	})
 }
 
+type licenseContentDeniedProvider struct {
+	entitlement.Provider
+}
+
+func (p *licenseContentDeniedProvider) FeatureEnabled(feature string) bool {
+	return feature != entitlement.FeatureCommercialWAF && feature != entitlement.FeatureCommercialIP
+}
+
+func TestLicense_sync_rejectsProWithoutManagedContentEntitlement(t *testing.T) {
+	router, _, rec := setupLicenseTest(t)
+	entitlement.SetProvider(&licenseContentDeniedProvider{Provider: rec})
+	_, public := signingKeyForHandlers(t)
+	cloud := newCloudContentFake(t, []byte(`{}`))
+	useServicesCloud(t, cloud.server.URL, public)
+
+	code, _, message := licenseCall(t, router, http.MethodPost, "/api/v1/license/sync", "")
+	if code != http.StatusConflict || message[0] != "license.taskUnavailable" {
+		t.Fatalf("有效 Pro 但无托管内容能力应 409 license.taskUnavailable，实际 %d %v", code, message)
+	}
+	if cloud.hits.Load() != 0 {
+		t.Fatal("无托管内容能力不得触达云端")
+	}
+}
+
 // 不可用的三种情形都在联网之前被拒绝，并给出稳定键。
 func TestLicense_sync_refusesBeforeTouchingCloudWhenUnavailable(t *testing.T) {
 	router, _, rec := setupLicenseTest(t)

@@ -5429,7 +5429,7 @@ func (h *Handlers) ListSecurityEvents(c *gin.Context) {
 	// 在 SQL 侧数出总键数后相减得出——前端仍按 _lb_list_dropped_headers 展示
 	// 「已隐藏 N 个头」。
 	rows, err := db.MetricsDB.Query(`SELECT e.id, e.event_time, COALESCE(e.rule_caddy_id,''), COALESCE(e.policy_id,0), COALESCE(e.client_ip,''), COALESCE(e.method,''), COALESCE(e.uri,''), COALESCE(e.event_type,''), COALESCE(e.rule_triggered,''), COALESCE(e.rule_msg,''), COALESCE(e.action,''), COALESCE(e.anomaly_score, 0),
-		COALESCE(e.rule_name,''), COALESCE(e.policy_name,''), COALESCE(e.duration_us,0), COALESCE(e.precheck_us,0), `+securityEventListFieldSQL("e.request_headers")+`, `+securityEventListHeadersTotalSQL("e.request_headers")+`, `+securityEventListFieldSQL("e.request_body")+`
+		COALESCE(e.rule_name,''), COALESCE(e.policy_name,''), COALESCE(e.duration_us,0), COALESCE(e.precheck_us,0), `+securityEventListFieldSQL("e.request_headers")+`, `+securityEventListHeadersTotalSQL("e.request_headers")+`, `+securityEventListFieldSQL("e.request_body")+`, COALESCE(e.cc_evidence,'')
 		FROM security_events e`+where+" ORDER BY e.event_time DESC, e.id DESC LIMIT ? OFFSET ?", queryArgs...)
 	if err != nil {
 		// 与计数/扫描分支同口径：泛化文案 + 服务端留痕（不向登录用户泄露
@@ -5446,11 +5446,18 @@ func (h *Handlers) ListSecurityEvents(c *gin.Context) {
 		// headersTotalKeys 是该行 request_headers 的全部键数（SQL 侧数出）；
 		// 前缀被切断时用它减去已解码键数得到被隐藏的键数。
 		var headersTotalKeys int
+		var ccEvidence string
 		// Scan 失败必须中止：否则部分零值的事件行会被当作真实事件返回
-		if err := rows.Scan(&e.ID, &e.EventTime, &e.RuleCaddyID, &e.PolicyID, &e.ClientIP, &e.Method, &e.URI, &e.EventType, &e.RuleTriggered, &e.RuleMsg, &e.Action, &e.AnomalyScore, &e.RuleName, &e.PolicyName, &e.DurationUs, &e.PrecheckUs, &e.RequestHeaders, &headersTotalKeys, &e.RequestBody); err != nil {
+		if err := rows.Scan(&e.ID, &e.EventTime, &e.RuleCaddyID, &e.PolicyID, &e.ClientIP, &e.Method, &e.URI, &e.EventType, &e.RuleTriggered, &e.RuleMsg, &e.Action, &e.AnomalyScore, &e.RuleName, &e.PolicyName, &e.DurationUs, &e.PrecheckUs, &e.RequestHeaders, &headersTotalKeys, &e.RequestBody, &ccEvidence); err != nil {
 			services.Logf("error", "security events: scan failed: %v", err)
 			c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.eventsQueryFailed"))
 			return
+		}
+		if ccEvidence != "" {
+			e.CCEvidence = json.RawMessage(ccEvidence)
+		}
+		if len(e.CCEvidence) > 0 && !json.Valid(e.CCEvidence) {
+			e.CCEvidence = nil
 		}
 		e.IPLocation = enrichIPLocation(e.ClientIP)
 		// 触发类型必须在 Scan 成功后、append 前接线——

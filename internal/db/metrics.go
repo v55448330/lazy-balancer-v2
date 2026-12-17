@@ -529,7 +529,8 @@ func initMetricsSchema(db *sql.DB) error {
 		duration_us INTEGER DEFAULT 0,
 		precheck_us INTEGER DEFAULT 0,
 		request_headers TEXT DEFAULT '',
-		request_body TEXT DEFAULT ''
+		request_body TEXT DEFAULT '',
+		cc_evidence TEXT DEFAULT ''
 	);
 
 	-- 规则命中统计（节点本地）：商业规则「日期 × 规则号」的拦截次数与误报反馈数，
@@ -790,6 +791,7 @@ var securityEventsLegacyColumns = []struct{ column, ddl string }{
 	{"request_body", "TEXT DEFAULT ''"},
 	{"duration_us", "INTEGER DEFAULT 0"},
 	{"precheck_us", "INTEGER DEFAULT 0"},
+	{"cc_evidence", "TEXT DEFAULT ''"},
 }
 
 // migrateSecurityEventsColumns 幂等补齐 security_events 缺列（仅服务存量库；

@@ -89,10 +89,13 @@ test('关闭流程：两选一确认框（仅关闭 / 关闭并请求删除）�
 
 test('开关接线：无资格禁用、开启先弹同意框、查看授权文本入口在位', () => {
   const src = basic()
-  const item = section(src, "t('app.settings.basic.security.crowdLabel')", 'crowdConsentedAt')
-  assert.match(item, /:disabled="formFrozen \|\| !crowdState\.eligible"/, '无资格禁用')
-  assert.match(item, /@change="onCrowdToggle"/, '开关变化进流程（不在 change 里直接写接口）')
-  assert.match(item, /crowdViewConsent/, '查看授权文本入口')
+  const card = code('src/components/settings/LicenseCard.vue')
+  const item = section(card, "t('app.settings.license.crowdDataLabel')", 'crowdConsentedAt')
+  assert.match(item, /!overview\.crowd_telemetry\.eligible/, '无资格禁用')
+  assert.match(item, /emit\('crowd-opt-in', \$event === true\)/, '开关只发事件，不在组件里直接写接口')
+  assert.match(item, /emit\('crowd-view-consent'\)/, '查看授权文本入口')
+  assert.match(src, /@crowd-opt-in="onCrowdToggle"/)
+  assert.match(src, /@crowd-view-consent="openCrowdConsentDialog\(true\)"/)
   const toggleFn = section(src, 'const onCrowdToggle = ', 'const confirmCrowdConsent')
   assert.match(toggleFn, /openCrowdConsentDialog\(false\)/, '开启先弹同意框')
   assert.match(toggleFn, /crowdOptOutFlow\(\)/, '关闭进两选一流程')

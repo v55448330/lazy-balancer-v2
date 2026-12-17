@@ -201,6 +201,32 @@ func TestSetProvider_concurrentReadersNeverSeeAPartialSwap(t *testing.T) {
 	wg.Wait()
 }
 
+func TestFeatureCatalog_usesRuntimeGatesAndCloudScopes(t *testing.T) {
+	SetProvider(&fakeProvider{status: Status{
+		Edition: "pro", Active: true,
+		Features: []string{FeatureOIDC, FeatureSecurityAudit},
+	}})
+	t.Cleanup(func() { SetProvider(nil) })
+
+	catalog := FeatureCatalog()
+	if len(catalog) != len(AllFeatures) {
+		t.Fatalf("catalog has %d entries, want %d", len(catalog), len(AllFeatures))
+	}
+	byKey := map[string]FeatureCatalogEntry{}
+	for _, entry := range catalog {
+		byKey[entry.Key] = entry
+	}
+	if !byKey[FeatureOIDC].Enabled {
+		t.Fatal("OIDC must reflect the provider's open runtime gate")
+	}
+	if byKey[FeatureSecurityAudit].Enabled {
+		t.Fatal("a decorative claim entry must not override the provider's closed runtime gate")
+	}
+	if byKey[FeatureSecurityAudit].Scope != "cloud" {
+		t.Fatalf("security_audit scope=%q, want cloud security checks", byKey[FeatureSecurityAudit].Scope)
+	}
+}
+
 func TestAllFeatures_matchesTheLicenseClaim(t *testing.T) {
 	want := []string{
 		FeatureUnlimitedNodes, FeatureOIDC, FeatureCommercialWAF, FeatureCommercialIP,

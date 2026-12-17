@@ -62,8 +62,29 @@
       <div v-if="deletedRefIds.length > 0 && !loadError" class="info-note-bar">
         <span class="info-note-desc">{{ t('common.app.views.trigDetail.deletedListRefs', { ids: deletedRefIds.join(', ') }) }}</span>
       </div>
+      <!-- CC 历史证据：只读触发时快照；不得用下方当前策略反推旧事件。 -->
+      <div v-if="kind === 'human'" class="trg-card trg-evidence dialog-panel">
+        <DialogSectionHeader :title="t('common.app.views.trigDetail.observedAtTrigger')" />
+        <template v-if="ccEvidence">
+          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.evidenceNode') }}</span><span>{{ ccEvidence.node_name }}</span></div>
+          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.evidenceRule') }}</span><span>{{ ccEvidence.rule_id }}</span></div>
+          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.evidenceIPKey') }}</span><span>{{ ccEvidence.ip_key }}</span></div>
+          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.evidenceWindow') }}</span><span>{{ t('common.app.views.trigDetail.evidenceWindowValue', { start: formatTriggerTime(new Date(ccEvidence.window_start * 1000).toISOString()), sec: ccEvidence.window_sec }) }}</span></div>
+          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.evidenceRequestCount') }}</span><span>{{ ccEvidence.request_count }}</span></div>
+          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.evidence4xxCount') }}</span><span>{{ ccEvidence.status_4xx_count }}</span></div>
+          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.evidenceDistinctUA') }}</span><span>{{ ccEvidence.distinct_ua_count }}</span></div>
+          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.evidenceReasons') }}</span><span>{{ ccEvidenceReasons }}</span></div>
+          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.evidenceThresholds') }}</span><span>{{ ccEvidenceThresholds }}</span></div>
+          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.evidenceAction') }}</span><span>{{ ccEvidenceAction }}</span></div>
+        </template>
+        <FormNote v-else block>
+          <p>{{ t('common.app.views.trigDetail.evidenceUnavailable') }}</p>
+          <p>{{ t('common.app.views.trigDetail.evidenceUnavailableNote') }}</p>
+        </FormNote>
+      </div>
+      <!-- CURRENT_POLICY_MARKER -->
       <div class="trg-card dialog-panel">
-        <DialogSectionHeader :title="t('common.app.views.trigDetail.policyConfig', { dimension: dimensionTitle })" />
+        <DialogSectionHeader :title="kind === 'human' ? t('common.app.views.trigDetail.currentPolicy') : t('common.app.views.trigDetail.policyConfig', { dimension: dimensionTitle })" />
         <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.currentConfig') }}</span><span>{{ relevantSummary }}</span></div>
 
         <!-- 命中的地址列表与内联名单（只读信息） -->
@@ -222,6 +243,29 @@ interface TriggerRow {
   action: string
   duration_us?: number
   precheck_us?: number
+  cc_evidence?: string | CCTriggerEvidence | null
+}
+
+interface CCTriggerThresholds {
+  rps_limit: number
+  ratio_4xx_percent: number
+  session_anomaly: boolean
+  session_ua_count: number
+}
+
+interface CCTriggerEvidence {
+  version: number
+  node_name: string
+  rule_id: string
+  ip_key: string
+  window_start: number
+  window_sec: number
+  request_count: number
+  status_4xx_count: number
+  distinct_ua_count: number
+  matched_reasons: string[]
+  thresholds: CCTriggerThresholds
+  action: string
 }
 
 const props = defineProps<{
@@ -476,6 +520,61 @@ const policy = ref<PolicyRow | null>(null)
 // CC 防护（人机挑战）明细：结果由规则 token 区分（human_challenge/pass/failed
 // + cc_rate_reject 限流拒绝——带外/集群回插的拒绝事件 rule_name 为空，hero
 // 命中源消费本结果词，缺分支会把 429 拒绝误显「发放挑战」）。
+const parseCCEvidence = (raw: TriggerRow['cc_evidence']): CCTriggerEvidence | null => {
+  if (!raw) return null
+  let parsed: unknown = raw
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw)
+    } catch { return null }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+  const candidate = parsed as Partial<CCTriggerEvidence>
+  if (candidate.version !== 1 || !candidate.thresholds || typeof candidate.thresholds !== 'object' || Array.isArray(candidate.thresholds) || !Array.isArray(candidate.matched_reasons)) return null
+  for (const key of ['node_name', 'rule_id', 'ip_key', 'action'] as const) {
+    if (typeof candidate[key] !== 'string') return null
+  }
+  for (const key of ['window_start', 'window_sec', 'request_count', 'status_4xx_count', 'distinct_ua_count'] as const) {
+    const value = candidate[key]
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null
+  }
+  const thresholds = candidate.thresholds as Partial<CCTriggerThresholds>
+  for (const key of ['rps_limit', 'ratio_4xx_percent', 'session_ua_count'] as const) {
+    const value = thresholds[key]
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null
+  }
+  if (typeof thresholds.session_anomaly !== 'boolean' || !candidate.matched_reasons.every((reason) => typeof reason === 'string')) return null
+  return candidate as CCTriggerEvidence
+}
+const ccEvidence = computed<CCTriggerEvidence | null>(() => parseCCEvidence(props.row?.cc_evidence))
+const ccEvidenceReasons = computed(() => {
+  const reasons = ccEvidence.value?.matched_reasons ?? []
+  return reasons.map((reason) => {
+    if (reason === 'rps_spike') return t('common.app.views.trigDetail.ccReasonRpsSpike')
+    if (reason === '4xx_ratio') return t('common.app.views.trigDetail.ccReason4xxRatio')
+    if (reason === 'session_anomaly') return t('common.app.views.trigDetail.ccReasonSessionAnomaly')
+    return reason
+  }).join(', ')
+})
+const ccEvidenceThresholds = computed(() => {
+  const evidence = ccEvidence.value
+  if (!evidence) return '—'
+  const parts = [t('common.app.views.trigDetail.evidenceRateThreshold', {
+    n: evidence.thresholds.rps_limit,
+    sec: evidence.window_sec,
+    total: ccWindowBudget(evidence.thresholds.rps_limit, evidence.window_sec),
+  })]
+  if (evidence.thresholds.ratio_4xx_percent > 0) parts.push(t('common.app.views.trigDetail.evidence4xxThreshold', { ratio: evidence.thresholds.ratio_4xx_percent }))
+  if (evidence.thresholds.session_anomaly) parts.push(t('common.app.views.trigDetail.evidenceUAThreshold', { count: evidence.thresholds.session_ua_count }))
+  return parts.join(' · ')
+})
+const ccEvidenceAction = computed(() => {
+  switch (ccEvidence.value?.action) {
+    case 'queue': return t('common.app.views.trigDetail.ccActionQueue')
+    case 'reject': return t('common.app.views.trigDetail.ccActionReject')
+    default: return t('common.app.views.trigDetail.ccActionChallenge')
+  }
+})
 const ccResultText = computed(() => {
   const rule = props.row?.rule_triggered ?? ''
   if (rule === 'human_pass') return t('common.app.views.trigDetail.ccResultPass')
@@ -942,6 +1041,8 @@ watch(() => props.modelValue, (v) => {
 /* ② 信息卡：KV 行 */
 .trg-kv { display: flex; gap: 8px; font-size: 13px; padding: 4px 0; }
 .trg-kv .k { color: var(--el-text-color-secondary); flex-shrink: 0; width: 96px; }
+.trg-evidence .trg-kv .k { width: 176px; }
+.trg-evidence .trg-kv span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .trg-cond { font-size: 13px; }
 /* CRS 源码折叠 + 排除组（自 SecurityEvents 迁入，风格对齐卡片） */
 .crs-snippet-toggle { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--el-color-primary); cursor: pointer; margin-top: 8px; }

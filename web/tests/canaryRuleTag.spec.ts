@@ -58,10 +58,10 @@ test('云端情报库版本：归属引用名单选择处（信任 + 访问控�
   const src = view()
   assert.ok(src.includes("request.get<APIResponse<LicenseOverview>>('/license', { silent: true })"))
   assert.match(src, /rulePackIpFeed\.value = res\.data\?\.ip_feed/, 'ip_feed 随目录一次取回')
-  assert.match(src, /rulePackCloudFeedLicensed\.value = res\.data\?\.status\?\.features\?\.includes\('commercial_ip'\) === true/, 'commercial_ip 特性位门')
+  assert.match(src, /rulePackCloudFeedLicensed\.value = licenseFeatureEnabled\(res\.data, 'commercial_ip'\)/, 'commercial_ip 统一授权目录门')
   assert.match(src, /common\.cloudFeedLine/, '版本行词条')
   // 两处引用名单选择各挂一行（信任名单步骤 + IP 访问控制步骤）
-  const lines = [...src.matchAll(/<FormNote v-if="cloudFeedLine" block scope="field"><p>\{\{ cloudFeedLine \}\}<\/p><\/FormNote>/g)].length
+  const lines = [...src.matchAll(/<FormNote v-if="cloudFeedLine" block scope="field">/g)].length
   assert.equal(lines, 2, `引用名单下方版本行应恰两处，实际 ${lines}`)
   assert.equal(zhCommon.cloudFeedLine, '云端情报库 {version}：一级 {tier1} 条，二级 {tier2} 条')
   assert.ok(enCommon.cloudFeedLine?.includes('Cloud intel feed {version}'), 'en 版本行在位')

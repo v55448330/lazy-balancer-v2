@@ -4691,23 +4691,40 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 		}
 	}
 	var securityChain []interface{}
-	if securityLibsOK && rule.Protocol == "http" && len(policies) >= 1 {
+	needsGlobalPrecheck := false
+	if rule.Protocol == "http" && (!securityLibsOK || len(policies) == 0) {
+		// 无策略规则与社区库缺失形态只在托管 IP 情报存在时发射预检；其它
+		// 既有「缺库不渲染安全链」语义不变。批量渲染复用同一 last-known-good 文件。
+		entries, err := globalManagedIPFeedEntries()
+		if err != nil {
+			return nil, err
+		}
+		needsGlobalPrecheck = len(entries) > 0
+	}
+	if rule.Protocol == "http" && (securityLibsOK && len(policies) >= 1 || needsGlobalPrecheck) {
 		// 单行护栏错误（48KiB 超限）向上传播——保存侧经 CLI 校验/事务门控回滚。
-		// rule.CaddyID：u-* 投影 scope 编入规则身份。
-		precheckHandler, err := buildIPPrecheckHandler(policies, rule.CaddyID, ctx)
+		// rule.CaddyID：u-* 投影 scope 编入规则身份。无绑定策略的 HTTP 规则同样
+		// 进入这里，由 buildIPPrecheckDirectives 发射全局托管 IP 情报。
+		precheckPolicies := policies
+		if !securityLibsOK {
+			// 缺库降级只允许托管情报全局段；完整策略依赖 CRS/GeoIP，
+			// 不得借这个分支绕过「全部安全规则不渲染」的既定语义。
+			precheckPolicies = nil
+		}
+		precheckHandler, err := buildIPPrecheckHandler(precheckPolicies, rule.CaddyID, ctx)
 		if err != nil {
 			return nil, err
 		}
 		if precheckHandler != nil {
 			securityChain = append(securityChain, precheckHandler)
 		}
-		// 预检段耗时收点(2026-09-27 分段计时):预检之后、body/CC 防护/WAF 之前——
-		// 摄取管道预检段事件取 :pre,WAF 段取 :end-:pre(隔离 WAF 评估成本)。
-		// 外层门已含 rule.Protocol=="http"，原嵌套同条件恒真已删；
-		// 未来若新增非 http 链，由外层门统一守卫。
-		securityChain = append(securityChain, map[string]interface{}{
-			"handler": "lb_security_timing_pre",
-		})
+		if securityLibsOK && len(policies) >= 1 {
+			// 预检段耗时收点(2026-09-27 分段计时):预检之后、body/CC 防护/WAF 之前——
+			// 摄取管道预检段事件取 :pre,WAF 段取 :end-:pre(隔离 WAF 评估成本)。
+			securityChain = append(securityChain, map[string]interface{}{
+				"handler": "lb_security_timing_pre",
+			})
+		}
 	}
 
 	// (2026-09-10 审计):规则级压缩必须位于全部 waf 处理器之外侧(链序在前)

@@ -1055,8 +1055,8 @@ export default {
         "featureNames": {
           "unlimited_nodes": "集群扩展",
           "oidc": "OIDC 单点登录",
-          "commercial_waf": "商业 WAF 规则包",
-          "commercial_ip": "商业 IP 情报库",
+          "commercial_waf": "托管防护服务规则包",
+          "commercial_ip": "托管防护服务 IP 情报",
           "cloud_mgmt": "云端集中纳管",
           "security_audit": "安全审计增强",
           "auto_update": "自动更新",

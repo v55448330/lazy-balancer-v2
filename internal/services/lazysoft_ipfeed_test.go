@@ -314,7 +314,7 @@ func TestApplyCommercialIPFeed_writesSystemListsAndSkipsUnchanged(t *testing.T) 
 	if state.Version != "2026.12.14.0900" || state.Tier1Count != 2 || state.Tier2Count != 1 || state.SyncedAt == "" {
 		t.Fatalf("同步状态未落库: %+v", state)
 	}
-	entries, err := readThreatIplistEntries("LazySoft 商业威胁情报库（一级）")
+	entries, err := readThreatIplistEntries(db.CommercialSystemLists()[0].Name)
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("渲染层应能按名单名读到商业名单: %v %v", entries, err)
 	}
@@ -404,7 +404,7 @@ func TestApplyCommercialIPFeed_emptyTierClearsListAndReadsAsEmpty(t *testing.T) 
 	if _, err := os.Stat(filepath.Join(wafDir, "threat-lazysoft_tier2.iplist.fast")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("空分级的名单文件应已清除，stat err=%v", err)
 	}
-	entries, err := readThreatIplistEntries("LazySoft 商业威胁情报库（二级）")
+	entries, err := readThreatIplistEntries(db.CommercialSystemLists()[1].Name)
 	if err != nil || len(entries) != 0 || entries == nil {
 		t.Fatalf("空分级应按空集读取（非 nil 空切片），实际 %v %v", entries, err)
 	}
@@ -436,7 +436,7 @@ func TestReadThreatIplistEntries_commercialFileLostAfterNonEmptySyncIsAnError(t 
 	for _, name := range []string{"threat-lazysoft_tier1.iplist", "threat-lazysoft_tier1.iplist.fast"} {
 		_ = os.Remove(filepath.Join(wafDir, name))
 	}
-	if entries, err := readThreatIplistEntries("LazySoft 商业威胁情报库（一级）"); err == nil || entries != nil {
+	if entries, err := readThreatIplistEntries(db.CommercialSystemLists()[0].Name); err == nil || entries != nil {
 		t.Fatalf("名单文件丢失必须报错，实际 entries=%v err=%v", entries, err)
 	}
 }
@@ -648,8 +648,8 @@ func TestEntitlementChanged_communityPurgesCommercialFeedButKeepsPolicyValid(t *
 	if storedRefs != fmtListIDs(listID) {
 		t.Fatalf("为保配置有效，策略引用应保留，实际 %s", storedRefs)
 	}
-	if meta, _ := TaskEngine().Lookup(CommercialIPFeedTaskID); meta.LoopOn {
-		t.Fatal("community 必须停止商业情报任务")
+	if meta, _ := TaskEngine().Lookup(RulePackUpdateTaskID); meta.LoopOn {
+		t.Fatal("community 必须停止托管防护更新任务")
 	}
 }
 
