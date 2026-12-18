@@ -71,6 +71,22 @@ test('未授权的内容源：自动更新开关显示有效状态（关），�
   assert.doesNotMatch(rows, /autoUpdate: (?:waf|ip)Status\?\.auto_update === true/, '不得把保存的偏好直接当作开关显示值')
 })
 
+test('Lazy 弹框英文界面零中文：日志条显示名本地化、自动更新列头不被截断', () => {
+  const dialog = managedDialog()
+  // task:<id> 是动态 key：LogStorageBar 没有 label 时回落后端返回的中文名，
+  // 英文界面出现「Lazy 威胁库更新日志」——必须传入已本地化的显示名（与任务监控页同做法）。
+  assert.match(dialog, /<LogStorageBar log-key="task:rule-pack-update" :label="t\('common\.app\.views\.secRules\.lib\.managedUpdateLog'\)" \/>/)
+  const zh = code('src/locales/zh/defense.ts')
+  const en = code('src/locales/en/defense.ts')
+  assert.match(zh, /managedUpdateLog: 'Lazy 威胁库更新日志'/)
+  assert.match(en, /managedUpdateLog: 'Lazy threat library update log'/)
+  // 英文表头「Auto-update」在 100px 下被截成「Auto-upd…」：来源表该列须放得下英文表头。
+  const content = section(dialog, '<el-table :data="managedContentRows"', '</el-table>')
+  const col = content.match(/:label="t\('common\.app\.views\.secRules\.lib\.colAutoUpdate'\)" width="(\d+)"/)
+  assert.ok(col, '来源表的自动更新列须带固定宽度')
+  assert.ok(Number(col[1]) >= 116, `自动更新列宽 ${col ? col[1] : '?'} 放不下英文表头，须 ≥116`)
+})
+
 test('一个任务、一个日志区、一个 footer 立即更新；内容行无第二更新流', () => {
   const src = libraries()
   const dialog = managedDialog(src)

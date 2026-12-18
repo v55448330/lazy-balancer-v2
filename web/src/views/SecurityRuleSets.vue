@@ -128,7 +128,7 @@
             <StatusTag :tone="libraryTone(row.status)" :title="row.error || undefined">{{ libraryStatusLabel(row.status) }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="100">
+        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="116">
           <template #default="{ row }">
             <span v-if="!row.autoUpdateKnown" class="text-secondary" :title="t('common.app.views.secRules.lib.autoUpdateUnknownTip')">—</span>
             <el-switch
@@ -159,7 +159,7 @@
     </div>
     <template #footer>
       <div class="dialog-footer-actions">
-        <LogStorageBar log-key="task:rule-pack-update" />
+        <LogStorageBar log-key="task:rule-pack-update" :label="t('common.app.views.secRules.lib.managedUpdateLog')" />
         <el-button size="default" @click="managedDefenseDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
         <el-button size="default" type="primary" :disabled="managedDefenseSyncDisabled" :loading="managedDefenseSyncing" @click="syncManagedDefense">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
       </div>

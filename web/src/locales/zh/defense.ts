@@ -38,6 +38,7 @@ export default {
           managedContentRefreshFailed: '托管内容刷新失败，以下展示的是最近一次成功读取的版本与状态',
           managedTaskLoadFailed: '任务状态读取失败，自动更新状态未知；可稍后重试或到任务监控核对',
           managedLogLoadFailed: '任务日志读取失败，请稍后重试',
+          managedUpdateLog: 'Lazy 威胁库更新日志',
           managedSyncDone: 'Lazy 威胁库更新完成',
           notInstalled: '未安装',
         },

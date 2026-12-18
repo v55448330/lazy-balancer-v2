@@ -38,6 +38,7 @@ export default {
           managedContentRefreshFailed: 'Managed content refresh failed; versions and status below are from the last successful read',
           managedTaskLoadFailed: 'Task status could not be read, so the automatic-update state is unknown. Retry later or verify it in Task Monitor',
           managedLogLoadFailed: 'Task logs could not be loaded; retry later',
+          managedUpdateLog: 'Lazy threat library update log',
           managedSyncDone: 'Lazy threat library updated',
           notInstalled: 'Not installed',
         },
