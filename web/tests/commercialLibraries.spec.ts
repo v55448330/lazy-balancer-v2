@@ -61,6 +61,16 @@ test('主行保留共享任务开关；弹框两个内容源各有独立持久�
   assert.doesNotMatch(toggle, /auto_update\s*=\s*value|row\.autoUpdate\s*=\s*value/, '保存前不得乐观改写源状态')
 })
 
+test('未授权的内容源：自动更新开关显示有效状态（关），与「已关闭」状态自洽', () => {
+  const src = libraries()
+  const rows = section(src, 'const managedContentRows = computed', 'const managedSourceAutoUpdateSaving')
+  // 来源未获授权时该源不会自动更新，开关也不可改：显示值须是「已授权 && 保存的偏好」，
+  // 不得把保存的偏好（可能为开）原样显示成开。
+  const effective = /autoUpdate: (waf|ip)Enabled && \1Status\?\.auto_update === true/g
+  assert.equal([...rows.matchAll(effective)].length, 2, '两个内容源的开关都须按有效状态显示')
+  assert.doesNotMatch(rows, /autoUpdate: (?:waf|ip)Status\?\.auto_update === true/, '不得把保存的偏好直接当作开关显示值')
+})
+
 test('一个任务、一个日志区、一个 footer 立即更新；内容行无第二更新流', () => {
   const src = libraries()
   const dialog = managedDialog(src)

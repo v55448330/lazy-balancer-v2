@@ -444,7 +444,8 @@ const managedContentRows = computed<ManagedContentRow[]>(() => {
       description: t('common.app.views.secRules.lib.managedWafLibraryScope'),
       count: managedWafInstalled.value ? t('common.app.views.secRules.lib.managedRuleCount', { count: formatInt(managedWafRuleCount.value) }) : '—',
       version: wafStatus?.version || t('common.app.views.secRules.lib.notInstalled'),
-      autoUpdate: wafStatus?.auto_update === true,
+      // 开关显示有效状态：来源未获授权时不会自动更新（且开关不可改），不得把保存的偏好显示成开。
+      autoUpdate: wafEnabled && wafStatus?.auto_update === true,
       autoUpdateKnown: wafStatus?.auto_update_known === true,
       status: wafError ? 'failed' : !wafEnabled ? 'disabled' : managedWafInstalled.value ? 'idle' : 'not-installed',
       error: wafError ? managedDefenseErrorLabel(wafError) : '',
@@ -455,7 +456,7 @@ const managedContentRows = computed<ManagedContentRow[]>(() => {
       description: t('common.app.views.secRules.lib.managedIpLibraryScope'),
       count: managedIpInstalled.value ? t('common.app.views.secRules.lib.managedIpAddressCount', { count: formatInt(managedIpAddressCount.value) }) : '—',
       version: ipStatus?.version || t('common.app.views.secRules.lib.notInstalled'),
-      autoUpdate: ipStatus?.auto_update === true,
+      autoUpdate: ipEnabled && ipStatus?.auto_update === true,
       autoUpdateKnown: ipStatus?.auto_update_known === true,
       status: ipError ? 'failed' : !ipEnabled ? 'disabled' : managedIpInstalled.value ? 'idle' : 'not-installed',
       error: ipError ? managedDefenseErrorLabel(ipError) : '',

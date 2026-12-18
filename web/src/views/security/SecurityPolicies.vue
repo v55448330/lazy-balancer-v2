@@ -892,7 +892,8 @@
                   <template v-if="editorPolicyType === 'response_headers'">
                     <p>{{ t('app.security.policies.responseHeaders.bindingTip') }}</p>
                     <p v-if="form.response_headers_hsts_enabled"><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.bindingHstsTls')" /></p>
-                    <p><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.baselineRisk')" /></p>
+                    <p v-if="form.response_headers_x_frame_options === 'SAMEORIGIN'"><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.frameSameOriginRisk')" /></p>
+                    <p v-if="form.response_headers_x_content_type_options === 'nosniff'"><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.nosniffRisk')" /></p>
                   </template>
                   <template v-else>
                     <p v-if="boundRuleWarnPerf"><FormNote tone="warning" :text="t('app.security.policies.bind.perfWarn')" /></p>
@@ -986,7 +987,8 @@
               <FormNote block>
                 <p v-if="form.response_headers_hsts_enabled"><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.previewHstsTls')" /></p>
                 <p>{{ t('app.security.policies.responseHeaders.previewFrameRisk') }}</p>
-                <p><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.baselineRisk')" /></p>
+                <p v-if="form.response_headers_x_frame_options === 'SAMEORIGIN'"><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.frameSameOriginRisk')" /></p>
+                <p v-if="form.response_headers_x_content_type_options === 'nosniff'"><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.nosniffRisk')" /></p>
               </FormNote>
             </div>
           </section>

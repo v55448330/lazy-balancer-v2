@@ -343,13 +343,21 @@ test('HSTS max-age zero explains cache removal rather than unmanaged off', () =>
   assert.match(en, /hstsMaxAgeNote[^\n]*max-age=0[^\n]*remove[^\n]*unmanaged/)
 })
 
-test('binding preview discloses SAMEORIGIN embedding and nosniff MIME risks', () => {
+test('binding preview discloses SAMEORIGIN embedding and nosniff MIME risks only when the policy manages them', () => {
   const page = code('src/views/security/SecurityPolicies.vue')
-  assert.match(page, /responseHeaders\.baselineRisk/)
+  // 两条风险提示各自受对应受管值的 v-if 约束（与 HSTS 提示同口径）；
+  // 关联规则与配置预览两处同一写法，各出现两次。
+  const frameGuard = /<p v-if="form\.response_headers_x_frame_options === 'SAMEORIGIN'"><FormNote tone="warning" :text="t\('app\.security\.policies\.responseHeaders\.frameSameOriginRisk'\)" \/><\/p>/g
+  const nosniffGuard = /<p v-if="form\.response_headers_x_content_type_options === 'nosniff'"><FormNote tone="warning" :text="t\('app\.security\.policies\.responseHeaders\.nosniffRisk'\)" \/><\/p>/g
+  assert.equal((page.match(frameGuard) || []).length, 2, 'SAMEORIGIN 风险提示须受框架保护值约束且两处都在')
+  assert.equal((page.match(nosniffGuard) || []).length, 2, 'nosniff 风险提示须受类型嗅探值约束且两处都在')
+  assert.doesNotMatch(page, /baselineRisk/, '合并的无条件风险提示不得残留')
   const zh = code('src/locales/zh/security.ts')
   const en = code('src/locales/en/security.ts')
-  assert.match(zh, /SAMEORIGIN[^\n]*跨源嵌入[^\n]*nosniff[^\n]*MIME/)
-  assert.match(en, /SAMEORIGIN[^\n]*cross-origin embedding[^\n]*nosniff[^\n]*MIME/)
+  assert.match(zh, /frameSameOriginRisk[^\n]*SAMEORIGIN[^\n]*跨源嵌入/)
+  assert.match(zh, /nosniffRisk[^\n]*nosniff[^\n]*MIME/)
+  assert.match(en, /frameSameOriginRisk[^\n]*SAMEORIGIN[^\n]*cross-origin embedding/)
+  assert.match(en, /nosniffRisk[^\n]*nosniff[^\n]*MIME/)
 })
 
 test('response binding conflicts name the occupant and keep the existing chain visible', () => {
