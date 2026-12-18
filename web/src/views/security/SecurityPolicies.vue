@@ -308,8 +308,6 @@
               </el-select>
               <!-- 引用口径 + 条数合计 + 地址级冲突提醒（本区条目：信任 IP × 他策略黑名单）都挂在引用名单字段下 -->
               <FormNote :text="t('app.security.policies.acl.refTip')" />
-              <!-- 云端情报库版本（DS-ST-9 同批 DS-P-10：情报库版本归属 IP 名单选择处） -->
-              <FormNote v-if="cloudFeedLine" block scope="field"><p>{{ cloudFeedLine }}</p><p>{{ cloudFeedScopeLine }}</p></FormNote>
               <FormNote v-if="showWhitelistRefHint || whitelistSectionAlert" block scope="field">
                 <p v-if="showWhitelistRefHint"><FormNote tone="warning" :text="whitelistRefHint" /></p>
                 <p v-if="whitelistSectionAlert"><FormNote tone="warning" :text="whitelistSectionAlert" /></p>
@@ -567,6 +565,17 @@
         <!-- Step 2: IP 访问控制 -->
         <div v-show="currentStep === WIZARD_STEP.IP_ACL" class="step-content">
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
+            <template v-if="cloudFeedLine">
+              <DialogSectionHeader :title="t('app.settings.license.managedDefense.ipFeed')" />
+              <div class="dialog-panel" data-testid="managed-ip-feed-status">
+                <FormRow :label="t('app.security.policies.common.cloudFeedStatusLabel')">
+                  <StatusTag tone="success">{{ t('app.security.policies.common.cloudFeedGlobalLabel') }}</StatusTag>
+                </FormRow>
+                <FormRow :label="t('app.security.policies.common.cloudFeedVersionLabel')" width="full" :hint="cloudFeedScopeLine">
+                  <span>{{ cloudFeedLine }}</span>
+                </FormRow>
+              </div>
+            </template>
             <DialogSectionHeader :title="t('app.security.policies.acl.divider')" />
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
               <el-switch v-model="form.ip_acl_enabled" />
@@ -601,8 +610,6 @@
                 </el-select>
                 <!-- 引用口径说明与条数合计挂在「引用名单」字段下：整宽控件 → 自动下置为整宽块 -->
                 <FormNote :text="t('app.security.policies.acl.refTip')" />
-                <!-- 云端情报库版本（黑名单形态引用的来源库说明） -->
-                <FormNote v-if="cloudFeedLine" block scope="field"><p>{{ cloudFeedLine }}</p><p>{{ cloudFeedScopeLine }}</p></FormNote>
                 <FormNote v-if="showAclRefHint" tone="warning" :text="aclRefHint" />
               </el-form-item>
               <!-- 访问控制区地址级冲突实时警告（本区条目：ACL 列表 + 黑名单）：
@@ -1193,6 +1200,7 @@ import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import FormNote from '@/components/common/FormNote.vue'
+import FormRow from '@/components/common/FormRow.vue'
 import RuleExclusionEditor from '@/components/security/RuleExclusionEditor.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import { builtinBlockPageLabel, type BlockPageLike } from '@/utils/builtinBlockPages'
@@ -3557,8 +3565,8 @@ const loadRulePackCatalog = async (): Promise<void> => {
   }
 }
 
-// 云端情报库版本（§27.45 DS-P-10：情报库版本归属 IP 名单选择处，不再放授权页）。
-// 授权含 commercial_ip 且最近一次同步成功时，在引用 IP 名单选择处展示版本与两级条数。
+// 云端情报库版本：授权含 commercial_ip 且最近一次同步成功时，在 IP 访问控制步骤
+// 以独立状态区展示全局生效、版本与两级条数；不提供逐策略开关或黑名单挂载。
 const cloudFeedLine = computed(() => {
   if (!rulePackCloudFeedLicensed.value) return ''
   const feed = rulePackIpFeed.value

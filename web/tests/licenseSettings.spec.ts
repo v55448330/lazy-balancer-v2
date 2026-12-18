@@ -1,5 +1,5 @@
 // 授权入口与版本/维护分卡（DESIGN_SPEC §27.48 DS-P-13/DS-DG-14）：
-// 版本、版本标签与升级合并；授权管理、云服务与共享分属两个弹框。
+// 版本、版本标签与升级合并；授权管理、云服务分属两个弹框。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
@@ -19,16 +19,19 @@ test('独立授权分页无残留，唯一入口是基础设置授权卡', () =>
   assert.match(basic(), /<LicenseCard[\s\S]*?:overview="licenseOverview"[\s\S]*?:snapshot-confirmed="licenseSnapshotConfirmed"/)
 })
 
-test('版本、版本标签与升级合并；设置恢复双栏且三卡状态行消失', () => {
+test('版本、版本标签与升级合并；版本维护成为第二行左右卡', () => {
   const src = basic()
   assert.doesNotMatch(src, /system\.title/)
   assert.match(src, /<AppUpgradePanel[\s\S]*?:current-version="appVersion"[\s\S]*?:update-available="updateAvailable"[\s\S]*?@open-update="openUpdateDialog"/)
-  assert.match(src, /<div class="settings-status-grid">/)
+  assert.doesNotMatch(src, /settings-status-grid/)
+  assert.match(src, /class="basic-settings-upgrade-card"/)
   const maintenance = section(src, "t('app.settings.basic.system.maintenanceTitle')", '</SectionCard>')
   for (const marker of ['system.runMode', 'system.backup', 'system.restart']) assert.ok(maintenance.includes(marker), `系统维护卡缺 ${marker}`)
   assert.doesNotMatch(maintenance, /settings\.license|featureCatalog/)
   const shell = code('src/views/Settings.vue')
   assert.match(shell, /grid-template-columns: minmax\(0, 5fr\) minmax\(0, 7fr\)/)
+  assert.match(shell, /grid-template-areas: "basic caddy" "upgrade maintenance"/)
+  assert.match(src, /class="info-card basic-settings-maintenance-card"/)
   assert.doesNotMatch(card(), /<SectionCard/)
   assert.match(card(), /<el-dialog[^>]*v-model="licenseDialogVisible"/)
   assert.match(card(), /<el-dialog[^>]*v-model="cloudDialogVisible"/)

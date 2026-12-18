@@ -16,7 +16,7 @@ func putAccessLogFormat(t *testing.T, h *Handlers, format string) *httptest.Resp
 	router := gin.New()
 	router.PUT("/config", h.UpdateConfig)
 	rec := httptest.NewRecorder()
-	body := `{"access_log_format":` + jsonString(format) + `}`
+	body := `{"access_log_json":true,"access_log_format":` + jsonString(format) + `}`
 	req := httptest.NewRequest(http.MethodPut, "/config", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(rec, req)

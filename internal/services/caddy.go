@@ -2226,6 +2226,14 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 		RequestBodyMaxSizeMB          int
 		UpstreamKeepaliveTimeout      int
 		ServerTokensHidden            int
+		SecurityHeadersXContentTypeOptions   string
+		SecurityHeadersReferrerPolicy        string
+		SecurityHeadersXFrameOptions         string
+		SecurityHeadersHSTSEnabled           int
+		SecurityHeadersHSTSMaxAge            int
+		SecurityHeadersHSTSIncludeSubdomains int
+		SecurityHeadersCSPMode               string
+		SecurityHeadersCSPValue              string
 		NTLMCompatible                int
 		UpstreamForceHTTP1            int
 		ForwardAuthEnabled            int
@@ -2273,7 +2281,11 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 		       IIF(tls_http_redirect IN ('1',1),1,0),
 		       IIF(enable_compress IN ('1',1),1,0), COALESCE(compress_types,'gzip'),
 		       IIF(enable_active_health_check IN ('1',1),1,0), COALESCE(tcp_health_check_port,0), COALESCE(tcp_proxy_protocol,0), COALESCE(tcp_try_duration,0), tcp_try_interval,
-	       COALESCE(request_body_max_size_mb,0), COALESCE(upstream_keepalive_timeout,0), COALESCE(server_tokens_hidden,0), COALESCE(ntlm_compatible,0), COALESCE(upstream_force_http1,0), COALESCE(host_header,''), COALESCE(health_check_host,''),
+	       COALESCE(request_body_max_size_mb,0), COALESCE(upstream_keepalive_timeout,0), COALESCE(server_tokens_hidden,0),
+	       COALESCE(security_headers_x_content_type_options,'off'), COALESCE(security_headers_referrer_policy,'off'), COALESCE(security_headers_x_frame_options,'off'),
+	       COALESCE(security_headers_hsts_enabled,0), COALESCE(security_headers_hsts_max_age,0), COALESCE(security_headers_hsts_include_subdomains,0),
+	       COALESCE(security_headers_csp_mode,'off'), COALESCE(security_headers_csp_value,''),
+	       COALESCE(ntlm_compatible,0), COALESCE(upstream_force_http1,0), COALESCE(host_header,''), COALESCE(health_check_host,''),
 	       COALESCE(forward_auth_enabled,0), COALESCE(forward_auth_upstream,''), COALESCE(forward_auth_uri,''), COALESCE(forward_auth_copy_headers,''),
 		       IIF(log_enabled IN ('1',1),1,0), IIF(custom_routes_enabled IN ('1',1),1,0),
 		       COALESCE(proxy_dial_timeout,0), COALESCE(proxy_response_header_timeout,0), COALESCE(proxy_read_timeout,0), COALESCE(proxy_write_timeout,0), COALESCE(proxy_stream_timeout,0), COALESCE(proxy_flush_interval,0), COALESCE(proxy_stream_close_delay,0)
@@ -2293,7 +2305,11 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 			&r.EnableTLS, &r.TLSSource, &r.TLSCert, &r.TLSKey,
 			&r.TLSHTTPRedirect, &r.EnableCompress, &r.CompressTypes,
 			&r.EnableActiveHealthCheck, &r.TCPHealthCheckPort, &r.TCPProxyProtocol, &r.TCPTryDuration, &r.TCPTryInterval,
-			&r.RequestBodyMaxSizeMB, &r.UpstreamKeepaliveTimeout, &r.ServerTokensHidden, &r.NTLMCompatible, &r.UpstreamForceHTTP1, &r.HostHeader, &r.HealthCheckHost,
+			&r.RequestBodyMaxSizeMB, &r.UpstreamKeepaliveTimeout, &r.ServerTokensHidden,
+			&r.SecurityHeadersXContentTypeOptions, &r.SecurityHeadersReferrerPolicy, &r.SecurityHeadersXFrameOptions,
+			&r.SecurityHeadersHSTSEnabled, &r.SecurityHeadersHSTSMaxAge, &r.SecurityHeadersHSTSIncludeSubdomains,
+			&r.SecurityHeadersCSPMode, &r.SecurityHeadersCSPValue,
+			&r.NTLMCompatible, &r.UpstreamForceHTTP1, &r.HostHeader, &r.HealthCheckHost,
 			&r.ForwardAuthEnabled, &r.ForwardAuthUpstream, &r.ForwardAuthURI, &r.ForwardAuthCopyHeaders, &r.LogEnabled,
 			&r.CustomRoutesEnabled, &r.ProxyDialTimeout, &r.ProxyResponseHeaderTimeout,
 			&r.ProxyReadTimeout, &r.ProxyWriteTimeout, &r.ProxyStreamTimeout, &r.ProxyFlushInterval, &r.ProxyStreamCloseDelay)
@@ -2510,7 +2526,7 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 		SELECT COALESCE(caddy_log_level,?), caddy_log_size_mb,
 		       request_body_max_size_mb, http_read_timeout, http_write_timeout,
 		       http_idle_timeout, COALESCE(upstream_keepalive_timeout,0), COALESCE(server_tokens_hidden,FALSE),
-		       COALESCE(access_log_json,TRUE), COALESCE(access_log_format,''), COALESCE(proxy_dial_timeout,0),
+		       COALESCE(access_log_json,FALSE), COALESCE(access_log_format,''), COALESCE(proxy_dial_timeout,0),
 		       COALESCE(proxy_response_header_timeout,0), COALESCE(proxy_read_timeout,0), COALESCE(proxy_write_timeout,0), COALESCE(proxy_stream_timeout,0), COALESCE(proxy_flush_interval,0), COALESCE(proxy_stream_close_delay,0)
 		FROM global_config WHERE id = 1
 	`, db.DefaultCaddyLogLevel).Scan(&caddyLogLevel, &caddyLogSizeMB,
@@ -2701,6 +2717,14 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 				RequestBodyMaxSizeMB:           r.RequestBodyMaxSizeMB,
 				UpstreamKeepaliveTimeout:       r.UpstreamKeepaliveTimeout,
 				ServerTokensHidden:             r.ServerTokensHidden,
+				SecurityHeadersXContentTypeOptions:   r.SecurityHeadersXContentTypeOptions,
+				SecurityHeadersReferrerPolicy:        r.SecurityHeadersReferrerPolicy,
+				SecurityHeadersXFrameOptions:         r.SecurityHeadersXFrameOptions,
+				SecurityHeadersHSTSEnabled:           r.SecurityHeadersHSTSEnabled,
+				SecurityHeadersHSTSMaxAge:            r.SecurityHeadersHSTSMaxAge,
+				SecurityHeadersHSTSIncludeSubdomains: r.SecurityHeadersHSTSIncludeSubdomains,
+				SecurityHeadersCSPMode:               r.SecurityHeadersCSPMode,
+				SecurityHeadersCSPValue:              r.SecurityHeadersCSPValue,
 				NTLMCompatible:                 r.NTLMCompatible,
 				UpstreamForceHTTP1:             r.UpstreamForceHTTP1,
 				ForwardAuthEnabled:             r.ForwardAuthEnabled,
@@ -2816,15 +2840,16 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 		emittedSynthetic := make(map[string]struct{})
 		for _, ru := range rules {
 			r := ru.rule
-			// nil 上下文门必须在两个拦截页构建器之前——二者内部直接
-			// 解引用 securityCtx.blockPageByID（policiesForRule 虽支持 nil，但
-			// 页面查找不支持）。当前生产路径 loadSecurityPolicyContext 失败即
-			// generationFailure（ctx 恒非 nil），此门是未来调用点的 fail-safe。
-			if securityCtx == nil {
-				continue
+			var defaultErrorRoutes []map[string]interface{}
+			if securityCtx != nil {
+				defaultErrorRoutes = buildBlockPageErrorRoute(r.CaddyID, splitAndTrim(r.Domain), securityCtx)
 			}
 			for _, route := range buildBlockPageErrorRoute(r.CaddyID, splitAndTrim(r.Domain), securityCtx) {
 				errorRoutes = append(errorRoutes, route)
+			}
+			// nil 上下文仅跳过策略页/合成码归因；默认 403 安全头已在上方处理。
+			if securityCtx == nil {
+				continue
 			}
 			// 阶段 1/阶段 3 的 deny 中断按策略身份归因：逐策略合成码（483+）
 			// 路由无 host 键（合成码只可能由绑定该策略的规则段产生，同 server
@@ -3619,6 +3644,14 @@ type SingleRuleConfig struct {
 	RequestBodyMaxSizeMB     int
 	UpstreamKeepaliveTimeout int
 	ServerTokensHidden       int
+	SecurityHeadersXContentTypeOptions   string
+	SecurityHeadersReferrerPolicy        string
+	SecurityHeadersXFrameOptions         string
+	SecurityHeadersHSTSEnabled           int
+	SecurityHeadersHSTSMaxAge            int
+	SecurityHeadersHSTSIncludeSubdomains int
+	SecurityHeadersCSPMode               string
+	SecurityHeadersCSPValue              string
 	NTLMCompatible           int
 	UpstreamForceHTTP1       int
 	// 认证网关四件套（forward_auth）：渲染消费全部列（buildHTTPHandleChain
@@ -3727,12 +3760,7 @@ func resolveRuleOverrides(rule SingleRuleConfig) (requestBodyMaxSizeMB int, upst
 		upstreamKeepalive = rule.GlobalUpstreamKeepaliveTimeout
 	}
 
-	hideServer = rule.GlobalServerTokensHidden
-	if rule.ServerTokensHidden == 1 {
-		hideServer = true
-	} else if rule.ServerTokensHidden == 2 {
-		hideServer = false
-	}
+	hideServer = resolveServerTokensHidden(rule)
 
 	return requestBodyMaxSizeMB, upstreamKeepalive, hideServer, nil
 }
@@ -3849,6 +3877,17 @@ func GenerateSingleRuleCaddyConfig(rule SingleRuleConfig) map[string]interface{}
 		server := map[string]interface{}{
 			"listen": []string{fmt.Sprintf(":%d", rule.ListenPort)},
 			"routes": routeValues,
+		}
+		// 无自定义拦截页的默认 403 也要获得本规则安全头。错误链不接受
+		// deferred 操作；Server 删除不扩散到这一此前不处理的新响应面。
+		errorHeaders, errorHeadersErr := responseSecurityHeadersHandlerWithTiming(rule, false, false)
+		if errorHeadersErr != nil {
+			return map[string]interface{}{"error": errorHeadersErr}
+		}
+		if errorHeaders != nil {
+			server["errors"] = map[string]interface{}{"routes": []interface{}{
+				newDefaultSecurityHeaderErrorRoute(splitAndTrim(rule.Domain), errorHeaders),
+			}}
 		}
 
 		// 与全量渲染同判据：引擎 auto-HTTPS 一律关闭（证书签发/续期由
@@ -4037,6 +4076,19 @@ func generateHTTPRouteObjects(rule SingleRuleConfig, securityCtx ...*securityPol
 			// 链首补 lb_rule_metrics 纯计数——指标不属于
 			// 安全链，不修时规则全量流量指标漏计该类路径流量（指标页失真）。
 			if pathRule.ResponseMode == "static" || pathRule.ResponseMode == "redirect" {
+				// 只有新安全头激活才扩到直返/跳转；Server 隐藏单独开启时
+				// 保持既有 metrics+static_response 两节点形态。
+				responseHeaders, responseHeadersErr := responseSecurityHeadersHandler(rule, false)
+				if responseHeadersErr != nil {
+					return nil, nil, responseHeadersErr
+				}
+				staticHandlers := []interface{}{
+					map[string]interface{}{"handler": "lb_rule_metrics", "rule": rule.CaddyID},
+				}
+				if responseHeaders != nil {
+					staticHandlers = append(staticHandlers, responseHeaders)
+				}
+				staticHandlers = append(staticHandlers, buildStaticResponseHandler(pathRule))
 				staticRoute := map[string]interface{}{
 					"match": []interface{}{map[string]interface{}{"host": domainHosts, "path": pathMatcherSpecs(pathRule)}},
 					"handle": []interface{}{
@@ -4440,7 +4492,7 @@ func buildBlockPageErrorRoute(ruleCaddyID string, domainHosts []string, security
 	// "interruption triggered" 中断，共用本子句 → 品牌拦截页按策略配置状态码
 	// 渲染（v2.2.0 GeoIP 改走 coraza 后不再有独立的 "GeoIP blocked" 中断形态，
 	// 逐策略 geoip 状态码并集子句随之移除）。
-	expression := "({http.error.status_code} == 403 && {http.error.message} == 'interruption triggered')"
+	expression := securityInterruption403Expression
 	return buildDualBlockPageRoutes(map[string]interface{}{
 		"host":       domainHosts,
 		"expression": expression,
@@ -5126,15 +5178,16 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 		proxyRequestHeaders["set"] = map[string]interface{}{"Host": []string{rule.HostHeader}}
 	}
 	proxyConfig["headers"] = map[string]interface{}{"request": proxyRequestHeaders}
-	if effectiveServerTokensHidden {
-		handleChain = append(handleChain, map[string]interface{}{
-			"handler": "headers",
-			// deferred 必须为 true：非 deferred 的 response 头操作在路由调度阶段
-			// （reverse_proxy 执行之前）应用，reverseproxy 的 copyHeader 复制上游
-			// 响应头时会把上游的 Server 头重新写回，隐藏永远不生效；deferred 使
-			// 删除推迟到上游响应写入之后（Caddy v2.11.4 headers.go + reverseproxy.go）。
-			"response": map[string]interface{}{"deferred": true, "delete": []string{"Server"}},
-		})
+	responseHeaders, responseHeadersErr := responseSecurityHeadersHandler(rule, effectiveServerTokensHidden)
+	if responseHeadersErr != nil {
+		return nil, responseHeadersErr
+	}
+	if responseHeaders != nil {
+		// deferred 必须为 true：非 deferred 的 response 头操作在路由调度阶段
+		// （reverse_proxy 执行之前）应用，reverseproxy 的 copyHeader 复制上游
+		// 响应头时会覆盖此前的 set/delete；deferred 使全部操作推迟到上游响应
+		// 写入之后（Caddy v2.11.4 headers.go + reverseproxy.go）。
+		handleChain = append(handleChain, responseHeaders)
 	}
 	// 逐上游回源域名（2026-10-10）：内建 http.handlers.map 晚绑定查表——Source
 	// {http.reverse_proxy.upstream.hostport} 在占位符被使用时才求值（map.go:138），

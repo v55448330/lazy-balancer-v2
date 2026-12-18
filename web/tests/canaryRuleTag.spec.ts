@@ -4,7 +4,7 @@
 //    单源，DS-TG-9），并在包级 meta 行给试点计数——授权页云端内容卡已拆（DS-P-10），
 //    试点语义只在策略编辑器可见。
 // 2. 包 meta 行带更新日期（版本/条数/更新日期三项齐备）。
-// 3. 云端情报库版本归属 IP 名单选择处：引用名单选择下方一行
+// 3. 云端情报库版本归属 IP 访问控制步骤：独立状态区展示全局生效与
 //    「云端情报库 {version}：一级 {tier1} 条，二级 {tier2} 条」，数据源 GET /license 的 ip_feed。
 //
 // 红于旧代码的判据：旧代码 rulePackMeta 无 {date} 参数、canaryTag/rulePackCanaryCount/
@@ -54,15 +54,17 @@ test('包 meta 行：版本 + 条数 + 更新日期三项齐备（date 参数化
   assert.ok(enWaf.rulePackMeta.includes('updated {date}'), 'en meta 行带更新日期')
 })
 
-test('云端情报库版本：归属引用名单选择处（信任 + 访问控制两处），数据源 GET /license', () => {
+test('云端情报库版本：IP 访问控制步骤使用独立全局状态区，数据源 GET /license', () => {
   const src = view()
   assert.ok(src.includes("request.get<APIResponse<LicenseOverview>>('/license', { silent: true })"))
   assert.match(src, /rulePackIpFeed\.value = res\.data\?\.ip_feed/, 'ip_feed 随目录一次取回')
   assert.match(src, /rulePackCloudFeedLicensed\.value = licenseFeatureEnabled\(res\.data, 'commercial_ip'\)/, 'commercial_ip 统一授权目录门')
   assert.match(src, /common\.cloudFeedLine/, '版本行词条')
-  // 两处引用名单选择各挂一行（信任名单步骤 + IP 访问控制步骤）
-  const lines = [...src.matchAll(/<FormNote v-if="cloudFeedLine" block scope="field">/g)].length
-  assert.equal(lines, 2, `引用名单下方版本行应恰两处，实际 ${lines}`)
+  const acl = section(src, 'currentStep === WIZARD_STEP.IP_ACL', 'currentStep === WIZARD_STEP.CC')
+  assert.match(acl, /data-testid="managed-ip-feed-status"/)
+  assert.match(acl, /cloudFeedGlobalLabel/)
+  assert.match(acl, /:hint="cloudFeedScopeLine"/)
+  assert.equal([...src.matchAll(/<FormNote v-if="cloudFeedLine" block scope="field">/g)].length, 0, '不得再退回名单选择器下的微弱版本行')
   assert.equal(zhCommon.cloudFeedLine, '云端情报库 {version}：一级 {tier1} 条，二级 {tier2} 条')
   assert.ok(enCommon.cloudFeedLine?.includes('Cloud intel feed {version}'), 'en 版本行在位')
 })

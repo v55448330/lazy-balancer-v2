@@ -716,6 +716,14 @@ func createTables() error {
 		request_body_max_size_mb INTEGER DEFAULT 0,
 		upstream_keepalive_timeout INTEGER DEFAULT 0,
 		server_tokens_hidden INTEGER DEFAULT 0,
+		security_headers_x_content_type_options TEXT NOT NULL DEFAULT 'off',
+		security_headers_referrer_policy TEXT NOT NULL DEFAULT 'off',
+		security_headers_x_frame_options TEXT NOT NULL DEFAULT 'off',
+		security_headers_hsts_enabled INTEGER NOT NULL DEFAULT 0,
+		security_headers_hsts_max_age INTEGER NOT NULL DEFAULT 0,
+		security_headers_hsts_include_subdomains INTEGER NOT NULL DEFAULT 0,
+		security_headers_csp_mode TEXT NOT NULL DEFAULT 'off',
+		security_headers_csp_value TEXT NOT NULL DEFAULT '',
 		-- 规则级 NTLM 兼容开关（2026-10-12）：仅 HTTP 语义，1=按 NTLM 兼容形态
 		-- 渲染（保存门强制 strategy=cookie）；TCP 规则携带即 400。
 		ntlm_compatible INTEGER NOT NULL DEFAULT 0,
@@ -886,7 +894,7 @@ func createTables() error {
 		audit_log_size_mb INTEGER DEFAULT 10,
 		caddy_apply_error TEXT DEFAULT '',
 	runtime_log_size_mb INTEGER DEFAULT 100,
-		access_log_json BOOLEAN DEFAULT TRUE,
+		access_log_json BOOLEAN DEFAULT FALSE,
 		access_log_format TEXT DEFAULT '',
 		audit_retention_months INTEGER DEFAULT 3,
 		jwt_expire_minutes INTEGER DEFAULT ` + fmt.Sprint(DefaultJWTExpireMinutes) + `,
@@ -1647,7 +1655,7 @@ var newColumnsRegistry = map[string]string{
 	"global_config.admin_tls_mode":                         "VARCHAR(20) DEFAULT 'selfsigned'",
 	"global_config.admin_tls_cert":                         "TEXT DEFAULT ''",
 	"global_config.admin_tls_key":                          "TEXT DEFAULT ''",
-	"global_config.access_log_json":                        "BOOLEAN DEFAULT TRUE",
+	"global_config.access_log_json":                        "BOOLEAN DEFAULT FALSE",
 	"global_config.access_log_format":                      "TEXT DEFAULT ''",
 	"global_config.audit_retention_months":                 "INTEGER DEFAULT 3",
 	"global_config.jwt_expire_minutes":                     fmt.Sprintf("INTEGER DEFAULT %d", DefaultJWTExpireMinutes),
@@ -5569,6 +5577,51 @@ func migrateLbRulesPrimaryKey() error {
 	}
 
 	if err := withTableRebuild(context.Background(), "lb_rules", func(tx *sql.Tx) error {
+		// 旧源表可能尚无任何响应安全头列（直接调用迁移/史前备份形态），
+		// INSERT...SELECT 不得引用不存在的源列。源列存在时保留真实值（NULL 仍
+		// 归默认），缺失时才 SELECT 与 fresh DDL 一致的字面默认。
+		sourceColumnRows, err := tx.Query("SELECT name FROM pragma_table_info('lb_rules')")
+		if err != nil {
+			return fmt.Errorf("failed to inspect legacy lb_rules columns: %w", err)
+		}
+		sourceColumns := map[string]struct{}{}
+		for sourceColumnRows.Next() {
+			var name string
+			if err := sourceColumnRows.Scan(&name); err != nil {
+				_ = sourceColumnRows.Close()
+				return fmt.Errorf("failed to scan legacy lb_rules column: %w", err)
+			}
+			sourceColumns[name] = struct{}{}
+		}
+		if err := sourceColumnRows.Err(); err != nil {
+			_ = sourceColumnRows.Close()
+			return fmt.Errorf("failed to iterate legacy lb_rules columns: %w", err)
+		}
+		if err := sourceColumnRows.Close(); err != nil {
+			return fmt.Errorf("failed to close legacy lb_rules columns: %w", err)
+		}
+		securityHeaderColumns := []struct {
+			name     string
+			fallback string
+		}{
+			{"security_headers_x_content_type_options", "'off'"},
+			{"security_headers_referrer_policy", "'off'"},
+			{"security_headers_x_frame_options", "'off'"},
+			{"security_headers_hsts_enabled", "0"},
+			{"security_headers_hsts_max_age", "0"},
+			{"security_headers_hsts_include_subdomains", "0"},
+			{"security_headers_csp_mode", "'off'"},
+			{"security_headers_csp_value", "''"},
+		}
+		securityHeaderProjection := make([]string, 0, len(securityHeaderColumns))
+		for _, column := range securityHeaderColumns {
+			expression := column.fallback
+			if _, exists := sourceColumns[column.name]; exists {
+				expression = fmt.Sprintf("COALESCE(%s,%s)", column.name, column.fallback)
+			}
+			securityHeaderProjection = append(securityHeaderProjection, expression)
+		}
+		securityHeaderCopyProjection := strings.Join(securityHeaderProjection, ",\n")
 		// 两条临时表同属本重建（lb_rules 与 upstreams）；旧构建残留的任一
 		// 同名表都会让 CREATE 报 already exists。逐表按各自主表裁决数据副本
 		// 风险——两张残留表的主表不同，不能共用 lb_rules 的空判据。
@@ -5597,7 +5650,7 @@ func migrateLbRulesPrimaryKey() error {
 			return fmt.Errorf("failed to count orphan upstreams before lb_rules primary key migration: %w", err)
 		}
 		// Create new lb_rules table with caddy_id as primary key
-		_, err := tx.Exec(`
+		_, err = tx.Exec(`
 		CREATE TABLE lb_rules_new (
 			id INTEGER,
 			name VARCHAR(100) NOT NULL,
@@ -5626,6 +5679,14 @@ func migrateLbRulesPrimaryKey() error {
 			request_body_max_size_mb INTEGER DEFAULT 0,
 			upstream_keepalive_timeout INTEGER DEFAULT 0,
 			server_tokens_hidden INTEGER DEFAULT 0,
+			security_headers_x_content_type_options TEXT NOT NULL DEFAULT 'off',
+			security_headers_referrer_policy TEXT NOT NULL DEFAULT 'off',
+			security_headers_x_frame_options TEXT NOT NULL DEFAULT 'off',
+			security_headers_hsts_enabled INTEGER NOT NULL DEFAULT 0,
+			security_headers_hsts_max_age INTEGER NOT NULL DEFAULT 0,
+			security_headers_hsts_include_subdomains INTEGER NOT NULL DEFAULT 0,
+			security_headers_csp_mode TEXT NOT NULL DEFAULT 'off',
+			security_headers_csp_value TEXT NOT NULL DEFAULT '',
 			-- 与 fresh CREATE 同步携带（ensureNewColumns 已加列，陈旧 DDL 会把列
 			-- 连同值一并丢弃——先例）。
 			ntlm_compatible INTEGER NOT NULL DEFAULT 0,
@@ -5686,7 +5747,11 @@ func migrateLbRulesPrimaryKey() error {
 			health_check_path, health_check_interval, health_check_timeout,
 			health_check_unhealthy_threshold, health_check_healthy_threshold,
 			enable_active_health_check, tcp_health_check_port, tcp_proxy_protocol, tcp_try_duration, tcp_try_interval,
-			request_body_max_size_mb, upstream_keepalive_timeout, server_tokens_hidden, ntlm_compatible, upstream_force_http1,
+			request_body_max_size_mb, upstream_keepalive_timeout, server_tokens_hidden,
+			security_headers_x_content_type_options, security_headers_referrer_policy, security_headers_x_frame_options,
+			security_headers_hsts_enabled, security_headers_hsts_max_age, security_headers_hsts_include_subdomains,
+			security_headers_csp_mode, security_headers_csp_value,
+			ntlm_compatible, upstream_force_http1,
 			forward_auth_enabled, forward_auth_upstream, forward_auth_uri, forward_auth_copy_headers,
 			custom_routes_enabled,
 			proxy_dial_timeout, proxy_response_header_timeout, proxy_read_timeout, proxy_write_timeout, proxy_stream_timeout, proxy_flush_interval, proxy_stream_close_delay,
@@ -5707,7 +5772,9 @@ func migrateLbRulesPrimaryKey() error {
 			COALESCE(health_check_unhealthy_threshold,` + fmt.Sprint(DefaultHealthCheckUnhealthyThreshold) + `),
 			COALESCE(health_check_healthy_threshold,` + fmt.Sprint(DefaultHealthCheckHealthyThreshold) + `),
 			enable_active_health_check, tcp_health_check_port, tcp_proxy_protocol, tcp_try_duration, COALESCE(tcp_try_interval,` + fmt.Sprint(DefaultTCPTryInterval) + `),
-			request_body_max_size_mb, upstream_keepalive_timeout, server_tokens_hidden, COALESCE(ntlm_compatible,0), COALESCE(upstream_force_http1,0),
+			request_body_max_size_mb, upstream_keepalive_timeout, server_tokens_hidden,
+			` + securityHeaderCopyProjection + `,
+			COALESCE(ntlm_compatible,0), COALESCE(upstream_force_http1,0),
 			COALESCE(forward_auth_enabled,0), COALESCE(forward_auth_upstream,''), COALESCE(forward_auth_uri,''), COALESCE(forward_auth_copy_headers,''),
 			COALESCE(custom_routes_enabled,0),
 			COALESCE(proxy_dial_timeout,0), COALESCE(proxy_response_header_timeout,0), COALESCE(proxy_read_timeout,0), COALESCE(proxy_write_timeout,0), COALESCE(proxy_stream_timeout,0), COALESCE(proxy_flush_interval,0), COALESCE(proxy_stream_close_delay,0),
@@ -6233,6 +6300,9 @@ const tcpDeadFieldsStalePredicate = `protocol='tcp' AND (
 		COALESCE(host_header,'')<>'' OR COALESCE(health_check_path,'')<>'' OR COALESCE(health_check_host,'')<>'' OR COALESCE(domain,'')<>''
 		OR COALESCE(enable_compress,-1)<>0 OR COALESCE(compress_types,'')<>''
 		OR COALESCE(request_body_max_size_mb,-1)<>0 OR COALESCE(upstream_keepalive_timeout,-1)<>0 OR COALESCE(server_tokens_hidden,-1)<>0 OR ntlm_compatible<>0 OR upstream_force_http1<>0
+		OR COALESCE(security_headers_x_content_type_options,'')<>'off' OR COALESCE(security_headers_referrer_policy,'')<>'off' OR COALESCE(security_headers_x_frame_options,'')<>'off'
+		OR COALESCE(security_headers_hsts_enabled,-1)<>0 OR COALESCE(security_headers_hsts_max_age,-1)<>0 OR COALESCE(security_headers_hsts_include_subdomains,-1)<>0
+		OR COALESCE(security_headers_csp_mode,'')<>'off' OR security_headers_csp_value IS NULL OR security_headers_csp_value<>''
 		OR proxy_dial_timeout<>0 OR proxy_response_header_timeout<>0 OR proxy_read_timeout<>0 OR proxy_write_timeout<>0 OR proxy_stream_timeout<>0 OR proxy_flush_interval<>0 OR proxy_stream_close_delay<>0
 		OR custom_routes_enabled=1 OR COALESCE(dynamic_dns,-1)<>0
 		OR COALESCE(strategy,'') IN ('cookie','')
@@ -6250,6 +6320,9 @@ const tcpDeadFieldsStalePredicate = `protocol='tcp' AND (
 const tcpDeadFieldsResetSetProjection = `UPDATE lb_rules SET
 	host_header='', health_check_path='', health_check_host='', domain='', enable_compress=0, compress_types='',
 	request_body_max_size_mb=0, upstream_keepalive_timeout=0, server_tokens_hidden=0, ntlm_compatible=0, upstream_force_http1=0,
+	security_headers_x_content_type_options='off', security_headers_referrer_policy='off', security_headers_x_frame_options='off',
+	security_headers_hsts_enabled=0, security_headers_hsts_max_age=0, security_headers_hsts_include_subdomains=0,
+	security_headers_csp_mode='off', security_headers_csp_value='',
 	proxy_dial_timeout=0, proxy_response_header_timeout=0, proxy_read_timeout=0, proxy_write_timeout=0, proxy_stream_timeout=0, proxy_flush_interval=0, proxy_stream_close_delay=0,
 	custom_routes_enabled=0, dynamic_dns=0,
 	strategy=CASE WHEN strategy='cookie' OR strategy='' OR strategy IS NULL THEN 'weighted_round_robin' ELSE strategy END,
@@ -6260,7 +6333,7 @@ const tcpDeadFieldsResetSetProjection = `UPDATE lb_rules SET
 // TCPRuleDeadFieldsResetSQL：TCP 行 HTTP 专属死值清零（HTTP 头/健康检查/
 // 压缩/请求体/NTLM/force_http1 + TLS 来源、跳转与材料 + 代理超时族七列 +
 // 自定义路由 + dynamic_dns + strategy(cookie/空串) + dns_family(ipv4)
-// + log_enabled，共 28 列 SET；规则级阶段页四列已停用（2026-11 裁定）故不入列）的 SQL 字面量单源——启动迁移（migrateTCPRuleDeadFields）
+// + log_enabled + 响应安全头八列，共 36 列 SET；规则级阶段页四列已停用（2026-11 裁定）故不入列）的 SQL 字面量单源——启动迁移（migrateTCPRuleDeadFields）
 // 与导入归一（handlers normalizeRuleRowsForTransport）共用本常量；此前跨包
 // 双份逐字镜像靠测试字符串 parity 维系，任一侧扩列漏同步即终态漂移。
 // WHERE 谓词与探测共用 tcpDeadFieldsStalePredicate（单一出处，禁止再抄第二份）。

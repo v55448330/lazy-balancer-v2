@@ -1,4 +1,4 @@
-// 规则库四个更新详情弹框（CRS / IP2Region / 威胁情报 / 爬虫地址）的日志工具行
+// 规则库五个更新详情弹框（CRS / IP2Region / 威胁情报 / 托管防护 / 爬虫地址）的日志工具行
 // （2026-12-02 用户裁定：日志持续自动刷新，允许关闭，参照任务日志弹框）：
 //   「更新日志」标题与日志面板之间必须有 DS-TL 两槽工具行——左「自动刷新」开关绑定
 //   该弹框的 autoRefresh，右 LogToolbarActions（复制 / 暂停）接到同一开关。
@@ -14,6 +14,7 @@ const dialogs = [
   { log: 'updateLog', auto: 'crsAutoRefresh' },
   { log: 'ip2regionUpdateLog', auto: 'ip2regionAutoRefresh' },
   { log: 'threatUpdateLog', auto: 'threatAutoRefresh' },
+  { log: 'managedDefenseUpdateLog', auto: 'managedDefenseLogAutoRefresh' },
   { log: 'crawlerUpdateLog', auto: 'crawlerAutoRefresh' },
 ]
 
@@ -25,7 +26,7 @@ const toolbarAfterHeader = (text: string, auto: string): boolean => {
   return between.includes('<div class="log-toolbar">') && between.includes(`v-model="${auto}"`) && between.includes(`:paused="!${auto}"`)
 }
 
-test('四个更新详情弹框的日志块都带两槽工具行（自动刷新开关 + 复制/暂停）', () => {
+test('五个更新详情弹框的日志块都带两槽工具行（自动刷新开关 + 复制/暂停）', () => {
   let cursor = 0
   for (const d of dialogs) {
     const chunk = page.slice(cursor)

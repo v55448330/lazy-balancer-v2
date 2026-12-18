@@ -178,6 +178,14 @@ type LbRule struct {
 	RequestBodyMaxSizeMB          int    `json:"request_body_max_size_mb"`
 	UpstreamKeepaliveTimeout      int    `json:"upstream_keepalive_timeout"`
 	ServerTokensHidden            int    `json:"server_tokens_hidden"` // 0=default, 1=hide, 2=show
+	SecurityHeadersXContentTypeOptions   string `json:"security_headers_x_content_type_options"`
+	SecurityHeadersReferrerPolicy        string `json:"security_headers_referrer_policy"`
+	SecurityHeadersXFrameOptions         string `json:"security_headers_x_frame_options"`
+	SecurityHeadersHSTSEnabled           int    `json:"security_headers_hsts_enabled"`
+	SecurityHeadersHSTSMaxAge            int    `json:"security_headers_hsts_max_age"`
+	SecurityHeadersHSTSIncludeSubdomains int    `json:"security_headers_hsts_include_subdomains"`
+	SecurityHeadersCSPMode               string `json:"security_headers_csp_mode"`
+	SecurityHeadersCSPValue              string `json:"security_headers_csp_value"`
 	// NTLM 兼容开关（2026-10-12）：1=按 NTLM 兼容形态渲染（保存门强制
 	// strategy=cookie）；仅 HTTP 语义，TCP 行恒 0。
 	NTLMCompatible     int `json:"ntlm_compatible"`
@@ -580,6 +588,14 @@ type CreateRuleRequest struct {
 	RequestBodyMaxSizeMB          int    `json:"request_body_max_size_mb"`
 	UpstreamKeepaliveTimeout      int    `json:"upstream_keepalive_timeout"`
 	ServerTokensHidden            int    `json:"server_tokens_hidden"` // 0=default, 1=hide, 2=show
+	SecurityHeadersXContentTypeOptions   string `json:"security_headers_x_content_type_options"`
+	SecurityHeadersReferrerPolicy        string `json:"security_headers_referrer_policy"`
+	SecurityHeadersXFrameOptions         string `json:"security_headers_x_frame_options"`
+	SecurityHeadersHSTSEnabled           int    `json:"security_headers_hsts_enabled"`
+	SecurityHeadersHSTSMaxAge            int    `json:"security_headers_hsts_max_age"`
+	SecurityHeadersHSTSIncludeSubdomains int    `json:"security_headers_hsts_include_subdomains"`
+	SecurityHeadersCSPMode               string `json:"security_headers_csp_mode"`
+	SecurityHeadersCSPValue              string `json:"security_headers_csp_value"`
 	NTLMCompatible                int    `json:"ntlm_compatible"`      // 0=off, 1=NTLM 兼容形态（要求 strategy=cookie）
 	UpstreamForceHTTP1            int    `json:"upstream_force_http1"` // 通用列：1=上游强制 HTTP/1.1（https 上游禁 ALPN h2）
 	// 认证网关四件套（仅 HTTP；enabled=1 时保存门强制 upstream 齐备，
@@ -672,6 +688,14 @@ type UpdateRuleRequest struct {
 	RequestBodyMaxSizeMB     *int  `json:"request_body_max_size_mb"`
 	UpstreamKeepaliveTimeout *int  `json:"upstream_keepalive_timeout"`
 	ServerTokensHidden       *int  `json:"server_tokens_hidden"` // 0=default, 1=hide, 2=show
+	SecurityHeadersXContentTypeOptions   *string `json:"security_headers_x_content_type_options"`
+	SecurityHeadersReferrerPolicy        *string `json:"security_headers_referrer_policy"`
+	SecurityHeadersXFrameOptions         *string `json:"security_headers_x_frame_options"`
+	SecurityHeadersHSTSEnabled           *int    `json:"security_headers_hsts_enabled"`
+	SecurityHeadersHSTSMaxAge            *int    `json:"security_headers_hsts_max_age"`
+	SecurityHeadersHSTSIncludeSubdomains *int    `json:"security_headers_hsts_include_subdomains"`
+	SecurityHeadersCSPMode               *string `json:"security_headers_csp_mode"`
+	SecurityHeadersCSPValue              *string `json:"security_headers_csp_value"`
 	// NTLM 兼容开关：指针化——省略（nil）=保留原值，显式 0=关闭。
 	NTLMCompatible     *int `json:"ntlm_compatible"`
 	UpstreamForceHTTP1 *int `json:"upstream_force_http1"`

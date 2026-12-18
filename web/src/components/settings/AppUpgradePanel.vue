@@ -5,13 +5,14 @@
       <el-button size="small" :loading="preflighting" :disabled="disabled || active || starting" @click="runPreflight">
         {{ t('app.settings.appUpgrade.preflightBtn') }}
       </el-button>
+      <slot name="actions" />
     </template>
 
     <el-alert v-if="loadFailed" type="error" :closable="false" show-icon :title="t('app.settings.appUpgrade.loadFailed')" />
     <el-alert v-if="actionErrorKey" type="error" :closable="false" show-icon :title="localizedKey(actionErrorKey)" class="upgrade-alert" />
 
     <div class="upgrade-summary" aria-live="polite">
-      <FormRow class="upgrade-current-row" :label="t('app.settings.appUpgrade.currentVersion')">
+      <FormRow :label="t('app.settings.appUpgrade.currentVersion')">
         <div class="upgrade-current">
           <StatusTag tone="info">{{ currentVersion || overview.release.current_version || status.current_version || '—' }}</StatusTag>
           <StatusTag v-if="editionLabel" :tone="licenseEditionTone(edition, editionActive)">{{ editionLabel }}</StatusTag>
@@ -163,8 +164,7 @@ onUnmounted(() => polling.stop())
 </script>
 
 <style scoped>
-.upgrade-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; padding: 4px 0; }
-.upgrade-current-row { grid-column: 1 / -1; }
+.upgrade-summary { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px 0; }
 .upgrade-current { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .upgrade-alert { margin-top: 12px; }
 .upgrade-preflight { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
@@ -172,5 +172,4 @@ onUnmounted(() => polling.stop())
 .upgrade-checks { margin: 8px 0 16px; }
 .upgrade-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .upgrade-actions .el-button + .el-button { margin-left: 0; }
-@media (max-width: 640px) { .upgrade-summary { grid-template-columns: minmax(0, 1fr); } }
 </style>

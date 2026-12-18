@@ -55,6 +55,14 @@ var lbRuleColumnSpecs = []lbRuleColumnSpec{
 	{"request_body_max_size_mb", "COALESCE(request_body_max_size_mb,0)"},
 	{"upstream_keepalive_timeout", "COALESCE(upstream_keepalive_timeout,0)"},
 	{"server_tokens_hidden", "COALESCE(server_tokens_hidden,0)"},
+	{"security_headers_x_content_type_options", "COALESCE(security_headers_x_content_type_options,'off')"},
+	{"security_headers_referrer_policy", "COALESCE(security_headers_referrer_policy,'off')"},
+	{"security_headers_x_frame_options", "COALESCE(security_headers_x_frame_options,'off')"},
+	{"security_headers_hsts_enabled", "COALESCE(security_headers_hsts_enabled,0)"},
+	{"security_headers_hsts_max_age", "COALESCE(security_headers_hsts_max_age,0)"},
+	{"security_headers_hsts_include_subdomains", "COALESCE(security_headers_hsts_include_subdomains,0)"},
+	{"security_headers_csp_mode", "COALESCE(security_headers_csp_mode,'off')"},
+	{"security_headers_csp_value", "COALESCE(security_headers_csp_value,'')"},
 	{"ntlm_compatible", "COALESCE(ntlm_compatible,0)"},
 	{"upstream_force_http1", "COALESCE(upstream_force_http1,0)"},
 	{"forward_auth_enabled", "COALESCE(forward_auth_enabled,0)"},
@@ -193,6 +201,22 @@ func lbRuleWriteValue(rule *models.LbRule, column string) any {
 		return rule.UpstreamKeepaliveTimeout
 	case "server_tokens_hidden":
 		return rule.ServerTokensHidden
+	case "security_headers_x_content_type_options":
+		return rule.SecurityHeadersXContentTypeOptions
+	case "security_headers_referrer_policy":
+		return rule.SecurityHeadersReferrerPolicy
+	case "security_headers_x_frame_options":
+		return rule.SecurityHeadersXFrameOptions
+	case "security_headers_hsts_enabled":
+		return rule.SecurityHeadersHSTSEnabled
+	case "security_headers_hsts_max_age":
+		return rule.SecurityHeadersHSTSMaxAge
+	case "security_headers_hsts_include_subdomains":
+		return rule.SecurityHeadersHSTSIncludeSubdomains
+	case "security_headers_csp_mode":
+		return rule.SecurityHeadersCSPMode
+	case "security_headers_csp_value":
+		return rule.SecurityHeadersCSPValue
 	case "ntlm_compatible":
 		return rule.NTLMCompatible
 	case "upstream_force_http1":

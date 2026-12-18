@@ -102,8 +102,8 @@ test('校验失败统一经 failStep：先切步骤再提示；nextStep 不再�
   assert.ok(switchAt >= 0 && failStep.indexOf('toast.') > switchAt, '必须先切到出错步骤再提示')
   const next = section(page, 'const nextStep = ', 'const prevStep = ')
   assert.doesNotMatch(next, /ElMessage\.(?:warning|error)\(/, '步进校验失败必须走 failStep')
-  assert.equal(count(next, 'failStep('), 15, '步进门的 15 处失败出口全部经 failStep')
-  assert.equal(count(next, 'failStep(WIZARD_STEP.ADVANCED, '), 1)
+  assert.equal(count(next, 'failStep('), 16, '步进门的 16 处失败出口全部经 failStep')
+  assert.equal(count(next, 'failStep(WIZARD_STEP.ADVANCED, '), 2)
 })
 
 test('提交门：按出错字段所在步骤归位，每个失败出口都复位 saving 再 return', () => {

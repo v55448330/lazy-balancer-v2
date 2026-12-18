@@ -680,6 +680,13 @@ export default {
         },
           "siteCoord": "纬度 {lat} · 经度 {lng}",
         "title": "基础设置",
+        "groups": {
+          "logRetention": "日志与保留",
+          "loginRegion": "登录与区域",
+          "threatScreen": "威胁大屏",
+          "downloadToken": "下载与令牌",
+          "securityAccess": "安全与访问"
+        },
         "log": {
           "appLogLevel": "日志级别",
           "appLogLevelHint": "控制 Lazy Balancer 自身日志详细程度",

@@ -409,7 +409,7 @@ func (h *Handlers) GetConfig(c *gin.Context) {
 		       COALESCE(task_log_size_mb,?) as task_log_size_mb,
 		       COALESCE(audit_log_size_mb,?) as audit_log_size_mb,
 		       COALESCE(runtime_log_size_mb,?) as runtime_log_size_mb,
-		       COALESCE(access_log_json,TRUE) as access_log_json,
+		       COALESCE(access_log_json,FALSE) as access_log_json,
 	       COALESCE(access_log_format,'') as access_log_format,
 	       COALESCE(audit_retention_months,?) as audit_retention_months,
 	       COALESCE(jwt_expire_minutes,?) as jwt_expire_minutes,

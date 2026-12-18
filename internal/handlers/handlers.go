@@ -783,6 +783,14 @@ type rulePayloadInput struct {
 	RequestBodyMaxSizeMB          int
 	UpstreamKeepaliveTimeout      int
 	ServerTokensHidden            int
+	SecurityHeadersXContentTypeOptions   string
+	SecurityHeadersReferrerPolicy        string
+	SecurityHeadersXFrameOptions         string
+	SecurityHeadersHSTSEnabled           int
+	SecurityHeadersHSTSMaxAge            int
+	SecurityHeadersHSTSIncludeSubdomains int
+	SecurityHeadersCSPMode               string
+	SecurityHeadersCSPValue              string
 	BlockPageStage1ID             int
 	BlockPageStage1Status         int
 	BlockPageStage3ID             int
@@ -933,6 +941,14 @@ func (h *Handlers) validateRulePayloadBeforeSave(req interface{}) error {
 		data.RequestBodyMaxSizeMB = r.RequestBodyMaxSizeMB
 		data.UpstreamKeepaliveTimeout = r.UpstreamKeepaliveTimeout
 		data.ServerTokensHidden = r.ServerTokensHidden
+		data.SecurityHeadersXContentTypeOptions = r.SecurityHeadersXContentTypeOptions
+		data.SecurityHeadersReferrerPolicy = r.SecurityHeadersReferrerPolicy
+		data.SecurityHeadersXFrameOptions = r.SecurityHeadersXFrameOptions
+		data.SecurityHeadersHSTSEnabled = r.SecurityHeadersHSTSEnabled
+		data.SecurityHeadersHSTSMaxAge = r.SecurityHeadersHSTSMaxAge
+		data.SecurityHeadersHSTSIncludeSubdomains = r.SecurityHeadersHSTSIncludeSubdomains
+		data.SecurityHeadersCSPMode = r.SecurityHeadersCSPMode
+		data.SecurityHeadersCSPValue = r.SecurityHeadersCSPValue
 		data.BlockPageStage1ID = r.BlockPageStage1ID
 		data.BlockPageStage1Status = r.BlockPageStage1Status
 		data.BlockPageStage3ID = r.BlockPageStage3ID
@@ -987,6 +1003,30 @@ func (h *Handlers) validateRulePayloadBeforeSave(req interface{}) error {
 		}
 		if r.ServerTokensHidden != nil {
 			data.ServerTokensHidden = *r.ServerTokensHidden
+		}
+		if r.SecurityHeadersXContentTypeOptions != nil {
+			data.SecurityHeadersXContentTypeOptions = *r.SecurityHeadersXContentTypeOptions
+		}
+		if r.SecurityHeadersReferrerPolicy != nil {
+			data.SecurityHeadersReferrerPolicy = *r.SecurityHeadersReferrerPolicy
+		}
+		if r.SecurityHeadersXFrameOptions != nil {
+			data.SecurityHeadersXFrameOptions = *r.SecurityHeadersXFrameOptions
+		}
+		if r.SecurityHeadersHSTSEnabled != nil {
+			data.SecurityHeadersHSTSEnabled = *r.SecurityHeadersHSTSEnabled
+		}
+		if r.SecurityHeadersHSTSMaxAge != nil {
+			data.SecurityHeadersHSTSMaxAge = *r.SecurityHeadersHSTSMaxAge
+		}
+		if r.SecurityHeadersHSTSIncludeSubdomains != nil {
+			data.SecurityHeadersHSTSIncludeSubdomains = *r.SecurityHeadersHSTSIncludeSubdomains
+		}
+		if r.SecurityHeadersCSPMode != nil {
+			data.SecurityHeadersCSPMode = *r.SecurityHeadersCSPMode
+		}
+		if r.SecurityHeadersCSPValue != nil {
+			data.SecurityHeadersCSPValue = *r.SecurityHeadersCSPValue
 		}
 		if r.BlockPageStage1ID != nil {
 			data.BlockPageStage1ID = *r.BlockPageStage1ID

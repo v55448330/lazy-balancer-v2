@@ -720,7 +720,7 @@ func (s *ClusterService) loadSnapshotGlobalSettings(ctx context.Context, store s
 	snapshot.BasicSettings.BrandingJSON = new(brandingJSON)
 	snapshot.CaddyConfig = &caddyConfig
 	if err := store.QueryRowContext(ctx, `SELECT COALESCE(caddy_log_level,?), COALESCE(caddy_log_size_mb,?),
-		COALESCE(access_log_json,1), COALESCE(access_log_format,''),
+		COALESCE(access_log_json,0), COALESCE(access_log_format,''),
 		COALESCE(request_body_max_size_mb,0), COALESCE(http_read_timeout,?), COALESCE(http_write_timeout,?), COALESCE(http_idle_timeout,?),
 		COALESCE(upstream_keepalive_timeout,0),
 		COALESCE(proxy_dial_timeout,0), COALESCE(proxy_response_header_timeout,0), COALESCE(proxy_read_timeout,0), COALESCE(proxy_write_timeout,0), COALESCE(proxy_stream_timeout,0), COALESCE(proxy_flush_interval,0), COALESCE(proxy_stream_close_delay,0),
@@ -1328,7 +1328,11 @@ func (s *ClusterService) snapshotRules(ctx context.Context, store snapshotStore)
 			&rule.Strategy, &rule.DynamicDNS, &rule.EnableDnsServer, &rule.DnsServer, &rule.DnsFamily,
 			&rule.HealthCheckPath, &rule.HealthCheckInterval, &rule.HealthCheckTimeout, &rule.HealthCheckUnhealthyThreshold, &rule.HealthCheckHealthyThreshold,
 			&rule.EnableActiveHealthCheck, &rule.TCPHealthCheckPort, &rule.TCPProxyProtocol, &rule.TCPTryDuration, &rule.TCPTryInterval,
-			&rule.RequestBodyMaxSizeMB, &rule.UpstreamKeepaliveTimeout, &rule.ServerTokensHidden, &rule.NTLMCompatible, &rule.UpstreamForceHTTP1,
+			&rule.RequestBodyMaxSizeMB, &rule.UpstreamKeepaliveTimeout, &rule.ServerTokensHidden,
+			&rule.SecurityHeadersXContentTypeOptions, &rule.SecurityHeadersReferrerPolicy, &rule.SecurityHeadersXFrameOptions,
+			&rule.SecurityHeadersHSTSEnabled, &rule.SecurityHeadersHSTSMaxAge, &rule.SecurityHeadersHSTSIncludeSubdomains,
+			&rule.SecurityHeadersCSPMode, &rule.SecurityHeadersCSPValue,
+			&rule.NTLMCompatible, &rule.UpstreamForceHTTP1,
 			&rule.ForwardAuthEnabled, &rule.ForwardAuthUpstream, &rule.ForwardAuthURI, &rule.ForwardAuthCopyHeaders,
 			&rule.CustomRoutesEnabled,
 			&rule.ProxyDialTimeout, &rule.ProxyResponseHeaderTimeout, &rule.ProxyReadTimeout, &rule.ProxyWriteTimeout, &rule.ProxyStreamTimeout, &rule.ProxyFlushInterval, &rule.ProxyStreamCloseDelay,

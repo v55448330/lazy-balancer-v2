@@ -72,6 +72,7 @@ func createRuleFeatures(req models.CreateRuleRequest) ruleFeatureInput {
 			enabledOriginDomains = append(enabledOriginDomains, u.OriginDomain)
 		}
 	}
+	securityHeadersEnableTLS := req.EnableTLS
 	return ruleFeatureInput{
 		Protocol:                     req.Protocol,
 		Strategy:                     req.Strategy,
@@ -132,6 +133,10 @@ func updateRuleFeatures(req models.UpdateRuleRequest, existing models.LbRule) ru
 	}
 	// 对非指针字段（handler 已在调用前完成 merge），直接使用 req 值。
 	// 对指针字段，nil 时用 existing 值，非 nil 时解引用。
+	securityHeadersEnableTLS := existing.EnableTLS
+	if req.EnableTLS != nil {
+		securityHeadersEnableTLS = *req.EnableTLS
+	}
 	input := ruleFeatureInput{
 		Protocol:                     existing.Protocol,
 		Strategy:                     req.Strategy,
@@ -244,6 +249,30 @@ func updateRuleFeatures(req models.UpdateRuleRequest, existing models.LbRule) ru
 	}
 	if req.UpstreamKeepaliveTimeout != nil {
 		input.UpstreamKeepaliveTimeout = *req.UpstreamKeepaliveTimeout
+	}
+	if req.SecurityHeadersXContentTypeOptions != nil {
+		input.SecurityHeadersXContentTypeOptions = *req.SecurityHeadersXContentTypeOptions
+	}
+	if req.SecurityHeadersReferrerPolicy != nil {
+		input.SecurityHeadersReferrerPolicy = *req.SecurityHeadersReferrerPolicy
+	}
+	if req.SecurityHeadersXFrameOptions != nil {
+		input.SecurityHeadersXFrameOptions = *req.SecurityHeadersXFrameOptions
+	}
+	if req.SecurityHeadersHSTSEnabled != nil {
+		input.SecurityHeadersHSTSEnabled = *req.SecurityHeadersHSTSEnabled
+	}
+	if req.SecurityHeadersHSTSMaxAge != nil {
+		input.SecurityHeadersHSTSMaxAge = *req.SecurityHeadersHSTSMaxAge
+	}
+	if req.SecurityHeadersHSTSIncludeSubdomains != nil {
+		input.SecurityHeadersHSTSIncludeSubdomains = *req.SecurityHeadersHSTSIncludeSubdomains
+	}
+	if req.SecurityHeadersCSPMode != nil {
+		input.SecurityHeadersCSPMode = *req.SecurityHeadersCSPMode
+	}
+	if req.SecurityHeadersCSPValue != nil {
+		input.SecurityHeadersCSPValue = *req.SecurityHeadersCSPValue
 	}
 	// 认证网关四件套：nil=沿用存量（handler 已预合并），显式值落库。
 	if req.ForwardAuthEnabled != nil {
@@ -398,6 +427,9 @@ func validateRuleFeatures(input ruleFeatureInput) error {
 	// 亦仅放行 http/tcp，存量 https 行由 db 迁移归一为 http+TLS。
 	if input.Protocol != "http" && input.Protocol != "tcp" {
 		return fmt.Errorf("协议仅支持 http 或 tcp")
+	}
+	if err := validateSecurityHeaderFeatures(input); err != nil {
+		return err
 	}
 	// strategy 白名单校验，非法值不再透传到 Caddy。
 	if err := validateStrategyForProtocol(input.Protocol, input.Strategy); err != nil {
@@ -1092,7 +1124,11 @@ var lbRuleColumns = fmt.Sprintf(`COALESCE(id,0), COALESCE(caddy_id,''), name, CO
 	COALESCE(dynamic_dns,0), COALESCE(enable_dns_server,0), COALESCE(dns_server,''), COALESCE(dns_family,'ipv4'),
 	COALESCE(health_check_path,''), COALESCE(health_check_interval,%d), COALESCE(health_check_timeout,%d), COALESCE(health_check_unhealthy_threshold,%d), COALESCE(health_check_healthy_threshold,%d),
 	COALESCE(enable_active_health_check,0), COALESCE(tcp_health_check_port,0), COALESCE(tcp_proxy_protocol,0), COALESCE(tcp_try_duration,0), COALESCE(tcp_try_interval,%d),
-	COALESCE(request_body_max_size_mb,0), COALESCE(upstream_keepalive_timeout,0), COALESCE(server_tokens_hidden,0), COALESCE(ntlm_compatible,0), COALESCE(upstream_force_http1,0),
+	COALESCE(request_body_max_size_mb,0), COALESCE(upstream_keepalive_timeout,0), COALESCE(server_tokens_hidden,0),
+	COALESCE(security_headers_x_content_type_options,'off'), COALESCE(security_headers_referrer_policy,'off'), COALESCE(security_headers_x_frame_options,'off'),
+	COALESCE(security_headers_hsts_enabled,0), COALESCE(security_headers_hsts_max_age,0), COALESCE(security_headers_hsts_include_subdomains,0),
+	COALESCE(security_headers_csp_mode,'off'), COALESCE(security_headers_csp_value,''),
+	COALESCE(ntlm_compatible,0), COALESCE(upstream_force_http1,0),
 	COALESCE(forward_auth_enabled,0), COALESCE(forward_auth_upstream,''), COALESCE(forward_auth_uri,''), COALESCE(forward_auth_copy_headers,''),
 	COALESCE(custom_routes_enabled,0),
 	COALESCE(proxy_dial_timeout,0), COALESCE(proxy_response_header_timeout,0), COALESCE(proxy_read_timeout,0), COALESCE(proxy_write_timeout,0), COALESCE(proxy_stream_timeout,0), COALESCE(proxy_flush_interval,0), COALESCE(proxy_stream_close_delay,0),
@@ -1119,7 +1155,11 @@ func scanLbRules(rows *sql.Rows) ([]models.LbRule, error) {
 			&dynamicDNS, &enableDnsServer, &r.DnsServer, &dnsFamily,
 			&r.HealthCheckPath, &r.HealthCheckInterval, &r.HealthCheckTimeout, &r.HealthCheckUnhealthyThreshold, &r.HealthCheckHealthyThreshold,
 			&enableActiveHealthCheck, &r.TCPHealthCheckPort, &r.TCPProxyProtocol, &r.TCPTryDuration, &r.TCPTryInterval,
-			&r.RequestBodyMaxSizeMB, &r.UpstreamKeepaliveTimeout, &r.ServerTokensHidden, &r.NTLMCompatible, &r.UpstreamForceHTTP1,
+			&r.RequestBodyMaxSizeMB, &r.UpstreamKeepaliveTimeout, &r.ServerTokensHidden,
+			&r.SecurityHeadersXContentTypeOptions, &r.SecurityHeadersReferrerPolicy, &r.SecurityHeadersXFrameOptions,
+			&r.SecurityHeadersHSTSEnabled, &r.SecurityHeadersHSTSMaxAge, &r.SecurityHeadersHSTSIncludeSubdomains,
+			&r.SecurityHeadersCSPMode, &r.SecurityHeadersCSPValue,
+			&r.NTLMCompatible, &r.UpstreamForceHTTP1,
 			&r.ForwardAuthEnabled, &forwardAuthUpstream, &forwardAuthURI, &forwardAuthCopyHeaders,
 			&r.CustomRoutesEnabled,
 			&r.ProxyDialTimeout, &r.ProxyResponseHeaderTimeout, &r.ProxyReadTimeout, &r.ProxyWriteTimeout, &r.ProxyStreamTimeout, &r.ProxyFlushInterval, &r.ProxyStreamCloseDelay,
@@ -1181,7 +1221,11 @@ var lbRuleReadProjectionColumnNames = []string{
 	"dynamic_dns", "enable_dns_server", "dns_server", "dns_family",
 	"health_check_path", "health_check_interval", "health_check_timeout", "health_check_unhealthy_threshold", "health_check_healthy_threshold",
 	"enable_active_health_check", "tcp_health_check_port", "tcp_proxy_protocol", "tcp_try_duration", "tcp_try_interval",
-	"request_body_max_size_mb", "upstream_keepalive_timeout", "server_tokens_hidden", "ntlm_compatible", "upstream_force_http1",
+	"request_body_max_size_mb", "upstream_keepalive_timeout", "server_tokens_hidden",
+	"security_headers_x_content_type_options", "security_headers_referrer_policy", "security_headers_x_frame_options",
+	"security_headers_hsts_enabled", "security_headers_hsts_max_age", "security_headers_hsts_include_subdomains",
+	"security_headers_csp_mode", "security_headers_csp_value",
+	"ntlm_compatible", "upstream_force_http1",
 	"forward_auth_enabled", "forward_auth_upstream", "forward_auth_uri", "forward_auth_copy_headers",
 	"custom_routes_enabled",
 	"proxy_dial_timeout", "proxy_response_header_timeout", "proxy_read_timeout", "proxy_write_timeout", "proxy_stream_timeout", "proxy_flush_interval", "proxy_stream_close_delay",
@@ -1521,6 +1565,9 @@ func validateStoredRuleProtocolFields(rule models.LbRule, includeMixedPool bool)
 		tcpDeadFieldReset(rule.Protocol, storedRuleTCPDeadFields(&rule))
 		rule.PathRules = []models.PathRule{}
 	}
+	if err := validateSecurityHeaderValues(rule.SecurityHeaderValues(), rule.Protocol, rule.EnableTLS); err != nil {
+		return err
+	}
 	if err := validateStrategyForProtocol(rule.Protocol, rule.Strategy); err != nil {
 		return &configValidationError{message: err.Error()}
 	}
@@ -1853,6 +1900,14 @@ func precheckRuleConfig(rule models.LbRule, globalBody int) services.SingleRuleC
 		TCPProxyProtocol:              rule.TCPProxyProtocol,
 		NTLMCompatible:                rule.NTLMCompatible,
 		UpstreamForceHTTP1:            rule.UpstreamForceHTTP1,
+		SecurityHeadersXContentTypeOptions:   rule.SecurityHeadersXContentTypeOptions,
+		SecurityHeadersReferrerPolicy:        rule.SecurityHeadersReferrerPolicy,
+		SecurityHeadersXFrameOptions:         rule.SecurityHeadersXFrameOptions,
+		SecurityHeadersHSTSEnabled:           rule.SecurityHeadersHSTSEnabled,
+		SecurityHeadersHSTSMaxAge:            rule.SecurityHeadersHSTSMaxAge,
+		SecurityHeadersHSTSIncludeSubdomains: rule.SecurityHeadersHSTSIncludeSubdomains,
+		SecurityHeadersCSPMode:               rule.SecurityHeadersCSPMode,
+		SecurityHeadersCSPValue:              rule.SecurityHeadersCSPValue,
 		ForwardAuthEnabled:            rule.ForwardAuthEnabled,
 		ForwardAuthUpstream:           rule.ForwardAuthUpstream,
 		ForwardAuthURI:                rule.ForwardAuthURI,

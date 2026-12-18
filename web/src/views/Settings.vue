@@ -30,6 +30,7 @@
         :revision="basicRevision"
       />
       <CaddyGlobalSettings
+        class="basic-settings-caddy-card"
         v-model:settings="settings"
         :config-loaded="configLoaded"
         :on-save="handleSaveCaddy"
@@ -54,7 +55,6 @@ import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { hasDirtySettingsForm, registerSettingsModelRevert, resetSettingsDraft, syncSettingsDraftIdentity } from '@/composables/useSettingsDraft'
 import { request } from '@/utils/api'
-import { DEFAULT_ACCESS_LOG_FORMAT } from '@/utils/caddyDefaults'
 import { normalizeTrafficSampleN } from '@/utils/threatFlowRules'
 import { displaySecurityEventsRetentionDays, displaySecurityEventsRowCap, displayThreatScreenMode } from '@/utils/configValues'
 import { settingsTabConsumesConfig, settingsTabDesc, settingsTabOfPage, settingsTabTitle, type SettingsTabId } from '@/utils/settingsPages'
@@ -113,8 +113,8 @@ const settings = ref<SettingsConfig>({
   server_tokens_hidden: false,
   task_log_size_mb: 10,
   runtime_log_size_mb: 100,
-  access_log_json: true,
-  access_log_format: DEFAULT_ACCESS_LOG_FORMAT,
+  access_log_json: false,
+  access_log_format: '',
   server_map_lat: 0,
   server_map_lon: 0,
   threat_screen_mode: 'map',
@@ -201,7 +201,7 @@ const applyCaddyKeys = (data: ConfigPayload) => {
   settings.value.proxy_flush_interval = data.proxy_flush_interval ?? 0
   settings.value.proxy_stream_close_delay = data.proxy_stream_close_delay ?? 0
   settings.value.server_tokens_hidden = data.server_tokens_hidden ?? false
-  settings.value.access_log_json = data.access_log_json ?? true
+  settings.value.access_log_json = data.access_log_json ?? false
   // 空格式需双向一致：DB 为空时 UI 同步清空，避免旧模板被下次保存写回 DB
   settings.value.access_log_format = data.access_log_format ?? ''
   // v2.3.x 受信代理（CDN 真实 IP）
@@ -333,7 +333,19 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.basic-settings-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--page-gap); align-items: start; }
+.basic-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-areas: "basic caddy" "upgrade maintenance";
+  gap: var(--page-gap);
+  align-items: start;
+}
 .basic-settings-grid > * { min-width: 0; }
-@media (max-width: 1280px) { .basic-settings-grid { grid-template-columns: minmax(0, 1fr); } }
+.basic-settings-caddy-card { grid-area: caddy; }
+@media (max-width: 1280px) {
+  .basic-settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "basic" "caddy" "upgrade" "maintenance";
+  }
+}
 </style>

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { buildCaddyConfigPayload } from '../src/utils/caddyConfigPayload.ts'
+import { accessLogFormatOnToggle, DEFAULT_ACCESS_LOG_FORMAT } from '../src/utils/caddyDefaults.ts'
 import { code, section, repoCode } from './_helpers.ts'
 
 // 关闭「自定义 JSON」时后端的跨字段门（internal/handlers/caddy.go
@@ -53,6 +54,35 @@ test('白名单外的键不会泄露进载荷（兄弟卡片未保存编辑不�
   const settings = { caddy_log_level: 'info', access_log_json: true, access_log_format: '', acme_email: 'a@b.c' }
   const { payload } = buildCaddyConfigPayload(settings, KEYS)
   assert.deepEqual(Object.keys(payload).sort(), [...KEYS].sort())
+})
+
+test('自定义 JSON 前端默认关闭，只有显式用户开关才改写格式', () => {
+  const shell = code('src/views/Settings.vue')
+  const defaults = section(shell, 'const settings = ref<SettingsConfig>', 'const global = ref')
+  assert.match(defaults, /access_log_json:\s*false/)
+  assert.match(defaults, /access_log_format:\s*''/)
+  assert.doesNotMatch(shell, /import \{ DEFAULT_ACCESS_LOG_FORMAT \}/)
+  const apply = section(shell, 'const applyCaddyKeys', 'const applyCertKeys')
+  assert.match(apply, /data\.access_log_json \?\? false/)
+
+  assert.equal(accessLogFormatOnToggle(true), DEFAULT_ACCESS_LOG_FORMAT, '显式开启填默认模板')
+  assert.equal(accessLogFormatOnToggle(false), '', '显式关闭清空隐藏格式')
+  const card = code('src/views/settings/CaddyGlobalSettings.vue')
+  assert.match(card, /v-model="settings\.access_log_json"[^>]*@change="onAccessLogJsonToggle"/)
+  const handler = section(card, 'const onAccessLogJsonToggle', 'const onTrustedHeadersEdit')
+  assert.match(handler, /accessLogFormatOnToggle\(enabled === true\)/)
+  assert.doesNotMatch(card, /watch\(\s*\(\) => (?:\[)?settings\.value\.access_log_json/, '配置回填不得经 watcher 猜测显式开关来源')
+})
+
+test('access_log_json=true 时服务端空格式与自定义格式均逐字保留', () => {
+  for (const format of ['', 'request>host -> custom_host']) {
+    const { payload, accessLogFormatCleared } = buildCaddyConfigPayload(
+      { caddy_log_level: 'info', access_log_json: true, access_log_format: format },
+      KEYS,
+    )
+    assert.equal(payload.access_log_format, format, 'true+空格式/自定义格式不得被默认模板替换')
+    assert.equal(accessLogFormatCleared, false)
+  }
 })
 
 test('视图消费单源：载荷经统一组装，清空语义进确认框且与开关提示同口径', () => {

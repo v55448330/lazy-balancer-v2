@@ -111,7 +111,7 @@ func loadConfigSnapshot(ctx context.Context) (configSnapshot, error) {
 		COALESCE(upstream_keepalive_timeout,0),
 		COALESCE(proxy_dial_timeout,0), COALESCE(proxy_response_header_timeout,0), COALESCE(proxy_read_timeout,0), COALESCE(proxy_write_timeout,0), COALESCE(proxy_stream_timeout,0), COALESCE(proxy_flush_interval,0), COALESCE(proxy_stream_close_delay,0),
 		COALESCE(server_tokens_hidden,FALSE),
-		COALESCE(access_log_json,TRUE), COALESCE(access_log_format,''),
+		COALESCE(access_log_json,FALSE), COALESCE(access_log_format,''),
 		COALESCE(task_log_size_mb,?), COALESCE(audit_log_size_mb,?), COALESCE(runtime_log_size_mb,?), COALESCE(audit_retention_months,?),
 		COALESCE(jwt_expire_minutes,?),
 		COALESCE(github_proxy_url,?),

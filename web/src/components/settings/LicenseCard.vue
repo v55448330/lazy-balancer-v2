@@ -1,18 +1,12 @@
 <template>
   <div class="license-entry-panel">
-    <el-alert v-if="loadFailed" type="error" :closable="false" show-icon class="error-banner" :title="t('app.settings.license.loadFailed')">
-      <el-button size="default" link type="danger" @click="emit('reload')">{{ t('app.settings.license.reload') }}</el-button>
-    </el-alert>
-    <FormNote v-if="snapshotConfirmed && !isProLicense" block>
-      <p>{{ t('app.settings.license.communityIntro') }}</p>
-    </FormNote>
-    <div class="license-entry-actions">
-      <el-button size="small" type="primary" :disabled="busy" @click="licenseDialogVisible = true">
-        {{ t('app.settings.license.manageEntry') }}
-      </el-button>
-      <el-button size="small" :disabled="busy" @click="cloudDialogVisible = true">
-        {{ t('app.settings.license.cloudEntry') }}
-      </el-button>
+    <div v-if="loadFailed || (snapshotConfirmed && !isProLicense)" class="license-entry-status">
+      <el-alert v-if="loadFailed" type="error" :closable="false" show-icon class="error-banner" :title="t('app.settings.license.loadFailed')">
+        <el-button size="default" link type="danger" @click="emit('reload')">{{ t('app.settings.license.reload') }}</el-button>
+      </el-alert>
+      <FormNote v-if="snapshotConfirmed && !isProLicense" block>
+        <p>{{ t('app.settings.license.communityIntro') }}</p>
+      </FormNote>
     </div>
 
     <el-dialog
@@ -138,7 +132,7 @@
       :close-on-click-modal="false"
     >
       <template #header>
-        <DialogHeader :icon="Connection" :title="t('app.settings.license.cloudDialogTitle')" :subtitle="t('app.settings.license.cloudDialogSubtitle')" />
+        <DialogHeader :icon="Connection" :title="t('app.settings.license.cloudOptInLabel')" :subtitle="t('app.settings.license.cloudDialogSubtitle')" />
       </template>
 
       <FormNote v-if="!isProLicense" block><p>{{ t('app.settings.license.cloudOptInUnavailable') }}</p></FormNote>
@@ -334,6 +328,10 @@ const cloudConnectionLabel = computed(() => {
   return Object.prototype.hasOwnProperty.call(names, state) ? names[state] : state
 })
 
+const openLicenseDialog = (): void => { licenseDialogVisible.value = true }
+const openCloudDialog = (): void => { cloudDialogVisible.value = true }
+defineExpose({ openLicenseDialog, openCloudDialog })
+
 const onOfflineFile = (event: Event): void => {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
@@ -343,9 +341,7 @@ const onOfflineFile = (event: Event): void => {
 </script>
 
 <style scoped>
-.license-entry-panel { padding-top: 16px; border-top: 1px solid var(--border-subtle); }
-.license-entry-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.license-entry-actions .el-button + .el-button { margin-left: 0; }
+.license-entry-status { padding-top: 16px; border-top: 1px solid var(--border-subtle); }
 .license-dialog-layout { display: grid; grid-template-columns: minmax(280px, .85fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
 .license-controls { min-width: 0; padding-right: 24px; border-right: 1px solid var(--border-subtle); }
 .license-summary, .license-cloud, .license-privacy, .managed-defense { padding: 4px 0; }

@@ -12,22 +12,54 @@ const upgrade = (): string => code('src/components/settings/AppUpgradePanel.vue'
 const license = (): string => code('src/components/settings/LicenseCard.vue')
 const policies = (): string => code('src/views/security/SecurityPolicies.vue')
 
-test('设置恢复 5:7 双栏，版本/版本授权/升级只有一个合并卡且无三卡状态行', () => {
+test('设置四卡使用两个显式行区，基础表单按五个竖条分组且版本授权合并', () => {
   const baseGrid = section(settings(), '.basic-settings-grid {', '}')
   assert.match(baseGrid, /grid-template-columns:\s*minmax\(0,\s*5fr\)\s+minmax\(0,\s*7fr\)/)
+  assert.match(baseGrid, /grid-template-areas:\s*"basic caddy" "upgrade maintenance"/)
   assert.doesNotMatch(baseGrid, /grid-template-columns:\s*minmax\(0,\s*1fr\)/)
+  assert.match(settings(), /<CaddyGlobalSettings\s+class="basic-settings-caddy-card"/)
+  assert.match(code('src/views/settings/CaddyGlobalSettings.vue'), /<SectionCard :class="\$attrs\.class"/)
+
   const src = basic()
-  assert.doesNotMatch(src, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/)
+  assert.match(src, /<div class="page-stack basic-settings-layout">/)
+  assert.doesNotMatch(src, /settings-status-grid/)
+  for (const area of ['form', 'upgrade', 'maintenance']) assert.match(src, new RegExp(`class="[^"]*basic-settings-${area}-card`))
   assert.match(src, /<AppUpgradePanel[\s\S]*?:edition-label="licenseEditionLabel"[\s\S]*?<LicenseCard[\s\S]*?<\/AppUpgradePanel>/)
+  assert.match(upgrade(), /<slot name="actions"\s*\/>/)
   assert.match(upgrade(), /<slot\s*\/>/)
   assert.match(section(upgrade(), 'class="upgrade-current"', '</FormRow>'), /currentVersion[\s\S]*editionLabel/)
   assert.doesNotMatch(license(), /<SectionCard/)
+
+  const groups = [...src.matchAll(/app\.settings\.basic\.groups\.(\w+)/g)].map((match) => match[1])
+  assert.deepEqual(groups, ['logRetention', 'loginRegion', 'threatScreen', 'downloadToken', 'securityAccess'])
+  const logs = section(src, 'groups.logRetention', 'groups.loginRegion')
+  for (const marker of ['log.appLogLevel', 'log.taskLogSize', 'log.runLogSize', 'appLog.label', 'log.auditRetention', 'log.secEventRetention', 'log.notifyRetention']) {
+    assert.ok(logs.includes(marker), `日志与保留缺 ${marker}`)
+  }
+  assert.doesNotMatch(logs, /caddy_log/)
+  const login = section(src, 'groups.loginRegion', 'groups.threatScreen')
+  assert.match(login, /log.loginExpiry[\s\S]*basic.tz.label/)
+  const threat = section(src, 'groups.threatScreen', 'groups.downloadToken')
+  assert.match(threat, /map.siteLocation[\s\S]*map.visualMode[\s\S]*map.trafficSample/)
+  const download = section(src, 'groups.downloadToken', 'groups.securityAccess')
+  assert.match(download, /proxy.label[\s\S]*proxy.accessToken/)
+  const security = section(src, 'groups.securityAccess', '</el-form>')
+  assert.match(security, /security.mfaLabel[\s\S]*security.lockout[\s\S]*tls.forceLabel[\s\S]*settings-save-row/)
 })
 
-test('授权管理与云服务共享是两个入口和两个弹框，授权框只含授权与常显收益目录', () => {
+test('检查升级、授权管理与云服务同处卡头，两个授权弹框保持独立', () => {
+  const host = basic()
+  const actions = section(host, '<template #actions>', '</template>')
+  assert.ok(actions.indexOf('license.manageEntry') < actions.indexOf('license.cloudOptInLabel'))
+  assert.match(actions, /licenseCard\?\.openLicenseDialog\(\)/)
+  assert.match(actions, /licenseCard\?\.openCloudDialog\(\)/)
+  assert.match(upgrade(), /preflightBtn[\s\S]*<slot name="actions"/)
+
   const src = license()
-  assert.match(src, /manageEntry/)
-  assert.match(src, /cloudEntry/)
+  assert.doesNotMatch(src, /license-entry-actions|cloudEntry|cloudDialogTitle/)
+  assert.match(src, /defineExpose\(\{ openLicenseDialog, openCloudDialog \}\)/)
+  assert.ok(code('src/locales/zh/settings.ts').includes('"cloudOptInLabel": "云服务"'))
+  assert.ok(code('src/locales/en/settings.ts').includes('"cloudOptInLabel": "Cloud services"'))
   assert.match(src, /<el-dialog[^>]*v-model="licenseDialogVisible"/)
   assert.match(src, /<el-dialog[^>]*v-model="cloudDialogVisible"/)
   const licenseDialog = section(src, 'v-model="licenseDialogVisible"', 'v-model="cloudDialogVisible"')

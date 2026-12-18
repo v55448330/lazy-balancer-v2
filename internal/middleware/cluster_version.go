@@ -192,7 +192,7 @@ type clusterSyncedTable struct {
 // 更新本清单与 clusterSyncedColumnExclusions（有意不同步的列携理由）——
 // 漏登记列时仅写该列的 UPDATE 不 bump cluster_version，从节点经 304 门永久
 // 滞留旧值（钉测见 cluster_synced_columns_test.go 的逐表 schema 对账）。
-// lb_rules 的触发器 OF 列按语义分组：55 列单行字符串在 diff 中表现为整行
+// lb_rules 的触发器 OF 列按语义分组：数十列单行字符串在 diff 中表现为整行
 // 替换，新增/删除一列无法 review；分组后增量落到「一组内一行一处」。
 // 组顺序即 OF 串顺序（与 schema 对账测试无关，但 CREATE TRIGGER 的 OF 语义
 // 只认列集合）。历史教训：NTLM 两列曾整组漏列，靠人工补钉测才发现。
@@ -214,6 +214,12 @@ var (
 		"ntlm_compatible", "upstream_force_http1", "host_header", "health_check_host",
 		"custom_routes_enabled", "forward_auth_enabled", "forward_auth_upstream",
 		"forward_auth_uri", "forward_auth_copy_headers",
+	}
+	lbRuleSecurityHeaderColumns = []string{
+		"security_headers_x_content_type_options", "security_headers_referrer_policy",
+		"security_headers_x_frame_options", "security_headers_hsts_enabled",
+		"security_headers_hsts_max_age", "security_headers_hsts_include_subdomains",
+		"security_headers_csp_mode", "security_headers_csp_value",
 	}
 	lbRuleProxyTimeoutColumns = []string{
 		"proxy_dial_timeout", "proxy_response_header_timeout", "proxy_read_timeout",
@@ -240,6 +246,7 @@ var lbRuleSnapshotColumns = joinColumnGroups(
 	lbRuleHealthCheckColumns,
 	lbRuleTCPColumns,
 	lbRuleRequestAndUpstreamColumns,
+	lbRuleSecurityHeaderColumns,
 	lbRuleProxyTimeoutColumns,
 	lbRuleTLSColumns,
 	lbRuleCompressColumns,

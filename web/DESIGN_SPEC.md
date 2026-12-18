@@ -2190,3 +2190,13 @@ CDP 前后数值见交付报告。
 - **DS-EX-1 CRS、托管与自定义规则共用排除编辑器**。三类规则的排除条目都使用同一 `RuleExclusionEditor` 交互：目标规则 + 全部 IP / 指定 IP / IP 名单 / 路径前缀；禁止托管规则另留“路径输入 + 来源 IP 输入”的第二套行形态。自定义规则目标与 CRS 共用既有 `crs_excluded_rules` 契约；不得新增调度或第二份策略写点。守卫：`tests/panelShellRevision.spec.ts`。
 - **DS-IM-10 本地、服务器与云端共用还原流**。`LocalBackupRestoreDialog` 与 `CloudRestoreDialog` 复用 `RestoreFlowDialog/useBackupRestoreFlow` 的预览、分类、冲突/警告、最终确认与结构化结果；云端只增加恢复密钥/解密获取。BasicSettings 只负责打开组件与传递服务器备份，不再保留内联导入、云恢复或重复结果状态。本条取代 DS-IM-9 的“同弹框内联预览”形态，不增加第二套内联表单。守卫：`tests/backupUi.spec.ts`、`tests/cloudRestoreFlow.spec.ts`。
 - **DS-DG-15 首次激活与独立隐私同意**。只有在线/离线激活应答明确报告首次 Community→Pro，且激活后的 `/license` 快照刷新成功并确认为专业版时，才提供可选后续配置；快照读取失败不得沿用激活前快照弹引导。GET /license 登录、刷新与集群同步不得触发引导，引导自身不得直接写服务开关。云服务与威胁数据共享分别经 `CloudConsentDialog`、`CrowdConsentDialog` 明确同意后开启，请求携带当前 locale 与对应 consent_version；不得自动启用。守卫：`tests/activationPrivacy.spec.ts`、`tests/cloudConsentDialog.spec.ts`、`tests/proOnboarding.spec.ts`。
+
+## 27.49 规则级响应安全头（DS-RH-1…7）
+
+- **DS-RH-1 单表单位置与默认值**。规则向导高级步在代理超时后设置“响应安全头 / Response security headers”分区，复用既有 `advanced-grid` 的 `el-form` 与 `DialogSectionHeader`，不得新增第二个表单或弹框。八个平铺字段在创建、重置及 TCP 规则中一律为 off/0/空串；更新请求省略字段时保留库值。守卫：`tests/securityHeaders.spec.ts`。
+- **DS-RH-2 基线边界**。一键安全基线只应用 `X-Content-Type-Options=nosniff`、`Referrer-Policy=strict-origin-when-cross-origin` 与当前选择的 `X-Frame-Options`（默认 SAMEORIGIN，off/DENY 可选）；不得开启、关闭或清空 HSTS/CSP，三个基础头仍可逐项编辑。守卫：同上。
+- **DS-RH-3 HSTS 用户意图与缓存风险**。只有用户主动开启且 max-age 为 0 时补 31536000；水合不得改写 max-age。范围 0…63072000，0 明示移除浏览器 HSTS 缓存；includeSubdomains 明示浏览器缓存及全部子域影响，不提供 preload。非 TLS HTTP 规则禁用开关并给出警告，不得静默开启 TLS。守卫：同上。
+- **DS-RH-4 CSP 显式策略**。模式只有 off/report-only/enforce；仅激活时显示 rows=3 的策略文本域，不预填默认策略。激活时必须显式填写，按 UTF-8 计最多 4096 字节并拒绝 CR/LF/C0/C1 控制字节；report-only 与 enforce 的差异以字段级 `FormNote` 解释。守卫：同上及 `tests/dsForm.spec.ts`。
+- **DS-RH-5 摘要单源**。默认值、基线、校验、TCP 清理与摘要集中在 `utils/securityHeaders.ts`；向导预览和单规则配置查看器必须调用同一 `securityHeadersSummary`，不得各自拼接第二份摘要。守卫：`tests/securityHeaders.spec.ts`。
+- **DS-RH-6 清理与草稿**。切 TCP 清理全部八字段，切回 HTTP 不恢复；新建/关闭重置同样恢复默认。字段直接属于既有 `wizardForm`，未保存守卫与草稿指纹不得另建旁路状态。守卫：同上及 `tests/ruleWizard.spec.ts`。
+- **DS-RH-7 文案与控件**。中文配置标签不超过 6 个汉字，完整响应头名放在说明或选项；zh/en 同位成对，按钮显式 size，说明只经 `FormNote`，不得新增颜色、间距或尺寸字面量。守卫：`tests/securityHeaders.spec.ts`、`tests/formLabelLength.spec.ts`、`tests/i18nFullParity.spec.ts`、`tests/dsControls.spec.ts`。

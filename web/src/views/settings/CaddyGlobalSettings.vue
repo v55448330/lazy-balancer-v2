@@ -1,5 +1,5 @@
 <template>
-  <SectionCard :title="t('app.settings.caddy.title')">
+  <SectionCard :class="$attrs.class" :title="t('app.settings.caddy.title')">
     <template #icon><el-icon><Setting /></el-icon></template>
 
     <!-- 英文标签最长 24 字符（Trusted proxy ...）→ 144 档（§26-6） -->
@@ -151,7 +151,7 @@
 
       <DialogSectionHeader :title="t('app.settings.caddy.accessLog.title')" />
       <el-form-item :label="t('app.settings.caddy.accessLog.customFormat')">
-        <el-switch v-model="settings.access_log_json" :disabled="formFrozen" :active-text="t('app.settings.caddy.accessLog.customJson')" inactive-text="Caddy JSON" />
+        <el-switch v-model="settings.access_log_json" :disabled="formFrozen" :active-text="t('app.settings.caddy.accessLog.customJson')" inactive-text="Caddy JSON" @change="onAccessLogJsonToggle" />
         <FormNote block scope="field"><p>{{ t('app.settings.caddy.accessLog.customJsonHint') }}</p></FormNote>
       </el-form-item>
       <el-form-item v-if="settings.access_log_json" :label="t('app.settings.caddy.accessLog.format')">
@@ -269,7 +269,7 @@ import { useSettingsFormTracker } from '@/composables/useSettingsDraft'
 import { ansiToHtml } from '@/utils/ansi'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { isConfigUnchanged } from '@/utils/saveResult'
-import { CDN_PRESETS, DEFAULT_ACCESS_LOG_FORMAT } from '@/utils/caddyDefaults'
+import { accessLogFormatOnToggle, CDN_PRESETS, DEFAULT_ACCESS_LOG_FORMAT } from '@/utils/caddyDefaults'
 import { buildCaddyConfigPayload } from '@/utils/caddyConfigPayload'
 import { numberOr } from '@/utils/configValues'
 import { TRUSTED_PROXY_MAX_TOTAL_ENTRIES, trustedProxyExpansion, trustedProxyHeadersError, trustedProxyRangesError, trustedProxyReferencedRangesError, trustedProxyTotalError, trustedProxyTotalWarning } from '@/utils/trustedProxyRanges'
@@ -279,6 +279,8 @@ import type { APIResponse, ProxyTimeoutConfig } from '@/types'
 import ProxyTimeoutFields from '@/components/rules/ProxyTimeoutFields.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import { toast } from '@/utils/feedback'
+
+defineOptions({ inheritAttrs: false })
 
 const { t, locale } = useI18n()
 
@@ -387,13 +389,12 @@ watch(trustedRanges, (list) => { settings.value.trusted_proxy_ranges = JSON.stri
 watch(trustedHeaders, (list) => { settings.value.trusted_proxy_headers = JSON.stringify(list) })
 watch(trustedRangeRefs, (ids) => { settings.value.trusted_proxy_range_refs = JSON.stringify(ids) })
 
-// Custom format 开关联动 Log format 内容（2026-11 用户需求）：开启即填充
-// 默认日志格式（Caddy JSON 变体单源 caddyDefaults），关闭即清空——开关语义
-// 就是「是否携带自定义格式」，不留隐藏残留值（双语一致：格式为 JSON 模板）。
-watch(() => settings.value.access_log_json, (on) => {
+// 仅 DOM change 代表用户显式切换：v-model 回填（含 true+空格式）不触发此处理器，
+// 不能用 format 是否同变猜测来源。显式开启填默认模板，显式关闭清空隐藏残留值。
+const onAccessLogJsonToggle = (enabled: string | number | boolean): void => {
   if (formFrozen.value) return
-  settings.value.access_log_format = on ? DEFAULT_ACCESS_LOG_FORMAT : ''
-})
+  settings.value.access_log_format = accessLogFormatOnToggle(enabled === true)
+}
 
 const onTrustedHeadersEdit = (values: string[]): void => {
   trustedPresetKey.value = ''

@@ -680,6 +680,13 @@ export default {
         },
           "siteCoord": "Lat {lat} · Lng {lng}",
         "title": "Basic settings",
+        "groups": {
+          "logRetention": "Logs & retention",
+          "loginRegion": "Login & region",
+          "threatScreen": "Threat screen",
+          "downloadToken": "Downloads & tokens",
+          "securityAccess": "Security & access"
+        },
         "log": {
           "appLogLevel": "Log level",
           "appLogLevelHint": "Controls how verbose Lazy Balancer's own logs are",
@@ -1015,7 +1022,7 @@ export default {
         "connLabel": "Cloud connection",
         "connTestBtn": "Test connection",
         "connTestDone": "Cloud connection OK; content synced",
-        "cloudOptInLabel": "Cloud service",
+        "cloudOptInLabel": "Cloud services",
         "cloudOptInSaved": "Cloud service setting saved",
         "lastHeartbeat": "Last heartbeat",
         "capabilityTitle": "Professional capabilities",

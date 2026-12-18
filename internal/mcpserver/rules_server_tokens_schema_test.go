@@ -10,7 +10,7 @@ import (
 )
 
 // 规则级 server_tokens_hidden 的三态语义只有一处真相：渲染层
-// resolveRuleOverrides（0=跟随全局开关 / 1=隐藏响应 Server 头 /
+// resolveServerTokensHidden（0=跟随全局开关 / 1=隐藏响应 Server 头 /
 // 2=显式显示、抵消全局隐藏）。MCP 工具 schema 曾把描述写成
 // 「0=显示/1=隐藏版本/2=完全隐藏」——与渲染方向相反：照描述把「完全隐藏」
 // 写成 2 会得到公布 Server 头的结果，0 也不会起到显式显示的作用（全局开关
@@ -19,13 +19,13 @@ import (
 // 本测试把 schema 文本与渲染层源码机械对账，双向失效：描述漂移 FAIL，
 // 渲染语义变更同样 FAIL（提醒同步描述）。
 
-// resolveRuleOverrides 函数体解析锚点：函数签名与唯一 return 行。
+// resolveServerTokensHidden 函数体解析锚点：函数签名与继承返回行。
 const (
-	rendererFuncAnchor  = "func resolveRuleOverrides("
-	rendererReturnLine  = "return requestBodyMaxSizeMB, upstreamKeepalive, hideServer, nil"
-	rendererHideBranch  = "hideServer = true"
-	rendererShowBranch  = "hideServer = false"
-	rendererInheritLine = "hideServer = rule.GlobalServerTokensHidden"
+	rendererFuncAnchor  = "func resolveServerTokensHidden("
+	rendererReturnLine  = "return hideServer"
+	rendererHideBranch  = "return true"
+	rendererShowBranch  = "return false"
+	rendererInheritLine = "hideServer := rule.GlobalServerTokensHidden"
 )
 
 // rendererServerTokensSemantics 从渲染层源码取三态语义真相。
@@ -47,7 +47,7 @@ func rendererServerTokensSemantics(t *testing.T) map[string]string {
 	fnBody := source[start : start+end]
 
 	if !strings.Contains(fnBody, rendererInheritLine) {
-		t.Fatalf("resolveRuleOverrides 缺少 %q（0 值不再跟随全局？）", rendererInheritLine)
+		t.Fatalf("resolveServerTokensHidden 缺少 %q（0 值不再跟随全局？）", rendererInheritLine)
 	}
 	valueOne := rendererBranchBody(fnBody, "rule.ServerTokensHidden == 1")
 	if !strings.Contains(valueOne, rendererHideBranch) {

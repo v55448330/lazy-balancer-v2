@@ -1,10 +1,10 @@
 <template>
-  <div class="page-stack">
-    <SectionCard :title="t('app.settings.basic.title')">
+  <div class="page-stack basic-settings-layout">
+    <SectionCard class="basic-settings-form-card" :title="t('app.settings.basic.title')">
       <template #icon><el-icon><Setting /></el-icon></template>
-        <!-- 页级设置卡内容栅格（§27.29.6）：字段与说明同一行；区域之间用独立分隔线，
-             不在配置项与其说明之间画线。 -->
+        <!-- 页级设置卡内容栅格（§27.29.6）：字段与说明同一行；竖条分区标题同时承担区域分隔。 -->
         <el-form label-position="left" label-width="auto" :model="settings" class="settings-form page-form settings-grid settings-grid--notes" :disabled="formFrozen">
+          <DialogSectionHeader :title="t('app.settings.basic.groups.logRetention')" />
           <el-form-item :label="t('app.settings.basic.log.appLogLevel')">
             <el-select v-model="settings.log_level" :disabled="formFrozen" style="width: 160px">
               <el-option label="Debug" value="debug" />
@@ -22,7 +22,11 @@
             <el-input-number v-model="settings.runtime_log_size_mb" :disabled="formFrozen" :min="1" :max="1024" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.runLogSizeHint')" />
           </el-form-item>
-          <div class="settings-region-divider" role="separator" />
+          <el-form-item :label="t('app.settings.basic.appLog.label')" for="app-log-view-static">
+            <input type="text" id="app-log-view-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
+            <el-button size="small" :icon="View" @click="openAppLogDialog">{{ t('app.settings.basic.appLog.viewBtn') }}</el-button>
+            <FormNote :text="t('app.settings.basic.appLog.viewHint')" />
+          </el-form-item>
           <el-form-item :label="t('app.settings.basic.log.auditRetention')">
             <el-input-number v-model="settings.audit_retention_months" :disabled="formFrozen" :min="1" :max="12" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.auditRetentionHint')" />
@@ -42,7 +46,8 @@
             <FormNote :text="t('app.settings.basic.log.daysUnit')" />
             <FormNote block scope="field"><p>{{ t('app.settings.basic.log.notifyRetentionHint') }}</p></FormNote>
           </el-form-item>
-          <div class="settings-region-divider" role="separator" />
+
+          <DialogSectionHeader :title="t('app.settings.basic.groups.loginRegion')" />
           <el-form-item :label="t('app.settings.basic.log.loginExpiry')">
             <el-input-number v-model="settings.jwt_expire_minutes" :disabled="formFrozen" :min="1" :max="1440" controls-position="right" style="width: 160px;" />
             <FormNote :text="t('app.settings.basic.log.loginExpiryHint')" />
@@ -53,7 +58,8 @@
             </el-select>
             <FormNote block scope="field"><p>{{ t('app.settings.basic.tz.hint') }}</p></FormNote>
           </el-form-item>
-          <div class="settings-region-divider" role="separator" />
+
+          <DialogSectionHeader :title="t('app.settings.basic.groups.threatScreen')" />
           <el-form-item :label="t('app.settings.basic.map.siteLocation')">
             <el-select v-model="siteLocationKey" :disabled="formFrozen" filterable clearable :placeholder="t('app.settings.basic.map.siteLocationPlaceholder')" style="width: 320px" @change="applySiteLocation">
               <el-option-group :label="t('app.settings.basic.map.chinaProvincesGroup')">
@@ -81,6 +87,8 @@
             </el-select>
             <FormNote block scope="field"><p>{{ t('app.settings.basic.map.trafficSampleHint') }}</p></FormNote>
           </el-form-item>
+
+          <DialogSectionHeader :title="t('app.settings.basic.groups.downloadToken')" />
           <el-form-item :label="t('app.settings.basic.proxy.label')">
             <el-select v-model="githubProxyUrl" :disabled="formFrozen || !githubProxyLoaded" style="width: 160px" :placeholder="githubProxyLoaded ? t('app.settings.basic.proxy.selectPlaceholder') : t('app.settings.basic.proxy.notLoadedShort')">
               <el-option
@@ -108,6 +116,8 @@
             <el-text v-if="githubTokenClearPending" type="danger" size="small" style="margin-left: 8px">{{ t('app.settings.basic.proxy.clearPending') }}</el-text>
             <FormNote block scope="field"><p>{{ t('app.settings.basic.proxy.tokenHint') }}<el-link type="primary" href="https://github.com/settings/tokens" target="_blank" rel="noopener">{{ t('app.settings.basic.proxy.tokenCreateLink') }}</el-link>{{ t('app.settings.basic.proxy.tokenScopeNote') }}</p></FormNote>
           </el-form-item>
+
+          <DialogSectionHeader :title="t('app.settings.basic.groups.securityAccess')" />
           <el-form-item :label="t('app.settings.basic.security.mfaLabel')">
             <el-switch v-model="settings.mfa_write_guard" :disabled="formFrozen" />
             <FormNote :text="t('app.settings.basic.security.mfaHint')" />
@@ -141,11 +151,6 @@
               </el-text>
             </div>
           </el-form-item>
-          <el-form-item :label="t('app.settings.basic.appLog.label')" for="app-log-view-static">
-            <input type="text" id="app-log-view-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-            <el-button size="small" :icon="View" @click="openAppLogDialog">{{ t('app.settings.basic.appLog.viewBtn') }}</el-button>
-            <FormNote :text="t('app.settings.basic.appLog.viewHint')" />
-          </el-form-item>
           <el-form-item class="settings-save-row">
             <el-button size="default" type="primary" :loading="saving" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">
               <el-icon><Check /></el-icon>
@@ -155,8 +160,8 @@
         </el-form>
     </SectionCard>
 
-    <div class="settings-status-grid">
     <AppUpgradePanel
+      class="basic-settings-upgrade-card"
       :disabled="isReadOnly"
       :current-version="appVersion"
       :update-available="updateAvailable"
@@ -166,31 +171,40 @@
       :edition-active="isProLicense"
       @open-update="openUpdateDialog"
     >
+      <template #actions>
+        <el-button size="small" type="primary" :disabled="licenseBusy" @click="licenseCard?.openLicenseDialog()">
+          {{ t('app.settings.license.manageEntry') }}
+        </el-button>
+        <el-button size="small" :disabled="licenseBusy" @click="licenseCard?.openCloudDialog()">
+          {{ t('app.settings.license.cloudOptInLabel') }}
+        </el-button>
+      </template>
 
-    <LicenseCard
-      v-model:license-key="licenseKey"
-      :overview="licenseOverview"
-      :snapshot-confirmed="licenseSnapshotConfirmed"
-      :load-failed="licenseLoadFailed"
-      :busy="licenseBusy"
-      :activating="activating"
-      :importing="licenseImporting"
-      :syncing="syncing"
-      :deactivating="deactivating"
-      :cloud-opt-in-saving="cloudOptInSaving"
-      :crowd-saving="crowdSaving"
-      @reload="loadLicenseSnapshot"
-      @activate="activate"
-      @offline="onOfflineFile"
-      @sync="sync"
-      @deactivate="deactivate"
-      @cloud-opt-in="setCloudOptIn"
-      @crowd-opt-in="onCrowdToggle"
-      @crowd-view-consent="openCrowdConsentDialog(true)"
-    />
+      <LicenseCard
+        ref="licenseCard"
+        v-model:license-key="licenseKey"
+        :overview="licenseOverview"
+        :snapshot-confirmed="licenseSnapshotConfirmed"
+        :load-failed="licenseLoadFailed"
+        :busy="licenseBusy"
+        :activating="activating"
+        :importing="licenseImporting"
+        :syncing="syncing"
+        :deactivating="deactivating"
+        :cloud-opt-in-saving="cloudOptInSaving"
+        :crowd-saving="crowdSaving"
+        @reload="loadLicenseSnapshot"
+        @activate="activate"
+        @offline="onOfflineFile"
+        @sync="sync"
+        @deactivate="deactivate"
+        @cloud-opt-in="setCloudOptIn"
+        @crowd-opt-in="onCrowdToggle"
+        @crowd-view-consent="openCrowdConsentDialog(true)"
+      />
     </AppUpgradePanel>
 
-    <SectionCard class="info-card" :title="t('app.settings.basic.system.maintenanceTitle')">
+    <SectionCard class="info-card basic-settings-maintenance-card" :title="t('app.settings.basic.system.maintenanceTitle')">
       <template #icon><el-icon><Setting /></el-icon></template>
       <div class="info-list">
         <div class="info-item">
@@ -223,7 +237,6 @@
         <el-text type="info" size="small" class="backup-tip">{{ t('app.settings.basic.system.backupNote') }}</el-text>
       </div>
     </SectionCard>
-    </div>
 
     <CloudBackupDialog v-model:visible="cloudBackupVisible" :licensed="isProLicense" :disabled="backupDisabled" />
 
@@ -1053,6 +1066,11 @@ const emptyLicenseOverview = (): LicenseOverview => ({
 })
 
 const licenseOverview = ref<LicenseOverview>(emptyLicenseOverview())
+interface LicenseDialogController {
+  openLicenseDialog: () => void
+  openCloudDialog: () => void
+}
+const licenseCard = ref<LicenseDialogController | null>(null)
 const status = computed(() => licenseOverview.value.status)
 const isProLicense = computed(() => status.value.edition === 'pro' && status.value.active === true)
 const cloudManagementLicensed = computed(() => isProLicense.value && licenseFeatureEnabled(licenseOverview.value, 'cloud_mgmt'))
@@ -2043,9 +2061,10 @@ const handleSave = async () => {
 </script>
 
 <style scoped>
-.settings-status-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--page-gap); align-items: start; }
-.settings-status-grid > * { min-width: 0; }
-@media (max-width: 1280px) { .settings-status-grid { grid-template-columns: minmax(0, 1fr); } }
+.basic-settings-layout { display: contents; }
+.basic-settings-form-card { grid-area: basic; min-width: 0; }
+.basic-settings-upgrade-card { grid-area: upgrade; min-width: 0; }
+.basic-settings-maintenance-card { grid-area: maintenance; min-width: 0; }
 .section-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .section-chip {
   border: 1px solid var(--el-border-color-lighter);

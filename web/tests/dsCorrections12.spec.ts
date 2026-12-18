@@ -61,8 +61,8 @@ test('COR-3：高级选项单列（无双列栅格）+ 行距 12 / 分区 24 + �
 
   // 分区合并：DNS 服务器 + 动态上游 / 压缩 + 上游兼容 各一个标题；不再各自成区。
   const httpBlock = slice(RULES, 'currentStep === WIZARD_STEP.ADVANCED', "|| wizardForm.protocol === 'tcp'\">")
-  // 三分区：DNS 服务器+动态上游（合并）、压缩+上游兼容（合并）、代理超时（保持）。
-  assert.equal((httpBlock.match(/<DialogSectionHeader/g) ?? []).length, 3, 'HTTP 高级选项只剩三个分区标题')
+  // 四分区：DNS 服务器+动态上游（合并）、压缩+上游兼容（合并）、代理超时、响应安全头。
+  assert.equal((httpBlock.match(/<DialogSectionHeader/g) ?? []).length, 4, 'HTTP 高级选项包含响应安全头后共四个分区标题')
   assert.match(httpBlock, /dnsServers'\)\} · \$\{t\('common\.app\.rules\.wizard\.dynamicUpstreams/, '合并标题取既有两条词条')
   assert.ok(!/DialogSectionHeader :title="t\('common\.app\.rules\.wizard\.dynamicUpstreams'\)"/.test(RULES), '动态上游不得再单独成区')
   assert.match(RULES, /compressionTitle'\)\} · \$\{t\('common\.app\.rules\.wizard\.upstreamCompatTitle/, '压缩与上游兼容合并为一个分区')

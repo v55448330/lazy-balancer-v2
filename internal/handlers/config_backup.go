@@ -409,7 +409,7 @@ var backupBooleanTableColumns = map[string][]string{
 	// ntlm_compatible / upstream_force_http1 为 NOT NULL
 	// DEFAULT 0 的 INTEGER 0/1 语义列——此前漏列，字符串形态可绕过布尔类型门。
 	// forward_auth_enabled（认证网关开关）同族。
-	"lb_rules":              {"dynamic_dns", "enable_dns_server", "enable_active_health_check", "tcp_proxy_protocol", "custom_routes_enabled", "enable_tls", "tls_http_redirect", "enable_compress", "enabled", "log_enabled", "ntlm_compatible", "upstream_force_http1", "forward_auth_enabled"},
+	"lb_rules":              {"dynamic_dns", "enable_dns_server", "enable_active_health_check", "tcp_proxy_protocol", "custom_routes_enabled", "enable_tls", "tls_http_redirect", "enable_compress", "enabled", "log_enabled", "ntlm_compatible", "upstream_force_http1", "forward_auth_enabled", "security_headers_hsts_enabled", "security_headers_hsts_include_subdomains"},
 	"upstreams":             {"dynamic_dns", "enabled"},
 	"users":                 {"is_enabled", "mfa_enabled", "is_setup_admin"},
 	"api_keys":              {"is_enabled", "mcp_enabled", "read_only"},
@@ -508,6 +508,9 @@ var backupTableNullDefaults = map[string]map[string]any{
 		"tcp_try_duration": int64(0), "tcp_try_interval": int64(db.DefaultTCPTryInterval),
 		"request_body_max_size_mb": int64(0), "upstream_keepalive_timeout": int64(0),
 		"server_tokens_hidden": int64(0), "custom_routes_enabled": int64(0),
+		"security_headers_x_content_type_options": "off", "security_headers_referrer_policy": "off", "security_headers_x_frame_options": "off",
+		"security_headers_hsts_enabled": int64(0), "security_headers_hsts_max_age": int64(0), "security_headers_hsts_include_subdomains": int64(0),
+		"security_headers_csp_mode": "off", "security_headers_csp_value": "",
 		"ntlm_compatible": int64(0), "upstream_force_http1": int64(0),
 		// 认证网关四件套：开关/地址 NULL 归零；uri/身份头清单 NULL 归确定默认
 		// （与启动回填迁移同构，concrete canonical——空串形态由
