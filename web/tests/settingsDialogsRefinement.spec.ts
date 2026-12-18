@@ -64,6 +64,21 @@ test('DS-FR-2 威胁共享说明位于下方插槽并铺满控件列，不与开
   assert.doesNotMatch(control, /FormNote/)
 })
 
+test('DS-NT-13 云备份读取失败后转圈停止，且不把未知结果说成「尚未执行」', () => {
+  const src = code('src/components/CloudBackupDialog.vue')
+  // 旧写法 v-loading="!loaded || listLoading"：失败后 loaded 恒为 false，转圈压在「读取失败」空态文字上常转。
+  assert.doesNotMatch(src, /v-loading="!loaded \|\| listLoading"/)
+  const table = section(src, '<el-table class="ds-table"', '</el-table>')
+  assert.match(table, /v-loading="historyLoading"/)
+  const loading = section(src, 'const historyLoading = computed', '\n)')
+  assert.match(loading, /listLoading\.value \|\| \(!loaded\.value && !loadFailed\.value && !cloudUnavailable\.value\)/)
+  // 无状态数据（读取失败）= 未知，显示「—」；只有拿到状态且 last_result 为空才是「尚未执行」。
+  const label = section(src, 'const lastResultLabel = computed', 'const nextRunLabel')
+  const unknownAt = label.indexOf("if (!status.value) return '—'")
+  assert.ok(unknownAt >= 0, '无状态数据时必须显示「—」')
+  assert.ok(unknownAt < label.indexOf('lastNever'), '未知分支必须先于「尚未执行」分支')
+})
+
 test('DS-NT-13 云备份读取失败使用紧凑行内原因与重试，不再渲染大块告警', () => {
   const src = code('src/components/CloudBackupDialog.vue')
   const management = section(src, '<el-dialog', '</el-dialog>')

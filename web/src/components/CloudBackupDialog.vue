@@ -51,7 +51,7 @@
         </template>
         <DialogSectionHeader :title="t('app.settings.cloudBackup.historyHeading')" />
         <div class="dialog-panel dialog-panel--flush cloud-restore-list">
-          <el-table class="ds-table" v-loading="!loaded || listLoading" :data="backups" size="small" :max-height="360">
+          <el-table class="ds-table" v-loading="historyLoading" :data="backups" size="small" :max-height="360">
             <el-table-column class-name="is-time" :label="t('app.settings.cloudBackup.colTime')" width="176">
               <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
             </el-table-column>
@@ -154,10 +154,16 @@ const listLoading = ref(false)
 const recoveryKeyValue = ref('')
 let recoveryGeneration = 0
 const busy = computed(() => saving.value || running.value || recoveryLoading.value || listLoading.value)
+// 转圈只在读取在途或首读未返回时出现：读取失败 / 云端不可用后由空态文字说明，不得压着文字常转。
+const historyLoading = computed(
+  () => listLoading.value || (!loaded.value && !loadFailed.value && !cloudUnavailable.value)
+)
 
 const lastRunLabel = computed(() => status.value?.last_run_at ? formatDate(status.value.last_run_at) : '—')
 const lastResultLabel = computed(() => {
-  const result = status.value?.last_result
+  // 读取失败等没有状态数据的情形是「未知」，不得说成「尚未执行」。
+  if (!status.value) return '—'
+  const result = status.value.last_result
   if (!result) return t('app.settings.cloudBackup.lastNever')
   if (result === 'success') return t('app.settings.cloudBackup.lastSuccess')
   if (result === 'failed') return t('app.settings.cloudBackup.lastFailed')
