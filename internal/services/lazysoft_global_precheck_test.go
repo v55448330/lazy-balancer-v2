@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 )
@@ -21,6 +22,9 @@ func TestBuildIPPrecheckDirectives_globalManagedFeedAndPerRuleTrust(t *testing.T
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
 	feed := sampleIPFeed()
 	if _, err := applyCommercialIPFeed(&feed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`UPDATE global_config SET lazy_ip_feed_enabled=1 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -95,6 +99,9 @@ func TestBuildIPPrecheckDirectives_globalManagedFeedFailsVisibleWhenSnapshotIsLo
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
 	feed := sampleIPFeed()
 	if _, err := applyCommercialIPFeed(&feed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`UPDATE global_config SET lazy_ip_feed_enabled=1 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
 	for _, suffix := range []string{".iplist", ".iplist.fast"} {

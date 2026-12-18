@@ -2492,7 +2492,7 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 	if ruleCaddyID == "" {
 		return "", fmt.Errorf("u-* 预检投影缺少规则身份（ruleCaddyID 为空）——预检逐规则渲染，scope 必须编入规则身份（历史 HP-1）")
 	}
-	managedIPFeed, err := globalManagedIPFeedEntries()
+	managedIPFeed, err := globalManagedIPFeedEntries(securityCtx)
 	if err != nil {
 		return "", fmt.Errorf("读取托管防护服务全局 IP 情报失败: %w", err)
 	}

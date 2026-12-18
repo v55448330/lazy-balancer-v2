@@ -168,7 +168,19 @@ func EntitlementChanged() {
 	commercialIP := entitlement.FeatureEnabled(entitlement.FeatureCommercialIP)
 	SyncEntitlementTaskDrivers()
 	SyncBusinessTaskDrivers()
+	if commercialIP {
+		if err := retryLazyIPFeedResetIfPending(); err != nil {
+			Logf("error", "复权前完成商业 IP 情报失权重置失败: %v", err)
+		} else if err := completeLazyIPFeedEnableMigration(); err != nil {
+			Logf("error", "激活后完成商业 IP 情报启用迁移标记失败: %v", err)
+		}
+	}
+	resetSucceeded := true
 	if !commercialIP {
+		if err := resetLazyIPFeedAfterEntitlementLoss(); err != nil {
+			resetSucceeded = false
+			Logf("error", "失权后重置商业 IP 情报启用状态失败: %v", err)
+		}
 		if err := purgeCommercialIPFeed(); err != nil {
 			// 渲染侧授权门仍保证引用按空集处理；错误显性留痕，不把清理失败吞掉。
 			Logf("error", "失权后清除商业 IP 情报库失败（引用已按空集收敛）: %v", err)
@@ -178,7 +190,7 @@ func EntitlementChanged() {
 		if reload := currentLazySoftReloader(); reload != nil {
 			err := reload()
 			recordSystemReloadAudit("license_entitlement", err)
-			if err == nil {
+			if err == nil && resetSucceeded {
 				markLicenseRuntimeConvergenceSucceeded()
 			}
 		}

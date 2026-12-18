@@ -329,8 +329,9 @@ test('库状态未知时自动更新开关显示“—”而非默认开', () =>
   const text = code('src/views/security/SecurityRules.vue')
   assert.match(text, /autoUpdateKnown: !crsInfoError\.value && crsInfoLoaded\.value/)
   assert.match(text, /autoUpdateKnown: threatLibLoaded\.value && !threatLibError\.value/)
-  assert.match(text, /v-if="!row\.autoUpdateKnown"/)
-  assert.match(text, /<el-switch v-else :model-value="row\.autoUpdate"/)
+  const libraryTable = code('src/views/SecurityRuleSets.vue')
+  assert.match(libraryTable, /v-if="!row\.autoUpdateKnown"/)
+  assert.match(libraryTable, /<el-switch\s+v-else\s+:model-value="row\.autoUpdate"/)
 })
 
 // ---- 前端展示/契约批次：单源化与首轮误标 ----

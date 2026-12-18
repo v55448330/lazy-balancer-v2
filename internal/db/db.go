@@ -885,6 +885,9 @@ func createTables() error {
 		proxy_flush_interval INTEGER DEFAULT 0,
 		proxy_stream_close_delay INTEGER DEFAULT 0,
 		server_tokens_hidden BOOLEAN DEFAULT FALSE,
+		lazy_ip_feed_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+		lazy_ip_feed_enable_migrated BOOLEAN NOT NULL DEFAULT FALSE,
+		lazy_ip_feed_reset_pending BOOLEAN NOT NULL DEFAULT FALSE,
 		cert_expiry_days INTEGER DEFAULT 30,
 		cert_renewal_days INTEGER DEFAULT 30,
 		-- 续期次数与天数同族——fresh DDL 与 ensureNewColumns
@@ -1517,6 +1520,9 @@ var newColumnsRegistry = map[string]string{
 	// security_policies.cc_*）：见 deadColumnDrops 同批登记。
 
 	"global_config.human_secret":                      "TEXT NOT NULL DEFAULT ''",
+	"global_config.lazy_ip_feed_enabled":              "BOOLEAN NOT NULL DEFAULT FALSE",
+	"global_config.lazy_ip_feed_enable_migrated":      "BOOLEAN NOT NULL DEFAULT FALSE",
+	"global_config.lazy_ip_feed_reset_pending":        "BOOLEAN NOT NULL DEFAULT FALSE",
 	"security_crs_version.update_status":              "TEXT DEFAULT 'idle'",
 	"security_crs_version.message":                    "TEXT DEFAULT ''",
 	"security_crs_version.last_checked":               "DATETIME",

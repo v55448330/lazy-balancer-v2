@@ -14,6 +14,20 @@ import { patternByteLength } from '../src/utils/customRuleLimits.ts'
 
 const page = code('src/views/settings/BasicSettings.vue')
 
+test('DS-P-14 窄屏解除列容器并按基础、Caddy、版本、维护排序', () => {
+  const media = section(page, '@media (max-width: 1280px)', '</style>')
+  assert.match(media, /\.basic-settings-column\s*\{\s*display:\s*contents;\s*\}/)
+  assert.match(media, /\.basic-settings-form-card\s*\{\s*grid-area:\s*basic;\s*\}/)
+  assert.match(media, /\.basic-settings-upgrade-card\s*\{\s*grid-area:\s*upgrade;\s*\}/)
+  assert.match(media, /\.basic-settings-maintenance-card\s*\{\s*grid-area:\s*maintenance;\s*\}/)
+
+  const shell = code('src/views/Settings.vue')
+  const shellMedia = section(shell, '@media (max-width: 1280px)', '</style>')
+  assert.match(shellMedia, /grid-template-columns:\s*minmax\(0,\s*1fr\)/)
+  assert.match(shellMedia, /grid-template-areas:\s*"basic"\s+"caddy"\s+"upgrade"\s+"maintenance"/)
+  assert.match(shellMedia, /\.basic-settings-caddy-card\s*\{\s*grid-area:\s*caddy;\s*\}/)
+})
+
 test('A 删除备份后的刷新不得覆盖未保存的自动备份表单', () => {
   const del = section(page, 'const deleteAutoBackup = async', 'const emptyLicenseOverview =')
   assert.match(del, /await fetchAutoBackup\(true\)/, '缺省 quiet=false 会用服务端值整体覆盖表单')

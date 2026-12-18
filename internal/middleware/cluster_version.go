@@ -138,7 +138,7 @@ func normalizeTriggerDefinition(definition string) string {
 var globalConfigSyncedColumns = []string{
 	"sync_users", "sync_rules", "sync_security",
 	"branding_json", "caddy_config", "log_level",
-	"access_log_json", "access_log_format",
+	"access_log_json", "access_log_format", "lazy_ip_feed_enabled",
 	"task_log_size_mb", "audit_log_size_mb", "runtime_log_size_mb", "audit_retention_months",
 	"jwt_expire_minutes", "timezone", "acme_email",
 	"cert_expiry_days", "cert_renewal_days", "cert_renewal_attempts", "default_ca_provider_id",

@@ -378,6 +378,7 @@ type ClusterBasicSettings struct {
 	BrandingJSON         *string `json:"branding_json,omitempty"`
 	AccessLogJSON        *bool   `json:"access_log_json,omitempty"`
 	AccessLogFormat      *string `json:"access_log_format,omitempty"`
+	LazyIPFeedEnabled    *bool   `json:"lazy_ip_feed_enabled,omitempty"`
 	TaskLogSizeMB        *int    `json:"task_log_size_mb,omitempty"`
 	AuditLogSizeMB       *int    `json:"audit_log_size_mb,omitempty"`
 	RuntimeLogSizeMB     *int    `json:"runtime_log_size_mb,omitempty"`

@@ -1634,6 +1634,10 @@ type securityPolicyContext struct {
 	// BuildCorazaDirectives → resolvePolicyCustomRules 必须沿同一 store 读取
 	// security_custom_rules，否则 v2 导入事务内重插的规则在渲染期静默丢失。
 	store caddyConfigStore
+	// managedIPFeedEnabled 与策略同一 store 预载：事务内渲染必须看到未提交的
+	// 显式启停，且逐规则/逐策略消费不得回查全局 DB。
+	managedIPFeedEnabled      *bool
+	managedIPFeedResetPending *bool
 	// scopedListCache 单次全量生成的 CRS 作用域排除列表引用缓存
 	// 键=排序后的 listRefs，避免规则×策略重复读库/整文件。
 	scopedListCache scopedCRSListCache
@@ -1742,6 +1746,12 @@ func loadSecurityPolicyContext(store caddyConfigStore) (*securityPolicyContext, 
 	}
 	ctx.crsLibOK, ctx.ip2regionLibOK = SecurityLibraryStatus()
 	ctx.securityLibsOK = ctx.crsLibOK && ctx.ip2regionLibOK
+	var managedIPFeedEnabled, managedIPFeedResetPending bool
+	if err := store.QueryRow(`SELECT COALESCE(lazy_ip_feed_enabled,0), COALESCE(lazy_ip_feed_reset_pending,0) FROM global_config WHERE id=1`).Scan(&managedIPFeedEnabled, &managedIPFeedResetPending); err != nil {
+		return nil, err
+	}
+	ctx.managedIPFeedEnabled = &managedIPFeedEnabled
+	ctx.managedIPFeedResetPending = &managedIPFeedResetPending
 	bindingRows, err := store.Query(`SELECT rule_caddy_id, policy_id FROM security_policy_bindings ORDER BY rule_caddy_id, rank ASC, policy_id ASC`)
 	if err != nil {
 		return nil, err
@@ -4851,7 +4861,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 	if rule.Protocol == "http" && (!securityLibsOK || len(policies) == 0) {
 		// 无策略规则与社区库缺失形态只在托管 IP 情报存在时发射预检；其它
 		// 既有「缺库不渲染安全链」语义不变。批量渲染复用同一 last-known-good 文件。
-		entries, err := globalManagedIPFeedEntries()
+		entries, err := globalManagedIPFeedEntries(ctx)
 		if err != nil {
 			return nil, err
 		}

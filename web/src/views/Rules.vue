@@ -941,16 +941,16 @@
 
               <DialogSectionHeader :title="t('common.app.rules.wizard.securityHeadersTitle')" />
 
-              <el-form-item :label="t('common.app.rules.wizard.securityHeaderBaseline')">
-                <el-select v-model="securityBaselineFrame" style="width: var(--form-control-w-short);" :aria-label="t('common.app.rules.wizard.securityHeaderFrame')">
-                  <el-option :label="t('common.app.rules.common.off')" value="off" />
-                  <el-option label="SAMEORIGIN" value="SAMEORIGIN" />
-                  <el-option label="DENY" value="DENY" />
-                </el-select>
-                <el-button size="small" @click="applySecurityHeaderBaseline">{{ t('common.app.rules.wizard.securityHeaderBaselineApply') }}</el-button>
-                <FormNote :text="t('common.app.rules.wizard.securityHeaderBaselineHint')" />
+              <el-form-item :label="t('common.app.rules.wizard.securityHeaderMode')">
+                <el-radio-group :model-value="securityHeaderMode" :aria-label="t('common.app.rules.wizard.securityHeaderMode')" @update:model-value="onSecurityHeaderModeChange">
+                  <el-radio-button value="off">{{ t('common.app.rules.common.off') }}</el-radio-button>
+                  <el-radio-button value="baseline">{{ t('common.app.rules.wizard.securityHeaderModeBaseline') }}</el-radio-button>
+                  <el-radio-button value="custom">{{ t('common.app.rules.wizard.securityHeaderModeCustom') }}</el-radio-button>
+                </el-radio-group>
+                <FormNote :text="t('common.app.rules.wizard.securityHeaderModeHint')" />
               </el-form-item>
 
+              <template v-if="securityHeaderMode !== 'off'">
               <el-form-item :label="t('common.app.rules.wizard.securityHeaderSniff')">
                 <el-switch v-model="wizardForm.security_headers_x_content_type_options" active-value="nosniff" inactive-value="off" />
                 <FormNote :text="t('common.app.rules.wizard.securityHeaderSniffHint')" />
@@ -964,8 +964,8 @@
               <el-form-item :label="t('common.app.rules.wizard.securityHeaderFrame')">
                 <el-select v-model="wizardForm.security_headers_x_frame_options" style="width: var(--form-control-w-short);">
                   <el-option :label="t('common.app.rules.common.off')" value="off" />
-                  <el-option label="SAMEORIGIN" value="SAMEORIGIN" />
-                  <el-option label="DENY" value="DENY" />
+                  <el-option :label="t('common.app.rules.wizard.securityHeaderFrameSameOrigin')" value="SAMEORIGIN" />
+                  <el-option :label="t('common.app.rules.wizard.securityHeaderFrameDeny')" value="DENY" />
                 </el-select>
                 <FormNote :text="t('common.app.rules.wizard.securityHeaderFrameHint')" />
               </el-form-item>
@@ -1004,6 +1004,7 @@
                   <p>{{ t('common.app.rules.wizard.securityHeaderCspValueHint') }}</p>
                 </FormNote>
               </el-form-item>
+              </template>
             </template>
 
             <template v-if="wizardForm.protocol === 'http' || wizardForm.protocol === 'tcp'">
@@ -1529,7 +1530,6 @@ import type {
   Rule,
   RuleProtocol,
   SecurityHeadersConfig,
-  SecurityHeadersXFrameOptions,
   UpdateRuleRequest,
   Upstream,
   UpstreamInput,
@@ -1579,11 +1579,13 @@ import {
   SECURITY_HEADER_DEFAULTS,
   applySecurityHeaderBaseline as applyBaseline,
   clearSecurityHeaders,
+  deriveSecurityHeaderMode,
   hstsMaxAgeAfterToggle,
   hstsSwitchDisabled,
   securityHeadersSummary,
   securityHeaderValues,
   validateSecurityHeaders,
+  type SecurityHeaderMode,
   type SecurityHeaderValidationError,
 } from '@/utils/securityHeaders'
 
@@ -2575,11 +2577,33 @@ watch(() => wizardForm.enable_tls, (newVal, oldVal) => {
   }
 }, { flush: 'sync' })
 
-const securityBaselineFrame = ref<SecurityHeadersXFrameOptions>('SAMEORIGIN')
+const securityHeaderMode = ref<SecurityHeaderMode>('off')
+let applyingSecurityHeaderMode = false
 
-const applySecurityHeaderBaseline = (): void => {
-  applyBaseline(wizardForm, securityBaselineFrame.value)
+const onSecurityHeaderModeChange = (mode: string | number | boolean | undefined): void => {
+  if (mode !== 'off' && mode !== 'baseline' && mode !== 'custom') return
+  applyingSecurityHeaderMode = true
+  if (mode === 'off') clearSecurityHeaders(wizardForm)
+  if (mode === 'baseline') applyBaseline(wizardForm)
+  securityHeaderMode.value = mode
+  applyingSecurityHeaderMode = false
 }
+
+const markSecurityHeadersCustom = (): void => {
+  if (hydratingWizard || applyingSecurityHeaderMode) return
+  securityHeaderMode.value = 'custom'
+}
+
+watch(() => [
+  wizardForm.security_headers_x_content_type_options,
+  wizardForm.security_headers_referrer_policy,
+  wizardForm.security_headers_x_frame_options,
+  wizardForm.security_headers_hsts_enabled,
+  wizardForm.security_headers_hsts_max_age,
+  wizardForm.security_headers_hsts_include_subdomains,
+  wizardForm.security_headers_csp_mode,
+  wizardForm.security_headers_csp_value,
+], markSecurityHeadersCustom, { flush: 'sync' })
 
 const onHstsToggle = (enabled: string | number | boolean): void => {
   wizardForm.security_headers_hsts_max_age = hstsMaxAgeAfterToggle(Number(enabled), wizardForm.security_headers_hsts_max_age, hydratingWizard)
@@ -2614,6 +2638,7 @@ watch(() => wizardForm.protocol, (newVal, oldVal) => {
     // 上游强制 HTTP/1.1 同为 HTTP 传输语义——切 TCP 一并弃置
     wizardForm.upstream_force_http1 = 0
     clearSecurityHeaders(wizardForm)
+    securityHeaderMode.value = 'off'
     wizardForm.custom_routes_enabled = false
     wizardForm.health_check_host = ''
     wizardForm.path_rules = []
@@ -3079,7 +3104,6 @@ const openWizard = async (rule?: Rule) => {
   const openSeq = ++wizardOpenSeq
   hydratingWizard = true
   preTcpSnapshot = null
-  securityBaselineFrame.value = 'SAMEORIGIN'
   userExplicitPort.value = false
   certValidationSessionSeq++
   certValidationSeq++
@@ -3183,6 +3207,7 @@ const openWizard = async (rule?: Rule) => {
       proxy_stream_close_delay: 0,
     })
   }
+  securityHeaderMode.value = deriveSecurityHeaderMode(wizardForm)
   hydratingWizard = false
   currentStep.value = WIZARD_STEP.BASIC
   wizardVisible.value = true
@@ -3218,7 +3243,7 @@ const resetWizard = () => {
   wizardForm.enable_dns_server = false
   wizardForm.dns_server = ''
   Object.assign(wizardForm, SECURITY_HEADER_DEFAULTS)
-  securityBaselineFrame.value = 'SAMEORIGIN'
+  securityHeaderMode.value = 'off'
   currentStep.value = WIZARD_STEP.BASIC
 }
 
@@ -4198,7 +4223,6 @@ const openCopyWizard = async (rule: Rule) => {
   const openSeq = ++wizardOpenSeq
   hydratingWizard = true
   preTcpSnapshot = null
-  securityBaselineFrame.value = 'SAMEORIGIN'
   userExplicitPort.value = false
   certValidationSessionSeq++
   certValidationSeq++
@@ -4242,6 +4266,7 @@ const openCopyWizard = async (rule: Rule) => {
   })
   weightsToPercent(wizardForm.upstreams)
   if (wizardForm.dynamic_dns) onDynamicDnsToggle(true)
+  securityHeaderMode.value = deriveSecurityHeaderMode(wizardForm)
   hydratingWizard = false
   currentStep.value = WIZARD_STEP.BASIC
   wizardVisible.value = true

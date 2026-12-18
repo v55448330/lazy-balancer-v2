@@ -319,6 +319,7 @@ type GlobalConfig struct {
 	// 二态布尔（false=显示 / true=隐藏），与规则级 server_tokens_hidden 的
 	// 0/1/2 三态（0=随全局/1=隐藏/2=显示）语义不同型：全局无「随全局」态。
 	ServerTokensHidden   bool   `json:"server_tokens_hidden"`
+	LazyIPFeedEnabled    bool   `json:"lazy_ip_feed_enabled"`
 	TaskLogSizeMB        int    `json:"task_log_size_mb"`
 	AuditLogSizeMB       int    `json:"audit_log_size_mb"`
 	RuntimeLogSizeMB     int    `json:"runtime_log_size_mb"`
@@ -768,6 +769,7 @@ type UpdateConfigRequest struct {
 	ProxyFlushInterval         *int    `json:"proxy_flush_interval"`
 	ProxyStreamCloseDelay      *int    `json:"proxy_stream_close_delay"`
 	ServerTokensHidden         *bool   `json:"server_tokens_hidden"`
+	LazyIPFeedEnabled          *bool   `json:"lazy_ip_feed_enabled"`
 	TaskLogSizeMB              *int    `json:"task_log_size_mb"`
 	AuditLogSizeMB             *int    `json:"audit_log_size_mb"`
 	RuntimeLogSizeMB           *int    `json:"runtime_log_size_mb"`

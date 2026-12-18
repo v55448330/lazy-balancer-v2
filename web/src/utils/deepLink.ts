@@ -15,6 +15,10 @@ export const DEEP_LINK_PARAMS = {
   policyId: 'sp',
   /** SecurityPolicies 页：按名称搜索策略。 */
   policySearch: 'sp-search',
+  /** SecurityPolicies 页：打开阶段 1 策略的 Lazy 地址库全局配置（取值固定为 1）。 */
+  policyIpFeed: 'ip-feed',
+  /** SecurityPolicies 页：打开阶段 3 策略的规则包选择与排除编辑器（取值固定为 1）。 */
+  policyWafExclusions: 'pack-exclusions',
   /** SecurityRules 页：目标分页（rules/custom/ip-lists）。 */
   securityRulesTab: 'tab',
   /** SecurityEvents 页：进入后打开自动封禁配置弹框（取值固定为 EVENTS_AUTOBAN_CONFIG）。 */

@@ -104,6 +104,6 @@ test('IP 名单只读弹框：内置行名称/描述/分类按预置码渲染，
 })
 
 test('sweep 探针钩子：库行按钮带 data-lib-key，内置名单行带稳定类', () => {
-  assert.match(RULES, /:data-lib-key="row\.key"/)
+  assert.match(code('src/views/SecurityRuleSets.vue'), /:data-lib-key="row\.key"/)
   assert.match(member(RULES, 'const ipListRowClassName = '), /ip-list-row--system/)
 })

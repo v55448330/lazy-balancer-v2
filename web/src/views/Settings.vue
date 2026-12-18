@@ -28,14 +28,17 @@
         :saved-threat-screen-mode="savedThreatScreenMode"
         :saved-threat-traffic-sample-n="savedThreatTrafficSampleN"
         :revision="basicRevision"
-      />
-      <CaddyGlobalSettings
-        class="basic-settings-caddy-card"
-        v-model:settings="settings"
-        :config-loaded="configLoaded"
-        :on-save="handleSaveCaddy"
-        :revision="caddyRevision"
-      />
+      >
+        <template #caddy>
+          <CaddyGlobalSettings
+            class="basic-settings-caddy-card"
+            v-model:settings="settings"
+            :config-loaded="configLoaded"
+            :on-save="handleSaveCaddy"
+            :revision="caddyRevision"
+          />
+        </template>
+      </BasicSettings>
     </div>
     <ClusterSettings
       v-else-if="activeTab === 'cluster'"
@@ -111,6 +114,7 @@ const settings = ref<SettingsConfig>({
   proxy_flush_interval: 0,
   proxy_stream_close_delay: 0,
   server_tokens_hidden: false,
+  lazy_ip_feed_enabled: false,
   task_log_size_mb: 10,
   runtime_log_size_mb: 100,
   access_log_json: false,
@@ -336,16 +340,16 @@ onUnmounted(() => {
 .basic-settings-grid {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  grid-template-areas: "basic caddy" "upgrade maintenance";
   gap: var(--page-gap);
   align-items: start;
 }
 .basic-settings-grid > * { min-width: 0; }
-.basic-settings-caddy-card { grid-area: caddy; }
+.basic-settings-caddy-card { min-width: 0; }
 @media (max-width: 1280px) {
   .basic-settings-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "basic" "caddy" "upgrade" "maintenance";
   }
+  .basic-settings-caddy-card { grid-area: caddy; }
 }
 </style>

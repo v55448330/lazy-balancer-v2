@@ -2141,10 +2141,9 @@ CDP 前后数值见交付报告。
   有效才读取；保存、立即备份、恢复密钥、预览与恢复均在函数体复查专业版、主节点、加载与在途门。
   守卫：`tests/backupUi.spec.ts`。
 - **DS-LIB-1 社区库与商业内容同表、策略编辑单入口**。SecurityRules 既有 CRS / IP 地理 /
-  威胁情报 / 爬虫库保持原更新与排程交互；商业规则包与商业 IP 情报作为附加只读行进入同一
-  已安装库表，展示名称、安装版本、条数、授权状态与同步时间。商业行的唯一动作跳到
-  SecurityPolicies 查看/编辑策略使用与排除，不提供第二份更新开关、来源编辑、规则选择或排除编辑。
-  SecurityPolicies 保留唯一规则包选择与排除写点。守卫：`tests/commercialLibraries.spec.ts`。
+  威胁情报 / 爬虫库保持原更新与排程交互；商业内容进入同一已安装库表，展示名称、安装版本、
+  分类条数、授权状态与同步时间。SecurityPolicies 保留唯一规则包选择与排除写点；商业行的聚合
+  形态、更新动作与内容动作由 §27.50 DS-LIB-4 取代。守卫：`tests/commercialLibraries.spec.ts`。
 
 ## 27.47 授权云弹框、托管防护编排与全局情报口径（2026-12-17）
 
@@ -2185,8 +2184,9 @@ CDP 前后数值见交付报告。
 ## 27.48 面板壳修订：双栏设置、授权云分框与统一排除编辑（2026-12-18）
 
 - **DS-P-13 设置双栏与版本授权合并卡**。设置基础域恢复 `5fr : 7fr` 双栏，禁止退回全宽单列；当前版本、版本（社区版/专业版）标签与升级状态共用 `AppUpgradePanel` 一张卡，两个标签相邻，禁止第三张孤立状态卡。授权卡作为合并卡的内嵌内容，不再嵌套 `SectionCard`。守卫：`tests/panelShellRevision.spec.ts`。
+- **DS-P-14 设置双栏按列独立堆叠**。宽屏保留 `5fr : 7fr` 外壳，左右各是一条独立纵向卡片列：左列依次为基础设置、版本与升级，右列依次为 Caddy 全局设置、系统维护；列内统一使用 `var(--page-gap)`，不得以 2×2 行区让左列较高卡片推迟右列后续卡片。≤1280 既有断点下两条列容器解除布局，以外壳显式区域恢复基础设置、Caddy 全局设置、版本与升级、系统维护的单列顺序，四卡及既有动作全部保留。守卫：`tests/settingsPages.spec.ts` + `tests/settingsViewGuards.spec.ts`。
 - **DS-DG-14 授权与云服务分框**。本条取代 DS-P-12 的单弹框形态以及 DS-PRIV-1、DS-MD-1 的展示位置。合并卡只提供“授权管理”“云服务与共享”两个对应入口；授权弹框只含授权状态、激活/清除操作与常显能力目录，云服务连接、托管内容同步、隐私数据共享归独立云弹框。能力目录不得折叠，每项同时展示用户收益与真实授权状态；目录仍只认 DS-LIC-1 的后端真实门。守卫：`tests/panelShellRevision.spec.ts`。
-- **DS-LIB-3 商业资源用户名**。`commercial_waf` 的统一样名是“Lazy 情报规则库”，`commercial_ip` 是“Lazy 威胁地址库”；稳定后端 key、pack_id、source ID 与存储引用不变。本条取代 DS-LIB-2 中这两类资源的 umbrella 展示名，不影响任务与同步机制。
+- **DS-LIB-3 商业资源用户名**。`commercial_waf` 的统一样名是“Lazy 规则库 / Lazy rule library”，`commercial_ip` 是“Lazy 地址库 / Lazy address library”；稳定后端 key、pack_id、source ID 与存储引用不变。本条取代 DS-LIB-2 中这两类资源的 umbrella 展示名，不影响任务与同步机制；两者的单一父类与更新入口见 §27.50 DS-LIB-4。
 - **DS-EX-1 CRS、托管与自定义规则共用排除编辑器**。三类规则的排除条目都使用同一 `RuleExclusionEditor` 交互：目标规则 + 全部 IP / 指定 IP / IP 名单 / 路径前缀；禁止托管规则另留“路径输入 + 来源 IP 输入”的第二套行形态。自定义规则目标与 CRS 共用既有 `crs_excluded_rules` 契约；不得新增调度或第二份策略写点。守卫：`tests/panelShellRevision.spec.ts`。
 - **DS-IM-10 本地、服务器与云端共用还原流**。`LocalBackupRestoreDialog` 与 `CloudRestoreDialog` 复用 `RestoreFlowDialog/useBackupRestoreFlow` 的预览、分类、冲突/警告、最终确认与结构化结果；云端只增加恢复密钥/解密获取。BasicSettings 只负责打开组件与传递服务器备份，不再保留内联导入、云恢复或重复结果状态。本条取代 DS-IM-9 的“同弹框内联预览”形态，不增加第二套内联表单。守卫：`tests/backupUi.spec.ts`、`tests/cloudRestoreFlow.spec.ts`。
 - **DS-DG-15 首次激活与独立隐私同意**。只有在线/离线激活应答明确报告首次 Community→Pro，且激活后的 `/license` 快照刷新成功并确认为专业版时，才提供可选后续配置；快照读取失败不得沿用激活前快照弹引导。GET /license 登录、刷新与集群同步不得触发引导，引导自身不得直接写服务开关。云服务与威胁数据共享分别经 `CloudConsentDialog`、`CrowdConsentDialog` 明确同意后开启，请求携带当前 locale 与对应 consent_version；不得自动启用。守卫：`tests/activationPrivacy.spec.ts`、`tests/cloudConsentDialog.spec.ts`、`tests/proOnboarding.spec.ts`。
@@ -2194,9 +2194,20 @@ CDP 前后数值见交付报告。
 ## 27.49 规则级响应安全头（DS-RH-1…7）
 
 - **DS-RH-1 单表单位置与默认值**。规则向导高级步在代理超时后设置“响应安全头 / Response security headers”分区，复用既有 `advanced-grid` 的 `el-form` 与 `DialogSectionHeader`，不得新增第二个表单或弹框。八个平铺字段在创建、重置及 TCP 规则中一律为 off/0/空串；更新请求省略字段时保留库值。守卫：`tests/securityHeaders.spec.ts`。
-- **DS-RH-2 基线边界**。一键安全基线只应用 `X-Content-Type-Options=nosniff`、`Referrer-Policy=strict-origin-when-cross-origin` 与当前选择的 `X-Frame-Options`（默认 SAMEORIGIN，off/DENY 可选）；不得开启、关闭或清空 HSTS/CSP，三个基础头仍可逐项编辑。守卫：同上。
+- **DS-RH-2 关闭 / 基线 / 自定义三态**。安全基线选择器改为与 CC 模式同族的 `el-radio-group` + `el-radio-button` 分段控件，依次提供 off / baseline / custom，不再保留下拉与“应用”按钮。新建默认 off；off 立即清空并隐藏类型嗅探、来源策略、框架嵌入、HSTS（含从属项）与 CSP（含策略值）全部配置。baseline 选择即写入 `X-Content-Type-Options=nosniff`、`Referrer-Policy=strict-origin-when-cross-origin`、`X-Frame-Options=SAMEORIGIN`，同时关闭 HSTS 并归零其从属项、关闭 CSP 并清空策略值，无额外应用动作；custom 保留并展示当前值，基线态修改任一字段立即转为 custom。存量水合只在八字段与基线完全一致时显示 baseline，五个主字段全关时显示 off，其余显示 custom；推导模式不得改写存量值。守卫：同上及 `tests/ruleWizardWiring.spec.ts`。
 - **DS-RH-3 HSTS 用户意图与缓存风险**。只有用户主动开启且 max-age 为 0 时补 31536000；水合不得改写 max-age。范围 0…63072000，0 明示移除浏览器 HSTS 缓存；includeSubdomains 明示浏览器缓存及全部子域影响，不提供 preload。非 TLS HTTP 规则禁用开关并给出警告，不得静默开启 TLS。守卫：同上。
 - **DS-RH-4 CSP 显式策略**。模式只有 off/report-only/enforce；仅激活时显示 rows=3 的策略文本域，不预填默认策略。激活时必须显式填写，按 UTF-8 计最多 4096 字节并拒绝 CR/LF/C0/C1 控制字节；report-only 与 enforce 的差异以字段级 `FormNote` 解释。守卫：同上及 `tests/dsForm.spec.ts`。
-- **DS-RH-5 摘要单源**。默认值、基线、校验、TCP 清理与摘要集中在 `utils/securityHeaders.ts`；向导预览和单规则配置查看器必须调用同一 `securityHeadersSummary`，不得各自拼接第二份摘要。守卫：`tests/securityHeaders.spec.ts`。
+- **DS-RH-5 摘要与模式单源**。默认值、基线、三态推导、校验、TCP 清理与摘要集中在 `utils/securityHeaders.ts`；向导预览和单规则配置查看器必须调用同一 `securityHeadersSummary`，不得各自拼接第二份摘要。守卫：`tests/securityHeaders.spec.ts`。
 - **DS-RH-6 清理与草稿**。切 TCP 清理全部八字段，切回 HTTP 不恢复；新建/关闭重置同样恢复默认。字段直接属于既有 `wizardForm`，未保存守卫与草稿指纹不得另建旁路状态。守卫：同上及 `tests/ruleWizard.spec.ts`。
-- **DS-RH-7 文案与控件**。中文配置标签不超过 6 个汉字，完整响应头名放在说明或选项；zh/en 同位成对，按钮显式 size，说明只经 `FormNote`，不得新增颜色、间距或尺寸字面量。守卫：`tests/securityHeaders.spec.ts`、`tests/formLabelLength.spec.ts`、`tests/i18nFullParity.spec.ts`、`tests/dsControls.spec.ts`。
+- **DS-RH-7 文案与控件**。中文配置标签不超过 6 个汉字，完整响应头名放在说明或选项；zh/en 同位成对，所有下拉选项（含 SAMEORIGIN / DENY）标签均走 `t()`，按钮显式 size，说明只经 `FormNote`，不得新增颜色、间距或尺寸字面量。守卫：`tests/securityHeaders.spec.ts`、`tests/formLabelLength.spec.ts`、`tests/i18nFullParity.spec.ts`、`tests/dsControls.spec.ts`。
+
+## 27.50 Lazy 威胁库单类聚合与内容动作（2026-12-18）
+
+- **DS-LIB-4 一个 Lazy 类目、一个任务、一个更新入口**。规则库表只增加一行“Lazy 威胁库 / Lazy threat library”，聚合 `commercial_waf` 与 `commercial_ip`，不得再按规则包或 IP 情报拆行；两个内容子项分别名为“Lazy 规则库 / Lazy rule library”和“Lazy 地址库 / Lazy address library”。主行及更新弹框分别显示 WAF 规则数与 IP 地址数，禁止把两类实体相加为单一“条目数”。二者只读并写回既有 `rule-pack-update` 任务：一个自动更新开关、一个更新详情动作、一个共享立即更新动作与一个日志区，不得新增第二任务或逐内容更新按钮。后端能力 key、pack ID、source ID 与任务 ID 不变。守卫：`tests/commercialLibraries.spec.ts`。
+- **DS-LIB-5 单包状态与双内容摘要**。Lazy 更新弹框沿用威胁情报多源弹框形态，共享展示 `managed_defense.policy_version`、最近更新时间、自动更新与任务状态；内容表分别给出规则包/规则计数、IP 分级/地址计数与真实错误状态。首次加载、首败、刷新失败、无内容和日志失败/空日志必须分流；没有成功 `/license` 快照时包版本显示未知，只有成功快照才能证明“未安装”。IP 授权态只认 `feature_catalog.commercial_ip`，安装态只认成功快照中的 feed，运行启用态只认 `GET /config.lazy_ip_feed_enabled`，三者不得互相推导；配置读取失败显示“状态未知”并禁用配置动作，弹框打开与从 IP 配置页返回可见时重新读取。守卫：同上及 `tests/panelUxState.spec.ts`。
+- **DS-LIB-6 内容动作归属**。删除库表“策略使用与排除”和“使用与生效”两个旧入口。WAF 内容行的唯一内容动作复用 SecurityPolicies 的 CRS/托管共享排除编辑入口，经 `configure-waf-exclusions` 交给宿主深链，不在更新弹框复制排除编辑器或第二更新流。IP 内容行只读展示真实启用态，唯一动作经 `configure-ip-feed` 深链到既有策略第一阶段 IP 访问控制，不提供另一个启用开关。守卫：`tests/commercialLibraries.spec.ts`。
+
+## 27.51 Lazy 地址库全局启用与策略深链（2026-12-18）
+
+- **DS-IPG-2 一个全局开关，先确认安装再开启**。阶段 1 IP 访问控制步骤以 `LazyIPFeedControl` 取代只读“全局生效”版本区；控件由 `DialogSectionHeader`、`FormRow`、`FormNote`、`StatusTag` 与 `el-switch` 组成，展示真实授权、安装版本、两级条数和未安装/已禁用/已启用/状态未知。开关只写 `PUT /config {lazy_ip_feed_enabled}`，不是当前策略 ACL 字段，也不新增任务。无安装内容时开启必须先调用一次既有 `POST /license/sync`，无论同步响应是否部分失败都重取 `GET /license`，只有 `version` 与 `synced_at` 同时存在才允许 PUT；关闭不得同步或删除内容。保存后重读配置并刷新父级授权快照，失败同样回读，不做乐观显示；只读、未授权、保存中、加载中与配置读取失败均禁用并在函数体复查。说明必须同时覆盖所有 HTTP 规则、阶段 0 信任与当前规则 allow 豁免、从节点同步及关闭保留内容。守卫：`tests/lazyIPFeedControl.spec.ts` + `tests/canaryRuleTag.spec.ts`。
+- **DS-IPG-3 Lazy 内容配置深链落到既有编辑步骤**。`DEEP_LINK_PARAMS.policyIpFeed = 'ip-feed'` 与 `policyWafExclusions = 'pack-exclusions'`，仅值 `1` 触发；消费侧在策略与授权快照加载完成后分别选择首个阶段 1/3 策略（启用优先），无则建立同类型新建草稿，`await openDialog` 完成后分别设置 `currentStep = WIZARD_STEP.IP_ACL / WAF_RULES`，读取后通过 `replaceState` 消费参数。组件树不可直接到达时，跨页调用方只使用 `pageUrl('security-policies', { [DEEP_LINK_PARAMS.policyIpFeed 或 policyWafExclusions]: 1 })`，不增加第二个启用或排除编辑控件。守卫：`tests/deepLink.spec.ts` + `tests/lazyIPFeedControl.spec.ts`。

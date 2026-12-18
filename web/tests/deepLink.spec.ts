@@ -19,6 +19,14 @@ test('pageUrl：基础形态与参数编码', () => {
     '/?page=security-policies&sp=7',
   )
   assert.equal(
+    pageUrl('security-policies', { [DEEP_LINK_PARAMS.policyIpFeed]: 1 }),
+    '/?page=security-policies&ip-feed=1',
+  )
+  assert.equal(
+    pageUrl('security-policies', { [DEEP_LINK_PARAMS.policyWafExclusions]: 1 }),
+    '/?page=security-policies&pack-exclusions=1',
+  )
+  assert.equal(
     pageUrl('security-events', { [DEEP_LINK_PARAMS.eventsAutoban]: EVENTS_AUTOBAN_CONFIG }),
     '/?page=security-events&autoban=config',
   )
@@ -48,6 +56,8 @@ test('参数键常量与消费侧解析一致', () => {
   assert.equal(DEEP_LINK_PARAMS.policySearch, 'sp-search')
   assert.equal(DEEP_LINK_PARAMS.securityRulesTab, 'tab')
   assert.equal(DEEP_LINK_PARAMS.eventsAutoban, 'autoban')
+  assert.equal(DEEP_LINK_PARAMS.policyIpFeed, 'ip-feed')
+  assert.equal(DEEP_LINK_PARAMS.policyWafExclusions, 'pack-exclusions')
   assert.equal(EVENTS_AUTOBAN_CONFIG, 'config')
 })
 
@@ -95,6 +105,10 @@ test('深链交接入口：11 个 window.open 调用点全部走 pageUrl，视�
   assert.match(code('src/views/security/SecurityRules.vue'), /get\(DEEP_LINK_PARAMS\.securityRulesTab\)/)
   assert.match(code('src/views/security/SecurityPolicies.vue'), /get\(DEEP_LINK_PARAMS\.policySearch\)/)
   assert.match(code('src/views/security/SecurityPolicies.vue'), /get\(DEEP_LINK_PARAMS\.policyId\)/, 'sp（策略 ID 聚焦）消费侧必须走常量')
+  assert.match(code('src/views/security/SecurityPolicies.vue'), /get\(DEEP_LINK_PARAMS\.policyIpFeed\)/, 'ip-feed 消费侧必须走常量')
+  assert.match(code('src/views/security/SecurityPolicies.vue'), /has\(DEEP_LINK_PARAMS\.policyIpFeed\)/, 'ip-feed 读取后必须经 replaceState 消费')
+  assert.match(code('src/views/security/SecurityPolicies.vue'), /get\(DEEP_LINK_PARAMS\.policyWafExclusions\)/, 'pack-exclusions 消费侧必须走常量')
+  assert.match(code('src/views/security/SecurityPolicies.vue'), /has\(DEEP_LINK_PARAMS\.policyWafExclusions\)/, 'pack-exclusions 读取后必须经 replaceState 消费')
   // 事件页消费侧走解析单源（非法值不透传成筛选条件）
   assert.match(events, /parseSecurityEventsDeepLink\(window\.location\.search\)/)
 })

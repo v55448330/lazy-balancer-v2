@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -44,6 +45,9 @@ func TestBuildHTTPHandleChain_missingLibrariesEmitsOnlyManagedFeedPrecheck(t *te
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
 	feed := sampleIPFeed()
 	if _, err := applyCommercialIPFeed(&feed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`UPDATE global_config SET lazy_ip_feed_enabled=1 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
 	// An allow-mode GeoIP policy with no countries would fail full-policy rendering.

@@ -1,7 +1,6 @@
 import type {
   SecurityHeadersConfig,
   SecurityHeadersCspMode,
-  SecurityHeadersXFrameOptions,
 } from '../types/rules.ts'
 import { tSafe as t } from '../i18n/tSafe.ts'
 
@@ -10,6 +9,8 @@ export type { SecurityHeadersConfig } from '../types/rules.ts'
 export const HSTS_DEFAULT_MAX_AGE = 31536000
 export const HSTS_MAX_AGE_LIMIT = 63072000
 export const CSP_MAX_BYTES = 4096
+
+export type SecurityHeaderMode = 'off' | 'baseline' | 'custom'
 
 export const SECURITY_HEADER_DEFAULTS: Readonly<SecurityHeadersConfig> = Object.freeze({
   security_headers_x_content_type_options: 'off',
@@ -21,6 +22,31 @@ export const SECURITY_HEADER_DEFAULTS: Readonly<SecurityHeadersConfig> = Object.
   security_headers_csp_mode: 'off',
   security_headers_csp_value: '',
 })
+
+export const SECURITY_HEADER_BASELINE: Readonly<SecurityHeadersConfig> = Object.freeze({
+  security_headers_x_content_type_options: 'nosniff',
+  security_headers_referrer_policy: 'strict-origin-when-cross-origin',
+  security_headers_x_frame_options: 'SAMEORIGIN',
+  security_headers_hsts_enabled: 0,
+  security_headers_hsts_max_age: 0,
+  security_headers_hsts_include_subdomains: 0,
+  security_headers_csp_mode: 'off',
+  security_headers_csp_value: '',
+})
+
+const SECURITY_HEADER_FIELDS = Object.keys(SECURITY_HEADER_BASELINE) as Array<keyof SecurityHeadersConfig>
+
+/** 五个主字段全关即 off；其余只有八字段精确等于基线才是 baseline。 */
+export const deriveSecurityHeaderMode = (value: SecurityHeadersConfig): SecurityHeaderMode => {
+  if (
+    value.security_headers_x_content_type_options === 'off'
+    && value.security_headers_referrer_policy === 'off'
+    && value.security_headers_x_frame_options === 'off'
+    && value.security_headers_hsts_enabled === 0
+    && value.security_headers_csp_mode === 'off'
+  ) return 'off'
+  return SECURITY_HEADER_FIELDS.every((field) => value[field] === SECURITY_HEADER_BASELINE[field]) ? 'baseline' : 'custom'
+}
 
 /** 从向导/配置视图提取八字段；返回新对象，调用方不得共享表单引用。 */
 export const securityHeaderValues = (value: SecurityHeadersConfig): SecurityHeadersConfig => ({
@@ -34,17 +60,9 @@ export const securityHeaderValues = (value: SecurityHeadersConfig): SecurityHead
   security_headers_csp_value: value.security_headers_csp_mode === 'off' ? '' : value.security_headers_csp_value,
 })
 
-/**
- * 一键基线只覆盖三个独立响应头；HSTS 与 CSP 涉及 TLS、浏览器缓存和内容执行边界，
- * 必须始终由用户单独决定，基线既不能开启也不能清空既有选择。
- */
-export const applySecurityHeaderBaseline = <T extends SecurityHeadersConfig>(
-  value: T,
-  frame: SecurityHeadersXFrameOptions = 'SAMEORIGIN',
-): T => {
-  value.security_headers_x_content_type_options = 'nosniff'
-  value.security_headers_referrer_policy = 'strict-origin-when-cross-origin'
-  value.security_headers_x_frame_options = frame
+/** 基线是完整快照：选择即覆盖五组字段，无额外应用动作。 */
+export const applySecurityHeaderBaseline = <T extends SecurityHeadersConfig>(value: T): T => {
+  Object.assign(value, SECURITY_HEADER_BASELINE)
   return value
 }
 

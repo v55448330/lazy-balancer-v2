@@ -355,6 +355,12 @@ var configBackupProtectedConfigKeys = map[string]bool{
 	// 会让目标节点的存量 sections 迁移状态被源节点覆盖；且该列无导入类型门，
 	// 文本形态落库后下次启动迁移 Scan int 硬失败。导出剔除+导入跳过。
 	"auto_backup_sections_version": true,
+	// 托管 IP 情报启用迁移标记是节点本地一次性簿记，不是用户配置；
+	// 导出剔除+导入跳过，目标库仅由自身启动迁移/失权清理推进。
+	"lazy_ip_feed_enable_migrated": true,
+	// 失权重置待重试标记同为节点本地簿记；渲染 fail-closed 依赖目标节点
+	// 自己的持久意图，禁止从备份导入或随导出泄露。
+	"lazy_ip_feed_reset_pending": true,
 	// 同族收敛：threat_traffic_sample_unified_migrated /
 	// security_events_retention_migrated 同型（节点本地一次性迁移标记，
 	// db.go:2285/2346 启动迁移 Scan int）——同口径纳入保护。
@@ -657,7 +663,7 @@ var backupTableNullDefaults = map[string]map[string]any{
 // 参与类型校验（v2 导入对非布尔形态整包 400 点名拒绝——防御纵深,与归一无关）；
 // sync_switches_migrated 为内部迁移标记随导出携带、恢复时写入，同属布尔语义。
 var backupBooleanConfigKeys = []string{
-	"server_tokens_hidden", "access_log_json", "admin_tls_enabled",
+	"server_tokens_hidden", "lazy_ip_feed_enabled", "access_log_json", "admin_tls_enabled",
 	"sync_global_config", "sync_users", "sync_rules", "sync_waf_files", "sync_security",
 	"sync_switches_migrated", "waf_mode4_migrated", "policy_stage_merge_v1", "policy_stage_merge_v2", "autoban_scope_multiselect_v1", // 迁移门列：备份比对按布尔处理
 	"mfa_write_guard", "mfa_lockout_enabled",
@@ -1954,6 +1960,11 @@ afterChecksum:
 	// 归一须在 checksum 校验之后（避免自带校验和的备份被误判篡改）、
 	// 管理员校验之前（backupBooleanEnabled(nil)=false 会先行 400 拦截全 null 管理员备份）。
 	normalizeBackupBooleanNulls(backup.Tables)
+	// 该列是 NOT NULL 的用户配置：显式 JSON null 采用本列默认 false，
+	// 不把 NULL 带进 UPDATE 触发整包回滚；其它布尔列默认保持不变。
+	if enabled, exists := backup.Config["lazy_ip_feed_enabled"]; exists && enabled == nil {
+		backup.Config["lazy_ip_feed_enabled"] = false
+	}
 	requiredTables := configBackupTables
 	if backup.Meta.Version == 1 {
 		requiredTables = configBackupV1Tables
@@ -7186,6 +7197,11 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 			}
 			sets = append(sets, `"`+column+`"=?`)
 			values = append(values, value)
+			if column == "lazy_ip_feed_enabled" {
+				// 源端迁移/重置标记受保护不导入；目标端既已接受显式设置，
+				// 本地升级判定与失权重置同事务完成，重启不得再覆盖它。
+				sets = append(sets, "lazy_ip_feed_enable_migrated=1", "lazy_ip_feed_reset_pending=0")
+			}
 		}
 		if len(sets) > 0 {
 			if _, err := tx.ExecContext(ctx, "UPDATE global_config SET "+strings.Join(sets, ",")+" WHERE id=1", values...); err != nil {
@@ -7327,8 +7343,19 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 		respondAfterWafFailure(http.StatusInternalServerError, importActionKeyed(action, "backup.importFailedRolledBack", "backup.restoreFailedRolledBack"), err.Error())
 		return
 	}
+	var finishExplicitWrite func(bool)
+	if _, carried := backup.Config["lazy_ip_feed_enabled"]; carried {
+		finishExplicitWrite = services.BeginLazyIPFeedExplicitWrite()
+	}
 	var queueRecoveryErr error
-	if err := session.commit(affectedRuleIDs, pendingCertificates); err != nil {
+	commitErr := session.commit(affectedRuleIDs, pendingCertificates)
+	if finishExplicitWrite != nil {
+		// queue 恢复发生在数据库提交之后：该阶段失败是部分失败，
+		// 不能按未提交恢复本地待处理，否则与已提交的显式设置分叉。
+		finishExplicitWrite(commitErr == nil || importFailurePhase(commitErr) == importPhaseQueue)
+	}
+	if commitErr != nil {
+		err := commitErr
 		if importFailurePhase(err) == importPhaseQueue {
 			// 数据库已提交。queue 恢复失败属于部分失败，必须继续
 			// 全部提交后收敛（缓存失效/哨兵清理/驱动同步），最后再返回 500。

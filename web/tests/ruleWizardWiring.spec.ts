@@ -219,6 +219,49 @@ test('预览与配置查看器覆盖认证网关 / NTLM / 路径规则 / 访问�
   }
 })
 
+// ── 响应安全头三态 ──
+
+test('DS-RH-2 三态立即生效、字段修改转 custom，水合只推导不清值', () => {
+  const change = member(page, 'const onSecurityHeaderModeChange = ')
+  assert.match(change, /applyingSecurityHeaderMode = true/)
+  assert.match(change, /mode === 'off'\) clearSecurityHeaders\(wizardForm\)/)
+  assert.match(change, /mode === 'baseline'\) applyBaseline\(wizardForm\)/)
+  assert.match(change, /securityHeaderMode\.value = mode/)
+  assert.doesNotMatch(change, /securityBaselineFrame|frame/)
+
+  const markCustom = member(page, 'const markSecurityHeadersCustom = ')
+  assert.match(markCustom, /hydratingWizard \|\| applyingSecurityHeaderMode/)
+  assert.match(markCustom, /securityHeaderMode\.value = 'custom'/)
+  const fieldWatch = section(page, 'watch(() => [', 'const onHstsToggle = ')
+  for (const field of [
+    'security_headers_x_content_type_options',
+    'security_headers_referrer_policy',
+    'security_headers_x_frame_options',
+    'security_headers_hsts_enabled',
+    'security_headers_hsts_max_age',
+    'security_headers_hsts_include_subdomains',
+    'security_headers_csp_mode',
+    'security_headers_csp_value',
+  ]) {
+    assert.match(fieldWatch, new RegExp(`wizardForm\\.${field}`), `三态监听缺 ${field}`)
+  }
+  assert.match(fieldWatch, /flush: 'sync'/)
+
+  const open = section(page, 'const openWizard = async', 'const resetWizard = ')
+  assert.match(open, /securityHeaderMode\.value = deriveSecurityHeaderMode\(wizardForm\)/)
+  assert.doesNotMatch(open, /applyBaseline\(|clearSecurityHeaders\(/, '打开向导不得借模式水合改写既有值')
+  const copy = section(page, 'const openCopyWizard = async', 'const viewConfig = ')
+  assert.match(copy, /securityHeaderMode\.value = deriveSecurityHeaderMode\(wizardForm\)/)
+  assert.doesNotMatch(copy, /applyBaseline\(|clearSecurityHeaders\(/)
+  const reset = section(page, 'const resetWizard = ', 'const beforeWizardClose = ')
+  assert.match(reset, /securityHeaderMode\.value = 'off'/)
+  const protocolWatch = section(page, 'watch(() => wizardForm.protocol,', 'watch(() => wizardForm.enable_dns_server,')
+  assert.match(protocolWatch, /clearSecurityHeaders\(wizardForm\)\s*securityHeaderMode\.value = 'off'/)
+
+  const submit = section(page, 'const data: UpdateRuleRequest = {', 'let submitWarnings')
+  assert.match(submit, /\.\.\.\(wizardForm\.protocol === 'http' \? securityHeaderValues\(wizardForm\) : SECURITY_HEADER_DEFAULTS\)/)
+})
+
 // ── 词条 ──
 
 test('新增词条 zh/en 成对；随改动退役的键两侧同步删除且页面不再引用', () => {
@@ -232,13 +275,19 @@ test('新增词条 zh/en 成对；随改动退役的键两侧同步删除且页�
     'copyDisabledTip',
     'copyStatusTip',
     'pathRuleCount',
+    'securityHeaderMode',
+    'securityHeaderModeBaseline',
+    'securityHeaderModeCustom',
+    'securityHeaderModeHint',
+    'securityHeaderFrameSameOrigin',
+    'securityHeaderFrameDeny',
   ]) {
     assertKeyInBoth(key)
   }
   // 调用点钉键之外再钉 zh 原文：文案被改成另一句话时本断言必红
   assert.ok(zh.includes("unsavedConfirm: '有未保存的修改，关闭将丢弃本次编辑。是否继续？'"))
   assert.ok(zh.includes("copyDomainTip: '副本默认禁用；请填写新的域名后再启用'"))
-  for (const dead of ['ruleCopyConfirm']) {
+  for (const dead of ['ruleCopyConfirm', 'securityHeaderBaseline', 'securityHeaderBaselineApply', 'securityHeaderBaselineHint']) {
     assert.doesNotMatch(zh, new RegExp(`\\b${dead}: `), `zh 死键 ${dead} 必须删除`)
     assert.doesNotMatch(en, new RegExp(`\\b${dead}: `), `en 死键 ${dead} 必须删除`)
     assert.doesNotMatch(page, new RegExp(`\\b${dead}\\b`), `页面不得再引用 ${dead}`)

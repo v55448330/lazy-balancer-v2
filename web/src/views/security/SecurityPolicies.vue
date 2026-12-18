@@ -565,17 +565,14 @@
         <!-- Step 2: IP 访问控制 -->
         <div v-show="currentStep === WIZARD_STEP.IP_ACL" class="step-content">
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
-            <template v-if="cloudFeedLine">
-              <DialogSectionHeader :title="t('app.settings.license.managedDefense.ipFeed')" />
-              <div class="dialog-panel" data-testid="managed-ip-feed-status">
-                <FormRow :label="t('app.security.policies.common.cloudFeedStatusLabel')">
-                  <StatusTag tone="success">{{ t('app.security.policies.common.cloudFeedGlobalLabel') }}</StatusTag>
-                </FormRow>
-                <FormRow :label="t('app.security.policies.common.cloudFeedVersionLabel')" width="full" :hint="cloudFeedScopeLine">
-                  <span>{{ cloudFeedLine }}</span>
-                </FormRow>
-              </div>
-            </template>
+            <LazyIPFeedControl
+              :key="policyDialogOpenSeq"
+              :licensed="rulePackCloudFeedLicensed"
+              :feed="rulePackIpFeed"
+              :read-only="isReadOnly"
+              @saved="loadRulePackCatalog"
+              @feed-refreshed="onLazyIPFeedRefreshed"
+            />
             <DialogSectionHeader :title="t('app.security.policies.acl.divider')" />
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
               <el-switch v-model="form.ip_acl_enabled" />
@@ -1200,8 +1197,8 @@ import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import FormRow from '@/components/common/FormRow.vue'
 import RuleExclusionEditor from '@/components/security/RuleExclusionEditor.vue'
+import LazyIPFeedControl from '@/components/security/LazyIPFeedControl.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import { builtinBlockPageLabel, type BlockPageLike } from '@/utils/builtinBlockPages'
 import { POLICY_TYPE_LABELS, POLICY_TYPE_SHORT_LABELS, STAGE_BLOCK_STATUS_OPTIONS, aclProducesBlocking, addressAllowDenyConflictText, blockPageMissing, blockPageStageCanIntercept, buildStageModel, ccWindowBudget, chunkForBulk, customRuleCanBlockInMode, entriesIntersect, ensureSharedEntries, formatAclModeDetail, hasGeoIPControl, hasIPACLControl, hasOtherStage2Binding, hasStage3Features, hasTrustEntries, inferPolicyType, normalizePolicyType, mergeChainOrder, mergeIpEntryCount, mergeIpEntryValues, normalizePolicyChainOrder, parseCrsFilename, parseIPList, parseRefIds, parseUnknownIds, parseUnknownStrings, pickDefaultPolicyTab, sharedEntriesCache, subscribeSharedEntriesCache, trustHitMode, wafModeLabel, IP_LIST_CATEGORIES, MAX_POLICIES_PER_RULE, policySupportsTcp, TCP_BIND_UNSUPPORTED_REASON, SECURITY_BULK_LIMITS, resolveBlockPageAttribution, type BlockPageAttribution, type BlockPageChainPolicy, type BlockPageStage } from '@/utils/securityStages'
@@ -3565,16 +3562,11 @@ const loadRulePackCatalog = async (): Promise<void> => {
   }
 }
 
-// 云端情报库版本：授权含 commercial_ip 且最近一次同步成功时，在 IP 访问控制步骤
-// 以独立状态区展示全局生效、版本与两级条数；不提供逐策略开关或黑名单挂载。
-const cloudFeedLine = computed(() => {
-  if (!rulePackCloudFeedLicensed.value) return ''
-  const feed = rulePackIpFeed.value
-  if (!feed?.synced_at) return ''
-  return t('app.security.policies.common.cloudFeedLine', { version: feed.version, tier1: feed.tier1_count, tier2: feed.tier2_count })
-})
-
-const cloudFeedScopeLine = computed(() => cloudFeedLine.value ? t('app.security.policies.common.cloudFeedScopeLine') : '')
+// 同步后子组件先回写真实 feed，使部分成功/未确认安装也立即反映到界面；
+// 配置保存完成时 saved 再触发完整 GET /license，保持父级目录为权威快照。
+const onLazyIPFeedRefreshed = (feed: LicenseOverview['ip_feed'] | null): void => {
+  rulePackIpFeed.value = feed
+}
 
 const enabledRulePacks = computed(() => rulePacks.value.filter((pack) => rulePackEnabled[pack.pack_id] === true))
 
@@ -4100,6 +4092,24 @@ const fetchGeoV6Enabled = async () => {
   } catch { /* 保持保守默认（仅 IPv4 文案） */ }
 }
 
+// Lazy 内容动作只有 URL 深链：SecurityRuleSets 与当前页不在同一组件父子树，
+// 不能持有本页 expose 引用；公开方法同时供可达宿主与挂载深链复用。
+async function openPolicyStageConfiguration(type: 'stage1' | 'stage3', step: WizardStep): Promise<void> {
+  const candidates = policies.value.filter((p) => policyTypeOf(p) === type)
+  const row = candidates.find(p => p.enabled) ?? candidates[0]
+  activeTypeTab.value = type
+  if (row) await openDialog(row)
+  else {
+    createPolicyType.value = type
+    await openDialog()
+  }
+  if (dialogVisible.value) currentStep.value = step
+}
+async function openLazyIPFeedConfiguration(): Promise<void> {
+  await openPolicyStageConfiguration('stage1', WIZARD_STEP.IP_ACL)
+}
+defineExpose({ openLazyIPFeedConfiguration })
+
 onMounted(async () => {
   // 安全事件页「查看策略」交接改走 URL query（sp=策略 ID / sp-search=名称
   // 关键词），消费后 replaceState 清除——localStorage 通道在多标签/隐私模式下错乱。
@@ -4107,9 +4117,11 @@ onMounted(async () => {
   const search = query.get(DEEP_LINK_PARAMS.policySearch)
   if (search) policySearch.value = search
   const focusId = Number(query.get(DEEP_LINK_PARAMS.policyId) || 0)
-  if (search || query.has(DEEP_LINK_PARAMS.policyId)) window.history.replaceState(null, '', window.location.pathname)
+  const openIpFeed = query.get(DEEP_LINK_PARAMS.policyIpFeed) === '1'
+  const openWafExclusions = query.get(DEEP_LINK_PARAMS.policyWafExclusions) === '1'
+  if (search || query.has(DEEP_LINK_PARAMS.policyId) || query.has(DEEP_LINK_PARAMS.policyIpFeed) || query.has(DEEP_LINK_PARAMS.policyWafExclusions)) window.history.replaceState(null, '', window.location.pathname)
   const loaded = await fetchData()
-  void loadRulePackCatalog()
+  await loadRulePackCatalog()
   // 首屏默认落在第一个非空类型（全空回落阶段 1）——硬编码阶段 1 会让只部署
   // 阶段 0/2/3 策略的站点首屏看到空表 +「暂无安全策略」。
   if (loaded) activeTypeTab.value = pickDefaultPolicyTab(policyTypeCounts.value)
@@ -4119,7 +4131,11 @@ onMounted(async () => {
       ?? policies.value.find((p) => (p.name || '').toLowerCase().includes(query))
     if (matched) activeTypeTab.value = policyTypeOf(matched)
   }
-  if (focusId && loaded) {
+  if (openIpFeed && loaded) {
+    await openLazyIPFeedConfiguration()
+  } else if (openWafExclusions && loaded) {
+    await openPolicyStageConfiguration('stage3', WIZARD_STEP.WAF_RULES)
+  } else if (focusId && loaded) {
     // 仅列表加载成功时才判定「已被删除」；加载失败时全局拦截器已弹错误
     // toast，这里不再叠加误导性的「已被删除」提示。
     const row = policies.value.find((p) => p.id === focusId)

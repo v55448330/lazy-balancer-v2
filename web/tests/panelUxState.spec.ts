@@ -113,10 +113,16 @@ test('云端历史读取失败使用错误空态，不冒充暂无备份', () =>
   }
 })
 
-test('商业库读取失败时版本未知，只有成功响应确认缺失才显示未安装', () => {
-  const src = code('src/views/security/SecurityRules.vue')
-  const rows = section(src, 'const commercialLibraryRows = computed', 'const libRows = computed')
-  assert.match(rows, /version: failed \? '—' : feedInstalled \? feed\?\.version \|\| '—' : t\('common\.app\.views\.secRules\.lib\.notInstalled'\)/)
-  const noPacks = section(rows, 'if (packs.length === 0)', '} else {')
-  assert.match(noPacks, /version: failed \? '—' : t\('common\.app\.views\.secRules\.lib\.notInstalled'\)/)
+test('Lazy 威胁库读取失败时包版本未知，只有成功响应确认缺失才显示未安装', () => {
+  const src = code('src/views/SecurityRuleSets.vue')
+  const version = section(src, 'const managedPackageVersionSnapshot = computed', 'const managedLatestUpdateSnapshot = computed')
+  assert.match(version, /managedPackageVersionSnapshot = computed[\s\S]*if \(!licenseOverview\.value\) return '—'/, '首次 /license 失败或无快照不得声称未安装')
+  assert.match(version, /managedPackageVersionSnapshot = computed[\s\S]*licenseOverview\.value\.managed_defense\?\.policy_version/)
+  assert.match(version, /managedWafInstalled\.value \|\| managedIpInstalled\.value \? '—' : t\('common\.app\.views\.secRules\.lib\.notInstalled'\)/, '内容已安装但聚合版本缺失时只能显示未知')
+  assert.match(version, /managedPackageVersion = computed[\s\S]*commercialLibraryError\.value \? '—' : managedPackageVersionSnapshot\.value/)
+  const row = section(src, 'const commercialLibraryRow = computed', 'const libRows = computed')
+  assert.match(row, /version: managedPackageVersion\.value/)
+  const dialog = section(src, 'v-model="managedDefenseDialogVisible"', '</el-dialog>')
+  assert.match(dialog, /\{\{ managedPackageVersionSnapshot \}\}/, '弹框刷新失败仍展示最近成功读取的包版本')
+  assert.match(dialog, /\{\{ managedLatestUpdateSnapshot \}\}/, '弹框刷新失败仍展示最近成功读取的更新时间')
 })

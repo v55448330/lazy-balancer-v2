@@ -405,6 +405,7 @@ export interface GlobalConfigData {
   proxy_flush_interval: number
   proxy_stream_close_delay: number
   server_tokens_hidden: boolean
+  lazy_ip_feed_enabled: boolean
   task_log_size_mb: number
   audit_log_size_mb: number
   runtime_log_size_mb: number

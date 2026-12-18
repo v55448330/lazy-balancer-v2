@@ -77,6 +77,8 @@ const UNCONSTRAINED_VIEWS: Record<string, true> = {
 const isTeleportedRoot = (tag: string): boolean => /(?:^el-)?(?:dialog|drawer)$/.test(tag) || /(?:dialog|drawer)$/i.test(tag)
 
 const NON_PAGE_VIEWS: Record<string, true> = {
+  // 规则库表格与更新弹框是 SecurityRules 卡片内的子组件，不另持页面根。
+  'src/views/SecurityRuleSets.vue': true,
   // 任务监控是 Settings 页签的子页：`.page` 根由 Settings.vue 提供，自身只能是 .page-stack。
   'src/views/settings/TaskMonitor.vue': true,
   'src/views/Login.vue': true,

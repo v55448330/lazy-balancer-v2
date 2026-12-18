@@ -13,60 +13,14 @@
           <span v-if="libSummaryWarn" class="lib-summary-warn-text">{{ t('common.app.views.secRules.lib.allPausedWarn') }}</span>
         </div>
       </template>
-      <el-table :data="libRows" size="small" class="ds-table lib-table">
-        <el-table-column :label="t('common.app.views.secRules.common.name')" min-width="340">
-          <template #default="{ row }">
-            <div class="lib-name">
-              <span class="lib-icon" :class="row.iconClass"><el-icon style="font-size: var(--icon-sm)"><component :is="row.icon" /></el-icon></span>
-              <div class="lib-name-text">
-                <div class="lib-name-main">{{ row.name }}</div>
-                <div v-if="row.sub" class="lib-name-sub">{{ row.sub }}</div>
-              </div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="120">
-          <template #default="{ row }"><span class="lib-version">{{ row.version }}</span></template>
-        </el-table-column>
-        <!-- 本列对 CRS/威胁/爬虫是条目数，对 IP 地理库是库文件大小——
-             列名必须两义都覆盖，否则字节数会被读成条目数 -->
-        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" width="120">
-          <template #default="{ row }"><span class="lib-count">{{ row.count }}</span></template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
-          <template #default="{ row }">
-            <!-- 失败 hover 长文案已撤（2026-09-25 用户裁定）：用户直接看更新日志，
-                 状态标签自身已表达失败态 -->
-            <StatusTag v-if="row.status" :tone="libraryTone(row.status)" effect="light">{{ libraryStatusLabel(row.status) }}</StatusTag>
-            <span v-else class="text-secondary">—</span>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
-          <template #default="{ row }">
-            <!-- 库状态读取失败/首次响应未落地时开关态不可信——显示「—」并禁用，
-                 不得按本地默认 true 冒充「已开启」。两类商业内容共用 rule-pack-update。 -->
-            <span v-if="!row.autoUpdateKnown" class="text-secondary" :title="t('common.app.views.secRules.lib.autoUpdateUnknownTip')">—</span>
-            <el-switch v-else :model-value="row.autoUpdate" :loading="autoUpdateSaving.has(libAutoUpdateSavingKey(row as LibRow))" :disabled="libAutoUpdateDisabled(row as LibRow)" @change="(v: string | number | boolean) => toggleLibAutoUpdate(row as LibRow, v === true)" />
-          </template>
-        </el-table-column>
-        <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colLastUpdate')" class-name="is-time" width="176">
-          <template #default="{ row }">{{ row.lastChecked }}</template>
-        </el-table-column>
-        <el-table-column v-if="!isSlaveNode" :label="t('common.app.views.secRules.lib.colNextUpdate')" class-name="is-time" width="176">
-          <template #default="{ row }">{{ row.nextUpdate }}</template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.common.actions')" :width="libActionWidth">
-          <template #default="{ row }">
-            <div class="row-actions">
-              <el-button size="small" link type="primary" :data-lib-key="row.key" @click="openLibDialog(row as LibRow)">{{ t('common.app.views.secRules.lib.updateDetail') }}</el-button>
-              <el-button v-if="row.commercial" size="small" link type="primary" @click="openLibUsage(row as LibRow)">{{ row.key === 'commercial-ip' ? t('common.app.views.secRules.lib.managedIpUsage') : t('common.app.views.secRules.lib.policyUsage') }}</el-button>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div v-if="isSlaveNode" style="margin-top: var(--form-note-gap);">
-        <StatusTag tone="info">{{ t('common.app.views.secRules.lib.followSlave') }}</StatusTag>
-      </div>
+      <SecurityRuleSets
+        :rows="libRows"
+        :auto-update-saving="autoUpdateSaving"
+        @open-update="openLibDialog"
+        @toggle-auto-update="toggleLibAutoUpdate"
+        @configure-waf-exclusions="openManagedWafExclusions"
+        @configure-ip-feed="openManagedIpFeed"
+      />
     </SectionCard>
 
     <el-alert v-if="rulesLoadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
@@ -785,84 +739,6 @@
     </el-dialog>
 
     <el-dialog
-      v-model="managedDefenseDialogVisible"
-      width="min(960px, 94vw)"
-      destroy-on-close
-      @opened="onManagedDefenseDialogOpened"
-      @closed="onManagedDefenseDialogClosed"
-      class="dlg-form"
-    >
-      <template #header>
-        <DialogHeader :icon="Lock" :title="t('common.app.taskNames.managedDefenseUpdate')" :subtitle="t('common.app.views.secRules.lib.managedDialogSubtitle')" tone-class="lib-icon--crs" />
-      </template>
-
-      <DialogSectionHeader :title="t('common.app.views.secRules.lib.managedScheduleTitle')" />
-      <div class="dialog-panel">
-        <FormRow
-          :label="t('common.app.views.secRules.lib.colAutoUpdate')"
-          width="full"
-          :hint="t('common.app.views.secRules.lib.managedScheduleHint')"
-        >
-          <span v-if="!managedDefenseTaskKnown" class="text-secondary" :title="t('common.app.views.secRules.lib.autoUpdateUnknownTip')">—</span>
-          <el-switch
-            v-else
-            :model-value="managedDefenseTask?.loop_on === true"
-            :loading="autoUpdateSaving.has(MANAGED_DEFENSE_AUTO_UPDATE_KEY)"
-            :disabled="managedDefenseTaskControlDisabled"
-            @change="(v: string | number | boolean) => toggleManagedDefenseAutoUpdate(v === true)"
-          />
-        </FormRow>
-        <FormRow :label="t('common.app.views.secRules.lib.managedIntervalLabel')">
-          <span>{{ t('common.app.views.secRules.lib.managedIntervalValue') }}</span>
-        </FormRow>
-        <FormRow :label="t('common.app.views.secRules.lib.managedNextRun')">
-          <span>{{ managedDefenseNextUpdate }}</span>
-        </FormRow>
-        <FormRow :label="t('common.app.views.secRules.lib.managedTaskStatus')">
-          <StatusTag v-if="managedDefenseTask" :tone="libraryTone(managedDefenseTask.status)" effect="light">{{ libraryStatusLabel(managedDefenseTask.status) }}</StatusTag>
-          <span v-else class="text-secondary">—</span>
-        </FormRow>
-      </div>
-      <FormNote v-if="managedDefenseTaskError" block tone="warning"><p>{{ t('common.app.views.secRules.lib.managedTaskLoadFailed') }}</p></FormNote>
-
-      <DialogSectionHeader :title="t('common.app.views.secRules.lib.managedContentStatus')" />
-      <FormNote v-if="!commercialLibraryLoaded" block><p>{{ t('common.app.views.secRules.lib.managedContentLoading') }}</p></FormNote>
-      <FormNote v-else-if="commercialLibraryError" block :tone="licenseOverview ? 'warning' : 'error'">
-        <p>{{ t(licenseOverview ? 'common.app.views.secRules.lib.managedContentRefreshFailed' : 'common.app.views.secRules.lib.managedContentLoadFailed') }}</p>
-      </FormNote>
-      <div v-if="licenseOverview" class="dialog-panel dialog-panel--flush">
-        <el-descriptions :column="2" border size="small">
-          <el-descriptions-item v-for="content in managedContentRows" :key="content.key" :label="content.label">
-            <div>{{ content.value.version || t('common.app.views.secRules.lib.notInstalled') }}</div>
-            <div class="text-secondary">{{ t('app.settings.license.managedDefense.lastKnownGood') }}: {{ content.value.last_known_good_version || '—' }}</div>
-            <StatusTag v-if="content.value.error_code" tone="danger">{{ managedDefenseErrorLabel(content.value.error_code) }}</StatusTag>
-          </el-descriptions-item>
-        </el-descriptions>
-      </div>
-
-      <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
-      <div class="log-toolbar">
-        <el-switch v-model="managedDefenseLogAutoRefresh" :active-text="t('common.app.views.secRules.updateDialogs.autoRefresh')" />
-        <LogToolbarActions :text="managedDefenseUpdateLog" :paused="!managedDefenseLogAutoRefresh" @update:paused="managedDefenseLogAutoRefresh = !$event" />
-        <el-text v-if="managedDefenseLogError" type="danger" size="small">{{ t('common.app.views.secRules.lib.managedLogLoadFailed') }}</el-text>
-      </div>
-      <div class="dialog-panel dialog-panel--flush">
-        <div ref="managedDefenseUpdateLogRef" class="update-log-container">
-          <div v-if="managedDefenseLogTruncated" class="log-meta">{{ t('common.app.views.logStorage.truncatedNotice') }}</div>
-          <pre v-if="managedDefenseUpdateLog" class="update-log-content">{{ managedDefenseUpdateLog }}</pre>
-          <EmptyState v-else-if="!managedDefenseLogError" :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
-        </div>
-      </div>
-      <template #footer>
-        <div style="display: flex; align-items: center;">
-          <LogStorageBar log-key="task:rule-pack-update" style="margin-right: auto" />
-          <el-button size="default" @click="managedDefenseDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
-          <el-button size="default" type="primary" :disabled="managedDefenseSyncDisabled" :loading="managedDefenseSyncing" @click="syncManagedDefense">{{ t('app.settings.license.managedDefense.syncNow') }}</el-button>
-        </div>
-      </template>
-    </el-dialog>
-
-    <el-dialog
       v-model="crawlerUpdateDialogVisible"
       width="min(960px, 94vw)"
       destroy-on-close
@@ -940,7 +816,6 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, onUnmounted, computed, watch, h } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import FormNote from '@/components/common/FormNote.vue'
-import FormRow from '@/components/common/FormRow.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories'
 import { useI18n } from 'vue-i18n'
 import { Aim, Filter, List, Location, Lock, Search, Notebook, Plus, WarningFilled, Link, InfoFilled } from '@element-plus/icons-vue'
@@ -956,7 +831,7 @@ import { crsRuleCountLabel, libraryHealthTag, librarySourceHealthTag, librarySta
 import { updaterName } from '@/utils/updaterName'
 import { hasOwn } from '@/utils/hasOwn'
 import { SECURITY_DESCRIPTION_MAX_RUNES, SECURITY_NAME_MAX_RUNES } from '@/utils/securityLimits'
-import { DEEP_LINK_PARAMS } from '@/utils/deepLink'
+import { DEEP_LINK_PARAMS, pageUrl } from '@/utils/deepLink'
 import SyntaxHighlight from '@/components/SyntaxHighlight.vue'
 import RuleLibScheduleEditor from '@/components/RuleLibScheduleEditor.vue'
 import DialogHeader from '@/components/DialogHeader.vue'
@@ -991,22 +866,19 @@ import {
 } from '@/utils/customRuleSetConditions'
 import { saveBlob } from '@/utils/download'
 import { useAuthStore } from '@/stores/auth'
-import type { LicenseOverview, ManagedDefenseContentStatus } from '@/types/license'
-import { rulePackDisplayName } from '@/utils/rulePackSelection'
-import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
 
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { useLibUpdateDialog } from '@/composables/useLibUpdateDialog'
-import { useLogTailPolling } from '@/composables/useLogTailPolling'
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
 import type { APIResponse, UserListItem } from '@/types'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
+import SecurityRuleSets, { type SecurityLibraryRow } from '@/views/SecurityRuleSets.vue'
 import { ip2regionSourceTone, libraryTone, logicTone, boolTone, customActionTone, type Tone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
 
-const { t, tm, locale } = useI18n()
+const { t } = useI18n()
 // —— 威胁情报库（v2.3.x 第二张规则来源卡）——
 interface ThreatSource {
   id: number; name: string; display_name: string; name_key?: string; url: string; format: string
@@ -1113,195 +985,8 @@ const toggleCrawlerFlag = async (row: CrawlerSource, val: boolean): Promise<void
   await toggleSourceFlag('crawler', row, val, fetchCrawlerLib)
 }
 
-// —— 规则库统一表（v2.3.2）：CRS/IP2Region/威胁三源五行同一口径 ——
-interface LibRow {
-  key: string
-  icon: typeof Lock
-  iconClass: string
-  name: string
-  sub: string
-  version: string
-  count: string
-  status: string
-  autoUpdate: boolean
-  // 读取失败/首次响应未落地时 autoUpdate 是本地默认值而非库值——
-  // 开关必须显示「未知」并禁用，不得冒充「已开启」。
-  autoUpdateKnown: boolean
-  lastChecked: string
-  nextUpdate: string
-  commercial?: boolean
-}
-
-// 商业内容附加到既有库表：安装版本与条数来自 GET /license；自动更新读写共享任务，
-// 策略使用/排除仍在策略页编辑。
-const licenseOverview = ref<LicenseOverview | null>(null)
-const commercialLibraryLoaded = ref(false)
-const commercialLibraryError = ref(false)
-const fetchCommercialLibraries = async (): Promise<void> => {
-  try {
-    const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
-    if (!res.data) throw new TypeError('missing license overview')
-    licenseOverview.value = res.data
-    commercialLibraryError.value = false
-  } catch {
-    commercialLibraryError.value = true
-  } finally {
-    commercialLibraryLoaded.value = true
-  }
-}
-
-interface ManagedDefenseTaskInfo {
-  id: string
-  status: string
-  loop_on?: boolean
-  next_run_at?: string
-  role_applicable?: boolean
-}
-
-const MANAGED_DEFENSE_TASK_ID = 'rule-pack-update'
-const MANAGED_DEFENSE_AUTO_UPDATE_KEY = 'managed-defense'
-const managedDefenseTask = ref<ManagedDefenseTaskInfo | null>(null)
-const managedDefenseTaskLoaded = ref(false)
-const managedDefenseTaskError = ref(false)
-let managedDefenseTaskSeq = 0
-const fetchManagedDefenseTask = async (): Promise<void> => {
-  const seq = ++managedDefenseTaskSeq
-  try {
-    const res = await request.get<APIResponse<{ tasks: ManagedDefenseTaskInfo[] }>>('/system/tasks', { silent: true })
-    if (seq !== managedDefenseTaskSeq) return
-    if (!res.data || !Array.isArray(res.data.tasks)) throw new TypeError('missing managed defense task list')
-    managedDefenseTask.value = res.data.tasks.find((task) => task.id === MANAGED_DEFENSE_TASK_ID) ?? null
-    managedDefenseTaskError.value = false
-  } catch {
-    if (seq !== managedDefenseTaskSeq) return
-    managedDefenseTaskError.value = true
-  } finally {
-    if (seq === managedDefenseTaskSeq) managedDefenseTaskLoaded.value = true
-  }
-}
-const managedDefenseTaskKnown = computed(() => managedDefenseTaskLoaded.value && !managedDefenseTaskError.value && managedDefenseTask.value !== null)
-const managedDefenseNextUpdate = computed(() => {
-  const task = managedDefenseTask.value
-  return managedDefenseTaskKnown.value && task?.loop_on === true && task.role_applicable !== false ? task.next_run_at || '—' : '—'
-})
-const managedDefenseLicensed = computed(() => licenseFeatureEnabled(licenseOverview.value, 'commercial_waf') || licenseFeatureEnabled(licenseOverview.value, 'commercial_ip'))
-const managedDefenseServiceExpired = computed(() => licenseOverview.value?.status.update_service_expired === true)
-const managedDefenseTaskControlDisabled = computed(() => isReadOnly.value || isSlaveNode.value || !isAdmin.value || !managedDefenseLicensed.value || managedDefenseServiceExpired.value || !managedDefenseTaskKnown.value || autoUpdateSaving.value.has(MANAGED_DEFENSE_AUTO_UPDATE_KEY))
-const managedDefenseSyncDisabled = computed(() => isReadOnly.value || isSlaveNode.value || !isAdmin.value || !managedDefenseLicensed.value || managedDefenseServiceExpired.value || managedDefenseSyncing.value)
-const libActionWidth = computed(() => locale.value.startsWith('zh') ? 230 : 310)
-
-const managedContentRows = computed<Array<{ key: string; label: string; value: ManagedDefenseContentStatus }>>(() => {
-  const overview = licenseOverview.value
-  if (!overview) return []
-  return [
-    { key: 'rule_packs', label: t('common.app.views.secRules.lib.managedWafLibrary'), value: overview.managed_defense?.rule_packs ?? { version: '', last_known_good_version: '' } },
-    { key: 'ip_feed', label: t('common.app.views.secRules.lib.managedIpLibrary'), value: overview.managed_defense?.ip_feed ?? { version: '', last_known_good_version: '' } },
-  ]
-})
-const managedDefenseErrorLabel = (code: string): string => {
-  const labels = tm('app.settings.license.managedDefense.errors') as Record<string, string>
-  return hasOwn(labels, code) ? labels[code] : code
-}
-
-const managedDefenseDialogVisible = ref(false)
-const managedDefenseUpdateLogRef = ref<HTMLDivElement | null>(null)
-const managedDefenseUpdateLog = ref('')
-const managedDefenseLogError = ref(false)
-const managedDefenseLogTruncated = ref(false)
-const managedDefenseLogAutoRefresh = ref(true)
-const managedDefenseSyncing = ref(false)
-const managedDefenseLogs = useLogTailPolling({
-  interval: 5000,
-  content: managedDefenseUpdateLog,
-  container: managedDefenseUpdateLogRef,
-  isActive: () => managedDefenseDialogVisible.value,
-  fetch: async () => {
-    const res = await request.get<APIResponse<{ content: string; truncated?: boolean }>>(`/system/tasks/${MANAGED_DEFENSE_TASK_ID}/logs`, { silent: true })
-    if (!managedDefenseDialogVisible.value) return null
-    if (!res.data) throw new TypeError('missing managed defense logs')
-    managedDefenseLogError.value = false
-    managedDefenseLogTruncated.value = res.data.truncated === true
-    return res.data.content.trim()
-  },
-  onError: () => { managedDefenseLogError.value = true },
-})
-const openManagedDefenseDialog = (): void => {
-  managedDefenseDialogVisible.value = true
-  managedDefenseUpdateLog.value = ''
-  managedDefenseLogError.value = false
-  managedDefenseLogTruncated.value = false
-  if (managedDefenseLogAutoRefresh.value) managedDefenseLogs.start()
-  else void managedDefenseLogs.refresh()
-  void fetchManagedDefenseTask()
-}
-const onManagedDefenseDialogOpened = (): void => {
-  void fetchCommercialLibraries()
-  void fetchManagedDefenseTask()
-}
-const onManagedDefenseDialogClosed = (): void => {
-  managedDefenseLogs.stop()
-  managedDefenseUpdateLog.value = ''
-  managedDefenseLogTruncated.value = false
-}
-watch(managedDefenseLogAutoRefresh, (enabled) => {
-  if (!managedDefenseDialogVisible.value) return
-  if (enabled) managedDefenseLogs.start()
-  else managedDefenseLogs.stop()
-})
-const syncManagedDefense = async (): Promise<void> => {
-  if (managedDefenseSyncDisabled.value) return
-  managedDefenseSyncing.value = true
-  try {
-    await request.post('/license/sync')
-    mfaAwareSuccess(t('common.app.views.secRules.lib.managedSyncDone'))
-    await Promise.all([fetchCommercialLibraries(), fetchManagedDefenseTask()])
-  } catch {
-    /* 全局拦截器已提示；保留弹框以便查看逐类状态与日志。 */
-  } finally {
-    managedDefenseSyncing.value = false
-  }
-}
-
-const commercialLibraryRows = computed<LibRow[]>(() => {
-  if (!commercialLibraryLoaded.value) return []
-  const overview = licenseOverview.value
-  const wafEnabled = licenseFeatureEnabled(overview, 'commercial_waf')
-  const ipEnabled = licenseFeatureEnabled(overview, 'commercial_ip')
-  const failed = commercialLibraryError.value
-  const feed = overview?.ip_feed
-  const feedInstalled = Boolean(feed?.synced_at)
-  const rows: LibRow[] = [{
-    key: 'commercial-ip', icon: Aim, iconClass: 'lib-icon--threat',
-    name: t('common.app.views.secRules.lib.managedIpLibrary'), sub: t('common.app.views.secRules.lib.managedIpLibraryScope'),
-    version: failed ? '—' : feedInstalled ? feed?.version || '—' : t('common.app.views.secRules.lib.notInstalled'),
-    count: feedInstalled ? formatInt((feed?.tier1_count ?? 0) + (feed?.tier2_count ?? 0)) + t('common.app.views.secRules.lib.entriesUnit') : '—',
-    status: failed || overview?.managed_defense?.ip_feed?.error_code ? 'failed' : !ipEnabled ? 'disabled' : feedInstalled ? 'idle' : 'not-installed',
-    autoUpdate: managedDefenseTask.value?.loop_on === true, autoUpdateKnown: managedDefenseTaskKnown.value,
-    lastChecked: feedInstalled ? formatDate(feed?.synced_at) || '—' : '—', nextUpdate: managedDefenseNextUpdate.value, commercial: true,
-  }]
-  const packs = overview?.rule_packs ?? []
-  if (packs.length === 0) {
-    rows.unshift({
-      key: 'commercial-waf', icon: Lock, iconClass: 'lib-icon--crs',
-      name: t('common.app.views.secRules.lib.managedWafLibrary'), sub: t('common.app.views.secRules.lib.managedWafLibraryScope'),
-      version: failed ? '—' : t('common.app.views.secRules.lib.notInstalled'), count: '—',
-      status: failed || overview?.managed_defense?.rule_packs?.error_code ? 'failed' : wafEnabled ? 'not-installed' : 'disabled',
-      autoUpdate: managedDefenseTask.value?.loop_on === true, autoUpdateKnown: managedDefenseTaskKnown.value, lastChecked: '—', nextUpdate: managedDefenseNextUpdate.value, commercial: true,
-    })
-  } else {
-    rows.unshift(...packs.map((pack) => ({
-      key: `commercial-waf-${pack.pack_id}`, icon: Lock, iconClass: 'lib-icon--crs',
-      name: rulePackDisplayName(pack, locale.value.startsWith('zh')),
-      sub: t('common.app.views.secRules.lib.managedWafLibrary'),
-      version: pack.version || t('common.app.views.secRules.lib.notInstalled'),
-      count: formatInt(pack.rule_count) + t('common.app.views.secRules.lib.entriesUnit'),
-      status: failed || overview?.managed_defense?.rule_packs?.error_code ? 'failed' : wafEnabled ? 'idle' : 'disabled',
-      autoUpdate: managedDefenseTask.value?.loop_on === true, autoUpdateKnown: managedDefenseTaskKnown.value,
-      lastChecked: formatDate(pack.updated_at) || '—', nextUpdate: managedDefenseNextUpdate.value, commercial: true,
-    })))
-  }
-  return rows
-})
+// —— 规则库统一表：社区行由本页维护，Lazy 威胁库由共享组件聚合 ——
+type LibRow = SecurityLibraryRow
 
 const libRows = computed<LibRow[]>(() => {
   const rows: LibRow[] = [
@@ -1375,7 +1060,6 @@ const libRows = computed<LibRow[]>(() => {
       nextUpdate: configured ? summary.nextUpdate : '—',
     })
   }
-  rows.push(...commercialLibraryRows.value)
   return rows
 })
 
@@ -1410,14 +1094,10 @@ const libSummaryWarn = computed(() => crsInfo.value.available === false || ip2re
 // 自动更新开关：按行分发到四个库的既有端点。统一乐观置值 + 在途标记
 // （此前威胁/爬虫要等响应才置值，点击后开关纹丝不动，用户会重复点击）。
 const autoUpdateSaving = ref(new Set<string>())
-const libAutoUpdateSavingKey = (row: LibRow): string => row.commercial ? MANAGED_DEFENSE_AUTO_UPDATE_KEY : row.key
-const libAutoUpdateDisabled = (row: LibRow): boolean => {
-  if (isReadOnly.value || isSlaveNode.value || autoUpdateSaving.value.has(libAutoUpdateSavingKey(row))) return true
-  return row.commercial === true && (!isAdmin.value || !managedDefenseLicensed.value || managedDefenseServiceExpired.value || !managedDefenseTaskKnown.value)
-}
+const libAutoUpdateSavingKey = (row: LibRow): string => row.key
+const libAutoUpdateDisabled = (row: LibRow): boolean => isReadOnly.value || isSlaveNode.value || autoUpdateSaving.value.has(libAutoUpdateSavingKey(row))
 const applyLibAutoUpdate = async (key: string, val: boolean): Promise<void> => {
-  if (key === MANAGED_DEFENSE_AUTO_UPDATE_KEY) await request.post(`/system/tasks/${MANAGED_DEFENSE_TASK_ID}/toggle`, { enabled: val })
-  else if (key === 'crs') await request.put('/security/crs/auto-update', { auto_update: val })
+  if (key === 'crs') await request.put('/security/crs/auto-update', { auto_update: val })
   else if (key === 'ip2region') await request.put('/security/ip2region/auto-update', { auto_update: val })
   else if (key === 'threat') await request.put('/security/threat-lib/auto-update', { auto_update: val })
   else if (key === 'crawler') await request.put('/security/crawler-lib/auto-update', { auto_update: val })
@@ -1428,9 +1108,7 @@ const toggleLibAutoUpdate = async (row: LibRow, val: boolean): Promise<void> => 
   const savingKey = libAutoUpdateSavingKey(row)
   if (autoUpdateSaving.value.has(savingKey)) return
   if (!val) {
-    const message = row.commercial
-      ? t('common.app.views.secRules.lib.managedAutoUpdateOffConfirm')
-      : t('common.app.views.secRules.lib.autoUpdateOffConfirmIp', { name: row.name })
+    const message = t('common.app.views.secRules.lib.autoUpdateOffConfirmIp', { name: row.name })
     try {
       await ElMessageBox.confirm(message, t('common.app.views.secRules.lib.autoUpdateOffTitle'), {
         type: 'warning', confirmButtonText: t('common.app.views.secRules.lib.confirmOff'), cancelButtonText: t('common.app.views.secRules.common.cancel'),
@@ -1440,26 +1118,19 @@ const toggleLibAutoUpdate = async (row: LibRow, val: boolean): Promise<void> => 
   autoUpdateSaving.value.add(savingKey)
   const previous = row.autoUpdate
   setLibAutoUpdateShown(row.key, val)
-  if (row.commercial) setLibAutoUpdateShown(MANAGED_DEFENSE_AUTO_UPDATE_KEY, val)
   try {
     await applyLibAutoUpdate(savingKey, val)
     mfaAwareSuccess(t('common.app.views.secRules.msgs.updated'))
-    if (row.commercial) await fetchManagedDefenseTask()
   } catch {
     // 失败回滚显示值（完整行取原值；半行/缺列回落 false，不得写 undefined）
     const restored = restoreLibRow(row, previous)
-    setLibAutoUpdateShown(row.commercial ? MANAGED_DEFENSE_AUTO_UPDATE_KEY : restored.key, restored.autoUpdate)
+    setLibAutoUpdateShown(restored.key, restored.autoUpdate)
   } finally {
     autoUpdateSaving.value.delete(savingKey)
   }
 }
-const toggleManagedDefenseAutoUpdate = async (val: boolean): Promise<void> => {
-  const row = commercialLibraryRows.value[0]
-  if (row) await toggleLibAutoUpdate(row, val)
-}
 const setLibAutoUpdateShown = (key: string, val: boolean): void => {
-  if (key === MANAGED_DEFENSE_AUTO_UPDATE_KEY && managedDefenseTask.value) managedDefenseTask.value.loop_on = val
-  else if (key === 'crs') crsInfo.value.auto_update = val
+  if (key === 'crs') crsInfo.value.auto_update = val
   else if (key === 'ip2region') ip2regionInfo.value.auto_update = val
   else if (key === 'threat') threatAutoUpdate.value = val
   else if (key === 'crawler') crawlerAutoUpdate.value = val
@@ -1467,10 +1138,6 @@ const setLibAutoUpdateShown = (key: string, val: boolean): void => {
 
 // 更新/日志按钮：打开对应库的更新弹框（autoStart=false 时仅查看日志）。
 const openLibDialog = (row: LibRow) => {
-  if (row.commercial) {
-    openManagedDefenseDialog()
-    return
-  }
   if (row.key === 'crs') {
     manualUpdate()
   } else if (row.key === 'ip2region') {
@@ -1482,13 +1149,12 @@ const openLibDialog = (row: LibRow) => {
   }
 }
 
-const openLibUsage = (row: LibRow): void => {
-  if (!row.commercial) return
-  // WAF 在策略编辑器选择规则包与排除；IP 情报在同一编辑器的 IP 访问控制步骤
-  // 展示全局生效状态，不伪造逐策略挂载或第二份黑名单。
-  authStore.setCurrentPage('security-policies')
+const openManagedWafExclusions = (): void => {
+  window.open(pageUrl('security-policies', { [DEEP_LINK_PARAMS.policyWafExclusions]: 1 }), '_blank', 'noopener')
 }
-
+const openManagedIpFeed = (): void => {
+  window.open(pageUrl('security-policies', { [DEEP_LINK_PARAMS.policyIpFeed]: 1 }), '_blank', 'noopener')
+}
 
 // 威胁库更新弹框（useLibUpdateDialog 统一范式，；状态/日志拉取失败静默，与原实现一致）——
 const threatUpdateLogRef = ref<HTMLDivElement | null>(null)
@@ -1586,7 +1252,6 @@ interface IP2RegionUpdateInfo { readonly status: string; readonly trigger: strin
 interface ThreatUpdateInfo { running: boolean; trigger: string; started_at: string; finished_at: string; outcome: string }
 
 const authStore = useAuthStore()
-const isAdmin = computed(() => authStore.user?.role === 'admin')
 const isSlaveNode = computed(() => authStore.isSlaveNode)
 const isReadOnly = computed(() => authStore.readOnlyReason !== null)
 // 写函数函数级只读门单源：按钮 disabled 只挡交互层，键盘/程序化调用仍可达。
@@ -2653,7 +2318,7 @@ const formatSize = (b: number) => formatBytes(b)
 // 四库信息低频回刷（60s）：后台定时更新完成后卡片不再停留旧版本/旧「已最新」，
 // 更新失败也能自行浮出；隐藏页停表、恢复可见立即补一轮（全站轮询同口径）。
 const refreshLibraryInfo = (): void => {
-  void fetchCRS(); void fetchIP2RegionInfo(); void fetchThreatLib(); void fetchCrawlerLib(); void fetchCommercialLibraries(); void fetchManagedDefenseTask()
+  void fetchCRS(); void fetchIP2RegionInfo(); void fetchThreatLib(); void fetchCrawlerLib()
 }
 let libraryRefreshTimer: ReturnType<typeof createVisibilityIntervals> | null = null
 
@@ -2667,7 +2332,7 @@ onMounted(() => {
     activeTab.value = urlTab
   }
   if (query.has(DEEP_LINK_PARAMS.securityRulesTab)) window.history.replaceState(null, '', window.location.pathname)
-  fetchCRS(); fetchIP2RegionInfo(); fetchRules(); fetchCustomRules(); fetchUsers(); fetchIpLists(); fetchThreatLib(); fetchCrawlerLib(); void fetchCommercialLibraries(); void fetchManagedDefenseTask()
+  fetchCRS(); fetchIP2RegionInfo(); fetchRules(); fetchCustomRules(); fetchUsers(); fetchIpLists(); fetchThreatLib(); fetchCrawlerLib()
   libraryRefreshTimer = createVisibilityIntervals({ intervals: [{ tick: refreshLibraryInfo, ms: 60_000 }] })
   libraryRefreshTimer.start()
 })
@@ -2680,7 +2345,6 @@ onUnmounted(() => {
   ip2regionDialog.dispose()
   threatDialog.dispose() // 与两兄弟对齐（曾缺席）
   crawlerDialog.dispose()
-  managedDefenseLogs.stop()
 })
 </script>
 
@@ -2792,10 +2456,6 @@ onUnmounted(() => {
 .lib-summary { color: var(--text-secondary); font-size: 12px; font-weight: 400; }
 .lib-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .lib-icon { flex-shrink: 0; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
-.lib-icon--crs { background: var(--primary-bg); color: var(--primary); }
-.lib-icon--ip { background: var(--success-bg); color: var(--el-color-success-dark-2); }
-.lib-icon--threat { background: var(--danger-bg); color: var(--danger); }
-.lib-icon--crawler { background: var(--warning-bg); color: var(--el-color-warning-dark-2); }
 .lib-name-text { min-width: 0; }
 .update-log-container--compact { min-height: 200px; max-height: 240px; }
 .lib-name-main { font-weight: 600; color: var(--el-text-color-primary); }

@@ -5,9 +5,11 @@ import {
   CSP_MAX_BYTES,
   HSTS_DEFAULT_MAX_AGE,
   HSTS_MAX_AGE_LIMIT,
+  SECURITY_HEADER_BASELINE,
   SECURITY_HEADER_DEFAULTS,
   applySecurityHeaderBaseline,
   clearSecurityHeaders,
+  deriveSecurityHeaderMode,
   hstsMaxAgeAfterToggle,
   hstsSwitchDisabled,
   securityHeadersSummary,
@@ -79,35 +81,63 @@ test('DS-RH-1 规范载荷剔除关闭控件的隐藏草稿，显式启用值原
   assert.deepEqual(securityHeaderValues(enabled), enabled, '显式启用的 0/包含子域/CSP 值必须原样提交')
 })
 
-test('DS-RH-2 安全基线只应用三项，可选 frame 值且不启用 HSTS/CSP', () => {
+test('DS-RH-2 基线立即写入全部五组字段并清除既有 HSTS/CSP 草稿', () => {
   const form = configured({
+    security_headers_x_content_type_options: 'off',
+    security_headers_referrer_policy: 'off',
+    security_headers_x_frame_options: 'DENY',
+    security_headers_hsts_enabled: 1,
+    security_headers_hsts_max_age: 60,
+    security_headers_hsts_include_subdomains: 1,
+    security_headers_csp_mode: 'enforce',
+    security_headers_csp_value: "default-src 'self'",
+  })
+  assert.equal(applySecurityHeaderBaseline(form), form)
+  assert.deepEqual(form, {
+    security_headers_x_content_type_options: 'nosniff',
+    security_headers_referrer_policy: 'strict-origin-when-cross-origin',
+    security_headers_x_frame_options: 'SAMEORIGIN',
     security_headers_hsts_enabled: 0,
     security_headers_hsts_max_age: 0,
+    security_headers_hsts_include_subdomains: 0,
     security_headers_csp_mode: 'off',
     security_headers_csp_value: '',
   })
-  applySecurityHeaderBaseline(form)
-  assert.equal(form.security_headers_x_content_type_options, 'nosniff')
-  assert.equal(form.security_headers_referrer_policy, 'strict-origin-when-cross-origin')
-  assert.equal(form.security_headers_x_frame_options, 'SAMEORIGIN')
-  assert.equal(form.security_headers_hsts_enabled, 0)
-  assert.equal(form.security_headers_hsts_max_age, 0)
-  assert.equal(form.security_headers_csp_mode, 'off')
-  assert.equal(form.security_headers_csp_value, '')
+  assert.deepEqual(form, SECURITY_HEADER_BASELINE)
+})
 
-  for (const frame of ['off', 'DENY'] as const) {
-    applySecurityHeaderBaseline(form, frame)
-    assert.equal(form.security_headers_x_frame_options, frame)
+test('DS-RH-2 存量三态只由字段推导：全关 off、精确基线 baseline、其余 custom', () => {
+  assert.equal(deriveSecurityHeaderMode(configured()), 'off')
+  assert.equal(deriveSecurityHeaderMode(configured({
+    security_headers_hsts_max_age: 123,
+    security_headers_hsts_include_subdomains: 1,
+    security_headers_csp_value: 'hidden draft',
+  })), 'off', '五个主字段全关时忽略提交层会剔除的隐藏草稿')
+  assert.equal(deriveSecurityHeaderMode(configured(SECURITY_HEADER_BASELINE)), 'baseline')
+
+  const mutations: Array<Partial<SecurityHeadersConfig>> = [
+    { security_headers_x_content_type_options: 'off' },
+    { security_headers_referrer_policy: 'off' },
+    { security_headers_x_frame_options: 'DENY' },
+    { security_headers_hsts_enabled: 1 },
+    { security_headers_hsts_max_age: 1 },
+    { security_headers_hsts_include_subdomains: 1 },
+    { security_headers_csp_mode: 'report-only' },
+    { security_headers_csp_value: "default-src 'self'" },
+  ]
+  for (const mutation of mutations) {
+    assert.equal(deriveSecurityHeaderMode(configured({ ...SECURITY_HEADER_BASELINE, ...mutation })), 'custom')
   }
-  form.security_headers_hsts_enabled = 1
-  form.security_headers_hsts_max_age = 60
-  form.security_headers_csp_mode = 'enforce'
-  form.security_headers_csp_value = "default-src 'self'"
-  applySecurityHeaderBaseline(form, 'DENY')
-  assert.equal(form.security_headers_hsts_enabled, 1, '基线不得改写既有 HSTS 开关')
-  assert.equal(form.security_headers_hsts_max_age, 60)
-  assert.equal(form.security_headers_csp_mode, 'enforce', '基线不得改写既有 CSP 模式')
-  assert.equal(form.security_headers_csp_value, "default-src 'self'")
+})
+
+test('DS-RH-2 off 提交载荷规范化为八个默认字段', () => {
+  const off = configured({
+    security_headers_hsts_max_age: 123,
+    security_headers_hsts_include_subdomains: 1,
+    security_headers_csp_value: 'hidden draft',
+  })
+  assert.equal(deriveSecurityHeaderMode(off), 'off')
+  assert.deepEqual(securityHeaderValues(off), SECURITY_HEADER_DEFAULTS)
 })
 
 test('DS-RH-3 仅用户开启 HSTS 时补一年；水合、关闭及既有值均不自动改写', () => {
@@ -194,9 +224,31 @@ test('DS-RH-1/2/3/4 高级步在代理超时后复用同一表单，控件与说
   assert.ok(timeoutAt >= 0 && headersAt > timeoutAt, '响应安全头分区必须紧随代理超时')
   assert.equal((advanced.match(/securityHeadersTitle/g) ?? []).length, 1)
   assert.doesNotMatch(advanced.slice(timeoutAt, headersAt), /connectRetry/, '安全头不得落到连接重试之后')
-  assert.match(advanced, /@click="applySecurityHeaderBaseline"/)
-  const baselineButton = openTags(advanced, 'el-button').find((tag) => tag.includes('@click="applySecurityHeaderBaseline"'))
-  assert.ok(baselineButton && /\ssize="small"/.test(baselineButton), '基线按钮必须显式 small')
+  assert.doesNotMatch(advanced, /securityBaselineFrame|securityHeaderBaselineApply|@click="applySecurityHeaderBaseline"/, '三态分段控件取代基线下拉与应用按钮')
+  const modeGroup = openTags(advanced, 'el-radio-group').find((tag) => tag.includes(':model-value="securityHeaderMode"'))
+  assert.ok(modeGroup, '安全头必须使用三态 el-radio-group')
+  assert.match(modeGroup ?? '', /@update:model-value="onSecurityHeaderModeChange"/)
+  const modeItem = section(advanced, ':model-value="securityHeaderMode"', '</el-form-item>')
+  assert.deepEqual(openTags(modeItem, 'el-radio-button').map((tag) => tag.match(/value="([^"]+)"/)?.[1]), ['off', 'baseline', 'custom'])
+
+  const configurableAt = advanced.indexOf('<template v-if="securityHeaderMode !== \'off\'">')
+  const nextSectionAt = advanced.indexOf("t('common.app.rules.wizard.connectRetry')", configurableAt)
+  assert.ok(configurableAt >= 0 && nextSectionAt > configurableAt, 'off 必须隐藏全部五组配置行')
+  const configurable = advanced.slice(configurableAt, nextSectionAt)
+  for (const model of [
+    'security_headers_x_content_type_options',
+    'security_headers_referrer_policy',
+    'security_headers_x_frame_options',
+    'security_headers_hsts_enabled',
+    'security_headers_csp_mode',
+  ]) {
+    assert.ok(configurable.includes(`wizardForm.${model}`), `off 隐藏区缺 ${model}`)
+  }
+  for (const option of openTags(configurable, 'el-option')) {
+    assert.match(option, /:label="t\('common\.app\.rules\./, '所有下拉选项标签必须走 t()')
+  }
+  assert.match(configurable, /:label="t\('common\.app\.rules\.wizard\.securityHeaderFrameSameOrigin'\)" value="SAMEORIGIN"/)
+  assert.match(configurable, /:label="t\('common\.app\.rules\.wizard\.securityHeaderFrameDeny'\)" value="DENY"/)
   for (const model of ['security_headers_x_content_type_options', 'security_headers_referrer_policy']) {
     const tag = openTags(advanced, 'el-switch').find((item) => item.includes(`wizardForm.${model}`))
     assert.ok(tag && !/\s:disabled=/.test(tag), `${model} 必须可独立编辑`)
@@ -204,7 +256,7 @@ test('DS-RH-1/2/3/4 高级步在代理超时后复用同一表单，控件与说
   const hstsSwitch = openTags(advanced, 'el-switch').find((tag) => tag.includes('wizardForm.security_headers_hsts_enabled'))
   assert.match(hstsSwitch ?? '', /@change="onHstsToggle"/)
   assert.match(hstsSwitch ?? '', /:disabled="hstsSwitchDisabled\(wizardForm.enable_tls, wizardForm.security_headers_hsts_enabled\)"/)
-  const cspInput = openTags(advanced, 'el-input').find((tag) => tag.includes('wizardForm.security_headers_csp_value'))
+  const cspInput = openTags(configurable, 'el-input').find((tag) => tag.includes('wizardForm.security_headers_csp_value'))
   assert.match(cspInput ?? '', /type="textarea"/)
   assert.match(cspInput ?? '', /:rows="3"/)
   const cspItem = section(advanced, 'v-model="wizardForm.security_headers_csp_value"', '</el-form-item>')

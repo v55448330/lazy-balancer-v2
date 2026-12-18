@@ -1,5 +1,6 @@
 <template>
   <div class="page-stack basic-settings-layout">
+    <div class="basic-settings-column basic-settings-column--primary">
     <SectionCard class="basic-settings-form-card" :title="t('app.settings.basic.title')">
       <template #icon><el-icon><Setting /></el-icon></template>
         <!-- 页级设置卡内容栅格（§27.29.6）：字段与说明同一行；竖条分区标题同时承担区域分隔。 -->
@@ -203,7 +204,10 @@
         @crowd-view-consent="openCrowdConsentDialog(true)"
       />
     </AppUpgradePanel>
+    </div>
 
+    <div class="basic-settings-column basic-settings-column--secondary">
+    <slot name="caddy" />
     <SectionCard class="info-card basic-settings-maintenance-card" :title="t('app.settings.basic.system.maintenanceTitle')">
       <template #icon><el-icon><Setting /></el-icon></template>
       <div class="info-list">
@@ -237,6 +241,7 @@
         <el-text type="info" size="small" class="backup-tip">{{ t('app.settings.basic.system.backupNote') }}</el-text>
       </div>
     </SectionCard>
+    </div>
 
     <CloudBackupDialog v-model:visible="cloudBackupVisible" :licensed="isProLicense" :disabled="backupDisabled" />
 
@@ -2062,9 +2067,21 @@ const handleSave = async () => {
 
 <style scoped>
 .basic-settings-layout { display: contents; }
-.basic-settings-form-card { grid-area: basic; min-width: 0; }
-.basic-settings-upgrade-card { grid-area: upgrade; min-width: 0; }
-.basic-settings-maintenance-card { grid-area: maintenance; min-width: 0; }
+.basic-settings-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-width: 0;
+}
+.basic-settings-form-card,
+.basic-settings-upgrade-card,
+.basic-settings-maintenance-card { min-width: 0; }
+@media (max-width: 1280px) {
+  .basic-settings-column { display: contents; }
+  .basic-settings-form-card { grid-area: basic; }
+  .basic-settings-upgrade-card { grid-area: upgrade; }
+  .basic-settings-maintenance-card { grid-area: maintenance; }
+}
 .section-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .section-chip {
   border: 1px solid var(--el-border-color-lighter);

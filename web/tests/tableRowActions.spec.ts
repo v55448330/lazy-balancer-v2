@@ -27,6 +27,7 @@ const ACTION_TABLE_FILES: readonly string[] = [
   'src/views/Users.vue',
   'src/views/Keys.vue',
   'src/views/security/SecurityRules.vue',
+  'src/views/SecurityRuleSets.vue',
   'src/views/settings/TaskMonitor.vue',
   'src/views/security/SecurityEvents.vue',
   'src/views/AuditLog.vue',

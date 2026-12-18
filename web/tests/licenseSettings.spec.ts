@@ -19,7 +19,7 @@ test('独立授权分页无残留，唯一入口是基础设置授权卡', () =>
   assert.match(basic(), /<LicenseCard[\s\S]*?:overview="licenseOverview"[\s\S]*?:snapshot-confirmed="licenseSnapshotConfirmed"/)
 })
 
-test('版本、版本标签与升级合并；版本维护成为第二行左右卡', () => {
+test('版本、版本标签与升级合并；版本与维护分属左右独立列', () => {
   const src = basic()
   assert.doesNotMatch(src, /system\.title/)
   assert.match(src, /<AppUpgradePanel[\s\S]*?:current-version="appVersion"[\s\S]*?:update-available="updateAvailable"[\s\S]*?@open-update="openUpdateDialog"/)
@@ -29,8 +29,11 @@ test('版本、版本标签与升级合并；版本维护成为第二行左右�
   for (const marker of ['system.runMode', 'system.backup', 'system.restart']) assert.ok(maintenance.includes(marker), `系统维护卡缺 ${marker}`)
   assert.doesNotMatch(maintenance, /settings\.license|featureCatalog/)
   const shell = code('src/views/Settings.vue')
-  assert.match(shell, /grid-template-columns: minmax\(0, 5fr\) minmax\(0, 7fr\)/)
-  assert.match(shell, /grid-template-areas: "basic caddy" "upgrade maintenance"/)
+  const baseGrid = section(shell, '.basic-settings-grid {', '}')
+  assert.match(baseGrid, /grid-template-columns: minmax\(0, 5fr\) minmax\(0, 7fr\)/)
+  assert.doesNotMatch(baseGrid, /grid-template-areas/)
+  assert.match(src, /basic-settings-column basic-settings-column--primary/)
+  assert.match(src, /basic-settings-column basic-settings-column--secondary/)
   assert.match(src, /class="info-card basic-settings-maintenance-card"/)
   assert.doesNotMatch(card(), /<SectionCard/)
   assert.match(card(), /<el-dialog[^>]*v-model="licenseDialogVisible"/)

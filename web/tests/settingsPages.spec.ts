@@ -93,6 +93,34 @@ test('DS-P-10/11 设置页归属：一个概念一个入口（§27.45/46）', ()
   assert.ok(basic.includes("request.put('/license/cloud-opt-in'"), '云服务写点在基础设置')
 })
 
+test('DS-P-14 设置四卡按左右独立列堆叠，不共享 2×2 行高', () => {
+  const shell = code('src/views/Settings.vue')
+  const grid = section(shell, '.basic-settings-grid {', '}')
+  assert.match(grid, /grid-template-columns:\s*minmax\(0,\s*5fr\)\s+minmax\(0,\s*7fr\)/)
+  assert.doesNotMatch(grid, /grid-template-areas/, '独立列不得再使用 basic/caddy 与 upgrade/maintenance 两行区')
+  assert.match(shell, /<template #caddy>\s*<CaddyGlobalSettings\s+class="basic-settings-caddy-card"/)
+
+  const src = code('src/views/settings/BasicSettings.vue')
+  const left = section(
+    src,
+    '<div class="basic-settings-column basic-settings-column--primary">',
+    '<div class="basic-settings-column basic-settings-column--secondary">',
+  )
+  assert.ok(left.indexOf('basic-settings-form-card') < left.indexOf('basic-settings-upgrade-card'), '左列顺序=基础设置→版本与升级')
+  assert.doesNotMatch(left, /basic-settings-maintenance-card|name="caddy"/)
+
+  const right = section(src, '<div class="basic-settings-column basic-settings-column--secondary">', '<CloudBackupDialog')
+  assert.ok(right.indexOf('<slot name="caddy" />') < right.indexOf('basic-settings-maintenance-card'), '右列顺序=Caddy 全局设置→系统维护')
+  assert.doesNotMatch(right, /basic-settings-form-card|basic-settings-upgrade-card/)
+
+  const column = section(src, '.basic-settings-column {', '}')
+  assert.match(column, /display:\s*flex/)
+  assert.match(column, /flex-direction:\s*column/)
+  assert.match(column, /gap:\s*var\(--page-gap\)/)
+  const desktop = section(src, '<style scoped>', '@media (max-width: 1280px)')
+  assert.doesNotMatch(desktop, /grid-area:\s*(?:basic|caddy|upgrade|maintenance)/, '桌面卡片不得再绑定跨列共享行区')
+})
+
 test('分页是否消费 /config：仅基础设置与免费证书（配置失败横幅只在这两页有意义）', () => {
   assert.equal(settingsTabConsumesConfig('basic'), true)
   assert.equal(settingsTabConsumesConfig('certificates'), true)

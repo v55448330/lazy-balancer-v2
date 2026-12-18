@@ -2204,6 +2204,9 @@ func updateSnapshotSettings(ctx context.Context, tx *sql.Tx, snapshot models.Clu
 		if settings.AccessLogFormat != nil {
 			addBase("access_log_format", *settings.AccessLogFormat)
 		}
+		if settings.LazyIPFeedEnabled != nil {
+			addBase("lazy_ip_feed_enabled", *settings.LazyIPFeedEnabled)
+		}
 		if settings.CaddyLogLevel != nil {
 			addBase("caddy_log_level", *settings.CaddyLogLevel)
 		}

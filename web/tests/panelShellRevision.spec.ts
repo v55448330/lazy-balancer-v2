@@ -12,10 +12,10 @@ const upgrade = (): string => code('src/components/settings/AppUpgradePanel.vue'
 const license = (): string => code('src/components/settings/LicenseCard.vue')
 const policies = (): string => code('src/views/security/SecurityPolicies.vue')
 
-test('设置四卡使用两个显式行区，基础表单按五个竖条分组且版本授权合并', () => {
+test('设置四卡使用两条独立纵列，基础表单按五个竖条分组且版本授权合并', () => {
   const baseGrid = section(settings(), '.basic-settings-grid {', '}')
   assert.match(baseGrid, /grid-template-columns:\s*minmax\(0,\s*5fr\)\s+minmax\(0,\s*7fr\)/)
-  assert.match(baseGrid, /grid-template-areas:\s*"basic caddy" "upgrade maintenance"/)
+  assert.doesNotMatch(baseGrid, /grid-template-areas/)
   assert.doesNotMatch(baseGrid, /grid-template-columns:\s*minmax\(0,\s*1fr\)/)
   assert.match(settings(), /<CaddyGlobalSettings\s+class="basic-settings-caddy-card"/)
   assert.match(code('src/views/settings/CaddyGlobalSettings.vue'), /<SectionCard :class="\$attrs\.class"/)
@@ -73,10 +73,10 @@ test('检查升级、授权管理与云服务同处卡头，两个授权弹框�
   assert.doesNotMatch(licenseDialog, /catalogPreviewOpen|hideFeatures|previewFeatures|收起|Collapse/)
 })
 
-test('商业资源使用 Lazy 情报规则库与 Lazy 威胁地址库，稳定键不变', () => {
+test('商业资源使用 Lazy 规则库与 Lazy 地址库，稳定键不变', () => {
   const zh = code('src/locales/zh/defense.ts') + code('src/locales/zh/settings.ts')
-  assert.ok(zh.includes('Lazy 情报规则库'))
-  assert.ok(zh.includes('Lazy 威胁地址库'))
+  assert.ok(zh.includes('Lazy 规则库'))
+  assert.ok(zh.includes('Lazy 地址库'))
   const src = license()
   assert.match(src, /featureCatalogEntries\(props\.overview\)/)
   assert.match(src, /key: 'rule_packs'/)

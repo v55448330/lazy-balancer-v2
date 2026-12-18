@@ -69,7 +69,7 @@ export interface ProxyTimeoutConfig {
 
 type SecurityHeadersXContentTypeOptions = 'off' | 'nosniff'
 type SecurityHeadersReferrerPolicy = 'off' | 'strict-origin-when-cross-origin'
-export type SecurityHeadersXFrameOptions = 'off' | 'SAMEORIGIN' | 'DENY'
+type SecurityHeadersXFrameOptions = 'off' | 'SAMEORIGIN' | 'DENY'
 export type SecurityHeadersCspMode = 'off' | 'report-only' | 'enforce'
 type SecurityHeadersFlag = 0 | 1
 

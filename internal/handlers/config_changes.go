@@ -31,6 +31,8 @@ type configSnapshot struct {
 	ProxyFlushInterval         int
 	ProxyStreamCloseDelay      int
 	ServerTokensHidden         bool
+	LazyIPFeedEnabled          bool
+	LazyIPFeedResetPending     bool
 	AccessLogJSON              bool
 	AccessLogFormat            string
 	TaskLogSizeMB              int
@@ -83,7 +85,7 @@ func fieldAffectsCaddy(field string) bool {
 		"proxy_dial_timeout", "proxy_response_header_timeout",
 		"proxy_read_timeout", "proxy_write_timeout", "proxy_stream_timeout",
 		"proxy_flush_interval", "proxy_stream_close_delay",
-		"server_tokens_hidden",
+		"server_tokens_hidden", "lazy_ip_feed_enabled", "lazy_ip_feed_reset_pending",
 		"access_log_json", "access_log_format",
 		// 应用失败横幅列：渲染器读取并在配置面呈现（渲染消费面对账钉住）。
 		"caddy_apply_error",
@@ -110,7 +112,7 @@ func loadConfigSnapshot(ctx context.Context) (configSnapshot, error) {
 		http_read_timeout, http_write_timeout, http_idle_timeout,
 		COALESCE(upstream_keepalive_timeout,0),
 		COALESCE(proxy_dial_timeout,0), COALESCE(proxy_response_header_timeout,0), COALESCE(proxy_read_timeout,0), COALESCE(proxy_write_timeout,0), COALESCE(proxy_stream_timeout,0), COALESCE(proxy_flush_interval,0), COALESCE(proxy_stream_close_delay,0),
-		COALESCE(server_tokens_hidden,FALSE),
+		COALESCE(server_tokens_hidden,FALSE), COALESCE(lazy_ip_feed_enabled,FALSE), COALESCE(lazy_ip_feed_reset_pending,FALSE),
 		COALESCE(access_log_json,FALSE), COALESCE(access_log_format,''),
 		COALESCE(task_log_size_mb,?), COALESCE(audit_log_size_mb,?), COALESCE(runtime_log_size_mb,?), COALESCE(audit_retention_months,?),
 		COALESCE(jwt_expire_minutes,?),
@@ -130,7 +132,7 @@ func loadConfigSnapshot(ctx context.Context) (configSnapshot, error) {
 		&old.CaddyLogLevel, &old.CaddyLogSizeMB, &old.RequestBodyMaxSizeMB,
 		&old.HTTPReadTimeout, &old.HTTPWriteTimeout, &old.HTTPIdleTimeout,
 		&old.UpstreamKeepaliveTimeout, &old.ProxyDialTimeout, &old.ProxyResponseHeaderTimeout, &old.ProxyReadTimeout, &old.ProxyWriteTimeout, &old.ProxyStreamTimeout, &old.ProxyFlushInterval, &old.ProxyStreamCloseDelay,
-		&old.ServerTokensHidden,
+		&old.ServerTokensHidden, &old.LazyIPFeedEnabled, &old.LazyIPFeedResetPending,
 		&old.AccessLogJSON, &old.AccessLogFormat,
 		&old.TaskLogSizeMB, &old.AuditLogSizeMB, &old.RuntimeLogSizeMB, &old.AuditRetentionMonths, &old.JWTExpireMinutes,
 		&old.GitHubProxyURL,
@@ -138,6 +140,9 @@ func loadConfigSnapshot(ctx context.Context) (configSnapshot, error) {
 		&old.MFAWriteGuard, &old.MFALockoutEnabled,
 		&old.TrustedProxyEnabled, &old.TrustedProxyRanges, &old.TrustedProxyRangeRefs, &old.TrustedProxyHeaders, &old.TrustedProxyStrict,
 		&old.ServerMapLat, &old.ServerMapLon, &old.ThreatScreenMode, &old.ThreatTrafficSampleN, &old.SecurityEventsRetentionDays, &old.SecurityEventsRowCap, &old.NotificationDeliveryRetentionDays)
+	if err == nil {
+		old.LazyIPFeedResetPending = old.LazyIPFeedResetPending || services.IsLazyIPFeedResetPendingLocally()
+	}
 	return old, err
 }
 
@@ -223,6 +228,7 @@ func planConfigChanges(req models.UpdateConfigRequest, old configSnapshot) confi
 	add("proxy_flush_interval", "代理刷新间隔", req.ProxyFlushInterval != nil && *req.ProxyFlushInterval != old.ProxyFlushInterval)
 	add("proxy_stream_close_delay", "代理流关闭延迟", req.ProxyStreamCloseDelay != nil && *req.ProxyStreamCloseDelay != old.ProxyStreamCloseDelay)
 	add("server_tokens_hidden", "Server Tokens", req.ServerTokensHidden != nil && *req.ServerTokensHidden != old.ServerTokensHidden)
+	add("lazy_ip_feed_enabled", "托管 IP 情报库", req.LazyIPFeedEnabled != nil && (*req.LazyIPFeedEnabled != old.LazyIPFeedEnabled || old.LazyIPFeedResetPending))
 	add("access_log_json", "访问日志 JSON 开关", req.AccessLogJSON != nil && *req.AccessLogJSON != old.AccessLogJSON)
 	add("access_log_format", "日志格式模板", req.AccessLogFormat != nil && *req.AccessLogFormat != old.AccessLogFormat)
 	return plan

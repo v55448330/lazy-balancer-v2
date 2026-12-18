@@ -49,6 +49,9 @@ var ConfigFieldSections = map[string]string{
 	"access_log_json":          "Caddy配置",
 	"access_log_format":        "Caddy配置",
 
+	// 托管 IP 情报是阶段 1 IP ACL 输入，不是通用 Caddy 运行参数。
+	"lazy_ip_feed_enabled": "安全策略",
+
 	"log_level":              "基础设置",
 	"task_log_size_mb":       "基础设置",
 	"audit_log_size_mb":      "基础设置",
