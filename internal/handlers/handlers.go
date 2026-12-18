@@ -756,33 +756,33 @@ func (h *Handlers) applyCaddyConfigE() error {
 // ruleFeatureInput 等单源校验豁免），新增模型字段漏登记即测试红。上游直接
 // 复用 models.Upstream（不再维护第二份上游镜像结构）。
 type rulePayloadInput struct {
-	Protocol                      string
-	Domain                        string
-	ListenPort                    int
-	Strategy                      string
-	DynamicDNS                    bool
-	DnsServer                     string
-	DnsFamily                     string
-	HealthCheckPath               string
-	HealthCheckInterval           int
-	HealthCheckTimeout            int
-	HealthCheckUnhealthyThreshold int
-	HealthCheckHealthyThreshold   int
-	EnableTLS                     bool
-	TLSSource                     string
-	ACMEConfigID                  int
-	CAProviderID                  int
-	TLSCert                       string
-	TLSKey                        string
-	TLSHTTPRedirect               bool
-	EnableCompress                bool
-	CompressTypes                 string
-	EnableActiveHealthCheck       bool
-	HostHeader                    string
-	HealthCheckHost               string
-	RequestBodyMaxSizeMB          int
-	UpstreamKeepaliveTimeout      int
-	ServerTokensHidden            int
+	Protocol                             string
+	Domain                               string
+	ListenPort                           int
+	Strategy                             string
+	DynamicDNS                           bool
+	DnsServer                            string
+	DnsFamily                            string
+	HealthCheckPath                      string
+	HealthCheckInterval                  int
+	HealthCheckTimeout                   int
+	HealthCheckUnhealthyThreshold        int
+	HealthCheckHealthyThreshold          int
+	EnableTLS                            bool
+	TLSSource                            string
+	ACMEConfigID                         int
+	CAProviderID                         int
+	TLSCert                              string
+	TLSKey                               string
+	TLSHTTPRedirect                      bool
+	EnableCompress                       bool
+	CompressTypes                        string
+	EnableActiveHealthCheck              bool
+	HostHeader                           string
+	HealthCheckHost                      string
+	RequestBodyMaxSizeMB                 int
+	UpstreamKeepaliveTimeout             int
+	ServerTokensHidden                   int
 	SecurityHeadersXContentTypeOptions   string
 	SecurityHeadersReferrerPolicy        string
 	SecurityHeadersXFrameOptions         string
@@ -791,11 +791,11 @@ type rulePayloadInput struct {
 	SecurityHeadersHSTSIncludeSubdomains int
 	SecurityHeadersCSPMode               string
 	SecurityHeadersCSPValue              string
-	BlockPageStage1ID             int
-	BlockPageStage1Status         int
-	BlockPageStage3ID             int
-	BlockPageStage3Status         int
-	Upstreams                     []models.Upstream
+	BlockPageStage1ID                    int
+	BlockPageStage1Status                int
+	BlockPageStage3ID                    int
+	BlockPageStage3Status                int
+	Upstreams                            []models.Upstream
 }
 
 // validateRuleHostHeader 是 Host 头写侧唯一形状门；保存与两种备份导入共用。

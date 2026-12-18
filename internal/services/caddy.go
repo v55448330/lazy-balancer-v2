@@ -2196,36 +2196,36 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 	}
 
 	type lbRule struct {
-		CaddyID                       string
-		Name                          string
-		Protocol                      string
-		Domain                        string
-		ListenPort                    int
-		Strategy                      string
-		DynamicDNS                    bool
-		EnableDnsServer               bool
-		DnsServer                     string
-		DnsFamily                     string
-		HealthCheckPath               string
-		HealthCheckInterval           int
-		HealthCheckTimeout            int
-		HealthCheckUnhealthyThreshold int
-		HealthCheckHealthyThreshold   int
-		EnableTLS                     bool
-		TLSSource                     string
-		TLSCert                       string
-		TLSKey                        string
-		TLSHTTPRedirect               bool
-		EnableCompress                bool
-		CompressTypes                 string
-		EnableActiveHealthCheck       bool
-		TCPHealthCheckPort            int
-		TCPProxyProtocol              bool
-		TCPTryDuration                int
-		TCPTryInterval                int
-		RequestBodyMaxSizeMB          int
-		UpstreamKeepaliveTimeout      int
-		ServerTokensHidden            int
+		CaddyID                              string
+		Name                                 string
+		Protocol                             string
+		Domain                               string
+		ListenPort                           int
+		Strategy                             string
+		DynamicDNS                           bool
+		EnableDnsServer                      bool
+		DnsServer                            string
+		DnsFamily                            string
+		HealthCheckPath                      string
+		HealthCheckInterval                  int
+		HealthCheckTimeout                   int
+		HealthCheckUnhealthyThreshold        int
+		HealthCheckHealthyThreshold          int
+		EnableTLS                            bool
+		TLSSource                            string
+		TLSCert                              string
+		TLSKey                               string
+		TLSHTTPRedirect                      bool
+		EnableCompress                       bool
+		CompressTypes                        string
+		EnableActiveHealthCheck              bool
+		TCPHealthCheckPort                   int
+		TCPProxyProtocol                     bool
+		TCPTryDuration                       int
+		TCPTryInterval                       int
+		RequestBodyMaxSizeMB                 int
+		UpstreamKeepaliveTimeout             int
+		ServerTokensHidden                   int
 		SecurityHeadersXContentTypeOptions   string
 		SecurityHeadersReferrerPolicy        string
 		SecurityHeadersXFrameOptions         string
@@ -2234,24 +2234,24 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 		SecurityHeadersHSTSIncludeSubdomains int
 		SecurityHeadersCSPMode               string
 		SecurityHeadersCSPValue              string
-		NTLMCompatible                int
-		UpstreamForceHTTP1            int
-		ForwardAuthEnabled            int
-		ForwardAuthUpstream           string
-		ForwardAuthURI                string
-		ForwardAuthCopyHeaders        string
-		CustomRoutesEnabled           bool
-		ProxyDialTimeout              int
-		ProxyResponseHeaderTimeout    int
-		ProxyReadTimeout              int
-		ProxyWriteTimeout             int
-		ProxyStreamTimeout            int
-		ProxyFlushInterval            int
-		ProxyStreamCloseDelay         int
-		PathRules                     []PathRuleConfig
-		HostHeader                    string
-		HealthCheckHost               string
-		LogEnabled                    bool
+		NTLMCompatible                       int
+		UpstreamForceHTTP1                   int
+		ForwardAuthEnabled                   int
+		ForwardAuthUpstream                  string
+		ForwardAuthURI                       string
+		ForwardAuthCopyHeaders               string
+		CustomRoutesEnabled                  bool
+		ProxyDialTimeout                     int
+		ProxyResponseHeaderTimeout           int
+		ProxyReadTimeout                     int
+		ProxyWriteTimeout                    int
+		ProxyStreamTimeout                   int
+		ProxyFlushInterval                   int
+		ProxyStreamCloseDelay                int
+		PathRules                            []PathRuleConfig
+		HostHeader                           string
+		HealthCheckHost                      string
+		LogEnabled                           bool
 	}
 
 	type upstream struct {
@@ -2694,29 +2694,29 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 			ups := ru.upstreams
 
 			ruleConfig := SingleRuleConfig{
-				CaddyID:                        r.CaddyID,
-				Protocol:                       r.Protocol,
-				Domain:                         r.Domain,
-				ListenPort:                     r.ListenPort,
-				Strategy:                       r.Strategy,
-				DynamicDNS:                     r.DynamicDNS,
-				EnableDnsServer:                r.EnableDnsServer,
-				DnsServer:                      r.DnsServer,
-				DnsFamily:                      r.DnsFamily,
-				HealthCheckPath:                r.HealthCheckPath,
-				HealthCheckInterval:            r.HealthCheckInterval,
-				HealthCheckTimeout:             r.HealthCheckTimeout,
-				HealthCheckUnhealthyThreshold:  r.HealthCheckUnhealthyThreshold,
-				HealthCheckHealthyThreshold:    r.HealthCheckHealthyThreshold,
-				TLSHTTPRedirect:                r.TLSHTTPRedirect,
-				EnableCompress:                 r.EnableCompress,
-				CompressTypes:                  r.CompressTypes,
-				EnableActiveHealthCheck:        r.EnableActiveHealthCheck,
-				HostHeader:                     r.HostHeader,
-				HealthCheckHost:                r.HealthCheckHost,
-				RequestBodyMaxSizeMB:           r.RequestBodyMaxSizeMB,
-				UpstreamKeepaliveTimeout:       r.UpstreamKeepaliveTimeout,
-				ServerTokensHidden:             r.ServerTokensHidden,
+				CaddyID:                              r.CaddyID,
+				Protocol:                             r.Protocol,
+				Domain:                               r.Domain,
+				ListenPort:                           r.ListenPort,
+				Strategy:                             r.Strategy,
+				DynamicDNS:                           r.DynamicDNS,
+				EnableDnsServer:                      r.EnableDnsServer,
+				DnsServer:                            r.DnsServer,
+				DnsFamily:                            r.DnsFamily,
+				HealthCheckPath:                      r.HealthCheckPath,
+				HealthCheckInterval:                  r.HealthCheckInterval,
+				HealthCheckTimeout:                   r.HealthCheckTimeout,
+				HealthCheckUnhealthyThreshold:        r.HealthCheckUnhealthyThreshold,
+				HealthCheckHealthyThreshold:          r.HealthCheckHealthyThreshold,
+				TLSHTTPRedirect:                      r.TLSHTTPRedirect,
+				EnableCompress:                       r.EnableCompress,
+				CompressTypes:                        r.CompressTypes,
+				EnableActiveHealthCheck:              r.EnableActiveHealthCheck,
+				HostHeader:                           r.HostHeader,
+				HealthCheckHost:                      r.HealthCheckHost,
+				RequestBodyMaxSizeMB:                 r.RequestBodyMaxSizeMB,
+				UpstreamKeepaliveTimeout:             r.UpstreamKeepaliveTimeout,
+				ServerTokensHidden:                   r.ServerTokensHidden,
 				SecurityHeadersXContentTypeOptions:   r.SecurityHeadersXContentTypeOptions,
 				SecurityHeadersReferrerPolicy:        r.SecurityHeadersReferrerPolicy,
 				SecurityHeadersXFrameOptions:         r.SecurityHeadersXFrameOptions,
@@ -2725,16 +2725,16 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 				SecurityHeadersHSTSIncludeSubdomains: r.SecurityHeadersHSTSIncludeSubdomains,
 				SecurityHeadersCSPMode:               r.SecurityHeadersCSPMode,
 				SecurityHeadersCSPValue:              r.SecurityHeadersCSPValue,
-				NTLMCompatible:                 r.NTLMCompatible,
-				UpstreamForceHTTP1:             r.UpstreamForceHTTP1,
-				ForwardAuthEnabled:             r.ForwardAuthEnabled,
-				ForwardAuthUpstream:            r.ForwardAuthUpstream,
-				ForwardAuthURI:                 r.ForwardAuthURI,
-				ForwardAuthCopyHeaders:         r.ForwardAuthCopyHeaders,
-				TCPTryDuration:                 r.TCPTryDuration,
-				TCPTryInterval:                 r.TCPTryInterval,
-				GlobalUpstreamKeepaliveTimeout: global.upstreamKeepaliveTimeout,
-				GlobalServerTokensHidden:       global.serverTokensHidden,
+				NTLMCompatible:                       r.NTLMCompatible,
+				UpstreamForceHTTP1:                   r.UpstreamForceHTTP1,
+				ForwardAuthEnabled:                   r.ForwardAuthEnabled,
+				ForwardAuthUpstream:                  r.ForwardAuthUpstream,
+				ForwardAuthURI:                       r.ForwardAuthURI,
+				ForwardAuthCopyHeaders:               r.ForwardAuthCopyHeaders,
+				TCPTryDuration:                       r.TCPTryDuration,
+				TCPTryInterval:                       r.TCPTryInterval,
+				GlobalUpstreamKeepaliveTimeout:       global.upstreamKeepaliveTimeout,
+				GlobalServerTokensHidden:             global.serverTokensHidden,
 				// 修复（2026-10-14 用户报告）：全局请求体大小此前漏填——
 				// resolveRuleOverrides 恒读 0 → 兜底 128，用户设置从未生效。
 				GlobalRequestBodyMaxSizeMB:       global.requestBodyMaxSizeMB,
@@ -2844,8 +2844,28 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 			if securityCtx != nil {
 				defaultErrorRoutes = buildBlockPageErrorRoute(r.CaddyID, splitAndTrim(r.Domain), securityCtx)
 			}
-			for _, route := range buildBlockPageErrorRoute(r.CaddyID, splitAndTrim(r.Domain), securityCtx) {
-				errorRoutes = append(errorRoutes, route)
+			// 通用 403 错误路由有 rule+host 归因，可安全复用本规则的即时安全
+			// 头操作；合成码路由在同端口跨规则共享，不在此处套用单规则配置。
+			responseRule := SingleRuleConfig{
+				CaddyID:                            r.CaddyID,
+				SecurityHeadersXContentTypeOptions: r.SecurityHeadersXContentTypeOptions, SecurityHeadersReferrerPolicy: r.SecurityHeadersReferrerPolicy,
+				SecurityHeadersXFrameOptions: r.SecurityHeadersXFrameOptions, SecurityHeadersHSTSEnabled: r.SecurityHeadersHSTSEnabled,
+				SecurityHeadersHSTSMaxAge: r.SecurityHeadersHSTSMaxAge, SecurityHeadersHSTSIncludeSubdomains: r.SecurityHeadersHSTSIncludeSubdomains,
+				SecurityHeadersCSPMode: r.SecurityHeadersCSPMode, SecurityHeadersCSPValue: r.SecurityHeadersCSPValue,
+			}
+			responseHeaders, responseHeadersErr := responseSecurityHeadersHandlerWithTiming(responseRule, false, false)
+			if responseHeadersErr != nil {
+				return generationFailure("generate error response headers for rule %s: %v", r.CaddyID, responseHeadersErr)
+			}
+			if len(defaultErrorRoutes) == 0 && responseHeaders != nil {
+				errorRoutes = append(errorRoutes, newDefaultSecurityHeaderErrorRoute(splitAndTrim(r.Domain), responseHeaders))
+			} else {
+				for _, route := range defaultErrorRoutes {
+					if responseHeaders != nil {
+						route["handle"] = append([]interface{}{responseHeaders}, route["handle"].([]interface{})...)
+					}
+					errorRoutes = append(errorRoutes, route)
+				}
 			}
 			// nil 上下文仅跳过策略页/合成码归因；默认 403 安全头已在上方处理。
 			if securityCtx == nil {
@@ -3633,17 +3653,17 @@ type SingleRuleConfig struct {
 	// 单规则渲染不承载 TLS 材料：EnableTLS/TLSSource/TLSCert/TLSKey 曾在此
 	// 结构上但无任何读者（预检不填、全量渲染的消费者只读路由字段），
 	// 保留即暗示单规则路径支持 TLS 并可能把私钥 PEM 带进渲染载荷。
-	TLSHTTPRedirect          bool
-	EnableCompress           bool
-	CompressTypes            string
-	EnableActiveHealthCheck  bool
-	TCPHealthCheckPort       int
-	TCPProxyProtocol         bool
-	TCPTryDuration           int
-	TCPTryInterval           int
-	RequestBodyMaxSizeMB     int
-	UpstreamKeepaliveTimeout int
-	ServerTokensHidden       int
+	TLSHTTPRedirect                      bool
+	EnableCompress                       bool
+	CompressTypes                        string
+	EnableActiveHealthCheck              bool
+	TCPHealthCheckPort                   int
+	TCPProxyProtocol                     bool
+	TCPTryDuration                       int
+	TCPTryInterval                       int
+	RequestBodyMaxSizeMB                 int
+	UpstreamKeepaliveTimeout             int
+	ServerTokensHidden                   int
 	SecurityHeadersXContentTypeOptions   string
 	SecurityHeadersReferrerPolicy        string
 	SecurityHeadersXFrameOptions         string
@@ -3652,8 +3672,8 @@ type SingleRuleConfig struct {
 	SecurityHeadersHSTSIncludeSubdomains int
 	SecurityHeadersCSPMode               string
 	SecurityHeadersCSPValue              string
-	NTLMCompatible           int
-	UpstreamForceHTTP1       int
+	NTLMCompatible                       int
+	UpstreamForceHTTP1                   int
 	// 认证网关四件套（forward_auth）：渲染消费全部列（buildHTTPHandleChain
 	// 链首网关子请求处理器）；enabled=1 的字段齐备性由保存门+启动迁移保证，
 	// 渲染层对 upstream 缺失/格式非法显性失败（零兜底）。
@@ -3733,6 +3753,93 @@ type UpstreamConfig struct {
 	// 逐上游回源域名：非空时经 map 处理器（{lb.upstream_host}/{lb.upstream_sni}）
 	// 驱动该上游回源 Host 头与 HTTPS SNI；空=跟随 HostHeader/现状默认。
 	OriginDomain string
+}
+
+func securityHeaderValuesForRender(rule SingleRuleConfig) models.SecurityHeaderValues {
+	return models.SecurityHeaderValues{
+		XContentTypeOptions:   rule.SecurityHeadersXContentTypeOptions,
+		ReferrerPolicy:        rule.SecurityHeadersReferrerPolicy,
+		XFrameOptions:         rule.SecurityHeadersXFrameOptions,
+		HSTSEnabled:           rule.SecurityHeadersHSTSEnabled,
+		HSTSMaxAge:            rule.SecurityHeadersHSTSMaxAge,
+		HSTSIncludeSubdomains: rule.SecurityHeadersHSTSIncludeSubdomains,
+		CSPMode:               rule.SecurityHeadersCSPMode,
+		CSPValue:              rule.SecurityHeadersCSPValue,
+	}
+}
+
+func resolveServerTokensHidden(rule SingleRuleConfig) bool {
+	hideServer := rule.GlobalServerTokensHidden
+	if rule.ServerTokensHidden == 1 {
+		return true
+	}
+	if rule.ServerTokensHidden == 2 {
+		return false
+	}
+	return hideServer
+}
+
+// responseSecurityHeadersHandler 是主转发链的 deferred 响应头入口。
+func responseSecurityHeadersHandler(rule SingleRuleConfig, hideServer bool) (map[string]interface{}, error) {
+	return responseSecurityHeadersHandlerWithTiming(rule, hideServer, true)
+}
+
+// responseSecurityHeadersHandlerWithTiming 是规则级响应头操作的唯一构建器：
+// 安全头与可选 Server 删除合并进同一个 headers handler。主转发链必须 deferred；
+// Caddy 错误链会跳过 deferred 操作，必须 immediate。set 而非 add 保证覆盖同名值。
+func responseSecurityHeadersHandlerWithTiming(rule SingleRuleConfig, hideServer bool, deferred bool) (map[string]interface{}, error) {
+	values := securityHeaderValuesForRender(rule)
+	if validation := values.Validate(); validation != nil {
+		return nil, fmt.Errorf("规则 %s 响应安全头配置无效：%w", rule.CaddyID, validation)
+	}
+	values = values.Normalized()
+	set := make(map[string]interface{}, 5)
+	if values.XContentTypeOptions != models.SecurityHeadersOff {
+		set["X-Content-Type-Options"] = []string{values.XContentTypeOptions}
+	}
+	if values.ReferrerPolicy != models.SecurityHeadersOff {
+		set["Referrer-Policy"] = []string{values.ReferrerPolicy}
+	}
+	if values.XFrameOptions != models.SecurityHeadersOff {
+		set["X-Frame-Options"] = []string{values.XFrameOptions}
+	}
+	if values.HSTSEnabled == 1 {
+		value := fmt.Sprintf("max-age=%d", values.HSTSMaxAge)
+		if values.HSTSIncludeSubdomains == 1 {
+			value += "; includeSubDomains"
+		}
+		set["Strict-Transport-Security"] = []string{value}
+	}
+	switch values.CSPMode {
+	case models.SecurityHeadersCSPEnforce:
+		set["Content-Security-Policy"] = []string{values.CSPValue}
+	case models.SecurityHeadersCSPReportOnly:
+		set["Content-Security-Policy-Report-Only"] = []string{values.CSPValue}
+	}
+	if len(set) == 0 && !hideServer {
+		return nil, nil
+	}
+	response := map[string]interface{}{"deferred": deferred}
+	if len(set) > 0 {
+		response["set"] = set
+	}
+	if hideServer {
+		response["delete"] = []string{"Server"}
+	}
+	return map[string]interface{}{"handler": "headers", "response": response}, nil
+}
+
+const securityInterruption403Expression = "({http.error.status_code} == 403 && {http.error.message} == 'interruption triggered')"
+
+// newDefaultSecurityHeaderErrorRoute 只安装即时安全头，不写自定义响应正文；
+// Caddy 随后仍走内置默认 403 响应。无启用安全头时调用方不得创建本路由。
+func newDefaultSecurityHeaderErrorRoute(domainHosts []string, responseHeaders map[string]interface{}) map[string]interface{} {
+	return map[string]interface{}{
+		"match": []interface{}{map[string]interface{}{
+			"host": domainHosts, "expression": securityInterruption403Expression,
+		}},
+		"handle": []interface{}{responseHeaders},
+	}
 }
 
 // resolveRuleOverrides 规则级覆盖解析（库值唯一真相批 1+2 改造）：
@@ -4090,11 +4197,8 @@ func generateHTTPRouteObjects(rule SingleRuleConfig, securityCtx ...*securityPol
 				}
 				staticHandlers = append(staticHandlers, buildStaticResponseHandler(pathRule))
 				staticRoute := map[string]interface{}{
-					"match": []interface{}{map[string]interface{}{"host": domainHosts, "path": pathMatcherSpecs(pathRule)}},
-					"handle": []interface{}{
-						map[string]interface{}{"handler": "lb_rule_metrics", "rule": rule.CaddyID},
-						buildStaticResponseHandler(pathRule),
-					},
+					"match":    []interface{}{map[string]interface{}{"host": domainHosts, "path": pathMatcherSpecs(pathRule)}},
+					"handle":   staticHandlers,
 					"terminal": true,
 				}
 				tagRuleRoute(staticRoute, rule.CaddyID, fmt.Sprintf("path_%d", pathIndex))

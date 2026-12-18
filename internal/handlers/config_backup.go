@@ -2829,34 +2829,105 @@ func validateV2BackupRules(tables map[string][]map[string]any, portGates ...func
 		// 渲染链零消费、写侧停写——旧备份包指向已删页/畸形状态码一律放行
 		// （落库为死值，仅随下次导出/快照搬运），不构成导入拒绝理由。
 		enabledHosts := enabledHostsByRule[ruleID]
+		// 响应安全头八列：旧备份缺键/NULL 归一为 off/0/''；显式畸形类型、
+		// 未知枚举、越界值与 CSP 控制字符一律整包拒绝，不归一为自定义兜底。
+		headerValues := models.SecurityHeaderValues{}
+		for _, item := range []struct {
+			key    string
+			target *string
+		}{
+			{"security_headers_x_content_type_options", &headerValues.XContentTypeOptions},
+			{"security_headers_referrer_policy", &headerValues.ReferrerPolicy},
+			{"security_headers_x_frame_options", &headerValues.XFrameOptions},
+			{"security_headers_csp_mode", &headerValues.CSPMode},
+			{"security_headers_csp_value", &headerValues.CSPValue},
+		} {
+			raw, exists := rule[item.key]
+			if !exists || raw == nil {
+				continue
+			}
+			value, ok := raw.(string)
+			if !ok {
+				return fmt.Errorf("规则 #%d：%s 必须为字符串", index+1, item.key)
+			}
+			*item.target = value
+		}
+		for _, item := range []struct {
+			key    string
+			target *int
+		}{
+			{"security_headers_hsts_enabled", &headerValues.HSTSEnabled},
+			{"security_headers_hsts_max_age", &headerValues.HSTSMaxAge},
+			{"security_headers_hsts_include_subdomains", &headerValues.HSTSIncludeSubdomains},
+		} {
+			raw, exists := rule[item.key]
+			if !exists || raw == nil {
+				continue
+			}
+			value, ok := backupInteger(raw)
+			if !ok {
+				return fmt.Errorf("规则 #%d：%s 必须为整数", index+1, item.key)
+			}
+			*item.target = value
+		}
+		if protocol == "tcp" {
+			// TCP 导入是存量自愈面：合法非默认死值清零；畸形值仍响亮拒绝。
+			if validation := headerValues.Validate(); validation != nil {
+				return fmt.Errorf("规则 #%d：%w", index+1, validation)
+			}
+			headerValues = models.SecurityHeaderValues{}
+		} else if err := validateSecurityHeaderValues(headerValues, protocol, backupBooleanEnabled(rule["enable_tls"])); err != nil {
+			return fmt.Errorf("规则 #%d：%w", index+1, err)
+		}
+		headerValues = headerValues.Normalized()
+		rule["security_headers_x_content_type_options"] = headerValues.XContentTypeOptions
+		rule["security_headers_referrer_policy"] = headerValues.ReferrerPolicy
+		rule["security_headers_x_frame_options"] = headerValues.XFrameOptions
+		rule["security_headers_hsts_enabled"] = int64(headerValues.HSTSEnabled)
+		rule["security_headers_hsts_max_age"] = int64(headerValues.HSTSMaxAge)
+		rule["security_headers_hsts_include_subdomains"] = int64(headerValues.HSTSIncludeSubdomains)
+		rule["security_headers_csp_mode"] = headerValues.CSPMode
+		rule["security_headers_csp_value"] = headerValues.CSPValue
+		// HSTS 关系门读取存量 TLS（禁用规则同样保留 TLS 配置）；运行态的
+		// 端口/TLS 检查仍使用下方 EnableTLS=enable_tls&&enabled 掩码。
+		securityHeadersEnableTLS := backupBooleanEnabled(rule["enable_tls"])
 		// 补 EnableDnsServer/DnsServer——此前恒零值，
 		// validateRuleFeatures 的 门（TCP 携带 DNS 服务发现配置即拒）
 		// 在导入链恒不触发，TCP+dns_server 脏行原样落库成死配置（保存侧
 		// 已拒、协议切换零值化、存量迁移已清空）。HTTP 规则合法 dns 字段
 		// 不受影响（该门仅 TCP 分支消费）。
 		input := ruleFeatureInput{
-			Protocol:                   protocol,
-			Strategy:                   backupString(rule["strategy"]),
-			NTLMCompatible:             backupInt(rule["ntlm_compatible"]),
-			DynamicDNS:                 backupBooleanEnabled(rule["dynamic_dns"]),
-			EnableDnsServer:            backupBooleanEnabled(rule["enable_dns_server"]),
-			DnsServer:                  backupString(rule["dns_server"]),
-			EnabledUpstreamCount:       len(enabledHosts),
-			EnabledUpstreamHosts:       enabledHosts,
-			DnsFamily:                  backupString(rule["dns_family"]),
-			ListenPort:                 listenPort,
-			EnableTLS:                  backupBooleanEnabled(rule["enable_tls"]) && enabled,
-			TLSHTTPRedirect:            backupBooleanEnabled(rule["tls_http_redirect"]) && enabled,
-			CustomRoutesEnabled:        backupBooleanEnabled(rule["custom_routes_enabled"]),
-			ProxyDialTimeout:           backupInt(rule["proxy_dial_timeout"]),
-			ProxyResponseHeaderTimeout: backupInt(rule["proxy_response_header_timeout"]),
-			ProxyReadTimeout:           backupInt(rule["proxy_read_timeout"]),
-			ProxyWriteTimeout:          backupInt(rule["proxy_write_timeout"]),
-			ProxyStreamTimeout:         backupInt(rule["proxy_stream_timeout"]),
-			ProxyFlushInterval:         backupInt(rule["proxy_flush_interval"]),
-			ProxyStreamCloseDelay:      backupInt(rule["proxy_stream_close_delay"]),
-			EnableCompress:             backupBooleanEnabled(rule["enable_compress"]),
-			CompressTypes:              backupString(rule["compress_types"]),
+			Protocol:                             protocol,
+			SecurityHeadersEnableTLS:             &securityHeadersEnableTLS,
+			Strategy:                             backupString(rule["strategy"]),
+			NTLMCompatible:                       backupInt(rule["ntlm_compatible"]),
+			DynamicDNS:                           backupBooleanEnabled(rule["dynamic_dns"]),
+			EnableDnsServer:                      backupBooleanEnabled(rule["enable_dns_server"]),
+			DnsServer:                            backupString(rule["dns_server"]),
+			EnabledUpstreamCount:                 len(enabledHosts),
+			EnabledUpstreamHosts:                 enabledHosts,
+			DnsFamily:                            backupString(rule["dns_family"]),
+			ListenPort:                           listenPort,
+			EnableTLS:                            backupBooleanEnabled(rule["enable_tls"]) && enabled,
+			TLSHTTPRedirect:                      backupBooleanEnabled(rule["tls_http_redirect"]) && enabled,
+			CustomRoutesEnabled:                  backupBooleanEnabled(rule["custom_routes_enabled"]),
+			ProxyDialTimeout:                     backupInt(rule["proxy_dial_timeout"]),
+			ProxyResponseHeaderTimeout:           backupInt(rule["proxy_response_header_timeout"]),
+			ProxyReadTimeout:                     backupInt(rule["proxy_read_timeout"]),
+			ProxyWriteTimeout:                    backupInt(rule["proxy_write_timeout"]),
+			ProxyStreamTimeout:                   backupInt(rule["proxy_stream_timeout"]),
+			ProxyFlushInterval:                   backupInt(rule["proxy_flush_interval"]),
+			ProxyStreamCloseDelay:                backupInt(rule["proxy_stream_close_delay"]),
+			EnableCompress:                       backupBooleanEnabled(rule["enable_compress"]),
+			CompressTypes:                        backupString(rule["compress_types"]),
+			SecurityHeadersXContentTypeOptions:   headerValues.XContentTypeOptions,
+			SecurityHeadersReferrerPolicy:        headerValues.ReferrerPolicy,
+			SecurityHeadersXFrameOptions:         headerValues.XFrameOptions,
+			SecurityHeadersHSTSEnabled:           headerValues.HSTSEnabled,
+			SecurityHeadersHSTSMaxAge:            headerValues.HSTSMaxAge,
+			SecurityHeadersHSTSIncludeSubdomains: headerValues.HSTSIncludeSubdomains,
+			SecurityHeadersCSPMode:               headerValues.CSPMode,
+			SecurityHeadersCSPValue:              headerValues.CSPValue,
 		}
 		if pathRules, found := pathRulesByRule[ruleID]; found {
 			// 保存路径先 normalizePathRules（TrimSpace）再校验

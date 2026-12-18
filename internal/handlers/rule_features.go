@@ -21,42 +21,53 @@ import (
 )
 
 type ruleFeatureInput struct {
-	Protocol                     string
-	Strategy                     string
-	ListenPort                   int
-	EnableTLS                    bool
-	TLSHTTPRedirect              bool
-	DynamicDNS                   bool
-	EnableDnsServer              bool
-	DnsServer                    string
-	EnabledUpstreamCount         int
-	EnabledUpstreamHosts         []string
-	EnabledUpstreamProtocols     []string
-	EnabledUpstreamOriginDomains []string
-	DnsFamily                    string
-	HealthCheckInterval          int
-	HealthCheckTimeout           int
-	EnableCompress               bool
-	CompressTypes                string
-	CustomRoutesEnabled          bool
-	PathRules                    []models.PathRule
-	ProxyDialTimeout             int
-	ProxyResponseHeaderTimeout   int
-	ProxyReadTimeout             int
-	ProxyWriteTimeout            int
-	ProxyStreamTimeout           int
-	ProxyFlushInterval           int
-	ProxyStreamCloseDelay        int
-	TCPHealthCheckPort           int
-	TCPTryDuration               int
-	TCPTryInterval               int
-	NTLMCompatible               int
-	UpstreamForceHTTP1           int
-	UpstreamKeepaliveTimeout     int
-	ForwardAuthEnabled           int
-	ForwardAuthUpstream          string
-	ForwardAuthURI               string
-	ForwardAuthCopyHeaders       string
+	Protocol   string
+	Strategy   string
+	ListenPort int
+	EnableTLS  bool
+	// SecurityHeadersEnableTLS 非空时覆盖 HSTS 关系门所用 TLS 值；备份导入
+	// 保留存量 enable_tls，同时 EnableTLS 仍按 enabled 掩码供运行态检查。
+	SecurityHeadersEnableTLS             *bool
+	TLSHTTPRedirect                      bool
+	DynamicDNS                           bool
+	EnableDnsServer                      bool
+	DnsServer                            string
+	EnabledUpstreamCount                 int
+	EnabledUpstreamHosts                 []string
+	EnabledUpstreamProtocols             []string
+	EnabledUpstreamOriginDomains         []string
+	DnsFamily                            string
+	HealthCheckInterval                  int
+	HealthCheckTimeout                   int
+	EnableCompress                       bool
+	CompressTypes                        string
+	CustomRoutesEnabled                  bool
+	PathRules                            []models.PathRule
+	ProxyDialTimeout                     int
+	ProxyResponseHeaderTimeout           int
+	ProxyReadTimeout                     int
+	ProxyWriteTimeout                    int
+	ProxyStreamTimeout                   int
+	ProxyFlushInterval                   int
+	ProxyStreamCloseDelay                int
+	TCPHealthCheckPort                   int
+	TCPTryDuration                       int
+	TCPTryInterval                       int
+	NTLMCompatible                       int
+	UpstreamForceHTTP1                   int
+	UpstreamKeepaliveTimeout             int
+	SecurityHeadersXContentTypeOptions   string
+	SecurityHeadersReferrerPolicy        string
+	SecurityHeadersXFrameOptions         string
+	SecurityHeadersHSTSEnabled           int
+	SecurityHeadersHSTSMaxAge            int
+	SecurityHeadersHSTSIncludeSubdomains int
+	SecurityHeadersCSPMode               string
+	SecurityHeadersCSPValue              string
+	ForwardAuthEnabled                   int
+	ForwardAuthUpstream                  string
+	ForwardAuthURI                       string
+	ForwardAuthCopyHeaders               string
 }
 
 func createRuleFeatures(req models.CreateRuleRequest) ruleFeatureInput {
@@ -74,42 +85,51 @@ func createRuleFeatures(req models.CreateRuleRequest) ruleFeatureInput {
 	}
 	securityHeadersEnableTLS := req.EnableTLS
 	return ruleFeatureInput{
-		Protocol:                     req.Protocol,
-		Strategy:                     req.Strategy,
-		NTLMCompatible:               req.NTLMCompatible,
-		UpstreamForceHTTP1:           req.UpstreamForceHTTP1,
-		UpstreamKeepaliveTimeout:     req.UpstreamKeepaliveTimeout,
-		ForwardAuthEnabled:           req.ForwardAuthEnabled,
-		ForwardAuthUpstream:          req.ForwardAuthUpstream,
-		ForwardAuthURI:               req.ForwardAuthURI,
-		ForwardAuthCopyHeaders:       req.ForwardAuthCopyHeaders,
-		ListenPort:                   req.ListenPort,
-		EnableTLS:                    req.EnableTLS,
-		TLSHTTPRedirect:              req.TLSHTTPRedirect,
-		DynamicDNS:                   req.DynamicDNS,
-		EnableDnsServer:              req.EnableDnsServer,
-		DnsServer:                    req.DnsServer,
-		EnabledUpstreamCount:         enabledUpstreams,
-		EnabledUpstreamHosts:         enabledHosts,
-		EnabledUpstreamProtocols:     enabledProtocols,
-		EnabledUpstreamOriginDomains: enabledOriginDomains,
-		DnsFamily:                    req.DnsFamily,
-		HealthCheckInterval:          req.HealthCheckInterval,
-		HealthCheckTimeout:           req.HealthCheckTimeout,
-		EnableCompress:               req.EnableCompress,
-		CompressTypes:                req.CompressTypes,
-		CustomRoutesEnabled:          req.CustomRoutesEnabled,
-		PathRules:                    normalizePathRules(req.PathRules),
-		ProxyDialTimeout:             req.ProxyDialTimeout,
-		ProxyResponseHeaderTimeout:   req.ProxyResponseHeaderTimeout,
-		ProxyReadTimeout:             req.ProxyReadTimeout,
-		ProxyWriteTimeout:            req.ProxyWriteTimeout,
-		ProxyStreamTimeout:           req.ProxyStreamTimeout,
-		ProxyFlushInterval:           req.ProxyFlushInterval,
-		ProxyStreamCloseDelay:        req.ProxyStreamCloseDelay,
-		TCPHealthCheckPort:           req.TCPHealthCheckPort,
-		TCPTryDuration:               req.TCPTryDuration,
-		TCPTryInterval:               req.TCPTryInterval,
+		Protocol:                             req.Protocol,
+		Strategy:                             req.Strategy,
+		NTLMCompatible:                       req.NTLMCompatible,
+		UpstreamForceHTTP1:                   req.UpstreamForceHTTP1,
+		UpstreamKeepaliveTimeout:             req.UpstreamKeepaliveTimeout,
+		SecurityHeadersXContentTypeOptions:   req.SecurityHeadersXContentTypeOptions,
+		SecurityHeadersReferrerPolicy:        req.SecurityHeadersReferrerPolicy,
+		SecurityHeadersXFrameOptions:         req.SecurityHeadersXFrameOptions,
+		SecurityHeadersHSTSEnabled:           req.SecurityHeadersHSTSEnabled,
+		SecurityHeadersHSTSMaxAge:            req.SecurityHeadersHSTSMaxAge,
+		SecurityHeadersHSTSIncludeSubdomains: req.SecurityHeadersHSTSIncludeSubdomains,
+		SecurityHeadersCSPMode:               req.SecurityHeadersCSPMode,
+		SecurityHeadersCSPValue:              req.SecurityHeadersCSPValue,
+		ForwardAuthEnabled:                   req.ForwardAuthEnabled,
+		ForwardAuthUpstream:                  req.ForwardAuthUpstream,
+		ForwardAuthURI:                       req.ForwardAuthURI,
+		ForwardAuthCopyHeaders:               req.ForwardAuthCopyHeaders,
+		ListenPort:                           req.ListenPort,
+		EnableTLS:                            req.EnableTLS,
+		SecurityHeadersEnableTLS:             &securityHeadersEnableTLS,
+		TLSHTTPRedirect:                      req.TLSHTTPRedirect,
+		DynamicDNS:                           req.DynamicDNS,
+		EnableDnsServer:                      req.EnableDnsServer,
+		DnsServer:                            req.DnsServer,
+		EnabledUpstreamCount:                 enabledUpstreams,
+		EnabledUpstreamHosts:                 enabledHosts,
+		EnabledUpstreamProtocols:             enabledProtocols,
+		EnabledUpstreamOriginDomains:         enabledOriginDomains,
+		DnsFamily:                            req.DnsFamily,
+		HealthCheckInterval:                  req.HealthCheckInterval,
+		HealthCheckTimeout:                   req.HealthCheckTimeout,
+		EnableCompress:                       req.EnableCompress,
+		CompressTypes:                        req.CompressTypes,
+		CustomRoutesEnabled:                  req.CustomRoutesEnabled,
+		PathRules:                            normalizePathRules(req.PathRules),
+		ProxyDialTimeout:                     req.ProxyDialTimeout,
+		ProxyResponseHeaderTimeout:           req.ProxyResponseHeaderTimeout,
+		ProxyReadTimeout:                     req.ProxyReadTimeout,
+		ProxyWriteTimeout:                    req.ProxyWriteTimeout,
+		ProxyStreamTimeout:                   req.ProxyStreamTimeout,
+		ProxyFlushInterval:                   req.ProxyFlushInterval,
+		ProxyStreamCloseDelay:                req.ProxyStreamCloseDelay,
+		TCPHealthCheckPort:                   req.TCPHealthCheckPort,
+		TCPTryDuration:                       req.TCPTryDuration,
+		TCPTryInterval:                       req.TCPTryInterval,
 	}
 }
 
@@ -138,31 +158,40 @@ func updateRuleFeatures(req models.UpdateRuleRequest, existing models.LbRule) ru
 		securityHeadersEnableTLS = *req.EnableTLS
 	}
 	input := ruleFeatureInput{
-		Protocol:                     existing.Protocol,
-		Strategy:                     req.Strategy,
-		NTLMCompatible:               existing.NTLMCompatible,
-		UpstreamForceHTTP1:           existing.UpstreamForceHTTP1,
-		UpstreamKeepaliveTimeout:     existing.UpstreamKeepaliveTimeout,
-		ForwardAuthEnabled:           existing.ForwardAuthEnabled,
-		ForwardAuthUpstream:          existing.ForwardAuthUpstream,
-		ForwardAuthURI:               existing.ForwardAuthURI,
-		ForwardAuthCopyHeaders:       existing.ForwardAuthCopyHeaders,
-		ListenPort:                   req.ListenPort,
-		EnableTLS:                    existing.EnableTLS,
-		TLSHTTPRedirect:              existing.TLSHTTPRedirect,
-		DynamicDNS:                   existing.DynamicDNS,
-		EnableDnsServer:              existing.EnableDnsServer,
-		DnsServer:                    existing.DnsServer,
-		EnabledUpstreamCount:         enabledUpstreams,
-		EnabledUpstreamHosts:         enabledHosts,
-		EnabledUpstreamProtocols:     enabledProtocols,
-		EnabledUpstreamOriginDomains: enabledOriginDomains,
-		DnsFamily:                    existing.DnsFamily,
-		HealthCheckInterval:          req.HealthCheckInterval,
-		HealthCheckTimeout:           req.HealthCheckTimeout,
-		EnableCompress:               existing.EnableCompress,
-		CompressTypes:                req.CompressTypes,
-		CustomRoutesEnabled:          existing.CustomRoutesEnabled,
+		Protocol:                             existing.Protocol,
+		Strategy:                             req.Strategy,
+		NTLMCompatible:                       existing.NTLMCompatible,
+		UpstreamForceHTTP1:                   existing.UpstreamForceHTTP1,
+		UpstreamKeepaliveTimeout:             existing.UpstreamKeepaliveTimeout,
+		SecurityHeadersXContentTypeOptions:   existing.SecurityHeadersXContentTypeOptions,
+		SecurityHeadersReferrerPolicy:        existing.SecurityHeadersReferrerPolicy,
+		SecurityHeadersXFrameOptions:         existing.SecurityHeadersXFrameOptions,
+		SecurityHeadersHSTSEnabled:           existing.SecurityHeadersHSTSEnabled,
+		SecurityHeadersHSTSMaxAge:            existing.SecurityHeadersHSTSMaxAge,
+		SecurityHeadersHSTSIncludeSubdomains: existing.SecurityHeadersHSTSIncludeSubdomains,
+		SecurityHeadersCSPMode:               existing.SecurityHeadersCSPMode,
+		SecurityHeadersCSPValue:              existing.SecurityHeadersCSPValue,
+		ForwardAuthEnabled:                   existing.ForwardAuthEnabled,
+		ForwardAuthUpstream:                  existing.ForwardAuthUpstream,
+		ForwardAuthURI:                       existing.ForwardAuthURI,
+		ForwardAuthCopyHeaders:               existing.ForwardAuthCopyHeaders,
+		ListenPort:                           req.ListenPort,
+		EnableTLS:                            existing.EnableTLS,
+		SecurityHeadersEnableTLS:             &securityHeadersEnableTLS,
+		TLSHTTPRedirect:                      existing.TLSHTTPRedirect,
+		DynamicDNS:                           existing.DynamicDNS,
+		EnableDnsServer:                      existing.EnableDnsServer,
+		DnsServer:                            existing.DnsServer,
+		EnabledUpstreamCount:                 enabledUpstreams,
+		EnabledUpstreamHosts:                 enabledHosts,
+		EnabledUpstreamProtocols:             enabledProtocols,
+		EnabledUpstreamOriginDomains:         enabledOriginDomains,
+		DnsFamily:                            existing.DnsFamily,
+		HealthCheckInterval:                  req.HealthCheckInterval,
+		HealthCheckTimeout:                   req.HealthCheckTimeout,
+		EnableCompress:                       existing.EnableCompress,
+		CompressTypes:                        req.CompressTypes,
+		CustomRoutesEnabled:                  existing.CustomRoutesEnabled,
 		// 库原始行必须先归一（match_type 空→prefix、路径/上游地址 TrimSpace）：
 		// 导入/带外写入的 match_type='' 形态若原样进 validateRuleFeatures，任何
 		// 不带 path_rules 的部分更新都会恒 400，整条规则改不动。与创建侧
@@ -417,6 +446,57 @@ func normalizeForwardAuthValues(enabled int, upstream, uri, copyHeaders string) 
 		copyHeaders = db.DefaultForwardAuthCopyHeaders
 	}
 	return enabled, strings.TrimSpace(upstream), uri, services.CanonicalForwardAuthCopyHeaders(copyHeaders)
+}
+
+func securityHeaderValuesFromFeatures(input ruleFeatureInput) models.SecurityHeaderValues {
+	return models.SecurityHeaderValues{
+		XContentTypeOptions:   input.SecurityHeadersXContentTypeOptions,
+		ReferrerPolicy:        input.SecurityHeadersReferrerPolicy,
+		XFrameOptions:         input.SecurityHeadersXFrameOptions,
+		HSTSEnabled:           input.SecurityHeadersHSTSEnabled,
+		HSTSMaxAge:            input.SecurityHeadersHSTSMaxAge,
+		HSTSIncludeSubdomains: input.SecurityHeadersHSTSIncludeSubdomains,
+		CSPMode:               input.SecurityHeadersCSPMode,
+		CSPValue:              input.SecurityHeadersCSPValue,
+	}
+}
+
+func securityHeaderConfigValidationError(validation *models.SecurityHeaderValidationError) *configValidationError {
+	switch validation.Code {
+	case models.SecurityHeaderValidationEnum:
+		return newConfigValidationErrorf("rule.securityHeaderEnumInvalid", validation.Field, validation.Allowed)
+	case models.SecurityHeaderValidationBoolean:
+		return newConfigValidationErrorf("rule.securityHeaderBooleanInvalid", validation.Field)
+	case models.SecurityHeaderValidationBounds:
+		return newConfigValidationError("rule.securityHeaderHSTSMaxAgeInvalid")
+	case models.SecurityHeaderValidationRequired:
+		return newConfigValidationError("rule.securityHeaderCSPRequired")
+	default:
+		return newConfigValidationError("rule.securityHeaderCSPInvalid")
+	}
+}
+
+// validateSecurityHeaderValues 是创建、部分更新、复制、备份导入与存量启用
+// 共用的协议/值域/TLS 关系门。调用方在任何关闭态派生列归一之前传入原始值。
+func validateSecurityHeaderValues(values models.SecurityHeaderValues, protocol string, enableTLS bool) *configValidationError {
+	if protocol == "tcp" && values.HasNonDefault() {
+		return newConfigValidationError("rule.securityHeadersTCPUnsupported")
+	}
+	if validation := values.Validate(); validation != nil {
+		return securityHeaderConfigValidationError(validation)
+	}
+	if values.HSTSEnabled == 1 && !enableTLS {
+		return newConfigValidationError("rule.securityHeaderHSTSTLSRequired")
+	}
+	return nil
+}
+
+func validateSecurityHeaderFeatures(input ruleFeatureInput) *configValidationError {
+	enableTLS := input.EnableTLS
+	if input.SecurityHeadersEnableTLS != nil {
+		enableTLS = *input.SecurityHeadersEnableTLS
+	}
+	return validateSecurityHeaderValues(securityHeaderValuesFromFeatures(input), input.Protocol, enableTLS)
 }
 
 func validateRuleFeatures(input ruleFeatureInput) error {
@@ -1891,15 +1971,15 @@ func precheckRuleConfig(rule models.LbRule, globalBody int) services.SingleRuleC
 		Strategy: rule.Strategy, DynamicDNS: rule.DynamicDNS, EnableDnsServer: rule.EnableDnsServer,
 		DnsServer: rule.DnsServer, DnsFamily: rule.DnsFamily, CustomRoutesEnabled: rule.CustomRoutesEnabled,
 		HostHeader: rule.HostHeader, HealthCheckHost: rule.HealthCheckHost,
-		HealthCheckInterval:           rule.HealthCheckInterval,
-		HealthCheckTimeout:            rule.HealthCheckTimeout,
-		HealthCheckUnhealthyThreshold: rule.HealthCheckUnhealthyThreshold,
-		HealthCheckHealthyThreshold:   rule.HealthCheckHealthyThreshold,
-		EnableActiveHealthCheck:       rule.EnableActiveHealthCheck,
-		TCPHealthCheckPort:            rule.TCPHealthCheckPort,
-		TCPProxyProtocol:              rule.TCPProxyProtocol,
-		NTLMCompatible:                rule.NTLMCompatible,
-		UpstreamForceHTTP1:            rule.UpstreamForceHTTP1,
+		HealthCheckInterval:                  rule.HealthCheckInterval,
+		HealthCheckTimeout:                   rule.HealthCheckTimeout,
+		HealthCheckUnhealthyThreshold:        rule.HealthCheckUnhealthyThreshold,
+		HealthCheckHealthyThreshold:          rule.HealthCheckHealthyThreshold,
+		EnableActiveHealthCheck:              rule.EnableActiveHealthCheck,
+		TCPHealthCheckPort:                   rule.TCPHealthCheckPort,
+		TCPProxyProtocol:                     rule.TCPProxyProtocol,
+		NTLMCompatible:                       rule.NTLMCompatible,
+		UpstreamForceHTTP1:                   rule.UpstreamForceHTTP1,
 		SecurityHeadersXContentTypeOptions:   rule.SecurityHeadersXContentTypeOptions,
 		SecurityHeadersReferrerPolicy:        rule.SecurityHeadersReferrerPolicy,
 		SecurityHeadersXFrameOptions:         rule.SecurityHeadersXFrameOptions,
@@ -1908,11 +1988,11 @@ func precheckRuleConfig(rule models.LbRule, globalBody int) services.SingleRuleC
 		SecurityHeadersHSTSIncludeSubdomains: rule.SecurityHeadersHSTSIncludeSubdomains,
 		SecurityHeadersCSPMode:               rule.SecurityHeadersCSPMode,
 		SecurityHeadersCSPValue:              rule.SecurityHeadersCSPValue,
-		ForwardAuthEnabled:            rule.ForwardAuthEnabled,
-		ForwardAuthUpstream:           rule.ForwardAuthUpstream,
-		ForwardAuthURI:                rule.ForwardAuthURI,
-		ForwardAuthCopyHeaders:        rule.ForwardAuthCopyHeaders,
-		TCPTryDuration:                rule.TCPTryDuration, TCPTryInterval: rule.TCPTryInterval,
+		ForwardAuthEnabled:                   rule.ForwardAuthEnabled,
+		ForwardAuthUpstream:                  rule.ForwardAuthUpstream,
+		ForwardAuthURI:                       rule.ForwardAuthURI,
+		ForwardAuthCopyHeaders:               rule.ForwardAuthCopyHeaders,
+		TCPTryDuration:                       rule.TCPTryDuration, TCPTryInterval: rule.TCPTryInterval,
 		EnableCompress: rule.EnableCompress, CompressTypes: rule.CompressTypes,
 		GlobalRequestBodyMaxSizeMB: globalBody,
 		PathRules:                  toPathRuleConfigs(rule.PathRules), Upstreams: upstreams,
