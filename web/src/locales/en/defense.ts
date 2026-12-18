@@ -14,7 +14,7 @@ export default {
           managedLibrary: 'Lazy threat library',
           managedLibraryScope: 'Lazy rule and address libraries share one update task and policy version',
           managedWafLibrary: 'Lazy rule library',
-          managedWafLibraryScope: 'Select rule packs, detection-only mode and per-rule exclusions in security policies',
+          managedWafLibraryScope: 'Choose rule packs and per-rule exclusions per policy',
           managedIpLibrary: 'Lazy address library',
           managedIpLibraryScope: 'Reference signed tier-1/tier-2 address lists per policy',
           managedLibraryCounts: '{rules} WAF rules · {addresses} IP addresses',

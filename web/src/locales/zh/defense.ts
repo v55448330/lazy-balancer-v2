@@ -14,7 +14,7 @@ export default {
           managedLibrary: 'Lazy 威胁库',
           managedLibraryScope: 'Lazy 规则库与 Lazy 地址库共用同一更新任务与策略版本',
           managedWafLibrary: 'Lazy 规则库',
-          managedWafLibraryScope: '按安全策略选择规则包、仅检测与逐规则排除',
+          managedWafLibraryScope: '按策略选用规则包并逐规则排除',
           managedIpLibrary: 'Lazy 地址库',
           managedIpLibraryScope: '按策略引用一级/二级签名地址名单',
           managedLibraryCounts: 'WAF 规则 {rules} 条 · IP 地址 {addresses} 个',
