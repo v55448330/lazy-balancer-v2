@@ -23,7 +23,7 @@
             <!-- 存量多条 CC 防护绑定（裁定：运行兼容 + 保存即引导清理）：单选控件
                  仅展示首条，徽标使显示与 ruleModeTotal 计数口径一致-->
             <StatusTag
-              v-if="section.single && section.selection.value.length > 1"
+              v-if="section.cc && section.selection.value.length > 1"
               tone="warning"
             >
               {{ t('common.app.views.secBinding.multiCcPolicyBadge', { count: section.selection.value.length }) }}
@@ -49,7 +49,8 @@
              说明一律块级左对齐（左缘=分区标题/选择框左缘）、彼此 gap 4、12px；
              TCP 原因用 warning 色（2026-11-26 用户裁定：原先多条 inline 说明重叠、无间距）。 -->
         <FormNote v-if="section.tcpLocked === true" class="bind-stage-note is-warning" :text="TCP_BIND_UNSUPPORTED_REASON" />
-        <FormNote v-if="section.single" class="bind-stage-note" :text="t('common.app.views.secBinding.singleCcPolicyTip')" />
+        <FormNote v-if="section.cc" class="bind-stage-note" :text="t('common.app.views.secBinding.singleCcPolicyTip')" />
+        <FormNote v-if="section.response" class="bind-stage-note" :text="t('app.security.policies.responseHeaders.bindingTip')" />
         <FormNote v-if="section.options.length === 0" class="bind-stage-note" :text="t('common.app.views.secBinding.noPoliciesHint')" />
       </div>
       <!-- 混合策略（兼容旧版）：可选策略中过滤 mixed；当前已绑定的只读展示，不可增减选择。
@@ -109,7 +110,7 @@
           <!-- 不可选原因行内直出（与 SecurityPolicies 选择器同口径）：tooltip 对触屏/读屏不足 -->
           <div class="picker-rule-detail" :class="{ 'is-empty': (bindings[rule.caddy_id] || []).length === 0 }">
             <span v-if="pickerWouldExceed(rule)" class="picker-bind-none picker-rule-block">{{ rowBlockReasons.get(rule.caddy_id) }}</span>
-            <template v-else>
+            <template>
             <template v-for="stage in STAGE_ORDER" :key="stage">
               <span v-if="boundPoliciesByType(rule, stage).length > 0" class="picker-bind-group">
                 <em class="picker-bind-stage">{{ POLICY_TYPE_SHORT_LABELS[stage] }}</em>
@@ -180,6 +181,7 @@ import {
   POLICY_TYPE_SHORT_LABELS,
   inferPolicyType,
   hasOtherStage2Binding,
+  otherResponseHeadersBinding,
   policySupportsTcp,
   TCP_BIND_UNSUPPORTED_REASON,
   chunkForBulk,
@@ -194,6 +196,7 @@ import type {
   SecurityStageBinding,
 } from '@/utils/securityStages'
 import { mergeBulkResults } from '@/utils/bulkApplyResult'
+import { responseHeadersBindingSupportsRule } from '@/utils/responseHeadersPolicy'
 import { defaultPresetRowLabel } from '@/utils/defaultPresets'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { bindingEnabledTone, boolTone } from '@/utils/statusTone'
@@ -201,7 +204,7 @@ import { toast } from '@/utils/feedback'
 
 const PICKER_PAGE_SIZE = 20
 // 绑定摘要排序严格按处理流程（任务 7）：阶段 0（最高优先）→ 1 → 2 → 3 → mixed
-const STAGE_ORDER: readonly SecurityPolicyType[] = ['stage0', 'stage1', 'stage2', 'stage3', 'mixed']
+const STAGE_ORDER: readonly SecurityPolicyType[] = ['stage0', 'stage1', 'stage2', 'stage3', 'response_headers', 'mixed']
 
 interface BindingEditorPolicy extends SecurityPolicyTypeInput {
   id: number
@@ -219,6 +222,7 @@ interface BindingEditorRule {
   domain: string
   listen_port: number
   protocol: string
+  enable_tls?: boolean
 }
 
 const { t } = useI18n()
@@ -250,9 +254,10 @@ const bindStage0 = ref<number[]>([])
 const bindStage1 = ref<number[]>([])
 const bindStage2 = ref<number[]>([])
 const bindStage3 = ref<number[]>([])
+const bindResponseHeaders = ref<number[]>([])
 
 const policiesByType = computed<Record<SecurityPolicyType, BindingEditorPolicy[]>>(() => {
-  const grouped: Record<SecurityPolicyType, BindingEditorPolicy[]> = { stage0: [], stage1: [], stage2: [], stage3: [], mixed: [] }
+  const grouped: Record<SecurityPolicyType, BindingEditorPolicy[]> = { stage0: [], stage1: [], stage2: [], stage3: [], response_headers: [], mixed: [] }
   for (const policy of props.policies) grouped[inferPolicyType(policy)].push(policy)
   return grouped
 })
@@ -261,12 +266,13 @@ const policiesByType = computed<Record<SecurityPolicyType, BindingEditorPolicy[]
 // TCP 规则（阶段 0/1 放开）：阶段 2/3 分区整体置灰（tcpLocked）——CC 防护/WAF
 // 在 L4 无引擎面，后端同门 400；行内原因 = TCP_BIND_UNSUPPORTED_REASON 单源。
 const isTcpRule = computed(() => props.rule?.protocol === 'tcp')
-interface StageSection { type: SecurityPolicyType; title: string; options: BindingEditorPolicy[]; selection: typeof bindStage0; single?: boolean; tcpLocked?: boolean }
+interface StageSection { type: SecurityPolicyType; title: string; options: BindingEditorPolicy[]; selection: typeof bindStage0; single?: boolean; cc?: boolean; response?: boolean; tcpLocked?: boolean }
 const stageSections = computed<StageSection[]>(() => [
   { type: 'stage0' as const, title: t('common.app.views.secBinding.stage0Title'), options: policiesByType.value.stage0, selection: bindStage0 },
   { type: 'stage1' as const, title: t('common.app.views.secBinding.stage1Title'), options: policiesByType.value.stage1, selection: bindStage1 },
-  { type: 'stage2' as const, title: t('common.app.views.secBinding.stage2Title'), options: policiesByType.value.stage2, selection: bindStage2, single: true as const, tcpLocked: isTcpRule.value },
+  { type: 'stage2' as const, title: t('common.app.views.secBinding.stage2Title'), options: policiesByType.value.stage2, selection: bindStage2, single: true as const, cc: true as const, tcpLocked: isTcpRule.value },
   { type: 'stage3' as const, title: t('common.app.views.secBinding.stage3Title'), options: policiesByType.value.stage3, selection: bindStage3, tcpLocked: isTcpRule.value },
+  { type: 'response_headers' as const, title: t('app.security.policies.responseHeaders.bindingTitle'), options: policiesByType.value.response_headers, selection: bindResponseHeaders, single: true as const, response: true as const, tcpLocked: isTcpRule.value },
 ])
 
 // 当前规则已绑定的 mixed 策略（只读 tag，不可增减）
@@ -276,7 +282,7 @@ const boundMixedPolicies = computed(() => {
   return props.policies.filter((p) => boundIds.has(p.id) && inferPolicyType(p) === 'mixed')
 })
 
-const ruleModeTotal = computed(() => bindStage0.value.length + bindStage1.value.length + Math.min(1, bindStage2.value.length) + bindStage3.value.length)
+const ruleModeTotal = computed(() => bindStage0.value.length + bindStage1.value.length + Math.min(1, bindStage2.value.length) + bindStage3.value.length + bindResponseHeaders.value.length)
 
 // ── 策略模式：规则选择器（搜索 + 协议筛选 + 全选筛选 + 分页 + 行内绑定集合/覆盖徽标） ──
 const pickerSearch = ref('')
@@ -288,7 +294,10 @@ const pickerSelected = ref<string[]>([])
 
 // 阶段 0/1 放开后 TCP 规则可绑定；含 CC 防护/WAF 特征的策略（stage2/3/混合）对 TCP
 // 不可绑——选择器混列 HTTP/TCP，TCP 形态在 pickerBlockReason 置灰并给行内原因
-const pickerCandidateRules = computed(() => props.rules)
+const currentResponsePolicy = computed(() => props.policies.find((policy) => policy.id === props.policyId && inferPolicyType(policy) === 'response_headers'))
+const pickerCandidateRules = computed(() => currentResponsePolicy.value?.response_headers_hsts_enabled === true
+  ? props.rules.filter((rule) => rule.protocol !== 'tcp' && rule.enable_tls === true)
+  : props.rules)
 const pickerFilteredRules = computed(() => {
   // 协议筛选先收窄候选（默认 HTTP），搜索再在档内匹配
   const proto = pickerProtoFilter.value
@@ -337,6 +346,13 @@ const pickerBlockReason = (rule: BindingEditorRule): string => {
   if (rule.protocol === 'tcp' && !policySupportsTcp(currentPolicyType.value ?? undefined)) {
     return TCP_BIND_UNSUPPORTED_REASON
   }
+  if (currentPolicyType.value === 'response_headers') {
+    const conflict = responseBindingConflictText(current)
+    if (conflict !== '') return conflict
+    if (currentResponsePolicy.value && !responseHeadersBindingSupportsRule(currentResponsePolicy.value, rule)) {
+      return t('app.security.policies.responseHeaders.bindingHstsTls')
+    }
+  }
   if (currentPolicyType.value === 'stage2'
     && hasOtherStage2Binding(current, props.policyId, (id) => policyTypeById.value.get(id))) {
     return t('common.app.views.secBinding.otherCcPolicyBlock')
@@ -356,6 +372,14 @@ const rowBlockReasons = computed(() => {
   return map
 })
 const pickerWouldExceed = (rule: BindingEditorRule): boolean => (rowBlockReasons.value.get(rule.caddy_id) ?? '') !== ''
+
+const responseBindingConflictText = (existing: SecurityStageBinding[]): string => {
+  const occupant = otherResponseHeadersBinding(existing, props.policyId ?? null, (id) => policyTypeById.value.get(id))
+  if (!occupant) return ''
+  return t('app.security.policies.responseHeaders.bindingConflictNamed', {
+    name: occupant.name ? defaultPresetRowLabel(occupant, 'name', t) : `#${occupant.policy_id}`,
+  })
+}
 
 const pickerSelectableRules = computed(() => pickerFilteredRules.value.filter((rule) => !pickerWouldExceed(rule)))
 const pickerAllChecked = computed(() =>
@@ -405,6 +429,7 @@ const onOpen = (): void => {
     bindStage1.value = []
     bindStage2.value = []
     bindStage3.value = []
+    bindResponseHeaders.value = []
     // 当前绑定预选：按策略类型分桶回填；mixed 不进可选桶（只读区另行展示，
     // 绑定引用了已删除策略时静默落出——保存即清理死绑定）。
     // TCP 规则的阶段 2/3 分区已置灰：旧数据残留的此类绑定不回填可写桶
@@ -413,11 +438,11 @@ const onOpen = (): void => {
     const boundIdSet = new Set((props.rule ? props.bindings[props.rule.caddy_id] : null)?.map((b) => b.policy_id) ?? [])
     // 分桶键 = 分区键 = 提交键，三者必须同一个 ref：原实现回填写 bindHuman、
     // 提交读 bindStage3（恒空），保存会静默解绑全部内容防护策略。
-    const buckets: Record<'stage0' | 'stage1' | 'stage2' | 'stage3', typeof bindStage0> = { stage0: bindStage0, stage1: bindStage1, stage2: bindStage2, stage3: bindStage3 }
+    const buckets: Record<'stage0' | 'stage1' | 'stage2' | 'stage3' | 'response_headers', typeof bindStage0> = { stage0: bindStage0, stage1: bindStage1, stage2: bindStage2, stage3: bindStage3, response_headers: bindResponseHeaders }
     for (const policy of props.policies) {
       const type = inferPolicyType(policy)
       if (type === 'mixed') continue
-      if (tcpLocked && (type === 'stage2' || type === 'stage3')) continue
+      if (tcpLocked && (type === 'stage2' || type === 'stage3' || type === 'response_headers')) continue
       if (boundIdSet.has(policy.id)) buckets[type].value.push(policy.id)
     }
     return
@@ -447,7 +472,7 @@ const onOpen = (): void => {
 const emptyAllowSelected = computed(() => {
   // 只建成员集合（判「是否选中」），不参与提交序——提交序仍是 flattenBindingOrder 单源。
   const ids = new Set<number>()
-  for (const selection of [bindStage0, bindStage1, bindStage2, bindStage3]) {
+  for (const selection of [bindStage0, bindStage1, bindStage2, bindStage3, bindResponseHeaders]) {
     for (const id of selection.value) ids.add(id)
   }
   return props.policies.filter((policy) => policy.acl_empty_allow === true && ids.has(policy.id))
@@ -482,6 +507,7 @@ const confirmUnbindAll = async (rule: BindingEditorRule): Promise<boolean> => {
           t('common.app.views.secBinding.unbindAllLossWaf'),
           t('common.app.views.secBinding.unbindAllLossCc'),
           t('common.app.views.secBinding.unbindAllLossTrust'),
+          t('app.security.policies.responseHeaders.unbindAllLoss'),
         ].map((item) => h('li', item))),
       ]),
       t('common.app.views.secBinding.unbindAllTitle'),
@@ -506,6 +532,11 @@ const submit = async (): Promise<void> => {
       const lead = t('common.app.views.secBinding.emptyAllowRuleLead', { rule: rule.name })
       if (!(await confirmEmptyAllow(lead, emptyAllowSelected.value.map((policy) => defaultPresetRowLabel(policy, 'name', t))))) return
     }
+    const selectedResponsePolicy = props.policies.find((policy) => policy.id === bindResponseHeaders.value[0])
+    if (selectedResponsePolicy && !responseHeadersBindingSupportsRule(selectedResponsePolicy, rule)) {
+      toast.error(t('app.security.policies.responseHeaders.bindingHstsTls'))
+      return
+    }
     saving.value = true
     try {
       // mixed 不携带提交：后端按提交集全量替换绑定（携带 mixed 会被拒绝，不含
@@ -525,6 +556,7 @@ const submit = async (): Promise<void> => {
             { stage: 'stage1', ids: bindStage1.value },
             { stage: 'stage2', ids: bindStage2.value.slice(0, 1) },
             { stage: 'stage3', ids: bindStage3.value },
+            { stage: 'response_headers', ids: bindResponseHeaders.value.slice(0, 1) },
           ],
         ),
       })
@@ -555,6 +587,21 @@ const submit = async (): Promise<void> => {
     if (has === want) continue
     if (want) toBind.push(rule.caddy_id)
     else toUnbind.push(rule.caddy_id)
+  }
+  if (currentResponsePolicy.value) {
+    const conflicting = toBind.map((caddyId) => responseBindingConflictText(props.bindings[caddyId] || [])).filter((text) => text !== '')
+    if (conflicting.length > 0) {
+      toast.error(conflicting.join(t('app.security.policies.common.sepSemi')))
+      return
+    }
+    const unsupported = toBind.some((caddyId) => {
+      const rule = props.rules.find((item) => item.caddy_id === caddyId)
+      return !!rule && !responseHeadersBindingSupportsRule(currentResponsePolicy.value!, rule)
+    })
+    if (unsupported) {
+      toast.error(t('app.security.policies.responseHeaders.bindingHstsTls'))
+      return
+    }
   }
   if (toBind.length === 0 && toUnbind.length === 0) {
     toast.info(t('common.app.views.secBinding.noChanges'))

@@ -89,8 +89,8 @@ test('锁摘要与流程弹框共用模型：TCP 行为钉在单源（buildStage
 // ── 阶段 0 信任检测的 TCP 口径（与 HTTP 行为一致性裁定）──
 
 test('阶段 0 脚注 TCP 分支：保留检测=记录为检测后直达上游（不再宣称仅直通）', () => {
-  const footnote = dialog.match(/<FormNote block><p>\{\{ t\(isTcp \? '([^']+)' : '[^']+'\) \}\}<\/p><\/FormNote>/)
-  assert.ok(footnote, 'TCP 阶段 0 脚注分支存在')
+  const footnote = dialog.match(/<FormNote block><p>\{\{ isTcp \? t\('([^']+)'\) : t\('app\.security\.policies\.responseHeaders\.flowTrustRequestNote'\) \}\}<\/p><\/FormNote>/)
+  assert.ok(footnote, 'TCP 阶段 0 脚注分支存在，HTTP 使用响应头仍生效的新语义')
   // i18n 后双钉:调用点钉键,zh 母本钉原文(原文语义仍按序钉在词条行上)
   assert.equal(footnote![1], 'common.app.rules.flow.trustModeTcpNote', 'TCP 脚注分支必须指向 trustModeTcpNote 词条')
   const entryLine = code('src/locales/zh/rules.ts').split('\n').find((l) => l.includes('trustModeTcpNote:'))

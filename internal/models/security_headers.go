@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -8,6 +9,7 @@ import (
 
 const (
 	SecurityHeadersOff               = "off"
+	SecurityHeadersNosniff           = "nosniff"
 	SecurityHeadersCSPReportOnly     = "report-only"
 	SecurityHeadersCSPEnforce        = "enforce"
 	SecurityHeadersHSTSMaxAgeLimit   = 63072000
@@ -17,11 +19,19 @@ const (
 	SecurityHeaderValidationBounds   = "bounds"
 	SecurityHeaderValidationRequired = "required"
 	SecurityHeaderValidationCSP      = "csp"
+	SecurityHeaderValidationTemplate = "template"
+	SecurityHeaderValidationJSON     = "json"
+
+	ResponseHeadersCSPTemplateCustom  = "custom"
+	ResponseHeadersCSPTemplateGeneral = "general"
+	ResponseHeadersCSPTemplateStatic  = "static"
+	ResponseHeadersCSPTemplateAPI     = "api"
+	ResponseHeadersCSPConfigMaxBytes  = 16384
 )
 
-// SecurityHeaderValues 是规则级响应安全头八列的值视图。字段名与
-// LbRule/CreateRuleRequest/UpdateRuleRequest 的扁平列一一对应；校验与归一
-// 在此单源实现，REST、备份/集群传输与 Caddy 渲染不得各自发明值域。
+// SecurityHeaderValues 是响应安全头策略八值（可渲染面）的值视图。字段名与
+// security_policies 的 response_headers_* 扁平列一一对应；校验与归一在此
+// 单源实现，REST、备份/集群传输与 Caddy 渲染不得各自发明值域。
 type SecurityHeaderValues struct {
 	XContentTypeOptions   string
 	ReferrerPolicy        string
@@ -84,6 +94,36 @@ func (v SecurityHeaderValues) Normalized() SecurityHeaderValues {
 	return v
 }
 
+// ManagedHeaders 返回本策略实际管理的响应头。缺席=off/不管理；另一个 CSP
+// 模式的同名上游头永不因此删除。
+func (v SecurityHeaderValues) ManagedHeaders() map[string]string {
+	v = v.Normalized()
+	headers := make(map[string]string, 5)
+	if v.XContentTypeOptions != SecurityHeadersOff {
+		headers["X-Content-Type-Options"] = v.XContentTypeOptions
+	}
+	if v.ReferrerPolicy != SecurityHeadersOff {
+		headers["Referrer-Policy"] = v.ReferrerPolicy
+	}
+	if v.XFrameOptions != SecurityHeadersOff {
+		headers["X-Frame-Options"] = v.XFrameOptions
+	}
+	if v.HSTSEnabled == 1 {
+		value := fmt.Sprintf("max-age=%d", v.HSTSMaxAge)
+		if v.HSTSIncludeSubdomains == 1 {
+			value += "; includeSubDomains"
+		}
+		headers["Strict-Transport-Security"] = value
+	}
+	switch v.CSPMode {
+	case SecurityHeadersCSPEnforce:
+		headers["Content-Security-Policy"] = v.CSPValue
+	case SecurityHeadersCSPReportOnly:
+		headers["Content-Security-Policy-Report-Only"] = v.CSPValue
+	}
+	return headers
+}
+
 // HasNonDefault 报告原始输入是否携带 TCP 不支持的显式非默认值。关闭开关
 // 携带的派生值仍属非默认输入（TCP 写侧应 400）；传输/存量自愈在调用本判定
 // 前先按字段是否显式提交分流。
@@ -104,7 +144,7 @@ func (v SecurityHeaderValues) Validate() *SecurityHeaderValidationError {
 		allowed []string
 	}{
 		{"security_headers_x_content_type_options", v.XContentTypeOptions, []string{"off", "nosniff"}},
-		{"security_headers_referrer_policy", v.ReferrerPolicy, []string{"off", "strict-origin-when-cross-origin"}},
+		{"security_headers_referrer_policy", v.ReferrerPolicy, []string{"off", "strict-origin-when-cross-origin", "no-referrer"}},
 		{"security_headers_x_frame_options", v.XFrameOptions, []string{"off", "DENY", "SAMEORIGIN"}},
 		{"security_headers_csp_mode", v.CSPMode, []string{"off", "report-only", "enforce"}},
 	} {
@@ -150,111 +190,113 @@ func (v SecurityHeaderValues) Validate() *SecurityHeaderValidationError {
 	return nil
 }
 
-func (v SecurityHeaderValues) applyToRule(rule *LbRule) {
-	rule.SecurityHeadersXContentTypeOptions = v.XContentTypeOptions
-	rule.SecurityHeadersReferrerPolicy = v.ReferrerPolicy
-	rule.SecurityHeadersXFrameOptions = v.XFrameOptions
-	rule.SecurityHeadersHSTSEnabled = v.HSTSEnabled
-	rule.SecurityHeadersHSTSMaxAge = v.HSTSMaxAge
-	rule.SecurityHeadersHSTSIncludeSubdomains = v.HSTSIncludeSubdomains
-	rule.SecurityHeadersCSPMode = v.CSPMode
-	rule.SecurityHeadersCSPValue = v.CSPValue
+// ResponseHeaderBindingInvariant 是绑定行及其策略/规则终态的只读视图。
+type ResponseHeaderBindingInvariant struct {
+	RuleCaddyID string
+	PolicyID    int64
+	PolicyType  string
+	Protocol    string
+	HSTSEnabled bool
+	EnableTLS   bool
 }
 
-// SecurityHeaderValues 返回规则存量的原始八列视图。
-func (r LbRule) SecurityHeaderValues() SecurityHeaderValues {
-	return SecurityHeaderValues{
-		XContentTypeOptions: r.SecurityHeadersXContentTypeOptions, ReferrerPolicy: r.SecurityHeadersReferrerPolicy,
-		XFrameOptions: r.SecurityHeadersXFrameOptions, HSTSEnabled: r.SecurityHeadersHSTSEnabled,
-		HSTSMaxAge: r.SecurityHeadersHSTSMaxAge, HSTSIncludeSubdomains: r.SecurityHeadersHSTSIncludeSubdomains,
-		CSPMode: r.SecurityHeadersCSPMode, CSPValue: r.SecurityHeadersCSPValue,
+// ValidateResponseHeaderBindingInvariants 对所有持久化/恢复入口共用同一判据：
+// 响应策略只绑 HTTP、每规则至多一条（与启停无关）、HSTS 必须绑 TLS 规则。
+func ValidateResponseHeaderBindingInvariants(rows []ResponseHeaderBindingInvariant) error {
+	seen := make(map[string]int64, len(rows))
+	for _, row := range rows {
+		if row.PolicyType != PolicyTypeResponseHeaders {
+			continue
+		}
+		if row.Protocol != "http" {
+			return fmt.Errorf("规则 %s：response_headers 策略 #%d 只能绑定 HTTP 规则", row.RuleCaddyID, row.PolicyID)
+		}
+		if previous, duplicate := seen[row.RuleCaddyID]; duplicate && previous != row.PolicyID {
+			return fmt.Errorf("规则 %s：response_headers 策略 #%d 与 #%d 重复绑定", row.RuleCaddyID, previous, row.PolicyID)
+		}
+		seen[row.RuleCaddyID] = row.PolicyID
+		if row.HSTSEnabled && !row.EnableTLS {
+			return fmt.Errorf("规则 %s：response_headers 策略 #%d 启用 HSTS 时必须启用 TLS", row.RuleCaddyID, row.PolicyID)
+		}
 	}
+	return nil
 }
 
-// NormalizeSecurityHeaders 将规则存量八列收敛为规范形态；非法枚举不归一。
-func (r *LbRule) NormalizeSecurityHeaders() {
-	v := r.SecurityHeaderValues().Normalized()
-	v.applyToRule(r)
+// ResponseHeaderPolicyValues 在可渲染的八个值之外保留 CSP 向导状态。
+// CSPConfig 永不参与响应头生成，CSPValue 才是唯一渲染文本。
+type ResponseHeaderPolicyValues struct {
+	Headers     SecurityHeaderValues
+	CSPTemplate string
+	CSPConfig   string
 }
 
-func (r CreateRuleRequest) SecurityHeaderValues() SecurityHeaderValues {
-	return SecurityHeaderValues{
-		XContentTypeOptions: r.SecurityHeadersXContentTypeOptions, ReferrerPolicy: r.SecurityHeadersReferrerPolicy,
-		XFrameOptions: r.SecurityHeadersXFrameOptions, HSTSEnabled: r.SecurityHeadersHSTSEnabled,
-		HSTSMaxAge: r.SecurityHeadersHSTSMaxAge, HSTSIncludeSubdomains: r.SecurityHeadersHSTSIncludeSubdomains,
-		CSPMode: r.SecurityHeadersCSPMode, CSPValue: r.SecurityHeadersCSPValue,
-	}
+func (v ResponseHeaderPolicyValues) HasNonDefault() bool {
+	config := strings.TrimSpace(v.CSPConfig)
+	return v.Headers.HasNonDefault() ||
+		(v.CSPTemplate != "" && v.CSPTemplate != ResponseHeadersCSPTemplateCustom) ||
+		(config != "" && config != "{}")
 }
 
-func (r *CreateRuleRequest) NormalizeSecurityHeaders() {
-	v := r.SecurityHeaderValues().Normalized()
-	r.SecurityHeadersXContentTypeOptions = v.XContentTypeOptions
-	r.SecurityHeadersReferrerPolicy = v.ReferrerPolicy
-	r.SecurityHeadersXFrameOptions = v.XFrameOptions
-	r.SecurityHeadersHSTSEnabled = v.HSTSEnabled
-	r.SecurityHeadersHSTSMaxAge = v.HSTSMaxAge
-	r.SecurityHeadersHSTSIncludeSubdomains = v.HSTSIncludeSubdomains
-	r.SecurityHeadersCSPMode = v.CSPMode
-	r.SecurityHeadersCSPValue = v.CSPValue
-}
-
-// SecurityHeaderValues 返回部分更新请求已合并字段的原始视图。调用方须先
-// 完成 nil=保留存量的合并；本方法对未合并 nil 使用零值，不产生第二套合并语义。
-func (r UpdateRuleRequest) SecurityHeaderValues() SecurityHeaderValues {
-	v := SecurityHeaderValues{}
-	if r.SecurityHeadersXContentTypeOptions != nil {
-		v.XContentTypeOptions = *r.SecurityHeadersXContentTypeOptions
+func (v ResponseHeaderPolicyValues) Normalized() ResponseHeaderPolicyValues {
+	originalCSPValue := v.Headers.CSPValue
+	v.Headers = v.Headers.Normalized()
+	// 关闭 CSP 只停止管理响应头，不销毁用户在向导中生成的文本。
+	if v.Headers.CSPMode == SecurityHeadersOff {
+		v.Headers.CSPValue = originalCSPValue
 	}
-	if r.SecurityHeadersReferrerPolicy != nil {
-		v.ReferrerPolicy = *r.SecurityHeadersReferrerPolicy
+	if v.CSPTemplate == "" {
+		v.CSPTemplate = ResponseHeadersCSPTemplateCustom
 	}
-	if r.SecurityHeadersXFrameOptions != nil {
-		v.XFrameOptions = *r.SecurityHeadersXFrameOptions
-	}
-	if r.SecurityHeadersHSTSEnabled != nil {
-		v.HSTSEnabled = *r.SecurityHeadersHSTSEnabled
-	}
-	if r.SecurityHeadersHSTSMaxAge != nil {
-		v.HSTSMaxAge = *r.SecurityHeadersHSTSMaxAge
-	}
-	if r.SecurityHeadersHSTSIncludeSubdomains != nil {
-		v.HSTSIncludeSubdomains = *r.SecurityHeadersHSTSIncludeSubdomains
-	}
-	if r.SecurityHeadersCSPMode != nil {
-		v.CSPMode = *r.SecurityHeadersCSPMode
-	}
-	if r.SecurityHeadersCSPValue != nil {
-		v.CSPValue = *r.SecurityHeadersCSPValue
+	if strings.TrimSpace(v.CSPConfig) == "" {
+		v.CSPConfig = "{}"
 	}
 	return v
 }
 
-// NormalizeSecurityHeaders 归一已合并的部分更新；nil 仍保持 nil，避免在合并
-// 前的其他调用形态中把省略误改成显式写入。
-func (r *UpdateRuleRequest) NormalizeSecurityHeaders() {
-	v := r.SecurityHeaderValues().Normalized()
-	if r.SecurityHeadersXContentTypeOptions != nil {
-		*r.SecurityHeadersXContentTypeOptions = v.XContentTypeOptions
+func (v ResponseHeaderPolicyValues) Validate() *SecurityHeaderValidationError {
+	if validation := v.Headers.Validate(); validation != nil {
+		copy := *validation
+		copy.Field = "response_headers_" + strings.TrimPrefix(copy.Field, "security_headers_")
+		return &copy
 	}
-	if r.SecurityHeadersReferrerPolicy != nil {
-		*r.SecurityHeadersReferrerPolicy = v.ReferrerPolicy
+	switch v.CSPTemplate {
+	case "", ResponseHeadersCSPTemplateCustom, ResponseHeadersCSPTemplateGeneral, ResponseHeadersCSPTemplateStatic, ResponseHeadersCSPTemplateAPI:
+	default:
+		return &SecurityHeaderValidationError{Field: "response_headers_csp_template", Code: SecurityHeaderValidationTemplate}
 	}
-	if r.SecurityHeadersXFrameOptions != nil {
-		*r.SecurityHeadersXFrameOptions = v.XFrameOptions
+	if strings.TrimSpace(v.CSPConfig) == "" {
+		return nil
 	}
-	if r.SecurityHeadersHSTSEnabled != nil {
-		*r.SecurityHeadersHSTSEnabled = v.HSTSEnabled
+	if len(v.CSPConfig) > ResponseHeadersCSPConfigMaxBytes || !utf8.ValidString(v.CSPConfig) {
+		return &SecurityHeaderValidationError{Field: "response_headers_csp_config", Code: SecurityHeaderValidationJSON}
 	}
-	if r.SecurityHeadersHSTSMaxAge != nil {
-		*r.SecurityHeadersHSTSMaxAge = v.HSTSMaxAge
+	var guided map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(v.CSPConfig), &guided); err != nil || guided == nil {
+		return &SecurityHeaderValidationError{Field: "response_headers_csp_config", Code: SecurityHeaderValidationJSON}
 	}
-	if r.SecurityHeadersHSTSIncludeSubdomains != nil {
-		*r.SecurityHeadersHSTSIncludeSubdomains = v.HSTSIncludeSubdomains
+	return nil
+}
+
+func responseHeaderBoolInt(value bool) int {
+	if value {
+		return 1
 	}
-	if r.SecurityHeadersCSPMode != nil {
-		*r.SecurityHeadersCSPMode = v.CSPMode
-	}
-	if r.SecurityHeadersCSPValue != nil {
-		*r.SecurityHeadersCSPValue = v.CSPValue
+	return 0
+}
+
+func (p SecurityPolicy) ResponseHeaderPolicyValues() ResponseHeaderPolicyValues {
+	return ResponseHeaderPolicyValues{
+		Headers: SecurityHeaderValues{
+			XContentTypeOptions:   p.ResponseHeadersXContentTypeOptions,
+			ReferrerPolicy:        p.ResponseHeadersReferrerPolicy,
+			XFrameOptions:         p.ResponseHeadersXFrameOptions,
+			HSTSEnabled:           responseHeaderBoolInt(p.ResponseHeadersHSTSEnabled),
+			HSTSMaxAge:            p.ResponseHeadersHSTSMaxAge,
+			HSTSIncludeSubdomains: responseHeaderBoolInt(p.ResponseHeadersHSTSIncludeSubdomains),
+			CSPMode:               p.ResponseHeadersCSPMode,
+			CSPValue:              p.ResponseHeadersCSPValue,
+		},
+		CSPTemplate: p.ResponseHeadersCSPTemplate,
+		CSPConfig:   p.ResponseHeadersCSPConfig,
 	}
 }

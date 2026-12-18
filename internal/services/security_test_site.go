@@ -45,6 +45,10 @@ const (
 	SiteTestStatusAllowed     = "allowed"      // 命中放行项（信任 / 白名单）
 	SiteTestStatusMiss        = "miss"         // 未命中
 	SiteTestStatusNotExecuted = "not_executed" // 前面已中断，未执行到
+	SiteTestStatusWillSet     = "will_set"     // 响应策略将设置该头
+	SiteTestStatusUnmanaged   = "unmanaged"    // 响应策略不管理该头
+	SiteTestStatusObserved    = "observed"     // 真实响应实际观察到该头
+	SiteTestStatusNotObserved = "not_observed" // 真实响应未观察到任何受管头
 )
 
 // CustomRuleSampleRequest 示例请求（策略测试的手填字段）。
@@ -82,12 +86,20 @@ type SiteTestRuleHit struct {
 }
 
 // SiteTestPolicyResult 一条策略的结果。
+// SiteTestResponseHeader 是响应安全头策略的独立结果，不是请求命中/WAF 事件。
+type SiteTestResponseHeader struct {
+	Name   string `json:"name"`
+	Value  string `json:"value,omitempty"`
+	Status string `json:"status"`
+}
+
 type SiteTestPolicyResult struct {
-	PolicyID   int               `json:"policy_id"`
-	PolicyName string            `json:"policy_name"`
-	Mode       string            `json:"mode"`
-	Status     string            `json:"status"`
-	Rules      []SiteTestRuleHit `json:"rules"`
+	PolicyID        int                      `json:"policy_id"`
+	PolicyName      string                   `json:"policy_name"`
+	Mode            string                   `json:"mode"`
+	Status          string                   `json:"status"`
+	Rules           []SiteTestRuleHit        `json:"rules"`
+	ResponseHeaders []SiteTestResponseHeader `json:"response_headers,omitempty"`
 }
 
 // SiteTestResult 站点安全测试（模拟）结果。
@@ -143,8 +155,21 @@ func PolicyForSiteTest(policyID int) *models.SecurityPolicy {
 // （已按执行序排好，由调用方按模拟 / 真实口径筛过，引用名单已解析）。
 func SimulateRuleSecurity(rule SingleRuleConfig, _ []UpstreamConfig, ctx *SecurityPolicyContext, policies []*models.SecurityPolicy, req CustomRuleSampleRequest) (SiteTestResult, error) {
 	res := SiteTestResult{Outcome: "not_tested", Request: req, Policies: []SiteTestPolicyResult{}, NotSimulated: []string{}}
+	responsePolicy := make(map[int]bool, len(policies))
 	for _, p := range policies {
-		res.Policies = append(res.Policies, SiteTestPolicyResult{PolicyID: p.ID, PolicyName: p.Name, Mode: p.Mode, Status: SiteTestStatusMiss, Rules: []SiteTestRuleHit{}})
+		result := SiteTestPolicyResult{PolicyID: p.ID, PolicyName: p.Name, Mode: p.Mode, Status: SiteTestStatusMiss, Rules: []SiteTestRuleHit{}}
+		if p.PolicyType == models.PolicyTypeResponseHeaders {
+			responsePolicy[p.ID] = true
+			result.ResponseHeaders = siteTestManagedResponseHeaders(p)
+			result.Status = SiteTestStatusUnmanaged
+			for _, header := range result.ResponseHeaders {
+				if header.Status == SiteTestStatusWillSet {
+					result.Status = SiteTestStatusWillSet
+					break
+				}
+			}
+		}
+		res.Policies = append(res.Policies, result)
 	}
 	if rule.Protocol != "http" || len(policies) == 0 {
 		return res, errors.New("只有 HTTP/HTTPS 规则且至少选择一条策略才能测试")
@@ -170,6 +195,9 @@ func SimulateRuleSecurity(rule SingleRuleConfig, _ []UpstreamConfig, ctx *Securi
 	if trusted {
 		res.Outcome = "trusted"
 		for i := range res.Policies {
+			if responsePolicy[res.Policies[i].PolicyID] {
+				continue
+			}
 			res.Policies[i].Status = SiteTestStatusAllowed
 			name := "trusted_passthrough"
 			if res.TrustDetected {
@@ -194,6 +222,9 @@ func SimulateRuleSecurity(rule SingleRuleConfig, _ []UpstreamConfig, ctx *Securi
 	body := siteTestReadBody(req)
 	for i := range policies {
 		p := policies[i]
+		if responsePolicy[p.ID] {
+			continue
+		}
 		out := &res.Policies[i]
 		d := siteTestPolicyHit(p, clientIP, loc, trustedByChain)
 		out.Rules = append(out.Rules, d.hits...)
@@ -224,7 +255,9 @@ func SimulateRuleSecurity(rule SingleRuleConfig, _ []UpstreamConfig, ctx *Securi
 			res.BlockedBy = p.Name
 			// 后面的策略都没执行到：标「未执行」
 			for j := i + 1; j < len(res.Policies); j++ {
-				res.Policies[j].Status = SiteTestStatusNotExecuted
+				if !responsePolicy[res.Policies[j].PolicyID] {
+					res.Policies[j].Status = SiteTestStatusNotExecuted
+				}
 			}
 			return res, nil
 		}
@@ -241,6 +274,46 @@ func SimulateRuleSecurity(rule SingleRuleConfig, _ []UpstreamConfig, ctx *Securi
 		}
 	}
 	return res, nil
+}
+
+var siteTestResponseHeaderNames = []string{
+	"X-Content-Type-Options", "Referrer-Policy", "X-Frame-Options", "Strict-Transport-Security",
+	"Content-Security-Policy", "Content-Security-Policy-Report-Only",
+}
+
+func siteTestManagedResponseHeaders(policy *models.SecurityPolicy) []SiteTestResponseHeader {
+	managed := policy.ResponseHeaderPolicyValues().Normalized().Headers.ManagedHeaders()
+	out := make([]SiteTestResponseHeader, 0, len(siteTestResponseHeaderNames))
+	for _, name := range siteTestResponseHeaderNames {
+		header := SiteTestResponseHeader{Name: name, Status: SiteTestStatusUnmanaged}
+		if value, ok := managed[name]; ok {
+			header.Value, header.Status = value, SiteTestStatusWillSet
+		}
+		out = append(out, header)
+	}
+	return out
+}
+
+// SiteTestObservedResponseHeaders 只挑选六个受管响应头的实际观察值；其余上游
+// 响应头（Set-Cookie、自定义头等）从不进入测试面板回执。
+func SiteTestObservedResponseHeaders(header map[string][]string) []SiteTestResponseHeader {
+	out := []SiteTestResponseHeader{}
+	for _, name := range siteTestResponseHeaderNames {
+		values := header[name]
+		if len(values) == 0 {
+			// net/http canonical MIME 键通常与常量一致；兼容手造小写 map。
+			for actual, candidates := range header {
+				if strings.EqualFold(actual, name) {
+					values = candidates
+					break
+				}
+			}
+		}
+		if len(values) > 0 {
+			out = append(out, SiteTestResponseHeader{Name: name, Value: strings.Join(values, ", "), Status: SiteTestStatusObserved})
+		}
+	}
+	return out
 }
 
 // siteTestNotSimulated 所选策略里模拟不了的部分。

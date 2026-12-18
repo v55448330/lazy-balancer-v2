@@ -67,24 +67,7 @@ export interface ProxyTimeoutConfig {
   proxy_stream_close_delay: number
 }
 
-type SecurityHeadersXContentTypeOptions = 'off' | 'nosniff'
-type SecurityHeadersReferrerPolicy = 'off' | 'strict-origin-when-cross-origin'
-type SecurityHeadersXFrameOptions = 'off' | 'SAMEORIGIN' | 'DENY'
-export type SecurityHeadersCspMode = 'off' | 'report-only' | 'enforce'
-type SecurityHeadersFlag = 0 | 1
-
-export interface SecurityHeadersConfig {
-  security_headers_x_content_type_options: SecurityHeadersXContentTypeOptions
-  security_headers_referrer_policy: SecurityHeadersReferrerPolicy
-  security_headers_x_frame_options: SecurityHeadersXFrameOptions
-  security_headers_hsts_enabled: SecurityHeadersFlag
-  security_headers_hsts_max_age: number
-  security_headers_hsts_include_subdomains: SecurityHeadersFlag
-  security_headers_csp_mode: SecurityHeadersCspMode
-  security_headers_csp_value: string
-}
-
-export interface Rule extends ProxyTimeoutConfig, SecurityHeadersConfig {
+export interface Rule extends ProxyTimeoutConfig {
   id: number
   caddy_id: string
   name: string
@@ -153,7 +136,7 @@ export interface Rule extends ProxyTimeoutConfig, SecurityHeadersConfig {
   updated_at: string | null
 }
 
-export interface CreateRuleRequest extends ProxyTimeoutConfig, SecurityHeadersConfig {
+export interface CreateRuleRequest extends ProxyTimeoutConfig {
   name: string
   description: string
   protocol: RuleProtocol
@@ -205,7 +188,6 @@ export interface UpdateRuleRequest extends Omit<CreateRuleRequest,
   | 'request_body_max_size_mb'
   | 'upstream_keepalive_timeout'
   | 'server_tokens_hidden'
-  | keyof SecurityHeadersConfig
   | 'ntlm_compatible'
   | 'upstream_force_http1'
   | 'forward_auth_enabled'
@@ -223,15 +205,6 @@ export interface UpdateRuleRequest extends Omit<CreateRuleRequest,
   request_body_max_size_mb?: number
   upstream_keepalive_timeout?: number
   server_tokens_hidden?: number
-  // 响应安全头八字段：省略=保留原值；显式 off/0/空串=关闭或清除。
-  security_headers_x_content_type_options?: SecurityHeadersXContentTypeOptions
-  security_headers_referrer_policy?: SecurityHeadersReferrerPolicy
-  security_headers_x_frame_options?: SecurityHeadersXFrameOptions
-  security_headers_hsts_enabled?: SecurityHeadersFlag
-  security_headers_hsts_max_age?: number
-  security_headers_hsts_include_subdomains?: SecurityHeadersFlag
-  security_headers_csp_mode?: SecurityHeadersCspMode
-  security_headers_csp_value?: string
   ntlm_compatible?: number
   upstream_force_http1?: number
   // 认证网关四件套：省略=保留原值（后端指针合并语义）；显式空串=清空

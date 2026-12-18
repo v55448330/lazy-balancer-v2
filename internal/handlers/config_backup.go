@@ -355,12 +355,6 @@ var configBackupProtectedConfigKeys = map[string]bool{
 	// 会让目标节点的存量 sections 迁移状态被源节点覆盖；且该列无导入类型门，
 	// 文本形态落库后下次启动迁移 Scan int 硬失败。导出剔除+导入跳过。
 	"auto_backup_sections_version": true,
-	// 托管 IP 情报启用迁移标记是节点本地一次性簿记，不是用户配置；
-	// 导出剔除+导入跳过，目标库仅由自身启动迁移/失权清理推进。
-	"lazy_ip_feed_enable_migrated": true,
-	// 失权重置待重试标记同为节点本地簿记；渲染 fail-closed 依赖目标节点
-	// 自己的持久意图，禁止从备份导入或随导出泄露。
-	"lazy_ip_feed_reset_pending": true,
 	// 同族收敛：threat_traffic_sample_unified_migrated /
 	// security_events_retention_migrated 同型（节点本地一次性迁移标记，
 	// db.go:2285/2346 启动迁移 Scan int）——同口径纳入保护。
@@ -370,6 +364,11 @@ var configBackupProtectedConfigKeys = map[string]bool{
 	// 避免旧备份把零运行时消费的配置写回并继续传播。
 	"dns_provider":    true,
 	"dns_credentials": true,
+	// 未发布的 Lazy 全局运行时已由逐策略引用取代。三列即使在迁移前的旧库中
+	// 存在，也不得随导出扩散或在导入时覆盖目标节点的本地收敛状态。
+	"lazy_ip_feed_enabled":         true,
+	"lazy_ip_feed_enable_migrated": true,
+	"lazy_ip_feed_reset_pending":   true,
 }
 
 // 规则库跳过警告统一文案(审计侧与响应侧共用,全角括号口径)。
@@ -415,13 +414,13 @@ var backupBooleanTableColumns = map[string][]string{
 	// ntlm_compatible / upstream_force_http1 为 NOT NULL
 	// DEFAULT 0 的 INTEGER 0/1 语义列——此前漏列，字符串形态可绕过布尔类型门。
 	// forward_auth_enabled（认证网关开关）同族。
-	"lb_rules":              {"dynamic_dns", "enable_dns_server", "enable_active_health_check", "tcp_proxy_protocol", "custom_routes_enabled", "enable_tls", "tls_http_redirect", "enable_compress", "enabled", "log_enabled", "ntlm_compatible", "upstream_force_http1", "forward_auth_enabled", "security_headers_hsts_enabled", "security_headers_hsts_include_subdomains"},
+	"lb_rules":              {"dynamic_dns", "enable_dns_server", "enable_active_health_check", "tcp_proxy_protocol", "custom_routes_enabled", "enable_tls", "tls_http_redirect", "enable_compress", "enabled", "log_enabled", "ntlm_compatible", "upstream_force_http1", "forward_auth_enabled"},
 	"upstreams":             {"dynamic_dns", "enabled"},
 	"users":                 {"is_enabled", "mfa_enabled", "is_setup_admin"},
 	"api_keys":              {"is_enabled", "mcp_enabled", "read_only"},
 	"ca_providers":          {"enabled"},
 	"certificate_configs":   {"enabled"},
-	"security_policies":     {"ip_acl_enabled", "ip_whitelist_enabled", "enabled", "waf_check_response", "log_request_body", "trust_detection", "geoip_crawler_exempt", "cc_detect_enabled", "cc_session_anomaly"},
+	"security_policies":     {"ip_acl_enabled", "ip_whitelist_enabled", "enabled", "waf_check_response", "log_request_body", "trust_detection", "geoip_crawler_exempt", "cc_detect_enabled", "cc_session_anomaly", "response_headers_hsts_enabled", "response_headers_hsts_include_subdomains"},
 	"security_custom_rules": {"enabled"},
 	// is_builtin（INTEGER DEFAULT 0）为内置页语义布尔列。
 	"security_block_pages":       {"is_default", "is_builtin"},
@@ -514,9 +513,6 @@ var backupTableNullDefaults = map[string]map[string]any{
 		"tcp_try_duration": int64(0), "tcp_try_interval": int64(db.DefaultTCPTryInterval),
 		"request_body_max_size_mb": int64(0), "upstream_keepalive_timeout": int64(0),
 		"server_tokens_hidden": int64(0), "custom_routes_enabled": int64(0),
-		"security_headers_x_content_type_options": "off", "security_headers_referrer_policy": "off", "security_headers_x_frame_options": "off",
-		"security_headers_hsts_enabled": int64(0), "security_headers_hsts_max_age": int64(0), "security_headers_hsts_include_subdomains": int64(0),
-		"security_headers_csp_mode": "off", "security_headers_csp_value": "",
 		"ntlm_compatible": int64(0), "upstream_force_http1": int64(0),
 		// 认证网关四件套：开关/地址 NULL 归零；uri/身份头清单 NULL 归确定默认
 		// （与启动回填迁移同构，concrete canonical——空串形态由
@@ -597,6 +593,11 @@ var backupTableNullDefaults = map[string]map[string]any{
 		"cc_detect_enabled":  int64(0), "cc_rps_limit": int64(db.DefaultCCRPSLimit), "cc_rps_window": int64(db.DefaultCCRPSWindow),
 		"cc_4xx_ratio": int64(db.DefaultCC4xxRatio), "cc_session_anomaly": int64(0), "cc_session_ua_threshold": int64(db.DefaultCCSessionUAThreshold),
 		"cc_trigger_action": "challenge", "cc_queue_wait_sec": int64(0),
+		"response_headers_x_content_type_options": models.SecurityHeadersOff, "response_headers_referrer_policy": models.SecurityHeadersOff,
+		"response_headers_x_frame_options": models.SecurityHeadersOff, "response_headers_hsts_enabled": int64(0),
+		"response_headers_hsts_max_age": int64(0), "response_headers_hsts_include_subdomains": int64(0),
+		"response_headers_csp_mode": models.SecurityHeadersOff, "response_headers_csp_value": "",
+		"response_headers_csp_template": models.ResponseHeadersCSPTemplateCustom, "response_headers_csp_config": "{}",
 	},
 	"security_custom_rules": {
 		"description": "", "conditions": "[]", "condition_logic": "and", "action": "block", "score": int64(5),
@@ -663,7 +664,7 @@ var backupTableNullDefaults = map[string]map[string]any{
 // 参与类型校验（v2 导入对非布尔形态整包 400 点名拒绝——防御纵深,与归一无关）；
 // sync_switches_migrated 为内部迁移标记随导出携带、恢复时写入，同属布尔语义。
 var backupBooleanConfigKeys = []string{
-	"server_tokens_hidden", "lazy_ip_feed_enabled", "access_log_json", "admin_tls_enabled",
+	"server_tokens_hidden", "access_log_json", "admin_tls_enabled",
 	"sync_global_config", "sync_users", "sync_rules", "sync_waf_files", "sync_security",
 	"sync_switches_migrated", "waf_mode4_migrated", "policy_stage_merge_v1", "policy_stage_merge_v2", "autoban_scope_multiselect_v1", // 迁移门列：备份比对按布尔处理
 	"mfa_write_guard", "mfa_lockout_enabled",
@@ -1546,18 +1547,18 @@ func validateBackupRuleReferences(tables map[string][]map[string]any) error {
 	if !rulesCarried && db.DB != nil && (len(tables["upstreams"]) > 0 || len(tables["path_rules"]) > 0 || len(tables["security_policy_bindings"]) > 0) {
 		// 分类备份缺少 lb_rules 时该表保持 live——引用校验必须使用
 		// 「备份携带则备份行、缺席则 live 行」的导入后视图，而非空子集。
-		rows, err := db.DB.Query(`SELECT caddy_id, COALESCE(protocol,''), COALESCE(dynamic_dns,0), COALESCE(health_check_host,'') FROM lb_rules`)
+		rows, err := db.DB.Query(`SELECT caddy_id, COALESCE(protocol,''), COALESCE(dynamic_dns,0), COALESCE(health_check_host,''), COALESCE(enable_tls,0) FROM lb_rules`)
 		if err != nil {
 			return importInfraReadFailure(fmt.Errorf("备份校验失败：读取现有规则引用视图: %w", err))
 		}
 		for rows.Next() {
 			var id, protocol, healthHost string
-			var dynamicDNS bool
-			if err := rows.Scan(&id, &protocol, &dynamicDNS, &healthHost); err != nil {
+			var dynamicDNS, enableTLS bool
+			if err := rows.Scan(&id, &protocol, &dynamicDNS, &healthHost, &enableTLS); err != nil {
 				_ = rows.Close()
 				return importInfraReadFailure(fmt.Errorf("备份校验失败：读取现有规则引用视图: %w", err))
 			}
-			ruleRows = append(ruleRows, map[string]any{"caddy_id": id, "protocol": protocol, "dynamic_dns": dynamicDNS, "health_check_host": healthHost})
+			ruleRows = append(ruleRows, map[string]any{"caddy_id": id, "protocol": protocol, "dynamic_dns": dynamicDNS, "health_check_host": healthHost, "enable_tls": enableTLS})
 		}
 		if err := rows.Err(); err != nil {
 			_ = rows.Close()
@@ -1585,10 +1586,12 @@ func validateBackupRuleReferences(tables map[string][]map[string]any) error {
 	// 回源域名与混布全部同门。v2 是存量行还原，仅保留零上游/零启用兼容。
 	ruleProtocols := make(map[string]string, len(ruleRows))
 	ruleDynamicDNS := make(map[string]bool, len(ruleRows))
+	ruleEnableTLS := make(map[string]bool, len(ruleRows))
 	for _, row := range ruleRows {
 		id, _ := row["caddy_id"].(string)
 		ruleProtocols[id], _ = row["protocol"].(string)
 		ruleDynamicDNS[id] = backupBooleanEnabled(row["dynamic_dns"])
+		ruleEnableTLS[id] = backupBooleanEnabled(row["enable_tls"])
 		if host := backupString(row["health_check_host"]); host != "" {
 			if ruleProtocols[id] == "tcp" {
 				return fmt.Errorf("备份校验失败：规则 %q 的健康检查域名仅 HTTP 规则支持", id)
@@ -1645,17 +1648,19 @@ func validateBackupRuleReferences(tables map[string][]map[string]any) error {
 	// 要求策略与规则均存在，导入校验须同严。
 	policyRows, policiesCarried := tables["security_policies"]
 	if !policiesCarried && db.DB != nil && len(tables["security_policy_bindings"]) > 0 {
-		rows, err := db.DB.Query(`SELECT id FROM security_policies`)
+		rows, err := db.DB.Query(`SELECT id,COALESCE(policy_type,''),COALESCE(response_headers_hsts_enabled,0) FROM security_policies`)
 		if err != nil {
 			return importInfraReadFailure(fmt.Errorf("备份校验失败：读取现有安全策略引用视图: %w", err))
 		}
 		for rows.Next() {
 			var id int
-			if err := rows.Scan(&id); err != nil {
+			var policyType string
+			var hstsEnabled bool
+			if err := rows.Scan(&id, &policyType, &hstsEnabled); err != nil {
 				_ = rows.Close()
 				return importInfraReadFailure(fmt.Errorf("备份校验失败：读取现有安全策略引用视图: %w", err))
 			}
-			policyRows = append(policyRows, map[string]any{"id": id})
+			policyRows = append(policyRows, map[string]any{"id": id, "policy_type": policyType, "response_headers_hsts_enabled": hstsEnabled})
 		}
 		if err := rows.Err(); err != nil {
 			_ = rows.Close()
@@ -1671,6 +1676,17 @@ func validateBackupRuleReferences(tables map[string][]map[string]any) error {
 			policyIDs[id] = struct{}{}
 		}
 	}
+	type policyBindingMetadata struct {
+		policyType string
+		hsts       bool
+	}
+	policyMetadata := make(map[int]policyBindingMetadata, len(policyRows))
+	for _, row := range policyRows {
+		if id, ok := backupInteger(row["id"]); ok {
+			policyMetadata[id] = policyBindingMetadata{policyType: backupString(row["policy_type"]), hsts: backupBooleanEnabled(row["response_headers_hsts_enabled"])}
+		}
+	}
+	responseBindingRows := []models.ResponseHeaderBindingInvariant{}
 	for i, row := range tables["security_policy_bindings"] {
 		ruleID, _ := row["rule_caddy_id"].(string)
 		if _, exists := ruleIDs[ruleID]; !exists {
@@ -1683,6 +1699,14 @@ func validateBackupRuleReferences(tables map[string][]map[string]any) error {
 		if _, exists := policyIDs[policyID]; !exists {
 			return fmt.Errorf("备份校验失败：security_policy_bindings 第 %d 行引用了不存在的安全策略 %d", i+1, policyID)
 		}
+		metadata := policyMetadata[policyID]
+		responseBindingRows = append(responseBindingRows, models.ResponseHeaderBindingInvariant{
+			RuleCaddyID: ruleID, PolicyID: int64(policyID), PolicyType: metadata.policyType,
+			Protocol: ruleProtocols[ruleID], HSTSEnabled: metadata.hsts, EnableTLS: ruleEnableTLS[ruleID],
+		})
+	}
+	if err := models.ValidateResponseHeaderBindingInvariants(responseBindingRows); err != nil {
+		return fmt.Errorf("备份校验失败：%w", err)
 	}
 	return nil
 }
@@ -1960,11 +1984,6 @@ afterChecksum:
 	// 归一须在 checksum 校验之后（避免自带校验和的备份被误判篡改）、
 	// 管理员校验之前（backupBooleanEnabled(nil)=false 会先行 400 拦截全 null 管理员备份）。
 	normalizeBackupBooleanNulls(backup.Tables)
-	// 该列是 NOT NULL 的用户配置：显式 JSON null 采用本列默认 false，
-	// 不把 NULL 带进 UPDATE 触发整包回滚；其它布尔列默认保持不变。
-	if enabled, exists := backup.Config["lazy_ip_feed_enabled"]; exists && enabled == nil {
-		backup.Config["lazy_ip_feed_enabled"] = false
-	}
 	requiredTables := configBackupTables
 	if backup.Meta.Version == 1 {
 		requiredTables = configBackupV1Tables
@@ -2840,105 +2859,34 @@ func validateV2BackupRules(tables map[string][]map[string]any, portGates ...func
 		// 渲染链零消费、写侧停写——旧备份包指向已删页/畸形状态码一律放行
 		// （落库为死值，仅随下次导出/快照搬运），不构成导入拒绝理由。
 		enabledHosts := enabledHostsByRule[ruleID]
-		// 响应安全头八列：旧备份缺键/NULL 归一为 off/0/''；显式畸形类型、
-		// 未知枚举、越界值与 CSP 控制字符一律整包拒绝，不归一为自定义兜底。
-		headerValues := models.SecurityHeaderValues{}
-		for _, item := range []struct {
-			key    string
-			target *string
-		}{
-			{"security_headers_x_content_type_options", &headerValues.XContentTypeOptions},
-			{"security_headers_referrer_policy", &headerValues.ReferrerPolicy},
-			{"security_headers_x_frame_options", &headerValues.XFrameOptions},
-			{"security_headers_csp_mode", &headerValues.CSPMode},
-			{"security_headers_csp_value", &headerValues.CSPValue},
-		} {
-			raw, exists := rule[item.key]
-			if !exists || raw == nil {
-				continue
-			}
-			value, ok := raw.(string)
-			if !ok {
-				return fmt.Errorf("规则 #%d：%s 必须为字符串", index+1, item.key)
-			}
-			*item.target = value
-		}
-		for _, item := range []struct {
-			key    string
-			target *int
-		}{
-			{"security_headers_hsts_enabled", &headerValues.HSTSEnabled},
-			{"security_headers_hsts_max_age", &headerValues.HSTSMaxAge},
-			{"security_headers_hsts_include_subdomains", &headerValues.HSTSIncludeSubdomains},
-		} {
-			raw, exists := rule[item.key]
-			if !exists || raw == nil {
-				continue
-			}
-			value, ok := backupInteger(raw)
-			if !ok {
-				return fmt.Errorf("规则 #%d：%s 必须为整数", index+1, item.key)
-			}
-			*item.target = value
-		}
-		if protocol == "tcp" {
-			// TCP 导入是存量自愈面：合法非默认死值清零；畸形值仍响亮拒绝。
-			if validation := headerValues.Validate(); validation != nil {
-				return fmt.Errorf("规则 #%d：%w", index+1, validation)
-			}
-			headerValues = models.SecurityHeaderValues{}
-		} else if err := validateSecurityHeaderValues(headerValues, protocol, backupBooleanEnabled(rule["enable_tls"])); err != nil {
-			return fmt.Errorf("规则 #%d：%w", index+1, err)
-		}
-		headerValues = headerValues.Normalized()
-		rule["security_headers_x_content_type_options"] = headerValues.XContentTypeOptions
-		rule["security_headers_referrer_policy"] = headerValues.ReferrerPolicy
-		rule["security_headers_x_frame_options"] = headerValues.XFrameOptions
-		rule["security_headers_hsts_enabled"] = int64(headerValues.HSTSEnabled)
-		rule["security_headers_hsts_max_age"] = int64(headerValues.HSTSMaxAge)
-		rule["security_headers_hsts_include_subdomains"] = int64(headerValues.HSTSIncludeSubdomains)
-		rule["security_headers_csp_mode"] = headerValues.CSPMode
-		rule["security_headers_csp_value"] = headerValues.CSPValue
-		// HSTS 关系门读取存量 TLS（禁用规则同样保留 TLS 配置）；运行态的
-		// 端口/TLS 检查仍使用下方 EnableTLS=enable_tls&&enabled 掩码。
-		securityHeadersEnableTLS := backupBooleanEnabled(rule["enable_tls"])
 		// 补 EnableDnsServer/DnsServer——此前恒零值，
 		// validateRuleFeatures 的 门（TCP 携带 DNS 服务发现配置即拒）
 		// 在导入链恒不触发，TCP+dns_server 脏行原样落库成死配置（保存侧
 		// 已拒、协议切换零值化、存量迁移已清空）。HTTP 规则合法 dns 字段
 		// 不受影响（该门仅 TCP 分支消费）。
 		input := ruleFeatureInput{
-			Protocol:                             protocol,
-			SecurityHeadersEnableTLS:             &securityHeadersEnableTLS,
-			Strategy:                             backupString(rule["strategy"]),
-			NTLMCompatible:                       backupInt(rule["ntlm_compatible"]),
-			DynamicDNS:                           backupBooleanEnabled(rule["dynamic_dns"]),
-			EnableDnsServer:                      backupBooleanEnabled(rule["enable_dns_server"]),
-			DnsServer:                            backupString(rule["dns_server"]),
-			EnabledUpstreamCount:                 len(enabledHosts),
-			EnabledUpstreamHosts:                 enabledHosts,
-			DnsFamily:                            backupString(rule["dns_family"]),
-			ListenPort:                           listenPort,
-			EnableTLS:                            backupBooleanEnabled(rule["enable_tls"]) && enabled,
-			TLSHTTPRedirect:                      backupBooleanEnabled(rule["tls_http_redirect"]) && enabled,
-			CustomRoutesEnabled:                  backupBooleanEnabled(rule["custom_routes_enabled"]),
-			ProxyDialTimeout:                     backupInt(rule["proxy_dial_timeout"]),
-			ProxyResponseHeaderTimeout:           backupInt(rule["proxy_response_header_timeout"]),
-			ProxyReadTimeout:                     backupInt(rule["proxy_read_timeout"]),
-			ProxyWriteTimeout:                    backupInt(rule["proxy_write_timeout"]),
-			ProxyStreamTimeout:                   backupInt(rule["proxy_stream_timeout"]),
-			ProxyFlushInterval:                   backupInt(rule["proxy_flush_interval"]),
-			ProxyStreamCloseDelay:                backupInt(rule["proxy_stream_close_delay"]),
-			EnableCompress:                       backupBooleanEnabled(rule["enable_compress"]),
-			CompressTypes:                        backupString(rule["compress_types"]),
-			SecurityHeadersXContentTypeOptions:   headerValues.XContentTypeOptions,
-			SecurityHeadersReferrerPolicy:        headerValues.ReferrerPolicy,
-			SecurityHeadersXFrameOptions:         headerValues.XFrameOptions,
-			SecurityHeadersHSTSEnabled:           headerValues.HSTSEnabled,
-			SecurityHeadersHSTSMaxAge:            headerValues.HSTSMaxAge,
-			SecurityHeadersHSTSIncludeSubdomains: headerValues.HSTSIncludeSubdomains,
-			SecurityHeadersCSPMode:               headerValues.CSPMode,
-			SecurityHeadersCSPValue:              headerValues.CSPValue,
+			Protocol:                   protocol,
+			Strategy:                   backupString(rule["strategy"]),
+			NTLMCompatible:             backupInt(rule["ntlm_compatible"]),
+			DynamicDNS:                 backupBooleanEnabled(rule["dynamic_dns"]),
+			EnableDnsServer:            backupBooleanEnabled(rule["enable_dns_server"]),
+			DnsServer:                  backupString(rule["dns_server"]),
+			EnabledUpstreamCount:       len(enabledHosts),
+			EnabledUpstreamHosts:       enabledHosts,
+			DnsFamily:                  backupString(rule["dns_family"]),
+			ListenPort:                 listenPort,
+			EnableTLS:                  backupBooleanEnabled(rule["enable_tls"]) && enabled,
+			TLSHTTPRedirect:            backupBooleanEnabled(rule["tls_http_redirect"]) && enabled,
+			CustomRoutesEnabled:        backupBooleanEnabled(rule["custom_routes_enabled"]),
+			ProxyDialTimeout:           backupInt(rule["proxy_dial_timeout"]),
+			ProxyResponseHeaderTimeout: backupInt(rule["proxy_response_header_timeout"]),
+			ProxyReadTimeout:           backupInt(rule["proxy_read_timeout"]),
+			ProxyWriteTimeout:          backupInt(rule["proxy_write_timeout"]),
+			ProxyStreamTimeout:         backupInt(rule["proxy_stream_timeout"]),
+			ProxyFlushInterval:         backupInt(rule["proxy_flush_interval"]),
+			ProxyStreamCloseDelay:      backupInt(rule["proxy_stream_close_delay"]),
+			EnableCompress:             backupBooleanEnabled(rule["enable_compress"]),
+			CompressTypes:              backupString(rule["compress_types"]),
 		}
 		if pathRules, found := pathRulesByRule[ruleID]; found {
 			// 保存路径先 normalizePathRules（TrimSpace）再校验
@@ -3823,11 +3771,58 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 				return fmt.Errorf("安全策略 #%d（%s）：policy_type 需为字符串，实际类型 %T", index+1, name, rawType)
 			}
 			switch typeStr {
-			case "", models.PolicyTypeStage0, models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage3, models.PolicyTypeStage4, models.PolicyTypeMixed:
+			case "", models.PolicyTypeStage0, models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage3, models.PolicyTypeStage4, models.PolicyTypeResponseHeaders, models.PolicyTypeMixed:
 			default:
 				return fmt.Errorf("安全策略 #%d（%s）：policy_type 需为 stage0/stage1/stage2/stage3/stage4/mixed 之一，实际 %q", index+1, name, typeStr)
 			}
 		}
+		responseValues := models.ResponseHeaderPolicyValues{}
+		for _, item := range []struct {
+			key    string
+			target *string
+		}{
+			{"response_headers_x_content_type_options", &responseValues.Headers.XContentTypeOptions},
+			{"response_headers_referrer_policy", &responseValues.Headers.ReferrerPolicy},
+			{"response_headers_x_frame_options", &responseValues.Headers.XFrameOptions},
+			{"response_headers_csp_mode", &responseValues.Headers.CSPMode},
+			{"response_headers_csp_value", &responseValues.Headers.CSPValue},
+			{"response_headers_csp_template", &responseValues.CSPTemplate},
+			{"response_headers_csp_config", &responseValues.CSPConfig},
+		} {
+			raw, exists := policy[item.key]
+			if !exists || raw == nil {
+				continue
+			}
+			value, ok := raw.(string)
+			if !ok {
+				return fmt.Errorf("安全策略 #%d（%s）：%s 需为字符串，实际类型 %T", index+1, name, item.key, raw)
+			}
+			*item.target = value
+		}
+		responseValues.Headers.HSTSEnabled = boolToInt(backupBooleanEnabled(policy["response_headers_hsts_enabled"]))
+		responseValues.Headers.HSTSIncludeSubdomains = boolToInt(backupBooleanEnabled(policy["response_headers_hsts_include_subdomains"]))
+		if raw, exists := policy["response_headers_hsts_max_age"]; exists && raw != nil {
+			value, ok := backupInteger(raw)
+			if !ok {
+				return fmt.Errorf("安全策略 #%d（%s）：response_headers_hsts_max_age 需为整数", index+1, name)
+			}
+			responseValues.Headers.HSTSMaxAge = int(value)
+		}
+		if validation := responseValues.Validate(); validation != nil {
+			return fmt.Errorf("安全策略 #%d（%s）：%w", index+1, name, validation)
+		}
+		responseValues = responseValues.Normalized()
+		policy["response_headers_x_content_type_options"] = responseValues.Headers.XContentTypeOptions
+		policy["response_headers_referrer_policy"] = responseValues.Headers.ReferrerPolicy
+		policy["response_headers_x_frame_options"] = responseValues.Headers.XFrameOptions
+		policy["response_headers_hsts_enabled"] = int64(responseValues.Headers.HSTSEnabled)
+		policy["response_headers_hsts_max_age"] = int64(responseValues.Headers.HSTSMaxAge)
+		policy["response_headers_hsts_include_subdomains"] = int64(responseValues.Headers.HSTSIncludeSubdomains)
+		policy["response_headers_csp_mode"] = responseValues.Headers.CSPMode
+		policy["response_headers_csp_value"] = responseValues.Headers.CSPValue
+		policy["response_headers_csp_template"] = responseValues.CSPTemplate
+		policy["response_headers_csp_config"] = responseValues.CSPConfig
+
 		// 配额限流已下线：rate_limit_* 三列在上方直接裁掉（旧备份可携带），
 		// 不再做形状校验——列不存在，任何取值都无处生效。
 		// geoip_countries 形状按保存侧 ValidateGeoIPCountries 同口径
@@ -7016,6 +7011,11 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 		}
 	}
 
+	if err := services.ValidateResponseHeaderBindingInvariants(tx, ""); err != nil {
+		err = failImportTx(c, session, action, "响应安全头绑定不变量校验失败", err, http.StatusBadRequest, importActionKeyed(action, "backup.importFailedRolledBack", "backup.restoreFailedRolledBack"))
+		return
+	}
+
 	// 四态化启动迁移只覆盖启动路径——pre-v2.2.7 备份
 	// 导入 off+启用自定义规则的策略后静默失活(旧语义 off=自定义照常发射,
 	// 新语义 off=全关),违背迁移「行为零突变」意图。导入事务内做同款归一
@@ -7197,11 +7197,6 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 			}
 			sets = append(sets, `"`+column+`"=?`)
 			values = append(values, value)
-			if column == "lazy_ip_feed_enabled" {
-				// 源端迁移/重置标记受保护不导入；目标端既已接受显式设置，
-				// 本地升级判定与失权重置同事务完成，重启不得再覆盖它。
-				sets = append(sets, "lazy_ip_feed_enable_migrated=1", "lazy_ip_feed_reset_pending=0")
-			}
 		}
 		if len(sets) > 0 {
 			if _, err := tx.ExecContext(ctx, "UPDATE global_config SET "+strings.Join(sets, ",")+" WHERE id=1", values...); err != nil {
@@ -7343,17 +7338,8 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 		respondAfterWafFailure(http.StatusInternalServerError, importActionKeyed(action, "backup.importFailedRolledBack", "backup.restoreFailedRolledBack"), err.Error())
 		return
 	}
-	var finishExplicitWrite func(bool)
-	if _, carried := backup.Config["lazy_ip_feed_enabled"]; carried {
-		finishExplicitWrite = services.BeginLazyIPFeedExplicitWrite()
-	}
 	var queueRecoveryErr error
 	commitErr := session.commit(affectedRuleIDs, pendingCertificates)
-	if finishExplicitWrite != nil {
-		// queue 恢复发生在数据库提交之后：该阶段失败是部分失败，
-		// 不能按未提交恢复本地待处理，否则与已提交的显式设置分叉。
-		finishExplicitWrite(commitErr == nil || importFailurePhase(commitErr) == importPhaseQueue)
-	}
 	if commitErr != nil {
 		err := commitErr
 		if importFailurePhase(err) == importPhaseQueue {

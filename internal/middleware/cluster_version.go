@@ -138,7 +138,7 @@ func normalizeTriggerDefinition(definition string) string {
 var globalConfigSyncedColumns = []string{
 	"sync_users", "sync_rules", "sync_security",
 	"branding_json", "caddy_config", "log_level",
-	"access_log_json", "access_log_format", "lazy_ip_feed_enabled",
+	"access_log_json", "access_log_format",
 	"task_log_size_mb", "audit_log_size_mb", "runtime_log_size_mb", "audit_retention_months",
 	"jwt_expire_minutes", "timezone", "acme_email",
 	"cert_expiry_days", "cert_renewal_days", "cert_renewal_attempts", "default_ca_provider_id",
@@ -215,12 +215,6 @@ var (
 		"custom_routes_enabled", "forward_auth_enabled", "forward_auth_upstream",
 		"forward_auth_uri", "forward_auth_copy_headers",
 	}
-	lbRuleSecurityHeaderColumns = []string{
-		"security_headers_x_content_type_options", "security_headers_referrer_policy",
-		"security_headers_x_frame_options", "security_headers_hsts_enabled",
-		"security_headers_hsts_max_age", "security_headers_hsts_include_subdomains",
-		"security_headers_csp_mode", "security_headers_csp_value",
-	}
 	lbRuleProxyTimeoutColumns = []string{
 		"proxy_dial_timeout", "proxy_response_header_timeout", "proxy_read_timeout",
 		"proxy_write_timeout", "proxy_stream_timeout", "proxy_flush_interval",
@@ -246,7 +240,6 @@ var lbRuleSnapshotColumns = joinColumnGroups(
 	lbRuleHealthCheckColumns,
 	lbRuleTCPColumns,
 	lbRuleRequestAndUpstreamColumns,
-	lbRuleSecurityHeaderColumns,
 	lbRuleProxyTimeoutColumns,
 	lbRuleTLSColumns,
 	lbRuleCompressColumns,
@@ -299,7 +292,7 @@ var clusterSyncedTables = []clusterSyncedTable{
 	{name: "ca_providers", snapshotColumns: "id,name,provider,directory_url,credentials,max_concurrent,min_interval_ms,enabled,created_at,updated_at,updated_by"},
 	{name: "certificate_configs", snapshotColumns: "id,name,dns_provider,dns_credentials,enabled,created_at,updated_at,updated_by"},
 	{name: "cert_jobs", snapshotColumns: "rule_id,domain,status,cert_pem,key_pem,expires_at,ca_provider_id,renewal_attempts,ca_available_after,last_error_code,created_at,updated_at"},
-	{name: "security_policies", snapshotColumns: "id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,ip_whitelist,ip_whitelist_enabled,ip_blacklist,crs_rule_groups,crs_excluded_rules,custom_rules,block_page_id,block_status_code,block_response_mode,enabled,updated_by,created_at,updated_at,geoip_countries,geoip_mode,geoip_crawler_exempt,geoip_crawler_engines,waf_check_response,log_request_body,ip_acl_list_refs,ip_whitelist_refs,policy_type,trust_detection,human_verify_mode,human_verify_type,human_verify_ttl,human_exempt_paths,cc_detect_enabled,cc_rps_limit,cc_rps_window,cc_4xx_ratio,cc_session_anomaly,cc_session_ua_threshold,cc_trigger_action,cc_queue_wait_sec,is_default_policy,rule_pack_refs"},
+	{name: "security_policies", snapshotColumns: "id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,ip_whitelist,ip_whitelist_enabled,ip_blacklist,crs_rule_groups,crs_excluded_rules,custom_rules,block_page_id,block_status_code,block_response_mode,enabled,updated_by,created_at,updated_at,geoip_countries,geoip_mode,geoip_crawler_exempt,geoip_crawler_engines,waf_check_response,log_request_body,ip_acl_list_refs,ip_whitelist_refs,policy_type,trust_detection,human_verify_mode,human_verify_type,human_verify_ttl,human_exempt_paths,cc_detect_enabled,cc_rps_limit,cc_rps_window,cc_4xx_ratio,cc_session_anomaly,cc_session_ua_threshold,cc_trigger_action,cc_queue_wait_sec,response_headers_x_content_type_options,response_headers_referrer_policy,response_headers_x_frame_options,response_headers_hsts_enabled,response_headers_hsts_max_age,response_headers_hsts_include_subdomains,response_headers_csp_mode,response_headers_csp_value,response_headers_csp_template,response_headers_csp_config,is_default_policy,rule_pack_refs"},
 	// rank 入列：绑定顺序是同步语义（执行序/事件归因序/首绑定兜底页选择均
 	// 消费），rank 变更必须 bump cluster_version 才能传播。混版本窗口（旧从
 	// 节点未迁移 rank 列）：旧端按 2 列载荷重建的节哈希与新主端 3 列载荷结构性

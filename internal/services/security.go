@@ -50,7 +50,10 @@ var securityPolicyRowColumns = `id, name, COALESCE(description,''), COALESCE(mod
 		COALESCE(cc_detect_enabled,0), COALESCE(cc_rps_limit,` + strconv.Itoa(db.DefaultCCRPSLimit) + `), COALESCE(cc_rps_window,` + strconv.Itoa(db.DefaultCCRPSWindow) + `),
 		COALESCE(cc_4xx_ratio,` + strconv.Itoa(db.DefaultCC4xxRatio) + `), COALESCE(cc_session_anomaly,0), COALESCE(cc_session_ua_threshold,` + strconv.Itoa(db.DefaultCCSessionUAThreshold) + `),
 		COALESCE(cc_trigger_action,'challenge'), COALESCE(cc_queue_wait_sec,0),
-		COALESCE(block_response_mode,'auto')`
+		COALESCE(block_response_mode,'auto'),
+		COALESCE(response_headers_x_content_type_options,'off'), COALESCE(response_headers_referrer_policy,'off'), COALESCE(response_headers_x_frame_options,'off'),
+		COALESCE(response_headers_hsts_enabled,0), COALESCE(response_headers_hsts_max_age,0), COALESCE(response_headers_hsts_include_subdomains,0),
+		COALESCE(response_headers_csp_mode,'off'), COALESCE(response_headers_csp_value,''), COALESCE(response_headers_csp_template,'custom'), COALESCE(response_headers_csp_config,'{}')`
 
 // securityPolicyRowScanner 策略行扫描目标：*sql.Row 与 *sql.Rows 同时满足
 // （单查与批量预载走同一段 Scan）。
@@ -77,7 +80,10 @@ func scanSecurityPolicyRow(scanner securityPolicyRowScanner) (*models.SecurityPo
 		&humanExemptPaths,
 		&p.CCDetectEnabled, &p.CCRPSLimit, &p.CCRPSWindow, &p.CC4xxRatio, &p.CCSessionAnomaly, &p.CCSessionUAThreshold,
 		&p.CCTriggerAction, &p.CCQueueWaitSec,
-		&p.BlockResponseMode); err != nil {
+		&p.BlockResponseMode,
+		&p.ResponseHeadersXContentTypeOptions, &p.ResponseHeadersReferrerPolicy, &p.ResponseHeadersXFrameOptions,
+		&p.ResponseHeadersHSTSEnabled, &p.ResponseHeadersHSTSMaxAge, &p.ResponseHeadersHSTSIncludeSubdomains,
+		&p.ResponseHeadersCSPMode, &p.ResponseHeadersCSPValue, &p.ResponseHeadersCSPTemplate, &p.ResponseHeadersCSPConfig); err != nil {
 		return nil, err
 	}
 	p.IPWhitelist = json.RawMessage(ipWhitelist)
@@ -2492,10 +2498,6 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 	if ruleCaddyID == "" {
 		return "", fmt.Errorf("u-* 预检投影缺少规则身份（ruleCaddyID 为空）——预检逐规则渲染，scope 必须编入规则身份（历史 HP-1）")
 	}
-	managedIPFeed, err := globalManagedIPFeedEntries(securityCtx)
-	if err != nil {
-		return "", fmt.Errorf("读取托管防护服务全局 IP 情报失败: %w", err)
-	}
 	var allowLists [][]string
 	// 始终发射收敛（2026-10-15 用户裁定）：deny ACL 开启即计入发射面（逐策略
 	// 链可空名单=空文件算子永不命中，空↔非空纯内容变化走热路径）；allow 为
@@ -2545,7 +2547,7 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 	// 检测收敛到 flag（空并集恒发射 id:12）；信任并集维持内容门控
 	// （ip_whitelist_enabled 表默认值=1 非刻意 opt-in，flag 门控会使全部默认
 	// 站点凭空获得预检，门禁钉测实证）。
-	if !hasDenyACL && !hasBlacklist && len(allowLists) == 0 && !hasGeoIP && !hasStage0Detection && len(detectionTrust) == 0 && len(managedIPFeed) == 0 {
+	if !hasDenyACL && !hasBlacklist && len(allowLists) == 0 && !hasGeoIP && !hasStage0Detection && len(detectionTrust) == 0 {
 		return "", nil
 	}
 	var sb strings.Builder
@@ -2714,17 +2716,6 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 		}
 		sb.WriteString(fmt.Sprintf("SecRule REMOTE_ADDR \"%s\" \"id:%d,phase:1,pass,nolog,skipAfter:SECURITY_RULES_END\"\n", operand, ipPrecheckAllowExemptRuleID))
 	}
-	// 托管防护服务的全局 IP 情报在每条 HTTP 规则的预检发射，无需逐策略引用。
-	// 位于逐规则信任与 allow 全局豁免之后：信任仍只影响当前规则，allow 命中
-	// 仍跳过后续预检；位于 GeoIP 与 WAF 之前，主节点下发的名单在入口统一生效。
-	if len(managedIPFeed) > 0 {
-		operand, err := ipListRuleOperand(precheckProjectionScope("managed-ip", ruleCaddyID), managedIPFeed, false)
-		if err != nil {
-			return "", err
-		}
-		sb.WriteString(fmt.Sprintf("SecRule REMOTE_ADDR \"%s\" \"id:%d,phase:1,deny,status:403,log,msg:'Managed Defense Service IP feed',skipAfter:SECURITY_RULES_END\"\n", operand, managedDefensePrecheckRuleID))
-	}
-
 	// 逐策略 GeoIP 链（阶段 1：GeoIP 自策略引擎 id:8 迁入预检，id=800000+policyID
 	// 精确归因段）。链首 deny+skipAfter+chain（disruptive 动作仅允许链首段，
 	// 续段 X-LB-GeoIP-Loc 匹配策略 geoip_countries（caddygeoip pass

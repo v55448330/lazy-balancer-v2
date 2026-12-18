@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { code, elementSlice, enclosingDecl, member, openTags, repoCode, section, stripComments, source } from './_helpers.ts'
+import { policySupportsTcp } from '../src/utils/securityStages.ts'
+import { defaultResponseHeadersPolicy, responseHeadersBindingSupportsRule } from '../src/utils/responseHeadersPolicy.ts'
 
 test('当前密码错误在页面本地 toast，拦截器复用精确分类', () => {
   const profile = code('src/components/ProfileDialog.vue')
@@ -253,7 +255,7 @@ test('主列表失败可辨识（错误态 + 横幅重试 + 空态文案切换�
   assert.ok(okPath > 0, '成功路径必须给主列表赋值')
   const reset = text.indexOf('policiesLoadError.value = false', okPath)
   assert.ok(reset > okPath, '成功路径必须复位错误态')
-  assert.match(text.slice(okPath, reset), /stage3: 3, mixed: 5/, '阶段序排序必须是四阶段模型（stage0→stage3 + mixed 垫底）')
+  assert.match(text.slice(okPath, reset), /stage3: 3, response_headers: 4, mixed: 5/, '请求阶段之后是响应安全头，mixed 垫底')
   assert.doesNotMatch(text.slice(okPath, reset), /stage4/, '旧编号 stage4 已在读入侧归一，排序表不得再留该档')
   assert.match(text.slice(okPath, reset), /localeCompare/, '同阶段必须按名称稳定排序')
 })
@@ -783,7 +785,10 @@ test('流程弹框 TCP：协议徽标、阶段 0/1 明细、阶段 2/3 整组灰
   // 与 HTTP 一致）、阶段 1 拒绝动作=断连、阶段 2/3 整组灰态
   // i18n 后双钉:调用点钉键,zh 母本钉文案原文(任一漂移必红)
   const zhLexicon = code('src/locales/zh/rules.ts')
-  assert.match(dialog, /t\(isTcp \? 'common\.app\.rules\.flow\.trustModeTcpNote' : 'common\.app\.rules\.flow\.trustModeHttpNote'\)/)
+  assert.match(dialog, /isTcp \? t\('common\.app\.rules\.flow\.trustModeTcpNote'\) : t\('app\.security\.policies\.responseHeaders\.flowTrustRequestNote'\)/)
+  const httpNoteLine = code('src/locales/zh/security.ts').split('\n').find((l) => l.includes('"flowTrustRequestNote":'))
+  assert.ok(httpNoteLine, 'HTTP 信任说明必须使用请求阶段与响应安全头的新语义')
+  assert.match(httpNoteLine!, /信任命中只跳过请求安全阶段；绑定的响应安全头策略仍应用/)
   const tcpNoteLine = zhLexicon.split('\n').find((l) => l.includes('trustModeTcpNote:'))
   assert.ok(tcpNoteLine, 'trustModeTcpNote 必须在 zh 母本词条中')
   assert.match(tcpNoteLine!, /“直通上游”模式：连接直达上游/)
@@ -851,11 +856,20 @@ test('TCP 绑定门谓词与文案单源（securityStages）', () => {
   // 编辑器规则侧：TCP 规则的阶段 2/3 分区置灰 + 行内提示（文案走单源常量）
   const editor = code('src/components/SecurityBindingEditor.vue')
   assert.match(editor, /TCP_BIND_UNSUPPORTED_REASON/)
-  // 策略向导选择器放开 TCP（不再只列 HTTP）
+  assert.equal(policySupportsTcp('stage0'), true)
+  assert.equal(policySupportsTcp('stage1'), true)
+  assert.equal(policySupportsTcp('stage2'), false)
+  assert.equal(policySupportsTcp('stage3'), false)
+  assert.equal(policySupportsTcp('response_headers'), false)
+  // HSTS 的 TLS-only 收窄是响应策略专属门，不得回退成「一切协议过滤都禁止」。
   const policies = code('src/views/security/SecurityPolicies.vue')
-  // 结构负钉：选择器不得按协议排除 TCP（裸中文「选择器只列 HTTP」i18n 后空转）
   const pickerFiltered = member(policies, 'const pickerFilteredRules = computed')
-  assert.doesNotMatch(pickerFiltered, /protocol !== 'tcp'/, '候选列表不得整体排除 TCP（筛选只收窄视野）')
+  assert.match(pickerFiltered, /editorPolicyType\.value === 'response_headers' && form\.value\.response_headers_hsts_enabled/)
+  const hsts = { ...defaultResponseHeadersPolicy(), response_headers_hsts_enabled: true }
+  assert.equal(responseHeadersBindingSupportsRule(hsts, { protocol: 'http', enable_tls: true }), true)
+  assert.equal(responseHeadersBindingSupportsRule(hsts, { protocol: 'http', enable_tls: false }), false)
+  assert.equal(responseHeadersBindingSupportsRule(hsts, { protocol: 'tcp', enable_tls: true }), false)
+  assert.equal(responseHeadersBindingSupportsRule(defaultResponseHeadersPolicy(), { protocol: 'http', enable_tls: false }), true, '未启用 HSTS 时普通明文 HTTP 仍可绑定')
   // 向导关联规则步骤 TCP 注记：步骤顶条件行（hasTcpBoundRule → bind.tcpWarn），
   // 行内 infoHints 死输出簇已删除，注记单源收敛到步骤顶横幅。
   // 2026-11-26 用户裁定：TCP 注记与协议标签同左缘、12px warning、与列表 gap 4。

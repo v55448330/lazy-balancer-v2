@@ -98,9 +98,11 @@ func rulePackVersionsInstalled() map[string]string {
 
 // LazySoftContentSyncResult 手动同步两类云端内容的结果。
 type LazySoftContentSyncResult struct {
-	RulePacks      RulePackSyncResult `json:"rule_packs"`
-	IPFeed         IPFeedSyncResult   `json:"ip_feed"`
-	ConfigReloaded bool               `json:"config_reloaded"`
+	RulePacks        RulePackSyncResult `json:"rule_packs"`
+	IPFeed           IPFeedSyncResult   `json:"ip_feed"`
+	ConfigReloaded   bool               `json:"config_reloaded"`
+	RulePacksSkipped bool               `json:"rule_packs_skipped,omitempty"`
+	IPFeedSkipped    bool               `json:"ip_feed_skipped,omitempty"`
 }
 
 // ManagedDefenseContentStatus 一类托管内容的当前生效版本、last-known-good 与
@@ -109,6 +111,8 @@ type ManagedDefenseContentStatus struct {
 	Version              string `json:"version"`
 	LastKnownGoodVersion string `json:"last_known_good_version"`
 	ErrorCode            string `json:"error_code,omitempty"`
+	AutoUpdate           bool   `json:"auto_update"`
+	AutoUpdateKnown      bool   `json:"auto_update_known"`
 }
 
 // ManagedDefenseStatus 对外只暴露一个聚合策略版本；两类内容仍各自保留稳定版
@@ -127,6 +131,9 @@ var managedDefenseRunErrors = struct {
 }{}
 
 var errManagedDefenseReload = errors.New("托管防护配置重下发失败")
+
+// ErrManagedDefenseInvalidSource 稳定地区分请求形态错误与持久化故障。
+var ErrManagedDefenseInvalidSource = errors.New("未知托管内容源")
 
 func recordManagedDefenseResult(content string, err error) {
 	managedDefenseRunErrors.Lock()
@@ -167,6 +174,35 @@ func managedDefenseErrorCode(err error) string {
 	}
 }
 
+// SetManagedDefenseAutoUpdate 持久化一个托管内容源的自动更新选择。两个源共用
+// rule-pack-update 任务与节点本地状态表；显式立即更新不读这些自动运行开关。
+func SetManagedDefenseAutoUpdate(source string, enabled bool) error {
+	database := db.GetDB()
+	if database == nil {
+		return errors.New("数据库未初始化")
+	}
+	var column string
+	switch source {
+	case "rule_packs":
+		column = "rule_packs_auto_update"
+	case "ip_feed":
+		column = "ip_feed_auto_update"
+	default:
+		return fmt.Errorf("%w: %q", ErrManagedDefenseInvalidSource, source)
+	}
+	_, err := database.Exec(`UPDATE lazysoft_ip_feed SET `+column+`=? WHERE id=1`, enabled)
+	return err
+}
+
+func managedDefenseAutoUpdateFlags() (rulePacks, ipFeed bool, err error) {
+	database := db.GetDB()
+	if database == nil {
+		return false, false, errors.New("数据库未初始化")
+	}
+	err = database.QueryRow(`SELECT COALESCE(rule_packs_auto_update,1),COALESCE(ip_feed_auto_update,1) FROM lazysoft_ip_feed WHERE id=1`).Scan(&rulePacks, &ipFeed)
+	return rulePacks, ipFeed, err
+}
+
 // ManagedDefenseStatus 返回当前真实安装/落盘状态的只读投影。聚合版本由稳定包 ID、
 // 包版本与情报版本确定；任一内容变化都会改变它，与下载端点及 pack ID 无关。
 func ManagedDefenseStatus() ManagedDefenseStatusView {
@@ -181,6 +217,10 @@ func ManagedDefenseStatus() ManagedDefenseStatusView {
 	out.RulePacks.ErrorCode = managedDefenseRunErrors.rulePacks
 	out.IPFeed.ErrorCode = managedDefenseRunErrors.ipFeed
 	managedDefenseRunErrors.RUnlock()
+	rulePacksAuto, ipFeedAuto, flagsErr := managedDefenseAutoUpdateFlags()
+	out.RulePacks.AutoUpdate, out.IPFeed.AutoUpdate = rulePacksAuto, ipFeedAuto
+	out.RulePacks.AutoUpdateKnown = flagsErr == nil
+	out.IPFeed.AutoUpdateKnown = flagsErr == nil
 	if packVersions == "" && feed.Version == "" {
 		return out
 	}
@@ -193,15 +233,33 @@ func ManagedDefenseStatus() ManagedDefenseStatusView {
 // 拉取、验签并保留 last-known-good；一类失败不阻断另一类。规则包有成功变更时
 // 只重下发一次配置，任一错误都如实返回，且成功项仍在状态中可见。
 func SyncLazySoftContent(ctx context.Context) (LazySoftContentSyncResult, error) {
+	return syncLazySoftContent(ctx, false)
+}
+
+// syncLazySoftContent 的 automatic=true 仅供 rule-pack-update 周期执行体使用；
+// 手动页脚与云端显式指令更新全部已授权内容，不受逐源自动更新选择影响。
+func syncLazySoftContent(ctx context.Context, automatic bool) (LazySoftContentSyncResult, error) {
 	var out LazySoftContentSyncResult
 	if lazySoftContentFrozen() {
 		recordManagedDefenseResult("rule_packs", ErrLazySoftContentFrozen)
 		recordManagedDefenseResult("ip_feed", ErrLazySoftContentFrozen)
 		return out, ErrLazySoftContentFrozen
 	}
-	wafEnabled := entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF)
-	ipEnabled := entitlement.FeatureEnabled(entitlement.FeatureCommercialIP)
-	if !wafEnabled && !ipEnabled {
+	wafEntitled := entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF)
+	ipEntitled := entitlement.FeatureEnabled(entitlement.FeatureCommercialIP)
+	wafEnabled := wafEntitled
+	ipEnabled := ipEntitled
+	if automatic {
+		wafAuto, ipAuto, err := managedDefenseAutoUpdateFlags()
+		if err != nil {
+			return out, fmt.Errorf("读取托管内容逐源自动更新开关失败: %w", err)
+		}
+		out.RulePacksSkipped = wafEnabled && !wafAuto
+		out.IPFeedSkipped = ipEnabled && !ipAuto
+		wafEnabled = wafEnabled && wafAuto
+		ipEnabled = ipEnabled && ipAuto
+	}
+	if !wafEntitled && !ipEntitled {
 		// 保留未激活节点的既有错误契约；有效 Pro 但两项都未授予则走统一准入门。
 		if !entitlement.CurrentStatus().Active {
 			_, err := syncRulePacks(ctx)
@@ -214,13 +272,13 @@ func SyncLazySoftContent(ctx context.Context) (LazySoftContentSyncResult, error)
 	var packErr error
 	if wafEnabled {
 		out.RulePacks, packErr = syncRulePacks(ctx)
+		recordManagedDefenseResult("rule_packs", packErr)
 	}
-	recordManagedDefenseResult("rule_packs", packErr)
 	var feedErr error
 	if ipEnabled {
 		out.IPFeed, feedErr = syncCommercialIPFeed(ctx)
+		recordManagedDefenseResult("ip_feed", feedErr)
 	}
-	recordManagedDefenseResult("ip_feed", feedErr)
 
 	managedDefenseRunErrors.Lock()
 	managedDefenseRunErrors.rulePackReloadPending = managedDefenseRunErrors.rulePackReloadPending || len(out.RulePacks.Installed) > 0
@@ -240,8 +298,11 @@ func SyncLazySoftContent(ctx context.Context) (LazySoftContentSyncResult, error)
 		if reloadErr != nil {
 			recordManagedDefenseResult("rule_packs", reloadErr)
 		} else {
-			// 重下发成功后，只保留内容拉取/验签自身的错误；没有则清空。
-			recordManagedDefenseResult("rule_packs", packErr)
+			// 本轮实际同步的规则包在重下发成功后只保留拉取/验签错误；跳过的源
+			// 未被本轮触碰，既有错误与状态必须原样保留。
+			if !out.RulePacksSkipped {
+				recordManagedDefenseResult("rule_packs", packErr)
+			}
 			out.ConfigReloaded = true
 		}
 	}

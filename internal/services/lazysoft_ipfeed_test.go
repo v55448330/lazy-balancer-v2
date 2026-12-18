@@ -591,9 +591,6 @@ func TestEntitlementChanged_communityPurgesCommercialFeedButKeepsPolicyValid(t *
 	if _, err := applyCommercialIPFeed(&feed); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.Exec(`UPDATE global_config SET lazy_ip_feed_enabled=1,lazy_ip_feed_enable_migrated=1 WHERE id=1`); err != nil {
-		t.Fatal(err)
-	}
 	listName := db.CommercialSystemLists()[0].Name
 	var listID int64
 	if err := database.QueryRow(`SELECT id FROM security_ip_lists WHERE name=?`, listName).Scan(&listID); err != nil {
@@ -637,13 +634,6 @@ func TestEntitlementChanged_communityPurgesCommercialFeedButKeepsPolicyValid(t *
 	}
 	if state := readIPFeedStateForTest(t); state.SyncedAt != "" || state.Version != "" || state.Tier1Count != 0 || state.Tier2Count != 0 {
 		t.Fatalf("降级后商业同步态未清零: %+v", state)
-	}
-	var enabled, migrated bool
-	if err := database.QueryRow(`SELECT lazy_ip_feed_enabled,lazy_ip_feed_enable_migrated FROM global_config WHERE id=1`).Scan(&enabled, &migrated); err != nil {
-		t.Fatal(err)
-	}
-	if enabled || !migrated {
-		t.Fatalf("失权只关闭启用，迁移完成标记必须保留，防止复权自动恢复: enabled=%v migrated=%v", enabled, migrated)
 	}
 	if reloaded == "" {
 		t.Fatal("降级未触发 Caddy 重渲染/重载")

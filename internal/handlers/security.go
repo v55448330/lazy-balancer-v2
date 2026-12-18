@@ -914,7 +914,10 @@ var securityPolicySelectColumns = `id, name, COALESCE(description,''), COALESCE(
 	COALESCE(crs_rule_groups,'[]'), COALESCE(crs_excluded_rules,'[]'), COALESCE(custom_rules,'[]'), COALESCE(block_page_id,0), COALESCE(block_status_code,0), COALESCE(enabled,1), COALESCE(updated_by,0), COALESCE(created_at,''), COALESCE(updated_at,''), COALESCE(geoip_countries,'[]'), COALESCE(geoip_mode,'off'), COALESCE(geoip_crawler_exempt,0), COALESCE(geoip_crawler_engines,'[]'), COALESCE(waf_check_response,0), COALESCE(log_request_body,0), COALESCE(ip_acl_list_refs,'[]'), COALESCE(ip_whitelist_refs,'[]'), COALESCE(policy_type,''), COALESCE(trust_detection,0),
 	COALESCE(human_verify_mode,'off'), COALESCE(human_verify_type,'` + db.DefaultHumanVerifyType + `'), COALESCE(human_verify_ttl,` + strconv.Itoa(db.DefaultHumanVerifyTTL) + `), COALESCE(human_exempt_paths,'[]'),
 	COALESCE(cc_detect_enabled,0), COALESCE(cc_rps_limit,` + strconv.Itoa(db.DefaultCCRPSLimit) + `), COALESCE(cc_rps_window,` + strconv.Itoa(db.DefaultCCRPSWindow) + `), COALESCE(cc_4xx_ratio,` + strconv.Itoa(db.DefaultCC4xxRatio) + `),
-	COALESCE(cc_session_anomaly,0), COALESCE(cc_session_ua_threshold,` + strconv.Itoa(db.DefaultCCSessionUAThreshold) + `), COALESCE(cc_trigger_action,'challenge'), COALESCE(cc_queue_wait_sec,0), COALESCE(block_response_mode,'auto')`
+	COALESCE(cc_session_anomaly,0), COALESCE(cc_session_ua_threshold,` + strconv.Itoa(db.DefaultCCSessionUAThreshold) + `), COALESCE(cc_trigger_action,'challenge'), COALESCE(cc_queue_wait_sec,0), COALESCE(block_response_mode,'auto'),
+	COALESCE(response_headers_x_content_type_options,'off'), COALESCE(response_headers_referrer_policy,'off'), COALESCE(response_headers_x_frame_options,'off'),
+	COALESCE(response_headers_hsts_enabled,0), COALESCE(response_headers_hsts_max_age,0), COALESCE(response_headers_hsts_include_subdomains,0),
+	COALESCE(response_headers_csp_mode,'off'), COALESCE(response_headers_csp_value,''), COALESCE(response_headers_csp_template,'custom'), COALESCE(response_headers_csp_config,'{}')`
 
 func (h *Handlers) ListSecurityPolicies(c *gin.Context) {
 	// 过滤条件按「主查询列名」与「绑定计数查询的限定列名」成对给出：绑定计数
@@ -1087,13 +1090,18 @@ func (h *Handlers) ListSecurityPolicies(c *gin.Context) {
 			GeoIPMode:           p.GeoIPMode,
 			// 摘要必须携带爬虫豁免两列——列表编辑入口按摘要渲染
 			// 回写时若缺席会把豁免静默关闭（详情 DTO 同修）。
-			GeoIPCrawlerExempt:  p.GeoIPCrawlerExempt,
-			GeoIPCrawlerEngines: rawJSONString(p.GeoIPCrawlerEngines),
-			WAFCheckResponse:    p.WAFCheckResponse,
-			LogRequestBody:      p.LogRequestBody,
-			IPACLListRefs:       p.IPACLListRefs,
-			IPWhitelistRefs:     p.IPWhitelistRefs,
-			PolicyType:          models.NormalizePolicyType(p.PolicyType),
+			GeoIPCrawlerExempt:                 p.GeoIPCrawlerExempt,
+			GeoIPCrawlerEngines:                rawJSONString(p.GeoIPCrawlerEngines),
+			WAFCheckResponse:                   p.WAFCheckResponse,
+			LogRequestBody:                     p.LogRequestBody,
+			IPACLListRefs:                      p.IPACLListRefs,
+			IPWhitelistRefs:                    p.IPWhitelistRefs,
+			PolicyType:                         models.NormalizePolicyType(p.PolicyType),
+			ResponseHeadersXContentTypeOptions: p.ResponseHeadersXContentTypeOptions, ResponseHeadersReferrerPolicy: p.ResponseHeadersReferrerPolicy,
+			ResponseHeadersXFrameOptions: p.ResponseHeadersXFrameOptions, ResponseHeadersHSTSEnabled: p.ResponseHeadersHSTSEnabled,
+			ResponseHeadersHSTSMaxAge: p.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: p.ResponseHeadersHSTSIncludeSubdomains,
+			ResponseHeadersCSPMode: p.ResponseHeadersCSPMode, ResponseHeadersCSPValue: p.ResponseHeadersCSPValue,
+			ResponseHeadersCSPTemplate: p.ResponseHeadersCSPTemplate, ResponseHeadersCSPConfig: p.ResponseHeadersCSPConfig,
 		})
 	}
 	if policies == nil {
@@ -1474,6 +1482,95 @@ func (h *Handlers) ApplyDefaultPolicies(c *gin.Context) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: items})
 }
 
+func responseHeaderPolicyValuesFromCreate(req *models.CreateSecurityPolicyRequest) models.ResponseHeaderPolicyValues {
+	return models.ResponseHeaderPolicyValues{
+		Headers: models.SecurityHeaderValues{
+			XContentTypeOptions:   req.ResponseHeadersXContentTypeOptions,
+			ReferrerPolicy:        req.ResponseHeadersReferrerPolicy,
+			XFrameOptions:         req.ResponseHeadersXFrameOptions,
+			HSTSEnabled:           boolToInt(req.ResponseHeadersHSTSEnabled),
+			HSTSMaxAge:            req.ResponseHeadersHSTSMaxAge,
+			HSTSIncludeSubdomains: boolToInt(req.ResponseHeadersHSTSIncludeSubdomains),
+			CSPMode:               req.ResponseHeadersCSPMode,
+			CSPValue:              req.ResponseHeadersCSPValue,
+		},
+		CSPTemplate: req.ResponseHeadersCSPTemplate,
+		CSPConfig:   req.ResponseHeadersCSPConfig,
+	}
+}
+
+func applyResponseHeaderPolicyValuesToCreate(req *models.CreateSecurityPolicyRequest, values models.ResponseHeaderPolicyValues) {
+	req.ResponseHeadersXContentTypeOptions = values.Headers.XContentTypeOptions
+	req.ResponseHeadersReferrerPolicy = values.Headers.ReferrerPolicy
+	req.ResponseHeadersXFrameOptions = values.Headers.XFrameOptions
+	req.ResponseHeadersHSTSEnabled = values.Headers.HSTSEnabled == 1
+	req.ResponseHeadersHSTSMaxAge = values.Headers.HSTSMaxAge
+	req.ResponseHeadersHSTSIncludeSubdomains = values.Headers.HSTSIncludeSubdomains == 1
+	req.ResponseHeadersCSPMode = values.Headers.CSPMode
+	req.ResponseHeadersCSPValue = values.Headers.CSPValue
+	req.ResponseHeadersCSPTemplate = values.CSPTemplate
+	req.ResponseHeadersCSPConfig = values.CSPConfig
+}
+
+func mergedResponseHeaderPolicyValues(req *models.UpdateSecurityPolicyRequest, stored *models.SecurityPolicy) models.ResponseHeaderPolicyValues {
+	values := stored.ResponseHeaderPolicyValues()
+	if req.ResponseHeadersXContentTypeOptions != nil {
+		values.Headers.XContentTypeOptions = *req.ResponseHeadersXContentTypeOptions
+	}
+	if req.ResponseHeadersReferrerPolicy != nil {
+		values.Headers.ReferrerPolicy = *req.ResponseHeadersReferrerPolicy
+	}
+	if req.ResponseHeadersXFrameOptions != nil {
+		values.Headers.XFrameOptions = *req.ResponseHeadersXFrameOptions
+	}
+	if req.ResponseHeadersHSTSEnabled != nil {
+		values.Headers.HSTSEnabled = boolToInt(*req.ResponseHeadersHSTSEnabled)
+	}
+	if req.ResponseHeadersHSTSMaxAge != nil {
+		values.Headers.HSTSMaxAge = *req.ResponseHeadersHSTSMaxAge
+	}
+	if req.ResponseHeadersHSTSIncludeSubdomains != nil {
+		values.Headers.HSTSIncludeSubdomains = boolToInt(*req.ResponseHeadersHSTSIncludeSubdomains)
+	}
+	if req.ResponseHeadersCSPMode != nil {
+		values.Headers.CSPMode = *req.ResponseHeadersCSPMode
+	}
+	if req.ResponseHeadersCSPValue != nil {
+		values.Headers.CSPValue = *req.ResponseHeadersCSPValue
+	}
+	if req.ResponseHeadersCSPTemplate != nil {
+		values.CSPTemplate = *req.ResponseHeadersCSPTemplate
+	}
+	if req.ResponseHeadersCSPConfig != nil {
+		values.CSPConfig = *req.ResponseHeadersCSPConfig
+	}
+	return values
+}
+
+func applyResponseHeaderPolicyValuesToUpdate(req *models.UpdateSecurityPolicyRequest, values models.ResponseHeaderPolicyValues) {
+	req.ResponseHeadersXContentTypeOptions = new(values.Headers.XContentTypeOptions)
+	req.ResponseHeadersReferrerPolicy = new(values.Headers.ReferrerPolicy)
+	req.ResponseHeadersXFrameOptions = new(values.Headers.XFrameOptions)
+	req.ResponseHeadersHSTSEnabled = new(values.Headers.HSTSEnabled == 1)
+	req.ResponseHeadersHSTSMaxAge = new(values.Headers.HSTSMaxAge)
+	req.ResponseHeadersHSTSIncludeSubdomains = new(values.Headers.HSTSIncludeSubdomains == 1)
+	req.ResponseHeadersCSPMode = new(values.Headers.CSPMode)
+	req.ResponseHeadersCSPValue = new(values.Headers.CSPValue)
+	req.ResponseHeadersCSPTemplate = new(values.CSPTemplate)
+	req.ResponseHeadersCSPConfig = new(values.CSPConfig)
+}
+
+func responseHeadersUpdateRequested(req *models.UpdateSecurityPolicyRequest) bool {
+	return req.ResponseHeadersXContentTypeOptions != nil || req.ResponseHeadersReferrerPolicy != nil ||
+		req.ResponseHeadersXFrameOptions != nil || req.ResponseHeadersHSTSEnabled != nil || req.ResponseHeadersHSTSMaxAge != nil ||
+		req.ResponseHeadersHSTSIncludeSubdomains != nil || req.ResponseHeadersCSPMode != nil || req.ResponseHeadersCSPValue != nil ||
+		req.ResponseHeadersCSPTemplate != nil || req.ResponseHeadersCSPConfig != nil
+}
+
+func writeResponseHeadersValidationError(c *gin.Context, validation *models.SecurityHeaderValidationError) {
+	c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.responseHeadersInvalid", validation.Field, validation.Code, validation.Allowed))
+}
+
 func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyWrite") {
 		return
@@ -1541,6 +1638,13 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, typeErr))
 		return
 	}
+	responseHeaders := responseHeaderPolicyValuesFromCreate(&req)
+	if validation := responseHeaders.Validate(); validation != nil {
+		writeResponseHeadersValidationError(c, validation)
+		return
+	}
+	responseHeaders = responseHeaders.Normalized()
+	applyResponseHeaderPolicyValuesToCreate(&req, responseHeaders)
 	// trust_detection 仅 stage0（信任名单）策略消费——
 	// 非 stage0 类型（显式或内容推断）恒写 0，写侧强制 models.SecurityPolicy
 	// 「仅 stage0 消费；其他类型恒 0」契约，防跨阶段字段漂移落库。
@@ -1685,6 +1789,7 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		cc4xx: cc4xxRatioOrDefault(derefIntPtr(req.CC4xxRatio, db.DefaultCC4xxRatio)), ccSessionAnomaly: req.CCSessionAnomaly, ccUASession: ccIntOrDefault(req.CCSessionUAThreshold, db.DefaultCCSessionUAThreshold),
 		ccAction: ccTriggerActionOrDefault(req.CCTriggerAction), ccQueueWait: ccQueueWaitOrDefault(req.CCQueueWaitSec),
 		blockResponseMode: normalizeBlockResponseMode(req.BlockResponseMode),
+		responseHeaders:   responseHeaders,
 	}
 	result, err := tx.ExecContext(caddyWriteCtx(c), securityPolicyInsertSQL(), values.args()...)
 	if err != nil {
@@ -1712,6 +1817,9 @@ var securityPolicyInsertColumns = []string{
 	"crs_rule_groups", "crs_excluded_rules", "custom_rules", "block_page_id", "block_status_code", "enabled", "geoip_countries", "geoip_mode", "geoip_crawler_exempt", "geoip_crawler_engines", "waf_check_response", "log_request_body", "ip_acl_list_refs", "ip_whitelist_refs", "updated_by", "policy_type", "trust_detection",
 	"human_verify_mode", "human_verify_type", "human_verify_ttl", "human_exempt_paths",
 	"cc_detect_enabled", "cc_rps_limit", "cc_rps_window", "cc_4xx_ratio", "cc_session_anomaly", "cc_session_ua_threshold", "cc_trigger_action", "cc_queue_wait_sec", "block_response_mode",
+	"response_headers_x_content_type_options", "response_headers_referrer_policy", "response_headers_x_frame_options",
+	"response_headers_hsts_enabled", "response_headers_hsts_max_age", "response_headers_hsts_include_subdomains",
+	"response_headers_csp_mode", "response_headers_csp_value", "response_headers_csp_template", "response_headers_csp_config",
 }
 
 // securityPolicyInsertSQL 由列清单生成 INSERT 语句（占位符数量恒等于列数）。
@@ -1754,6 +1862,7 @@ type securityPolicyInsertValues struct {
 	ccAction                        string
 	ccQueueWait                     int
 	blockResponseMode               string
+	responseHeaders                 models.ResponseHeaderPolicyValues
 }
 
 func (v securityPolicyInsertValues) args() []any {
@@ -1762,6 +1871,9 @@ func (v securityPolicyInsertValues) args() []any {
 		v.crsRuleGroups, v.crsExcludedRules, v.customRules, v.blockPageID, v.blockStatusCode, v.enabled, v.geoCountries, v.geoMode, v.crawlerExempt, v.crawlerEngines, v.wafResp, v.logBody, v.aclRefs, v.wlRefs, v.updatedBy, v.policyType, v.trustDetection,
 		v.humanMode, v.humanType, v.humanTTL, v.humanPaths,
 		v.ccEnabled, v.ccRPS, v.ccWindow, v.cc4xx, v.ccSessionAnomaly, v.ccUASession, v.ccAction, v.ccQueueWait, v.blockResponseMode,
+		v.responseHeaders.Headers.XContentTypeOptions, v.responseHeaders.Headers.ReferrerPolicy, v.responseHeaders.Headers.XFrameOptions,
+		v.responseHeaders.Headers.HSTSEnabled, v.responseHeaders.Headers.HSTSMaxAge, v.responseHeaders.Headers.HSTSIncludeSubdomains,
+		v.responseHeaders.Headers.CSPMode, v.responseHeaders.Headers.CSPValue, v.responseHeaders.CSPTemplate, v.responseHeaders.CSPConfig,
 	}
 }
 
@@ -2189,7 +2301,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 			// 置 nil 后走下方「按合并后内容重推断」路径，与 Create 的
 			// case "" 同口径（面板编辑器总提交显式类型，不受影响）。
 			req.PolicyType = nil
-		case models.PolicyTypeStage0, models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage4, models.PolicyTypeStage3:
+		case models.PolicyTypeStage0, models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage4, models.PolicyTypeStage3, models.PolicyTypeResponseHeaders:
 			// 矛盾载荷显式拒绝，先于归零（与 Create 同口径）：静默归零后 200
 			// 会让调用方以为阶段外字段已生效。带冲突的请求是否只是回带库内现值，
 			// 要读出 stored 才知道——快照留到那时判定。
@@ -2302,6 +2414,21 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 		}
 		return
 	}
+	if req.PolicyType == nil && stored.PolicyType == models.PolicyTypeResponseHeaders {
+		applyStageZerosToUpdate(&req, models.PolicyTypeResponseHeaders)
+	}
+	var updatedResponseHeaders *models.ResponseHeaderPolicyValues
+	if responseHeadersUpdateRequested(&req) || stored.PolicyType == models.PolicyTypeResponseHeaders ||
+		(req.PolicyType != nil && *req.PolicyType == models.PolicyTypeResponseHeaders) {
+		responseHeaders := mergedResponseHeaderPolicyValues(&req, &stored)
+		if validation := responseHeaders.Validate(); validation != nil {
+			writeResponseHeadersValidationError(c, validation)
+			return
+		}
+		responseHeaders = responseHeaders.Normalized()
+		applyResponseHeaderPolicyValuesToUpdate(&req, responseHeaders)
+		updatedResponseHeaders = &responseHeaders
+	}
 	if outOfStageSnapshot != nil {
 		msg := ""
 		if models.NormalizePolicyType(stored.PolicyType) == *outOfStageSnapshot.PolicyType {
@@ -2313,6 +2440,25 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 		}
 		if msg != "" {
 			c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: msg})
+			return
+		}
+	}
+	effectivePolicyType := stored.PolicyType
+	if req.PolicyType != nil {
+		effectivePolicyType = *req.PolicyType
+	}
+	if effectivePolicyType == models.PolicyTypeResponseHeaders && updatedResponseHeaders != nil {
+		conflict, tlsRule, gateErr := responseHeaderPolicyUpdateGate(caddyWriteCtx(c), tx, id, *updatedResponseHeaders)
+		if gateErr != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", gateErr))
+			return
+		}
+		if conflict != nil {
+			writeResponseHeaderBindingConflict(c, conflict)
+			return
+		}
+		if tlsRule != "" {
+			writeResponseHeaderHSTSTLSError(c, tlsRule)
 			return
 		}
 	}
@@ -2654,6 +2800,16 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 		query += ", block_response_mode=?"
 		args = append(args, normalizeBlockResponseMode(*req.BlockResponseMode))
 	}
+	addStr("response_headers_x_content_type_options", req.ResponseHeadersXContentTypeOptions)
+	addStr("response_headers_referrer_policy", req.ResponseHeadersReferrerPolicy)
+	addStr("response_headers_x_frame_options", req.ResponseHeadersXFrameOptions)
+	addBool("response_headers_hsts_enabled", req.ResponseHeadersHSTSEnabled)
+	addInt("response_headers_hsts_max_age", req.ResponseHeadersHSTSMaxAge)
+	addBool("response_headers_hsts_include_subdomains", req.ResponseHeadersHSTSIncludeSubdomains)
+	addStr("response_headers_csp_mode", req.ResponseHeadersCSPMode)
+	addStr("response_headers_csp_value", req.ResponseHeadersCSPValue)
+	addStr("response_headers_csp_template", req.ResponseHeadersCSPTemplate)
+	addStr("response_headers_csp_config", req.ResponseHeadersCSPConfig)
 	// 缺省类型提交按存量类型归一——存量 stage1/2/3 策略
 	// 显式携带 trust_detection=true 时强制写 0（跨阶段漂移不落库；nil 缺省
 	// 不强制写，保留现值语义不变）。mixed 与 ''（待推断存量态，mixed 语义）
@@ -2661,7 +2817,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	// 或重推断收敛。
 	if req.TrustDetection != nil && req.PolicyType == nil {
 		switch stored.PolicyType {
-		case models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage3:
+		case models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage3, models.PolicyTypeResponseHeaders:
 			falseTD := false
 			req.TrustDetection = &falseTD
 		}
@@ -2717,6 +2873,29 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 			services.Logf("warn", "更新策略 #%s 后重推断读取失败（policy_type 未按合并内容校正，审计不含类型变更）: %v", id, err)
 		}
 	}
+	// 最终类型可能刚由内容重推断得到；必须用落库后的终态再次执行响应策略
+	// 唯一绑定与 HSTS/TLS 门，不能只看请求前的 stored.PolicyType。
+	var finalResponsePolicy models.SecurityPolicy
+	if err := scanSecurityPolicyRow(tx.QueryRowContext(caddyWriteCtx(c), `SELECT `+securityPolicySelectColumns+` FROM security_policies WHERE id=?`, id), &finalResponsePolicy); err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
+	if finalResponsePolicy.PolicyType == models.PolicyTypeResponseHeaders {
+		conflict, tlsRule, gateErr := responseHeaderPolicyUpdateGate(caddyWriteCtx(c), tx, id, finalResponsePolicy.ResponseHeaderPolicyValues())
+		if gateErr != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", gateErr))
+			return
+		}
+		if conflict != nil {
+			writeResponseHeaderBindingConflict(c, conflict)
+			return
+		}
+		if tlsRule != "" {
+			writeResponseHeaderHSTSTLSError(c, tlsRule)
+			return
+		}
+	}
+
 	// 写侧拦截状态码归一与 Create 同口径（单源 normalizeBlockStatusCode）：
 	// 以写入后读回的终态判定——页面 id 是显式提交 ?? 存量。此前只有「显式
 	// policy_type ∧ 显式 block_page_id=0」才归零，PUT {"block_status_code":404}
@@ -2915,6 +3094,16 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	deltaStr("豁免引擎", req.GeoIPCrawlerEngines, string(stored.GeoIPCrawlerEngines))
 	deltaBool("响应体检测", req.WAFCheckResponse, stored.WAFCheckResponse)
 	deltaBool("请求体落日志", req.LogRequestBody, stored.LogRequestBody)
+	deltaStr("响应内容类型保护", req.ResponseHeadersXContentTypeOptions, stored.ResponseHeadersXContentTypeOptions)
+	deltaStr("响应来源引用策略", req.ResponseHeadersReferrerPolicy, stored.ResponseHeadersReferrerPolicy)
+	deltaStr("响应框架保护", req.ResponseHeadersXFrameOptions, stored.ResponseHeadersXFrameOptions)
+	deltaBool("HSTS 启用", req.ResponseHeadersHSTSEnabled, stored.ResponseHeadersHSTSEnabled)
+	deltaInt("HSTS 最大时长", req.ResponseHeadersHSTSMaxAge, stored.ResponseHeadersHSTSMaxAge)
+	deltaBool("HSTS 子域", req.ResponseHeadersHSTSIncludeSubdomains, stored.ResponseHeadersHSTSIncludeSubdomains)
+	deltaStr("CSP 模式", req.ResponseHeadersCSPMode, stored.ResponseHeadersCSPMode)
+	deltaStr("CSP 文本", req.ResponseHeadersCSPValue, stored.ResponseHeadersCSPValue)
+	deltaStr("CSP 模板", req.ResponseHeadersCSPTemplate, stored.ResponseHeadersCSPTemplate)
+	deltaStr("CSP 向导配置", req.ResponseHeadersCSPConfig, stored.ResponseHeadersCSPConfig)
 	if req.BlockPageID != nil && *req.BlockPageID != stored.BlockPageID {
 		changedFields = append(changedFields, fmt.Sprintf("拦截页：%s→%s", blockPageName(stored.BlockPageID), blockPageName(*req.BlockPageID)))
 	}
@@ -3131,6 +3320,26 @@ func (h *Handlers) BindRuleToPolicy(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "rule.ruleNotFound"))
 		return
 	}
+	if target.http && policyType == models.PolicyTypeResponseHeaders {
+		conflict, conflictErr := existingResponseHeaderBinding(caddyWriteCtx(c), tx, req.RuleCaddyID, policyIDInt)
+		if conflictErr != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", conflictErr))
+			return
+		}
+		if conflict != nil {
+			writeResponseHeaderBindingConflict(c, conflict)
+			return
+		}
+		_, hsts, _, selectionErr := responseHeaderPolicySelection(caddyWriteCtx(c), tx, []int{policyIDInt})
+		if selectionErr != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", selectionErr))
+			return
+		}
+		if hsts && !target.enableTLS {
+			writeResponseHeaderHSTSTLSError(c, req.RuleCaddyID)
+			return
+		}
+	}
 	if !target.http {
 		// L4 阶段 0/1（契约 C4）：TCP 规则可绑定 stage0/stage1 特征策略；
 		// 含 G2（CC 防护）/G3（WAF）特征的策略仍拒绝（能力门单源）。
@@ -3212,6 +3421,24 @@ func (h *Handlers) SetRuleSecurityPolicies(c *gin.Context) {
 	// req.PolicyIDs（重复项保留），提交 [1,1,2] 时审计记 [1,1,2] 而库内为
 	// [1,2]，取证时无法从审计还原最终绑定集。
 	policyIDs := normalizePolicyIDs(req.PolicyIDs)
+	target, targetErr := loadRuleBindingTarget(caddyWriteCtx(c), tx, ruleCaddyID)
+	if targetErr != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.policyBindingsReadWriteFailed"))
+		return
+	}
+	conflict, hstsTLSConflict, gateErr := responseHeaderRuleReplacementGate(caddyWriteCtx(c), tx, ruleCaddyID, target, policyIDs)
+	if gateErr != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.policyBindingsReadWriteFailed"))
+		return
+	}
+	if conflict != nil {
+		writeResponseHeaderBindingConflict(c, conflict)
+		return
+	}
+	if hstsTLSConflict {
+		writeResponseHeaderHSTSTLSError(c, ruleCaddyID)
+		return
+	}
 	if msg, err := setRulePoliciesInTx(caddyWriteCtx(c), tx, ruleCaddyID, policyIDs); err != nil {
 		// DB 故障（锁/IO）映射 500 而非 400 裸串外泄。
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.policyBindingsReadWriteFailed"))
@@ -3256,9 +3483,10 @@ func normalizePolicyIDs(ids []int) []int {
 // ruleBindingTarget 是「规则能否承载安全链绑定」的判定结论（单源判定，
 // 呈现口径留在各入口）。
 type ruleBindingTarget struct {
-	exists   bool
-	protocol string
-	http     bool // protocol == "http"：安全链（WAF/ACL/CC 防护）只挂在 HTTP 路由上
+	exists    bool
+	protocol  string
+	http      bool // protocol == "http"：安全链（WAF/ACL/CC 防护）只挂在 HTTP 路由上
+	enableTLS bool
 }
 
 // loadRuleBindingTarget 读取规则绑定目标的存在性与协议（lb_rules 单行）：
@@ -3268,10 +3496,135 @@ type ruleBindingTarget struct {
 func loadRuleBindingTarget(ctx context.Context, tx *sql.Tx, ruleCaddyID string) (ruleBindingTarget, error) {
 	var exists int
 	var protocol string
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*), COALESCE(MAX(protocol),'') FROM lb_rules WHERE caddy_id=?", ruleCaddyID).Scan(&exists, &protocol); err != nil {
+	var enableTLS bool
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*), COALESCE(MAX(protocol),''), COALESCE(MAX(enable_tls),0) FROM lb_rules WHERE caddy_id=?", ruleCaddyID).Scan(&exists, &protocol, &enableTLS); err != nil {
 		return ruleBindingTarget{}, err
 	}
-	return ruleBindingTarget{exists: exists > 0, protocol: protocol, http: protocol == "http"}, nil
+	return ruleBindingTarget{exists: exists > 0, protocol: protocol, http: protocol == "http", enableTLS: enableTLS}, nil
+}
+
+type responseHeaderBindingInfo struct {
+	RuleCaddyID        string `json:"rule_caddy_id"`
+	ExistingPolicyID   int    `json:"existing_policy_id"`
+	ExistingPolicyName string `json:"existing_policy_name"`
+}
+
+// responseHeaderPolicySelection 返回提交集中的响应策略数量、首条身份与 HSTS 状态。
+func responseHeaderPolicySelection(ctx context.Context, tx *sql.Tx, policyIDs []int) (int, bool, responseHeaderBindingInfo, error) {
+	uniqueIDs := normalizePolicyIDs(policyIDs)
+	if len(uniqueIDs) == 0 {
+		return 0, false, responseHeaderBindingInfo{}, nil
+	}
+	placeholders := make([]string, len(uniqueIDs))
+	args := make([]any, len(uniqueIDs))
+	for i, id := range uniqueIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT id,name,COALESCE(response_headers_hsts_enabled,0) FROM security_policies WHERE policy_type=? AND id IN ("+strings.Join(placeholders, ",")+") ORDER BY id", append([]any{models.PolicyTypeResponseHeaders}, args...)...)
+	if err != nil {
+		return 0, false, responseHeaderBindingInfo{}, err
+	}
+	defer rows.Close()
+	count := 0
+	hsts := false
+	first := responseHeaderBindingInfo{}
+	for rows.Next() {
+		var id int
+		var name string
+		var enabled bool
+		if err := rows.Scan(&id, &name, &enabled); err != nil {
+			return 0, false, responseHeaderBindingInfo{}, err
+		}
+		if count == 0 {
+			first.ExistingPolicyID, first.ExistingPolicyName = id, name
+		}
+		count++
+		hsts = hsts || enabled
+	}
+	return count, hsts, first, rows.Err()
+}
+
+func existingResponseHeaderBinding(ctx context.Context, tx *sql.Tx, ruleCaddyID string, excludePolicyID int) (*responseHeaderBindingInfo, error) {
+	var info responseHeaderBindingInfo
+	err := tx.QueryRowContext(ctx, `SELECT b.rule_caddy_id,p.id,p.name FROM security_policy_bindings b
+		JOIN security_policies p ON p.id=b.policy_id
+		WHERE b.rule_caddy_id=? AND p.policy_type=? AND p.id != ? ORDER BY p.id LIMIT 1`, ruleCaddyID, models.PolicyTypeResponseHeaders, excludePolicyID).
+		Scan(&info.RuleCaddyID, &info.ExistingPolicyID, &info.ExistingPolicyName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &info, nil
+}
+
+func writeResponseHeaderBindingConflict(c *gin.Context, info *responseHeaderBindingInfo) {
+	if info == nil {
+		return
+	}
+	c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.responseHeadersPolicyConflict", info.RuleCaddyID, info.ExistingPolicyID, info.ExistingPolicyName).WithData(info))
+}
+
+func writeResponseHeaderHSTSTLSError(c *gin.Context, ruleCaddyID string) {
+	c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.responseHeadersHSTSTLSRequired", ruleCaddyID))
+}
+
+func responseHeaderPolicyUpdateGate(ctx context.Context, tx *sql.Tx, policyID string, values models.ResponseHeaderPolicyValues) (*responseHeaderBindingInfo, string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT b.rule_caddy_id,COALESCE(r.enable_tls,0) FROM security_policy_bindings b
+		LEFT JOIN lb_rules r ON r.caddy_id=b.rule_caddy_id WHERE b.policy_id=? ORDER BY b.rule_caddy_id`, policyID)
+	if err != nil {
+		return nil, "", err
+	}
+	type boundTarget struct {
+		ruleCaddyID string
+		enableTLS   bool
+	}
+	targets := []boundTarget{}
+	for rows.Next() {
+		var target boundTarget
+		if err := rows.Scan(&target.ruleCaddyID, &target.enableTLS); err != nil {
+			rows.Close()
+			return nil, "", err
+		}
+		targets = append(targets, target)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, "", err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, "", err
+	}
+	parsedPolicyID, _ := strconv.Atoi(policyID)
+	for _, target := range targets {
+		conflict, err := existingResponseHeaderBinding(ctx, tx, target.ruleCaddyID, parsedPolicyID)
+		if err != nil {
+			return nil, "", err
+		}
+		if conflict != nil {
+			return conflict, "", nil
+		}
+		if values.Headers.HSTSEnabled == 1 && !target.enableTLS {
+			return nil, target.ruleCaddyID, nil
+		}
+	}
+	return nil, "", nil
+}
+
+// responseHeaderRuleReplacementGate 校验规则侧原子替换：提交集至多一条响应策略；
+// 已删除的旧响应绑定不参与冲突，HSTS 仍要求目标规则 TLS。
+func responseHeaderRuleReplacementGate(ctx context.Context, tx *sql.Tx, ruleCaddyID string, target ruleBindingTarget, policyIDs []int) (*responseHeaderBindingInfo, bool, error) {
+	count, hsts, first, err := responseHeaderPolicySelection(ctx, tx, policyIDs)
+	if err != nil || count == 0 {
+		return nil, false, err
+	}
+	first.RuleCaddyID = ruleCaddyID
+	if count > 1 {
+		return &first, false, nil
+	}
+	return nil, hsts && target.http && !target.enableTLS, nil
 }
 
 // tcpSecurityBindingGate 是 TCP 规则绑定的能力门单源（契约 C4）：TCP 渲染链
@@ -3311,7 +3664,7 @@ func tcpSecurityBindingGate(ctx context.Context, tx *sql.Tx, policyIDs []int) (s
 				return "", scanErr
 			}
 			fs := models.PolicyTypeFeatures(&p)
-			if fs.G2 || fs.G3 {
+			if fs.G2 || fs.G3 || fs.GResponse || p.PolicyType == models.PolicyTypeResponseHeaders {
 				rows.Close()
 				return fmt.Sprintf("策略 %q（#%d）含 TCP 不支持的能力（CC 防护/WAF），仅阶段 0/1 特征策略可绑定 TCP 规则", p.Name, p.ID), nil
 			}
@@ -3640,6 +3993,36 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "security.policyNotFound"))
 		return
 	}
+	if policyType == models.PolicyTypeResponseHeaders {
+		_, hsts, _, selectionErr := responseHeaderPolicySelection(caddyWriteCtx(c), tx, []int{policyID})
+		if selectionErr != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", selectionErr))
+			return
+		}
+		for _, ruleCaddyID := range bindIDs {
+			target, targetErr := loadRuleBindingTarget(caddyWriteCtx(c), tx, ruleCaddyID)
+			if targetErr != nil {
+				c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", targetErr))
+				return
+			}
+			if !target.http {
+				continue
+			}
+			conflict, conflictErr := existingResponseHeaderBinding(caddyWriteCtx(c), tx, ruleCaddyID, policyID)
+			if conflictErr != nil {
+				c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", conflictErr))
+				return
+			}
+			if conflict != nil {
+				writeResponseHeaderBindingConflict(c, conflict)
+				return
+			}
+			if hsts && !target.enableTLS {
+				writeResponseHeaderHSTSTLSError(c, ruleCaddyID)
+				return
+			}
+		}
+	}
 	// 混合策略仅可更新迁移（与单条 bind 端点同口径；历史 共用判定）。
 	if msg, err := rejectMixedPolicies(caddyWriteCtx(c), tx, []int{policyID}); err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
@@ -3855,6 +4238,24 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 		if sameOrder {
 			orderedUnchanged++
 			continue
+		}
+		target, targetErr := loadRuleBindingTarget(caddyWriteCtx(c), tx, ruleCaddyID)
+		if targetErr != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", targetErr))
+			return
+		}
+		conflict, hstsTLSConflict, gateErr := responseHeaderRuleReplacementGate(caddyWriteCtx(c), tx, ruleCaddyID, target, ids)
+		if gateErr != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", gateErr))
+			return
+		}
+		if conflict != nil {
+			writeResponseHeaderBindingConflict(c, conflict)
+			return
+		}
+		if hstsTLSConflict {
+			writeResponseHeaderHSTSTLSError(c, ruleCaddyID)
+			return
 		}
 		msg, err := setRulePoliciesInTx(caddyWriteCtx(c), tx, ruleCaddyID, ids)
 		if err != nil {
@@ -4081,6 +4482,19 @@ func (h *Handlers) BatchBindSecurityPolicies(c *gin.Context) {
 				continue
 			}
 		}
+		conflict, hstsTLSConflict, gateErr := responseHeaderRuleReplacementGate(caddyWriteCtx(c), tx, ruleCaddyID, target, final)
+		if gateErr != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", gateErr))
+			return
+		}
+		if conflict != nil {
+			writeResponseHeaderBindingConflict(c, conflict)
+			return
+		}
+		if hstsTLSConflict {
+			writeResponseHeaderHSTSTLSError(c, ruleCaddyID)
+			return
+		}
 		// 绑定无变化（merge 幂等）时跳过写入；replace 恒重写（语义即全量替换）
 		changed := req.Mode == "replace" || len(final) != len(existing)
 		if !changed {
@@ -4240,6 +4654,16 @@ var splitChildIdentityColumnFields = map[string]string{
 // splitChildIdentityExemptColumns 不进身份的 insert 列（列名 → 理由）。
 var splitChildIdentityExemptColumns = map[string]string{
 	"updated_by": "操作者痕迹：重试拆分由不同操作者发起不得构成配置冲突",
+	"response_headers_x_content_type_options":  "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
+	"response_headers_referrer_policy":         "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
+	"response_headers_x_frame_options":         "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
+	"response_headers_hsts_enabled":            "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
+	"response_headers_hsts_max_age":            "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
+	"response_headers_hsts_include_subdomains": "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
+	"response_headers_csp_mode":                "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
+	"response_headers_csp_value":               "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
+	"response_headers_csp_template":            "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
+	"response_headers_csp_config":              "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
 }
 
 // splitChildIdentityParityGaps 返回身份字段集相对 insert 列清单的缺口（空=通过）：
@@ -4389,6 +4813,12 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 		return
 	}
 	features := models.PolicyTypeFeatures(&p)
+	if features.GResponse {
+		// 旧拆分器只理解请求阶段；显式拒绝并保留原策略与绑定，禁止删掉
+		// response_headers_* 组件后提交一个看似成功的 WAF-only 拆分。
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.splitResponseHeadersUnsupported"))
+		return
+	}
 	operator := int(contextUserID(c))
 	type createdPolicy struct {
 		ID         int    `json:"id"`
@@ -4438,6 +4868,7 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 			ccEnabled: spec.ccEnabled, ccRPS: spec.ccRPS, ccWindow: spec.ccWindow, cc4xx: spec.cc4xx, ccSessionAnomaly: spec.ccSessionAnomaly, ccUASession: spec.ccUASession,
 			ccAction: spec.ccAction, ccQueueWait: spec.ccQueueWait,
 			blockResponseMode: spec.blockResp,
+			responseHeaders:   (models.ResponseHeaderPolicyValues{}).Normalized(),
 		}
 		result, err := tx.ExecContext(caddyWriteCtx(c), securityPolicyInsertSQL(), values.args()...)
 		if err != nil {
@@ -6786,7 +7217,10 @@ func scanSecurityPolicyInto(scan func(dest ...any) error, p *models.SecurityPoli
 		&p.HumanVerifyMode, &p.HumanVerifyType, &p.HumanVerifyTTL, &humanExemptPaths,
 		&p.CCDetectEnabled, &p.CCRPSLimit, &p.CCRPSWindow, &p.CC4xxRatio, &p.CCSessionAnomaly, &p.CCSessionUAThreshold,
 		&p.CCTriggerAction, &p.CCQueueWaitSec,
-		&p.BlockResponseMode); err != nil {
+		&p.BlockResponseMode,
+		&p.ResponseHeadersXContentTypeOptions, &p.ResponseHeadersReferrerPolicy, &p.ResponseHeadersXFrameOptions,
+		&p.ResponseHeadersHSTSEnabled, &p.ResponseHeadersHSTSMaxAge, &p.ResponseHeadersHSTSIncludeSubdomains,
+		&p.ResponseHeadersCSPMode, &p.ResponseHeadersCSPValue, &p.ResponseHeadersCSPTemplate, &p.ResponseHeadersCSPConfig); err != nil {
 		return err
 	}
 	p.IPWhitelist = json.RawMessage(ipWhitelist)
@@ -6856,21 +7290,31 @@ type securityPolicyDetail struct {
 	IPWhitelistRefs     string `json:"ip_whitelist_refs"`
 	// RulePackRefs 商业规则包选择：以 JSON 数组原样输出（与写入接口的返回同形；
 	// 恒为数组，空选择为 []）。
-	RulePackRefs         json.RawMessage `json:"rule_pack_refs"`
-	PolicyType           string          `json:"policy_type"`
-	TrustDetection       bool            `json:"trust_detection"`
-	HumanVerifyMode      string          `json:"human_verify_mode"`
-	HumanVerifyType      string          `json:"human_verify_type"`
-	HumanVerifyTTL       int             `json:"human_verify_ttl"`
-	HumanExemptPaths     string          `json:"human_exempt_paths"`
-	CCDetectEnabled      bool            `json:"cc_detect_enabled"`
-	CCRPSLimit           int             `json:"cc_rps_limit"`
-	CCRPSWindow          int             `json:"cc_rps_window"`
-	CC4xxRatio           int             `json:"cc_4xx_ratio"`
-	CCSessionAnomaly     bool            `json:"cc_session_anomaly"`
-	CCSessionUAThreshold int             `json:"cc_session_ua_threshold"`
-	CCTriggerAction      string          `json:"cc_trigger_action"`
-	CCQueueWaitSec       int             `json:"cc_queue_wait_sec"`
+	RulePackRefs                         json.RawMessage `json:"rule_pack_refs"`
+	PolicyType                           string          `json:"policy_type"`
+	TrustDetection                       bool            `json:"trust_detection"`
+	HumanVerifyMode                      string          `json:"human_verify_mode"`
+	HumanVerifyType                      string          `json:"human_verify_type"`
+	HumanVerifyTTL                       int             `json:"human_verify_ttl"`
+	HumanExemptPaths                     string          `json:"human_exempt_paths"`
+	CCDetectEnabled                      bool            `json:"cc_detect_enabled"`
+	CCRPSLimit                           int             `json:"cc_rps_limit"`
+	CCRPSWindow                          int             `json:"cc_rps_window"`
+	CC4xxRatio                           int             `json:"cc_4xx_ratio"`
+	CCSessionAnomaly                     bool            `json:"cc_session_anomaly"`
+	CCSessionUAThreshold                 int             `json:"cc_session_ua_threshold"`
+	CCTriggerAction                      string          `json:"cc_trigger_action"`
+	CCQueueWaitSec                       int             `json:"cc_queue_wait_sec"`
+	ResponseHeadersXContentTypeOptions   string          `json:"response_headers_x_content_type_options"`
+	ResponseHeadersReferrerPolicy        string          `json:"response_headers_referrer_policy"`
+	ResponseHeadersXFrameOptions         string          `json:"response_headers_x_frame_options"`
+	ResponseHeadersHSTSEnabled           bool            `json:"response_headers_hsts_enabled"`
+	ResponseHeadersHSTSMaxAge            int             `json:"response_headers_hsts_max_age"`
+	ResponseHeadersHSTSIncludeSubdomains bool            `json:"response_headers_hsts_include_subdomains"`
+	ResponseHeadersCSPMode               string          `json:"response_headers_csp_mode"`
+	ResponseHeadersCSPValue              string          `json:"response_headers_csp_value"`
+	ResponseHeadersCSPTemplate           string          `json:"response_headers_csp_template"`
+	ResponseHeadersCSPConfig             string          `json:"response_headers_csp_config"`
 }
 
 func newSecurityPolicyDetail(p *models.SecurityPolicy) securityPolicyDetail {
@@ -6914,6 +7358,11 @@ func newSecurityPolicyDetail(p *models.SecurityPolicy) securityPolicyDetail {
 		CCDetectEnabled:     p.CCDetectEnabled, CCRPSLimit: p.CCRPSLimit, CCRPSWindow: p.CCRPSWindow,
 		CC4xxRatio: p.CC4xxRatio, CCSessionAnomaly: p.CCSessionAnomaly, CCSessionUAThreshold: p.CCSessionUAThreshold,
 		CCTriggerAction: p.CCTriggerAction, CCQueueWaitSec: p.CCQueueWaitSec,
+		ResponseHeadersXContentTypeOptions: p.ResponseHeadersXContentTypeOptions, ResponseHeadersReferrerPolicy: p.ResponseHeadersReferrerPolicy,
+		ResponseHeadersXFrameOptions: p.ResponseHeadersXFrameOptions, ResponseHeadersHSTSEnabled: p.ResponseHeadersHSTSEnabled,
+		ResponseHeadersHSTSMaxAge: p.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: p.ResponseHeadersHSTSIncludeSubdomains,
+		ResponseHeadersCSPMode: p.ResponseHeadersCSPMode, ResponseHeadersCSPValue: p.ResponseHeadersCSPValue,
+		ResponseHeadersCSPTemplate: p.ResponseHeadersCSPTemplate, ResponseHeadersCSPConfig: p.ResponseHeadersCSPConfig,
 	}
 }
 
@@ -6976,6 +7425,11 @@ func resolveCreatePolicyType(req *models.CreateSecurityPolicyRequest) (string, b
 			GeoIPMode:   req.GeoIPMode, GeoIPCountries: json.RawMessage(req.GeoIPCountries),
 			IPACLListRefs: req.IPACLListRefs, IPWhitelistRefs: req.IPWhitelistRefs,
 			HumanVerifyMode: req.HumanVerifyMode, CCDetectEnabled: req.CCDetectEnabled,
+			ResponseHeadersXContentTypeOptions: req.ResponseHeadersXContentTypeOptions, ResponseHeadersReferrerPolicy: req.ResponseHeadersReferrerPolicy,
+			ResponseHeadersXFrameOptions: req.ResponseHeadersXFrameOptions, ResponseHeadersHSTSEnabled: req.ResponseHeadersHSTSEnabled,
+			ResponseHeadersHSTSMaxAge: req.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: req.ResponseHeadersHSTSIncludeSubdomains,
+			ResponseHeadersCSPMode: req.ResponseHeadersCSPMode, ResponseHeadersCSPValue: req.ResponseHeadersCSPValue,
+			ResponseHeadersCSPTemplate: req.ResponseHeadersCSPTemplate, ResponseHeadersCSPConfig: req.ResponseHeadersCSPConfig,
 		})
 		if policyType == models.PolicyTypeMixed {
 			return "", false, fmt.Errorf("策略内容跨多个阶段，请显式按阶段类型（信任名单/IP 访问控制/CC 防护/WAF）分别创建")
@@ -6993,7 +7447,7 @@ func resolveCreatePolicyType(req *models.CreateSecurityPolicyRequest) (string, b
 		// （旧实现只对显式类型调用归一，API/MCP 省略 policy_type 即可落 404）。
 		req.BlockStatusCode = normalizeBlockStatusCode(req.BlockStatusCode, req.BlockPageID)
 		return policyType, true, nil
-	case models.PolicyTypeStage0, models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage4, models.PolicyTypeStage3:
+	case models.PolicyTypeStage0, models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage4, models.PolicyTypeStage3, models.PolicyTypeResponseHeaders:
 		// 创建路径的显式类型 = 「按该阶段类型落库」的全量归一契约（编辑器提交
 		// 完整表单、单测按全字段建策略均依赖它）；矛盾载荷的显式拒绝只落在
 		// 更新路径（那里部分更新 + 显式类型才会出现「保留旧值 vs 静默丢弃」的
@@ -7015,17 +7469,18 @@ func resolveCreatePolicyType(req *models.CreateSecurityPolicyRequest) (string, b
 type stageZeroFamily int
 
 const (
-	stageZeroModeOff        stageZeroFamily = iota // mode → off（阶段 0/1/2 无 WAF 引擎面）
-	stageZeroCRSText                               // crs_rule_groups / crs_excluded_rules / custom_rules
-	stageZeroWAFFlags                              // waf_check_response / log_request_body
-	stageZeroIPACL                                 // ip_acl_enabled / list / list_refs
-	stageZeroIPWhitelist                           // ip_whitelist_enabled / list / refs
-	stageZeroIPBlacklist                           // ip_blacklist
-	stageZeroGeoIP                                 // geoip_mode / geoip_countries
-	stageZeroGeoIPCrawler                          // geoip_crawler_exempt / geoip_crawler_engines
-	stageZeroHuman                                 // human_verify_* 五列 + cc_*（阶段 2 CC 防护专属）
-	stageZeroBlockPageAll                          // block_page_id + block_status_code
-	stageZeroTrustDetection                        // trust_detection（stage0 专属）
+	stageZeroModeOff         stageZeroFamily = iota // mode → off（阶段 0/1/2 无 WAF 引擎面）
+	stageZeroCRSText                                // crs_rule_groups / crs_excluded_rules / custom_rules
+	stageZeroWAFFlags                               // waf_check_response / log_request_body
+	stageZeroIPACL                                  // ip_acl_enabled / list / list_refs
+	stageZeroIPWhitelist                            // ip_whitelist_enabled / list / refs
+	stageZeroIPBlacklist                            // ip_blacklist
+	stageZeroGeoIP                                  // geoip_mode / geoip_countries
+	stageZeroGeoIPCrawler                           // geoip_crawler_exempt / geoip_crawler_engines
+	stageZeroHuman                                  // human_verify_* 五列 + cc_*（阶段 2 CC 防护专属）
+	stageZeroBlockPageAll                           // block_page_id + block_status_code
+	stageZeroTrustDetection                         // trust_detection（stage0 专属）
+	stageZeroResponseHeaders                        // response_headers_*（响应安全头策略专属）
 )
 
 // outOfStageZeroFamilies 返回该阶段必须归零的字段族——矩阵唯一出处
@@ -7040,17 +7495,19 @@ func outOfStageZeroFamilies(policyType string) []stageZeroFamily {
 	policyType = models.NormalizePolicyType(policyType)
 	switch policyType {
 	case models.PolicyTypeStage0:
-		return []stageZeroFamily{stageZeroModeOff, stageZeroCRSText, stageZeroWAFFlags, stageZeroIPACL, stageZeroIPBlacklist, stageZeroGeoIP, stageZeroGeoIPCrawler, stageZeroBlockPageAll, stageZeroHuman}
+		return []stageZeroFamily{stageZeroModeOff, stageZeroCRSText, stageZeroWAFFlags, stageZeroIPACL, stageZeroIPBlacklist, stageZeroGeoIP, stageZeroGeoIPCrawler, stageZeroBlockPageAll, stageZeroHuman, stageZeroResponseHeaders}
 	case models.PolicyTypeStage1:
-		return []stageZeroFamily{stageZeroModeOff, stageZeroCRSText, stageZeroWAFFlags, stageZeroIPWhitelist, stageZeroTrustDetection, stageZeroHuman}
+		return []stageZeroFamily{stageZeroModeOff, stageZeroCRSText, stageZeroWAFFlags, stageZeroIPWhitelist, stageZeroTrustDetection, stageZeroHuman, stageZeroResponseHeaders}
 	case models.PolicyTypeStage2:
 		// CC 防护：突刺/4xx/多UA 阈值、人机挑战与豁免保留；挑战页沿用策略
 		// block_page_id（2026-09-25 用户裁定可配），故拦截页/状态码不归零。
-		return []stageZeroFamily{stageZeroModeOff, stageZeroCRSText, stageZeroWAFFlags, stageZeroIPACL, stageZeroIPWhitelist, stageZeroIPBlacklist, stageZeroGeoIP, stageZeroGeoIPCrawler, stageZeroTrustDetection}
+		return []stageZeroFamily{stageZeroModeOff, stageZeroCRSText, stageZeroWAFFlags, stageZeroIPACL, stageZeroIPWhitelist, stageZeroIPBlacklist, stageZeroGeoIP, stageZeroGeoIPCrawler, stageZeroTrustDetection, stageZeroResponseHeaders}
 	case models.PolicyTypeStage3:
 		// 内容防护（WAF）：保留 mode/CRS/自定义规则/拦截页；人机、CC、
 		// 名单、地域、信任检测全部归零。
-		return []stageZeroFamily{stageZeroIPACL, stageZeroIPWhitelist, stageZeroIPBlacklist, stageZeroGeoIP, stageZeroGeoIPCrawler, stageZeroTrustDetection, stageZeroHuman}
+		return []stageZeroFamily{stageZeroIPACL, stageZeroIPWhitelist, stageZeroIPBlacklist, stageZeroGeoIP, stageZeroGeoIPCrawler, stageZeroTrustDetection, stageZeroHuman, stageZeroResponseHeaders}
+	case models.PolicyTypeResponseHeaders:
+		return []stageZeroFamily{stageZeroModeOff, stageZeroCRSText, stageZeroWAFFlags, stageZeroIPACL, stageZeroIPWhitelist, stageZeroIPBlacklist, stageZeroGeoIP, stageZeroGeoIPCrawler, stageZeroBlockPageAll, stageZeroTrustDetection, stageZeroHuman}
 	}
 	return nil
 }
@@ -7134,6 +7591,11 @@ func applyStageZerosToCreate(req *models.CreateSecurityPolicyRequest, policyType
 			req.BlockPageID, req.BlockStatusCode, req.BlockResponseMode = 0, 0, ""
 		case stageZeroTrustDetection:
 			req.TrustDetection = false
+		case stageZeroResponseHeaders:
+			req.ResponseHeadersXContentTypeOptions, req.ResponseHeadersReferrerPolicy, req.ResponseHeadersXFrameOptions = models.SecurityHeadersOff, models.SecurityHeadersOff, models.SecurityHeadersOff
+			req.ResponseHeadersHSTSEnabled, req.ResponseHeadersHSTSMaxAge, req.ResponseHeadersHSTSIncludeSubdomains = false, 0, false
+			req.ResponseHeadersCSPMode, req.ResponseHeadersCSPValue = models.SecurityHeadersOff, ""
+			req.ResponseHeadersCSPTemplate, req.ResponseHeadersCSPConfig = models.ResponseHeadersCSPTemplateCustom, "{}"
 		}
 	}
 	// 无自定义页面时状态码不被渲染消费；写侧归一，避免 UI 宣称生效
@@ -7183,6 +7645,11 @@ func applyStageZerosToUpdate(req *models.UpdateSecurityPolicyRequest, policyType
 			req.BlockPageID, req.BlockStatusCode, req.BlockResponseMode = new(0), new(0), new("")
 		case stageZeroTrustDetection:
 			req.TrustDetection = new(false)
+		case stageZeroResponseHeaders:
+			req.ResponseHeadersXContentTypeOptions, req.ResponseHeadersReferrerPolicy, req.ResponseHeadersXFrameOptions = new(models.SecurityHeadersOff), new(models.SecurityHeadersOff), new(models.SecurityHeadersOff)
+			req.ResponseHeadersHSTSEnabled, req.ResponseHeadersHSTSMaxAge, req.ResponseHeadersHSTSIncludeSubdomains = new(false), new(0), new(false)
+			req.ResponseHeadersCSPMode, req.ResponseHeadersCSPValue = new(models.SecurityHeadersOff), new("")
+			req.ResponseHeadersCSPTemplate, req.ResponseHeadersCSPConfig = new(models.ResponseHeadersCSPTemplateCustom), new("{}")
 		}
 	}
 }
@@ -7210,6 +7677,8 @@ func stageZeroFamilyConflictHint(f stageZeroFamily) string {
 		return "保留检测记录（trust_detection）"
 	case stageZeroHuman:
 		return "人机验证/CC 防护（human_verify_*/cc_*）"
+	case stageZeroResponseHeaders:
+		return "响应安全头（response_headers_*）"
 	}
 	return ""
 }
@@ -7223,6 +7692,8 @@ func stageZeroFamilyOwnerStage(f stageZeroFamily) string {
 		return "0"
 	case stageZeroHuman:
 		return "2"
+	case stageZeroResponseHeaders:
+		return "response_headers"
 	}
 	return "3" // WAF 族（mode/CRS/WAF flags）归属阶段 3（内容防护）
 }
@@ -7289,6 +7760,16 @@ func updateOutOfStageConflict(req *models.UpdateSecurityPolicyRequest, policyTyp
 			return req.GeoIPCrawlerExempt != nil && *req.GeoIPCrawlerExempt
 		case stageZeroTrustDetection:
 			return req.TrustDetection != nil && *req.TrustDetection
+		case stageZeroResponseHeaders:
+			activeStr := func(p *string, zero string) bool { return p != nil && *p != "" && *p != zero }
+			activeBool := func(p *bool) bool { return p != nil && *p }
+			return activeStr(req.ResponseHeadersXContentTypeOptions, models.SecurityHeadersOff) ||
+				activeStr(req.ResponseHeadersReferrerPolicy, models.SecurityHeadersOff) || activeStr(req.ResponseHeadersXFrameOptions, models.SecurityHeadersOff) ||
+				activeBool(req.ResponseHeadersHSTSEnabled) || (req.ResponseHeadersHSTSMaxAge != nil && *req.ResponseHeadersHSTSMaxAge != 0) ||
+				activeBool(req.ResponseHeadersHSTSIncludeSubdomains) || activeStr(req.ResponseHeadersCSPMode, models.SecurityHeadersOff) ||
+				(req.ResponseHeadersCSPValue != nil && *req.ResponseHeadersCSPValue != "") ||
+				activeStr(req.ResponseHeadersCSPTemplate, models.ResponseHeadersCSPTemplateCustom) ||
+				(req.ResponseHeadersCSPConfig != nil && strings.TrimSpace(*req.ResponseHeadersCSPConfig) != "" && strings.TrimSpace(*req.ResponseHeadersCSPConfig) != "{}")
 		case stageZeroHuman:
 			// 人机/CC 族「显式生效」= 任一字段偏离阶段零值（off/slider/[] 与
 			// false/false/challenge/0；数值字段的零值锚=治理常量

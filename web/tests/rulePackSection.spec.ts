@@ -129,7 +129,7 @@ test('接线：目录与授权来自 GET /license（commercial_waf 特性位）�
   const src = view()
   assert.ok(src.includes("request.get<APIResponse<LicenseOverview>>('/license', { silent: true })"))
   assert.ok(src.includes("rulePackLicensed.value = licenseFeatureEnabled(res.data, 'commercial_waf')"))
-  assert.ok(src.includes("rulePackCloudFeedLicensed.value = licenseFeatureEnabled(res.data, 'commercial_ip')"))
+  assert.ok(!src.includes('rulePackCloudFeedLicensed'), 'Lazy 云端名单授权不再残留在商业 WAF 规则包授权接线中')
   assert.ok(src.includes("t('app.security.policies.waf.managedRulePackTip')"), '编辑面必须说明组/单规则、仅检测、逐规则排除与元数据边界')
 })
 
@@ -152,7 +152,7 @@ test('接线：打开编辑从详情的 rule_pack_refs 初始化，复位表单�
   const src = view()
   assert.ok(src.includes('initRulePackEditor(d.rule_pack_refs ?? [])'), '编辑态由详情回带初始化')
   assert.match(src, /const resetForm = \(\) => \{\s*form\.value = defaultForm\(\)\s*initRulePackEditor\(\[\]\)/, '新建/复位清空选择')
-  assert.match(src, /interface PolicyDetail \{[^\n]*rule_pack_refs\?: RulePackSelection\[\]/, '详情契约携带 rule_pack_refs')
+  assert.match(src, /interface PolicyDetail extends ResponseHeadersPolicyData \{[^\n]*rule_pack_refs\?: RulePackSelection\[\]/, '详情契约在响应字段扩展之外继续携带 rule_pack_refs')
 })
 
 test('跨栈：端点、策略列与渲染钩子都在后端存在', () => {

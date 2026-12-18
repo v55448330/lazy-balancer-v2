@@ -223,7 +223,9 @@ test('零外部消费的符号不得再导出（导出面 = 消费面）', () =>
     ['src/utils/restart.ts', 'RestartServiceOptions'],
     ['src/utils/securityLibraries.ts', 'LibraryTagType'],
     ['src/utils/securityLibraries.ts', 'LibrarySummary'],
-    ['src/utils/securityLibraries.ts', 'LibraryHealthTag'],
+    // LibraryHealthTag 自规则集卡头标签起有跨组件消费方（SecurityRuleSets 上报、
+    // SecurityRules 接收），按「导出面 = 消费面」具名导出；是否仍有消费方由
+    // exportSurface 守卫继续校验，不再列入本零消费清单。
     ['src/utils/securityStages.ts', 'RuleStagePages'],
     ['src/utils/securityStages.ts', 'StageRow'],
     ['src/utils/securityStages.ts', 'StageDetailEntry'],

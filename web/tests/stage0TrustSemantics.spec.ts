@@ -17,16 +17,25 @@ import zhViews from '../src/locales/zh/views.ts'
 test('stage0 信任释义：流程弹框/阶段投影语义锚跨文件一致；向导三句为直白文案', () => {
   // 2026-11-30 用户裁定：向导里的 trustTip/detectOn/detectOff 改为直白文案（用户：“AI 味过重、
   // 看不懂”），不再承担术语锚；流程弹框脚注与阶段投影两处仍钉核心语义短语。
-  const variants: Array<{ source: string; path: string; value: string }> = [
-    { source: 'zh/rules.ts', path: 'app.rules.flow.trustModeHttpNote', value: zhRules.app.rules.flow.trustModeHttpNote },
-    { source: 'zh/views.ts', path: 'app.views.stages.footnote1TrustBound', value: zhViews.app.views.stages.footnote1TrustBound },
+  const variants: Array<{ source: string; path: string; value: string; anchors: string[] }> = [
+    {
+      source: 'zh/security.ts',
+      path: 'app.security.policies.responseHeaders.flowTrustRequestNote',
+      value: zhSecurity.app.security.policies.responseHeaders.flowTrustRequestNote,
+      anchors: ['只跳过请求安全阶段', '响应安全头策略仍应用'],
+    },
+    {
+      source: 'zh/views.ts',
+      path: 'app.views.stages.footnote1TrustBound',
+      value: zhViews.app.views.stages.footnote1TrustBound,
+      anchors: ['独立轻量检测事务', '跳过本段与全部安全阶段'],
+    },
   ]
-  for (const { source, path, value } of variants) {
+  for (const { source, path, value, anchors } of variants) {
     assert.equal(typeof value, 'string', `${source}#${path} 缺词条（键路径漂移）`)
-    assert.ok(value.includes('独立轻量检测事务'), `${source}#${path} 缺语义锚「独立轻量检测事务」`)
-    const skipsAll = value.includes('跳过全部') || value.includes('跳过本段与全部安全阶段')
-    assert.ok(skipsAll, `${source}#${path} 缺跳过语义锚`)
+    for (const anchor of anchors) assert.ok(value.includes(anchor), `${source}#${path} 缺语义锚「${anchor}」`)
   }
+  assert.ok(zhRules.app.rules.flow.trustModeTcpNote.includes('命中产检测事件'), 'TCP 信任保留检测说明不得随 HTTP 收窄而丢失')
   const stage0 = zhSecurity.app.security.policies.stage0
   const wizard: Array<[string, string, RegExp]> = [
     ['trustTip', stage0.trustTip, /直接放行.*不经过 IP 访问控制、CC 防护和 WAF 检测/],

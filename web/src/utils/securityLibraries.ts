@@ -117,7 +117,7 @@ export const summarizeLibrarySources = (
   }
 }
 
-interface LibraryHealthTag {
+export interface LibraryHealthTag {
   readonly label: string
   /** 语义色调（StatusTag 的 tone；字段名与 el-tag 的 type 解耦）。 */
   readonly tone: LibraryTagType

@@ -194,8 +194,8 @@ func TestApplyDefaultSecurityPolicies_legacyResponseNameRenamedOnly(t *testing.T
 	if err := database.QueryRow(`SELECT COUNT(*) FROM security_policies WHERE COALESCE(is_default_policy,0)=1`).Scan(&total); err != nil {
 		t.Fatalf("count default policies: %v", err)
 	}
-	if total != 8 {
-		t.Fatalf("默认策略数=%d want 8（改名不得重复创建）", total)
+	if total != 9 {
+		t.Fatalf("默认策略数=%d want 9（改名不得重复创建）", total)
 	}
 }
 

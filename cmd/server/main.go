@@ -272,9 +272,6 @@ func run() error {
 	// 派生面含 Coraza 审计日志路径——目录创建必须排在其后，否则
 	// 自定义 data_dir 下仍会去建 /app/logs/waf-audit 并漏建真实目录。
 	services.ConfigureWafDirs(cfg.DataDir)
-	if err := services.MigrateLazyIPFeedEnableDefault(); err != nil {
-		return startupFailed(fmt.Errorf("migrate lazy IP feed enable default: %w", err))
-	}
 	// 审计日志目录必须在首次 ApplyConfigOnStartup
 	// 前保证存在——coraza NewWAF 时 OpenFile 不建父目录,缺失=/load 拒收。
 	// 级别为 error（与相邻的 IP 名单目录同口径）：同一类前置依赖、同一失败

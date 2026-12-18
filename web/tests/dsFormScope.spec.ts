@@ -40,7 +40,7 @@ interface NoteHit {
   line: number
   block: boolean
   scope: string | null
-  inFormItem: boolean
+  inFieldScope: boolean
 }
 
 /** 逐行扫描 SFC 模板，返回所有 FormNote 开标签及其 el-form-item 嵌套深度。 */
@@ -50,10 +50,13 @@ const scanNotes = (): NoteHit[] => {
     const text = code(file)
     const lines = text.split('\n')
     let depth = 0
+    let formRowDepth = 0
+    let formRowBelowDepth = 0
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!
       const opens = (line.match(/<el-form-item\b/g) ?? []).length
       const closes = (line.match(/<\/el-form-item>/g) ?? []).length
+      if (formRowDepth > 0 && line.includes('<template #below')) formRowBelowDepth++
       if (line.includes('<FormNote')) {
         // 收集跨行开标签的属性（这些 FormNote 都是少量属性，最多 4 行）
         let tag = line
@@ -66,11 +69,13 @@ const scanNotes = (): NoteHit[] => {
             line: i + 1,
             block: /\bblock\b/.test(head),
             scope: scopeMatch ? scopeMatch[1]! : null,
-            inFormItem: depth > 0,
+            inFieldScope: depth > 0 || formRowBelowDepth > 0,
           })
         }
       }
+      if (formRowBelowDepth > 0 && line.includes('</template>')) formRowBelowDepth--
       depth += opens - closes
+      formRowDepth += (line.match(/<FormRow\b/g) ?? []).length - (line.match(/<\/FormRow>/g) ?? []).length
     }
   }
   return hits
@@ -81,8 +86,8 @@ test('DS-NS-1/2：说明块作用域显式且与所在位置一致', () => {
   assert.ok(notes.length >= 40, `FormNote block 用例过少（${notes.length}），扫描逻辑可能失效`)
   const bad: string[] = []
   for (const n of notes.filter((x) => x.block)) {
-    if (n.inFormItem && n.scope !== 'field') bad.push(`${n.file}:${n.line} 位于 el-form-item 内的说明块必须 scope="field"（现为 ${n.scope ?? '默认 section'}）`)
-    if (!n.inFormItem && n.scope === 'field') bad.push(`${n.file}:${n.line} 分区级位置的说明块不得写 scope="field"`)
+    if (n.inFieldScope && n.scope !== 'field') bad.push(`${n.file}:${n.line} 位于 el-form-item 或 FormRow #below 内的说明块必须 scope="field"（现为 ${n.scope ?? '默认 section'}）`)
+    if (!n.inFieldScope && n.scope === 'field') bad.push(`${n.file}:${n.line} 分区级位置的说明块不得写 scope="field"`)
   }
   assert.deepEqual(bad, [], `说明块作用域违例：\n${bad.join('\n')}`)
 })

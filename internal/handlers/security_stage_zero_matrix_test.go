@@ -53,6 +53,16 @@ var stageZeroMatrixFields = []string{
 	"block_status_code",
 	"block_response_mode",
 	"trust_detection",
+	"response_headers_x_content_type_options",
+	"response_headers_referrer_policy",
+	"response_headers_x_frame_options",
+	"response_headers_hsts_enabled",
+	"response_headers_hsts_max_age",
+	"response_headers_hsts_include_subdomains",
+	"response_headers_csp_mode",
+	"response_headers_csp_value",
+	"response_headers_csp_template",
+	"response_headers_csp_config",
 }
 
 // stageZeroExemptFields 不参与阶段归零矩阵的指针字段（豁免理由必须登记，
@@ -135,6 +145,9 @@ func stageZeroStringZero(tag, value string) bool {
 	if tag == "cc_trigger_action" {
 		return value == "challenge"
 	}
+	if strings.HasPrefix(tag, "response_headers_") {
+		return value == "off" || value == "custom" || value == "{}"
+	}
 	return value == "[]"
 }
 
@@ -175,7 +188,7 @@ func stageZeroManagedFields(tt reflect.Type) []reflect.StructField {
 func TestStageZeroMatrix_createUpdateParity(t *testing.T) {
 	stages := []string{
 		models.PolicyTypeStage0, models.PolicyTypeStage1,
-		models.PolicyTypeStage2, models.PolicyTypeStage4,
+		models.PolicyTypeStage2, models.PolicyTypeStage3, models.PolicyTypeStage4, models.PolicyTypeResponseHeaders,
 	}
 	for _, stage := range stages {
 		t.Run(stage, func(t *testing.T) {
@@ -218,7 +231,7 @@ func TestStageZeroMatrix_createUpdateParity(t *testing.T) {
 func TestStageZeroMatrix_zeroPointersAreDistinct(t *testing.T) {
 	stages := []string{
 		models.PolicyTypeStage0, models.PolicyTypeStage1,
-		models.PolicyTypeStage2, models.PolicyTypeStage4,
+		models.PolicyTypeStage2, models.PolicyTypeStage3, models.PolicyTypeStage4, models.PolicyTypeResponseHeaders,
 	}
 	for _, stage := range stages {
 		t.Run(stage, func(t *testing.T) {
@@ -273,6 +286,11 @@ func TestStageZeroMatrix_keepsInStageFields(t *testing.T) {
 		{models.PolicyTypeStage4, "ip_acl_enabled", true},
 		{models.PolicyTypeStage4, "cc_trigger_action", true},
 		{models.PolicyTypeStage4, "cc_queue_wait_sec", true},
+		{models.PolicyTypeStage4, "response_headers_x_content_type_options", true},
+		{models.PolicyTypeResponseHeaders, "response_headers_x_content_type_options", false},
+		{models.PolicyTypeResponseHeaders, "response_headers_csp_config", false},
+		{models.PolicyTypeResponseHeaders, "mode", true},
+		{models.PolicyTypeResponseHeaders, "ip_acl_enabled", true},
 	}
 	for _, tc := range cases {
 		createReq := pollutedCreateRequest()
@@ -291,82 +309,91 @@ func TestStageZeroMatrix_keepsInStageFields(t *testing.T) {
 func pollutedCreateRequest() models.CreateSecurityPolicyRequest {
 	yes := true
 	return models.CreateSecurityPolicyRequest{
-		Name:                 "p",
-		Mode:                 "blocking",
-		IPACLMode:            "deny",
-		IPACLList:            `["10.0.0.0/8"]`,
-		IPACLListRefs:        `[1]`,
-		IPACLEnabled:         true,
-		IPWhitelist:          `["192.168.1.1"]`,
-		IPWhitelistRefs:      `[2]`,
-		IPWhitelistEnabled:   &yes,
-		IPBlacklist:          `["203.0.113.9"]`,
-		CRSRuleGroups:        `[942]`,
-		CRSExcludedRules:     `[942100]`,
-		CustomRules:          `[1]`,
-		BlockPageID:          3,
-		BlockStatusCode:      403,
-		GeoIPCountries:       `["CN"]`,
-		GeoIPMode:            "deny",
-		GeoIPCrawlerExempt:   true,
-		GeoIPCrawlerEngines:  `["googlebot"]`,
-		WAFCheckResponse:     true,
-		LogRequestBody:       true,
-		TrustDetection:       true,
-		BlockResponseMode:    "json",
-		HumanVerifyMode:      "force",
-		HumanVerifyType:      "slider",
-		HumanVerifyTTL:       45,
-		HumanExemptPaths:     `["/health"]`,
-		CCDetectEnabled:      true,
-		CCRPSLimit:           40,
-		CCRPSWindow:          10,
-		CC4xxRatio:           new(70),
-		CCSessionAnomaly:     true,
-		CCSessionUAThreshold: 5,
-		CCTriggerAction:      "queue",
-		CCQueueWaitSec:       7,
+		Name:                               "p",
+		Mode:                               "blocking",
+		IPACLMode:                          "deny",
+		IPACLList:                          `["10.0.0.0/8"]`,
+		IPACLListRefs:                      `[1]`,
+		IPACLEnabled:                       true,
+		IPWhitelist:                        `["192.168.1.1"]`,
+		IPWhitelistRefs:                    `[2]`,
+		IPWhitelistEnabled:                 &yes,
+		IPBlacklist:                        `["203.0.113.9"]`,
+		CRSRuleGroups:                      `[942]`,
+		CRSExcludedRules:                   `[942100]`,
+		CustomRules:                        `[1]`,
+		BlockPageID:                        3,
+		BlockStatusCode:                    403,
+		GeoIPCountries:                     `["CN"]`,
+		GeoIPMode:                          "deny",
+		GeoIPCrawlerExempt:                 true,
+		GeoIPCrawlerEngines:                `["googlebot"]`,
+		WAFCheckResponse:                   true,
+		LogRequestBody:                     true,
+		TrustDetection:                     true,
+		BlockResponseMode:                  "json",
+		HumanVerifyMode:                    "force",
+		HumanVerifyType:                    "slider",
+		HumanVerifyTTL:                     45,
+		HumanExemptPaths:                   `["/health"]`,
+		CCDetectEnabled:                    true,
+		CCRPSLimit:                         40,
+		CCRPSWindow:                        10,
+		CC4xxRatio:                         new(70),
+		CCSessionAnomaly:                   true,
+		CCSessionUAThreshold:               5,
+		CCTriggerAction:                    "queue",
+		CCQueueWaitSec:                     7,
+		ResponseHeadersXContentTypeOptions: "nosniff", ResponseHeadersReferrerPolicy: "no-referrer", ResponseHeadersXFrameOptions: "DENY",
+		ResponseHeadersHSTSEnabled: true, ResponseHeadersHSTSMaxAge: 3600, ResponseHeadersHSTSIncludeSubdomains: true,
+		ResponseHeadersCSPMode: "report-only", ResponseHeadersCSPValue: "default-src 'self'",
+		ResponseHeadersCSPTemplate: "general", ResponseHeadersCSPConfig: `{"defaultSrc":["self"]}`,
 	}
 }
 
 func pollutedUpdateRequest() models.UpdateSecurityPolicyRequest {
 	c := pollutedCreateRequest()
 	return models.UpdateSecurityPolicyRequest{
-		Name:                 &c.Name,
-		Mode:                 &c.Mode,
-		IPACLMode:            &c.IPACLMode,
-		IPACLList:            &c.IPACLList,
-		IPACLListRefs:        &c.IPACLListRefs,
-		IPACLEnabled:         &c.IPACLEnabled,
-		IPWhitelist:          &c.IPWhitelist,
-		IPWhitelistRefs:      &c.IPWhitelistRefs,
-		IPWhitelistEnabled:   c.IPWhitelistEnabled,
-		IPBlacklist:          &c.IPBlacklist,
-		CRSRuleGroups:        &c.CRSRuleGroups,
-		CRSExcludedRules:     &c.CRSExcludedRules,
-		CustomRules:          &c.CustomRules,
-		BlockPageID:          &c.BlockPageID,
-		BlockStatusCode:      &c.BlockStatusCode,
-		GeoIPCountries:       &c.GeoIPCountries,
-		GeoIPMode:            &c.GeoIPMode,
-		GeoIPCrawlerExempt:   &c.GeoIPCrawlerExempt,
-		GeoIPCrawlerEngines:  &c.GeoIPCrawlerEngines,
-		WAFCheckResponse:     &c.WAFCheckResponse,
-		LogRequestBody:       &c.LogRequestBody,
-		TrustDetection:       &c.TrustDetection,
-		BlockResponseMode:    &c.BlockResponseMode,
-		HumanVerifyMode:      &c.HumanVerifyMode,
-		HumanVerifyType:      &c.HumanVerifyType,
-		HumanVerifyTTL:       &c.HumanVerifyTTL,
-		HumanExemptPaths:     &c.HumanExemptPaths,
-		CCDetectEnabled:      &c.CCDetectEnabled,
-		CCRPSLimit:           &c.CCRPSLimit,
-		CCRPSWindow:          &c.CCRPSWindow,
-		CC4xxRatio:           c.CC4xxRatio,
-		CCSessionAnomaly:     &c.CCSessionAnomaly,
-		CCSessionUAThreshold: &c.CCSessionUAThreshold,
-		CCTriggerAction:      &c.CCTriggerAction,
-		CCQueueWaitSec:       &c.CCQueueWaitSec,
+		Name:                               &c.Name,
+		Mode:                               &c.Mode,
+		IPACLMode:                          &c.IPACLMode,
+		IPACLList:                          &c.IPACLList,
+		IPACLListRefs:                      &c.IPACLListRefs,
+		IPACLEnabled:                       &c.IPACLEnabled,
+		IPWhitelist:                        &c.IPWhitelist,
+		IPWhitelistRefs:                    &c.IPWhitelistRefs,
+		IPWhitelistEnabled:                 c.IPWhitelistEnabled,
+		IPBlacklist:                        &c.IPBlacklist,
+		CRSRuleGroups:                      &c.CRSRuleGroups,
+		CRSExcludedRules:                   &c.CRSExcludedRules,
+		CustomRules:                        &c.CustomRules,
+		BlockPageID:                        &c.BlockPageID,
+		BlockStatusCode:                    &c.BlockStatusCode,
+		GeoIPCountries:                     &c.GeoIPCountries,
+		GeoIPMode:                          &c.GeoIPMode,
+		GeoIPCrawlerExempt:                 &c.GeoIPCrawlerExempt,
+		GeoIPCrawlerEngines:                &c.GeoIPCrawlerEngines,
+		WAFCheckResponse:                   &c.WAFCheckResponse,
+		LogRequestBody:                     &c.LogRequestBody,
+		TrustDetection:                     &c.TrustDetection,
+		BlockResponseMode:                  &c.BlockResponseMode,
+		HumanVerifyMode:                    &c.HumanVerifyMode,
+		HumanVerifyType:                    &c.HumanVerifyType,
+		HumanVerifyTTL:                     &c.HumanVerifyTTL,
+		HumanExemptPaths:                   &c.HumanExemptPaths,
+		CCDetectEnabled:                    &c.CCDetectEnabled,
+		CCRPSLimit:                         &c.CCRPSLimit,
+		CCRPSWindow:                        &c.CCRPSWindow,
+		CC4xxRatio:                         c.CC4xxRatio,
+		CCSessionAnomaly:                   &c.CCSessionAnomaly,
+		CCSessionUAThreshold:               &c.CCSessionUAThreshold,
+		CCTriggerAction:                    &c.CCTriggerAction,
+		CCQueueWaitSec:                     &c.CCQueueWaitSec,
+		ResponseHeadersXContentTypeOptions: &c.ResponseHeadersXContentTypeOptions, ResponseHeadersReferrerPolicy: &c.ResponseHeadersReferrerPolicy,
+		ResponseHeadersXFrameOptions: &c.ResponseHeadersXFrameOptions, ResponseHeadersHSTSEnabled: &c.ResponseHeadersHSTSEnabled,
+		ResponseHeadersHSTSMaxAge: &c.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: &c.ResponseHeadersHSTSIncludeSubdomains,
+		ResponseHeadersCSPMode: &c.ResponseHeadersCSPMode, ResponseHeadersCSPValue: &c.ResponseHeadersCSPValue,
+		ResponseHeadersCSPTemplate: &c.ResponseHeadersCSPTemplate, ResponseHeadersCSPConfig: &c.ResponseHeadersCSPConfig,
 	}
 }
 

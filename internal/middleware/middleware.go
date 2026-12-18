@@ -1072,6 +1072,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.PUT("/license/crowd-telemetry", h.LicenseCrowdTelemetry)
 				admin.GET("/license/crowd-consent", h.LicenseCrowdConsent)
 				admin.POST("/license/sync", h.LicenseSync)
+				admin.PUT("/license/managed-defense/auto-update", h.LicenseManagedDefenseAutoUpdate)
 
 				// Cloud backup (professional edition): the node encrypts the
 				// export before upload; restore decrypts locally and reuses the
@@ -1287,6 +1288,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				business.GET("/security/ip2region/regions", h.GetIP2RegionRegions)
 				business.GET("/security/ip2region/update/status", h.GetIP2RegionUpdateStatus)
 				business.GET("/security/ip2region/update/logs", h.GetIP2RegionUpdateLogs)
+				business.GET("/security/threat-lists/builtin", h.ListBuiltinThreatLists)
 				business.GET("/security/threat-lib", h.GetThreatLib)
 				business.GET("/security/threat-lib/update/status", h.GetThreatLibUpdateStatus)
 				business.GET("/security/threat-lib/update/logs", h.GetThreatLibUpdateLogs)

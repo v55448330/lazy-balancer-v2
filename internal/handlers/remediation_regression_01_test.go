@@ -326,6 +326,8 @@ func fieldToColumn(field string) string {
 	field = strings.ReplaceAll(field, "CRS", "Crs")
 	field = strings.ReplaceAll(field, "RPS", "Rps")
 	field = strings.ReplaceAll(field, "TTL", "Ttl")
+	field = strings.ReplaceAll(field, "HSTS", "Hsts")
+	field = strings.ReplaceAll(field, "CSP", "Csp")
 	field = strings.ReplaceAll(field, "CC", "Cc")
 	field = strings.ReplaceAll(field, "Cc4xx", "Cc_4xx") // 数字段边界（cc_4xx_ratio）
 	field = strings.ReplaceAll(field, "ACL", "Acl")

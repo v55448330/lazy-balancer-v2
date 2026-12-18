@@ -1,4 +1,4 @@
-// 授权云弹框、托管防护状态与全局 IP 情报的跨栈呈现守卫（DESIGN_SPEC §27.47）。
+// 授权云弹框、托管防护状态与逐策略 Lazy 地址引用的跨栈呈现守卫。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -22,8 +22,8 @@ const overview = (): LicenseOverview => ({
   rule_packs: [], manifest_key_configured: true, cloud_url: '', cloud_opt_in: false,
   managed_defense: {
     policy_version: 'mds-1',
-    rule_packs: { version: 'pack-a@1', last_known_good_version: 'pack-a@1', error_code: 'sync_failed' },
-    ip_feed: { version: 'feed-v1', last_known_good_version: 'feed-v1' },
+    rule_packs: { version: 'pack-a@1', last_known_good_version: 'pack-a@1', error_code: 'sync_failed', auto_update: true, auto_update_known: true },
+    ip_feed: { version: 'feed-v1', last_known_good_version: 'feed-v1', auto_update: false, auto_update_known: true },
   },
 })
 
@@ -57,15 +57,15 @@ test('授权与云服务分框，保留激活、隐私共享、八项目录和�
   assert.match(src, /emit\('crowd-view-consent'\)/)
 })
 
-test('策略和库 UI 消费 feature_catalog 并说明全局 IP、逐规则信任与元数据边界', () => {
+test('策略和库 UI 消费 feature_catalog，Lazy 地址只进入当前策略 deny refs', () => {
   const policies = code('src/views/security/SecurityPolicies.vue')
   assert.match(policies, /licenseFeatureEnabled\(res\.data, 'commercial_waf'\)/)
-  assert.match(policies, /licenseFeatureEnabled\(res\.data, 'commercial_ip'\)/)
   assert.match(policies, /managedRulePackTip/)
-  assert.match(policies, /<LazyIPFeedControl/)
-  const ipFeedControl = code('src/components/security/LazyIPFeedControl.vue')
-  assert.match(ipFeedControl, /managed-ip-feed-status/)
-  assert.match(ipFeedControl, /cloudFeedLine/)
+  assert.match(policies, /<LazyAddressReferenceSelector/)
+  assert.match(policies, /v-model="ipACLListRefs"/)
+  const selector = code('src/components/security/LazyAddressReferenceSelector.vue')
+  assert.match(selector, /lazy-address-reference-selector/)
+  assert.match(selector, /mode === 'deny'/)
   assert.match(policies, /rulePackDetectionOnly/)
   assert.match(policies, /rulePackExclusions/)
   assert.doesNotMatch(policies, /SecRule|directives/)
@@ -90,7 +90,7 @@ test('商业 umbrella 统一命名与稳定任务 key 有双语词条', () => {
 
 test('§27.47 条款与守卫同时存在', () => {
   const spec = code('DESIGN_SPEC.md')
-  for (const id of ['DS-P-12', 'DS-LIC-1', 'DS-PRIV-1', 'DS-MD-1', 'DS-LIB-2', 'DS-IPG-1']) {
+  for (const id of ['DS-P-12', 'DS-LIC-1', 'DS-PRIV-1', 'DS-MD-1', 'DS-LIB-2']) {
     assert.ok(spec.includes(id), `设计规范缺 ${id}`)
   }
 })

@@ -409,6 +409,7 @@ export const securityTestOutcomeTone = (outcome: string): Tone => {
       return 'warning'
     case 'passed':
     case 'trusted':
+    case 'will_set':
       return 'success'
     default:
       return 'info'
@@ -424,7 +425,11 @@ export const securityTestStatusTone = (status: string): Tone => {
     case 'allowed':
       return 'warning'
     case 'miss':
+    case 'will_set':
+    case 'observed':
       return 'success'
+    case 'not_observed':
+      return 'warning'
     default:
       return 'info'
   }

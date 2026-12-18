@@ -303,10 +303,11 @@ func siteTestWriteError(c *gin.Context, err error) {
 // securityTestRealPolicy 真实请求里一条策略的结果。线上执行的是规则绑定的全部
 // 策略：有所选之外策略的事件也一并列出（否则被未勾选的策略拦截时界面无从解释）。
 type securityTestRealPolicy struct {
-	PolicyID   int                          `json:"policy_id"`
-	PolicyName string                       `json:"policy_name"`
-	Status     string                       `json:"status"` // hit=有事件；miss=无事件
-	Events     []services.SiteTestEventDesc `json:"events"`
+	PolicyID        int                               `json:"policy_id"`
+	PolicyName      string                            `json:"policy_name"`
+	Status          string                            `json:"status"` // 请求策略 hit/miss；响应策略 observed/not_observed
+	Events          []services.SiteTestEventDesc      `json:"events"`
+	ResponseHeaders []services.SiteTestResponseHeader `json:"response_headers,omitempty"`
 }
 
 type securityTestRealResult struct {
@@ -354,6 +355,22 @@ func (h *Handlers) TestSecurityReal(c *gin.Context) {
 		return
 	}
 	events := pollSiteTestEvents(in.rule.CaddyID, lastID, in.sourceIP, httpRes)
+	selectedPolicies := make(map[int]*models.SecurityPolicy, len(in.policyIDs))
+	responsePolicyIDs := make(map[int]bool)
+	for _, id := range in.policyIDs {
+		p := services.PolicyForSiteTest(id)
+		selectedPolicies[id] = p
+		if p != nil && p.PolicyType == models.PolicyTypeResponseHeaders {
+			responsePolicyIDs[id] = true
+		}
+	}
+	filteredEvents := make([]services.SiteTestEventDesc, 0, len(events))
+	for _, event := range events {
+		if !responsePolicyIDs[event.PolicyID] {
+			filteredEvents = append(filteredEvents, event)
+		}
+	}
+	events = filteredEvents
 	var out securityTestRealResult
 	out.Curl, out.SourceIP, out.Events, out.Policies = curl, in.sourceIP, events, []securityTestRealPolicy{}
 	out.Outcome = siteRealTestOutcome(httpRes, events)
@@ -362,14 +379,31 @@ func (h *Handlers) TestSecurityReal(c *gin.Context) {
 	byPolicy := map[int]int{}
 	for _, id := range in.policyIDs {
 		name := ""
-		if p := services.PolicyForSiteTest(id); p != nil {
+		status := "miss"
+		responseHeaders := []services.SiteTestResponseHeader(nil)
+		if p := selectedPolicies[id]; p != nil {
 			name = p.Name
+			if p.PolicyType == models.PolicyTypeResponseHeaders {
+				managed := p.ResponseHeaderPolicyValues().Normalized().Headers.ManagedHeaders()
+				for _, header := range services.SiteTestObservedResponseHeaders(httpRes.Header) {
+					if _, ok := managed[header.Name]; ok {
+						responseHeaders = append(responseHeaders, header)
+					}
+				}
+				status = services.SiteTestStatusNotObserved
+				if len(responseHeaders) > 0 {
+					status = services.SiteTestStatusObserved
+				}
+			}
 		}
 		byPolicy[id] = len(out.Policies)
-		out.Policies = append(out.Policies, securityTestRealPolicy{PolicyID: id, PolicyName: name, Status: "miss", Events: []services.SiteTestEventDesc{}})
+		out.Policies = append(out.Policies, securityTestRealPolicy{PolicyID: id, PolicyName: name, Status: status, Events: []services.SiteTestEventDesc{}, ResponseHeaders: responseHeaders})
 	}
 	effective := false
 	for _, e := range events {
+		if responsePolicyIDs[e.PolicyID] {
+			continue
+		}
 		if services.SameSiteTestAddr(e.ClientIP, in.sourceIP) {
 			effective = true
 		}
@@ -490,7 +524,7 @@ func policyForSiteTestOptions(policyID int) *securityTestOptionsPolicy {
 	// 阶段归一到四阶段体系：旧值（waf / stage4 等）与空值按内容特征推断，
 	// 界面按阶段分组时不认识的值会让策略从列表里消失
 	switch full.PolicyType {
-	case models.PolicyTypeStage0, models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage3, models.PolicyTypeMixed:
+	case models.PolicyTypeStage0, models.PolicyTypeStage1, models.PolicyTypeStage2, models.PolicyTypeStage3, models.PolicyTypeResponseHeaders, models.PolicyTypeMixed:
 		p.Type = full.PolicyType
 	default:
 		p.Type = models.InferPolicyType(full)

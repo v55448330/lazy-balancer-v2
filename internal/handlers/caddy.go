@@ -406,7 +406,6 @@ func (h *Handlers) GetConfig(c *gin.Context) {
 		       COALESCE(proxy_flush_interval,0) as proxy_flush_interval,
 		       COALESCE(proxy_stream_close_delay,0) as proxy_stream_close_delay,
 		       COALESCE(server_tokens_hidden,FALSE) as server_tokens_hidden,
-		       COALESCE(lazy_ip_feed_enabled,FALSE) as lazy_ip_feed_enabled,
 		       COALESCE(task_log_size_mb,?) as task_log_size_mb,
 		       COALESCE(audit_log_size_mb,?) as audit_log_size_mb,
 		       COALESCE(runtime_log_size_mb,?) as runtime_log_size_mb,
@@ -453,7 +452,7 @@ func (h *Handlers) GetConfig(c *gin.Context) {
 		&cfg.CaddyLogLevel, &cfg.CaddyLogSizeMB,
 		&cfg.RequestBodyMaxSizeMB, &cfg.HTTPReadTimeout, &cfg.HTTPWriteTimeout, &cfg.HTTPIdleTimeout,
 		&cfg.UpstreamKeepaliveTimeout, &cfg.ProxyDialTimeout, &cfg.ProxyResponseHeaderTimeout, &cfg.ProxyReadTimeout, &cfg.ProxyWriteTimeout, &cfg.ProxyStreamTimeout, &cfg.ProxyFlushInterval, &cfg.ProxyStreamCloseDelay,
-		&cfg.ServerTokensHidden, &cfg.LazyIPFeedEnabled, &cfg.TaskLogSizeMB, &cfg.AuditLogSizeMB, &cfg.RuntimeLogSizeMB, &cfg.AccessLogJSON, &cfg.AccessLogFormat, &cfg.AuditRetentionMonths, &cfg.JWTExpireMinutes, &cfg.Timezone, &cfg.GitHubProxyURL, &cfg.GitHubToken, &cfg.MFAWriteGuard, &cfg.MFALockoutEnabled,
+		&cfg.ServerTokensHidden, &cfg.TaskLogSizeMB, &cfg.AuditLogSizeMB, &cfg.RuntimeLogSizeMB, &cfg.AccessLogJSON, &cfg.AccessLogFormat, &cfg.AuditRetentionMonths, &cfg.JWTExpireMinutes, &cfg.Timezone, &cfg.GitHubProxyURL, &cfg.GitHubToken, &cfg.MFAWriteGuard, &cfg.MFALockoutEnabled,
 		&cfg.TrustedProxyEnabled, &cfg.TrustedProxyRanges, &cfg.TrustedProxyRangeRefs, &cfg.TrustedProxyHeaders, &cfg.TrustedProxyStrict,
 		&cfg.ServerMapLat, &cfg.ServerMapLon, &cfg.ThreatScreenMode, &cfg.ThreatTrafficSampleN,
 		&cfg.SecurityEventsRetentionDays, &cfg.SecurityEventsRowCap,
@@ -950,10 +949,6 @@ func (h *Handlers) UpdateConfig(c *gin.Context) {
 		return
 	}
 	committed := false
-	if req.LazyIPFeedEnabled != nil {
-		finishExplicitWrite := services.BeginLazyIPFeedExplicitWrite()
-		defer func() { finishExplicitWrite(committed) }()
-	}
 	defer func() {
 		if !committed {
 			if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
@@ -990,9 +985,6 @@ func (h *Handlers) UpdateConfig(c *gin.Context) {
 				proxy_flush_interval = COALESCE(?, proxy_flush_interval),
 				proxy_stream_close_delay = COALESCE(?, proxy_stream_close_delay),
 				server_tokens_hidden = COALESCE(?, server_tokens_hidden),
-				lazy_ip_feed_enabled = COALESCE(?, lazy_ip_feed_enabled),
-				lazy_ip_feed_enable_migrated = CASE WHEN ? IS NULL THEN lazy_ip_feed_enable_migrated ELSE 1 END,
-				lazy_ip_feed_reset_pending = CASE WHEN ? IS NULL THEN lazy_ip_feed_reset_pending ELSE 0 END,
 				task_log_size_mb = COALESCE(?, task_log_size_mb),
 				audit_log_size_mb = COALESCE(?, audit_log_size_mb),
 				runtime_log_size_mb = COALESCE(?, runtime_log_size_mb),
@@ -1023,7 +1015,7 @@ func (h *Handlers) UpdateConfig(c *gin.Context) {
 		req.CaddyLogLevel, req.CaddyLogSizeMB,
 		req.RequestBodyMaxSizeMB, req.HTTPReadTimeout, req.HTTPWriteTimeout, req.HTTPIdleTimeout,
 		req.UpstreamKeepaliveTimeout, req.ProxyDialTimeout, req.ProxyResponseHeaderTimeout, req.ProxyReadTimeout, req.ProxyWriteTimeout, req.ProxyStreamTimeout, req.ProxyFlushInterval, req.ProxyStreamCloseDelay,
-		req.ServerTokensHidden, req.LazyIPFeedEnabled, req.LazyIPFeedEnabled, req.LazyIPFeedEnabled, req.TaskLogSizeMB, req.AuditLogSizeMB, req.RuntimeLogSizeMB, req.AccessLogJSON, req.AccessLogFormat, req.AccessLogFormat, req.AuditRetentionMonths, req.JWTExpireMinutes, req.Timezone, req.GitHubProxyURL, req.GitHubToken, req.GitHubToken, req.MFAWriteGuard, req.MFALockoutEnabled,
+		req.ServerTokensHidden, req.TaskLogSizeMB, req.AuditLogSizeMB, req.RuntimeLogSizeMB, req.AccessLogJSON, req.AccessLogFormat, req.AccessLogFormat, req.AuditRetentionMonths, req.JWTExpireMinutes, req.Timezone, req.GitHubProxyURL, req.GitHubToken, req.GitHubToken, req.MFAWriteGuard, req.MFALockoutEnabled,
 		req.TrustedProxyEnabled, req.TrustedProxyRanges, req.TrustedProxyRangeRefs, req.TrustedProxyHeaders, req.TrustedProxyStrict,
 		req.ServerMapLat, req.ServerMapLon, req.ThreatScreenMode, req.ThreatTrafficSampleN, req.SecurityEventsRetentionDays, req.SecurityEventsRowCap, req.NotificationDeliveryRetentionDays)
 	if err != nil {

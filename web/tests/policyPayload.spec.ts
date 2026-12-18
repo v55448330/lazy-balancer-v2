@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 
 import { buildPolicyPayload, ccDetectWithoutHumanWarning, challengePageMissingWidget, crawlerExemptionNeedsEngines, type PolicyPayloadInput } from '../src/utils/policyPayload.ts'
 import { repoCode, section } from './_helpers.ts'
+import { defaultResponseHeadersPolicy } from '../src/utils/responseHeadersPolicy.ts'
 
 // 后端请求结构的 json 标签是字段名的唯一权威（UpdateSecurityPolicyRequest）。
 // 载荷键集必须与其中逐项对齐：前端新增/改名而 Go 未收 → 静默丢弃；Go 改名而
@@ -82,8 +83,13 @@ test('载荷字段集与后端 UpdateSecurityPolicyRequest 逐项对表', () => 
   const unknownToGo = payloadKeys.filter((key) => !GO_FIELD_TAGS.includes(key))
   assert.deepEqual(unknownToGo, [], '前端提交的字段后端必须接收（否则静默丢弃）')
   const notSubmitted = GO_FIELD_TAGS.filter((tag) => !payloadKeys.includes(tag))
-  assert.deepEqual(notSubmitted, ['ip_blacklist'], '唯一有意缺口=遗留 ip_blacklist（编辑面只读）')
-  assert.equal(payloadKeys.length, GO_FIELD_TAGS.length - 1, '字段数必须与后端声明一致（减去遗留字段）')
+  const responseValues = defaultResponseHeadersPolicy()
+  const responseFields = Object.keys(responseValues).sort() as Array<keyof typeof responseValues>
+  assert.deepEqual(notSubmitted.sort(), ['ip_blacklist', ...responseFields].sort(), '请求阶段有意不携带响应策略字段与遗留 ip_blacklist')
+  const responsePayload = buildPolicyPayload(base({ policyType: 'response_headers', responseHeaders: responseValues }))
+  assert.deepEqual(Object.keys(responsePayload).filter((key) => !GO_FIELD_TAGS.includes(key)), [], '响应策略不得提交后端未知字段')
+  for (const field of responseFields) assert.equal(responsePayload[field], responseValues[field], `${field} 必须进入响应策略载荷`)
+  assert.equal(responsePayload.human_verify_mode, undefined, '响应策略不携带请求阶段 CC 字段')
 })
 
 test('数组字段按 JSON 文本下发（名单/引用/组/排除/自定义/区域/引擎）', () => {

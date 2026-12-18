@@ -155,6 +155,7 @@ func TestApplySnapshot_securityPoliciesEverySchemaColumnRoundTrip(t *testing.T) 
 		"enabled": true, "geoip_crawler_exempt": true, "waf_check_response": true,
 		"cc_detect_enabled": true, "cc_session_anomaly": true,
 		"log_request_body": true, "trust_detection": true,
+		"response_headers_hsts_enabled": true, "response_headers_hsts_include_subdomains": true,
 	}
 	expected := make(map[string]interface{}, len(columns))
 	for _, column := range columns {
@@ -177,6 +178,20 @@ func TestApplySnapshot_securityPoliciesEverySchemaColumnRoundTrip(t *testing.T) 
 			expected[column] = "slider"
 		case column == "cc_trigger_action":
 			expected[column] = "queue"
+		case column == "response_headers_x_content_type_options":
+			expected[column] = "nosniff"
+		case column == "response_headers_referrer_policy":
+			expected[column] = "strict-origin-when-cross-origin"
+		case column == "response_headers_x_frame_options":
+			expected[column] = "SAMEORIGIN"
+		case column == "response_headers_csp_mode":
+			expected[column] = "report-only"
+		case column == "response_headers_csp_value":
+			expected[column] = "default-src 'self'"
+		case column == "response_headers_csp_template":
+			expected[column] = "general"
+		case column == "response_headers_csp_config":
+			expected[column] = `{"defaultSrc":["self"]}`
 		case column == "created_at" || column == "updated_at":
 			expected[column] = "2026-01-02 03:04:05"
 		case column == "block_status_code":

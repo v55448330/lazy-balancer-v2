@@ -26,8 +26,8 @@ func TestApplyDefaultSecurityPolicies_firstRunCreatesEmptyLists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	if len(items) != 10 {
-		t.Fatalf("items=%d want 10 (2 lists + 8 policies)", len(items))
+	if len(items) != 11 {
+		t.Fatalf("items=%d want 11 (2 lists + 9 policies)", len(items))
 	}
 	for _, it := range items {
 		if it.Status != "created" {
@@ -77,8 +77,8 @@ func TestApplyDefaultSecurityPolicies_secondRunAllExists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second apply: %v", err)
 	}
-	if len(items) != 10 {
-		t.Fatalf("items=%d want 10", len(items))
+	if len(items) != 11 {
+		t.Fatalf("items=%d want 11", len(items))
 	}
 	for _, it := range items {
 		if it.Status != "exists" {
@@ -588,8 +588,8 @@ func TestApplyDefaultSecurityPolicies_concurrentNoDuplicates(t *testing.T) {
 	if err := database.QueryRow(`SELECT COUNT(*) FROM security_policies WHERE is_default_policy=1`).Scan(&defaultPolicies); err != nil {
 		t.Fatalf("count default policies: %v", err)
 	}
-	if lists != 1 || policies != 8 || defaultPolicies != 8 {
-		t.Fatalf("lists=%d policies=%d defaults=%d want 1/8/8 (errs=%v)", lists, policies, defaultPolicies, errs)
+	if lists != 1 || policies != 9 || defaultPolicies != 9 {
+		t.Fatalf("lists=%d policies=%d defaults=%d want 1/9/9 (errs=%v)", lists, policies, defaultPolicies, errs)
 	}
 }
 

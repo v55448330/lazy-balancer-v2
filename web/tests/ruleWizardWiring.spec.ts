@@ -102,8 +102,8 @@ test('校验失败统一经 failStep：先切步骤再提示；nextStep 不再�
   assert.ok(switchAt >= 0 && failStep.indexOf('toast.') > switchAt, '必须先切到出错步骤再提示')
   const next = section(page, 'const nextStep = ', 'const prevStep = ')
   assert.doesNotMatch(next, /ElMessage\.(?:warning|error)\(/, '步进校验失败必须走 failStep')
-  assert.equal(count(next, 'failStep('), 16, '步进门的 16 处失败出口全部经 failStep')
-  assert.equal(count(next, 'failStep(WIZARD_STEP.ADVANCED, '), 2)
+  assert.equal(count(next, 'failStep('), 15, '步进门的 15 处失败出口全部经 failStep')
+  assert.equal(count(next, 'failStep(WIZARD_STEP.ADVANCED, '), 1)
 })
 
 test('提交门：按出错字段所在步骤归位，每个失败出口都复位 saving 再 return', () => {
@@ -219,47 +219,20 @@ test('预览与配置查看器覆盖认证网关 / NTLM / 路径规则 / 访问�
   }
 })
 
-// ── 响应安全头三态 ──
+// ── 响应安全头归属策略，规则向导不得保留第二配置源 ──
 
-test('DS-RH-2 三态立即生效、字段修改转 custom，水合只推导不清值', () => {
-  const change = member(page, 'const onSecurityHeaderModeChange = ')
-  assert.match(change, /applyingSecurityHeaderMode = true/)
-  assert.match(change, /mode === 'off'\) clearSecurityHeaders\(wizardForm\)/)
-  assert.match(change, /mode === 'baseline'\) applyBaseline\(wizardForm\)/)
-  assert.match(change, /securityHeaderMode\.value = mode/)
-  assert.doesNotMatch(change, /securityBaselineFrame|frame/)
-
-  const markCustom = member(page, 'const markSecurityHeadersCustom = ')
-  assert.match(markCustom, /hydratingWizard \|\| applyingSecurityHeaderMode/)
-  assert.match(markCustom, /securityHeaderMode\.value = 'custom'/)
-  const fieldWatch = section(page, 'watch(() => [', 'const onHstsToggle = ')
-  for (const field of [
+test('DS-RH-1 规则级响应安全头入口与提交面已退役', () => {
+  for (const legacy of [
+    'securityHeaderMode',
+    'securityHeadersSummary',
+    'securityHeaderValues',
+    'SECURITY_HEADER_DEFAULTS',
     'security_headers_x_content_type_options',
-    'security_headers_referrer_policy',
-    'security_headers_x_frame_options',
     'security_headers_hsts_enabled',
-    'security_headers_hsts_max_age',
-    'security_headers_hsts_include_subdomains',
     'security_headers_csp_mode',
-    'security_headers_csp_value',
   ]) {
-    assert.match(fieldWatch, new RegExp(`wizardForm\\.${field}`), `三态监听缺 ${field}`)
+    assert.doesNotMatch(page, new RegExp(`\\b${legacy}\\b`), `规则向导不得保留 ${legacy}`)
   }
-  assert.match(fieldWatch, /flush: 'sync'/)
-
-  const open = section(page, 'const openWizard = async', 'const resetWizard = ')
-  assert.match(open, /securityHeaderMode\.value = deriveSecurityHeaderMode\(wizardForm\)/)
-  assert.doesNotMatch(open, /applyBaseline\(|clearSecurityHeaders\(/, '打开向导不得借模式水合改写既有值')
-  const copy = section(page, 'const openCopyWizard = async', 'const viewConfig = ')
-  assert.match(copy, /securityHeaderMode\.value = deriveSecurityHeaderMode\(wizardForm\)/)
-  assert.doesNotMatch(copy, /applyBaseline\(|clearSecurityHeaders\(/)
-  const reset = section(page, 'const resetWizard = ', 'const beforeWizardClose = ')
-  assert.match(reset, /securityHeaderMode\.value = 'off'/)
-  const protocolWatch = section(page, 'watch(() => wizardForm.protocol,', 'watch(() => wizardForm.enable_dns_server,')
-  assert.match(protocolWatch, /clearSecurityHeaders\(wizardForm\)\s*securityHeaderMode\.value = 'off'/)
-
-  const submit = section(page, 'const data: UpdateRuleRequest = {', 'let submitWarnings')
-  assert.match(submit, /\.\.\.\(wizardForm\.protocol === 'http' \? securityHeaderValues\(wizardForm\) : SECURITY_HEADER_DEFAULTS\)/)
 })
 
 // ── 词条 ──
@@ -275,12 +248,6 @@ test('新增词条 zh/en 成对；随改动退役的键两侧同步删除且页�
     'copyDisabledTip',
     'copyStatusTip',
     'pathRuleCount',
-    'securityHeaderMode',
-    'securityHeaderModeBaseline',
-    'securityHeaderModeCustom',
-    'securityHeaderModeHint',
-    'securityHeaderFrameSameOrigin',
-    'securityHeaderFrameDeny',
   ]) {
     assertKeyInBoth(key)
   }

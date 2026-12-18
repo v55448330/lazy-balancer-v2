@@ -156,7 +156,7 @@
                 </div>
               </el-collapse-transition>
             </div>
-            <FormNote block><p>{{ t(isTcp ? 'common.app.rules.flow.trustModeTcpNote' : 'common.app.rules.flow.trustModeHttpNote') }}</p></FormNote>
+            <FormNote block><p>{{ isTcp ? t('common.app.rules.flow.trustModeTcpNote') : t('app.security.policies.responseHeaders.flowTrustRequestNote') }}</p></FormNote>
             </template>
             <div v-else class="flow-detail-line">{{ t('common.app.rules.flow.trustNotEnabled') }}</div>
           </div>
@@ -283,14 +283,18 @@
         </el-collapse-transition>
 
         <!-- 上游信息（发给什么样的上游） -->
-        <el-collapse-transition v-if="node.key === 'upstream'">
-          <div v-if="activeNode === 'upstream'" class="flow-panel dialog-panel tl-panel">
+        <el-collapse-transition v-if="node.key === 'response-source'">
+          <div v-if="activeNode === 'response-source'" class="flow-panel dialog-panel tl-panel">
             <div class="flow-panel-head">
               <DialogSectionHeader :title="t('common.app.rules.flow.upstreamTarget')" />
               <StatusTag v-if="target.health" :tone="ruleHealthSummaryTone(target.health)" class="flow-panel-meta">
                 {{ t('common.app.rules.flow.healthRatio', { a: target.health.healthy, b: target.health.total }) }}
               </StatusTag>
             </div>
+            <FormNote block>
+              <p>{{ responseSourceLabels.join(' · ') }}</p>
+              <p>{{ t('app.security.policies.responseHeaders.flowSourceNote') }}</p>
+            </FormNote>
             <div v-if="!isTcp" class="flow-kv" style="margin-bottom: var(--form-row-gap);">
               <span class="flow-kv-label">{{ t('common.app.rules.wizard.backendDomain') }}</span>
               <span class="flow-kv-value">{{ target.hostHeader || t('common.app.rules.wizard.passthroughHost') }}</span>
@@ -373,6 +377,36 @@
             <div class="info-note-bar"><span class="info-note-desc">{{ t('common.app.rules.flow.healthNote', { healthy: target.health?.healthy ?? 0, total: target.health?.total ?? 0 }) }}</span></div>
           </div>
         </el-collapse-transition>
+
+        <el-collapse-transition v-if="node.key === 'response-headers'">
+          <div v-if="activeNode === 'response-headers'" class="flow-panel dialog-panel tl-panel">
+            <DialogSectionHeader :title="t('app.security.policies.responseHeaders.flowHeaders')" />
+            <FormNote block>
+              <p>{{ t('app.security.policies.responseHeaders.flowHeadersNote') }}</p>
+              <p>{{ t('app.security.policies.responseHeaders.flowTrustRequestNote') }}</p>
+            </FormNote>
+            <div v-if="responsePolicies.length === 0" class="flow-stage-empty">{{ t('app.security.policies.responseHeaders.flowNoPolicy') }}</div>
+            <div v-for="policy in responsePolicies" :key="policy.id" class="flow-policy-block" :class="{ 'is-disabled': !policy.enabled }">
+              <div class="flow-policy-head">
+                <span class="flow-policy-name">{{ defaultPresetRowLabel(policy, 'name', t) }}</span>
+                <StatusTag :tone="boolTone(policy.enabled)">{{ policy.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.list.disabled') }}</StatusTag>
+              </div>
+              <div v-for="header in responseHeaderPreviewRows(policy)" :key="`${policy.id}:${header.name}`" class="flow-row">
+                <span class="flow-row-label">{{ header.name }}</span>
+                <span class="flow-row-detail" :title="header.status === 'unmanaged' ? t('app.security.policies.responseHeaders.previewUnmanaged') : header.value">
+                  {{ header.status === 'unmanaged' ? t('app.security.policies.responseHeaders.previewUnmanaged') : header.value }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </el-collapse-transition>
+
+        <el-collapse-transition v-if="node.key === 'client'">
+          <div v-if="activeNode === 'client'" class="flow-panel dialog-panel tl-panel">
+            <DialogSectionHeader :title="t('app.security.policies.responseHeaders.flowClient')" />
+            <FormNote block><p>{{ t('app.security.policies.responseHeaders.flowClientNote') }}</p></FormNote>
+          </div>
+        </el-collapse-transition>
           </div>
         </div>
       </template>
@@ -382,7 +416,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Connection, CircleCheck, Key, Odometer, Aim, TopRight } from '@element-plus/icons-vue'
+import { Connection, CircleCheck, Key, Odometer, Aim, TopRight, Lock } from '@element-plus/icons-vue'
 
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
@@ -412,7 +446,10 @@ import type {
 import { useI18n } from 'vue-i18n'
 import StatusTag from '@/components/common/StatusTag.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import { ruleHealthSummaryTone, upstreamProtocolTone, upstreamStateTone } from '@/utils/statusTone'
+import { boolTone, ruleHealthSummaryTone, upstreamProtocolTone, upstreamStateTone } from '@/utils/statusTone'
+import { responseHeaderPreviewRows } from '@/utils/responseHeadersPolicy'
+import { defaultPresetRowLabel } from '@/utils/defaultPresets'
+import { hasOwn } from '@/utils/hasOwn'
 import { toast } from '@/utils/feedback'
 
 const { t } = useI18n()
@@ -519,6 +556,49 @@ const stageZero = computed<StageZeroPanel | undefined>(() => {
 })
 const typedStagePanels = computed<StageGroup[]>(() => (displayModel.value?.stages ?? []).filter((s) => s.stage !== 0))
 const typedStageByKey = (key: string): StageGroup | undefined => typedStagePanels.value.find((s) => `stage${s.stage}` === key)
+
+const responsePolicies = computed(() => {
+  const ids = new Set(props.model?.responsePolicyIds ?? [])
+  return props.policies.filter((policy) => ids.has(policy.id))
+})
+const activeResponsePolicies = computed(() => responsePolicies.value.filter((policy) => policy.enabled))
+
+type ResponseSourceKind = 'upstream' | 'static' | 'redirect' | 'forwardAuth' | 'cc' | 'blockPage'
+const responseSourceKinds = computed<ResponseSourceKind[]>(() => {
+  const target = props.target
+  if (!target) return []
+  const kinds: ResponseSourceKind[] = []
+  const add = (kind: ResponseSourceKind): void => { if (!kinds.includes(kind)) kinds.push(kind) }
+  if (target.forwardAuth?.enabled) add('forwardAuth')
+  if (target.responseSource?.mode === 'static') add('static')
+  else if (target.responseSource?.mode === 'redirect') add('redirect')
+  else add('upstream')
+  for (const path of target.pathRules ?? []) {
+    if (path.response_mode === 'static') add('static')
+    else if (path.response_mode === 'redirect') add('redirect')
+    else add('upstream')
+  }
+  const stages = displayModel.value?.stages ?? []
+  if (stages.some((stage) => stage.stage === 2 && stage.enabled)) add('cc')
+  if (stages.some((stage) => stage.stage !== 0 && stage.enabled)) add('blockPage')
+  return kinds
+})
+const responseSourceLabelKeys: Record<ResponseSourceKind, string> = {
+  upstream: 'flowSourceUpstream',
+  static: 'flowSourceStatic',
+  redirect: 'flowSourceRedirect',
+  forwardAuth: 'flowSourceForwardAuth',
+  cc: 'flowSourceCc',
+  blockPage: 'flowSourceBlockPage',
+}
+const responseSourceLabels = computed(() => responseSourceKinds.value.map((kind) => t(`app.security.policies.responseHeaders.${hasOwn(responseSourceLabelKeys, kind) ? responseSourceLabelKeys[kind] : 'flowSourceUpstream'}`)))
+const responseSourceSubtitle = computed(() => responseSourceLabels.value.join(' · ') || t('app.security.policies.responseHeaders.flowSourceUpstream'))
+const responseHeadersSubtitle = computed(() => {
+  if (responsePolicies.value.length === 0) return t('app.security.policies.responseHeaders.flowNoPolicy')
+  const first = activeResponsePolicies.value[0]
+  if (!first) return t('common.app.rules.list.disabled')
+  return t('app.security.policies.responseHeaders.flowManagedBy', { name: defaultPresetRowLabel(first, 'name', t) })
+})
 
 // 阶段 0 导航副标题按该规则 stage0 策略的实际信任命中模式聚合：全直通/全保留检测/混合
 const stageZeroSubtitle = computed(() => {
@@ -696,7 +776,7 @@ const flowNodes = computed<FlowNode[]>(() => {
   const target = props.target
   if (!target) return []
   const access: FlowNode = { key: 'access', title: t('common.app.rules.flow.nodeAccess'), subtitle: t('common.app.rules.list.protocolPort', { protocol: protocolLabel.value, port: target.listenPort }), tone: 'primary', icon: Connection }
-  const upstream: FlowNode = { key: 'upstream', title: t('common.app.rules.common.upstream'), subtitle: target.upstreamSummary, tone: 'primary', icon: TopRight }
+  const responseSource: FlowNode = { key: 'response-source', title: t('app.security.policies.responseHeaders.flowSource'), subtitle: isTcp.value ? target.upstreamSummary : responseSourceSubtitle.value, tone: 'primary', icon: TopRight }
   if (isTcp.value) {
     // TCP（L4）阶段 0/1 放开：节点与 HTTP 同构（同图标/色阶/灰态语义）；
     // 阶段 2/3 恒出但灰态「不适用」——L4 无 CC 防护/WAF 引擎面（绑定侧已拒绝此类策略）。
@@ -707,7 +787,7 @@ const flowNodes = computed<FlowNode[]>(() => {
       { key: 'stage1', title: STAGE_TITLES[1], subtitle: s1?.enabled ? t('common.app.rules.flow.hitDisconnectSubtitle') : t('common.app.rules.common.notEnabled'), tone: 'blue', icon: Key, disabled: !s1?.enabled },
       { key: 'stage2', title: STAGE_TITLES[2], subtitle: t('common.app.rules.flow.tcpNotApplicable'), tone: 'orange', icon: Odometer, disabled: true },
       { key: 'stage3', title: STAGE_TITLES[3], subtitle: t('common.app.rules.flow.tcpNotApplicable'), tone: 'red', icon: Aim, disabled: true },
-      upstream,
+      responseSource,
     ]
   }
   const nodes: FlowNode[] = [access]
@@ -738,7 +818,20 @@ const flowNodes = computed<FlowNode[]>(() => {
       timing: (stageNo === 1 ? stageTimingLabel(1) : stageNo === 3 ? stageTimingLabel(3) : '') || undefined,
     })
   }
-  nodes.push(upstream)
+  nodes.push(responseSource, {
+    key: 'response-headers',
+    title: t('app.security.policies.responseHeaders.flowHeaders'),
+    subtitle: responseHeadersSubtitle.value,
+    tone: 'blue',
+    icon: Lock,
+    disabled: activeResponsePolicies.value.length === 0,
+  }, {
+    key: 'client',
+    title: t('app.security.policies.responseHeaders.flowClient'),
+    subtitle: t('app.security.policies.responseHeaders.flowClientNote'),
+    tone: 'green',
+    icon: CircleCheck,
+  })
   return nodes
 })
 

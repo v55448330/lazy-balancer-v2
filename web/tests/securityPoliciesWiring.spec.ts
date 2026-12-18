@@ -203,7 +203,8 @@ test('关联规则步骤：说明走纯文本说明块 + 归属汇总（裸文�
   // 长说明收敛为 FormNote 说明块里的一句话直白版（2026-11-30 用户裁定：说明一律纯文本，
   // 不再用带底纹的提示条；禁裸文本=必须经 FormNote 渲染）。
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
-  assert.match(text, /<FormNote block>\s*<p v-if="boundRuleWarnPerf">[\s\S]{0,160}?<p>\{\{ t\('app\.security\.policies\.bind\.orderNote'\) \}\}<\/p>/)
+  assert.match(text, /<FormNote block>[\s\S]*?<p v-if="boundRuleWarnPerf">[\s\S]*?<p>\{\{ t\('app\.security\.policies\.bind\.orderNote'\) \}\}<\/p>/)
+  assert.match(text, /app\.security\.policies\.responseHeaders\.bindingTip/, '响应安全头使用独立绑定说明，不复用请求阶段排序说明')
   assert.ok(code('src/locales/zh/security.ts').includes('策略按绑定顺序依次触发，先触发的先拦截；顺序调整仅改变触发先后，不影响拦截页归属'), '归属汇总原文必须在 zh 母本词条中')
   // 结构负钉：长说明必须走 info-note 标准提示框 + bind.orderNote 词条键（上面
   // 双钉），不得残留裸文本提示行容器（裸中文负钉 i18n 后空转）。
@@ -241,7 +242,7 @@ test('规则选择器落点提示独占一行：标签区与提示是兄弟块�
   // 标签占满整行时提示不再被挤到标签下方紧贴标签：标签进独立容器，提示是其后的块级兄弟。
   assert.match(
     page,
-    /<div v-if="pickerMeta\(rule\)\.chain\.length > 0" class="rule-binding-chips">[\s\S]*?<\/div>\s*<span v-if="editorPolicyType !== 'stage0'" class="rule-binding-landing">/,
+    /<div v-if="pickerMeta\(rule\)\.chain\.length > 0" class="rule-binding-chips">[\s\S]*?<\/div>\s*<span v-if="editorPolicyType !== 'stage0' && editorPolicyType !== 'response_headers'" class="rule-binding-landing">/,
     '落点提示必须在标签区容器之外（独占一行），无标签时不渲染标签区容器',
   )
   assert.match(page, /<span\s+v-for="\(entry, idx\) in pickerMeta\(rule\)\.chain"[\s\S]{0,200}?class="binding-order-chip"/, '前置：执行序标签在标签区容器内')

@@ -656,7 +656,9 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// 节点本地云服务开关，handler 显式留痕）与策略规则包选择（更新·安全策略）。
 		// +1 Explicit：签名应用升级提交（StartAppUpgrade → TriggerTaskAsync
 		// → RecordTaskTriggerResult）；+1 Skip：预检只写短时令牌与零字节探针。
-		wantExplicit = 134
+		// +1 Explicit：托管内容逐源自动更新
+		// PUT /license/managed-defense/auto-update（写操作，handler 显式留痕）。
+		wantExplicit = 135
 		wantGeneric  = 8
 		wantSkip     = 24
 	)

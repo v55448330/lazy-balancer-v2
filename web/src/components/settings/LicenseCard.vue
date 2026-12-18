@@ -23,7 +23,8 @@
       <el-alert v-if="status.update_service_expired === true" type="warning" :closable="false" show-icon class="mb12" :title="t('app.settings.license.updateServiceExpiredNotice')" />
       <div class="license-dialog-layout">
         <div class="license-controls">
-          <div class="license-summary">
+          <section class="license-summary">
+            <DialogSectionHeader :title="t('app.settings.license.statusTitle')" />
             <FormRow :label="t('app.settings.license.edition')">
               <div class="license-inline">
                 <StatusTag :tone="licenseEditionTone(licenseEditionForTone, status.active)">{{ licenseEditionLabel }}</StatusTag>
@@ -45,9 +46,9 @@
             <FormRow v-if="isProLicense && status.update_service_until" :label="t('app.settings.license.updateServiceUntil')">
               <span>{{ formatDate(status.update_service_until) }}</span>
             </FormRow>
-          </div>
+          </section>
 
-          <div class="license-activation">
+          <section class="license-activation">
             <DialogSectionHeader :title="t('app.settings.license.activationTitle')" />
             <el-form label-position="left" label-width="auto" @submit.prevent>
               <el-form-item :label="t('app.settings.license.activateKeyLabel')">
@@ -74,14 +75,13 @@
                 </div>
               </el-form-item>
             </el-form>
-          </div>
+          </section>
         </div>
 
-        <div class="license-catalog">
+        <section class="license-catalog">
           <DialogSectionHeader :title="isProLicense ? t('app.settings.license.activeEntitlements') : t('app.settings.license.capabilityTitle')" />
-          <FormNote block><p>{{ t('app.settings.license.capabilitySubtitle') }}</p></FormNote>
           <section v-if="nodeFeatures.length" class="license-feature-group">
-            <h3 class="license-feature-group-title">{{ t('app.settings.license.nodeGroup') }}</h3>
+            <DialogSectionHeader :title="t('app.settings.license.nodeGroup')" />
             <div class="license-features">
               <div v-for="feature in nodeFeatures" :key="feature.key" class="license-feature">
                 <div class="license-feature-text">
@@ -95,7 +95,7 @@
             </div>
           </section>
           <section v-if="cloudFeatures.length" class="license-feature-group">
-            <h3 class="license-feature-group-title">{{ t('app.settings.license.cloudGroup') }}</h3>
+            <DialogSectionHeader :title="t('app.settings.license.cloudGroup')" />
             <div class="license-features">
               <div v-for="feature in cloudFeatures" :key="feature.key" class="license-feature">
                 <div class="license-feature-text">
@@ -111,7 +111,7 @@
               </div>
             </div>
           </section>
-        </div>
+        </section>
       </div>
 
       <template #footer>
@@ -119,7 +119,7 @@
           <el-button v-if="isProLicense" size="default" plain type="danger" :loading="deactivating" :disabled="busy" @click="emit('deactivate')">
             {{ t('app.settings.license.deactivateBtn') }}
           </el-button>
-          <el-button size="default" @click="licenseDialogVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
+          <el-button size="default" class="license-dialog-close" @click="licenseDialogVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -168,6 +168,14 @@
         <FormRow :label="t('app.settings.license.managedDefense.policyVersion')">
           <span class="license-code">{{ overview.managed_defense?.policy_version || '—' }}</span>
         </FormRow>
+        <InlineErrorState
+          v-if="syncError"
+          :message="t('app.settings.license.managedDefense.syncFailed')"
+          :reason="syncError"
+          :retry-label="t('app.settings.basic.actions.retry')"
+          :retrying="syncing"
+          @retry="emit('sync')"
+        />
         <FormRow v-for="content in managedContentRows" :key="content.key" :label="content.label">
           <div class="managed-content">
             <span>{{ content.value.version || '—' }}</span>
@@ -180,7 +188,7 @@
 
       <div v-if="isProLicense" class="license-privacy">
         <DialogSectionHeader :title="t('app.settings.license.privacyTitle')" />
-        <FormRow :label="t('app.settings.license.crowdDataLabel')">
+        <FormRow :label="t('app.settings.license.crowdDataLabel')" width="full">
           <div class="license-inline">
             <el-switch
               :model-value="overview.crowd_telemetry.opt_in"
@@ -193,11 +201,15 @@
               {{ t('app.settings.license.viewConsent') }}
             </el-button>
           </div>
-          <FormNote block>
-            <p>{{ t('app.settings.license.privacyHint') }}</p>
-            <p>{{ overview.crowd_telemetry.eligible ? t('app.settings.license.crowdDataHint') : t('app.settings.license.crowdUnavailable') }}</p>
-            <p v-if="crowdConsentRecord">{{ t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.consented_at), version: crowdConsentRecord.version }) }}</p>
-          </FormNote>
+          <template #below>
+            <FormNote block scope="field">
+              <p>{{ t('app.settings.license.privacyHint') }}</p>
+              <p>{{ overview.crowd_telemetry.eligible ? t('app.settings.license.crowdDataHint') : t('app.settings.license.crowdUnavailable') }}</p>
+              <!-- 同意时间缺失（存量记录）时不得留空成「已于 同意」，退化为不带时间的表述。 -->
+              <p v-if="crowdConsentRecord && crowdConsentRecord.consented_at">{{ t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.consented_at), version: crowdConsentRecord.version }) }}</p>
+              <p v-else-if="crowdConsentRecord">{{ t('app.settings.basic.security.crowdConsented', { version: crowdConsentRecord.version }) }}</p>
+            </FormNote>
+          </template>
         </FormRow>
       </div>
 
@@ -218,6 +230,7 @@ import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import FormRow from '@/components/common/FormRow.vue'
+import InlineErrorState from '@/components/common/InlineErrorState.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import type { CloudConnectionState, CloudConnectionStatus, LicenseFeature, LicenseFeatureCatalogEntry, LicenseOverview, ManagedDefenseContentStatus } from '@/types/license'
 import { formatDate } from '@/utils/date'
@@ -234,6 +247,7 @@ const props = withDefaults(defineProps<{
   activating?: boolean
   importing?: boolean
   syncing?: boolean
+  syncError?: string
   deactivating?: boolean
   cloudOptInSaving?: boolean
   crowdSaving?: boolean
@@ -244,6 +258,7 @@ const props = withDefaults(defineProps<{
   activating: false,
   importing: false,
   syncing: false,
+  syncError: '',
   deactivating: false,
   cloudOptInSaving: false,
   crowdSaving: false,
@@ -305,8 +320,8 @@ const capabilityLabel = (capability: typeof cloudMgmtCapabilities[number]): stri
 }
 
 const managedContentRows = computed<Array<{ key: string; label: string; value: ManagedDefenseContentStatus }>>(() => [
-  { key: 'rule_packs', label: t('app.settings.license.managedDefense.rulePacks'), value: props.overview.managed_defense?.rule_packs ?? { version: '', last_known_good_version: '' } },
-  { key: 'ip_feed', label: t('app.settings.license.managedDefense.ipFeed'), value: props.overview.managed_defense?.ip_feed ?? { version: '', last_known_good_version: '' } },
+  { key: 'rule_packs', label: t('app.settings.license.managedDefense.rulePacks'), value: props.overview.managed_defense?.rule_packs ?? { version: '', last_known_good_version: '', auto_update: false, auto_update_known: false } },
+  { key: 'ip_feed', label: t('app.settings.license.managedDefense.ipFeed'), value: props.overview.managed_defense?.ip_feed ?? { version: '', last_known_good_version: '', auto_update: false, auto_update_known: false } },
 ])
 const managedDefenseErrorLabel = (code: string): string => {
   const names = tm('app.settings.license.managedDefense.errors') as Record<string, string>
@@ -354,8 +369,7 @@ const onOfflineFile = (event: Event): void => {
 .license-activation-actions { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .license-activation-actions .el-button + .el-button { margin-left: 0; }
 .license-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.license-feature-group + .license-feature-group { margin-top: 20px; }
-.license-feature-group-title { margin: 0 0 8px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.license-feature-group { margin-top: 20px; }
 .license-features { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
 .license-feature { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-height: 48px; padding: 12px 0; border-bottom: 1px solid var(--border-subtle); }
 .license-feature-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
@@ -365,6 +379,7 @@ const onOfflineFile = (event: Event): void => {
 .managed-content { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .license-dialog-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .license-dialog-footer .el-button + .el-button { margin-left: 0; }
+.license-dialog-footer .el-button.license-dialog-close { margin-left: auto; }
 .license-file-input { display: none; }
 
 @media (max-width: 900px) {

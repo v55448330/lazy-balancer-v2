@@ -20,6 +20,7 @@
         @toggle-auto-update="toggleLibAutoUpdate"
         @configure-waf-exclusions="openManagedWafExclusions"
         @configure-ip-feed="openManagedIpFeed"
+        @managed-health="lazyHealthTag = $event"
       />
     </SectionCard>
 
@@ -827,7 +828,7 @@ import { IP_LIST_CATEGORIES, invalidateSharedEntriesCache } from '@/utils/securi
 // 名单分类显示映射:后端/存储为 zh 分类码(有限集合),en 用户经词条显示;
 // 未登记值(自定义名)回落原文。筛选/表单 value 保持 zh 原样不传译值。
 // ipListCategoryLabel 迁移至 utils/ipListCategoryLabel.ts 单源
-import { crsRuleCountLabel, libraryHealthTag, librarySourceHealthTag, libraryStatusLabel, restoreLibRow, summarizeLibrarySources } from '@/utils/securityLibraries'
+import { crsRuleCountLabel, libraryHealthTag, librarySourceHealthTag, libraryStatusLabel, restoreLibRow, summarizeLibrarySources, type LibraryHealthTag } from '@/utils/securityLibraries'
 import { updaterName } from '@/utils/updaterName'
 import { hasOwn } from '@/utils/hasOwn'
 import { SECURITY_DESCRIPTION_MAX_RUNES, SECURITY_NAME_MAX_RUNES } from '@/utils/securityLimits'
@@ -1067,6 +1068,7 @@ const libRows = computed<LibRow[]>(() => {
 // autoUpdate）——合成半行 `{key,name}` 在失败回滚时会把 undefined 写进展示态。
 const ipLibraryLibRow = computed<LibRow>(() => libRows.value.find(r => r.key === 'ip2region')!)
 
+const lazyHealthTag = ref<LibraryHealthTag | null>(null)
 // 卡头库健康标签组（2026-09-24 用户裁定）：逐库彩色标签，异常 danger/
 // 正常 success；缺库（后端渲染层已停用全部安全规则，见
 // SecurityLibrariesAvailable）时模板追加红色警示后缀。
@@ -1088,6 +1090,8 @@ const libHealthTags = computed(() => [
   }),
   librarySourceHealthTag(t('common.app.views.secRules.lib.threatLibrary'), threatSources.value, threatLibError.value, threatLibLoaded.value),
   librarySourceHealthTag(t('common.app.views.secRules.lib.crawlerLibrary'), crawlerSources.value, crawlerLibError.value, crawlerLibLoaded.value),
+  // Lazy 威胁库：标签由 SecurityRuleSets 按同一标签函数算好后上报（数据只在该组件读取）。
+  ...(lazyHealthTag.value ? [lazyHealthTag.value] : []),
 ])
 const libSummaryWarn = computed(() => crsInfo.value.available === false || ip2regionInfo.value.available === false)
 

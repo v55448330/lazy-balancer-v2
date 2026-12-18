@@ -105,7 +105,8 @@
              行重建会重播缩放淡入，居中缩放令标签左缘从中心外起步再回位（视觉上「数字先右偏再归位」）。 -->
         <el-table-column class-name="is-num" :label="t('app.security.policies.table.trigger24h')" width="108">
           <template #default="{ row }">
-            <StatusTag v-if="(row.trigger_24h ?? 0) > 0" disable-transitions tone="danger" class="policy-trigger-tag">{{ row.trigger_24h }}</StatusTag>
+            <span v-if="policyTypeOf(row as PolicySummary) === 'response_headers'" class="text-secondary" :title="t('app.security.policies.responseHeaders.triggerNotApplicable')">—</span>
+            <StatusTag v-else-if="(row.trigger_24h ?? 0) > 0" disable-transitions tone="danger" class="policy-trigger-tag">{{ row.trigger_24h }}</StatusTag>
             <StatusTag v-else disable-transitions tone="info" class="policy-trigger-tag">0</StatusTag>
           </template>
         </el-table-column>
@@ -167,7 +168,7 @@
             <div class="migrate-preview-tags">
               <!-- 四阶段恒出（2026-09-21 用户裁定：与查看弹框/流程弹框同口径）——
                    空阶段灰态标注「未启用 · 不生成」，不再整段缺席 -->
-              <StatusTag v-for="type in (['stage0', 'stage1', 'stage2', 'stage3'] as const)" :key="type" :tone="migrateChildTone(migrateChildTypes.includes(type))">
+              <StatusTag v-for="type in (['stage0', 'stage1', 'stage2', 'stage3', 'response_headers'] as const)" :key="type" :tone="migrateChildTone(migrateChildTypes.includes(type))">
                 {{ migrateChildTypes.includes(type) ? t('app.security.policies.migrate.childWithType', { name: presetName(migratePolicy), type: POLICY_TYPE_SHORT_LABELS[type] }) : t('app.security.policies.migrate.childDisabled', { type: POLICY_TYPE_SHORT_LABELS[type] }) }}
               </StatusTag>
             </div>
@@ -565,13 +566,10 @@
         <!-- Step 2: IP 访问控制 -->
         <div v-show="currentStep === WIZARD_STEP.IP_ACL" class="step-content">
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
-            <LazyIPFeedControl
-              :key="policyDialogOpenSeq"
-              :licensed="rulePackCloudFeedLicensed"
-              :feed="rulePackIpFeed"
+            <LazyAddressReferenceSelector
+              v-model="ipACLListRefs"
+              :mode="form.ip_acl_mode"
               :read-only="isReadOnly"
-              @saved="loadRulePackCatalog"
-              @feed-refreshed="onLazyIPFeedRefreshed"
             />
             <DialogSectionHeader :title="t('app.security.policies.acl.divider')" />
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
@@ -773,6 +771,79 @@
           </el-form>
         </div>
 
+        <!-- Response security headers: independent standard-header and CSP steps. -->
+        <div v-show="currentStep === WIZARD_STEP.STANDARD_HEADERS" class="step-content">
+          <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
+            <DialogSectionHeader :title="t('app.security.policies.responseHeaders.stepStandard')" />
+            <el-form-item :label="t('app.security.policies.responseHeaders.baselineLabel')">
+              <el-radio-group v-model="responseBaselineMode" :aria-label="t('app.security.policies.responseHeaders.baselineLabel')">
+                <el-radio value="off">{{ t('app.security.policies.responseHeaders.baselineOff') }}</el-radio>
+                <el-radio value="recommended">{{ t('app.security.policies.responseHeaders.baselineRecommended') }}</el-radio>
+                <el-radio value="custom">{{ t('app.security.policies.responseHeaders.baselineCustom') }}</el-radio>
+              </el-radio-group>
+              <FormNote block scope="field"><p>{{ t('app.security.policies.responseHeaders.baselineNote') }}</p></FormNote>
+            </el-form-item>
+            <template v-if="responseBaselineMode !== 'off'">
+              <el-form-item :label="t('app.security.policies.responseHeaders.xctoLabel')">
+                <el-radio-group v-model="form.response_headers_x_content_type_options">
+                  <el-radio value="off">{{ t('app.security.policies.responseHeaders.xctoOff') }}</el-radio>
+                  <el-radio value="nosniff">{{ t('app.security.policies.responseHeaders.xctoNosniff') }}</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item :label="t('app.security.policies.responseHeaders.referrerLabel')">
+                <el-select v-model="form.response_headers_referrer_policy" style="width: var(--form-control-w-mid)">
+                  <el-option value="off" :label="t('app.security.policies.responseHeaders.referrerOff')" />
+                  <el-option value="strict-origin-when-cross-origin" :label="t('app.security.policies.responseHeaders.referrerRecommended')" />
+                  <el-option value="no-referrer" :label="t('app.security.policies.responseHeaders.referrerNone')" />
+                </el-select>
+              </el-form-item>
+              <el-form-item :label="t('app.security.policies.responseHeaders.frameLabel')">
+                <el-radio-group v-model="form.response_headers_x_frame_options">
+                  <el-radio value="off">{{ t('app.security.policies.responseHeaders.frameOff') }}</el-radio>
+                  <el-radio value="DENY">{{ t('app.security.policies.responseHeaders.frameDeny') }}</el-radio>
+                  <el-radio value="SAMEORIGIN">{{ t('app.security.policies.responseHeaders.frameSameOrigin') }}</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <div class="settings-region-divider" />
+              <DialogSectionHeader :title="t('app.security.policies.responseHeaders.hstsLabel')" />
+              <el-form-item :label="t('app.security.policies.responseHeaders.hstsLabel')">
+                <el-switch
+                  :model-value="form.response_headers_hsts_enabled"
+                  @change="(value: string | number | boolean) => onResponseHSTSEnabledChange(value === true)"
+                />
+                <FormNote :text="t('app.security.policies.responseHeaders.hstsRisk')" />
+              </el-form-item>
+              <template v-if="form.response_headers_hsts_enabled">
+                <el-form-item :label="t('app.security.policies.responseHeaders.hstsMaxAge')">
+                  <el-input-number v-model="form.response_headers_hsts_max_age" :min="0" :max="63072000" controls-position="right" style="width: var(--form-control-w-short)" />
+                  <FormNote block scope="field"><p>{{ t('app.security.policies.responseHeaders.hstsMaxAgeNote') }}</p></FormNote>
+                </el-form-item>
+                <el-form-item :label="t('app.security.policies.responseHeaders.hstsInclude')">
+                  <el-switch v-model="form.response_headers_hsts_include_subdomains" />
+                  <FormNote :text="t('app.security.policies.responseHeaders.hstsIncludeRisk')" />
+                </el-form-item>
+              </template>
+            </template>
+          </el-form>
+        </div>
+        <div v-show="currentStep === WIZARD_STEP.CONTENT_SECURITY" class="step-content">
+          <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
+            <DialogSectionHeader :title="t('app.security.policies.responseHeaders.stepContent')" />
+            <FormNote v-if="responseBaselineMode === 'off'" block><p>{{ t('app.security.policies.responseHeaders.contentDisabledNote') }}</p></FormNote>
+            <FormNote v-else block><p>{{ t('app.security.policies.responseHeaders.contentScopeNote') }}</p></FormNote>
+            <ResponseSecurityCSP
+              v-if="responseBaselineMode !== 'off'"
+              :response_headers_csp_mode="form.response_headers_csp_mode"
+              v-model:response_headers_csp_value="form.response_headers_csp_value"
+              v-model:response_headers_csp_template="form.response_headers_csp_template"
+              v-model:response_headers_csp_config="form.response_headers_csp_config"
+              :disabled="formFrozen"
+              @update:response_headers_csp_mode="onResponseCSPModeChange"
+              @frame-ancestors-guidance="onFrameAncestorsGuidance"
+            />
+          </el-form>
+        </div>
+
         <!-- Step 4: 关联规则（2026-11-26 用户裁定：内容左对齐满宽，不再挂在 144px
              标签列之后只占右侧；分区标题用既有「关联规则」词条） -->
         <div v-show="currentStep === WIZARD_STEP.BINDINGS" class="step-content">
@@ -796,9 +867,9 @@
                            位置，只暂存（bindingOrderEdits），随「保存」按新序整链提交；
                            与页面显示无关（拦截页按触发策略归因，见拦截页步骤注记）。 -->
                       <span class="bound-rule-order">
-                        <StatusTag v-if="bindingOrderPending(row.caddyId)" tone="primary" disable-transitions class="bound-rule-order-tag">{{ t('app.security.policies.bind.orderPending') }}</StatusTag>
-                        <el-button v-if="!isReadOnly" size="small" link :disabled="saving || !canMoveSelf(row.caddyId, -1)" @click="moveSelfInChain(row.caddyId, -1)">{{ t('app.security.policies.common.moveUp') }}</el-button>
-                        <el-button v-if="!isReadOnly" size="small" link :disabled="saving || !canMoveSelf(row.caddyId, 1)" @click="moveSelfInChain(row.caddyId, 1)">{{ t('app.security.policies.common.moveDown') }}</el-button>
+                        <StatusTag v-if="editorPolicyType !== 'response_headers' && bindingOrderPending(row.caddyId)" tone="primary" disable-transitions class="bound-rule-order-tag">{{ t('app.security.policies.bind.orderPending') }}</StatusTag>
+                        <el-button v-if="!isReadOnly && editorPolicyType !== 'response_headers'" size="small" link :disabled="saving || !canMoveSelf(row.caddyId, -1)" @click="moveSelfInChain(row.caddyId, -1)">{{ t('app.security.policies.common.moveUp') }}</el-button>
+                        <el-button v-if="!isReadOnly && editorPolicyType !== 'response_headers'" size="small" link :disabled="saving || !canMoveSelf(row.caddyId, 1)" @click="moveSelfInChain(row.caddyId, 1)">{{ t('app.security.policies.common.moveDown') }}</el-button>
                       </span>
                       <el-button v-if="!isReadOnly" size="small" link type="danger" class="bound-rule-remove" @click="removeBoundRule(row.caddyId)">{{ t('app.security.policies.common.remove') }}</el-button>
                     </div>
@@ -818,8 +889,15 @@
                 <!-- 纯文本说明块（§27.36）：性能提醒（条件出现）+ 归属顺序说明 + 归属汇总行
                      （单源派生：逐条整句收敛为一条汇总）。 -->
                 <FormNote block>
-                  <p v-if="boundRuleWarnPerf"><FormNote tone="warning" :text="t('app.security.policies.bind.perfWarn')" /></p>
-                  <p>{{ t('app.security.policies.bind.orderNote') }}</p>
+                  <template v-if="editorPolicyType === 'response_headers'">
+                    <p>{{ t('app.security.policies.responseHeaders.bindingTip') }}</p>
+                    <p v-if="form.response_headers_hsts_enabled"><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.bindingHstsTls')" /></p>
+                    <p><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.baselineRisk')" /></p>
+                  </template>
+                  <template v-else>
+                    <p v-if="boundRuleWarnPerf"><FormNote tone="warning" :text="t('app.security.policies.bind.perfWarn')" /></p>
+                    <p>{{ t('app.security.policies.bind.orderNote') }}</p>
+                  </template>
                   <p>{{ bindingsSummaryLine }}</p>
                 </FormNote>
               </div>
@@ -894,7 +972,25 @@
             <StatusTag :tone="boolTone(form.enabled)" effect="light">{{ form.enabled ? t('app.security.policies.status.enabled') : t('app.security.policies.status.disabled') }}</StatusTag>
               <span v-if="form.description" class="preview-meta-desc" :title="form.description">{{ form.description }}</span>
           </div>
-          <div class="preview-pipeline">
+          <section v-if="editorPolicyType === 'response_headers'" class="preview-stage-card preview-response-card">
+            <DialogSectionHeader :title="t('app.security.policies.responseHeaders.previewTitle')" />
+            <div class="dialog-panel">
+              <div class="preview-policy-rows">
+                <div v-for="header in responsePreviewRows" :key="header.name" class="preview-row">
+                  <span class="preview-row-label">{{ header.name }}</span>
+                  <span class="preview-row-detail" :title="header.status === 'unmanaged' ? t('app.security.policies.responseHeaders.previewUnmanaged') : header.value">
+                    {{ header.status === 'unmanaged' ? t('app.security.policies.responseHeaders.previewUnmanaged') : header.value }}
+                  </span>
+                </div>
+              </div>
+              <FormNote block>
+                <p v-if="form.response_headers_hsts_enabled"><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.previewHstsTls')" /></p>
+                <p>{{ t('app.security.policies.responseHeaders.previewFrameRisk') }}</p>
+                <p><FormNote tone="warning" :text="t('app.security.policies.responseHeaders.baselineRisk')" /></p>
+              </FormNote>
+            </div>
+          </section>
+          <div v-else class="preview-pipeline">
             <section
               v-for="stage in previewVisibleStages"
               :key="stage.stage"
@@ -924,6 +1020,14 @@
                 <div class="preview-row">
                   <span class="preview-row-label">{{ t('app.security.policies.preview.scopeLabel') }}</span>
                   <span class="preview-row-detail">{{ boundRules.length > 0 ? t('app.security.policies.preview.scopeBound', { n: boundRules.length }) : t('app.security.policies.preview.scopeUnbound') }}</span>
+                </div>
+                <div v-if="editorPolicyType === 'response_headers' && boundRuleRows.length > 0" class="preview-row">
+                  <span class="preview-row-label">{{ t('app.security.policies.responseHeaders.previewBoundRules') }}</span>
+                  <span class="preview-row-detail">
+                    <span v-for="rule in boundRuleRows" :key="rule.caddyId" class="preview-response-rule">
+                      {{ rule.name }} · {{ rule.domain || '-' }}:{{ rule.listenPort }} · {{ rule.enableTls ? 'HTTPS' : 'HTTP' }}
+                    </span>
+                  </span>
                 </div>
                 <div v-if="orderEditedRules.length > 0" class="preview-row">
                   <span class="preview-row-label">{{ t('app.security.policies.preview.saveLabel') }}</span>
@@ -993,7 +1097,7 @@
                    禁用并逐条说明原因——冲突在整批提交时会让本片全部失败。 -->
               <div class="rule-binding-preview" :class="{ 'is-empty': pickerMeta(rule).blockReason === '' && pickerMeta(rule).chain.length === 0 }">
                 <span v-if="pickerMeta(rule).blockReason" class="rule-binding-limit">{{ pickerMeta(rule).blockReason }}</span>
-                <template v-else>
+                <template>
                   <div v-if="pickerMeta(rule).chain.length > 0" class="rule-binding-chips">
                     <span
                       v-for="(entry, idx) in pickerMeta(rule).chain"
@@ -1004,7 +1108,7 @@
                   </div>
                   <!-- 阶段 0 排位语义：信任 IP 在任何策略判定前直达上游/进入检测，与绑定顺序无关。
                        落点提示独占一行、位于标签区下方（标签占满整行时不再与提示挤在一起） -->
-                  <span v-if="editorPolicyType !== 'stage0'" class="rule-binding-landing">{{ t('app.security.policies.picker.selfPos', { n: pickerMeta(rule).selfPos }) }}</span>
+                  <span v-if="editorPolicyType !== 'stage0' && editorPolicyType !== 'response_headers'" class="rule-binding-landing">{{ t('app.security.policies.picker.selfPos', { n: pickerMeta(rule).selfPos }) }}</span>
                 </template>
               </div>
             </div>
@@ -1176,7 +1280,22 @@ import { useAuthStore } from '@/stores/auth'
 import { useCrsRuleIndex, useCrsRuleDirectory, issueCrsIndexSession, crsRuleLabelView, parseCrsExcludedRules, CRS_EXCLUDED_MAX_ROWS } from '@/composables/useCrsRuleIndex'
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import type { CrsExcludedRow, CrsDirectorySuggestion } from '@/composables/useCrsRuleIndex'
-import type { APIResponse, UserListItem } from '@/types'
+import type { APIResponse, ResponseHeadersPolicyData, UserListItem } from '@/types'
+import {
+  normalizeResponseHeadersPolicy,
+  responseHeaderPreviewRows,
+  responseHeadersBaselineMode,
+  responseHeadersBindingSupportsRule,
+  responseHeadersHaveNonDefault,
+  validateResponseHeadersPolicy,
+  type ResponseHeadersBaselineMode,
+} from '@/utils/responseHeadersPolicy'
+import {
+  buildResponseSecurityCSPValue,
+  defaultResponseSecurityCSPConfig,
+  serializeResponseSecurityCSPConfig,
+  type ResponseSecurityCSPMode,
+} from '@/utils/responseSecurityCSP'
 import type { LicenseOverview, RulePackInfo, RulePackSelection } from '@/types/license'
 import {
   canonicalRulePackSelections,
@@ -1198,10 +1317,12 @@ import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import RuleExclusionEditor from '@/components/security/RuleExclusionEditor.vue'
-import LazyIPFeedControl from '@/components/security/LazyIPFeedControl.vue'
+import LazyAddressReferenceSelector from '@/components/security/LazyAddressReferenceSelector.vue'
+import ResponseSecurityCSP from '@/components/security/ResponseSecurityCSP.vue'
+import { applyResponseHeadersBaseline, emptyResponseHeadersPolicy, withResponseHeadersHSTSEnabled } from '@/utils/responseHeadersPolicy'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import { builtinBlockPageLabel, type BlockPageLike } from '@/utils/builtinBlockPages'
-import { POLICY_TYPE_LABELS, POLICY_TYPE_SHORT_LABELS, STAGE_BLOCK_STATUS_OPTIONS, aclProducesBlocking, addressAllowDenyConflictText, blockPageMissing, blockPageStageCanIntercept, buildStageModel, ccWindowBudget, chunkForBulk, customRuleCanBlockInMode, entriesIntersect, ensureSharedEntries, formatAclModeDetail, hasGeoIPControl, hasIPACLControl, hasOtherStage2Binding, hasStage3Features, hasTrustEntries, inferPolicyType, normalizePolicyType, mergeChainOrder, mergeIpEntryCount, mergeIpEntryValues, normalizePolicyChainOrder, parseCrsFilename, parseIPList, parseRefIds, parseUnknownIds, parseUnknownStrings, pickDefaultPolicyTab, sharedEntriesCache, subscribeSharedEntriesCache, trustHitMode, wafModeLabel, IP_LIST_CATEGORIES, MAX_POLICIES_PER_RULE, policySupportsTcp, TCP_BIND_UNSUPPORTED_REASON, SECURITY_BULK_LIMITS, resolveBlockPageAttribution, type BlockPageAttribution, type BlockPageChainPolicy, type BlockPageStage } from '@/utils/securityStages'
+import { POLICY_TYPE_LABELS, POLICY_TYPE_SHORT_LABELS, STAGE_BLOCK_STATUS_OPTIONS, aclProducesBlocking, addressAllowDenyConflictText, blockPageMissing, blockPageStageCanIntercept, buildStageModel, ccWindowBudget, chunkForBulk, customRuleCanBlockInMode, entriesIntersect, ensureSharedEntries, formatAclModeDetail, hasGeoIPControl, hasIPACLControl, hasOtherStage2Binding, otherResponseHeadersBinding, hasStage3Features, hasTrustEntries, inferPolicyType, normalizePolicyType, mergeChainOrder, mergeIpEntryCount, mergeIpEntryValues, normalizePolicyChainOrder, parseCrsFilename, parseIPList, parseRefIds, parseUnknownIds, parseUnknownStrings, pickDefaultPolicyTab, sharedEntriesCache, subscribeSharedEntriesCache, trustHitMode, wafModeLabel, IP_LIST_CATEGORIES, MAX_POLICIES_PER_RULE, policySupportsTcp, TCP_BIND_UNSUPPORTED_REASON, SECURITY_BULK_LIMITS, resolveBlockPageAttribution, type BlockPageAttribution, type BlockPageChainPolicy, type BlockPageStage } from '@/utils/securityStages'
 import type { RuleStageModel, SecurityPolicyType, SecurityStagePolicy, SecurityStageCustomRule, CrsRuleFileOption } from '@/utils/securityStages'
 import { fetchAllCrsRuleFiles } from '@/utils/crsRuleFiles'
 import { updaterName } from '@/utils/updaterName'
@@ -1235,14 +1356,14 @@ const securityTestVisible = ref(false)
 // （无键）显示原文。未知键 fail-visible（见 utils/defaultPresets）。
 const presetName = (row: { name: string; name_key?: string }): string => defaultPresetRowLabel(row, 'name', t)
 
-interface PolicyDetail { id: number; name: string; name_key?: string; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number;  rule_pack_refs?: RulePackSelection[] }
+interface PolicyDetail extends ResponseHeadersPolicyData { id: number; name: string; name_key?: string; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number;  rule_pack_refs?: RulePackSelection[] }
 // 规则行消费面（关联规则行内执行序/投影数据源；协议与域名等展示字段）
-interface Rule { caddy_id: string; name: string; domain: string; listen_port: number; protocol: string }
+interface Rule { caddy_id: string; name: string; domain: string; listen_port: number; protocol: string; enable_tls?: boolean }
 // v2.2.0 多策略绑定：/security/bindings 的值从单 BindingInfo 改为数组（rank 序=执行序；
 // policy_id 仅作遗留 rank=0 行的并列兜底）
 interface BindingInfo { policy_id: number; name: string; name_key?: string; mode: string; enabled: boolean; block_page_id?: number; block_status_code?: number }
 interface ChainEntry { policyId: number | null; name: string; name_key?: string; enabled: boolean; isSelf: boolean; blockPageId?: number; blockStatusCode?: number }
-interface BoundRuleRow { caddyId: string; name: string; protocol: string; domain: string; listenPort: number; chain: ChainEntry[]; showPerfTip: boolean }
+interface BoundRuleRow { caddyId: string; name: string; protocol: string; domain: string; listenPort: number; enableTls: boolean; chain: ChainEntry[]; showPerfTip: boolean }
 interface BlockPage { id: number; name: string; content?: string; name_key?: string }
 
 // ── 默认策略弹框（用户裁定 2026-11-20 第五轮）──
@@ -1273,8 +1394,8 @@ const toggleDefaultsRow = (key: string): void => {
   defaultsExpanded.value = next
 }
 // 阶段分区 tone（语义色）：信任=success / IP 控制=primary / CC=warning / WAF=danger
-const DEFAULTS_STAGE_TONE: Record<'stage0' | 'stage1' | 'stage2' | 'stage3', 'primary' | 'success' | 'warning' | 'danger'> = {
-  stage0: 'success', stage1: 'primary', stage2: 'warning', stage3: 'danger',
+const DEFAULTS_STAGE_TONE: Record<'stage0' | 'stage1' | 'stage2' | 'stage3' | 'response_headers', 'primary' | 'success' | 'warning' | 'danger'> = {
+  stage0: 'success', stage1: 'primary', stage2: 'warning', stage3: 'danger', response_headers: 'primary',
 }
 interface DefaultsRow { name: string; name_key?: string; desc: string; content: string; status: string; listRefs: string[]; systemRefs: string[] }
 interface DefaultsSection { key: string; label: string; tone: 'primary' | 'success' | 'warning' | 'danger'; rows: DefaultsRow[] }
@@ -1434,7 +1555,7 @@ const goToIpLists = () => { window.open(pageUrl('security-rules', { [DEEP_LINK_P
 
 const blockPages = ref<BlockPage[]>([])
 
-interface PolicySummary { id: number; name: string; name_key?: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
+interface PolicySummary extends ResponseHeadersPolicyData { id: number; name: string; name_key?: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
 
 
 
@@ -1560,7 +1681,7 @@ const policyTypeById = computed<ReadonlyMap<number, SecurityPolicyType>>(() => {
 })
 // 各类型条数（tab 标签 + 默认/回落 tab 选择共用一个计数源）
 const policyTypeCounts = computed<Record<SecurityPolicyType, number>>(() => {
-  const counts: Record<SecurityPolicyType, number> = { stage0: 0, stage1: 0, stage2: 0, stage3: 0, mixed: 0 }
+  const counts: Record<SecurityPolicyType, number> = { stage0: 0, stage1: 0, stage2: 0, stage3: 0, response_headers: 0, mixed: 0 }
   for (const p of policies.value) {
     const t = normalizePolicyType(policyTypeOf(p)) as SecurityPolicyType
     counts[t]++
@@ -1573,7 +1694,7 @@ const policyTypeCounts = computed<Record<SecurityPolicyType, number>>(() => {
 const policyTypeTabs = computed(() => {
   const counts = policyTypeCounts.value
   // 阶段编号体系：阶段 0 · 信任名单 → 阶段 1 → 阶段 2 → 阶段 3（混合兼容组条件可见）
-  const tabs = (['stage0', 'stage1', 'stage2', 'stage3'] as const).map((type) => ({
+  const tabs = (['stage0', 'stage1', 'stage2', 'stage3', 'response_headers'] as const).map((type) => ({
     type: type as SecurityPolicyType,
     label: POLICY_TYPE_LABELS[type],
     count: counts[type],
@@ -1645,6 +1766,25 @@ const boundRuleTitle = (row: BoundRuleRow): string =>
 
 const policySummaryLine = (row: PolicySummary): string => {
   const type = policyTypeOf(row)
+  if (type === 'response_headers') {
+    const baseline = responseHeadersBaselineMode(row)
+    const prefix = 'app.security.policies.responseHeaders.'
+    if (baseline === 'off') return t(`${prefix}summaryBaselineOff`)
+    if (baseline === 'recommended') return t(`${prefix}summaryBaselineRecommended`)
+    // 自定义只列出实际开启的部分，摘要保持一行可读，不罗列未启用的部分。
+    const standardCount = [
+      row.response_headers_x_content_type_options,
+      row.response_headers_referrer_policy,
+      row.response_headers_x_frame_options,
+    ].filter((value) => !!value && value !== 'off').length
+    const cspKey = row.response_headers_csp_mode === 'enforce' ? 'summaryCspEnforce'
+      : row.response_headers_csp_mode === 'report-only' ? 'summaryCspReport' : ''
+    return [
+      standardCount > 0 ? t(`${prefix}summaryStandardCount`, { n: standardCount }) : '',
+      row.response_headers_hsts_enabled ? t(`${prefix}summaryHstsOn`) : '',
+      cspKey ? t(`${prefix}${cspKey}`) : '',
+    ].filter(Boolean).join(' · ')
+  }
   if (type === 'stage0') {
     const count = mergeIpEntryCount(ipLists.value, parseIPList(row.ip_whitelist), parseRefIds(row.ip_whitelist_refs))
     return t('app.security.policies.summary.trustSummary', { n: count, mode: trustHitMode(row.policy_type, row.trust_detection) === 'detection' ? t('app.security.policies.stage0.modeDetection') : t('app.security.policies.stage0.modePass') })
@@ -1730,6 +1870,7 @@ const orderEditedRules = computed<string[]>(() => boundRules.value.filter((caddy
 const chainStageGroupOf = (id: number): string => policyTypeById.value.get(id) ?? 'stage3'
 
 const canMoveSelf = (caddyId: string, direction: -1 | 1): boolean => {
+  if (editorPolicyType.value === 'response_headers') return false
   const order = orderedChainPolicyIds(caddyId)
   const pos = order.indexOf(editingId.value ?? Number.NaN)
   if (pos < 0) return false
@@ -1787,6 +1928,7 @@ const migrateChildTypes = computed<SecurityPolicyType[]>(() => {
   if (hasIPACLControl(p) || hasGeoIPControl(p)) types.push('stage1')
   if (p.policy_type === 'stage2' || p.human_verify_mode && p.human_verify_mode !== 'off' || p.cc_detect_enabled) types.push('stage2')
   if (stage3ChipOn(p)) types.push('stage3')
+  if (responseHeadersHaveNonDefault(p)) types.push('response_headers')
   return types
 })
 
@@ -1849,7 +1991,7 @@ const submitMigrate = async (): Promise<void> => {
     await fetchData()
     // 迁移后切到第一个子策略的类型 tab：混合组消失后回落谓词会选「第一个非空」，
     // 但子策略类型顺序与创建结果一致，直接跟随可避免落到不相关的非空 tab。
-    const createdType = data?.created.find((c) => c.policy_type === 'stage0' || c.policy_type === 'stage1' || c.policy_type === 'stage2' || c.policy_type === 'stage3')?.policy_type
+    const createdType = data?.created.find((c) => c.policy_type === 'stage0' || c.policy_type === 'stage1' || c.policy_type === 'stage2' || c.policy_type === 'stage3' || c.policy_type === 'response_headers')?.policy_type
     if (createdType) activeTypeTab.value = createdType as SecurityPolicyType
   } catch (error: unknown) {
     // 错误提示已由全局拦截器展示
@@ -1924,7 +2066,7 @@ const viewPolicySections = computed<ViewPolicySection[]>(() => {
   const page = d.block_page_id > 0 ? blockPages.value.find((p) => p.id === d.block_page_id) : undefined
   // 地域模式词表键（off 已在上游分支排除；未知/空模式显性说明，不得代填 deny）
   const geoipMode = d.geoip_mode ?? 'off'
-  return [
+  const sections: ViewPolicySection[] = [
     {
       title: t('app.security.policies.step.basic'),
       rows: [
@@ -1976,6 +2118,16 @@ const viewPolicySections = computed<ViewPolicySection[]>(() => {
       ],
     },
   ]
+  if (responseHeadersHaveNonDefault(d)) {
+    sections.splice(sections.length - 1, 0, {
+      title: POLICY_TYPE_LABELS.response_headers,
+      rows: responseHeaderPreviewRows(d).map((header) => ({
+        label: header.name,
+        value: header.status === 'unmanaged' ? t('app.security.policies.responseHeaders.previewUnmanaged') : header.value,
+      })),
+    })
+  }
+  return sections
 })
 
 const viewPolicyBoundRuleRows = computed(() => viewPolicyBindings.value.map((caddyId) => {
@@ -2140,6 +2292,8 @@ const WIZARD_STEP = {
   BLOCK_PAGE: 5,
   BINDINGS: 6,
   PREVIEW: 7,
+  STANDARD_HEADERS: 8,
+  CONTENT_SECURITY: 9,
 } as const
 type WizardStep = (typeof WIZARD_STEP)[keyof typeof WIZARD_STEP]
 const WIZARD_STEP_META: Record<WizardStep, { title: string; icon: typeof InfoFilled }> = {
@@ -2151,6 +2305,8 @@ const WIZARD_STEP_META: Record<WizardStep, { title: string; icon: typeof InfoFil
   [WIZARD_STEP.BLOCK_PAGE]: { title: t('app.security.policies.step.blockPage'), icon: Document },
   [WIZARD_STEP.BINDINGS]: { title: t('app.security.policies.step.bindings'), icon: Link },
   [WIZARD_STEP.PREVIEW]: { title: t('app.security.policies.step.preview'), icon: Check },
+  [WIZARD_STEP.STANDARD_HEADERS]: { title: t('app.security.policies.step.standardHeaders'), icon: Lock },
+  [WIZARD_STEP.CONTENT_SECURITY]: { title: t('app.security.policies.step.contentSecurity'), icon: Document },
 }
 const currentStep = ref<WizardStep>(WIZARD_STEP.BASIC)
 // 步骤切换后派发 resize：驱动 EP 重算 label 宽度（auto 已知缺陷），并让隐藏步骤内挂载的
@@ -2181,14 +2337,15 @@ watch([currentStep, ipACLList, ipWhitelist, ipACLListRefs, ipWhitelistRefs], ([s
 })
 
 // 新建类型纵向列表选项（任务 C：与 el-form-item 同构的独立 radio 列表）
-const POLICY_TYPE_CREATE_OPTIONS: ReadonlyArray<{ value: 'stage0' | 'stage1' | 'stage2' | 'stage3'; label: string }> = [
+const POLICY_TYPE_CREATE_OPTIONS: ReadonlyArray<{ value: 'stage0' | 'stage1' | 'stage2' | 'stage3' | 'response_headers'; label: string }> = [
   { value: 'stage0', label: t('app.security.policies.type.stage0') },
   { value: 'stage1', label: t('app.security.policies.type.stage1') },
   { value: 'stage2', label: t('app.security.policies.type.stage2') },
   { value: 'stage3', label: t('app.security.policies.type.stage3') },
+  { value: 'response_headers', label: t('app.security.policies.type.response_headers') },
 ]
 // ── 策略类型（实体单职化）：新建先选类型；编辑态类型由行推断/后端 policy_type 携带 ──
-const createPolicyType = ref<'stage0' | 'stage1' | 'stage2' | 'stage3'>('stage0')
+const createPolicyType = ref<'stage0' | 'stage1' | 'stage2' | 'stage3' | 'response_headers'>('stage0')
 watch(createPolicyType, (t) => {
   // 新建人机验证策略：默认智能触发（off 会让该类型不产生任何渲染面）
   if (t === 'stage2' && form.value.human_verify_mode === 'off') form.value.human_verify_mode = 'auto'
@@ -2208,6 +2365,7 @@ const EDITOR_SUBTITLES: Record<SecurityPolicyType, string> = {
   stage1: t('app.security.policies.editor.subStage1'),
   stage2: t('app.security.policies.editor.subStage2'),
   stage3: t('app.security.policies.editor.subStage3'),
+  response_headers: t('app.security.policies.responseHeaders.editorSubtitle'),
   mixed: t('app.security.policies.editor.subMixed'),
 }
 
@@ -2221,6 +2379,10 @@ const typeAllowsCC = computed(() => normalizePolicyType(editorPolicyType.value) 
 
 const visibleSteps = computed<readonly WizardStep[]>(() => {
   const steps: WizardStep[] = [WIZARD_STEP.BASIC]
+  if (editorPolicyType.value === 'response_headers') {
+    steps.push(WIZARD_STEP.STANDARD_HEADERS, WIZARD_STEP.CONTENT_SECURITY, WIZARD_STEP.BINDINGS, WIZARD_STEP.PREVIEW)
+    return steps
+  }
   if (typeAllowsStage(0)) steps.push(WIZARD_STEP.TRUST)
   if (typeAllowsStage(1)) steps.push(WIZARD_STEP.IP_ACL)
   if (typeAllowsStage(2)) steps.push(WIZARD_STEP.CC)
@@ -2247,9 +2409,29 @@ const pickerSearch = ref('')
 // TCP（L4 阶段 0/1）放开前选择器只见 HTTP，放开后混排，默认 HTTP 保持既有视野。
 const pickerProtoFilter = ref<'all' | 'http' | 'tcp'>('http')
 const pickerSelected = ref<string[]>([])
-const defaultForm = () => ({ name: '', description: '', enabled: true, mode: 'off', anomaly_threshold: 5, ip_acl_enabled: false, ip_acl_mode: 'allow', block_page_id: 1, block_status_code: 403, block_response_mode: 'auto', geoip_enabled: false, geoip_mode: 'deny', geoip_crawler_exempt: false, geoip_crawler_engines: ['googlebot', 'bingbot', 'baiduspider'], waf_check_response: false, log_request_body: false, trust_detection: false, human_verify_mode: 'off', human_verify_type: 'slider', human_verify_ttl: 15, human_exempt_paths: [] as string[], cc_detect_enabled: false, cc_rps_limit: 40, cc_rps_window: 10, cc_4xx_ratio: 80, cc_session_anomaly: false, cc_session_ua_threshold: 5, cc_trigger_action: 'challenge', cc_queue_wait_sec: 0 })
+const defaultForm = () => ({ name: '', description: '', enabled: true, mode: 'off', anomaly_threshold: 5, ip_acl_enabled: false, ip_acl_mode: 'allow', block_page_id: 1, block_status_code: 403, block_response_mode: 'auto', geoip_enabled: false, geoip_mode: 'deny', geoip_crawler_exempt: false, geoip_crawler_engines: ['googlebot', 'bingbot', 'baiduspider'], waf_check_response: false, log_request_body: false, trust_detection: false, human_verify_mode: 'off', human_verify_type: 'slider', human_verify_ttl: 15, human_exempt_paths: [] as string[], cc_detect_enabled: false, cc_rps_limit: 40, cc_rps_window: 10, cc_4xx_ratio: 80, cc_session_anomaly: false, cc_session_ua_threshold: 5, cc_trigger_action: 'challenge', cc_queue_wait_sec: 0, ...emptyResponseHeadersPolicy() })
 
 const form = ref(defaultForm())
+const responseBaselineMode = computed<ResponseHeadersBaselineMode>({
+  get: () => responseHeadersBaselineMode(form.value),
+  set: (mode) => { form.value = applyResponseHeadersBaseline(form.value, mode) },
+})
+const responsePreviewRows = computed(() => responseHeaderPreviewRows(form.value))
+const onResponseHSTSEnabledChange = (enabled: boolean): void => {
+  form.value = withResponseHeadersHSTSEnabled(form.value, enabled)
+}
+const onResponseCSPModeChange = (mode: ResponseSecurityCSPMode): void => {
+  if (mode !== 'off' && form.value.response_headers_csp_value.trim() === '') {
+    const config = defaultResponseSecurityCSPConfig('general')
+    form.value.response_headers_csp_template = 'general'
+    form.value.response_headers_csp_config = serializeResponseSecurityCSPConfig(config)
+    form.value.response_headers_csp_value = buildResponseSecurityCSPValue('general', config, form.value.response_headers_csp_value)
+  }
+  form.value.response_headers_csp_mode = mode
+}
+const onFrameAncestorsGuidance = (value: 'SAMEORIGIN' | 'DENY' | 'off'): void => {
+  form.value.response_headers_x_frame_options = value
+}
 // v2.3.8 爬虫豁免引擎注册表（geoipnames 单源镜像；ID 稳定——后端白名单校验）
 const crawlerEngineOptions = [
   { id: 'googlebot', name: 'Google' },
@@ -2303,7 +2485,7 @@ const fetchData = async (): Promise<boolean> => {
     // 阶段序严格排序（2026-11-12 用户裁定，四阶段）：stage0→stage3，mixed 垫底。
     // 同阶段按名称 localeCompare 稳定；policyTypeOf 已归一旧编号，无 stage4 档。
     policies.value = (polRes.value.data || []).slice().sort((a, b) => {
-      const order = { stage0: 0, stage1: 1, stage2: 2, stage3: 3, mixed: 5 }
+      const order = { stage0: 0, stage1: 1, stage2: 2, stage3: 3, response_headers: 4, mixed: 5 }
       const oa = order[policyTypeOf(a)] ?? 5, ob = order[policyTypeOf(b)] ?? 5
       return oa !== ob ? oa - ob : a.name.localeCompare(b.name)
     })
@@ -2787,6 +2969,16 @@ const validateIpAclList = (): boolean => {
   return true
 }
 
+const validateResponseHeaderEditor = (): boolean => {
+  if (editorPolicyType.value !== 'response_headers') return true
+  const issue = validateResponseHeadersPolicy(form.value)
+  if (issue === null) return true
+  const key = issue === 'hstsMaxAge' ? 'validationHstsMaxAge' : issue === 'cspRequired' ? 'validationCspRequired' : issue === 'cspValue' ? 'validationCspValue' : 'validationCspConfig'
+  toast.error(t(`app.security.policies.responseHeaders.${key}`))
+  currentStep.value = issue === 'hstsMaxAge' ? WIZARD_STEP.STANDARD_HEADERS : WIZARD_STEP.CONTENT_SECURITY
+  return false
+}
+
 const nextStep = (): void => {
   if (currentStep.value === WIZARD_STEP.BASIC) {
     if (!form.value.name.trim()) {
@@ -2807,6 +2999,7 @@ const nextStep = (): void => {
     moveToAdjacentWizardStep(1)
     return
   }
+  if (currentStep.value === WIZARD_STEP.CONTENT_SECURITY && !validateResponseHeaderEditor()) return
   moveToAdjacentWizardStep(1)
 }
 
@@ -2819,9 +3012,12 @@ const pickerFilteredRules = computed(() => {
   // 该形态在选择侧由 pickerMeta 置灰并给行内原因（不再只列 HTTP）。
   // 协议筛选先收窄候选（默认 HTTP），搜索再在档内匹配。
   const proto = pickerProtoFilter.value
+  const policyCandidates = editorPolicyType.value === 'response_headers' && form.value.response_headers_hsts_enabled
+    ? allRules.value.filter((rule) => rule.protocol !== 'tcp' && rule.enable_tls === true)
+    : allRules.value
   const candidates = proto === 'all'
-    ? allRules.value
-    : allRules.value.filter((rule) => rule.protocol === (proto === 'tcp' ? 'tcp' : 'http'))
+    ? policyCandidates
+    : policyCandidates.filter((rule) => rule.protocol === (proto === 'tcp' ? 'tcp' : 'http'))
   const query = pickerSearch.value.trim().toLowerCase()
   const matched = (rule: Rule): boolean =>
     rule.name.toLowerCase().includes(query)
@@ -2903,6 +3099,14 @@ const buildDisplayChain = (caddyId: string): ChainEntry[] => {
     .filter((entry): entry is ChainEntry => entry !== undefined)
 }
 
+const responseBindingConflictText = (existing: BindingInfo[]): string => {
+  const occupant = otherResponseHeadersBinding(existing, editingId.value, (id) => policyTypeById.value.get(id))
+  if (!occupant) return ''
+  return t('app.security.policies.responseHeaders.bindingConflictNamed', {
+    name: occupant.name ? presetName(occupant) : `#${occupant.policy_id}`,
+  })
+}
+
 // 选择器单条规则元信息：绑定链、本策略落点（1-based）、不可选原因（空串=可选）。
 // 判据与后端 bulk 校验同源（冲突整批 400，故必须在选择阶段就置灰）：
 // ①TCP 规则 × 含 CC 防护/WAF 特征策略（阶段 2/3/混合）→ TCP_BIND_UNSUPPORTED_REASON
@@ -2919,6 +3123,10 @@ const pickerMeta = (rule: Rule): { chain: ChainEntry[]; selfPos: number; blockRe
   if (!selfBound) {
     if (rule.protocol === 'tcp' && !policySupportsTcp(editorPolicyType.value)) {
       blockReason = TCP_BIND_UNSUPPORTED_REASON
+    } else if (editorPolicyType.value === 'response_headers' && responseBindingConflictText(existing) !== '') {
+      blockReason = responseBindingConflictText(existing)
+    } else if (editorPolicyType.value === 'response_headers' && !responseHeadersBindingSupportsRule(form.value, rule)) {
+      blockReason = t('app.security.policies.responseHeaders.bindingHstsTls')
     } else if (editorPolicyType.value === 'stage2'
       && hasOtherStage2Binding(existing, editingId.value, (id) => policyTypeById.value.get(id))) {
       blockReason = t('app.security.policies.picker.blockStage2')
@@ -3156,6 +3364,9 @@ const capableAttributions = (chain: ChainEntry[]): BlockPageAttribution[] => {
 // 关联规则步骤归属汇总行（单源派生）：兜底目标名在全部规则一致时点名，否则泛指。
 const bindingsSummaryLine = computed<string>(() => {
   const total = boundRuleRows.value.length
+  if (editorPolicyType.value === 'response_headers') {
+    return total > 0 ? t('app.security.policies.preview.scopeBound', { n: total }) : t('app.security.policies.preview.scopeUnbound')
+  }
   const winners = new Set<string>()
   for (const row of boundRuleRows.value) {
     for (const r of capableAttributions(row.chain)) {
@@ -3196,16 +3407,17 @@ const boundRuleRows = computed<BoundRuleRow[]>(() => boundRules.value.map((caddy
     protocol: rule?.protocol || 'http',
     domain: rule?.domain || '',
     listenPort: rule?.listen_port ?? 0,
+    enableTls: rule?.enable_tls === true,
     chain,
     // 性能提示应按实际生效的处理链计——禁用策略不产生处理链，
     // 计入会虚高（提示"超过 3 条可能影响性能"在不达 3 条时误报）。
-    showPerfTip: chain.filter((e) => e.enabled).length > PERF_POLICY_THRESHOLD,
+    showPerfTip: editorPolicyType.value !== 'response_headers' && chain.filter((e) => e.enabled).length > PERF_POLICY_THRESHOLD,
   }
 }))
 
 // 步骤顶紧凑预警（用户裁定：三条灰横幅按预警语义收敛为两条条件行——
 // TCP 断连注记仅在绑定 TCP 规则时出现）。
-const boundRuleWarnPerf = computed(() => boundRuleRows.value.some((r) => r.showPerfTip))
+const boundRuleWarnPerf = computed(() => editorPolicyType.value !== 'response_headers' && boundRuleRows.value.some((r) => r.showPerfTip))
 const hasTcpBoundRule = computed(() => boundRuleRows.value.some((r) => r.protocol === 'tcp'))
 
 
@@ -3280,6 +3492,7 @@ const previewModel = computed<RuleStageModel>(() => {
 // 「未启用」灰条）；mixed 才显示全阶段
 const previewVisibleStages = computed(() => {
   const type = editorPolicyType.value
+  if (type === 'response_headers') return []
   if (type === 'mixed') return previewModel.value.stages
   const stageNo: 0 | 1 | 2 | 3 = type === 'stage0' ? 0 : type === 'stage1' ? 1 : type === 'stage2' ? 2 : 3
   return previewModel.value.stages.filter((s) => s.stage === stageNo)
@@ -3440,6 +3653,7 @@ async function openDialog(row?: PolicySummary) {
         cc_session_ua_threshold: d.cc_session_ua_threshold ?? 5,
         cc_trigger_action: d.cc_trigger_action ?? 'challenge',
         cc_queue_wait_sec: d.cc_queue_wait_sec ?? 0,
+        ...normalizeResponseHeadersPolicy(d),
     }
     ipACLList.value = parseIPList(d.ip_acl_list)
     ipWhitelist.value = parseIPList(d.ip_whitelist)
@@ -3534,8 +3748,6 @@ const wizardDirty = computed(() => dialogVisible.value && wizardSnapshot !== '' 
 // 成功后经 PUT /security/policies/:id/rule-packs 整体替换。
 const rulePacks = ref<RulePackInfo[]>([])
 const rulePackLicensed = ref(false)
-const rulePackIpFeed = ref<LicenseOverview['ip_feed'] | null>(null)
-const rulePackCloudFeedLicensed = ref(false)
 /** 试点（canary）规则数：包内随目录带 status（active|canary|retired）。 */
 const rulePackCanaryCount = (pack: RulePackInfo): number => (pack.rules ?? []).filter((meta) => meta.status === 'canary').length
 /** 每包是否启用（启用 = 出现在策略的规则包选择里）。 */
@@ -3552,20 +3764,10 @@ const loadRulePackCatalog = async (): Promise<void> => {
     const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
     rulePacks.value = res.data?.rule_packs ?? []
     rulePackLicensed.value = licenseFeatureEnabled(res.data, 'commercial_waf')
-    rulePackIpFeed.value = res.data?.ip_feed ?? null
-    rulePackCloudFeedLicensed.value = licenseFeatureEnabled(res.data, 'commercial_ip')
   } catch {
     rulePacks.value = []
     rulePackLicensed.value = false
-    rulePackIpFeed.value = null
-    rulePackCloudFeedLicensed.value = false
   }
-}
-
-// 同步后子组件先回写真实 feed，使部分成功/未确认安装也立即反映到界面；
-// 配置保存完成时 saved 再触发完整 GET /license，保持父级目录为权威快照。
-const onLazyIPFeedRefreshed = (feed: LicenseOverview['ip_feed'] | null): void => {
-  rulePackIpFeed.value = feed
 }
 
 const enabledRulePacks = computed(() => rulePacks.value.filter((pack) => rulePackEnabled[pack.pack_id] === true))
@@ -3695,6 +3897,18 @@ const handleSave = async () => {
     currentStep.value = WIZARD_STEP.BASIC
     return
   }
+  if (!validateResponseHeaderEditor()) return
+  if (editorPolicyType.value === 'response_headers') {
+    const invalidBinding = boundRules.value.find((caddyId) => {
+      const rule = allRules.value.find((item) => item.caddy_id === caddyId)
+      return !!rule && !responseHeadersBindingSupportsRule(form.value, rule)
+    })
+    if (invalidBinding) {
+      toast.error(t('app.security.policies.responseHeaders.bindingHstsTls'))
+      currentStep.value = WIZARD_STEP.BINDINGS
+      return
+    }
+  }
   if (editorPolicyType.value === 'stage2' && challengePageMissingWidget.value) {
     toast.error(t('app.security.policies.human.challengePageNeedsWidget'))
     currentStep.value = WIZARD_STEP.BLOCK_PAGE
@@ -3771,6 +3985,14 @@ const handleSave = async () => {
       currentStep.value = WIZARD_STEP.BINDINGS
       return
     }
+    const responseConflict = editorPolicyType.value === 'response_headers'
+      ? added.filter((caddyId) => responseBindingConflictText(securityBindings.value[caddyId] || []) !== '')
+      : []
+    if (responseConflict.length > 0) {
+      toast.error(responseConflict.map((caddyId) => responseBindingConflictText(securityBindings.value[caddyId] || [])).filter((text) => text !== '').join(t('app.security.policies.common.sepSemi')))
+      currentStep.value = WIZARD_STEP.BINDINGS
+      return
+    }
     // 阶段 2 唯一门（与选择器置灰同一谓词）：每条规则仅一条 CC 防护策略，后端 bulk
     // 对冲突整片 400——不在此拦截会先落库策略、再同步失败，重试永不成功。
     const stage2Conflict = editorPolicyType.value === 'stage2'
@@ -3836,6 +4058,7 @@ const handleSave = async () => {
       ccSessionUaThreshold: form.value.cc_session_ua_threshold,
       ccTriggerAction: form.value.cc_trigger_action,
       ccQueueWaitSec: form.value.cc_queue_wait_sec,
+      responseHeaders: normalizeResponseHeadersPolicy(form.value),
     })
     let saveRes: APIResponse<{ id: number }> | undefined
     if (editingId.value) {
@@ -4343,6 +4566,9 @@ onMounted(async () => {
 .bound-rule-order-tag { margin-right: 2px; }
 
 /* 配置预览：三阶段投影（策略视角） */
+.preview-response-card { margin: 0 20px; }
+.preview-response-rule { display: block; overflow-wrap: anywhere; }
+.binding-order-chip.response_headers { background: var(--primary-bg); color: var(--el-color-primary-dark-2); border-color: var(--el-color-primary-light-5); }
 .preview-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 20px 12px; }
 .preview-meta-name { font-size: 15px; font-weight: 600; color: var(--text-primary); }
 .preview-meta-desc { font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }

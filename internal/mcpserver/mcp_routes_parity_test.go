@@ -42,12 +42,13 @@ var mcpUncoveredRoutes = map[string]string{
 	//    Agent 不应远程改变节点授权或隐私选择。规则包选择随策略编辑端点族
 	//    （/security/policies）由 update_security_policy 工具承载的通用载荷之外的
 	//    独立端点，同样不暴露。
-	"GET /api/v1/license":              "授权与云端概况：节点授权状态与云端同步状态，Agent 无消费场景",
-	"PUT /api/v1/license/cloud-opt-in": "逐节点云端服务隐私选择，Agent 不应远程改变",
-	"POST /api/v1/license/activate":    "在线激活授权：改变本节点能力面，仅限管理员面板操作",
-	"POST /api/v1/license/offline":     "导入离线授权包：改变本节点能力面，仅限管理员面板操作",
-	"POST /api/v1/license/deactivate":  "清除授权：专业版能力立即停用，仅限管理员面板操作",
-	"POST /api/v1/license/sync":        "手动同步云端内容：与规则包/情报库定时任务同体，Agent 可等待任务周期",
+	"GET /api/v1/license":                             "授权与云端概况：节点授权状态与云端同步状态，Agent 无消费场景",
+	"PUT /api/v1/license/cloud-opt-in":                "逐节点云端服务隐私选择，Agent 不应远程改变",
+	"POST /api/v1/license/activate":                   "在线激活授权：改变本节点能力面，仅限管理员面板操作",
+	"POST /api/v1/license/offline":                    "导入离线授权包：改变本节点能力面，仅限管理员面板操作",
+	"POST /api/v1/license/deactivate":                 "清除授权：专业版能力立即停用，仅限管理员面板操作",
+	"POST /api/v1/license/sync":                       "手动同步云端内容：与规则包/情报库定时任务同体，Agent 可等待任务周期",
+	"PUT /api/v1/license/managed-defense/auto-update": "托管内容（规则包/地址库）逐源自动更新开关：与 /security/threat-lib/:id/flags 同口径的低频管理面板操作",
 	// —— 众包隐私授权与云备份（2026-12-15）：同意/撤回是节点所有者的隐私选择，
 	//    恢复密钥与云端备份还原是只此一次的高敏动作，均只应由管理员在面板完成。
 	"GET /api/v1/license/cloud-consent":                  "云服务隐私确认状态：节点所有者的隐私选择，Agent 无消费场景",
@@ -119,6 +120,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"POST /api/v1/security/policies/:id/split":         "UI 批量便利端点：混合策略一键拆分迁移（复合操作）；原语已被 create_security_policy / set_rule_security_policies / delete_security_policy 覆盖，Agent 可逐步完成同等迁移",
 	"GET /api/v1/security/policies/default-catalog":    "UI 预览数据源：默认策略弹框的目录（名称/描述/引用关系/实时状态），仅展示形状而与 list_security_policies 的实态模型非等价（无 id/启用态/规则绑定，且含未创建项的预览描述）；Agent 读取实态用 list_security_policies",
 	"POST /api/v1/security/policies/apply-defaults":    "UI 向导动作：默认策略逐项创建/重置（含脏引用删除重建、绑定迁移、渲染推进的复合动作，reset 模式还会改写既有同名行）；无单原语等价物——Agent 应按需 create_security_policy 逐条创建（不承诺 rebuilt/绑定迁移语义）",
+	"GET /api/v1/security/threat-lists/builtin":        "策略编辑器引用选择器数据源：Lazy 地址库两级的稳定引用名、条数、版本与授权/安装态（面板可用性提示）；Agent 引用系统名单走 list_ip_lists（含 system=1 行的 name/id）并以 sys:<名> 写入 ip_acl_list_refs",
 	// —— OIDC 认证集成(v2.3.0):浏览器跳转/回调链路,Agent 无消费场景;
 	// 配置管理属低频管理面板操作(测试连接为发现探测,面板专用) ——
 	"GET /api/v1/security/human/stats": "总览卡人机验证统计（挑战发放/通过/失败/封禁计数）：admin 代理的瞬时遥测计数，无持久化语义、无写操作；Agent 判断拦截效果时消费 get_security_overview（WAF/事件口径）即可",

@@ -56,6 +56,7 @@ var DefaultCatalogPresetIdentities = []DefaultCatalogPresetIdentity{
 	{"基础 CC 防护", DefaultCatalogPresetKindPolicy, "default_preset.basicCC"},
 	{"WAF 请求防护", DefaultCatalogPresetKindPolicy, "default_preset.wafRequest"},
 	{"WAF 响应防护", DefaultCatalogPresetKindPolicy, "default_preset.wafResponse"},
+	{"基础响应安全头", DefaultCatalogPresetKindPolicy, "default_preset.responseHeaders"},
 	// 内置系统名单（security_ip_lists，system=1；策略 refs "sys:<名>"）
 	{"中科大恶意 IP 名单（USTC）", DefaultCatalogPresetKindSystemList, "default_preset.systemUstc"},
 	{"FireHOL Level 1 综合黑名单", DefaultCatalogPresetKindSystemList, "default_preset.systemFirehol"},

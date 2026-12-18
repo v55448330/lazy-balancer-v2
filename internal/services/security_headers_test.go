@@ -3,19 +3,18 @@ package services
 import (
 	"encoding/json"
 	"testing"
+
+	"lazy-balancer-v2/internal/models"
 )
 
 func configuredSecurityHeadersRule() SingleRuleConfig {
 	rule := baseHTTPRule()
 	rule.ServerTokensHidden = 1
-	rule.SecurityHeadersXContentTypeOptions = "nosniff"
-	rule.SecurityHeadersReferrerPolicy = "strict-origin-when-cross-origin"
-	rule.SecurityHeadersXFrameOptions = "SAMEORIGIN"
-	rule.SecurityHeadersHSTSEnabled = 1
-	rule.SecurityHeadersHSTSMaxAge = 31536000
-	rule.SecurityHeadersHSTSIncludeSubdomains = 1
-	rule.SecurityHeadersCSPMode = "enforce"
-	rule.SecurityHeadersCSPValue = "default-src 'self'; object-src 'none'"
+	rule.ResponseHeaders = &models.SecurityHeaderValues{
+		XContentTypeOptions: "nosniff", ReferrerPolicy: "strict-origin-when-cross-origin", XFrameOptions: "SAMEORIGIN",
+		HSTSEnabled: 1, HSTSMaxAge: 31536000, HSTSIncludeSubdomains: 1,
+		CSPMode: "enforce", CSPValue: "default-src 'self'; object-src 'none'",
+	}
 	return rule
 }
 
@@ -45,6 +44,7 @@ func TestGenerateSingleRuleCaddyConfig_securityHeadersDeferredMergeAndEngine(t *
 	config := GenerateSingleRuleCaddyConfig(rule)
 	handlers := securityHeadersRoute(t, config)
 	headerCount := 0
+	sawPolicy, sawServer := false, false
 	proxyIndex := -1
 	for i, value := range handlers {
 		handler := mustMap(t, value, "handler")
@@ -60,7 +60,12 @@ func TestGenerateSingleRuleCaddyConfig_securityHeadersDeferredMergeAndEngine(t *
 		}
 		response := mustMap(t, handler["response"], "response ops")
 		assertEqual(t, response["deferred"], true)
-		assertEqual(t, response["delete"], []string{"Server"})
+		if _, ok := response["delete"]; ok {
+			assertEqual(t, response["delete"], []string{"Server"})
+			sawServer = true
+			continue
+		}
+		sawPolicy = true
 		set := mustMap(t, response["set"], "security response headers")
 		assertEqual(t, set["X-Content-Type-Options"], []string{"nosniff"})
 		assertEqual(t, set["Referrer-Policy"], []string{"strict-origin-when-cross-origin"})
@@ -71,8 +76,8 @@ func TestGenerateSingleRuleCaddyConfig_securityHeadersDeferredMergeAndEngine(t *
 			t.Fatalf("enforce mode must not emit report-only header: %#v", set)
 		}
 	}
-	if headerCount != 1 {
-		t.Fatalf("security headers and Server deletion must share one handler, got %d", headerCount)
+	if headerCount != 2 || !sawPolicy || !sawServer {
+		t.Fatalf("policy headers and scoped Server deletion handlers missing: count=%d policy=%v server=%v", headerCount, sawPolicy, sawServer)
 	}
 	rendered, err := json.Marshal(caddyPayload(config))
 	if err != nil {
@@ -84,9 +89,9 @@ func TestGenerateSingleRuleCaddyConfig_securityHeadersDeferredMergeAndEngine(t *
 func TestGenerateSingleRuleCaddyConfig_securityHeadersReportOnly(t *testing.T) {
 	rule := configuredSecurityHeadersRule()
 	rule.ServerTokensHidden = 0
-	rule.SecurityHeadersCSPMode = "report-only"
-	rule.SecurityHeadersHSTSMaxAge = 0
-	rule.SecurityHeadersHSTSIncludeSubdomains = 0
+	rule.ResponseHeaders.CSPMode = "report-only"
+	rule.ResponseHeaders.HSTSMaxAge = 0
+	rule.ResponseHeaders.HSTSIncludeSubdomains = 0
 	handlers := securityHeadersRoute(t, GenerateSingleRuleCaddyConfig(rule))
 	for _, value := range handlers {
 		handler := mustMap(t, value, "handler")
@@ -96,7 +101,7 @@ func TestGenerateSingleRuleCaddyConfig_securityHeadersReportOnly(t *testing.T) {
 		response := mustMap(t, handler["response"], "response ops")
 		set := mustMap(t, response["set"], "security response headers")
 		assertEqual(t, set["Strict-Transport-Security"], []string{"max-age=0"})
-		assertEqual(t, set["Content-Security-Policy-Report-Only"], []string{rule.SecurityHeadersCSPValue})
+		assertEqual(t, set["Content-Security-Policy-Report-Only"], []string{rule.ResponseHeaders.CSPValue})
 		if _, present := set["Content-Security-Policy"]; present {
 			t.Fatalf("report-only mode must not emit enforced CSP: %#v", set)
 		}

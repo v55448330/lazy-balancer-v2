@@ -20,7 +20,9 @@ const (
 	// 编号，仅作存量兼容（读/导入），写路径经 NormalizePolicyType 归一到 stage3。
 	PolicyTypeStage3 = "stage3" // 内容防护（WAF）
 	PolicyTypeStage4 = "stage4" // 旧 WAF 编号（仅存量兼容）
-	PolicyTypeMixed  = "mixed"
+	// PolicyTypeResponseHeaders 是独立的响应安全头策略，不属于请求阶段 0–3。
+	PolicyTypeResponseHeaders = "response_headers"
+	PolicyTypeMixed           = "mixed"
 )
 
 // PolicyFeatureSet 策略内容的阶段特征组：G0=信任名单（启用且内联/引用非空），
@@ -33,6 +35,7 @@ const (
 // 时（trust_detection=1）按 DetectionOnly 全评估全记录不拦。
 type PolicyFeatureSet struct {
 	G0, G1, G2, G3 bool
+	GResponse      bool
 }
 
 // PolicyTypeFeatures 见 PolicyFeatureSet 注释。
@@ -58,6 +61,7 @@ func PolicyTypeFeatures(p *SecurityPolicy) PolicyFeatureSet {
 	// G2 = 阶段 2 能力（CC 防护）：人机验证开启或 CC 检测启用（配额限流已下线）。
 	fs.G2 = (p.HumanVerifyMode != "" && p.HumanVerifyMode != "off") || p.CCDetectEnabled
 	fs.G3 = p.Mode == "blocking" || p.Mode == "detection" || p.Mode == "custom_only" || CustomRulesRefCount(p.CustomRules) > 0
+	fs.GResponse = p.ResponseHeaderPolicyValues().HasNonDefault()
 	return fs
 }
 
@@ -85,10 +89,16 @@ func InferPolicyType(p *SecurityPolicy) string {
 	}
 	fs := PolicyTypeFeatures(p)
 	humanOn := p.HumanVerifyMode != "" && p.HumanVerifyMode != "off"
+	ccStage := humanOn || p.CCDetectEnabled
+	// 全关的响应策略仍是显式响应策略；零请求特征不得把它重推断成空 WAF。
+	if p.PolicyType == PolicyTypeResponseHeaders && !(fs.G0 || fs.G1 || ccStage || fs.G3) {
+		return PolicyTypeResponseHeaders
+	}
 	// 四阶段（2026-11-12）：阶段 2 = CC 防护（人机挑战 + CC 异常检测），
 	// 阶段 3 = 内容防护（WAF）。跨阶段能力组合仍是 mixed（存量兼容形态）。
-	ccStage := humanOn || p.CCDetectEnabled
 	switch {
+	case fs.GResponse && (fs.G0 || fs.G1 || ccStage || fs.G3):
+		return PolicyTypeMixed
 	case fs.G0 && (fs.G1 || ccStage || fs.G3):
 		return PolicyTypeMixed
 	case fs.G1 && (ccStage || fs.G3):
@@ -103,6 +113,8 @@ func InferPolicyType(p *SecurityPolicy) string {
 		return PolicyTypeStage2
 	case fs.G3:
 		return PolicyTypeStage3
+	case fs.GResponse:
+		return PolicyTypeResponseHeaders
 	default:
 		// 零能力：内容防护（WAF）关闭态——与后端历史默认一致，不再回落到已退役的人机阶段。
 		return PolicyTypeStage3
@@ -234,6 +246,18 @@ type SecurityPolicy struct {
 	// 直通上游（不过后续任何流程，零安全事件）；1=保留检测（DetectionOnly
 	// 全评估全记录不拦）。仅 stage0 策略消费；其他类型恒 0。
 	TrustDetection bool `json:"trust_detection"`
+	// 响应安全头策略的显式持久化字段。CSPConfig 只保存向导状态；渲染唯一消费
+	// CSPValue 这份已生成文本，不把向导 JSON 当第二渲染源。
+	ResponseHeadersXContentTypeOptions   string `json:"response_headers_x_content_type_options"`
+	ResponseHeadersReferrerPolicy        string `json:"response_headers_referrer_policy"`
+	ResponseHeadersXFrameOptions         string `json:"response_headers_x_frame_options"`
+	ResponseHeadersHSTSEnabled           bool   `json:"response_headers_hsts_enabled"`
+	ResponseHeadersHSTSMaxAge            int    `json:"response_headers_hsts_max_age"`
+	ResponseHeadersHSTSIncludeSubdomains bool   `json:"response_headers_hsts_include_subdomains"`
+	ResponseHeadersCSPMode               string `json:"response_headers_csp_mode"`
+	ResponseHeadersCSPValue              string `json:"response_headers_csp_value"`
+	ResponseHeadersCSPTemplate           string `json:"response_headers_csp_template"`
+	ResponseHeadersCSPConfig             string `json:"response_headers_csp_config"`
 	// IP 名单成员判定的解析快照（内部字段，不序列化，与上面的 CRS 解析缓存
 	// 同构）：ACLIPIndex 覆盖 ip_acl_list（inline；有 refs 合并集时取合并集），
 	// IPBlacklistIPIndex 覆盖遗留 ip_blacklist。两者都在策略首次判定时构建
@@ -303,7 +327,17 @@ type SecurityPolicySummary struct {
 	Blocked24h          int    `json:"blocked_24h"`
 	// Trigger24h：近 24h 归因该策略的 blocked+logged 事件数（「24h 触发」列，
 	// 归因口径同 Blocked24h：policy_id>0）。
-	Trigger24h int `json:"trigger_24h"`
+	Trigger24h                           int    `json:"trigger_24h"`
+	ResponseHeadersXContentTypeOptions   string `json:"response_headers_x_content_type_options"`
+	ResponseHeadersReferrerPolicy        string `json:"response_headers_referrer_policy"`
+	ResponseHeadersXFrameOptions         string `json:"response_headers_x_frame_options"`
+	ResponseHeadersHSTSEnabled           bool   `json:"response_headers_hsts_enabled"`
+	ResponseHeadersHSTSMaxAge            int    `json:"response_headers_hsts_max_age"`
+	ResponseHeadersHSTSIncludeSubdomains bool   `json:"response_headers_hsts_include_subdomains"`
+	ResponseHeadersCSPMode               string `json:"response_headers_csp_mode"`
+	ResponseHeadersCSPValue              string `json:"response_headers_csp_value"`
+	ResponseHeadersCSPTemplate           string `json:"response_headers_csp_template"`
+	ResponseHeadersCSPConfig             string `json:"response_headers_csp_config"`
 }
 
 type CreateSecurityPolicyRequest struct {
@@ -351,6 +385,17 @@ type CreateSecurityPolicyRequest struct {
 	CCQueueWaitSec       int    `json:"cc_queue_wait_sec"`
 	IPACLListRefs        string `json:"ip_acl_list_refs"`
 	IPWhitelistRefs      string `json:"ip_whitelist_refs"`
+
+	ResponseHeadersXContentTypeOptions   string `json:"response_headers_x_content_type_options"`
+	ResponseHeadersReferrerPolicy        string `json:"response_headers_referrer_policy"`
+	ResponseHeadersXFrameOptions         string `json:"response_headers_x_frame_options"`
+	ResponseHeadersHSTSEnabled           bool   `json:"response_headers_hsts_enabled"`
+	ResponseHeadersHSTSMaxAge            int    `json:"response_headers_hsts_max_age"`
+	ResponseHeadersHSTSIncludeSubdomains bool   `json:"response_headers_hsts_include_subdomains"`
+	ResponseHeadersCSPMode               string `json:"response_headers_csp_mode"`
+	ResponseHeadersCSPValue              string `json:"response_headers_csp_value"`
+	ResponseHeadersCSPTemplate           string `json:"response_headers_csp_template"`
+	ResponseHeadersCSPConfig             string `json:"response_headers_csp_config"`
 }
 
 type UpdateSecurityPolicyRequest struct {
@@ -397,6 +442,17 @@ type UpdateSecurityPolicyRequest struct {
 	CCSessionUAThreshold *int    `json:"cc_session_ua_threshold"`
 	CCTriggerAction      *string `json:"cc_trigger_action"`
 	CCQueueWaitSec       *int    `json:"cc_queue_wait_sec"`
+
+	ResponseHeadersXContentTypeOptions   *string `json:"response_headers_x_content_type_options"`
+	ResponseHeadersReferrerPolicy        *string `json:"response_headers_referrer_policy"`
+	ResponseHeadersXFrameOptions         *string `json:"response_headers_x_frame_options"`
+	ResponseHeadersHSTSEnabled           *bool   `json:"response_headers_hsts_enabled"`
+	ResponseHeadersHSTSMaxAge            *int    `json:"response_headers_hsts_max_age"`
+	ResponseHeadersHSTSIncludeSubdomains *bool   `json:"response_headers_hsts_include_subdomains"`
+	ResponseHeadersCSPMode               *string `json:"response_headers_csp_mode"`
+	ResponseHeadersCSPValue              *string `json:"response_headers_csp_value"`
+	ResponseHeadersCSPTemplate           *string `json:"response_headers_csp_template"`
+	ResponseHeadersCSPConfig             *string `json:"response_headers_csp_config"`
 }
 
 // SecurityEventFeedItem 威胁大屏增量事件流条目（GET /security/events/feed）：

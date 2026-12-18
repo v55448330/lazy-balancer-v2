@@ -12,6 +12,8 @@ import { crsCategoryLabel } from './crsCategories.ts'
 import { toV4Long, toV6BigInt } from './ipAddress.ts'
 import { tSafe as t } from '../i18n/tSafe.ts'
 import { defaultPresetRowLabel } from './defaultPresets.ts'
+import { responseHeadersHaveNonDefault } from './responseHeadersPolicy.ts'
+import type { ResponseHeadersPolicyData } from '../types/index.ts'
 
 interface SecurityStageIPListEntry { value: string; remark?: string }
 export interface SecurityStageIPList {
@@ -32,7 +34,7 @@ export interface SecurityStageBlockPage {
 }
 
 // 策略摘要（GET /security/policies 返回形状的消费面）
-export interface SecurityStagePolicy {
+export interface SecurityStagePolicy extends ResponseHeadersPolicyData {
   id: number
   name: string
   /** 预置策略显示名稳定码（默认策略才有；用户自建为空串）。 */
@@ -217,6 +219,8 @@ export interface StageGroup {
 
 export interface RuleStageModel {
   hasAnyPolicy: boolean
+  /** Bound response-header policies, projected independently of the fixed request-stage tuple. */
+  responsePolicyIds?: number[]
   // 规则已禁用：控制面不为 enabled=0 的规则渲染任何路由（安全链不进入运行
   // 配置），锁摘要/流程弹框必须显式降级——否则巡检得到「四阶段在位」的结论
   // 而实际该域名零 listener（误判方向是高估防护）。
@@ -254,6 +258,9 @@ export interface RuleFlowTarget {
   upstreamHealth?: Record<string, { healthy: boolean; unknown: boolean; degraded?: boolean; dynamic?: boolean }>
   // 自定义路径规则分发（流程弹框「路由分发」节点）；缺省/空 = 仅主路由，流程图不出该节点
   pathRules?: RuleFlowPathRule[]
+  /** Main-route response metadata supplied by Rules.vue; older callers retain upstream fallback. */
+  responseSource?: { mode?: '' | 'forward' | 'static' | 'redirect'; status?: number; redirectTo?: string }
+  forwardAuth?: { enabled: boolean; upstream?: string }
 }
 
 // 阶段编号体系（四阶段，2026-11-12 用户裁定）：
@@ -708,12 +715,17 @@ export const buildStageModel = (
   const stage1Groups: StagePolicyGroup[] = []
   const stage2Groups: StagePolicyGroup[] = []
   const stage3Groups: StagePolicyGroup[] = []
+  const responsePolicyIds: number[] = []
 
   bindings.forEach((binding, index) => {
     const policy = policies.find((p) => p.id === binding.policy_id)
     const base = { key: binding.policy_id, order: index + 1, name: binding.name, name_key: binding.name_key, enabled: binding.enabled }
     // 协议随规则行（stagePages）携带：TCP 阶段 1 拦截页行「不支持」口径（L4 断连无页）
     const isTcp = stagePages?.protocol === 'tcp'
+    if (policy && inferPolicyType(policy) === 'response_headers') {
+      responsePolicyIds.push(policy.id)
+      return
+    }
 
     const s0rows = buildStage0Rows(policy, ipLists)
     if (s0rows.length > 0) {
@@ -796,6 +808,7 @@ export const buildStageModel = (
 
   return {
     hasAnyPolicy: bindings.length > 0,
+    ...(responsePolicyIds.length > 0 ? { responsePolicyIds } : {}),
     ruleDisabled: ruleEnabled === false,
     stages: [
       {
@@ -982,7 +995,7 @@ export const attachStageDetails = (
 // 四阶段（2026-11-12 用户裁定）。旧编号 stage4 只在读入侧由 normalizePolicyType
 // 归一为 stage3，不再进入类型域——留在类型里会让 Record 强制要求一个恒空的
 // 第 5 桶（绑定编辑器据此长出「阶段 4 · WAF」死分区）。
-export type SecurityPolicyType = 'stage0' | 'stage1' | 'stage2' | 'stage3' | 'mixed'
+export type SecurityPolicyType = 'stage0' | 'stage1' | 'stage2' | 'stage3' | 'response_headers' | 'mixed'
 
 // 阶段文案单一事实源=STAGE_TITLES。
 export const POLICY_TYPE_LABELS: Record<SecurityPolicyType, string> = {
@@ -990,6 +1003,7 @@ export const POLICY_TYPE_LABELS: Record<SecurityPolicyType, string> = {
   stage1: STAGE_TITLES[1],
   stage2: STAGE_TITLES[2], // 阶段 2 · CC 防护
   stage3: STAGE_TITLES[3], // 阶段 3 · 内容防护
+  response_headers: t('app.security.policies.responseHeaders.typeLabel'),
   mixed: t('common.app.views.stages.mixedPolicyLabel'),
 }
 
@@ -998,6 +1012,7 @@ export const POLICY_TYPE_SHORT_LABELS: Record<SecurityPolicyType, string> = {
   stage1: t('common.app.views.stages.shortStage1'),
   stage2: t('common.app.views.stages.shortStage2'),
   stage3: t('common.app.views.stages.shortStage3'),
+  response_headers: t('app.security.policies.responseHeaders.typeShort'),
   mixed: t('common.app.views.stages.shortMixed'),
 }
 
@@ -1005,7 +1020,7 @@ export const POLICY_TYPE_SHORT_LABELS: Record<SecurityPolicyType, string> = {
 // 全空回落阶段 1（列表初始态）。首屏/保存后/迁移后共用本谓词——硬编码阶段 1 会让
 // 只部署其他类型策略的站点看到空表 +「暂无安全策略」，把「策略存在」误读为「保存失败」。
 export const pickDefaultPolicyTab = (counts: Readonly<Partial<Record<SecurityPolicyType, number>>>): SecurityPolicyType => {
-  const order: readonly SecurityPolicyType[] = ['stage0', 'stage1', 'stage2', 'stage3', 'mixed']
+  const order: readonly SecurityPolicyType[] = ['stage0', 'stage1', 'stage2', 'stage3', 'response_headers', 'mixed']
   for (const type of order) {
     if ((counts[type] ?? 0) > 0) return type
   }
@@ -1013,7 +1028,7 @@ export const pickDefaultPolicyTab = (counts: Readonly<Partial<Record<SecurityPol
 }
 
 // 推断输入形状（策略类型组件/列表/抽屉共用；SecurityStagePolicy 与策略页 PolicySummary 均结构满足）
-export interface SecurityPolicyTypeInput {
+export interface SecurityPolicyTypeInput extends ResponseHeadersPolicyData {
   policy_type?: string
   // 人机验证（阶段 2 CC 防护）：off 之外=启用人机验证特征
   human_verify_mode?: string
@@ -1046,9 +1061,10 @@ export interface SecurityPolicyTypeInput {
 // 零能力 → stage3（存量空策略的 mode 字段定义其为 WAF 策略关闭态）。
 export const inferPolicyType = (p: SecurityPolicyTypeInput): SecurityPolicyType => {
   const declared = normalizePolicyType(p.policy_type ?? '')
-  if (declared === 'stage0' || declared === 'stage1' || declared === 'stage2' || declared === 'stage3' || declared === 'mixed') {
+  if (declared === 'stage0' || declared === 'stage1' || declared === 'stage2' || declared === 'stage3' || declared === 'response_headers' || declared === 'mixed') {
     return declared
   }
+  const responseOn = responseHeadersHaveNonDefault(p)
   // 人机验证策略（human_verify_mode != off）：无其他阶段特征时归 stage2（CC 防护；
   // human 为已退役的类型名，不再作为推断输出）。
   // 与其他阶段特征并存 → mixed（与后端 InferPolicyType 同口径）
@@ -1059,7 +1075,7 @@ export const inferPolicyType = (p: SecurityPolicyTypeInput): SecurityPolicyType 
     const customOn = p.custom_rules_count !== undefined ? p.custom_rules_count > 0 : p.has_custom_rules
     const s3h = p.mode === 'blocking' || p.mode === 'detection' || p.mode === 'custom_only' || customOn
     // 人机挑战与 CC 检测同属阶段 2（CC 防护），不再视为混合。
-    if (!s0h && !s1h && !s3h && humanOn) return 'stage2'
+    if (!responseOn && !s0h && !s1h && !s3h && humanOn) return 'stage2'
     return 'mixed'
   }
   // 兜底推断与后端 models.PolicyTypeFeatures 逐条同形（收敛，
@@ -1084,10 +1100,11 @@ export const inferPolicyType = (p: SecurityPolicyTypeInput): SecurityPolicyType 
         ? p.custom_rules_count > 0
         : p.has_custom_rules
   const stageCount = [s0, s1, s2, s3].filter(Boolean).length
-  if (stageCount > 1) return 'mixed'
+  if (responseOn && stageCount > 0 || stageCount > 1) return 'mixed'
   if (s0) return 'stage0'
   if (s1) return 'stage1'
   if (s2) return 'stage2'
+  if (responseOn) return 'response_headers'
   // 零能力：内容防护（WAF）关闭态——与后端 InferPolicyType 默认一致。
   return 'stage3'
 }
@@ -1467,6 +1484,8 @@ export const policySupportsTcp = (type: SecurityPolicyType | undefined): boolean
  *  （谓词本身由规则侧编辑器与策略向导两处导入）。 */
 interface PolicyBindingRef {
   policy_id: number
+  name?: string
+  name_key?: string
 }
 
 /**
@@ -1483,6 +1502,22 @@ export const hasOtherStage2Binding = (
 ): boolean => bindings.some((binding) =>
   binding.policy_id !== selfPolicyId
   && (typeOf(binding.policy_id) ?? 'stage3') === 'stage2')
+
+/** Return the response-header binding occupying a rule, including disabled policies. */
+export const otherResponseHeadersBinding = <T extends PolicyBindingRef>(
+  bindings: readonly T[],
+  selfPolicyId: number | null,
+  typeOf: (policyId: number) => SecurityPolicyType | undefined,
+): T | undefined => bindings.find((binding) =>
+  binding.policy_id !== selfPolicyId
+  && typeOf(binding.policy_id) === 'response_headers')
+
+/** Response headers have one writer per rule, including disabled bindings. */
+export const hasOtherResponseHeadersBinding = (
+  bindings: readonly PolicyBindingRef[],
+  selfPolicyId: number | null,
+  typeOf: (policyId: number) => SecurityPolicyType | undefined,
+): boolean => otherResponseHeadersBinding(bindings, selfPolicyId, typeOf) !== undefined
 
 /**
  * 规则侧绑定保存的「清空全部安全策略」确认判据（可用性变更必须披露）。
@@ -1565,7 +1600,7 @@ export const normalizePolicyChainOrder = (
   ids: readonly number[],
   stageOf: (id: number) => SecurityPolicyType | undefined,
 ): number[] => {
-  const order: Record<string, number> = { stage0: 0, stage1: 1, stage2: 2, stage3: 3, mixed: 5 }
+  const order: Record<string, number> = { stage0: 0, stage1: 1, stage2: 2, stage3: 3, response_headers: 4, mixed: 5 }
   return ids.slice().sort((a, b) => {
     const oa = order[stageOf(a) ?? 'mixed'] ?? 5, ob = order[stageOf(b) ?? 'mixed'] ?? 5
     return oa - ob // 同阶段保持原相对序（sort 稳定性由调用方数组序保证）

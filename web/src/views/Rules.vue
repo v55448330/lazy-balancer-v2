@@ -939,72 +939,6 @@
               <DialogSectionHeader :title="t('common.app.rules.wizard.proxyTimeout')" />
               <ProxyTimeoutFields :value="wizardForm" :inherit-label="t('common.app.rules.common.global')" :field-overrides="proxyTimeoutFieldOverrides" @update="updateRuleProxyTimeout" />
 
-              <DialogSectionHeader :title="t('common.app.rules.wizard.securityHeadersTitle')" />
-
-              <el-form-item :label="t('common.app.rules.wizard.securityHeaderMode')">
-                <el-radio-group :model-value="securityHeaderMode" :aria-label="t('common.app.rules.wizard.securityHeaderMode')" @update:model-value="onSecurityHeaderModeChange">
-                  <el-radio-button value="off">{{ t('common.app.rules.common.off') }}</el-radio-button>
-                  <el-radio-button value="baseline">{{ t('common.app.rules.wizard.securityHeaderModeBaseline') }}</el-radio-button>
-                  <el-radio-button value="custom">{{ t('common.app.rules.wizard.securityHeaderModeCustom') }}</el-radio-button>
-                </el-radio-group>
-                <FormNote :text="t('common.app.rules.wizard.securityHeaderModeHint')" />
-              </el-form-item>
-
-              <template v-if="securityHeaderMode !== 'off'">
-              <el-form-item :label="t('common.app.rules.wizard.securityHeaderSniff')">
-                <el-switch v-model="wizardForm.security_headers_x_content_type_options" active-value="nosniff" inactive-value="off" />
-                <FormNote :text="t('common.app.rules.wizard.securityHeaderSniffHint')" />
-              </el-form-item>
-
-              <el-form-item :label="t('common.app.rules.wizard.securityHeaderReferrer')">
-                <el-switch v-model="wizardForm.security_headers_referrer_policy" active-value="strict-origin-when-cross-origin" inactive-value="off" />
-                <FormNote :text="t('common.app.rules.wizard.securityHeaderReferrerHint')" />
-              </el-form-item>
-
-              <el-form-item :label="t('common.app.rules.wizard.securityHeaderFrame')">
-                <el-select v-model="wizardForm.security_headers_x_frame_options" style="width: var(--form-control-w-short);">
-                  <el-option :label="t('common.app.rules.common.off')" value="off" />
-                  <el-option :label="t('common.app.rules.wizard.securityHeaderFrameSameOrigin')" value="SAMEORIGIN" />
-                  <el-option :label="t('common.app.rules.wizard.securityHeaderFrameDeny')" value="DENY" />
-                </el-select>
-                <FormNote :text="t('common.app.rules.wizard.securityHeaderFrameHint')" />
-              </el-form-item>
-
-              <el-form-item :label="t('common.app.rules.wizard.securityHeaderHsts')">
-                <el-switch v-model="wizardForm.security_headers_hsts_enabled" :active-value="1" :inactive-value="0" :disabled="hstsSwitchDisabled(wizardForm.enable_tls, wizardForm.security_headers_hsts_enabled)" @change="onHstsToggle" />
-                <FormNote v-if="!wizardForm.enable_tls" :text="t('common.app.rules.wizard.securityHeaderHstsTlsHint')" tone="warning" />
-                <FormNote v-else :text="t('common.app.rules.wizard.securityHeaderHstsHint')" />
-              </el-form-item>
-
-              <template v-if="wizardForm.security_headers_hsts_enabled === 1">
-                <el-form-item :label="t('common.app.rules.wizard.securityHeaderHstsMaxAge')">
-                  <el-input-number v-model="wizardForm.security_headers_hsts_max_age" :min="0" :max="63072000" controls-position="right" style="width: var(--form-control-w-short);" :disabled="!wizardForm.enable_tls" />
-                  <FormNote :text="t('common.app.rules.wizard.securityHeaderHstsMaxAgeHint')" />
-                </el-form-item>
-                <el-form-item :label="t('common.app.rules.wizard.securityHeaderHstsInclude')">
-                  <el-switch v-model="wizardForm.security_headers_hsts_include_subdomains" :active-value="1" :inactive-value="0" :disabled="!wizardForm.enable_tls" />
-                  <FormNote :text="t('common.app.rules.wizard.securityHeaderHstsIncludeHint')" tone="warning" />
-                </el-form-item>
-              </template>
-
-              <el-form-item label="CSP">
-                <el-select v-model="wizardForm.security_headers_csp_mode" style="width: var(--form-control-w-long);">
-                  <el-option :label="t('common.app.rules.common.off')" value="off" />
-                  <el-option :label="t('common.app.rules.wizard.securityHeaderCspReportOnly')" value="report-only" />
-                  <el-option :label="t('common.app.rules.wizard.securityHeaderCspEnforce')" value="enforce" />
-                </el-select>
-                <FormNote block scope="field">
-                  <p>{{ t('common.app.rules.wizard.securityHeaderCspHint') }}</p>
-                </FormNote>
-              </el-form-item>
-
-              <el-form-item v-if="wizardForm.security_headers_csp_mode !== 'off'" :label="t('common.app.rules.wizard.securityHeaderCspValue')">
-                <el-input v-model="wizardForm.security_headers_csp_value" type="textarea" :rows="3" />
-                <FormNote block scope="field">
-                  <p>{{ t('common.app.rules.wizard.securityHeaderCspValueHint') }}</p>
-                </FormNote>
-              </el-form-item>
-              </template>
             </template>
 
             <template v-if="wizardForm.protocol === 'http' || wizardForm.protocol === 'tcp'">
@@ -1109,9 +1043,6 @@
             </el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.wizard.proxyTimeout')" v-if="wizardForm.protocol === 'http'">
               {{ proxyTimeoutSummary(wizardForm) }}
-            </el-descriptions-item>
-            <el-descriptions-item :label="t('common.app.rules.wizard.securityHeadersTitle')" v-if="wizardForm.protocol === 'http'">
-              {{ securityHeadersSummary(wizardForm) }}
             </el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.wizard.forceHttp11')" v-if="wizardForm.protocol === 'http'">
               {{ wizardForm.upstream_force_http1 ? t('common.app.rules.common.on') : t('common.app.rules.common.off') }}
@@ -1269,9 +1200,6 @@
           </el-descriptions-item>
           <el-descriptions-item :label="t('common.app.rules.wizard.bodySize')">{{ (ruleConfig.request_body_max_size_mb || 0) > 0 ? ruleConfig.request_body_max_size_mb + 'MB' : t('common.app.rules.common.globalDefault') }}</el-descriptions-item>
             <el-descriptions-item :label="t('common.app.rules.wizard.keepaliveTimeout')">{{ (ruleConfig.upstream_keepalive_timeout || 0) > 0 ? ruleConfig.upstream_keepalive_timeout + 's' : t('common.app.rules.common.globalDefault') }}</el-descriptions-item>
-          <el-descriptions-item :label="t('common.app.rules.wizard.securityHeadersTitle')" v-if="ruleConfig.protocol === 'http'">
-            {{ securityHeadersSummary(ruleConfig) }}
-          </el-descriptions-item>
           <el-descriptions-item :label="t('common.app.rules.common.status')">
             <StatusTag :tone="boolTone(ruleConfig.enabled)">{{ ruleConfig.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable') }}</StatusTag>
           </el-descriptions-item>
@@ -1529,7 +1457,6 @@ import type {
   PathRuleUpstream,
   Rule,
   RuleProtocol,
-  SecurityHeadersConfig,
   UpdateRuleRequest,
   Upstream,
   UpstreamInput,
@@ -1575,20 +1502,6 @@ import { autoColumnWidth } from '@/utils/autoColumnWidth'
 import { boolTone, certExpiryTone, certSourceTone, dynamicDnsTone, protocolTone, ruleHealthSummaryTone, tlsTone, upstreamProtocolTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
 import { rulesTableColumnWidths, rulesTableTier } from '@/utils/rulesTableLayout'
-import {
-  SECURITY_HEADER_DEFAULTS,
-  applySecurityHeaderBaseline as applyBaseline,
-  clearSecurityHeaders,
-  deriveSecurityHeaderMode,
-  hstsMaxAgeAfterToggle,
-  hstsSwitchDisabled,
-  securityHeadersSummary,
-  securityHeaderValues,
-  validateSecurityHeaders,
-  type SecurityHeaderMode,
-  type SecurityHeaderValidationError,
-} from '@/utils/securityHeaders'
-
 const { t, locale } = useI18n()
 const isEn = computed(() => locale.value === 'en')
 
@@ -1670,7 +1583,7 @@ interface RuleCaddyConfigResponse {
   config_not_exists?: boolean
 }
 
-interface RuleConfigView extends SecurityHeadersConfig {
+interface RuleConfigView {
   host_header: string
   id: number
   caddy_id: string
@@ -2513,7 +2426,6 @@ const wizardForm = reactive<RuleForm>({
   request_body_max_size_mb: 0,
   upstream_keepalive_timeout: 0,
   server_tokens_hidden: 0,
-  ...SECURITY_HEADER_DEFAULTS,
   ntlm_compatible: 0,
   upstream_force_http1: 0,
   forward_auth_enabled: 0,
@@ -2577,38 +2489,6 @@ watch(() => wizardForm.enable_tls, (newVal, oldVal) => {
   }
 }, { flush: 'sync' })
 
-const securityHeaderMode = ref<SecurityHeaderMode>('off')
-let applyingSecurityHeaderMode = false
-
-const onSecurityHeaderModeChange = (mode: string | number | boolean | undefined): void => {
-  if (mode !== 'off' && mode !== 'baseline' && mode !== 'custom') return
-  applyingSecurityHeaderMode = true
-  if (mode === 'off') clearSecurityHeaders(wizardForm)
-  if (mode === 'baseline') applyBaseline(wizardForm)
-  securityHeaderMode.value = mode
-  applyingSecurityHeaderMode = false
-}
-
-const markSecurityHeadersCustom = (): void => {
-  if (hydratingWizard || applyingSecurityHeaderMode) return
-  securityHeaderMode.value = 'custom'
-}
-
-watch(() => [
-  wizardForm.security_headers_x_content_type_options,
-  wizardForm.security_headers_referrer_policy,
-  wizardForm.security_headers_x_frame_options,
-  wizardForm.security_headers_hsts_enabled,
-  wizardForm.security_headers_hsts_max_age,
-  wizardForm.security_headers_hsts_include_subdomains,
-  wizardForm.security_headers_csp_mode,
-  wizardForm.security_headers_csp_value,
-], markSecurityHeadersCustom, { flush: 'sync' })
-
-const onHstsToggle = (enabled: string | number | boolean): void => {
-  wizardForm.security_headers_hsts_max_age = hstsMaxAgeAfterToggle(Number(enabled), wizardForm.security_headers_hsts_max_age, hydratingWizard)
-}
-
 // Watch for protocol changes to adjust defaults for TCP rules
 watch(() => wizardForm.protocol, (newVal, oldVal) => {
   if (hydratingWizard) return
@@ -2637,8 +2517,6 @@ watch(() => wizardForm.protocol, (newVal, oldVal) => {
     }
     // 上游强制 HTTP/1.1 同为 HTTP 传输语义——切 TCP 一并弃置
     wizardForm.upstream_force_http1 = 0
-    clearSecurityHeaders(wizardForm)
-    securityHeaderMode.value = 'off'
     wizardForm.custom_routes_enabled = false
     wizardForm.health_check_host = ''
     wizardForm.path_rules = []
@@ -2940,14 +2818,6 @@ const wizardFormFromRule = (fullRule: Rule): Partial<RuleForm> => ({
   request_body_max_size_mb: fullRule.request_body_max_size_mb || 0,
   upstream_keepalive_timeout: fullRule.upstream_keepalive_timeout || 0,
   server_tokens_hidden: fullRule.server_tokens_hidden || 0,
-  security_headers_x_content_type_options: fullRule.security_headers_x_content_type_options ?? 'off',
-  security_headers_referrer_policy: fullRule.security_headers_referrer_policy ?? 'off',
-  security_headers_x_frame_options: fullRule.security_headers_x_frame_options ?? 'off',
-  security_headers_hsts_enabled: fullRule.security_headers_hsts_enabled ?? 0,
-  security_headers_hsts_max_age: fullRule.security_headers_hsts_max_age ?? 0,
-  security_headers_hsts_include_subdomains: fullRule.security_headers_hsts_include_subdomains ?? 0,
-  security_headers_csp_mode: fullRule.security_headers_csp_mode ?? 'off',
-  security_headers_csp_value: fullRule.security_headers_csp_value ?? '',
   // NTLM 接管态原样回填；编辑/复制均保留实际接管字段。
   ntlm_compatible: fullRule.ntlm_compatible === 1 ? 1 : 0,
   upstream_force_http1: fullRule.upstream_force_http1 === 1 ? 1 : 0,
@@ -3013,14 +2883,6 @@ const buildRuleConfigView = (
   request_body_max_size_mb: rule.request_body_max_size_mb || 0,
   upstream_keepalive_timeout: rule.upstream_keepalive_timeout || 0,
   server_tokens_hidden: rule.server_tokens_hidden || 0,
-  security_headers_x_content_type_options: rule.security_headers_x_content_type_options ?? 'off',
-  security_headers_referrer_policy: rule.security_headers_referrer_policy ?? 'off',
-  security_headers_x_frame_options: rule.security_headers_x_frame_options ?? 'off',
-  security_headers_hsts_enabled: rule.security_headers_hsts_enabled ?? 0,
-  security_headers_hsts_max_age: rule.security_headers_hsts_max_age ?? 0,
-  security_headers_hsts_include_subdomains: rule.security_headers_hsts_include_subdomains ?? 0,
-  security_headers_csp_mode: rule.security_headers_csp_mode ?? 'off',
-  security_headers_csp_value: rule.security_headers_csp_value ?? '',
   ntlm_compatible: rule.ntlm_compatible === 1 ? 1 : 0,
   forward_auth_enabled: rule.forward_auth_enabled === 1 ? 1 : 0,
   forward_auth_upstream: rule.forward_auth_upstream || '',
@@ -3186,7 +3048,6 @@ const openWizard = async (rule?: Rule) => {
       request_body_max_size_mb: 0,
       upstream_keepalive_timeout: 0,
       server_tokens_hidden: 0,
-      ...SECURITY_HEADER_DEFAULTS,
       ntlm_compatible: 0,
       upstream_force_http1: 0,
       forward_auth_enabled: 0,
@@ -3207,7 +3068,6 @@ const openWizard = async (rule?: Rule) => {
       proxy_stream_close_delay: 0,
     })
   }
-  securityHeaderMode.value = deriveSecurityHeaderMode(wizardForm)
   hydratingWizard = false
   currentStep.value = WIZARD_STEP.BASIC
   wizardVisible.value = true
@@ -3242,8 +3102,6 @@ const resetWizard = () => {
   copySourceHostHeader.value = ''
   wizardForm.enable_dns_server = false
   wizardForm.dns_server = ''
-  Object.assign(wizardForm, SECURITY_HEADER_DEFAULTS)
-  securityHeaderMode.value = 'off'
   currentStep.value = WIZARD_STEP.BASIC
 }
 
@@ -3493,13 +3351,6 @@ const failStep = (step: WizardStep, message: string, level: 'warning' | 'error' 
   else toast.warning(message)
 }
 
-const securityHeaderValidationMessage = (error: SecurityHeaderValidationError): string => {
-  if (error === 'hstsRange') return t('common.app.rules.msgs.securityHeaderHstsMaxAge')
-  if (error === 'cspRequired') return t('common.app.rules.msgs.securityHeaderCspRequired')
-  if (error === 'cspTooLong') return t('common.app.rules.msgs.securityHeaderCspTooLong')
-  return t('common.app.rules.msgs.securityHeaderCspControl')
-}
-
 const nextStep = (): void => {
   if (currentStep.value === WIZARD_STEP.BASIC) {
     if (!wizardForm.name) {
@@ -3587,11 +3438,6 @@ const nextStep = (): void => {
   if (currentStep.value === WIZARD_STEP.ADVANCED) {
     if (wizardForm.dynamic_dns && wizardForm.dns_family.length === 0) {
       failStep(WIZARD_STEP.ADVANCED, t('common.app.rules.msgs.duStackRequired'))
-      return
-    }
-    const securityHeaderError = validateSecurityHeaders(wizardForm)
-    if (securityHeaderError) {
-      failStep(WIZARD_STEP.ADVANCED, securityHeaderValidationMessage(securityHeaderError))
       return
     }
   }
@@ -3807,13 +3653,6 @@ const submitWizard = async () => {
     }
   }
 
-  const securityHeaderError = validateSecurityHeaders(wizardForm)
-  if (securityHeaderError) {
-    failStep(WIZARD_STEP.ADVANCED, securityHeaderValidationMessage(securityHeaderError))
-    saving.value = false
-    return
-  }
-
   // 复制向导确认框双保存按钮（用户裁定）：「含安全策略」=副本携带源规则全部策略绑定；
   // 「仅负载规则」=副本不含任何安全策略绑定（需后绑定）。普通新建/编辑不受影响
   let copyWithBindings = false
@@ -3909,7 +3748,6 @@ const submitWizard = async () => {
       request_body_max_size_mb: wizardForm.request_body_max_size_mb || 0,
       upstream_keepalive_timeout: wizardForm.upstream_keepalive_timeout || 0,
       server_tokens_hidden: wizardForm.server_tokens_hidden || 0,
-      ...(wizardForm.protocol === 'http' ? securityHeaderValues(wizardForm) : SECURITY_HEADER_DEFAULTS),
       // NTLM 兼容：HTTP 规则显式 0/1（Update nil 合并语义下 undefined=保留原值，
       // 关闭 NTLM 必须落 0）；TCP 规则不上送 ntlm（设计定稿，后端恒归零兜底）
       ntlm_compatible: wizardForm.protocol === 'http' ? (wizardForm.ntlm_compatible === 1 ? 1 : 0) : undefined,
@@ -4069,6 +3907,8 @@ const openFlowDialog = (rule: Rule): void => {
     // PathRuleUpstream 无 enabled 概念，列出即生效
     // upstreams=null 原样保留，流程弹框据此显示「跟随主路由上游」。
     pathRules: healthPathRules(rule).map(projectRuleFlowPath),
+    responseSource: { mode: 'forward' },
+    forwardAuth: { enabled: rule.forward_auth_enabled === 1, upstream: rule.forward_auth_upstream || '' },
     health: health ? { healthy: health.healthy, unhealthy: health.unhealthy, degraded: health.degraded, unknown: health.unknown, na: health.na, total: health.total } : undefined,
     upstreamHealth,
   }
@@ -4266,7 +4106,6 @@ const openCopyWizard = async (rule: Rule) => {
   })
   weightsToPercent(wizardForm.upstreams)
   if (wizardForm.dynamic_dns) onDynamicDnsToggle(true)
-  securityHeaderMode.value = deriveSecurityHeaderMode(wizardForm)
   hydratingWizard = false
   currentStep.value = WIZARD_STEP.BASIC
   wizardVisible.value = true

@@ -23,8 +23,6 @@ import enSecurity from '../src/locales/en/security.ts'
 const view = (): string => code('src/views/security/SecurityPolicies.vue')
 const zhWaf = (zhSecurity.app.security.policies.waf as unknown as Record<string, string>)
 const enWaf = (enSecurity.app.security.policies.waf as unknown as Record<string, string>)
-const zhCommon = (zhSecurity.app.security.policies.common as unknown as Record<string, string>)
-const enCommon = (enSecurity.app.security.policies.common as unknown as Record<string, string>)
 
 test('DS-ST-9 试点标记：canary 规则在排除规则选项带 StatusTag，包级带计数', () => {
   const src = view()
@@ -54,19 +52,17 @@ test('包 meta 行：版本 + 条数 + 更新日期三项齐备（date 参数化
   assert.ok(enWaf.rulePackMeta.includes('updated {date}'), 'en meta 行带更新日期')
 })
 
-test('Lazy 地址库版本：IP 访问控制步骤改由可写控制组件展示，父级不重复版本行', () => {
+test('Lazy 地址库：IP 访问控制步骤只接当前策略 deny refs 选择器', () => {
   const src = view()
-  assert.ok(src.includes("request.get<APIResponse<LicenseOverview>>('/license', { silent: true })"))
-  assert.match(src, /rulePackIpFeed\.value = res\.data\?\.ip_feed/, 'ip_feed 随目录一次取回')
-  assert.match(src, /rulePackCloudFeedLicensed\.value = licenseFeatureEnabled\(res\.data, 'commercial_ip'\)/, 'commercial_ip 统一授权目录门')
   const acl = section(src, 'currentStep === WIZARD_STEP.IP_ACL', 'currentStep === WIZARD_STEP.CC')
-  assert.match(acl, /<LazyIPFeedControl/)
-  assert.doesNotMatch(acl, /cloudFeedLine|cloudFeedGlobalLabel|cloudFeedScopeLine/, '旧只读版本区必须移除')
-  const control = code('src/components/security/LazyIPFeedControl.vue')
-  assert.match(control, /data-testid="managed-ip-feed-status"/)
-  assert.match(control, /common\.cloudFeedLine/, '真实版本与两级条数只在子组件展示')
-  assert.equal(zhCommon.cloudFeedLine, '云端情报库 {version}：一级 {tier1} 条，二级 {tier2} 条')
-  assert.ok(enCommon.cloudFeedLine?.includes('Cloud intel feed {version}'), 'en 版本行在位')
+  assert.match(acl, /<LazyAddressReferenceSelector/)
+  assert.match(acl, /v-model="ipACLListRefs"/)
+  assert.match(acl, /:mode="form\.ip_acl_mode"/)
+  assert.match(acl, /:read-only="isReadOnly"/)
+  assert.doesNotMatch(acl, /LazyIPFeedControl|lazy_ip_feed_enabled|cloudFeedLine|cloudFeedGlobalLabel|cloudFeedScopeLine/)
+  const control = code('src/components/security/LazyAddressReferenceSelector.vue')
+  assert.match(control, /data-testid="lazy-address-reference-selector"/)
+  assert.match(control, /\/security\/threat-lists\/builtin/)
 })
 
 test('类型契约：RuleMeta 带 status（active|canary|retired，缺省 active）', () => {

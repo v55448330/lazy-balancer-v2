@@ -149,6 +149,8 @@ export interface ManagedDefenseContentStatus {
   version: string
   last_known_good_version: string
   error_code?: string
+  auto_update: boolean
+  auto_update_known: boolean
 }
 
 /** 托管防护服务：一个聚合策略版本 + 两类内容各自的状态。 */

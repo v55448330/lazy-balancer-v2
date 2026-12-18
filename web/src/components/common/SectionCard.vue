@@ -97,9 +97,14 @@ withDefaults(
 .ds-card-actions {
   display: flex;
   align-items: center;
-  gap: var(--sp-12);
+  gap: var(--sp-8);
   flex-wrap: wrap;
   row-gap: var(--sp-8);
+}
+
+/* Element Plus 的相邻按钮默认 margin 会与 flex gap 叠加（DS-C-9）。 */
+.ds-card-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 /* 卡头操作按钮统一 24px（DS-B-1；§16 卡头保存/取消口径） */

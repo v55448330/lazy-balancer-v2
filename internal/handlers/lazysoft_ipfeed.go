@@ -1,0 +1,56 @@
+package handlers
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
+	"lazy-balancer-v2/internal/models"
+	"lazy-balancer-v2/internal/services"
+)
+
+type lazyBuiltinThreatListView struct {
+	Name        string `json:"name"`
+	ListID      int    `json:"list_id"`
+	EntryCount  int    `json:"entry_count"`
+	Version     string `json:"version"`
+	GeneratedAt string `json:"generated_at"`
+	SyncedAt    string `json:"synced_at"`
+}
+
+// ListBuiltinThreatLists GET /security/threat-lists/builtin：策略编辑器读取两个
+// Lazy 分级的稳定引用 ID、真实条数与原始版本。列表恒为两项；未安装时 list_id=0，
+// 选择器据 licensed/installed 显示不可用状态而不伪造可引用行。
+func (h *Handlers) ListBuiltinThreatLists(c *gin.Context) {
+	ids, err := loadSystemListIDs()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "security.builtinThreatListLoadFailed", err))
+		return
+	}
+	feed, err := services.CommercialIPFeedState()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "security.builtinThreatListLoadFailed", err))
+		return
+	}
+	counts := services.CommercialTierEntryCounts()
+	lists := make([]lazyBuiltinThreatListView, 0, 2)
+	for i, item := range db.CommercialSystemLists() {
+		name := "lazysoft-cloud-tier1"
+		if i == 1 {
+			name = "lazysoft-cloud-tier2"
+		}
+		lists = append(lists, lazyBuiltinThreatListView{
+			Name: name, ListID: ids[item.Name], EntryCount: counts[item.Name],
+			Version: feed.Version, GeneratedAt: feed.GeneratedAt, SyncedAt: feed.SyncedAt,
+		})
+	}
+	status := entitlement.CurrentStatus()
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
+		"professional": status.Active && status.Edition == "pro",
+		"licensed":     entitlement.FeatureEnabled(entitlement.FeatureCommercialIP),
+		"installed":    feed.Version != "" && feed.SyncedAt != "",
+		"lists":        lists,
+	}})
+}

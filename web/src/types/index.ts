@@ -179,6 +179,22 @@ export interface ConnectionStats {
 
 export * from './rules'
 
+/** Response security header policy columns shared by list, detail and editor payloads. */
+export interface ResponseHeadersPolicyValues {
+  response_headers_x_content_type_options: 'off' | 'nosniff'
+  response_headers_referrer_policy: 'off' | 'strict-origin-when-cross-origin' | 'no-referrer'
+  response_headers_x_frame_options: 'off' | 'DENY' | 'SAMEORIGIN'
+  response_headers_hsts_enabled: boolean
+  response_headers_hsts_max_age: number
+  response_headers_hsts_include_subdomains: boolean
+  response_headers_csp_mode: 'off' | 'report-only' | 'enforce'
+  response_headers_csp_value: string
+  response_headers_csp_template: 'custom' | 'general' | 'static' | 'api'
+  response_headers_csp_config: string
+}
+
+export type ResponseHeadersPolicyData = Partial<ResponseHeadersPolicyValues>
+
 export interface RuleMetrics {
   requests_total?: number
   requests_in_flight?: number
@@ -405,7 +421,6 @@ export interface GlobalConfigData {
   proxy_flush_interval: number
   proxy_stream_close_delay: number
   server_tokens_hidden: boolean
-  lazy_ip_feed_enabled: boolean
   task_log_size_mb: number
   audit_log_size_mb: number
   runtime_log_size_mb: number

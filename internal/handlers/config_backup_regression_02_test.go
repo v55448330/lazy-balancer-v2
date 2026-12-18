@@ -54,10 +54,8 @@ var backupSemanticBoolColumns = map[string][]string{
 // 复核豁免（携裁定）：声明为 INTEGER 0/1（或 BOOLEAN）但非布尔语义/无需类型门
 // 的列。
 var backupSemanticBoolExemptions = map[string]string{
-	"lb_rules.server_tokens_hidden":              "三态 0/1/2（rules.go 保存侧允许 2），非布尔列",
-	"global_config.is_master":                    "受保护配置键（configBackupProtectedConfigKeys）——导入跳过该键，布尔类型门无消费点",
-	"global_config.lazy_ip_feed_enable_migrated": "内部一次性迁移标记（configBackupProtectedConfigKeys）——不随备份导入，布尔类型门无消费点",
-	"global_config.lazy_ip_feed_reset_pending":   "节点本地失权重置待处理标记（configBackupProtectedConfigKeys）——不随备份导入，布尔类型门无消费点",
+	"lb_rules.server_tokens_hidden": "三态 0/1/2（rules.go 保存侧允许 2），非布尔列",
+	"global_config.is_master":       "受保护配置键（configBackupProtectedConfigKeys）——导入跳过该键，布尔类型门无消费点",
 }
 
 func TestBackupBooleanEnumeration_coversSchemaBooleanColumns(t *testing.T) {

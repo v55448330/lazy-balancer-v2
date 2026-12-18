@@ -751,9 +751,10 @@ export default {
           "lockoutHint": "密码或验证码失败 5 次锁 10 分钟（关闭则不锁定）",
     "mfaScopeLink": "支持的操作",
           "crowdLabel": "众包情报上报",
-          "crowdHint": "自愿参与：定期把本节点已拦截的公网来源 IP（脱敏）等观测数据上报云端，与其他节点交叉印证形成众包恶意 IP 库；不含域名、URI 与请求内容。",
+          "crowdHint": "开启后定期把本节点已拦截的公网来源 IP（脱敏）等观测数据上报云端，与其他节点交叉印证形成众包恶意 IP 库；不含域名、URI 与请求内容。",
           "crowdUnavailable": "当前授权不含众包情报上报，无法开启。",
           "crowdConsentedAt": "已于 {time} 同意《众包情报参与授权》{version}",
+          "crowdConsented": "已同意《众包情报参与授权》{version}",
           "crowdViewConsent": "查看授权文本",
           "crowdOffTitle": "关闭众包情报上报",
           "crowdOffBody": "关闭后立即停止上报。是否同时请求删除本节点已上报的记录？",
@@ -983,19 +984,6 @@ export default {
           "saved": "保存成功"
         }
       },
-      "proOnboarding": {
-        "title": "专业版可选服务",
-        "subtitle": "云服务与众包情报均需你明确选择",
-        "intro": "专业版已就绪。以下服务均为可选项，不影响本地专业版功能。",
-        "cloudLabel": "云服务",
-        "cloudHint": "允许本节点连接 LazySoft 云端，接收集中管理与内容更新；离线使用无需开启。",
-        "crowdLabel": "众包情报",
-        "crowdHint": "选择后还需阅读并同意众包隐私授权；未同意不会上报任何数据。",
-        "privacyNote": "保存选择不会自动开启众包情报；你可以随时在基础设置中更改云服务或撤回众包授权。",
-        "dismiss": "暂不设置",
-        "confirm": "保存选择",
-        "saved": "可选服务选择已保存"
-      },
       "license": {
         "edition": "版本",
         "editionPro": "专业版",
@@ -1010,6 +998,7 @@ export default {
         "updateLicense": "更新授权",
         "hideActivation": "收起激活",
         "activationTitle": "激活或更新授权",
+        "statusTitle": "授权状态",
         "customer": "授权给",
         "licenseKey": "授权密钥",
         "expiresAt": "有效期至",
@@ -1026,7 +1015,6 @@ export default {
         "cloudOptInSaved": "云服务设置已保存",
         "lastHeartbeat": "最近心跳",
         "capabilityTitle": "专业版功能一览",
-        "capabilitySubtitle": "从本地防护到多集群运营，激活后按实际授权启用",
         "activeEntitlements": "当前专业版权益",
         "nodeGroup": "节点安全与接入",
         "cloudGroup": "云端管理与持续服务",
@@ -1073,28 +1061,11 @@ export default {
           "unlimited_nodes": "不限制集群、主从节点及集中纳管数量，按业务规模自由扩展",
           "oidc": "接入企业身份源，统一登录认证与账号生命周期管理",
           "commercial_waf": "持续更新的 CVE 虚拟补丁与 WAF 规则，支持逐规则、路径和来源排除",
-          "commercial_ip": "全球恶意 IP 与实时情报持续更新，可直接用于全局访问预检和名单排除",
+          "commercial_ip": "全球恶意 IP 与实时情报持续更新，可在 IP 访问控制策略中按策略引用",
           "cloud_mgmt": "统一查看多集群拓扑与节点状态，并进行远程升级和集中管理",
           "security_audit": "验证域名资产，执行 TLS 与 HTTP 安全扫描，输出风险报告和整改建议",
           "auto_update": "签名版本检查、升级预检、自动备份、健康门与失败自动回滚",
           "crowd_telemetry": "在明确隐私授权后共享脱敏威胁证据，不参与能力目录展示"
-        }
-      },
-      "crowdConsent": {
-        "title": "参与众包情报（自愿）",
-        "intro": "开启后，本节点会定期向 LazySoft 云端上报以下信息，用于与其他节点交叉印证，形成众包恶意 IP 库。",
-        "bulletReport": "上报内容：本节点已拦截的公网来源 IP（IPv6 归并为 /64 网段）、攻击类别、命中的规则编号、命中次数、发生时间。",
-        "bulletNever": "不上报：域名、URL、请求头与请求内容、Cookie、账号信息、内网地址。",
-        "bulletPurpose": "用途：仅用于生成和更新众包恶意 IP 库，并回供给专业版节点。",
-        "bulletRecipient": "接收方与保留期：仅 LazySoft 云端（所在区域：{region}）；单条记录最长保留 30 天，不再被印证即自动删除。",
-        "bulletScope": "生效范围：只上报开启之后的拦截记录，不追溯历史记录。",
-        "bulletWithdraw": "撤回：可随时在“基础设置 › 安全防护”关闭；关闭后立即停止上报，并可选择请求删除本节点已上报的记录。",
-        "ack": "我已阅读并同意《众包情报参与授权》（{version}）",
-        "agreeBtn": "同意并开启",
-        "viewClose": "关闭",
-        "regions": {
-          "global": "全球",
-          "cn": "中国大陆"
         }
       },
       "cloudBackup": {
@@ -1104,6 +1075,8 @@ export default {
         "statusHeading": "运行状态",
         "historyHeading": "云端历史",
         "loadFailed": "云备份状态读取失败",
+        "statusUnavailable": "云端未返回可用的备份状态",
+        "cloudUnavailable": "云备份不可用：当前授权未包含云端能力，或离线授权没有云端凭据。本地专业版功能不受影响。",
         "proHint": "云备份是专业版能力：把配置备份加密后上传 LazySoft 云端，云端无法解密。激活专业版授权后可用。",
         "enableLabel": "启用云备份",
         "enableHint": "按设定间隔把配置备份加密后上传云端；恢复密钥只在首次开启时显示一次，请妥善保管。",
@@ -1149,6 +1122,8 @@ export default {
       "appUpgrade": {
         "title": "版本与升级",
         "preflightBtn": "检查升级",
+        "preflightFailed": "升级检查失败",
+        "startFailed": "升级启动失败",
         "loadFailed": "升级状态读取失败，当前保留上次状态",
         "currentVersion": "当前版本",
         "targetVersion": "目标版本",

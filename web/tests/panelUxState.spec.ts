@@ -119,7 +119,7 @@ test('Lazy 威胁库读取失败时包版本未知，只有成功响应确认缺
   assert.match(version, /managedPackageVersionSnapshot = computed[\s\S]*if \(!licenseOverview\.value\) return '—'/, '首次 /license 失败或无快照不得声称未安装')
   assert.match(version, /managedPackageVersionSnapshot = computed[\s\S]*licenseOverview\.value\.managed_defense\?\.policy_version/)
   assert.match(version, /managedWafInstalled\.value \|\| managedIpInstalled\.value \? '—' : t\('common\.app\.views\.secRules\.lib\.notInstalled'\)/, '内容已安装但聚合版本缺失时只能显示未知')
-  assert.match(version, /managedPackageVersion = computed[\s\S]*commercialLibraryError\.value \? '—' : managedPackageVersionSnapshot\.value/)
+  assert.match(version, /managedPackageVersion = computed[\s\S]*commercialLibraryError\.value \? '—' : compactManagedVersion\(managedPackageVersionSnapshot\.value\)/)
   const row = section(src, 'const commercialLibraryRow = computed', 'const libRows = computed')
   assert.match(row, /version: managedPackageVersion\.value/)
   const dialog = section(src, 'v-model="managedDefenseDialogVisible"', '</el-dialog>')

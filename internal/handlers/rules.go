@@ -1039,31 +1039,23 @@ func inactiveHealthCheckAuditHint(cleared []string) string {
 // HealthCheckHost——显式携带由保存门 400 拒绝，不做静默弃置；Update 的
 // NTLMCompatible 由调用点按「是否显式提供」分别 400/自愈）。
 type tcpDeadFields struct {
-	EnableTLS                            *bool
-	TLSSource                            *string
-	TLSCert                              *string
-	TLSKey                               *string
-	ACMEConfigID                         *int
-	CAProviderID                         *int
-	Domain                               *string
-	TLSHTTPRedirect                      *bool
-	HostHeader                           *string
-	HealthCheckPath                      *string
-	HealthCheckHost                      *string
-	EnableCompress                       *bool
-	CompressTypes                        *string
-	RequestBodyMaxSizeMB                 *int
-	UpstreamKeepaliveTimeout             *int
-	ServerTokensHidden                   *int
-	SecurityHeadersXContentTypeOptions   *string
-	SecurityHeadersReferrerPolicy        *string
-	SecurityHeadersXFrameOptions         *string
-	SecurityHeadersHSTSEnabled           *int
-	SecurityHeadersHSTSMaxAge            *int
-	SecurityHeadersHSTSIncludeSubdomains *int
-	SecurityHeadersCSPMode               *string
-	SecurityHeadersCSPValue              *string
-	NTLMCompatible                       *int
+	EnableTLS                *bool
+	TLSSource                *string
+	TLSCert                  *string
+	TLSKey                   *string
+	ACMEConfigID             *int
+	CAProviderID             *int
+	Domain                   *string
+	TLSHTTPRedirect          *bool
+	HostHeader               *string
+	HealthCheckPath          *string
+	HealthCheckHost          *string
+	EnableCompress           *bool
+	CompressTypes            *string
+	RequestBodyMaxSizeMB     *int
+	UpstreamKeepaliveTimeout *int
+	ServerTokensHidden       *int
+	NTLMCompatible           *int
 	// 认证网关四件套（仅 HTTP 语义）：TCP 行归零（enabled/upstream；
 	// uri/copy_headers 由各入口随后的写侧归一回填确定默认）。
 	ForwardAuthEnabled     *int
@@ -1126,20 +1118,14 @@ func tcpDeadFieldReset(protocol string, fields tcpDeadFields) {
 	if fields.DnsFamily != nil {
 		*fields.DnsFamily = "ipv4"
 	}
-	for _, target := range []*string{fields.TLSCert, fields.TLSKey, fields.Domain, fields.HostHeader, fields.HealthCheckPath, fields.HealthCheckHost, fields.CompressTypes, fields.SecurityHeadersCSPValue} {
+	for _, target := range []*string{fields.TLSCert, fields.TLSKey, fields.Domain, fields.HostHeader, fields.HealthCheckPath, fields.HealthCheckHost, fields.CompressTypes} {
 		if target != nil {
 			*target = deadEmpty
-		}
-	}
-	for _, target := range []*string{fields.SecurityHeadersXContentTypeOptions, fields.SecurityHeadersReferrerPolicy, fields.SecurityHeadersXFrameOptions, fields.SecurityHeadersCSPMode} {
-		if target != nil {
-			*target = models.SecurityHeadersOff
 		}
 	}
 	for _, target := range []*int{
 		fields.ACMEConfigID, fields.CAProviderID, fields.RequestBodyMaxSizeMB,
 		fields.UpstreamKeepaliveTimeout, fields.ServerTokensHidden,
-		fields.SecurityHeadersHSTSEnabled, fields.SecurityHeadersHSTSMaxAge, fields.SecurityHeadersHSTSIncludeSubdomains,
 		fields.NTLMCompatible, fields.UpstreamForceHTTP1,
 		fields.ForwardAuthEnabled,
 		fields.ProxyDialTimeout, fields.ProxyResponseHeaderTimeout,
@@ -1194,30 +1180,22 @@ func createRuleTCPDeadFields(req *models.CreateRuleRequest) tcpDeadFields {
 // updateRuleTCPDeadFields 接 UpdateRule 合并后的指针字段（调用点已保证非 nil）。
 func updateRuleTCPDeadFields(req *models.UpdateRuleRequest) tcpDeadFields {
 	return tcpDeadFields{
-		EnableTLS:                            req.EnableTLS,
-		TLSSource:                            &req.TLSSource,
-		TLSCert:                              &req.TLSCert,
-		TLSKey:                               &req.TLSKey,
-		ACMEConfigID:                         &req.ACMEConfigID,
-		CAProviderID:                         req.CAProviderID,
-		Domain:                               &req.Domain,
-		TLSHTTPRedirect:                      req.TLSHTTPRedirect,
-		HostHeader:                           req.HostHeader,
-		HealthCheckPath:                      req.HealthCheckPath,
-		HealthCheckHost:                      req.HealthCheckHost,
-		EnableCompress:                       req.EnableCompress,
-		CompressTypes:                        &req.CompressTypes,
-		RequestBodyMaxSizeMB:                 req.RequestBodyMaxSizeMB,
-		UpstreamKeepaliveTimeout:             req.UpstreamKeepaliveTimeout,
-		ServerTokensHidden:                   req.ServerTokensHidden,
-		SecurityHeadersXContentTypeOptions:   req.SecurityHeadersXContentTypeOptions,
-		SecurityHeadersReferrerPolicy:        req.SecurityHeadersReferrerPolicy,
-		SecurityHeadersXFrameOptions:         req.SecurityHeadersXFrameOptions,
-		SecurityHeadersHSTSEnabled:           req.SecurityHeadersHSTSEnabled,
-		SecurityHeadersHSTSMaxAge:            req.SecurityHeadersHSTSMaxAge,
-		SecurityHeadersHSTSIncludeSubdomains: req.SecurityHeadersHSTSIncludeSubdomains,
-		SecurityHeadersCSPMode:               req.SecurityHeadersCSPMode,
-		SecurityHeadersCSPValue:              req.SecurityHeadersCSPValue,
+		EnableTLS:                req.EnableTLS,
+		TLSSource:                &req.TLSSource,
+		TLSCert:                  &req.TLSCert,
+		TLSKey:                   &req.TLSKey,
+		ACMEConfigID:             &req.ACMEConfigID,
+		CAProviderID:             req.CAProviderID,
+		Domain:                   &req.Domain,
+		TLSHTTPRedirect:          req.TLSHTTPRedirect,
+		HostHeader:               req.HostHeader,
+		HealthCheckPath:          req.HealthCheckPath,
+		HealthCheckHost:          req.HealthCheckHost,
+		EnableCompress:           req.EnableCompress,
+		CompressTypes:            &req.CompressTypes,
+		RequestBodyMaxSizeMB:     req.RequestBodyMaxSizeMB,
+		UpstreamKeepaliveTimeout: req.UpstreamKeepaliveTimeout,
+		ServerTokensHidden:       req.ServerTokensHidden,
 		// NTLMCompatible 有意留空：TCP 显式携带由保存门 400 点名，未携带的
 		// 存量死值由 UpdateRule 调用点按「是否显式提供」自愈归零——通用归一
 		// 无法区分二者，会把显式 1 静默改写成 0。
@@ -1242,37 +1220,29 @@ func updateRuleTCPDeadFields(req *models.UpdateRuleRequest) tcpDeadFields {
 // storedRuleTCPDeadFields 接 DuplicateRule 的存量源行。
 func storedRuleTCPDeadFields(rule *models.LbRule) tcpDeadFields {
 	return tcpDeadFields{
-		EnableTLS:                            &rule.EnableTLS,
-		TLSSource:                            &rule.TLSSource,
-		TLSCert:                              &rule.TLSCert,
-		TLSKey:                               &rule.TLSKey,
-		ACMEConfigID:                         &rule.ACMEConfigID,
-		CAProviderID:                         &rule.CAProviderID,
-		Domain:                               &rule.Domain,
-		TLSHTTPRedirect:                      &rule.TLSHTTPRedirect,
-		HostHeader:                           &rule.HostHeader,
-		HealthCheckPath:                      &rule.HealthCheckPath,
-		HealthCheckHost:                      &rule.HealthCheckHost,
-		EnableCompress:                       &rule.EnableCompress,
-		CompressTypes:                        &rule.CompressTypes,
-		RequestBodyMaxSizeMB:                 &rule.RequestBodyMaxSizeMB,
-		UpstreamKeepaliveTimeout:             &rule.UpstreamKeepaliveTimeout,
-		ServerTokensHidden:                   &rule.ServerTokensHidden,
-		SecurityHeadersXContentTypeOptions:   &rule.SecurityHeadersXContentTypeOptions,
-		SecurityHeadersReferrerPolicy:        &rule.SecurityHeadersReferrerPolicy,
-		SecurityHeadersXFrameOptions:         &rule.SecurityHeadersXFrameOptions,
-		SecurityHeadersHSTSEnabled:           &rule.SecurityHeadersHSTSEnabled,
-		SecurityHeadersHSTSMaxAge:            &rule.SecurityHeadersHSTSMaxAge,
-		SecurityHeadersHSTSIncludeSubdomains: &rule.SecurityHeadersHSTSIncludeSubdomains,
-		SecurityHeadersCSPMode:               &rule.SecurityHeadersCSPMode,
-		SecurityHeadersCSPValue:              &rule.SecurityHeadersCSPValue,
-		NTLMCompatible:                       &rule.NTLMCompatible,
-		ForwardAuthEnabled:                   &rule.ForwardAuthEnabled,
-		ForwardAuthUpstream:                  &rule.ForwardAuthUpstream,
-		ForwardAuthURI:                       &rule.ForwardAuthURI,
-		ForwardAuthCopyHeaders:               &rule.ForwardAuthCopyHeaders,
-		UpstreamForceHTTP1:                   &rule.UpstreamForceHTTP1,
-		LogEnabled:                           &rule.LogEnabled,
+		EnableTLS:                &rule.EnableTLS,
+		TLSSource:                &rule.TLSSource,
+		TLSCert:                  &rule.TLSCert,
+		TLSKey:                   &rule.TLSKey,
+		ACMEConfigID:             &rule.ACMEConfigID,
+		CAProviderID:             &rule.CAProviderID,
+		Domain:                   &rule.Domain,
+		TLSHTTPRedirect:          &rule.TLSHTTPRedirect,
+		HostHeader:               &rule.HostHeader,
+		HealthCheckPath:          &rule.HealthCheckPath,
+		HealthCheckHost:          &rule.HealthCheckHost,
+		EnableCompress:           &rule.EnableCompress,
+		CompressTypes:            &rule.CompressTypes,
+		RequestBodyMaxSizeMB:     &rule.RequestBodyMaxSizeMB,
+		UpstreamKeepaliveTimeout: &rule.UpstreamKeepaliveTimeout,
+		ServerTokensHidden:       &rule.ServerTokensHidden,
+		NTLMCompatible:           &rule.NTLMCompatible,
+		ForwardAuthEnabled:       &rule.ForwardAuthEnabled,
+		ForwardAuthUpstream:      &rule.ForwardAuthUpstream,
+		ForwardAuthURI:           &rule.ForwardAuthURI,
+		ForwardAuthCopyHeaders:   &rule.ForwardAuthCopyHeaders,
+		UpstreamForceHTTP1:       &rule.UpstreamForceHTTP1,
+		LogEnabled:               &rule.LogEnabled,
 		// TCP 自愈族：TCP 源行携带的 HTTP 专属代理/路由/策略死值不得
 		// 原样放大到副本（复制路径此前让 tcp+cookie、tcp+proxy 超时、
 		// tcp+自定义路径的存量行复制即 400 死端）。
@@ -1342,60 +1312,52 @@ func ruleDuplicateName(sourceName string) string {
 // 一个上游 + 至少一个启用上游」两门后，其余字段仍逐项校验。
 func duplicateRulePayloadRequest(rule models.LbRule) models.CreateRuleRequest {
 	req := models.CreateRuleRequest{
-		Name:                                 rule.Name,
-		Description:                          rule.Description,
-		Protocol:                             rule.Protocol,
-		Domain:                               rule.Domain,
-		ListenPort:                           rule.ListenPort,
-		Strategy:                             rule.Strategy,
-		DynamicDNS:                           rule.DynamicDNS,
-		EnableDnsServer:                      rule.EnableDnsServer,
-		DnsServer:                            rule.DnsServer,
-		DnsFamily:                            rule.DnsFamily,
-		HealthCheckPath:                      rule.HealthCheckPath,
-		HealthCheckInterval:                  rule.HealthCheckInterval,
-		HealthCheckTimeout:                   rule.HealthCheckTimeout,
-		HealthCheckUnhealthyThreshold:        rule.HealthCheckUnhealthyThreshold,
-		HealthCheckHealthyThreshold:          rule.HealthCheckHealthyThreshold,
-		EnableActiveHealthCheck:              rule.EnableActiveHealthCheck,
-		TCPHealthCheckPort:                   rule.TCPHealthCheckPort,
-		TCPProxyProtocol:                     rule.TCPProxyProtocol,
-		TCPTryDuration:                       rule.TCPTryDuration,
-		TCPTryInterval:                       rule.TCPTryInterval,
-		RequestBodyMaxSizeMB:                 rule.RequestBodyMaxSizeMB,
-		UpstreamKeepaliveTimeout:             rule.UpstreamKeepaliveTimeout,
-		ServerTokensHidden:                   rule.ServerTokensHidden,
-		SecurityHeadersXContentTypeOptions:   rule.SecurityHeadersXContentTypeOptions,
-		SecurityHeadersReferrerPolicy:        rule.SecurityHeadersReferrerPolicy,
-		SecurityHeadersXFrameOptions:         rule.SecurityHeadersXFrameOptions,
-		SecurityHeadersHSTSEnabled:           rule.SecurityHeadersHSTSEnabled,
-		SecurityHeadersHSTSMaxAge:            rule.SecurityHeadersHSTSMaxAge,
-		SecurityHeadersHSTSIncludeSubdomains: rule.SecurityHeadersHSTSIncludeSubdomains,
-		SecurityHeadersCSPMode:               rule.SecurityHeadersCSPMode,
-		SecurityHeadersCSPValue:              rule.SecurityHeadersCSPValue,
-		NTLMCompatible:                       rule.NTLMCompatible,
-		UpstreamForceHTTP1:                   rule.UpstreamForceHTTP1,
-		CustomRoutesEnabled:                  rule.CustomRoutesEnabled,
-		ProxyDialTimeout:                     rule.ProxyDialTimeout,
-		ProxyResponseHeaderTimeout:           rule.ProxyResponseHeaderTimeout,
-		ProxyReadTimeout:                     rule.ProxyReadTimeout,
-		ProxyWriteTimeout:                    rule.ProxyWriteTimeout,
-		ProxyStreamTimeout:                   rule.ProxyStreamTimeout,
-		ProxyFlushInterval:                   rule.ProxyFlushInterval,
-		ProxyStreamCloseDelay:                rule.ProxyStreamCloseDelay,
-		PathRules:                            rule.PathRules,
-		HostHeader:                           rule.HostHeader,
-		HealthCheckHost:                      rule.HealthCheckHost,
-		EnableTLS:                            rule.EnableTLS,
-		TLSSource:                            rule.TLSSource,
-		ACMEConfigID:                         rule.ACMEConfigID,
-		CAProviderID:                         rule.CAProviderID,
-		TLSCert:                              rule.TLSCert,
-		TLSKey:                               rule.TLSKey,
-		TLSHTTPRedirect:                      rule.TLSHTTPRedirect,
-		EnableCompress:                       rule.EnableCompress,
-		CompressTypes:                        rule.CompressTypes,
-		LogEnabled:                           rule.LogEnabled,
+		Name:                          rule.Name,
+		Description:                   rule.Description,
+		Protocol:                      rule.Protocol,
+		Domain:                        rule.Domain,
+		ListenPort:                    rule.ListenPort,
+		Strategy:                      rule.Strategy,
+		DynamicDNS:                    rule.DynamicDNS,
+		EnableDnsServer:               rule.EnableDnsServer,
+		DnsServer:                     rule.DnsServer,
+		DnsFamily:                     rule.DnsFamily,
+		HealthCheckPath:               rule.HealthCheckPath,
+		HealthCheckInterval:           rule.HealthCheckInterval,
+		HealthCheckTimeout:            rule.HealthCheckTimeout,
+		HealthCheckUnhealthyThreshold: rule.HealthCheckUnhealthyThreshold,
+		HealthCheckHealthyThreshold:   rule.HealthCheckHealthyThreshold,
+		EnableActiveHealthCheck:       rule.EnableActiveHealthCheck,
+		TCPHealthCheckPort:            rule.TCPHealthCheckPort,
+		TCPProxyProtocol:              rule.TCPProxyProtocol,
+		TCPTryDuration:                rule.TCPTryDuration,
+		TCPTryInterval:                rule.TCPTryInterval,
+		RequestBodyMaxSizeMB:          rule.RequestBodyMaxSizeMB,
+		UpstreamKeepaliveTimeout:      rule.UpstreamKeepaliveTimeout,
+		ServerTokensHidden:            rule.ServerTokensHidden,
+		NTLMCompatible:                rule.NTLMCompatible,
+		UpstreamForceHTTP1:            rule.UpstreamForceHTTP1,
+		CustomRoutesEnabled:           rule.CustomRoutesEnabled,
+		ProxyDialTimeout:              rule.ProxyDialTimeout,
+		ProxyResponseHeaderTimeout:    rule.ProxyResponseHeaderTimeout,
+		ProxyReadTimeout:              rule.ProxyReadTimeout,
+		ProxyWriteTimeout:             rule.ProxyWriteTimeout,
+		ProxyStreamTimeout:            rule.ProxyStreamTimeout,
+		ProxyFlushInterval:            rule.ProxyFlushInterval,
+		ProxyStreamCloseDelay:         rule.ProxyStreamCloseDelay,
+		PathRules:                     rule.PathRules,
+		HostHeader:                    rule.HostHeader,
+		HealthCheckHost:               rule.HealthCheckHost,
+		EnableTLS:                     rule.EnableTLS,
+		TLSSource:                     rule.TLSSource,
+		ACMEConfigID:                  rule.ACMEConfigID,
+		CAProviderID:                  rule.CAProviderID,
+		TLSCert:                       rule.TLSCert,
+		TLSKey:                        rule.TLSKey,
+		TLSHTTPRedirect:               rule.TLSHTTPRedirect,
+		EnableCompress:                rule.EnableCompress,
+		CompressTypes:                 rule.CompressTypes,
+		LogEnabled:                    rule.LogEnabled,
 		// 阶段页引用是「存量保留值」：与 UpdateRule 的 nil=保留现值口径
 		// 一致（页面存在性由页删除侧引用检查与渲染侧「已失效」回落承担），
 		// 复制路径不把存量行重新送进存在性门（否则存量坏引用使复制恒 400，
@@ -1661,11 +1623,6 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 	// 特性校验——校验与落库看到同一终值（canonical concrete 形态）。
 	req.ForwardAuthEnabled, req.ForwardAuthUpstream, req.ForwardAuthURI, req.ForwardAuthCopyHeaders =
 		normalizeForwardAuthValues(req.ForwardAuthEnabled, req.ForwardAuthUpstream, req.ForwardAuthURI, req.ForwardAuthCopyHeaders)
-	if err := validateSecurityHeaderValues(req.SecurityHeaderValues(), req.Protocol, req.EnableTLS); err != nil {
-		writeRuleValidationRejected(c, err)
-		return
-	}
-	req.NormalizeSecurityHeaders()
 	features := createRuleFeatures(req)
 	if err := validateRuleFeatures(features); err != nil {
 		writeRuleValidationRejected(c, err)
@@ -1759,16 +1716,8 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 		EnableActiveHealthCheck: req.EnableActiveHealthCheck, TCPHealthCheckPort: req.TCPHealthCheckPort,
 		TCPProxyProtocol: req.TCPProxyProtocol, TCPTryDuration: req.TCPTryDuration, TCPTryInterval: req.TCPTryInterval,
 		RequestBodyMaxSizeMB: req.RequestBodyMaxSizeMB, UpstreamKeepaliveTimeout: req.UpstreamKeepaliveTimeout,
-		ServerTokensHidden:                   req.ServerTokensHidden,
-		SecurityHeadersXContentTypeOptions:   req.SecurityHeadersXContentTypeOptions,
-		SecurityHeadersReferrerPolicy:        req.SecurityHeadersReferrerPolicy,
-		SecurityHeadersXFrameOptions:         req.SecurityHeadersXFrameOptions,
-		SecurityHeadersHSTSEnabled:           req.SecurityHeadersHSTSEnabled,
-		SecurityHeadersHSTSMaxAge:            req.SecurityHeadersHSTSMaxAge,
-		SecurityHeadersHSTSIncludeSubdomains: req.SecurityHeadersHSTSIncludeSubdomains,
-		SecurityHeadersCSPMode:               req.SecurityHeadersCSPMode,
-		SecurityHeadersCSPValue:              req.SecurityHeadersCSPValue,
-		NTLMCompatible:                       req.NTLMCompatible, UpstreamForceHTTP1: req.UpstreamForceHTTP1,
+		ServerTokensHidden: req.ServerTokensHidden,
+		NTLMCompatible:     req.NTLMCompatible, UpstreamForceHTTP1: req.UpstreamForceHTTP1,
 		ForwardAuthEnabled: req.ForwardAuthEnabled, ForwardAuthUpstream: req.ForwardAuthUpstream,
 		ForwardAuthURI: req.ForwardAuthURI, ForwardAuthCopyHeaders: req.ForwardAuthCopyHeaders,
 		CustomRoutesEnabled: features.CustomRoutesEnabled,
@@ -1976,14 +1925,6 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 	reloadNote.finalize()
 	createData := gin.H{
 		"caddy_id": caddyID,
-		"security_headers_x_content_type_options":  rule.SecurityHeadersXContentTypeOptions,
-		"security_headers_referrer_policy":         rule.SecurityHeadersReferrerPolicy,
-		"security_headers_x_frame_options":         rule.SecurityHeadersXFrameOptions,
-		"security_headers_hsts_enabled":            rule.SecurityHeadersHSTSEnabled,
-		"security_headers_hsts_max_age":            rule.SecurityHeadersHSTSMaxAge,
-		"security_headers_hsts_include_subdomains": rule.SecurityHeadersHSTSIncludeSubdomains,
-		"security_headers_csp_mode":                rule.SecurityHeadersCSPMode,
-		"security_headers_csp_value":               rule.SecurityHeadersCSPValue,
 	}
 	// 握手失败类证书警告（域名不匹配/链不完整）随成功响应返回面板弹框披露；
 	// 审计已由上方「证书警告」单列留痕，过期/未生效不进响应。
@@ -2139,14 +2080,6 @@ var updateRuleBaselineSelectColumns = []updateRuleSelectColumn{
 	{"request_body_max_size_mb", "COALESCE(request_body_max_size_mb,0)"},
 	{"upstream_keepalive_timeout", "COALESCE(upstream_keepalive_timeout,0)"},
 	{"server_tokens_hidden", "COALESCE(server_tokens_hidden,0)"},
-	{"security_headers_x_content_type_options", "COALESCE(security_headers_x_content_type_options,'off')"},
-	{"security_headers_referrer_policy", "COALESCE(security_headers_referrer_policy,'off')"},
-	{"security_headers_x_frame_options", "COALESCE(security_headers_x_frame_options,'off')"},
-	{"security_headers_hsts_enabled", "COALESCE(security_headers_hsts_enabled,0)"},
-	{"security_headers_hsts_max_age", "COALESCE(security_headers_hsts_max_age,0)"},
-	{"security_headers_hsts_include_subdomains", "COALESCE(security_headers_hsts_include_subdomains,0)"},
-	{"security_headers_csp_mode", "COALESCE(security_headers_csp_mode,'off')"},
-	{"security_headers_csp_value", "COALESCE(security_headers_csp_value,'')"},
 	{"ntlm_compatible", "COALESCE(ntlm_compatible,0)"},
 	{"upstream_force_http1", "COALESCE(upstream_force_http1,0)"},
 	{"forward_auth_enabled", "COALESCE(forward_auth_enabled,0)"},
@@ -2221,18 +2154,6 @@ var updateRuleSetColumns = []updateRuleSetColumn{
 	{"request_body_max_size_mb", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any { return *req.RequestBodyMaxSizeMB }},
 	{"upstream_keepalive_timeout", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any { return *req.UpstreamKeepaliveTimeout }},
 	{"server_tokens_hidden", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any { return *req.ServerTokensHidden }},
-	{"security_headers_x_content_type_options", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any {
-		return *req.SecurityHeadersXContentTypeOptions
-	}},
-	{"security_headers_referrer_policy", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any { return *req.SecurityHeadersReferrerPolicy }},
-	{"security_headers_x_frame_options", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any { return *req.SecurityHeadersXFrameOptions }},
-	{"security_headers_hsts_enabled", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any { return *req.SecurityHeadersHSTSEnabled }},
-	{"security_headers_hsts_max_age", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any { return *req.SecurityHeadersHSTSMaxAge }},
-	{"security_headers_hsts_include_subdomains", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any {
-		return *req.SecurityHeadersHSTSIncludeSubdomains
-	}},
-	{"security_headers_csp_mode", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any { return *req.SecurityHeadersCSPMode }},
-	{"security_headers_csp_value", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any { return *req.SecurityHeadersCSPValue }},
 	{"ntlm_compatible", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any { return *req.NTLMCompatible }},
 	{"upstream_force_http1", nil, func(req *models.UpdateRuleRequest, _ ruleFeatureInput) any { return *req.UpstreamForceHTTP1 }},
 	// 认证网关四件套：合并区已保证指针非 nil（显式空串=清空，enabled=1 时
@@ -2463,9 +2384,6 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 		&existingRule.HealthCheckUnhealthyThreshold, &existingRule.HealthCheckHealthyThreshold,
 		&existingRule.EnableActiveHealthCheck, &existingRule.TCPHealthCheckPort, &existingRule.TCPProxyProtocol, &existingRule.TCPTryDuration, &existingRule.TCPTryInterval,
 		&existingRule.RequestBodyMaxSizeMB, &existingRule.UpstreamKeepaliveTimeout, &existingRule.ServerTokensHidden,
-		&existingRule.SecurityHeadersXContentTypeOptions, &existingRule.SecurityHeadersReferrerPolicy, &existingRule.SecurityHeadersXFrameOptions,
-		&existingRule.SecurityHeadersHSTSEnabled, &existingRule.SecurityHeadersHSTSMaxAge, &existingRule.SecurityHeadersHSTSIncludeSubdomains,
-		&existingRule.SecurityHeadersCSPMode, &existingRule.SecurityHeadersCSPValue,
 		&existingRule.NTLMCompatible, &existingRule.UpstreamForceHTTP1,
 		&existingRule.ForwardAuthEnabled, &existingRule.ForwardAuthUpstream, &existingRule.ForwardAuthURI, &existingRule.ForwardAuthCopyHeaders,
 		&existingRule.CustomRoutesEnabled,
@@ -2530,9 +2448,6 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 		return
 	}
 
-	// 浅拷贝只用于区分 TCP 安全头字段的显式提交与存量合并：显式非默认值
-	// 必须 400，未提交的存量死值则随 tcpDeadFieldReset 自愈。
-	securityHeaderRequest := req
 	// Use existing values for fields not provided in request
 	if req.Protocol == "" {
 		req.Protocol = existingRule.Protocol
@@ -2652,30 +2567,6 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	}
 	if req.ServerTokensHidden == nil {
 		req.ServerTokensHidden = &existingRule.ServerTokensHidden
-	}
-	if req.SecurityHeadersXContentTypeOptions == nil {
-		req.SecurityHeadersXContentTypeOptions = &existingRule.SecurityHeadersXContentTypeOptions
-	}
-	if req.SecurityHeadersReferrerPolicy == nil {
-		req.SecurityHeadersReferrerPolicy = &existingRule.SecurityHeadersReferrerPolicy
-	}
-	if req.SecurityHeadersXFrameOptions == nil {
-		req.SecurityHeadersXFrameOptions = &existingRule.SecurityHeadersXFrameOptions
-	}
-	if req.SecurityHeadersHSTSEnabled == nil {
-		req.SecurityHeadersHSTSEnabled = &existingRule.SecurityHeadersHSTSEnabled
-	}
-	if req.SecurityHeadersHSTSMaxAge == nil {
-		req.SecurityHeadersHSTSMaxAge = &existingRule.SecurityHeadersHSTSMaxAge
-	}
-	if req.SecurityHeadersHSTSIncludeSubdomains == nil {
-		req.SecurityHeadersHSTSIncludeSubdomains = &existingRule.SecurityHeadersHSTSIncludeSubdomains
-	}
-	if req.SecurityHeadersCSPMode == nil {
-		req.SecurityHeadersCSPMode = &existingRule.SecurityHeadersCSPMode
-	}
-	if req.SecurityHeadersCSPValue == nil {
-		req.SecurityHeadersCSPValue = &existingRule.SecurityHeadersCSPValue
 	}
 	// NTLM 兼容列在 TCP 行是死字段：显式携带必须 400（保存门点名），
 	// 存量/导入/直改 DB 的死值则随任意同协议编辑自愈归零——合并前记录是否
@@ -2918,32 +2809,6 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 			req.ForwardAuthCopyHeaders = &tcpEmpty
 		}
 		deadFields := updateRuleTCPDeadFields(&req)
-		// 响应安全头逐字段区分显式输入与存量：显式非默认值留给保存门 400；
-		// 未提交字段无论存量是否带外脏值都按 TCP 死配置自愈为 off/0/''。
-		if securityHeaderRequest.SecurityHeadersXContentTypeOptions != nil {
-			deadFields.SecurityHeadersXContentTypeOptions = nil
-		}
-		if securityHeaderRequest.SecurityHeadersReferrerPolicy != nil {
-			deadFields.SecurityHeadersReferrerPolicy = nil
-		}
-		if securityHeaderRequest.SecurityHeadersXFrameOptions != nil {
-			deadFields.SecurityHeadersXFrameOptions = nil
-		}
-		if securityHeaderRequest.SecurityHeadersHSTSEnabled != nil {
-			deadFields.SecurityHeadersHSTSEnabled = nil
-		}
-		if securityHeaderRequest.SecurityHeadersHSTSMaxAge != nil {
-			deadFields.SecurityHeadersHSTSMaxAge = nil
-		}
-		if securityHeaderRequest.SecurityHeadersHSTSIncludeSubdomains != nil {
-			deadFields.SecurityHeadersHSTSIncludeSubdomains = nil
-		}
-		if securityHeaderRequest.SecurityHeadersCSPMode != nil {
-			deadFields.SecurityHeadersCSPMode = nil
-		}
-		if securityHeaderRequest.SecurityHeadersCSPValue != nil {
-			deadFields.SecurityHeadersCSPValue = nil
-		}
 		// 显式提交的 HTTP-only 值不静默弃置：Strategy、health_check_host、
 		// 动态上游、自定义路径与代理超时族均交保存门 400（与 CreateRule
 		// 契约一致）。只有未提交/存量死值走自愈归零。
@@ -3152,11 +3017,20 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 		*req.ForwardAuthEnabled, *req.ForwardAuthUpstream, *req.ForwardAuthURI, *req.ForwardAuthCopyHeaders)
 	req.ForwardAuthEnabled, req.ForwardAuthUpstream, req.ForwardAuthURI, req.ForwardAuthCopyHeaders =
 		&mergedEnabled, &mergedUpstream, &mergedURI, &mergedHeaders
-	if err := validateSecurityHeaderValues(req.SecurityHeaderValues(), req.Protocol, *req.EnableTLS); err != nil {
-		writeRuleValidationRejected(c, err)
-		return
+	if existingRule.EnableTLS && !*req.EnableTLS {
+		var hstsPolicyID int
+		err := db.DB.QueryRow(`SELECT p.id FROM security_policy_bindings b JOIN security_policies p ON p.id=b.policy_id
+			WHERE b.rule_caddy_id=? AND p.policy_type=? AND COALESCE(p.response_headers_hsts_enabled,0)=1 ORDER BY p.id LIMIT 1`, caddyID, models.PolicyTypeResponseHeaders).Scan(&hstsPolicyID)
+		if err == nil {
+			writeResponseHeaderHSTSTLSError(c, caddyID)
+			return
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			recordRuleWriteFailure(c, "更新", "读取响应安全头绑定失败", err)
+			c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.policyBindingsReadWriteFailed"))
+			return
+		}
 	}
-	req.NormalizeSecurityHeaders()
 	features := updateRuleFeatures(req, existingRule)
 	features.Protocol = req.Protocol
 	if err := validateRuleFeatures(features); err != nil {
@@ -4520,14 +4394,13 @@ func (h *Handlers) DuplicateRule(c *gin.Context) {
 	// 回填默认后校验，不因存量形态恒 400）。
 	dupForwardAuthEnabled, dupForwardAuthUpstream, dupForwardAuthURI, dupForwardAuthHeaders :=
 		normalizeForwardAuthValues(rule.ForwardAuthEnabled, rule.ForwardAuthUpstream, rule.ForwardAuthURI, rule.ForwardAuthCopyHeaders)
-	securityHeadersEnableTLS := rule.EnableTLS
 	if err := validateRuleFeatures(ruleFeatureInput{
 		Protocol: rule.Protocol, Strategy: rule.Strategy, DynamicDNS: rule.DynamicDNS,
 		EnableDnsServer: rule.EnableDnsServer, DnsServer: rule.DnsServer,
 		EnabledUpstreamCount: enabledUpstreamCount,
 		// 补 5 字段——80 自环门与地址族门在复制
 		// 路径此前因零值恒不触发(注释自述「与 CreateRule 一致」未兑现)。
-		ListenPort: rule.ListenPort, EnableTLS: rule.EnableTLS, SecurityHeadersEnableTLS: &securityHeadersEnableTLS, TLSHTTPRedirect: rule.TLSHTTPRedirect,
+		ListenPort: rule.ListenPort, EnableTLS: rule.EnableTLS, TLSHTTPRedirect: rule.TLSHTTPRedirect,
 		EnabledUpstreamHosts: upstreamHosts,
 		// 逐上游协议/回源域名随启用池采集——NTLM 与「HTTPS 上游 +
 		// origin_domain」组合互斥门按这两数组逐启用上游判定，缺数组即零迭代空转。
@@ -4540,22 +4413,14 @@ func (h *Handlers) DuplicateRule(c *gin.Context) {
 		ProxyDialTimeout: rule.ProxyDialTimeout, ProxyResponseHeaderTimeout: rule.ProxyResponseHeaderTimeout,
 		ProxyReadTimeout: rule.ProxyReadTimeout, ProxyWriteTimeout: rule.ProxyWriteTimeout,
 		ProxyStreamTimeout: rule.ProxyStreamTimeout, ProxyFlushInterval: rule.ProxyFlushInterval,
-		ProxyStreamCloseDelay:                rule.ProxyStreamCloseDelay,
-		NTLMCompatible:                       rule.NTLMCompatible,
-		UpstreamForceHTTP1:                   rule.UpstreamForceHTTP1,
-		UpstreamKeepaliveTimeout:             rule.UpstreamKeepaliveTimeout,
-		SecurityHeadersXContentTypeOptions:   rule.SecurityHeadersXContentTypeOptions,
-		SecurityHeadersReferrerPolicy:        rule.SecurityHeadersReferrerPolicy,
-		SecurityHeadersXFrameOptions:         rule.SecurityHeadersXFrameOptions,
-		SecurityHeadersHSTSEnabled:           rule.SecurityHeadersHSTSEnabled,
-		SecurityHeadersHSTSMaxAge:            rule.SecurityHeadersHSTSMaxAge,
-		SecurityHeadersHSTSIncludeSubdomains: rule.SecurityHeadersHSTSIncludeSubdomains,
-		SecurityHeadersCSPMode:               rule.SecurityHeadersCSPMode,
-		SecurityHeadersCSPValue:              rule.SecurityHeadersCSPValue,
-		ForwardAuthEnabled:                   dupForwardAuthEnabled,
-		ForwardAuthUpstream:                  dupForwardAuthUpstream,
-		ForwardAuthURI:                       dupForwardAuthURI,
-		ForwardAuthCopyHeaders:               dupForwardAuthHeaders,
+		ProxyStreamCloseDelay:    rule.ProxyStreamCloseDelay,
+		NTLMCompatible:           rule.NTLMCompatible,
+		UpstreamForceHTTP1:       rule.UpstreamForceHTTP1,
+		UpstreamKeepaliveTimeout: rule.UpstreamKeepaliveTimeout,
+		ForwardAuthEnabled:       dupForwardAuthEnabled,
+		ForwardAuthUpstream:      dupForwardAuthUpstream,
+		ForwardAuthURI:           dupForwardAuthURI,
+		ForwardAuthCopyHeaders:   dupForwardAuthHeaders,
 		// TCP 三字段随负值门接入——复制路径与 CreateRule/UpdateRule 同校验
 		// 不留绕行口。
 		TCPHealthCheckPort: rule.TCPHealthCheckPort,
@@ -4565,8 +4430,6 @@ func (h *Handlers) DuplicateRule(c *gin.Context) {
 		fail(http.StatusBadRequest, "rule.sourceRuleConfigInvalid", err.Error())
 		return
 	}
-	rule.NormalizeSecurityHeaders()
-
 	// ACME 引用校验已由上方 validateDuplicateRulePayload →
 	// validateRulePayloadBeforeSave（共享 validateRuleACMEReferences）覆盖并
 	// 点名源规则；此处原有一次同条件/同文案的重复调用（永不

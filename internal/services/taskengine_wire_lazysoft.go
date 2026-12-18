@@ -620,17 +620,21 @@ func lazySoftContentFrozen() bool {
 }
 
 func runRulePackUpdateTask(rc taskengine.RunContext) error {
-	result, err := SyncLazySoftContent(rc.Ctx)
-	if len(result.RulePacks.Installed) > 0 {
+	result, err := syncLazySoftContent(rc.Ctx, rc.Trigger == "auto")
+	if result.RulePacksSkipped {
+		TaskLogfContext(rc.Ctx, RulePackUpdateTaskID, "sync", "Lazy 规则库自动更新已关闭，本轮跳过")
+	} else if len(result.RulePacks.Installed) > 0 {
 		TaskLogfContext(rc.Ctx, RulePackUpdateTaskID, "sync", "已安装/更新托管防护规则包: %s", strings.Join(result.RulePacks.Installed, ", "))
 	} else {
 		TaskLogfContext(rc.Ctx, RulePackUpdateTaskID, "sync", "托管防护规则包已是最新（%d 个包无变化）", len(result.RulePacks.Unchanged))
 	}
-	if result.IPFeed.Version != "" {
+	if result.IPFeedSkipped {
+		TaskLogfContext(rc.Ctx, RulePackUpdateTaskID, "sync", "Lazy 地址库自动更新已关闭，本轮跳过")
+	} else if result.IPFeed.Version != "" {
 		TaskLogfContext(rc.Ctx, RulePackUpdateTaskID, "sync", "托管 IP 情报版本 %s（一级 %d 条、二级 %d 条，变化=%t）", result.IPFeed.Version, result.IPFeed.Tier1Count, result.IPFeed.Tier2Count, result.IPFeed.Changed)
 	}
 	if err != nil {
-		TaskLogfWarnContext(rc.Ctx, RulePackUpdateTaskID, "sync", "托管防护服务同步失败（各类内容保留 last-known-good）: %v", err)
+		TaskLogfWarnContext(rc.Ctx, RulePackUpdateTaskID, "sync", "Lazy 威胁库同步失败（各类内容保留 last-known-good）: %v", err)
 		return err
 	}
 	return nil
@@ -738,8 +742,8 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          RulePackUpdateTaskID,
 		Family:      "cloud",
-		Name:        "托管防护服务更新",
-		Description: "专业版：每 6 小时协调托管规则包与全局 IP 情报；逐类保留稳定版本、错误与 last-known-good，规则包变化后只重下发一次配置",
+		Name:        "Lazy 威胁库更新",
+		Description: "专业版：每 6 小时按逐源自动更新开关协调 Lazy 规则库与 Lazy 地址库；逐类保留稳定版本、错误与 last-known-good，规则包变化后只重下发一次配置",
 		Category:    "安全防护",
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleMasterOnly,

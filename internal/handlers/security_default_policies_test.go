@@ -99,8 +99,8 @@ func TestApplyDefaultPolicies_successShapeAndEvents(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode: %v body=%s", err, rec.Body.String())
 	}
-	if resp.Code != 0 || len(resp.Data) != 10 {
-		t.Fatalf("code=%d data=%d want 0/10 (%s)", resp.Code, len(resp.Data), rec.Body.String())
+	if resp.Code != 0 || len(resp.Data) != 11 {
+		t.Fatalf("code=%d data=%d want 0/11 (%s)", resp.Code, len(resp.Data), rec.Body.String())
 	}
 	for _, it := range resp.Data {
 		if it.Status != "created" {
@@ -123,8 +123,8 @@ func TestApplyDefaultPolicies_successShapeAndEvents(t *testing.T) {
 	if policyEvt.Fields["2"] != "创建了默认策略" {
 		t.Fatalf("policy action=%q want 创建了默认策略", policyEvt.Fields["2"])
 	}
-	if !strings.Contains(policyEvt.Fields["3"], "新建 8 项") {
-		t.Fatalf("policy summary=%q want 新建 8 项", policyEvt.Fields["3"])
+	if !strings.Contains(policyEvt.Fields["3"], "新建 9 项") {
+		t.Fatalf("policy summary=%q want 新建 9 项", policyEvt.Fields["3"])
 	}
 	if listEvt.Fields["2"] != "创建了默认名单" || !strings.Contains(listEvt.Fields["3"], "信任名单地址列表") {
 		t.Fatalf("list event fields=%v", listEvt.Fields)
@@ -179,8 +179,8 @@ func TestApplyDefaultPolicies_resetEventAction(t *testing.T) {
 	if policyEvt == nil || policyEvt.Fields["2"] != "重置了默认策略" {
 		t.Fatalf("reset event=%+v want 重置了默认策略", policyEvt)
 	}
-	if !strings.Contains(policyEvt.Fields["3"], "重建 8 项") {
-		t.Fatalf("reset summary=%q want 重建 8 项", policyEvt.Fields["3"])
+	if !strings.Contains(policyEvt.Fields["3"], "重建 9 项") {
+		t.Fatalf("reset summary=%q want 重建 9 项", policyEvt.Fields["3"])
 	}
 }
 

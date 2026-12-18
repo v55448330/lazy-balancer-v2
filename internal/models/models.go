@@ -153,39 +153,31 @@ func NewAPIKeyWithUserResponse(key APIKey, username string) APIKeyWithUserRespon
 
 // LbRule represents a load balancing rule
 type LbRule struct {
-	ID                                   int    `json:"id"`
-	CaddyID                              string `json:"caddy_id"`
-	Name                                 string `json:"name"`
-	Description                          string `json:"description"`
-	Protocol                             string `json:"protocol"`
-	Domain                               string `json:"domain"`
-	ListenPort                           int    `json:"listen_port"`
-	Strategy                             string `json:"strategy"`
-	DynamicDNS                           bool   `json:"dynamic_dns"`
-	EnableDnsServer                      bool   `json:"enable_dns_server"`
-	DnsServer                            string `json:"dns_server"`
-	DnsFamily                            string `json:"dns_family"`
-	HealthCheckPath                      string `json:"health_check_path"`
-	HealthCheckInterval                  int    `json:"health_check_interval"`
-	HealthCheckTimeout                   int    `json:"health_check_timeout"`
-	HealthCheckUnhealthyThreshold        int    `json:"health_check_unhealthy_threshold"`
-	HealthCheckHealthyThreshold          int    `json:"health_check_healthy_threshold"`
-	EnableActiveHealthCheck              bool   `json:"enable_active_health_check"`
-	TCPHealthCheckPort                   int    `json:"tcp_health_check_port"`
-	TCPProxyProtocol                     bool   `json:"tcp_proxy_protocol"`
-	TCPTryDuration                       int    `json:"tcp_try_duration"`
-	TCPTryInterval                       int    `json:"tcp_try_interval"`
-	RequestBodyMaxSizeMB                 int    `json:"request_body_max_size_mb"`
-	UpstreamKeepaliveTimeout             int    `json:"upstream_keepalive_timeout"`
-	ServerTokensHidden                   int    `json:"server_tokens_hidden"` // 0=default, 1=hide, 2=show
-	SecurityHeadersXContentTypeOptions   string `json:"security_headers_x_content_type_options"`
-	SecurityHeadersReferrerPolicy        string `json:"security_headers_referrer_policy"`
-	SecurityHeadersXFrameOptions         string `json:"security_headers_x_frame_options"`
-	SecurityHeadersHSTSEnabled           int    `json:"security_headers_hsts_enabled"`
-	SecurityHeadersHSTSMaxAge            int    `json:"security_headers_hsts_max_age"`
-	SecurityHeadersHSTSIncludeSubdomains int    `json:"security_headers_hsts_include_subdomains"`
-	SecurityHeadersCSPMode               string `json:"security_headers_csp_mode"`
-	SecurityHeadersCSPValue              string `json:"security_headers_csp_value"`
+	ID                            int    `json:"id"`
+	CaddyID                       string `json:"caddy_id"`
+	Name                          string `json:"name"`
+	Description                   string `json:"description"`
+	Protocol                      string `json:"protocol"`
+	Domain                        string `json:"domain"`
+	ListenPort                    int    `json:"listen_port"`
+	Strategy                      string `json:"strategy"`
+	DynamicDNS                    bool   `json:"dynamic_dns"`
+	EnableDnsServer               bool   `json:"enable_dns_server"`
+	DnsServer                     string `json:"dns_server"`
+	DnsFamily                     string `json:"dns_family"`
+	HealthCheckPath               string `json:"health_check_path"`
+	HealthCheckInterval           int    `json:"health_check_interval"`
+	HealthCheckTimeout            int    `json:"health_check_timeout"`
+	HealthCheckUnhealthyThreshold int    `json:"health_check_unhealthy_threshold"`
+	HealthCheckHealthyThreshold   int    `json:"health_check_healthy_threshold"`
+	EnableActiveHealthCheck       bool   `json:"enable_active_health_check"`
+	TCPHealthCheckPort            int    `json:"tcp_health_check_port"`
+	TCPProxyProtocol              bool   `json:"tcp_proxy_protocol"`
+	TCPTryDuration                int    `json:"tcp_try_duration"`
+	TCPTryInterval                int    `json:"tcp_try_interval"`
+	RequestBodyMaxSizeMB          int    `json:"request_body_max_size_mb"`
+	UpstreamKeepaliveTimeout      int    `json:"upstream_keepalive_timeout"`
+	ServerTokensHidden            int    `json:"server_tokens_hidden"` // 0=default, 1=hide, 2=show
 	// NTLM 兼容开关（2026-10-12）：1=按 NTLM 兼容形态渲染（保存门强制
 	// strategy=cookie）；仅 HTTP 语义，TCP 行恒 0。
 	NTLMCompatible     int `json:"ntlm_compatible"`
@@ -319,7 +311,6 @@ type GlobalConfig struct {
 	// 二态布尔（false=显示 / true=隐藏），与规则级 server_tokens_hidden 的
 	// 0/1/2 三态（0=随全局/1=隐藏/2=显示）语义不同型：全局无「随全局」态。
 	ServerTokensHidden   bool   `json:"server_tokens_hidden"`
-	LazyIPFeedEnabled    bool   `json:"lazy_ip_feed_enabled"`
 	TaskLogSizeMB        int    `json:"task_log_size_mb"`
 	AuditLogSizeMB       int    `json:"audit_log_size_mb"`
 	RuntimeLogSizeMB     int    `json:"runtime_log_size_mb"`
@@ -566,39 +557,31 @@ type UpdateAPIKeyRequest struct {
 func (r UpdateAPIKeyRequest) ExpirySubmitted() bool { return len(r.ExpiresAt) > 0 }
 
 type CreateRuleRequest struct {
-	Name                                 string `json:"name" binding:"required"`
-	Description                          string `json:"description"`
-	Protocol                             string `json:"protocol" binding:"required"`
-	Domain                               string `json:"domain"`
-	ListenPort                           int    `json:"listen_port"`
-	Strategy                             string `json:"strategy"`
-	DynamicDNS                           bool   `json:"dynamic_dns"`
-	EnableDnsServer                      bool   `json:"enable_dns_server"`
-	DnsServer                            string `json:"dns_server"`
-	DnsFamily                            string `json:"dns_family"`
-	HealthCheckPath                      string `json:"health_check_path"`
-	HealthCheckInterval                  int    `json:"health_check_interval"`
-	HealthCheckTimeout                   int    `json:"health_check_timeout"`
-	HealthCheckUnhealthyThreshold        int    `json:"health_check_unhealthy_threshold"`
-	HealthCheckHealthyThreshold          int    `json:"health_check_healthy_threshold"`
-	EnableActiveHealthCheck              bool   `json:"enable_active_health_check"`
-	TCPHealthCheckPort                   int    `json:"tcp_health_check_port"`
-	TCPProxyProtocol                     bool   `json:"tcp_proxy_protocol"`
-	TCPTryDuration                       int    `json:"tcp_try_duration"`
-	TCPTryInterval                       int    `json:"tcp_try_interval"`
-	RequestBodyMaxSizeMB                 int    `json:"request_body_max_size_mb"`
-	UpstreamKeepaliveTimeout             int    `json:"upstream_keepalive_timeout"`
-	ServerTokensHidden                   int    `json:"server_tokens_hidden"` // 0=default, 1=hide, 2=show
-	SecurityHeadersXContentTypeOptions   string `json:"security_headers_x_content_type_options"`
-	SecurityHeadersReferrerPolicy        string `json:"security_headers_referrer_policy"`
-	SecurityHeadersXFrameOptions         string `json:"security_headers_x_frame_options"`
-	SecurityHeadersHSTSEnabled           int    `json:"security_headers_hsts_enabled"`
-	SecurityHeadersHSTSMaxAge            int    `json:"security_headers_hsts_max_age"`
-	SecurityHeadersHSTSIncludeSubdomains int    `json:"security_headers_hsts_include_subdomains"`
-	SecurityHeadersCSPMode               string `json:"security_headers_csp_mode"`
-	SecurityHeadersCSPValue              string `json:"security_headers_csp_value"`
-	NTLMCompatible                       int    `json:"ntlm_compatible"`      // 0=off, 1=NTLM 兼容形态（要求 strategy=cookie）
-	UpstreamForceHTTP1                   int    `json:"upstream_force_http1"` // 通用列：1=上游强制 HTTP/1.1（https 上游禁 ALPN h2）
+	Name                          string `json:"name" binding:"required"`
+	Description                   string `json:"description"`
+	Protocol                      string `json:"protocol" binding:"required"`
+	Domain                        string `json:"domain"`
+	ListenPort                    int    `json:"listen_port"`
+	Strategy                      string `json:"strategy"`
+	DynamicDNS                    bool   `json:"dynamic_dns"`
+	EnableDnsServer               bool   `json:"enable_dns_server"`
+	DnsServer                     string `json:"dns_server"`
+	DnsFamily                     string `json:"dns_family"`
+	HealthCheckPath               string `json:"health_check_path"`
+	HealthCheckInterval           int    `json:"health_check_interval"`
+	HealthCheckTimeout            int    `json:"health_check_timeout"`
+	HealthCheckUnhealthyThreshold int    `json:"health_check_unhealthy_threshold"`
+	HealthCheckHealthyThreshold   int    `json:"health_check_healthy_threshold"`
+	EnableActiveHealthCheck       bool   `json:"enable_active_health_check"`
+	TCPHealthCheckPort            int    `json:"tcp_health_check_port"`
+	TCPProxyProtocol              bool   `json:"tcp_proxy_protocol"`
+	TCPTryDuration                int    `json:"tcp_try_duration"`
+	TCPTryInterval                int    `json:"tcp_try_interval"`
+	RequestBodyMaxSizeMB          int    `json:"request_body_max_size_mb"`
+	UpstreamKeepaliveTimeout      int    `json:"upstream_keepalive_timeout"`
+	ServerTokensHidden            int    `json:"server_tokens_hidden"` // 0=default, 1=hide, 2=show
+	NTLMCompatible                int    `json:"ntlm_compatible"`      // 0=off, 1=NTLM 兼容形态（要求 strategy=cookie）
+	UpstreamForceHTTP1            int    `json:"upstream_force_http1"` // 通用列：1=上游强制 HTTP/1.1（https 上游禁 ALPN h2）
 	// 认证网关四件套（仅 HTTP；enabled=1 时保存门强制 upstream 齐备，
 	// uri/copy_headers 空值由写侧回填确定默认）。
 	ForwardAuthEnabled         int        `json:"forward_auth_enabled"`
@@ -682,21 +665,13 @@ type UpdateRuleRequest struct {
 	// tcp_try_duration 0=不重试；tcp_try_interval 由启动回填默认 250
 	//（毫秒，单位与渲染输出 "250ms" 一致；DDL 与回填同取
 	// db.DefaultTCPTryInterval），tcp_health_check_port 0=跟随上游端口。
-	TCPHealthCheckPort                   *int    `json:"tcp_health_check_port"`
-	TCPProxyProtocol                     *bool   `json:"tcp_proxy_protocol"`
-	TCPTryDuration                       *int    `json:"tcp_try_duration"`
-	TCPTryInterval                       *int    `json:"tcp_try_interval"`
-	RequestBodyMaxSizeMB                 *int    `json:"request_body_max_size_mb"`
-	UpstreamKeepaliveTimeout             *int    `json:"upstream_keepalive_timeout"`
-	ServerTokensHidden                   *int    `json:"server_tokens_hidden"` // 0=default, 1=hide, 2=show
-	SecurityHeadersXContentTypeOptions   *string `json:"security_headers_x_content_type_options"`
-	SecurityHeadersReferrerPolicy        *string `json:"security_headers_referrer_policy"`
-	SecurityHeadersXFrameOptions         *string `json:"security_headers_x_frame_options"`
-	SecurityHeadersHSTSEnabled           *int    `json:"security_headers_hsts_enabled"`
-	SecurityHeadersHSTSMaxAge            *int    `json:"security_headers_hsts_max_age"`
-	SecurityHeadersHSTSIncludeSubdomains *int    `json:"security_headers_hsts_include_subdomains"`
-	SecurityHeadersCSPMode               *string `json:"security_headers_csp_mode"`
-	SecurityHeadersCSPValue              *string `json:"security_headers_csp_value"`
+	TCPHealthCheckPort       *int  `json:"tcp_health_check_port"`
+	TCPProxyProtocol         *bool `json:"tcp_proxy_protocol"`
+	TCPTryDuration           *int  `json:"tcp_try_duration"`
+	TCPTryInterval           *int  `json:"tcp_try_interval"`
+	RequestBodyMaxSizeMB     *int  `json:"request_body_max_size_mb"`
+	UpstreamKeepaliveTimeout *int  `json:"upstream_keepalive_timeout"`
+	ServerTokensHidden       *int  `json:"server_tokens_hidden"` // 0=default, 1=hide, 2=show
 	// NTLM 兼容开关：指针化——省略（nil）=保留原值，显式 0=关闭。
 	NTLMCompatible     *int `json:"ntlm_compatible"`
 	UpstreamForceHTTP1 *int `json:"upstream_force_http1"`
@@ -769,7 +744,6 @@ type UpdateConfigRequest struct {
 	ProxyFlushInterval         *int    `json:"proxy_flush_interval"`
 	ProxyStreamCloseDelay      *int    `json:"proxy_stream_close_delay"`
 	ServerTokensHidden         *bool   `json:"server_tokens_hidden"`
-	LazyIPFeedEnabled          *bool   `json:"lazy_ip_feed_enabled"`
 	TaskLogSizeMB              *int    `json:"task_log_size_mb"`
 	AuditLogSizeMB             *int    `json:"audit_log_size_mb"`
 	RuntimeLogSizeMB           *int    `json:"runtime_log_size_mb"`

@@ -34,7 +34,7 @@ export default {
       apikeyExpiryWarning: 'API key expiry warning',
       cloudAgent: 'Cloud management agent',
       commercialIPFeed: 'Managed defense intelligence update',
-      rulePackUpdate: 'Managed defense service update',
+      rulePackUpdate: 'Lazy threat library update',
       crowdTelemetry: 'Crowd threat telemetry',
       releaseCheck: 'Release check',
       cloudBackup: 'Cloud backup',

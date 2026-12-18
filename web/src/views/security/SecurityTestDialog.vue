@@ -75,7 +75,7 @@
       <DialogSectionHeader class="st-result-head" :title="t('app.security.policies.test.resultSection')" />
       <div class="st-result">
         <div class="st-result-summary">
-          <StatusTag :tone="securityTestOutcomeTone(result.outcome)">{{ t(`app.security.policies.test.outcome.${result.outcome}`) }}</StatusTag>
+          <StatusTag :tone="securityTestOutcomeTone(displayOutcome)">{{ t(`app.security.policies.test.outcome.${displayOutcome}`) }}</StatusTag>
           <span v-if="simResult?.blocked_by" class="st-result-by">{{ t('app.security.policies.test.blockedBy', { name: simResult.blocked_by }) }}</span>
           <template v-if="realResult">
             <span class="st-result-meta">{{ t('app.security.policies.test.httpStatus') }} {{ realResult.http.status_code || '—' }} · {{ t('app.security.policies.test.duration') }} {{ realResult.http.duration_ms }} ms</span>
@@ -93,6 +93,11 @@
             <span class="st-policy-name">{{ p.policy_name }}</span>
             <StatusTag :tone="securityTestStatusTone(p.status)">{{ t(`app.security.policies.test.status.${p.status}`) }}</StatusTag>
           </div>
+          <div v-for="header in p.responseHeaders" :key="header.name" class="st-rule">
+            <StatusTag :tone="securityTestStatusTone(header.status)">{{ t(`app.security.policies.test.status.${header.status}`) }}</StatusTag>
+            <span class="st-rule-name">{{ header.name }}</span>
+            <span class="st-rule-msg">{{ header.status === 'unmanaged' ? t('app.security.policies.responseHeaders.previewUnmanaged') : (header.value || '—') }}</span>
+          </div>
           <div v-for="(r, i) in p.rows" :key="i" class="st-rule">
             <StatusTag tone="info">{{ t(`app.security.policies.test.stage.${r.stage}`) }}</StatusTag>
             <span class="st-rule-name">{{ r.name }}</span>
@@ -105,7 +110,7 @@
               </span>
             </div>
           </div>
-          <FormNote v-if="!p.rows.length && realResult" :text="t('app.security.policies.test.noEvents')" />
+          <FormNote v-if="!p.rows.length && !p.responseHeaders.length && realResult" :text="t('app.security.policies.test.noEvents')" />
         </div>
       </div>
     </template>
@@ -145,11 +150,12 @@ const { t } = useI18n()
 
 interface ConditionRow { index: number; target: string; hit: boolean }
 interface RuleRow { stage: string; rule_id: number; name: string; message: string; disruptive: boolean; status: number; is_custom: boolean; conditions?: ConditionRow[] }
+interface ResponseHeaderResult { name: string; value?: string; status: 'will_set' | 'unmanaged' | 'observed' }
 interface EventRow { policy_id: number; policy_name: string; rule_id: string; rule_name: string; rule_msg: string; action: string; event_type: string; client_ip: string }
 interface SimulateResult {
   outcome: string
   blocked_by?: string
-  policies: { policy_id: number; policy_name: string; status: string; rules: RuleRow[] }[]
+  policies: { policy_id: number; policy_name: string; status: string; rules: RuleRow[]; response_headers?: ResponseHeaderResult[] }[]
   not_simulated: string[]
   /** 请求体没有被引擎检查的原因（稳定键，词条按语言渲染）；缺省=请求体被检查 */
   request_body_skipped?: 'empty_body' | 'no_body_processor' | 'no_values'
@@ -164,7 +170,7 @@ interface RealResult {
   /** 缺省=没有产生事件，无从判断来源是否生效 */
   source_effective?: boolean
   events: EventRow[]
-  policies: { policy_id: number; policy_name: string; status: string; events: EventRow[] }[]
+  policies: { policy_id: number; policy_name: string; status: string; events: EventRow[]; response_headers?: ResponseHeaderResult[] }[]
 }
 type TestResult = SimulateResult | RealResult
 
@@ -178,6 +184,13 @@ const form = ref<SecurityTestForm>(emptySecurityTestForm())
 // 两种结果分别取用：模板里不做联合类型收窄
 const simResult = computed<SimulateResult | null>(() => (result.value && 'http' in result.value ? null : (result.value as SimulateResult | null)))
 const realResult = computed<RealResult | null>(() => (result.value && 'http' in result.value ? (result.value as RealResult) : null))
+const displayOutcome = computed(() => {
+  const simulated = simResult.value
+  if (simulated && simulated.policies.length > 0 && simulated.policies.every((policy) => (policy.response_headers?.length ?? 0) > 0)) {
+    return simulated.policies.some((policy) => policy.status === 'will_set') ? 'will_set' : 'unmanaged'
+  }
+  return result.value?.outcome ?? 'not_tested'
+})
 const currentRule = computed<SecurityTestRuleOption | null>(() => options.value?.rules.find((r) => r.caddy_id === form.value.ruleId) ?? null)
 // 候选按阶段分组（组内执行序）；拍平一份给已选摘要与切换时的剔除
 const policyGroups = computed(() => groupPolicyOptions(form.value.mode, currentRule.value, options.value?.policies ?? []))
@@ -193,6 +206,7 @@ const POLICY_MODES = ['blocking', 'detection', 'custom_only', 'off'] as const
 
 // 策略摘要标签：模式 + 包含的防护（WAF / IP 访问控制 / 地域 / CC 防护 / 自定义规则条数）
 const summaryTags = (p: SecurityTestPolicyOption): string[] => {
+  if (p.type === 'response_headers') return [t('app.security.policies.test.policySummary.responseHeaders')]
   const mode = POLICY_MODES.includes(p.mode as (typeof POLICY_MODES)[number]) ? p.mode : 'off'
   const tags = [t(`app.security.policies.test.policySummary.${mode}`)]
   if (p.waf) tags.push(t('app.security.policies.test.policySummary.waf'))
@@ -253,6 +267,7 @@ const policyRows = computed(() => {
     policy_id: p.policy_id,
     policy_name: p.policy_name,
     status: p.status,
+    responseHeaders: p.response_headers ?? [],
     rows: 'rules' in p
       ? p.rules.map((x) => ({ stage: x.stage, name: x.is_custom ? t('app.security.policies.test.customRule', { name: x.name }) : hitLabel(x.name), message: '', disruptive: x.disruptive, status: x.status, conditions: x.conditions ?? [] }))
       : p.events.map((e) => ({ stage: stageOfEvent(e), name: e.rule_msg || e.rule_name || e.rule_id, message: e.action, disruptive: false, status: 0, conditions: [] as ConditionRow[] })),

@@ -4,7 +4,7 @@
 type SecurityTestMode = 'simulate' | 'real'
 
 // 策略阶段（与策略列表的类型域同序）。
-const SECURITY_TEST_STAGE_ORDER = ['stage0', 'stage1', 'stage2', 'stage3', 'mixed'] as const
+const SECURITY_TEST_STAGE_ORDER = ['stage0', 'stage1', 'stage2', 'stage3', 'response_headers', 'mixed'] as const
 type SecurityTestPolicyType = (typeof SECURITY_TEST_STAGE_ORDER)[number]
 
 export interface SecurityTestPolicyOption {

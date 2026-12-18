@@ -47,9 +47,6 @@ import (
 // （扩面会改变 canonical 哈希基线，触发一轮全量重放），残留列由下次规则
 // 编辑经保存族归一自愈。
 func normalizeRuleForTransport(rule *models.LbRule) {
-	// 空枚举等同 off，关闭态派生列收敛零值；非法枚举/越界开关保持原值，
-	// 由渲染与存量校验显性拒绝，传输层不得静默替值。
-	rule.NormalizeSecurityHeaders()
 	if rule.RequestBodyMaxSizeMB < 0 {
 		rule.RequestBodyMaxSizeMB = 0
 	} else if rule.RequestBodyMaxSizeMB > 4096 {
@@ -106,14 +103,6 @@ func normalizeRuleForTransport(rule *models.LbRule) {
 		rule.RequestBodyMaxSizeMB = 0
 		rule.UpstreamKeepaliveTimeout = 0
 		rule.ServerTokensHidden = 0
-		rule.SecurityHeadersXContentTypeOptions = models.SecurityHeadersOff
-		rule.SecurityHeadersReferrerPolicy = models.SecurityHeadersOff
-		rule.SecurityHeadersXFrameOptions = models.SecurityHeadersOff
-		rule.SecurityHeadersHSTSEnabled = 0
-		rule.SecurityHeadersHSTSMaxAge = 0
-		rule.SecurityHeadersHSTSIncludeSubdomains = 0
-		rule.SecurityHeadersCSPMode = models.SecurityHeadersOff
-		rule.SecurityHeadersCSPValue = ""
 		// NTLM 兼容仅 HTTP 语义（2026-10-12）——与保存族/迁移族同一归一口径。
 		rule.NTLMCompatible = 0
 		rule.UpstreamForceHTTP1 = 0

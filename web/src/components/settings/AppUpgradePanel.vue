@@ -8,8 +8,31 @@
       <slot name="actions" />
     </template>
 
-    <el-alert v-if="loadFailed" type="error" :closable="false" show-icon :title="t('app.settings.appUpgrade.loadFailed')" />
-    <el-alert v-if="actionErrorKey" type="error" :closable="false" show-icon :title="localizedKey(actionErrorKey)" class="upgrade-alert" />
+    <InlineErrorState
+      v-if="loadFailed"
+      :message="t('app.settings.appUpgrade.loadFailed')"
+      :retry-label="t('app.settings.basic.actions.retry')"
+      :retrying="loading"
+      @retry="load()"
+    />
+    <InlineErrorState
+      v-if="preflightErrorKey"
+      class="upgrade-inline-error"
+      :message="t('app.settings.appUpgrade.preflightFailed')"
+      :reason="localizedKey(preflightErrorKey)"
+      :retry-label="t('app.settings.basic.actions.retry')"
+      :retrying="preflighting"
+      @retry="runPreflight"
+    />
+    <InlineErrorState
+      v-if="startErrorKey"
+      class="upgrade-inline-error"
+      :message="t('app.settings.appUpgrade.startFailed')"
+      :reason="localizedKey(startErrorKey)"
+      :retry-label="t('app.settings.basic.actions.retry')"
+      :retrying="starting"
+      @retry="start"
+    />
 
     <div class="upgrade-summary" aria-live="polite">
       <FormRow :label="t('app.settings.appUpgrade.currentVersion')">
@@ -47,7 +70,7 @@
       </div>
       <el-alert type="warning" :closable="false" show-icon :title="t('app.settings.appUpgrade.downtimeNotice')" />
       <div class="upgrade-actions">
-        <el-button size="small" :disabled="starting" @click="preflight = null">{{ t('app.settings.appUpgrade.cancel') }}</el-button>
+        <el-button size="small" :disabled="starting" @click="cancelPreflight">{{ t('app.settings.appUpgrade.cancel') }}</el-button>
         <el-button size="small" type="primary" :loading="starting" :disabled="disabled || !preflight.ready || active" @click="start">
           {{ t('app.settings.appUpgrade.startBtn') }}
         </el-button>
@@ -64,6 +87,7 @@ import { Download } from '@element-plus/icons-vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import FormRow from '@/components/common/FormRow.vue'
+import InlineErrorState from '@/components/common/InlineErrorState.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
@@ -100,7 +124,8 @@ const loading = ref(false)
 const preflighting = ref(false)
 const starting = ref(false)
 const loadFailed = ref(false)
-const actionErrorKey = ref('')
+const preflightErrorKey = ref('')
+const startErrorKey = ref('')
 const active = computed(() => status.value.state === 'queued' || status.value.state === 'running')
 const displayKey = computed(() => {
   if (status.value.state === 'running' && status.value.stage === 'rolling_back') return 'rolling_back'
@@ -114,14 +139,18 @@ const localizedKey = (value: string): string => {
 }
 
 const load = async (background = false): Promise<void> => {
-  if (!background) loading.value = true
+  if (!background) {
+    loading.value = true
+    loadFailed.value = false
+  }
   try {
     const result = await getAppUpgrade()
     overview.value = result
     status.value = result.status
     loadFailed.value = false
   } catch {
-    loadFailed.value = true
+    // 手动/首次读取失败显性化；活动升级的可见性轮询保持安静，沿用最后成功状态。
+    if (!background) loadFailed.value = true
   } finally {
     loading.value = false
   }
@@ -129,12 +158,13 @@ const load = async (background = false): Promise<void> => {
 
 const runPreflight = async (): Promise<void> => {
   preflighting.value = true
-  actionErrorKey.value = ''
+  preflightErrorKey.value = ''
+  startErrorKey.value = ''
   preflight.value = null
   try {
     preflight.value = await preflightAppUpgrade()
   } catch (error) {
-    actionErrorKey.value = appUpgradeErrorKey(error)
+    preflightErrorKey.value = appUpgradeErrorKey(error)
   } finally {
     preflighting.value = false
   }
@@ -142,9 +172,9 @@ const runPreflight = async (): Promise<void> => {
 
 const start = async (): Promise<void> => {
   const reviewed = preflight.value
-  if (!reviewed?.ready || disabled.value || active.value) return
+  if (!reviewed?.ready || disabled.value || active.value || starting.value) return
   starting.value = true
-  actionErrorKey.value = ''
+  startErrorKey.value = ''
   try {
     const result = await startAppUpgrade(reviewed.preflight_token)
     status.value = result.status
@@ -152,10 +182,16 @@ const start = async (): Promise<void> => {
     mfaAwareSuccess(t('app.settings.appUpgrade.handoffStarted'))
     await load(true)
   } catch (error) {
-    actionErrorKey.value = appUpgradeErrorKey(error)
+    // 保留已审阅的 preflight，让启动失败的重试仍调用 start，而非误退到预检。
+    startErrorKey.value = appUpgradeErrorKey(error)
   } finally {
     starting.value = false
   }
+}
+
+const cancelPreflight = (): void => {
+  preflight.value = null
+  startErrorKey.value = ''
 }
 
 const polling = createVisibilityIntervals({ intervals: [{ tick: () => { if (active.value) void load(true) }, ms: 5000 }] })
@@ -166,7 +202,7 @@ onUnmounted(() => polling.stop())
 <style scoped>
 .upgrade-summary { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px 0; }
 .upgrade-current { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.upgrade-alert { margin-top: 12px; }
+.upgrade-inline-error { margin-top: var(--sp-8); }
 .upgrade-preflight { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
 .upgrade-digest { overflow-wrap: anywhere; }
 .upgrade-checks { margin: 8px 0 16px; }

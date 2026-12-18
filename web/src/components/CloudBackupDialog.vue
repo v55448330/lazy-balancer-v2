@@ -5,9 +5,16 @@
     </template>
     <FormNote v-if="!licensed" block><p>{{ t('app.settings.cloudBackup.proHint') }}</p></FormNote>
     <template v-else>
-      <el-alert v-if="loadFailed" type="error" :closable="false" show-icon class="error-banner" :title="t('app.settings.cloudBackup.loadFailed')">
-        <el-button size="default" link type="danger" @click="fetchStatus">{{ t('app.settings.basic.actions.retry') }}</el-button>
-      </el-alert>
+      <FormNote v-if="cloudUnavailable" block><p>{{ t('app.settings.cloudBackup.cloudUnavailable') }}</p></FormNote>
+      <template v-else>
+      <InlineErrorState
+        v-if="loadFailed"
+        :message="t('app.settings.cloudBackup.loadFailed')"
+        :reason="loadErrorReason"
+        :retry-label="t('app.settings.basic.actions.retry')"
+        :retrying="listLoading"
+        @retry="fetchStatus"
+      />
       <el-form label-position="left" label-width="auto" class="cloud-backup-form" @submit.prevent>
         <DialogSectionHeader :title="t('app.settings.cloudBackup.scheduleHeading')" />
         <el-form-item :label="t('app.settings.cloudBackup.enableLabel')">
@@ -70,15 +77,16 @@
           </el-table>
         </div>
       </el-form>
+      </template>
     </template>
     <template #footer>
       <div class="cloud-backup-footer">
-        <div v-if="licensed" class="cloud-backup-footer__secondary">
+        <div v-if="licensed && !cloudUnavailable" class="cloud-backup-footer__secondary">
           <el-button size="default" plain :loading="running" :disabled="busy || !loaded" @click="runNow">{{ t('app.settings.cloudBackup.runBtn') }}</el-button>
           <el-button size="default" :loading="recoveryLoading" :disabled="busy || !loaded" @click="showRecoveryKey">{{ t('app.settings.cloudBackup.recoveryKeyBtn') }}</el-button>
         </div>
         <el-button size="default" @click="visible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
-        <el-button v-if="licensed" size="default" type="primary" :loading="saving" :disabled="busy || !loaded" @click="saveSettings">{{ t('app.settings.cloudBackup.saveBtn') }}</el-button>
+        <el-button v-if="licensed && !cloudUnavailable" size="default" type="primary" :loading="saving" :disabled="busy || !loaded" @click="saveSettings">{{ t('app.settings.cloudBackup.saveBtn') }}</el-button>
       </div>
     </template>
   </el-dialog>
@@ -101,6 +109,7 @@ import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import FormNote from '@/components/common/FormNote.vue'
+import InlineErrorState from '@/components/common/InlineErrorState.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import CloudRestoreDialog from '@/components/settings/CloudRestoreDialog.vue'
 import type { APIResponse } from '@/types'
@@ -136,6 +145,8 @@ const status = ref<CloudBackupSettingsResponse | null>(null)
 const backups = ref<CloudBackupItem[]>([])
 const loaded = ref(false)
 const loadFailed = ref(false)
+const cloudUnavailable = ref(false)
+const loadErrorReason = ref('')
 const saving = ref(false)
 const running = ref(false)
 const recoveryLoading = ref(false)
@@ -173,22 +184,41 @@ const applyState = (data: CloudBackupSettingsResponse): void => {
   loaded.value = true
 }
 
+const isCloudBackupSettingsResponse = (data: CloudBackupSettingsResponse | undefined): data is CloudBackupSettingsResponse => {
+  if (!data) return false
+  return typeof data.enabled === 'boolean'
+    && typeof data.interval_hours === 'number' && Number.isFinite(data.interval_hours)
+    && typeof data.keep === 'number' && Number.isFinite(data.keep)
+}
+
 const fetchStatus = async (): Promise<void> => {
   if (!props.licensed || !props.visible) return
   listLoading.value = true
   loadFailed.value = false
+  cloudUnavailable.value = false
+  loadErrorReason.value = ''
   try {
     const res = await request.get<APIResponse<CloudBackupSettingsResponse>>('/settings/cloud-backup', { silent: true })
     if (!props.visible) return
-    if (res.data && res.data.licensed !== false) applyState(res.data)
+    if (res.data?.licensed === false) {
+      // 离线专业版/无云端能力是成功响应声明的合法状态，不是读取失败。
+      loaded.value = false
+      status.value = null
+      backups.value = []
+      cloudUnavailable.value = true
+    } else if (isCloudBackupSettingsResponse(res.data)) applyState(res.data)
     else {
       loaded.value = false
       loadFailed.value = true
+      loadErrorReason.value = t('app.settings.cloudBackup.statusUnavailable')
     }
-  } catch {
+  } catch (error) {
     if (props.visible) {
       loaded.value = false
       loadFailed.value = true
+      loadErrorReason.value = error instanceof Error && error.message
+        ? error.message
+        : t('app.settings.cloudBackup.statusUnavailable')
     }
   } finally {
     listLoading.value = false
@@ -273,6 +303,7 @@ const onClose = (): void => {
   restoreVisible.value = false
   restoreBackup.value = null
   loaded.value = false
+  cloudUnavailable.value = false
 }
 
 onUnmounted(() => {

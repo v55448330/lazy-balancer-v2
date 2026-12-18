@@ -751,9 +751,10 @@ export default {
           "lockoutHint": "5 password or code failures lock for 10 minutes (off = never lock)",
     "mfaScopeLink": "Supported operations",
           "crowdLabel": "Crowd telemetry",
-          "crowdHint": "Opt-in: periodically reports sanitized public source IPs blocked by this node to the cloud, where observations from nodes corroborate each other into the crowd-sourced malicious IP list; no domains, URIs or request content.",
+          "crowdHint": "When enabled, periodically reports sanitized public source IPs blocked by this node to the cloud, where observations from nodes corroborate each other into the crowd-sourced malicious IP list; no domains, URIs or request content.",
           "crowdUnavailable": "The current license does not include crowd telemetry; it cannot be turned on.",
           "crowdConsentedAt": "Accepted the Crowd-Sourced Intelligence Consent {version} on {time}",
+          "crowdConsented": "Accepted the Crowd-Sourced Intelligence Consent {version}",
           "crowdViewConsent": "View consent text",
           "crowdOffTitle": "Turn off crowd telemetry",
           "crowdOffBody": "Reporting stops immediately. Also request deletion of this node's previously reported records?",
@@ -983,19 +984,6 @@ export default {
           "saved": "Saved"
         }
       },
-      "proOnboarding": {
-        "title": "Optional Pro services",
-        "subtitle": "Cloud service and crowd telemetry require your explicit choices",
-        "intro": "Pro is ready. These services are optional and are not required for local Pro functionality.",
-        "cloudLabel": "Cloud service",
-        "cloudHint": "Allow this node to connect to the LazySoft cloud for central management and content updates; offline use does not require it.",
-        "crowdLabel": "Crowd telemetry",
-        "crowdHint": "If selected, you must still read and accept the crowd privacy consent; no data is reported without that consent.",
-        "privacyNote": "Saving these choices never enables crowd telemetry by itself. You can change cloud service or withdraw crowd consent in Basic settings at any time.",
-        "dismiss": "Not now",
-        "confirm": "Save choices",
-        "saved": "Optional service choices saved"
-      },
       "license": {
         "edition": "Edition",
         "editionPro": "Pro",
@@ -1010,6 +998,7 @@ export default {
         "updateLicense": "Update license",
         "hideActivation": "Hide activation",
         "activationTitle": "Activate or update license",
+        "statusTitle": "License status",
         "customer": "Licensed to",
         "licenseKey": "License key",
         "expiresAt": "Expires",
@@ -1026,7 +1015,6 @@ export default {
         "cloudOptInSaved": "Cloud service setting saved",
         "lastHeartbeat": "Last heartbeat",
         "capabilityTitle": "Professional capabilities",
-        "capabilitySubtitle": "From local defense to multi-cluster operations, enabled according to your license",
         "activeEntitlements": "Active Pro entitlements",
         "nodeGroup": "Node security and access",
         "cloudGroup": "Cloud operations and continuous services",
@@ -1073,28 +1061,11 @@ export default {
           "unlimited_nodes": "No limits on clusters, master/follower nodes or centrally managed deployments",
           "oidc": "Connect your enterprise identity provider for unified authentication and account lifecycle management",
           "commercial_waf": "Continuously maintained CVE virtual patches and WAF rules with per-rule, path and source exclusions",
-          "commercial_ip": "Continuous global malicious-IP intelligence for global prechecks and list exclusions",
+          "commercial_ip": "Continuously updated global malicious-IP intelligence, referenced per policy in IP access control",
           "cloud_mgmt": "View multi-cluster topology and node health, and manage remote upgrades from one place",
           "security_audit": "Verify domain ownership, scan TLS and HTTP exposure, and receive a risk report with remediation guidance",
           "auto_update": "Signed release checks, upgrade preflight, automatic backup, health gates and rollback on failure",
           "crowd_telemetry": "Shares anonymized threat evidence only after explicit privacy consent; not presented as a capability benefit"
-        }
-      },
-      "crowdConsent": {
-        "title": "Join crowd-sourced threat intelligence (optional)",
-        "intro": "When on, this node periodically reports the following to the LazySoft cloud to corroborate observations across nodes and build the crowd-sourced malicious IP list.",
-        "bulletReport": "What is reported: public source IPs blocked by this node (IPv6 reduced to /64 networks), attack category, matched rule ID, hit count, time of observation.",
-        "bulletNever": "What is never reported: domains, URLs, request headers or bodies, cookies, account information, private network addresses.",
-        "bulletPurpose": "Purpose: building and updating the crowd-sourced malicious IP list, which is fed back to professional-edition nodes.",
-        "bulletRecipient": "Recipient and retention: LazySoft cloud only (region: {region}); each record is kept for at most 30 days and deleted automatically when no longer corroborated.",
-        "bulletScope": "Scope: only blocks that happen after you turn this on; past events are never reported.",
-        "bulletWithdraw": "Withdrawal: turn this off any time under Settings › Basic › Security; reporting stops immediately and you may request deletion of this node's previously reported records.",
-        "ack": "I have read and accept the Crowd-Sourced Intelligence Consent ({version})",
-        "agreeBtn": "Agree and turn on",
-        "viewClose": "Close",
-        "regions": {
-          "global": "Global",
-          "cn": "Mainland China"
         }
       },
       "cloudBackup": {
@@ -1104,6 +1075,8 @@ export default {
         "statusHeading": "Run status",
         "historyHeading": "Cloud history",
         "loadFailed": "Failed to load cloud backup status",
+        "statusUnavailable": "The cloud service did not return a usable backup status",
+        "cloudUnavailable": "Cloud backup is unavailable because this license does not include cloud capability or this offline license has no cloud credentials. Local Pro features are unaffected.",
         "proHint": "Cloud backup is a professional-edition capability: configuration backups are encrypted on this node and uploaded to the LazySoft cloud, which cannot decrypt them. Activate a Pro license to use it.",
         "enableLabel": "Enable cloud backup",
         "enableHint": "Encrypts configuration backups and uploads them to the cloud on the configured interval; the recovery key is shown only once when first enabled — keep it safe.",
@@ -1149,6 +1122,8 @@ export default {
       "appUpgrade": {
         "title": "Version and upgrades",
         "preflightBtn": "Check upgrade",
+        "preflightFailed": "Upgrade check failed",
+        "startFailed": "Failed to start upgrade",
         "loadFailed": "Failed to read upgrade status; the last known state is preserved",
         "currentVersion": "Current version",
         "targetVersion": "Target version",

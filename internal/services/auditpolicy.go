@@ -132,12 +132,13 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"POST /api/v1/settings/oidc/test": AuditPolicyExplicit,
 	// 授权与云端（专业版）：handler 显式记录（激活/导入授权/清除授权/同步/众包开关）
 	// 与策略规则包选择（更新·安全策略）。
-	"POST /api/v1/license/activate":       AuditPolicyExplicit,
-	"POST /api/v1/license/offline":        AuditPolicyExplicit,
-	"POST /api/v1/license/deactivate":     AuditPolicyExplicit,
-	"POST /api/v1/license/sync":           AuditPolicyExplicit,
-	"PUT /api/v1/license/crowd-telemetry": AuditPolicyExplicit,
-	"PUT /api/v1/license/cloud-opt-in":    AuditPolicyExplicit,
+	"POST /api/v1/license/activate":                   AuditPolicyExplicit,
+	"POST /api/v1/license/offline":                    AuditPolicyExplicit,
+	"POST /api/v1/license/deactivate":                 AuditPolicyExplicit,
+	"POST /api/v1/license/sync":                       AuditPolicyExplicit,
+	"PUT /api/v1/license/managed-defense/auto-update": AuditPolicyExplicit,
+	"PUT /api/v1/license/crowd-telemetry":             AuditPolicyExplicit,
+	"PUT /api/v1/license/cloud-opt-in":                AuditPolicyExplicit,
 	// 云备份与规则误报（2026-12-15）：handler 显式记审计（更新/还原/标记）；
 	// 立即备份经 TriggerTaskAsync 的审计上下文归人。
 	"PUT /api/v1/settings/cloud-backup":               AuditPolicyExplicit,

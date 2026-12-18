@@ -94,6 +94,9 @@ func TestSecurityPolicySummaryCarriesEditorRoundTripFields(t *testing.T) {
 		"geoip_countries", "geoip_mode", "geoip_crawler_exempt", "geoip_crawler_engines",
 		"crs_rule_groups", "crs_excluded_count", "custom_rules_count",
 		"waf_check_response", "log_request_body", "policy_type", "trust_detection",
+		"response_headers_x_content_type_options", "response_headers_referrer_policy", "response_headers_x_frame_options",
+		"response_headers_hsts_enabled", "response_headers_hsts_max_age", "response_headers_hsts_include_subdomains",
+		"response_headers_csp_mode", "response_headers_csp_value", "response_headers_csp_template", "response_headers_csp_config",
 	}
 	var missing []string
 	for _, name := range required {
@@ -119,14 +122,18 @@ func TestSecurityPolicyDetailProjectionCarriesSentinels(t *testing.T) {
 		created_at, updated_at, geoip_countries, geoip_mode, geoip_crawler_exempt, geoip_crawler_engines,
 		waf_check_response, log_request_body, ip_acl_list_refs, ip_whitelist_refs, updated_by, policy_type, trust_detection,
 		human_verify_mode, human_verify_type, human_verify_ttl, human_exempt_paths,
-		cc_detect_enabled, cc_rps_limit, cc_rps_window, cc_4xx_ratio, cc_session_anomaly, cc_session_ua_threshold, cc_trigger_action, cc_queue_wait_sec, rule_pack_refs)
+		cc_detect_enabled, cc_rps_limit, cc_rps_window, cc_4xx_ratio, cc_session_anomaly, cc_session_ua_threshold, cc_trigger_action, cc_queue_wait_sec, rule_pack_refs,
+		response_headers_x_content_type_options, response_headers_referrer_policy, response_headers_x_frame_options,
+		response_headers_hsts_enabled, response_headers_hsts_max_age, response_headers_hsts_include_subdomains,
+		response_headers_csp_mode, response_headers_csp_value, response_headers_csp_template, response_headers_csp_config)
 		VALUES ('哨兵策略', '哨兵描述', 'custom_only', 15, 'deny', '["203.0.113.0/24"]', 1,
 		        '["198.51.100.7"]', 1, '["192.0.2.9"]',
 		        '["942"]', '["942100"]', '[]', 0, 503, 'html', 1,
 		        '2026-10-01 01:02:03', '2026-10-02 04:05:06', '["CN"]', 'deny', 1, '["googlebot"]',
 		        1, 1, '[3]', '[4]', 7, 'mixed', 1,
 		        'auto', 'js', 45, '["/health/"]',
-		        1, 55, 15, 65, 1, 7, 'queue', 77, '[{"pack_id":"sentinel-pack"}]')`)
+		        1, 55, 15, 65, 1, 7, 'queue', 77, '[{"pack_id":"sentinel-pack"}]',
+		        'nosniff', 'no-referrer', 'DENY', 1, 3600, 1, 'report-only', 'default-src ''self''', 'static', '{"sources":["self"]}')`)
 	if err != nil {
 		t.Fatalf("insert sentinel policy: %v", err)
 	}
@@ -163,7 +170,10 @@ func TestSecurityPolicyDetailProjectionCarriesSentinels(t *testing.T) {
 		CCDetectEnabled:  true, CCRPSLimit: 55, CCRPSWindow: 15, CC4xxRatio: 65, CCSessionAnomaly: true, CCSessionUAThreshold: 7,
 		CCTriggerAction: "queue", CCQueueWaitSec: 77,
 		// 商业规则包选择：哨兵逐字回带（恒为数组文本，不做归一改写）。
-		RulePackRefs: json.RawMessage(`[{"pack_id":"sentinel-pack"}]`),
+		RulePackRefs:                       json.RawMessage(`[{"pack_id":"sentinel-pack"}]`),
+		ResponseHeadersXContentTypeOptions: "nosniff", ResponseHeadersReferrerPolicy: "no-referrer", ResponseHeadersXFrameOptions: "DENY",
+		ResponseHeadersHSTSEnabled: true, ResponseHeadersHSTSMaxAge: 3600, ResponseHeadersHSTSIncludeSubdomains: true,
+		ResponseHeadersCSPMode: "report-only", ResponseHeadersCSPValue: "default-src 'self'", ResponseHeadersCSPTemplate: "static", ResponseHeadersCSPConfig: `{"sources":["self"]}`,
 	}
 	if !reflect.DeepEqual(payload.Data.Policy, want) {
 		t.Fatalf("详情投影与落库哨兵不一致:\n got=%+v\nwant=%+v", payload.Data.Policy, want)

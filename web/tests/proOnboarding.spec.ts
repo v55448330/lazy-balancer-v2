@@ -59,10 +59,10 @@ test('引导文案 zh/en 同批，无硬编码界面文本', () => {
   const template = dialog().slice(0, dialog().indexOf('<script setup'))
   assert.ok(!/[\u4e00-\u9fff]/.test(template))
   for (const locale of ['zh', 'en'] as const) {
-    const src = code(`src/locales/${locale}/settings.ts`)
-    const block = section(src, '"proOnboarding": {', '"license": {')
+    const src = code(`src/locales/${locale}/privacy.ts`)
+    const block = section(src, 'proOnboarding: {', 'license: {')
     for (const key of ['title', 'subtitle', 'intro', 'cloudLabel', 'cloudHint', 'crowdLabel', 'crowdHint', 'dismiss', 'confirm', 'saved']) {
-      assert.ok(block.includes(`"${key}":`), `${locale} 缺 proOnboarding.${key}`)
+      assert.ok(block.includes(`${key}:`), `${locale} 缺 proOnboarding.${key}`)
     }
   }
 })

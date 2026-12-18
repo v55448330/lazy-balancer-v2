@@ -114,7 +114,6 @@ const settings = ref<SettingsConfig>({
   proxy_flush_interval: 0,
   proxy_stream_close_delay: 0,
   server_tokens_hidden: false,
-  lazy_ip_feed_enabled: false,
   task_log_size_mb: 10,
   runtime_log_size_mb: 100,
   access_log_json: false,

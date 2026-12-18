@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -262,6 +263,38 @@ func (h *Handlers) LicenseCloudOptIn(c *gin.Context) {
 		"cloud_opt_in": services.CloudOptIn(), "cloud_connection": services.CloudConnection(),
 		"consent": services.CloudConsentStatus(),
 	}})
+}
+
+// LicenseManagedDefenseAutoUpdate PUT /license/managed-defense/auto-update(admin，主节点)：
+// 持久化单个内容源的自动更新选择；共享任务 ID 与立即更新入口保持不变。
+func (h *Handlers) LicenseManagedDefenseAutoUpdate(c *gin.Context) {
+	if rejectWriteDuringImport(c, "backup.importInProgressLicenseSync") {
+		return
+	}
+	if !requireMasterNode(c) {
+		return
+	}
+	if !guardConfiguredJSONBody(c) {
+		return
+	}
+	var req struct {
+		Source     string `json:"source"`
+		AutoUpdate *bool  `json:"auto_update"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.AutoUpdate == nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
+		return
+	}
+	if err := services.SetManagedDefenseAutoUpdate(req.Source, *req.AutoUpdate); err != nil {
+		if errors.Is(err, services.ErrManagedDefenseInvalidSource) {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
+		} else {
+			c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "common.serverInternalError"))
+		}
+		return
+	}
+	recordAudit(c, "更新", "授权", services.AuditRawDetail(fmt.Sprintf("托管内容逐源自动更新：%s=%t", req.Source, *req.AutoUpdate)) /* audit-detail raw */)
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: services.ManagedDefenseStatus()})
 }
 
 // LicenseSync POST /license/sync(admin，主节点)：立即同步商业规则包与商业 IP

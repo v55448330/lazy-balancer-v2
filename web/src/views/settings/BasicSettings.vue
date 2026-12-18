@@ -191,6 +191,7 @@
         :activating="activating"
         :importing="licenseImporting"
         :syncing="syncing"
+        :sync-error="syncError"
         :deactivating="deactivating"
         :cloud-opt-in-saving="cloudOptInSaving"
         :crowd-saving="crowdSaving"
@@ -1061,8 +1062,8 @@ const emptyLicenseOverview = (): LicenseOverview => ({
   rule_packs: [],
   managed_defense: {
     policy_version: '',
-    rule_packs: { version: '', last_known_good_version: '' },
-    ip_feed: { version: '', last_known_good_version: '' },
+    rule_packs: { version: '', last_known_good_version: '', auto_update: false, auto_update_known: false },
+    ip_feed: { version: '', last_known_good_version: '', auto_update: false, auto_update_known: false },
   },
   manifest_key_configured: false,
   cloud_url: '',
@@ -1113,6 +1114,7 @@ const loadLicenseSnapshot = async (): Promise<boolean> => {
 const activating = ref(false)
 const licenseImporting = ref(false)
 const syncing = ref(false)
+const syncError = ref('')
 const deactivating = ref(false)
 const cloudOptInSaving = ref(false)
 const licenseBusy = computed(() => activating.value || licenseImporting.value || syncing.value || deactivating.value || cloudOptInSaving.value)
@@ -1154,11 +1156,15 @@ const onOfflineFile = async (file: File): Promise<void> => {
 const sync = async (): Promise<void> => {
   if (licenseBusy.value || !managedDefenseLicensed.value || status.value.update_service_expired) return
   syncing.value = true
+  syncError.value = ''
   try {
-    await request.post('/license/sync')
+    await request.post('/license/sync', undefined, { silent: true })
     mfaAwareSuccess(t('app.settings.license.connTestDone'))
-  } catch {
-    /* 拦截器已按键提示；部分成功仍由下方刷新进入逐类状态 */
+  } catch (error) {
+    syncError.value = error instanceof Error && error.message
+      ? error.message
+      : t('app.settings.license.managedDefense.syncFailed')
+    // 部分成功仍由下方刷新进入逐类状态；紧凑行内反馈取代重复全局 toast。
   } finally {
     await loadLicenseSnapshot()
     syncing.value = false

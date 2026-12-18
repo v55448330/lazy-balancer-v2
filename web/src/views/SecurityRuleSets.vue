@@ -12,7 +12,7 @@
       </template>
     </el-table-column>
     <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="120">
-      <template #default="{ row }"><span class="lib-version">{{ row.version }}</span></template>
+      <template #default="{ row }"><span class="lib-version" :title="row.versionRaw || row.version">{{ row.version }}</span></template>
     </el-table-column>
     <el-table-column class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" width="240">
       <template #default="{ row }"><span class="lib-count">{{ row.count }}</span></template>
@@ -97,7 +97,7 @@
     <DialogSectionHeader :title="t('common.app.views.secRules.lib.managedContentStatus')" />
     <div class="dialog-panel">
       <FormRow :label="t('common.app.views.secRules.lib.managedPackageVersion')">
-        <span class="lib-version">{{ managedPackageVersionSnapshot }}</span>
+        <span class="lib-version" :title="managedPackageVersionSnapshot">{{ managedPackageVersionSnapshot }}</span>
       </FormRow>
       <FormRow :label="t('common.app.views.secRules.lib.managedLastUpdate')">
         <span>{{ managedLatestUpdateSnapshot }}</span>
@@ -109,33 +109,36 @@
     </FormNote>
     <div v-if="licenseOverview" class="dialog-panel dialog-panel--flush">
       <el-table :data="managedContentRows" size="small" class="ds-table">
-        <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="230">
+        <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="220">
           <template #default="{ row }">
             <div class="lib-name-text">
               <div class="lib-name-main">{{ row.name }}</div>
-              <div class="lib-name-sub">{{ row.summary }}</div>
-              <div class="lib-name-sub">{{ row.scope }}</div>
+              <div class="lib-name-sub">{{ row.description }}</div>
             </div>
           </template>
         </el-table-column>
-        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" min-width="160">
+        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" min-width="150">
           <template #default="{ row }"><span class="lib-count">{{ row.count }}</span></template>
+        </el-table-column>
+        <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" min-width="180">
+          <template #default="{ row }"><span class="managed-source-version" :title="row.version">{{ row.version }}</span></template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
           <template #default="{ row }">
-            <StatusTag :tone="libraryTone(row.status)">{{ libraryStatusLabel(row.status) }}</StatusTag>
-            <div v-if="row.error" class="lib-name-sub">{{ row.error }}</div>
+            <StatusTag :tone="libraryTone(row.status)" :title="row.error || undefined">{{ libraryStatusLabel(row.status) }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.common.actions')" width="220">
+        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="100">
           <template #default="{ row }">
-            <div class="row-actions">
-              <el-button v-if="row.key === 'waf'" size="small" link type="primary" @click="emit('configure-waf-exclusions')">{{ t('common.app.views.secRules.lib.managedExclusions') }}</el-button>
-              <template v-else-if="row.key === 'ip'">
-                <StatusTag :tone="boolTone(managedIpEnabled)">{{ managedIpEnabledLabel }}</StatusTag>
-                <el-button size="small" link type="primary" :disabled="!managedIpConfigLoaded || managedIpConfigError" @click="emit('configure-ip-feed')">{{ t('common.app.views.secRules.lib.managedConfigureIp') }}</el-button>
-              </template>
-            </div>
+            <span v-if="!row.autoUpdateKnown" class="text-secondary" :title="t('common.app.views.secRules.lib.autoUpdateUnknownTip')">—</span>
+            <el-switch
+              v-else
+              :model-value="row.autoUpdate"
+              :loading="managedSourceAutoUpdateSaving.has(row.key)"
+              :disabled="managedSourceAutoUpdateDisabled(row as ManagedContentRow)"
+              :aria-label="t('common.app.views.secRules.lib.managedSourceAutoUpdateAria', { name: row.name })"
+              @change="(value: string | number | boolean) => toggleManagedSourceAutoUpdate(row as ManagedContentRow, value === true)"
+            />
           </template>
         </el-table-column>
       </el-table>
@@ -174,6 +177,7 @@ export interface SecurityLibraryRow {
   name: string
   sub: string
   version: string
+  versionRaw?: string
   count: string
   status: string
   autoUpdate: boolean
@@ -201,15 +205,15 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import { useLogTailPolling } from '@/composables/useLogTailPolling'
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
 import { useAuthStore } from '@/stores/auth'
-import type { APIResponse, GlobalConfigData } from '@/types'
+import type { APIResponse } from '@/types'
 import type { LicenseOverview } from '@/types/license'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { formatDate } from '@/utils/date'
 import { formatInt } from '@/utils/formatInt'
 import { hasOwn } from '@/utils/hasOwn'
 import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
-import { libraryStatusLabel } from '@/utils/securityLibraries'
-import { boolTone, libraryTone } from '@/utils/statusTone'
+import { libraryHealthTag, libraryStatusLabel, type LibraryHealthTag } from '@/utils/securityLibraries'
+import { libraryTone } from '@/utils/statusTone'
 
 const props = defineProps<{
   rows: SecurityLibraryRow[]
@@ -219,8 +223,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'open-update': [row: SecurityLibraryRow]
   'toggle-auto-update': [row: SecurityLibraryRow, value: boolean]
-  'configure-waf-exclusions': []
-  'configure-ip-feed': []
+  'managed-health': [tag: LibraryHealthTag]
 }>()
 
 const { t, tm, locale } = useI18n()
@@ -308,7 +311,14 @@ const managedPackageVersionSnapshot = computed(() => {
   if (version) return version
   return managedWafInstalled.value || managedIpInstalled.value ? '—' : t('common.app.views.secRules.lib.notInstalled')
 })
-const managedPackageVersion = computed(() => commercialLibraryError.value ? '—' : managedPackageVersionSnapshot.value)
+const compactManagedVersion = (raw: string): string => {
+  if (raw === '—' || raw === t('common.app.views.secRules.lib.notInstalled')) return raw
+  const date = raw.match(/^(\d{4}\.\d{2}\.\d{2})/)
+  if (date) return date[1]
+  if (raw.startsWith('mds-') && raw.length > 12) return `mds-${raw.slice(4, 12)}`
+  return raw
+}
+const managedPackageVersion = computed(() => commercialLibraryError.value ? '—' : compactManagedVersion(managedPackageVersionSnapshot.value))
 const managedLatestUpdateSnapshot = computed(() => {
   const overview = licenseOverview.value
   if (!overview) return '—'
@@ -334,6 +344,7 @@ const commercialLibraryRow = computed<SecurityLibraryRow | null>(() => {
     name: t('common.app.views.secRules.lib.managedLibrary'),
     sub: t('common.app.views.secRules.lib.managedLibraryScope'),
     version: managedPackageVersion.value,
+    versionRaw: managedPackageVersionSnapshot.value,
     count: managedLibraryCount.value,
     status: failed || contentFailed ? 'failed' : !wafEnabled && !ipEnabled ? 'disabled' : installed ? 'idle' : 'not-installed',
     autoUpdate: managedDefenseTask.value?.loop_on === true,
@@ -400,73 +411,100 @@ const toggleManagedDefenseAutoUpdate = async (val: boolean): Promise<void> => {
   await fetchManagedDefenseTask()
 }
 
-const managedIpConfigEnabled = ref(false)
-const managedIpConfigLoaded = ref(false)
-const managedIpConfigError = ref(false)
-let managedIpConfigSeq = 0
-const fetchManagedIpConfig = async (): Promise<void> => {
-  const seq = ++managedIpConfigSeq
-  try {
-    const res = await request.get<APIResponse<GlobalConfigData>>('/config', { silent: true })
-    const value = res.data?.lazy_ip_feed_enabled
-    if (typeof value !== 'boolean') throw new TypeError('missing lazy IP feed state')
-    if (seq !== managedIpConfigSeq) return
-    managedIpConfigEnabled.value = value
-    managedIpConfigError.value = false
-  } catch {
-    if (seq === managedIpConfigSeq) managedIpConfigError.value = true
-  } finally {
-    if (seq === managedIpConfigSeq) managedIpConfigLoaded.value = true
-  }
+const managedDefenseErrorLabel = (code: string): string => {
+  const labels = tm('app.settings.license.managedDefense.errors') as Record<string, string>
+  return hasOwn(labels, code) ? labels[code] : code
 }
 
-const managedIpEnabled = computed<boolean | null>(() => {
-  if (!managedIpConfigLoaded.value || managedIpConfigError.value) return null
-  return managedIpConfigEnabled.value
-})
-const managedIpEnabledLabel = computed(() => {
-  const enabled = managedIpEnabled.value
-  if (enabled === null) return t('common.app.views.secRules.lib.managedIpUnknown')
-  return t(enabled ? 'common.app.views.secRules.lib.managedIpEnabled' : 'common.app.views.secRules.lib.managedIpDisabled')
-})
+interface ManagedContentRow {
+  key: 'waf' | 'ip'
+  name: string
+  description: string
+  count: string
+  version: string
+  autoUpdate: boolean
+  autoUpdateKnown: boolean
+  status: string
+  error: string
+}
 
-const managedContentRows = computed(() => {
+const managedContentRows = computed<ManagedContentRow[]>(() => {
   const overview = licenseOverview.value
   if (!overview) return []
-  const wafError = overview.managed_defense?.rule_packs?.error_code
-  const ipError = overview.managed_defense?.ip_feed?.error_code
+  const wafStatus = overview.managed_defense?.rule_packs
+  const ipStatus = overview.managed_defense?.ip_feed
+  const wafError = wafStatus?.error_code
+  const ipError = ipStatus?.error_code
   const wafEnabled = licenseFeatureEnabled(overview, 'commercial_waf')
   const ipEnabled = licenseFeatureEnabled(overview, 'commercial_ip')
-  const feed = overview.ip_feed
   return [
     {
       key: 'waf',
       name: t('common.app.views.secRules.lib.managedWafLibrary'),
-      summary: managedWafInstalled.value
-        ? t('common.app.views.secRules.lib.managedWafPackSummary', { count: formatInt(overview.rule_packs.length) })
-        : t('common.app.views.secRules.lib.notInstalled'),
-      scope: t('common.app.views.secRules.lib.managedWafLibraryScope'),
+      description: t('common.app.views.secRules.lib.managedWafLibraryScope'),
       count: managedWafInstalled.value ? t('common.app.views.secRules.lib.managedRuleCount', { count: formatInt(managedWafRuleCount.value) }) : '—',
+      version: wafStatus?.version || t('common.app.views.secRules.lib.notInstalled'),
+      autoUpdate: wafStatus?.auto_update === true,
+      autoUpdateKnown: wafStatus?.auto_update_known === true,
       status: wafError ? 'failed' : !wafEnabled ? 'disabled' : managedWafInstalled.value ? 'idle' : 'not-installed',
       error: wafError ? managedDefenseErrorLabel(wafError) : '',
     },
     {
       key: 'ip',
       name: t('common.app.views.secRules.lib.managedIpLibrary'),
-      summary: managedIpInstalled.value
-        ? t('common.app.views.secRules.lib.managedIpTierSummary', { tier1: formatInt(feed.tier1_count), tier2: formatInt(feed.tier2_count) })
-        : t('common.app.views.secRules.lib.notInstalled'),
-      scope: t('common.app.views.secRules.lib.managedIpLibraryScope'),
+      description: t('common.app.views.secRules.lib.managedIpLibraryScope'),
       count: managedIpInstalled.value ? t('common.app.views.secRules.lib.managedIpAddressCount', { count: formatInt(managedIpAddressCount.value) }) : '—',
+      version: ipStatus?.version || t('common.app.views.secRules.lib.notInstalled'),
+      autoUpdate: ipStatus?.auto_update === true,
+      autoUpdateKnown: ipStatus?.auto_update_known === true,
       status: ipError ? 'failed' : !ipEnabled ? 'disabled' : managedIpInstalled.value ? 'idle' : 'not-installed',
       error: ipError ? managedDefenseErrorLabel(ipError) : '',
     },
   ]
 })
 
-const managedDefenseErrorLabel = (code: string): string => {
-  const labels = tm('app.settings.license.managedDefense.errors') as Record<string, string>
-  return hasOwn(labels, code) ? labels[code] : code
+// 卡头健康标签与同卡其它库同口径（加载中 / 读取失败 / 更新失败 / 未安装 / 已关闭 / 正常）：
+// Lazy 威胁库的数据只在本组件读取，算好后上报给持有标签组的父页面。
+const managedHealthTag = computed<LibraryHealthTag>(() => {
+  const name = t('common.app.views.secRules.lib.managedLibrary')
+  if (!commercialLibraryLoaded.value || !licenseOverview.value) return libraryHealthTag(name, { loaded: false, loadError: false })
+  if (commercialLibraryError.value) return libraryHealthTag(name, { loadError: true })
+  const rows = managedContentRows.value
+  const taskFailed = managedDefenseTaskKnown.value && managedDefenseTask.value?.status === 'failed'
+  if (rows.some((row) => row.status === 'failed') || taskFailed) return libraryHealthTag(name, { loadError: false, status: 'failed' })
+  if (rows.some((row) => row.status === 'not-installed')) return libraryHealthTag(name, { loadError: false, status: 'not-installed' })
+  if (rows.length > 0 && rows.every((row) => row.status === 'disabled')) return libraryHealthTag(name, { loadError: false, status: 'disabled' })
+  return libraryHealthTag(name, { loadError: false, status: 'success' })
+})
+watch(managedHealthTag, (tag) => emit('managed-health', tag), { immediate: true })
+
+const managedSourceAutoUpdateSaving = ref(new Set<string>())
+const managedSourceAutoUpdateDisabled = (row: ManagedContentRow): boolean => {
+  const licensed = licenseFeatureEnabled(licenseOverview.value, row.key === 'waf' ? 'commercial_waf' : 'commercial_ip')
+  return isReadOnly.value || isSlaveNode.value || !isAdmin.value || !licensed || managedDefenseServiceExpired.value || !row.autoUpdateKnown || managedSourceAutoUpdateSaving.value.has(row.key)
+}
+const toggleManagedSourceAutoUpdate = async (row: ManagedContentRow, value: boolean): Promise<void> => {
+  if (managedSourceAutoUpdateDisabled(row) || value === row.autoUpdate) return
+  if (!value) {
+    try {
+      await ElMessageBox.confirm(t('common.app.views.secRules.lib.managedSourceAutoUpdateOffConfirm', { name: row.name }), t('common.app.views.secRules.lib.autoUpdateOffTitle'), {
+        type: 'warning',
+        confirmButtonText: t('common.app.views.secRules.lib.confirmOff'),
+        cancelButtonText: t('common.app.views.secRules.common.cancel'),
+      })
+    } catch {
+      return
+    }
+  }
+  const source = row.key === 'waf' ? 'rule_packs' : 'ip_feed'
+  managedSourceAutoUpdateSaving.value.add(row.key)
+  try {
+    await request.put('/license/managed-defense/auto-update', { source, auto_update: value })
+    mfaAwareSuccess(t('common.app.views.secRules.msgs.updated'))
+    await fetchCommercialLibraries()
+  } finally {
+    managedSourceAutoUpdateSaving.value.delete(row.key)
+  }
 }
 
 const managedDefenseDialogVisible = ref(false)
@@ -504,7 +542,6 @@ const openManagedDefenseDialog = (): void => {
 const onManagedDefenseDialogOpened = (): void => {
   void fetchCommercialLibraries()
   void fetchManagedDefenseTask()
-  void fetchManagedIpConfig()
 }
 const onManagedDefenseDialogClosed = (): void => {
   managedDefenseLogs.stop()
@@ -536,18 +573,13 @@ const managedDefenseRefreshTimer = createVisibilityIntervals({
     tick: () => {
       void fetchCommercialLibraries()
       void fetchManagedDefenseTask()
-      void fetchManagedIpConfig()
     },
     ms: 60_000,
   }],
-  onVisible: () => {
-    if (managedDefenseDialogVisible.value) void fetchManagedIpConfig()
-  },
 })
 onMounted(() => {
   void fetchCommercialLibraries()
   void fetchManagedDefenseTask()
-  void fetchManagedIpConfig()
   managedDefenseRefreshTimer.start()
 })
 onUnmounted(() => {
@@ -567,7 +599,8 @@ onUnmounted(() => {
 .lib-name-text { min-width: 0; }
 .lib-name-main { font-weight: 600; color: var(--el-text-color-primary); }
 .lib-name-sub { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
-.lib-version { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 12px; }
+.lib-version { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 12px; white-space: nowrap; }
+.managed-source-version { overflow-wrap: anywhere; }
 .lib-count { font-variant-numeric: tabular-nums; }
 .dialog-footer-actions { display: flex; align-items: center; gap: 12px; }
 .dialog-footer-actions > :first-child { margin-right: auto; }

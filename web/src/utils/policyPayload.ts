@@ -15,6 +15,8 @@
 //    提交 'off'（后端零发射）。
 //  - 空名单不清空（关闭开关再打开不丢配置）。
 
+import type { ResponseHeadersPolicyValues } from '../types/index.ts'
+
 export interface PolicyPayloadInput {
   name: string
   description: string
@@ -66,9 +68,10 @@ export interface PolicyPayloadInput {
   ccSessionUaThreshold: number
   ccTriggerAction?: string
   ccQueueWaitSec?: number
+  responseHeaders?: ResponseHeadersPolicyValues
 }
 
-interface PolicyPayload {
+interface PolicyPayload extends Partial<ResponseHeadersPolicyValues> {
   name: string
   description: string
   enabled: boolean
@@ -181,6 +184,7 @@ export const buildPolicyPayload = (input: PolicyPayloadInput): PolicyPayload => 
     policy_type: input.policyType === 'mixed' ? undefined : input.policyType,
     // 人机/CC 族：仅 stage2/mixed 承载（见上方 carriesHuman 裁剪注释）。
     ...humanFields,
+    ...(input.policyType === 'response_headers' && input.responseHeaders ? input.responseHeaders : {}),
   }
 }
 

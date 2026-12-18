@@ -756,46 +756,38 @@ func (h *Handlers) applyCaddyConfigE() error {
 // ruleFeatureInput 等单源校验豁免），新增模型字段漏登记即测试红。上游直接
 // 复用 models.Upstream（不再维护第二份上游镜像结构）。
 type rulePayloadInput struct {
-	Protocol                             string
-	Domain                               string
-	ListenPort                           int
-	Strategy                             string
-	DynamicDNS                           bool
-	DnsServer                            string
-	DnsFamily                            string
-	HealthCheckPath                      string
-	HealthCheckInterval                  int
-	HealthCheckTimeout                   int
-	HealthCheckUnhealthyThreshold        int
-	HealthCheckHealthyThreshold          int
-	EnableTLS                            bool
-	TLSSource                            string
-	ACMEConfigID                         int
-	CAProviderID                         int
-	TLSCert                              string
-	TLSKey                               string
-	TLSHTTPRedirect                      bool
-	EnableCompress                       bool
-	CompressTypes                        string
-	EnableActiveHealthCheck              bool
-	HostHeader                           string
-	HealthCheckHost                      string
-	RequestBodyMaxSizeMB                 int
-	UpstreamKeepaliveTimeout             int
-	ServerTokensHidden                   int
-	SecurityHeadersXContentTypeOptions   string
-	SecurityHeadersReferrerPolicy        string
-	SecurityHeadersXFrameOptions         string
-	SecurityHeadersHSTSEnabled           int
-	SecurityHeadersHSTSMaxAge            int
-	SecurityHeadersHSTSIncludeSubdomains int
-	SecurityHeadersCSPMode               string
-	SecurityHeadersCSPValue              string
-	BlockPageStage1ID                    int
-	BlockPageStage1Status                int
-	BlockPageStage3ID                    int
-	BlockPageStage3Status                int
-	Upstreams                            []models.Upstream
+	Protocol                      string
+	Domain                        string
+	ListenPort                    int
+	Strategy                      string
+	DynamicDNS                    bool
+	DnsServer                     string
+	DnsFamily                     string
+	HealthCheckPath               string
+	HealthCheckInterval           int
+	HealthCheckTimeout            int
+	HealthCheckUnhealthyThreshold int
+	HealthCheckHealthyThreshold   int
+	EnableTLS                     bool
+	TLSSource                     string
+	ACMEConfigID                  int
+	CAProviderID                  int
+	TLSCert                       string
+	TLSKey                        string
+	TLSHTTPRedirect               bool
+	EnableCompress                bool
+	CompressTypes                 string
+	EnableActiveHealthCheck       bool
+	HostHeader                    string
+	HealthCheckHost               string
+	RequestBodyMaxSizeMB          int
+	UpstreamKeepaliveTimeout      int
+	ServerTokensHidden            int
+	BlockPageStage1ID             int
+	BlockPageStage1Status         int
+	BlockPageStage3ID             int
+	BlockPageStage3Status         int
+	Upstreams                     []models.Upstream
 }
 
 // validateRuleHostHeader 是 Host 头写侧唯一形状门；保存与两种备份导入共用。
@@ -941,14 +933,6 @@ func (h *Handlers) validateRulePayloadBeforeSave(req interface{}) error {
 		data.RequestBodyMaxSizeMB = r.RequestBodyMaxSizeMB
 		data.UpstreamKeepaliveTimeout = r.UpstreamKeepaliveTimeout
 		data.ServerTokensHidden = r.ServerTokensHidden
-		data.SecurityHeadersXContentTypeOptions = r.SecurityHeadersXContentTypeOptions
-		data.SecurityHeadersReferrerPolicy = r.SecurityHeadersReferrerPolicy
-		data.SecurityHeadersXFrameOptions = r.SecurityHeadersXFrameOptions
-		data.SecurityHeadersHSTSEnabled = r.SecurityHeadersHSTSEnabled
-		data.SecurityHeadersHSTSMaxAge = r.SecurityHeadersHSTSMaxAge
-		data.SecurityHeadersHSTSIncludeSubdomains = r.SecurityHeadersHSTSIncludeSubdomains
-		data.SecurityHeadersCSPMode = r.SecurityHeadersCSPMode
-		data.SecurityHeadersCSPValue = r.SecurityHeadersCSPValue
 		data.BlockPageStage1ID = r.BlockPageStage1ID
 		data.BlockPageStage1Status = r.BlockPageStage1Status
 		data.BlockPageStage3ID = r.BlockPageStage3ID
@@ -1003,30 +987,6 @@ func (h *Handlers) validateRulePayloadBeforeSave(req interface{}) error {
 		}
 		if r.ServerTokensHidden != nil {
 			data.ServerTokensHidden = *r.ServerTokensHidden
-		}
-		if r.SecurityHeadersXContentTypeOptions != nil {
-			data.SecurityHeadersXContentTypeOptions = *r.SecurityHeadersXContentTypeOptions
-		}
-		if r.SecurityHeadersReferrerPolicy != nil {
-			data.SecurityHeadersReferrerPolicy = *r.SecurityHeadersReferrerPolicy
-		}
-		if r.SecurityHeadersXFrameOptions != nil {
-			data.SecurityHeadersXFrameOptions = *r.SecurityHeadersXFrameOptions
-		}
-		if r.SecurityHeadersHSTSEnabled != nil {
-			data.SecurityHeadersHSTSEnabled = *r.SecurityHeadersHSTSEnabled
-		}
-		if r.SecurityHeadersHSTSMaxAge != nil {
-			data.SecurityHeadersHSTSMaxAge = *r.SecurityHeadersHSTSMaxAge
-		}
-		if r.SecurityHeadersHSTSIncludeSubdomains != nil {
-			data.SecurityHeadersHSTSIncludeSubdomains = *r.SecurityHeadersHSTSIncludeSubdomains
-		}
-		if r.SecurityHeadersCSPMode != nil {
-			data.SecurityHeadersCSPMode = *r.SecurityHeadersCSPMode
-		}
-		if r.SecurityHeadersCSPValue != nil {
-			data.SecurityHeadersCSPValue = *r.SecurityHeadersCSPValue
 		}
 		if r.BlockPageStage1ID != nil {
 			data.BlockPageStage1ID = *r.BlockPageStage1ID

@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -35,8 +36,8 @@ func TestSecurityHeadersEngineEndToEnd(t *testing.T) {
 		w.Header().Set("Content-Security-Policy", "default-src 'unsafe-inline'")
 		w.Header().Set("Server", "upstream-server")
 		w.Header().Set("X-Upstream-Preserved", "yes")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte("bad gateway"))
 	}))
 	defer backend.Close()
 	backendHost, backendPortText, err := net.SplitHostPort(trimSchemeHostPort(backend.URL))
@@ -50,12 +51,16 @@ func TestSecurityHeadersEngineEndToEnd(t *testing.T) {
 	upstreams := []UpstreamConfig{{Host: backendHost, Port: backendPort, Weight: 1, Protocol: "http", Enabled: true}}
 
 	configured := configuredSecurityHeadersRule()
+	// 两个代理共享上游地址；启动探测也返回 502。避免被动健康计数在
+	// off 子请求前耗尽上游，掩蔽本用例只关心的响应头语义。
+	configured.HealthCheckUnhealthyThreshold = 100
 	configured.Upstreams = upstreams
 	configuredChain, err := buildHTTPHandleChain(configured, upstreams)
 	if err != nil {
 		t.Fatalf("configured chain: %v", err)
 	}
 	off := baseHTTPRule()
+	off.HealthCheckUnhealthyThreshold = 100
 	off.Upstreams = upstreams
 	offChain, err := buildHTTPHandleChain(off, upstreams)
 	if err != nil {
@@ -102,6 +107,10 @@ func TestSecurityHeadersEngineEndToEnd(t *testing.T) {
 			t.Fatalf("request: %v", err)
 		}
 		defer resp.Body.Close()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		if resp.StatusCode != http.StatusBadGateway {
+			t.Fatalf("upstream status changed: %d", resp.StatusCode)
+		}
 		want := map[string]string{
 			"X-Content-Type-Options":    "nosniff",
 			"Referrer-Policy":           "strict-origin-when-cross-origin",
@@ -124,6 +133,10 @@ func TestSecurityHeadersEngineEndToEnd(t *testing.T) {
 			t.Fatalf("request: %v", err)
 		}
 		defer resp.Body.Close()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		if resp.StatusCode != http.StatusBadGateway {
+			t.Fatalf("upstream status changed: %d", resp.StatusCode)
+		}
 		want := map[string]string{
 			"X-Content-Type-Options":    "upstream",
 			"Referrer-Policy":           "origin",

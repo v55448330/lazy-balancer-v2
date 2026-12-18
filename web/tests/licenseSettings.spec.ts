@@ -92,7 +92,7 @@ test('隐私数据共享只在弹框，开关仍由 BasicSettings 的唯一 cons
 
 test('激活与离线导入在弹框独立动作区，同步失败也刷新逐类状态', () => {
   const src = card()
-  const activation = section(src, '<div class="license-activation">', '<input ref="offlineInput"')
+  const activation = section(src, '<section class="license-activation">', '<input ref="offlineInput"')
   const actions = section(activation, '<div class="license-activation-actions">', '</div>')
   assert.match(actions, /offlineBtn/)
   assert.match(actions, /activateBtn/)

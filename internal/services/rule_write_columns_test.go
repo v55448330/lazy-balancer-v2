@@ -25,9 +25,6 @@ func testLbRuleFullyPopulated(t *testing.T) models.LbRule {
 		EnableActiveHealthCheck: true, TCPHealthCheckPort: 19001, TCPProxyProtocol: true,
 		TCPTryDuration: 7, TCPTryInterval: 251,
 		RequestBodyMaxSizeMB: 13, UpstreamKeepaliveTimeout: 17, ServerTokensHidden: 2,
-		SecurityHeadersXContentTypeOptions: "nosniff", SecurityHeadersReferrerPolicy: "strict-origin-when-cross-origin",
-		SecurityHeadersXFrameOptions: "DENY", SecurityHeadersHSTSEnabled: 1, SecurityHeadersHSTSMaxAge: 31536000,
-		SecurityHeadersHSTSIncludeSubdomains: 1, SecurityHeadersCSPMode: "report-only", SecurityHeadersCSPValue: "default-src 'self'",
 		NTLMCompatible: 1, UpstreamForceHTTP1: 1, CustomRoutesEnabled: true,
 		ForwardAuthEnabled: 1, ForwardAuthUpstream: "http://gw.internal:7000",
 		ForwardAuthURI: "/api/authz/forward-auth", ForwardAuthCopyHeaders: "Remote-User,Remote-Groups",
@@ -99,22 +96,6 @@ func testLbRuleExpectedColumnValue(rule *models.LbRule, column string) any {
 		return rule.UpstreamKeepaliveTimeout
 	case "server_tokens_hidden":
 		return rule.ServerTokensHidden
-	case "security_headers_x_content_type_options":
-		return rule.SecurityHeadersXContentTypeOptions
-	case "security_headers_referrer_policy":
-		return rule.SecurityHeadersReferrerPolicy
-	case "security_headers_x_frame_options":
-		return rule.SecurityHeadersXFrameOptions
-	case "security_headers_hsts_enabled":
-		return rule.SecurityHeadersHSTSEnabled
-	case "security_headers_hsts_max_age":
-		return rule.SecurityHeadersHSTSMaxAge
-	case "security_headers_hsts_include_subdomains":
-		return rule.SecurityHeadersHSTSIncludeSubdomains
-	case "security_headers_csp_mode":
-		return rule.SecurityHeadersCSPMode
-	case "security_headers_csp_value":
-		return rule.SecurityHeadersCSPValue
 	case "ntlm_compatible":
 		return rule.NTLMCompatible
 	case "upstream_force_http1":
@@ -338,14 +319,6 @@ func assertLbRuleScalarFieldsEqual(t *testing.T, want, got *models.LbRule) {
 	check("RequestBodyMaxSizeMB", want.RequestBodyMaxSizeMB, got.RequestBodyMaxSizeMB)
 	check("UpstreamKeepaliveTimeout", want.UpstreamKeepaliveTimeout, got.UpstreamKeepaliveTimeout)
 	check("ServerTokensHidden", want.ServerTokensHidden, got.ServerTokensHidden)
-	check("SecurityHeadersXContentTypeOptions", want.SecurityHeadersXContentTypeOptions, got.SecurityHeadersXContentTypeOptions)
-	check("SecurityHeadersReferrerPolicy", want.SecurityHeadersReferrerPolicy, got.SecurityHeadersReferrerPolicy)
-	check("SecurityHeadersXFrameOptions", want.SecurityHeadersXFrameOptions, got.SecurityHeadersXFrameOptions)
-	check("SecurityHeadersHSTSEnabled", want.SecurityHeadersHSTSEnabled, got.SecurityHeadersHSTSEnabled)
-	check("SecurityHeadersHSTSMaxAge", want.SecurityHeadersHSTSMaxAge, got.SecurityHeadersHSTSMaxAge)
-	check("SecurityHeadersHSTSIncludeSubdomains", want.SecurityHeadersHSTSIncludeSubdomains, got.SecurityHeadersHSTSIncludeSubdomains)
-	check("SecurityHeadersCSPMode", want.SecurityHeadersCSPMode, got.SecurityHeadersCSPMode)
-	check("SecurityHeadersCSPValue", want.SecurityHeadersCSPValue, got.SecurityHeadersCSPValue)
 	check("NTLMCompatible", want.NTLMCompatible, got.NTLMCompatible)
 	check("UpstreamForceHTTP1", want.UpstreamForceHTTP1, got.UpstreamForceHTTP1)
 	check("ForwardAuthEnabled", want.ForwardAuthEnabled, got.ForwardAuthEnabled)

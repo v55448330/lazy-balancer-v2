@@ -716,14 +716,6 @@ func createTables() error {
 		request_body_max_size_mb INTEGER DEFAULT 0,
 		upstream_keepalive_timeout INTEGER DEFAULT 0,
 		server_tokens_hidden INTEGER DEFAULT 0,
-		security_headers_x_content_type_options TEXT NOT NULL DEFAULT 'off',
-		security_headers_referrer_policy TEXT NOT NULL DEFAULT 'off',
-		security_headers_x_frame_options TEXT NOT NULL DEFAULT 'off',
-		security_headers_hsts_enabled INTEGER NOT NULL DEFAULT 0,
-		security_headers_hsts_max_age INTEGER NOT NULL DEFAULT 0,
-		security_headers_hsts_include_subdomains INTEGER NOT NULL DEFAULT 0,
-		security_headers_csp_mode TEXT NOT NULL DEFAULT 'off',
-		security_headers_csp_value TEXT NOT NULL DEFAULT '',
 		-- 规则级 NTLM 兼容开关（2026-10-12）：仅 HTTP 语义，1=按 NTLM 兼容形态
 		-- 渲染（保存门强制 strategy=cookie）；TCP 规则携带即 400。
 		ntlm_compatible INTEGER NOT NULL DEFAULT 0,
@@ -885,9 +877,6 @@ func createTables() error {
 		proxy_flush_interval INTEGER DEFAULT 0,
 		proxy_stream_close_delay INTEGER DEFAULT 0,
 		server_tokens_hidden BOOLEAN DEFAULT FALSE,
-		lazy_ip_feed_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-		lazy_ip_feed_enable_migrated BOOLEAN NOT NULL DEFAULT FALSE,
-		lazy_ip_feed_reset_pending BOOLEAN NOT NULL DEFAULT FALSE,
 		cert_expiry_days INTEGER DEFAULT 30,
 		cert_renewal_days INTEGER DEFAULT 30,
 		-- 续期次数与天数同族——fresh DDL 与 ensureNewColumns
@@ -1114,7 +1103,17 @@ func createTables() error {
 	policy_type TEXT NOT NULL DEFAULT '',
 	trust_detection BOOLEAN NOT NULL DEFAULT 0,
 	geoip_crawler_exempt INTEGER NOT NULL DEFAULT 0,
-	geoip_crawler_engines TEXT NOT NULL DEFAULT '[]'
+	geoip_crawler_engines TEXT NOT NULL DEFAULT '[]',
+	response_headers_x_content_type_options TEXT NOT NULL DEFAULT 'off',
+	response_headers_referrer_policy TEXT NOT NULL DEFAULT 'off',
+	response_headers_x_frame_options TEXT NOT NULL DEFAULT 'off',
+	response_headers_hsts_enabled BOOLEAN NOT NULL DEFAULT 0,
+	response_headers_hsts_max_age INTEGER NOT NULL DEFAULT 0,
+	response_headers_hsts_include_subdomains BOOLEAN NOT NULL DEFAULT 0,
+	response_headers_csp_mode TEXT NOT NULL DEFAULT 'off',
+	response_headers_csp_value TEXT NOT NULL DEFAULT '',
+	response_headers_csp_template TEXT NOT NULL DEFAULT 'custom',
+	response_headers_csp_config TEXT NOT NULL DEFAULT '{}'
 	);
 	CREATE TABLE IF NOT EXISTS security_policy_bindings (
 		rule_caddy_id TEXT NOT NULL,
@@ -1207,7 +1206,9 @@ func createTables() error {
 		tier2_count INTEGER NOT NULL DEFAULT 0,
 		tier1_hash TEXT NOT NULL DEFAULT '',
 		tier2_hash TEXT NOT NULL DEFAULT '',
-		synced_at TEXT NOT NULL DEFAULT ''
+		synced_at TEXT NOT NULL DEFAULT '',
+		rule_packs_auto_update BOOLEAN NOT NULL DEFAULT TRUE,
+		ip_feed_auto_update BOOLEAN NOT NULL DEFAULT TRUE
 	);
 	INSERT OR IGNORE INTO lazysoft_ip_feed (id) VALUES (1);
 	CREATE TABLE IF NOT EXISTS lazysoft_crowd_state (
@@ -1443,37 +1444,29 @@ var newColumnsRegistry = map[string]string{
 	"api_keys.mcp_read_only":               "INTEGER DEFAULT 0",
 	// ALTER ADD COLUMN 禁非常量默认（SQLite 限制）：updated_at 补列无默认，
 	// 存量行由 newColumnBackfills 回填 created_at；fresh DDL 仍有 DEFAULT。
-	"api_keys.updated_at":                               "DATETIME",
-	"api_keys.updated_by":                               "INTEGER DEFAULT 0",
-	"lb_rules.domain":                                   "VARCHAR(255)",
-	"lb_rules.tls_cert":                                 "TEXT",
-	"lb_rules.tls_key":                                  "TEXT",
-	"lb_rules.tls_http_redirect":                        "BOOLEAN DEFAULT FALSE",
-	"lb_rules.dynamic_dns":                              "BOOLEAN DEFAULT FALSE",
-	"lb_rules.enable_active_health_check":               "BOOLEAN DEFAULT FALSE",
-	"lb_rules.tls_source":                               "VARCHAR(20) DEFAULT 'manual'",
-	"lb_rules.acme_config_id":                           "INTEGER DEFAULT 0",
-	"lb_rules.ca_provider_id":                           "INTEGER DEFAULT 0",
-	"lb_rules.caddy_id":                                 "VARCHAR(20)",
-	"lb_rules.dns_family":                               "VARCHAR(20) DEFAULT 'ipv4'",
-	"lb_rules.updated_by":                               "INTEGER",
-	"lb_rules.tcp_health_check_port":                    "INTEGER DEFAULT 0",
-	"lb_rules.tcp_proxy_protocol":                       "BOOLEAN DEFAULT 0",
-	"lb_rules.tcp_try_duration":                         "INTEGER DEFAULT 0",
-	"lb_rules.tcp_try_interval":                         "INTEGER NOT NULL DEFAULT 250",
-	"lb_rules.request_body_max_size_mb":                 "INTEGER DEFAULT 0",
-	"lb_rules.upstream_keepalive_timeout":               "INTEGER DEFAULT 0",
-	"lb_rules.server_tokens_hidden":                     "INTEGER DEFAULT 0",
-	"lb_rules.security_headers_x_content_type_options":  "TEXT NOT NULL DEFAULT 'off'",
-	"lb_rules.security_headers_referrer_policy":         "TEXT NOT NULL DEFAULT 'off'",
-	"lb_rules.security_headers_x_frame_options":         "TEXT NOT NULL DEFAULT 'off'",
-	"lb_rules.security_headers_hsts_enabled":            "INTEGER NOT NULL DEFAULT 0",
-	"lb_rules.security_headers_hsts_max_age":            "INTEGER NOT NULL DEFAULT 0",
-	"lb_rules.security_headers_hsts_include_subdomains": "INTEGER NOT NULL DEFAULT 0",
-	"lb_rules.security_headers_csp_mode":                "TEXT NOT NULL DEFAULT 'off'",
-	"lb_rules.security_headers_csp_value":               "TEXT NOT NULL DEFAULT ''",
-	"lb_rules.ntlm_compatible":                          "INTEGER NOT NULL DEFAULT 0",
-	"lb_rules.upstream_force_http1":                     "INTEGER NOT NULL DEFAULT 0",
+	"api_keys.updated_at":                 "DATETIME",
+	"api_keys.updated_by":                 "INTEGER DEFAULT 0",
+	"lb_rules.domain":                     "VARCHAR(255)",
+	"lb_rules.tls_cert":                   "TEXT",
+	"lb_rules.tls_key":                    "TEXT",
+	"lb_rules.tls_http_redirect":          "BOOLEAN DEFAULT FALSE",
+	"lb_rules.dynamic_dns":                "BOOLEAN DEFAULT FALSE",
+	"lb_rules.enable_active_health_check": "BOOLEAN DEFAULT FALSE",
+	"lb_rules.tls_source":                 "VARCHAR(20) DEFAULT 'manual'",
+	"lb_rules.acme_config_id":             "INTEGER DEFAULT 0",
+	"lb_rules.ca_provider_id":             "INTEGER DEFAULT 0",
+	"lb_rules.caddy_id":                   "VARCHAR(20)",
+	"lb_rules.dns_family":                 "VARCHAR(20) DEFAULT 'ipv4'",
+	"lb_rules.updated_by":                 "INTEGER",
+	"lb_rules.tcp_health_check_port":      "INTEGER DEFAULT 0",
+	"lb_rules.tcp_proxy_protocol":         "BOOLEAN DEFAULT 0",
+	"lb_rules.tcp_try_duration":           "INTEGER DEFAULT 0",
+	"lb_rules.tcp_try_interval":           "INTEGER NOT NULL DEFAULT 250",
+	"lb_rules.request_body_max_size_mb":   "INTEGER DEFAULT 0",
+	"lb_rules.upstream_keepalive_timeout": "INTEGER DEFAULT 0",
+	"lb_rules.server_tokens_hidden":       "INTEGER DEFAULT 0",
+	"lb_rules.ntlm_compatible":            "INTEGER NOT NULL DEFAULT 0",
+	"lb_rules.upstream_force_http1":       "INTEGER NOT NULL DEFAULT 0",
 	// 认证网关四件套（存量库幂等补列 ensureNewColumns；uri/copy_headers 由
 	// 启动回填确定默认）。
 	"lb_rules.forward_auth_enabled":      "INTEGER NOT NULL DEFAULT 0",
@@ -1494,18 +1487,28 @@ var newColumnsRegistry = map[string]string{
 	"security_policies.policy_type":         "TEXT NOT NULL DEFAULT ''",
 	// 绑定顺序列（2026-11 用户裁定）：每规则内执行序，1..N；0=未排序遗留行
 	// （读路径 (rank ASC, policy_id ASC) 兜底为旧 policy_id 序）。
-	"security_policy_bindings.rank":             "INTEGER NOT NULL DEFAULT 0",
-	"security_policies.trust_detection":         "BOOLEAN NOT NULL DEFAULT 0",
-	"security_policies.human_verify_mode":       "TEXT NOT NULL DEFAULT 'off'",
-	"security_policies.human_verify_type":       fmt.Sprintf("TEXT NOT NULL DEFAULT '%s'", DefaultHumanVerifyType),
-	"security_policies.human_verify_ttl":        fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultHumanVerifyTTL),
-	"security_policies.human_exempt_paths":      "TEXT NOT NULL DEFAULT '[]'",
-	"security_policies.cc_detect_enabled":       "INTEGER NOT NULL DEFAULT 0",
-	"security_policies.cc_rps_limit":            fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCCRPSLimit),
-	"security_policies.cc_rps_window":           fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCCRPSWindow),
-	"security_policies.cc_4xx_ratio":            fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCC4xxRatio),
-	"security_policies.cc_session_anomaly":      "INTEGER NOT NULL DEFAULT 0",
-	"security_policies.cc_session_ua_threshold": fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCCSessionUAThreshold),
+	"security_policy_bindings.rank":                              "INTEGER NOT NULL DEFAULT 0",
+	"security_policies.trust_detection":                          "BOOLEAN NOT NULL DEFAULT 0",
+	"security_policies.response_headers_x_content_type_options":  "TEXT NOT NULL DEFAULT 'off'",
+	"security_policies.response_headers_referrer_policy":         "TEXT NOT NULL DEFAULT 'off'",
+	"security_policies.response_headers_x_frame_options":         "TEXT NOT NULL DEFAULT 'off'",
+	"security_policies.response_headers_hsts_enabled":            "BOOLEAN NOT NULL DEFAULT 0",
+	"security_policies.response_headers_hsts_max_age":            "INTEGER NOT NULL DEFAULT 0",
+	"security_policies.response_headers_hsts_include_subdomains": "BOOLEAN NOT NULL DEFAULT 0",
+	"security_policies.response_headers_csp_mode":                "TEXT NOT NULL DEFAULT 'off'",
+	"security_policies.response_headers_csp_value":               "TEXT NOT NULL DEFAULT ''",
+	"security_policies.response_headers_csp_template":            "TEXT NOT NULL DEFAULT 'custom'",
+	"security_policies.response_headers_csp_config":              "TEXT NOT NULL DEFAULT '{}'",
+	"security_policies.human_verify_mode":                        "TEXT NOT NULL DEFAULT 'off'",
+	"security_policies.human_verify_type":                        fmt.Sprintf("TEXT NOT NULL DEFAULT '%s'", DefaultHumanVerifyType),
+	"security_policies.human_verify_ttl":                         fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultHumanVerifyTTL),
+	"security_policies.human_exempt_paths":                       "TEXT NOT NULL DEFAULT '[]'",
+	"security_policies.cc_detect_enabled":                        "INTEGER NOT NULL DEFAULT 0",
+	"security_policies.cc_rps_limit":                             fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCCRPSLimit),
+	"security_policies.cc_rps_window":                            fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCCRPSWindow),
+	"security_policies.cc_4xx_ratio":                             fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCC4xxRatio),
+	"security_policies.cc_session_anomaly":                       "INTEGER NOT NULL DEFAULT 0",
+	"security_policies.cc_session_ua_threshold":                  fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCCSessionUAThreshold),
 	// CC 触发动作三态（challenge=人机验证默认/queue=排队等待页/reject=429 拒绝页）
 	// + 排队等待秒数（0=自动取 CC 窗口；域 [0,300] 写侧钳位）。
 	"security_policies.cc_trigger_action": "TEXT NOT NULL DEFAULT 'challenge'",
@@ -1520,9 +1523,6 @@ var newColumnsRegistry = map[string]string{
 	// security_policies.cc_*）：见 deadColumnDrops 同批登记。
 
 	"global_config.human_secret":                      "TEXT NOT NULL DEFAULT ''",
-	"global_config.lazy_ip_feed_enabled":              "BOOLEAN NOT NULL DEFAULT FALSE",
-	"global_config.lazy_ip_feed_enable_migrated":      "BOOLEAN NOT NULL DEFAULT FALSE",
-	"global_config.lazy_ip_feed_reset_pending":        "BOOLEAN NOT NULL DEFAULT FALSE",
 	"security_crs_version.update_status":              "TEXT DEFAULT 'idle'",
 	"security_crs_version.message":                    "TEXT DEFAULT ''",
 	"security_crs_version.last_checked":               "DATETIME",
@@ -1768,7 +1768,9 @@ var newColumnsRegistry = map[string]string{
 	// 商业规则包选择列（专业版）：JSON 数组文本，每项=一条策略对某个商业规则包的
 	// 使用方式（包、版本、分组/规则选择、排除、仅检测）。刻意可空——读路径一律
 	// COALESCE(...,'[]') 归一（同上口径）；社区版恒为空数组。
-	"security_policies.rule_pack_refs": "TEXT DEFAULT '[]'",
+	"security_policies.rule_pack_refs":        "TEXT DEFAULT '[]'",
+	"lazysoft_ip_feed.rule_packs_auto_update": "BOOLEAN NOT NULL DEFAULT TRUE",
+	"lazysoft_ip_feed.ip_feed_auto_update":    "BOOLEAN NOT NULL DEFAULT TRUE",
 	// 众包隐私授权记录（节点本地）：同意的授权文本版本、时间与界面语言，以及云端
 	// 回报的上报区域。节点本地表：不进集群快照、不随配置备份。
 	"lazysoft_crowd_state.consent_version": "TEXT NOT NULL DEFAULT ''",
@@ -2422,7 +2424,10 @@ func runMigrations() error {
 	{
 		rows, err := DB.Query(`SELECT id, COALESCE(mode,'off'), COALESCE(ip_acl_enabled,0), COALESCE(ip_acl_list,'[]'), COALESCE(ip_acl_list_refs,'[]'),
 			COALESCE(ip_blacklist,'[]'), COALESCE(ip_whitelist_enabled,1), COALESCE(ip_whitelist,'[]'), COALESCE(ip_whitelist_refs,'[]'),
-			COALESCE(human_verify_mode,'off'), COALESCE(cc_detect_enabled,0), COALESCE(custom_rules,'[]'), COALESCE(geoip_mode,'off'), COALESCE(geoip_countries,'[]')
+			COALESCE(human_verify_mode,'off'), COALESCE(cc_detect_enabled,0), COALESCE(custom_rules,'[]'), COALESCE(geoip_mode,'off'), COALESCE(geoip_countries,'[]'),
+			COALESCE(response_headers_x_content_type_options,'off'), COALESCE(response_headers_referrer_policy,'off'), COALESCE(response_headers_x_frame_options,'off'),
+			COALESCE(response_headers_hsts_enabled,0), COALESCE(response_headers_hsts_max_age,0), COALESCE(response_headers_hsts_include_subdomains,0),
+			COALESCE(response_headers_csp_mode,'off'), COALESCE(response_headers_csp_value,''), COALESCE(response_headers_csp_template,'custom'), COALESCE(response_headers_csp_config,'{}')
 			FROM security_policies WHERE policy_type=''`)
 		if err != nil {
 			return fmt.Errorf("failed to list untyped security policies: %w", err)
@@ -2435,8 +2440,12 @@ func runMigrations() error {
 		for rows.Next() {
 			var id int
 			var mode, aclList, aclRefs, blacklist, whitelist, wlRefs, humanMode, customRules, geoipMode, geoipCountries string
-			var aclEnabled, ccDetect, wlEnabled bool
-			if err := rows.Scan(&id, &mode, &aclEnabled, &aclList, &aclRefs, &blacklist, &wlEnabled, &whitelist, &wlRefs, &humanMode, &ccDetect, &customRules, &geoipMode, &geoipCountries); err != nil {
+			var responseXCTO, responseReferrer, responseXFO, responseCSPMode, responseCSPValue, responseCSPTemplate, responseCSPConfig string
+			var responseHSTSMaxAge int
+			var aclEnabled, ccDetect, wlEnabled, responseHSTSEnabled, responseHSTSInclude bool
+			if err := rows.Scan(&id, &mode, &aclEnabled, &aclList, &aclRefs, &blacklist, &wlEnabled, &whitelist, &wlRefs, &humanMode, &ccDetect, &customRules, &geoipMode, &geoipCountries,
+				&responseXCTO, &responseReferrer, &responseXFO, &responseHSTSEnabled, &responseHSTSMaxAge, &responseHSTSInclude,
+				&responseCSPMode, &responseCSPValue, &responseCSPTemplate, &responseCSPConfig); err != nil {
 				rows.Close()
 				return fmt.Errorf("failed to scan untyped security policy: %w", err)
 			}
@@ -2445,6 +2454,9 @@ func runMigrations() error {
 				IPBlacklist: json.RawMessage(blacklist), IPWhitelistEnabled: wlEnabled, IPWhitelist: json.RawMessage(whitelist), IPWhitelistRefs: wlRefs,
 				HumanVerifyMode: humanMode, CCDetectEnabled: ccDetect, CustomRules: json.RawMessage(customRules),
 				GeoIPMode: geoipMode, GeoIPCountries: json.RawMessage(geoipCountries),
+				ResponseHeadersXContentTypeOptions: responseXCTO, ResponseHeadersReferrerPolicy: responseReferrer, ResponseHeadersXFrameOptions: responseXFO,
+				ResponseHeadersHSTSEnabled: responseHSTSEnabled, ResponseHeadersHSTSMaxAge: responseHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: responseHSTSInclude,
+				ResponseHeadersCSPMode: responseCSPMode, ResponseHeadersCSPValue: responseCSPValue, ResponseHeadersCSPTemplate: responseCSPTemplate, ResponseHeadersCSPConfig: responseCSPConfig,
 			})})
 		}
 		if err := rows.Err(); err != nil {
@@ -2548,8 +2560,25 @@ func runMigrations() error {
 		{"global_config", "admin_tls_port"},
 		{"global_config", "dns_provider"},
 		{"global_config", "dns_credentials"}, // 全局 DNS 凭证退役列（凭证源=certificate_configs）
+		// Lazy 地址库改为逐策略 ip_acl_list_refs 引用后，未发布的全局启停/迁移/
+		// 重置运行时不再存在；存量开发库启动幂等删除，旧备份另由保护键隔离。
+		{"global_config", "lazy_ip_feed_enabled"},
+		{"global_config", "lazy_ip_feed_enable_migrated"},
+		{"global_config", "lazy_ip_feed_reset_pending"},
 		{"lb_rules", "ip_acl_mode"},
 		{"lb_rules", "ip_acl_list"},
+		// 规则级响应安全头八列退役（response_headers 策略是唯一行为源，
+		// security_policies.response_headers_*）：中间构建（a8ff43fc）创建过
+		// 这批列，存量库启动幂等删除；旧备份携带的键由 restoreTable 按列
+		// 存在性过滤自动跳过。
+		{"lb_rules", "security_headers_x_content_type_options"},
+		{"lb_rules", "security_headers_referrer_policy"},
+		{"lb_rules", "security_headers_x_frame_options"},
+		{"lb_rules", "security_headers_hsts_enabled"},
+		{"lb_rules", "security_headers_hsts_max_age"},
+		{"lb_rules", "security_headers_hsts_include_subdomains"},
+		{"lb_rules", "security_headers_csp_mode"},
+		{"lb_rules", "security_headers_csp_value"},
 		// 人机验证豁免 IP 退役（2026-11-12 用户裁定）：IP 级放行唯一入口=阶段 0
 		// 信任名单（命中跳过整条安全链），单列一种"只跳挑战"的放行面只会制造歧义。
 		{"security_policies", "human_exempt_ips"},
@@ -4811,6 +4840,14 @@ func tableRowCountTx(tx *sql.Tx, table string) (int64, error) {
 
 // dropColumnIfExists 幂等删除表列：列存在才 DROP，返回
 // 是否实际删除（调用方按需记日志）。table/column 仅来自代码常量，拼接安全。
+//
+// DROP COLUMN 后 SQLite 重解析该表全部触发器，WHEN/正文引用被删列时整句
+// 失败（升级中的存量库会因此启动失败）。删列前先按引用关系处置触发器：
+//   - cluster_version_* 前缀触发器归中间件所有（internal/middleware/
+//     cluster_version.go 启动期按注册清单 DROP+CREATE 全量重装）——引用被删
+//     列时先摘除，重装即回到新列清单；
+//   - 其他触发器引用被删列时：既不删触发器也不删列，告警点名（表/列/触发
+//     器）后继续启动。退役列不得 brick 启动。
 func dropColumnIfExists(table, column string) (bool, error) {
 	var count int
 	if err := DB.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?", table, column).Scan(&count); err != nil {
@@ -4819,10 +4856,75 @@ func dropColumnIfExists(table, column string) (bool, error) {
 	if count == 0 {
 		return false, nil
 	}
+	rows, err := DB.Query("SELECT name, COALESCE(sql,'') FROM sqlite_master WHERE type='trigger' AND tbl_name=?", table)
+	if err != nil {
+		return false, fmt.Errorf("failed to inspect triggers on %s: %w", table, err)
+	}
+	type tableTrigger struct{ name, sql string }
+	triggers := make([]tableTrigger, 0)
+	for rows.Next() {
+		var trigger tableTrigger
+		if err := rows.Scan(&trigger.name, &trigger.sql); err != nil {
+			_ = rows.Close()
+			return false, fmt.Errorf("failed to scan trigger on %s: %w", table, err)
+		}
+		triggers = append(triggers, trigger)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return false, fmt.Errorf("failed to iterate triggers on %s: %w", table, err)
+	}
+	if err := rows.Close(); err != nil {
+		return false, fmt.Errorf("failed to close trigger cursor on %s: %w", table, err)
+	}
+	for _, trigger := range triggers {
+		if !triggerSQLReferencesColumn(trigger.sql, column) {
+			continue
+		}
+		if strings.HasPrefix(trigger.name, "cluster_version_") {
+			if _, err := DB.Exec(`DROP TRIGGER IF EXISTS "` + trigger.name + `"`); err != nil {
+				return false, fmt.Errorf("failed to drop cluster trigger %s before dropping %s.%s: %w", trigger.name, table, column, err)
+			}
+			log.Printf("Dropped middleware-owned trigger %s (reinstalled from the registered column list at boot) before dropping %s.%s", trigger.name, table, column)
+			continue
+		}
+		log.Printf("WARNING: keeping column %s.%s: trigger %s still references it; remove or rewrite that trigger, then restart to drop the column", table, column, trigger.name)
+		return false, nil
+	}
 	if _, err := DB.Exec("ALTER TABLE " + table + " DROP COLUMN " + column); err != nil {
 		return false, fmt.Errorf("failed to drop %s.%s: %w", table, column, err)
 	}
 	return true, nil
+}
+
+// triggerSQLReferencesColumn 以标识符边界判定触发器定义文本是否引用列
+// （UPDATE OF 列单与 WHEN/正文同判）。子串匹配会把 status 误配进
+// status_code 一类前缀共享名；大小写折叠与 SQLite 标识符不区分大小写一致。
+func triggerSQLReferencesColumn(triggerSQL, column string) bool {
+	haystack := strings.ToLower(triggerSQL)
+	needle := strings.ToLower(column)
+	for offset := 0; ; {
+		idx := strings.Index(haystack[offset:], needle)
+		if idx < 0 {
+			return false
+		}
+		start, end := offset+idx, offset+idx+len(needle)
+		before, after := byte(' '), byte(' ')
+		if start > 0 {
+			before = haystack[start-1]
+		}
+		if end < len(haystack) {
+			after = haystack[end]
+		}
+		if !isIdentifierRune(before) && !isIdentifierRune(after) {
+			return true
+		}
+		offset = end
+	}
+}
+
+func isIdentifierRune(value byte) bool {
+	return value == '_' || (value >= '0' && value <= '9') || (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z')
 }
 
 // migrateCrawlerSourcesID：初版 security_crawler_sources 建表漏了 id 主键
@@ -4980,6 +5082,27 @@ func migrateSecurityPoliciesNullable() error {
 		if hasCol("is_default_policy") {
 			defaultPolicySel = "COALESCE(is_default_policy,0)"
 		}
+		// 响应安全头十列同属补列通道：直接调本迁移的 legacy 库可能尚未补列，
+		// SELECT 侧按列存在性取列值或 fresh DDL 默认值（与上方 CC/默认策略列同法）。
+		responseHeaderSels := make([]string, 0, 10)
+		for _, column := range []struct{ name, fallback string }{
+			{"response_headers_x_content_type_options", "'off'"},
+			{"response_headers_referrer_policy", "'off'"},
+			{"response_headers_x_frame_options", "'off'"},
+			{"response_headers_hsts_enabled", "0"},
+			{"response_headers_hsts_max_age", "0"},
+			{"response_headers_hsts_include_subdomains", "0"},
+			{"response_headers_csp_mode", "'off'"},
+			{"response_headers_csp_value", "''"},
+			{"response_headers_csp_template", "'custom'"},
+			{"response_headers_csp_config", "'{}'"},
+		} {
+			if hasCol(column.name) {
+				responseHeaderSels = append(responseHeaderSels, fmt.Sprintf("COALESCE(%s,%s)", column.name, column.fallback))
+			} else {
+				responseHeaderSels = append(responseHeaderSels, column.fallback)
+			}
+		}
 		// rebuild 必须与「fresh CREATE + newColumns 稳态」同形状并搬运其数据
 		//（含人机/CC 十列——它们只经补列通道到达，fresh DDL 不携带）——
 		// 陈旧 DDL 会把同一 runMigrations 早前 newColumns 刚加的列丢掉
@@ -5029,26 +5152,40 @@ func migrateSecurityPoliciesNullable() error {
 			cc_session_ua_threshold INTEGER NOT NULL DEFAULT %d,
 			cc_trigger_action TEXT NOT NULL DEFAULT 'challenge',
 			cc_queue_wait_sec INTEGER NOT NULL DEFAULT 0,
-			is_default_policy INTEGER NOT NULL DEFAULT 0
+			is_default_policy INTEGER NOT NULL DEFAULT 0,
+			response_headers_x_content_type_options TEXT NOT NULL DEFAULT 'off',
+			response_headers_referrer_policy TEXT NOT NULL DEFAULT 'off',
+			response_headers_x_frame_options TEXT NOT NULL DEFAULT 'off',
+			response_headers_hsts_enabled BOOLEAN NOT NULL DEFAULT 0,
+			response_headers_hsts_max_age INTEGER NOT NULL DEFAULT 0,
+			response_headers_hsts_include_subdomains BOOLEAN NOT NULL DEFAULT 0,
+			response_headers_csp_mode TEXT NOT NULL DEFAULT 'off',
+			response_headers_csp_value TEXT NOT NULL DEFAULT '',
+			response_headers_csp_template TEXT NOT NULL DEFAULT 'custom',
+			response_headers_csp_config TEXT NOT NULL DEFAULT '{}'
 		);
 		INSERT INTO security_policies_new (id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,
 			ip_whitelist,ip_blacklist,crs_rule_groups,crs_excluded_rules,
 			custom_rules,block_page_id,block_status_code,block_response_mode,enabled,updated_by,created_at,updated_at,ip_whitelist_enabled,geoip_countries,geoip_mode,waf_check_response,
 			log_request_body,ip_acl_list_refs,ip_whitelist_refs,policy_type,trust_detection,geoip_crawler_exempt,geoip_crawler_engines,
 			human_verify_mode,human_verify_type,human_verify_ttl,human_exempt_paths,
-			cc_detect_enabled,cc_rps_limit,cc_rps_window,cc_4xx_ratio,cc_session_anomaly,cc_session_ua_threshold,cc_trigger_action,cc_queue_wait_sec,is_default_policy)
+			cc_detect_enabled,cc_rps_limit,cc_rps_window,cc_4xx_ratio,cc_session_anomaly,cc_session_ua_threshold,cc_trigger_action,cc_queue_wait_sec,is_default_policy,
+			response_headers_x_content_type_options,response_headers_referrer_policy,response_headers_x_frame_options,
+			response_headers_hsts_enabled,response_headers_hsts_max_age,response_headers_hsts_include_subdomains,
+			response_headers_csp_mode,response_headers_csp_value,response_headers_csp_template,response_headers_csp_config)
 		SELECT id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,
 			ip_whitelist,ip_blacklist,crs_rule_groups,crs_excluded_rules,
 			custom_rules,block_page_id,block_status_code,COALESCE(block_response_mode,'auto'),enabled,updated_by,created_at,updated_at,COALESCE(ip_whitelist_enabled,1),geoip_countries,geoip_mode,waf_check_response,
 			COALESCE(log_request_body,0),COALESCE(ip_acl_list_refs,'[]'),COALESCE(ip_whitelist_refs,'[]'),policy_type,COALESCE(trust_detection,0),COALESCE(geoip_crawler_exempt,0),COALESCE(geoip_crawler_engines,'[]'),
 			COALESCE(human_verify_mode,'off'),COALESCE(human_verify_type,'%s'),COALESCE(human_verify_ttl,%d),COALESCE(human_exempt_paths,'[]'),
-			COALESCE(cc_detect_enabled,0),COALESCE(cc_rps_limit,%d),COALESCE(cc_rps_window,%d),COALESCE(cc_4xx_ratio,%d),COALESCE(cc_session_anomaly,0),COALESCE(cc_session_ua_threshold,%d),%s,%s,%s
+			COALESCE(cc_detect_enabled,0),COALESCE(cc_rps_limit,%d),COALESCE(cc_rps_window,%d),COALESCE(cc_4xx_ratio,%d),COALESCE(cc_session_anomaly,0),COALESCE(cc_session_ua_threshold,%d),%s,%s,%s,
+			%s
 		FROM security_policies;
 		DROP TABLE security_policies;
 		ALTER TABLE security_policies_new RENAME TO security_policies;`, DefaultAnomalyThreshold,
 			DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCSessionUAThreshold,
 			DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCSessionUAThreshold,
-			ccActionSel, ccWaitSel, defaultPolicySel)); err != nil {
+			ccActionSel, ccWaitSel, defaultPolicySel, strings.Join(responseHeaderSels, ","))); err != nil {
 			return fmt.Errorf("rebuild security_policies table: %w", err)
 		}
 		return nil
@@ -5591,51 +5728,6 @@ func migrateLbRulesPrimaryKey() error {
 	}
 
 	if err := withTableRebuild(context.Background(), "lb_rules", func(tx *sql.Tx) error {
-		// 旧源表可能尚无任何响应安全头列（直接调用迁移/史前备份形态），
-		// INSERT...SELECT 不得引用不存在的源列。源列存在时保留真实值（NULL 仍
-		// 归默认），缺失时才 SELECT 与 fresh DDL 一致的字面默认。
-		sourceColumnRows, err := tx.Query("SELECT name FROM pragma_table_info('lb_rules')")
-		if err != nil {
-			return fmt.Errorf("failed to inspect legacy lb_rules columns: %w", err)
-		}
-		sourceColumns := map[string]struct{}{}
-		for sourceColumnRows.Next() {
-			var name string
-			if err := sourceColumnRows.Scan(&name); err != nil {
-				_ = sourceColumnRows.Close()
-				return fmt.Errorf("failed to scan legacy lb_rules column: %w", err)
-			}
-			sourceColumns[name] = struct{}{}
-		}
-		if err := sourceColumnRows.Err(); err != nil {
-			_ = sourceColumnRows.Close()
-			return fmt.Errorf("failed to iterate legacy lb_rules columns: %w", err)
-		}
-		if err := sourceColumnRows.Close(); err != nil {
-			return fmt.Errorf("failed to close legacy lb_rules columns: %w", err)
-		}
-		securityHeaderColumns := []struct {
-			name     string
-			fallback string
-		}{
-			{"security_headers_x_content_type_options", "'off'"},
-			{"security_headers_referrer_policy", "'off'"},
-			{"security_headers_x_frame_options", "'off'"},
-			{"security_headers_hsts_enabled", "0"},
-			{"security_headers_hsts_max_age", "0"},
-			{"security_headers_hsts_include_subdomains", "0"},
-			{"security_headers_csp_mode", "'off'"},
-			{"security_headers_csp_value", "''"},
-		}
-		securityHeaderProjection := make([]string, 0, len(securityHeaderColumns))
-		for _, column := range securityHeaderColumns {
-			expression := column.fallback
-			if _, exists := sourceColumns[column.name]; exists {
-				expression = fmt.Sprintf("COALESCE(%s,%s)", column.name, column.fallback)
-			}
-			securityHeaderProjection = append(securityHeaderProjection, expression)
-		}
-		securityHeaderCopyProjection := strings.Join(securityHeaderProjection, ",\n")
 		// 两条临时表同属本重建（lb_rules 与 upstreams）；旧构建残留的任一
 		// 同名表都会让 CREATE 报 already exists。逐表按各自主表裁决数据副本
 		// 风险——两张残留表的主表不同，不能共用 lb_rules 的空判据。
@@ -5693,14 +5785,6 @@ func migrateLbRulesPrimaryKey() error {
 			request_body_max_size_mb INTEGER DEFAULT 0,
 			upstream_keepalive_timeout INTEGER DEFAULT 0,
 			server_tokens_hidden INTEGER DEFAULT 0,
-			security_headers_x_content_type_options TEXT NOT NULL DEFAULT 'off',
-			security_headers_referrer_policy TEXT NOT NULL DEFAULT 'off',
-			security_headers_x_frame_options TEXT NOT NULL DEFAULT 'off',
-			security_headers_hsts_enabled INTEGER NOT NULL DEFAULT 0,
-			security_headers_hsts_max_age INTEGER NOT NULL DEFAULT 0,
-			security_headers_hsts_include_subdomains INTEGER NOT NULL DEFAULT 0,
-			security_headers_csp_mode TEXT NOT NULL DEFAULT 'off',
-			security_headers_csp_value TEXT NOT NULL DEFAULT '',
 			-- 与 fresh CREATE 同步携带（ensureNewColumns 已加列，陈旧 DDL 会把列
 			-- 连同值一并丢弃——先例）。
 			ntlm_compatible INTEGER NOT NULL DEFAULT 0,
@@ -5762,9 +5846,6 @@ func migrateLbRulesPrimaryKey() error {
 			health_check_unhealthy_threshold, health_check_healthy_threshold,
 			enable_active_health_check, tcp_health_check_port, tcp_proxy_protocol, tcp_try_duration, tcp_try_interval,
 			request_body_max_size_mb, upstream_keepalive_timeout, server_tokens_hidden,
-			security_headers_x_content_type_options, security_headers_referrer_policy, security_headers_x_frame_options,
-			security_headers_hsts_enabled, security_headers_hsts_max_age, security_headers_hsts_include_subdomains,
-			security_headers_csp_mode, security_headers_csp_value,
 			ntlm_compatible, upstream_force_http1,
 			forward_auth_enabled, forward_auth_upstream, forward_auth_uri, forward_auth_copy_headers,
 			custom_routes_enabled,
@@ -5787,7 +5868,6 @@ func migrateLbRulesPrimaryKey() error {
 			COALESCE(health_check_healthy_threshold,` + fmt.Sprint(DefaultHealthCheckHealthyThreshold) + `),
 			enable_active_health_check, tcp_health_check_port, tcp_proxy_protocol, tcp_try_duration, COALESCE(tcp_try_interval,` + fmt.Sprint(DefaultTCPTryInterval) + `),
 			request_body_max_size_mb, upstream_keepalive_timeout, server_tokens_hidden,
-			` + securityHeaderCopyProjection + `,
 			COALESCE(ntlm_compatible,0), COALESCE(upstream_force_http1,0),
 			COALESCE(forward_auth_enabled,0), COALESCE(forward_auth_upstream,''), COALESCE(forward_auth_uri,''), COALESCE(forward_auth_copy_headers,''),
 			COALESCE(custom_routes_enabled,0),
@@ -6243,7 +6323,14 @@ func migrateTCPRuleSecurityPolicyBindings() error {
 // 消费方：启动迁移探测（migrateTCPRuleSecurityPolicyBindings）与清理语句
 // TCPRuleUnsupportedBindingPruneSQL——两处必须同源，探测偏窄会把待清理绑定
 // 静默留在库里，偏宽会空开写事务并扰动 cluster_version。
-const tcpRuleUnsupportedBindingPredicate = `(COALESCE(p.human_verify_mode,'off') NOT IN ('','off') OR COALESCE(p.cc_detect_enabled,0)=1)
+const tcpRuleUnsupportedBindingPredicate = `COALESCE(p.policy_type,'')='response_headers'
+	OR COALESCE(p.response_headers_x_content_type_options,'off') NOT IN ('','off')
+	OR COALESCE(p.response_headers_referrer_policy,'off') NOT IN ('','off')
+	OR COALESCE(p.response_headers_x_frame_options,'off') NOT IN ('','off')
+	OR COALESCE(p.response_headers_hsts_enabled,0)=1 OR COALESCE(p.response_headers_hsts_max_age,0)!=0
+	OR COALESCE(p.response_headers_hsts_include_subdomains,0)=1 OR COALESCE(p.response_headers_csp_mode,'off') NOT IN ('','off')
+	OR COALESCE(p.response_headers_csp_value,'')!=''
+	OR (COALESCE(p.human_verify_mode,'off') NOT IN ('','off') OR COALESCE(p.cc_detect_enabled,0)=1)
 	OR COALESCE(p.mode,'off') IN ('blocking','detection','custom_only')
 	OR CASE WHEN json_valid(COALESCE(p.custom_rules,'[]')) AND json_type(COALESCE(p.custom_rules,'[]'))='array'
 		THEN json_array_length(COALESCE(p.custom_rules,'[]')) ELSE 0 END > 0`
@@ -6314,9 +6401,6 @@ const tcpDeadFieldsStalePredicate = `protocol='tcp' AND (
 		COALESCE(host_header,'')<>'' OR COALESCE(health_check_path,'')<>'' OR COALESCE(health_check_host,'')<>'' OR COALESCE(domain,'')<>''
 		OR COALESCE(enable_compress,-1)<>0 OR COALESCE(compress_types,'')<>''
 		OR COALESCE(request_body_max_size_mb,-1)<>0 OR COALESCE(upstream_keepalive_timeout,-1)<>0 OR COALESCE(server_tokens_hidden,-1)<>0 OR ntlm_compatible<>0 OR upstream_force_http1<>0
-		OR COALESCE(security_headers_x_content_type_options,'')<>'off' OR COALESCE(security_headers_referrer_policy,'')<>'off' OR COALESCE(security_headers_x_frame_options,'')<>'off'
-		OR COALESCE(security_headers_hsts_enabled,-1)<>0 OR COALESCE(security_headers_hsts_max_age,-1)<>0 OR COALESCE(security_headers_hsts_include_subdomains,-1)<>0
-		OR COALESCE(security_headers_csp_mode,'')<>'off' OR security_headers_csp_value IS NULL OR security_headers_csp_value<>''
 		OR proxy_dial_timeout<>0 OR proxy_response_header_timeout<>0 OR proxy_read_timeout<>0 OR proxy_write_timeout<>0 OR proxy_stream_timeout<>0 OR proxy_flush_interval<>0 OR proxy_stream_close_delay<>0
 		OR custom_routes_enabled=1 OR COALESCE(dynamic_dns,-1)<>0
 		OR COALESCE(strategy,'') IN ('cookie','')
@@ -6334,9 +6418,6 @@ const tcpDeadFieldsStalePredicate = `protocol='tcp' AND (
 const tcpDeadFieldsResetSetProjection = `UPDATE lb_rules SET
 	host_header='', health_check_path='', health_check_host='', domain='', enable_compress=0, compress_types='',
 	request_body_max_size_mb=0, upstream_keepalive_timeout=0, server_tokens_hidden=0, ntlm_compatible=0, upstream_force_http1=0,
-	security_headers_x_content_type_options='off', security_headers_referrer_policy='off', security_headers_x_frame_options='off',
-	security_headers_hsts_enabled=0, security_headers_hsts_max_age=0, security_headers_hsts_include_subdomains=0,
-	security_headers_csp_mode='off', security_headers_csp_value='',
 	proxy_dial_timeout=0, proxy_response_header_timeout=0, proxy_read_timeout=0, proxy_write_timeout=0, proxy_stream_timeout=0, proxy_flush_interval=0, proxy_stream_close_delay=0,
 	custom_routes_enabled=0, dynamic_dns=0,
 	strategy=CASE WHEN strategy='cookie' OR strategy='' OR strategy IS NULL THEN 'weighted_round_robin' ELSE strategy END,
@@ -6347,7 +6428,7 @@ const tcpDeadFieldsResetSetProjection = `UPDATE lb_rules SET
 // TCPRuleDeadFieldsResetSQL：TCP 行 HTTP 专属死值清零（HTTP 头/健康检查/
 // 压缩/请求体/NTLM/force_http1 + TLS 来源、跳转与材料 + 代理超时族七列 +
 // 自定义路由 + dynamic_dns + strategy(cookie/空串) + dns_family(ipv4)
-// + log_enabled + 响应安全头八列，共 36 列 SET；规则级阶段页四列已停用（2026-11 裁定）故不入列）的 SQL 字面量单源——启动迁移（migrateTCPRuleDeadFields）
+// + log_enabled，共 28 列 SET；规则级阶段页四列已停用（2026-11 裁定）故不入列）的 SQL 字面量单源——启动迁移（migrateTCPRuleDeadFields）
 // 与导入归一（handlers normalizeRuleRowsForTransport）共用本常量；此前跨包
 // 双份逐字镜像靠测试字符串 parity 维系，任一侧扩列漏同步即终态漂移。
 // WHERE 谓词与探测共用 tcpDeadFieldsStalePredicate（单一出处，禁止再抄第二份）。
@@ -7118,6 +7199,7 @@ type defaultPolicySeed struct {
 	ccSessionAnomaly     int
 	ccSessionUAThreshold int
 	blockPageID          int
+	responseHeaders      models.SecurityHeaderValues
 }
 
 var defaultIPListSeeds = []DefaultCatalogList{
@@ -7179,6 +7261,15 @@ var defaultPolicySeeds = []defaultPolicySeed{
 		ptype: "stage3", mode: "blocking",
 		crsGroups: `["50","51","52","53","54","55","56","80"]`, wafCheckResp: 1,
 		blockPageID: 1,
+	},
+	{
+		name: "基础响应安全头", content: "设置 nosniff、严格来源引用策略与 SAMEORIGIN 框架保护", desc: "[默认规则] 响应安全头基线；HSTS 与 CSP 默认关闭；创建后需手动绑定规则",
+		ptype: models.PolicyTypeResponseHeaders, mode: "off",
+		responseHeaders: models.SecurityHeaderValues{
+			XContentTypeOptions: models.SecurityHeadersNosniff,
+			ReferrerPolicy:      "strict-origin-when-cross-origin",
+			XFrameOptions:       "SAMEORIGIN",
+		},
 	},
 }
 
@@ -7649,17 +7740,23 @@ func applyDefaultSecurityPolicies(actorID int64, reset bool) ([]DefaultApplyItem
 					 geoip_mode, geoip_countries,
 					 crs_rule_groups, waf_check_response, log_request_body,
 					 human_verify_mode, human_verify_type, human_verify_ttl,
-					 cc_detect_enabled, cc_session_anomaly, cc_session_ua_threshold,
-					 cc_rps_limit, cc_rps_window, cc_4xx_ratio, block_page_id)
-					VALUES (?,?,?,?,1,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-					sd.name, sd.desc, sd.mode, sd.ptype, actorID,
+					cc_detect_enabled, cc_session_anomaly, cc_session_ua_threshold,
+					cc_rps_limit, cc_rps_window, cc_4xx_ratio, block_page_id,
+					response_headers_x_content_type_options, response_headers_referrer_policy, response_headers_x_frame_options,
+					response_headers_hsts_enabled, response_headers_hsts_max_age, response_headers_hsts_include_subdomains,
+					response_headers_csp_mode, response_headers_csp_value)
+				VALUES (`+strings.TrimSuffix(strings.Repeat("?,", 35), ",")+`)`,
+					sd.name, sd.desc, sd.mode, sd.ptype, 1, 1, actorID,
 					sd.ipWLEnabled, string(wlJSON),
 					sd.ipACLEnabled, orString(sd.ipACLMode, "deny"), string(aclJSON),
 					orString(sd.geoipMode, "off"), orString(sd.geoipCountries, "[]"),
 					orString(sd.crsGroups, "[]"), sd.wafCheckResp, sd.logReqBody,
 					orString(sd.humanMode, "off"), orString(sd.humanType, DefaultHumanVerifyType), DefaultHumanVerifyTTL,
 					sd.ccEnabled, sd.ccSessionAnomaly, sd.ccSessionUAThreshold,
-					DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, sd.blockPageID)
+					DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, sd.blockPageID,
+					orString(sd.responseHeaders.XContentTypeOptions, models.SecurityHeadersOff), orString(sd.responseHeaders.ReferrerPolicy, models.SecurityHeadersOff), orString(sd.responseHeaders.XFrameOptions, models.SecurityHeadersOff),
+					sd.responseHeaders.HSTSEnabled, sd.responseHeaders.HSTSMaxAge, sd.responseHeaders.HSTSIncludeSubdomains,
+					orString(sd.responseHeaders.CSPMode, models.SecurityHeadersOff), sd.responseHeaders.CSPValue)
 				if ierr != nil {
 					return fmt.Errorf("create policy %q: %w", sd.name, ierr)
 				}
