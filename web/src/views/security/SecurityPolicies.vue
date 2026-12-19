@@ -715,22 +715,23 @@
                 <el-form-item :label="t('app.security.policies.human.cc4xxLabel')">
                   <el-input-number v-model="form.cc_4xx_ratio" :min="0" :max="100" controls-position="right" style="width: var(--form-control-w-short)" />
                   <span class="cc-unit-text">%</span>
-                  <FormNote :text="t('app.security.policies.human.cc4xxTip')" />
+                  <FormNote :text="t('app.security.policies.human.cc4xxTip', { min: form.cc_min_requests })" />
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.cc4xxCountLabel')">
                   <el-input-number v-model="form.cc_4xx_count" :min="0" :max="500" controls-position="right" style="width: var(--form-control-w-short)" />
                   <FormNote :text="t('app.security.policies.human.cc4xxCountTip')" />
                 </el-form-item>
+                <el-form-item :label="t('app.security.policies.human.ccSessionLabel')">
+                  <el-switch v-model="form.cc_session_anomaly" />
+                  <el-input-number v-if="form.cc_session_anomaly" v-model="form.cc_session_ua_threshold" :min="1" :max="100" controls-position="right" style="width: var(--form-control-w-short); margin-left: var(--form-note-gap)" />
+                  <FormNote v-if="form.cc_session_anomaly" :text="t('app.security.policies.human.ccSessionTip', { min: form.cc_min_requests })" />
+                </el-form-item>
+                <!-- 样本下限是 4xx 比例与会话异常共用的参数，放在本区末尾避免被误读为独立触发条件 -->
                 <el-form-item :label="t('app.security.policies.human.ccMinReqLabel')">
                   <el-input-number v-model="form.cc_min_requests" :min="5" :max="500" controls-position="right" style="width: var(--form-control-w-short)" />
                   <FormNote :text="t('app.security.policies.human.ccMinReqTip')" />
                 </el-form-item>
-                <el-form-item :label="t('app.security.policies.human.ccSessionLabel')">
-                  <el-switch v-model="form.cc_session_anomaly" />
-                  <el-input-number v-if="form.cc_session_anomaly" v-model="form.cc_session_ua_threshold" :min="1" :max="100" controls-position="right" style="width: var(--form-control-w-short); margin-left: var(--form-note-gap)" />
-                  <FormNote v-if="form.cc_session_anomaly" :text="t('app.security.policies.human.ccSessionTip')" />
-                </el-form-item>
-                <!-- 或关系口径覆盖三个条件，不属于单个字段：本分区唯一说明块，放在字段之后 -->
+                <!-- 或关系口径覆盖全部条件，不属于单个字段：本分区唯一说明块，放在字段之后 -->
                 <FormNote block><p>{{ t('app.security.policies.human.ccEvalTip') }}</p></FormNote>
               </template>
               <!-- 分区 3 · 触发后动作：三档单选（与「防护模式」正交）；验证方式降为

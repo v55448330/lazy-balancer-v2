@@ -83,6 +83,14 @@ test('词条：下限与次数说明参数化，禁止写死 ≥20', () => {
   }
 })
 
+test('说明文案在调用点传入样本下限参数（占位符不得渲染为空）', () => {
+  const src = code('src/views/security/SecurityPolicies.vue')
+  assert.match(src, /cc4xxTip', \{ min: form\.cc_min_requests \}/, '4xx 比例说明必须传 min 参数')
+  assert.match(src, /ccSessionTip', \{ min: form\.cc_min_requests \}/, '会话异常说明必须传 min 参数')
+  // 判别自检：调用点漏传参数时本断言必须红
+  assert.doesNotMatch(src.replace(/form\.cc_min_requests/g, 'form.cc_min_requests_x'), /cc4xxTip', \{ min: form\.cc_min_requests \}/)
+})
+
 test('保存载荷：stage2 携带两字段；非 stage2 不下发', () => {
   const carried = buildPolicyPayload(base({ policyType: 'stage2', ccMinRequests: 7, cc4xxCount: 9 }))
   assert.equal(carried.cc_min_requests, 7)
