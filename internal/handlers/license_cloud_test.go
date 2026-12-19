@@ -192,6 +192,9 @@ func TestLicense_sync_refusesBeforeTouchingCloudWhenUnavailable(t *testing.T) {
 	}
 
 	rec.token = "tok-1"
+	if err := services.SetCloudOptIn(true); err != nil {
+		t.Fatal(err)
+	}
 	useServicesCloud(t, cloud.server.URL, "")
 	code, _, message = licenseCall(t, router, http.MethodPost, "/api/v1/license/sync", "")
 	if code != http.StatusConflict || message[0] != "license.manifestKeyMissing" {
@@ -215,6 +218,9 @@ func TestLicense_sync_refusesBeforeTouchingCloudWhenUnavailable(t *testing.T) {
 func TestLicense_sync_installsPacksAndFeedThenReloadsOnlyWhenSomethingChanged(t *testing.T) {
 	router, _, rec := setupLicenseTest(t)
 	rec.token = "tok-1"
+	if err := services.SetCloudOptIn(true); err != nil {
+		t.Fatal(err)
+	}
 	private, public := signingKeyForHandlers(t)
 	cloud := newCloudContentFake(t, signedFeedForHandlers(t, private))
 	useServicesCloud(t, cloud.server.URL, public)
@@ -299,6 +305,9 @@ func TestLicense_sync_separatesUnreachableRejectionAndUntrustedContent(t *testin
 	t.Run("情报库验签不过", func(t *testing.T) {
 		router, _, rec := setupLicenseTest(t)
 		rec.token = "tok-1"
+		if err := services.SetCloudOptIn(true); err != nil {
+			t.Fatal(err)
+		}
 		raw := signedFeedForHandlers(t, private)
 		var asMap map[string]any
 		_ = json.Unmarshal(raw, &asMap)
@@ -330,6 +339,9 @@ func TestLicense_crowdTelemetry_optInRequiresLicenseAndWritesNodeLocalChoice(t *
 
 	entitlement.SetProvider(rec)
 	rec.token = "tok-1"
+	if err := services.SetCloudOptIn(true); err != nil {
+		t.Fatal(err)
+	}
 
 	// 开启必须带当前版本的授权文本：缺版本或版本不符都 400，且不得留下同意记录。
 	for _, body := range []string{`{"opt_in":true}`, `{"opt_in":true,"consent_version":"v0"}`} {

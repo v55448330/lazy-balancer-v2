@@ -12,7 +12,7 @@ func TestRunCloudBackupTask_requiresExplicitRecoveryKeyGeneration(t *testing.T) 
 	newTaskLogDir(t)
 	cloud := &cloudBackupCloud{uploads: map[string]*backupUploadRecord{}, stored: map[string][]byte{}}
 	useCloudBackupCloud(t, cloud)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	SetCloudBackupDataDir(t.TempDir())
 	t.Cleanup(func() { SetCloudBackupDataDir("") })
 	exporterCalls := 0

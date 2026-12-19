@@ -54,8 +54,12 @@ func (h *Handlers) UpdateSecurityPolicyRulePacks(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.rulePackRefsInvalid", err.Error()))
 		return
 	}
-	// 清空永远允许（停用授权后不留死配置）；非空选择需要专业版。
+	// 清空永远允许（停用授权后不留死配置）；非空选择需要专业版且云服务未被开关关住。
 	if len(selections) > 0 && !services.RulePackFeatureEnabled() {
+		if !services.CloudServicesUsable() {
+			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudServicesOff"))
+			return
+		}
 		c.JSON(http.StatusForbidden, apimsg.Envelope(http.StatusForbidden, "security.rulePackProFeatureRequired"))
 		return
 	}

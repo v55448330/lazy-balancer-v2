@@ -88,6 +88,10 @@ func respondTaskTriggerAdmissionError(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.contentUpdateExpired"))
 		return
 	}
+	if errors.Is(err, services.ErrCloudServicesDisabled) {
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudServicesOff"))
+		return
+	}
 	if errors.Is(err, services.ErrTaskNotEntitled) {
 		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.taskUnavailable"))
 		return
@@ -212,6 +216,12 @@ func rejectSystemTaskStart(c *gin.Context, te *taskengine.Engine, id string, pre
 	}
 	if te.IsStopped() {
 		respondTaskEngineStopped(c)
+		return
+	}
+	// StartLoopIf 只因准入回调返回 false 而失败：把真实准入原因交给统一映射
+	// （授权不含该能力 / 云服务已关闭 / 内容冻结各有稳定键）。
+	if admissionErr := services.CheckTaskEntitlement(id); admissionErr != nil {
+		respondTaskTriggerAdmissionError(c, admissionErr)
 		return
 	}
 	respondTaskTriggerAdmissionError(c, services.ErrTaskNotEntitled)

@@ -14,6 +14,7 @@ import (
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
+	"lazy-balancer-v2/internal/services"
 )
 
 func seedRulePackPolicy(t *testing.T, name, policyType string) int64 {
@@ -57,6 +58,10 @@ func useProEntitlementForRulePacks(t *testing.T) {
 	rec := &recordingEntitlement{fingerprint: "fp:test", token: "tok-1"}
 	entitlement.SetProvider(rec)
 	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
+	// 持云端凭据的在线节点：商业规则包进入策略以云服务已开启为前提。
+	if err := services.SetCloudOptIn(true); err != nil {
+		t.Fatalf("enable cloud services: %v", err)
+	}
 }
 
 func TestUpdateSecurityPolicyRulePacks_writesSelectionBumpsClusterVersionAndFeedsDetail(t *testing.T) {

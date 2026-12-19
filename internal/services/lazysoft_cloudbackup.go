@@ -137,6 +137,10 @@ func SetCloudBackupSettings(enabled bool, intervalHours, keep int) error {
 	if keep < 7 || keep > 90 {
 		return fmt.Errorf("云端保留份数 %d 不合法", keep)
 	}
+	// 云服务关闭期间不允许打开云备份：界面置灰之外的服务层纵深门。
+	if enabled && !cloudServicesUsable() {
+		return ErrCloudServicesDisabled
+	}
 	database := db.GetDB()
 	if database == nil {
 		return errors.New("数据库未初始化")
@@ -159,10 +163,10 @@ func CloudBackupEnabledState() (enabled, known bool) {
 }
 
 func cloudBackupLicensed() bool {
-	return entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && strings.TrimSpace(entitlement.AgentToken()) != ""
+	return CloudOptIn() && entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && strings.TrimSpace(entitlement.AgentToken()) != ""
 }
 
-// CloudBackupLicensed 当前节点能否使用云备份（授权含云端能力且有节点凭据）。
+// CloudBackupLicensed 当前节点能否使用云备份（云服务已开启、授权含云端能力且有节点凭据）。
 func CloudBackupLicensed() bool { return cloudBackupLicensed() }
 
 // ListCloudBackups 列出本租户在云端的备份（只有元数据，云端不持有明文）。

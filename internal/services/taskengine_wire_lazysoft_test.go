@@ -330,7 +330,7 @@ func TestExecuteCloudCommand_syncAndCheckCommands(t *testing.T) {
 
 func TestExecuteCloudCommand_catalog(t *testing.T) {
 	setupIsolatedDB(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	host := &fakeCloudCommandHost{snapshot: CloudHostSnapshot{Version: "v2.4.6", NodeName: "edge-1", UptimeSec: 42, CPUPercent: 3.5}}
 	useFakeCloudHost(t, host)
 	ctx := context.Background()

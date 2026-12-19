@@ -621,10 +621,11 @@ func IsThreatSystemListName(listName string) bool {
 // 复位，由名单装载路径置位）——降级说明据此只在真正引用时才出现。
 var commercialReferenceSeen atomic.Bool
 
-// commercialReferenceRenderable 商业地址库的分级此刻能否进入渲染：有授权，且内存盘
-// 已挂载（含商业网段的策略名单投影只写内存盘）。
+// commercialReferenceRenderable 商业地址库的分级此刻能否进入渲染：云服务内容生效、有授权，
+// 且内存盘已挂载（含商业网段的策略名单投影只写内存盘）。云服务关闭后已落盘的地址库
+// 保留，但不再进入渲染。
 func commercialReferenceRenderable() bool {
-	return entitlement.FeatureEnabled(entitlement.FeatureCommercialIP) && CommercialAddressStorageReady()
+	return cloudServicesUsable() && entitlement.FeatureEnabled(entitlement.FeatureCommercialIP) && CommercialAddressStorageReady()
 }
 
 // commercialContentServed 自本次全量渲染开始以来，名单装载路径是否真的供出过商业条目

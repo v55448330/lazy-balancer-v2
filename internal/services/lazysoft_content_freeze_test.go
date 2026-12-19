@@ -17,7 +17,7 @@ import (
 func TestLazySoftContentEnabled_frozenWhenUpdateServiceExpired(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
 	provider := &lazysoftFakeProvider{token: "tok-1"}
-	useLazySoftFakeProvider(t, provider)
+	useLazySoftOnlineNode(t, provider)
 
 	// Given: 授权有效、更新服务未到期
 	if !lazySoftContentEnabled(entitlement.FeatureCommercialWAF) || !lazySoftContentEnabled(entitlement.FeatureCommercialIP) {

@@ -19,7 +19,7 @@ func TestManagedDefenseAutoUpdate_scheduledTaskSkipsDisabledSources(t *testing.T
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
 	provider := &lazysoftFakeProvider{token: "tok-1"}
-	useLazySoftFakeProvider(t, provider)
+	useLazySoftOnlineNode(t, provider)
 	private, public := lazySoftSigningKeyForTest(t)
 	signed := signedIPFeedForTest(t, private, sampleIPFeed())
 	var packRequests atomic.Int32
@@ -116,7 +116,7 @@ func TestRulePackUpdateTask_manualTriggerBypassesSourceFlags(t *testing.T) {
 	te := newWireTestEngine(t)
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	private, public := lazySoftSigningKeyForTest(t)
 	signed := signedIPFeedForTest(t, private, sampleIPFeed())
 	var packRequests atomic.Int32
@@ -188,7 +188,7 @@ func TestRulePackUpdateTask_scheduledRunPropagatesFlagReadFailure(t *testing.T) 
 
 func TestSyncLazySoftContent_skippedSourcesPreserveErrors(t *testing.T) {
 	setupIsolatedDB(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	if err := SetManagedDefenseAutoUpdate("rule_packs", false); err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestSyncLazySoftContent_skippedSourcesPreserveErrors(t *testing.T) {
 
 func TestSyncLazySoftContent_bothDisabledStillRetriesPendingReload(t *testing.T) {
 	setupIsolatedDB(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	if err := SetManagedDefenseAutoUpdate("rule_packs", false); err != nil {
 		t.Fatal(err)
 	}

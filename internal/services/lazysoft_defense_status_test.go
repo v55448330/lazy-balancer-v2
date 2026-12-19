@@ -19,7 +19,7 @@ func TestSyncLazySoftContent_retriesPendingRulePackReload(t *testing.T) {
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
 	provider := &lazysoftFakeProvider{token: "tok-1"}
-	useLazySoftFakeProvider(t, provider)
+	useLazySoftOnlineNode(t, provider)
 	private, public := lazySoftSigningKeyForTest(t)
 	feed := sampleIPFeed()
 	signed := signedIPFeedForTest(t, private, feed)
@@ -81,7 +81,7 @@ func TestSyncLazySoftContent_independentErrorsAndLastKnownGood(t *testing.T) {
 		token: "tok-1", instErr: errors.New("invalid new pack"),
 		catalog: []entitlement.RulePackInfo{{PackID: "pack-a", Version: "2026.12.01"}},
 	}
-	useLazySoftFakeProvider(t, provider)
+	useLazySoftOnlineNode(t, provider)
 	feedV1 := sampleIPFeed()
 	if _, err := applyCommercialIPFeed(&feedV1); err != nil {
 		t.Fatal(err)

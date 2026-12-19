@@ -28,6 +28,9 @@ func registerCloudBackupRoutes(router *gin.Engine, h *Handlers) {
 func TestLicense_crowdConsent_reportsTextVersionAndRecord(t *testing.T) {
 	router, _, rec := setupLicenseTest(t)
 	rec.token = "tok-1"
+	if err := services.SetCloudOptIn(true); err != nil {
+		t.Fatal(err)
+	}
 	registerCloudBackupRoutes(router, nil)
 
 	code, data, message := licenseCall(t, router, http.MethodGet, "/api/v1/license/crowd-consent", "")
@@ -48,6 +51,9 @@ func TestLicense_crowdConsent_reportsTextVersionAndRecord(t *testing.T) {
 func TestCloudBackup_settingsRoundTripAndGates(t *testing.T) {
 	router, _, rec := setupLicenseTest(t)
 	rec.token = "tok-1"
+	if err := services.SetCloudOptIn(true); err != nil {
+		t.Fatal(err)
+	}
 	registerCloudBackupRoutes(router, nil)
 
 	// Given: 默认关闭、间隔 24 小时、保留 14 份；没有可达云端时列表带稳定错误键
@@ -84,6 +90,9 @@ func TestCloudBackup_settingsRoundTripAndGates(t *testing.T) {
 func TestCloudBackup_recoveryKeyReturnedOnlyWhenCreated(t *testing.T) {
 	router, h, rec := setupLicenseTest(t)
 	rec.token = "tok-1"
+	if err := services.SetCloudOptIn(true); err != nil {
+		t.Fatal(err)
+	}
 	registerCloudBackupRoutes(router, h)
 
 	// 云端替身：首次没有租户密钥，上传后原样回显收到的公钥

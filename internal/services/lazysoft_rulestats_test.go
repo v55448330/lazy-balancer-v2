@@ -102,7 +102,7 @@ func TestRecordRuleFalsePositive_countsPerRuleAndDay(t *testing.T) {
 
 func TestCloudHeartbeatMetrics_carriesRuleHitsCrowdStateAndSlaves(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1", catalog: commercialCatalogForStats})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1", catalog: commercialCatalogForStats})
 	if err := ConsentCrowdTelemetry("zh-CN"); err != nil {
 		t.Fatal(err)
 	}

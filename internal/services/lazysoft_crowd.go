@@ -65,10 +65,10 @@ func crowdTelemetryLicensed() bool {
 	return entitlement.FeatureEnabled(entitlement.FeatureCrowdTelemetry)
 }
 
-// crowdTelemetryEligible 授权含该特性、节点有云端凭据、机器指纹可取（上报者
-// 身份由指纹散列得到）。
+// crowdTelemetryEligible 云服务已开启、授权含该特性、节点有云端凭据、机器指纹可取
+// （上报者身份由指纹散列得到）。
 func crowdTelemetryEligible() bool {
-	return crowdTelemetryLicensed() &&
+	return CloudOptIn() && crowdTelemetryLicensed() &&
 		strings.TrimSpace(entitlement.AgentToken()) != "" &&
 		strings.TrimSpace(entitlement.Fingerprint()) != ""
 }

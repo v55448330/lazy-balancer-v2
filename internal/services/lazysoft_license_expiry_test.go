@@ -212,7 +212,7 @@ func TestRunLicenseExpiryCheckTask_hardExpiryReloadsWithoutCommercialRules(t *te
 	provider := &lazysoftFakeProvider{token: "tok-1", includes: func(selection entitlement.RulePackSelection) ([]string, error) {
 		return []string{"Include /lbpro/" + selection.PackID + "@2026.12.14/rules.conf"}, nil
 	}}
-	useLazySoftFakeProvider(t, provider)
+	useLazySoftOnlineNode(t, provider)
 	EntitlementChanged() // 建立在位 Pro 基线；此时尚未注册重载探针。
 	policy := GetSecurityPolicyForRule("lb_expiry_pack")
 	before := mustDirectives(BuildCorazaDirectives(policy, nil, "", false, 0, "lb_expiry_pack"))

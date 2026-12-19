@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"slices"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
@@ -32,7 +33,33 @@ func IsMandatorySafetyTask(id string) bool { return id == LicenseExpiryCheckTask
 // 映射稳定消息键，不能依赖任务体各自返回的云端/本地错误文本。
 var ErrTaskNotEntitled = errors.New("当前授权不包含该任务所需能力")
 
-func entitlementTaskDriverEnabled(provider entitlement.Provider, driver entitlementTaskDriver) bool {
+// cloudDependentTaskIDs 依赖本节点云服务的任务。云服务是它们共同的前置条件：关闭后
+// 一律不得执行、不得手动拉起，调度由对账收起（不写用户偏好）。
+var cloudDependentTaskIDs = []string{
+	CloudAgentTaskID, RulePackUpdateTaskID, CrowdTelemetryTaskID, CloudBackupTaskID,
+	RuleStatsReportTaskID, ReleaseCheckTaskID,
+}
+
+func cloudDependentTask(id string) bool { return slices.Contains(cloudDependentTaskIDs, id) }
+
+// cloudTasksScheduleOn 此刻调度开着的云任务：关闭云服务时只有它们需要在任务日志里留痕。
+func cloudTasksScheduleOn() []string {
+	te := TaskEngine()
+	if te == nil {
+		return nil
+	}
+	var ids []string
+	for _, id := range cloudDependentTaskIDs {
+		if meta, ok := te.Lookup(id); ok && meta.LoopOn {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// licenseCoversDriver 授权本身是否覆盖该驱动任务（不看云服务开关）：准入错误的原因
+// 要分清「授权不含该能力」与「云服务已关闭」。
+func licenseCoversDriver(provider entitlement.Provider, driver entitlementTaskDriver) bool {
 	if !provider.Status().Active {
 		return false
 	}
@@ -47,19 +74,30 @@ func entitlementTaskDriverEnabled(provider entitlement.Provider, driver entitlem
 	return false
 }
 
+// entitlementTaskDriverEnabled 驱动任务可调度的条件：授权覆盖，且云服务未被开关关住
+// （三个驱动任务都经云端工作）。
+func entitlementTaskDriverEnabled(provider entitlement.Provider, driver entitlementTaskDriver) bool {
+	return cloudServicesUsable() && licenseCoversDriver(provider, driver)
+}
+
 // CheckTaskEntitlement 对手动 Trigger/Start 与自动对账使用同一授权判据；
 // 非授权驱动任务不受此门影响。
 func CheckTaskEntitlement(id string) error {
 	if id == RulePackUpdateTaskID && lazySoftContentFrozen() {
 		return ErrLazySoftContentFrozen
 	}
-	if id == CloudAgentTaskID && !cloudAgentEligible() {
+	if id == CloudAgentTaskID && !cloudAgentCredentialsReady() {
 		return ErrTaskNotEntitled
 	}
 	for _, driver := range entitlementTaskDrivers {
-		if driver.id == id && !entitlementTaskDriverEnabled(entitlement.Current(), driver) {
+		if driver.id == id && !licenseCoversDriver(entitlement.Current(), driver) {
 			return ErrTaskNotEntitled
 		}
+	}
+	// 未获授权的原因优先（社区版节点说「授权不含该能力」比「云服务已关闭」准确）；
+	// 有授权但本节点关闭了云服务时，统一以稳定错误说明原因。
+	if cloudDependentTask(id) && !cloudServicesUsable() {
+		return ErrCloudServicesDisabled
 	}
 	return nil
 }
@@ -68,8 +106,13 @@ func CheckTaskEntitlement(id string) error {
 // 代码入口直跑或自动对账尚未收敛时，仍不得触达云端；引擎会落真实 skipped 行。
 func withEntitlementTaskAdmission(id string, run func(taskengine.RunContext) error) func(taskengine.RunContext) error {
 	return func(rc taskengine.RunContext) error {
-		if CheckTaskEntitlement(id) != nil {
-			TaskLogfContext(rc.Ctx, id, "admission", "当前授权不包含该任务所需能力，本轮跳过")
+		err := CheckTaskEntitlement(id)
+		if err != nil {
+			if errors.Is(err, ErrCloudServicesDisabled) {
+				TaskLogfContext(rc.Ctx, id, "admission", "云服务已关闭，任务已停止")
+			} else {
+				TaskLogfContext(rc.Ctx, id, "admission", "当前授权不包含该任务所需能力，本轮跳过")
+			}
 			return taskengine.ErrTaskSkipped
 		}
 		return run(rc)
@@ -167,7 +210,8 @@ func EntitlementChanged() {
 	if database := db.GetDB(); database != nil {
 		clusterSnapshotCaches.Delete(database)
 	}
-	reloadRequired := observeLicenseRuntimeTransition()
+	// 云服务开关改变了受保护内容的渲染面而重下发未成功时，同样借这次对齐补发。
+	reloadRequired := observeLicenseRuntimeTransition() || takeCloudRenderReloadPending()
 	commercialIP := entitlement.FeatureEnabled(entitlement.FeatureCommercialIP)
 	SyncEntitlementTaskDrivers()
 	SyncBusinessTaskDrivers()

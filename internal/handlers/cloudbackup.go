@@ -71,6 +71,15 @@ func (h *Handlers) CloudBackupSettings(c *gin.Context) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: data})
 }
 
+// cloudBackupUnavailableKey 云备份不可用的稳定键：云服务被开关关住时说明真实原因，
+// 其余情形才是授权或节点条件不具备（未激活、离线授权没有云端凭据）。
+func cloudBackupUnavailableKey() string {
+	if !services.CloudServicesUsable() {
+		return "license.cloudServicesOff"
+	}
+	return "cloudbackup.notLicensed"
+}
+
 // UpdateCloudBackupSettings PUT /settings/cloud-backup（admin，主节点）：只改请求里出现的字段。
 func (h *Handlers) UpdateCloudBackupSettings(c *gin.Context) {
 	if !requireMasterNode(c) {
@@ -103,7 +112,7 @@ func (h *Handlers) UpdateCloudBackupSettings(c *gin.Context) {
 		keep = *req.Keep
 	}
 	if enabled && !services.CloudBackupLicensed() {
-		c.JSON(http.StatusConflict, apimsg.Envelope(409, "cloudbackup.notLicensed"))
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, cloudBackupUnavailableKey()))
 		return
 	}
 	if err := services.SetCloudBackupSettings(enabled, intervalHours, keep); err != nil {
@@ -124,7 +133,7 @@ func (h *Handlers) RunCloudBackupNow(c *gin.Context) {
 		return
 	}
 	if !services.CloudBackupLicensed() {
-		c.JSON(http.StatusConflict, apimsg.Envelope(409, "cloudbackup.notLicensed"))
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, cloudBackupUnavailableKey()))
 		return
 	}
 	te := services.TaskEngine()
@@ -157,7 +166,7 @@ func (h *Handlers) CloudBackupRecoveryKey(c *gin.Context) {
 		return
 	}
 	if !services.CloudBackupLicensed() {
-		c.JSON(http.StatusConflict, apimsg.Envelope(409, "cloudbackup.notLicensed"))
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, cloudBackupUnavailableKey()))
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), cloudBackupCloudTimeout)

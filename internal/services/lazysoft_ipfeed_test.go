@@ -147,6 +147,17 @@ func useLazySoftFakeProvider(t *testing.T, provider *lazysoftFakeProvider) {
 	})
 }
 
+// useLazySoftOnlineNode 在线专业版节点夹具：持云端凭据且已开启云服务。云服务是在线节点使用
+// 云端功能（内容同步与引用、云备份、威胁数据共享、统计上报、版本检查）的前置条件，这些
+// 功能的用例从「云服务已开启」出发；开关自身与离线授权的用例仍用 useLazySoftFakeProvider。
+func useLazySoftOnlineNode(t *testing.T, provider *lazysoftFakeProvider) {
+	t.Helper()
+	useLazySoftFakeProvider(t, provider)
+	if err := SetCloudOptIn(true); err != nil {
+		t.Fatalf("enable cloud services: %v", err)
+	}
+}
+
 func lazySoftSigningKeyForTest(t *testing.T) (ed25519.PrivateKey, string) {
 	t.Helper()
 	public, private, err := ed25519.GenerateKey(rand.Reader)
@@ -608,7 +619,7 @@ func TestEntitlementChanged_communityPurgesCommercialFeedButKeepsPolicyValid(t *
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
 	provider := &lazysoftFakeProvider{token: "tok-1"}
-	useLazySoftFakeProvider(t, provider)
+	useLazySoftOnlineNode(t, provider)
 	EntitlementChanged() // 先建立在位 Pro 基线，后面的 downgrade 才是真实过渡。
 	feed := sampleIPFeed()
 	if _, err := applyCommercialIPFeed(&feed); err != nil {

@@ -54,7 +54,11 @@ func (h *Handlers) ListBuiltinThreatLists(c *gin.Context) {
 	// 有授权、有数据，但内存盘未挂载：名单暂时不能引用——下发语言无关的原因标识，
 	// 展示文案归前端词条。
 	blockedReason := ""
-	if licensed && installed && !services.CommercialAddressStorageReady() {
+	switch {
+	case licensed && installed && !services.CloudServicesUsable():
+		// 有授权、有数据，但本节点关闭了云服务：已安装的地址库不再进入策略。
+		blockedReason = services.CommercialAddressBlockedCloudServicesOff
+	case licensed && installed && !services.CommercialAddressStorageReady():
 		blockedReason = services.CommercialAddressBlockedRAMDiskMissing
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{

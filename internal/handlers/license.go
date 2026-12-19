@@ -199,9 +199,13 @@ func (h *Handlers) licenseStatusData() gin.H {
 	if packs == nil {
 		packs = []entitlement.RulePackInfo{}
 	}
+	// 云备份开关只读本地设置（不触发云端列表请求）：关闭云服务的确认弹框据此列出受影响项。
+	cloudBackupEnabled, _, _, _ := services.CloudBackupSettings()
 	return gin.H{
 		"status":                  licenseStatusView{Status: status, FeatureCatalog: entitlement.FeatureCatalog()},
 		"cloud_opt_in":            services.CloudOptIn(),
+		"cloud_services_usable":   services.CloudServicesUsable(),
+		"cloud_backup_enabled":    cloudBackupEnabled,
 		"cloud_connection":        services.CloudConnection(),
 		"crowd_telemetry":         services.CrowdTelemetryStatus(),
 		"ip_feed":                 feed,
@@ -237,6 +241,11 @@ func (h *Handlers) LicenseCloudOptIn(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
 		return
 	}
+	// 关闭云服务会一并收拢依赖它的开关：审计详情如实记下其中原本开着的，便于事后核对。
+	var turnedOff []string
+	if !req.Enabled {
+		turnedOff = services.CloudDependentsOn()
+	}
 	var err error
 	if req.Enabled {
 		err = services.ConsentCloudOptIn(req.ConsentVersion, req.Locale)
@@ -255,6 +264,9 @@ func (h *Handlers) LicenseCloudOptIn(c *gin.Context) {
 		return
 	}
 	detail := "云端服务：关闭"
+	if len(turnedOff) > 0 {
+		detail += "（同时关闭：" + strings.Join(turnedOff, "、") + "）"
+	}
 	if req.Enabled {
 		detail = "云端服务：开启"
 	}
@@ -286,7 +298,9 @@ func (h *Handlers) LicenseManagedDefenseAutoUpdate(c *gin.Context) {
 		return
 	}
 	if err := services.SetManagedDefenseAutoUpdate(req.Source, *req.AutoUpdate); err != nil {
-		if errors.Is(err, services.ErrManagedDefenseInvalidSource) {
+		if errors.Is(err, services.ErrCloudServicesDisabled) {
+			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudServicesOff"))
+		} else if errors.Is(err, services.ErrManagedDefenseInvalidSource) {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
 		} else {
 			c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "common.serverInternalError"))
@@ -343,6 +357,8 @@ func (h *Handlers) respondLicenseSyncError(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.contentUpdateExpired"))
 	case errors.Is(err, services.ErrTaskNotEntitled):
 		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.taskUnavailable"))
+	case errors.Is(err, services.ErrCloudServicesDisabled):
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudServicesOff"))
 	default:
 		var cloudErr *services.LazySoftCloudError
 		if errors.As(err, &cloudErr) && cloudErr.Status < http.StatusInternalServerError {
@@ -390,6 +406,11 @@ func (h *Handlers) LicenseCrowdTelemetry(c *gin.Context) {
 		return
 	}
 	if req.OptIn && !services.CrowdTelemetryEligible() {
+		// 云服务被开关关住时说明真实原因；其余情形才是授权或节点条件不具备。
+		if !services.CloudServicesUsable() {
+			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudServicesOff"))
+			return
+		}
 		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.crowdTelemetryUnavailable"))
 		return
 	}

@@ -300,7 +300,7 @@ func TestRunCloudBackupTask_sealsUploadsAndRecordsState(t *testing.T) {
 	newTaskLogDir(t)
 	cloud := &cloudBackupCloud{uploads: map[string]*backupUploadRecord{}, stored: map[string][]byte{}}
 	useCloudBackupCloud(t, cloud)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	dir := t.TempDir()
 	SetCloudBackupDataDir(dir)
 	t.Cleanup(func() { SetCloudBackupDataDir("") })
@@ -377,7 +377,7 @@ func TestRunCloudBackupTask_skipsWhenDisabledCommunityOrFrozen(t *testing.T) {
 		t.Fatal("社区版应跳过")
 	}
 	// When: 专业版但内容冻结不影响备份（备份不是云端下发的內容）
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1", frozen: true})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1", frozen: true})
 	SetCloudBackupDataDir(t.TempDir())
 	if _, created, err := EnsureTenantKey(context.Background()); err != nil || !created {
 		t.Fatalf("explicit tenant-key setup: created=%v err=%v", created, err)
@@ -394,7 +394,7 @@ func TestRunCloudBackupTask_quotaErrorIsReportedWithStableKey(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
 	cloud := &cloudBackupCloud{uploads: map[string]*backupUploadRecord{}, stored: map[string][]byte{}, status: http.StatusRequestEntityTooLarge}
 	useCloudBackupCloud(t, cloud)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	SetCloudBackupDataDir(t.TempDir())
 	t.Cleanup(func() { SetCloudBackupDataDir("") })
 	SetCloudBackupExporter(func(context.Context) ([]byte, []string, error) { return []byte("x"), nil, nil })

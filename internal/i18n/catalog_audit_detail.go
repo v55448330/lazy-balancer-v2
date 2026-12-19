@@ -387,6 +387,7 @@ func init() {
 	Register("audit.sourceAutoban", "来源：自动封禁名单")
 	Register("audit.sourceCaCooldown", "来源：CA 冷却结束")
 	Register("audit.sourceCertificateIssued", "来源：证书签发")
+	Register("audit.sourceCloudServices", "来源：云服务开关")
 	Register("audit.sourceConfigImport", "来源：配置导入")
 	Register("audit.sourceCrawlerbotUpdate", "来源：爬虫地址库更新")
 	Register("audit.sourceCrsUpdate", "来源：CRS 规则库更新")

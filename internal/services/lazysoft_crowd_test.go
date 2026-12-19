@@ -77,7 +77,7 @@ func insertSecurityEventForCrowd(t *testing.T, clientIP, eventType, action, rule
 
 func TestCrowdTelemetry_offByDefaultEvenWhenLicensed(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 
 	state := CrowdTelemetryStatus()
 	if state.OptIn || !state.Licensed || !state.Eligible {
@@ -91,7 +91,7 @@ func TestCrowdTelemetry_offByDefaultEvenWhenLicensed(t *testing.T) {
 // 自愿那一刻才起算：同意之前的历史拦截不上报（不追溯）。
 func TestSetCrowdTelemetryOptIn_armsWatermarkAtConsentMoment(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	insertSecurityEventForCrowd(t, "203.0.113.7", "waf", "blocked", "949110", "/before")
 
 	if err := SetCrowdTelemetryOptIn(true); err != nil {
@@ -124,7 +124,7 @@ func TestSetCrowdTelemetryOptIn_armsWatermarkAtConsentMoment(t *testing.T) {
 func TestRunCrowdTelemetryReport_reportsOnlyPostConsentBlockedPublicIPsWithMinimalFields(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
 	provider := &lazysoftFakeProvider{token: "tok-1"}
-	useLazySoftFakeProvider(t, provider)
+	useLazySoftOnlineNode(t, provider)
 	capture := &crowdCapture{}
 	server := httptest.NewServer(http.HandlerFunc(capture.handler))
 	defer server.Close()
@@ -216,7 +216,7 @@ func TestRunCrowdTelemetryReport_reportsOnlyPostConsentBlockedPublicIPsWithMinim
 // 云端失败：水位不前进，下一轮把同一批补报上去。
 func TestRunCrowdTelemetryReport_cloudFailureKeepsWatermarkForRetry(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	capture := &crowdCapture{status: http.StatusInternalServerError}
 	server := httptest.NewServer(http.HandlerFunc(capture.handler))
 	defer server.Close()
@@ -249,7 +249,7 @@ func TestRunCrowdTelemetryReport_cloudFailureKeepsWatermarkForRetry(t *testing.T
 // 积压超过单批上限：分批上报，合并后一条不少、一条不重。
 func TestRunCrowdTelemetryReport_largeBacklogIsReportedInBatches(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	capture := &crowdCapture{}
 	server := httptest.NewServer(http.HandlerFunc(capture.handler))
 	defer server.Close()

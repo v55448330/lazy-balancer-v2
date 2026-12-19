@@ -16,7 +16,7 @@ func TestEntitlementTaskDrivers_managedDefenseRequiresExplicitScheduling(t *test
 
 	for range 2 {
 		SyncEntitlementTaskDrivers()
-		useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+		useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 		SyncEntitlementTaskDrivers()
 		if meta, ok := te.Lookup(RulePackUpdateTaskID); !ok || meta.LoopOn {
 			t.Fatalf("仅安装或激活不得自动开启托管防护更新: ok=%v meta=%+v", ok, meta)
@@ -29,13 +29,13 @@ func TestEntitlementTaskDrivers_managedDefenseRequiresExplicitScheduling(t *test
 		t.Fatal(err)
 	}
 	te.StartLoop(RulePackUpdateTaskID)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	entitlement.SetProvider(nil)
 	SyncEntitlementTaskDrivers()
 	if meta, _ := te.Lookup(RulePackUpdateTaskID); meta.LoopOn {
 		t.Fatal("失权必须停止用户已开启的托管防护更新")
 	}
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	SyncEntitlementTaskDrivers()
 	if meta, _ := te.Lookup(RulePackUpdateTaskID); !meta.LoopOn {
 		t.Fatal("复权应恢复用户显式开启的调度")

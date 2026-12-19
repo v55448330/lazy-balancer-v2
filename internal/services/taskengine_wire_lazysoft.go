@@ -168,12 +168,24 @@ func currentLazySoftReloader() func() error {
 	return nil
 }
 
-// cloudAgentEligible 代理可连接的条件：有注入的运行体、授权含云端纳管、有凭据。
+// cloudAgentEligible 代理可连接的条件：本节点云服务已开启，且有注入的运行体、授权含
+// 云端纳管、有凭据。
 func cloudAgentEligible() bool {
-	hasCredentials := strings.TrimSpace(entitlement.AgentToken()) != "" ||
+	return CloudOptIn() && cloudAgentCredentialsReady()
+}
+
+// cloudCredentialsPresent 本节点是否持有云端凭据（代理令牌，或集群注册凭据）：持有即是
+// 在线节点，云服务开关对它才有意义。
+func cloudCredentialsPresent() bool {
+	return strings.TrimSpace(entitlement.AgentToken()) != "" ||
 		(strings.TrimSpace(entitlement.ClusterID()) != "" && strings.TrimSpace(entitlement.EnrollmentToken()) != "")
-	return currentCloudAgentRun() != nil && CloudOptIn() &&
-		entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && hasCredentials
+}
+
+// cloudAgentCredentialsReady 不看云服务开关的连接条件：有注入的运行体、授权含云端
+// 纳管、有凭据。准入错误据此区分「授权/凭据不足」与「云服务已关闭」。
+func cloudAgentCredentialsReady() bool {
+	return currentCloudAgentRun() != nil &&
+		entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && cloudCredentialsPresent()
 }
 
 // ---- 云端管理指令（目录=云端控制台 commandCatalog，九条）----
@@ -610,7 +622,7 @@ func watchCloudAgentEligibility(ctx context.Context, cancel context.CancelFunc) 
 // ---- 循环任务体 ----
 
 func lazySoftContentEnabled(feature string) bool {
-	return entitlement.FeatureEnabled(feature) && !lazySoftContentFrozen() && strings.TrimSpace(entitlement.AgentToken()) != ""
+	return cloudServicesUsable() && entitlement.FeatureEnabled(feature) && !lazySoftContentFrozen() && strings.TrimSpace(entitlement.AgentToken()) != ""
 }
 
 // lazySoftContentFrozen 内容冻结：永久授权的更新服务已到期——功能保留，但不再
@@ -727,6 +739,9 @@ func releaseStatusText() string {
 // 表不可读——fail-closed）时引擎整支跳过，任务不空转也不落运行记录；显式
 // 「立即更新」不经此门。
 func rulePackUpdateAutoUpdateEnabled() bool {
+	if !cloudServicesUsable() {
+		return false
+	}
 	rulePacksAuto, ipFeedAuto, err := managedDefenseAutoUpdateFlags()
 	if err != nil {
 		return false

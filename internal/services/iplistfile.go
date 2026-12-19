@@ -174,6 +174,10 @@ func SealedIPListDir() string { return sealedIPListDir() }
 // 数据，但内存盘未挂载。接口原样下发的语言无关标识，展示文案归前端词条。
 const CommercialAddressBlockedRAMDiskMissing = "ram_disk_missing"
 
+// CommercialAddressBlockedCloudServicesOff 引用名单不可选的原因标识：有授权、本地也有
+// 数据，但本节点关闭了云服务（已安装的地址库不再进入策略）。
+const CommercialAddressBlockedCloudServicesOff = "cloud_services_off"
+
 // CommercialAddressStorageReady 报告引用商业地址库的存储前提是否就绪：内存盘目录在位
 // 且确实是内存盘。未就绪时含商业网段的名单投影无处可写——界面据此禁用两级名单并
 // 说明原因，而不是让用户保存策略时才看到渲染被拒。

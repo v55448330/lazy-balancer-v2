@@ -307,7 +307,7 @@ func TestPolicyRulePackIncludeLines_resolvesCurrentCustomIPListEntries(t *testin
 	provider := &lazysoftFakeProvider{token: "tok-1", includes: func(selection entitlement.RulePackSelection) ([]string, error) {
 		return []string{"Include /lbpro/" + selection.PackID + "/rules.conf"}, nil
 	}}
-	useLazySoftFakeProvider(t, provider)
+	useLazySoftOnlineNode(t, provider)
 
 	lines, err := policyRulePackIncludeLines(int(policyID), "managed-list", database)
 	if err != nil || len(lines) != 1 {
@@ -381,7 +381,7 @@ func TestBuildCorazaDirectives_rulePackSelectionsComeOnlyFromProvider(t *testing
 		provider := &lazysoftFakeProvider{token: "tok-1", includes: func(selection entitlement.RulePackSelection) ([]string, error) {
 			return []string{"Include /lbpro/" + selection.PackID + "@2026.12.14/rules.conf"}, nil
 		}}
-		useLazySoftFakeProvider(t, provider)
+		useLazySoftOnlineNode(t, provider)
 		directives := render(t)
 		line := "Include /lbpro/pack-a@2026.12.14/rules.conf"
 		at := strings.Index(directives, line)
@@ -401,14 +401,14 @@ func TestBuildCorazaDirectives_rulePackSelectionsComeOnlyFromProvider(t *testing
 	})
 
 	t.Run("授权能力不出行（包未安装等）则零发射", func(t *testing.T) {
-		useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+		useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 		if strings.Contains(render(t), "/lbpro/") {
 			t.Fatal("授权能力未给行时不得凭空发射规则包指令")
 		}
 	})
 
 	t.Run("授权能力报错即渲染失败（fail-visible，不静默少规则）", func(t *testing.T) {
-		useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1", includes: func(entitlement.RulePackSelection) ([]string, error) {
+		useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1", includes: func(entitlement.RulePackSelection) ([]string, error) {
 			return nil, errors.New("rule pack not installed")
 		}})
 		if _, err := BuildCorazaDirectives(policy, nil, "", false, 0, "lb_test"); err == nil || !strings.Contains(err.Error(), "pack-policy") {
@@ -417,7 +417,7 @@ func TestBuildCorazaDirectives_rulePackSelectionsComeOnlyFromProvider(t *testing
 	})
 
 	t.Run("授权能力给出多行文本即拒绝（一行一条指令，防注入）", func(t *testing.T) {
-		useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1", includes: func(entitlement.RulePackSelection) ([]string, error) {
+		useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1", includes: func(entitlement.RulePackSelection) ([]string, error) {
 			return []string{"Include a.conf\nSecAction \"id:1,deny\""}, nil
 		}})
 		if _, err := BuildCorazaDirectives(policy, nil, "", false, 0, "lb_test"); err == nil {

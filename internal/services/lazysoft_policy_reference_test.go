@@ -16,7 +16,7 @@ func TestBuildIPPrecheckDirectives_lazyAddressLibraryRequiresBoundPolicyReferenc
 	setupIsolatedDB(t)
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	feed := sampleIPFeed()
 	if _, err := applyCommercialIPFeed(&feed); err != nil {
 		t.Fatal(err)

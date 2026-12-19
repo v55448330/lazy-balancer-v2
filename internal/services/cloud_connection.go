@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
@@ -12,6 +13,10 @@ import (
 
 // ErrCloudOptInUnavailable 当前授权不含云端纳管能力。
 var ErrCloudOptInUnavailable = errors.New("cloud management is not licensed")
+
+// ErrCloudServicesDisabled 本节点的云服务已关闭：一切依赖云端的功能（内容同步与引用、
+// 云备份、威胁数据共享、统计上报、版本检查、在线升级）都以这一个稳定错误拒绝。
+var ErrCloudServicesDisabled = errors.New("cloud services are disabled on this node")
 
 // ErrCloudConsentRequired 开启云服务前必须确认当前版本的隐私文本。
 var ErrCloudConsentRequired = errors.New("cloud privacy consent is required")
@@ -78,20 +83,25 @@ func CloudOptIn() bool {
 	return enabled == 1
 }
 
-// SetCloudOptIn 持久化本节点云端服务选择并唤醒既有 cloud-agent。开启只要求
+// SetCloudOptIn 持久化本节点云端服务选择，并让依赖它的调度与运行配置立即收敛。开启只要求
 // 当前授权含 cloud_mgmt；尚无 agent token 的节点会由同一代理走 enroll。
 func SetCloudOptIn(enabled bool) error {
 	if enabled && !entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) {
 		return ErrCloudOptInUnavailable
 	}
+	if !enabled {
+		return disableCloudServices()
+	}
+	renderableBefore := lazyContentRenderable()
 	database := db.GetDB()
 	if database == nil {
 		return errors.New("database is not initialized")
 	}
-	if _, err := database.Exec(`UPDATE lazysoft_crowd_state SET cloud_opt_in=? WHERE id=1`, boolToInt(enabled)); err != nil {
+	if _, err := database.Exec(`UPDATE lazysoft_crowd_state SET cloud_opt_in=1 WHERE id=1`); err != nil {
 		return err
 	}
 	cloudOptInChanged()
+	convergeCloudDependentConfig(renderableBefore)
 	return nil
 }
 
@@ -108,25 +118,137 @@ func ConsentCloudOptIn(consentVersion, locale string) error {
 	if database == nil {
 		return errors.New("database is not initialized")
 	}
+	renderableBefore := lazyContentRenderable()
 	if _, err := database.Exec(`UPDATE lazysoft_crowd_state SET cloud_opt_in=1, cloud_consent_version=?, cloud_consented_at=?, cloud_consent_locale=? WHERE id=1`,
 		CloudConsentTextVersion, time.Now().UTC().Format(crsTimeLayout), strings.TrimSpace(locale)); err != nil {
 		return err
 	}
 	cloudOptInChanged()
+	convergeCloudDependentConfig(renderableBefore)
 	return nil
 }
 
-// WithdrawCloudOptIn 立即停止云服务；历史确认记录保留用于展示与审计。
-func WithdrawCloudOptIn() error { return SetCloudOptIn(false) }
+// WithdrawCloudOptIn 关闭云服务：云备份、威胁数据共享与两类 Lazy 自动更新一并关闭
+// （间隔、份数与同意记录保留，重新开启后逐项重开）。历史确认记录保留用于展示与审计。
+func WithdrawCloudOptIn() error { return disableCloudServices() }
 
+// CloudDependentsOn 返回此刻开着的依赖开关（云备份、威胁数据共享、Lazy 规则库自动更新、
+// Lazy 地址库自动更新）。关闭云服务会把它们一并收拢；审计详情与确认弹框据此列出受影响项。
+func CloudDependentsOn() []string {
+	var on []string
+	if enabled, _, _, err := CloudBackupSettings(); err == nil && enabled {
+		on = append(on, "云备份")
+	}
+	if CrowdTelemetryStatus().OptIn {
+		on = append(on, "威胁数据共享")
+	}
+	if rulePacksAuto, ipFeedAuto, err := managedDefenseAutoUpdateFlags(); err == nil {
+		if rulePacksAuto {
+			on = append(on, "Lazy 规则库自动更新")
+		}
+		if ipFeedAuto {
+			on = append(on, "Lazy 地址库自动更新")
+		}
+	}
+	return on
+}
+
+// disableCloudServices 在一笔写入里关闭云服务与三个依赖开关：任一写入失败则整体不生效，
+// 不会出现「开关已关、云备份仍开着」或反过来的半截状态。
+func disableCloudServices() error {
+	database := db.GetDB()
+	if database == nil {
+		return errors.New("database is not initialized")
+	}
+	renderableBefore := lazyContentRenderable()
+	tx, err := database.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, query := range []string{
+		`UPDATE lazysoft_crowd_state SET cloud_opt_in=0, opt_in=0 WHERE id=1`,
+		`UPDATE global_config SET cloud_backup_enabled=0 WHERE id=1`,
+		`UPDATE lazysoft_ip_feed SET rule_packs_auto_update=0, ip_feed_auto_update=0 WHERE id=1`,
+	} {
+		if _, err := tx.Exec(query); err != nil {
+			return err
+		}
+	}
+	// Lazy 威胁库的定时更新开关同属「自动更新」：随云服务一并关闭并落为用户偏好，
+	// 重新开启云服务后不自动恢复（逐项重开）。
+	if err := upsertTaskLoopPref(tx, RulePackUpdateTaskID, false); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	scheduled := cloudTasksScheduleOn()
+	cloudOptInChanged()
+	for _, id := range scheduled {
+		if id == CloudAgentTaskID {
+			TaskLogf(id, "cloud", "云服务已关闭，云端连接已停止")
+			continue
+		}
+		TaskLogf(id, "cloud", "云服务已关闭，任务已停止")
+	}
+	convergeCloudDependentConfig(renderableBefore)
+	return nil
+}
+
+// cloudOptInChanged 云服务开关变化后的统一收敛：连接运行态复位；云端任务族按新状态对齐
+// 调度（自动类任务随开关恢复与停止，不写用户偏好）；代理任务重新评估连接条件。
 func cloudOptInChanged() {
 	cloudConnectionRuntime.Lock()
 	cloudConnectionRuntime.state = ""
 	cloudConnectionRuntime.connected = false
 	cloudConnectionRuntime.lastErrorKey = ""
 	cloudConnectionRuntime.Unlock()
-	SyncCloudAgentTaskDriver()
+	SyncEntitlementTaskDrivers()
+	SyncBusinessTaskDrivers()
 	WakeCloudAgent()
+}
+
+// cloudRenderReloadPending 云服务开关改变了受保护内容的渲染面，但配置重下发尚未成功；
+// 下一次授权运行态对齐（任务监控状态读取、授权到期检查）时重试。
+var cloudRenderReloadPending atomic.Bool
+
+// cloudServicesUsable 依赖云端的功能此刻是否不受云服务开关阻拦。在线节点（持有云端凭据）
+// 以本节点的开关为准：关闭后内容同步与引用、云备份、威胁数据共享、统计上报、版本检查
+// 一律停用。离线授权节点没有云端凭据，也没有可用的云服务开关——需要凭据的云功能本就
+// 不可用，离线授权包里的内容照常生效，版本清单是公开端点所以版本检查照常。
+func cloudServicesUsable() bool {
+	return CloudOptIn() || !cloudCredentialsPresent()
+}
+
+// CloudServicesUsable 依赖云端的功能此刻是否不受云服务开关阻拦（接口层的稳定键据此区分
+// 「云服务已关闭」与「授权不含该能力」）。
+func CloudServicesUsable() bool { return cloudServicesUsable() }
+
+// lazyContentRenderable 受保护内容此刻是否真的进入策略渲染（规则包或地址库任一可渲染）。
+func lazyContentRenderable() bool {
+	return RulePackFeatureEnabled() || commercialReferenceRenderable()
+}
+
+// takeCloudRenderReloadPending 取走「待重下发」标记。
+func takeCloudRenderReloadPending() bool { return cloudRenderReloadPending.CompareAndSwap(true, false) }
+
+// convergeCloudDependentConfig 云服务开关改变了渲染面时重下发配置：关闭后运行中的配置不得
+// 继续含 Lazy 规则与地址，重新开启后也不得等到下一次策略保存才恢复。失败不吞——标记后
+// 由对齐入口重试。
+func convergeCloudDependentConfig(renderableBefore bool) {
+	if renderableBefore == lazyContentRenderable() {
+		return
+	}
+	reload := currentLazySoftReloader()
+	if reload == nil {
+		return
+	}
+	err := reload()
+	recordSystemReloadAudit("cloud_services", err)
+	if err != nil {
+		cloudRenderReloadPending.Store(true)
+	}
 }
 
 // SetCloudAgentConnectionState 接收专业版代理的真实状态回调。它只更新运行态，

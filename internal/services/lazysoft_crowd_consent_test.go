@@ -56,7 +56,7 @@ func (c *consentCapture) raw(index int, key string) json.RawMessage {
 
 func TestConsentCrowdTelemetry_recordsVersionTimeAndLocale(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 
 	// Given: 尚未同意
 	if view := CrowdConsentStatus(); view.Consented != nil {
@@ -99,7 +99,7 @@ func TestConsentCrowdTelemetry_requiresEligibility(t *testing.T) {
 
 func TestRunCrowdTelemetryReport_sendsConsentAndStoresRegion(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	capture := &consentCapture{}
 	server := httptest.NewServer(http.HandlerFunc(capture.handler))
 	defer server.Close()
@@ -132,7 +132,7 @@ func TestRunCrowdTelemetryReport_sendsConsentAndStoresRegion(t *testing.T) {
 
 func TestWithdrawCrowdTelemetry_requestsDeletionAndStopsReporting(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	capture := &consentCapture{deleted: 3}
 	server := httptest.NewServer(http.HandlerFunc(capture.handler))
 	defer server.Close()

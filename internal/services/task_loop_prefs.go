@@ -36,11 +36,21 @@ func RecordTaskLoopPref(taskID string, enabled bool) error {
 	if IsBusinessDrivenTask(taskID) {
 		return fmt.Errorf("任务调度偏好：%s 为业务驱动任务，调度由业务开关决定", taskID)
 	}
-	// updated_at 与任务域其余时间列同源（配置时区墙钟，见 taskengine 的
-	// engineNowStr 口径）；此前用 SQLite `datetime('now')`（UTC），跨表对账/
-	// 导出时与同域时间列偏差一个时区。
+	return upsertTaskLoopPref(db.DB, taskID, enabled)
+}
+
+// taskLoopPrefExecutor 让偏好写入既能单点落库，也能并入调用方的事务。
+type taskLoopPrefExecutor interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+// upsertTaskLoopPref 偏好 upsert 的唯一实现。
+// updated_at 与任务域其余时间列同源（配置时区墙钟，见 taskengine 的
+// engineNowStr 口径）；此前用 SQLite `datetime('now')`（UTC），跨表对账/
+// 导出时与同域时间列偏差一个时区。
+func upsertTaskLoopPref(exec taskLoopPrefExecutor, taskID string, enabled bool) error {
 	updatedAt := time.Now().In(CurrentLocation()).Format("2006-01-02 15:04:05")
-	_, err := db.DB.Exec(`INSERT INTO task_loop_prefs (task_id, enabled, updated_at)
+	_, err := exec.Exec(`INSERT INTO task_loop_prefs (task_id, enabled, updated_at)
 		VALUES (?, ?, ?)
 		ON CONFLICT(task_id) DO UPDATE SET enabled=excluded.enabled, updated_at=excluded.updated_at`,
 		taskID, boolToInt(enabled), updatedAt)

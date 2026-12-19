@@ -169,6 +169,8 @@ func managedDefenseErrorCode(err error) string {
 		return "cloud_not_configured"
 	case errors.Is(err, ErrLazySoftContentFrozen):
 		return "update_service_expired"
+	case errors.Is(err, ErrCloudServicesDisabled):
+		return "cloud_services_off"
 	case errors.Is(err, taskengine.ErrTaskSkipped):
 		return "role_skipped"
 	case IsCloudUnreachableError(err):
@@ -193,6 +195,10 @@ func SetManagedDefenseAutoUpdate(source string, enabled bool) error {
 		column = "ip_feed_auto_update"
 	default:
 		return fmt.Errorf("%w: %q", ErrManagedDefenseInvalidSource, source)
+	}
+	// 云服务关闭期间不允许把自动更新打开：调度门在云服务重新开启后也不会据此复活。
+	if enabled && !cloudServicesUsable() {
+		return ErrCloudServicesDisabled
 	}
 	_, err := database.Exec(`UPDATE lazysoft_ip_feed SET `+column+`=? WHERE id=1`, enabled)
 	return err
@@ -278,6 +284,12 @@ func syncLazySoftContent(ctx context.Context, automatic bool) (LazySoftContentSy
 			return out, err
 		}
 		return out, ErrTaskNotEntitled
+	}
+	// 云服务被开关关住（在线节点）：两类内容都不再下发，已安装内容保留 last-known-good。
+	if !cloudServicesUsable() {
+		recordManagedDefenseResult("rule_packs", ErrCloudServicesDisabled)
+		recordManagedDefenseResult("ip_feed", ErrCloudServicesDisabled)
+		return out, ErrCloudServicesDisabled
 	}
 
 	var packErr error
@@ -486,9 +498,10 @@ func resolveRulePackIPListRefs(store caddyConfigStore, selections []entitlement.
 	return nil
 }
 
-// RulePackFeatureEnabled 当前授权是否允许策略使用商业规则包。
+// RulePackFeatureEnabled 商业规则包此刻能否进入策略：授权含该能力，且云服务内容生效
+// （在线节点云服务关闭后，已安装的规则包保留在磁盘，但不再生效）。
 func RulePackFeatureEnabled() bool {
-	return entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF)
+	return cloudServicesUsable() && entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF)
 }
 
 // policyRulePackIncludeLines 渲染钩子：读取策略的规则包选择，逐项交给授权能力

@@ -87,7 +87,7 @@ func markLicenseRuntimeConvergenceSucceeded() {
 // reconcileLicenseRuntimeObservation 复用任务监控已有的 Provider 状态核验路径。
 // 即使周期 housekeeping 被用户停止，状态读取仍能完成时间型硬到期的运行态收敛。
 func reconcileLicenseRuntimeObservation() {
-	if licenseRuntimeConvergencePending() {
+	if licenseRuntimeConvergencePending() || cloudRenderReloadPending.Load() {
 		EntitlementChanged()
 	}
 }

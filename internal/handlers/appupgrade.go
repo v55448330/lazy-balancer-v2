@@ -58,6 +58,9 @@ func (h *Handlers) PreflightAppUpgrade(c *gin.Context) {
 	if !requireMasterNode(c) {
 		return
 	}
+	if !rejectCloudUpgradeWhenServicesOff(c) {
+		return
+	}
 	service, err := h.upgradeService()
 	if err != nil {
 		writeAppUpgradeError(c, err)
@@ -80,6 +83,9 @@ func (h *Handlers) PreflightAppUpgrade(c *gin.Context) {
 // exporter, commits the signed plan, then uses the unified oneshot task lifecycle.
 func (h *Handlers) StartAppUpgrade(c *gin.Context) {
 	if !requireMasterNode(c) {
+		return
+	}
+	if !rejectCloudUpgradeWhenServicesOff(c) {
 		return
 	}
 	service, err := h.upgradeService()
@@ -134,6 +140,16 @@ func (h *Handlers) StartAppUpgrade(c *gin.Context) {
 		"id": plan.ID, "status": plan.Status, "helper_required": true,
 		"helper_key": "upgrade.hostHelperRequired", "task_id": services.AppUpgradeTaskID,
 	}})
+}
+
+// rejectCloudUpgradeWhenServicesOff 在线升级是云服务的一部分：云服务被开关关住的节点不得
+// 预检或启动（镜像部署的节点在宿主机更新镜像）。返回 false 表示已写出拒绝响应。
+func rejectCloudUpgradeWhenServicesOff(c *gin.Context) bool {
+	if services.CloudServicesUsable() {
+		return true
+	}
+	c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudServicesOff"))
+	return false
 }
 
 func writeAppUpgradeError(c *gin.Context, err error) {
