@@ -913,7 +913,7 @@ func (h *Handlers) DeleteSecurityBlockPage(c *gin.Context) {
 var securityPolicySelectColumns = `id, name, COALESCE(description,''), COALESCE(mode,'off'), COALESCE(anomaly_threshold,5), COALESCE(ip_acl_mode,''), COALESCE(ip_acl_list,'[]'), COALESCE(ip_acl_enabled,0), COALESCE(ip_whitelist_enabled,1), COALESCE(ip_whitelist,'[]'), COALESCE(ip_blacklist,'[]'),
 	COALESCE(crs_rule_groups,'[]'), COALESCE(crs_excluded_rules,'[]'), COALESCE(custom_rules,'[]'), COALESCE(block_page_id,0), COALESCE(block_status_code,0), COALESCE(enabled,1), COALESCE(updated_by,0), COALESCE(created_at,''), COALESCE(updated_at,''), COALESCE(geoip_countries,'[]'), COALESCE(geoip_mode,'off'), COALESCE(geoip_crawler_exempt,0), COALESCE(geoip_crawler_engines,'[]'), COALESCE(waf_check_response,0), COALESCE(log_request_body,0), COALESCE(ip_acl_list_refs,'[]'), COALESCE(ip_whitelist_refs,'[]'), COALESCE(policy_type,''), COALESCE(trust_detection,0),
 	COALESCE(human_verify_mode,'off'), COALESCE(human_verify_type,'` + db.DefaultHumanVerifyType + `'), COALESCE(human_verify_ttl,` + strconv.Itoa(db.DefaultHumanVerifyTTL) + `), COALESCE(human_exempt_paths,'[]'),
-	COALESCE(cc_detect_enabled,0), COALESCE(cc_rps_limit,` + strconv.Itoa(db.DefaultCCRPSLimit) + `), COALESCE(cc_rps_window,` + strconv.Itoa(db.DefaultCCRPSWindow) + `), COALESCE(cc_4xx_ratio,` + strconv.Itoa(db.DefaultCC4xxRatio) + `),
+	COALESCE(cc_detect_enabled,0), COALESCE(cc_rps_limit,` + strconv.Itoa(db.DefaultCCRPSLimit) + `), COALESCE(cc_rps_window,` + strconv.Itoa(db.DefaultCCRPSWindow) + `), COALESCE(cc_4xx_ratio,` + strconv.Itoa(db.DefaultCC4xxRatio) + `), COALESCE(cc_min_requests,` + strconv.Itoa(db.DefaultCCMinRequests) + `), COALESCE(cc_4xx_count,` + strconv.Itoa(db.DefaultCC4xxCount) + `),
 	COALESCE(cc_session_anomaly,0), COALESCE(cc_session_ua_threshold,` + strconv.Itoa(db.DefaultCCSessionUAThreshold) + `), COALESCE(cc_trigger_action,'challenge'), COALESCE(cc_queue_wait_sec,0), COALESCE(block_response_mode,'auto'),
 	COALESCE(response_headers_x_content_type_options,'off'), COALESCE(response_headers_referrer_policy,'off'), COALESCE(response_headers_x_frame_options,'off'),
 	COALESCE(response_headers_hsts_enabled,0), COALESCE(response_headers_hsts_max_age,0), COALESCE(response_headers_hsts_include_subdomains,0),
@@ -1070,7 +1070,7 @@ func (h *Handlers) ListSecurityPolicies(c *gin.Context) {
 			HumanVerifyMode:  p.HumanVerifyMode, HumanVerifyType: p.HumanVerifyType,
 			HumanVerifyTTL: p.HumanVerifyTTL, HumanExemptPaths: string(p.HumanExemptPaths),
 			CCDetectEnabled: p.CCDetectEnabled, CCRPSLimit: p.CCRPSLimit, CCRPSWindow: p.CCRPSWindow,
-			CC4xxRatio: p.CC4xxRatio, CCSessionAnomaly: p.CCSessionAnomaly, CCSessionUAThreshold: p.CCSessionUAThreshold,
+			CC4xxRatio: p.CC4xxRatio, CCMinRequests: p.CCMinRequests, CC4xxCount: p.CC4xxCount, CCSessionAnomaly: p.CCSessionAnomaly, CCSessionUAThreshold: p.CCSessionUAThreshold,
 			CCTriggerAction: p.CCTriggerAction, CCQueueWaitSec: p.CCQueueWaitSec,
 			Blocked24h:         blockedCounts[p.ID],
 			Trigger24h:         triggerCounts[p.ID],
@@ -1786,7 +1786,7 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		humanMode: humanModeOrDefault(req.HumanVerifyMode), humanType: humanTypeOrDefault(req.HumanVerifyType), humanTTL: humanTTLOrDefault(req.HumanVerifyTTL),
 		humanPaths: humanJSONOrDefault(req.HumanExemptPaths),
 		ccEnabled:  req.CCDetectEnabled, ccRPS: ccRPSLimitOrDefault(req.CCRPSLimit), ccWindow: ccWindowOrDefault(req.CCRPSWindow),
-		cc4xx: cc4xxRatioOrDefault(derefIntPtr(req.CC4xxRatio, db.DefaultCC4xxRatio)), ccSessionAnomaly: req.CCSessionAnomaly, ccUASession: ccIntOrDefault(req.CCSessionUAThreshold, db.DefaultCCSessionUAThreshold),
+		cc4xx: cc4xxRatioOrDefault(derefIntPtr(req.CC4xxRatio, db.DefaultCC4xxRatio)), ccMinRequests: ccMinRequestsOrDefault(req.CCMinRequests), cc4xxCount: cc4xxCountOrDefault(req.CC4xxCount), ccSessionAnomaly: req.CCSessionAnomaly, ccUASession: ccIntOrDefault(req.CCSessionUAThreshold, db.DefaultCCSessionUAThreshold),
 		ccAction: ccTriggerActionOrDefault(req.CCTriggerAction), ccQueueWait: ccQueueWaitOrDefault(req.CCQueueWaitSec),
 		blockResponseMode: normalizeBlockResponseMode(req.BlockResponseMode),
 		responseHeaders:   responseHeaders,
@@ -1816,7 +1816,7 @@ var securityPolicyInsertColumns = []string{
 	"name", "description", "mode", "anomaly_threshold", "ip_acl_mode", "ip_acl_list", "ip_acl_enabled", "ip_whitelist", "ip_whitelist_enabled", "ip_blacklist",
 	"crs_rule_groups", "crs_excluded_rules", "custom_rules", "block_page_id", "block_status_code", "enabled", "geoip_countries", "geoip_mode", "geoip_crawler_exempt", "geoip_crawler_engines", "waf_check_response", "log_request_body", "ip_acl_list_refs", "ip_whitelist_refs", "updated_by", "policy_type", "trust_detection",
 	"human_verify_mode", "human_verify_type", "human_verify_ttl", "human_exempt_paths",
-	"cc_detect_enabled", "cc_rps_limit", "cc_rps_window", "cc_4xx_ratio", "cc_session_anomaly", "cc_session_ua_threshold", "cc_trigger_action", "cc_queue_wait_sec", "block_response_mode",
+	"cc_detect_enabled", "cc_rps_limit", "cc_rps_window", "cc_4xx_ratio", "cc_min_requests", "cc_4xx_count", "cc_session_anomaly", "cc_session_ua_threshold", "cc_trigger_action", "cc_queue_wait_sec", "block_response_mode",
 	"response_headers_x_content_type_options", "response_headers_referrer_policy", "response_headers_x_frame_options",
 	"response_headers_hsts_enabled", "response_headers_hsts_max_age", "response_headers_hsts_include_subdomains",
 	"response_headers_csp_mode", "response_headers_csp_value", "response_headers_csp_template", "response_headers_csp_config",
@@ -1856,7 +1856,7 @@ type securityPolicyInsertValues struct {
 	humanTTL                        int
 	humanPaths                      string
 	ccEnabled                       bool
-	ccRPS, ccWindow, cc4xx          int
+	ccRPS, ccWindow, cc4xx, ccMinRequests, cc4xxCount int
 	ccSessionAnomaly                bool
 	ccUASession                     int
 	ccAction                        string
@@ -1870,7 +1870,7 @@ func (v securityPolicyInsertValues) args() []any {
 		v.name, v.description, v.mode, v.anomalyThreshold, v.ipACLMode, v.ipACLList, v.ipACLEnabled, v.ipWhitelist, v.ipWhitelistEnabled, v.ipBlacklist,
 		v.crsRuleGroups, v.crsExcludedRules, v.customRules, v.blockPageID, v.blockStatusCode, v.enabled, v.geoCountries, v.geoMode, v.crawlerExempt, v.crawlerEngines, v.wafResp, v.logBody, v.aclRefs, v.wlRefs, v.updatedBy, v.policyType, v.trustDetection,
 		v.humanMode, v.humanType, v.humanTTL, v.humanPaths,
-		v.ccEnabled, v.ccRPS, v.ccWindow, v.cc4xx, v.ccSessionAnomaly, v.ccUASession, v.ccAction, v.ccQueueWait, v.blockResponseMode,
+		v.ccEnabled, v.ccRPS, v.ccWindow, v.cc4xx, v.ccMinRequests, v.cc4xxCount, v.ccSessionAnomaly, v.ccUASession, v.ccAction, v.ccQueueWait, v.blockResponseMode,
 		v.responseHeaders.Headers.XContentTypeOptions, v.responseHeaders.Headers.ReferrerPolicy, v.responseHeaders.Headers.XFrameOptions,
 		v.responseHeaders.Headers.HSTSEnabled, v.responseHeaders.Headers.HSTSMaxAge, v.responseHeaders.Headers.HSTSIncludeSubdomains,
 		v.responseHeaders.Headers.CSPMode, v.responseHeaders.Headers.CSPValue, v.responseHeaders.CSPTemplate, v.responseHeaders.CSPConfig,
@@ -2783,6 +2783,8 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	addInt("cc_rps_limit", mapIntPtr(req.CCRPSLimit, ccRPSLimitOrDefault))
 	addInt("cc_rps_window", mapIntPtr(req.CCRPSWindow, ccWindowOrDefault))
 	addInt("cc_4xx_ratio", mapIntPtr(req.CC4xxRatio, cc4xxRatioOrDefault))
+	addInt("cc_min_requests", mapIntPtr(req.CCMinRequests, ccMinRequestsOrDefault))
+	addInt("cc_4xx_count", mapIntPtr(req.CC4xxCount, cc4xxCountOrDefault))
 	addBool("cc_session_anomaly", req.CCSessionAnomaly)
 	addInt("cc_session_ua_threshold", mapIntPtr(req.CCSessionUAThreshold, func(v int) int { return ccIntOrDefault(v, db.DefaultCCSessionUAThreshold) }))
 	addStr("cc_trigger_action", mapStrPtr(req.CCTriggerAction, ccTriggerActionOrDefault))
@@ -2925,6 +2927,8 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	req.CCRPSLimit = mapIntPtr(req.CCRPSLimit, ccRPSLimitOrDefault)
 	req.CCRPSWindow = mapIntPtr(req.CCRPSWindow, ccWindowOrDefault)
 	req.CC4xxRatio = mapIntPtr(req.CC4xxRatio, cc4xxRatioOrDefault)
+	req.CCMinRequests = mapIntPtr(req.CCMinRequests, ccMinRequestsOrDefault)
+	req.CC4xxCount = mapIntPtr(req.CC4xxCount, cc4xxCountOrDefault)
 	req.CCSessionUAThreshold = mapIntPtr(req.CCSessionUAThreshold, func(v int) int { return ccIntOrDefault(v, db.DefaultCCSessionUAThreshold) })
 	req.CCTriggerAction = mapStrPtr(req.CCTriggerAction, ccTriggerActionOrDefault)
 	req.CCQueueWaitSec = mapIntPtr(req.CCQueueWaitSec, ccQueueWaitOrDefault)
@@ -3076,6 +3080,8 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	deltaInt("CC 请求速率阈值", req.CCRPSLimit, stored.CCRPSLimit)
 	deltaInt("CC 窗口秒数", req.CCRPSWindow, stored.CCRPSWindow)
 	deltaInt("CC 4xx 比例", req.CC4xxRatio, stored.CC4xxRatio)
+	deltaInt("CC 窗口最小请求数", req.CCMinRequests, stored.CCMinRequests)
+	deltaInt("CC 4xx 次数阈值", req.CC4xxCount, stored.CC4xxCount)
 	deltaBool("CC 会话异常", req.CCSessionAnomaly, stored.CCSessionAnomaly)
 	deltaInt("CC 会话 UA 阈值", req.CCSessionUAThreshold, stored.CCSessionUAThreshold)
 	deltaStr("CC 触发动作", req.CCTriggerAction, stored.CCTriggerAction)
@@ -4577,6 +4583,8 @@ type splitChildSpec struct {
 	ccRPS            int
 	ccWindow         int
 	cc4xx            int
+	ccMinRequests    int
+	cc4xxCount       int
 	ccSessionAnomaly bool
 	ccUASession      int
 	ccAction         string
@@ -4625,6 +4633,8 @@ type splitChildIdentity struct {
 	ccRPS            int
 	ccWindow         int
 	cc4xx            int
+	ccMinRequests    int
+	cc4xxCount       int
 	ccSessionAnomaly bool
 	ccUASession      int
 	ccAction         string
@@ -4646,6 +4656,7 @@ var splitChildIdentityColumnFields = map[string]string{
 	"policy_type": "policyType", "trust_detection": "trustDetection",
 	"human_verify_mode": "humanMode", "human_verify_type": "humanType", "human_verify_ttl": "humanTTL", "human_exempt_paths": "humanPaths",
 	"cc_detect_enabled": "ccEnabled", "cc_rps_limit": "ccRPS", "cc_rps_window": "ccWindow", "cc_4xx_ratio": "cc4xx",
+	"cc_min_requests": "ccMinRequests", "cc_4xx_count": "cc4xxCount",
 	"cc_session_anomaly": "ccSessionAnomaly", "cc_session_ua_threshold": "ccUASession",
 	"cc_trigger_action": "ccAction", "cc_queue_wait_sec": "ccQueueWait",
 	"block_response_mode": "blockResp",
@@ -4733,6 +4744,7 @@ func splitChildIdentityOfPolicy(stored *models.SecurityPolicy) splitChildIdentit
 		aclRefs: stored.IPACLListRefs, wlRefs: stored.IPWhitelistRefs, trustDetection: stored.TrustDetection,
 		humanMode: stored.HumanVerifyMode, humanType: stored.HumanVerifyType, humanTTL: stored.HumanVerifyTTL, humanPaths: string(stored.HumanExemptPaths),
 		ccEnabled: stored.CCDetectEnabled, ccRPS: stored.CCRPSLimit, ccWindow: stored.CCRPSWindow, cc4xx: stored.CC4xxRatio,
+		ccMinRequests: stored.CCMinRequests, cc4xxCount: stored.CC4xxCount,
 		ccSessionAnomaly: stored.CCSessionAnomaly, ccUASession: stored.CCSessionUAThreshold,
 		ccAction: stored.CCTriggerAction, ccQueueWait: stored.CCQueueWaitSec,
 	}
@@ -4844,10 +4856,12 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 		// 改过的 stage2 子策略）。
 		spec.humanMode, spec.humanType, spec.humanTTL, spec.humanPaths = "off", "slider", db.DefaultHumanVerifyTTL, "[]"
 		spec.ccEnabled, spec.ccRPS, spec.ccWindow, spec.cc4xx, spec.ccSessionAnomaly, spec.ccUASession = false, db.DefaultCCRPSLimit, db.DefaultCCRPSWindow, db.DefaultCC4xxRatio, false, db.DefaultCCSessionUAThreshold
+		spec.ccMinRequests, spec.cc4xxCount = db.DefaultCCMinRequests, db.DefaultCC4xxCount
 		spec.ccAction, spec.ccQueueWait = "challenge", 0
 		if models.NormalizePolicyType(spec.policyType) == models.PolicyTypeStage2 {
 			spec.humanMode, spec.humanType, spec.humanTTL, spec.humanPaths = p.HumanVerifyMode, p.HumanVerifyType, p.HumanVerifyTTL, string(p.HumanExemptPaths)
 			spec.ccEnabled, spec.ccRPS, spec.ccWindow, spec.cc4xx, spec.ccSessionAnomaly, spec.ccUASession = p.CCDetectEnabled, p.CCRPSLimit, p.CCRPSWindow, p.CC4xxRatio, p.CCSessionAnomaly, p.CCSessionUAThreshold
+			spec.ccMinRequests, spec.cc4xxCount = p.CCMinRequests, p.CC4xxCount
 			spec.ccAction, spec.ccQueueWait = p.CCTriggerAction, p.CCQueueWaitSec
 		}
 		return spec
@@ -7215,7 +7229,7 @@ func scanSecurityPolicyInto(scan func(dest ...any) error, p *models.SecurityPoli
 	if err := scan(&p.ID, &p.Name, &p.Description, &p.Mode, &p.AnomalyThreshold, &p.IPACLMode, &p.IPACLList, &p.IPACLEnabled, &p.IPWhitelistEnabled, &ipWhitelist, &ipBlacklist,
 		&crsRuleGroups, &crsExcludedRules, &customRules, &p.BlockPageID, &p.BlockStatusCode, &p.Enabled, &p.UpdatedBy, &p.CreatedAt, &p.UpdatedAt, &geoipCountries, &p.GeoIPMode, &p.GeoIPCrawlerExempt, &crawlerEnginesJSON, &p.WAFCheckResponse, &p.LogRequestBody, &p.IPACLListRefs, &p.IPWhitelistRefs, &p.PolicyType, &p.TrustDetection,
 		&p.HumanVerifyMode, &p.HumanVerifyType, &p.HumanVerifyTTL, &humanExemptPaths,
-		&p.CCDetectEnabled, &p.CCRPSLimit, &p.CCRPSWindow, &p.CC4xxRatio, &p.CCSessionAnomaly, &p.CCSessionUAThreshold,
+		&p.CCDetectEnabled, &p.CCRPSLimit, &p.CCRPSWindow, &p.CC4xxRatio, &p.CCMinRequests, &p.CC4xxCount, &p.CCSessionAnomaly, &p.CCSessionUAThreshold,
 		&p.CCTriggerAction, &p.CCQueueWaitSec,
 		&p.BlockResponseMode,
 		&p.ResponseHeadersXContentTypeOptions, &p.ResponseHeadersReferrerPolicy, &p.ResponseHeadersXFrameOptions,
@@ -7301,6 +7315,8 @@ type securityPolicyDetail struct {
 	CCRPSLimit                           int             `json:"cc_rps_limit"`
 	CCRPSWindow                          int             `json:"cc_rps_window"`
 	CC4xxRatio                           int             `json:"cc_4xx_ratio"`
+	CCMinRequests                        int             `json:"cc_min_requests"`
+	CC4xxCount                           int             `json:"cc_4xx_count"`
 	CCSessionAnomaly                     bool            `json:"cc_session_anomaly"`
 	CCSessionUAThreshold                 int             `json:"cc_session_ua_threshold"`
 	CCTriggerAction                      string          `json:"cc_trigger_action"`
@@ -7356,7 +7372,7 @@ func newSecurityPolicyDetail(p *models.SecurityPolicy) securityPolicyDetail {
 		HumanVerifyTTL:      p.HumanVerifyTTL,
 		HumanExemptPaths:    string(p.HumanExemptPaths),
 		CCDetectEnabled:     p.CCDetectEnabled, CCRPSLimit: p.CCRPSLimit, CCRPSWindow: p.CCRPSWindow,
-		CC4xxRatio: p.CC4xxRatio, CCSessionAnomaly: p.CCSessionAnomaly, CCSessionUAThreshold: p.CCSessionUAThreshold,
+		CC4xxRatio: p.CC4xxRatio, CCMinRequests: p.CCMinRequests, CC4xxCount: p.CC4xxCount, CCSessionAnomaly: p.CCSessionAnomaly, CCSessionUAThreshold: p.CCSessionUAThreshold,
 		CCTriggerAction: p.CCTriggerAction, CCQueueWaitSec: p.CCQueueWaitSec,
 		ResponseHeadersXContentTypeOptions: p.ResponseHeadersXContentTypeOptions, ResponseHeadersReferrerPolicy: p.ResponseHeadersReferrerPolicy,
 		ResponseHeadersXFrameOptions: p.ResponseHeadersXFrameOptions, ResponseHeadersHSTSEnabled: p.ResponseHeadersHSTSEnabled,
@@ -7577,6 +7593,8 @@ func applyStageZerosToCreate(req *models.CreateSecurityPolicyRequest, policyType
 			req.CCRPSLimit = db.DefaultCCRPSLimit
 			req.CCRPSWindow = db.DefaultCCRPSWindow
 			req.CC4xxRatio = new(db.DefaultCC4xxRatio)
+			req.CCMinRequests = db.DefaultCCMinRequests
+			req.CC4xxCount = db.DefaultCC4xxCount
 			req.CCSessionAnomaly = false
 			req.CCSessionUAThreshold = db.DefaultCCSessionUAThreshold
 			req.CCTriggerAction = "challenge"
@@ -7631,6 +7649,8 @@ func applyStageZerosToUpdate(req *models.UpdateSecurityPolicyRequest, policyType
 			req.CCRPSLimit = new(db.DefaultCCRPSLimit)
 			req.CCRPSWindow = new(db.DefaultCCRPSWindow)
 			req.CC4xxRatio = new(db.DefaultCC4xxRatio)
+			req.CCMinRequests = new(db.DefaultCCMinRequests)
+			req.CC4xxCount = new(db.DefaultCC4xxCount)
 			req.CCSessionAnomaly = new(false)
 			req.CCSessionUAThreshold = new(db.DefaultCCSessionUAThreshold)
 			req.CCTriggerAction = new("challenge")
@@ -7789,6 +7809,8 @@ func updateOutOfStageConflict(req *models.UpdateSecurityPolicyRequest, policyTyp
 				activeInt(req.CCRPSLimit, db.DefaultCCRPSLimit) ||
 				activeInt(req.CCRPSWindow, db.DefaultCCRPSWindow) ||
 				activeInt(req.CC4xxRatio, db.DefaultCC4xxRatio) ||
+				activeInt(req.CCMinRequests, db.DefaultCCMinRequests) ||
+				activeInt(req.CC4xxCount, db.DefaultCC4xxCount) ||
 				activeBool(req.CCSessionAnomaly) ||
 				activeInt(req.CCSessionUAThreshold, db.DefaultCCSessionUAThreshold) ||
 				activeStr(req.CCTriggerAction, "challenge") ||
@@ -7846,6 +7868,8 @@ func updateOutOfStageConflictAgainst(req *models.UpdateSecurityPolicyRequest, st
 		dropIfEchoed(&changes.CCRPSLimit, stored.CCRPSLimit)
 		dropIfEchoed(&changes.CCRPSWindow, stored.CCRPSWindow)
 		dropIfEchoed(&changes.CC4xxRatio, stored.CC4xxRatio)
+		dropIfEchoed(&changes.CCMinRequests, stored.CCMinRequests)
+		dropIfEchoed(&changes.CC4xxCount, stored.CC4xxCount)
 		dropIfEchoed(&changes.CCSessionAnomaly, stored.CCSessionAnomaly)
 		dropIfEchoed(&changes.CCSessionUAThreshold, stored.CCSessionUAThreshold)
 		dropIfEchoed(&changes.CCTriggerAction, stored.CCTriggerAction)
@@ -8257,6 +8281,45 @@ func cc4xxRatioOrDefault(v int) int {
 	}
 	if v > 100 {
 		return 100
+	}
+	return v
+}
+
+// ccMinRequestsFloor/ccMinRequestsMax 样本下限合法域 [5,500]：下限 5 防单次
+// 404 即挑战的误伤面；上界 500 防阈值形同虚设。cc4xxCountMax 同上界。
+const (
+	ccMinRequestsFloor = 5
+	ccMinRequestsMax   = 500
+	cc4xxCountMax      = 500
+)
+
+// ccMinRequestsOrDefault cc_min_requests 专用归一（Create/Update 单源）：
+// 0/负回落治理缺省 20（db.DefaultCCMinRequests）；[1,4] 抬到下限 5；超上限
+// 钳 500。与 cc4xxRatioOrDefault 的「0=关」不同——0 在本字段是零值缺省。
+func ccMinRequestsOrDefault(v int) int {
+	if v <= 0 {
+		return db.DefaultCCMinRequests
+	}
+	if v < ccMinRequestsFloor {
+		return ccMinRequestsFloor
+	}
+	if v > ccMinRequestsMax {
+		return ccMinRequestsMax
+	}
+	return v
+}
+
+// cc4xxCountOrDefault cc_4xx_count 专用归一（Create/Update 单源）：0=关
+// （保留 0），负值归 0；[1,4] 抬到下限 5；超上限钳 500。
+func cc4xxCountOrDefault(v int) int {
+	if v <= 0 {
+		return 0
+	}
+	if v < ccMinRequestsFloor {
+		return ccMinRequestsFloor
+	}
+	if v > cc4xxCountMax {
+		return cc4xxCountMax
 	}
 	return v
 }

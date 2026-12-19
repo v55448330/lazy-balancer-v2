@@ -127,6 +127,8 @@ const (
 	DefaultCCRPSLimit           = 40
 	DefaultCCRPSWindow          = 10
 	DefaultCC4xxRatio           = 80
+	DefaultCCMinRequests        = 20
+	DefaultCC4xxCount           = 0
 	DefaultCCSessionUAThreshold = 5
 	// 安全事件保留 / 威胁大屏口径默认值
 	// 此前 90 天 / 100 万行 / 采样 -1 / 模式 'map' 在 DDL（newColumns）、启动
@@ -1507,6 +1509,8 @@ var newColumnsRegistry = map[string]string{
 	"security_policies.cc_rps_limit":                             fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCCRPSLimit),
 	"security_policies.cc_rps_window":                            fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCCRPSWindow),
 	"security_policies.cc_4xx_ratio":                             fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCC4xxRatio),
+	"security_policies.cc_min_requests":                          fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCCMinRequests),
+	"security_policies.cc_4xx_count":                             fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCC4xxCount),
 	"security_policies.cc_session_anomaly":                       "INTEGER NOT NULL DEFAULT 0",
 	"security_policies.cc_session_ua_threshold":                  fmt.Sprintf("INTEGER NOT NULL DEFAULT %d", DefaultCCSessionUAThreshold),
 	// CC 触发动作三态（challenge=人机验证默认/queue=排队等待页/reject=429 拒绝页）
@@ -5153,6 +5157,8 @@ func migrateSecurityPoliciesNullable() error {
 			cc_rps_limit INTEGER NOT NULL DEFAULT %d,
 			cc_rps_window INTEGER NOT NULL DEFAULT %d,
 			cc_4xx_ratio INTEGER NOT NULL DEFAULT %d,
+			cc_min_requests INTEGER NOT NULL DEFAULT %d,
+			cc_4xx_count INTEGER NOT NULL DEFAULT %d,
 			cc_session_anomaly INTEGER NOT NULL DEFAULT 0,
 			cc_session_ua_threshold INTEGER NOT NULL DEFAULT %d,
 			cc_trigger_action TEXT NOT NULL DEFAULT 'challenge',
@@ -5188,7 +5194,7 @@ func migrateSecurityPoliciesNullable() error {
 		FROM security_policies;
 		DROP TABLE security_policies;
 		ALTER TABLE security_policies_new RENAME TO security_policies;`, DefaultAnomalyThreshold,
-			DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCSessionUAThreshold,
+			DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCMinRequests, DefaultCC4xxCount, DefaultCCSessionUAThreshold,
 			DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCSessionUAThreshold,
 			ccActionSel, ccWaitSel, defaultPolicySel, strings.Join(responseHeaderSels, ","))); err != nil {
 			return fmt.Errorf("rebuild security_policies table: %w", err)
@@ -6980,23 +6986,23 @@ func migratePolicyStagesV1() error {
 			var humanMode, humanType, humanPaths string
 			var humanTTL int
 			var ccEnabled bool
-			var ccRPS, ccWindow, cc4xx, ccUASession int
+			var ccRPS, ccWindow, cc4xx, ccMinReq, ccCount4xx, ccUASession int
 			var ccSessionAnomaly bool
 			if err := tx.QueryRow(fmt.Sprintf(`SELECT COALESCE(human_verify_mode,'off'), COALESCE(human_verify_type,'%s'),
 				COALESCE(human_verify_ttl,%d), COALESCE(human_exempt_paths,'[]'),
 				COALESCE(cc_detect_enabled,0), COALESCE(cc_rps_limit,%d), COALESCE(cc_rps_window,%d),
-				COALESCE(cc_4xx_ratio,%d), COALESCE(cc_session_anomaly,0), COALESCE(cc_session_ua_threshold,%d)
+				COALESCE(cc_4xx_ratio,%d), COALESCE(cc_min_requests,%d), COALESCE(cc_4xx_count,%d), COALESCE(cc_session_anomaly,0), COALESCE(cc_session_ua_threshold,%d)
 				FROM security_policies WHERE id=?`,
-				DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCSessionUAThreshold), rp.human).
-				Scan(&humanMode, &humanType, &humanTTL, &humanPaths, &ccEnabled, &ccRPS, &ccWindow, &cc4xx, &ccSessionAnomaly, &ccUASession); err != nil {
+				DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCMinRequests, DefaultCC4xxCount, DefaultCCSessionUAThreshold), rp.human).
+				Scan(&humanMode, &humanType, &humanTTL, &humanPaths, &ccEnabled, &ccRPS, &ccWindow, &cc4xx, &ccMinReq, &ccCount4xx, &ccSessionAnomaly, &ccUASession); err != nil {
 				return fmt.Errorf("读取人机策略 %d: %w", rp.human, err)
 			}
 			if _, err := tx.Exec(`UPDATE security_policies SET
 				human_verify_mode=?, human_verify_type=?, human_verify_ttl=?, human_exempt_paths=?,
-				cc_detect_enabled=?, cc_rps_limit=?, cc_rps_window=?, cc_4xx_ratio=?, cc_session_anomaly=?, cc_session_ua_threshold=?
+				cc_detect_enabled=?, cc_rps_limit=?, cc_rps_window=?, cc_4xx_ratio=?, cc_min_requests=?, cc_4xx_count=?, cc_session_anomaly=?, cc_session_ua_threshold=?
 				WHERE id=?`,
 				humanMode, humanType, humanTTL, humanPaths,
-				ccEnabled, ccRPS, ccWindow, cc4xx, ccSessionAnomaly, ccUASession, rp.target); err != nil {
+				ccEnabled, ccRPS, ccWindow, cc4xx, ccMinReq, ccCount4xx, ccSessionAnomaly, ccUASession, rp.target); err != nil {
 				return fmt.Errorf("合并人机策略 %d → %d: %w", rp.human, rp.target, err)
 			}
 			// 该规则上的人机绑定由目标承接（目标 rank 优先；重复绑定忽略）。
@@ -7746,11 +7752,11 @@ func applyDefaultSecurityPolicies(actorID int64, reset bool) ([]DefaultApplyItem
 					 crs_rule_groups, waf_check_response, log_request_body,
 					 human_verify_mode, human_verify_type, human_verify_ttl,
 					cc_detect_enabled, cc_session_anomaly, cc_session_ua_threshold,
-					cc_rps_limit, cc_rps_window, cc_4xx_ratio, block_page_id,
+					cc_rps_limit, cc_rps_window, cc_4xx_ratio, cc_min_requests, cc_4xx_count, block_page_id,
 					response_headers_x_content_type_options, response_headers_referrer_policy, response_headers_x_frame_options,
 					response_headers_hsts_enabled, response_headers_hsts_max_age, response_headers_hsts_include_subdomains,
 					response_headers_csp_mode, response_headers_csp_value)
-				VALUES (`+strings.TrimSuffix(strings.Repeat("?,", 35), ",")+`)`,
+				VALUES (`+strings.TrimSuffix(strings.Repeat("?,", 37), ",")+`)`,
 					sd.name, sd.desc, sd.mode, sd.ptype, 1, 1, actorID,
 					sd.ipWLEnabled, string(wlJSON),
 					sd.ipACLEnabled, orString(sd.ipACLMode, "deny"), string(aclJSON),
@@ -7758,7 +7764,7 @@ func applyDefaultSecurityPolicies(actorID int64, reset bool) ([]DefaultApplyItem
 					orString(sd.crsGroups, "[]"), sd.wafCheckResp, sd.logReqBody,
 					orString(sd.humanMode, "off"), orString(sd.humanType, DefaultHumanVerifyType), DefaultHumanVerifyTTL,
 					sd.ccEnabled, sd.ccSessionAnomaly, sd.ccSessionUAThreshold,
-					DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, sd.blockPageID,
+					DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCMinRequests, DefaultCC4xxCount, sd.blockPageID,
 					orString(sd.responseHeaders.XContentTypeOptions, models.SecurityHeadersOff), orString(sd.responseHeaders.ReferrerPolicy, models.SecurityHeadersOff), orString(sd.responseHeaders.XFrameOptions, models.SecurityHeadersOff),
 					sd.responseHeaders.HSTSEnabled, sd.responseHeaders.HSTSMaxAge, sd.responseHeaders.HSTSIncludeSubdomains,
 					orString(sd.responseHeaders.CSPMode, models.SecurityHeadersOff), sd.responseHeaders.CSPValue)

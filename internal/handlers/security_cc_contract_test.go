@@ -329,6 +329,12 @@ func assertCCZeroed(t *testing.T, id int) {
 	if got := ccContractInt(t, id, "cc_session_ua_threshold"); got != 5 {
 		t.Fatalf("cc_session_ua_threshold=%d, want 5", got)
 	}
+	if got := ccContractInt(t, id, "cc_min_requests"); got != 20 {
+		t.Fatalf("cc_min_requests=%d, want 20", got)
+	}
+	if got := ccContractInt(t, id, "cc_4xx_count"); got != 0 {
+		t.Fatalf("cc_4xx_count=%d, want 0（关）", got)
+	}
 }
 
 // 显式非 stage2 类型更新携带「生效中」的人机/CC 字段 = 矛盾载荷 400（与其余阶段外
@@ -348,6 +354,8 @@ func TestUpdateSecurityPolicy_rejectsActiveHumanCCForNonStage2(t *testing.T) {
 		{"cc-rps-nondefault", map[string]any{"cc_rps_limit": 55}},
 		{"cc-window-nondefault", map[string]any{"cc_rps_window": 15}},
 		{"cc-4xx-nondefault", map[string]any{"cc_4xx_ratio": 65}},
+		{"cc-min-nondefault", map[string]any{"cc_min_requests": 30}},
+		{"cc-4xx-count-nondefault", map[string]any{"cc_4xx_count": 9}},
 		{"cc-ua-nondefault", map[string]any{"cc_session_ua_threshold": 7}},
 		{"human-ttl-nondefault", map[string]any{"human_verify_ttl": 45}},
 		{"human-type-js", map[string]any{"human_verify_type": "js"}},
@@ -386,6 +394,7 @@ func TestUpdateSecurityPolicy_rejectsActiveHumanCCForNonStage2(t *testing.T) {
 			"human_exempt_paths": "[]",
 			"cc_detect_enabled":  false, "cc_rps_limit": 40, "cc_rps_window": 10,
 			"cc_4xx_ratio": 80, "cc_session_anomaly": false, "cc_session_ua_threshold": 5,
+			"cc_min_requests": 20, "cc_4xx_count": 0,
 			"cc_trigger_action": "challenge", "cc_queue_wait_sec": 0,
 		})
 		if rec.Code != http.StatusOK {

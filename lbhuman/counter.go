@@ -133,30 +133,59 @@ func init() {
 	}()
 }
 
+// ccMinRequestsFloor/ccMinRequestsMax/cc4xxCountMax 与 LB 写侧归一同一合法域
+// （下限 5 防单次 404 即挑战；上界 500）。
+const (
+	ccMinRequestsFloor = 5
+	ccMinRequestsMax   = 500
+	cc4xxCountMax      = 500
+)
+
+// ccThresholds 一次判定的策略阈值集（渲染配置下发，handler 持有）。
+type ccThresholds struct {
+	RPSLimit       int  // 突刺阈值（次/秒 × 窗口秒）
+	Ratio4xx       int  // 4xx 比例阈值（%）
+	MinRequests    int  // 样本下限（4xx 比例与会话异常共用；≤0 判定侧回落 20）
+	Count4xx       int  // 4xx 次数阈值（0=关）
+	SessionUACount int  // 会话异常 UA 数阈值
+	SessionAnomaly bool // 会话异常开关
+}
+
 // CCTriggerResult CC 触发判定结果。Reason 保持既有优先级主原因；
 // MatchedReasons 记录同一快照同时满足的全部条件，仅用于触发取证。
 type CCTriggerResult struct {
 	Triggered      bool
-	Reason         string   // "rps_spike" | "4xx_ratio" | "session_anomaly"
+	Reason         string   // "rps_spike" | "4xx_ratio" | "4xx_count" | "session_anomaly"
 	MatchedReasons []string // 与判定优先级同序；未触发为 nil
 }
 
-// evalCC 判定是否触发 CC（突刺/4xx 比例/会话异常）。
+// evalCC 判定是否触发 CC（突刺/4xx 比例/4xx 次数/会话异常）。
 // 阈值来自渲染配置（自动封禁 CC 检测规则）；窗口长度由 stats.WindowSec 携带
 // （计数器登记值），不再单独传参。
-func evalCC(stats CCWindowStats, rpsLimit, ratio4xx, sessionUACount int, sessionAnomaly bool) CCTriggerResult {
+func evalCC(stats CCWindowStats, th ccThresholds) CCTriggerResult {
 	var reasons []string
 	// 真 RPS 语义：窗口总计数 > rps × 窗口秒数才触发（旧实现直接比 Count，
 	// 40+10s=平均 4 RPS 即触发——现代页面首屏 30-80 资源正常用户即被挑战）。
-	if rpsLimit > 0 && stats.WindowSec > 0 && stats.Count > rpsLimit*stats.WindowSec {
+	if th.RPSLimit > 0 && stats.WindowSec > 0 && stats.Count > th.RPSLimit*stats.WindowSec {
 		reasons = append(reasons, "rps_spike")
 	}
-	if ratio4xx > 0 && stats.Count >= 20 && stats.Status4xx*100 >= stats.Count*ratio4xx {
+	// 样本下限：4xx 比例是统计量，样本太少不可信。≤0 回落缺省 20（防御带外
+	// 直写 0 使比例在小样本即触发；LB 写侧已归一，此处兜底同域）。
+	minRequests := th.MinRequests
+	if minRequests <= 0 {
+		minRequests = 20
+	}
+	if th.Ratio4xx > 0 && stats.Count >= minRequests && stats.Status4xx*100 >= stats.Count*th.Ratio4xx {
 		reasons = append(reasons, "4xx_ratio")
 	}
-	// 会话异常：UA 数超阈+请求量下限（>=20）——独立于 RPS 阈值，
+	// 4xx 次数：绝对计数触发，独立于比例——不受样本下限约束、不被正常请求
+	// 稀释（登录失败等「少量 401 即挑战」场景）。0=关。
+	if th.Count4xx > 0 && stats.Status4xx >= th.Count4xx {
+		reasons = append(reasons, "4xx_count")
+	}
+	// 会话异常：UA 数超阈+同一样本下限——独立于 RPS 阈值，
 	// 避免被 rps_spike 优先级遮蔽而无法单独观测该触发类型。
-	if sessionAnomaly && sessionUACount > 0 && stats.UASetSize > sessionUACount && stats.Count >= 20 {
+	if th.SessionAnomaly && th.SessionUACount > 0 && stats.UASetSize > th.SessionUACount && stats.Count >= minRequests {
 		reasons = append(reasons, "session_anomaly")
 	}
 	if len(reasons) == 0 {

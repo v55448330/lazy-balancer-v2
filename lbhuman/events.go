@@ -123,6 +123,8 @@ const (
 type ccTriggerThresholds struct {
 	RPSLimit       int  `json:"rps_limit"`
 	Ratio4xx       int  `json:"ratio_4xx_percent"`
+	MinRequests    int  `json:"min_requests"`
+	Count4xx       int  `json:"4xx_count"`
 	SessionAnomaly bool `json:"session_anomaly"`
 	SessionUACount int  `json:"session_ua_count"`
 }
@@ -225,7 +227,7 @@ func stashCCTriggerEvidence(h *HumanHandler, ip string, stats CCWindowStats, rea
 		WindowStart: stats.WindowStart, WindowSec: stats.WindowSec,
 		RequestCount: stats.Count, Status4xxCount: stats.Status4xx, DistinctUACount: stats.UASetSize,
 		MatchedReasons: append([]string(nil), reasons...),
-		Thresholds:     ccTriggerThresholds{RPSLimit: h.CCRPSLimit, Ratio4xx: h.CC4xxRatio, SessionAnomaly: h.CCSession, SessionUACount: h.CCSessionUA},
+		Thresholds:     ccTriggerThresholds{RPSLimit: h.CCRPSLimit, Ratio4xx: h.CC4xxRatio, MinRequests: h.CCMinRequests, Count4xx: h.CC4xxCount, SessionAnomaly: h.CCSession, SessionUACount: h.CCSessionUA},
 		Action:         action, ExpiresAt: now.Add(challengeTokenTTL),
 	}
 	key := ccTriggerEvidenceKey(h.RuleID, ip)

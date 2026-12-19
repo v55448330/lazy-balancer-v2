@@ -77,6 +77,8 @@ export interface SecurityStagePolicy extends ResponseHeadersPolicyData {
   cc_rps_limit?: number
   cc_rps_window?: number
   cc_4xx_ratio?: number
+  cc_min_requests?: number
+  cc_4xx_count?: number
   cc_session_anomaly?: boolean
   cc_session_ua_threshold?: number
   cc_trigger_action?: string
@@ -782,10 +784,13 @@ export const buildStageModel = (
       if (policy?.cc_detect_enabled && policy?.human_verify_mode && policy.human_verify_mode !== 'off') {
         s2rows.push({ label: t('common.app.views.stages.ccSpikeRowLabel'), detail: t('common.app.views.stages.ccSpikeSummary', { n: policy.cc_rps_limit ?? 0, sec: policy.cc_rps_window ?? 0, total: ccWindowBudget(policy.cc_rps_limit, policy.cc_rps_window) }) })
         if ((policy.cc_4xx_ratio ?? 0) > 0) {
-          s2rows.push({ label: t('common.app.views.stages.cc4xxRowLabel'), detail: t('common.app.views.stages.cc4xxSummary', { n: policy.cc_4xx_ratio ?? 0 }) })
+          s2rows.push({ label: t('common.app.views.stages.cc4xxRowLabel'), detail: t('common.app.views.stages.cc4xxSummary', { n: policy.cc_4xx_ratio ?? 0, min: policy.cc_min_requests ?? 20 }) })
+        }
+        if ((policy.cc_4xx_count ?? 0) > 0) {
+          s2rows.push({ label: t('common.app.views.stages.cc4xxCountRowLabel'), detail: t('common.app.views.stages.cc4xxCountSummary', { n: policy.cc_4xx_count ?? 0 }) })
         }
         if (policy.cc_session_anomaly) {
-          s2rows.push({ label: t('common.app.views.stages.ccSessionRowLabel'), detail: t('common.app.views.stages.ccSessionSummary', { n: policy.cc_session_ua_threshold ?? 0 }) })
+          s2rows.push({ label: t('common.app.views.stages.ccSessionRowLabel'), detail: t('common.app.views.stages.ccSessionSummary', { n: policy.cc_session_ua_threshold ?? 0, min: policy.cc_min_requests ?? 20 }) })
         }
       }
       // 策略级拦截页（阶段 2：挑战页与封禁响应共用模板；未配不虚增行）

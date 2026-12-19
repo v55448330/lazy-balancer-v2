@@ -122,7 +122,7 @@ func TestSecurityPolicyDetailProjectionCarriesSentinels(t *testing.T) {
 		created_at, updated_at, geoip_countries, geoip_mode, geoip_crawler_exempt, geoip_crawler_engines,
 		waf_check_response, log_request_body, ip_acl_list_refs, ip_whitelist_refs, updated_by, policy_type, trust_detection,
 		human_verify_mode, human_verify_type, human_verify_ttl, human_exempt_paths,
-		cc_detect_enabled, cc_rps_limit, cc_rps_window, cc_4xx_ratio, cc_session_anomaly, cc_session_ua_threshold, cc_trigger_action, cc_queue_wait_sec, rule_pack_refs,
+		cc_detect_enabled, cc_rps_limit, cc_rps_window, cc_4xx_ratio, cc_session_anomaly, cc_session_ua_threshold, cc_trigger_action, cc_queue_wait_sec, cc_min_requests, cc_4xx_count, rule_pack_refs,
 		response_headers_x_content_type_options, response_headers_referrer_policy, response_headers_x_frame_options,
 		response_headers_hsts_enabled, response_headers_hsts_max_age, response_headers_hsts_include_subdomains,
 		response_headers_csp_mode, response_headers_csp_value, response_headers_csp_template, response_headers_csp_config)
@@ -132,7 +132,7 @@ func TestSecurityPolicyDetailProjectionCarriesSentinels(t *testing.T) {
 		        '2026-10-01 01:02:03', '2026-10-02 04:05:06', '["CN"]', 'deny', 1, '["googlebot"]',
 		        1, 1, '[3]', '[4]', 7, 'mixed', 1,
 		        'auto', 'js', 45, '["/health/"]',
-		        1, 55, 15, 65, 1, 7, 'queue', 77, '[{"pack_id":"sentinel-pack"}]',
+		        1, 55, 15, 65, 1, 7, 'queue', 77, 30, 9, '[{"pack_id":"sentinel-pack"}]',
 		        'nosniff', 'no-referrer', 'DENY', 1, 3600, 1, 'report-only', 'default-src ''self''', 'static', '{"sources":["self"]}')`)
 	if err != nil {
 		t.Fatalf("insert sentinel policy: %v", err)
@@ -168,7 +168,7 @@ func TestSecurityPolicyDetailProjectionCarriesSentinels(t *testing.T) {
 		HumanVerifyMode: "auto", HumanVerifyType: "js", HumanVerifyTTL: 45,
 		HumanExemptPaths: `["/health/"]`,
 		CCDetectEnabled:  true, CCRPSLimit: 55, CCRPSWindow: 15, CC4xxRatio: 65, CCSessionAnomaly: true, CCSessionUAThreshold: 7,
-		CCTriggerAction: "queue", CCQueueWaitSec: 77,
+		CCTriggerAction: "queue", CCQueueWaitSec: 77, CCMinRequests: 30, CC4xxCount: 9,
 		// 商业规则包选择：哨兵逐字回带（恒为数组文本，不做归一改写）。
 		RulePackRefs:                       json.RawMessage(`[{"pack_id":"sentinel-pack"}]`),
 		ResponseHeadersXContentTypeOptions: "nosniff", ResponseHeadersReferrerPolicy: "no-referrer", ResponseHeadersXFrameOptions: "DENY",

@@ -591,7 +591,7 @@ var backupTableNullDefaults = map[string]map[string]any{
 		"human_verify_mode": "off", "human_verify_type": db.DefaultHumanVerifyType, "human_verify_ttl": int64(db.DefaultHumanVerifyTTL),
 		"human_exempt_paths": "[]",
 		"cc_detect_enabled":  int64(0), "cc_rps_limit": int64(db.DefaultCCRPSLimit), "cc_rps_window": int64(db.DefaultCCRPSWindow),
-		"cc_4xx_ratio": int64(db.DefaultCC4xxRatio), "cc_session_anomaly": int64(0), "cc_session_ua_threshold": int64(db.DefaultCCSessionUAThreshold),
+		"cc_4xx_ratio": int64(db.DefaultCC4xxRatio), "cc_min_requests": int64(db.DefaultCCMinRequests), "cc_4xx_count": int64(db.DefaultCC4xxCount), "cc_session_anomaly": int64(0), "cc_session_ua_threshold": int64(db.DefaultCCSessionUAThreshold),
 		"cc_trigger_action": "challenge", "cc_queue_wait_sec": int64(0),
 		"response_headers_x_content_type_options": models.SecurityHeadersOff, "response_headers_referrer_policy": models.SecurityHeadersOff,
 		"response_headers_x_frame_options": models.SecurityHeadersOff, "response_headers_hsts_enabled": int64(0),
@@ -3715,6 +3715,20 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 				policy["cc_4xx_ratio"] = int64(db.DefaultCC4xxRatio)
 			} else {
 				policy["cc_4xx_ratio"] = int64(cc4xxRatioOrDefault(int(n)))
+			}
+		}
+		if raw, exists := policy["cc_min_requests"]; exists {
+			if n, ok := backupInteger(raw); !ok {
+				policy["cc_min_requests"] = int64(db.DefaultCCMinRequests)
+			} else {
+				policy["cc_min_requests"] = int64(ccMinRequestsOrDefault(int(n)))
+			}
+		}
+		if raw, exists := policy["cc_4xx_count"]; exists {
+			if n, ok := backupInteger(raw); !ok {
+				policy["cc_4xx_count"] = int64(db.DefaultCC4xxCount)
+			} else {
+				policy["cc_4xx_count"] = int64(cc4xxCountOrDefault(int(n)))
 			}
 		}
 		if raw, exists := policy["cc_session_ua_threshold"]; exists {

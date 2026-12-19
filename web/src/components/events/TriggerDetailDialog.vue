@@ -249,6 +249,8 @@ interface TriggerRow {
 interface CCTriggerThresholds {
   rps_limit: number
   ratio_4xx_percent: number
+  min_requests?: number
+  '4xx_count'?: number
   session_anomaly: boolean
   session_ua_count: number
 }
@@ -552,6 +554,7 @@ const ccEvidenceReasons = computed(() => {
   return reasons.map((reason) => {
     if (reason === 'rps_spike') return t('common.app.views.trigDetail.ccReasonRpsSpike')
     if (reason === '4xx_ratio') return t('common.app.views.trigDetail.ccReason4xxRatio')
+    if (reason === '4xx_count') return t('common.app.views.trigDetail.ccReason4xxCount')
     if (reason === 'session_anomaly') return t('common.app.views.trigDetail.ccReasonSessionAnomaly')
     return reason
   }).join(', ')
@@ -565,6 +568,8 @@ const ccEvidenceThresholds = computed(() => {
     total: ccWindowBudget(evidence.thresholds.rps_limit, evidence.window_sec),
   })]
   if (evidence.thresholds.ratio_4xx_percent > 0) parts.push(t('common.app.views.trigDetail.evidence4xxThreshold', { ratio: evidence.thresholds.ratio_4xx_percent }))
+  if ((evidence.thresholds['4xx_count'] ?? 0) > 0) parts.push(t('common.app.views.trigDetail.evidence4xxCountThreshold', { n: evidence.thresholds['4xx_count'] }))
+  if ((evidence.thresholds.min_requests ?? 0) > 0) parts.push(t('common.app.views.trigDetail.evidenceMinRequests', { min: evidence.thresholds.min_requests }))
   if (evidence.thresholds.session_anomaly) parts.push(t('common.app.views.trigDetail.evidenceUAThreshold', { count: evidence.thresholds.session_ua_count }))
   return parts.join(' · ')
 })

@@ -48,7 +48,7 @@ func evidenceFromPayload(t *testing.T, row map[string]any) map[string]any {
 
 func TestEvalCC_matchedReasonsPreservePrimaryAndThreshold(t *testing.T) {
 	stats := CCWindowStats{Count: 60, Status4xx: 60, UASetSize: 8, WindowSec: 10}
-	got := evalCC(stats, 5, 50, 5, true)
+	got := evalCC(stats, ccThresholds{RPSLimit: 5, Ratio4xx: 50, SessionUACount: 5, SessionAnomaly: true})
 	if !got.Triggered || got.Reason != "rps_spike" {
 		t.Fatalf("primary trigger changed: %+v", got)
 	}
@@ -61,10 +61,10 @@ func TestEvalCC_matchedReasonsPreservePrimaryAndThreshold(t *testing.T) {
 			t.Fatalf("matched reasons=%v, want %v", got.MatchedReasons, want)
 		}
 	}
-	if evalCC(CCWindowStats{Count: 50, WindowSec: 1}, 50, 0, 0, false).Triggered {
+	if evalCC(CCWindowStats{Count: 50, WindowSec: 1}, ccThresholds{RPSLimit: 50}).Triggered {
 		t.Fatal("50 requests at a 50/s one-second threshold must not trigger")
 	}
-	if !evalCC(CCWindowStats{Count: 51, WindowSec: 1}, 50, 0, 0, false).Triggered {
+	if !evalCC(CCWindowStats{Count: 51, WindowSec: 1}, ccThresholds{RPSLimit: 50}).Triggered {
 		t.Fatal("51 requests at a 50/s one-second threshold must trigger")
 	}
 }

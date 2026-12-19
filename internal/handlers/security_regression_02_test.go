@@ -205,7 +205,7 @@ var securityRowsErrPolicyColumns = []string{
 	"updated_by", "created_at", "updated_at", "geoip_countries", "geoip_mode", "geoip_crawler_exempt", "geoip_crawler_engines",
 	"waf_check_response", "log_request_body", "ip_acl_list_refs", "ip_whitelist_refs", "policy_type", "trust_detection",
 	"human_verify_mode", "human_verify_type", "human_verify_ttl", "human_exempt_paths",
-	"cc_detect_enabled", "cc_rps_limit", "cc_rps_window", "cc_4xx_ratio", "cc_session_anomaly", "cc_session_ua_threshold",
+	"cc_detect_enabled", "cc_rps_limit", "cc_rps_window", "cc_4xx_ratio", "cc_min_requests", "cc_4xx_count", "cc_session_anomaly", "cc_session_ua_threshold",
 	"cc_trigger_action", "cc_queue_wait_sec", "block_response_mode",
 	"response_headers_x_content_type_options", "response_headers_referrer_policy", "response_headers_x_frame_options",
 	"response_headers_hsts_enabled", "response_headers_hsts_max_age", "response_headers_hsts_include_subdomains",

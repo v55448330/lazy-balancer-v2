@@ -20,6 +20,8 @@ type HumanConfig struct {
 	CCRPSLimit        int      `json:"cc_rps_limit"`      // CC 突刺阈值（次/窗口）
 	CCWindowSec       int      `json:"cc_window_sec"`     // CC 窗口秒数
 	CC4xxRatio        int      `json:"cc_4xx_ratio"`      // 4xx 比例触发阈值（%）
+	CCMinRequests     int      `json:"cc_min_requests"`   // 样本下限（4xx 比例/会话异常共用的窗口最小请求数；≤0 缺省 20）
+	CC4xxCount        int      `json:"cc_4xx_count"`      // 4xx 次数触发阈值（0=关；独立于比例与下限）
 	CCSession         bool     `json:"cc_session"`        // 会话异常检测开关
 	CCSessionUA       int      `json:"cc_session_ua"`     // 会话异常 UA 数阈值
 	CCEnabled         bool     `json:"cc_enabled"`        // 突刺/4xx/多UA 触发开关（关闭时仅 force 模式挑战）
@@ -69,6 +71,27 @@ func (h *HumanHandler) Validate() error {
 	}
 	if h.CCWindowSec <= 0 {
 		h.CCWindowSec = 10
+	}
+	// 样本下限/次数阈值归一（与 LB 写侧 ccMinRequestsOrDefault/cc4xxCountOrDefault
+	// 同域）：≤0 缺省 20 / <0 归 0（关），[1,4] 抬到下限 5（防单次 404 即挑战），
+	// >500 钳 500。带外直写或集群混版本下发畸形值时不放大触发面。
+	if h.CCMinRequests <= 0 {
+		h.CCMinRequests = 20
+	}
+	if h.CCMinRequests < ccMinRequestsFloor {
+		h.CCMinRequests = ccMinRequestsFloor
+	}
+	if h.CCMinRequests > ccMinRequestsMax {
+		h.CCMinRequests = ccMinRequestsMax
+	}
+	if h.CC4xxCount < 0 {
+		h.CC4xxCount = 0
+	}
+	if h.CC4xxCount > 0 && h.CC4xxCount < ccMinRequestsFloor {
+		h.CC4xxCount = ccMinRequestsFloor
+	}
+	if h.CC4xxCount > cc4xxCountMax {
+		h.CC4xxCount = cc4xxCountMax
 	}
 	return nil
 }
@@ -173,7 +196,7 @@ func (h *HumanHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, next ca
 	key := h.RuleID + "|" + normalizeIP(ip)
 	if h.CCEnabled {
 		current := ccPeek(key, h.CCWindowSec)
-		trig := evalCC(current, h.CCRPSLimit, h.CC4xxRatio, h.CCSessionUA, h.CCSession)
+		trig := evalCC(current, ccThresholds{RPSLimit: h.CCRPSLimit, Ratio4xx: h.CC4xxRatio, MinRequests: h.CCMinRequests, Count4xx: h.CC4xxCount, SessionUACount: h.CCSessionUA, SessionAnomaly: h.CCSession})
 		if trig.Triggered {
 			recordCCTrigger(trig.Reason)
 			// current 是本次触发请求之前的窗口值；本请求在挑战/排队/拒绝后

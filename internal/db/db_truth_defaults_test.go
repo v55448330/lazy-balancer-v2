@@ -624,6 +624,15 @@ func TestSecurityPoliciesRebuildSchema_matchesFreshDDL(t *testing.T) {
 		t.Fatalf("rebuilt human/CC values=(%q,%q,%d,%q,%d,%d,%d,%d,%d,%d), want (force,click,60,[/healthz],1,99,15,80,1,7)",
 			humanMode, humanType, humanTTL, exemptPaths, ccEnabled, ccRPS, ccWindow, cc4xx, ccSessionAnomaly, ccUAThreshold)
 	}
+	// 新增的下限/次数列随重建补默认值（旧行无该列 → 治理缺省 20 / 0）。
+	var minReq, cnt4xx int
+	if err := database.QueryRow(`SELECT COALESCE(cc_min_requests,0), COALESCE(cc_4xx_count,0) FROM security_policies WHERE name='legacy-policy'`).
+		Scan(&minReq, &cnt4xx); err != nil {
+		t.Fatalf("read rebuilt floor/count columns: %v", err)
+	}
+	if minReq != DefaultCCMinRequests || cnt4xx != DefaultCC4xxCount {
+		t.Fatalf("rebuilt floor/count=(%d,%d), want (%d,%d)", minReq, cnt4xx, DefaultCCMinRequests, DefaultCC4xxCount)
+	}
 }
 
 // upstreams 与 lb_rules 在 migrateLbRulesPrimaryKey 同事务重建——其余 5 张
@@ -985,6 +994,7 @@ func TestGovernedDefaultLiteralsBoundInConsumers(t *testing.T) {
 				"db.DefaultHumanVerifyType", "db.DefaultHumanVerifyTTL",
 				"db.DefaultCCRPSLimit", "db.DefaultCCRPSWindow",
 				"db.DefaultCC4xxRatio", "db.DefaultCCSessionUAThreshold",
+				"db.DefaultCCMinRequests", "db.DefaultCC4xxCount",
 			},
 		},
 		{
@@ -1001,14 +1011,18 @@ func TestGovernedDefaultLiteralsBoundInConsumers(t *testing.T) {
 				"cc_rps_window INTEGER NOT NULL DEFAULT 10",
 				"cc_4xx_ratio INTEGER NOT NULL DEFAULT 70",
 				"cc_session_ua_threshold INTEGER NOT NULL DEFAULT 5",
+				"cc_min_requests INTEGER NOT NULL DEFAULT 20",
+				"cc_4xx_count INTEGER NOT NULL DEFAULT 0",
 				"COALESCE(human_verify_type,'slider')", "COALESCE(human_verify_ttl,30)",
 				"COALESCE(cc_rps_limit,40)", "COALESCE(cc_rps_window,10)",
 				"COALESCE(cc_4xx_ratio,70)", "COALESCE(cc_session_ua_threshold,5)",
+				"COALESCE(cc_min_requests,20)", "COALESCE(cc_4xx_count,0)",
 			},
 			required: []string{
 				"DefaultHumanVerifyType", "DefaultHumanVerifyTTL",
 				"DefaultCCRPSLimit", "DefaultCCRPSWindow",
 				"DefaultCC4xxRatio", "DefaultCCSessionUAThreshold",
+				"DefaultCCMinRequests", "DefaultCC4xxCount",
 			},
 		},
 		{
@@ -1023,6 +1037,7 @@ func TestGovernedDefaultLiteralsBoundInConsumers(t *testing.T) {
 				"db.DefaultHumanVerifyType", "db.DefaultHumanVerifyTTL",
 				"db.DefaultCCRPSLimit", "db.DefaultCCRPSWindow",
 				"db.DefaultCC4xxRatio", "db.DefaultCCSessionUAThreshold",
+				"db.DefaultCCMinRequests", "db.DefaultCC4xxCount",
 			},
 		},
 		{
@@ -1035,7 +1050,7 @@ func TestGovernedDefaultLiteralsBoundInConsumers(t *testing.T) {
 			// 类型②省略替换）与 DDL DEFAULT 同源：私抄 slider/30 字面量会在
 			// 治理常量调整后与创建侧静默分叉（loadCCConfig 同族收敛）。
 			file:     "../services/human_verify.go",
-			required: []string{"db.DefaultHumanVerifyType", "db.DefaultHumanVerifyTTL"},
+			required: []string{"db.DefaultHumanVerifyType", "db.DefaultHumanVerifyTTL", "db.DefaultCCMinRequests", "db.DefaultCC4xxCount"},
 		},
 		{
 			// CA 提供商并发/间隔的读侧 COALESCE 与写侧归一同一对常量：

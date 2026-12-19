@@ -98,7 +98,7 @@ func TestCCWindowAndTrigger(t *testing.T) {
 	if stats.Count != 45 {
 		t.Fatalf("count=%d want 45", stats.Count)
 	}
-	trig := evalCC(stats, 4, 0, 0, false)
+	trig := evalCC(stats, ccThresholds{RPSLimit: 4})
 	if !trig.Triggered || trig.Reason != "rps_spike" {
 		t.Fatalf("rps spike must trigger: %+v", trig)
 	}
@@ -109,7 +109,7 @@ func TestCCWindowAndTrigger(t *testing.T) {
 		ccRecord(key2, 10, i < 20, "ua1") // 20 个 4xx，5 个正常
 	}
 	stats2 := ccPeek(key2, 10)
-	trig2 := evalCC(stats2, 1000, 70, 0, false)
+	trig2 := evalCC(stats2, ccThresholds{RPSLimit: 1000, Ratio4xx: 70})
 	if !trig2.Triggered || trig2.Reason != "4xx_ratio" {
 		t.Fatalf("4xx ratio must trigger: %+v", trig2)
 	}
@@ -120,7 +120,7 @@ func TestCCWindowAndTrigger(t *testing.T) {
 		ccRecord(key3, 10, false, string(rune('a'+i%8)))
 	}
 	stats3 := ccPeek(key3, 10)
-	trig3 := evalCC(stats3, 1000, 0, 5, true)
+	trig3 := evalCC(stats3, ccThresholds{RPSLimit: 1000, SessionUACount: 5, SessionAnomaly: true})
 	if !trig3.Triggered || trig3.Reason != "session_anomaly" {
 		t.Fatalf("session anomaly must trigger: %+v", trig3)
 	}

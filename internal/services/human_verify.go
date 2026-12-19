@@ -26,6 +26,10 @@ type CCConfig struct {
 	Ratio4xx        int  `json:"ratio_4xx"`
 	SessionAnomaly  bool `json:"session_anomaly"`
 	SessionUAThresh int  `json:"session_ua_threshold"`
+	// 样本下限（4xx 比例与会话异常共用的窗口最小请求数）与 4xx 次数阈值
+	// （0=关；次数触发独立于比例、不受下限与稀释约束）。
+	MinRequests int `json:"min_requests"`
+	Count4xx    int `json:"4xx_count"`
 	// 触发动作三态（challenge 默认/queue 等待页/reject 429）+ 排队等待秒数。
 	TriggerAction string `json:"trigger_action"`
 	QueueWaitSec  int    `json:"queue_wait_sec"`
@@ -44,6 +48,8 @@ func loadCCConfig(policies []*models.SecurityPolicy) CCConfig {
 		RPSLimit:        db.DefaultCCRPSLimit,
 		WindowSec:       db.DefaultCCRPSWindow,
 		Ratio4xx:        db.DefaultCC4xxRatio,
+		MinRequests:     db.DefaultCCMinRequests,
+		Count4xx:        db.DefaultCC4xxCount,
 		SessionUAThresh: db.DefaultCCSessionUAThreshold,
 	}
 	for _, p := range policies {
@@ -52,6 +58,8 @@ func loadCCConfig(policies []*models.SecurityPolicy) CCConfig {
 		}
 		cfg.Enabled = true
 		cfg.RPSLimit = p.CCRPSLimit
+		cfg.MinRequests = p.CCMinRequests
+		cfg.Count4xx = p.CC4xxCount
 		cfg.WindowSec = p.CCRPSWindow
 		cfg.Ratio4xx = p.CC4xxRatio
 		cfg.SessionAnomaly = p.CCSessionAnomaly
@@ -252,6 +260,8 @@ func buildHumanHandler(ruleCaddyID string, policies []*models.SecurityPolicy, ch
 		"cc_rps_limit":        cc.RPSLimit,
 		"cc_window_sec":       cc.WindowSec,
 		"cc_4xx_ratio":        cc.Ratio4xx,
+		"cc_min_requests":     cc.MinRequests,
+		"cc_4xx_count":        cc.Count4xx,
 		"cc_session":          cc.SessionAnomaly,
 		"cc_session_ua":       cc.SessionUAThresh,
 		"cc_trigger_action":   cc.TriggerAction,

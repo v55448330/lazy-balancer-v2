@@ -209,6 +209,8 @@ type SecurityPolicy struct {
 	CCRPSLimit           int  `json:"cc_rps_limit"`
 	CCRPSWindow          int  `json:"cc_rps_window"`
 	CC4xxRatio           int  `json:"cc_4xx_ratio"`
+	CCMinRequests        int  `json:"cc_min_requests"`
+	CC4xxCount           int  `json:"cc_4xx_count"`
 	CCSessionAnomaly     bool `json:"cc_session_anomaly"`
 	CCSessionUAThreshold int  `json:"cc_session_ua_threshold"`
 	// CC 触发动作（challenge=人机验证/queue=排队等待页/reject=429 拒绝页）；
@@ -275,6 +277,8 @@ type SecurityPolicySummary struct {
 	CCRPSLimit           int    `json:"cc_rps_limit"`
 	CCRPSWindow          int    `json:"cc_rps_window"`
 	CC4xxRatio           int    `json:"cc_4xx_ratio"`
+	CCMinRequests        int    `json:"cc_min_requests"`
+	CC4xxCount           int    `json:"cc_4xx_count"`
 	CCSessionAnomaly     bool   `json:"cc_session_anomaly"`
 	CCSessionUAThreshold int    `json:"cc_session_ua_threshold"`
 	CCTriggerAction      string `json:"cc_trigger_action"`
@@ -438,6 +442,8 @@ type UpdateSecurityPolicyRequest struct {
 	CCRPSLimit           *int    `json:"cc_rps_limit"`
 	CCRPSWindow          *int    `json:"cc_rps_window"`
 	CC4xxRatio           *int    `json:"cc_4xx_ratio"`
+	CCMinRequests        *int    `json:"cc_min_requests"`
+	CC4xxCount           *int    `json:"cc_4xx_count"`
 	CCSessionAnomaly     *bool   `json:"cc_session_anomaly"`
 	CCSessionUAThreshold *int    `json:"cc_session_ua_threshold"`
 	CCTriggerAction      *string `json:"cc_trigger_action"`

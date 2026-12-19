@@ -79,6 +79,13 @@ func TestSecurityPolicy_createOmittedDefaultsFollowGovernanceConstants(t *testin
 			if ratio != db.DefaultCC4xxRatio {
 				t.Fatalf("创建省略 cc_4xx_ratio 落库 %d, want db.DefaultCC4xxRatio(%d)", ratio, db.DefaultCC4xxRatio)
 			}
+			var minReq, cnt4xx int
+			if err := db.DB.QueryRow(`SELECT COALESCE(cc_min_requests,0), COALESCE(cc_4xx_count,0) FROM security_policies WHERE id=?`, id).Scan(&minReq, &cnt4xx); err != nil {
+				t.Fatalf("read floor/count: %v", err)
+			}
+			if minReq != db.DefaultCCMinRequests || cnt4xx != db.DefaultCC4xxCount {
+				t.Fatalf("创建省略 cc_min_requests/cc_4xx_count 落库 %d/%d, want %d/%d", minReq, cnt4xx, db.DefaultCCMinRequests, db.DefaultCC4xxCount)
+			}
 		})
 	}
 }

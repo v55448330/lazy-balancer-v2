@@ -52,6 +52,7 @@ type humanStatsPayload struct {
 type ccTriggersJSON struct {
 	RPSSpike       int64 `json:"rps_spike"`
 	Ratio4xx       int64 `json:"4xx_ratio"`
+	Count4xx       int64 `json:"4xx_count"`
 	SessionAnomaly int64 `json:"session_anomaly"`
 }
 
@@ -65,6 +66,7 @@ func serveHumanStats(w http.ResponseWriter, r *http.Request) error {
 		CCTriggers: ccTriggersJSON{
 			RPSSpike:       humanCCTriggers.RPSSpike.Load(),
 			Ratio4xx:       humanCCTriggers.Ratio4xx.Load(),
+			Count4xx:       humanCCTriggers.Count4xx.Load(),
 			SessionAnomaly: humanCCTriggers.SessionAnomaly.Load(),
 		},
 		EventsDropped:       humanEventDropped.Load(),

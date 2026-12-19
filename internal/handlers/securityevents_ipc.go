@@ -266,7 +266,7 @@ func (s *SecurityEventsIPCServer) handleIngestHuman(w http.ResponseWriter, r *ht
 		URI        string          `json:"uri"`
 		UA         string          `json:"ua"`          // 写侧已停止发射（人机不携带 UA 契约）；解析仅向后兼容旧版在途批，落库不消费
 		Kind       string          `json:"kind"`        // challenge | pass | fail | rate_reject（未知 kind 跳过不落库+warn）
-		Reason     string          `json:"reason"`      // CC 触发主原因（session_anomaly/rps_spike/4xx_ratio；非 CC 触发空）
+		Reason     string          `json:"reason"`      // CC 触发主原因（session_anomaly/rps_spike/4xx_ratio/4xx_count；非 CC 触发空）
 		CCEvidence json.RawMessage `json:"cc_evidence"` // 触发瞬间的 opaque 快照；旧事件缺省=未知
 	}
 	var rows []humanEventRow

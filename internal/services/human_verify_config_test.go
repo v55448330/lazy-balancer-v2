@@ -58,9 +58,11 @@ func TestBuildHumanHandlerConfig_hasNoRetiredKeys(t *testing.T) {
 func TestLoadCCConfig_defaultsBindGovernedConstants(t *testing.T) {
 	cfg := loadCCConfig(nil)
 	if cfg.RPSLimit != db.DefaultCCRPSLimit || cfg.WindowSec != db.DefaultCCRPSWindow ||
-		cfg.Ratio4xx != db.DefaultCC4xxRatio || cfg.SessionUAThresh != db.DefaultCCSessionUAThreshold {
-		t.Fatalf("CC 回退配置=%+v, want db.Default*=%d/%d/%d/%d", cfg,
-			db.DefaultCCRPSLimit, db.DefaultCCRPSWindow, db.DefaultCC4xxRatio, db.DefaultCCSessionUAThreshold)
+		cfg.Ratio4xx != db.DefaultCC4xxRatio || cfg.SessionUAThresh != db.DefaultCCSessionUAThreshold ||
+		cfg.MinRequests != db.DefaultCCMinRequests || cfg.Count4xx != db.DefaultCC4xxCount {
+		t.Fatalf("CC 回退配置=%+v, want db.Default*（速率/窗口/4xx/UA/下限/次数=%d/%d/%d/%d/%d/%d）", cfg,
+			db.DefaultCCRPSLimit, db.DefaultCCRPSWindow, db.DefaultCC4xxRatio, db.DefaultCCSessionUAThreshold,
+			db.DefaultCCMinRequests, db.DefaultCC4xxCount)
 	}
 
 	fset := token.NewFileSet()
@@ -97,6 +99,8 @@ func TestLoadCCConfig_defaultsBindGovernedConstants(t *testing.T) {
 		"WindowSec":       "DefaultCCRPSWindow",
 		"Ratio4xx":        "DefaultCC4xxRatio",
 		"SessionUAThresh": "DefaultCCSessionUAThreshold",
+		"MinRequests":     "DefaultCCMinRequests",
+		"Count4xx":        "DefaultCC4xxCount",
 	}
 	for field, constant := range want {
 		if bindings[field] != constant {

@@ -34,6 +34,8 @@ var stageZeroMatrixFields = []string{
 	"cc_rps_limit",
 	"cc_rps_window",
 	"cc_4xx_ratio",
+	"cc_min_requests",
+	"cc_4xx_count",
 	"cc_session_anomaly",
 	"cc_session_ua_threshold",
 	"cc_trigger_action",

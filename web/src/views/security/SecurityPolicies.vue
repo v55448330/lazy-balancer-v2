@@ -717,6 +717,14 @@
                   <span class="cc-unit-text">%</span>
                   <FormNote :text="t('app.security.policies.human.cc4xxTip')" />
                 </el-form-item>
+                <el-form-item :label="t('app.security.policies.human.cc4xxCountLabel')">
+                  <el-input-number v-model="form.cc_4xx_count" :min="0" :max="500" controls-position="right" style="width: var(--form-control-w-short)" />
+                  <FormNote :text="t('app.security.policies.human.cc4xxCountTip')" />
+                </el-form-item>
+                <el-form-item :label="t('app.security.policies.human.ccMinReqLabel')">
+                  <el-input-number v-model="form.cc_min_requests" :min="5" :max="500" controls-position="right" style="width: var(--form-control-w-short)" />
+                  <FormNote :text="t('app.security.policies.human.ccMinReqTip')" />
+                </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.ccSessionLabel')">
                   <el-switch v-model="form.cc_session_anomaly" />
                   <el-input-number v-if="form.cc_session_anomaly" v-model="form.cc_session_ua_threshold" :min="1" :max="100" controls-position="right" style="width: var(--form-control-w-short); margin-left: var(--form-note-gap)" />
@@ -1357,7 +1365,7 @@ const securityTestVisible = ref(false)
 // （无键）显示原文。未知键 fail-visible（见 utils/defaultPresets）。
 const presetName = (row: { name: string; name_key?: string }): string => defaultPresetRowLabel(row, 'name', t)
 
-interface PolicyDetail extends ResponseHeadersPolicyData { id: number; name: string; name_key?: string; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number;  rule_pack_refs?: RulePackSelection[] }
+interface PolicyDetail extends ResponseHeadersPolicyData { id: number; name: string; name_key?: string; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_min_requests?: number; cc_4xx_count?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number;  rule_pack_refs?: RulePackSelection[] }
 // 规则行消费面（关联规则行内执行序/投影数据源；协议与域名等展示字段）
 interface Rule { caddy_id: string; name: string; domain: string; listen_port: number; protocol: string; enable_tls?: boolean }
 // v2.2.0 多策略绑定：/security/bindings 的值从单 BindingInfo 改为数组（rank 序=执行序；
@@ -2457,7 +2465,7 @@ const pickerSearch = ref('')
 // TCP（L4 阶段 0/1）放开前选择器只见 HTTP，放开后混排，默认 HTTP 保持既有视野。
 const pickerProtoFilter = ref<'all' | 'http' | 'tcp'>('http')
 const pickerSelected = ref<string[]>([])
-const defaultForm = () => ({ name: '', description: '', enabled: true, mode: 'off', anomaly_threshold: 5, ip_acl_enabled: false, ip_acl_mode: 'allow', block_page_id: 1, block_status_code: 403, block_response_mode: 'auto', geoip_enabled: false, geoip_mode: 'deny', geoip_crawler_exempt: false, geoip_crawler_engines: ['googlebot', 'bingbot', 'baiduspider'], waf_check_response: false, log_request_body: false, trust_detection: false, human_verify_mode: 'off', human_verify_type: 'slider', human_verify_ttl: 15, human_exempt_paths: [] as string[], cc_detect_enabled: false, cc_rps_limit: 40, cc_rps_window: 10, cc_4xx_ratio: 80, cc_session_anomaly: false, cc_session_ua_threshold: 5, cc_trigger_action: 'challenge', cc_queue_wait_sec: 0, ...emptyResponseHeadersPolicy() })
+const defaultForm = () => ({ name: '', description: '', enabled: true, mode: 'off', anomaly_threshold: 5, ip_acl_enabled: false, ip_acl_mode: 'allow', block_page_id: 1, block_status_code: 403, block_response_mode: 'auto', geoip_enabled: false, geoip_mode: 'deny', geoip_crawler_exempt: false, geoip_crawler_engines: ['googlebot', 'bingbot', 'baiduspider'], waf_check_response: false, log_request_body: false, trust_detection: false, human_verify_mode: 'off', human_verify_type: 'slider', human_verify_ttl: 15, human_exempt_paths: [] as string[], cc_detect_enabled: false, cc_rps_limit: 40, cc_rps_window: 10, cc_4xx_ratio: 80, cc_min_requests: 20, cc_4xx_count: 0, cc_session_anomaly: false, cc_session_ua_threshold: 5, cc_trigger_action: 'challenge', cc_queue_wait_sec: 0, ...emptyResponseHeadersPolicy() })
 
 const form = ref(defaultForm())
 const responseBaselineMode = computed<ResponseHeadersBaselineMode>({
@@ -3522,6 +3530,8 @@ const previewModel = computed<RuleStageModel>(() => {
     cc_rps_limit: form.value.cc_rps_limit,
     cc_rps_window: form.value.cc_rps_window,
     cc_4xx_ratio: form.value.cc_4xx_ratio,
+    cc_min_requests: form.value.cc_min_requests,
+    cc_4xx_count: form.value.cc_4xx_count,
     cc_session_anomaly: form.value.cc_session_anomaly,
     cc_session_ua_threshold: form.value.cc_session_ua_threshold,
     cc_trigger_action: form.value.cc_trigger_action,
@@ -3712,7 +3722,9 @@ async function openDialog(row?: PolicySummary) {
         cc_detect_enabled: d.cc_detect_enabled ?? false,
         cc_rps_limit: d.cc_rps_limit ?? 40,
         cc_rps_window: d.cc_rps_window ?? 10,
-        cc_4xx_ratio: d.cc_4xx_ratio ?? 70,
+        cc_4xx_ratio: d.cc_4xx_ratio ?? 80,
+        cc_min_requests: d.cc_min_requests ?? 20,
+        cc_4xx_count: d.cc_4xx_count ?? 0,
         cc_session_anomaly: d.cc_session_anomaly ?? false,
         cc_session_ua_threshold: d.cc_session_ua_threshold ?? 5,
         cc_trigger_action: d.cc_trigger_action ?? 'challenge',
@@ -4118,6 +4130,8 @@ const handleSave = async () => {
       ccRpsLimit: form.value.cc_rps_limit,
       ccRpsWindow: form.value.cc_rps_window,
       cc4xxRatio: form.value.cc_4xx_ratio,
+      ccMinRequests: form.value.cc_min_requests,
+      cc4xxCount: form.value.cc_4xx_count,
       ccSessionAnomaly: form.value.cc_session_anomaly,
       ccSessionUaThreshold: form.value.cc_session_ua_threshold,
       ccTriggerAction: form.value.cc_trigger_action,

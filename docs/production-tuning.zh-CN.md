@@ -172,7 +172,8 @@ detection 模式 CRS 仅记录不拦截（自定义规则仍按规则内动作�
 - CC 防护（人机挑战 + CC 异常检测）：登录/验证码/API 等易被脚本刷的端点所在规则
   建议绑定 CC 防护策略——「始终验证」对首次访问直接挑战，「智能触发」按突刺
   （`cc_rps_limit`/`cc_rps_window`，默认 40 次/10 秒）、4xx 比例（`cc_4xx_ratio`，
-  默认 70%）、多 UA 会话（`cc_session_ua_threshold`，默认 5）阈值升级为挑战；
+  默认 80%，样本下限 `cc_min_requests` 默认 20）、4xx 次数（`cc_4xx_count`，0=关，
+  达到次数即触发）、多 UA 会话（`cc_session_ua_threshold`，默认 5）阈值升级为挑战；
   静态资源用豁免路径（`human_exempt_paths`）跳过挑战。每条规则最多一条阶段 2
   策略，语义详见 security.zh-CN.md「CC 防护语义」。
 
@@ -226,7 +227,7 @@ detection 模式 CRS 仅记录不拦截（自定义规则仍按规则内动作�
 | 快速故障转移 | `proxy_dial_timeout` 3–5s + 主动健康检查 + `least_conn` |
 | WAF 灰度上线 | 策略 `mode`：detection → blocking |
 | CRS 裁剪 | 策略 `crs_rule_groups` + `crs_excluded_rules` |
-| CC 防护 | 策略 `human_verify_mode`/`human_verify_type` + `cc_detect_enabled`/`cc_rps_limit`/`cc_rps_window`/`cc_4xx_ratio`（每规则一条阶段 2 策略；配额限流已下线） |
+| CC 防护 | 策略 `human_verify_mode`/`human_verify_type` + `cc_detect_enabled`/`cc_rps_limit`/`cc_rps_window`/`cc_4xx_ratio`/`cc_min_requests`/`cc_4xx_count`（每规则一条阶段 2 策略；配额限流已下线） |
 | 请求体上界 | 全局/规则 `request_body_max_size_mb` |
 | 上游保护 | 上游 `max_connections` |
 | 响应压缩 | 规则 `enable_compress` + `compress_types=zstd` |

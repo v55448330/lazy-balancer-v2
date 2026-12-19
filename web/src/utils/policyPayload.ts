@@ -64,6 +64,10 @@ export interface PolicyPayloadInput {
   ccRpsLimit: number
   ccRpsWindow: number
   cc4xxRatio: number
+  /** 窗口最小请求数（4xx 比例与会话异常共用样本下限；缺省 20） */
+  ccMinRequests?: number
+  /** 窗口内 4xx 次数阈值（0=关） */
+  cc4xxCount?: number
   ccSessionAnomaly: boolean
   ccSessionUaThreshold: number
   ccTriggerAction?: string
@@ -108,6 +112,8 @@ interface PolicyPayload extends Partial<ResponseHeadersPolicyValues> {
   cc_rps_limit?: number
   cc_rps_window?: number
   cc_4xx_ratio?: number
+  cc_min_requests?: number
+  cc_4xx_count?: number
   cc_session_anomaly?: boolean
   cc_session_ua_threshold?: number
   cc_trigger_action?: string
@@ -143,6 +149,8 @@ export const buildPolicyPayload = (input: PolicyPayloadInput): PolicyPayload => 
     cc_rps_limit: input.ccRpsLimit,
     cc_rps_window: input.ccRpsWindow,
     cc_4xx_ratio: input.cc4xxRatio,
+    cc_min_requests: input.ccMinRequests ?? 20,
+    cc_4xx_count: input.cc4xxCount ?? 0,
     cc_session_anomaly: input.ccSessionAnomaly,
     cc_session_ua_threshold: input.ccSessionUaThreshold,
     cc_trigger_action: input.ccTriggerAction,

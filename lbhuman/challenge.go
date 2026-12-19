@@ -27,6 +27,7 @@ var humanStats struct {
 var humanCCTriggers struct {
 	RPSSpike       atomic.Int64 // rps_spike：窗口请求数超阈
 	Ratio4xx       atomic.Int64 // 4xx_ratio：4xx 比例超阈
+	Count4xx       atomic.Int64 // 4xx_count：窗口内 4xx 次数超阈
 	SessionAnomaly atomic.Int64 // session_anomaly：distinct-UA 数超阈
 }
 
@@ -37,6 +38,8 @@ func recordCCTrigger(reason string) {
 		humanCCTriggers.RPSSpike.Add(1)
 	case "4xx_ratio":
 		humanCCTriggers.Ratio4xx.Add(1)
+	case "4xx_count":
+		humanCCTriggers.Count4xx.Add(1)
 	case "session_anomaly":
 		humanCCTriggers.SessionAnomaly.Add(1)
 	}

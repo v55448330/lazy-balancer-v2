@@ -31,6 +31,7 @@ func (h *Handlers) GetHumanVerifyStats(c *gin.Context) {
 	type ccTriggers struct {
 		RPSSpike       int64 `json:"rps_spike"`
 		Ratio4xx       int64 `json:"4xx_ratio"`
+		Count4xx       int64 `json:"4xx_count"`
 		SessionAnomaly int64 `json:"session_anomaly"`
 	}
 	type stats struct {

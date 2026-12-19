@@ -314,6 +314,7 @@
             <div class="cc-legend">
               <span class="cc-legend-item">{{ t('app.security.overview.cc.triggerRps') }} {{ fmtStatNum(humanStats.cc_triggers.rps_spike) }}</span>
               <span class="cc-legend-item">{{ t('app.security.overview.cc.trigger4xx') }} {{ fmtStatNum(humanStats.cc_triggers['4xx_ratio']) }}</span>
+              <span class="cc-legend-item">{{ t('app.security.overview.cc.trigger4xxCount') }} {{ fmtStatNum(humanStats.cc_triggers['4xx_count']) }}</span>
               <span class="cc-legend-item">{{ t('app.security.overview.cc.triggerSession') }} {{ fmtStatNum(humanStats.cc_triggers.session_anomaly) }}</span>
             </div>
           </div>
@@ -590,7 +591,7 @@ const attackChartOption = computed<EChartsOption>(() => pieChartBase(
 
 // 人机验证统计（lb_human admin 端点；端点缺失=旧二进制，全零不报错）。
 // cc_triggers/三丢失计数为对账面（human_stats.go 透传）：旧响应缺省按零防御。
-const humanStats = ref({ challenges: 0, passes: 0, fails: 0, cc_triggers: { rps_spike: 0, '4xx_ratio': 0, session_anomaly: 0 }, events_dropped: 0, events_deliver_failed: 0, events_shutdown_lost: 0 })
+const humanStats = ref({ challenges: 0, passes: 0, fails: 0, cc_triggers: { rps_spike: 0, '4xx_ratio': 0, '4xx_count': 0, session_anomaly: 0 }, events_dropped: 0, events_deliver_failed: 0, events_shutdown_lost: 0 })
 
 // 实时挑战运行态（CC 卡入口）：数据源为 lbhuman 内存会话注册表，
 // active=仍在 TTL 内等待验证；recent=最近通过/失败/过期。不是事件日志回放。

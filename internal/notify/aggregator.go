@@ -167,6 +167,8 @@ func ccChallengeReasonLabel(token string) string {
 		return "突刺"
 	case "4xx_ratio":
 		return "4xx激增"
+	case "4xx_count":
+		return "4xx次数"
 	}
 	return ""
 }

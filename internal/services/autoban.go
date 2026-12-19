@@ -858,7 +858,7 @@ type autobanCounter struct {
 // 平局按此序。键集即桶 Reasons 的有限键域；新增类别须同步 autobanBanReason 分类。
 var autobanBanReasonOrder = []string{
 	"人机验证失败", "人机验证挑战",
-	"会话异常", "突刺", "4xx激增", "限流拒绝",
+	"会话异常", "突刺", "4xx激增", "4xx次数", "限流拒绝",
 	"CRS拦截", "CRS检测",
 	"自定义规则拦截", "自定义规则检测",
 }
@@ -899,8 +899,8 @@ func autobanBanReason(action, ruleTriggered string) string {
 }
 
 // AutobanCCTriggerReasonLabel CC 触发原因 token → 中文标签单源（lbhuman
-// evalCC 的 Reason 值域：rps_spike/4xx_ratio/session_anomaly）。条目备注
-// 与事件 rule_msg 共用；未知 token 返回空串（不污染归因）。
+// evalCC 的 Reason 值域：rps_spike/4xx_ratio/4xx_count/session_anomaly）。
+// 条目备注与事件 rule_msg 共用；未知 token 返回空串（不污染归因）。
 func AutobanCCTriggerReasonLabel(reason string) string {
 	switch reason {
 	case "session_anomaly":
@@ -909,6 +909,8 @@ func AutobanCCTriggerReasonLabel(reason string) string {
 		return "突刺"
 	case "4xx_ratio":
 		return "4xx激增"
+	case "4xx_count":
+		return "4xx次数"
 	}
 	return ""
 }

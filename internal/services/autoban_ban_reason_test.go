@@ -26,6 +26,7 @@ func TestAutobanBanReason_classifiesFeedShapes(t *testing.T) {
 		{"challenged", "human_challenge", "人机验证挑战"},
 		{"challenged", "human_failed", "人机验证失败"},
 		{"challenged", "cc_session_anomaly", "会话异常"},
+		{"challenged", "cc_4xx_count", "4xx次数"},
 		{"blocked", "cc_rate_reject", "限流拒绝"},
 		{"blocked", "942100", "CRS拦截"},
 		{"logged", "942100", "CRS检测"},
@@ -53,6 +54,7 @@ func TestAutobanCCTriggerReasonLabel_valueDomain(t *testing.T) {
 		{"session_anomaly", "会话异常"},
 		{"rps_spike", "突刺"},
 		{"4xx_ratio", "4xx激增"},
+		{"4xx_count", "4xx次数"},
 		{"unknown_token", ""},
 		{"", ""},
 	}
@@ -253,5 +255,20 @@ func TestAutobanMerge_reasonRemarkEntriesEvictable(t *testing.T) {
 	}
 	if !manualKept || !newBanned {
 		t.Fatalf("手动豁免/新封落库失真: %+v", entries)
+	}
+}
+
+// Given autobanBanReasonOrder 固定优先序。
+// Then 4xx次数 紧随 4xx激增（新增类别必须登记固定序，平局裁决可预期）。
+func TestAutobanBanReasonOrder_includes4xxCountAfterRatio(t *testing.T) {
+	idx := -1
+	for i, label := range autobanBanReasonOrder {
+		if label == "4xx次数" {
+			idx = i
+			break
+		}
+	}
+	if idx <= 0 || autobanBanReasonOrder[idx-1] != "4xx激增" {
+		t.Fatalf("autobanBanReasonOrder=%v, want 4xx次数 紧随 4xx激增", autobanBanReasonOrder)
 	}
 }
