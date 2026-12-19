@@ -67,9 +67,9 @@ func TestPullClusterSnapshot_persists_manual_sync_failure(t *testing.T) {
 	}
 }
 
-// 同步下发审计的节点名查询失败(节点已删除)不得落
-// 尾部空名的「节点 」,回退「节点 #<id>」。
-func TestGetClusterSnapshot_auditFallsBackToNodeID(t *testing.T) {
+// 快照下发不再进审计日志（同步留痕归同步任务日志）：接口只向同步任务登记一次
+// 下发，按节点 ID 记账——节点已删除（999）也不丢。
+func TestGetClusterSnapshot_deliveryGoesToSyncTaskLogNotAudit(t *testing.T) {
 	// Given:主节点 + cluster_node_id 指向不存在的节点 999
 	oldDB, oldMetricsDB, oldAuditDB := db.DB, db.MetricsDB, db.AuditDB
 	if err := db.Initialize(t.TempDir()); err != nil {
@@ -92,19 +92,19 @@ func TestGetClusterSnapshot_auditFallsBackToNodeID(t *testing.T) {
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/cluster/sync/snapshot", nil))
 
-	// Then:快照下发成功 + 审计含「节点 #999」而非尾部空名的「节点 」
+	// Then:快照下发成功 + 审计日志没有「同步下发」+ 同步任务侧记到节点 999 的一次下发
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%q, want 200", response.Code, response.Body.String())
 	}
-	var detail string
-	if err := db.AuditDB.QueryRow("SELECT detail FROM audit_log WHERE action='同步下发' AND resource='集群节点' ORDER BY id DESC LIMIT 1").Scan(&detail); err != nil {
+	var audited int
+	if err := db.AuditDB.QueryRow("SELECT COUNT(*) FROM audit_log WHERE action='同步下发'").Scan(&audited); err != nil {
 		t.Fatalf("query sync audit: %v", err)
 	}
-	if strings.Contains(detail, "节点 ；") {
-		t.Fatalf("audit detail=%q, want 不含尾部空名的“节点 ”", detail)
+	if audited != 0 {
+		t.Fatalf("快照下发不得写审计日志, got %d 行", audited)
 	}
-	if !strings.Contains(detail, "节点 #999") {
-		t.Fatalf("audit detail=%q, want 含“节点 #999”", detail)
+	if got := services.TakeSnapshotDeliveriesForTest()[999]; got != 1 {
+		t.Fatalf("同步任务侧应记到节点 999 的一次下发, got %d", got)
 	}
 }
 
@@ -257,10 +257,9 @@ func TestPullClusterSnapshot_conflictsWhileImportInProgress(t *testing.T) {
 	}
 }
 
-// 快照下发审计的节点名必须取自 handler 注入的 clusterService 句柄（与其快照
-// 读取同一库）；直读全局 db.DB 会在句柄与全局库不一致时（测试注入/多实例）
-// 审计到另一库的同 ID 节点名，审计对象被错标。
-func TestGetClusterSnapshot_auditNodeNameReadsServiceHandle(t *testing.T) {
+// 下发记账按节点 ID 而不是节点名：服务句柄库与全局库各有一个同 ID、不同名的节点
+// （测试注入/多实例形态），接口不得因为读错库而错标——记账只认中间件给出的 ID。
+func TestGetClusterSnapshot_deliveryTallyKeyedByNodeID(t *testing.T) {
 	oldDB, oldMetricsDB, oldAuditDB := db.DB, db.MetricsDB, db.AuditDB
 	if err := db.Initialize(t.TempDir()); err != nil {
 		t.Fatal(err)
@@ -295,15 +294,15 @@ func TestGetClusterSnapshot_auditNodeNameReadsServiceHandle(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%q, want 200", response.Code, response.Body.String())
 	}
-	var detail string
-	if err := db.AuditDB.QueryRow("SELECT detail FROM audit_log WHERE action='同步下发' AND resource='集群节点' ORDER BY id DESC LIMIT 1").Scan(&detail); err != nil {
+	if got := services.TakeSnapshotDeliveriesForTest()[21]; got != 1 {
+		t.Fatalf("下发记账应记到节点 21 的一次下发, got %d", got)
+	}
+	var audited int
+	if err := db.AuditDB.QueryRow("SELECT COUNT(*) FROM audit_log WHERE action='同步下发'").Scan(&audited); err != nil {
 		t.Fatalf("query sync audit: %v", err)
 	}
-	if !strings.Contains(detail, "节点 svc-named") {
-		t.Fatalf("audit detail=%q, want 服务句柄库中的节点名 svc-named", detail)
-	}
-	if strings.Contains(detail, "global-named") {
-		t.Fatalf("audit detail=%q, 不得读取全局 db.DB 库中的节点名", detail)
+	if audited != 0 {
+		t.Fatalf("快照下发不得写审计日志, got %d 行", audited)
 	}
 }
 

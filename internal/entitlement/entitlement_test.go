@@ -270,3 +270,27 @@ func TestAllFeatures_matchesTheLicenseClaim(t *testing.T) {
 		seen[feature] = true
 	}
 }
+
+// 集群授权载荷经 JSON 往返后才到从节点：无签名授权时 license 字段必须省略——nil
+// 的 RawMessage 若序列化成字面量 null，接收端按长度判空会失效，整轮同步跟着失败。
+func TestClusterLicenseSync_omitsLicenseWhenUnsigned(t *testing.T) {
+	wire, err := json.Marshal(ClusterLicenseSync{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(wire, []byte(`"license"`)) {
+		t.Fatalf("无签名授权的载荷不应携带 license 字段: %s", wire)
+	}
+	var back ClusterLicenseSync
+	if err := json.Unmarshal(wire, &back); err != nil {
+		t.Fatal(err)
+	}
+	if len(back.License) != 0 {
+		t.Fatalf("往返后 License 应为空, got %q", back.License)
+	}
+	// 回归形状：带签名授权的载荷必须原样携带。
+	signed, err := json.Marshal(ClusterLicenseSync{License: json.RawMessage(`{"license":"signed"}`)})
+	if err != nil || !bytes.Contains(signed, []byte(`"license":{"license":"signed"}`)) {
+		t.Fatalf("带签名授权的载荷必须原样携带: %s err=%v", signed, err)
+	}
+}

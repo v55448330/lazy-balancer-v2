@@ -120,6 +120,9 @@ var testOnlyEntryList = map[string]bool{
 	// 测试跨包消费、窗口是进程级状态——宿主不可能在 *_test.go；同带 //testseam: 标记）。
 	"ResetNotifyActionWindowForTest":  true,
 	"ClearThreatUpdateManagerForTest": true,
+	// 集群快照下发记账的跨包测试缝（handlers 接口测试消费；宿主在
+	// cluster_masterserving.go，带 //testseam: 标记）。
+	"TakeSnapshotDeliveriesForTest": true,
 }
 
 // productTestOnlyViolations 扫描单个产品文件源码，返回违规描述（空切片=通过）。

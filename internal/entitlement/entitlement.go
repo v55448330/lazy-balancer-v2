@@ -93,7 +93,9 @@ func FeatureCatalog() []FeatureCatalogEntry {
 // ClusterLicenseSync 是主节点发给从节点的授权载荷。签名授权与集群注册秘密
 // 可以共享；任何节点的 AgentToken/NodeID/TenantID 都刻意不在此结构内。
 type ClusterLicenseSync struct {
-	License         json.RawMessage `json:"license"`
+	// License 无签名授权时必须省略：nil 的 RawMessage 若上线成字面量 null，
+	// 接收端按长度判空会失效，把「主节点回到社区态」当成一份授权去验签。
+	License         json.RawMessage `json:"license,omitempty"`
 	ClusterID       string          `json:"cluster_id"`
 	EnrollmentToken string          `json:"enrollment_token"`
 }

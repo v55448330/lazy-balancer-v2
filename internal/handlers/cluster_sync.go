@@ -45,17 +45,12 @@ func (h *Handlers) GetClusterSnapshot(c *gin.Context) {
 		c.Status(http.StatusNotModified)
 		return
 	}
+	// 下发留痕归同步任务日志、不进审计日志：这里只按节点记一笔，服务面巡检轮聚合成
+	// 一行（见 cluster_masterserving.go）。从节点应用失败时每轮拉取都会重新下发，
+	// 逐次写审计会刷屏。只认中间件给出的节点 ID，不读节点名。
 	if nodeIDValue, exists := c.Get("cluster_node_id"); exists {
 		if nodeID, ok := nodeIDValue.(int); ok {
-			// 节点名查询失败/为空(节点已删除等)回退
-			// 「节点 #<id>」,不再落尾部空名的「节点 」。
-			// 查询走 h.clusterService 的库句柄（与本次快照读取同一库），
-			// 不得直读全局 db.DB——句柄不一致时审计会错标到另一库的同 ID 节点。
-			nodeLabel := fmt.Sprintf("节点 #%d", nodeID)
-			if name, nameErr := h.clusterService.NodeName(c.Request.Context(), nodeID); nameErr == nil && name != "" {
-				nodeLabel = fmt.Sprintf("节点 %s", name)
-			}
-			services.RecordAuditLog("system", "同步下发", "集群节点", services.FormatAuditDetail(services.AuditRawPart(nodeLabel) /* audit-detail raw */, services.AuditTextPart("audit.pushedVersion", snapshot.Version)), c.ClientIP())
+			services.NoteSnapshotDelivered(int64(nodeID), snapshot.Version)
 		}
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Message: apimsg.T("cluster.snapshotGenerated"), MessageKey: "cluster.snapshotGenerated", Data: snapshot})

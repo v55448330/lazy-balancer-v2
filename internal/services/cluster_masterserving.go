@@ -19,6 +19,8 @@ package services
 import (
 	"context"
 	"database/sql"
+	"sort"
+	"sync"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
@@ -215,6 +217,9 @@ func masterSyncServingRound(ctx context.Context, now time.Time, w *masterServing
 		}
 	}
 
+	// 上一轮以来的快照下发聚合成任务日志留痕（按节点一行），结算后清零。
+	logSnapshotDeliveries(nodes)
+
 	// 小时级心跳：全绿才记（异常在挂→静默，异常已 WARN 留痕）。
 	// 异常轮必须清零窗口——原实现只按轮数自增/满 60 清零，窗口内
 	// 出现离线/滞后后，恢复仅数轮就可能在「仅数轮全绿」时输出「服务面正常」
@@ -235,6 +240,83 @@ func masterSyncServingRound(ctx context.Context, now time.Time, w *masterServing
 		return
 	}
 	TaskLogf("cluster-sync", "serving", "服务面正常：从节点 %d 在线，最新版本 %d", online, clusterVersion)
+}
+
+// snapshotDeliveryTally 一个从节点上一巡检轮以来的快照下发记账。
+type snapshotDeliveryTally struct {
+	version int
+	count   int
+}
+
+// snapshotDeliveryLedger 上一巡检轮以来的快照下发记账。快照接口每下发一份有变化
+// 的快照按节点记一笔，服务面巡检轮聚合成一行写进同步任务日志后清零。留痕归任务
+// 日志、不进审计日志：从节点应用失败时每轮拉取都会重新下发，逐次写审计会刷屏。
+type snapshotDeliveryLedger struct {
+	mu     sync.Mutex
+	byNode map[int64]snapshotDeliveryTally
+}
+
+var snapshotDeliveries = &snapshotDeliveryLedger{byNode: map[int64]snapshotDeliveryTally{}}
+
+// NoteSnapshotDelivered 登记一次快照下发（主节点快照接口调用）。只认节点 ID：
+// 节点已被删除时照样记账，由巡检轮以「节点 #<id>」留痕。
+func NoteSnapshotDelivered(nodeID int64, version int) {
+	snapshotDeliveries.mu.Lock()
+	tally := snapshotDeliveries.byNode[nodeID]
+	tally.version, tally.count = version, tally.count+1
+	snapshotDeliveries.byNode[nodeID] = tally
+	snapshotDeliveries.mu.Unlock()
+}
+
+// take 取出并清空上一轮以来的记账。
+func (l *snapshotDeliveryLedger) take() map[int64]snapshotDeliveryTally {
+	l.mu.Lock()
+	pending := l.byNode
+	l.byNode = map[int64]snapshotDeliveryTally{}
+	l.mu.Unlock()
+	return pending
+}
+
+func (l *snapshotDeliveryLedger) reset() {
+	l.mu.Lock()
+	l.byNode = map[int64]snapshotDeliveryTally{}
+	l.mu.Unlock()
+}
+
+// testseam: 跨包测试缝（handlers 接口测试消费）：取出并清空下发记账，返回各节点
+// 次数。生产不调用（巡检轮经包内 take 结算）。
+func TakeSnapshotDeliveriesForTest() map[int64]int {
+	counts := map[int64]int{}
+	for id, tally := range snapshotDeliveries.take() {
+		counts[id] = tally.count
+	}
+	return counts
+}
+
+// logSnapshotDeliveries 把上一轮以来的下发按节点各写一行进同步任务日志。节点表
+// 读不到时本轮不结算（记账留到下一轮），不留无名的假留痕。
+func logSnapshotDeliveries(nodes []masterServingNode) {
+	pending := snapshotDeliveries.take()
+	if len(pending) == 0 {
+		return
+	}
+	names := make(map[int64]string, len(nodes))
+	for _, n := range nodes {
+		names[n.id] = n.name
+	}
+	ids := make([]int64, 0, len(pending))
+	for id := range pending {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	for _, id := range ids {
+		tally := pending[id]
+		if name := names[id]; name != "" {
+			TaskLogf("cluster-sync", "serving", "已下发快照：从节点 %s（版本 %d，本轮 %d 次）", name, tally.version, tally.count)
+		} else {
+			TaskLogf("cluster-sync", "serving", "已下发快照：节点 #%d（版本 %d，本轮 %d 次）", id, tally.version, tally.count)
+		}
+	}
 }
 
 // （原手工 parseNodeLastSeen 三布局解析已删除——last_seen 统一由

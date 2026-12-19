@@ -468,3 +468,36 @@ func TestTaskEngineWire_CertIssuanceSlaveShowsLocalState(t *testing.T) {
 		t.Fatal("cert-issuance 未注册")
 	}
 }
+
+// 快照下发的留痕归同步任务日志（不进审计日志）：服务面巡检轮把上一轮以来的下发
+// 按节点聚合成一行；没有新下发的轮不重复；节点已被删除时回退「节点 #<id>」。
+func TestMasterServingRound_logsSnapshotDeliveriesIntoTaskLog(t *testing.T) {
+	newServingTestEnv(t)
+	nodeID := seedServingNode(t, "edge-c", servingBase.Add(-10*time.Second).UTC().Format("2006-01-02 15:04:05"), 3, 3600)
+	snapshotDeliveries.reset()
+
+	// Given: 上一轮以来向 edge-c 下发 2 次版本 7 的快照，向一个已被删除的节点下发 1 次
+	NoteSnapshotDelivered(nodeID, 7)
+	NoteSnapshotDelivered(nodeID, 7)
+	NoteSnapshotDelivered(999, 7)
+
+	// When: 巡检轮结算
+	masterSyncServingRound(context.Background(), servingBase, newServingWatch())
+
+	// Then: 任务日志按节点各一行，带节点名、版本与本轮次数
+	lines := servingLines(readClusterSyncLog(t))
+	if len(lines) != 2 {
+		t.Fatalf("下发留痕应按节点各一行, got %d: %v", len(lines), lines)
+	}
+	joined := strings.Join(lines, "\n")
+	for _, want := range []string{"已下发快照：从节点 edge-c（版本 7，本轮 2 次）", "已下发快照：节点 #999（版本 7，本轮 1 次）"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("任务日志缺 %q: %v", want, lines)
+		}
+	}
+	// 结算后清零：没有新下发的下一轮不重复
+	masterSyncServingRound(context.Background(), servingBase.Add(masterSyncInspectInterval), newServingWatch())
+	if lines := servingLines(readClusterSyncLog(t)); len(lines) != 2 {
+		t.Fatalf("没有新下发不得重复留痕, got %d: %v", len(lines), lines)
+	}
+}
