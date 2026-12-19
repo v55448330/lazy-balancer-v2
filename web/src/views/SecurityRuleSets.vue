@@ -65,7 +65,7 @@
       <DialogHeader :icon="Lock" :title="t('common.app.taskNames.managedDefenseUpdate')" :subtitle="t('common.app.views.secRules.lib.managedDialogSubtitle')" tone-class="lib-icon--crs" />
     </template>
 
-    <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.threatSourceSection')" />
+    <DialogSectionHeader :title="t('common.app.views.secRules.lib.managedSourceSection')" />
     <FormNote v-if="!commercialLibraryLoaded" block><p>{{ t('common.app.views.secRules.lib.managedContentLoading') }}</p></FormNote>
     <FormNote v-else-if="commercialLibraryError" block :tone="licenseOverview ? 'warning' : 'error'">
       <p>{{ t(licenseOverview ? 'common.app.views.secRules.lib.managedContentRefreshFailed' : 'common.app.views.secRules.lib.managedContentLoadFailed') }}</p>
@@ -80,7 +80,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" width="100">
+        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.common.entryCount')" width="100">
           <template #default="{ row }"><span class="lib-count" :title="row.count">{{ row.countValue }}</span></template>
         </el-table-column>
         <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">
@@ -116,39 +116,23 @@
       :tz="scheduleTz"
       @save="saveManagedSchedule"
     />
-    <DialogSectionHeader :title="t('common.app.views.secRules.lib.managedStatusTitle')" />
-    <FormNote v-if="managedDefenseTaskError" block tone="warning"><p>{{ t('common.app.views.secRules.lib.managedTaskLoadFailed') }}</p></FormNote>
-    <div class="dialog-panel">
-      <FormRow :label="t('common.app.views.secRules.lib.managedTaskStatus')">
-        <StatusTag v-if="managedDefenseTask" :tone="libraryTone(managedDefenseTask.status)">{{ libraryStatusLabel(managedDefenseTask.status) }}</StatusTag>
-        <span v-else class="text-secondary">—</span>
-      </FormRow>
-      <FormRow :label="t('common.app.views.secRules.lib.managedPackageVersion')">
-        <span class="lib-version" :title="managedPackageVersionSnapshot">{{ managedPackageVersionSnapshot }}</span>
-      </FormRow>
-      <FormRow :label="t('common.app.views.secRules.lib.managedLastUpdate')">
-        <span>{{ managedLatestUpdateSnapshot }}</span>
-      </FormRow>
-    </div>
-
     <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
     <div class="log-toolbar">
       <el-switch v-model="managedDefenseLogAutoRefresh" :active-text="t('common.app.views.secRules.updateDialogs.autoRefresh')" />
       <LogToolbarActions :text="managedDefenseUpdateLog" :paused="!managedDefenseLogAutoRefresh" @update:paused="managedDefenseLogAutoRefresh = !$event" />
-      <el-text v-if="managedDefenseLogError" type="danger" size="small">{{ t('common.app.views.secRules.lib.managedLogLoadFailed') }}</el-text>
+      <el-text v-if="managedDefenseLogsError" type="danger" size="small">{{ t('common.app.views.secRules.lib.managedLogLoadFailed') }}</el-text>
     </div>
     <div class="dialog-panel dialog-panel--flush">
-      <div ref="managedDefenseUpdateLogRef" class="update-log-container update-log-container--compact">
-        <div v-if="managedDefenseLogTruncated" class="log-meta">{{ t('common.app.views.logStorage.truncatedNotice') }}</div>
+      <div ref="managedDefenseLogRef" class="update-log-container update-log-container--compact">
         <pre v-if="managedDefenseUpdateLog" class="update-log-content">{{ managedDefenseUpdateLog }}</pre>
-        <EmptyState v-else-if="!managedDefenseLogError" :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
+        <EmptyState v-else-if="!managedDefenseLogsError" :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
       </div>
     </div>
     <template #footer>
       <div style="display: flex; align-items: center;">
         <LogStorageBar log-key="task:rule-pack-update" :label="t('common.app.views.secRules.lib.managedUpdateLog')" style="margin-right: auto" />
         <el-button size="default" @click="managedDefenseDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
-        <el-button size="default" type="primary" :disabled="managedDefenseSyncDisabled" :loading="managedDefenseSyncing" @click="syncManagedDefense">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
+        <el-button size="default" v-if="!managedDefenseRunning" type="primary" :disabled="managedDefenseSyncDisabled" :loading="managedDefenseSyncing" @click="syncManagedDefense">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
       </div>
     </template>
   </el-dialog>
@@ -185,12 +169,11 @@ import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import FormRow from '@/components/common/FormRow.vue'
 import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import LogStorageBar from '@/components/LogStorageBar.vue'
 import RuleLibScheduleEditor from '@/components/RuleLibScheduleEditor.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
-import { useLogTailPolling } from '@/composables/useLogTailPolling'
+import { useLibUpdateDialog } from '@/composables/useLibUpdateDialog'
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
 import { useAuthStore } from '@/stores/auth'
 import type { APIResponse } from '@/types'
@@ -242,12 +225,18 @@ const fetchCommercialLibraries = async (): Promise<void> => {
   }
 }
 
+interface ManagedDefenseTaskRun {
+  started_at?: string
+  finished_at?: string
+  result?: string
+}
 interface ManagedDefenseTaskInfo {
   id: string
   status: string
   loop_on?: boolean
   next_run_at?: string
   role_applicable?: boolean
+  last_run?: ManagedDefenseTaskRun
 }
 
 const managedDefenseTask = ref<ManagedDefenseTaskInfo | null>(null)
@@ -386,7 +375,7 @@ const libAutoUpdateDisabled = (row: SecurityLibraryRow): boolean => {
 
 const openLibDialog = (row: SecurityLibraryRow): void => {
   if (row.commercial) {
-    openManagedDefenseDialog()
+    managedDialog.open()
     return
   }
   emit('open-update', row)
@@ -531,65 +520,60 @@ const toggleManagedSourceAutoUpdate = async (row: ManagedContentRow, value: bool
   }
 }
 
-const managedDefenseDialogVisible = ref(false)
-const managedDefenseUpdateLogRef = ref<HTMLDivElement | null>(null)
-const managedDefenseUpdateLog = ref('')
-const managedDefenseLogError = ref(false)
-const managedDefenseLogTruncated = ref(false)
-const managedDefenseLogAutoRefresh = ref(true)
-const managedDefenseSyncing = ref(false)
-const managedDefenseLogs = useLogTailPolling({
-  interval: 5000,
-  content: managedDefenseUpdateLog,
-  container: managedDefenseUpdateLogRef,
-  isActive: () => managedDefenseDialogVisible.value,
-  fetch: async () => {
-    const res = await request.get<APIResponse<{ content: string; truncated?: boolean }>>(`/system/tasks/${MANAGED_DEFENSE_TASK_ID}/logs`, { silent: true })
-    if (!managedDefenseDialogVisible.value) return null
-    if (!res.data) throw new TypeError('missing managed defense logs')
-    managedDefenseLogError.value = false
-    managedDefenseLogTruncated.value = res.data.truncated === true
-    return res.data.content.trim()
+// —— 更新详情弹框：与其余规则库更新弹框同一会话范式（useLibUpdateDialog，DS-LG-12）——
+// 端点走任务引擎：「立即更新」= 手动触发 rule-pack-update 任务（在跑 409 → 直接轮询
+// 进度），状态 = 任务列表里该任务的那一行，日志 = 该任务的任务日志。任务状态 / 包
+// 版本 / 最近更新归规则库表格的列，弹框内不再重复。
+interface ManagedDefenseUpdateState {
+  running: boolean
+  status: string
+  started_at: string
+  finished_at: string
+  result: string
+}
+const managedDefenseLogRef = ref<HTMLDivElement | null>(null)
+const managedDialog = useLibUpdateDialog<ManagedDefenseUpdateState>({
+  apiPrefix: '/license/managed-defense',
+  endpoints: {
+    trigger: `/system/tasks/${MANAGED_DEFENSE_TASK_ID}/trigger`,
+    status: '/system/tasks',
+    logs: `/system/tasks/${MANAGED_DEFENSE_TASK_ID}/logs`,
   },
-  onError: () => { managedDefenseLogError.value = true },
+  logContainer: managedDefenseLogRef,
+  errorLabel: 'Lazy threat library',
+  normalizeStatus: (data) => {
+    const tasks = (data as { tasks?: ManagedDefenseTaskInfo[] } | null)?.tasks
+    const task = Array.isArray(tasks) ? tasks.find((item) => item.id === MANAGED_DEFENSE_TASK_ID) : undefined
+    if (!task) return null
+    return {
+      running: task.status === 'running',
+      status: task.status,
+      started_at: task.last_run?.started_at ?? '',
+      finished_at: task.last_run?.finished_at ?? '',
+      result: task.last_run?.result ?? '',
+    }
+  },
+  isRunning: (info) => info?.running === true,
+  isFinished: (info) => info.running !== true,
+  isSuccess: (info) => info.result === 'success',
+  onSuccess: () => { void Promise.all([fetchCommercialLibraries(), fetchManagedDefenseTask()]) },
+  onOpen: () => { void Promise.all([fetchCommercialLibraries(), fetchManagedDefenseTask()]) },
 })
-
-const openManagedDefenseDialog = (): void => {
-  managedDefenseDialogVisible.value = true
-  managedDefenseUpdateLog.value = ''
-  managedDefenseLogError.value = false
-  managedDefenseLogTruncated.value = false
-  if (managedDefenseLogAutoRefresh.value) managedDefenseLogs.start()
-  else void managedDefenseLogs.refresh()
-  void fetchManagedDefenseTask()
-}
-const onManagedDefenseDialogOpened = (): void => {
-  void fetchCommercialLibraries()
-  void fetchManagedDefenseTask()
-}
-const onManagedDefenseDialogClosed = (): void => {
-  managedDefenseLogs.stop()
-  managedDefenseUpdateLog.value = ''
-  managedDefenseLogTruncated.value = false
-}
-watch(managedDefenseLogAutoRefresh, (enabled) => {
-  if (!managedDefenseDialogVisible.value) return
-  if (enabled) managedDefenseLogs.start()
-  else managedDefenseLogs.stop()
-})
+const {
+  visible: managedDefenseDialogVisible,
+  logs: managedDefenseUpdateLog,
+  logsError: managedDefenseLogsError,
+  autoRefresh: managedDefenseLogAutoRefresh,
+  updating: managedDefenseRunning,
+  starting: managedDefenseSyncing,
+  onOpened: onManagedDefenseDialogOpened,
+  onClosed: onManagedDefenseDialogClosed,
+  confirmUpdate: confirmManagedDefenseUpdate,
+} = managedDialog
 
 const syncManagedDefense = async (): Promise<void> => {
   if (managedDefenseSyncDisabled.value) return
-  managedDefenseSyncing.value = true
-  try {
-    await request.post('/license/sync')
-    mfaAwareSuccess(t('common.app.views.secRules.lib.managedSyncDone'))
-    await Promise.all([fetchCommercialLibraries(), fetchManagedDefenseTask()])
-  } catch {
-    // 请求层已提示；保留弹框以查看分类状态与共享任务日志。
-  } finally {
-    managedDefenseSyncing.value = false
-  }
+  await confirmManagedDefenseUpdate()
 }
 
 const managedDefenseRefreshTimer = createVisibilityIntervals({
@@ -608,7 +592,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   managedDefenseRefreshTimer.stop()
-  managedDefenseLogs.stop()
+  managedDialog.dispose()
 })
 </script>
 

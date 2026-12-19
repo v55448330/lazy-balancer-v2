@@ -122,7 +122,7 @@ test('Lazy 威胁库读取失败时包版本未知，只有成功响应确认缺
   assert.match(version, /managedPackageVersion = computed[\s\S]*commercialLibraryError\.value \? '—' : compactManagedVersion\(managedPackageVersionSnapshot\.value\)/)
   const row = section(src, 'const commercialLibraryRow = computed', 'const libRows = computed')
   assert.match(row, /version: managedPackageVersion\.value/)
-  const dialog = section(src, 'v-model="managedDefenseDialogVisible"', '</el-dialog>')
-  assert.match(dialog, /\{\{ managedPackageVersionSnapshot \}\}/, '弹框刷新失败仍展示最近成功读取的包版本')
-  assert.match(dialog, /\{\{ managedLatestUpdateSnapshot \}\}/, '弹框刷新失败仍展示最近成功读取的更新时间')
+  // 包版本 / 最近更新只在主行（弹框与其余规则库更新弹框同形，不重复成第二份分区）：
+  assert.match(row, /lastChecked: managedLatestUpdate\.value/, '刷新失败时主行仍展示最近成功读取的更新时间')
+  assert.doesNotMatch(section(src, 'v-model="managedDefenseDialogVisible"', '</el-dialog>'), /managedPackageVersionSnapshot|managedLatestUpdateSnapshot/)
 })

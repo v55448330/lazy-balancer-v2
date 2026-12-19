@@ -214,6 +214,8 @@ test('轮询页接线：取数函数接收本轮 signal，永久 signal 只留�
   assert.match(libUpdate, /usePollingTask\(async \(\{ signal \}\) => \{ await refreshStatus\(signal\) \}/,
     '轮询回调必须消费本轮 signal')
   assert.match(libUpdate, /const refreshStatus = async \(signal\?: AbortSignal\)/)
-  assert.match(libUpdate, /update\/status`, \{ silent: true, signal \}/)
-  assert.match(libUpdate, /update\/logs`, \{ silent: true, signal \}/)
+  assert.match(libUpdate, /const statusURL = options\.endpoints\?\.status \?\? `\$\{options\.apiPrefix\}\/update\/status`/)
+  assert.match(libUpdate, /const logsURL = options\.endpoints\?\.logs \?\? `\$\{options\.apiPrefix\}\/update\/logs`/)
+  assert.match(libUpdate, /request\.get<APIResponse<TInfo>>\(statusURL, \{ silent: true, signal \}\)/, '状态请求必须消费本轮 signal')
+  assert.match(libUpdate, /request\.get<APIResponse<\{ content: string \}>>\(logsURL, \{ silent: true, signal \}\)/, '日志请求必须消费本轮 signal')
 })

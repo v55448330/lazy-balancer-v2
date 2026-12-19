@@ -21,6 +21,11 @@ import { toast } from '@/utils/feedback'
  */
 interface UseLibUpdateDialogOptions<TInfo> {
   readonly apiPrefix: string
+  /** 端点覆盖（缺省 `${apiPrefix}/update`、`/update/status`、`/update/logs`）：端点形态不同
+   *  的库（Lazy 威胁库走任务引擎的触发 / 任务列表 / 任务日志）据此接入同一会话范式。 */
+  readonly endpoints?: { readonly trigger?: string; readonly status?: string; readonly logs?: string }
+  /** 状态归一：状态接口的原始 data → 本库状态形状（缺省原样）。 */
+  readonly normalizeStatus?: (data: unknown) => TInfo | null
   /** 日志滚动容器（模板 ref 绑定在消费方），每次日志拉取后自动滚到底部 */
   readonly logContainer: Ref<HTMLDivElement | null>
   /** 状态/日志拉取失败时 console.error 的标签；不传则完全静默 */
@@ -46,9 +51,14 @@ const finishedRunKey = (info: unknown): string => {
 }
 
 export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TInfo>) {
+  const triggerURL = options.endpoints?.trigger ?? `${options.apiPrefix}/update`
+  const statusURL = options.endpoints?.status ?? `${options.apiPrefix}/update/status`
+  const logsURL = options.endpoints?.logs ?? `${options.apiPrefix}/update/logs`
   const visible = ref(false)
   const status = ref<TInfo | null>(null) as Ref<TInfo | null>
   const logs = ref('')
+  /** 最近一次日志拉取失败（DS-LG-5：失败可见——工具条内错误文本，不得用空态冒充错误）。 */
+  const logsError = ref(false)
   /** 日志自动刷新（2026-12-02 用户裁定：弹框打开期间持续刷新，允许关闭）；
    *  关闭只停轮询，保留当前日志内容（与任务日志弹框的「自动刷新/暂停」同义）。 */
   const autoRefresh = ref(true)
@@ -98,20 +108,24 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
     if (!visible.value) return
     const seq = ++requestSeq
     const [statusResult, logsResult] = await Promise.allSettled([
-      request.get<APIResponse<TInfo>>(`${options.apiPrefix}/update/status`, { silent: true, signal }),
-      request.get<APIResponse<{ content: string }>>(`${options.apiPrefix}/update/logs`, { silent: true, signal }),
+      request.get<APIResponse<TInfo>>(statusURL, { silent: true, signal }),
+      request.get<APIResponse<{ content: string }>>(logsURL, { silent: true, signal }),
     ])
     if (!visible.value || seq !== requestSeq) return
     if (statusResult.status === 'fulfilled') {
-      status.value = statusResult.value.data || null
+      status.value = options.normalizeStatus
+        ? options.normalizeStatus(statusResult.value.data)
+        : ((statusResult.value.data as TInfo) ?? null)
     } else if (options.errorLabel) {
       console.error(`Failed to fetch ${options.errorLabel} update status:`, statusResult.reason)
     }
     if (logsResult.status === 'fulfilled') {
       logs.value = logsResult.value.data?.content || ''
+      logsError.value = false
       await scrollLogToBottom()
-    } else if (options.errorLabel) {
-      console.error(`Failed to fetch ${options.errorLabel} update logs:`, logsResult.reason)
+    } else {
+      logsError.value = true
+      if (options.errorLabel) console.error(`Failed to fetch ${options.errorLabel} update logs:`, logsResult.reason)
     }
     const info = status.value
     if (info && options.isFinished(info)) {
@@ -134,6 +148,7 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
     starting.value = false
     status.value = null
     logs.value = ''
+    logsError.value = false
     visible.value = true
   }
 
@@ -154,6 +169,7 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
     stopPolling()
     status.value = null
     logs.value = ''
+    logsError.value = false
   }
 
   // 确认触发更新：409 表示已有任务在运行，跳过触发直接轮询进度
@@ -161,7 +177,7 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
     const session = sessionSeq
     starting.value = true
     try {
-      await request.post<APIResponse<{ status: string; trigger: string }>>(`${options.apiPrefix}/update`, undefined, { silent: true })
+      await request.post<APIResponse<{ status: string; trigger: string }>>(triggerURL, undefined, { silent: true })
     } catch (error) {
       if (!(error instanceof ApiRequestError && error.status === 409)) {
         // 非 409 失败=触发未生效，报错后终止（原实现继续走 refreshStatus+startPolling，
@@ -191,7 +207,7 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
   }
 
   return {
-    visible, status, logs, updating, starting, autoRefresh,
+    visible, status, logs, logsError, updating, starting, autoRefresh,
     open, close, onOpened, onClosed,
     confirmUpdate, refreshStatus, startPolling, stopPolling, dispose,
   }
