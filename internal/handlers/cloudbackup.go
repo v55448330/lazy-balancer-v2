@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -251,6 +252,49 @@ func (h *Handlers) CloudBackupRestore(c *gin.Context) {
 	}
 	recordAudit(c, "还原", "云备份", services.AuditRawDetail("从云端备份还原："+req.BackupID) /* audit-detail raw */)
 	h.importConfigBackupCore(c, plaintext, "cloud-"+req.BackupID+".lbbak", "还原")
+}
+
+// cloudBackupDownloadName 备份 ID 来自请求体，进入附件文件名前只保留字母、数字与 -_.：
+// 响应头不得回写任意输入（引号、换行会让 Content-Disposition 失去附件语义）。
+func cloudBackupDownloadName(backupID string) string {
+	var name strings.Builder
+	for _, r := range backupID {
+		if name.Len() >= 64 {
+			break
+		}
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			name.WriteRune(r)
+		}
+	}
+	if name.Len() == 0 {
+		return "cloud-backup.lbbak"
+	}
+	return "cloud-" + name.String() + ".lbbak"
+}
+
+// CloudBackupDownload POST /settings/cloud-backup/download（admin，主节点）：取回一份云端备份，
+// 在本节点解密后作为备份文件下载。取回、解密与失败口径和还原预览是同一条链；下载下来的
+// 文件与本地备份同格式，可经「导入」还原。
+func (h *Handlers) CloudBackupDownload(c *gin.Context) {
+	var req cloudBackupRestoreRequest
+	if !guardConfiguredJSONBody(c) {
+		return
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.invalidRequestParams"))
+		return
+	}
+	if !services.CloudBackupLicensed() {
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, cloudBackupUnavailableKey()))
+		return
+	}
+	plaintext, ok := h.fetchCloudBackup(c, req)
+	if !ok {
+		return
+	}
+	recordAudit(c, "查看", "云备份", services.AuditRawDetail("下载云备份："+req.BackupID) /* audit-detail raw */)
+	c.Header("Content-Disposition", `attachment; filename="`+cloudBackupDownloadName(req.BackupID)+`"`)
+	c.Data(http.StatusOK, "application/octet-stream", plaintext)
 }
 
 // SecurityEventFalsePositive POST /security/events/:id/false-positive（admin）：

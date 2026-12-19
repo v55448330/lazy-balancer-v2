@@ -1084,6 +1084,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.GET("/settings/cloud-backup/recovery-key", h.CloudBackupRecoveryKey)
 				admin.POST("/settings/cloud-backup/restore/preview", h.CloudBackupRestorePreview)
 				admin.POST("/settings/cloud-backup/restore", h.CloudBackupRestore)
+				admin.POST("/settings/cloud-backup/download", h.CloudBackupDownload)
 
 				// Rule quality feedback: a blocked event flagged as a false
 				// positive only counts towards its rule id.

@@ -870,6 +870,7 @@ var createLikeWriteDocRoutes = map[string]struct{}{
 	"POST /settings/cloud-backup/run":             {},
 	"POST /settings/cloud-backup/restore/preview": {},
 	"POST /settings/cloud-backup/restore":         {},
+	"POST /settings/cloud-backup/download":        {},
 	"POST /security/events/:id/false-positive":    {},
 	"POST /security/policies/apply-defaults":      {},
 	"POST /auth/login":                            {},

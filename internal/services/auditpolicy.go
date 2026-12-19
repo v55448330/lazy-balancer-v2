@@ -145,6 +145,7 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"PUT /api/v1/settings/cloud-backup":               AuditPolicyExplicit,
 	"POST /api/v1/settings/cloud-backup/run":          AuditPolicyExplicit,
 	"POST /api/v1/settings/cloud-backup/restore":      AuditPolicyExplicit,
+	"POST /api/v1/settings/cloud-backup/download":     AuditPolicyExplicit,
 	"POST /api/v1/security/events/:id/false-positive": AuditPolicyExplicit,
 	"PUT /api/v1/security/policies/:id/rule-packs":    AuditPolicyExplicit,
 	// 大屏流量采集租约：UI 生命周期内部动作（打开申请/关闭释放），

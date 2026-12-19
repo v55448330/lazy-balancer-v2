@@ -3,6 +3,9 @@ package handlers
 // 云备份与规则误报的面板接口：设置读写、恢复密钥只返回一次、误报只按规则号累计。
 
 import (
+	"bytes"
+	"crypto/ecdh"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -135,6 +138,77 @@ func TestCloudBackup_recoveryKeyReturnedOnlyWhenCreated(t *testing.T) {
 	code, _, message = licenseCall(t, router, http.MethodGet, "/api/v1/settings/cloud-backup/recovery-key", "")
 	if code != http.StatusConflict || message[0] != "cloudbackup.recoveryKeyShownOnce" {
 		t.Fatalf("第二次不得再返回: %d %v", code, message)
+	}
+}
+
+// cloudBackupRawCall 发一次原始请求并返回记录仪（下载接口回的是文件，不是信封）。
+func cloudBackupRawCall(t *testing.T, router http.Handler, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/settings/cloud-backup/download", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, req)
+	return res
+}
+
+func TestCloudBackup_downloadReturnsDecryptedBackupFile(t *testing.T) {
+	router, h, rec := setupLicenseTest(t)
+	rec.token = "tok-1"
+	if err := services.SetCloudOptIn(true); err != nil {
+		t.Fatal(err)
+	}
+	router.POST("/api/v1/settings/cloud-backup/download", h.CloudBackupDownload)
+
+	// Given: 另一台设备上传的备份（本节点没有它的设备密钥，只能凭恢复密钥打开）
+	plaintext := []byte("\x1f\x8b\x08\x00backup-bytes")
+	devicePriv, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenantPriv, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, chunks, err := services.SealCloudBackup(plaintext, services.CloudBackupMeta{NodeID: "node-a", TenantID: "tenant-1", LBVersion: "v2.5.0", Sections: []string{"rules"}}, devicePriv, tenantPriv.PublicKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := services.EncodeCloudBackup(header, chunks)
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/edge/backups/bk-1/download" {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write(raw)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(cloud.Close)
+	services.ConfigureLazySoftCloud(cloud.URL, "")
+	t.Cleanup(func() { services.ConfigureLazySoftCloud("", "") })
+	services.SetCloudBackupDataDir(t.TempDir())
+	t.Cleanup(func() { services.SetCloudBackupDataDir("") })
+
+	// When: 不带恢复密钥 → Then: 400 稳定键（与还原预览同一口径），不回文件
+	res := cloudBackupRawCall(t, router, `{"backup_id":"bk-1"}`)
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "cloudbackup.restoreInvalidKey") {
+		t.Fatalf("缺恢复密钥应 400: %d %s", res.Code, res.Body.String())
+	}
+
+	// When: 带恢复密钥 → Then: 200 附件，正文即解密后的备份文件
+	res = cloudBackupRawCall(t, router, `{"backup_id":"bk-1","recovery_key":`+strconv.Quote(services.FormatRecoveryKey(tenantPriv))+`}`)
+	if res.Code != http.StatusOK || !bytes.Equal(res.Body.Bytes(), plaintext) {
+		t.Fatalf("应返回解密后的备份: %d %q", res.Code, res.Body.Bytes())
+	}
+	if got := res.Header().Get("Content-Disposition"); got != `attachment; filename="cloud-bk-1.lbbak"` {
+		t.Fatalf("附件头不符: %q", got)
+	}
+	if got := res.Header().Get("Content-Type"); got != "application/octet-stream" {
+		t.Fatalf("内容类型不符: %q", got)
+	}
+
+	// When: 缺 backup_id → Then: 400
+	if res = cloudBackupRawCall(t, router, `{}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("缺 backup_id 应 400: %d", res.Code)
 	}
 }
 
