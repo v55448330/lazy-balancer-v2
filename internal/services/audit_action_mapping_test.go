@@ -661,7 +661,9 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// +1 Explicit：Lazy 威胁库定时更新排程
 		// PUT /license/managed-defense/schedule（写操作，handler 显式留痕，与其它
 		// 规则库的排程保存端点同口径）。
-		wantExplicit = 136
+		// +1 Explicit（2026-12-20）：云备份下载 POST /settings/cloud-backup/download
+		//（取回并解密备份文件，handler 显式留痕，与云备份还原同口径）。
+		wantExplicit = 137
 		wantGeneric  = 8
 		wantSkip     = 24
 	)

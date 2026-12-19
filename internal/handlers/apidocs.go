@@ -701,6 +701,7 @@ var apiDocContracts = map[string]apiDocContract{
 	// 由 apidocs_raw_response_derived_test 派生对账）——漏登记会回落到
 	// application/json 并被包成 {"code":0,...,"data":非 JSON}。
 	"GET /auto-backup/:id/download":        {rawResponse: true, responseContentType: "application/octet-stream"},
+	"POST /settings/cloud-backup/download": {rawResponse: true, responseContentType: "application/octet-stream"},
 	"GET /security/ip-lists/:id/export":    {rawResponse: true, responseContentType: "text/plain; charset=utf-8"},
 	"GET /mcp/ops-playbook":                {rawResponse: true, responseContentType: "text/markdown; charset=utf-8"},
 	"PUT /admin-tls":                       {requestContentType: "multipart/form-data", requestVariants: adminTLSRequestVariants()},

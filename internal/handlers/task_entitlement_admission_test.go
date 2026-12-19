@@ -40,7 +40,7 @@ func TestTaskWriteHandlers_rejectUnentitledProTasks(t *testing.T) {
 	newBackupTestHandlers(t)
 	initTaskEngineForTest(t)
 	entitlement.SetProvider(nil)
-	t.Cleanup(func() { entitlement.SetProvider(nil) })
+	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
 	router, _ := taskMonitorRouter()
 	ids := []string{
 		services.RulePackUpdateTaskID,
@@ -87,7 +87,7 @@ func TestTaskWriteHandlers_allowLicenseExpiryHousekeepingWithoutEntitlement(t *t
 	newBackupTestHandlers(t)
 	initTaskEngineForTest(t)
 	entitlement.SetProvider(nil)
-	t.Cleanup(func() { entitlement.SetProvider(nil) })
+	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
 	router, _ := taskMonitorRouter()
 	id := services.LicenseExpiryCheckTaskID
 
@@ -147,7 +147,7 @@ func TestToggleSystemTask_entitledUserStartStillWorks(t *testing.T) {
 	initTaskEngineForTest(t)
 	provider := &taskAdmissionEntitlementProvider{Provider: entitlement.Current()}
 	entitlement.SetProvider(provider)
-	t.Cleanup(func() { entitlement.SetProvider(nil) })
+	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
 	router, _ := taskMonitorRouter()
 	te := services.TaskEngine()
 	te.StopLoop(services.ReleaseCheckTaskID)

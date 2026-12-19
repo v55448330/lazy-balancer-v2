@@ -613,11 +613,12 @@ func TestAPIDocs_nonJSONResponsesDeclareExplicitMediaType(t *testing.T) {
 		plainExample bool
 	}{
 		// 备份正文示例是 JSON 形状（说明包内结构），但媒体类型是 gzip；
-		// 其余三个端点的示例本身就是纯文本。
-		"GET /config/export":                {"application/gzip", false},
-		"GET /auto-backup/:id/download":     {"application/octet-stream", true},
-		"GET /security/ip-lists/:id/export": {"text/plain; charset=utf-8", true},
-		"GET /mcp/ops-playbook":             {"text/markdown; charset=utf-8", true},
+		// 其余端点的示例本身就是纯文本。
+		"GET /config/export":                   {"application/gzip", false},
+		"GET /auto-backup/:id/download":        {"application/octet-stream", true},
+		"POST /settings/cloud-backup/download": {"application/octet-stream", true},
+		"GET /security/ip-lists/:id/export":    {"text/plain; charset=utf-8", true},
+		"GET /mcp/ops-playbook":                {"text/markdown; charset=utf-8", true},
 	}
 
 	// When 逐路由检查非 JSON 响应示例（合法 JSON 数组/对象由生成器包成
