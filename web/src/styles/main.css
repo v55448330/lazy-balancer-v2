@@ -1290,6 +1290,9 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   display: inline-flex;
   align-items: center;
 }
+/* 带边框的行内按钮（plain，如封禁与累犯弹框的解封 / 移除）保留按钮内边距：
+   0 2px 是给 link 文字按钮的，套在 plain 上文字贴边、按钮被压到 30px 宽（2026-12-19 用户反馈）。 */
+.row-actions .el-button:not(.is-link) { padding: 0 var(--sp-8); }
 /* 行内开关不改变行高：switch 16，纵向居中（tag 高 22 由全局契约保证）。 */
 .row-actions .el-switch { height: 16px; }
 /* 深一层包裹（tooltip 包裹的按钮）同样 28：确保按钮自身盒高不随外层拉伸变化。 */

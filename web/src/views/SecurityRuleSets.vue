@@ -499,6 +499,12 @@ interface ManagedDefenseUpdateState {
   result: string
 }
 const managedDefenseLogRef = ref<HTMLDivElement | null>(null)
+// 托管内容状态（GET /license + 任务列表）重取：打开更新弹框、弹框观察到更新成功、弹框关闭
+// 三个时点都取一次（2026-12-19 用户反馈：更新成功后卡头的 Lazy 威胁库标签没跟着变）。
+// 关闭弹框也取，覆盖「运行还没被弹框观察到成功就关掉」的情况；否则要等 60 秒轮询。
+const refreshManagedDefenseState = (): void => {
+  void Promise.all([fetchCommercialLibraries(), fetchManagedDefenseTask()])
+}
 const managedDialog = useLibUpdateDialog<ManagedDefenseUpdateState>({
   apiPrefix: '/license/managed-defense',
   endpoints: {
@@ -523,8 +529,8 @@ const managedDialog = useLibUpdateDialog<ManagedDefenseUpdateState>({
   isRunning: (info) => info?.running === true,
   isFinished: (info) => info.running !== true,
   isSuccess: (info) => info.result === 'success',
-  onSuccess: () => { void Promise.all([fetchCommercialLibraries(), fetchManagedDefenseTask()]) },
-  onOpen: () => { void Promise.all([fetchCommercialLibraries(), fetchManagedDefenseTask()]) },
+  onSuccess: refreshManagedDefenseState,
+  onOpen: refreshManagedDefenseState,
 })
 const {
   visible: managedDefenseDialogVisible,
@@ -534,9 +540,14 @@ const {
   updating: managedDefenseRunning,
   starting: managedDefenseSyncing,
   onOpened: onManagedDefenseDialogOpened,
-  onClosed: onManagedDefenseDialogClosed,
+  onClosed: onManagedDefenseDialogClosedBase,
   confirmUpdate: confirmManagedDefenseUpdate,
 } = managedDialog
+// 弹框关闭：先结束弹框会话，再重取托管内容状态（模板 @closed 绑定的就是这一份）。
+const onManagedDefenseDialogClosed = (): void => {
+  onManagedDefenseDialogClosedBase()
+  refreshManagedDefenseState()
+}
 
 const syncManagedDefense = async (): Promise<void> => {
   if (managedDefenseSyncDisabled.value) return

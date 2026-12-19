@@ -39,7 +39,10 @@
       <el-table-column :label="t('common.app.views.cluster.colAddress')" min-width="130" show-overflow-tooltip>
         <template #default="{ row }"><span class="mono-value">{{ row.ip_address }}:{{ row.port }}</span></template>
       </el-table-column>
-      <el-table-column :label="t('common.app.views.cluster.colStatus')" width="70" class-name="node-status-col">
+      <!-- 状态列 96：内容区 64px，放得下「离线」标签（42px）且不出省略号（2026-12-19 用户反馈：
+           70px 时内容区只有 38px，标签被裁出省略号）。离线时长行只在算出时长时显示——刚批准、
+           还没有任何上报的节点 last_seen 为空，此前会剩一个孤零零的「离线」和标签重复。 -->
+      <el-table-column :label="t('common.app.views.cluster.colStatus')" width="96" class-name="node-status-col">
         <template #default="{ row }">
           <el-tooltip :show-after="200" v-if="versionIncompatibilityError(row as ClusterNodeWithSyncError)" :content="versionIncompatibilityError(row as ClusterNodeWithSyncError)" placement="top">
             <StatusTag tone="danger">{{ t('common.app.views.cluster.versionIncompatible') }}</StatusTag>
@@ -53,7 +56,7 @@
             <StatusTag :tone="clusterNodeTone(row.status)">{{ statusLabel(row.status) }}</StatusTag>
           </el-tooltip>
           <StatusTag v-else :tone="clusterNodeTone(row.status)">{{ statusLabel(row.status) }}</StatusTag>
-          <div v-if="row.status === 'offline'" class="offline-duration">{{ t('common.app.views.cluster.offlineFor', { duration: offlineDuration(row.last_seen) }) }}</div>
+          <div v-if="row.status === 'offline' && offlineDuration(row.last_seen)" class="offline-duration">{{ t('common.app.views.cluster.offlineFor', { duration: offlineDuration(row.last_seen) }) }}</div>
         </template>
       </el-table-column>
       <el-table-column :label="t('common.app.views.cluster.colConfigVersion')" min-width="110">

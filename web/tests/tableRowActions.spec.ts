@@ -104,6 +104,13 @@ test('B. main.css .row-actions 契约：flex + 居中 + 28 高 + 包裹层同高
   assert.equal(button.get('vertical-align'), 'middle')
   assert.equal(cssDeclarations(css, '.el-tag.el-tag').get('height'), 'var(--tag-h)', '标签高 22 由全局契约保证')
   assert.equal(cssDeclarations(css, '.row-actions .el-switch').get('height'), '16px', '开关不改变行高（2026-11-30 开关小一号：16）')
+  // B-2：带边框的行内按钮（plain，如封禁与累犯弹框的解封 / 移除）保留内边距——
+  // 上面 .el-button 的 0 2px 是给 link 文字按钮的，套在 plain 上文字贴边（2026-12-19 用户反馈）。
+  assert.equal(cssDeclarations(css, '.row-actions .el-button:not(.is-link)').get('padding'), '0 var(--sp-8)', 'plain 行内按钮内边距走间距令牌')
+  // R-1：把该规则删掉（plain 回到 0 2px）必须判红（选择器缺失时 cssRule 抛错）
+  const withoutPlainRule = css.replace(/\.row-actions \.el-button:not\(\.is-link\)\s*\{[^}]*\}/, '')
+  assert.notEqual(withoutPlainRule, css, "R-1 变异未命中：规则文本变了才说明删对了")
+  assert.throws(() => cssDeclarations(withoutPlainRule, '.row-actions .el-button:not(.is-link)'), /missing selector/)
 })
 
 test('C. 组件内不得再用 baseline / 裸 inline-block 拼操作列', () => {
