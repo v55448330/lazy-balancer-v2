@@ -1831,38 +1831,38 @@ func securityPolicyInsertSQL() string {
 // securityPolicyInsertValues 与 securityPolicyInsertColumns 逐位对应的落库值。
 // 按字段名构造（不用位置字面量）——列清单增删时漏配字段是编译错误而非静默错位。
 type securityPolicyInsertValues struct {
-	name, description, mode         string
-	anomalyThreshold                int
-	ipACLMode                       string
-	ipACLList                       string
-	ipACLEnabled                    bool
-	ipWhitelist                     string
-	ipWhitelistEnabled              bool
-	ipBlacklist                     string
-	crsRuleGroups, crsExcludedRules string
-	customRules                     string
-	blockPageID, blockStatusCode    int
-	enabled                         bool
-	geoCountries                    string
-	geoMode                         string
-	crawlerExempt                   bool
-	crawlerEngines                  string
-	wafResp, logBody                bool
-	aclRefs, wlRefs                 string
-	updatedBy                       int
-	policyType                      string
-	trustDetection                  bool
-	humanMode, humanType            string
-	humanTTL                        int
-	humanPaths                      string
-	ccEnabled                       bool
+	name, description, mode                           string
+	anomalyThreshold                                  int
+	ipACLMode                                         string
+	ipACLList                                         string
+	ipACLEnabled                                      bool
+	ipWhitelist                                       string
+	ipWhitelistEnabled                                bool
+	ipBlacklist                                       string
+	crsRuleGroups, crsExcludedRules                   string
+	customRules                                       string
+	blockPageID, blockStatusCode                      int
+	enabled                                           bool
+	geoCountries                                      string
+	geoMode                                           string
+	crawlerExempt                                     bool
+	crawlerEngines                                    string
+	wafResp, logBody                                  bool
+	aclRefs, wlRefs                                   string
+	updatedBy                                         int
+	policyType                                        string
+	trustDetection                                    bool
+	humanMode, humanType                              string
+	humanTTL                                          int
+	humanPaths                                        string
+	ccEnabled                                         bool
 	ccRPS, ccWindow, cc4xx, ccMinRequests, cc4xxCount int
-	ccSessionAnomaly                bool
-	ccUASession                     int
-	ccAction                        string
-	ccQueueWait                     int
-	blockResponseMode               string
-	responseHeaders                 models.ResponseHeaderPolicyValues
+	ccSessionAnomaly                                  bool
+	ccUASession                                       int
+	ccAction                                          string
+	ccQueueWait                                       int
+	blockResponseMode                                 string
+	responseHeaders                                   models.ResponseHeaderPolicyValues
 }
 
 func (v securityPolicyInsertValues) args() []any {

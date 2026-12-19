@@ -382,7 +382,9 @@ type CreateSecurityPolicyRequest struct {
 	CCDetectEnabled      bool   `json:"cc_detect_enabled"`
 	CCRPSLimit           int    `json:"cc_rps_limit"`
 	CCRPSWindow          int    `json:"cc_rps_window"`
-	CC4xxRatio           *int   `json:"cc_4xx_ratio"` // 指针：nil=省略→缺省 70，显式 0=关闭（与 Update 同口径）
+	CC4xxRatio           *int   `json:"cc_4xx_ratio"`    // 指针：nil=省略→缺省 80（db.DefaultCC4xxRatio），显式 0=关闭（与 Update 同口径）
+	CCMinRequests        int    `json:"cc_min_requests"` // ≤0 回落治理缺省 20；[1,4] 抬到 5
+	CC4xxCount           int    `json:"cc_4xx_count"`    // 0=关（缺省）
 	CCSessionAnomaly     bool   `json:"cc_session_anomaly"`
 	CCSessionUAThreshold int    `json:"cc_session_ua_threshold"`
 	CCTriggerAction      string `json:"cc_trigger_action"`
