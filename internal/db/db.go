@@ -740,7 +740,7 @@ func createTables() error {
 		proxy_flush_interval INTEGER NOT NULL DEFAULT 0,
 		proxy_stream_close_delay INTEGER NOT NULL DEFAULT 0,
 	host_header VARCHAR(255),
-	-- 逐上游回源域名特性（2026-10-10）：健康检查域名（probe Host 头），空=跟随 host_header。
+	-- 逐上游回源域名特性（2026-10-10）：健康检查域名（probe Host 头），空=依次取规则后端域名、规则首个非通配域名。
 	health_check_host TEXT NOT NULL DEFAULT '',
 		enable_tls BOOLEAN DEFAULT FALSE,
 		tls_cert TEXT,

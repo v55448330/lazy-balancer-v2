@@ -289,25 +289,33 @@ func TestBuildHTTPHandleChain_originDomainDedupesDial(t *testing.T) {
 	}
 }
 
-// Given: 主动健康检查开启 + 健康检查域名已配（规则级后端域名亦配）
+// Given: 主动健康检查开启，健康检查域名 / 规则级后端域名 / 规则域名按不同组合配置
 // When: 构建链
-// Then: health_checks.active.headers.Host=健康检查域名（优先级高于后端域名）
+// Then: health_checks.active.headers.Host 依次取 健康检查域名 → 后端域名 → 规则首个非通配域名
+//
+//	（访客命中规则的域名）；三者都没有（含只有通配域名）则不输出 headers 键，
+//	探测沿用上游拨号地址作 Host。
 func TestBuildHTTPHandleChain_healthCheckHostOverridesProbeHost(t *testing.T) {
 	upstreams := []UpstreamConfig{{Host: "10.0.0.1", Port: 8080, Weight: 1, Enabled: true}}
 	for _, tc := range []struct {
 		name            string
+		domain          string
 		hostHeader      string
 		healthCheckHost string
 		wantHost        string
 		wantAbsent      bool
 	}{
-		{"健康检查域名优先于后端域名", "backend.example.com", "probe.example.com", "probe.example.com", false},
-		{"留空跟随后端域名（现状钉）", "backend.example.com", "", "backend.example.com", false},
-		{"两者皆空不发射 headers 键（现状钉）", "", "", "", true},
+		{"健康检查域名优先于后端域名与规则域名", "site.example.com", "backend.example.com", "probe.example.com", "probe.example.com", false},
+		{"留空跟随后端域名（后端域名优先于规则域名）", "site.example.com", "backend.example.com", "", "backend.example.com", false},
+		{"两者皆空回退规则域名", "site.example.com", "", "", "site.example.com", false},
+		{"多域名取第一个非通配域名", "*.wild.example.com, site.example.com, site2.example.com", "", "", "site.example.com", false},
+		{"只有通配域名不作 Host（不发射 headers 键）", "*.wild.example.com", "", "", "", true},
+		{"无域名不发射 headers 键", "", "", "", "", true},
+		{"畸形分隔符不产生空 Host", " site.example.com ,,", "", "", "site.example.com", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rule := SingleRuleConfig{HealthCheckInterval: 10, HealthCheckTimeout: 2, HealthCheckUnhealthyThreshold: 3, HealthCheckHealthyThreshold: 2, GlobalRequestBodyMaxSizeMB: 128, CaddyID: "lb_hc", Protocol: "http", ListenPort: 80,
-				HostHeader: tc.hostHeader, HealthCheckHost: tc.healthCheckHost,
+				Domain: tc.domain, HostHeader: tc.hostHeader, HealthCheckHost: tc.healthCheckHost,
 				EnableActiveHealthCheck: true}
 			chain, err := buildHTTPHandleChain(rule, upstreams)
 			if err != nil {

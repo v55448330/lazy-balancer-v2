@@ -237,6 +237,8 @@ GeoIP 打标不在主路由的 `handle` 链内。任一绑定策略启用地域�
 }
 ```
 
+探测请求的 `Host` 头依次取：`health_check_host`（健康检查域名）→ 规则后端域名 `host_header`（仅 API / MCP 可配）→ 规则的第一个非通配域名；三者都没有（或只有通配域名）时不带 `Host` 头，沿用上游拨号地址。按域名分发的后端请确保前两者至少配置一个，或给规则填上具体域名。
+
 ### TLS 配置
 - 上游 HTTPS 时自动设置 `insecure_skip_verify: true`
 - DNS 服务器用于动态上游解析

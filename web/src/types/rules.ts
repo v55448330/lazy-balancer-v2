@@ -106,7 +106,7 @@ export interface Rule extends ProxyTimeoutConfig {
   // 认证通过后拷入原请求的身份头清单（逗号分隔）
   forward_auth_copy_headers: string
   host_header: string
-  // 健康检查域名：主动健康检查 probe 的 Host 头；空=跟随 host_header
+  // 健康检查域名：主动健康检查 probe 的 Host 头；空=依次取规则后端域名、规则首个非通配域名
   health_check_host?: string
   upstreams: Upstream[] | null
   enable_tls: boolean

@@ -203,7 +203,7 @@ type LbRule struct {
 	PathRules                  []PathRule `json:"path_rules"`
 	Upstreams                  []Upstream `json:"upstreams"`
 	HostHeader                 string     `json:"host_header"`
-	// 健康检查域名（2026-10-10）：主动健康检查 probe 的 Host 头；空=跟随 HostHeader。
+	// 健康检查域名（2026-10-10）：主动健康检查 probe 的 Host 头；空=依次取 HostHeader、规则首个非通配域名。
 	HealthCheckHost string `json:"health_check_host"`
 	EnableTLS       bool   `json:"enable_tls"`
 	TLSSource       string `json:"tls_source"`
@@ -598,7 +598,7 @@ type CreateRuleRequest struct {
 	ProxyStreamCloseDelay      int        `json:"proxy_stream_close_delay"`
 	PathRules                  []PathRule `json:"path_rules"`
 	HostHeader                 string     `json:"host_header"`
-	// 健康检查域名：空=跟随 HostHeader（省略与空串同义，创建语义）。
+	// 健康检查域名：空=依次取 HostHeader、规则首个非通配域名（省略与空串同义，创建语义）。
 	HealthCheckHost string     `json:"health_check_host"`
 	Upstreams       []Upstream `json:"upstreams" binding:"required"`
 	EnableTLS       bool       `json:"enable_tls"`

@@ -3450,6 +3450,17 @@ func isACMECertIssuedFromStore(store caddyConfigStore, caddyID, domain string) b
 	return issued
 }
 
+// firstProbeDomain 规则域名里第一个能直接当探测 Host 的域名：跳过通配（“*.” 开头，
+// 多数后端不认）与空项；没有则返回空串（调用方据此不输出 headers 键）。
+func firstProbeDomain(domain string) string {
+	for _, d := range splitAndTrim(domain) {
+		if !strings.HasPrefix(d, "*.") {
+			return d
+		}
+	}
+	return ""
+}
+
 func splitAndTrim(s string) []string {
 	if s == "" {
 		return nil
@@ -3629,7 +3640,8 @@ type SingleRuleConfig struct {
 	GlobalServerTokensHidden       bool
 	HostHeader                     string
 	// 健康检查域名：主动健康检查 probe 的 Host 头（health_checks.active.headers.Host
-	// 特判实证，healthchecks.go:453-458）；空=跟随 HostHeader。
+	// 特判实证，healthchecks.go:453-458）；空=依次取 HostHeader、规则首个非通配域名
+	//（firstProbeDomain），都没有则不带 Host 头（探测沿用上游拨号地址）。
 	HealthCheckHost                  string
 	CustomRoutesEnabled              bool
 	PathRules                        []PathRuleConfig
@@ -5285,11 +5297,17 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 				"passes":   hc.passes,
 				"fails":    hc.failing,
 			}
-			// 健康检查域名优先于规则级后端域名（probe Host 头特判实证，
-			// healthchecks.go:453-458）；皆空则不输出 headers 键（现状不变）。
+			// 探测 Host 头回退顺序（2026-12-19 用户裁定；probe Host 头特判实证，
+			// healthchecks.go:453-458）：健康检查域名 → 规则级后端域名 → 规则首个
+			// 非通配域名（访客命中规则的域名）；都没有则不输出 headers 键，探测沿用
+			// 上游拨号地址作 Host。按域名分发的后端收到拨号地址会回 404/421，曾导致
+			// 留空的规则被误判为不健康。
 			probeHost := rule.HealthCheckHost
 			if probeHost == "" {
 				probeHost = rule.HostHeader
+			}
+			if probeHost == "" {
+				probeHost = firstProbeDomain(rule.Domain)
 			}
 			if probeHost != "" {
 				active["headers"] = map[string]interface{}{"Host": []string{probeHost}}
