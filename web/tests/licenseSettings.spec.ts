@@ -30,7 +30,9 @@ test('版本、版本标签与升级合并；版本与维护分属左右独立�
   assert.doesNotMatch(maintenance, /settings\.license|featureCatalog/)
   const shell = code('src/views/Settings.vue')
   const baseGrid = section(shell, '.basic-settings-grid {', '}')
-  assert.match(baseGrid, /grid-template-columns: minmax\(0, 5fr\) minmax\(0, 7fr\)/)
+  // 2026-12-20 用户裁定（DS-P-13）：双栏等宽，取代左窄右宽的 5fr : 7fr。
+  assert.match(baseGrid, /grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/)
+  assert.doesNotMatch(baseGrid, /5fr|7fr/)
   assert.doesNotMatch(baseGrid, /grid-template-areas/)
   assert.match(src, /basic-settings-column basic-settings-column--primary/)
   assert.match(src, /basic-settings-column basic-settings-column--secondary/)
@@ -79,8 +81,8 @@ test('能力目录常显并按节点与云端分组，隐私共享不冒充收�
 
 test('隐私数据共享只在弹框，开关仍由 BasicSettings 的唯一 consent 写路径处理', () => {
   const src = card()
-  assert.match(src, /class="license-privacy"/)
-  assert.match(src, /overview\.crowd_telemetry\.eligible/)
+  assert.match(src, /class="license-cloud-form"/)
+  assert.match(section(src, `<el-form-item :label="t('app.settings.license.crowdDataLabel')">`, '</el-form-item>'), /overview\.crowd_telemetry\.eligible/)
   assert.match(src, /emit\('crowd-opt-in', \$event === true\)/)
   assert.match(src, /emit\('crowd-view-consent'\)/)
   const host = basic()
@@ -92,7 +94,7 @@ test('隐私数据共享只在弹框，开关仍由 BasicSettings 的唯一 cons
 
 test('激活与离线导入在弹框独立动作区，同步失败也刷新逐类状态', () => {
   const src = card()
-  const activation = section(src, '<section class="license-activation">', '<input ref="offlineInput"')
+  const activation = section(src, `<DialogSectionHeader :title="t('app.settings.license.activationTitle')" />`, '<input ref="offlineInput"')
   const actions = section(activation, '<div class="license-activation-actions">', '</div>')
   assert.match(actions, /offlineBtn/)
   assert.match(actions, /activateBtn/)

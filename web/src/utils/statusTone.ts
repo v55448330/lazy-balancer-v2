@@ -101,13 +101,6 @@ export const successOrDangerTone = (ok: boolean): Tone => (ok ? 'success' : 'dan
 /** HTTP 状态码口径：<400 success，其余 danger。 */
 export const codeTone = (code: number): Tone => (code < 400 ? 'success' : 'danger')
 
-/** 云备份最近一次执行结果（稳定码 success / failed / 其他）：success=绿，failed=红，未知/未执行=中性。 */
-export const backupResultTone = (result: string | null | undefined): Tone => {
-  if (result === 'success') return 'success'
-  if (result === 'failed') return 'danger'
-  return 'info'
-}
-
 /** 规则协议：tcp=warning；TLS=success；明文=primary。 */
 export const protocolTone = (protocol: string | null | undefined, tls: boolean): Tone => {
   if (protocol === 'tcp') return 'warning'

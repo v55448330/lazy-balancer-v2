@@ -96,7 +96,7 @@ test('DS-P-10/11 设置页归属：一个概念一个入口（§27.45/46）', ()
 test('DS-P-14 设置四卡按左右独立列堆叠，不共享 2×2 行高', () => {
   const shell = code('src/views/Settings.vue')
   const grid = section(shell, '.basic-settings-grid {', '}')
-  assert.match(grid, /grid-template-columns:\s*minmax\(0,\s*5fr\)\s+minmax\(0,\s*7fr\)/)
+  assert.match(grid, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/)
   assert.doesNotMatch(grid, /grid-template-areas/, '独立列不得再使用 basic/caddy 与 upgrade/maintenance 两行区')
   assert.match(shell, /<template #caddy>\s*<CaddyGlobalSettings\s+class="basic-settings-caddy-card"/)
 
@@ -109,7 +109,7 @@ test('DS-P-14 设置四卡按左右独立列堆叠，不共享 2×2 行高', () 
   assert.ok(left.indexOf('basic-settings-form-card') < left.indexOf('basic-settings-upgrade-card'), '左列顺序=基础设置→版本与升级')
   assert.doesNotMatch(left, /basic-settings-maintenance-card|name="caddy"/)
 
-  const right = section(src, '<div class="basic-settings-column basic-settings-column--secondary">', '<CloudBackupDialog')
+  const right = section(src, '<div class="basic-settings-column basic-settings-column--secondary">', '<CloudServiceOffDialog')
   assert.ok(right.indexOf('<slot name="caddy" />') < right.indexOf('basic-settings-maintenance-card'), '右列顺序=Caddy 全局设置→系统维护')
   assert.doesNotMatch(right, /basic-settings-form-card|basic-settings-upgrade-card/)
 

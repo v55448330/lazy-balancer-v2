@@ -12,7 +12,7 @@ export default {
         lib: {
           managedDefenseService: '托管防护服务',
           managedLibrary: 'Lazy 威胁库',
-          managedLibraryScope: 'Lazy 规则库与 Lazy 地址库共用同一更新任务与策略版本',
+          managedLibraryScope: 'Lazy 规则库与 Lazy 地址库共用同一更新任务与更新入口',
           cloudServicesOffNote: '云服务已关闭：Lazy 规则库与地址库不再更新，也不再进入策略生效。可在基础设置的云服务中开启。',
           managedWafLibrary: 'Lazy 规则库',
           managedWafLibraryScope: '按策略选用规则包并逐规则排除',
@@ -60,7 +60,6 @@ export default {
         },
         managedDefense: {
           title: '托管防护服务',
-          policyVersion: '策略版本',
           rulePacks: 'Lazy 规则库',
           ipFeed: 'Lazy 地址库',
           lastKnownGood: '可用版本',

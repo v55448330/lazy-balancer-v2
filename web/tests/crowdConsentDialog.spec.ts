@@ -2,8 +2,9 @@
 //
 // 1. 主按钮（同意并开启）在勾选前禁用——「不勾选不能开启」是硬门，前端不可能发出
 //    未带同意的 PUT（后端仍以 400 license.crowdConsentRequired 兜底）。
-// 2. 正文列点固定：六条列点（上报内容/不上报/用途/接收方与保留期/生效范围/撤回）
-//    按设计 §4.2 固定顺序渲染，文案仅来自词条（app.settings.crowdConsent.*）。
+// 2. 正文要点固定：六个要点（上报内容/不上报/用途/接收方与保留期/生效范围/撤回）
+//    按词条键序渲染为「小标题 + 摘要」，字段名与补充说明收进默认收起的明细（2026-12-20 用户裁定），
+//    文案仅来自词条（app.settings.crowdConsent.items.*），载体是与云服务确认共用的 PrivacyConsentDialog。
 // 3. view 模式（查看授权文本）不渲染勾选与主按钮。
 // 4. 同意确认必带 consent_version（取自 GET /license/crowd-consent 的 text_version）；
 //    400 license.crowdConsentRequired（文本升版）→ 弹框重新打开。
@@ -17,42 +18,45 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { code, section } from './_helpers.ts'
+import zhPrivacy from '../src/locales/zh/privacy.ts'
 
 const dialog = (): string => code('src/components/settings/CrowdConsentDialog.vue')
 const basic = (): string => code('src/views/settings/BasicSettings.vue')
+const shared = (): string => code('src/components/settings/PrivacyConsentDialog.vue')
 
-const BULLET_ORDER = [
-  'bulletReport',
-  'bulletNever',
-  'bulletPurpose',
-  'bulletRecipient',
-  'bulletScope',
-  'bulletWithdraw',
+const ITEM_ORDER = [
+  'report',
+  'never',
+  'purpose',
+  'recipient',
+  'scope',
+  'withdraw',
 ] as const
 
 test('DS-DG-12 主按钮门：勾选前禁用，勾选态绑定同一状态位', () => {
-  const src = dialog()
+  const src = shared()
   assert.match(src, /<el-checkbox[^>]*v-model="ackChecked"/, '勾选框绑定 ackChecked')
-  const primary = section(src, 'v-if="!view"', '</template>')
+  const primary = section(src, 'v-if="!view"\n        size="default"\n        type="primary"', '</el-button>')
   assert.match(primary, /:disabled="!ackChecked"/, '主按钮在勾选前禁用（不勾选不能开启）')
   assert.match(primary, /type="primary"/, '主按钮唯一 primary 形态（DS-BT）')
   assert.match(primary, /@click="emit\('confirm'\)"/, '确认经 confirm 事件交宿主发起请求（组件内不发请求）')
 })
 
-test('DS-DG-12 正文列点固定：六条按设计顺序、全部经词条插值', () => {
+test('DS-DG-12 正文要点固定：六条按设计顺序、全部经词条插值', () => {
   const src = dialog()
-  const list = section(src, '<ul class="consent-bullets">', '</ul>')
-  let at = 0
-  for (const key of BULLET_ORDER) {
-    const hit = list.indexOf(`t('app.settings.crowdConsent.${key}'`, at)
-    assert.ok(hit >= 0, `列点 ${key} 缺失`)
-    assert.ok(hit >= at, `列点 ${key} 顺序漂移`)
-    at = hit
+  assert.match(src, /scope="app\.settings\.crowdConsent"/, '授权文本只经词条域交给共享弹框')
+  assert.deepEqual(
+    Object.keys(zhPrivacy.app.settings.crowdConsent.items),
+    ITEM_ORDER,
+    '六个要点的顺序由词条键序决定（上报内容 / 不上报 / 用途 / 接收方 / 生效范围 / 撤回）',
+  )
+  // 模板零硬编码中文（文案仅来自词条）：薄壳与共享弹框都不写死文案。
+  for (const file of [src, shared()]) {
+    const template = file.slice(0, file.indexOf('<script setup'))
+    assert.ok(!/[\u4e00-\u9fff]/.test(template), '模板零硬编码中文')
   }
-  // 列点之外只允许 intro 段与勾选行（零硬编码文案）
-  const template = src.slice(0, src.indexOf('<script setup'))
-  assert.ok(!/[\u4e00-\u9fff]/.test(template), '模板零硬编码中文（文案仅来自词条）')
-  assert.ok(template.includes("t('app.settings.crowdConsent.intro')"), '引言段经词条')
+  assert.ok(shared().includes('t(`${scope}.intro`)'), '引言段经词条')
+  assert.match(shared(), /t\(`\$\{props\.scope\}\.items\.\$\{id\}\.summary`, params\)/, '要点摘要经词条并可带参数（接收方区域）')
 })
 
 test('DS-DG-12 区域与文本版本来自后端稳定字段，未知区域码原样回退（hasOwn）', () => {
@@ -62,10 +66,11 @@ test('DS-DG-12 区域与文本版本来自后端稳定字段，未知区域码�
 })
 
 test('DS-DG-12 view 模式：只读查看不渲染勾选与主按钮', () => {
-  const src = dialog()
+  const src = shared()
   assert.match(src, /v-if="!view"[^>]*>/, 'view 模式隐藏确认区')
   const footer = section(src, '<template #footer>', '</template>')
-  assert.ok(footer.includes("crowdConsent.viewClose"), 'view 模式页脚只有关闭')
+  assert.ok(footer.includes('view ? t(`${scope}.viewClose`)'), 'view 模式页脚只有关闭')
+  assert.match(footer, /<el-button\s+v-if="!view"/, '同意按钮只在非 view 模式渲染')
 })
 
 test('同意确认：必带 consent_version；文本升版 400 → 弹框重开', () => {
@@ -78,7 +83,7 @@ test('同意确认：必带 consent_version；文本升版 400 → 弹框重开'
 
 test('关闭流程：两选一确认框（仅关闭 / 关闭并请求删除），删除请求回带计数 toast', () => {
   const src = basic()
-  const flow = section(src, 'const crowdOptOutFlow = async', 'const cloudBackupVisible = ref(false)')
+  const flow = section(src, 'const crowdOptOutFlow = async', "const backupTab = ref<'local' | 'cloud'>('local')")
   assert.match(flow, /distinguishCancelAndClose: true/, 'confirm/cancel/close 三态（X=放弃不写）')
   assert.match(flow, /crowdOffOnly/, '仅关闭')
   assert.match(flow, /crowdOffDelete/, '关闭并请求删除')

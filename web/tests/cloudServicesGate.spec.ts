@@ -45,7 +45,7 @@ test('DS-LIC-4：云服务是云端功能的统一前置门——被开关关住
   // 「立即同步」写函数有函数体自门，不只依赖按钮 disabled。
   assert.match(section(host, 'const sync = async ', 'syncing.value = true'), /cloudServicesOff\.value\)\s*return/)
   assert.match(host, /<AppUpgradePanel[\s\S]*?:cloud-services-off="cloudServicesOff"/)
-  assert.match(host, /<CloudBackupDialog[^>]*:cloud-services-off="cloudServicesOff"/)
+  assert.match(host, /<CloudBackupPanel\s[^>]*:cloud-services-off="cloudServicesOff"/)
   // 影响清单只列本节点具备的能力。
   const items = section(host, 'const cloudOffItems = computed', 'const PRO_ONBOARDING_STORAGE_KEY')
   for (const key of ['connection', 'lazyLibrary', 'cloudBackup', 'crowd', 'reports']) assert.match(items, new RegExp(`item\\('${key}'`))
@@ -58,10 +58,11 @@ test('DS-LIC-4：云服务是云端功能的统一前置门——被开关关住
   assert.match(card, /if \(cloudServicesOff\.value\) return t\('app\.settings\.license\.crowdCloudOffHint'\)/)
   assert.match(card, /<FormNote v-if="cloudServicesOff \|\| !managedDefenseLicensed" block/)
 
-  const backup = code('src/components/CloudBackupDialog.vue')
+  const backup = code('src/components/settings/CloudBackupPanel.vue')
   assert.match(backup, /<FormNote v-else-if="cloudServicesOff" block><p>\{\{ t\('app\.settings\.license\.cloudServicesOffNote'\) \}\}<\/p><\/FormNote>/)
-  // 页脚的立即备份、恢复密钥与保存在云服务关闭时都不渲染。
-  assert.equal((backup.match(/licensed && !cloudUnavailable(?! && !cloudServicesOff)/g) ?? []).length, 0)
+  // 云服务关闭时页签读不到可用状态（loaded 恒为 false），页脚的立即备份、恢复密钥与保存共用 blocked 禁用态。
+  assert.match(backup, /const blocked = computed\(\(\) => busy\.value \|\| !loaded\.value\)/)
+  assert.match(host, /<template v-else>\s*<div class="auto-backup-footer__secondary">[\s\S]*?:disabled="cloudBackupPanel\?\.blocked"/)
 
   const panel = code('src/components/settings/AppUpgradePanel.vue')
   const preflight = section(panel, 'const runPreflight = ', 'const start = async')

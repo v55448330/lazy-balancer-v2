@@ -170,7 +170,7 @@ test('备份入口改名「备份与还原」，置灰给出原因提示', () =>
   const page = code('src/views/settings/BasicSettings.vue')
   const backupActions = section(page, 'class="backup-actions"', '</el-text>')
   const tooltips = backupActions.match(/<el-tooltip/g) ?? []
-  assert.equal(tooltips.length, 4, '四个备份入口（含云备份）都要能解释置灰原因；同一操作行整行同一种包裹形态（DS-BT-11）')
+  assert.equal(tooltips.length, 3, '三个备份入口（导出 / 导入 / 备份与还原）都要能解释置灰原因；同一操作行整行同一种包裹形态（DS-BT-11）')
   assert.match(backupActions, /backupDisabledTip/)
 })
 

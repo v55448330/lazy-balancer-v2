@@ -40,18 +40,19 @@ test('能力目录只使用后端真实门，不从 features 或本地清单重�
   assert.equal(licenseFeatureEnabled(value, 'commercial_ip'), false, '缺目录时 fail-closed，不能回落 features')
 })
 
-test('授权与云服务分框，保留激活、隐私共享、八项目录和统一策略版本', () => {
+test('授权与云服务分框，保留激活、隐私共享、八项目录；逐类版本可见，不展示聚合策略版本', () => {
   const src = code('src/components/settings/LicenseCard.vue')
   assert.match(src, /<el-dialog[^>]*v-model="licenseDialogVisible"/)
   assert.match(src, /<el-dialog[^>]*v-model="cloudDialogVisible"/)
-  for (const marker of ['license-summary', 'license-activation', 'license-cloud', 'license-privacy', 'license-catalog', 'managed-defense']) {
+  for (const marker of ['license-controls', 'license-catalog', 'license-cloud-form', 'managedDefense.title', 'license.privacyTitle']) {
     assert.ok(src.includes(marker), `授权/云弹框缺 ${marker}`)
   }
   assert.match(src, /featureCatalogEntries\(props\.overview\)/)
   assert.doesNotMatch(src, /PRO_FEATURE_SCOPES|Object\.keys\(PRO_|licensed\.has/)
   assert.match(src, /feature\.key === 'cloud_mgmt'/)
   assert.match(src, /cloud_backup/)
-  assert.match(src, /managed_defense\?\.policy_version/)
+  // 2026-12-20 用户裁定（DS-MD-1）：聚合策略版本只是本机对已安装内容算出的指纹，没有可读含义，不再展示。
+  assert.doesNotMatch(src, /managed_defense\?\.policy_version/)
   assert.match(src, /last_known_good_version/)
   assert.match(src, /error_code/)
   assert.match(src, /emit\('crowd-opt-in', \$event === true\)/)

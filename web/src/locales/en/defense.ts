@@ -12,7 +12,7 @@ export default {
         lib: {
           managedDefenseService: 'Managed Defense Service',
           managedLibrary: 'Lazy threat library',
-          managedLibraryScope: 'Lazy rule and address libraries share one update task and policy version',
+          managedLibraryScope: 'Lazy rule and address libraries share one update task and update entry',
           cloudServicesOffNote: 'Cloud services are turned off: the Lazy rule and address libraries no longer update or take effect in policies. Turn cloud services on under Basic settings.',
           managedWafLibrary: 'Lazy rule library',
           managedWafLibraryScope: 'Choose rule packs and per-rule exclusions per policy',
@@ -60,7 +60,6 @@ export default {
         },
         managedDefense: {
           title: 'Managed Defense Service',
-          policyVersion: 'Policy version',
           rulePacks: 'Lazy rule library',
           ipFeed: 'Lazy address library',
           lastKnownGood: 'Last-known-good',

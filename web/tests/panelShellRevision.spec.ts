@@ -14,9 +14,10 @@ const policies = (): string => code('src/views/security/SecurityPolicies.vue')
 
 test('设置四卡使用两条独立纵列，基础表单按五个竖条分组且版本授权合并', () => {
   const baseGrid = section(settings(), '.basic-settings-grid {', '}')
-  assert.match(baseGrid, /grid-template-columns:\s*minmax\(0,\s*5fr\)\s+minmax\(0,\s*7fr\)/)
+  // 2026-12-20 用户裁定（DS-P-13）：双栏等宽，取代左窄右宽的 5fr : 7fr；仍是两轨，不是全宽单列。
+  assert.match(baseGrid, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/)
   assert.doesNotMatch(baseGrid, /grid-template-areas/)
-  assert.doesNotMatch(baseGrid, /grid-template-columns:\s*minmax\(0,\s*1fr\)/)
+  assert.doesNotMatch(baseGrid, /5fr|7fr/)
   assert.match(settings(), /<CaddyGlobalSettings\s+class="basic-settings-caddy-card"/)
   assert.match(code('src/views/settings/CaddyGlobalSettings.vue'), /<SectionCard :class="\$attrs\.class"/)
 
@@ -61,11 +62,14 @@ test('检查升级与授权管理同处卡头，云服务入口在系统维护�
     assert.ok(button, `未找到 ${entry} 按钮`)
     assert.doesNotMatch(button![0], /type="primary"/, `${entry} 按钮不得使用 primary`)
   }
-  const maintenance = section(host, 'basic-settings-maintenance-card', '<CloudBackupDialog')
+  const maintenance = section(host, 'basic-settings-maintenance-card', '<CloudServiceOffDialog')
   const cloudRow = section(maintenance, 'basic.system.cloudService', 'basic.system.restart')
   assert.match(cloudRow, /<StatusTag :tone="cloudServiceTone\(cloudManagementLicensed, licenseOverview\.cloud_opt_in\)">\{\{ cloudServiceLabel \}\}<\/StatusTag>/, '云服务行常显开启状态')
-  assert.match(cloudRow, /licenseCard\?\.openCloudDialog\(\)/, '「管理」打开同一个云服务弹框')
-  assert.match(cloudRow, /basic\.actions\.manage/)
+  assert.match(cloudRow, /licenseCard\?\.openCloudDialog\(\)/, '「管理配置」打开同一个云服务弹框')
+  // 2026-12-20 用户裁定（DS-C-10）：按钮叫「管理配置」，紧跟状态标签、在第二列左对齐，不在行尾右对齐。
+  assert.match(cloudRow, /basic\.actions\.manageConfig'/)
+  assert.match(cloudRow, /\{\{ cloudServiceLabel \}\}<\/StatusTag>\s*<el-button size="small" :disabled="licenseBusy" @click="licenseCard\?\.openCloudDialog\(\)">/, '按钮紧跟状态标签')
+  assert.doesNotMatch(maintenance, /info-actions/, '维护卡不在行尾放动作列')
   assert.doesNotMatch(cloudRow, /settings\.license/, '维护卡片不引用授权词条域')
   assert.match(upgrade(), /<el-button size="small" :loading="preflighting"[^>]*>@click|<el-button size="small" :loading="preflighting"[^>]+@click="runPreflight"/)
   assert.doesNotMatch(section(upgrade(), '<el-button size="small" :loading="preflighting"', '</el-button>'), /type="primary"/, '检查升级按钮不得使用 primary')
@@ -79,8 +83,8 @@ test('检查升级与授权管理同处卡头，云服务入口在系统维护�
   assert.match(src, /<el-dialog[^>]*v-model="cloudDialogVisible"/)
   const licenseDialog = section(src, 'v-model="licenseDialogVisible"', 'v-model="cloudDialogVisible"')
   const cloudDialog = section(src, 'v-model="cloudDialogVisible"', '<input ref="offlineInput"')
-  for (const marker of ['license-summary', 'license-activation', 'license-catalog']) assert.ok(licenseDialog.includes(marker), `授权框缺 ${marker}`)
-  for (const marker of ['license-cloud', 'managed-defense', 'license-privacy']) {
+  for (const marker of ['license-controls', 'license.statusTitle', 'license.activationTitle', 'license-catalog']) assert.ok(licenseDialog.includes(marker), `授权框缺 ${marker}`)
+  for (const marker of ['license-cloud-form', 'managedDefense.title', 'license.privacyTitle']) {
     assert.ok(!licenseDialog.includes(marker), `授权框混入云控制 ${marker}`)
     assert.ok(cloudDialog.includes(marker), `云框缺 ${marker}`)
   }

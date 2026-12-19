@@ -35,7 +35,7 @@ export default {
       cloudAgent: 'Cloud management agent',
       commercialIPFeed: 'Managed defense intelligence update',
       rulePackUpdate: 'Lazy threat library update',
-      crowdTelemetry: 'Crowd threat telemetry',
+      crowdTelemetry: 'Threat data sharing',
       releaseCheck: 'Release check',
       cloudBackup: 'Cloud backup',
       ruleStatsReport: 'Rule hit statistics',

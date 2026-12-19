@@ -37,7 +37,7 @@ export default {
       cloudAgent: '云端集中纳管',
       commercialIPFeed: '托管防护情报更新',
       rulePackUpdate: 'Lazy 威胁库更新',
-      crowdTelemetry: '众包情报上报',
+      crowdTelemetry: '威胁数据共享',
       releaseCheck: '版本更新检查',
       cloudBackup: '云备份',
       ruleStatsReport: '规则命中统计',

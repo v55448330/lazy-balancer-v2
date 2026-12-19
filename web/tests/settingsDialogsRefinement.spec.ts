@@ -30,9 +30,12 @@ test('DS-C-9 卡头动作统一 8px 间距并取消 Element 相邻按钮外边�
 test('DS-DG-16 授权弹框状态、激活、能力三区完整，两个能力子组共用标题组件', () => {
   const src = code('src/components/settings/LicenseCard.vue')
   const dialog = section(src, 'v-model="licenseDialogVisible"', '<el-dialog')
-  const summary = section(dialog, '<section class="license-summary">', '</section>')
-  assert.match(summary, /DialogSectionHeader[^\n]*app\.settings\.license\.statusTitle/)
-  assert.match(dialog, /<section class="license-activation">/)
+  // 左栏是一个标准表单（DS-LIC-5）：授权状态、激活两段共用一列标签，段间是分隔线。
+  const form = section(dialog, '<el-form label-position="left" label-width="auto" class="license-controls"', '</el-form>')
+  assert.match(form, /<DialogSectionHeader :title="t\('app\.settings\.license\.statusTitle'\)" \/>/)
+  assert.match(form, /<div class="dlg-region-divider license-section-divider" role="separator" \/>\s*<DialogSectionHeader :title="t\('app\.settings\.license\.activationTitle'\)" \/>/)
+  assert.equal((dialog.match(/<el-form\s/g) ?? []).length, 1, '授权弹框只有一个 el-form')
+  assert.doesNotMatch(src, /FormRow/, '不再用固定标签列宽的自绘行')
   assert.match(dialog, /<section class="license-catalog">/)
 
   const node = section(dialog, '<section v-if="nodeFeatures.length" class="license-feature-group">', '</section>')
@@ -62,52 +65,56 @@ test('DS-DG-16 授权弹框状态、激活、能力三区完整，两个能力�
   assert.match(src, /\.license-dialog-footer \.el-button\.license-dialog-close\s*\{\s*margin-left:\s*auto/)
 })
 
-test('DS-FR-2 威胁共享说明位于下方插槽并铺满控件列，不与开关行重叠', () => {
+test('DS-FR-2 威胁共享说明是字段内下方整宽说明块，不与开关行重叠', () => {
   const src = code('src/components/settings/LicenseCard.vue')
-  const privacy = section(src, '<div v-if="isProLicense" class="license-privacy">', '</div>\n\n      <template #footer>')
-  assert.match(privacy, /<FormRow[^>]*width="full"[^>]*>/)
-  assert.match(privacy, /<template #below>\s*<FormNote block scope="field">/)
-  const control = section(privacy, '<div class="license-inline">', '</div>')
+  const item = section(src, `<el-form-item :label="t('app.settings.license.crowdDataLabel')">`, '</el-form-item>')
+  const noteAt = item.indexOf('<FormNote block scope="field">')
+  assert.ok(noteAt > item.indexOf('</div>'), '说明块在开关 / 查看授权所在首行之后')
+  const control = section(item, '<div class="license-inline">', '</div>')
   assert.doesNotMatch(control, /FormNote/)
+  // 判别自检：把说明塞回首行必须判红。
+  assert.match('<div class="license-inline"><FormNote block scope="field">', /FormNote/)
 })
 
 test('DS-NT-13 云备份读取失败后转圈停止，且不把未知结果说成「尚未执行」', () => {
-  const src = code('src/components/CloudBackupDialog.vue')
+  const src = code('src/components/settings/CloudBackupPanel.vue')
   // 旧写法 v-loading="!loaded || listLoading"：失败后 loaded 恒为 false，转圈压在「读取失败」空态文字上常转。
   assert.doesNotMatch(src, /v-loading="!loaded \|\| listLoading"/)
   const table = section(src, '<el-table class="ds-table"', '</el-table>')
   assert.match(table, /v-loading="historyLoading"/)
   const loading = section(src, 'const historyLoading = computed', '\n)')
   assert.match(loading, /listLoading\.value \|\| \(!loaded\.value && !loadFailed\.value && !cloudUnavailable\.value\)/)
-  // 无状态数据（读取失败）= 未知，显示「—」；只有拿到状态且 last_result 为空才是「尚未执行」。
-  const label = section(src, 'const lastResultLabel = computed', 'const nextRunLabel')
+  // 无状态数据（读取失败）= 未知，显示「—」；只有拿到状态且没有执行时间才是「尚未执行」。
+  const label = section(src, 'const lastRunText = computed', 'const nextRunLabel')
   const unknownAt = label.indexOf("if (!status.value) return '—'")
   assert.ok(unknownAt >= 0, '无状态数据时必须显示「—」')
   assert.ok(unknownAt < label.indexOf('lastNever'), '未知分支必须先于「尚未执行」分支')
 })
 
 test('DS-NT-13 云备份读取失败使用紧凑行内原因与重试，不再渲染大块告警', () => {
-  const src = code('src/components/CloudBackupDialog.vue')
-  const management = section(src, '<el-dialog', '</el-dialog>')
+  const src = code('src/components/settings/CloudBackupPanel.vue')
+  const management = src.slice(0, src.indexOf('<script'))
   assert.match(management, /<InlineErrorState\s+v-if="loadFailed"[\s\S]*?:reason="loadErrorReason"[\s\S]*?@retry="fetchStatus"/)
   assert.doesNotMatch(management, /<el-alert v-if="loadFailed"/)
   assert.match(src, /const loadErrorReason = ref\(''\)/)
-  const fetch = section(src, 'const fetchStatus = async', 'const onOpened =')
+  const fetch = section(src, 'const fetchStatus = async', 'onMounted(')
   assert.match(fetch, /catch \(error\)/)
   assert.match(fetch, /loadErrorReason\.value =/)
   assert.match(fetch, /loadFailed\.value = false/)
 })
 
 test('DS-NT-13 licensed:false 是云能力不可用说明而非错误，畸形响应才显示重试', () => {
-  const src = code('src/components/CloudBackupDialog.vue')
-  const management = section(src, '<el-dialog', '</el-dialog>')
+  const src = code('src/components/settings/CloudBackupPanel.vue')
+  const management = src.slice(0, src.indexOf('<script'))
   const unavailable = section(management, '<FormNote v-if="cloudUnavailable"', '</FormNote>')
   assert.match(unavailable, /cloudBackup\.cloudUnavailable/)
   assert.doesNotMatch(unavailable, /InlineErrorState|retry|fetchStatus/)
-  assert.match(management, /v-if="licensed && !cloudUnavailable && !cloudServicesOff"/)
+  // 云能力不可用时不渲染表单（template v-else），页脚动作因读不到可用状态（blocked）而禁用。
+  assert.match(management, /<FormNote v-if="cloudUnavailable" block>[\s\S]*?<\/FormNote>\s*<template v-else>/)
+  assert.match(code('src/views/settings/BasicSettings.vue'), /<template v-else>\s*<div class="auto-backup-footer__secondary">[\s\S]*?:disabled="cloudBackupPanel\?\.blocked"/)
   assert.match(src, /const cloudUnavailable = ref\(false\)/)
 
-  const fetch = section(src, 'const fetchStatus = async', 'const onOpened =')
+  const fetch = section(src, 'const fetchStatus = async', 'onMounted(')
   assert.match(fetch, /res\.data\?\.licensed === false/)
   const unavailableBranch = section(fetch, 'if (res.data?.licensed === false) {', 'else if')
   assert.match(unavailableBranch, /cloudUnavailable\.value = true/)
@@ -131,7 +138,7 @@ test('DS-NT-13 云端同步失败走顶部动态提示框，云管理区不留�
   assert.doesNotMatch(sync, /silent: true/)
 
   const card = code('src/components/settings/LicenseCard.vue')
-  const managed = section(card, '<div v-if="isProLicense" class="managed-defense">', '<div v-if="isProLicense" class="license-privacy">')
+  const managed = section(card, '<div class="license-section-head">', '<DialogSectionHeader :title="t(\'app.settings.license.privacyTitle\')" />')
   assert.doesNotMatch(managed, /InlineErrorState/, '云管理区不得为同步失败渲染行内错误块')
   // 判别自检：旧的行内写法必须被同一断言判红。
   const legacy = '<InlineErrorState\n      v-if="syncError"\n      :message="t(\'app.settings.license.managedDefense.syncFailed\')"'

@@ -200,6 +200,7 @@
         @cloud-opt-in="setCloudOptIn"
         @crowd-opt-in="onCrowdToggle"
         @crowd-view-consent="openCrowdConsentDialog(true)"
+        @cloud-visible="onCloudDialogVisible"
       />
     </AppUpgradePanel>
     </div>
@@ -229,34 +230,27 @@
             <el-tooltip :show-after="200" :disabled="!backupDisabled" :content="t('app.settings.basic.system.backupDisabledTip')">
               <div><el-button size="small" :icon="Timer" :disabled="backupDisabled" @click="openAutoBackupDialog">{{ t('app.settings.basic.autoBackup.title') }}</el-button></div>
             </el-tooltip>
-            <!-- 同一操作行的禁用提示包裹必须整行一致（DS-BT-11）：未包裹的按钮与包裹过的
-                 按钮不共用行盒，会错位约 1px。授权快照未确认时同样给出原因。 -->
-            <el-tooltip :show-after="200" :disabled="!backupDisabled && licenseSnapshotConfirmed" :content="backupDisabled ? t('app.settings.basic.system.backupDisabledTip') : t('app.settings.cloudBackup.snapshotPending')">
-              <div><el-button size="small" :icon="UploadFilled" :disabled="backupDisabled || !licenseSnapshotConfirmed" @click="openCloudBackupDialog">{{ t('app.settings.cloudBackup.card') }}</el-button></div>
-            </el-tooltip>
           </div>
         </div>
-        <!-- 云服务是系统维护项（DS-C-10）：行内常显开启状态，「管理」打开云服务弹框；
-             状态标签与操作按钮同在 info 栅格的三列里，与其它维护行同一节奏。 -->
+        <!-- 云服务是系统维护项（DS-C-10）：行内常显开启状态，「管理配置」紧跟状态标签、与配置备份行的
+             动作区同在第二列左对齐（不在行尾右对齐），打开同一个云服务弹框。 -->
         <div class="info-item">
           <span class="info-label">{{ t('app.settings.basic.system.cloudService') }}</span>
           <div class="info-value">
             <StatusTag :tone="cloudServiceTone(cloudManagementLicensed, licenseOverview.cloud_opt_in)">{{ cloudServiceLabel }}</StatusTag>
-          </div>
-          <div class="info-actions">
-            <el-button size="small" :disabled="licenseBusy" @click="licenseCard?.openCloudDialog()">{{ t('app.settings.basic.actions.manage') }}</el-button>
+            <el-button size="small" :disabled="licenseBusy" @click="licenseCard?.openCloudDialog()">{{ t('app.settings.basic.actions.manageConfig') }}</el-button>
           </div>
         </div>
         <div class="info-item">
           <span class="info-label">{{ t('app.settings.basic.system.restart') }}</span>
-          <div class="info-actions"><el-button size="small" type="danger" plain :disabled="isReadOnly" :loading="restarting" @click="handleRestart">{{ t('app.settings.basic.system.restartBtn') }}</el-button></div>
+          <div class="info-value">
+            <el-button size="small" type="danger" plain :disabled="isReadOnly" :loading="restarting" @click="handleRestart">{{ t('app.settings.basic.system.restartBtn') }}</el-button>
+          </div>
         </div>
         <el-text type="info" size="small" class="backup-tip">{{ t('app.settings.basic.system.backupNote') }}</el-text>
       </div>
     </SectionCard>
     </div>
-
-    <CloudBackupDialog v-model:visible="cloudBackupVisible" :licensed="isProLicense" :disabled="backupDisabled" :cloud-services-off="cloudServicesOff" />
 
     <CloudServiceOffDialog
       :visible="cloudOffVisible"
@@ -423,107 +417,139 @@
       <template #header>
         <DialogHeader :icon="Timer" :title="t('app.settings.basic.autoBackup.title')" :subtitle="t('app.settings.basic.autoBackup.subtitle')" />
       </template>
-      <!-- 英文标签最长 14 字符 → 默认 112 档（§26-6） -->
-      <el-form label-position="left" label-width="auto" class="auto-backup-form">
-        <el-form-item :label="t('app.settings.basic.autoBackup.enable')">
-          <el-switch v-model="autoBackupForm.enabled" />
-          <FormNote :text="t('app.settings.basic.autoBackup.enableHint')" />
-        </el-form-item>
-        <el-form-item :label="t('app.settings.basic.autoBackup.frequency')" for="radio---5">
-          <input type="text" id="radio---5" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-          <el-radio-group v-model="autoBackupForm.frequency" :aria-label="t('app.settings.basic.autoBackup.frequency')">
-            <el-radio value="daily">{{ t('app.settings.basic.autoBackup.daily') }}</el-radio>
-            <el-radio value="weekly">{{ t('app.settings.basic.autoBackup.weekly') }}</el-radio>
-            <el-radio value="monthly">{{ t('app.settings.basic.autoBackup.monthly') }}</el-radio>
-          </el-radio-group>
-          <el-select v-if="autoBackupForm.frequency === 'weekly'" v-model="autoBackupForm.day" size="small" style="width: 160px; margin-left: 12px">
-            <el-option v-for="(label, idx) in AUTO_BACKUP_WEEKDAYS" :key="label" :value="idx + 1" :label="label" />
-          </el-select>
-          <el-select v-else-if="autoBackupForm.frequency === 'monthly'" v-model="autoBackupForm.day" size="small" style="width: 160px; margin-left: 12px">
-            <el-option v-for="d in 28" :key="d" :value="d" :label="t('app.settings.basic.autoBackup.dayLabel', { day: d })" />
-          </el-select>
-        </el-form-item>
-        <el-form-item :label="t('app.settings.basic.autoBackup.time')">
-          <el-time-select v-model="autoBackupForm.time" start="00:00" end="23:30" step="00:30" style="width: 120px" />
-          <FormNote :text="t('app.settings.basic.autoBackup.timeHint')" />
-        </el-form-item>
-        <el-form-item :label="t('app.settings.basic.autoBackup.keep')">
-          <el-input-number v-model="autoBackupForm.keep" :min="1" :max="30" controls-position="right" style="width: 160px" />
-          <FormNote :text="t('app.settings.basic.autoBackup.keepHint')" />
-        </el-form-item>
-        <el-form-item :label="t('app.settings.basic.autoBackup.scope')" for="auto-backup-range-static">
-          <input type="text" id="auto-backup-range-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-          <div class="section-chips auto-backup-chips">
-            <button
-              v-for="sec in BACKUP_SECTIONS" :key="sec.key"
-              type="button" class="section-chip"
-              :class="{ 'is-active': autoBackupSections.includes(sec.key) }"
-              @click="toggleAutoBackupSection(sec.key)"
-            >{{ sec.label }}</button>
-          </div>
-          <div class="auto-backup-chips-actions">
-            <el-button size="small" plain @click="autoBackupSections = []">{{ t('app.settings.basic.export.noneBtn') }}</el-button>
-            <el-button size="small" plain @click="autoBackupSections = BACKUP_SECTIONS.map((s) => s.key)">{{ t('app.settings.basic.export.allBtn') }}</el-button>
-            <FormNote :text="t('app.settings.basic.autoBackup.scopeHint')" />
-          </div>
-        </el-form-item>
-      </el-form>
-      <section class="auto-backup-list-section">
-        <DialogSectionHeader
-          :title="t('app.settings.basic.autoBackup.history')"
-          :description="autoBackupNextRunLabel ? t('app.settings.basic.autoBackup.lastAndNext', { last: autoBackupLastRunLabel, next: autoBackupNextRunLabel }) : t('app.settings.basic.autoBackup.lastOnly', { last: autoBackupLastRunLabel })"
-        />
-        <el-alert v-if="autoBackupTruncated" type="warning" show-icon :closable="false" class="auto-backup-truncated" :title="t('app.settings.basic.autoBackup.historyTruncated')" />
-        <div class="dialog-panel dialog-panel--flush auto-backup-list">
-        <el-table class="ds-table" v-loading="autoBackupLoading" :data="autoBackupRows" size="small" :max-height="360">
-          <el-table-column class-name="is-time" :label="t('app.settings.basic.autoBackup.time')" width="176">
-            <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
-          </el-table-column>
-          <el-table-column :label="t('app.settings.basic.autoBackup.colVersion')" width="90">
-            <template #default="{ row }">{{ row.app_version || '—' }}</template>
-          </el-table-column>
-          <el-table-column :label="t('app.settings.basic.autoBackup.colStatus')" width="84">
-            <template #default="{ row }">
-              <StatusTag :tone="successOrDangerTone(row.status === 'success')" effect="light">
-                {{ row.status === 'success' ? t('app.settings.basic.autoBackup.success') : t('app.settings.basic.autoBackup.failure') }}
-              </StatusTag>
-            </template>
-          </el-table-column>
-          <!-- 内容列只显备份范围（2026-09-21 用户裁定）；各表行数明细+触发方式移入 hover。
-               列宽策略（§27.28 DS-TB-20）：内容列用 min-width 吸收表格剩余宽度，右侧不留空白。 -->
-          <el-table-column :label="t('app.settings.basic.autoBackup.colContent')" min-width="230" class-name="auto-backup-scope-cell">
-            <template #default="{ row }">
-              <el-tooltip :content="autoBackupDetailTip(row as AutoBackupRow)" placement="top" :show-after="200">
-                <span class="auto-backup-scope-text" :class="{ 'is-warning': row.sections_error }">{{ autoBackupScopeText(row as AutoBackupRow) }}</span>
-              </el-tooltip>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('app.settings.basic.autoBackup.colSize')" width="90">
-            <template #default="{ row }">{{ formatBackupSize(row.size_bytes) }}</template>
-          </el-table-column>
-          <el-table-column :label="t('app.settings.basic.autoBackup.colActions')" width="205">
-            <template #default="{ row }">
-              <div class="row-actions">
-              <el-button v-if="row.status === 'success'" link type="primary" size="small" :disabled="autoBackupActionBusy" @click="downloadAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.download') }}</el-button>
-              <el-button v-if="row.status === 'success'" link type="warning" size="small" :loading="restoringBackupId === row.id" :disabled="autoBackupActionBusy || backupDisabled" @click="restoreAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.restore') }}</el-button>
-              <el-button link type="danger" size="small" :loading="deletingBackupId === row.id" :disabled="autoBackupActionBusy || backupDisabled" @click="deleteAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.delete') }}</el-button>
+      <!-- 本地备份与云备份是同一套交互的两个页签：都是「备份计划 + 历史」，还原走同一个流程；
+           云端只多一步取回（下载 / 恢复时先在本节点解密）。 -->
+      <el-tabs v-model="backupTab" class="backup-tabs">
+        <el-tab-pane :label="t('app.settings.basic.autoBackup.tabLocal')" name="local">
+          <DialogSectionHeader :title="t('app.settings.basic.autoBackup.planHeading')" />
+          <el-form label-position="left" label-width="auto" class="auto-backup-form">
+            <el-form-item :label="t('app.settings.basic.autoBackup.enable')">
+              <el-switch v-model="autoBackupForm.enabled" />
+              <FormNote :text="t('app.settings.basic.autoBackup.enableHint')" />
+            </el-form-item>
+            <el-form-item :label="t('app.settings.basic.autoBackup.frequency')" for="radio---5">
+              <input type="text" id="radio---5" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
+              <el-radio-group v-model="autoBackupForm.frequency" :aria-label="t('app.settings.basic.autoBackup.frequency')">
+                <el-radio value="daily">{{ t('app.settings.basic.autoBackup.daily') }}</el-radio>
+                <el-radio value="weekly">{{ t('app.settings.basic.autoBackup.weekly') }}</el-radio>
+                <el-radio value="monthly">{{ t('app.settings.basic.autoBackup.monthly') }}</el-radio>
+              </el-radio-group>
+              <el-select v-if="autoBackupForm.frequency === 'weekly'" v-model="autoBackupForm.day" size="small" style="width: 160px; margin-left: 12px">
+                <el-option v-for="(label, idx) in AUTO_BACKUP_WEEKDAYS" :key="label" :value="idx + 1" :label="label" />
+              </el-select>
+              <el-select v-else-if="autoBackupForm.frequency === 'monthly'" v-model="autoBackupForm.day" size="small" style="width: 160px; margin-left: 12px">
+                <el-option v-for="d in 28" :key="d" :value="d" :label="t('app.settings.basic.autoBackup.dayLabel', { day: d })" />
+              </el-select>
+            </el-form-item>
+            <el-form-item :label="t('app.settings.basic.autoBackup.time')">
+              <el-time-select v-model="autoBackupForm.time" start="00:00" end="23:30" step="00:30" style="width: 120px" />
+              <FormNote :text="t('app.settings.basic.autoBackup.timeHint')" />
+            </el-form-item>
+            <el-form-item :label="t('app.settings.basic.autoBackup.keep')">
+              <el-input-number v-model="autoBackupForm.keep" :min="1" :max="30" controls-position="right" style="width: 160px" />
+              <FormNote :text="t('app.settings.basic.autoBackup.keepHint')" />
+            </el-form-item>
+            <el-form-item :label="t('app.settings.basic.autoBackup.scope')" for="auto-backup-range-static">
+              <input type="text" id="auto-backup-range-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
+              <div class="section-chips auto-backup-chips">
+                <button
+                  v-for="sec in BACKUP_SECTIONS" :key="sec.key"
+                  type="button" class="section-chip"
+                  :class="{ 'is-active': autoBackupSections.includes(sec.key) }"
+                  @click="toggleAutoBackupSection(sec.key)"
+                >{{ sec.label }}</button>
               </div>
-            </template>
-          </el-table-column>
-          <template #empty><EmptyState :description="t('app.settings.basic.autoBackup.empty')" :image-size="70" /></template>
-        </el-table>
-        </div>
-      </section>
+              <div class="auto-backup-chips-actions">
+                <el-button size="small" plain @click="autoBackupSections = []">{{ t('app.settings.basic.export.noneBtn') }}</el-button>
+                <el-button size="small" plain @click="autoBackupSections = BACKUP_SECTIONS.map((s) => s.key)">{{ t('app.settings.basic.export.allBtn') }}</el-button>
+                <FormNote :text="t('app.settings.basic.autoBackup.scopeHint')" />
+              </div>
+            </el-form-item>
+          </el-form>
+          <section class="auto-backup-list-section">
+            <DialogSectionHeader
+              :title="t('app.settings.basic.autoBackup.history')"
+              :description="autoBackupNextRunLabel ? t('app.settings.basic.autoBackup.lastAndNext', { last: autoBackupLastRunLabel, next: autoBackupNextRunLabel }) : t('app.settings.basic.autoBackup.lastOnly', { last: autoBackupLastRunLabel })"
+            />
+            <el-alert v-if="autoBackupTruncated" type="warning" show-icon :closable="false" class="auto-backup-truncated" :title="t('app.settings.basic.autoBackup.historyTruncated')" />
+            <div class="dialog-panel dialog-panel--flush auto-backup-list">
+              <el-table class="ds-table" v-loading="autoBackupLoading" :data="autoBackupRows" size="small" :max-height="360">
+                <el-table-column class-name="is-time" :label="t('app.settings.basic.autoBackup.time')" width="176">
+                  <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+                </el-table-column>
+                <el-table-column :label="t('app.settings.basic.autoBackup.colVersion')" width="90">
+                  <template #default="{ row }">{{ row.app_version || '—' }}</template>
+                </el-table-column>
+                <el-table-column :label="t('app.settings.basic.autoBackup.colStatus')" width="84">
+                  <template #default="{ row }">
+                    <StatusTag :tone="successOrDangerTone(row.status === 'success')" effect="light">
+                      {{ row.status === 'success' ? t('app.settings.basic.autoBackup.success') : t('app.settings.basic.autoBackup.failure') }}
+                    </StatusTag>
+                  </template>
+                </el-table-column>
+                <!-- 内容列只显备份范围（2026-09-21 用户裁定）；各表行数明细+触发方式移入 hover。
+                     列宽策略（§27.28 DS-TB-20）：内容列用 min-width 吸收表格剩余宽度，右侧不留空白。 -->
+                <el-table-column :label="t('app.settings.basic.autoBackup.colContent')" min-width="230" class-name="auto-backup-scope-cell">
+                  <template #default="{ row }">
+                    <el-tooltip :content="autoBackupDetailTip(row as AutoBackupRow)" placement="top" :show-after="200">
+                      <span class="auto-backup-scope-text" :class="{ 'is-warning': row.sections_error }">{{ autoBackupScopeText(row as AutoBackupRow) }}</span>
+                    </el-tooltip>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('app.settings.basic.autoBackup.colSize')" width="90">
+                  <template #default="{ row }">{{ formatBackupSize(row.size_bytes) }}</template>
+                </el-table-column>
+                <el-table-column :label="t('app.settings.basic.autoBackup.colActions')" width="205">
+                  <template #default="{ row }">
+                    <div class="row-actions">
+                      <el-button v-if="row.status === 'success'" link type="primary" size="small" :disabled="autoBackupActionBusy" @click="downloadAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.download') }}</el-button>
+                      <el-button v-if="row.status === 'success'" link type="warning" size="small" :loading="restoringBackupId === row.id" :disabled="autoBackupActionBusy || backupDisabled" @click="restoreAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.restore') }}</el-button>
+                      <el-button link type="danger" size="small" :loading="deletingBackupId === row.id" :disabled="autoBackupActionBusy || backupDisabled" @click="deleteAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.delete') }}</el-button>
+                    </div>
+                  </template>
+                </el-table-column>
+                <template #empty><EmptyState :description="t('app.settings.basic.autoBackup.empty')" :image-size="70" /></template>
+              </el-table>
+            </div>
+          </section>
+        </el-tab-pane>
+        <el-tab-pane :label="t('app.settings.basic.autoBackup.tabCloud')" name="cloud">
+          <!-- 云端页签首次显示才挂载并读取；保存 / 立即备份 / 恢复密钥在页脚，经组件暴露的方法调用。 -->
+          <CloudBackupPanel
+            v-if="backupTab === 'cloud'"
+            ref="cloudBackupPanel"
+            :licensed="isProLicense"
+            :disabled="backupDisabled"
+            :cloud-services-off="cloudServicesOff"
+          />
+        </el-tab-pane>
+      </el-tabs>
       <template #footer>
-        <!-- §26-3：辅助动作（立即备份）放左侧，右侧「取消 + 主操作」 -->
+        <!-- §26-3：辅助动作（立即备份 / 恢复密钥）放左侧，右侧「取消或关闭 + 保存设置」；按钮随页签切换 -->
         <div class="auto-backup-footer">
-          <el-button size="default" plain :loading="autoBackupRunning" :disabled="!autoBackupCanRunNow" :title="t('app.settings.basic.autoBackup.runNowTip')" @click="runAutoBackupNow">
-            {{ t('app.settings.basic.autoBackup.runNow') }}
-          </el-button>
-          <el-button size="default" @click="autoBackupVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
-          <el-button size="default" type="primary" :loading="autoBackupSaving" :disabled="!autoBackupSectionsValid || !autoBackupLoaded || autoBackupLoading" @click="saveAutoBackupSettings">
-            {{ t('app.settings.basic.autoBackup.saveSettings') }}
-          </el-button>
+          <template v-if="backupTab === 'local'">
+            <el-button size="default" plain :loading="autoBackupRunning" :disabled="!autoBackupCanRunNow" :title="t('app.settings.basic.autoBackup.runNowTip')" @click="runAutoBackupNow">
+              {{ t('app.settings.basic.autoBackup.runNow') }}
+            </el-button>
+            <el-button size="default" @click="autoBackupVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
+            <el-button size="default" type="primary" :loading="autoBackupSaving" :disabled="!autoBackupSectionsValid || !autoBackupLoaded || autoBackupLoading" @click="saveAutoBackupSettings">
+              {{ t('app.settings.basic.autoBackup.saveSettings') }}
+            </el-button>
+          </template>
+          <template v-else>
+            <div class="auto-backup-footer__secondary">
+              <el-button size="default" plain :loading="cloudBackupPanel?.running" :disabled="cloudBackupPanel?.blocked" @click="cloudBackupPanel?.runNow()">
+                {{ t('app.settings.cloudBackup.runBtn') }}
+              </el-button>
+              <el-button size="default" :loading="cloudBackupPanel?.recoveryLoading" :disabled="cloudBackupPanel?.blocked" @click="cloudBackupPanel?.showRecoveryKey()">
+                {{ t('app.settings.cloudBackup.recoveryKeyBtn') }}
+              </el-button>
+            </div>
+            <el-button size="default" @click="autoBackupVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
+            <el-button size="default" type="primary" :loading="cloudBackupPanel?.saving" :disabled="cloudBackupPanel?.blocked" @click="cloudBackupPanel?.saveSettings()">
+              {{ t('app.settings.basic.autoBackup.saveSettings') }}
+            </el-button>
+          </template>
         </div>
       </template>
     </el-dialog>
@@ -607,7 +633,7 @@ import { shouldToastQuietPollError } from '@/utils/pollErrorToast'
 import { displaySecurityEventsRetentionDays, displaySecurityEventsRowCap, displayThreatScreenMode, securityEventsWritePayload, threatScreenWritePayload } from '@/utils/configValues'
 import { CHINA_SITE_CHOICES, COUNTRY_SITE_CHOICES, coordsForSiteLocation, nearestSiteLocation } from '@/utils/siteLocation'
 import { useSiteChoiceLabel } from '@/composables/useSiteChoiceLabel'
-import CloudBackupDialog from '@/components/CloudBackupDialog.vue'
+import CloudBackupPanel from '@/components/settings/CloudBackupPanel.vue'
 import LocalBackupRestoreDialog from '@/components/settings/LocalBackupRestoreDialog.vue'
 import { BACKUP_SECTIONS, normalizeBackupSectionKeys } from '@/utils/backupSections'
 import { createLatestReadSession } from '@/utils/viewAsyncState'
@@ -622,7 +648,7 @@ import type { CloudOffImpactItem, CrowdConsentInfo, LicenseOverview } from '@/ty
 import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
 import { cloudServiceTone } from '@/utils/statusTone'
 import { saveBlob } from '@/utils/download'
-import { Setting, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight, UploadFilled } from '@element-plus/icons-vue'
+import { Setting, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
@@ -1152,6 +1178,33 @@ const cloudOptInSaving = ref(false)
 const licenseBusy = computed(() => activating.value || licenseImporting.value || syncing.value || deactivating.value || cloudOptInSaving.value)
 const licenseKey = ref('')
 
+// 云服务弹框里的连接状态：弹框只渲染当前这份快照，而「连接中」是开启后一两秒就出结果的过渡态——
+// 弹框打开时重新读取，仍是「连接中」就每 5 秒读一次直到出结果，弹框关闭即停。
+const CLOUD_CONNECTING_POLL_MS = 5000
+const cloudDialogOpen = ref(false)
+let cloudConnectionPollTimer: ReturnType<typeof setTimeout> | null = null
+function stopCloudConnectionPoll(): void {
+  if (cloudConnectionPollTimer !== null) {
+    clearTimeout(cloudConnectionPollTimer)
+    cloudConnectionPollTimer = null
+  }
+}
+function scheduleCloudConnectionPoll(): void {
+  stopCloudConnectionPoll()
+  if (!cloudDialogOpen.value || licenseOverview.value.cloud_connection?.state !== 'connecting') return
+  cloudConnectionPollTimer = setTimeout(() => { void pollCloudConnection() }, CLOUD_CONNECTING_POLL_MS)
+}
+async function pollCloudConnection(): Promise<void> {
+  await loadLicenseSnapshot()
+  scheduleCloudConnectionPoll()
+}
+const onCloudDialogVisible = (visible: boolean): void => {
+  cloudDialogOpen.value = visible
+  if (visible) void pollCloudConnection()
+  else stopCloudConnectionPoll()
+}
+onUnmounted(stopCloudConnectionPoll)
+
 const activate = async (): Promise<void> => {
   const key = licenseKey.value.trim()
   if (!key || licenseBusy.value || !status.value.activation_supported) return
@@ -1198,6 +1251,7 @@ const sync = async (): Promise<void> => {
   } finally {
     await loadLicenseSnapshot()
     syncing.value = false
+    scheduleCloudConnectionPoll()
   }
 }
 
@@ -1246,6 +1300,7 @@ const persistCloudOptIn = async (enabled: boolean): Promise<void> => {
       : { enabled: false })
     cloudConsentVisible.value = false
     await loadLicenseSnapshot()
+    scheduleCloudConnectionPoll()
     mfaAwareSuccess(t(enabled ? 'app.settings.license.cloudOptInSaved' : 'app.settings.license.cloudOffDone'))
   } finally {
     cloudOptInSaving.value = false
@@ -1439,14 +1494,11 @@ const crowdOptOutFlow = async (): Promise<void> => {
   }
 }
 
-// 云备份与云还原由共享组件承载；打开前仍复查主节点与授权快照。
-const cloudBackupVisible = ref(false)
-const openCloudBackupDialog = (): void => {
-  if (backupDisabled.value || !licenseSnapshotConfirmed.value) return
-  cloudBackupVisible.value = true
-}
+// 备份与还原弹框的两个页签；云端页签的动作按钮在页脚，经 CloudBackupPanel 暴露的方法调用。
+const backupTab = ref<'local' | 'cloud'>('local')
+const cloudBackupPanel = ref<InstanceType<typeof CloudBackupPanel> | null>(null)
 
-// 授权快照进页拉一次；云备份只在用户打开弹框后读取，不为隐藏内容增加进页请求。
+// 授权快照进页拉一次；云备份只在切到「云备份」页签后读取，不为隐藏内容增加进页请求。
 onMounted(() => {
   void loadLicenseSnapshot()
 })
@@ -2195,8 +2247,6 @@ const handleSave = async () => {
 .info-label { color: var(--text-secondary); font-size: 13px; }
 .info-value { grid-column: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .info-value .el-input { max-width: 100%; }
-.info-actions { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.info-actions .el-button + .el-button { margin-left: 0; }
 .btn-text { margin-left: 4px; }
 .backup-actions { display: flex; align-items: center; gap: 8px; }
 .info-item > .backup-actions { grid-column: 2 / 4; justify-content: flex-start; }
@@ -2229,6 +2279,8 @@ const handleSave = async () => {
 .auto-backup-list-section { margin-top: 16px; }
 /* 页脚三段：辅助动作（立即备份）靠左，取消/保存靠右（§26-3） */
 .auto-backup-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.auto-backup-footer__secondary { display: flex; gap: 8px; margin-right: auto; }
+.auto-backup-footer__secondary .el-button + .el-button { margin-left: 0; }
 .auto-backup-footer > .el-button:first-child { margin-right: auto; }
 .auto-backup-footer .el-button + .el-button { margin-left: 0; }
 .auto-backup-chips-actions { flex-basis: 100%; display: flex; align-items: center; gap: 8px; margin-top: 8px; }

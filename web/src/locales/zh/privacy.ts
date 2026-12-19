@@ -1,7 +1,13 @@
 // 授权后的服务引导与两类独立隐私确认文案；由 i18n 主聚合器深合并。
+// 隐私确认正文按「要点 + 字段明细」组织：items 每项是 小标题 / 一两句摘要 / 字段名清单 / 补充说明，
+// 由共享的 PrivacyConsentDialog 渲染；字段清单与补充说明默认收起。改写措辞不改语义时 text_version 不变。
 export default {
   app: {
     settings: {
+      privacyConsent: {
+        showDetails: '查看字段明细',
+        hideDetails: '收起字段明细',
+      },
       proOnboarding: {
         title: '专业版后续配置',
         subtitle: '云服务与威胁数据共享分别确认，默认均不开启',
@@ -24,13 +30,45 @@ export default {
       },
       cloudConsent: {
         title: '云服务隐私确认',
-        intro: '开启云代理前，请确认下列云端交互字段、用途、保护措施与撤回边界。',
-        bulletIdentity: '身份与激活字段：node_name、node_key、cluster_id、machine_fingerprint、lb_version、edition、features、license_active；在线激活另发 license_key，节点凭据用于云端认证。',
-        bulletTelemetry: '运行与纳管字段：uptime_seconds、cpu_percent、node_mode、nodes（name/role/state/last_seen/lb_version/health）、slave_count、slave_nodes、active_rules、requests_24h、blocked_24h、rule_pack_version、rule_packs、ip_feed（version/generated_at/tier1_count/tier2_count/synced_at）、rule_hits、release（channel/latest_version/update_available/last_check_ok）、tasks、backup_last_at、crowd_opt_in、consent_version。',
-        bulletBackup: '云备份（cloud backup）是独立开关：另行开启后才上传配置密文与 backup_id、node_id、tenant_id、lb_version、created_at、sections、size_bytes、plaintext_sha256、plaintext_size、chunk_size、chunk_count、wrap_device、wrap_tenant；明文可含规则、用户、凭据和私钥，但在本节点加密后上传，云端不能解密。',
-        bulletPurpose: '用途：节点注册与心跳、云端管理指令及回执、托管规则与 IP 情报分发、版本检查；云代理可执行面板已有的配置重载、重启、名单和策略同步。',
-        bulletSecurity: '传输与保留：云端交互使用 HTTPS，下发授权与内容验签；云端保留连接、指令与回执运行记录。云备份按你设置的份数保留并滚动删除最旧密文，关闭云服务不会自动删除既有云端记录。',
-        bulletWithdraw: '撤回：关闭后停止云代理心跳与远程指令，云备份、威胁数据共享与 Lazy 威胁库自动更新一并关闭；保留本机历史确认记录，再次开启需重新确认。既有云端记录不自动删除。',
+        intro: '开启云服务前，请先了解本节点与云端之间会传输什么、用途是什么、如何保护、如何撤回。',
+        items: {
+          identity: {
+            title: '身份与激活',
+            summary: '连接云端时上报本节点的身份、版本与授权状态，用于节点注册与认证。',
+            fields: 'node_name, node_key, cluster_id, machine_fingerprint, lb_version, edition, features, license_active, license_key',
+            detail: '在线激活会额外发送 license_key；节点凭据用于云端认证。',
+          },
+          telemetry: {
+            title: '运行与纳管',
+            summary: '定期上报运行指标、集群节点状态、规则库与威胁库版本、任务与备份时间，供云端集中查看。',
+            fields: 'uptime_seconds, cpu_percent, node_mode, nodes, slave_count, slave_nodes, active_rules, requests_24h, blocked_24h, rule_pack_version, rule_packs, ip_feed, rule_hits, release, tasks, backup_last_at, crowd_opt_in, consent_version',
+            detail: 'nodes 含 name / role / state / last_seen / lb_version / health；ip_feed 含 version / generated_at / tier1_count / tier2_count / synced_at；release 含 channel / latest_version / update_available / last_check_ok。',
+          },
+          backup: {
+            title: '云备份',
+            summary: '独立开关：另行开启后才上传配置备份的密文与元数据；备份在本节点加密，云端无法解密。',
+            fields: 'backup_id, node_id, tenant_id, lb_version, created_at, sections, size_bytes, plaintext_sha256, plaintext_size, chunk_size, chunk_count, wrap_device, wrap_tenant',
+            detail: '明文可含规则、用户、凭据和私钥，但只以密文形式离开本节点。',
+          },
+          purpose: {
+            title: '用途',
+            summary: '节点注册与心跳、云端管理指令及回执、托管规则与 IP 情报分发、版本检查。',
+            fields: '',
+            detail: '云代理可执行面板已有的配置重载、重启、名单和策略同步。',
+          },
+          security: {
+            title: '传输与保留',
+            summary: '云端交互使用 HTTPS，下发的授权与内容验签；云端保留连接、指令与回执的运行记录。',
+            fields: '',
+            detail: '云备份按你设置的份数保留并滚动删除最旧密文；关闭云服务不会自动删除既有云端记录。',
+          },
+          withdraw: {
+            title: '撤回',
+            summary: '关闭后停止云代理心跳与远程指令；云备份、威胁数据共享与 Lazy 威胁库自动更新一并关闭。',
+            fields: '',
+            detail: '保留本机历史确认记录，再次开启需重新确认；既有云端记录不自动删除。',
+          },
+        },
         ack: '我已阅读并确认云服务隐私说明（{version}）',
         agreeBtn: '确认并开启云服务',
         viewClose: '关闭',
@@ -38,12 +76,44 @@ export default {
       crowdConsent: {
         title: '威胁数据共享授权',
         intro: '请确认共享字段、接收方、用途、保留删除与撤回方式。本地防护不依赖此选择。',
-        bulletReport: '外发字段：被拦截的公网来源 IPv4 完整地址、归一化为 /64 的 IPv6 网络地址、攻击类别（category）、规则 ID（rule_id）、聚合命中次数（hit_count）与观测时间（observed_at）。',
-        bulletNever: '不外发：域名（domain）、URI、请求头（headers）、请求体（body）、响应内容、完整请求或配置备份。',
-        bulletPurpose: '用途：LazySoft 云端安全服务汇总不同节点的拦截观测并验证威胁情报，不作为本地能力解锁条件。',
-        bulletRecipient: '接收方与保留：LazySoft 云端安全服务（区域：{region}）；传输使用 HTTPS，保留共享观测与确认记录用于上述处理，可请求删除本节点已上报记录。',
-        bulletScope: '范围：仅当前节点、仅确认后新发生且开启期间聚合的观测；不追溯确认前事件，各节点独立确认，不随集群同步开启。',
-        bulletWithdraw: '撤回：随时关闭并立即停止后续上报；可同时请求删除本节点已上报的观测记录。历史确认记录保留在本机，再次开启仍需重新确认。',
+        items: {
+          report: {
+            title: '外发字段',
+            summary: '只上报被拦截来源的地址与攻击特征：地址、类别、规则编号、命中次数和观测时间。',
+            fields: '公网来源 IPv4（完整地址）, 归一化 /64 的 IPv6 网络地址, 攻击类别（category）, 规则 ID（rule_id）, 聚合命中次数（hit_count）, 观测时间（observed_at）',
+            detail: '',
+          },
+          never: {
+            title: '不外发',
+            summary: '域名、URI、请求头、请求体、响应内容、完整请求与配置备份都不会上报。',
+            fields: '域名（domain）, URI, 请求头（headers）, 请求体（body）, 响应内容, 完整请求, 配置备份',
+            detail: '',
+          },
+          purpose: {
+            title: '用途',
+            summary: 'LazySoft 云端安全服务汇总不同节点的拦截观测并验证威胁情报；不作为本地能力解锁条件。',
+            fields: '',
+            detail: '',
+          },
+          recipient: {
+            title: '接收方与保留',
+            summary: '接收方是 LazySoft 云端安全服务（区域：{region}）；传输使用 HTTPS，保留共享观测与确认记录用于上述处理。',
+            fields: '',
+            detail: '可请求删除本节点已上报的记录。',
+          },
+          scope: {
+            title: '生效范围',
+            summary: '仅当前节点、仅确认后新发生且开启期间聚合的观测；不追溯确认前的事件。',
+            fields: '',
+            detail: '各节点独立确认，不随集群同步开启。',
+          },
+          withdraw: {
+            title: '撤回',
+            summary: '随时关闭并立即停止后续上报，可同时请求删除本节点已上报的观测记录。',
+            fields: '',
+            detail: '历史确认记录保留在本机，再次开启仍需重新确认。',
+          },
+        },
         ack: '我已阅读并同意威胁数据共享授权（{version}）',
         agreeBtn: '同意并开启共享',
         viewClose: '关闭',

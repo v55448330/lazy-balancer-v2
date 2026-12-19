@@ -1,14 +1,12 @@
 <template>
-  <el-dialog v-model="visible" class="dlg-form" width="min(960px, 94vw)" destroy-on-close @opened="onOpened" @close="onClose">
-    <template #header>
-      <DialogHeader :icon="UploadFilled" :title="t('app.settings.cloudBackup.card')" :subtitle="t('app.settings.cloudBackup.dialogSubtitle')" />
-    </template>
-    <FormNote v-if="!licensed" block><p>{{ t('app.settings.cloudBackup.proHint') }}</p></FormNote>
-    <!-- 云服务关闭是独立于授权的状态：说明去哪里开启，不套用「离线授权无凭据」的文案。 -->
-    <FormNote v-else-if="cloudServicesOff" block><p>{{ t('app.settings.license.cloudServicesOffNote') }}</p></FormNote>
+  <!-- 云备份页签内容：计划设置、运行状态、恢复密钥、云端历史（下载 / 恢复）。
+       与「本地备份」页签结构相同；页签首次显示才读取云端，动作按钮由弹框页脚经 expose 调用。 -->
+  <FormNote v-if="!licensed" block><p>{{ t('app.settings.cloudBackup.proHint') }}</p></FormNote>
+  <!-- 云服务关闭是独立于授权的状态：说明去哪里开启，不套用「离线授权无凭据」的文案。 -->
+  <FormNote v-else-if="cloudServicesOff" block><p>{{ t('app.settings.license.cloudServicesOffNote') }}</p></FormNote>
+  <template v-else>
+    <FormNote v-if="cloudUnavailable" block><p>{{ t('app.settings.cloudBackup.cloudUnavailable') }}</p></FormNote>
     <template v-else>
-      <FormNote v-if="cloudUnavailable" block><p>{{ t('app.settings.cloudBackup.cloudUnavailable') }}</p></FormNote>
-      <template v-else>
       <InlineErrorState
         v-if="loadFailed"
         :message="t('app.settings.cloudBackup.loadFailed')"
@@ -17,7 +15,7 @@
         :retrying="listLoading"
         @retry="fetchStatus"
       />
-      <el-form label-position="left" label-width="auto" class="cloud-backup-form" @submit.prevent>
+      <el-form v-else label-position="left" label-width="auto" class="cloud-backup-form" @submit.prevent>
         <DialogSectionHeader :title="t('app.settings.cloudBackup.scheduleHeading')" />
         <el-form-item :label="t('app.settings.cloudBackup.enableLabel')">
           <el-switch v-model="form.enabled" :disabled="busy || !loaded" />
@@ -38,11 +36,6 @@
             <el-option v-for="keep in CLOUD_BACKUP_KEEP" :key="keep" :value="keep" :label="t('app.settings.cloudBackup.keepCount', { n: keep })" />
           </el-select>
         </el-form-item>
-        <DialogSectionHeader :title="t('app.settings.cloudBackup.statusHeading')" />
-        <el-form-item :label="t('app.settings.cloudBackup.lastRunLabel')"><span>{{ lastRunLabel }}</span></el-form-item>
-        <el-form-item :label="t('app.settings.cloudBackup.lastResultLabel')"><StatusTag :tone="backupResultTone(status?.last_result)">{{ lastResultLabel }}</StatusTag></el-form-item>
-        <el-form-item :label="t('app.settings.cloudBackup.nextRunLabel')"><span>{{ nextRunLabel }}</span></el-form-item>
-        <el-form-item v-if="usageLabel" :label="t('app.settings.cloudBackup.usageLabel')"><span>{{ usageLabel }}</span></el-form-item>
         <template v-if="recoveryKeyValue">
           <DialogSectionHeader :title="t('app.settings.cloudBackup.recoveryKeyTitle')" />
           <FormNote block tone="warning"><p>{{ t('app.settings.cloudBackup.recoveryKeyHint') }}</p></FormNote>
@@ -51,25 +44,32 @@
             <el-button size="small" type="primary" plain @click="copyRecoveryKey">{{ t('app.settings.cloudBackup.copyBtn') }}</el-button>
           </div>
         </template>
-        <DialogSectionHeader :title="t('app.settings.cloudBackup.historyHeading')" />
+      </el-form>
+      <!-- 与本地备份页签同一结构：历史区的标题行给出上次 / 下次备份，表头之下是历史列表。 -->
+      <section class="cloud-backup-list-section">
+        <DialogSectionHeader :title="t('app.settings.cloudBackup.historyHeading')" :description="cloudHistorySummary" />
         <div class="dialog-panel dialog-panel--flush cloud-restore-list">
           <el-table class="ds-table" v-loading="historyLoading" :data="backups" size="small" :max-height="360">
             <el-table-column class-name="is-time" :label="t('app.settings.cloudBackup.colTime')" width="176">
               <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
             </el-table-column>
-            <el-table-column :label="t('app.settings.cloudBackup.colNode')" min-width="140" show-overflow-tooltip>
+            <el-table-column :label="t('app.settings.cloudBackup.colNode')" min-width="120" show-overflow-tooltip>
               <template #default="{ row }">{{ row.node_name || row.node_id || '—' }}</template>
             </el-table-column>
-            <el-table-column :label="t('app.settings.cloudBackup.colVersion')" width="110">
+            <el-table-column :label="t('app.settings.cloudBackup.colVersion')" width="100">
               <template #default="{ row }">{{ row.lb_version || '—' }}</template>
             </el-table-column>
-            <el-table-column :label="t('app.settings.cloudBackup.colSize')" width="100">
+            <el-table-column :label="t('app.settings.cloudBackup.colSize')" width="90">
               <template #default="{ row }">{{ row.size_bytes > 0 ? formatBytes(row.size_bytes) : '-' }}</template>
             </el-table-column>
-            <el-table-column :label="t('app.settings.cloudBackup.restoreAction')" width="90">
+            <!-- 与本地备份历史同一组动作：下载得到与本地备份同格式的文件，可经「导入」还原。 -->
+            <el-table-column :label="t('app.settings.basic.autoBackup.colActions')" width="140">
               <template #default="{ row }">
                 <div class="row-actions">
-                  <el-button link type="primary" size="small" :disabled="busy" @click="openCloudRestore(row as CloudBackupItem)">
+                  <el-button link type="primary" size="small" :disabled="busy" @click="openDownload(row as CloudBackupItem)">
+                    {{ t('app.settings.basic.autoBackup.download') }}
+                  </el-button>
+                  <el-button link type="warning" size="small" :disabled="busy" @click="openCloudRestore(row as CloudBackupItem)">
                     {{ t('app.settings.cloudBackup.restoreAction') }}
                   </el-button>
                 </div>
@@ -78,69 +78,71 @@
             <template #empty><EmptyState :description="emptyText" :image-size="70" /></template>
           </el-table>
         </div>
-      </el-form>
-      </template>
+      </section>
     </template>
+  </template>
+
+  <CloudRestoreDialog v-model:visible="restoreVisible" :backup="restoreBackup" :disabled="disabled" />
+
+  <!-- 下载云备份：本节点上传的备份凭设备密钥即可解开，其他节点上传的需要恢复密钥（与还原同一条取回链）。 -->
+  <el-dialog v-model="downloadVisible" width="min(480px, 94vw)" class="dlg-form" destroy-on-close append-to-body :close-on-click-modal="false">
+    <template #header>
+      <DialogHeader :icon="Download" :title="t('app.settings.cloudBackup.downloadTitle')" />
+    </template>
+    <el-form label-position="left" label-width="auto" @submit.prevent="downloadToFile">
+      <el-form-item :label="t('app.restore.recoveryKeyLabel')">
+        <el-input
+          v-model="downloadKey"
+          type="password"
+          show-password
+          autocomplete="off"
+          style="width: var(--form-control-w-long)"
+          :placeholder="t('app.restore.recoveryKeyPlaceholder')"
+          :disabled="downloading"
+          @keyup.enter="downloadToFile"
+        />
+        <FormNote block scope="field"><p>{{ t('app.settings.cloudBackup.downloadKeyHint') }}</p></FormNote>
+      </el-form-item>
+    </el-form>
     <template #footer>
-      <div class="cloud-backup-footer">
-        <div v-if="licensed && !cloudUnavailable && !cloudServicesOff" class="cloud-backup-footer__secondary">
-          <el-button size="default" plain :loading="running" :disabled="busy || !loaded" @click="runNow">{{ t('app.settings.cloudBackup.runBtn') }}</el-button>
-          <el-button size="default" :loading="recoveryLoading" :disabled="busy || !loaded" @click="showRecoveryKey">{{ t('app.settings.cloudBackup.recoveryKeyBtn') }}</el-button>
-        </div>
-        <el-button size="default" @click="visible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
-        <el-button v-if="licensed && !cloudUnavailable && !cloudServicesOff" size="default" type="primary" :loading="saving" :disabled="busy || !loaded" @click="saveSettings">{{ t('app.settings.cloudBackup.saveBtn') }}</el-button>
-      </div>
+      <el-button size="default" :disabled="downloading" @click="downloadVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
+      <el-button size="default" type="primary" :loading="downloading" @click="downloadToFile">{{ t('app.settings.basic.autoBackup.download') }}</el-button>
     </template>
   </el-dialog>
-
-  <CloudRestoreDialog
-    v-model:visible="restoreVisible"
-    :backup="restoreBackup"
-    :disabled="disabled"
-    @success="$emit('restored')"
-  />
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import { UploadFilled } from '@element-plus/icons-vue'
+import { Download } from '@element-plus/icons-vue'
 
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import InlineErrorState from '@/components/common/InlineErrorState.vue'
-import StatusTag from '@/components/common/StatusTag.vue'
 import CloudRestoreDialog from '@/components/settings/CloudRestoreDialog.vue'
 import type { APIResponse } from '@/types'
 import type { CloudBackupItem, CloudBackupSettingsResponse } from '@/types/license'
 import { ApiRequestError, mfaAwareSuccess, request } from '@/utils/api'
 import { normalizeCloudBackupStatus } from '@/utils/cloudBackupStatus'
 import { copyText } from '@/utils/copy'
+import { saveBlob } from '@/utils/download'
 import { formatDate } from '@/utils/date'
 import { toast } from '@/utils/feedback'
 import { formatBytes } from '@/utils/formatBytes'
-import { backupResultTone } from '@/utils/statusTone'
+
+defineOptions({ name: 'CloudBackupPanel' })
 
 const props = defineProps<{
-  visible: boolean
   licensed: boolean
   disabled: boolean
   /** 本节点关闭了云服务：云备份整体不可用（表单、立即备份、恢复密钥都不渲染）。 */
   cloudServicesOff?: boolean
 }>()
-const emit = defineEmits<{
-  (e: 'update:visible', value: boolean): void
-  (e: 'restored'): void
-}>()
 
 const { t } = useI18n()
-const visible = computed({
-  get: () => props.visible,
-  set: (value: boolean) => emit('update:visible', value),
-})
 const CLOUD_BACKUP_INTERVALS = [6, 12, 24, 48, 168] as const
 const CLOUD_BACKUP_KEEP = [7, 14, 30] as const
 
@@ -155,26 +157,32 @@ const saving = ref(false)
 const running = ref(false)
 const recoveryLoading = ref(false)
 const listLoading = ref(false)
+const downloading = ref(false)
 const recoveryKeyValue = ref('')
 let recoveryGeneration = 0
-const busy = computed(() => saving.value || running.value || recoveryLoading.value || listLoading.value)
+let disposed = false
+const busy = computed(() => saving.value || running.value || recoveryLoading.value || listLoading.value || downloading.value)
+// 页脚动作的统一禁用态：未读到可用状态（读取失败 / 云端不可用）或已有动作在途时不可再发。
+const blocked = computed(() => busy.value || !loaded.value)
 // 转圈只在读取在途或首读未返回时出现：读取失败 / 云端不可用后由空态文字说明，不得压着文字常转。
 const historyLoading = computed(
   () => listLoading.value || (!loaded.value && !loadFailed.value && !cloudUnavailable.value)
 )
 
-const lastRunLabel = computed(() => status.value?.last_run_at ? formatDate(status.value.last_run_at) : '—')
-const lastResultLabel = computed(() => {
-  // 读取失败等没有状态数据的情形是「未知」，不得说成「尚未执行」。
+// 上次备份带上结果：失败的那次也是「上次」，不能说成「上次成功」。
+const lastRunText = computed(() => {
+  // 没有状态数据（读取失败）是「未知」，不得说成「尚未执行」。
   if (!status.value) return '—'
   const result = status.value.last_result
-  if (!result) return t('app.settings.cloudBackup.lastNever')
-  if (result === 'success') return t('app.settings.cloudBackup.lastSuccess')
-  if (result === 'failed') return t('app.settings.cloudBackup.lastFailed')
-  return result
+  const time = status.value.last_run_at ? formatDate(status.value.last_run_at) : ''
+  if (!time) return t('app.settings.cloudBackup.lastNever')
+  if (result !== 'success' && result !== 'failed') return time
+  return t('app.settings.cloudBackup.lastRunWithResult', {
+    time,
+    result: t(result === 'success' ? 'app.settings.cloudBackup.lastSuccess' : 'app.settings.cloudBackup.lastFailed'),
+  })
 })
 const nextRunLabel = computed(() => status.value?.next_run_at ? formatDate(status.value.next_run_at) : '—')
-const emptyText = computed(() => t(loadFailed.value ? 'app.settings.cloudBackup.restoreLoadFailed' : 'app.settings.cloudBackup.restoreEmpty'))
 const usageLabel = computed(() => {
   const used = status.value?.cloud_usage_bytes
   if (!used || used <= 0) return ''
@@ -182,6 +190,12 @@ const usageLabel = computed(() => {
   const usedText = formatBytes(used)
   return quota && quota > 0 ? t('app.settings.cloudBackup.usageValue', { used: usedText, quota: formatBytes(quota) }) : usedText
 })
+// 历史区标题行：上次（带结果）/ 下次备份，云端有用量时接在后面。
+const cloudHistorySummary = computed(() => {
+  const summary = t('app.settings.cloudBackup.historySummary', { last: lastRunText.value, next: nextRunLabel.value })
+  return usageLabel.value ? `${summary} · ${usageLabel.value}` : summary
+})
+const emptyText = computed(() => t(loadFailed.value ? 'app.settings.cloudBackup.restoreLoadFailed' : 'app.settings.cloudBackup.restoreEmpty'))
 
 const applyState = (data: CloudBackupSettingsResponse): void => {
   form.value = {
@@ -202,14 +216,14 @@ const isCloudBackupSettingsResponse = (data: CloudBackupSettingsResponse | undef
 }
 
 const fetchStatus = async (): Promise<void> => {
-  if (!props.licensed || !props.visible) return
+  if (!props.licensed || listLoading.value) return
   listLoading.value = true
   loadFailed.value = false
   cloudUnavailable.value = false
   loadErrorReason.value = ''
   try {
     const res = await request.get<APIResponse<CloudBackupSettingsResponse>>('/settings/cloud-backup', { silent: true })
-    if (!props.visible) return
+    if (disposed) return
     if (res.data?.licensed === false) {
       // 离线专业版/无云端能力是成功响应声明的合法状态，不是读取失败。
       loaded.value = false
@@ -223,21 +237,21 @@ const fetchStatus = async (): Promise<void> => {
       loadErrorReason.value = t('app.settings.cloudBackup.statusUnavailable')
     }
   } catch (error) {
-    if (props.visible) {
-      loaded.value = false
-      loadFailed.value = true
-      loadErrorReason.value = error instanceof Error && error.message
-        ? error.message
-        : t('app.settings.cloudBackup.statusUnavailable')
-    }
+    if (disposed) return
+    loaded.value = false
+    loadFailed.value = true
+    loadErrorReason.value = error instanceof Error && error.message
+      ? error.message
+      : t('app.settings.cloudBackup.statusUnavailable')
   } finally {
     listLoading.value = false
   }
 }
 
-const onOpened = (): void => {
-  if (props.licensed) void fetchStatus()
-}
+// 页签首次显示才挂载本组件：挂载即读一次云端状态，切走页签即卸载。
+onMounted(() => {
+  void fetchStatus()
+})
 
 const saveSettings = async (): Promise<void> => {
   if (!props.licensed || props.disabled || saving.value || !loaded.value) return
@@ -282,10 +296,10 @@ const showRecoveryKey = async (): Promise<void> => {
   recoveryLoading.value = true
   try {
     const res = await request.get<APIResponse<{ recovery_key: string }>>('/settings/cloud-backup/recovery-key', { silent: true })
-    if (generation !== recoveryGeneration || !props.visible) return
+    if (generation !== recoveryGeneration || disposed) return
     recoveryKeyValue.value = res.data?.recovery_key ?? ''
   } catch (error) {
-    if (generation !== recoveryGeneration || !props.visible) return
+    if (generation !== recoveryGeneration || disposed) return
     if (error instanceof ApiRequestError && error.status === 409 && error.messageKey === 'cloudBackup.recoveryKeyShownOnce') {
       toast.warning(t('app.settings.cloudBackup.shownOnceNotice'))
     }
@@ -306,20 +320,42 @@ const openCloudRestore = (item: CloudBackupItem): void => {
   restoreVisible.value = true
 }
 
-const onClose = (): void => {
-  recoveryGeneration++
-  recoveryLoading.value = false
-  recoveryKeyValue.value = ''
-  restoreVisible.value = false
-  restoreBackup.value = null
-  loaded.value = false
-  cloudUnavailable.value = false
+const downloadVisible = ref(false)
+const downloadKey = ref('')
+const downloadTarget = ref<CloudBackupItem | null>(null)
+const openDownload = (item: CloudBackupItem): void => {
+  if (!props.licensed || props.disabled || busy.value) return
+  downloadTarget.value = item
+  downloadVisible.value = true
+}
+const downloadToFile = async (): Promise<void> => {
+  const item = downloadTarget.value
+  if (!item || downloading.value) return
+  downloading.value = true
+  try {
+    // 备份含证书与私钥，体积可能较大，禁用默认超时。
+    const key = downloadKey.value.trim()
+    const blob = await request.post<Blob>(
+      '/settings/cloud-backup/download',
+      { backup_id: item.backup_id, ...(key ? { recovery_key: key } : {}) },
+      { responseType: 'blob', timeout: 0, headers: { 'Content-Type': 'application/json' } },
+    )
+    saveBlob(blob, `cloud-${item.backup_id.replace(/[^\w.-]/g, '')}.lbbak`)
+    downloadVisible.value = false
+  } catch {
+    // 全局拦截器已提示（含 Blob 错误体解析）；弹框保留，可改恢复密钥重试。
+  } finally {
+    downloading.value = false
+  }
 }
 
 onUnmounted(() => {
+  disposed = true
   recoveryGeneration++
   recoveryKeyValue.value = ''
 })
+
+defineExpose({ fetchStatus, saveSettings, runNow, showRecoveryKey, saving, running, recoveryLoading, busy, blocked })
 </script>
 
 <style scoped>
@@ -327,8 +363,5 @@ onUnmounted(() => {
 .recovery-key-panel { display: flex; align-items: center; gap: var(--sp-12); }
 .recovery-key-panel .license-code { flex: 1; }
 .cloud-restore-list { margin-bottom: var(--sp-12); }
-.cloud-backup-footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-8); }
-.cloud-backup-footer .el-button + .el-button { margin-left: 0; }
-.cloud-backup-footer__secondary { display: flex; gap: var(--sp-8); margin-right: auto; }
-.cloud-backup-footer__secondary .el-button + .el-button { margin-left: 0; }
+.cloud-backup-list-section { margin-top: 16px; }
 </style>

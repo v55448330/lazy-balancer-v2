@@ -22,70 +22,64 @@
 
       <el-alert v-if="status.update_service_expired === true" type="warning" :closable="false" show-icon class="mb12" :title="t('app.settings.license.updateServiceExpiredNotice')" />
       <div class="license-dialog-layout">
-        <div class="license-controls">
-          <section class="license-summary">
-            <DialogSectionHeader :title="t('app.settings.license.statusTitle')" />
-            <FormRow :label="t('app.settings.license.edition')">
-              <div class="license-inline">
-                <StatusTag :tone="licenseEditionTone(licenseEditionForTone, status.active)">{{ licenseEditionLabel }}</StatusTag>
-                <span class="license-secondary">{{ stateNote }}</span>
-              </div>
-            </FormRow>
-            <FormRow v-if="isProLicense && status.customer" :label="t('app.settings.license.customer')">
-              <span>{{ status.customer }}</span>
-            </FormRow>
-            <FormRow v-if="isProLicense && status.license_key" :label="t('app.settings.license.licenseKey')">
-              <span class="license-code">{{ status.license_key }}</span>
-            </FormRow>
-            <FormRow v-if="isProLicense" :label="t('app.settings.license.termType')">
-              <StatusTag tone="info">{{ termLabel }}</StatusTag>
-            </FormRow>
-            <FormRow v-if="isProLicense" :label="t('app.settings.license.expiresAt')">
-              <span>{{ expiryLabel }}</span>
-            </FormRow>
-            <FormRow v-if="isProLicense && status.update_service_until" :label="t('app.settings.license.updateServiceUntil')">
-              <span>{{ formatDate(status.update_service_until) }}</span>
-            </FormRow>
-          </section>
+        <!-- 左栏是一个标准表单：授权状态与激活两段共用同一列标签，缩进与其它弹框的表单一致。 -->
+        <el-form label-position="left" label-width="auto" class="license-controls" @submit.prevent>
+          <DialogSectionHeader :title="t('app.settings.license.statusTitle')" />
+          <el-form-item :label="t('app.settings.license.edition')">
+            <div class="license-inline">
+              <StatusTag :tone="licenseEditionTone(licenseEditionForTone, status.active)">{{ licenseEditionLabel }}</StatusTag>
+              <span class="license-secondary">{{ stateNote }}</span>
+            </div>
+          </el-form-item>
+          <el-form-item v-if="isProLicense && status.customer" :label="t('app.settings.license.customer')">
+            <span>{{ status.customer }}</span>
+          </el-form-item>
+          <el-form-item v-if="isProLicense && status.license_key" :label="t('app.settings.license.licenseKey')">
+            <span class="license-code">{{ status.license_key }}</span>
+          </el-form-item>
+          <el-form-item v-if="isProLicense" :label="t('app.settings.license.termType')">
+            <StatusTag tone="info">{{ termLabel }}</StatusTag>
+          </el-form-item>
+          <el-form-item v-if="isProLicense" :label="t('app.settings.license.expiresAt')">
+            <span>{{ expiryLabel }}</span>
+          </el-form-item>
+          <el-form-item v-if="isProLicense && status.update_service_until" :label="t('app.settings.license.updateServiceUntil')">
+            <span>{{ formatDate(status.update_service_until) }}</span>
+          </el-form-item>
 
-          <section class="license-activation">
-            <DialogSectionHeader :title="t('app.settings.license.activationTitle')" />
-            <FormRow v-if="status.fingerprint" :label="t('app.settings.license.machineFingerprint')">
-              <div class="license-inline">
-                <span class="license-code license-fingerprint">{{ status.fingerprint }}</span>
-                <el-button size="small" link type="primary" :icon="CopyDocument" :disabled="busy" :aria-label="t('app.settings.license.copyFingerprint')" :title="t('app.settings.license.copyFingerprint')" @click="copyFingerprint" />
-              </div>
-              <template #below>
-                <FormNote block scope="field"><p>{{ t('app.settings.license.machineFingerprintHint') }}</p></FormNote>
-              </template>
-            </FormRow>
-            <el-form label-position="left" label-width="auto" @submit.prevent>
-              <el-form-item :label="t('app.settings.license.activateKeyLabel')">
-                <el-input
-                  :model-value="licenseKey"
-                  style="width: var(--form-control-w-long)"
-                  :placeholder="t('app.settings.license.activateKeyPlaceholder')"
-                  :disabled="busy || !status.activation_supported"
-                  clearable
-                  @update:model-value="emit('update:licenseKey', $event)"
-                  @keyup.enter="emit('activate')"
-                />
-                <FormNote block scope="field"><p>{{ t('app.settings.license.offlineHint') }}</p></FormNote>
-                <FormNote v-if="snapshotConfirmed && !status.activation_supported" block scope="field">
-                  <p>{{ t('app.settings.license.activationUnsupported') }}</p>
-                </FormNote>
-                <div class="license-activation-actions">
-                  <el-button size="small" :loading="importing" :disabled="busy || !status.activation_supported" @click="offlineInput?.click()">
-                    {{ t('app.settings.license.offlineBtn') }}
-                  </el-button>
-                  <el-button size="small" type="primary" :loading="activating" :disabled="busy || !status.activation_supported || !licenseKey.trim()" @click="emit('activate')">
-                    {{ t('app.settings.license.activateBtn') }}
-                  </el-button>
-                </div>
-              </el-form-item>
-            </el-form>
-          </section>
-        </div>
+          <div class="dlg-region-divider license-section-divider" role="separator" />
+          <DialogSectionHeader :title="t('app.settings.license.activationTitle')" />
+          <el-form-item v-if="status.fingerprint" :label="t('app.settings.license.machineFingerprint')">
+            <div class="license-inline">
+              <span class="license-code license-fingerprint">{{ status.fingerprint }}</span>
+              <el-button size="small" link type="primary" :icon="CopyDocument" :disabled="busy" :aria-label="t('app.settings.license.copyFingerprint')" :title="t('app.settings.license.copyFingerprint')" @click="copyFingerprint" />
+            </div>
+            <FormNote block scope="field"><p>{{ t('app.settings.license.machineFingerprintHint') }}</p></FormNote>
+          </el-form-item>
+          <el-form-item :label="t('app.settings.license.activateKeyLabel')">
+            <el-input
+              :model-value="licenseKey"
+              style="width: var(--form-control-w-long)"
+              :placeholder="t('app.settings.license.activateKeyPlaceholder')"
+              :disabled="busy || !status.activation_supported"
+              clearable
+              @update:model-value="emit('update:licenseKey', $event)"
+              @keyup.enter="emit('activate')"
+            />
+            <FormNote block scope="field"><p>{{ t('app.settings.license.offlineHint') }}</p></FormNote>
+            <FormNote v-if="snapshotConfirmed && !status.activation_supported" block scope="field">
+              <p>{{ t('app.settings.license.activationUnsupported') }}</p>
+            </FormNote>
+            <div class="license-activation-actions">
+              <el-button size="small" :loading="importing" :disabled="busy || !status.activation_supported" @click="offlineInput?.click()">
+                {{ t('app.settings.license.offlineBtn') }}
+              </el-button>
+              <el-button size="small" type="primary" :loading="activating" :disabled="busy || !status.activation_supported || !licenseKey.trim()" @click="emit('activate')">
+                {{ t('app.settings.license.activateBtn') }}
+              </el-button>
+            </div>
+          </el-form-item>
+        </el-form>
 
         <section class="license-catalog">
           <section v-if="nodeFeatures.length" class="license-feature-group">
@@ -132,21 +126,24 @@
       </template>
     </el-dialog>
 
+    <!-- 云服务弹框：标准左标签表单，三段（云服务 / 托管防护服务 / 威胁数据共享）共用同一列标签。 -->
     <el-dialog
       v-model="cloudDialogVisible"
       width="min(760px, 94vw)"
       class="dlg-form"
       destroy-on-close
       :close-on-click-modal="false"
+      @open="emit('cloud-visible', true)"
+      @closed="emit('cloud-visible', false)"
     >
       <template #header>
         <DialogHeader :icon="Connection" :title="t('app.settings.license.cloudOptInLabel')" :subtitle="t('app.settings.license.cloudDialogSubtitle')" />
       </template>
 
       <FormNote v-if="!isProLicense" block><p>{{ t('app.settings.license.cloudOptInUnavailable') }}</p></FormNote>
-      <div v-if="isProLicense" class="license-cloud">
+      <el-form v-else label-position="left" label-width="auto" class="license-cloud-form" @submit.prevent>
         <DialogSectionHeader :title="t('app.settings.license.cloudOptInLabel')" />
-        <FormRow :label="t('app.settings.license.cloudOptInLabel')">
+        <el-form-item :label="t('app.settings.license.cloudOptInLabel')">
           <div class="license-inline">
             <el-switch
               :model-value="overview.cloud_opt_in"
@@ -157,43 +154,37 @@
             />
             <FormNote v-if="!cloudManagementLicensed" :text="t('app.settings.license.cloudOptInUnavailable')" />
           </div>
-        </FormRow>
-        <FormRow :label="t('app.settings.license.connLabel')">
+        </el-form-item>
+        <el-form-item :label="t('app.settings.license.connLabel')">
           <StatusTag :tone="cloudConnectionTone(cloudConnection.state)">{{ cloudConnectionLabel }}</StatusTag>
-          <template #below>
-            <FormNote v-if="cloudConnection.state === 'rejected'" block scope="field"><p>{{ t('app.settings.license.cloudRejectedHint') }}</p></FormNote>
-          </template>
-        </FormRow>
-        <FormRow :label="t('app.settings.license.lastHeartbeat')">
+          <!-- 云端拒绝是字段级处置说明：落在状态标签下方、与控件同左缘。 -->
+          <FormNote v-if="cloudConnection.state === 'rejected'" block scope="field"><p>{{ t('app.settings.license.cloudRejectedHint') }}</p></FormNote>
+        </el-form-item>
+        <el-form-item :label="t('app.settings.license.lastHeartbeat')">
           <span>{{ cloudConnection.last_heartbeat_at ? formatDate(cloudConnection.last_heartbeat_at) : '—' }}</span>
-        </FormRow>
-      </div>
+        </el-form-item>
 
-      <div v-if="isProLicense" class="managed-defense">
+        <div class="dlg-region-divider license-section-divider" role="separator" />
         <div class="license-section-head">
           <DialogSectionHeader :title="t('app.settings.license.managedDefense.title')" />
           <el-button size="small" :loading="syncing" :disabled="busy || !managedDefenseLicensed || status.update_service_expired || cloudServicesOff" @click="emit('sync')">
             {{ t('app.settings.license.managedDefense.syncNow') }}
           </el-button>
         </div>
-        <FormRow :label="t('app.settings.license.managedDefense.policyVersion')">
-          <span class="license-code">{{ overview.managed_defense?.policy_version || '—' }}</span>
-        </FormRow>
-        <FormRow v-for="content in managedContentRows" :key="content.key" :label="content.label">
+        <el-form-item v-for="content in managedContentRows" :key="content.key" :label="content.label">
           <div class="managed-content">
             <span>{{ content.value.version || '—' }}</span>
             <span class="license-secondary">{{ t('app.settings.license.managedDefense.lastKnownGood') }}: {{ content.value.last_known_good_version || '—' }}</span>
             <StatusTag v-if="content.value.error_code" tone="danger">{{ managedDefenseErrorLabel(content.value.error_code) }}</StatusTag>
           </div>
-        </FormRow>
+        </el-form-item>
         <FormNote v-if="cloudServicesOff || !managedDefenseLicensed" block>
           <p>{{ t(cloudServicesOff ? 'app.settings.license.cloudServicesOffNote' : 'app.settings.license.managedDefenseUnavailable') }}</p>
         </FormNote>
-      </div>
 
-      <div v-if="isProLicense" class="license-privacy">
+        <div class="dlg-region-divider license-section-divider" role="separator" />
         <DialogSectionHeader :title="t('app.settings.license.privacyTitle')" />
-        <FormRow :label="t('app.settings.license.crowdDataLabel')" width="full">
+        <el-form-item :label="t('app.settings.license.crowdDataLabel')">
           <div class="license-inline">
             <el-switch
               :model-value="overview.crowd_telemetry.opt_in"
@@ -206,17 +197,16 @@
               {{ t('app.settings.license.viewConsent') }}
             </el-button>
           </div>
-          <template #below>
-            <FormNote block scope="field">
-              <p>{{ t('app.settings.license.privacyHint') }}</p>
-              <p>{{ crowdHint }}</p>
-              <!-- 同意时间缺失（存量记录）时不得留空成「已于 同意」，退化为不带时间的表述。 -->
-              <p v-if="crowdConsentRecord && crowdConsentRecord.consented_at">{{ t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.consented_at), version: crowdConsentRecord.version }) }}</p>
-              <p v-else-if="crowdConsentRecord">{{ t('app.settings.basic.security.crowdConsented', { version: crowdConsentRecord.version }) }}</p>
-            </FormNote>
-          </template>
-        </FormRow>
-      </div>
+          <!-- 字段说明下方整宽（DS-FR-2）：与开关 / 查看授权动作所在首行分离，铺满控件列。 -->
+          <FormNote block scope="field">
+            <p>{{ t('app.settings.license.privacyHint') }}</p>
+            <p>{{ crowdHint }}</p>
+            <!-- 同意时间缺失（存量记录）时不得留空成「已于 同意」，退化为不带时间的表述。 -->
+            <p v-if="crowdConsentRecord && crowdConsentRecord.consented_at">{{ t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.consented_at), version: crowdConsentRecord.version }) }}</p>
+            <p v-else-if="crowdConsentRecord">{{ t('app.settings.basic.security.crowdConsented', { version: crowdConsentRecord.version }) }}</p>
+          </FormNote>
+        </el-form-item>
+      </el-form>
 
       <template #footer>
         <el-button size="default" @click="cloudDialogVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
@@ -234,7 +224,6 @@ import { Connection, CopyDocument, Key } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import FormRow from '@/components/common/FormRow.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import type { CloudConnectionState, CloudConnectionStatus, LicenseFeature, LicenseFeatureCatalogEntry, LicenseOverview, ManagedDefenseContentStatus } from '@/types/license'
 import { copyText } from '@/utils/copy'
@@ -278,6 +267,8 @@ const emit = defineEmits<{
   (e: 'cloud-opt-in', enabled: boolean): void
   (e: 'crowd-opt-in', enabled: boolean): void
   (e: 'crowd-view-consent'): void
+  /** 云服务弹框打开 / 关闭：宿主据此重新读取连接状态并在「连接中」期间轮询。 */
+  (e: 'cloud-visible', visible: boolean): void
 }>()
 
 const { t, tm } = useI18n()
@@ -373,16 +364,15 @@ const onOfflineFile = (event: Event): void => {
 .license-entry-status { padding-top: 16px; border-top: 1px solid var(--border-subtle); }
 .license-dialog-layout { display: grid; grid-template-columns: minmax(280px, .85fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
 .license-controls { min-width: 0; padding-right: 24px; border-right: 1px solid var(--border-subtle); }
-.license-summary, .license-cloud, .license-privacy, .managed-defense { padding: 4px 0; }
-.license-cloud, .license-privacy, .managed-defense { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
 .license-catalog { min-width: 0; padding: 4px 0; }
 .license-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .license-secondary { color: var(--text-muted); font-size: 12px; }
 .license-code { overflow-wrap: anywhere; }
 .license-fingerprint { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 12px; white-space: nowrap; }
-.license-activation { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
 .license-activation-actions { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .license-activation-actions .el-button + .el-button { margin-left: 0; }
+/* 两段之间的分隔线：上方承接字段自带的行距，下方与下一分区标题拉开。 */
+.license-section-divider { margin: 4px 0 20px; }
 .license-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .license-feature-group { margin-top: 20px; }
 .license-features { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }

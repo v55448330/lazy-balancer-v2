@@ -11,8 +11,8 @@ const leafKeys = (value: unknown, prefix = ''): string[] => {
 }
 
 test('旧云恢复内联表单退场：云备份管理只打开共享还原流程', () => {
-  const cloud = code('src/components/CloudBackupDialog.vue')
-  const management = section(cloud, '<el-dialog', '</el-dialog>')
+  const cloud = code('src/components/settings/CloudBackupPanel.vue')
+  const management = cloud.slice(0, cloud.indexOf('<script'))
   for (const oldInline of [
     'cloudRestorePreview', 'cloudRestoreKey', 'confirmCloudRestore',
     'restorePreviewHeading', 'cloud-restore-key', 'cloud-restore-actions',

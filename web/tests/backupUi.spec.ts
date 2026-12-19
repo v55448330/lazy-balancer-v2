@@ -26,33 +26,64 @@ registerModuleHooks({
 // 设置页备份面回归守卫：导入入口/超大文件拒绝、lbbak Blob 直传、还原复用导入弹框、
 // 下次备份调度口径、立即备份的卸载收尾，以及备份四分类前后端单源一致性。
 const page = code('src/views/settings/BasicSettings.vue')
-const cloud = code('src/components/CloudBackupDialog.vue')
+const cloud = code('src/components/settings/CloudBackupPanel.vue')
 const local = code('src/components/settings/LocalBackupRestoreDialog.vue')
 const shared = code('src/components/settings/RestoreFlowDialog.vue')
 const flow = code('src/composables/useBackupRestoreFlow.ts')
 
-test('DS-IM-9 云备份唯一入口在配置备份行，共享组件承载计划/状态/历史/恢复', () => {
-  const backupRow = section(page, "t('app.settings.basic.system.backup')", "t('app.settings.basic.system.restart')")
-  assert.match(backupRow, /@click="openCloudBackupDialog"/)
+test('DS-IM-9 备份与还原弹框：本地与云端是结构相同的两个页签，云端经共享页签组件承载', () => {
+  const backupRow = section(page, "t('app.settings.basic.system.backup')", "t('app.settings.basic.system.cloudService')")
+  assert.match(backupRow, /@click="openAutoBackupDialog"/)
+  assert.doesNotMatch(backupRow, /cloudBackup\.card|openCloudBackupDialog/, '配置备份行不再有独立的云备份按钮')
   assert.doesNotMatch(page, /<SectionCard[^>]*cloudBackup\.card/)
-  assert.match(page, /<CloudBackupDialog v-model:visible="cloudBackupVisible" :licensed="isProLicense" :disabled="backupDisabled" :cloud-services-off="cloudServicesOff" \/>/)
-  for (const marker of ['form.enabled', 'form.interval_hours', 'form.keep', 'lastResultLabel', 'backups', 'runNow', 'showRecoveryKey', 'recoveryKeyValue', 'openCloudRestore', 'CloudRestoreDialog']) {
-    assert.ok(cloud.includes(marker), `云备份组件缺 ${marker}`)
+  const dialog = section(page, '<el-dialog v-model="autoBackupVisible"', '</el-dialog>')
+  assert.match(dialog, /<el-tabs v-model="backupTab" class="backup-tabs">/)
+  assert.match(dialog, /<el-tab-pane :label="t\('app\.settings\.basic\.autoBackup\.tabLocal'\)" name="local">/)
+  assert.match(dialog, /<el-tab-pane :label="t\('app\.settings\.basic\.autoBackup\.tabCloud'\)" name="cloud">/)
+  // 属性序与字面空隙不是契约：按「标签 + 属性集」判定；云端页签首次显示才挂载。
+  const panelTags = openTags(dialog, 'CloudBackupPanel')
+  assert.equal(panelTags.length, 1, '云备份页签组件必须唯一')
+  for (const attr of ['v-if="backupTab === \'cloud\'"', 'ref="cloudBackupPanel"', ':licensed="isProLicense"', ':disabled="backupDisabled"', ':cloud-services-off="cloudServicesOff"']) {
+    assert.ok(panelTags[0]!.includes(attr), `CloudBackupPanel 缺 ${attr}`)
   }
-  assert.match(cloud, /@opened="onOpened"/)
-  assert.match(cloud, /normalizeCloudBackupStatus\(data\)/, '弹框必须消费嵌套 state 的统一归一函数')
-  const resultLabel = section(cloud, 'const lastResultLabel = computed', 'const nextRunLabel')
-  assert.match(resultLabel, /if \(!result\) return t\('app\.settings\.cloudBackup\.lastNever'\)/)
-  assert.match(cloud, /const onOpened = \(\): void => \{\s*if \(props\.licensed\) void fetchStatus\(\)/)
+  // 两个页签同一结构：备份计划标题 + 表单 + 历史区（标题行给出上次 / 下次备份）。
+  const localPane = section(dialog, 'name="local">', 'name="cloud">')
+  assert.match(localPane, /<DialogSectionHeader :title="t\('app\.settings\.basic\.autoBackup\.planHeading'\)" \/>/)
+  assert.match(localPane, /<section class="auto-backup-list-section">/)
+  for (const marker of ['form.enabled', 'form.interval_hours', 'form.keep', 'backups', 'runNow', 'showRecoveryKey', 'recoveryKeyValue', 'openCloudRestore', 'openDownload', 'CloudRestoreDialog']) {
+    assert.ok(cloud.includes(marker), `云备份页签组件缺 ${marker}`)
+  }
+  assert.match(cloud, /<DialogSectionHeader :title="t\('app\.settings\.cloudBackup\.scheduleHeading'\)" \/>/)
+  assert.match(cloud, /<section class="cloud-backup-list-section">/)
+  assert.match(cloud, /normalizeCloudBackupStatus\(data\)/, '页签必须消费嵌套 state 的统一归一函数')
+  // 页签挂载即读一次；卸载后在途响应不得落地。
+  assert.match(cloud, /onMounted\(\(\) => \{\s*void fetchStatus\(\)/)
+  assert.match(cloud, /if \(disposed\) return/)
   for (const [start, end] of [
     ['const saveSettings = async', 'const runNow = async'],
     ['const runNow = async', 'const showRecoveryKey = async'],
     ['const showRecoveryKey = async', 'const copyRecoveryKey = async'],
+    ['const openDownload = ', 'const downloadToFile = async'],
   ] as const) {
     const fn = section(cloud, start, end)
     assert.match(fn, /!props\.licensed/, `${start} 缺专业版函数门`)
     assert.match(fn, /props\.disabled/, `${start} 缺主节点/只读函数门`)
   }
+  // 下载：取回并在本节点解密，落为与本地备份同格式的文件。
+  const download = section(cloud, 'const downloadToFile = async', 'defineExpose(')
+  assert.match(download, /request\.post<Blob>\(\s*'\/settings\/cloud-backup\/download'/)
+  assert.match(download, /responseType: 'blob'/)
+  assert.match(download, /saveBlob\(blob, `cloud-\$\{item\.backup_id\.replace\(\/\[\^\\w\.-\]\/g, ''\)\}\.lbbak`\)/)
+  // 页脚随页签切换：云端动作经组件暴露的方法调用，禁用态读组件的 blocked。
+  // 页脚里有嵌套的 <template v-if>，直接取从页脚插槽起到弹框结束的整段。
+  const footer = dialog.slice(dialog.indexOf('<template #footer>'))
+  assert.match(footer, /<template v-if="backupTab === 'local'">/)
+  assert.match(footer, /@click="cloudBackupPanel\?\.runNow\(\)"/)
+  assert.match(footer, /@click="cloudBackupPanel\?\.showRecoveryKey\(\)"/)
+  assert.match(footer, /@click="cloudBackupPanel\?\.saveSettings\(\)"/)
+  assert.equal((footer.match(/:disabled="cloudBackupPanel\?\.blocked"/g) ?? []).length, 3, '云端页脚的立即备份 / 恢复密钥 / 保存三个动作共用同一禁用态（关闭不受限）')
+  // 判别自检：把云备份做回配置备份行的第四个按钮必须判红。
+  assert.match('<div><el-button @click="openCloudBackupDialog">{{ t(\'app.settings.cloudBackup.card\') }}</el-button></div>', /cloudBackup\.card|openCloudBackupDialog/)
 })
 
 test('新文件入口先清旧内容，超大拒绝不可回用旧备份', () => {
