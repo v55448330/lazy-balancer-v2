@@ -91,6 +91,7 @@ export default {
           optionTier1: 'Lazy address library (tier 1)',
           optionTier2: 'Lazy address library (tier 2)',
           optionUnlicensed: 'Unlicensed',
+          optionRamDiskMissing: 'RAM disk not mounted',
           optionNotInstalled: 'Not updated',
           optionUnavailable: 'Status unknown',
         },

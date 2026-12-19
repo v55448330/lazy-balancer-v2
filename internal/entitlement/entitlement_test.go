@@ -1,6 +1,7 @@
 package entitlement
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -48,6 +49,29 @@ func TestDefault_noFeatureIsEnabled(t *testing.T) {
 	}
 }
 
+// contentKeyProvider 是带商业内容密钥的提供方：只实现桥接函数读取的那一个方法，
+// 其余能力沿用被嵌入的提供方（本用例不触达）。
+type contentKeyProvider struct {
+	Provider
+	key []byte
+}
+
+func (p contentKeyProvider) CommercialContentKey() []byte { return p.key }
+
+// 商业内容密钥只有一个读取口：提供方实现了就原样返回，没实现（社区构建、旧测试替身）
+// 返回 nil——调用方据此拒绝任何需要密封的写入，不得退回明文落盘。
+func TestCommercialContentKey_onlyProviderThatCarriesItReturnsAKey(t *testing.T) {
+	SetProvider(nil)
+	if got := CommercialContentKey(); got != nil {
+		t.Fatalf("社区默认提供方不得给出内容密钥，实际 %x", got)
+	}
+	key := bytes.Repeat([]byte{0x5a}, 32)
+	SetProvider(contentKeyProvider{Provider: communityProvider{}, key: key})
+	t.Cleanup(func() { SetProvider(nil) })
+	if got := CommercialContentKey(); !bytes.Equal(got, key) {
+		t.Fatalf("应原样返回提供方的内容密钥，实际 %x", got)
+	}
+}
 func TestStatus_featuresSerializeAsEmptyArray(t *testing.T) {
 	SetProvider(nil)
 	raw, err := json.Marshal(CurrentStatus())

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -54,6 +55,17 @@ func (r *recordingEntitlement) InstallRulePack(pack []byte) (entitlement.RulePac
 func (r *recordingEntitlement) RulePackCatalog() []entitlement.RulePackInfo { return r.catalog }
 
 func (r *recordingEntitlement) Fingerprint() string { return r.fingerprint }
+
+// CommercialContentKey 已激活的授权替身携带商业内容密钥（与真实 Provider 同形：密钥
+// 随签名授权下发）；未激活时为 nil。商业地址库的同步与加密落盘都以它为前提，在线同步
+// 在拿不到密钥时于下载前拒绝。
+func (r *recordingEntitlement) CommercialContentKey() []byte {
+	if r.inactive {
+		return nil
+	}
+	sum := sha256.Sum256([]byte("handlers-lazy-tier-test-key"))
+	return sum[:]
+}
 
 // Status 带上全部可选字段，使文档示例的键集对账覆盖完整形状；inactive 时如实报告
 // 社区版（未激活），用于「未激活」与「离线授权（已激活、无云端凭据）」的区分。

@@ -1,11 +1,12 @@
 package handlers
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"net/http"
-	"os"
-	"path/filepath"
 	"testing"
+
+	"lazy-balancer-v2/internal/entitlement"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/services"
@@ -73,13 +74,66 @@ func TestListIPLists_lazyAddressTiersCarrySyncedEntryCountsAndPresetKeys(t *test
 	}
 }
 
-// writeLazyTierFilesForTest 在当前 waf 目录写入两级名单文件（installed 要求本地数据在位）。
+// lazyTierContentKeyForTest 两级名单信封所用的内容密钥（32 字节）。
+func lazyTierContentKeyForTest() []byte {
+	sum := sha256.Sum256([]byte("handlers-lazy-tier-test-key"))
+	return sum[:]
+}
+
+// writeLazyTierFilesForTest 在当前 waf 目录写入两级名单的密文信封（installed 要求本地
+// 数据在位；分级在磁盘上只有密文，见 services 的 lazysoft_tier.go）。
 func writeLazyTierFilesForTest(t *testing.T) {
 	t.Helper()
 	for _, item := range db.CommercialSystemLists() {
-		if err := os.WriteFile(filepath.Join(services.WafDir(), "threat-"+item.Source+".iplist"), []byte("203.0.113.0/24\n"), 0o600); err != nil {
+		if err := services.WriteCommercialTierSealedForTest(item.Source, []byte("203.0.113.0/24\n"), lazyTierContentKeyForTest()); err != nil {
+			t.Fatalf("写入 %s 的密文信封: %v", item.Source, err)
+		}
+	}
+}
+
+// 有授权、本地也有数据，但节点没有挂内存盘：名单暂时不能在策略里引用（含商业网段的
+// 投影只写内存盘，后端绝不退回明文落盘）。接口用语言无关的原因标识如实说明，展示
+// 文案归前端词条；存储前提就绪后原因必须清空。
+func TestListBuiltinThreatLists_reportsRAMDiskMissingAsBlockedReason(t *testing.T) {
+	setupSecurityPolicyTestDB(t)
+	entitlement.SetProvider(entitledEntitlementForTests{})
+	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
+	router := newIPListRouter(t)
+	router.GET("/security/threat-lists/builtin", (&Handlers{}).ListBuiltinThreatLists)
+	if _, err := db.DB.Exec(`UPDATE lazysoft_ip_feed SET version='2026.12.19.test', tier1_count=7, tier2_count=3, synced_at='2026-12-19 03:00:00' WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	restore := services.OverrideThreatWafDirForTest(t.TempDir())
+	defer restore()
+	writeLazyTierFilesForTest(t)
+	response := func() (installed bool, blocked string) {
+		rec := getRequest(t, router, "/security/threat-lists/builtin")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("builtin status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var resp struct {
+			Data struct {
+				Installed     bool   `json:"installed"`
+				BlockedReason string `json:"blocked_reason"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 			t.Fatal(err)
 		}
+		return resp.Data.Installed, resp.Data.BlockedReason
+	}
+
+	// 内存盘目录不在（开发机与没挂 tmpfs 的部署同形态）。
+	installed, blocked := response()
+	if !installed || blocked != "ram_disk_missing" {
+		t.Fatalf("本地有数据但内存盘未挂载：installed=%v blocked_reason=%q, want true / ram_disk_missing", installed, blocked)
+	}
+
+	// 存储前提就绪：原因清空。
+	restoreReady := services.OverrideCommercialAddressStorageForTest(true)
+	defer restoreReady()
+	if _, blocked := response(); blocked != "" {
+		t.Fatalf("内存盘就绪后不得再报原因，实际 %q", blocked)
 	}
 }
 

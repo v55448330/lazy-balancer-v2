@@ -5,7 +5,6 @@ package services
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
@@ -23,8 +22,13 @@ func writeCommercialTierFilesForTest(t *testing.T) {
 	if err := os.MkdirAll(wafDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// 分级在磁盘上只有密文信封（见 lazysoft_tier.go）。
 	for _, source := range []string{commercialTier1Source, commercialTier2Source} {
-		if err := os.WriteFile(filepath.Join(wafDir, "threat-"+source+".iplist"), []byte("203.0.113.0/24\n"), 0o600); err != nil {
+		sealed, err := sealCommercialTier(source, []byte("203.0.113.0/24\n"), lazySoftTestContentKey())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(commercialTierSealPath(source), sealed, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

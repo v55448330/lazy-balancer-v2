@@ -1140,6 +1140,10 @@ func downloadAndParseThreatSourceCtx(parent context.Context, source threatSource
 
 // threatIplistMissing 报告源的 .iplist 文件是否缺失（升级引导窗口用）。
 func threatIplistMissing(source string) bool {
+	if db.IsCommercialThreatSource(source) {
+		// 商业地址库分级磁盘上只有密文信封，没有文本文件（lazysoft_tier.go）。
+		return commercialTierSealedUnusable(source)
+	}
 	_, err := os.Stat(filepath.Join(wafDir, fmt.Sprintf("threat-%s.iplist", source)))
 	return err != nil
 }
@@ -1149,6 +1153,10 @@ func threatIplistMissing(source string) bool {
 // 会让哈希快路径永久跳过修复、引用策略在渲染层被整体跳过）。可读性校验
 // 用 ReadFastFile 全量判定（magic/flags/尺寸/bits/掩码/序/不相交）。
 func threatFastUnusable(source string) bool {
+	if db.IsCommercialThreatSource(source) {
+		// 同一路径上是密文信封而不是 .fast：只判信封在不在、像不像。
+		return commercialTierSealedUnusable(source)
+	}
 	fastPath := filepath.Join(wafDir, fmt.Sprintf("threat-%s.iplist.fast", source))
 	if _, err := os.Stat(fastPath); err != nil {
 		return true

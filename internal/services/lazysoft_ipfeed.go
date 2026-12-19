@@ -1,11 +1,12 @@
 package services
 
 // LazySoft 商业 IP 情报库：云端签名的清单 → 验签 → 归一 → 落成一级/二级两个
-// 内置只读名单（与威胁情报库同一文件化机制：threat-<源名>.iplist + .fast，
-// 策略按名单引用）。名单文件经既有 WAF 文件同步到达从节点；本任务只在主节点
-// 运行，同步状态记在节点本地表。
+// 内置只读名单，策略按名单引用。节点磁盘上只保存密文（信封落在 threat-<源名>.iplist.fast
+// 路径上，见 lazysoft_tier.go），明文只在面板进程内存里；信封经既有 WAF 文件同步到达
+// 从节点。本任务只在主节点运行，同步状态记在节点本地表。
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -189,6 +190,11 @@ func syncCommercialIPFeed(ctx context.Context) (IPFeedSyncResult, error) {
 	if strings.TrimSpace(lazySoftManifestKey()) == "" {
 		return out, ErrLazySoftManifestKeyMissing
 	}
+	// 密封不了名单就不下载：明文清单一旦取到本进程就只能落明文，那正是静态加密要
+	// 杜绝的形态。授权声明不带内容密钥在这里止步。
+	if _, err := commercialContentKey(); err != nil {
+		return out, err
+	}
 	raw, err := client.DownloadIPFeed(ctx)
 	if err != nil {
 		return out, fmt.Errorf("下载商业 IP 情报库失败: %w", err)
@@ -218,12 +224,16 @@ var commercialIPFeedMu sync.Mutex
 // applyCommercialIPFeed 把验签后的清单落成两个内置只读名单并记录同步状态。
 // 内容未变（哈希一致且名单文件可用）零写入。
 func applyCommercialIPFeed(feed *CommercialIPFeed) (IPFeedApplyResult, error) {
+	contentKey, err := commercialContentKey()
+	if err != nil {
+		return IPFeedApplyResult{}, err
+	}
 	commercialIPFeedMu.Lock()
 	defer commercialIPFeedMu.Unlock()
-	return applyCommercialIPFeedLocked(feed)
+	return applyCommercialIPFeedLocked(feed, contentKey)
 }
 
-func applyCommercialIPFeedLocked(feed *CommercialIPFeed) (IPFeedApplyResult, error) {
+func applyCommercialIPFeedLocked(feed *CommercialIPFeed, contentKey []byte) (IPFeedApplyResult, error) {
 	var out IPFeedApplyResult
 	// 下载到落盘之间的降级窗口复核（与威胁库成功写路径同一不变量）。
 	if err := updateRunWriteGate(nil); err != nil {
@@ -235,10 +245,13 @@ func applyCommercialIPFeedLocked(feed *CommercialIPFeed) (IPFeedApplyResult, err
 	}
 	tier1 := wafiplist.AggregateIPEntries(feed.Tier1CIDRs)
 	tier2 := wafiplist.AggregateIPEntries(feed.Tier2CIDRs)
-	if out.Tier1Changed, err = writeCommercialTierList(commercialTier1Source, tier1, state.Tier1Hash); err != nil {
+	// 带进来的密钥与运行期授权的不同（离线导入换了密钥，而导入尚未提交）：即使内容
+	// 未变也必须重新密封——否则信封仍由旧密钥密封，提交后新授权解不开它。
+	forceReseal := !bytes.Equal(contentKey, entitlement.CommercialContentKey())
+	if out.Tier1Changed, err = writeCommercialTierList(commercialTier1Source, tier1, state.Tier1Hash, contentKey, forceReseal); err != nil {
 		return out, err
 	}
-	if out.Tier2Changed, err = writeCommercialTierList(commercialTier2Source, tier2, state.Tier2Hash); err != nil {
+	if out.Tier2Changed, err = writeCommercialTierList(commercialTier2Source, tier2, state.Tier2Hash, contentKey, forceReseal); err != nil {
 		return out, err
 	}
 	out.Tier1Count, out.Tier2Count = len(tier1), len(tier2)
@@ -376,19 +389,23 @@ func restoreCommercialIPFeed(snapshot commercialIPFeedSnapshot) error {
 	if _, err := database.Exec(`UPDATE global_config SET cluster_version=? WHERE id=1`, snapshot.clusterVersion); err != nil {
 		errs = append(errs, err)
 	}
+	// 信封字节已被回写：内存里的名单按回写后的信封重新解封。
+	commercialTiers.dropAll()
 	return errors.Join(errs...)
 }
 
 // applyOfflineIPFeedAtomic 在两个名单文件与同步态之间提供失败回滚。所有输入
 // 已先经 ValidateOfflineIPFeed 校验；任一后续写失败都恢复进入本轮前的真实字节与行。
-func applyOfflineIPFeedAtomic(feed *CommercialIPFeed) (IPFeedApplyResult, error) {
+// contentKey 由离线导入方从已验签的归档授权里取——此刻导入尚未提交，运行期授权
+// 仍是导入前的那一份，不能从这里现取。
+func applyOfflineIPFeedAtomic(feed *CommercialIPFeed, contentKey []byte) (IPFeedApplyResult, error) {
 	commercialIPFeedMu.Lock()
 	defer commercialIPFeedMu.Unlock()
 	snapshot, err := captureCommercialIPFeed()
 	if err != nil {
 		return IPFeedApplyResult{}, fmt.Errorf("快照原商业 IP 情报库失败: %w", err)
 	}
-	out, applyErr := applyCommercialIPFeedLocked(feed)
+	out, applyErr := applyCommercialIPFeedLocked(feed, contentKey)
 	if applyErr == nil {
 		return out, nil
 	}
@@ -398,18 +415,16 @@ func applyOfflineIPFeedAtomic(feed *CommercialIPFeed) (IPFeedApplyResult, error)
 	return IPFeedApplyResult{}, applyErr
 }
 
-// commercialTierWriter 是名单编译写盘的测试缝；生产始终使用既有真实写入器。
-var commercialTierWriter = writeThreatIplistCompiled
-
-// writeCommercialTierList 写一个分级的名单。空分级清掉名单文件（云端合法地
-// 下发空集时不得留下过期名单）；哈希一致且文件可用时零写入；名单行缺失时补建
-// （首次同步或备份还原后）并递增集群版本，让从节点拿到新的名单行。
-func writeCommercialTierList(source string, entries []string, storedHash string) (bool, error) {
+// writeCommercialTierList 写一个分级的名单（密文落盘，见 lazysoft_tier.go）。空分级
+// 清掉名单文件（云端合法地下发空集时不得留下过期名单）；哈希一致且信封可用时零
+// 写入；名单行缺失时补建（首次同步或备份还原后）并递增集群版本，让从节点拿到新的
+// 名单行。
+func writeCommercialTierList(source string, entries []string, storedHash string, contentKey []byte, forceReseal bool) (bool, error) {
 	if len(entries) == 0 {
 		return removeCommercialTierFiles(source)
 	}
 	newHash := commercialListHash(entries)
-	if storedHash != "" && storedHash == newHash && !threatFilesUnusable(source) {
+	if !forceReseal && storedHash != "" && storedHash == newHash && !threatFilesUnusable(source) {
 		return false, nil
 	}
 	name := db.ThreatListNameBySource(source)
@@ -425,22 +440,24 @@ func writeCommercialTierList(source string, entries []string, storedHash string)
 			return false, fmt.Errorf("商业情报名单 %s 已创建但集群版本未递增: %w", name, err)
 		}
 	}
-	if err := commercialTierWriter(filepath.Join(wafDir, "threat-"+source+".iplist"), entries); err != nil {
-		return false, fmt.Errorf("写入商业情报名单 %s 失败: %w", name, err)
+	if err := commercialTierSealer(source, entries, contentKey); err != nil {
+		return false, fmt.Errorf("写入商业地址库分级 %s 失败: %w", name, err)
 	}
 	return true, nil
 }
 
-// removeCommercialTierFiles 清掉一个分级的名单文件与编译产物；返回是否真的删了。
+// removeCommercialTierFiles 清掉一个分级的密文信封（连同旧版可能遗留的明文文本文件）
+// 与内存里的名单；返回是否真的删了。
 func removeCommercialTierFiles(source string) (bool, error) {
 	wafFileMu.Lock()
 	defer wafFileMu.Unlock()
+	defer commercialTiers.drop(source)
 	removed := false
 	for _, path := range []string{filepath.Join(wafDir, "threat-"+source+".iplist.fast"), filepath.Join(wafDir, "threat-"+source+".iplist")} {
 		if err := os.Remove(path); err == nil {
 			removed = true
 		} else if !errors.Is(err, os.ErrNotExist) {
-			return removed, fmt.Errorf("清除商业情报名单 %s 失败: %w", source, err)
+			return removed, fmt.Errorf("清除商业地址库分级 %s 失败: %w", source, err)
 		}
 	}
 	return removed, nil
@@ -474,6 +491,13 @@ func purgeCommercialIPFeed() error {
 	for _, sl := range db.CommercialSystemLists() {
 		if _, err := removeCommercialTierFiles(sl.Source); err != nil {
 			errs = append(errs, err)
+		}
+	}
+	// 内存里的明文与它的前缀索引一并作废；内存盘投影的密文快照同样属于付费内容。
+	commercialTiers.dropAll()
+	if dataDir := db.DataDir(); dataDir != "" {
+		if err := os.Remove(sealedProjectionSnapshotPath(dataDir)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("清除商业地址库投影快照失败: %w", err))
 		}
 	}
 	if db.GetDB() == nil {
@@ -550,7 +574,7 @@ func CommercialIPFeedDataPresent() bool {
 		return false
 	}
 	for _, sl := range db.CommercialSystemLists() {
-		if _, statErr := os.Stat(filepath.Join(wafDir, "threat-"+sl.Source+".iplist")); statErr == nil {
+		if _, statErr := os.Stat(commercialTierSealPath(sl.Source)); statErr == nil {
 			continue
 		}
 		if commercialTierEmpty(sl.Source) {

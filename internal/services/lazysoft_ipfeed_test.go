@@ -53,6 +53,22 @@ type lazysoftFakeProvider struct {
 	clusterID       string
 	enrollmentToken string
 	nodeKey         string
+	// contentKey：授权声明携带的商业内容密钥；未设置时用用例间固定密钥。keyless=true
+	// 如实模拟声明不带密钥（或密钥轮换后旧信封解不开）。
+	contentKey []byte
+	keyless    bool
+}
+
+// CommercialContentKey 商业地址库加密落盘所用的内容密钥：声明不带密钥（keyless）
+// 或未激活时如实返回 nil，其余情况取用例指定值或用例间固定密钥。
+func (p *lazysoftFakeProvider) CommercialContentKey() []byte {
+	if p.inactive || p.keyless {
+		return nil
+	}
+	if len(p.contentKey) == commercialSealKeyLen {
+		return p.contentKey
+	}
+	return lazySoftTestContentKey()
 }
 
 func (p *lazysoftFakeProvider) ClusterID() string       { return p.clusterID }
@@ -123,7 +139,12 @@ func (p *lazysoftFakeProvider) installed() [][]byte {
 func useLazySoftFakeProvider(t *testing.T, provider *lazysoftFakeProvider) {
 	t.Helper()
 	entitlement.SetProvider(provider)
-	t.Cleanup(func() { entitlement.SetProvider(nil) })
+	// 分级缓存是进程级的：换提供方即换密钥，上一个用例解封的名单不得被带进来。
+	resetCommercialTierCacheForTest()
+	t.Cleanup(func() {
+		entitlement.SetProvider(nil)
+		resetCommercialTierCacheForTest()
+	})
 }
 
 func lazySoftSigningKeyForTest(t *testing.T) (ed25519.PrivateKey, string) {
@@ -280,6 +301,7 @@ func TestApplyCommercialIPFeed_writesSystemListsAndSkipsUnchanged(t *testing.T) 
 	setupIsolatedDB(t)
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
+	useLazySoftContentKeyForTest(t)
 	private, public := lazySoftSigningKeyForTest(t)
 
 	feed, err := ParseAndVerifyIPFeed(signedIPFeedForTest(t, private, sampleIPFeed()), public)
@@ -297,13 +319,15 @@ func TestApplyCommercialIPFeed_writesSystemListsAndSkipsUnchanged(t *testing.T) 
 	if applied.Tier1Count != 2 || applied.Tier2Count != 1 {
 		t.Fatalf("归一后条数不符: %+v", applied)
 	}
-	raw, err := os.ReadFile(filepath.Join(wafDir, "threat-lazysoft_tier1.iplist"))
-	if err != nil {
-		t.Fatalf("一级名单文件未落盘: %v", err)
+	// 落盘的只有密文：文本文件不出现，原 .fast 路径上是信封，字节里没有名单明文。
+	if _, err := os.Stat(filepath.Join(wafDir, "threat-lazysoft_tier1.iplist")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("名单明文文本文件不得落盘: %v", err)
 	}
-	if strings.TrimSpace(string(raw)) != "192.0.2.0/24\n203.0.113.0/24" && strings.TrimSpace(string(raw)) != "203.0.113.0/24\n192.0.2.0/24" {
-		t.Fatalf("一级名单内容不符: %q", raw)
+	raw, err := os.ReadFile(commercialTierSealPath(commercialTier1Source))
+	if err != nil || !isCommercialSealEnvelope(raw) {
+		t.Fatalf("一级名单信封未落盘: err=%v", err)
 	}
+	assertNoPlaintextUnder(t, wafDir, "192.0.2.0/24", "203.0.113.0/24")
 	for _, sl := range db.CommercialSystemLists() {
 		var system int
 		if err := db.DB.QueryRow(`SELECT system FROM security_ip_lists WHERE name=?`, sl.Name).Scan(&system); err != nil || system != 1 {
@@ -315,7 +339,7 @@ func TestApplyCommercialIPFeed_writesSystemListsAndSkipsUnchanged(t *testing.T) 
 		t.Fatalf("同步状态未落库: %+v", state)
 	}
 	entries, err := readThreatIplistEntries(db.CommercialSystemLists()[0].Name)
-	if err != nil || len(entries) != 2 {
+	if err != nil || !slices.Equal(entries, []string{"192.0.2.0/24", "203.0.113.0/24"}) {
 		t.Fatalf("渲染层应能按名单名读到商业名单: %v %v", entries, err)
 	}
 
@@ -349,6 +373,7 @@ func TestApplyCommercialIPFeed_rewritesWhenFileWasLost(t *testing.T) {
 	setupIsolatedDB(t)
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
+	useLazySoftContentKeyForTest(t)
 	private, public := lazySoftSigningKeyForTest(t)
 	feed, err := ParseAndVerifyIPFeed(signedIPFeedForTest(t, private, sampleIPFeed()), public)
 	if err != nil {
@@ -357,10 +382,8 @@ func TestApplyCommercialIPFeed_rewritesWhenFileWasLost(t *testing.T) {
 	if _, err := applyCommercialIPFeed(feed); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"threat-lazysoft_tier1.iplist", "threat-lazysoft_tier1.iplist.fast"} {
-		if err := os.Remove(filepath.Join(wafDir, name)); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.Remove(commercialTierSealPath(commercialTier1Source)); err != nil {
+		t.Fatal(err)
 	}
 	applied, err := applyCommercialIPFeed(feed)
 	if err != nil {
@@ -369,8 +392,8 @@ func TestApplyCommercialIPFeed_rewritesWhenFileWasLost(t *testing.T) {
 	if !applied.Tier1Changed {
 		t.Fatalf("文件丢失后同一清单必须重新落盘: %+v", applied)
 	}
-	if _, err := os.Stat(filepath.Join(wafDir, "threat-lazysoft_tier1.iplist.fast")); err != nil {
-		t.Fatalf("名单文件未恢复: %v", err)
+	if _, err := os.Stat(commercialTierSealPath(commercialTier1Source)); err != nil {
+		t.Fatalf("名单信封未恢复: %v", err)
 	}
 }
 
@@ -379,6 +402,7 @@ func TestApplyCommercialIPFeed_emptyTierClearsListAndReadsAsEmpty(t *testing.T) 
 	setupIsolatedDB(t)
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
+	useLazySoftContentKeyForTest(t)
 	private, public := lazySoftSigningKeyForTest(t)
 	feed, err := ParseAndVerifyIPFeed(signedIPFeedForTest(t, private, sampleIPFeed()), public)
 	if err != nil {
@@ -425,6 +449,7 @@ func TestReadThreatIplistEntries_commercialFileLostAfterNonEmptySyncIsAnError(t 
 	setupIsolatedDB(t)
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
+	useLazySoftContentKeyForTest(t)
 	private, public := lazySoftSigningKeyForTest(t)
 	feed, err := ParseAndVerifyIPFeed(signedIPFeedForTest(t, private, sampleIPFeed()), public)
 	if err != nil {
@@ -433,9 +458,7 @@ func TestReadThreatIplistEntries_commercialFileLostAfterNonEmptySyncIsAnError(t 
 	if _, err := applyCommercialIPFeed(feed); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"threat-lazysoft_tier1.iplist", "threat-lazysoft_tier1.iplist.fast"} {
-		_ = os.Remove(filepath.Join(wafDir, name))
-	}
+	_ = os.Remove(commercialTierSealPath(commercialTier1Source))
 	if entries, err := readThreatIplistEntries(db.CommercialSystemLists()[0].Name); err == nil || entries != nil {
 		t.Fatalf("名单文件丢失必须报错，实际 entries=%v err=%v", entries, err)
 	}
@@ -659,10 +682,10 @@ func TestApplyOfflineIPFeed_secondTierWriteFailureRestoresPreviousSnapshot(t *te
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
 	oldSnapshot := LazySoftIPFeedSnapshot{Version: "old", UpdatedAt: "old-time", Tier1CIDRs: []string{"192.0.2.0/24"}, Tier2CIDRs: []string{"198.51.100.0/24"}}
-	if _, err := ApplyOfflineIPFeed(oldSnapshot); err != nil {
+	if _, err := ApplyOfflineIPFeed(oldSnapshot, lazySoftTestContentKey()); err != nil {
 		t.Fatal(err)
 	}
-	oldRaw, err := os.ReadFile(filepath.Join(wafDir, "threat-lazysoft_tier1.iplist"))
+	oldRaw, err := os.ReadFile(commercialTierSealPath(commercialTier1Source))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -671,25 +694,25 @@ func TestApplyOfflineIPFeed_secondTierWriteFailureRestoresPreviousSnapshot(t *te
 	oldClusterVersion := clusterVersionForTest(t)
 
 	// When 新快照已改一级名单后，二级编译写入失败。
-	previousWriter := commercialTierWriter
-	commercialTierWriter = func(path string, entries []string) error {
-		if strings.Contains(path, "lazysoft_tier2") {
+	previousSealer := commercialTierSealer
+	commercialTierSealer = func(source string, entries []string, contentKey []byte) error {
+		if strings.Contains(source, "lazysoft_tier2") {
 			return errors.New("注入二级写盘失败")
 		}
-		return writeThreatIplistCompiled(path, entries)
+		return writeCommercialTierSealed(source, entries, contentKey)
 	}
-	t.Cleanup(func() { commercialTierWriter = previousWriter })
+	t.Cleanup(func() { commercialTierSealer = previousSealer })
 	newSnapshot := oldSnapshot
 	newSnapshot.Version = "new"
 	newSnapshot.Tier1CIDRs = []string{"203.0.113.0/24"}
 	newSnapshot.Tier2CIDRs = []string{"198.51.110.0/24"} // 强制第二级真实重写
-	_, err = ApplyOfflineIPFeed(newSnapshot)
+	_, err = ApplyOfflineIPFeed(newSnapshot, lazySoftTestContentKey())
 
 	// Then 整个 feed 回滚：一级字节与数据库状态均保持旧值。
 	if err == nil || !strings.Contains(err.Error(), "注入二级写盘失败") {
 		t.Fatalf("必须返回第二级失败，实际 %v", err)
 	}
-	currentRaw, readErr := os.ReadFile(filepath.Join(wafDir, "threat-lazysoft_tier1.iplist"))
+	currentRaw, readErr := os.ReadFile(commercialTierSealPath(commercialTier1Source))
 	if readErr != nil || string(currentRaw) != string(oldRaw) {
 		t.Fatalf("失败后一级名单未恢复旧字节: %q err=%v，want %q", currentRaw, readErr, oldRaw)
 	}
@@ -710,19 +733,19 @@ func TestApplyOfflineIPFeed_failedFirstCommitLeavesNoRowsOrClusterVersionBump(t 
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
 	initialVersion := clusterVersionForTest(t)
-	previousWriter := commercialTierWriter
-	commercialTierWriter = func(path string, entries []string) error {
-		if strings.Contains(path, "lazysoft_tier2") {
+	previousSealer := commercialTierSealer
+	commercialTierSealer = func(source string, entries []string, contentKey []byte) error {
+		if strings.Contains(source, "lazysoft_tier2") {
 			return errors.New("首次导入二级写盘失败")
 		}
-		return writeThreatIplistCompiled(path, entries)
+		return writeCommercialTierSealed(source, entries, contentKey)
 	}
-	t.Cleanup(func() { commercialTierWriter = previousWriter })
+	t.Cleanup(func() { commercialTierSealer = previousSealer })
 
 	// When 一级已经创建名单行/写文件并 bump，二级失败。
 	_, err := ApplyOfflineIPFeed(LazySoftIPFeedSnapshot{
 		Version: "first", UpdatedAt: "now", Tier1CIDRs: []string{"192.0.2.0/24"}, Tier2CIDRs: []string{"198.51.100.0/24"},
-	})
+	}, lazySoftTestContentKey())
 
 	// Then 回滚必须覆盖新增名单行与集群版本，而不只是 feed 文件/状态。
 	if err == nil || !strings.Contains(err.Error(), "首次导入二级写盘失败") {

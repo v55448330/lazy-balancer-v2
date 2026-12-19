@@ -241,10 +241,15 @@ func loadIPListEntriesVia(store caddyConfigStore, ids []int64) (map[int64][]stri
 			}
 			if system == 1 && threatSourceByListName(name) != "" {
 				source := threatSourceByListName(name)
-				if db.IsCommercialThreatSource(source) && !entitlement.FeatureEnabled(entitlement.FeatureCommercialIP) {
-					// 保留名单行/策略引用但零付费内容：失权后的渲染仍为合法配置。
-					entries[id] = []string{}
-					continue
+				if db.IsCommercialThreatSource(source) {
+					commercialReferenceSeen.Store(true)
+					if !commercialReferenceRenderable() {
+						// 保留名单行/策略引用但零付费内容：失权（渲染不出付费内容）或
+						// 内存盘未挂载（含商业网段的投影无处可写）时，这两级名单按空集
+						// 渲染——只降级它自己，不让引用它的策略乃至整份配置被拒。
+						entries[id] = []string{}
+						continue
+					}
 				}
 				// 威胁库（RDB 文件化名单）：读.iplist 文件（源文件）。
 				// 以「名字映射到威胁源」路由而非 system=1——自动封禁预置名单
@@ -565,14 +570,26 @@ func readThreatIplistEntries(listName string) ([]string, error) {
 	if source == "" {
 		return nil, fmt.Errorf("列表 %q 不映射到任何威胁源", listName)
 	}
+	if db.IsCommercialThreatSource(source) {
+		// 商业地址库分级：磁盘上只有密文，条目解密进内存（lazysoft_tier.go）。这里是
+		// 渲染面拿到商业条目的唯一入口——标记「本次渲染供出过商业条目」，触及这些网段
+		// 的策略名单投影从此只进内存盘（见 writeIPListFile）。
+		entries, err := commercialTierEntries(source)
+		if err == nil {
+			commercialContentServed.Store(true)
+			return entries, nil
+		}
+		// 空分级没有信封（云端合法地下发空集时文件被清掉）：已同步且为空时按
+		// 空集读取，不算名单缺失。
+		if errors.Is(err, os.ErrNotExist) && commercialTierEmpty(source) {
+			return []string{}, nil
+		}
+		// 没有内容密钥或密文被改动同样是读取失败：严格模式由调用方跳过策略。
+		return nil, fmt.Errorf("读取商业地址库分级 %s 失败: %w", source, err)
+	}
 	iplistPath := filepath.Join(wafDir, fmt.Sprintf("threat-%s.iplist", source))
 	vals, err := readThreatIplistPath(iplistPath)
 	if err != nil {
-		// 商业情报名单的空分级没有文件（云端合法下发空集时文件被清掉）：
-		// 已同步且为空时按空集读取，不算名单缺失。
-		if os.IsNotExist(err) && commercialTierEmpty(source) {
-			return []string{}, nil
-		}
 		// 严格模式由调用方跳过策略：两个文件都不可用时才报错。
 		return nil, fmt.Errorf("读取 %s 与其 .fast 均失败: %w", iplistPath, err)
 	}
@@ -598,6 +615,29 @@ func threatSourceByListName(listName string) string {
 // IsThreatSystemListName 报告列表名是否登记为威胁情报系统名单。
 func IsThreatSystemListName(listName string) bool {
 	return threatSourceByListName(listName) != ""
+}
+
+// commercialReferenceSeen 本次全量渲染是否引用了商业地址库的分级（每次全量渲染开始时
+// 复位，由名单装载路径置位）——降级说明据此只在真正引用时才出现。
+var commercialReferenceSeen atomic.Bool
+
+// commercialReferenceRenderable 商业地址库的分级此刻能否进入渲染：有授权，且内存盘
+// 已挂载（含商业网段的策略名单投影只写内存盘）。
+func commercialReferenceRenderable() bool {
+	return entitlement.FeatureEnabled(entitlement.FeatureCommercialIP) && CommercialAddressStorageReady()
+}
+
+// commercialContentServed 自本次全量渲染开始以来，名单装载路径是否真的供出过商业条目
+// （门开着、解封成功）。策略名单投影只在该标记为真时才必须落内存盘：门关着的时候
+// 商业条目根本进不了渲染，落在商业网段内的只会是用户自己的数据。失权发生在渲染
+// 中途时标记保持到本轮结束——已装载进本轮的商业条目不会因此漏到磁盘。
+var commercialContentServed atomic.Bool
+
+// ResetCommercialRenderStateForRender 每次全量渲染开始时调用：引用标记与「供出过商业
+// 条目」标记随之复位，由名单装载路径重新置位。
+func ResetCommercialRenderStateForRender() {
+	commercialReferenceSeen.Store(false)
+	commercialContentServed.Store(false)
 }
 
 // beforeIPListEntriesByIDLoad 保留引用名单装载前注入缝，供关停交错回归测试使用。
@@ -765,8 +805,24 @@ func loadIPListRefPresenceVia(store caddyConfigStore, ids []int64) (map[int64]bo
 			}
 			if system == 1 && threatSourceByListName(name) != "" {
 				// 只判存在性（不构造整份 []string）：摘要/列表按秒级轮询，
-				// 全量展开最坏 3 × 20 万条前缀集纯属浪费。
-				has, ferr := threatIplistHasEntries(filepath.Join(wafDir, fmt.Sprintf("threat-%s.iplist", threatSourceByListName(name))))
+				// 全量展开最坏 3 × 20 万条前缀集纯属浪费。商业地址库分级磁盘上
+				// 只有密文，经内存读取（空分级没有信封按无条目处理）。
+				var has bool
+				var ferr error
+				if source := threatSourceByListName(name); db.IsCommercialThreatSource(source) {
+					commercialReferenceSeen.Store(true)
+					// 与渲染同一道门：失权或内存盘未挂载即「无生效条目」，不算装载失败。
+					if !commercialReferenceRenderable() {
+						has = false
+					} else {
+						has, ferr = commercialTierHasEntries(source)
+						if errors.Is(ferr, os.ErrNotExist) && commercialTierEmpty(source) {
+							ferr = nil
+						}
+					}
+				} else {
+					has, ferr = threatIplistHasEntries(filepath.Join(wafDir, fmt.Sprintf("threat-%s.iplist", source)))
+				}
 				if ferr != nil {
 					Logf("error", "摘要: 威胁库 %q 文件读取失败: %v（严格模式：引用该列表的策略按装载失败处理）", name, ferr)
 					failed[id] = true
@@ -966,6 +1022,19 @@ func ReadThreatIplistForUI(listName string) ([]string, error) {
 	if source == "" {
 		return nil, nil // 非威胁库列表——调用方处理
 	}
+	if db.IsCommercialThreatSource(source) {
+		// 商业地址库分级：条目解密进内存；没有信封（未同步/空分级/已清除）即空集。
+		entries, err := commercialTierEntries(source)
+		if err != nil {
+			// 解不开（授权过期、密钥更换）同样按空集展示并留痕：预览是只读的信息面，
+			// 不该因为拿不到密钥让名单详情整页报错。
+			if !errors.Is(err, os.ErrNotExist) {
+				Logf("warn", "商业地址库分级 %s 暂不可读，名单预览按空集展示: %v", source, err)
+			}
+			return nil, nil
+		}
+		return entries, nil
+	}
 	path := filepath.Join(wafDir, "threat-"+source+".iplist")
 	vals, err := readThreatIplistPath(path)
 	if err != nil {
@@ -984,6 +1053,10 @@ func ReadThreatIplistForUI(listName string) ([]string, error) {
 // 执行面一致（.fast 较新时展开为文本行）。两文件都缺失返回 nil。
 func ReadThreatIplistBySource(source string) ([]byte, error) {
 	if source == "" {
+		return nil, nil
+	}
+	// 商业地址库的条目不随任何导出离开节点（lbbak 导出在更早一层已剔除该源）。
+	if db.IsCommercialThreatSource(source) {
 		return nil, nil
 	}
 	vals, err := readThreatIplistPath(filepath.Join(wafDir, "threat-"+source+".iplist"))

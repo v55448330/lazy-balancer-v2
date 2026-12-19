@@ -608,6 +608,10 @@ func (s *CaddyService) persistLastGoodIfMissingLocked(data []byte) {
 }
 
 func (s *CaddyService) persistLastGoodLocked(data []byte) {
+	// 已提交配置引用的投影路径先记下——与下面是否真的落 last_good 无关：磁盘明文
+	// 投影的清理以它为引用集（见 lazysoft_placement.go），沿用上一份陈旧引用集会把
+	// 当前在役的投影当成无人引用清掉。
+	noteCommittedProjectionPaths(data)
 	if s.lastGoodPath == "" {
 		return
 	}
@@ -633,6 +637,10 @@ func (s *CaddyService) persistLastGoodLocked(data []byte) {
 	if err := syncParentDir(s.lastGoodPath); err != nil {
 		Logf("error", "last-known-good: sync parent dir failed: %v", err)
 	}
+	// last-good 与内存盘投影的启动快照成对落盘：启动时 entrypoint 先把快照解回内存盘，
+	// 再回放 last-good（见 lazysoft_projection_snapshot.go）。这里是 last-good 的唯一
+	// 写入点，快照因此恒与一份已提交配置对应。
+	persistSealedProjectionSnapshot()
 }
 
 // ApplyLastKnownGood 读取并原样应用最后一次成功下发的配置（启动兜底）。
@@ -2198,6 +2206,9 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 		}
 		return map[string]interface{}{caddyConfigGenerationErrorKey: err.Error()}
 	}
+	// 商业地址库的降级说明与投影落点按「本次渲染是否真的引用/供出了它」来定：全量渲染
+	// 从这里开始，两个标记随之复位，名单装载路径重新置位。
+	ResetCommercialRenderStateForRender()
 
 	type lbRule struct {
 		CaddyID                       string
@@ -3289,8 +3300,8 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 		"apps":    apps,
 		"logging": logging,
 	}
-	if trustedProxyDegraded != "" {
-		conf[caddyConfigDegradationKey] = trustedProxyDegraded
+	if degraded := joinRenderDegradation(trustedProxyDegraded, commercialStorageDegradation()); degraded != "" {
+		conf[caddyConfigDegradationKey] = degraded
 	}
 	if filesSnapshot != nil {
 		conf[caddyCertFilesSnapshotKey] = filesSnapshot
@@ -5565,6 +5576,13 @@ func (s *CaddyService) refreshIPListProjectionsInLock(store caddyConfigStore) (I
 	// recordCaddyApplyResult(nil)；DB 视图直接持久化。
 	_, inTx := store.(*sql.Tx)
 	applyRenderDegradationState(config, !inTx)
+	// 热路径收敛不写 last-good：内存盘投影的启动快照要在这里跟着刷新（投影变过才写），
+	// 否则只走热路径的系统上快照会停在上一份 last-good 那一刻（见
+	// lazysoft_projection_snapshot.go）。事务视图（未提交）不写——提交成功后由
+	// handlers 的收尾调用 FlushSealedProjectionSnapshot 补上，回滚则由回滚重渲染刷新。
+	if !inTx {
+		persistSealedProjectionSnapshot()
+	}
 	return ProjectionConverged, nil
 }
 
@@ -5605,6 +5623,8 @@ func (s *CaddyService) RollbackIPListProjectionsToCommittedInLock() {
 	}
 	// 投影写盘与证书物化发生在生成期；配置图就地丢弃——本方法只消费副作用，
 	// 不做运行配置比对、零 /load（拒绝语义：运行配置本就未被改动）。
+	// 内存盘投影刚被回写成已提交内容：启动快照随之刷新，不能停在被拒的那一版。
+	persistSealedProjectionSnapshot()
 }
 
 // RestoreRuntimeToCommittedInLock 是提交失败分支的运行配置恢复

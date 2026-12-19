@@ -91,9 +91,16 @@ var testOnlyEntryList = map[string]bool{
 	"ResetThreatUpdateManagerForTest":         true,
 	"OverrideThreatWafDirForTest":             true,
 	"OverrideWafLivePathsForTest":             true,
-	"SetIP2RegionLiveProvincesForTest":        true,
-	"SetSecurityLibsDirsForTest":              true,
-	"SetClusterSlaveNodeLimitForTest":         true,
+	// 商业地址库存储前提的跨包测试缝（handlers 接口测试造密文信封、强制内存盘
+	// 就绪/未就绪；宿主在 iplistfile.go，带 //testseam: 标记）。
+	"WriteCommercialTierSealedForTest":        true,
+	"OverrideCommercialAddressStorageForTest": true,
+	// 分级缓存的同包测试复位方法（宿主是产品类型 commercialTierStore 上的方法，
+	// 带 //testseam: 标记）。
+	"resetForTest":                     true,
+	"SetIP2RegionLiveProvincesForTest": true,
+	"SetSecurityLibsDirsForTest":       true,
+	"SetClusterSlaveNodeLimitForTest":  true,
 	// 生产路径读写的注入钩子/观测计数器（自增/判 nil 点在生产热路径，
 	// 宿主不可迁移；同包或跨包测试观测/注入）。
 	"configDriftCheckForTest":                          true,

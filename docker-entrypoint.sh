@@ -108,6 +108,17 @@ rm -f "$CADDY_STARTUP_REPLAY_DONE"
 
     # 就绪后的恢复动作(重应用 last-good + 写权威修正 trigger)
     reapply_last_good() {
+      # 启动桥:先把上一轮密封保存的名单投影解回内存盘(tmpfs 随容器重启清空),
+      # 再回放 last-good——否则引用商业地址库的名单在面板首次渲染前缺文件,
+      # 同一份投影里用户自有的拒绝名单一并失效。失败只留痕:回放照常进行,
+      # 缺口由面板首次权威渲染收敛。
+      RESTORE_RC=0
+      RESTORE_OUT=$(/usr/local/bin/lazy-balancer --restore-ram-projections 2>&1) || RESTORE_RC=$?
+      case "$RESTORE_RC:$RESTORE_OUT" in
+        0:*"restored 0 projection"*) ;; # 没有快照（节点未引用商业地址库）：无事可做，不留日志噪音
+        0:*) sup_log "$RESTORE_OUT" ;;
+        *) sup_log "WARN: restore-ram-projections failed (commercial address projections start empty): $RESTORE_OUT" ;;
+      esac
       if [ -s /app/data/last_good_caddy_config.json ]; then
         if wget -q -O /dev/null -T 5 --header="Content-Type: application/json" \
           --post-file=/app/data/last_good_caddy_config.json \

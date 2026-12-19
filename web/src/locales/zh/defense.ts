@@ -91,6 +91,7 @@ export default {
           optionTier1: 'Lazy 地址库（一级）',
           optionTier2: 'Lazy 地址库（二级）',
           optionUnlicensed: '未授权',
+          optionRamDiskMissing: '内存盘未挂载',
           optionNotInstalled: '未更新',
           optionUnavailable: '状态未知',
         },

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
@@ -88,6 +88,8 @@ func TestApplyOfflineIPFeed_writesSystemListsAndRejectsMalformedCIDR(t *testing.
 	setupIsolatedDB(t)
 	restore := OverrideThreatWafDirForTest(t.TempDir())
 	defer restore()
+	useLazySoftContentKeyForTest(t)
+	contentKey := lazySoftTestContentKey()
 
 	snapshot := LazySoftIPFeedSnapshot{
 		Version:    "2026.12.15.offline",
@@ -95,18 +97,18 @@ func TestApplyOfflineIPFeed_writesSystemListsAndRejectsMalformedCIDR(t *testing.
 		Tier1CIDRs: []string{"192.0.2.0/25", "192.0.2.64/26", "203.0.113.0/24"},
 		Tier2CIDRs: []string{"198.51.100.0/24"},
 	}
-	applied, err := ApplyOfflineIPFeed(snapshot)
+	applied, err := ApplyOfflineIPFeed(snapshot, contentKey)
 	if err != nil {
 		t.Fatalf("apply offline feed: %v", err)
 	}
 	if !applied.Tier1Changed || !applied.Tier2Changed || applied.Tier1Count != 2 || applied.Tier2Count != 1 {
 		t.Fatalf("离线快照首次落盘两个分级都应变化（重叠网段归一）: %+v", applied)
 	}
-	// 归一：192.0.2.64/26 落在 192.0.2.0/25 内，被吸收后不再单独成行。
-	raw, err := os.ReadFile(filepath.Join(wafDir, "threat-lazysoft_tier1.iplist"))
-	if err != nil || !strings.Contains(string(raw), "192.0.2.0/25") || !strings.Contains(string(raw), "203.0.113.0/24") || strings.Contains(string(raw), "192.0.2.64/26") {
-		t.Fatalf("一级名单文件内容不符: %q err=%v", raw, err)
+	// 磁盘上只有密文；归一结果（192.0.2.64/26 落在 192.0.2.0/25 内被吸收）经内存读取核对。
+	if _, err := os.Stat(filepath.Join(wafDir, "threat-lazysoft_tier1.iplist")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("名单明文文本文件不得落盘: %v", err)
 	}
+	assertNoPlaintextUnder(t, wafDir, "192.0.2.0/25", "203.0.113.0/24")
 	for _, sl := range db.CommercialSystemLists() {
 		var system int
 		if err := db.DB.QueryRow(`SELECT system FROM security_ip_lists WHERE name=?`, sl.Name).Scan(&system); err != nil || system != 1 {
@@ -118,27 +120,26 @@ func TestApplyOfflineIPFeed_writesSystemListsAndRejectsMalformedCIDR(t *testing.
 		t.Fatalf("离线快照的同步状态未落库: %+v", state)
 	}
 	entries, err := readThreatIplistEntries(db.CommercialSystemLists()[0].Name)
-	if err != nil || len(entries) != 2 {
-		t.Fatalf("渲染层应能按名单名读到离线快照落盘的商业名单: %v %v", entries, err)
+	if err != nil || !slices.Equal(entries, []string{"192.0.2.0/25", "203.0.113.0/24"}) {
+		t.Fatalf("渲染层应能按名单名读到离线快照落盘的商业名单（重叠网段已归一）: %v %v", entries, err)
 	}
 
 	// 畸形网段：整体拒绝，上一次落盘的名单保持不变。
 	broken := snapshot
 	broken.Version = "broken"
 	broken.Tier1CIDRs = []string{"not-a-cidr"}
-	if _, err := ApplyOfflineIPFeed(broken); err == nil {
+	if _, err := ApplyOfflineIPFeed(broken, contentKey); err == nil {
 		t.Fatal("含无法解析网段的离线快照必须被拒绝")
 	}
-	raw, err = os.ReadFile(filepath.Join(wafDir, "threat-lazysoft_tier1.iplist"))
-	if err != nil || !strings.Contains(string(raw), "203.0.113.0/24") {
-		t.Fatalf("被拒绝的快照不得改动已落盘的名单: %q err=%v", raw, err)
+	if entries, err := readThreatIplistEntries(db.CommercialSystemLists()[0].Name); err != nil || !slices.Equal(entries, []string{"192.0.2.0/25", "203.0.113.0/24"}) {
+		t.Fatalf("被拒绝的快照不得改动已落盘的名单: %v %v", entries, err)
 	}
 	if state := readIPFeedStateForTest(t); state.Version != snapshot.Version {
 		t.Fatalf("被拒绝的快照不得改写同步状态: %+v", state)
 	}
 
 	// 相同内容重复应用：零写入。
-	again, err := ApplyOfflineIPFeed(snapshot)
+	again, err := ApplyOfflineIPFeed(snapshot, contentKey)
 	if err != nil {
 		t.Fatalf("re-apply offline feed: %v", err)
 	}
@@ -150,7 +151,7 @@ func TestApplyOfflineIPFeed_writesSystemListsAndRejectsMalformedCIDR(t *testing.
 	empty := snapshot
 	empty.Version = "2026.12.15.empty"
 	empty.Tier1CIDRs, empty.Tier2CIDRs = nil, nil
-	cleared, err := ApplyOfflineIPFeed(empty)
+	cleared, err := ApplyOfflineIPFeed(empty, contentKey)
 	if err != nil {
 		t.Fatalf("apply empty offline feed: %v", err)
 	}

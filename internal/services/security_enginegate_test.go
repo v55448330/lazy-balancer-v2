@@ -9,12 +9,14 @@ package services
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/corazawaf/coraza/v3"
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -480,5 +482,59 @@ func TestEngineGate_customOnlyBodyProcessorThreshold(t *testing.T) {
 	}
 	if strings.Contains(directives, "setvar:tx.inbound_anomaly_score_pl1=+-") {
 		t.Fatalf("负阈值被拼进 setvar: %s", directives)
+	}
+}
+
+// 商业地址库的名单投影只落内存盘子目录：渲染出的 @ipListFast 路径必须仍被同版引擎
+// 接受（算子的路径白名单覆盖该目录），否则引用它的策略在编译阶段被整体拒绝。负对照
+// 用白名单外的同一算子——引擎确实拒绝，证明上面的通过不是无条件放行。
+func TestEngineGate_commercialProjectionOnRAMDiskCompiles(t *testing.T) {
+	resetLicenseRuntimeObservationForTest(t)
+	newWireTestEngine(t)
+	restore := OverrideThreatWafDirForTest(t.TempDir())
+	defer restore()
+	useLazySoftContentKeyForTest(t)
+	feed := sampleIPFeed()
+	if _, err := applyCommercialIPFeed(&feed); err != nil {
+		t.Fatal(err)
+	}
+	var listID int64
+	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=?`, db.CommercialSystemLists()[0].Name).Scan(&listID); err != nil {
+		t.Fatal(err)
+	}
+	result, err := db.DB.Exec(`INSERT INTO security_policies (name,mode,ip_acl_mode,ip_acl_list,ip_acl_enabled,ip_acl_list_refs,enabled)
+		VALUES ('sealed-ref','off','deny','["10.0.0.0/8"]',1,?,1)`, fmtListIDs(listID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	policyID, _ := result.LastInsertId()
+	if _, err := db.DB.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) VALUES ('lb_sealed_ref',?)`, policyID); err != nil {
+		t.Fatal(err)
+	}
+
+	directives := mustDirectives(BuildCorazaDirectives(GetSecurityPolicyForRule("lb_sealed_ref"), nil, "", false, 0, "lb_sealed_ref"))
+	aclPath := ""
+	for _, line := range strings.Split(directives, "\n") {
+		if idx := strings.Index(line, "@ipListFast "); idx >= 0 && strings.Contains(line, "-acl") {
+			aclPath = strings.TrimSpace(line[idx+len("@ipListFast "):])
+		}
+	}
+	if filepath.Dir(aclPath) != sealedIPListDir() {
+		t.Fatalf("引用商业地址库的策略投影必须落在内存盘目录，实际 %q", aclPath)
+	}
+	// 内存盘上的投影同时带着用户自有名单与商业网段；磁盘目录里没有同名明文。
+	content := readRenderedIPList(t, directives, "-acl")
+	if !strings.Contains(content, "10.0.0.0/8") || !strings.Contains(content, "203.0.113.0/24") {
+		t.Fatalf("内存盘投影内容不符: %q", content)
+	}
+	if _, err := os.Stat(filepath.Join(IPListDataDir, filepath.Base(aclPath))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("磁盘投影目录不得出现这份投影的明文: %v", err)
+	}
+	compileForEngineGate(t, directives)
+
+	// 负对照：白名单外的路径，同一算子必须被引擎拒绝。
+	outside := `SecRule REMOTE_ADDR "@ipListFast /etc/lazy-sealed.txt" "id:990731,phase:1,deny"`
+	if _, err := coraza.NewWAF(coraza.NewWAFConfig().WithDirectives(outside)); err == nil {
+		t.Fatal("负对照失败：引擎接受了白名单外的名单路径，上面的通过不构成证据")
 	}
 }

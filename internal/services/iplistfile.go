@@ -156,6 +156,81 @@ func EnsureIPListDir() error {
 	return nil
 }
 
+// ErrIPListRAMDiskMissing 含商业地址库网段的投影无处可写：投影内存盘目录不是内存盘。
+// 这类投影没有「退回磁盘」的降级——商业地址库的明文只进内存盘，否则静态加密在
+// 部署少挂一个 tmpfs 时就静默失效。容器形态由 compose 把该目录挂成 tmpfs。
+var ErrIPListRAMDiskMissing = errors.New("商业地址库的名单投影只能写入内存盘，但内存盘目录不是 tmpfs（容器需把 /app/waf/ip-lists/ram 挂成 tmpfs）")
+
+// sealedIPListDir 含商业地址库网段的策略名单投影的落点：投影目录下的 ram/ 子目录。
+// 放在投影目录内有三个理由——引擎的路径白名单 /app/waf/ 原样覆盖它；磁盘目录的
+// 快照与 GC 只需多扫一个子目录（它们本就跳过子目录项）；内存盘随容器重启清空后
+// 由启动桥按密文快照解回（lazysoft_projection_snapshot.go）。
+func sealedIPListDir() string { return filepath.Join(IPListDataDir, "ram") }
+
+// SealedIPListDir 内存盘投影目录的当前值（启动桥子命令打印落点用）。
+func SealedIPListDir() string { return sealedIPListDir() }
+
+// CommercialAddressBlockedRAMDiskMissing 引用名单不可选的原因标识：有授权、本地也有
+// 数据，但内存盘未挂载。接口原样下发的语言无关标识，展示文案归前端词条。
+const CommercialAddressBlockedRAMDiskMissing = "ram_disk_missing"
+
+// CommercialAddressStorageReady 报告引用商业地址库的存储前提是否就绪：内存盘目录在位
+// 且确实是内存盘。未就绪时含商业网段的名单投影无处可写——界面据此禁用两级名单并
+// 说明原因，而不是让用户保存策略时才看到渲染被拒。
+func CommercialAddressStorageReady() bool {
+	dir := sealedIPListDir()
+	// 目录不存在就建出来再判：挂了 tmpfs 时它只是挂载点下的一个空目录；没挂 tmpfs
+	// 时建出来的是磁盘上的普通目录，判定如实为「未就绪」。
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false
+	}
+	return dirIsMemoryBacked(dir)
+}
+
+// testseam: 跨包测试缝（handlers 测试经它在 waf 目录造出商业分级的密文信封，钉住
+// installed / blocked_reason 口径）；生产不调用。
+func WriteCommercialTierSealedForTest(source string, plaintext, contentKey []byte) error {
+	return writeCommercialTierSealed(source, strings.Split(strings.TrimSpace(string(plaintext)), "\n"), contentKey)
+}
+
+// testseam: 跨包测试缝（handlers 接口测试消费）：强制「引用商业地址库的存储前提」为
+// 就绪或未就绪，返回还原闭包；就绪形态在临时目录里造出内存盘目录。生产不调用。
+func OverrideCommercialAddressStorageForTest(ready bool) (restore func()) {
+	previousDir, previousCheck := IPListDataDir, dirIsMemoryBacked
+	if ready {
+		root, err := os.MkdirTemp("", "lb-sealed-storage-")
+		if err != nil {
+			panic(err)
+		}
+		if err := os.MkdirAll(filepath.Join(root, "ram"), 0o755); err != nil {
+			panic(err)
+		}
+		IPListDataDir = root
+	}
+	dirIsMemoryBacked = func(string) bool { return ready }
+	return func() {
+		if ready {
+			_ = os.RemoveAll(IPListDataDir)
+		}
+		IPListDataDir, dirIsMemoryBacked = previousDir, previousCheck
+	}
+}
+
+// ipListProjectionDirs 投影可能落盘的全部目录：磁盘目录在前，内存盘目录在后。
+func ipListProjectionDirs() []string { return []string{IPListDataDir, sealedIPListDir()} }
+
+// ensureSealedIPListDir 建出内存盘目录并确认它真的是内存盘。
+func ensureSealedIPListDir() error {
+	dir := sealedIPListDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("创建名单投影内存盘目录 %s 失败: %w", dir, err)
+	}
+	if !dirIsMemoryBacked(dir) {
+		return fmt.Errorf("%w：%s", ErrIPListRAMDiskMissing, dir)
+	}
+	return nil
+}
+
 // writeIPListFile 把聚合后的名单原子写入稳定命名文件（<scope>.txt——scope
 // 字符串本身即投影实例身份：策略 id/并集描述符；名单改名/内容变化都不改变
 // 文件名，2026-10-15 热路径改造取代旧内容寻址 scope-sha256[:12].txt），返回
@@ -291,7 +366,22 @@ func writeIPListFile(scope string, merged []string) (string, error) {
 		}
 	}
 	name := scope + ".txt"
-	path := filepath.Join(IPListDataDir, name)
+	dir := IPListDataDir
+	// 含商业地址库网段的投影只进内存盘（见 sealedIPListDir）。落点由内容判定而不靠
+	// 调用方传参：这里是全部投影写入口的唯一咽喉，任何调用路径产出的商业网段都
+	// 逃不到磁盘上。落点一变，配置里的 @ipListFast 路径随之变化，热路径的逐字节
+	// 比对自会回退全量收敛，不会出现「写到了运行配置不引用的路径」。
+	// 「供出过商业条目」是第二个必要条件：商业条目进不了渲染时（未授权、内存盘未
+	// 挂载），落在商业网段内的只会是用户自己的数据——没挂内存盘的节点也必须能把
+	// 这类投影照常写进磁盘，否则整份配置被拒。标记在失权发生于渲染中途时保持到
+	// 本轮结束，已装载的商业条目不会因此漏到磁盘。
+	if ipListScopeSealed(scope, merged) && commercialContentServed.Load() {
+		if err := ensureSealedIPListDir(); err != nil {
+			return "", err
+		}
+		dir = sealedIPListDir()
+	}
+	path := filepath.Join(dir, name)
 	noteIPListRenderRef(path)
 	// memo 快路：同输入指纹 + 文件落盘态一致 → 跳过聚合与读回。
 	inputHash := ipListInputHash(merged)
@@ -364,6 +454,9 @@ func writeIPListFile(scope string, merged []string) (string, error) {
 	if err := writeFileAtomicSynced(path, []byte(content), 0o644); err != nil {
 		return "", fmt.Errorf("原子替换 IP 名单文件失败 %s: %w", name, err)
 	}
+	if dir == sealedIPListDir() {
+		noteSealedProjectionsChanged()
+	}
 	recordMemo()
 	return path, nil
 }
@@ -382,26 +475,29 @@ type IPListProjectionSnapshot struct {
 func SnapshotIPListProjections() (IPListProjectionSnapshot, error) {
 	created := beginIPListProjectionPass()
 	snapshot := IPListProjectionSnapshot{files: map[string][]byte{}, created: created}
-	entries, err := os.ReadDir(IPListDataDir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			// 首次保存：目录尚未创建＝没有任何在役投影可回滚。
-			return snapshot, nil
-		}
-		EndIPListProjectionPass()
-		return IPListProjectionSnapshot{}, fmt.Errorf("读取 IP 名单投影目录 %s: %w", IPListDataDir, err)
-	}
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".txt") {
-			continue
-		}
-		path := filepath.Join(IPListDataDir, entry.Name())
-		data, rerr := os.ReadFile(path)
-		if rerr != nil {
+	// 磁盘目录与内存盘目录都在快照内：内存盘上的投影同样会被本轮渲染原地改写。
+	for _, dir := range ipListProjectionDirs() {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				// 目录尚未创建＝该目录没有任何在役投影可回滚。
+				continue
+			}
 			EndIPListProjectionPass()
-			return IPListProjectionSnapshot{}, fmt.Errorf("读取 IP 名单投影 %s: %w", path, rerr)
+			return IPListProjectionSnapshot{}, fmt.Errorf("读取 IP 名单投影目录 %s: %w", dir, err)
 		}
-		snapshot.files[path] = data
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".txt") {
+				continue
+			}
+			path := filepath.Join(dir, entry.Name())
+			data, rerr := os.ReadFile(path)
+			if rerr != nil {
+				EndIPListProjectionPass()
+				return IPListProjectionSnapshot{}, fmt.Errorf("读取 IP 名单投影 %s: %w", path, rerr)
+			}
+			snapshot.files[path] = data
+		}
 	}
 	return snapshot, nil
 }
@@ -439,8 +535,19 @@ func RestoreIPListProjections(snapshot IPListProjectionSnapshot) error {
 		if current, rerr := os.ReadFile(path); rerr == nil && bytes.Equal(current, data) {
 			continue
 		}
+		if filepath.Dir(path) == sealedIPListDir() {
+			// 内存盘随容器重启清空：回写前重建目录，且不得借回写之名落到磁盘。
+			if err := ensureSealedIPListDir(); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+		}
 		if werr := writeFileAtomicSynced(path, data, 0o644); werr != nil {
 			errs = append(errs, fmt.Errorf("回写投影 %s: %w", path, werr))
+			continue
+		}
+		if filepath.Dir(path) == sealedIPListDir() {
+			noteSealedProjectionsChanged()
 		}
 	}
 	if len(deleted) > 0 {
@@ -565,11 +672,6 @@ func maybeGCStaleIPListFiles() {
 // 数据卷，旧实例持有旧引用集，可能继续引用/重写本进程已判孤儿的文件，24h
 // 超龄门槛是对该窗口的缓冲突界（正确部署形态=串行替换，不双跑）。
 func gcStaleIPListFiles(now time.Time, maxAge time.Duration) (removed int) {
-	entries, err := os.ReadDir(IPListDataDir)
-	if err != nil {
-		Logf("warn", "IP 名单 GC: 读取目录 %s 失败: %v", IPListDataDir, err)
-		return 0
-	}
 	ipListRenderRefs.Lock()
 	refs := make(map[string]time.Time, len(ipListRenderRefs.lastRef))
 	for p, ts := range ipListRenderRefs.lastRef {
@@ -577,38 +679,51 @@ func gcStaleIPListFiles(now time.Time, maxAge time.Duration) (removed int) {
 	}
 	ipListRenderRefs.Unlock()
 	var deleted []string
-	for _, entry := range entries {
-		if entry.IsDir() || !ipListProjectedFileName.MatchString(entry.Name()) {
+	// 磁盘目录与内存盘目录同一套差集规则：内存盘上的孤儿同样要回收（它占的是内存）。
+	for _, dir := range ipListProjectionDirs() {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				Logf("warn", "IP 名单 GC: 读取目录 %s 失败: %v", dir, err)
+			}
 			continue
 		}
-		full := filepath.Join(IPListDataDir, entry.Name())
-		if ts, ok := refs[full]; ok && now.Sub(ts) < maxAge {
-			continue // 近期渲染仍在引用
+		for _, entry := range entries {
+			if entry.IsDir() || !ipListProjectedFileName.MatchString(entry.Name()) {
+				continue
+			}
+			full := filepath.Join(dir, entry.Name())
+			if ts, ok := refs[full]; ok && now.Sub(ts) < maxAge {
+				continue // 近期渲染仍在引用
+			}
+			info, err := entry.Info()
+			if err != nil || now.Sub(info.ModTime()) < maxAge {
+				continue // 重载窗口保护：新文件不删
+			}
+			if err := os.Remove(full); err != nil {
+				Logf("warn", "IP 名单 GC: 删除超龄未引用名单文件 %s 失败: %v", full, err)
+				continue
+			}
+			deleted = append(deleted, full)
+			if dir == sealedIPListDir() {
+				noteSealedProjectionsChanged()
+			}
 		}
-		info, err := entry.Info()
-		if err != nil || now.Sub(info.ModTime()) < maxAge {
-			continue // 重载窗口保护：新文件不删
-		}
-		if err := os.Remove(full); err != nil {
-			Logf("warn", "IP 名单 GC: 删除超龄未引用名单文件 %s 失败: %v", full, err)
-			continue
-		}
-		deleted = append(deleted, full)
-	}
-	// 顺带清理超龄崩溃残留的投影临时文件（atomicfile 半截 .tmp 无引用语义，
-	// 超龄即可删；在役写入的 .tmp 恒新鲜，不受影响）。
-	for _, entry := range entries {
-		// 名字形态门——只回收本模块 atomicfile 产物，无关 .tmp 不碰。
-		if entry.IsDir() || !ipListTempFileName.MatchString(entry.Name()) {
-			continue
-		}
-		tmpFull := filepath.Join(IPListDataDir, entry.Name())
-		info, err := entry.Info()
-		if err != nil || now.Sub(info.ModTime()) < maxAge {
-			continue
-		}
-		if err := os.Remove(tmpFull); err == nil {
-			deleted = append(deleted, tmpFull)
+		// 顺带清理超龄崩溃残留的投影临时文件（atomicfile 半截 .tmp 无引用语义，
+		// 超龄即可删；在役写入的 .tmp 恒新鲜，不受影响）。
+		for _, entry := range entries {
+			// 名字形态门——只回收本模块 atomicfile 产物，无关 .tmp 不碰。
+			if entry.IsDir() || !ipListTempFileName.MatchString(entry.Name()) {
+				continue
+			}
+			tmpFull := filepath.Join(dir, entry.Name())
+			info, err := entry.Info()
+			if err != nil || now.Sub(info.ModTime()) < maxAge {
+				continue
+			}
+			if err := os.Remove(tmpFull); err == nil {
+				deleted = append(deleted, tmpFull)
+			}
 		}
 	}
 	if len(deleted) > 0 {

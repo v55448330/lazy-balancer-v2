@@ -60,6 +60,9 @@ func runMain(args []string, healthcheck func() int, serve func() error) int {
 	if healthcheckRequested(args) {
 		return healthcheck()
 	}
+	if restoreProjectionsRequested(args) {
+		return runRestoreProjections(args)
+	}
 	if err := serve(); err != nil {
 		var startupFailure *startupError
 		if errors.As(err, &startupFailure) {
@@ -372,6 +375,12 @@ func run() error {
 	// 云端任务族（专业版）的宿主接线：云端源与清单签名公钥、云端管理指令在
 	// 宿主侧的落点（重载/重启/快照）、规则包更新后的配置重下发。
 	services.ConfigureLazySoftCloud(cfg.LazySoftCloudURL, cfg.LazySoftPublicKeyB64)
+	// 商业地址库的启动期对账（见 services/lazysoft_seal_migrate.go）：旧明文分级迁移成
+	// 密文、分级装载进内存、启动快照解回内存盘。必须在上一行之后（重新密封与解快照都要
+	// 取授权声明里的内容密钥，授权验签依赖刚配置的签名公钥）、在首个渲染（下方 BootSync）
+	// 之前——启动渲染被拒回退 last-good、或 entrypoint 未能回放（慢启动）时，引用商业
+	// 地址库的名单同样从第一个请求起就在位。
+	services.ReconcileCommercialAddressStorageAtStartup(cfg.DataDir)
 	services.SetCloudCommandHost(handlers.NewCloudCommandHost(h))
 	services.SetLazySoftReloader(caddyReloader)
 	services.InitThreatUpdateManager()

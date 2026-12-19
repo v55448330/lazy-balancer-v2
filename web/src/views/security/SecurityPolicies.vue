@@ -2233,8 +2233,8 @@ const ensureIpListEntries = async (ids: number[]): Promise<void> => {
 }
 
 // Lazy 地址名单（专业版商业 IP 情报库的两个分级）是内置名单行，直接出现在「引用名单」的
-// 内置分组里，不在策略里单独占一块配置区：有授权且本地已有数据才可选；未授权、未更新或
-// 状态读取失败时禁用，并在选项文字后给出原因（已选引用仍按名单行显示，不丢标签）。
+// 内置分组里，不在策略里单独占一块配置区：有授权、本地已有数据且内存盘在位才可选；未授权、
+// 未更新、内存盘未挂载或状态读取失败时禁用，并在选项文字后给出原因（已选引用仍按名单行显示，不丢标签）。
 const LAZY_ADDRESS_OPTION_KEYS = {
   'default_preset.lazyAddressTier1': 'app.security.policies.lazyAddressRefs.optionTier1',
   'default_preset.lazyAddressTier2': 'app.security.policies.lazyAddressRefs.optionTier2',
@@ -2242,6 +2242,7 @@ const LAZY_ADDRESS_OPTION_KEYS = {
 interface LazyBuiltinThreatListsResponse {
   licensed: boolean
   installed: boolean
+  blocked_reason?: '' | 'ram_disk_missing'
   lists: Array<{ name: string; list_id: number; entry_count: number }>
 }
 const lazyAddressSelectable = ref(false)
@@ -2258,8 +2259,14 @@ const fetchLazyAddressAvailability = async (): Promise<void> => {
     const res = await request.get<APIResponse<LazyBuiltinThreatListsResponse>>('/security/threat-lists/builtin', { silent: true })
     const data = res.data
     if (!data || !Array.isArray(data.lists)) throw new TypeError('missing Lazy builtin lists')
-    lazyAddressSelectable.value = data.licensed === true && data.installed === true
-    lazyAddressUnavailableReason.value = t(data.licensed === true ? 'app.security.policies.lazyAddressRefs.optionNotInstalled' : 'app.security.policies.lazyAddressRefs.optionUnlicensed')
+    lazyAddressSelectable.value = data.licensed === true && data.installed === true && !data.blocked_reason
+    lazyAddressUnavailableReason.value = t(
+      data.licensed !== true
+        ? 'app.security.policies.lazyAddressRefs.optionUnlicensed'
+        : data.blocked_reason === 'ram_disk_missing'
+          ? 'app.security.policies.lazyAddressRefs.optionRamDiskMissing'
+          : 'app.security.policies.lazyAddressRefs.optionNotInstalled',
+    )
   } catch {
     // 读取失败按不可选处理（不伪造可引用）。
     lazyAddressSelectable.value = false

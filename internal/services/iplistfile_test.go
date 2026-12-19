@@ -31,6 +31,9 @@ func TestMain(m *testing.M) {
 	}
 	IPListDataDir = dir
 	wafiplist.AllowedPathPrefix = dir + string(filepath.Separator)
+	// 内存盘判定在开发机不可满足（macOS 没有 tmpfs）：全包按内存盘对待，内存盘
+	// 目录即上面的临时目录的 ram/ 子目录。判定本身由 TestIsTmpfsDir_… 单独覆盖。
+	dirIsMemoryBacked = func(string) bool { return true }
 	code := m.Run()
 	// 全局 Caddy 写锁泄漏会让后续所有配置写/重载永久阻塞；用例收尾后必须
 	// 处于可获取状态（TryLock 成功即证明上一持有者已释放）。

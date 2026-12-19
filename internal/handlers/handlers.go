@@ -164,6 +164,9 @@ func caddyApplyFailureLabel(restoreErr error) string {
 // survive restarts and async paths to stay visible to operators.
 func (h *Handlers) recordCaddyApplyResult(err error) {
 	if err == nil {
+		// 事务视图的投影热路径不写启动快照（未提交内容不得进入快照）：提交成功后在这里
+		// 补上，内存盘投影没变则无事可做（见 services/lazysoft_projection_snapshot.go）。
+		services.FlushSealedProjectionSnapshot()
 		// 渲染降级（如受信代理设置读取失败按未启用渲染）已随
 		// 配置成功应用——降级不是应用失败，横幅不得被成功清除吞掉。事务内
 		// apply 不写主库（避免与未提交事务争写锁），由本函数在 commit 后落库；

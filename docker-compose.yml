@@ -69,6 +69,11 @@ services:
       - ./waf:/app/waf
       # 自动备份落盘目录（v2.3.x，仅主节点调度写入；测试环境两容器共享目录无竞争）
       - ./backup:/app/backup
+    tmpfs:
+      # 商业地址库（Lazy 地址库）引用面：磁盘上只保存该库的密文，引用它的策略名单
+      # 投影只驻这块内存盘。缺少此挂载时该库在策略里不可选（不会退回明文落盘）；
+      # 引用规模大、投影写满时可调大 size。
+      - /app/waf/ip-lists/ram:size=128m,mode=0755
     environment:
       - NODE_NAME=master
       - LOG_FILE=/app/logs/lazy-balancer.log
@@ -105,6 +110,9 @@ services:
       - ./waf-slave:/app/waf
       # 与主节点共享备份目录：从节点不调度写入，仅目录存在以保配置路径一致
       - ./backup:/app/backup
+    tmpfs:
+      # 同主节点：从节点各自渲染策略名单，商业地址库的投影同样只驻内存盘。
+      - /app/waf/ip-lists/ram:size=128m,mode=0755
     environment:
       - NODE_NAME=slave-test
       - LOG_FILE=/app/logs/lazy-balancer.log

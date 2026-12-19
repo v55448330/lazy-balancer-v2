@@ -31,6 +31,7 @@ docker run -d --name lazy-balancer --network host \
   -v $(pwd)/data:/app/data -v $(pwd)/certs:/app/certs \
   -v $(pwd)/logs:/app/logs -v $(pwd)/waf:/app/waf \
   -v $(pwd)/backup:/app/backup \
+  --tmpfs /app/waf/ip-lists/ram:size=128m,mode=0755 \
   v55448330/lazy-balancer-v2:latest
 ```
 
@@ -47,6 +48,7 @@ docker run -d --name lazy-balancer \
   -v lb-data:/app/data -v $(pwd)/certs:/app/certs \
   -v $(pwd)/logs:/app/logs -v $(pwd)/waf:/app/waf \
   -v $(pwd)/backup:/app/backup \
+  --tmpfs /app/waf/ip-lists/ram:size=128m,mode=0755 \
   v55448330/lazy-balancer-v2:latest
 ```
 
@@ -56,7 +58,7 @@ docker run -d --name lazy-balancer \
 
 > **停止宽限期**：面板的优雅关停链最多花 25 秒（在途 HTTP 请求、Caddy 排水、任务排空与日志刷盘）。Docker 默认停止宽限只有 10 秒，第 10 秒即 SIGKILL，故 `docker run` 示例带 `--stop-timeout 30`（compose 已内置 `stop_grace_period: 30s`）；自行编排（systemd/Swarm/k8s）时请保证停止宽限 ≥25 秒。
 
-挂载说明:`/app/data` 数据库、配置与 IP 归属地库(必选——IP2Region xdb 实际位于 `/app/data/ip2region.xdb`,随数据卷持久化)、`/app/certs` 证书与私钥(必选)、`/app/backup` 自动备份落盘目录(必选——不挂载则容器重建后备份文件丢失)、`/app/logs` 日志(推荐)、`/app/waf` WAF/CRS 规则库(推荐)。
+挂载说明:`/app/data` 数据库、配置与 IP 归属地库(必选——IP2Region xdb 实际位于 `/app/data/ip2region.xdb`,随数据卷持久化)、`/app/certs` 证书与私钥(必选)、`/app/backup` 自动备份落盘目录(必选——不挂载则容器重建后备份文件丢失)、`/app/logs` 日志(推荐)、`/app/waf` WAF/CRS 规则库(推荐)、`/app/waf/ip-lists/ram` 内存盘(专业版引用 Lazy 地址库时必选——磁盘上只保存该库的密文，引用它的策略名单只驻内存盘；不挂载时该库在策略里不可选，已引用它的策略里这份名单暂按空集生效并在面板给出提示，不会退回明文落盘，挂载后自动恢复；引用规模大时可调大 `size`)。
 
 > host 网络模式仅推荐在 Linux 宿主使用。Docker Desktop 的 host 网络支持依版本/设置而异，请用上面的 `-p` 命令，并将 `/app/data` 放在 named volume(`lb-data`)；bind mount 经 FUSE 共享层有 SQLite WAL 丢页风险(Linux 宿主 bind mount 无此问题)。仓库 `docker-compose.yml` 的主节点固定 host 网络，仅适用于 Linux 开发/部署场景。
 

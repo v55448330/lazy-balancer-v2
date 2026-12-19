@@ -316,6 +316,17 @@ func SlaveNodeLimit() int { return currentProvider().SlaveNodeLimit() }
 // Fingerprint 本机机器指纹，社区构建为空。
 func Fingerprint() string { return currentProvider().Fingerprint() }
 
+// CommercialContentKey 授权声明携带的商业内容密钥（32 字节）：商业规则包与商业地址库
+// 静态加密共用的密钥根，随签名授权下发。只有当前授权含 commercial_ip 能力时提供方才
+// 给出它；未接入提供方、未激活或声明不带密钥时返回 nil——调用方据此拒绝任何需要
+// 密封的写入，不得退回明文落盘。旧提供方与测试替身不实现该扩展时恒为 nil。
+func CommercialContentKey() []byte {
+	if p, ok := currentProvider().(interface{ CommercialContentKey() []byte }); ok {
+		return p.CommercialContentKey()
+	}
+	return nil
+}
+
 // Activate 应用一次在线激活应答。
 func Activate(activation json.RawMessage) (Status, error) {
 	return currentProvider().Activate(activation)

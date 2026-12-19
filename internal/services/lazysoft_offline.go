@@ -45,9 +45,8 @@ type LazySoftIPFeedSnapshot struct {
 	Tier2CIDRs []string
 }
 
-// ApplyOfflineIPFeed 把离线授权包里的商业 IP 情报库落成两个内置只读名单，与在线同步走
-// 同一落盘路径（断网节点没有在线同步，离线包是它拿到名单的唯一途径）。网段先逐个
-// 校验：任何一个解析不了都整体拒绝，不出半份名单，也不改动上一次落盘的内容。
+// ValidateOfflineIPFeed 校验离线授权包里的商业 IP 情报库快照：任何一个网段解析不了都
+// 整体拒绝，不出半份名单。
 func ValidateOfflineIPFeed(snapshot LazySoftIPFeedSnapshot) error {
 	if strings.TrimSpace(snapshot.Version) == "" {
 		return errors.New("离线商业 IP 情报库缺少版本号")
@@ -65,8 +64,16 @@ func ValidateOfflineIPFeed(snapshot LazySoftIPFeedSnapshot) error {
 	return nil
 }
 
-func ApplyOfflineIPFeed(snapshot LazySoftIPFeedSnapshot) (IPFeedApplyResult, error) {
+// ApplyOfflineIPFeed 把离线授权包里的商业 IP 情报库落成两个内置只读名单，与在线同步走
+// 同一落盘路径（断网节点没有在线同步，离线包是它拿到名单的唯一途径），不改动上一次
+// 落盘的内容除非本次全部成功。contentKey 是归档授权里携带的商业内容密钥（导入方已
+// 验签归档）：名单以密文落盘，而此刻导入尚未提交、运行期授权仍是导入前的那一份，
+// 密钥必须由调用方带入。
+func ApplyOfflineIPFeed(snapshot LazySoftIPFeedSnapshot, contentKey []byte) (IPFeedApplyResult, error) {
 	if err := ValidateOfflineIPFeed(snapshot); err != nil {
+		return IPFeedApplyResult{}, err
+	}
+	if err := validateCommercialContentKey(contentKey); err != nil {
 		return IPFeedApplyResult{}, err
 	}
 	return applyOfflineIPFeedAtomic(&CommercialIPFeed{
@@ -75,7 +82,7 @@ func ApplyOfflineIPFeed(snapshot LazySoftIPFeedSnapshot) (IPFeedApplyResult, err
 		Tier1CIDRs:  snapshot.Tier1CIDRs,
 		Tier2CIDRs:  snapshot.Tier2CIDRs,
 		SHA256:      offlineIPFeedDigest(snapshot),
-	})
+	}, contentKey)
 }
 
 // offlineIPFeedDigest 离线快照没有自己的签名，内容摘要按网段集合计算（与顺序无关），

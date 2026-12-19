@@ -31,6 +31,7 @@ docker run -d --name lazy-balancer --network host \
   -v $(pwd)/data:/app/data -v $(pwd)/certs:/app/certs \
   -v $(pwd)/logs:/app/logs -v $(pwd)/waf:/app/waf \
   -v $(pwd)/backup:/app/backup \
+  --tmpfs /app/waf/ip-lists/ram:size=128m,mode=0755 \
   v55448330/lazy-balancer-v2:latest
 ```
 
@@ -47,6 +48,7 @@ docker run -d --name lazy-balancer \
   -v lb-data:/app/data -v $(pwd)/certs:/app/certs \
   -v $(pwd)/logs:/app/logs -v $(pwd)/waf:/app/waf \
   -v $(pwd)/backup:/app/backup \
+  --tmpfs /app/waf/ip-lists/ram:size=128m,mode=0755 \
   v55448330/lazy-balancer-v2:latest
 ```
 
@@ -56,7 +58,7 @@ docker run -d --name lazy-balancer \
 
 > **Stop grace period**: the graceful shutdown chain can take up to 25 seconds (in-flight HTTP requests, Caddy draining, task draining, log flush). Docker's default stop grace period is only 10 seconds, after which the container is SIGKILLed — that is why the `docker run` examples pass `--stop-timeout 30` (the compose file already sets `stop_grace_period: 30s`). When using another orchestrator (systemd/Swarm/k8s), keep the stop grace period ≥25 seconds.
 
-Mounts: `/app/data` database, config and IP geolocation data (required — the IP2Region xdb lives at `/app/data/ip2region.xdb` and persists with the data volume), `/app/certs` certificates and private keys (required), `/app/backup` auto-backup output directory (required — without it, backup files are lost when the container is recreated), `/app/logs` logs (recommended), `/app/waf` WAF/CRS rule sets (recommended).
+Mounts: `/app/data` database, config and IP geolocation data (required — the IP2Region xdb lives at `/app/data/ip2region.xdb` and persists with the data volume), `/app/certs` certificates and private keys (required), `/app/backup` auto-backup output directory (required — without it, backup files are lost when the container is recreated), `/app/logs` logs (recommended), `/app/waf` WAF/CRS rule sets (recommended), `/app/waf/ip-lists/ram` RAM disk (required to reference the Lazy address library in the Pro edition — only the encrypted form of that library is stored on disk, and the policy lists that reference it live in RAM only; without this mount the library cannot be selected in policies, policies that already reference it render that list as empty with a notice in the panel, and nothing falls back to plaintext on disk — it recovers automatically once the mount is in place; raise `size` for large deployments).
 
 > Host networking is recommended on Linux hosts only. Docker Desktop support for host networking varies by version/settings — use the `-p` command above and keep `/app/data` on the named volume (`lb-data`); bind mounts go through the FUSE sharing layer and risk SQLite WAL page loss (bind mounts on Linux hosts are unaffected). The repository `docker-compose.yml` pins the primary node to host networking and is intended for Linux development/deployment only.
 
