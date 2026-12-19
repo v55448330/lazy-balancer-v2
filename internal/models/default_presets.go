@@ -65,8 +65,8 @@ var DefaultCatalogPresetIdentities = []DefaultCatalogPresetIdentity{
 	{"自动封禁名单", DefaultCatalogPresetKindSystemList, "default_preset.systemAutoban"},
 	// Lazy 地址库（商业 IP 情报库的两个分级，云端签名下发；security_ip_lists，
 	// system=1；名单行在首次成功同步时创建；名字=商业名单种子产出）
-	{"LazySoft 托管威胁情报库（一级）", DefaultCatalogPresetKindSystemList, "default_preset.lazyAddressTier1"},
-	{"LazySoft 托管威胁情报库（二级）", DefaultCatalogPresetKindSystemList, "default_preset.lazyAddressTier2"},
+	{"Lazy 地址库（一级）", DefaultCatalogPresetKindSystemList, "default_preset.lazyAddressTier1"},
+	{"Lazy 地址库（二级）", DefaultCatalogPresetKindSystemList, "default_preset.lazyAddressTier2"},
 	// 云端集中纳管下发的名单（security_ip_lists，system=1；策略 refs "sys:<名>"）
 	{"云端下发黑名单", DefaultCatalogPresetKindCloudList, "default_preset.cloudBlacklist"},
 	{"云端下发白名单", DefaultCatalogPresetKindCloudList, "default_preset.cloudWhitelist"},

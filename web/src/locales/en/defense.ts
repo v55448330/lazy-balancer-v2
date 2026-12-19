@@ -5,7 +5,7 @@ export default {
       managedDefenseUpdate: 'Lazy threat library update',
     },
     taskDesc: {
-      managedDefenseUpdate: 'Coordinates Lazy rule and address libraries every 6 hours only after explicit scheduling; retains stable versions, errors and last-known-good per content type',
+      managedDefenseUpdate: 'Coordinates Lazy rule and address libraries on the update schedule; does not run while both automatic update switches are off; retains stable versions, errors and last-known-good per content type',
     },
     views: {
       secRules: {
@@ -23,15 +23,11 @@ export default {
           managedPackageVersion: 'Package version',
           managedLastUpdate: 'Last updated',
           managedDialogSubtitle: 'Review the Lazy threat library shared schedule, package version, content summaries and task logs, or update now',
-          managedScheduleTitle: 'Shared automatic updates',
-          managedScheduleHint: 'This switch controls both Lazy rule and address libraries. They share the Lazy threat library update task and have no independent schedules',
-          managedAutoUpdateOffConfirm: 'When disabled, neither Lazy rule nor address libraries will update automatically every 6 hours. You can still update immediately from update details.',
-          managedSourceAutoUpdateOffConfirm: 'When disabled, {name} will no longer update automatically every 6 hours. The other source and shared task keep their settings, and Update now remains available.',
+          managedAutoUpdateOffConfirm: 'When disabled, neither Lazy rule nor address libraries will update automatically on the update schedule. You can still update immediately from update details.',
+          managedSourceAutoUpdateOffConfirm: 'When disabled, {name} will no longer update automatically on the update schedule. The other source and shared task keep their settings, and Update now remains available.',
           managedSourceAutoUpdateAria: '{name} automatic updates',
-          managedIntervalLabel: 'Update interval',
-          managedIntervalValue: 'Fixed at every 6 hours',
-          managedNextRun: 'Next run',
           managedTaskStatus: 'Task status',
+          managedStatusTitle: 'Update status',
           managedContentStatus: 'Content status',
           managedContentLoading: 'Loading managed content versions and status',
           managedContentLoadFailed: 'Managed content could not be loaded, so installed versions are unknown. Retry later',

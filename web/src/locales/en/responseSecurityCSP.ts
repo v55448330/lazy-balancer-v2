@@ -3,6 +3,7 @@ const responseSecurityCSP = {
   modeOff: 'Unmanaged',
   modeReportOnly: 'Report only',
   modeEnforce: 'Enforce',
+  enforceLabel: 'Enforcement',
   offNote: 'Unmanaged: do not set or remove CSP response headers; preserve upstream values.',
   reportNote: 'Report only: send Content-Security-Policy-Report-Only to report violations without blocking; upstream enforced CSP is not removed.',
   enforceNote: 'Enforce: send Content-Security-Policy and apply its restrictions; upstream Report-Only is not removed.',

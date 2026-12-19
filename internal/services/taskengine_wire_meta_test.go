@@ -252,9 +252,10 @@ func TestTaskEngineWire_PeriodicIntervalAndScheduledSlotPresent(t *testing.T) {
 		"notification-delivery-retention": 86400, "notification-apikey-expiry": 86400,
 		"cert-scan": 21600, "cert-manual-poll": 600,
 		"cert-waiting-ca": 30, "autoban": 60,
-		// 云端任务族（专业版）：情报库/规则包/版本检查 6h，众包上报 10min，
-		// 规则命中统计与云备份每天一次（云备份间隔取设置，默认 24h）。
-		"rule-pack-update": 21600, "release-check": 21600,
+		// 云端任务族（专业版）：版本检查 6h，众包上报 10min，规则命中统计与云备份
+		// 每天一次（云备份间隔取设置，默认 24h）；托管内容更新 rule-pack-update
+		// 已是定时任务（星期 + 时间排程），不在本表。
+		"release-check":          21600,
 		"crowd-telemetry-report": 600,
 		"rule-stats-report":      86400,
 		"cloud-backup":           86400,

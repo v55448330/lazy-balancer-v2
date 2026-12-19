@@ -1668,6 +1668,9 @@ export const formatDurationUs = (us: number | undefined): string => {
 // 选择共用同一组选项。
 export const IP_LIST_CATEGORIES = ['搜索引擎爬虫', 'CDN 节点', '云服务商', '办公网络', '数据中心', '可信地址', '恶意 IP', '其他'] as const
 
+/** 搜索引擎爬虫名单的类别值：与后端播种值（crawler_snapshot.go 写入的 category）逐字一致。引用名单分组据此把爬虫名单与威胁名单分开。 */
+export const CRAWLER_LIST_CATEGORY = '搜索引擎爬虫'
+
 // triggerStageFamily 触发 id→阶段族归类（收敛：TriggerDetailDialog kind 与
 // SecurityEvents stageCategory 的平行实现统一改引本函数）。
 //

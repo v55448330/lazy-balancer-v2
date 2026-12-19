@@ -1073,6 +1073,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.GET("/license/crowd-consent", h.LicenseCrowdConsent)
 				admin.POST("/license/sync", h.LicenseSync)
 				admin.PUT("/license/managed-defense/auto-update", h.LicenseManagedDefenseAutoUpdate)
+				admin.PUT("/license/managed-defense/schedule", h.LicenseManagedDefenseSchedule)
 
 				// Cloud backup (professional edition): the node encrypts the
 				// export before upload; restore decrypts locally and reuses the

@@ -105,6 +105,31 @@ test('Lazy 更新弹框与威胁情报库弹框同构：来源表居首、无条
   // 5) 来源表之前不得再有 FormRow 分区（调度/状态收成表下的一行紧凑元信息）。
   const beforeTable = dialog.slice(0, dialog.indexOf('<el-table :data="managedContentRows"'))
   assert.doesNotMatch(beforeTable, /<FormRow\b/, '来源表之前不得有 FormRow 分区')
+  // 5b) 调度形态同构：来源表之后、日志区之前是共享的定时更新编辑器（星期 + 时间），
+  //     与威胁情报库弹框位置一致；不得再出现「固定间隔」文字或独立的调度开关行。
+  // 参照弹框：来源表 → 定时更新 → 日志。Lazy 弹框的来源表不带「上次/下次更新」列
+  // （列宽须与参照逐一相等），另有一个「更新状态」分区；要求参照序列按相对顺序
+  // 出现在 Lazy 弹框中（不得调序、不得缺项），额外分区只允许插在定时更新与日志之间。
+  const order = sectionOrder(dialog)
+  const referenceOrder = sectionOrder(reference)
+  // 参照序列的种类骨架（去重相邻重复）须作为有序子序列出现在 Lazy 弹框里。
+  const skeleton = (kinds: string[]): string[] => kinds.filter((kind, index) => kind !== kinds[index - 1])
+  const want = skeleton(referenceOrder)
+  let cursor = 0
+  for (const kind of order) if (kind === want[cursor]) cursor += 1
+  assert.equal(cursor, want.length, `分区相对顺序须与威胁情报库弹框一致：${JSON.stringify(order)} 须含有序子序列 ${JSON.stringify(want)}`)
+  const scheduleAt = order.indexOf('RuleLibScheduleEditor')
+  const logHeaderAt = order.lastIndexOf('DialogSectionHeader')
+  assert.deepEqual(order.slice(scheduleAt + 1, logHeaderAt), ['DialogSectionHeader'], '定时更新与日志之间只允许一个「更新状态」分区')
+  assert.deepEqual(order.slice(logHeaderAt), ['DialogSectionHeader', 'LogToolbarActions', 'LogStorageBar'], '日志分区须是最后一个分区')
+  assert.equal(order[0], 'DialogSectionHeader')
+  assert.equal(order[1], 'el-table', '来源表须是第一个分区')
+  const scheduleEditor = dialog.match(/<RuleLibScheduleEditor\b[^>]*>/)
+  assert.ok(scheduleEditor, '须使用共享的定时更新编辑器（星期 + 时间）')
+  assert.match(scheduleEditor![0], /:days="managedSchedule\.days"/)
+  assert.match(scheduleEditor![0], /:time="managedSchedule\.time"/)
+  assert.match(scheduleEditor![0], /@save="saveManagedSchedule"/)
+  assert.doesNotMatch(dialog, /managedIntervalLabel|managedIntervalValue|managedNextRun/, '不得再出现固定间隔 / 独立的「下次运行」行（由排程编辑器表达）')
   // 6) 与参照弹框同宽的窄列里不得折行/截断：数量列只放数字（实体说明进 title），
   //    版本列只放短日期（完整原始版本进 title）。
   assert.match(table, /<span class="lib-count" :title="row\.count">\{\{ row\.countValue \}\}<\/span>/)
@@ -142,7 +167,7 @@ test('一个任务、一个日志区、一个 footer 立即更新；内容行无
   assert.equal([...dialog.matchAll(/@click="syncManagedDefense"/g)].length, 1)
   assert.equal([...dialog.matchAll(/<LogToolbarActions\b/g)].length, 1)
   assert.equal([...dialog.matchAll(/<div ref="managedDefenseUpdateLogRef"/g)].length, 1)
-  assert.doesNotMatch(dialog, /RuleLibScheduleEditor|schedule_days|schedule_time|RuleExclusionEditor|updateWaf|updateIp|syncWaf|syncIp/)
+  assert.doesNotMatch(dialog, /RuleExclusionEditor|updateWaf|updateIp|syncWaf|syncIp/)
   assert.match(src, /await request\.post\('\/license\/sync'\)/)
   assert.match(src, /`\/system\/tasks\/\$\{MANAGED_DEFENSE_TASK_ID\}\/logs`/)
 })

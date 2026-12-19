@@ -5,7 +5,7 @@ export default {
       managedDefenseUpdate: 'Lazy 威胁库更新',
     },
     taskDesc: {
-      managedDefenseUpdate: '每 6 小时协调 Lazy 规则库与 Lazy 地址库；只有明确开启调度才运行，逐类保留稳定版本、错误与 last-known-good',
+      managedDefenseUpdate: '按定时更新排程协调 Lazy 规则库与 Lazy 地址库；两个自动更新开关都关闭时不运行，逐类保留稳定版本、错误与 last-known-good',
     },
     views: {
       secRules: {
@@ -23,15 +23,11 @@ export default {
           managedPackageVersion: '包版本',
           managedLastUpdate: '最近更新',
           managedDialogSubtitle: '查看 Lazy 威胁库的共享调度、包版本、两类内容摘要与任务日志，或立即更新',
-          managedScheduleTitle: '共享自动更新',
-          managedScheduleHint: '此开关同时控制 Lazy 规则库与 Lazy 地址库；两者共用 Lazy 威胁库更新任务，不存在独立排程',
-          managedAutoUpdateOffConfirm: '关闭后，Lazy 规则库与 Lazy 地址库都不会再每 6 小时自动更新；仍可在更新详情中立即更新。',
-          managedSourceAutoUpdateOffConfirm: '关闭后，{name}不再每 6 小时自动更新；另一内容源与共享任务保持原设置，仍可立即更新。',
+          managedAutoUpdateOffConfirm: '关闭后，Lazy 规则库与 Lazy 地址库都不再按定时更新排程自动更新；仍可在更新详情中立即更新。',
+          managedSourceAutoUpdateOffConfirm: '关闭后，{name}不再按定时更新排程自动更新；另一内容源与共享任务保持原设置，仍可立即更新。',
           managedSourceAutoUpdateAria: '{name}自动更新',
-          managedIntervalLabel: '更新频率',
-          managedIntervalValue: '固定每 6 小时',
-          managedNextRun: '下次执行',
           managedTaskStatus: '任务状态',
+          managedStatusTitle: '更新状态',
           managedContentStatus: '内容状态',
           managedContentLoading: '正在读取托管内容版本与状态',
           managedContentLoadFailed: '托管内容读取失败，无法确认安装版本；请稍后重试',

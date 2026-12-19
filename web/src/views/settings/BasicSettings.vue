@@ -173,7 +173,7 @@
       @open-update="openUpdateDialog"
     >
       <template #actions>
-        <el-button size="small" type="primary" :disabled="licenseBusy" @click="licenseCard?.openLicenseDialog()">
+          <el-button size="small" :disabled="licenseBusy" @click="licenseCard?.openLicenseDialog()">
           {{ t('app.settings.license.manageEntry') }}
         </el-button>
         <el-button size="small" :disabled="licenseBusy" @click="licenseCard?.openCloudDialog()">
@@ -1064,6 +1064,7 @@ const emptyLicenseOverview = (): LicenseOverview => ({
     policy_version: '',
     rule_packs: { version: '', last_known_good_version: '', auto_update: false, auto_update_known: false },
     ip_feed: { version: '', last_known_good_version: '', auto_update: false, auto_update_known: false },
+    schedule_days: [], schedule_time: '', schedule_known: false,
   },
   manifest_key_configured: false,
   cloud_url: '',

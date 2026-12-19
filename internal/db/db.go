@@ -1602,9 +1602,14 @@ var newColumnsRegistry = map[string]string{
 	"global_config.threat_schedule_time": "TEXT NOT NULL DEFAULT '04:00'",
 	// 爬虫地址库（v2.3.8 独立库）：任务级总闸与排程独立三列，
 	// 不共享 threat_* 配置。
-	"global_config.crawler_auto_update":    "INTEGER NOT NULL DEFAULT 1",
-	"global_config.crawler_schedule_days":  "TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7'",
-	"global_config.crawler_schedule_time":  "TEXT NOT NULL DEFAULT '04:00'",
+	"global_config.crawler_auto_update":   "INTEGER NOT NULL DEFAULT 1",
+	"global_config.crawler_schedule_days": "TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7'",
+	"global_config.crawler_schedule_time": "TEXT NOT NULL DEFAULT '04:00'",
+	// Lazy 威胁库（规则包 + 地址库）更新任务排程：与威胁库/爬虫库同一
+	// 「星期集 + HH:MM」形态，列前缀隔离配置；逐源自动更新开关在
+	// lazysoft_ip_feed。
+	"global_config.lazysoft_schedule_days": "TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7'",
+	"global_config.lazysoft_schedule_time": "TEXT NOT NULL DEFAULT '04:00'",
 	"cert_jobs.ca_provider_id":             "INTEGER DEFAULT 0",
 	"cert_jobs.renewal_attempts":           "INTEGER DEFAULT 0",
 	"cert_jobs.ca_available_after":         "DATETIME",

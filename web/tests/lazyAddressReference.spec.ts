@@ -8,6 +8,9 @@ import assert from 'node:assert/strict'
 import { code, section, webFiles } from './_helpers.ts'
 import zhDefense from '../src/locales/zh/defense.ts'
 import enDefense from '../src/locales/en/defense.ts'
+import zhSecurity from '../src/locales/zh/security.ts'
+import enSecurity from '../src/locales/en/security.ts'
+import { CRAWLER_LIST_CATEGORY, IP_LIST_CATEGORIES } from '../src/utils/securityStages.ts'
 
 const view = (): string => code('src/views/security/SecurityPolicies.vue')
 
@@ -36,6 +39,43 @@ test('两级 Lazy 名单出现在引用名单的内置分组：有授权且本�
   assert.match(section(src, 'const fetchIpLists = async', 'const mergeIpEntries = (inline'), /fetchLazyAddressAvailability\(\)/, '名单加载时同步读取可用性')
   // 判别自检：独立组件形态必须被同一断言判红。
   assert.match('<LazyAddressReferenceSelector\n  v-model="ipACLListRefs"\n/>', /LazyAddressReferenceSelector/)
+})
+
+test('爬虫名单不属于威胁名单：内置分组只放威胁名单，爬虫名单自成一组', () => {
+  const src = view()
+  // 「内置威胁名单」分组只包含威胁名单（category=恶意 IP 的系统名单 + Lazy 地址库两级）；
+  // 搜索引擎爬虫名单（Google/OpenAI/Bing/360，category=搜索引擎爬虫）不是威胁，
+  // 2026-12-19 用户裁定不得混入该分组。
+  const helpers = section(src, 'const builtinIpLists = computed', 'const customIpLists = computed')
+  assert.match(helpers, /l\.system && !isCrawlerList\(l\)/, '内置威胁名单分组须排除爬虫名单')
+  // 常量单源在 securityStages.ts（名单类别枚举所在文件）：视图只引用、不重复字面量。
+  // 与后端播种值（crawler_snapshot.go 写入的 category）逐字一致，且必须是合法的名单类别。
+  assert.equal(CRAWLER_LIST_CATEGORY, '搜索引擎爬虫', '爬虫名单类别常量须与后端播种值逐字一致')
+  assert.ok(IP_LIST_CATEGORIES.includes(CRAWLER_LIST_CATEGORY), '常量须是合法的名单类别')
+  assert.match(code('src/utils/securityStages.ts'), /export const CRAWLER_LIST_CATEGORY = '搜索引擎爬虫'/)
+  assert.doesNotMatch(src, /'搜索引擎爬虫'/, '视图不得重复书写类别字面量（单源在 securityStages.ts）')
+  assert.match(src, /const isCrawlerList = \(row: IPListRefOption\): boolean => row\.category === CRAWLER_LIST_CATEGORY/)
+  assert.match(src, /category\?: string/, '名单行须带 category 字段')
+  // 爬虫名单自成一组，位于内置威胁名单与自定义名单之间；同样只在黑名单模式出现。
+  const crawlerGroup = section(src, `v-if="form.ip_acl_mode === 'deny' && crawlerIpLists.length > 0"`, '</el-option-group>')
+  assert.match(crawlerGroup, /:label="t\('app\.security\.policies\.common\.groupCrawler'\)"/)
+  assert.match(crawlerGroup, /v-for="l in crawlerIpLists"/)
+  assert.match(src, /const crawlerIpLists = computed\(\(\) => ipLists\.value\.filter\(\(l\) => l\.system && isCrawlerList\(l\)\)\)/)
+  const refSelect = section(src, '<el-select v-model="ipACLListRefs" multiple filterable', '</el-select>')
+  const groups = [...refSelect.matchAll(/<el-option-group v-if="([^"]+)"/g)].map((m) => m[1])
+  assert.deepEqual(groups, ['form.ip_acl_mode === \'deny\' && builtinIpLists.length > 0', 'form.ip_acl_mode === \'deny\' && crawlerIpLists.length > 0', 'customIpLists.length > 0'], '分组顺序：内置威胁名单 → 搜索引擎爬虫 → 自定义名单')
+  // 内置名单仍只在黑名单模式可引用：模式切走时，爬虫名单引用与威胁名单引用一并剥离。
+  const strip = section(src, 'watch\(\(\) => form\.value\.ip_acl_mode', 'const ACL_LIST_LABELS')
+  assert.match(strip, /new Set\(\[\.\.\.builtinIpLists\.value, \.\.\.crawlerIpLists\.value\]\.map\(\(l\) => l\.id\)\)/)
+  // 判别自检：按 system 布尔一刀切的旧分组必须被同一断言判红。
+  assert.doesNotMatch('ipLists.value.filter((l) => l.system)', /isCrawlerList/)
+  const zhCommon = zhSecurity.app.security.policies.common
+  const enCommon = enSecurity.app.security.policies.common
+  assert.equal(zhCommon.groupCrawler, '搜索引擎爬虫')
+  assert.equal(enCommon.groupCrawler, 'Search engine crawlers')
+  // 「内置威胁名单」分组名不变；爬虫组名不得与它混淆。
+  assert.equal(zhCommon.groupBuiltin, '内置威胁名单')
+  assert.notEqual(zhCommon.groupCrawler, zhCommon.groupBuiltin)
 })
 
 test('选项名称与不可选原因 zh/en 同位成对，且只保留仍在使用的词条', () => {

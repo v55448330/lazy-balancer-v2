@@ -107,28 +107,18 @@
       </el-table>
     </div>
 
-    <DialogSectionHeader :title="t('common.app.views.secRules.lib.managedScheduleTitle')" />
+    <RuleLibScheduleEditor
+      :days="managedSchedule.days"
+      :time="managedSchedule.time"
+      :disabled="managedScheduleControlDisabled"
+      :unavailable-hint="managedScheduleHint"
+      :saving="managedScheduleSaving"
+      :tz="scheduleTz"
+      @save="saveManagedSchedule"
+    />
+    <DialogSectionHeader :title="t('common.app.views.secRules.lib.managedStatusTitle')" />
+    <FormNote v-if="managedDefenseTaskError" block tone="warning"><p>{{ t('common.app.views.secRules.lib.managedTaskLoadFailed') }}</p></FormNote>
     <div class="dialog-panel">
-      <FormRow
-        :label="t('common.app.views.secRules.lib.colAutoUpdate')"
-        width="full"
-        :hint="t('common.app.views.secRules.lib.managedScheduleHint')"
-      >
-        <span v-if="!managedDefenseTaskKnown" class="text-secondary" :title="t('common.app.views.secRules.lib.autoUpdateUnknownTip')">—</span>
-        <el-switch
-          v-else
-          :model-value="managedDefenseTask?.loop_on === true"
-          :loading="managedAutoUpdateSaving"
-          :disabled="managedDefenseTaskControlDisabled"
-          @change="(value: string | number | boolean) => toggleManagedDefenseAutoUpdate(value === true)"
-        />
-      </FormRow>
-      <FormRow :label="t('common.app.views.secRules.lib.managedIntervalLabel')">
-        <span>{{ t('common.app.views.secRules.lib.managedIntervalValue') }}</span>
-      </FormRow>
-      <FormRow :label="t('common.app.views.secRules.lib.managedNextRun')">
-        <span>{{ managedDefenseNextUpdate }}</span>
-      </FormRow>
       <FormRow :label="t('common.app.views.secRules.lib.managedTaskStatus')">
         <StatusTag v-if="managedDefenseTask" :tone="libraryTone(managedDefenseTask.status)">{{ libraryStatusLabel(managedDefenseTask.status) }}</StatusTag>
         <span v-else class="text-secondary">—</span>
@@ -140,7 +130,6 @@
         <span>{{ managedLatestUpdateSnapshot }}</span>
       </FormRow>
     </div>
-    <FormNote v-if="managedDefenseTaskError" block tone="warning"><p>{{ t('common.app.views.secRules.lib.managedTaskLoadFailed') }}</p></FormNote>
 
     <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
     <div class="log-toolbar">
@@ -199,6 +188,7 @@ import FormNote from '@/components/common/FormNote.vue'
 import FormRow from '@/components/common/FormRow.vue'
 import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import LogStorageBar from '@/components/LogStorageBar.vue'
+import RuleLibScheduleEditor from '@/components/RuleLibScheduleEditor.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { useLogTailPolling } from '@/composables/useLogTailPolling'
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
@@ -207,6 +197,7 @@ import type { APIResponse } from '@/types'
 import type { LicenseOverview } from '@/types/license'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { formatDate } from '@/utils/date'
+import { toast } from '@/utils/feedback'
 import { formatInt } from '@/utils/formatInt'
 import { hasOwn } from '@/utils/hasOwn'
 import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
@@ -216,6 +207,8 @@ import { libraryTone } from '@/utils/statusTone'
 const props = defineProps<{
   rows: SecurityLibraryRow[]
   autoUpdateSaving?: ReadonlySet<string>
+  /** 定时更新排程所用时区（基础设置；父页面统一加载，各库弹框共用）。 */
+  scheduleTz?: string
 }>()
 
 const emit = defineEmits<{
@@ -284,6 +277,33 @@ const managedDefenseNextUpdate = computed(() => {
   const task = managedDefenseTask.value
   return managedDefenseTaskKnown.value && task?.loop_on === true && task.role_applicable !== false ? task.next_run_at || '—' : '—'
 })
+
+// —— 定时更新排程（与威胁情报库 / 爬虫库弹框同构：星期 + 时间；保存即生效）——
+// 排程随授权状态载荷返回；不可读时 schedule_known=false，编辑器整体禁用，
+// 不得用默认值冒充库内排程。
+const SCHEDULE_UNKNOWN_HINT = t('common.app.views.secRules.lib.scheduleUnknownHint')
+const managedSchedule = computed(() => {
+  const defense = licenseOverview.value?.managed_defense
+  return { days: defense?.schedule_days ?? [], time: defense?.schedule_time ?? '' }
+})
+const managedScheduleHint = computed(() => {
+  if (!commercialLibraryLoaded.value || commercialLibraryError.value || !licenseOverview.value?.managed_defense?.schedule_known) return SCHEDULE_UNKNOWN_HINT
+  return ''
+})
+const managedScheduleControlDisabled = computed(() => isReadOnly.value || isSlaveNode.value || !isAdmin.value)
+const managedScheduleSaving = ref(false)
+const saveManagedSchedule = async ({ days, time }: { days: number[]; time: string }) => {
+  if (managedScheduleControlDisabled.value) return
+  if (managedScheduleHint.value) { toast.warning(managedScheduleHint.value); return }
+  managedScheduleSaving.value = true
+  try {
+    const res = await request.put<APIResponse<LicenseOverview['managed_defense']>>('/license/managed-defense/schedule', { days, time })
+    // 响应即最新状态：直接回写，避免整份授权状态重拉。
+    if (licenseOverview.value && res.data) licenseOverview.value.managed_defense = res.data
+    mfaAwareSuccess(t('common.app.views.secRules.lib.scheduleSaved'))
+    await fetchManagedDefenseTask()
+  } catch { /* 全局拦截器已 toast */ } finally { managedScheduleSaving.value = false }
+}
 const managedDefenseLicensed = computed(() => licenseFeatureEnabled(licenseOverview.value, 'commercial_waf') || licenseFeatureEnabled(licenseOverview.value, 'commercial_ip'))
 const managedDefenseServiceExpired = computed(() => licenseOverview.value?.status.update_service_expired === true)
 const managedDefenseTaskControlDisabled = computed(() => isReadOnly.value || isSlaveNode.value || !isAdmin.value || !managedDefenseLicensed.value || managedDefenseServiceExpired.value || !managedDefenseTaskKnown.value || managedAutoUpdateSaving.value)

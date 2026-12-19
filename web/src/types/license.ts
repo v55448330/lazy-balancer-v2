@@ -153,11 +153,16 @@ export interface ManagedDefenseContentStatus {
   auto_update_known: boolean
 }
 
-/** 托管防护服务：一个聚合策略版本 + 两类内容各自的状态。 */
+/** 托管防护服务：一个聚合策略版本 + 两类内容各自的状态 + 定时更新排程。 */
 interface ManagedDefenseStatus {
   policy_version: string
   rule_packs: ManagedDefenseContentStatus
   ip_feed: ManagedDefenseContentStatus
+  /** 定时更新排程（星期 1=周一…7=周日 + HH:MM），与其它规则库同一形态。 */
+  schedule_days: number[]
+  schedule_time: string
+  /** false = 排程不可读：界面禁用排程编辑，不得用默认值冒充。 */
+  schedule_known: boolean
 }
 
 /** GET /license。 */

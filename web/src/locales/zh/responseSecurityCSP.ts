@@ -3,6 +3,7 @@ const responseSecurityCSP = {
   modeOff: '不管理',
   modeReportOnly: '仅报告',
   modeEnforce: '强制执行',
+  enforceLabel: '执行方式',
   offNote: '不管理：不设置或移除 CSP 响应头，保留上游原值。',
   reportNote: '仅报告：发送 Content-Security-Policy-Report-Only，只报告违规而不拦截；不会移除上游强制 CSP。',
   enforceNote: '强制执行：发送 Content-Security-Policy 并执行限制；不会移除上游 Report-Only。',

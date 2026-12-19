@@ -7,8 +7,9 @@ package services
 //     状态、执行云端下发的管理指令并回执。连接与协议实现属于专业版模块，经
 //     SetCloudAgentRun 注入；这里只管生命周期：未激活或授权不含该特性时空闲
 //     等待，激活/清除/opt-in 后经 WakeCloudAgent 重新评估。
-//   - rule-pack-update（循环 6h，主节点）：唯一托管防护内容更新任务，协调规则包
-//     与 IP 情报；只开放手动准入，安装或激活本身不开启周期调度。
+//   - rule-pack-update（定时：星期 + 时间，主节点）：唯一托管防护内容更新任务，
+//     协调规则包与 IP 情报；排程与其它规则库同一形态，逐源自动更新开关全关时
+//     不调度；安装或激活本身不开启调度。
 //   - crowd-telemetry-report（循环 10min，主节点）：用户自愿的众包情报上报；
 //     调度由业务开关（自愿 + 授权）驱动，任务页开关只读。
 //   - release-check（循环 6h，任意角色）：核对当前通道的最新版本清单。
@@ -721,6 +722,34 @@ func releaseStatusText() string {
 	}
 }
 
+// rulePackUpdateAutoUpdateEnabled 是 rule-pack-update 的调度门：至少一个
+// 「已获授权且逐源自动更新开启」的内容源才调度。两个开关都关闭（或开关
+// 表不可读——fail-closed）时引擎整支跳过，任务不空转也不落运行记录；显式
+// 「立即更新」不经此门。
+func rulePackUpdateAutoUpdateEnabled() bool {
+	rulePacksAuto, ipFeedAuto, err := managedDefenseAutoUpdateFlags()
+	if err != nil {
+		return false
+	}
+	waf := entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF) && rulePacksAuto
+	ip := entitlement.FeatureEnabled(entitlement.FeatureCommercialIP) && ipFeedAuto
+	return waf || ip
+}
+
+// lazySoftNextUpdateSlot 按排程（星期集 + HH:MM）给出下一槽；调度门关闭时
+// 返回零值（引擎据此永不到期）。与 crawlerbot-update 同形态：每次求值直读
+// 排程，保存排程后下一槽随即跟随，无需重算缓存。
+func lazySoftNextUpdateSlot() time.Time {
+	if !rulePackUpdateAutoUpdateEnabled() {
+		return time.Time{}
+	}
+	days, hhmm := LazySoftSchedule()
+	if len(days) == 0 || !ValidScheduleHHMM(hhmm) {
+		return time.Time{}
+	}
+	return NextScheduledSlot(time.Now().UTC(), days, hhmm, CurrentLocation())
+}
+
 // ---- 装配 ----
 
 // registerLazySoftTasks 注册云端任务族，并按默认启动清单拉起（用户显式停止的
@@ -743,11 +772,12 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		ID:          RulePackUpdateTaskID,
 		Family:      "cloud",
 		Name:        "Lazy 威胁库更新",
-		Description: "专业版：每 6 小时按逐源自动更新开关协调 Lazy 规则库与 Lazy 地址库；逐类保留稳定版本、错误与 last-known-good，规则包变化后只重下发一次配置",
+		Description: "专业版：按定时更新排程（星期 + 时间，与其它规则库一致）依逐源自动更新开关协调 Lazy 规则库与 Lazy 地址库；两个开关都关闭时不调度。逐类保留稳定版本、错误与 last-known-good，规则包变化后只重下发一次配置",
 		Category:    "安全防护",
-		Kind:        taskengine.KindPeriodic,
+		Kind:        taskengine.KindScheduled,
 		RunsOn:      taskengine.RoleMasterOnly,
-		IntervalFn:  func() time.Duration { return lazySoftContentInterval },
+		NextSlotFn:  lazySoftNextUpdateSlot,
+		EnabledFn:   rulePackUpdateAutoUpdateEnabled,
 		StatusFn:    rulePackStatusText,
 		Run:         withEntitlementTaskAdmission(RulePackUpdateTaskID, runRulePackUpdateTask),
 	})

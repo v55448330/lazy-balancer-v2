@@ -536,8 +536,9 @@ func TestLazySoftTasks_registeredWithExpectedContracts(t *testing.T) {
 		interval    time.Duration
 		triggerable bool
 	}{
-		CloudAgentTaskID:     {taskengine.KindDaemon, taskengine.RoleAny, 0, false},
-		RulePackUpdateTaskID: {taskengine.KindPeriodic, taskengine.RoleMasterOnly, lazySoftContentInterval, true},
+		CloudAgentTaskID: {taskengine.KindDaemon, taskengine.RoleAny, 0, false},
+		// 定时任务（星期 + 时间排程）不带固定间隔：下一槽由 NextSlotFn 给出。
+		RulePackUpdateTaskID: {taskengine.KindScheduled, taskengine.RoleMasterOnly, 0, true},
 		CrowdTelemetryTaskID: {taskengine.KindPeriodic, taskengine.RoleMasterOnly, crowdTelemetryInterval, true},
 		ReleaseCheckTaskID:   {taskengine.KindPeriodic, taskengine.RoleAny, lazySoftContentInterval, true},
 	}

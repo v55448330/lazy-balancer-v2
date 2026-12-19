@@ -1123,6 +1123,7 @@ export default {
         "title": "版本与升级",
         "preflightBtn": "检查升级",
         "preflightFailed": "升级检查失败",
+        "upToDate": "当前已是最新版本",
         "startFailed": "升级启动失败",
         "loadFailed": "升级状态读取失败，当前保留上次状态",
         "currentVersion": "当前版本",

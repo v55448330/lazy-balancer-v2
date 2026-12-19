@@ -69,8 +69,8 @@ var threatSystemLists = []ThreatSystemList{
 // 不参与威胁库排程——内容由「商业情报库更新」任务从云端拉取并验签后写入，
 // 名单行在首次成功同步时创建，社区版与未激活实例零痕迹。
 var commercialSystemLists = []ThreatSystemList{
-	{"lazysoft_tier1", "LazySoft 托管威胁情报库（一级）", "LazySoft 托管威胁情报一级名单（云端签名下发，专业版）——托管防护服务更新任务维护，只读"},
-	{"lazysoft_tier2", "LazySoft 托管威胁情报库（二级）", "LazySoft 托管威胁情报二级名单（云端签名下发，专业版）——托管防护服务更新任务维护，只读"},
+	{"lazysoft_tier1", "Lazy 地址库（一级）", "LazySoft 云端签名下发的恶意地址一级名单（专业版）——按安全策略引用，由 Lazy 威胁库更新任务维护，只读"},
+	{"lazysoft_tier2", "Lazy 地址库（二级）", "LazySoft 云端签名下发的恶意地址二级名单（专业版）——按安全策略引用，由 Lazy 威胁库更新任务维护，只读"},
 }
 
 // CommercialSystemLists 返回商业威胁情报库名单种子的副本（防调用方篡改全局）。
@@ -125,12 +125,15 @@ func SetThreatSystemListsForTest(lists []ThreatSystemList) func() {
 	return func() { threatSystemLists = previous }
 }
 
-// threatSystemListLegacyNames 新名 → 旧名（迁移定位键；仅 v2.3.2 名单化初期的
-// 「威胁情报库-*」旧名一档）。
+// threatSystemListLegacyNames 新名 → 旧名（迁移定位键）。两档旧名：v2.3.2
+// 名单化初期的「威胁情报库-*」，以及 Lazy 地址库最初上线时的「LazySoft 托管
+// 威胁情报库（N级）」——界面早已叫「Lazy 地址库」，库存名随之对齐。
 var threatSystemListLegacyNames = map[string]string{
 	"中科大恶意 IP 名单（USTC）":       "威胁情报库-中科大黑 IP",
 	"FireHOL Level 1 综合黑名单":   "威胁情报库-FireHOL level1",
 	"Emerging Threats 失陷主机名单": "威胁情报库-ET Compromised",
+	"Lazy 地址库（一级）":            "LazySoft 托管威胁情报库（一级）",
+	"Lazy 地址库（二级）":            "LazySoft 托管威胁情报库（二级）",
 }
 
 // threatListTakeoverSkipMarkerColumn 是「已告警的规范名占用冲突」指纹列
@@ -209,7 +212,10 @@ func migrateThreatSystemListNames() error {
 		reportedSkips = map[string]struct{}{}
 	}
 	observedSkips := make(map[string]struct{})
-	for _, sl := range ThreatSystemLists() {
+	// 威胁名单与 Lazy 地址库名单共用同一改名迁移：两族都是「名单名 = 渲染路由
+	// 匹配键」，存量行必须随注册表改名一并迁移（保 id）。
+	renamedLists := slices.Concat(ThreatSystemLists(), CommercialSystemLists())
+	for _, sl := range renamedLists {
 		legacy, ok := threatSystemListLegacyNames[sl.Name]
 		if !ok {
 			continue

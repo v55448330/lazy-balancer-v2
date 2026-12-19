@@ -1123,6 +1123,7 @@ export default {
         "title": "Version and upgrades",
         "preflightBtn": "Check upgrade",
         "preflightFailed": "Upgrade check failed",
+        "upToDate": "You are on the latest version",
         "startFailed": "Failed to start upgrade",
         "loadFailed": "Failed to read upgrade status; the last known state is preserved",
         "currentVersion": "Current version",

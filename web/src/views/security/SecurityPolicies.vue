@@ -594,6 +594,9 @@
                   <el-option-group v-if="form.ip_acl_mode === 'deny' && builtinIpLists.length > 0" :label="t('app.security.policies.common.groupBuiltin')">
                   <el-option v-for="l in builtinIpLists" :key="l.id" :label="builtinListOptionLabel(l)" :value="l.id" :disabled="isLazyAddressList(l) && !lazyAddressSelectable" />
                 </el-option-group>
+                <el-option-group v-if="form.ip_acl_mode === 'deny' && crawlerIpLists.length > 0" :label="t('app.security.policies.common.groupCrawler')">
+                  <el-option v-for="l in crawlerIpLists" :key="l.id" :label="builtinListOptionLabel(l)" :value="l.id" />
+                </el-option-group>
                 <el-option-group v-if="customIpLists.length > 0" :label="t('app.security.policies.common.groupCustom')">
                   <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
                 </el-option-group>
@@ -1320,7 +1323,7 @@ import ResponseSecurityCSP from '@/components/security/ResponseSecurityCSP.vue'
 import { applyResponseHeadersBaseline, emptyResponseHeadersPolicy, withResponseHeadersHSTSEnabled } from '@/utils/responseHeadersPolicy'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import { builtinBlockPageLabel, type BlockPageLike } from '@/utils/builtinBlockPages'
-import { POLICY_TYPE_LABELS, POLICY_TYPE_SHORT_LABELS, STAGE_BLOCK_STATUS_OPTIONS, aclProducesBlocking, addressAllowDenyConflictText, blockPageMissing, blockPageStageCanIntercept, buildStageModel, ccWindowBudget, chunkForBulk, customRuleCanBlockInMode, entriesIntersect, ensureSharedEntries, formatAclModeDetail, hasGeoIPControl, hasIPACLControl, hasOtherStage2Binding, otherResponseHeadersBinding, hasStage3Features, hasTrustEntries, inferPolicyType, normalizePolicyType, mergeChainOrder, mergeIpEntryCount, mergeIpEntryValues, normalizePolicyChainOrder, parseCrsFilename, parseIPList, parseRefIds, parseUnknownIds, parseUnknownStrings, pickDefaultPolicyTab, sharedEntriesCache, subscribeSharedEntriesCache, trustHitMode, wafModeLabel, IP_LIST_CATEGORIES, MAX_POLICIES_PER_RULE, policySupportsTcp, TCP_BIND_UNSUPPORTED_REASON, SECURITY_BULK_LIMITS, resolveBlockPageAttribution, type BlockPageAttribution, type BlockPageChainPolicy, type BlockPageStage } from '@/utils/securityStages'
+import { POLICY_TYPE_LABELS, POLICY_TYPE_SHORT_LABELS, STAGE_BLOCK_STATUS_OPTIONS, aclProducesBlocking, addressAllowDenyConflictText, blockPageMissing, blockPageStageCanIntercept, buildStageModel, ccWindowBudget, chunkForBulk, customRuleCanBlockInMode, entriesIntersect, ensureSharedEntries, formatAclModeDetail, hasGeoIPControl, hasIPACLControl, hasOtherStage2Binding, otherResponseHeadersBinding, hasStage3Features, hasTrustEntries, inferPolicyType, normalizePolicyType, mergeChainOrder, mergeIpEntryCount, mergeIpEntryValues, normalizePolicyChainOrder, parseCrsFilename, parseIPList, parseRefIds, parseUnknownIds, parseUnknownStrings, pickDefaultPolicyTab, sharedEntriesCache, subscribeSharedEntriesCache, trustHitMode, wafModeLabel, IP_LIST_CATEGORIES, CRAWLER_LIST_CATEGORY, MAX_POLICIES_PER_RULE, policySupportsTcp, TCP_BIND_UNSUPPORTED_REASON, SECURITY_BULK_LIMITS, resolveBlockPageAttribution, type BlockPageAttribution, type BlockPageChainPolicy, type BlockPageStage } from '@/utils/securityStages'
 import type { RuleStageModel, SecurityPolicyType, SecurityStagePolicy, SecurityStageCustomRule, CrsRuleFileOption } from '@/utils/securityStages'
 import { fetchAllCrsRuleFiles } from '@/utils/crsRuleFiles'
 import { updaterName } from '@/utils/updaterName'
@@ -2196,11 +2199,16 @@ const ipWhitelistRefs = ref<number[]>([])
 // v2.3.2 弹框性能重构后续：列表载荷不再内联 entries（大名单 460KB/行）——
 // 条目值按需经 GET /security/ip-lists/:id 拉取，落跨组件共享缓存（见下）；
 // 仅需条数的口径（列表页摘要/向导 hint）一律走 entry_count，不背条目。
-interface IPListRefOption { id: number; name: string; name_key?: string; entry_count: number; system?: boolean; entries?: Array<{ value: string; remark: string }> }
+interface IPListRefOption { id: number; name: string; name_key?: string; category?: string; entry_count: number; system?: boolean; entries?: Array<{ value: string; remark: string }> }
 const ipLists = ref<IPListRefOption[]>([])
 // 引用选择器分组（2026-09-24 用户裁定）：内置威胁名单恒置顶，与自定义列表
-// 分两组展示（el-option-group 自带分隔线+组标题）
-const builtinIpLists = computed(() => ipLists.value.filter((l) => l.system))
+// 分组展示（el-option-group 自带分隔线+组标题）。
+// 搜索引擎爬虫名单不是威胁（2026-12-19 用户裁定）：按后端播种的 category 从
+// 「内置威胁名单」分组里分出来自成一组；它仍是系统名单，只在内置名单可引用的
+// 黑名单模式出现。
+const isCrawlerList = (row: IPListRefOption): boolean => row.category === CRAWLER_LIST_CATEGORY
+const builtinIpLists = computed(() => ipLists.value.filter((l) => l.system && !isCrawlerList(l)))
+const crawlerIpLists = computed(() => ipLists.value.filter((l) => l.system && isCrawlerList(l)))
 const customIpLists = computed(() => ipLists.value.filter((l) => !l.system))
 // 引用名单条目：复用 utils/securityStages 的跨组件共享缓存（代际守卫 + 在途
 // 去重，IPLocationAction / TriggerDetailDialog 同源）。模块缓存是普通对象，
@@ -2922,7 +2930,7 @@ const exclusionFieldsOff = computed(() => form.value.mode === 'off')
 // 已选的内置名单引用自动剥离并提示（否则保存将被后端 400 拒绝）
 watch(() => form.value.ip_acl_mode, (mode) => {
   if (mode === 'deny') return
-  const builtinIds = new Set(builtinIpLists.value.map((l) => l.id))
+  const builtinIds = new Set([...builtinIpLists.value, ...crawlerIpLists.value].map((l) => l.id))
   const kept = ipACLListRefs.value.filter((id) => !builtinIds.has(id))
   if (kept.length !== ipACLListRefs.value.length) {
     ipACLListRefs.value = kept

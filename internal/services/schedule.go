@@ -729,6 +729,10 @@ func ThreatSchedule() ([]int, string) { return globalTaskSchedule("threat") }
 // CrawlerSchedule 读爬虫地址库独立排程（不共享 threat_* 配置）。
 func CrawlerSchedule() ([]int, string) { return globalTaskSchedule("crawler") }
 
+// LazySoftSchedule 读 Lazy 威胁库更新任务排程（global_config 两列，列前缀
+// 与威胁库/爬虫库隔离）。与其它库同一「星期集 + HH:MM」形态。
+func LazySoftSchedule() ([]int, string) { return globalTaskSchedule("lazysoft") }
+
 // threatNextSlot 威胁库任务级排程槽（UTC 落库串）；读侧 fail-soft 形态。
 func threatNextSlot(now time.Time) string {
 	days, hhmm := ThreatSchedule()
@@ -970,6 +974,32 @@ func SetThreatSchedule(days []int, hhmm string) error {
 // （槽域=运行域，与读侧 earliestCrawlerNextUpdate 同源收窄）。
 func SetCrawlerSchedule(days []int, hhmm string) error {
 	return setGlobalTaskSchedule("crawler", "security_crawler_sources", crawlerSourceRegistryNames(), days, hhmm)
+}
+
+// SetLazySoftSchedule 保存 Lazy 威胁库更新任务排程。该任务没有逐源表：下一槽
+// 由引擎每次经 NextSlotFn 按本排程实时求值，所以这里只写排程两列，
+// 不重排任何源表（保存即生效，无需额外唤醒）。
+func SetLazySoftSchedule(days []int, hhmm string) error {
+	norm, err := validateScheduleInput(days, hhmm)
+	if err != nil {
+		return err
+	}
+	database := db.GetDB()
+	if database == nil {
+		return errScheduleUnavailable
+	}
+	res, err := database.Exec(`UPDATE global_config SET lazysoft_schedule_days=?, lazysoft_schedule_time=?, updated_at=datetime('now') WHERE id=1`, FormatScheduleDays(norm), hhmm)
+	if err != nil {
+		return fmt.Errorf("保存定时更新设置: %w", err)
+	}
+	// 与 setGlobalTaskSchedule 同口径：配置行缺失时 UPDATE 命中 0 行不得
+	// 静默返回成功。
+	if affected, aerr := res.RowsAffected(); aerr != nil {
+		return fmt.Errorf("确认定时更新设置写入结果: %w", aerr)
+	} else if affected != 1 {
+		return fmt.Errorf("保存定时更新设置失败: global_config 配置行缺失（命中 %d 行）", affected)
+	}
+	return nil
 }
 
 // versionUpdateStatuses 是版本表/更新源表 update_status 列的合法词表

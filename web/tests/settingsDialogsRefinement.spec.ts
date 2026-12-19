@@ -127,17 +127,45 @@ test('DS-NT-13 云端同步失败在云管理区展示行内原因并复用同�
   assert.match(card, /syncError\?: string/)
 })
 
-test('DS-NT-13 预检与启动失败分别重试原动作，后台状态轮询保持安静', () => {
+test('DS-NT-13 检查升级以官网版本目录为准，预检/启动失败走顶部提示，后台状态轮询保持安静', () => {
   const src = code('src/components/settings/AppUpgradePanel.vue')
+  // 首次读取失败保留卡内紧凑错误态（这是「读不到当前状态」，不是操作失败）。
   assert.match(src, /<InlineErrorState\s+v-if="loadFailed"[\s\S]*?@retry="load\(\)"/)
-  assert.match(src, /<InlineErrorState\s+v-if="preflightErrorKey"[\s\S]*?appUpgrade\.preflightFailed[\s\S]*?@retry="runPreflight"/)
-  assert.match(src, /<InlineErrorState\s+v-if="startErrorKey"[\s\S]*?appUpgrade\.startFailed[\s\S]*?@retry="start"/)
+  // 2026-12-19 用户裁定：检查升级失败不在页面卡片中报错，用顶部动态提示框。
+  // 预检（有更新时才调用）与启动失败都改走 toast；卡片不再为它们渲染 InlineErrorState。
+  assert.doesNotMatch(src, /<InlineErrorState\s+v-if="preflightErrorKey"/)
+  assert.doesNotMatch(src, /<InlineErrorState\s+v-if="startErrorKey"/)
   assert.doesNotMatch(src, /actionErrorKey/)
   assert.doesNotMatch(src, /<el-alert v-if="(?:loadFailed|preflightErrorKey|startErrorKey)"/)
-
   const preflight = section(src, 'const runPreflight = async', 'const start = async')
-  assert.match(preflight, /preflightErrorKey\.value = appUpgradeErrorKey\(error\)/)
-  assert.match(preflight, /startErrorKey\.value = ''/)
+  assert.match(preflight, /toast\.error\([\s\S]*?appUpgrade\.preflightFailed/)
+  const startBody = section(src, 'const start = async', 'const cancelPreflight')
+  assert.match(startBody, /toast\.error\([\s\S]*?appUpgrade\.startFailed/)
+  // 判别自检：旧的卡内 InlineErrorState 写法必须被同一断言判红。
+  const legacy = `<InlineErrorState\n      v-if="preflightErrorKey"\n      :message="t('app.settings.appUpgrade.preflightFailed')"`
+  assert.match(legacy, /<InlineErrorState\s+v-if="preflightErrorKey"/)
+
+  // 2026-12-19 用户裁定：检查升级和以前一样先读官网静态站的 versions.json。
+  // 官网目录没有镜像 digest 也不签名，只用于「有没有新版本」的判断；确有更新时才
+  // 调云端预检取签名镜像（在线升级必须验签，不能信官网目录）。
+  assert.match(preflight, /fetchRemoteVersions\(\)/)
+  assert.match(preflight, /pickLatestChannel\(/)
+  assert.match(preflight, /isNewer\(/)
+  // 目录取到且最新条目不比当前新 → 提示「已是最新」并直接返回，不调云端。
+  // 目录取不到（fetch 失败 → null）不得谎报「已是最新」：回退云端签名预检（原行为）。
+  assert.match(preflight, /const latest = versions \? pickLatestChannel\(versions, resolvedChannel\.value\) : null/)
+  assert.doesNotMatch(preflight, /if \(!latest/, '「目录取不到」不等于「已是最新」')
+  assert.match(preflight, /preflightAppUpgrade\(\)/, '有更新或目录不可达时须经云端签名预检')
+  // 当前版本号解析不了（开发构建 / 版本位注入失败 / 未知版本）时同样不得下「已是最新」
+  // 的结论：isNewer 对不可解析的当前版本恒返回 false，若不区分就会把任何远端版本都
+  // 当成「不比当前新」。实测：APP_VERSION=verify-wip、目录最新 v9.9.9 → 误报已最新。
+  // 「已是最新」的判定条件里必须同时包含：目录取到、有该渠道条目、当前版本可解析、不比当前新。
+  const upToDateIf = preflight.match(/if \(([^)]*parseVersion\([^)]*\)[^)]*!isNewer\([^)]*\)[^)]*)\) \{[\s\S]*?appUpgrade\.upToDate/);
+  assert.ok(upToDateIf, '未找到带可解析性判断的「已是最新」判定')
+  for (const required of ['versions', 'latest', 'parseVersion(resolvedCurrentVersion.value) !== null', '!isNewer(latest.version, resolvedCurrentVersion.value)']) {
+    assert.ok(upToDateIf![1].includes(required), `「已是最新」判定缺条件：${required}`);
+  }
+  assert.match(src, /import \{[^}]*parseVersion[^}]*\} from '@\/utils\/versionCheck'/)
   const start = section(src, 'const start = async', 'const polling =')
   assert.match(start, /startErrorKey\.value = appUpgradeErrorKey\(error\)/)
   assert.doesNotMatch(start, /preflightErrorKey\.value = appUpgradeErrorKey/)

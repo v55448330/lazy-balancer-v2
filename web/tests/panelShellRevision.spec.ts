@@ -54,6 +54,15 @@ test('检查升级、授权管理与云服务同处卡头，两个授权弹框�
   assert.match(actions, /licenseCard\?\.openLicenseDialog\(\)/)
   assert.match(actions, /licenseCard\?\.openCloudDialog\(\)/)
   assert.match(upgrade(), /preflightBtn[\s\S]*<slot name="actions"/)
+  // 2026-12-19 用户裁定：「授权管理」不用 primary，与卡头其它操作按钮一致。
+  // 卡头三个按钮都是同级的打开弹框动作，没有哪一个比另一个更「主」。
+  for (const entry of ['license.manageEntry', 'license.cloudOptInLabel']) {
+    const button = actions.match(new RegExp(`<el-button\\b[^>]*>(?:\\s|\\{\\{[^}]*\\}\\})*[^<]*${entry.replace('.', '\\.')}`))
+    assert.ok(button, `未找到 ${entry} 按钮`)
+    assert.doesNotMatch(button![0], /type="primary"/, `${entry} 按钮不得使用 primary`)
+  }
+  assert.match(upgrade(), /<el-button size="small" :loading="preflighting"[^>]*>@click|<el-button size="small" :loading="preflighting"[^>]+@click="runPreflight"/)
+  assert.doesNotMatch(section(upgrade(), '<el-button size="small" :loading="preflighting"', '</el-button>'), /type="primary"/, '检查升级按钮不得使用 primary')
 
   const src = license()
   assert.doesNotMatch(src, /license-entry-actions|cloudEntry|cloudDialogTitle/)

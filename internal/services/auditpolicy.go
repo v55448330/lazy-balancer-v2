@@ -137,6 +137,7 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"POST /api/v1/license/deactivate":                 AuditPolicyExplicit,
 	"POST /api/v1/license/sync":                       AuditPolicyExplicit,
 	"PUT /api/v1/license/managed-defense/auto-update": AuditPolicyExplicit,
+	"PUT /api/v1/license/managed-defense/schedule":    AuditPolicyExplicit,
 	"PUT /api/v1/license/crowd-telemetry":             AuditPolicyExplicit,
 	"PUT /api/v1/license/cloud-opt-in":                AuditPolicyExplicit,
 	// 云备份与规则误报（2026-12-15）：handler 显式记审计（更新/还原/标记）；

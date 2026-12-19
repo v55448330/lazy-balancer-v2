@@ -3356,6 +3356,11 @@ func backupSystemIPListNames() map[string]bool {
 	for _, name := range services.CrawlerSystemListNames() {
 		names[name] = true
 	}
+	// Lazy 地址库两级名单（专业版）：专业版节点的备份携带这两行——缺席会让
+	// 专业版节点自己做的备份无法导入。
+	for _, seed := range db.CommercialSystemLists() {
+		names[seed.Name] = true
+	}
 	return names
 }
 
@@ -3369,7 +3374,7 @@ func validateImportedSystemIPLists(rows []map[string]any) error {
 		}
 		name := backupString(row["name"])
 		if !allowed[name] {
-			return fmt.Errorf("安全 IP 列表 #%d：内置名单名称 %q 不受支持（内置名单由威胁情报库、爬虫地址库与自动封禁任务维护）", index+1, name)
+			return fmt.Errorf("安全 IP 列表 #%d：内置名单名称 %q 不受支持（内置名单由威胁情报库、爬虫地址库、Lazy 地址库与自动封禁任务维护）", index+1, name)
 		}
 	}
 	return nil

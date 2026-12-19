@@ -124,7 +124,10 @@ func SyncEntitlementTaskDrivers() {
 	active := provider.Status().Active
 	for _, driver := range entitlementTaskDrivers {
 		meta, ok := te.Lookup(driver.id)
-		if !ok || meta.Kind != taskengine.KindPeriodic {
+		// 资格由可见调度态表达的任务形态有两种：循环（Periodic）与定时
+		// （Scheduled，星期 + 时间排程）。托管防护更新是定时任务——失权必须
+		// 同样停掉它，否则授权失效后仍按排程继续更新受保护内容。
+		if !ok || (meta.Kind != taskengine.KindPeriodic && meta.Kind != taskengine.KindScheduled) {
 			continue
 		}
 		enabled := active && entitlementTaskDriverEnabled(provider, driver)

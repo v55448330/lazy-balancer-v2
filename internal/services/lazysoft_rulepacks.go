@@ -121,6 +121,10 @@ type ManagedDefenseStatusView struct {
 	PolicyVersion string                      `json:"policy_version"`
 	RulePacks     ManagedDefenseContentStatus `json:"rule_packs"`
 	IPFeed        ManagedDefenseContentStatus `json:"ip_feed"`
+	// 定时更新排程（星期集 + HH:MM），与其它规则库同一形态。
+	ScheduleDays  []int  `json:"schedule_days"`
+	ScheduleTime  string `json:"schedule_time"`
+	ScheduleKnown bool   `json:"schedule_known"`
 }
 
 var managedDefenseRunErrors = struct {
@@ -221,6 +225,13 @@ func ManagedDefenseStatus() ManagedDefenseStatusView {
 	out.RulePacks.AutoUpdate, out.IPFeed.AutoUpdate = rulePacksAuto, ipFeedAuto
 	out.RulePacks.AutoUpdateKnown = flagsErr == nil
 	out.IPFeed.AutoUpdateKnown = flagsErr == nil
+	if days, hhmm, err := globalTaskScheduleStrict("lazysoft"); err == nil {
+		out.ScheduleDays, out.ScheduleTime, out.ScheduleKnown = days, hhmm, true
+	} else {
+		// 排程不可读时不拿默认值冒充（与库更新弹框「不得用默认值冒充库内
+		// 排程」同口径）：ScheduleKnown=false，界面据此禁用排程编辑。
+		out.ScheduleDays = []int{}
+	}
 	if packVersions == "" && feed.Version == "" {
 		return out
 	}

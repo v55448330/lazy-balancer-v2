@@ -297,6 +297,18 @@ func (h *Handlers) LicenseManagedDefenseAutoUpdate(c *gin.Context) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: services.ManagedDefenseStatus()})
 }
 
+// LicenseManagedDefenseSchedule PUT /license/managed-defense/schedule(admin，主节点)：
+// 保存 Lazy 威胁库更新任务的定时更新排程（星期 + HH:MM，与其它规则库同一形态）。
+// 骨架复用 updateLibSchedule（导入窗口 409、参数校验、主节点门单源）。
+func (h *Handlers) LicenseManagedDefenseSchedule(c *gin.Context) {
+	days, hhmm, ok := h.updateLibSchedule(c, services.SetLazySoftSchedule)
+	if !ok {
+		return
+	}
+	recordAudit(c, "更新", "授权", services.AuditRawDetail(fmt.Sprintf("Lazy 威胁库定时更新设置：每周%s %s", scheduleDaysLabel(days), hhmm)) /* audit-detail raw */)
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: services.ManagedDefenseStatus()})
+}
+
 // LicenseSync POST /license/sync(admin，主节点)：立即同步商业规则包与商业 IP
 // 情报库（与两个定时任务同一工作体）；装了新规则包时重新下发配置。
 func (h *Handlers) LicenseSync(c *gin.Context) {

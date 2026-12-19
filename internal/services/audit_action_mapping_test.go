@@ -658,7 +658,10 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// → RecordTaskTriggerResult）；+1 Skip：预检只写短时令牌与零字节探针。
 		// +1 Explicit：托管内容逐源自动更新
 		// PUT /license/managed-defense/auto-update（写操作，handler 显式留痕）。
-		wantExplicit = 135
+		// +1 Explicit：Lazy 威胁库定时更新排程
+		// PUT /license/managed-defense/schedule（写操作，handler 显式留痕，与其它
+		// 规则库的排程保存端点同口径）。
+		wantExplicit = 136
 		wantGeneric  = 8
 		wantSkip     = 24
 	)

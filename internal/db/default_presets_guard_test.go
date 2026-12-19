@@ -26,6 +26,11 @@ func TestDefaultCatalogPresetIdentitiesCoverSeedSources(t *testing.T) {
 	for _, sl := range ThreatSystemLists() {
 		seedKind[sl.Name] = models.DefaultCatalogPresetKindSystemList
 	}
+	// Lazy 地址库两级名单：名单行在首次成功同步时按注册表名创建（社区版零痕迹），
+	// 身份与显示键仍须登记——否则英文界面直出中文名。
+	for _, sl := range CommercialSystemLists() {
+		seedKind[sl.Name] = models.DefaultCatalogPresetKindSystemList
+	}
 	seedKind[AutobanPresetListName] = models.DefaultCatalogPresetKindSystemList
 	for _, src := range threatSourceSeeds {
 		seedKind[src.DisplayName] = models.DefaultCatalogPresetKindThreatSource

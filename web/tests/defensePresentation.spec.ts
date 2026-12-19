@@ -24,6 +24,7 @@ const overview = (): LicenseOverview => ({
     policy_version: 'mds-1',
     rule_packs: { version: 'pack-a@1', last_known_good_version: 'pack-a@1', error_code: 'sync_failed', auto_update: true, auto_update_known: true },
     ip_feed: { version: 'feed-v1', last_known_good_version: 'feed-v1', auto_update: false, auto_update_known: true },
+    schedule_days: [1, 2, 3, 4, 5, 6, 7], schedule_time: '04:00', schedule_known: true,
   },
 })
 

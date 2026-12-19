@@ -7,21 +7,24 @@
         :aria-label="t('app.security.policies.responseSecurityCSP.modeLabel')"
         @change="onManagedChange"
       />
-      <el-radio-group
-        v-if="managed"
-        :model-value="response_headers_csp_mode"
-        :disabled="disabled"
-        :aria-label="t('app.security.policies.responseSecurityCSP.modeLabel')"
-        @change="onModeChange"
-      >
-        <el-radio value="report-only">{{ t('app.security.policies.responseSecurityCSP.modeReportOnly') }}</el-radio>
-        <el-radio value="enforce">{{ t('app.security.policies.responseSecurityCSP.modeEnforce') }}</el-radio>
-      </el-radio-group>
       <FormNote block scope="field" :text="modeNote" />
     </el-form-item>
 
     <!-- 未管理时只显示管理模式一行：以下配置全部受 managed 控制 -->
     <template v-if="managed">
+      <!-- 执行方式独立成行：与开关同排时单选组紧贴开关右缘（实测无间距）。 -->
+      <el-form-item :label="t('app.security.policies.responseSecurityCSP.enforceLabel')">
+        <el-radio-group
+          :model-value="response_headers_csp_mode"
+          :disabled="disabled"
+          :aria-label="t('app.security.policies.responseSecurityCSP.enforceLabel')"
+          @change="onModeChange"
+        >
+          <el-radio value="report-only">{{ t('app.security.policies.responseSecurityCSP.modeReportOnly') }}</el-radio>
+          <el-radio value="enforce">{{ t('app.security.policies.responseSecurityCSP.modeEnforce') }}</el-radio>
+        </el-radio-group>
+      </el-form-item>
+
       <el-form-item :label="t('app.security.policies.responseSecurityCSP.editorLabel')">
         <el-radio-group
           :model-value="advanced ? 'advanced' : 'guided'"

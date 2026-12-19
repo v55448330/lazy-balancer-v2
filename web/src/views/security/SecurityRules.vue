@@ -16,6 +16,7 @@
       <SecurityRuleSets
         :rows="libRows"
         :auto-update-saving="autoUpdateSaving"
+        :schedule-tz="scheduleTz"
         @open-update="openLibDialog"
         @toggle-auto-update="toggleLibAutoUpdate"
         @configure-waf-exclusions="openManagedWafExclusions"
@@ -2337,6 +2338,7 @@ onMounted(() => {
   }
   if (query.has(DEEP_LINK_PARAMS.securityRulesTab)) window.history.replaceState(null, '', window.location.pathname)
   fetchCRS(); fetchIP2RegionInfo(); fetchRules(); fetchCustomRules(); fetchUsers(); fetchIpLists(); fetchThreatLib(); fetchCrawlerLib()
+  void ensureScheduleTz() // Lazy 威胁库弹框常驻本页：排程编辑器需要时区
   libraryRefreshTimer = createVisibilityIntervals({ intervals: [{ tick: refreshLibraryInfo, ms: 60_000 }] })
   libraryRefreshTimer.start()
 })

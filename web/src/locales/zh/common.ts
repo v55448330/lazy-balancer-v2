@@ -77,7 +77,7 @@ export default {
     notificationDeliveryRetention: '按保留期配置（基础设置→通知投递保留天数）滚动删除过期投递记录与每通道结果',
     apikeyExpiryWarning: '每日扫描 7 天内到期的启用 API 密钥，发布临期预警事件',
     cloudAgent: '专业版：与 LazySoft 云端保持出向长连接，上报节点状态、执行云端下发的管理指令并回执；未激活时空闲',
-    rulePackUpdate: '专业版：每 6 小时协调云端 Lazy 规则库与 Lazy 地址库，版本变化时安装并重新下发配置',
+    rulePackUpdate: '专业版：按定时更新排程协调云端 Lazy 规则库与 Lazy 地址库，版本变化时安装并重新下发配置',
     crowdTelemetry: '专业版（需在云服务中开启）：每 10 分钟把已拦截的公网来源 IP 脱敏后上报云端，不含域名、URI 与请求内容',
     releaseCheck: '每 6 小时核对当前更新通道的最新版本清单，验签通过后才提示有新版本',
     cloudBackup: '把配置备份加密后上传到 LazySoft 云端（专业版）；云端无法解密，恢复时在本节点或凭恢复密钥还原',

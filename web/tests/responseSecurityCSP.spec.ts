@@ -202,7 +202,9 @@ test('unmanaged CSP shows only the mode row, the mode note is a block under the 
   const src = component()
   // 1) 未管理 = 只渲染管理模式一行：配置方式、模板、来源与最终策略全部位于 managed 条件块内。
   assert.match(src, /const managed = computed\(\(\) => props\.response_headers_csp_mode !== 'off'\)/)
-  assert.match(src, /<el-radio-group\s+v-if="managed"/)
+  // 执行方式单选组位于 managed 条件块内（随管理模式开关整体出现/消失）。
+  const managedBlock = section(src, '<template v-if="managed">', '</div>\n</template>')
+  assert.match(managedBlock, /<el-radio-group\s+:model-value="response_headers_csp_mode"/)
   const modeItem = section(src, '<el-form-item :label="t(\'app.security.policies.responseSecurityCSP.modeLabel\')">', '</el-form-item>')
   assert.doesNotMatch(modeItem, /el-select|CodeEditor/, '未管理时管理模式行内不得带配置控件')
   const configBlock = section(src, '<template v-if="managed">', '</div>\n</template>')
@@ -219,6 +221,16 @@ test('unmanaged CSP shows only the mode row, the mode note is a block under the 
   // 2) 模式说明是控件下方的说明块，不再依赖行内实测（单选组插入后可用宽度骤减，行内说明不会重测）。
   assert.match(modeItem, /<FormNote block scope="field" :text="modeNote" \/>/)
   assert.doesNotMatch(modeItem, /<FormNote :text="modeNote" \/>/)
+  // 2b) 开关不得与「仅报告 / 强制执行」同排：同排时单选组紧贴开关右缘（实测 switch.r == radioGroup.l），
+  //     且单选组随开关 v-if 插入/移除。执行方式独立成行，只受 managed 控制。
+  assert.doesNotMatch(modeItem, /<el-radio-group/, '管理模式行内不得再放单选组（与开关同排会贴边）')
+  assert.doesNotMatch(modeItem, /<el-segmented/, '管理模式行内不得再放分段选择器（与开关同排会贴边）')
+  const enforceItem = section(src, '<el-form-item :label="t(\'app.security.policies.responseSecurityCSP.enforceLabel\')">', '</el-form-item>')
+  assert.match(enforceItem, /<el-radio-group\s+:model-value="response_headers_csp_mode"[\s\S]*?@change="onModeChange"/)
+  assert.ok(/report-only/.test(enforceItem) && /enforce/.test(enforceItem), '执行方式行须含「仅报告」「强制执行」两个选项')
+  // 判别自检：把单选组放回开关同排的旧写法必须被同一断言判红。
+  const crowded = `<el-switch @change="onManagedChange" />\n<el-radio-group v-if="managed" @change="onModeChange">`
+  assert.match(crowded, /<el-radio-group/)
   // 3) WebSocket 默认允许，界面提供「禁用」勾选。
   for (const template of ['general', 'static'] as const) {
     const config = defaultResponseSecurityCSPConfig(template)
