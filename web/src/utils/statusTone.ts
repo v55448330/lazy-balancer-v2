@@ -261,6 +261,12 @@ export const cloudConnectionTone = (state: string | null | undefined): Tone => {
   return 'info'
 }
 
+/** 云服务开关（系统维护行）：已开启 = success；有云端能力但未开启 = primary；授权不含云端能力 = info。 */
+export const cloudServiceTone = (licensed: boolean, on: boolean): Tone => (!licensed ? 'info' : on ? 'success' : 'primary')
+
+/** 升级状态行：云端已验证的版本清单提示有新版本 = warning，其余随升级任务状态。 */
+export const upgradeActivityTone = (updateAvailable: boolean, state: string): Tone => (updateAvailable ? 'warning' : stateTone(state))
+
 /** 拦截页内容类型：html=primary、json=success、xml=warning、其余 info。 */
 export const contentTypeTone = (ct?: string): Tone => {
   if (!ct || ct.includes('html')) return 'primary'

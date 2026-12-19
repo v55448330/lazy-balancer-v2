@@ -1005,6 +1005,7 @@ export default {
      "crsGroupsLabel": "CRS Rule Groups",
     "rulePacksLabel": "Lazy rule library",
     "rulePacksProRequired": "Lazy rule library requires a Pro license; after activation, choose rule scope, exclusions and detection-only per pack here.",
+    "rulePacksCloudServicesOff": "Cloud services are turned off: the Lazy rule library is not in effect and returns once they are turned back on; the selection cannot be edited for now.",
      "rulePackMeta": "Version {version} · {count} rules · updated {date}",
      "rulePackCanaryCount": "{count} canary rules (log only)",
      "canaryTag": "Canary · log only",

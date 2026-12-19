@@ -37,20 +37,20 @@ const ruleLogEntryViolations = (source: string): string[] => {
   const out: string[] = []
   const actions = between(source, `<el-table-column :label="t('common.app.rules.common.actions')"`, '</el-table-column>')
   const buttons = openTags(actions, 'el-button')
-  const viewButton = buttons.find((tag) => /v-if="row\.log_enabled"/.test(tag))
-  if (!viewButton) out.push('缺「已开启→查看日志」入口（v-if="row.log_enabled"）')
+  // 两态是同一个按钮、同一个提示框包裹（DS-BT-11：同一操作行的包裹形态整行一致）：
+  // 已开启=可点查看；未开启=禁用并给出原因。
+  const logButton = buttons.find((tag) => tag.includes('@click="openRuleLogDialog(row as Rule)"'))
+  if (!logButton) out.push('缺「访问日志」入口（打开访问日志弹框）')
   else {
-    if (!viewButton.includes('@click="openRuleLogDialog(row as Rule)"')) out.push('查看日志入口必须打开访问日志弹框')
-    if (viewButton.includes('isReadOnly')) out.push('查看日志入口不得按只读禁用（只读=可看，后端对全部登录用户开放读）')
+    if (!logButton.includes(':disabled="!row.log_enabled"')) out.push('访问日志入口只在未开启时禁用')
+    if (logButton.includes('isReadOnly')) out.push('查看日志入口不得按只读禁用（只读=可看，后端对全部登录用户开放读）')
   }
   const blockedTip = openTags(actions, 'el-tooltip').find((tag) => tag.includes("t('common.app.rules.list.logDisabledTooltip')"))
-  if (!blockedTip) out.push('缺「未开启→禁用日志 + 原因」分支')
+  if (!blockedTip) out.push('缺「未开启→禁用日志 + 原因」提示')
   else {
+    if (!blockedTip.includes(':disabled="row.log_enabled"')) out.push('禁用原因提示只在未开启时出现（:disabled="row.log_enabled"）')
     if (blockedTip.includes('isReadOnly')) out.push('禁用态 tooltip 不得再按只读给原因')
-    if (!/v-else(?!-if)/.test(blockedTip)) out.push('禁用态分支必须是兜底 v-else')
   }
-  const blockedButton = buttons.find((tag) => tag.includes('type="primary"') && tag.includes('link') && tag.includes('size="small"') && /\sdisabled(\s|>)/.test(tag))
-  if (!blockedButton) out.push('兜底分支的「日志」按钮必须恒禁用')
   const health = between(source, "t('common.app.rules.common.health')", "t('common.app.rules.list.updatedBy')")
   const unpublished = between(health, '<el-tooltip', '</el-tooltip>')
   if (!unpublished.includes("t('common.app.rules.list.unpublishedHint')")) out.push('「未发布」提示必须保留原因')
@@ -63,9 +63,9 @@ test('规则行：访问日志入口两态与「未发布」提示接线（接�
 
 test('判据自检：访问日志入口被改坏时判据必须报出违例', () => {
   assertMutationCaught(rulesCode, ruleLogEntryViolations, [
-    ['查看入口按只读禁用', (s) => s.replace(/(<el-button v-if="row\.log_enabled")/, '$1 :disabled="isReadOnly"'), /不得按只读禁用/],
-    ['禁用态 tooltip 仍按只读给原因', (s) => s.replace(`<el-tooltip :show-after="200" v-else :content="t('common.app.rules.list.logDisabledTooltip')">`, `<el-tooltip v-else :content="isReadOnly ? readOnlyMessage : t('common.app.rules.list.logDisabledTooltip')">`), /不得再按只读给原因/],
-    ['禁用态不再恒禁用', (s) => s.replace('<el-button type="primary" link size="small" disabled>', '<el-button type="primary" link size="small">'), /必须恒禁用/],
+    ['查看入口按只读禁用', (s) => s.replace('@click="openRuleLogDialog(row as Rule)"', ':disabled="isReadOnly" @click="openRuleLogDialog(row as Rule)"'), /不得按只读禁用/],
+    ['禁用原因提示常驻', (s) => s.replace(':disabled="row.log_enabled"', ''), /只在未开启时出现/],
+    ['入口恒可点', (s) => s.replace(':disabled="!row.log_enabled" @click="openRuleLogDialog(row as Rule)"', '@click="openRuleLogDialog(row as Rule)"'), /只在未开启时禁用/],
   ])
 })
 

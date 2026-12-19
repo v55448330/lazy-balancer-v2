@@ -170,14 +170,12 @@
       :edition-label="licenseEditionLabel"
       :edition="licenseSnapshotConfirmed ? status.edition : null"
       :edition-active="isProLicense"
+      :cloud-services-off="cloudServicesOff"
       @open-update="openUpdateDialog"
     >
       <template #actions>
-          <el-button size="small" :disabled="licenseBusy" @click="licenseCard?.openLicenseDialog()">
+        <el-button size="small" :disabled="licenseBusy" @click="licenseCard?.openLicenseDialog()">
           {{ t('app.settings.license.manageEntry') }}
-        </el-button>
-        <el-button size="small" :disabled="licenseBusy" @click="licenseCard?.openCloudDialog()">
-          {{ t('app.settings.license.cloudOptInLabel') }}
         </el-button>
       </template>
 
@@ -231,7 +229,22 @@
             <el-tooltip :show-after="200" :disabled="!backupDisabled" :content="t('app.settings.basic.system.backupDisabledTip')">
               <div><el-button size="small" :icon="Timer" :disabled="backupDisabled" @click="openAutoBackupDialog">{{ t('app.settings.basic.autoBackup.title') }}</el-button></div>
             </el-tooltip>
-            <el-button size="small" :icon="UploadFilled" :disabled="backupDisabled || !licenseSnapshotConfirmed" @click="openCloudBackupDialog">{{ t('app.settings.cloudBackup.card') }}</el-button>
+            <!-- 同一操作行的禁用提示包裹必须整行一致（DS-BT-11）：未包裹的按钮与包裹过的
+                 按钮不共用行盒，会错位约 1px。授权快照未确认时同样给出原因。 -->
+            <el-tooltip :show-after="200" :disabled="!backupDisabled && licenseSnapshotConfirmed" :content="backupDisabled ? t('app.settings.basic.system.backupDisabledTip') : t('app.settings.cloudBackup.snapshotPending')">
+              <div><el-button size="small" :icon="UploadFilled" :disabled="backupDisabled || !licenseSnapshotConfirmed" @click="openCloudBackupDialog">{{ t('app.settings.cloudBackup.card') }}</el-button></div>
+            </el-tooltip>
+          </div>
+        </div>
+        <!-- 云服务是系统维护项（DS-C-10）：行内常显开启状态，「管理」打开云服务弹框；
+             状态标签与操作按钮同在 info 栅格的三列里，与其它维护行同一节奏。 -->
+        <div class="info-item">
+          <span class="info-label">{{ t('app.settings.basic.system.cloudService') }}</span>
+          <div class="info-value">
+            <StatusTag :tone="cloudServiceTone(cloudManagementLicensed, licenseOverview.cloud_opt_in)">{{ cloudServiceLabel }}</StatusTag>
+          </div>
+          <div class="info-actions">
+            <el-button size="small" :disabled="licenseBusy" @click="licenseCard?.openCloudDialog()">{{ t('app.settings.basic.actions.manage') }}</el-button>
           </div>
         </div>
         <div class="info-item">
@@ -243,7 +256,15 @@
     </SectionCard>
     </div>
 
-    <CloudBackupDialog v-model:visible="cloudBackupVisible" :licensed="isProLicense" :disabled="backupDisabled" />
+    <CloudBackupDialog v-model:visible="cloudBackupVisible" :licensed="isProLicense" :disabled="backupDisabled" :cloud-services-off="cloudServicesOff" />
+
+    <CloudServiceOffDialog
+      :visible="cloudOffVisible"
+      :busy="cloudOptInSaving"
+      :items="cloudOffItems"
+      @update:visible="cloudOffVisible = $event"
+      @confirm="confirmCloudOff"
+    />
 
     <el-dialog v-model="adminTlsDialogVisible" class="dlg-form" width="min(640px, 94vw)" destroy-on-close @closed="onAdminTlsDialogClose">
       <template #header>
@@ -591,13 +612,15 @@ import LocalBackupRestoreDialog from '@/components/settings/LocalBackupRestoreDi
 import { BACKUP_SECTIONS, normalizeBackupSectionKeys } from '@/utils/backupSections'
 import { createLatestReadSession } from '@/utils/viewAsyncState'
 import CloudConsentDialog from '@/components/settings/CloudConsentDialog.vue'
+import CloudServiceOffDialog from '@/components/settings/CloudServiceOffDialog.vue'
 import CrowdConsentDialog from '@/components/settings/CrowdConsentDialog.vue'
 import { shouldOfferProOnboarding, type LicenseActivationResponse } from '@/composables/licenseCloud'
 import ProOnboardingDialog from '@/components/settings/ProOnboardingDialog.vue'
 import AppUpgradePanel from '@/components/settings/AppUpgradePanel.vue'
 import LicenseCard from '@/components/settings/LicenseCard.vue'
-import type { CrowdConsentInfo, LicenseOverview } from '@/types/license'
+import type { CloudOffImpactItem, CrowdConsentInfo, LicenseOverview } from '@/types/license'
 import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
+import { cloudServiceTone } from '@/utils/statusTone'
 import { saveBlob } from '@/utils/download'
 import { Setting, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight, UploadFilled } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
@@ -1068,6 +1091,8 @@ const emptyLicenseOverview = (): LicenseOverview => ({
   manifest_key_configured: false,
   cloud_url: '',
   cloud_opt_in: false,
+  cloud_services_usable: true,
+  cloud_backup_enabled: false,
   cloud_connection: { state: 'disabled', connected: false, last_heartbeat_at: '', last_error_key: '' },
 })
 
@@ -1081,6 +1106,14 @@ const status = computed(() => licenseOverview.value.status)
 const isProLicense = computed(() => status.value.edition === 'pro' && status.value.active === true)
 const cloudManagementLicensed = computed(() => isProLicense.value && licenseFeatureEnabled(licenseOverview.value, 'cloud_mgmt'))
 const managedDefenseLicensed = computed(() => isProLicense.value && (licenseFeatureEnabled(licenseOverview.value, 'commercial_waf') || licenseFeatureEnabled(licenseOverview.value, 'commercial_ip')))
+// 云服务是云端功能的统一前置门：被开关关住时（在线节点关闭了云服务）云备份、威胁数据共享、
+// Lazy 同步与引用、统计上报、版本检查、在线升级一律不可用；离线授权节点没有可用开关，不算关闭。
+const cloudServicesOff = computed(() => licenseSnapshotConfirmed.value && licenseOverview.value.cloud_services_usable === false)
+const cloudServiceLabel = computed(() => {
+  if (!licenseSnapshotConfirmed.value) return t('app.settings.license.editionUnknown')
+  if (!cloudManagementLicensed.value) return t('app.settings.cloudService.stateUnavailable')
+  return licenseOverview.value.cloud_opt_in ? t('app.settings.cloudService.stateOn') : t('app.settings.cloudService.stateOff')
+})
 const licenseLoadFailed = ref(false)
 const licenseSnapshotConfirmed = ref(false)
 const licenseEditionLabel = computed(() => !licenseSnapshotConfirmed.value
@@ -1155,7 +1188,7 @@ const onOfflineFile = async (file: File): Promise<void> => {
 // 「立即同步」是用户主动触发的操作：失败走全局拦截器的顶部动态提示框（服务端返回的
 // 「云端同步失败：原因」），不在弹框里留行内错误块；逐类内容状态由下方刷新如实呈现。
 const sync = async (): Promise<void> => {
-  if (licenseBusy.value || !managedDefenseLicensed.value || status.value.update_service_expired) return
+  if (licenseBusy.value || !managedDefenseLicensed.value || status.value.update_service_expired || cloudServicesOff.value) return
   syncing.value = true
   try {
     await request.post('/license/sync')
@@ -1213,7 +1246,7 @@ const persistCloudOptIn = async (enabled: boolean): Promise<void> => {
       : { enabled: false })
     cloudConsentVisible.value = false
     await loadLicenseSnapshot()
-    mfaAwareSuccess(t('app.settings.license.cloudOptInSaved'))
+    mfaAwareSuccess(t(enabled ? 'app.settings.license.cloudOptInSaved' : 'app.settings.license.cloudOffDone'))
   } finally {
     cloudOptInSaving.value = false
   }
@@ -1226,12 +1259,46 @@ const setCloudOptIn = async (value: string | number | boolean): Promise<void> =>
     openCloudConsentDialog(false)
     return
   }
+  // 关闭先经影响确认弹框（DS-DG-17）：按本节点实际状态列出会随之停止的功能，确认后才写开关。
+  cloudOffVisible.value = true
+}
+
+const cloudOffVisible = ref(false)
+const confirmCloudOff = async (): Promise<void> => {
+  if (cloudOptInSaving.value || licenseBusy.value) return
   try {
     await persistCloudOptIn(false)
+    cloudOffVisible.value = false
   } catch {
-    /* 拦截器已按键提示；model-value 保持服务端状态 */
+    /* 拦截器已按键提示；弹框保持打开，开关仍是服务端状态 */
   }
 }
+
+// 影响清单按 /license 快照计算：只列本节点具备的能力，状态标签说明该项此刻是否在用。
+const cloudOffItems = computed<CloudOffImpactItem[]>(() => {
+  const overview = licenseOverview.value
+  const item = (key: string, name: string, effect: string, active: boolean, activeState: string, idleState: string): CloudOffImpactItem => ({
+    key, name, effect, active, state: active ? activeState : idleState,
+  })
+  const on = t('app.settings.cloudOff.states.on')
+  const off = t('app.settings.cloudOff.states.off')
+  const items = [item('connection', t('app.settings.cloudOff.items.connection'), t('app.settings.cloudOff.items.connectionEffect'),
+    overview.cloud_connection?.connected === true, t('app.settings.cloudOff.states.connected'), t('app.settings.cloudOff.states.disconnected'))]
+  if (managedDefenseLicensed.value) {
+    items.push(item('lazyLibrary', t('app.settings.cloudOff.items.lazyLibrary'), t('app.settings.cloudOff.items.lazyLibraryEffect'),
+      overview.rule_packs.length > 0 || Boolean(overview.ip_feed.synced_at), t('app.settings.cloudOff.states.installed'), t('app.settings.cloudOff.states.notInstalled')))
+  }
+  if (cloudManagementLicensed.value) {
+    items.push(item('cloudBackup', t('app.settings.cloudOff.items.cloudBackup'), t('app.settings.cloudOff.items.cloudBackupEffect'), overview.cloud_backup_enabled === true, on, off))
+  }
+  if (isProLicense.value && licenseFeatureEnabled(overview, 'crowd_telemetry')) {
+    items.push(item('crowd', t('app.settings.cloudOff.items.crowd'), t('app.settings.cloudOff.items.crowdEffect'), overview.crowd_telemetry.opt_in, on, off))
+  }
+  if (isProLicense.value && (licenseFeatureEnabled(overview, 'commercial_waf') || licenseFeatureEnabled(overview, 'auto_update'))) {
+    items.push(item('reports', t('app.settings.cloudOff.items.reports'), t('app.settings.cloudOff.items.reportsEffect'), true, t('app.settings.cloudOff.states.running'), ''))
+  }
+  return items
+})
 
 const confirmCloudConsent = async (): Promise<void> => {
   if (!cloudManagementLicensed.value || cloudOptInSaving.value || licenseBusy.value) return

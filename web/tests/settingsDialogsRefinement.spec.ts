@@ -104,7 +104,7 @@ test('DS-NT-13 licensed:false 是云能力不可用说明而非错误，畸形�
   const unavailable = section(management, '<FormNote v-if="cloudUnavailable"', '</FormNote>')
   assert.match(unavailable, /cloudBackup\.cloudUnavailable/)
   assert.doesNotMatch(unavailable, /InlineErrorState|retry|fetchStatus/)
-  assert.match(management, /v-if="licensed && !cloudUnavailable"/)
+  assert.match(management, /v-if="licensed && !cloudUnavailable && !cloudServicesOff"/)
   assert.match(src, /const cloudUnavailable = ref\(false\)/)
 
   const fetch = section(src, 'const fetchStatus = async', 'const onOpened =')
@@ -170,12 +170,12 @@ test('DS-NT-13 检查升级以官网版本目录为准，预检/启动失败走�
   // 当前版本号解析不了（开发构建 / 版本位注入失败 / 未知版本）时同样不得下「已是最新」
   // 的结论：isNewer 对不可解析的当前版本恒返回 false，若不区分就会把任何远端版本都
   // 当成「不比当前新」。实测：APP_VERSION=verify-wip、目录最新 v9.9.9 → 误报已最新。
-  // 「已是最新」的判定条件里必须同时包含：目录取到、有该渠道条目、当前版本可解析、不比当前新。
-  const upToDateIf = preflight.match(/if \(([^)]*parseVersion\([^)]*\)[^)]*!isNewer\([^)]*\)[^)]*)\) \{[\s\S]*?appUpgrade\.upToDate/);
-  assert.ok(upToDateIf, '未找到带可解析性判断的「已是最新」判定')
-  for (const required of ['versions', 'latest', 'parseVersion(resolvedCurrentVersion.value) !== null', '!isNewer(latest.version, resolvedCurrentVersion.value)']) {
-    assert.ok(upToDateIf![1].includes(required), `「已是最新」判定缺条件：${required}`);
-  }
+  // 「已是最新」的判定条件里必须同时包含：目录取到、当前版本可解析、目录里没有比当前新的版本
+  // （2026-12-19 用户裁定：该渠道在目录里暂无条目也算——没有更新的 beta 可升就是已最新；实测于
+  // v2.5.0-beta 节点：目录无 beta 条目、云端也无签名清单，此前被报成「升级服务暂不可用」）。
+  assert.match(preflight, /const currentParsed = parseVersion\(resolvedCurrentVersion\.value\) !== null/)
+  assert.match(preflight, /const catalogHasNewer = Boolean\(versions && latest && currentParsed && isNewer\(latest\.version, resolvedCurrentVersion\.value\)\)/)
+  assert.match(preflight, /if \(versions && currentParsed && !catalogHasNewer\) \{[\s\S]*?appUpgrade\.upToDate/)
   assert.match(src, /import \{[^}]*parseVersion[^}]*\} from '@\/utils\/versionCheck'/)
   const start = section(src, 'const start = async', 'const polling =')
   assert.match(start, /startErrorKey\.value = appUpgradeErrorKey\(error\)/)

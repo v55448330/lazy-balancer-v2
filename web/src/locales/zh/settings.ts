@@ -802,6 +802,7 @@ export default {
         "system": {
           "title": "版本",
           "maintenanceTitle": "系统维护",
+          "cloudService": "云服务",
           "version": "当前版本",
           "runMode": "运行模式",
           "master": "主节点",
@@ -970,6 +971,7 @@ export default {
           "refresh": "刷新",
           "retry": "重试",
           "reloadPage": "刷新页面",
+          "manage": "管理",
           "gotIt": "知道了"
         },
         "messages": {
@@ -1012,6 +1014,9 @@ export default {
         "connTestBtn": "测试连接",
         "connTestDone": "云端连接正常，内容已同步",
         "cloudOptInLabel": "云服务",
+        "cloudServicesOffNote": "云服务已关闭，该功能不可用。请在基础设置 › 系统维护 › 云服务中开启。",
+        "cloudOffDone": "云服务已关闭",
+        "crowdCloudOffHint": "云服务已关闭，威胁数据共享不可开启",
         "cloudOptInSaved": "云服务设置已保存",
         "lastHeartbeat": "最近心跳",
         "machineFingerprint": "机器指纹",
@@ -1072,6 +1077,11 @@ export default {
           "crowd_telemetry": "在明确隐私授权后共享脱敏威胁证据，不参与能力目录展示"
         }
       },
+      "cloudService": {
+        "stateOn": "已开启",
+        "stateOff": "未开启",
+        "stateUnavailable": "不可用"
+      },
       "cloudBackup": {
         "card": "云备份",
         "dialogSubtitle": "计划、运行状态、云端历史与恢复集中管理",
@@ -1100,6 +1110,7 @@ export default {
         "lastFailed": "失败",
         "lastNever": "尚未执行",
         "runBtn": "立即备份",
+        "snapshotPending": "授权状态读取中，读取完成后可用",
         "runConfirm": "立即执行一次云备份？按已保存的设置执行；进度与结果可在任务监控查看。",
         "runStarted": "已开始云备份，可在任务监控查看进度",
         "recoveryKeyBtn": "恢复密钥",
@@ -1123,6 +1134,33 @@ export default {
         "colSize": "大小",
         "restoreAction": "恢复"
       },
+      "cloudOff": {
+        "title": "关闭云服务",
+        "intro": "关闭后本节点不再连接 LazySoft 云端，以下功能会随之停止或关闭：",
+        "confirmBtn": "确认关闭",
+        "licenseNote": "专业版授权在到期时间前保持有效。需要续期或更新 Lazy 威胁库时，请重新开启云服务，或导入离线授权包。",
+        "items": {
+          "connection": "云端连接",
+          "connectionEffect": "停止心跳与远程指令",
+          "lazyLibrary": "Lazy 威胁库",
+          "lazyLibraryEffect": "停止更新，已安装的规则库与地址库不再生效；内容保留，重新开启后恢复",
+          "cloudBackup": "云备份",
+          "cloudBackupEffect": "关闭自动云备份与云端恢复；本地备份不受影响",
+          "crowd": "威胁数据共享",
+          "crowdEffect": "停止向云端上报拦截观测",
+          "reports": "上报与检查",
+          "reportsEffect": "停止规则命中统计上报与新版本检查，在线升级不可用"
+        },
+        "states": {
+          "on": "已开启，将关闭",
+          "off": "未开启",
+          "connected": "已连接，将断开",
+          "disconnected": "未连接",
+          "installed": "已安装，将停止生效",
+          "notInstalled": "未安装",
+          "running": "运行中，将停止"
+        }
+      },
       "appUpgrade": {
         "title": "版本与升级",
         "preflightBtn": "检查升级",
@@ -1132,8 +1170,13 @@ export default {
         "loadFailed": "升级状态读取失败，当前保留上次状态",
         "currentVersion": "当前版本",
         "targetVersion": "目标版本",
-        "stage": "当前阶段",
-        "updatedAt": "更新时间",
+        "stateRow": "升级状态",
+        "updateAvailableTag": "有新版本",
+        "cloudServicesOff": "云服务已关闭，在线升级不可用：请在宿主机更新镜像后重建容器",
+        "catalogUnreachablePrefix": "官网版本目录无法访问，已改查云端升级通道：",
+        "catalogUnreachableCloudNoRelease": "官网版本目录无法访问，云端升级通道暂无新版本清单，暂时无法确认是否有更新",
+        "catalogNewerCloudPending": "官网已发布新版本 {version}，云端升级通道尚未提供该版本，暂不能在线升级",
+        "cloudNoNewRelease": "云端升级通道暂无新版本清单，当前已是最新版本",
         "hostHelperRequired": "升级计划与一致性备份已就绪。未安装主机 watcher 时，请在宿主机执行一次更新器；管理容器没有 Docker 权限。",
         "helperCommand": "sudo updater-run.sh /宿主机/绝对路径/app-upgrades",
         "preflightTitle": "升级前检查",

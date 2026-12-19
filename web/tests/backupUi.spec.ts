@@ -35,7 +35,7 @@ test('DS-IM-9 云备份唯一入口在配置备份行，共享组件承载计划
   const backupRow = section(page, "t('app.settings.basic.system.backup')", "t('app.settings.basic.system.restart')")
   assert.match(backupRow, /@click="openCloudBackupDialog"/)
   assert.doesNotMatch(page, /<SectionCard[^>]*cloudBackup\.card/)
-  assert.match(page, /<CloudBackupDialog v-model:visible="cloudBackupVisible" :licensed="isProLicense" :disabled="backupDisabled" \/>/)
+  assert.match(page, /<CloudBackupDialog v-model:visible="cloudBackupVisible" :licensed="isProLicense" :disabled="backupDisabled" :cloud-services-off="cloudServicesOff" \/>/)
   for (const marker of ['form.enabled', 'form.interval_hours', 'form.keep', 'lastResultLabel', 'backups', 'runNow', 'showRecoveryKey', 'recoveryKeyValue', 'openCloudRestore', 'CloudRestoreDialog']) {
     assert.ok(cloud.includes(marker), `云备份组件缺 ${marker}`)
   }

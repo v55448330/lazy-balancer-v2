@@ -13,6 +13,7 @@ export default {
           managedDefenseService: '托管防护服务',
           managedLibrary: 'Lazy 威胁库',
           managedLibraryScope: 'Lazy 规则库与 Lazy 地址库共用同一更新任务与策略版本',
+          cloudServicesOffNote: '云服务已关闭：Lazy 规则库与地址库不再更新，也不再进入策略生效。可在基础设置的云服务中开启。',
           managedWafLibrary: 'Lazy 规则库',
           managedWafLibraryScope: '按策略选用规则包并逐规则排除',
           managedIpLibrary: 'Lazy 地址库',
@@ -75,6 +76,7 @@ export default {
             reload_failed: '内容已安装，配置重下发失败（将自动重试）',
             sync_failed: '同步或验签失败',
             update_service_expired: '内容更新服务已到期',
+            cloud_services_off: '云服务已关闭',
           },
         },
       },
@@ -87,6 +89,7 @@ export default {
           optionUnlicensed: '未授权',
           optionRamDiskMissing: '内存盘未挂载',
           optionNotInstalled: '未更新',
+          optionCloudServicesOff: '云服务已关闭',
           optionUnavailable: '状态未知',
         },
         waf: {

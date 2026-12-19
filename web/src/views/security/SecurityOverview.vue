@@ -887,7 +887,9 @@ const fetchLazyLibrary = async () => {
 const lazyLicensed = computed(() => licenseFeatureEnabled(lazyLibrary.value, 'commercial_waf') || licenseFeatureEnabled(lazyLibrary.value, 'commercial_ip'))
 const lazyInstalled = computed(() => (lazyLibrary.value?.rule_packs.length ?? 0) > 0 || Boolean(lazyLibrary.value?.ip_feed.synced_at))
 const lazyContentFailed = computed(() => Boolean(lazyLibrary.value?.managed_defense?.rule_packs?.error_code || lazyLibrary.value?.managed_defense?.ip_feed?.error_code))
-const lazyStatus = computed(() => lazyContentFailed.value ? 'failed' : !lazyLicensed.value ? 'disabled' : lazyInstalled.value ? 'idle' : 'not-installed')
+// 云服务关闭（在线节点）时内容保留但不再生效：与规则集页同口径显示「已关闭」。
+const lazyCloudOff = computed(() => lazyLibrary.value?.cloud_services_usable === false)
+const lazyStatus = computed(() => lazyContentFailed.value ? 'failed' : !lazyLicensed.value || lazyCloudOff.value ? 'disabled' : lazyInstalled.value ? 'idle' : 'not-installed')
 const lazyVersion = computed(() => lazyInstalled.value ? compactManagedVersion(lazyLibrary.value?.managed_defense?.policy_version || '') : '')
 
 const authStore = useAuthStore()

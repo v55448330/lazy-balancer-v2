@@ -47,20 +47,26 @@ test('设置四卡使用两条独立纵列，基础表单按五个竖条分组�
   assert.match(security, /security.mfaLabel[\s\S]*security.lockout[\s\S]*tls.forceLabel[\s\S]*settings-save-row/)
 })
 
-test('检查升级、授权管理与云服务同处卡头，两个授权弹框保持独立', () => {
+test('检查升级与授权管理同处卡头，云服务入口在系统维护卡片并常显开启状态', () => {
   const host = basic()
   const actions = section(host, '<template #actions>', '</template>')
-  assert.ok(actions.indexOf('license.manageEntry') < actions.indexOf('license.cloudOptInLabel'))
   assert.match(actions, /licenseCard\?\.openLicenseDialog\(\)/)
-  assert.match(actions, /licenseCard\?\.openCloudDialog\(\)/)
+  // 2026-12-19 用户裁定（DS-C-10）：云服务是系统维护项——入口与开启状态放进系统维护卡片，
+  // 卡头不再放第三个按钮。
+  assert.doesNotMatch(actions, /cloudOptInLabel|openCloudDialog/, '卡头只保留检查升级与授权管理')
   assert.match(upgrade(), /preflightBtn[\s\S]*<slot name="actions"/)
   // 2026-12-19 用户裁定：「授权管理」不用 primary，与卡头其它操作按钮一致。
-  // 卡头三个按钮都是同级的打开弹框动作，没有哪一个比另一个更「主」。
-  for (const entry of ['license.manageEntry', 'license.cloudOptInLabel']) {
+  for (const entry of ['license.manageEntry']) {
     const button = actions.match(new RegExp(`<el-button\\b[^>]*>(?:\\s|\\{\\{[^}]*\\}\\})*[^<]*${entry.replace('.', '\\.')}`))
     assert.ok(button, `未找到 ${entry} 按钮`)
     assert.doesNotMatch(button![0], /type="primary"/, `${entry} 按钮不得使用 primary`)
   }
+  const maintenance = section(host, 'basic-settings-maintenance-card', '<CloudBackupDialog')
+  const cloudRow = section(maintenance, 'basic.system.cloudService', 'basic.system.restart')
+  assert.match(cloudRow, /<StatusTag :tone="cloudServiceTone\(cloudManagementLicensed, licenseOverview\.cloud_opt_in\)">\{\{ cloudServiceLabel \}\}<\/StatusTag>/, '云服务行常显开启状态')
+  assert.match(cloudRow, /licenseCard\?\.openCloudDialog\(\)/, '「管理」打开同一个云服务弹框')
+  assert.match(cloudRow, /basic\.actions\.manage/)
+  assert.doesNotMatch(cloudRow, /settings\.license/, '维护卡片不引用授权词条域')
   assert.match(upgrade(), /<el-button size="small" :loading="preflighting"[^>]*>@click|<el-button size="small" :loading="preflighting"[^>]+@click="runPreflight"/)
   assert.doesNotMatch(section(upgrade(), '<el-button size="small" :loading="preflighting"', '</el-button>'), /type="primary"/, '检查升级按钮不得使用 primary')
 

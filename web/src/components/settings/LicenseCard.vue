@@ -172,7 +172,7 @@
       <div v-if="isProLicense" class="managed-defense">
         <div class="license-section-head">
           <DialogSectionHeader :title="t('app.settings.license.managedDefense.title')" />
-          <el-button size="small" :loading="syncing" :disabled="busy || !managedDefenseLicensed || status.update_service_expired" @click="emit('sync')">
+          <el-button size="small" :loading="syncing" :disabled="busy || !managedDefenseLicensed || status.update_service_expired || cloudServicesOff" @click="emit('sync')">
             {{ t('app.settings.license.managedDefense.syncNow') }}
           </el-button>
         </div>
@@ -186,7 +186,9 @@
             <StatusTag v-if="content.value.error_code" tone="danger">{{ managedDefenseErrorLabel(content.value.error_code) }}</StatusTag>
           </div>
         </FormRow>
-        <FormNote v-if="!managedDefenseLicensed" block><p>{{ t('app.settings.license.managedDefenseUnavailable') }}</p></FormNote>
+        <FormNote v-if="cloudServicesOff || !managedDefenseLicensed" block>
+          <p>{{ t(cloudServicesOff ? 'app.settings.license.cloudServicesOffNote' : 'app.settings.license.managedDefenseUnavailable') }}</p>
+        </FormNote>
       </div>
 
       <div v-if="isProLicense" class="license-privacy">
@@ -207,7 +209,7 @@
           <template #below>
             <FormNote block scope="field">
               <p>{{ t('app.settings.license.privacyHint') }}</p>
-              <p>{{ overview.crowd_telemetry.eligible ? t('app.settings.license.crowdDataHint') : t('app.settings.license.crowdUnavailable') }}</p>
+              <p>{{ crowdHint }}</p>
               <!-- 同意时间缺失（存量记录）时不得留空成「已于 同意」，退化为不带时间的表述。 -->
               <p v-if="crowdConsentRecord && crowdConsentRecord.consented_at">{{ t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.consented_at), version: crowdConsentRecord.version }) }}</p>
               <p v-else-if="crowdConsentRecord">{{ t('app.settings.basic.security.crowdConsented', { version: crowdConsentRecord.version }) }}</p>
@@ -286,6 +288,12 @@ const status = computed(() => props.overview.status)
 const isProLicense = computed(() => status.value.edition === 'pro' && status.value.active === true)
 const cloudManagementLicensed = computed(() => isProLicense.value && licenseFeatureEnabled(props.overview, 'cloud_mgmt'))
 const managedDefenseLicensed = computed(() => isProLicense.value && (licenseFeatureEnabled(props.overview, 'commercial_waf') || licenseFeatureEnabled(props.overview, 'commercial_ip')))
+// 云服务是云端功能的统一前置门：被开关关住时同步、共享等入口置灰并说明原因。
+const cloudServicesOff = computed(() => props.snapshotConfirmed && props.overview.cloud_services_usable === false)
+const crowdHint = computed(() => {
+  if (cloudServicesOff.value) return t('app.settings.license.crowdCloudOffHint')
+  return props.overview.crowd_telemetry.eligible ? t('app.settings.license.crowdDataHint') : t('app.settings.license.crowdUnavailable')
+})
 
 const licenseEditionLabel = computed(() => !props.snapshotConfirmed ? t('app.settings.license.editionUnknown') : isProLicense.value ? t('app.settings.license.editionPro') : t('app.settings.license.editionCommunity'))
 const stateNote = computed(() => {

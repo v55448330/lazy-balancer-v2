@@ -177,7 +177,20 @@ export interface LicenseOverview {
   /** 旧响应字段：仅作传输兼容，界面禁止展示。 */
   cloud_url: string
   cloud_opt_in: boolean
+  /** 云功能此刻是否不受云服务开关阻拦（离线授权节点没有可用开关，恒为 true）。 */
+  cloud_services_usable?: boolean
+  /** 云备份开关的本地设置（只读本地库，不触发云端请求）。 */
+  cloud_backup_enabled?: boolean
   cloud_connection?: CloudConnectionStatus
+}
+
+/** 关闭云服务确认弹框里的一项影响：名称、后果与当前状态（active = 此刻在用）。 */
+export interface CloudOffImpactItem {
+  key: string
+  name: string
+  effect: string
+  state: string
+  active: boolean
 }
 
 /** 一份云端备份的透明元数据（密文；云端零知识，不可解密）。 */

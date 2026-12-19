@@ -30,7 +30,7 @@ export default {
         bulletBackup: '云备份（cloud backup）是独立开关：另行开启后才上传配置密文与 backup_id、node_id、tenant_id、lb_version、created_at、sections、size_bytes、plaintext_sha256、plaintext_size、chunk_size、chunk_count、wrap_device、wrap_tenant；明文可含规则、用户、凭据和私钥，但在本节点加密后上传，云端不能解密。',
         bulletPurpose: '用途：节点注册与心跳、云端管理指令及回执、托管规则与 IP 情报分发、版本检查；云代理可执行面板已有的配置重载、重启、名单和策略同步。',
         bulletSecurity: '传输与保留：云端交互使用 HTTPS，下发授权与内容验签；云端保留连接、指令与回执运行记录。云备份按你设置的份数保留并滚动删除最旧密文，关闭云服务不会自动删除既有云端记录。',
-        bulletWithdraw: '撤回：关闭后停止云代理心跳与远程指令，保留本机历史确认记录；再次开启需重新确认。单独开启的云备份须在云备份设置中另行关闭，既有云端记录不自动删除。',
+        bulletWithdraw: '撤回：关闭后停止云代理心跳与远程指令，云备份、威胁数据共享与 Lazy 威胁库自动更新一并关闭；保留本机历史确认记录，再次开启需重新确认。既有云端记录不自动删除。',
         ack: '我已阅读并确认云服务隐私说明（{version}）',
         agreeBtn: '确认并开启云服务',
         viewClose: '关闭',

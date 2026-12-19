@@ -1005,6 +1005,7 @@ export default {
      "crsGroupsLabel": "CRS 规则组",
     "rulePacksLabel": "Lazy 规则库",
     "rulePacksProRequired": "使用 Lazy 规则库需要专业版授权；激活授权后可在此按包选择规则范围、排除与仅检测。",
+    "rulePacksCloudServicesOff": "云服务已关闭：Lazy 规则库暂不生效，开启云服务后恢复；此处选择暂不可修改。",
      "rulePackMeta": "版本 {version} · {count} 条规则 · 更新于 {date}",
      "rulePackCanaryCount": "试点规则 {count} 条（仅记录）",
      "canaryTag": "试点 · 仅记录",

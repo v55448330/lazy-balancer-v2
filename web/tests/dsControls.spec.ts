@@ -94,6 +94,67 @@ test('DS-BT-10：size="large" 只在三处白名单文件', () => {
   assert.deepEqual(bad, [], `size="large" 只允许 Login / MfaBindingWizard / RestoreResultDialog：${bad.join(', ')}`)
 })
 
+/** 从一个 <div …> 起始下标取到配对的 </div>（按 <div / </div> 深度配对）。 */
+const divBlockOf = (text: string, start: number): string => {
+  let depth = 0
+  const tags = /<div\b|<\/div>/g
+  tags.lastIndex = start
+  for (let match = tags.exec(text); match; match = tags.exec(text)) {
+    depth += match[0] === '</div>' ? -1 : 1
+    if (depth === 0) return text.slice(start, tags.lastIndex)
+  }
+  return text.slice(start)
+}
+
+/** 操作行容器：class 含 actions 的 div，以及卡头 <template #actions> 插槽。 */
+const actionRowBlocks = (src: string): string[] => {
+  const blocks: string[] = []
+  for (const match of src.matchAll(/<div class="[^"]*\b[a-z-]*actions\b[^"]*"[^>]*>/g)) blocks.push(divBlockOf(src, match.index ?? 0))
+  for (const match of src.matchAll(/<template #actions(?:\s[^>]*)?>/g)) {
+    const start = match.index ?? 0
+    let depth = 0
+    const tags = /<template\b|<\/template>/g
+    tags.lastIndex = start
+    for (let tag = tags.exec(src); tag; tag = tags.exec(src)) {
+      depth += tag[0] === '</template>' ? -1 : 1
+      if (depth === 0) { blocks.push(src.slice(start, tags.lastIndex)); break }
+    }
+  }
+  return blocks
+}
+
+/** 行内「外包 div 的提示框」里的按钮数，与其余未包裹的按钮数。 */
+const buttonsOfActionRow = (block: string): { wrapped: number; bare: number } => {
+  const tooltips = [...block.matchAll(/<el-tooltip\b[\s\S]*?<\/el-tooltip>/g)].map((match) => match[0])
+  const wrapped = tooltips.filter((tooltip) => /^<el-tooltip[^>]*>\s*<div\b/.test(tooltip))
+    .reduce((total, tooltip) => total + (tooltip.match(/<el-button\b/g) ?? []).length, 0)
+  const bare = (block.replace(/<el-tooltip\b[\s\S]*?<\/el-tooltip>/g, '').match(/<el-button\b/g) ?? []).length
+  return { wrapped, bare }
+}
+
+test('DS-BT-11：同一操作行不混排「提示框包裹的按钮」与「未包裹的按钮」', () => {
+  const mixed: string[] = []
+  for (const f of VUE) {
+    for (const block of actionRowBlocks(code(f))) {
+      const { wrapped, bare } = buttonsOfActionRow(block)
+      if (wrapped > 0 && bare > 0) mixed.push(`${f}: wrapped=${wrapped} bare=${bare}`)
+    }
+  }
+  assert.deepEqual(mixed, [], `包裹容器带行盒富余高度，与未包裹的按钮同行即错位：整行都包或都不包\n${mixed.join('\n')}`)
+  // 判别自测：混排被识别；整行一致不报；嵌套 div 不截断容器。
+  const row = (inner: string): string => `<div class="x-actions">${inner}</div>`
+  const tipped = (label: string): string => `<el-tooltip :show-after="200" :disabled="off"><div><el-button size="small">${label}</el-button></div></el-tooltip>`
+  assert.deepEqual(buttonsOfActionRow(row(`${tipped('a')}<el-button size="small">b</el-button>`)), { wrapped: 1, bare: 1 })
+  assert.deepEqual(buttonsOfActionRow(row(`${tipped('a')}${tipped('b')}`)), { wrapped: 2, bare: 0 })
+  assert.deepEqual(buttonsOfActionRow(row(`<el-button size="small">a</el-button><el-button size="small">b</el-button>`)), { wrapped: 0, bare: 2 })
+  assert.equal(actionRowBlocks(`${row(`${tipped('a')}${tipped('b')}`)}<el-button size="small">outside</el-button>`).length, 1)
+  assert.equal(actionRowBlocks('<SectionCard><template #actions><el-button size="small">a</el-button><slot name="actions" /></template></SectionCard>').length, 1)
+  assert.equal(
+    divBlockOf('<div class="a-actions"><div><el-button size="small">x</el-button></div></div><el-button size="small">y</el-button>', 0),
+    '<div class="a-actions"><div><el-button size="small">x</el-button></div></div>',
+  )
+})
+
 test('DS-BT-4：组件样式不得给 .el-button 写死高度（矩阵由容器决定）', () => {
   const bad: string[] = []
   for (const f of VUE) {

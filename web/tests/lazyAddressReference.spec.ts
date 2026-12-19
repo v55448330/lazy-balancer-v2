@@ -34,16 +34,18 @@ test('两级 Lazy 名单出现在引用名单的内置分组：有授权且本�
   assert.match(helpers, /lazyAddressUnavailableReason\.value/, '不可选时选项文字带原因')
   const load = section(src, 'const fetchLazyAddressAvailability', 'const fetchIpLists = async')
   assert.match(load, /request\.get<APIResponse<LazyBuiltinThreatListsResponse>>\('\/security\/threat-lists\/builtin'/)
-  assert.match(src, /blocked_reason\?: '' \| 'ram_disk_missing'/, '接口类型须带 blocked_reason 可选字段')
+  assert.match(src, /blocked_reason\?: '' \| 'ram_disk_missing' \| 'cloud_services_off'/, '接口类型须带 blocked_reason 可选字段')
   assert.match(load, /lazyAddressSelectable\.value = data\.licensed === true && data\.installed === true && !data\.blocked_reason/, '内存盘未挂载时名单暂不可引用')
   assert.match(load, /data\.licensed !== true\s*\?\s*'app\.security\.policies\.lazyAddressRefs\.optionUnlicensed'/, '未授权原因用既有词条')
+  assert.match(load, /data\.blocked_reason === 'cloud_services_off'\s*\?\s*'app\.security\.policies\.lazyAddressRefs\.optionCloudServicesOff'/, '云服务关闭原因用独立词条：已安装的地址库不再进入策略')
   assert.match(load, /data\.blocked_reason === 'ram_disk_missing'\s*\?\s*'app\.security\.policies\.lazyAddressRefs\.optionRamDiskMissing'/, '内存盘未挂载原因用新词条')
   assert.match(load, /:\s*'app\.security\.policies\.lazyAddressRefs\.optionNotInstalled'/, '其余未就绪原因用既有词条')
-  // 词条顺序即原因优先级：未授权 → 内存盘未挂载 → 其余未就绪。
+  // 词条顺序即原因优先级：未授权 → 云服务已关闭 → 内存盘未挂载 → 其余未就绪。
   const unlicensedAt = load.indexOf("'app.security.policies.lazyAddressRefs.optionUnlicensed'")
+  const cloudOffAt = load.indexOf("'app.security.policies.lazyAddressRefs.optionCloudServicesOff'")
   const ramDiskAt = load.indexOf("'app.security.policies.lazyAddressRefs.optionRamDiskMissing'")
   const notInstalledAt = load.indexOf("'app.security.policies.lazyAddressRefs.optionNotInstalled'")
-  assert.ok(unlicensedAt !== -1 && unlicensedAt < ramDiskAt && ramDiskAt < notInstalledAt, '原因词条顺序须与优先级一致：未授权 → 内存盘未挂载 → 其余未就绪')
+  assert.ok(unlicensedAt !== -1 && unlicensedAt < cloudOffAt && cloudOffAt < ramDiskAt && ramDiskAt < notInstalledAt, '原因词条顺序须与优先级一致：未授权 → 云服务已关闭 → 内存盘未挂载 → 其余未就绪')
   assert.match(load, /lazyAddressSelectable\.value = false/, '读取失败按不可选处理，不伪造可引用')
   // 判别自检：不带 blocked_reason 判断的旧实现（licensed && installed 即可选）必须被同一断言判红。
   assert.doesNotMatch('lazyAddressSelectable.value = data.licensed === true && data.installed === true', /&& !data\.blocked_reason/)
@@ -93,10 +95,12 @@ test('选项名称与不可选原因 zh/en 同位成对，且只保留仍在使�
   const zh = zhDefense.app.security.policies.lazyAddressRefs
   const en = enDefense.app.security.policies.lazyAddressRefs
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
-  assert.deepEqual(Object.keys(zh).sort(), ['optionNotInstalled', 'optionRamDiskMissing', 'optionTier1', 'optionTier2', 'optionUnavailable', 'optionUnlicensed'])
+  assert.deepEqual(Object.keys(zh).sort(), ['optionCloudServicesOff', 'optionNotInstalled', 'optionRamDiskMissing', 'optionTier1', 'optionTier2', 'optionUnavailable', 'optionUnlicensed'])
   assert.ok('optionRamDiskMissing' in zh && 'optionRamDiskMissing' in en, '中英词条都须含 optionRamDiskMissing，互不缺漏')
   assert.equal(zh.optionRamDiskMissing, '内存盘未挂载')
   assert.equal(en.optionRamDiskMissing, 'RAM disk not mounted')
+  assert.equal(zh.optionCloudServicesOff, '云服务已关闭')
+  assert.equal(en.optionCloudServicesOff, 'Cloud services off')
   assert.ok(zh.optionTier1.includes('Lazy 地址库') && en.optionTier1.includes('Lazy address library'))
   assert.ok(zh.optionTier2.includes('二级') && en.optionTier2.includes('tier 2'))
   for (const key of Object.keys(zh) as Array<keyof typeof zh>) {

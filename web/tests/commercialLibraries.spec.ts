@@ -273,8 +273,10 @@ test('安全总览「防护运行状态」的库列表包含 Lazy 威胁库，�
   // 判别自检：只有四个库的旧卡片必须被同一判据判红。
   assert.equal(lazyRow(card.replace(/<div class="lib-row">[\s\S]*?libStatus\.lazy[\s\S]*?<\/div>\n/, '')), false)
   // 状态口径与规则集页同一套键（同步失败 / 已关闭 / 正常 / 未安装），数据只来自 /license 快照。
-  const status = section(overview, 'const lazyStatus = computed', 'const authStore = useAuthStore()')
-  assert.match(status, /lazyContentFailed\.value \? 'failed' : !lazyLicensed\.value \? 'disabled' : lazyInstalled\.value \? 'idle' : 'not-installed'/)
+  const status = section(overview, 'const lazyCloudOff = computed', 'const authStore = useAuthStore()')
+  // 云服务关闭（在线节点）时内容保留但不再生效：与规则集页同口径显示「已关闭」。
+  assert.match(status, /const lazyCloudOff = computed\(\(\) => lazyLibrary\.value\?\.cloud_services_usable === false\)/)
+  assert.match(status, /lazyContentFailed\.value \? 'failed' : !lazyLicensed\.value \|\| lazyCloudOff\.value \? 'disabled' : lazyInstalled\.value \? 'idle' : 'not-installed'/)
   assert.match(overview, /request\.get<APIResponse<LicenseOverview>>\('\/license', \{ silent: true \}\)/)
   assert.match(overview, /fetchLazyLibrary\(\),/, '随其余库一起刷新')
   for (const locale of ['zh', 'en'] as const) {

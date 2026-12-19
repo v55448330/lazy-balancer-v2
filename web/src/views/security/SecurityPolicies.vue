@@ -424,7 +424,7 @@
                  PUT /security/policies/:id/rule-packs 整体替换。未获授权时只给提示。 -->
             <DialogSectionHeader :title="t('app.security.policies.waf.rulePacksLabel')" />
             <el-form-item v-if="!rulePackLicensed" :label="t('app.security.policies.waf.rulePacksLabel')">
-              <FormNote :text="t('app.security.policies.waf.rulePacksProRequired')" />
+              <FormNote :text="t(rulePackCloudOff ? 'app.security.policies.waf.rulePacksCloudServicesOff' : 'app.security.policies.waf.rulePacksProRequired')" />
             </el-form-item>
             <template v-else>
               <el-form-item v-for="pack in rulePacks" :key="pack.pack_id" :label="rulePackName(pack)">
@@ -2251,7 +2251,7 @@ const LAZY_ADDRESS_OPTION_KEYS = {
 interface LazyBuiltinThreatListsResponse {
   licensed: boolean
   installed: boolean
-  blocked_reason?: '' | 'ram_disk_missing'
+  blocked_reason?: '' | 'ram_disk_missing' | 'cloud_services_off'
   lists: Array<{ name: string; list_id: number; entry_count: number }>
 }
 const lazyAddressSelectable = ref(false)
@@ -2272,9 +2272,11 @@ const fetchLazyAddressAvailability = async (): Promise<void> => {
     lazyAddressUnavailableReason.value = t(
       data.licensed !== true
         ? 'app.security.policies.lazyAddressRefs.optionUnlicensed'
-        : data.blocked_reason === 'ram_disk_missing'
-          ? 'app.security.policies.lazyAddressRefs.optionRamDiskMissing'
-          : 'app.security.policies.lazyAddressRefs.optionNotInstalled',
+        : data.blocked_reason === 'cloud_services_off'
+          ? 'app.security.policies.lazyAddressRefs.optionCloudServicesOff'
+          : data.blocked_reason === 'ram_disk_missing'
+            ? 'app.security.policies.lazyAddressRefs.optionRamDiskMissing'
+            : 'app.security.policies.lazyAddressRefs.optionNotInstalled',
     )
   } catch {
     // 读取失败按不可选处理（不伪造可引用）。
@@ -3825,6 +3827,8 @@ const wizardDirty = computed(() => dialogVisible.value && wizardSnapshot !== '' 
 // 成功后经 PUT /security/policies/:id/rule-packs 整体替换。
 const rulePacks = ref<RulePackInfo[]>([])
 const rulePackLicensed = ref(false)
+/** 有授权但本节点关闭了云服务：已选的规则包保留在策略里、暂不生效，也不可修改。 */
+const rulePackCloudOff = ref(false)
 /** 试点（canary）规则数：包内随目录带 status（active|canary|retired）。 */
 const rulePackCanaryCount = (pack: RulePackInfo): number => (pack.rules ?? []).filter((meta) => meta.status === 'canary').length
 /** 每包是否启用（启用 = 出现在策略的规则包选择里）。 */
@@ -3840,9 +3844,11 @@ const loadRulePackCatalog = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
     rulePacks.value = res.data?.rule_packs ?? []
-    rulePackLicensed.value = licenseFeatureEnabled(res.data, 'commercial_waf')
+    rulePackCloudOff.value = licenseFeatureEnabled(res.data, 'commercial_waf') && res.data?.cloud_services_usable === false
+    rulePackLicensed.value = licenseFeatureEnabled(res.data, 'commercial_waf') && !rulePackCloudOff.value
   } catch {
     rulePacks.value = []
+    rulePackCloudOff.value = false
     rulePackLicensed.value = false
   }
 }

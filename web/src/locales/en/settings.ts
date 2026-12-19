@@ -802,6 +802,7 @@ export default {
         "system": {
           "title": "Version",
           "maintenanceTitle": "System maintenance",
+          "cloudService": "Cloud services",
           "version": "Current version",
           "runMode": "Run mode",
           "master": "Master",
@@ -970,6 +971,7 @@ export default {
           "refresh": "Refresh",
           "retry": "Retry",
           "reloadPage": "Reload page",
+          "manage": "Manage",
           "gotIt": "Got it"
         },
         "messages": {
@@ -1012,6 +1014,9 @@ export default {
         "connTestBtn": "Test connection",
         "connTestDone": "Cloud connection OK; content synced",
         "cloudOptInLabel": "Cloud services",
+        "cloudServicesOffNote": "Cloud services are turned off, so this is unavailable. Turn them on under Basic settings › System maintenance › Cloud services.",
+        "cloudOffDone": "Cloud services turned off",
+        "crowdCloudOffHint": "Cloud services are turned off; threat data sharing cannot be enabled",
         "cloudOptInSaved": "Cloud service setting saved",
         "lastHeartbeat": "Last heartbeat",
         "machineFingerprint": "Machine fingerprint",
@@ -1072,6 +1077,11 @@ export default {
           "crowd_telemetry": "Shares anonymized threat evidence only after explicit privacy consent; not presented as a capability benefit"
         }
       },
+      "cloudService": {
+        "stateOn": "On",
+        "stateOff": "Off",
+        "stateUnavailable": "Unavailable"
+      },
       "cloudBackup": {
         "card": "Cloud backup",
         "dialogSubtitle": "Schedule, run status, cloud history and restore in one place",
@@ -1100,6 +1110,7 @@ export default {
         "lastFailed": "Failed",
         "lastNever": "Never run",
         "runBtn": "Back up now",
+        "snapshotPending": "License status is still loading; available once it finishes",
         "runConfirm": "Run a cloud backup now? It follows the saved settings; progress and result are visible in Task monitor.",
         "runStarted": "Cloud backup started; check progress in Task monitor",
         "recoveryKeyBtn": "Recovery key",
@@ -1123,6 +1134,33 @@ export default {
         "colSize": "Size",
         "restoreAction": "Restore"
       },
+      "cloudOff": {
+        "title": "Turn off cloud services",
+        "intro": "This node stops connecting to LazySoft Cloud. The following features stop or turn off with it:",
+        "confirmBtn": "Turn off",
+        "licenseNote": "The professional license stays valid until it expires. To renew or update the Lazy threat library later, turn cloud services back on or import an offline license package.",
+        "items": {
+          "connection": "Cloud connection",
+          "connectionEffect": "Heartbeats and remote commands stop",
+          "lazyLibrary": "Lazy threat library",
+          "lazyLibraryEffect": "Updates stop and the installed rule and address libraries stop taking effect; content is kept and returns once cloud services are back on",
+          "cloudBackup": "Cloud backup",
+          "cloudBackupEffect": "Scheduled cloud backups and cloud restore turn off; local backups are not affected",
+          "crowd": "Threat data sharing",
+          "crowdEffect": "Blocked-attack observations are no longer reported",
+          "reports": "Statistics and version checks",
+          "reportsEffect": "Rule hit statistics and new-version checks stop; online upgrade is unavailable"
+        },
+        "states": {
+          "on": "On, will turn off",
+          "off": "Off",
+          "connected": "Connected, will disconnect",
+          "disconnected": "Not connected",
+          "installed": "Installed, will stop taking effect",
+          "notInstalled": "Not installed",
+          "running": "Running, will stop"
+        }
+      },
       "appUpgrade": {
         "title": "Version and upgrades",
         "preflightBtn": "Check upgrade",
@@ -1132,8 +1170,13 @@ export default {
         "loadFailed": "Failed to read upgrade status; the last known state is preserved",
         "currentVersion": "Current version",
         "targetVersion": "Target version",
-        "stage": "Current stage",
-        "updatedAt": "Updated",
+        "stateRow": "Upgrade status",
+        "updateAvailableTag": "Update available",
+        "cloudServicesOff": "Cloud services are turned off, so online upgrade is unavailable: update the image on the host and recreate the container",
+        "catalogUnreachablePrefix": "The website version catalog is unreachable; checked the cloud upgrade channel instead: ",
+        "catalogUnreachableCloudNoRelease": "The website version catalog is unreachable and the cloud upgrade channel lists no newer release, so it cannot be confirmed whether an update exists",
+        "catalogNewerCloudPending": "Version {version} is published on the website, but the cloud upgrade channel does not offer it yet; online upgrade is unavailable for now",
+        "cloudNoNewRelease": "The cloud upgrade channel lists no newer release; you are on the latest version",
         "hostHelperRequired": "The signed plan and consistent backup are ready. If no host watcher is installed, run the one-shot updater on the host; the management container has no Docker access.",
         "helperCommand": "sudo updater-run.sh /absolute/host/path/to/app-upgrades",
         "preflightTitle": "Upgrade preflight",

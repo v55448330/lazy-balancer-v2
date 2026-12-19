@@ -369,13 +369,10 @@
                 </div>
               </el-tooltip>
               <!-- 访问日志入口两态：已开启=查看，只读用户同样可看（后端对全部登录用户开放读）；
-                   未开启=禁用并说明原因 -->
-              <el-button v-if="row.log_enabled" type="primary" link size="small" @click="openRuleLogDialog(row as Rule)">
-                {{ t('common.app.rules.common.log') }}
-              </el-button>
-              <el-tooltip :show-after="200" v-else :content="t('common.app.rules.list.logDisabledTooltip')">
+                   未开启=禁用并说明原因。两态同一包裹形态（DS-BT-11），与同行动作共用行盒。 -->
+              <el-tooltip :show-after="200" :disabled="row.log_enabled" :content="t('common.app.rules.list.logDisabledTooltip')">
                 <div>
-                <el-button type="primary" link size="small" disabled>
+                <el-button type="primary" link size="small" :disabled="!row.log_enabled" @click="openRuleLogDialog(row as Rule)">
                   {{ t('common.app.rules.common.log') }}
                 </el-button>
                 </div>

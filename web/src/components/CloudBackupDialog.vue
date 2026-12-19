@@ -4,6 +4,8 @@
       <DialogHeader :icon="UploadFilled" :title="t('app.settings.cloudBackup.card')" :subtitle="t('app.settings.cloudBackup.dialogSubtitle')" />
     </template>
     <FormNote v-if="!licensed" block><p>{{ t('app.settings.cloudBackup.proHint') }}</p></FormNote>
+    <!-- 云服务关闭是独立于授权的状态：说明去哪里开启，不套用「离线授权无凭据」的文案。 -->
+    <FormNote v-else-if="cloudServicesOff" block><p>{{ t('app.settings.license.cloudServicesOffNote') }}</p></FormNote>
     <template v-else>
       <FormNote v-if="cloudUnavailable" block><p>{{ t('app.settings.cloudBackup.cloudUnavailable') }}</p></FormNote>
       <template v-else>
@@ -81,12 +83,12 @@
     </template>
     <template #footer>
       <div class="cloud-backup-footer">
-        <div v-if="licensed && !cloudUnavailable" class="cloud-backup-footer__secondary">
+        <div v-if="licensed && !cloudUnavailable && !cloudServicesOff" class="cloud-backup-footer__secondary">
           <el-button size="default" plain :loading="running" :disabled="busy || !loaded" @click="runNow">{{ t('app.settings.cloudBackup.runBtn') }}</el-button>
           <el-button size="default" :loading="recoveryLoading" :disabled="busy || !loaded" @click="showRecoveryKey">{{ t('app.settings.cloudBackup.recoveryKeyBtn') }}</el-button>
         </div>
         <el-button size="default" @click="visible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
-        <el-button v-if="licensed && !cloudUnavailable" size="default" type="primary" :loading="saving" :disabled="busy || !loaded" @click="saveSettings">{{ t('app.settings.cloudBackup.saveBtn') }}</el-button>
+        <el-button v-if="licensed && !cloudUnavailable && !cloudServicesOff" size="default" type="primary" :loading="saving" :disabled="busy || !loaded" @click="saveSettings">{{ t('app.settings.cloudBackup.saveBtn') }}</el-button>
       </div>
     </template>
   </el-dialog>
@@ -126,6 +128,8 @@ const props = defineProps<{
   visible: boolean
   licensed: boolean
   disabled: boolean
+  /** 本节点关闭了云服务：云备份整体不可用（表单、立即备份、恢复密钥都不渲染）。 */
+  cloudServicesOff?: boolean
 }>()
 const emit = defineEmits<{
   (e: 'update:visible', value: boolean): void

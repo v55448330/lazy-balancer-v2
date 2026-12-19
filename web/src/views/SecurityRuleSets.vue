@@ -87,6 +87,8 @@
       <FormNote v-else-if="commercialLibraryError" block :tone="licenseOverview ? 'warning' : 'error'">
         <p>{{ t(licenseOverview ? 'common.app.views.secRules.lib.managedContentRefreshFailed' : 'common.app.views.secRules.lib.managedContentLoadFailed') }}</p>
       </FormNote>
+      <!-- 云服务关闭是独立于授权的状态：内容保留在磁盘，但不再更新、也不再进入策略生效。 -->
+      <FormNote v-else-if="cloudServicesOff" block><p>{{ t('common.app.views.secRules.lib.cloudServicesOffNote') }}</p></FormNote>
     </template>
   </RuleLibUpdateDialog>
 </template>
@@ -229,7 +231,7 @@ const managedScheduleHint = computed(() => {
   if (!commercialLibraryLoaded.value || commercialLibraryError.value || !licenseOverview.value?.managed_defense?.schedule_known) return SCHEDULE_UNKNOWN_HINT
   return ''
 })
-const managedScheduleControlDisabled = computed(() => isReadOnly.value || isSlaveNode.value || !isAdmin.value)
+const managedScheduleControlDisabled = computed(() => isReadOnly.value || isSlaveNode.value || !isAdmin.value || cloudServicesOff.value)
 const managedScheduleSaving = ref(false)
 const saveManagedSchedule = async ({ days, time }: { days: number[]; time: string }) => {
   if (managedScheduleControlDisabled.value) return
@@ -245,8 +247,10 @@ const saveManagedSchedule = async ({ days, time }: { days: number[]; time: strin
 }
 const managedDefenseLicensed = computed(() => licenseFeatureEnabled(licenseOverview.value, 'commercial_waf') || licenseFeatureEnabled(licenseOverview.value, 'commercial_ip'))
 const managedDefenseServiceExpired = computed(() => licenseOverview.value?.status.update_service_expired === true)
-const managedDefenseTaskControlDisabled = computed(() => isReadOnly.value || isSlaveNode.value || !isAdmin.value || !managedDefenseLicensed.value || managedDefenseServiceExpired.value || !managedDefenseTaskKnown.value || managedAutoUpdateSaving.value)
-const managedDefenseSyncDisabled = computed(() => isReadOnly.value || isSlaveNode.value || !isAdmin.value || !managedDefenseLicensed.value || managedDefenseServiceExpired.value || managedDefenseSyncing.value)
+// 云服务是云端功能的统一前置门：在线节点关闭云服务后，Lazy 威胁库不再更新、不再生效，相关入口置灰。
+const cloudServicesOff = computed(() => licenseOverview.value?.cloud_services_usable === false)
+const managedDefenseTaskControlDisabled = computed(() => isReadOnly.value || isSlaveNode.value || !isAdmin.value || !managedDefenseLicensed.value || managedDefenseServiceExpired.value || cloudServicesOff.value || !managedDefenseTaskKnown.value || managedAutoUpdateSaving.value)
+const managedDefenseSyncDisabled = computed(() => isReadOnly.value || isSlaveNode.value || !isAdmin.value || !managedDefenseLicensed.value || managedDefenseServiceExpired.value || cloudServicesOff.value || managedDefenseSyncing.value)
 
 const managedWafInstalled = computed(() => (licenseOverview.value?.rule_packs.length ?? 0) > 0)
 const managedIpInstalled = computed(() => Boolean(licenseOverview.value?.ip_feed.synced_at))
@@ -298,7 +302,7 @@ const commercialLibraryRow = computed<SecurityLibraryRow | null>(() => {
     version: managedPackageVersion.value,
     versionRaw: managedPackageVersionSnapshot.value,
     count: managedLibraryCount.value,
-    status: failed || contentFailed ? 'failed' : !wafEnabled && !ipEnabled ? 'disabled' : installed ? 'idle' : 'not-installed',
+    status: failed || contentFailed ? 'failed' : cloudServicesOff.value || (!wafEnabled && !ipEnabled) ? 'disabled' : installed ? 'idle' : 'not-installed',
     autoUpdate: managedDefenseTask.value?.loop_on === true,
     autoUpdateKnown: managedDefenseTaskKnown.value,
     lastChecked: managedLatestUpdate.value,
@@ -403,7 +407,7 @@ const managedContentRows = computed<ManagedContentRow[]>(() => {
       // 开关显示有效状态：来源未获授权时不会自动更新（且开关不可改），不得把保存的偏好显示成开。
       autoUpdate: wafEnabled && wafStatus?.auto_update === true,
       autoUpdateKnown: wafStatus?.auto_update_known === true,
-      status: wafError ? 'failed' : !wafEnabled ? 'disabled' : managedWafInstalled.value ? 'idle' : 'not-installed',
+      status: wafError ? 'failed' : !wafEnabled || cloudServicesOff.value ? 'disabled' : managedWafInstalled.value ? 'idle' : 'not-installed',
       error: wafError ? managedDefenseErrorLabel(wafError) : '',
     },
     {
@@ -415,7 +419,7 @@ const managedContentRows = computed<ManagedContentRow[]>(() => {
       version: ipStatus?.version || '—',
       autoUpdate: ipEnabled && ipStatus?.auto_update === true,
       autoUpdateKnown: ipStatus?.auto_update_known === true,
-      status: ipError ? 'failed' : !ipEnabled ? 'disabled' : managedIpInstalled.value ? 'idle' : 'not-installed',
+      status: ipError ? 'failed' : !ipEnabled || cloudServicesOff.value ? 'disabled' : managedIpInstalled.value ? 'idle' : 'not-installed',
       error: ipError ? managedDefenseErrorLabel(ipError) : '',
     },
   ]
@@ -439,7 +443,7 @@ watch(managedHealthTag, (tag) => emit('managed-health', tag), { immediate: true 
 const managedSourceAutoUpdateSaving = ref(new Set<string>())
 const managedSourceAutoUpdateDisabled = (row: ManagedContentRow): boolean => {
   const licensed = licenseFeatureEnabled(licenseOverview.value, row.key === 'waf' ? 'commercial_waf' : 'commercial_ip')
-  return isReadOnly.value || isSlaveNode.value || !isAdmin.value || !licensed || managedDefenseServiceExpired.value || !row.autoUpdateKnown || managedSourceAutoUpdateSaving.value.has(row.key)
+  return isReadOnly.value || isSlaveNode.value || !isAdmin.value || !licensed || managedDefenseServiceExpired.value || cloudServicesOff.value || !row.autoUpdateKnown || managedSourceAutoUpdateSaving.value.has(row.key)
 }
 const toggleManagedSourceAutoUpdate = async (row: ManagedContentRow, value: boolean): Promise<void> => {
   if (managedSourceAutoUpdateDisabled(row) || value === row.autoUpdate) return

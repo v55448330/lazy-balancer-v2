@@ -1,5 +1,6 @@
 import { request, ApiRequestError } from '@/utils/api'
 import type { APIResponse } from '@/types'
+import { APP_UPGRADE_ERROR_FALLBACK, appUpgradeErrorKeyOf } from '@/utils/appUpgradeErrorKey'
 
 export interface AppUpgradeRelease {
   channel: string
@@ -84,13 +85,11 @@ export async function startAppUpgrade(preflightToken: string): Promise<AppUpgrad
 }
 
 function requiredAppUpgradeData<T>(response: APIResponse<T>): T {
-  if (response.data === undefined) throw new ApiRequestError('upgrade.unavailable', 500, response)
+  if (response.data === undefined) throw new ApiRequestError(APP_UPGRADE_ERROR_FALLBACK, 500, response)
   return response.data
 }
 
+/** 预检/启动失败的升级域稳定键（解析规则见 utils/appUpgradeErrorKey）。 */
 export function appUpgradeErrorKey(error: unknown): string {
-  if (!(error instanceof ApiRequestError) || typeof error.data !== 'object' || error.data === null) return 'upgrade.unavailable'
-  if (!('error_key' in error.data)) return 'upgrade.unavailable'
-  const value = error.data.error_key
-  return typeof value === 'string' && value ? value : 'upgrade.unavailable'
+  return error instanceof ApiRequestError ? appUpgradeErrorKeyOf(error.data) : APP_UPGRADE_ERROR_FALLBACK
 }

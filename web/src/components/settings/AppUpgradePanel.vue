@@ -24,14 +24,14 @@
           <AccessibleLink v-if="updateAvailable" type="warning" size="small" @click="emit('open-update')">{{ t('app.settings.basic.update.badgeHint', { title: t('app.settings.basic.update.title'), version: updateBadgeVersion }) }}</AccessibleLink>
         </div>
       </FormRow>
-      <FormRow :label="t('app.settings.appUpgrade.targetVersion')">
-        <span>{{ status.target_version || overview.release.latest_version || '—' }}</span>
-      </FormRow>
-      <FormRow :label="t('app.settings.appUpgrade.stage')">
-        <StatusTag :tone="stateTone(status.state)">{{ localizedKey(displayKey) }}</StatusTag>
-      </FormRow>
-      <FormRow :label="t('app.settings.appUpgrade.updatedAt')">
-        <span>{{ status.updated_at ? formatDate(status.updated_at) : '—' }}</span>
+      <!-- 升级状态只在有事可说时出现：任务在途或已有结果、云端清单提示有新版本；
+           从未升级且没有新版本时不占行（三行「— / 空闲 / —」没有信息量）。 -->
+      <FormRow v-if="upgradeActivityVisible" :label="t('app.settings.appUpgrade.stateRow')">
+        <div class="upgrade-state">
+          <StatusTag :tone="upgradeActivityTone(cloudUpdateAvailable, status.state)">{{ upgradeStateLabel }}</StatusTag>
+          <span v-if="upgradeTargetVersion">{{ t('app.settings.appUpgrade.targetVersion') }} {{ upgradeTargetVersion }}</span>
+          <span v-if="upgradeStateTime">{{ upgradeStateTime }}</span>
+        </div>
       </FormRow>
     </div>
 
@@ -81,7 +81,7 @@ import {
 import { formatDate } from '@/utils/date'
 import { toast } from '@/utils/feedback'
 import { mfaAwareSuccess } from '@/utils/api'
-import { licenseEditionTone, stateTone } from '@/utils/statusTone'
+import { licenseEditionTone, upgradeActivityTone } from '@/utils/statusTone'
 import { fetchRemoteVersions, isNewer, parseVersion, pickLatestChannel } from '@/utils/versionCheck'
 
 defineOptions({ name: 'AppUpgradePanel' })
@@ -93,7 +93,9 @@ const props = withDefaults(defineProps<{
   editionLabel?: string
   edition?: string | null
   editionActive?: boolean
-}>(), { disabled: false, currentVersion: '', updateAvailable: false, updateBadgeVersion: '', editionLabel: '', edition: null, editionActive: false })
+  /** 本节点关闭了云服务：在线升级不可用，检查升级只看官网目录。 */
+  cloudServicesOff?: boolean
+}>(), { disabled: false, currentVersion: '', updateAvailable: false, updateBadgeVersion: '', editionLabel: '', edition: null, editionActive: false, cloudServicesOff: false })
 const emit = defineEmits<{ (e: 'open-update'): void }>()
 const disabled = computed(() => props.disabled)
 
@@ -116,6 +118,17 @@ const displayKey = computed(() => {
   return status.value.error_key || status.value.stage || status.value.state
 })
 
+const hasUpgradeActivity = computed(() => status.value.state !== 'idle' || Boolean(status.value.target_version) || Boolean(status.value.error_key))
+// 没有升级任务记录、但云端已验证的版本清单提示有新版本：同样算有事可说。
+const cloudUpdateAvailable = computed(() => !hasUpgradeActivity.value && overview.value.release.update_available === true)
+const upgradeActivityVisible = computed(() => hasUpgradeActivity.value || cloudUpdateAvailable.value)
+const upgradeTargetVersion = computed(() => status.value.target_version || (cloudUpdateAvailable.value ? overview.value.release.latest_version : ''))
+const upgradeStateTime = computed(() => {
+  if (status.value.updated_at) return formatDate(status.value.updated_at)
+  return cloudUpdateAvailable.value && overview.value.release.checked_at ? formatDate(overview.value.release.checked_at) : ''
+})
+const upgradeStateLabel = computed(() => (cloudUpdateAvailable.value ? t('app.settings.appUpgrade.updateAvailableTag') : localizedKey(displayKey.value)))
+
 const localizedKey = (value: string): string => {
   const normalized = value || 'idle'
   const key = `app.settings.appUpgrade.stages.${normalized}`
@@ -130,7 +143,8 @@ const load = async (background = false): Promise<void> => {
   try {
     const result = await getAppUpgrade()
     overview.value = result
-    status.value = result.status
+    // 从未升级过的节点，后端状态与阶段都是空串：归一成 idle，升级状态行才有稳定的「无事可说」判据。
+    status.value = { ...result.status, state: result.status.state || 'idle', stage: result.status.stage || 'idle' }
     loadFailed.value = false
   } catch {
     // 手动/首次读取失败显性化；活动升级的可见性轮询保持安静，沿用最后成功状态。
@@ -149,25 +163,50 @@ const runPreflight = async (): Promise<void> => {
   preflightErrorKey.value = ''
   startErrorKey.value = ''
   preflight.value = null
+  // 第一步与「检查更新」徽标同源：先读官网版本目录判断有没有新版本。没有更新
+  // 就到此为止，不打扰云端；确有更新才进入签名预检——官网目录既不含镜像
+  // digest 也不签名，在线升级必须以云端签名清单为准。
+  const versions = await fetchRemoteVersions()
+  // 目录读不到（超时、网络失败）不是「没有更新」：后面无论云端给出什么结论，提示里都要说清这一点。
+  const catalogReachable = versions !== null
+  const latest = versions ? pickLatestChannel(versions, resolvedChannel.value) : null
+  const currentParsed = parseVersion(resolvedCurrentVersion.value) !== null
+  // 官网目录里该通道有比当前新的版本（目录取不到时无从判断，按「没有」处理）。
+  const catalogHasNewer = Boolean(versions && latest && currentParsed && isNewer(latest.version, resolvedCurrentVersion.value))
+  // 只有「取到目录、当前版本可解析、且目录里没有比当前新的版本」才下「已是最新」的
+  // 结论——该通道在目录里暂无条目也算：没有更新的 beta 可升就是已最新。两种情况不等于
+  // 没有更新，回退云端签名预检：目录取不到；当前版本号解析不了（开发构建 / 版本位
+  // 注入失败）——isNewer 对不可解析的当前版本恒返回 false。
+  if (versions && currentParsed && !catalogHasNewer) {
+    mfaAwareSuccess(t('app.settings.appUpgrade.upToDate'))
+    preflighting.value = false
+    return
+  }
+  // 在线升级属于云服务：云服务关闭时不做签名预检，直接说明原因（镜像部署在宿主机更新）。
+  if (props.cloudServicesOff) {
+    toast.warning(t('app.settings.appUpgrade.cloudServicesOff'))
+    preflighting.value = false
+    return
+  }
   try {
-    // 第一步与「检查更新」徽标同源：先读官网版本目录判断有没有新版本。没有更新
-    // 就到此为止，不打扰云端；确有更新才进入签名预检——官网目录既不含镜像
-    // digest 也不签名，在线升级必须以云端签名清单为准。
-    const versions = await fetchRemoteVersions()
-    const latest = versions ? pickLatestChannel(versions, resolvedChannel.value) : null
-    // 只有「取到目录、当前版本可解析、且最新条目不比当前新」才下「已是最新」的
-    // 结论。两种情况都不等于没有更新，回退云端签名预检：目录取不到；当前版本
-    // 号解析不了（开发构建 / 版本位注入失败）——isNewer 对不可解析的当前版本
-    // 恒返回 false，会把任何远端版本都当成「不比当前新」。
-    if (versions && latest && parseVersion(resolvedCurrentVersion.value) !== null && !isNewer(latest.version, resolvedCurrentVersion.value)) {
-      mfaAwareSuccess(t('app.settings.appUpgrade.upToDate'))
-      return
-    }
     preflight.value = await preflightAppUpgrade()
   } catch (error) {
     // 失败走顶部动态提示框（2026-12-19 用户裁定），不在页面卡片里报错。
-    preflightErrorKey.value = appUpgradeErrorKey(error)
-    toast.error(`${t('app.settings.appUpgrade.preflightFailed')}：${localizedKey(preflightErrorKey.value)}`)
+    const key = appUpgradeErrorKey(error)
+    preflightErrorKey.value = key
+    if (key === 'upgrade.noNewerVersion') {
+      // 云端签名清单里没有比当前更新的版本。官网目录读不到时这不是「已是最新」，而是无从判断；
+      // 官网目录已有新版本时是云端签名清单尚未跟上。两种都不按检查失败报。
+      if (!catalogReachable) {
+        toast.warning(t('app.settings.appUpgrade.catalogUnreachableCloudNoRelease'))
+      } else if (catalogHasNewer) {
+        toast.warning(t('app.settings.appUpgrade.catalogNewerCloudPending', { version: latest?.version ?? '' }))
+      } else {
+        toast.warning(t('app.settings.appUpgrade.cloudNoNewRelease'))
+      }
+      return
+    }
+    toast.error(`${t('app.settings.appUpgrade.preflightFailed')}：${catalogReachable ? '' : t('app.settings.appUpgrade.catalogUnreachablePrefix')}${localizedKey(key)}`)
   } finally {
     preflighting.value = false
   }
@@ -206,6 +245,7 @@ onUnmounted(() => polling.stop())
 <style scoped>
 .upgrade-summary { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px 0; }
 .upgrade-current { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.upgrade-state { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .upgrade-inline-error { margin-top: var(--sp-8); }
 .upgrade-preflight { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
 .upgrade-digest { overflow-wrap: anywhere; }
