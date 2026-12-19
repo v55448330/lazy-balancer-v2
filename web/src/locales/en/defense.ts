@@ -92,15 +92,11 @@ export default {
     security: {
       policies: {
         lazyAddressRefs: {
-          title: 'Lazy address library',
-          tier1: 'Tier-1 address list',
-          tier2: 'Tier-2 address list',
-          scopeNote: 'Selected lists are added to the current policy IP ACL references and apply only in deny mode. The shared update task maintains their content.',
-          loading: 'Loading address-library status',
-          unlicensed: 'The current Pro license does not include Lazy address library',
-          notInstalled: 'No address library is installed. Use Update now in Lazy threat library first.',
-          loadFailed: 'Built-in address lists could not be loaded. Current policy references were not changed.',
-          retry: 'Retry',
+          optionTier1: 'Lazy address library (tier 1)',
+          optionTier2: 'Lazy address library (tier 2)',
+          optionUnlicensed: 'Unlicensed',
+          optionNotInstalled: 'Not updated',
+          optionUnavailable: 'Status unknown',
         },
         waf: {
           rulePacksLabel: 'Defense rule packs',

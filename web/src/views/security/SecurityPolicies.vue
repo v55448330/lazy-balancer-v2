@@ -566,11 +566,6 @@
         <!-- Step 2: IP 访问控制 -->
         <div v-show="currentStep === WIZARD_STEP.IP_ACL" class="step-content">
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
-            <LazyAddressReferenceSelector
-              v-model="ipACLListRefs"
-              :mode="form.ip_acl_mode"
-              :read-only="isReadOnly"
-            />
             <DialogSectionHeader :title="t('app.security.policies.acl.divider')" />
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
               <el-switch v-model="form.ip_acl_enabled" />
@@ -597,7 +592,7 @@
               <el-form-item :label="t('app.security.policies.common.refListLabel')">
                 <el-select v-model="ipACLListRefs" multiple filterable :placeholder="t('app.security.policies.common.refListPlaceholder')" style="width: 100%">
                   <el-option-group v-if="form.ip_acl_mode === 'deny' && builtinIpLists.length > 0" :label="t('app.security.policies.common.groupBuiltin')">
-                  <el-option v-for="l in builtinIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
+                  <el-option v-for="l in builtinIpLists" :key="l.id" :label="builtinListOptionLabel(l)" :value="l.id" :disabled="isLazyAddressList(l) && !lazyAddressSelectable" />
                 </el-option-group>
                 <el-option-group v-if="customIpLists.length > 0" :label="t('app.security.policies.common.groupCustom')">
                   <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
@@ -775,34 +770,36 @@
         <div v-show="currentStep === WIZARD_STEP.STANDARD_HEADERS" class="step-content">
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
             <DialogSectionHeader :title="t('app.security.policies.responseHeaders.stepStandard')" />
-            <el-form-item :label="t('app.security.policies.responseHeaders.baselineLabel')">
-              <el-radio-group v-model="responseBaselineMode" :aria-label="t('app.security.policies.responseHeaders.baselineLabel')">
-                <el-radio value="off">{{ t('app.security.policies.responseHeaders.baselineOff') }}</el-radio>
-                <el-radio value="recommended">{{ t('app.security.policies.responseHeaders.baselineRecommended') }}</el-radio>
-                <el-radio value="custom">{{ t('app.security.policies.responseHeaders.baselineCustom') }}</el-radio>
-              </el-radio-group>
-              <FormNote block scope="field"><p>{{ t('app.security.policies.responseHeaders.baselineNote') }}</p></FormNote>
+            <el-form-item :label="t('app.security.policies.common.enableLabel')">
+              <el-switch
+                :model-value="responseHeadersEnabled"
+                @change="(value: string | number | boolean) => onResponseHeadersEnabledChange(value === true)"
+              />
+              <FormNote block scope="field"><p>{{ t('app.security.policies.responseHeaders.enableNote') }}</p></FormNote>
             </el-form-item>
             <template v-if="responseBaselineMode !== 'off'">
               <el-form-item :label="t('app.security.policies.responseHeaders.xctoLabel')">
-                <el-radio-group v-model="form.response_headers_x_content_type_options">
+                <el-radio-group v-model="form.response_headers_x_content_type_options" :aria-label="t('app.security.policies.responseHeaders.xctoLabel')">
                   <el-radio value="off">{{ t('app.security.policies.responseHeaders.xctoOff') }}</el-radio>
-                  <el-radio value="nosniff">{{ t('app.security.policies.responseHeaders.xctoNosniff') }}</el-radio>
+                  <el-radio value="nosniff">{{ t('app.security.policies.responseHeaders.xctoNosniffName') }}</el-radio>
                 </el-radio-group>
+                <FormNote v-if="form.response_headers_x_content_type_options === 'nosniff'" :text="t('app.security.policies.responseHeaders.xctoNosniffDesc')" />
               </el-form-item>
               <el-form-item :label="t('app.security.policies.responseHeaders.referrerLabel')">
-                <el-select v-model="form.response_headers_referrer_policy" style="width: var(--form-control-w-mid)">
+                <el-select v-model="form.response_headers_referrer_policy" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.policies.responseHeaders.referrerLabel')">
                   <el-option value="off" :label="t('app.security.policies.responseHeaders.referrerOff')" />
-                  <el-option value="strict-origin-when-cross-origin" :label="t('app.security.policies.responseHeaders.referrerRecommended')" />
-                  <el-option value="no-referrer" :label="t('app.security.policies.responseHeaders.referrerNone')" />
+                  <el-option value="strict-origin-when-cross-origin" :label="t('app.security.policies.responseHeaders.referrerRecommendedName')" />
+                  <el-option value="no-referrer" :label="t('app.security.policies.responseHeaders.referrerNoneName')" />
                 </el-select>
+                <FormNote v-if="referrerOptionDesc" :text="t(referrerOptionDesc)" />
               </el-form-item>
               <el-form-item :label="t('app.security.policies.responseHeaders.frameLabel')">
-                <el-radio-group v-model="form.response_headers_x_frame_options">
+                <el-radio-group v-model="form.response_headers_x_frame_options" :aria-label="t('app.security.policies.responseHeaders.frameLabel')">
                   <el-radio value="off">{{ t('app.security.policies.responseHeaders.frameOff') }}</el-radio>
-                  <el-radio value="DENY">{{ t('app.security.policies.responseHeaders.frameDeny') }}</el-radio>
-                  <el-radio value="SAMEORIGIN">{{ t('app.security.policies.responseHeaders.frameSameOrigin') }}</el-radio>
+                  <el-radio value="DENY">{{ t('app.security.policies.responseHeaders.frameDenyName') }}</el-radio>
+                  <el-radio value="SAMEORIGIN">{{ t('app.security.policies.responseHeaders.frameSameOriginName') }}</el-radio>
                 </el-radio-group>
+                <FormNote v-if="frameOptionDesc" :text="t(frameOptionDesc)" />
               </el-form-item>
               <div class="settings-region-divider" />
               <DialogSectionHeader :title="t('app.security.policies.responseHeaders.hstsLabel')" />
@@ -1319,7 +1316,6 @@ import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import RuleExclusionEditor from '@/components/security/RuleExclusionEditor.vue'
-import LazyAddressReferenceSelector from '@/components/security/LazyAddressReferenceSelector.vue'
 import ResponseSecurityCSP from '@/components/security/ResponseSecurityCSP.vue'
 import { applyResponseHeadersBaseline, emptyResponseHeadersPolicy, withResponseHeadersHSTSEnabled } from '@/utils/responseHeadersPolicy'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
@@ -2228,7 +2224,42 @@ const ensureIpListEntries = async (ids: number[]): Promise<void> => {
   if (Object.keys(sharedEntriesCache).length !== cachedBefore) ipListEntries.value = { ...sharedEntriesCache }
 }
 
+// Lazy 地址名单（专业版商业 IP 情报库的两个分级）是内置名单行，直接出现在「引用名单」的
+// 内置分组里，不在策略里单独占一块配置区：有授权且本地已有数据才可选；未授权、未更新或
+// 状态读取失败时禁用，并在选项文字后给出原因（已选引用仍按名单行显示，不丢标签）。
+const LAZY_ADDRESS_OPTION_KEYS = {
+  'default_preset.lazyAddressTier1': 'app.security.policies.lazyAddressRefs.optionTier1',
+  'default_preset.lazyAddressTier2': 'app.security.policies.lazyAddressRefs.optionTier2',
+} as const
+interface LazyBuiltinThreatListsResponse {
+  licensed: boolean
+  installed: boolean
+  lists: Array<{ name: string; list_id: number; entry_count: number }>
+}
+const lazyAddressSelectable = ref(false)
+const lazyAddressUnavailableReason = ref('')
+const isLazyAddressList = (row: IPListRefOption): boolean => row.name_key !== undefined && hasOwn(LAZY_ADDRESS_OPTION_KEYS, row.name_key)
+const builtinListOptionLabel = (row: IPListRefOption): string => {
+  if (!isLazyAddressList(row)) return t('app.security.policies.common.listWithNameCount', { name: presetName(row), count: row.entry_count })
+  const name = t(LAZY_ADDRESS_OPTION_KEYS[row.name_key as keyof typeof LAZY_ADDRESS_OPTION_KEYS])
+  const label = t('app.security.policies.common.listWithNameCount', { name, count: row.entry_count })
+  return lazyAddressSelectable.value ? label : `${label} · ${lazyAddressUnavailableReason.value}`
+}
+const fetchLazyAddressAvailability = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<LazyBuiltinThreatListsResponse>>('/security/threat-lists/builtin', { silent: true })
+    const data = res.data
+    if (!data || !Array.isArray(data.lists)) throw new TypeError('missing Lazy builtin lists')
+    lazyAddressSelectable.value = data.licensed === true && data.installed === true
+    lazyAddressUnavailableReason.value = t(data.licensed === true ? 'app.security.policies.lazyAddressRefs.optionNotInstalled' : 'app.security.policies.lazyAddressRefs.optionUnlicensed')
+  } catch {
+    // 读取失败按不可选处理（不伪造可引用）。
+    lazyAddressSelectable.value = false
+    lazyAddressUnavailableReason.value = t('app.security.policies.lazyAddressRefs.optionUnavailable')
+  }
+}
 const fetchIpLists = async (seq?: number): Promise<void> => {
+  void fetchLazyAddressAvailability()
   try {
     const res = await request.get<APIResponse<IPListRefOption[]>>('/security/ip-lists')
     // 带序列号调用（openDialog）时丢弃过期返回——对话框快速关闭重开后，
@@ -2417,6 +2448,22 @@ const form = ref(defaultForm())
 const responseBaselineMode = computed<ResponseHeadersBaselineMode>({
   get: () => responseHeadersBaselineMode(form.value),
   set: (mode) => { form.value = applyResponseHeadersBaseline(form.value, mode) },
+})
+// 标准安全头只有一个启用开关：关 = 五项全部不管理；开 = 三项标准头取推荐值
+// （HSTS 与内容安全策略各自独立配置，开开关不会打开它们）。
+const responseHeadersEnabled = computed(() => responseBaselineMode.value !== 'off')
+const onResponseHeadersEnabledChange = (enabled: boolean): void => {
+  responseBaselineMode.value = enabled ? 'recommended' : 'off'
+}
+const frameOptionDesc = computed(() => {
+  if (form.value.response_headers_x_frame_options === 'DENY') return 'app.security.policies.responseHeaders.frameDenyDesc'
+  if (form.value.response_headers_x_frame_options === 'SAMEORIGIN') return 'app.security.policies.responseHeaders.frameSameOriginDesc'
+  return ''
+})
+const referrerOptionDesc = computed(() => {
+  if (form.value.response_headers_referrer_policy === 'strict-origin-when-cross-origin') return 'app.security.policies.responseHeaders.referrerRecommendedDesc'
+  if (form.value.response_headers_referrer_policy === 'no-referrer') return 'app.security.policies.responseHeaders.referrerNoneDesc'
+  return ''
 })
 const responsePreviewRows = computed(() => responseHeaderPreviewRows(form.value))
 const onResponseHSTSEnabledChange = (enabled: boolean): void => {

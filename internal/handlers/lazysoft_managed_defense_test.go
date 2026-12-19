@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/services"
 )
 
 func TestLicenseManagedDefenseAutoUpdate_persistsAndReturnsSourceFlags(t *testing.T) {
@@ -73,6 +74,10 @@ func TestListBuiltinThreatLists_exposesStableLazyReferencesAndRawVersion(t *test
 	if _, err := db.DB.Exec(`UPDATE lazysoft_ip_feed SET version=?,generated_at='2026-12-18T09:15:00Z',tier1_count=7,tier2_count=3,synced_at='2026-12-18 09:15:01' WHERE id=1`, rawVersion); err != nil {
 		t.Fatal(err)
 	}
+	// installed 同时要求本地名单文件在位：已安装的夹具须带上两级名单文件。
+	restoreWaf := services.OverrideThreatWafDirForTest(t.TempDir())
+	defer restoreWaf()
+	writeLazyTierFilesForTest(t)
 
 	// Given installed Lazy content. When the policy selector reads its builtin catalog.
 	code, data, message := licenseCall(t, router, http.MethodGet, "/api/v1/security/threat-lists/builtin", "")

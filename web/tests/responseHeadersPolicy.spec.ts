@@ -56,16 +56,21 @@ test('response policy wizard has five dedicated steps and no request-phase fallb
   assert.match(page, /policyTypeOf\(row as PolicySummary\) === 'response_headers'[\s\S]*?—/)
 })
 
-test('baseline shortcut defaults to off, hides every dependent setting when off, and keeps its note below the control', () => {
+test('standard headers use one enable switch, hide every dependent setting when off, and keep the note with the switch', () => {
   const page = code('src/views/security/SecurityPolicies.vue')
   // 新建策略默认关闭：表单初值取空配置，而不是推荐基线或隐藏预设。
   assert.match(page, /\.\.\.emptyResponseHeadersPolicy\(\)/)
   assert.doesNotMatch(page, /\.\.\.defaultResponseHeadersPolicy\(\)/)
   const standard = section(page, "<DialogSectionHeader :title=\"t('app.security.policies.responseHeaders.stepStandard')\" />", "<DialogSectionHeader :title=\"t('app.security.policies.responseHeaders.stepContent')\" />")
-  // 说明落在单选组下方，不挤在选项右侧同一行。
-  const baselineItem = section(standard, ':label="t(\'app.security.policies.responseHeaders.baselineLabel\')">', '</el-form-item>')
-  assert.match(baselineItem, /<\/el-radio-group>\s*<FormNote block scope="field">/)
-  assert.doesNotMatch(baselineItem, /<\/el-radio-group>\s*<FormNote :text=/)
+  // 「基线模式」三选一不得残留：标准安全头只有一个启用开关（关闭 = 五项全不管理）。
+  assert.doesNotMatch(standard, /baselineLabel|baselineOff|baselineRecommended|baselineCustom|<el-radio-group[^>]*responseBaselineMode/)
+  const enableItem = section(standard, ':label="t(\'app.security.policies.common.enableLabel\')">', '</el-form-item>')
+  assert.match(enableItem, /<el-switch\s+:model-value="responseHeadersEnabled"/)
+  assert.match(enableItem, /@change="\([^"]*\) => onResponseHeadersEnabledChange\(value === true\)"/)
+  // 说明落在开关下方，不挤在开关右侧同一行（开关是自闭合或成对标签，两种写法都认）。
+  const switchEnd = /<\/el-switch>|\/>/
+  assert.match(enableItem, new RegExp(`${switchEnd.source}\\s*<FormNote block scope="field">`))
+  assert.doesNotMatch(enableItem, new RegExp(`${switchEnd.source}\\s*<FormNote :text=`))
   // 关闭时三项标准头与 HSTS 一并隐藏：HSTS 分区必须位于 off 条件块内。
   const offBlock = section(standard, '<template v-if="responseBaselineMode !== \'off\'">', '</template>\n          </el-form>')
   assert.match(offBlock, /response_headers_x_content_type_options/)
@@ -75,6 +80,46 @@ test('baseline shortcut defaults to off, hides every dependent setting when off,
   const content = section(page, "<DialogSectionHeader :title=\"t('app.security.policies.responseHeaders.stepContent')\" />", '\n          </el-form>')
   assert.match(content, /<FormNote v-if="responseBaselineMode === 'off'" block/)
   assert.match(content, /<ResponseSecurityCSP\s+v-if="responseBaselineMode !== 'off'"/)
+})
+
+test('MIME sniffing and frame protection options carry localized names with a short description, not bare directive values', () => {
+  // 裸技术值（nosniff / DENY / SAMEORIGIN）在两种语言下都不构成可读选项：
+  // 每个选项的显示名与一句说明必须是 zh/en 成对词条，技术值只作副行保留。
+  for (const [nameKey, descKey] of [
+    ['xctoNosniffName', 'xctoNosniffDesc'],
+    ['frameDenyName', 'frameDenyDesc'],
+    ['frameSameOriginName', 'frameSameOriginDesc'],
+  ] as const) {
+    for (const locale of ['zh', 'en'] as const) {
+      const words = code(`src/locales/${locale}/security.ts`)
+      const entry = section(words, '"responseHeaders": {', '"hstsLabel": "HSTS"')
+      const quoted = (key: string): string => `"${key}":\\s*"[^"]+"`
+      assert.match(entry, new RegExp(quoted(nameKey)), `${locale} 缺 ${nameKey}`)
+      assert.match(entry, new RegExp(quoted(descKey)), `${locale} 缺 ${descKey}`)
+      // 说明要短：一句话，不堆叠多句。
+      const desc = entry.match(new RegExp(`"${descKey}":\\s*"([^"]+)"`))![1]
+      assert.ok(desc.length <= (locale === 'zh' ? 40 : 90), `${locale} ${descKey} 过长：${desc.length}`)
+    }
+  }
+  const page = code('src/views/security/SecurityPolicies.vue')
+  const standard = section(page, "<DialogSectionHeader :title=\"t('app.security.policies.responseHeaders.stepStandard')\" />", "<DialogSectionHeader :title=\"t('app.security.policies.responseHeaders.stepContent')\" />")
+  // 模板里选项不得再是裸技术值词条。
+  assert.doesNotMatch(standard, /<el-radio value="nosniff">\{\{ t\('app\.security\.policies\.responseHeaders\.xctoNosniff'\) \}\}/)
+  assert.doesNotMatch(standard, /<el-radio value="DENY">\{\{ t\('app\.security\.policies\.responseHeaders\.frameDeny'\) \}\}/)
+  assert.doesNotMatch(standard, /<el-radio value="SAMEORIGIN">\{\{ t\('app\.security\.policies\.responseHeaders\.frameSameOrigin'\) \}\}/)
+  for (const key of ['xctoNosniffName', 'frameDenyName', 'frameSameOriginName']) assert.ok(standard.includes(`${key}`), `标准安全头步骤未使用 ${key}`)
+  // 行内 FormNote 只渲染 :text、不渲染插槽内容：选中项的说明必须经 :text 传入，否则界面上整条不显示。
+  assert.match(standard, /<FormNote v-if="form\.response_headers_x_content_type_options === 'nosniff'" :text="t\('app\.security\.policies\.responseHeaders\.xctoNosniffDesc'\)" \/>/)
+  assert.match(standard, /<FormNote v-if="referrerOptionDesc" :text="t\(referrerOptionDesc\)" \/>/)
+  assert.match(standard, /<FormNote v-if="frameOptionDesc" :text="t\(frameOptionDesc\)" \/>/)
+  assert.doesNotMatch(standard, /<FormNote v-if="[^"]*" scope="field"><p>/, '行内 FormNote 不得用插槽传说明')
+  for (const locale of ['zh', 'en'] as const) {
+    const entry = section(code(`src/locales/${locale}/security.ts`), '"responseHeaders": {', '"hstsLabel": "HSTS"')
+    for (const key of ['referrerRecommendedDesc', 'referrerNoneDesc']) assert.match(entry, new RegExp(`"${key}":\\s*"[^"]+"`), `${locale} 缺 ${key}`)
+  }
+  // 判别自检：旧模板（裸值单选）必须被同一断言判红。
+  const legacy = `<el-radio value="SAMEORIGIN">{{ t('app.security.policies.responseHeaders.frameSameOrigin') }}</el-radio>`
+  assert.match(legacy, /<el-radio value="SAMEORIGIN">\{\{ t\('app\.security\.policies\.responseHeaders\.frameSameOrigin'\) \}\}/)
 })
 
 test('response binding is a single independent section with conflict and TLS gates', () => {

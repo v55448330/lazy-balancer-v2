@@ -65,6 +65,48 @@
       <DialogHeader :icon="Lock" :title="t('common.app.taskNames.managedDefenseUpdate')" :subtitle="t('common.app.views.secRules.lib.managedDialogSubtitle')" tone-class="lib-icon--crs" />
     </template>
 
+    <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.threatSourceSection')" />
+    <FormNote v-if="!commercialLibraryLoaded" block><p>{{ t('common.app.views.secRules.lib.managedContentLoading') }}</p></FormNote>
+    <FormNote v-else-if="commercialLibraryError" block :tone="licenseOverview ? 'warning' : 'error'">
+      <p>{{ t(licenseOverview ? 'common.app.views.secRules.lib.managedContentRefreshFailed' : 'common.app.views.secRules.lib.managedContentLoadFailed') }}</p>
+    </FormNote>
+    <div class="dialog-panel dialog-panel--flush library-sources-panel">
+      <el-table :data="managedContentRows" size="small" class="ds-table threat-source-table">
+        <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="260">
+          <template #default="{ row }">
+            <div class="lib-name-text">
+              <div class="lib-name-main">{{ row.name }}</div>
+              <div class="lib-name-sub">{{ row.description }}</div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" width="100">
+          <template #default="{ row }"><span class="lib-count" :title="row.count">{{ row.countValue }}</span></template>
+        </el-table-column>
+        <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">
+          <template #default="{ row }"><span class="lib-version managed-source-version" :title="row.version">{{ compactManagedVersion(row.version) }}</span></template>
+        </el-table-column>
+        <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
+          <template #default="{ row }">
+            <StatusTag :tone="libraryTone(row.status)" :title="row.error || undefined">{{ libraryStatusLabel(row.status) }}</StatusTag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
+          <template #default="{ row }">
+            <span v-if="!row.autoUpdateKnown" class="text-secondary" :title="t('common.app.views.secRules.lib.autoUpdateUnknownTip')">—</span>
+            <el-switch
+              v-else
+              :model-value="row.autoUpdate"
+              :loading="managedSourceAutoUpdateSaving.has(row.key)"
+              :disabled="managedSourceAutoUpdateDisabled(row as ManagedContentRow)"
+              :aria-label="t('common.app.views.secRules.lib.managedSourceAutoUpdateAria', { name: row.name })"
+              @change="(value: string | number | boolean) => toggleManagedSourceAutoUpdate(row as ManagedContentRow, value === true)"
+            />
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
     <DialogSectionHeader :title="t('common.app.views.secRules.lib.managedScheduleTitle')" />
     <div class="dialog-panel">
       <FormRow
@@ -91,11 +133,6 @@
         <StatusTag v-if="managedDefenseTask" :tone="libraryTone(managedDefenseTask.status)">{{ libraryStatusLabel(managedDefenseTask.status) }}</StatusTag>
         <span v-else class="text-secondary">—</span>
       </FormRow>
-    </div>
-    <FormNote v-if="managedDefenseTaskError" block tone="warning"><p>{{ t('common.app.views.secRules.lib.managedTaskLoadFailed') }}</p></FormNote>
-
-    <DialogSectionHeader :title="t('common.app.views.secRules.lib.managedContentStatus')" />
-    <div class="dialog-panel">
       <FormRow :label="t('common.app.views.secRules.lib.managedPackageVersion')">
         <span class="lib-version" :title="managedPackageVersionSnapshot">{{ managedPackageVersionSnapshot }}</span>
       </FormRow>
@@ -103,46 +140,7 @@
         <span>{{ managedLatestUpdateSnapshot }}</span>
       </FormRow>
     </div>
-    <FormNote v-if="!commercialLibraryLoaded" block><p>{{ t('common.app.views.secRules.lib.managedContentLoading') }}</p></FormNote>
-    <FormNote v-else-if="commercialLibraryError" block :tone="licenseOverview ? 'warning' : 'error'">
-      <p>{{ t(licenseOverview ? 'common.app.views.secRules.lib.managedContentRefreshFailed' : 'common.app.views.secRules.lib.managedContentLoadFailed') }}</p>
-    </FormNote>
-    <div v-if="licenseOverview" class="dialog-panel dialog-panel--flush">
-      <el-table :data="managedContentRows" size="small" class="ds-table">
-        <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="220">
-          <template #default="{ row }">
-            <div class="lib-name-text">
-              <div class="lib-name-main">{{ row.name }}</div>
-              <div class="lib-name-sub">{{ row.description }}</div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" min-width="150">
-          <template #default="{ row }"><span class="lib-count">{{ row.count }}</span></template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" min-width="180">
-          <template #default="{ row }"><span class="managed-source-version" :title="row.version">{{ row.version }}</span></template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
-          <template #default="{ row }">
-            <StatusTag :tone="libraryTone(row.status)" :title="row.error || undefined">{{ libraryStatusLabel(row.status) }}</StatusTag>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="116">
-          <template #default="{ row }">
-            <span v-if="!row.autoUpdateKnown" class="text-secondary" :title="t('common.app.views.secRules.lib.autoUpdateUnknownTip')">—</span>
-            <el-switch
-              v-else
-              :model-value="row.autoUpdate"
-              :loading="managedSourceAutoUpdateSaving.has(row.key)"
-              :disabled="managedSourceAutoUpdateDisabled(row as ManagedContentRow)"
-              :aria-label="t('common.app.views.secRules.lib.managedSourceAutoUpdateAria', { name: row.name })"
-              @change="(value: string | number | boolean) => toggleManagedSourceAutoUpdate(row as ManagedContentRow, value === true)"
-            />
-          </template>
-        </el-table-column>
-      </el-table>
-    </div>
+    <FormNote v-if="managedDefenseTaskError" block tone="warning"><p>{{ t('common.app.views.secRules.lib.managedTaskLoadFailed') }}</p></FormNote>
 
     <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
     <div class="log-toolbar">
@@ -151,15 +149,15 @@
       <el-text v-if="managedDefenseLogError" type="danger" size="small">{{ t('common.app.views.secRules.lib.managedLogLoadFailed') }}</el-text>
     </div>
     <div class="dialog-panel dialog-panel--flush">
-      <div ref="managedDefenseUpdateLogRef" class="update-log-container">
+      <div ref="managedDefenseUpdateLogRef" class="update-log-container update-log-container--compact">
         <div v-if="managedDefenseLogTruncated" class="log-meta">{{ t('common.app.views.logStorage.truncatedNotice') }}</div>
         <pre v-if="managedDefenseUpdateLog" class="update-log-content">{{ managedDefenseUpdateLog }}</pre>
         <EmptyState v-else-if="!managedDefenseLogError" :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
       </div>
     </div>
     <template #footer>
-      <div class="dialog-footer-actions">
-        <LogStorageBar log-key="task:rule-pack-update" :label="t('common.app.views.secRules.lib.managedUpdateLog')" />
+      <div style="display: flex; align-items: center;">
+        <LogStorageBar log-key="task:rule-pack-update" :label="t('common.app.views.secRules.lib.managedUpdateLog')" style="margin-right: auto" />
         <el-button size="default" @click="managedDefenseDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
         <el-button size="default" type="primary" :disabled="managedDefenseSyncDisabled" :loading="managedDefenseSyncing" @click="syncManagedDefense">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
       </div>
@@ -420,7 +418,9 @@ interface ManagedContentRow {
   key: 'waf' | 'ip'
   name: string
   description: string
+  /** count=带实体说明的完整文案（进 title）；countValue=单元格里显示的纯数字（窄列不折行）。 */
   count: string
+  countValue: string
   version: string
   autoUpdate: boolean
   autoUpdateKnown: boolean
@@ -443,7 +443,9 @@ const managedContentRows = computed<ManagedContentRow[]>(() => {
       name: t('common.app.views.secRules.lib.managedWafLibrary'),
       description: t('common.app.views.secRules.lib.managedWafLibraryScope'),
       count: managedWafInstalled.value ? t('common.app.views.secRules.lib.managedRuleCount', { count: formatInt(managedWafRuleCount.value) }) : '—',
-      version: wafStatus?.version || t('common.app.views.secRules.lib.notInstalled'),
+      countValue: managedWafInstalled.value ? formatInt(managedWafRuleCount.value) : '—',
+      // 未安装时版本列显示「—」：未安装的事实由状态标签表达，英文「Not installed」在 110px 的版本列会被截断。
+      version: wafStatus?.version || '—',
       // 开关显示有效状态：来源未获授权时不会自动更新（且开关不可改），不得把保存的偏好显示成开。
       autoUpdate: wafEnabled && wafStatus?.auto_update === true,
       autoUpdateKnown: wafStatus?.auto_update_known === true,
@@ -455,7 +457,8 @@ const managedContentRows = computed<ManagedContentRow[]>(() => {
       name: t('common.app.views.secRules.lib.managedIpLibrary'),
       description: t('common.app.views.secRules.lib.managedIpLibraryScope'),
       count: managedIpInstalled.value ? t('common.app.views.secRules.lib.managedIpAddressCount', { count: formatInt(managedIpAddressCount.value) }) : '—',
-      version: ipStatus?.version || t('common.app.views.secRules.lib.notInstalled'),
+      countValue: managedIpInstalled.value ? formatInt(managedIpAddressCount.value) : '—',
+      version: ipStatus?.version || '—',
       autoUpdate: ipEnabled && ipStatus?.auto_update === true,
       autoUpdateKnown: ipStatus?.auto_update_known === true,
       status: ipError ? 'failed' : !ipEnabled ? 'disabled' : managedIpInstalled.value ? 'idle' : 'not-installed',
@@ -603,9 +606,8 @@ onUnmounted(() => {
 .lib-version { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 12px; white-space: nowrap; }
 .managed-source-version { overflow-wrap: anywhere; }
 .lib-count { font-variant-numeric: tabular-nums; }
-.dialog-footer-actions { display: flex; align-items: center; gap: 12px; }
-.dialog-footer-actions > :first-child { margin-right: auto; }
 .update-log-container { min-height: 320px; max-height: 480px; overflow: auto; background: var(--surface-code-soft); padding: 12px; }
+.update-log-container--compact { min-height: 200px; max-height: 240px; }
 .update-log-content { margin: 0; color: var(--border); font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
 :deep(.dh-icon.lib-icon--crs) { background: var(--primary-bg); color: var(--primary); }
 </style>

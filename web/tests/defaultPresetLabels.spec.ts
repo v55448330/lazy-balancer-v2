@@ -155,9 +155,15 @@ test('策略列表/详情：表格名、开关 aria、查看标题、迁移预�
 })
 
 test('策略页选择器/冲突提示/绑定链：名单名与对端策略名都按键渲染', () => {
-  // IP 名单选择器三组（自定义×3 + 内置×1）
-  assert.equal((`${POLICIES}\n${EXCLUSION_EDITOR}`.match(/name: (?:presetName|listLabel)\(l(?:ist)?\), count: l(?:ist)?\.entry_count/g) ?? []).length, 4)
+  // IP 名单选择器：自定义三组直连；内置一组经 builtinListOptionLabel（非 Lazy 行走
+  // presetName，Lazy 两级走专用显示键），四处都不得直出名单名。
+  assert.equal((`${POLICIES}\n${EXCLUSION_EDITOR}`.match(/name: (?:presetName|listLabel)\(l(?:ist)?\), count: l(?:ist)?\.entry_count/g) ?? []).length, 3)
   assert.doesNotMatch(POLICIES, /name: l\.name, count: l\.entry_count/, '选择器不得直出名单名')
+  assert.match(POLICIES, /:label="builtinListOptionLabel\(l\)"/)
+  const builtinLabel = section(POLICIES, 'const builtinListOptionLabel = (row: IPListRefOption): string =>', 'const fetchLazyAddressAvailability')
+  assert.match(builtinLabel, /name: presetName\(row\), count: row\.entry_count/)
+  assert.match(builtinLabel, /t\(LAZY_ADDRESS_OPTION_KEYS\[row\.name_key as keyof typeof LAZY_ADDRESS_OPTION_KEYS\]\)/)
+  assert.doesNotMatch(builtinLabel, /name: row\.name\b/, '内置分组不得直出名单名')
   // 冲突提示里的引用名单
   assert.match(POLICIES, /name: list \? presetName\(list\) : `#\$\{id\}`/)
   // 绑定链与对端策略在构造处本地化（name 是纯展示字段，身份走 policyId）

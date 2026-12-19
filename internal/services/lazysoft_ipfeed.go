@@ -540,6 +540,27 @@ func commercialTierEmpty(source string) bool {
 	return false
 }
 
+// CommercialIPFeedDataPresent 报告两级名单的本地数据是否在位：库内有同步状态，且每个
+// 分级的名单文件存在（或该分级按空集读取——最近一次同步就是空集）。库内状态仍在而文件
+// 不在（waf 目录未持久化、还原剥离了付费内容的备份）时返回 false：这种节点不得把名单
+// 当成已有数据可引用。
+func CommercialIPFeedDataPresent() bool {
+	state, err := CommercialIPFeedState()
+	if err != nil || state.SyncedAt == "" {
+		return false
+	}
+	for _, sl := range db.CommercialSystemLists() {
+		if _, statErr := os.Stat(filepath.Join(wafDir, "threat-"+sl.Source+".iplist")); statErr == nil {
+			continue
+		}
+		if commercialTierEmpty(sl.Source) {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
 // CommercialTierEntryCounts 两个分级当前的条数（名单名 → 条数），供名单页展示。
 func CommercialTierEntryCounts() map[string]int {
 	state, err := CommercialIPFeedState()

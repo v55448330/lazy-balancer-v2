@@ -52,17 +52,13 @@ test('包 meta 行：版本 + 条数 + 更新日期三项齐备（date 参数化
   assert.ok(enWaf.rulePackMeta.includes('updated {date}'), 'en meta 行带更新日期')
 })
 
-test('Lazy 地址库：IP 访问控制步骤只接当前策略 deny refs 选择器', () => {
+test('Lazy 地址库：只经引用名单的内置分组选择，不设独立配置区', () => {
   const src = view()
   const acl = section(src, 'currentStep === WIZARD_STEP.IP_ACL', 'currentStep === WIZARD_STEP.CC')
-  assert.match(acl, /<LazyAddressReferenceSelector/)
   assert.match(acl, /v-model="ipACLListRefs"/)
-  assert.match(acl, /:mode="form\.ip_acl_mode"/)
-  assert.match(acl, /:read-only="isReadOnly"/)
-  assert.doesNotMatch(acl, /LazyIPFeedControl|lazy_ip_feed_enabled|cloudFeedLine|cloudFeedGlobalLabel|cloudFeedScopeLine/)
-  const control = code('src/components/security/LazyAddressReferenceSelector.vue')
-  assert.match(control, /data-testid="lazy-address-reference-selector"/)
-  assert.match(control, /\/security\/threat-lists\/builtin/)
+  assert.match(acl, /:disabled="isLazyAddressList\(l\) && !lazyAddressSelectable"/)
+  assert.doesNotMatch(acl, /LazyAddressReferenceSelector|LazyIPFeedControl|lazy_ip_feed_enabled|cloudFeedLine|cloudFeedGlobalLabel|cloudFeedScopeLine/)
+  assert.match(src, /\/security\/threat-lists\/builtin/)
 })
 
 test('类型契约：RuleMeta 带 status（active|canary|retired，缺省 active）', () => {

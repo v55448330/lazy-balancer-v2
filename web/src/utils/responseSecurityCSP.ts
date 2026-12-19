@@ -71,7 +71,7 @@ export function defaultResponseSecurityCSPConfig(
       styleSrc: ['self', 'unsafe-inline'],
       imgSrc: ['self', 'data'],
       fontSrc: ['self'],
-      connectSrc: ['self'],
+      connectSrc: ['self', 'wss'],
       frameAncestors: 'same-origin',
       frameAncestorSources: [],
     }
@@ -94,7 +94,7 @@ export function defaultResponseSecurityCSPConfig(
     styleSrc: ['self', 'unsafe-inline'],
     imgSrc: ['self'],
     fontSrc: ['self'],
-    connectSrc: ['self'],
+    connectSrc: ['self', 'wss'],
     frameAncestors: 'same-origin',
     frameAncestorSources: [],
   }

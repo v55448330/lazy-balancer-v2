@@ -71,20 +71,67 @@ test('未授权的内容源：自动更新开关显示有效状态（关），�
   assert.doesNotMatch(rows, /autoUpdate: (?:waf|ip)Status\?\.auto_update === true/, '不得把保存的偏好直接当作开关显示值')
 })
 
+// 参照物：威胁情报库（多源库）更新弹框。Lazy 弹框须与它同构——来源表是第一个分区且无条件显示、
+// 五列宽度逐一相等、日志容器同为紧凑高度。只比列名顺序抓不到「前面压两个分区 / 列宽各异」。
+const threatDialogSource = (): string => section(
+  code('src/views/security/SecurityRules.vue'),
+  '<el-dialog\n      v-model="threatUpdateDialogVisible"',
+  '<el-dialog\n      v-model="crawlerUpdateDialogVisible"',
+)
+const columnShape = (dialog: string): string[] => [...dialog.matchAll(/<el-table-column\b([^>]*)>/g)].map((match) => {
+  const attrs = match[1]
+  const min = attrs.match(/\bmin-width="(\d+)"/)
+  const width = attrs.match(/\swidth="(\d+)"/)
+  return `${min ? `min-width=${min[1]}` : width ? `width=${width[1]}` : 'no-width'}`
+})
+const sectionOrder = (dialog: string): string[] => [...dialog.matchAll(/<(DialogSectionHeader|el-table|RuleLibScheduleEditor|LogToolbarActions|LogStorageBar)\b/g)].map((match) => match[1])
+
+test('Lazy 更新弹框与威胁情报库弹框同构：来源表居首、无条件显示、列宽相等、日志紧凑', () => {
+  const reference = threatDialogSource()
+  const dialog = managedDialog()
+  // 1) 来源表是弹框正文的第一个分区（标题之后第一个结构节点就是表格）。
+  assert.equal(sectionOrder(dialog)[0], 'DialogSectionHeader')
+  assert.equal(sectionOrder(dialog)[1], 'el-table', '来源表须是第一个分区，前面不得压调度/状态分区')
+  assert.equal(sectionOrder(reference)[1], 'el-table', '判别自检：参照弹框自身须满足同一顺序')
+  // 2) 来源表无条件显示：未授权时来源行显示「已关闭」，而不是整表消失。
+  const table = section(dialog, '<el-table :data="managedContentRows"', '</el-table>')
+  assert.doesNotMatch(dialog.slice(Math.max(0, dialog.indexOf('<el-table :data="managedContentRows"') - 160), dialog.indexOf('<el-table :data="managedContentRows"')), /v-if="licenseOverview"/)
+  assert.match(table, /!row\.autoUpdateKnown[\s\S]*v-else[\s\S]*:model-value="row\.autoUpdate"/)
+  // 3) 五列宽度逐一相等（min-width / width 两种形态都要一致）。
+  assert.deepEqual(columnShape(dialog), columnShape(reference))
+  // 4) 日志容器同为紧凑高度；来源表外层同为 flush 面板。
+  assert.match(dialog, /class="update-log-container update-log-container--compact"/)
+  assert.match(dialog, /class="dialog-panel dialog-panel--flush library-sources-panel">\s*<el-table :data="managedContentRows"/)
+  // 5) 来源表之前不得再有 FormRow 分区（调度/状态收成表下的一行紧凑元信息）。
+  const beforeTable = dialog.slice(0, dialog.indexOf('<el-table :data="managedContentRows"'))
+  assert.doesNotMatch(beforeTable, /<FormRow\b/, '来源表之前不得有 FormRow 分区')
+  // 6) 与参照弹框同宽的窄列里不得折行/截断：数量列只放数字（实体说明进 title），
+  //    版本列只放短日期（完整原始版本进 title）。
+  assert.match(table, /<span class="lib-count" :title="row\.count">\{\{ row\.countValue \}\}<\/span>/)
+  assert.match(table, /:title="row\.version">\{\{ compactManagedVersion\(row\.version\) \}\}/)
+  assert.doesNotMatch(table, /\{\{ row\.count \}\}/, '数量列不得直接渲染「实体 + 数字」长文案（100px 下会折行）')
+  const rows = section(libraries(), 'const managedContentRows = computed', 'const managedSourceAutoUpdateSaving')
+  assert.equal([...rows.matchAll(/countValue: .*Installed\.value \? formatInt\(.*\) : '—'/g)].length, 2, '两个内容源都须给出纯数字的条数')
+  // 未安装时版本列为「—」：状态标签已表达未安装，版本列不再放会被截断的长文案。
+  assert.equal([...rows.matchAll(/version: \w+Status\?\.version \|\| '—'/g)].length, 2)
+  assert.doesNotMatch(rows, /version: \w+Status\?\.version \|\| t\(/)
+})
+
 test('Lazy 弹框英文界面零中文：日志条显示名本地化、自动更新列头不被截断', () => {
   const dialog = managedDialog()
   // task:<id> 是动态 key：LogStorageBar 没有 label 时回落后端返回的中文名，
   // 英文界面出现「Lazy 威胁库更新日志」——必须传入已本地化的显示名（与任务监控页同做法）。
-  assert.match(dialog, /<LogStorageBar log-key="task:rule-pack-update" :label="t\('common\.app\.views\.secRules\.lib\.managedUpdateLog'\)" \/>/)
+  const storageBar = dialog.match(/<LogStorageBar\b[^>]*>/)
+  assert.ok(storageBar, '弹框底栏须有日志存储条')
+  assert.match(storageBar![0], /log-key="task:rule-pack-update"/)
+  assert.match(storageBar![0], /:label="t\('common\.app\.views\.secRules\.lib\.managedUpdateLog'\)"/)
   const zh = code('src/locales/zh/defense.ts')
   const en = code('src/locales/en/defense.ts')
   assert.match(zh, /managedUpdateLog: 'Lazy 威胁库更新日志'/)
   assert.match(en, /managedUpdateLog: 'Lazy threat library update log'/)
-  // 英文表头「Auto-update」在 100px 下被截成「Auto-upd…」：来源表该列须放得下英文表头。
+  // 英文表头「Auto-update」不得被截断：列宽与威胁情报库弹框相等（同构守卫），表头单元格放得下。
   const content = section(dialog, '<el-table :data="managedContentRows"', '</el-table>')
-  const col = content.match(/:label="t\('common\.app\.views\.secRules\.lib\.colAutoUpdate'\)" width="(\d+)"/)
-  assert.ok(col, '来源表的自动更新列须带固定宽度')
-  assert.ok(Number(col[1]) >= 116, `自动更新列宽 ${col ? col[1] : '?'} 放不下英文表头，须 ≥116`)
+  assert.match(content, /:label="t\('common\.app\.views\.secRules\.lib\.colAutoUpdate'\)" width="\d+"/)
 })
 
 test('一个任务、一个日志区、一个 footer 立即更新；内容行无第二更新流', () => {

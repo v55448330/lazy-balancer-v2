@@ -92,15 +92,11 @@ export default {
     security: {
       policies: {
         lazyAddressRefs: {
-          title: 'Lazy 地址库',
-          tier1: '一级地址名单',
-          tier2: '二级地址名单',
-          scopeNote: '勾选后加入当前策略的 IP 访问控制引用，仅在黑名单（deny）模式下生效；名单内容仍由共享更新任务维护。',
-          loading: '正在读取地址库状态',
-          unlicensed: '当前专业版授权不包含 Lazy 地址库',
-          notInstalled: '尚未安装地址库，请先在 Lazy 威胁库中立即更新',
-          loadFailed: '无法读取内置地址名单，未更改当前策略引用。',
-          retry: '重试',
+          optionTier1: 'Lazy 地址库（一级）',
+          optionTier2: 'Lazy 地址库（二级）',
+          optionUnlicensed: '未授权',
+          optionNotInstalled: '未更新',
+          optionUnavailable: '状态未知',
         },
         waf: {
           rulePacksLabel: '防护规则包',

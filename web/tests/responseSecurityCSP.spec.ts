@@ -24,11 +24,11 @@ const component = (): string => code('src/components/security/ResponseSecurityCS
 test('general, static and API templates have deliberately different document semantics', () => {
   assert.equal(
     buildResponseSecurityCSPValue('general', defaultResponseSecurityCSPConfig('general')),
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self' wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
   )
   assert.equal(
     buildResponseSecurityCSPValue('static', defaultResponseSecurityCSPConfig('static')),
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
   )
   const api = buildResponseSecurityCSPValue('api', defaultResponseSecurityCSPConfig('api'))
   assert.equal(api, "default-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
@@ -47,6 +47,11 @@ test('guided controls update HTTPS sources, WSS, Data, Blob and inline allowance
   assert.doesNotMatch(value, /script-src[^;]*unsafe-inline/)
   assert.match(value, /connect-src 'self' wss:/)
   assert.match(value, /img-src 'self' data: blob:/)
+  // 禁用 WebSocket = connect-src 去掉 wss:（默认允许，所以默认值本身已含 wss:）。
+  const noWebSocket = setResponseSecurityCSPSource(config, 'connectSrc', 'wss', false)
+  const blocked = buildResponseSecurityCSPValue('general', noWebSocket)
+  assert.doesNotMatch(blocked, /wss:/)
+  assert.match(blocked, /connect-src 'self'(;|$)/)
 
   const restored = parseResponseSecurityCSPConfig(serializeResponseSecurityCSPConfig(config), 'general')
   assert.deepEqual(restored, config)
@@ -191,6 +196,44 @@ test('CSP zh/en locale leaves are paired and Chinese field labels stay within si
       assert.ok(length <= 6, `${key} has ${length} Chinese characters`)
     }
   }
+})
+
+test('unmanaged CSP shows only the mode row, the mode note is a block under the controls, and WebSocket is allowed by default with a disable control', () => {
+  const src = component()
+  // 1) 未管理 = 只渲染管理模式一行：配置方式、模板、来源与最终策略全部位于 managed 条件块内。
+  assert.match(src, /const managed = computed\(\(\) => props\.response_headers_csp_mode !== 'off'\)/)
+  assert.match(src, /<el-radio-group\s+v-if="managed"/)
+  const modeItem = section(src, '<el-form-item :label="t(\'app.security.policies.responseSecurityCSP.modeLabel\')">', '</el-form-item>')
+  assert.doesNotMatch(modeItem, /el-select|CodeEditor/, '未管理时管理模式行内不得带配置控件')
+  const configBlock = section(src, '<template v-if="managed">', '</div>\n</template>')
+  for (const marker of ['responseSecurityCSP.editorLabel', 'responseSecurityCSP.templateLabel', 'responseSecurityCSP.previewLabel', '<CodeEditor']) {
+    assert.ok(configBlock.includes(marker), `配置块缺 ${marker}`)
+  }
+  // 管理模式行之后、managed 条件块之前不得有任何配置行（否则关闭后它们仍然可见）。
+  const between = src.slice(src.indexOf('</el-form-item>') + '</el-form-item>'.length, src.indexOf('<template v-if="managed">'))
+  assert.doesNotMatch(between, /<el-form-item|<CodeEditor/, 'managed 条件块之外不得有配置行')
+  // 判别自检：旧实现只给单选组挂 v-if、配置行不受模式控制，必须被同一断言判红。
+  const legacy = `<el-radio-group\n        v-if="response_headers_csp_mode !== 'off'"\n      >\n      <FormNote :text="modeNote" />\n    </el-form-item>\n\n    <el-form-item :label="t('app.security.policies.responseSecurityCSP.editorLabel')">`
+  assert.match(legacy, /v-if="response_headers_csp_mode !== 'off'"/)
+  assert.doesNotMatch(src, /v-if="response_headers_csp_mode !== 'off'"/)
+  // 2) 模式说明是控件下方的说明块，不再依赖行内实测（单选组插入后可用宽度骤减，行内说明不会重测）。
+  assert.match(modeItem, /<FormNote block scope="field" :text="modeNote" \/>/)
+  assert.doesNotMatch(modeItem, /<FormNote :text="modeNote" \/>/)
+  // 3) WebSocket 默认允许，界面提供「禁用」勾选。
+  for (const template of ['general', 'static'] as const) {
+    const config = defaultResponseSecurityCSPConfig(template)
+    assert.ok(config.connectSrc.includes('wss'), `${template} 模板默认须允许 WebSocket`)
+    assert.match(buildResponseSecurityCSPValue(template, config), /connect-src 'self' wss:/)
+  }
+  assert.match(src, /:model-value="!guidedConfig\.connectSrc\.includes\('wss'\)"/)
+  assert.match(src, /onSourceToggle\('connectSrc', 'wss', value !== true\)/)
+  assert.match(src, /\{\{ t\('app\.security\.policies\.responseSecurityCSP\.websocketDisable'\) \}\}/)
+  assert.doesNotMatch(src, /<el-checkbox[^>]*onSourceToggle\('connectSrc', 'wss', \$event\)[^>]*>\{\{ t\('app\.security\.policies\.responseSecurityCSP\.allow'\)/)
+  const zhCSP = zh.app.security.policies.responseSecurityCSP
+  const enCSP = en.app.security.policies.responseSecurityCSP
+  assert.equal(zhCSP.websocketDisable, '禁用')
+  assert.equal(enCSP.websocketDisable, 'Disable')
+  assert.ok(zhCSP.websocketDisableNote.trim() && enCSP.websocketDisableNote.trim())
 })
 
 test('source-key contract remains aligned with guided config directives', () => {

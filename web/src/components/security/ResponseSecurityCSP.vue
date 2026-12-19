@@ -2,13 +2,13 @@
   <div class="response-security-csp" data-testid="response-security-csp-editor">
     <el-form-item :label="t('app.security.policies.responseSecurityCSP.modeLabel')">
       <el-switch
-        :model-value="response_headers_csp_mode !== 'off'"
+        :model-value="managed"
         :disabled="disabled"
         :aria-label="t('app.security.policies.responseSecurityCSP.modeLabel')"
         @change="onManagedChange"
       />
       <el-radio-group
-        v-if="response_headers_csp_mode !== 'off'"
+        v-if="managed"
         :model-value="response_headers_csp_mode"
         :disabled="disabled"
         :aria-label="t('app.security.policies.responseSecurityCSP.modeLabel')"
@@ -17,177 +17,181 @@
         <el-radio value="report-only">{{ t('app.security.policies.responseSecurityCSP.modeReportOnly') }}</el-radio>
         <el-radio value="enforce">{{ t('app.security.policies.responseSecurityCSP.modeEnforce') }}</el-radio>
       </el-radio-group>
-      <FormNote :text="modeNote" />
+      <FormNote block scope="field" :text="modeNote" />
     </el-form-item>
 
-    <el-form-item :label="t('app.security.policies.responseSecurityCSP.editorLabel')">
-      <el-radio-group
-        :model-value="advanced ? 'advanced' : 'guided'"
-        :disabled="disabled"
-        :aria-label="t('app.security.policies.responseSecurityCSP.editorLabel')"
-        @change="onEditorModeChange"
-      >
-        <el-radio value="guided">{{ t('app.security.policies.responseSecurityCSP.guided') }}</el-radio>
-        <el-radio value="advanced">{{ t('app.security.policies.responseSecurityCSP.advanced') }}</el-radio>
-      </el-radio-group>
-    </el-form-item>
-
-    <template v-if="!advanced">
-      <el-form-item :label="t('app.security.policies.responseSecurityCSP.templateLabel')">
-        <el-select
-          :model-value="response_headers_csp_template"
+    <!-- 未管理时只显示管理模式一行：以下配置全部受 managed 控制 -->
+    <template v-if="managed">
+      <el-form-item :label="t('app.security.policies.responseSecurityCSP.editorLabel')">
+        <el-radio-group
+          :model-value="advanced ? 'advanced' : 'guided'"
           :disabled="disabled"
-          :aria-label="t('app.security.policies.responseSecurityCSP.templateLabel')"
-          @change="onTemplateChange"
+          :aria-label="t('app.security.policies.responseSecurityCSP.editorLabel')"
+          @change="onEditorModeChange"
         >
-          <el-option value="general" :label="t('app.security.policies.responseSecurityCSP.templateGeneral')" />
-          <el-option value="static" :label="t('app.security.policies.responseSecurityCSP.templateStatic')" />
-          <el-option value="api" :label="t('app.security.policies.responseSecurityCSP.templateAPI')" />
-        </el-select>
-        <FormNote block scope="field">
-          <p>{{ templateNote }}</p>
-          <p>{{ t('app.security.policies.responseSecurityCSP.guidedNote') }}</p>
-        </FormNote>
+          <el-radio value="guided">{{ t('app.security.policies.responseSecurityCSP.guided') }}</el-radio>
+          <el-radio value="advanced">{{ t('app.security.policies.responseSecurityCSP.advanced') }}</el-radio>
+        </el-radio-group>
       </el-form-item>
-
-      <template v-if="response_headers_csp_template !== 'api'">
-        <el-form-item :label="t('app.security.policies.responseSecurityCSP.selfLabel')">
-          <div>
+  
+      <template v-if="!advanced">
+        <el-form-item :label="t('app.security.policies.responseSecurityCSP.templateLabel')">
+          <el-select
+            :model-value="response_headers_csp_template"
+            :disabled="disabled"
+            :aria-label="t('app.security.policies.responseSecurityCSP.templateLabel')"
+            @change="onTemplateChange"
+          >
+            <el-option value="general" :label="t('app.security.policies.responseSecurityCSP.templateGeneral')" />
+            <el-option value="static" :label="t('app.security.policies.responseSecurityCSP.templateStatic')" />
+            <el-option value="api" :label="t('app.security.policies.responseSecurityCSP.templateAPI')" />
+          </el-select>
+          <FormNote block scope="field">
+            <p>{{ templateNote }}</p>
+            <p>{{ t('app.security.policies.responseSecurityCSP.guidedNote') }}</p>
+          </FormNote>
+        </el-form-item>
+  
+        <template v-if="response_headers_csp_template !== 'api'">
+          <el-form-item :label="t('app.security.policies.responseSecurityCSP.selfLabel')">
+            <div>
+              <el-checkbox
+                v-for="option in selfOptions"
+                :key="option.key"
+                :model-value="guidedConfig[option.key].includes('self')"
+                :disabled="disabled"
+                @change="onSourceToggle(option.key, 'self', $event)"
+              >{{ t(`app.security.policies.responseSecurityCSP.${option.labelKey}`) }}</el-checkbox>
+            </div>
+          </el-form-item>
+  
+          <el-form-item :label="t('app.security.policies.responseSecurityCSP.inlineLabel')">
             <el-checkbox
-              v-for="option in selfOptions"
-              :key="option.key"
-              :model-value="guidedConfig[option.key].includes('self')"
+              :model-value="guidedConfig.scriptSrc.includes('unsafe-inline')"
               :disabled="disabled"
-              @change="onSourceToggle(option.key, 'self', $event)"
-            >{{ t(`app.security.policies.responseSecurityCSP.${option.labelKey}`) }}</el-checkbox>
-          </div>
-        </el-form-item>
-
-        <el-form-item :label="t('app.security.policies.responseSecurityCSP.inlineLabel')">
-          <el-checkbox
-            :model-value="guidedConfig.scriptSrc.includes('unsafe-inline')"
+              @change="onSourceToggle('scriptSrc', 'unsafe-inline', $event)"
+            >{{ t('app.security.policies.responseSecurityCSP.inlineScript') }}</el-checkbox>
+            <el-checkbox
+              :model-value="guidedConfig.styleSrc.includes('unsafe-inline')"
+              :disabled="disabled"
+              @change="onSourceToggle('styleSrc', 'unsafe-inline', $event)"
+            >{{ t('app.security.policies.responseSecurityCSP.inlineStyle') }}</el-checkbox>
+            <FormNote block scope="field" :text="t('app.security.policies.responseSecurityCSP.inlineNote')" />
+          </el-form-item>
+  
+          <el-form-item :label="t('app.security.policies.responseSecurityCSP.scriptSourcesLabel')">
+            <el-select
+              :model-value="trustedSources('scriptSrc')"
+              multiple
+              filterable
+              allow-create
+              default-first-option
+              :reserve-keyword="false"
+              :disabled="disabled"
+              :placeholder="t('app.security.policies.responseSecurityCSP.trustedSourcePlaceholder')"
+              @change="onTrustedSources('scriptSrc', $event)"
+            />
+          </el-form-item>
+          <el-form-item :label="t('app.security.policies.responseSecurityCSP.styleSourcesLabel')">
+            <el-select
+              :model-value="trustedSources('styleSrc')"
+              multiple
+              filterable
+              allow-create
+              default-first-option
+              :reserve-keyword="false"
+              :disabled="disabled"
+              :placeholder="t('app.security.policies.responseSecurityCSP.trustedSourcePlaceholder')"
+              @change="onTrustedSources('styleSrc', $event)"
+            />
+            <FormNote :text="t('app.security.policies.responseSecurityCSP.trustedSourceNote')" />
+          </el-form-item>
+          <el-form-item :label="t('app.security.policies.responseSecurityCSP.connectSourcesLabel')">
+            <el-select
+              :model-value="trustedSources('connectSrc')"
+              multiple
+              filterable
+              allow-create
+              default-first-option
+              :reserve-keyword="false"
+              :disabled="disabled"
+              :placeholder="t('app.security.policies.responseSecurityCSP.trustedSourcePlaceholder')"
+              @change="onTrustedSources('connectSrc', $event)"
+            />
+          </el-form-item>
+  
+          <el-form-item :label="t('app.security.policies.responseSecurityCSP.websocketLabel')">
+            <el-checkbox
+              :model-value="!guidedConfig.connectSrc.includes('wss')"
+              :disabled="disabled"
+              @change="(value: string | number | boolean) => onSourceToggle('connectSrc', 'wss', value !== true)"
+            >{{ t('app.security.policies.responseSecurityCSP.websocketDisable') }}</el-checkbox>
+            <FormNote :text="t('app.security.policies.responseSecurityCSP.websocketDisableNote')" />
+          </el-form-item>
+          <el-form-item :label="t('app.security.policies.responseSecurityCSP.dataLabel')">
+            <el-checkbox
+              :model-value="guidedConfig.imgSrc.includes('data')"
+              :disabled="disabled"
+              @change="onSourceToggle('imgSrc', 'data', $event)"
+            >{{ t('app.security.policies.responseSecurityCSP.allow') }}</el-checkbox>
+          </el-form-item>
+          <el-form-item :label="t('app.security.policies.responseSecurityCSP.blobLabel')">
+            <el-checkbox
+              :model-value="guidedConfig.imgSrc.includes('blob')"
+              :disabled="disabled"
+              @change="onSourceToggle('imgSrc', 'blob', $event)"
+            >{{ t('app.security.policies.responseSecurityCSP.allow') }}</el-checkbox>
+            <FormNote :text="t('app.security.policies.responseSecurityCSP.transportNote')" />
+          </el-form-item>
+        </template>
+  
+        <el-form-item :label="t('app.security.policies.responseSecurityCSP.frameLabel')">
+          <el-radio-group
+            :model-value="guidedConfig.frameAncestors"
             :disabled="disabled"
-            @change="onSourceToggle('scriptSrc', 'unsafe-inline', $event)"
-          >{{ t('app.security.policies.responseSecurityCSP.inlineScript') }}</el-checkbox>
-          <el-checkbox
-            :model-value="guidedConfig.styleSrc.includes('unsafe-inline')"
-            :disabled="disabled"
-            @change="onSourceToggle('styleSrc', 'unsafe-inline', $event)"
-          >{{ t('app.security.policies.responseSecurityCSP.inlineStyle') }}</el-checkbox>
-          <FormNote block scope="field" :text="t('app.security.policies.responseSecurityCSP.inlineNote')" />
+            :aria-label="t('app.security.policies.responseSecurityCSP.frameLabel')"
+            @change="onFrameModeChange"
+          >
+            <el-radio value="same-origin">{{ t('app.security.policies.responseSecurityCSP.frameSameOrigin') }}</el-radio>
+            <el-radio value="custom">{{ t('app.security.policies.responseSecurityCSP.frameCustom') }}</el-radio>
+            <el-radio value="none">{{ t('app.security.policies.responseSecurityCSP.frameNone') }}</el-radio>
+          </el-radio-group>
+          <FormNote block scope="field" :text="t('app.security.policies.responseSecurityCSP.frameNote')" />
         </el-form-item>
-
-        <el-form-item :label="t('app.security.policies.responseSecurityCSP.scriptSourcesLabel')">
+        <el-form-item
+          v-if="guidedConfig.frameAncestors === 'custom'"
+          :label="t('app.security.policies.responseSecurityCSP.frameSourceLabel')"
+        >
           <el-select
-            :model-value="trustedSources('scriptSrc')"
+            :model-value="guidedConfig.frameAncestorSources"
             multiple
             filterable
             allow-create
             default-first-option
             :reserve-keyword="false"
             :disabled="disabled"
-            :placeholder="t('app.security.policies.responseSecurityCSP.trustedSourcePlaceholder')"
-            @change="onTrustedSources('scriptSrc', $event)"
+            :placeholder="t('app.security.policies.responseSecurityCSP.frameSourcePlaceholder')"
+            @change="onFrameSourcesChange"
           />
-        </el-form-item>
-        <el-form-item :label="t('app.security.policies.responseSecurityCSP.styleSourcesLabel')">
-          <el-select
-            :model-value="trustedSources('styleSrc')"
-            multiple
-            filterable
-            allow-create
-            default-first-option
-            :reserve-keyword="false"
-            :disabled="disabled"
-            :placeholder="t('app.security.policies.responseSecurityCSP.trustedSourcePlaceholder')"
-            @change="onTrustedSources('styleSrc', $event)"
-          />
-          <FormNote :text="t('app.security.policies.responseSecurityCSP.trustedSourceNote')" />
-        </el-form-item>
-        <el-form-item :label="t('app.security.policies.responseSecurityCSP.connectSourcesLabel')">
-          <el-select
-            :model-value="trustedSources('connectSrc')"
-            multiple
-            filterable
-            allow-create
-            default-first-option
-            :reserve-keyword="false"
-            :disabled="disabled"
-            :placeholder="t('app.security.policies.responseSecurityCSP.trustedSourcePlaceholder')"
-            @change="onTrustedSources('connectSrc', $event)"
-          />
-        </el-form-item>
-
-        <el-form-item :label="t('app.security.policies.responseSecurityCSP.websocketLabel')">
-          <el-checkbox
-            :model-value="guidedConfig.connectSrc.includes('wss')"
-            :disabled="disabled"
-            @change="onSourceToggle('connectSrc', 'wss', $event)"
-          >{{ t('app.security.policies.responseSecurityCSP.allow') }}</el-checkbox>
-        </el-form-item>
-        <el-form-item :label="t('app.security.policies.responseSecurityCSP.dataLabel')">
-          <el-checkbox
-            :model-value="guidedConfig.imgSrc.includes('data')"
-            :disabled="disabled"
-            @change="onSourceToggle('imgSrc', 'data', $event)"
-          >{{ t('app.security.policies.responseSecurityCSP.allow') }}</el-checkbox>
-        </el-form-item>
-        <el-form-item :label="t('app.security.policies.responseSecurityCSP.blobLabel')">
-          <el-checkbox
-            :model-value="guidedConfig.imgSrc.includes('blob')"
-            :disabled="disabled"
-            @change="onSourceToggle('imgSrc', 'blob', $event)"
-          >{{ t('app.security.policies.responseSecurityCSP.allow') }}</el-checkbox>
-          <FormNote :text="t('app.security.policies.responseSecurityCSP.transportNote')" />
         </el-form-item>
       </template>
 
-      <el-form-item :label="t('app.security.policies.responseSecurityCSP.frameLabel')">
-        <el-radio-group
-          :model-value="guidedConfig.frameAncestors"
-          :disabled="disabled"
-          :aria-label="t('app.security.policies.responseSecurityCSP.frameLabel')"
-          @change="onFrameModeChange"
-        >
-          <el-radio value="same-origin">{{ t('app.security.policies.responseSecurityCSP.frameSameOrigin') }}</el-radio>
-          <el-radio value="custom">{{ t('app.security.policies.responseSecurityCSP.frameCustom') }}</el-radio>
-          <el-radio value="none">{{ t('app.security.policies.responseSecurityCSP.frameNone') }}</el-radio>
-        </el-radio-group>
-        <FormNote block scope="field" :text="t('app.security.policies.responseSecurityCSP.frameNote')" />
-      </el-form-item>
-      <el-form-item
-        v-if="guidedConfig.frameAncestors === 'custom'"
-        :label="t('app.security.policies.responseSecurityCSP.frameSourceLabel')"
-      >
-        <el-select
-          :model-value="guidedConfig.frameAncestorSources"
-          multiple
-          filterable
-          allow-create
-          default-first-option
-          :reserve-keyword="false"
-          :disabled="disabled"
-          :placeholder="t('app.security.policies.responseSecurityCSP.frameSourcePlaceholder')"
-          @change="onFrameSourcesChange"
+      <el-form-item :label="t(advanced ? 'app.security.policies.responseSecurityCSP.advancedLabel' : 'app.security.policies.responseSecurityCSP.previewLabel')">
+        <CodeEditor
+          :model-value="response_headers_csp_value"
+          language="plaintext"
+          height="240px"
+          :readonly="disabled || !advanced"
+          :aria-label="t(advanced ? 'app.security.policies.responseSecurityCSP.advancedLabel' : 'app.security.policies.responseSecurityCSP.previewLabel')"
+          @update:model-value="onAdvancedValue"
+        />
+        <FormNote
+          block
+          scope="field"
+          :text="t(advanced ? 'app.security.policies.responseSecurityCSP.advancedNote' : 'app.security.policies.responseSecurityCSP.guidedNote')"
         />
       </el-form-item>
     </template>
-
-    <el-form-item :label="t(advanced ? 'app.security.policies.responseSecurityCSP.advancedLabel' : 'app.security.policies.responseSecurityCSP.previewLabel')">
-      <CodeEditor
-        :model-value="response_headers_csp_value"
-        language="plaintext"
-        height="240px"
-        :readonly="disabled || !advanced"
-        :aria-label="t(advanced ? 'app.security.policies.responseSecurityCSP.advancedLabel' : 'app.security.policies.responseSecurityCSP.previewLabel')"
-        @update:model-value="onAdvancedValue"
-      />
-      <FormNote
-        block
-        scope="field"
-        :text="t(advanced ? 'app.security.policies.responseSecurityCSP.advancedNote' : 'app.security.policies.responseSecurityCSP.guidedNote')"
-      />
-    </el-form-item>
   </div>
 </template>
 
@@ -236,6 +240,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+// 是否管理 CSP：未管理时整段配置不渲染（关闭后不得残留配置行）。
+const managed = computed(() => props.response_headers_csp_mode !== 'off')
 const advanced = computed(() => props.response_headers_csp_template === 'custom')
 const guidedTemplate = computed<GuidedResponseSecurityCSPTemplate>(() =>
   advanced.value ? 'general' : props.response_headers_csp_template as GuidedResponseSecurityCSPTemplate)

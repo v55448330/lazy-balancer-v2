@@ -817,6 +817,9 @@ func (h *Handlers) ListIPLists(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.trustedProxyRefsLoadFailed"))
 		return
 	}
+	// Lazy 地址名单（商业 IP 情报库分级）同为文件化系统名单：DB entries 恒空，
+	// 真实条数取最近一次成功同步的状态（未同步过时为 0）。
+	commercialCounts := services.CommercialTierEntryCounts()
 	// RDB 文件化：威胁库条数以 threat_sources 为准（DB entries 恒空）
 	threatCounts := map[string]int{}
 	trows, terr := db.DB.Query(`SELECT name, COALESCE(entry_count,0) FROM security_threat_sources`)
@@ -853,6 +856,9 @@ func (h *Handlers) ListIPLists(c *gin.Context) {
 			// 仅威胁库条数由 threat_sources 覆写；其他系统名单（爬虫地址库/
 			// 后续新族）保留 DB entries 的真实计数，不得被缺省 0 假空。
 			if count, ok := threatCounts[row.Name]; ok {
+				row.EntryCount = count
+			}
+			if count, ok := commercialCounts[row.Name]; ok {
 				row.EntryCount = count
 			}
 		}
