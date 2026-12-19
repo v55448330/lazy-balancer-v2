@@ -2178,10 +2178,14 @@ const handleSave = async () => {
 .compact-select { width: var(--form-control-w-mid); max-width: 100%; } /* 时区等一般单选下拉 = 中档 320（§27.35） */
 /* 旧式 el-text tip-inline/tip-block 已全量归一全局 form-tip-inline/
    form-tip-line（main.css 唯一事实源），scoped 重复定义删除 */
-.info-list { padding: 4px 0; }
+/* 维护行的标签列共用最小宽度：每行是独立栅格，auto 列会随标签字数伸缩，
+   值列在各行之间错位。中文最长标签 4 字、英文最长标签（Restart service）
+   7.5em；更长的标签仍可撑开该列。 */
+.info-list { --info-label-w: 4em; padding: 4px 0; }
+:lang(en) .info-list { --info-label-w: 7.5em; }
 .info-item {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(var(--info-label-w), auto) minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 12px 0;
