@@ -1419,7 +1419,7 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
 | 4 | 策略搜索独占一行、还能按分类搜 | **DS-FT-13** 搜索贴 tab 行右侧、只按名称 | `.policy-tabs-row`（tab + 280 定宽输入）；删除独立工具行与分类筛选 |
 | 5 | 阶段 1 描述偏左、提前折行、无结构 | **DS-NS-8** 说明块左缘=分区标题、宽满；长文拆短句列表 | 说明块回归整宽；`utils/sentenceList.ts` 按既有句末标点拆 `<li>`（不加词条） |
 | 6 | 说明行内折行被当成截断 | **DS-NS-9** 行内只允许单行 | `FormNote` 探针断行数 >1 即下置（`hint-layout` 强制仅用于语义确定处） |
-| 7 | CC：提示过多、间距不匀、分区标题缺失、控件右移 | **DS-CC-1** 防护模式/触发后动作 = 彩条分区标题；控件不右移 | 删投影条；两个 `DialogSectionHeader`；单选组左缘=标题左缘（`aria-label` 承担可访问名）；分隔线 24 |
+| 7 | CC：提示过多、间距不匀、分区标题缺失、控件右移 | **DS-CC-1** 防护模式/触发后动作 = 彩条分区标题；控件不右移 | 删投影条；两个 `DialogSectionHeader`；单选组左缘=标题左缘（`aria-label` 承担可访问名）；分隔线 24；单选组形态见 DS-CC-4 |
 | 8 | 关联规则 TCP 说明与标题/徽标错缘、nowrap 溢出 | **DS-CC-2** 与协议徽标同左缘、可折行、12 warning | `.tcp-warn-note { margin-left:13px; overflow-wrap:anywhere }` |
 | 9 | 其它弹框说明仍有行内折行 | **DS-NS-9 巡检** | FormNote 单行判定全局生效；`check:layout` NOTE 判据同步为「>1 行即下置」 |
 | 10 | 创建密钥弹框三套表单样式混用、开关换行、卡片右侧留白 | **DS-KE-2** 权限卡内 label+开关同行；两个弹框同一形态 | 权限卡改 `.perm-row`（label 左、switch 右）；弹框 520 宽；标签位置按 §27.34 为左标签 112（初稿的「标签在上」已撤回） |
@@ -1434,7 +1434,7 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
 | DS-DG-10 | `viewsWiringGuards.spec.ts`（`:global(.tm-detail-dialog)` + 80vh + 484 + 44）与 `check:layout` DG（弹框几何） |
 | DS-SC-5 | `statCard.spec.ts`（progress margin-top 8）+ `check:layout` SC-2（实测 8/24） |
 | DS-FT-13 | `check:layout` FT-13（搜索框与 tab 同一行、右缘对齐） |
-| DS-CC-1/2 | `dsFormShape.spec.ts`（投影条不在 CC 步、两个分区标题、`aria-label`）+ `check:layout` CC（单选组左缘=标题左缘、TCP 说明不重叠） |
+| DS-CC-1/2 | `dsFormShape.spec.ts`（投影条不在 CC 步、两个分区标题、`aria-label`）+ `check:layout` CC（单选组左缘=标题左缘、TCP 说明不重叠）；DS-CC-3/4 见 §27.52 `ccStepLayout.spec.ts` |
 
 验收：`npm run build` exit 0；`check:layout` / `check:row-align` zh + en 全绿；
 CDP 前后数值见交付报告。
@@ -1693,7 +1693,7 @@ CDP 前后数值见交付报告。
 1. **说明挂在它解释的字段上**：字段级说明放在该 `el-form-item` 内容区（行内放得下就同行，
    放不下自动下置为控件列宽的块 `scope="field"`）；单选组的说明右置。**分区标题后不再挂说明块**
    （用户实测：标题下的整段说明读起来像“压在配置项上面”）。确实覆盖整个分区、不属于任何字段的
-   口径（如 CC「三个条件任一命中即触发」）每个分区最多一条（dialogFormRhythm R2），**放在该分区
+   口径（如 CC 触发条件分区的“四项任一命中”）每个分区最多一条（dialogFormRhythm R2），**放在该分区
    字段之后**、整宽、与标题同左缘。
    - 间距（1920×1080 实测，全站同口径）：分区标题 → 首个控件 8（控件在 32 行内居中再加半行距 4）；
      控件 → 其下置说明 4；说明 → 下一字段 12（行距）；分区之间分隔线 24 上下。弹框不得再写
@@ -2220,7 +2220,38 @@ CDP 前后数值见交付报告。
 - **DS-IPG-2 只经策略引用和关联规则生效**。Lazy 地址库复用既有“内置威胁名单 → 引用名单”机制，将 `lazysoft-cloud-tier1` / `lazysoft-cloud-tier2` 写入当前策略 `ip_acl_list_refs`，仅允许 deny 模式。**引用名单分组按语义三分**（2026-12-19 用户裁定）：「内置威胁名单」只放威胁类系统名单（恶意 IP 源 + Lazy 地址库两级）；搜索引擎爬虫名单（Google / OpenAI / Bing / 360，`category` = 搜索引擎爬虫）不是威胁，不得混入该分组，自成「搜索引擎爬虫」一组，顺序为 内置威胁名单 → 搜索引擎爬虫 → 自定义名单。爬虫名单仍是系统名单：同样只在黑名单模式可引用，模式切走时与威胁名单引用一并剥离。实际生效范围严格等于该策略绑定的规则；未保存草稿、未关联规则或其他规则的流量不得被全局预检拦截。不得再提供 `lazy_ip_feed_enabled` 全局开关、全局配置 PUT 或全局 managed-feed 注入；两级名单内容、同步状态和热更新仍使用既有 built-in reference 渲染链。守卫：Lazy 地址引用与真实 Coraza 专项测试。
 - **DS-IPG-3 只经「引用名单」选择**（2026-12-19 用户裁定，取代此前的“阶段 1 独立 Lazy 地址区”：Lazy 地址库相关配置不出现在安全策略里）。安全策略不设任何 Lazy 地址库专属配置区；两级名单作为内置名单行直接出现在阶段 1「引用名单」的内置分组：有专业授权且本地已有数据（最近一次同步成功）时可选，否则禁用并在选项文字后给出原因（未授权 / 未更新 / 状态未知）；已选引用在名单不可选时仍按名单行显示，不丢标签。选项文字为「Lazy 地址库（一级/二级）」，条数取最近一次同步的真实条数（名单列表接口下发），显示键为 `default_preset.lazyAddressTier1` / `default_preset.lazyAddressTier2`。`configure-ip-feed` 深链仍落到阶段 1 的 IP 访问控制步骤。守卫：`tests/lazyAddressReference.spec.ts`、`internal/handlers/ip_lists_lazy_address_test.go`。
 
-## 27.52 设置弹框紧凑反馈与授权区节奏（2026-12-18）
+## 27.52 CC 防护步骤：统计口径 / 触发条件两分区与分段控件收窄（DS-CC-3 / DS-CC-4，2026-12-19 用户裁定）
+
+- **DS-CC-3 阈值区两分区**。原「异常阈值」单分区拆为「统计口径」与「触发条件」：
+  - 统计口径 = 四项条件共用的参数，本身不是触发条件：统计窗口（秒；从原「次/秒 × 秒窗口」
+    合成行移出，该合成行口径作废）、样本下限（4xx 比例与多 UA 的起判请求数）。
+  - 触发条件 = 请求速率、4xx 比例、4xx 次数、多 UA 四项，任一命中即执行「触发后动作」；
+    「或关系」说明块只属于本分区（每分区一条，dialogFormRhythm R2）。
+  - 字段归属固定：共用参数不得混进触发条件，条件不得出现在统计口径（守卫断言）。
+- **DS-CC-4 单选组与 WAF 检测模式同形**（2026-12-19 用户裁定；同日早先的「每段 160、不铺满」
+  裁定被本条取代）。CC 步骤的防护模式 / 触发后动作 / 验证方式三组都用普通 `el-radio`，不用分段
+  按钮（`el-radio-button`），不铺满、不设段宽；分区标题下的两组不套字段壳（`el-form-item`），由
+  与阶段 3「WAF 检测模式」相同的 `.mode-choice-row` 行容器承载，左缘 = 分区标题左缘（DS-CC-1 不变），
+  可访问名由 `aria-label` 承担；防护模式的说明由 `FormNote` 实测行内 / 下置，触发后动作的整段规则
+  是该分区唯一的分区级说明块。
+- **CC 步骤的行内几何**（2026-12-19 实测修正）。单位（次/秒、%、个请求…）放在 `el-input-number`
+  的 `suffix` 插槽里，是输入框的一部分——不得做成控件外的 `FormNote`（其后的规则说明会被 D-2
+  判成「行内说明距控件 52px」），也不得夹一个独立文本节点（英文说明下置时 D-2 会把它的左缘
+  当成控件左缘）；控件与说明之间只有一种关系（右 8 / 下置对齐控件左缘）。触发后动作的子参数标签
+  （验证方式 / 有效期 / 等待秒数）不得宽于步骤内公共标签（「通过有效期」因此改名「有效期」）：
+  `label-width="auto"` 的标签列随最长标签变化，子参数一出现整列输入框就会横移。
+- **说明写法（本步骤）**。规则说明每行一句、只说本行规则，带样本下限的说明用 `{min}` 实时回显；
+  4xx 比例 / 4xx 次数填 0、多 UA 关闭时，
+  说明切到“已关闭”并提示如何开启（两条说明为互斥分支）。文案直观简洁，不堆叠“不看…不受…影响”类排除句。
+- **命名**。session_anomaly 前后端统一叫“多 UA”（表单字段、阶段摘要、事件原因、总览图例，与封禁
+  备注 / 事件 rule_msg 的后端归因词同词；humanStatsReconciliation 跨栈对表）。
+- 守卫：`tests/ccStepLayout.spec.ts`（DS-CC-3 分区与字段归属、DS-CC-4 同形单选、子参数标签宽、
+  单位插槽、已关闭分支、命名与后端同词，各带 R-1 判别自检）、`tests/dsCorrections12.spec.ts` COR-6
+  （标题 → `.mode-choice-row` → 单选组、CC 步骤无分段按钮、字段行都有标签）、`tests/ccRateWording.spec.ts`
+  （速率行只剩“次/秒”、统计窗口独立字段、速率说明块仍给出窗口内总次数）、
+  `tests/humanStatsReconciliation.spec.ts`（图例词 = 后端归因词）。
+
+## 27.53 设置弹框紧凑反馈与授权区节奏（2026-12-18）
 
 - **DS-C-9 卡头动作间距**。`SectionCard` 卡头动作区统一 `var(--sp-8)` 横纵间距，并取消 Element Plus 相邻按钮默认左外边距；卡头的版本/授权动作与配置备份动作使用同一净间距，不得由调用方再补 margin。动作区在卡头靠右；窄卡放不下换到第二行时同样靠右（`margin-left: auto`），窄屏卡头纵向排列时回到左对齐。守卫：`tests/settingsDialogsRefinement.spec.ts`。
 - **DS-DG-16 授权弹框三区与双能力子组**。授权弹框依次为授权状态、激活/更新、能力目录三个语义 `section`，状态区也有 `DialogSectionHeader`；节点安全与接入、云端管理与持续服务两个子组都使用同一 `DialogSectionHeader` 和 `.license-feature-group` 节奏，目录常显不得折叠。目录标题后不挂说明块（用途由弹框副标题承担）；子组上边距写在 `.license-feature-group` 自身，不得只写在相邻兄弟选择器上，否则首个子组会紧贴上方内容。能力描述必须与真实生效方式一致（Lazy 地址库按策略引用，不写全局预检）。页脚危险操作居左、关闭居右；只有关闭按钮时也必须右置。守卫：`tests/settingsDialogsRefinement.spec.ts`、`tests/licenseSettings.spec.ts`。

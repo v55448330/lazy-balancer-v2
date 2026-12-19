@@ -120,17 +120,19 @@ test('COR-6/DS-CC-1：CC 步骤防护模式与触发后动作是彩条分区标�
   }
   // 控件无可视 label 时必须由 aria-label 承担可访问名称（不重复分区标题）。
   assert.match(cc, /<el-radio-group class="cc-choice-group" :model-value="ccIntervention" :aria-label="t\('app\.security\.policies\.human\.whenLabel'\)"/)
-  assert.match(cc, /<el-radio-group v-if="ccIntervention === 'anomaly'" class="cc-choice-group" v-model="form\.cc_trigger_action" :aria-label="t\('app\.security\.policies\.human\.actionLabel'\)"/)
+  assert.match(cc, /<div v-if="ccIntervention === 'anomaly'" class="mode-choice-row">\s*<el-radio-group class="cc-choice-group" v-model="form\.cc_trigger_action" :aria-label="t\('app\.security\.policies\.human\.actionLabel'\)"/)
   // 「将应用于 N 条已关联规则」投影条已在全部步骤撤销（2026-11-30 用户裁定）：任何策略都靠
   // 关联规则生效，关联规则及数量只在「关联规则」步骤呈现。
   assert.doesNotMatch(POLICIES, /stage-projection-bar|bind\.appliesTo|bind\.relatedCount/, '任何步骤都不得再渲染投影条及其计数')
-  // 其余字段行仍是标准 label 行；只有「标题即字段名」的两个单选组行不带 label（说明落在单选组下方，§27.36）。
+  // 2026-12-19 用户裁定：两个单选组与阶段 3「WAF 检测模式」同形——不套字段壳（el-form-item），
+  // 由 .mode-choice-row 行容器承载，说明跟在单选组之后；CC 步骤所有字段行都带 label。
   const items = openTags(cc, 'el-form-item')
   assert.ok(items.length >= 6, `CC 步骤字段行数量异常：${items.length}`)
-  assert.equal(items.filter((tag) => !/:label=/.test(tag)).length, 2, '只有两个「标题即字段名」的单选组行可以不带 label')
-  assert.match(cc, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.whenLabel'\)" \/>\s*(?:<!--[\s\S]*?-->\s*)?<el-form-item>\s*<el-radio-group class="cc-choice-group"/, '防护模式：标题 → 无标签单选组行')
-  assert.match(cc, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.actionLabel'\)" \/>\s*<el-form-item>\s*<el-radio-group v-if="ccIntervention === 'anomaly'" class="cc-choice-group"/, '触发后动作：标题 → 无标签单选组行')
-  assert.match(cc, /<\/el-radio-group>\s*<FormNote block scope="field"><p>\{\{ t\('app\.security\.policies\.human\.whenTip'\) \}\}<\/p><\/FormNote>\s*<\/el-form-item>/, '防护模式说明落在单选组下方')
+  assert.equal(items.filter((tag) => !/:label=/.test(tag)).length, 0, 'CC 步骤字段行都带 label（单选组不套字段壳）')
+  assert.match(cc, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.whenLabel'\)" \/>\s*(?:<!--[\s\S]*?-->\s*)?<div class="mode-choice-row">\s*<el-radio-group class="cc-choice-group"/, '防护模式：标题 → 单选组行（与 WAF 模式同形）')
+  assert.match(cc, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.actionLabel'\)" \/>\s*(?:<!--[\s\S]*?-->\s*)?<div v-if="ccIntervention === 'anomaly'" class="mode-choice-row">\s*<el-radio-group class="cc-choice-group"/, '触发后动作：标题 → 单选组行（与 WAF 模式同形）')
+  assert.match(cc, /<\/el-radio-group>\s*<FormNote :text="t\('app\.security\.policies\.human\.whenTip'\)" \/>\s*<\/div>/, '防护模式说明跟在单选组之后（FormNote 实测行内/下置）')
+  assert.doesNotMatch(cc, /<el-radio-button\b/, 'CC 步骤不用分段按钮（与 WAF 模式同形用 el-radio）')
   assert.doesNotMatch(cc, /<DialogSectionHeader[^>]*\/>\s*(?:<!--[\s\S]*?-->\s*)*<FormNote block/, 'CC 步骤分区标题后不得再挂说明块（说明跟着控件走）')
   // 判别自测：把分区标题换回行 label 的旧形态必须被判红。
   assert.match('<el-form-item :label="t(\'x\')">', /:label=/)

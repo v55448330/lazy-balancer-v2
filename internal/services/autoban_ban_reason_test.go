@@ -25,7 +25,7 @@ func TestAutobanBanReason_classifiesFeedShapes(t *testing.T) {
 	}{
 		{"challenged", "human_challenge", "人机验证挑战"},
 		{"challenged", "human_failed", "人机验证失败"},
-		{"challenged", "cc_session_anomaly", "会话异常"},
+		{"challenged", "cc_session_anomaly", "多 UA"},
 		{"challenged", "cc_4xx_count", "4xx次数"},
 		{"blocked", "cc_rate_reject", "限流拒绝"},
 		{"blocked", "942100", "CRS拦截"},
@@ -51,7 +51,7 @@ func TestAutobanCCTriggerReasonLabel_valueDomain(t *testing.T) {
 	cases := []struct {
 		reason, want string
 	}{
-		{"session_anomaly", "会话异常"},
+		{"session_anomaly", "多 UA"},
 		{"rps_spike", "突刺"},
 		{"4xx_ratio", "4xx激增"},
 		{"4xx_count", "4xx次数"},

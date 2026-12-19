@@ -6,7 +6,7 @@ import "testing"
 // 4xx 次数触发维度的新 token；未知 token 返回空串（不污染聚合归因）。
 func TestCCChallengeReasonLabel_valueDomain(t *testing.T) {
 	cases := map[string]string{
-		"session_anomaly": "会话异常",
+		"session_anomaly": "多 UA",
 		"rps_spike":       "突刺",
 		"4xx_ratio":       "4xx激增",
 		"4xx_count":       "4xx次数",

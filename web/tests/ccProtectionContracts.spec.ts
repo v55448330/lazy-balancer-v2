@@ -172,7 +172,7 @@ test('stage2 投影行词条齐全：突刺阈值/处置动作/等待秒数 zh/e
 
 // ── 8. 死键群清理（zh/en 成对删除；活键保留） ──
 test('退役死词条整族清除：events.cc* / overview.status.human* / cc.passFail / challengePageLabel*（zh/en 成对）', () => {
-  // events.cc* 死键只在 events 命名空间内判定——policies.human.ccSection/ccEnabledLabel
+  // events.cc* 死键只在 events 命名空间内判定——policies.human.ccScopeSection/ccEnabledLabel
   // 是同名活键（不同命名空间），全文件裸键名匹配会误命中（死键判定限定 events 块）。
   const eventsBlockZh = section(zhSec, '"events": {', '\n   },')
   const eventsBlockEn = section(enSec, '"events": {', '\n   },')
@@ -205,7 +205,10 @@ test('退役死词条整族清除：events.cc* / overview.status.human* / cc.pas
   // 活键保留：ccProtectionHint（事件筛选 option title）、stageHuman、policies.human.cc* 同名活键
   assert.match(zhSec, /"ccProtectionHint"/, 'ccProtectionHint 是活键，不得误删')
   assert.match(events, /t\('app\.security\.events\.ccProtectionHint'\)/, 'ccProtectionHint 消费点必须在场')
-  assert.match(policies, /t\('app\.security\.policies\.human\.ccSection'\)/, 'policies.human.ccSection 活键不得误删')
+  // policies.human 活键（统计口径 / 触发条件两个分区标题，2026-12-19 取代单键 ccSection）不得误删
+  for (const key of ['ccScopeSection', 'ccCondSection']) {
+    assert.match(policies, new RegExp(`t\\('app\\.security\\.policies\\.human\\.${key}'\\)`), `policies.human.${key} 活键不得误删`)
+  }
   // CC 交互重组：ccEnabledLabel/ccEnabledTip 退役（何时三档取代独立检测开关），
   // whenLabel/actionLabel 为新活键。
   assert.match(policies, /t\('app\.security\.policies\.human\.whenLabel'\)/, 'policies.human.whenLabel 活键在场')

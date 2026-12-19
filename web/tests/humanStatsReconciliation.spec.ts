@@ -49,7 +49,7 @@ test('CC 触发分布逐项展示（三原因计数 + 分布标题）', () => {
   assert.match(card, /t\('app\.security\.overview\.cc\.triggerTitle'\)/, '触发分布必须有标题行')
   assert.match(card, /t\('app\.security\.overview\.cc\.triggerRps'\) \}\} \{\{ fmtStatNum\(humanStats\.cc_triggers\.rps_spike\) \}\}/, '请求速率计数消费 rps_spike')
   assert.match(card, /t\('app\.security\.overview\.cc\.trigger4xx'\) \}\} \{\{ fmtStatNum\(humanStats\.cc_triggers\['4xx_ratio'\]\) \}\}/, '4xx激增计数消费 4xx_ratio')
-  assert.match(card, /t\('app\.security\.overview\.cc\.triggerSession'\) \}\} \{\{ fmtStatNum\(humanStats\.cc_triggers\.session_anomaly\) \}\}/, '会话异常计数消费 session_anomaly')
+  assert.match(card, /t\('app\.security\.overview\.cc\.triggerSession'\) \}\} \{\{ fmtStatNum\(humanStats\.cc_triggers\.session_anomaly\) \}\}/, '多 UA 计数消费 session_anomaly')
 })
 
 test('词条 zh/en 成对且语义与后端归因词一致', () => {
@@ -59,13 +59,14 @@ test('词条 zh/en 成对且语义与后端归因词一致', () => {
     assert.ok(zh.includes(`"${key}"`), `zh 缺词条 ${key}`)
     assert.ok(en.includes(`"${key}"`), `en 缺词条 ${key}`)
   }
-  // 图例与后端 AutobanCCTriggerReasonLabel 归因词同一维度（速率/4xx激增/会话异常）：
-  // 速率图例统一叫「请求速率」；后端归因词是写进名单备注的数据值，保持「突刺」。
+  // 图例与后端 AutobanCCTriggerReasonLabel 归因词同一维度（速率/4xx激增/多 UA）：
+  // 速率图例统一叫「请求速率」；后端归因词是写进名单备注的数据值，保持「突刺」；
+  // session_anomaly 前后端统一叫「多 UA」（2026-12-19 用户裁定）。
   assert.ok(zh.includes('"triggerRps": "请求速率"'), '速率图例统一叫「请求速率」')
   assert.ok(zh.includes('"trigger4xx": "4xx激增"'), '4xx激增词条与后端归因词一致')
-  assert.ok(zh.includes('"triggerSession": "会话异常"'), '会话异常词条与后端归因词一致')
+  assert.ok(zh.includes('"triggerSession": "多 UA"'), '多 UA 词条与后端归因词一致')
   const go = repoCode('internal/services/autoban.go')
-  for (const word of ['突刺', '4xx激增', '会话异常']) {
+  for (const word of ['突刺', '4xx激增', '多 UA']) {
     assert.ok(go.includes(`return "${word}"`), `后端归因词漂移: ${word}`)
   }
 })

@@ -162,7 +162,7 @@ func challengeReasonLabel(reason string) string {
 func ccChallengeReasonLabel(token string) string {
 	switch token {
 	case "session_anomaly":
-		return "会话异常"
+		return "多 UA"
 	case "rps_spike":
 		return "突刺"
 	case "4xx_ratio":

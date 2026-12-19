@@ -398,7 +398,7 @@ func TestSecurityEventsIPCHandler_humanOversizeBodyReturns413(t *testing.T) {
 // Given 人机事件携带 CC 触发原因（reason=session_anomaly）。
 // When 摄入提交。
 // Then rule_msg 落具体原因文案（事件详情可读），喂入携带 reason
-// （自动封禁条目备注「会话异常」归因数据源）。
+// （自动封禁条目备注「多 UA」归因数据源）。
 func TestSecurityEventsIPCHandler_humanEventReasonCarried(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	h := &SecurityEventsIPCServer{}
@@ -413,15 +413,15 @@ func TestSecurityEventsIPCHandler_humanEventReasonCarried(t *testing.T) {
 	if err := db.MetricsDB.QueryRow(`SELECT COALESCE(rule_msg,'') FROM security_events WHERE rule_caddy_id='lb-cc-reason'`).Scan(&ruleMsg); err != nil {
 		t.Fatal(err)
 	}
-	if ruleMsg != "人机验证 challenge（会话异常）" {
-		t.Fatalf("rule_msg=%q, want 人机验证 challenge（会话异常）", ruleMsg)
+	if ruleMsg != "人机验证 challenge（多 UA）" {
+		t.Fatalf("rule_msg=%q, want 人机验证 challenge（多 UA）", ruleMsg)
 	}
 }
 
 // Given 主节点+自动封禁启用（challenge_issued 口径），两条 reason=session_anomaly
 // 的 challenge 事件经 IPC 摄入（阈值 2）。
 // When 摄入提交后跑一轮自动封禁（观察模式）。
-// Then 候选主原因=会话异常——handler 喂入缝必须把行内 reason 传给
+// Then 候选主原因=多 UA——handler 喂入缝必须把行内 reason 传给
 // ObserveHumanEvents；只钉 rule_msg 文案拦不住喂入侧丢 reason（备注归因
 // 静默退化为「人机验证挑战」）。
 func TestSecurityEventsIPCHandler_humanReasonFeedsAutobanAttribution(t *testing.T) {
@@ -447,8 +447,8 @@ func TestSecurityEventsIPCHandler_humanReasonFeedsAutobanAttribution(t *testing.
 	if len(suggestions) != 1 {
 		t.Fatalf("建议=%+v, want 恰 1 条达阈值候选", suggestions)
 	}
-	if suggestions[0].Reason != "会话异常" {
-		t.Fatalf("候选主原因=%q, want 会话异常（IPC 喂入缝丢失 reason：备注归因退化为通用人机挑战）", suggestions[0].Reason)
+	if suggestions[0].Reason != "多 UA" {
+		t.Fatalf("候选主原因=%q, want 多 UA（IPC 喂入缝丢失 reason：备注归因退化为通用人机挑战）", suggestions[0].Reason)
 	}
 }
 

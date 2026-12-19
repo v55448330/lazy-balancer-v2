@@ -853,12 +853,12 @@ type autobanCounter struct {
 	Suspicion int
 }
 
-// autobanBanReasonOrder 原因类别固定优先序（平局裁决：人机>会话异常>CC
+// autobanBanReasonOrder 原因类别固定优先序（平局裁决：人机>多 UA>CC
 // 拦截>CRS>自定义，拦截>检测>挑战）——候选主原因取窗口内计数最多类别，
 // 平局按此序。键集即桶 Reasons 的有限键域；新增类别须同步 autobanBanReason 分类。
 var autobanBanReasonOrder = []string{
 	"人机验证失败", "人机验证挑战",
-	"会话异常", "突刺", "4xx激增", "4xx次数", "限流拒绝",
+	"多 UA", "突刺", "4xx激增", "4xx次数", "限流拒绝",
 	"CRS拦截", "CRS检测",
 	"自定义规则拦截", "自定义规则检测",
 }
@@ -904,7 +904,7 @@ func autobanBanReason(action, ruleTriggered string) string {
 func AutobanCCTriggerReasonLabel(reason string) string {
 	switch reason {
 	case "session_anomaly":
-		return "会话异常"
+		return "多 UA"
 	case "rps_spike":
 		return "突刺"
 	case "4xx_ratio":

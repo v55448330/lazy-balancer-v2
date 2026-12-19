@@ -3082,7 +3082,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	deltaInt("CC 4xx 比例", req.CC4xxRatio, stored.CC4xxRatio)
 	deltaInt("CC 窗口最小请求数", req.CCMinRequests, stored.CCMinRequests)
 	deltaInt("CC 4xx 次数阈值", req.CC4xxCount, stored.CC4xxCount)
-	deltaBool("CC 会话异常", req.CCSessionAnomaly, stored.CCSessionAnomaly)
+	deltaBool("CC 多 UA", req.CCSessionAnomaly, stored.CCSessionAnomaly)
 	deltaInt("CC 会话 UA 阈值", req.CCSessionUAThreshold, stored.CCSessionUAThreshold)
 	deltaStr("CC 触发动作", req.CCTriggerAction, stored.CCTriggerAction)
 	deltaInt("CC 排队等待秒数", req.CCQueueWaitSec, stored.CCQueueWaitSec)

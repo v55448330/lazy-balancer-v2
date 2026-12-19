@@ -682,80 +682,99 @@
             <!-- 分区 1 · 防护模式（三档单选，消灭「智能触发 vs CC检测开关」重复）：
                  none=off / always=force（恒挑战）/ anomaly=auto+检测开（阈值触发）。 -->
             <DialogSectionHeader :title="t('app.security.policies.human.whenLabel')" />
-            <!-- 标题即字段名：单选组套无标签表单项（内容从行首起、左缘与标题同缘），说明落在单选组下方，
-                 与下一分区保持行距（§27.36：说明跟着它解释的控件走）。 -->
-            <el-form-item>
+            <!-- 与阶段 3「WAF 检测模式」同形（2026-12-19 用户裁定）：单选组不套字段壳，左缘=标题左缘，
+                 可访问名由 aria-label 承担；说明由 FormNote 实测决定行内右置还是下置。 -->
+            <div class="mode-choice-row">
               <el-radio-group class="cc-choice-group" :model-value="ccIntervention" :aria-label="t('app.security.policies.human.whenLabel')" @update:model-value="onInterventionChange">
-                <el-radio-button value="none">{{ t('app.security.policies.human.whenNone') }}</el-radio-button>
-                <el-radio-button value="always">{{ t('app.security.policies.human.whenAlways') }}</el-radio-button>
-                <el-radio-button value="anomaly">{{ t('app.security.policies.human.whenAnomaly') }}</el-radio-button>
+                <el-radio value="none">{{ t('app.security.policies.human.whenNone') }}</el-radio>
+                <el-radio value="always">{{ t('app.security.policies.human.whenAlways') }}</el-radio>
+                <el-radio value="anomaly">{{ t('app.security.policies.human.whenAnomaly') }}</el-radio>
               </el-radio-group>
-              <FormNote block scope="field"><p>{{ t('app.security.policies.human.whenTip') }}</p></FormNote>
-            </el-form-item>
+              <FormNote :text="t('app.security.policies.human.whenTip')" />
+            </div>
               <template v-if="ccIntervention !== 'none'">
-              <!-- 分区 2 · 异常阈值：仅「智能触发」展开（always=force 恒挑战，阈值不参与）。 -->
+              <!-- 分区 2/3 · 统计口径 + 触发条件：仅「智能触发」展开（always=force 恒挑战，阈值不参与）。 -->
               <template v-if="ccIntervention === 'anomaly'">
                 <div class="dlg-region-divider" role="separator" />
-                <DialogSectionHeader :title="t('app.security.policies.human.ccSection')" />
-                <!-- 数字与单位同行：速率 + 窗口合成一行（单位不参与 flex 增长，
-                     否则「秒窗口」会被挤到下一条——用户实测的断行根因）。 -->
+                <DialogSectionHeader :title="t('app.security.policies.human.ccScopeSection')" />
+                <!-- 统计口径：四项触发条件共用的两个参数，本身不是触发条件（DS-CC-3）。 -->
+                <el-form-item :label="t('app.security.policies.human.ccWindowLabel')">
+                  <el-input-number v-model="form.cc_rps_window" :min="1" :max="3600" controls-position="right" style="width: var(--form-control-w-short)">
+                    <template #suffix>{{ t('app.security.policies.human.ccWindowUnit') }}</template>
+                  </el-input-number>
+                  <FormNote :text="t('app.security.policies.human.ccWindowTip')" />
+                </el-form-item>
+                <el-form-item :label="t('app.security.policies.human.ccMinReqLabel')">
+                  <el-input-number v-model="form.cc_min_requests" :min="5" :max="500" controls-position="right" style="width: var(--form-control-w-short)">
+                    <template #suffix>{{ t('app.security.policies.human.ccMinReqUnit') }}</template>
+                  </el-input-number>
+                  <FormNote :text="t('app.security.policies.human.ccMinReqTip')" />
+                </el-form-item>
+                <div class="dlg-region-divider" role="separator" />
+                <DialogSectionHeader :title="t('app.security.policies.human.ccCondSection')" />
+                <!-- 触发条件：四项任一命中即执行触发后动作；每行只说本行规则，
+                     填 0 / 关闭时说明改为已关闭并提示如何开启（DS-CC-3）。 -->
                 <el-form-item :label="t('app.security.policies.human.ccRpsLabel')">
-                  <div class="cc-rate-row">
-                    <el-input-number v-model="form.cc_rps_limit" :min="1" :max="100000" controls-position="right" style="width: var(--form-control-w-short)" />
-                    <FormNote class="cc-unit" hint-layout="inline" :text="t('app.security.policies.human.ccRpsPer')" />
-                    <el-input-number v-model="form.cc_rps_window" :min="1" :max="3600" controls-position="right" style="width: var(--form-control-w-short)" />
-                    <FormNote class="cc-unit" hint-layout="inline" :text="t('app.security.policies.human.ccRpsSec')" />
-                  </div>
-                  <!-- 窗口计数口径 + 阈值取值参考：请求速率阈值的字段级说明 -->
+                  <el-input-number v-model="form.cc_rps_limit" :min="1" :max="100000" controls-position="right" style="width: var(--form-control-w-short)">
+                    <template #suffix>{{ t('app.security.policies.human.ccRpsPer') }}</template>
+                  </el-input-number>
+                  <!-- 窗口内预算 + 取值参考：请求速率的字段级说明 -->
                   <FormNote block scope="field">
-                    <p>{{ t('app.security.policies.human.ccRpsExplain', { n: form.cc_rps_limit, sec: form.cc_rps_window, total: ccWindowBudget(form.cc_rps_limit, form.cc_rps_window) }) }}</p>
+                    <p>{{ t('app.security.policies.human.ccRpsExplain', { sec: form.cc_rps_window, total: ccWindowBudget(form.cc_rps_limit, form.cc_rps_window) }) }}</p>
                     <p>{{ t('app.security.policies.human.ccRpsGuide') }}</p>
                   </FormNote>
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.cc4xxLabel')">
-                  <el-input-number v-model="form.cc_4xx_ratio" :min="0" :max="100" controls-position="right" style="width: var(--form-control-w-short)" />
-                  <span class="cc-unit-text">%</span>
-                  <FormNote :text="t('app.security.policies.human.cc4xxTip', { min: form.cc_min_requests })" />
+                  <el-input-number v-model="form.cc_4xx_ratio" :min="0" :max="100" controls-position="right" style="width: var(--form-control-w-short)">
+                    <template #suffix>{{ t('app.security.policies.human.cc4xxUnit') }}</template>
+                  </el-input-number>
+                  <FormNote v-if="(form.cc_4xx_ratio ?? 0) > 0" :text="t('app.security.policies.human.cc4xxTip', { min: form.cc_min_requests })" />
+                  <FormNote v-else :text="t('app.security.policies.human.cc4xxOffTip')" />
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.cc4xxCountLabel')">
-                  <el-input-number v-model="form.cc_4xx_count" :min="0" :max="500" controls-position="right" style="width: var(--form-control-w-short)" />
-                  <FormNote :text="t('app.security.policies.human.cc4xxCountTip')" />
+                  <el-input-number v-model="form.cc_4xx_count" :min="0" :max="500" controls-position="right" style="width: var(--form-control-w-short)">
+                    <template #suffix>{{ t('app.security.policies.human.cc4xxCountUnit') }}</template>
+                  </el-input-number>
+                  <FormNote v-if="(form.cc_4xx_count ?? 0) > 0" :text="t('app.security.policies.human.cc4xxCountTip')" />
+                  <FormNote v-else :text="t('app.security.policies.human.cc4xxCountOffTip')" />
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.ccSessionLabel')">
                   <el-switch v-model="form.cc_session_anomaly" />
-                  <el-input-number v-if="form.cc_session_anomaly" v-model="form.cc_session_ua_threshold" :min="1" :max="100" controls-position="right" style="width: var(--form-control-w-short); margin-left: var(--form-note-gap)" />
-                  <FormNote v-if="form.cc_session_anomaly" :text="t('app.security.policies.human.ccSessionTip', { min: form.cc_min_requests })" />
+                  <template v-if="form.cc_session_anomaly">
+                    <el-input-number v-model="form.cc_session_ua_threshold" :min="1" :max="100" controls-position="right" style="width: var(--form-control-w-short); margin-left: var(--form-note-gap)">
+                      <template #suffix>{{ t('app.security.policies.human.ccSessionUnit') }}</template>
+                    </el-input-number>
+                    <FormNote :text="t('app.security.policies.human.ccSessionTip', { min: form.cc_min_requests })" />
+                  </template>
+                  <FormNote v-else :text="t('app.security.policies.human.ccSessionOffTip')" />
                 </el-form-item>
-                <!-- 样本下限是 4xx 比例与会话异常共用的参数，放在本区末尾避免被误读为独立触发条件 -->
-                <el-form-item :label="t('app.security.policies.human.ccMinReqLabel')">
-                  <el-input-number v-model="form.cc_min_requests" :min="5" :max="500" controls-position="right" style="width: var(--form-control-w-short)" />
-                  <FormNote :text="t('app.security.policies.human.ccMinReqTip')" />
-                </el-form-item>
-                <!-- 或关系口径覆盖全部条件，不属于单个字段：本分区唯一说明块，放在字段之后 -->
+                <!-- 或关系覆盖四项条件，不属于单个字段：本分区唯一说明块，放在字段之后 -->
                 <FormNote block><p>{{ t('app.security.policies.human.ccEvalTip') }}</p></FormNote>
               </template>
               <!-- 分区 3 · 触发后动作：三档单选（与「防护模式」正交）；验证方式降为
                    challenge 子参数，动作选项不再含「滑块/JS」字样；force 恒挑战，选择器隐藏。 -->
               <div class="dlg-region-divider" role="separator" />
               <DialogSectionHeader :title="t('app.security.policies.human.actionLabel')" />
-              <el-form-item>
-                <el-radio-group v-if="ccIntervention === 'anomaly'" class="cc-choice-group" v-model="form.cc_trigger_action" :aria-label="t('app.security.policies.human.actionLabel')">
-                  <el-radio-button value="challenge">{{ t('app.security.policies.human.actionChallenge') }}</el-radio-button>
-                  <el-radio-button value="queue">{{ t('app.security.policies.human.actionQueue') }}</el-radio-button>
-                  <el-radio-button value="reject">{{ t('app.security.policies.human.actionReject') }}</el-radio-button>
-                </el-radio-group>
-                <FormNote block scope="field">
-                  <p>{{ ccIntervention === 'anomaly' ? t('app.security.policies.human.actionTip') : t('app.security.policies.human.alwaysChallengeTip') }}</p>
-                  <p>{{ t('app.security.policies.human.pageInNextStep') }}</p>
-                  <p>{{ t('app.security.policies.human.autobanLinkTip') }}<AccessibleLink type="primary" @click="goToAutobanConfig">{{ t('app.security.policies.human.autobanLinkLabel') }}</AccessibleLink></p>
-                </FormNote>
-              </el-form-item>
-              <!-- challenge 子参数：验证方式 + 通过有效期（仅有效动作=challenge 时显示）。 -->
+          <!-- 同上：单选组不套字段壳（与 WAF 检测模式同形）；说明是覆盖整个分区的整段规则，
+               作为分区级说明块放在单选组之后、与标题同左缘（§27.36，dialogFormRhythm R2 每分区一条）。 -->
+          <div v-if="ccIntervention === 'anomaly'" class="mode-choice-row">
+            <el-radio-group class="cc-choice-group" v-model="form.cc_trigger_action" :aria-label="t('app.security.policies.human.actionLabel')">
+              <el-radio value="challenge">{{ t('app.security.policies.human.actionChallenge') }}</el-radio>
+              <el-radio value="queue">{{ t('app.security.policies.human.actionQueue') }}</el-radio>
+              <el-radio value="reject">{{ t('app.security.policies.human.actionReject') }}</el-radio>
+            </el-radio-group>
+          </div>
+          <FormNote block>
+            <p>{{ ccIntervention === 'anomaly' ? t('app.security.policies.human.actionTip') : t('app.security.policies.human.alwaysChallengeTip') }}</p>
+              <p>{{ t('app.security.policies.human.pageInNextStep') }}</p>
+              <p>{{ t('app.security.policies.human.autobanLinkTip') }}<AccessibleLink type="primary" @click="goToAutobanConfig">{{ t('app.security.policies.human.autobanLinkLabel') }}</AccessibleLink></p>
+          </FormNote>
+          <!-- challenge 子参数：验证方式 + 有效期（仅有效动作=challenge 时显示）。 -->
               <template v-if="ccEffectiveActionValue === 'challenge'">
                 <el-form-item :label="t('app.security.policies.human.typeLabel')">
-                  <el-radio-group v-model="form.human_verify_type">
-                    <el-radio-button value="slider">{{ t('app.security.policies.human.typeSlider') }}</el-radio-button>
-                    <el-radio-button value="js">{{ t('app.security.policies.human.typeJs') }}</el-radio-button>
+                  <el-radio-group v-model="form.human_verify_type" class="cc-choice-group">
+                    <el-radio value="slider">{{ t('app.security.policies.human.typeSlider') }}</el-radio>
+                    <el-radio value="js">{{ t('app.security.policies.human.typeJs') }}</el-radio>
                   </el-radio-group>
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.ttlLabel')">
@@ -4478,12 +4497,10 @@ onMounted(async () => {
  *   说明一律落在它解释的控件下方（§27.36），标题后不再挂说明块。 */
 .cc-step .dlg-region-divider { margin: 24px 0; }
 .cc-step .dlg-region-divider + .dsh-head { margin-top: 0; }
-.cc-choice-group { display: flex; flex-wrap: wrap; width: 100%; margin-top: 4px; }
-.cc-choice-group :deep(.el-radio-button) { flex: 1 1 0; }
-.cc-choice-group :deep(.el-radio-button__inner) { width: 100%; white-space: nowrap; }
-.cc-rate-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
-.cc-rate-row :deep(.cc-unit) { flex: 0 0 auto; margin-left: 0; white-space: nowrap; }
-.cc-unit-text { flex: 0 0 auto; margin-left: 8px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+/* CC 步骤的单选组（防护模式 / 触发后动作 / 验证方式）：与 WAF 检测模式同形的普通单选
+   （2026-12-19 用户裁定，取代「分段按钮均分铺满」与随后的「每段 160」），按内容宽左对齐。 */
+.cc-choice-group { flex-wrap: wrap; row-gap: 4px; }
+.cc-choice-group :deep(.el-radio__label) { white-space: nowrap; }
 .wizard-steps { margin-bottom: var(--form-section-gap); }
 .wizard-steps :deep(.el-step__title) { white-space: nowrap; font-size: 13px; }
 .wizard-steps.is-clickable :deep(.el-step) { cursor: pointer; }
@@ -4643,9 +4660,6 @@ onMounted(async () => {
 /* 分区标题下的主决策单选组（WAF 检测模式）：行容器可换行，说明由 FormNote 实测决定
    行内右置还是下置；控件左缘 = 分区标题左缘（与 CC 步骤 .cc-choice-group 同一口径）。 */
 .mode-choice-row { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; margin-top: 4px; }
-/* CC 分段控件铺满内容宽（互斥主决策，三档均分）；控件左缘仍与分区标题同缘
-   （旧实现挂在 144px 标签列之后，整体右移——2026-11-26 第四轮实测）。 */
-
 /* 关联规则行内：执行序上移/下移（暂存随保存提交）+ 归属紧凑标识 */
 .bound-rule-order { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .bound-rule-order-tag { margin-right: 2px; }

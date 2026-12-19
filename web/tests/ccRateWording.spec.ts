@@ -31,21 +31,25 @@ test('窗口预算 = 速率 × 窗口秒数；缺值按 0，不产生 NaN', () =
 })
 
 test('向导表单：标签表达速率语义，后缀自明单位，窗口内总数实时算出', () => {
-  assert.match(zhSec, /"ccRpsLabel": "请求速率阈值"/, '标签不得再叫「突刺阈值」（它表达的是速率）')
-  assert.match(zhSec, /"ccRpsPer": "次\/秒 ×"/)
-  assert.match(zhSec, /"ccRpsSec": "秒窗口"/)
+  // 2026-12-19 用户裁定（DS-CC-3）：窗口秒数移入「统计口径」分区，速率行只剩「次/秒」后缀，
+  // 不再与窗口合成一行；窗口内总次数仍由速率字段的说明块实时给出。
+  assert.match(zhSec, /"ccRpsLabel": "请求速率"/, '标签不得再叫「突刺阈值」（它表达的是速率）')
+  assert.match(zhSec, /"ccRpsPer": "次\/秒"/)
+  assert.doesNotMatch(zhSec, /"ccRpsSec"/, '窗口不再挂在速率行后缀')
+  assert.match(zhSec, /"ccWindowLabel": "统计窗口"/)
   assert.match(zhSec, /"ccRpsExplain": "[^"]*\{sec\}[^"]*\{total\}[^"]*"/, '说明必须写明「{sec} 秒内累计超过 {total} 次」')
   assert.match(zhSec, /"ccRpsExplain": "[^"]*一次页面加载的瞬时并发不会触发[^"]*"/)
   assert.match(zhSec, /"ccRpsGuide": "/, '参考值引导必须在位')
   assert.doesNotMatch(zhSec, /"ccRpsPer": "次 \/"/, '旧后缀「次 /」把速率读成「W 秒内 N 次」')
-  assert.match(enSec, /"ccRpsLabel": "Request rate threshold"/)
+  assert.match(enSec, /"ccRpsLabel": "Request rate"/)
+  assert.match(enSec, /"ccRpsPer": "req\/s"/)
   assert.match(enSec, /"ccRpsExplain": "[^"]*\{total\}[^"]*"/)
   assert.match(enSec, /"ccRpsGuide": "/)
-  // 页面：说明经 ccWindowBudget 给出 total；两条长说明（窗口口径 + 取值参考）是
-  // 请求速率阈值字段的说明块（§27.36，2026-11-30 用户裁定：说明跟着它解释的字段走，落在控件下方）
+  // 页面：说明经 ccWindowBudget 给出 total；两条长说明（窗口内预算 + 取值参考）是
+  // 请求速率字段的说明块（§27.36，2026-11-30 用户裁定：说明跟着它解释的字段走，落在控件下方）
   assert.match(policies, /human\.ccRpsExplain', \{[^}]*total: ccWindowBudget\(form\.cc_rps_limit, form\.cc_rps_window\)/)
   const ccBlock = section(policies, 'human.ccRpsLabel', '</el-form-item>')
-  assert.match(ccBlock, /<FormNote block scope="field">/, '速率说明必须是请求速率阈值字段内的说明块')
+  assert.match(ccBlock, /<FormNote block scope="field">/, '速率说明必须是请求速率字段的说明块')
   assert.match(ccBlock, /<p>\{\{ t\('app\.security\.policies\.human\.ccRpsGuide'\) \}\}<\/p>/, '参考值引导必须在说明块内')
 })
 
