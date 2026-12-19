@@ -284,6 +284,9 @@ func TestLicense_sync_separatesUnreachableRejectionAndUntrustedContent(t *testin
 		t.Run(name, func(t *testing.T) {
 			router, _, rec := setupLicenseTest(t)
 			rec.token = "tok-1"
+			if err := services.SetCloudOptIn(true); err != nil {
+				t.Fatal(err)
+			}
 			cloud := newCloudContentFake(t, signedFeedForHandlers(t, private))
 			tc.arrange(cloud)
 			useServicesCloud(t, cloud.server.URL, public)
