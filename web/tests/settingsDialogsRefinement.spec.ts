@@ -35,16 +35,17 @@ test('DS-DG-16 授权弹框状态、激活、能力三区完整，两个能力�
   assert.match(cloud, /^<section v-if="cloudFeatures.length" class="license-feature-group">\s*<DialogSectionHeader/s)
   assert.doesNotMatch(dialog, /license-feature-group-title/)
   assert.doesNotMatch(dialog, /catalog.*(?:collapse|expand)|(?:collapse|expand).*catalog/i)
-  // 目录标题后不挂说明块（弹框副标题已说明用途）；子组间距由统一的组规则给出，
-  // 不得只写在相邻兄弟选择器上——否则首个子组会紧贴上方内容。
+  // 能力目录本身不再有总标题（2026-12-19 用户裁定：弹框右侧的「当前专业版权益」不需要），
+  // 右栏直接由两个能力子组开始；子组间距由统一的组规则给出，不得只写在相邻兄弟
+  // 选择器上——否则首个子组会紧贴上方内容。
   const catalog = section(dialog, '<section class="license-catalog">', '\n      </div>\n\n      <template #footer>')
-  const catalogHeader = catalog.slice(catalog.indexOf('<DialogSectionHeader'), catalog.indexOf('<section v-if='))
   const uniformGroupSpacing = /^\.license-feature-group\s*\{[^}]*margin-top:\s*20px/m
-  // 判别自检：旧形态（相邻兄弟选择器、标题后挂说明块）必须被同一组断言判红。
+  const catalogStartsWithoutTopHeader = /^<section class="license-catalog">\s*<section v-if="nodeFeatures\.length" class="license-feature-group">/
+  // 判别自检：旧形态（相邻兄弟选择器、目录顶部挂总标题或说明块）必须被同一组断言判红。
   assert.doesNotMatch('.license-feature-group + .license-feature-group { margin-top: 20px; }', uniformGroupSpacing)
+  assert.equal(catalogStartsWithoutTopHeader.test('<section class="license-catalog">\n  <DialogSectionHeader :title="x" />\n  <FormNote block><p>y</p></FormNote>\n  <section v-if="nodeFeatures.length" class="license-feature-group">'), false)
   assert.match('.license-feature-group { margin-top: 20px; }', uniformGroupSpacing)
-  assert.match('<DialogSectionHeader :title="x" />\n<FormNote block><p>y</p></FormNote>\n<section v-if="a">', /FormNote/)
-  assert.doesNotMatch(catalogHeader, /FormNote/, '能力目录标题后不得挂说明块')
+  assert.equal(catalogStartsWithoutTopHeader.test(catalog), true, '右栏不得再有目录总标题或说明块')
   assert.match(src, uniformGroupSpacing)
   assert.doesNotMatch(src, /\.license-feature-group \+ \.license-feature-group/)
 
@@ -112,19 +113,23 @@ test('DS-NT-13 licensed:false 是云能力不可用说明而非错误，畸形�
   assert.match(validator, /typeof data\.keep === 'number'/)
 })
 
-test('DS-NT-13 云端同步失败在云管理区展示行内原因并复用同步动作重试', () => {
+test('DS-NT-13 云端同步失败走顶部动态提示框，云管理区不留行内错误块', () => {
+  // 2026-12-19 用户裁定：「立即同步」是用户主动触发的操作，失败提示用顶部的动态提示框。
+  // 请求不再静默——全局拦截器按服务端返回的「云端同步失败：原因」在顶部提示；逐类内容
+  // 状态仍由同步后的快照刷新如实呈现。
   const basic = code('src/views/settings/BasicSettings.vue')
   const sync = section(basic, 'const sync = async', 'const deactivate = async')
-  assert.match(basic, /:sync-error="syncError"/)
-  assert.match(basic, /const syncError = ref\(''\)/)
-  assert.match(sync, /request\.post\('\/license\/sync', undefined, \{ silent: true \}\)/)
-  assert.match(sync, /catch \(error\)/)
-  assert.match(sync, /syncError\.value =/)
+  assert.match(sync, /request\.post\('\/license\/sync'\)/)
+  assert.match(sync, /finally \{[\s\S]*await loadLicenseSnapshot\(\)/)
+  assert.doesNotMatch(basic, /syncError/, '不得再保留行内同步错误状态')
+  assert.doesNotMatch(sync, /silent: true/)
 
   const card = code('src/components/settings/LicenseCard.vue')
   const managed = section(card, '<div v-if="isProLicense" class="managed-defense">', '<div v-if="isProLicense" class="license-privacy">')
-  assert.match(managed, /<InlineErrorState\s+v-if="syncError"[\s\S]*?:reason="syncError"[\s\S]*?@retry="emit\('sync'\)"/)
-  assert.match(card, /syncError\?: string/)
+  assert.doesNotMatch(managed, /InlineErrorState/, '云管理区不得为同步失败渲染行内错误块')
+  // 判别自检：旧的行内写法必须被同一断言判红。
+  const legacy = '<InlineErrorState\n      v-if="syncError"\n      :message="t(\'app.settings.license.managedDefense.syncFailed\')"'
+  assert.match(legacy, /InlineErrorState/)
 })
 
 test('DS-NT-13 检查升级以官网版本目录为准，预检/启动失败走顶部提示，后台状态轮询保持安静', () => {

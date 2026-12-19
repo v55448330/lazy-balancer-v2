@@ -191,7 +191,6 @@
         :activating="activating"
         :importing="licenseImporting"
         :syncing="syncing"
-        :sync-error="syncError"
         :deactivating="deactivating"
         :cloud-opt-in-saving="cloudOptInSaving"
         :crowd-saving="crowdSaving"
@@ -1115,7 +1114,6 @@ const loadLicenseSnapshot = async (): Promise<boolean> => {
 const activating = ref(false)
 const licenseImporting = ref(false)
 const syncing = ref(false)
-const syncError = ref('')
 const deactivating = ref(false)
 const cloudOptInSaving = ref(false)
 const licenseBusy = computed(() => activating.value || licenseImporting.value || syncing.value || deactivating.value || cloudOptInSaving.value)
@@ -1154,18 +1152,16 @@ const onOfflineFile = async (file: File): Promise<void> => {
   }
 }
 
+// 「立即同步」是用户主动触发的操作：失败走全局拦截器的顶部动态提示框（服务端返回的
+// 「云端同步失败：原因」），不在弹框里留行内错误块；逐类内容状态由下方刷新如实呈现。
 const sync = async (): Promise<void> => {
   if (licenseBusy.value || !managedDefenseLicensed.value || status.value.update_service_expired) return
   syncing.value = true
-  syncError.value = ''
   try {
-    await request.post('/license/sync', undefined, { silent: true })
+    await request.post('/license/sync')
     mfaAwareSuccess(t('app.settings.license.connTestDone'))
-  } catch (error) {
-    syncError.value = error instanceof Error && error.message
-      ? error.message
-      : t('app.settings.license.managedDefense.syncFailed')
-    // 部分成功仍由下方刷新进入逐类状态；紧凑行内反馈取代重复全局 toast。
+  } catch {
+    /* 拦截器已按服务端消息在顶部提示 */
   } finally {
     await loadLicenseSnapshot()
     syncing.value = false

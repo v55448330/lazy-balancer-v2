@@ -50,6 +50,15 @@
 
           <section class="license-activation">
             <DialogSectionHeader :title="t('app.settings.license.activationTitle')" />
+            <FormRow v-if="status.fingerprint" :label="t('app.settings.license.machineFingerprint')">
+              <div class="license-inline">
+                <span class="license-code license-fingerprint">{{ status.fingerprint }}</span>
+                <el-button size="small" link type="primary" :icon="CopyDocument" :disabled="busy" :aria-label="t('app.settings.license.copyFingerprint')" :title="t('app.settings.license.copyFingerprint')" @click="copyFingerprint" />
+              </div>
+              <template #below>
+                <FormNote block scope="field"><p>{{ t('app.settings.license.machineFingerprintHint') }}</p></FormNote>
+              </template>
+            </FormRow>
             <el-form label-position="left" label-width="auto" @submit.prevent>
               <el-form-item :label="t('app.settings.license.activateKeyLabel')">
                 <el-input
@@ -79,7 +88,6 @@
         </div>
 
         <section class="license-catalog">
-          <DialogSectionHeader :title="isProLicense ? t('app.settings.license.activeEntitlements') : t('app.settings.license.capabilityTitle')" />
           <section v-if="nodeFeatures.length" class="license-feature-group">
             <DialogSectionHeader :title="t('app.settings.license.nodeGroup')" />
             <div class="license-features">
@@ -152,6 +160,9 @@
         </FormRow>
         <FormRow :label="t('app.settings.license.connLabel')">
           <StatusTag :tone="cloudConnectionTone(cloudConnection.state)">{{ cloudConnectionLabel }}</StatusTag>
+          <template #below>
+            <FormNote v-if="cloudConnection.state === 'rejected'" block scope="field"><p>{{ t('app.settings.license.cloudRejectedHint') }}</p></FormNote>
+          </template>
         </FormRow>
         <FormRow :label="t('app.settings.license.lastHeartbeat')">
           <span>{{ cloudConnection.last_heartbeat_at ? formatDate(cloudConnection.last_heartbeat_at) : '—' }}</span>
@@ -168,14 +179,6 @@
         <FormRow :label="t('app.settings.license.managedDefense.policyVersion')">
           <span class="license-code">{{ overview.managed_defense?.policy_version || '—' }}</span>
         </FormRow>
-        <InlineErrorState
-          v-if="syncError"
-          :message="t('app.settings.license.managedDefense.syncFailed')"
-          :reason="syncError"
-          :retry-label="t('app.settings.basic.actions.retry')"
-          :retrying="syncing"
-          @retry="emit('sync')"
-        />
         <FormRow v-for="content in managedContentRows" :key="content.key" :label="content.label">
           <div class="managed-content">
             <span>{{ content.value.version || '—' }}</span>
@@ -225,15 +228,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Connection, Key } from '@element-plus/icons-vue'
+import { Connection, CopyDocument, Key } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import FormRow from '@/components/common/FormRow.vue'
-import InlineErrorState from '@/components/common/InlineErrorState.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import type { CloudConnectionState, CloudConnectionStatus, LicenseFeature, LicenseFeatureCatalogEntry, LicenseOverview, ManagedDefenseContentStatus } from '@/types/license'
+import { copyText } from '@/utils/copy'
 import { formatDate } from '@/utils/date'
+import { toast } from '@/utils/feedback'
 import { featureCatalogEntries, licenseFeatureEnabled } from '@/utils/licenseCapabilities'
 import { boolTone, cloudConnectionTone, licenseEditionTone } from '@/utils/statusTone'
 
@@ -247,7 +251,6 @@ const props = withDefaults(defineProps<{
   activating?: boolean
   importing?: boolean
   syncing?: boolean
-  syncError?: string
   deactivating?: boolean
   cloudOptInSaving?: boolean
   crowdSaving?: boolean
@@ -258,7 +261,6 @@ const props = withDefaults(defineProps<{
   activating: false,
   importing: false,
   syncing: false,
-  syncError: '',
   deactivating: false,
   cloudOptInSaving: false,
   crowdSaving: false,
@@ -343,6 +345,10 @@ const cloudConnectionLabel = computed(() => {
   return Object.prototype.hasOwnProperty.call(names, state) ? names[state] : state
 })
 
+// 复制机器指纹属查看类动作：不触发 MFA step-up，成功提示直接走普通 toast。
+const copyFingerprint = async (): Promise<void> => {
+  if (await copyText(status.value.fingerprint)) toast.success(t('app.settings.license.fingerprintCopied'))
+}
 const openLicenseDialog = (): void => { licenseDialogVisible.value = true }
 const openCloudDialog = (): void => { cloudDialogVisible.value = true }
 defineExpose({ openLicenseDialog, openCloudDialog })
@@ -365,6 +371,7 @@ const onOfflineFile = (event: Event): void => {
 .license-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .license-secondary { color: var(--text-muted); font-size: 12px; }
 .license-code { overflow-wrap: anywhere; }
+.license-fingerprint { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 12px; white-space: nowrap; }
 .license-activation { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
 .license-activation-actions { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .license-activation-actions .el-button + .el-button { margin-left: 0; }

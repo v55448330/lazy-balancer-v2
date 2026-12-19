@@ -257,7 +257,7 @@ export const licenseEditionTone = (edition: string | null | undefined, active: b
 export const cloudConnectionTone = (state: string | null | undefined): Tone => {
   if (state === 'online') return 'success'
   if (state === 'degraded') return 'warning'
-  if (state === 'unauthorized') return 'danger'
+  if (state === 'unauthorized' || state === 'rejected') return 'danger'
   return 'info'
 }
 

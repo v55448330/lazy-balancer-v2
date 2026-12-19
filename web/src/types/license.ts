@@ -47,7 +47,8 @@ export interface LicenseFeatureCatalogEntry {
   scope: 'node' | 'cloud'
 }
 
-export type CloudConnectionState = 'disabled' | 'not_configured' | 'connecting' | 'online' | 'degraded' | 'unauthorized'
+/** rejected：节点自身授权有效，但云端以 401/403 拒绝了它的凭据（云端吊销或停用）。 */
+export type CloudConnectionState = 'disabled' | 'not_configured' | 'connecting' | 'online' | 'degraded' | 'unauthorized' | 'rejected'
 
 export interface CloudConnectionStatus {
   state: CloudConnectionState
