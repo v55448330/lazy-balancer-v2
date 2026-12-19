@@ -100,6 +100,9 @@ withDefaults(
   gap: var(--sp-8);
   flex-wrap: wrap;
   row-gap: var(--sp-8);
+  /* 与标题同行时靠右；窄卡放不下换到第二行时同样靠右（space-between 对独占一行的
+     操作区会把它顶到左缘，标题下一排按钮贴左、与其它卡头右对齐的操作区不一致）。 */
+  margin-left: auto;
 }
 
 /* Element Plus 的相邻按钮默认 margin 会与 flex gap 叠加（DS-C-9）。 */
@@ -118,6 +121,9 @@ withDefaults(
   .ds-card-head {
     flex-direction: column;
     align-items: flex-start;
+  }
+  .ds-card-actions {
+    margin-left: 0; /* 窄屏卡头纵向排列时操作区回到左对齐（DS-R-2） */
   }
 }
 </style>

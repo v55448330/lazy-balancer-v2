@@ -19,6 +19,12 @@ test('DS-C-9 卡头动作统一 8px 间距并取消 Element 相邻按钮外边�
   const actions = section(src, '.ds-card-actions {', '}')
   assert.match(actions, /gap:\s*var\(--sp-8\)/)
   assert.match(src, /\.ds-card-actions :deep\(\.el-button \+ \.el-button\)\s*\{[^}]*margin-left:\s*0/s)
+  // 动作区换到卡头第二行时仍靠右（space-between 对独占一行的操作区会把它顶到左缘）；
+  // 窄屏卡头纵向排列时回到左对齐。
+  const wrapsRight = /margin-left:\s*auto/
+  assert.equal(wrapsRight.test('.ds-card-actions {\n  display: flex;\n  justify-content: space-between;\n}'), false)
+  assert.equal(wrapsRight.test(actions), true)
+  assert.match(src, /@media[^{]*\{[\s\S]*?\.ds-card-actions\s*\{[^}]*margin-left:\s*0/)
 })
 
 test('DS-DG-16 授权弹框状态、激活、能力三区完整，两个能力子组共用标题组件', () => {
