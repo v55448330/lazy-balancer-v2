@@ -109,6 +109,13 @@
             <StatusTag v-if="crawlerError" tone="danger" disable-transitions>{{ t('app.security.overview.libStatus.loadFailed') }}</StatusTag>
             <StatusTag v-else-if="crawlerStatus" :tone="libraryTone(crawlerStatus)" disable-transitions>{{ libraryStatusLabel(crawlerStatus) }}</StatusTag>
           </div>
+          <div class="lib-row">
+            <i class="status-dot" :class="lazyLibraryError ? 'is-down' : 'is-up'"></i>
+            <span class="lib-name">{{ t('app.security.overview.libStatus.lazy') }}</span>
+            <span class="lib-ver">{{ lazyLibraryError ? '—' : (lazyVersion || t('app.security.overview.libStatus.notInstalled')) }}</span>
+            <StatusTag v-if="lazyLibraryError" tone="danger" disable-transitions>{{ t('app.security.overview.libStatus.loadFailed') }}</StatusTag>
+            <StatusTag v-else :tone="libraryTone(lazyStatus)" disable-transitions>{{ libraryStatusLabel(lazyStatus) }}</StatusTag>
+          </div>
         </div>
       </div>
     </SectionCard>
@@ -447,6 +454,9 @@ import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { DataAnalysis, TrendCharts, PieChart, Location, Warning, Odometer, Monitor, InfoFilled, Stopwatch, Lock, Tickets } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import { request } from '@/utils/api'
+import type { LicenseOverview } from '@/types/license'
+import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
+import { compactManagedVersion } from '@/utils/managedLibraryVersion'
 import RecidivismDialog from '@/components/security/RecidivismDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import IPLocationAction from '@/views/security/IPLocationAction.vue'
@@ -860,6 +870,25 @@ const fetchCrawlerLib = async () => {
   }
 }
 
+// Lazy 威胁库 stat：与「规则集」页同一口径（同步失败 / 未安装 / 已关闭 / 正常），
+// 数据只来自 /license 快照——未授权时如实显示「已关闭」，不假装是普通内置库。
+const lazyLibrary = ref<LicenseOverview | null>(null)
+const lazyLibraryError = ref(false)
+const fetchLazyLibrary = async () => {
+  try {
+    const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
+    lazyLibrary.value = res.data ?? null
+    lazyLibraryError.value = false
+  } catch {
+    lazyLibraryError.value = true
+  }
+}
+const lazyLicensed = computed(() => licenseFeatureEnabled(lazyLibrary.value, 'commercial_waf') || licenseFeatureEnabled(lazyLibrary.value, 'commercial_ip'))
+const lazyInstalled = computed(() => (lazyLibrary.value?.rule_packs.length ?? 0) > 0 || Boolean(lazyLibrary.value?.ip_feed.synced_at))
+const lazyContentFailed = computed(() => Boolean(lazyLibrary.value?.managed_defense?.rule_packs?.error_code || lazyLibrary.value?.managed_defense?.ip_feed?.error_code))
+const lazyStatus = computed(() => lazyContentFailed.value ? 'failed' : !lazyLicensed.value ? 'disabled' : lazyInstalled.value ? 'idle' : 'not-installed')
+const lazyVersion = computed(() => lazyInstalled.value ? compactManagedVersion(lazyLibrary.value?.managed_defense?.policy_version || '') : '')
+
 const authStore = useAuthStore()
 // 威胁大屏入口：全屏页面（App.vue 独立分支渲染，页内 ESC/按钮退出）
 const openThreatScreen = (): void => {
@@ -881,6 +910,7 @@ const reloadAll = async (): Promise<void> => {
       fetchIP2RegionInfo(),
       fetchThreatLib(),
       fetchCrawlerLib(),
+      fetchLazyLibrary(),
     ])
   } finally {
     reloading.value = false

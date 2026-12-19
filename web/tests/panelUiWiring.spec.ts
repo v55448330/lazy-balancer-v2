@@ -214,8 +214,10 @@ test('库计数列文案与“数量 / 大小”列义', () => {
   // （「条规则」而非「个文件」，832 条规则不得被读成 832 个文件）。
   assert.ok(code('src/locales/zh/views.ts').includes("'ruleCountUnit': '{count} 条规则'"), '计数单位必须是“条规则”（zh 母本）')
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
-  assert.match(text, /:label="t\('common\.app\.views\.secRules\.lib\.colCountSize'\)"/)
+  assert.match(code('src/views/SecurityRuleSets.vue'), /:label="t\('common\.app\.views\.secRules\.lib\.colCountSize'\)"/)
   assert.ok(code('src/locales/zh/views.ts').includes("'数量 / 大小'"), '列头原文必须在 zh 母本词条中')
+  // 五个更新详情弹框的来源表也用同一列头（共享弹框单源），IP 地理库字节数同样带单位。
+  assert.match(code('src/components/RuleLibUpdateDialog.vue'), /:label="t\('common\.app\.views\.secRules\.lib\.colCountSize'\)"/)
   // IP 地理库字节数带单位（formatSize）
   assert.match(text, /formatSize\(ip2regionInfo\.value\.db_size\)/)
 })

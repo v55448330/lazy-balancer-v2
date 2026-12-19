@@ -431,6 +431,7 @@ export default {
      "ipGeo": "IP geo library",
      "threatIntel": "Threat intel library",
      "crawlerDb": "Crawler address library",
+     "lazy": "Lazy threat library",
      "notInstalled": "Not installed",
      "bundled": "Bundled",
      "loadFailed": "Load failed",

@@ -5,7 +5,11 @@ import assert from 'node:assert/strict'
 import { code, section } from './_helpers.ts'
 
 const libraries = (): string => code('src/views/SecurityRuleSets.vue')
-const managedDialog = (src = libraries()): string => section(src, '<el-dialog\n  v-model="managedDefenseDialogVisible"', '</el-dialog>')
+// Lazy 更新详情不再是自带模板的弹框：与其它四个库共用 RuleLibUpdateDialog，
+// 这里取的是它在 Lazy 页的接入点、共享组件本身，以及归一后的来源行。
+const lazyUsage = (src = libraries()): string => section(src, '<RuleLibUpdateDialog\n    v-model:visible="managedDefenseDialogVisible"', '</RuleLibUpdateDialog>')
+const sharedDialog = (): string => code('src/components/RuleLibUpdateDialog.vue')
+const managedRows = (src = libraries()): string => section(src, 'const managedSourceRows = computed', 'const managedDefenseLogRef = ref<HTMLDivElement | null>(null)')
 
 test('commercial_waf 与 commercial_ip 只合成一个 Lazy 威胁库行，子项名称稳定', () => {
   const src = libraries()
@@ -30,7 +34,12 @@ test('主行分别展示 WAF 规则与 IP 地址计数，绝不求和不同实�
   const ip = section(src, 'const managedIpAddressCount = computed', 'const managedLibraryCount = computed')
   assert.match(ip, /tier1_count[\s\S]*tier2_count/)
   const count = section(src, 'const managedLibraryCount = computed', 'const managedPackageVersionSnapshot')
-  assert.match(count, /managedLibraryCounts[\s\S]*rules:[\s\S]*addresses:/)
+  // 写法与其它库一致：数字在前、单位在后（「706 条规则」「44,242 条」同一形态），
+  // 两类内容各写一段、不相加；一类未安装该段为 —，都未安装时整格只有 —。
+  assert.match(count, /managedWafInstalled\.value \? t\('common\.app\.views\.secRules\.lib\.managedRuleCount', \{ count: formatInt\(managedWafRuleCount\.value\) \}\) : '—'/)
+  assert.match(count, /managedIpInstalled\.value \? formatInt\(managedIpAddressCount\.value\) : '—'/)
+  assert.match(count, /if \(rules === '—' && addresses === '—'\) return '—'/)
+  assert.match(count, /return `\$\{rules\} · \$\{addresses\}`/)
   assert.doesNotMatch(count, /managedWafRuleCount\.value\s*\+\s*managedIpAddressCount\.value/)
   assert.match(count, /commercialLibraryError\.value[\s\S]*'—'/)
 })
@@ -42,17 +51,21 @@ test('主行保留共享任务开关；弹框两个内容源各有独立持久�
   const rows = section(src, 'const managedContentRows = computed', 'const managedSourceAutoUpdateSaving')
   assert.equal([...rows.matchAll(/autoUpdate: .*auto_update === true/g)].length, 2)
   assert.equal([...rows.matchAll(/autoUpdateKnown: .*auto_update_known === true/g)].length, 2)
-  const dialog = managedDialog(src)
-  const content = section(dialog, '<el-table :data="managedContentRows"', '</el-table>')
-  assert.match(content, /toggleManagedSourceAutoUpdate/)
-  assert.match(content, /managedSourceAutoUpdateSaving\.has\(row\.key\)/)
-  assert.match(content, /managedSourceAutoUpdateDisabled/)
-  assert.match(content, /row\.version/)
-  assert.doesNotMatch(content, /common\.actions|row-actions|configure-waf|configure-ip|managedIpEnabled/)
-  // 列序与威胁情报库弹框一致：来源 → 数量 → 版本 → 状态 → 自动更新；来源行同为「名称 + 副行」。
+  const dialog = lazyUsage(src)
+  assert.match(dialog, /@toggle-auto-update="\(row, value\) => toggleManagedSourceAutoUpdate\(row\.source as ManagedContentRow, value\)"/)
+  const sourceRows = managedRows(src)
+  assert.match(sourceRows, /autoUpdateLoading: managedSourceAutoUpdateSaving\.value\.has\(row\.key\)/)
+  assert.match(sourceRows, /autoUpdateDisabled: managedSourceAutoUpdateDisabled\(row\)/)
+  assert.match(sourceRows, /version: row\.version === '—' \? '' : compactManagedVersion\(row\.version\)/)
+  assert.doesNotMatch(dialog, /common\.actions|row-actions|configure-waf|configure-ip|managedIpEnabled/)
+  // 列序与其它规则库弹框一致（共享弹框单源）：来源 → 数量 / 大小 → 版本 → 状态 → 自动更新；
+  // 来源行同为「名称 + 副行」。
+  const content = section(sharedDialog(), '<el-table :data="rows"', '</el-table>')
   const labelOrder = [...content.matchAll(/:label="t\('([^']+)'\)"/g)].map((match) => match[1].split('.').pop())
-  assert.deepEqual(labelOrder, ['colSource', 'entryCount', 'colVersion', 'status', 'colAutoUpdate'])
-  assert.match(content, /lib-name-main">\{\{ row\.name \}\}<\/div>\s*<div[^>]*class="lib-name-sub">\{\{ row\.description \}\}/)
+  assert.deepEqual(labelOrder, ['colSource', 'colCountSize', 'colVersion', 'status', 'colAutoUpdate'])
+  // 次行恒单行（超宽省略，全文进 title），行高不随更新地址长短变化。
+  assert.match(content, /lib-name-main">\{\{ row\.name \}\}<\/div>\s*<div v-if="row\.sub" class="lib-name-sub" :title="row\.sub">\{\{ row\.sub \}\}/)
+  assert.match(sharedDialog(), /\.lib-name-sub \{[^}]*white-space: nowrap/)
   const toggle = section(src, 'const toggleManagedSourceAutoUpdate = async', 'interface ManagedDefenseUpdateState')
   assert.match(toggle, /request\.put\('\/license\/managed-defense\/auto-update', \{ source, auto_update: value \}\)/)
   assert.match(toggle, /const source = row\.key === 'waf' \? 'rule_packs' : 'ip_feed'/)
@@ -71,99 +84,89 @@ test('未授权的内容源：自动更新开关显示有效状态（关），�
   assert.doesNotMatch(rows, /autoUpdate: (?:waf|ip)Status\?\.auto_update === true/, '不得把保存的偏好直接当作开关显示值')
 })
 
-// 参照物：威胁情报库（多源库）更新弹框。Lazy 弹框须与它同构——来源表是第一个分区且无条件显示、
-// 五列宽度逐一相等、日志容器同为紧凑高度。只比列名顺序抓不到「前面压两个分区 / 列宽各异」。
-const threatDialogSource = (): string => section(
-  code('src/views/security/SecurityRules.vue'),
-  '<el-dialog\n      v-model="threatUpdateDialogVisible"',
-  '<el-dialog\n      v-model="crawlerUpdateDialogVisible"',
-)
+// 同构的保证方式：五个库的更新详情是同一个共享组件，列宽、分区顺序、间距与日志区高度只有
+// 一份定义。只比列名顺序抓不到「前面压两个分区 / 列宽各异」。
 const columnShape = (dialog: string): string[] => [...dialog.matchAll(/<el-table-column\b([^>]*)>/g)].map((match) => {
   const attrs = match[1]
   const min = attrs.match(/\bmin-width="(\d+)"/)
   const width = attrs.match(/\swidth="(\d+)"/)
   return `${min ? `min-width=${min[1]}` : width ? `width=${width[1]}` : 'no-width'}`
 })
-const sectionOrder = (dialog: string): string[] => [...dialog.matchAll(/<(DialogSectionHeader|el-table|RuleLibScheduleEditor|LogToolbarActions|LogStorageBar)\b/g)].map((match) => match[1])
+// el-table 后接否定前瞻：`el-table\b` 会在连字符前成词界，把每个 el-table-column 也数成一张表。
+const sectionOrder = (dialog: string): string[] => [...dialog.matchAll(/<(DialogSectionHeader|el-table|RuleLibScheduleEditor|LogToolbarActions|LogStorageBar)(?![-\w])/g)].map((match) => match[1])
 
-test('Lazy 更新弹框与威胁情报库弹框同构：来源表居首、无条件显示、列宽相等、日志紧凑', () => {
-  const reference = threatDialogSource()
-  const dialog = managedDialog()
+test('Lazy 更新弹框与其余规则库弹框同构：同一共享组件、来源表居首、列宽单源、日志同一高度', () => {
+  const shared = sharedDialog()
+  const dialog = lazyUsage()
+  // 0) 五个库都接到同一个组件；页面不再自带更新弹框模板。
+  assert.match(dialog, /<RuleLibUpdateDialog/)
+  assert.equal([...code('src/views/security/SecurityRules.vue').matchAll(/<RuleLibUpdateDialog\b/g)].length, 4)
+  assert.doesNotMatch(code('src/views/security/SecurityRules.vue'), /v-model="(threat|crawler|ip2region)UpdateDialogVisible"/)
   // 1) 来源表是弹框正文的第一个分区（标题之后第一个结构节点就是表格）。
-  assert.equal(sectionOrder(dialog)[0], 'DialogSectionHeader')
-  assert.equal(sectionOrder(dialog)[1], 'el-table', '来源表须是第一个分区，前面不得压调度/状态分区')
-  assert.equal(sectionOrder(reference)[1], 'el-table', '判别自检：参照弹框自身须满足同一顺序')
-  // 2) 来源表无条件显示：未授权时来源行显示「已关闭」，而不是整表消失。
-  const table = section(dialog, '<el-table :data="managedContentRows"', '</el-table>')
-  assert.doesNotMatch(dialog.slice(Math.max(0, dialog.indexOf('<el-table :data="managedContentRows"') - 160), dialog.indexOf('<el-table :data="managedContentRows"')), /v-if="licenseOverview"/)
-  assert.match(table, /!row\.autoUpdateKnown[\s\S]*v-else[\s\S]*:model-value="row\.autoUpdate"/)
-  // 3) 五列宽度逐一相等（min-width / width 两种形态都要一致）。
-  assert.deepEqual(columnShape(dialog), columnShape(reference))
-  // 4) 日志容器同为紧凑高度；来源表外层同为 flush 面板。
-  assert.match(dialog, /class="update-log-container update-log-container--compact"/)
-  assert.match(dialog, /class="dialog-panel dialog-panel--flush library-sources-panel">\s*<el-table :data="managedContentRows"/)
+  assert.equal(sectionOrder(shared)[0], 'DialogSectionHeader')
+  assert.equal(sectionOrder(shared)[1], 'el-table', '来源表须是第一个分区，前面不得压调度/状态分区')
+  // 2) 来源表无条件显示（只随「有没有来源分区」出现，不随授权态消失）：未授权时来源行显示「已关闭」。
+  const table = section(shared, '<el-table :data="rows"', '</el-table>')
+  assert.match(shared, /<template v-if="sourcesTitle">\s*<DialogSectionHeader :title="sourcesTitle" \/>\s*<slot name="sources-note" \/>\s*<div class="dialog-panel dialog-panel--flush library-sources-panel">\s*<el-table :data="rows"/)
+  assert.match(table, /row\.autoUpdateKnown === false[\s\S]*v-else[\s\S]*:model-value="row\.autoUpdate === true"/)
+  // 3) 五列宽度只有一份定义：来源列弹性，其余 110 / 130 / 110 / 110（版本列放得下
+  //    「Never updated」，自动更新列头「Auto-update」不折行）。
+  assert.deepEqual(columnShape(shared), ['min-width=260', 'width=110', 'width=130', 'width=110', 'width=110'])
+  // 4) 日志容器只有一档高度（原先 CRS / IP 地理库比其余三个高出一截）；来源表外层为
+  //    flush 面板，并与排程卡留标准间距（Lazy 弹框原先贴边）。
+  assert.match(shared, /class="update-log-container">/)
+  assert.doesNotMatch(shared, /update-log-container--compact/)
+  assert.match(shared, /\.update-log-container \{ min-height: 200px; max-height: 240px;/)
+  assert.match(shared, /\.library-sources-panel \{ margin-bottom: 12px; \}/)
   // 5) 来源表之前不得再有 FormRow 分区（调度/状态收成表下的一行紧凑元信息）。
-  const beforeTable = dialog.slice(0, dialog.indexOf('<el-table :data="managedContentRows"'))
+  const beforeTable = shared.slice(0, shared.indexOf('<el-table :data="rows"'))
   assert.doesNotMatch(beforeTable, /<FormRow\b/, '来源表之前不得有 FormRow 分区')
-  // 5b) 分区序列与威胁情报库弹框逐项相等：来源表 → 定时更新 → 更新日志 → 页脚。不得调序、
-  //     不得缺项，也不得在定时更新与日志之间多出分区——多出的一块会把日志区挤出可视高度，
-  //     工具行与日志面板都看不到，而只比相对顺序的判据仍是绿的。任务状态 / 版本 / 最近
-  //     更新归规则库表格的列。来源表不带「上次/下次更新」列（列宽须与参照逐一相等）。
-  const order = sectionOrder(dialog)
-  assert.deepEqual(order, sectionOrder(reference), `分区序列须与威胁情报库弹框逐项相等：${JSON.stringify(order)}`)
-  assert.equal(order[0], 'DialogSectionHeader')
-  assert.equal(order[1], 'el-table', '来源表须是第一个分区')
-  const scheduleAt = order.indexOf('RuleLibScheduleEditor')
-  const logHeaderAt = order.lastIndexOf('DialogSectionHeader')
-  assert.deepEqual(order.slice(scheduleAt + 1, logHeaderAt), [], '定时更新与日志之间不得再有其他分区')
-  assert.deepEqual(order.slice(logHeaderAt), ['DialogSectionHeader', 'LogToolbarActions', 'LogStorageBar'], '日志分区须是最后一个分区')
-  const scheduleEditor = dialog.match(/<RuleLibScheduleEditor\b[^>]*>/)
-  assert.ok(scheduleEditor, '须使用共享的定时更新编辑器（星期 + 时间）')
-  assert.match(scheduleEditor![0], /:days="managedSchedule\.days"/)
-  assert.match(scheduleEditor![0], /:time="managedSchedule\.time"/)
-  assert.match(scheduleEditor![0], /@save="saveManagedSchedule"/)
-  assert.doesNotMatch(dialog, /managedIntervalLabel|managedIntervalValue|managedNextRun/, '不得再出现固定间隔 / 独立的「下次运行」行（由排程编辑器表达）')
-  // 6) 与参照弹框同宽的窄列里不得折行/截断：数量列只放数字（实体说明进 title），
-  //    版本列只放短日期（完整原始版本进 title）。
-  assert.match(table, /<span class="lib-count" :title="row\.count">\{\{ row\.countValue \}\}<\/span>/)
-  assert.match(table, /:title="row\.version">\{\{ compactManagedVersion\(row\.version\) \}\}/)
-  assert.doesNotMatch(table, /\{\{ row\.count \}\}/, '数量列不得直接渲染「实体 + 数字」长文案（100px 下会折行）')
+  // 5b) 分区序列：来源表 → 定时更新 → 更新日志 → 页脚。不得调序、不得缺项，也不得在
+  //     定时更新与日志之间多出分区——多出的一块会把日志区挤出可视高度。任务状态 / 版本 /
+  //     最近更新归规则库表格的列；来源表不带「上次/下次更新」列。
+  assert.deepEqual(sectionOrder(shared), ['DialogSectionHeader', 'el-table', 'RuleLibScheduleEditor', 'DialogSectionHeader', 'LogToolbarActions', 'LogStorageBar'])
+  // Lazy 弹框接入共享排程编辑器（星期 + 时间），不得另起固定间隔 / 独立「下次运行」行。
+  assert.match(dialog, /:days="managedSchedule\.days"/)
+  assert.match(dialog, /:time="managedSchedule\.time"/)
+  assert.match(dialog, /@save-schedule="saveManagedSchedule"/)
+  assert.doesNotMatch(dialog, /managedIntervalLabel|managedIntervalValue|managedNextRun/)
+  // 6) 窄列里不得折行/截断：数量列只放数字，版本列只放短版本（与其它库同一占位「未更新」）。
+  assert.match(table, /<span class="lib-count" :title="row\.countTitle">\{\{ row\.count \|\| '—' \}\}<\/span>/)
+  assert.match(table, /class="lib-version" :title="row\.versionTitle">\{\{ row\.version \|\| t\('common\.app\.views\.secRules\.lib\.notUpdated'\) \}\}/)
+  const sourceRows = managedRows()
+  assert.match(sourceRows, /count: row\.countValue === '—' \? '' : row\.countValue/)
   const rows = section(libraries(), 'const managedContentRows = computed', 'const managedSourceAutoUpdateSaving')
   assert.equal([...rows.matchAll(/countValue: .*Installed\.value \? formatInt\(.*\) : '—'/g)].length, 2, '两个内容源都须给出纯数字的条数')
-  // 未安装时版本列为「—」：状态标签已表达未安装，版本列不再放会被截断的长文案。
-  assert.equal([...rows.matchAll(/version: \w+Status\?\.version \|\| '—'/g)].length, 2)
-  assert.doesNotMatch(rows, /version: \w+Status\?\.version \|\| t\(/)
 })
 
 test('Lazy 弹框英文界面零中文：日志条显示名本地化、自动更新列头不被截断', () => {
-  const dialog = managedDialog()
+  const dialog = lazyUsage()
   // task:<id> 是动态 key：LogStorageBar 没有 label 时回落后端返回的中文名，
   // 英文界面出现「Lazy 威胁库更新日志」——必须传入已本地化的显示名（与任务监控页同做法）。
-  const storageBar = dialog.match(/<LogStorageBar\b[^>]*>/)
-  assert.ok(storageBar, '弹框底栏须有日志存储条')
-  assert.match(storageBar![0], /log-key="task:rule-pack-update"/)
-  assert.match(storageBar![0], /:label="t\('common\.app\.views\.secRules\.lib\.managedUpdateLog'\)"/)
+  assert.ok(dialog.includes('log-key="task:rule-pack-update"'), '弹框底栏须有本任务的日志存储条')
+  assert.match(dialog, /:log-label="t\('common\.app\.views\.secRules\.lib\.managedUpdateLog'\)"/)
   const zh = code('src/locales/zh/defense.ts')
   const en = code('src/locales/en/defense.ts')
   assert.match(zh, /managedUpdateLog: 'Lazy 威胁库更新日志'/)
   assert.match(en, /managedUpdateLog: 'Lazy threat library update log'/)
-  // 英文表头「Auto-update」不得被截断：列宽与威胁情报库弹框相等（同构守卫），表头单元格放得下。
-  const content = section(dialog, '<el-table :data="managedContentRows"', '</el-table>')
-  assert.match(content, /:label="t\('common\.app\.views\.secRules\.lib\.colAutoUpdate'\)" width="\d+"/)
+  // 英文表头「Auto-update」不得被截断：列宽在共享弹框单源，五个库同一宽度。
+  assert.match(sharedDialog(), /:label="t\('common\.app\.views\.secRules\.lib\.colAutoUpdate'\)" width="110"/)
 })
 
 test('一个任务、一个日志区、一个 footer 立即更新；内容行无第二更新流', () => {
   const src = libraries()
-  const dialog = managedDialog(src)
-  for (const marker of ['managedContentRows', 'managedDefenseUpdateLog']) assert.ok(dialog.includes(marker))
+  const dialog = lazyUsage(src)
+  for (const marker of ['managedSourceRows', 'managedDefenseUpdateLog']) assert.ok(dialog.includes(marker))
   // 任务状态 / 包版本 / 最近更新只在主行（表格列），弹框内不重复成第二份。
   for (const marker of ['managedPackageVersionSnapshot', 'managedLatestUpdateSnapshot']) {
     assert.ok(src.includes(marker) && !dialog.includes(marker), `${marker} 只归主行`)
   }
   assert.match(dialog, /task:rule-pack-update/)
-  assert.equal([...dialog.matchAll(/@click="syncManagedDefense"/g)].length, 1)
-  assert.equal([...dialog.matchAll(/<LogToolbarActions\b/g)].length, 1)
-  assert.equal([...dialog.matchAll(/<div ref="managedDefenseLogRef"/g)].length, 1)
+  assert.equal([...dialog.matchAll(/@update="syncManagedDefense"/g)].length, 1)
+  const shared = sharedDialog()
+  assert.equal([...shared.matchAll(/<LogToolbarActions\b/g)].length, 1)
+  assert.equal([...shared.matchAll(/class="update-log-container"/g)].length, 1)
+  assert.equal([...shared.matchAll(/<LogStorageBar\b/g)].length, 1)
   assert.doesNotMatch(dialog, /RuleExclusionEditor|updateWaf|updateIp|syncWaf|syncIp/)
   // 「立即更新」与其余规则库同一会话范式：手动触发共享任务（在跑 409 → 直接轮询进度），
   // 状态与日志走该任务的任务列表 / 任务日志；不再另起一条 /license/sync 同步流。
@@ -179,7 +182,9 @@ test('主行版本紧凑且不折行，原始摘要完整保留在主行 title',
   assert.match(src, /versionRaw\?: string/)
   assert.match(src, /:title="row\.versionRaw \|\| row\.version"/)
   assert.match(src, /versionRaw: managedPackageVersionSnapshot\.value/)
-  const compact = section(src, 'const compactManagedVersion =', 'const managedLatestUpdateSnapshot')
+  // 短摘要函数只有一份（规则集页与安全总览的 Lazy 行共用）。
+  assert.doesNotMatch(src, /const compactManagedVersion =/)
+  const compact = code('src/utils/managedLibraryVersion.ts')
   assert.match(compact, /mds-\$\{raw\.slice\(4, 12\)\}/)
   assert.ok(compact.includes('raw.match(/^(\\d{4}\\.\\d{2}\\.\\d{2})/)'))
   assert.match(compact, /raw\.startsWith\('mds-'\)/)
@@ -193,8 +198,9 @@ test('源状态保留真实授权、安装、last-known-good 与独立错误，�
     if (marker === 'lastKnownGood') continue // last-known-good 原始值仍由共享 /license 状态承载。
     assert.ok(content.includes(marker), `内容源状态缺 ${marker}`)
   }
-  const dialog = managedDialog(src)
-  assert.match(dialog, /StatusTag :tone="libraryTone\(row\.status\)" :title="row\.error \|\| undefined"/)
+  const dialog = lazyUsage(src)
+  assert.match(managedRows(src), /statusTitle: row\.error \|\| undefined/, '来源的独立错误须进状态标签的提示')
+  assert.match(sharedDialog(), /<StatusTag v-if="row\.status" :tone="librarySourceTone\(row as RuleLibSourceRow\)" :title="row\.statusTitle">/)
   assert.doesNotMatch(dialog, /row\.scope|row\.summary|<div v-if="row\.error"/)
   assert.doesNotMatch(src, /GlobalConfigData|fetchManagedIpConfig|lazy_ip_feed_enabled|managedIpConfig/)
 })
@@ -206,24 +212,31 @@ test('首载、首败、刷新失败和日志空/错分流保留，不能用空�
   const failed = section(load, '} catch {', '} finally {')
   assert.match(failed, /commercialLibraryError\.value = true/)
   assert.doesNotMatch(failed, /licenseOverview\.value\s*=/, '刷新失败保留最近成功快照')
-  const dialog = managedDialog(src)
+  const dialog = lazyUsage(src)
   assert.match(dialog, /FormNote v-if="!commercialLibraryLoaded"/)
   assert.match(dialog, /FormNote v-else-if="commercialLibraryError"/)
   // 日志读取失败来自共享会话范式（useLibUpdateDialog 的 logsError）：工具行内报错，
-  // 空态让位，不得用「暂无日志」冒充。
-  assert.match(dialog, /<el-text v-if="managedDefenseLogsError" type="danger" size="small">/)
-  assert.match(dialog, /<EmptyState v-else-if="!managedDefenseLogsError"/)
-  assert.match(src, /logsError: managedDefenseLogsError,/)
+  // 空态让位，不得用「暂无日志」冒充。五个库都经共享弹框的同一处报错（原先只有 Lazy 有）。
+  assert.match(dialog, /:logs-error="managedDefenseLogsError"/)
+  const shared = sharedDialog()
+  assert.match(shared, /<el-text v-if="logsError" type="danger" size="small">/)
+  assert.match(shared, /<EmptyState v-else-if="!logsError"/)
+  for (const [page, logError] of [
+    [code('src/views/security/SecurityRules.vue'), 'threatLogsError'],
+    [code('src/views/security/SecurityRules.vue'), 'crawlerLogsError'],
+  ] as const) assert.match(page, new RegExp(`:logs-error="${logError}"`), `${logError}: 日志读取失败未接入共享弹框`)
 })
 
 test('Lazy 名称、逐源开关与地址引用说明双语成对，后端稳定 key 不变', () => {
   const expectations = {
-    zh: ['Lazy 威胁库', 'Lazy 规则库', 'Lazy 地址库', 'WAF 规则 {count} 条', 'IP 地址 {count} 个', '按策略引用一级/二级签名地址名单'],
-    en: ['Lazy threat library', 'Lazy rule library', 'Lazy address library', '{count} WAF rules', '{count} IP addresses', 'Reference signed tier-1/tier-2 address lists per policy'],
+    // 计数写法与其它库同一形态：数字在前、单位在后（CRS「{count} 条规则」、名单库「{n} 条」）。
+    zh: ['Lazy 威胁库', 'Lazy 规则库', 'Lazy 地址库', '{count} 条规则', '{count} 条', '按策略引用一级/二级签名地址名单'],
+    en: ['Lazy threat library', 'Lazy rule library', 'Lazy address library', '{count} rules', '{count} entries', 'Reference signed tier-1/tier-2 address lists per policy'],
   } as const
   for (const locale of ['zh', 'en'] as const) {
     const src = code(`src/locales/${locale}/defense.ts`)
-    for (const key of ['managedLibrary', 'managedWafLibrary', 'managedIpLibrary', 'managedLibraryCounts', 'managedRuleCount', 'managedIpAddressCount', 'managedSourceSection', 'managedSourceAutoUpdateOffConfirm', 'managedSourceAutoUpdateAria', 'managedContentLoading', 'managedContentLoadFailed', 'managedContentRefreshFailed', 'managedLogLoadFailed', 'notInstalled']) assert.ok(src.includes(key), `${locale} 缺 ${key}`)
+    for (const key of ['managedLibrary', 'managedWafLibrary', 'managedIpLibrary', 'managedRuleCount', 'managedIpAddressCount', 'managedSourceSection', 'managedSourceAutoUpdateOffConfirm', 'managedSourceAutoUpdateAria', 'managedContentLoading', 'managedContentLoadFailed', 'managedContentRefreshFailed', 'managedLogLoadFailed', 'notInstalled']) assert.ok(src.includes(key), `${locale} 缺 ${key}`)
+    assert.doesNotMatch(src, /managedLibraryCounts|WAF 规则 \{/, '计数不得再用「WAF 规则 n 条 · IP 地址 m 个」的旧写法')
     for (const text of expectations[locale]) assert.ok(src.includes(text), `${locale} 缺文案 ${text}`)
   }
   const src = libraries()
@@ -248,4 +261,23 @@ test('卡头健康标签组包含 Lazy 威胁库，由子组件用同一标签�
   const parent = code('src/views/security/SecurityRules.vue')
   assert.match(parent, /@managed-health="lazyHealthTag = \$event"/)
   assert.match(section(parent, 'const libHealthTags = computed', 'const libSummaryWarn'), includesLazy)
+})
+
+test('安全总览「防护运行状态」的库列表包含 Lazy 威胁库，状态口径与规则集页一致', () => {
+  const overview = code('src/views/security/SecurityOverview.vue')
+  const card = section(overview, '<div class="status-lib">', '</SectionCard>')
+  const lazyRow = (text: string): boolean => [...text.matchAll(/<div class="lib-row">/g)].length === 5
+    && text.includes("t('app.security.overview.libStatus.lazy')")
+    && text.includes(':tone="libraryTone(lazyStatus)" disable-transitions>{{ libraryStatusLabel(lazyStatus) }}')
+  assert.equal(lazyRow(card), true, '防护运行状态必须列出五个库，Lazy 威胁库在列')
+  // 判别自检：只有四个库的旧卡片必须被同一判据判红。
+  assert.equal(lazyRow(card.replace(/<div class="lib-row">[\s\S]*?libStatus\.lazy[\s\S]*?<\/div>\n/, '')), false)
+  // 状态口径与规则集页同一套键（同步失败 / 已关闭 / 正常 / 未安装），数据只来自 /license 快照。
+  const status = section(overview, 'const lazyStatus = computed', 'const authStore = useAuthStore()')
+  assert.match(status, /lazyContentFailed\.value \? 'failed' : !lazyLicensed\.value \? 'disabled' : lazyInstalled\.value \? 'idle' : 'not-installed'/)
+  assert.match(overview, /request\.get<APIResponse<LicenseOverview>>\('\/license', \{ silent: true \}\)/)
+  assert.match(overview, /fetchLazyLibrary\(\),/, '随其余库一起刷新')
+  for (const locale of ['zh', 'en'] as const) {
+    assert.ok(code(`src/locales/${locale}/security.ts`).includes('"lazy":'), `${locale} 缺 Lazy 威胁库名词条`)
+  }
 })

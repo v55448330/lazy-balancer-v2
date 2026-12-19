@@ -556,258 +556,120 @@
   </template>
 </el-dialog>
 
-    <el-dialog
-      v-model="updateDialogVisible"
-      width="min(960px, 94vw)"
-      destroy-on-close
+    <RuleLibUpdateDialog
+      v-model:visible="updateDialogVisible"
+      :icon="Lock"
+      :title="t('common.app.views.secRules.updateDialogs.crsTitle')"
+      :subtitle="t('common.app.views.secRules.updateDialogs.crsSubtitle')"
+      tone-class="lib-icon--crs"
+      :days="crsInfo.schedule_days"
+      :time="crsInfo.schedule_time"
+      :schedule-disabled="isReadOnly || isSlaveNode"
+      :schedule-unavailable-hint="crsScheduleHint"
+      :schedule-saving="savingCRSSchedule"
+      :tz="scheduleTz"
+      :logs="updateLog"
+      v-model:auto-refresh="crsAutoRefresh"
+      log-key="crs_update"
+      :running="crsUpdateRunning"
+      :update-disabled="isReadOnly || isSlaveNode"
+      :updating="startingUpdate"
       @opened="onUpdateDialogOpened"
       @closed="onUpdateDialogClosed"
-     class="dlg-form">
-      <template #header>
-        <DialogHeader :icon="Lock" :title="t('common.app.views.secRules.updateDialogs.crsTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.crsSubtitle')" tone-class="lib-icon--crs" />
-      </template>
-      <RuleLibScheduleEditor
-        :days="crsInfo.schedule_days"
-        :time="crsInfo.schedule_time"
-        :disabled="isReadOnly || isSlaveNode"
-        :unavailable-hint="crsScheduleHint"
-        :saving="savingCRSSchedule"
-        :tz="scheduleTz"
-        @save="saveCRSSchedule"
-      />
-      <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
-      <div class="log-toolbar">
-        <el-switch v-model="crsAutoRefresh" :active-text="t('common.app.views.secRules.updateDialogs.autoRefresh')" />
-        <LogToolbarActions :text="updateLog" :paused="!crsAutoRefresh" @update:paused="crsAutoRefresh = !$event" />
-      </div>
-      <div class="dialog-panel dialog-panel--flush">
-        <div ref="updateLogRef" class="update-log-container">
-          <pre v-if="updateLog" class="update-log-content">{{ updateLog }}</pre>
-          <EmptyState v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
-        </div>
-      </div>
-      <template #footer>
-        <div style="display: flex; align-items: center;">
-          <LogStorageBar log-key="crs_update" style="margin-right: auto" />
-          <el-button size="default" @click="updateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
-        <el-button size="default" v-if="!crsUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingUpdate" @click="confirmUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
-        </div>
-      </template>
-    </el-dialog>
+      @save-schedule="saveCRSSchedule"
+      @log-container="updateLogRef = $event"
+      @update="confirmUpdate"
+    />
 
-    <el-dialog
-      v-model="ip2regionUpdateDialogVisible"
-      width="min(960px, 94vw)"
-      destroy-on-close
+    <RuleLibUpdateDialog
+      v-model:visible="ip2regionUpdateDialogVisible"
+      :icon="Location"
+      :title="t('common.app.views.secRules.updateDialogs.ipTitle')"
+      :subtitle="t('common.app.views.secRules.updateDialogs.ipSubtitle')"
+      tone-class="lib-icon--ip"
+      :sources-title="t('common.app.views.secRules.updateDialogs.dataSource')"
+      :rows="ip2regionSourceRows"
+      :days="ip2regionInfo.schedule_days"
+      :time="ip2regionInfo.schedule_time"
+      :schedule-disabled="isReadOnly || isSlaveNode"
+      :schedule-unavailable-hint="ip2regionScheduleHint"
+      :schedule-saving="savingIP2RegionSchedule"
+      :tz="scheduleTz"
+      :logs="ip2regionUpdateLog"
+      v-model:auto-refresh="ip2regionAutoRefresh"
+      log-key="ip2region_update"
+      :running="ip2regionUpdateRunning"
+      :update-disabled="isReadOnly || isSlaveNode"
+      :updating="startingIP2RegionUpdate"
       @opened="onIP2RegionUpdateDialogOpened"
       @closed="onIP2RegionUpdateDialogClosed"
-     class="dlg-form">
-      <template #header>
-        <DialogHeader :icon="Location" :title="t('common.app.views.secRules.updateDialogs.ipTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.ipSubtitle')" tone-class="lib-icon--ip" />
+      @save-schedule="saveIP2RegionSchedule"
+      @toggle-auto-update="toggleIP2RegionSourceAutoUpdate"
+      @log-container="ip2regionUpdateLogRef = $event"
+      @update="confirmIP2RegionUpdate"
+    >
+      <template v-if="ip2regionInfo.v6_enabled && ip2regionInfo.v6_message" #extra>
+        <div class="dialog-panel ip2region-sources"><span class="info-note-bar"><span class="info-note-desc">{{ ip2regionInfo.v6_message }}</span></span></div>
       </template>
+    </RuleLibUpdateDialog>
 
-      <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.dataSource')" />
-      <div class="dialog-panel dialog-panel--flush library-sources-panel">
-        <el-table :data="ip2regionSourceRows" size="small" class="ds-table threat-source-table">
-          <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="260">
-            <template #default="{ row }">
-              <div class="lib-name-text">
-                <div class="lib-name-main">{{ row.name }}</div>
-                <div v-if="row.sub" class="lib-name-sub">{{ row.sub }}</div>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column class-name="is-num" :label="t('common.app.views.secRules.lib.colCountSize')" width="120">
-            <template #default="{ row }">{{ row.size ? formatSize(row.size) : '—' }}</template>
-          </el-table-column>
-          <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">
-            <template #default="{ row }"><span class="lib-version">{{ row.version || t('common.app.views.secRules.lib.notUpdated') }}</span></template>
-          </el-table-column>
-          <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
-            <template #default="{ row }">
-              <StatusTag v-if="!row.enabled" tone="info" effect="light">{{ t('common.app.views.secRules.lib.closed') }}</StatusTag>
-              <StatusTag v-else :tone="ip2regionSourceTone(row.status)" effect="light">{{ ip2regionSourceLabel(row.status) }}</StatusTag>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
-            <template #default="{ row }">
-              <el-switch v-if="row.kind === 'v4'" :model-value="row.enabled" :disabled="isReadOnly || isSlaveNode" @change="(v: string | number | boolean) => toggleLibAutoUpdate(ipLibraryLibRow, v === true)" />
-              <el-switch v-else :model-value="row.enabled" :disabled="isReadOnly || isSlaveNode || savingIP2RegionV6" :loading="savingIP2RegionV6" @change="(v: string | number | boolean) => toggleIP2RegionV6(v === true)" />
-            </template>
-          </el-table-column>
-        </el-table>
-      </div>
-      <div v-if="ip2regionInfo.v6_enabled && ip2regionInfo.v6_message" class="dialog-panel ip2region-sources"><span class="info-note-bar"><span class="info-note-desc">{{ ip2regionInfo.v6_message }}</span></span></div>
-
-      <RuleLibScheduleEditor
-        :days="ip2regionInfo.schedule_days"
-        :time="ip2regionInfo.schedule_time"
-        :disabled="isReadOnly || isSlaveNode"
-        :unavailable-hint="ip2regionScheduleHint"
-        :saving="savingIP2RegionSchedule"
-        :tz="scheduleTz"
-        @save="saveIP2RegionSchedule"
-      />
-
-      <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
-      <div class="log-toolbar">
-        <el-switch v-model="ip2regionAutoRefresh" :active-text="t('common.app.views.secRules.updateDialogs.autoRefresh')" />
-        <LogToolbarActions :text="ip2regionUpdateLog" :paused="!ip2regionAutoRefresh" @update:paused="ip2regionAutoRefresh = !$event" />
-      </div>
-      <div class="dialog-panel dialog-panel--flush">
-        <div ref="ip2regionUpdateLogRef" class="update-log-container">
-          <pre v-if="ip2regionUpdateLog" class="update-log-content">{{ ip2regionUpdateLog }}</pre>
-          <EmptyState v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
-        </div>
-      </div>
-      <template #footer>
-        <div style="display: flex; align-items: center;">
-          <LogStorageBar log-key="ip2region_update" style="margin-right: auto" />
-          <el-button size="default" @click="ip2regionUpdateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
-        <el-button size="default" v-if="!ip2regionUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingIP2RegionUpdate" @click="confirmIP2RegionUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
-        </div>
-      </template>
-    </el-dialog>
-
-    <el-dialog
-      v-model="threatUpdateDialogVisible"
-      width="min(960px, 94vw)"
-      destroy-on-close
+    <RuleLibUpdateDialog
+      v-model:visible="threatUpdateDialogVisible"
+      :icon="Aim"
+      :title="t('common.app.views.secRules.updateDialogs.threatTitle')"
+      :subtitle="t('common.app.views.secRules.updateDialogs.threatSubtitle')"
+      tone-class="lib-icon--threat"
+      :sources-title="t('common.app.views.secRules.updateDialogs.threatSourceSection')"
+      :rows="threatSourceRows"
+      :days="threatSchedule.days"
+      :time="threatSchedule.time"
+      :schedule-disabled="isReadOnly || isSlaveNode"
+      :schedule-unavailable-hint="threatScheduleHint"
+      :schedule-saving="savingThreatSchedule"
+      :tz="scheduleTz"
+      :logs="threatUpdateLog"
+      :logs-error="threatLogsError"
+      v-model:auto-refresh="threatAutoRefresh"
+      log-key="threat_update"
+      :running="threatUpdateRunning"
+      :update-disabled="isReadOnly || isSlaveNode"
+      :updating="startingThreatUpdate"
       @opened="onThreatUpdateDialogOpened"
       @closed="onThreatUpdateDialogClosed"
-     class="dlg-form">
-      <template #header>
-        <DialogHeader :icon="Aim" :title="t('common.app.views.secRules.updateDialogs.threatTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.threatSubtitle')" tone-class="lib-icon--threat" />
-      </template>
-      <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.threatSourceSection')" />
-      <div class="dialog-panel dialog-panel--flush library-sources-panel">
-        <el-table :data="threatSources" size="small" class="ds-table threat-source-table">
-        <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="260">
-          <!-- 标题加粗 + 更新地址次行（与规则库表格「名称+描述」两行同构，
-               2026-09-24 用户裁定替代独立更新地址列） -->
-          <template #default="{ row }">
-            <div class="lib-name-text">
-              <div class="lib-name-main">{{ librarySourceLabel(row as ThreatSource, t) }}</div>
-              <div class="lib-name-sub threat-source-url">{{ row.url }}</div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.common.entryCount')" width="100">
-          <template #default="{ row }">{{ row.entry_count ? formatInt(row.entry_count) : '—' }}</template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">
-          <template #default="{ row }"><span class="lib-version">{{ row.version || t('common.app.views.secRules.lib.notUpdated') }}</span></template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
-          <template #default="{ row }">
-            <StatusTag v-if="!row.update_enabled" tone="info" effect="light">{{ t('common.app.views.secRules.lib.closed') }}</StatusTag>
-            <StatusTag v-else :tone="libraryTone(row.update_status)" effect="light">{{ libraryStatusLabel(row.update_status) }}</StatusTag>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
-          <template #default="{ row }">
-            <el-switch v-model="row.update_enabled" :loading="sourceFlagPending('threat', row.id)" :disabled="isReadOnly || isSlaveNode || sourceFlagPending('threat', row.id)" @change="(v: string | number | boolean) => toggleThreatFlag(row as ThreatSource, v === true)" />
-          </template>
-        </el-table-column>
-        </el-table>
-      </div>
-      <RuleLibScheduleEditor
-        :days="threatSchedule.days"
-        :time="threatSchedule.time"
-        :disabled="isReadOnly || isSlaveNode"
-        :unavailable-hint="threatScheduleHint"
-        :saving="savingThreatSchedule"
-        :tz="scheduleTz"
-        @save="saveThreatSchedule"
-      />
-      <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
-      <div class="log-toolbar">
-        <el-switch v-model="threatAutoRefresh" :active-text="t('common.app.views.secRules.updateDialogs.autoRefresh')" />
-        <LogToolbarActions :text="threatUpdateLog" :paused="!threatAutoRefresh" @update:paused="threatAutoRefresh = !$event" />
-      </div>
-      <div class="dialog-panel dialog-panel--flush">
-        <div ref="threatUpdateLogRef" class="update-log-container update-log-container--compact">
-          <pre v-if="threatUpdateLog" class="update-log-content">{{ threatUpdateLog }}</pre>
-          <EmptyState v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
-        </div>
-      </div>
-      <template #footer>
-        <div style="display: flex; align-items: center;">
-          <LogStorageBar log-key="threat_update" style="margin-right: auto" />
-          <el-button size="default" @click="threatUpdateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
-          <el-button size="default" v-if="!threatUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingThreatUpdate" @click="confirmThreatUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
-        </div>
-      </template>
-    </el-dialog>
+      @save-schedule="saveThreatSchedule"
+      @toggle-auto-update="(row, value) => toggleThreatFlag(row.source as ThreatSource, value)"
+      @log-container="threatUpdateLogRef = $event"
+      @update="confirmThreatUpdate"
+    />
 
-    <el-dialog
-      v-model="crawlerUpdateDialogVisible"
-      width="min(960px, 94vw)"
-      destroy-on-close
+    <RuleLibUpdateDialog
+      v-model:visible="crawlerUpdateDialogVisible"
+      :icon="Link"
+      :title="t('common.app.views.secRules.updateDialogs.crawlerTitle')"
+      :subtitle="t('common.app.views.secRules.updateDialogs.crawlerSubtitle')"
+      tone-class="lib-icon--crawler"
+      :sources-title="t('common.app.views.secRules.updateDialogs.crawlerSourceSection')"
+      :rows="crawlerSourceRows"
+      :days="crawlerSchedule.days"
+      :time="crawlerSchedule.time"
+      :schedule-disabled="isReadOnly || isSlaveNode"
+      :schedule-unavailable-hint="crawlerScheduleHint"
+      :schedule-saving="savingCrawlerSchedule"
+      :tz="scheduleTz"
+      :logs="crawlerUpdateLog"
+      :logs-error="crawlerLogsError"
+      v-model:auto-refresh="crawlerAutoRefresh"
+      log-key="crawlerbot_update"
+      :running="crawlerUpdateRunning"
+      :update-disabled="isReadOnly || isSlaveNode"
+      :updating="startingCrawlerUpdate"
       @opened="onCrawlerUpdateDialogOpened"
       @closed="onCrawlerUpdateDialogClosed"
-     class="dlg-form">
-      <template #header>
-        <DialogHeader :icon="Link" :title="t('common.app.views.secRules.updateDialogs.crawlerTitle')" :subtitle="t('common.app.views.secRules.updateDialogs.crawlerSubtitle')" tone-class="lib-icon--crawler" />
-      </template>
-      <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.crawlerSourceSection')" />
-      <div class="dialog-panel dialog-panel--flush library-sources-panel">
-        <el-table :data="crawlerSources" size="small" class="ds-table threat-source-table">
-        <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="260">
-          <template #default="{ row }">
-            <div class="lib-name-text">
-              <div class="lib-name-main">{{ librarySourceLabel(row as ThreatSource, t) }}</div>
-              <div class="lib-name-sub threat-source-url">{{ row.url }}</div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.common.entryCount')" width="100">
-          <template #default="{ row }">{{ row.entry_count ? formatInt(row.entry_count) : '—' }}</template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">
-          <template #default="{ row }"><span class="lib-version">{{ row.version || t('common.app.views.secRules.lib.notUpdated') }}</span></template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
-          <template #default="{ row }">
-            <StatusTag v-if="!row.update_enabled" tone="info" effect="light">{{ t('common.app.views.secRules.lib.closed') }}</StatusTag>
-            <StatusTag v-else :tone="libraryTone(row.update_status)" effect="light">{{ libraryStatusLabel(row.update_status) }}</StatusTag>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
-          <template #default="{ row }">
-            <el-switch v-model="row.update_enabled" :loading="sourceFlagPending('crawler', row.id)" :disabled="isReadOnly || isSlaveNode || sourceFlagPending('crawler', row.id)" @change="(v: string | number | boolean) => toggleCrawlerFlag(row as ThreatSource, v === true)" />
-          </template>
-        </el-table-column>
-        </el-table>
-      </div>
-      <RuleLibScheduleEditor
-        :days="crawlerSchedule.days"
-        :time="crawlerSchedule.time"
-        :disabled="isReadOnly || isSlaveNode"
-        :unavailable-hint="crawlerScheduleHint"
-        :saving="savingCrawlerSchedule"
-        :tz="scheduleTz"
-        @save="saveCrawlerSchedule"
-      />
-      <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
-      <div class="log-toolbar">
-        <el-switch v-model="crawlerAutoRefresh" :active-text="t('common.app.views.secRules.updateDialogs.autoRefresh')" />
-        <LogToolbarActions :text="crawlerUpdateLog" :paused="!crawlerAutoRefresh" @update:paused="crawlerAutoRefresh = !$event" />
-      </div>
-      <div class="dialog-panel dialog-panel--flush">
-        <div ref="crawlerUpdateLogRef" class="update-log-container update-log-container--compact">
-          <pre v-if="crawlerUpdateLog" class="update-log-content">{{ crawlerUpdateLog }}</pre>
-          <EmptyState v-else :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
-        </div>
-      </div>
-      <template #footer>
-        <div style="display: flex; align-items: center;">
-          <LogStorageBar log-key="crawlerbot_update" style="margin-right: auto" />
-          <el-button size="default" @click="crawlerUpdateDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
-          <el-button size="default" v-if="!crawlerUpdateRunning" type="primary" :disabled="isReadOnly || isSlaveNode" :loading="startingCrawlerUpdate" @click="confirmCrawlerUpdate">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
-        </div>
-      </template>
-    </el-dialog>
+      @save-schedule="saveCrawlerSchedule"
+      @toggle-auto-update="(row, value) => toggleCrawlerFlag(row.source as CrawlerSource, value)"
+      @log-container="crawlerUpdateLogRef = $event"
+      @update="confirmCrawlerUpdate"
+    />
 
   </div>
 </template>
@@ -821,7 +683,6 @@ import FormNote from '@/components/common/FormNote.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories'
 import { useI18n } from 'vue-i18n'
 import { Aim, Filter, List, Location, Lock, Search, Notebook, Plus, WarningFilled, Link, InfoFilled } from '@element-plus/icons-vue'
-import LogStorageBar from '@/components/LogStorageBar.vue'
 import { formatDate } from '@/utils/date'
 import { autobanEntryExpired, autobanEntryRemaining } from '@/utils/autobanEntry'
 import { IP_LIST_CATEGORIES, invalidateSharedEntriesCache } from '@/utils/securityStages'
@@ -835,10 +696,10 @@ import { hasOwn } from '@/utils/hasOwn'
 import { SECURITY_DESCRIPTION_MAX_RUNES, SECURITY_NAME_MAX_RUNES } from '@/utils/securityLimits'
 import { DEEP_LINK_PARAMS, pageUrl } from '@/utils/deepLink'
 import SyntaxHighlight from '@/components/SyntaxHighlight.vue'
-import RuleLibScheduleEditor from '@/components/RuleLibScheduleEditor.vue'
+import RuleLibUpdateDialog from '@/components/RuleLibUpdateDialog.vue'
+import type { RuleLibSourceRow } from '@/types/ruleLibrary'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
-import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import { ElMessageBox } from 'element-plus'
 import { request, mfaAwareSuccess } from '@/utils/api'
@@ -1175,6 +1036,7 @@ const threatDialog = useLibUpdateDialog<ThreatUpdateInfo>({
 const {
   visible: threatUpdateDialogVisible,
   logs: threatUpdateLog,
+  logsError: threatLogsError,
   autoRefresh: threatAutoRefresh,
   updating: threatUpdateRunning,
   starting: startingThreatUpdate,
@@ -1197,6 +1059,7 @@ const crawlerDialog = useLibUpdateDialog<ThreatUpdateInfo>({
 const {
   visible: crawlerUpdateDialogVisible,
   logs: crawlerUpdateLog,
+  logsError: crawlerLogsError,
   autoRefresh: crawlerAutoRefresh,
   updating: crawlerUpdateRunning,
   starting: startingCrawlerUpdate,
@@ -1204,6 +1067,26 @@ const {
   onClosed: onCrawlerUpdateDialogClosed,
   confirmUpdate: confirmCrawlerUpdate,
 } = crawlerDialog
+
+// 威胁情报库 / 爬虫地址库来源行（共享弹框的行形状）：关闭自动更新的来源状态固定显示
+// 「已关闭」，开关位在保存途中不可再点；原始来源对象随行携带，供开关回调取回。
+const threatSourceRowsOf = (sources: ThreatSource[], library: SourceFlagLibrary): RuleLibSourceRow[] => sources.map((row) => {
+  const pending = sourceFlagPending(library, row.id)
+  return {
+    key: String(row.id),
+    name: librarySourceLabel(row, t),
+    sub: row.url,
+    count: row.entry_count ? formatInt(row.entry_count) : '',
+    version: row.version,
+    ...sourceRowStatus(row.update_enabled, row.update_status, libraryTone, libraryStatusLabel),
+    autoUpdate: row.update_enabled,
+    autoUpdateDisabled: isReadOnly.value || isSlaveNode.value || pending,
+    autoUpdateLoading: pending,
+    source: row,
+  }
+})
+const threatSourceRows = computed<RuleLibSourceRow[]>(() => threatSourceRowsOf(threatSources.value, 'threat'))
+const crawlerSourceRows = computed<RuleLibSourceRow[]>(() => threatSourceRowsOf(crawlerSources.value, 'crawler'))
 interface CRSRuleFile { filename: string; category: string; size: number; updated_at: string }
 interface CustomRuleCondition { target: string; operator: string; pattern: string; header_name?: string; ip_list_ids?: number[] }
 // 规则列表条件摘要（2026-11-30 用户裁定）：列里只放「目标 + 匹配方式」（如“User-Agent 正则匹配”
@@ -1272,23 +1155,41 @@ const ip2regionInfo = ref({ version: '', db_size: 0, auto_update: true, updated_
 
 // —— IPv6 数据源（单任务双源：v6 源状态/版本/开关，关闭显示「未启用」）——
 const savingIP2RegionV6 = ref(false)
-const ip2regionSourceRows = computed(() => [
+// 三张来源表都归一成共享弹框的行形状（RuleLibUpdateDialog）：状态标签、开关位、
+// 数量与版本占位由共享弹框统一渲染，各库只负责把真实状态映射进来。
+const sourceRowStatus = (enabled: boolean, status: string, tone: (status: string) => Tone, label: (status: string) => string) => ({
+  status: enabled ? status : 'closed',
+  statusTone: enabled ? tone(status) : 'info',
+  statusLabel: enabled ? label(status) : t('common.app.views.secRules.lib.closed'),
+})
+const ip2regionSourceRows = computed<RuleLibSourceRow[]>(() => [
   {
-    kind: 'v4', name: t('common.app.views.secRules.lib.v4Source'), sub: '',
-    size: ip2regionInfo.value.db_size,
+    key: 'v4',
+    name: t('common.app.views.secRules.lib.v4Source'),
+    count: ip2regionInfo.value.db_size ? formatSize(ip2regionInfo.value.db_size) : '',
     version: ip2regionSourceVersion(ip2regionInfo.value.version),
-    status: ip2regionInfo.value.update_status,
-    enabled: ip2regionInfo.value.auto_update,
+    ...sourceRowStatus(ip2regionInfo.value.auto_update, ip2regionInfo.value.update_status, ip2regionSourceTone, ip2regionSourceLabel),
+    autoUpdate: ip2regionInfo.value.auto_update,
+    autoUpdateDisabled: isReadOnly.value || isSlaveNode.value,
+    source: 'v4',
   },
   {
-    kind: 'v6', name: t('common.app.views.secRules.lib.v6Source'),
+    key: 'v6',
+    name: t('common.app.views.secRules.lib.v6Source'),
     sub: ip2regionInfo.value.v6_enabled ? '' : t('common.app.views.secRules.lib.v6DisabledHint'),
-    size: ip2regionInfo.value.v6_enabled ? ip2regionInfo.value.v6_db_size : 0,
+    count: ip2regionInfo.value.v6_enabled && ip2regionInfo.value.v6_db_size ? formatSize(ip2regionInfo.value.v6_db_size) : '',
     version: ip2regionInfo.value.v6_enabled ? ip2regionSourceVersion(ip2regionInfo.value.v6_version) : '',
-    status: ip2regionInfo.value.v6_update_status,
-    enabled: ip2regionInfo.value.v6_enabled,
+    ...sourceRowStatus(ip2regionInfo.value.v6_enabled, ip2regionInfo.value.v6_update_status, ip2regionSourceTone, ip2regionSourceLabel),
+    autoUpdate: ip2regionInfo.value.v6_enabled,
+    autoUpdateDisabled: isReadOnly.value || isSlaveNode.value || savingIP2RegionV6.value,
+    autoUpdateLoading: savingIP2RegionV6.value,
+    source: 'v6',
   },
 ])
+const toggleIP2RegionSourceAutoUpdate = (row: RuleLibSourceRow, value: boolean): void => {
+  if (row.source === 'v4') void toggleLibAutoUpdate(ipLibraryLibRow.value, value)
+  else void toggleIP2RegionV6(value)
+}
 
 const ip2regionSourceVersion = (v: string) => {
   if (!v || v === 'unknown') return t('common.app.views.secRules.lib.notInstalled')
@@ -1304,6 +1205,7 @@ const ip2regionSourceLabel = (status: string) => {
     default: return t('common.app.views.secRules.lib.statusPending')
   }
 }
+
 const toggleIP2RegionV6 = async (val: boolean | string | number) => {
   if (writeBlocked()) return
   if (ip2regionInfo.value.v6_enabled === val) return
@@ -2373,11 +2275,6 @@ onUnmounted(() => {
  * 输入框 24px 错位——显式 24px 高度+零垂直内边距，内容在框内居中。 */
 .rule-condition-row .el-button--danger { margin-left: auto; align-self: flex-start; height: var(--btn-h-sm); padding: 0 2px; }
 
-/* 弹框头库专属色（DialogHeader tone-class 透传；:deep 穿透子组件——本页弹框未 append-to-body） */
-:deep(.dh-icon.lib-icon--crs) { background: var(--primary-bg); color: var(--primary); }
-:deep(.dh-icon.lib-icon--ip) { background: var(--success-bg); color: var(--el-color-success-dark-2); }
-:deep(.dh-icon.lib-icon--threat) { background: var(--danger-bg); color: var(--danger); }
-:deep(.dh-icon.lib-icon--crawler) { background: var(--warning-bg); color: var(--el-color-warning-dark-2); }
 .add-condition-row { display: flex; align-items: center; gap: 8px; }
 .add-condition-row > .form-hint-inline { margin-left: 0; }
 .add-condition-btn { margin-top: 4px; }
@@ -2438,37 +2335,12 @@ onUnmounted(() => {
 .ip-entry-index { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 /* 名单条目非法红框由 main.css 全局 .el-input.is-error 规则承担 */
 /* .rules-pagination 已收敛 styles/main.css（四处逐字重复单源化） */
-.threat-source-url {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.threat-source-table { margin-bottom: 0; }
-.library-sources-panel { margin-bottom: 12px; }
-.update-log-container { min-height: 320px; max-height: 480px; overflow: auto; background: var(--surface-code-soft); padding: 12px; }
-
 .ip2region-sources { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
 .lib-summary-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .lib-health-tag { margin: 0; }
 .lib-summary-warn-text { color: var(--el-color-danger-dark-2); font-weight: 600; font-size: 12px; margin-left: 4px; }
 
 .lib-summary { color: var(--text-secondary); font-size: 12px; font-weight: 400; }
-.lib-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.lib-icon { flex-shrink: 0; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
-.lib-name-text { min-width: 0; }
-.update-log-container--compact { min-height: 200px; max-height: 240px; }
-.lib-name-main { font-weight: 600; color: var(--el-text-color-primary); }
-.lib-name-sub { color: var(--text-secondary); font-size: 12px; word-break: break-all; }
-.lib-version { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 12px; }
-.lib-count { font-variant-numeric: tabular-nums; }
-.update-log-content { margin: 0; color: var(--border); font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
 </style>
 
 <!-- el-tooltip popper 挂载到 body，scoped 样式无法命中，单独非 scoped 块 -->

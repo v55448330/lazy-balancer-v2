@@ -40,7 +40,7 @@ test('规则库排程在库信息未落地/读取失败时禁用并提示', () =
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.ok(code('src/locales/zh/views.ts').includes('排程未知：库信息读取失败，请关闭后重新加载'), '排程未知提示原文必须在 zh 母本词条中')
   for (const hint of ['crsScheduleHint', 'ip2regionScheduleHint', 'threatScheduleHint', 'crawlerScheduleHint']) {
-    assert.match(page, new RegExp(`:unavailable-hint="${hint}"`), `${hint} 必须绑定到排程卡`)
+    assert.match(page, new RegExp(`:schedule-unavailable-hint="${hint}"`), `${hint} 必须绑定到排程卡`)
     assert.match(page, new RegExp(`if \\(${hint}\\.value\\)`), `${hint} 未落地时保存入口必须拦截`)
   }
   const editor = code('src/components/RuleLibScheduleEditor.vue')
@@ -145,9 +145,13 @@ test('威胁与爬虫来源开关：逐来源单飞、请求序号与在途禁�
   assert.match(toggle, /const requestSeq = \(sourceFlagRequestSeq\.get\(key\) \?\? 0\) \+ 1/)
   assert.match(toggle, /if \(sourceFlagRequestSeq\.get\(key\) === requestSeq\) row\.update_enabled = !val/)
   assert.match(toggle, /finally \{[\s\S]*sourceFlagSaving\.value\.delete\(key\)/)
+  // 来源行归一成共享弹框的行形状后，在途标记经行字段进入开关位：加载中 + 禁用。
+  const rows = section(page, 'const threatSourceRowsOf = ', 'const threatSourceRows = computed')
+  assert.match(rows, /const pending = sourceFlagPending\(library, row\.id\)/)
+  assert.match(rows, /autoUpdateDisabled: isReadOnly\.value \|\| isSlaveNode\.value \|\| pending/, '在途的来源开关必须禁用')
+  assert.match(rows, /autoUpdateLoading: pending/, '在途的来源开关必须显示加载中')
   for (const library of ['threat', 'crawler']) {
-    assert.match(page, new RegExp(`:loading="sourceFlagPending\\('${library}', row\\.id\\)"`))
-    assert.match(page, new RegExp(`:disabled="isReadOnly \\|\\| isSlaveNode \\|\\| sourceFlagPending\\('${library}', row\\.id\\)"`))
+    assert.match(page, new RegExp(`threatSourceRowsOf\\((threat|crawler)Sources\\.value, '${library}'\\)`))
   }
 })
 

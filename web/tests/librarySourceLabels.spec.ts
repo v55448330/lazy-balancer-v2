@@ -69,14 +69,13 @@ test('未知码 fail-visible：原样显示码并告警，不静默回落中文'
 })
 
 test('规则库更新弹框：源名与关闭确认一律走键化函数，不直出 display_name', () => {
-  for (const [start, end] of [
-    ['v-model="threatUpdateDialogVisible"', '</el-dialog>'],
-    ['v-model="crawlerUpdateDialogVisible"', '</el-dialog>'],
-  ] as const) {
-    const dialog = section(RULES, start, end)
-    assert.doesNotMatch(dialog, /\{\{\s*row\.display_name\s*\}\}/, `${start}: 源名必须经 librarySourceLabel 键化渲染`)
-    assert.match(dialog, /\{\{ librarySourceLabel\(row as ThreatSource, t\) \}\}/, `${start}: 缺键化渲染路径`)
-  }
+  // 来源行归一成共享弹框的行形状：源名只在归一处键化一次，模板不再直接触碰来源字段。
+  const rows = section(RULES, 'const threatSourceRowsOf = ', 'const threatSourceRows = computed')
+  assert.match(rows, /name: librarySourceLabel\(row, t\)/, '来源行名称必须经 librarySourceLabel 键化渲染')
+  assert.doesNotMatch(rows, /display_name/, '来源行不得直出库内中文源名')
+  assert.match(RULES, /threatSourceRowsOf\(threatSources\.value, 'threat'\)/)
+  assert.match(RULES, /threatSourceRowsOf\(crawlerSources\.value, 'crawler'\)/)
+  assert.doesNotMatch(RULES, /\{\{\s*row\.display_name\s*\}\}/)
   const toggle = member(RULES, 'const toggleSourceFlag = ')
   assert.match(toggle, /name: librarySourceLabel\(row, t\)/, '关闭自动更新确认框的源名必须本地化')
   assert.doesNotMatch(toggle, /row\.display_name \|\| row\.name/, '确认框不得直出库内中文源名')

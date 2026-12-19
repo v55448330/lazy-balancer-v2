@@ -431,6 +431,7 @@ export default {
      "ipGeo": "IP 地理库",
      "threatIntel": "威胁情报库",
      "crawlerDb": "爬虫地址库",
+     "lazy": "Lazy 威胁库",
      "notInstalled": "未安装",
      "bundled": "内置版本",
      "loadFailed": "加载失败",

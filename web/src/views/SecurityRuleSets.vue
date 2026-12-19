@@ -53,89 +53,42 @@
     <StatusTag tone="info">{{ t('common.app.views.secRules.lib.followSlave') }}</StatusTag>
   </div>
 
-  <el-dialog
-  v-model="managedDefenseDialogVisible"
-  width="min(960px, 94vw)"
-  destroy-on-close
-  @opened="onManagedDefenseDialogOpened"
-  @closed="onManagedDefenseDialogClosed"
-  class="dlg-form"
->
-    <template #header>
-      <DialogHeader :icon="Lock" :title="t('common.app.taskNames.managedDefenseUpdate')" :subtitle="t('common.app.views.secRules.lib.managedDialogSubtitle')" tone-class="lib-icon--crs" />
+  <RuleLibUpdateDialog
+    v-model:visible="managedDefenseDialogVisible"
+    :icon="Lock"
+    :title="t('common.app.taskNames.managedDefenseUpdate')"
+    :subtitle="t('common.app.views.secRules.lib.managedDialogSubtitle')"
+    tone-class="lib-icon--crs"
+    :sources-title="t('common.app.views.secRules.lib.managedSourceSection')"
+    :rows="managedSourceRows"
+    :days="managedSchedule.days"
+    :time="managedSchedule.time"
+    :schedule-disabled="managedScheduleControlDisabled"
+    :schedule-unavailable-hint="managedScheduleHint"
+    :schedule-saving="managedScheduleSaving"
+    :tz="scheduleTz"
+    :logs="managedDefenseUpdateLog"
+    :logs-error="managedDefenseLogsError"
+    v-model:auto-refresh="managedDefenseLogAutoRefresh"
+    log-key="task:rule-pack-update"
+    :log-label="t('common.app.views.secRules.lib.managedUpdateLog')"
+    :running="managedDefenseRunning"
+    :update-disabled="managedDefenseSyncDisabled"
+    :updating="managedDefenseSyncing"
+    @opened="onManagedDefenseDialogOpened"
+    @closed="onManagedDefenseDialogClosed"
+    @save-schedule="saveManagedSchedule"
+    @toggle-auto-update="(row, value) => toggleManagedSourceAutoUpdate(row.source as ManagedContentRow, value)"
+    @log-container="managedDefenseLogRef = $event"
+    @update="syncManagedDefense"
+  >
+    <template #sources-note>
+      <FormNote v-if="!commercialLibraryLoaded" block><p>{{ t('common.app.views.secRules.lib.managedContentLoading') }}</p></FormNote>
+      <FormNote v-else-if="commercialLibraryError" block :tone="licenseOverview ? 'warning' : 'error'">
+        <p>{{ t(licenseOverview ? 'common.app.views.secRules.lib.managedContentRefreshFailed' : 'common.app.views.secRules.lib.managedContentLoadFailed') }}</p>
+      </FormNote>
     </template>
-
-    <DialogSectionHeader :title="t('common.app.views.secRules.lib.managedSourceSection')" />
-    <FormNote v-if="!commercialLibraryLoaded" block><p>{{ t('common.app.views.secRules.lib.managedContentLoading') }}</p></FormNote>
-    <FormNote v-else-if="commercialLibraryError" block :tone="licenseOverview ? 'warning' : 'error'">
-      <p>{{ t(licenseOverview ? 'common.app.views.secRules.lib.managedContentRefreshFailed' : 'common.app.views.secRules.lib.managedContentLoadFailed') }}</p>
-    </FormNote>
-    <div class="dialog-panel dialog-panel--flush library-sources-panel">
-      <el-table :data="managedContentRows" size="small" class="ds-table threat-source-table">
-        <el-table-column :label="t('common.app.views.secRules.updateDialogs.colSource')" min-width="260">
-          <template #default="{ row }">
-            <div class="lib-name-text">
-              <div class="lib-name-main">{{ row.name }}</div>
-              <div class="lib-name-sub">{{ row.description }}</div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column class-name="is-num" :label="t('common.app.views.secRules.common.entryCount')" width="100">
-          <template #default="{ row }"><span class="lib-count" :title="row.count">{{ row.countValue }}</span></template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colVersion')" width="110">
-          <template #default="{ row }"><span class="lib-version managed-source-version" :title="row.version">{{ compactManagedVersion(row.version) }}</span></template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.common.status')" width="110">
-          <template #default="{ row }">
-            <StatusTag :tone="libraryTone(row.status)" :title="row.error || undefined">{{ libraryStatusLabel(row.status) }}</StatusTag>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('common.app.views.secRules.lib.colAutoUpdate')" width="90">
-          <template #default="{ row }">
-            <span v-if="!row.autoUpdateKnown" class="text-secondary" :title="t('common.app.views.secRules.lib.autoUpdateUnknownTip')">—</span>
-            <el-switch
-              v-else
-              :model-value="row.autoUpdate"
-              :loading="managedSourceAutoUpdateSaving.has(row.key)"
-              :disabled="managedSourceAutoUpdateDisabled(row as ManagedContentRow)"
-              :aria-label="t('common.app.views.secRules.lib.managedSourceAutoUpdateAria', { name: row.name })"
-              @change="(value: string | number | boolean) => toggleManagedSourceAutoUpdate(row as ManagedContentRow, value === true)"
-            />
-          </template>
-        </el-table-column>
-      </el-table>
-    </div>
-
-    <RuleLibScheduleEditor
-      :days="managedSchedule.days"
-      :time="managedSchedule.time"
-      :disabled="managedScheduleControlDisabled"
-      :unavailable-hint="managedScheduleHint"
-      :saving="managedScheduleSaving"
-      :tz="scheduleTz"
-      @save="saveManagedSchedule"
-    />
-    <DialogSectionHeader :title="t('common.app.views.secRules.updateDialogs.updateLog')" />
-    <div class="log-toolbar">
-      <el-switch v-model="managedDefenseLogAutoRefresh" :active-text="t('common.app.views.secRules.updateDialogs.autoRefresh')" />
-      <LogToolbarActions :text="managedDefenseUpdateLog" :paused="!managedDefenseLogAutoRefresh" @update:paused="managedDefenseLogAutoRefresh = !$event" />
-      <el-text v-if="managedDefenseLogsError" type="danger" size="small">{{ t('common.app.views.secRules.lib.managedLogLoadFailed') }}</el-text>
-    </div>
-    <div class="dialog-panel dialog-panel--flush">
-      <div ref="managedDefenseLogRef" class="update-log-container update-log-container--compact">
-        <pre v-if="managedDefenseUpdateLog" class="update-log-content">{{ managedDefenseUpdateLog }}</pre>
-        <EmptyState v-else-if="!managedDefenseLogsError" :description="t('common.app.views.secRules.updateDialogs.emptyUpdateLog')" :image-size="60" />
-      </div>
-    </div>
-    <template #footer>
-      <div style="display: flex; align-items: center;">
-        <LogStorageBar log-key="task:rule-pack-update" :label="t('common.app.views.secRules.lib.managedUpdateLog')" style="margin-right: auto" />
-        <el-button size="default" @click="managedDefenseDialogVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
-        <el-button size="default" v-if="!managedDefenseRunning" type="primary" :disabled="managedDefenseSyncDisabled" :loading="managedDefenseSyncing" @click="syncManagedDefense">{{ t('common.app.views.secRules.updateDialogs.updateNow') }}</el-button>
-      </div>
-    </template>
-  </el-dialog>
+  </RuleLibUpdateDialog>
 </template>
 
 <script lang="ts">
@@ -165,21 +118,18 @@ import { useI18n } from 'vue-i18n'
 import { Aim, Lock } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 
-import DialogHeader from '@/components/DialogHeader.vue'
-import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
-import LogStorageBar from '@/components/LogStorageBar.vue'
-import RuleLibScheduleEditor from '@/components/RuleLibScheduleEditor.vue'
+import RuleLibUpdateDialog from '@/components/RuleLibUpdateDialog.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { useLibUpdateDialog } from '@/composables/useLibUpdateDialog'
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
 import { useAuthStore } from '@/stores/auth'
 import type { APIResponse } from '@/types'
 import type { LicenseOverview } from '@/types/license'
+import type { RuleLibSourceRow } from '@/types/ruleLibrary'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { formatDate } from '@/utils/date'
+import { compactManagedVersion } from '@/utils/managedLibraryVersion'
 import { toast } from '@/utils/feedback'
 import { formatInt } from '@/utils/formatInt'
 import { hasOwn } from '@/utils/hasOwn'
@@ -305,12 +255,14 @@ const managedIpAddressCount = computed(() => {
   const feed = licenseOverview.value?.ip_feed
   return managedIpInstalled.value ? (feed?.tier1_count ?? 0) + (feed?.tier2_count ?? 0) : 0
 })
+// 规则库表格「数量 / 大小」列与其它库同一写法：数字在前、单位在后（CRS「706 条规则」、
+// 名单库「44,242 条」）；两类内容不相加。一类未安装时该段显示 —，都未安装时整格只有 —。
 const managedLibraryCount = computed(() => {
   if (commercialLibraryError.value) return '—'
-  return t('common.app.views.secRules.lib.managedLibraryCounts', {
-    rules: managedWafInstalled.value ? formatInt(managedWafRuleCount.value) : '—',
-    addresses: managedIpInstalled.value ? formatInt(managedIpAddressCount.value) : '—',
-  })
+  const rules = managedWafInstalled.value ? t('common.app.views.secRules.lib.managedRuleCount', { count: formatInt(managedWafRuleCount.value) }) : '—'
+  const addresses = managedIpInstalled.value ? formatInt(managedIpAddressCount.value) : '—'
+  if (rules === '—' && addresses === '—') return '—'
+  return `${rules} · ${addresses}`
 })
 const managedPackageVersionSnapshot = computed(() => {
   if (!licenseOverview.value) return '—'
@@ -318,13 +270,6 @@ const managedPackageVersionSnapshot = computed(() => {
   if (version) return version
   return managedWafInstalled.value || managedIpInstalled.value ? '—' : t('common.app.views.secRules.lib.notInstalled')
 })
-const compactManagedVersion = (raw: string): string => {
-  if (raw === '—' || raw === t('common.app.views.secRules.lib.notInstalled')) return raw
-  const date = raw.match(/^(\d{4}\.\d{2}\.\d{2})/)
-  if (date) return date[1]
-  if (raw.startsWith('mds-') && raw.length > 12) return `mds-${raw.slice(4, 12)}`
-  return raw
-}
 const managedPackageVersion = computed(() => commercialLibraryError.value ? '—' : compactManagedVersion(managedPackageVersionSnapshot.value))
 const managedLatestUpdateSnapshot = computed(() => {
   const overview = licenseOverview.value
@@ -520,6 +465,24 @@ const toggleManagedSourceAutoUpdate = async (row: ManagedContentRow, value: bool
   }
 }
 
+// 弹框来源行：共享弹框只认归一后的行形状——版本空 = 尚未更新（与其它库同一占位），
+// 状态标签随 status 键取色取词，开关位在未获授权或保存途中不可改。
+const managedSourceRows = computed<RuleLibSourceRow[]>(() => managedContentRows.value.map((row) => ({
+  key: row.key,
+  name: row.name,
+  sub: row.description,
+  count: row.countValue === '—' ? '' : row.countValue,
+  version: row.version === '—' ? '' : compactManagedVersion(row.version),
+  status: row.status,
+  statusTitle: row.error || undefined,
+  autoUpdate: row.autoUpdate,
+  autoUpdateKnown: row.autoUpdateKnown,
+  autoUpdateDisabled: managedSourceAutoUpdateDisabled(row),
+  autoUpdateLoading: managedSourceAutoUpdateSaving.value.has(row.key),
+  autoUpdateAria: t('common.app.views.secRules.lib.managedSourceAutoUpdateAria', { name: row.name }),
+  source: row,
+})))
+
 // —— 更新详情弹框：与其余规则库更新弹框同一会话范式（useLibUpdateDialog，DS-LG-12）——
 // 端点走任务引擎：「立即更新」= 手动触发 rule-pack-update 任务（在跑 409 → 直接轮询
 // 进度），状态 = 任务列表里该任务的那一行，日志 = 该任务的任务日志。任务状态 / 包
@@ -608,10 +571,5 @@ onUnmounted(() => {
 .lib-name-main { font-weight: 600; color: var(--el-text-color-primary); }
 .lib-name-sub { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
 .lib-version { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 12px; white-space: nowrap; }
-.managed-source-version { overflow-wrap: anywhere; }
 .lib-count { font-variant-numeric: tabular-nums; }
-.update-log-container { min-height: 320px; max-height: 480px; overflow: auto; background: var(--surface-code-soft); padding: 12px; }
-.update-log-container--compact { min-height: 200px; max-height: 240px; }
-.update-log-content { margin: 0; color: var(--border); font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
-:deep(.dh-icon.lib-icon--crs) { background: var(--primary-bg); color: var(--primary); }
 </style>

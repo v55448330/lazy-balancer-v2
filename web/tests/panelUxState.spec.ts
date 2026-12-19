@@ -124,5 +124,5 @@ test('Lazy 威胁库读取失败时包版本未知，只有成功响应确认缺
   assert.match(row, /version: managedPackageVersion\.value/)
   // 包版本 / 最近更新只在主行（弹框与其余规则库更新弹框同形，不重复成第二份分区）：
   assert.match(row, /lastChecked: managedLatestUpdate\.value/, '刷新失败时主行仍展示最近成功读取的更新时间')
-  assert.doesNotMatch(section(src, 'v-model="managedDefenseDialogVisible"', '</el-dialog>'), /managedPackageVersionSnapshot|managedLatestUpdateSnapshot/)
+  assert.doesNotMatch(section(src, 'v-model:visible="managedDefenseDialogVisible"', '</RuleLibUpdateDialog>'), /managedPackageVersionSnapshot|managedLatestUpdateSnapshot/)
 })

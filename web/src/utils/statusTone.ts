@@ -307,6 +307,10 @@ export const ip2regionSourceTone = (status: string): Tone => {
   return 'info'
 }
 
+/** 规则库来源表标签：行自带色调（各库自己的来源状态语义，如 IP 地理库的已取消 / 已跳过）
+ *  优先，否则按库状态键取色。 */
+export const librarySourceTone = (row: { status?: string; statusTone?: Tone }): Tone => row.statusTone ?? libraryTone(row.status)
+
 /** 自定义 CRS 规则动作：block=danger、log=info、pass=warning、未知=info。 */
 export const customActionTone = (action: string): Tone => {
   if (action === 'block') return 'danger'
