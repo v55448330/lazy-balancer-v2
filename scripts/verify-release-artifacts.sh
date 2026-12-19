@@ -55,6 +55,13 @@ check_asset "scopeHintSuspicion" "自动封禁口径说明按组各归字段（D
 check_asset "with_location" "当前封禁列表按需带归属地（DS-TB-25）"
 check_bin "enrichIPLocationOfEntry" "名单条目归属地富化，CIDR 取掩码前地址（DS-TB-25）"
 check_asset "overflow-wrap:anywhere" "键值详情长值在单元格内折行（DS-DG-8）"
+# v2.5.1 界面批（DESIGN_SPEC §27.48–§27.54，2026-12-20 用户裁定）：选串=产线构建
+# 幸存的字面量（模板静态类名、用户可见文案、路由登记）。
+check_asset "privacy-point-title" "隐私确认弹框：要点两列 + 字段明细（DS-DG-12）"
+check_asset "按规模填入下方各条件的推荐值" "CC 防护推荐配置（DS-CC-5）"
+check_asset "Leave it empty for backups uploaded by this node" "云备份下载说明英文词条（DS-IM-9）"
+check_asset "Response stage" "处理流程的响应阶段小节（DS-RH-6）"
+check_bin "/settings/cloud-backup/download" "云备份下载接口路由登记（DS-IM-9）"
 # 特征串选串规则：只允许产线构建幸存的字面量（API JSON 键、用户可见文案）；
 # 压缩混淆会改写局部标识符（todayDetectedSplit/heatLegendTicks 即误选例）。
 # 批次身份由 build-info.json 的 commit 字段承载（必须=本批次 commit）。
