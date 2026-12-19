@@ -203,11 +203,11 @@ test('unmanaged CSP shows only the mode row, the mode note is a block under the 
   // 1) 未管理 = 只渲染管理模式一行：配置方式、模板、来源与最终策略全部位于 managed 条件块内。
   assert.match(src, /const managed = computed\(\(\) => props\.response_headers_csp_mode !== 'off'\)/)
   // 执行方式单选组位于 managed 条件块内（随管理模式开关整体出现/消失）。
-  const managedBlock = section(src, '<template v-if="managed">', '</div>\n</template>')
+  const managedBlock = section(src, '<template v-if="managed">', '\n    </template>\n  </div>\n</template>')
   assert.match(managedBlock, /<el-radio-group\s+:model-value="response_headers_csp_mode"/)
   const modeItem = section(src, '<el-form-item :label="t(\'app.security.policies.responseSecurityCSP.modeLabel\')">', '</el-form-item>')
   assert.doesNotMatch(modeItem, /el-select|CodeEditor/, '未管理时管理模式行内不得带配置控件')
-  const configBlock = section(src, '<template v-if="managed">', '</div>\n</template>')
+  const configBlock = managedBlock
   for (const marker of ['responseSecurityCSP.editorLabel', 'responseSecurityCSP.templateLabel', 'responseSecurityCSP.previewLabel', '<CodeEditor']) {
     assert.ok(configBlock.includes(marker), `配置块缺 ${marker}`)
   }
@@ -219,7 +219,10 @@ test('unmanaged CSP shows only the mode row, the mode note is a block under the 
   assert.match(legacy, /v-if="response_headers_csp_mode !== 'off'"/)
   assert.doesNotMatch(src, /v-if="response_headers_csp_mode !== 'off'"/)
   // 2) 模式说明是控件下方的说明块，不再依赖行内实测（单选组插入后可用宽度骤减，行内说明不会重测）。
-  assert.match(modeItem, /<FormNote block scope="field" :text="modeNote" \/>/)
+  // 2026-12-20 用户裁定（DS-RH-11）：说明块先给本步骤的作用范围、再给当前模式说明；未管理时只有后一句。
+  const note = section(modeItem, '<FormNote block scope="field">', '</FormNote>')
+  assert.match(note, /<template v-if="managed">\s*<p>\{\{ t\('app\.security\.policies\.responseHeaders\.contentScopeNote'\) \}\}<\/p>\s*<p>\{\{ modeNote \}\}<\/p>\s*<\/template>/)
+  assert.match(note, /<p v-else>\{\{ modeNote \}\}<\/p>/)
   assert.doesNotMatch(modeItem, /<FormNote :text="modeNote" \/>/)
   // 2b) 开关不得与「仅报告 / 强制执行」同排：同排时单选组紧贴开关右缘（实测 switch.r == radioGroup.l），
   //     且单选组随开关 v-if 插入/移除。执行方式独立成行，只受 managed 控制。
@@ -252,4 +255,18 @@ test('source-key contract remains aligned with guided config directives', () => 
   const keys: ResponseSecurityCSPSourceKey[] = ['defaultSrc', 'scriptSrc', 'styleSrc', 'imgSrc', 'fontSrc', 'connectSrc']
   const config = defaultResponseSecurityCSPConfig('general')
   for (const key of keys) assert.ok(Array.isArray(config[key]), key)
+})
+
+test('guided configuration stays mounted under advanced text so the auto label column does not change (DS-RH-11)', () => {
+  const src = component()
+  // label-width="auto" 的标签列取已挂载标签的最大宽度：整块卸载会让标签列在两种配置方式之间变宽变窄。
+  assert.match(src, /<div class="csp-keep-mounted" :class="\{ 'is-stealth': advanced \}"/, '引导配置块在高级文本下保持挂载')
+  assert.doesNotMatch(src, /<template v-if="!advanced">/, '不得整块卸载')
+  assert.match(src, /<div class="csp-keep-mounted" :class="\{ 'is-stealth': apiTemplate \}"/, '来源类字段在 API 模板下保持挂载')
+  assert.match(src, /\.csp-keep-mounted\.is-stealth \{\s+position: absolute;\s+width: 100%;\s+visibility: hidden;\s+pointer-events: none;/, '隐藏块脱离文档流、不可见、不响应点击')
+  assert.match(src, /\.response-security-csp \{ position: relative; \}/, '根元素作定位包含块，隐藏块不跑出步骤')
+  // 分区标题后不挂说明块：作用范围说明在管理模式开关的说明块里。
+  assert.doesNotMatch(code('src/views/security/SecurityPolicies.vue'), /stepContent'\)" \/>\s*(?:<!--[\s\S]*?-->\s*)?<FormNote v-else block><p>\{\{ t\('app\.security\.policies\.responseHeaders\.contentScopeNote'\)/)
+  // 判别自检：改回整块卸载必须判红。
+  assert.doesNotMatch('<template v-if="!advanced"><el-form-item /></template>', /csp-keep-mounted/)
 })

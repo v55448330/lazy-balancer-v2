@@ -30,27 +30,27 @@ test('窗口预算 = 速率 × 窗口秒数；缺值按 0，不产生 NaN', () =
   assert.equal(ccWindowBudget(undefined, 30), 0)
 })
 
-test('向导表单：标签表达速率语义，后缀自明单位，窗口内总数实时算出', () => {
-  // 2026-12-19 用户裁定（DS-CC-3）：窗口秒数移入「统计口径」分区，速率行只剩「次/秒」后缀，
-  // 不再与窗口合成一行；窗口内总次数仍由速率字段的说明块实时给出。
+test('向导表单：标签表达速率语义，单位写进说明开头，窗口内总数实时算出', () => {
+  // 2026-12-20 用户裁定（DS-CC-4）：数值输入框不放单位后缀，单位写在字段说明的开头；
+  // 窗口秒数在「统计口径」分区，速率行只说速率；取值参考由「推荐配置」承担，
+  // 窗口内总次数仍由速率字段的说明块实时给出。
   assert.match(zhSec, /"ccRpsLabel": "请求速率"/, '标签不得再叫「突刺阈值」（它表达的是速率）')
-  assert.match(zhSec, /"ccRpsPer": "次\/秒"/)
-  assert.doesNotMatch(zhSec, /"ccRpsSec"/, '窗口不再挂在速率行后缀')
-  assert.match(zhSec, /"ccWindowLabel": "统计窗口"/)
-  assert.match(zhSec, /"ccRpsExplain": "[^"]*\{sec\}[^"]*\{total\}[^"]*"/, '说明必须写明「{sec} 秒内累计超过 {total} 次」')
+  assert.match(zhSec, /"ccRpsExplain": "单位：次\/秒。\{sec\} 秒内累计超过 \{total\} 次即触发[^"]*"/, '说明先给单位，再写明「{sec} 秒内累计超过 {total} 次」')
   assert.match(zhSec, /"ccRpsExplain": "[^"]*一次页面加载的瞬时并发不会触发[^"]*"/)
-  assert.match(zhSec, /"ccRpsGuide": "/, '参考值引导必须在位')
-  assert.doesNotMatch(zhSec, /"ccRpsPer": "次 \/"/, '旧后缀「次 /」把速率读成「W 秒内 N 次」')
+  assert.doesNotMatch(zhSec, /"ccRpsPer"|"ccRpsSec"|"ccRpsGuide"/, '速率行不再有输入框后缀，也不再在字段说明里堆取值参考')
+  assert.match(zhSec, /"ccWindowLabel": "统计窗口"/)
+  assert.match(zhSec, /"ccWindowTip": "单位：秒。/)
   assert.match(enSec, /"ccRpsLabel": "Request rate"/)
-  assert.match(enSec, /"ccRpsPer": "req\/s"/)
-  assert.match(enSec, /"ccRpsExplain": "[^"]*\{total\}[^"]*"/)
-  assert.match(enSec, /"ccRpsGuide": "/)
-  // 页面：说明经 ccWindowBudget 给出 total；两条长说明（窗口内预算 + 取值参考）是
-  // 请求速率字段的说明块（§27.36，2026-11-30 用户裁定：说明跟着它解释的字段走，落在控件下方）
+  assert.match(enSec, /"ccRpsExplain": "Unit: requests per second[^"]*\{total\}[^"]*"/)
+  assert.doesNotMatch(enSec, /"ccRpsPer"|"ccRpsGuide"/)
+  // 页面：说明经 ccWindowBudget 给出 total，是请求速率字段的说明块；
+  // 输入框没有 suffix 插槽（单位在说明里，控件与说明之间不夹第三种元素）。
   assert.match(policies, /human\.ccRpsExplain', \{[^}]*total: ccWindowBudget\(form\.cc_rps_limit, form\.cc_rps_window\)/)
   const ccBlock = section(policies, 'human.ccRpsLabel', '</el-form-item>')
   assert.match(ccBlock, /<FormNote block scope="field">/, '速率说明必须是请求速率字段的说明块')
-  assert.match(ccBlock, /<p>\{\{ t\('app\.security\.policies\.human\.ccRpsGuide'\) \}\}<\/p>/, '参考值引导必须在说明块内')
+  assert.doesNotMatch(ccBlock, /#suffix/, '单位不放进输入框')
+  // 判别自检：把单位放回输入框后缀必须判红。
+  assert.match('<el-input-number><template #suffix>次/秒</template></el-input-number>', /#suffix/)
 })
 
 test('四处渲染点同口径：列表摘要 / 投影行 / 触发详情都给出 N×W', () => {

@@ -457,7 +457,7 @@ import { useI18n } from 'vue-i18n'
 import { request } from '@/utils/api'
 import type { LicenseOverview } from '@/types/license'
 import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
-import { compactManagedVersion } from '@/utils/managedLibraryVersion'
+import { compactManagedVersion, managedLibraryContentDate } from '@/utils/managedLibraryVersion'
 import RecidivismDialog from '@/components/security/RecidivismDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import IPLocationAction from '@/views/security/IPLocationAction.vue'
@@ -890,7 +890,9 @@ const lazyContentFailed = computed(() => Boolean(lazyLibrary.value?.managed_defe
 // 云服务关闭（在线节点）时内容保留但不再生效：与规则集页同口径显示「已关闭」。
 const lazyCloudOff = computed(() => lazyLibrary.value?.cloud_services_usable === false)
 const lazyStatus = computed(() => lazyContentFailed.value ? 'failed' : !lazyLicensed.value || lazyCloudOff.value ? 'disabled' : lazyInstalled.value ? 'idle' : 'not-installed')
-const lazyVersion = computed(() => lazyInstalled.value ? compactManagedVersion(lazyLibrary.value?.managed_defense?.policy_version || '') : '')
+const lazyVersion = computed(() => lazyInstalled.value
+  ? (managedLibraryContentDate(lazyLibrary.value) || compactManagedVersion(lazyLibrary.value?.managed_defense?.policy_version || ''))
+  : '')
 
 const authStore = useAuthStore()
 // 威胁大屏入口：全屏页面（App.vue 独立分支渲染，页内 ESC/按钮退出）

@@ -133,13 +133,21 @@ test('response binding is a single independent section with conflict and TLS gat
   assert.match(page, /bindingHstsTls/)
 })
 
-test('rule flow appends response source, response headers and client without a stage 4', () => {
+test('rule flow: the timeline is the request chain ending at upstream; response headers sit in the upstream panel', () => {
   const flow = code('src/components/RuleFlowDialog.vue')
-  assert.match(flow, /responseSource/)
-  assert.match(flow, /response-headers/)
-  assert.match(flow, /client/)
+  // 2026-12-20 用户裁定（DS-RH-6）：主时间线只画请求路径 接入 → 阶段 0-3 → 上游。
+  const nodes = section(flow, 'const flowNodes = computed<FlowNode[]>', 'const stage1Footnote = computed')
+  assert.match(nodes, /key: 'upstream', title: t\('common\.app\.rules\.common\.upstream'\), subtitle: target\.upstreamSummary/, '末节点 = 上游')
+  assert.doesNotMatch(nodes, /key: 'client'|key: 'response-headers'|key: 'response-source'/, '时间线不再有响应来源 / 响应安全头 / 客户端节点')
+  assert.match(nodes, /nodes\.push\(upstream\)\s+return nodes/)
+  // 响应安全头是上游面板末尾的「响应阶段」小节（TCP 不支持响应安全头，不显示）。
+  const upstreamPanel = section(flow, `v-if="activeNode === 'upstream'"`, '</el-collapse-transition>')
+  assert.match(upstreamPanel, /<div v-if="!isTcp" class="flow-response-group">\s*<DialogSectionHeader :title="t\('app\.security\.policies\.responseHeaders\.flowResponseStage'\)" \/>/)
+  assert.match(upstreamPanel, /responseHeaderPreviewRows\(policy\)/)
   assert.match(flow, /responsePolicyIds/)
   assert.doesNotMatch(flow, /stage4/)
+  // 判别自检：把「客户端」加回时间线必须判红。
+  assert.match("{ key: 'client', title: t('x') }", /key: 'client'/)
 })
 
 test('security test renders will-set, unmanaged and observed response headers instead of hit/miss', () => {
@@ -365,10 +373,11 @@ test('non-HSTS response policies still allow plaintext HTTP while every response
 
 test('all-disabled response bindings are distinguished from zero bindings in rule flow', () => {
   const flow = code('src/components/RuleFlowDialog.vue')
-  assert.match(flow, /responsePolicies\.value\.length === 0/)
-  assert.match(flow, /common\.app\.rules\.list\.disabled/)
-  const subtitle = section(flow, 'const responseHeadersSubtitle = computed', 'const stageZeroSubtitle = computed')
-  assert.match(subtitle, /responsePolicies\.value\.length === 0[\s\S]*flowNoPolicy[\s\S]*list\.disabled/)
+  // 2026-12-20 用户裁定（DS-RH-6）：不再有响应安全头节点副标题——零绑定与全部禁用在「响应阶段」小节里区分。
+  const stage = section(flow, '<div v-if="!isTcp" class="flow-response-group">', '</el-collapse-transition>')
+  assert.match(stage, /v-if="responsePolicies\.length === 0" class="flow-stage-empty">\{\{ t\('app\.security\.policies\.responseHeaders\.flowNoPolicy'\) \}\}/, '零绑定 = 未绑定提示')
+  assert.match(stage, /:class="\{ 'is-disabled': !policy\.enabled \}"[\s\S]*?common\.app\.rules\.list\.disabled/, '全部禁用 = 逐条显示禁用标签')
+  assert.doesNotMatch(flow, /responseHeadersSubtitle/)
 })
 
 test('mixed migration and read-only projection include response policy values', () => {

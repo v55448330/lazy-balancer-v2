@@ -683,31 +683,47 @@
                  none=off / always=force（恒挑战）/ anomaly=auto+检测开（阈值触发）。 -->
             <DialogSectionHeader :title="t('app.security.policies.human.whenLabel')" />
             <!-- 与阶段 3「WAF 检测模式」同形（2026-12-19 用户裁定）：单选组不套字段壳，左缘=标题左缘，
-                 可访问名由 aria-label 承担；说明由 FormNote 实测决定行内右置还是下置。 -->
+                 可访问名由 aria-label 承担；说明见单选组下方的说明块。 -->
             <div class="mode-choice-row">
               <el-radio-group class="cc-choice-group" :model-value="ccIntervention" :aria-label="t('app.security.policies.human.whenLabel')" @update:model-value="onInterventionChange">
                 <el-radio value="none">{{ t('app.security.policies.human.whenNone') }}</el-radio>
                 <el-radio value="always">{{ t('app.security.policies.human.whenAlways') }}</el-radio>
                 <el-radio value="anomaly">{{ t('app.security.policies.human.whenAnomaly') }}</el-radio>
               </el-radio-group>
-              <FormNote :text="t('app.security.policies.human.whenTip')" />
             </div>
+            <!-- 说明随所选选项变化，落在单选组下方、与选项同左缘：一句只说当前这一档。 -->
+            <FormNote block><p>{{ ccModeNote }}</p></FormNote>
               <template v-if="ccIntervention !== 'none'">
               <!-- 分区 2/3 · 统计口径 + 触发条件：仅「智能触发」展开（always=force 恒挑战，阈值不参与）。 -->
               <template v-if="ccIntervention === 'anomaly'">
                 <div class="dlg-region-divider" role="separator" />
+                <!-- 推荐配置：按站点规模一键填入下方六个条件；集群各节点分别计数，
+                     个数 / 速率类推荐值按节点数均摊。 -->
+                <DialogSectionHeader :title="t('app.security.policies.human.ccPresetSection')" />
+                <el-form-item :label="t('app.security.policies.human.ccProfileLabel')">
+                  <el-select v-model="ccProfile" style="width: var(--form-control-w-mid)">
+                    <el-option value="custom" :label="t('app.security.policies.human.ccProfileCustom')" disabled />
+                    <el-option value="personal" :label="t('app.security.policies.human.ccProfilePersonal')" />
+                    <el-option value="business" :label="t('app.security.policies.human.ccProfileBusiness')" />
+                    <el-option value="heavy" :label="t('app.security.policies.human.ccProfileHeavy')" />
+                    <el-option value="api" :label="t('app.security.policies.human.ccProfileApi')" />
+                  </el-select>
+                  <FormNote :text="t('app.security.policies.human.ccProfileTip')" />
+                </el-form-item>
+                <el-form-item :label="t('app.security.policies.human.ccNodesLabel')">
+                  <el-input-number v-model="ccPresetNodes" :min="1" :max="999" controls-position="right" style="width: var(--form-control-w-short)" />
+                  <FormNote :text="t('app.security.policies.human.ccNodesTip')" />
+                </el-form-item>
+                <div class="dlg-region-divider" role="separator" />
                 <DialogSectionHeader :title="t('app.security.policies.human.ccScopeSection')" />
-                <!-- 统计口径：四项触发条件共用的两个参数，本身不是触发条件（DS-CC-3）。 -->
+                <!-- 统计口径：四项触发条件共用的两个参数，本身不是触发条件（DS-CC-3）。
+                     单位写在说明开头，不放进输入框（与其它数值项同一形态）。 -->
                 <el-form-item :label="t('app.security.policies.human.ccWindowLabel')">
-                  <el-input-number v-model="form.cc_rps_window" :min="1" :max="3600" controls-position="right" style="width: var(--form-control-w-short)">
-                    <template #suffix>{{ t('app.security.policies.human.ccWindowUnit') }}</template>
-                  </el-input-number>
+                  <el-input-number v-model="form.cc_rps_window" :min="1" :max="3600" controls-position="right" style="width: var(--form-control-w-short)" />
                   <FormNote :text="t('app.security.policies.human.ccWindowTip')" />
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.ccMinReqLabel')">
-                  <el-input-number v-model="form.cc_min_requests" :min="5" :max="500" controls-position="right" style="width: var(--form-control-w-short)">
-                    <template #suffix>{{ t('app.security.policies.human.ccMinReqUnit') }}</template>
-                  </el-input-number>
+                  <el-input-number v-model="form.cc_min_requests" :min="5" :max="500" controls-position="right" style="width: var(--form-control-w-short)" />
                   <FormNote :text="t('app.security.policies.human.ccMinReqTip')" />
                 </el-form-item>
                 <div class="dlg-region-divider" role="separator" />
@@ -715,35 +731,26 @@
                 <!-- 触发条件：四项任一命中即执行触发后动作；每行只说本行规则，
                      填 0 / 关闭时说明改为已关闭并提示如何开启（DS-CC-3）。 -->
                 <el-form-item :label="t('app.security.policies.human.ccRpsLabel')">
-                  <el-input-number v-model="form.cc_rps_limit" :min="1" :max="100000" controls-position="right" style="width: var(--form-control-w-short)">
-                    <template #suffix>{{ t('app.security.policies.human.ccRpsPer') }}</template>
-                  </el-input-number>
-                  <!-- 窗口内预算 + 取值参考：请求速率的字段级说明 -->
+                  <el-input-number v-model="form.cc_rps_limit" :min="1" :max="100000" controls-position="right" style="width: var(--form-control-w-short)" />
+                  <!-- 单位 + 窗口内预算：请求速率的字段级说明；取值参考由上方推荐配置承担 -->
                   <FormNote block scope="field">
                     <p>{{ t('app.security.policies.human.ccRpsExplain', { sec: form.cc_rps_window, total: ccWindowBudget(form.cc_rps_limit, form.cc_rps_window) }) }}</p>
-                    <p>{{ t('app.security.policies.human.ccRpsGuide') }}</p>
                   </FormNote>
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.cc4xxLabel')">
-                  <el-input-number v-model="form.cc_4xx_ratio" :min="0" :max="100" controls-position="right" style="width: var(--form-control-w-short)">
-                    <template #suffix>{{ t('app.security.policies.human.cc4xxUnit') }}</template>
-                  </el-input-number>
+                  <el-input-number v-model="form.cc_4xx_ratio" :min="0" :max="100" controls-position="right" style="width: var(--form-control-w-short)" />
                   <FormNote v-if="(form.cc_4xx_ratio ?? 0) > 0" :text="t('app.security.policies.human.cc4xxTip', { min: form.cc_min_requests })" />
                   <FormNote v-else :text="t('app.security.policies.human.cc4xxOffTip')" />
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.cc4xxCountLabel')">
-                  <el-input-number v-model="form.cc_4xx_count" :min="0" :max="500" controls-position="right" style="width: var(--form-control-w-short)">
-                    <template #suffix>{{ t('app.security.policies.human.cc4xxCountUnit') }}</template>
-                  </el-input-number>
+                  <el-input-number v-model="form.cc_4xx_count" :min="0" :max="500" controls-position="right" style="width: var(--form-control-w-short)" />
                   <FormNote v-if="(form.cc_4xx_count ?? 0) > 0" :text="t('app.security.policies.human.cc4xxCountTip')" />
                   <FormNote v-else :text="t('app.security.policies.human.cc4xxCountOffTip')" />
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.ccSessionLabel')">
                   <el-switch v-model="form.cc_session_anomaly" />
                   <template v-if="form.cc_session_anomaly">
-                    <el-input-number v-model="form.cc_session_ua_threshold" :min="1" :max="100" controls-position="right" style="width: var(--form-control-w-short); margin-left: var(--form-note-gap)">
-                      <template #suffix>{{ t('app.security.policies.human.ccSessionUnit') }}</template>
-                    </el-input-number>
+                    <el-input-number v-model="form.cc_session_ua_threshold" :min="1" :max="100" controls-position="right" style="width: var(--form-control-w-short); margin-left: var(--form-note-gap)" />
                     <FormNote :text="t('app.security.policies.human.ccSessionTip', { min: form.cc_min_requests })" />
                   </template>
                   <FormNote v-else :text="t('app.security.policies.human.ccSessionOffTip')" />
@@ -765,9 +772,11 @@
             </el-radio-group>
           </div>
           <FormNote block>
-            <p>{{ ccIntervention === 'anomaly' ? t('app.security.policies.human.actionTip') : t('app.security.policies.human.alwaysChallengeTip') }}</p>
-              <p>{{ t('app.security.policies.human.pageInNextStep') }}</p>
-              <p>{{ t('app.security.policies.human.autobanLinkTip') }}<AccessibleLink type="primary" @click="goToAutobanConfig">{{ t('app.security.policies.human.autobanLinkLabel') }}</AccessibleLink></p>
+            <!-- 动作含义、响应页面去向、反复命中的后果合成一段（同一主题不拆多段）。 -->
+            <p>
+              {{ ccIntervention === 'anomaly' ? t('app.security.policies.human.actionTip') : t('app.security.policies.human.alwaysChallengeTip') }}
+              <template v-if="ccIntervention === 'anomaly'">{{ t('app.security.policies.human.autobanLinkTip') }}<AccessibleLink type="primary" @click="goToAutobanConfig">{{ t('app.security.policies.human.autobanLinkLabel') }}</AccessibleLink></template>
+            </p>
           </FormNote>
           <!-- challenge 子参数：验证方式 + 有效期（仅有效动作=challenge 时显示）。 -->
               <template v-if="ccEffectiveActionValue === 'challenge'">
@@ -857,8 +866,8 @@
         <div v-show="currentStep === WIZARD_STEP.CONTENT_SECURITY" class="step-content">
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
             <DialogSectionHeader :title="t('app.security.policies.responseHeaders.stepContent')" />
+            <!-- 标准安全头未启用时本步骤只有一句说明；启用后作用范围说明随管理模式开关显示（ResponseSecurityCSP）。 -->
             <FormNote v-if="responseBaselineMode === 'off'" block><p>{{ t('app.security.policies.responseHeaders.contentDisabledNote') }}</p></FormNote>
-            <FormNote v-else block><p>{{ t('app.security.policies.responseHeaders.contentScopeNote') }}</p></FormNote>
             <ResponseSecurityCSP
               v-if="responseBaselineMode !== 'off'"
               :response_headers_csp_mode="form.response_headers_csp_mode"
@@ -1299,6 +1308,7 @@ import { Aim, Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLe
 import { ElMessageBox } from 'element-plus'
 import type { CascaderNode, CascaderProps } from 'element-plus'
 import { request, ApiRequestError, mfaAwareSuccess } from '@/utils/api'
+import { CC_DEFAULT_PROFILE, ccMatchProfile, ccRecommendValues, type CCRecommendValues, type CCSiteProfile } from '@/utils/ccRecommend'
 import { showSaveResult } from '@/utils/saveResult'
 import { defaultsFlowOpening, defaultsFlowSettled, defaultsFlowStarting, failedDefaultItems, type DefaultFailedItem } from '@/utils/defaultPolicyApply'
 import { defaultPresetRowLabel, defaultPresetSystemListLabel } from '@/utils/defaultPresets'
@@ -2425,8 +2435,11 @@ const POLICY_TYPE_CREATE_OPTIONS: ReadonlyArray<{ value: 'stage0' | 'stage1' | '
 // ── 策略类型（实体单职化）：新建先选类型；编辑态类型由行推断/后端 policy_type 携带 ──
 const createPolicyType = ref<'stage0' | 'stage1' | 'stage2' | 'stage3' | 'response_headers'>('stage0')
 watch(createPolicyType, (t) => {
-  // 新建人机验证策略：默认智能触发（off 会让该类型不产生任何渲染面）
-  if (t === 'stage2' && form.value.human_verify_mode === 'off') form.value.human_verify_mode = 'auto'
+  // 新建人机验证策略：默认智能触发（off 会让该类型不产生任何渲染面），触发条件按默认档位给推荐值
+  if (t === 'stage2' && form.value.human_verify_mode === 'off') {
+    form.value.human_verify_mode = 'auto'
+    ensureCcDefaultPreset()
+  }
 })
 const editingPolicyType = ref<SecurityPolicyType | null>(null)
 const editorPolicyType = computed<SecurityPolicyType>(() =>
@@ -3940,7 +3953,105 @@ const onInterventionChange = (v: string | number | boolean | undefined): void =>
   const f = ccFormFromIntervention(v as CCIntervention)
   form.value.human_verify_mode = f.human_verify_mode
   form.value.cc_detect_enabled = f.cc_detect_enabled
+  if (v === 'anomaly') ensureCcDefaultPreset()
 }
+
+// 防护模式的说明随所选选项变化（一句只说当前这一档），落在单选组下方。
+const CC_MODE_NOTE_KEY: Record<CCIntervention, string> = { none: 'whenNoneTip', always: 'whenAlwaysTip', anomaly: 'whenAnomalyTip' }
+const ccModeNote = computed(() => t(`app.security.policies.human.${CC_MODE_NOTE_KEY[ccIntervention.value]}`))
+
+// ── 推荐配置：按站点规模一键填入六个触发条件；集群各节点分别计数，
+//     个数 / 速率类推荐值按节点数均摊（规则见 utils/ccRecommend）。──
+const ccProfile = ref<CCSiteProfile | 'custom'>('custom')
+const ccPresetNodes = ref(1)
+const ccCurrentValues = (): CCRecommendValues => ({
+  window: form.value.cc_rps_window ?? 10,
+  minRequests: form.value.cc_min_requests ?? 20,
+  rpsLimit: form.value.cc_rps_limit ?? 40,
+  ratio4xx: form.value.cc_4xx_ratio ?? 0,
+  count4xx: form.value.cc_4xx_count ?? 0,
+  uaThreshold: form.value.cc_session_ua_threshold ?? 5,
+  sessionAnomaly: form.value.cc_session_anomaly === true,
+})
+const applyCcPreset = (profile: CCSiteProfile | 'custom'): void => {
+  if (profile === 'custom') return
+  const values = ccRecommendValues(profile, ccPresetNodes.value)
+  form.value.cc_rps_window = values.window
+  form.value.cc_min_requests = values.minRequests
+  form.value.cc_rps_limit = values.rpsLimit
+  form.value.cc_4xx_ratio = values.ratio4xx
+  form.value.cc_4xx_count = values.count4xx
+  form.value.cc_session_ua_threshold = values.uaThreshold
+  form.value.cc_session_anomaly = values.sessionAnomaly
+}
+// 取值与某档推荐值完全一致才显示该档；手动改过任一项即回落为「自定义」。
+// 识别要等真实节点数就绪（ccNodesReady）：已保存的取值按打开时的节点数识别一次，
+// 不能先按单节点识别、再被节点数变化带着整体改写。
+watch([
+  () => form.value.cc_rps_window, () => form.value.cc_min_requests, () => form.value.cc_rps_limit,
+  () => form.value.cc_4xx_ratio, () => form.value.cc_4xx_count, () => form.value.cc_session_ua_threshold,
+  () => form.value.cc_session_anomaly,
+], () => {
+  if (ccNodesReady.value) ccProfile.value = ccMatchProfile(ccCurrentValues(), ccPresetNodes.value)
+})
+watch(ccProfile, (profile) => applyCcPreset(profile))
+// 节点数变化（集群上线 / 下线或手动修改）：仍等于某档推荐值的取值整体跟随，手动改过的不动。
+watch(ccPresetNodes, () => {
+  if (ccNodesReady.value && ccProfile.value !== 'custom') applyCcPreset(ccProfile.value)
+})
+// 新建策略首次进入「智能触发」且触发条件还是表单初值时，按默认档位给推荐值；
+// 节点数未就绪时先挂起，就绪后按真实节点数填入。
+let ccDefaultPresetPending = false
+const ensureCcDefaultPreset = (): void => {
+  if (editingId.value !== null || ccProfile.value !== 'custom') return
+  if (!ccNodesReady.value) {
+    ccDefaultPresetPending = true
+    return
+  }
+  const defaults = defaultForm()
+  const current = ccCurrentValues()
+  const pristine = current.window === defaults.cc_rps_window && current.minRequests === defaults.cc_min_requests
+    && current.rpsLimit === defaults.cc_rps_limit && current.ratio4xx === defaults.cc_4xx_ratio
+    && current.count4xx === defaults.cc_4xx_count && current.uaThreshold === defaults.cc_session_ua_threshold
+    && current.sessionAnomaly === (defaults.cc_session_anomaly === true)
+  if (pristine) applyCcPreset(CC_DEFAULT_PROFILE)
+}
+// 节点数默认取集群当前在线节点数（本节点 + 在线从节点）；读不到按单节点计，可手动修改。
+const ccNodesReady = ref(false)
+let ccNodeCountRequest = 0
+const loadCcPresetNodes = async (): Promise<void> => {
+  const requestSeq = ++ccNodeCountRequest
+  let online = 1
+  try {
+    const res = await request.get<APIResponse<readonly { status?: string }[]>>('/cluster/nodes', { silent: true })
+    if (requestSeq !== ccNodeCountRequest || !dialogVisible.value) return
+    online = 1 + (res.data ?? []).filter((node) => node.status === 'online').length
+  } catch {
+    /* 读不到节点列表：按单节点计，节点数仍可手动修改 */
+  }
+  if (requestSeq !== ccNodeCountRequest || !dialogVisible.value) return
+  ccPresetNodes.value = online
+  ccNodesReady.value = true
+  if (ccProfile.value === 'custom') ccProfile.value = ccMatchProfile(ccCurrentValues(), ccPresetNodes.value)
+  if (ccDefaultPresetPending) {
+    ccDefaultPresetPending = false
+    ensureCcDefaultPreset()
+  }
+}
+const ccNodesLoaded = ref(false)
+watch([dialogVisible, typeAllowsCC], ([visible, allowed], previous) => {
+  if (!visible) {
+    ccNodesLoaded.value = false
+    ccNodesReady.value = false
+    ccDefaultPresetPending = false
+    ccProfile.value = 'custom'
+    return
+  }
+  if (!allowed || ccNodesLoaded.value) return
+  ccNodesLoaded.value = true
+  void loadCcPresetNodes()
+  if (!previous || !previous[0]) ensureCcDefaultPreset()
+})
 // 有效处置动作：force 恒 challenge（后端 force 不经动作分流）；驱动子参数
 // 显示与拦截页过滤/校验，避免「force 选了 queue 但实际挑战」的口径分叉。
 const ccEffectiveActionValue = computed<string>(() => ccEffectiveAction(form.value.human_verify_mode, form.value.cc_trigger_action))

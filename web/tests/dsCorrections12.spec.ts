@@ -131,7 +131,8 @@ test('COR-6/DS-CC-1：CC 步骤防护模式与触发后动作是彩条分区标�
   assert.equal(items.filter((tag) => !/:label=/.test(tag)).length, 0, 'CC 步骤字段行都带 label（单选组不套字段壳）')
   assert.match(cc, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.whenLabel'\)" \/>\s*(?:<!--[\s\S]*?-->\s*)?<div class="mode-choice-row">\s*<el-radio-group class="cc-choice-group"/, '防护模式：标题 → 单选组行（与 WAF 模式同形）')
   assert.match(cc, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.actionLabel'\)" \/>\s*(?:<!--[\s\S]*?-->\s*)?<div v-if="ccIntervention === 'anomaly'" class="mode-choice-row">\s*<el-radio-group class="cc-choice-group"/, '触发后动作：标题 → 单选组行（与 WAF 模式同形）')
-  assert.match(cc, /<\/el-radio-group>\s*<FormNote :text="t\('app\.security\.policies\.human\.whenTip'\)" \/>\s*<\/div>/, '防护模式说明跟在单选组之后（FormNote 实测行内/下置）')
+  // 2026-12-20 用户裁定（DS-CC-5）：防护模式的说明随所选选项变化，是单选组下方的说明块。
+  assert.match(cc, /<\/el-radio-group>\s*<\/div>\s*(?:<!--[\s\S]*?-->\s*)?<FormNote block><p>\{\{ ccModeNote \}\}<\/p><\/FormNote>/, '防护模式说明是单选组下方的说明块')
   assert.doesNotMatch(cc, /<el-radio-button\b/, 'CC 步骤不用分段按钮（与 WAF 模式同形用 el-radio）')
   assert.doesNotMatch(cc, /<DialogSectionHeader[^>]*\/>\s*(?:<!--[\s\S]*?-->\s*)*<FormNote block/, 'CC 步骤分区标题后不得再挂说明块（说明跟着控件走）')
   // 判别自测：把分区标题换回行 label 的旧形态必须被判红。

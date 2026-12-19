@@ -131,7 +131,7 @@ import type { LicenseOverview } from '@/types/license'
 import type { RuleLibSourceRow } from '@/types/ruleLibrary'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { formatDate } from '@/utils/date'
-import { compactManagedVersion } from '@/utils/managedLibraryVersion'
+import { compactManagedVersion, managedLibraryContentDate } from '@/utils/managedLibraryVersion'
 import { toast } from '@/utils/feedback'
 import { formatInt } from '@/utils/formatInt'
 import { hasOwn } from '@/utils/hasOwn'
@@ -270,7 +270,8 @@ const managedLibraryCount = computed(() => {
 })
 const managedPackageVersionSnapshot = computed(() => {
   if (!licenseOverview.value) return '—'
-  const version = licenseOverview.value.managed_defense?.policy_version
+  // 版本 = 两类内容日期的最大值（与威胁情报库同口径）；内容指纹只在没有任何日期时兜底。
+  const version = managedLibraryContentDate(licenseOverview.value) || compactManagedVersion(licenseOverview.value.managed_defense?.policy_version || '')
   if (version) return version
   return managedWafInstalled.value || managedIpInstalled.value ? '—' : t('common.app.views.secRules.lib.notInstalled')
 })

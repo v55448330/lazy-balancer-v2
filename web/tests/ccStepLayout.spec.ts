@@ -70,11 +70,41 @@ test('触发后动作的子参数标签不超出公共标签宽（切换动作�
   for (const key of ['typeLabel', 'ttlLabel', 'ccQueueWaitLabel']) {
     assert.ok(width(human[key]!) <= common, `子参数标签 ${key}「${human[key]}」宽于公共标签（切换触发后动作时输入框会横移）`)
   }
-  // 单位是输入框的一部分（el-input-number 的 suffix 插槽），不是控件外的文本或说明：
+  // 单位写在字段说明的开头（DS-CC-4，2026-12-20 用户裁定）：输入框没有 suffix 插槽，
   // 控件与说明之间不夹第三种元素，行内 / 下置说明的间距与左缘才有唯一基准（D-2）。
   const src = code('src/views/security/SecurityPolicies.vue')
-  assert.equal([...ccStep().matchAll(/<template #suffix>\{\{ t\('app\.security\.policies\.human\.\w+'\) \}\}<\/template>/g)].length, 6, '六个单位都放在输入框 suffix 插槽')
-  assert.ok(!/cc-unit/.test(src), '控件外不得再有单位文本 / 单位说明（.cc-unit-text / FormNote cc-unit）')
+  assert.doesNotMatch(ccStep(), /<template #suffix>/, 'CC 步骤的数值输入框不放单位后缀')
+  for (const [key, unit] of [
+    ['ccWindowTip', '单位：秒。'], ['ccMinReqTip', '单位：个请求。'], ['ccRpsExplain', '单位：次/秒。'],
+    ['cc4xxTip', '单位：%。'], ['cc4xxOffTip', '单位：%。'], ['cc4xxCountTip', '单位：次。'], ['cc4xxCountOffTip', '单位：次。'],
+    ['ccSessionTip', '单位：个。'], ['ccQueueWaitTip', '单位：秒。'], ['ttlTip', '单位：分钟。'],
+  ] as const) {
+    assert.ok(human[key]!.startsWith(unit), `${key} 的说明必须以「${unit}」开头（去掉后缀后单位只能来自说明）`)
+  }
+  assert.ok(!/cc-unit/.test(src), '控件外不得有独立单位文本（.cc-unit-text / FormNote cc-unit）')
+})
+
+test('DS-CC-5 推荐配置：站点规模 + 节点数排在统计口径之前，选档即填六个条件，手改回落自定义', () => {
+  const cc = ccStep()
+  const order = ['whenLabel', 'ccPresetSection', 'ccScopeSection', 'ccCondSection', 'actionLabel'].map((key) => cc.indexOf(`<DialogSectionHeader :title="t('${HUMAN}.${key}')" />`))
+  assert.ok(order.every((i) => i >= 0), `分区标题缺失：${order}`)
+  assert.ok(order.every((v, i) => i === 0 || v > order[i - 1]!), `分区顺序错：${order}`)
+  const preset = cc.slice(order[1]!, order[2]!)
+  assert.match(preset, /<el-select v-model="ccProfile" style="width: var\(--form-control-w-mid\)">/)
+  assert.match(preset, /<el-option value="custom" :label="t\('app\.security\.policies\.human\.ccProfileCustom'\)" disabled \/>/, '「自定义」只作显示、不可手选')
+  for (const profile of ['personal', 'business', 'heavy', 'api']) assert.ok(preset.includes(`value="${profile}"`), `缺档位 ${profile}`)
+  assert.match(preset, /<el-input-number v-model="ccPresetNodes" :min="1"/, '节点数可改')
+
+  const src = code('src/views/security/SecurityPolicies.vue')
+  // 取值与某档推荐值完全一致才显示该档；节点数就绪后才识别，识别本身不回写取值。
+  assert.match(src, /ccProfile\.value = ccMatchProfile\(ccCurrentValues\(\), ccPresetNodes\.value\)/)
+  assert.match(src, /if \(ccNodesReady\.value\) ccProfile\.value = ccMatchProfile/, '节点数未就绪不识别（避免先按单节点识别再被改写）')
+  assert.match(src, /if \(ccNodesReady\.value && ccProfile\.value !== 'custom'\) applyCcPreset\(ccProfile\.value\)/, '节点数变化只带动仍等于推荐值的取值')
+  assert.match(src, /online = 1 \+ \(res\.data \?\? \[\]\)\.filter\(\(node\) => node\.status === 'online'\)\.length/, '节点数默认取集群在线节点数（本节点 + 在线从节点）')
+  assert.match(src, /ccPresetNodes\.value = online\s+ccNodesReady\.value = true/, '节点数落地后才识别档位')
+  assert.match(src, /import \{[^}]*\bccMatchProfile\b[^}]*\bccRecommendValues\b[^}]*\} from '@\/utils\/ccRecommend'/, '推荐值与均摊规则单源在 utils/ccRecommend')
+  // 判别自检：让「自定义」可手选必须判红。
+  assert.doesNotMatch('<el-option value="custom" />', /disabled/)
 })
 
 test('触发条件填 0 / 关闭时说明切到已关闭；session_anomaly 前后端统一叫「多 UA」', () => {

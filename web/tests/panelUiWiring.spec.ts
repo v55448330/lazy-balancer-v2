@@ -589,8 +589,9 @@ test('阶段 2 复用拦截页步骤：挑战页选择与页面内滑块/JS 组�
   // 2026-12-19 用户裁定（DS-CC-4）：单选组与阶段 3「WAF 检测模式」同形——普通 el-radio、
   // 不套字段壳，说明由 FormNote 实测行内/下置。
   assert.match(text, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.whenLabel'\)" \/>/, '防护模式 = 彩条分区标题')
-  assert.match(text, /<el-radio-group class="cc-choice-group"[\s\S]*?<\/el-radio-group>\s*<FormNote :text="t\('app\.security\.policies\.human\.whenTip'\)" \/>/, '防护模式说明 = 单选组之后的 FormNote（行内/下置由实测决定，§27.36）')
-  assert.doesNotMatch(text, /info-note-bar[^>]*>\s*\{\{ t\('app\.security\.policies\.human\.whenTip'\)/, '防护模式说明不得用 info-note-bar 冒充')
+  // 2026-12-20 用户裁定（DS-CC-5）：防护模式的说明随所选选项变化，是单选组下方的说明块。
+  assert.match(text, /<el-radio-group class="cc-choice-group"[\s\S]*?<\/el-radio-group>\s*<\/div>\s*(?:<!--[\s\S]*?-->\s*)?<FormNote block><p>\{\{ ccModeNote \}\}<\/p><\/FormNote>/, '防护模式说明 = 单选组下方的说明块（随所选选项变化）')
+  assert.doesNotMatch(text, /info-note-bar[^>]*>\s*\{\{ ccModeNote/, '防护模式说明不得用 info-note-bar 冒充')
   assert.match(text, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.actionLabel'\)" \/>/, '触发后动作 = 彩条分区标题')
   assert.doesNotMatch(text, /cc-step-note/, '说明不得再自加左右内缩（与字段列错位）')
   assert.doesNotMatch(code('src/locales/zh/security.ts'), /\{\{human_verify_widget\}\}/, 'i18n 文案不得内嵌双花括号：vue-i18n 渲染会抛错并吞掉页面选择器')

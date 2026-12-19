@@ -7,7 +7,14 @@
         :aria-label="t('app.security.policies.responseSecurityCSP.modeLabel')"
         @change="onManagedChange"
       />
-      <FormNote block scope="field" :text="modeNote" />
+      <!-- 说明块：先说本步骤的作用范围，再说当前模式的含义；未管理时只有后一句。 -->
+      <FormNote block scope="field">
+        <template v-if="managed">
+          <p>{{ t('app.security.policies.responseHeaders.contentScopeNote') }}</p>
+          <p>{{ modeNote }}</p>
+        </template>
+        <p v-else>{{ modeNote }}</p>
+      </FormNote>
     </el-form-item>
 
     <!-- 未管理时只显示管理模式一行：以下配置全部受 managed 控制 -->
@@ -36,8 +43,11 @@
           <el-radio value="advanced">{{ t('app.security.policies.responseSecurityCSP.advanced') }}</el-radio>
         </el-radio-group>
       </el-form-item>
-  
-      <template v-if="!advanced">
+
+      <!-- 引导配置整块在「高级文本」下保持挂载、只是不占位（.is-stealth）：
+           label-width="auto" 的标签列取已挂载标签的最大宽度，整块卸载会让标签列在两种
+           配置方式之间变宽变窄，表单缩进随之跳动。隐藏块不可见、不可聚焦、不参与点击。 -->
+      <div class="csp-keep-mounted" :class="{ 'is-stealth': advanced }" :aria-hidden="advanced ? 'true' : undefined">
         <el-form-item :label="t('app.security.policies.responseSecurityCSP.templateLabel')">
           <el-select
             :model-value="response_headers_csp_template"
@@ -54,8 +64,9 @@
             <p>{{ t('app.security.policies.responseSecurityCSP.guidedNote') }}</p>
           </FormNote>
         </el-form-item>
-  
-        <template v-if="response_headers_csp_template !== 'api'">
+
+        <!-- 来源类字段在 API 模板下同样保持挂载：标签列不随模板变化。 -->
+        <div class="csp-keep-mounted" :class="{ 'is-stealth': apiTemplate }" :aria-hidden="apiTemplate ? 'true' : undefined">
           <el-form-item :label="t('app.security.policies.responseSecurityCSP.selfLabel')">
             <div>
               <el-checkbox
@@ -67,7 +78,7 @@
               >{{ t(`app.security.policies.responseSecurityCSP.${option.labelKey}`) }}</el-checkbox>
             </div>
           </el-form-item>
-  
+
           <el-form-item :label="t('app.security.policies.responseSecurityCSP.inlineLabel')">
             <el-checkbox
               :model-value="guidedConfig.scriptSrc.includes('unsafe-inline')"
@@ -81,7 +92,7 @@
             >{{ t('app.security.policies.responseSecurityCSP.inlineStyle') }}</el-checkbox>
             <FormNote block scope="field" :text="t('app.security.policies.responseSecurityCSP.inlineNote')" />
           </el-form-item>
-  
+
           <el-form-item :label="t('app.security.policies.responseSecurityCSP.scriptSourcesLabel')">
             <el-select
               :model-value="trustedSources('scriptSrc')"
@@ -122,7 +133,7 @@
               @change="onTrustedSources('connectSrc', $event)"
             />
           </el-form-item>
-  
+
           <el-form-item :label="t('app.security.policies.responseSecurityCSP.websocketLabel')">
             <el-checkbox
               :model-value="!guidedConfig.connectSrc.includes('wss')"
@@ -146,8 +157,8 @@
             >{{ t('app.security.policies.responseSecurityCSP.allow') }}</el-checkbox>
             <FormNote :text="t('app.security.policies.responseSecurityCSP.transportNote')" />
           </el-form-item>
-        </template>
-  
+        </div>
+
         <el-form-item :label="t('app.security.policies.responseSecurityCSP.frameLabel')">
           <el-radio-group
             :model-value="guidedConfig.frameAncestors"
@@ -177,7 +188,7 @@
             @change="onFrameSourcesChange"
           />
         </el-form-item>
-      </template>
+      </div>
 
       <el-form-item :label="t(advanced ? 'app.security.policies.responseSecurityCSP.advancedLabel' : 'app.security.policies.responseSecurityCSP.previewLabel')">
         <CodeEditor
@@ -248,6 +259,8 @@ const managed = computed(() => props.response_headers_csp_mode !== 'off')
 const advanced = computed(() => props.response_headers_csp_template === 'custom')
 const guidedTemplate = computed<GuidedResponseSecurityCSPTemplate>(() =>
   advanced.value ? 'general' : props.response_headers_csp_template as GuidedResponseSecurityCSPTemplate)
+// API 模板不加载文档资源：来源类字段对它没有意义，只是隐藏而不是卸载（标签列保持不变）。
+const apiTemplate = computed(() => !advanced.value && props.response_headers_csp_template === 'api')
 const guidedConfig = computed(() => parseResponseSecurityCSPConfig(
   props.response_headers_csp_config,
   guidedTemplate.value,
@@ -344,3 +357,15 @@ const onAdvancedValue = (value: string): void => {
   if (advanced.value) emit('update:response_headers_csp_value', value)
 }
 </script>
+
+<style scoped>
+/* 隐藏但保持挂载的块脱离文档流且不可见；标签仍参与 label-width="auto" 的列宽计算。
+   根元素建立定位包含块，隐藏块不会跑到步骤之外。 */
+.response-security-csp { position: relative; }
+.csp-keep-mounted.is-stealth {
+  position: absolute;
+  width: 100%;
+  visibility: hidden;
+  pointer-events: none;
+}
+</style>
