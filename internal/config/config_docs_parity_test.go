@@ -50,7 +50,7 @@ func TestDeploymentDocs_documentLazySoftCloudEnvironment(t *testing.T) {
 		name        string
 		mustMention []string
 	}{
-		{name: "LAZYSOFT_CLOUD_URL", mustMention: []string{"https://api.lazysoft.io", "https"}},
+		{name: "LAZYSOFT_CLOUD_URL", mustMention: []string{"https://cloud.lazysoft.io", "https"}},
 		{name: "LAZYSOFT_PUBLIC_KEY", mustMention: []string{"Ed25519", "内置官方公钥", "覆盖"}},
 	} {
 		var row string

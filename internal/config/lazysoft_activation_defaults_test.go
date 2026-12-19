@@ -8,6 +8,19 @@ import (
 	"testing"
 )
 
+// TestLoad_lazysoftCloudURLMatchesIssuedCertificate 官方云端源必须与已签发证书的域名
+// 一致：api.lazysoft.io 没有解析记录，节点按默认值连不上云端（授权激活、内容同步全挂）。
+func TestLoad_lazysoftCloudURLMatchesIssuedCertificate(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("LAZYSOFT_CLOUD_URL", "")
+
+	loaded := loadForTest("")
+
+	if loaded.LazySoftCloudURL != "https://cloud.lazysoft.io" {
+		t.Fatalf("LazySoftCloudURL=%q, want https://cloud.lazysoft.io", loaded.LazySoftCloudURL)
+	}
+}
+
 // TestLoad_lazysoftActivationHasProductionSafeDefaults 保证统一镜像的默认部署
 // 能直接在线激活/离线导入，同时仍要求所有授权通过官方 Ed25519 信任锚验签。
 func TestLoad_lazysoftActivationHasProductionSafeDefaults(t *testing.T) {

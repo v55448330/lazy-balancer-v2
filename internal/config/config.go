@@ -62,8 +62,9 @@ type Config struct {
 }
 
 const (
-	// defaultLazySoftCloudURL 官方云端源。
-	defaultLazySoftCloudURL = "https://api.lazysoft.io"
+	// defaultLazySoftCloudURL 官方云端源：正式环境只给 cloud.lazysoft.io 签了证书，
+	// 云控制台、机器接口与内容分发都落在这一个域名上。
+	defaultLazySoftCloudURL = "https://cloud.lazysoft.io"
 	// defaultLazySoftPublicKeyB64 官方 Ed25519 根公钥（key id 54c59cdcf393）。
 	// 公钥可以公开；私钥由云端离线保管，绝不进入源码、构建上下文或日志。
 	defaultLazySoftPublicKeyB64 = "h/Y9J+3i0zjbe2z7iDOChzVsanPi2O2huvYvX5SCI8M="
