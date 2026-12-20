@@ -130,6 +130,9 @@ func (s *SyncService) Report(ctx context.Context) error {
 	// version 取最近、空源为空串），供主节点集群列表展示。
 	// 热路径=两条小表全列扫描（每库 3-4 行），无哈希/文件 IO。
 	report.Health.ThreatVersion, report.Health.CrawlerVersion = reportSecurityLibraryVersions(ctx, s.db)
+	// 本机应用升级状态随每轮上报带回：运行形态恒带（主节点面板据此决定「升级版本」给不给
+	// 入口），有升级在途或已有结果时带状态与进度。
+	report.Health.AppUpgrade = reportAppUpgradeStatus()
 	// 自动封禁证据增量（从节点不判定，只上送本地事件让主节点合并判定）：
 	// 按字节预算取一批，装不下的身份留在缓冲里。只取不清——上报失败时这批
 	// 也留在缓冲里随下一周期重发。

@@ -1019,6 +1019,10 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.PUT("/cluster/nodes/:id/access-url", h.UpdateClusterNodeAccessURL)
 				admin.PUT("/cluster/nodes/:id/site", h.UpdateClusterNodeSiteCoordinates)
 				admin.POST("/cluster/nodes/:id/service", h.ControlClusterNodeService)
+				// 主节点面板替从节点升级应用：检查只读官网版本目录，启动把签名清单经服务控制
+				// 通道交给从节点（从节点自行验签、经自己的守护容器升级）。
+				admin.POST("/cluster/nodes/:id/app-upgrade/check", h.CheckClusterNodeUpgrade)
+				admin.POST("/cluster/nodes/:id/app-upgrade", h.UpgradeClusterNode)
 				// 主节点侧单节点 TOFU 指纹钉重置——从节点更换管理面板证书后
 				// 服务控制持续 PinMismatch 的补救通道（与 forget-pins 对称）。
 				admin.POST("/cluster/nodes/:id/forget-pin", h.ForgetClusterNodePin)

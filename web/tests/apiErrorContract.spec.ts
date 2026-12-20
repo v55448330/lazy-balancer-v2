@@ -463,6 +463,10 @@ const NON_ENVELOPE_SITES: Record<string, number> = {
   'internal/handlers/auth.go#respondLoginWithMFA#literal:models.LoginResponse': 1,
   'internal/handlers/autoban.go#GetAutobanConfig#var:cfg': 1,
   'internal/handlers/cluster_ticket.go#GenerateClusterLoginTicket#var:response': 1,
+  // 主节点替从节点升级：两处应答体都是调用链返回的信封（成功 = 从节点应答原样带回；
+  // 拒绝 = 从节点信封按稳定键中继、状态统一 502），载荷来自函数返回值，扫描器无法解析。
+  'internal/handlers/cluster_upgrade.go#UpgradeClusterNode#var:relayed.response': 1,
+  'internal/handlers/cluster_upgrade.go#UpgradeClusterNode#var:response': 1,
   // 威胁库/爬虫库「源开关」端点收敛到共享状态机（门序/三分支错误映射/审计骨架
   // 单源），500 分支的响应体由 spec 注入——三处（读失败/更新失败/审计后重读）
   // 载荷首 token 是函数调用，非可解析信封。

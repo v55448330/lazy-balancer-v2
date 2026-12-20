@@ -3,6 +3,13 @@ package i18n
 // 应用升级的结构化状态键、预检检查项与终态原因。后端只登记中文母本；
 // 英文由 web/src/locales/apiMessages.en.json 提供，生成表由脚本同步。
 func init() {
+	// 主节点面板替从节点检查/启动升级，以及从节点接收升级工单时的稳定键。
+	Register("cluster.nodeUpgradeOptionNotFound", "所选版本不在该节点的可选范围内，请重新检查后选择")
+	Register("cluster.nodeVersionUnknown", "该节点尚未上报应用版本，请等它完成一轮同步后再检查")
+	Register("cluster.nodeUpgradeFactsReadFailed", "读取该节点上报的版本与升级状态失败")
+	Register("cluster.upgradeManifestRequired", "升级请求缺少签名清单")
+	Register("cluster.upgradeNodeNotFound", "目标节点不存在（可能已被删除），请刷新节点列表后重试")
+	Register("cluster.upgradeQueued", "升级已排队，目标版本 %s")
 	Register("upgrade.checkRuntimeShape", "当前部署方式支持自动升级")
 	Register("upgrade.checkSignedManifest", "版本清单签名验证通过")
 	Register("upgrade.checkNewerVersion", "目标版本高于当前版本")

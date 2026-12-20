@@ -62,6 +62,9 @@ func TestSetupRouter_writeRoutesHaveExplicitAuditClassification(t *testing.T) {
 		// 检查升级只读取官网版本目录并签发短时候选令牌，不修改业务配置；
 		// 真正创建备份/交接 updater 的 POST /system/app-upgrade 显式留痕。
 		"POST /api/v1/system/app-upgrade/check": {},
+		// 主节点替从节点检查升级：只读官网目录与节点上报状态，不签发令牌；
+		// 真正下发签名清单的 POST /cluster/nodes/:id/app-upgrade 由 handler 显式留痕。
+		"POST /api/v1/cluster/nodes/:id/app-upgrade/check": {},
 		// 任务触发：已升 Explicit——17 个可手动触发族中 11 族
 		// 任务体零审计，handler 对非自记族显式补记「触发/任务监控」（自记族
 		// 跳过，保 单记裁定），不再属有意跳过。

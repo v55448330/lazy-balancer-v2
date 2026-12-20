@@ -475,3 +475,81 @@ func TestServicePreflight_rejectsUnknownReleaseChannel(t *testing.T) {
 		t.Fatalf("未知通道的清单不得落盘: %v", err)
 	}
 }
+
+// Given 官网目录里有比「另一个节点」更新的正式版与测试版。
+// When 主节点替那个节点列可选版本（OptionsFor）。
+// Then 只按那个节点的版本筛选（不看主节点自己的版本），清单逐个验签，结论只含主节点能判定
+// 的事实——运行形态取该节点上报的值，不签发令牌：真正的预检由目标节点收到清单后自己做。
+func TestOptionsFor_listsNewerVersionsForAnotherNode(t *testing.T) {
+	public, private, _ := ed25519.GenerateKey(rand.Reader)
+	catalog := serveCatalog(t, []map[string]any{signedCatalogEntry(t, private, "stable", "v2.5.0"), signedCatalogEntry(t, private, "beta", "v2.5.1-beta")}, nil)
+	// 主节点自己已是 v9.9.9：不得因此把从节点的可选版本筛掉。
+	service, err := NewService(Config{DataDir: t.TempDir(), CurrentVersion: "v9.9.9", ContainerName: "lazy-balancer",
+		PublicKeyB64: base64.StdEncoding.EncodeToString(public), CatalogURL: catalog})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 从节点 v2.4.6、compose 形态：正式版与测试版各一条，都 Ready，且不签发令牌。
+	result, err := service.OptionsFor(context.Background(), "v2.4.6", ShapeCompose)
+	if err != nil {
+		t.Fatalf("OptionsFor: %v", err)
+	}
+	if result.CurrentVersion != "v2.4.6" || len(result.Options) != 2 {
+		t.Fatalf("result = %+v", result)
+	}
+	stable, beta := result.Options[0], result.Options[1]
+	if stable.Channel != "stable" || stable.Version != "v2.5.0" || !stable.Preflight.Ready || stable.Preflight.PreflightToken != "" || stable.Preflight.RuntimeShape != ShapeCompose {
+		t.Fatalf("stable option = %+v", stable)
+	}
+	if beta.Channel != "beta" || beta.Version != "v2.5.1-beta" || !beta.Preflight.Ready {
+		t.Fatalf("beta option = %+v", beta)
+	}
+	if stable.Preflight.TargetVersion != "v2.5.0" || stable.Preflight.ImageDigest != "sha256:"+strings.Repeat("a", 64) {
+		t.Fatalf("option must carry the signed image facts for display: %+v", stable.Preflight)
+	}
+
+	// 单容器形态的从节点：仍列出，但运行形态检查项 failed、不 Ready。
+	result, err = service.OptionsFor(context.Background(), "v2.4.6", ShapeNonCompose)
+	if err != nil || len(result.Options) != 2 || result.Options[0].Preflight.Ready || !preflightHasCheck(result.Options[0].Preflight, "upgrade.checkRuntimeShape", "failed") {
+		t.Fatalf("non-compose node must not be ready: %+v err=%v", result, err)
+	}
+
+	// 目标节点已是最新：没有可选版本，以 noNewerVersion 报告，而不是空列表的成功。
+	var upgradeErr *Error
+	if _, err := service.OptionsFor(context.Background(), "v9.9.9", ShapeCompose); !errors.As(err, &upgradeErr) || upgradeErr == nil || upgradeErr.Key != ErrorNoNewerVersion {
+		t.Fatalf("up-to-date node must report %s, got %v", ErrorNoNewerVersion, err)
+	}
+}
+
+// Given 目录里该通道最新的条目没有写入签名。
+// When 替另一个节点列可选版本。
+// Then 仍列出（手工升级入口），结论不可在线升级，签名检查项 failed。
+func TestOptionsFor_unsignedNewestEntryIsListedAsNotReady(t *testing.T) {
+	public, private, _ := ed25519.GenerateKey(rand.Reader)
+	unsigned := map[string]any{"channel": "stable", "version": "v2.6.0", "tag": "v2.6.0",
+		"image_ref": "registry.example.test/lazysoft/lazy-balancer:v2.6.0", "image_digest": "sha256:" + strings.Repeat("b", 64)}
+	catalog := serveCatalog(t, []map[string]any{signedCatalogEntry(t, private, "stable", "v2.5.0"), unsigned}, nil)
+	service, err := NewService(Config{DataDir: t.TempDir(), CurrentVersion: "v1.0.0", ContainerName: "lazy-balancer",
+		PublicKeyB64: base64.StdEncoding.EncodeToString(public), CatalogURL: catalog})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.OptionsFor(context.Background(), "v2.4.6", ShapeCompose)
+	if err != nil || len(result.Options) != 1 {
+		t.Fatalf("result = %+v err=%v", result, err)
+	}
+	option := result.Options[0]
+	if option.Version != "v2.6.0" || option.Preflight.Ready || !preflightHasCheck(option.Preflight, "upgrade.checkSignedManifest", "failed") {
+		t.Fatalf("unsigned newest entry must be listed as not ready: %+v", option)
+	}
+}
+
+func preflightHasCheck(report Preflight, key, status string) bool {
+	for _, check := range report.Checks {
+		if check.Key == key && check.Status == status {
+			return true
+		}
+	}
+	return false
+}

@@ -145,8 +145,10 @@ var apiDocRoutes = []apiDocRoute{
 	{"POST", "/cluster/nodes/:id/reject", "集群", "拒绝待审批节点", "", `{"code":0,"message":"拒绝节点成功"}`, []string{"403 仅主节点管理员", "404 节点不存在", "428 mfa_step_up_required"}, "admin JWT 或管理员 API Key；删除节点记录。"},
 	{"POST", "/cluster/nodes/:id/login-ticket", "集群", "生成登录票据", "", `{"ticket":"...","url":"https://10.0.0.2:8000"}`, []string{"403 仅主节点管理员(登录从节点需先启用 MFA)", "404 节点不存在", "409 节点尚未完成令牌交付(已批准但从节点未回传集群令牌) 或节点不在线", "428 mfa_step_up_required(JWT 非 OIDC 且超 60s 未验码)"}, "admin JWT 或管理员 API Key；票据 90 秒有效且只能使用一次(时钟偏移预留)。客户端必须将返回地址拼接为 URL#login_ticket=<percent-encoded-ticket>；从节点消费后无论成功或失败都必须清除 fragment。"},
 	{"POST", "/cluster/nodes/:id/service", "集群", "控制从节点服务", `{"action":"restart_caddy"}`, `{"code":0,"message":"Caddy 已重启"}`, []string{"400 不支持的服务控制动作", "403 仅主节点管理员", "404 节点不存在", "409 节点尚未完成令牌交付(已批准但从节点未回传集群令牌)", "502 从节点执行失败", "428 mfa_step_up_required"}, "admin JWT 或管理员 API Key；action: start_caddy/stop_caddy/restart_caddy/restart_app。主节点签发 90 秒一次性 HMAC 服务控制票据并转发从节点执行，主从两侧均记录操作日志；restart_app 从节点立即应答后由容器重启策略拉起。"},
+	{"POST", "/cluster/nodes/:id/app-upgrade/check", "集群", "替从节点检查应用升级", "", `{"code":0,"data":{"current_version":"v2.4.6","active":false,"options":[{"channel":"stable","version":"v2.5.0","theme":"主题。","notes":["新增：页面·能力"],"published_at":"2026-12-20","preflight":{"ready":true,"target_version":"v2.5.0","image_digest":"sha256:...","runtime_shape":"compose","downtime_notice_key":"upgrade.downtimeNotice"}}]}}`, []string{"400 invalid_request", "403 仅主节点管理员", "404 节点不存在", "409 节点尚未上报版本 / 已是最新", "502 官网版本目录不可用", "428 mfa_step_up_required"}, "admin JWT 或管理员 API Key；只按该节点上报的应用版本与运行形态筛选，主节点自己的版本不参与；不签发预检令牌（预检由从节点收到清单后自己做）。"},
+	{"POST", "/cluster/nodes/:id/app-upgrade", "集群", "升级从节点应用版本", `{"channel":"stable","version":"v2.5.0"}`, `{"code":0,"message":"升级已排队，目标版本 v2.5.0","data":{"queued":true,"target_version":"v2.5.0","id":"upg_...","status":{"state":"queued"}}}`, []string{"400 invalid_request", "403 仅主节点管理员", "404 节点不存在", "409 所选版本不在可选范围 / 节点尚未完成令牌交付", "502 从节点拒绝(按从节点稳定键中继)或不可达", "428 mfa_step_up_required"}, "admin JWT 或管理员 API Key；只接受通道与版本，镜像信息取自官网签名目录并随 90 秒一次性服务控制票据交给从节点；从节点用内置公钥自行验签、按本机配置经自己的守护容器升级。主从两侧均记录操作日志（点名目标版本与操作人）。"},
 	{"POST", "/cluster/nodes/:id/forget-pin", "集群", "清除节点证书指纹钉", "", `{"code":0,"message":"已清除该节点的证书指纹，下次服务控制将按其当前证书重新钉扎"}`, []string{"403 仅主节点管理员", "404 节点不存在", "428 mfa_step_up_required"}, "admin JWT 或管理员 API Key；主节点侧单节点 TOFU 指纹钉重置（与 /cluster/forget-pins 对称）：从节点更换管理面板证书后服务控制持续指纹不匹配时，按该节点访问地址定位并删除 pin 文件，下次服务控制按从节点当前证书重新钉扎；操作留审计。"},
-	{"POST", "/cluster/service-control", "集群机器接口", "从节点执行服务控制", `{"action":"stop_caddy","ticket":"base64url(payload).base64url(signature)"}`, `{"code":0,"message":"Caddy 已停止"}`, []string{"429 rate_limited(20/min/IP)", "400 invalid_request", "401 服务控制票据无效或已过期"}, "由主节点调用；凭 90 秒一次性 HMAC-SHA256 票据授权（密钥为集群令牌哈希，与动作和目标节点绑定，防重放），不使用集群令牌头。"},
+	{"POST", "/cluster/service-control", "集群机器接口", "从节点执行服务控制", `{"action":"stop_caddy","ticket":"base64url(payload).base64url(signature)"}`, `{"code":0,"message":"Caddy 已停止"}`, []string{"429 rate_limited(20/min/IP)", "400 invalid_request", "401 服务控制票据无效或已过期", "400 upgrade_manifest_required（upgrade 动作缺清单）", "502 从节点升级预检未通过（upgrade.* 稳定键）"}, "由主节点调用；凭 90 秒一次性 HMAC-SHA256 票据授权（密钥为集群令牌哈希，与动作和目标节点绑定，防重放），不使用集群令牌头。action=upgrade 时须随附主节点取自官网目录的签名清单（manifest），从节点用内置公钥验签后经本机升级流水线排队。"},
 	{"PUT", "/cluster/nodes/:id/access-url", "集群", "更新从节点访问地址", `{"access_url":"http://127.0.0.1:8001"}`, `{"code":0,"message":"更新地址节点成功"}`, []string{"400 地址格式无效", "403 仅主节点管理员", "404 节点不存在", "428 mfa_step_up_required"}, "admin JWT 或管理员 API Key；access_url 允许置空，登录票据将回退到 protocol://ip_address:port。"},
 	{"PUT", "/cluster/nodes/:id/site", "集群", "更新从节点大屏站点坐标", `{"server_map_lat":31.23,"server_map_lon":121.47}`, `{"code":0,"message":"节点站点坐标已保存","data":{"server_map_lat":31.23,"server_map_lon":121.47}}`, []string{"400 invalid_request", "403 仅主节点管理员", "404 节点不存在", "428 mfa_step_up_required"}, "主节点为指定从节点配置威胁大屏本站信标位置；0,0=未设置。保存后 bump cluster_version，从节点下一同步周期按 registration_id 应用自己的坐标，其他节点不受影响。admin JWT 或管理员 API Key。"},
 	{"DELETE", "/cluster/nodes/:id", "集群", "移除集群节点", "", `{"code":0,"message":"删除节点成功"}`, []string{"403 仅主节点管理员", "404 节点不存在", "428 mfa_step_up_required"}, "admin JWT 或管理员 API Key；删除节点及其长期令牌哈希。"},
@@ -931,6 +933,7 @@ var createLikeWriteDocRoutes = map[string]struct{}{
 	"POST /system/restart":                            {},
 	"POST /system/app-upgrade/check":                  {},
 	"POST /system/app-upgrade":                        {},
+	"POST /cluster/nodes/:id/app-upgrade":             {},
 	"POST /config/import/v1":                          {},
 	"POST /security/overview/threat-screen/collector": {},
 	"POST /security/policies/batch-bind":              {},
@@ -1027,6 +1030,11 @@ func operationDescription(route apiDocRoute) string {
 		retry = "可安全重试：重复移除同一累犯身份保持已删除状态并返回成功（不存在时不做变更）；封禁中身份返回 400，须先从 IP 快捷弹框取消封禁。"
 	case "POST /config/preview", "POST /config/validate", "POST /config/import/validate", "POST /rules/cert-info", "POST /certificate-configs/test", "POST /certificate-configs/:id/test", "POST /ca-providers/:id/test", "POST /certificates/parse", "POST /admin-tls/inspect", "POST /settings/oidc/test", "POST /security/test/simulate":
 		retry = "可安全重试：相同请求重复调用返回等价校验或查询结果。"
+	case "POST /cluster/nodes/:id/app-upgrade/check":
+		// 只读查询：读该节点上报的版本与运行形态、拉取并验签官网目录；不签发令牌、不下发任何东西。
+		retry = "可安全重试：相同请求重复调用返回等价查询结果。"
+	case "POST /cluster/nodes/:id/app-upgrade":
+		retry = apiDocRetryByMethod[http.MethodPost] + " 每次提交都会签发新的服务控制票据，并在从节点创建一致性备份后交给它的主机 updater；先看该节点上报的升级状态，不可自动重试。"
 	case "POST /system/app-upgrade/check":
 		retry = apiDocRetryByMethod[http.MethodPost] + " 每次检查都会重新拉取并验签官网版本目录、生成新的短时令牌；请由用户确认最新结果，不可自动重放。"
 	case "POST /system/app-upgrade":

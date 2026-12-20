@@ -1,16 +1,12 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -77,7 +73,8 @@ func (h *Handlers) ControlClusterNodeService(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, clusterErrorKeyedResponse(http.StatusBadRequest, "common.malformedRequest", err))
 		return
 	}
-	if !models.IsValidClusterServiceAction(req.Action) {
+	// 升级只走专用端点（节点 app-upgrade）：清单由主节点从官网目录取，浏览器不能自带。
+	if !models.IsValidClusterServiceAction(req.Action) || req.Action == models.ClusterServiceActionUpgrade {
 		auditFailure(nodeID, services.AuditTextPart("audit.serviceActionUnsupported", services.AuditRawPart(registerAuditField(req.Action))))
 		c.JSON(http.StatusBadRequest, clusterErrorKeyedResponse(http.StatusBadRequest, "cluster.unsupportedServiceControlAction", nil))
 		return
@@ -152,60 +149,22 @@ func clusterServiceActionLabel(action string) string {
 		return "重启 Caddy"
 	case models.ClusterServiceActionRestartApp:
 		return "重启面板应用"
+	case models.ClusterServiceActionUpgrade:
+		return "升级应用版本"
 	default:
 		return action
 	}
 }
 
 func (h *Handlers) callClusterServiceControl(ctx context.Context, baseURL, action, ticket, operator string) (string, error) {
-	payload, err := json.Marshal(models.ClusterServiceControlRequest{Action: action, Ticket: ticket, Operator: operator})
+	status, slaveResponse, err := h.postClusterServiceControl(ctx, baseURL, models.ClusterServiceControlRequest{Action: action, Ticket: ticket, Operator: operator})
 	if err != nil {
-		return "", fmt.Errorf("编码服务控制请求: %w", err)
+		return "", err
 	}
-	endpoint := strings.TrimRight(baseURL, "/") + "/api/v1/cluster/service-control"
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
-	if err != nil {
-		return "", fmt.Errorf("构造服务控制请求: %w", err)
-	}
-	request.Header.Set("Content-Type", "application/json")
-	// 从节点启用管理 HTTPS 后明文端口 301——按集群同步
-	// 同一契约对同主机 https Location 重放一次，否则票据调用在空 body 上报解析
-	// 错误、服务控制全线不可用。
-	// 客户端按请求构造（工厂是测试注入点），其 Transport 自带连接池
-	// 且 IdleConnTimeout=90s——此前无关闭动作，每次控制调用都会留下一批空闲
-	// 连接与读循环 goroutine 直到空闲超时。用完即关闭空闲连接（body 已读完后
-	// 才执行，不影响本次请求）。
-	client := clusterServiceControlClientFactory(h.cfg.DataDir)
-	defer client.CloseIdleConnections()
-	response, err := services.DoWithSameHostTLSUpgradeRedirect(client, request)
-	if err != nil {
-		return "", fmt.Errorf("调用从节点服务控制: %w", err)
-	}
-	defer response.Body.Close()
-	// 同主机 https 升级已由 DoWithSameHostTLSUpgradeRedirect
-	// 重放，残留 3xx（跨主机/反代重定向）的空 body 落进 JSON 解析只会报
-	// 「unexpected end of JSON input」——与集群同步 Pull/Register 3xx 分支同款
-	// 可行动指引，在读 body 前拦截。
-	if response.StatusCode >= 300 && response.StatusCode < 400 {
-		return "", fmt.Errorf("从节点返回 %d 重定向(%s)——从节点启用 HTTPS 后请将该节点的访问地址改为 https://，或修正反向代理配置后重试", response.StatusCode, response.Header.Get("Location"))
-	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, clusterServiceControlMaxBytes+1))
-	if err != nil {
-		return "", fmt.Errorf("读取从节点响应: %w", err)
-	}
-	// 与同族读端点一致的 limit+1 探测：超限显式报错，不把截断体交给 JSON
-	// 解析（只会得到「unexpected end of JSON input」并掩盖真实原因）。
-	if int64(len(body)) > clusterServiceControlMaxBytes {
-		return "", fmt.Errorf("从节点响应超过 %dKB 读取上限", clusterServiceControlMaxBytes>>10)
-	}
-	var slaveResponse models.APIResponse
-	if err := json.Unmarshal(body, &slaveResponse); err != nil {
-		return "", fmt.Errorf("解析从节点响应（HTTP %d）: %w", response.StatusCode, err)
-	}
-	if response.StatusCode != http.StatusOK || slaveResponse.Code != 0 {
+	if status != http.StatusOK || slaveResponse.Code != 0 {
 		message := slaveResponse.Message
 		if message == "" {
-			message = fmt.Sprintf("HTTP %d", response.StatusCode)
+			message = fmt.Sprintf("HTTP %d", status)
 		}
 		return "", &clusterServiceControlRejection{message: message}
 	}
@@ -264,6 +223,10 @@ func (h *Handlers) ClusterServiceControl(c *gin.Context) {
 		}
 		recordClusterServiceControlAudit(c, req.Action, "失败：票据校验出错")
 		c.JSON(http.StatusInternalServerError, clusterErrorKeyedResponse(http.StatusInternalServerError, "cluster.serviceControlTicketValidationFailed", err))
+		return
+	}
+	if req.Action == models.ClusterServiceActionUpgrade {
+		h.clusterServiceUpgrade(c, req)
 		return
 	}
 	if req.Action == models.ClusterServiceActionRestartApp {

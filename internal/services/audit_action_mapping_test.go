@@ -664,9 +664,12 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// +1 Explicit（2026-12-20）：云备份下载 POST /settings/cloud-backup/download
 		//（取回并解密备份文件，handler 显式留痕，与云备份还原同口径）。
 		// +1 Explicit：删除云备份 DELETE /settings/cloud-backup/:id（handler 显式留痕）。
-		wantExplicit = 138
+		// +1 Explicit（2026-12-21）：主节点替从节点提交升级 POST /cluster/nodes/:id/app-upgrade
+		//（下发签名清单，handler 显式留痕节点/目标版本/操作人）；+1 Skip：替从节点检查升级
+		// POST /cluster/nodes/:id/app-upgrade/check（只读官网目录与节点上报状态，不签发令牌）。
+		wantExplicit = 139
 		wantGeneric  = 8
-		wantSkip     = 24
+		wantSkip     = 25
 	)
 	explicitCount, genericCount, skipCount := 0, 0, 0
 	for _, policy := range auditRoutePolicies {

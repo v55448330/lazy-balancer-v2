@@ -202,18 +202,21 @@ type ClusterLoginTicketClaims struct {
 	ExpiresAt  int64  `json:"expires_at"`
 }
 
-// 集群服务控制动作（主节点 → 从节点）：Caddy 进程启停与应用进程重启。
+// 集群服务控制动作（主节点 → 从节点）：Caddy 进程启停、应用进程重启与应用版本升级。
 const (
 	ClusterServiceActionStartCaddy   = "start_caddy"
 	ClusterServiceActionStopCaddy    = "stop_caddy"
 	ClusterServiceActionRestartCaddy = "restart_caddy"
 	ClusterServiceActionRestartApp   = "restart_app"
+	// ClusterServiceActionUpgrade 把一份签名发布清单交给从节点（主节点面板 › 升级版本）。
+	ClusterServiceActionUpgrade = "upgrade"
 )
 
 // IsValidClusterServiceAction 判定动作是否在受控集合内（主从两侧共用同一口径）。
 func IsValidClusterServiceAction(action string) bool {
 	switch action {
-	case ClusterServiceActionStartCaddy, ClusterServiceActionStopCaddy, ClusterServiceActionRestartCaddy, ClusterServiceActionRestartApp:
+	case ClusterServiceActionStartCaddy, ClusterServiceActionStopCaddy, ClusterServiceActionRestartCaddy, ClusterServiceActionRestartApp,
+		ClusterServiceActionUpgrade:
 		return true
 	}
 	return false
@@ -234,6 +237,22 @@ type ClusterServiceControlRequest struct {
 	// 从节点审计据此显示操作人，不改变可执行动作；TLS/TOFU 通道下无外部
 	// 伪造面。空串回退「主节点」。
 	Operator string `json:"operator,omitempty"`
+	// Manifest 仅 upgrade 动作携带：目标版本的签名发布清单（2026-12-21 用户裁定：主节点面板可
+	// 升级从节点）。票据不覆盖它，但清单自带官方密钥的 Ed25519 签名，从节点用内置公钥自行
+	// 验签并复核版本与运行形态——不信任主节点的判断，中间人也换不了目标镜像。
+	Manifest *ClusterUpgradeManifest `json:"manifest,omitempty"`
+}
+
+// ClusterUpgradeManifest 主节点转交给从节点的签名发布清单，字段与节点升级清单逐一对应
+// （取自官网签名版本目录）。
+type ClusterUpgradeManifest struct {
+	Channel      string `json:"channel"`
+	Version      string `json:"version"`
+	Tag          string `json:"tag"`
+	ImageRef     string `json:"image_ref"`
+	ImageDigest  string `json:"image_digest"`
+	PublishedAt  string `json:"published_at,omitempty"`
+	SignatureB64 string `json:"signature_b64"`
 }
 
 // ClusterServiceControlClaims 服务控制票据载荷。
@@ -331,6 +350,20 @@ type ClusterHealth struct {
 	// 空源或全部为空版本时为空串（前端按「未更新」显示）。
 	ThreatVersion  string `json:"threat_version,omitempty"`
 	CrawlerVersion string `json:"crawler_version,omitempty"`
+	// AppUpgrade 本机应用升级状态随每轮上报带回（2026-12-21 用户裁定）：运行形态恒带，
+	// 主节点面板据此决定「升级版本」给不给入口，并显示各从节点的升级进度。加性可选字段。
+	AppUpgrade *ClusterNodeAppUpgradeStatus `json:"app_upgrade,omitempty"`
+}
+
+// ClusterNodeAppUpgradeStatus 从节点随上报带回的本机应用升级状态（稳定键，不含任何镜像信息）。
+type ClusterNodeAppUpgradeStatus struct {
+	// RuntimeShape compose / non-compose / unknown：只有 compose 形态的从节点能在线升级。
+	RuntimeShape  string `json:"runtime_shape"`
+	State         string `json:"state,omitempty"`
+	Stage         string `json:"stage,omitempty"`
+	TargetVersion string `json:"target_version,omitempty"`
+	UpdatedAt     string `json:"updated_at,omitempty"`
+	ErrorKey      string `json:"error_key,omitempty"`
 }
 
 type ClusterReport struct {

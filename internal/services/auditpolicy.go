@@ -171,6 +171,10 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	// 升级提交由 TriggerTaskAsync 按操作者显式记录，中间件不复记。
 	"POST /api/v1/system/app-upgrade/check": AuditPolicySkip,
 	"POST /api/v1/system/app-upgrade":       AuditPolicyExplicit,
+	// 主节点替从节点检查升级：只读官网目录与节点上报状态，不签发令牌、不写业务配置。
+	// 升级提交由 handler 显式留痕（节点服务 / 目标版本 / 操作人），中间件不复记。
+	"POST /api/v1/cluster/nodes/:id/app-upgrade/check": AuditPolicySkip,
+	"POST /api/v1/cluster/nodes/:id/app-upgrade":       AuditPolicyExplicit,
 	// 任务监控（v2.3.4）：toggle/cancel/control 三操作 handler 均显式留痕。
 	// 任务触发：升为 Explicit——Skip 前提「任务体 defer
 	// 单记」随 v2.0 可触发族扩容失效（时仅 3 自记族；现注册全集以 DescribeAll 为准，其中

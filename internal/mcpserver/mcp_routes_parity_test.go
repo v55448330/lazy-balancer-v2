@@ -160,6 +160,10 @@ var mcpUncoveredRoutes = map[string]string{
 	"GET /api/v1/system/app-upgrade":        "升级阶段是面板轮询投影，Agent 无消费场景",
 	"POST /api/v1/system/app-upgrade/check": "签名主机升级检查仅管理员面板 + MFA（节点自取官网目录并验签）；MCP 不承担检查令牌的签发面",
 	"POST /api/v1/system/app-upgrade":       "签名主机升级仅管理员面板 + MFA 提交，由主机 updater 执行；不开放 Agent 主机控制",
+	// 主节点面板替从节点升级应用同理：签名清单经集群服务控制通道下发给从节点的主机
+	// updater 执行，不开放 Agent 主机控制。
+	"POST /api/v1/cluster/nodes/:id/app-upgrade/check": "主节点替从节点检查升级仅管理员面板 + MFA（清单由主节点取自官网目录并验签）；MCP 不承担检查面",
+	"POST /api/v1/cluster/nodes/:id/app-upgrade":       "主节点替从节点提交签名升级仅管理员面板 + MFA，由从节点主机 updater 执行；不开放 Agent 主机控制",
 	// —— 威胁情报库（v2.3.x）：内置只读源的面板管理面。CRS/IP2Region 同族端点
 	//    已有 toggle/trigger 工具覆盖，威胁库按面板低频操作口径未补工具（能力面
 	//    不一致为已知状态，如需 Agent 侧管理再按需补） ——
