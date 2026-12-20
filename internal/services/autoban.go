@@ -1470,7 +1470,8 @@ func autobanBufferSlaveBatch(items []autobanFeedItem) {
 // 同一判据——单源）：身份/规则非空、来源非保留地址、IPv6 按 /64 归一、窗口合法、
 // 口径成员、阶段 3 族门、事件不早于当前窗口。通过时返回归一后的计数身份与口径
 // 维度（WAF=action；人机=发放/失败映射）与窗口时长。
-func autobanAdmitEvent(cfg AutobanConfig, scopeSet map[string]bool, ip, action, ruleTriggered string, at time.Time) (normalized, dim string, window time.Duration, ok bool) { // 廉价门控前置：身份/窗口不合法的事件直接丢弃，不做口径解析与族判定。
+func autobanAdmitEvent(cfg AutobanConfig, scopeSet map[string]bool, ip, action, ruleTriggered string, at time.Time) (normalized, dim string, window time.Duration, ok bool) {
+	// 廉价门控前置：身份/窗口不合法的事件直接丢弃，不做口径解析与族判定。
 	if ip == "" || ruleTriggered == "" {
 		return "", "", 0, false
 	}
