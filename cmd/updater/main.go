@@ -62,7 +62,7 @@ func run(args []string, publicKey string, stdout, stderr io.Writer) int {
 	if err := execute(ctx, *requestPath, publicKey, deps); err != nil {
 		// Errors are operator-only and contain no manifest signatures, backup
 		// contents, registry credentials, or Docker response bodies.
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintln(stderr, describeFailure(err))
 		return 1
 	}
 	fmt.Fprintln(stdout, appupgrade.StateCompleted)

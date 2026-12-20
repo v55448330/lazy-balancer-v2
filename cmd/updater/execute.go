@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -86,7 +85,7 @@ func execute(ctx context.Context, requestPath, publicKeyB64 string, deps depende
 	spec, err := deps.engine.InspectContainer(ctx, request.ContainerName)
 	if err != nil {
 		_ = transition(appupgrade.StageFailed, appupgrade.StateFailed, appupgrade.ErrorDockerUnavailable)
-		return fmt.Errorf("%s: %w", appupgrade.ErrorDockerUnavailable, err)
+		return failureWithCause(appupgrade.ErrorDockerUnavailable, err)
 	}
 	actualVersion, err := inspectedAppVersion(spec)
 	if err != nil || request.CurrentVersion != actualVersion || !freshUpgradeRequest(request.CreatedAt, deps.now()) {
@@ -132,11 +131,11 @@ func execute(ctx context.Context, requestPath, publicKeyB64 string, deps depende
 	}
 	if err != nil {
 		_ = transition(appupgrade.StageFailed, appupgrade.StateFailed, appupgrade.ErrorDockerUnavailable)
-		return fmt.Errorf("%s: %w", appupgrade.ErrorDockerUnavailable, err)
+		return failureWithCause(appupgrade.ErrorDockerUnavailable, err)
 	}
 	if err := deps.engine.VerifyImage(ctx, pinned, request.Manifest.ImageDigest); err != nil {
 		_ = transition(appupgrade.StageFailed, appupgrade.StateFailed, appupgrade.ErrorImageDigest)
-		return fmt.Errorf("%s: %w", appupgrade.ErrorImageDigest, err)
+		return failureWithCause(appupgrade.ErrorImageDigest, err)
 	}
 	spec.Config["Image"] = pinned
 	canonicalizeTargetAppVersion(spec.Config, request.Manifest.Version)
@@ -318,13 +317,13 @@ func readUpgradeRequest(path string) (appupgrade.Request, error) {
 	var request appupgrade.Request
 	file, err := os.Open(path)
 	if err != nil {
-		return request, fmt.Errorf("%s: %w", appupgrade.ErrorRequestInvalid, err)
+		return request, failureWithCause(appupgrade.ErrorRequestInvalid, err)
 	}
 	defer file.Close()
 	decoder := json.NewDecoder(io.LimitReader(file, 1<<20))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil {
-		return request, fmt.Errorf("%s: %w", appupgrade.ErrorRequestInvalid, err)
+		return request, failureWithCause(appupgrade.ErrorRequestInvalid, err)
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
 		return request, upgradeFailure(appupgrade.ErrorRequestInvalid)
@@ -346,7 +345,7 @@ func stopOriginalWithReadback(ctx context.Context, deps dependencies, name, orig
 		if !actual.State.Running {
 			return nil // Stop applied; only its response was lost.
 		}
-		return fmt.Errorf("%s: %w", appupgrade.ErrorDockerUnavailable, stopErr)
+		return failureWithCause(appupgrade.ErrorDockerUnavailable, stopErr)
 	}
 	if inspectErr == nil {
 		return errors.Join(stopErr, errors.New("original container identity changed during stop"))
@@ -364,7 +363,7 @@ func stopOriginalWithReadback(ctx context.Context, deps dependencies, name, orig
 	if !waitHealthy(ctx, deps.health, deps.healthInterval, deps.healthTimeout) {
 		return errors.Join(stopErr, upgradeFailure(appupgrade.ErrorHealthGate))
 	}
-	return fmt.Errorf("%s: %w", appupgrade.ErrorDockerUnavailable, stopErr)
+	return failureWithCause(appupgrade.ErrorDockerUnavailable, stopErr)
 }
 
 func inspectContainerIfPresent(ctx context.Context, engine dockerEngine, name string) (containerSpec, bool, error) {
@@ -451,12 +450,12 @@ func freshUpgradeRequest(createdAt string, now time.Time) bool {
 func verifyBackup(jobDir string, request appupgrade.Request) error {
 	file, err := os.Open(filepath.Join(jobDir, request.BackupFile))
 	if err != nil {
-		return fmt.Errorf("%s: %w", appupgrade.ErrorBackupInvalid, err)
+		return failureWithCause(appupgrade.ErrorBackupInvalid, err)
 	}
 	defer file.Close()
 	hash := sha256.New()
 	if _, err := io.Copy(hash, io.LimitReader(file, (512<<20)+1)); err != nil {
-		return fmt.Errorf("%s: %w", appupgrade.ErrorBackupInvalid, err)
+		return failureWithCause(appupgrade.ErrorBackupInvalid, err)
 	}
 	if !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), request.BackupSHA256) {
 		return upgradeFailure(appupgrade.ErrorBackupInvalid)
@@ -496,8 +495,6 @@ func waitHealthy(ctx context.Context, health func(context.Context) bool, interva
 		}
 	}
 }
-
-func upgradeFailure(key string) error { return errors.New(key) }
 
 func writeStatusForUpdater(jobDir string, status appupgrade.Status) error {
 	return appupgrade.WriteStatus(jobDir, status)
