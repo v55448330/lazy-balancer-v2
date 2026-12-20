@@ -112,6 +112,11 @@ services:
       - /tmp:size=16m,noexec,nosuid
       - /run/lock:size=1m,noexec,nosuid # 宿主锁（跨进程互斥）落在这里
     cap_drop: [ALL]
+    # 唯一保留的能力：越过文件权限位检查。数据卷在既有部署里是 0700 且属主各异的
+    # 目录链（/app/data 属 uid 1000、app-upgrades 属 root），没有任何能力的 root 连
+    # 目录都进不去，守护容器会静默写不出心跳（面板随即判成单容器形态、停用升级）。
+    # 该能力只影响文件访问检查，不带来挂载/网络/进程/内核权限。
+    cap_add: [DAC_OVERRIDE]
     security_opt:
       - no-new-privileges:true
     pids_limit: 64
