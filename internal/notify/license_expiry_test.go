@@ -9,6 +9,11 @@ import (
 
 func captureLicenseNotices(t *testing.T) *[]Event {
 	t.Helper()
+	// 去重窗是进程级状态：同一进程里的上一次运行（-count>1）留下的「已发送」会让
+	// 本用例的第一条提醒就被去重。每次捕获都从空窗开始。
+	licenseNoticeMu.Lock()
+	licenseNoticeSeen = map[string]time.Time{}
+	licenseNoticeMu.Unlock()
 	var got []Event
 	previous := licenseNoticePublisher
 	licenseNoticePublisher = func(e Event) { got = append(got, e) }

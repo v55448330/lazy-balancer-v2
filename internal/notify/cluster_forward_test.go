@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -26,6 +27,16 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
+// 转发 worker 与落盘 worker 都是进程级单例，跨用例存活。用例结束时不等它们
+// 空闲就复原夹具，上一个用例入队的事件会在下一个用例里被处理：拿着旧的
+// masterURL 去调新用例的工厂、往已被 RemoveAll 的临时目录里写 spool、或卡在已
+// 关闭的假主节点上让下一个用例的排空哨兵超时。所以三个夹具 helper 的收尾一律
+// 「先 quiesceClusterForward 再复原」：cleanup 后注册先执行，最先执行的那个在
+// 全部夹具仍然有效时把 worker 清干净。
+//
+// 在 worker goroutine 上不得 t.Fatalf（会结束这个进程级 worker，此后每个用例
+// 的排空哨兵都 15s 超时）：工厂/传输/回调里只记录，断言留在测试 goroutine。
+
 // overrideClusterForwardRole 覆写角色探测并在用例结束复原；同时清空上报
 // 客户端缓存（缓存按 masterURL 键，新用例的注入传输不得被上一用例复用）。
 func overrideClusterForwardRole(t *testing.T, isMaster bool, masterURL, token string) {
@@ -35,15 +46,23 @@ func overrideClusterForwardRole(t *testing.T, isMaster bool, masterURL, token st
 		return isMaster, masterURL, token, "slave-test", nil
 	})
 	resetClusterForwardClientCache()
-	t.Cleanup(func() { setClusterForwardRoleDetectorForTest(old) })
+	t.Cleanup(func() {
+		quiesceClusterForward(t)
+		setClusterForwardRoleDetectorForTest(old)
+	})
 }
 
-// overrideForwardSpoolDir 指定 spool 目录（绕开 db.DataDir 依赖）。
+// overrideForwardSpoolDir 指定 spool 目录（绕开 db.DataDir 依赖）。收尾先等落盘
+// worker 把本用例的写请求做完，再复原目录——否则写请求会落到别的目录，或撞上
+// 临时目录的 RemoveAll（directory not empty）。
 func overrideForwardSpoolDir(t *testing.T, dir string) {
 	t.Helper()
 	old := clusterForwardSpoolDirSnapshot()
 	setClusterForwardSpoolDirForTest(dir)
-	t.Cleanup(func() { setClusterForwardSpoolDirForTest(old) })
+	t.Cleanup(func() {
+		quiesceClusterForward(t)
+		setClusterForwardSpoolDirForTest(old)
+	})
 }
 
 // overrideClusterForwardTransport 装配注入传输（生产=services 的 TOFU pin），
@@ -51,7 +70,65 @@ func overrideForwardSpoolDir(t *testing.T, dir string) {
 func overrideClusterForwardTransport(t *testing.T, fn func(masterURL string) http.RoundTripper) {
 	t.Helper()
 	SetClusterForwardTransportFactory(fn)
-	t.Cleanup(func() { SetClusterForwardTransportFactory(nil) })
+	t.Cleanup(func() {
+		quiesceClusterForward(t)
+		SetClusterForwardTransportFactory(nil)
+	})
+}
+
+// spoolQuiesceEvent 落盘 worker 的哨兵事件类型：只经写缝识别，永不触盘。
+const spoolQuiesceEvent = "__test_spool_quiesce__"
+
+// quiesceClusterForward 等转发 worker 与落盘 worker 都空闲，返回时两者都已
+// 处理完此前入队的全部事件。转发队列用哨兵排空；落盘队列没有 job 级应答，经
+// 写缝送一枚不触盘的哨兵事件并等它被处理（单 worker 串行：它之前的写请求
+// 此时都已提交）。
+func quiesceClusterForward(t *testing.T) {
+	t.Helper()
+	flushClusterForwardQueue(t)
+	ack := make(chan struct{}, 1)
+	clusterForwardSpoolMu.Lock()
+	prev := clusterForwardSpoolWriter
+	clusterForwardSpoolWriter = func(evt Event) {
+		if evt.Type == spoolQuiesceEvent {
+			ack <- struct{}{}
+			return
+		}
+		prev(evt)
+	}
+	clusterForwardSpoolMu.Unlock()
+	defer func() {
+		clusterForwardSpoolMu.Lock()
+		clusterForwardSpoolWriter = prev
+		clusterForwardSpoolMu.Unlock()
+	}()
+	select {
+	case clusterForwardSpoolQueue() <- Event{Type: spoolQuiesceEvent}:
+	case <-time.After(15 * time.Second):
+		t.Fatal("落盘队列无法入队（落盘 worker 长期阻塞）")
+	}
+	select {
+	case <-ack:
+	case <-time.After(15 * time.Second):
+		t.Fatal("落盘 worker 排空超时（本用例的写请求未处理完）")
+	}
+}
+
+// discardQueuedClusterForwardJobs 丢弃转发队列里尚未处理的事件 job（哨兵照常
+// 应答）。只给故意灌满队列的用例收尾用：这些事件只为把队列灌满而存在，不必让
+// worker 逐条外呼再落盘——数百次落盘 fsync 在满负载下会顶到排空超时。
+func discardQueuedClusterForwardJobs() {
+	ch := clusterForwardQueue()
+	for {
+		select {
+		case job := <-ch:
+			if job.done != nil {
+				close(job.done)
+			}
+		default:
+			return
+		}
+	}
 }
 
 // flushClusterForwardQueue 排空转发队列（用例隔离）：入队一个哨兵 job，worker
@@ -408,21 +485,34 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 // 上报必须走注入传输（生产=services 装配的 TOFU pin 传输——自签主节点下
 // 默认传输握手失败会让事件/统计永远 spool 重传不出去）。
 func TestClusterForward_usesInjectedTransport(t *testing.T) {
+	flushClusterForwardQueue(t)
 	var used atomic.Bool
+	// 工厂与传输可能在 worker goroutine 上被调用：那里只记录，断言留在测试 goroutine。
+	var violation atomic.Value // string
+	record := func(format string, args ...any) {
+		violation.CompareAndSwap(nil, fmt.Sprintf(format, args...))
+	}
 	overrideClusterForwardTransport(t, func(masterURL string) http.RoundTripper {
 		if masterURL != "https://master.test:8000" {
-			t.Fatalf("工厂收到主节点地址=%q", masterURL)
+			record("工厂收到主节点地址=%q", masterURL)
+			return roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return nil, fmt.Errorf("unexpected master URL %q", masterURL)
+			})
 		}
 		return roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			used.Store(true)
 			if r.URL.Path != "/api/v1/cluster/events/report" {
-				t.Fatalf("上报路径=%q", r.URL.Path)
+				record("上报路径=%q", r.URL.Path)
 			}
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`)), Header: http.Header{}}, nil
 		})
 	})
-	if err := postClusterEventReport("https://master.test:8000", "tok", ClusterEventReport{Node: "n",
-		Events: []ClusterEventOne{{Type: EvtCaddyApplyFailed}}}); err != nil {
+	err := postClusterEventReport("https://master.test:8000", "tok", ClusterEventReport{Node: "n",
+		Events: []ClusterEventOne{{Type: EvtCaddyApplyFailed}}})
+	if v := violation.Load(); v != nil {
+		t.Fatal(v)
+	}
+	if err != nil {
 		t.Fatalf("上报失败: %v", err)
 	}
 	if !used.Load() {
@@ -534,6 +624,7 @@ func TestClusterForward_replaysSameHostHTTPSUpgrade(t *testing.T) {
 
 // 上报客户端按 masterURL 复用（不再每条事件新建 Transport/每次关闲置连接）。
 func TestClusterForwardReport_reusesClientPerMasterURL(t *testing.T) {
+	flushClusterForwardQueue(t)
 	var factoryCalls atomic.Int32
 	var roundTrips atomic.Int32
 	overrideClusterForwardTransport(t, func(masterURL string) http.RoundTripper {
@@ -580,17 +671,23 @@ func TestPublish_slaveForwardNonBlocking(t *testing.T) {
 			mu.Unlock()
 		}
 	}()
-	t.Cleanup(func() {
+	release := func() {
 		mu.Lock()
 		for _, c := range held {
 			_ = c.Close()
 		}
 		mu.Unlock()
 		_ = l.Close()
-	})
+	}
 	overrideClusterForwardRole(t, false, "http://"+l.Addr().String(), "tok")
 	overrideForwardSpoolDir(t, t.TempDir())
 	_ = newQueueOnly(t)
+	// 后注册的 cleanup 先执行：先关黑洞（在途请求立即出错），再等两个 worker 把本
+	// 用例的事件处理完——夹具复原与下一个用例开始时，worker 已经空闲。
+	t.Cleanup(func() {
+		release()
+		quiesceClusterForward(t)
+	})
 
 	start := time.Now()
 	Publish(Event{Type: EvtCaddyApplyFailed, Fields: map[string]string{"1": "n", "2": "d"}})
@@ -620,18 +717,28 @@ func TestPublish_forwardQueueFullSpools(t *testing.T) {
 			mu.Unlock()
 		}
 	}()
-	t.Cleanup(func() {
+	release := func() {
 		mu.Lock()
 		for _, c := range held {
 			_ = c.Close()
 		}
 		mu.Unlock()
 		_ = l.Close()
-	})
+	}
 	dir := t.TempDir()
 	overrideClusterForwardRole(t, false, "http://"+l.Addr().String(), "tok")
 	overrideForwardSpoolDir(t, dir)
 	_ = newQueueOnly(t)
+	// 后注册的 cleanup 先执行。本用例故意灌满队列：断言只等第一个溢出文件出现，
+	// 此刻 worker 里还压着约一个队列容量的事件。不先排空就结束，它们会带进下一个
+	// 用例（去调它的工厂、往它的临时目录写 spool）。先关黑洞——在途请求立即出错、
+	// 其余 job 连接被拒——队列里尚未处理的直接丢弃（不让 worker 逐条落盘）——再等
+	// 两个 worker 空闲。
+	t.Cleanup(func() {
+		release()
+		discardQueuedClusterForwardJobs()
+		quiesceClusterForward(t)
+	})
 
 	for i := 0; i < clusterForwardQueueSize+20; i++ {
 		Publish(Event{Type: EvtCaddyApplyFailed, Fields: map[string]string{"1": "n", "2": "d"}})
