@@ -38,7 +38,7 @@ func TestLicenseCloudConsent_requiresConfirmationBeforeEnableAndAllowsWithdrawal
 	}
 
 	// When the current text is accepted, the enable response includes its persisted record.
-	code, data, message = licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", `{"enabled":true,"consent_version":"v1","locale":"en"}`)
+	code, data, message = licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", `{"enabled":true,"consent_version":"`+services.CloudConsentTextVersion+`","locale":"en"}`)
 	if code != http.StatusOK || data["cloud_opt_in"] != true {
 		t.Fatalf("enable: code=%d data=%v message=%v", code, data, message)
 	}
