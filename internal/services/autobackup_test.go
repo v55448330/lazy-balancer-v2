@@ -238,15 +238,15 @@ func TestAutoBackupDueSlot_invalidInputs(t *testing.T) {
 func setupAutoBackupTestDB(t *testing.T) {
 	t.Helper()
 	setupIsolatedDB(t)
-	// 固定调度时区为 UTC,隔离 CurrentLocation 的全局态；cleanup 必须恢复
-	// 调用前时区（CurrentLocation 是包级全局态，-shuffle 下写死不恢复会串味）。
-	previousLocation := CurrentLocation().String()
+	// 固定调度时区为 UTC，隔离 CurrentLocation 的全局态；cleanup 必须恢复调用前时区
+	// （CurrentLocation 是包级全局态，-shuffle 下写死不恢复会串味）。还原走
+	// snapshotLocationState：init 占位的 FixedZone("CST") 不可经 LoadLocation
+	// 重建，按字符串回写会静默失败、把 UTC 留给后续用例。本用例内随后的再
+	// 改写（如 Europe/Berlin）同由这份快照还原。
+	snapshotLocationState(t)
 	if _, err := ConfigureLocation("UTC"); err != nil {
 		t.Fatalf("configure UTC location: %v", err)
 	}
-	t.Cleanup(func() {
-		_, _ = ConfigureLocation(previousLocation)
-	})
 }
 
 func setAutoBackupTestExecutor(t *testing.T, calls *[]string, err error) {

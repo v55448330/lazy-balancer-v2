@@ -93,9 +93,10 @@ func TestBackgroundApplyFailureSnapshot_stableSelection(t *testing.T) {
 // 新失败串（UTC 墙钟）可能小于旧失败串（+8 墙钟），旧实现会长期展示旧失败源。
 func TestBackgroundApplyFailureSnapshot_ordersByUTCBasisAcrossTimezoneChange(t *testing.T) {
 	resetBackgroundApplyFailures(t)
-	oldLoc := CurrentLocation()
+	// 还原走 snapshotLocationState：init 占位 CST 不可经 LoadLocation 重建，
+	// 按字符串回写会静默失败并把用例时区留给后续用例。
+	snapshotLocationState(t)
 	_, _ = ConfigureLocation("Asia/Shanghai")
-	t.Cleanup(func() { _, _ = ConfigureLocation(oldLoc.String()) })
 
 	// Given：旧失败发生在 +8 的 10:00（UTC 02:00）
 	recordBackgroundApplyResult(BackgroundApplyThreat, errors.New("threat 失败"))

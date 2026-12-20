@@ -174,11 +174,13 @@ func TestNotificationDailyReportEngineFiresScheduledSlot(t *testing.T) {
 	t.Cleanup(te.Stop)
 
 	// fake 时钟落后 90s：send_time 取其分钟边界 ⇒ 槽恒 ≤ real now 且在 5min
-	// 宽限内（确定性触发，不依赖宿主墙钟落在哪个时刻）。
+	// 宽限内（确定性触发，不依赖宿主墙钟落在哪个时刻）。send_time 按生效时区
+	// loc 格式化——槽在 loc 里解释；按进程本地时区格式化会在两者不同
+	// （前序用例改过时区、宿主 TZ 非东八区）时把槽推到数小时之后，永不触发。
+	loc := CurrentLocation()
 	baseNow := time.Now()
 	fakeNow := func() time.Time { return baseNow.Add(-90 * time.Second) }
-	sendTime := fakeNow().Format("15:04")
-	loc := CurrentLocation()
+	sendTime := fakeNow().In(loc).Format("15:04")
 
 	var runs atomic.Int32
 	mustRegisterTask(te, taskengine.Descriptor{

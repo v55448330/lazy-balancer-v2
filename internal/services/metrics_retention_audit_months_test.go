@@ -91,11 +91,11 @@ func TestMetricsServiceCleanupHistory_sevenDayBoundaryIsUTCBased(t *testing.T) {
 	for _, zone := range []string{"UTC", "Asia/Shanghai"} {
 		t.Run(zone, func(t *testing.T) {
 			setupMetricsRetentionTest(t)
-			previous := CurrentLocation()
+			// 还原走 snapshotLocationState（init 占位 CST 不可经 LoadLocation 重建）。
+			snapshotLocationState(t)
 			if _, err := ConfigureLocation(zone); err != nil {
 				t.Fatalf("configure location %s: %v", zone, err)
 			}
-			t.Cleanup(func() { _, _ = ConfigureLocation(previous.String()) })
 
 			seedMetricsRowModifiers(t, "lb_just_outside", "-7 days", "-1 second")
 			seedMetricsRowModifiers(t, "lb_just_inside", "-7 days", "+1 second")
