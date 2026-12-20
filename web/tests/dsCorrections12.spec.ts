@@ -142,9 +142,11 @@ test('COR-6/DS-CC-1：CC 步骤防护模式与触发后动作是彩条分区标�
 
 // ── COR-7 区域控制 ─────────────────────────────────────────────────────────
 
-test('COR-7：区域控制——启用开关说明同行、区域之间分隔线', () => {
+test('COR-7：区域控制——启用开关说明同行、区域之间不画分隔线', () => {
   const acl = slice(POLICIES, "currentStep === WIZARD_STEP.IP_ACL", "currentStep === WIZARD_STEP.CC")
-  assert.match(acl, /<div class="settings-region-divider" \/>\s*<DialogSectionHeader :title="t\('app\.security\.policies\.geo\.divider'\)" \/>/, '区域之间必须有分隔线')
+  // 2026-12-20 用户裁定：向导各步骤统一去线（取代 2026-11-26 的「区域之间加分隔线」）；区域控制仍是带标题的独立分区。
+  assert.doesNotMatch(acl, /settings-region-divider/, '区域之间不画分隔线')
+  assert.match(acl, /<DialogSectionHeader :title="t\('app\.security\.policies\.geo\.divider'\)" \/>/, '区域控制有独立分区标题')
   const geoSwitch = slice(acl, 'v-model="form.geoip_enabled"', '</el-form-item>')
   assert.match(geoSwitch, /<FormNote[^>]*:text="t\(geoV6Enabled/, '启用开关的说明必须在同一行（不得独占下一行）')
   assert.doesNotMatch(geoSwitch, /info-note-bar/, '旧的下置说明条已移除')

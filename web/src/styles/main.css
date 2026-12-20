@@ -701,21 +701,14 @@ body {
   .settings-grid--notes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 760px), 1fr)); }
 }
 .settings-grid > .el-form-item { margin-bottom: 0; min-width: 0; }
-.settings-grid > :is(.dsh-head, .form-actions, .info-note-bar, .import-warnings, .settings-region-divider),
+.settings-grid > :is(.dsh-head, .form-actions, .info-note-bar, .import-warnings),
 .settings-grid > .el-form-item.settings-save-row,
 .settings-grid > .proxy-timeout-fields,
 .settings-grid > .el-form-item:has(:is(.el-table, textarea, .code-editor, .format-field, .trusted-inline-row)) {
   grid-column: 1 / -1;
 }
-/* 功能区域分隔线：只允许直接挂在栅格上的独立元素（不在字段与它的说明之间）。 */
-.settings-region-divider {
-  height: 0;
-  border-top: 1px solid var(--border);
-  margin: 8px 0 4px;
-}
-/* 弹框/向导内的分区分隔线（唯一来源，2026-11-26 用户裁定：分区间加分隔线）。
- * 与 settings-region-divider 同口径（1px --border），只用于「功能区域之间」；
- * 字段与其说明之间仍禁用横线。 */
+/* 弹框内的分区分隔线（唯一来源）。只用于「功能区域之间」；字段与其说明之间仍禁用横线。
+ * 策略向导各步骤不使用分隔线（2026-12-20 用户裁定）：分区靠分区标题与标题上间距分界。 */
 .dlg-region-divider {
   height: 0;
   border-top: 1px solid var(--border);

@@ -61,6 +61,10 @@ test('能力目录常显并按节点与云端分组，隐私共享不冒充收�
   const src = card()
   assert.doesNotMatch(src, /catalogPreviewOpen|hideFeatures|previewFeatures/)
   assert.match(src, /class="license-dialog-layout"/)
+  // 2026-12-20 用户裁定：授权弹框两栏等宽，取代左窄右宽的 0.85fr : 1.15fr（右栏能力目录留白过多）。
+  const layout = section(card(), '.license-dialog-layout {', '}')
+  assert.match(layout, /grid-template-columns: minmax\(280px, 1fr\) minmax\(0, 1fr\)/)
+  assert.doesNotMatch(layout, /0?\.85fr|1\.15fr/)
   assert.match(src, /v-for="feature in nodeFeatures"/)
   assert.match(src, /v-for="feature in cloudFeatures"/)
   assert.match(src, /featureCatalogEntries\(props\.overview\)\.filter\(\(entry\) => entry\.key !== 'crowd_telemetry'\)/)

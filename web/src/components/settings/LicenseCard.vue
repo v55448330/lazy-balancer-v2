@@ -362,7 +362,7 @@ const onOfflineFile = (event: Event): void => {
 
 <style scoped>
 .license-entry-status { padding-top: 16px; border-top: 1px solid var(--border-subtle); }
-.license-dialog-layout { display: grid; grid-template-columns: minmax(280px, .85fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
+.license-dialog-layout { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .license-controls { min-width: 0; padding-right: 24px; border-right: 1px solid var(--border-subtle); }
 .license-catalog { min-width: 0; padding: 4px 0; }
 .license-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }

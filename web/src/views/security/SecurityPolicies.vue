@@ -609,9 +609,7 @@
                    分区级纯文本提醒（§27.36），el-form 直接子级，不包字段壳。 -->
               <FormNote v-if="aclSectionAlert" block tone="warning"><p>{{ aclSectionAlert }}</p></FormNote>
               </template>
-            <!-- 区域之间以分隔线分界（2026-11-26 用户裁定；复用设置页单源
-               .settings-region-divider，不在本页另造一条线）。 -->
-            <div class="settings-region-divider" />
+            <!-- 区域之间不画分隔线（2026-12-20 用户裁定：向导各步骤统一去线），靠分区标题与标题上间距分界。 -->
             <DialogSectionHeader :title="t('app.security.policies.geo.divider')" />
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
               <!-- 开关即生效状态：关闭提交 geoip_mode='off'（后端零发射），名单
@@ -676,7 +674,7 @@
              升级为带彩条的分区标题（DialogSectionHeader），标题下的单选组左缘与标题同缘
              ——不再挂在 144px 标签列之后右移；控件无可视 label 时以 aria-label 承担可访问
              名称（不重复分区标题）。右上「将应用于 N 条已关联规则」提示撤销（关联规则步骤
-             已有同一信息）。区块之间用 .dlg-region-divider 分隔，间距统一 24。 -->
+             已有同一信息）。分区之间不画分隔线（2026-12-20 用户裁定），靠分区标题与标题上间距分界。 -->
         <div v-show="currentStep === WIZARD_STEP.CC && typeAllowsCC" class="step-content cc-step">
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
             <!-- 分区 1 · 防护模式（三档单选，消灭「智能触发 vs CC检测开关」重复）：
@@ -696,7 +694,6 @@
               <template v-if="ccIntervention !== 'none'">
               <!-- 分区 2/3 · 统计口径 + 触发条件：仅「智能触发」展开（always=force 恒挑战，阈值不参与）。 -->
               <template v-if="ccIntervention === 'anomaly'">
-                <div class="dlg-region-divider" role="separator" />
                 <!-- 推荐配置：按站点规模一键填入下方六个条件；集群各节点分别计数，
                      个数 / 速率类推荐值按节点数均摊。 -->
                 <DialogSectionHeader :title="t('app.security.policies.human.ccPresetSection')" />
@@ -714,7 +711,6 @@
                   <el-input-number v-model="ccPresetNodes" :min="1" :max="999" controls-position="right" style="width: var(--form-control-w-short)" />
                   <FormNote :text="t('app.security.policies.human.ccNodesTip')" />
                 </el-form-item>
-                <div class="dlg-region-divider" role="separator" />
                 <DialogSectionHeader :title="t('app.security.policies.human.ccScopeSection')" />
                 <!-- 统计口径：四项触发条件共用的两个参数，本身不是触发条件（DS-CC-3）。
                      单位写在说明开头，不放进输入框（与其它数值项同一形态）。 -->
@@ -726,7 +722,6 @@
                   <el-input-number v-model="form.cc_min_requests" :min="5" :max="500" controls-position="right" style="width: var(--form-control-w-short)" />
                   <FormNote :text="t('app.security.policies.human.ccMinReqTip')" />
                 </el-form-item>
-                <div class="dlg-region-divider" role="separator" />
                 <DialogSectionHeader :title="t('app.security.policies.human.ccCondSection')" />
                 <!-- 触发条件：四项任一命中即执行触发后动作；每行只说本行规则，
                      填 0 / 关闭时说明改为已关闭并提示如何开启（DS-CC-3）。 -->
@@ -760,7 +755,6 @@
               </template>
               <!-- 分区 3 · 触发后动作：三档单选（与「防护模式」正交）；验证方式降为
                    challenge 子参数，动作选项不再含「滑块/JS」字样；force 恒挑战，选择器隐藏。 -->
-              <div class="dlg-region-divider" role="separator" />
               <DialogSectionHeader :title="t('app.security.policies.human.actionLabel')" />
           <!-- 同上：单选组不套字段壳（与 WAF 检测模式同形）；说明是覆盖整个分区的整段规则，
                作为分区级说明块放在单选组之后、与标题同左缘（§27.36，dialogFormRhythm R2 每分区一条）。 -->
@@ -796,8 +790,8 @@
                 <el-input-number v-model="form.cc_queue_wait_sec" :min="0" :max="300" controls-position="right" style="width: var(--form-control-w-short)" />
                 <FormNote :text="t('app.security.policies.human.ccQueueWaitTip', { sec: form.cc_rps_window })" />
               </el-form-item>
-              <!-- 分区 4 · 豁免路径：只跳过人机挑战，其后的 WAF/IP 检查照常。 -->
-              <div class="dlg-region-divider" role="separator" />
+              <!-- 豁免路径：只跳过人机挑战，其后的 WAF/IP 检查照常；作为「触发后动作」分区的最后一个字段，
+                   分区之间不画分隔线（2026-12-20 用户裁定）。 -->
               <el-form-item :label="t('app.security.policies.human.exemptPathsLabel')">
                 <el-select v-model="form.human_exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.human.exemptPathsTip')" style="width: 100%" />
                 <FormNote block scope="field"><p>{{ t('app.security.policies.human.exemptIpGuide') }}</p></FormNote>
@@ -841,7 +835,6 @@
                 </el-radio-group>
                 <FormNote v-if="frameOptionDesc" :text="t(frameOptionDesc)" />
               </el-form-item>
-              <div class="settings-region-divider" />
               <DialogSectionHeader :title="t('app.security.policies.responseHeaders.hstsLabel')" />
               <el-form-item :label="t('app.security.policies.responseHeaders.hstsLabel')">
                 <el-switch
@@ -4604,10 +4597,8 @@ onMounted(async () => {
 /* CC 步骤（§27.32，2026-11-26 第四轮用户裁定）：
  * - 防护模式 / 触发后动作 = 带彩条分区标题（DialogSectionHeader），单选组左缘与标题
  *   同缘（弹框表单 label 上置后没有 144px 左标签列，控件不右移）；
- * - 区块（分区标题/单选组/字段）之间间距统一 24：分隔线 24 上下、紧邻标题不再叠加；
+ * - 分区之间不画分隔线（2026-12-20 用户裁定）：分区标题的上间距走全局节奏；
  *   说明一律落在它解释的控件下方（§27.36），标题后不再挂说明块。 */
-.cc-step .dlg-region-divider { margin: 24px 0; }
-.cc-step .dlg-region-divider + .dsh-head { margin-top: 0; }
 /* CC 步骤的单选组（防护模式 / 触发后动作 / 验证方式）：与 WAF 检测模式同形的普通单选
    （2026-12-19 用户裁定，取代「分段按钮均分铺满」与随后的「每段 160」），按内容宽左对齐。 */
 .cc-choice-group { flex-wrap: wrap; row-gap: 4px; }
