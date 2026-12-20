@@ -1752,6 +1752,7 @@
   "system.adminTlsEnabledFormatInvalid": "Invalid enabled field format",
   "system.adminTlsEnabledTypeInvalid": "The enabled field must be a boolean, string, or 0/1 number",
   "system.adminTlsEnabledValueInvalid": "enabled only accepts true, 1, false, or 0",
+  "upgrade.checkRuntimeShape": "This deployment supports automatic upgrades",
   "upgrade.checkSignedManifest": "Release manifest signature verified",
   "upgrade.checkNewerVersion": "Target is newer than the current version",
   "upgrade.checkSingleJob": "No other upgrade is active",

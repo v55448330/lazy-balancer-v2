@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"lazy-balancer-v2/internal/atomicfile"
 	"lazy-balancer-v2/internal/services/appupgrade"
 )
 
@@ -173,5 +174,5 @@ func writeGuardianHeartbeat(upgradeRoot string, at time.Time) error {
 	if err := os.MkdirAll(upgradeRoot, 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(at.UTC().Format(time.RFC3339Nano)+"\n"), 0o600)
+	return atomicfile.WriteAtomic(path, []byte(at.UTC().Format(time.RFC3339Nano)+"\n"), 0o600)
 }

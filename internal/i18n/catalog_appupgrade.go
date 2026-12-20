@@ -3,6 +3,7 @@ package i18n
 // 应用升级的结构化状态键、预检检查项与终态原因。后端只登记中文母本；
 // 英文由 web/src/locales/apiMessages.en.json 提供，生成表由脚本同步。
 func init() {
+	Register("upgrade.checkRuntimeShape", "当前部署方式支持自动升级")
 	Register("upgrade.checkSignedManifest", "版本清单签名验证通过")
 	Register("upgrade.checkNewerVersion", "目标版本高于当前版本")
 	Register("upgrade.checkSingleJob", "没有其他升级在途")
