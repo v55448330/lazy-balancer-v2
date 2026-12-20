@@ -12,7 +12,8 @@ go 1.26.0
 //     x-net / grpc / klauspost-compress；otel 族含 otel 本体 + exporters×2 +
 //     metric + trace 五个独立 require）今日为 2 等值 + 9 抬升——抬升项
 //     必须盖过上游传递图：go-jose/v4 4.1.6→4.1.9（2026-12-02 用户指示，含 10-30
-//     五项安全修复）、x/net 0.60→0.62、x/crypto 0.57→0.58、compress
+//     五项安全修复）、x/net 0.60→0.64、x/crypto 0.57→0.60（2026-12-20 用户指示，
+//     CVE 修复下限；根模块与 caddygeoip/caddyl4sec/wafiplist 同代次跟进）、compress
 //     1.20.1→1.20.2 是漏洞修复下限；otel 族 1.46→1.47 是 2026-11-30 用户指示
 //     的升级（caddygeoip/caddyl4sec/lbhuman/lbreqmon 四个模块的 go.mod 同代次
 //     跟进：sdk / sdk/metric / sdk/log / log / 全部 trace、metric 导出器 1.47.0，
@@ -47,7 +48,7 @@ require (
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0
 	go.opentelemetry.io/otel/metric v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
-	golang.org/x/crypto v0.58.0
-	golang.org/x/net v0.62.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
 	google.golang.org/grpc v1.83.2
 )
