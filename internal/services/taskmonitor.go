@@ -85,7 +85,6 @@ type TaskInfo struct {
 // Description 字段只作中文母本（任务日志、审计、通知消息），不作展示依据。
 // 注册新任务族必须在此登记（守卫：task_display_key_guard_test.go）。
 var taskDisplayKeys = map[string]string{
-	"notification-delivery-retention": "task.notificationDeliveryRetention",
 	"config-watchdog":                "task.driftWatchdog",
 	"maintenance-retention":          "task.retentionCleanup",
 	"crawlerbot-update":              "task.crawlerUpdate",
@@ -107,6 +106,7 @@ var taskDisplayKeys = map[string]string{
 	"caddy-restart-watcher":          "task.caddyWatch",
 	"ratelimit-bucket-sweep":         "task.rateLimitSweep",
 	"apikey-usage-flusher":           "task.apiKeyUsagePersist",
+	"runtime-config-refresh":         "task.runtimeConfigRefresh",
 	"notification-delivery":          "task.notificationDelivery",
 	"notification-daily-report":      "task.notificationDailyReport",
 	"notification-node-stats-report": "task.notificationNodeStatsReport",
