@@ -2,9 +2,13 @@
   <SectionCard v-loading="loading" :title="t('app.settings.appUpgrade.title')">
     <template #icon><el-icon><Download /></el-icon></template>
     <template #actions>
-      <el-button size="small" :loading="preflighting" :disabled="disabled || active || starting" @click="runPreflight">
-        {{ t('app.settings.appUpgrade.preflightBtn') }}
-      </el-button>
+      <el-tooltip :disabled="autoUpgradeAllowed" :content="shapeHint" placement="top" :show-after="200">
+        <span class="upgrade-preflight-wrap">
+          <el-button size="small" :loading="preflighting" :disabled="disabled || active || starting || !autoUpgradeAllowed" @click="runPreflight">
+            {{ t('app.settings.appUpgrade.preflightBtn') }}
+          </el-button>
+        </span>
+      </el-tooltip>
       <slot name="actions" />
     </template>
 
@@ -35,7 +39,13 @@
       </FormRow>
     </div>
 
-    <FormNote v-if="status.helper_required" block>
+    <!-- 非 compose 形态：说明当前部署方式不支持自动升级（unknown 用「无法判定」措辞）。 -->
+    <FormNote v-if="runtimeShapeKnown && !autoUpgradeAllowed" block>
+      <p>{{ shapeHint }}</p>
+    </FormNote>
+
+    <!-- 手工更新器命令只属于没有守护容器的形态；compose 形态由守护容器自动接手。 -->
+    <FormNote v-if="status.helper_required && !autoUpgradeAllowed" block>
       <p>{{ t('app.settings.appUpgrade.hostHelperRequired') }}</p>
       <p><code>{{ t('app.settings.appUpgrade.helperCommand') }}</code></p>
     </FormNote>
@@ -104,6 +114,7 @@ const status = ref<AppUpgradeStatus>(emptyAppUpgradeStatus())
 const overview = ref<AppUpgradeOverview>({
   release: { channel: '', current_version: '', update_available: false, signature_verified: false },
   status: status.value, task_id: 'app-upgrade', downtime_notice_key: 'upgrade.downtimeNotice',
+  runtime_shape: 'unknown', auto_upgrade_allowed: false,
 })
 const preflight = ref<AppUpgradePreflight | null>(null)
 const loading = ref(false)
@@ -118,6 +129,12 @@ const displayKey = computed(() => {
   return status.value.error_key || status.value.stage || status.value.state
 })
 
+// 运行形态分叉（DS-UP-2）：在线升级只在 compose 形态（有守护容器接手）下可用；
+// 单容器只提示、不排队。只按后端的稳定标识映射，不读文案、不猜状态码。
+const runtimeShape = computed(() => overview.value.runtime_shape)
+const autoUpgradeAllowed = computed(() => overview.value.auto_upgrade_allowed)
+const runtimeShapeKnown = computed(() => runtimeShape.value !== 'unknown')
+const shapeHint = computed(() => t(`app.settings.appUpgrade.shape.${runtimeShape.value}`))
 const hasUpgradeActivity = computed(() => status.value.state !== 'idle' || Boolean(status.value.target_version) || Boolean(status.value.error_key))
 // 没有升级任务记录、但云端已验证的版本清单提示有新版本：同样算有事可说。
 const cloudUpdateAvailable = computed(() => !hasUpgradeActivity.value && overview.value.release.update_available === true)
@@ -142,7 +159,12 @@ const load = async (background = false): Promise<void> => {
   }
   try {
     const result = await getAppUpgrade()
-    overview.value = result
+    // 旧版后端不带形态字段：按最保守处理（无法判定、不可自动升级）。
+    overview.value = {
+      ...result,
+      runtime_shape: result.runtime_shape || 'unknown',
+      auto_upgrade_allowed: result.auto_upgrade_allowed === true && result.runtime_shape === 'compose',
+    }
     // 从未升级过的节点，后端状态与阶段都是空串：归一成 idle，升级状态行才有稳定的「无事可说」判据。
     status.value = { ...result.status, state: result.status.state || 'idle', stage: result.status.stage || 'idle' }
     loadFailed.value = false

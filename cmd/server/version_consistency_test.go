@@ -39,7 +39,7 @@ var versionAnchors = []versionAnchor{
 		file:        "docker-compose.yml",
 		pattern:     regexp.MustCompile(`image:\s*v55448330/lazy-balancer-v2:(` + versionTagShape + `)`),
 		minimumHits: 2,
-		note:        "compose 两处 image tag（主/从节点）",
+		note:        "compose 三处 image tag（主/从/升级守护）",
 	},
 	{
 		file:        "docker-compose.yml",

@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"lazy-balancer-v2/internal/lazysoftsig"
 )
@@ -39,13 +40,30 @@ func newServiceForTest(t *testing.T, public ed25519.PublicKey) *Service {
 	return service
 }
 
+// newComposeServiceForTest 在基础夹具上补齐 compose 前提（守护心跳新鲜）。
+// 运行形态门（2026-12-20 用户裁定）生效后，升级流程的既有钉测测的是签名、
+// 备份、单任务、交接、预检项——不是形态；它们的前提由本夹具显式满足，
+// 断言保持原样。形态本身由 shape_test.go 专测。
+func newComposeServiceForTest(t *testing.T, public ed25519.PublicKey) *Service {
+	t.Helper()
+	service := newServiceForTest(t, public)
+	path := GuardianHeartbeatPath(service.root)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(time.Now().UTC().Format(time.RFC3339Nano)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return service
+}
+
 func TestServiceCreatePlan_verifiesManifestAndPersistsBackup(t *testing.T) {
 	// Given a signed newer image and a real configuration snapshot.
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := newServiceForTest(t, private.Public().(ed25519.PublicKey))
+	service := newComposeServiceForTest(t, private.Public().(ed25519.PublicKey))
 	backup := []byte("consistent lbbak bytes")
 
 	// When creating the host handoff.
@@ -140,7 +158,7 @@ func TestServiceCreatePlan_singleActiveJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := newServiceForTest(t, private.Public().(ed25519.PublicKey))
+	service := newComposeServiceForTest(t, private.Public().(ed25519.PublicKey))
 	manifest := signedManifestForTest(t, private)
 	if _, err := service.CreatePlan(manifest, []byte("first")); err != nil {
 		t.Fatal(err)
@@ -157,7 +175,7 @@ func TestServiceActivate_handsOffExactlyCurrentPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := newServiceForTest(t, private.Public().(ed25519.PublicKey))
+	service := newComposeServiceForTest(t, private.Public().(ed25519.PublicKey))
 	plan, err := service.CreatePlan(signedManifestForTest(t, private), []byte("backup"))
 	if err != nil {
 		t.Fatal(err)
@@ -182,7 +200,7 @@ func TestServiceActivate_acceptsWatcherAlreadyRunning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := newServiceForTest(t, private.Public().(ed25519.PublicKey))
+	service := newComposeServiceForTest(t, private.Public().(ed25519.PublicKey))
 	plan, err := service.CreatePlan(signedManifestForTest(t, private), []byte("backup"))
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +220,7 @@ func TestServicePreflight_reportsWritableBackupDestination(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := newServiceForTest(t, private.Public().(ed25519.PublicKey))
+	service := newComposeServiceForTest(t, private.Public().(ed25519.PublicKey))
 	report, err := service.Preflight(signedManifestForTest(t, private))
 	if err != nil {
 		t.Fatal(err)

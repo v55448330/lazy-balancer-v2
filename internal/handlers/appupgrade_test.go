@@ -42,6 +42,10 @@ func setupAppUpgradeHandlerTest(t *testing.T) (*Handlers, ed25519.PrivateKey, *t
 	}
 	services.SetAppUpgradeService(service)
 	t.Cleanup(func() { services.SetAppUpgradeService(nil) })
+	// 运行形态门（2026-12-20 用户裁定）：这些用例验证签名清单校验与统一任务
+	// 生命周期，前提是 compose 形态（守护心跳新鲜）；形态本身由本文件的
+	// runtime-shape 用例专测。
+	writeGuardianHeartbeatForTest(t, filepath.Join(h.cfg.DataDir, "app-upgrades"))
 	engine := taskengine.NewEngine(taskengine.Options{})
 	if err := engine.Register(taskengine.Descriptor{ID: services.AppUpgradeTaskID, Family: "system", Name: "应用版本升级", Kind: taskengine.KindOneshot, RunsOn: taskengine.RoleMasterOnly, Run: services.RunAppUpgradeTask}); err != nil {
 		t.Fatal(err)
@@ -165,5 +169,84 @@ func TestStartAppUpgrade_createsConsistentBackupAndRunsUnifiedTask(t *testing.T)
 	backup, err := os.Stat(filepath.Join(service.Root(), "jobs", status.ID, "backup.lbbak"))
 	if err != nil || backup.Size() == 0 {
 		t.Fatalf("consistent backup missing: %v", err)
+	}
+}
+
+// writeGuardianHeartbeatForTest 在升级服务的数据根目录（DataDir/app-upgrades）写入
+// 新鲜守护心跳（compose 前提）。心跳相对升级服务根目录的路径与生产一致。
+func writeGuardianHeartbeatForTest(t *testing.T, upgradeRoot string) {
+	t.Helper()
+	path := appupgrade.GuardianHeartbeatPath(upgradeRoot)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(time.Now().UTC().Format(time.RFC3339Nano)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Given 单容器形态（没有守护心跳）。
+// When 读升级状态。
+// Then 响应带 runtime_shape=non-compose：前端据此在用户点预检之前就说明不能自动升级。
+func TestGetAppUpgrade_reportsRuntimeShape(t *testing.T) {
+	h, _, _ := setupAppUpgradeHandlerTest(t)
+	if err := os.Remove(appupgrade.GuardianHeartbeatPath(filepath.Join(h.cfg.DataDir, "app-upgrades"))); err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	router.GET("/upgrade", h.GetAppUpgrade)
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/upgrade", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"runtime_shape":"non-compose"`) {
+		t.Fatalf("status response must carry runtime_shape=non-compose: %s", response.Body.String())
+	}
+}
+
+// Given 单容器形态。
+// When 绕过前端直接调用启动接口。
+// Then 拒绝、不排队：返回 409 + upgrade.updaterUnavailable 语义，任务引擎里没有升级任务被触发。
+func TestStartAppUpgrade_refusesNonComposeShape(t *testing.T) {
+	h, private, engine := setupAppUpgradeHandlerTest(t)
+	serveAppUpgradeCloud(t, h, private, "v2.5.0")
+	if err := os.Remove(appupgrade.GuardianHeartbeatPath(filepath.Join(h.cfg.DataDir, "app-upgrades"))); err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	router.POST("/upgrade/preflight", h.PreflightAppUpgrade)
+	router.POST("/upgrade", h.StartAppUpgrade)
+
+	preflight := httptest.NewRecorder()
+	router.ServeHTTP(preflight, httptest.NewRequest(http.MethodPost, "/upgrade/preflight", nil))
+	// 预检返回的是「不 Ready 的报告」而不是故障。
+	var preflightEnvelope models.APIResponse
+	if err := json.Unmarshal(preflight.Body.Bytes(), &preflightEnvelope); err != nil {
+		t.Fatal(err)
+	}
+	report, ok := preflightEnvelope.Data.(map[string]any)
+	if !ok {
+		t.Fatalf("preflight envelope data must be an object: %s", preflight.Body.String())
+	}
+	if preflight.Code != http.StatusOK || report["ready"] != false || report["preflight_token"] != "" {
+		t.Fatalf("non-compose preflight must be a non-ready report without a token: %d %s", preflight.Code, preflight.Body.String())
+	}
+	if !strings.Contains(preflight.Body.String(), `"upgrade.checkRuntimeShape"`) {
+		t.Fatalf("non-compose preflight must name the runtime-shape check: %s", preflight.Body.String())
+	}
+
+	// 直接拿一个伪造 token 调启动接口：形态门必须先于一切落盘。
+	start := httptest.NewRecorder()
+	router.ServeHTTP(start, httptest.NewRequest(http.MethodPost, "/upgrade", strings.NewReader(`{"preflight_token":"forged"}`)))
+	if start.Code == http.StatusOK {
+		t.Fatalf("non-compose start must not succeed: %s", start.Body.String())
+	}
+	if strings.Contains(start.Body.String(), `"helper_required":true`) {
+		t.Fatalf("non-compose start must not queue a plan: %s", start.Body.String())
+	}
+	if run := engine.LatestRun(services.AppUpgradeTaskID); run != nil {
+		t.Fatalf("non-compose start must not trigger the upgrade task: %+v", run)
 	}
 }

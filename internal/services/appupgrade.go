@@ -119,3 +119,14 @@ func AppUpgradeErrorKey(err error) string {
 		return "upgrade.unavailable"
 	}
 }
+
+// AppUpgradeRuntimeShape 返回当前节点的运行形态标识（compose / non-compose /
+// unknown，见 appupgrade.DetectRuntimeShape）。服务未装配时按 non-compose 处理
+// （最保守：不排队）。
+func AppUpgradeRuntimeShape() string {
+	service := CurrentAppUpgradeService()
+	if service == nil {
+		return appupgrade.ShapeNonCompose
+	}
+	return service.RuntimeShape()
+}

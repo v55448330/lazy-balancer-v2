@@ -1,5 +1,8 @@
-// lazy-balancer-updater is a one-shot host helper. It accepts only a plan file
-// and a host-held trust root; there is no listener or arbitrary image/command API.
+// lazy-balancer-updater is a host helper with two verbs. `apply` is the one-shot
+// executor of a signed plan. `watch` is the compose guardian loop: it writes a
+// heartbeat, picks up plans awaiting an updater, and runs `apply` for each. Both
+// accept only plan files under the shared upgrade root and a host-held trust
+// root; there is no listener or arbitrary image/command API.
 package main
 
 import (
@@ -21,6 +24,11 @@ func main() {
 }
 
 func run(args []string, publicKey string, stdout, stderr io.Writer) int {
+	if len(args) >= 1 && args[0] == "watch" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runWatchArgs(args[1:], publicKey, ctx, stdout, stderr)
+	}
 	if len(args) != 1 && (len(args) < 1 || args[0] != "apply") {
 		fmt.Fprintln(stderr, "usage: lazy-balancer-updater apply --request /path/to/request.json")
 		return 2

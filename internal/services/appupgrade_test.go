@@ -5,9 +5,11 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"lazy-balancer-v2/internal/lazysoftsig"
 	"lazy-balancer-v2/internal/services/appupgrade"
@@ -23,9 +25,25 @@ func configureAppUpgradeForTest(t *testing.T, private ed25519.PrivateKey) *appup
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 运行形态门（2026-12-20 用户裁定）：这些用例验证任务交接与一次性生命周期，
+	// 前提是 compose 形态（守护心跳新鲜）；形态本身由 appupgrade 包专测。
+	// 心跳路径经 GuardianHeartbeatPath 单源拼，夹具不得各自拼接。
+	writeAppUpgradeHeartbeatForTest(t, service.Root())
 	SetAppUpgradeService(service)
 	t.Cleanup(func() { SetAppUpgradeService(nil) })
 	return service
+}
+
+// writeAppUpgradeHeartbeatForTest 在升级服务根目录写入新鲜守护心跳（compose 前提）。
+func writeAppUpgradeHeartbeatForTest(t *testing.T, upgradeRoot string) {
+	t.Helper()
+	path := appupgrade.GuardianHeartbeatPath(upgradeRoot)
+	if err := os.MkdirAll(upgradeRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(time.Now().UTC().Format(time.RFC3339Nano)), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAppUpgradeCandidate_requiresSignedNewerRelease(t *testing.T) {

@@ -195,7 +195,11 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go build -trimpath -ldflags="-s -w" -o lazy-balancer && \
     go version -m lazy-balancer | tee /tmp/backend-mods.txt && \
     grep -q 'go1.27.5' /tmp/backend-mods.txt && \
-    grep -q 'lazybalancerpro' /tmp/backend-mods.txt || { echo ">>> 后端二进制缺少 Go 版本或 Pro Provider" >&2; exit 1; }
+    grep -q 'lazybalancerpro' /tmp/backend-mods.txt || { echo ">>> 后端二进制缺少 Go 版本或 Pro Provider" >&2; exit 1; } && \
+    CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-$(go env GOARCH)}" \
+    go build -trimpath -ldflags="-s -w" -o lazy-balancer-updater lazy-balancer-v2/cmd/updater && \
+    go version -m lazy-balancer-updater | tee /tmp/updater-mods.txt && \
+    grep -q 'go1.27.5' /tmp/updater-mods.txt || { echo ">>> 更新器二进制缺少 Go 版本" >&2; exit 1; }
 
 # Final image
 FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
@@ -337,6 +341,9 @@ ENV APP_VERSION=${VERSION}
 # 以下各层只随各自产物变化：CRS/xdb 层已在上方固化，不受影响。
 COPY --from=xcaddy-builder /app/caddy /usr/local/bin/caddy
 COPY --from=backend /app/cmd/server/lazy-balancer /usr/local/bin/lazy-balancer
+# 更新器：compose 守护容器的入口（lazy-balancer-updater watch）。只认签名清单与
+# 白名单容器名，无监听、无任意镜像/命令接口；一次性 apply 与守护 watch 同一二进制。
+COPY --from=backend /app/cmd/server/lazy-balancer-updater /usr/local/bin/lazy-balancer-updater
 COPY web/dist /app/ui
 # Apache-2.0 §4(a)：随分发（镜像）提供许可证副本。
 COPY LICENSE /app/LICENSE

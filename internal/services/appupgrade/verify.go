@@ -103,3 +103,7 @@ func parseVersion(raw string) ([3]int, string, bool) {
 	}
 	return numbers, pre, true
 }
+
+// ValidPlanID 报告 id 是否为 CreatePlan 产出的计划 id 形态（32 位小写十六进制）。
+// 写入（current）、读取（ReadStatus）与守护容器接手（claimable）三处共用同一判据。
+func ValidPlanID(id string) bool { return planIDPattern.MatchString(id) }

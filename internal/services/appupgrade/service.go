@@ -59,6 +59,12 @@ func (s *Service) Preflight(manifest Manifest) (Preflight, error) {
 	defer s.mu.Unlock()
 	report, err := s.preflightLocked(manifest)
 	if err != nil {
+		// 形态不满足是「不可升级的报告」而非服务端故障：返回不 Ready 的报告
+		//（含 upgrade.checkRuntimeShape=failed），不签发 token。
+		var uerr *Error
+		if errors.As(err, &uerr) && uerr.Key == ErrorUpdaterUnavailable && !CanAutoUpgrade(report.RuntimeShape) {
+			return report, nil
+		}
 		return report, err
 	}
 	tokenBytes := make([]byte, 32)
@@ -105,6 +111,21 @@ func (s *Service) preflightLocked(manifest Manifest) (Preflight, error) {
 	}
 	if activeStatus(status) {
 		return report, errorf(ErrorUpgradeActive, nil)
+	}
+	// 运行形态门（2026-12-20 用户裁定）：自动升级只在 compose 形态（有守护容器
+	// 接手）下可用；单容器/守护未启用只提示、不排队——排了也只会永远停在
+	// awaiting_updater。非 compose 时追加失败 check 并返回 ErrorUpdaterUnavailable：
+	// Preflight 把它呈现为「不 Ready + 失败项」的报告（用户看到原因），
+	// CreatePlan 把它当拒绝（不落盘）。
+	shape := DetectRuntimeShape(s.root, time.Now())
+	shapeStatus := "passed"
+	if !CanAutoUpgrade(shape) {
+		shapeStatus = "failed"
+	}
+	report.RuntimeShape = shape
+	report.Checks = append(report.Checks, Check{Key: "upgrade.checkRuntimeShape", Status: shapeStatus})
+	if !CanAutoUpgrade(shape) {
+		return report, errorf(ErrorUpdaterUnavailable, nil)
 	}
 	report.Checks = append(report.Checks,
 		Check{Key: "upgrade.checkSignedManifest", Status: "passed"},
@@ -348,4 +369,9 @@ func writeAtomic(path string, content []byte) error {
 		return err
 	}
 	return atomicfile.WriteAtomic(path, content, 0o600)
+}
+
+// RuntimeShape 按本服务数据目录里的守护心跳判定运行形态（见 DetectRuntimeShape）。
+func (s *Service) RuntimeShape() string {
+	return DetectRuntimeShape(s.root, time.Now())
 }

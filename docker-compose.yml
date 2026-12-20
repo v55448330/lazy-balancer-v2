@@ -87,6 +87,39 @@ services:
     # 下线程数可达数百，Docker 默认值偏紧；配额打满时容器内无法 fork。
     pids_limit: 4096
 
+  # 应用升级守护容器（2026-12-20 用户裁定）：compose 形态下由它接手签名应用升级。
+  # 同一镜像、只跑 lazy-balancer-updater watch：每 10s 写一次心跳到共享数据卷
+  #（主容器据心跳判定「compose 形态、可自动升级」），发现等更新器的升级计划就执行
+  # 一次 apply（拉签名摘要→重建主容器→健康门→失败回滚；维护页期间接管 8000）。
+  # 特权面刻意收窄：只挂 Docker socket 与共享数据卷，无网络、根文件系统只读、
+  # 丢弃全部 capabilities、禁止提权；更新器只认签名清单与白名单容器名
+  #（lazy-balancer），无监听、无任意镜像/命令接口。
+  # 单容器（docker run）部署没有本服务：面板只提示、不排队。
+  lazy-balancer-updater:
+    image: v55448330/lazy-balancer-v2:v2.5.1-beta
+    logging: *common-logging
+    container_name: lazy-balancer-updater
+    entrypoint: ["/usr/local/bin/lazy-balancer-updater", "watch", "--root", "/app/data/app-upgrades"]
+    network_mode: none
+    volumes:
+      - lb-data:/app/data # 与主容器同一命名卷：读 request/current，写 status 与心跳
+      - /var/run/docker.sock:/var/run/docker.sock # 重建主容器的唯一 Docker 通道
+    environment:
+      # 信任根与主容器同源：.env 可覆盖，缺省回落镜像内置的官方根公钥。
+      - LAZYSOFT_PUBLIC_KEY=${LAZYSOFT_PUBLIC_KEY:-h/Y9J+3i0zjbe2z7iDOChzVsanPi2O2huvYvX5SCI8M=}
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+      - /run/lock:size=1m,noexec,nosuid # 宿主锁（跨进程互斥）落在这里
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      - lazy-balancer
+
   # 从节点测试实例：bridge 网络，仅将容器 8000 映射到宿主机 8001，避免与主节点(host 网络)端口冲突
   # 注册主节点地址时填 http://host.docker.internal:8000——下方 extra_hosts 把该主机名
   # 解析到宿主网关，Linux 宿主（本文件唯一支持的平台）同样可达，不再依赖 Docker

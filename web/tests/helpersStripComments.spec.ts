@@ -265,6 +265,9 @@ test('脚本存在性断言文件禁止裸 source()/repoSource() 回流', () => 
     'securityStagesPure.spec.ts',
     // 面板边界 marker 是 HTML 注释：先在 raw 上切片、再剥注释做代码断言。
     'panelUiWiring.spec.ts',
+    // DS-UP-2：裸 source 只用于读 zh/en 词条文件（形态文案 zh/en 成对、
+    // 「无法判定」只属于 unknown 态）；组件/API 的存在性断言一律走 code()。
+    'appUpgradePanel.spec.ts',
     // 注释文案钉（断言对象是过时注释本身，剥注释后无法判定）。
     'viewStateContracts.spec.ts',
     // 注释文案钉（负钉排查改 raw）：断言对象是过时注释承诺本身

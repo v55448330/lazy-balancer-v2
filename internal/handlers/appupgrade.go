@@ -46,9 +46,13 @@ func (h *Handlers) GetAppUpgrade(c *gin.Context) {
 	if status.Events == nil {
 		status.Events = []appupgrade.StatusEvent{}
 	}
+	// 运行形态（2026-12-20 用户裁定）：前端在用户点预检之前就能据此说明能否自动
+	// 升级——单容器形态只提示、不排队。标识语言无关，一经发布不得改。
+	shape := services.AppUpgradeRuntimeShape()
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"release": services.LatestReleaseInfo(), "status": status,
 		"task_id": services.AppUpgradeTaskID, "downtime_notice_key": "upgrade.downtimeNotice",
+		"runtime_shape": shape, "auto_upgrade_allowed": appupgrade.CanAutoUpgrade(shape),
 	}})
 }
 

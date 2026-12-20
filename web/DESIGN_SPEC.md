@@ -2294,7 +2294,7 @@ CDP 前后数值见交付报告。
 - **DS-BT-11 同一操作行的提示框包裹整行一致**。禁用按钮外包 `el-tooltip` 时会多一层带行盒富余高度的容器（约 1px）；同一操作行（class 含 `actions` 的容器、卡头 `#actions` 插槽）不得混排「包裹的按钮」与「未包裹的按钮」——整行都包或都不包；同一按钮的启用/禁用两态也用同一个包裹（禁用时才出现提示）。守卫：`tests/dsControls.spec.ts`。
 - **DS-UP-1 升级状态行与检查升级的结论口径**。「版本与升级」卡片只有两行：当前版本 + 升级状态；升级状态仅在有事可说时出现（任务在途或已有结果、云端已验证清单提示有新版本），形如「状态标签 · 目标版本 x · 时间」，空闲且无新版本时不占行。检查升级先读官网版本目录；目录读不到时无论云端给出什么结论，提示都必须说明这一点；云端回「无新版本」不按失败报；稳定键从信封 `data.error_key` 读取；云服务关闭时不做签名预检，直接说明在线升级不可用。守卫：`tests/appUpgradePanel.spec.ts`。
 
-## 27.55 授权弹框等宽、向导去分隔线、关闭云服务状态词与共享授权文案（2026-12-20 用户裁定）
+- **DS-UP-2 升级入口按运行形态分叉**（2026-12-20 用户裁定）。在线升级只在 compose 形态（有守护容器接手）下可用；单容器（`docker run`）形态只提示、不排队。后端在升级状态里返回语言无关的形态标识 `runtime_shape`（`compose` / `non-compose` / `unknown`，一经发布不得改）与 `auto_upgrade_allowed`，前端只按标识映射：`compose` 形态**不显示**手工更新器命令（守护容器会自动接手，状态行自然推进）；`non-compose` / `unknown` 形态在升级摘要下方以 `FormNote block` 说明当前部署方式不支持自动升级（`unknown` 用「无法判定」措辞），**保留手工命令作为唯一路径**，「检查升级」按钮禁用并说明原因；三态文案 zh/en 成对（`app.settings.appUpgrade.shape.*`），不得把后端中文或 HTTP 状态当判断条件（I18N.md §0）。守卫：`tests/appUpgradePanel.spec.ts`。## 27.55 授权弹框等宽、向导去分隔线、关闭云服务状态词与共享授权文案（2026-12-20 用户裁定）
 
 - **DS-DG-18 授权弹框两栏等宽**。`license-dialog-layout` 的两栏为 `minmax(280px, 1fr) minmax(0, 1fr)`（取代 `0.85fr : 1.15fr`），与设置页双栏同口径（DS-P-13）；右栏能力目录的说明与状态标签之间不再留大段空白。守卫：`tests/licenseSettings.spec.ts`。
 - **DS-DG-19 策略向导各步骤不画分区分隔线**。本条取代 DS-DG-8 在向导步骤内的适用与 §27.30 COR-7 的「区域之间分隔线」：CC 防护、标准响应头、阶段 1（访问控制 ↔ 区域控制）等所有步骤的分区之间不再放 `.dlg-region-divider` / `.settings-region-divider`，分区靠 `DialogSectionHeader` 与标题上间距（全局 `--form-section-title-gap`）分界；分隔线连上下间距每条约 49px，不再占用弹框高度。`.dlg-region-divider` 仍是弹框分区分隔线的单源，保留给授权弹框等非向导弹框；`.settings-region-divider` 已无消费方，定义删除。「豁免路径」作为「触发后动作」分区的最后一个字段。守卫：`tests/wizardNoDividers.spec.ts`、`tests/dsCorrections12.spec.ts` COR-7。

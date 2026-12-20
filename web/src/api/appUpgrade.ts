@@ -35,11 +35,16 @@ export interface AppUpgradeStatus {
   events: AppUpgradeStatusEvent[]
 }
 
+/** 运行形态（后端语言无关标识，一经发布不得改）：compose=有守护容器接手，可自动升级。 */
+export type AppUpgradeRuntimeShape = 'compose' | 'non-compose' | 'unknown'
+
 export interface AppUpgradeOverview {
   release: AppUpgradeRelease
   status: AppUpgradeStatus
   task_id: string
   downtime_notice_key: string
+  runtime_shape: AppUpgradeRuntimeShape
+  auto_upgrade_allowed: boolean
 }
 
 export interface AppUpgradeCheck {

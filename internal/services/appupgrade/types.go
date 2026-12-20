@@ -131,6 +131,9 @@ type Preflight struct {
 	ImageRef          string  `json:"image_ref"`
 	ImageDigest       string  `json:"image_digest"`
 	DowntimeNoticeKey string  `json:"downtime_notice_key"`
+	// RuntimeShape 运行形态标识（compose / non-compose / unknown）：前端按它选
+	// 词条解释为何不能自动升级。语言无关，一经发布不得改。
+	RuntimeShape string `json:"runtime_shape"`
 }
 
 type Config struct {
