@@ -100,6 +100,17 @@ services:
     logging: *common-logging
     container_name: lazy-balancer-updater
     entrypoint: ["/usr/local/bin/lazy-balancer-updater", "watch", "--root", "/app/data/app-upgrades"]
+    # 守护容器不提供面板 HTTP 口，不能继承镜像 HEALTHCHECK（那是主应用的探针，
+    # 在这里恒失败：守护进程心跳正常，docker ps 却永久 unhealthy）。探针是 updater
+    # 自带的 healthcheck 子命令（exec 形式、零 shell，与主应用同一约定），判定与
+    # 主容器判运行形态同源：watch 写的这枚心跳是否新鲜——不新鲜即「主容器即将
+    # 失去自动升级」的先兆。守护循环启动首轮即写心跳，不需要主应用的冷启动宽限。
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/lazy-balancer-updater", "healthcheck", "--root", "/app/data/app-upgrades"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     network_mode: none
     volumes:
       - lb-data:/app/data # 与主容器同一命名卷：读 request/current，写 status 与心跳

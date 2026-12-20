@@ -45,6 +45,44 @@ const guardianHeartbeatStaleAfter = 90 * time.Second
 // 文件不能把自己变成 compose）。
 const guardianHeartbeatFutureSlack = 30 * time.Second
 
+// 守护心跳的判定结果。主容器判运行形态（DetectRuntimeShape）与守护容器的
+// HEALTHCHECK 探针（lazy-balancer-updater healthcheck）共用 GuardianHeartbeatState
+// 这一个函数：探针说健康 ⇔ 主容器会判成 compose，阈值只有一份。
+const (
+	// HeartbeatFresh 心跳在有效窗口内。
+	HeartbeatFresh = "fresh"
+	// HeartbeatMissing 心跳文件不存在或读不到。
+	HeartbeatMissing = "missing"
+	// HeartbeatUnparseable 心跳内容不是合法时间戳。
+	HeartbeatUnparseable = "unparseable"
+	// HeartbeatStale 心跳早于 now-stale：守护容器已停或挂住。
+	HeartbeatStale = "stale"
+	// HeartbeatFuture 心跳晚于 now+slack：远未来时间戳不采信。
+	HeartbeatFuture = "future"
+)
+
+// GuardianHeartbeatState 读升级服务根目录下的守护心跳，返回判定与心跳年龄
+// （心跳时间戳领先本地时钟时为负；读不到或无法解析时为 0）。任何读取/解析
+// 问题都不 panic。
+func GuardianHeartbeatState(upgradeRoot string, now time.Time) (state string, age time.Duration) {
+	raw, err := os.ReadFile(GuardianHeartbeatPath(upgradeRoot))
+	if err != nil {
+		return HeartbeatMissing, 0
+	}
+	at, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(raw)))
+	if err != nil {
+		return HeartbeatUnparseable, 0
+	}
+	age = now.Sub(at)
+	switch {
+	case age > guardianHeartbeatStaleAfter:
+		return HeartbeatStale, age
+	case -age > guardianHeartbeatFutureSlack:
+		return HeartbeatFuture, age
+	}
+	return HeartbeatFresh, age
+}
+
 // DetectRuntimeShape 按升级服务根目录（DataDir/app-upgrades）里的守护心跳判定
 // 运行形态（见类型常量注释）：
 //   - 文件不存在（含数据目录不存在）⇒ non-compose；
@@ -55,19 +93,14 @@ const guardianHeartbeatFutureSlack = 30 * time.Second
 //
 // now 由调用方传入便于测试；任何读取/解析问题都不 panic。
 func DetectRuntimeShape(dataDir string, now time.Time) string {
-	raw, err := os.ReadFile(GuardianHeartbeatPath(dataDir))
-	if err != nil {
-		return ShapeNonCompose
-	}
-	at, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(raw)))
-	if err != nil {
+	switch state, _ := GuardianHeartbeatState(dataDir, now); state {
+	case HeartbeatFresh:
+		return ShapeCompose
+	case HeartbeatUnparseable:
 		return ShapeUnknown
-	}
-	age := now.Sub(at)
-	if age > guardianHeartbeatStaleAfter || -age > guardianHeartbeatFutureSlack {
+	default:
 		return ShapeNonCompose
 	}
-	return ShapeCompose
 }
 
 // CanAutoUpgrade 报告该形态下是否允许把升级排进队列。
