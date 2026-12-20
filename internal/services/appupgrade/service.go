@@ -299,8 +299,11 @@ func (s *Service) statusLocked() (Status, error) {
 	return ReadStatus(filepath.Join(s.root, "jobs", id))
 }
 
-func (s *Service) currentIDLocked() (string, error) {
-	raw, err := os.ReadFile(filepath.Join(s.root, "current"))
+func (s *Service) currentIDLocked() (string, error) { return readCurrentID(s.root) }
+
+// readCurrentID 读取升级服务根目录里「当前升级」的计划编号；没有记录时返回空串。
+func readCurrentID(root string) (string, error) {
+	raw, err := os.ReadFile(filepath.Join(root, "current"))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
@@ -312,6 +315,17 @@ func (s *Service) currentIDLocked() (string, error) {
 		return "", errorf(ErrorStorage, nil)
 	}
 	return id, nil
+}
+
+// ReadCurrentStatus 读取升级服务根目录下当前（最近一次）升级的状态；没有记录时返回零值。
+// 不需要 Service 实例：节点上报这类只读面在面板从未初始化升级服务时（从节点从不打开
+// 自己的升级页）也要能读到真实状态。
+func ReadCurrentStatus(root string) (Status, error) {
+	id, err := readCurrentID(root)
+	if err != nil || id == "" {
+		return Status{}, err
+	}
+	return ReadStatus(filepath.Join(root, "jobs", id))
 }
 
 func (s *Service) writeTransitionLocked(status Status, errorKey string) error {
