@@ -6,7 +6,7 @@
     @update:model-value="emit('update:modelValue', $event)"
   >
     <template #header>
-      <DialogHeader :icon="RefreshRight" :title="t('app.settings.basic.update.title')" :subtitle="t('app.settings.basic.update.subtitle')" />
+      <DialogHeader :icon="RefreshRight" :title="t('app.settings.basic.update.title')" :subtitle="headerSubtitle" />
     </template>
     <!-- 正式版在前、测试版在后，各至多一条（后端已按「比当前版本新」筛过）。
          说明文字一律插值渲染（textContent，禁 v-html）。 -->
@@ -89,7 +89,9 @@ const props = withDefaults(defineProps<{
   /** 目标节点有升级在途：升级按钮禁用。 */
   active?: boolean
   starting?: boolean
-}>(), { disabled: false, active: false, starting: false })
+  /** 弹框说的对象（主节点替某个从节点升级时是「节点名 · 访问地址」）；节点自身升级不带。 */
+  subject?: string
+}>(), { disabled: false, active: false, starting: false, subject: '' })
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'start', option: AppUpgradeReleaseOption): void
@@ -97,6 +99,8 @@ const emit = defineEmits<{
 
 const { t, te } = useI18n()
 const activeTab = ref('stable')
+const subtitle = t('app.settings.basic.update.subtitle')
+const headerSubtitle = computed(() => props.subject ? `${props.subject} · ${subtitle}` : subtitle)
 
 // 正式版在前、测试版在后（后端已按此顺序返回；这里不依赖对方的顺序）。
 const orderedOptions = computed(() => [...props.options].sort((a, b) => (a.channel === b.channel ? 0 : a.channel === 'stable' ? -1 : 1)))

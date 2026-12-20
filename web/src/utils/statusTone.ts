@@ -13,6 +13,7 @@
 // 各写一套。
 
 import type { CertJobStatus } from '../types/index.ts'
+import type { ClusterNodeUpgradeActivity } from './clusterNodeUpgrade.ts'
 import { actionTagType } from './auditActionTone.ts'
 import { hasOwn } from './hasOwn.ts'
 import { suggestionBand } from './autobanStatus.ts'
@@ -262,6 +263,12 @@ export const upgradeActivityTone = (state: string): Tone => stateTone(state)
 
 /** 发布通道标签：测试版 = warning，正式版 = success（检查升级弹框的页签标签单源）。 */
 export const releaseChannelTone = (channel: string | null | undefined): Tone => (channel === 'beta' ? 'warning' : 'success')
+
+/** 节点列表里从节点升级状态的标签色（DS-UP-4）：在途 = warning；失败 / 已回滚 = danger；已取消 = info。 */
+export const clusterNodeUpgradeTone = (activity: ClusterNodeUpgradeActivity | null): Tone => {
+  if (!activity) return 'info'
+  return activity.kind === 'active' ? 'warning' : activity.kind === 'canceled' ? 'info' : 'danger'
+}
 
 /** 拦截页内容类型：html=primary、json=success、xml=warning、其余 info。 */
 export const contentTypeTone = (ct?: string): Tone => {

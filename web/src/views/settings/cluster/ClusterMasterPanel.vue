@@ -100,6 +100,20 @@
           </div>
         </template>
       </el-table-column>
+      <!-- 应用版本（DS-UP-4）：从节点上报的应用版本，与配置版本（集群同步的版本号）不是一回事。
+           升级在途或未成功时在版本旁给出状态标签，悬停是目标版本、阶段（或原因）与时间；
+           空闲与已完成不占标签——版本号本身已说明结果。 -->
+      <el-table-column :label="t('common.app.views.cluster.colAppVersion')" min-width="210">
+        <template #default="{ row }">
+          <el-tooltip v-if="upgradeActivityOf(row as ClusterNodeWithSyncError)" :show-after="200" :content="upgradeActivityTipOf(row as ClusterNodeWithSyncError)" placement="top">
+            <div class="version-cell version-cell-wrap">
+              <span class="version-nums">{{ (row as ClusterNodeWithSyncError).health?.lb_version || '—' }}</span>
+              <StatusTag :tone="clusterNodeUpgradeTone(upgradeActivityOf(row as ClusterNodeWithSyncError))">{{ upgradeActivityLabelOf(row as ClusterNodeWithSyncError) }}</StatusTag>
+            </div>
+          </el-tooltip>
+          <span v-else class="version-nums">{{ (row as ClusterNodeWithSyncError).health?.lb_version || '—' }}</span>
+        </template>
+      </el-table-column>
       <el-table-column v-if="showHealthColumn" :label="t('common.app.views.cluster.colHealth')" width="90">
         <template #default="{ row }">
           <el-tooltip :show-after="200" v-if="row.health" :content="healthSummary(row.health)" placement="top">
@@ -113,7 +127,7 @@
       <el-table-column v-if="showLastSeenColumn" :label="t('common.app.views.cluster.colLastSeen')" class-name="is-time" width="176">
         <template #default="{ row }">{{ formatDate(row.last_seen) || '-' }}</template>
       </el-table-column>
-      <el-table-column :label="t('common.app.views.cluster.colActions')" width="300" :fixed="operationColumnFixed">
+      <el-table-column :label="t('common.app.views.cluster.colActions')" :width="operationColumnWidth" :fixed="operationColumnFixed">
         <template #default="{ row }">
           <template v-if="row.status === 'pending' || !row.is_approved">
             <div class="row-actions">
@@ -126,6 +140,7 @@
               <el-button v-if="!readOnly" link type="primary" size="small" @click="$emit('edit-config', row as ClusterNodeWithSyncError)">{{ t('common.app.views.cluster.configure') }}</el-button>
               <el-button v-if="!readOnly" link type="primary" size="small" :loading="loginNodeId === row.id" :disabled="row.status !== 'online' || loginNodeId !== null" @click="$emit('login', row as ClusterNodeWithSyncError)">{{ t('common.app.views.cluster.login') }}</el-button>
               <el-button v-if="!readOnly && row.status === 'online'" link type="warning" size="small" @click="$emit('service-control', row as ClusterNodeWithSyncError)">{{ t('common.app.views.cluster.service') }}</el-button>
+              <el-button v-if="!readOnly && row.status === 'online'" link type="primary" size="small" :loading="upgradeBusyId === row.id" :disabled="upgradeBusyId !== null" @click="$emit('upgrade', row as ClusterNodeWithSyncError)">{{ t('common.app.views.cluster.upgrade') }}</el-button>
               <el-button link type="danger" size="small" :loading="pendingNodeId === row.id" :disabled="readOnly || pendingNodeId !== null" @click="$emit('remove', row as ClusterNodeWithSyncError)">{{ t('common.app.views.cluster.remove') }}</el-button>
             </div>
           </template>
@@ -143,17 +158,19 @@ import { computed } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { formatDate } from '@/utils/date'
+import { appUpgradeStageLabel } from '@/utils/appUpgradeStageLabel'
 import { CLUSTER_SYNC_SWITCHES } from '@/utils/clusterSyncSwitches'
+import { clusterNodeUpgradeActivity, type ClusterNodeUpgradeActivityKind } from '@/utils/clusterNodeUpgrade'
 import { popperViewportSafe } from '@/utils/popper'
 import { List, Setting } from '@element-plus/icons-vue'
 import FieldHelpIcon from '@/components/common/FieldHelpIcon.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import type { ClusterHealth, ClusterNode, ClusterNodeStatus, ClusterNodeWithSyncError, ClusterStatus } from '@/types'
 import StatusTag from '@/components/common/StatusTag.vue'
-import { clusterNodeTone, successOrDangerTone } from '@/utils/statusTone'
+import { clusterNodeTone, clusterNodeUpgradeTone, successOrDangerTone } from '@/utils/statusTone'
 
 // 面板文案走 i18n(批次 D cluster 域,common.app.views.cluster.*)。
-const { t } = useI18n()
+const { t, te, locale } = useI18n()
 
 const props = defineProps<{
   settingsOnly?: boolean
@@ -164,6 +181,8 @@ const props = defineProps<{
   readonly settingsLoading: boolean
   readonly pendingNodeId: number | null
   readonly loginNodeId: number | null
+  /** 正在替它检查升级的节点（行内「升级版本」在途）：与其它行内操作互斥。 */
+  readonly upgradeNodeId?: number | null
   readonly readOnly: boolean
   readonly slaveLimitReached?: boolean
   readonly slaveLimit?: number
@@ -177,11 +196,15 @@ const emit = defineEmits<{
   (event: 'remove', node: ClusterNode): void
   (event: 'login', node: ClusterNode): void
   (event: 'service-control', node: ClusterNode): void
+  (event: 'upgrade', node: ClusterNode): void
   (event: 'edit-config', node: ClusterNode): void
 }>()
 
 const { width: viewportWidth } = useWindowSize()
+const upgradeBusyId = computed<number | null>(() => props.upgradeNodeId ?? null)
 const operationColumnFixed = computed<'right' | false>(() => viewportWidth.value > 1440 ? 'right' : false)
+// 五个行内操作（配置 / 登录 / 服务 / 升级版本 / 删除）按语言取内容预算：英文更长，不得折行或出省略号。
+const operationColumnWidth = computed(() => locale.value === 'en' ? 320 : 300)
 // 窄屏优先保留业务列，隐藏健康/最后上报，避免水平滚动。
 const showHealthColumn = computed(() => viewportWidth.value >= 1380)
 const showLastSeenColumn = computed(() => viewportWidth.value >= 1580)
@@ -242,6 +265,37 @@ const offlineDuration = (lastSeen: string | null | undefined): string => {
 }
 
 const laggingSectionCount = (node: ClusterNodeWithSyncError): number => node.section_sync?.filter(section => !section.synced).length ?? 0
+
+// 升级动态（DS-UP-4）：从节点上报的升级状态先归类（utils/clusterNodeUpgrade），再按归类取词条——
+// 在途给目标版本、阶段与时间；未成功给目标版本与原因（原因优先取持久化的稳定键）。
+const upgradeActivityOf = (node: ClusterNodeWithSyncError) => clusterNodeUpgradeActivity(node.health?.app_upgrade)
+function upgradeActivityLabelKey(kind: ClusterNodeUpgradeActivityKind): string {
+  switch (kind) {
+    case 'active': return 'upgradeActivity'
+    case 'failed': return 'upgradeFailed'
+    case 'rolledBack': return 'upgradeRolledBack'
+    case 'canceled': return 'upgradeCanceled'
+  }
+}
+const upgradeActivityLabelOf = (node: ClusterNodeWithSyncError): string => {
+  const activity = upgradeActivityOf(node)
+  return activity ? t(`common.app.views.cluster.${upgradeActivityLabelKey(activity.kind)}`) : ''
+}
+const upgradeActivityTipOf = (node: ClusterNodeWithSyncError): string => {
+  const activity = upgradeActivityOf(node)
+  if (!activity) return ''
+  if (activity.kind === 'active') {
+    return t('common.app.views.cluster.upgradeActivityTip', {
+      version: activity.targetVersion || '—',
+      stage: appUpgradeStageLabel(activity.stage, t, te),
+      time: activity.updatedAt ? formatDate(activity.updatedAt) : '—',
+    })
+  }
+  return t('common.app.views.cluster.upgradeFailedTip', {
+    version: activity.targetVersion || '—',
+    reason: appUpgradeStageLabel(activity.errorKey || activity.stage, t, te),
+  })
+}
 
 
 const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => {

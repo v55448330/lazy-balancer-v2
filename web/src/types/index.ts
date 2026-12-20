@@ -297,6 +297,20 @@ export interface ClusterHealth {
   readonly ip2region_version?: string
   readonly threat_version?: string
   readonly crawler_version?: string
+  /** 从节点上报的应用版本；与配置版本（集群同步的版本号）不是一回事。 */
+  readonly lb_version?: string
+  /** 从节点随每轮上报带回的本机应用升级状态；旧版从节点不带这个字段。 */
+  readonly app_upgrade?: ClusterNodeAppUpgrade
+}
+
+/** 从节点上报的本机应用升级状态（语言无关标识；运行形态值域同 api/appUpgrade 的 AppUpgradeRuntimeShape）。 */
+export interface ClusterNodeAppUpgrade {
+  readonly runtime_shape?: string
+  readonly state?: string
+  readonly stage?: string
+  readonly target_version?: string
+  readonly updated_at?: string
+  readonly error_key?: string
 }
 
 interface ClusterSectionSync {

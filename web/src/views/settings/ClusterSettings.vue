@@ -59,6 +59,7 @@
       :settings-loading="clusterSettingsSaving"
       :pending-node-id="pendingNodeId"
       :login-node-id="loginNodeId"
+      :upgrade-node-id="upgradeBusyId"
       :read-only="isReadOnlyProp"
       :slave-limit-reached="slaveLimitReached"
       :slave-limit="status?.slave_limit"
@@ -69,6 +70,7 @@
       @remove="removeNode"
       @login="loginNode"
       @service-control="openServiceControlDialog"
+      @upgrade="openNodeUpgrade"
       @edit-config="openNodeConfigDialog"
     />
 
@@ -173,12 +175,27 @@
         </el-button>
       </template>
     </el-dialog>
+    <!-- 从节点「升级版本」（DS-UP-4）：复用版本与升级的同一个弹框；检查、启动都经主节点接口，
+         进度来自从节点的例行上报（节点列表 15 秒轮询），这里不另起轮询。 -->
+    <UpgradeOptionsDialog
+      v-model="upgradeDialogVisible"
+      :options="upgradeOptions"
+      :subject="upgradeSubject"
+      :disabled="isReadOnlyProp"
+      :active="upgradeActive"
+      :starting="upgradeStarting"
+      @start="startNodeUpgrade"
+    />
    </div>
  </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { appUpgradeErrorKey, checkClusterNodeUpgrade, startClusterNodeUpgrade, type AppUpgradeReleaseOption } from '@/api/appUpgrade'
+import UpgradeOptionsDialog from '@/components/settings/UpgradeOptionsDialog.vue'
+import { appUpgradeStageLabel } from '@/utils/appUpgradeStageLabel'
+import { apiMessageText } from '@/utils/apiMessage'
 import { CopyDocument, Key, Monitor, RefreshRight, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
@@ -208,7 +225,7 @@ import ClusterStatusCard from './cluster/ClusterStatusCard.vue'
 import { usePollingTask } from '@/composables/usePollingTask'
 import { usePollingErrorState } from '@/composables/usePollingErrorState'
 
-const { t } = useI18n()
+const { t, te, locale } = useI18n()
 import { activateOnce } from '@/utils/keyboardActivate'
 import { hasOwn } from '@/utils/hasOwn'
 import { nextRadioValue, rovingTabindex } from '@/utils/rovingRadio'
@@ -261,6 +278,61 @@ const registrationRequest = ref(0)
 const registrationSucceeded = ref(0)
 const tokenDialogVisible = ref(false)
 
+// 从节点「升级版本」（DS-UP-4）：弹框宿主在本页——行内操作只发事件；检查与启动都经主节点接口，
+// 签名清单不出现在浏览器与主节点之间（主节点取自官网目录并随工单交给从节点）。
+const upgradeBusyId = ref<number | null>(null)
+const upgradeDialogVisible = ref(false)
+const upgradeOptions = ref<AppUpgradeReleaseOption[]>([])
+const upgradeActive = ref(false)
+const upgradeStarting = ref(false)
+// 打开弹框时的节点快照：启动时按它的 id 下发；副标题点名它。
+const upgradeNode = ref<ClusterNode | null>(null)
+const upgradeSubject = computed(() => {
+  const node = upgradeNode.value
+  if (!node) return ''
+  return `${node.name} · ${node.access_url || `${node.ip_address}:${node.port}`}`
+})
+// 稳定键 → 界面文字：先取接口消息词表（upgrade.* 与 cluster.* 都在），再回落阶段词条；都没有时原样显示键。
+const upgradeMessage = (key: string): string =>
+  apiMessageText({ message_key: key }, locale.value === 'en' ? 'en' : 'zh-CN') ?? appUpgradeStageLabel(key, t, te)
+const openNodeUpgrade = async (node: ClusterNode): Promise<void> => {
+  if (isReadOnlyProp.value || upgradeBusyId.value !== null) return
+  upgradeBusyId.value = node.id
+  try {
+    const result = await checkClusterNodeUpgrade(node.id)
+    upgradeNode.value = node
+    upgradeOptions.value = result.options
+    upgradeActive.value = result.active
+    upgradeDialogVisible.value = true
+  } catch (error) {
+    // 已是最新不按失败报；检查失败走顶部动态提示（与节点自身升级同口径，DS-UP-3）。
+    const key = appUpgradeErrorKey(error)
+    if (key === 'upgrade.noNewerVersion') {
+      mfaAwareSuccess(t('app.settings.appUpgrade.upToDate'))
+      return
+    }
+    toast.error(`${t('app.settings.appUpgrade.preflightFailed')}：${upgradeMessage(key)}`)
+  } finally {
+    upgradeBusyId.value = null
+  }
+}
+const startNodeUpgrade = async (option: AppUpgradeReleaseOption): Promise<void> => {
+  const node = upgradeNode.value
+  if (!node || !option?.preflight?.ready || isReadOnlyProp.value || upgradeActive.value || upgradeStarting.value) return
+  upgradeStarting.value = true
+  try {
+    await startClusterNodeUpgrade(node.id, option.channel, option.version)
+    upgradeDialogVisible.value = false
+    upgradeOptions.value = []
+    mfaAwareSuccess(t('app.settings.appUpgrade.handoffStarted'))
+    await fetchNodes().catch((error: unknown) => console.error('Failed to refresh cluster nodes:', error))
+  } catch (error) {
+    // 启动失败时弹框留着；从节点的拒绝按稳定键中继，走顶部动态提示。
+    toast.error(`${t('app.settings.appUpgrade.startFailed')}：${upgradeMessage(appUpgradeErrorKey(error))}`)
+  } finally {
+    upgradeStarting.value = false
+  }
+}
 const serviceControlDialogVisible = ref(false)
 const serviceControlNode = ref<ClusterNode | null>(null)
 const serviceControlAction = ref('')

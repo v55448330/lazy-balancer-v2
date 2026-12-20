@@ -73,6 +73,19 @@ export interface AppUpgradeStartResult {
   task_id: string
 }
 
+/** 主节点替某个从节点检查升级的结论：只按该节点上报的版本与运行形态筛选；active = 该节点已有升级在途。 */
+export interface ClusterNodeUpgradeCheckResult extends AppUpgradeCheckResult {
+  active: boolean
+}
+
+/** 主节点替从节点启动升级的结果：从节点已把升级计划排队（进度经它的例行上报带回）。 */
+export interface ClusterNodeUpgradeStartResult {
+  queued: boolean
+  target_version: string
+  id: string
+  status: AppUpgradeStatus
+}
+
 export const emptyAppUpgradeStatus = (): AppUpgradeStatus => ({
   id: '', state: 'idle', stage: 'idle', helper_required: false, updated_at: '', events: [],
 })
@@ -90,6 +103,18 @@ export async function checkAppUpgrade(): Promise<AppUpgradeCheckResult> {
 
 export async function startAppUpgrade(preflightToken: string): Promise<AppUpgradeStartResult> {
   const response = await request.post<APIResponse<AppUpgradeStartResult>>('/system/app-upgrade', { preflight_token: preflightToken }, { silent: true })
+  return requiredAppUpgradeData(response)
+}
+
+/** 主节点替从节点检查升级：主节点读官网签名版本目录，按该节点上报的版本与运行形态给出可选项；不签发令牌。 */
+export async function checkClusterNodeUpgrade(nodeId: number): Promise<ClusterNodeUpgradeCheckResult> {
+  const response = await request.post<APIResponse<ClusterNodeUpgradeCheckResult>>(`/cluster/nodes/${nodeId}/app-upgrade/check`, undefined, { silent: true })
+  return requiredAppUpgradeData(response)
+}
+
+/** 主节点替从节点启动升级：只报通道与版本，签名清单由主节点取自官网目录并随一次性工单交给从节点。 */
+export async function startClusterNodeUpgrade(nodeId: number, channel: AppUpgradeReleaseOption['channel'], version: string): Promise<ClusterNodeUpgradeStartResult> {
+  const response = await request.post<APIResponse<ClusterNodeUpgradeStartResult>>(`/cluster/nodes/${nodeId}/app-upgrade`, { channel, version }, { silent: true })
   return requiredAppUpgradeData(response)
 }
 
