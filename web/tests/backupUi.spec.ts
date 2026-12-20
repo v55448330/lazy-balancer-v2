@@ -10,7 +10,7 @@ import {
   importConfirmMessage,
   normalizeBackupSectionKeys,
 } from '../src/utils/backupSections.ts'
-import { code, elementSlice, goConstExpr, openTags, registerModuleHooks, repoCode, section } from './_helpers.ts'
+import { code, elementSlice, goConstExpr, member, openTags, registerModuleHooks, repoCode, section } from './_helpers.ts'
 import { dataModule, STUB_ELEMENT } from './_stubs.ts'
 import type { RestoreAdapter, RestorePreview } from '../src/composables/useBackupRestoreFlow.ts'
 
@@ -148,6 +148,31 @@ test('DS-IM-11 本地与云端页签共用同一份计划表单与历史表，�
   assert.match(cloud, /request\.delete\(`\/settings\/cloud-backup\/\$\{encodeURIComponent\(item\.backup_id\)\}`\)/, '删除经节点接口转发到云端')
   // 判别自检：旧的「间隔下拉 + 独立云端表单」写法必须被同一判据判红。
   assert.match('form.interval_hours CLOUD_BACKUP_KEEP', /interval_hours|CLOUD_BACKUP_KEEP/)
+  // 立即备份在任务引擎里异步执行：触发后必须轮询到本次运行落定再刷新历史（否则要重开
+  // 弹框才看得到新行，与本地页签「点完即出新行」不一致）；轮询只刷新运行态与历史，
+  // 不回填表单（会覆盖未保存的编辑）。
+  const run = section(cloud, 'const runNow = async', 'const showRecoveryKey = async')
+  assert.match(run, /const lastRunBefore = status\.value\?\.last_run_at\s+await request\.post\('\/settings\/cloud-backup\/run'\)[\s\S]*?await pollRunUntilSettled\(lastRunBefore\)/, '立即备份后按触发前的上次备份时间轮询到落定')
+  const refresh = member(cloud, 'const refreshHistory = async')
+  assert.match(refresh, /applyRunState\(res\.data\)/)
+  assert.doesNotMatch(refresh, /form\.value\s*=/, '轮询刷新不得回填表单')
+  assert.match(refresh, /listLoading\.value\) return/, '读取在途时跳过本轮，不叠加请求')
+  const poll = member(cloud, 'const pollRunUntilSettled = async')
+  assert.match(poll, /if \(lastRun && lastRun !== lastRunBefore\) return/, '上次备份时间推进即落定（成功与失败都推进）')
+  assert.match(poll, /if \(disposed \|\| props\.disabled \|\| props\.cloudServicesOff \|\| Date\.now\(\) > deadline\) return/, '卸载 / 只读 / 云服务关闭 / 超时都要停')
+  // 判别自检：触发后只读一次状态的旧写法必须判红。
+  assert.doesNotMatch("await request.post('/settings/cloud-backup/run')\n    await fetchStatus()", /pollRunUntilSettled/)
+  // 历史行的「内容」「大小」两列：云端清单行按节点接口的真实键取值（size / sections，
+  // 与后端 LazySoftCloudBackup 的 json 标签逐字对应），不得再读接口里不存在的 size_bytes。
+  const rows = member(cloud, 'const historyRows = computed')
+  assert.match(rows, /sections: item\.sections \?\? \[\]/)
+  assert.match(rows, /sizeBytes: item\.size,/)
+  assert.doesNotMatch(cloud, /size_bytes/, '节点清单行的键是 size，不是 size_bytes')
+  const goItem = repoCode('internal/services/lazysoft_cloudbackup.go')
+  const goStruct = section(goItem, 'type LazySoftCloudBackup struct {', '\n}')
+  for (const key of ['backup_id', 'node_id', 'node_name', 'size', 'sections', 'lb_version', 'created_at']) {
+    assert.match(goStruct, new RegExp('json:"' + key + '"'), `后端清单行必须带 ${key}`)
+  }
 })
 
 test('备份历史截断披露：backups_truncated 显式 true 才提示，打开弹框复位', () => {

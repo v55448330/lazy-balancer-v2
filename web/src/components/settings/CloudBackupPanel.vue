@@ -184,10 +184,17 @@ const historyRows = computed<BackupHistoryRow[]>(() => backups.value.map((item) 
   appVersion: item.lb_version,
   status: 'success',
   sections: item.sections ?? [],
-  sizeBytes: item.size_bytes,
+  sizeBytes: item.size,
   nodeName: item.node_name || item.node_id,
 })))
 const itemOf = (view: BackupHistoryRow): CloudBackupItem | undefined => backups.value.find((item) => item.backup_id === view.id)
+
+// 只刷新运行态与历史：不回填表单，轮询途中不得覆盖用户尚未保存的编辑。
+const applyRunState = (data: CloudBackupSettingsResponse): void => {
+  status.value = normalizeCloudBackupStatus(data)
+  backups.value = data.backups ?? []
+  loaded.value = true
+}
 
 const applyState = (data: CloudBackupSettingsResponse): void => {
   form.value = {
@@ -198,9 +205,7 @@ const applyState = (data: CloudBackupSettingsResponse): void => {
     keep: data.keep || 14,
   }
   formSections.value = data.sections?.length ? [...data.sections] : BACKUP_SECTIONS.map((s) => s.key)
-  status.value = normalizeCloudBackupStatus(data)
-  backups.value = data.backups ?? []
-  loaded.value = true
+  applyRunState(data)
 }
 
 const isCloudBackupSettingsResponse = (data: CloudBackupSettingsResponse | undefined): data is CloudBackupSettingsResponse => {
@@ -244,6 +249,34 @@ const fetchStatus = async (): Promise<void> => {
   }
 }
 
+// 手动备份在任务引擎里异步执行：触发后只读一次状态时任务还在跑，历史不会出现新行，
+// 要重开弹框才看得到。触发后轮询到本次运行落定（「上次备份时间」越过触发前的值，
+// 成功与失败都会推进它）或超时为止——与本地页签「立即备份后列表立即出新行」一致。
+// 轮询不置 listLoading（表格不闪转圈），在途动作由 running 统一禁用。
+const RUN_POLL_INTERVAL_MS = 1500
+const RUN_POLL_TIMEOUT_MS = 120000
+const refreshHistory = async (): Promise<void> => {
+  if (!props.licensed || listLoading.value) return
+  const res = await request.get<APIResponse<CloudBackupSettingsResponse>>('/settings/cloud-backup', { silent: true })
+  if (disposed) return
+  if (isCloudBackupSettingsResponse(res.data)) applyRunState(res.data)
+}
+const pollRunUntilSettled = async (lastRunBefore: string | undefined): Promise<void> => {
+  const deadline = Date.now() + RUN_POLL_TIMEOUT_MS
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, RUN_POLL_INTERVAL_MS))
+    if (disposed || props.disabled || props.cloudServicesOff || Date.now() > deadline) return
+    // 单轮读取失败不打断轮询：下一轮再试，持续失败由已有的读取态与下次打开兜底。
+    try {
+      await refreshHistory()
+    } catch {
+      continue
+    }
+    const lastRun = status.value?.last_run_at
+    if (lastRun && lastRun !== lastRunBefore) return
+  }
+}
+
 // 页签首次显示才挂载本组件：挂载即读一次云端状态，切走页签即卸载。
 onMounted(() => {
   void fetchStatus()
@@ -276,9 +309,10 @@ const runNow = async (): Promise<void> => {
     } catch {
       return
     }
+    const lastRunBefore = status.value?.last_run_at
     await request.post('/settings/cloud-backup/run')
     mfaAwareSuccess(t('app.settings.cloudBackup.runStarted'))
-    await fetchStatus()
+    await pollRunUntilSettled(lastRunBefore)
   } catch {
     // 全局拦截器展示 409/502 等真实失败原因。
   } finally {

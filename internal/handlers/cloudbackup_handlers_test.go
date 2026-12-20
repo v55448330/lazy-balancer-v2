@@ -302,3 +302,40 @@ func TestSecurityEvent_falsePositiveCountsByRuleOnly(t *testing.T) {
 		t.Fatalf("应按规则号记录: %d %v %v", code, data, message)
 	}
 }
+
+// 云端清单的每一行要带上备份范围与密文大小：面板云端页签的历史表与本地页签同一份，
+// 「内容」「大小」两列都靠这两个字段（节点名由云端按授权记录回填）。
+func TestCloudBackup_settingsListCarriesSectionsSizeAndNode(t *testing.T) {
+	router, _, rec := setupLicenseTest(t)
+	rec.token = "tok-1"
+	if err := services.SetCloudOptIn(true); err != nil {
+		t.Fatal(err)
+	}
+	registerCloudBackupRoutes(router, nil)
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/edge/backups" {
+			_, _ = w.Write([]byte(`{"items":[{"backup_id":"bk-1","node_id":"act-1","node_name":"node-a","size":412,"lb_version":"v2.5.1-beta","created_at":"2026-12-20 06:00:00","expires_at":"2027-01-03 06:00:00","sha256":"abc","sections":["rules","security"]}]}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":"not_found"}`))
+	}))
+	t.Cleanup(cloud.Close)
+	services.ConfigureLazySoftCloud(cloud.URL, "")
+	t.Cleanup(func() { services.ConfigureLazySoftCloud("", "") })
+
+	code, data, message := licenseCall(t, router, http.MethodGet, "/api/v1/settings/cloud-backup", "")
+	backups, _ := data["backups"].([]any)
+	if code != http.StatusOK || len(backups) != 1 {
+		t.Fatalf("清单应有一份备份: %d %v err=%v %v", code, data["backups"], data["backups_error_key"], message)
+	}
+	item, _ := backups[0].(map[string]any)
+	sections, _ := item["sections"].([]any)
+	if item["backup_id"] != "bk-1" || len(sections) != 2 || sections[0] != "rules" || sections[1] != "security" {
+		t.Fatalf("清单行应带备份范围: %v", item)
+	}
+	if item["size"] != float64(412) || item["node_name"] != "node-a" || item["lb_version"] != "v2.5.1-beta" {
+		t.Fatalf("清单行的大小 / 节点名 / 版本不符: %v", item)
+	}
+}

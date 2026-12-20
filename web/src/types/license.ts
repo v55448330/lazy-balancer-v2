@@ -199,8 +199,10 @@ export interface CloudBackupItem {
   node_id?: string
   node_name?: string
   created_at: string
-  size_bytes: number
+  /** 密文大小（字节）。键名与节点接口 GET /settings/cloud-backup 的清单行一致。 */
+  size: number
   lb_version?: string
+  /** 备份范围（上传时登记的分类键）。 */
   sections?: string[]
 }
 

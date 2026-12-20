@@ -896,14 +896,15 @@ type LazySoftCloudBackupCompleteAck struct {
 
 // LazySoftCloudBackup 云端一份备份的元数据（云端只知道这些与密文）。
 type LazySoftCloudBackup struct {
-	ID        string `json:"backup_id"`
-	NodeID    string `json:"node_id"`
-	NodeName  string `json:"node_name"`
-	Size      int64  `json:"size"`
-	SHA256    string `json:"sha256"`
-	LBVersion string `json:"lb_version"`
-	CreatedAt string `json:"created_at"`
-	ExpiresAt string `json:"expires_at"`
+	ID        string   `json:"backup_id"`
+	NodeID    string   `json:"node_id"`
+	NodeName  string   `json:"node_name"`
+	Size      int64    `json:"size"`
+	SHA256    string   `json:"sha256"`
+	Sections  []string `json:"sections"`
+	LBVersion string   `json:"lb_version"`
+	CreatedAt string   `json:"created_at"`
+	ExpiresAt string   `json:"expires_at"`
 }
 
 // CloudBackupTenantKey 读取租户恢复密钥公钥；云端没有时 found=false。
