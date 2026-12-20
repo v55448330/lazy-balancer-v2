@@ -21,7 +21,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"lazy-balancer-v2/internal/config"
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/lazysoftsig"
@@ -399,7 +398,9 @@ func TestLicense_status_listsCloudOverview(t *testing.T) {
 // 系统信息只在检查过之后带 update；不可信的应答不产生「有更新」。
 func TestSystemInfo_updateFieldCarriesOnlyVerifiedRelease(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := &Handlers{cfg: &config.Config{DataDir: t.TempDir(), Version: "v2.4.6"}}
+	// 经任务体真实检查版本需要库（云服务开关、任务引擎）；用包内标准夹具建库。
+	h := newBackupTestHandlers(t)
+	h.cfg.Version = "v2.4.6"
 	router := gin.New()
 	router.GET("/system/info", h.GetSystemInfo)
 	readUpdate := func(t *testing.T) (bool, map[string]any) {
@@ -422,7 +423,9 @@ func TestSystemInfo_updateFieldCarriesOnlyVerifiedRelease(t *testing.T) {
 		t.Log("本进程此前已检查过版本（包级状态），跳过「未检查不带 update」断言")
 	}
 
-	// 经版本检查任务体写入一次已验证的结果。
+	// 经版本检查任务体写入一次已验证的结果。版本检查要从云端取签名清单，是持有云端
+	// 通道的在线节点才有的能力：节点前提取「有授权的在线节点」。
+	useProEntitlementForRulePacks(t)
 	initTaskEngineForTest(t)
 	private, public := signingKeyForHandlers(t)
 	release := map[string]any{"channel": "stable", "version": "v2.4.7", "tag": "v2.4.7", "image_ref": "lazysoft/lazy-balancer-v2", "image_digest": "sha256:abc", "release_notes_en": "notes", "release_notes_zh": "更新说明", "published_at": "2026-12-15T00:00:00Z"}

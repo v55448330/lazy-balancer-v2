@@ -74,29 +74,52 @@ func licenseCoversDriver(provider entitlement.Provider, driver entitlementTaskDr
 	return false
 }
 
-// entitlementTaskDriverEnabled 驱动任务可调度的条件：授权覆盖，且本节点可以向云端出站
-// （三个驱动任务都经云端工作；离线授权节点没有凭据，驱动任务不调度）。
+// entitlementTaskDriverEnabled 驱动任务可调度的条件：授权覆盖，且云服务没有被开关关住。
+// 调度资格只由授权表达——能不能真的连上云端是执行面的事（CheckTaskEntitlement 与任务体
+// 的出站门），不在这里改写调度态：否则离线授权节点上这些任务是「关着的」，联网或复权后
+// 无法按用户偏好恢复。离线授权节点没有云服务开关，这里恒为「未被关住」。
 func entitlementTaskDriverEnabled(provider entitlement.Provider, driver entitlementTaskDriver) bool {
-	return cloudOutboundAllowed() && licenseCoversDriver(provider, driver)
+	return cloudServicesUsable() && licenseCoversDriver(provider, driver)
 }
 
-// CheckTaskEntitlement 对手动 Trigger/Start 与自动对账使用同一授权判据；
-// 非授权驱动任务不受此门影响。
-func CheckTaskEntitlement(id string) error {
+// CheckTaskAdmissionForScheduleToggle 用户显式开启调度时的准入：云代理是例外——它的
+// 调度开关就是「连云端」这件事本身，用完整准入（授权 + 凭据 + 云服务开关），用户在并发
+// 窗口里关闭云服务时不得把它重新拉起。其余任务走 CheckTaskScheduleEntitlement。
+func CheckTaskAdmissionForScheduleToggle(id string) error {
+	if id == CloudAgentTaskID {
+		return CheckTaskEntitlement(id)
+	}
+	return CheckTaskScheduleEntitlement(id)
+}
+
+// CheckTaskScheduleEntitlement 调度能否开启：只看授权（与内容冻结），不看本节点此刻
+// 能否连上云端。调度态由授权表达——离线授权节点或未开云服务的在线节点，用户仍可把
+// 调度打开；任务真的不与云端通信，是执行面的出站门在拦。否则联网、复权或开启云服务
+// 之后，调度无法按用户偏好恢复。
+func CheckTaskScheduleEntitlement(id string) error {
 	if id == RulePackUpdateTaskID && lazySoftContentFrozen() {
 		return ErrLazySoftContentFrozen
-	}
-	if id == CloudAgentTaskID && !cloudAgentCredentialsReady() {
-		return ErrTaskNotEntitled
 	}
 	for _, driver := range entitlementTaskDrivers {
 		if driver.id == id && !licenseCoversDriver(entitlement.Current(), driver) {
 			return ErrTaskNotEntitled
 		}
 	}
-	// 未获授权的原因优先（社区版节点说「授权不含该能力」比「云服务已关闭」准确）；
-	// 有授权但本节点关闭了云服务时，统一以稳定错误说明原因。依赖云服务的任务一律
-	// 以「可否出站」为准：离线授权节点没有云端凭据，同样不得出站。
+	return nil
+}
+
+// CheckTaskEntitlement 手动触发与执行前的准入：授权判据之上，依赖云服务的任务还要求
+// 本节点此刻可以向云端出站；非授权驱动任务不受此门影响。
+func CheckTaskEntitlement(id string) error {
+	if err := CheckTaskScheduleEntitlement(id); err != nil {
+		return err
+	}
+	// 未获授权的原因优先（社区版节点说「授权不含该能力」比「云服务已关闭」准确）。
+	if id == CloudAgentTaskID && !cloudAgentCredentialsReady() {
+		return ErrTaskNotEntitled
+	}
+	// 有授权但本节点没有可用的云端通道时（在线节点未开云服务，或离线授权节点），
+	// 统一以稳定错误说明原因。离线授权节点没有云端凭据，同样不得出站。
 	if cloudDependentTask(id) && !cloudOutboundAllowed() {
 		return ErrCloudServicesDisabled
 	}
@@ -109,9 +132,13 @@ func withEntitlementTaskAdmission(id string, run func(taskengine.RunContext) err
 	return func(rc taskengine.RunContext) error {
 		err := CheckTaskEntitlement(id)
 		if err != nil {
-			if errors.Is(err, ErrCloudServicesDisabled) {
+			switch {
+			case errors.Is(err, ErrCloudServicesDisabled) && !cloudCredentialsPresent():
+				// 离线授权节点没有云服务开关：如实说明是「没有云端通道」，不说「已关闭」。
+				TaskLogfContext(rc.Ctx, id, "admission", "离线授权节点不与云端通信，本轮跳过")
+			case errors.Is(err, ErrCloudServicesDisabled):
 				TaskLogfContext(rc.Ctx, id, "admission", "云服务已关闭，任务已停止")
-			} else {
+			default:
 				TaskLogfContext(rc.Ctx, id, "admission", "当前授权不包含该任务所需能力，本轮跳过")
 			}
 			return taskengine.ErrTaskSkipped

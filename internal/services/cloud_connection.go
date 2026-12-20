@@ -232,6 +232,13 @@ func cloudOutboundAllowed() bool {
 // 与「离线授权没有云端通道」）。
 func CloudOutboundAllowed() bool { return cloudOutboundAllowed() }
 
+// CloudManagementLicensed 当前授权是否包含云端纳管能力——只看授权本身，不看本节点的
+// 云服务开关与凭据。接口层据此排序拒绝原因：未激活或授权不含该能力的节点应得到各自的
+// 原因键，「云服务已关闭」只说明给授权含该能力、却没开云服务的节点。
+func CloudManagementLicensed() bool {
+	return entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt)
+}
+
 // CloudServicesUsable 依赖云端的功能此刻是否不受云服务开关阻拦（接口层的稳定键据此区分
 // 「云服务已关闭」与「授权不含该能力」）。
 func CloudServicesUsable() bool { return cloudServicesUsable() }

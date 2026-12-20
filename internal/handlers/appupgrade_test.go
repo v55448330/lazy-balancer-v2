@@ -25,6 +25,9 @@ import (
 func setupAppUpgradeHandlerTest(t *testing.T) (*Handlers, ed25519.PrivateKey, *taskengine.Engine) {
 	t.Helper()
 	h := newBackupTestHandlers(t)
+	// 在线升级从云端取签名清单，是持有云端通道的在线节点才有的能力；这些用例验证的是
+	// 签名清单的校验与绑定，所以节点前提取「有授权的在线节点」，不涉及未授权节点能否升级。
+	useProEntitlementForRulePacks(t)
 	h.cfg.DataDir = t.TempDir()
 	h.cfg.Version = "v2.4.6"
 	_, private, err := ed25519.GenerateKey(rand.Reader)

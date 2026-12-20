@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"testing"
 
 	"lazy-balancer-v2/internal/entitlement"
@@ -65,15 +66,27 @@ func TestEntitlementTaskDrivers_managedDefenseRequiresExplicitScheduling(t *test
 // 不属于这份授权任务清单。
 func TestLazySoftPeriodicTasks_haveNoHiddenEntitlementGate(t *testing.T) {
 	te := newWireTestEngine(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: ""}) // 离线 Pro：本地能力保留，出站任务不调度。
+	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: ""}) // 离线 Pro：调度资格照常由授权表达。
 	SyncEntitlementTaskDrivers()
-	// 到期检查是本地 housekeeping，离线照常；规则命中统计要上报云端，离线授权
-	// 节点零出站，调度必须关闭（而不是开着却永远零执行）。
-	if meta, ok := te.Lookup(LicenseExpiryCheckTaskID); !ok || meta.Kind != taskengine.KindPeriodic || !meta.LoopOn {
-		t.Errorf("%s 必须是已开启的 Periodic 任务: ok=%v meta=%+v", LicenseExpiryCheckTaskID, ok, meta)
+	// 调度资格只由授权表达：离线授权节点的授权驱动任务同样开着（联网或复权后才能按
+	// 用户偏好恢复）；它们真正不与云端通信，是执行面的出站门在拦（见下）。
+	for _, id := range []string{RuleStatsReportTaskID, LicenseExpiryCheckTaskID} {
+		meta, ok := te.Lookup(id)
+		if !ok || meta.Kind != taskengine.KindPeriodic || !meta.LoopOn {
+			t.Errorf("%s 必须是已开启的 Periodic 任务: ok=%v meta=%+v", id, ok, meta)
+		}
 	}
-	if meta, ok := te.Lookup(RuleStatsReportTaskID); !ok || meta.LoopOn {
-		t.Errorf("离线授权节点零出站，规则命中统计不得调度: ok=%v meta=%+v", ok, meta)
+	// 执行面：离线授权节点零出站——依赖云服务的任务在准入处一律被拦下并留痕（原因键按
+	// 任务而异：代理任务缺凭据是「授权不含该能力」，其余是「云服务不可用」）。
+	for _, id := range cloudDependentTasks {
+		if err := CheckTaskEntitlement(id); err == nil {
+			t.Errorf("离线授权节点零出站，%s 准入必须被拒绝", id)
+		}
+	}
+	for _, id := range []string{RulePackUpdateTaskID, RuleStatsReportTaskID, ReleaseCheckTaskID, CrowdTelemetryTaskID, CloudBackupTaskID} {
+		if err := CheckTaskEntitlement(id); !errors.Is(err, ErrCloudServicesDisabled) {
+			t.Errorf("离线授权节点 %s 准入应为云服务不可用: %v", id, err)
+		}
 	}
 	// 托管防护更新是定时任务（星期 + 时间排程，与其它规则库同构）；离线专业版
 	// 不得自动开启其调度。

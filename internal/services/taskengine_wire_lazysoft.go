@@ -739,7 +739,8 @@ func releaseStatusText() string {
 // 表不可读——fail-closed）时引擎整支跳过，任务不空转也不落运行记录；显式
 // 「立即更新」不经此门。
 func rulePackUpdateAutoUpdateEnabled() bool {
-	if !cloudOutboundAllowed() {
+	// 调度资格只由授权与逐源开关表达；能不能连上云端是执行面的出站门在拦。
+	if !cloudServicesUsable() {
 		return false
 	}
 	rulePacksAuto, ipFeedAuto, err := managedDefenseAutoUpdateFlags()

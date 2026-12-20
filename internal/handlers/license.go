@@ -406,7 +406,12 @@ func (h *Handlers) LicenseCrowdTelemetry(c *gin.Context) {
 		return
 	}
 	if req.OptIn && !services.CrowdTelemetryEligible() {
-		// 云服务被开关关住时说明真实原因；其余情形才是授权或节点条件不具备。
+		// 原因按「先授权、后开关」排序：未激活或授权不含该能力的节点说明授权原因；
+		// 「云服务已关闭」只说明给授权含该能力、却没开云服务的节点。
+		if !services.CloudManagementLicensed() {
+			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.crowdTelemetryUnavailable"))
+			return
+		}
 		if !services.CloudOutboundAllowed() {
 			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudServicesOff"))
 			return

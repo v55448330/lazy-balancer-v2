@@ -276,7 +276,10 @@ func (h *Handlers) ToggleSystemTask(c *gin.Context) {
 				return
 			}
 			if *req.Enabled {
-				if err := services.CheckTaskEntitlement(id); err != nil {
+				// 云代理的调度开关就是「连云端」这件事本身：准入与保持谓词都用完整准入
+				// （授权 + 凭据 + 云服务开关），用户在并发窗口里关闭云服务时不得重新拉起。
+				// 其余任务开调度只看授权——能不能连上云端由执行面的出站门拦。
+				if err := services.CheckTaskAdmissionForScheduleToggle(id); err != nil {
 					respondTaskTriggerAdmissionError(c, err)
 					return
 				}
@@ -297,7 +300,7 @@ func (h *Handlers) ToggleSystemTask(c *gin.Context) {
 			}
 			if *req.Enabled {
 				beforeSystemTaskStart()
-				if !te.StartLoopIf(id, func() bool { return services.CheckTaskEntitlement(id) == nil }) {
+				if !te.StartLoopIf(id, func() bool { return services.CheckTaskAdmissionForScheduleToggle(id) == nil }) {
 					rejectSystemTaskStart(c, te, id, previousEnabled, previousFound)
 					return
 				}

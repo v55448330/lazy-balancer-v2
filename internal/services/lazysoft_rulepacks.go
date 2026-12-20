@@ -197,7 +197,8 @@ func SetManagedDefenseAutoUpdate(source string, enabled bool) error {
 		return fmt.Errorf("%w: %q", ErrManagedDefenseInvalidSource, source)
 	}
 	// 云服务关闭期间不允许把自动更新打开：调度门在云服务重新开启后也不会据此复活。
-	if enabled && !cloudOutboundAllowed() {
+	// 离线授权节点没有开关概念，开关可写——真正不与云端通信由执行面的出站门保证。
+	if enabled && !cloudServicesUsable() {
 		return ErrCloudServicesDisabled
 	}
 	_, err := database.Exec(`UPDATE lazysoft_ip_feed SET `+column+`=? WHERE id=1`, enabled)
@@ -276,14 +277,24 @@ func syncLazySoftContent(ctx context.Context, automatic bool) (LazySoftContentSy
 		wafEnabled = wafEnabled && wafAuto
 		ipEnabled = ipEnabled && ipAuto
 	}
+	// 授权先于开关：未激活的节点不是「云服务已关闭」，保留它既有的错误契约
+	// （未激活），无论提供方是否声称持有内容能力。
+	if !entitlement.CurrentStatus().Active {
+		_, err := syncRulePacks(ctx)
+		recordManagedDefenseResult("rule_packs", err)
+		recordManagedDefenseResult("ip_feed", err)
+		return out, err
+	}
 	if !wafEntitled && !ipEntitled {
-		// 保留未激活节点的既有错误契约；有效 Pro 但两项都未授予则走统一准入门。
-		if !entitlement.CurrentStatus().Active {
-			_, err := syncRulePacks(ctx)
-			recordManagedDefenseResult("rule_packs", err)
-			return out, err
-		}
+		// 有效 Pro 但两项内容都未授予：统一准入门。
 		return out, ErrTaskNotEntitled
+	}
+	// 离线授权节点零出站：原因如实说明是「离线授权没有云端通道」，不与「云服务已关闭」
+	// 混为一谈——后者只说明给持有凭据、却没开云服务的在线节点。
+	if !cloudCredentialsPresent() {
+		recordManagedDefenseResult("rule_packs", ErrLazySoftOfflineLicensed)
+		recordManagedDefenseResult("ip_feed", ErrLazySoftOfflineLicensed)
+		return out, ErrLazySoftOfflineLicensed
 	}
 	// 云服务被开关关住（在线节点）：两类内容都不再下发，已安装内容保留 last-known-good。
 	if !cloudOutboundAllowed() {
