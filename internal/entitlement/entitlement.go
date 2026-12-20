@@ -31,7 +31,6 @@ const (
 	FeatureCommercialIP   = "commercial_ip"
 	FeatureCloudMgmt      = "cloud_mgmt"
 	FeatureSecurityAudit  = "security_audit"
-	FeatureAutoUpdate     = "auto_update"
 	FeatureCrowdTelemetry = "crowd_telemetry"
 )
 
@@ -43,7 +42,6 @@ var AllFeatures = []string{
 	FeatureCommercialIP,
 	FeatureCloudMgmt,
 	FeatureSecurityAudit,
-	FeatureAutoUpdate,
 	FeatureCrowdTelemetry,
 }
 
@@ -67,7 +65,7 @@ type Status struct {
 	LicenseRevision      int64      `json:"license_revision,omitempty"`     // 续期递增，节点据此刷新声明
 }
 
-// FeatureCatalogEntry 是一项能力的完整展示投影：社区版也返回全部八项，
+// FeatureCatalogEntry 是一项能力的完整展示投影：社区版也返回全部七项，
 // enabled 如实为 false；scope 区分纯本节点能力与需要云端连接的能力。
 type FeatureCatalogEntry struct {
 	Key     string `json:"key"`
@@ -82,7 +80,7 @@ func FeatureCatalog() []FeatureCatalogEntry {
 	for _, feature := range AllFeatures {
 		scope := "node"
 		switch feature {
-		case FeatureCloudMgmt, FeatureSecurityAudit, FeatureAutoUpdate, FeatureCrowdTelemetry:
+		case FeatureCloudMgmt, FeatureSecurityAudit, FeatureCrowdTelemetry:
 			scope = "cloud"
 		}
 		out = append(out, FeatureCatalogEntry{Key: feature, Enabled: provider.FeatureEnabled(feature), Scope: scope})

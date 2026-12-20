@@ -12,11 +12,11 @@ import (
 func TestLicense_featureCatalogListsAllFeaturesInCommunityAndPro(t *testing.T) {
 	router, _, _ := setupLicenseTest(t)
 	_, data, _ := licenseCall(t, router, http.MethodGet, "/api/v1/license", "")
-	assertEightFeatureCatalogEntries(t, data)
+	assertFeatureCatalogEntries(t, data)
 
 	useCommunityEntitlement(t)
 	_, data, _ = licenseCall(t, router, http.MethodGet, "/api/v1/license", "")
-	catalog := assertEightFeatureCatalogEntries(t, data)
+	catalog := assertFeatureCatalogEntries(t, data)
 	for _, raw := range catalog {
 		entry := raw.(map[string]any)
 		if entry["enabled"] != false {
@@ -25,14 +25,14 @@ func TestLicense_featureCatalogListsAllFeaturesInCommunityAndPro(t *testing.T) {
 	}
 }
 
-func assertEightFeatureCatalogEntries(t *testing.T, data map[string]any) []any {
+func assertFeatureCatalogEntries(t *testing.T, data map[string]any) []any {
 	t.Helper()
 	status := nested(t, data, "status")
 	catalog, ok := status["feature_catalog"].([]any)
-	if !ok || len(catalog) != 8 {
-		t.Fatalf("status.feature_catalog must contain eight entries: %#v", status["feature_catalog"])
+	if !ok || len(catalog) != 7 {
+		t.Fatalf("status.feature_catalog must contain seven entries: %#v", status["feature_catalog"])
 	}
-	want := []string{"unlimited_nodes", "oidc", "commercial_waf", "commercial_ip", "cloud_mgmt", "security_audit", "auto_update", "crowd_telemetry"}
+	want := []string{"unlimited_nodes", "oidc", "commercial_waf", "commercial_ip", "cloud_mgmt", "security_audit", "crowd_telemetry"}
 	for index, raw := range catalog {
 		entry, ok := raw.(map[string]any)
 		if !ok || entry["key"] != want[index] {

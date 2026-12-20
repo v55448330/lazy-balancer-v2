@@ -79,17 +79,6 @@ func (h *Handlers) GetSystemInfo(c *gin.Context) {
 		Uptime:        getUptime(),
 		Version:       version,
 	}
-	// 版本更新检查结果：尚未检查过（或未配置签名公钥）时不出 update 字段。
-	if release := services.LatestReleaseInfo(); release.CheckedAt != "" {
-		info.Update = &models.SystemUpdateInfo{
-			Channel: release.Channel, CurrentVersion: release.CurrentVersion,
-			LatestVersion: release.LatestVersion, LatestTag: release.LatestTag,
-			ReleaseNotesEN: release.ReleaseNotesEN, ReleaseNotesZH: release.ReleaseNotesZH,
-			ImageRef: release.ImageRef, ImageDigest: release.ImageDigest, PublishedAt: release.PublishedAt,
-			UpdateAvailable: release.UpdateAvailable, SignatureVerified: release.SignatureVerified,
-			CheckedAt: release.CheckedAt, CheckErrorKey: release.CheckErrorKey,
-		}
-	}
 	// 角色查询失败/库未装配时不得静默呈现 master——
 	// 排障窗口里「显示主节点」会把方向引偏（同域写门 requireMasterNode 对同一
 	// 故障响亮 500）。三态化：unknown 并留 warn。

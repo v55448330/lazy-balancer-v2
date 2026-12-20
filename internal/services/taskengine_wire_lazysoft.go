@@ -12,7 +12,6 @@ package services
 //     不调度；安装或激活本身不开启调度。
 //   - crowd-telemetry-report（循环 10min，主节点）：用户自愿的众包情报上报；
 //     调度由业务开关（自愿 + 授权）驱动，任务页开关只读。
-//   - release-check（循环 6h，任意角色）：核对当前通道的最新版本清单。
 //
 // 【由 InitTaskEngine 调用】registerLazySoftTasks(te, taskLoopPrefs)，插入点在
 // registerRuntimeLifecycleTasks 之后、applyTaskLoopPrefs 之前（同一份偏好快照）。
@@ -39,7 +38,6 @@ const (
 	CloudAgentTaskID     = "cloud-agent"
 	RulePackUpdateTaskID = "rule-pack-update"
 	CrowdTelemetryTaskID = "crowd-telemetry-report"
-	ReleaseCheckTaskID   = "release-check"
 
 	lazySoftContentInterval = 6 * time.Hour
 	crowdTelemetryInterval  = 10 * time.Minute
@@ -249,13 +247,6 @@ func ExecuteCloudCommand(ctx context.Context, commandType string, payload json.R
 			result, err = host.SyncPolicy(payload)
 		}
 		return result, nil, err
-	case "check_update":
-		host := currentCloudCommandHost()
-		if host == nil {
-			return nil, nil, errors.New("当前装配不支持更新检查")
-		}
-		info, err := checkLatestRelease(ctx, host.Snapshot().Version)
-		return info, nil, err
 	}
 	return nil, nil, fmt.Errorf("不支持的云端指令 %q", commandType)
 }
@@ -275,7 +266,6 @@ func collectCloudDiagnostics() map[string]any {
 	}
 	status := entitlement.CurrentStatus()
 	feed, _ := CommercialIPFeedState()
-	release := LatestReleaseInfo()
 	return map[string]any{
 		"version":        snapshot.Version,
 		"node_name":      snapshot.NodeName,
@@ -290,11 +280,7 @@ func collectCloudDiagnostics() map[string]any {
 			"tier1_count": feed.Tier1Count, "tier2_count": feed.Tier2Count, "synced_at": feed.SyncedAt,
 		},
 		"metrics": CloudHeartbeatMetrics(),
-		"release": map[string]any{
-			"channel": release.Channel, "latest_version": release.LatestVersion,
-			"update_available": release.UpdateAvailable, "last_check_ok": release.CheckErrorKey == "",
-		},
-		"tasks": taskHealthSummary(),
+		"tasks":   taskHealthSummary(),
 	}
 }
 
@@ -679,61 +665,6 @@ func crowdTelemetryStatusText() string {
 	return fmt.Sprintf("上次上报 %s（云端接收 %d）", state.LastReportAt, state.LastAccepted)
 }
 
-func runReleaseCheckTask(rc taskengine.RunContext) error {
-	version := ""
-	if host := currentCloudCommandHost(); host != nil {
-		version = host.Snapshot().Version
-	}
-	if lazySoftContentFrozen() {
-		// 内容冻结：保留上一次已验证的版本信息，但不再提示更新。
-		info := LatestReleaseInfo()
-		info.UpdateAvailable = false
-		info.CheckErrorKey = ReleaseCheckErrorFrozen
-		latestReleaseInfo.Store(&info)
-		TaskLogfContext(rc.Ctx, ReleaseCheckTaskID, "check", "更新服务已到期：功能保留，不再提示新版本")
-		return nil
-	}
-	info, err := checkLatestRelease(rc.Ctx, version)
-	if err != nil {
-		if errors.Is(err, ErrLazySoftNoRelease) {
-			// 通道暂无版本是检查结果而不是故障：不按任务失败处理。
-			TaskLogfContext(rc.Ctx, ReleaseCheckTaskID, "check", "当前通道暂无发布版本")
-			return nil
-		}
-		if errors.Is(err, ErrLazySoftManifestKeyMissing) {
-			TaskLogfWarnContext(rc.Ctx, ReleaseCheckTaskID, "check", "版本检查未配置签名公钥: %v", err)
-			return err
-		}
-		if !errors.Is(err, ErrLazySoftReleaseSignatureInvalid) {
-			// 云端不可达是检查结果而不是故障：保留上一次已验证的结论，不按任务失败处理。
-			TaskLogfWarnContext(rc.Ctx, ReleaseCheckTaskID, "check", "云端暂不可达: %v", err)
-			return nil
-		}
-		TaskLogfWarnContext(rc.Ctx, ReleaseCheckTaskID, "check", "版本检查失败: %v", err)
-		return err
-	}
-	if info.UpdateAvailable {
-		TaskLogfContext(rc.Ctx, ReleaseCheckTaskID, "check", "发现新版本 %s（当前 %s，通道 %s）", info.LatestVersion, info.CurrentVersion, info.Channel)
-	} else {
-		TaskLogfContext(rc.Ctx, ReleaseCheckTaskID, "check", "当前已是最新（%s，通道 %s）", info.CurrentVersion, info.Channel)
-	}
-	return nil
-}
-
-func releaseStatusText() string {
-	info := LatestReleaseInfo()
-	switch {
-	case info.CheckedAt == "":
-		return ""
-	case info.CheckErrorKey != "":
-		return fmt.Sprintf("上次检查失败（%s）", info.CheckErrorKey)
-	case info.UpdateAvailable:
-		return fmt.Sprintf("有新版本 %s", info.LatestVersion)
-	default:
-		return "已是最新"
-	}
-}
-
 // rulePackUpdateAutoUpdateEnabled 是 rule-pack-update 的调度门：至少一个
 // 「已获授权且逐源自动更新开启」的内容源才调度。两个开关都关闭（或开关
 // 表不可读——fail-closed）时引擎整支跳过，任务不空转也不落运行记录；显式
@@ -856,21 +787,8 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Run:         withEntitlementTaskAdmission(RuleStatsReportTaskID, runRuleStatsReportTask),
 	})
 
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          ReleaseCheckTaskID,
-		Family:      "cloud",
-		Name:        "版本更新检查",
-		Description: "每 6 小时按当前版本的更新通道向 LazySoft 云端核对最新版本清单，验签通过后才在面板提示有新版本",
-		Category:    "系统",
-		Kind:        taskengine.KindPeriodic,
-		RunsOn:      taskengine.RoleAny,
-		IntervalFn:  func() time.Duration { return lazySoftContentInterval },
-		StatusFn:    releaseStatusText,
-		Run:         withEntitlementTaskAdmission(ReleaseCheckTaskID, runReleaseCheckTask),
-	})
-
 	// rule-pack-update 刻意不在默认启动清单：只有用户明确开启才周期执行。
-	for _, id := range []string{CloudAgentTaskID, ReleaseCheckTaskID, RuleStatsReportTaskID, CloudBackupTaskID, LicenseExpiryCheckTaskID} {
+	for _, id := range []string{CloudAgentTaskID, RuleStatsReportTaskID, CloudBackupTaskID, LicenseExpiryCheckTaskID} {
 		if !IsMandatorySafetyTask(id) {
 			if enabled, found := taskLoopPrefs[id]; found && !enabled {
 				continue

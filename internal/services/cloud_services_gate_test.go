@@ -12,7 +12,7 @@ import (
 
 // cloudDependentTasks 依赖云服务的任务：云服务关闭后一律不得执行、不得手动拉起。
 var cloudDependentTasks = []string{
-	RulePackUpdateTaskID, RuleStatsReportTaskID, ReleaseCheckTaskID,
+	RulePackUpdateTaskID, RuleStatsReportTaskID,
 	CrowdTelemetryTaskID, CloudBackupTaskID, CloudAgentTaskID,
 }
 
@@ -233,7 +233,7 @@ func TestCloudServicesOff_stopsCloudLoopsAndLeavesTaskLogLines(t *testing.T) {
 	t.Cleanup(func() { SetCloudAgentRun(nil) })
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
 
-	scheduled := []string{CloudAgentTaskID, ReleaseCheckTaskID, RuleStatsReportTaskID}
+	scheduled := []string{CloudAgentTaskID, RuleStatsReportTaskID}
 	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
@@ -276,8 +276,8 @@ func TestCloudServicesOff_stopsCloudLoopsAndLeavesTaskLogLines(t *testing.T) {
 		t.Fatalf("cloud off: library update task log must state the stop; log=%q", log)
 	}
 	// And 关闭期间无法手动拉起。
-	if te.StartLoopIf(ReleaseCheckTaskID, func() bool { return CheckTaskEntitlement(ReleaseCheckTaskID) == nil }) {
-		t.Fatal("cloud off: release-check must not be startable by hand")
+	if te.StartLoopIf(RuleStatsReportTaskID, func() bool { return CheckTaskEntitlement(RuleStatsReportTaskID) == nil }) {
+		t.Fatal("cloud off: rule-stats-report must not be startable by hand")
 	}
 
 	// And 重新开启后自动对账恢复调度。

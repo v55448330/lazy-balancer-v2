@@ -117,7 +117,6 @@ var taskDisplayKeys = map[string]string{
 	"cloud-agent":            "task.cloudAgent",
 	"rule-pack-update":       "task.managedDefenseUpdate",
 	"crowd-telemetry-report": "task.crowdTelemetry",
-	"release-check":          "task.releaseCheck",
 	"rule-stats-report":      "task.ruleStatsReport",
 	"cloud-backup":           "task.cloudBackup",
 	"license-expiry-check":   "task.licenseExpiryCheck",

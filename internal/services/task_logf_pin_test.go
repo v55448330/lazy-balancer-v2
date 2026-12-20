@@ -186,7 +186,6 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	"cloud-agent":            taskengine.KindDaemon,
 	"rule-pack-update":       taskengine.KindScheduled,
 	"crowd-telemetry-report": taskengine.KindPeriodic,
-	"release-check":          taskengine.KindPeriodic,
 	"rule-stats-report":      taskengine.KindPeriodic,
 	"cloud-backup":           taskengine.KindScheduled,
 	"license-expiry-check":   taskengine.KindPeriodic,

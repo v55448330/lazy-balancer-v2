@@ -840,27 +840,6 @@ type SystemInfo struct {
 	// 不得把查询失败静默呈现为 master 误导排障）。
 	NodeMode string `json:"node_mode"`
 	Version  string `json:"version"`
-	// Update 版本更新检查结果（release-check 任务写入；尚未检查过时省略）。
-	// 只有验签通过的版本信息才会带 latest_* 字段；check_error_key 是最近一次
-	// 检查失败的原因键（前端按词条渲染），空=最近一次检查成功。
-	Update *SystemUpdateInfo `json:"update,omitempty"`
-}
-
-// SystemUpdateInfo 版本更新检查结果。
-type SystemUpdateInfo struct {
-	Channel           string `json:"channel"`
-	CurrentVersion    string `json:"current_version"`
-	LatestVersion     string `json:"latest_version,omitempty"`
-	LatestTag         string `json:"latest_tag,omitempty"`
-	ReleaseNotesEN    string `json:"release_notes_en,omitempty"`
-	ReleaseNotesZH    string `json:"release_notes_zh,omitempty"`
-	ImageRef          string `json:"image_ref,omitempty"`
-	ImageDigest       string `json:"image_digest,omitempty"`
-	PublishedAt       string `json:"published_at,omitempty"`
-	UpdateAvailable   bool   `json:"update_available"`
-	SignatureVerified bool   `json:"signature_verified"`
-	CheckedAt         string `json:"checked_at,omitempty"`
-	CheckErrorKey     string `json:"check_error_key,omitempty"`
 }
 
 // SystemMetrics contains system resource usage

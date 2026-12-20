@@ -230,7 +230,7 @@ func TestRunCloudAgentLoop_dropsConnectionWhenLicenseIsCleared(t *testing.T) {
 // 云端集中纳管的写指令与更新检查：黑白名单、策略模板经宿主的写入口落地（与面板同一套
 // 校验），载荷原样转交、结果带回执；宿主拒绝、宿主未装配、载荷不是 JSON 对象、指令未知
 // 都如实失败。更新检查返回真实的版本清单结果。
-func TestExecuteCloudCommand_syncAndCheckCommands(t *testing.T) {
+func TestExecuteCloudCommand_syncCommands(t *testing.T) {
 	setupIsolatedDB(t)
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
 	host := &fakeCloudCommandHost{snapshot: CloudHostSnapshot{Version: "v2.4.6", NodeName: "edge-1"}}
@@ -289,35 +289,10 @@ func TestExecuteCloudCommand_syncAndCheckCommands(t *testing.T) {
 	t.Run("宿主未装配时如实失败", func(t *testing.T) {
 		SetCloudCommandHost(nil)
 		t.Cleanup(func() { SetCloudCommandHost(host) })
-		for _, command := range []string{"sync_ip_lists", "sync_policy", "check_update"} {
+		for _, command := range []string{"sync_ip_lists", "sync_policy"} {
 			if _, _, err := ExecuteCloudCommand(ctx, command, json.RawMessage(`{}`)); err == nil {
 				t.Fatalf("%s 在宿主未装配时必须失败", command)
 			}
-		}
-	})
-
-	t.Run("check_update 返回版本清单检查结果", func(t *testing.T) {
-		resetReleaseInfoForTest(t)
-		private, public := lazySoftSigningKeyForTest(t)
-		body := signedReleaseBodyForTest(t, private, LazySoftRelease{
-			Channel: "stable", Version: "v2.4.7", Tag: "v2.4.7", ImageRef: "lazy-balancer/lazy-balancer", ImageDigest: "sha256:repeat",
-		})
-		useReleaseCloud(t, &releaseCloud{body: body}, public)
-		result, after, err := ExecuteCloudCommand(ctx, "check_update", nil)
-		if err != nil || after != nil {
-			t.Fatalf("check_update: after_set=%v err=%v", after != nil, err)
-		}
-		info, ok := result.(ReleaseInfo)
-		if !ok || info.CurrentVersion != "v2.4.6" || !info.SignatureVerified || !info.UpdateAvailable || info.LatestVersion != "v2.4.7" || info.CheckedAt == "" {
-			t.Fatalf("更新检查必须返回以宿主版本为基准的真实清单结果，got %#v", result)
-		}
-	})
-
-	t.Run("check_update 检查失败时如实带回原因", func(t *testing.T) {
-		ConfigureLazySoftCloud("", "")
-		t.Cleanup(func() { ConfigureLazySoftCloud("", "") })
-		if _, _, err := ExecuteCloudCommand(ctx, "check_update", nil); err == nil {
-			t.Fatal("云端未配置时更新检查必须失败并带原因")
 		}
 	})
 
@@ -401,7 +376,7 @@ func TestExecuteCloudCommand_catalog(t *testing.T) {
 		if diag["edition"] != "pro" {
 			t.Fatalf("授权状态未进入诊断: %v", diag["edition"])
 		}
-		for _, key := range []string{"rule_packs", "ip_feed", "metrics", "release", "tasks"} {
+		for _, key := range []string{"rule_packs", "ip_feed", "metrics", "tasks"} {
 			if _, ok := diag[key]; !ok {
 				t.Errorf("诊断缺 %s", key)
 			}
@@ -540,7 +515,6 @@ func TestLazySoftTasks_registeredWithExpectedContracts(t *testing.T) {
 		// 定时任务（星期 + 时间排程）不带固定间隔：下一槽由 NextSlotFn 给出。
 		RulePackUpdateTaskID: {taskengine.KindScheduled, taskengine.RoleMasterOnly, 0, true},
 		CrowdTelemetryTaskID: {taskengine.KindPeriodic, taskengine.RoleMasterOnly, crowdTelemetryInterval, true},
-		ReleaseCheckTaskID:   {taskengine.KindPeriodic, taskengine.RoleAny, lazySoftContentInterval, true},
 	}
 	for id, expect := range want {
 		meta, ok := te.Lookup(id)

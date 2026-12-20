@@ -62,8 +62,7 @@ func TestEntitlementTaskDrivers_managedDefenseRequiresExplicitScheduling(t *test
 }
 
 // Pro 周期任务的资格由可见调度态表达；描述符不得再藏一个授权 EnabledFn
-// 让 loop_on=true 却永远零执行。release-check 的签名配置检查与云备份业务门
-// 不属于这份授权任务清单。
+// 让 loop_on=true 却永远零执行。云备份业务门不属于这份授权任务清单。
 func TestLazySoftPeriodicTasks_haveNoHiddenEntitlementGate(t *testing.T) {
 	te := newWireTestEngine(t)
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: ""}) // 离线 Pro：调度资格照常由授权表达。
@@ -83,7 +82,7 @@ func TestLazySoftPeriodicTasks_haveNoHiddenEntitlementGate(t *testing.T) {
 			t.Errorf("离线授权节点零出站，%s 准入必须被拒绝", id)
 		}
 	}
-	for _, id := range []string{RulePackUpdateTaskID, RuleStatsReportTaskID, ReleaseCheckTaskID, CrowdTelemetryTaskID, CloudBackupTaskID} {
+	for _, id := range []string{RulePackUpdateTaskID, RuleStatsReportTaskID, CrowdTelemetryTaskID, CloudBackupTaskID} {
 		if err := CheckTaskEntitlement(id); !errors.Is(err, ErrCloudServicesDisabled) {
 			t.Errorf("离线授权节点 %s 准入应为云服务不可用: %v", id, err)
 		}

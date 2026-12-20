@@ -14,20 +14,19 @@ import (
 )
 
 // 未获权任务即使绕过调度开关被直接手动触发，也必须在业务调用前跳过。
-// release-check 配置了真实测试 HTTP 端点，因此请求计数能区分「记了 skipped」
-// 与「根本没有发出未授权云端请求」；其余四族共用同一执行准入契约。
+// 用例配置了真实测试 HTTP 端点，因此请求计数能区分「记了 skipped」与「根本
+// 没有发出未授权云端请求」；各授权驱动任务共用同一执行准入契约。
 func TestEntitlementTasks_manualTriggerWithoutEntitlementSkipsBeforeCloud(t *testing.T) {
 	te := newWireTestEngine(t)
 	entitlement.SetProvider(nil)
 	t.Cleanup(func() { entitlement.SetProvider(nil) })
 	_, public := lazySoftSigningKeyForTest(t)
-	cloud := &releaseCloud{status: 404}
-	useReleaseCloud(t, cloud, public)
+	cloud := &requestCountingCloud{status: 404}
+	useRequestCountingCloud(t, cloud, public)
 
 	for _, id := range []string{
 		RulePackUpdateTaskID,
 		RuleStatsReportTaskID,
-		ReleaseCheckTaskID,
 	} {
 		t.Run(id, func(t *testing.T) {
 			before := cloud.requests()
@@ -85,7 +84,6 @@ func TestCheckTaskEntitlement_requiresEachDriversSpecificFeature(t *testing.T) {
 	}{
 		{id: RulePackUpdateTaskID, feature: entitlement.FeatureCommercialWAF, secondFeature: entitlement.FeatureCommercialIP},
 		{id: RuleStatsReportTaskID, feature: entitlement.FeatureCommercialWAF},
-		{id: ReleaseCheckTaskID, feature: entitlement.FeatureAutoUpdate},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			entitlement.SetProvider(&featureDeniedEntitlementProvider{Provider: base, denied: tc.feature, deniedSecond: tc.secondFeature})

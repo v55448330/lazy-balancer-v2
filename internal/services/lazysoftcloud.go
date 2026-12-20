@@ -44,26 +44,6 @@ type LazySoftActivateRequest struct {
 	LBVersion          string `json:"lb_version"`
 }
 
-// LazySoftRelease 一条已签名的版本清单。
-type LazySoftRelease struct {
-	ID             string `json:"id"`
-	Channel        string `json:"channel"`
-	Version        string `json:"version"`
-	Tag            string `json:"tag"`
-	ImageRef       string `json:"image_ref"`
-	ImageDigest    string `json:"image_digest"`
-	ReleaseNotesEN string `json:"release_notes_en"`
-	ReleaseNotesZH string `json:"release_notes_zh"`
-	SignatureB64   string `json:"signature_b64"`
-	PublishedAt    string `json:"published_at"`
-}
-
-// LazySoftLatestRelease 云端的最新版本应答：清单与其签名公钥。
-type LazySoftLatestRelease struct {
-	Release      LazySoftRelease `json:"release"`
-	PublicKeyB64 string          `json:"public_key_b64"`
-}
-
 // LazySoftRulePack 云端公布的一个商业规则包目录项（不含任何规则正文）。
 type LazySoftRulePack struct {
 	ID            string   `json:"id"`
@@ -102,16 +82,6 @@ func NewLazySoftCloudClient(baseURL string, token func() string) *LazySoftCloudC
 // Activate 向云端激活一把授权密钥，原样返回签名应答。
 func (c *LazySoftCloudClient) Activate(ctx context.Context, req LazySoftActivateRequest) (json.RawMessage, error) {
 	return c.do(ctx, http.MethodPost, "/api/v1/edge/activate", req, false)
-}
-
-// LatestRelease 读取一条更新通道的最新版本清单。
-func (c *LazySoftCloudClient) LatestRelease(ctx context.Context, channel string) (LazySoftLatestRelease, error) {
-	var out LazySoftLatestRelease
-	raw, err := c.do(ctx, http.MethodGet, "/api/v1/edge/releases/latest?channel="+strings.TrimSpace(channel), nil, false)
-	if err != nil {
-		return out, err
-	}
-	return out, json.Unmarshal(raw, &out)
 }
 
 // ListRulePacks 列出云端公布的商业规则包目录（需节点凭据）。

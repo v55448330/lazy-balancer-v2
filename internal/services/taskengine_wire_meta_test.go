@@ -255,7 +255,6 @@ func TestTaskEngineWire_PeriodicIntervalAndScheduledSlotPresent(t *testing.T) {
 		// 云端任务族（专业版）：版本检查 6h，众包上报 10min，规则命中统计与授权到期
 		// 每天一次；云备份与托管内容更新 rule-pack-update 是定时任务（按计划到点排程），
 		// 不在本表。
-		"release-check":          21600,
 		"crowd-telemetry-report": 600,
 		"rule-stats-report":      86400,
 		"license-expiry-check":   86400,

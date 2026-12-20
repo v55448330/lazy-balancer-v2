@@ -176,7 +176,6 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 		"cloud-agent":            "系统",
 		"rule-pack-update":       "安全防护",
 		"crowd-telemetry-report": "安全防护",
-		"release-check":          "系统",
 	}
 	for id, wantCategory := range wantCategories {
 		category, ok := got[id]

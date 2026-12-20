@@ -45,7 +45,6 @@ func TestTaskWriteHandlers_rejectUnentitledProTasks(t *testing.T) {
 	ids := []string{
 		services.RulePackUpdateTaskID,
 		services.RuleStatsReportTaskID,
-		services.ReleaseCheckTaskID,
 	}
 	for _, id := range ids {
 		t.Run("trigger "+id, func(t *testing.T) {
@@ -150,18 +149,18 @@ func TestToggleSystemTask_entitledUserStartStillWorks(t *testing.T) {
 	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
 	router, _ := taskMonitorRouter()
 	te := services.TaskEngine()
-	te.StopLoop(services.ReleaseCheckTaskID)
+	te.StopLoop(services.RuleStatsReportTaskID)
 
 	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, "/system/tasks/"+services.ReleaseCheckTaskID+"/toggle", strings.NewReader(`{"enabled":true}`))
+	request := httptest.NewRequest(http.MethodPost, "/system/tasks/"+services.RuleStatsReportTaskID+"/toggle", strings.NewReader(`{"enabled":true}`))
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
 		t.Fatalf("获权 Start status=%d body=%s, want 200", response.Code, response.Body.String())
 	}
-	if meta, _ := te.Lookup(services.ReleaseCheckTaskID); !meta.LoopOn {
+	if meta, _ := te.Lookup(services.RuleStatsReportTaskID); !meta.LoopOn {
 		t.Fatal("获权用户显式 Start 必须开启调度")
 	}
-	if enabled, found := taskLoopPrefRow(t, services.ReleaseCheckTaskID); !found || enabled != 1 {
+	if enabled, found := taskLoopPrefRow(t, services.RuleStatsReportTaskID); !found || enabled != 1 {
 		t.Fatalf("获权 Start 应保存 enabled=1: enabled=%d found=%v", enabled, found)
 	}
 }

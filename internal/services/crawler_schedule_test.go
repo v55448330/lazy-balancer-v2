@@ -159,7 +159,7 @@ func TestInitTaskEngine_nonExemptTasksLoopOn(t *testing.T) {
 	// 付费内容/更新任务在社区版默认真实停调；获权后由同一默认装配开启。
 	// license-expiry-check 是强制失权收敛安全任务，Community 也必须 loop_on=true。
 	entitlementDriven := map[string]bool{
-		RuleStatsReportTaskID: true, ReleaseCheckTaskID: true,
+		RuleStatsReportTaskID: true,
 	}
 	mandatorySafety := map[string]bool{LicenseExpiryCheckTaskID: true}
 	// cloud-agent 还必须有本节点 opt-in、凭据与专业装配，不能只凭授权默认常驻。

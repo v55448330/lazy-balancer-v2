@@ -77,7 +77,7 @@ func TestLazySoftCloudClient_nonJSONErrorCarriesStatusAndGeneratedCode(t *testin
 	defer server.Close()
 
 	client := NewLazySoftCloudClient(server.URL, func() string { return "" })
-	_, err := client.LatestRelease(context.Background(), "stable")
+	_, err := client.Activate(context.Background(), LazySoftActivateRequest{})
 	var cloudErr *LazySoftCloudError
 	if !errors.As(err, &cloudErr) || cloudErr.Status != http.StatusBadGateway || cloudErr.Code != "http_502" {
 		t.Fatalf("非 JSON 失败应按状态码命名: %v", err)
@@ -90,8 +90,8 @@ func TestLazySoftCloudClient_networkFailureIsReported(t *testing.T) {
 	server.Close()
 
 	client := NewLazySoftCloudClient(url, func() string { return "" })
-	if _, err := client.LatestRelease(context.Background(), "stable"); err == nil {
-		t.Fatal("连接失败必须报错，而不是当成「没有更新」")
+	if _, err := client.Activate(context.Background(), LazySoftActivateRequest{}); err == nil {
+		t.Fatal("连接失败必须报错")
 	}
 }
 
@@ -133,8 +133,8 @@ func TestLazySoftCloudClient_basePathAndTrailingSlashAreNormalised(t *testing.T)
 	defer server.Close()
 
 	client := NewLazySoftCloudClient(server.URL+"/", func() string { return "" })
-	_, _ = client.LatestRelease(context.Background(), "beta")
-	if len(paths) != 1 || paths[0] != "/api/v1/edge/releases/latest" {
+	_, _ = client.Activate(context.Background(), LazySoftActivateRequest{})
+	if len(paths) != 1 || paths[0] != "/api/v1/edge/activate" {
 		t.Fatalf("路径拼接不符: %v", paths)
 	}
 }
@@ -153,7 +153,7 @@ func TestLazySoftCloudClient_requestsGiveUpAfterTheDeadline(t *testing.T) {
 	client := NewLazySoftCloudClient(server.URL, func() string { return "" })
 	client.HTTPClient = &http.Client{Timeout: 150 * time.Millisecond}
 	started := time.Now()
-	if _, err := client.LatestRelease(context.Background(), "stable"); err == nil {
+	if _, err := client.Activate(context.Background(), LazySoftActivateRequest{}); err == nil {
 		t.Fatal("超时必须报错")
 	}
 	if time.Since(started) > 5*time.Second {

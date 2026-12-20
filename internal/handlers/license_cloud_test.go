@@ -19,8 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
-
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/lazysoftsig"
@@ -392,58 +390,6 @@ func TestLicense_status_listsCloudOverview(t *testing.T) {
 	}
 	if packs, ok := data["rule_packs"].([]any); !ok || packs == nil {
 		t.Fatalf("rule_packs 恒应为数组: %#v", data["rule_packs"])
-	}
-}
-
-// 系统信息只在检查过之后带 update；不可信的应答不产生「有更新」。
-func TestSystemInfo_updateFieldCarriesOnlyVerifiedRelease(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	// 经任务体真实检查版本需要库（云服务开关、任务引擎）；用包内标准夹具建库。
-	h := newBackupTestHandlers(t)
-	h.cfg.Version = "v2.4.6"
-	router := gin.New()
-	router.GET("/system/info", h.GetSystemInfo)
-	readUpdate := func(t *testing.T) (bool, map[string]any) {
-		t.Helper()
-		recorder := httptest.NewRecorder()
-		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/system/info", nil))
-		var payload struct {
-			Data map[string]json.RawMessage `json:"data"`
-		}
-		if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
-			t.Fatalf("解析系统信息: %v %s", err, recorder.Body.String())
-		}
-		raw, ok := payload.Data["update"]
-		update := map[string]any{}
-		_ = json.Unmarshal(raw, &update)
-		return ok, update
-	}
-
-	if ok, _ := readUpdate(t); ok {
-		t.Log("本进程此前已检查过版本（包级状态），跳过「未检查不带 update」断言")
-	}
-
-	// 经版本检查任务体写入一次已验证的结果。版本检查要从云端取签名清单，是持有云端
-	// 通道的在线节点才有的能力：节点前提取「有授权的在线节点」。
-	useProEntitlementForRulePacks(t)
-	initTaskEngineForTest(t)
-	private, public := signingKeyForHandlers(t)
-	release := map[string]any{"channel": "stable", "version": "v2.4.7", "tag": "v2.4.7", "image_ref": "lazysoft/lazy-balancer-v2", "image_digest": "sha256:abc", "release_notes_en": "notes", "release_notes_zh": "更新说明", "published_at": "2026-12-15T00:00:00Z"}
-	digest := lazysoftsig.ReleaseDigest("stable", "v2.4.7", "v2.4.7", "lazysoft/lazy-balancer-v2", "sha256:abc")
-	release["signature_b64"] = base64.StdEncoding.EncodeToString(ed25519.Sign(private, digest))
-	body, _ := json.Marshal(map[string]any{"release": release, "public_key_b64": ""})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
-	t.Cleanup(server.Close)
-	useServicesCloud(t, server.URL, public)
-	services.SetCloudCommandHost(NewCloudCommandHost(h))
-	t.Cleanup(func() { services.SetCloudCommandHost(nil) })
-	if _, err := services.TaskEngine().RunSync(services.ReleaseCheckTaskID, "manual", "admin"); err != nil {
-		t.Fatalf("release-check: %v", err)
-	}
-
-	ok, update := readUpdate(t)
-	if !ok || update["update_available"] != true || update["signature_verified"] != true || update["latest_version"] != "v2.4.7" || update["release_notes_zh"] != "更新说明" {
-		t.Fatalf("已验证的更新信息应进入系统信息: %v", update)
 	}
 }
 

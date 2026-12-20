@@ -116,13 +116,11 @@ func TestRegisterAppUpgradeTask_usesUnifiedOneshotLifecycle(t *testing.T) {
 
 func signedManifestForServiceTest(t *testing.T, private ed25519.PrivateKey) appupgrade.Manifest {
 	t.Helper()
-	release := LazySoftRelease{
+	manifest := appupgrade.Manifest{
 		Channel: "beta", Version: "v2.5.0-beta", Tag: "v2.5.0-beta",
 		ImageRef: "registry.example.test/lazysoft/lazy-balancer:v2.5.0-beta", ImageDigest: "sha256:" + strings.Repeat("a", 64),
 	}
-	digest := lazysoftsig.ReleaseDigest(release.Channel, release.Version, release.Tag, release.ImageRef, release.ImageDigest)
-	return appupgrade.Manifest{
-		Channel: release.Channel, Version: release.Version, Tag: release.Tag, ImageRef: release.ImageRef,
-		ImageDigest: release.ImageDigest, SignatureB64: base64.StdEncoding.EncodeToString(ed25519.Sign(private, digest)),
-	}
+	digest := lazysoftsig.ReleaseDigest(manifest.Channel, manifest.Version, manifest.Tag, manifest.ImageRef, manifest.ImageDigest)
+	manifest.SignatureB64 = base64.StdEncoding.EncodeToString(ed25519.Sign(private, digest))
+	return manifest
 }

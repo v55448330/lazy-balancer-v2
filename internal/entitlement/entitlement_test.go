@@ -254,7 +254,7 @@ func TestFeatureCatalog_usesRuntimeGatesAndCloudScopes(t *testing.T) {
 func TestAllFeatures_matchesTheLicenseClaim(t *testing.T) {
 	want := []string{
 		FeatureUnlimitedNodes, FeatureOIDC, FeatureCommercialWAF, FeatureCommercialIP,
-		FeatureCloudMgmt, FeatureSecurityAudit, FeatureAutoUpdate, FeatureCrowdTelemetry,
+		FeatureCloudMgmt, FeatureSecurityAudit, FeatureCrowdTelemetry,
 	}
 	if len(AllFeatures) != len(want) {
 		t.Fatalf("特性清单=%v，应为 %v", AllFeatures, want)

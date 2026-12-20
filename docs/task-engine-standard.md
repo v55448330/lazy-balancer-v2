@@ -158,7 +158,7 @@ type Descriptor struct {
 
 已删除：`SilentProbes`/`RecordFailuresOnly`/`SignalledWork`/`AsKind`/`Cadence`/`Singleton`——Kind 单独决定全部行为；`ToggleFn`/`ToggleName`（2026-10-11）——v2.0 调度开关统一（StartLoop/StopLoop）后声明族零消费退役，TaskMeta/TaskInfo 的 `toggleable`/`toggle_name` 序列化字段一并删除；`ManualRun`（勘误）——手动触发能力由 Kind 派生（DescribeAll `CanTrigger`），声明字段无消费；`TaskMeta.Enabled`（任务监控只认 `loop_on`，`Lookup/DescribeAll` 不再求值 `EnabledFn`）——`Descriptor.EnabledFn` 仍保留为 Scheduled/Periodic 调度门。
 
-## 2. 任务清单（35 注册任务；实时全集以 `DescribeAll` 为准）
+## 2. 任务清单（34 注册任务；实时全集以 `DescribeAll` 为准）
 
 ### 定时（9）——排程槽驱动，Run 纯业务
 
@@ -225,7 +225,7 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 且状态列呈现 `failed`（修复前恒 `idle`「空闲」，采集/签发静默停摆无信号）；
 显式停止调度后回 `idle`。
 
-### 循环（11）——固定间隔，每轮独立执行+记录
+### 循环（10）——固定间隔，每轮独立执行+记录
 
 | 任务 | 间隔 |
 |---|---|
@@ -237,7 +237,6 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 | notification-apikey-expiry | 24h（扫描 7 天内到期的启用 API 密钥，发布 apikey.expiry_warning 临期预警） |
 | autoban | 60s（调度唯一前提=业务启用：PUT 保存联动启停+启动按库实态对齐，Descriptor 无 EnabledFn；观察模式默认开） |
 | crowd-telemetry-report | 10min（专业版；业务驱动任务——调度唯一前提=用户确认开启且授权含 `crowd_telemetry`，Descriptor 无 EnabledFn；**RunsOn=MasterOnly**） |
-| release-check | 6h（授权含 `auto_update` 时自动开启、失权自动停止；RoleAny；验签通过才暴露「有更新」；签名公钥缺失/通道暂无版本/云端不可达均在真实运行结果中可见，不用 EnabledFn 静默零跑；更新服务到期后不再提示更新） |
 | rule-stats-report | 24h（专业版；授权含 `commercial_waf` 时自动开启、失权自动停止；**无 EnabledFn 隐藏门**；汇总昨日商业规则「日期 × 规则号」的拦截次数与误报反馈，随云端代理心跳上报，不含 IP、域名与 URI；**RunsOn=MasterOnly**） |
 | license-expiry-check | 24h（**强制安全任务，用户不可停止**；RoleAny；Community 同样运行，按年授权到期前提醒，并在硬到期时执行商业规则/情报失权收敛；legacy disabled 偏好忽略） |
 
@@ -359,7 +358,7 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 
 ### 4.4 授权驱动任务的自动启停（2026-12-16 用户裁定）
 
-- `commercial-ip-feed` / `rule-pack-update` / `rule-stats-report` / `release-check` 的调度由当前签名授权驱动：失权自动 `StopLoop`，有效授权恢复自动 `StartLoop`。激活、刷新、清除、集群授权应用立即收敛，**不新增调度器**。
+- `commercial-ip-feed` / `rule-pack-update` / `rule-stats-report` 的调度由当前签名授权驱动：失权自动 `StopLoop`，有效授权恢复自动 `StartLoop`。激活、刷新、清除、集群授权应用立即收敛，**不新增调度器**。
 - `license-expiry-check` 是强制安全任务：Community 也默认运行；用户停止返回 `system.taskMandatorySafety`，启动与偏好应用忽略 legacy `enabled=0`，引擎正常关停与手动 Trigger 语义不变。硬到期的规则/feed 收敛不新增调度器。
 - 自动启停不写 `task_loop_prefs`。用户显式 `enabled=0` 永远优先，跨失权→复权→进程重启均保持停止；自动恢复只适用于无显式停止记录或用户显式开启的任务。
 - 上述描述符不得用授权型 `EnabledFn` 制造 `loop_on=true` 却永久零执行的隐藏态。内容冻结、凭据缺失、云端拒绝等只能形成真实运行结果/日志，或真实停止调度。

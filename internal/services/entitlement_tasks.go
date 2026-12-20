@@ -22,7 +22,6 @@ type entitlementTaskDriver struct {
 var entitlementTaskDrivers = []entitlementTaskDriver{
 	{id: RulePackUpdateTaskID, features: []string{entitlement.FeatureCommercialWAF, entitlement.FeatureCommercialIP}},
 	{id: RuleStatsReportTaskID, features: []string{entitlement.FeatureCommercialWAF}, auto: true},
-	{id: ReleaseCheckTaskID, features: []string{entitlement.FeatureAutoUpdate}, auto: true},
 }
 
 // IsMandatorySafetyTask 报告任务是否承担不可由用户停用的安全收敛。
@@ -37,7 +36,7 @@ var ErrTaskNotEntitled = errors.New("当前授权不包含该任务所需能力"
 // 一律不得执行、不得手动拉起，调度由对账收起（不写用户偏好）。
 var cloudDependentTaskIDs = []string{
 	CloudAgentTaskID, RulePackUpdateTaskID, CrowdTelemetryTaskID, CloudBackupTaskID,
-	RuleStatsReportTaskID, ReleaseCheckTaskID,
+	RuleStatsReportTaskID,
 }
 
 func cloudDependentTask(id string) bool { return slices.Contains(cloudDependentTaskIDs, id) }
