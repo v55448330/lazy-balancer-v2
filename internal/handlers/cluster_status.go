@@ -12,9 +12,9 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// clusterReportMaxBytes 限制节点上报请求体大小。异常从节点可能
-// 携带 MB 级 last_sync_error/health_json，防止其写入主节点 nodes 表。
-const clusterReportMaxBytes = 64 << 10
+// clusterReportMaxBytes 限制节点上报请求体大小（协议常量单源见
+// models.ClusterReportMaxBytes；从节点发送侧按同一值裁剪）。
+const clusterReportMaxBytes = models.ClusterReportMaxBytes
 
 func (h *Handlers) GetClusterStatus(c *gin.Context) {
 	if !h.requireClusterService(c) {
@@ -108,5 +108,10 @@ func (h *Handlers) ReportClusterNode(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, clusterErrorKeyedResponse(http.StatusInternalServerError, "cluster.nodeReportFailed", err))
 		return
 	}
+	// 自动封禁证据合并（从节点不判定，主节点合并主从两侧证据后判定）：节点
+	// 身份与令牌已在 clusterTokenAuth 钉扎，载荷来自已认证的从节点。放在状态
+	// 落库成功之后、应答之前——合并是附带动作，条目级问题在合并函数内逐条
+	// 丢弃，绝不让节点状态上报失败（否则从节点会被误判离线）。
+	services.MergeSlaveAutobanEvidence(req.AutobanEvidence)
 	c.JSON(http.StatusOK, apimsg.Envelope(0, "cluster.nodeStatusUpdated"))
 }

@@ -66,9 +66,15 @@ var testOnlyEntryList = map[string]bool{
 	"crsPoolFingerprintEvalsForTest": true,
 	// —— 存量留驻缝逐条定性登记（全称化收编：宿主不可迁移，均带 //testseam:）——
 	// 跨包测试消费的导出入口（handlers/cmd 测试直接调用，宿主必须在产品文件）。
-	"ResetCRSUpdateManagerForTest":            true,
-	"AutobanSetSuggestionsForTest":            true,
-	"AutobanSeedCounterForTest":               true,
+	"ResetCRSUpdateManagerForTest": true,
+	"AutobanSetSuggestionsForTest": true,
+	"AutobanSeedCounterForTest":    true,
+	// 自动封禁证据合并的测试缝：三个导出入口被 handlers 测试跨包消费（同带
+	// //testseam: 标记）；从节点证据缓冲窥探入口宿主已迁 autoban_testonly_helpers_test.go。
+	"AutobanInstallStateForTest":              true,
+	"AutobanSetConfigRawForTest":              true,
+	"AutobanBucketForTest":                    true,
+	"autobanSlaveEvidenceSnapshotForTest":     true,
 	"SetCLIValidatorForTest":                  true,
 	"ResetCAQueueManagerForTest":              true,
 	"StartDispatchForTest":                    true,

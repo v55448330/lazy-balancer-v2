@@ -139,23 +139,34 @@ func TestObserveHumanEvents_batchGates(t *testing.T) {
 		{IP: "45.33.32.81", Kind: "fail", At: autobanNow()},
 	}
 
+	// 从节点（2026-12-20 用户裁定：从节点是主节点的镜像，不判定，但把本地事件
+	// 作为证据累积、随节点上报上送，由主节点合并判定）：累积需要同一份口径
+	// 配置来判定「什么算证据」，所以**每批恰好读一次**配置（批级一次，不是逐
+	// 事件——性能守卫的要点）；但绝不写主节点的计数桶。
 	oldMaster := autobanIsMaster
 	autobanIsMaster = func() bool { return false }
 	ObserveHumanEvents(items)
 	autobanIsMaster = oldMaster
-	if got := probe.reads.Load(); got != 0 {
-		t.Fatalf("非主节点不得读配置，实际 %d 次", got)
+	if got := probe.reads.Load(); got != 1 {
+		t.Fatalf("从节点一批事件应恰好读一次配置（批级），实际 %d 次", got)
 	}
 	autobanMu.Lock()
 	n := len(autobanWindows)
 	autobanMu.Unlock()
 	if n != 0 {
-		t.Fatalf("非主节点不得计数，得到 %d 键", n)
+		t.Fatalf("从节点不得写入主节点计数桶，得到 %d 键", n)
 	}
+	// 证据进了从节点的缓冲（challenge + fail 各一条，同一身份归并）。
+	if snap := autobanSlaveEvidenceSnapshotForTest(); snap["45.33.32.81"] == nil {
+		t.Fatalf("从节点应把同一身份的人机事件累积进证据缓冲, got %+v", snap)
+	}
+	// 清掉本段缓冲，避免影响后面主节点段的断言。
+	resetAutobanStateForTest()
 
+	before := probe.reads.Load()
 	ObserveHumanEvents(nil)
-	if got := probe.reads.Load(); got != 0 {
-		t.Fatalf("空批不得读配置，实际 %d 次", got)
+	if got := probe.reads.Load(); got != before {
+		t.Fatalf("空批不得读配置（读数应不变 %d），实际 %d 次", before, got)
 	}
 
 	setAutobanConfigRaw(t, false, 100, 5, "1h", "challenge_issued,challenge_failed", false)

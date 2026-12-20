@@ -355,8 +355,34 @@ type ClusterReport struct {
 	// 消失，运维信号从「某节滞后」退化为「无数据」。旧版本从节点两个字段都不
 	// 携带，仍走清理语义。
 	SectionHashesUnavailable bool `json:"section_hashes_unavailable,omitempty"`
+	// AutobanEvidence 从节点待上送的自动封禁证据增量（2026-12-20 用户裁定：从节点
+	// 是主节点的镜像，不判定、不落笔，但把本地事件作为证据上送，主节点合并主从
+	// 两侧证据后判定）。omitempty：没有证据时整个键不出现，旧主节点按未知键忽略，
+	// 不影响同一份上报里的同步状态。旧版本从节点不携带（nil），主节点行为不变。
+	AutobanEvidence []ClusterAutobanEvidence `json:"autoban_evidence,omitempty"`
+	// AutobanEvidenceTruncated 为真表示本批 autoban_evidence 因上报体预算被截断，
+	// 从节点缓冲里还有未送出的身份（随下一周期继续上送）。主节点不需要据此
+	// 行动（合并只看送到的条目）；它让「证据不全」在协议里可观测。
+	AutobanEvidenceTruncated bool `json:"autoban_evidence_truncated,omitempty"`
 	// Detached 为真表示从节点已提升脱离，请求主节点删除本节点记录（令牌随行撤销）。
 	Detached bool `json:"detached"`
+}
+
+// ClusterReportMaxBytes 是主节点接受的节点上报请求体上限（64 KiB）。异常从节点
+// 可能携带 MB 级 last_sync_error/health_json，防止其写入主节点 nodes 表。
+// 从节点发送侧按同一常量裁剪自动封禁证据条数：上报体超过它，整份节点上报
+// 会被拒、节点被误判离线——两侧必须引用同一个值。
+const ClusterReportMaxBytes = 64 << 10
+
+// ClusterAutobanEvidence 从节点上送的一个计数身份的证据增量。
+// Earliest 是本批里最早的事件发生时间（RFC3339Nano）：主节点按自己的固定窗口
+// 规则取舍——最早的一条仍在窗口内则整批计入，已过期则整批丢弃（与主节点对
+// 积压回放的口径一致）。Confirmed/Suspicion 恒为非负；任一为 0 合法。
+type ClusterAutobanEvidence struct {
+	Identity  string `json:"identity"`
+	Confirmed int    `json:"confirmed"`
+	Suspicion int    `json:"suspicion"`
+	Earliest  string `json:"earliest"`
 }
 
 // ClusterSectionSyncStatus 是主节点状态端点聚合的单个同步节比对结果：

@@ -22,3 +22,17 @@ func autobanObserveEvent(ip, action, ruleTriggered string) {
 func autobanObserveEventScoped(cfg AutobanConfig, ip, action, ruleTriggered string) {
 	autobanObserveEventScopedAt(cfg, AutobanScopeSet(cfg.Scope), ip, action, ruleTriggered, time.Time{})
 }
+
+// autobanSlaveEvidenceSnapshotForTest 是**测试缝**（同包测试专用）：返回从节点
+// 待上送证据缓冲的只读副本。生产路径只经 autobanTakeSlaveEvidence /
+// autobanForgetSlaveEvidence 访问缓冲，不留观测入口；宿主必须是 *_test.go，
+// 并由 testonly_symbols_test.go 的绊线清单登记防回迁。
+func autobanSlaveEvidenceSnapshotForTest() map[string]*autobanSlaveEvidenceItem {
+	autobanMu.Lock()
+	defer autobanMu.Unlock()
+	out := make(map[string]*autobanSlaveEvidenceItem, len(autobanSlaveEvidence))
+	for k, v := range autobanSlaveEvidence {
+		out[k] = v
+	}
+	return out
+}

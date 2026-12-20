@@ -82,14 +82,7 @@ func installAutobanFixture(t *testing.T, start string) *autobanTestClock {
 }
 
 func resetAutobanStateForTest() {
-	autobanMu.Lock()
-	defer autobanMu.Unlock()
-	autobanWindows = make(map[string]*autobanCounter)
-	autobanSuggestions = nil
-	autobanReloadPending = false
-	autobanLastReload = time.Time{}
-	autobanCapWarned = false
-	autobanFeedDegradedWarned = false
+	resetAutobanState()
 }
 
 // setAutobanConfigRaw 直接写列（绕过 SetAutobanConfig 的重置副作用——

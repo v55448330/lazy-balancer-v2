@@ -130,6 +130,12 @@ func (s *SyncService) Report(ctx context.Context) error {
 	// version 取最近、空源为空串），供主节点集群列表展示。
 	// 热路径=两条小表全列扫描（每库 3-4 行），无哈希/文件 IO。
 	report.Health.ThreatVersion, report.Health.CrawlerVersion = reportSecurityLibraryVersions(ctx, s.db)
+	// 自动封禁证据增量（从节点不判定，只上送本地事件让主节点合并判定）：
+	// 按字节预算取一批，装不下的身份留在缓冲里。只取不清——上报失败时这批
+	// 也留在缓冲里随下一周期重发。
+	evidence, sentIdentities, truncated := autobanTakeSlaveEvidence(autobanSlaveEvidenceBudget)
+	report.AutobanEvidence = evidence
+	report.AutobanEvidenceTruncated = truncated
 	payload, err := json.Marshal(report)
 	if err != nil {
 		return fmt.Errorf("编码节点上报: %w", err)
@@ -203,6 +209,9 @@ func (s *SyncService) Report(ctx context.Context) error {
 	s.reportAuditMu.Lock()
 	s.lastReportFailureMsg = ""
 	s.reportAuditMu.Unlock()
+	// 上报已被主节点接受：已上送的身份清掉，下一周期只发未送出的与新增的
+	//（增量语义；被预算截断的身份继续留在缓冲）。
+	autobanForgetSlaveEvidence(sentIdentities)
 	return nil
 }
 

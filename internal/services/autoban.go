@@ -967,6 +967,232 @@ var autobanMu sync.Mutex
 // autobanWindows 固定桶计数器（ip → 窗口计数/窗口起点）。
 var autobanWindows = make(map[string]*autobanCounter)
 
+// autobanSlaveEvidenceItem 从节点为某个计数身份累积的证据增量。
+type autobanSlaveEvidenceItem struct {
+	Confirmed int
+	Suspicion int
+	// Earliest 本批证据里最早的事件发生时间。主节点的窗口规则是「事件不早于
+	// now-window」：最早的一条仍在窗口内 ⇒ 整批仍在窗口内；最早的一条已过期
+	// ⇒ 整批按主节点对积压回放的同一口径丢弃。一个时间戳即可表达取舍，
+	// 不必逐条上送（大流量下单身份一周期内可达上千条）。
+	Earliest time.Time
+}
+
+// AutobanCounterSnapshot 是计数桶的值拷贝（AutobanBucketForTest 的返回形态；
+// 不暴露内部桶指针）。
+type AutobanCounterSnapshot struct {
+	Count     int
+	Confirmed int
+	Suspicion int
+	Reached   bool
+}
+
+// resetAutobanState 清空进程内全部自动封禁状态（计数桶、建议、重载标记、
+// 从节点证据缓冲）。生产路径只在测试缝里调用；放在产品文件是因为
+// AutobanInstallStateForTest 需要它且不能依赖 _test.go。
+func resetAutobanState() {
+	autobanMu.Lock()
+	defer autobanMu.Unlock()
+	autobanWindows = make(map[string]*autobanCounter)
+	autobanSlaveEvidence = make(map[string]*autobanSlaveEvidenceItem)
+	autobanSuggestions = nil
+	autobanReloadPending = false
+	autobanLastReload = time.Time{}
+	autobanCapWarned = false
+	autobanFeedDegradedWarned = false
+}
+
+// autobanSlaveEvidence 从节点待上送的自动封禁证据增量（身份 → 归并后的
+// 确证/嫌疑计数与各事件发生时间）。从节点不判定、不落笔——只累积，随节点
+// 上报上送后清空。主节点恒为空。受 autobanMu 保护。
+var autobanSlaveEvidence = make(map[string]*autobanSlaveEvidenceItem)
+
+// autobanBufferSlaveEvidence 在从节点上为准入通过的事件累积待上送证据。
+// 从节点是主节点的镜像：不判定、不落笔——只把「本节点看到了什么」记下来，
+// 由主节点合并主从两侧证据后判定。准入判据与主节点计数同一函数
+// （autobanAdmitEvent，单源）。键上限与主节点计数器同值，超限丢弃新身份
+// （既有身份继续累加），与主节点「达上限不再计数」口径一致。
+func autobanBufferSlaveEvidence(cfg AutobanConfig, scopeSet map[string]bool, ip, action, ruleTriggered string, at time.Time) {
+	normalized, dim, _, ok := autobanAdmitEvent(cfg, scopeSet, ip, action, ruleTriggered, at)
+	if !ok {
+		return
+	}
+	now := autobanNow()
+	if at.IsZero() {
+		at = now
+	}
+	autobanMu.Lock()
+	defer autobanMu.Unlock()
+	item, exists := autobanSlaveEvidence[normalized]
+	if !exists {
+		if len(autobanSlaveEvidence) >= autobanMaxTrackedIPs {
+			return
+		}
+		item = &autobanSlaveEvidenceItem{}
+		autobanSlaveEvidence[normalized] = item
+	}
+	if cfg.CountingMode == AutobanCountingEvidence && !autobanScopeIsConfirmed(dim) {
+		item.Suspicion++
+	} else {
+		item.Confirmed++
+	}
+	if item.Earliest.IsZero() || at.Before(item.Earliest) {
+		item.Earliest = at
+	}
+}
+
+// autobanMergeSlaveEvidence 把从节点上报的自动封禁证据并入主节点计数桶
+// （2026-12-20 用户裁定：从节点不判定，主节点合并主从两侧证据后判定）。
+//
+// 纯加法：同一身份的 Confirmed/Suspicion 直接相加，Count 跟随；身份经
+// autobanNormalizeIP 归一后入桶（从节点上送未归一的 IPv6 也按 /64 合并）。
+// 窗口取舍与主节点对积压回放同口径：条目的 earliest 早于当前窗口 ⇒ 整批丢弃。
+// 入桶后按当前配置重算 Reached（classic/evidence 各自既有公式）——Reached 只
+// 服务展示/过期摘要，封禁仍由 Run 周期的实时候选评估完成，判定逻辑零改动。
+//
+// 条目级问题（空身份 / 负数 / 全零 / 非法时间 / 超龄）逐条丢弃，绝不 panic、
+// 不返回错误：合并是节点状态上报的附带动作，不得让上报本身失败。
+// MergeSlaveAutobanEvidence 是 autobanMergeSlaveEvidence 的导出入口（节点上报
+// handler 调用；合并语义见该函数注释）。
+func MergeSlaveAutobanEvidence(evidence []models.ClusterAutobanEvidence) {
+	autobanMergeSlaveEvidence(evidence)
+}
+
+func autobanMergeSlaveEvidence(evidence []models.ClusterAutobanEvidence) {
+	if len(evidence) == 0 {
+		return
+	}
+	// 与喂入路径同一把配置替换读锁：替换写锁内会清桶，合并不得落到正在被
+	// 清空的桶上（读 cfg 与写桶同一临界区，锁序 RLock→autobanMu 既有方向）。
+	autobanConfigReplaceMu.RLock()
+	defer autobanConfigReplaceMu.RUnlock()
+	cfg, err := GetAutobanConfig()
+	if err != nil || !cfg.Enabled {
+		return
+	}
+	window := time.Duration(cfg.WindowMinutes) * time.Minute
+	if window <= 0 {
+		return
+	}
+	now := autobanNow()
+	evidenceMode := cfg.CountingMode == AutobanCountingEvidence
+
+	autobanMu.Lock()
+	defer autobanMu.Unlock()
+	for _, item := range evidence {
+		identity := strings.TrimSpace(item.Identity)
+		if identity == "" || item.Confirmed < 0 || item.Suspicion < 0 || (item.Confirmed == 0 && item.Suspicion == 0) {
+			continue
+		}
+		earliest, err := time.Parse(time.RFC3339Nano, item.Earliest)
+		if err != nil {
+			continue
+		}
+		// 早于当前窗口的证据不计数（积压/离线期间攒下的旧证据按到达即丢弃）。
+		if now.Sub(earliest) > window {
+			continue
+		}
+		identity = autobanNormalizeIP(identity)
+		w, exists := autobanWindows[identity]
+		if !exists {
+			if len(autobanWindows) >= autobanMaxTrackedIPs {
+				continue
+			}
+			w = &autobanCounter{WindowStart: earliest}
+			autobanWindows[identity] = w
+		}
+		// 已有桶若窗口已过期，先按喂入路径同一规则清零再并入。
+		if now.Sub(w.WindowStart) >= window {
+			w.Count, w.Confirmed, w.Suspicion = 0, 0, 0
+			w.WindowStart, w.Reached, w.Reasons = earliest, false, nil
+		}
+		w.Confirmed += item.Confirmed
+		w.Suspicion += item.Suspicion
+		if evidenceMode {
+			w.Count = w.Confirmed + w.Suspicion
+			w.Reached = autobanEvidenceReached(w.Confirmed, w.Suspicion, cfg.Threshold, cfg.SuspicionMultiplier, cfg.ConfirmFloorRatio)
+		} else {
+			// classic：四口径等权，确证/嫌疑都只是「一次命中」。
+			w.Count += item.Confirmed + item.Suspicion
+			if cfg.Threshold > 0 && w.Count >= cfg.Threshold {
+				w.Reached = true
+			}
+		}
+		if last := earliest; last.After(w.LastSeen) {
+			w.LastSeen = last
+		}
+	}
+}
+
+// autobanSlaveEvidenceBudget 单次上报里自动封禁证据的字节预算。主节点上报体
+// 上限是 models.ClusterReportMaxBytes（64 KiB）；其余字段（健康、分区哈希、
+// 同步错误）留出余量后按 48 KiB 裁剪——超限会让整份节点上报被拒、节点被误判
+// 离线，宁可分多个周期送。
+const autobanSlaveEvidenceBudget = models.ClusterReportMaxBytes - 16<<10
+
+// autobanTakeSlaveEvidence 按字节预算取走一批待上送证据。装不下的身份**留在
+// 缓冲里**随下一周期继续上送（增量语义不破、证据不丢）。只在上报成功后调用
+// autobanForgetSlaveEvidence 清掉已上送的身份。
+//
+// 排序=最早证据优先（最接近主节点窗口过期、最可能已达阈值的先送），同时间按
+// 证据量降序。洪峰下每轮能送的条数受预算硬约束：若按身份字典序送，排在后面的
+// 证据等轮到时早已过期、被主节点整批丢弃——盲区会在洪峰下重现。truncated 为真
+// 表示缓冲里还有未送出的身份。
+func autobanTakeSlaveEvidence(budget int) (out []models.ClusterAutobanEvidence, sent []string, truncated bool) {
+	autobanMu.Lock()
+	defer autobanMu.Unlock()
+	if len(autobanSlaveEvidence) == 0 || budget <= 0 {
+		return nil, nil, false
+	}
+	identities := make([]string, 0, len(autobanSlaveEvidence))
+	for identity := range autobanSlaveEvidence {
+		identities = append(identities, identity)
+	}
+	sort.Slice(identities, func(i, j int) bool {
+		a, b := autobanSlaveEvidence[identities[i]], autobanSlaveEvidence[identities[j]]
+		if !a.Earliest.Equal(b.Earliest) {
+			return a.Earliest.Before(b.Earliest)
+		}
+		if wa, wb := a.Confirmed+a.Suspicion, b.Confirmed+b.Suspicion; wa != wb {
+			return wa > wb
+		}
+		return identities[i] < identities[j]
+	})
+	used := 0
+	for _, identity := range identities {
+		item := autobanSlaveEvidence[identity]
+		candidate := models.ClusterAutobanEvidence{
+			Identity:  identity,
+			Confirmed: item.Confirmed,
+			Suspicion: item.Suspicion,
+			Earliest:  item.Earliest.UTC().Format(time.RFC3339Nano),
+		}
+		// 逐条精确计量：条目 JSON 字节数（含字段名与标点）+ 逗号分隔符。
+		encoded, _ := json.Marshal(candidate)
+		need := len(encoded) + 1
+		if used+need > budget {
+			truncated = true
+			break
+		}
+		out = append(out, candidate)
+		sent = append(sent, identity)
+		used += need
+	}
+	return out, sent, truncated
+}
+
+// autobanForgetSlaveEvidence 清掉已成功上送的身份（其余保留）。
+func autobanForgetSlaveEvidence(identities []string) {
+	if len(identities) == 0 {
+		return
+	}
+	autobanMu.Lock()
+	defer autobanMu.Unlock()
+	for _, identity := range identities {
+		delete(autobanSlaveEvidence, identity)
+	}
+}
+
 // autobanSuggestions 上一轮观察建议（dry-run；/status 建议列表数据源）。
 var autobanSuggestions []AutobanSuggestion
 
@@ -1055,8 +1281,9 @@ type HumanObserveItem struct {
 }
 
 // ObserveHumanEvents 供人机事件 IPC 提交后按批喂入挑战证据（2026-11-13
-// 用户裁定：发放/失败按各自维度成员资格计数，通过永不计）。仅主节点 +
-// 自动封禁启用时计入；配置每批只读一次（与 autobanObserveBatch 同构——
+// 用户裁定：发放/失败按各自维度成员资格计数，通过永不计）。自动封禁启用时
+// 计入；主节点计进本地计数桶，从节点写入待上送的证据缓冲（随节点上报上送，
+// 由主节点合并判定——从节点不判定、不落笔）；配置每批只读一次（与 autobanObserveBatch 同构——
 // 逐事件 SELECT 是热路径 O(事件) 库查询）。挑战事件不受 WAF 阶段 3 族门
 // 约束；pass 的维度为空，由 autobanObserveEventScopedAt 自然跳过。
 func ObserveHumanEvents(items []HumanObserveItem) {
@@ -1068,6 +1295,7 @@ func ObserveHumanEvents(items []HumanObserveItem) {
 	// 光流环缺该弧会让大屏显示「有拦截率、无弹道」自相矛盾。
 	observeHumanAttackFlow(items)
 	if !autobanIsMaster() {
+		autobanBufferHumanEventsSlave(items)
 		return
 	}
 	// 配置读+写桶与「替换+收敛」互斥（见 autobanConfigReplaceMu）：RLock
@@ -1085,26 +1313,51 @@ func ObserveHumanEvents(items []HumanObserveItem) {
 	// 不再逐事件重复切分同一 scope 字符串。
 	scopeSet := AutobanScopeSet(cfg.Scope)
 	for _, it := range items {
-		// CC reject 动作（429 限流拒绝）按「被拦截」口径喂 blocked 维度——
-		// 429 确属拦截，与 WAF blocked 同组（evidence 模式计确证）。走人机
-		// 事件传输通道但 action=blocked，rule token 用 cc_rate_reject 归因。
-		if it.Kind == "rate_reject" {
-			autobanObserveEventScopedAt(cfg, scopeSet, it.IP, "blocked", "cc_rate_reject", it.At)
-			continue
-		}
-		ruleTriggered := "human_challenge"
-		switch it.Kind {
-		case "fail":
-			ruleTriggered = "human_failed"
-		case "pass":
-			ruleTriggered = "human_pass"
-		}
-		// CC 触发放行事件改用 CC 原因 token（会话异常等归因）；失败/通过
-		// 保持人机维度 token（失败是独立计数维度，不并入触发原因）。
-		if it.Kind == "challenge" && it.Reason != "" {
-			ruleTriggered = "cc_" + it.Reason
-		}
-		autobanObserveEventScopedAt(cfg, scopeSet, it.IP, "challenged", ruleTriggered, it.At)
+		action, ruleTriggered := autobanHumanEventToken(it)
+		autobanObserveEventScopedAt(cfg, scopeSet, it.IP, action, ruleTriggered, it.At)
+	}
+}
+
+// autobanHumanEventToken 把人机通道事件映射为自动封禁的口径动作与规则 token
+// （主节点计数与从节点证据上报共用——单源）：
+//   - rate_reject（429 限流拒绝）按「被拦截」口径喂 blocked 维度——429 确属
+//     拦截，与 WAF blocked 同组（evidence 模式计确证）；rule token 用
+//     cc_rate_reject 归因；
+//   - fail → human_failed（独立的失败计数维度）；pass → human_pass（通过永不计，
+//     由准入门按口径成员表自然跳过）；
+//   - CC 触发放行事件改用 CC 原因 token（会话异常等归因）；失败/通过保持人机
+//     维度 token（失败不并入触发原因）。
+func autobanHumanEventToken(it HumanObserveItem) (action, ruleTriggered string) {
+	if it.Kind == "rate_reject" {
+		return "blocked", "cc_rate_reject"
+	}
+	ruleTriggered = "human_challenge"
+	switch it.Kind {
+	case "fail":
+		ruleTriggered = "human_failed"
+	case "pass":
+		ruleTriggered = "human_pass"
+	}
+	if it.Kind == "challenge" && it.Reason != "" {
+		ruleTriggered = "cc_" + it.Reason
+	}
+	return "challenged", ruleTriggered
+}
+
+// autobanBufferHumanEventsSlave 从节点侧的人机事件批处理：与人机主路径同一
+// 映射、同一份配置、同一口径成员表、同一把配置替换读锁，逐条经
+// autobanAdmitEvent 准入后写入证据缓冲。
+func autobanBufferHumanEventsSlave(items []HumanObserveItem) {
+	autobanConfigReplaceMu.RLock()
+	defer autobanConfigReplaceMu.RUnlock()
+	cfg, err := GetAutobanConfig()
+	if err != nil || !cfg.Enabled {
+		return
+	}
+	scopeSet := AutobanScopeSet(cfg.Scope)
+	for _, it := range items {
+		action, ruleTriggered := autobanHumanEventToken(it)
+		autobanBufferSlaveEvidence(cfg, scopeSet, it.IP, action, ruleTriggered, it.At)
 	}
 }
 
@@ -1143,7 +1396,11 @@ func observeHumanAttackFlow(items []HumanObserveItem) {
 // autobanObserveEventScopedAt——首喂、跨 pass 改判补喂、批量改判三条喂入
 // 路径统一经此，判据单点维护。
 func autobanObserveBatch(items []autobanFeedItem) {
-	if len(items) == 0 || !autobanIsMaster() {
+	if len(items) == 0 {
+		return
+	}
+	if !autobanIsMaster() {
+		autobanBufferSlaveBatch(items)
 		return
 	}
 	// 热路径每批只读一次配置——整份 cfg 下传单事件路径
@@ -1189,32 +1446,55 @@ func autobanSourceEligible(ruleTriggered string) bool {
 	return !securityEventsIsCrawlerExemptRule(ruleTriggered)
 }
 
-func autobanObserveEventScopedAt(cfg AutobanConfig, scopeSet map[string]bool, ip, action, ruleTriggered string, at time.Time) {
-	// 廉价门控前置：身份/窗口不合法的事件直接丢弃，不做口径解析与族判定。
-	if ip == "" || ruleTriggered == "" {
+// autobanBufferSlaveBatch 从节点侧的事件批处理：读同一份配置、同一口径成员表、
+// 同一把配置替换读锁，逐条经 autobanAdmitEvent 准入后写入证据缓冲。与主节点
+// 路径（autobanObserveBatch 的后半段）刻意同构——两侧对「什么算证据」的判断
+// 必须一致，否则主节点会拒收从节点认可的流量，或反过来。
+func autobanBufferSlaveBatch(items []autobanFeedItem) {
+	autobanConfigReplaceMu.RLock()
+	defer autobanConfigReplaceMu.RUnlock()
+	cfg, err := GetAutobanConfig()
+	if err != nil || !cfg.Enabled {
 		return
+	}
+	scopeSet := AutobanScopeSet(cfg.Scope)
+	for _, it := range items {
+		if it.TrustExempt {
+			continue
+		}
+		autobanBufferSlaveEvidence(cfg, scopeSet, it.IP, it.Action, it.RuleTriggered, it.At)
+	}
+}
+
+// autobanAdmitEvent 是自动封禁证据的准入门（主节点计数与从节点证据上报共用
+// 同一判据——单源）：身份/规则非空、来源非保留地址、IPv6 按 /64 归一、窗口合法、
+// 口径成员、阶段 3 族门、事件不早于当前窗口。通过时返回归一后的计数身份与口径
+// 维度（WAF=action；人机=发放/失败映射）与窗口时长。
+func autobanAdmitEvent(cfg AutobanConfig, scopeSet map[string]bool, ip, action, ruleTriggered string, at time.Time) (normalized, dim string, window time.Duration, ok bool) { // 廉价门控前置：身份/窗口不合法的事件直接丢弃，不做口径解析与族判定。
+	if ip == "" || ruleTriggered == "" {
+		return "", "", 0, false
 	}
 	// 保留地址硬排除（与攻击光流环入环门同一判据 IsReservedClientIP）：
 	// 内网扫描器/监控源命中 CRS/自定义规则不是外网攻击证据，计入会把内网
 	// 服务自动封禁（断内网访问）。三条喂入路径（WAF 首喂/改判补喂、人机
 	// 批喂）统一经此门，判据单点维护。
 	if IsReservedClientIP(ip) {
-		return
+		return "", "", 0, false
 	}
 	// IPv6 按 /64 归一计数（隐私扩展地址在 /64 内轮换，逐地址建键永不达
 	// 阈值且耗尽键上限）；封禁条目随之落 /64 CIDR——与 CC/cookie 检测粒度
 	// 对齐。/64 波及整个用户前缀（同 /64 无辜主机连带），为 IPv6 标准封禁
 	// 粒度，启用须知已披露。
-	normalized := autobanNormalizeIP(ip)
-	window := time.Duration(cfg.WindowMinutes) * time.Minute
+	normalized = autobanNormalizeIP(ip)
+	window = time.Duration(cfg.WindowMinutes) * time.Minute
 	if window <= 0 {
-		return
+		return "", "", 0, false
 	}
 	// 口径成员表由调用方批级一次解析下传（ObserveHumanEvents/autobanObserveBatch
 	// 两路径共用）：批内 cfg.Scope 恒定，逐事件重解析是热路径可避免分配。
 	// dim 是事件的口径维度（WAF=action；人机=发放/失败映射）——evidence
 	// 模式按 dim 分组累加确证/嫌疑。
-	dim := action
+	dim = action
 	if action == "challenged" {
 		// 人机事件：发放/失败按各自维度成员资格计数；通过永不计。
 		dim = ""
@@ -1227,23 +1507,32 @@ func autobanObserveEventScopedAt(cfg AutobanConfig, scopeSet map[string]bool, ip
 			dim = AutobanScopeChallengeFailed
 		}
 		if dim == "" || !scopeSet[dim] {
-			return
+			return "", "", 0, false
 		}
 	} else if !scopeSet[action] || !autobanSourceEligible(ruleTriggered) {
-		return
+		return "", "", 0, false
 	} else if action != "blocked" || ruleTriggered != "cc_rate_reject" {
 		// WAF 事件须过阶段 3 族门；CC reject（cc_rate_reject）是人机通道
 		// 的拦截事件，不属 WAF 族但语义确属拦截，豁免族门（口径门仍生效）。
 		if !autobanStage3Eligible(ruleTriggered) {
-			return
+			return "", "", 0, false
 		}
 	}
 	now := autobanNow()
 	// 积压回放（摄取停摆恢复/轮转补采）不得按到达时间瞬时达标：早于当前
 	// 窗口的事件不计数。
 	if !at.IsZero() && now.Sub(at) > window {
+		return "", "", 0, false
+	}
+	return normalized, dim, window, true
+}
+
+func autobanObserveEventScopedAt(cfg AutobanConfig, scopeSet map[string]bool, ip, action, ruleTriggered string, at time.Time) {
+	normalized, dim, window, ok := autobanAdmitEvent(cfg, scopeSet, ip, action, ruleTriggered, at)
+	if !ok {
 		return
 	}
+	now := autobanNow()
 	var capWarn bool
 	autobanMu.Lock()
 	w, exists := autobanWindows[normalized]
@@ -1550,6 +1839,54 @@ func AutobanForgetIPs(ips []string) {
 // 与 SetAutobanReloader 同款测试缝约定）。
 func AutobanSetSuggestionsForTest(s []AutobanSuggestion) {
 	autobanSetSuggestions(s)
+}
+
+// testseam: 自动封禁状态安装缝（handlers 测试跨包消费，宿主留驻产品文件）。
+// AutobanInstallStateForTest 把当前进程的自动封禁置于「主节点、时钟固定在
+// start、计数桶清空」的已知状态，返回还原闭包。不安装数据库（handlers 测试
+// 自带隔离库）、不依赖 testing 包。
+func AutobanInstallStateForTest(start string) (restore func()) {
+	fixed, err := time.Parse("2006-01-02 15:04:05", start)
+	if err != nil {
+		panic("autoban test seam: bad start time: " + err.Error())
+	}
+	oldNow := autobanNow
+	autobanNow = func() time.Time { return fixed }
+	oldMaster := autobanIsMaster
+	autobanIsMaster = func() bool { return true }
+	resetAutobanState()
+	return func() {
+		autobanNow = oldNow
+		autobanIsMaster = oldMaster
+		resetAutobanState()
+	}
+}
+
+// testseam: 自动封禁配置直写缝（handlers 测试跨包消费，宿主留驻产品文件）。
+// AutobanSetConfigRawForTest 直接写配置列（绕过 SetAutobanConfig 的重置副作用）。
+func AutobanSetConfigRawForTest(enabled bool, threshold, windowMin int, duration, scope string, dryRun bool) error {
+	ei, di := 0, 0
+	if enabled {
+		ei = 1
+	}
+	if dryRun {
+		di = 1
+	}
+	_, err := db.DB.Exec(`UPDATE global_config SET autoban_enabled=?, autoban_threshold=?, autoban_window_minutes=?, autoban_duration=?, autoban_scope=?, autoban_dry_run=? WHERE id=1`, ei, threshold, windowMin, duration, scope, di)
+	return err
+}
+
+// testseam: 计数桶读取缝（handlers 测试跨包消费，宿主留驻产品文件）。
+// AutobanBucketForTest 返回某身份计数桶的值拷贝（不存在返回 nil）——handlers
+// 层验证「从节点上报的证据已并入主节点桶」用。
+func AutobanBucketForTest(identity string) *AutobanCounterSnapshot {
+	autobanMu.Lock()
+	defer autobanMu.Unlock()
+	w := autobanWindows[identity]
+	if w == nil {
+		return nil
+	}
+	return &AutobanCounterSnapshot{Count: w.Count, Confirmed: w.Confirmed, Suspicion: w.Suspicion, Reached: w.Reached}
 }
 
 // testseam: 计数桶直填缝（handlers 测试跨包消费，宿主留驻产品文件）。
