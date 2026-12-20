@@ -197,9 +197,6 @@ func cloudObjectPayload(payload json.RawMessage) bool {
 	return trimmed[0] == '{' && json.Valid(trimmed)
 }
 
-// ErrCloudUpgradeUnsupported 本节点不支持在线升级：镜像部署的节点在宿主机更新镜像。
-var ErrCloudUpgradeUnsupported = errors.New("本节点不支持在线升级：请在宿主机更新镜像后重建容器")
-
 // ExecuteCloudCommand 执行一条云端下发的管理指令。第二个返回值是「回执送达后
 // 再执行」的动作：重启服务必须先回执再重启，否则回执随进程一起消失，云端
 // 永远等不到这条指令的结果。
@@ -220,8 +217,6 @@ func ExecuteCloudCommand(ctx context.Context, commandType string, payload json.R
 		return result, nil, err
 	case "collect_diagnostics":
 		return collectCloudDiagnostics(), nil, nil
-	case "upgrade":
-		return nil, nil, ErrCloudUpgradeUnsupported
 	case "restart_service":
 		host := currentCloudCommandHost()
 		if host == nil {

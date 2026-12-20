@@ -160,7 +160,7 @@ func TestRunCloudAgentLoop_runsInjectedAgentOnlyWhenEligible(t *testing.T) {
 
 	t.Run("已激活且授权含纳管：立即连接，停止时随 ctx 退出", func(t *testing.T) {
 		useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
-		if err := SetCloudOptIn(true); err != nil {
+		if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 			t.Fatal(err)
 		}
 		started := make(chan struct{}, 1)
@@ -185,7 +185,7 @@ func TestRunCloudAgentLoop_runsInjectedAgentOnlyWhenEligible(t *testing.T) {
 		t.Cleanup(func() { SetCloudAgentRun(nil) })
 		// 用户明确选择云端服务且凭据出现（enroll 完成）后唤醒。
 		useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
-		if err := SetCloudOptIn(true); err != nil {
+		if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 			t.Fatal(err)
 		}
 		WakeCloudAgent()
@@ -200,7 +200,7 @@ func TestRunCloudAgentLoop_dropsConnectionWhenLicenseIsCleared(t *testing.T) {
 	setupIsolatedDB(t)
 	shortenAgentTicks(t)
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
-	if err := SetCloudOptIn(true); err != nil {
+	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	started := make(chan struct{}, 1)
@@ -357,9 +357,11 @@ func TestExecuteCloudCommand_catalog(t *testing.T) {
 		}
 	})
 
-	t.Run("upgrade 如实报告不支持", func(t *testing.T) {
+	t.Run("upgrade 已退出云端指令目录：按不支持的指令拒绝，不执行任何动作", func(t *testing.T) {
+		// 应用升级由节点面板的「检查升级」完成（主节点对从节点的升级走集群服务控制通道），
+		// 云端不再下发 upgrade；残留的旧控制台发来时只会得到「不支持的指令」，不会被当成可执行动作。
 		result, after, err := ExecuteCloudCommand(ctx, "upgrade", []byte(`{"version":"v9","channel":"stable"}`))
-		if !errors.Is(err, ErrCloudUpgradeUnsupported) || result != nil || after != nil {
+		if err == nil || !strings.Contains(err.Error(), "不支持的云端指令") || result != nil || after != nil {
 			t.Fatalf("upgrade: result=%v after_set=%v err=%v", result, after != nil, err)
 		}
 	})
