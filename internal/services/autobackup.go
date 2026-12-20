@@ -295,6 +295,30 @@ func nextAutoBackupSlotContext(ctx context.Context, now time.Time) (time.Time, b
 		return time.Time{}, false
 	}
 	logScheduleReadRecovered("schedule-read-auto-backup")
+	return nextBackupPlanSlot(now, backupPlanRow{enabled: row.enabled, freq: row.freq, hhmm: row.hhmm, day: row.day, lastRun: row.lastRun},
+		"schedule-auto-backup-invalid")
+}
+
+// backupPlanTaskLabels 各备份任务排程参数非法的留痕状态键 → 日志里的任务名。
+var backupPlanTaskLabels = map[string]string{
+	"schedule-auto-backup-invalid":  "自动备份",
+	"schedule-cloud-backup-invalid": "云备份",
+}
+
+// backupPlanRow 一份按日历到点的备份计划读取结果（自动备份与云备份共用槽推算）。
+type backupPlanRow struct {
+	enabled bool
+	freq    string
+	hhmm    string
+	day     int
+	lastRun *time.Time
+}
+
+// nextBackupPlanSlot 按计划行推算下一执行槽：关闭或参数非法返回 false；最近过去的槽
+// 未被 last_run 覆盖时返回该槽（漏跑追补），已执行则从「已执行的槽」步进。
+// invalidKey 是参数非法的留痕状态键（任务名由 backupPlanTaskLabels 给出，只用于日志）。
+func nextBackupPlanSlot(now time.Time, row backupPlanRow, invalidKey string) (time.Time, bool) {
+	taskLabel := backupPlanTaskLabels[invalidKey]
 	if !row.enabled {
 		return time.Time{}, false
 	}
@@ -304,13 +328,13 @@ func nextAutoBackupSlotContext(ctx context.Context, now time.Time) (time.Time, b
 		// 参数非法（本版本不认识的频率，或非两位补零的时刻形态）此前直接零槽：
 		// 任务监控全绿、无失败行、无日志，自动备份永久停摆。按状态转换留痕一次，
 		// 恢复合法值后记恢复。
-		if lvl := logStateTransition("schedule-auto-backup-invalid", true); lvl != "" {
-			Logf(lvl, "自动备份排程参数非法（frequency=%q time=%q day=%d），自动备份不会执行；请改为 daily/weekly/monthly 与两位补零的 HH:MM", row.freq, row.hhmm, row.day)
+		if lvl := logStateTransition(invalidKey, true); lvl != "" {
+			Logf(lvl, "%s排程参数非法（frequency=%q time=%q day=%d），%s不会执行；请改为 daily/weekly/monthly 与两位补零的 HH:MM", taskLabel, row.freq, row.hhmm, row.day, taskLabel)
 		}
 		return time.Time{}, false
 	}
-	if lvl := logStateTransition("schedule-auto-backup-invalid", false); lvl != "" {
-		Logf(lvl, "自动备份排程参数已恢复合法")
+	if lvl := logStateTransition(invalidKey, false); lvl != "" {
+		Logf(lvl, "%s排程参数已恢复合法", taskLabel)
 	}
 	if !due.After(now.In(loc)) {
 		// 漏跑追补：最近过去的槽未被 last_run 覆盖 → 返回该槽（≤now——

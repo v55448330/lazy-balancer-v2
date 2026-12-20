@@ -2332,9 +2332,21 @@ func updateSnapshotSettings(ctx context.Context, tx *sql.Tx, snapshot models.Clu
 		settingClauses = append(settingClauses, "cloud_backup_enabled=?")
 		settingArgs = append(settingArgs, *settings.CloudBackupEnabled)
 	}
-	if settings.CloudBackupIntervalHours != nil {
-		settingClauses = append(settingClauses, "cloud_backup_interval_hours=?")
-		settingArgs = append(settingArgs, *settings.CloudBackupIntervalHours)
+	if settings.CloudBackupFrequency != nil {
+		settingClauses = append(settingClauses, "cloud_backup_frequency=?")
+		settingArgs = append(settingArgs, *settings.CloudBackupFrequency)
+	}
+	if settings.CloudBackupTime != nil {
+		settingClauses = append(settingClauses, "cloud_backup_time=?")
+		settingArgs = append(settingArgs, *settings.CloudBackupTime)
+	}
+	if settings.CloudBackupDay != nil {
+		settingClauses = append(settingClauses, "cloud_backup_day=?")
+		settingArgs = append(settingArgs, *settings.CloudBackupDay)
+	}
+	if settings.CloudBackupSections != nil {
+		settingClauses = append(settingClauses, "cloud_backup_sections=?")
+		settingArgs = append(settingArgs, *settings.CloudBackupSections)
 	}
 	if settings.CloudBackupKeep != nil {
 		settingClauses = append(settingClauses, "cloud_backup_keep=?")

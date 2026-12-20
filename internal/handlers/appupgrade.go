@@ -114,7 +114,8 @@ func (h *Handlers) StartAppUpgrade(c *gin.Context) {
 		writeAppUpgradeError(c, err)
 		return
 	}
-	backup, _, err := h.ExportLbbakForCloudBackup(c.Request.Context())
+	// 升级前的备份恒为全部分区（与云备份计划的备份范围无关）。
+	backup, _, err := h.ExportLbbakForCloudBackup(c.Request.Context(), "")
 	if err != nil {
 		writeAppUpgradeError(c, &appupgrade.Error{Key: appupgrade.ErrorBackupInvalid, Cause: err})
 		return

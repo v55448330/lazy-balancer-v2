@@ -136,7 +136,7 @@ func WithdrawCloudOptIn() error { return disableCloudServices() }
 // Lazy 地址库自动更新）。关闭云服务会把它们一并收拢；审计详情与确认弹框据此列出受影响项。
 func CloudDependentsOn() []string {
 	var on []string
-	if enabled, _, _, err := CloudBackupSettings(); err == nil && enabled {
+	if enabled, _, err := CloudBackupSettings(); err == nil && enabled {
 		on = append(on, "云备份")
 	}
 	if CrowdTelemetryStatus().OptIn {

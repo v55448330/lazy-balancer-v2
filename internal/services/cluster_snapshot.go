@@ -761,17 +761,22 @@ func (s *ClusterService) loadSnapshotGlobalSettings(ctx context.Context, store s
 	snapshot.BasicSettings.AutoBackupDay = &abDay
 	snapshot.BasicSettings.AutoBackupKeep = &abKeep
 	snapshot.BasicSettings.AutoBackupSections = &abSections
-	// 云备份三设置列随 users 节同步（同上口径：指针装载 + COALESCE 兜底恒携带）。
+	// 云备份开关与计划随 users 节同步（同上口径：指针装载 + COALESCE 兜底恒携带）。
 	var cbEnabled bool
-	var cbInterval, cbKeep int
-	if err := store.QueryRowContext(ctx, `SELECT COALESCE(cloud_backup_enabled,?), COALESCE(cloud_backup_interval_hours,?), COALESCE(cloud_backup_keep,?)
+	var cbKeep, cbDay int
+	var cbFrequency, cbTime, cbSections string
+	if err := store.QueryRowContext(ctx, `SELECT COALESCE(cloud_backup_enabled,?), COALESCE(cloud_backup_keep,?), COALESCE(cloud_backup_frequency,?), COALESCE(cloud_backup_time,?), COALESCE(cloud_backup_day,?), COALESCE(cloud_backup_sections,?)
 		FROM global_config WHERE id=1`,
-		db.DefaultCloudBackupEnabled, db.DefaultCloudBackupIntervalHours, db.DefaultCloudBackupKeep).Scan(&cbEnabled, &cbInterval, &cbKeep); err != nil {
+		db.DefaultCloudBackupEnabled, db.DefaultCloudBackupKeep, db.DefaultAutoBackupFrequency, db.DefaultAutoBackupTime, db.DefaultAutoBackupDay, db.DefaultAutoBackupSections).
+		Scan(&cbEnabled, &cbKeep, &cbFrequency, &cbTime, &cbDay, &cbSections); err != nil {
 		return fmt.Errorf("读取云备份设置: %w", err)
 	}
 	snapshot.BasicSettings.CloudBackupEnabled = &cbEnabled
-	snapshot.BasicSettings.CloudBackupIntervalHours = &cbInterval
 	snapshot.BasicSettings.CloudBackupKeep = &cbKeep
+	snapshot.BasicSettings.CloudBackupFrequency = &cbFrequency
+	snapshot.BasicSettings.CloudBackupTime = &cbTime
+	snapshot.BasicSettings.CloudBackupDay = &cbDay
+	snapshot.BasicSettings.CloudBackupSections = &cbSections
 	// 威胁库任务级排程三列随 users 节同步（镜像
 	// 自动备份组：指针装载+COALESCE 兜底恒携带，升主即生效）。
 	var threatAuto bool

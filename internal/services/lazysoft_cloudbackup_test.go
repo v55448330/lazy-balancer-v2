@@ -20,7 +20,6 @@ import (
 	"sync"
 	"testing"
 
-	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/taskengine"
 )
@@ -305,9 +304,9 @@ func TestRunCloudBackupTask_sealsUploadsAndRecordsState(t *testing.T) {
 	SetCloudBackupDataDir(dir)
 	t.Cleanup(func() { SetCloudBackupDataDir("") })
 	export := []byte("LBBAK-EXPORT-CONTENT")
-	SetCloudBackupExporter(func(context.Context) ([]byte, []string, error) { return export, []string{"rules"}, nil })
+	SetCloudBackupExporter(func(context.Context, string) ([]byte, []string, error) { return export, []string{"rules"}, nil })
 	t.Cleanup(func() { SetCloudBackupExporter(nil) })
-	if err := SetCloudBackupSettings(true, 24, 14); err != nil {
+	if err := SetCloudBackupSettings(true, DefaultCloudBackupPlan()); err != nil {
 		t.Fatal(err)
 	}
 	if _, created, err := EnsureTenantKey(context.Background()); err != nil || !created {
@@ -354,7 +353,7 @@ func TestRunCloudBackupTask_skipsWhenDisabledCommunityOrFrozen(t *testing.T) {
 	cloud := &cloudBackupCloud{uploads: map[string]*backupUploadRecord{}, stored: map[string][]byte{}}
 	useCloudBackupCloud(t, cloud)
 	exporterCalls := 0
-	SetCloudBackupExporter(func(context.Context) ([]byte, []string, error) { exporterCalls++; return []byte("x"), nil, nil })
+	SetCloudBackupExporter(func(context.Context, string) ([]byte, []string, error) { exporterCalls++; return []byte("x"), nil, nil })
 	t.Cleanup(func() { SetCloudBackupExporter(nil) })
 	run := func() error {
 		return runCloudBackupTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "manual"})
@@ -368,7 +367,7 @@ func TestRunCloudBackupTask_skipsWhenDisabledCommunityOrFrozen(t *testing.T) {
 		t.Fatal("关闭时应跳过")
 	}
 	// When: 社区版即使开关为开
-	if err := SetCloudBackupSettings(true, 24, 14); err != nil {
+	if err := SetCloudBackupSettings(true, DefaultCloudBackupPlan()); err != nil {
 		t.Fatal(err)
 	}
 	entitlement.SetProvider(nil)
@@ -397,9 +396,9 @@ func TestRunCloudBackupTask_quotaErrorIsReportedWithStableKey(t *testing.T) {
 	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	SetCloudBackupDataDir(t.TempDir())
 	t.Cleanup(func() { SetCloudBackupDataDir("") })
-	SetCloudBackupExporter(func(context.Context) ([]byte, []string, error) { return []byte("x"), nil, nil })
+	SetCloudBackupExporter(func(context.Context, string) ([]byte, []string, error) { return []byte("x"), nil, nil })
 	t.Cleanup(func() { SetCloudBackupExporter(nil) })
-	if err := SetCloudBackupSettings(true, 24, 14); err != nil {
+	if err := SetCloudBackupSettings(true, DefaultCloudBackupPlan()); err != nil {
 		t.Fatal(err)
 	}
 	if _, created, err := EnsureTenantKey(context.Background()); err != nil || !created {
@@ -413,33 +412,6 @@ func TestRunCloudBackupTask_quotaErrorIsReportedWithStableKey(t *testing.T) {
 	state, _ := CloudBackupRunState()
 	if state.LastResult != "failed" || state.LastErrorKey != "cloudbackup.quotaExceeded" {
 		t.Fatalf("失败应落稳定键: %+v", state)
-	}
-}
-
-func TestCloudBackupSettings_persistAndClamp(t *testing.T) {
-	setupIsolatedDBWithMetrics(t)
-
-	enabled, interval, keep, err := CloudBackupSettings()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if enabled || interval != db.DefaultCloudBackupIntervalHours || keep != db.DefaultCloudBackupKeep {
-		t.Fatalf("默认值不符: %v %d %d", enabled, interval, keep)
-	}
-	if err := SetCloudBackupSettings(true, 6, 7); err != nil {
-		t.Fatal(err)
-	}
-	enabled, interval, keep, _ = CloudBackupSettings()
-	if !enabled || interval != 6 || keep != 7 {
-		t.Fatalf("设置未持久化: %v %d %d", enabled, interval, keep)
-	}
-	if err := SetCloudBackupSettings(true, 0, 999); err == nil {
-		t.Fatal("越界的间隔与保留份数应被拒绝")
-	}
-	var raw int
-	_ = db.DB.QueryRow(`SELECT cloud_backup_enabled FROM global_config WHERE id=1`).Scan(&raw)
-	if raw != 1 {
-		t.Fatalf("设置应写入 global_config: %d", raw)
 	}
 }
 

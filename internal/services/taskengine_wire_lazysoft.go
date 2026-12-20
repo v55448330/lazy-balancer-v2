@@ -814,14 +814,19 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		ID:          CloudBackupTaskID,
 		Family:      "cloud",
 		Name:        "云备份",
-		Description: "把配置备份加密后上传到 LazySoft 云端（专业版）；云端无法解密，恢复时在本节点或凭恢复密钥还原",
+		Description: "按备份计划（每天 / 每周 / 每月 + 备份时间）把所选范围的配置备份加密后上传到 LazySoft 云端（专业版）；云端无法解密，恢复时在本节点或凭恢复密钥还原",
 		Category:    "系统",
-		Kind:        taskengine.KindPeriodic,
+		Kind:        taskengine.KindScheduled,
 		RunsOn:      taskengine.RoleMasterOnly,
-		IntervalFn:  cloudBackupInterval,
-		EnabledFn:   func() bool { on, _ := CloudBackupEnabledState(); return on },
-		StatusFn:    cloudBackupStatusText,
-		Run:         runCloudBackupTask,
+		NextSlotFn: func() time.Time {
+			if at, ok := nextCloudBackupSlot(time.Now()); ok {
+				return at
+			}
+			return time.Time{}
+		},
+		EnabledFn: func() bool { on, _ := CloudBackupEnabledState(); return on },
+		StatusFn:  cloudBackupStatusText,
+		Run:       runCloudBackupTask,
 	})
 
 	mustRegisterTask(te, taskengine.Descriptor{

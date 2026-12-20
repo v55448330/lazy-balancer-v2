@@ -454,10 +454,13 @@ type ClusterBasicSettings struct {
 	AutoBackupDay       *int    `json:"auto_backup_day,omitempty"`
 	AutoBackupKeep      *int    `json:"auto_backup_keep,omitempty"`
 	AutoBackupSections  *string `json:"auto_backup_sections,omitempty"`
-	// 云备份三设置列同样随 users 节同步（任务只在主节点运行，升主后调度直接生效）。
-	CloudBackupEnabled       *bool `json:"cloud_backup_enabled,omitempty"`
-	CloudBackupIntervalHours *int  `json:"cloud_backup_interval_hours,omitempty"`
-	CloudBackupKeep          *int  `json:"cloud_backup_keep,omitempty"`
+	// 云备份开关与计划同样随 users 节同步（任务只在主节点运行，升主后调度直接生效）。
+	CloudBackupEnabled   *bool   `json:"cloud_backup_enabled,omitempty"`
+	CloudBackupKeep      *int    `json:"cloud_backup_keep,omitempty"`
+	CloudBackupFrequency *string `json:"cloud_backup_frequency,omitempty"`
+	CloudBackupTime      *string `json:"cloud_backup_time,omitempty"`
+	CloudBackupDay       *int    `json:"cloud_backup_day,omitempty"`
+	CloudBackupSections  *string `json:"cloud_backup_sections,omitempty"`
 	// 威胁库任务级排程三列随 users 节同步——从节点
 	// 提升为主后调度直接生效（镜像自动备份组）。指针+omitempty 缺席
 	// 语义：旧主端快照缺该组时从端 apply 跳过写入、保留本地设置，不清零；

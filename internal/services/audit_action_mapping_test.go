@@ -663,7 +663,8 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// 规则库的排程保存端点同口径）。
 		// +1 Explicit（2026-12-20）：云备份下载 POST /settings/cloud-backup/download
 		//（取回并解密备份文件，handler 显式留痕，与云备份还原同口径）。
-		wantExplicit = 137
+		// +1 Explicit：删除云备份 DELETE /settings/cloud-backup/:id（handler 显式留痕）。
+		wantExplicit = 138
 		wantGeneric  = 8
 		wantSkip     = 24
 	)

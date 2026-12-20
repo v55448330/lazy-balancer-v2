@@ -48,6 +48,7 @@ const (
 	CloudBackupErrorKey                 = "cloudbackup.keyFailed"
 	CloudBackupErrorIntegrity           = "cloudbackup.integrityFailed"
 	CloudBackupErrorRecoveryKeyRequired = "cloudbackup.recoveryKeyRequired"
+	CloudBackupErrorNotFound            = "cloudbackup.notFound"
 )
 
 var (
@@ -55,6 +56,8 @@ var (
 	ErrCloudBackupIntegrity           = errors.New("云端备份校验失败")
 	ErrCloudBackupKeys                = errors.New("云端备份密钥不可用")
 	ErrCloudBackupRecoveryKeyRequired = errors.New("cloud backup recovery key required")
+	// ErrCloudBackupNotFound 云端没有这份备份，或它不属于本节点所在的租户。
+	ErrCloudBackupNotFound = errors.New("云端备份不存在")
 )
 
 // CloudBackupChunkError 某个分块解密或校验失败。
@@ -102,40 +105,70 @@ type CloudBackupState struct {
 
 var (
 	cloudBackupDataDir  string
-	cloudBackupExporter func(ctx context.Context) ([]byte, []string, error)
+	cloudBackupExporter func(ctx context.Context, sectionsRaw string) ([]byte, []string, error)
 )
 
 // SetCloudBackupDataDir 云备份密钥文件的存放根目录（装配时由 main 注入；空 = 不可用）。
 func SetCloudBackupDataDir(dir string) { cloudBackupDataDir = strings.TrimSpace(dir) }
 
-// SetCloudBackupExporter 注入「导出配置备份」的入口（复用面板现有的 lbbak 导出）。
-func SetCloudBackupExporter(fn func(ctx context.Context) ([]byte, []string, error)) {
+// SetCloudBackupExporter 注入「导出配置备份」的入口（复用面板现有的 lbbak 导出）；
+// sectionsRaw 是云备份计划里备份范围的存储原文（JSON 数组；空 = 全部分区）。
+func SetCloudBackupExporter(fn func(ctx context.Context, sectionsRaw string) ([]byte, []string, error)) {
 	cloudBackupExporter = fn
 }
 
 // ---- 设置 ----
 
-// CloudBackupSettings 读取云备份设置（开关、间隔小时、云端保留份数）。
-func CloudBackupSettings() (enabled bool, intervalHours, keep int, err error) {
-	database := db.GetDB()
-	if database == nil {
-		return false, db.DefaultCloudBackupIntervalHours, db.DefaultCloudBackupKeep, errors.New("数据库未初始化")
-	}
-	err = database.QueryRow(`SELECT COALESCE(cloud_backup_enabled,?), COALESCE(cloud_backup_interval_hours,?), COALESCE(cloud_backup_keep,?) FROM global_config WHERE id=1`,
-		db.DefaultCloudBackupEnabled, db.DefaultCloudBackupIntervalHours, db.DefaultCloudBackupKeep).Scan(&enabled, &intervalHours, &keep)
-	return enabled, intervalHours, keep, err
+// CloudBackupPlan 云备份计划：与本地自动备份同一组字段——频率（daily / weekly /
+// monthly）、备份时间（HH:MM）、日期（每周 1–7 / 每月 1–28）、云端保留份数与备份范围
+// （JSON 数组原文；空 = 全部分区）。面板的两个页签用同一份表单，云端只多上传与下载。
+type CloudBackupPlan struct {
+	Frequency string
+	Time      string
+	Day       int
+	Keep      int
+	Sections  string
 }
 
-// SetCloudBackupSettings 写入云备份设置并立即对齐任务调度。间隔取 6/12/24/48/168 小时，
-// 保留份数 7–90。
-func SetCloudBackupSettings(enabled bool, intervalHours, keep int) error {
-	switch intervalHours {
-	case 6, 12, 24, 48, 168:
-	default:
-		return fmt.Errorf("云备份间隔 %d 小时不合法", intervalHours)
+// 云端保留份数与自动备份同一区间。
+const (
+	cloudBackupKeepMin = 1
+	cloudBackupKeepMax = 30
+)
+
+// DefaultCloudBackupPlan 云备份计划的治理默认（与自动备份同源）。
+func DefaultCloudBackupPlan() CloudBackupPlan {
+	return CloudBackupPlan{
+		Frequency: db.DefaultAutoBackupFrequency,
+		Time:      db.DefaultAutoBackupTime,
+		Day:       db.DefaultAutoBackupDay,
+		Keep:      db.DefaultCloudBackupKeep,
+		Sections:  db.DefaultAutoBackupSections,
 	}
-	if keep < 7 || keep > 90 {
-		return fmt.Errorf("云端保留份数 %d 不合法", keep)
+}
+
+// CloudBackupSettings 读取云备份设置（开关与计划）。
+func CloudBackupSettings() (enabled bool, plan CloudBackupPlan, err error) {
+	def := DefaultCloudBackupPlan()
+	database := db.GetDB()
+	if database == nil {
+		return false, def, errors.New("数据库未初始化")
+	}
+	err = database.QueryRow(`SELECT COALESCE(cloud_backup_enabled,?), COALESCE(cloud_backup_frequency,?), COALESCE(cloud_backup_time,?), COALESCE(cloud_backup_day,?), COALESCE(cloud_backup_keep,?), COALESCE(cloud_backup_sections,?) FROM global_config WHERE id=1`,
+		db.DefaultCloudBackupEnabled, def.Frequency, def.Time, def.Day, db.DefaultCloudBackupKeep, def.Sections).
+		Scan(&enabled, &plan.Frequency, &plan.Time, &plan.Day, &plan.Keep, &plan.Sections)
+	if err != nil {
+		return false, def, err
+	}
+	// 读侧收敛日期（与自动备份同口径）：集群同步等带外写入的越界值不得让调度静默停摆。
+	plan.Day = normalizeAutoBackupDay(plan.Frequency, plan.Day)
+	return enabled, plan, nil
+}
+
+// SetCloudBackupSettings 写入云备份设置并立即对齐任务调度。计划按自动备份同一口径校验。
+func SetCloudBackupSettings(enabled bool, plan CloudBackupPlan) error {
+	if err := validateCloudBackupPlan(plan); err != nil {
+		return err
 	}
 	// 云服务关闭期间不允许打开云备份：界面置灰之外的服务层纵深门。
 	if enabled && !cloudServicesUsable() {
@@ -145,7 +178,8 @@ func SetCloudBackupSettings(enabled bool, intervalHours, keep int) error {
 	if database == nil {
 		return errors.New("数据库未初始化")
 	}
-	if _, err := database.Exec(`UPDATE global_config SET cloud_backup_enabled=?, cloud_backup_interval_hours=?, cloud_backup_keep=? WHERE id=1`, enabled, intervalHours, keep); err != nil {
+	if _, err := database.Exec(`UPDATE global_config SET cloud_backup_enabled=?, cloud_backup_frequency=?, cloud_backup_time=?, cloud_backup_day=?, cloud_backup_keep=?, cloud_backup_sections=? WHERE id=1`,
+		enabled, plan.Frequency, plan.Time, plan.Day, plan.Keep, plan.Sections); err != nil {
 		return err
 	}
 	on, _ := CloudBackupEnabledState()
@@ -153,9 +187,33 @@ func SetCloudBackupSettings(enabled bool, intervalHours, keep int) error {
 	return nil
 }
 
+// validateCloudBackupPlan 全形状校验：频率三档、两位补零的 HH:MM、日期区间、保留份数
+// 1–30、备份范围是非空字符串数组（分类键是否可用由导出侧的同一名单把关）。
+func validateCloudBackupPlan(plan CloudBackupPlan) error {
+	switch plan.Frequency {
+	case "daily", "weekly", "monthly":
+	default:
+		return fmt.Errorf("云备份频率 %q 不合法", plan.Frequency)
+	}
+	if !ValidScheduleHHMM(plan.Time) {
+		return fmt.Errorf("云备份时间 %q 不合法", plan.Time)
+	}
+	if plan.Day < 1 || plan.Day > autoBackupDayHigh(plan.Frequency) {
+		return fmt.Errorf("云备份日期 %d 超出 %s 的区间", plan.Day, plan.Frequency)
+	}
+	if plan.Keep < cloudBackupKeepMin || plan.Keep > cloudBackupKeepMax {
+		return fmt.Errorf("云端保留份数 %d 不合法", plan.Keep)
+	}
+	var sections []string
+	if err := json.Unmarshal([]byte(plan.Sections), &sections); err != nil || len(sections) == 0 {
+		return errors.New("云备份备份范围为空或不是字符串数组")
+	}
+	return nil
+}
+
 // CloudBackupEnabledState 任务调度门：设置开启且授权含云端能力并有节点凭据。
 func CloudBackupEnabledState() (enabled, known bool) {
-	on, _, _, err := CloudBackupSettings()
+	on, _, err := CloudBackupSettings()
 	if err != nil {
 		return false, false
 	}
@@ -223,18 +281,33 @@ func CloudBackupErrorKeyFor(err error) string {
 		return CloudBackupErrorRecoveryKeyRequired
 	case errors.Is(err, ErrCloudBackupKeys):
 		return CloudBackupErrorKey
+	case errors.Is(err, ErrCloudBackupNotFound):
+		return CloudBackupErrorNotFound
 	default:
 		return CloudBackupErrorCloud
 	}
 }
 
-// cloudBackupInterval 任务间隔（设置值；读失败用默认值）。
-func cloudBackupInterval() time.Duration {
-	_, hours, _, err := CloudBackupSettings()
-	if err != nil || hours <= 0 {
-		hours = db.DefaultCloudBackupIntervalHours
+// nextCloudBackupSlot 云备份的下一执行槽：与自动备份同一套推算（到点执行、漏跑补跑、
+// 运行后从已执行的槽步进）；last_run 取云备份运行态的上次备份时间（UTC 秒级）。
+func nextCloudBackupSlot(now time.Time) (time.Time, bool) {
+	if db.GetDB() == nil {
+		return time.Time{}, false
 	}
-	return time.Duration(hours) * time.Hour
+	enabled, plan, err := CloudBackupSettings()
+	if err != nil {
+		logScheduleReadFailure("schedule-read-cloud-backup", err)
+		return time.Time{}, false
+	}
+	logScheduleReadRecovered("schedule-read-cloud-backup")
+	var lastRun *time.Time
+	if state, err := CloudBackupRunState(); err == nil && state.LastRunAt != "" {
+		if at, perr := time.ParseInLocation(crsTimeLayout, state.LastRunAt, time.UTC); perr == nil {
+			lastRun = &at
+		}
+	}
+	return nextBackupPlanSlot(now, backupPlanRow{enabled: enabled, freq: plan.Frequency, hhmm: plan.Time, day: plan.Day, lastRun: lastRun},
+		"schedule-cloud-backup-invalid")
 }
 
 // CloudBackupRunState 读取最近一次备份的运行态。
@@ -721,7 +794,13 @@ func runCloudBackupTask(rc taskengine.RunContext) error {
 		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "keys", "读取租户恢复密钥公钥失败: %v", err)
 		return err
 	}
-	payload, sections, err := cloudBackupExporter(rc.Ctx)
+	_, plan, err := CloudBackupSettings()
+	if err != nil {
+		setCloudBackupState("failed", CloudBackupErrorExport)
+		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "export", "读取云备份计划失败: %v", err)
+		return err
+	}
+	payload, sections, err := cloudBackupExporter(rc.Ctx, plan.Sections)
 	if err != nil {
 		setCloudBackupState("failed", CloudBackupErrorExport)
 		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "export", "导出配置备份失败: %v", err)
@@ -896,6 +975,26 @@ func (c *LazySoftCloudClient) CloudBackupList(ctx context.Context) ([]LazySoftCl
 		return nil, err
 	}
 	return listing.Items, nil
+}
+
+// CloudBackupDelete 删除本租户的一份云端备份；云端没有这份备份（或它不属于本租户）
+// 时返回 ErrCloudBackupNotFound。
+func (c *LazySoftCloudClient) CloudBackupDelete(ctx context.Context, backupID string) error {
+	_, err := c.do(ctx, http.MethodDelete, "/api/v1/edge/backups/"+url.PathEscape(backupID), nil, true)
+	var cloudErr *LazySoftCloudError
+	if errors.As(err, &cloudErr) && cloudErr.Status == http.StatusNotFound {
+		return ErrCloudBackupNotFound
+	}
+	return err
+}
+
+// DeleteCloudBackup 面板删除入口：经节点凭据删除本租户的一份云端备份。
+func DeleteCloudBackup(ctx context.Context, backupID string) error {
+	client, err := lazySoftNodeClient()
+	if err != nil {
+		return err
+	}
+	return client.CloudBackupDelete(ctx, backupID)
 }
 
 // CloudBackupDownload 下载一份密文备份（非本节点上传的备份需要恢复票）。

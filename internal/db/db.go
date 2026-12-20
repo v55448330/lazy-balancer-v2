@@ -215,10 +215,10 @@ const (
 	DefaultAutoBackupTime      = "03:00"
 	DefaultAutoBackupDay       = 1
 	DefaultAutoBackupKeep      = 7
-	// 云备份默认值：关闭、每 24 小时一次、云端保留 14 份。
-	DefaultCloudBackupEnabled       = 0
-	DefaultCloudBackupIntervalHours = 24
-	DefaultCloudBackupKeep          = 14
+	// 云备份默认值：关闭、云端保留 14 份；计划（频率 / 备份时间 / 日期 / 范围）
+	// 与自动备份共用同一组治理默认。
+	DefaultCloudBackupEnabled = 0
+	DefaultCloudBackupKeep    = 14
 	// 自动封禁十列治理默认：DDL、启动回填、services 读侧 COALESCE 与
 	// 无库默认结构体共用。枚举/边界仍由 services 校验持有，db 不反向依赖。
 	DefaultAutobanEnabled       = 0
@@ -917,8 +917,11 @@ func createTables() error {
 		auto_backup_sections_version INTEGER NOT NULL DEFAULT 0,
 		auto_backup_last_run DATETIME,
 		cloud_backup_enabled INTEGER DEFAULT ` + fmt.Sprint(DefaultCloudBackupEnabled) + `,
-		cloud_backup_interval_hours INTEGER DEFAULT ` + fmt.Sprint(DefaultCloudBackupIntervalHours) + `,
 		cloud_backup_keep INTEGER DEFAULT ` + fmt.Sprint(DefaultCloudBackupKeep) + `,
+		cloud_backup_frequency TEXT DEFAULT '` + DefaultAutoBackupFrequency + `',
+		cloud_backup_time TEXT DEFAULT '` + DefaultAutoBackupTime + `',
+		cloud_backup_day INTEGER DEFAULT ` + fmt.Sprint(DefaultAutoBackupDay) + `,
+		cloud_backup_sections TEXT DEFAULT '` + DefaultAutoBackupSections + `',
 	-- 威胁大屏本站坐标(v3,node-local):面板设置里的公网坐标,0,0=未设置(前端
 	-- 回退地图视觉中心);节点属性不入集群同步(先例 auto_backup_last_run)。
 	server_map_lat REAL NOT NULL DEFAULT 0,
@@ -1792,10 +1795,14 @@ var newColumnsRegistry = map[string]string{
 	"lazysoft_crowd_state.cloud_consent_version": "TEXT NOT NULL DEFAULT ''",
 	"lazysoft_crowd_state.cloud_consented_at":    "TEXT NOT NULL DEFAULT ''",
 	"lazysoft_crowd_state.cloud_consent_locale":  "TEXT NOT NULL DEFAULT ''",
-	// 云备份三设置列（随 users 节同步，升主后调度直接生效）
-	"global_config.cloud_backup_enabled":        "INTEGER DEFAULT " + fmt.Sprint(DefaultCloudBackupEnabled),
-	"global_config.cloud_backup_interval_hours": "INTEGER DEFAULT " + fmt.Sprint(DefaultCloudBackupIntervalHours),
-	"global_config.cloud_backup_keep":           "INTEGER DEFAULT " + fmt.Sprint(DefaultCloudBackupKeep),
+	// 云备份开关、保留份数与计划四列（随 users 节同步，升主后调度直接生效）；计划四列的
+	// 一次性回填由 cloudBackupPlanBackfills 按本库实况在补列前拼出（要读旧的间隔小时列）。
+	"global_config.cloud_backup_enabled":   "INTEGER DEFAULT " + fmt.Sprint(DefaultCloudBackupEnabled),
+	"global_config.cloud_backup_keep":      "INTEGER DEFAULT " + fmt.Sprint(DefaultCloudBackupKeep),
+	"global_config.cloud_backup_frequency": "TEXT DEFAULT '" + DefaultAutoBackupFrequency + "'",
+	"global_config.cloud_backup_time":      "TEXT DEFAULT '" + DefaultAutoBackupTime + "'",
+	"global_config.cloud_backup_day":       "INTEGER DEFAULT " + fmt.Sprint(DefaultAutoBackupDay),
+	"global_config.cloud_backup_sections":  "TEXT DEFAULT '" + DefaultAutoBackupSections + "'",
 	// 自动备份(v2.3.x):设置五列 + 节点本地运行态 last_run
 	"global_config.auto_backup_enabled":          "INTEGER DEFAULT " + fmt.Sprint(DefaultAutoBackupEnabled),
 	"global_config.auto_backup_frequency":        "TEXT DEFAULT '" + DefaultAutoBackupFrequency + "'",
@@ -1942,7 +1949,19 @@ func runMigrations() error {
 		// 存量每通道结果行回填通道名快照（通道已删则留空，读侧回退「通道 #id」）。
 		"notification_delivery_channels.channel_name": "UPDATE notification_delivery_channels SET channel_name=COALESCE((SELECT name FROM notification_channels WHERE notification_channels.id=notification_delivery_channels.channel_id),'')",
 	}
+	// 云备份计划四列的回填要读旧的「间隔小时」列，而该列只在部分存量库存在：SQLite 在
+	// 解析期解析列名，登记表里的静态回填不能引用一个可能不存在的列，按本库实况在补列前拼出。
+	cloudBackupBackfills, err := cloudBackupPlanBackfills()
+	if err != nil {
+		return err
+	}
+	for col, stmt := range cloudBackupBackfills {
+		newColumnBackfills[col] = stmt
+	}
 	if err := ensureNewColumns(newColumns, newColumnBackfills); err != nil {
+		return err
+	}
+	if err := migrateCloudBackupPlanColumns(); err != nil {
 		return err
 	}
 	// 阶段合并两迁移必须在统一 ensureNewColumns 之后：候选查询消费
@@ -2694,6 +2713,51 @@ func runMigrations() error {
 	}
 	if err := normalizeRuleTimestampsMigration(); err != nil {
 		return err
+	}
+	return nil
+}
+
+// cloudBackupPlanBackfills 云备份计划四列的一次性回填（ensureNewColumns 只对本次真正
+// 新增的列执行）：备份时间与范围取本地计划；旧的「间隔 168 小时」= 每周并沿用本地
+// 周计划的日期，其余间隔归一为每天。旧列只在部分存量库存在，而 SQLite 在解析期
+// 解析列名——静态回填不能引用一个可能不存在的列，所以按本库实况拼语句：没有旧列
+// 就不引用它（DDL 默认即每天 / 1 日）。
+func cloudBackupPlanBackfills() (map[string]string, error) {
+	var legacy int
+	if err := DB.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('global_config') WHERE name='cloud_backup_interval_hours'`).Scan(&legacy); err != nil {
+		return nil, fmt.Errorf("failed to probe legacy cloud backup interval column: %w", err)
+	}
+	backfills := map[string]string{
+		"global_config.cloud_backup_time":     "UPDATE global_config SET cloud_backup_time=COALESCE(NULLIF(auto_backup_time,''),'" + DefaultAutoBackupTime + "') WHERE id=1",
+		"global_config.cloud_backup_sections": "UPDATE global_config SET cloud_backup_sections=COALESCE(NULLIF(auto_backup_sections,''),'" + DefaultAutoBackupSections + "') WHERE id=1",
+	}
+	if legacy > 0 {
+		backfills["global_config.cloud_backup_frequency"] = "UPDATE global_config SET cloud_backup_frequency=CASE WHEN COALESCE(cloud_backup_interval_hours,24)=168 THEN 'weekly' ELSE 'daily' END WHERE id=1"
+		backfills["global_config.cloud_backup_day"] = "UPDATE global_config SET cloud_backup_day=CASE WHEN COALESCE(cloud_backup_interval_hours,24)=168 AND COALESCE(auto_backup_frequency,'daily')='weekly' THEN MAX(1, MIN(7, COALESCE(auto_backup_day,1))) ELSE 1 END WHERE id=1"
+	}
+	return backfills, nil
+}
+
+// migrateCloudBackupPlanColumns 云备份计划换形的收尾：保留份数收敛到与自动备份相同的
+// 1–30（旧版允许 7–90），随后删除旧的间隔小时列（调度与读侧都已不再消费它）。
+// 幂等：份数已收敛、旧列已删时零写（二次启动零写口径）。
+func migrateCloudBackupPlanColumns() error {
+	var overRange int
+	if err := DB.QueryRow(`SELECT COUNT(*) FROM global_config WHERE cloud_backup_keep > 30`).Scan(&overRange); err != nil {
+		return fmt.Errorf("failed to probe cloud backup keep: %w", err)
+	}
+	if overRange > 0 {
+		startupMigrationWriteStatements.Add(1)
+		if _, err := DB.Exec(`UPDATE global_config SET cloud_backup_keep=30 WHERE cloud_backup_keep > 30`); err != nil {
+			return fmt.Errorf("failed to clamp cloud backup keep: %w", err)
+		}
+	}
+	dropped, err := dropColumnIfExists("global_config", "cloud_backup_interval_hours")
+	if err != nil {
+		return err
+	}
+	if dropped {
+		log.Printf("已删除 global_config.cloud_backup_interval_hours（云备份改为日历计划，旧值已映射）")
 	}
 	return nil
 }

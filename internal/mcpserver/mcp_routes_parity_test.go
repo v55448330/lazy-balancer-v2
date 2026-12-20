@@ -61,6 +61,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"POST /api/v1/settings/cloud-backup/restore/preview": "云备份还原预览：解密在本节点完成，Agent 不应触发",
 	"POST /api/v1/settings/cloud-backup/restore":         "从云备份还原：整库覆盖，仅限管理员面板操作",
 	"POST /api/v1/settings/cloud-backup/download":        "下载云备份：解密在本节点完成并落为含凭据的备份文件，Agent 不应触发",
+	"DELETE /api/v1/settings/cloud-backup/:id":           "删除云备份：面板历史表的删除动作，Agent 无消费场景",
 	"POST /api/v1/security/events/:id/false-positive":    "标记误报：只累计到规则号的质量反馈，随心跳上报，Agent 无消费场景",
 	"PUT /api/v1/license/crowd-telemetry":                "众包情报上报自愿开关：节点隐私选择，Agent 不应远程改变",
 	"PUT /api/v1/security/policies/:id/rule-packs":       "策略的规则包选择：专业版策略编辑附属端点，随策略编辑在面板完成",

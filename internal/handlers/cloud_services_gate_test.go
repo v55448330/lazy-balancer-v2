@@ -23,7 +23,7 @@ func TestCloudServicesOff_rejectsCloudFeatureWritesWithStableKey(t *testing.T) {
 		t.Fatalf("enable cloud services: code=%d data=%v message=%v", code, data, message)
 	}
 	for _, call := range []struct{ method, path, body string }{
-		{http.MethodPut, "/api/v1/settings/cloud-backup", `{"enabled":true,"interval_hours":24,"keep":14}`},
+		{http.MethodPut, "/api/v1/settings/cloud-backup", `{"enabled":true,"frequency":"daily","time":"03:00","day":1,"keep":14,"sections":["rules"]}`},
 		{http.MethodPut, "/api/v1/license/managed-defense/auto-update", `{"source":"rule_packs","auto_update":true}`},
 		{http.MethodPut, "/api/v1/license/managed-defense/auto-update", `{"source":"ip_feed","auto_update":true}`},
 	} {
@@ -52,7 +52,7 @@ func TestCloudServicesOff_rejectsCloudFeatureWritesWithStableKey(t *testing.T) {
 		{http.MethodPut, "/api/v1/license/managed-defense/auto-update", `{"source":"rule_packs","auto_update":true}`},
 		{http.MethodPut, "/api/v1/license/managed-defense/auto-update", `{"source":"ip_feed","auto_update":true}`},
 		{http.MethodPut, "/api/v1/license/crowd-telemetry", `{"opt_in":true,"consent_version":"` + services.CrowdConsentTextVersion + `"}`},
-		{http.MethodPut, "/api/v1/settings/cloud-backup", `{"enabled":true}`},
+		{http.MethodPut, "/api/v1/settings/cloud-backup", `{"enabled":true,"frequency":"daily","time":"03:00","day":1,"keep":14,"sections":["rules"]}`},
 		{http.MethodPost, "/api/v1/settings/cloud-backup/run", ""},
 	} {
 		code, _, message := licenseCall(t, router, call.method, call.path, call.body)
@@ -64,7 +64,7 @@ func TestCloudServicesOff_rejectsCloudFeatureWritesWithStableKey(t *testing.T) {
 	// And 关闭方向仍然允许（幂等收敛），畸形请求仍是 400。
 	for _, call := range []struct{ method, path, body string }{
 		{http.MethodPut, "/api/v1/license/managed-defense/auto-update", `{"source":"rule_packs","auto_update":false}`},
-		{http.MethodPut, "/api/v1/settings/cloud-backup", `{"enabled":false}`},
+		{http.MethodPut, "/api/v1/settings/cloud-backup", `{"enabled":false,"frequency":"daily","time":"03:00","day":1,"keep":14,"sections":["rules"]}`},
 	} {
 		if code, _, message := licenseCall(t, router, call.method, call.path, call.body); code != http.StatusOK {
 			t.Errorf("cloud off: turning a dependent off must stay allowed: %s %s = %d %v", call.method, call.path, code, message)

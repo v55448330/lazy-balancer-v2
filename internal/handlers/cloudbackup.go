@@ -6,7 +6,10 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -16,6 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/apimsg"
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
 	"lazy-balancer-v2/internal/taskengine"
@@ -34,16 +38,43 @@ func cloudBackupNextRunRFC3339(value string, loc *time.Location) string {
 	return parsed.Format(time.RFC3339)
 }
 
-// ExportLbbakForCloudBackup 云备份任务体取「配置导出包」的入口：与本地自动备份
-// 同一导出函数（全部分区），返回原始字节与分区清单；加密与上传由任务体完成。
-func (h *Handlers) ExportLbbakForCloudBackup(ctx context.Context) ([]byte, []string, error) {
-	payload, sections, _, _, err := h.buildLbbakExport(ctx, nil)
-	return payload, sections, err
+// ExportLbbakForCloudBackup 云备份任务体取「配置导出包」的入口：与本地自动备份同一
+// 导出函数与同一份范围解码，按云备份计划的备份范围导出（空 = 全部分区）；加密与上传
+// 由任务体完成。
+func (h *Handlers) ExportLbbakForCloudBackup(ctx context.Context, sectionsRaw string) ([]byte, []string, error) {
+	sections, err := decodeAutoBackupSectionsRaw(sql.NullString{String: sectionsRaw, Valid: strings.TrimSpace(sectionsRaw) != ""})
+	if err != nil {
+		return nil, nil, err
+	}
+	payload, exported, _, _, err := h.buildLbbakExport(ctx, sections)
+	return payload, exported, err
+}
+
+// cloudBackupSectionsForView 计划里的备份范围 → 分类键数组；存储值损坏时回落治理默认。
+func cloudBackupSectionsForView(raw string) []string {
+	if sections, err := decodeAutoBackupSectionsRaw(sql.NullString{String: raw, Valid: strings.TrimSpace(raw) != ""}); err == nil && len(sections) > 0 {
+		return sections
+	}
+	var fallback []string
+	_ = json.Unmarshal([]byte(db.DefaultAutoBackupSections), &fallback)
+	return fallback
+}
+
+// backupPlanAuditLabel 计划的审计摘要：「每天 03:00」「每周3 03:00」「每月5日 03:00」。
+func backupPlanAuditLabel(frequency string, day int, hhmm string) string {
+	switch frequency {
+	case "weekly":
+		return fmt.Sprintf("每周%d %s", day, hhmm)
+	case "monthly":
+		return fmt.Sprintf("每月%d日 %s", day, hhmm)
+	default:
+		return "每天 " + hhmm
+	}
 }
 
 // CloudBackupSettings GET /settings/cloud-backup（admin）：设置、运行态与云端备份列表。
 func (h *Handlers) CloudBackupSettings(c *gin.Context) {
-	enabled, intervalHours, keep, err := services.CloudBackupSettings()
+	enabled, plan, err := services.CloudBackupSettings()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "common.serverInternalError"))
 		return
@@ -51,8 +82,10 @@ func (h *Handlers) CloudBackupSettings(c *gin.Context) {
 	state, _ := services.CloudBackupRunState()
 	licensed := services.CloudBackupLicensed()
 	data := gin.H{
-		"licensed": licensed, "enabled": enabled, "interval_hours": intervalHours, "keep": keep,
-		"state": state, "backups": []services.LazySoftCloudBackup{}, "backups_error_key": "",
+		"licensed": licensed, "enabled": enabled,
+		"frequency": plan.Frequency, "time": plan.Time, "day": plan.Day, "keep": plan.Keep,
+		"sections": cloudBackupSectionsForView(plan.Sections),
+		"state":    state, "backups": []services.LazySoftCloudBackup{}, "backups_error_key": "",
 	}
 	if licensed {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), cloudBackupCloudTimeout)
@@ -81,51 +114,44 @@ func cloudBackupUnavailableKey() string {
 	return "cloudbackup.notLicensed"
 }
 
-// UpdateCloudBackupSettings PUT /settings/cloud-backup（admin，主节点）：只改请求里出现的字段。
+// UpdateCloudBackupSettings PUT /settings/cloud-backup（admin，主节点）：整体替换云备份计划。
+// 字段与校验口径同本地自动备份（PUT /settings/auto-backup）——两个页签是同一份表单。
 func (h *Handlers) UpdateCloudBackupSettings(c *gin.Context) {
+	// 计划列在 global_config 全量替换范围内：导入窗口内的提交会被导入静默覆盖，
+	// 与同族写者同口径 409 fast-fail。
+	if rejectWriteDuringImport(c, "backup.importInProgressSaveCloudBackupSettings") {
+		return
+	}
 	if !requireMasterNode(c) {
 		return
 	}
-	var req struct {
-		Enabled       *bool `json:"enabled,omitempty"`
-		IntervalHours *int  `json:"interval_hours,omitempty"`
-		Keep          *int  `json:"keep,omitempty"`
-	}
-	if !guardConfiguredJSONBody(c) {
+	req, ok := bindBackupPlanRequest(c)
+	if !ok {
 		return
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.invalidRequestParams"))
+	if *req.Enabled && !services.CloudBackupLicensed() {
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, cloudBackupUnavailableKey()))
 		return
 	}
-	enabled, intervalHours, keep, err := services.CloudBackupSettings()
+	// 分类键数组序列化不会失败；万一失败按通用内部错误应答（不直出服务层错误原文）。
+	sectionsJSON, err := json.Marshal(req.Sections)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "common.serverInternalError"))
 		return
 	}
-	if req.Enabled != nil {
-		enabled = *req.Enabled
-	}
-	if req.IntervalHours != nil {
-		intervalHours = *req.IntervalHours
-	}
-	if req.Keep != nil {
-		keep = *req.Keep
-	}
-	if enabled && !services.CloudBackupLicensed() {
-		c.JSON(http.StatusConflict, apimsg.Envelope(409, cloudBackupUnavailableKey()))
-		return
-	}
-	if err := services.SetCloudBackupSettings(enabled, intervalHours, keep); err != nil {
+	plan := services.CloudBackupPlan{Frequency: *req.Frequency, Time: *req.Time, Day: *req.Day, Keep: *req.Keep, Sections: string(sectionsJSON)}
+	if err := services.SetCloudBackupSettings(*req.Enabled, plan); err != nil {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cloudbackup.settingsInvalid"))
 		return
 	}
 	stateLabel := "关闭"
-	if enabled {
+	if *req.Enabled {
 		stateLabel = "开启"
 	}
-	recordAudit(c, "更新", "云备份", services.AuditRawDetail("云备份："+stateLabel+"，间隔 "+strconv.Itoa(intervalHours)+" 小时，云端保留 "+strconv.Itoa(keep)+" 份") /* audit-detail raw */)
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"enabled": enabled, "interval_hours": intervalHours, "keep": keep}})
+	recordAudit(c, "更新", "云备份", services.AuditRawDetail("云备份："+stateLabel+"，"+backupPlanAuditLabel(*req.Frequency, *req.Day, *req.Time)+"，云端保留 "+strconv.Itoa(*req.Keep)+" 份") /* audit-detail raw */)
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
+		"enabled": *req.Enabled, "frequency": plan.Frequency, "time": plan.Time, "day": plan.Day, "keep": plan.Keep, "sections": req.Sections,
+	}})
 }
 
 // RunCloudBackupNow POST /settings/cloud-backup/run（admin，主节点）：立即备份一次。
@@ -295,6 +321,38 @@ func (h *Handlers) CloudBackupDownload(c *gin.Context) {
 	recordAudit(c, "查看", "云备份", services.AuditRawDetail("下载云备份："+req.BackupID) /* audit-detail raw */)
 	c.Header("Content-Disposition", `attachment; filename="`+cloudBackupDownloadName(req.BackupID)+`"`)
 	c.Data(http.StatusOK, "application/octet-stream", plaintext)
+}
+
+// CloudBackupDelete DELETE /settings/cloud-backup/:id（admin，主节点）：删除本租户的一份
+// 云端备份。云端没有这份备份时按稳定键 404，不落审计。
+func (h *Handlers) CloudBackupDelete(c *gin.Context) {
+	if !requireMasterNode(c) {
+		return
+	}
+	backupID := strings.TrimSpace(c.Param("id"))
+	if backupID == "" || len(backupID) > 128 {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.invalidRequestParams"))
+		return
+	}
+	if !services.CloudBackupLicensed() {
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, cloudBackupUnavailableKey()))
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), cloudBackupCloudTimeout)
+	defer cancel()
+	if err := services.DeleteCloudBackup(ctx, backupID); err != nil {
+		switch {
+		case errors.Is(err, services.ErrCloudBackupNotFound):
+			c.JSON(http.StatusNotFound, apimsg.Envelope(404, services.CloudBackupErrorNotFound))
+		case services.IsCloudUnreachableError(err):
+			c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "license.cloudUnreachable"))
+		default:
+			c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "cloudbackup.backupUnavailable", services.CloudBackupErrorKeyFor(err)))
+		}
+		return
+	}
+	recordAudit(c, "删除", "云备份", services.AuditRawDetail("删除云备份："+backupID) /* audit-detail raw */)
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"backup_id": backupID, "deleted": true}})
 }
 
 // SecurityEventFalsePositive POST /security/events/:id/false-positive（admin）：

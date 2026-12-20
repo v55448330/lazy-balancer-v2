@@ -59,34 +59,97 @@ func TestCloudBackup_settingsRoundTripAndGates(t *testing.T) {
 	}
 	registerCloudBackupRoutes(router, nil)
 
-	// Given: 默认关闭、间隔 24 小时、保留 14 份；没有可达云端时列表带稳定错误键
+	// Given: 默认关闭、每天 03:00、保留 14 份、范围全选；没有可达云端时列表带稳定错误键
 	code, data, message := licenseCall(t, router, http.MethodGet, "/api/v1/settings/cloud-backup", "")
-	if code != http.StatusOK || data["enabled"] != false || data["interval_hours"] != float64(24) || data["keep"] != float64(14) || data["licensed"] != true {
+	if code != http.StatusOK || data["enabled"] != false || data["frequency"] != "daily" || data["time"] != "03:00" || data["day"] != float64(1) || data["keep"] != float64(14) || data["licensed"] != true {
 		t.Fatalf("默认值不符: %d %v %v", code, data, message)
+	}
+	if sections, _ := data["sections"].([]any); len(sections) != 4 {
+		t.Fatalf("默认范围应全选四类: %v", data["sections"])
 	}
 	if data["backups_error_key"] != "cloudbackup.cloudFailed" {
 		t.Fatalf("云端不可达时应给稳定错误键: %v", data["backups_error_key"])
 	}
 
-	// When: 只改间隔与保留份数
-	code, data, message = licenseCall(t, router, http.MethodPut, "/api/v1/settings/cloud-backup", `{"interval_hours":12,"keep":7}`)
-	if code != http.StatusOK || data["interval_hours"] != float64(12) || data["keep"] != float64(7) {
-		t.Fatalf("部分更新: %d %v %v", code, data, message)
+	// When: 保存一份完整计划（与本地自动备份同一组字段）
+	plan := `"frequency":"weekly","time":"04:30","day":3,"keep":9,"sections":["rules","security"]`
+	code, data, message = licenseCall(t, router, http.MethodPut, "/api/v1/settings/cloud-backup", `{"enabled":false,`+plan+`}`)
+	if code != http.StatusOK || data["frequency"] != "weekly" || data["time"] != "04:30" || data["day"] != float64(3) || data["keep"] != float64(9) {
+		t.Fatalf("保存计划: %d %v %v", code, data, message)
 	}
-	enabled, interval, keep, err := services.CloudBackupSettings()
-	if err != nil || enabled || interval != 12 || keep != 7 {
-		t.Fatalf("设置未持久化: %v %d %d %v", enabled, interval, keep, err)
+	want := services.CloudBackupPlan{Frequency: "weekly", Time: "04:30", Day: 3, Keep: 9, Sections: `["rules","security"]`}
+	enabled, stored, err := services.CloudBackupSettings()
+	if err != nil || enabled || stored != want {
+		t.Fatalf("计划未持久化: %v %+v %v", enabled, stored, err)
 	}
 
-	// 越界值 400
-	if code, _, message = licenseCall(t, router, http.MethodPut, "/api/v1/settings/cloud-backup", `{"interval_hours":3}`); code != http.StatusBadRequest || message[0] != "cloudbackup.settingsInvalid" {
-		t.Fatalf("越界间隔应 400: %d %v", code, message)
+	// 畸形计划：稳定键与本地自动备份同一组
+	for name, tc := range map[string]struct{ body, key string }{
+		"频率不在三档": {`{"enabled":false,"frequency":"hourly","time":"03:00","day":1,"keep":7,"sections":["rules"]}`, "backup.autoBackupFrequencyInvalid"},
+		"日期越界":   {`{"enabled":false,"frequency":"weekly","time":"03:00","day":8,"keep":7,"sections":["rules"]}`, "backup.autoBackupDayOutOfRange"},
+		"保留份数越界": {`{"enabled":false,"frequency":"daily","time":"03:00","day":1,"keep":31,"sections":["rules"]}`, "backup.autoBackupKeepOutOfRange"},
+		"未知分类":   {`{"enabled":false,"frequency":"daily","time":"03:00","day":1,"keep":7,"sections":["nope"]}`, "backup.autoBackupUnknownSection"},
+		"范围为空":   {`{"enabled":false,"frequency":"daily","time":"03:00","day":1,"keep":7,"sections":[]}`, "backup.autoBackupScopeRequired"},
+		"缺字段":    {`{"enabled":true,"frequency":"daily"}`, "backup.autoBackupRequiredFieldsMissing"},
+	} {
+		if code, _, message = licenseCall(t, router, http.MethodPut, "/api/v1/settings/cloud-backup", tc.body); code != http.StatusBadRequest || message[0] != tc.key {
+			t.Fatalf("%s: 应 400 %s: %d %v", name, tc.key, code, message)
+		}
+	}
+	// 被拒绝的写入不覆盖已保存的计划
+	if _, stored, _ = services.CloudBackupSettings(); stored != want {
+		t.Fatalf("被拒绝的写入不得落库: %+v", stored)
 	}
 
 	// 社区版不能开启
 	useCommunityEntitlement(t)
-	if code, _, message = licenseCall(t, router, http.MethodPut, "/api/v1/settings/cloud-backup", `{"enabled":true}`); code != http.StatusConflict || message[0] != "cloudbackup.notLicensed" {
+	if code, _, message = licenseCall(t, router, http.MethodPut, "/api/v1/settings/cloud-backup", `{"enabled":true,"frequency":"daily","time":"03:00","day":1,"keep":7,"sections":["rules"]}`); code != http.StatusConflict || message[0] != "cloudbackup.notLicensed" {
 		t.Fatalf("社区版开启应 409: %d %v", code, message)
+	}
+}
+
+func TestCloudBackup_deleteCallsCloudAndRecordsAudit(t *testing.T) {
+	router, h, rec := setupLicenseTest(t)
+	rec.token = "tok-1"
+	if err := services.SetCloudOptIn(true); err != nil {
+		t.Fatal(err)
+	}
+	router.DELETE("/api/v1/settings/cloud-backup/:id", h.CloudBackupDelete)
+
+	var deleteCalls atomic.Int32
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodDelete && r.URL.Path == "/api/v1/edge/backups/bk-1" {
+			deleteCalls.Add(1)
+			_, _ = w.Write([]byte(`{"backup_id":"bk-1","deleted":true}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":"backup_delete_failed_not_found"}`))
+	}))
+	t.Cleanup(cloud.Close)
+	services.ConfigureLazySoftCloud(cloud.URL, "")
+	t.Cleanup(func() { services.ConfigureLazySoftCloud("", "") })
+
+	// When: 删除不存在的备份 → Then: 404 稳定键，云端未被要求删除别的备份，不落审计
+	code, data, message := licenseCall(t, router, http.MethodDelete, "/api/v1/settings/cloud-backup/bk-missing", "")
+	if code != http.StatusNotFound || message[0] != "cloudbackup.notFound" {
+		t.Fatalf("不存在的备份应 404: %d %v %v", code, data, message)
+	}
+	if deleteCalls.Load() != 0 {
+		t.Fatalf("不存在的备份不得命中删除: calls=%d", deleteCalls.Load())
+	}
+	if rows := auditRows(t, "删除", "云备份"); len(rows) != 0 {
+		t.Fatalf("失败不得落审计: %v", rows)
+	}
+
+	// When: 删除存在的备份 → Then: 200、云端收到 DELETE、审计「删除 / 云备份」
+	code, data, message = licenseCall(t, router, http.MethodDelete, "/api/v1/settings/cloud-backup/bk-1", "")
+	if code != http.StatusOK || data["backup_id"] != "bk-1" || data["deleted"] != true || deleteCalls.Load() != 1 {
+		t.Fatalf("删除: %d %v %v calls=%d", code, data, message, deleteCalls.Load())
+	}
+	if rows := auditRows(t, "删除", "云备份"); len(rows) != 1 || !strings.Contains(rows[0], "bk-1") {
+		t.Fatalf("删除应落审计: %v", rows)
 	}
 }
 

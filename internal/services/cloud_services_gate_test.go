@@ -66,7 +66,7 @@ func TestCloudServicesOff_gatesTasksContentBackupAndCrowd(t *testing.T) {
 	if _, err := SyncLazySoftContent(context.Background()); !errors.Is(err, ErrCloudServicesDisabled) {
 		t.Fatalf("cloud off: manual sync = %v, want ErrCloudServicesDisabled", err)
 	}
-	if err := SetCloudBackupSettings(true, 24, 14); !errors.Is(err, ErrCloudServicesDisabled) {
+	if err := SetCloudBackupSettings(true, DefaultCloudBackupPlan()); !errors.Is(err, ErrCloudServicesDisabled) {
 		t.Fatalf("cloud off: enabling cloud backup = %v, want ErrCloudServicesDisabled", err)
 	}
 	for _, source := range []string{"rule_packs", "ip_feed"} {
@@ -112,7 +112,7 @@ func TestWithdrawCloudOptIn_turnsOffDependentSwitchesUntilReenabled(t *testing.T
 	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetCloudBackupSettings(true, 48, 30); err != nil {
+	if err := SetCloudBackupSettings(true, CloudBackupPlan{Frequency: "weekly", Time: "05:00", Day: 2, Keep: 30, Sections: `["rules"]`}); err != nil {
 		t.Fatal(err)
 	}
 	if err := ConsentCrowdTelemetry("zh-CN"); err != nil {
@@ -129,10 +129,10 @@ func TestWithdrawCloudOptIn_turnsOffDependentSwitchesUntilReenabled(t *testing.T
 		t.Fatal(err)
 	}
 
-	// Then 三个开关关闭；间隔、份数与同意记录保留。
-	enabled, hours, keep, err := CloudBackupSettings()
-	if err != nil || enabled || hours != 48 || keep != 30 {
-		t.Fatalf("cloud backup after opt-out = (%t,%d,%d,%v), want (false,48,30,nil)", enabled, hours, keep, err)
+	// Then 三个开关关闭；计划、份数与同意记录保留。
+	enabled, plan, err := CloudBackupSettings()
+	if err != nil || enabled || plan.Keep != 30 || plan.Frequency != "weekly" {
+		t.Fatalf("cloud backup after opt-out = (%t,%+v,%v), want off with the plan kept", enabled, plan, err)
 	}
 	crowd := CrowdTelemetryStatus()
 	if crowd.OptIn || crowd.Consent.ConsentedAt == "" {
@@ -150,9 +150,9 @@ func TestWithdrawCloudOptIn_turnsOffDependentSwitchesUntilReenabled(t *testing.T
 	if !RulePackFeatureEnabled() || !CloudBackupLicensed() || !CrowdTelemetryEligible() {
 		t.Fatal("cloud re-enabled: gates must open again")
 	}
-	enabled, hours, keep, err = CloudBackupSettings()
-	if err != nil || enabled || hours != 48 || keep != 30 {
-		t.Fatalf("cloud backup after re-enable = (%t,%d,%d,%v), want still off with settings kept", enabled, hours, keep, err)
+	enabled, plan, err = CloudBackupSettings()
+	if err != nil || enabled || plan.Keep != 30 || plan.Frequency != "weekly" {
+		t.Fatalf("cloud backup after re-enable = (%t,%+v,%v), want still off with the plan kept", enabled, plan, err)
 	}
 	if CrowdTelemetryStatus().OptIn {
 		t.Fatal("crowd reporting must stay off after cloud services are re-enabled")

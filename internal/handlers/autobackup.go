@@ -122,6 +122,68 @@ func autoBackupKeepValid(keep int) bool {
 	return keep >= autoBackupKeepMin && keep <= autoBackupKeepMax
 }
 
+// backupPlanFields 本地自动备份与云备份共用的计划请求字段（整体替换，缺一不可）。
+type backupPlanFields struct {
+	Enabled   *bool    `json:"enabled"`
+	Frequency *string  `json:"frequency"`
+	Time      *string  `json:"time"`
+	Day       *int     `json:"day"`
+	Keep      *int     `json:"keep"`
+	Sections  []string `json:"sections"`
+}
+
+// bindBackupPlanRequest 读取并校验一份备份计划（体积上限、必填、频率、时刻、保留份数、
+// 日期、备份范围）。本地自动备份与云备份的两个页签是同一份表单，校验口径与稳定键同源。
+// 任一项不合格时已写好应答，返回 ok=false。
+func bindBackupPlanRequest(c *gin.Context) (backupPlanFields, bool) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, autoBackupSettingsBodyLimit)
+	var req backupPlanFields
+	if err := c.ShouldBindJSON(&req); err != nil {
+		// 体积超限单独归因 413：此前与 JSON 语法错误同为 400「请求格式不正确」，
+		// 用户会去排查格式而不是体积（与同族端点 413 口径不一致）。
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			c.JSON(http.StatusRequestEntityTooLarge, apimsg.Envelope(413, "backup.autoBackupRequestBodyTooLarge"))
+			return req, false
+		}
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupRequestMalformed"))
+		return req, false
+	}
+	if req.Enabled == nil || req.Frequency == nil || req.Time == nil || req.Day == nil || req.Keep == nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupRequiredFieldsMissing"))
+		return req, false
+	}
+	switch *req.Frequency {
+	case "daily", "weekly", "monthly":
+	default:
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupFrequencyInvalid"))
+		return req, false
+	}
+	if !services.ValidScheduleHHMM(*req.Time) {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupTimeInvalid"))
+		return req, false
+	}
+	if !autoBackupKeepValid(*req.Keep) {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupKeepOutOfRange", autoBackupKeepMin, autoBackupKeepMax))
+		return req, false
+	}
+	dayHigh := autoBackupDayHigh(*req.Frequency)
+	if *req.Day < 1 || *req.Day > dayHigh {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupDayOutOfRange", dayHigh))
+		return req, false
+	}
+	if len(req.Sections) == 0 {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupScopeRequired"))
+		return req, false
+	}
+	req.Sections = normalizeBackupSectionKeys(req.Sections)
+	if _, _, ok := configBackupSectionTables(req.Sections); !ok {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupUnknownSection"))
+		return req, false
+	}
+	return req, true
+}
+
 func autoBackupKeepOrDefault(keep int) int {
 	if !autoBackupKeepValid(keep) {
 		return autoBackupKeepDefault
@@ -823,56 +885,8 @@ func (h *Handlers) UpdateAutoBackupSettings(c *gin.Context) {
 	if !h.requireAutoBackupMaster(c) {
 		return
 	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, autoBackupSettingsBodyLimit)
-	var req struct {
-		Enabled   *bool    `json:"enabled"`
-		Frequency *string  `json:"frequency"`
-		Time      *string  `json:"time"`
-		Day       *int     `json:"day"`
-		Keep      *int     `json:"keep"`
-		Sections  []string `json:"sections"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		// 体积超限单独归因 413：此前与 JSON 语法错误同为 400「请求格式不正确」，
-		// 用户会去排查格式而不是体积（与同族端点 413 口径不一致）。
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			c.JSON(http.StatusRequestEntityTooLarge, apimsg.Envelope(413, "backup.autoBackupRequestBodyTooLarge"))
-			return
-		}
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupRequestMalformed"))
-		return
-	}
-	if req.Enabled == nil || req.Frequency == nil || req.Time == nil || req.Day == nil || req.Keep == nil {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupRequiredFieldsMissing"))
-		return
-	}
-	switch *req.Frequency {
-	case "daily", "weekly", "monthly":
-	default:
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupFrequencyInvalid"))
-		return
-	}
-	if !services.ValidScheduleHHMM(*req.Time) {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupTimeInvalid"))
-		return
-	}
-	if !autoBackupKeepValid(*req.Keep) {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupKeepOutOfRange", autoBackupKeepMin, autoBackupKeepMax))
-		return
-	}
-	dayHigh := autoBackupDayHigh(*req.Frequency)
-	if *req.Day < 1 || *req.Day > dayHigh {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupDayOutOfRange", dayHigh))
-		return
-	}
-	if len(req.Sections) == 0 {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupScopeRequired"))
-		return
-	}
-	req.Sections = normalizeBackupSectionKeys(req.Sections)
-	if _, _, ok := configBackupSectionTables(req.Sections); !ok {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupUnknownSection"))
+	req, ok := bindBackupPlanRequest(c)
+	if !ok {
 		return
 	}
 	sectionsJSON, err := json.Marshal(req.Sections)

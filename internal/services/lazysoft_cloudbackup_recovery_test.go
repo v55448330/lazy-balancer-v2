@@ -16,12 +16,12 @@ func TestRunCloudBackupTask_requiresExplicitRecoveryKeyGeneration(t *testing.T) 
 	SetCloudBackupDataDir(t.TempDir())
 	t.Cleanup(func() { SetCloudBackupDataDir("") })
 	exporterCalls := 0
-	SetCloudBackupExporter(func(context.Context) ([]byte, []string, error) {
+	SetCloudBackupExporter(func(context.Context, string) ([]byte, []string, error) {
 		exporterCalls++
 		return []byte("export"), []string{"rules"}, nil
 	})
 	t.Cleanup(func() { SetCloudBackupExporter(nil) })
-	if err := SetCloudBackupSettings(true, 24, 14); err != nil {
+	if err := SetCloudBackupSettings(true, DefaultCloudBackupPlan()); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()

@@ -467,6 +467,7 @@ var importWindowGatedDocRoutes = map[string]struct{}{
 	"PUT /security/threat-lib/auto-update":          {},
 	"PUT /security/threat-lib/schedule":             {},
 	"PUT /settings/auto-backup":                     {},
+	"PUT /settings/cloud-backup":                    {},
 	"PUT /settings/oidc":                            {},
 	"PUT /users/:id":                                {},
 	"PUT /users/:id/status":                         {},

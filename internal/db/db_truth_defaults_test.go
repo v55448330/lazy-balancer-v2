@@ -75,7 +75,11 @@ func TestFreshSchemaDefaults_MatchGovernedConstants(t *testing.T) {
 		{"global_config", "auto_backup_keep", fmt.Sprint(DefaultAutoBackupKeep), 0},
 		// 云备份三列治理默认（读侧 COALESCE 同源）。
 		{"global_config", "cloud_backup_enabled", fmt.Sprint(DefaultCloudBackupEnabled), 0},
-		{"global_config", "cloud_backup_interval_hours", fmt.Sprint(DefaultCloudBackupIntervalHours), 0},
+		// 云备份计划四列与自动备份共用治理默认（建表语句同源）。
+		{"global_config", "cloud_backup_frequency", "'" + DefaultAutoBackupFrequency + "'", 0},
+		{"global_config", "cloud_backup_time", "'" + DefaultAutoBackupTime + "'", 0},
+		{"global_config", "cloud_backup_day", fmt.Sprint(DefaultAutoBackupDay), 0},
+		{"global_config", "cloud_backup_sections", "'" + DefaultAutoBackupSections + "'", 0},
 		{"global_config", "cloud_backup_keep", fmt.Sprint(DefaultCloudBackupKeep), 0},
 		// 应用日志级别：fresh DDL DEFAULT 与面板读侧 COALESCE 绑定参数同源。
 		{"global_config", "log_level", "'" + DefaultLogLevel + "'", 0},
@@ -1220,14 +1224,14 @@ func TestGovernedDefaultLiteralsBoundInConsumers(t *testing.T) {
 			},
 		},
 		{
-			// 云备份设置的读侧默认值同一常量族：services 的设置读取与任务间隔都绑定
+			// 云备份设置的读侧默认值同一常量族：services 的设置读取与计划默认都绑定
 			// db 治理常量，DDL 默认值调整后读侧不得静默分叉。
 			file: "../services/lazysoft_cloudbackup.go",
 			forbidden: []string{
-				"COALESCE(cloud_backup_enabled,0)", "COALESCE(cloud_backup_interval_hours,24)", "COALESCE(cloud_backup_keep,14)",
+				"COALESCE(cloud_backup_enabled,0)", "COALESCE(cloud_backup_keep,14)", "COALESCE(cloud_backup_frequency,'daily')",
 			},
 			required: []string{
-				"db.DefaultCloudBackupEnabled", "db.DefaultCloudBackupIntervalHours", "db.DefaultCloudBackupKeep",
+				"db.DefaultCloudBackupEnabled", "db.DefaultCloudBackupKeep", "db.DefaultAutoBackupFrequency", "db.DefaultAutoBackupTime", "db.DefaultAutoBackupSections",
 			},
 		},
 		{

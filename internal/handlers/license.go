@@ -200,7 +200,7 @@ func (h *Handlers) licenseStatusData() gin.H {
 		packs = []entitlement.RulePackInfo{}
 	}
 	// 云备份开关只读本地设置（不触发云端列表请求）：关闭云服务的确认弹框据此列出受影响项。
-	cloudBackupEnabled, _, _, _ := services.CloudBackupSettings()
+	cloudBackupEnabled, _, _ := services.CloudBackupSettings()
 	return gin.H{
 		"status":                  licenseStatusView{Status: status, FeatureCatalog: entitlement.FeatureCatalog()},
 		"cloud_opt_in":            services.CloudOptIn(),
