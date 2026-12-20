@@ -4,7 +4,7 @@
 # 唯一运行镜像始终包含专业版源码；私有仓经命名构建上下文 pro 提供：
 # docker build --build-context pro=/path/to/lazy-balancer-pro ...
 # 不在主仓复制私有源码，也不按构建参数裁剪能力；授权状态由运行期 Provider 决定。
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS xcaddy-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS xcaddy-builder
 RUN apk add --no-cache git
 # GOPROXY 逗号多级回退：阿里云 404/410 时依次回落 goproxy.cn、直连；
 # 校验不符类瞬态错误由下方 xcaddy build 的重试循环兜底
@@ -20,7 +20,7 @@ WORKDIR /app
 
 # GOTOOLCHAIN=auto（本阶段仅作显式诊断兜底）：xcaddy 在临时主模块里按 Caddy
 # 声明的 go 指令构建；若 Caddy 提高到更高 Go 要求，auto 会拉取新工具链，而下方
-# go1.27.4 精确断言会立即拒绝产物。此时必须同步 bump 基础镜像与断言，不得把
+# go1.27.5 精确断言会立即拒绝产物。此时必须同步 bump 基础镜像与断言，不得把
 # 自动升级静默带入镜像；backend 阶段用 local 执行同一精确版本契约。
 ENV GOTOOLCHAIN=auto
 # 代理不在此声明：Docker 预定义 HTTP_PROXY/HTTPS_PROXY 等构建参数，经
@@ -111,12 +111,12 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 #  退出——构建日志直接指出失败项，无需人工解析阈值表；模块整体从依赖图消失
 #  时实际值报「未出现在依赖图中」（同样判失败）。
 RUN go version -m /app/caddy | tee /tmp/caddy-mods.txt && \
-    grep -q 'go1.27.4' /tmp/caddy-mods.txt || { echo ">>> Caddy 未使用 go1.27.4 构建" >&2; exit 1; }; \
+    grep -q 'go1.27.5' /tmp/caddy-mods.txt || { echo ">>> Caddy 未使用 go1.27.5 构建" >&2; exit 1; }; \
     awk -F'\t' 'function ge(v, f,  a, b, av, bv, i) { split(substr(v, 2), a, "."); split(substr(f, 2), b, "."); for (i = 1; i <= 3; i++) { av = a[i] + 0; bv = b[i] + 0; if (av > bv) return 1; if (av < bv) return 0 } return 1 } BEGIN { n = split("github.com/klauspost/compress v1.20.2;google.golang.org/grpc v1.83.2;go.opentelemetry.io/otel v1.47.0;go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.47.0;go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0;go.opentelemetry.io/otel/metric v1.47.0;go.opentelemetry.io/otel/trace v1.47.0;golang.org/x/net v0.64.0;golang.org/x/crypto v0.60.0;github.com/go-jose/go-jose/v4 v4.1.9;cel.dev/cel-go v0.32.0;github.com/corazawaf/coraza/v3 v3.8.1;github.com/go-chi/chi/v5 v5.4.0", spec, ";"); for (k = 1; k <= n; k++) { split(spec[k], pair, " "); mods[k] = pair[1]; floor[mods[k]] = pair[2] } } { for (i = 1; i < NF; i++) { if (floor[$i] != "") { ver[$i] = $(i+1); ok[$i] = ge($(i+1), floor[$i]); if ($i == "github.com/corazawaf/coraza/v3" && ge($(i+1), "v3.9.0")) ok[$i] = 0 } } } END { rc = 0; for (k = 1; k <= n; k++) { m = mods[k]; if (ok[m] != 1) { rc = 1; want = ">= " floor[m]; if (m == "github.com/corazawaf/coraza/v3") want = want " 且 < v3.9.0"; actual = (ver[m] == "") ? "未出现在依赖图中" : ver[m]; print ">>> 依赖下限不满足: " m " 需要 " want "（实际 " actual "）" > "/dev/stderr" } } exit rc }' /tmp/caddy-mods.txt
 
 # Build Go backend
 # 与 xcaddy-builder 阶段同理：编译在构建机架构执行，产物平台由 GOOS/GOARCH 指定。
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS backend
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS backend
 WORKDIR /app
 # 交叉编译目标（buildx 预定义参数；无 buildx 时 TARGETARCH 为空则回落构建机架构）
 ARG TARGETOS=linux
@@ -194,40 +194,51 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-$(go env GOARCH)}" \
     go build -trimpath -ldflags="-s -w" -o lazy-balancer && \
     go version -m lazy-balancer | tee /tmp/backend-mods.txt && \
-    grep -q 'go1.27.4' /tmp/backend-mods.txt && \
+    grep -q 'go1.27.5' /tmp/backend-mods.txt && \
     grep -q 'lazybalancerpro' /tmp/backend-mods.txt || { echo ">>> 后端二进制缺少 Go 版本或 Pro Provider" >&2; exit 1; }
 
 # Final image
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 # 版本号注入（ARG VERSION + ENV APP_VERSION）刻意放在下方 CRS/xdb 下载层之后
 # ——见该层前的层序说明。此处不得放 ENV：版本号每次发版必变，提前注入会让
 # 之后所有外网下载层缓存失效。
 # 构建机网络受限时经 --build-arg HTTP(S)_PROXY 透传给本阶段下载步骤
 # （CRS/ip2region 钉版下载）：Docker 预定义代理参数传入后自动注入 RUN 环境，
 # 无需 ARG 声明；未传参时为空值，行为不变。
-# 安全修复：显式钉版 openssl=3.5.10-r0（CVE 修复版；2026-12-02 由 3.5.9-r1 升级——
-# 3.5.9-r1/r2 已从 Alpine 仓库移除，3.24 分支只保留 3.5.10-r0）——openssl 经 curl 的
-# libssl3/libcrypto3 依赖隐式装入，钉版保证镜像可复现且不携带旧版；
-# 升级源超出此版本时构建会失败提示，届时同步更新钉版值。
+# 安全修复：显式钉版 openssl=3.5.10-r0（CVE 修复版；3.24、3.25 两支同版）——openssl 经 curl 的
+# libssl3/libcrypto3 依赖隐式装入，钉版保证镜像可复现且不携带旧版；升级源超出此版本时
+# 构建会失败提示，届时同步更新钉版值。
 # 不装 shadow——全仓（entrypoint/Dockerfile RUN 链/docs/compose）无
 # useradd/usermod/groupadd 等调用，镜像内无消费方。
-# zlib 不在此层钉版：它在下方 CRS/xdb 下载层钉唯一一次（v3.24 分支 1.4-r0，CVE
-# 修复版已进入 3.24 分支；该层随 curl 安装，层末 apk del 只删 curl）。同一包两处
-# 不同钉版（原先此处 1.3.2-r1 + 下方 1.4-r0）最终只由后者决定，前一处只增加
-# 构建脆弱面（源移除即失败）与理解成本。
-# 版本策略（2026-12-02 用户裁定：不影响稳定性/兼容的前提下尽可能新，必要时可用
-# RC）：musl 1.2.6-r7 与 busybox 1.38.0-r9 只存在于 3.25 分支仓库（当日为 3.25.0_rc1，
-# 尚未正式发布；3.24 分支最新分别为 revision 3 / 1.37.0 revision 32）。3.25 分支在 rc 后只收修复、
-# 正式发布后原样成为稳定分支，滚动频率远低于 edge，故取 v3.25 仓库而非 edge；
-# 精确钉版 + 断言，分支移除任一钉版时构建显性失败（不会静默用回旧版）。基础镜像
-# 仍为 3.24.4：musl 1.2.x ABI 稳定、busybox 消费面仅 sh/wget/awk 等（健康检查走
-# Go 二进制），实装验证 sh/wget(TLS)/awk/timeout 正常。sqlite 随 3.24 分支最新。
-RUN apk add --no-cache ca-certificates sqlite tzdata tini openssl=3.5.10-r0 && \
-    apk add --no-cache --repository https://dl-cdn.alpinelinux.org/alpine/v3.25/main \
-      musl=1.2.6-r7 musl-utils=1.2.6-r7 busybox=1.38.0-r9 busybox-binsh=1.38.0-r9 && \
+# zlib 不在此层钉版：它在下方 CRS/xdb 下载层钉唯一一次（v3.25 分支 1.4-r0；该层随
+# curl 安装，层末 apk del 只删 curl）。同一包两处不同钉版最终只由后者决定，前一处只
+# 增加构建脆弱面（源移除即失败）与理解成本。
+# sqlite / busybox 必须钉版（2026-12-20 用户裁定）：apk 层被构建缓存冻结在首次构建时的
+# 分支版本——本次升级前镜像内仍是 sqlite 3.53.4-r0，而分支早已到 3.54.1；不钉版等于不随
+# 发版更新。钉版值取 Alpine 安全库的修复版：sqlite 3.54.1-r1、busybox 1.38.0-r13。
+# aarch64 的分支仓库滞后于 x86_64（2026-12-20 实测：v3.25/main 的 aarch64 索引停在
+# 12-15，busybox 最新 1.38.0-r9、sqlite 3.54.1-r0，x86_64 已是 busybox 1.38.0-r13、
+# sqlite 3.54.1-r1）：arm64 先钉
+# aarch64 当前可用的最新版；它发布修复 revision 后旧钉版会从索引消失、构建显性失败，
+# 届时把 arm64 一行改成与 amd64 相同的修复版。musl 1.2.6-r7 是 3.25 分支自带版本，
+# 基础镜像升到 3.25.1 后不再跨分支安装（2026-12-20 用户裁定）。
+# 精确钉版 + 断言，分支移除任一钉版时构建显性失败（不会静默用回旧版）。
+# TARGETARCH 由 buildx 预定义；无 buildx 时为空，回落构建机架构（uname -m）。
+ARG TARGETARCH
+RUN set -e; \
+    case "${TARGETARCH:-$(uname -m)}" in \
+      arm64|aarch64) busybox_pin=1.38.0-r9; sqlite_pin=3.54.1-r0 ;; \
+      *)            busybox_pin=1.38.0-r13; sqlite_pin=3.54.1-r1 ;; \
+    esac; \
+    echo ">>> 运行镜像钉版: arch=${TARGETARCH:-$(uname -m)} busybox=${busybox_pin} sqlite=${sqlite_pin}"; \
+    apk add --no-cache ca-certificates sqlite sqlite-libs tzdata tini openssl=3.5.10-r0 && \
+    apk add --no-cache musl=1.2.6-r7 musl-utils=1.2.6-r7 \
+      busybox="${busybox_pin}" busybox-binsh="${busybox_pin}" \
+      sqlite="${sqlite_pin}" sqlite-libs="${sqlite_pin}" && \
     apk list -I | grep -Eq '^musl-1\.2\.6-r7 ' && \
     apk list -I | grep -Eq '^musl-utils-1\.2\.6-r7 ' && \
-    apk list -I | grep -Eq '^busybox-1\.38\.0-r9 ' && \
+    apk list -I | grep -Eq "^busybox-${busybox_pin} " && \
+    apk list -I | grep -Eq "^sqlite-${sqlite_pin} " && \
     apk list -I | grep -Eq '^openssl-3\.5\.10-r0 '
 WORKDIR /app
 
@@ -264,7 +275,7 @@ RUN crs_version=v4.28.0; \
     crs_sha256=d8acc96f25ad07c8e3a595a23c797324f6d77e59ddf9e26e90dd95ebd2e676ce; \
     xdb_sha256=6307a9696f5711f84bcb8b25f07894de68a64a0ed4a1cc7e990562dd3084f210; \
     xdb_v6_sha256=5b93da35ac28bc316dccc54a758381f7a874ae0461dd51ff5df5e34815586f11; \
-    n=0; until apk add --no-cache --repository https://dl-cdn.alpinelinux.org/alpine/v3.24/main zlib=1.4-r0 curl; do \
+    n=0; until apk add --no-cache --repository https://dl-cdn.alpinelinux.org/alpine/v3.25/main zlib=1.4-r0 curl; do \
       n=$((n+1)); \
       if [ "$n" -ge 3 ]; then echo ">>> apk add curl 3 次失败" >&2; exit 1; fi; \
       echo ">>> apk add curl 第 ${n}/3 次失败，10s 后重试" >&2; sleep 10; \
@@ -346,8 +357,8 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 # 不跟随跳转（避免把登录页 200 误判为健康）。探针使用二进制自带子命令。
 # 端口固定 8000，与容器启动参数无关：entrypoint 会透传 `docker run` 的显式参数，
 # 但用 -config 改 port 会让本探针打错端口（Docker DNS/健康状态误判）。
-# zlib 唯一钉版点在上方 CRS/xdb 下载层：v3.24 分支 1.4-r0（CVE 修复版已进入分支），
-# 随 curl 从 v3.24 仓库安装、apk del 只删 curl 而 zlib 留存。全文件不再引用 edge 仓库。
+# zlib 唯一钉版点在上方 CRS/xdb 下载层：v3.25 分支 1.4-r0（CVE 修复版已进入分支），
+# 随 curl 从 v3.25 仓库安装、apk del 只删 curl 而 zlib 留存。全文件不再引用 edge 仓库。
 # 该层末已断言 `zlib-1.4-r0` 与 `openssl-3.5.10-r0` 双命中——源仓库移除钉版时
 # 构建显性失败，不会静默落回旧版。zlib 动态链接 musl，运行期由 apk/libapk
 # 消费；版本钉死保证可重现。
