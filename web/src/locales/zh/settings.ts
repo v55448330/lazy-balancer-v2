@@ -815,7 +815,7 @@ export default {
         "update": {
           "title": "发现新版本",
           "subtitle": "官网发布了新版本，以下为版本号与更新内容",
-          "stable": "稳定版",
+          "stable": "正式版",
           "beta": "测试版",
           "changelogLink": "前往官网查看更新日志"
         },
@@ -1156,15 +1156,15 @@ export default {
         "stateRow": "升级状态",
         "shape": {
           "compose": "当前以 Docker Compose 部署，升级由守护容器自动完成。",
-          "non-compose": "当前不是 Docker Compose 部署，无法自动升级：请改用 Compose 部署（含升级守护容器），或按下方命令手动更新。",
-          "unknown": "无法判定当前运行形态，已停用自动升级：请确认使用 Compose 部署并启用升级守护容器，或按下方命令手动更新。",
+          "non-compose": "当前不是 Docker Compose 部署，无法自动升级：请改用 Compose 部署（含升级守护容器），或按“版本与升级”卡片中的命令手动更新。",
+          "unknown": "无法判定当前运行形态，已停用自动升级：请确认使用 Compose 部署并启用升级守护容器，或按“版本与升级”卡片中的命令手动更新。",
         },
         "hostHelperRequired": "升级计划与一致性备份已就绪。未安装主机 watcher 时，请在宿主机执行一次更新器；管理容器没有 Docker 权限。",
         "helperCommand": "sudo updater-run.sh /宿主机/绝对路径/app-upgrades",
         "preflightTitle": "升级前检查",
         "signedDigest": "签名摘要",
         "downtimeNotice": "拉取与验签在停机前完成。容器替换期间代理流量短暂中断；管理容器停止和启动时维护页也有短暂空窗，浏览器会自动重连。",
-        "startBtn": "开始升级",
+        "startBtn": "升级到此版本",
         "unverifiedManifest": "该版本的清单未通过验签，不能在线升级；可按官网说明手动更新",
         "notUpgradable": "当前无法在线升级到该版本：{reason}。可按官网说明手动更新",
         "handoffStarted": "签名升级计划已交给任务引擎",

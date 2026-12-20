@@ -41,6 +41,30 @@ test('接线钉：可升级的页签才出现「升级到此版本」；不可�
   assert.ok(!section(unconditional, '<div class="dialog-panel release-panel">', '</el-tab-pane>').includes('<div v-if="option.preflight.ready" class="release-upgrade">'))
 })
 
+test('措辞钉：页签叫正式版 / 测试版，按钮点名升级到此版本，形态说明指向卡片而不是「下方」', () => {
+  const zh = code('src/locales/zh/settings.ts')
+  const en = code('src/locales/en/settings.ts')
+  const value = (text: string, key: string): string => {
+    const matches = [...text.matchAll(new RegExp(`"${key}": "([^"\\n]*)"`, 'g'))]
+    assert.equal(matches.length, 1, `词条 ${key} 应恰有一处`)
+    return matches[0][1]
+  }
+  // 发布渠道只有「正式版」与「测试版」两个叫法（2026-11-11 用户裁定的命名口径）。
+  assert.equal(value(zh, 'stable'), '正式版')
+  assert.equal(value(zh, 'beta'), '测试版')
+  assert.equal(value(en, 'stable'), 'Stable')
+  // 两个版本并列时按钮必须点名装的是哪一个。
+  assert.equal(value(zh, 'startBtn'), '升级到此版本')
+  assert.equal(value(en, 'startBtn'), 'Upgrade to this version')
+  // 形态说明同时出现在卡片与弹框里，不能写只有卡片里才成立的「下方」。
+  const cards: Array<[string, RegExp]> = [[zh, /“版本与升级”卡片/], [en, /Version and upgrades card/]]
+  for (const [text, card] of cards) {
+    const shape = section(text, '"shape": {', '},')
+    assert.doesNotMatch(shape, /下方|below/)
+    for (const key of ['non-compose', 'unknown']) assert.match(section(shape, `"${key}": "`, '"'), card)
+  }
+})
+
 test('接线钉：弹框自己不发请求——检查、启动与状态都在宿主', () => {
   const dialog = code(dialogPath)
   assert.doesNotMatch(dialog, /import \{[^}]*\} from '@\/api\/appUpgrade'|request\.(get|post|put)/, '弹框只展示与转发事件（类型导入不算：它不产生调用）')
