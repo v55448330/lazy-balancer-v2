@@ -1769,6 +1769,7 @@
   "upgrade.requestInvalid": "Upgrade request is invalid",
   "upgrade.storageUnavailable": "Upgrade status directory is unavailable",
   "upgrade.backupInvalid": "Consistent backup creation or verification failed",
+  "upgrade.catalogUnavailable": "Version information is temporarily unavailable",
   "upgrade.updaterUnavailable": "Host updater is unavailable",
   "upgrade.dockerUnavailable": "Image pull/load or container operation failed",
   "upgrade.imageDigestMismatch": "Local image does not match the signed digest",

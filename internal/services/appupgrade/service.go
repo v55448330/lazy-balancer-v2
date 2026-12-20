@@ -3,7 +3,6 @@ package appupgrade
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -29,11 +28,13 @@ const (
 type Service struct {
 	root           string
 	currentVersion string
-	channel        string
 	containerName  string
 	publicKeyB64   string
+	catalogURL     string
 	mu             sync.Mutex
-	candidate      *candidateManifest
+	// candidates 一次检查里各可选版本已确认的清单，按令牌索引（稳定版与 beta
+	// 各一枚，令牌与清单一一对应）。
+	candidates map[string]candidateManifest
 }
 
 func NewService(config Config) (*Service, error) {
@@ -45,8 +46,9 @@ func NewService(config Config) (*Service, error) {
 		return nil, errorf(ErrorStorage, err)
 	}
 	return &Service{
-		root: root, currentVersion: strings.TrimSpace(config.CurrentVersion), channel: config.Channel,
+		root: root, currentVersion: strings.TrimSpace(config.CurrentVersion),
 		containerName: config.ContainerName, publicKeyB64: strings.TrimSpace(config.PublicKeyB64),
+		catalogURL: strings.TrimSpace(config.CatalogURL), candidates: map[string]candidateManifest{},
 	}, nil
 }
 
@@ -59,11 +61,27 @@ func (s *Service) Preflight(manifest Manifest) (Preflight, error) {
 	defer s.mu.Unlock()
 	report, err := s.preflightLocked(manifest)
 	if err != nil {
-		// 形态不满足是「不可升级的报告」而非服务端故障：返回不 Ready 的报告
-		//（含 upgrade.checkRuntimeShape=failed），不签发 token。
 		var uerr *Error
-		if errors.As(err, &uerr) && uerr.Key == ErrorUpdaterUnavailable && !CanAutoUpgrade(report.RuntimeShape) {
-			return report, nil
+		if errors.As(err, &uerr) {
+			switch uerr.Key {
+			case ErrorUpdaterUnavailable:
+				// 形态不满足是「不可升级的报告」而非服务端故障：返回不 Ready 的报告
+				//（含 upgrade.checkRuntimeShape=failed），不签发 token。
+				if !CanAutoUpgrade(report.RuntimeShape) {
+					return report, nil
+				}
+			case ErrorManifestSignature:
+				// 清单不可信：用户仍要知道「有新版本、但不能在线升级」（手工升级入口
+				// 还在）。报告带 upgrade.checkSignedManifest=failed，不签发 token；
+				// CreatePlan 仍按错误拒绝，不会落盘。
+				return report, nil
+			case ErrorManifestInvalid:
+				// 已知通道下字段残缺（目录条目还没写入签名字段）同上；未知通道不可能
+				// 来自目录，只可能是内部直调——按错误拒绝。
+				if ValidReleaseChannel(manifest.Channel) {
+					return report, nil
+				}
+			}
 		}
 		return report, err
 	}
@@ -72,13 +90,17 @@ func (s *Service) Preflight(manifest Manifest) (Preflight, error) {
 		return report, errorf(ErrorStorage, err)
 	}
 	report.PreflightToken = hex.EncodeToString(tokenBytes)
-	s.candidate = &candidateManifest{manifest: manifest, token: report.PreflightToken, expiresAt: time.Now().Add(10 * time.Minute)}
+	for token, candidate := range s.candidates {
+		if time.Now().After(candidate.expiresAt) {
+			delete(s.candidates, token)
+		}
+	}
+	s.candidates[report.PreflightToken] = candidateManifest{manifest: manifest, expiresAt: time.Now().Add(10 * time.Minute)}
 	return report, nil
 }
 
 type candidateManifest struct {
 	manifest  Manifest
-	token     string
 	expiresAt time.Time
 }
 
@@ -87,8 +109,8 @@ type candidateManifest struct {
 func (s *Service) Candidate(token string) (Manifest, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	candidate := s.candidate
-	if candidate == nil || time.Now().After(candidate.expiresAt) || len(token) != 64 || subtle.ConstantTimeCompare([]byte(token), []byte(candidate.token)) != 1 {
+	candidate, ok := s.candidates[token]
+	if !ok || len(token) != 64 || time.Now().After(candidate.expiresAt) {
 		return Manifest{}, errorf(ErrorPreflightInvalid, nil)
 	}
 	return candidate.manifest, nil
@@ -99,7 +121,8 @@ func (s *Service) preflightLocked(manifest Manifest) (Preflight, error) {
 		Checks: []Check{}, TargetVersion: manifest.Version, ImageRef: manifest.ImageRef,
 		ImageDigest: manifest.ImageDigest, DowntimeNoticeKey: "upgrade.downtimeNotice",
 	}
-	if err := VerifyManifest(manifest, s.channel, s.publicKeyB64); err != nil {
+	if err := VerifyManifest(manifest, s.publicKeyB64); err != nil {
+		report.Checks = append(report.Checks, Check{Key: "upgrade.checkSignedManifest", Status: "failed"})
 		return report, err
 	}
 	if !IsNewerVersion(s.currentVersion, manifest.Version) {

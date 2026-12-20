@@ -12,6 +12,12 @@ const (
 	RequestVersion       = 1
 	DefaultContainerName = "lazy-balancer"
 
+	// 版本目录与清单只有这两个通道。检查更新不区分节点当前所在通道
+	//（2026-12-21 用户裁定）：稳定版节点可以升级到更新的 beta，beta 节点可以
+	// 升级到更新的正式版；通道字段在签名范围内，改不了。
+	ChannelStable = "stable"
+	ChannelBeta   = "beta"
+
 	StateQueued     = "queued"
 	StateRunning    = "running"
 	StateCompleted  = "completed"
@@ -45,6 +51,8 @@ const (
 	ErrorImageDigest        = "upgrade.imageDigestMismatch"
 	ErrorHealthGate         = "upgrade.healthGateFailed"
 	ErrorRollback           = "upgrade.rollbackFailed"
+	// ErrorCatalogUnavailable 官网版本目录取不到（连接失败、非 200、超过大小上限、不是 JSON）。
+	ErrorCatalogUnavailable = "upgrade.catalogUnavailable"
 )
 
 // Error is safe to return to an administrator: Key is stable and contains no
@@ -136,12 +144,31 @@ type Preflight struct {
 	RuntimeShape string `json:"runtime_shape"`
 }
 
+// ReleaseOption 目录里比当前版本新的一个可选版本，以及它的在线升级结论。
+// Theme / Notes / PublishedAt 不在签名范围内，只用于界面展示。
+type ReleaseOption struct {
+	Channel     string    `json:"channel"`
+	Version     string    `json:"version"`
+	Theme       string    `json:"theme,omitempty"`
+	Notes       []string  `json:"notes"`
+	PublishedAt string    `json:"published_at,omitempty"`
+	Preflight   Preflight `json:"preflight"`
+}
+
+// CheckResult 一次「检查升级」的结论：可选版本正式版在前、测试版在后，各至多一条。
+type CheckResult struct {
+	CurrentVersion string          `json:"current_version"`
+	Options        []ReleaseOption `json:"options"`
+}
+
 type Config struct {
 	DataDir        string
 	CurrentVersion string
-	Channel        string
 	ContainerName  string
 	PublicKeyB64   string
+	// CatalogURL 官网版本目录地址；空 = OfficialCatalogURL。内网镜像部署可指向
+	// 自己的目录副本——条目仍须官方密钥签名，副本被篡改也过不了验签。
+	CatalogURL string
 }
 
 func nowRFC3339() string { return time.Now().UTC().Format(time.RFC3339) }

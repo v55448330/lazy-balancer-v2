@@ -16,16 +16,14 @@ import (
 	"lazy-balancer-v2/internal/services/appupgrade"
 )
 
-func TestExecute_rejectsReplayAndChannelTamperBeforeMutation(t *testing.T) {
+func TestExecute_rejectsReplayAndTamperBeforeMutation(t *testing.T) {
 	tests := []struct {
 		name            string
 		actualVersion   string
 		reportedVersion string
 		createdAt       time.Time
-		manifestBeta    bool
 	}{
 		{name: "signed downgrade", actualVersion: "v2.6.0", createdAt: time.Now()},
-		{name: "signed channel replay", actualVersion: "v2.4.6", createdAt: time.Now(), manifestBeta: true},
 		{name: "stale request", actualVersion: "v2.4.6", createdAt: time.Now().Add(-16 * time.Minute)},
 		{name: "future request", actualVersion: "v2.4.6", createdAt: time.Now().Add(6 * time.Minute)},
 		{name: "unsigned current mismatch", actualVersion: "v2.4.7", reportedVersion: "v2.4.6", createdAt: time.Now()},
@@ -50,13 +48,6 @@ func TestExecute_rejectsReplayAndChannelTamperBeforeMutation(t *testing.T) {
 				request.CurrentVersion = test.reportedVersion
 			}
 			request.CreatedAt = test.createdAt.UTC().Format(time.RFC3339)
-			if test.manifestBeta {
-				request.Manifest.Channel = "beta"
-				request.Manifest.Version = "v2.5.0-beta"
-				request.Manifest.Tag = "v2.5.0-beta"
-				digest := lazysoftsig.ReleaseDigest(request.Manifest.Channel, request.Manifest.Version, request.Manifest.Tag, request.Manifest.ImageRef, request.Manifest.ImageDigest)
-				request.Manifest.SignatureB64 = base64.StdEncoding.EncodeToString(ed25519.Sign(private, digest))
-			}
 			changed, _ := json.Marshal(request)
 			if err := os.WriteFile(path, changed, 0o600); err != nil {
 				t.Fatal(err)
@@ -73,6 +64,50 @@ func TestExecute_rejectsReplayAndChannelTamperBeforeMutation(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Given 一个正式版节点（v2.4.6）和一份为 beta 通道正确签名、版本更高的清单。
+// When 执行升级。
+// Then 被接受：通道在签名范围内，验签即可，不要求等于运行版本的通道
+// （2026-12-21 用户裁定：检查更新不区分 beta 与正式版，跨通道升级是用户选择）。
+func TestExecute_acceptsSignedCrossChannelUpgrade(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, public := writeRequestForTest(t, private)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request appupgrade.Request
+	if err := json.Unmarshal(raw, &request); err != nil {
+		t.Fatal(err)
+	}
+	request.Manifest.Channel, request.Manifest.Version, request.Manifest.Tag = "beta", "v2.5.0-beta", "v2.5.0-beta"
+	digest := lazysoftsig.ReleaseDigest(request.Manifest.Channel, request.Manifest.Version, request.Manifest.Tag, request.Manifest.ImageRef, request.Manifest.ImageDigest)
+	request.Manifest.SignatureB64 = base64.StdEncoding.EncodeToString(ed25519.Sign(private, digest))
+	changed, _ := json.Marshal(request)
+	if err := os.WriteFile(path, changed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	engine := &fakeEngine{spec: containerSpec{Config: map[string]any{"Image": "old", "Env": []any{"APP_VERSION=v2.4.6"}}, HostConfig: map[string]any{}}}
+	var events []string
+
+	if err := execute(context.Background(), path, public, dependenciesForTest(engine, true, &events)); err != nil {
+		t.Fatalf("signed cross-channel upgrade was rejected: %v", err)
+	}
+
+	if engine.createdName != "lazy-balancer" || engine.started != "lazy-balancer" {
+		t.Fatalf("created=%q started=%q", engine.createdName, engine.started)
+	}
+	if !strings.Contains(strings.Join(engine.operations, "\n"), "pull:") {
+		t.Fatalf("the signed beta digest must still be pulled and verified: %s", strings.Join(engine.operations, "\n"))
+	}
+	status, err := appupgrade.ReadStatus(filepath.Dir(path))
+	if err != nil || status.State != appupgrade.StateCompleted {
+		t.Fatalf("status=%+v err=%v", status, err)
 	}
 }
 

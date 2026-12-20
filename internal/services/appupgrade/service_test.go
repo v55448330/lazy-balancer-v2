@@ -31,7 +31,7 @@ func signedManifestForTest(t *testing.T, private ed25519.PrivateKey) Manifest {
 func newServiceForTest(t *testing.T, public ed25519.PublicKey) *Service {
 	t.Helper()
 	service, err := NewService(Config{
-		DataDir: t.TempDir(), CurrentVersion: "v2.4.6", Channel: "stable",
+		DataDir: t.TempDir(), CurrentVersion: "v2.4.6",
 		ContainerName: "lazy-balancer", PublicKeyB64: base64.StdEncoding.EncodeToString(public),
 	})
 	if err != nil {

@@ -19,7 +19,7 @@ import (
 func configureAppUpgradeForTest(t *testing.T, private ed25519.PrivateKey) *appupgrade.Service {
 	t.Helper()
 	service, err := appupgrade.NewService(appupgrade.Config{
-		DataDir: t.TempDir(), CurrentVersion: "v2.4.6-beta", Channel: "beta", ContainerName: "lazy-balancer",
+		DataDir: t.TempDir(), CurrentVersion: "v2.4.6-beta", ContainerName: "lazy-balancer",
 		PublicKeyB64: base64.StdEncoding.EncodeToString(private.Public().(ed25519.PublicKey)),
 	})
 	if err != nil {
@@ -43,31 +43,6 @@ func writeAppUpgradeHeartbeatForTest(t *testing.T, upgradeRoot string) {
 	}
 	if err := os.WriteFile(path, []byte(time.Now().UTC().Format(time.RFC3339Nano)), 0o600); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestAppUpgradeCandidate_requiresSignedNewerRelease(t *testing.T) {
-	_, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	public := base64.StdEncoding.EncodeToString(private.Public().(ed25519.PublicKey))
-	release := LazySoftRelease{
-		Channel: "beta", Version: "v2.5.0-beta", Tag: "v2.5.0-beta",
-		ImageRef: "registry.example.test/lazysoft/lazy-balancer:v2.5.0-beta", ImageDigest: "sha256:" + strings.Repeat("a", 64),
-	}
-	cloud := &releaseCloud{body: signedReleaseBodyForTest(t, private, release)}
-	useReleaseCloud(t, cloud, public)
-
-	manifest, err := FetchAppUpgradeCandidate(context.Background(), "v2.4.6-beta")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if manifest.Version != release.Version || manifest.ImageDigest != release.ImageDigest || manifest.SignatureB64 == "" {
-		t.Fatalf("manifest=%+v", manifest)
-	}
-	if _, err := FetchAppUpgradeCandidate(context.Background(), "v2.5.0-beta"); err == nil {
-		t.Fatal("equal version must not create an upgrade plan")
 	}
 }
 

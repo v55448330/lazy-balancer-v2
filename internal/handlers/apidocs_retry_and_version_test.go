@@ -128,9 +128,11 @@ func TestAPIDocRoutes_writeRetrySemanticsExhaustive(t *testing.T) {
 }
 
 func TestAPIDocRoutes_appUpgradeRetrySemanticsAreNonIdempotent(t *testing.T) {
-	preflight := operationDescription(routesEntry(t, "POST /system/app-upgrade/preflight"))
-	if !strings.Contains(preflight, "新的短时预检令牌") || !strings.Contains(preflight, "不可安全重试") {
-		t.Fatalf("预检未披露新令牌与非幂等语义: %q", preflight)
+	check := operationDescription(routesEntry(t, "POST /system/app-upgrade/check"))
+	for _, wanted := range []string{"新的短时令牌", "不可安全重试"} {
+		if !strings.Contains(check, wanted) {
+			t.Errorf("检查升级的重试语义缺 %q: %q", wanted, check)
+		}
 	}
 	start := operationDescription(routesEntry(t, "POST /system/app-upgrade"))
 	for _, wanted := range []string{"不可安全重试", "一致性备份", "主机 updater", "先查询升级状态"} {

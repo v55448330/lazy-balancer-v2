@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,12 +23,13 @@ import (
 	"lazy-balancer-v2/internal/taskengine"
 )
 
-func setupAppUpgradeHandlerTest(t *testing.T) (*Handlers, ed25519.PrivateKey, *taskengine.Engine) {
+func setupAppUpgradeHandlerTest(t *testing.T) (*Handlers, *appUpgradeCatalog, *taskengine.Engine) {
 	t.Helper()
 	h := newBackupTestHandlers(t)
-	// 在线升级从云端取签名清单，是持有云端通道的在线节点才有的能力；这些用例验证的是
-	// 签名清单的校验与绑定，所以节点前提取「有授权的在线节点」，不涉及未授权节点能否升级。
-	useProEntitlementForRulePacks(t)
+	// 「检查升级」的唯一来源是官网版本目录（2026-12-21 用户裁定）：不配云服务、
+	// 不授专业版——无授权节点同样可以检查与升级，这些用例就按这个前提搭。
+	services.ConfigureLazySoftCloud("", "")
+	t.Cleanup(func() { services.ConfigureLazySoftCloud("", "") })
 	h.cfg.DataDir = t.TempDir()
 	h.cfg.Version = "v2.4.6"
 	_, private, err := ed25519.GenerateKey(rand.Reader)
@@ -36,7 +38,9 @@ func setupAppUpgradeHandlerTest(t *testing.T) (*Handlers, ed25519.PrivateKey, *t
 	}
 	public := base64.StdEncoding.EncodeToString(private.Public().(ed25519.PublicKey))
 	h.cfg.LazySoftPublicKeyB64 = public
-	service, err := appupgrade.NewService(appupgrade.Config{DataDir: h.cfg.DataDir, CurrentVersion: h.cfg.Version, Channel: "stable", ContainerName: "lazy-balancer", PublicKeyB64: public})
+	catalog := startAppUpgradeCatalog(t, private)
+	catalog.serve(catalog.stable("v2.5.0"))
+	service, err := appupgrade.NewService(appupgrade.Config{DataDir: h.cfg.DataDir, CurrentVersion: h.cfg.Version, ContainerName: "lazy-balancer", PublicKeyB64: public, CatalogURL: catalog.url})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,56 +58,225 @@ func setupAppUpgradeHandlerTest(t *testing.T) (*Handlers, ed25519.PrivateKey, *t
 	previousEngine := services.TaskEngine()
 	services.SetTaskEngineForTest(engine)
 	t.Cleanup(func() { services.SetTaskEngineForTest(previousEngine); engine.Stop() })
-	return h, private, engine
+	return h, catalog, engine
 }
 
-func serveAppUpgradeCloud(t *testing.T, h *Handlers, private ed25519.PrivateKey, version string) {
+// appUpgradeCatalog 是 handler 用例的官网目录假服务：条目可按用例替换，也可以
+// 切成故障应答。签名密钥与节点内置公钥成对（setup 里同时配置）。
+type appUpgradeCatalog struct {
+	url string
+	key ed25519.PrivateKey
+	mu  sync.Mutex
+	// entries 当前目录的全部条目；nil = 目录不可用（应答 500）。
+	entries []map[string]any
+}
+
+func startAppUpgradeCatalog(t *testing.T, key ed25519.PrivateKey) *appUpgradeCatalog {
 	t.Helper()
-	manifest := appupgrade.Manifest{Channel: "stable", Version: version, Tag: version, ImageRef: "registry.example.test/lazysoft/lazy-balancer:" + version, ImageDigest: "sha256:" + strings.Repeat("a", 64)}
-	digest := lazysoftsig.ReleaseDigest(manifest.Channel, manifest.Version, manifest.Tag, manifest.ImageRef, manifest.ImageDigest)
-	manifest.SignatureB64 = base64.StdEncoding.EncodeToString(ed25519.Sign(private, digest))
-	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"release": manifest})
+	catalog := &appUpgradeCatalog{key: key}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		catalog.mu.Lock()
+		defer catalog.mu.Unlock()
+		if catalog.entries == nil {
+			http.Error(w, "catalog down", http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"source": "site", "updated_at": "2026-12-20T00:00:00Z", "versions": catalog.entries})
 	}))
-	services.ConfigureLazySoftCloud(cloud.URL, h.cfg.LazySoftPublicKeyB64)
-	t.Cleanup(func() { cloud.Close(); services.ConfigureLazySoftCloud("", "") })
+	t.Cleanup(srv.Close)
+	catalog.url = srv.URL + "/versions.json"
+	return catalog
 }
 
-func TestPreflightAppUpgrade_returnsSignedDigestPreview(t *testing.T) {
-	// Given a reachable signed channel and no active job.
-	h, private, _ := setupAppUpgradeHandlerTest(t)
-	serveAppUpgradeCloud(t, h, private, "v2.5.0")
-	router := gin.New()
-	router.POST("/upgrade/preflight", h.PreflightAppUpgrade)
-
-	// When preflighting without supplying an image or command.
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/upgrade/preflight", nil))
-
-	// Then only the authenticated target and language-neutral checks are returned.
-	if response.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+// entry 造一条已签名、带更新主题与说明的目录条目。
+func (c *appUpgradeCatalog) entry(channel, version string) map[string]any {
+	imageRef := "registry.example.test/lazysoft/lazy-balancer:" + version
+	digest := lazysoftsig.ReleaseDigest(channel, version, version, imageRef, "sha256:"+strings.Repeat("a", 64))
+	return map[string]any{
+		"channel": channel, "version": version, "tag": version, "date": "2026-12-20",
+		"theme": "主题甲、主题乙。", "notes": []string{"新增：页面·功能甲"},
+		"image_ref": imageRef, "image_digest": "sha256:" + strings.Repeat("a", 64),
+		"signature_b64": base64.StdEncoding.EncodeToString(ed25519.Sign(c.key, digest)),
 	}
+}
+
+func (c *appUpgradeCatalog) stable(version string) map[string]any { return c.entry("stable", version) }
+func (c *appUpgradeCatalog) beta(version string) map[string]any   { return c.entry("beta", version) }
+
+// unsigned 去掉签名字段（发版时漏了签发那一步的目录条目）。
+func (c *appUpgradeCatalog) unsigned(entry map[string]any) map[string]any {
+	for _, field := range []string{"tag", "image_ref", "image_digest", "signature_b64"} {
+		delete(entry, field)
+	}
+	return entry
+}
+
+func (c *appUpgradeCatalog) serve(entries ...map[string]any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries = entries
+}
+
+// fail 让目录不可用。
+func (c *appUpgradeCatalog) fail() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries = nil
+}
+
+func newAppUpgradeRouter(h *Handlers) *gin.Engine {
+	router := gin.New()
+	router.POST("/upgrade/check", h.CheckAppUpgrade)
+	router.POST("/upgrade", func(c *gin.Context) { c.Set("username", "admin"); h.StartAppUpgrade(c) })
+	router.GET("/upgrade", h.GetAppUpgrade)
+	return router
+}
+
+// runCheck 调一次「检查升级」，返回状态码、响应体与解码后的结论。
+func runCheck(t *testing.T, router *gin.Engine) (int, string, appupgrade.CheckResult) {
+	t.Helper()
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/upgrade/check", nil))
+	body := response.Body.String()
 	var envelope models.APIResponse
 	if err := json.Unmarshal(response.Body.Bytes(), &envelope); err != nil {
-		t.Fatal(err)
+		t.Fatalf("检查升级响应不是合法信封: %d %s", response.Code, body)
 	}
-	body := response.Body.String()
-	for _, wanted := range []string{"upgrade.checkSignedManifest", "sha256:", "v2.5.0", "upgrade.downtimeNotice"} {
+	var result appupgrade.CheckResult
+	if response.Code == http.StatusOK {
+		raw, _ := json.Marshal(envelope.Data)
+		if err := json.Unmarshal(raw, &result); err != nil {
+			t.Fatalf("检查升级结论形状不符: %s", body)
+		}
+	}
+	return response.Code, body, result
+}
+
+// Given 官网目录里正式版与 beta 都有比当前版本新的已签名版本；节点没有云服务、没有专业版授权。
+// When 用户点「检查升级」。
+// Then 列出两个可选项（正式版在前），各自带更新说明、升级结论与绑定到自己清单的令牌；不暴露签名字段。
+func TestCheckAppUpgrade_listsSignedNewerVersionsWithTokens(t *testing.T) {
+	h, catalog, _ := setupAppUpgradeHandlerTest(t)
+	catalog.serve(catalog.beta("v2.5.1-beta"), catalog.stable("v2.5.0"))
+	router := newAppUpgradeRouter(h)
+
+	code, body, result := runCheck(t, router)
+
+	if code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", code, body)
+	}
+	if result.CurrentVersion != "v2.4.6" || len(result.Options) != 2 {
+		t.Fatalf("结论应为当前版本 + 两个可选项: %s", body)
+	}
+	stable, beta := result.Options[0], result.Options[1]
+	if stable.Channel != "stable" || stable.Version != "v2.5.0" || beta.Channel != "beta" || beta.Version != "v2.5.1-beta" {
+		t.Fatalf("可选项顺序与内容不符（正式版在前）: %s", body)
+	}
+	for _, option := range result.Options {
+		if option.Theme != "主题甲、主题乙。" || len(option.Notes) != 1 {
+			t.Fatalf("可选项应带更新主题与说明: %s", body)
+		}
+		if !option.Preflight.Ready || len(option.Preflight.PreflightToken) != 64 {
+			t.Fatalf("已签名的新版本应得到 Ready 的结论与令牌: %s", body)
+		}
+	}
+	for _, wanted := range []string{"upgrade.checkSignedManifest", "sha256:", "upgrade.downtimeNotice"} {
 		if !strings.Contains(body, wanted) {
-			t.Fatalf("preflight missing %q: %s", wanted, body)
+			t.Fatalf("检查结论缺少 %q: %s", wanted, body)
 		}
 	}
 	if strings.Contains(body, "signature_b64") {
-		t.Fatal("preflight does not need to expose the signature payload")
+		t.Fatalf("检查结论不需要暴露签名载荷: %s", body)
+	}
+}
+
+// Given 官网目录取不到。
+// When 用户点「检查升级」。
+// Then 502 + 稳定键 upgrade.catalogUnavailable（界面走顶部提示），不给任何可选项。
+func TestCheckAppUpgrade_catalogUnreachableIsReportedByStableKey(t *testing.T) {
+	h, catalog, _ := setupAppUpgradeHandlerTest(t)
+	catalog.fail()
+
+	code, body, _ := runCheck(t, newAppUpgradeRouter(h))
+
+	if code != http.StatusBadGateway {
+		t.Fatalf("status=%d body=%s", code, body)
+	}
+	if !strings.Contains(body, `"error_key":"upgrade.catalogUnavailable"`) {
+		t.Fatalf("目录取不到必须以稳定键报告: %s", body)
+	}
+	if strings.Contains(body, `"preflight_token":"`) && !strings.Contains(body, `"preflight_token":""`) {
+		t.Fatalf("目录都取不到时不得签发令牌: %s", body)
+	}
+}
+
+// Given 目录里没有任何比当前版本新的版本。
+// When 用户点「检查升级」。
+// Then 409 + 稳定键 upgrade.noNewerVersion：界面据此显示「当前已是最新」，不按故障报。
+func TestCheckAppUpgrade_upToDateIsNoNewerVersion(t *testing.T) {
+	h, catalog, _ := setupAppUpgradeHandlerTest(t)
+	catalog.serve(catalog.stable("v2.4.6"), catalog.beta("v2.4.6-beta"))
+
+	code, body, _ := runCheck(t, newAppUpgradeRouter(h))
+
+	if code != http.StatusConflict {
+		t.Fatalf("status=%d body=%s", code, body)
+	}
+	if !strings.Contains(body, `"error_key":"upgrade.noNewerVersion"`) {
+		t.Fatalf("已是最新必须以稳定键报告: %s", body)
+	}
+}
+
+// Given 目录里有更高的版本，但条目没有写入签名字段。
+// When 用户点「检查升级」。
+// Then 200：仍列出该版本与更新说明（手工升级入口），升级结论不 Ready、签名检查项 failed、不签发令牌。
+func TestCheckAppUpgrade_unsignedNewerEntryIsANotReadyOption(t *testing.T) {
+	h, catalog, _ := setupAppUpgradeHandlerTest(t)
+	catalog.serve(catalog.unsigned(catalog.stable("v2.5.0")))
+
+	code, body, result := runCheck(t, newAppUpgradeRouter(h))
+
+	if code != http.StatusOK {
+		t.Fatalf("未签名的新版本是一个「不可在线升级」的选项，不是故障: %d %s", code, body)
+	}
+	if len(result.Options) != 1 || result.Options[0].Version != "v2.5.0" || len(result.Options[0].Notes) != 1 {
+		t.Fatalf("仍要告诉用户有新版本与更新说明: %s", body)
+	}
+	report := result.Options[0].Preflight
+	if report.Ready || report.PreflightToken != "" {
+		t.Fatalf("不得 Ready、不得签发令牌: %s", body)
+	}
+	if !strings.Contains(body, `"key":"upgrade.checkSignedManifest","status":"failed"`) {
+		t.Fatalf("签名检查项应为 failed: %s", body)
+	}
+}
+
+// Given 单容器形态（没有守护心跳）。
+// When 读升级状态。
+// Then 响应带 runtime_shape=non-compose：前端据此在用户点检查之前就说明不能自动升级；不再携带任何预置的版本结论。
+func TestGetAppUpgrade_reportsRuntimeShape(t *testing.T) {
+	h, _, _ := setupAppUpgradeHandlerTest(t)
+	if err := os.Remove(appupgrade.GuardianHeartbeatPath(filepath.Join(h.cfg.DataDir, "app-upgrades"))); err != nil {
+		t.Fatal(err)
+	}
+	router := newAppUpgradeRouter(h)
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/upgrade", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"runtime_shape":"non-compose"`) {
+		t.Fatalf("status response must carry runtime_shape=non-compose: %s", response.Body.String())
+	}
+	if strings.Contains(response.Body.String(), `"release"`) {
+		t.Fatalf("status response must not carry a stored release (the only source is a user-triggered check): %s", response.Body.String())
 	}
 }
 
 func TestStartAppUpgrade_rejectsArbitraryImageSelection(t *testing.T) {
-	h, private, _ := setupAppUpgradeHandlerTest(t)
-	serveAppUpgradeCloud(t, h, private, "v2.5.0")
-	router := gin.New()
-	router.POST("/upgrade", func(c *gin.Context) { c.Set("username", "admin"); h.StartAppUpgrade(c) })
+	h, _, _ := setupAppUpgradeHandlerTest(t)
+	router := newAppUpgradeRouter(h)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/upgrade", strings.NewReader(`{"image":"attacker.invalid/ignored:latest"}`)))
 	if response.Code != http.StatusBadRequest {
@@ -115,25 +288,13 @@ func TestStartAppUpgrade_rejectsArbitraryImageSelection(t *testing.T) {
 }
 
 func TestStartAppUpgrade_createsConsistentBackupAndRunsUnifiedTask(t *testing.T) {
-	h, private, engine := setupAppUpgradeHandlerTest(t)
-	serveAppUpgradeCloud(t, h, private, "v2.5.0")
-	router := gin.New()
-	router.POST("/upgrade/preflight", h.PreflightAppUpgrade)
-	router.POST("/upgrade", func(c *gin.Context) { c.Set("username", "admin"); h.StartAppUpgrade(c) })
-	preflightResponse := httptest.NewRecorder()
-	router.ServeHTTP(preflightResponse, httptest.NewRequest(http.MethodPost, "/upgrade/preflight", nil))
-	var preflightEnvelope struct {
-		Data appupgrade.Preflight `json:"data"`
-	}
-	if err := json.Unmarshal(preflightResponse.Body.Bytes(), &preflightEnvelope); err != nil {
-		t.Fatal(err)
-	}
-	if preflightEnvelope.Data.PreflightToken == "" {
-		t.Fatal("preflight must bind confirmation to the reviewed signed manifest")
-	}
+	h, _, engine := setupAppUpgradeHandlerTest(t)
+	router := newAppUpgradeRouter(h)
+
+	_, _, result := runCheck(t, router)
 
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/upgrade", strings.NewReader(`{"preflight_token":"`+preflightEnvelope.Data.PreflightToken+`"}`)))
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/upgrade", strings.NewReader(`{"preflight_token":"`+result.Options[0].Preflight.PreflightToken+`"}`)))
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -172,6 +333,36 @@ func TestStartAppUpgrade_createsConsistentBackupAndRunsUnifiedTask(t *testing.T)
 	}
 }
 
+// Given 检查列出了正式版与 beta 两个可选项。
+// When 用户选 beta 并开始升级。
+// Then 落盘的是 beta 那份清单：令牌与清单一一对应，选哪个通道就升到哪个。
+func TestStartAppUpgrade_startsTheChosenChannel(t *testing.T) {
+	h, catalog, _ := setupAppUpgradeHandlerTest(t)
+	catalog.serve(catalog.stable("v2.5.0"), catalog.beta("v2.5.1-beta"))
+	router := newAppUpgradeRouter(h)
+
+	_, _, result := runCheck(t, router)
+	beta := result.Options[1]
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/upgrade", strings.NewReader(`{"preflight_token":"`+beta.Preflight.PreflightToken+`"}`)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	service := services.CurrentAppUpgradeService()
+	status, err := service.Status()
+	if err != nil || status.TargetVersion != "v2.5.1-beta" {
+		t.Fatalf("计划的目标版本应是所选 beta: %+v err=%v", status, err)
+	}
+	request, err := os.ReadFile(filepath.Join(service.Root(), "jobs", status.ID, "request.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(request), `"channel":"beta"`) || !strings.Contains(string(request), `"version":"v2.5.1-beta"`) {
+		t.Fatalf("落盘清单不是所选的 beta: %s", request)
+	}
+}
+
 // writeGuardianHeartbeatForTest 在升级服务的数据根目录（DataDir/app-upgrades）写入
 // 新鲜守护心跳（compose 前提）。心跳相对升级服务根目录的路径与生产一致。
 func writeGuardianHeartbeatForTest(t *testing.T, upgradeRoot string) {
@@ -185,66 +376,31 @@ func writeGuardianHeartbeatForTest(t *testing.T, upgradeRoot string) {
 	}
 }
 
-// Given 单容器形态（没有守护心跳）。
-// When 读升级状态。
-// Then 响应带 runtime_shape=non-compose：前端据此在用户点预检之前就说明不能自动升级。
-func TestGetAppUpgrade_reportsRuntimeShape(t *testing.T) {
-	h, _, _ := setupAppUpgradeHandlerTest(t)
-	if err := os.Remove(appupgrade.GuardianHeartbeatPath(filepath.Join(h.cfg.DataDir, "app-upgrades"))); err != nil {
-		t.Fatal(err)
-	}
-	router := gin.New()
-	router.GET("/upgrade", h.GetAppUpgrade)
-
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/upgrade", nil))
-	if response.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
-	}
-	if !strings.Contains(response.Body.String(), `"runtime_shape":"non-compose"`) {
-		t.Fatalf("status response must carry runtime_shape=non-compose: %s", response.Body.String())
-	}
-}
-
 // Given 单容器形态。
 // When 绕过前端直接调用启动接口。
-// Then 拒绝、不排队：返回 409 + upgrade.updaterUnavailable 语义，任务引擎里没有升级任务被触发。
+// Then 检查给出不 Ready 的结论；拒绝、不排队，任务引擎里没有升级任务被触发。
 func TestStartAppUpgrade_refusesNonComposeShape(t *testing.T) {
-	h, private, engine := setupAppUpgradeHandlerTest(t)
-	serveAppUpgradeCloud(t, h, private, "v2.5.0")
+	h, _, engine := setupAppUpgradeHandlerTest(t)
 	if err := os.Remove(appupgrade.GuardianHeartbeatPath(filepath.Join(h.cfg.DataDir, "app-upgrades"))); err != nil {
 		t.Fatal(err)
 	}
-	router := gin.New()
-	router.POST("/upgrade/preflight", h.PreflightAppUpgrade)
-	router.POST("/upgrade", h.StartAppUpgrade)
+	router := newAppUpgradeRouter(h)
 
-	preflight := httptest.NewRecorder()
-	router.ServeHTTP(preflight, httptest.NewRequest(http.MethodPost, "/upgrade/preflight", nil))
-	// 预检返回的是「不 Ready 的报告」而不是故障。
-	var preflightEnvelope models.APIResponse
-	if err := json.Unmarshal(preflight.Body.Bytes(), &preflightEnvelope); err != nil {
-		t.Fatal(err)
+	code, body, result := runCheck(t, router)
+	// 检查返回的是「不 Ready 的结论」而不是故障，且仍告诉用户有新版本。
+	if code != http.StatusOK || len(result.Options) != 1 || result.Options[0].Version != "v2.5.0" {
+		t.Fatalf("non-compose check must still list the newer version: %d %s", code, body)
 	}
-	report, ok := preflightEnvelope.Data.(map[string]any)
-	if !ok {
-		t.Fatalf("preflight envelope data must be an object: %s", preflight.Body.String())
-	}
-	if preflight.Code != http.StatusOK || report["ready"] != false || report["preflight_token"] != "" {
-		t.Fatalf("non-compose preflight must be a non-ready report without a token: %d %s", preflight.Code, preflight.Body.String())
-	}
-	if !strings.Contains(preflight.Body.String(), `"upgrade.checkRuntimeShape"`) {
-		t.Fatalf("non-compose preflight must name the runtime-shape check: %s", preflight.Body.String())
+	report := result.Options[0].Preflight
+	if report.Ready || report.PreflightToken != "" || report.RuntimeShape != appupgrade.ShapeNonCompose {
+		t.Fatalf("non-compose must not be ready and must name the runtime shape: %s", body)
 	}
 
-	// 直接拿一个伪造 token 调启动接口：形态门必须先于一切落盘。
+	// 直接拿一个伪造令牌调启动接口：形态门必须先于一切落盘。
 	start := httptest.NewRecorder()
 	router.ServeHTTP(start, httptest.NewRequest(http.MethodPost, "/upgrade", strings.NewReader(`{"preflight_token":"forged"}`)))
 	if start.Code == http.StatusOK {
 		t.Fatalf("non-compose start must not succeed: %s", start.Body.String())
-	}
-	if strings.Contains(start.Body.String(), `"helper_required":true`) {
-		t.Fatalf("non-compose start must not queue a plan: %s", start.Body.String())
 	}
 	if run := engine.LatestRun(services.AppUpgradeTaskID); run != nil {
 		t.Fatalf("non-compose start must not trigger the upgrade task: %+v", run)

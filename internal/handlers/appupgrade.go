@@ -6,7 +6,6 @@ package handlers
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 
@@ -26,12 +25,13 @@ func (h *Handlers) upgradeService() (*appupgrade.Service, error) {
 		return nil, &appupgrade.Error{Key: appupgrade.ErrorUpdaterUnavailable}
 	}
 	return services.ConfigureAppUpgrade(appupgrade.Config{
-		DataDir: h.cfg.DataDir, CurrentVersion: h.cfg.Version, Channel: services.ReleaseChannelForVersion(h.cfg.Version),
+		DataDir: h.cfg.DataDir, CurrentVersion: h.cfg.Version,
 		ContainerName: appupgrade.DefaultContainerName, PublicKeyB64: h.cfg.LazySoftPublicKeyB64,
 	})
 }
 
-// GetAppUpgrade returns the last verified release plus the durable updater stage.
+// GetAppUpgrade returns the durable updater stage. It carries no release verdict:
+// the only source of "what can I upgrade to" is a user-triggered CheckAppUpgrade.
 func (h *Handlers) GetAppUpgrade(c *gin.Context) {
 	service, err := h.upgradeService()
 	if err != nil {
@@ -50,19 +50,21 @@ func (h *Handlers) GetAppUpgrade(c *gin.Context) {
 	// 升级——单容器形态只提示、不排队。标识语言无关，一经发布不得改。
 	shape := services.AppUpgradeRuntimeShape()
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
-		"release": services.LatestReleaseInfo(), "status": status,
+		"status":  status,
 		"task_id": services.AppUpgradeTaskID, "downtime_notice_key": "upgrade.downtimeNotice",
 		"runtime_shape": shape, "auto_upgrade_allowed": appupgrade.CanAutoUpgrade(shape),
 	}})
 }
 
-// PreflightAppUpgrade verifies a fresh manifest and local write/space/single-job
-// gates. Docker pull availability is checked by the host updater before downtime.
-func (h *Handlers) PreflightAppUpgrade(c *gin.Context) {
+// CheckAppUpgrade is the whole of the "check for upgrades" button: the node fetches
+// the official version catalog itself, lists the newest stable and beta releases
+// that are newer than the running version, and returns each one's local upgrade
+// verdict. The request selects no image, digest, container, command, or host path;
+// manifests come only from the signed catalog and are verified with the node's
+// built-in key. Docker pull availability is checked by the host updater before
+// downtime. Cloud service and Pro license are not prerequisites.
+func (h *Handlers) CheckAppUpgrade(c *gin.Context) {
 	if !requireMasterNode(c) {
-		return
-	}
-	if !rejectCloudUpgradeWhenServicesOff(c) {
 		return
 	}
 	service, err := h.upgradeService()
@@ -70,26 +72,18 @@ func (h *Handlers) PreflightAppUpgrade(c *gin.Context) {
 		writeAppUpgradeError(c, err)
 		return
 	}
-	manifest, err := services.FetchAppUpgradeCandidate(c.Request.Context(), h.cfg.Version)
+	result, err := service.Check(c.Request.Context())
 	if err != nil {
 		writeAppUpgradeError(c, err)
 		return
 	}
-	report, err := service.Preflight(manifest)
-	if err != nil {
-		writeAppUpgradeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: report})
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: result})
 }
 
 // StartAppUpgrade snapshots all backup sections through the existing consistent
 // exporter, commits the signed plan, then uses the unified oneshot task lifecycle.
 func (h *Handlers) StartAppUpgrade(c *gin.Context) {
 	if !requireMasterNode(c) {
-		return
-	}
-	if !rejectCloudUpgradeWhenServicesOff(c) {
 		return
 	}
 	service, err := h.upgradeService()
@@ -147,16 +141,6 @@ func (h *Handlers) StartAppUpgrade(c *gin.Context) {
 	}})
 }
 
-// rejectCloudUpgradeWhenServicesOff 在线升级是云服务的一部分：云服务被开关关住的节点不得
-// 预检或启动（镜像部署的节点在宿主机更新镜像）。返回 false 表示已写出拒绝响应。
-func rejectCloudUpgradeWhenServicesOff(c *gin.Context) bool {
-	if services.CloudOutboundAllowed() {
-		return true
-	}
-	c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudServicesOff"))
-	return false
-}
-
 func writeAppUpgradeError(c *gin.Context, err error) {
 	key := services.AppUpgradeErrorKey(err)
 	status := http.StatusBadGateway
@@ -170,13 +154,8 @@ func writeAppUpgradeError(c *gin.Context, err error) {
 		messageKey = "common.invalidRequestParams"
 	case appupgrade.ErrorStorage, appupgrade.ErrorBackupInvalid:
 		status = http.StatusInternalServerError
-	case appupgrade.ErrorManifestInvalid, appupgrade.ErrorManifestSignature, appupgrade.ErrorRequestInvalid:
+	case appupgrade.ErrorManifestInvalid, appupgrade.ErrorManifestSignature, appupgrade.ErrorRequestInvalid, appupgrade.ErrorCatalogUnavailable:
 		status = http.StatusBadGateway
-	}
-	var cloudErr *services.LazySoftCloudError
-	if errors.As(err, &cloudErr) && cloudErr.Status == http.StatusNotFound {
-		key = appupgrade.ErrorNoNewerVersion
-		status = http.StatusConflict
 	}
 	response := apimsg.Envelope(status, messageKey)
 	response.Data = gin.H{"error_key": key}

@@ -170,8 +170,8 @@ var apiDocRoutes = []apiDocRoute{
 	{"PUT", "/admin-tls", "系统", "启用/禁用管理面板 HTTPS", "multipart 表单：enabled、mode、cert_file/key_file 文件字段", `{"code":0,"message":"已保存，服务正在重启以应用 HTTPS 配置"}`, []string{"400 invalid_request", "403 slave_or_admin_required（从节点只读 / 非管理员只读）", "413 body_exceeds_4MiB", "428 mfa_step_up_required", "409 import_in_progress（配置导入窗口拒绝写）", "500 save_failed（读取当前 HTTPS 配置/落库失败；admin 端点保留底层错误细节供排障）"}, "multipart 表单；亦接受 application/json（cert_file/key_file 为 PEM 字符串）。mode=selfsigned 或 upload（upload 需 cert_file/key_file 文件字段）。单文件/单字段上限 1 MiB，整体请求体 4 MiB（可同时容纳两个满额材料），超过整体上限返回 413。保存后服务自动重启，从节点同步后亦自动重启。写门在网关（admin 组 middleware readOnlyGuard）：从节点直接 403“从节点只读，请在主节点操作”，非管理员 403“非管理员用户只读”——handler 内无角色/主节点判定。四列属集群快照同步列（cluster_snapshot/cluster_apply），即便绕过网关写入，主节点下一次快照应用也会覆盖从端值。enabled 仅接受 true/1/false/0（两通道同一白名单）；缺省=不修改，显式空串按白名单 400（不视为未提交）。"},
 	{"POST", "/admin-tls/inspect", "系统", "解析上传证书信息（不保存）", "multipart 表单：cert_file、key_file 文件字段", `{"domain":"example.com","issuer":"Let's Encrypt","not_after":"2027-01-01 00:00:00","days_left":365,"expired":false}`, []string{"400 invalid_certificate", "403 非管理员用户只读(主节点)/从节点只读", "413 body_exceeds_4MiB", "428 mfa_step_up_required"}, "亦接受 application/json（cert_file/key_file 为 PEM 字符串）；仅解析并返回证书信息，供保存前展示。expired 为服务端按 not_after 与当前时刻计算的判定（与 days_left 的向零截断语义分离，勿用 days_left<0 反推）。单文件/单字段上限 1 MiB，整体请求体 4 MiB，超过整体上限返回 413。"},
 	{"POST", "/system/restart", "系统", "重启服务", "", `{"code":0,"message":"服务正在重启"}`, []string{"403 admin_required", "428 mfa_step_up_required", "409 import_in_progress（配置导入窗口拒绝写）"}, "进程退出后由容器重启策略拉起，用于应用进程级配置（如 Caddy 日志时区）。"},
-	{"GET", "/system/app-upgrade", "系统", "读取应用升级状态", "", `{"code":0,"data":{"release":{"current_version":"v2.4.6","latest_version":"v2.4.7","update_available":true},"status":{"state":"idle","stage":"idle","events":[]},"task_id":"app-upgrade","downtime_notice_key":"upgrade.downtimeNotice"}}`, []string{"401 unauthenticated"}, "读取签名版本信息与持久升级阶段；不返回备份、签名材料、Docker 配置或主机路径。"},
-	{"POST", "/system/app-upgrade/preflight", "系统", "校验应用升级候选版本", "", `{"code":0,"data":{"ready":true,"preflight_token":"...","image_digest":"sha256:...","checks":[{"key":"upgrade.check.signature"}]}}`, []string{"403 admin_required", "409 no_newer_version / upgrade_active", "428 mfa_step_up_required", "502 manifest_or_signature_invalid"}, "重新获取并验证签名清单，检查版本、digest、可写空间与单活动任务；返回绑定具体清单的短时预检令牌。"},
+	{"GET", "/system/app-upgrade", "系统", "读取应用升级状态", "", `{"code":0,"data":{"status":{"state":"idle","stage":"idle","events":[]},"task_id":"app-upgrade","downtime_notice_key":"upgrade.downtimeNotice","runtime_shape":"compose","auto_upgrade_allowed":true}}`, []string{"401 unauthenticated"}, "读取持久升级阶段与运行形态；不携带版本结论（有无可升级版本只来自用户触发的检查升级），不返回备份、签名材料、Docker 配置或主机路径。"},
+	{"POST", "/system/app-upgrade/check", "系统", "检查应用升级", "", `{"code":0,"data":{"current_version":"v2.4.6","options":[{"channel":"stable","version":"v2.5.0","theme":"主题。","notes":["新增：页面·能力"],"published_at":"2026-12-20","preflight":{"ready":true,"preflight_token":"...","target_version":"v2.5.0","image_digest":"sha256:...","runtime_shape":"compose","downtime_notice_key":"upgrade.downtimeNotice","checks":[{"key":"upgrade.checkSignedManifest","status":"passed"}]}}]}}`, []string{"403 admin_required", "409 no_newer_version / upgrade_active", "428 mfa_step_up_required", "500 storage_unavailable", "502 catalog_unavailable"}, "由用户点击触发：节点自行拉取官网签名版本目录（不依赖云服务与授权），列出比当前版本新的最新正式版与 beta 及各自的升级结论；清单不可信或运行形态不满足时为不 Ready 的选项（仍显示新版本与更新说明）。每个 Ready 的选项带一枚绑定到该清单的短时令牌。"},
 	{"POST", "/system/app-upgrade", "系统", "执行签名应用升级", `{"preflight_token":"..."}`, `{"code":0,"data":{"id":"upg_...","status":{"state":"queued"},"helper_required":true,"task_id":"app-upgrade"}}`, []string{"400 invalid_request", "403 admin_required", "409 preflight_or_upgrade_active", "428 mfa_step_up_required", "500 backup_failed"}, "仅接受预检令牌，不接受任意镜像、容器、命令或主机路径；先创建一致性备份，再经统一任务与宿主机 updater 执行。"},
 	{"GET", "/system/logs", "系统", "读取应用运行日志", "", `{"content":"..."}`, []string{"401 unauthenticated", "500 read_failed（日志打开/读取失败；目标被替换为 FIFO 等非常规文件同为 500）"}, "运行日志恒写文件(内建轮转),LOG_FILE 仅覆盖路径。"},
 	{"GET", "/rules/:caddy_id/logs", "规则", "规则访问日志（最近 1000 行）", "", `{"content":"...","offset":12345}`, []string{"404 not_found", "500 read_failed（读取规则日志失败）"}, "需规则开启访问日志；offset 为尾部结束位置，供 log-stream 续读。规则不存在返回 404；未启用日志（日志文件不存在）时返回空内容。"},
@@ -929,7 +929,7 @@ var createLikeWriteDocRoutes = map[string]struct{}{
 	"POST /caddy/stop":                                {},
 	"POST /caddy/restart":                             {},
 	"POST /system/restart":                            {},
-	"POST /system/app-upgrade/preflight":              {},
+	"POST /system/app-upgrade/check":                  {},
 	"POST /system/app-upgrade":                        {},
 	"POST /config/import/v1":                          {},
 	"POST /security/overview/threat-screen/collector": {},
@@ -1027,8 +1027,8 @@ func operationDescription(route apiDocRoute) string {
 		retry = "可安全重试：重复移除同一累犯身份保持已删除状态并返回成功（不存在时不做变更）；封禁中身份返回 400，须先从 IP 快捷弹框取消封禁。"
 	case "POST /config/preview", "POST /config/validate", "POST /config/import/validate", "POST /rules/cert-info", "POST /certificate-configs/test", "POST /certificate-configs/:id/test", "POST /ca-providers/:id/test", "POST /certificates/parse", "POST /admin-tls/inspect", "POST /settings/oidc/test", "POST /security/test/simulate":
 		retry = "可安全重试：相同请求重复调用返回等价校验或查询结果。"
-	case "POST /system/app-upgrade/preflight":
-		retry = apiDocRetryByMethod[http.MethodPost] + " 每次预检都会重新拉取并验签清单、生成新的短时预检令牌；请由用户确认最新结果，不可自动重放。"
+	case "POST /system/app-upgrade/check":
+		retry = apiDocRetryByMethod[http.MethodPost] + " 每次检查都会重新拉取并验签官网版本目录、生成新的短时令牌；请由用户确认最新结果，不可自动重放。"
 	case "POST /system/app-upgrade":
 		retry = apiDocRetryByMethod[http.MethodPost] + " 相同令牌重复提交可能再次创建一致性备份并交给主机 updater；先查询升级状态，不可自动重试。"
 	case "POST /security/test/real":

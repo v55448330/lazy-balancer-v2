@@ -1,9 +1,7 @@
 package services
 
 import (
-	"context"
 	"errors"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -38,33 +36,6 @@ func ConfigureAppUpgrade(config appupgrade.Config) (*appupgrade.Service, error) 
 	}
 	SetAppUpgradeService(service)
 	return service, nil
-}
-
-// FetchAppUpgradeCandidate retrieves and authenticates a fresh signed manifest.
-// The host updater repeats verification with its own host-held copy of the key.
-func FetchAppUpgradeCandidate(ctx context.Context, currentVersion string) (appupgrade.Manifest, error) {
-	var empty appupgrade.Manifest
-	channel := ReleaseChannelForVersion(currentVersion)
-	settings := lazySoftCloud.Load()
-	if settings == nil || settings.URL == "" {
-		return empty, ErrLazySoftCloudNotConfigured
-	}
-	key := lazySoftManifestKey()
-	answer, err := NewLazySoftCloudClient(settings.URL, nil).LatestRelease(ctx, channel)
-	if err != nil {
-		return empty, err
-	}
-	if err := verifyRelease(answer, channel, key); err != nil {
-		return empty, err
-	}
-	if !IsNewerVersion(currentVersion, answer.Release.Version) {
-		return empty, &appupgrade.Error{Key: appupgrade.ErrorNoNewerVersion}
-	}
-	release := answer.Release
-	return appupgrade.Manifest{
-		Channel: release.Channel, Version: release.Version, Tag: release.Tag, ImageRef: release.ImageRef,
-		ImageDigest: release.ImageDigest, PublishedAt: release.PublishedAt, SignatureB64: release.SignatureB64,
-	}, nil
 }
 
 // RunAppUpgradeTask performs the engine-owned handoff. The lbbak snapshot and
@@ -108,16 +79,7 @@ func AppUpgradeErrorKey(err error) string {
 	if errors.As(err, &upgradeErr) {
 		return upgradeErr.Key
 	}
-	switch {
-	case errors.Is(err, ErrLazySoftNoRelease):
-		return appupgrade.ErrorNoNewerVersion
-	case errors.Is(err, ErrLazySoftReleaseSignatureInvalid), errors.Is(err, ErrLazySoftManifestKeyMissing):
-		return appupgrade.ErrorManifestSignature
-	case strings.TrimSpace(err.Error()) == appupgrade.ErrorNoNewerVersion:
-		return appupgrade.ErrorNoNewerVersion
-	default:
-		return "upgrade.unavailable"
-	}
+	return "upgrade.unavailable"
 }
 
 // AppUpgradeRuntimeShape 返回当前节点的运行形态标识（compose / non-compose /

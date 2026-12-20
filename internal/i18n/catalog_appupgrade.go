@@ -20,6 +20,7 @@ func init() {
 	Register("upgrade.requestInvalid", "升级请求无效")
 	Register("upgrade.storageUnavailable", "升级状态目录不可用")
 	Register("upgrade.backupInvalid", "一致性备份创建或校验失败")
+	Register("upgrade.catalogUnavailable", "暂时无法获取版本信息")
 	Register("upgrade.updaterUnavailable", "主机更新器不可用")
 	Register("upgrade.dockerUnavailable", "镜像拉取或容器操作失败")
 	Register("upgrade.imageDigestMismatch", "本地镜像与签名摘要不符")

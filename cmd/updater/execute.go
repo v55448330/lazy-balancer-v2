@@ -92,7 +92,8 @@ func execute(ctx context.Context, requestPath, publicKeyB64 string, deps depende
 		_ = transition(appupgrade.StageFailed, appupgrade.StateFailed, appupgrade.ErrorRequestInvalid)
 		return upgradeFailure(appupgrade.ErrorRequestInvalid)
 	}
-	if err := appupgrade.VerifyManifest(request.Manifest, releaseChannel(actualVersion), publicKeyB64); err != nil {
+	// 通道在签名范围内：验签即可，不要求等于运行版本的通道（跨通道升级是用户选择）。
+	if err := appupgrade.VerifyManifest(request.Manifest, publicKeyB64); err != nil {
 		_ = transition(appupgrade.StageFailed, appupgrade.StateFailed, appupgrade.ErrorManifestSignature)
 		return err
 	}
@@ -461,13 +462,6 @@ func verifyBackup(jobDir string, request appupgrade.Request) error {
 		return upgradeFailure(appupgrade.ErrorBackupInvalid)
 	}
 	return nil
-}
-
-func releaseChannel(version string) string {
-	if strings.HasSuffix(strings.ToLower(strings.TrimSpace(version)), "-beta") {
-		return "beta"
-	}
-	return "stable"
 }
 
 func waitHealthy(ctx context.Context, health func(context.Context) bool, interval, timeout time.Duration) bool {

@@ -13,9 +13,16 @@ var (
 	planIDPattern       = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
 
+// ValidReleaseChannel 报告通道是否是版本目录与清单仅有的两个已知通道。
+func ValidReleaseChannel(channel string) bool {
+	return channel == ChannelStable || channel == ChannelBeta
+}
+
 // VerifyManifest authenticates every field that selects executable image content.
-func VerifyManifest(manifest Manifest, channel, publicKeyB64 string) error {
-	if manifest.Channel != channel || manifest.Version == "" || manifest.Tag == "" || manifest.Tag != manifest.Version ||
+// The channel is part of the signed digest, so it is verified rather than required
+// to equal the running version's channel: cross-channel upgrades are a user choice.
+func VerifyManifest(manifest Manifest, publicKeyB64 string) error {
+	if !ValidReleaseChannel(manifest.Channel) || manifest.Version == "" || manifest.Tag == "" || manifest.Tag != manifest.Version ||
 		!validImageRef(manifest.ImageRef) || !sha256DigestPattern.MatchString(manifest.ImageDigest) {
 		return errorf(ErrorManifestInvalid, nil)
 	}

@@ -992,7 +992,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				// handler 内部均无角色检查）。读取类端点（GET/inspect）保留 business。
 				admin.PUT("/admin-tls", h.UpdateAdminTLS)
 				admin.POST("/system/restart", h.RestartService)
-				admin.POST("/system/app-upgrade/preflight", h.PreflightAppUpgrade)
+				admin.POST("/system/app-upgrade/check", h.CheckAppUpgrade)
 				admin.POST("/system/app-upgrade", h.StartAppUpgrade)
 				admin.PUT("/caddy/config", h.PutCaddyConfig)
 				admin.GET("/caddy/config", h.GetCaddyConfig)
