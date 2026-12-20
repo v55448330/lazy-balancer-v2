@@ -250,7 +250,7 @@ func TestTaskEngineWire_PeriodicIntervalAndScheduledSlotPresent(t *testing.T) {
 	wantPeriodic := map[string]int{
 		"config-watchdog": 60, "maintenance-retention": 86400,
 		"notification-apikey-expiry": 86400,
-		"cert-scan": 21600, "cert-manual-poll": 600,
+		"cert-scan":                  21600, "cert-manual-poll": 600,
 		"cert-waiting-ca": 30, "autoban": 60,
 		// 云端任务族（专业版）：版本检查 6h，众包上报 10min，规则命中统计与授权到期
 		// 每天一次；云备份与托管内容更新 rule-pack-update 是定时任务（按计划到点排程），

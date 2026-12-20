@@ -178,8 +178,8 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	"ip2region": taskengine.KindScheduled, "auto-backup": taskengine.KindScheduled,
 	"crawlerbot-update": taskengine.KindScheduled,
 	"config-watchdog":   taskengine.KindPeriodic, "maintenance-retention": taskengine.KindPeriodic,
-	"cert-scan":                       taskengine.KindPeriodic,
-	"cert-manual-poll":                taskengine.KindPeriodic, "cert-waiting-ca": taskengine.KindPeriodic,
+	"cert-scan":        taskengine.KindPeriodic,
+	"cert-manual-poll": taskengine.KindPeriodic, "cert-waiting-ca": taskengine.KindPeriodic,
 	"autoban": taskengine.KindPeriodic,
 	// 云端任务族（专业版）：纳管代理常驻 + 定时族（托管内容更新，与其它规则库
 	// 同一星期 + 时间排程）+ 循环族

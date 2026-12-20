@@ -220,7 +220,7 @@ func TestInitTaskEngine_runtimeDaemonStopPrefSurvivesReinit(t *testing.T) {
 	// 的落行是异步的，停机前快照会把 te1 自己的收尾行误记为复活执行。
 	StopTaskEngine()
 	before := map[string]int{
-		"metrics-collector":  taskRunCountForTest(t, "metrics-collector"),
+		"metrics-collector":      taskRunCountForTest(t, "metrics-collector"),
 		"runtime-config-refresh": taskRunCountForTest(t, "runtime-config-refresh"),
 	}
 
