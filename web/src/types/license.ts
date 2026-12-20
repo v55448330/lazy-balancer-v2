@@ -1,7 +1,7 @@
 // 授权与云端 / 安全策略规则包的 REST 契约类型（单一事实源，对应主仓
 // internal/handlers/license.go、security_rulepacks.go 与 internal/entitlement）。
 // 消费方：views/settings/BasicSettings.vue、views/security/SecurityRules.vue、
-// views/security/SecurityPolicies.vue、composables/useUpdateCheck.ts（SystemInfo.update）。
+// views/security/SecurityPolicies.vue。
 
 /** 授权可携带的特性标识（与签发侧清单一一对应）。 */
 export type LicenseFeature =

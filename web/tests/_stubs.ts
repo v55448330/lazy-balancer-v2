@@ -75,9 +75,9 @@ export const ElMessageBox = {
 /** api 替身：get 额外记录到 __gets（宿主提供时），请求全部委托宿主注入的函数。 */
 export const STUB_API = dataModule(`
 export class ApiRequestError extends Error {
-  constructor(message, status) { super(message); this.status = status }
+  constructor(message, status, data) { super(message); this.status = status; this.data = data }
 }
-globalThis.__makeApiError = (message, status) => new ApiRequestError(message, status)
+globalThis.__makeApiError = (message, status, data) => new ApiRequestError(message, status, data)
 export const request = {
   get: (url, config) => { globalThis.__gets?.push({ url, config }); return globalThis.__get(url, config) },
   post: (...args) => globalThis.__post(...args),

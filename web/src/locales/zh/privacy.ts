@@ -41,8 +41,8 @@ export default {
           telemetry: {
             title: '运行与纳管',
             summary: '定期上报运行指标、集群节点状态、规则库与威胁库版本、任务与备份时间，供云端集中查看。',
-            fields: 'uptime_seconds, cpu_percent, node_mode, nodes, slave_count, slave_nodes, active_rules, requests_24h, blocked_24h, rule_pack_version, rule_packs, ip_feed, rule_hits, release, tasks, backup_last_at, crowd_opt_in, consent_version',
-            detail: 'nodes 含 name / role / state / last_seen / lb_version / health；ip_feed 含 version / generated_at / tier1_count / tier2_count / synced_at；release 含 channel / latest_version / update_available / last_check_ok。',
+            fields: 'uptime_seconds, cpu_percent, node_mode, nodes, slave_count, slave_nodes, active_rules, requests_24h, blocked_24h, rule_pack_version, rule_packs, ip_feed, rule_hits, tasks, backup_last_at, crowd_opt_in, consent_version',
+            detail: 'nodes 含 name / role / state / last_seen / lb_version / health；ip_feed 含 version / generated_at / tier1_count / tier2_count / synced_at。',
           },
           backup: {
             title: '云备份',
@@ -52,7 +52,7 @@ export default {
           },
           purpose: {
             title: '用途',
-            summary: '节点注册与心跳、云端管理指令及回执、托管规则与 IP 情报分发、版本检查。',
+            summary: '节点注册与心跳、云端管理指令及回执、托管规则与 IP 情报分发。',
             fields: '',
             detail: '云代理可执行面板已有的配置重载、重启、名单和策略同步。',
           },
