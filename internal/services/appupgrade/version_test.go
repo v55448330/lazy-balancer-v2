@@ -19,6 +19,19 @@ func TestIsNewerVersion_table(t *testing.T) {
 		{"v2.4.6", "v2.4.6-beta", false},
 		{"v2.4.6-beta", "v2.4.7-beta", true},
 		{"v2.4.6-beta", "v2.4.6-beta", false},
+		// 预发布段按点分标识符比较：数字段按数值（beta.10 比 beta.2 新），数字段低于字母段，
+		// 段数少者为低。按字符串比较会把 beta.10 判成比 beta.2 旧，进而让更旧的已签清单被当成更新。
+		{"v2.5.1-beta.2", "v2.5.1-beta.10", true},
+		{"v2.5.1-beta.10", "v2.5.1-beta.2", false},
+		{"v2.5.1-beta.9", "v2.5.1-beta.10", true},
+		{"v2.5.1-beta.10", "v2.5.1-beta.10", false},
+		{"v2.5.1-beta", "v2.5.1-beta.1", true},
+		{"v2.5.1-beta.1", "v2.5.1-beta", false},
+		{"v2.5.1-beta.1", "v2.5.1-beta.1.0", true},
+		{"v2.5.1-beta.99", "v2.5.1-rc.1", true},
+		{"v2.5.1-rc.1", "v2.5.1-beta.99", false},
+		{"v2.5.1-alpha", "v2.5.1-beta", true},
+		{"v2.5.1-beta.2", "v2.5.1-rc", true},
 		// 版本未注入的构建不提示更新。
 		{"unknown", "v9.0.0", false},
 		{"", "v9.0.0", false},

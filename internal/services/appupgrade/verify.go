@@ -1,6 +1,7 @@
 package appupgrade
 
 import (
+	"cmp"
 	"regexp"
 	"strconv"
 	"strings"
@@ -83,7 +84,42 @@ func IsNewerVersion(current, candidate string) bool {
 	case currentPre == "":
 		return false
 	default:
-		return candidatePre > currentPre
+		return comparePrerelease(candidatePre, currentPre) > 0
+	}
+}
+
+// comparePrerelease 按点分标识符比较预发布段：逐段比较，数字标识符按数值且低于字母标识符，
+// 字母标识符按字典序；前缀相同时段数少者为低。不能整体按字符串比——那样 beta.10 会排在
+// beta.2 之前，更旧的已签清单就会被当成更新。
+func comparePrerelease(candidate, current string) int {
+	candidateParts, currentParts := strings.Split(candidate, "."), strings.Split(current, ".")
+	for index := 0; index < len(candidateParts) && index < len(currentParts); index++ {
+		if order := comparePrereleasePart(candidateParts[index], currentParts[index]); order != 0 {
+			return order
+		}
+	}
+	switch {
+	case len(candidateParts) > len(currentParts):
+		return 1
+	case len(candidateParts) < len(currentParts):
+		return -1
+	default:
+		return 0
+	}
+}
+
+func comparePrereleasePart(candidate, current string) int {
+	candidateNumber, candidateErr := strconv.Atoi(candidate)
+	currentNumber, currentErr := strconv.Atoi(current)
+	switch {
+	case candidateErr == nil && currentErr == nil:
+		return cmp.Compare(candidateNumber, currentNumber)
+	case candidateErr == nil:
+		return -1
+	case currentErr == nil:
+		return 1
+	default:
+		return strings.Compare(candidate, current)
 	}
 }
 

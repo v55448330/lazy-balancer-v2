@@ -113,6 +113,75 @@ func TestFetchOfficialCatalog_parsesEntriesAndIgnoresUnknownFields(t *testing.T)
 	}
 }
 
+// 目录地址是 https 时不跟随把请求降到明文的跳转：清单本身有签名，但目录里的版本号与更新
+// 说明不在签名内，明文一跳就能被换掉（独立安全复审提出）。起始就是 http 的地址（测试、本机
+// 部署）与同为 https 的跳转不受影响。
+func TestFetchOfficialCatalog_refusesRedirectThatLeavesHTTPS(t *testing.T) {
+	plainHits := make(chan struct{}, 4)
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		plainHits <- struct{}{}
+		_, _ = w.Write([]byte(`{"versions":[]}`))
+	}))
+	t.Cleanup(plain.Close)
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+"/versions.json", http.StatusFound)
+	}))
+	t.Cleanup(secure.Close)
+	trustTestCertificate(t, secure)
+
+	_, err := fetchOfficialCatalog(context.Background(), secure.URL+"/versions.json")
+	var uerr *Error
+	if !errors.As(err, &uerr) || uerr.Key != ErrorCatalogUnavailable {
+		t.Fatalf("离开 https 的跳转必须以 %s 失败，got %v", ErrorCatalogUnavailable, err)
+	}
+	select {
+	case <-plainHits:
+		t.Fatal("明文那一跳不得被请求")
+	default:
+	}
+}
+
+func TestFetchOfficialCatalog_followsRedirectsThatKeepTheScheme(t *testing.T) {
+	entries := []map[string]any{{"channel": "stable", "version": "v9.9.9"}}
+	final := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"versions": entries})
+	}))
+	t.Cleanup(final.Close)
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, final.URL+"/versions.json", http.StatusFound)
+	}))
+	t.Cleanup(redirector.Close)
+
+	// http → http（测试与本机部署的形态）照常跟随。
+	catalog, err := fetchOfficialCatalog(context.Background(), redirector.URL+"/versions.json")
+	if err != nil || len(catalog.Versions) != 1 || catalog.Versions[0].Version != "v9.9.9" {
+		t.Fatalf("同协议跳转必须照常跟随，got %+v, err %v", catalog, err)
+	}
+
+	// https → https 照常跟随。
+	secureFinal := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"versions": entries})
+	}))
+	t.Cleanup(secureFinal.Close)
+	secureRedirector := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, secureFinal.URL+"/versions.json", http.StatusFound)
+	}))
+	t.Cleanup(secureRedirector.Close)
+	trustTestCertificate(t, secureRedirector)
+	catalog, err = fetchOfficialCatalog(context.Background(), secureRedirector.URL+"/versions.json")
+	if err != nil || len(catalog.Versions) != 1 || catalog.Versions[0].Version != "v9.9.9" {
+		t.Fatalf("https → https 跳转必须照常跟随，got %+v, err %v", catalog, err)
+	}
+}
+
+// trustTestCertificate 让目录客户端信任测试用 TLS 服务；两个测试服务共用同一套测试证书。
+func trustTestCertificate(t *testing.T, srv *httptest.Server) {
+	t.Helper()
+	previous := catalogHTTPClient.Transport
+	catalogHTTPClient.Transport = srv.Client().Transport
+	t.Cleanup(func() { catalogHTTPClient.Transport = previous })
+}
+
 func TestFetchOfficialCatalog_failuresAreCatalogUnavailable(t *testing.T) {
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closedURL := closed.URL + "/versions.json"

@@ -24,8 +24,25 @@ const maxCatalogBytes = 1 << 20
 // catalogFetchTimeout 拉目录的总超时：检查由用户点按钮触发，失败必须尽快返回。
 const catalogFetchTimeout = 5 * time.Second
 
-// catalogHTTPClient 拉目录专用客户端；沿用标准传输（遵循环境代理设置）。
-var catalogHTTPClient = &http.Client{Timeout: catalogFetchTimeout}
+// catalogMaxRedirects 拉目录允许的最多跳转次数。
+const catalogMaxRedirects = 5
+
+// catalogHTTPClient 拉目录专用客户端；沿用标准传输（遵循环境代理设置），跳转受
+// catalogRedirectPolicy 约束。
+var catalogHTTPClient = &http.Client{Timeout: catalogFetchTimeout, CheckRedirect: catalogRedirectPolicy}
+
+// catalogRedirectPolicy 起始地址是 https 时，后续每一跳都必须仍是 https。清单本身有签名，
+// 但目录里的版本号与更新说明不在签名内——一次降到明文的跳转就足以把它们换掉。起始就是
+// http 的地址（测试、本机部署）不作此限制。
+func catalogRedirectPolicy(req *http.Request, via []*http.Request) error {
+	if len(via) >= catalogMaxRedirects {
+		return errors.New("catalog redirect limit exceeded")
+	}
+	if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return errors.New("catalog redirect leaves https for " + req.URL.Scheme)
+	}
+	return nil
+}
 
 // catalogEntry 目录里的一条版本目录。只声明节点消费的字段，其余原样忽略。
 type catalogEntry struct {
