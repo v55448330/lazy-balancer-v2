@@ -18,7 +18,7 @@ func TestCloudServicesOff_rejectsCloudFeatureWritesWithStableKey(t *testing.T) {
 	router.POST("/api/v1/settings/cloud-backup/run", h.RunCloudBackupNow)
 
 	// Given 云服务开启，云备份与两类自动更新已开。
-	code, data, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", `{"enabled":true,"consent_version":"v1"}`)
+	code, data, message := licenseCall(t, router, http.MethodPut, "/api/v1/license/cloud-opt-in", currentCloudConsentBody)
 	if code != http.StatusOK || data["cloud_opt_in"] != true {
 		t.Fatalf("enable cloud services: code=%d data=%v message=%v", code, data, message)
 	}

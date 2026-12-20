@@ -1076,7 +1076,8 @@ export default {
       "cloudService": {
         "stateOn": "On",
         "stateOff": "Off",
-        "stateUnavailable": "Unavailable"
+        "stateUnavailable": "Unavailable",
+        "stateStale": "Needs confirmation"
       },
       "cloudBackup": {
         "historySummary": "Last backup: {last} · Next backup: {next}",

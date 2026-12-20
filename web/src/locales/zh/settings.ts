@@ -1076,7 +1076,8 @@ export default {
       "cloudService": {
         "stateOn": "已开启",
         "stateOff": "未开启",
-        "stateUnavailable": "不可用"
+        "stateUnavailable": "不可用",
+        "stateStale": "待重新确认"
       },
       "cloudBackup": {
         "historySummary": "上次备份：{last} · 下次备份：{next}",

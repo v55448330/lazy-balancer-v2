@@ -153,7 +153,7 @@ func useLazySoftFakeProvider(t *testing.T, provider *lazysoftFakeProvider) {
 func useLazySoftOnlineNode(t *testing.T, provider *lazysoftFakeProvider) {
 	t.Helper()
 	useLazySoftFakeProvider(t, provider)
-	if err := SetCloudOptIn(true); err != nil {
+	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatalf("enable cloud services: %v", err)
 	}
 }

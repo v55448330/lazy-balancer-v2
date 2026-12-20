@@ -22,7 +22,9 @@ var ErrCloudServicesDisabled = errors.New("cloud services are disabled on this n
 var ErrCloudConsentRequired = errors.New("cloud privacy consent is required")
 
 // CloudConsentTextVersion 当前云服务隐私确认文本版本；实质性变更时递增。
-const CloudConsentTextVersion = "v1"
+// v2：心跳字段明细与真实线上格式对齐（补列 node_name / cluster_role / lb_version / cluster_id /
+// node_key，删去并不上报的 uptime_seconds / node_mode / tasks），属多披露，已同意 v1 的节点需重新确认。
+const CloudConsentTextVersion = "v2"
 
 // CloudConsentRecord 记录一次明确确认；关闭后保留该历史记录，但不据此自动重开。
 type CloudConsentRecord struct {
@@ -69,40 +71,40 @@ var cloudConnectionRuntime struct {
 	lastErrorKey  string
 }
 
-// CloudOptIn 读取本节点的云端服务自愿开关。该列位于节点本地状态表，
-// 不进集群快照或配置备份；读失败按关闭处理，绝不隐式外连。
-func CloudOptIn() bool {
+// cloudOptInState 读取云服务开关与最近一次隐私确认的文本版本（同一条记录）。
+func cloudOptInState() (enabled bool, consentVersion string) {
 	database := db.GetDB()
 	if database == nil {
-		return false
+		return false, ""
 	}
-	var enabled int
-	if err := database.QueryRow(`SELECT COALESCE(cloud_opt_in,0) FROM lazysoft_crowd_state WHERE id=1`).Scan(&enabled); err != nil {
-		return false
+	var flag int
+	var version string
+	if err := database.QueryRow(`SELECT COALESCE(cloud_opt_in,0), COALESCE(cloud_consent_version,'') FROM lazysoft_crowd_state WHERE id=1`).Scan(&flag, &version); err != nil {
+		return false, ""
 	}
-	return enabled == 1
+	return flag == 1, strings.TrimSpace(version)
 }
 
-// SetCloudOptIn 持久化本节点云端服务选择，并让依赖它的调度与运行配置立即收敛。开启只要求
-// 当前授权含 cloud_mgmt；尚无 agent token 的节点会由同一代理走 enroll。
-func SetCloudOptIn(enabled bool) error {
-	if enabled && !entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) {
-		return ErrCloudOptInUnavailable
-	}
-	if !enabled {
-		return disableCloudServices()
-	}
-	renderableBefore := lazyContentRenderable()
-	database := db.GetDB()
-	if database == nil {
-		return errors.New("database is not initialized")
-	}
-	if _, err := database.Exec(`UPDATE lazysoft_crowd_state SET cloud_opt_in=1 WHERE id=1`); err != nil {
-		return err
-	}
-	cloudOptInChanged()
-	convergeCloudDependentConfig(renderableBefore)
-	return nil
+// CloudOptInSwitch 开关记录本身（用户确实开着），不看确认版本；只用于界面如实展示开关状态。
+func CloudOptInSwitch() bool {
+	enabled, _ := cloudOptInState()
+	return enabled
+}
+
+// CloudOptIn 本节点此刻是否启用了云服务：开关记录与此刻有效的隐私确认的合取。该列位于节点
+// 本地状态表，不进集群快照或配置备份；读失败按关闭处理，绝不隐式外连。
+// 确认记录落后于当前隐私文本版本时按关闭处理：文本实质性变更后旧确认不覆盖新文本，
+// 云服务暂停外发，直到管理员重新确认（见 CloudConsentStale）。开关记录与依赖项偏好都保留，
+// 重新确认后自动恢复——这不是一次「关闭云服务」，不会把云备份、共享等依赖项的偏好关掉。
+func CloudOptIn() bool {
+	enabled, consentVersion := cloudOptInState()
+	return enabled && consentVersion == CloudConsentTextVersion
+}
+
+// CloudConsentStale 开关开着，但确认记录落后于当前隐私文本版本：界面据此引导重新确认。
+func CloudConsentStale() bool {
+	enabled, consentVersion := cloudOptInState()
+	return enabled && consentVersion != CloudConsentTextVersion
 }
 
 // ConsentCloudOptIn 在一次数据库写入中持久化当前文本确认与开启状态，

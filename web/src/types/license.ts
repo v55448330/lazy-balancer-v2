@@ -178,6 +178,10 @@ export interface LicenseOverview {
   cloud_opt_in: boolean
   /** 云功能此刻是否不受云服务开关阻拦（离线授权节点没有可用开关，恒为 true）。 */
   cloud_services_usable?: boolean
+  /** 当前云服务隐私确认文本版本：开启云服务的请求与确认框必须携带它，界面不得写死。 */
+  consent_text_version?: string
+  /** 开关开着但确认记录落后于当前文本版本：云服务暂停，界面引导重新确认。 */
+  consent_stale?: boolean
   /** 云备份开关的本地设置（只读本地库，不触发云端请求）。 */
   cloud_backup_enabled?: boolean
   cloud_connection?: CloudConnectionStatus

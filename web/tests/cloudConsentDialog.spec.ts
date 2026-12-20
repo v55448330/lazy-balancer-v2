@@ -62,7 +62,8 @@ test('中英隐私词条列明共享字段、传输加密、保留删除和撤�
     assert.match(crowd, /撤回|withdraw/iu)
 
     const cloud = JSON.stringify(settings.cloudConsent)
-    for (const concept of ['node_name', 'machine_fingerprint', 'license_key', 'uptime_seconds', 'cpu_percent', 'requests_24h', 'blocked_24h', 'rule_hits', 'backup_id', 'plaintext_sha256', 'HTTPS']) {
+    // 字段取自真实心跳与激活载荷（pro 覆盖层 cloudagent.NodeMetrics / WireMessage）：uptime_seconds 并不上报，不再要求出现。
+    for (const concept of ['node_name', 'machine_fingerprint', 'license_key', 'lb_version', 'cpu_percent', 'requests_24h', 'blocked_24h', 'rule_hits', 'backup_id', 'plaintext_sha256', 'HTTPS']) {
       assert.ok(cloud.toLocaleLowerCase('en').includes(concept.toLocaleLowerCase('en')), `云服务说明缺 ${concept}`)
     }
     assert.match(cloud, /删除|delet/iu)

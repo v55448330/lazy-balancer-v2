@@ -31,6 +31,7 @@ export default {
       cloudConsent: {
         title: '云服务隐私确认',
         intro: '开启云服务前，请先了解本节点与云端之间会传输什么、用途是什么、如何保护、如何撤回。',
+        introUpdated: '隐私说明已更新。请重新阅读并确认：确认前云服务保持暂停，确认后云备份、同步与共享按原设置恢复。',
         items: {
           identity: {
             title: '身份与激活',
@@ -40,9 +41,9 @@ export default {
           },
           telemetry: {
             title: '运行与纳管',
-            summary: '定期上报运行指标、集群节点状态、规则库与威胁库版本、任务与备份时间，供云端集中查看。',
-            fields: 'uptime_seconds, cpu_percent, node_mode, nodes, slave_count, slave_nodes, active_rules, requests_24h, blocked_24h, rule_pack_version, rule_packs, ip_feed, rule_hits, tasks, backup_last_at, crowd_opt_in, consent_version',
-            detail: 'nodes 含 name / role / state / last_seen / lb_version / health；ip_feed 含 version / generated_at / tier1_count / tier2_count / synced_at。',
+            summary: '定期上报运行指标、节点身份与版本、集群节点状态、规则包与地址库版本、规则命中统计与最近一次云备份时间，供云端集中查看。',
+            fields: 'node_name, cluster_role, lb_version, cluster_id, node_key, cpu_percent, nodes, slave_count, slave_nodes, active_rules, requests_24h, blocked_24h, rule_pack_version, rule_packs, ip_feed_version, rule_hits, backup_last_at, crowd_opt_in, consent_version',
+            detail: 'nodes 含 name / role / state / last_seen / lb_version / health；slave_nodes 含 name / version；rule_hits 含 day / rule_id / hits / false_positives / action，不含 IP、域名与 URI。',
           },
           backup: {
             title: '云备份',

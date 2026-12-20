@@ -233,7 +233,7 @@
         <div class="info-item">
           <span class="info-label">{{ t('app.settings.basic.system.cloudService') }}</span>
           <div class="info-value">
-            <StatusTag :tone="cloudServiceTone(cloudManagementLicensed, licenseOverview.cloud_opt_in)">{{ cloudServiceLabel }}</StatusTag>
+            <StatusTag :tone="cloudServiceTone(cloudManagementLicensed, licenseOverview.cloud_opt_in, licenseOverview.consent_stale)">{{ cloudServiceLabel }}</StatusTag>
             <el-button size="small" :disabled="licenseBusy" @click="licenseCard?.openCloudDialog()">{{ t('app.settings.basic.actions.manageConfig') }}</el-button>
           </div>
         </div>
@@ -446,7 +446,8 @@
       :visible="cloudConsentVisible"
       :view="cloudConsentView"
       :busy="cloudOptInSaving"
-      text-version="v1"
+      :text-version="licenseOverview.consent_text_version ?? ''"
+      :updated="licenseOverview.consent_stale"
       @update:visible="onCloudConsentVisibleChange"
       @confirm="confirmCloudConsent"
     />
@@ -1000,6 +1001,8 @@ const emptyLicenseOverview = (): LicenseOverview => ({
   cloud_url: '',
   cloud_opt_in: false,
   cloud_services_usable: true,
+  consent_text_version: '',
+  consent_stale: false,
   cloud_backup_enabled: false,
   cloud_connection: { state: 'disabled', connected: false, last_heartbeat_at: '', last_error_key: '' },
 })
@@ -1020,6 +1023,7 @@ const cloudServicesOff = computed(() => licenseSnapshotConfirmed.value && licens
 const cloudServiceLabel = computed(() => {
   if (!licenseSnapshotConfirmed.value) return t('app.settings.license.editionUnknown')
   if (!cloudManagementLicensed.value) return t('app.settings.cloudService.stateUnavailable')
+  if (licenseOverview.value.consent_stale) return t('app.settings.cloudService.stateStale')
   return licenseOverview.value.cloud_opt_in ? t('app.settings.cloudService.stateOn') : t('app.settings.cloudService.stateOff')
 })
 const licenseLoadFailed = ref(false)
@@ -1044,6 +1048,8 @@ const loadLicenseSnapshot = async (): Promise<boolean> => {
     }
     crowdState.value = licenseOverview.value.crowd_telemetry ?? emptyCrowdState()
     licenseSnapshotConfirmed.value = true
+    // 隐私文本已实质性更新而本节点的确认记录落后：云服务处于暂停状态，引导重新确认（确认后自动恢复）。
+    if (licenseOverview.value.consent_stale && cloudManagementLicensed.value && !cloudConsentVisible.value) openCloudConsentDialog(false)
     pro = isProLicense.value
   } catch {
     if (generation !== licenseSnapshotGeneration) return isProLicense.value
@@ -1178,7 +1184,7 @@ const persistCloudOptIn = async (enabled: boolean): Promise<void> => {
   cloudOptInSaving.value = true
   try {
     await request.put('/license/cloud-opt-in', enabled
-      ? { enabled: true, consent_version: 'v1', locale: locale.value }
+      ? { enabled: true, consent_version: licenseOverview.value.consent_text_version, locale: locale.value }
       : { enabled: false })
     cloudConsentVisible.value = false
     await loadLicenseSnapshot()

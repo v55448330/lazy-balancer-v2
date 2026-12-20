@@ -189,7 +189,7 @@ func TestLicense_sync_refusesBeforeTouchingCloudWhenUnavailable(t *testing.T) {
 	}
 
 	rec.token = "tok-1"
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	useServicesCloud(t, cloud.server.URL, "")
@@ -215,7 +215,7 @@ func TestLicense_sync_refusesBeforeTouchingCloudWhenUnavailable(t *testing.T) {
 func TestLicense_sync_installsPacksAndFeedThenReloadsOnlyWhenSomethingChanged(t *testing.T) {
 	router, _, rec := setupLicenseTest(t)
 	rec.token = "tok-1"
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	private, public := signingKeyForHandlers(t)
@@ -281,7 +281,7 @@ func TestLicense_sync_separatesUnreachableRejectionAndUntrustedContent(t *testin
 		t.Run(name, func(t *testing.T) {
 			router, _, rec := setupLicenseTest(t)
 			rec.token = "tok-1"
-			if err := services.SetCloudOptIn(true); err != nil {
+			if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 				t.Fatal(err)
 			}
 			cloud := newCloudContentFake(t, signedFeedForHandlers(t, private))
@@ -305,7 +305,7 @@ func TestLicense_sync_separatesUnreachableRejectionAndUntrustedContent(t *testin
 	t.Run("情报库验签不过", func(t *testing.T) {
 		router, _, rec := setupLicenseTest(t)
 		rec.token = "tok-1"
-		if err := services.SetCloudOptIn(true); err != nil {
+		if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 			t.Fatal(err)
 		}
 		raw := signedFeedForHandlers(t, private)
@@ -339,7 +339,7 @@ func TestLicense_crowdTelemetry_optInRequiresLicenseAndWritesNodeLocalChoice(t *
 
 	entitlement.SetProvider(rec)
 	rec.token = "tok-1"
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 

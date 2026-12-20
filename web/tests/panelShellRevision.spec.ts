@@ -64,7 +64,7 @@ test('检查升级与授权管理同处卡头，云服务入口在系统维护�
   }
   const maintenance = section(host, 'basic-settings-maintenance-card', '<CloudServiceOffDialog')
   const cloudRow = section(maintenance, 'basic.system.cloudService', 'basic.system.restart')
-  assert.match(cloudRow, /<StatusTag :tone="cloudServiceTone\(cloudManagementLicensed, licenseOverview\.cloud_opt_in\)">\{\{ cloudServiceLabel \}\}<\/StatusTag>/, '云服务行常显开启状态')
+  assert.match(cloudRow, /<StatusTag :tone="cloudServiceTone\(cloudManagementLicensed, licenseOverview\.cloud_opt_in, licenseOverview\.consent_stale\)">\{\{ cloudServiceLabel \}\}<\/StatusTag>/, '云服务行常显开启状态（确认记录落后时转警示色，DS-LIC-7）')
   assert.match(cloudRow, /licenseCard\?\.openCloudDialog\(\)/, '「管理配置」打开同一个云服务弹框')
   // 2026-12-20 用户裁定（DS-C-10）：按钮叫「管理配置」，紧跟状态标签、在第二列左对齐，不在行尾右对齐。
   assert.match(cloudRow, /basic\.actions\.manageConfig'/)

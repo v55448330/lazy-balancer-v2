@@ -13,6 +13,7 @@ import test from 'node:test'
 import { code, section } from './_helpers.ts'
 import zhSettings from '../src/locales/zh/settings.ts'
 import enSettings from '../src/locales/en/settings.ts'
+import { cloudServiceTone } from '../src/utils/statusTone.ts'
 
 test('DS-DG-17：关闭云服务先经影响确认弹框，弹框只发确认事件、不写开关', () => {
   const dialog = code('src/components/settings/CloudServiceOffDialog.vue')
@@ -107,4 +108,35 @@ test('DS-LIC-4：云服务是云端功能的统一前置门——被开关关住
   const gate = /managedDefenseLicensed\.value \|\| managedDefenseServiceExpired\.value \|\| cloudServicesOff\.value \|/
   assert.match(rules, gate)
   assert.doesNotMatch(rules.replace(' || cloudServicesOff.value || managedDefenseSyncing.value)', ' || managedDefenseSyncing.value)'), /managedDefenseLicensed\.value \|\| managedDefenseServiceExpired\.value \|\| cloudServicesOff\.value \|\| managedDefenseSyncing\.value/)
+})
+
+test('隐私文本升版（DS-LIC-7）：版本号不写死；确认记录落后时暂停并引导重新确认，确认后恢复', () => {
+  const host = code('src/views/settings/BasicSettings.vue')
+  assert.doesNotMatch(host, /consent_version: 'v\d+'|text-version="v\d+"/, '文本版本随隐私文本递增，界面不得写死')
+  assert.match(host, /consent_version: licenseOverview\.value\.consent_text_version/, '开启请求携带 /license 给出的当前文本版本')
+  assert.match(host, /:text-version="licenseOverview\.consent_text_version \?\? ''"/, '勾选确认框显示当前文本版本')
+  assert.match(host, /licenseOverview\.value\.consent_stale && cloudManagementLicensed\.value && !cloudConsentVisible\.value\) openCloudConsentDialog\(false\)/, '确认记录落后时自动弹出确认框')
+  const label = section(host, 'const cloudServiceLabel = computed', 'const licenseLoadFailed')
+  assert.match(label, /consent_stale\) return t\('app\.settings\.cloudService\.stateStale'\)/, '开关开着但确认落后显示「待重新确认」，不是「未开启」')
+  for (const file of ['src/locales/zh/settings.ts', 'src/locales/en/settings.ts']) assert.match(code(file), /"stateStale": "[^"]+"/, `${file}: 待重新确认词条`)
+  for (const file of ['src/locales/zh/privacy.ts', 'src/locales/en/privacy.ts']) assert.match(code(file), /introUpdated: '[^']+'/, `${file}: 升版后的确认框引言`)
+  assert.match(code('src/components/settings/PrivacyConsentDialog.vue'), /t\(updated \? `\$\{scope\}\.introUpdated` : `\$\{scope\}\.intro`\)/, '文本更新后确认框换用引言')
+  // 判别自检：把写死的版本号放回去，上面的断言必须红。
+  assert.match(host.replace('consent_version: licenseOverview.value.consent_text_version', "consent_version: 'v1'"), /consent_version: 'v1'/)
+  // 状态色：确认落后转警示色，其余口径不变。
+  assert.equal(cloudServiceTone(true, true, true), 'warning')
+  assert.equal(cloudServiceTone(true, true), 'success')
+  assert.equal(cloudServiceTone(true, false), 'primary')
+  assert.equal(cloudServiceTone(false, true, true), 'info')
+})
+
+test('隐私明细与真实心跳字段一致（运行与纳管一节）：不列并不上报的字段，实际发送的身份字段必须列出', () => {
+  for (const file of ['src/locales/zh/privacy.ts', 'src/locales/en/privacy.ts']) {
+    const telemetry = section(code(file), "telemetry: {", "backup: {")
+    const fields = telemetry.match(/fields: '([^']*)'/)?.[1].split(',').map((f) => f.trim()) ?? []
+    // 线上格式（pro 覆盖层 cloudagent.NodeMetrics / WireMessage）实际携带的字段。
+    for (const sent of ['node_name', 'cluster_role', 'lb_version', 'cluster_id', 'node_key', 'ip_feed_version', 'rule_hits', 'backup_last_at']) assert.ok(fields.includes(sent), `${file}: 心跳会发送 ${sent}，明细必须列出`)
+    // 心跳里不存在的字段不得出现在明细里（多披露同样是失实）。
+    for (const absent of ['uptime_seconds', 'node_mode', 'tasks', 'ip_feed', 'release']) assert.ok(!fields.includes(absent), `${file}: 心跳不发送 ${absent}`)
+  }
 })

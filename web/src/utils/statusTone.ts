@@ -255,7 +255,7 @@ export const cloudConnectionTone = (state: string | null | undefined): Tone => {
 }
 
 /** 云服务开关（系统维护行）：已开启 = success；有云端能力但未开启 = primary；授权不含云端能力 = info。 */
-export const cloudServiceTone = (licensed: boolean, on: boolean): Tone => (!licensed ? 'info' : on ? 'success' : 'primary')
+export const cloudServiceTone = (licensed: boolean, on: boolean, stale = false): Tone => (!licensed ? 'info' : stale ? 'warning' : on ? 'success' : 'primary')
 
 /** 升级状态行：随升级任务状态取色（卡片不再携带「有新版本」结论，DS-UP-1）。 */
 export const upgradeActivityTone = (state: string): Tone => stateTone(state)

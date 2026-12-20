@@ -28,7 +28,7 @@ func TestCloudAgentTaskDriver_requiresEligibilityAndPreservesExplicitStop(t *tes
 
 	// When licensed and explicitly opted in, the same reconciliation starts the daemon.
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
-	if err := SetCloudOptIn(true); err != nil {
+	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	if meta, _ := te.Lookup(CloudAgentTaskID); !meta.LoopOn {
@@ -46,10 +46,10 @@ func TestCloudAgentTaskDriver_requiresEligibilityAndPreservesExplicitStop(t *tes
 		t.Fatal(err)
 	}
 	te.StopLoop(CloudAgentTaskID)
-	if err := SetCloudOptIn(false); err != nil {
+	if err := WithdrawCloudOptIn(); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetCloudOptIn(true); err != nil {
+	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	EntitlementChanged()

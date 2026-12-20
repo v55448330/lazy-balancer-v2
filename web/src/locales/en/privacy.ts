@@ -32,6 +32,7 @@ export default {
       cloudConsent: {
         title: 'Cloud service privacy confirmation',
         intro: 'Before enabling the cloud service, see what travels between this node and the cloud, why, how it is protected and how to withdraw.',
+        introUpdated: 'The privacy notice has been updated. Please read it and confirm again: cloud services stay paused until you do, then resume with your existing settings.',
         items: {
           identity: {
             title: 'Identity and activation',
@@ -41,9 +42,9 @@ export default {
           },
           telemetry: {
             title: 'Operations and management',
-            summary: 'Periodically reports runtime metrics, cluster node states, rule and threat library versions, tasks and backup times for centralized visibility.',
-            fields: 'uptime_seconds, cpu_percent, node_mode, nodes, slave_count, slave_nodes, active_rules, requests_24h, blocked_24h, rule_pack_version, rule_packs, ip_feed, rule_hits, tasks, backup_last_at, crowd_opt_in, consent_version',
-            detail: 'nodes carries name / role / state / last_seen / lb_version / health; ip_feed carries version / generated_at / tier1_count / tier2_count / synced_at.',
+            summary: 'Periodically reports runtime metrics, node identity and version, cluster node states, rule-pack and address-library versions, rule hit statistics and the last cloud backup time for centralized visibility.',
+            fields: 'node_name, cluster_role, lb_version, cluster_id, node_key, cpu_percent, nodes, slave_count, slave_nodes, active_rules, requests_24h, blocked_24h, rule_pack_version, rule_packs, ip_feed_version, rule_hits, backup_last_at, crowd_opt_in, consent_version',
+            detail: 'nodes carries name / role / state / last_seen / lb_version / health; slave_nodes carries name / version; rule_hits carries day / rule_id / hits / false_positives / action, without IPs, domains or URIs.',
           },
           backup: {
             title: 'Cloud backup',

@@ -31,7 +31,7 @@ func registerCloudBackupRoutes(router *gin.Engine, h *Handlers) {
 func TestLicense_crowdConsent_reportsTextVersionAndRecord(t *testing.T) {
 	router, _, rec := setupLicenseTest(t)
 	rec.token = "tok-1"
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	registerCloudBackupRoutes(router, nil)
@@ -54,7 +54,7 @@ func TestLicense_crowdConsent_reportsTextVersionAndRecord(t *testing.T) {
 func TestCloudBackup_settingsRoundTripAndGates(t *testing.T) {
 	router, _, rec := setupLicenseTest(t)
 	rec.token = "tok-1"
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	registerCloudBackupRoutes(router, nil)
@@ -111,7 +111,7 @@ func TestCloudBackup_settingsRoundTripAndGates(t *testing.T) {
 func TestCloudBackup_deleteCallsCloudAndRecordsAudit(t *testing.T) {
 	router, h, rec := setupLicenseTest(t)
 	rec.token = "tok-1"
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	router.DELETE("/api/v1/settings/cloud-backup/:id", h.CloudBackupDelete)
@@ -156,7 +156,7 @@ func TestCloudBackup_deleteCallsCloudAndRecordsAudit(t *testing.T) {
 func TestCloudBackup_recoveryKeyReturnedOnlyWhenCreated(t *testing.T) {
 	router, h, rec := setupLicenseTest(t)
 	rec.token = "tok-1"
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	registerCloudBackupRoutes(router, h)
@@ -217,7 +217,7 @@ func cloudBackupRawCall(t *testing.T, router http.Handler, body string) *httptes
 func TestCloudBackup_downloadReturnsDecryptedBackupFile(t *testing.T) {
 	router, h, rec := setupLicenseTest(t)
 	rec.token = "tok-1"
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	router.POST("/api/v1/settings/cloud-backup/download", h.CloudBackupDownload)
@@ -308,7 +308,7 @@ func TestSecurityEvent_falsePositiveCountsByRuleOnly(t *testing.T) {
 func TestCloudBackup_settingsListCarriesSectionsSizeAndNode(t *testing.T) {
 	router, _, rec := setupLicenseTest(t)
 	rec.token = "tok-1"
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	registerCloudBackupRoutes(router, nil)

@@ -5,6 +5,7 @@
     :view="view"
     :busy="busy"
     :text-version="textVersion"
+    :updated="updated"
     scope="app.settings.cloudConsent"
     @update:visible="(value: boolean) => emit('update:visible', value)"
     @confirm="emit('confirm')"
@@ -21,11 +22,14 @@ withDefaults(defineProps<{
   /** view = 只读查看隐私文本，不渲染确认框与开启按钮。 */
   view?: boolean
   busy?: boolean
-  /** GET /license/cloud-consent 的 text_version。 */
+  /** 当前隐私文本版本（取自 GET /license 的 consent_text_version）。 */
   textVersion: string
+  /** 文本已实质性更新、本节点的确认记录落后：换用「隐私说明已更新」的说明，重新确认后云服务恢复。 */
+  updated?: boolean
 }>(), {
   view: false,
   busy: false,
+  updated: false,
 })
 
 const emit = defineEmits<{

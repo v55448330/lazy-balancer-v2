@@ -56,7 +56,7 @@ test('DS-DG-12 正文要点固定：六条按设计顺序、全部经词条插�
     const template = file.slice(0, file.indexOf('<script setup'))
     assert.ok(!/[\u4e00-\u9fff]/.test(template), '模板零硬编码中文')
   }
-  assert.ok(shared().includes('t(`${scope}.intro`)'), '引言段经词条')
+  assert.match(shared(), /t\(updated \? `\$\{scope\}\.introUpdated` : `\$\{scope\}\.intro`\)/, '引言段经词条（隐私文本升版时换 introUpdated，DS-LIC-7）')
   assert.match(shared(), /t\(`\$\{props\.scope\}\.items\.\$\{id\}\.summary`, params\)/, '要点摘要经词条并可带参数（接收方区域）')
 })
 

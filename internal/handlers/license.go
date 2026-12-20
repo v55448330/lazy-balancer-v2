@@ -203,8 +203,10 @@ func (h *Handlers) licenseStatusData() gin.H {
 	cloudBackupEnabled, _, _ := services.CloudBackupSettings()
 	return gin.H{
 		"status":                  licenseStatusView{Status: status, FeatureCatalog: entitlement.FeatureCatalog()},
-		"cloud_opt_in":            services.CloudOptIn(),
+		"cloud_opt_in":            services.CloudOptInSwitch(),
 		"cloud_services_usable":   services.CloudOutboundAllowed(),
+		"consent_text_version":    services.CloudConsentTextVersion,
+		"consent_stale":           services.CloudConsentStale(),
 		"cloud_backup_enabled":    cloudBackupEnabled,
 		"cloud_connection":        services.CloudConnection(),
 		"crowd_telemetry":         services.CrowdTelemetryStatus(),

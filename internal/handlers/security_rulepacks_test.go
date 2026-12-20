@@ -59,7 +59,7 @@ func useProEntitlementForRulePacks(t *testing.T) {
 	entitlement.SetProvider(rec)
 	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
 	// 持云端凭据的在线节点：商业规则包进入策略以云服务已开启为前提。
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatalf("enable cloud services: %v", err)
 	}
 }

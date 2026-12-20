@@ -13,7 +13,7 @@
     <template #header>
       <DialogHeader :icon="Connection" :title="t(`${scope}.title`)" />
     </template>
-    <p class="privacy-intro">{{ t(`${scope}.intro`) }}</p>
+    <p class="privacy-intro">{{ t(updated ? `${scope}.introUpdated` : `${scope}.intro`) }}</p>
     <dl class="privacy-points">
       <div v-for="item in items" :key="item.id" class="privacy-point">
         <dt class="privacy-point-title">{{ item.title }}</dt>
@@ -77,11 +77,14 @@ const props = withDefaults(defineProps<{
   busy?: boolean
   /** 当前文本版本（同意确认随请求上报）。 */
   textVersion: string
+  /** 文本已实质性更新：引言换成「隐私说明已更新，请重新确认」（词条键 introUpdated）。 */
+  updated?: boolean
   /** 个别要点词条的参数，按要点 id 分组。 */
   itemParams?: Record<string, Record<string, unknown>>
 }>(), {
   view: false,
   busy: false,
+  updated: false,
   itemParams: () => ({}),
 })
 

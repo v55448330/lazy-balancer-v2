@@ -17,7 +17,7 @@ func TestCloudOptIn_requiresLicenseAndControlsConnectionProjection(t *testing.T)
 	if CloudOptIn() {
 		t.Fatal("cloud opt-in must default to false")
 	}
-	if err := SetCloudOptIn(true); err == nil {
+	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err == nil {
 		t.Fatal("community edition must not enable cloud reporting")
 	}
 	if got := CloudConnection(); got.State != "disabled" || got.Connected {
@@ -26,7 +26,7 @@ func TestCloudOptIn_requiresLicenseAndControlsConnectionProjection(t *testing.T)
 
 	// 有效 Pro 可逐节点开启；代理回调提供真实连接与心跳状态。
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
-	if err := SetCloudOptIn(true); err != nil {
+	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatalf("enable cloud opt-in: %v", err)
 	}
 	if !CloudOptIn() {
@@ -40,7 +40,7 @@ func TestCloudOptIn_requiresLicenseAndControlsConnectionProjection(t *testing.T)
 	}
 
 	// 关闭优先于陈旧的 online 回调，禁止 UI 显示仍在线。
-	if err := SetCloudOptIn(false); err != nil {
+	if err := WithdrawCloudOptIn(); err != nil {
 		t.Fatal(err)
 	}
 	got = CloudConnection()
@@ -57,7 +57,7 @@ func TestCloudAgentEligible_requiresOptInAndSupportsEnrollmentCredentials(t *tes
 	if cloudAgentEligible() {
 		t.Fatal("activation alone must never silently enable cloud reporting")
 	}
-	if err := SetCloudOptIn(true); err != nil {
+	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	if !cloudAgentEligible() {

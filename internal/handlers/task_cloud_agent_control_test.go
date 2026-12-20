@@ -43,7 +43,7 @@ func TestToggleSystemTask_cloudAgentStartRechecksEligibility(t *testing.T) {
 	useProEntitlementForRulePacks(t)
 	services.SetCloudAgentRun(func(ctx context.Context) error { <-ctx.Done(); return nil })
 	t.Cleanup(func() { services.SetCloudAgentRun(nil) })
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	if err := services.RecordTaskLoopPref("cloud-agent", false); err != nil {
@@ -53,7 +53,7 @@ func TestToggleSystemTask_cloudAgentStartRechecksEligibility(t *testing.T) {
 	previous := beforeSystemTaskStart
 	beforeSystemTaskStart = func() {
 		// Simulate opt-out landing after the handler's initial admission check.
-		if err := services.SetCloudOptIn(false); err != nil {
+		if err := services.WithdrawCloudOptIn(); err != nil {
 			t.Error(err)
 		}
 	}
@@ -79,7 +79,7 @@ func TestControlSystemTask_cloudAgentRejectedStartRestoresAbsentPreference(t *te
 	useProEntitlementForRulePacks(t)
 	services.SetCloudAgentRun(func(ctx context.Context) error { <-ctx.Done(); return nil })
 	t.Cleanup(func() { services.SetCloudAgentRun(nil) })
-	if err := services.SetCloudOptIn(true); err != nil {
+	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	gin.SetMode(gin.TestMode)
@@ -88,7 +88,7 @@ func TestControlSystemTask_cloudAgentRejectedStartRestoresAbsentPreference(t *te
 	router.POST("/system/tasks/:id/control", h.ControlSystemTask)
 	previous := beforeSystemTaskStart
 	beforeSystemTaskStart = func() {
-		if err := services.SetCloudOptIn(false); err != nil {
+		if err := services.WithdrawCloudOptIn(); err != nil {
 			t.Error(err)
 		}
 	}

@@ -25,7 +25,7 @@ func TestCloudAgentTaskDriver_preservesRestartExhaustion(t *testing.T) {
 	SetCloudAgentRun(func(ctx context.Context) error { <-ctx.Done(); return nil })
 	t.Cleanup(func() { SetCloudAgentRun(nil) })
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
-	if err := SetCloudOptIn(true); err != nil {
+	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	e.StartLoop(CloudAgentTaskID)
