@@ -143,21 +143,36 @@ func (h *Handlers) StartAppUpgrade(c *gin.Context) {
 
 func writeAppUpgradeError(c *gin.Context, err error) {
 	key := services.AppUpgradeErrorKey(err)
-	status := http.StatusBadGateway
-	messageKey := "common.serverInternalError"
-	switch key {
-	case appupgrade.ErrorNoNewerVersion, appupgrade.ErrorUpgradeActive:
-		status = http.StatusConflict
-		messageKey = "common.invalidRequestParams"
-	case appupgrade.ErrorPreflightInvalid:
-		status = http.StatusBadRequest
-		messageKey = "common.invalidRequestParams"
-	case appupgrade.ErrorStorage, appupgrade.ErrorBackupInvalid:
-		status = http.StatusInternalServerError
-	case appupgrade.ErrorManifestInvalid, appupgrade.ErrorManifestSignature, appupgrade.ErrorRequestInvalid, appupgrade.ErrorCatalogUnavailable:
-		status = http.StatusBadGateway
-	}
-	response := apimsg.Envelope(status, messageKey)
+	status := appUpgradeErrorStatus(key)
+	// 信封的 message_key 就是升级域的稳定键：按文档生成客户端的人读到的语义与界面一致——
+	// 「已是最新」「目录取不到」不再套「请求参数无效」「服务器内部错误」这类通用键。
+	response := apimsg.Envelope(status, key)
 	response.Data = gin.H{"error_key": key}
 	c.JSON(status, response)
+}
+
+// appUpgradeErrorStatus 升级域稳定键 → HTTP 状态。
+func appUpgradeErrorStatus(key string) int {
+	switch key {
+	case appupgrade.ErrorNoNewerVersion, appupgrade.ErrorUpgradeActive:
+		return http.StatusConflict
+	case appupgrade.ErrorPreflightInvalid:
+		return http.StatusBadRequest
+	case appupgrade.ErrorStorage, appupgrade.ErrorBackupInvalid:
+		return http.StatusInternalServerError
+	default:
+		return http.StatusBadGateway
+	}
+}
+
+// appUpgradeTriggerAuditContext 升级启动的审计上下文：明细在「手动触发任务」之外点名目标版本
+// 与通道——事后要知道这一次装的是哪个版本。目标版本是带键的明细片段，前端按界面语言渲染。
+func appUpgradeTriggerAuditContext(c *gin.Context, manifest appupgrade.Manifest) services.TriggerAuditContext {
+	actx := triggerAuditContext(c, "系统", "应用版本升级")
+	if actx.Detail.IsZero() {
+		actx.Detail = services.AuditTextDetail("audit.taskManualTrigger", actx.Name)
+	}
+	actx.Detail = services.AppendAuditDetail(actx.Detail,
+		services.AuditTextPart("audit.appUpgradeTarget", manifest.Version, manifest.Channel))
+	return actx
 }

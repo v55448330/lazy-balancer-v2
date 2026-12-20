@@ -434,6 +434,7 @@ func init() {
 	Register("audit.targetedReissueCooldownOverride", "定向重签越过失败冷却")
 	Register("audit.taskAlreadyRunning", "任务正在执行中，未重复入队")
 	Register("audit.taskManualTrigger", "手动触发任务 %s")
+	Register("audit.appUpgradeTarget", "目标版本 %s（通道 %s）")
 	Register("audit.tasksEnqueued", "入队 %d 个任务%s")
 	Register("audit.trustedProxyReadFailed", "读取受信代理配置失败")
 	Register("audit.usePromoteEndpoint", "请使用提升接口切换为主节点")

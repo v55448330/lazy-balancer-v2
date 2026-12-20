@@ -61,6 +61,7 @@
   "audit.apiKeyNumber": "API key %d",
   "audit.apiKeyPart": "API key %d (%s)",
   "audit.apiKeyReadOnlyChanged": "Read-only: %s→%s",
+  "audit.appUpgradeTarget": "Target version %s (channel %s)",
   "audit.appliedHashesPersistFailed": "Failed to record applied section hashes: %v",
   "audit.appliedSections": "Applied this round: %s",
   "audit.appliedVersion": "Applied version: %s",

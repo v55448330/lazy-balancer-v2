@@ -205,6 +205,11 @@ func TestCheckAppUpgrade_catalogUnreachableIsReportedByStableKey(t *testing.T) {
 	if !strings.Contains(body, `"error_key":"upgrade.catalogUnavailable"`) {
 		t.Fatalf("目录取不到必须以稳定键报告: %s", body)
 	}
+	// 信封的 message_key / message 必须与稳定键同一语义：按文档生成客户端的人读到的是
+	// 「暂时无法获取版本信息」，不是套话「请求参数无效」。
+	if !strings.Contains(body, `"message_key":"upgrade.catalogUnavailable"`) || strings.Contains(body, "invalidRequestParams") {
+		t.Fatalf("信封必须用升级域稳定键作 message_key: %s", body)
+	}
 	if strings.Contains(body, `"preflight_token":"`) && !strings.Contains(body, `"preflight_token":""`) {
 		t.Fatalf("目录都取不到时不得签发令牌: %s", body)
 	}
@@ -224,6 +229,25 @@ func TestCheckAppUpgrade_upToDateIsNoNewerVersion(t *testing.T) {
 	}
 	if !strings.Contains(body, `"error_key":"upgrade.noNewerVersion"`) {
 		t.Fatalf("已是最新必须以稳定键报告: %s", body)
+	}
+	if !strings.Contains(body, `"message_key":"upgrade.noNewerVersion"`) || !strings.Contains(body, `"message":"当前已是最新版本"`) {
+		t.Fatalf("信封必须用升级域稳定键作 message_key，message 取目录母本: %s", body)
+	}
+}
+
+// Given 一次升级启动。
+// When 构造触发审计上下文。
+// Then 审计明细点名目标版本与通道——事后要知道这次装的是哪个版本、哪个通道。
+func TestAppUpgradeTriggerAuditContext_namesTargetVersion(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/upgrade", nil)
+	actx := appUpgradeTriggerAuditContext(c, appupgrade.Manifest{Channel: appupgrade.ChannelBeta, Version: "v2.5.0", Tag: "v2.5.0"})
+	text := actx.Detail.Text()
+	if !strings.Contains(text, "手动触发任务 应用版本升级") || !strings.Contains(text, "v2.5.0") || !strings.Contains(text, "beta") {
+		t.Fatalf("审计明细必须同时点名手动触发与目标版本/通道: %q", text)
+	}
+	if !strings.Contains(actx.Detail.Key(), "audit.appUpgradeTarget") {
+		t.Fatalf("目标版本必须是带键的明细片段（前端按界面语言渲染）: %q", actx.Detail.Key())
 	}
 }
 
