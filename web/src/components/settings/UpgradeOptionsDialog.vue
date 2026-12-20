@@ -47,9 +47,13 @@
               </el-button>
             </div>
           </div>
-          <FormNote v-else block>
-            <p>{{ unavailableReason(option) }}</p>
-          </FormNote>
+          <template v-else>
+            <div class="release-unavailable">
+              <FormNote block>
+                <p>{{ unavailableReason(option) }}</p>
+              </FormNote>
+            </div>
+          </template>
         </div>
       </el-tab-pane>
     </el-tabs>
@@ -123,6 +127,8 @@ const unavailableReason = (option: AppUpgradeReleaseOption): string => {
 .release-notes li { padding: 8px 0; font-size: 12.5px; color: var(--el-text-color-regular); line-height: 1.65; border-bottom: 1px dashed var(--el-border-color-lighter, var(--border)); }
 .release-notes li:last-child { border-bottom: none; }
 .release-upgrade { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
+/* 不可升级的原因与可升级分区落在同一位置：同样的分隔线，读起来是结论而不是更新说明的续行。 */
+.release-unavailable { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
 .upgrade-digest { overflow-wrap: anywhere; }
 .upgrade-checks { margin: 8px 0 16px; }
 .upgrade-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

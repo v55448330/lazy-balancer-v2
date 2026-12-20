@@ -34,7 +34,8 @@ test('接线钉：可升级的页签才出现「升级到此版本」；不可�
   assert.ok(verdict.includes('<div v-if="option.preflight.ready" class="release-upgrade">'))
   assert.ok(verdict.includes('<el-alert type="warning" :closable="false" show-icon :title="t(\'app.settings.appUpgrade.downtimeNotice\')" />'), '可升级时给出停机提示')
   assert.ok(verdict.includes(':disabled="disabled || active" @click="emit(\'start\', option)"'), '升级按钮受宿主的只读/在途状态约束，点击交回所选选项')
-  assert.ok(verdict.includes('<FormNote v-else block>'), '不可升级时是说明块而不是按钮')
+  // 不可升级：与可升级分区落在同一位置，同样有分隔线（<template v-else> 分支，符合弹框节奏守卫的分支约定）。
+  assert.match(verdict, /<template v-else>\s*<div class="release-unavailable">\s*<FormNote block>/, '不可升级时是带分隔的说明块而不是按钮')
   assert.ok(verdict.includes('{{ unavailableReason(option) }}'))
   // 判别自检：把 ready 条件去掉，上面的「可升级才出现」必须判红。
   const unconditional = dialog.replace('<div v-if="option.preflight.ready" class="release-upgrade">', '<div class="release-upgrade">')
