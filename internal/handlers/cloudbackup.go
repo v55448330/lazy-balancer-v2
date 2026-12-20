@@ -74,6 +74,17 @@ func backupPlanAuditLabel(frequency string, day int, hhmm string) string {
 
 // CloudBackupSettings GET /settings/cloud-backup（admin）：设置、运行态与云端备份列表。
 func (h *Handlers) CloudBackupSettings(c *gin.Context) {
+	// 运行态先取，必须早于「上次备份时间」与云端列表：列表请求最长可达 20 秒，备份若在这期间
+	// 结束，「不在运行 + 旧的上次时间」会被面板判成这次运行没有执行。
+	data := gin.H{"running": false, "next_run_at": nil}
+	if task, ok := services.CloudBackupTaskView(); ok {
+		data["running"] = task.Status == services.TaskStatusRunning
+		if task.NextRunAt != "" {
+			if nextRun := cloudBackupNextRunRFC3339(task.NextRunAt, services.CurrentLocation()); nextRun != "" {
+				data["next_run_at"] = nextRun
+			}
+		}
+	}
 	enabled, plan, err := services.CloudBackupSettings()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "common.serverInternalError"))
@@ -81,12 +92,16 @@ func (h *Handlers) CloudBackupSettings(c *gin.Context) {
 	}
 	state, _ := services.CloudBackupRunState()
 	licensed := services.CloudBackupLicensed()
-	data := gin.H{
-		"licensed": licensed, "enabled": enabled,
-		"frequency": plan.Frequency, "time": plan.Time, "day": plan.Day, "keep": plan.Keep,
-		"sections": cloudBackupSectionsForView(plan.Sections),
-		"state":    state, "backups": []services.LazySoftCloudBackup{}, "backups_error_key": "",
-	}
+	data["licensed"] = licensed
+	data["enabled"] = enabled
+	data["frequency"] = plan.Frequency
+	data["time"] = plan.Time
+	data["day"] = plan.Day
+	data["keep"] = plan.Keep
+	data["sections"] = cloudBackupSectionsForView(plan.Sections)
+	data["state"] = state
+	data["backups"] = []services.LazySoftCloudBackup{}
+	data["backups_error_key"] = ""
 	if licensed {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), cloudBackupCloudTimeout)
 		defer cancel()
@@ -94,12 +109,6 @@ func (h *Handlers) CloudBackupSettings(c *gin.Context) {
 			data["backups"] = list
 		} else {
 			data["backups_error_key"] = services.CloudBackupErrorKeyFor(err)
-		}
-	}
-	data["next_run_at"] = nil
-	if task, ok := services.CloudBackupTaskView(); ok && task.NextRunAt != "" {
-		if nextRun := cloudBackupNextRunRFC3339(task.NextRunAt, services.CurrentLocation()); nextRun != "" {
-			data["next_run_at"] = nextRun
 		}
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: data})

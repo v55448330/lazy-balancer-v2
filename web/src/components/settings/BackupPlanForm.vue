@@ -1,8 +1,10 @@
 <template>
   <!-- 备份计划表单：「备份与还原」的本地与云端两个页签共用这一份（DS-IM-11）。
-       字段、控件与说明全部同源；云端只覆写开关行的标签与说明、保留份数的说明。 -->
+       字段、控件与说明全部同源；云端只覆写开关行的说明、保留份数的说明。
+       开关行标签两个页签同词、不开放覆写：label-width="auto" 的标签列随最长标签变化，
+       覆写会让两个页签的控件列错位。 -->
   <el-form label-position="left" label-width="auto" class="backup-plan-form">
-    <el-form-item :label="enableLabel">
+    <el-form-item :label="t('app.settings.basic.autoBackup.enable')">
       <el-switch v-model="plan.enabled" :disabled="disabled" />
       <FormNote :text="enableHint" />
     </el-form-item>
@@ -58,14 +60,12 @@ import { BACKUP_SECTIONS } from '@/utils/backupSections'
 defineOptions({ name: 'BackupPlanForm' })
 
 const props = withDefaults(defineProps<{
-  /** 开关行的标签与说明：云端页签覆写，本地用自动备份词条。 */
-  enableLabel?: string
+  /** 开关行的说明：云端页签覆写，本地用自动备份词条。 */
   enableHint?: string
   /** 保留份数的说明：云端与自动备份的清理口径不同。 */
   keepHint?: string
   disabled?: boolean
 }>(), {
-  enableLabel: undefined,
   enableHint: undefined,
   keepHint: undefined,
   disabled: false,
@@ -78,7 +78,6 @@ const sections = defineModel<string[]>('sections', { required: true })
 const { t } = useI18n()
 const uid = useId()
 
-const enableLabel = computed(() => props.enableLabel ?? t('app.settings.basic.autoBackup.enable'))
 const enableHint = computed(() => props.enableHint ?? t('app.settings.basic.autoBackup.enableHint'))
 const keepHint = computed(() => props.keepHint ?? t('app.settings.basic.autoBackup.keepHint'))
 

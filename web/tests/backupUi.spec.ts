@@ -56,6 +56,13 @@ test('DS-IM-9 备份与还原弹框：本地与云端是结构相同的两个页
   assert.match(cloud, /<DialogSectionHeader :title="t\('app\.settings\.basic\.autoBackup\.planHeading'\)" \/>/)
   assert.match(cloud, /<section class="cloud-backup-list-section">/)
   assert.match(cloud, /normalizeCloudBackupStatus\(data\)/, '页签必须消费嵌套 state 的统一归一函数')
+  // 开关行标签两个页签同词（DS-IM-11）：label-width="auto" 的标签列随最长标签变化，
+  // 云端页签覆写标签会让两个页签的控件列错位。
+  const planForm = code('src/components/settings/BackupPlanForm.vue')
+  assert.match(planForm, /<el-form-item :label="t\('app\.settings\.basic\.autoBackup\.enable'\)">/)
+  const overridesLabel = (src: string) => /enable-label|enableLabel/.test(src)
+  assert.ok(overridesLabel('<BackupPlanForm :enable-label="t(\'x\')" />'), '判别自检：带 enable-label 的旧写法必须被判出')
+  assert.ok(!overridesLabel(planForm) && !overridesLabel(cloud), '两个页签都不得覆写开关行标签')
   // 页签挂载即读一次；卸载后在途响应不得落地。
   assert.match(cloud, /onMounted\(\(\) => \{\s*void fetchStatus\(\)/)
   assert.match(cloud, /if \(disposed\) return/)
@@ -132,7 +139,7 @@ test('还原入口打开导入弹框（服务器备份），失败行不显示�
   assert.ok(code('src/locales/zh/settings.ts').includes('"download": "下载"'), 'zh 母本须保留「下载」原文')
 })
 
-test('DS-IM-11 本地与云端页签共用同一份计划表单与历史表，云端只多恢复密钥、节点列与取回', () => {
+test('DS-IM-11 本地与云端页签共用同一份计划表单与历史表，云端只多恢复密钥与取回', () => {
   const dialog = section(page, '<el-tabs v-model="backupTab" class="backup-tabs">', '</el-tabs>')
   const localPane = section(dialog, 'name="local">', 'name="cloud">')
   assert.match(localPane, /<BackupPlanForm v-model:plan="autoBackupForm" v-model:sections="autoBackupSections" \/>/)
@@ -140,7 +147,11 @@ test('DS-IM-11 本地与云端页签共用同一份计划表单与历史表，�
   assert.doesNotMatch(localPane, /<el-form[\s\S]*?v-model="autoBackupForm/, '本地页签不再内联第二份计划表单')
   assert.doesNotMatch(localPane, /<el-table/, '本地页签不再内联第二份历史表')
   assert.match(cloud, /<BackupPlanForm[\s\S]*?v-model:plan="form"[\s\S]*?v-model:sections="formSections"/)
-  assert.match(cloud, /<BackupHistoryTable[\s\S]*?:rows="historyRows"[\s\S]*?show-node/)
+  assert.match(cloud, /<BackupHistoryTable[\s\S]*?:rows="historyRows"[\s\S]*?@delete="deleteBackup"/)
+  // 两个页签是同一张表：云端不设节点列（云备份任务只在主节点执行），列与列宽完全相同。
+  const historyTable = code('src/components/settings/BackupHistoryTable.vue')
+  assert.doesNotMatch(historyTable, /showNode|show-node|nodeName/, '历史表不得有为云端单独开的列')
+  assert.doesNotMatch(cloud, /show-node/, '云端页签不得给历史表加列')
   // 两个页签的动作集合相同：下载 / 还原 / 删除。
   for (const action of ['download', 'restore', 'delete']) assert.match(cloud, new RegExp(`@${action}="`), `云端历史缺 ${action} 动作`)
   assert.doesNotMatch(cloud, /interval_hours|intervalLabel|CLOUD_BACKUP_INTERVALS|CLOUD_BACKUP_KEEP/, '云端不再有第二套间隔 / 份数下拉')
@@ -152,14 +163,18 @@ test('DS-IM-11 本地与云端页签共用同一份计划表单与历史表，�
   // 弹框才看得到新行，与本地页签「点完即出新行」不一致）；轮询只刷新运行态与历史，
   // 不回填表单（会覆盖未保存的编辑）。
   const run = section(cloud, 'const runNow = async', 'const showRecoveryKey = async')
-  assert.match(run, /const lastRunBefore = status\.value\?\.last_run_at\s+await request\.post\('\/settings\/cloud-backup\/run'\)[\s\S]*?await pollRunUntilSettled\(lastRunBefore\)/, '立即备份后按触发前的上次备份时间轮询到落定')
+  assert.match(run, /const lastRunBefore = status\.value\?\.last_run_at\s+await request\.post\('\/settings\/cloud-backup\/run'\)[\s\S]*?await pollRunUntilSettled\(\)[\s\S]*?cloudBackupRunOutcome\(status\.value, lastRunBefore\)/, '立即备份后轮询到落定，再按这次运行有没有留痕给结果')
   const refresh = member(cloud, 'const refreshHistory = async')
   assert.match(refresh, /applyRunState\(res\.data\)/)
   assert.doesNotMatch(refresh, /form\.value\s*=/, '轮询刷新不得回填表单')
-  assert.match(refresh, /listLoading\.value\) return/, '读取在途时跳过本轮，不叠加请求')
+  assert.match(refresh, /listLoading\.value\) return false/, '读取在途时跳过本轮，不叠加请求')
+  assert.match(refresh, /if \(disposed\) return false/, '卸载后在途响应不落地，也不算已应用')
+  assert.match(refresh, /applyRunState\(res\.data\)\s+return true/, '只有真的应用了响应才算一轮生效')
   const poll = member(cloud, 'const pollRunUntilSettled = async')
-  assert.match(poll, /if \(lastRun && lastRun !== lastRunBefore\) return/, '上次备份时间推进即落定（成功与失败都推进）')
-  assert.match(poll, /if \(disposed \|\| props\.disabled \|\| props\.cloudServicesOff \|\| Date\.now\(\) > deadline\) return/, '卸载 / 只读 / 云服务关闭 / 超时都要停')
+  assert.match(poll, /applied = await refreshHistory\(\)[\s\S]*?if \(disposed \|\| props\.disabled \|\| props\.cloudServicesOff\) return 'aborted'[\s\S]*?if \(applied && status\.value\?\.running === false\) return 'settled'/, '请求在途时关掉弹框不得拿旧状态判定落定；只有本轮真的应用了状态且任务不在运行才落定')
+  assert.doesNotMatch(poll, /lastRun !== lastRunBefore/, '不得只靠上次备份时间推进判定落定（未执行的运行不留运行态）')
+  assert.match(poll, /if \(disposed \|\| props\.disabled \|\| props\.cloudServicesOff\) return 'aborted'/, '卸载 / 只读 / 云服务关闭都要停')
+  assert.match(poll, /if \(Date\.now\(\) > deadline\) return 'timeout'/, '超时要停并给出仍在进行的提示')
   // 判别自检：触发后只读一次状态的旧写法必须判红。
   assert.doesNotMatch("await request.post('/settings/cloud-backup/run')\n    await fetchStatus()", /pollRunUntilSettled/)
   // 历史行的「内容」「大小」两列：云端清单行按节点接口的真实键取值（size / sections，

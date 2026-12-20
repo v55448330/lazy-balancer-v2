@@ -1090,7 +1090,6 @@ export default {
         "statusUnavailable": "The cloud service did not return a usable backup status",
         "cloudUnavailable": "Cloud backup is unavailable because this license does not include cloud capability or this offline license has no cloud credentials. Local Pro features are unaffected.",
         "proHint": "Cloud backup is a professional-edition capability: configuration backups are encrypted on this node and uploaded to the LazySoft cloud, which cannot decrypt them. Activate a Pro license to use it.",
-        "enableLabel": "Enable cloud backup",
         "enableHint": "Encrypts the selected backup scope and uploads it to the cloud at the scheduled time; the recovery key is shown only once when first enabled — keep it safe.",
         "keepHint": "1-30 copies; older ones are removed from the cloud automatically",
         "saved": "Cloud backup settings saved",
@@ -1099,10 +1098,14 @@ export default {
         "usageValue": "{used} / {quota}",
         "lastSuccess": "Success",
         "lastFailed": "Failed",
+        "lastFailedWithReason": "{time} (failed: {reason})",
         "lastNever": "Never run",
         "runBtn": "Back up now",
         "runConfirm": "Run a cloud backup now? It follows the saved settings; progress and result are visible in Task monitor.",
         "runStarted": "Cloud backup started; check progress in Task monitor",
+        "runFailed": "Cloud backup failed: {reason}",
+        "runNotCompleted": "This cloud backup did not run; see Task monitor for details",
+        "runStillRunning": "Cloud backup is still running; check Backup history later",
         "recoveryKeyBtn": "Recovery key",
         "recoveryKeyTitle": "Recovery key",
         "recoveryKeyHint": "Save this recovery key now: it is shown only once and the cloud cannot recover it for you. If it is lost, only still-licensed nodes can restore.",
@@ -1110,8 +1113,7 @@ export default {
         "copied": "Copied to clipboard",
         "shownOnceNotice": "The recovery key is shown only once and cannot be viewed again; use the key you saved when enabling cloud backup.",
         "restoreEmpty": "No cloud backups yet",
-        "restoreLoadFailed": "Cloud backup history failed to load; whether backups exist is unknown",
-        "colNode": "Node"
+        "restoreLoadFailed": "Cloud backup history failed to load; whether backups exist is unknown"
       },
       "cloudOff": {
         "title": "Turn off cloud services",

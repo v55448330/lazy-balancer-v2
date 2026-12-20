@@ -1090,7 +1090,6 @@ export default {
         "statusUnavailable": "云端未返回可用的备份状态",
         "cloudUnavailable": "云备份不可用：当前授权未包含云端能力，或离线授权没有云端凭据。本地专业版功能不受影响。",
         "proHint": "云备份是专业版能力：把配置备份加密后上传 LazySoft 云端，云端无法解密。激活专业版授权后可用。",
-        "enableLabel": "启用云备份",
         "enableHint": "到点把所选范围的配置备份加密后上传云端；恢复密钥只在首次开启时显示一次，请妥善保管。",
         "keepHint": "1-30 份，超出后云端自动清理",
         "saved": "云备份设置已保存",
@@ -1099,10 +1098,14 @@ export default {
         "usageValue": "{used} / {quota}",
         "lastSuccess": "成功",
         "lastFailed": "失败",
+        "lastFailedWithReason": "{time}（失败：{reason}）",
         "lastNever": "尚未执行",
         "runBtn": "立即备份",
         "runConfirm": "立即执行一次云备份？按已保存的设置执行；进度与结果可在任务监控查看。",
         "runStarted": "已开始云备份，可在任务监控查看进度",
+        "runFailed": "云备份失败：{reason}",
+        "runNotCompleted": "本次云备份没有执行，详情见任务监控",
+        "runStillRunning": "云备份仍在进行，稍后可在备份历史查看",
         "recoveryKeyBtn": "恢复密钥",
         "recoveryKeyTitle": "恢复密钥",
         "recoveryKeyHint": "请立即保存这把恢复密钥：它只显示这一次，云端无法帮你找回。丢失后只能靠仍有效的已授权节点恢复。",
@@ -1110,8 +1113,7 @@ export default {
         "copied": "已复制到剪贴板",
         "shownOnceNotice": "恢复密钥只显示一次，无法再次查看；请使用开启云备份时保存的密钥。",
         "restoreEmpty": "云端暂无备份",
-        "restoreLoadFailed": "云端备份历史读取失败，暂无法确认是否有备份",
-        "colNode": "节点"
+        "restoreLoadFailed": "云端备份历史读取失败，暂无法确认是否有备份"
       },
       "cloudOff": {
         "title": "关闭云服务",

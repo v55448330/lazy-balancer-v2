@@ -422,7 +422,7 @@
       <el-tabs v-model="backupTab" class="backup-tabs">
         <el-tab-pane :label="t('app.settings.basic.autoBackup.tabLocal')" name="local">
           <DialogSectionHeader :title="t('app.settings.basic.autoBackup.planHeading')" />
-          <!-- 计划表单与历史表和云端页签共用同一份组件（DS-IM-11）；云端只多恢复密钥、节点列与取回。 -->
+          <!-- 计划表单与历史表和云端页签共用同一份组件（DS-IM-11）；云端只多恢复密钥与取回。 -->
           <BackupPlanForm v-model:plan="autoBackupForm" v-model:sections="autoBackupSections" />
           <section class="auto-backup-list-section">
             <DialogSectionHeader

@@ -70,14 +70,15 @@ test('触发后动作的子参数标签不超出公共标签宽（切换动作�
   for (const key of ['typeLabel', 'ttlLabel', 'ccQueueWaitLabel']) {
     assert.ok(width(human[key]!) <= common, `子参数标签 ${key}「${human[key]}」宽于公共标签（切换触发后动作时输入框会横移）`)
   }
-  // 单位写在字段说明的开头（DS-CC-4，2026-12-20 用户裁定）：输入框没有 suffix 插槽，
+  // 单位直接写在字段说明的开头（DS-CC 行内几何，2026-12-20 用户裁定）：输入框没有 suffix 插槽，
+  // 说明不写「单位：」字样，单位后用逗号接说明（与其它数值项「秒，读请求超时」同形）；
   // 控件与说明之间不夹第三种元素，行内 / 下置说明的间距与左缘才有唯一基准（D-2）。
   const src = code('src/views/security/SecurityPolicies.vue')
   assert.doesNotMatch(ccStep(), /<template #suffix>/, 'CC 步骤的数值输入框不放单位后缀')
   for (const [key, unit] of [
-    ['ccWindowTip', '单位：秒。'], ['ccMinReqTip', '单位：个请求。'], ['ccRpsExplain', '单位：次/秒。'],
-    ['cc4xxTip', '单位：%。'], ['cc4xxOffTip', '单位：%。'], ['cc4xxCountTip', '单位：次。'], ['cc4xxCountOffTip', '单位：次。'],
-    ['ccSessionTip', '单位：个。'], ['ccQueueWaitTip', '单位：秒。'], ['ttlTip', '单位：分钟。'],
+    ['ccWindowTip', '秒，'], ['ccMinReqTip', '个请求，'], ['ccRpsExplain', '次/秒，'],
+    ['cc4xxTip', '%，'], ['cc4xxOffTip', '%，'], ['cc4xxCountTip', '次，'], ['cc4xxCountOffTip', '次，'],
+    ['ccSessionTip', '个，'], ['ccQueueWaitTip', '秒，'], ['ttlTip', '分钟，'],
   ] as const) {
     assert.ok(human[key]!.startsWith(unit), `${key} 的说明必须以「${unit}」开头（去掉后缀后单位只能来自说明）`)
   }

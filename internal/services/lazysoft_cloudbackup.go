@@ -412,7 +412,7 @@ func syncTenantPublicKey(ctx context.Context, client *LazySoftCloudClient) (bool
 	}
 	pubPath := filepath.Join(cloudBackupDataDir, "license", "tenant_pub")
 	if err := writeSecretFile(pubPath, []byte(existing+"\n")); err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: 保存租户公钥失败: %v", ErrCloudBackupKeys, err)
 	}
 	return true, nil
 }
@@ -753,8 +753,14 @@ func writeFrameLength(out *bytes.Buffer, n int) {
 // ---- 任务 ----
 
 func runCloudBackupTask(rc taskengine.RunContext) error {
-	if on, known := CloudBackupEnabledState(); !known || !on {
+	// 未获授权一律跳过；计划开关只约束定时触发——「立即备份」与本地页签同口径，
+	// 按已保存的计划手动备份一次（开关关闭时任务被跳过会不留任何运行态，面板只能等到超时）。
+	on, known := CloudBackupEnabledState()
+	if !cloudBackupLicensed() || (rc.Trigger != "manual" && (!known || !on)) {
 		return taskengine.ErrTaskSkipped
+	}
+	if rc.Trigger == "manual" && known && !on {
+		TaskLogfContext(rc.Ctx, CloudBackupTaskID, "export", "计划开关未开启：按已保存的设置手动备份一次")
 	}
 	if cloudBackupExporter == nil || cloudBackupDataDir == "" {
 		setCloudBackupState("failed", CloudBackupErrorExport)
@@ -774,11 +780,11 @@ func runCloudBackupTask(rc taskengine.RunContext) error {
 		}
 	}
 	if err != nil {
-		key := CloudBackupErrorKey
-		if errors.Is(err, ErrCloudBackupRecoveryKeyRequired) {
-			key = CloudBackupErrorRecoveryKeyRequired
+		// 原因按共享映射折成稳定键：云端连不上是「与云端通信失败」，密钥材料有问题才是「密钥不可用」。
+		// 运行被取消（关停、手动停止）没有结论，不改写运行态。
+		if rc.Ctx.Err() == nil {
+			setCloudBackupState("failed", CloudBackupErrorKeyFor(err))
 		}
-		setCloudBackupState("failed", key)
 		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "keys", "准备云备份密钥失败: %v", err)
 		return err
 	}
@@ -818,7 +824,10 @@ func runCloudBackupTask(rc taskengine.RunContext) error {
 		if errors.Is(err, ErrCloudBackupQuotaExceeded) {
 			key = CloudBackupErrorQuota
 		}
-		setCloudBackupState("failed", key)
+		// 运行被取消（关停、手动停止）没有结论，不改写运行态。
+		if rc.Ctx.Err() == nil {
+			setCloudBackupState("failed", key)
+		}
 		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "upload", "上传云端备份失败: %v", err)
 		return err
 	}

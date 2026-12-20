@@ -24,6 +24,4 @@ export interface BackupHistoryRow {
   sizeBytes: number
   /** 内容列的悬停明细（各表行数与触发方式；云端备份没有） */
   detailTip?: string
-  /** 上传这份备份的节点（只有云端历史有） */
-  nodeName?: string
 }

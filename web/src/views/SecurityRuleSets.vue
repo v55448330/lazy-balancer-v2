@@ -136,7 +136,7 @@ import { toast } from '@/utils/feedback'
 import { formatInt } from '@/utils/formatInt'
 import { hasOwn } from '@/utils/hasOwn'
 import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
-import { libraryHealthTag, libraryStatusLabel, type LibraryHealthTag } from '@/utils/securityLibraries'
+import { libraryHealthTag, libraryStatusLabel, managedLibraryStatus, type LibraryHealthTag } from '@/utils/securityLibraries'
 import { libraryTone } from '@/utils/statusTone'
 
 const props = defineProps<{
@@ -432,12 +432,9 @@ const managedHealthTag = computed<LibraryHealthTag>(() => {
   const name = t('common.app.views.secRules.lib.managedLibrary')
   if (!commercialLibraryLoaded.value || !licenseOverview.value) return libraryHealthTag(name, { loaded: false, loadError: false })
   if (commercialLibraryError.value) return libraryHealthTag(name, { loadError: true })
-  const rows = managedContentRows.value
+  // 安装态按规则库 + 地址库整体判定：只更新了其中一类不算「未安装」。
   const taskFailed = managedDefenseTaskKnown.value && managedDefenseTask.value?.status === 'failed'
-  if (rows.some((row) => row.status === 'failed') || taskFailed) return libraryHealthTag(name, { loadError: false, status: 'failed' })
-  if (rows.some((row) => row.status === 'not-installed')) return libraryHealthTag(name, { loadError: false, status: 'not-installed' })
-  if (rows.length > 0 && rows.every((row) => row.status === 'disabled')) return libraryHealthTag(name, { loadError: false, status: 'disabled' })
-  return libraryHealthTag(name, { loadError: false, status: 'success' })
+  return libraryHealthTag(name, { loadError: false, status: managedLibraryStatus(managedContentRows.value, taskFailed) })
 })
 watch(managedHealthTag, (tag) => emit('managed-health', tag), { immediate: true })
 

@@ -1,6 +1,6 @@
 <template>
   <!-- 云备份页签内容：计划表单、恢复密钥、历史表（下载 / 还原 / 删除）。
-       计划表单与历史表和本地页签是同一份组件（DS-IM-11）：云端只多恢复密钥、节点列与取回；
+       计划表单与历史表和本地页签是同一份组件（DS-IM-11）：云端只多恢复密钥与取回；
        页签首次显示才读取云端，动作按钮在弹框页脚，经本组件暴露的方法调用。 -->
   <FormNote v-if="!licensed" block><p>{{ t('app.settings.cloudBackup.proHint') }}</p></FormNote>
   <!-- 云服务关闭是独立于授权的状态：说明去哪里开启，不套用「离线授权无凭据」的文案。 -->
@@ -21,7 +21,6 @@
         <BackupPlanForm
           v-model:plan="form"
           v-model:sections="formSections"
-          :enable-label="t('app.settings.cloudBackup.enableLabel')"
           :enable-hint="t('app.settings.cloudBackup.enableHint')"
           :keep-hint="t('app.settings.cloudBackup.keepHint')"
           :disabled="busy || !loaded"
@@ -34,12 +33,11 @@
             <el-button size="small" type="primary" plain @click="copyRecoveryKey">{{ t('app.settings.cloudBackup.copyBtn') }}</el-button>
           </div>
         </template>
-        <!-- 历史区标题行给出上次 / 下次备份，表头之下是与本地页签同一份历史表（多一列节点）。 -->
+        <!-- 历史区标题行给出上次 / 下次备份，表头之下是与本地页签同一份历史表。 -->
         <section class="cloud-backup-list-section">
           <DialogSectionHeader :title="t('app.settings.basic.autoBackup.history')" :description="cloudHistorySummary" />
           <BackupHistoryTable
             :rows="historyRows"
-            show-node
             :loading="historyLoading"
             :busy="busy"
             :disabled="disabled"
@@ -101,12 +99,13 @@ import type { BackupHistoryRow, BackupPlan } from '@/types/backup'
 import type { CloudBackupItem, CloudBackupSettingsResponse } from '@/types/license'
 import { ApiRequestError, mfaAwareSuccess, request } from '@/utils/api'
 import { BACKUP_SECTIONS } from '@/utils/backupSections'
-import { normalizeCloudBackupStatus } from '@/utils/cloudBackupStatus'
+import { cloudBackupRunOutcome, normalizeCloudBackupStatus } from '@/utils/cloudBackupStatus'
 import { copyText } from '@/utils/copy'
-import { saveBlob } from '@/utils/download'
 import { formatDate } from '@/utils/date'
+import { saveBlob } from '@/utils/download'
 import { toast } from '@/utils/feedback'
 import { formatBytes } from '@/utils/formatBytes'
+import { storedMessageText } from '@/utils/storedMessage'
 
 defineOptions({ name: 'CloudBackupPanel' })
 
@@ -150,12 +149,20 @@ const historyLoading = computed(
 )
 
 // 上次备份带上结果：失败的那次也是「上次」，不能说成「上次成功」。
+// 失败原因按稳定键经 apiMessages 渲染（与响应信封同源）；没有键的旧记录只显示「失败」。
+const lastFailureReason = computed(() => {
+  const key = status.value?.last_error_key
+  return key ? storedMessageText({ message_key: key }) : ''
+})
 const lastRunText = computed(() => {
   // 没有状态数据（读取失败）是「未知」，不得说成「尚未执行」。
   if (!status.value) return '—'
   const result = status.value.last_result
   const time = status.value.last_run_at ? formatDate(status.value.last_run_at) : ''
   if (!time) return t('app.settings.cloudBackup.lastNever')
+  if (result === 'failed' && lastFailureReason.value) {
+    return t('app.settings.cloudBackup.lastFailedWithReason', { time, reason: lastFailureReason.value })
+  }
   if (result !== 'success' && result !== 'failed') return time
   return t('app.settings.cloudBackup.lastRunWithResult', {
     time,
@@ -185,7 +192,6 @@ const historyRows = computed<BackupHistoryRow[]>(() => backups.value.map((item) 
   status: 'success',
   sections: item.sections ?? [],
   sizeBytes: item.size,
-  nodeName: item.node_name || item.node_id,
 })))
 const itemOf = (view: BackupHistoryRow): CloudBackupItem | undefined => backups.value.find((item) => item.backup_id === view.id)
 
@@ -250,30 +256,41 @@ const fetchStatus = async (): Promise<void> => {
 }
 
 // 手动备份在任务引擎里异步执行：触发后只读一次状态时任务还在跑，历史不会出现新行，
-// 要重开弹框才看得到。触发后轮询到本次运行落定（「上次备份时间」越过触发前的值，
-// 成功与失败都会推进它）或超时为止——与本地页签「立即备份后列表立即出新行」一致。
+// 要重开弹框才看得到。触发后轮询到任务不在运行（接口恒下发 running）即为落定——成功与
+// 失败都会推进「上次备份时间」；没留运行态的结束方式（未执行、被中止）同样落定，
+// 只等「上次备份时间」推进会让转圈一直转到超时。超时前仍在跑则提示仍在进行。
 // 轮询不置 listLoading（表格不闪转圈），在途动作由 running 统一禁用。
 const RUN_POLL_INTERVAL_MS = 1500
 const RUN_POLL_TIMEOUT_MS = 120000
-const refreshHistory = async (): Promise<void> => {
-  if (!props.licensed || listLoading.value) return
+// 返回这一轮是否真的落地了状态：卸载后或在途读取被跳过时没有落地，调用方不得据旧状态下结论。
+const refreshHistory = async (): Promise<boolean> => {
+  if (!props.licensed || listLoading.value) return false
   const res = await request.get<APIResponse<CloudBackupSettingsResponse>>('/settings/cloud-backup', { silent: true })
-  if (disposed) return
-  if (isCloudBackupSettingsResponse(res.data)) applyRunState(res.data)
+  if (disposed) return false
+  if (isCloudBackupSettingsResponse(res.data)) {
+    applyRunState(res.data)
+    return true
+  }
+  return false
 }
-const pollRunUntilSettled = async (lastRunBefore: string | undefined): Promise<void> => {
+
+type RunSettle = 'settled' | 'timeout' | 'aborted'
+const pollRunUntilSettled = async (): Promise<RunSettle> => {
   const deadline = Date.now() + RUN_POLL_TIMEOUT_MS
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, RUN_POLL_INTERVAL_MS))
-    if (disposed || props.disabled || props.cloudServicesOff || Date.now() > deadline) return
+    if (disposed || props.disabled || props.cloudServicesOff) return 'aborted'
+    if (Date.now() > deadline) return 'timeout'
     // 单轮读取失败不打断轮询：下一轮再试，持续失败由已有的读取态与下次打开兜底。
+    let applied = false
     try {
-      await refreshHistory()
+      applied = await refreshHistory()
     } catch {
       continue
     }
-    const lastRun = status.value?.last_run_at
-    if (lastRun && lastRun !== lastRunBefore) return
+    // 请求在途时弹框被关掉 / 转只读：手里还是触发前的旧状态，不得拿它判定落定。
+    if (disposed || props.disabled || props.cloudServicesOff) return 'aborted'
+    if (applied && status.value?.running === false) return 'settled'
   }
 }
 
@@ -312,7 +329,19 @@ const runNow = async (): Promise<void> => {
     const lastRunBefore = status.value?.last_run_at
     await request.post('/settings/cloud-backup/run')
     mfaAwareSuccess(t('app.settings.cloudBackup.runStarted'))
-    await pollRunUntilSettled(lastRunBefore)
+    const settle = await pollRunUntilSettled()
+    if (settle === 'aborted') return
+    if (settle === 'timeout') {
+      toast.info(t('app.settings.cloudBackup.runStillRunning'))
+      return
+    }
+    // 落定后按这次运行有没有留痕给结果：失败带原因，没有执行指向任务监控；成功由新行表达。
+    const outcome = cloudBackupRunOutcome(status.value, lastRunBefore)
+    if (outcome === 'failed') {
+      toast.error(t('app.settings.cloudBackup.runFailed', { reason: lastFailureReason.value || t('app.settings.cloudBackup.lastFailed') }))
+    } else if (outcome === 'not-run') {
+      toast.warning(t('app.settings.cloudBackup.runNotCompleted'))
+    }
   } catch {
     // 全局拦截器展示 409/502 等真实失败原因。
   } finally {

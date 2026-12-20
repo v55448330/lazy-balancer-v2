@@ -150,6 +150,21 @@ export const libraryHealthTag = (
   return { label: t('common.app.views.ruleLib.health.normal', { name }), tone: 'success' }
 }
 
+/**
+ * Lazy 威胁库（规则库 + 地址库）卡头的安装态：任一类已安装就不算「未安装」——
+ * 只更新了其中一类时，卡头不得显示「未安装」；两类都没装且至少一类可安装才是未安装。
+ * 失败优先，其次未安装、全部关闭。
+ */
+export const managedLibraryStatus = (
+  rows: readonly { readonly status: string }[],
+  taskFailed: boolean,
+): 'failed' | 'not-installed' | 'disabled' | 'success' => {
+  if (rows.some((row) => row.status === 'failed') || taskFailed) return 'failed'
+  if (!rows.some((row) => row.status === 'idle') && rows.some((row) => row.status === 'not-installed')) return 'not-installed'
+  if (rows.length > 0 && rows.every((row) => row.status === 'disabled')) return 'disabled'
+  return 'success'
+}
+
 /** 多源库（威胁情报库/爬虫地址库）健康标签：更新中/部分失败为 warning；
  * loaded=false（首次响应未落地）→ 「加载中」。*/
 export const librarySourceHealthTag = (

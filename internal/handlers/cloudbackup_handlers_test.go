@@ -338,4 +338,8 @@ func TestCloudBackup_settingsListCarriesSectionsSizeAndNode(t *testing.T) {
 	if item["size"] != float64(412) || item["node_name"] != "node-a" || item["lb_version"] != "v2.5.1-beta" {
 		t.Fatalf("清单行的大小 / 节点名 / 版本不符: %v", item)
 	}
+	// 运行态恒下发：面板「立即备份」按它停转圈（没有任务在跑即落定），不靠「上次备份时间」变化。
+	if running, ok := data["running"].(bool); !ok || running {
+		t.Fatalf("没有备份在跑时应下发 running=false: %v", data["running"])
+	}
 }

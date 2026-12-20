@@ -727,10 +727,9 @@
                      填 0 / 关闭时说明改为已关闭并提示如何开启（DS-CC-3）。 -->
                 <el-form-item :label="t('app.security.policies.human.ccRpsLabel')">
                   <el-input-number v-model="form.cc_rps_limit" :min="1" :max="100000" controls-position="right" style="width: var(--form-control-w-short)" />
-                  <!-- 单位 + 窗口内预算：请求速率的字段级说明；取值参考由上方推荐配置承担 -->
-                  <FormNote block scope="field">
-                    <p>{{ t('app.security.policies.human.ccRpsExplain', { sec: form.cc_rps_window, total: ccWindowBudget(form.cc_rps_limit, form.cc_rps_window) }) }}</p>
-                  </FormNote>
+                  <!-- 单位 + 窗口内预算：请求速率的字段说明，与其它触发条件同形（行内，放不下才下置）；
+                       取值参考由上方推荐配置承担 -->
+                  <FormNote :text="t('app.security.policies.human.ccRpsExplain', { sec: form.cc_rps_window, total: ccWindowBudget(form.cc_rps_limit, form.cc_rps_window) })" />
                 </el-form-item>
                 <el-form-item :label="t('app.security.policies.human.cc4xxLabel')">
                   <el-input-number v-model="form.cc_4xx_ratio" :min="0" :max="100" controls-position="right" style="width: var(--form-control-w-short)" />

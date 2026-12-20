@@ -254,9 +254,14 @@ test('卡头健康标签组包含 Lazy 威胁库，由子组件用同一标签�
   const child = code('src/views/SecurityRuleSets.vue')
   assert.match(child, /'managed-health': \[tag: LibraryHealthTag\]/)
   const health = section(child, 'const managedHealthTag = computed<LibraryHealthTag>', 'watch(managedHealthTag')
-  for (const state of ['loaded: false', 'loadError: true', "status: 'failed'", "status: 'not-installed'", "status: 'disabled'", "status: 'success'"]) {
+  for (const state of ['loaded: false', 'loadError: true', 'status: managedLibraryStatus(managedContentRows.value, taskFailed)']) {
     assert.ok(health.includes(state), `健康标签缺形态 ${state}`)
   }
+  // 判别自检：按「任一类未安装即未安装」的旧判定必须被同一条断言判出。
+  const oldJudgement = /rows\.some\(\(row\) => row\.status === 'not-installed'\)/
+  assert.match("if (rows.some((row) => row.status === 'not-installed')) return 'not-installed'", oldJudgement)
+  assert.doesNotMatch(health, oldJudgement)
+  assert.match(child, /import \{ libraryHealthTag, libraryStatusLabel, managedLibraryStatus, type LibraryHealthTag \} from '@\/utils\/securityLibraries'/)
   assert.match(child, /watch\(managedHealthTag, \(tag\) => emit\('managed-health', tag\), \{ immediate: true \}\)/)
   const parent = code('src/views/security/SecurityRules.vue')
   assert.match(parent, /@managed-health="lazyHealthTag = \$event"/)

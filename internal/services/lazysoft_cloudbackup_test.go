@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/taskengine"
@@ -348,6 +349,50 @@ func TestRunCloudBackupTask_sealsUploadsAndRecordsState(t *testing.T) {
 	}
 }
 
+// 「立即备份」与本地页签同口径：计划开关只管定时，手动触发按已保存的计划备份一次并留痕。
+func TestRunCloudBackupTask_manualRunIgnoresPlanSwitch(t *testing.T) {
+	setupIsolatedDBWithMetrics(t)
+	newTaskLogDir(t)
+	cloud := &cloudBackupCloud{uploads: map[string]*backupUploadRecord{}, stored: map[string][]byte{}}
+	useCloudBackupCloud(t, cloud)
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
+	SetCloudBackupDataDir(t.TempDir())
+	t.Cleanup(func() { SetCloudBackupDataDir("") })
+	exporterCalls := 0
+	SetCloudBackupExporter(func(context.Context, string) ([]byte, []string, error) {
+		exporterCalls++
+		return []byte("x"), []string{"rules"}, nil
+	})
+	t.Cleanup(func() { SetCloudBackupExporter(nil) })
+	if err := SetCloudBackupSettings(false, DefaultCloudBackupPlan()); err != nil {
+		t.Fatal(err)
+	}
+	if _, created, err := EnsureTenantKey(context.Background()); err != nil || !created {
+		t.Fatalf("explicit tenant-key setup: created=%v err=%v", created, err)
+	}
+
+	// When: 开关关闭时手动触发
+	err := runCloudBackupTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "manual"})
+
+	// Then: 照常备份并留痕，计划开关保持关闭
+	if err != nil {
+		t.Fatalf("开关关闭时手动备份不应跳过: %v", err)
+	}
+	if exporterCalls != 1 {
+		t.Fatalf("导出器应被调用一次，实际 %d", exporterCalls)
+	}
+	state, err := CloudBackupRunState()
+	if err != nil || state.LastRunAt == "" || state.LastResult != "success" {
+		t.Fatalf("手动备份应记录成功: %+v err=%v", state, err)
+	}
+	if on, _, err := CloudBackupSettings(); err != nil || on {
+		t.Fatalf("手动备份不得打开计划开关: on=%v err=%v", on, err)
+	}
+	if !strings.Contains(readTaskLog(t, CloudBackupTaskID), "计划开关未开启") {
+		t.Fatal("任务日志应说明这是开关关闭下的手动备份")
+	}
+}
+
 func TestRunCloudBackupTask_skipsWhenDisabledCommunityOrFrozen(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
 	cloud := &cloudBackupCloud{uploads: map[string]*backupUploadRecord{}, stored: map[string][]byte{}}
@@ -355,16 +400,17 @@ func TestRunCloudBackupTask_skipsWhenDisabledCommunityOrFrozen(t *testing.T) {
 	exporterCalls := 0
 	SetCloudBackupExporter(func(context.Context, string) ([]byte, []string, error) { exporterCalls++; return []byte("x"), nil, nil })
 	t.Cleanup(func() { SetCloudBackupExporter(nil) })
-	run := func() error {
-		return runCloudBackupTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "manual"})
+	// 定时触发（auto）受计划开关与授权约束；手动触发只看授权，另见 manualRunIgnoresPlanSwitch。
+	scheduled := func() error {
+		return runCloudBackupTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "auto"})
 	}
 
 	// Given: 开关关闭
 	if enabled, known := CloudBackupEnabledState(); !known || enabled {
 		t.Fatalf("默认应关闭: %v %v", enabled, known)
 	}
-	if err := run(); err == nil {
-		t.Fatal("关闭时应跳过")
+	if err := scheduled(); !errors.Is(err, taskengine.ErrTaskSkipped) {
+		t.Fatalf("开关关闭时定时触发应跳过，实际: %v", err)
 	}
 	// When: 社区版即使开关为开
 	if err := SetCloudBackupSettings(true, DefaultCloudBackupPlan()); err != nil {
@@ -372,8 +418,12 @@ func TestRunCloudBackupTask_skipsWhenDisabledCommunityOrFrozen(t *testing.T) {
 	}
 	entitlement.SetProvider(nil)
 	t.Cleanup(func() { entitlement.SetProvider(nil) })
-	if err := run(); err == nil {
-		t.Fatal("社区版应跳过")
+	if err := scheduled(); !errors.Is(err, taskengine.ErrTaskSkipped) {
+		t.Fatalf("社区版定时触发应跳过，实际: %v", err)
+	}
+	// 手动触发同样只认授权：社区版手动触发也跳过（任务体自身不越权，不依赖接口门）。
+	if err := runCloudBackupTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "manual"}); !errors.Is(err, taskengine.ErrTaskSkipped) {
+		t.Fatalf("社区版手动触发应跳过，实际: %v", err)
 	}
 	// When: 专业版但内容冻结不影响备份（备份不是云端下发的內容）
 	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1", frozen: true})
@@ -381,11 +431,78 @@ func TestRunCloudBackupTask_skipsWhenDisabledCommunityOrFrozen(t *testing.T) {
 	if _, created, err := EnsureTenantKey(context.Background()); err != nil || !created {
 		t.Fatalf("explicit tenant-key setup: created=%v err=%v", created, err)
 	}
-	if err := run(); err != nil {
+	if err := runCloudBackupTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "manual"}); err != nil {
 		t.Fatalf("冻结不影响云备份: %v", err)
 	}
 	if exporterCalls != 1 {
 		t.Fatalf("导出器应只被调用一次，实际 %d", exporterCalls)
+	}
+}
+
+// 失败原因要如实：准备密钥阶段云端连不上是「与云端通信失败」，不得记成「密钥不可用」
+// （面板按这个键提示用户，键错了会把人引去查密钥）。
+func TestRunCloudBackupTask_cloudUnreachableReportsCloudFailure(t *testing.T) {
+	setupIsolatedDBWithMetrics(t)
+	newTaskLogDir(t)
+	// 把云端地址换成一个已关闭的端口：连接被拒，走传输层失败。
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	closedURL := closed.URL
+	closed.Close()
+	ConfigureLazySoftCloud(closedURL, "")
+	t.Cleanup(func() { ConfigureLazySoftCloud("", "") })
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
+	SetCloudBackupDataDir(t.TempDir())
+	t.Cleanup(func() { SetCloudBackupDataDir("") })
+	SetCloudBackupExporter(func(context.Context, string) ([]byte, []string, error) { return []byte("x"), nil, nil })
+	t.Cleanup(func() { SetCloudBackupExporter(nil) })
+	if err := SetCloudBackupSettings(true, DefaultCloudBackupPlan()); err != nil {
+		t.Fatal(err)
+	}
+
+	err := runCloudBackupTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "manual"})
+	if err == nil {
+		t.Fatal("云端不可达时备份应失败")
+	}
+	state, _ := CloudBackupRunState()
+	if state.LastResult != "failed" || state.LastErrorKey != CloudBackupErrorCloud {
+		t.Fatalf("原因应是「与云端通信失败」: %+v", state)
+	}
+}
+
+// 运行被取消（关停、手动停止）没有结论：不得把运行态改写成失败——那会让「上次备份」显示一次
+// 并不存在的失败，面板也会按失败原因去提示。
+func TestRunCloudBackupTask_cancelledRunLeavesRunStateUntouched(t *testing.T) {
+	setupIsolatedDBWithMetrics(t)
+	newTaskLogDir(t)
+	cloud := &cloudBackupCloud{uploads: map[string]*backupUploadRecord{}, stored: map[string][]byte{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	// 云端在租户公钥查询途中收到取消（关停 / 手动停止）。
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cancel()
+		cloud.handler(w, r)
+	}))
+	t.Cleanup(server.Close)
+	ConfigureLazySoftCloud(server.URL, "")
+	t.Cleanup(func() { ConfigureLazySoftCloud("", "") })
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
+	SetCloudBackupDataDir(t.TempDir())
+	t.Cleanup(func() { SetCloudBackupDataDir("") })
+	SetCloudBackupExporter(func(context.Context, string) ([]byte, []string, error) { return []byte("x"), nil, nil })
+	t.Cleanup(func() { SetCloudBackupExporter(nil) })
+	if err := SetCloudBackupSettings(true, DefaultCloudBackupPlan()); err != nil {
+		t.Fatal(err)
+	}
+	setCloudBackupLastRun(t, time.Date(2026, 12, 20, 1, 2, 3, 0, time.UTC))
+	before, _ := CloudBackupRunState()
+
+	err := runCloudBackupTask(taskengine.RunContext{Ctx: ctx, Trigger: "manual"})
+	if err == nil {
+		t.Fatal("被取消的运行应返回错误")
+	}
+	after, _ := CloudBackupRunState()
+	if after != before {
+		t.Fatalf("被取消的运行不得改写运行态: before=%+v after=%+v", before, after)
 	}
 }
 

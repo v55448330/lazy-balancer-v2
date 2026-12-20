@@ -229,6 +229,8 @@ export interface CloudBackupSettingsResponse {
   last_result?: string
   /** 失败时的稳定错误键（经 apiMessages 渲染）。 */
   last_error_key?: string
+  /** 云备份任务此刻是否在运行（恒下发）：「立即备份」按它停转圈。 */
+  running?: boolean
   next_run_at?: string
   cloud_usage_bytes?: number
   cloud_quota_bytes?: number

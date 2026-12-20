@@ -285,9 +285,19 @@ test('DS-TB-20：规则表不隐藏列 + 操作列右固定 + 档位钩子（列
   assert.ok(widthSum <= 1298, `事件表列宽合计 ${widthSum} > 1298（会出横向滚动与固定列遮挡）`)
   assert.ok(widthSum >= 1200, `事件表列宽合计 ${widthSum} 过小（表格会留大片空白）`)
 
-  // 备份表：内容列用 min-width 吸收剩余宽度（定宽列合计 855 < 902 会留右侧空白）。
+  // 备份表：内容列用 min-width 吸收剩余宽度；列宽按语言取预算，静态合计两语言恒为 884
+  // （弹框内容区 886），表格不横向滚动、操作列整列可见。
   const basic = code('src/components/settings/BackupHistoryTable.vue')
-  assert.match(basic, /autoBackup\.colContent'\)" min-width="230"/)
+  assert.match(basic, /autoBackup\.colContent'\)" :min-width="colW\.content"/)
+  // 悬停提示只有一个：列内自带的 el-tooltip 触发器；再叠列级 show-overflow-tooltip 会同悬一个单元格弹两个。
+  assert.doesNotMatch(basic, /<el-table-column[^>]*show-overflow-tooltip[^>]*backup-history-scope-cell|<el-table-column[^>]*backup-history-scope-cell[^>]*show-overflow-tooltip/)
+  assert.match(basic, /<el-tooltip :content="asRow\(row\)\.detailTip \|\| scopeText\(asRow\(row\)\)"/)
+  const fixed = [...basic.matchAll(/<el-table-column[^>]*? width="(\d+)"/g)].reduce((sum, m) => sum + Number(m[1]), 0)
+  const budgets = [...basic.matchAll(/\{ content: (\d+), actions: (\d+) \}/g)].map((m) => [Number(m[1]), Number(m[2])])
+  assert.equal(budgets.length, 2, '列宽预算按中英两种语言各给一份')
+  for (const [content, actions] of budgets) {
+    assert.equal(fixed + content + actions, 884, `备份表静态列宽合计应为 884，实际 ${fixed + content + actions}`)
+  }
 })
 
 // ── 行为锁定：表单行居中/说明换行来自单源，不允许页面再写副本 ─────────
