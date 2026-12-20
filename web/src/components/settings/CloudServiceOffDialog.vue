@@ -14,7 +14,7 @@
     <el-form label-position="left" label-width="auto" @submit.prevent>
       <el-form-item v-for="item in items" :key="item.key" :label="item.name">
         <StatusTag :tone="boolTone(item.active)">{{ item.state }}</StatusTag>
-        <FormNote :text="item.effect" />
+        <FormNote :text="item.effect" hint-layout="below" />
       </el-form-item>
     </el-form>
     <FormNote block>

@@ -20,7 +20,8 @@ test('DS-DG-17：关闭云服务先经影响确认弹框，弹框只发确认事
   assert.match(dialog, /<el-form label-position="left" label-width="auto" @submit\.prevent>/)
   assert.match(dialog, /<el-form-item v-for="item in items" :key="item\.key" :label="item\.name">/)
   assert.match(dialog, /<StatusTag :tone="boolTone\(item\.active\)">\{\{ item\.state \}\}<\/StatusTag>/, '当前状态标签：在用 = success，未在用 = info')
-  assert.match(dialog, /<FormNote :text="item\.effect" \/>/, '后果是字段行内说明，不自造说明类')
+  // 后果说明一律下置在状态标签之下：文案短就并排、长才换行会让各行形态不一致。
+  assert.match(dialog, /<FormNote :text="item\.effect" hint-layout="below" \/>/, '后果是字段说明，且固定下置在状态标签之下（不自造说明类）')
   // 每个分区最多一条分区级说明块：授权说明是唯一一条。
   assert.equal((dialog.match(/<FormNote\b[^>]*\sblock\b/g) ?? []).length, 1)
   assert.match(dialog, /t\('app\.settings\.cloudOff\.licenseNote'\)/)

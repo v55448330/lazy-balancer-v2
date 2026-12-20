@@ -107,3 +107,10 @@ test('开关接线：无资格禁用、开启先弹同意框、查看授权文�
   assert.match(toggleFn, /crowdOptOutFlow\(\)/, '关闭进两选一流程')
   assert.ok(src.includes("request.get<APIResponse<CrowdConsentInfo>>('/license/crowd-consent'"), '文本版本/区域来自 GET /license/crowd-consent')
 })
+
+test('区域码缺失或为空白时按「全球」展示，授权文案不得渲染成空括号', () => {
+  const host = basic()
+  assert.match(host, /const crowdConsentRegion = computed\(\(\) => crowdConsentInfo\.value\?\.region\?\.trim\(\) \|\| 'global'\)/, '区域取值：去空白，空值回落 global（词条 regions 里有它的显示名）')
+  assert.match(dialog(), /hasOwn\(regionNames\.value, props\.region\) \? regionNames\.value\[props\.region\] : props\.region/, '区域显示名取词条，未收录的稳定码原样显示')
+  assert.equal(zhPrivacy.app.settings.crowdConsent.regions.global, '全球')
+})

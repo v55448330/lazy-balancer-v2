@@ -1355,7 +1355,8 @@ const crowdConsentView = ref(false)
 const crowdConsentInfo = ref<CrowdConsentInfo | null>(null)
 const crowdConsentRecord = computed(() => crowdState.value.consent ?? crowdConsentInfo.value?.consented ?? null)
 const crowdConsentTextVersion = computed(() => crowdConsentInfo.value?.text_version ?? crowdConsentRecord.value?.version ?? 'v1')
-const crowdConsentRegion = computed(() => crowdConsentInfo.value?.region ?? 'global')
+// 区域码缺失或为空白（云端未配置区域）时按「全球」展示，避免文案渲染成「（区域：）」。
+const crowdConsentRegion = computed(() => crowdConsentInfo.value?.region?.trim() || 'global')
 
 // 拉取授权文本版本与区域（打开弹框时一次；失败不阻塞——词条回退 v1/global 由 computed 兜底）。
 const fetchCrowdConsentInfo = async (): Promise<void> => {
