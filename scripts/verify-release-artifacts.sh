@@ -24,6 +24,13 @@ check_bin() { # $1=特征串 $2=说明
     echo "  ✗ bin 缺失: $2（特征串 $1）"; fail=1
   fi
 }
+check_asset_absent() { # $1=特征串 $2=说明（「已移除」类改动：产物里不得再出现）
+  if docker exec "$CONTAINER" sh -c "grep -rls '$1' /app/ui/assets/ 2>/dev/null" | grep -q .; then
+    echo "  ✗ ui 仍存在: $2（特征串 $1 应已移除）"; fail=1
+  else
+    echo "  ✓ ui 已移除: $2"
+  fi
+}
 
 echo "R-17 发布产物包含性验证（${CONTAINER}）"
 # 统一镜像的运行产物必须实际带 lbpro Caddy 模块；只在 Dockerfile 写 --with
@@ -62,6 +69,20 @@ check_asset "按规模填入下方各条件的推荐值" "CC 防护推荐配置�
 check_asset "Leave it empty for backups uploaded by this node" "云备份下载说明英文词条（DS-IM-9）"
 check_asset "Response stage" "处理流程的响应阶段小节（DS-RH-6）"
 check_bin "/settings/cloud-backup/download" "云备份下载接口路由登记（DS-IM-9）"
+# 2026-12-20 备份与还原统一、界面调整（授权弹框两栏等宽、关闭云服务弹框标签只留状态、
+# 威胁数据共享授权文案、策略向导各步骤去分隔线）、镜像依赖钉版：选串=产线构建幸存的
+# 字面量（模板静态类名、稳定键、路由、列名、CSS 声明、用户可见文案、二进制 buildinfo）。
+check_asset "backup-history-scope-text" "备份与还原：本地与云端两个页签共用历史表（DS-IM-11）"
+check_asset "cloudbackup.notFound" "云备份删除：云端没有这份备份时的稳定键（DS-IM-11）"
+check_bin "/settings/cloud-backup/:id" "云备份删除接口路由登记（DS-IM-11）"
+check_bin "cloud_backup_frequency" "云备份计划列（频率）随迁移落库（DS-IM-11）"
+check_asset "grid-template-columns:minmax(280px,1fr) minmax(0,1fr)" "授权弹框两栏等宽"
+check_asset "关闭后将停止自动云备份与云端恢复；本地备份不受影响" "关闭云服务弹框：后果写在说明里，标签只留状态"
+check_asset "别的节点遇到的攻击来源，也会出现在你可引用的 Lazy 地址库里" "威胁数据共享授权文案重写"
+check_asset_absent "settings-region-divider" "策略向导与设置弹框不再画分区分隔线（DS-DG-8）"
+check_bin "go1.27.5" "构建工具链 Go 1.27.5（二进制 buildinfo）"
+check_bin "golang.org/x/net@v0.64.0" "x/net v0.64.0（二进制 buildinfo）"
+check_bin "modernc.org/sqlite@v1.64.0" "内嵌 SQLite 引擎 v1.64.0（二进制 buildinfo）"
 # 特征串选串规则：只允许产线构建幸存的字面量（API JSON 键、用户可见文案）；
 # 压缩混淆会改写局部标识符（todayDetectedSplit/heatLegendTicks 即误选例）。
 # 批次身份由 build-info.json 的 commit 字段承载（必须=本批次 commit）。
