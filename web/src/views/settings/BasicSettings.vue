@@ -165,13 +165,9 @@
       class="basic-settings-upgrade-card"
       :disabled="isReadOnly"
       :current-version="appVersion"
-      :update-available="updateAvailable"
-      :update-badge-version="updateBadgeVersion"
       :edition-label="licenseEditionLabel"
       :edition="licenseSnapshotConfirmed ? status.edition : null"
       :edition-active="isProLicense"
-      :cloud-services-off="cloudServicesOff"
-      @open-update="openUpdateDialog"
     >
       <template #actions>
         <el-button size="small" :disabled="licenseBusy" @click="licenseCard?.openLicenseDialog()">
@@ -316,45 +312,6 @@
       <template #footer>
         <el-button size="default" @click="adminTlsDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
         <el-button size="default" type="primary" :disabled="adminTlsConfirmBlocked" @click="confirmAdminTls">{{ t('app.settings.basic.actions.confirm') }}</el-button>
-      </template>
-    </el-dialog>
-    <!-- 检查更新弹框：稳定版/测试版分 tab 展示（无更新内容的 tab 随条目隐藏），
-         版本号 + 发布说明列表；说明文字一律插值渲染（textContent，禁 v-html）。 -->
-    <el-dialog v-model="updateDialogVisible" class="dlg-form" width="min(640px, 94vw)">
-      <template #header>
-        <DialogHeader :icon="RefreshRight" :title="t('app.settings.basic.update.title')" :subtitle="t('app.settings.basic.update.subtitle')" />
-      </template>
-      <el-tabs v-model="updateActiveTab">
-        <el-tab-pane v-if="stableUpdate" :label="t('app.settings.basic.update.stable')" name="stable">
-          <div class="dialog-panel release-panel">
-            <div class="release-version-row">
-              <span class="release-version">{{ stableUpdate.version }}</span>
-              <StatusTag tone="success">{{ t('app.settings.basic.update.stable') }}</StatusTag>
-            </div>
-            <p v-if="stableUpdate.theme" class="release-theme">{{ stableUpdate.theme }}</p>
-            <ul v-if="stableUpdate.notes?.length" class="release-notes">
-              <li v-for="note in stableUpdate.notes" :key="note">{{ note }}</li>
-            </ul>
-          </div>
-        </el-tab-pane>
-        <el-tab-pane v-if="betaUpdate" :label="t('app.settings.basic.update.beta')" name="beta">
-          <div class="dialog-panel release-panel">
-            <div class="release-version-row">
-              <span class="release-version">{{ betaUpdate.version }}</span>
-              <StatusTag tone="warning">{{ t('app.settings.basic.update.beta') }}</StatusTag>
-            </div>
-            <p v-if="betaUpdate.theme" class="release-theme">{{ betaUpdate.theme }}</p>
-            <ul v-if="betaUpdate.notes?.length" class="release-notes">
-              <li v-for="note in betaUpdate.notes" :key="note">{{ note }}</li>
-            </ul>
-          </div>
-        </el-tab-pane>
-      </el-tabs>
-      <template #footer>
-        <div class="release-footer">
-          <el-link type="primary" href="https://www.lazybalancer.org/docs.html#changelog" target="_blank" rel="noopener">{{ t('app.settings.basic.update.changelogLink') }}</el-link>
-          <el-button size="default" @click="updateDialogVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
-        </div>
       </template>
     </el-dialog>
     <!-- 隐藏文件选择器（弹框 destroy-on-close 会销毁内部 input——置于弹框外，
@@ -579,12 +536,11 @@ import type { CloudOffImpactItem, CrowdConsentInfo, LicenseOverview } from '@/ty
 import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
 import { cloudServiceTone } from '@/utils/statusTone'
 import { saveBlob } from '@/utils/download'
-import { Setting, Check, View, Upload, Download, Timer, Lock, Document, RefreshRight } from '@element-plus/icons-vue'
+import { Setting, Check, View, Upload, Download, Timer, Lock, Document } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
-import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import type { APIResponse, SystemInfo } from '@/types'
 import type { BackupHistoryRow, BackupPlan } from '@/types/backup'
 import StatusTag from '@/components/common/StatusTag.vue'
@@ -607,20 +563,7 @@ const backupDisabled = computed(() => isReadOnly.value || authStore.nodeMode !==
 const exporting = ref(false)
 const appVersion = ref('-')
 
-// 检查更新：进页拉取一次官网版本目录（失败静默零打扰），有更新才显示入口与弹框。
-const {
-  hasUpdate: updateAvailable,
-  badgeVersion: updateBadgeVersion,
-  stableUpdate,
-  betaUpdate,
-  dialogVisible: updateDialogVisible,
-  activeTab: updateActiveTab,
-  check: checkForUpdates,
-  openDialog: openUpdateDialog,
-} = useUpdateCheck()
-
 onMounted(async () => {
-  void checkForUpdates()
   try {
     const res = await request.get<{ data: SystemInfo }>('/system/info')
     appVersion.value = res.data.version || '-'
@@ -1294,7 +1237,7 @@ const cloudOffItems = computed<CloudOffImpactItem[]>(() => {
   if (isProLicense.value && licenseFeatureEnabled(overview, 'crowd_telemetry')) {
     items.push(item('crowd', t('app.settings.cloudOff.items.crowd'), t('app.settings.cloudOff.items.crowdEffect'), idleEffects.off, overview.crowd_telemetry.opt_in, on, off))
   }
-  if (isProLicense.value && (licenseFeatureEnabled(overview, 'commercial_waf') || licenseFeatureEnabled(overview, 'auto_update'))) {
+  if (isProLicense.value && licenseFeatureEnabled(overview, 'commercial_waf')) {
     items.push(item('reports', t('app.settings.cloudOff.items.reports'), t('app.settings.cloudOff.items.reportsEffect'), '', true, t('app.settings.cloudOff.states.running'), ''))
   }
   return items
@@ -2219,12 +2162,4 @@ const handleSave = async () => {
 .tls-cert-info-label { flex: 0 0 60px; color: var(--text-secondary); }
 .tls-cert-info-row .is-expired { color: var(--el-color-danger); font-weight: 600; }
 
-/* 检查更新：弹框发布说明（插值渲染，与 info-note-bar 的虚线 hairline 同族）。 */
-.release-version-row { display: flex; align-items: center; gap: 8px; }
-.release-version { font-size: 20px; font-weight: 600; color: var(--el-text-color-primary); }
-.release-theme { margin: 6px 0 0; font-size: 12.5px; color: var(--el-text-color-secondary); line-height: 1.6; }
-.release-notes { margin: 12px 0 0; padding: 0; list-style: none; max-height: 300px; overflow-y: auto; }
-.release-notes li { padding: 8px 0; font-size: 12.5px; color: var(--el-text-color-regular); line-height: 1.65; border-bottom: 1px dashed var(--el-border-color-lighter, var(--border)); }
-.release-notes li:last-child { border-bottom: none; }
-.release-footer { display: flex; align-items: center; justify-content: space-between; }
 </style>

@@ -71,8 +71,8 @@ test('检查升级与授权管理同处卡头，云服务入口在系统维护�
   assert.match(cloudRow, /\{\{ cloudServiceLabel \}\}<\/StatusTag>\s*<el-button size="small" :disabled="licenseBusy" @click="licenseCard\?\.openCloudDialog\(\)">/, '按钮紧跟状态标签')
   assert.doesNotMatch(maintenance, /info-actions/, '维护卡不在行尾放动作列')
   assert.doesNotMatch(cloudRow, /settings\.license/, '维护卡片不引用授权词条域')
-  assert.match(upgrade(), /<el-button size="small" :loading="preflighting"[^>]*>@click|<el-button size="small" :loading="preflighting"[^>]+@click="runPreflight"/)
-  assert.doesNotMatch(section(upgrade(), '<el-button size="small" :loading="preflighting"', '</el-button>'), /type="primary"/, '检查升级按钮不得使用 primary')
+  assert.match(upgrade(), /<el-button size="small" :loading="checking"[^>]*>@click|<el-button size="small" :loading="checking"[^>]+@click="runCheck"/)
+  assert.doesNotMatch(section(upgrade(), '<el-button size="small" :loading="checking"', '</el-button>'), /type="primary"/, '检查升级按钮不得使用 primary')
 
   const src = license()
   assert.doesNotMatch(src, /license-entry-actions|cloudEntry|cloudDialogTitle/)

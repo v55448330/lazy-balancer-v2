@@ -74,8 +74,8 @@ test('DS-P-10/11 设置页归属：一个概念一个入口（§27.45/46）', ()
     'BasicSettings.vue', 'ClusterSettings.vue', 'FreeCertificates.vue',
     'OIDCSettings.vue', 'TaskMonitor.vue', 'CaddyGlobalSettings.vue',
   ].map((name) => `${settingsDir}${name}`)
-  // 1) 版本更新 UI 全设置页恰一次（useUpdateCheck 消费面）
-  const updateUsages = settingsViews.filter((file) => code(file).includes('useUpdateCheck('))
+  // 1) 版本更新 UI 全设置页恰一次（升级卡片；检查弹框由卡片内的组件承载，页面不再各自接线）
+  const updateUsages = settingsViews.filter((file) => code(file).includes('<AppUpgradePanel'))
   assert.deepEqual(updateUsages, ['src/views/settings/BasicSettings.vue'], '版本更新入口只在基础设置')
   // 2) 独立授权页完整退役，导航与 Settings 分支均无残留。
   const settings = code('src/views/Settings.vue')

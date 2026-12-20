@@ -63,7 +63,6 @@ test('DS-LIC-4：云服务是云端功能的统一前置门——被开关关住
   assert.match(host, /const cloudServicesOff = computed\(\(\) => licenseSnapshotConfirmed\.value && licenseOverview\.value\.cloud_services_usable === false\)/)
   // 「立即同步」写函数有函数体自门，不只依赖按钮 disabled。
   assert.match(section(host, 'const sync = async ', 'syncing.value = true'), /cloudServicesOff\.value\)\s*return/)
-  assert.match(host, /<AppUpgradePanel[\s\S]*?:cloud-services-off="cloudServicesOff"/)
   assert.match(host, /<CloudBackupPanel\s[^>]*:cloud-services-off="cloudServicesOff"/)
   // 影响清单只列本节点具备的能力。
   const items = section(host, 'const cloudOffItems = computed', 'const PRO_ONBOARDING_STORAGE_KEY')
@@ -83,10 +82,8 @@ test('DS-LIC-4：云服务是云端功能的统一前置门——被开关关住
   assert.match(backup, /const blocked = computed\(\(\) => busy\.value \|\| !loaded\.value\)/)
   assert.match(host, /<template v-else>\s*<div class="auto-backup-footer__secondary">[\s\S]*?:disabled="cloudBackupPanel\?\.blocked"/)
 
-  const panel = code('src/components/settings/AppUpgradePanel.vue')
-  const preflight = section(panel, 'const runPreflight = ', 'const start = async')
-  assert.ok(preflight.indexOf('props.cloudServicesOff') < preflight.indexOf('preflightAppUpgrade()'), '云服务关闭时不做签名预检')
-  assert.match(preflight, /toast\.warning\(t\('app\.settings\.appUpgrade\.cloudServicesOff'\)\)/)
+  // 应用版本的检查与在线升级不属于这道门（2026-12-21 用户裁定，DS-UP-3）：升级卡片不再接收云服务状态。
+  assert.doesNotMatch(code('src/components/settings/AppUpgradePanel.vue'), /cloudServicesOff/)
 
   const rules = code('src/views/SecurityRuleSets.vue')
   assert.match(rules, /const cloudServicesOff = computed\(\(\) => licenseOverview\.value\?\.cloud_services_usable === false\)/)

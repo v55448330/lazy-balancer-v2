@@ -814,7 +814,6 @@ export default {
         },
         "update": {
           "title": "New version available",
-          "badgeHint": "{title} {version} — click to view",
           "subtitle": "A new version was published; version and changes below",
           "stable": "Stable",
           "beta": "Beta",
@@ -1062,7 +1061,6 @@ export default {
           "commercial_ip": "Lazy threat address library",
           "cloud_mgmt": "Multi-cluster cloud management",
           "security_audit": "Cloud security assessment",
-          "auto_update": "Signed upgrades and automatic rollback",
           "crowd_telemetry": "Threat intelligence sharing"
         },
         "featureDescriptions": {
@@ -1072,7 +1070,6 @@ export default {
           "commercial_ip": "Continuously updated global malicious-IP intelligence, referenced per policy in IP access control",
           "cloud_mgmt": "View multi-cluster topology and node health, and manage remote upgrades from one place",
           "security_audit": "Verify domain ownership, scan TLS and HTTP exposure, and receive a risk report with remediation guidance",
-          "auto_update": "Signed release checks, upgrade preflight, automatic backup, health gates and rollback on failure",
           "crowd_telemetry": "Shares anonymized threat evidence only after explicit privacy consent; not presented as a capability benefit"
         }
       },
@@ -1157,12 +1154,6 @@ export default {
         "currentVersion": "Current version",
         "targetVersion": "Target version",
         "stateRow": "Upgrade status",
-        "updateAvailableTag": "Update available",
-        "cloudServicesOff": "Cloud services are turned off, so online upgrade is unavailable: update the image on the host and recreate the container",
-        "catalogUnreachablePrefix": "The website version catalog is unreachable; checked the cloud upgrade channel instead: ",
-        "catalogUnreachableCloudNoRelease": "The website version catalog is unreachable and the cloud upgrade channel lists no newer release, so it cannot be confirmed whether an update exists",
-        "catalogNewerCloudPending": "Version {version} is published on the website, but the cloud upgrade channel does not offer it yet; online upgrade is unavailable for now",
-        "cloudNoNewRelease": "The cloud upgrade channel lists no newer release; you are on the latest version",
         "shape": {
           "compose": "Deployed with Docker Compose: upgrades are applied automatically by the guardian container.",
           "non-compose": "Not deployed with Docker Compose, so automatic upgrades are unavailable. Deploy with Compose (including the upgrade guardian), or upgrade manually with the command below.",
@@ -1173,8 +1164,9 @@ export default {
         "preflightTitle": "Upgrade preflight",
         "signedDigest": "Signed digest",
         "downtimeNotice": "Pull and signature checks finish before downtime. Proxy traffic is briefly interrupted during container replacement; the maintenance page also has short gaps while the manager stops and starts, and the browser retries automatically.",
-        "cancel": "Cancel",
         "startBtn": "Start upgrade",
+        "unverifiedManifest": "This release failed signature verification, so it cannot be installed online; update manually following the website guide",
+        "notUpgradable": "This release cannot be installed online right now: {reason}. Update manually following the website guide",
         "handoffStarted": "Signed upgrade plan handed to the task engine",
         "stages": {
           "idle": "Idle",
@@ -1196,6 +1188,7 @@ export default {
             "checkNewerVersion": "Target is newer than the current version",
             "checkSingleJob": "No other upgrade is active",
             "checkManagementPort": "Maintenance page uses management port 8000 only",
+            "checkRuntimeShape": "The current deployment supports automatic upgrades",
             "checkWritableSpace": "Backup destination is writable and passed the space check",
             "downtimeNotice": "Brief interruption is expected",
             "hostHelperRequired": "Host one-shot updater required",
@@ -1212,7 +1205,8 @@ export default {
             "imageDigestMismatch": "Local image does not match the signed digest",
             "healthGateFailed": "The candidate failed its health gate; the original was restored. Review startup health and run preflight again",
             "rollbackFailed": "Automatic rollback failed; inspect the original container and management port using the host recovery guide, and do not repeat the request",
-            "unavailable": "Upgrade service is temporarily unavailable"
+            "unavailable": "Upgrade service is temporarily unavailable",
+            "catalogUnavailable": "Version information is temporarily unavailable"
           }
         }
       },

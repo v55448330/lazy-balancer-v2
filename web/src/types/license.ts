@@ -11,7 +11,6 @@ export type LicenseFeature =
   | 'commercial_ip'
   | 'cloud_mgmt'
   | 'security_audit'
-  | 'auto_update'
   | 'crowd_telemetry'
 
 /** 授权期限类型（缺省 = annual，按年；仅在类型契约内消费，不跨文件导出）。 */

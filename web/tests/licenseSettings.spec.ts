@@ -22,7 +22,9 @@ test('独立授权分页无残留，唯一入口是基础设置授权卡', () =>
 test('版本、版本标签与升级合并；版本与维护分属左右独立列', () => {
   const src = basic()
   assert.doesNotMatch(src, /system\.title/)
-  assert.match(src, /<AppUpgradePanel[\s\S]*?:current-version="appVersion"[\s\S]*?:update-available="updateAvailable"[\s\S]*?@open-update="openUpdateDialog"/)
+  assert.match(src, /<AppUpgradePanel[\s\S]*?:current-version="appVersion"[\s\S]*?:edition-active="isProLicense"\s*>/)
+  // 卡片不再挂更新徽标（2026-12-21 用户裁定：检查升级统一由按钮触发，DS-UP-3）。
+  assert.doesNotMatch(src, /update-available=|update-badge-version=|open-update=/)
   assert.doesNotMatch(src, /settings-status-grid/)
   assert.match(src, /class="basic-settings-upgrade-card"/)
   const maintenance = section(src, "t('app.settings.basic.system.maintenanceTitle')", '</SectionCard>')

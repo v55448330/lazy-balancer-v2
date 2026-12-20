@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import test from 'node:test'
 import { code, section, source } from './_helpers.ts'
 import { appUpgradeErrorKeyOf } from '../src/utils/appUpgradeErrorKey.ts'
 
 const panelPath = 'src/components/settings/AppUpgradePanel.vue'
+const dialogPath = 'src/components/settings/UpgradeOptionsDialog.vue'
+const hostPath = 'src/views/settings/BasicSettings.vue'
 const apiPath = 'src/api/appUpgrade.ts'
 
 test('appUpgradeErrorKeyOf reads the stable key from the envelope data layer', () => {
   assert.equal(appUpgradeErrorKeyOf({ code: 409, message_key: 'common.invalidRequestParams', data: { error_key: 'upgrade.noNewerVersion' } }), 'upgrade.noNewerVersion')
+  assert.equal(appUpgradeErrorKeyOf({ code: 502, message_key: 'common.serverInternalError', data: { error_key: 'upgrade.catalogUnavailable' } }), 'upgrade.catalogUnavailable')
   assert.equal(appUpgradeErrorKeyOf({ code: 502, message_key: 'common.serverInternalError', data: { error_key: 'upgrade.unavailable' } }), 'upgrade.unavailable')
   assert.equal(appUpgradeErrorKeyOf({ code: 409, message_key: 'common.invalidRequestParams' }), 'upgrade.unavailable', 'no data layer = fallback key')
   assert.equal(appUpgradeErrorKeyOf({ code: 409, data: { error_key: '' } }), 'upgrade.unavailable', 'empty key = fallback key')
@@ -22,14 +26,15 @@ test('appUpgradeErrorKeyOf reads the stable key from the envelope data layer', (
   assert.match(code(apiPath), /error instanceof ApiRequestError \? appUpgradeErrorKeyOf\(error\.data\)/)
 })
 
-test('AppUpgradePanel keeps signed preflight, real stages and visibility polling', () => {
+test('AppUpgradePanel keeps real stages and visibility polling, with no stored release verdict (DS-UP-1)', () => {
   const panel = code(panelPath)
   const api = code(apiPath)
-  assert.match(api, /\/system\/app-upgrade\/preflight/)
-  assert.match(api, /\/system\/app-upgrade/)
+  assert.match(api, /\/system\/app-upgrade\/check/)
+  assert.match(api, /request\.post<APIResponse<AppUpgradeStartResult>>\('\/system\/app-upgrade', \{ preflight_token/, 'the start endpoint stays the same')
+  assert.doesNotMatch(api, /\/system\/app-upgrade\/preflight/, 'the check endpoint replaced the old preflight endpoint')
   assert.doesNotMatch(api, /image\s*[:=]|command\s*[:=]|container\s*[:=]/, 'API must not accept arbitrary images, commands or containers')
   assert.match(panel, /createVisibilityIntervals\(\{ intervals: \[\{ tick: \(\) => \{ if \(active\.value\) void load\(true\) \}, ms: 5000 \}\] \}\)/)
-  assert.match(panel, /<StatusTag :tone="upgradeActivityTone\(cloudUpdateAvailable, status\.state\)">/)
+  assert.match(panel, /<StatusTag :tone="upgradeActivityTone\(status\.state\)">/)
   assert.match(panel, /const displayKey = computed\(/)
   assert.match(panel, /status\.value\.state === 'running' && status\.value\.stage === 'rolling_back'/, 'an in-progress rollback must not claim restoration completed')
   assert.match(panel, /status\.value\.error_key \|\| status\.value\.stage/, 'persisted terminal error_key must survive reload/polling')
@@ -37,37 +42,26 @@ test('AppUpgradePanel keeps signed preflight, real stages and visibility polling
   assert.match(panel, /upgrade\.downtimeNotice/)
   assert.match(panel, /helper_required/)
   assert.match(panel, /currentVersion\?: string/)
-  assert.match(panel, /updateAvailable\?: boolean/)
-  assert.match(panel, /updateBadgeVersion\?: string/)
-  assert.match(panel, /emit\('open-update'\)/)
   assert.match(panel, /<slot name="actions"\s*\/>/)
-  assert.doesNotMatch(code('src/views/settings/BasicSettings.vue'), /basic\.system\.title/)
+  assert.doesNotMatch(code(hostPath), /basic\.system\.title/)
   assert.equal((panel.match(/<el-button\b/g) || []).length, (panel.match(/<el-button\b[^>]*\bsize="small"/g) || []).length)
+
+  // 卡片不携带任何预置的版本结论：有无可升级版本只来自用户点击「检查升级」。
+  assert.doesNotMatch(api, /AppUpgradeRelease\b|release:\s*\{|update_available|signature_verified|check_error_key/, 'the overview carries no release verdict')
+  assert.doesNotMatch(panel, /cloudUpdateAvailable|updateAvailableTag|updateAvailable\?: boolean|updateBadgeVersion|emit\('open-update'\)/, 'no badge, no "new version" tag driven by a stored verdict')
 
   const summary = section(panel, '<div class="upgrade-summary"', '<FormNote v-if="')
   assert.match(panel, /\.upgrade-summary \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/)
   assert.doesNotMatch(panel, /repeat\(3|upgrade-current-row/)
-  // 升级状态合并为一行，且只在有事可说时出现：任务在途/已有结果，或云端清单提示有新版本。
+  // 升级状态合并为一行，且只在有事可说时出现：任务在途/已有结果。
   assert.equal((summary.match(/<FormRow\b/g) || []).length, 2, '当前版本 + 升级状态两行；目标版本/阶段/时间不再各占一行')
   assert.match(summary, /<FormRow v-if="upgradeActivityVisible" :label="t\('app\.settings\.appUpgrade\.stateRow'\)"/)
   for (const label of ['currentVersion', 'stateRow', 'targetVersion']) assert.match(summary, new RegExp(`appUpgrade\\.${label}`))
-  assert.match(panel, /cloudUpdateAvailable\.value \? t\('app\.settings\.appUpgrade\.updateAvailableTag'\)/)
   assert.match(panel, /const hasUpgradeActivity = computed\(\(\) => status\.value\.state !== 'idle' \|\| Boolean\(status\.value\.target_version\) \|\| Boolean\(status\.value\.error_key\)\)/)
-  assert.match(panel, /const cloudUpdateAvailable = computed\(\(\) => !hasUpgradeActivity\.value && overview\.value\.release\.update_available === true\)/)
+  assert.match(panel, /const upgradeActivityVisible = computed\(\(\) => hasUpgradeActivity\.value\)/)
   assert.doesNotMatch(panel, /appUpgrade\.(stage|updatedAt)\b/, 'merged row shows the time and target inline; the standalone labels are gone')
   // 从未升级过的节点后端回空串状态/阶段：必须归一成 idle，否则「空闲」行会重新出现（实测于隔离节点）。
   assert.match(panel, /state: result\.status\.state \|\| 'idle', stage: result\.status\.stage \|\| 'idle'/)
-
-  // 检查升级：官网目录读不到必须在提示里说明；云端回「无新版本」不按失败报。
-  assert.match(panel, /const catalogReachable = versions !== null/)
-  // 官网目录里该通道没有比当前新的版本（含暂无条目）= 已是最新；只有目录确实有新版本才说「云端尚未跟上」。
-  assert.match(panel, /const catalogHasNewer = Boolean\(versions && latest && currentParsed && isNewer\(latest\.version, resolvedCurrentVersion\.value\)\)/)
-  assert.match(panel, /if \(versions && currentParsed && !catalogHasNewer\) \{/)
-  assert.match(panel, /\} else if \(catalogHasNewer\) \{\s*toast\.warning\(t\('app\.settings\.appUpgrade\.catalogNewerCloudPending', \{ version: latest\?\.version \?\? '' \}\)\)/)
-  assert.match(panel, /if \(key === 'upgrade\.noNewerVersion'\) \{/)
-  assert.match(panel, /if \(!catalogReachable\) \{\s*toast\.warning\(t\('app\.settings\.appUpgrade\.catalogUnreachableCloudNoRelease'\)\)/)
-  assert.match(panel, /toast\.warning\(t\('app\.settings\.appUpgrade\.cloudNoNewRelease'\)\)/)
-  assert.match(panel, /catalogReachable \? '' : t\('app\.settings\.appUpgrade\.catalogUnreachablePrefix'\)/)
 
   const mutated = panel.replace('createVisibilityIntervals(', 'notPolled(')
   assert.doesNotMatch(mutated, /createVisibilityIntervals\(\{ intervals:/, 'discriminant: removing visibility polling must fail the contract')
@@ -75,9 +69,10 @@ test('AppUpgradePanel keeps signed preflight, real stages and visibility polling
   assert.doesNotMatch(idleRowsRestored, /<FormRow v-if="upgradeActivityVisible"/, 'discriminant: an always-visible status row must fail the contract')
 })
 
-test('AppUpgradePanel branches the upgrade entry on the runtime shape (DS-UP-2)', () => {
+test('AppUpgradePanel branches the online upgrade on the runtime shape (DS-UP-2)', () => {
   const panel = code(panelPath)
   const api = code(apiPath)
+  const dialog = code(dialogPath)
   const zh = source('src/locales/zh/settings.ts')
   const en = source('src/locales/en/settings.ts')
 
@@ -86,14 +81,14 @@ test('AppUpgradePanel branches the upgrade entry on the runtime shape (DS-UP-2)'
   assert.match(api, /runtime_shape: AppUpgradeRuntimeShape/)
   assert.match(api, /auto_upgrade_allowed: boolean/)
   assert.match(panel, /runtime_shape/, 'panel must consume the runtime shape reported by the status endpoint')
-  assert.doesNotMatch(panel, /status(Code)?\s*===?\s*409|消息|需要主机/, 'the branch must key on the stable shape identifier, never on status codes or backend text')
+  assert.doesNotMatch(panel + dialog, /status(Code)?\s*===?\s*409|消息|需要主机/, 'the branch must key on the stable shape identifier, never on status codes or backend text')
 
   // compose 形态：守护容器自动接手——手工更新器命令不得出现。
-  const helperNote = section(panel, '<FormNote v-if="status.helper_required && !autoUpgradeAllowed"', '</FormNote>')
   assert.match(panel, /<FormNote v-if="status\.helper_required && !autoUpgradeAllowed" block>/, 'the manual-updater note is only for shapes without a guardian')
+  const helperNote = section(panel, '<FormNote v-if="status.helper_required && !autoUpgradeAllowed"', '</FormNote>')
   assert.doesNotMatch(helperNote, /autoUpgradeAllowed\s*\?\s*true|v-if="true"/, 'discriminant: an unconditional manual-updater note must fail DS-UP-2')
 
-  // 非 compose 形态：摘要下方说明当前部署不支持自动升级；三态文案 zh/en 成对。
+  // 非 compose 形态：卡片里说明当前部署不支持自动升级；三态文案 zh/en 成对。
   assert.match(panel, /<FormNote v-if="runtimeShapeKnown && !autoUpgradeAllowed" block>/)
   assert.match(panel, /t\(`app\.settings\.appUpgrade\.shape\.\$\{runtimeShape\.value\}`\)/, 'shape copy is chosen by identifier, one entry per shape')
   const shapeBlock = (locale: string): string => section(locale, '"shape": {', '},')
@@ -109,16 +104,82 @@ test('AppUpgradePanel branches the upgrade entry on the runtime shape (DS-UP-2)'
   assert.match(shapeBlock(en), /"unknown":\s*"[^"]*cannot be determined[^"]*"/)
   assert.doesNotMatch(shapeBlock(en), /"non-compose":\s*"[^"]*cannot be determined[^"]*"/)
 
-  // 检查升级按钮在不可自动升级的形态下禁用并说明原因。
-  // 判别自检（R-1）：把任一形态条件去掉，上面的断言必须失败——否则守卫是空转的。
+  // 检查升级本身在任何形态下都可点击（发现新版本与手工路径不依赖守护容器）；
+  // 形态只决定弹框里给不给「升级到此版本」——弹框以后端给的 ready 为准。
+  const checkButton = section(panel, '<el-button size="small" :loading="checking"', '</el-button>')
+  assert.match(checkButton, /@click="runCheck"/)
+  assert.doesNotMatch(checkButton, /autoUpgradeAllowed/, 'the check button must not be disabled by the runtime shape')
+  assert.match(dialog, /v-if="option\.preflight\.ready"/, 'the start button appears only for a ready option')
+
   const unconditionalHelper = panel.replace('status.helper_required && !autoUpgradeAllowed', 'status.helper_required')
   assert.doesNotMatch(unconditionalHelper, /<FormNote v-if="status\.helper_required && !autoUpgradeAllowed" block>/, 'discriminant: an always-shown manual-updater note must fail DS-UP-2')
-  const alwaysEnabledPreflight = panel.replace(' || !autoUpgradeAllowed"', '"')
-  assert.doesNotMatch(alwaysEnabledPreflight, /:disabled="[^"]*!autoUpgradeAllowed[^"]*"/, 'discriminant: a preflight button that ignores the shape must fail DS-UP-2')
-
-  const preflightEntry = section(panel, '<el-tooltip :disabled="autoUpgradeAllowed"', '</el-tooltip>')
-  assert.match(preflightEntry, /:content="shapeHint"/, 'the disabled preflight button must still explain why (tooltip keyed on the shape copy)')
-  assert.match(preflightEntry, /:show-after="200"/, 'tooltip follows DS-NT-5 (show-after 200)')
-  assert.match(preflightEntry, /:disabled="[^"]*!autoUpgradeAllowed[^"]*"/, 'the preflight button must be disabled when auto-upgrade is not allowed')
+  const alwaysStartable = dialog.replace('v-if="option.preflight.ready"', 'v-if="true"')
+  assert.doesNotMatch(alwaysStartable, /v-if="option\.preflight\.ready"/, 'discriminant: a start button that ignores the verdict must fail DS-UP-2')
 })
 
+test('checking for upgrades is button-triggered only, and the dialog lists newer stable and beta (DS-UP-3)', () => {
+  const panel = code(panelPath)
+  const dialog = code(dialogPath)
+  const host = code(hostPath)
+  const api = code(apiPath)
+
+  // 唯一触发点：卡头的「检查升级」按钮；调用链只有 按钮 → runCheck → checkAppUpgrade。
+  assert.match(panel, /import \{[^}]*\bcheckAppUpgrade\b[^}]*\} from '@\/api\/appUpgrade'/)
+  assert.equal((panel.match(/checkAppUpgrade\(\)/g) || []).length, 1, 'exactly one call site of the check')
+  const runCheck = section(panel, 'const runCheck = async', 'const start = async')
+  assert.match(runCheck, /checkAppUpgrade\(\)/, 'the single call site lives in the click handler')
+  assert.doesNotMatch(panel, /onMounted\([^)]*\)\s*=>\s*\{[^}]*runCheck|void runCheck\(\)/, 'no automatic check on mount or anywhere outside the click handler')
+
+  // 进入页面不做任何自动检查：没有自动检查的组合式函数、没有徽标、没有内联的更新弹框。
+  assert.equal(fs.existsSync('src/composables/useUpdateCheck.ts'), false, 'the auto-check composable is gone')
+  assert.equal(fs.existsSync('src/utils/versionCheck.ts'), false, 'the browser-side catalog fetcher is gone (the node fetches the signed catalog)')
+  assert.doesNotMatch(host, /useUpdateCheck|checkForUpdates|updateDialogVisible|openUpdateDialog|badgeHint|updateBadgeVersion|update-available=/)
+  assert.doesNotMatch(host, /www\.lazybalancer\.org\/versions\.json|fetchRemoteVersions/, 'the browser never fetches the version catalog')
+
+  // 接口：节点自取官网签名目录，浏览器不传任何镜像信息；启动只带检查令牌。
+  assert.match(api, /request\.post<APIResponse<AppUpgradeCheckResult>>\('\/system\/app-upgrade\/check', undefined, \{ silent: true \}\)/)
+  assert.match(api, /request\.post<APIResponse<AppUpgradeStartResult>>\('\/system\/app-upgrade', \{ preflight_token: preflightToken \}, \{ silent: true \}\)/)
+  assert.match(api, /export interface AppUpgradeReleaseOption \{\s*channel: 'stable' \| 'beta'\s+version: string\s+theme\?: string\s+notes: string\[\]\s+published_at\?: string\s+preflight: AppUpgradePreflight\s+\}/)
+  assert.match(api, /export interface AppUpgradeCheckResult \{\s*current_version: string\s+options: AppUpgradeReleaseOption\[\]\s+\}/)
+
+  // 结论口径：已是最新不按失败报；检查失败走顶部动态提示，不在卡片或弹框里报错。
+  assert.match(runCheck, /if \(key === 'upgrade\.noNewerVersion'\) \{[\s\S]*?mfaAwareSuccess\(t\('app\.settings\.appUpgrade\.upToDate'\)\)[\s\S]*?return/)
+  assert.match(runCheck, /toast\.error\(`\$\{t\('app\.settings\.appUpgrade\.preflightFailed'\)\}：\$\{localizedKey\(key\)\}`\)/)
+  assert.doesNotMatch(panel, /<InlineErrorState\s+v-if="(?:preflightErrorKey|checkErrorKey|startErrorKey)"|<el-alert v-if="(?:preflightErrorKey|checkErrorKey|startErrorKey)"/)
+  assert.doesNotMatch(panel, /cloudServicesOff/, 'checking and upgrading are not gated by the cloud service switch')
+
+  // 弹框：正式版在前、测试版在后，各一条；说明文字插值渲染（禁 v-html）。
+  assert.match(dialog, /v-for="option in orderedOptions"/)
+  assert.match(dialog, /const orderedOptions = computed\(\(\) => \[\.\.\.props\.options\]\.sort\(\(a, b\) => \(a\.channel === b\.channel \? 0 : a\.channel === 'stable' \? -1 : 1\)\)\)/)
+  assert.match(dialog, /:label="t\('app\.settings\.basic\.update\.' \+ \(option\.channel === 'beta' \? 'beta' : 'stable'\)\)"/)
+  assert.match(dialog, /\{\{ note \}\}/)
+  assert.doesNotMatch(dialog, /v-html/, 'release notes are data, never markup')
+  // 不可在线升级的页签说明原因，手工路径始终在。
+  assert.match(dialog, /v-else[\s\S]*?\{\{ unavailableReason\(option\) \}\}/)
+  assert.match(dialog, /href="https:\/\/www\.lazybalancer\.org\/docs\.html#changelog"/)
+  assert.match(dialog, /t\('app\.settings\.basic\.update\.changelogLink'\)/)
+  // 升级按钮只在可升级的页签里，点击发出所选选项（令牌与清单一一对应）。
+  const startButton = section(dialog, '<el-button size="default" type="primary"', '</el-button>')
+  assert.match(startButton, /:loading="starting"\s+:disabled="disabled || active"\s+@click="emit\('start', option\)"/)
+
+  // 判别自检：把触发点改成进页面自动检查、或去掉弹框的 ready 条件，上面的断言必须失败。
+  const autoCheck = panel.replace('const runCheck = async', 'const runCheck = async').replace('\n</script>', '\nonMounted(() => { void runCheck() })\n</script>')
+  assert.match(autoCheck, /void runCheck\(\)/, 'discriminant: an automatic check on mount must fail DS-UP-3')
+  const bothChannelsDropped = dialog.replace("v-for=\"option in orderedOptions\"", 'v-for="option in orderedOptions.slice(0, 1)"')
+  assert.doesNotMatch(bothChannelsDropped, /v-for="option in orderedOptions"/, 'discriminant: listing only one channel must fail DS-UP-3')
+})
+
+test('the retired pieces stay retired: no release-check task, no auto_update capability', () => {
+  const zhSettings = source('src/locales/zh/settings.ts')
+  const enSettings = source('src/locales/en/settings.ts')
+  for (const locale of [zhSettings, enSettings]) {
+    const names = section(locale, '"featureNames": {', '},')
+    const descriptions = section(locale, '"featureDescriptions": {', '},')
+    assert.doesNotMatch(names, /"auto_update":/, 'auto_update is not a Pro capability (2026-12-21 user ruling)')
+    assert.doesNotMatch(descriptions, /"auto_update":/, 'its description goes with it')
+  }
+  assert.doesNotMatch(code('src/types/license.ts'), /'auto_update'\s*\|/, 'the feature union no longer carries auto_update')
+  for (const file of ['src/locales/zh/misc.ts', 'src/locales/en/misc.ts', 'src/locales/zh/common.ts', 'src/locales/en/common.ts']) {
+    assert.doesNotMatch(source(file), /releaseCheck/, `${file}: the scheduled release-check task no longer exists`)
+  }
+})

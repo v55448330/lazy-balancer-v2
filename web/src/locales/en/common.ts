@@ -77,7 +77,6 @@ export default {
     cloudAgent: 'Pro: keeps an outbound long connection to the LazySoft cloud, reports node status, runs cloud-dispatched management commands and returns their results; idle when not activated',
     rulePackUpdate: 'Pro: coordinates the Lazy rule and address libraries on the update schedule; installs changed versions and re-applies the configuration',
     crowdTelemetry: 'Pro (enable in Cloud services): every 10 minutes reports anonymized blocked public source IPs to the cloud; no domains, URIs or request content',
-    releaseCheck: 'Every 6 hours checks the latest signed release manifest of the current update channel; a new version is shown only after signature verification',
     cloudBackup: 'Encrypts configuration backups and uploads them to the LazySoft cloud (professional edition); the cloud cannot decrypt them — restore on this node or with the recovery key',
     ruleStatsReport: 'Reports daily hit counts and false-positive feedback for managed defense rules to the cloud for rule review (no IPs, domains or URIs)',
     licenseExpiryCheck: 'Checks the license term daily, reminds you to renew and revokes managed defense content on expiry; this mandatory safety task cannot be disabled',

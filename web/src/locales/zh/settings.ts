@@ -814,7 +814,6 @@ export default {
         },
         "update": {
           "title": "发现新版本",
-          "badgeHint": "{title} {version}，点击查看",
           "subtitle": "官网发布了新版本，以下为版本号与更新内容",
           "stable": "稳定版",
           "beta": "测试版",
@@ -1062,7 +1061,6 @@ export default {
           "commercial_ip": "Lazy 威胁地址库",
           "cloud_mgmt": "多集群云管理",
           "security_audit": "云端安全检查",
-          "auto_update": "签名更新与自动回滚",
           "crowd_telemetry": "威胁情报共享"
         },
         "featureDescriptions": {
@@ -1072,7 +1070,6 @@ export default {
           "commercial_ip": "全球恶意 IP 与实时情报持续更新，可在 IP 访问控制策略中按策略引用",
           "cloud_mgmt": "统一查看多集群拓扑与节点状态，并进行远程升级和集中管理",
           "security_audit": "验证域名资产，执行 TLS 与 HTTP 安全扫描，输出风险报告和整改建议",
-          "auto_update": "签名版本检查、升级预检、自动备份、健康门与失败自动回滚",
           "crowd_telemetry": "在明确隐私授权后共享脱敏威胁证据，不参与能力目录展示"
         }
       },
@@ -1157,12 +1154,6 @@ export default {
         "currentVersion": "当前版本",
         "targetVersion": "目标版本",
         "stateRow": "升级状态",
-        "updateAvailableTag": "有新版本",
-        "cloudServicesOff": "云服务已关闭，在线升级不可用：请在宿主机更新镜像后重建容器",
-        "catalogUnreachablePrefix": "官网版本目录无法访问，已改查云端升级通道：",
-        "catalogUnreachableCloudNoRelease": "官网版本目录无法访问，云端升级通道暂无新版本清单，暂时无法确认是否有更新",
-        "catalogNewerCloudPending": "官网已发布新版本 {version}，云端升级通道尚未提供该版本，暂不能在线升级",
-        "cloudNoNewRelease": "云端升级通道暂无新版本清单，当前已是最新版本",
         "shape": {
           "compose": "当前以 Docker Compose 部署，升级由守护容器自动完成。",
           "non-compose": "当前不是 Docker Compose 部署，无法自动升级：请改用 Compose 部署（含升级守护容器），或按下方命令手动更新。",
@@ -1173,8 +1164,9 @@ export default {
         "preflightTitle": "升级前检查",
         "signedDigest": "签名摘要",
         "downtimeNotice": "拉取与验签在停机前完成。容器替换期间代理流量短暂中断；管理容器停止和启动时维护页也有短暂空窗，浏览器会自动重连。",
-        "cancel": "取消",
         "startBtn": "开始升级",
+        "unverifiedManifest": "该版本的清单未通过验签，不能在线升级；可按官网说明手动更新",
+        "notUpgradable": "当前无法在线升级到该版本：{reason}。可按官网说明手动更新",
         "handoffStarted": "签名升级计划已交给任务引擎",
         "stages": {
           "idle": "空闲",
@@ -1196,6 +1188,7 @@ export default {
             "checkNewerVersion": "目标版本高于当前版本",
             "checkSingleJob": "没有其他升级在途",
             "checkManagementPort": "维护页仅使用管理端口 8000",
+            "checkRuntimeShape": "当前部署方式支持自动升级",
             "checkWritableSpace": "备份目录可写且空间满足预检",
             "downtimeNotice": "升级存在短暂中断",
             "hostHelperRequired": "需要主机一次性更新器",
@@ -1212,7 +1205,8 @@ export default {
             "imageDigestMismatch": "本地镜像与签名摘要不符",
             "healthGateFailed": "新版本健康门禁失败，已回滚原版本；请检查启动健康状态后重新预检",
             "rollbackFailed": "自动回滚失败；请按主机恢复说明检查原容器与维护端口，不要重复执行请求",
-            "unavailable": "升级服务暂不可用"
+            "unavailable": "升级服务暂不可用",
+            "catalogUnavailable": "暂时无法获取版本信息"
           }
         }
       },

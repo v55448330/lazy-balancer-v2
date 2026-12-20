@@ -34,7 +34,6 @@ export default {
       commercialIPFeed: 'Managed defense intelligence update',
       rulePackUpdate: 'Lazy threat library update',
       crowdTelemetry: 'Threat data sharing',
-      releaseCheck: 'Release check',
       cloudBackup: 'Cloud backup',
       ruleStatsReport: 'Rule hit statistics',
       licenseExpiryCheck: 'License expiry check',

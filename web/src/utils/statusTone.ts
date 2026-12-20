@@ -257,8 +257,11 @@ export const cloudConnectionTone = (state: string | null | undefined): Tone => {
 /** 云服务开关（系统维护行）：已开启 = success；有云端能力但未开启 = primary；授权不含云端能力 = info。 */
 export const cloudServiceTone = (licensed: boolean, on: boolean): Tone => (!licensed ? 'info' : on ? 'success' : 'primary')
 
-/** 升级状态行：云端已验证的版本清单提示有新版本 = warning，其余随升级任务状态。 */
-export const upgradeActivityTone = (updateAvailable: boolean, state: string): Tone => (updateAvailable ? 'warning' : stateTone(state))
+/** 升级状态行：随升级任务状态取色（卡片不再携带「有新版本」结论，DS-UP-1）。 */
+export const upgradeActivityTone = (state: string): Tone => stateTone(state)
+
+/** 发布通道标签：测试版 = warning，正式版 = success（检查升级弹框的页签标签单源）。 */
+export const releaseChannelTone = (channel: string | null | undefined): Tone => (channel === 'beta' ? 'warning' : 'success')
 
 /** 拦截页内容类型：html=primary、json=success、xml=warning、其余 info。 */
 export const contentTypeTone = (ct?: string): Tone => {

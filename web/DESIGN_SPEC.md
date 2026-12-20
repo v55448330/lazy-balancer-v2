@@ -2287,14 +2287,24 @@ CDP 前后数值见交付报告。
 
 ## 27.54 云服务统一前置门、关闭确认与升级状态行（DS-LIC-4 / DS-DG-17 / DS-C-10 / DS-BT-11 / DS-UP-1，2026-12-19 用户裁定）
 
-- **DS-LIC-4 云服务是云端功能的统一前置门**。云服务开关（`cloud_opt_in`）不只管云端长连接：在线节点（持有云端凭据）关闭云服务后，Lazy 威胁库的同步与引用、云备份、威胁数据共享、规则命中统计上报、版本检查、在线升级一律停用且无法开启；界面入口置灰并说明原因（统一词条 `license.cloudServicesOffNote`），接口以稳定键 `license.cloudServicesOff` 拒绝。关闭时云备份、威胁数据共享、两类 Lazy 自动更新三个开关一并收拢（间隔、份数、同意记录与已安装内容保留），重新开启后逐项重开，不静默恢复。离线授权节点没有可用开关，不受此门约束（离线包内容照常生效；版本清单是公开端点，版本检查照常）。受保护内容进出渲染面时配置立即重下发，失败由授权运行态对齐重试。守卫：`tests/cloudServicesGate.spec.ts`；后端 `internal/services/cloud_services_gate_test.go`、`internal/handlers/cloud_services_gate_test.go`。
+- **DS-LIC-4 云服务是云端功能的统一前置门**。云服务开关（`cloud_opt_in`）不只管云端长连接：在线节点（持有云端凭据）关闭云服务后，Lazy 威胁库的同步与引用、云备份、威胁数据共享、规则命中统计上报一律停用且无法开启；界面入口置灰并说明原因（统一词条 `license.cloudServicesOffNote`），接口以稳定键 `license.cloudServicesOff` 拒绝。关闭时云备份、威胁数据共享、两类 Lazy 自动更新三个开关一并收拢（间隔、份数、同意记录与已安装内容保留），重新开启后逐项重开，不静默恢复。离线授权节点没有可用开关，不受此门约束（离线包内容照常生效）。受保护内容进出渲染面时配置立即重下发，失败由授权运行态对齐重试。**应用版本的检查与在线升级不属于这道门**（2026-12-21 用户裁定，见 DS-UP-3）。守卫：`tests/cloudServicesGate.spec.ts`；后端 `internal/services/cloud_services_gate_test.go`、`internal/handlers/cloud_services_gate_test.go`。
 - **DS-DG-17 关闭云服务确认弹框**。关闭云服务必须先经 `CloudServiceOffDialog`：弹框副标题说明后果；正文每个受影响项是一行左标签表单（标签 = 功能名，控件列 = 当前状态标签 + 行内 `FormNote` 后果），只列本节点具备的能力；页脚「取消 / 确认关闭」（danger）；分区级说明块只有授权说明一条；弹框只发确认事件，开关的唯一写点在 `BasicSettings`。形态与开启时的隐私确认弹框同一族，不另造弹框样式，不自造说明类（DD-5）。守卫：`tests/cloudServicesGate.spec.ts`。
 - **DS-C-10 云服务是系统维护项**。本条取代 DS-DG-14 中「合并卡提供授权管理与云服务两个入口」的入口位置：卡头只留「检查升级」「授权管理」；「系统维护」卡片新增「云服务」一行，第二列依次是开启状态（已开启 / 未开启 / 不可用）与「管理配置」按钮（2026-12-20 用户裁定：按钮紧跟状态、左对齐，与配置备份行的动作区同列；不在行尾右对齐），打开同一个云服务弹框。「重启服务」行同样把按钮放在第二列左对齐。维护卡片不引用授权词条域。守卫：`tests/panelShellRevision.spec.ts`。
 - **DS-LIC-5 授权与云服务弹框用标准表单**（2026-12-20 用户裁定）。授权弹框左栏是一个 `el-form label-position="left" label-width="auto"`（授权状态、激活两段共用一列标签，缩进与其它弹框一致）；云服务弹框三段（云服务 / 托管防护服务 / 威胁数据共享）同样是一个标准表单；两处不再用固定 112px 标签列的自绘 `FormRow`。云服务弹框打开即重新读取连接状态，状态为「连接中」时每 5 秒读取一次直到出结果、关闭即停——弹框不得只渲染打开时的那份快照。守卫：`tests/licenseSettings.spec.ts`、`tests/cloudServicesGate.spec.ts`。
 - **DS-BT-11 同一操作行的提示框包裹整行一致**。禁用按钮外包 `el-tooltip` 时会多一层带行盒富余高度的容器（约 1px）；同一操作行（class 含 `actions` 的容器、卡头 `#actions` 插槽）不得混排「包裹的按钮」与「未包裹的按钮」——整行都包或都不包；同一按钮的启用/禁用两态也用同一个包裹（禁用时才出现提示）。守卫：`tests/dsControls.spec.ts`。
-- **DS-UP-1 升级状态行与检查升级的结论口径**。「版本与升级」卡片只有两行：当前版本 + 升级状态；升级状态仅在有事可说时出现（任务在途或已有结果、云端已验证清单提示有新版本），形如「状态标签 · 目标版本 x · 时间」，空闲且无新版本时不占行。检查升级先读官网版本目录；目录读不到时无论云端给出什么结论，提示都必须说明这一点；云端回「无新版本」不按失败报；稳定键从信封 `data.error_key` 读取；云服务关闭时不做签名预检，直接说明在线升级不可用。守卫：`tests/appUpgradePanel.spec.ts`。
+- **DS-UP-1 升级状态行**。「版本与升级」卡片只有两行：当前版本 + 升级状态；升级状态仅在有事可说时出现（升级任务在途或已有结果），形如「状态标签 · 目标版本 x · 时间」，空闲时不占行。卡片不携带任何预置的版本结论——有无可升级的版本只来自用户点击「检查升级」（DS-UP-3），所以卡片不显示更新徽标、升级摘要里不出现「有新版本」。守卫：`tests/appUpgradePanel.spec.ts`。
 
-- **DS-UP-2 升级入口按运行形态分叉**（2026-12-20 用户裁定）。在线升级只在 compose 形态（有守护容器接手）下可用；单容器（`docker run`）形态只提示、不排队。后端在升级状态里返回语言无关的形态标识 `runtime_shape`（`compose` / `non-compose` / `unknown`，一经发布不得改）与 `auto_upgrade_allowed`，前端只按标识映射：`compose` 形态**不显示**手工更新器命令（守护容器会自动接手，状态行自然推进）；`non-compose` / `unknown` 形态在升级摘要下方以 `FormNote block` 说明当前部署方式不支持自动升级（`unknown` 用「无法判定」措辞），**保留手工命令作为唯一路径**，「检查升级」按钮禁用并说明原因；三态文案 zh/en 成对（`app.settings.appUpgrade.shape.*`），不得把后端中文或 HTTP 状态当判断条件（I18N.md §0）。守卫：`tests/appUpgradePanel.spec.ts`。## 27.55 授权弹框等宽、向导去分隔线、关闭云服务状态词与共享授权文案（2026-12-20 用户裁定）
+- **DS-UP-2 在线升级按运行形态分叉**（2026-12-20 用户裁定，2026-12-21 修订）。在线升级只在 compose 形态（有守护容器接手）下可用；单容器（`docker run`）形态只提示、不排队。后端在升级状态里返回语言无关的形态标识 `runtime_shape`（`compose` / `non-compose` / `unknown`，一经发布不得改）与 `auto_upgrade_allowed`，前端只按标识映射：`compose` 形态**不显示**手工更新器命令（守护容器会自动接手，状态行自然推进）；`non-compose` / `unknown` 形态在卡片里以 `FormNote block` 说明当前部署方式不支持自动升级（`unknown` 用「无法判定」措辞），**保留手工命令作为唯一路径**。检查升级本身在任何形态下都可点击（发现新版本与手工路径不依赖守护容器）：形态只决定弹框里给不给「升级到此版本」。三态文案 zh/en 成对（`app.settings.appUpgrade.shape.*`），不得把后端中文或 HTTP 状态当判断条件（I18N.md §0）。守卫：`tests/appUpgradePanel.spec.ts`。
+
+- **DS-UP-3 检查升级统一由按钮触发，官网签名版本目录是唯一来源**（2026-12-21 用户裁定）。
+  - 只有一个触发点：「版本与升级」卡头的「检查升级」按钮。进入页面不做任何自动检查，不显示自动产生的更新徽标，不弹出更新说明。
+  - 点击后节点自己向官网版本目录取一次（`POST /system/app-upgrade/check`），列出比当前版本新的最新正式版与 beta（各有则各一条，正式版在前），**不区分节点当前所在通道**：beta 可以升到更新的正式版，正式版也可以升到更新的 beta；清单由节点用内置公钥验签，浏览器不传入任何镜像信息。
+  - 结果在弹框（`UpgradeOptionsDialog`）里按正式版/测试版分页签展示：版本号、主题、更新说明。可在线升级的页签底部是「升级到此版本」（含停机提示与签名摘要）；不可在线升级的页签说明原因（清单未通过验签、当前部署方式不支持自动升级），「前往官网查看更新日志」始终是手工路径。
+  - 已是最新、检查失败都不在卡片或弹框里报错：走顶部动态提示（稳定键从信封 `data.error_key` 读取；目录取不到是 `upgrade.catalogUnavailable`）。
+  - 版本检查与在线升级不以云服务为前置（见 DS-LIC-4），也不看授权更新服务是否到期——到期限制只针对 Lazy 规则库的更新。不再有定时版本检查任务；`auto_update` 不在专业版能力目录里（它不门控任何用户可得的能力）。
+  - 守卫：`tests/appUpgradePanel.spec.ts`、`tests/updateCheckUi.spec.ts`、`tests/cloudServicesGate.spec.ts`。
+
+## 27.55 授权弹框等宽、向导去分隔线、关闭云服务状态词与共享授权文案（2026-12-20 用户裁定）
 
 - **DS-DG-18 授权弹框两栏等宽**。`license-dialog-layout` 的两栏为 `minmax(280px, 1fr) minmax(0, 1fr)`（取代 `0.85fr : 1.15fr`），与设置页双栏同口径（DS-P-13）；右栏能力目录的说明与状态标签之间不再留大段空白。守卫：`tests/licenseSettings.spec.ts`。
 - **DS-DG-19 策略向导各步骤不画分区分隔线**。本条取代 DS-DG-8 在向导步骤内的适用与 §27.30 COR-7 的「区域之间分隔线」：CC 防护、标准响应头、阶段 1（访问控制 ↔ 区域控制）等所有步骤的分区之间不再放 `.dlg-region-divider` / `.settings-region-divider`，分区靠 `DialogSectionHeader` 与标题上间距（全局 `--form-section-title-gap`）分界；分隔线连上下间距每条约 49px，不再占用弹框高度。`.dlg-region-divider` 仍是弹框分区分隔线的单源，保留给授权弹框等非向导弹框；`.settings-region-divider` 已无消费方，定义删除。「豁免路径」作为「触发后动作」分区的最后一个字段。守卫：`tests/wizardNoDividers.spec.ts`、`tests/dsCorrections12.spec.ts` COR-7。

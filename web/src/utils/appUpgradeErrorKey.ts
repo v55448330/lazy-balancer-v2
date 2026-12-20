@@ -1,4 +1,4 @@
-// 应用升级预检失败的稳定键解析。后端把稳定键放在信封的 data 层：
+// 应用升级检查/启动失败的稳定键解析（纯函数：不依赖 i18n，规格可直接加载）。后端把稳定键放在信封的 data 层：
 //   { code, message, message_key, data: { error_key } }
 // message_key 与 error_key 不在同一层——message_key 是通用的请求/服务端结论，
 // error_key 才是升级域的稳定键（upgrade.noNewerVersion、upgrade.updaterUnavailable…）。
