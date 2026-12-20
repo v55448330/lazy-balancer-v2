@@ -46,8 +46,7 @@ var daemonRunTickerContracts = map[string]string{
 	"threat-rollup-warmer":   "internal/services/taskengine_wire_runtime.go",
 	"caddy-restart-watcher":  "internal/services/taskengine_wire_runtime.go",
 	"ratelimit-bucket-sweep": "internal/services/taskengine_wire_runtime.go",
-	"runtime-log-threshold":  "internal/services/taskengine_wire_runtime.go",
-	"runtime-tz-refresh":     "internal/services/taskengine_wire_runtime.go",
+	"runtime-config-refresh": "internal/services/taskengine_wire_runtime.go",
 	"apikey-usage-flusher":   "internal/services/taskengine_wire_runtime.go", // 经 runAPIKeyUsageFlusher
 	"cert-issuance":          "internal/services/taskengine_wire.go",
 }
@@ -265,12 +264,13 @@ func guardCheckCategory(t *testing.T, cat, path string, line int) {
 // （全集逐项对账由 expectedTaskKinds 钉测承载，此处只钉「文档口径=注册表」）。
 func TestGuard_DescribeAllMatchesStandardSection2(t *testing.T) {
 	te := newWireTestEngine(t)
-	const wantTotal = 37 // 定时 7 / 常驻 14 / 循环 14 / 触发 2（含 app-upgrade；规则包与 IP 情报共用 rule-pack-update）
+	const wantTotal = 35 // 定时 9 / 常驻 13 / 循环 11 / 触发 2（含 app-upgrade；规则包与 IP 情报共用 rule-pack-update；
+	// 2026-12-20 合并：投递保留清理并入 maintenance-retention，日志阈值与时区刷新并入 runtime-config-refresh）
 	if got := len(te.DescribeAll()); got != wantTotal {
 		t.Fatalf("DescribeAll 总数=%d, want %d（与标准文档 §2 计数同步）", got, wantTotal)
 	}
 	doc := guardReadRepoFile(t, filepath.Join("docs", "task-engine-standard.md"))
-	for _, heading := range []string{"任务清单（37 注册任务", "定时（7）", "常驻（14）", "循环（14）", "触发（2）"} {
+	for _, heading := range []string{"任务清单（35 注册任务", "定时（9）", "常驻（13）", "循环（11）", "触发（2）"} {
 		if !strings.Contains(doc, heading) {
 			t.Errorf("标准文档 §2 缺 %q——注册表与文档计数失同步", heading)
 		}

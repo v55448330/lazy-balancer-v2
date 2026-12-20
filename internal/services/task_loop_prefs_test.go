@@ -201,12 +201,12 @@ func TestTaskLoopPrefs_staleRowPurgedAndTimestampUsesConfigWallClock(t *testing.
 // 任务（ratelimit-bucket-sweep）正常拉起且首跑执行。
 func TestInitTaskEngine_runtimeDaemonStopPrefSurvivesReinit(t *testing.T) {
 	te := newWireTestEngine(t)
-	for _, id := range []string{"metrics-collector", "runtime-tz-refresh"} {
+	for _, id := range []string{"metrics-collector", "runtime-config-refresh"} {
 		if !te.IsRunning(id) {
 			t.Fatalf("前置态：%s 应在默认启动清单内运行", id)
 		}
 	}
-	for _, id := range []string{"metrics-collector", "runtime-tz-refresh"} {
+	for _, id := range []string{"metrics-collector", "runtime-config-refresh"} {
 		te.StopLoop(id)
 		if err := RecordTaskLoopPref(id, false); err != nil {
 			t.Fatalf("record pref(%s): %v", id, err)
@@ -221,14 +221,14 @@ func TestInitTaskEngine_runtimeDaemonStopPrefSurvivesReinit(t *testing.T) {
 	StopTaskEngine()
 	before := map[string]int{
 		"metrics-collector":  taskRunCountForTest(t, "metrics-collector"),
-		"runtime-tz-refresh": taskRunCountForTest(t, "runtime-tz-refresh"),
+		"runtime-config-refresh": taskRunCountForTest(t, "runtime-config-refresh"),
 	}
 
 	te2 := InitTaskEngine("", t.TempDir()+"/app.log")
 
 	// ① 偏好行仍在：装配期不得把已注册任务的停止偏好当注册表外残行删除。
 	prefs := loadTaskLoopPrefs()
-	for _, id := range []string{"metrics-collector", "runtime-tz-refresh"} {
+	for _, id := range []string{"metrics-collector", "runtime-config-refresh"} {
 		enabled, ok := prefs[id]
 		if !ok {
 			t.Fatalf("偏好行丢失：%s 的显式停止偏好被装配期清理误删", id)
@@ -239,7 +239,7 @@ func TestInitTaskEngine_runtimeDaemonStopPrefSurvivesReinit(t *testing.T) {
 	}
 
 	// ② 停止态保持：默认启动清单与注册期拉起都不得复活显式停止的 daemon。
-	for _, id := range []string{"metrics-collector", "runtime-tz-refresh"} {
+	for _, id := range []string{"metrics-collector", "runtime-config-refresh"} {
 		meta, ok := te2.Lookup(id)
 		if !ok {
 			t.Fatalf("任务 %s 未注册", id)

@@ -236,7 +236,7 @@ func TestTaskEngineWire_MasterSyncShowsServing(t *testing.T) {
 	t.Fatal("cluster-sync 未注册")
 }
 
-// wire 元数据钉：10 Periodic 精确间隔、5 Scheduled、3 Daemon、1 Oneshot。
+// wire 元数据钉：Periodic 精确间隔与各族 Kind 映射（注册全集以 DescribeAll 为准，不写死总条数）。
 // 注册全集以白名单（wantKindByID 及各 want* 表）为准——不写死总条数：
 // 新增任务时逐 ID 验收（多一个/少一个/类型变更都指向具体 ID），而非在
 // 「总数=19」上与标准要表达的逐 ID 验收相悖。缺口形态：删除/错改任一生产
@@ -249,7 +249,7 @@ func TestTaskEngineWire_PeriodicIntervalAndScheduledSlotPresent(t *testing.T) {
 	}
 	wantPeriodic := map[string]int{
 		"config-watchdog": 60, "maintenance-retention": 86400,
-		"notification-delivery-retention": 86400, "notification-apikey-expiry": 86400,
+		"notification-apikey-expiry": 86400,
 		"cert-scan": 21600, "cert-manual-poll": 600,
 		"cert-waiting-ca": 30, "autoban": 60,
 		// 云端任务族（专业版）：版本检查 6h，众包上报 10min，规则命中统计与授权到期

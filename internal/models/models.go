@@ -347,7 +347,7 @@ type GlobalConfig struct {
 	SecurityEventsRetentionDays int `json:"security_events_retention_days"`
 	SecurityEventsRowCap        int `json:"security_events_row_cap"`
 	// NotificationDeliveryRetentionDays 通知投递记录保留天数（基础设置可配，
-	// 默认 30，上限 3650）：notification-delivery-retention 任务按此滚动清理。
+	// 默认 30，上限 3650）：维护保留任务的「投递记录保留」步骤按此滚动清理。
 	NotificationDeliveryRetentionDays int `json:"notification_delivery_retention_days"`
 	// v2.1.8 MFA 全局开关（响应面）
 	MFAWriteGuard     bool `json:"mfa_write_guard"`

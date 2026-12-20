@@ -203,28 +203,19 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 		},
 	})
 
+	// 运行参数热刷新：运行日志滚动阈值、面板时区、IP 地理库来源形态三者的「读
+	// global_config 单行并应用到进程」合并为一个 30s 节拍（同一触发源、同一生命周期、
+	// 同为 RoleAny）——此前各占一个常驻任务，三个 ticker 做同一件事。
 	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          "runtime-log-threshold",
+		ID:          "runtime-config-refresh",
 		Family:      "system",
-		Name:        "运行日志阈值刷新",
-		Description: "每 30s 读取 global_config.runtime_log_size_mb 并应用到运行日志滚动阈值（装配期已同步首跑，daemon 只做后续节拍）",
-		Category:    "系统",
-		Kind:        taskengine.KindDaemon,
-		Run: func(rc taskengine.RunContext) error {
-			taskengine.RunTicker(rc.Ctx, 30*time.Second, nil, func(context.Context) { RefreshRuntimeLogSizeOnce() })
-			return nil
-		},
-	})
-
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          "runtime-tz-refresh",
-		Family:      "system",
-		Name:        "时区与库开关刷新",
-		Description: "每 30s 读取配置时区并应用到面板/任务/审计展示；兜底对账 IP 地理库来源形态（库文件与 IPv6 开关被同步、导入之外的路径改动后重建面板查询器）",
+		Name:        "运行参数热刷新",
+		Description: "每 30s 读取配置并应用到进程：运行日志滚动阈值（runtime_log_size_mb）、面板时区、IP 地理库来源形态（库文件与 IPv6 开关被同步、备份还原后兜底对账）。装配期已同步首跑，daemon 只做后续节拍",
 		Category:    "系统",
 		Kind:        taskengine.KindDaemon,
 		Run: func(rc taskengine.RunContext) error {
 			taskengine.RunTicker(rc.Ctx, 30*time.Second, nil, func(context.Context) {
+				RefreshRuntimeLogSizeOnce()
 				RefreshTimezoneOnce()
 				RefreshIP2RegionOnce()
 			})
@@ -239,7 +230,7 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 		"metrics-collector",
 		"threat-rollup-warmer", "caddy-restart-watcher",
 		"ratelimit-bucket-sweep", "apikey-usage-flusher",
-		"runtime-log-threshold", "runtime-tz-refresh",
+		"runtime-config-refresh",
 	} {
 		if enabled, found := taskLoopPrefs[id]; found && !enabled {
 			continue

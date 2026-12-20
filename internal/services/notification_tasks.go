@@ -142,28 +142,6 @@ func registerNotificationTasks(te *taskengine.Engine) {
 	})
 
 	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          "notification-delivery-retention",
-		Family:      "notification",
-		Name:        "通知投递保留清理",
-		Description: "按保留期配置（基础设置→通知投递保留天数）滚动删除过期投递记录与每通道结果",
-		Category:    "通知",
-		Kind:        taskengine.KindPeriodic,
-		// 与同族日报一致：清理面只在主节点（数据单点收敛，多节点并发清理
-		// 只会互相干扰且无收益）。
-		RunsOn:     taskengine.RoleMasterOnly,
-		IntervalFn: func() time.Duration { return 24 * time.Hour },
-		Run: func(rc taskengine.RunContext) error {
-			result, err := NotificationDeliveryRetentionCleanup(rc.Ctx)
-			if err != nil {
-				TaskLogfWarnContext(rc.Ctx, "notification-delivery-retention", "cleanup", "投递保留清理失败：本轮已删投递 %d 条 · 通道结果 %d 行后中止：%v", result.Deliveries, result.Channels, err)
-				return err
-			}
-			TaskLogfContext(rc.Ctx, "notification-delivery-retention", "cleanup", "投递保留清理完成：删除投递 %d 条 · 通道结果 %d 行 · 绑定会话 %d 个（无过期为 0）", result.Deliveries, result.Channels, result.BindSessions)
-			return nil
-		},
-	})
-
-	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          "notification-apikey-expiry",
 		Family:      "notification",
 		Name:        "API 密钥临期预警",

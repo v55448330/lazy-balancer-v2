@@ -1,8 +1,8 @@
 package services
 
 // 任务引擎接线（v2.0 四类型标准）：Kind 决定调度/记录/日志——零 flag。
-// 注册全集 29：定时(7)/常驻(13)/循环(8)/触发(1)——含 taskengine_wire_runtime.go
-// 的运行期常驻族 7 与 registerNotificationTasks 的通知族 7；以 DescribeAll 输出为准。
+// 注册全集 35：定时(9)/常驻(13)/循环(11)/触发(2)——含 taskengine_wire_runtime.go
+// 的运行期常驻族与 registerNotificationTasks 的通知族；以 DescribeAll 输出为准。
 // 触发(1)：仅手动/代码触发
 // 默认调度关闭——入队时唤醒，全部终态自动停。
 
@@ -457,6 +457,22 @@ func runMaintenanceRetentionRound(ctx context.Context, runtimeLogFile string) er
 			TaskLogfContext(ctx, maintenanceRetentionTaskID, "metrics-orphan", "孤儿规则指标清理完成：删除 %d 个规则的历史指标（无残留为 0）", deletedRules)
 			return nil
 		}},
+		{"投递记录保留", func() error {
+			// 投递数据单点在主节点，清理面只在主节点（与同族日报一致）；从节点跳过并留痕。
+			if te := TaskEngine(); te == nil || !te.IsMaster() {
+				TaskLogfContext(ctx, maintenanceRetentionTaskID, "delivery-retention", "投递记录保留清理跳过：仅主节点执行")
+				return nil
+			}
+			result, err := NotificationDeliveryRetentionCleanup(ctx)
+			if err != nil {
+				TaskLogfWarnContext(ctx, maintenanceRetentionTaskID, "delivery-retention", "投递记录保留清理失败：本轮已删投递 %d 条 · 通道结果 %d 行 · 绑定会话 %d 个：%v",
+					result.Deliveries, result.Channels, result.BindSessions, err)
+				return err
+			}
+			TaskLogfContext(ctx, maintenanceRetentionTaskID, "delivery-retention", "投递记录保留清理完成：删除投递 %d 条 · 通道结果 %d 行 · 绑定会话 %d 个（无过期数据为 0）",
+				result.Deliveries, result.Channels, result.BindSessions)
+			return nil
+		}},
 	}
 	var failed []string
 	for _, st := range steps {
@@ -518,8 +534,8 @@ func runCertScanRound(ctx context.Context) error {
 	return nil
 }
 
-// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 34 任务（本文件 15 +
-// taskengine_wire_runtime.go 运行期族 7 + 通知装配 7 + 云端任务族 5）并启动默认循环。
+// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 35 任务（本文件 +
+// taskengine_wire_runtime.go 运行期族 6 + 通知装配 6 + 云端任务族）并启动默认循环；实时全集以 DescribeAll 为准。
 // 非幂等——调用方保证单次装配；重复调用前须先
 // StopTaskEngine（否则旧 scheduleLoop goroutine 泄漏、双引擎双写 task_runs）。
 // 测试环境须先 db.Initialize。
@@ -609,7 +625,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		ID:          maintenanceRetentionTaskID,
 		Family:      "system",
 		Name:        "保留期清理与日志轮转",
-		Description: "每日一轮依次执行：运行日志/任务日志/已删除规则访问日志清理；审计日志与 90 天前任务运行历史清理；安全事件保留清理；指标历史（含 L4 连接与日聚合）清理；孤儿规则指标清理。单步失败留痕后继续其余步骤，最终汇总失败步骤",
+		Description: "每日一轮依次执行：运行日志/任务日志/已删除规则访问日志清理；审计日志与 90 天前任务运行历史清理；安全事件保留清理；指标历史（含 L4 连接与日聚合）清理；孤儿规则指标清理；通知投递记录与每通道结果按保留期清理（仅主节点）。单步失败留痕后继续其余步骤，最终汇总失败步骤",
 		Category:    "系统",
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleAny,
@@ -1095,7 +1111,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	BeginConfigImportHold()
 	for _, id := range []string{
 		"config-watchdog", maintenanceRetentionTaskID,
-		"notification-delivery-retention", certScanTaskID, "cert-manual-poll",
+		certScanTaskID, "cert-manual-poll",
 		"security-events-ingestion", "cert-issuance", "cluster-sync",
 		"threat", "crs", "ip2region", "auto-backup",
 		// 通知中心（2026-11-18）：投递常驻/日报定时/QQ+飞书长连出站

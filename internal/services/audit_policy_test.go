@@ -132,7 +132,7 @@ func TestTaskTriggerSelfRecordsAudit_familySplit(t *testing.T) {
 		}
 	}
 	// When/Then 非自记可触发族报告 false（handler 显式补记「触发/任务监控」）
-	handlerRecorded := []string{"config-watchdog", "maintenance-retention", "cert-scan", "cert-manual-poll", "cert-waiting-ca", "autoban", "notification-daily-report", "notification-delivery-retention", "notification-apikey-expiry", "notification-node-stats-report",
+	handlerRecorded := []string{"config-watchdog", "maintenance-retention", "cert-scan", "cert-manual-poll", "cert-waiting-ca", "autoban", "notification-daily-report", "notification-apikey-expiry", "notification-node-stats-report",
 		// 云端循环族任务体零审计，手动触发由 handler 补记。
 		"rule-pack-update", "crowd-telemetry-report", "release-check",
 		"rule-stats-report", "cloud-backup", "license-expiry-check",
@@ -145,7 +145,7 @@ func TestTaskTriggerSelfRecordsAudit_familySplit(t *testing.T) {
 	}
 	// 常驻族恒 false 且不可手动触发——曾把 7 个 daemon 族误列「可手动触发
 	// 补记族」：类型派生触发规则下它们根本到不了 trigger handler。
-	daemons := []string{"metrics-collector", "threat-rollup-warmer", "caddy-restart-watcher", "ratelimit-bucket-sweep", "apikey-usage-flusher", "runtime-log-threshold", "runtime-tz-refresh"}
+	daemons := []string{"metrics-collector", "threat-rollup-warmer", "caddy-restart-watcher", "ratelimit-bucket-sweep", "apikey-usage-flusher", "runtime-config-refresh"}
 	for _, id := range daemons {
 		if TaskTriggerSelfRecordsAudit(id) {
 			t.Fatalf("常驻族 %s 应报告 false（不可手动触发，无分流语义）", id)

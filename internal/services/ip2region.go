@@ -240,11 +240,11 @@ func RefreshIP2RegionOnce() {
 	err := ConvergeIP2RegionSource()
 	if err == nil && !IP2RegionSourceStale() {
 		logStateTransition("ip2region-reconcile", false)
-		TaskLogfState("runtime-tz-refresh", "ip2region", "info", "IP2Region 库来源形态已在别处变更，面板查询器已按现状重建")
+		TaskLogfState("runtime-config-refresh", "ip2region", "info", "IP2Region 库来源形态已在别处变更，面板查询器已按现状重建")
 		return
 	}
 	if logStateTransition("ip2region-reconcile", true) != "" {
-		TaskLogfState("runtime-tz-refresh", "ip2region", "warn", "IP2Region 库来源形态已在别处变更，但面板查询器重建失败（每 30s 重试，恢复后记 info）: %v", err)
+		TaskLogfState("runtime-config-refresh", "ip2region", "warn", "IP2Region 库来源形态已在别处变更，但面板查询器重建失败（每 30s 重试，恢复后记 info）: %v", err)
 	}
 }
 

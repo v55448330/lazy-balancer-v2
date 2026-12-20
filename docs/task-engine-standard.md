@@ -52,8 +52,8 @@
 | rollup warmer 60s（启动即首轮） | `internal/handlers/security_threat_screen.go:1085-1124` | 已归口 → `threat-rollup-warmer` daemon |
 | caddy-restart 触发源 2s 轮询 | `internal/handlers/handlers.go:1175-1203` | 已归口 → `caddy-restart-watcher` daemon |
 | API-Key last_used 1min flush + 1h 清理 | `internal/db/apikey_last_used.go:76-125` | 已归口 → `apikey-usage-flusher` daemon |
-| 运行日志尺寸阈值 30s | `internal/services/logrotate.go:41-92` | 已归口 → `runtime-log-threshold` daemon |
-| 时区/日志级别 30s | `internal/services/tz.go:48-92` | 已归口 → `runtime-tz-refresh` daemon |
+| 运行日志尺寸阈值 30s | `internal/services/logrotate.go:41-92` | 已归口 → `runtime-log-threshold` daemon（2026-12-20 并入 `runtime-config-refresh`） |
+| 时区/日志级别 30s | `internal/services/tz.go:48-92` | 已归口 → `runtime-tz-refresh` daemon（2026-12-20 并入 `runtime-config-refresh`） |
 | 限流桶内存清扫 1min | `internal/middleware/middleware.go:703-708` | 已归口 → `ratelimit-bucket-sweep` daemon |
 | legacy `RecordRunStart/Finish` 直写 `task_runs` | `internal/handlers/autobackup.go:354-366` | 已归口 → 符号删除（`task_runs` 唯一写方=引擎） |
 
@@ -158,9 +158,9 @@ type Descriptor struct {
 
 已删除：`SilentProbes`/`RecordFailuresOnly`/`SignalledWork`/`AsKind`/`Cadence`/`Singleton`——Kind 单独决定全部行为；`ToggleFn`/`ToggleName`（2026-10-11）——v2.0 调度开关统一（StartLoop/StopLoop）后声明族零消费退役，TaskMeta/TaskInfo 的 `toggleable`/`toggle_name` 序列化字段一并删除；`ManualRun`（勘误）——手动触发能力由 Kind 派生（DescribeAll `CanTrigger`），声明字段无消费；`TaskMeta.Enabled`（任务监控只认 `loop_on`，`Lookup/DescribeAll` 不再求值 `EnabledFn`）——`Descriptor.EnabledFn` 仍保留为 Scheduled/Periodic 调度门。
 
-## 2. 任务清单（37 注册任务；实时全集以 `DescribeAll` 为准）
+## 2. 任务清单（35 注册任务；实时全集以 `DescribeAll` 为准）
 
-### 定时（7）——排程槽驱动，Run 纯业务
+### 定时（9）——排程槽驱动，Run 纯业务
 
 | 任务 | NextSlotFn 数据源 | Run 体 |
 |---|---|---|
@@ -171,6 +171,8 @@ type Descriptor struct {
 | auto-backup | `nextAutoBackupSlot()`（last_run 感知——漏跑追补/已跑步进） | `runAutoBackupScheduled` |
 | notification-daily-report | 每日 09:00 本地时间（错过跨点下一 tick 立即补发一次） | 渲染昨日摘要→Publish(daily_report)（发送全走投递 Daemon）；**RunsOn=MasterOnly**（通道/订阅/日报配置只在主节点） |
 | notification-node-stats-report | 每日 00:05 本地时间（次日零点后上报昨日块，早于默认日报槽）；槽宽限 `[00:05, 00:06)`（覆盖 tick 抖动与首档失败重试，失败轮不推进槽由引擎退避重投） | 从节点采集本节点昨日统计块→POST 主节点 `/cluster/node-stats/report`（(date,node) upsert）；**RunsOn=SlaveOnly 且在默认 StartLoop 清单**（主节点由角色门拦停），主节点日报「各节点摘要」数据源 |
+| rule-pack-update | 星期+HH:MM 排程槽 `lazySoftNextUpdateSlot()`（专业版；唯一托管防护内容更新任务，协调 Lazy 情报规则库与 Lazy 威胁地址库；只开放手动准入，安装或激活不自动开启周期调度；用户显式停止优先；EnabledFn=rulePackUpdateAutoUpdateEnabled（授权∩逐源自动更新开关，业务开关门而非授权隐藏门），RunsOn=MasterOnly） |
+| cloud-backup | 日/周/月+HH:MM 排程槽（专业版；业务驱动任务——调度唯一前提=设置开启且授权含 `cloud_mgmt` 并有节点凭据，设置三列随 users 节同步；节点侧加密后分块上传，云端零知识；**RunsOn=MasterOnly**） |
 
 到期检查全部移出 Run 体——引擎保证在排程槽调用，Run 只执行业务。
 
@@ -182,7 +184,7 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 （1s→5s→30s 封顶，连续失败节流 WARN）——但那要求 Run 至少执行过一次；
 纯排程读取失败（连首轮都无法投递）不在退避覆盖面内。
 
-### 常驻（14）——Run 阻塞至停止（`RunTicker` 节拍或自管理阻塞循环）
+### 常驻（13）——Run 阻塞至停止（`RunTicker` 节拍或自管理阻塞循环）
 
 | 任务 | Run 体 | 实际工作 |
 |---|---|---|
@@ -195,13 +197,12 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 | caddy-restart-watcher | `RunTicker(2s)` | 探测监督器 Caddy 重启触发文件 → `caddy-restart` 触发执行与启动一致的配置载入（失败退避 2s→30s） |
 | ratelimit-bucket-sweep | `RunTicker(60s)` | 删除已过窗的登录限流内存桶 |
 | apikey-usage-flusher | `RunTicker(60s)`（附表清理 1h 业务闸门，非第二调度源） | `api_keys.last_used` 批量落库 + 过期吊销 JWT/集群注册密钥清理 |
-| runtime-log-threshold | `RunTicker(30s)`（装配期同步首跑 `RefreshRuntimeLogSizeOnce`） | `global_config.runtime_log_size_mb` 应用到运行日志滚动阈值 |
-| runtime-tz-refresh | `RunTicker(30s)`（装配期同步首跑 `RefreshTimezoneOnce`） | `global_config.timezone` 应用到面板/任务/审计展示时区；`RefreshIP2RegionOnce` 兜底对账 IP 地理库来源形态（库文件与 `security_ip2region_version.v6_enabled`；集群同步与备份导入在各自落盘/提交处即时收敛，节拍只收漏网的改动），不一致则重建面板查询器 |
+| runtime-config-refresh | `RunTicker(30s)`（装配期同步首跑；并入原 runtime-log-threshold 与 runtime-tz-refresh——三者同为「读 global_config 单行并应用到进程」，2026-12-20 合并；旧任务的显式停止偏好由合并任务继承） | `RefreshRuntimeLogSizeOnce`（运行日志滚动阈值）+ `RefreshTimezoneOnce`（面板/任务/审计展示时区）+ `RefreshIP2RegionOnce`（IP 地理库来源形态兜底对账），stage 分别为 size/tz/ip2region |
 | notification-delivery | 自管理循环（10s tick+唤醒通道）——scope-exempt: daemon-run-body-loop | 投递队列扫描：pending→按用户启用通道发送（webhook/邮件/QQ/飞书/MCP 推送），失败重试；MCP 会话超时清理（本循环不含通道健康探测） |
 | qq-bot-connection | 自管理阻塞循环（WebSocket 长连：鉴权/心跳/Resume 重连）——scope-exempt: daemon-run-body-loop | QQ 官方机器人事件网关（绑定指令收）；**RunsOn=MasterOnly**，掉线触发 notify_channel_down 告警 |
 | feishu-bot-connection | 自管理阻塞循环（WS 长连：事件分发/断线指数退避重连）——scope-exempt: daemon-run-body-loop | 飞书应用机器人事件长连接（接收配对绑定指令）；**RunsOn=MasterOnly**，无凭据时空转等待配对 |
 
-运行期常驻族 7 个 daemon（metrics-collector/threat-rollup-warmer/caddy-restart-watcher/ratelimit-bucket-sweep/apikey-usage-flusher/runtime-log-threshold/runtime-tz-refresh）描述符与工作体在 `taskengine_wire_runtime.go`；指标历史清理已并入 `maintenance-retention`（`taskengine_wire.go`，工作体 `services.go`）。跨包工作体经 `Set*` 钩子注入（main 在 `InitTaskEngine` 前装配），钩子未接线时空载体阻塞至停止（零 task_runs 噪音）。
+运行期常驻族 6 个 daemon（metrics-collector/threat-rollup-warmer/caddy-restart-watcher/ratelimit-bucket-sweep/apikey-usage-flusher/runtime-log-threshold/runtime-tz-refresh）描述符与工作体在 `taskengine_wire_runtime.go`；指标历史清理已并入 `maintenance-retention`（`taskengine_wire.go`，工作体 `services.go`）。跨包工作体经 `Set*` 钩子注入（main 在 `InitTaskEngine` 前装配），钩子未接线时空载体阻塞至停止（零 task_runs 噪音）。
 
 系统启动即运行（默认 StartLoop）；关闭调度=启动也不运行；允许手动停止和启用。
 
@@ -224,7 +225,7 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 且状态列呈现 `failed`（修复前恒 `idle`「空闲」，采集/签发静默停摆无信号）；
 显式停止调度后回 `idle`。
 
-### 循环（14）——固定间隔，每轮独立执行+记录
+### 循环（11）——固定间隔，每轮独立执行+记录
 
 | 任务 | 间隔 |
 |---|---|
@@ -232,15 +233,12 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 | cert-scan | 6h（续期扫描入队时唤醒 cert-waiting-ca；同轮执行状态对账） |
 | cert-manual-poll | 10min |
 | cert-waiting-ca | 30s（**默认调度关闭**——见 §3） |
-| maintenance-retention | 24h（五步一轮：日志轮转清理、审计与 90 天任务历史保留、安全事件保留、指标历史（含 L4 与日聚合）、孤儿规则指标；单步失败留痕后继续，轮末汇总失败步骤） |
-| notification-delivery-retention | 24h（按保留期删除过期通知投递记录与每通道结果，500 行/批让锁推进；失败进任务失败终态） |
+| maintenance-retention | 24h（六步一轮：日志轮转清理、审计与 90 天任务历史保留、安全事件保留、指标历史（含 L4 与日聚合）、孤儿规则指标、通知投递记录保留（原独立任务 notification-delivery-retention 并入，仅主节点执行）；单步失败留痕后继续其余步骤，轮末汇总失败步骤；RunsOn=RoleAny） |
 | notification-apikey-expiry | 24h（扫描 7 天内到期的启用 API 密钥，发布 apikey.expiry_warning 临期预警） |
 | autoban | 60s（调度唯一前提=业务启用：PUT 保存联动启停+启动按库实态对齐，Descriptor 无 EnabledFn；观察模式默认开） |
-| rule-pack-update | 6h（专业版；唯一托管防护内容更新任务，协调 Lazy 情报规则库与 Lazy 威胁地址库；只开放手动准入，安装或激活不自动开启周期调度；用户显式停止优先；**无 EnabledFn 隐藏门，RunsOn=MasterOnly**） |
 | crowd-telemetry-report | 10min（专业版；业务驱动任务——调度唯一前提=用户确认开启且授权含 `crowd_telemetry`，Descriptor 无 EnabledFn；**RunsOn=MasterOnly**） |
 | release-check | 6h（授权含 `auto_update` 时自动开启、失权自动停止；RoleAny；验签通过才暴露「有更新」；签名公钥缺失/通道暂无版本/云端不可达均在真实运行结果中可见，不用 EnabledFn 静默零跑；更新服务到期后不再提示更新） |
 | rule-stats-report | 24h（专业版；授权含 `commercial_waf` 时自动开启、失权自动停止；**无 EnabledFn 隐藏门**；汇总昨日商业规则「日期 × 规则号」的拦截次数与误报反馈，随云端代理心跳上报，不含 IP、域名与 URI；**RunsOn=MasterOnly**） |
-| cloud-backup | 6h/12h/24h/48h/168h（专业版；业务驱动任务——调度唯一前提=设置开启且授权含 `cloud_mgmt` 并有节点凭据，设置三列随 users 节同步；节点侧加密后分块上传，云端零知识；**RunsOn=MasterOnly**） |
 | license-expiry-check | 24h（**强制安全任务，用户不可停止**；RoleAny；Community 同样运行，按年授权到期前提醒，并在硬到期时执行商业规则/情报失权收敛；legacy disabled 偏好忽略） |
 
 
@@ -477,8 +475,8 @@ task_runs 保留 90 天（maintenance-retention 每日清理）。`Engine.Stop` 
 | 3 | rollup warmer（60s） | 独立 daemon `threat-rollup-warmer`（实际实现未并入 `security-events-ingestion`——60s 预热与 2s 摄取节拍/生命周期不同域，独立 daemon 各自启停且零 task_runs 噪音） | 已完成（`taskengine_wire_runtime.go`；工作体 `handlers.RunThreatRollupWarmerRound`） |
 | 4 | caddy-restart 触发源（2s） | 新 daemon `caddy-restart-watcher`（Daemon 生命周期只落 1 行，无 task_runs 噪音） | 已完成（`taskengine_wire_runtime.go`；工作体 `handlers.CaddyRestartWatcherOnce`） |
 | 5 | API-Key last_used（1min/1h） | 新 daemon `apikey-usage-flusher`（循环移出 db 包，db 只暴露 flush/cleanup 函数） | 已完成（`taskengine_wire_runtime.go` `runAPIKeyUsageFlusher`；db 只暴露 `FlushAPIKeyLastUsed`/`CleanupAPIKeyAuxTables`） |
-| 6 | 运行日志尺寸阈值（30s） | 新 daemon `runtime-log-threshold`（装配序调整：daemon 先于日志消费启动） | 已完成（`taskengine_wire_runtime.go`；装配期同步首跑与 daemon 节拍共用 `RefreshRuntimeLogSizeOnce`） |
-| 7 | 时区/日志级别（30s） | 新 daemon `runtime-tz-refresh` | 已完成（`taskengine_wire_runtime.go`；`RefreshTimezoneOnce` 同 Once 口径） |
+| 6 | 运行日志尺寸阈值（30s） | 新 daemon `runtime-log-threshold`（装配序调整：daemon 先于日志消费启动；2026-12-20 与时区刷新合并为 `runtime-config-refresh`） | 已完成（`taskengine_wire_runtime.go`；装配期同步首跑与 daemon 节拍共用 `RefreshRuntimeLogSizeOnce`） |
+| 7 | 时区/日志级别（30s） | 新 daemon `runtime-tz-refresh`（2026-12-20 与日志阈值刷新合并为 `runtime-config-refresh`） | 已完成（`taskengine_wire_runtime.go`；`RefreshTimezoneOnce` 同 Once 口径） |
 | 8 | 限流桶内存清扫（1min） | 新 daemon `ratelimit-bucket-sweep`（middleware 暴露 sweep 函数） | 已完成（`taskengine_wire_runtime.go`；工作体 `middleware.SweepRateLimitBuckets`） |
 | 9 | legacy `RecordRunStart/Finish` | 删除该兜底：`engineRunID<=0` 时响亮失败，不再自写 `task_runs` | 已完成（`internal/taskengine` 符号删除，`task_runs` 唯一写方=引擎终态路径） |
 

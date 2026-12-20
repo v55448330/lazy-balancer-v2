@@ -56,8 +56,7 @@ func TestRuntimeLifecycleTasks_registered(t *testing.T) {
 		"caddy-restart-watcher":  taskengine.KindDaemon,
 		"ratelimit-bucket-sweep": taskengine.KindDaemon,
 		"apikey-usage-flusher":   taskengine.KindDaemon,
-		"runtime-log-threshold":  taskengine.KindDaemon,
-		"runtime-tz-refresh":     taskengine.KindDaemon,
+		"runtime-config-refresh": taskengine.KindDaemon,
 	}
 	for id, kind := range want {
 		meta, ok := te.Lookup(id)

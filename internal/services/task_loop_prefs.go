@@ -111,7 +111,53 @@ func loadTaskLoopPrefs() map[string]bool {
 	if err := rows.Err(); err != nil {
 		Logf("warn", "任务调度偏好遍历失败: %v", err)
 	}
+	normalizeMergedTaskLoopPrefs(prefs)
 	return prefs
+}
+
+// normalizeMergedTaskLoopPrefs 把「被并入其他任务的旧 ID」上的用户选择折算到合并任务：
+// 任一旧任务被显式停止，合并任务即视为被显式停止（宁可少刷新，不可把用户停掉的东西
+// 复活）；合并任务自己已有偏好行时以它为准（用户升级后做过显式选择）。装配期所有消费方
+// （默认启动清单、偏好套用）读的都是这份归一后的快照，口径单源。
+func normalizeMergedTaskLoopPrefs(prefs map[string]bool) {
+	// 同一合并任务的多个旧 ID 里只要有一个被显式停止，就以停止为准。
+	stopped := map[string]bool{}
+	for oldID, merged := range mergedTaskTargets {
+		enabled, found := prefs[oldID]
+		if !found {
+			continue
+		}
+		if _, own := prefs[merged]; own {
+			continue
+		}
+		if existing, seen := stopped[merged]; seen && !existing {
+			continue
+		}
+		stopped[merged] = enabled
+	}
+	for merged, enabled := range stopped {
+		prefs[merged] = enabled
+		// 旧行随后会按注册表外残留被清理，折算结果必须落到合并任务自己的偏好行上，
+		// 否则下次启动这次迁移就丢了。
+		if err := RecordTaskLoopPref(merged, enabled); err != nil {
+			Logf("warn", "调度偏好迁移到合并任务失败（%s）: %v", merged, err)
+			continue
+		}
+		Logf("info", "调度偏好已由旧任务迁移到合并任务：%s（enabled=%v）", merged, enabled)
+	}
+}
+
+// mergedTaskTargets 被并入其他任务的旧任务 ID → 合并后的任务 ID。调度偏好套用时据此
+// 把旧 ID 上的用户选择迁移到合并任务（见 applyTaskLoopPrefs）；只登记「任务被并入」这一
+// 种关系，任务改名不在其列。
+var mergedTaskTargets = map[string]string{
+	"runtime-log-threshold": "runtime-config-refresh",
+	"runtime-tz-refresh":    "runtime-config-refresh",
+}
+
+func mergedTaskTarget(oldID string) (string, bool) {
+	target, ok := mergedTaskTargets[oldID]
+	return target, ok
 }
 
 // applyTaskLoopPrefs 把已读取的持久化偏好套用到刚从默认清单启动的引擎：
@@ -133,6 +179,8 @@ func applyTaskLoopPrefs(te *taskengine.Engine, prefs map[string]bool) {
 		}
 		meta, ok := te.Lookup(taskID)
 		if !ok {
+			// 被并入其他任务的旧 ID：其偏好已在读取后由 normalizeMergedTaskLoopPrefs
+			// 折算到合并任务（见 loadTaskLoopPrefs），这里只按残留行清理。
 			// 注册表外的残留行（升级删任务/改名后的历史行）：此前静默跳过却
 			// 每次启动加载，属域外状态——启动期清理（失败只 warn，偏好表非
 			// 关键路径）。

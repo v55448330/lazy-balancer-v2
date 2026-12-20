@@ -6,7 +6,7 @@ package handlers
 // （threat/crs/ip2region/crawlerbot-update/auto-backup/startup:config-load），
 // 其余 10 族任务体零审计（config-watchdog/maintenance-retention/cert-scan/
 // cert-manual-poll/cert-waiting-ca/autoban/notification-daily-report/
-// notification-delivery-retention/notification-apikey-expiry/
+// notification-apikey-expiry/（投递保留清理已并入 maintenance-retention）/
 // notification-node-stats-report）。自动执行有审计
 // （自记族）而手动（更高特权）反而无痕的倒挂随 trigger 路由整族豁免固化。
 // 修复口径：trigger handler 对非自记族显式补记「触发/任务监控」，自记族复记
