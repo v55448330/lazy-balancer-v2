@@ -56,11 +56,12 @@ test('措辞钉：页签叫正式版 / 测试版，按钮点名升级到此版�
   // 两个版本并列时按钮必须点名装的是哪一个。
   assert.equal(value(zh, 'startBtn'), '升级到此版本')
   assert.equal(value(en, 'startBtn'), 'Upgrade to this version')
-  // 形态说明同时出现在卡片与弹框里，不能写只有卡片里才成立的「下方」。
-  const cards: Array<[string, RegExp]> = [[zh, /“版本与升级”卡片/], [en, /Version and upgrades card/]]
+  // 形态说明同时出现在卡片与弹框里：单容器部署的手动路径是按官网说明重建容器——卡片上并不显示
+  // 什么命令（宿主机更新器命令只在需要时才出现），所以不得指向「下方」或「卡片中的命令」。
+  const cards: Array<[string, RegExp]> = [[zh, /按官网说明拉取新镜像后重建容器/], [en, /following the website guide/]]
   for (const [text, card] of cards) {
     const shape = section(text, '"shape": {', '},')
-    assert.doesNotMatch(shape, /下方|below/)
+    assert.doesNotMatch(shape, /下方|below|卡片中的命令/)
     for (const key of ['non-compose', 'unknown']) assert.match(section(shape, `"${key}": "`, '"'), card)
   }
 })

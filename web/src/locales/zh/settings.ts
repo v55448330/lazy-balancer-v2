@@ -1156,8 +1156,8 @@ export default {
         "stateRow": "升级状态",
         "shape": {
           "compose": "当前以 Docker Compose 部署，升级由守护容器自动完成。",
-          "non-compose": "当前不是 Docker Compose 部署，无法自动升级：请改用 Compose 部署（含升级守护容器），或按“版本与升级”卡片中的命令手动更新。",
-          "unknown": "无法判定当前运行形态，已停用自动升级：请确认使用 Compose 部署并启用升级守护容器，或按“版本与升级”卡片中的命令手动更新。",
+          "non-compose": "当前不是 Docker Compose 部署，无法自动升级：请改用 Compose 部署（含升级守护容器），或按官网说明拉取新镜像后重建容器。",
+          "unknown": "无法判定当前运行形态，已停用自动升级：请确认使用 Compose 部署并启用升级守护容器，或按官网说明拉取新镜像后重建容器。",
         },
         "hostHelperRequired": "升级计划与一致性备份已就绪。未安装主机 watcher 时，请在宿主机执行一次更新器；管理容器没有 Docker 权限。",
         "helperCommand": "sudo updater-run.sh /宿主机/绝对路径/app-upgrades",

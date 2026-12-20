@@ -1156,8 +1156,8 @@ export default {
         "stateRow": "Upgrade status",
         "shape": {
           "compose": "Deployed with Docker Compose: upgrades are applied automatically by the guardian container.",
-          "non-compose": "Not deployed with Docker Compose, so automatic upgrades are unavailable. Deploy with Compose (including the upgrade guardian), or upgrade manually with the command shown in the Version and upgrades card.",
-          "unknown": "The runtime shape cannot be determined, so automatic upgrades are disabled. Confirm a Compose deployment with the upgrade guardian enabled, or upgrade manually with the command shown in the Version and upgrades card.",
+          "non-compose": "Not deployed with Docker Compose, so automatic upgrades are unavailable. Deploy with Compose (including the upgrade guardian), or pull the new image and recreate the container following the website guide.",
+          "unknown": "The runtime shape cannot be determined, so automatic upgrades are disabled. Confirm a Compose deployment with the upgrade guardian enabled, or pull the new image and recreate the container following the website guide.",
         },
         "hostHelperRequired": "The signed plan and consistent backup are ready. If no host watcher is installed, run the one-shot updater on the host; the management container has no Docker access.",
         "helperCommand": "sudo updater-run.sh /absolute/host/path/to/app-upgrades",
