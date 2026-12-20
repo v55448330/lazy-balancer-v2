@@ -146,7 +146,7 @@ func (h *Handlers) StartAppUpgrade(c *gin.Context) {
 // rejectCloudUpgradeWhenServicesOff 在线升级是云服务的一部分：云服务被开关关住的节点不得
 // 预检或启动（镜像部署的节点在宿主机更新镜像）。返回 false 表示已写出拒绝响应。
 func rejectCloudUpgradeWhenServicesOff(c *gin.Context) bool {
-	if services.CloudServicesUsable() {
+	if services.CloudOutboundAllowed() {
 		return true
 	}
 	c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudServicesOff"))

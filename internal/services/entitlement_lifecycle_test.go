@@ -65,13 +65,15 @@ func TestEntitlementTaskDrivers_managedDefenseRequiresExplicitScheduling(t *test
 // 不属于这份授权任务清单。
 func TestLazySoftPeriodicTasks_haveNoHiddenEntitlementGate(t *testing.T) {
 	te := newWireTestEngine(t)
-	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: ""}) // 离线 Pro 也保留本地能力与可见调度。
+	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: ""}) // 离线 Pro：本地能力保留，出站任务不调度。
 	SyncEntitlementTaskDrivers()
-	for _, id := range []string{RuleStatsReportTaskID, LicenseExpiryCheckTaskID} {
-		meta, ok := te.Lookup(id)
-		if !ok || meta.Kind != taskengine.KindPeriodic || !meta.LoopOn {
-			t.Errorf("%s 必须是已开启的 Periodic 任务: ok=%v meta=%+v", id, ok, meta)
-		}
+	// 到期检查是本地 housekeeping，离线照常；规则命中统计要上报云端，离线授权
+	// 节点零出站，调度必须关闭（而不是开着却永远零执行）。
+	if meta, ok := te.Lookup(LicenseExpiryCheckTaskID); !ok || meta.Kind != taskengine.KindPeriodic || !meta.LoopOn {
+		t.Errorf("%s 必须是已开启的 Periodic 任务: ok=%v meta=%+v", LicenseExpiryCheckTaskID, ok, meta)
+	}
+	if meta, ok := te.Lookup(RuleStatsReportTaskID); !ok || meta.LoopOn {
+		t.Errorf("离线授权节点零出站，规则命中统计不得调度: ok=%v meta=%+v", ok, meta)
 	}
 	// 托管防护更新是定时任务（星期 + 时间排程，与其它规则库同构）；离线专业版
 	// 不得自动开启其调度。

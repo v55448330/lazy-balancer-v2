@@ -204,7 +204,7 @@ func (h *Handlers) licenseStatusData() gin.H {
 	return gin.H{
 		"status":                  licenseStatusView{Status: status, FeatureCatalog: entitlement.FeatureCatalog()},
 		"cloud_opt_in":            services.CloudOptIn(),
-		"cloud_services_usable":   services.CloudServicesUsable(),
+		"cloud_services_usable":   services.CloudOutboundAllowed(),
 		"cloud_backup_enabled":    cloudBackupEnabled,
 		"cloud_connection":        services.CloudConnection(),
 		"crowd_telemetry":         services.CrowdTelemetryStatus(),
@@ -407,7 +407,7 @@ func (h *Handlers) LicenseCrowdTelemetry(c *gin.Context) {
 	}
 	if req.OptIn && !services.CrowdTelemetryEligible() {
 		// 云服务被开关关住时说明真实原因；其余情形才是授权或节点条件不具备。
-		if !services.CloudServicesUsable() {
+		if !services.CloudOutboundAllowed() {
 			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.cloudServicesOff"))
 			return
 		}

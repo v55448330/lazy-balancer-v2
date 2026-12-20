@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/taskengine"
 )
@@ -412,12 +413,16 @@ func TestRunCloudBackupTask_skipsWhenDisabledCommunityOrFrozen(t *testing.T) {
 	if err := scheduled(); !errors.Is(err, taskengine.ErrTaskSkipped) {
 		t.Fatalf("开关关闭时定时触发应跳过，实际: %v", err)
 	}
-	// When: 社区版即使开关为开
-	if err := SetCloudBackupSettings(true, DefaultCloudBackupPlan()); err != nil {
-		t.Fatal(err)
-	}
+	// When: 社区版即使开关为开。服务层不再允许没有云端通道的节点打开云备份
+	// （离线授权节点同理），所以开关直接写库，验证任务体的纵深门。
 	entitlement.SetProvider(nil)
 	t.Cleanup(func() { entitlement.SetProvider(nil) })
+	if err := SetCloudBackupSettings(true, DefaultCloudBackupPlan()); !errors.Is(err, ErrCloudServicesDisabled) {
+		t.Fatalf("社区版不得打开云备份，实际: %v", err)
+	}
+	if _, err := db.GetDB().Exec(`UPDATE global_config SET cloud_backup_enabled=1 WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
 	if err := scheduled(); !errors.Is(err, taskengine.ErrTaskSkipped) {
 		t.Fatalf("社区版定时触发应跳过，实际: %v", err)
 	}

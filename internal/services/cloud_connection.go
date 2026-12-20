@@ -213,13 +213,24 @@ func cloudOptInChanged() {
 // 下一次授权运行态对齐（任务监控状态读取、授权到期检查）时重试。
 var cloudRenderReloadPending atomic.Bool
 
-// cloudServicesUsable 依赖云端的功能此刻是否不受云服务开关阻拦。在线节点（持有云端凭据）
-// 以本节点的开关为准：关闭后内容同步与引用、云备份、威胁数据共享、统计上报、版本检查
-// 一律停用。离线授权节点没有云端凭据，也没有可用的云服务开关——需要凭据的云功能本就
-// 不可用，离线授权包里的内容照常生效，版本清单是公开端点所以版本检查照常。
+// cloudServicesUsable 离线授权包里的内容此刻是否生效、以及在线节点的云端功能是否未被开关
+// 关住。在线节点（持有云端凭据）以本节点的开关为准：关闭后内容同步与引用、云备份、威胁
+// 数据共享、统计上报一律停用。离线授权节点没有云端凭据，也没有可用的云服务开关——离线
+// 授权包里的规则与地址照常生效（内容在本机，不需要云端）。
 func cloudServicesUsable() bool {
 	return CloudOptIn() || !cloudCredentialsPresent()
 }
+
+// cloudOutboundAllowed 本节点此刻是否可以向云端发起请求：必须是持有云端凭据的在线节点，
+// 且云服务开关已开。离线授权节点恒为 false——离线部署的节点不与云端通信，版本清单这
+// 类「公开端点」也不例外（界面侧的版本检查回退到官网静态清单）。
+func cloudOutboundAllowed() bool {
+	return cloudCredentialsPresent() && CloudOptIn()
+}
+
+// CloudOutboundAllowed 本节点此刻是否可以向云端发起请求（接口层据此区分「云服务已关闭」
+// 与「离线授权没有云端通道」）。
+func CloudOutboundAllowed() bool { return cloudOutboundAllowed() }
 
 // CloudServicesUsable 依赖云端的功能此刻是否不受云服务开关阻拦（接口层的稳定键据此区分
 // 「云服务已关闭」与「授权不含该能力」）。

@@ -93,8 +93,15 @@ func TestLazyContentEffective_offlineLicenseKeepsContentWhileOnlineNodesFollowTh
 	if lazySoftContentEnabled(entitlement.FeatureCommercialWAF) || CloudBackupLicensed() || CrowdTelemetryEligible() {
 		t.Fatal("offline node has no cloud path: sync, backup and crowd must stay unavailable")
 	}
-	if err := CheckTaskEntitlement(ReleaseCheckTaskID); err != nil {
-		t.Fatalf("offline node: release manifest is a public endpoint, release check must stay admitted: %v", err)
+	// 离线授权节点零出站：没有云端凭据就没有任何需要云端的功能，版本清单也不例外
+	// （离线部署的购买理由之一就是不与云端通信；版本检查由界面回退到官网静态清单）。
+	for _, id := range cloudDependentTasks {
+		if err := CheckTaskEntitlement(id); err == nil {
+			t.Fatalf("offline node: %s must not be admitted (no credentials, no outbound)", id)
+		}
+	}
+	if !RulePackFeatureEnabled() {
+		t.Fatal("offline node: refusing outbound must not disable the content shipped in the offline package")
 	}
 
 	// 对照：同一授权一旦持有云端凭据（在线节点），开关关闭即不生效。

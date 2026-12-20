@@ -171,7 +171,7 @@ func SetCloudBackupSettings(enabled bool, plan CloudBackupPlan) error {
 		return err
 	}
 	// 云服务关闭期间不允许打开云备份：界面置灰之外的服务层纵深门。
-	if enabled && !cloudServicesUsable() {
+	if enabled && !cloudOutboundAllowed() {
 		return ErrCloudServicesDisabled
 	}
 	database := db.GetDB()

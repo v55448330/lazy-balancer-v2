@@ -117,7 +117,7 @@ func (h *Handlers) CloudBackupSettings(c *gin.Context) {
 // cloudBackupUnavailableKey 云备份不可用的稳定键：云服务被开关关住时说明真实原因，
 // 其余情形才是授权或节点条件不具备（未激活、离线授权没有云端凭据）。
 func cloudBackupUnavailableKey() string {
-	if !services.CloudServicesUsable() {
+	if !services.CloudOutboundAllowed() {
 		return "license.cloudServicesOff"
 	}
 	return "cloudbackup.notLicensed"

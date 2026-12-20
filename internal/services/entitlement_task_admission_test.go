@@ -73,6 +73,9 @@ func (p *featureDeniedEntitlementProvider) FeatureEnabled(feature string) bool {
 }
 
 func TestCheckTaskEntitlement_requiresEachDriversSpecificFeature(t *testing.T) {
+	// 特性门只在在线节点上可测：离线授权节点零出站，会在特性门之前就被出站门拒绝。
+	setupIsolatedDB(t)
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
 	base := entitlement.Current()
 	t.Cleanup(func() { entitlement.SetProvider(nil) })
 	for _, tc := range []struct {

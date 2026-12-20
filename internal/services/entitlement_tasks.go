@@ -74,10 +74,10 @@ func licenseCoversDriver(provider entitlement.Provider, driver entitlementTaskDr
 	return false
 }
 
-// entitlementTaskDriverEnabled 驱动任务可调度的条件：授权覆盖，且云服务未被开关关住
-// （三个驱动任务都经云端工作）。
+// entitlementTaskDriverEnabled 驱动任务可调度的条件：授权覆盖，且本节点可以向云端出站
+// （三个驱动任务都经云端工作；离线授权节点没有凭据，驱动任务不调度）。
 func entitlementTaskDriverEnabled(provider entitlement.Provider, driver entitlementTaskDriver) bool {
-	return cloudServicesUsable() && licenseCoversDriver(provider, driver)
+	return cloudOutboundAllowed() && licenseCoversDriver(provider, driver)
 }
 
 // CheckTaskEntitlement 对手动 Trigger/Start 与自动对账使用同一授权判据；
@@ -95,8 +95,9 @@ func CheckTaskEntitlement(id string) error {
 		}
 	}
 	// 未获授权的原因优先（社区版节点说「授权不含该能力」比「云服务已关闭」准确）；
-	// 有授权但本节点关闭了云服务时，统一以稳定错误说明原因。
-	if cloudDependentTask(id) && !cloudServicesUsable() {
+	// 有授权但本节点关闭了云服务时，统一以稳定错误说明原因。依赖云服务的任务一律
+	// 以「可否出站」为准：离线授权节点没有云端凭据，同样不得出站。
+	if cloudDependentTask(id) && !cloudOutboundAllowed() {
 		return ErrCloudServicesDisabled
 	}
 	return nil

@@ -197,7 +197,7 @@ func SetManagedDefenseAutoUpdate(source string, enabled bool) error {
 		return fmt.Errorf("%w: %q", ErrManagedDefenseInvalidSource, source)
 	}
 	// 云服务关闭期间不允许把自动更新打开：调度门在云服务重新开启后也不会据此复活。
-	if enabled && !cloudServicesUsable() {
+	if enabled && !cloudOutboundAllowed() {
 		return ErrCloudServicesDisabled
 	}
 	_, err := database.Exec(`UPDATE lazysoft_ip_feed SET `+column+`=? WHERE id=1`, enabled)
@@ -286,7 +286,7 @@ func syncLazySoftContent(ctx context.Context, automatic bool) (LazySoftContentSy
 		return out, ErrTaskNotEntitled
 	}
 	// 云服务被开关关住（在线节点）：两类内容都不再下发，已安装内容保留 last-known-good。
-	if !cloudServicesUsable() {
+	if !cloudOutboundAllowed() {
 		recordManagedDefenseResult("rule_packs", ErrCloudServicesDisabled)
 		recordManagedDefenseResult("ip_feed", ErrCloudServicesDisabled)
 		return out, ErrCloudServicesDisabled
