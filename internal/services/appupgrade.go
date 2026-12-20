@@ -62,13 +62,15 @@ func RunAppUpgradeTask(rc taskengine.RunContext) error {
 
 // Task contract: app-upgrade / system / Oneshot; input is the prepared signed
 // plan and consistent lbbak; output is a host handoff plus persistent stage file.
-// It is master-only, non-cancelable, has no scheduler loop or cluster propagation;
-// the updater, not this task, owns post-stop execution and rollback.
+// It runs on any role (a slave starts it from a master-issued upgrade ticket over
+// the cluster service-control channel), non-cancelable, has no scheduler loop or
+// cluster propagation; the panel's own check/start entry stays master-only at the
+// HTTP layer, and the updater, not this task, owns post-stop execution and rollback.
 func registerAppUpgradeTask(te *taskengine.Engine) {
 	mustRegisterTask(te, taskengine.Descriptor{
 		ID: AppUpgradeTaskID, Family: "system", Name: "应用版本升级",
 		Description: "生成经签名钉住镜像摘要的升级计划与一致性备份，交由主机一次性更新器拉取镜像、重建容器、执行健康门禁与失败回滚",
-		Category:    "系统", Kind: taskengine.KindOneshot, RunsOn: taskengine.RoleMasterOnly,
+		Category:    "系统", Kind: taskengine.KindOneshot, RunsOn: taskengine.RoleAny,
 		Run: RunAppUpgradeTask,
 	})
 }

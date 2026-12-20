@@ -102,10 +102,12 @@ func TestRegisterAppUpgradeTask_usesUnifiedOneshotLifecycle(t *testing.T) {
 	if meta.Kind != taskengine.KindOneshot || !meta.CanTrigger || meta.Cancelable {
 		t.Fatalf("descriptor=%+v", meta)
 	}
+	// 角色门不在任务上：从节点也要能被主节点下发的升级工单接纳入队（集群服务控制通道），
+	// 面板的「检查升级 / 升级」入口仍只在主节点（HTTP 层 requireMasterNode）。
 	engine.SetRole(false)
 	meta, _ = engine.Lookup(AppUpgradeTaskID)
-	if meta.RoleApplicable {
-		t.Fatal("slave node must not be admitted")
+	if !meta.RoleApplicable {
+		t.Fatal("slave node must be admitted: the master hands signed upgrade tickets to slaves")
 	}
 	engine.SetRole(true)
 	meta, _ = engine.Lookup(AppUpgradeTaskID)

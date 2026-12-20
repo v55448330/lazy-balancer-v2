@@ -1753,7 +1753,7 @@
   "upgrade.checkSignedManifest": "Release manifest signature verified",
   "upgrade.checkNewerVersion": "Target is newer than the current version",
   "upgrade.checkSingleJob": "No other upgrade is active",
-  "upgrade.checkManagementPort": "Maintenance page uses management port 8000 only",
+  "upgrade.checkManagementPort": "Maintenance page uses the node's management port only",
   "upgrade.checkWritableSpace": "Backup destination is writable and passed the space check",
   "upgrade.downtimeNotice": "Brief interruption is expected",
   "upgrade.hostHelperRequired": "Host one-shot updater required",

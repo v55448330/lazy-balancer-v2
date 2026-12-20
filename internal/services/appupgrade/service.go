@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"lazy-balancer-v2/internal/atomicfile"
+	lbconfig "lazy-balancer-v2/internal/config"
 )
 
 const (
@@ -38,7 +39,9 @@ type Service struct {
 }
 
 func NewService(config Config) (*Service, error) {
-	if strings.TrimSpace(config.DataDir) == "" || config.ContainerName != DefaultContainerName {
+	// 容器名来自宿主配置（主节点 lazy-balancer、从节点 lazy-balancer-slave 或自定义），
+	// 只要求是个合法的容器名；更新器一侧只接受与自己配置同名的请求。
+	if strings.TrimSpace(config.DataDir) == "" || !lbconfig.ValidContainerName(config.ContainerName) {
 		return nil, errorf(ErrorManifestInvalid, nil)
 	}
 	root := filepath.Join(config.DataDir, "app-upgrades")
@@ -53,6 +56,9 @@ func NewService(config Config) (*Service, error) {
 }
 
 func (s *Service) Root() string { return s.root }
+
+// ContainerName 本节点应用容器的名字：升级请求原样带给更新器，更新器只重建这个名字的容器。
+func (s *Service) ContainerName() string { return s.containerName }
 
 // Preflight performs only application-side checks. Docker connectivity and image
 // availability are deliberately checked by the updater before any container stops.

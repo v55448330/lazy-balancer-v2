@@ -9,7 +9,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -367,4 +369,89 @@ func TestMaintenanceHandler_bilingualStatusWithoutSensitiveLogs(t *testing.T) {
 	if !strings.Contains(string(statusBody), appupgrade.StagePulling) || strings.Contains(string(statusBody), "backup") {
 		t.Fatalf("unexpected status response: %s", statusBody)
 	}
+}
+
+// Given 更新器自己的容器名是 lazy-balancer-slave（从节点守护容器），请求里写的却是 lazy-balancer。
+// When 读取请求。
+// Then 拒绝，且不触碰 Docker：更新器只重建宿主配置指名的那一个容器，请求不能替它选目标。
+func TestExecute_rejectsRequestForAnotherContainer(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, public := writeRequestForTest(t, private)
+	engine := &fakeEngine{spec: containerSpec{Config: map[string]any{"Image": "old:v1"}}}
+	events := []string{}
+	deps := dependenciesForTest(engine, true, &events)
+	deps.containerName = "lazy-balancer-slave"
+
+	if err := execute(context.Background(), path, public, deps); err == nil {
+		t.Fatal("a request for another container must be rejected")
+	}
+	if len(engine.operations) != 0 || len(events) != 0 {
+		t.Fatalf("rejected request must not touch Docker or the maintenance page: ops=%v events=%v", engine.operations, events)
+	}
+
+	// 同一份请求遇到同名配置则照常进入流程（至少走到检查原容器这一步）。
+	sameName := &fakeEngine{spec: containerSpec{Config: map[string]any{"Image": "old:v1"}}}
+	deps.engine, deps.containerName = sameName, "lazy-balancer"
+	_ = execute(context.Background(), path, public, deps)
+	if len(sameName.operations) == 0 {
+		t.Fatal("matching container name must let the request proceed")
+	}
+}
+
+// Given 环境变量。
+// When 解析更新器配置。
+// Then 缺省为主节点口径（lazy-balancer / 8000）；从节点经同名环境变量指明；非法值报错而不是悄悄回落。
+func TestUpdaterConfigFromEnv(t *testing.T) {
+	cfg, err := updaterConfigFromEnv(func(string) string { return "" })
+	if err != nil || cfg.containerName != appupgrade.DefaultContainerName || cfg.port != 8000 {
+		t.Fatalf("defaults: %+v err=%v", cfg, err)
+	}
+	cfg, err = updaterConfigFromEnv(func(key string) string {
+		switch key {
+		case "LB_UPGRADE_CONTAINER_NAME":
+			return "lazy-balancer-slave"
+		case "LB_UPGRADE_PORT":
+			return "8001"
+		}
+		return ""
+	})
+	if err != nil || cfg.containerName != "lazy-balancer-slave" || cfg.port != 8001 {
+		t.Fatalf("overrides: %+v err=%v", cfg, err)
+	}
+	for name, env := range map[string]map[string]string{
+		"container name with a space": {"LB_UPGRADE_CONTAINER_NAME": "lazy balancer"},
+		"port out of range":           {"LB_UPGRADE_PORT": "70000"},
+		"port not a number":           {"LB_UPGRADE_PORT": "https"},
+	} {
+		_, err := updaterConfigFromEnv(func(key string) string { return env[key] })
+		if err == nil {
+			t.Fatalf("%s: expected an error", name)
+		}
+	}
+}
+
+// Given 从节点的维护端口是 8001（宿主侧映射到从节点容器的 8000）。
+// When 容器替换期间启动维护页。
+// Then 监听的是配置的端口，不是写死的 8000。
+func TestStartMaintenance_listensOnConfiguredPort(t *testing.T) {
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := probe.Addr().(*net.TCPAddr).Port
+	probe.Close()
+
+	server, err := startMaintenance(t.TempDir(), port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	response, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/status.json", port))
+	if err != nil {
+		t.Fatalf("maintenance page must answer on the configured port: %v", err)
+	}
+	response.Body.Close()
 }

@@ -33,6 +33,18 @@ type dependencies struct {
 	now              func() time.Time
 	healthInterval   time.Duration
 	healthTimeout    time.Duration
+	// containerName 更新器只重建这个名字的容器（宿主配置）；请求里写的名字必须与它相同。
+	containerName string
+	// port 容器替换期间维护页的监听端口，也是健康探测的目标端口（宿主侧管理端口）。
+	port int
+}
+
+// expectedContainerName 宿主配置指名的容器；未配置时是主节点缺省名。
+func (deps dependencies) expectedContainerName() string {
+	if deps.containerName == "" {
+		return appupgrade.DefaultContainerName
+	}
+	return deps.containerName
 }
 
 func execute(ctx context.Context, requestPath, publicKeyB64 string, deps dependencies) error {
@@ -56,7 +68,7 @@ func execute(ctx context.Context, requestPath, publicKeyB64 string, deps depende
 		deps.now = time.Now
 	}
 
-	request, err := readUpgradeRequest(requestPath)
+	request, err := readUpgradeRequest(requestPath, deps.expectedContainerName())
 	if err != nil {
 		return err
 	}
@@ -314,7 +326,7 @@ func execute(ctx context.Context, requestPath, publicKeyB64 string, deps depende
 	return nil
 }
 
-func readUpgradeRequest(path string) (appupgrade.Request, error) {
+func readUpgradeRequest(path, containerName string) (appupgrade.Request, error) {
 	var request appupgrade.Request
 	file, err := os.Open(path)
 	if err != nil {
@@ -330,7 +342,7 @@ func readUpgradeRequest(path string) (appupgrade.Request, error) {
 		return request, upgradeFailure(appupgrade.ErrorRequestInvalid)
 	}
 	_, idErr := hex.DecodeString(request.ID)
-	if request.RequestVersion != appupgrade.RequestVersion || len(request.ID) != 32 || idErr != nil || request.ContainerName != appupgrade.DefaultContainerName || request.BackupFile != "backup.lbbak" {
+	if request.RequestVersion != appupgrade.RequestVersion || len(request.ID) != 32 || idErr != nil || request.ContainerName != containerName || request.BackupFile != "backup.lbbak" {
 		return request, upgradeFailure(appupgrade.ErrorRequestInvalid)
 	}
 	return request, nil

@@ -134,7 +134,7 @@ func TestRun_routesHealthcheckVerb(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"healthcheck", "--root", root}, "", &stdout, &stderr); code != 0 {
+	if code := run([]string{"healthcheck", "--root", root}, "", updaterConfig{}, &stdout, &stderr); code != 0 {
 		t.Fatalf("run 应把 healthcheck 路由到探针并返回 0，code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 	}
 }

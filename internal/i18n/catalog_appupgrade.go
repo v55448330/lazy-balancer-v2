@@ -7,7 +7,7 @@ func init() {
 	Register("upgrade.checkSignedManifest", "版本清单签名验证通过")
 	Register("upgrade.checkNewerVersion", "目标版本高于当前版本")
 	Register("upgrade.checkSingleJob", "没有其他升级在途")
-	Register("upgrade.checkManagementPort", "维护页仅使用管理端口 8000")
+	Register("upgrade.checkManagementPort", "维护页仅使用节点的管理端口")
 	Register("upgrade.checkWritableSpace", "备份目录可写且空间满足预检")
 	Register("upgrade.downtimeNotice", "升级存在短暂中断")
 	Register("upgrade.hostHelperRequired", "需要主机一次性更新器")

@@ -11,7 +11,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"lazy-balancer-v2/internal/atomicfile"
@@ -59,6 +61,26 @@ type Config struct {
 	// 或明确的信任锚覆盖；任何云端下发物仍必须验签。
 	LazySoftCloudURL     string `json:"lazysoft_cloud_url"`
 	LazySoftPublicKeyB64 string `json:"lazysoft_public_key_b64"`
+
+	// AppUpgrade: 本节点应用容器的名字与宿主侧管理端口——在线升级的更新器只重建这个名字的
+	// 容器，容器替换期间的维护页与健康探测都落在这个端口上。缺省是主节点口径
+	// （lazy-balancer / 8000）；compose 里的从节点经同名环境变量指明（lazy-balancer-slave / 8001）。
+	AppUpgradeContainerName string `json:"app_upgrade_container_name"`
+	AppUpgradePort          int    `json:"app_upgrade_port"`
+}
+
+const (
+	defaultAppUpgradeContainerName = "lazy-balancer"
+	defaultAppUpgradePort          = 8000
+)
+
+// containerNamePattern Docker 容器名规则：字母或数字开头，其后只允许字母、数字、下划线、点、连字符。
+var containerNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
+// ValidContainerName 是否是合法的 Docker 容器名。节点升级服务与更新器两侧共用同一规则：
+// 请求里写的容器名必须等于宿主配置指名的那一个，而配置本身先得是个容器名。
+func ValidContainerName(name string) bool {
+	return len(name) <= 128 && containerNamePattern.MatchString(name)
 }
 
 const (
@@ -334,6 +356,21 @@ func load(path string, warnf configWarnf) *Config {
 	}
 	cfg.LazySoftCloudURL = resolveLazySoftCloudURL(getEnv("LAZYSOFT_CLOUD_URL", ""), warnf)
 	cfg.LazySoftPublicKeyB64 = strings.TrimSpace(getEnv("LAZYSOFT_PUBLIC_KEY", defaultLazySoftPublicKeyB64))
+	// 应用升级的容器名与管理端口来自宿主配置：非法值回落主节点缺省并告警，不带着可疑配置启动。
+	cfg.AppUpgradeContainerName = strings.TrimSpace(getEnv("LB_UPGRADE_CONTAINER_NAME", defaultAppUpgradeContainerName))
+	if !ValidContainerName(cfg.AppUpgradeContainerName) {
+		warnf("LB_UPGRADE_CONTAINER_NAME=%q 不是合法的容器名，using default %q", cfg.AppUpgradeContainerName, defaultAppUpgradeContainerName)
+		cfg.AppUpgradeContainerName = defaultAppUpgradeContainerName
+	}
+	cfg.AppUpgradePort = defaultAppUpgradePort
+	if raw := strings.TrimSpace(getEnv("LB_UPGRADE_PORT", "")); raw != "" {
+		port, err := strconv.Atoi(raw)
+		if err != nil || port < 1 || port > 65535 {
+			warnf("LB_UPGRADE_PORT=%q 不是合法端口，using default %d", raw, defaultAppUpgradePort)
+		} else {
+			cfg.AppUpgradePort = port
+		}
+	}
 
 	// static_dir 与 data_dir/backup_dir 同口径：消费侧直接字符串拼接
 	// （r.Static(cfg.StaticDir+"/assets")），相对值会按**进程 cwd** 解析——

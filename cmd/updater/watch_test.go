@@ -259,7 +259,7 @@ func seedJob(t *testing.T, root, id, stage, state string) string {
 // Then 立即以签名错误退出（退出码 1），不进入循环——没有信任根的守护容器不能接手任何 job。
 func TestRun_watchRequiresTrustRoot(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := runWatchArgs([]string{"--root", "/data/app-upgrades"}, "", context.Background(), &stdout, &stderr)
+	code := runWatchArgs([]string{"--root", "/data/app-upgrades"}, "", updaterConfig{}, context.Background(), &stdout, &stderr)
 	if code != 1 || !strings.Contains(stderr.String(), appupgrade.ErrorManifestSignature) {
 		t.Fatalf("code=%d stderr=%q, want 1 + %s", code, stderr.String(), appupgrade.ErrorManifestSignature)
 	}
@@ -270,7 +270,7 @@ func TestRun_watchRequiresTrustRoot(t *testing.T) {
 // Then 用法错误退出（2），不进入循环。
 func TestRun_watchRejectsExtraArgs(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := runWatchArgs([]string{"--root", "/data/app-upgrades", "--unexpected"}, "pubkey", context.Background(), &stdout, &stderr); code != 2 {
+	if code := runWatchArgs([]string{"--root", "/data/app-upgrades", "--unexpected"}, "pubkey", updaterConfig{}, context.Background(), &stdout, &stderr); code != 2 {
 		t.Fatalf("code=%d stderr=%q, want 2", code, stderr.String())
 	}
 }

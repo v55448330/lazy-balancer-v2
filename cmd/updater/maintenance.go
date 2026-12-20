@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -17,10 +18,15 @@ type maintenanceHTTPServer struct {
 	done   *sync.WaitGroup
 }
 
-// startMaintenance deliberately has no address parameter: :8000 is the only
-// permitted listener, and callers start it only after the manager has stopped.
-func startMaintenance(jobDir string) (maintenanceServer, error) {
-	listener, err := net.Listen("tcp", ":8000")
+// defaultMaintenancePort 主节点的管理端口：维护页在容器替换期间顶替面板监听它。
+const defaultMaintenancePort = 8000
+
+// startMaintenance deliberately has no address parameter: the listener binds only
+// the node's management port on every interface (8000 for the primary node, the
+// host-side port of a slave otherwise), and callers start it only after the
+// manager has stopped.
+func startMaintenance(jobDir string, port int) (maintenanceServer, error) {
+	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
 		return nil, err
 	}
@@ -84,13 +90,13 @@ func serveMaintenanceMethod(w http.ResponseWriter, r *http.Request, serve func(h
 	serve(w)
 }
 
-func productionHealth(ctx context.Context) bool {
+func productionHealth(ctx context.Context, port int) bool {
 	client := &http.Client{
 		Timeout:       2 * time.Second,
 		Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, // loopback self-signed health probe only
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	for _, endpoint := range []string{"https://127.0.0.1:8000/health", "http://127.0.0.1:8000/health"} {
+	for _, endpoint := range []string{fmt.Sprintf("https://127.0.0.1:%d/health", port), fmt.Sprintf("http://127.0.0.1:%d/health", port)} {
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 		if err != nil {
 			continue

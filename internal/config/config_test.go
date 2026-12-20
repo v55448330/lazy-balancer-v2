@@ -817,3 +817,33 @@ func TestLoad_lazysoftPublicKeyTrimmed(t *testing.T) {
 		t.Fatalf("LazySoftPublicKeyB64=%q, want 去空白后的值", loaded.LazySoftPublicKeyB64)
 	}
 }
+
+func TestLoad_appUpgradeContainerNameAndPort(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret")
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(configPath, []byte("{}"), 0600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	// 缺省：主节点的容器名与管理端口。
+	loaded := loadForTest(configPath)
+	if loaded.AppUpgradeContainerName != "lazy-balancer" || loaded.AppUpgradePort != 8000 {
+		t.Fatalf("defaults: container=%q port=%d", loaded.AppUpgradeContainerName, loaded.AppUpgradePort)
+	}
+
+	// 从节点（compose 里叫 lazy-balancer-slave、宿主侧管理端口 8001）经环境变量指明。
+	t.Setenv("LB_UPGRADE_CONTAINER_NAME", "lazy-balancer-slave")
+	t.Setenv("LB_UPGRADE_PORT", "8001")
+	loaded = loadForTest(configPath)
+	if loaded.AppUpgradeContainerName != "lazy-balancer-slave" || loaded.AppUpgradePort != 8001 {
+		t.Fatalf("overrides: container=%q port=%d", loaded.AppUpgradeContainerName, loaded.AppUpgradePort)
+	}
+
+	// 非法值回落缺省（容器名带非法字符、端口越界）：不带着可疑配置启动。
+	t.Setenv("LB_UPGRADE_CONTAINER_NAME", "lazy balancer")
+	t.Setenv("LB_UPGRADE_PORT", "70000")
+	loaded = loadForTest(configPath)
+	if loaded.AppUpgradeContainerName != "lazy-balancer" || loaded.AppUpgradePort != 8000 {
+		t.Fatalf("invalid values must fall back: container=%q port=%d", loaded.AppUpgradeContainerName, loaded.AppUpgradePort)
+	}
+}

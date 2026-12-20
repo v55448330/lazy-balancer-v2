@@ -90,11 +90,15 @@ services:
   # 应用升级守护容器（2026-12-20 用户裁定）：compose 形态下由它接手签名应用升级。
   # 同一镜像、只跑 lazy-balancer-updater watch：每 10s 写一次心跳到共享数据卷
   #（主容器据心跳判定「compose 形态、可自动升级」），发现等更新器的升级计划就执行
-  # 一次 apply（拉签名摘要→重建主容器→健康门→失败回滚；维护页期间接管 8000）。
-  # 特权面刻意收窄：只挂 Docker socket 与共享数据卷，无网络、根文件系统只读、
-  # 丢弃全部 capabilities、禁止提权；更新器只认签名清单与白名单容器名
-  #（lazy-balancer），无监听、无任意镜像/命令接口。
+  # 一次 apply（拉签名摘要→重建主容器→健康门→失败回滚；维护页期间接管管理端口）。
+  # 特权面刻意收窄：只挂 Docker socket 与共享数据卷、根文件系统只读、丢弃全部
+  # capabilities、禁止提权；更新器只认签名清单与宿主配置指名的容器名
+  #（LB_UPGRADE_CONTAINER_NAME，主节点缺省 lazy-balancer），除维护页外无监听、
+  # 无任意镜像/命令接口。网络取宿主网络：容器替换期间要在管理端口上顶替面板提供
+  # 维护页，并对 127.0.0.1 的管理端口做健康门探测（无网络模式下两者都不可达，
+  # 健康门恒失败并回滚）；更新器自身只访问回环地址，镜像拉取经 Docker socket。
   # 单容器（docker run）部署没有本服务：面板只提示、不排队。
+  # 从节点有自己的守护容器（lazy-balancer-slave-updater，见文件末尾）。
   lazy-balancer-updater:
     image: v55448330/lazy-balancer-v2:v2.5.1-beta
     logging: *common-logging
@@ -111,7 +115,8 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
-    network_mode: none
+    # 宿主网络：维护页与回环健康探测都要落在节点的管理端口上（见上方说明）。
+    network_mode: host
     volumes:
       - lb-data:/app/data # 与主容器同一命名卷：读 request/current，写 status 与心跳
       - /var/run/docker.sock:/var/run/docker.sock # 重建主容器的唯一 Docker 通道
@@ -165,11 +170,54 @@ services:
     environment:
       - NODE_NAME=slave-test
       - LOG_FILE=/app/logs/lazy-balancer.log
+      # 在线升级（主节点面板 › 集群管理 › 升级版本）：本节点应用容器的名字与宿主侧
+      # 管理端口，必须与下方 lazy-balancer-slave-updater 的同名配置一致。
+      - LB_UPGRADE_CONTAINER_NAME=lazy-balancer-slave
+      - LB_UPGRADE_PORT=8001
     ulimits: *common-ulimits
     pids_limit: 4096
     restart: unless-stopped
     stop_grace_period: 30s
     healthcheck: *common-healthcheck
+
+  # 从节点的升级守护容器（2026-12-21 用户裁定：主节点面板可升级从节点）：与主节点守护
+  # 容器同一镜像、同一收窄的特权面，只是接管从节点——共享从节点的数据卷，只重建
+  # lazy-balancer-slave 这一个容器；维护页与健康探测落在从节点的宿主侧管理端口
+  #（8001，即上方 ports 映射的宿主端口）。主节点经集群服务控制通道下发签名清单，
+  # 从节点自行验签、校验运行形态后由本容器执行。不需要在线升级的从节点可删掉本服务。
+  lazy-balancer-slave-updater:
+    image: v55448330/lazy-balancer-v2:v2.5.1-beta
+    logging: *common-logging
+    container_name: lazy-balancer-slave-updater
+    entrypoint: ["/usr/local/bin/lazy-balancer-updater", "watch", "--root", "/app/data/app-upgrades"]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/lazy-balancer-updater", "healthcheck", "--root", "/app/data/app-upgrades"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    network_mode: host
+    volumes:
+      - lb-data-slave:/app/data # 与从节点容器同一命名卷
+      - /var/run/docker.sock:/var/run/docker.sock # 重建从节点容器的唯一 Docker 通道
+    environment:
+      # 信任根与从节点容器同源；容器名与端口必须与从节点容器的一致（两侧各自校验）。
+      - LAZYSOFT_PUBLIC_KEY=${LAZYSOFT_PUBLIC_KEY:-h/Y9J+3i0zjbe2z7iDOChzVsanPi2O2huvYvX5SCI8M=}
+      - LB_UPGRADE_CONTAINER_NAME=lazy-balancer-slave
+      - LB_UPGRADE_PORT=8001
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+      - /run/lock:size=1m,noexec,nosuid # 宿主锁（跨进程互斥）落在这里
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE] # 同主节点守护容器：数据卷目录链的属主各异，越过权限位检查
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      - lazy-balancer-slave
 
 volumes:
   lb-data:

@@ -117,7 +117,7 @@ const watchUsage = "usage: lazy-balancer-updater watch --root /path/to/app-upgra
 
 // runWatchArgs 是 watch 子命令的入口：校验信任根与参数后进入守护循环。
 // 守护容器没有信任根就不能接手任何 job——与 apply 同一底线。
-func runWatchArgs(args []string, publicKey string, ctx context.Context, stdout, stderr io.Writer) int {
+func runWatchArgs(args []string, publicKey string, cfg updaterConfig, ctx context.Context, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("watch", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	root := flags.String("root", "", "upgrade service root (DataDir/app-upgrades), shared with the app container")
@@ -138,7 +138,7 @@ func runWatchArgs(args []string, publicKey string, ctx context.Context, stdout, 
 	deps := watchDeps{
 		claimable: claimableUpgrade,
 		apply: func(ctx context.Context, jobDir string) error {
-			return execute(ctx, filepath.Join(jobDir, "request.json"), publicKey, productionDependencies())
+			return execute(ctx, filepath.Join(jobDir, "request.json"), publicKey, productionDependencies(cfg))
 		},
 		writeHeartbeat:          writeGuardianHeartbeat,
 		persistAbandonedFailure: persistAbandonedFailure,
@@ -158,11 +158,15 @@ func runWatchArgs(args []string, publicKey string, ctx context.Context, stdout, 
 
 // productionDependencies 是 apply 在守护容器里使用的生产依赖（与一次性
 // apply 子命令完全同形：Docker API、健康门、维护页、宿主锁）。
-func productionDependencies() dependencies {
+func productionDependencies(cfg updaterConfig) dependencies {
 	return dependencies{
-		engine: newDockerAPI(), health: productionHealth, startMaintenance: startMaintenance,
-		hostLock:       func() (func(), error) { return acquireHostLock(hostLockPath) },
-		healthInterval: 2 * time.Second, healthTimeout: 90 * time.Second,
+		engine: newDockerAPI(),
+		// 维护页与健康探测都落在宿主配置的管理端口上；两者与节点侧的配置同源。
+		health:           func(ctx context.Context) bool { return productionHealth(ctx, cfg.port) },
+		startMaintenance: func(jobDir string) (maintenanceServer, error) { return startMaintenance(jobDir, cfg.port) },
+		hostLock:         func() (func(), error) { return acquireHostLock(hostLockPath) },
+		healthInterval:   2 * time.Second, healthTimeout: 90 * time.Second,
+		containerName: cfg.containerName, port: cfg.port,
 	}
 }
 

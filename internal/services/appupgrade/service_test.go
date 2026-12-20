@@ -234,3 +234,25 @@ func TestServicePreflight_reportsWritableBackupDestination(t *testing.T) {
 		}
 	}
 }
+
+// Given 任意合法的容器名（主节点 lazy-balancer、从节点 lazy-balancer-slave，或用户自定义）。
+// When 构造节点升级服务。
+// Then 接受并原样写进升级请求；空名或含 Docker 不允许字符的名字被拒绝——容器名来自宿主配置，不再写死。
+func TestNewService_acceptsAnyValidContainerName(t *testing.T) {
+	for _, name := range []string{"lazy-balancer", "lazy-balancer-slave", "lb.node_1-x"} {
+		service, err := NewService(Config{DataDir: t.TempDir(), CurrentVersion: "v2.5.2-beta", ContainerName: name})
+		if err != nil {
+			t.Fatalf("NewService(%q): %v", name, err)
+		}
+		if service.ContainerName() != name {
+			t.Fatalf("container name = %q, want %q", service.ContainerName(), name)
+		}
+	}
+	for _, name := range []string{"", "lazy balancer", "/lazy-balancer", "lazy-balancer:latest", "-lead"} {
+		_, err := NewService(Config{DataDir: t.TempDir(), ContainerName: name})
+		var upgradeErr *Error
+		if !errors.As(err, &upgradeErr) || upgradeErr.Key != ErrorManifestInvalid {
+			t.Fatalf("NewService(%q) error = %v, want %s", name, err, ErrorManifestInvalid)
+		}
+	}
+}

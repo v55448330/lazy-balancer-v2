@@ -430,3 +430,23 @@ func TestStartAppUpgrade_refusesNonComposeShape(t *testing.T) {
 		t.Fatalf("non-compose start must not trigger the upgrade task: %+v", run)
 	}
 }
+
+// Given 配置指明本节点容器名为 lazy-balancer-slave（从节点）。
+// When 接口层装配节点升级服务。
+// Then 写进升级请求的容器名取自配置，不再是写死的 lazy-balancer。
+func TestUpgradeService_usesConfiguredContainerName(t *testing.T) {
+	services.SetAppUpgradeService(nil)
+	t.Cleanup(func() { services.SetAppUpgradeService(nil) })
+	h := newBackupTestHandlers(t)
+	h.cfg.DataDir = t.TempDir()
+	h.cfg.Version = "v2.5.2-beta"
+	h.cfg.AppUpgradeContainerName = "lazy-balancer-slave"
+
+	service, err := h.upgradeService()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if service.ContainerName() != "lazy-balancer-slave" {
+		t.Fatalf("container name = %q, want the configured slave container", service.ContainerName())
+	}
+}
