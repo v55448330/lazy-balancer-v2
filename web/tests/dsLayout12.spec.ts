@@ -286,7 +286,7 @@ test('DS-TB-20：规则表不隐藏列 + 操作列右固定 + 档位钩子（列
   assert.ok(widthSum >= 1200, `事件表列宽合计 ${widthSum} 过小（表格会留大片空白）`)
 
   // 备份表：内容列用 min-width 吸收剩余宽度（定宽列合计 855 < 902 会留右侧空白）。
-  const basic = code('src/views/settings/BasicSettings.vue')
+  const basic = code('src/components/settings/BackupHistoryTable.vue')
   assert.match(basic, /autoBackup\.colContent'\)" min-width="230"/)
 })
 

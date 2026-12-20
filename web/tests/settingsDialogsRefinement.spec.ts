@@ -80,8 +80,9 @@ test('DS-NT-13 云备份读取失败后转圈停止，且不把未知结果说�
   const src = code('src/components/settings/CloudBackupPanel.vue')
   // 旧写法 v-loading="!loaded || listLoading"：失败后 loaded 恒为 false，转圈压在「读取失败」空态文字上常转。
   assert.doesNotMatch(src, /v-loading="!loaded \|\| listLoading"/)
-  const table = section(src, '<el-table class="ds-table"', '</el-table>')
-  assert.match(table, /v-loading="historyLoading"/)
+  // 转圈态经共用历史表的 loading 下发（历史表与本地页签同一份）。
+  assert.match(src.slice(0, src.indexOf('<script')), /<BackupHistoryTable[\s\S]*?:loading="historyLoading"/)
+  assert.match(code('src/components/settings/BackupHistoryTable.vue'), /<el-table class="ds-table" v-loading="loading"/)
   const loading = section(src, 'const historyLoading = computed', '\n)')
   assert.match(loading, /listLoading\.value \|\| \(!loaded\.value && !loadFailed\.value && !cloudUnavailable\.value\)/)
   // 无状态数据（读取失败）= 未知，显示「—」；只有拿到状态且没有执行时间才是「尚未执行」。
@@ -122,7 +123,8 @@ test('DS-NT-13 licensed:false 是云能力不可用说明而非错误，畸形�
   assert.match(fetch, /isCloudBackupSettingsResponse\(res\.data\)/)
   const validator = section(src, 'const isCloudBackupSettingsResponse =', 'const fetchStatus =')
   assert.match(validator, /typeof data\.enabled === 'boolean'/)
-  assert.match(validator, /typeof data\.interval_hours === 'number'/)
+  assert.match(validator, /typeof data\.frequency === 'string'/)
+  assert.match(validator, /typeof data\.day === 'number'/)
   assert.match(validator, /typeof data\.keep === 'number'/)
 })
 

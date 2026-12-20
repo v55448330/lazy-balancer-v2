@@ -13,6 +13,11 @@ export const BACKUP_SECTIONS = [
   { key: 'cluster', label: t('common.app.views.impexp.secCluster') },
 ] as const
 
+/** 备份范围的分类键 → 展示标签（历史表内容列与悬停明细共用）；未知键原样保留。 */
+export function backupSectionLabels(sections: readonly string[]): string[] {
+  return normalizeBackupSectionKeys([...sections]).map((k) => BACKUP_SECTIONS.find((s) => s.key === k)?.label || k)
+}
+
 /** legacy 分类键别名：升级前的 global_config/waf_files 读出即归一。 */
 export const LEGACY_SECTION_ALIASES: Record<string, string> = { global_config: 'users', waf_files: 'security' }
 

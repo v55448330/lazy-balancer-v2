@@ -117,7 +117,9 @@ test('云端历史读取失败使用紧凑错误态与错误空态，不冒充�
   const src = cloud()
   assert.match(src, /const emptyText = computed\(\(\) => t\(loadFailed\.value \? 'app\.settings\.cloudBackup\.restoreLoadFailed' : 'app\.settings\.cloudBackup\.restoreEmpty'\)\)/)
   const body = src.slice(0, src.indexOf('<script'))
-  assert.match(body, /<EmptyState :description="emptyText"/)
+  // 空态文案经共用历史表的 emptyText 下发（历史表与本地页签同一份）。
+  assert.match(body, /<BackupHistoryTable[\s\S]*?:empty-text="emptyText"/)
+  assert.match(code('src/components/settings/BackupHistoryTable.vue'), /<EmptyState :description="emptyText"/)
   for (const locale of ['zh', 'en'] as const) {
     assert.ok(code(`src/locales/${locale}/settings.ts`).includes('"restoreLoadFailed":'), `${locale} 缺 restoreLoadFailed`)
   }

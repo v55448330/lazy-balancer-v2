@@ -422,95 +422,26 @@
       <el-tabs v-model="backupTab" class="backup-tabs">
         <el-tab-pane :label="t('app.settings.basic.autoBackup.tabLocal')" name="local">
           <DialogSectionHeader :title="t('app.settings.basic.autoBackup.planHeading')" />
-          <el-form label-position="left" label-width="auto" class="auto-backup-form">
-            <el-form-item :label="t('app.settings.basic.autoBackup.enable')">
-              <el-switch v-model="autoBackupForm.enabled" />
-              <FormNote :text="t('app.settings.basic.autoBackup.enableHint')" />
-            </el-form-item>
-            <el-form-item :label="t('app.settings.basic.autoBackup.frequency')" for="radio---5">
-              <input type="text" id="radio---5" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-              <el-radio-group v-model="autoBackupForm.frequency" :aria-label="t('app.settings.basic.autoBackup.frequency')">
-                <el-radio value="daily">{{ t('app.settings.basic.autoBackup.daily') }}</el-radio>
-                <el-radio value="weekly">{{ t('app.settings.basic.autoBackup.weekly') }}</el-radio>
-                <el-radio value="monthly">{{ t('app.settings.basic.autoBackup.monthly') }}</el-radio>
-              </el-radio-group>
-              <el-select v-if="autoBackupForm.frequency === 'weekly'" v-model="autoBackupForm.day" size="small" style="width: 160px; margin-left: 12px">
-                <el-option v-for="(label, idx) in AUTO_BACKUP_WEEKDAYS" :key="label" :value="idx + 1" :label="label" />
-              </el-select>
-              <el-select v-else-if="autoBackupForm.frequency === 'monthly'" v-model="autoBackupForm.day" size="small" style="width: 160px; margin-left: 12px">
-                <el-option v-for="d in 28" :key="d" :value="d" :label="t('app.settings.basic.autoBackup.dayLabel', { day: d })" />
-              </el-select>
-            </el-form-item>
-            <el-form-item :label="t('app.settings.basic.autoBackup.time')">
-              <el-time-select v-model="autoBackupForm.time" start="00:00" end="23:30" step="00:30" style="width: 120px" />
-              <FormNote :text="t('app.settings.basic.autoBackup.timeHint')" />
-            </el-form-item>
-            <el-form-item :label="t('app.settings.basic.autoBackup.keep')">
-              <el-input-number v-model="autoBackupForm.keep" :min="1" :max="30" controls-position="right" style="width: 160px" />
-              <FormNote :text="t('app.settings.basic.autoBackup.keepHint')" />
-            </el-form-item>
-            <el-form-item :label="t('app.settings.basic.autoBackup.scope')" for="auto-backup-range-static">
-              <input type="text" id="auto-backup-range-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-              <div class="section-chips auto-backup-chips">
-                <button
-                  v-for="sec in BACKUP_SECTIONS" :key="sec.key"
-                  type="button" class="section-chip"
-                  :class="{ 'is-active': autoBackupSections.includes(sec.key) }"
-                  @click="toggleAutoBackupSection(sec.key)"
-                >{{ sec.label }}</button>
-              </div>
-              <div class="auto-backup-chips-actions">
-                <el-button size="small" plain @click="autoBackupSections = []">{{ t('app.settings.basic.export.noneBtn') }}</el-button>
-                <el-button size="small" plain @click="autoBackupSections = BACKUP_SECTIONS.map((s) => s.key)">{{ t('app.settings.basic.export.allBtn') }}</el-button>
-                <FormNote :text="t('app.settings.basic.autoBackup.scopeHint')" />
-              </div>
-            </el-form-item>
-          </el-form>
+          <!-- 计划表单与历史表和云端页签共用同一份组件（DS-IM-11）；云端只多恢复密钥、节点列与取回。 -->
+          <BackupPlanForm v-model:plan="autoBackupForm" v-model:sections="autoBackupSections" />
           <section class="auto-backup-list-section">
             <DialogSectionHeader
               :title="t('app.settings.basic.autoBackup.history')"
               :description="autoBackupNextRunLabel ? t('app.settings.basic.autoBackup.lastAndNext', { last: autoBackupLastRunLabel, next: autoBackupNextRunLabel }) : t('app.settings.basic.autoBackup.lastOnly', { last: autoBackupLastRunLabel })"
             />
             <el-alert v-if="autoBackupTruncated" type="warning" show-icon :closable="false" class="auto-backup-truncated" :title="t('app.settings.basic.autoBackup.historyTruncated')" />
-            <div class="dialog-panel dialog-panel--flush auto-backup-list">
-              <el-table class="ds-table" v-loading="autoBackupLoading" :data="autoBackupRows" size="small" :max-height="360">
-                <el-table-column class-name="is-time" :label="t('app.settings.basic.autoBackup.time')" width="176">
-                  <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
-                </el-table-column>
-                <el-table-column :label="t('app.settings.basic.autoBackup.colVersion')" width="90">
-                  <template #default="{ row }">{{ row.app_version || '—' }}</template>
-                </el-table-column>
-                <el-table-column :label="t('app.settings.basic.autoBackup.colStatus')" width="84">
-                  <template #default="{ row }">
-                    <StatusTag :tone="successOrDangerTone(row.status === 'success')" effect="light">
-                      {{ row.status === 'success' ? t('app.settings.basic.autoBackup.success') : t('app.settings.basic.autoBackup.failure') }}
-                    </StatusTag>
-                  </template>
-                </el-table-column>
-                <!-- 内容列只显备份范围（2026-09-21 用户裁定）；各表行数明细+触发方式移入 hover。
-                     列宽策略（§27.28 DS-TB-20）：内容列用 min-width 吸收表格剩余宽度，右侧不留空白。 -->
-                <el-table-column :label="t('app.settings.basic.autoBackup.colContent')" min-width="230" class-name="auto-backup-scope-cell">
-                  <template #default="{ row }">
-                    <el-tooltip :content="autoBackupDetailTip(row as AutoBackupRow)" placement="top" :show-after="200">
-                      <span class="auto-backup-scope-text" :class="{ 'is-warning': row.sections_error }">{{ autoBackupScopeText(row as AutoBackupRow) }}</span>
-                    </el-tooltip>
-                  </template>
-                </el-table-column>
-                <el-table-column :label="t('app.settings.basic.autoBackup.colSize')" width="90">
-                  <template #default="{ row }">{{ formatBackupSize(row.size_bytes) }}</template>
-                </el-table-column>
-                <el-table-column :label="t('app.settings.basic.autoBackup.colActions')" width="205">
-                  <template #default="{ row }">
-                    <div class="row-actions">
-                      <el-button v-if="row.status === 'success'" link type="primary" size="small" :disabled="autoBackupActionBusy" @click="downloadAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.download') }}</el-button>
-                      <el-button v-if="row.status === 'success'" link type="warning" size="small" :loading="restoringBackupId === row.id" :disabled="autoBackupActionBusy || backupDisabled" @click="restoreAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.restore') }}</el-button>
-                      <el-button link type="danger" size="small" :loading="deletingBackupId === row.id" :disabled="autoBackupActionBusy || backupDisabled" @click="deleteAutoBackup(row as AutoBackupRow)">{{ t('app.settings.basic.autoBackup.delete') }}</el-button>
-                    </div>
-                  </template>
-                </el-table-column>
-                <template #empty><EmptyState :description="t('app.settings.basic.autoBackup.empty')" :image-size="70" /></template>
-              </el-table>
-            </div>
+            <BackupHistoryTable
+              :rows="autoBackupHistoryRows"
+              :loading="autoBackupLoading"
+              :busy="autoBackupActionBusy"
+              :disabled="backupDisabled"
+              :restoring-id="restoringBackupId"
+              :deleting-id="deletingBackupId"
+              :empty-text="t('app.settings.basic.autoBackup.empty')"
+              @download="onHistoryDownload"
+              @restore="onHistoryRestore"
+              @delete="onHistoryDelete"
+            />
           </section>
         </el-tab-pane>
         <el-tab-pane :label="t('app.settings.basic.autoBackup.tabCloud')" name="cloud">
@@ -546,7 +477,7 @@
               </el-button>
             </div>
             <el-button size="default" @click="autoBackupVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
-            <el-button size="default" type="primary" :loading="cloudBackupPanel?.saving" :disabled="cloudBackupPanel?.blocked" @click="cloudBackupPanel?.saveSettings()">
+            <el-button size="default" type="primary" :loading="cloudBackupPanel?.saving" :disabled="cloudBackupPanel?.saveDisabled" @click="cloudBackupPanel?.saveSettings()">
               {{ t('app.settings.basic.autoBackup.saveSettings') }}
             </el-button>
           </template>
@@ -612,7 +543,6 @@
 </template>
 
 <script setup lang="ts">
-import EmptyState from '@/components/common/EmptyState.vue'
 import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -620,7 +550,6 @@ import { useAuthStore } from '@/stores/auth'
 import FormNote from '@/components/common/FormNote.vue'
 import { ElMessageBox } from 'element-plus'
 import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
-import { formatBytes } from '@/utils/formatBytes'
 import { isConfigUnchanged } from '@/utils/saveResult'
 import LogStorageBar from '@/components/LogStorageBar.vue'
 import { useLogTailPolling } from '@/composables/useLogTailPolling'
@@ -633,9 +562,11 @@ import { shouldToastQuietPollError } from '@/utils/pollErrorToast'
 import { displaySecurityEventsRetentionDays, displaySecurityEventsRowCap, displayThreatScreenMode, securityEventsWritePayload, threatScreenWritePayload } from '@/utils/configValues'
 import { CHINA_SITE_CHOICES, COUNTRY_SITE_CHOICES, coordsForSiteLocation, nearestSiteLocation } from '@/utils/siteLocation'
 import { useSiteChoiceLabel } from '@/composables/useSiteChoiceLabel'
+import BackupHistoryTable from '@/components/settings/BackupHistoryTable.vue'
+import BackupPlanForm from '@/components/settings/BackupPlanForm.vue'
 import CloudBackupPanel from '@/components/settings/CloudBackupPanel.vue'
 import LocalBackupRestoreDialog from '@/components/settings/LocalBackupRestoreDialog.vue'
-import { BACKUP_SECTIONS, normalizeBackupSectionKeys } from '@/utils/backupSections'
+import { BACKUP_SECTIONS, backupSectionLabels, normalizeBackupSectionKeys } from '@/utils/backupSections'
 import { createLatestReadSession } from '@/utils/viewAsyncState'
 import CloudConsentDialog from '@/components/settings/CloudConsentDialog.vue'
 import CloudServiceOffDialog from '@/components/settings/CloudServiceOffDialog.vue'
@@ -655,8 +586,9 @@ import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import type { APIResponse, SystemInfo } from '@/types'
+import type { BackupHistoryRow, BackupPlan } from '@/types/backup'
 import StatusTag from '@/components/common/StatusTag.vue'
-import { nodeModeTone, successOrDangerTone } from '@/utils/statusTone'
+import { nodeModeTone } from '@/utils/statusTone'
 import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
 import { toast } from '@/utils/feedback'
 import { safeLocalStorageGet, safeLocalStorageSet } from '@/utils/safeWebStorage'
@@ -795,10 +727,6 @@ const exportBackup = async (): Promise<void> => {
 }
 
 // —— 自动备份（v2.3.x）：设置/手动备份/列表/下载/还原/删除 ——
-const AUTO_BACKUP_WEEKDAYS = computed(() => [
-  t('app.settings.basic.autoBackup.mon'), t('app.settings.basic.autoBackup.tue'), t('app.settings.basic.autoBackup.wed'),
-  t('app.settings.basic.autoBackup.thu'), t('app.settings.basic.autoBackup.fri'), t('app.settings.basic.autoBackup.sat'), t('app.settings.basic.autoBackup.sun'),
-])
 
 interface AutoBackupRow {
   id: number
@@ -843,13 +771,8 @@ let lastAutoBackupErrorToastAt = 0
 const autoBackupSaving = ref(false)
 const autoBackupRunning = ref(false)
 const autoBackupReadSession = createLatestReadSession()
-const autoBackupForm = ref({ enabled: false, frequency: 'daily', time: '03:00', day: 1, keep: 7 })
-// 频率切换必须重归 day：周视图上限 7、月视图上限 28（后端写侧门同值）。
-// 月→周保留 20 会让下拉显示无匹配项的裸值，保存必 400「备份日期必须在 1-7 之间」。
-watch(() => autoBackupForm.value.frequency, (frequency) => {
-  const high = frequency === 'weekly' ? 7 : 28
-  autoBackupForm.value.day = Math.min(Math.max(1, autoBackupForm.value.day), high)
-})
+// 计划与备份范围交给共用表单（BackupPlanForm）：频率切换时的日期收敛在表单内完成。
+const autoBackupForm = ref<BackupPlan>({ enabled: false, frequency: 'daily', time: '03:00', day: 1, keep: 7 })
 const autoBackupSections = ref<string[]>(BACKUP_SECTIONS.map((s) => s.key))
 const autoBackupRows = ref<AutoBackupRow[]>([])
 // 立即备份只认最近一次成功读取/保存的服务端范围；未保存表单编辑不参与门控。
@@ -953,11 +876,6 @@ const onAutoBackupOpened = (): void => {
   void fetchAutoBackup()
 }
 
-const toggleAutoBackupSection = (key: string): void => {
-  autoBackupSections.value = autoBackupSections.value.includes(key)
-    ? autoBackupSections.value.filter((k) => k !== key)
-    : [...autoBackupSections.value, key]
-}
 
 const saveAutoBackupSettings = async (): Promise<boolean> => {
   // 函数级纵深防御——角色/节点模式在弹框打开期间变化时不得仍发请求
@@ -1037,20 +955,41 @@ const runAutoBackupNow = async (): Promise<void> => {
   }
 }
 
-// 备份大小：零值占位 '-'，格式化走 formatBytes 单一事实源
-const formatBackupSize = (bytes: number): string => (!bytes || bytes <= 0 ? '-' : formatBytes(bytes))
-
-// 内容列只显备份范围；hover 明细=各表行数摘要+触发方式（2026-09-21 用户裁定）
+// hover 明细=各表行数摘要+触发方式（2026-09-21 用户裁定）
 const autoBackupScopeText = (row: AutoBackupRow): string => {
   // 范围损坏 ≠ 范围为空：行内 sections 列解析失败时显示「-」会被读成「不含任何
   // 分类的备份」而放弃一次内容完整的还原（还原按包内 sections 走，不读该列）。
   if (row.sections_error) return t('app.settings.basic.autoBackup.scopeBroken')
-  const labels = normalizeBackupSectionKeys(row.sections || []).map((k) => BACKUP_SECTIONS.find((s) => s.key === k)?.label || k)
+  const labels = backupSectionLabels(row.sections || [])
   return labels.length > 0 ? listJoin(labels) : '-'
 }
 const autoBackupDetailTip = (row: AutoBackupRow): string => {
   const trigger = row.trigger_type === 'manual' ? t('app.settings.basic.autoBackup.triggerManual') : t('app.settings.basic.autoBackup.triggerScheduled')
   return row.message ? parenNote(row.message, trigger) : parenNote(autoBackupScopeText(row), trigger)
+}
+// 历史表与云端页签共用（BackupHistoryTable）：本地行映射成视图行，动作仍按原始行执行。
+const autoBackupHistoryRows = computed<BackupHistoryRow[]>(() => autoBackupRows.value.map((row) => ({
+  id: row.id,
+  createdAt: row.created_at,
+  appVersion: row.app_version,
+  status: row.status,
+  sections: row.sections || [],
+  sectionsError: Boolean(row.sections_error),
+  sizeBytes: row.size_bytes,
+  detailTip: autoBackupDetailTip(row),
+})))
+const autoBackupRowOf = (view: BackupHistoryRow): AutoBackupRow | undefined => autoBackupRows.value.find((row) => row.id === view.id)
+const onHistoryDownload = (view: BackupHistoryRow): void => {
+  const row = autoBackupRowOf(view)
+  if (row) void downloadAutoBackup(row)
+}
+const onHistoryRestore = (view: BackupHistoryRow): void => {
+  const row = autoBackupRowOf(view)
+  if (row) restoreAutoBackup(row)
+}
+const onHistoryDelete = (view: BackupHistoryRow): void => {
+  const row = autoBackupRowOf(view)
+  if (row) void deleteAutoBackup(row)
 }
 
 const downloadAutoBackup = async (row: AutoBackupRow): Promise<void> => {
@@ -2210,25 +2149,6 @@ const handleSave = async () => {
   .basic-settings-upgrade-card { grid-area: upgrade; }
   .basic-settings-maintenance-card { grid-area: maintenance; }
 }
-.section-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.section-chip {
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 0;
-  background: var(--el-fill-color-blank);
-  color: var(--el-text-color-regular);
-  font-size: 12.5px;
-  padding: 4px 16px;
-  cursor: pointer;
-  transition: all .15s ease;
-}
-.section-chip:hover { border-color: var(--el-color-primary-light-5); }
-.section-chip.is-active {
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
-  font-weight: 500;
-}
-.section-chip.is-disabled { cursor: not-allowed; opacity: .5; }
 /* 全选/全不选与告警条之间留出间距;chips 单行不换行(弹框 720px) */
 .backup-dialog-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 8px; margin-bottom: 16px; }
 .backup-dialog .section-chips { flex-wrap: wrap; }
@@ -2258,8 +2178,6 @@ const handleSave = async () => {
 .info-item > .backup-actions { grid-column: 2 / 4; justify-content: flex-start; }
 .backup-tip { display: block; margin-top: 8px; line-height: 1.5; }
 /* .log-toolbar / .log-viewer 已收敛 main.css（DS-LG 单源）。 */
-/* 间距单源（§27.33）：容器已有 gap，行内说明不再叠 margin-left。 */
-.auto-backup-chips-actions > .form-hint-inline { margin-left: 0; }
 
 .mfa-scope-items {
   font-size: 12px;
@@ -2276,12 +2194,7 @@ const handleSave = async () => {
   color: var(--el-color-info);
 }
 
-/* 自动备份弹框 */
-.auto-backup-form { padding: 4px 0; }
-.auto-backup-form :deep(.el-form-item) { margin-bottom: 16px; }
-.auto-backup-chips { flex-wrap: wrap; }
-/* 全选/全不选与提示换行置于分类选项下方,左对齐(el-form-item__content 为
- * flex 行,flex-basis:100% 强制换行;2026-09-19 用户样式裁定) */
+/* 自动备份弹框（计划表单与历史表的样式在共用组件内） */
 .auto-backup-list-section { margin-top: 16px; }
 /* 页脚三段：辅助动作（立即备份）靠左，取消/保存靠右（§26-3） */
 .auto-backup-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -2289,12 +2202,6 @@ const handleSave = async () => {
 .auto-backup-footer__secondary .el-button + .el-button { margin-left: 0; }
 .auto-backup-footer > .el-button:first-child { margin-right: auto; }
 .auto-backup-footer .el-button + .el-button { margin-left: 0; }
-.auto-backup-chips-actions { flex-basis: 100%; display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.auto-backup-chips-actions .el-button + .el-button { margin-left: 0; }
-/* 内容列只显范围标签，单行不换行（明细在 hover tooltip，2026-09-21 用户裁定） */
-.auto-backup-scope-text { white-space: nowrap; }
-.auto-backup-scope-text.is-warning { color: var(--el-color-warning); }
-.auto-backup-list { min-height: 80px; }
 /* 截断提示与列表的间距（el-alert 默认无底部外边距） */
 .auto-backup-truncated { margin-bottom: 8px; }
 

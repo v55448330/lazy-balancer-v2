@@ -50,10 +50,10 @@ test('DS-IM-9 备份与还原弹框：本地与云端是结构相同的两个页
   const localPane = section(dialog, 'name="local">', 'name="cloud">')
   assert.match(localPane, /<DialogSectionHeader :title="t\('app\.settings\.basic\.autoBackup\.planHeading'\)" \/>/)
   assert.match(localPane, /<section class="auto-backup-list-section">/)
-  for (const marker of ['form.enabled', 'form.interval_hours', 'form.keep', 'backups', 'runNow', 'showRecoveryKey', 'recoveryKeyValue', 'openCloudRestore', 'openDownload', 'CloudRestoreDialog']) {
+  for (const marker of ['v-model:plan="form"', 'formSections', 'backups', 'runNow', 'showRecoveryKey', 'recoveryKeyValue', 'openCloudRestore', 'openDownload', 'deleteBackup', 'CloudRestoreDialog']) {
     assert.ok(cloud.includes(marker), `云备份页签组件缺 ${marker}`)
   }
-  assert.match(cloud, /<DialogSectionHeader :title="t\('app\.settings\.cloudBackup\.scheduleHeading'\)" \/>/)
+  assert.match(cloud, /<DialogSectionHeader :title="t\('app\.settings\.basic\.autoBackup\.planHeading'\)" \/>/)
   assert.match(cloud, /<section class="cloud-backup-list-section">/)
   assert.match(cloud, /normalizeCloudBackupStatus\(data\)/, '页签必须消费嵌套 state 的统一归一函数')
   // 页签挂载即读一次；卸载后在途响应不得落地。
@@ -81,7 +81,8 @@ test('DS-IM-9 备份与还原弹框：本地与云端是结构相同的两个页
   assert.match(footer, /@click="cloudBackupPanel\?\.runNow\(\)"/)
   assert.match(footer, /@click="cloudBackupPanel\?\.showRecoveryKey\(\)"/)
   assert.match(footer, /@click="cloudBackupPanel\?\.saveSettings\(\)"/)
-  assert.equal((footer.match(/:disabled="cloudBackupPanel\?\.blocked"/g) ?? []).length, 3, '云端页脚的立即备份 / 恢复密钥 / 保存三个动作共用同一禁用态（关闭不受限）')
+  assert.equal((footer.match(/:disabled="cloudBackupPanel\?\.blocked"/g) ?? []).length, 2, '云端页脚的立即备份 / 恢复密钥共用同一禁用态（关闭不受限）')
+  assert.equal((footer.match(/:disabled="cloudBackupPanel\?\.saveDisabled"/g) ?? []).length, 1, '保存另需备份范围至少选一类（与本地页签同口径）')
   // 判别自检：把云备份做回配置备份行的第四个按钮必须判红。
   assert.match('<div><el-button @click="openCloudBackupDialog">{{ t(\'app.settings.cloudBackup.card\') }}</el-button></div>', /cloudBackup\.card|openCloudBackupDialog/)
 })
@@ -117,17 +118,36 @@ test('还原入口打开导入弹框（服务器备份），失败行不显示�
   assert.match(restore, /triggerImport\(row\)/, '还原=打开导入弹框，数据源是该行服务器备份')
   assert.doesNotMatch(restore, /ElMessageBox|autoBackupScopeText|restoreConfirm/, '不再有单独的还原确认框')
   // 属性序与字面空隙不是契约（格式工具栏/换行重排即批量假红）：按「标签 + 属性集」
-  // 判定，按钮身份由 @click 处理器认领。
-  const downloads = openTags(page, 'el-button').filter((tag) => tag.includes('@click="downloadAutoBackup('))
+  // 判定，按钮身份由 @click 处理器认领。下载按钮在共用历史表 BackupHistoryTable 内。
+  const table = code('src/components/settings/BackupHistoryTable.vue')
+  const downloads = openTags(table, 'el-button').filter((tag) => tag.includes("@click=\"emit('download'"))
   assert.equal(downloads.length, 1, '备份行的下载按钮必须唯一')
   const [download] = downloads
-  assert.match(download, /\bv-if="row\.status === 'success'"/, '只有成功行显示下载')
+  assert.match(download, /\bv-if="asRow\(row\)\.status === 'success'"/, '只有成功行显示下载')
   assert.match(download, /(?:^|\s)link(?=\s|\/?>)/, 'link 形态按钮')
   assert.match(download, /\btype="primary"/)
   assert.match(download, /\bsize="small"/)
-  assert.match(download, /:disabled="autoBackupActionBusy"/, '执行中必须禁用')
-  assert.match(elementSlice(page, page.indexOf(download), 'el-button'), />\{\{ t\('app\.settings\.basic\.autoBackup\.download'\) \}\}<\/el-button>/, '按钮文案(调用点钉键)')
+  assert.match(download, /:disabled="busy"/, '执行中必须禁用')
+  assert.match(elementSlice(table, table.indexOf(download), 'el-button'), />\{\{ t\('app\.settings\.basic\.autoBackup\.download'\) \}\}<\/el-button>/, '按钮文案(调用点钉键)')
   assert.ok(code('src/locales/zh/settings.ts').includes('"download": "下载"'), 'zh 母本须保留「下载」原文')
+})
+
+test('DS-IM-11 本地与云端页签共用同一份计划表单与历史表，云端只多恢复密钥、节点列与取回', () => {
+  const dialog = section(page, '<el-tabs v-model="backupTab" class="backup-tabs">', '</el-tabs>')
+  const localPane = section(dialog, 'name="local">', 'name="cloud">')
+  assert.match(localPane, /<BackupPlanForm v-model:plan="autoBackupForm" v-model:sections="autoBackupSections" \/>/)
+  assert.match(localPane, /<BackupHistoryTable[\s\S]*?:rows="autoBackupHistoryRows"[\s\S]*?@delete="onHistoryDelete"/)
+  assert.doesNotMatch(localPane, /<el-form[\s\S]*?v-model="autoBackupForm/, '本地页签不再内联第二份计划表单')
+  assert.doesNotMatch(localPane, /<el-table/, '本地页签不再内联第二份历史表')
+  assert.match(cloud, /<BackupPlanForm[\s\S]*?v-model:plan="form"[\s\S]*?v-model:sections="formSections"/)
+  assert.match(cloud, /<BackupHistoryTable[\s\S]*?:rows="historyRows"[\s\S]*?show-node/)
+  // 两个页签的动作集合相同：下载 / 还原 / 删除。
+  for (const action of ['download', 'restore', 'delete']) assert.match(cloud, new RegExp(`@${action}="`), `云端历史缺 ${action} 动作`)
+  assert.doesNotMatch(cloud, /interval_hours|intervalLabel|CLOUD_BACKUP_INTERVALS|CLOUD_BACKUP_KEEP/, '云端不再有第二套间隔 / 份数下拉')
+  assert.match(cloud, /request\.put\('\/settings\/cloud-backup', \{ \.\.\.form\.value, sections: formSections\.value \}\)/, '云端保存的是与本地同组的计划字段')
+  assert.match(cloud, /request\.delete\(`\/settings\/cloud-backup\/\$\{encodeURIComponent\(item\.backup_id\)\}`\)/, '删除经节点接口转发到云端')
+  // 判别自检：旧的「间隔下拉 + 独立云端表单」写法必须被同一判据判红。
+  assert.match('form.interval_hours CLOUD_BACKUP_KEEP', /interval_hours|CLOUD_BACKUP_KEEP/)
 })
 
 test('备份历史截断披露：backups_truncated 显式 true 才提示，打开弹框复位', () => {
@@ -288,8 +308,11 @@ test('导出/自动备份默认全选四分类，恢复路径必经归一', () =
   // 恢复路径两处消费归一：自动备份设置载入 + 历史备份行分类标签
   const loadBlock = section(page, 'const loadedSections', 'autoBackupSavedSections.value = [...loadedSections]')
   assert.match(loadBlock, /normalizeBackupSectionKeys\(d\.sections\)/)
-  const labelBlock = section(page, 'const labels = normalizeBackupSectionKeys', '.map((k) => BACKUP_SECTIONS.find')
-  assert.match(labelBlock, /row\.sections \|\| \[\]/)
+  // 历史行分类标签：宿主的悬停明细与共用历史表的内容列都经 utils/backupSections 的同一映射。
+  const labelBlock = section(page, 'const autoBackupScopeText', 'const autoBackupDetailTip')
+  assert.match(labelBlock, /backupSectionLabels\(row\.sections \|\| \[\]\)/)
+  assert.match(code('src/utils/backupSections.ts'), /export function backupSectionLabels\(sections: readonly string\[\]\): string\[\] \{\s*return normalizeBackupSectionKeys/)
+  assert.match(code('src/components/settings/BackupHistoryTable.vue'), /const labels = backupSectionLabels\(row\.sections\)/)
 })
 
 // 纯 JSON（v3）的体内 sections 参与校验和：分类选择必须经 ?sections= query，
@@ -430,5 +453,11 @@ test('自动备份范围损坏显性化：sections_error 非空时不得显示�
   assert.match(scope, /row\.sections_error/, '范围渲染必须消费 sections_error')
   assert.match(scope, /t\('app\.settings\.basic\.autoBackup\.scopeBroken'\)/, '损坏必须显式提示，不得渲染成空范围')
   assert.ok(code('src/locales/zh/settings.ts').includes('"scopeBroken": "范围损坏（见日志）"'), 'zh 母本须保留「范围损坏」原文')
-  assert.match(page, /is-warning/, '损坏态必须按 warning 着色')
+  // 损坏态的着色在共用历史表：内容列按 sectionsError 挂 warning 态。
+  const table = code('src/components/settings/BackupHistoryTable.vue')
+  const tableScope = section(table, 'const scopeText', 'const formatSize')
+  assert.match(tableScope, /row\.sectionsError/, '共用历史表必须消费损坏位')
+  assert.match(tableScope, /t\('app\.settings\.basic\.autoBackup\.scopeBroken'\)/, '共用历史表损坏必须显式提示')
+  assert.match(table, /backup-history-scope-text" :class="\{ 'is-warning': asRow\(row\)\.sectionsError \}"/, '损坏态必须按 warning 着色')
+  assert.match(page, /sectionsError: Boolean\(row\.sections_error\)/, '宿主必须把后端损坏位映射进视图行')
 })

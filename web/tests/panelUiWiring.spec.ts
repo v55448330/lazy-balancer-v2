@@ -389,7 +389,9 @@ test('BasicSettings 两处 radio 行回归 el-form-item（自管标签行族已�
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.match(text, /<el-form-item :label="t\('app\.settings\.basic\.tls\.source'\)"( for="[^"]*")?>/)
   assert.ok(code('src/locales/zh/settings.ts').includes('"source": "证书来源"'), '证书来源标签原文必须在 zh 母本词条中')
-  assert.match(text, /<el-form-item :label="t\('app\.settings\.basic\.autoBackup\.frequency'\)"( for="[^"]*")?>/)
+  // 备份频率行随共用的备份计划表单（BackupPlanForm）承载，本地与云端两个页签同一份。
+  // 表单被两个页签复用，label 的 for 指向按实例生成的锚点 id（:for）。
+  assert.match(code('src/components/settings/BackupPlanForm.vue'), /<el-form-item :label="t\('app\.settings\.basic\.autoBackup\.frequency'\)"(?: :?for="[^"]*")?>/)
   assert.ok(code('src/locales/zh/settings.ts').includes('"frequency": "频率"'), '频率标签原文必须在 zh 母本词条中')
 })
 

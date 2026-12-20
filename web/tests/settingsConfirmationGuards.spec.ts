@@ -9,7 +9,7 @@ test('导出弹框是唯一确认面，确认导出后直接开始下载', () =>
   const dialog = section(source, '<el-dialog v-model="exportDialogVisible"', '</el-dialog>')
   assert.match(dialog, /app\.settings\.basic\.export\.packageNote/)
   assert.match(dialog, /app\.settings\.basic\.export\.confirmExport/)
-  const body = section(source, 'const exportBackup = async', 'const AUTO_BACKUP_WEEKDAYS')
+  const body = section(source, 'const exportBackup = async', 'interface AutoBackupRow {')
   assert.doesNotMatch(body, /ElMessageBox\.confirm\(/, '弹框主按钮已经确认，不得再弹同义确认')
   assert.ok(body.indexOf('exporting.value = true') < body.indexOf("request.get<Blob>('/config/export'"), '确认后直接进入导出在途态')
 })

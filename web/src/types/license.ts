@@ -209,8 +209,13 @@ export interface CloudBackupSettingsResponse {
   /** 授权态（顶层冗余；false = 云备份不可用，界面按专业版提示处理）。 */
   licensed?: boolean
   enabled: boolean
-  interval_hours: number
+  /** 计划与本地自动备份同一组字段（两个页签共用一份表单）。 */
+  frequency: string
+  time: string
+  day: number
   keep: number
+  /** 备份范围的分类键；缺省 = 全部分区。 */
+  sections?: string[]
   /** 后端原始运行态；normalizeCloudBackupStatus 展开给弹框。 */
   state?: {
     last_run_at?: string

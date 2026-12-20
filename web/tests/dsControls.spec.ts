@@ -44,7 +44,8 @@ const NATIVE_BUTTON_WHITELIST: Record<string, number> = {
   'src/views/notifications/NotificationCenter.vue': 2,
   'src/components/RuleFlowDialog.vue': 1,
   'src/views/security/SecurityEvents.vue': 1,
-  'src/views/settings/BasicSettings.vue': 2,
+  'src/views/settings/BasicSettings.vue': 1,
+  'src/components/settings/BackupPlanForm.vue': 1,
   'src/components/settings/RestoreFlowDialog.vue': 1,
   'src/views/security/SecurityPolicies.vue': 1,
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code, section } from './_helpers.ts'
+import { code, member, section } from './_helpers.ts'
 import zhRestore from '../src/locales/zh/restore.ts'
 import enRestore from '../src/locales/en/restore.ts'
 
@@ -20,7 +20,9 @@ test('旧云恢复内联表单退场：云备份管理只打开共享还原流�
     assert.ok(!management.includes(oldInline), `云备份管理弹框不得保留旧内联恢复实现：${oldInline}`)
   }
   assert.match(cloud, /<CloudRestoreDialog\b/)
-  assert.match(cloud, /@click="openCloudRestore\(row as CloudBackupItem\)"/, '历史行只负责选择备份并打开共享流程')
+  assert.match(cloud, /<BackupHistoryTable[\s\S]*?@restore="openCloudRestore"/, '历史行只负责选择备份并打开共享流程（历史表与本地页签共用）')
+  const open = member(cloud, 'const openCloudRestore = ')
+  assert.match(open, /const item = itemOf\(view\)[\s\S]*?restoreBackup\.value = item[\s\S]*?restoreVisible\.value = true/, '打开共享流程前按视图行找回云端备份')
 
   const restore = code('src/components/settings/CloudRestoreDialog.vue')
   assert.match(restore, /<RestoreFlowDialog\b/)

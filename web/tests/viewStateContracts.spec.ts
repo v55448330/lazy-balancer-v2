@@ -83,10 +83,11 @@ test('时区下拉：常用目录 ∪ 当前值，支持自定义 IANA 名', () 
 })
 
 test('自动备份频率切换把日期夹回该频率上界', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
-  const watcher = section(page, "watch(() => autoBackupForm.value.frequency", 'const autoBackupSections')
+  // 日期收敛在共用的备份计划表单内完成（本地与云端两个页签同一份）。
+  const page = code('src/components/settings/BackupPlanForm.vue')
+  const watcher = section(page, "watch(() => plan.value.frequency", '})')
   assert.match(watcher, /frequency === 'weekly' \? 7 : 28/)
-  assert.match(watcher, /Math\.min\(Math\.max\(1, autoBackupForm\.value\.day\), high\)/)
+  assert.match(watcher, /Math\.min\(Math\.max\(1, plan\.value\.day\), high\)/)
 })
 
 test('受信代理关闭态：不做行内校验、不提示存量错误（保存由后端把三字段归一为空数组）', () => {

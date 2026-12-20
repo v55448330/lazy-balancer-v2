@@ -68,7 +68,7 @@ test('threat screen display normalization is submitted only after an actual edit
 test('backup export filenames use the configured timezone rather than UTC', () => {
   const page = basic()
   assert.match(page, /formatDateShort/)
-  const exportBackup = section(page, 'const exportBackup = async', 'const AUTO_BACKUP_WEEKDAYS')
+  const exportBackup = section(page, 'const exportBackup = async', 'interface AutoBackupRow {')
   assert.match(exportBackup, /formatDateShort\(new Date\(\)\)/)
   assert.doesNotMatch(exportBackup, /toISOString\(\)/)
 })

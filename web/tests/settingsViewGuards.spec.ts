@@ -57,10 +57,17 @@ test('B 备份行还原/删除有在途门（占位先于打开弹框/确认、�
   assert.ok(occupyAt > 0 && confirmAt > occupyAt, '删除同样占位先于确认（首次确认不得先于占位）')
   assert.match(del, /finally \{\s*deletingBackupId\.value = null/)
 
-  assert.match(page, /:loading="restoringBackupId === row\.id"/, '还原按钮须呈在途态')
-  assert.match(page, /:loading="deletingBackupId === row\.id"/, '删除按钮须呈在途态')
-  assert.match(page, /:disabled="autoBackupActionBusy \|\| backupDisabled" @click="restoreAutoBackup\(row(?: as [A-Za-z]+)?\)"/)
-  assert.match(page, /:disabled="autoBackupActionBusy \|\| backupDisabled" @click="deleteAutoBackup\(row(?: as [A-Za-z]+)?\)"/)
+  // 按钮在共用历史表（BackupHistoryTable）：在途态与禁用态由宿主经 props 下发，动作经事件回到上面的两个函数。
+  const table = code('src/components/settings/BackupHistoryTable.vue')
+  assert.match(table, /:loading="restoringId === asRow\(row\)\.id"/, '还原按钮须呈在途态')
+  assert.match(table, /:loading="deletingId === asRow\(row\)\.id"/, '删除按钮须呈在途态')
+  assert.match(table, /:disabled="busy \|\| disabled" @click="emit\('restore'/)
+  assert.match(table, /:disabled="busy \|\| disabled" @click="emit\('delete'/)
+  assert.match(page, /<BackupHistoryTable[\s\S]*?:busy="autoBackupActionBusy"[\s\S]*?:disabled="backupDisabled"[\s\S]*?:restoring-id="restoringBackupId"[\s\S]*?:deleting-id="deletingBackupId"[\s\S]*?@restore="onHistoryRestore"[\s\S]*?@delete="onHistoryDelete"/)
+  const onRestore = member(page, 'const onHistoryRestore = ')
+  assert.match(onRestore, /restoreAutoBackup\(row\)/)
+  const onDelete = member(page, 'const onHistoryDelete = ')
+  assert.match(onDelete, /deleteAutoBackup\(row\)/)
 })
 
 test('C 管理面板证书解析失败在弹框内常驻可见，重选文件即清除', () => {

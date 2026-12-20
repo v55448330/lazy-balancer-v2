@@ -707,6 +707,26 @@ body {
 .settings-grid > .el-form-item:has(:is(.el-table, textarea, .code-editor, .format-field, .trusted-inline-row)) {
   grid-column: 1 / -1;
 }
+/* 备份范围分类选项（导出弹框与共用的备份计划表单 BackupPlanForm 同一样式单源）。 */
+.section-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.section-chip {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 0;
+  background: var(--el-fill-color-blank);
+  color: var(--el-text-color-regular);
+  font-size: 12.5px;
+  padding: 4px 16px;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+.section-chip:hover { border-color: var(--el-color-primary-light-5); }
+.section-chip.is-active {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-weight: 500;
+}
+.section-chip.is-disabled { cursor: not-allowed; opacity: .5; }
 /* 弹框内的分区分隔线（唯一来源）。只用于「功能区域之间」；字段与其说明之间仍禁用横线。
  * 策略向导各步骤不使用分隔线（2026-12-20 用户裁定）：分区靠分区标题与标题上间距分界。 */
 .dlg-region-divider {

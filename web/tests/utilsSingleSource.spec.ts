@@ -175,7 +175,7 @@ test('字节格式化不得再有第二份实现（api.ts / ingestionHealth 只�
   for (const file of [
     'src/components/LogStorageBar.vue',
     'src/views/Dashboard.vue',
-    'src/views/settings/BasicSettings.vue',
+    'src/components/settings/BackupHistoryTable.vue',
     'src/views/security/SecurityRules.vue',
     'src/views/security/SecurityBlockPages.vue',
   ]) {

@@ -30,7 +30,7 @@ const LIGHT_EFFECT_WHITELIST: Record<string, string> = {
   'src/views/security/SecurityRules.vue': '库健康汇总标签组（卡头统计）',
   'src/views/security/SecurityEvents.vue': '事件动作汇总徽标',
   'src/views/settings/AccessStatsCards.vue': '统计卡徽标',
-  'src/views/settings/BasicSettings.vue': '节点模式汇总徽标',
+  'src/components/settings/BackupHistoryTable.vue': '备份历史状态徽标（本地与云端两个页签共用）',
   'src/views/Users.vue': '角色汇总徽标',
 }
 

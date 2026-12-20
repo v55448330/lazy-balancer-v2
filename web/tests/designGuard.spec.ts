@@ -267,7 +267,8 @@ test('设计守卫：全站直角——登录卡片 / SSO 按钮 / 侧栏菜单�
   assert.match(ruleBody('src/components/layout/AppLayout.vue', /\.layout-menu :deep\(\.el-menu-item\),\s*\.layout-menu :deep\(\.el-sub-menu__title\)/), /border-radius:\s*0;/, '侧栏菜单项必须直角')
   assert.match(ruleBody('src/components/layout/AppLayout.vue', /\.layout-menu :deep\(\.el-sub-menu \.el-menu-item\)/), /border-radius:\s*0;/, '侧栏子菜单项必须直角')
   assert.match(ruleBody('src/components/layout/AppLayout.vue', /\.node-tag/), /border-radius:\s*0;/, '节点标签必须直角')
-  assert.match(ruleBody('src/views/settings/BasicSettings.vue', /\.section-chip/), /border-radius:\s*0;/, '备份分类标签必须直角')
+  // 备份分类标签的样式随共用的备份计划表单收敛到 main.css 单源（导出弹框与两个页签共用）。
+  assert.match(ruleBody('src/styles/main.css', /\.section-chip/), /border-radius:\s*0;/, '备份分类标签必须直角')
   assert.match(ruleBody('src/components/settings/RestoreFlowDialog.vue', /\.import-summary-chip/), /border-radius:\s*0;/, '导入摘要标签必须直角')
   assert.match(ruleBody('src/components/settings/RestoreFlowDialog.vue', /\.import-sections/), /border-radius:\s*0;/, '导入分组框必须直角')
   assert.match(ruleBody('src/views/Dashboard.vue', /\.status-code/), /border-radius:\s*0;/, '仪表盘状态码标签必须直角')
