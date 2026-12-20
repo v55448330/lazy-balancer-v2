@@ -1128,24 +1128,29 @@ export default {
         "licenseNote": "专业版授权在到期时间前保持有效。需要续期或更新 Lazy 威胁库时，请重新开启云服务，或导入离线授权包。",
         "items": {
           "connection": "云端连接",
-          "connectionEffect": "停止心跳与远程指令",
+          "connectionEffect": "关闭后将断开心跳与远程指令",
           "lazyLibrary": "Lazy 威胁库",
-          "lazyLibraryEffect": "停止更新，已安装的规则库与地址库不再生效；内容保留，重新开启后恢复",
+          "lazyLibraryEffect": "关闭后将停止更新，已安装的规则库与地址库不再生效；内容保留，重新开启后恢复",
           "cloudBackup": "云备份",
-          "cloudBackupEffect": "关闭自动云备份与云端恢复；本地备份不受影响",
+          "cloudBackupEffect": "关闭后将停止自动云备份与云端恢复；本地备份不受影响",
           "crowd": "威胁数据共享",
-          "crowdEffect": "停止向云端上报拦截观测",
+          "crowdEffect": "关闭后将停止上报拦截观测",
           "reports": "上报与检查",
-          "reportsEffect": "停止规则命中统计上报与新版本检查，在线升级不可用"
+          "reportsEffect": "关闭后将停止规则命中统计上报与新版本检查，在线升级不可用"
         },
         "states": {
-          "on": "已开启，将关闭",
+          "on": "已开启",
           "off": "未开启",
-          "connected": "已连接，将断开",
+          "connected": "已连接",
           "disconnected": "未连接",
-          "installed": "已安装，将停止生效",
+          "installed": "已安装",
           "notInstalled": "未安装",
-          "running": "运行中，将停止"
+          "running": "运行中"
+        },
+        "idleEffects": {
+          "off": "当前未开启，不受影响",
+          "disconnected": "当前未连接，不受影响",
+          "notInstalled": "当前未安装，不受影响"
         }
       },
       "appUpgrade": {

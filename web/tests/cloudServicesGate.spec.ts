@@ -11,6 +11,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { code, section } from './_helpers.ts'
+import zhSettings from '../src/locales/zh/settings.ts'
+import enSettings from '../src/locales/en/settings.ts'
 
 test('DS-DG-17：关闭云服务先经影响确认弹框，弹框只发确认事件、不写开关', () => {
   const dialog = code('src/components/settings/CloudServiceOffDialog.vue')
@@ -33,6 +35,22 @@ test('DS-DG-17：关闭云服务先经影响确认弹框，弹框只发确认事
   const confirm = section(host, 'const confirmCloudOff = ', 'const cloudOffItems = computed')
   assert.match(confirm, /await persistCloudOptIn\(false\)[\s\S]*cloudOffVisible\.value = false/)
   assert.match(host, /<CloudServiceOffDialog[\s\S]*:items="cloudOffItems"[\s\S]*@confirm="confirmCloudOff"/)
+
+  // 2026-12-20 用户裁定（DS-DG-20）：状态标签只放状态词，后果说明以「关闭后将…」开头；
+  // 此刻未在用的项说明「当前…，不受影响」，不对没开的功能说「关闭后将…」。
+  const cloudOff = zhSettings.app.settings.cloudOff
+  for (const state of Object.values(cloudOff.states)) assert.doesNotMatch(state, /，|将/, `状态词只表示状态：${state}`)
+  for (const effect of [cloudOff.items.connectionEffect, cloudOff.items.lazyLibraryEffect, cloudOff.items.cloudBackupEffect, cloudOff.items.crowdEffect, cloudOff.items.reportsEffect]) {
+    assert.match(effect, /^关闭后将/, `后果说明写明是关闭之后：${effect}`)
+  }
+  const idleKeys = ['disconnected', 'notInstalled', 'off']
+  assert.deepEqual(Object.keys(cloudOff.idleEffects).sort(), idleKeys, '未在用项的说明齐备')
+  assert.deepEqual(Object.keys(enSettings.app.settings.cloudOff.idleEffects).sort(), idleKeys, '中英成对')
+  const items = section(host, 'const cloudOffItems = computed', 'const confirmCloudConsent')
+  assert.match(items, /effect: active \? effect : idleEffect/, '未在用的项显示「当前…，不受影响」')
+
+  // 判别自检：状态标签带「将断开」的旧写法必须被同一判据判红。
+  assert.match('已连接，将断开', /，|将/)
 
   // 判别自检：把关闭改回「直接写开关」必须被同一判据判红。
   const directWrite = setOptIn.replace('cloudOffVisible.value = true', 'await persistCloudOptIn(false)')

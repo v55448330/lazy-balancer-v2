@@ -1128,24 +1128,29 @@ export default {
         "licenseNote": "The professional license stays valid until it expires. To renew or update the Lazy threat library later, turn cloud services back on or import an offline license package.",
         "items": {
           "connection": "Cloud connection",
-          "connectionEffect": "Heartbeats and remote commands stop",
+          "connectionEffect": "Turning cloud services off disconnects heartbeats and remote commands",
           "lazyLibrary": "Lazy threat library",
-          "lazyLibraryEffect": "Updates stop and the installed rule and address libraries stop taking effect; content is kept and returns once cloud services are back on",
+          "lazyLibraryEffect": "Turning it off stops updates; the installed rule and address libraries stop taking effect. Content is kept and returns once cloud services are back on",
           "cloudBackup": "Cloud backup",
-          "cloudBackupEffect": "Scheduled cloud backups and cloud restore turn off; local backups are not affected",
+          "cloudBackupEffect": "Turning it off stops scheduled cloud backups and cloud restore; local backups are not affected",
           "crowd": "Threat data sharing",
-          "crowdEffect": "Blocked-attack observations are no longer reported",
+          "crowdEffect": "Turning it off stops reporting blocked-attack observations",
           "reports": "Statistics and version checks",
-          "reportsEffect": "Rule hit statistics and new-version checks stop; online upgrade is unavailable"
+          "reportsEffect": "Turning it off stops rule hit statistics and new-version checks; online upgrade is unavailable"
         },
         "states": {
-          "on": "On, will turn off",
+          "on": "On",
           "off": "Off",
-          "connected": "Connected, will disconnect",
+          "connected": "Connected",
           "disconnected": "Not connected",
-          "installed": "Installed, will stop taking effect",
+          "installed": "Installed",
           "notInstalled": "Not installed",
-          "running": "Running, will stop"
+          "running": "Running"
+        },
+        "idleEffects": {
+          "off": "Currently off; not affected",
+          "disconnected": "Currently not connected; not affected",
+          "notInstalled": "Currently not installed; not affected"
         }
       },
       "appUpgrade": {

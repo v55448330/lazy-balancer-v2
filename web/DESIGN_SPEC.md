@@ -1321,6 +1321,7 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
   域名列吃掉剩余宽的 **≥60%**。
 - **DS-DG-8 分区分隔线单源**：弹框/步骤内的功能区域之间用 `.dlg-region-divider`
   （1px `--border`、`margin: 20px 0`），字段与其说明之间**禁止**横线。
+  向导步骤内不再使用分隔线（2026-12-20 用户裁定，§27.55 DS-DG-19 取代本条在步骤内的适用）。
 - **DS-NS-7 说明左缘归属（复核）**：字段级说明=控件左缘；分区级说明块=分区标题左缘；
   步骤顶说明要么成为步骤/字段说明（DS-NS-1/2），**不得**孤立悬挂在标题与表单之间。
   ~~`FormNote block wide` 取消 70ch 上限（用满剩余宽，min 240）~~ → **§27.32 取代**：
@@ -1374,7 +1375,7 @@ CDP 判据：每个弹框 `body.scrollWidth ≤ clientWidth+1`，并逐个列出
 | 条款 | 实现 | 守卫 |
 |---|---|---|
 | DS-TB-23 | `utils/autoColumnWidth.ts` + Rules 时间列 `:width`，域名最小宽随档位（单源 `utils/rulesTableLayout.ts`） | `dsTable`（TB-22 允许内容自适应绑定）、`rulesTableLayout`（弹性列最小宽之比 ≥ 8:5）、`check:layout` TB-23（基准取自单源；剩余宽 <24 不判） |
-| DS-DG-8 | `.dlg-region-divider`（main.css 单源）；CC 步两条 | `check:layout` DG（弹框几何）+ 静态类名断言（ccRateWording） |
+| DS-DG-8 | `.dlg-region-divider`（main.css 单源）；向导步骤内不使用（§27.55 DS-DG-19） | `check:layout` DG（弹框几何）+ `tests/wizardNoDividers.spec.ts` |
 | DS-NS-7 | `FormNote wide`（取消 70ch）；CC 标题/说明对齐控件列；拦截响应说明入字段 | `dsFormScope`（作用域/70ch/筛选定宽）、`ccRateWording`（block wide）、`check:layout` DG-2 |
 | DS-TG-13 | `TakeoverBadge` → `StatusTag`（margin-left 8）；`ProxyTimeoutFields` 行内说明 | `dsCorrections12` COR-4（含 R-1 变异） |
 | DS-TB-24 | main.css 令牌 `--filter-*-w/-min`；页面槽位 | `dsPatterns`/`dsFormScope`、`check:layout` FT-12（1568 单行 / 1280 无孤儿） |
@@ -1696,7 +1697,8 @@ CDP 前后数值见交付报告。
    口径（如 CC 触发条件分区的“四项任一命中”）每个分区最多一条（dialogFormRhythm R2），**放在该分区
    字段之后**、整宽、与标题同左缘。
    - 间距（1920×1080 实测，全站同口径）：分区标题 → 首个控件 8（控件在 32 行内居中再加半行距 4）；
-     控件 → 其下置说明 4；说明 → 下一字段 12（行距）；分区之间分隔线 24 上下。弹框不得再写
+     控件 → 其下置说明 4；说明 → 下一字段 12（行距）；分区之间分隔线 24 上下（向导步骤内已由
+     §27.55 DS-DG-19 取代：不画分隔线，靠分区标题上间距分界）。弹框不得再写
      `.dsh-head + .form-note-block { margin-top: 0 }` 这类把说明贴到标题上的覆写。
    - 「标题即字段名」的单选组（CC 防护模式 / 触发后动作、WAF 模式）：单选组左缘与标题同缘，
      说明落在单选组下方；CC 的两组套无标签 `el-form-item`（内容从行首起、自带行距），可见名称由分区
@@ -2288,3 +2290,10 @@ CDP 前后数值见交付报告。
 - **DS-LIC-5 授权与云服务弹框用标准表单**（2026-12-20 用户裁定）。授权弹框左栏是一个 `el-form label-position="left" label-width="auto"`（授权状态、激活两段共用一列标签，缩进与其它弹框一致）；云服务弹框三段（云服务 / 托管防护服务 / 威胁数据共享）同样是一个标准表单；两处不再用固定 112px 标签列的自绘 `FormRow`。云服务弹框打开即重新读取连接状态，状态为「连接中」时每 5 秒读取一次直到出结果、关闭即停——弹框不得只渲染打开时的那份快照。守卫：`tests/licenseSettings.spec.ts`、`tests/cloudServicesGate.spec.ts`。
 - **DS-BT-11 同一操作行的提示框包裹整行一致**。禁用按钮外包 `el-tooltip` 时会多一层带行盒富余高度的容器（约 1px）；同一操作行（class 含 `actions` 的容器、卡头 `#actions` 插槽）不得混排「包裹的按钮」与「未包裹的按钮」——整行都包或都不包；同一按钮的启用/禁用两态也用同一个包裹（禁用时才出现提示）。守卫：`tests/dsControls.spec.ts`。
 - **DS-UP-1 升级状态行与检查升级的结论口径**。「版本与升级」卡片只有两行：当前版本 + 升级状态；升级状态仅在有事可说时出现（任务在途或已有结果、云端已验证清单提示有新版本），形如「状态标签 · 目标版本 x · 时间」，空闲且无新版本时不占行。检查升级先读官网版本目录；目录读不到时无论云端给出什么结论，提示都必须说明这一点；云端回「无新版本」不按失败报；稳定键从信封 `data.error_key` 读取；云服务关闭时不做签名预检，直接说明在线升级不可用。守卫：`tests/appUpgradePanel.spec.ts`。
+
+## 27.55 授权弹框等宽、向导去分隔线、关闭云服务状态词与共享授权文案（2026-12-20 用户裁定）
+
+- **DS-DG-18 授权弹框两栏等宽**。`license-dialog-layout` 的两栏为 `minmax(280px, 1fr) minmax(0, 1fr)`（取代 `0.85fr : 1.15fr`），与设置页双栏同口径（DS-P-13）；右栏能力目录的说明与状态标签之间不再留大段空白。守卫：`tests/licenseSettings.spec.ts`。
+- **DS-DG-19 策略向导各步骤不画分区分隔线**。本条取代 DS-DG-8 在向导步骤内的适用与 §27.30 COR-7 的「区域之间分隔线」：CC 防护、标准响应头、阶段 1（访问控制 ↔ 区域控制）等所有步骤的分区之间不再放 `.dlg-region-divider` / `.settings-region-divider`，分区靠 `DialogSectionHeader` 与标题上间距（全局 `--form-section-title-gap`）分界；分隔线连上下间距每条约 49px，不再占用弹框高度。`.dlg-region-divider` 仍是弹框分区分隔线的单源，保留给授权弹框等非向导弹框；`.settings-region-divider` 已无消费方，定义删除。「豁免路径」作为「触发后动作」分区的最后一个字段。守卫：`tests/wizardNoDividers.spec.ts`、`tests/dsCorrections12.spec.ts` COR-7。
+- **DS-DG-20 关闭云服务确认弹框：状态标签只放状态词**（补充 DS-DG-17）。标签 = 已连接 / 已安装 / 已开启 / 运行中 / 未开启 / 未连接 / 未安装；「将断开、将停止生效、将关闭、将停止」属于后果，写在该行的行内说明里并以「关闭后将…」开头；此刻未在用的项说明「当前未开启 / 未连接 / 未安装，不受影响」（`cloudOff.idleEffects.*`），不对没开的功能说关闭后果。中英成对。守卫：`tests/cloudServicesGate.spec.ts`。
+- **DS-DG-21 威胁数据共享授权文案口径**（补充 DS-DG-12）。正文六条依次为 你能得到什么 / 只报攻击来源 / 不出本机的内容 / 传输与接收方 / 生效范围 / 随时可关：收益放首位，写法直接、不堆术语、不出现「自愿」「众包」；每条事实以代码为准（上报字段只有来源地址 / 类别 / 规则编号 / 命中次数 / 观测时间；域名、URI、请求头体永不上报；一个来源至少被 3 个节点在 24 小时内都拦到才进入 Lazy 地址库；全程 HTTPS；只报开启之后的拦截；各节点独立确认；不开启不影响本地防护与 Lazy 地址库的使用）。条款事实（字段、接收方、保留、撤回）不变时文本版本号不变。守卫：`tests/crowdConsentDialog.spec.ts`。

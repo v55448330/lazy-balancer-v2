@@ -1329,28 +1329,34 @@ const confirmCloudOff = async (): Promise<void> => {
   }
 }
 
-// 影响清单按 /license 快照计算：只列本节点具备的能力，状态标签说明该项此刻是否在用。
+// 影响清单按 /license 快照计算：只列本节点具备的能力。状态标签只放状态词；后果说明以「关闭后将…」开头，
+// 此刻未在用的项说明「当前未开启 / 未连接 / 未安装，不受影响」。
 const cloudOffItems = computed<CloudOffImpactItem[]>(() => {
   const overview = licenseOverview.value
-  const item = (key: string, name: string, effect: string, active: boolean, activeState: string, idleState: string): CloudOffImpactItem => ({
-    key, name, effect, active, state: active ? activeState : idleState,
+  const item = (key: string, name: string, effect: string, idleEffect: string, active: boolean, activeState: string, idleState: string): CloudOffImpactItem => ({
+    key, name, effect: active ? effect : idleEffect, active, state: active ? activeState : idleState,
   })
+  const idleEffects = {
+    off: t('app.settings.cloudOff.idleEffects.off'),
+    disconnected: t('app.settings.cloudOff.idleEffects.disconnected'),
+    notInstalled: t('app.settings.cloudOff.idleEffects.notInstalled'),
+  }
   const on = t('app.settings.cloudOff.states.on')
   const off = t('app.settings.cloudOff.states.off')
-  const items = [item('connection', t('app.settings.cloudOff.items.connection'), t('app.settings.cloudOff.items.connectionEffect'),
+  const items = [item('connection', t('app.settings.cloudOff.items.connection'), t('app.settings.cloudOff.items.connectionEffect'), idleEffects.disconnected,
     overview.cloud_connection?.connected === true, t('app.settings.cloudOff.states.connected'), t('app.settings.cloudOff.states.disconnected'))]
   if (managedDefenseLicensed.value) {
-    items.push(item('lazyLibrary', t('app.settings.cloudOff.items.lazyLibrary'), t('app.settings.cloudOff.items.lazyLibraryEffect'),
+    items.push(item('lazyLibrary', t('app.settings.cloudOff.items.lazyLibrary'), t('app.settings.cloudOff.items.lazyLibraryEffect'), idleEffects.notInstalled,
       overview.rule_packs.length > 0 || Boolean(overview.ip_feed.synced_at), t('app.settings.cloudOff.states.installed'), t('app.settings.cloudOff.states.notInstalled')))
   }
   if (cloudManagementLicensed.value) {
-    items.push(item('cloudBackup', t('app.settings.cloudOff.items.cloudBackup'), t('app.settings.cloudOff.items.cloudBackupEffect'), overview.cloud_backup_enabled === true, on, off))
+    items.push(item('cloudBackup', t('app.settings.cloudOff.items.cloudBackup'), t('app.settings.cloudOff.items.cloudBackupEffect'), idleEffects.off, overview.cloud_backup_enabled === true, on, off))
   }
   if (isProLicense.value && licenseFeatureEnabled(overview, 'crowd_telemetry')) {
-    items.push(item('crowd', t('app.settings.cloudOff.items.crowd'), t('app.settings.cloudOff.items.crowdEffect'), overview.crowd_telemetry.opt_in, on, off))
+    items.push(item('crowd', t('app.settings.cloudOff.items.crowd'), t('app.settings.cloudOff.items.crowdEffect'), idleEffects.off, overview.crowd_telemetry.opt_in, on, off))
   }
   if (isProLicense.value && (licenseFeatureEnabled(overview, 'commercial_waf') || licenseFeatureEnabled(overview, 'auto_update'))) {
-    items.push(item('reports', t('app.settings.cloudOff.items.reports'), t('app.settings.cloudOff.items.reportsEffect'), true, t('app.settings.cloudOff.states.running'), ''))
+    items.push(item('reports', t('app.settings.cloudOff.items.reports'), t('app.settings.cloudOff.items.reportsEffect'), '', true, t('app.settings.cloudOff.states.running'), ''))
   }
   return items
 })

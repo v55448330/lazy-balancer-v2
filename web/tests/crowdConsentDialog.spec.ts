@@ -2,7 +2,8 @@
 //
 // 1. 主按钮（同意并开启）在勾选前禁用——「不勾选不能开启」是硬门，前端不可能发出
 //    未带同意的 PUT（后端仍以 400 license.crowdConsentRequired 兜底）。
-// 2. 正文要点固定：六个要点（上报内容/不上报/用途/接收方与保留期/生效范围/撤回）
+// 2. 正文要点固定：六个要点（你能得到什么/上报内容/不上报/传输与接收方/生效范围/撤回；
+//    2026-12-20 用户裁定：收益放首位，去掉「用途」条，条款事实不变、文本版本不升）
 //    按词条键序渲染为「小标题 + 摘要」，字段名与补充说明收进默认收起的明细（2026-12-20 用户裁定），
 //    文案仅来自词条（app.settings.crowdConsent.items.*），载体是与云服务确认共用的 PrivacyConsentDialog。
 // 3. view 模式（查看授权文本）不渲染勾选与主按钮。
@@ -25,9 +26,9 @@ const basic = (): string => code('src/views/settings/BasicSettings.vue')
 const shared = (): string => code('src/components/settings/PrivacyConsentDialog.vue')
 
 const ITEM_ORDER = [
+  'gain',
   'report',
   'never',
-  'purpose',
   'recipient',
   'scope',
   'withdraw',
@@ -48,7 +49,7 @@ test('DS-DG-12 正文要点固定：六条按设计顺序、全部经词条插�
   assert.deepEqual(
     Object.keys(zhPrivacy.app.settings.crowdConsent.items),
     ITEM_ORDER,
-    '六个要点的顺序由词条键序决定（上报内容 / 不上报 / 用途 / 接收方 / 生效范围 / 撤回）',
+    '六个要点的顺序由词条键序决定（你能得到什么 / 上报内容 / 不上报 / 传输与接收方 / 生效范围 / 撤回）',
   )
   // 模板零硬编码中文（文案仅来自词条）：薄壳与共享弹框都不写死文案。
   for (const file of [src, shared()]) {
