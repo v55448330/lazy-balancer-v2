@@ -73,6 +73,7 @@ test('配置项标签不超过 6 个汉字', () => {
 
   // R-1 判别自测：7 个汉字必须判红，6 个不得误报，英文不计。
   assert.equal(('确认攻击打底比例'.match(HAN_ALL) ?? []).length, 8)
-  assert.equal(('可疑门槛倍数'.match(HAN_ALL) ?? []).length, 6)
+  // 6 字样例取一个与产品文案无关的词，避免产品标签调整时误伤本自测。
+  assert.equal(('统计时间窗口'.match(HAN_ALL) ?? []).length, 6)
   assert.equal(('Blocked IPs'.match(HAN_ALL) ?? []).length, 0)
 })

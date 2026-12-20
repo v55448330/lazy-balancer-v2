@@ -381,7 +381,7 @@ test('首封时长词条：zh 母本钉原文 + en 侧齐备 + 阶梯口径与�
   const zhSec = code('src/locales/zh/security.ts')
   const enSec = code('src/locales/en/security.ts')
   const zhTexts = [
-    '"firstBanDuration": "首次封禁时长"',
+    '"firstBanDuration": "首次封禁"',
     '"escalationStandard": "标准（二次 24h，三次起永久）"',
     '"escalationAggressive": "激进（二次起永久）"',
   ]

@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  AUTOBAN_PRESETS, AUTOBAN_PRESET_IDS, matchAutobanPreset,
+  AUTOBAN_PRESETS, AUTOBAN_PRESET_IDS, matchAutobanPreset, type AutobanPresetId,
   AUTOBAN_SUSPICION_MULTIPLIER_MIN, AUTOBAN_SUSPICION_MULTIPLIER_MAX, AUTOBAN_CONFIRM_FLOOR_RATIOS,
 } from '../src/utils/autobanPresets.ts'
 import { autobanEscalationLadder } from '../src/utils/autobanStatus.ts'
@@ -51,6 +51,36 @@ test('预设档位：保守档=只计确证口径+不升级', () => {
   assert.deepEqual([...con.scope].sort(), ['blocked', 'challenge_failed'])
   assert.equal(con.escalation, 'off')
   assert.equal(con.counting_mode, 'classic')
+})
+
+test('预设档位：四档在灵敏度与严格度两个维度上各不相同（相邻档不得只差一个口径）', () => {
+  const ids = AUTOBAN_PRESET_IDS
+  assert.deepEqual([...ids], ['conservative', 'standard', 'strict', 'enhanced'])
+  const sig = (id: AutobanPresetId) => {
+    const p = AUTOBAN_PRESETS[id]
+    return [p.threshold, p.window_minutes, p.duration, p.escalation, p.counting_mode, [...p.scope].sort().join(',')].join('|')
+  }
+  // 任意两档的「指纹」不得相同：档位是真正不同的推荐配置，不是同一配置的别名。
+  const seen = new Set<string>()
+  for (const id of ids) {
+    const fp = sig(id)
+    assert.ok(!seen.has(fp), `${id} 与另一档配置完全相同`)
+    seen.add(fp)
+  }
+})
+
+test('预设档位：严格档=证据分层+阈值收紧+窗口不缩短+标准升级（公开站点的稳妥档）', () => {
+  const strict = AUTOBAN_PRESETS.strict
+  // 纯嫌疑永不封：证据分层是「尽量确保安全」的前提。
+  assert.equal(strict.counting_mode, 'evidence')
+  // 比标准档更快封确证攻击，但不像强化档那样把窗口减半——正常流量下的扫描噪声不易触发。
+  assert.ok(strict.threshold < AUTOBAN_PRESETS.standard.threshold)
+  assert.equal(strict.window_minutes, AUTOBAN_PRESETS.standard.window_minutes)
+  assert.ok(strict.threshold > AUTOBAN_PRESETS.enhanced.threshold)
+  assert.equal(strict.escalation, 'standard')
+  assert.deepEqual([...strict.scope].sort(), ['blocked', 'challenge_failed', 'challenge_issued', 'logged'])
+  assert.equal(strict.suspicion_multiplier, AUTOBAN_PRESETS.enhanced.suspicion_multiplier)
+  assert.equal(strict.confirm_floor_ratio, AUTOBAN_PRESETS.enhanced.confirm_floor_ratio)
 })
 
 test('matchAutobanPreset：整组相等命中档位；改任一参数落自定义', () => {

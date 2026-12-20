@@ -17,14 +17,15 @@ interface AutobanPresetValues {
   confirm_floor_ratio: string
 }
 
-export type AutobanPresetId = 'conservative' | 'standard' | 'enhanced'
+export type AutobanPresetId = 'conservative' | 'standard' | 'strict' | 'enhanced'
 
 const ALL_SCOPES = ['blocked', 'logged', 'challenge_issued', 'challenge_failed']
 const CONFIRMED_SCOPES = ['blocked', 'challenge_failed']
 
 // 三档预设映射（dry_run 不随预设——观察/执法是独立开关，由卡片/闭环控制）。
 export const AUTOBAN_PRESETS: Record<AutobanPresetId, AutobanPresetValues> = {
-  // 保守：只计攻击确证（拦截+挑战失败），不升级，等权。
+  // 保守：只计攻击确证（拦截+挑战失败），不升级，等权。阈值不比标准档松——两档的差别
+  // 在统计口径（标准档四口径全计），不在灵敏度。
   conservative: {
     threshold: 150, window_minutes: 10, duration: '1h',
     scope: [...CONFIRMED_SCOPES], escalation: 'off',
@@ -37,7 +38,15 @@ export const AUTOBAN_PRESETS: Record<AutobanPresetId, AutobanPresetValues> = {
     scope: [...ALL_SCOPES], escalation: 'off',
     counting_mode: 'classic', suspicion_multiplier: 4, confirm_floor_ratio: '0.4',
   },
-  // 强化：证据分层（纯嫌疑永不封）+阈值减半+standard 升级。
+  // 严格：证据分层（纯嫌疑永不封）+阈值收紧，窗口不缩短、standard 升级。比标准档更快封
+  // 确证攻击，又不像强化档那样把窗口减半——正常流量下的扫描噪声不易触发。公开站点的
+  // 稳妥档。
+  strict: {
+    threshold: 60, window_minutes: 10, duration: '1h',
+    scope: [...ALL_SCOPES], escalation: 'standard',
+    counting_mode: 'evidence', suspicion_multiplier: 4, confirm_floor_ratio: '0.4',
+  },
+  // 强化：证据分层（纯嫌疑永不封）+阈值减半+窗口减半+standard 升级。持续被攻击的场景。
   enhanced: {
     threshold: 50, window_minutes: 5, duration: '1h',
     scope: [...ALL_SCOPES], escalation: 'standard',
@@ -45,7 +54,7 @@ export const AUTOBAN_PRESETS: Record<AutobanPresetId, AutobanPresetValues> = {
   },
 }
 
-export const AUTOBAN_PRESET_IDS: AutobanPresetId[] = ['conservative', 'standard', 'enhanced']
+export const AUTOBAN_PRESET_IDS: AutobanPresetId[] = ['conservative', 'standard', 'strict', 'enhanced']
 
 // 证据分层参数域（与后端 services 校验单源同口径）。
 export const AUTOBAN_SUSPICION_MULTIPLIER_MIN = 2
