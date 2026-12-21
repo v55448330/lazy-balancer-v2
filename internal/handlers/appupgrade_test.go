@@ -152,6 +152,29 @@ func runCheck(t *testing.T, router *gin.Engine) (int, string, appupgrade.CheckRe
 	return response.Code, body, result
 }
 
+// Given 部署方把版本目录指到内网镜像（LAZYSOFT_CATALOG_URL → h.cfg.LazySoftCatalogURL），
+// 面板从未初始化过升级服务。
+// When 用户点「检查升级」。
+// Then 升级服务按配置的镜像地址取目录（不是写死的官网地址）；验签仍用节点内置公钥，
+// 镜像目录里的已签名版本得到 Ready 的结论。
+func TestCheckAppUpgrade_readsCatalogFromConfiguredMirror(t *testing.T) {
+	h, catalog, _ := setupAppUpgradeHandlerTest(t)
+	services.SetAppUpgradeService(nil)
+	// 宿主配置：与生产加载器给出的口径一致（容器名恒有；镜像地址来自环境变量）。
+	h.cfg.AppUpgradeContainerName = "lazy-balancer"
+	h.cfg.LazySoftCatalogURL = catalog.url
+	catalog.serve(catalog.stable("v2.5.0"))
+
+	code, body, result := runCheck(t, newAppUpgradeRouter(h))
+
+	if code != http.StatusOK || len(result.Options) != 1 || result.Options[0].Version != "v2.5.0" {
+		t.Fatalf("应从配置的镜像目录取到可选项: status=%d body=%s", code, body)
+	}
+	if !result.Options[0].Preflight.Ready {
+		t.Fatalf("镜像目录里的已签名版本应得到 Ready 的结论（验签公钥不变）: %s", body)
+	}
+}
+
 // Given 官网目录里正式版与 beta 都有比当前版本新的已签名版本；节点没有云服务、没有专业版授权。
 // When 用户点「检查升级」。
 // Then 列出两个可选项（正式版在前），各自带更新说明、升级结论与绑定到自己清单的令牌；不暴露签名字段。

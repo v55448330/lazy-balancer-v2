@@ -27,6 +27,7 @@ func (h *Handlers) upgradeService() (*appupgrade.Service, error) {
 	return services.ConfigureAppUpgrade(appupgrade.Config{
 		DataDir: h.cfg.DataDir, CurrentVersion: h.cfg.Version,
 		ContainerName: h.cfg.AppUpgradeContainerName, PublicKeyB64: h.cfg.LazySoftPublicKeyB64,
+		CatalogURL: h.cfg.LazySoftCatalogURL,
 	})
 }
 

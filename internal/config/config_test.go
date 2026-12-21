@@ -847,3 +847,41 @@ func TestLoad_appUpgradeContainerNameAndPort(t *testing.T) {
 		t.Fatalf("invalid values must fall back: container=%q port=%d", loaded.AppUpgradeContainerName, loaded.AppUpgradePort)
 	}
 }
+
+// Given 官网版本目录地址经环境变量覆盖（内网镜像部署）。
+// When 加载配置。
+// Then 缺省为空（节点用内置的官网地址）；合法的 http / https 地址去空白后生效；其余取值
+// 回落缺省并在启动日志告警。明文地址也接受：目录内容始终经内置公钥验签。
+func TestLoad_lazysoftCatalogURL(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret")
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(configPath, []byte("{}"), 0600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	if loaded := loadForTest(configPath); loaded.LazySoftCatalogURL != "" {
+		t.Fatalf("default: LazySoftCatalogURL=%q, want 空（官网地址）", loaded.LazySoftCatalogURL)
+	}
+
+	t.Setenv("LAZYSOFT_CATALOG_URL", "  http://mirror.internal.lan/versions.json  ")
+	if loaded := loadForTest(configPath); loaded.LazySoftCatalogURL != "http://mirror.internal.lan/versions.json" {
+		t.Fatalf("LazySoftCatalogURL=%q, want 去空白后的镜像地址", loaded.LazySoftCatalogURL)
+	}
+
+	for _, raw := range []string{"mirror.internal.lan/versions.json", "ftp://mirror.internal.lan/versions.json", "file:///etc/passwd", "http://"} {
+		t.Setenv("LAZYSOFT_CATALOG_URL", raw)
+		loaded, warnings := LoadCollectWarnings(configPath)
+		if loaded.LazySoftCatalogURL != "" {
+			t.Fatalf("LAZYSOFT_CATALOG_URL=%q 必须回落缺省，实际 %q", raw, loaded.LazySoftCatalogURL)
+		}
+		warned := false
+		for _, warning := range warnings {
+			if strings.Contains(warning, "LAZYSOFT_CATALOG_URL") {
+				warned = true
+			}
+		}
+		if !warned {
+			t.Fatalf("LAZYSOFT_CATALOG_URL=%q 回落缺省时必须有启动告警，实际 %v", raw, warnings)
+		}
+	}
+}

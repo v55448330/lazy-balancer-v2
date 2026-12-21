@@ -62,6 +62,11 @@ type Config struct {
 	LazySoftCloudURL     string `json:"lazysoft_cloud_url"`
 	LazySoftPublicKeyB64 string `json:"lazysoft_public_key_b64"`
 
+	// LazySoftCatalogURL 官网版本目录地址（「检查升级」的唯一来源）；空 = 内置官网地址。
+	// 内网镜像部署可覆盖：目录里的每条版本仍必须经 LazySoftPublicKeyB64 验签，
+	// 明文地址不降低完整性，所以 http / https 都接受；其余取值回落缺省并在启动日志告警。
+	LazySoftCatalogURL string `json:"lazysoft_catalog_url"`
+
 	// AppUpgrade: 本节点应用容器的名字与宿主侧管理端口——在线升级的更新器只重建这个名字的
 	// 容器，容器替换期间的维护页与健康探测都落在这个端口上。缺省是主节点口径
 	// （lazy-balancer / 8000）；compose 里的从节点经同名环境变量指明（lazy-balancer-slave / 8001）。
@@ -111,6 +116,23 @@ func resolveLazySoftCloudURL(raw string, warnf configWarnf) string {
 	}
 	warnf("LAZYSOFT_CLOUD_URL=%q 不可用（只接受 https，或回环地址的明文 http），已回落 %s", raw, defaultLazySoftCloudURL)
 	return defaultLazySoftCloudURL
+}
+
+// resolveLazySoftCatalogURL 校验官网版本目录地址的覆盖值：只要求是带主机的 http / https 地址。
+// 与云端源不同，这里接受任意主机的明文 http——目录内容始终经内置公钥验签，明文不降低
+// 完整性，而内网镜像常是明文；节点也只会升级到比当前更新的版本，镜像被篡改最多是
+// 「查不到更新」。空值与非法值都回落内置官网地址（非法值告警）。
+func resolveLazySoftCatalogURL(raw string, warnf configWarnf) string {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return ""
+	}
+	parsed, err := url.Parse(value)
+	if err == nil && parsed.Host != "" && (parsed.Scheme == "https" || parsed.Scheme == "http") {
+		return value
+	}
+	warnf("LAZYSOFT_CATALOG_URL=%q 不可用（只接受带主机的 http / https 地址），已回落官网地址", raw)
+	return ""
 }
 
 func hostIsLoopback(host string) bool {
@@ -356,6 +378,7 @@ func load(path string, warnf configWarnf) *Config {
 	}
 	cfg.LazySoftCloudURL = resolveLazySoftCloudURL(getEnv("LAZYSOFT_CLOUD_URL", ""), warnf)
 	cfg.LazySoftPublicKeyB64 = strings.TrimSpace(getEnv("LAZYSOFT_PUBLIC_KEY", defaultLazySoftPublicKeyB64))
+	cfg.LazySoftCatalogURL = resolveLazySoftCatalogURL(getEnv("LAZYSOFT_CATALOG_URL", ""), warnf)
 	// 应用升级的容器名与管理端口来自宿主配置：非法值回落主节点缺省并告警，不带着可疑配置启动。
 	cfg.AppUpgradeContainerName = strings.TrimSpace(getEnv("LB_UPGRADE_CONTAINER_NAME", defaultAppUpgradeContainerName))
 	if !ValidContainerName(cfg.AppUpgradeContainerName) {

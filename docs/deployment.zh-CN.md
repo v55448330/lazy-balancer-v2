@@ -26,6 +26,7 @@
 | `BACKUP_DIR` | `data_dir` 同级 `backup`（容器 `/app/backup`） | 自动备份落盘目录 |
 | `LAZYSOFT_CLOUD_URL` | `https://cloud.lazysoft.io` | LazySoft 云端源（授权激活、商业规则包与威胁情报分发、集中纳管）。只接受 `https`，或回环地址的明文 `http`（本机联调）；其余取值回落默认值并在启动日志告警 |
 | `LAZYSOFT_PUBLIC_KEY` | 内置官方公钥 | LazySoft 云端签名公钥（base64 Ed25519），用于强制校验授权、规则包、情报库与版本清单的签名。普通部署无需设置；隔离测试可覆盖为测试公钥，错误覆盖会使命名校验不可用 |
+| `LAZYSOFT_CATALOG_URL` | `https://www.lazybalancer.org/versions.json` | 官网版本目录地址（「检查升级」的唯一来源）。内网镜像部署可覆盖：只接受带主机的 `http` / `https` 地址，其余取值回落默认值并在启动日志告警；目录内容始终经内置公钥验签，明文地址不降低完整性 |
 | `APP_VERSION` | 构建时注入 | 显示版本号，与镜像 tag 逐字相同（测试版带 `-beta` 后缀，如 `vX.Y.Z-beta`；正式版不带，如 `vX.Y.Z`） |
 | `TZ` | 数据库 `timezone` | 进程时区。数据库已初始化后，容器启动时 entrypoint 会以数据库时区覆盖该变量（`-e TZ=...` 传入不生效）；时区请经面板「基础设置」修改 |
 
