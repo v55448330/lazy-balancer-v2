@@ -218,7 +218,7 @@ const (
 	// 云备份默认值：关闭、云端保留 14 份；计划（频率 / 备份时间 / 日期 / 范围）
 	// 与自动备份共用同一组治理默认。
 	DefaultCloudBackupEnabled = 0
-	DefaultCloudBackupKeep    = 14
+	DefaultCloudBackupKeep    = 7
 	// 自动封禁十列治理默认：DDL、启动回填、services 读侧 COALESCE 与
 	// 无库默认结构体共用。枚举/边界仍由 services 校验持有，db 不反向依赖。
 	DefaultAutobanEnabled       = 0
@@ -2738,17 +2738,17 @@ func cloudBackupPlanBackfills() (map[string]string, error) {
 	return backfills, nil
 }
 
-// migrateCloudBackupPlanColumns 云备份计划换形的收尾：保留份数收敛到与自动备份相同的
-// 1–30（旧版允许 7–90），随后删除旧的间隔小时列（调度与读侧都已不再消费它）。
+// migrateCloudBackupPlanColumns 云备份计划换形的收尾：保留份数收敛到 1–90（90 是云端与
+// 用户端共同的硬上限），随后删除旧的间隔小时列（调度与读侧都已不再消费它）。
 // 幂等：份数已收敛、旧列已删时零写（二次启动零写口径）。
 func migrateCloudBackupPlanColumns() error {
 	var overRange int
-	if err := DB.QueryRow(`SELECT COUNT(*) FROM global_config WHERE cloud_backup_keep > 30`).Scan(&overRange); err != nil {
+	if err := DB.QueryRow(`SELECT COUNT(*) FROM global_config WHERE cloud_backup_keep > 90`).Scan(&overRange); err != nil {
 		return fmt.Errorf("failed to probe cloud backup keep: %w", err)
 	}
 	if overRange > 0 {
 		startupMigrationWriteStatements.Add(1)
-		if _, err := DB.Exec(`UPDATE global_config SET cloud_backup_keep=30 WHERE cloud_backup_keep > 30`); err != nil {
+		if _, err := DB.Exec(`UPDATE global_config SET cloud_backup_keep=90 WHERE cloud_backup_keep > 90`); err != nil {
 			return fmt.Errorf("failed to clamp cloud backup keep: %w", err)
 		}
 	}

@@ -59,9 +59,9 @@ func TestCloudBackup_settingsRoundTripAndGates(t *testing.T) {
 	}
 	registerCloudBackupRoutes(router, nil)
 
-	// Given: 默认关闭、每天 03:00、保留 14 份、范围全选；没有可达云端时列表带稳定错误键
+	// Given: 默认关闭、每天 03:00、保留份数取治理默认（现为 7，上限 90）、范围全选；没有可达云端时列表带稳定错误键
 	code, data, message := licenseCall(t, router, http.MethodGet, "/api/v1/settings/cloud-backup", "")
-	if code != http.StatusOK || data["enabled"] != false || data["frequency"] != "daily" || data["time"] != "03:00" || data["day"] != float64(1) || data["keep"] != float64(14) || data["licensed"] != true {
+	if code != http.StatusOK || data["enabled"] != false || data["frequency"] != "daily" || data["time"] != "03:00" || data["day"] != float64(1) || data["keep"] != float64(db.DefaultCloudBackupKeep) || data["licensed"] != true {
 		t.Fatalf("默认值不符: %d %v %v", code, data, message)
 	}
 	if sections, _ := data["sections"].([]any); len(sections) != 4 {

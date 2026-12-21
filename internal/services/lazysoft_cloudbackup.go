@@ -130,10 +130,11 @@ type CloudBackupPlan struct {
 	Sections  string
 }
 
-// 云端保留份数与自动备份同一区间。
+// 云端保留份数区间 1–90：90 是云端与用户端共同的硬上限，超出后按最旧优先滚动覆盖
+// （2026-12-22 用户裁定）。默认值见 db.DefaultCloudBackupKeep。
 const (
 	cloudBackupKeepMin = 1
-	cloudBackupKeepMax = 30
+	cloudBackupKeepMax = 90
 )
 
 // DefaultCloudBackupPlan 云备份计划的治理默认（与自动备份同源）。
@@ -188,7 +189,7 @@ func SetCloudBackupSettings(enabled bool, plan CloudBackupPlan) error {
 }
 
 // validateCloudBackupPlan 全形状校验：频率三档、两位补零的 HH:MM、日期区间、保留份数
-// 1–30、备份范围是非空字符串数组（分类键是否可用由导出侧的同一名单把关）。
+// 1–90、备份范围是非空字符串数组（分类键是否可用由导出侧的同一名单把关）。
 func validateCloudBackupPlan(plan CloudBackupPlan) error {
 	switch plan.Frequency {
 	case "daily", "weekly", "monthly":
@@ -819,7 +820,7 @@ func runCloudBackupTask(rc taskengine.RunContext) error {
 		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "seal", "加密备份失败: %v", err)
 		return err
 	}
-	if err := uploadCloudBackup(rc.Ctx, header, chunks); err != nil {
+	if err := uploadCloudBackup(rc.Ctx, header, chunks, plan.Keep); err != nil {
 		key := CloudBackupErrorCloud
 		if errors.Is(err, ErrCloudBackupQuotaExceeded) {
 			key = CloudBackupErrorQuota
@@ -837,7 +838,7 @@ func runCloudBackupTask(rc taskengine.RunContext) error {
 }
 
 // uploadCloudBackup 按契约走 init → 逐块 → complete；整体散列与大小按密文计算。
-func uploadCloudBackup(ctx context.Context, header CloudBackupHeader, chunks [][]byte) error {
+func uploadCloudBackup(ctx context.Context, header CloudBackupHeader, chunks [][]byte, keep int) error {
 	client, err := lazySoftNodeClient()
 	if err != nil {
 		return err
@@ -849,7 +850,7 @@ func uploadCloudBackup(ctx context.Context, header CloudBackupHeader, chunks [][
 		digest.Write(chunk)
 	}
 	sum := hex.EncodeToString(digest.Sum(nil))
-	ack, err := client.CloudBackupInit(ctx, LazySoftCloudBackupInit{Size: size, SHA256: sum, LBVersion: header.LBVersion, Sections: header.Sections, NodeID: header.NodeID, Header: header})
+	ack, err := client.CloudBackupInit(ctx, LazySoftCloudBackupInit{Size: size, SHA256: sum, LBVersion: header.LBVersion, Sections: header.Sections, NodeID: header.NodeID, Header: header, Keep: keep})
 	if err != nil {
 		return mapCloudBackupError(err)
 	}
@@ -891,6 +892,8 @@ type LazySoftCloudBackupInit struct {
 	Sections  []string          `json:"sections"`
 	NodeID    string            `json:"node_id,omitempty"`
 	Header    CloudBackupHeader `json:"header"` // 备份头（含两个包装后的数据密钥）
+	// Keep 用户设置的保留份数，云端据此执行滚动清理（与运营配额、硬上限取较小者）。
+	Keep int `json:"keep,omitempty"`
 }
 
 type LazySoftCloudBackupInitAck struct {

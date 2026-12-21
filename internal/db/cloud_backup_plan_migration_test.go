@@ -55,7 +55,7 @@ func TestInitialize_cloudBackupPlanMapsLegacyIntervalAndDropsColumn(t *testing.T
 			if _, err := DB.Exec(`ALTER TABLE global_config ADD COLUMN cloud_backup_interval_hours INTEGER DEFAULT 24`); err != nil {
 				t.Fatalf("add legacy interval column: %v", err)
 			}
-			if _, err := DB.Exec(`UPDATE global_config SET cloud_backup_interval_hours=?, cloud_backup_keep=90,
+			if _, err := DB.Exec(`UPDATE global_config SET cloud_backup_interval_hours=?, cloud_backup_keep=150,
 				auto_backup_frequency='weekly', auto_backup_day=3, auto_backup_time='04:30', auto_backup_sections='["users","rules"]' WHERE id=1`, tc.legacyHours); err != nil {
 				t.Fatalf("seed legacy settings: %v", err)
 			}
@@ -66,9 +66,9 @@ func TestInitialize_cloudBackupPlanMapsLegacyIntervalAndDropsColumn(t *testing.T
 			// When: 以升级后的版本重启
 			reopenDatabaseForTest(t, dir)
 
-			// Then: 备份时间与范围取本地计划；保留份数收敛到 30；旧列删除。
+			// Then: 备份时间与范围取本地计划；保留份数收敛到硬上限 90（90 以内的用户设置不动）；旧列删除。
 			frequency, hhmm, sections, day, keep := readCloudBackupPlan(t)
-			if frequency != tc.wantFrequency || hhmm != "04:30" || day != tc.wantDay || sections != `["users","rules"]` || keep != 30 {
+			if frequency != tc.wantFrequency || hhmm != "04:30" || day != tc.wantDay || sections != `["users","rules"]` || keep != 90 {
 				t.Fatalf("migrated plan = %s %s %d %s %d", frequency, hhmm, day, sections, keep)
 			}
 			if globalConfigColumnExists(t, "cloud_backup_interval_hours") {

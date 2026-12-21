@@ -23,6 +23,7 @@
           v-model:sections="formSections"
           :enable-hint="t('app.settings.cloudBackup.enableHint')"
           :keep-hint="t('app.settings.cloudBackup.keepHint')"
+          :keep-max="90"
           :disabled="busy || !loaded"
         />
         <template v-if="recoveryKeyValue">

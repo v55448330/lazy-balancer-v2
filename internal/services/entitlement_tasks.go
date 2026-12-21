@@ -99,6 +99,12 @@ func CheckTaskScheduleEntitlement(id string) error {
 	if id == RulePackUpdateTaskID && lazySoftContentFrozen() {
 		return ErrLazySoftContentFrozen
 	}
+	// 授权到期后云服务任务的调度不得开启：调度态由授权表达，到期的授权没有可恢复的
+	// 专业版状态（与上面「离线/未连接仍可开调度」不冲突——那是连接性，这是授权本身）。
+	// 只看 Status().Active，不依赖特性开关是否已收敛。
+	if cloudDependentTask(id) && !entitlement.Current().Status().Active {
+		return ErrTaskNotEntitled
+	}
 	for _, driver := range entitlementTaskDrivers {
 		if driver.id == id && !licenseCoversDriver(entitlement.Current(), driver) {
 			return ErrTaskNotEntitled
@@ -112,6 +118,13 @@ func CheckTaskScheduleEntitlement(id string) error {
 func CheckTaskEntitlement(id string) error {
 	if err := CheckTaskScheduleEntitlement(id); err != nil {
 		return err
+	}
+	// 授权到期压倒一切：专业版授权（不论更新服务是否到期）到期后，云服务等专业版
+	// 服务一律不可用。这道门只看 Status().Active，不依赖特性开关是否已经收敛——
+	// 到期检查任务 24 小时一轮，收敛窗口里 FeatureEnabled 可能仍回答 true。
+	// 云服务任务全部是专业版能力，没有「到期仍可用」的例外。
+	if cloudDependentTask(id) && !entitlement.Current().Status().Active {
+		return ErrTaskNotEntitled
 	}
 	// 未获授权的原因优先（社区版节点说「授权不含该能力」比「云服务已关闭」准确）。
 	if id == CloudAgentTaskID && !cloudAgentCredentialsReady() {

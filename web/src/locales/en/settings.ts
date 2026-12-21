@@ -1089,7 +1089,7 @@ export default {
         "cloudUnavailable": "Cloud backup is unavailable because this license does not include cloud capability or this offline license has no cloud credentials. Local Pro features are unaffected.",
         "proHint": "Cloud backup is a professional-edition capability: configuration backups are encrypted on this node and uploaded to the LazySoft cloud, which cannot decrypt them. Activate a Pro license to use it.",
         "enableHint": "Encrypts the selected backup scope and uploads it to the cloud at the scheduled time; the recovery key is shown only once when first enabled — keep it safe.",
-        "keepHint": "1-30 copies; older ones are removed from the cloud automatically",
+        "keepHint": "1-90 copies; the oldest are rolled over automatically; 7 kept by default",
         "saved": "Cloud backup settings saved",
         "deleteConfirm": "After deletion this backup can no longer be restored from the cloud. Delete it?",
         "deleted": "Cloud backup deleted",

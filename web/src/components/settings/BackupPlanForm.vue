@@ -27,7 +27,7 @@
       <FormNote :text="t('app.settings.basic.autoBackup.timeHint')" />
     </el-form-item>
     <el-form-item :label="t('app.settings.basic.autoBackup.keep')">
-      <el-input-number v-model="plan.keep" :min="1" :max="30" controls-position="right" style="width: 160px" />
+      <el-input-number v-model="plan.keep" :min="1" :max="keepMax" controls-position="right" style="width: 160px" />
       <FormNote :text="keepHint" />
     </el-form-item>
     <el-form-item :label="t('app.settings.basic.autoBackup.scope')" :for="`${uid}-scope`">
@@ -64,10 +64,13 @@ const props = withDefaults(defineProps<{
   enableHint?: string
   /** 保留份数的说明：云端与自动备份的清理口径不同。 */
   keepHint?: string
+  /** 保留份数上限：云端 90（与用户端共同的硬上限，超出按最旧优先滚动覆盖），本地 30。 */
+  keepMax?: number
   disabled?: boolean
 }>(), {
   enableHint: undefined,
   keepHint: undefined,
+  keepMax: 30,
   disabled: false,
 })
 

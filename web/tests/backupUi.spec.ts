@@ -188,6 +188,33 @@ test('DS-IM-11 本地与云端页签共用同一份计划表单与历史表，�
   for (const key of ['backup_id', 'node_id', 'node_name', 'size', 'sections', 'lb_version', 'created_at']) {
     assert.match(goStruct, new RegExp('json:"' + key + '"'), `后端清单行必须带 ${key}`)
   }
+  // 保留份数上限随页签（DS-IM-11，2026-12-22 用户裁定）：云端与用户端都最多 90 份、超出
+  // 按最旧优先滚动覆盖；本地仍是 30。上限经 keep-max 由页签传入，表单不得写死 30，
+  // 两个页签的说明都带自己的上限。
+  const keepMax = (src: string) => /<BackupPlanForm[^>]*:keep-max="90"/.test(src)
+  const sharedPlanForm = code('src/components/settings/BackupPlanForm.vue')
+  const cloudTab = code('src/components/settings/CloudBackupPanel.vue')
+  assert.ok(keepMax(cloudTab), '云端页签必须把保留份数上限 90 传给共享表单')
+  assert.ok(keepMax('<BackupPlanForm :keep-hint="t(\'x\')" :keep-max="90" />'), '判别自检：带 keep-max 的写法必须被判出')
+  assert.ok(!keepMax('<BackupPlanForm :keep-hint="t(\'x\')" />'), '判别自检：不传上限的旧写法必须被判出')
+  assert.match(sharedPlanForm, /:max="keepMax"/, '共享表单的保留份数上限必须取 props，不得写死')
+  assert.doesNotMatch(sharedPlanForm, /:max="30"/, '共享表单不得写死上限 30')
+  assert.match(sharedPlanForm, /keepMax\?: number/, 'keep-max 必须是可选 prop')
+  assert.doesNotMatch(localPane, /keep-max/, '本地页签不覆写上限（沿用表单默认 30）')
+  for (const file of ['src/locales/zh/settings.ts', 'src/locales/en/settings.ts'] as const) {
+    const locale = code(file)
+    // 两个域各有一条 keepHint：autoBackup（本地，1-30）在前、cloudBackup（云端，1-90）在后。
+    // 按「cloudBackup 域起点到该域的 saved 行」切片，与语言无关。
+    const cloudStart = locale.indexOf('"cloudBackup": {')
+    assert.ok(cloudStart > 0, `${file} 缺 cloudBackup 词条域`)
+    const cloudBlock = section(locale.slice(cloudStart), '"keepHint":', '"saved":')
+    assert.match(cloudBlock, /"keepHint": "1-90 /, `${file} 云端保留份数说明必须写明 1-90`)
+    assert.doesNotMatch(cloudBlock, /1-30/, `${file} 云端保留份数说明不得再写 1-30`)
+    const autoStart = locale.indexOf('"autoBackup": {')
+    assert.ok(autoStart > 0 && autoStart < cloudStart, `${file} autoBackup 域应先于 cloudBackup 域`)
+    const autoBlock = section(locale.slice(autoStart, cloudStart), '"keepHint":', '\n')
+    assert.match(autoBlock, /"keepHint": "1-30 /, `${file} 本地自动备份的保留份数说明仍是 1-30`)
+  }
 })
 
 test('备份历史截断披露：backups_truncated 显式 true 才提示，打开弹框复位', () => {
