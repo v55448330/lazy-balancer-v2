@@ -6,7 +6,7 @@ import (
 
 // 云备份计划从「间隔小时」换成与本地自动备份同形的日历计划（频率 / 备份时间 /
 // 日期 / 范围）：升级时补四列并按旧值一次性映射（备份时间与范围取本地计划），
-// 保留份数收敛到 1–30，随后删除旧列；二次启动零写。经真实的重启迁移路径验证
+// 保留份数收敛到 1–90（90 是云端与用户端共同的硬上限），随后删除旧列；二次启动零写。经真实的重启迁移路径验证
 //（reopenDatabaseForTest 走 Initialize → runMigrations）。
 
 func globalConfigColumnExists(t *testing.T, column string) bool {
