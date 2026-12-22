@@ -463,6 +463,7 @@ export default {
         }
       },
       "taskMonitor": {
+        "groupRow": "{category} · {count}",
       "categories": {
         "security": "安全防护",
         "certs": "证书",

@@ -130,7 +130,7 @@ test('请求频次保护（登录/集群/MCP）保持原命名——不属阶段
   assert.doesNotMatch(mw, /func (loginThrottle|clusterThrottle|SweepThrottleBuckets)\(/, '不得把在役限流改名为 throttle')
   // 桶清扫任务已并入「请求面轻量清扫」（surface-sweep）。它的旧 ID 是 task_loop_prefs 主键：
   // 改名/合并必须有偏好迁移，否则用户显式停止的调度设置会丢。
-  assert.match(repoCode('internal/services/taskengine_wire_runtime.go'), /ID:\s+SurfaceSweepTaskID/, '合并后的清扫任务必须在役')
+  assert.match(repoCode('internal/services/taskengine_wire_runtime.go'), /ID:\s+"surface-sweep"/, '合并后的清扫任务必须在役')
   const prefs = repoCode('internal/services/task_loop_prefs.go')
   assert.match(prefs, /"ratelimit-bucket-sweep":\s+SurfaceSweepTaskID/, '桶清扫的旧 ID 必须登记偏好迁移（落库主键）')
 })

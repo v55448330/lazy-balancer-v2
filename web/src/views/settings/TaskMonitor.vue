@@ -123,10 +123,13 @@
               </el-radio-group>
             </div>
       </template>
-      <el-table :data="pagedTasks" v-loading="!loaded" size="default" row-key="id" class="ds-table tm-nowrap-table">
+      <!-- DS-TB-28 按场景分组：分组行是表格 data 的成员，经 span-method 跨全部列渲染成一行；
+           数据行零改动（row-key / 操作列 / tooltip 全部沿用）。 -->
+      <el-table :data="pagedTasksWithGroups" v-loading="!loaded" size="default" :row-key="taskRowKey" :span-method="groupSpanMethod" class="ds-table tm-nowrap-table">
         <el-table-column :label="t('app.settings.taskMonitor.col.task')" min-width="128" show-overflow-tooltip>
           <template #default="{ row }">
-            <el-tooltip :disabled="!row.description" placement="top" :offset="8" :show-after="200" :show-arrow="false" popper-class="tm-name-tip">
+            <div v-if="isGroupRow(row)" class="tm-group-row">{{ row.groupLabel }}</div>
+            <el-tooltip v-else :disabled="!row.description" placement="top" :offset="8" :show-after="200" :show-arrow="false" popper-class="tm-name-tip">
               <template #content>
                 <div class="tm-tip-title">{{ taskDisplayName(row as TaskInfo) }}</div>
                 <div v-if="row.cadence" class="tm-tip-cadence">{{ t('app.settings.taskMonitor.cadencePrefix') }}{{ cadenceText(row.cadence) }}</div>
@@ -405,6 +408,7 @@ import { hasOwn } from '@/utils/hasOwn'
 import { statusColor } from '@/utils/chartTheme'
 import { axisChartBase, chartPalette, lineSeries, pieChartBase } from '@/utils/chartBase'
 import { businessTaskRecoveryTargetKey } from '@/utils/businessTaskRecovery'
+import { categoryOrder, groupTasksByCategory } from '@/utils/taskGrouping'
 import { CERT_QUEUE_VISIBLE_JOBS, certQueueHasLive, certQueueIsBusy, certQueueMoreCount } from '@/utils/certQueue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
@@ -804,6 +808,34 @@ const pageSize = ref(20)
 // 完成消失）或增大 pageSize 后自动回夹，不再停留在空页。原 slice 无夹紧，仅筛选
 // 变化复位。
 const { pagedItems: pagedTasks } = useClampedPagination(filteredTasks, page, pageSize)
+
+// ===== 按场景分组（DS-TB-28）=====
+// 分组行是 data 的成员：带 group 字段与稳定的 group:<分类> 行键；数据行原样。
+interface GroupRow { group: string; groupLabel: string }
+type TaskTableRow = TaskInfo | GroupRow
+const isGroupRow = (row: unknown): row is GroupRow => typeof row === 'object' && row !== null && 'group' in row
+const taskRowKey = (row: TaskTableRow): string => (isGroupRow(row) ? `group:${row.group}` : String((row as TaskInfo).id))
+// 分组行跨全部列；数据行不跨（返回 undefined = 默认 1×1）。
+const groupSpanMethod = ({ row }: { row: TaskTableRow }): { rowspan: number; colspan: number } | undefined =>
+  isGroupRow(row) ? { rowspan: 1, colspan: 9 } : undefined
+// 分组行文案：分类名（沿用 categories 词条）+ 筛选后该分类的数据行总数（不是本页条数）。
+const groupRowLabel = (category: string, rows: readonly unknown[]): string =>
+  t('app.settings.taskMonitor.groupRow', { category: categoryLabel(category), count: rows.length })
+// 页内每个分类的首条数据行前插一条分组行；分页只数数据行（分组行不占名额）。
+const groupedTasks = computed(() => groupTasksByCategory(filteredTasks.value))
+const pagedTasksWithGroups = computed<TaskTableRow[]>(() => {
+  const rowsOf = new Map(groupedTasks.value.map((g) => [g.category, g.rows]))
+  const out: TaskTableRow[] = []
+  const seen = new Set<string>()
+  for (const task of pagedTasks.value) {
+    if (!seen.has(task.category)) {
+      seen.add(task.category)
+      out.push({ group: task.category, groupLabel: groupRowLabel(task.category, rowsOf.get(task.category) ?? []) })
+    }
+    out.push(task)
+  }
+  return out
+})
 // 筛选条件变化回第 1 页（避免高页码 + 收窄结果落在空页）
 watch([kindFilter, categoryFilter, taskSearch], () => { page.value = 1 })
 
@@ -1108,7 +1140,6 @@ const categoryLabel = (c: string): string => {
   return hasOwn(keys, c) ? t(`app.settings.taskMonitor.categories.${keys[c]}`) : c
 }
 
-const categoryOrder: Record<string, number> = { '安全防护': 0, '证书': 1, '备份': 2, '集群': 3, '系统': 4, '通知': 5 }
 // caddy-restart（Caddy 崩溃自愈 watcher 通道）此前裸显
 // 英文 token——补中文标签，未列触发值仍回退原文。
 const triggerLabels: Record<string, string> = { manual: t('app.settings.taskMonitor.trigger.manual'), auto: t('app.settings.taskMonitor.trigger.auto'), schedule: t('app.settings.taskMonitor.trigger.schedule'), queue: t('app.settings.taskMonitor.trigger.queue'), startup: t('app.settings.taskMonitor.trigger.startup'), 'caddy-restart': t('app.settings.taskMonitor.trigger.caddyRestart') }
@@ -1181,6 +1212,8 @@ const fmtDuration = (ms?: number) => {
 :deep(.tm-nowrap-table .tm-op-cell .el-button) { margin-left: 0; }
 .tm-op-trigger { display: inline-flex; align-items: center; }
 .tm-task-name { font-weight: 500; }
+/* DS-TB-28 分组行：只走令牌，不画底色 / 图标 / 折叠 */
+.tm-group-row { font-weight: 500; color: var(--el-text-color-regular); padding: var(--cell-pad-y) 0; }
 .tm-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
 .tm-dot { width: 8px; height: 8px; border-radius: 0; background: var(--tm-c, var(--text-muted)); box-shadow: 0 0 6px var(--tm-c, transparent); }
 .tm-status[data-status="running"] { --tm-c: var(--primary); }

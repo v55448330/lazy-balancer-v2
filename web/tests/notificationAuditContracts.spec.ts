@@ -90,7 +90,8 @@ test('事件规则草稿不承载组级 min_level：仅承载多级聚合事件�
 
 test('任务监控：通知分类可翻译且排入分类序（不落 9 号兜底）', () => {
   assert.match(TASK_MONITOR, /'通知': 'notifications'/, 'categoryLabel 必须登记通知分类')
-  assert.match(TASK_MONITOR, /const categoryOrder: Record<string, number> = \{[^}]*'通知': 5/, '通知类必须有显式排序位')
+  // categoryOrder 单源迁到 utils/taskGrouping.ts（任务监控按场景分组与其排序共用）。
+  assert.match(code('src/utils/taskGrouping.ts'), /categoryOrder: Record<string, number> = \{[^}]*'通知': 5/, '通知类必须有显式排序位')
   assert.ok(code('src/locales/zh/settings.ts').includes('"notifications": "通知"'))
   assert.ok(code('src/locales/en/settings.ts').includes('"notifications": "Notifications"'))
 })

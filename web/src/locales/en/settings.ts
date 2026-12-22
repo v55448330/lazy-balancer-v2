@@ -463,6 +463,7 @@ export default {
         }
       },
       "taskMonitor": {
+        "groupRow": "{category} · {count}",
       "categories": {
         "security": "Security",
         "certs": "Certificates",
