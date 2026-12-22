@@ -158,16 +158,13 @@ type Descriptor struct {
 
 已删除：`SilentProbes`/`RecordFailuresOnly`/`SignalledWork`/`AsKind`/`Cadence`/`Singleton`——Kind 单独决定全部行为；`ToggleFn`/`ToggleName`（2026-10-11）——v2.0 调度开关统一（StartLoop/StopLoop）后声明族零消费退役，TaskMeta/TaskInfo 的 `toggleable`/`toggle_name` 序列化字段一并删除；`ManualRun`（勘误）——手动触发能力由 Kind 派生（DescribeAll `CanTrigger`），声明字段无消费；`TaskMeta.Enabled`（任务监控只认 `loop_on`，`Lookup/DescribeAll` 不再求值 `EnabledFn`）——`Descriptor.EnabledFn` 仍保留为 Scheduled/Periodic 调度门。
 
-## 2. 任务清单（34 注册任务；实时全集以 `DescribeAll` 为准）
+## 2. 任务清单（31 注册任务；实时全集以 `DescribeAll` 为准）
 
-### 定时（9）——排程槽驱动，Run 纯业务
+### 定时（6）——排程槽驱动，Run 纯业务
 
 | 任务 | NextSlotFn 数据源 | Run 体 |
 |---|---|---|
-| threat | `security_threat_sources.next_update` 最早值（UTC） | `m.RunUpdate(trigger)` 直达 |
-| crs | `security_crs_version.next_update` | `StartUpdate`+wait |
-| ip2region | `security_ip2region_version.next_update` | `StartUpdate`+wait |
-| crawlerbot-update | `security_crawler_sources.next_update` 最早值（UTC） | `CrawlerUpdateManager.RunUpdate` 直达 |
+| security-library-update | 四个库各自 `next_update` 中**开启且最早**的那个：`security_threat_sources` / `security_crawler_sources` 取启用源最早值（UTC），`security_crs_version` / `security_ip2region_version` 取版本行（2026-12-22 四库合并为一个排程任务） | `runSecurityLibraryUpdateTask`：只执行开启且到期的库，逐库调各自执行体（threat/crawler 的 `RunUpdate` 直达，crs/ip2region 的 `StartUpdate`+wait）；全部成功后过收敛门，仍有到期库的槽没推进即按失败返回。四个库的自动更新开关互相独立，全部关闭才停调度 |
 | auto-backup | `nextAutoBackupSlot()`（last_run 感知——漏跑追补/已跑步进） | `runAutoBackupScheduled` |
 | notification-daily-report | 每日 09:00 本地时间（错过跨点下一 tick 立即补发一次） | 渲染昨日摘要→Publish(daily_report)（发送全走投递 Daemon）；**RunsOn=MasterOnly**（通道/订阅/日报配置只在主节点） |
 | notification-node-stats-report | 每日 00:05 本地时间（次日零点后上报昨日块，早于默认日报槽）；槽宽限 `[00:05, 00:06)`（覆盖 tick 抖动与首档失败重试，失败轮不推进槽由引擎退避重投） | 从节点采集本节点昨日统计块→POST 主节点 `/cluster/node-stats/report`（(date,node) upsert）；**RunsOn=SlaveOnly 且在默认 StartLoop 清单**（主节点由角色门拦停），主节点日报「各节点摘要」数据源 |
@@ -332,8 +329,9 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 
 边界：
 
-- 六个业务驱动任务（threat/CRS/IP2Region/crawlerbot-update/auto-backup/
-  autoban）不写偏好、套用时跳过——业务开关是唯一事实源，任务监控开关只读；
+- 业务驱动任务（规则与情报库更新 security-library-update / auto-backup /
+  autoban / crowd-telemetry-report / cloud-backup）不写偏好、套用时跳过——业务开关是唯一
+  事实源，任务监控开关只读；
 - 触发类（Oneshot）不可调度，不写偏好；
 - 内部自动唤醒（证书入队 `WakeCertWaitingCAForEnqueuedJob` 等）只恢复运行态，
   不改写偏好；只有用户显式 Toggle/Control 才写入（Control restart 终态为运行）；
@@ -341,7 +339,7 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 
 ### 4.2 业务开关与调度开关同源（2026-10-17 用户裁定）
 
-八个业务驱动任务（threat/CRS/IP2Region/crawlerbot-update/auto-backup/autoban/crowd-telemetry-report/cloud-backup）的业务启用状态**就是调度任务本身**，因此业务开关与引擎调度开关必须双向同源：
+五个业务驱动任务（security-library-update/auto-backup/autoban/crowd-telemetry-report/cloud-backup）的业务启用状态**就是调度任务本身**，因此业务开关与引擎调度开关必须双向同源。其中规则与情报库更新由四个库的开关共同驱动：任一库开启即调度，四个全关才停——`applyBusinessTaskLoop` 把库 id 折算到合并任务后读合并态（三态：任一库开启→开启可判定；全关→关闭可判定；无库开启且有库读不到→不可判定，保持上一次调度态）：
 
 - 业务页开启 → 写业务字段后立即 `StartLoop`；关闭 → 立即 `StopLoop`。
 - 任务监控的七个业务驱动任务调度开关**只读**：只允许查看 `loop_on`，不得从引擎或任务监控反写业务配置；非业务驱动任务仍可由任务监控启停。任务清单唯一事实源=`businessTaskDrivers`。
@@ -480,6 +478,8 @@ task_runs 保留 90 天（maintenance-retention 每日清理）。`Engine.Stop` 
 | 9 | legacy `RecordRunStart/Finish` | 删除该兜底：`engineRunID<=0` 时响亮失败，不再自写 `task_runs` | 已完成（`internal/taskengine` 符号删除，`task_runs` 唯一写方=引擎终态路径） |
 
 ## 7. 修订记录
+
+- **v2.4（2026-12-22，任务聚合）**：按用户裁定「任务聚合全部采纳」把四个规则 / 情报库更新任务（threat/crs/ip2region/crawlerbot-update）合并为一个排程任务 `security-library-update`（§2 定时表 4 行 → 1 行，注册全集 34 → 31）。合并不改任何库的行为：四个库的自动更新开关、状态、版本、手动更新与日志（各写 `tasks/<库>.log`）都保留；调度槽取开启中的库里最早的；一轮只执行开启且到期的库；到期库执行后槽没推进时本轮不以 success 收尾（见 §2 与 §4.2）。任务监控失去每库单独的「运行 / 取消」与独立运行历史（用户已裁定接受）。
 
 - **v2.3（2026-10-30，标准回写与守卫落地）**：按代码实况回写——§0.5 违规表 9 项全部「已归口」并注明去向；§6.5 台账 9 项全部「已完成（实现位置）」，#3 目标口径按实际实现改写（独立 `threat-rollup-warmer` daemon，未并入 ingestion——60s 预热与 2s 摄取不同节拍/生命周期域）；§2 重写为 v2.3 当时的 27 任务（定时 5/常驻 10/循环 11/触发 1，历史计数不适用现行）；此后通知族/运行期族扩充，现行 29 任务（定时 7/常驻 13/循环 8/触发 1，一律以 §2 为准）并补齐 8 个运行期任务行；§6.4 行号更新（`internal/acme/issuer.go:491/645/883`；`internal/handlers/config_import_coordinator.go:594-598` 标包路径）并新增「daemon Run 体自管理阻塞循环（形态②）」「引擎附属对账循环」两判据行与 `//scope-exempt` 标注词表（登记 `startRoleReconciler`）；§0.6-1/2 守卫钉测落地（`taskengine_scope_guards_test.go`：注册表断言+静态扫描+词表外类别判红）；§0.2 daemon 形态「节拍不限（零 task_runs 噪音）」；§0.3 删除 `WakeTask` 字样统一为 `RearmLoop(id, hasWork)`；§0.6-4 唤醒守卫措辞改为「业务事件路径禁止 StartLoop；控制面与角色翻转恢复已开启态除外」；legacy `RecordRunStart/Finish` 符号删除（§6/§6.3 不再登记）；钩子未接线的 runtime daemon 契约改为空载体阻塞至停止（零 task_runs 噪音、不触发 premature-exit 重拉）。
 

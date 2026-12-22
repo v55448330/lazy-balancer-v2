@@ -827,11 +827,13 @@ func TestWireThreatRun_failureLandsTaskRunsFailed(t *testing.T) {
 	stubUpdateRetrySleep(t)    // 任务内重试等待即时化（失败源 3 次重试真睡 90s）
 	te := newWireTestEngine(t) // 先于 seed——newWireTestEngine 重初始化库
 	setupThreatTest(t, nil, map[string]bool{"firehol_l1": true}, nil)
-	if err := te.Trigger("threat", "manual", ""); !errors.Is(err, ErrThreatUpdateFailed) {
+	// 四库合并为一个排程任务：经合并任务的 Run 体透传威胁库的失败。
+	closeOtherLibraries(t, "threat")
+	if err := te.Trigger(SecurityLibraryUpdateTaskID, "manual", ""); !errors.Is(err, ErrThreatUpdateFailed) {
 		t.Fatalf("Trigger err=%v, want ErrThreatUpdateFailed", err)
 	}
 	var status string
-	if err := db.DB.QueryRow(`SELECT status FROM task_runs WHERE task_id='threat' ORDER BY id DESC LIMIT 1`).Scan(&status); err != nil {
+	if err := db.DB.QueryRow(`SELECT status FROM task_runs WHERE task_id=? ORDER BY id DESC LIMIT 1`, SecurityLibraryUpdateTaskID).Scan(&status); err != nil {
 		t.Fatal(err)
 	}
 	if status != "failed" {

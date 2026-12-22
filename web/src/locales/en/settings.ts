@@ -627,11 +627,10 @@ export default {
           "businessDrivenGeneric": "{head}: fix the failure cause, then re-save the corresponding switch on the business page, or restart the process",
           "genericFix": "{head}: fix the failure cause, then turn the schedule switch back on here, or restart the process",
           "recoveryTargets": {
-            "threat": "the \"Threat intel library · automatic update\" switch on the \"Rule sets\" page",
-            "crs": "the \"CRS rule library · automatic update\" switch on the \"Rule sets\" page",
-            "ip2region": "the \"IP geolocation library · automatic update\" switch on the \"Rule sets\" page",
-            "crawlerbotUpdate": "the \"Crawler address library · automatic update\" switch on the \"Rule sets\" page",
+            "libraryUpdate": "the \"automatic update\" switches of each library on the \"Rule sets\" page (CRS rules / IP geolocation / threat intel / crawler addresses)",
             "autoBackup": "the \"Enable\" switch in the \"Automatic backup\" dialog on \"System settings › Basic settings\"",
+            "cloudBackup": "the \"Enable\" switch on the \"Cloud backup\" tab of the \"Backup and restore\" dialog on \"System settings › Basic settings\" (cloud services must be on)",
+            "crowdSharing": "the \"Threat data sharing\" switch in the \"Cloud services\" dialog of the license card on \"System settings › Basic settings\"",
             "autoban": "the \"Auto-ban\" switch on the \"Event logs\" page"
           }
         },

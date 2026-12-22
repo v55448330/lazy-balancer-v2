@@ -378,7 +378,9 @@ func TestWireLibraryUpdates_manualCancelAlignsTerminalAndAudit(t *testing.T) {
 				<-ctx.Done()
 				return "", ctx.Err()
 			})
-			if err := te.RunAsync(tc.id, "manual", "tester"); err != nil {
+			// 四库合并为一个排程任务：关掉其余库，本轮只跑被测库；取消走合并任务的取消钩子。
+			closeOtherLibraries(t, tc.id)
+			if err := te.RunAsync(SecurityLibraryUpdateTaskID, "manual", "tester"); err != nil {
 				t.Fatalf("启动更新: %v", err)
 			}
 			select {
@@ -386,15 +388,15 @@ func TestWireLibraryUpdates_manualCancelAlignsTerminalAndAudit(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				t.Fatal("更新未进入下载/版本查询")
 			}
-			if !te.Cancel(tc.id) {
+			if !te.Cancel(SecurityLibraryUpdateTaskID) {
 				t.Fatal("运行中任务 Cancel=false")
 			}
 			waitForCond(t, 3*time.Second, func() bool {
-				latest := te.LatestRun(tc.id)
+				latest := te.LatestRun(SecurityLibraryUpdateTaskID)
 				return latest != nil && latest.Status != "running"
 			})
 
-			if latest := te.LatestRun(tc.id); latest == nil || latest.Status != "cancelled" {
+			if latest := te.LatestRun(SecurityLibraryUpdateTaskID); latest == nil || latest.Status != "cancelled" {
 				t.Fatalf("task_runs 终态=%+v, want cancelled", latest)
 			}
 			if got := calls.Load(); got != 1 {

@@ -75,11 +75,11 @@ func TestToggleSystemTask_businessDrivenDoesNotPersistPreference(t *testing.T) {
 	initTaskEngineForTest(t)
 	router, _ := taskMonitorRouter()
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/system/tasks/threat/toggle", strings.NewReader(`{"enabled":false}`)))
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/system/tasks/"+services.SecurityLibraryUpdateTaskID+"/toggle", strings.NewReader(`{"enabled":false}`)))
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("业务驱动任务 toggle status=%d, want 400", response.Code)
 	}
-	if _, ok := taskLoopPrefRow(t, "threat"); ok {
+	if _, ok := taskLoopPrefRow(t, services.SecurityLibraryUpdateTaskID); ok {
 		t.Fatal("业务驱动任务不得写调度偏好")
 	}
 }

@@ -6,10 +6,7 @@ export default {
   "app": {
     taskNames: {
       autoban: '自动封禁',
-      crawlerUpdate: '爬虫地址更新',
-      crsUpdate: 'CRS 规则库更新',
-      ip2regionUpdate: 'IP2Region 地理库更新',
-      threatDbUpdate: '威胁情报库更新',
+      libraryUpdate: '规则与情报库更新',
       rollupWarmup: '威胁大屏 rollup 预热',
       certIssue: '证书签发',
       manualCertSweep: '手动证书到期巡检',

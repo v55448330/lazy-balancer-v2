@@ -102,12 +102,12 @@ func TestSyncBusinessTaskDrivers_pendingFollowsLastCompletedPass(t *testing.T) {
 // Then 必须等待互斥——否则交错后对齐会用旧态覆盖新态，留下「库已新、loop
 // 仍旧」且 pending=false（无重试纠正）的持久错态；释放互斥后 setter 立即生效。
 func TestBusinessTaskLoopSetterWaitsForDriverSync(t *testing.T) {
-	te := newBusinessLoopTestEngine(t, "threat")
+	te := newBusinessLoopTestEngine(t, "mechanism-probe")
 
 	businessDriverSyncMu.Lock()
 	applied := make(chan struct{})
 	go func() {
-		applyBusinessTaskLoop("threat", true)
+		applyBusinessTaskLoop("mechanism-probe", true)
 		close(applied)
 	}()
 	select {
@@ -116,7 +116,7 @@ func TestBusinessTaskLoopSetterWaitsForDriverSync(t *testing.T) {
 		t.Fatal("setter 的应用段未等待 businessDriverSyncMu：与整轮对齐交错会写回旧态")
 	case <-time.After(100 * time.Millisecond):
 	}
-	if m, ok := te.Lookup("threat"); !ok || m.LoopOn {
+	if m, ok := te.Lookup("mechanism-probe"); !ok || m.LoopOn {
 		businessDriverSyncMu.Unlock()
 		t.Fatalf("互斥持有期间调度开关不得被应用: ok=%v loopOn=%v", ok, m.LoopOn)
 	}
@@ -126,7 +126,7 @@ func TestBusinessTaskLoopSetterWaitsForDriverSync(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("释放互斥后 setter 未完成调度应用")
 	}
-	if m, ok := te.Lookup("threat"); !ok || !m.LoopOn {
+	if m, ok := te.Lookup("mechanism-probe"); !ok || !m.LoopOn {
 		t.Fatalf("setter 的调度开关未生效: ok=%v loopOn=%v", ok, m.LoopOn)
 	}
 }
@@ -161,6 +161,12 @@ func TestAutobanEnabledState_readFailureLeavesWarnTrace(t *testing.T) {
 
 // newBusinessLoopTestEngine 装配只含一个调度任务的引擎并设为全局（测试结束
 // 恢复），供调度应用断言直接读 LoopOn。
+// mechanism-probe 是这些机制用例的合成任务 id：只测 applyBusinessTaskLoop 的互斥 /
+// 取值 / 回退 / 重试机制，与具体业务无关。它必须是「非库 id」——threat / crs /
+// ip2region / crawlerbot-update 四个库 id 会被折算到合并任务 security-library-update，
+// 用库 id 当探针会让用例去读真实的四库合并态，而不是用例自己替换的驱动。
+const mechanismProbeTaskID = "mechanism-probe"
+
 func newBusinessLoopTestEngine(t *testing.T, id string) *taskengine.Engine {
 	t.Helper()
 	te := taskengine.NewEngine(taskengine.Options{TickInterval: time.Hour})
@@ -181,23 +187,23 @@ func newBusinessLoopTestEngine(t *testing.T, id string) *taskengine.Engine {
 // 过期意图上，留下「库=开 / loop=关」的持久错态（Scheduled 零投递，且两端读数
 // 都成功、60s 对账不纠正）。
 func TestBusinessTaskLoopAppliesDatabaseStateOverCallerArg(t *testing.T) {
-	te := newBusinessLoopTestEngine(t, "threat")
+	te := newBusinessLoopTestEngine(t, "mechanism-probe")
 
 	// 库=关、调用方参数=开：库为准。
 	replaceBusinessTaskDrivers(t, []businessTaskDriver{
-		{id: "threat", stateFn: func() (bool, bool) { return false, true }},
+		{id: "mechanism-probe", stateFn: func() (bool, bool) { return false, true }},
 	})
-	applyBusinessTaskLoop("threat", true)
-	if info, ok := te.Lookup("threat"); !ok || info.LoopOn {
+	applyBusinessTaskLoop("mechanism-probe", true)
+	if info, ok := te.Lookup("mechanism-probe"); !ok || info.LoopOn {
 		t.Fatalf("库=关时 loopOn=%v（ok=%v）, want false（应用值必须取锁内库实态，不得用调用方入参）", info.LoopOn, ok)
 	}
 
 	// 库=开、调用方参数=关：反方向同样以库为准。
 	replaceBusinessTaskDrivers(t, []businessTaskDriver{
-		{id: "threat", stateFn: func() (bool, bool) { return true, true }},
+		{id: "mechanism-probe", stateFn: func() (bool, bool) { return true, true }},
 	})
-	applyBusinessTaskLoop("threat", false)
-	if info, ok := te.Lookup("threat"); !ok || !info.LoopOn {
+	applyBusinessTaskLoop("mechanism-probe", false)
+	if info, ok := te.Lookup("mechanism-probe"); !ok || !info.LoopOn {
 		t.Fatalf("库=开时 loopOn=%v（ok=%v）, want true", info.LoopOn, ok)
 	}
 }
@@ -206,12 +212,12 @@ func TestBusinessTaskLoopAppliesDatabaseStateOverCallerArg(t *testing.T) {
 // Then 按调用方刚提交的值应用（该值就是本次提交的意图，且已落库）——若保持
 // 旧态不动，库=开/loop=关 的静默停摆将无路径恢复。
 func TestBusinessTaskLoopFallsBackToSetterIntentWhenStateUnknown(t *testing.T) {
-	te := newBusinessLoopTestEngine(t, "threat")
+	te := newBusinessLoopTestEngine(t, "mechanism-probe")
 	replaceBusinessTaskDrivers(t, []businessTaskDriver{
-		{id: "threat", stateFn: func() (bool, bool) { return false, false }},
+		{id: "mechanism-probe", stateFn: func() (bool, bool) { return false, false }},
 	})
-	applyBusinessTaskLoop("threat", true)
-	if info, ok := te.Lookup("threat"); !ok || !info.LoopOn {
+	applyBusinessTaskLoop("mechanism-probe", true)
+	if info, ok := te.Lookup("mechanism-probe"); !ok || !info.LoopOn {
 		t.Fatalf("读库不可判定时必须按调用方提交值应用: loopOn=%v（ok=%v）", info.LoopOn, ok)
 	}
 }
@@ -226,10 +232,10 @@ func TestBusinessTaskLoopUnknownState_retriesUntilDatabaseConverges(t *testing.T
 		{name: "stale_disable_then_database_enable", fallback: false, recovered: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			te := newBusinessLoopTestEngine(t, "threat")
+			te := newBusinessLoopTestEngine(t, "mechanism-probe")
 			known := false
 			replaceBusinessTaskDrivers(t, []businessTaskDriver{
-				{id: "threat", stateFn: func() (bool, bool) {
+				{id: "mechanism-probe", stateFn: func() (bool, bool) {
 					if !known {
 						return false, false
 					}
@@ -237,8 +243,8 @@ func TestBusinessTaskLoopUnknownState_retriesUntilDatabaseConverges(t *testing.T
 				}},
 			})
 
-			applyBusinessTaskLoop("threat", tc.fallback)
-			if info, ok := te.Lookup("threat"); !ok || info.LoopOn != tc.fallback {
+			applyBusinessTaskLoop("mechanism-probe", tc.fallback)
+			if info, ok := te.Lookup("mechanism-probe"); !ok || info.LoopOn != tc.fallback {
 				t.Fatalf("immediate fallback loopOn=%v (ok=%v), want %v", info.LoopOn, ok, tc.fallback)
 			}
 			if !businessDriverSyncPending.Load() {
@@ -246,7 +252,7 @@ func TestBusinessTaskLoopUnknownState_retriesUntilDatabaseConverges(t *testing.T
 			}
 
 			retryPendingBusinessTaskDrivers()
-			if info, _ := te.Lookup("threat"); info.LoopOn != tc.fallback {
+			if info, _ := te.Lookup("mechanism-probe"); info.LoopOn != tc.fallback {
 				t.Fatalf("persistent read failure changed fallback loopOn=%v, want %v", info.LoopOn, tc.fallback)
 			}
 			if !businessDriverSyncPending.Load() {
@@ -255,7 +261,7 @@ func TestBusinessTaskLoopUnknownState_retriesUntilDatabaseConverges(t *testing.T
 
 			known = true
 			retryPendingBusinessTaskDrivers()
-			if info, _ := te.Lookup("threat"); info.LoopOn != tc.recovered {
+			if info, _ := te.Lookup("mechanism-probe"); info.LoopOn != tc.recovered {
 				t.Fatalf("recovered database loopOn=%v, want %v", info.LoopOn, tc.recovered)
 			}
 			if businessDriverSyncPending.Load() {

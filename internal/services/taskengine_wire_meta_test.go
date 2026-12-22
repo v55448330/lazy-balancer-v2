@@ -128,25 +128,30 @@ func TestTaskEngineWire_bootConfigLoadRowSucceeds(t *testing.T) {
 	}
 }
 
-// 全新安装三安全库自动更新永不排程——引擎化后零槽
-// 恒不到期，首槽武装须由引擎注册路径承担。钉：全新库+默认配置（auto_update
-// 默认开）→ DescribeAll 中 threat/crs/ip2region 三族 NextSlot 全非空。
+// 全新安装三安全库自动更新永不排程——引擎化后零槽恒不到期，首槽武装须由引擎注册
+// 路径承担。四库合并为一个排程任务后钉两层：合并任务在 DescribeAll 里 NextSlot 非空，
+// 且 threat/crs/ip2region 每个库自己的槽也都非空（逐库读源——只有最早的库武装出槽、
+// 其余库槽空，会让那些库永不自动更新）。
 func TestTaskEngineWire_SecurityLibrariesFirstSlotArmed(t *testing.T) {
 	te := newWireTestEngine(t)
 
 	descs := te.DescribeAll()
-	for _, id := range []string{"threat", "crs", "ip2region"} {
-		var found bool
-		for _, d := range descs {
-			if d.ID == id {
-				found = true
-				if d.NextSlot == "" {
-					t.Fatalf("task %s NextSlot is zero on fresh install（首槽未武装=永不自动更新）", id)
-				}
+	var found bool
+	for _, d := range descs {
+		if d.ID == SecurityLibraryUpdateTaskID {
+			found = true
+			if d.NextSlot == "" {
+				t.Fatalf("task %s NextSlot is zero on fresh install（首槽未武装=永不自动更新）", SecurityLibraryUpdateTaskID)
 			}
 		}
-		if !found {
-			t.Fatalf("task %s not registered", id)
+	}
+	if !found {
+		t.Fatalf("task %s not registered", SecurityLibraryUpdateTaskID)
+	}
+	wireSecurityLibraryFamilies()
+	for _, id := range []string{"threat", "crs", "ip2region"} {
+		if slot := securityLibraryFamilyByID[id].nextSlot(); slot.IsZero() {
+			t.Fatalf("library %s slot is zero on fresh install（该库首槽未武装=永不自动更新）", id)
 		}
 	}
 }

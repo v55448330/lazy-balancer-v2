@@ -1,7 +1,7 @@
 package services
 
 // 任务引擎接线（v2.0 四类型标准）：Kind 决定调度/记录/日志——零 flag。
-// 注册全集 35：定时(9)/常驻(13)/循环(11)/触发(2)——含 taskengine_wire_runtime.go
+// 注册全集 31：定时(6)/常驻(13)/循环(10)/触发(2)——含 taskengine_wire_runtime.go
 // 的运行期常驻族与 registerNotificationTasks 的通知族；以 DescribeAll 输出为准。
 // 触发(1)：仅手动/代码触发
 // 默认调度关闭——入队时唤醒，全部终态自动停。
@@ -534,7 +534,7 @@ func runCertScanRound(ctx context.Context) error {
 	return nil
 }
 
-// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 35 任务（本文件 +
+// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 31 任务（本文件 +
 // taskengine_wire_runtime.go 运行期族 6 + 通知装配 6 + 云端任务族）并启动默认循环；实时全集以 DescribeAll 为准。
 // 非幂等——调用方保证单次装配；重复调用前须先
 // StopTaskEngine（否则旧 scheduleLoop goroutine 泄漏、双引擎双写 task_runs）。
@@ -592,7 +592,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		normalizeUnregisteredThreatSourceSlots()
 	}
 
-	// ============ 循环（6）============
+	// ============ 循环（5）============
 	// 节标题=节内注册实数（四节同一惯例）；Kind 族口径按类型而非分节：
 	// 全局循环（Periodic）族 8=本节 Periodic 5（crawlerbot-update 属
 	// Scheduled，计入定时族）+定时节的 autoban 1+通知节 2（投递保留/
@@ -632,25 +632,6 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		IntervalFn:  func() time.Duration { return 24 * time.Hour },
 		Run: func(rc taskengine.RunContext) error {
 			return runMaintenanceRetentionRound(rc.Ctx, logFile)
-		},
-	})
-
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID: "crawlerbot-update", Family: "security", Name: "爬虫地址更新",
-		Description: "定时更新 Google/OpenAI/Bing/360 官方爬虫 IP 段（security_crawler_sources 独立源表）→ security_ip_lists 系统名单原子快照 + wafiplist .fast 预编译加速；主节点执行，从节点经集群快照同步",
-		Category:    "安全防护",
-		Kind:        taskengine.KindScheduled,
-		RunsOn:      taskengine.RoleMasterOnly,
-		Cancelable:  true,
-		NextSlotFn: func() time.Time {
-			if !CrawlerAutoUpdateEnabled() {
-				return time.Time{}
-			}
-			return parseUTCSlot(earliestCrawlerNextUpdate())
-		},
-		EnabledFn: func() bool { return CrawlerAutoUpdateEnabled() },
-		Run: func(rc taskengine.RunContext) error {
-			return GetCrawlerUpdateManager().RunUpdate(rc.Ctx, rc)
 		},
 	})
 
@@ -793,212 +774,27 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		StatusFn:          clusterSyncStatusMirror,
 	})
 
-	// ============ 定时（5）============
+	// ============ 定时（3）============
 
+	// 规则与情报库更新：CRS / IP2Region / 威胁情报 / 爬虫地址四个库的自动更新合并为一个
+	// 排程任务（2026-12-22 用户裁定「任务聚合全部采纳」）。每个库的自动更新开关、状态、
+	// 版本、手动更新与日志都还在规则集页面；这里只合并引擎层的排程行。合并任务的排程槽 =
+	// 开启中的库里最早的下一个槽，一轮只执行开启且到期的库（见 taskengine_library_update.go）。
+	wireSecurityLibraryFamilies()
 	mustRegisterTask(te, taskengine.Descriptor{
-		ID: "threat", Family: "security", Name: "威胁情报库更新",
-		Description: "每日从 USTC/FireHOL/ET 三源下载恶意 IP 名单，聚合去重后写入威胁库文件并同步从节点——引用名单的安全策略据此拦截",
+		ID: SecurityLibraryUpdateTaskID, Family: "security", Name: "规则与情报库更新",
+		Description: "按各库自己的排程更新 CRS 规则库、IP2Region 地理库、威胁情报库与爬虫地址库（每个库的开关、排程与更新日志在规则集页面各自管理）",
 		Category:    "安全防护", Kind: taskengine.KindScheduled, RunsOn: taskengine.RoleMasterOnly, Cancelable: true,
-		NextSlotFn: func() time.Time {
-			if !ThreatAutoUpdateEnabled() {
-				return time.Time{}
-			}
-			return parseUTCSlot(earliestThreatNextUpdate())
-		},
-		EnabledFn: func() bool { return ThreatAutoUpdateEnabled() }, // 业务开关门（关=已停止——展示+调度面跳过）
+		NextSlotFn: securityLibraryNextSlot,
+		EnabledFn:  securityLibraryAnyEnabled,
 		StatusFn: func() string {
-			if m := GetThreatUpdateManager(); m != nil && m.StatusSnapshot().Running {
+			if securityLibraryAnyRunning() {
 				return "running"
 			}
 			return ""
 		},
-		CancelHook: func() bool { return GetThreatUpdateManager() != nil && GetThreatUpdateManager().CancelRunning() },
-		Run: func(rc taskengine.RunContext) error {
-			m := GetThreatUpdateManager()
-			if m == nil {
-				// manager 初始化必须前置于 InitTaskEngine——曾 return nil
-				// 使 due 槽落 success（装配顺序缺陷被静默吞掉，威胁库永不更新）。
-				return errors.New("威胁库管理器未初始化（InitThreatUpdateManager 必须先于 InitTaskEngine）")
-			}
-			// 引擎已在排程槽调用——直接执行（manager 内部自带总闸/单飞/到期源筛选）
-			// demote/中止语义（lastTaskOutcome=skipped）不再失真为 success——
-			// 映射引擎 skipped 终态（ErrTaskSkipped 哨兵，task_runs CHECK 既有值）。
-			if err := m.RunUpdate(rc.Trigger, &rc); err != nil {
-				return err
-			}
-			if m.StatusSnapshot().Outcome == "skipped" {
-				return taskengine.ErrTaskSkipped
-			}
-			if m.StatusSnapshot().Outcome == "cancelled" {
-				// 用户取消确定性映射 cancelled 终态——manager 取消先于引擎
-				// ctx 取消落定，仅靠 ctx.Err() 判定存在竞态窗（误记 success）。
-				return taskengine.ErrRunCancelled
-			}
-			return nil
-		},
-	})
-
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID: "crs", Family: "security", Name: "CRS 规则库更新",
-		Description: "检查并更新 OWASP CoreRuleSet 规则集到最新版本（保留用户 overrides），供 WAF 拦截模式消费",
-		Category:    "安全防护", Kind: taskengine.KindScheduled, RunsOn: taskengine.RoleMasterOnly, Cancelable: true,
-		NextSlotFn: func() time.Time {
-			// 同批：DB 直读不依赖管理器实例（EnabledFn 亦同源直读）——
-			// 测试环境不建管理器，生产管理器初始化晚于引擎注册，管理器门会让
-			// 首槽武装在窗口期读不到。开关/槽统一读单源 helper
-			// （versionTableAutoUpdateEnabled/versionTableNextUpdate，nil 库与
-			// 读错均 fail-closed 零值槽）。
-			if !versionTableAutoUpdateEnabled("security_crs_version") {
-				return time.Time{}
-			}
-			// 排程槽生命周期（2026-10-11 用户裁定）：纯读库——失败落定已由
-			// advanceSlotIfAuto 落库推进，不再存在待步进的过期被覆盖槽
-			//（coveredSlotStepPast 每 tick 重算永远领先 now 一步=零宽窗口停摆，已退役）。
-			return parseUTCSlot(versionTableNextUpdate("security_crs_version"))
-		},
-		// 业务开关门（关=已停止——展示+调度面跳过，；DB 直读——manager
-		// 未初始化窗口也正确；与 NextSlotFn 共用单源 helper）。
-		EnabledFn: func() bool { return versionTableAutoUpdateEnabled("security_crs_version") },
-		StatusFn: func() string {
-			m := GetCRSUpdateManager()
-			if m == nil || !m.IsRunning() {
-				// 只采纳本进程真实在途状态：持久化活动态（进程崩溃残留/
-				// 集群快照回放）不属于本进程的运行，采纳即伪造「运行中」死态。
-				return ""
-			}
-			// 仅在途阶段映射 running——failed/skipped
-			// 持久终态曾落入 running，任务监控恒显「运行中」。
-			if IsActiveCRSStatus(m.StatusSnapshot().Status) {
-				return "running"
-			}
-			return ""
-		},
-		CancelHook: func() bool { m := GetCRSUpdateManager(); return m != nil && m.CancelRunning() },
-		Run: func(rc taskengine.RunContext) error {
-			m := GetCRSUpdateManager()
-			if m == nil {
-				// 响亮失败（与 threat 族同构）：return nil 会让 due 槽落
-				// success（装配顺序缺陷被静默吞掉，CRS 永不更新）且不推进
-				// 排程槽——过期槽每 tick 重投。失败落定+任务日志行+auto
-				// 推进槽（与 m.advanceSlotIfAuto 同口径）。
-				TaskLogfWarnContext(rc.Ctx, "crs", "failed", "CRS 更新管理器未初始化（InitCRSUpdateManager 必须先于 InitTaskEngine）")
-				if rc.Trigger == "auto" {
-					advanceVersionSlotIfDue("security_crs_version")
-				}
-				return errors.New("CRS 更新管理器未初始化（InitCRSUpdateManager 必须先于 InitTaskEngine）")
-			}
-			done, err := m.StartUpdate(rc.Trigger, &rc)
-			if err != nil {
-				return err
-			}
-			<-done
-			if snap := m.StatusSnapshot(); snap.Status == string(CRSStatusSkipped) {
-				// demote 中止落 skipped 终态而非 success
-				return taskengine.ErrTaskSkipped
-			}
-			// 排程槽未推进（写路径严格读排程失败/状态行写入失败/取消推进
-			// 失败）：不得以 success 收尾——引擎会把本槽记入消费水位，该族
-			// 自动更新静默停摆。按失败返回走退避重投（1s/5s/30s；连续 4 轮
-			// 仍未推进由引擎停调，需在业务页重新保存或重启）。记录器只在
-			// 终态落定前写入（<-done 后可见），此处一次检查即覆盖全部终态。
-			if serr := m.ScheduleSlotError(); serr != nil {
-				return serr
-			}
-			if snap := m.StatusSnapshot(); snap.Status == string(CRSStatusCancelled) {
-				// 用户取消确定性落 cancelled（引擎 ctx 取消生效前的竞态窗
-				// 不再误记 success）。
-				return taskengine.ErrRunCancelled
-			}
-			if snap := m.StatusSnapshot(); snap.Status == string(CRSStatusFailed) {
-				return fmt.Errorf("CRS 更新失败: %s", snap.Message)
-			}
-			return nil
-		},
-	})
-
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID: "ip2region", Family: "security", Name: "IP2Region 地理库更新",
-		Description: "更新 IP 地理位置离线库（xdb），供 GeoIP 地域拦截与归属地展示使用",
-		Category:    "安全防护", Kind: taskengine.KindScheduled, RunsOn: taskengine.RoleMasterOnly, Cancelable: true,
-		NextSlotFn: func() time.Time {
-			// 同批：DB 直读不依赖管理器实例（与 crs 同形）。
-			// 开关/槽统一读单源 helper（nil 库/读错 fail-closed 零值槽）。
-			if !versionTableAutoUpdateEnabled("security_ip2region_version") {
-				return time.Time{}
-			}
-			return parseUTCSlot(versionTableNextUpdate("security_ip2region_version"))
-		},
-		// 业务开关门（关=已停止——展示+调度面跳过，；DB 直读）。
-		// 读库失败 fail-closed（helper 同源，与 crs/threat 同口径）。
-		EnabledFn: func() bool { return versionTableAutoUpdateEnabled("security_ip2region_version") },
-		StatusFn: func() string {
-			// 只采纳本进程真实在途状态：DB 残留活动态（进程崩溃/快照回放）
-			// 不属于本进程的运行。
-			m := GetIP2RegionUpdateManager()
-			if m == nil || !m.IsRunning() {
-				return ""
-			}
-			// nil 库守卫——空状态 fail-closed。单次句柄快照避免判空后
-			// 关停窗口再读 db.DB。
-			database := db.DB
-			if database == nil {
-				return ""
-			}
-			var status string
-			if err := database.QueryRow("SELECT COALESCE(update_status,'') FROM security_ip2region_version WHERE id=1").Scan(&status); err != nil {
-				// 读失败不得静默：状态列会回落「执行实态」，与「确实空闲」不可
-				// 区分（运行按钮可点，点击由单飞 CAS 兜住），且排障无信号。
-				// 按失败态转换留痕（同 taskMonitorCertJobsLogKey 范式）。
-				if lvl := logStateTransition(taskIP2RegionStatusLogKey, true); lvl != "" {
-					Logf(lvl, "IP2Region 更新状态读取失败（状态列按执行实态回落）: %v", err)
-				}
-				return ""
-			}
-			if lvl := logStateTransition(taskIP2RegionStatusLogKey, false); lvl != "" {
-				Logf(lvl, "IP2Region 更新状态读取恢复")
-			}
-			// 同 CRS——仅在途阶段映射 running，
-			// failed/skipped 持久终态不再失真为「运行中」。
-			if IsActiveIP2RegionStatus(status) {
-				return "running"
-			}
-			return ""
-		},
-		CancelHook: func() bool { return GetIP2RegionUpdateManager() != nil && GetIP2RegionUpdateManager().CancelRunning() },
-		Run: func(rc taskengine.RunContext) error {
-			m := GetIP2RegionUpdateManager()
-			if m == nil {
-				// 响亮失败（与 threat/crs 族同构）：return nil=静默 success
-				// 吞掉装配顺序缺陷，且不推进排程槽（过期槽每 tick 重投）。
-				TaskLogfWarnContext(rc.Ctx, "ip2region", "failed", "IP2Region 更新管理器未初始化（InitIP2RegionUpdateManager 必须先于 InitTaskEngine）")
-				if rc.Trigger == "auto" {
-					advanceVersionSlotIfDue("security_ip2region_version")
-				}
-				return errors.New("IP2Region 更新管理器未初始化（InitIP2RegionUpdateManager 必须先于 InitTaskEngine）")
-			}
-			done, err := m.StartUpdate(rc.Trigger, &rc)
-			if err != nil {
-				return err
-			}
-			<-done
-			if snap := m.StatusSnapshot(); snap.Status == string(IP2RegionStatusSkipped) {
-				// demote 中止落 skipped 终态而非 success
-				return taskengine.ErrTaskSkipped
-			}
-			// 排程槽未推进（见 CRS 族同型说明）：按失败返回让引擎退避重投
-			// 同一槽。记录器只在终态落定前写入，一次检查覆盖全部终态。
-			if serr := m.ScheduleSlotError(); serr != nil {
-				return serr
-			}
-			if snap := m.StatusSnapshot(); snap.Status == string(IP2RegionStatusCancelled) {
-				// 用户取消确定性落 cancelled（与 CRS/威胁族同口径）。
-				return taskengine.ErrRunCancelled
-			}
-			if snap := m.StatusSnapshot(); snap.Status == string(IP2RegionStatusFailed) {
-				return fmt.Errorf("IP2Region 更新失败: %s", snap.Message)
-			}
-			return nil
-		},
+		CancelHook: securityLibraryCancelAll,
+		Run:        runSecurityLibraryUpdateTask,
 	})
 
 	mustRegisterTask(te, taskengine.Descriptor{
@@ -1113,7 +909,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		"config-watchdog", maintenanceRetentionTaskID,
 		certScanTaskID, "cert-manual-poll",
 		"security-events-ingestion", "cert-issuance", "cluster-sync",
-		"threat", "crs", "ip2region", "auto-backup",
+		SecurityLibraryUpdateTaskID, "auto-backup",
 		// 通知中心（2026-11-18）：投递常驻/日报定时/QQ+飞书长连出站
 		"notification-delivery", "notification-daily-report",
 		"qq-bot-connection", "feishu-bot-connection", "notification-apikey-expiry",
@@ -1243,10 +1039,13 @@ type businessTaskDriver struct {
 }
 
 var businessTaskDrivers = []businessTaskDriver{
-	{id: "threat", globalAutoUpdatePrefix: "threat", stateFn: func() (bool, bool) { return globalTaskAutoUpdateState("threat") }},
-	{id: "crs", stateFn: func() (bool, bool) { return versionTableAutoUpdateState("security_crs_version") }},
-	{id: "ip2region", stateFn: func() (bool, bool) { return versionTableAutoUpdateState("security_ip2region_version") }},
-	{id: "crawlerbot-update", globalAutoUpdatePrefix: "crawler", stateFn: func() (bool, bool) { return globalTaskAutoUpdateState("crawler") }},
+	// 四个规则 / 情报库合并为一个排程任务后，每个库的开关仍各自登记（setter 按
+	// global_config 列前缀反查到这里），但它们驱动的是同一个合并任务，调度态取
+	// 「四个库里有没有开启的」——关掉一个库不影响其余库的调度，全部关闭才停。
+	{id: SecurityLibraryUpdateTaskID, globalAutoUpdatePrefix: "threat", stateFn: securityLibraryAnyEnabledState},
+	{id: SecurityLibraryUpdateTaskID, stateFn: securityLibraryAnyEnabledState},
+	{id: SecurityLibraryUpdateTaskID, stateFn: securityLibraryAnyEnabledState},
+	{id: SecurityLibraryUpdateTaskID, globalAutoUpdatePrefix: "crawler", stateFn: securityLibraryAnyEnabledState},
 	{id: "auto-backup", stateFn: AutoBackupEnabledState},
 	{id: AutobanTaskID, stateFn: autobanEnabledState},
 	// 众包情报上报：调度唯一前提=用户在本节点自愿且授权含该特性。
@@ -1340,6 +1139,12 @@ func IsBusinessDrivenTask(id string) bool {
 func applyBusinessTaskLoop(id string, fallbackEnabled bool) {
 	businessDriverSyncMu.Lock()
 	defer businessDriverSyncMu.Unlock()
+	// 四个规则 / 情报库合并为一个排程任务：库的 setter 仍按库名（threat / crs /
+	// ip2region / crawlerbot-update）报上来，这里统一折算到合并任务——否则会去启停
+	// 一个已不存在的任务 id（空操作），表现为「开关写进了库、调度没动」。
+	if merged, ok := securityLibraryTaskForLibrary(id); ok {
+		id = merged
+	}
 	enabled := fallbackEnabled
 	if driver, ok := businessTaskDriverOf(id); ok {
 		if state, known := driver.stateFn(); known {
@@ -1461,9 +1266,8 @@ func RearmSecurityLibrarySlots() {
 	// 业务侧重排槽后清空引擎槽消费水位（显式复位入口）：导入包可能重写
 	// next_update，旧 schedDoneSlot/失败退避会继续压住新预约。
 	if te := TaskEngine(); te != nil {
-		for _, id := range []string{"threat", "crs", "ip2region", "crawlerbot-update"} {
-			te.ResetScheduleProgress(id)
-		}
+		// 四个库合并为一个排程任务后只需复位这一个任务的槽消费水位。
+		te.ResetScheduleProgress(SecurityLibraryUpdateTaskID)
 	}
 }
 

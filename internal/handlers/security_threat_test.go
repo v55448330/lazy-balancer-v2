@@ -278,12 +278,13 @@ func TestThreatLib_updateAcceptedWithStatusAndLogs(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 200 受理", resp.Code, resp.Body.String())
 	}
 	// 等待任务收尾后断言三源行 success + 名单行有内容 + 状态/日志端点可读。
+	// 四库合并为一个排程任务：运行行落在合并任务上（task_runs.task_id = security-library-update）。
 	// V2 引擎化后为异步触发——等 task_runs 终态（而非 manager IsRunning，
 	// 引擎未开跑时 IsRunning=false 会假放行）。
 	deadline := time.Now().Add(10 * time.Second)
 	var runStatus string
 	for time.Now().Before(deadline) {
-		_ = db.DB.QueryRow(`SELECT status FROM task_runs WHERE task_id='threat' ORDER BY id DESC LIMIT 1`).Scan(&runStatus)
+		_ = db.DB.QueryRow(`SELECT status FROM task_runs WHERE task_id=? ORDER BY id DESC LIMIT 1`, services.SecurityLibraryUpdateTaskID).Scan(&runStatus)
 		if runStatus == "success" || runStatus == "failed" {
 			break
 		}

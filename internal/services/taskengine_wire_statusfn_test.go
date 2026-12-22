@@ -23,7 +23,8 @@ func wireStatusMirror(t *testing.T, te *taskengine.Engine, id string) string {
 }
 
 // Given crs 版本行持久态（终态与活动态）而本进程无在途运行。
-// When 引擎 Lookup 采纳 StatusFn 状态镜像。
+// When 引擎 Lookup 采纳合并任务（规则与情报库更新）的 StatusFn 状态镜像——它读的是
+// 各库自己的在途状态，所以每个库的持久态都必须各自不被映射成 running。
 // Then 一律不映射 running（活动态属于上次进程的生命周期）。
 func TestWireCRSStatusFn_ignoresPersistedStatusWithoutInProcessRun(t *testing.T) {
 	te := newWireTestEngine(t)
@@ -38,7 +39,7 @@ func TestWireCRSStatusFn_ignoresPersistedStatusWithoutInProcessRun(t *testing.T)
 		if _, err := db.DB.Exec(`UPDATE security_crs_version SET update_status=? WHERE id=1`, status); err != nil {
 			t.Fatal(err)
 		}
-		if got := wireStatusMirror(t, te, "crs"); got == "running" {
+		if got := wireStatusMirror(t, te, SecurityLibraryUpdateTaskID); got == "running" {
 			t.Fatalf("crs 持久态 %q 在本进程无在途运行时不得映射 running", status)
 		}
 	}
@@ -48,7 +49,7 @@ func TestWireCRSStatusFn_ignoresPersistedStatusWithoutInProcessRun(t *testing.T)
 	crsUpdateManager.running = true
 	crsUpdateManager.state = crsTaskState{status: CRSStatusDownloading, trigger: "auto", startedAt: time.Now().UTC()}
 	crsUpdateManager.mu.Unlock()
-	if got := wireStatusMirror(t, te, "crs"); got != "running" {
+	if got := wireStatusMirror(t, te, SecurityLibraryUpdateTaskID); got != "running" {
 		t.Fatalf("本进程在途 downloading 应映射 running, got %q", got)
 	}
 }
@@ -69,7 +70,7 @@ func TestWireIP2RegionStatusFn_ignoresPersistedStatusWithoutInProcessRun(t *test
 		if _, err := db.DB.Exec(`UPDATE security_ip2region_version SET update_status=? WHERE id=1`, status); err != nil {
 			t.Fatal(err)
 		}
-		if got := wireStatusMirror(t, te, "ip2region"); got == "running" {
+		if got := wireStatusMirror(t, te, SecurityLibraryUpdateTaskID); got == "running" {
 			t.Fatalf("ip2region 持久态 %q 在本进程无在途运行时不得映射 running", status)
 		}
 	}
@@ -77,7 +78,7 @@ func TestWireIP2RegionStatusFn_ignoresPersistedStatusWithoutInProcessRun(t *test
 	ip2RegionUpdateManager.mu.Lock()
 	ip2RegionUpdateManager.running = true
 	ip2RegionUpdateManager.mu.Unlock()
-	if got := wireStatusMirror(t, te, "ip2region"); got != "running" {
+	if got := wireStatusMirror(t, te, SecurityLibraryUpdateTaskID); got != "running" {
 		t.Fatalf("本进程在途 downloading 应映射 running, got %q", got)
 	}
 }

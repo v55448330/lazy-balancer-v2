@@ -174,10 +174,10 @@ func TestTaskLogf_CertManualPoll_parseFailureCountedInSummary(t *testing.T) {
 }
 
 var expectedTaskKinds = map[string]taskengine.Kind{
-	"threat": taskengine.KindScheduled, "crs": taskengine.KindScheduled,
-	"ip2region": taskengine.KindScheduled, "auto-backup": taskengine.KindScheduled,
-	"crawlerbot-update": taskengine.KindScheduled,
-	"config-watchdog":   taskengine.KindPeriodic, "maintenance-retention": taskengine.KindPeriodic,
+	// 规则与情报库更新：CRS / IP2Region / 威胁情报 / 爬虫地址四个库合并为一个排程任务。
+	SecurityLibraryUpdateTaskID: taskengine.KindScheduled,
+	"auto-backup":               taskengine.KindScheduled,
+	"config-watchdog":           taskengine.KindPeriodic, "maintenance-retention": taskengine.KindPeriodic,
 	"cert-scan":        taskengine.KindPeriodic,
 	"cert-manual-poll": taskengine.KindPeriodic, "cert-waiting-ca": taskengine.KindPeriodic,
 	"autoban": taskengine.KindPeriodic,
@@ -212,7 +212,7 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 
 // Given v2.0 四类型标准全量注册。
 // When DescribeAll。
-// Then Kind 映射：定时 7、循环 8、常驻 12、触发 1；cert-waiting-ca 默认 LoopOn=false。
+// Then Kind 映射：定时 6、循环 10、常驻 13、触发 2；cert-waiting-ca 默认 LoopOn=false。
 func TestTaskEngineWire_KindMapping(t *testing.T) {
 	te := newWireTestEngine(t)
 	got := map[string]taskengine.TaskMeta{}

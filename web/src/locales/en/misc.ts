@@ -4,10 +4,7 @@ export default {
   "app": {
     taskNames: {
       autoban: 'Auto-ban list update',
-      crawlerUpdate: 'Crawler list update',
-      crsUpdate: 'CRS ruleset update',
-      ip2regionUpdate: 'IP2Region geo DB update',
-      threatDbUpdate: 'Threat intel DB update',
+      libraryUpdate: 'Rules & intelligence update',
       rollupWarmup: 'Threat screen rollup warmup',
       certIssue: 'Certificate issuance',
       manualCertSweep: 'Manual certificate expiry sweep',

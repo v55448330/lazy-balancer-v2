@@ -261,11 +261,11 @@ func TestCrawlerLib_scheduleAndAutoUpdateIndependent(t *testing.T) {
 }
 
 func TestCrawlerLibUpdateStatus_readsOwnTaskHistory(t *testing.T) {
-	// Given：爬虫任务自己的一条成功历史
+	// Given：爬虫地址库的一轮成功历史（四个库合并为一个排程任务后，运行行落在合并任务上）
 	router := newCrawlerTestRouter(t)
 	initTaskEngineForTest(t)
 	if _, err := db.DB.Exec(`INSERT INTO task_runs (task_id,family,trigger,operator,status,started_at,finished_at,duration_ms)
-		VALUES (?,'security','manual','alice','success','2026-10-17 01:00:00','2026-10-17 01:00:05',5000)`, services.CrawlerTaskID); err != nil {
+		VALUES (?,'security','manual','alice','success','2026-10-17 01:00:00','2026-10-17 01:00:05',5000)`, services.SecurityLibraryUpdateTaskID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -273,7 +273,7 @@ func TestCrawlerLibUpdateStatus_readsOwnTaskHistory(t *testing.T) {
 	resp := httptest.NewRecorder()
 	router.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/security/crawler-lib/update/status", nil))
 
-	// Then：状态与威胁任务无关，直接来自 crawlerbot-update 历史
+	// Then：状态直接来自合并任务的历史
 	if resp.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", resp.Code, resp.Body.String())
 	}

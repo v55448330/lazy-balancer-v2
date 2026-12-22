@@ -6859,14 +6859,22 @@ func (h *Handlers) startLibUpdate(c *gin.Context, taskID, family, displayName st
 		respondTaskEngineUnavailable(c)
 		return
 	}
-	if te.IsTaskInFlight(taskID) {
+	// 四个库合并为一个排程任务且任务体单飞：任一库在途，合并任务就是在途。
+	if te.IsTaskInFlight(services.SecurityLibraryUpdateTaskID) {
 		c.JSON(http.StatusConflict, apimsg.Envelope(409, "security.taskRunningRetryLater"))
 		return
 	}
 	op := auditOperator(c)
+	// 四个规则 / 情报库合并为一个排程任务：这里先登记「只更新这一个库」，再触发合并任务
+	//（taskID 是库名，不是引擎任务 id——直接拿它触发会报「任务未注册」）。登记只对下一次
+	// 手动触发生效，任务体单飞，所以不会串到别的库上。
+	if err := services.RequestManualLibraryUpdate(taskID); err != nil {
+		respondTaskTriggerAdmissionError(c, err)
+		return
+	}
 	// 响应前同步预占位；暂停/停止/角色/单飞拒绝不得伪报 200 running。
 	// 任务体审计仍按自记族单记口径。
-	if err := services.TriggerTaskAsync(te, taskID, services.TriggerAuditContext{
+	if err := services.TriggerTaskAsync(te, services.SecurityLibraryUpdateTaskID, services.TriggerAuditContext{
 		Operator: op, Family: family, Name: displayName,
 	}); err != nil {
 		respondTaskTriggerAdmissionError(c, err)

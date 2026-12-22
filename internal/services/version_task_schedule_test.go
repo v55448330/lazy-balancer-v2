@@ -10,8 +10,13 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
+// 四个规则 / 情报库合并为一个排程任务后，「关闭即零槽、零调度」的口径是：
+//   - 只关 crs / ip2region 其中一个、其余库还开着 → 合并任务仍有槽、调度仍开
+//     （关掉的那个库不再参与：它的槽不得成为合并任务的槽）；
+//   - 四个库全关 → 合并任务零槽、调度停止。
 func TestVersionTasks_autoUpdateDisabledHasNoSlotAndLoopOff(t *testing.T) {
 	te := newWireTestEngine(t)
+	// 威胁库 / 爬虫库槽更早：若合并任务仍取到它们的槽，说明关闭的库参与了排程。
 	for _, tc := range []struct{ id, table string }{
 		{id: "crs", table: "security_crs_version"},
 		{id: "ip2region", table: "security_ip2region_version"},
@@ -20,13 +25,20 @@ func TestVersionTasks_autoUpdateDisabledHasNoSlotAndLoopOff(t *testing.T) {
 			t.Fatal(err)
 		}
 		SyncBusinessTaskDrivers()
-		meta, ok := te.Lookup(tc.id)
+		meta, ok := te.Lookup(SecurityLibraryUpdateTaskID)
 		if !ok {
-			t.Fatalf("%s 未注册", tc.id)
+			t.Fatalf("%s 未注册", SecurityLibraryUpdateTaskID)
 		}
-		if meta.NextSlot != "" || meta.LoopOn {
-			t.Errorf("%s auto_update=0 时 NextSlot=%q LoopOn=%v，want 空/false", tc.id, meta.NextSlot, meta.LoopOn)
+		if !meta.LoopOn || meta.NextSlot == "" {
+			t.Errorf("%s 关闭后其余库仍开启，合并任务应仍有槽且调度开启: NextSlot=%q LoopOn=%v", tc.id, meta.NextSlot, meta.LoopOn)
 		}
+	}
+	// 四个库全关 → 零槽、零调度。
+	closeOtherLibraries(t, "")
+	SyncBusinessTaskDrivers()
+	meta, _ := te.Lookup(SecurityLibraryUpdateTaskID)
+	if meta.NextSlot != "" || meta.LoopOn {
+		t.Errorf("四个库 auto_update 全为 0 时 NextSlot=%q LoopOn=%v，want 空/false", meta.NextSlot, meta.LoopOn)
 	}
 }
 
@@ -251,7 +263,9 @@ func TestPromote_realignsBusinessTaskLoops(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, id := range []string{"threat", "crs", "ip2region", "crawlerbot-update", "auto-backup", "autoban"} {
+	// 四个规则 / 情报库合并为一个排程任务：业务驱动任务去重后是三个。
+	businessIDs := []string{SecurityLibraryUpdateTaskID, "auto-backup", "autoban"}
+	for _, id := range businessIDs {
 		te.StopLoop(id)
 	}
 	service := NewClusterService(db.DB, "")
@@ -261,8 +275,8 @@ func TestPromote_realignsBusinessTaskLoops(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Then：六任务统一按库实态恢复调度，而非只恢复 autoban。
-	for _, id := range []string{"threat", "crs", "ip2region", "crawlerbot-update", "auto-backup", "autoban"} {
+	// Then：业务驱动任务统一按库实态恢复调度，而非只恢复 autoban。
+	for _, id := range businessIDs {
 		meta, ok := te.Lookup(id)
 		if !ok || !meta.LoopOn {
 			t.Errorf("%s Promote 后 LoopOn=false，业务与调度失配", id)

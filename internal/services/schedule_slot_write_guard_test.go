@@ -477,6 +477,24 @@ func TestVersionTableSlotSuccess_ip2RegionLatestSkipStateWriteFailure(t *testing
 	assertFutureSlot(t, "写恢复后的 IP2Region 槽", slot)
 }
 
+// closeOtherLibraries 把「四库合并」里除 keep 以外的库的自动更新全部关闭，让合并任务本轮
+// 的到期集恰好只有 keep——四库各自独立开关，关掉其余库不影响被测库的执行与槽推进。
+func closeOtherLibraries(t *testing.T, keep string) {
+	t.Helper()
+	wireSecurityLibraryFamilies()
+	for _, s := range []struct {
+		id  string
+		set func(bool) error
+	}{{"crs", SetCRSAutoUpdate}, {"ip2region", SetIP2RegionAutoUpdate}, {"threat", SetThreatAutoUpdate}, {"crawlerbot-update", SetCrawlerAutoUpdate}} {
+		if s.id == keep {
+			continue
+		}
+		if err := s.set(false); err != nil {
+			t.Fatalf("关闭 %s 自动更新: %v", s.id, err)
+		}
+	}
+}
+
 // latestRunStatus 读某任务最新一条运行行的终态（Run error → 引擎落行的断言面）。
 func latestRunStatus(t *testing.T, taskID string) string {
 	t.Helper()
@@ -487,20 +505,24 @@ func latestRunStatus(t *testing.T, taskID string) string {
 	return status
 }
 
-// Given 生产接线装配（InitTaskEngine 注册的真实 crs 描述符）且状态行不可写
-// （排程读取正常，本轮走到「已是最新」落库分支）。
+// Given 生产接线装配（InitTaskEngine 注册的「规则与情报库更新」合并任务，CRS 是其中一个库）
+// 且 CRS 状态行不可写（排程读取正常，本轮走到「已是最新」落库分支）。其余三个库关闭，
+// 本轮只有 CRS 到期——合并任务的收敛门据此只看 CRS。
 // When 引擎执行一轮（RunSync 驱动注册表里的 Run 体，不经测试内复刻的闭包）。
-// Then Run 返回「排程槽未推进」，引擎落 failed 运行行、槽保持原值；写恢复后
-// 同一 Run 体成功收尾并推进槽。
+// Then Run 返回「排程槽未推进」，引擎落 failed 运行行、CRS 槽保持原值；写恢复后
+// 同一 Run 体成功收尾并推进槽。四库合并后这条契约必须原样保留：某库执行了却没推进槽，
+// 合并任务不得以 success 收尾（否则引擎把本槽记入消费水位，该库自动更新静默停摆）。
 //
 // 判据必须落在生产 Run 体上：测试内注册同形 descriptor 只能验证「契约长什么样」，
-// 删掉 taskengine_wire.go 里的 ScheduleSlotError→error 映射时那样的用例仍然全绿。
+// 删掉 CRS 族执行体里的 ScheduleSlotError→error 映射时本用例必须红。
 func TestEngineWiring_CRSUnadvancedSlotFailsRun(t *testing.T) {
 	m := newTestCRSManager(t)
 	te := newWireTestEngine(t)
-	// 关掉该族调度：本用例断言的是手动 RunSync 这一轮的行/槽，tick 并发派发
+	// 关掉合并任务调度：本用例断言的是手动 RunSync 这一轮的行/槽，tick 并发派发
 	// 会让「最新运行行」被另一轮覆盖（或被单飞门拒绝）。
-	te.StopLoop("crs")
+	te.StopLoop(SecurityLibraryUpdateTaskID)
+	// 其余库关闭：本轮到期集只有 CRS（威胁库 / 爬虫库未建管理器，到期会先于 CRS 失败）。
+	closeOtherLibraries(t, "crs")
 	m.fetchLatestTag = func(context.Context) (string, error) { return "v4.30.0", nil }
 	previous := crsUpdateManager
 	crsUpdateManager = m
@@ -511,22 +533,22 @@ func TestEngineWiring_CRSUnadvancedSlotFailsRun(t *testing.T) {
 
 	restore := injectColumnRename(t, "security_crs_version", "message")
 
-	_, err := te.RunSync("crs", "manual", "")
+	_, err := te.RunSync(SecurityLibraryUpdateTaskID, "manual", "")
 	if !errors.Is(err, errScheduleSlotNotAdvanced) {
-		t.Fatalf("RunSync(crs)=%v, want 排程槽未推进（生产 Run 体必须把 ScheduleSlotError 按失败返回）", err)
+		t.Fatalf("RunSync=%v, want 排程槽未推进（生产 Run 体必须把 ScheduleSlotError 按失败返回）", err)
 	}
 	if got := crsNextUpdate(t); got != expired {
 		t.Fatalf("槽未推进错误返回后 next_update=%q, want 保持原值 %q", got, expired)
 	}
-	if got := latestRunStatus(t, "crs"); got != "failed" {
+	if got := latestRunStatus(t, SecurityLibraryUpdateTaskID); got != "failed" {
 		t.Fatalf("运行行 status=%q, want failed（Run error 必须成为失败终态，不得静默 success）", got)
 	}
 
 	restore()
-	if _, err := te.RunSync("crs", "manual", ""); err != nil {
+	if _, err := te.RunSync(SecurityLibraryUpdateTaskID, "manual", ""); err != nil {
 		t.Fatalf("写恢复后同一 Run 体应成功收尾: %v", err)
 	}
-	if got := latestRunStatus(t, "crs"); got != "success" {
+	if got := latestRunStatus(t, SecurityLibraryUpdateTaskID); got != "success" {
 		t.Fatalf("写恢复后运行行 status=%q, want success", got)
 	}
 	assertFutureSlot(t, "写恢复后的 CRS 槽", crsNextUpdate(t))
@@ -538,7 +560,9 @@ func TestEngineWiring_CRSUnadvancedSlotFailsRun(t *testing.T) {
 func TestEngineWiring_IP2RegionUnadvancedSlotFailsRun(t *testing.T) {
 	m := newTestIP2RegionManager(t)
 	te := newWireTestEngine(t)
-	te.StopLoop("ip2region")
+	te.StopLoop(SecurityLibraryUpdateTaskID)
+	// 其余库关闭：本轮到期集只有 IP2Region。
+	closeOtherLibraries(t, "ip2region")
 	m.fetchLatestTag = func(context.Context) (string, error) { return "v3.0.0", nil }
 	previous := ip2RegionUpdateManager
 	ip2RegionUpdateManager = m
@@ -551,22 +575,22 @@ func TestEngineWiring_IP2RegionUnadvancedSlotFailsRun(t *testing.T) {
 
 	restore := injectColumnRename(t, "security_ip2region_version", "message")
 
-	_, err := te.RunSync("ip2region", "manual", "")
+	_, err := te.RunSync(SecurityLibraryUpdateTaskID, "manual", "")
 	if !errors.Is(err, errScheduleSlotNotAdvanced) {
-		t.Fatalf("RunSync(ip2region)=%v, want 排程槽未推进（生产 Run 体必须把 ScheduleSlotError 按失败返回）", err)
+		t.Fatalf("RunSync=%v, want 排程槽未推进（生产 Run 体必须把 ScheduleSlotError 按失败返回）", err)
 	}
 	if _, slot := ip2RegionRowStatusSlot(t); slot != expired {
 		t.Fatalf("槽未推进错误返回后 next_update=%q, want 保持原值 %q", slot, expired)
 	}
-	if got := latestRunStatus(t, "ip2region"); got != "failed" {
+	if got := latestRunStatus(t, SecurityLibraryUpdateTaskID); got != "failed" {
 		t.Fatalf("运行行 status=%q, want failed", got)
 	}
 
 	restore()
-	if _, err := te.RunSync("ip2region", "manual", ""); err != nil {
+	if _, err := te.RunSync(SecurityLibraryUpdateTaskID, "manual", ""); err != nil {
 		t.Fatalf("写恢复后同一 Run 体应成功收尾: %v", err)
 	}
-	if got := latestRunStatus(t, "ip2region"); got != "success" {
+	if got := latestRunStatus(t, SecurityLibraryUpdateTaskID); got != "success" {
 		t.Fatalf("写恢复后运行行 status=%q, want success", got)
 	}
 	_, slot := ip2RegionRowStatusSlot(t)

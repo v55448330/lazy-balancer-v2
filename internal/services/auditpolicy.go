@@ -334,12 +334,11 @@ func ClassifyAuditRoute(method, path string) AuditPolicy {
 // （任务体自记 → 加入；否则 handler 自动补记）；清单与
 // audit_policy_test.go 的可手动触发族断言同源，两处必须同步。
 var taskTriggerSelfAuditIDs = map[string]struct{}{
-	"threat":              {},
-	"crs":                 {},
-	"ip2region":           {},
-	"crawlerbot-update":   {},
-	"auto-backup":         {},
-	"startup:config-load": {},
+	// 规则与情报库更新：四个库各自的管理器在任务体里自记「更新」审计（手动/自动同口径），
+	// 合并任务沿用这一分流（四库合并为一个排程任务后仍是自记族）。
+	SecurityLibraryUpdateTaskID: {},
+	"auto-backup":               {},
+	"startup:config-load":       {},
 }
 
 // TaskTriggerSelfRecordsAudit 报告任务族的任务体是否自记手动触发审计——

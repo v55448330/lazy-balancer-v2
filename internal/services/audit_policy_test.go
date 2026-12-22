@@ -125,7 +125,8 @@ func TestAuditResultText_translates_partial_result(t *testing.T) {
 // 集合漂移（新增可触发族未评估/自记机制撤销）会在这里当场失败。
 func TestTaskTriggerSelfRecordsAudit_familySplit(t *testing.T) {
 	// Given 6 个自记族（任务体 defer/执行器/载入审计，operator 经 RunContext 归人）
-	selfRecorded := []string{"threat", "crs", "ip2region", "crawlerbot-update", "auto-backup", "startup:config-load"}
+	// 规则与情报库更新：四个库的管理器在任务体里各自自记审计（四库合并为一个排程任务后仍是自记族）。
+	selfRecorded := []string{SecurityLibraryUpdateTaskID, "auto-backup", "startup:config-load"}
 	for _, id := range selfRecorded {
 		if !TaskTriggerSelfRecordsAudit(id) {
 			t.Fatalf("自记族 %s 应报告 true（handler 复记会双审计，违反单记口径）", id)

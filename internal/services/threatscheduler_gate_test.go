@@ -16,6 +16,9 @@ import (
 // 总闸分支测试依然绿（总闸失效无人钉）。
 func TestThreatScheduler_masterSwitchGatesTask(t *testing.T) {
 	te := newWireTestEngine(t)
+	// 四库合并为一个排程任务：让威胁库成为唯一开启的库，它的总闸就是合并任务的调度开关
+	//（其余库开着时，关掉威胁库不会停合并任务——那是「各库开关互相独立」）。
+	closeOtherLibraries(t, "threat")
 	// Given：带外把源槽清空（随后由总闸开启武装首槽）
 	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET next_update=NULL`); err != nil {
 		t.Fatal(err)
@@ -26,12 +29,12 @@ func TestThreatScheduler_masterSwitchGatesTask(t *testing.T) {
 		t.Fatalf("set master on: %v", err)
 	}
 	SyncBusinessTaskDrivers()
-	m, ok := te.Lookup("threat")
+	m, ok := te.Lookup(SecurityLibraryUpdateTaskID)
 	if !ok {
-		t.Fatal("threat 任务未注册")
+		t.Fatal("规则与情报库更新任务未注册")
 	}
 	if !m.LoopOn {
-		t.Fatal("总闸开启后 threat 必须 LoopOn=true")
+		t.Fatal("总闸开启后合并任务必须 LoopOn=true")
 	}
 	if m.NextSlot == "" {
 		t.Fatal("总闸开启后 NextSlot 不得为空（源槽已武装）")
@@ -45,9 +48,9 @@ func TestThreatScheduler_masterSwitchGatesTask(t *testing.T) {
 		t.Fatal("总闸关闭后 threatAutoUpdateEnabled 须为 false")
 	}
 	SyncBusinessTaskDrivers()
-	m, _ = te.Lookup("threat")
+	m, _ = te.Lookup(SecurityLibraryUpdateTaskID)
 	if m.LoopOn {
-		t.Fatal("总闸关闭后 threat 必须 LoopOn=false（EnabledFn 门失效）")
+		t.Fatal("总闸关闭后合并任务必须 LoopOn=false（EnabledFn 门失效）")
 	}
 	if m.NextSlot != "" {
 		t.Fatalf("总闸关闭后 NextSlot=%q, want 空（NextSlotFn 门失效）", m.NextSlot)
@@ -58,7 +61,7 @@ func TestThreatScheduler_masterSwitchGatesTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	SyncBusinessTaskDrivers()
-	m, _ = te.Lookup("threat")
+	m, _ = te.Lookup(SecurityLibraryUpdateTaskID)
 	if !m.LoopOn || m.NextSlot == "" {
 		t.Fatalf("总闸重开后必须恢复调度：LoopOn=%v NextSlot=%q", m.LoopOn, m.NextSlot)
 	}

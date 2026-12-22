@@ -215,7 +215,10 @@ func TestGetLogStats_eachTaskUsesOwnRealFileSize(t *testing.T) {
 		byKey[row.Key] = row
 	}
 	certJobKey := "task:cert-job:" + strconv.Itoa(jobID)
-	for key, want := range map[string]int{"task:crawlerbot-update": 5, "task:threat": 10, certJobKey: 15} {
+	// 四个规则 / 情报库合并为一个排程任务：各库的更新日志仍各写 tasks/<库>.log，统计由
+	// 规则集页面消费的固定行（crawlerbot_update / threat_update）承载——它们按文件取数，
+	// 不经引擎注册表，所以合并不影响。引擎枚举的 task:<库> 行随四库任务一并消失。
+	for key, want := range map[string]int{"crawlerbot_update": 5, "threat_update": 10, certJobKey: 15} {
 		row, ok := byKey[key]
 		if !ok {
 			t.Errorf("缺少逐任务统计行 %s", key)
@@ -228,8 +231,14 @@ func TestGetLogStats_eachTaskUsesOwnRealFileSize(t *testing.T) {
 			t.Errorf("%s 仍使用通配符聚合口径: %s", key, row.ConfigSource)
 		}
 	}
-	if byKey["task:crawlerbot-update"].KeepCount != 1 || byKey[certJobKey].KeepCount != 5 {
-		t.Errorf("归档份数策略错误: crawler=%d certjob=%d", byKey["task:crawlerbot-update"].KeepCount, byKey[certJobKey].KeepCount)
+	if byKey["crawlerbot_update"].KeepCount != 1 || byKey[certJobKey].KeepCount != 5 {
+		t.Errorf("归档份数策略错误: crawler=%d certjob=%d", byKey["crawlerbot_update"].KeepCount, byKey[certJobKey].KeepCount)
+	}
+	// 已消失的 task:<库> 行不得残留（视图与注册表不得分叉）。
+	for _, gone := range []string{"task:threat", "task:crs", "task:ip2region", "task:crawlerbot-update"} {
+		if _, ok := byKey[gone]; ok {
+			t.Errorf("四库已合并，%s 行不应再出现", gone)
+		}
 	}
 }
 

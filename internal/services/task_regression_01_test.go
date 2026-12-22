@@ -53,13 +53,20 @@ func TestRearmSecurityLibrarySlots_fillsImportedEmptySlots(t *testing.T) {
 
 	RearmSecurityLibrarySlots()
 
-	for _, id := range []string{"crs", "ip2region", "threat", "crawlerbot-update"} {
-		m, ok := te.Lookup(id)
-		if !ok {
-			t.Fatalf("%s 未注册", id)
-		}
-		if m.NextSlot == "" {
-			t.Errorf("%s 导入后空槽未武装——NextSlotFn 永不到期（需重启才恢复）", id)
+	// 四库合并为一个排程任务：合并任务的槽 = 开启中的库里最早的，四个库都开启且刚武装
+	// 出槽 → 合并任务必须有槽（NextSlotFn 永不到期 = 需重启才恢复）。
+	m, ok := te.Lookup(SecurityLibraryUpdateTaskID)
+	if !ok {
+		t.Fatalf("%s 未注册", SecurityLibraryUpdateTaskID)
+	}
+	if m.NextSlot == "" {
+		t.Errorf("导入后合并任务的槽未武装——NextSlotFn 永不到期（需重启才恢复）")
+	}
+	// 每个库自己的槽也都必须武装出来（逐库读源表），不只是最早的那个。
+	wireSecurityLibraryFamilies()
+	for _, f := range securityLibraryFamilies {
+		if f.nextSlot().IsZero() {
+			t.Errorf("%s 导入后空槽未武装", f.id)
 		}
 	}
 
@@ -114,12 +121,14 @@ func TestThreatTask_nilManagerFailsLoudly(t *testing.T) {
 	ClearThreatUpdateManagerForTest()
 	t.Cleanup(ResetThreatUpdateManagerForTest)
 	te.SetRole(true)
+	// 四库合并为一个任务：关掉其余库，本轮只执行威胁库。
+	closeOtherLibraries(t, "threat")
 
-	err := te.Trigger("threat", "manual", "")
+	err := te.Trigger(SecurityLibraryUpdateTaskID, "manual", "")
 	if err == nil {
 		t.Fatal("manager nil 时威胁任务仍报 success——初始化时序缺陷不可见")
 	}
-	lr := te.LatestRun("threat")
+	lr := te.LatestRun(SecurityLibraryUpdateTaskID)
 	if lr == nil || lr.Status != "failed" {
 		t.Fatalf("nil manager 应落 failed 终态，got %+v", lr)
 	}
@@ -141,32 +150,56 @@ func TestInitTaskEngine_roleReadFailureFailsClosed(t *testing.T) {
 	}
 }
 
-// crs/ip2region 的开关/槽闭包统一读单源 helper——关闭即零槽、
-// 开启且槽存在即展示。
+// 规则与情报库的开关 / 槽闭包统一读单源 helper。四个库合并为一个排程任务后，
+// 合并任务的调度态与槽由四个库共同决定：
+//   - 四个库全关 → 调度停止、不展示槽；
+//   - 任一库开启 → 调度开启，槽 = 开启中的库里最早的那个；关闭的库即使槽更早也不参与。
 func TestVersionTaskClosures_singleSourceSemantics(t *testing.T) {
 	te := newWireTestEngine(t)
 	const slot = "2026-12-01 04:00:00"
+	closeOtherLibraries(t, "crs")
 	if _, err := db.DB.Exec(`UPDATE security_crs_version SET auto_update=0, next_update=? WHERE id=1`, slot); err != nil {
 		t.Fatal(err)
 	}
 	SyncBusinessTaskDrivers()
-	m, _ := te.Lookup("crs")
+	m, _ := te.Lookup(SecurityLibraryUpdateTaskID)
 	if m.LoopOn {
-		t.Fatal("auto_update=0 时真实调度应为停止")
+		t.Fatal("四个库 auto_update 全为 0 时真实调度应为停止")
 	}
 	if m.NextSlot != "" {
-		t.Fatalf("auto_update=0 时不应展示槽，got %q", m.NextSlot)
+		t.Fatalf("四个库全关时不应展示槽，got %q", m.NextSlot)
 	}
 	if _, err := db.DB.Exec(`UPDATE security_crs_version SET auto_update=1 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
 	SyncBusinessTaskDrivers()
-	m, _ = te.Lookup("crs")
+	m, _ = te.Lookup(SecurityLibraryUpdateTaskID)
 	if !m.LoopOn {
-		t.Fatal("auto_update=1 时真实调度应为开启")
+		t.Fatal("crs auto_update=1 时真实调度应为开启")
 	}
 	if m.NextSlot == "" {
-		t.Fatal("auto_update=1 且槽存在时应展示槽")
+		t.Fatal("crs 开启且槽存在时应展示槽")
+	}
+	// 关掉 crs、只开威胁库（威胁库槽更晚）：调度仍开，槽取威胁库的——关闭的库不参与。
+	if err := SetCRSAutoUpdate(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetThreatAutoUpdate(true); err != nil {
+		t.Fatal(err)
+	}
+	SyncBusinessTaskDrivers()
+	m, _ = te.Lookup(SecurityLibraryUpdateTaskID)
+	if !m.LoopOn {
+		t.Fatal("威胁库仍开启时调度不得停止（各库开关互相独立）")
+	}
+	wireSecurityLibraryFamilies()
+	threatSlot := securityLibraryFamilyByID["threat"].nextSlot()
+	crsSlot := securityLibraryFamilyByID["crs"].nextSlot()
+	if threatSlot.IsZero() {
+		t.Fatal("夹具：威胁库开启后应武装出槽")
+	}
+	if !crsSlot.IsZero() && crsSlot.Before(threatSlot) && m.NextSlot == crsSlot.Format(crsTimeLayout) {
+		t.Fatalf("关闭的 crs 槽（%s）早于威胁库槽（%s），不得成为合并任务的槽", crsSlot, threatSlot)
 	}
 }
 

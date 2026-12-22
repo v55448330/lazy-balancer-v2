@@ -29,21 +29,22 @@ func TestCollectEngineFamilies_surfacesScheduleStoppedReason(t *testing.T) {
 	e.SetRole(true)
 	pastSlot := time.Now().Add(-time.Minute)
 	if err := e.Register(taskengine.Descriptor{
-		ID: "threat", Family: "security", Name: "威胁情报库更新", Kind: taskengine.KindScheduled, RunsOn: taskengine.RoleAny,
+		// 用合并任务（规则与情报库更新）的 id：它是业务驱动任务，停调后的恢复入口要指向业务页。
+		ID: SecurityLibraryUpdateTaskID, Family: "security", Name: "规则与情报库更新", Kind: taskengine.KindScheduled, RunsOn: taskengine.RoleAny,
 		NextSlotFn: func() time.Time { return pastSlot },
 		Run:        func(taskengine.RunContext) error { return errors.New("boom") },
 	}); err != nil {
 		t.Fatal(err)
 	}
-	e.StartLoop("threat")
+	e.StartLoop(SecurityLibraryUpdateTaskID)
 	// 由实际停调状态驱动，不把循环次数当同步条件；最终次数仍精确钉住阈值。
 	attempts := 0
 	for attempts < 10 {
 		attempts++
-		if _, err := e.RunSync("threat", "auto", ""); err == nil || !strings.Contains(err.Error(), "boom") {
+		if _, err := e.RunSync(SecurityLibraryUpdateTaskID, "auto", ""); err == nil || !strings.Contains(err.Error(), "boom") {
 			t.Fatalf("第 %d 轮 err=%v, want 注入的 boom", attempts, err)
 		}
-		if meta, ok := e.Lookup("threat"); ok && !meta.LoopOn {
+		if meta, ok := e.Lookup(SecurityLibraryUpdateTaskID); ok && !meta.LoopOn {
 			break
 		}
 	}
@@ -52,7 +53,7 @@ func TestCollectEngineFamilies_surfacesScheduleStoppedReason(t *testing.T) {
 	}
 
 	rows := collectEngineFamilies(e)
-	hit := findTaskInfo(t, rows, "threat")
+	hit := findTaskInfo(t, rows, SecurityLibraryUpdateTaskID)
 	if hit.LoopOn {
 		t.Fatal("停调后 LoopOn 应为 false")
 	}
@@ -67,8 +68,8 @@ func TestCollectEngineFamilies_surfacesScheduleStoppedReason(t *testing.T) {
 	}
 
 	// 重新开启调度后来源清空（视图不再提示引擎停调）。
-	e.StartLoop("threat")
-	if hit := findTaskInfo(t, collectEngineFamilies(e), "threat"); hit.ScheduleStoppedReason != "" {
+	e.StartLoop(SecurityLibraryUpdateTaskID)
+	if hit := findTaskInfo(t, collectEngineFamilies(e), SecurityLibraryUpdateTaskID); hit.ScheduleStoppedReason != "" {
 		t.Fatalf("恢复调度后停调来源应清空, got %q", hit.ScheduleStoppedReason)
 	}
 }

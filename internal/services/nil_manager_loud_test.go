@@ -20,12 +20,14 @@ func TestCRSTask_nilManagerFailsLoudly(t *testing.T) {
 	ResetCRSUpdateManagerForTest() // once 已消费态：Get 不再重建
 	t.Cleanup(ResetCRSUpdateManagerForTest)
 	te.SetRole(true)
+	// 四库合并为一个任务：关掉其余库，本轮只执行 CRS（任务日志仍写各自的 tasks/<库>.log）。
+	closeOtherLibraries(t, "crs")
 
-	err := te.Trigger("crs", "manual", "")
+	err := te.Trigger(SecurityLibraryUpdateTaskID, "manual", "")
 	if err == nil {
 		t.Fatal("manager nil 时 CRS 任务仍报 success——初始化时序缺陷不可见")
 	}
-	lr := te.LatestRun("crs")
+	lr := te.LatestRun(SecurityLibraryUpdateTaskID)
 	if lr == nil || lr.Status != "failed" {
 		t.Fatalf("nil manager 应落 failed 终态，got %+v", lr)
 	}
@@ -39,12 +41,13 @@ func TestIP2RegionTask_nilManagerFailsLoudly(t *testing.T) {
 	ResetIP2RegionUpdateManagerForTest()
 	t.Cleanup(ResetIP2RegionUpdateManagerForTest)
 	te.SetRole(true)
+	closeOtherLibraries(t, "ip2region")
 
-	err := te.Trigger("ip2region", "manual", "")
+	err := te.Trigger(SecurityLibraryUpdateTaskID, "manual", "")
 	if err == nil {
 		t.Fatal("manager nil 时 IP2Region 任务仍报 success——初始化时序缺陷不可见")
 	}
-	lr := te.LatestRun("ip2region")
+	lr := te.LatestRun(SecurityLibraryUpdateTaskID)
 	if lr == nil || lr.Status != "failed" {
 		t.Fatalf("nil manager 应落 failed 终态，got %+v", lr)
 	}
@@ -64,8 +67,10 @@ func TestCRSTask_nilManagerAutoAdvancesSlot(t *testing.T) {
 	if _, err := db.DB.Exec(`UPDATE security_crs_version SET auto_update=1, next_update='2020-01-01 00:00:00' WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
+	// 只让 CRS 到期：合并任务的一轮只执行开启且到期的库，auto 触发推进的是 CRS 的槽。
+	closeOtherLibraries(t, "crs")
 
-	if err := te.Trigger("crs", "auto", ""); err == nil {
+	if err := te.Trigger(SecurityLibraryUpdateTaskID, "auto", ""); err == nil {
 		t.Fatal("auto 触发 nil manager 也必须失败落定")
 	}
 	var next string
@@ -88,8 +93,9 @@ func TestIP2RegionTask_nilManagerAutoAdvancesSlot(t *testing.T) {
 	if _, err := db.DB.Exec(`UPDATE security_ip2region_version SET auto_update=1, next_update='2020-01-01 00:00:00' WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
+	closeOtherLibraries(t, "ip2region")
 
-	if err := te.Trigger("ip2region", "auto", ""); err == nil {
+	if err := te.Trigger(SecurityLibraryUpdateTaskID, "auto", ""); err == nil {
 		t.Fatal("auto 触发 nil manager 也必须失败落定")
 	}
 	var next string

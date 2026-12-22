@@ -157,21 +157,19 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 	// 新增族不在本表 → 由下方「响应 ⊆ 注册表」反向检查兜住（新增不红）；
 	// cert-job: 是 task_runs 派生的动态行，不属于注册表。
 	wantCategories := map[string]string{
-		"threat":                    "安全防护",
-		"crs":                       "安全防护",
-		"ip2region":                 "安全防护",
-		"crawlerbot-update":         "安全防护",
-		"autoban":                   "安全防护",
-		"cert-scan":                 "证书",
-		"cert-manual-poll":          "证书",
-		"cert-waiting-ca":           "证书",
-		"cert-issuance":             "证书",
-		"auto-backup":               "备份",
-		"cluster-sync":              "集群",
-		"config-watchdog":           "系统",
-		"maintenance-retention":     "系统",
-		"security-events-ingestion": "系统",
-		"startup:config-load":       "系统",
+		// 规则与情报库更新：threat/crs/ip2region/crawlerbot-update 四库合并为一个排程任务。
+		services.SecurityLibraryUpdateTaskID: "安全防护",
+		"autoban":                            "安全防护",
+		"cert-scan":                          "证书",
+		"cert-manual-poll":                   "证书",
+		"cert-waiting-ca":                    "证书",
+		"cert-issuance":                      "证书",
+		"auto-backup":                        "备份",
+		"cluster-sync":                       "集群",
+		"config-watchdog":                    "系统",
+		"maintenance-retention":              "系统",
+		"security-events-ingestion":          "系统",
+		"startup:config-load":                "系统",
 		// 云端任务族（专业版）
 		"cloud-agent":            "系统",
 		"rule-pack-update":       "安全防护",
@@ -203,8 +201,8 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 		}
 	}
 	for _, tk := range payload.Data.Tasks {
-		if tk.ID == "threat" && !tk.BusinessDriven {
-			t.Error("threat 应标记 business_driven=true")
+		if tk.ID == services.SecurityLibraryUpdateTaskID && !tk.BusinessDriven {
+			t.Error("规则与情报库更新应标记 business_driven=true")
 		}
 		if tk.ID == "config-watchdog" && tk.BusinessDriven {
 			t.Error("config-watchdog 不应标记 business_driven")
@@ -306,13 +304,14 @@ func TestToggleSystemTask_threatBusinessDrivenReadOnly(t *testing.T) {
 	te := services.TaskEngine()
 	r, _ := taskMonitorRouter()
 	resp := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/system/tasks/threat/toggle", strings.NewReader(`{"enabled":false}`))
+	// 四库合并为一个排程任务：toggle 的路径参数是合并任务 id。
+	req := httptest.NewRequest(http.MethodPost, "/system/tasks/"+services.SecurityLibraryUpdateTaskID+"/toggle", strings.NewReader(`{"enabled":false}`))
 	req.Header.Set("Content-Type", "application/json")
 	r.ServeHTTP(resp, req)
 	if resp.Code != http.StatusBadRequest {
 		t.Fatalf("业务驱动任务 toggle 应 400 read-only, got %d body=%s", resp.Code, resp.Body.String())
 	}
-	if !te.IsRunning("threat") {
+	if !te.IsRunning(services.SecurityLibraryUpdateTaskID) {
 		t.Fatal("只读拒绝不得改变既有调度运行态")
 	}
 	if !services.ThreatAutoUpdateEnabled() {
@@ -337,7 +336,7 @@ func TestCancelSystemTask_semantics(t *testing.T) {
 	// threat 未运行 → 409
 	services.InitThreatUpdateManager()
 	resp2 := httptest.NewRecorder()
-	r.ServeHTTP(resp2, httptest.NewRequest(http.MethodPost, "/system/tasks/threat/cancel", nil))
+	r.ServeHTTP(resp2, httptest.NewRequest(http.MethodPost, "/system/tasks/"+services.SecurityLibraryUpdateTaskID+"/cancel", nil))
 	if resp2.Code != http.StatusConflict {
 		t.Fatalf("未运行取消应 409, got %d body=%s", resp2.Code, resp2.Body.String())
 	}
@@ -355,7 +354,7 @@ func TestCancelSystemTask_blockedDuringImportWindow(t *testing.T) {
 
 	closeWindow := beginImportWindowForTest(t)
 	resp := httptest.NewRecorder()
-	r.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/system/tasks/threat/cancel", nil))
+	r.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/system/tasks/"+services.SecurityLibraryUpdateTaskID+"/cancel", nil))
 	if resp.Code != http.StatusConflict {
 		t.Fatalf("导入窗口内取消 status=%d body=%s, want 409", resp.Code, resp.Body.String())
 	}
@@ -365,7 +364,7 @@ func TestCancelSystemTask_blockedDuringImportWindow(t *testing.T) {
 	// 窗口关闭后门必须放行（同一请求落到「未运行 → 409」而非导入文案）
 	closeWindow()
 	resp2 := httptest.NewRecorder()
-	r.ServeHTTP(resp2, httptest.NewRequest(http.MethodPost, "/system/tasks/threat/cancel", nil))
+	r.ServeHTTP(resp2, httptest.NewRequest(http.MethodPost, "/system/tasks/"+services.SecurityLibraryUpdateTaskID+"/cancel", nil))
 	if resp2.Code != http.StatusConflict || strings.Contains(resp2.Body.String(), "配置导入进行中") {
 		t.Fatalf("窗口关闭后 status=%d body=%s, want 非导入门 409", resp2.Code, resp2.Body.String())
 	}
@@ -399,20 +398,23 @@ func TestTriggerSystemTask_blockedDuringImportWindow(t *testing.T) {
 }
 
 func TestToggleSystemTask_businessDrivenTasksReadOnly(t *testing.T) {
+	// 四个规则 / 情报库合并为一个排程任务：四个库的开关各占一行（每个开关都要被守住），
+	// 但它们驱动的是同一个任务 id。
 	cases := []struct {
-		id    string
-		table string
-		col   string
+		id         string // 引擎任务 id
+		switchName string // 开关名（子用例名）
+		table      string
+		col        string
 	}{
-		{"threat", "global_config", "threat_auto_update"},
-		{"crs", "security_crs_version", "auto_update"},
-		{"ip2region", "security_ip2region_version", "auto_update"},
-		{"crawlerbot-update", "global_config", "crawler_auto_update"},
-		{"auto-backup", "global_config", "auto_backup_enabled"},
-		{"autoban", "global_config", "autoban_enabled"},
+		{services.SecurityLibraryUpdateTaskID, "threat", "global_config", "threat_auto_update"},
+		{services.SecurityLibraryUpdateTaskID, "crs", "security_crs_version", "auto_update"},
+		{services.SecurityLibraryUpdateTaskID, "ip2region", "security_ip2region_version", "auto_update"},
+		{services.SecurityLibraryUpdateTaskID, "crawlerbot-update", "global_config", "crawler_auto_update"},
+		{"auto-backup", "auto-backup", "global_config", "auto_backup_enabled"},
+		{"autoban", "autoban", "global_config", "autoban_enabled"},
 	}
 	for _, tc := range cases {
-		t.Run(tc.id, func(t *testing.T) {
+		t.Run(tc.switchName, func(t *testing.T) {
 			initTaskEngineForTest(t)
 			newBackupTestHandlers(t)
 			r, _ := taskMonitorRouter()
@@ -591,7 +593,7 @@ func TestGetSystemTaskLogs_hidesInternalErrorDetails(t *testing.T) {
 		t.Skip("当前环境不受目录权限位约束，stat 失败语义无法构造")
 	}
 	applogs.Reset()
-	response = request("crs")
+	response = request(services.SecurityLibraryUpdateTaskID)
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("读取失败 status=%d body=%s, want 500", response.Code, response.Body.String())
 	}
@@ -607,7 +609,7 @@ func TestGetSystemTaskLogs_hidesInternalErrorDetails(t *testing.T) {
 	// 读取失败与证书任务日志共用 readRotatedLogTail：阶段标签统一为 read
 	//（stat/open/seek/read 的细分只留在被包裹的错误原文里），原始错误（含
 	// permission denied 与路径）仍必须进应用日志。
-	if !strings.Contains(applogs.String(), "任务日志读取失败（crs, read）") {
+	if !strings.Contains(applogs.String(), "任务日志读取失败（"+services.SecurityLibraryUpdateTaskID+", read）") {
 		t.Fatalf("原始错误未进应用日志: %s", applogs.String())
 	}
 }
@@ -1144,7 +1146,7 @@ func TestListSystemTasks_exposesRetryCooldownSeconds(t *testing.T) {
 	if got := cooldownOf("cert-job:7"); got != nil {
 		t.Fatalf("disabled 行冷却=%d, want null（永久不可重试不得表达为 0=现在可重试）", *got)
 	}
-	wantCooldown("threat", 0) // 非证书任务行：无证书重试冷却概念。
+	wantCooldown(services.SecurityLibraryUpdateTaskID, 0) // 非证书任务行：无证书重试冷却概念。
 
 	// CA 退避窗口判定布尔：仅通用冷却的行（如达重签上限后 ca_available_after
 	// 为空的 failed 行）触发放行、CA 退避窗内的行默认拒绝——前端 tooltip 按
@@ -1174,11 +1176,11 @@ func TestListSystemTasks_exposesRetryCooldownSeconds(t *testing.T) {
 			t.Fatalf("任务行 %s cert_job_ca_cooldown_active=%v, want %v", id, got, want)
 		}
 	}
-	wantCAActive("cert-job:1", true)  // waiting_ca：CA 退避窗口未到期。
-	wantCAActive("cert-job:8", true)  // failed：CA 退避窗口未到期（失败统一落窗后的主形态）。
-	wantCAActive("cert-job:3", false) // failed：达重签上限无退避窗——仅剩通用冷却，触发放行。
-	wantCAActive("cert-job:2", false) // issued：无 CA 退避窗口。
-	wantCAActive("cert-job:5", false) // queued：无 CA 退避窗口。
-	wantCAActive("cert-job:7", false) // disabled：恒终态，无 CA 退避窗口。
-	wantCAActive("threat", false)     // 非证书任务行：无证书重试冷却概念。
+	wantCAActive("cert-job:1", true)                          // waiting_ca：CA 退避窗口未到期。
+	wantCAActive("cert-job:8", true)                          // failed：CA 退避窗口未到期（失败统一落窗后的主形态）。
+	wantCAActive("cert-job:3", false)                         // failed：达重签上限无退避窗——仅剩通用冷却，触发放行。
+	wantCAActive("cert-job:2", false)                         // issued：无 CA 退避窗口。
+	wantCAActive("cert-job:5", false)                         // queued：无 CA 退避窗口。
+	wantCAActive("cert-job:7", false)                         // disabled：恒终态，无 CA 退避窗口。
+	wantCAActive(services.SecurityLibraryUpdateTaskID, false) // 非证书任务行：无证书重试冷却概念。
 }

@@ -117,15 +117,33 @@ test('停调恢复入口：六个业务驱动任务 id 与后端唯一清单同�
   const drivers = section(wire, 'var businessTaskDrivers = []businessTaskDriver{', '\nfunc businessTaskIDForAutoUpdatePrefix')
   const autobanID = repoCode('internal/services/autoban.go').match(/AutobanTaskID = "([^"]+)"/)?.[1]
   assert.ok(autobanID, '后端 AutobanTaskID 常量未解析到')
-  const backendIDs = [...drivers.matchAll(/\{id: ("[^"]+"|AutobanTaskID),/g)].map((m) =>
-    m[1] === 'AutobanTaskID' ? autobanID : (m[1] as string).slice(1, -1))
-  assert.equal(backendIDs.length, 6, `后端业务驱动清单解析到 ${backendIDs.length} 项`)
-  assert.deepEqual([...backendIDs].sort(), Object.keys(BUSINESS_TASK_RECOVERY_KEYS).sort(), '前端恢复入口映射必须覆盖且仅覆盖后端业务驱动任务')
+  // 清单里的 id 既可能是字面量，也可能是常量（AutobanTaskID / CrowdTelemetryTaskID /
+  // CloudBackupTaskID / SecurityLibraryUpdateTaskID）：从各自源文件解析常量的字面值，
+  // 任何一种写法漏解析都会让「同集」断言空转放行。
+  const sources = ['internal/services/autoban.go', 'internal/services/taskengine_wire_lazysoft.go', 'internal/services/lazysoft_cloudbackup.go', 'internal/services/taskengine_library_update.go']
+    .map((f) => repoCode(f)).join('\n')
+  const constOf: Record<string, string> = {}
+  for (const m of sources.matchAll(/(\w+TaskID)\s*=\s*"([^"]+)"/g)) constOf[m[1] as string] = m[2] as string
+  assert.equal(constOf.AutobanTaskID, autobanID, 'AutobanTaskID 常量两处解析不一致')
+  const backendIDs = [...drivers.matchAll(/\{id: ("[^"]+"|\w+TaskID),/g)].map((m) => {
+    const raw = m[1] as string
+    if (raw.startsWith('"')) return raw.slice(1, -1)
+    const resolved = constOf[raw]
+    assert.ok(resolved, `后端清单里的常量 ${raw} 未解析到字面值（解析器漏了写法）`)
+    return resolved as string
+  })
+  // 四个规则 / 情报库合并为一个排程任务：后端登记四行（各库开关仍各自登记），但只驱动
+  // 一个任务；去重后的任务 id 集合才是前端恢复入口映射要覆盖的集合。
+  const uniqueBackendIDs = [...new Set(backendIDs)].sort()
+  assert.equal(backendIDs.length, 8, `后端业务驱动清单解析到 ${backendIDs.length} 项（四库各一行 + 其余四个）`)
+  assert.equal(uniqueBackendIDs.length, 5, `后端业务驱动任务去重后 ${uniqueBackendIDs.length} 项（库更新 + 自动备份 + 自动封禁 + 威胁数据共享 + 云备份）`)
+  assert.deepEqual(uniqueBackendIDs, Object.keys(BUSINESS_TASK_RECOVERY_KEYS).sort(), '前端恢复入口映射必须覆盖且仅覆盖后端业务驱动任务')
 })
 
 test('停调恢复入口：按 id 取词条键，未登记/原型键返回 null', () => {
   assert.equal(businessTaskRecoveryTargetKey('auto-backup'), 'app.settings.taskMonitor.stopTip.recoveryTargets.autoBackup')
-  assert.equal(businessTaskRecoveryTargetKey('crawlerbot-update'), 'app.settings.taskMonitor.stopTip.recoveryTargets.crawlerbotUpdate')
+  assert.equal(businessTaskRecoveryTargetKey('security-library-update'), 'app.settings.taskMonitor.stopTip.recoveryTargets.libraryUpdate')
+  assert.equal(businessTaskRecoveryTargetKey('crawlerbot-update'), null, '四个库的旧任务 id 已并入合并任务，不再单独登记')
   assert.equal(businessTaskRecoveryTargetKey('constructor'), null)
   assert.equal(businessTaskRecoveryTargetKey('toString'), null)
   assert.equal(businessTaskRecoveryTargetKey('cert-renew-scan'), null)
@@ -142,16 +160,18 @@ test('停调恢复文案：模板带 {target}，六个入口词条成对且指�
   const zhTargets = at(zh, 'settings.taskMonitor.stopTip.recoveryTargets') as Record<string, string>
   const enTargets = at(en, 'settings.taskMonitor.stopTip.recoveryTargets') as Record<string, string>
   assert.deepEqual(Object.keys(zhTargets).sort(), Object.keys(enTargets).sort())
-  assert.equal(Object.keys(zhTargets).length, 6)
-  // 四个规则集库：规则集页的「<库名> · 自动更新」开关。
-  for (const key of ['threat', 'crs', 'ip2region', 'crawlerbotUpdate']) {
-    assert.match(zhTargets[key]!, /“规则集”页的“.+ · 自动更新”开关$/)
-    assert.match(enTargets[key]!, /switch on the "Rule sets" page$/)
+  // 四个规则集库合并为一个任务后只剩一个入口词条；五个业务驱动任务 = 五个入口词条。
+  assert.equal(Object.keys(zhTargets).length, 5)
+  // 规则与情报库更新（四个库合并为一个排程任务）：恢复入口是规则集页里各库的自动更新开关，
+  // 文案必须把四个库都点名——用户关掉的是其中一个库，提示要能让他找到那个库。
+  assert.match(zhTargets.libraryUpdate!, /^“规则集”页里各库的“自动更新”开关（.+）$/)
+  for (const lib of ['CRS 规则库', 'IP 地理库', '威胁情报库', '爬虫地址库']) {
+    assert.match(zhTargets.libraryUpdate!, new RegExp(lib), `恢复文案必须点名 ${lib}`)
   }
-  assert.match(zhTargets.threat!, /威胁情报库/)
-  assert.match(zhTargets.crs!, /CRS 规则库/)
-  assert.match(zhTargets.ip2region!, /IP 地理库/)
-  assert.match(zhTargets.crawlerbotUpdate!, /爬虫地址库/)
+  assert.match(enTargets.libraryUpdate!, /switches of each library on the "Rule sets" page/)
+  for (const lib of ['CRS rules', 'IP geolocation', 'threat intel', 'crawler addresses']) {
+    assert.match(enTargets.libraryUpdate!, new RegExp(lib), `en 恢复文案必须点名 ${lib}`)
+  }
   // 自动备份的入口是基础设置的自动备份弹框「启用」——不是「自动更新」。
   assert.match(zhTargets.autoBackup!, /基础设置.+自动备份.+启用/)
   assert.doesNotMatch(zhTargets.autoBackup!, /自动更新/)
@@ -160,6 +180,13 @@ test('停调恢复文案：模板带 {target}，六个入口词条成对且指�
   assert.match(zhTargets.autoban!, /“事件日志”页的“自动封禁”开关$/)
   assert.doesNotMatch(zhTargets.autoban!, /自动更新/)
   assert.match(enTargets.autoban!, /"Event logs" page$/)
+  // 云备份与威胁数据共享（专业版业务驱动任务）：入口分别是备份与还原弹框的云备份页签、
+  // 授权卡片的云服务弹框。此前这两个任务不在映射里——旧解析器漏掉常量写法的 id，
+  // 「同集」断言一直在比较一个不完整的集合。
+  assert.match(zhTargets.cloudBackup!, /“备份与还原”弹框“云备份”页签里的“启用”开关/)
+  assert.match(zhTargets.crowdSharing!, /“云服务”弹框里的“威胁数据共享”开关/)
+  assert.match(enTargets.cloudBackup!, /"Cloud backup" tab of the "Backup and restore" dialog/)
+  assert.match(enTargets.crowdSharing!, /"Threat data sharing" switch in the "Cloud services" dialog/)
 })
 
 test('停调恢复提示接线：业务驱动行按 id 取入口，未登记回落通用文案，其余走本页开关', () => {

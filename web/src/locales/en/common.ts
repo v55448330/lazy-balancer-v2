@@ -48,10 +48,7 @@ export default {
   },
   taskDesc: {
     autoban: 'Counts WAF security events per window (scope configurable: block/detect/challenge issued/challenge failed); when one IP reaches the threshold it is written to the auto-ban list and unblocked on expiry. Observation mode only logs suggestions. Source: security event collection (master node only)',
-    crawlerUpdate: 'Periodically fetches the crawler address list and updates the local list for bot identification',
-    crsUpdate: 'Pulls the latest CRS ruleset and hot-reloads it with integrity validation',
-    ip2regionUpdate: 'Updates the offline IP2Region geo database (IP geolocation source)',
-    threatDbUpdate: 'Updates the threat intelligence database (malicious IP/domain feeds)',
+    libraryUpdate: 'Updates the CRS ruleset, IP2Region geo database, threat intelligence and crawler lists on each library\'s own schedule; switches, schedules and update logs stay on the Rule Sets page',
     rollupWarmup: 'Pre-warms minute-level aggregations for the threat screen to avoid empty first paint',
     certIssue: 'Certificate issuance engine: processes ACME orders in the queue (DNS validation/issue/deploy)',
     manualCertSweep: 'Scans certificates nearing expiry and schedules renewal jobs',

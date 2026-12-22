@@ -14,7 +14,8 @@ import (
 
 func TestCollectEngineFamilies_roleApplicability(t *testing.T) {
 	te := newWireTestEngine(t)
-	masterOnly := []string{"crs", "threat", "ip2region", "cert-scan", "autoban", "auto-backup"}
+	// 四个规则 / 情报库合并为一个排程任务（RunsOn=RoleMasterOnly 不变）。
+	masterOnly := []string{SecurityLibraryUpdateTaskID, "cert-scan", "autoban", "auto-backup"}
 	roleAny := []string{"cluster-sync", securityEventsIngestionTaskID}
 
 	check := func(wantApplicable bool, label string) {
@@ -73,7 +74,9 @@ func TestCollectEngineFamilies_masterOnlyNextRunAtGatedByRole(t *testing.T) {
 // 消费者会据此排程；UI 的另行遮蔽不构成契约）；主节点同形态照常给出。
 func TestCollectEngineFamilies_scheduledNextRunAtGatedByRole(t *testing.T) {
 	te := newWireTestEngine(t)
-	const id = "threat"
+	const id = SecurityLibraryUpdateTaskID
+	// 只开威胁库：合并任务的槽就是威胁库的槽（其余库关闭，不参与）。
+	closeOtherLibraries(t, "threat")
 	if _, err := db.DB.Exec(`UPDATE global_config SET threat_auto_update=1 WHERE id=1`); err != nil {
 		t.Fatalf("enable threat auto update: %v", err)
 	}

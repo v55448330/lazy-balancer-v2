@@ -13,7 +13,7 @@ func TestImportConfigBackup_realignsBusinessTaskLoops(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	initTaskEngineForTest(t)
 	te := services.TaskEngine()
-	for _, id := range []string{"threat", "crs", "ip2region", "crawlerbot-update", "auto-backup", "autoban"} {
+	for _, id := range []string{services.SecurityLibraryUpdateTaskID, "auto-backup", "autoban"} {
 		te.StopLoop(id)
 	}
 	backup := buildBackup(t, backupFixtureOptions{FillAll: true, Tables: map[string][]map[string]any{
@@ -32,8 +32,8 @@ func TestImportConfigBackup_realignsBusinessTaskLoops(t *testing.T) {
 		t.Fatalf("import status=%d body=%s", response.Code, response.Body.String())
 	}
 
-	// Then：六任务立即按库内启用态恢复调度，无需重启或再次保存。
-	for _, id := range []string{"threat", "crs", "ip2region", "crawlerbot-update", "auto-backup", "autoban"} {
+	// Then：业务驱动任务（四个规则 / 情报库合并为一个）立即按库内启用态恢复调度，无需重启或再次保存。
+	for _, id := range []string{services.SecurityLibraryUpdateTaskID, "auto-backup", "autoban"} {
 		meta, ok := te.Lookup(id)
 		if !ok || !meta.LoopOn {
 			t.Errorf("%s 导入后 LoopOn=false，业务与调度失配", id)
@@ -45,7 +45,7 @@ func TestImportConfigBackup_disabledBusinessesKeepTaskLoopsStopped(t *testing.T)
 	h := newBackupTestHandlers(t)
 	initTaskEngineForTest(t)
 	te := services.TaskEngine()
-	ids := []string{"threat", "crs", "ip2region", "crawlerbot-update", "auto-backup", "autoban"}
+	ids := []string{services.SecurityLibraryUpdateTaskID, "auto-backup", "autoban"}
 	for _, id := range ids {
 		te.StartLoop(id)
 	}

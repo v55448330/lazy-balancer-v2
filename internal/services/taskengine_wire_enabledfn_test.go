@@ -77,7 +77,9 @@ func enableAllBusinessDriversForTest(t *testing.T) {
 	}
 }
 
-var allBusinessDriverIDs = []string{"threat", "crs", "ip2region", "crawlerbot-update", "auto-backup", AutobanTaskID}
+// 业务驱动任务 id 的去重集合：四个规则 / 情报库合并为一个排程任务
+// security-library-update（后端清单登记四行，驱动的是同一个任务）。
+var allBusinessDriverIDs = []string{SecurityLibraryUpdateTaskID, "auto-backup", AutobanTaskID}
 
 // Given 业务驱动任务的一次读失败（查询恒失败）。
 // When 调度对齐。
@@ -108,15 +110,15 @@ func TestTaskEngineWire_driverReadFailureKeepsPreviousLoopState(t *testing.T) {
 	}
 }
 
-// Given 一次读失败后库恢复，且故障期间业务开关改为关闭。
+// Given 一次读失败后库恢复，且故障期间四个库的业务开关全部改为关闭。
 // When 周期重试入口再次对齐。
-// Then 调度态收敛到库实态，待重试标记清除。
+// Then 合并任务的调度态收敛到库实态（全部关闭 = 停止），待重试标记清除。
 func TestTaskEngineWire_driverReadRecoveryConverges(t *testing.T) {
 	te := newWireTestEngine(t)
 	t.Cleanup(func() { businessDriverSyncPending.Store(false) })
 	SyncBusinessTaskDrivers()
-	if !loopOnOf(t, te, "crs") {
-		t.Fatal("前置：crs 默认开启自动更新")
+	if !loopOnOf(t, te, SecurityLibraryUpdateTaskID) {
+		t.Fatal("前置：规则库默认开启自动更新，合并任务调度应开启")
 	}
 
 	orig, origCurrent := db.DB, db.GetDB()
@@ -127,17 +129,16 @@ func TestTaskEngineWire_driverReadRecoveryConverges(t *testing.T) {
 	if !businessDriverSyncPending.Load() {
 		t.Fatal("读失败后应登记待重试")
 	}
-	// 恢复真实库（故障期间的业务写入由其中一行体现）。
+	// 恢复真实库（故障期间的业务写入由其中几行体现）：四个库全部关闭——
+	// 合并任务的调度态是「有没有库开着」，四个全关才是停止。
 	db.DB = orig
 	db.SetDB(origCurrent)
 	_ = broken.Close()
-	if _, err := db.DB.Exec(`UPDATE security_crs_version SET auto_update=0 WHERE id=1`); err != nil {
-		t.Fatal(err)
-	}
+	closeOtherLibraries(t, "")
 
 	retryPendingBusinessTaskDrivers()
-	if loopOnOf(t, te, "crs") {
-		t.Fatal("读恢复后应把调度态收敛到 auto_update=0（停止）")
+	if loopOnOf(t, te, SecurityLibraryUpdateTaskID) {
+		t.Fatal("读恢复后应把调度态收敛到四个库全关（停止）")
 	}
 	if businessDriverSyncPending.Load() {
 		t.Fatal("全部读取恢复后应清除待重试标记")

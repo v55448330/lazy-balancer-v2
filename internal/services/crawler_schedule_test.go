@@ -75,16 +75,19 @@ func TestCrawlerAutoUpdate_independentFromThreat(t *testing.T) {
 }
 
 func TestCrawlerAutoUpdate_drivesLoop(t *testing.T) {
-	// Given：爬虫任务调度当前关闭
+	// 四个规则 / 情报库合并为一个排程任务：爬虫库的开关驱动的是合并任务
+	// security-library-update。本用例让爬虫库成为唯一开启的库——它的开 / 关
+	// 就是合并任务调度的开 / 关。
 	te := newWireTestEngine(t)
-	te.StopLoop("crawlerbot-update")
+	te.StopLoop(SecurityLibraryUpdateTaskID)
+	closeOtherLibraries(t, "crawlerbot-update")
 
 	// When：开启业务自动更新
 	if err := SetCrawlerAutoUpdate(true); err != nil {
 		t.Fatal(err)
 	}
 	// Then：业务开启必须同步开启任务调度
-	if m, _ := te.Lookup("crawlerbot-update"); !m.LoopOn {
+	if m, _ := te.Lookup(SecurityLibraryUpdateTaskID); !m.LoopOn {
 		t.Fatal("开启业务自动更新未同步 StartLoop")
 	}
 
@@ -93,7 +96,7 @@ func TestCrawlerAutoUpdate_drivesLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Then：业务关闭必须同步停止任务调度
-	if m, _ := te.Lookup("crawlerbot-update"); m.LoopOn {
+	if m, _ := te.Lookup(SecurityLibraryUpdateTaskID); m.LoopOn {
 		t.Fatal("关闭业务自动更新未同步 StopLoop")
 	}
 }

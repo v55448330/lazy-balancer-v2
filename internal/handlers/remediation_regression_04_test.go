@@ -532,12 +532,13 @@ func TestTriggerSystemTaskMapsAdmissionRoleConflictTo403(t *testing.T) {
 	router, _ := taskMonitorRouter()
 
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/system/tasks/threat/trigger", nil))
+	// 四库合并为一个排程任务：触发路径的参数是合并任务 id。
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/system/tasks/"+services.SecurityLibraryUpdateTaskID+"/trigger", nil))
 
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("引擎角色拒绝 status=%d body=%s, want 403", recorder.Code, recorder.Body.String())
 	}
-	if latest := te.LatestRun("threat"); latest != nil {
+	if latest := te.LatestRun(services.SecurityLibraryUpdateTaskID); latest != nil {
 		t.Fatalf("角色拒绝不得落执行行: %+v", latest)
 	}
 }
@@ -548,10 +549,10 @@ func TestLibraryUpdateEndpointsRejectPausedBefore200(t *testing.T) {
 		taskID  string
 		handler func(*Handlers) gin.HandlerFunc
 	}{
-		{name: "crs", taskID: "crs", handler: func(h *Handlers) gin.HandlerFunc { return h.StartCRSUpdate }},
-		{name: "ip2region", taskID: "ip2region", handler: func(h *Handlers) gin.HandlerFunc { return h.StartIP2RegionUpdate }},
-		{name: "threat", taskID: "threat", handler: func(h *Handlers) gin.HandlerFunc { return h.StartThreatLibUpdate }},
-		{name: "crawler", taskID: "crawlerbot-update", handler: func(h *Handlers) gin.HandlerFunc { return h.StartCrawlerLibUpdate }},
+		{name: "crs", taskID: services.SecurityLibraryUpdateTaskID, handler: func(h *Handlers) gin.HandlerFunc { return h.StartCRSUpdate }},
+		{name: "ip2region", taskID: services.SecurityLibraryUpdateTaskID, handler: func(h *Handlers) gin.HandlerFunc { return h.StartIP2RegionUpdate }},
+		{name: "threat", taskID: services.SecurityLibraryUpdateTaskID, handler: func(h *Handlers) gin.HandlerFunc { return h.StartThreatLibUpdate }},
+		{name: "crawler", taskID: services.SecurityLibraryUpdateTaskID, handler: func(h *Handlers) gin.HandlerFunc { return h.StartCrawlerLibUpdate }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

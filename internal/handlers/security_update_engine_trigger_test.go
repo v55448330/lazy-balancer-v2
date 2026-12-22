@@ -46,15 +46,14 @@ func TestSecurityUpdateEndpoints_scheduleViaEngine(t *testing.T) {
 	te := taskengine.NewEngine(taskengine.Options{TickInterval: time.Hour})
 	services.SetTaskEngineForTest(te)
 	t.Cleanup(services.StopTaskEngine)
-	for _, id := range []string{"crs", "ip2region", "threat"} {
-		if err := te.Register(taskengine.Descriptor{
-			ID: id, Family: "security", Name: "更新任务（成功桩）", Category: "安全防护",
-			Kind: taskengine.KindScheduled, RunsOn: taskengine.RoleMasterOnly,
-			NextSlotFn: func() time.Time { return time.Now().Add(24 * time.Hour) }, // 未来槽——调度器不自动点火
-			Run:        func(taskengine.RunContext) error { return nil },
-		}); err != nil {
-			t.Fatalf("register %s: %v", id, err)
-		}
+	// 四个规则 / 情报库合并为一个排程任务：三个端点触发的都是它，这里只注册它的成功桩。
+	if err := te.Register(taskengine.Descriptor{
+		ID: services.SecurityLibraryUpdateTaskID, Family: "security", Name: "更新任务（成功桩）", Category: "安全防护",
+		Kind: taskengine.KindScheduled, RunsOn: taskengine.RoleMasterOnly,
+		NextSlotFn: func() time.Time { return time.Now().Add(24 * time.Hour) }, // 未来槽——调度器不自动点火
+		Run:        func(taskengine.RunContext) error { return nil },
+	}); err != nil {
+		t.Fatalf("register %s: %v", services.SecurityLibraryUpdateTaskID, err)
 	}
 
 	gin.SetMode(gin.TestMode)
@@ -68,17 +67,35 @@ func TestSecurityUpdateEndpoints_scheduleViaEngine(t *testing.T) {
 		path   string
 		taskID string
 	}{
-		{"/security/crs/update", "crs"},
-		{"/security/ip2region/update", "ip2region"},
-		{"/security/threat-lib/update", "threat"},
+		{"/security/crs/update", services.SecurityLibraryUpdateTaskID},
+		{"/security/ip2region/update", services.SecurityLibraryUpdateTaskID},
+		{"/security/threat-lib/update", services.SecurityLibraryUpdateTaskID},
 	}
+	// 四个库合并为一个排程任务且任务体单飞：三个端点依次触发，每次都等上一轮收尾再触发下一个
+	//（用户在页面上也是一次点一个；连点第二个会得到 409「任务运行中」，由下一个用例覆盖）。
+	var runsBefore int
 	for _, tc := range cases {
 		resp := httptest.NewRecorder()
 		r.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, tc.path, nil))
 		if resp.Code != http.StatusOK {
 			t.Fatalf("%s 应 200（经引擎触发）, got %d %s", tc.path, resp.Code, resp.Body.String())
 		}
-		waitTaskRunManualSuccess(t, tc.taskID)
+		deadline := time.Now().Add(3 * time.Second)
+		for te.IsTaskInFlight(tc.taskID) && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		if te.IsTaskInFlight(tc.taskID) {
+			t.Fatalf("%s 触发后 3s 内未收尾", tc.path)
+		}
+		// 每个端点都各落一行 manual/success（不是三行里只有第一行是真的）。
+		var runs int
+		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_runs WHERE task_id=? AND trigger='manual' AND status='success'`, tc.taskID).Scan(&runs); err != nil {
+			t.Fatal(err)
+		}
+		if runs != runsBefore+1 {
+			t.Fatalf("%s 触发后 manual/success 行数=%d, want %d（每个端点各一行）", tc.path, runs, runsBefore+1)
+		}
+		runsBefore = runs
 	}
 }
 
@@ -96,7 +113,7 @@ func TestSecurityUpdateEndpoints_conflictWhileInFlight(t *testing.T) {
 	entered := make(chan struct{}, 1)
 	release := make(chan struct{})
 	if err := te.Register(taskengine.Descriptor{
-		ID: "crs", Family: "security", Name: "CRS 规则库更新", Category: "安全防护",
+		ID: services.SecurityLibraryUpdateTaskID, Family: "security", Name: "规则与情报库更新", Category: "安全防护",
 		Kind: taskengine.KindScheduled, RunsOn: taskengine.RoleMasterOnly, NextSlotFn: func() time.Time { return time.Now().Add(24 * time.Hour) }, // 未来槽——调度器永不自动点火
 		Run: func(rc taskengine.RunContext) error {
 			select {
@@ -119,8 +136,8 @@ func TestSecurityUpdateEndpoints_conflictWhileInFlight(t *testing.T) {
 	r := gin.New()
 	r.POST("/security/crs/update", h.StartCRSUpdate)
 
-	// Given 占住 crs 单飞的一次在跑执行
-	go func() { _ = te.Trigger("crs", "manual", "test") }()
+	// Given 占住合并任务单飞的一次在跑执行（四个库合并后单飞归合并任务）
+	go func() { _ = te.Trigger(services.SecurityLibraryUpdateTaskID, "manual", "test") }()
 	select {
 	case <-entered:
 	case <-time.After(3 * time.Second):
@@ -141,10 +158,10 @@ func TestSecurityUpdateEndpoints_conflictWhileInFlight(t *testing.T) {
 
 	// 放行并等在跑态清零（不留异步尾巴）；反向对照：占位解除后同端点恢复 200
 	close(release)
-	for i := 0; i < 60 && te.IsTaskInFlight("crs"); i++ {
+	for i := 0; i < 60 && te.IsTaskInFlight(services.SecurityLibraryUpdateTaskID); i++ {
 		time.Sleep(50 * time.Millisecond)
 	}
-	if te.IsTaskInFlight("crs") {
+	if te.IsTaskInFlight(services.SecurityLibraryUpdateTaskID) {
 		t.Fatal("放行后 3s 内未退出在跑态")
 	}
 	resp = httptest.NewRecorder()

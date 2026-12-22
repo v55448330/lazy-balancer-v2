@@ -94,31 +94,11 @@ func (h *Handlers) GetCrawlerLib(c *gin.Context) {
 	}})
 }
 
-// StartCrawlerLibUpdate 手动触发爬虫地址更新（主节点；统一经任务引擎，
-// 与独立定时任务同体，同 StartThreatLibUpdate 口径）。
+// StartCrawlerLibUpdate 手动触发爬虫地址更新（主节点；统一经任务引擎，与另外三个
+// 规则 / 情报库走同一个触发骨架——四个库合并为一个排程任务后，单库手动更新的
+// 登记与合并任务的触发只在 startLibUpdate 一处维护）。
 func (h *Handlers) StartCrawlerLibUpdate(c *gin.Context) {
-	if !requireMasterNode(c) {
-		return
-	}
-	te := services.TaskEngine()
-	if te == nil {
-		respondTaskEngineUnavailable(c)
-		return
-	}
-	if te.IsTaskInFlight(services.CrawlerTaskID) {
-		c.JSON(http.StatusConflict, apimsg.Envelope(409, "security.taskRunningRetryLater"))
-		return
-	}
-	op := auditOperator(c)
-	// 响应前同步预占位；自记族成功零 handler 审计，
-	// ErrAlreadyRunning/ErrTaskSkipped 静默，真失败留补偿审计。
-	if err := services.TriggerTaskAsync(te, services.CrawlerTaskID, services.TriggerAuditContext{
-		Operator: op, Family: "爬虫地址库", Name: "爬虫地址更新",
-	}); err != nil {
-		respondTaskTriggerAdmissionError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"status": "running", "trigger": "manual"}})
+	h.startLibUpdate(c, "crawlerbot-update", "爬虫地址库", "爬虫地址更新")
 }
 
 // UpdateCrawlerAutoUpdate 爬虫地址库任务级总开关（与威胁库总闸解耦）。
@@ -159,13 +139,14 @@ func (h *Handlers) GetCrawlerLibUpdateStatus(c *gin.Context) {
 		return
 	}
 	data := gin.H{
-		"running":     te.IsTaskInFlight(services.CrawlerTaskID),
+		// 四库合并为一个排程任务：在途与最近一轮都是合并任务的（爬虫库自身没有在途状态）。
+		"running":     te.IsTaskInFlight(services.SecurityLibraryUpdateTaskID),
 		"trigger":     "",
 		"started_at":  "",
 		"finished_at": "",
 		"outcome":     "",
 	}
-	if history := te.History(services.CrawlerTaskID, 1); len(history) > 0 {
+	if history := te.History(services.SecurityLibraryUpdateTaskID, 1); len(history) > 0 {
 		latest := history[0]
 		data["trigger"] = latest.Trigger
 		data["started_at"] = latest.StartedAt

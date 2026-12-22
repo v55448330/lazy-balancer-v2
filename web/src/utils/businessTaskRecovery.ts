@@ -11,12 +11,12 @@ import { hasOwn } from './hasOwn.ts'
 
 /** 业务驱动任务 id → recoveryTargets 词条后缀。 */
 export const BUSINESS_TASK_RECOVERY_KEYS: Record<string, string> = {
-  threat: 'threat',
-  crs: 'crs',
-  ip2region: 'ip2region',
-  'crawlerbot-update': 'crawlerbotUpdate',
+  // 规则与情报库更新（四个库合并为一个排程任务）：恢复入口是「规则集」页里任一库的自动更新开关。
+  'security-library-update': 'libraryUpdate',
   'auto-backup': 'autoBackup',
   autoban: 'autoban',
+  'crowd-telemetry-report': 'crowdSharing',
+  'cloud-backup': 'cloudBackup',
 }
 
 /** 该任务 id 的恢复入口词条键；非业务驱动/未登记 → null。 */

@@ -24,17 +24,17 @@ func TestReconcileTaskEngineRole_promoteCompletesTaskSideEffects(t *testing.T) {
 	if _, err := db.DB.Exec(`UPDATE global_config SET threat_auto_update=1 WHERE id=1`); err != nil {
 		t.Fatalf("seed threat business switch: %v", err)
 	}
-	te.StopLoop("threat")
+	te.StopLoop(SecurityLibraryUpdateTaskID)
 
 	reconcileTaskEngineRole()
 
 	if !te.IsMaster() {
 		t.Fatal("对账后引擎角色必须回到 DB 的主节点角色")
 	}
-	if meta, ok := te.Lookup("crs"); !ok || meta.NextSlot == "" {
-		t.Fatalf("升主对账必须重装规则库首槽, crs 元数据=%+v", meta)
+	if meta, ok := te.Lookup(SecurityLibraryUpdateTaskID); !ok || meta.NextSlot == "" {
+		t.Fatalf("升主对账必须重装规则库首槽, 合并任务元数据=%+v", meta)
 	}
-	if meta, ok := te.Lookup("threat"); !ok || !meta.LoopOn {
-		t.Fatalf("升主对账必须按业务实态恢复调度, threat 元数据=%+v", meta)
+	if meta, ok := te.Lookup(SecurityLibraryUpdateTaskID); !ok || !meta.LoopOn {
+		t.Fatalf("升主对账必须按业务实态恢复调度, 合并任务元数据=%+v", meta)
 	}
 }
