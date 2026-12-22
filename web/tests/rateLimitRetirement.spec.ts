@@ -128,15 +128,20 @@ test('请求频次保护（登录/集群/MCP）保持原命名——不属阶段
     assert.match(mw, new RegExp(`func ${name}\\(`), `在役限流 ${name} 必须保持原名（用户界定：其它位置的限流不受影响）`)
   }
   assert.doesNotMatch(mw, /func (loginThrottle|clusterThrottle|SweepThrottleBuckets)\(/, '不得把在役限流改名为 throttle')
-  // 桶清扫任务 ID 是 task_loop_prefs 主键，改名会丢用户调度设置
-  assert.match(repoCode('internal/services/taskengine_wire_runtime.go'), /ID:\s+"ratelimit-bucket-sweep"/, '在役任务 ID 不得改名（落库主键，无迁移）')
+  // 桶清扫任务已并入「请求面轻量清扫」（surface-sweep）。它的旧 ID 是 task_loop_prefs 主键：
+  // 改名/合并必须有偏好迁移，否则用户显式停止的调度设置会丢。
+  assert.match(repoCode('internal/services/taskengine_wire_runtime.go'), /ID:\s+SurfaceSweepTaskID/, '合并后的清扫任务必须在役')
+  const prefs = repoCode('internal/services/task_loop_prefs.go')
+  assert.match(prefs, /"ratelimit-bucket-sweep":\s+SurfaceSweepTaskID/, '桶清扫的旧 ID 必须登记偏好迁移（落库主键）')
 })
 
 test('CA 的 ACME 429 退避保持原命名——CA 侧真实 rate limit', () => {
   assert.match(repoCode('internal/acme/issuer.go'), /func isACMERRateLimit\(/, 'CA 429 判定必须保持原名')
   assert.match(repoCode('internal/services/certissuer.go'), /type CAProviderRateLimitError struct/, 'CA 限流错误类型必须保持原名')
   assert.match(code('src/locales/zh/common.ts'), /issueRateLimited/, 'CA 签发限流词条不得删除')
-  assert.match(code('src/locales/zh/misc.ts'), /rateLimitSweep: '限流桶清扫'/, '桶清扫任务显示名保持原样')
+  // 桶清扫任务已并入「请求面轻量清扫」（2026-12-22 任务聚合）：不再有独立的限流桶清扫任务行。
+  assert.match(code('src/locales/zh/misc.ts'), /surfaceSweep: '请求面轻量清扫'/, '合并后的清扫任务显示名在位')
+  assert.doesNotMatch(code('src/locales/zh/misc.ts'), /rateLimitSweep/, '独立的限流桶清扫任务行已退役')
 })
 
 test('历史标识不动：rate_limit_* 列名是迁移与备份裁剪依据', () => {

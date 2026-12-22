@@ -54,8 +54,7 @@ func TestRuntimeLifecycleTasks_registered(t *testing.T) {
 		"metrics-collector":      taskengine.KindDaemon,
 		"threat-rollup-warmer":   taskengine.KindDaemon,
 		"caddy-restart-watcher":  taskengine.KindDaemon,
-		"ratelimit-bucket-sweep": taskengine.KindDaemon,
-		"apikey-usage-flusher":   taskengine.KindDaemon,
+		SurfaceSweepTaskID:       taskengine.KindDaemon,
 		"runtime-config-refresh": taskengine.KindDaemon,
 	}
 	for id, kind := range want {
@@ -133,12 +132,12 @@ func TestRuntimeLifecycleHookDaemons_idleWhenUnwiredAndBootstrapWhenWired(t *tes
 	// = 用户可见路径」验证接线生效（StopLoop → StartLoop 走 restartIntent 换代）。
 	te.StopLoop("threat-rollup-warmer")
 	te.StopLoop("caddy-restart-watcher")
-	te.StopLoop("ratelimit-bucket-sweep")
+	te.StopLoop(SurfaceSweepTaskID)
 	waitForCond(t, time.Second, func() bool {
 		running := 0
 		for _, meta := range te.DescribeAll() {
 			switch meta.ID {
-			case "threat-rollup-warmer", "caddy-restart-watcher", "ratelimit-bucket-sweep":
+			case "threat-rollup-warmer", "caddy-restart-watcher", SurfaceSweepTaskID:
 				if !meta.Running {
 					running++
 				}
@@ -148,7 +147,7 @@ func TestRuntimeLifecycleHookDaemons_idleWhenUnwiredAndBootstrapWhenWired(t *tes
 	})
 	te.StartLoop("threat-rollup-warmer")
 	te.StartLoop("caddy-restart-watcher")
-	te.StartLoop("ratelimit-bucket-sweep")
+	te.StartLoop(SurfaceSweepTaskID)
 
 	waitForCond(t, 2*time.Second, func() bool { return warmerCalls.Load() >= 1 })
 	warmerFirst := warmerCalls.Load()
@@ -164,7 +163,8 @@ func TestRuntimeLifecycleHookDaemons_idleWhenUnwiredAndBootstrapWhenWired(t *tes
 	assertCounterStable(t, &warmerCalls, warmerFirst, time.Second)
 }
 
-// apikey-usage-flusher：bootstrap 立即 flush 脏标记（不等 60s 节拍）。
+// 请求面轻量清扫（限流桶清扫 + API Key 落库合并）：bootstrap 立即 flush 脏标记（不等 60s 节拍）。
+// 这同时证明「限流桶清扫未接线时落库照常执行」——合并任务不能因为一个子步骤未接线就整体阻塞。
 func TestRuntimeLifecycleAPIKeyFlusher_flushesOnBootstrap(t *testing.T) {
 	newRuntimeLifecycleTestEngineWithSeed(t, func() {
 		if _, err := db.DB.Exec(`INSERT INTO users (username,password_hash,role,is_enabled) VALUES ('flusher-u','hash','admin',1)`); err != nil {

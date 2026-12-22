@@ -1,7 +1,7 @@
 package services
 
 // 任务引擎接线（v2.0 四类型标准）：Kind 决定调度/记录/日志——零 flag。
-// 注册全集 31：定时(6)/常驻(13)/循环(10)/触发(2)——含 taskengine_wire_runtime.go
+// 注册全集 30：定时(6)/常驻(12)/循环(10)/触发(2)——含 taskengine_wire_runtime.go
 // 的运行期常驻族与 registerNotificationTasks 的通知族；以 DescribeAll 输出为准。
 // 触发(1)：仅手动/代码触发
 // 默认调度关闭——入队时唤醒，全部终态自动停。
@@ -534,7 +534,7 @@ func runCertScanRound(ctx context.Context) error {
 	return nil
 }
 
-// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 31 任务（本文件 +
+// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 30 任务（本文件 +
 // taskengine_wire_runtime.go 运行期族 6 + 通知装配 6 + 云端任务族）并启动默认循环；实时全集以 DescribeAll 为准。
 // 非幂等——调用方保证单次装配；重复调用前须先
 // StopTaskEngine（否则旧 scheduleLoop goroutine 泄漏、双引擎双写 task_runs）。

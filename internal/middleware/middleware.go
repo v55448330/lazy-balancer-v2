@@ -709,7 +709,7 @@ func abortClusterMachineRateLimit(c *gin.Context, retryAfter int) {
 // ——本次请求的计数落在已脱表桶上，本分钟该来源少记 1 次（下一请求新建桶
 // count=1），不构成限流绕过。
 //
-// 节拍归 ratelimit-bucket-sweep daemon（RunTicker 60s）——原 SetupRouter 自建
+// 节拍归 surface-sweep daemon（RunTicker 60s）——原 SetupRouter 自建
 // 的 1min goroutine 泵已按 task-engine 标准 v2.2 退役，middleware 只保留
 // 无状态工作体。
 func SweepRateLimitBuckets(now time.Time) int {

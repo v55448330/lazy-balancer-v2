@@ -171,34 +171,27 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 		},
 	})
 
+	// 请求面轻量清扫（2026-12-22 用户裁定「任务聚合全部采纳」）：限流桶清扫与 API Key 使用
+	// 时间落库两个 60s 常驻任务合并为一个——同一节拍、同为 RoleAny、无业务开关、都是纯卫生
+	// 清扫，与下方 runtime-config-refresh 三合一同形。一个节拍里先清扫限流桶再落库；限流桶
+	// 清扫未接线（测试 / 极早窗口）时只跳过它，不阻塞同一节拍里的落库（合并前它是「空载体
+	// 阻塞」，照搬会让整个合并任务都不动）。
 	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          "ratelimit-bucket-sweep",
+		// ID 写字面量而不写常量：scope 守卫按「ID 行 → 描述符闭合」窗口定位 Run 体，常量写法找不到锚点。
+		ID:          "surface-sweep",
 		Family:      "system",
-		Name:        "限流桶清扫",
-		Description: "每 60s 删除已过窗的登录限流内存桶，回收键空间（桶级锁短临界区，不阻塞限流判定）",
+		Name:        "请求面轻量清扫",
+		Description: "每 60s 清理已过窗的登录限流内存桶，并把 API Key 的最近使用时间批量落库；每小时顺带清理过期吊销的 JWT 与过期的集群注册密钥",
 		Category:    "系统",
 		Kind:        taskengine.KindDaemon,
 		Run: func(rc taskengine.RunContext) error {
 			sweep := currentRateLimitBucketSweep()
-			if sweep == nil {
-				// 未接线（测试/极早窗口）：空载体阻塞至停止（零噪音、不触发自愈重拉）。
-				<-rc.Ctx.Done()
-				return nil
-			}
-			taskengine.RunTicker(rc.Ctx, time.Minute, nil, func(context.Context) { _ = sweep() })
-			return nil
-		},
-	})
-
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          "apikey-usage-flusher",
-		Family:      "system",
-		Name:        "API Key 使用时间落库",
-		Description: "每 60s 批量落库 api_keys.last_used 请求热路径脏标记；每小时一并清理过期吊销 JWT 与过期集群注册密钥（注册密钥写带 SQL 级主节点角色条件）",
-		Category:    "系统",
-		Kind:        taskengine.KindDaemon,
-		Run: func(rc taskengine.RunContext) error {
-			runAPIKeyUsageFlusher(rc.Ctx)
+			taskengine.RunTicker(rc.Ctx, time.Minute, nil, func(ctx context.Context) {
+				if sweep != nil {
+					_ = sweep()
+				}
+				surfaceSweepTick(ctx)
+			})
 			return nil
 		},
 	})
@@ -229,7 +222,7 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 	for _, id := range []string{
 		"metrics-collector",
 		"threat-rollup-warmer", "caddy-restart-watcher",
-		"ratelimit-bucket-sweep", "apikey-usage-flusher",
+		SurfaceSweepTaskID,
 		"runtime-config-refresh",
 	} {
 		if enabled, found := taskLoopPrefs[id]; found && !enabled {
@@ -239,7 +232,7 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 	}
 }
 
-// ---- apikey-usage-flusher 工作体 ----
+// ---- 请求面轻量清扫：API Key 落库子步骤 ----
 
 // apiKeyAuxCleanupInterval 附表清理节拍（原 db 包 1h cleanupTicker 口径）。
 const apiKeyAuxCleanupInterval = time.Hour
@@ -249,27 +242,30 @@ const apiKeyAuxCleanupInterval = time.Hour
 // fn 内做业务闸门——节拍仍由宿主 daemon 唯一驱动，无第二个调度源。
 var apiKeyAuxCleanupNextDue atomic.Int64
 
-func runAPIKeyUsageFlusher(ctx context.Context) {
-	// 首轮对齐旧节拍：附表清理自 1h 后开始（flush 则由 RunTicker bootstrap
-	// 立即执行一次——脏表为空时零写）。
+// SurfaceSweepTaskID 请求面轻量清扫任务（限流桶清扫 + API Key 使用时间落库合并）。
+const SurfaceSweepTaskID = "surface-sweep"
+
+// surfaceSweepTick 一个节拍里的落库部分：API Key 最近使用时间批量落库，并按小时顺带清理
+// 过期吊销 JWT 与过期集群注册密钥（附表清理自合并任务启动 1h 后开始；落库则由合并任务
+// 节拍的 bootstrap 立即执行一次——脏表为空时零写）。日志仍按子步骤写（flush / aux-cleanup）。
+func surfaceSweepTick(ctx context.Context) {
+	// 首轮对齐旧节拍：附表清理自 1h 后开始（CAS，只在首次到达时武装）。
 	apiKeyAuxCleanupNextDue.CompareAndSwap(0, time.Now().Add(apiKeyAuxCleanupInterval).Unix())
-	taskengine.RunTicker(ctx, time.Minute, nil, func(ctx context.Context) {
-		if err := db.FlushAPIKeyLastUsed(); err != nil {
-			if lvl := logStateTransition("apikey-usage-flush", true); lvl != "" {
-				TaskLogfState("apikey-usage-flusher", "flush", lvl, "flush API key usage: %v", err)
-			}
-		} else if lvl := logStateTransition("apikey-usage-flush", false); lvl != "" {
-			TaskLogfState("apikey-usage-flusher", "flush", lvl, "flush API key usage recovered")
+	if err := db.FlushAPIKeyLastUsed(); err != nil {
+		if lvl := logStateTransition("apikey-usage-flush", true); lvl != "" {
+			TaskLogfState(SurfaceSweepTaskID, "flush", lvl, "flush API key usage: %v", err)
 		}
-		if now := time.Now(); now.Unix() >= apiKeyAuxCleanupNextDue.Load() {
-			apiKeyAuxCleanupNextDue.Store(now.Add(apiKeyAuxCleanupInterval).Unix())
-			if err := db.CleanupAPIKeyAuxTables(ctx); err != nil {
-				if lvl := logStateTransition("apikey-aux-cleanup", true); lvl != "" {
-					TaskLogfState("apikey-usage-flusher", "aux-cleanup", lvl, "%v", err)
-				}
-			} else if lvl := logStateTransition("apikey-aux-cleanup", false); lvl != "" {
-				TaskLogfState("apikey-usage-flusher", "aux-cleanup", lvl, "cleanup revoked JWT IDs / cluster registration secrets recovered")
+	} else if lvl := logStateTransition("apikey-usage-flush", false); lvl != "" {
+		TaskLogfState(SurfaceSweepTaskID, "flush", lvl, "flush API key usage recovered")
+	}
+	if now := time.Now(); now.Unix() >= apiKeyAuxCleanupNextDue.Load() {
+		apiKeyAuxCleanupNextDue.Store(now.Add(apiKeyAuxCleanupInterval).Unix())
+		if err := db.CleanupAPIKeyAuxTables(ctx); err != nil {
+			if lvl := logStateTransition("apikey-aux-cleanup", true); lvl != "" {
+				TaskLogfState(SurfaceSweepTaskID, "aux-cleanup", lvl, "%v", err)
 			}
+		} else if lvl := logStateTransition("apikey-aux-cleanup", false); lvl != "" {
+			TaskLogfState(SurfaceSweepTaskID, "aux-cleanup", lvl, "cleanup revoked JWT IDs / cluster registration secrets recovered")
 		}
-	})
+	}
 }

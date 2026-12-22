@@ -9,7 +9,7 @@ import (
 )
 
 // apiKeyLastUsed 批量合并 api_keys.last_used 写：请求热路径只标脏
-// （MarkAPIKeyUsed），落库由 apikey-usage-flusher daemon 的 RunTicker 节拍
+// （MarkAPIKeyUsed），落库由请求面轻量清扫 daemon（surface-sweep）的 RunTicker 节拍
 // （60s）与 db.Close 尾检承担——引擎外的 1min 自建 flusher 循环已按
 // task-engine 标准 v2.2 归口退役。
 var apiKeyLastUsed = struct {
@@ -74,7 +74,7 @@ func CleanupExpiredRevokedJTI(ctx context.Context, database *sql.DB) error {
 	return err
 }
 
-// CleanupAPIKeyAuxTables 单轮清理附表过期数据（apikey-usage-flusher daemon
+// CleanupAPIKeyAuxTables 单轮清理附表过期数据（surface-sweep daemon
 // 每小时节拍的工作体；loop 自建循环已移出 db 包——db 只暴露无状态工作体）：
 // ①已过期吊销 JWT；②已过期集群注册密钥。
 func CleanupAPIKeyAuxTables(ctx context.Context) error {

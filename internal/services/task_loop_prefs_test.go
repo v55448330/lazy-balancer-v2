@@ -198,7 +198,7 @@ func TestTaskLoopPrefs_staleRowPurgedAndTimestampUsesConfigWallClock(t *testing.
 // runtime-tz-refresh）并落偏好；When 经完整 InitTaskEngine 装配路径重启引擎；
 // Then ①偏好行仍在（装配期不得把已注册任务的停止偏好当注册表外残行删除）
 // ②两个任务保持停止态（loop_on=false、无新执行行）③默认应启动的 runtime
-// 任务（ratelimit-bucket-sweep）正常拉起且首跑执行。
+// 任务（请求面轻量清扫 surface-sweep）正常拉起且首跑执行。
 func TestInitTaskEngine_runtimeDaemonStopPrefSurvivesReinit(t *testing.T) {
 	te := newWireTestEngine(t)
 	for _, id := range []string{"metrics-collector", "runtime-config-refresh"} {
@@ -256,9 +256,9 @@ func TestInitTaskEngine_runtimeDaemonStopPrefSurvivesReinit(t *testing.T) {
 	}
 
 	// ③ 默认应启动的 runtime 任务正常拉起且首跑执行（bootstrap 立即一轮）。
-	meta, ok := te2.Lookup("ratelimit-bucket-sweep")
+	meta, ok := te2.Lookup(SurfaceSweepTaskID)
 	if !ok || !meta.LoopOn {
-		t.Fatalf("默认启动的 runtime 任务 ratelimit-bucket-sweep 未拉起（registered=%v loop_on=%v）", ok, meta.LoopOn)
+		t.Fatalf("默认启动的 runtime 任务 surface-sweep 未拉起（registered=%v loop_on=%v）", ok, meta.LoopOn)
 	}
 	waitForCond(t, 3*time.Second, func() bool { return sweeps.Load() >= 1 })
 }

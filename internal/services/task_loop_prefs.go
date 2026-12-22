@@ -153,6 +153,9 @@ func normalizeMergedTaskLoopPrefs(prefs map[string]bool) {
 var mergedTaskTargets = map[string]string{
 	"runtime-log-threshold": "runtime-config-refresh",
 	"runtime-tz-refresh":    "runtime-config-refresh",
+	// 请求面轻量清扫（2026-12-22）：两个 60s 清扫任务合并为一个。
+	"ratelimit-bucket-sweep": SurfaceSweepTaskID,
+	"apikey-usage-flusher":   SurfaceSweepTaskID,
 }
 
 func mergedTaskTarget(oldID string) (string, bool) {

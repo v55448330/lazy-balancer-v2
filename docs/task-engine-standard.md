@@ -158,7 +158,7 @@ type Descriptor struct {
 
 已删除：`SilentProbes`/`RecordFailuresOnly`/`SignalledWork`/`AsKind`/`Cadence`/`Singleton`——Kind 单独决定全部行为；`ToggleFn`/`ToggleName`（2026-10-11）——v2.0 调度开关统一（StartLoop/StopLoop）后声明族零消费退役，TaskMeta/TaskInfo 的 `toggleable`/`toggle_name` 序列化字段一并删除；`ManualRun`（勘误）——手动触发能力由 Kind 派生（DescribeAll `CanTrigger`），声明字段无消费；`TaskMeta.Enabled`（任务监控只认 `loop_on`，`Lookup/DescribeAll` 不再求值 `EnabledFn`）——`Descriptor.EnabledFn` 仍保留为 Scheduled/Periodic 调度门。
 
-## 2. 任务清单（31 注册任务；实时全集以 `DescribeAll` 为准）
+## 2. 任务清单（30 注册任务；实时全集以 `DescribeAll` 为准）
 
 ### 定时（6）——排程槽驱动，Run 纯业务
 
@@ -181,7 +181,7 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 （1s→5s→30s 封顶，连续失败节流 WARN）——但那要求 Run 至少执行过一次；
 纯排程读取失败（连首轮都无法投递）不在退避覆盖面内。
 
-### 常驻（13）——Run 阻塞至停止（`RunTicker` 节拍或自管理阻塞循环）
+### 常驻（12）——Run 阻塞至停止（`RunTicker` 节拍或自管理阻塞循环）
 
 | 任务 | Run 体 | 实际工作 |
 |---|---|---|
@@ -192,14 +192,13 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 | metrics-collector | `RunTicker(cfg.MetricsInterval)`（bootstrap 立即首轮） | Caddy admin `/metrics` 抓取与仪表盘聚合 |
 | threat-rollup-warmer | `RunTicker(60s)`（启动即首轮） | 威胁大屏分钟级 rollup 预固化（就绪后请求路径不再懒固化） |
 | caddy-restart-watcher | `RunTicker(2s)` | 探测监督器 Caddy 重启触发文件 → `caddy-restart` 触发执行与启动一致的配置载入（失败退避 2s→30s） |
-| ratelimit-bucket-sweep | `RunTicker(60s)` | 删除已过窗的登录限流内存桶 |
-| apikey-usage-flusher | `RunTicker(60s)`（附表清理 1h 业务闸门，非第二调度源） | `api_keys.last_used` 批量落库 + 过期吊销 JWT/集群注册密钥清理 |
+| surface-sweep | `RunTicker(60s)`（附表清理 1h 业务闸门，非第二调度源） | 请求面轻量清扫（2026-12-22 由 ratelimit-bucket-sweep 与 apikey-usage-flusher 合并）：一个节拍先删除已过窗的登录限流内存桶，再把 `api_keys.last_used` 批量落库并按小时清理过期吊销 JWT / 集群注册密钥 + 过期吊销 JWT/集群注册密钥清理 |
 | runtime-config-refresh | `RunTicker(30s)`（装配期同步首跑；并入原 runtime-log-threshold 与 runtime-tz-refresh——三者同为「读 global_config 单行并应用到进程」，2026-12-20 合并；旧任务的显式停止偏好由合并任务继承） | `RefreshRuntimeLogSizeOnce`（运行日志滚动阈值）+ `RefreshTimezoneOnce`（面板/任务/审计展示时区）+ `RefreshIP2RegionOnce`（IP 地理库来源形态兜底对账），stage 分别为 size/tz/ip2region |
 | notification-delivery | 自管理循环（10s tick+唤醒通道）——scope-exempt: daemon-run-body-loop | 投递队列扫描：pending→按用户启用通道发送（webhook/邮件/QQ/飞书/MCP 推送），失败重试；MCP 会话超时清理（本循环不含通道健康探测） |
 | qq-bot-connection | 自管理阻塞循环（WebSocket 长连：鉴权/心跳/Resume 重连）——scope-exempt: daemon-run-body-loop | QQ 官方机器人事件网关（绑定指令收）；**RunsOn=MasterOnly**，掉线触发 notify_channel_down 告警 |
 | feishu-bot-connection | 自管理阻塞循环（WS 长连：事件分发/断线指数退避重连）——scope-exempt: daemon-run-body-loop | 飞书应用机器人事件长连接（接收配对绑定指令）；**RunsOn=MasterOnly**，无凭据时空转等待配对 |
 
-运行期常驻族 6 个 daemon（metrics-collector/threat-rollup-warmer/caddy-restart-watcher/ratelimit-bucket-sweep/apikey-usage-flusher/runtime-log-threshold/runtime-tz-refresh）描述符与工作体在 `taskengine_wire_runtime.go`；指标历史清理已并入 `maintenance-retention`（`taskengine_wire.go`，工作体 `services.go`）。跨包工作体经 `Set*` 钩子注入（main 在 `InitTaskEngine` 前装配），钩子未接线时空载体阻塞至停止（零 task_runs 噪音）。
+运行期常驻族 5 个 daemon（metrics-collector/threat-rollup-warmer/caddy-restart-watcher/surface-sweep/runtime-config-refresh）描述符与工作体在 `taskengine_wire_runtime.go`；指标历史清理已并入 `maintenance-retention`（`taskengine_wire.go`，工作体 `services.go`）。跨包工作体经 `Set*` 钩子注入（main 在 `InitTaskEngine` 前装配），钩子未接线时空载体阻塞至停止（零 task_runs 噪音）。
 
 系统启动即运行（默认 StartLoop）；关闭调度=启动也不运行；允许手动停止和启用。
 

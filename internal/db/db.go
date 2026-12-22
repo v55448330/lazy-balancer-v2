@@ -490,7 +490,7 @@ func Initialize(dataDir string) (err error) {
 		return fmt.Errorf("failed to secure database artifacts: %w", err)
 	}
 	SetDB(database)
-	// api_keys.last_used 批量落库循环已归口 apikey-usage-flusher daemon
+	// api_keys.last_used 批量落库循环已归口 surface-sweep daemon
 	// （taskengine）——Initialize 不再自建后台循环。
 
 	log.Println("Database initialized successfully")
@@ -6206,7 +6206,7 @@ func migrateCertJobsStatusConstraint() error {
 }
 
 func Close() error {
-	// 收尾尾检 flush（api_keys.last_used）：apikey-usage-flusher daemon 已随
+	// 收尾尾检 flush（api_keys.last_used）：surface-sweep daemon 已随
 	// 引擎排空停止，Close 前最后一次落库兜底（teardown 清理，非循环）。
 	flushErr := FlushAPIKeyLastUsed()
 	var err error
