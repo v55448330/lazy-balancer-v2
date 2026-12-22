@@ -724,36 +724,37 @@ func TestUpdateConfigDrift_releasesLockBeforeAuditIO(t *testing.T) {
 
 // 整轮未判定必须上报失败。此前 WatchdogCheckOnce
 // 丢弃 checkConfigConsistency 的 (checked, err)，Caddy 不可达/运行配置读取失败
-// 时本轮零业务日志、task_runs 恒 success，任务监控无法区分「真实检查且一致」
-// 与「整轮没查」（与同文件「跳过轮不构成一致证据」口径冲突）。
-func TestConfigWatchdog_uncheckedRoundFailsTaskRun(t *testing.T) {
+// 时本轮零业务日志，任务监控无法区分「真实检查且一致」与「整轮没查」
+// （与同文件「跳过轮不构成一致证据」口径冲突）。
+//
+// 看门狗已并入运行态巡检 runtime-config-refresh（常驻任务，不可手动触发、不逐拍落运行行）：
+// 这里经合并任务的真实节拍工作体 runtimePatrolTick 断言——未判定的那一拍返回错误，
+// 且看门狗自己的任务日志留「未完成」摘要行。常驻任务的错误不再进 task_runs
+// （用户已裁定接受：看门狗不再有独立的失败运行行）。
+func TestConfigWatchdog_uncheckedRoundIsReported(t *testing.T) {
 	// Given：引擎已装配（DB 初始化、任务日志目录已注入）+ Caddy admin 不可达
 	newTaskLogDir(t)
 	resetConfigWatchdogForTest(t)
-	te := newWireTestEngine(t)
+	_ = newWireTestEngine(t)
 	oldURL := watchdogAdminURLValue
 	t.Cleanup(func() { watchdogAdminURLValue = oldURL })
 	watchdogAdminURLValue = "http://127.0.0.1:1"
 
-	// When：经引擎真实 Run 体执行一轮（Caddy 不可达 → 本轮无法判定）
-	err := te.Trigger("config-watchdog", "manual", "")
+	// When：合并任务的一个「漂移检查拍」（偶数拍）——Caddy 不可达 → 本轮无法判定
+	err := runtimePatrolTick(context.Background(), 2)
 
-	// Then：运行返回错误，task_runs 落 failed（不是 success）
+	// Then：这一拍返回错误（未判定不得伪装成成功）
 	if err == nil {
-		t.Fatal("整轮未判定必须返回错误（否则 task_runs 恒 success，监控看不到跳过）")
+		t.Fatal("整轮未判定必须返回错误（否则与「真实检查且一致」不可区分）")
 	}
-	var status string
-	if qerr := db.DB.QueryRow(`SELECT status FROM task_runs WHERE task_id='config-watchdog' ORDER BY id DESC LIMIT 1`).Scan(&status); qerr != nil {
-		t.Fatalf("read task run status: %v", qerr)
-	}
-	if status != "failed" {
-		t.Fatalf("task_runs.status=%q, want failed（跳过轮须在任务面可见）", status)
-	}
-
-	// And：任务日志有业务摘要行，说明本轮未完成判定
+	// And：看门狗的任务日志有业务摘要行，说明本轮未完成判定
 	logText := readTaskLog(t, "config-watchdog")
 	if !strings.Contains(logText, "配置检查未完成") {
 		t.Fatalf("任务日志缺少未判定摘要行:\n%s", logText)
+	}
+	// 奇数拍不做漂移检查：不请求 Caddy，直接成功。
+	if err := runtimePatrolTick(context.Background(), 1); err != nil {
+		t.Fatalf("奇数拍不跑漂移检查，不应返回错误: %v", err)
 	}
 }
 
@@ -761,13 +762,13 @@ func TestConfigWatchdog_uncheckedRoundFailsTaskRun(t *testing.T) {
 func TestConfigWatchdog_checkedRoundSucceeds(t *testing.T) {
 	newTaskLogDir(t)
 	resetConfigWatchdogForTest(t)
-	te := newWireTestEngine(t)
+	_ = newWireTestEngine(t)
 	server := fakeCaddyWithRoutes(t, emptyCaddyConfig)
 	oldURL := watchdogAdminURLValue
 	t.Cleanup(func() { watchdogAdminURLValue = oldURL })
 	watchdogAdminURLValue = server.URL
 
-	if err := te.Trigger("config-watchdog", "manual", ""); err != nil {
+	if err := runtimePatrolTick(context.Background(), 2); err != nil {
 		t.Fatalf("真实完成的一致轮必须成功: %v", err)
 	}
 }

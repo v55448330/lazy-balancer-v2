@@ -158,7 +158,7 @@ type Descriptor struct {
 
 已删除：`SilentProbes`/`RecordFailuresOnly`/`SignalledWork`/`AsKind`/`Cadence`/`Singleton`——Kind 单独决定全部行为；`ToggleFn`/`ToggleName`（2026-10-11）——v2.0 调度开关统一（StartLoop/StopLoop）后声明族零消费退役，TaskMeta/TaskInfo 的 `toggleable`/`toggle_name` 序列化字段一并删除；`ManualRun`（勘误）——手动触发能力由 Kind 派生（DescribeAll `CanTrigger`），声明字段无消费；`TaskMeta.Enabled`（任务监控只认 `loop_on`，`Lookup/DescribeAll` 不再求值 `EnabledFn`）——`Descriptor.EnabledFn` 仍保留为 Scheduled/Periodic 调度门。
 
-## 2. 任务清单（30 注册任务；实时全集以 `DescribeAll` 为准）
+## 2. 任务清单（29 注册任务；实时全集以 `DescribeAll` 为准）
 
 ### 定时（6）——排程槽驱动，Run 纯业务
 
@@ -193,7 +193,7 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 | threat-rollup-warmer | `RunTicker(60s)`（启动即首轮） | 威胁大屏分钟级 rollup 预固化（就绪后请求路径不再懒固化） |
 | caddy-restart-watcher | `RunTicker(2s)` | 探测监督器 Caddy 重启触发文件 → `caddy-restart` 触发执行与启动一致的配置载入（失败退避 2s→30s） |
 | surface-sweep | `RunTicker(60s)`（附表清理 1h 业务闸门，非第二调度源） | 请求面轻量清扫（2026-12-22 由 ratelimit-bucket-sweep 与 apikey-usage-flusher 合并）：一个节拍先删除已过窗的登录限流内存桶，再把 `api_keys.last_used` 批量落库并按小时清理过期吊销 JWT / 集群注册密钥 + 过期吊销 JWT/集群注册密钥清理 |
-| runtime-config-refresh | `RunTicker(30s)`（装配期同步首跑；并入原 runtime-log-threshold 与 runtime-tz-refresh——三者同为「读 global_config 单行并应用到进程」，2026-12-20 合并；旧任务的显式停止偏好由合并任务继承） | `RefreshRuntimeLogSizeOnce`（运行日志滚动阈值）+ `RefreshTimezoneOnce`（面板/任务/审计展示时区）+ `RefreshIP2RegionOnce`（IP 地理库来源形态兜底对账），stage 分别为 size/tz/ip2region |
+| runtime-config-refresh | `RunTicker(30s)`（装配期同步首跑；并入原 runtime-log-threshold 与 runtime-tz-refresh——三者同为「读 global_config 单行并应用到进程」，2026-12-20 合并；2026-12-22 又并入配置漂移看门狗 config-watchdog——每两个节拍做一次漂移检查，保持原 60s 节奏；两个子步骤各自带独立超时，Caddy 不可达时卡住的漂移检查不饿死参数刷新；旧任务的显式停止偏好由合并任务继承） | 运行态巡检：`RefreshRuntimeLogSizeOnce`（运行日志滚动阈值）+ `RefreshTimezoneOnce`（面板/任务/审计展示时区）+ `RefreshIP2RegionOnce`（IP 地理库来源形态兜底对账），stage 分别为 size/tz/ip2region；`WatchdogCheckOnce`（比对运行中 Caddy 配置与数据库期望配置，漂移时面板横幅告警），stage=watchdog |
 | notification-delivery | 自管理循环（10s tick+唤醒通道）——scope-exempt: daemon-run-body-loop | 投递队列扫描：pending→按用户启用通道发送（webhook/邮件/QQ/飞书/MCP 推送），失败重试；MCP 会话超时清理（本循环不含通道健康探测） |
 | qq-bot-connection | 自管理阻塞循环（WebSocket 长连：鉴权/心跳/Resume 重连）——scope-exempt: daemon-run-body-loop | QQ 官方机器人事件网关（绑定指令收）；**RunsOn=MasterOnly**，掉线触发 notify_channel_down 告警 |
 | feishu-bot-connection | 自管理阻塞循环（WS 长连：事件分发/断线指数退避重连）——scope-exempt: daemon-run-body-loop | 飞书应用机器人事件长连接（接收配对绑定指令）；**RunsOn=MasterOnly**，无凭据时空转等待配对 |
@@ -221,11 +221,10 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 且状态列呈现 `failed`（修复前恒 `idle`「空闲」，采集/签发静默停摆无信号）；
 显式停止调度后回 `idle`。
 
-### 循环（10）——固定间隔，每轮独立执行+记录
+### 循环（9）——固定间隔，每轮独立执行+记录
 
 | 任务 | 间隔 |
 |---|---|
-| config-watchdog | 60s |
 | cert-scan | 6h（续期扫描入队时唤醒 cert-waiting-ca；同轮执行状态对账） |
 | cert-manual-poll | 10min |
 | cert-waiting-ca | 30s（**默认调度关闭**——见 §3） |

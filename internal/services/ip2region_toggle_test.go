@@ -156,48 +156,65 @@ func TestRefreshIP2RegionOnce_convergesFromDistSourcedSearcher(t *testing.T) {
 	}
 }
 
-// 节拍接线：runtime-tz-refresh 的每次节拍同时做 IPv6 开关对账（按源码钉，节拍体不在
-// 导出面）。改名或漏接必须判红。
-func TestRuntimeTzRefreshTick_alsoConvergesIPv6Flag(t *testing.T) {
-	parsed, err := parser.ParseFile(token.NewFileSet(), "taskengine_wire_runtime.go", nil, 0)
+// 节拍接线：运行态巡检的每次节拍同时做 IPv6 开关对账（按源码钉，节拍体不在导出面）。
+// 改名或漏接必须判红。节拍体在 taskengine_runtime_patrol.go：每个节拍调 runtimePatrolRefresh，
+// 它逐个调用三个 Once 工作体。
+func TestRuntimePatrolTick_alsoConvergesIPv6Flag(t *testing.T) {
+	parsed, err := parser.ParseFile(token.NewFileSet(), "taskengine_runtime_patrol.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
+	var refreshBody *ast.FuncLit
 	ast.Inspect(parsed, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
+		spec, ok := n.(*ast.ValueSpec)
 		if !ok {
 			return true
 		}
-		sel, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || sel.Sel.Name != "RunTicker" || len(call.Args) < 4 {
-			return true
+		for i, name := range spec.Names {
+			if name.Name == "runtimePatrolRefresh" && i < len(spec.Values) {
+				if lit, ok := spec.Values[i].(*ast.FuncLit); ok {
+					refreshBody = lit
+				}
+			}
 		}
-		callsIPv6 := false
-		ast.Inspect(call.Args[3], func(m ast.Node) bool {
-			if c, ok := m.(*ast.CallExpr); ok {
-				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "RefreshIP2RegionOnce" {
-					callsIPv6 = true
-				}
+		return refreshBody == nil
+	})
+	if refreshBody == nil {
+		t.Fatal("没找到 runtimePatrolRefresh 的工作体（参数刷新子步骤被改名或删除）")
+	}
+	calls := map[string]bool{}
+	ast.Inspect(refreshBody, func(m ast.Node) bool {
+		if c, ok := m.(*ast.CallExpr); ok {
+			if id, ok := c.Fun.(*ast.Ident); ok {
+				calls[id.Name] = true
 			}
-			return !callsIPv6
-		})
-		callsTZ := false
-		ast.Inspect(call.Args[3], func(m ast.Node) bool {
-			if c, ok := m.(*ast.CallExpr); ok {
-				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "RefreshTimezoneOnce" {
-					callsTZ = true
-				}
-			}
-			return !callsTZ
-		})
-		if callsTZ {
-			found = callsIPv6
 		}
 		return true
 	})
-	if !found {
-		t.Fatal("runtime-tz-refresh 的节拍体没有调用 RefreshIP2RegionOnce")
+	for _, fn := range []string{"RefreshIP2RegionOnce", "RefreshTimezoneOnce", "RefreshRuntimeLogSizeOnce"} {
+		if !calls[fn] {
+			t.Fatalf("运行态巡检的参数刷新子步骤没有调用 %s", fn)
+		}
+	}
+	// 节拍体本身必须经过这个子步骤（不是只在装配期首跑里调一次）。
+	tickCallsRefresh := false
+	ast.Inspect(parsed, func(n ast.Node) bool {
+		fn, ok := n.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "runtimePatrolTick" {
+			return true
+		}
+		ast.Inspect(fn.Body, func(m ast.Node) bool {
+			if c, ok := m.(*ast.CallExpr); ok {
+				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "runtimePatrolRefresh" {
+					tickCallsRefresh = true
+				}
+			}
+			return true
+		})
+		return false
+	})
+	if !tickCallsRefresh {
+		t.Fatal("runtimePatrolTick 的节拍体没有调用 runtimePatrolRefresh（参数刷新不再逐拍执行）")
 	}
 }
 

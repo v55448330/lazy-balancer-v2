@@ -196,21 +196,27 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 		},
 	})
 
-	// 运行参数热刷新：运行日志滚动阈值、面板时区、IP 地理库来源形态三者的「读
-	// global_config 单行并应用到进程」合并为一个 30s 节拍（同一触发源、同一生命周期、
-	// 同为 RoleAny）——此前各占一个常驻任务，三个 ticker 做同一件事。
+	// 运行态巡检（2026-12-22 用户裁定「任务聚合」有条件可选项 D）：配置漂移看门狗（原
+	// Periodic 60s）并入运行参数热刷新（原 Daemon 30s）。每个 30s 节拍先刷新运行参数
+	//（运行日志滚动阈值 / 面板时区 / IP 地理库来源形态），每两个节拍做一次漂移检查（保持原
+	// 60s 节奏）；两个子步骤各自带独立超时——Caddy 不可达时卡住的看门狗不得饿死参数刷新。
+	// 任务体见 taskengine_runtime_patrol.go。
 	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          "runtime-config-refresh",
 		Family:      "system",
-		Name:        "运行参数热刷新",
-		Description: "每 30s 读取配置并应用到进程：运行日志滚动阈值（runtime_log_size_mb）、面板时区、IP 地理库来源形态（库文件与 IPv6 开关被同步、备份还原后兜底对账）。装配期已同步首跑，daemon 只做后续节拍",
+		Name:        "运行态巡检",
+		Description: "每 30s 读取配置并应用到进程（运行日志滚动阈值、面板时区、IP 地理库来源形态），每 60s 比对运行中 Caddy 配置与数据库期望配置，漂移时面板横幅告警",
 		Category:    "系统",
 		Kind:        taskengine.KindDaemon,
 		Run: func(rc taskengine.RunContext) error {
-			taskengine.RunTicker(rc.Ctx, 30*time.Second, nil, func(context.Context) {
-				RefreshRuntimeLogSizeOnce()
-				RefreshTimezoneOnce()
-				RefreshIP2RegionOnce()
+			// 装配期同步首跑：参数刷新立即对齐一次库值（原 runtime-config-refresh 的口径）。
+			runtimePatrolRefreshStep(rc.Ctx)
+			tick := 0
+			taskengine.RunTicker(rc.Ctx, 30*time.Second, nil, func(ctx context.Context) {
+				tick++
+				if err := runtimePatrolTick(ctx, tick); err != nil {
+					TaskLogfWarn(RuntimeConfigRefreshTaskID, "watchdog", "漂移检查未完成: %v", err)
+				}
 			})
 			return nil
 		},

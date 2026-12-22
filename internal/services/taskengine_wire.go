@@ -1,7 +1,7 @@
 package services
 
 // 任务引擎接线（v2.0 四类型标准）：Kind 决定调度/记录/日志——零 flag。
-// 注册全集 30：定时(6)/常驻(12)/循环(10)/触发(2)——含 taskengine_wire_runtime.go
+// 注册全集 29：定时(6)/常驻(12)/循环(9)/触发(2)——含 taskengine_wire_runtime.go
 // 的运行期常驻族与 registerNotificationTasks 的通知族；以 DescribeAll 输出为准。
 // 触发(1)：仅手动/代码触发
 // 默认调度关闭——入队时唤醒，全部终态自动停。
@@ -534,7 +534,7 @@ func runCertScanRound(ctx context.Context) error {
 	return nil
 }
 
-// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 30 任务（本文件 +
+// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 29 任务（本文件 +
 // taskengine_wire_runtime.go 运行期族 6 + 通知装配 6 + 云端任务族）并启动默认循环；实时全集以 DescribeAll 为准。
 // 非幂等——调用方保证单次装配；重复调用前须先
 // StopTaskEngine（否则旧 scheduleLoop goroutine 泄漏、双引擎双写 task_runs）。
@@ -592,30 +592,16 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		normalizeUnregisteredThreatSourceSlots()
 	}
 
-	// ============ 循环（5）============
+	// ============ 循环（4）============
 	// 节标题=节内注册实数（四节同一惯例）；Kind 族口径按类型而非分节：
 	// 全局循环（Periodic）族 8=本节 Periodic 5（crawlerbot-update 属
 	// Scheduled，计入定时族）+定时节的 autoban 1+通知节 2（投递保留/
 	// API Key 临期）。
 
-	// 看门狗：60s 一致性检查（漂移/恢复+小时级心跳——一致轮不逐轮记录）
+	// 配置漂移看门狗已并入运行态巡检 runtime-config-refresh（2026-12-22 用户裁定任务聚合）：
+	// 每 60s 的漂移检查由它的 30s 节拍每两拍执行一次，子步骤带独立超时。
+	// watchdogAdminURLValue 仍由巡检的漂移检查子步骤读取。
 	watchdogAdminURLValue = watchdogAdminURL
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          "config-watchdog",
-		Family:      "system",
-		Name:        "配置漂移看门狗",
-		Description: "每 60 秒比对运行中 Caddy 配置与数据库期望配置，漂移时面板横幅告警（恢复经手动重启）",
-		Category:    "系统",
-		Kind:        taskengine.KindPeriodic,
-		IntervalFn:  func() time.Duration { return 60 * time.Second },
-		Run: func(rc taskengine.RunContext) error {
-			// 角色对账已移至独立 startRoleReconciler（不受用户停止看门狗影响）。
-			// 整轮未判定（Caddy 不可达/规则读取失败）必须落 failed——
-			// 直接透传看门狗错误，引擎通用行为不变。rc.Ctx 传入（降级/停机
-			// 取消在途轮——不覆写 BecomeSlave 复位后的漂移态）。
-			return WatchdogCheckOnce(rc.Ctx)
-		},
-	})
 
 	// 保留期清理与日志轮转：每日（2026-11-22 五合一：原五个日清理任务同为
 	// 24h/RoleAny，拆成五条只放大任务页噪音）。五步各自失败留痕后继续，
@@ -906,7 +892,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// 应用自身收敛），不得据此宣称「全部常驻族被挡在配置载入之后」。
 	BeginConfigImportHold()
 	for _, id := range []string{
-		"config-watchdog", maintenanceRetentionTaskID,
+		maintenanceRetentionTaskID,
 		certScanTaskID, "cert-manual-poll",
 		"security-events-ingestion", "cert-issuance", "cluster-sync",
 		SecurityLibraryUpdateTaskID, "auto-backup",

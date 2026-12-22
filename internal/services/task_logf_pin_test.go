@@ -77,23 +77,23 @@ func TestTaskLogf_AuditRetentionCleanupSummary(t *testing.T) {
 	}
 }
 
-// Given config-watchdog 已在引擎注册（真实 Run 体：WatchdogCheckOnce——自此
+// Given 配置漂移看门狗已并入运行态巡检（真实工作体：WatchdogCheckOnce——自此
 // 一致轮零逐轮行，每 60 轮一条心跳；漂移轮逐轮行不变）。
-// When 经引擎 Trigger 连打 60 轮真实 Run 体（接线钉——假 Caddy 提供
-// 空运行配置、空规则库 → 每轮真实完成且一致；自此跳过轮不计入干净轮，
-// 心跳必须由真实检查轮驱动）。
+// When 连打 60 轮真实工作体（接线钉——假 Caddy 提供空运行配置、空规则库 →
+// 每轮真实完成且一致；自此跳过轮不计入干净轮，心跳必须由真实检查轮驱动）。
+// 常驻任务不可手动触发，故直接驱动合并任务节拍里的漂移检查工作体。
 // Then tasks/config-watchdog.log 恰含一条「配置一致（心跳…）」结论行。
 func TestTaskLogf_WatchdogSummaryShape(t *testing.T) {
 	newTaskLogDir(t)
 	resetConfigWatchdogForTest(t)
-	te := newWireTestEngine(t)
+	_ = newWireTestEngine(t) // 引擎装配：DB 与任务日志目录就绪（看门狗工作体直接驱动）
 	server := fakeCaddyWithRoutes(t, emptyCaddyConfig)
 	oldURL := watchdogAdminURLValue
 	watchdogAdminURLValue = server.URL
 	t.Cleanup(func() { watchdogAdminURLValue = oldURL })
 	for i := 1; i <= 60; i++ {
-		if err := te.Trigger("config-watchdog", "manual", ""); err != nil {
-			t.Fatalf("trigger config-watchdog: %v", err)
+		if err := WatchdogCheckOnce(context.Background()); err != nil {
+			t.Fatalf("watchdog round %d: %v", i, err)
 		}
 	}
 	log := readTaskLog(t, "config-watchdog")
@@ -177,9 +177,9 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	// 规则与情报库更新：CRS / IP2Region / 威胁情报 / 爬虫地址四个库合并为一个排程任务。
 	SecurityLibraryUpdateTaskID: taskengine.KindScheduled,
 	"auto-backup":               taskengine.KindScheduled,
-	"config-watchdog":           taskengine.KindPeriodic, "maintenance-retention": taskengine.KindPeriodic,
-	"cert-scan":        taskengine.KindPeriodic,
-	"cert-manual-poll": taskengine.KindPeriodic, "cert-waiting-ca": taskengine.KindPeriodic,
+	"maintenance-retention":     taskengine.KindPeriodic,
+	"cert-scan":                 taskengine.KindPeriodic,
+	"cert-manual-poll":          taskengine.KindPeriodic, "cert-waiting-ca": taskengine.KindPeriodic,
 	"autoban": taskengine.KindPeriodic,
 	// 云端任务族（专业版）：纳管代理常驻 + 定时族（托管内容更新，与其它规则库
 	// 同一星期 + 时间排程）+ 循环族

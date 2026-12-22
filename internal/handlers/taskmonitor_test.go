@@ -166,10 +166,11 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 		"cert-issuance":                      "证书",
 		"auto-backup":                        "备份",
 		"cluster-sync":                       "集群",
-		"config-watchdog":                    "系统",
-		"maintenance-retention":              "系统",
-		"security-events-ingestion":          "系统",
-		"startup:config-load":                "系统",
+		// 配置漂移看门狗已并入运行态巡检 runtime-config-refresh（常驻）。
+		"runtime-config-refresh":    "系统",
+		"maintenance-retention":     "系统",
+		"security-events-ingestion": "系统",
+		"startup:config-load":       "系统",
 		// 云端任务族（专业版）
 		"cloud-agent":            "系统",
 		"rule-pack-update":       "安全防护",
@@ -204,8 +205,8 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 		if tk.ID == services.SecurityLibraryUpdateTaskID && !tk.BusinessDriven {
 			t.Error("规则与情报库更新应标记 business_driven=true")
 		}
-		if tk.ID == "config-watchdog" && tk.BusinessDriven {
-			t.Error("config-watchdog 不应标记 business_driven")
+		if tk.ID == "runtime-config-refresh" && tk.BusinessDriven {
+			t.Error("运行态巡检不应标记 business_driven")
 		}
 	}
 }
@@ -264,13 +265,14 @@ func TestTriggerSystemTask_gatesAndMapping(t *testing.T) {
 	newBackupTestHandlers(t)
 	r, _ := taskMonitorRouter()
 
-	// 类型派生（2026-10-11 用户裁定，取代 ManualRun 白名单）：config-watchdog
-	//（循环）类型派生可触发 → 200；常驻族（cluster-sync daemon）恒不可触发 →
+	// 类型派生（2026-10-11 用户裁定，取代 ManualRun 白名单）：循环族
+	// 类型派生可触发 → 200；常驻族（cluster-sync daemon）恒不可触发 →
 	// 400「不支持手动触发（常驻族启停即可/镜像族）」。
 	resp := httptest.NewRecorder()
-	r.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/system/tasks/config-watchdog/trigger", nil))
+	// config-watchdog 已并入常驻的运行态巡检（不可手动触发）；循环族的类型派生可触发改用 cert-manual-poll 验证。
+	r.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/system/tasks/cert-manual-poll/trigger", nil))
 	if resp.Code != http.StatusOK {
-		t.Fatalf("config-watchdog（循环，类型派生可触发）触发应 200, got %d: %s", resp.Code, resp.Body.String())
+		t.Fatalf("cert-manual-poll（循环，类型派生可触发）触发应 200, got %d: %s", resp.Code, resp.Body.String())
 	}
 	respDaemon := httptest.NewRecorder()
 	r.ServeHTTP(respDaemon, httptest.NewRequest(http.MethodPost, "/system/tasks/cluster-sync/trigger", nil))

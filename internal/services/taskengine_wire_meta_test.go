@@ -253,7 +253,7 @@ func TestTaskEngineWire_PeriodicIntervalAndScheduledSlotPresent(t *testing.T) {
 		t.Fatal("DescribeAll empty")
 	}
 	wantPeriodic := map[string]int{
-		"config-watchdog": 60, "maintenance-retention": 86400,
+		"maintenance-retention":      86400,
 		"notification-apikey-expiry": 86400,
 		"cert-scan":                  21600, "cert-manual-poll": 600,
 		"cert-waiting-ca": 30, "autoban": 60,

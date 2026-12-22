@@ -26,12 +26,13 @@ import (
 // 形态覆盖 FuncDecl（含方法）与 var/const（ValueSpec）：var 形态的测试缝
 // （计数器/钩子变量）此前完全无机械拦截。
 var testOnlyEntryList = map[string]bool{
-	"StopLogRotate":         true,
-	"logCleanupSummaryLine": true,
-	"taskLogsHousekeeping":  true,
-	"parseRuleLabelMetrics": true,
-	"storeRuleMetricsText":  true,
-	"updateOverview":        true,
+	"SetRuntimePatrolTimeoutForTest": true,
+	"StopLogRotate":                  true,
+	"logCleanupSummaryLine":          true,
+	"taskLogsHousekeeping":           true,
+	"parseRuleLabelMetrics":          true,
+	"storeRuleMetricsText":           true,
+	"updateOverview":                 true,
 	// 已迁到 *_test.go 的入口登记为绊线：搬回产品文件（含方法形态，
 	// FuncDecl 同时覆盖 Recv!=nil）即报错。
 	"parsePrometheusMetrics":     true,
