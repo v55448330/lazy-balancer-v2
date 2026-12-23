@@ -113,7 +113,6 @@ The project ships as **Community** and **Pro** layers on the same image, switche
 **Pro edition (in closed beta)**: add-on capabilities unlocked by activating a license on the same image; unactivated instances are the community edition. Both online activation and offline license packages (air-gapped deployments) are supported:
 
 - OIDC single sign-on (enterprise identity providers such as Microsoft Entra ID);
-- Unlimited cluster replicas;
 - Lazy threat library: the Pro WAF rule library and address library (cloud-signed distribution; only ciphertext is stored on disk);
 - Cloud-based centralized management: push config / lists / policy templates to nodes and operate fleets from the cloud console;
 - Cloud backup, security audit and crowd telemetry.
@@ -122,7 +121,9 @@ The project ships as **Community** and **Pro** layers on the same image, switche
 
 ## Quick Start
 
-**Linux (recommended, host network)**:
+**Docker Compose is recommended** (Linux hosts): the repository's `docker-compose.yml` already includes the online-upgrade guardian container (the main container never touches Docker), so upgrades are done from the panel via "Check for updates"; a ready-to-use compose file is in the "Deployment" section of the website docs. The single-container commands below are for setups without compose — **the single-container form cannot upgrade online** and must be upgraded by hand (see "Upgrades").
+
+**Linux (host network)**:
 
 ```bash
 docker run -d --name lazy-balancer --network host \
