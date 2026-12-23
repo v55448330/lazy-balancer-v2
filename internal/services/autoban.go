@@ -1004,6 +1004,8 @@ func resetAutobanState() {
 	autobanSlaveOutbox = nil
 	autobanMergedEvidenceBatches = make(map[int]*autobanEvidenceBatchSeenSet)
 	autobanMergeFloorVersion = 0
+	autobanMergeFloorLoaded = false
+	autobanMergeFloorDirty = false
 	autobanSuggestions = nil
 	autobanReloadPending = false
 	autobanLastReload = time.Time{}
@@ -1114,6 +1116,10 @@ func autobanMergeSlaveEvidence(nodeID int, appliedVersion int, evidence []models
 
 	autobanMu.Lock()
 	defer autobanMu.Unlock()
+	// 持久簿记回灌与待落库地板的尽力写回，先于代际门：门判定必须用恢复后的
+	// 地板（进程重启后首个合并从库读回；重置推进的地板在此补写落库）。
+	autobanEnsureMergeFloorLoadedLocked()
+	autobanPersistMergeFloorLocked()
 	// 代际门：从节点快照代落后于主节点最后一次计数代际重置时的 cluster_version
 	// ⇒ 整份证据是旧口径产物，跳过（按 ACK 处置：旧证据不该重发，只该消失）。
 	if autobanMergeFloorVersion > 0 && appliedVersion < autobanMergeFloorVersion {
@@ -1263,14 +1269,35 @@ const autobanSlaveOutboxBudget = autobanSlaveEvidenceBudget
 // （ResetAutobanCounters）时本节点所处的 cluster_version。从节点上报里的
 // applied_version 低于该值 ⇒ 整份证据产生于旧口径，直接跳过。0=无门
 // （从未重置过/库不可读，保持既有合并语义）。受 autobanMu 保护。
+// 持久化：global_config.autoban_merge_floor_version（节点本地运行态列，非配置
+// ——不入快照与备份），重置推进置 dirty、合并面尽力写回（见
+// autobanPersistMergeFloorLocked），重启后 autobanEnsureMergeFloorLoadedLocked
+// 惰性回灌并钳到当前集群代。
 var autobanMergeFloorVersion int
 
+// autobanMergeFloorLoaded/autobanMergeFloorDirty 地板簿记标记：进程启动后
+// 首次使用从库回灌（loaded）/重置推进后待落库（dirty）。受 autobanMu 保护。
+var autobanMergeFloorLoaded bool
+var autobanMergeFloorDirty bool
+
 // autobanMergedEvidenceBatches 主端批次幂等登记：nodeID → 已并入批次号集合
-// （FIFO 有界，见 autobanMergedBatchKeysPerNode）。主节点进程内状态；重启后
-// 清空——崩溃窗口的语义边界见交付披露（从节点重发窗口与重启窗口的交集）。
+// （FIFO 有界，见 autobanMergedBatchKeysPerNode）。持久镜像=autoban_merged_batches
+// 节点本地表（每节点 ≤1024 行，同帽）：进程重启后该节点首次批次判定惰性回灌
+// （autobanHydrateMergedBatchesLocked），落库尽力而为（失败只告警，进程内语义
+// 兜底）——重启窗口 × 从节点重发窗口交集的重复并入，从「必然」收窄到「落库
+// 恰也失败」的残余。
 var autobanMergedEvidenceBatches = map[int]*autobanEvidenceBatchSeenSet{}
 
 const autobanMergedBatchKeysPerNode = 1024
+
+// autobanMergedAtLayout merged_at 定点时间戳（UTC、固定 9 位小数）：逐字符串
+// 比较=时间序。RFC3339Nano 截尾零后字典序不再等于时间序（.5 与 .51 反序），
+// 不能作 ORDER BY 判据。
+const autobanMergedAtLayout = "2006-01-02T15:04:05.000000000Z"
+
+// autobanMergeStoreDB 合并簿记持久化的库句柄来源。生产单源 db.GetDB；独立
+// 变量只为失败注入测试（句柄已关闭等）——生产路径零分支差异。
+var autobanMergeStoreDB = func() *sql.DB { return db.GetDB() }
 
 // autobanEvidenceBatchSeenSet 单节点的已并入批次号（set + FIFO 淘汰序）。
 type autobanEvidenceBatchSeenSet struct {
@@ -1279,6 +1306,7 @@ type autobanEvidenceBatchSeenSet struct {
 }
 
 func autobanEvidenceBatchSeen(nodeID int, batchID string) bool {
+	autobanHydrateMergedBatchesLocked(nodeID)
 	set, ok := autobanMergedEvidenceBatches[nodeID]
 	if !ok {
 		return false
@@ -1288,6 +1316,7 @@ func autobanEvidenceBatchSeen(nodeID int, batchID string) bool {
 }
 
 func autobanMarkEvidenceBatchSeen(nodeID int, batchID string) {
+	autobanHydrateMergedBatchesLocked(nodeID)
 	set, ok := autobanMergedEvidenceBatches[nodeID]
 	if !ok {
 		set = &autobanEvidenceBatchSeenSet{seen: make(map[string]struct{}, 8)}
@@ -1303,6 +1332,119 @@ func autobanMarkEvidenceBatchSeen(nodeID int, batchID string) {
 		set.order = set.order[1:]
 		delete(set.seen, oldest)
 	}
+	autobanPersistMergedBatch(nodeID, batchID)
+}
+
+// autobanHydrateMergedBatchesLocked 节点进程内登记缺失时从库回灌（进程重启
+// 后该节点首次批次判定的唯一取数点，之后走纯进程内）：取该节点最近
+// autobanMergedBatchKeysPerNode 行（merged_at 降序 + batch_id 降序平局判据，
+// 与剪枝保留集同序），倒序回填=最旧在前（FIFO 淘汰序）。调用方必须已持
+// autobanMu。库不可用/读失败：告警并保持「未登记」判定与既有进程内语义
+// （回灌绝不阻塞合并）。
+func autobanHydrateMergedBatchesLocked(nodeID int) {
+	if _, exists := autobanMergedEvidenceBatches[nodeID]; exists {
+		return
+	}
+	database := autobanMergeStoreDB()
+	if database == nil {
+		return
+	}
+	rows, err := database.Query(`SELECT batch_id FROM autoban_merged_batches WHERE node_id=? ORDER BY merged_at DESC, batch_id DESC LIMIT ?`,
+		nodeID, autobanMergedBatchKeysPerNode)
+	if err != nil {
+		Logf("warn", "自动封禁批次幂等登记回灌失败（节点 %d，暂按未登记判定，重发批次可能重复并入一次）: %v", nodeID, err)
+		return
+	}
+	defer rows.Close()
+	var newestFirst []string
+	for rows.Next() {
+		var batchID string
+		if err := rows.Scan(&batchID); err != nil {
+			continue // 单行扫描失败不阻塞回灌
+		}
+		newestFirst = append(newestFirst, batchID)
+	}
+	if err := rows.Err(); err != nil {
+		Logf("warn", "自动封禁批次幂等登记回灌读取失败（节点 %d，暂按未登记判定）: %v", nodeID, err)
+		return
+	}
+	set := &autobanEvidenceBatchSeenSet{seen: make(map[string]struct{}, len(newestFirst)+1)}
+	for i := len(newestFirst) - 1; i >= 0; i-- {
+		set.seen[newestFirst[i]] = struct{}{}
+		set.order = append(set.order, newestFirst[i])
+	}
+	autobanMergedEvidenceBatches[nodeID] = set
+}
+
+// autobanPersistMergedBatch 批次登记落库（尽力而为）：失败只告警——持久化
+// 仅为重启去重服务，绝不能因库抖动拒绝合并或拖慢上报应答。成功插入后按节点
+// 剪枝到最近 autobanMergedBatchKeysPerNode 行（merged_at 降序 + batch_id 降序
+// 平局判据，进程内 FIFO 的持久镜像同帽；平局判据保证保留集确定）。
+func autobanPersistMergedBatch(nodeID int, batchID string) {
+	database := autobanMergeStoreDB()
+	if database == nil {
+		return
+	}
+	mergedAt := time.Now().UTC().Format(autobanMergedAtLayout)
+	if _, err := database.Exec(`INSERT OR IGNORE INTO autoban_merged_batches (node_id, batch_id, merged_at) VALUES (?, ?, ?)`,
+		nodeID, batchID, mergedAt); err != nil {
+		Logf("warn", "自动封禁批次幂等登记落库失败（节点 %d 批次 %s，重启后该批可能重复并入一次）: %v", nodeID, batchID, err)
+		return
+	}
+	if _, err := database.Exec(`DELETE FROM autoban_merged_batches WHERE node_id=? AND batch_id NOT IN (
+		SELECT batch_id FROM autoban_merged_batches WHERE node_id=? ORDER BY merged_at DESC, batch_id DESC LIMIT ?
+	)`, nodeID, nodeID, autobanMergedBatchKeysPerNode); err != nil {
+		Logf("warn", "自动封禁批次登记剪枝失败（节点 %d，登记暂超帽，不影响合并语义）: %v", nodeID, err)
+	}
+}
+
+// autobanEnsureMergeFloorLoadedLocked 进程启动后首次使用时从库回灌持久化的
+// 合并代际地板，并钳到本节点当前集群代（不变量：地板不得高于当前代——库值
+// 越界只可能来自带外直写/旧库残留，钳制留痕）。调用方必须已持 autobanMu。
+// 读失败：告警并保持未加载态（下个合并重试；合并入口此前已成功读配置，
+// 此处失败属瞬时态）。集群代读失败时跳过钳制（无法证实越界，不盲目归零）。
+func autobanEnsureMergeFloorLoadedLocked() {
+	if autobanMergeFloorLoaded {
+		return
+	}
+	database := autobanMergeStoreDB()
+	if database == nil {
+		return
+	}
+	var persisted int
+	if err := database.QueryRow(`SELECT COALESCE(autoban_merge_floor_version,0) FROM global_config WHERE id=1`).Scan(&persisted); err != nil {
+		Logf("warn", "自动封禁合并代际地板读取失败（暂按无地板运行）: %v", err)
+		return
+	}
+	autobanMergeFloorLoaded = true
+	if persisted <= 0 || persisted <= autobanMergeFloorVersion {
+		return
+	}
+	if version, ok := readAutobanClusterVersionOK(); ok && persisted > version {
+		Logf("warn", "自动封禁合并代际地板 %d 高于当前集群代 %d，已钳到当前代（库值越界，疑带外直写）", persisted, version)
+		persisted = version
+	}
+	autobanMergeFloorVersion = persisted
+}
+
+// autobanPersistMergeFloorLocked 把待落库的合并代际地板写回 global_config
+// （尽力而为：失败告警并保持 dirty，下个合并重试）。写回刻意放在合并面而非
+// ResetAutobanCounters 内：重置的最深生产调用链在集群快照 apply 的未提交写
+// 事务里（WAL 单写者），同步写会被自锁拖满 busy_timeout。调用方必须已持
+// autobanMu。
+func autobanPersistMergeFloorLocked() {
+	if !autobanMergeFloorDirty {
+		return
+	}
+	database := autobanMergeStoreDB()
+	if database == nil {
+		return
+	}
+	if _, err := database.Exec(`UPDATE global_config SET autoban_merge_floor_version=? WHERE id=1`, autobanMergeFloorVersion); err != nil {
+		Logf("warn", "自动封禁合并代际地板落库失败（重启后地板回退库值，期间旧代证据可能重复并入一次）: %v", err)
+		return
+	}
+	autobanMergeFloorDirty = false
 }
 
 // newAutobanEvidenceBatchID 生成批次号：随机 24 位十六进制（跨进程重启唯一
@@ -1522,11 +1664,14 @@ func autobanReportFeedHealth(degraded bool, reason string) {
 // 重启用后旧证据并入新口径桶可达阈值——「关闭后旧计数复活」。同时推进
 // 主端合并代际地板（读当前 cluster_version）：对快照代落后于本次重置的
 // 从节点在途证据，主端按旧代跳过（堵「重置前已发出、重置后才到达」的
-// 在途窗口）。
+// 在途窗口）。地板推进持久化为尽力而为：置 dirty 由合并面写回
+// （autobanPersistMergeFloorLocked——重置调用链可能在快照 apply 的未提交写
+// 事务里，此处同步写会被 WAL 单写者自锁拖满 busy_timeout）。
 func ResetAutobanCounters() {
 	version := readAutobanClusterVersion()
 	autobanMu.Lock()
 	defer autobanMu.Unlock()
+	autobanEnsureMergeFloorLoadedLocked()
 	autobanWindows = make(map[string]*autobanCounter)
 	autobanSuggestions = nil
 	autobanCapWarned = false
@@ -1534,21 +1679,30 @@ func ResetAutobanCounters() {
 	autobanSlaveOutbox = nil
 	if version > autobanMergeFloorVersion {
 		autobanMergeFloorVersion = version
+		autobanMergeFloorDirty = true
 	}
 }
 
 // readAutobanClusterVersion 读当前集群版本（代际地板用）。库未装配/读失败
 // 返回 0（地板保持原值——max 推进语义下不会误堵新证据）。
 func readAutobanClusterVersion() int {
+	version, _ := readAutobanClusterVersionOK()
+	return version
+}
+
+// readAutobanClusterVersionOK 同上，但区分「确为 0」与「读不到」（ok=false）：
+// 地板回灌的越界钳制只在能读到当前代时执行——瞬时读失败不得把持久地板盲目
+// 归零（越界地板只是待钳，不是可证无门）。
+func readAutobanClusterVersionOK() (int, bool) {
 	database := db.GetDB()
 	if database == nil {
-		return 0
+		return 0, false
 	}
 	var version int
 	if err := database.QueryRow(`SELECT COALESCE(cluster_version,0) FROM global_config WHERE id=1`).Scan(&version); err != nil || version < 0 {
-		return 0
+		return 0, false
 	}
-	return version
+	return version, true
 }
 
 // HumanObserveItem 人机事件批量喂入的最小形态（IPC 提交点按批提交）。

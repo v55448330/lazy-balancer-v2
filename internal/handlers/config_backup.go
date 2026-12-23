@@ -65,10 +65,14 @@ var configBackupRuntimeTables = map[string]string{
 	"mfa_challenges":              "MFA 挑战（短时一次性状态）",
 	"revoked_jti":                 "吊销 JWT 记账（本节点会话状态）",
 	"auto_backups":                "自动备份历史（本节点落盘文件索引）",
-	"cluster_applied_sections":    "从节点节应用记账（主端派生）",
-	"autoban_recidivism":          "自动封禁再犯计数（运行态）",
-	"mcp_sessions":                "MCP 会话（本节点连接状态）",
-	"mcp_tool_stats":              "MCP 工具调用统计（运行态计数）",
+	// 自动封禁主端合并簿记（已并入的从节点证据批次登记，services 层按节点剪枝
+	// 至最近 1024 行）：节点本地去重簿记，随备份搬运会让目标节点把已并入的批次
+	// 重发误判为未登记（反向：缺失只会退化到重启后重复并入一次，无安全面）。
+	"autoban_merged_batches":   "自动封禁批次幂等登记（本节点合并簿记，带帽自剪枝）",
+	"cluster_applied_sections": "从节点节应用记账（主端派生）",
+	"autoban_recidivism":       "自动封禁再犯计数（运行态）",
+	"mcp_sessions":             "MCP 会话（本节点连接状态）",
+	"mcp_tool_stats":           "MCP 工具调用统计（运行态计数）",
 	// 独立库：审计库与指标库各有保留期/归档策略，不随配置备份搬迁。
 	"audit_log":                    "审计库（独立数据库，随审计保留期管理）",
 	"audit_migration_state":        "审计迁移标记（独立数据库内部状态）",
@@ -369,6 +373,11 @@ var configBackupProtectedConfigKeys = map[string]bool{
 	"lazy_ip_feed_enabled":         true,
 	"lazy_ip_feed_enable_migrated": true,
 	"lazy_ip_feed_reset_pending":   true,
+	// 自动封禁合并代际地板（节点本地合并门运行态，services.ResetAutobanCounters
+	// 推进、主端重启后从库读回）：随备份搬运会让目标节点照抄源节点的代际视界
+	// ——偏小则已跳过的旧代证据重新可并（重复计数），偏大则误堵新代证据。
+	// 导出剔除+导入跳过（保护键双消费点同口径）。
+	"autoban_merge_floor_version": true,
 }
 
 // 规则库跳过警告统一文案(审计侧与响应侧共用,全角括号口径)。

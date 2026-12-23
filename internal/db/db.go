@@ -1836,8 +1836,14 @@ var newColumnsRegistry = map[string]string{
 	"global_config.autoban_confirm_floor_ratio":  "TEXT NOT NULL DEFAULT '" + DefaultAutobanConfirmFloorRatio + "'",
 	// 口径单选→多选一次性迁移门（旧 scope+count_human_failed → 四维集合）。
 	"global_config.autoban_scope_multiselect_v1": "BOOLEAN DEFAULT 0",
-	"nodes.server_map_lat":                       "REAL NOT NULL DEFAULT 0",
-	"nodes.server_map_lon":                       "REAL NOT NULL DEFAULT 0",
+	// 合并代际地板（节点本地运行态）：最后一次计数代际重置（ResetAutobanCounters）
+	// 时的 cluster_version，主端合并据此跳过旧口径证据；重启后从库读回（services
+	// 层惰性回灌+越界钳制）。非配置——经 configBackupProtectedConfigKeys 排除出
+	// 备份，且不在集群同步触发器 OF 清单（仅写它的 UPDATE 不 bump 版本）。
+	// 语义零值 0=无门，无回填需求。
+	"global_config.autoban_merge_floor_version": "INTEGER NOT NULL DEFAULT 0",
+	"nodes.server_map_lat":                      "REAL NOT NULL DEFAULT 0",
+	"nodes.server_map_lon":                      "REAL NOT NULL DEFAULT 0",
 }
 
 func runMigrations() error {
@@ -2121,6 +2127,21 @@ func runMigrations() error {
 		escalated_duration TEXT NOT NULL DEFAULT ''
 	)`); err != nil {
 		return fmt.Errorf("failed to create autoban_recidivism: %w", err)
+	}
+	// 主端合并簿记（节点本地运行态，自动封禁证据批次幂等登记）：已并入的
+	// (节点, 批次号)——从节点「已合并但应答丢失」后重发同批只并一次，且主节点
+	// 重启不得清零（services 层惰性回灌）。merged_at=定点 UTC 时间戳（固定 9 位
+	// 小数，字典序=时间序），服务剪枝「保留每节点最近 N 行」。节点本地表：不进
+	// 集群快照（clusterSyncedTables 固定枚举不含它）、不进配置备份
+	// （configBackupTables 同），写入不 bump cluster_version。启动幂等建表，
+	// 不播种不回填——空表=无历史登记（等同既有进程内清零语义，仅去重更弱）。
+	if _, err := DB.Exec(`CREATE TABLE IF NOT EXISTS autoban_merged_batches (
+		node_id INTEGER NOT NULL,
+		batch_id TEXT NOT NULL,
+		merged_at TEXT NOT NULL,
+		PRIMARY KEY(node_id, batch_id)
+	)`); err != nil {
+		return fmt.Errorf("failed to create autoban_merged_batches: %w", err)
 	}
 	// Normalize legacy/global default values that are invalid regardless of version
 	// 移除原第 3 条「追加 UA rename 行」的 UPDATE——该行每次启动都被下方
