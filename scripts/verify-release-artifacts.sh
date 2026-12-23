@@ -83,6 +83,23 @@ check_asset_absent "settings-region-divider" "策略向导与设置弹框不再�
 check_bin "go1.27.5" "构建工具链 Go 1.27.5（二进制 buildinfo）"
 check_bin "golang.org/x/net@v0.64.0" "x/net v0.64.0（二进制 buildinfo）"
 check_bin "modernc.org/sqlite@v1.64.0" "内嵌 SQLite 引擎 v1.64.0（二进制 buildinfo）"
+# 2026-12-21 起的能力与修复（按钮触发的在线升级与签名目录、节点升级入口、任务合并与
+# 场景分组、自动封禁严格档与从节点证据、认证网关与 TCP 绑定写门、默认订阅标识、目录
+# 剔除不可解析条目）：选串=产线构建幸存的字面量（用户可见文案、模板静态类名、
+# 环境变量名、JSON 键、日志文本）。
+check_asset "升级到此版本" "检查升级弹框：按通道列出可选版本与升级结论"
+check_asset "未通过验签" "检查升级弹框：清单未通过验签的版本不给在线升级"
+check_asset "升级版本" "集群节点列表的应用版本列与升级入口"
+check_asset "tm-group-row" "任务监控按场景分组"
+check_asset "光可疑不会封" "自动封禁新增严格档（证据分层）"
+check_asset "认证网关地址端口须为 1-65535" "认证网关端口与身份头名写门校验"
+check_asset "该策略含 TCP 不支持的能力" "TCP 绑定不支持能力的拒绝原因走稳定键"
+check_asset "默认订阅中" "默认订阅事件显示标识"
+check_bin "LAZYSOFT_CATALOG_URL" "版本目录地址可指向内网镜像"
+check_bin "autoban_evidence_truncated" "从节点自动封禁证据按批上报（截断标记键）"
+check_bin "运行态巡检" "配置漂移看门狗并入运行参数热刷新"
+check_bin "请求面轻量清扫" "两个 60 秒清扫任务合并"
+check_bin "官网版本目录条目版本不可解析" "官网版本目录剔除不可解析条目并留痕"
 # 特征串选串规则：只允许产线构建幸存的字面量（API JSON 键、用户可见文案）；
 # 压缩混淆会改写局部标识符（todayDetectedSplit/heatLegendTicks 即误选例）。
 # 批次身份由 build-info.json 的 commit 字段承载（必须=本批次 commit）。
