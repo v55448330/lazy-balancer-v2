@@ -13,7 +13,12 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+
+	"golang.org/x/net/http/httpguts"
+
+	"lazy-balancer-v2/internal/i18n"
 )
 
 // ValidateForwardAuthGatewayAddress 解析认证网关 upstream（http(s)://host:port）
@@ -44,7 +49,43 @@ func ValidateForwardAuthGatewayAddress(upstream string) (string, bool, error) {
 			port = "80"
 		}
 	}
+	// 显式端口越界的拒绝在写门（ValidateForwardAuthGatewayAddressForWrite）；
+	// 本函数被渲染门共用——渲染层对存量越界行保持宽容（渲染警告留痕），避免
+	// 旧数据在配置生成期整份失败（文件头注释口径）。
 	return net.JoinHostPort(host, port), parsed.Scheme == "https", nil
+}
+
+// forwardAuthExplicitPortOutOfRange 报告显式端口越界（1-65535 外）；缺省端口
+// （空）不经此判。写门据此 400，渲染门据此 warn 留痕。
+func forwardAuthExplicitPortOutOfRange(port string) bool {
+	if port == "" {
+		return false
+	}
+	n, err := strconv.Atoi(port)
+	return err != nil || n < 1 || n > 65535
+}
+
+// ForwardAuthGatewayPortError 标记「认证网关地址的显式端口越界」（合法 1-65535）。
+// 写门按稳定键重建文案（handlers/rule_features.go 同一键）——越界配置 Caddy 加载
+// 接受、到运行期每个认证子请求才 502（invalid start port），症状呈现为「认证网关
+// 不可用」，保存期前置拒绝。渲染门对存量越界行宽容（警告留痕），见
+// buildForwardAuthHandler。
+type ForwardAuthGatewayPortError struct{ Port string }
+
+// Error 文案取自语义词条目录（与写门稳定键同一母本；未登记键原样回退——
+// fail-visible 定位漏登记）。
+func (e *ForwardAuthGatewayPortError) Error() string {
+	text, _ := i18n.Text("rule.forwardAuthGatewayPortInvalid", e.Port)
+	return text
+}
+
+// ValidForwardAuthIdentityHeader 判定身份头名是否为 RFC 9110 token（HTTP 字段
+// 名字符集）：字母/数字与 !#$%&'*+-.^_`|~，空白、冒号、/、@、反斜杠、控制
+// 字节、非 ASCII 一律非法——非法名不是合法 HTTP 头字段，合规网关无法按该名
+// 回传，占位符注入静默落空。写门（handlers）与渲染门共用本判据（x/net
+// httpguts 标准实现，不维护第二份排除清单）。
+func ValidForwardAuthIdentityHeader(header string) bool {
+	return httpguts.ValidHeaderFieldName(header)
 }
 
 // ErrForwardAuthGatewayCredentials 标记「认证网关地址携带用户名/密码凭据」。
@@ -58,12 +99,19 @@ var ErrForwardAuthGatewayCredentials = errors.New("认证网关地址不能包�
 // 配置；静默丢弃会让用户以为网关走 /auth 而实际走 /。渲染层保留宽容，避免
 // 旧数据在配置生成期整份失败。
 func ValidateForwardAuthGatewayAddressForWrite(upstream string) error {
-	if _, _, err := ValidateForwardAuthGatewayAddress(upstream); err != nil {
-		return err
+	dial, _, baseErr := ValidateForwardAuthGatewayAddress(upstream)
+	if baseErr != nil {
+		return baseErr
 	}
 	parsed, err := url.Parse(strings.TrimSpace(upstream))
 	if err != nil {
 		return fmt.Errorf("认证网关地址 %q 无法解析: %v", upstream, err)
+	}
+	// 显式端口越界（1-65535 外）保存期前置拒绝：越界配置 Caddy 加载接受、
+	// 运行期每个认证子请求才 502（invalid start port），症状呈现为「认证网关
+	// 不可用」。存量越界行由渲染门宽容 + 警告留痕，不拖垮整份配置生成。
+	if _, port, _ := net.SplitHostPort(dial); forwardAuthExplicitPortOutOfRange(port) && parsed.Port() != "" {
+		return &ForwardAuthGatewayPortError{Port: port}
 	}
 	// 凭据与 path/query 同族：渲染只消费 host:port，userinfo 被静默丢弃会让
 	// 所有网关子请求都不带认证信息（网关一律 401/302），而配置看起来合法。
@@ -139,11 +187,18 @@ func buildForwardAuthHandler(rule SingleRuleConfig) (map[string]interface{}, err
 		return nil, fmt.Errorf("规则 %s 认证网关身份头清单为空", rule.CaddyID)
 	}
 	for _, header := range copyHeaders {
-		if header != strings.TrimSpace(header) || strings.ContainsAny(header, " \t\r\n:") {
+		if !ValidForwardAuthIdentityHeader(header) {
 			return nil, fmt.Errorf("规则 %s 认证网关身份头 %q 含非法字符", rule.CaddyID, header)
 		}
 	}
 
+	// 存量越界端口行（写门前置于本批之前落库）：渲染宽容——警告留痕后仍按
+	// 原值发射，运行期拨号失败由网关响应承载（单规则 502），不拖垮整份配置。
+	if _, port, splitErr := net.SplitHostPort(dial); splitErr == nil && forwardAuthExplicitPortOutOfRange(port) {
+		if msg := fmt.Sprintf("认证网关：规则 %s 的网关地址端口越界（须为 1-65535），认证子请求将失败（存量行，请在保存时修正）", rule.CaddyID); auditFailureShouldLog(msg) {
+			Logf("warn", "%s", msg)
+		}
+	}
 	handler := map[string]interface{}{
 		"handler": "reverse_proxy",
 		"rewrite": map[string]interface{}{

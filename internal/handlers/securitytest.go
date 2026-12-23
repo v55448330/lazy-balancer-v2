@@ -257,6 +257,9 @@ func (h *Handlers) TestSecuritySimulate(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if hook := securityTestPolicyGapForTest; hook != nil {
+		hook()
+	}
 	ctx, ok := siteTestContext(c)
 	if !ok {
 		return
@@ -271,7 +274,24 @@ func (h *Handlers) TestSecuritySimulate(c *gin.Context) {
 	}
 	for _, id := range in.policyIDs {
 		if !bound[id] {
-			policies = append(policies, services.PolicyForSiteTest(id))
+			p := services.PolicyForSiteTest(id)
+			if p == nil {
+				// 两读之间策略被删（存在性检查通过后落库行消失）：按不存在
+				// 显性 400，nil 不得流入求值（解引用会 500）。
+				c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.testPolicyNotFound", id))
+				return
+			}
+			policies = append(policies, p)
+		}
+	}
+	// 名单引用装载失败（IPRefMissing）的策略生产渲染整条跳过（渲染侧
+	// policyByRule 过滤）：模拟不得按内联条目求值并给出与线上相反的结论，
+	// 显性拒绝并点名策略。策略本身存在，只是当前不可渲染——不复用
+	// testPolicyNotFound。
+	for _, p := range policies {
+		if p.IPRefMissing {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.testPolicyRefMissing", p.Name, p.ID))
+			return
 		}
 	}
 	cfg := precheckRuleConfig(in.rule, globalRequestBodyMaxSizeMBForPrecheck())
@@ -400,9 +420,16 @@ func (h *Handlers) TestSecurityReal(c *gin.Context) {
 		out.Policies = append(out.Policies, securityTestRealPolicy{PolicyID: id, PolicyName: name, Status: status, Events: []services.SiteTestEventDesc{}, ResponseHeaders: responseHeaders})
 	}
 	effective := false
+	// 事件动作→策略状态：blocked=命中并中断（hit）；logged 等仅记录类=命中
+	// 未中断（detected）。同策略多事件时任一中断类事件即 hit（先按事件聚合，
+	// 再回写状态——逐事件赋值会让后到的仅记录事件覆盖掉先前的中断标记）。
+	policyBlocked := make(map[int]bool, len(events))
 	for _, e := range events {
 		if responsePolicyIDs[e.PolicyID] {
 			continue
+		}
+		if e.Action == services.SecurityEventActionBlocked {
+			policyBlocked[e.PolicyID] = true
 		}
 		if services.SameSiteTestAddr(e.ClientIP, in.sourceIP) {
 			effective = true
@@ -413,8 +440,13 @@ func (h *Handlers) TestSecurityReal(c *gin.Context) {
 			byPolicy[e.PolicyID] = idx
 			out.Policies = append(out.Policies, securityTestRealPolicy{PolicyID: e.PolicyID, PolicyName: e.PolicyName, Status: "miss", Events: []services.SiteTestEventDesc{}})
 		}
-		out.Policies[idx].Status = "hit"
+		out.Policies[idx].Status = "detected"
 		out.Policies[idx].Events = append(out.Policies[idx].Events, e)
+	}
+	for i := range out.Policies {
+		if policyBlocked[out.Policies[i].PolicyID] {
+			out.Policies[i].Status = "hit"
+		}
 	}
 	if len(events) > 0 {
 		out.SourceEffective = &effective
@@ -482,22 +514,30 @@ func siteRealTestInterruptedStatus(status int) bool {
 	return status == 403 || status == 429 || (status >= 481 && status <= 483)
 }
 
-// siteRealTestOutcome 按响应状态与事件判定结果。
+// siteRealTestOutcome 按响应状态与事件动作判定结果。
 //
-//	error=没拿到响应；blocked=有事件且被中断，或只可能来自安全链的合成状态码；
-//	detected=有事件未被中断；inconclusive=拦截类状态码但没查到事件（上游也可能回
-//	403 / 429，不下结论）；passed=其余且无事件。
+//	error=没拿到响应；blocked=存在中断类事件（action=blocked），或只可能来自
+//	安全链的合成状态码；detected=有事件未被中断（仅记录/挑战类命中——上游应用
+//	自己回 403/429 不得把仅记录命中升级成拦截）；inconclusive=拦截类状态码但
+//	没查到事件（上游也可能回 403 / 429，不下结论）；passed=其余且无事件。
 func siteRealTestOutcome(res services.SiteRealTestHTTP, events []services.SiteTestEventDesc) string {
 	interrupted := siteRealTestInterruptedStatus(res.StatusCode)
+	eventBlocked := false
+	for _, e := range events {
+		if e.Action == services.SecurityEventActionBlocked {
+			eventBlocked = true
+			break
+		}
+	}
 	switch {
 	case res.Error != "" && res.StatusCode == 0:
 		return "error"
-	case len(events) > 0 && interrupted:
+	case eventBlocked:
+		return "blocked"
+	case res.StatusCode >= 481 && res.StatusCode <= 483:
 		return "blocked"
 	case len(events) > 0:
 		return "detected"
-	case res.StatusCode >= 481 && res.StatusCode <= 483:
-		return "blocked"
 	case interrupted:
 		return "inconclusive"
 	}
@@ -543,6 +583,7 @@ func policyForSiteTestOptions(policyID int) *securityTestOptionsPolicy {
 	_ = json.Unmarshal(full.GeoIPCountries, &countries)
 	p.GeoIP = full.GeoIPMode != "off" && len(countries) > 0
 	p.CustomRules = services.CountEnabledCustomRules(full.CustomRules)
-	p.CC = full.CCDetectEnabled || (full.HumanVerifyMode != "" && full.HumanVerifyMode != "off")
+	// 摘要位与渲染载体同门：无 lb_human 载体的 cc 位不宣称「CC 防护」。
+	p.CC = models.CCDetectCarrierOn(full)
 	return p
 }

@@ -94,8 +94,40 @@ func (v SecurityHeaderValues) Normalized() SecurityHeaderValues {
 	return v
 }
 
+// legacyDisabledWebSocketConnectSrc 是旧「禁用 WebSocket」引导产物的整条指令
+// 形态（逐字节精确匹配——放宽匹配会误改用户手写的其它含 'self' 写法）。
+const legacyDisabledWebSocketConnectSrc = "connect-src 'self'"
+
+// liveHostConnectSources 是归一后的显式主机源形态：CSP3 的 'self' 按升级语义
+// 匹配同宿主 wss/ws，旧形态拦不住同源 WebSocket（界面宣称「禁用」与实际不符
+// ——存量不回填，在发射点归一）。{http.request.hostport} 占位符由引擎在响应
+// 头发射时按 Host 原值展开（多域名规则、非默认端口与明文 HTTP 站点按实际访问
+// 主机覆盖）。允许形态（'self' wss:）不经此门。
+const liveHostConnectSources = "connect-src https://{http.request.hostport} http://{http.request.hostport}"
+
+// NormalizeLegacyDisabledWebSocketCSP 把存量 CSP 值里「整条指令恰等于旧禁用
+// 形态」的段在发射前替换为显式主机源形态；其余段逐字节保留（分隔符与空白
+// 原样，用户手写的任何其它含 'self' 写法不动）。渲染期归一，不写库迁移。
+func NormalizeLegacyDisabledWebSocketCSP(value string) string {
+	if value == "" || !strings.Contains(value, legacyDisabledWebSocketConnectSrc) {
+		return value
+	}
+	segments := strings.Split(value, ";")
+	for i, segment := range segments {
+		trimmed := strings.TrimSpace(segment)
+		if trimmed != legacyDisabledWebSocketConnectSrc {
+			continue
+		}
+		leading := segment[:len(segment)-len(strings.TrimLeft(segment, " \t"))]
+		segments[i] = leading + liveHostConnectSources
+	}
+	return strings.Join(segments, ";")
+}
+
 // ManagedHeaders 返回本策略实际管理的响应头。缺席=off/不管理；另一个 CSP
-// 模式的同名上游头永不因此删除。
+// 模式的同名上游头永不因此删除。本函数是全部发射通道（主链 deferred/错误
+// 链/单规则/跳转 static_response/监听包装器头集）的唯一托管头集来源——存量
+// 旧「禁用 WebSocket」CSP 的渲染期归一在此单点生效，各通道零复制。
 func (v SecurityHeaderValues) ManagedHeaders() map[string]string {
 	v = v.Normalized()
 	headers := make(map[string]string, 5)
@@ -117,9 +149,9 @@ func (v SecurityHeaderValues) ManagedHeaders() map[string]string {
 	}
 	switch v.CSPMode {
 	case SecurityHeadersCSPEnforce:
-		headers["Content-Security-Policy"] = v.CSPValue
+		headers["Content-Security-Policy"] = NormalizeLegacyDisabledWebSocketCSP(v.CSPValue)
 	case SecurityHeadersCSPReportOnly:
-		headers["Content-Security-Policy-Report-Only"] = v.CSPValue
+		headers["Content-Security-Policy-Report-Only"] = NormalizeLegacyDisabledWebSocketCSP(v.CSPValue)
 	}
 	return headers
 }
@@ -299,4 +331,19 @@ func (p SecurityPolicy) ResponseHeaderPolicyValues() ResponseHeaderPolicyValues 
 		CSPTemplate: p.ResponseHeadersCSPTemplate,
 		CSPConfig:   p.ResponseHeadersCSPConfig,
 	}
+}
+
+// RedirectManagedHeaders 是明文跳转通道（HTTP→HTTPS 301）的托管头口径：剔除
+// Strict-Transport-Security（RFC 6797 §7.2 明文响应 MUST NOT 发射 HSTS，浏览器
+// 亦忽略）与 CSP/Report-Only（301 无文档消费者，主机占位符头在跳转上无意义）；
+// nosniff/XFO/Referrer-Policy 保留（Referrer-Policy 在 301 上决定跳转请求的
+// Referer，正是隐私语义所在）。ManagedHeaders 仍是全部响应通道的单源口径；
+// 本口径只表达「跳转子集」，两个跳转通道（:80 路由 static_response 与非标端口
+// 监听包装器）共用，不另写头集。
+func (v SecurityHeaderValues) RedirectManagedHeaders() map[string]string {
+	headers := v.ManagedHeaders()
+	delete(headers, "Strict-Transport-Security")
+	delete(headers, "Content-Security-Policy")
+	delete(headers, "Content-Security-Policy-Report-Only")
+	return headers
 }

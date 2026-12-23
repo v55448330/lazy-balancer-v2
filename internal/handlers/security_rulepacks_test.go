@@ -79,8 +79,10 @@ func TestUpdateSecurityPolicyRulePacks_writesSelectionBumpsClusterVersionAndFeed
 	if selections, ok := data["rule_pack_refs"].([]any); !ok || len(selections) != 1 {
 		t.Fatalf("应回带规范化后的选择: %v", data["rule_pack_refs"])
 	}
-	if data["config_reloaded"] != true {
-		t.Fatalf("写入后应重新下发配置: %v", data)
+	// 应用经事务内收尾下发：成功分支即「已提交且已下发」——不再有独立
+	// config_reloaded 布尔（渲染拒绝走 400 未保存键，传输失败走退化 200）。
+	if _, present := data["config_reloaded"]; present {
+		t.Fatalf("成功响应不得再携带 config_reloaded 布尔（收尾语义分三态）: %v", data)
 	}
 	if got := storedRulePackRefs(t, wafID); !strings.Contains(got, "cve-virtual-patches") {
 		t.Fatalf("库值未写入: %q", got)

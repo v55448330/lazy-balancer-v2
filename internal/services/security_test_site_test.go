@@ -555,3 +555,83 @@ func TestSimulateRuleSecurity_trustListPassthrough(t *testing.T) {
 		t.Fatalf("名单外的来源应正常判定: %+v", res)
 	}
 }
+
+// 全链路对照：头值带空白的样例在模拟里必须与线上同判（equals 命中并拦截），
+// 不再出现「模拟未命中、真实 403」的口径分叉。
+func TestSimulateRuleSecurity_headerWhitespaceMatchesEngineParsing(t *testing.T) {
+	setupIsolatedDB(t)
+	seedSiteTestSite(t)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.DB.Exec(q, args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	exec(`INSERT INTO security_custom_rules (id,name,action,condition_logic,conditions) VALUES (4,'探针头拦截','block','and','[{"target":"headers","operator":"equals","pattern":"abc","header_name":"X-Probe"}]')`)
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules) VALUES (9,'头值策略','blocking','stage1',1,'[4]')`)
+	ctx := siteTestCtx(t)
+	res := mustSimulate(t, ctx, []*models.SecurityPolicy{policyByID(t, 9)}, CustomRuleSampleRequest{
+		Method: "GET", URI: "/", ClientIP: "203.0.113.9",
+		Headers: []CustomRuleSampleHeader{{Name: "X-Probe", Value: " abc "}},
+	})
+	if res.Outcome != "blocked" {
+		t.Fatalf("outcome=%s, want blocked（带空白头值经解析口径裁剪后必须命中）", res.Outcome)
+	}
+}
+
+// 未模拟项与引擎产物同判据：响应体检查只在 blocking/detection（引擎 crsActive）
+// 下开启；custom_only 即便保留 waf_check_response=true，引擎也写
+// SecResponseBodyAccess Off，模拟不得再点名「响应检查」。
+func TestSimulateRuleSecurity_responseStageDisclosedOnlyWhenEngineChecksBody(t *testing.T) {
+	setupIsolatedDB(t)
+	seedSiteTestSite(t)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.DB.Exec(q, args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,waf_check_response) VALUES (10,'拦截含响应检查','blocking','stage1',1,'[1]',1)`)
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,waf_check_response) VALUES (11,'仅自定义含响应检查','custom_only','stage1',1,'[1]',1)`)
+	ctx := siteTestCtx(t)
+	req := CustomRuleSampleRequest{Method: "GET", URI: "/public", ClientIP: "203.0.113.9"}
+	res := mustSimulate(t, ctx, []*models.SecurityPolicy{policyByID(t, 10)}, req)
+	if !siteTestHasStage(res.NotSimulated, SiteTestStageResponse) {
+		t.Fatalf("blocking + 检查响应体应点名响应检查: %v", res.NotSimulated)
+	}
+	res = mustSimulate(t, ctx, []*models.SecurityPolicy{policyByID(t, 11)}, req)
+	if siteTestHasStage(res.NotSimulated, SiteTestStageResponse) {
+		t.Fatalf("custom_only 引擎已关响应体检查，不得点名响应检查: %v", res.NotSimulated)
+	}
+}
+
+// CC 阶段点名与渲染载体同门：lb_human 只在 human_verify_mode 非 off 时发射，
+// cc_detect_enabled=true 而 human_verify_mode=off 的组合（API/导入可造）没有
+// CC 载体，模拟不得仍宣称「CC 防护模拟不了」。
+func TestSimulateRuleSecurity_ccStageRequiresHumanCarrier(t *testing.T) {
+	setupIsolatedDB(t)
+	seedSiteTestSite(t)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.DB.Exec(q, args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,cc_detect_enabled,human_verify_mode) VALUES (12,'CC无载体','blocking','stage1',1,'[1]',1,'off')`)
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,cc_detect_enabled,human_verify_mode) VALUES (13,'auto含CC','blocking','stage1',1,'[1]',1,'auto')`)
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules,cc_detect_enabled,human_verify_mode) VALUES (14,'仅人机验证','blocking','stage1',1,'[1]',0,'force')`)
+	ctx := siteTestCtx(t)
+	req := CustomRuleSampleRequest{Method: "GET", URI: "/public", ClientIP: "203.0.113.9"}
+	res := mustSimulate(t, ctx, []*models.SecurityPolicy{policyByID(t, 12)}, req)
+	if siteTestHasStage(res.NotSimulated, SiteTestStageCC) {
+		t.Fatalf("human off 无 lb_human 载体，不得点名 CC 防护: %v", res.NotSimulated)
+	}
+	res = mustSimulate(t, ctx, []*models.SecurityPolicy{policyByID(t, 13)}, req)
+	if !siteTestHasStage(res.NotSimulated, SiteTestStageCC) {
+		t.Fatalf("auto + CC 检测应点名 CC 防护: %v", res.NotSimulated)
+	}
+	res = mustSimulate(t, ctx, []*models.SecurityPolicy{policyByID(t, 14)}, req)
+	if !siteTestHasStage(res.NotSimulated, SiteTestStageCC) {
+		t.Fatalf("force 人机验证应点名 CC 防护: %v", res.NotSimulated)
+	}
+}

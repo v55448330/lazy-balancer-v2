@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -285,6 +286,63 @@ func TestGetSecurityEventToastSummary_excludesEventsArrivingAfterMaxRead(t *test
 	}
 	if next != lateID {
 		t.Fatalf("第二轮 next_id=%d, want %d", next, lateID)
+	}
+}
+
+// 保留/私网来源的分组不得挤占公网攻击的展示名额：内网扫描可在同一窗口里
+// 造出远超响应名额的互异保留地址分组，若 SQL 先按名额截断、Go 后过滤保留
+// 地址，公网攻击会整批被挤掉且游标照常推进——同一事件重询永远为空，无法
+// 补回。过滤必须发生在响应名额截断之前（先取全量分组再在 Go 侧过滤）。
+func TestGetSecurityEventToastSummary_reservedGroupsMustNotCrowdOutPublicAttacks(t *testing.T) {
+	setupSecurityPolicyTestDB(t)
+	now := time.Now().UTC().Truncate(time.Second).Format("2006-01-02 15:04:05")
+	insert := func(ip, uri string) {
+		t.Helper()
+		if _, err := db.MetricsDB.Exec(`INSERT INTO security_events
+			(event_time, client_ip, method, uri, event_type, rule_triggered, rule_msg, action)
+			VALUES (?, ?, 'GET', ?, 'crs', '942100', 'SQL Injection', 'blocked')`, now, ip, uri); err != nil {
+			t.Fatalf("seed %s: %v", ip, err)
+		}
+	}
+	// 公网攻击先进库（id 更小），随后 220 个互异保留地址分组（回环段）后进——
+	// 「计数相等按 MAX(id) 倒序」的名额排序下，公网分组排在响应名额之外。
+	insert("93.184.216.7", "/public-attack")
+	for i := 1; i <= 220; i++ {
+		insert(fmt.Sprintf("127.0.0.%d", i), "/intranet-scan")
+	}
+
+	gin.SetMode(gin.TestMode)
+	h := &Handlers{cfg: &config.Config{}}
+	router := gin.New()
+	router.GET("/security/events/toast-summary", h.GetSecurityEventToastSummary)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/security/events/toast-summary?since_id=0", nil))
+	var payload struct {
+		Data struct {
+			Groups []struct {
+				ClientIP string `json:"client_ip"`
+			} `json:"groups"`
+			NextID int64 `json:"next_id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode: %v body=%s", err, rec.Body.String())
+	}
+	found := false
+	for _, group := range payload.Data.Groups {
+		if group.ClientIP == "93.184.216.7" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("公网攻击必须出现在弹框分组里（保留地址分组不得挤占名额）: groups=%d body=%s", len(payload.Data.Groups), rec.Body.String())
+	}
+	var maxEventID int64
+	if err := db.MetricsDB.QueryRow(`SELECT COALESCE(MAX(id),0) FROM security_events`).Scan(&maxEventID); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Data.NextID != maxEventID {
+		t.Fatalf("next_id=%d, want MAX(id)=%d", payload.Data.NextID, maxEventID)
 	}
 }
 

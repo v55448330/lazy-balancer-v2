@@ -3063,7 +3063,11 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	// 已在更新入口完成（req.EnableTLS == nil 时替换为 &existingRule.EnableTLS），
 	// 此处恒非 nil——直接解引用；运行期兜底分支不可达（死代码），保留只会
 	// 让读侧误以为此处仍接受 nil 语义。
-	if req.Protocol == "http" {
+	// 终态 enabled=false 的更新跳过本门：禁用规则不进入监听器渲染、零运行时
+	// 冲突（与创建即禁用跳过同契约；复制向导产生的禁用副本只改名称不得被
+	// 混布门误拦，历史双启用冲突行也要能经 PUT enabled=false 解除）。启用
+	// 方向由 EnableRule 二次门同函数把守，终态启用时本门照常执行。
+	if req.Protocol == "http" && *req.Enabled {
 		if err := checkPortTLSMix(caddyID, req.ListenPort, *req.EnableTLS); err != nil {
 			c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 			return
@@ -3115,13 +3119,19 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	// ——TCP 候选 server 名含端口，validate 经 /load 真实加载会把同端口启用中规则 B
 	// 的 server 替换为候选（跨规则流量顶替），此前端口冲突在 validate 之后才拒绝且
 	// 无运行配置恢复。前移后该场景在副作用发生前拦截。
+	// validateRuleListenPortForSave 是字段值域门（与启用态无关，恒执行）；
+	// validatePortFromDB 是运行时占用门（仅统计启用中规则），终态 enabled=false
+	// 的更新跳过——禁用规则不占端口、零运行时冲突，与创建即禁用/启用端点
+	// 二次门同一契约。
 	if err := h.validateRuleListenPortForSave(req.Protocol, req.ListenPort); err != nil {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 		return
 	}
-	if err := h.validatePortFromDB(req.Protocol, req.ListenPort, caddyID); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
-		return
+	if *req.Enabled {
+		if err := h.validatePortFromDB(req.Protocol, req.ListenPort, caddyID); err != nil {
+			c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
+			return
+		}
 	}
 
 	// PUT enabled=false 与 /disable 同语义，同样在副作用

@@ -127,7 +127,7 @@ func TestRuleBindingTarget_helpersAreSingleSource(t *testing.T) {
 
 	consumers := []struct{ signature, helper string }{
 		{"func (h *Handlers) SetRuleSecurityPolicies(c *gin.Context) {", "setRulePoliciesInTx"},
-		{"func setRulePoliciesInTx(ctx context.Context, tx *sql.Tx, ruleCaddyID string, policyIDs []int) (string, error) {", "loadRuleBindingTarget"},
+		{"func setRulePoliciesInTx(ctx context.Context, tx *sql.Tx, ruleCaddyID string, policyIDs []int) (string, *tcpBindingRejection, error) {", "loadRuleBindingTarget"},
 		{"func (h *Handlers) BindRuleToPolicy(c *gin.Context) {", "loadRuleBindingTarget"},
 		{"func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {", "loadRuleBindingTarget"},
 		{"func (h *Handlers) BatchBindSecurityPolicies(c *gin.Context) {", "loadRuleBindingTarget"},

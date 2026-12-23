@@ -64,21 +64,22 @@ func (h *Handlers) UpdateSecurityPolicyRulePacks(c *gin.Context) {
 		return
 	}
 
-	// 持锁段只做事务：配置重下发要重新取这把锁，必须在锁外调用。
+	// 持锁段：事务内写入 + 事务视图渲染/应用（与其它配置写路径同一咽喉点）。
+	// 「只有可渲染配置可落库」：渲染拒绝在提交前发生——不落库、不递增集群
+	// 版本、响应携带真实错误；传输/系统失败按既定退化提交语义收尾（既有
+	// finishTxApply 三分支），不再有「先提交再应用、失败只回
+	// config_reloaded=false」的半截状态。
 	h.caddyOpMu.Lock()
 	writeErr := h.replacePolicyRulePacks(c, policyID, selections)
 	h.caddyOpMu.Unlock()
 	if writeErr != nil {
 		return
 	}
-	recordAudit(c, "更新", "安全策略", services.AuditRawDetail(fmt.Sprintf("策略 #%s 托管防护规则包：%s", policyID, rulePackSelectionsLabel(selections))) /* audit-detail raw */)
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
-		"rule_pack_refs": selections, "config_reloaded": h.applyCaddyConfigE() == nil,
-	}})
 }
 
-// replacePolicyRulePacks 在配置操作锁内把规则包选择写进策略行并递增集群版本。
-// 调用方必须已持 caddyOpMu 并负责解锁；任何失败都已写出响应并返回非 nil。
+// replacePolicyRulePacks 在配置操作锁内把规则包选择写进策略行、递增集群版本，
+// 并经事务内应用收尾下发配置。调用方必须已持 caddyOpMu 并负责解锁；除
+// finishTxApply 收尾外，任何失败都已写出响应并返回非 nil。
 func (h *Handlers) replacePolicyRulePacks(c *gin.Context, policyID string, selections []entitlement.RulePackSelection) error {
 	internal := func(err error) error {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
@@ -121,9 +122,16 @@ func (h *Handlers) replacePolicyRulePacks(c *gin.Context, policyID string, selec
 	if err := services.BumpClusterVersion(caddyWriteCtx(c), tx); err != nil {
 		return internal(err)
 	}
-	if err := tx.Commit(); err != nil {
-		return internal(err)
-	}
+	// 事务内应用收尾（2026-09-06 裁定 ①②：只有可渲染配置可落库）：渲染拒绝
+	// 回滚 + 400；传输/系统失败退化提交 + 显式失败消息；成功提交 + 重载审计。
+	h.finishTxApply(c, tx, txApplyFinish{
+		Resource:    "安全策略",
+		AuditAction: "更新",
+		AuditDetail: fmt.Sprintf("策略 #%s 托管防护规则包：%s", policyID, rulePackSelectionsLabel(selections)),
+		SuccessMsg:  apimsg.T("security.policyUpdated"),
+		MessageKey:  "security.policyUpdated",
+		Data:        gin.H{"rule_pack_refs": selections},
+	})
 	return nil
 }
 

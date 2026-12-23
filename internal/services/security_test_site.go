@@ -160,7 +160,7 @@ func SimulateRuleSecurity(rule SingleRuleConfig, _ []UpstreamConfig, ctx *Securi
 		result := SiteTestPolicyResult{PolicyID: p.ID, PolicyName: p.Name, Mode: p.Mode, Status: SiteTestStatusMiss, Rules: []SiteTestRuleHit{}}
 		if p.PolicyType == models.PolicyTypeResponseHeaders {
 			responsePolicy[p.ID] = true
-			result.ResponseHeaders = siteTestManagedResponseHeaders(p)
+			result.ResponseHeaders = siteTestManagedResponseHeaders(p, sampleRequestHost(req))
 			result.Status = SiteTestStatusUnmanaged
 			for _, header := range result.ResponseHeaders {
 				if header.Status == SiteTestStatusWillSet {
@@ -281,8 +281,34 @@ var siteTestResponseHeaderNames = []string{
 	"Content-Security-Policy", "Content-Security-Policy-Report-Only",
 }
 
-func siteTestManagedResponseHeaders(policy *models.SecurityPolicy) []SiteTestResponseHeader {
+// sampleRequestHost 取示例请求的 Host 头原值（含非默认端口）——与引擎
+// {http.request.hostport} 占位符同语义（r.Host）。
+func sampleRequestHost(req CustomRuleSampleRequest) string {
+	for _, header := range req.Headers {
+		if strings.EqualFold(header.Name, "Host") {
+			return strings.TrimSpace(header.Value)
+		}
+	}
+	return ""
+}
+
+// expandSiteTestHostPlaceholders 把受管头值里的主机占位符按示例请求 Host 展开
+// （与引擎 headers 处理器/包装器同一对占位符语义），模拟面板「将下发」与线上
+// 头值一致，不展示占位符原文。
+func expandSiteTestHostPlaceholders(value, requestHost string) string {
+	value = strings.ReplaceAll(value, "{http.request.hostport}", requestHost)
+	hostOnly := requestHost
+	if h, _, err := net.SplitHostPort(requestHost); err == nil {
+		hostOnly = h
+	}
+	return strings.ReplaceAll(value, "{http.request.host}", hostOnly)
+}
+
+func siteTestManagedResponseHeaders(policy *models.SecurityPolicy, requestHost string) []SiteTestResponseHeader {
 	managed := policy.ResponseHeaderPolicyValues().Normalized().Headers.ManagedHeaders()
+	for name, value := range managed {
+		managed[name] = expandSiteTestHostPlaceholders(value, requestHost)
+	}
 	out := make([]SiteTestResponseHeader, 0, len(siteTestResponseHeaderNames))
 	for _, name := range siteTestResponseHeaderNames {
 		header := SiteTestResponseHeader{Name: name, Status: SiteTestStatusUnmanaged}
@@ -336,10 +362,15 @@ func siteTestNotSimulated(policies []*models.SecurityPolicy) []string {
 		if (p.Mode == "blocking" || p.Mode == "detection") && p.PolicyType != models.PolicyTypeStage2 {
 			add(SiteTestStageCRS)
 		}
-		if p.CCDetectEnabled || (p.HumanVerifyMode != "" && p.HumanVerifyMode != "off") {
+		// CC 阶段点名与渲染载体同门：lb_human 只在 human_verify_mode 非 off 时
+		// 发射（buildHumanHandler mode=off 返 nil），cc_detect_enabled=true 而
+		// human_verify_mode=off 的组合没有 CC 载体，不得宣称「模拟不了」。
+		if (p.CCDetectEnabled && p.HumanVerifyMode != "off") || (p.HumanVerifyMode != "" && p.HumanVerifyMode != "off") {
 			add(SiteTestStageCC)
 		}
-		if p.WAFCheckResponse && p.Mode != "off" {
+		// 响应体检查只在 blocking/detection（引擎 crsActive）下开启：
+		// custom_only 即便保留 waf_check_response=true，引擎也写 SecResponseBodyAccess Off。
+		if p.WAFCheckResponse && (p.Mode == "blocking" || p.Mode == "detection") {
 			add(SiteTestStageResponse)
 		}
 	}
@@ -775,11 +806,14 @@ func siteTestQuery(uri string) string {
 }
 
 // siteTestHeaderValues 请求头的取值：headerName 为空=全部头的值。
+// 值按真实 HTTP 解析口径裁掉首尾 SP/HTAB（net/textproto trim，线上请求进
+// 引擎前已被解析层裁剪）：模拟按原样值判定会出现「面板放行、线上拦截」。
+// 只去 " \t"，不用 TrimSpace——解析层不裁 Unicode 空白，内部空白不动。
 func siteTestHeaderValues(req CustomRuleSampleRequest, headerName string) []string {
 	var values []string
 	for _, h := range req.Headers {
 		if headerName == "" || strings.EqualFold(strings.TrimSpace(h.Name), headerName) {
-			values = append(values, h.Value)
+			values = append(values, strings.Trim(h.Value, " \t"))
 		}
 	}
 	return values

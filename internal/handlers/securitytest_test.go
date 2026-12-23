@@ -334,10 +334,15 @@ func TestGetSecurityTestOptions_summaryBitsMatchPolicyList(t *testing.T) {
 	}
 }
 
-// 真实请求的结果判定：有事件且被中断=拦截；只可能来自安全链的合成状态码即使没查到
-// 事件也算拦截；403 / 429 没有事件不下结论（上游应用也可能回）；没拿到响应=失败。
+// 真实请求的结果判定按事件动作：存在中断类事件（action=blocked）=拦截；
+// 仅记录类事件只证明「有命中，请求未被中断」——即使上游应用自己回 403/429
+// 也不升级为拦截（界面词义 hit=命中并中断 / detected=有命中，请求未被中断）；
+// 只可能来自安全链的合成状态码（481-483）即使没查到事件也算拦截；
+// 403 / 429 没有事件不下结论（上游应用也可能回）；没拿到响应=失败。
 func TestSiteRealTestOutcome(t *testing.T) {
-	one := make([]services.SiteTestEventDesc, 1)
+	blockedEvent := []services.SiteTestEventDesc{{Action: "blocked"}}
+	loggedEvent := []services.SiteTestEventDesc{{Action: "logged"}}
+	mixedEvents := []services.SiteTestEventDesc{{Action: "logged"}, {Action: "blocked"}}
 	cases := []struct {
 		status    int
 		err       string
@@ -346,8 +351,12 @@ func TestSiteRealTestOutcome(t *testing.T) {
 		interrupt bool
 	}{
 		{200, "", nil, "passed", false},
-		{200, "", one, "detected", false},
-		{403, "", one, "blocked", true},
+		{200, "", loggedEvent, "detected", false},
+		{200, "", blockedEvent, "blocked", false},
+		{403, "", loggedEvent, "detected", true},
+		{429, "", loggedEvent, "detected", true},
+		{403, "", blockedEvent, "blocked", true},
+		{403, "", mixedEvents, "blocked", true},
 		{483, "", nil, "blocked", true},
 		{403, "", nil, "inconclusive", true},
 		{429, "", nil, "inconclusive", true},
@@ -356,7 +365,7 @@ func TestSiteRealTestOutcome(t *testing.T) {
 	for _, c := range cases {
 		res := services.SiteRealTestHTTP{StatusCode: c.status, Error: c.err}
 		if got := siteRealTestOutcome(res, c.events); got != c.want {
-			t.Fatalf("status=%d events=%d: outcome=%s want %s", c.status, len(c.events), got, c.want)
+			t.Fatalf("status=%d events=%v: outcome=%s want %s", c.status, c.events, got, c.want)
 		}
 		if got := siteRealTestInterruptedStatus(c.status); got != c.interrupt {
 			t.Fatalf("status=%d: interrupted=%v want %v", c.status, got, c.interrupt)
@@ -364,16 +373,69 @@ func TestSiteRealTestOutcome(t *testing.T) {
 	}
 }
 
-// 真实请求的事件要挂到对应策略上：所选策略不止一条时，后面几条不得因为切片扩容而
-// 丢失命中（曾出现「请求被拦截但所有策略都未命中」）。
+// 名单引用装载失败（IPRefMissing）的策略在生产渲染被整条跳过（caddy 渲染
+// 侧 policyByRule 过滤）：模拟不得仍按内联条目求值并给出「拦截」——那是
+// 与线上相反的结论。模拟入口必须显性拒绝并点名策略（策略存在，只是当前
+// 不可渲染，不复用 testPolicyNotFound）。
+func TestSecurityTestSimulate_rejectsPolicyWithUnloadedIPListRefs(t *testing.T) {
+	g := newSiteTestEnv(t)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.DB.Exec(q, args...); err != nil {
+			t.Fatalf("seed %s: %v", q[:40], err)
+		}
+	}
+	exec(`INSERT INTO security_ip_lists (id,name,entries) VALUES (9,'损坏名单','not-json')`)
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled,ip_acl_enabled,ip_acl_mode,ip_acl_list,ip_acl_list_refs)
+		VALUES (7,'引用损坏','blocking','stage1',1,1,'deny','["203.0.113.0/24"]','[9]')`)
+	code, out, raw := postSiteTest(t, g, "/security/test/simulate", map[string]any{"rule_id": "r1", "policy_ids": []int{7}, "request": map[string]any{"method": "GET", "uri": "/", "client_ip": "203.0.113.50"}})
+	if code != http.StatusBadRequest || out.MessageKey != "security.testPolicyRefMissing" {
+		t.Fatalf("status=%d key=%q body=%s, want 400 + 稳定键（生产已跳过该策略，模拟不得按内联条目给结论）", code, out.MessageKey, raw)
+	}
+}
+
+// 两读之间策略被删除（解析的存在性检查通过、模拟装配的二次装载落空）：
+// 必须按「策略不存在」显性 400，nil 流入求值会在 IPRefMissing 判读处解引用
+// 成 500。
+func TestSecurityTestSimulate_policyDeletedBetweenReadsReturnsNotFound(t *testing.T) {
+	g := newSiteTestEnv(t)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.DB.Exec(q, args...); err != nil {
+			t.Fatalf("seed %s: %v", q[:40], err)
+		}
+	}
+	exec(`INSERT INTO security_policies (id,name,mode,policy_type,enabled) VALUES (8,'两读间消失','blocking','stage1',1)`)
+	withIsolatedGlobal(t)
+	securityTestPolicyGapForTest = func() {
+		if _, err := db.DB.Exec(`DELETE FROM security_policies WHERE id=8`); err != nil {
+			t.Errorf("gap delete: %v", err)
+		}
+	}
+	t.Cleanup(func() { securityTestPolicyGapForTest = nil })
+
+	code, out, raw := postSiteTest(t, g, "/security/test/simulate", map[string]any{"rule_id": "r1", "policy_ids": []int{8}, "request": map[string]any{"method": "GET", "uri": "/", "client_ip": "203.0.113.50"}})
+	if code != http.StatusBadRequest || out.MessageKey != "security.testPolicyNotFound" {
+		t.Fatalf("status=%d key=%q body=%s, want 400 + security.testPolicyNotFound（两读间隙删除不得 500/解引用）", code, out.MessageKey, raw)
+	}
+}
+
+// 真实请求的事件要挂到对应策略上，且策略状态按事件动作如实：
+// 仅记录（logged）=「命中，未中断」（detected），中断（blocked）=「命中并中断」（hit），
+// 多事件策略有任一中断类事件才标 hit；所选策略不止一条时，后面几条不得因为
+// 切片扩容而丢事件（曾出现「请求被拦截但所有策略都未命中」）。
 func TestSecurityTestReal_attachesEventsToEachSelectedPolicy(t *testing.T) {
 	g := newSiteTestEnv(t)
-	// 站点收到请求时同步落一条安全事件（归到策略 2），模拟事件管线已完成落库
+	// 站点收到请求时同步落两条安全事件：策略 1 中断、策略 2 仅记录，模拟事件
+	// 管线已完成落库（上游自身回 403 也不得把仅记录事件升级成拦截）
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := db.MetricsDB.Exec(`INSERT INTO security_events (rule_caddy_id, policy_id, policy_name, client_ip, rule_triggered, rule_msg, action, event_type) VALUES ('r1', 2, '未绑定策略', '127.0.0.1', '10002', 'hit', 'logged', 'waf')`); err != nil {
-			t.Errorf("seed event: %v", err)
+		if _, err := db.MetricsDB.Exec(`INSERT INTO security_events (rule_caddy_id, policy_id, policy_name, client_ip, rule_triggered, rule_msg, action, event_type) VALUES ('r1', 1, '站点防护', '127.0.0.1', '10001', 'block', 'blocked', 'waf')`); err != nil {
+			t.Errorf("seed blocked event: %v", err)
 		}
-		w.WriteHeader(http.StatusOK)
+		if _, err := db.MetricsDB.Exec(`INSERT INTO security_events (rule_caddy_id, policy_id, policy_name, client_ip, rule_triggered, rule_msg, action, event_type) VALUES ('r1', 2, '未绑定策略', '127.0.0.1', '10002', 'hit', 'logged', 'waf')`); err != nil {
+			t.Errorf("seed logged event: %v", err)
+		}
+		w.WriteHeader(http.StatusForbidden)
 	}))
 	t.Cleanup(site.Close)
 	_, port, _ := net.SplitHostPort(site.Listener.Addr().String())
@@ -391,7 +453,13 @@ func TestSecurityTestReal_attachesEventsToEachSelectedPolicy(t *testing.T) {
 	if len(ps) != 2 {
 		t.Fatalf("所选两条策略都应列出: %s", raw)
 	}
-	if ps[0]["policy_id"] != float64(1) || ps[0]["status"] != "miss" || ps[1]["policy_id"] != float64(2) || ps[1]["status"] != "hit" || len(ps[1]["events"].([]any)) != 1 {
-		t.Fatalf("事件应挂到第二条所选策略上: %s", raw)
+	if ps[0]["policy_id"] != float64(1) || ps[0]["status"] != "hit" || len(ps[0]["events"].([]any)) != 1 {
+		t.Fatalf("中断事件应挂到第一条所选策略并标 hit: %s", raw)
+	}
+	if ps[1]["policy_id"] != float64(2) || ps[1]["status"] != "detected" || len(ps[1]["events"].([]any)) != 1 {
+		t.Fatalf("仅记录事件应挂到第二条所选策略并标 detected（不得标 hit）: %s", raw)
+	}
+	if out.Data["outcome"] != "blocked" {
+		t.Fatalf("存在中断类事件时总结果应为 blocked: %s", raw)
 	}
 }

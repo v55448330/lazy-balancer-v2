@@ -754,14 +754,15 @@ func TestSecurityEventsRetention_summaryIncludesRowCap(t *testing.T) {
 	if summary.Key != "security.eventsRetentionPolicySummary" {
 		t.Fatalf("key=%q, want security.eventsRetentionPolicySummary", summary.Key)
 	}
-	wantParams := []string{"30", "5000", "138KiB", "674 MiB"}
+	wantParams := []string{"30", "5000", "154KiB", "752 MiB"}
 	if !slices.Equal(summary.Params, wantParams) {
 		t.Fatalf("params=%v, want %v", summary.Params, wantParams)
 	}
 	// 双口径 + 行帽按字节披露：行帽按行不按字节，理论体积上限必须随文案
-	// 可见（5000 行 × 138KiB ≈ 674 MiB）——单行上限按头/体/URI/rule_msg
-	// 四个采集门常量合计（securityEventsRowMaxBytes）。
-	if summary.Note != "每日清理 · 保留 30 天 / 上限 5000 行（按行计，单行最大约 138KiB，理论体积上限约 674 MiB）" {
+	// 可见（5000 行 × 154KiB ≈ 752 MiB）——单行上限按头/体/URI/rule_msg
+	// 四个采集门常量 + 人机通道 CC 触发证据上限（16KiB）合计
+	//（securityEventsRowMaxBytes，CC 证据按摄取上限计入口径）。
+	if summary.Note != "每日清理 · 保留 30 天 / 上限 5000 行（按行计，单行最大约 154KiB，理论体积上限约 752 MiB）" {
 		t.Fatalf("note=%q, want 天数+行帽+字节预算三口径", summary.Note)
 	}
 	// 缺省形态（0=内置默认）同样表达双口径与字节预算（100 万行 ≈ 131 GiB）。
@@ -769,11 +770,11 @@ func TestSecurityEventsRetention_summaryIncludesRowCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	summary = SecurityEventsRetentionSnapshot()
-	if !slices.Equal(summary.Params, []string{"90", "1000000", "138KiB", "131 GiB"}) {
+	if !slices.Equal(summary.Params, []string{"90", "1000000", "154KiB", "146 GiB"}) {
 		t.Fatalf("默认 params=%v, want 天数/行帽回归内置默认", summary.Params)
 	}
-	if !strings.Contains(summary.Note, "90 天") || !strings.Contains(summary.Note, "1000000 行") || !strings.Contains(summary.Note, "131 GiB") {
-		t.Fatalf("默认 note=%q, want 含 90 天、1000000 行与 131 GiB 字节预算", summary.Note)
+	if !strings.Contains(summary.Note, "90 天") || !strings.Contains(summary.Note, "1000000 行") || !strings.Contains(summary.Note, "146 GiB") {
+		t.Fatalf("默认 note=%q, want 含 90 天、1000000 行与 146 GiB 字节预算", summary.Note)
 	}
 }
 

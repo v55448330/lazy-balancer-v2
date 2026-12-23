@@ -156,15 +156,16 @@ var antiFallbackAllowlist = map[string]map[string]string{
 		// tls_http_redirect 开启规则的域名归一并集（库值驱动发射面，非库值替值/
 		// 非省略型兜底）；domains 空集不挂载（len>0 守卫）；443 豁免（80→443
 		// 既有通道承担）——Ruling 2026-11-08。
+		// 跳转包装器装配（2026-12-23 重构为 wrapper 变量组装：domains 并集 +
+		// headers_by_domain 跳转口径头集均为库值派生结构，非库值替值/省略型
+		// 兜底——Ruling 2026-11-08 挂载判据不变）。
 		`server["listener_wrappers"] = []interface{}{
-	map[string]interface{}{
-
-		"wrapper":	"lb_https_redirect",
-		"https_port":	port,
-		"domains":	domains,
-	},
+	wrapper,
 	map[string]interface{}{"wrapper": "tls"},
-}`: "TLS 端口同端口跳转包装器：开启跳转规则的域名并集驱动挂载（库值发射面）——Ruling 2026-11-08",
+}`: "TLS 端口同端口跳转包装器：开启跳转规则的域名并集驱动挂载（库值发射面）；wrapper 变量组装 domains 并集与 RedirectManagedHeaders 跳转口径头集，非库值兜底——Ruling 2026-11-08",
+		// :80 跳转 static_response 的托管头集逐项写入（值来自 RedirectManaged
+		// Headers() 派生：库内响应安全头策略值经跳转通道口径过滤），非字面量兜底。
+		`redirectHeaders[name] = []string{value}`: "明文跳转通道托管头集按 RedirectManagedHeaders() 派生逐项写入（值=库内策略值的跳转口径子集：剔除 HSTS/CSP），非库值兜底——Ruling 2026-12-23",
 	},
 	"trustedProxyServerFields": {
 		`degraded = "受信代理已启用但没有任何有效网段（内联条目全部非法/过宽，或引用名单为空/全部悬空）：真实 IP 还原未生效，依赖真实 IP 的 IP 访问控制/CC 防护/GeoIP 均按回源地址判定"`: "受信代理 enabled=1 但零有效网段：这是用户可见降级信号文案（字段形态不变，仅附加提示），不是用默认值替换无效库值；写侧允许该形态且需显性告知——Ruling 2026-10-28",

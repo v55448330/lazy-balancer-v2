@@ -1209,10 +1209,25 @@ func TestCreateRule_canonicalizesForwardAuthCopyHeaders(t *testing.T) {
 		}
 	})
 
-	t.Run("非法字符仍拒绝（归一不洗白）", func(t *testing.T) {
+	t.Run("非法字符仍拒绝（归一不洗白，稳定键契约）", func(t *testing.T) {
 		response := create("fa-bad", "fa-bad.example.test", 13013, "remote-user,Remote User")
-		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "非法字符") {
-			t.Fatalf("malformed header status=%d body=%s, want 400 非法字符（CanonicalHeaderKey 对非法 token 原样返回，门不得放过）", response.Code, response.Body.String())
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("malformed header status=%d body=%s, want 400（token 字符集外的头名不得落库）", response.Code, response.Body.String())
+		}
+		// 响应契约=message_key rule.forwardAuthHeaderNameInvalid + 参数携带被拒
+		// 头名（前端按界面语言渲染；不得放宽为「400 即可」）。
+		var envelope struct {
+			MessageKey    string   `json:"message_key"`
+			MessageParams []string `json:"message_params"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &envelope); err != nil {
+			t.Fatalf("decode envelope: %v body=%s", err, response.Body.String())
+		}
+		if envelope.MessageKey != "rule.forwardAuthHeaderNameInvalid" {
+			t.Fatalf("message_key=%q, want rule.forwardAuthHeaderNameInvalid", envelope.MessageKey)
+		}
+		if len(envelope.MessageParams) == 0 || envelope.MessageParams[0] != "Remote User" {
+			t.Fatalf("message_params=%v, want 参数携带被拒头名 Remote User", envelope.MessageParams)
 		}
 	})
 

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -53,7 +54,9 @@ func init() {
 //   - Domains 必须非空且为该端口全部跳转域名的归一小写集——301 的
 //     Location 只回显命中白名单的 Host，任意 Host（反射型开放重定向）
 //     与解析失败一律 Go 标准文案 400；
-//   - HTTPSPort 必须 >0（跳转目标端口必须显式）。
+//   - HTTPSPort 必须 >0（跳转目标端口必须显式）；
+//   - HeadersByDomain 的键必须 ⊆ Domains，头名为 HTTP token、头值不含
+//     CRLF（跳转应答是连接层裸写，坏头集即响应注入面）。
 //
 // 渲染口径（services/caddy.go）：端口上任意 TLS 规则开启「HTTP→HTTPS 跳转」
 // 即挂载本包装器，Domains=开启跳转规则域名的并集；未开启跳转的 TLS 端口
@@ -64,6 +67,13 @@ type HTTPSRedirectSplitWrapper struct {
 
 	// Domains 是允许跳转的域名集（归一小写；Host 限定白名单）。
 	Domains []string `json:"domains,omitempty"`
+
+	// HeadersByDomain 是「归一小写域名 → 受管响应安全头集」（渲染期注入，
+	// 来自规则唯一启用的响应安全头策略）：301 与正常代理/拦截页同待遇管头。
+	// 缺省/空=该域名跳转不带托管头（既有形状）。头值中的
+	// {http.request.hostport}/{http.request.host} 占位符在应答时按请求 Host
+	// 展开（见 expandRedirectHeaderPlaceholders）。
+	HeadersByDomain map[string]map[string]string `json:"headers_by_domain,omitempty"`
 }
 
 // CaddyModule returns the Caddy module information.
@@ -74,6 +84,39 @@ func (HTTPSRedirectSplitWrapper) CaddyModule() caddy.ModuleInfo {
 	}
 }
 
+// isTokenHeaderName 报告 name 是否为 RFC 9110 token（HTTP 字段名字符集）。
+// caddygeoip 是独立引擎模块（不引 x/net），与主仓身份头判据同语义的本地实现。
+func isTokenHeaderName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, r := range name {
+		switch {
+		case strings.ContainsRune("!#$%&'*+-.^_`|~", r):
+		case r >= '0' && r <= '9':
+		case r >= 'a' && r <= 'z':
+		case r >= 'A' && r <= 'Z':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// expandRedirectHeaderPlaceholders 展开向导生成的两个主机占位符（包装器在连接
+// 层应答，没有 Caddy replacer 可用）：{http.request.hostport}=请求 Host 原值
+// （含非默认端口），{http.request.host}=仅主机名——与引擎 headers 处理器的
+// 同名占位符同语义。其余占位符字面量原样保留（渲染侧只下发这两个占位符，
+// 其余字面出现即配置缺陷，fail-visible）。
+func expandRedirectHeaderPlaceholders(value, requestHost string) string {
+	value = strings.ReplaceAll(value, "{http.request.hostport}", requestHost)
+	hostOnly := requestHost
+	if h, _, err := net.SplitHostPort(requestHost); err == nil {
+		hostOnly = h
+	}
+	return strings.ReplaceAll(value, "{http.request.host}", hostOnly)
+}
+
 // Provision validates the wrapper config fail-closed.
 func (p *HTTPSRedirectSplitWrapper) Provision(ctx caddy.Context) error {
 	if p.HTTPSPort <= 0 {
@@ -81,6 +124,23 @@ func (p *HTTPSRedirectSplitWrapper) Provision(ctx caddy.Context) error {
 	}
 	if len(p.Domains) == 0 {
 		return fmt.Errorf("lb_https_redirect: domains 必须非空（Host 白名单=防反射开放重定向）")
+	}
+	allowed := make(map[string]struct{}, len(p.Domains))
+	for _, d := range p.Domains {
+		allowed[normalizeRedirectHost(d)] = struct{}{}
+	}
+	for domain, headers := range p.HeadersByDomain {
+		if _, ok := allowed[normalizeRedirectHost(domain)]; !ok {
+			return fmt.Errorf("lb_https_redirect: headers_by_domain 键 %q 不在 domains 白名单内（防反射语义同一集合）", domain)
+		}
+		for name, value := range headers {
+			if strings.ContainsAny(name, "\r\n") || !isTokenHeaderName(name) {
+				return fmt.Errorf("lb_https_redirect: 头名 %q 不是合法 HTTP 头名（token 字符集，禁换行）", name)
+			}
+			if strings.ContainsAny(value, "\r\n") {
+				return fmt.Errorf("lb_https_redirect: 头 %q 的值含换行（响应注入面）", name)
+			}
+		}
 	}
 	return nil
 }
@@ -191,7 +251,7 @@ func (l *httpsRedirectListener) servePlain(pc *peekedConn) {
 	// 请求行+头总量封顶在 plainHeaderMaxBytes，超限按解析失败回 400。
 	req, err := http.ReadRequest(bufio.NewReader(io.LimitReader(pc, plainHeaderMaxBytes)))
 	if err != nil {
-		l.respond(pc, 400, plainHTTPOnTLSPortMessage)
+		l.respond(pc, plainHTTPOnTLSPortMessage)
 		return
 	}
 	hostOnly := req.Host
@@ -199,7 +259,7 @@ func (l *httpsRedirectListener) servePlain(pc *peekedConn) {
 		hostOnly = h
 	}
 	if _, ok := l.allowed[normalizeRedirectHost(hostOnly)]; !ok {
-		l.respond(pc, 400, plainHTTPOnTLSPortMessage)
+		l.respond(pc, plainHTTPOnTLSPortMessage)
 		return
 	}
 	// 请求到达时已经是 HTTPS（前置代理终止 TLS 后以明文回源）：再 301 到同一
@@ -214,18 +274,49 @@ func (l *httpsRedirectListener) servePlain(pc *peekedConn) {
 	if !strings.Contains(host, ":") && l.cfg.HTTPSPort != 443 {
 		host = net.JoinHostPort(host, strconv.Itoa(l.cfg.HTTPSPort))
 	}
-	l.respond(pc, 301, "", "https://"+host+req.RequestURI)
+	l.respondRedirect(pc, "https://"+host+req.RequestURI, l.managedHeadersFor(hostOnly, req.Host))
 }
 
-func (l *httpsRedirectListener) respond(conn net.Conn, status int, body string, location ...string) {
-	switch status {
-	case 301:
-		// no-store：跳转受规则开关控制——可缓存的 301 会被浏览器永久缓存，开关
-		// 关闭后仍沿用旧跳转。
-		fmt.Fprintf(conn, "HTTP/1.1 301 Moved Permanently\r\nLocation: %s\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", location[0])
-	default:
-		fmt.Fprintf(conn, "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: %d\r\n\r\n%s", len(body), body)
+// managedHeadersFor 返回该域名绑定的受管响应安全头（按头名排序保证应答字节
+// 确定），主机占位符按请求 Host 原值展开。域名键与白名单同归一口径。
+func (l *httpsRedirectListener) managedHeadersFor(domain, requestHost string) [][2]string {
+	headers, ok := l.cfg.HeadersByDomain[normalizeRedirectHost(domain)]
+	if !ok {
+		return nil
 	}
+	names := make([]string, 0, len(headers))
+	for name := range headers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	out := make([][2]string, 0, len(names))
+	for _, name := range names {
+		out = append(out, [2]string{name, expandRedirectHeaderPlaceholders(headers[name], requestHost)})
+	}
+	return out
+}
+
+// respondRedirect 应答跳转 301：Location + Cache-Control: no-store（跳转受规则
+// 开关控制——可缓存的 301 会被浏览器永久缓存，开关关闭后仍沿用旧跳转；no-store
+// 恒由本通道自有语义保留）+ 该域名绑定的受管响应安全头。
+func (l *httpsRedirectListener) respondRedirect(conn net.Conn, location string, managed [][2]string) {
+	var b strings.Builder
+	b.WriteString("HTTP/1.1 301 Moved Permanently\r\nLocation: ")
+	b.WriteString(location)
+	b.WriteString("\r\nCache-Control: no-store\r\n")
+	for _, header := range managed {
+		b.WriteString(header[0])
+		b.WriteString(": ")
+		b.WriteString(header[1])
+		b.WriteString("\r\n")
+	}
+	b.WriteString("Connection: close\r\nContent-Length: 0\r\n\r\n")
+	_, _ = io.WriteString(conn, b.String())
+}
+
+// respond 应答 400（解析失败/白名单外 Host/回环诊断之外的畸形请求）。
+func (l *httpsRedirectListener) respond(conn net.Conn, body string) {
+	fmt.Fprintf(conn, "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: %d\r\n\r\n%s", len(body), body)
 }
 
 // respondLoopDiagnostic 应答「已是 HTTPS 不再跳转」诊断：400 + 说明正文，不可缓存。

@@ -1768,6 +1768,7 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 	// 向导里保存时被更新的矛盾载荷门 400 拒绝（面板回带的正是这些库内休眠值）。
 	if typeInferred {
 		applyStageZerosToCreate(&req, policyType)
+		normalizeCCDetectCarrierCreate(&req)
 	}
 	enabled := true
 	if req.Enabled != nil {
@@ -2729,6 +2730,25 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 			}
 		}
 	}
+	// CC 检测载体归一（与 UI ccFormFromIntervention 同口径，见
+	// normalizeCCDetectCarrierCreate）：终态 human_verify_mode=off 时保留
+	// cc_detect_enabled 只会「宣称防护、零强制」。按「终态 CC × 终态 human」
+	// 判定（cc 指针缺省=保留现值；human 指针缺省=沿用存量）：终态载体消失时
+	// 强制随写 cc=0（审计 delta 如实记录该归一）。
+	{
+		finalCC := stored.CCDetectEnabled
+		if req.CCDetectEnabled != nil {
+			finalCC = *req.CCDetectEnabled
+		}
+		finalHumanOff := humanModeOrDefault(stored.HumanVerifyMode) == "off"
+		if req.HumanVerifyMode != nil {
+			finalHumanOff = humanModeOrDefault(*req.HumanVerifyMode) == "off"
+		}
+		if finalCC && finalHumanOff {
+			off := false
+			req.CCDetectEnabled = &off
+		}
+	}
 	// 审计真 delta 的存量基准（2026-09-25 用户裁定 A 方案）复用事务开头的
 	// 单次投影：写锁已持、与写入零竞态——changedFields 只记「提交值≠存量值」。
 	query := "UPDATE security_policies SET updated_at=datetime('now')"
@@ -3349,11 +3369,11 @@ func (h *Handlers) BindRuleToPolicy(c *gin.Context) {
 	if !target.http {
 		// L4 阶段 0/1（契约 C4）：TCP 规则可绑定 stage0/stage1 特征策略；
 		// 含 G2（CC 防护）/G3（WAF）特征的策略仍拒绝（能力门单源）。
-		if msg, gateErr := tcpSecurityBindingGate(caddyWriteCtx(c), tx, []int{policyIDInt}); gateErr != nil {
+		if rej, gateErr := tcpSecurityBindingGate(caddyWriteCtx(c), tx, []int{policyIDInt}); gateErr != nil {
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", gateErr))
 			return
-		} else if msg != "" {
-			c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: msg})
+		} else if rej != nil {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.tcpPolicyCapabilityUnsupported", rej.PolicyName, rej.PolicyID))
 			return
 		}
 	}
@@ -3445,9 +3465,12 @@ func (h *Handlers) SetRuleSecurityPolicies(c *gin.Context) {
 		writeResponseHeaderHSTSTLSError(c, ruleCaddyID)
 		return
 	}
-	if msg, err := setRulePoliciesInTx(caddyWriteCtx(c), tx, ruleCaddyID, policyIDs); err != nil {
+	if msg, rej, err := setRulePoliciesInTx(caddyWriteCtx(c), tx, ruleCaddyID, policyIDs); err != nil {
 		// DB 故障（锁/IO）映射 500 而非 400 裸串外泄。
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.policyBindingsReadWriteFailed"))
+		return
+	} else if rej != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.tcpPolicyCapabilityUnsupported", rej.PolicyName, rej.PolicyID))
 		return
 	} else if msg != "" {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: msg})
@@ -3604,13 +3627,30 @@ func responseHeaderPolicyUpdateGate(ctx context.Context, tx *sql.Tx, policyID st
 		return nil, "", err
 	}
 	parsedPolicyID, _ := strconv.Atoi(policyID)
+	// 冲突检测单查询收敛（原「每条绑定规则一次点查」是 N+1：B 条绑定时每轮门
+	// 1+B 次查询，两轮门共 2(B+1) 次，全部在全局写锁内的写事务上）。两轮门
+	// 本身是终态重推断后的有意复核，保留；这里只把点查收敛为一次自联集合查询，
+	// 查询数不再随绑定数线性增长。排序（规则 id、策略 id）与逐规则点查的
+	// 「首个违规目标 × 该目标最低冲突策略」选择完全一致。
+	var info responseHeaderBindingInfo
+	err = tx.QueryRowContext(ctx, `SELECT b2.rule_caddy_id, p.id, p.name
+		FROM security_policy_bindings b1
+		JOIN security_policy_bindings b2 ON b2.rule_caddy_id=b1.rule_caddy_id AND b2.policy_id<>b1.policy_id
+		JOIN security_policies p ON p.id=b2.policy_id
+		WHERE b1.policy_id=? AND p.policy_type=?
+		ORDER BY b2.rule_caddy_id, p.id
+		LIMIT 1`, parsedPolicyID, models.PolicyTypeResponseHeaders).
+		Scan(&info.RuleCaddyID, &info.ExistingPolicyID, &info.ExistingPolicyName)
+	if errors.Is(err, sql.ErrNoRows) {
+		info = responseHeaderBindingInfo{}
+	} else if err != nil {
+		return nil, "", err
+	}
+	// 与逐规则点查同优先序：按绑定序（rule_caddy_id 升序）遍历目标，命中
+	// 冲突的目标优先于其后目标的 HSTS/TLS 违规；同一目标冲突先于 HSTS。
 	for _, target := range targets {
-		conflict, err := existingResponseHeaderBinding(ctx, tx, target.ruleCaddyID, parsedPolicyID)
-		if err != nil {
-			return nil, "", err
-		}
-		if conflict != nil {
-			return conflict, "", nil
+		if info.RuleCaddyID == target.ruleCaddyID {
+			return &info, "", nil
 		}
 		if values.Headers.HSTSEnabled == 1 && !target.enableTLS {
 			return nil, target.ruleCaddyID, nil
@@ -3633,18 +3673,31 @@ func responseHeaderRuleReplacementGate(ctx context.Context, tx *sql.Tx, ruleCadd
 	return nil, hsts && target.http && !target.enableTLS, nil
 }
 
+// tcpBindingRejection TCP 绑定能力门的拒绝事实（取首个违规策略，确定性=id
+// 升序）。信封路径（bind / PUT 规则绑定）以稳定键 + 参数装配 400；分项
+// reason 路径（bulk / batch-bind / 拆分重映射）用 message() 渲染同一单源
+// 文案，不各自维护第二份中文副本。
+type tcpBindingRejection struct {
+	PolicyName string
+	PolicyID   int
+}
+
+func (r *tcpBindingRejection) message() string {
+	return apimsg.Tf("security.tcpPolicyCapabilityUnsupported", r.PolicyName, r.PolicyID)
+}
+
 // tcpSecurityBindingGate 是 TCP 规则绑定的能力门单源（契约 C4）：TCP 渲染链
 // 只消费阶段 0/1 特征（信任/IP ACL/黑名单/GeoIP，buildTCPSecurityRoutes），
-// 含 G2（CC 防护）/G3（WAF）特征的策略绑定 TCP 即「UI 宣称受保护、运行态零强制」
-// ——整族 400 拒绝，文案「该策略含 TCP 不支持的能力（CC 防护/WAF）」。在调用方
+// 含 G2（CC 防护）/G3（WAF）/响应安全头特征的策略绑定 TCP 即「UI 宣称受保护、
+// 运行态零强制」——整族 400 拒绝（拒绝事实按策略名/ID 点名，稳定键
+// security.tcpPolicyCapabilityUnsupported，展示文案归前端词条）。在调用方
 // 事务视图内整行装载（securityPolicySelectColumns + scanSecurityPolicy 单源）
-// 并按 models.PolicyTypeFeatures 判组。返回 ""=放行；非空=面向用户的 400
-// 文案（取首个违规策略，确定性=id 升序）；err=数据库错误（调用方映射 500）。
-// HTTP 规则不走本门（策略族全量合法）。
-func tcpSecurityBindingGate(ctx context.Context, tx *sql.Tx, policyIDs []int) (string, error) {
+// 并按 models.PolicyTypeFeatures 判组。返回 nil=放行；非 nil=拒绝事实；
+// err=数据库错误（调用方映射 500）。HTTP 规则不走本门（策略族全量合法）。
+func tcpSecurityBindingGate(ctx context.Context, tx *sql.Tx, policyIDs []int) (*tcpBindingRejection, error) {
 	uniqueIDs := normalizePolicyIDs(policyIDs)
 	if len(uniqueIDs) == 0 {
-		return "", nil
+		return nil, nil
 	}
 	const chunkLimit = 500 // 32766 绑定变量上限分块（与 validateIPListRefsExistence 同型）
 	for start := 0; start < len(uniqueIDs); start += chunkLimit {
@@ -3661,27 +3714,27 @@ func tcpSecurityBindingGate(ctx context.Context, tx *sql.Tx, policyIDs []int) (s
 		}
 		rows, err := tx.QueryContext(ctx, "SELECT "+securityPolicySelectColumns+" FROM security_policies WHERE id IN ("+strings.Join(placeholders, ",")+") ORDER BY id", args...)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		for rows.Next() {
 			var p models.SecurityPolicy
 			if scanErr := scanSecurityPolicy(rows, &p); scanErr != nil {
 				rows.Close()
-				return "", scanErr
+				return nil, scanErr
 			}
 			fs := models.PolicyTypeFeatures(&p)
 			if fs.G2 || fs.G3 || fs.GResponse || p.PolicyType == models.PolicyTypeResponseHeaders {
 				rows.Close()
-				return fmt.Sprintf("策略 %q（#%d）含 TCP 不支持的能力（CC 防护/WAF），仅阶段 0/1 特征策略可绑定 TCP 规则", p.Name, p.ID), nil
+				return &tcpBindingRejection{PolicyName: p.Name, PolicyID: p.ID}, nil
 			}
 		}
 		if err := rows.Err(); err != nil {
 			rows.Close()
-			return "", err
+			return nil, err
 		}
 		rows.Close()
 	}
-	return "", nil
+	return nil, nil
 }
 
 // pruneTCPUnsupportedBindings 是「TCP 规则上 L4 不支持绑定」清理的 handlers
@@ -3776,37 +3829,38 @@ func bindingCountsExcluding(ctx context.Context, tx *sql.Tx, ruleCaddyIDs []stri
 
 // setRulePoliciesInTx 校验并原子替换单规则的策略绑定集（DELETE+按去重序
 // INSERT OR IGNORE），供单条端点 SetRuleSecurityPolicies 使用
-// 单实现）。返回 (userMsg, err)：userMsg 非空=面向用户的 400 校验消息；err
-// 非 nil=数据库错误（调用方映射 500「读取/写入策略绑定失败」，不得把 DB
-// 故障裸串当 400 外泄）。
+// 单实现）。返回 (userMsg, tcpRej, err)：err 非 nil=数据库错误（调用方映射
+// 500「读取/写入策略绑定失败」，不得把 DB 故障裸串当 400 外泄）；tcpRej
+// 非 nil=TCP 绑定能力门拒绝（调用方以稳定键 + 参数装配 400）；userMsg
+// 非空=面向用户的 400 校验消息。
 // 校验族：规则存在且 HTTP、去重后 ≤maxBindingsPerRule、策略全部存在、
 // 不含 mixed、stage2 至多一条。
-func setRulePoliciesInTx(ctx context.Context, tx *sql.Tx, ruleCaddyID string, policyIDs []int) (string, error) {
+func setRulePoliciesInTx(ctx context.Context, tx *sql.Tx, ruleCaddyID string, policyIDs []int) (string, *tcpBindingRejection, error) {
 	// 上限判定须先去重：[1,1,2,3,4,5] 为 5 条唯一策略，不得因原始数组
 	// 长度 6 误判超限。去重同时避免同一 id 重复计数导致存在性校验误判
 	// （INSERT OR IGNORE 本来就会去重，但 COUNT 必须与去重后的集合对齐）。
 	uniqueIDs := normalizePolicyIDs(policyIDs)
 	if len(uniqueIDs) > maxBindingsPerRule {
-		return fmt.Sprintf("最多绑定 %d 条策略", maxBindingsPerRule), nil
+		return fmt.Sprintf("最多绑定 %d 条策略", maxBindingsPerRule), nil, nil
 	}
 	// 与 BindRuleToPolicy 同事务口径：存在性校验 + DELETE + 有序 INSERT 同事务，
 	// 写锁由 _txlock=immediate 在 BEGIN 处获取，避免校验与写入之间规则/策略被
 	// 并发删除产生悬挂绑定。
 	target, err := loadRuleBindingTarget(ctx, tx, ruleCaddyID)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if !target.exists {
-		return "规则不存在", nil
+		return "规则不存在", nil, nil
 	}
 	if !target.http {
-		// L4 阶段 0/1（契约 C4）：TCP 绑定走能力门（G2/G3 特征拒绝）。
+		// L4 阶段 0/1（契约 C4）：TCP 绑定走能力门（G2/G3/响应安全头特征拒绝）。
 		// 门通过后必须继续走到下方共享写入段——提前 return 会让绑定静默
 		// 丢失却返回 200（端到端实证实锤的 P0，修复含回归测试）。
-		if msg, gateErr := tcpSecurityBindingGate(ctx, tx, uniqueIDs); gateErr != nil {
-			return "", gateErr
-		} else if msg != "" {
-			return msg, nil
+		if rej, gateErr := tcpSecurityBindingGate(ctx, tx, uniqueIDs); gateErr != nil {
+			return "", nil, gateErr
+		} else if rej != nil {
+			return "", rej, nil
 		}
 	}
 	if len(uniqueIDs) > 0 {
@@ -3818,41 +3872,41 @@ func setRulePoliciesInTx(ctx context.Context, tx *sql.Tx, ruleCaddyID string, po
 		}
 		var found int
 		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM security_policies WHERE id IN ("+strings.Join(placeholders, ",")+")", args...).Scan(&found); err != nil {
-			return "", err
+			return "", nil, err
 		}
 		if found != len(uniqueIDs) {
-			return "部分策略不存在", nil
+			return "部分策略不存在", nil, nil
 		}
 	}
 	// 混合策略仅可更新迁移（同上裁定）：绑定集含 mixed 即拒绝（历史
 	// 共用 rejectMixedPolicies）。
 	if msg, err := rejectMixedPolicies(ctx, tx, uniqueIDs); err != nil {
-		return "", err
+		return "", nil, err
 	} else if msg != nil {
-		return *msg, nil
+		return *msg, nil, nil
 	}
 	// CC 防护策略唯一绑定：提交集含 ≥2 条 stage2 即拒绝（存量多条绑定不受影响，
 	// 收敛后提交即可）。
 	if len(uniqueIDs) > 0 {
 		stage2Count, err := countStage2Policies(tx, ctx, uniqueIDs)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		if stage2Count > 1 {
-			return "每条规则最多绑定一条 CC 防护策略，请从提交集中移除多余的 CC 防护策略", nil
+			return "每条规则最多绑定一条 CC 防护策略，请从提交集中移除多余的 CC 防护策略", nil, nil
 		}
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM security_policy_bindings WHERE rule_caddy_id=?", ruleCaddyID); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	// 绑定顺序（2026-11 用户裁定）：PUT 提交序即执行序——rank = 请求序 1..N。
 	// 读路径一致按 (rank ASC, policy_id ASC) 排序；请求序成为唯一执行序载体。
 	for ordinal, id := range uniqueIDs {
 		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO security_policy_bindings (rule_caddy_id, policy_id, rank) VALUES (?, ?, ?)", ruleCaddyID, id, ordinal+1); err != nil {
-			return "", err
+			return "", nil, err
 		}
 	}
-	return "", nil
+	return "", nil, nil
 }
 
 // normalizeRuleIDs 归一规则 id 列表：TrimSpace + 去重 + 丢弃空串（历史
@@ -3878,6 +3932,10 @@ func normalizeRuleIDs(ids []string) []string {
 	return out
 }
 
+// maxBulkBindings 面板批量绑定端点单次可提交的绑定条数上限；云端 bind_all_sites
+// 适配层（cloud_sync.go）按同一上限分批——单一事实源，两处不得各写一份。
+const maxBulkBindings = 100
+
 // BulkUpdatePolicyBindings（用户裁定）：POST /security/policies/:id/bindings/bulk
 // {"bind":["lb_a"],"unbind":["lb_c"]}——「策略保存/绑定规则弹框（策略模式）」
 // 前端此前逐规则调 bind/unbind 单条端点，每条独立全链渲染+validate+/load
@@ -3896,7 +3954,6 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.invalidPolicyId"))
 		return
 	}
-	const maxBulkBindings = 100
 	var req struct {
 		Bind   []string         `json:"bind"`
 		Unbind []string         `json:"unbind"`
@@ -4128,10 +4185,10 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 		}
 		if bind && !target.http {
 			// L4 阶段 0/1（契约 C4）：TCP 绑定走能力门；拒绝=分项 reason。
-			if msg, gateErr := tcpSecurityBindingGate(caddyWriteCtx(c), tx, []int{policyID}); gateErr != nil {
+			if rej, gateErr := tcpSecurityBindingGate(caddyWriteCtx(c), tx, []int{policyID}); gateErr != nil {
 				return "", gateErr
-			} else if msg != "" {
-				return ruleCaddyID + ": " + msg, nil
+			} else if rej != nil {
+				return ruleCaddyID + ": " + rej.message(), nil
 			}
 		}
 		if bind {
@@ -4263,10 +4320,14 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 			writeResponseHeaderHSTSTLSError(c, ruleCaddyID)
 			return
 		}
-		msg, err := setRulePoliciesInTx(caddyWriteCtx(c), tx, ruleCaddyID, ids)
+		msg, rej, err := setRulePoliciesInTx(caddyWriteCtx(c), tx, ruleCaddyID, ids)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 			return
+		}
+		if rej != nil {
+			skipped = append(skipped, skippedRule{ruleCaddyID, rej.message()})
+			continue
 		}
 		if msg != "" {
 			skipped = append(skipped, skippedRule{ruleCaddyID, msg})
@@ -4424,13 +4485,13 @@ func (h *Handlers) BatchBindSecurityPolicies(c *gin.Context) {
 		if !target.http {
 			// L4 阶段 0/1（契约 C4）：TCP 绑定走能力门；拒绝进 skipped 分项
 			//（与 split 重映射同文案同口径）。
-			msg, terr := tcpSecurityBindingGate(caddyWriteCtx(c), tx, uniqueIDs)
+			rej, terr := tcpSecurityBindingGate(caddyWriteCtx(c), tx, uniqueIDs)
 			if terr != nil {
 				c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", terr))
 				return
 			}
-			if msg != "" {
-				skipped = append(skipped, skippedRule{ruleCaddyID, msg})
+			if rej != nil {
+				skipped = append(skipped, skippedRule{ruleCaddyID, rej.message()})
 				continue
 			}
 		}
@@ -5152,7 +5213,7 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 			// 拆分产出含 G2/G3 特征子策略（=源策略 features.G2/G3）时进
 			// skipped 保留原绑定（能力门单源，与四个绑定写路径同口径）。
 			if features.G2 || features.G3 {
-				skipped = append(skipped, skippedRule{ruleID, "该策略含 TCP 不支持的能力（CC 防护/WAF），仅阶段 0/1 特征策略可绑定 TCP 规则"})
+				skipped = append(skipped, skippedRule{ruleID, (&tcpBindingRejection{PolicyName: p.Name, PolicyID: p.ID}).message()})
 				continue
 			}
 		}
@@ -6575,7 +6636,9 @@ func (h *Handlers) GetSecurityOverview(c *gin.Context) {
 				continue
 			}
 			fs := models.PolicyTypeFeatures(&p)
-			if fs.G0 || fs.G1 || fs.G2 || fs.G3 {
+			// 响应安全头（GResponse）与四阶段特征同集合：只配响应头的启用
+			// 策略是真实生效的活跃策略，漏计会让兼容口径虚报 0。
+			if fs.G0 || fs.G1 || fs.G2 || fs.G3 || fs.GResponse {
 				active++
 			}
 		}
@@ -7478,12 +7541,32 @@ func resolveCreatePolicyType(req *models.CreateSecurityPolicyRequest) (string, b
 		// 二义），见 updateOutOfStageConflict。
 		normalized := models.NormalizePolicyType(req.PolicyType)
 		applyStageZerosToCreate(req, normalized)
+		normalizeCCDetectCarrierCreate(req)
 		return normalized, false, nil
 	case models.PolicyTypeMixed:
 		return "", false, fmt.Errorf("混合策略为存量兼容形态，请按阶段类型（信任名单/IP 访问控制/CC 防护/WAF）创建")
 	default:
 		return "", false, fmt.Errorf("无效的策略类型：%s（可选 stage0/stage1/stage2/stage3）", req.PolicyType)
 	}
+}
+
+// normalizeCCDetectCarrierCreate CC 检测载体归一（与 UI ccFormFromIntervention
+// 同口径）：lb_human 只在 human_verify_mode 非 off 时发射（buildHumanHandler
+// 对 off 返 nil），cc_detect_enabled=true 而 human_verify_mode=off 的组合只在
+// 渲染层静默失效——「宣称防护、零强制」（仅 API/MCP/导入可造；UI 表单恒成对
+// 归一）。写侧收敛为一致形态：终态 human off 的策略不落 cc_detect_enabled=1。
+func normalizeCCDetectCarrierCreate(req *models.CreateSecurityPolicyRequest) {
+	if ccCarrierDetectSuppressedByHumanMode(req.HumanVerifyMode) {
+		req.CCDetectEnabled = false
+	}
+}
+
+// ccCarrierDetectSuppressedByHumanMode 报告 human 验证终态是否使 CC 检测载体
+// 失效（human_verify_mode 为 off/空/缺省 ⇒ cc_detect_enabled 不得为 1）。写侧
+// （normalizeCCDetectCarrierCreate/Update 载体段）与导入侧共用的单源判据，
+// 判读口径收敛 humanModeOrDefault。
+func ccCarrierDetectSuppressedByHumanMode(humanMode string) bool {
+	return humanModeOrDefault(humanMode) == "off"
 }
 
 // stageZeroFamily 是「阶段外字段归零」矩阵的元素。Create 与

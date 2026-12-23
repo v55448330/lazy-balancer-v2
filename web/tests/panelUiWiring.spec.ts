@@ -857,7 +857,7 @@ test('TCP 绑定门谓词与文案单源（securityStages）', () => {
   assert.match(stages, /export const policySupportsTcp = /)
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.match(stages, /export const TCP_BIND_UNSUPPORTED_REASON = t\('common\.app\.views\.stages\.tcpUnsupportedReason'\)/)
-  assert.ok(code('src/locales/zh/views.ts').includes('该策略含 TCP 不支持的能力（CC 防护/WAF）'), 'TCP 绑定门文案原文必须在 zh 母本词条中')
+  assert.ok(code('src/locales/zh/views.ts').includes('该策略含 TCP 不支持的能力（CC 防护/WAF/响应安全头）'), 'TCP 绑定门文案原文必须在 zh 母本词条中')
   // 两个绑定入口共用谓词，不得各写第二份
   assert.match(code('src/components/SecurityBindingEditor.vue'), /policySupportsTcp/)
   assert.match(code('src/views/security/SecurityPolicies.vue'), /policySupportsTcp/)

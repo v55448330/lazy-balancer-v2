@@ -431,12 +431,20 @@ const (
 	securityEventsTextPrefix         = "utf8:"
 )
 
+// SecurityEventsCCEvidenceCapBytes 是人机通道 CC 触发证据（cc_evidence JSON
+// 对象）的摄取上限：handlers 人机摄取（超限按「证据未知」整体落库为空，不
+// 截断成前缀）与 services 单行体积披露共用的单一常量——两侧分叉会造成
+// 「披露上限 < 摄取上限」的容量失真。
+const SecurityEventsCCEvidenceCapBytes = 16 * 1024
+
 // securityEventsRowMaxBytes 是单行理论最大体积：头/体/URI/rule_msg 各自
-// 采集上限 + 文本截断标记。保留策略披露（securityevents_retention.go）与
-// 批次/单轮字节口径同源，禁止在披露侧复算上限（分叉即失真）。
+// 采集上限 + 文本截断标记 + CC 触发证据摄取上限（人机通道每条事件最多可
+// 携带 16KiB 证据，不计入则满额行实际落库字节超出披露值）。保留策略披露
+// （securityevents_retention.go）与批次/单轮字节口径同源，禁止在披露侧复算
+// 上限（分叉即失真）。
 func securityEventsRowMaxBytes() int64 {
 	caps := int64(securityEventsHeadersCap + securityEventsBodyCap + securityEventsURICap + securityEventsRuleMsgCap)
-	return caps + 3*int64(len(securityEventsTruncatedMarker))
+	return caps + int64(SecurityEventsCCEvidenceCapBytes) + 3*int64(len(securityEventsTruncatedMarker))
 }
 
 // securityEventsSerializeHeaders 落库事件请求头：JSON 文本，64KB 上限——超限按

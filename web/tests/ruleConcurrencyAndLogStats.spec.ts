@@ -36,6 +36,19 @@ test('版本冲突（409）刷新列表并提示重新打开，不静默覆盖',
   assert.match(conflict, /fetchRules\(/)
 })
 
+test('提交后并发冲突（放锁窗口内被删除/并发修改）同样回读列表', () => {
+  // 判别自检：旧实现只对 rule.versionConflict 回读——三个提交后并发冲突键只被
+  // 翻译不回读，已删除/已过期的规则行驻留列表（列表无周期回读）。
+  const conflictMarker = 'isRulePostCommitConflict(error.status, error.messageKey)'
+  assert.match(page, /const postCommitConflict = error instanceof ApiRequestError && isRulePostCommitConflict\(error\.status, error\.messageKey\)/)
+  const catchIdx = page.indexOf("console.error('submit wizard failed'")
+  assert.ok(catchIdx > 0, `catch 起点 marker 缺失`)
+  const conflictIdx = page.indexOf(conflictMarker)
+  assert.ok(conflictIdx > 0 && conflictIdx < catchIdx, '提交后冲突分支必须位于提交失败 catch 之前')
+  const conflict = page.slice(conflictIdx, catchIdx)
+  assert.match(conflict, /fetchRules\(/)
+})
+
 test('实时统计先灌最近 ≤1000 行历史，再从 EOF 增量叠加（2026-10-30 用户裁定）', () => {
   // 结构边界：花括号配对取函数体（下一条函数声明作终点会让后插的语句落进
   // 切片，断言可能被相邻函数满足）。

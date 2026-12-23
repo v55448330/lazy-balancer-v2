@@ -1,14 +1,58 @@
 package services
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"log"
+	"strings"
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
+
+// cc_detect_enabled=true 且 human_verify_mode=off（仅 API/MCP/导入可造；界面归一
+// 恒成对）时 CC 运行在 lb_human 内、渲染层无载体即静默失效，而模拟面板与处理
+// 流程仍按 cc_detect_enabled 显示 CC 阶段——渲染侧必须 warn 留痕（点名规则与
+// 策略，60s 限流同族），不得无声吞掉「面板宣称与引擎产物分叉」的形态。
+// lb_human 仍不发射（human off 语义不变；面板口径由模拟/流程展示侧同门收敛）。
+func TestBuildHumanHandler_ccDetectWithoutCarrierWarnsAndSkips(t *testing.T) {
+	setupGeoipConfigTestDB(t)
+	humanSecretMu.Lock()
+	humanSecretCache = ""
+	humanSecretMu.Unlock()
+	policy := &models.SecurityPolicy{
+		ID: 901, Name: "cc-no-carrier", Mode: "off",
+		HumanVerifyMode: "off", CCDetectEnabled: true,
+		CCTriggerAction: "reject", CCQueueWaitSec: 60,
+	}
+	policies := []*models.SecurityPolicy{policy}
+	// 预调用用不同规则 ID：warn 按消息 60s 限流，同键第二次会被节流吞掉。
+	if cfg := buildHumanHandler("lb-cc-warmup", policies); cfg != nil {
+		t.Fatalf("human off 时不得发射 lb_human: %#v", cfg)
+	}
+	var buf bytes.Buffer
+	oldWriter := log.Writer()
+	oldFlags := log.Flags()
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(oldWriter)
+		log.SetFlags(oldFlags)
+	})
+	if cfg := buildHumanHandler("lb-cc-warn", policies); cfg != nil {
+		t.Fatalf("human off 时不得发射 lb_human: %#v", cfg)
+	}
+	logged := buf.String()
+	if !strings.Contains(logged, "CC 检测") || !strings.Contains(logged, "lb-cc-warn") {
+		t.Fatalf("cc on + human off 必须渲染侧 warn 留痕（点名规则），got: %s", logged)
+	}
+	if !strings.Contains(logged, "cc-no-carrier") {
+		t.Fatalf("warn 必须点名策略，got: %s", logged)
+	}
+}
 
 // 人机验证 handler 配置键集（2026-11-12 用户裁定）：
 //   - 无 exempt_ips：IP 级放行唯一入口=阶段 0 信任名单（命中跳过整条安全链），

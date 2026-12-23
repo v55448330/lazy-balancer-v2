@@ -235,12 +235,16 @@ func TestCreateSecurityPolicy_infersStage2FromHumanOrCCContent(t *testing.T) {
 	useCRSRuleIndexFixture(t)
 	router := newSecurityRouter(t)
 
+	// 类型推断与渲染载体同门：human=force 本身即阶段 2 能力；孤立的
+	// cc_detect_enabled（无 lb_human 载体）不构成阶段 2 内容——写侧先归一为
+	// cc=off，零特征回落阶段 3（WAF 默认心智），不再把无载体形态推断成 stage2。
 	cases := []struct {
 		name string
 		body map[string]any
+		want string
 	}{
-		{"human-only", map[string]any{"name": "infer-human", "human_verify_mode": "force"}},
-		{"cc-only", map[string]any{"name": "infer-cc", "cc_detect_enabled": true}},
+		{"human-only", map[string]any{"name": "infer-human", "human_verify_mode": "force"}, "stage2"},
+		{"cc-only-no-carrier", map[string]any{"name": "infer-cc", "cc_detect_enabled": true}, "stage3"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -252,8 +256,8 @@ func TestCreateSecurityPolicy_infersStage2FromHumanOrCCContent(t *testing.T) {
 			if err := db.DB.QueryRow(`SELECT COALESCE(policy_type,'') FROM security_policies WHERE name=?`, tc.body["name"]).Scan(&ptype); err != nil {
 				t.Fatal(err)
 			}
-			if ptype != "stage2" {
-				t.Fatalf("inferred policy_type=%q, want stage2（人机/CC 内容）", ptype)
+			if ptype != tc.want {
+				t.Fatalf("inferred policy_type=%q, want %s", ptype, tc.want)
 			}
 		})
 	}

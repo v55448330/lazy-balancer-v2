@@ -224,7 +224,10 @@ func humanEventAttributionFor(ruleID string) humanEventAttribution {
 // Stop 后不可重启，且会污染同包后续用例的全局态）。
 var ipcRecordBlockedEvent = notify.RecordBlockedEvent
 
-const humanEventEvidenceCapBytes = 16 * 1024
+// humanEventEvidenceCapBytes 人机通道 CC 触发证据摄取上限——与 services 单行
+// 体积披露共用的单一常量（services.SecurityEventsCCEvidenceCapBytes），分叉会
+// 造成「披露上限 < 摄取上限」的容量失真。
+const humanEventEvidenceCapBytes = int(services.SecurityEventsCCEvidenceCapBytes)
 
 // normalizeHumanEventEvidence 只接受有界 JSON 对象；数组、标量、畸形与超
 // 限值都按证据未知落库，绝不以当前策略或窗口值补造历史。对象内容对摄取侧

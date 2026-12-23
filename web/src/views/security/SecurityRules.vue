@@ -1348,15 +1348,23 @@ const ipListRowClassName = ({ row }: { row: IPListRow }): string => {
 }
 
 const ipListsError = ref(false)
+// 乱序响应守卫（镜像本文件 ruleContentSeq / ipListDetailSeq 范式）：保存/删除后的
+// 快速重取与在途响应并发时，慢响应晚到不得把列表短暂覆盖回旧数据。
+let ipListsRequestSeq = 0
 const fetchIpLists = async () => {
+  const requestSeq = ++ipListsRequestSeq
   loadingIpLists.value = true
   try {
     const res = await request.get<APIResponse<IPListRow[]>>('/security/ip-lists')
+    if (requestSeq !== ipListsRequestSeq) return
     ipLists.value = res.data || []
     ipListsError.value = false
   } catch {
+    if (requestSeq !== ipListsRequestSeq) return
     ipListsError.value = true
-  } finally { loadingIpLists.value = false }
+  } finally {
+    if (requestSeq === ipListsRequestSeq) loadingIpLists.value = false
+  }
 }
 const retryIpLists = (): void => { void fetchIpLists() }
 
@@ -1940,29 +1948,40 @@ const fetchRules = async () => {
     if (requestSeq === rulesRequestSeq) loadingRules.value = false
   }
 }
+// 乱序响应守卫（同 fetchIpLists）：保存/删除后的快速重取不得被慢响应覆盖回旧数据。
+let customRulesRequestSeq = 0
 const fetchCustomRules = async () => {
+  const requestSeq = ++customRulesRequestSeq
   loadingCustom.value = true
   try {
     const res = await request.get<APIResponse<CustomRule[]>>('/security/custom-rules')
+    if (requestSeq !== customRulesRequestSeq) return
     customRules.value = res.data || []
     customRulesError.value = false
   } catch {
+    if (requestSeq !== customRulesRequestSeq) return
     customRulesError.value = true
-  } finally { loadingCustom.value = false }
+  } finally {
+    if (requestSeq === customRulesRequestSeq) loadingCustom.value = false
+  }
 }
 const retryCustomRules = (): void => {
   void fetchCustomRules()
   if (usersError.value) void fetchUsers()
 }
 // 用户名册失败只影响「更新者」列（显示 '-'），不冒充规则数据空态——
-// 与自定义规则错误共用横幅但文案区分。
+// 与自定义规则错误共用横幅但文案区分。乱序守卫同上（保存/删除触发的重取与在途响应并发）。
 const usersError = ref(false)
+let usersRequestSeq = 0
 const fetchUsers = async () => {
+  const requestSeq = ++usersRequestSeq
   try {
     const res = await request.get<APIResponse<UserListItem[]>>('/users')
+    if (requestSeq !== usersRequestSeq) return
     users.value = res.data || []
     usersError.value = false
   } catch {
+    if (requestSeq !== usersRequestSeq) return
     usersError.value = true
   }
 }

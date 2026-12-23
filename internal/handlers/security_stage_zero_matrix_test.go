@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -284,6 +285,13 @@ func TestStageZeroMatrix_keepsInStageFields(t *testing.T) {
 		{models.PolicyTypeStage2, "block_status_code", false},
 		{models.PolicyTypeStage2, "block_response_mode", false},
 		{models.PolicyTypeStage2, "geoip_crawler_engines", true},
+		// CC 阈值字段（阶段内保留面）：stage2 保留非零哨兵，阶段外归回治理缺省
+		//（cc_4xx_count 缺省 0 → 形状判零；cc_min_requests 缺省 20 非 0，形状
+		// 层无法区分「保留」与「归回缺省」，其内容钉在下方内容断言用例）。
+		{models.PolicyTypeStage2, "cc_min_requests", false},
+		{models.PolicyTypeStage2, "cc_4xx_count", false},
+		{models.PolicyTypeStage3, "cc_4xx_count", true},
+		{models.PolicyTypeResponseHeaders, "cc_4xx_count", true},
 		{models.PolicyTypeStage4, "crs_rule_groups", false},
 		{models.PolicyTypeStage4, "ip_acl_enabled", true},
 		{models.PolicyTypeStage4, "cc_trigger_action", true},
@@ -304,6 +312,41 @@ func TestStageZeroMatrix_keepsInStageFields(t *testing.T) {
 		}
 		if got != tc.zeroed {
 			t.Fatalf("stage=%s field=%s zeroed=%v, want %v", tc.stage, tc.field, got, tc.zeroed)
+		}
+	}
+}
+
+// CC 阈值字段归零的内容钉：形状层对 cc_min_requests 无法区分「阶段内保留
+// (30)」与「阶段外归回治理缺省 (20)」（两者都非零），必须直接断言值——
+// 否则删掉生产侧归零赋值后矩阵仍全绿。
+func TestStageZeroMatrix_ccThresholdsResetToGovernanceDefaults(t *testing.T) {
+	const sentinelMinRequests = 30
+	const sentinel4xxCount = 9
+
+	// Create 侧：阶段内保留哨兵；阶段 3 与响应头阶段回到治理缺省。
+	createReq := pollutedCreateRequest()
+	applyStageZerosToCreate(&createReq, models.PolicyTypeStage2)
+	if createReq.CCMinRequests != sentinelMinRequests || createReq.CC4xxCount != sentinel4xxCount {
+		t.Fatalf("stage2 应保留非零哨兵: min=%d count=%d", createReq.CCMinRequests, createReq.CC4xxCount)
+	}
+	for _, stage := range []string{models.PolicyTypeStage3, models.PolicyTypeResponseHeaders} {
+		req := pollutedCreateRequest()
+		applyStageZerosToCreate(&req, stage)
+		if req.CCMinRequests != db.DefaultCCMinRequests || req.CC4xxCount != db.DefaultCC4xxCount {
+			t.Fatalf("stage=%s create 应归回治理缺省: min=%d count=%d, want %d/%d", stage, req.CCMinRequests, req.CC4xxCount, db.DefaultCCMinRequests, db.DefaultCC4xxCount)
+		}
+	}
+	// Update 侧：指针字段的终值同样按阶段保留/归零。
+	updateReq := pollutedUpdateRequest()
+	applyStageZerosToUpdate(&updateReq, models.PolicyTypeStage2)
+	if updateReq.CCMinRequests == nil || *updateReq.CCMinRequests != sentinelMinRequests || updateReq.CC4xxCount == nil || *updateReq.CC4xxCount != sentinel4xxCount {
+		t.Fatalf("stage2 update 应保留非零哨兵: min=%v count=%v", updateReq.CCMinRequests, updateReq.CC4xxCount)
+	}
+	for _, stage := range []string{models.PolicyTypeStage3, models.PolicyTypeResponseHeaders} {
+		req := pollutedUpdateRequest()
+		applyStageZerosToUpdate(&req, stage)
+		if req.CCMinRequests == nil || *req.CCMinRequests != db.DefaultCCMinRequests || req.CC4xxCount == nil || *req.CC4xxCount != db.DefaultCC4xxCount {
+			t.Fatalf("stage=%s update 应归回治理缺省: min=%v count=%v, want %d/%d", stage, req.CCMinRequests, req.CC4xxCount, db.DefaultCCMinRequests, db.DefaultCC4xxCount)
 		}
 	}
 }
@@ -342,6 +385,8 @@ func pollutedCreateRequest() models.CreateSecurityPolicyRequest {
 		CCRPSLimit:                         40,
 		CCRPSWindow:                        10,
 		CC4xxRatio:                         new(70),
+		CCMinRequests:                      30,
+		CC4xxCount:                         9,
 		CCSessionAnomaly:                   true,
 		CCSessionUAThreshold:               5,
 		CCTriggerAction:                    "queue",
@@ -387,6 +432,8 @@ func pollutedUpdateRequest() models.UpdateSecurityPolicyRequest {
 		CCRPSLimit:                         &c.CCRPSLimit,
 		CCRPSWindow:                        &c.CCRPSWindow,
 		CC4xxRatio:                         c.CC4xxRatio,
+		CCMinRequests:                      &c.CCMinRequests,
+		CC4xxCount:                         &c.CC4xxCount,
 		CCSessionAnomaly:                   &c.CCSessionAnomaly,
 		CCSessionUAThreshold:               &c.CCSessionUAThreshold,
 		CCTriggerAction:                    &c.CCTriggerAction,

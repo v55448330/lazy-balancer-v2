@@ -1413,7 +1413,7 @@ import { useWindowSize } from '@vueuse/core'
 import { useAuthStore } from '@/stores/auth'
 import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
 import { showSaveResult } from '@/utils/saveResult'
-import { isRuleVersionConflict } from '@/utils/ruleConflict'
+import { isRulePostCommitConflict, isRuleVersionConflict } from '@/utils/ruleConflict'
 import { isCaddyApplyDegraded } from '@/utils/bulkApplyResult'
 import { Plus, Operation, Delete, InfoFilled, Lock, Connection, Guide, Check, ArrowLeft, ArrowRight, Document, CircleCheckFilled, CircleCloseFilled, Setting, RefreshRight, Search, WarningFilled, Location, Link, Tickets } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
@@ -1467,7 +1467,7 @@ import { proxyTimeoutSummary } from '@/utils/proxyTimeouts'
 import { activeHealthCheckSummary, healthCheckSummary, passiveHealthCheckSummary } from '@/utils/healthCheckSummary'
 import { activateOnce } from '@/utils/keyboardActivate'
 import { nextRadioValue, rovingTabindex } from '@/utils/rovingRadio'
-import { isValidHostName, validatePathRules, RULE_NUMERIC_LIMITS } from '@/utils/ruleValidation'
+import { forwardAuthGatewayPortOutOfRange, isValidForwardAuthIdentityHeader, isValidHostName, validatePathRules, RULE_NUMERIC_LIMITS } from '@/utils/ruleValidation'
 import { getStrategyLabel, strategyCardsForProtocol, strategyValuesForProtocol } from '@/utils/strategyLabels'
 import { selectableReferencedOptions, referencedOptionLabel } from '@/utils/caProviderOptions'
 import { popperViewportSafe } from '@/utils/popper'
@@ -3632,8 +3632,16 @@ const submitWizard = async () => {
   // 认证网关预校验（与后端 validateRuleFeatures 同口径；正常交互不可达，
   // 兜直改 DOM/导入产生的失配态）
   if (wizardForm.protocol === 'http' && wizardForm.forward_auth_enabled === 1) {
-    if (!/^https?:\/\/.+/.test(wizardForm.forward_auth_upstream.trim())) {
+    const faAddress = wizardForm.forward_auth_upstream.trim()
+    if (!/^https?:\/\/.+/.test(faAddress)) {
       failStep(WIZARD_STEP.UPSTREAMS, t('common.app.rules.msgs.forwardAuthAddressFormat'))
+      saving.value = false
+      return
+    }
+    // 显式端口 1-65535：越界端口 Caddy 加载接受、运行期认证子请求才 502——
+    // 与后端保存门（rule.forwardAuthGatewayPortInvalid）同判据前置拒绝。
+    if (forwardAuthGatewayPortOutOfRange(faAddress)) {
+      failStep(WIZARD_STEP.UPSTREAMS, t('common.app.rules.msgs.forwardAuthGatewayPortRange'))
       saving.value = false
       return
     }
@@ -3643,7 +3651,10 @@ const submitWizard = async () => {
       return
     }
     const faHeaders = wizardForm.forward_auth_copy_headers.split(',').map((item) => item.trim()).filter(Boolean)
-    if (faHeaders.length === 0 || faHeaders.length > 16 || faHeaders.some((item) => /[\s:]/.test(item))) {
+    // 身份头名按 RFC 9110 token 字符集判（与后端保存门同判据）：旧判据 /[\s:]/ 会
+    // 放行 /、@、反斜杠、非 ASCII——这类头名合规网关无法按名回传，认证后注入身份
+    // 静默落空。
+    if (faHeaders.length === 0 || faHeaders.length > 16 || faHeaders.some((item) => !isValidForwardAuthIdentityHeader(item))) {
       failStep(WIZARD_STEP.UPSTREAMS, t('common.app.rules.msgs.forwardAuthHeaderListFormat'))
       saving.value = false
       return
@@ -3846,9 +3857,14 @@ const submitWizard = async () => {
   } catch (error: unknown) {
     // 版本前置条件冲突：他人已提交该规则，本表单是陈旧快照。刷新列表并
     // 提示重开——继续用旧表单重试只会重复 409（或在不带版本时静默覆盖）。
-    if (error instanceof ApiRequestError && isRuleVersionConflict(error.status, error.messageKey, error.message)) {
+    // 提交后并发冲突（放锁窗口内被删除 / 并发修改）：服务端事实已变——规则已删
+    // 或他人版本已落库——列表无周期回读，同一侧收口回读，过期 / 已删行不得驻留
+    //（响应信封已说明发生了什么，不再叠「请重开」提示）。
+    const versionConflict = error instanceof ApiRequestError && isRuleVersionConflict(error.status, error.messageKey, error.message)
+    const postCommitConflict = error instanceof ApiRequestError && isRulePostCommitConflict(error.status, error.messageKey)
+    if (versionConflict || postCommitConflict) {
       fetchRules()
-      toast.warning(t('common.app.rules.msgs.ruleConflictReloadHint'))
+      if (versionConflict) toast.warning(t('common.app.rules.msgs.ruleConflictReloadHint'))
     }
     // Error message is already shown by the global axios interceptor.
     console.error('submit wizard failed', error)

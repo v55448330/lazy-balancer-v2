@@ -356,6 +356,11 @@ const onFrameSourcesChange = (value: unknown): void => {
 const onAdvancedValue = (value: string): void => {
   if (advanced.value) emit('update:response_headers_csp_value', value)
 }
+
+// 存量旧「禁用 WebSocket」CSP 的加载映射归父组件表单装配处（对话框快照之前，
+// 见 SecurityPolicies.vue 编辑装载）：本组件不做程序化改写——挂载期 emit 会让
+// 「未保存更改」快照误判脏（用户未改任何字段关闭也弹确认），只读/禁用态同样
+// 不得被改写。本组件只按（已归一的）父值渲染预览；引导态编辑再生成新形态。
 </script>
 
 <style scoped>

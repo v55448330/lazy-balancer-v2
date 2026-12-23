@@ -920,5 +920,5 @@ test('TCP 绑定门：stage0/stage1 放开，stage2/stage3/mixed/未知类型一
   // 精简载荷缺类型 → fail-closed（不可绑）
   assert.equal(policySupportsTcp(undefined), false)
   // 拒绝原因文案与后端 400 同款（编辑器/向导选择器单源引用）
-  assert.equal(TCP_BIND_UNSUPPORTED_REASON, '该策略含 TCP 不支持的能力（CC 防护/WAF）')
+  assert.equal(TCP_BIND_UNSUPPORTED_REASON, '该策略含 TCP 不支持的能力（CC 防护/WAF/响应安全头）')
 })

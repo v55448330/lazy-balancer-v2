@@ -17,6 +17,7 @@ import (
 
 	"github.com/corazawaf/coraza/v3"
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -353,6 +354,77 @@ func TestEngineGate_trustOnlyOffAndCustomOnlyDoNotEmitIdleWAF(t *testing.T) {
 			}
 		})
 	}
+}
+
+// 规则包求值门先于模式判定曾让 off/custom_only 也被商业规则包故障阻断：规则包
+// 指令行的唯一消费点在 blocking/detection 段末，非消费模式的渲染/保存不得被
+// 授权能力故障连坐；blocking/detection 维持 fail-visible（报错即渲染失败）。
+func TestEngineGate_rulePackProviderErrorOnlyBlocksConsumingModes(t *testing.T) {
+	_, database := newClusterTestService(t)
+	mustExec(t, database, `INSERT INTO security_custom_rules (id,name,conditions,condition_logic,action,score,enabled,updated_by)
+		VALUES (901,'packgate-rule','[{"target":"uri","operator":"contains","pattern":"/x"}]','and','block',5,1,0)`)
+	cases := []struct {
+		name        string
+		mode        string
+		customRules string
+	}{
+		{name: "off", mode: "off"},
+		{name: "custom_only keeps custom rules", mode: "custom_only", customRules: `[901]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := database.Exec(`INSERT INTO security_policies (name,mode,anomaly_threshold,crs_rule_groups,enabled,rule_pack_refs,custom_rules)
+				VALUES (?, ?, 5, '[]', 1, '[{"pack_id":"pack-a","detection_only":true}]', ?)`, "packgate-"+tc.mode, tc.mode, tc.customRules)
+			if err != nil {
+				t.Fatalf("seed policy: %v", err)
+			}
+			policyID, _ := result.LastInsertId()
+			if _, err := database.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) VALUES ('lb_packgate',?)`, policyID); err != nil {
+				t.Fatalf("bind policy: %v", err)
+			}
+			policy := GetSecurityPolicyForRule("lb_packgate")
+			if policy == nil {
+				t.Fatal("expected bound policy to load")
+			}
+			useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1", includes: func(entitlement.RulePackSelection) ([]string, error) {
+				return nil, errors.New("rule pack not installed")
+			}})
+			directives, err := BuildCorazaDirectives(policy, database, "", false, 0, "lb_packgate")
+			if err != nil {
+				t.Fatalf("非消费模式不得被规则包故障阻断（mode=%s）: %v", tc.mode, err)
+			}
+			if strings.Contains(directives, "/lbpro/") {
+				t.Fatalf("非消费模式不得发射规则包指令（mode=%s）:\n%s", tc.mode, directives)
+			}
+			if tc.mode == "custom_only" && !strings.Contains(directives, "packgate-rule") {
+				t.Fatalf("custom_only 仍须保留自定义规则:\n%s", directives)
+			}
+			if directives != "" {
+				compileForEngineGate(t, directives)
+			}
+		})
+	}
+	t.Run("blocking 仍 fail-visible", func(t *testing.T) {
+		result, err := database.Exec(`INSERT INTO security_policies (name,mode,anomaly_threshold,crs_rule_groups,enabled,rule_pack_refs)
+			VALUES ('packgate-blocking','blocking',5,'[]',1,'[{"pack_id":"pack-a","detection_only":true}]')`)
+		if err != nil {
+			t.Fatalf("seed policy: %v", err)
+		}
+		policyID, _ := result.LastInsertId()
+		if _, err := database.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) VALUES ('lb_packgate_b',?)`, policyID); err != nil {
+			t.Fatalf("bind policy: %v", err)
+		}
+		policy := GetSecurityPolicyForRule("lb_packgate_b")
+		if policy == nil {
+			t.Fatal("expected bound policy to load")
+		}
+		useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1", includes: func(entitlement.RulePackSelection) ([]string, error) {
+			return nil, errors.New("rule pack not installed")
+		}})
+		if _, err := BuildCorazaDirectives(policy, database, "", false, 0, "lb_packgate_b"); err == nil {
+			t.Fatal("blocking/detection 消费规则包：授权能力报错仍必须渲染失败（fail-visible）")
+		}
+	})
 }
 
 // crsRemovalTouchesInfra 报告一条 SecRuleRemoveById 目标是否触及基础设施组

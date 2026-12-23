@@ -12,6 +12,7 @@ import {
   defaultResponseSecurityCSPConfig,
   isResponseSecurityCSPSourceList,
   isSupportedResponseSecurityCSPSource,
+  normalizeLegacyDisabledWebSocketCSPValue,
   parseResponseSecurityCSPConfig,
   responseSecurityCSPXFrameGuidance,
   serializeResponseSecurityCSPConfig,
@@ -47,14 +48,84 @@ test('guided controls update HTTPS sources, WSS, Data, Blob and inline allowance
   assert.doesNotMatch(value, /script-src[^;]*unsafe-inline/)
   assert.match(value, /connect-src 'self' wss:/)
   assert.match(value, /img-src 'self' data: blob:/)
-  // 禁用 WebSocket = connect-src 去掉 wss:（默认允许，所以默认值本身已含 wss:）。
-  const noWebSocket = setResponseSecurityCSPSource(config, 'connectSrc', 'wss', false)
-  const blocked = buildResponseSecurityCSPValue('general', noWebSocket)
-  assert.doesNotMatch(blocked, /wss:/)
-  assert.match(blocked, /connect-src 'self'(;|$)/)
 
   const restored = parseResponseSecurityCSPConfig(serializeResponseSecurityCSPConfig(config), 'general')
   assert.deepEqual(restored, config)
+})
+
+// 「禁用 WebSocket」的真实语义：CSP3 的 'self' 按升级语义匹配同宿主 wss/ws，
+// 只去掉 wss: 留 'self' 拦不住同源 WebSocket（引擎实测：Chrome 同宿主 wss 仍
+// 连接成功）。禁用后 connect-src 以显式主机源覆盖同源 fetch（https/http 双
+// 方案，主机取网关运行期占位符 {http.request.hostport}=Host 原值含非默认端口
+// ——多域名规则、非 443 端口与明文 HTTP 站点按实际访问主机覆盖），http/https
+// 主机源不匹配 ws/wss 方案 → 同源与跨源 WebSocket 一律拦截（W3 实测真正拦截
+// 且同源 fetch 不受影响）。默认（允许）与「self 关 + wss 关」两态不受影响。
+test('disabling WebSocket replaces self with per-request live-host sources in connect-src', () => {
+  for (const template of ['general', 'static'] as const) {
+    const config = defaultResponseSecurityCSPConfig(template)
+    const blocked = buildResponseSecurityCSPValue(template, setResponseSecurityCSPSource(config, 'connectSrc', 'wss', false))
+    assert.doesNotMatch(blocked, /wss:/)
+    assert.match(blocked, /connect-src https:\/\/\{http\.request\.hostport\} http:\/\/\{http\.request\.hostport\}(?:;|$)/)
+    assert.doesNotMatch(blocked, /connect-src[^;]*'self'/)
+    // 同一显式主机源对 http/https 两种页面形态都要放行同源连接请求。
+    assert.match(blocked, /connect-src https:\/\/\{http\.request\.hostport\} http:\/\/\{http\.request\.hostport\}/)
+    // 保存值再生成必须幂等（引导文本回归同字节，errSameConfig 同字节短路不失效）。
+    assert.equal(blocked, buildResponseSecurityCSPValue(template, setResponseSecurityCSPSource(config, 'connectSrc', 'wss', false), blocked))
+  }
+  // 可信来源与占位符并存：占位符在前（顶替 self 的位置），可信源保持原序。
+  const withTrusted = { ...defaultResponseSecurityCSPConfig('general'), connectSrc: ['self', 'https://api.example.com'] }
+  const blocked = buildResponseSecurityCSPValue('general', setResponseSecurityCSPSource(withTrusted, 'connectSrc', 'wss', false))
+  assert.match(blocked, /connect-src https:\/\/\{http\.request\.hostport\} http:\/\/\{http\.request\.hostport\} https:\/\/api\.example\.com(?:;|$)/)
+  // wss 允许（默认）时 'self' 原样保留——既有模板钉值不变。
+  const allowed = buildResponseSecurityCSPValue('general', defaultResponseSecurityCSPConfig('general'))
+  assert.match(allowed, /connect-src 'self' wss:/)
+  // self 与 wss 都关闭 → connect-src 'none'（全拦，既有语义不变）。
+  const none = buildResponseSecurityCSPValue('general', setResponseSecurityCSPSource(
+    setResponseSecurityCSPSource(defaultResponseSecurityCSPConfig('general'), 'connectSrc', 'self', false), 'connectSrc', 'wss', false))
+  assert.match(none, /connect-src 'none'/)
+  // 词汇说明如实披露新语义（zh/en 成对；同源拦截 + 占位符说明在场）。
+  const zhCSP = zh.app.security.policies.responseSecurityCSP
+  const enCSP = en.app.security.policies.responseSecurityCSP
+  // 占位符字面量必须走 {'{'}…{'}'} 转义（裸 {http…} 会被 vue-i18n 当占位符编译失败，
+  // i18nMessageSyntax 守卫同判据）；判别自检：未转义的裸占位符与缺失转义记号都判红。
+  assert.match(zhCSP.websocketDisableNote, /\{'\{'\}http\.request\.hostport\{'\}'\}/)
+  assert.match(zhCSP.websocketDisableNote, /含同源/)
+  assert.doesNotMatch(zhCSP.websocketDisableNote, /(?<!\{')\{http\.request\.hostport\}/)
+  assert.match(enCSP.websocketDisableNote, /\{'\{'\}http\.request\.hostport\{'\}'\}/)
+  assert.match(enCSP.websocketDisableNote, /including same-origin/)
+  assert.doesNotMatch(enCSP.websocketDisableNote, /(?<!\{')\{http\.request\.hostport\}/)
+})
+
+// 存量旧「禁用 WebSocket」CSP 的加载映射（与后端发射点归一同判据同形态）：
+// 整条指令恰为旧形态的段被替换；允许形态、手写其它含 'self' 的 CSP、高级
+// 文本口径不被误改。组件在编辑器打开时把映射值写回父表单（保存落新值）。
+test('legacy disabled-WebSocket CSP is mapped to live-host sources on load', () => {
+  const live = 'https://{http.request.hostport} http://{http.request.hostport}'
+  assert.equal(
+    normalizeLegacyDisabledWebSocketCSPValue("default-src 'self'; connect-src 'self'; object-src 'none'"),
+    `default-src 'self'; connect-src ${live}; object-src 'none'`,
+  )
+  assert.equal(normalizeLegacyDisabledWebSocketCSPValue("connect-src 'self'"), `connect-src ${live}`)
+  // 允许形态不动。
+  assert.equal(
+    normalizeLegacyDisabledWebSocketCSPValue("default-src 'self'; connect-src 'self' wss:"),
+    "default-src 'self'; connect-src 'self' wss:",
+  )
+  // 用户手写其它含 'self' 的 CSP 不被误改。
+  const handwritten = "default-src 'self'; script-src 'self'; connect-src 'self' https://api.example.com; frame-ancestors 'self'"
+  assert.equal(normalizeLegacyDisabledWebSocketCSPValue(handwritten), handwritten)
+  // 已归一形态幂等。
+  const normalized = `connect-src ${live}`
+  assert.equal(normalizeLegacyDisabledWebSocketCSPValue(normalized), normalized)
+  // 加载映射归父组件表单装配处（对话框快照之前——挂载期程序化改写会让
+  // 「未保存更改」误判脏，只读/禁用态同样不得被改写）；组件自身零程序化改写。
+  const src = component()
+  assert.doesNotMatch(src, /onMounted|watch\(/, '组件不得在挂载/侦听期程序化改写表单值')
+  const parent = code('src/views/security/SecurityPolicies.vue')
+  assert.match(parent, /normalizeLegacyDisabledWebSocketCSPValue\(form\.value\.response_headers_csp_value\)/, '父组件装配处必须归一存量旧形态')
+  const normalizeAt = parent.indexOf('normalizeLegacyDisabledWebSocketCSPValue(form.value.response_headers_csp_value)')
+  const snapshotAt = parent.indexOf('wizardSnapshot = wizardStateSnapshot()')
+  assert.ok(normalizeAt > 0 && snapshotAt > normalizeAt, '归一必须发生在对话框快照之前（否则未保存误判脏）')
 })
 
 test('guided custom sources accept exactly one HTTPS expression and reject directive injection', () => {

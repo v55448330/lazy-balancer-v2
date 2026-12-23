@@ -2521,6 +2521,11 @@ func (h *Handlers) GetSecurityEventToastSummary(c *gin.Context) {
 	if hook := toastSummaryBetweenMaxAndAggregateForTest; hook != nil {
 		hook()
 	}
+	// SQL 侧不做分组名额截断（旧 LIMIT 200 会先截断后过滤）：保留/私网来源
+	// 的排除在 Go 侧 isMissingOrReservedIP 进行，若先按名额截断，200 个互异
+	// 保留地址分组即可把公网攻击整批挤出本批——游标照常推进后同一事件重询
+	// 永远为空、无法补回。分组数受事件预算约束（≤toastSummaryMaxEvents 个
+	// 互异分组），内存有界；响应名额截断在过滤后的 limit 生效。
 	rows, err := db.MetricsDB.Query(`
 		SELECT COALESCE(client_ip,''), COALESCE(action,''), COALESCE(rule_triggered,''), COALESCE(rule_msg,''),
 		       COUNT(*), MAX(id), AVG(COALESCE(duration_us,0))
@@ -2533,8 +2538,7 @@ func (h *Handlers) GetSecurityEventToastSummary(c *gin.Context) {
 			LIMIT ?
 		)
 		GROUP BY client_ip, action, rule_triggered, rule_msg
-		ORDER BY COUNT(*) DESC, MAX(id) DESC
-		LIMIT 200`, sinceID, maxID, toastSummaryMaxEvents)
+		ORDER BY COUNT(*) DESC, MAX(id) DESC`, sinceID, maxID, toastSummaryMaxEvents)
 	if err != nil {
 		services.Logf("error", "security event toast summary: query failed: %v", err)
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.eventsQueryFailed"))

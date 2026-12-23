@@ -266,8 +266,8 @@ const bodyTab = ref<'html' | 'json'>('html')
 // 后端 validateBlockPagePayload 的内容上限（64<<10 字节），前端仅做同源前置门。
 const BLOCK_PAGE_CONTENT_MAX_BYTES = 64 << 10
 
-// 可选内容类型（与后端 models.BlockPageContentTypeWhitelist 白名单同口径）
-
+// content_type 由后端 models.BlockPageContentTypeWhitelist 白名单校验，前端仅做
+// 展示归类（旧双档改造删除了前端同口径白名单下拉，本文件不再有该常量）：
 // 单档模式只列机器可读的旧版类型（HTML 走双档，不在单档内重复出现）。
 const contentTypeLabel = (ct?: string): string => {
   if (!ct) return 'HTML'

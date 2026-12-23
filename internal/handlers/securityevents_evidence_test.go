@@ -106,6 +106,48 @@ func TestSecurityEventsIPCHuman_queryRetainsEvidenceAndLegacyUnknown(t *testing.
 	}
 }
 
+// TestSecurityEventsIPCHuman_evidenceCapMatchesDisclosure 常量单一源钉：人机
+// 通道证据摄取上限必须等于 services 披露侧的 CC 证据常量——行帽口径把它计入
+// 后，两侧分叉会造成「披露上限 < 摄取上限」的容量失真。边界形态：
+// 恰好 16384 字节的合法 JSON 对象落库；16385 字节按证据未知落库（整体丢弃，
+// 不截断成前缀）。
+func TestSecurityEventsIPCHuman_evidenceCapMatchesDisclosure(t *testing.T) {
+	setupSecurityPolicyTestDB(t)
+	if services.SecurityEventsCCEvidenceCapBytes != 16384 {
+		t.Fatalf("services CC evidence cap=%d, want 16384（披露与摄取单一常量）", services.SecurityEventsCCEvidenceCapBytes)
+	}
+	buildEvidence := func(pad int) string {
+		// {"k":"xxx..."}：构造恰为 cap 字节的合法 JSON 对象。
+		inner := pad - 8 // {"k":"…"} 固定 8 字节框架
+		return `{"k":"` + strings.Repeat("p", inner) + `"}`
+	}
+	atCap := buildEvidence(int(services.SecurityEventsCCEvidenceCapBytes))
+	if len(atCap) != int(services.SecurityEventsCCEvidenceCapBytes) {
+		t.Fatalf("fixture len=%d, want %d", len(atCap), services.SecurityEventsCCEvidenceCapBytes)
+	}
+	body := `[` +
+		`{"ts":1786447300010,"rule_id":"lb-cap","client_ip":"203.0.113.21","method":"GET","uri":"/at-cap","kind":"challenge","cc_evidence":` + atCap + `},` +
+		`{"ts":1786447300011,"rule_id":"lb-cap","client_ip":"203.0.113.22","method":"GET","uri":"/over-cap","kind":"challenge","cc_evidence":{"k":"` + strings.Repeat("p", int(services.SecurityEventsCCEvidenceCapBytes)) + `"}}` +
+		`]`
+	if rec := postHumanEvidenceBatch(t, body); rec.Code != http.StatusNoContent {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var atCapStored string
+	if err := db.MetricsDB.QueryRow(`SELECT COALESCE(cc_evidence,'') FROM security_events WHERE uri='/at-cap'`).Scan(&atCapStored); err != nil {
+		t.Fatal(err)
+	}
+	if len(atCapStored) != int(services.SecurityEventsCCEvidenceCapBytes) {
+		t.Fatalf("at-cap evidence stored len=%d, want 原样保留 %d", len(atCapStored), services.SecurityEventsCCEvidenceCapBytes)
+	}
+	var overCapStored string
+	if err := db.MetricsDB.QueryRow(`SELECT COALESCE(cc_evidence,'') FROM security_events WHERE uri='/over-cap'`).Scan(&overCapStored); err != nil {
+		t.Fatal(err)
+	}
+	if overCapStored != "" {
+		t.Fatalf("over-cap evidence stored len=%d, want 空（证据未知，不截断成前缀）", len(overCapStored))
+	}
+}
+
 func TestSecurityEventsIPCHuman_rejectsMalformedEvidenceWithoutBackfill(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	body := `[{"ts":1786447300001,"rule_id":"lb-malformed-evidence","client_ip":"203.0.113.11","method":"GET","uri":"/bad","kind":"challenge","cc_evidence":[1,2,3]}]`

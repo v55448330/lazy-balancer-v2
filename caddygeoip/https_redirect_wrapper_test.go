@@ -18,9 +18,12 @@ import (
 //   - 白名单 Host 明文 GET：301 → https://同域名:目标端口（保留 path+query）
 //   - 白名单外 Host / 解析失败：Go 标准文案 400（fail-closed）
 
-func newRedirectSplitListener(t *testing.T, httpsPort int, domains []string) net.Listener {
+func newRedirectSplitListener(t *testing.T, httpsPort int, domains []string, headersByDomain ...map[string]map[string]string) net.Listener {
 	t.Helper()
 	p := &HTTPSRedirectSplitWrapper{HTTPSPort: httpsPort, Domains: domains}
+	if len(headersByDomain) > 0 {
+		p.HeadersByDomain = headersByDomain[0]
+	}
 	ctx, cancel := caddy.NewContextWithCause(caddy.Context{Context: context.Background()})
 	t.Cleanup(func() { cancel(nil) })
 	if err := p.Provision(ctx); err != nil {
@@ -117,6 +120,135 @@ func TestHTTPSRedirectSplit_whitelistedHostRedirects301(t *testing.T) {
 	}
 	if loc := resp.Header.Get("Location"); loc != "https://shop.example.test:666/page?x=1" {
 		t.Fatalf("Location=%q, want https://shop.example.test:666/page?x=1（保留 path+query）", loc)
+	}
+}
+
+// 跳转 301 与正常代理/拦截页同待遇管响应安全头：托管头集按「归一小写域名 →
+// 头集」随白名单下发，命中域名即随 301 写出；未绑定策略的域名保持既有形状
+// （仅 Location + Cache-Control: no-store）。{http.request.hostport} 占位符由
+// 包装器以请求 Host 原值展开（包装器在连接层裸写响应，没有 Caddy replacer 可
+// 用——只展开向导生成的主机占位符，其余字面量原样）。no-store 是跳转通道
+// 自有语义，不受策略头影响（跳转开关控制的缓存守卫）。
+func TestHTTPSRedirectSplit_managedHeadersOn301(t *testing.T) {
+	ln := newRedirectSplitListener(t, 8443, []string{"shop.example.test", "other.example.test"}, map[string]map[string]string{
+		"shop.example.test": {
+			"X-Content-Type-Options":  "nosniff",
+			"Content-Security-Policy": "default-src 'self'; connect-src https://{http.request.hostport} http://{http.request.hostport}",
+			"Referrer-Policy":         "strict-origin-when-cross-origin",
+		},
+	})
+	startAccept(t, ln)
+
+	client := dialRaw(t, ln)
+	req, _ := http.NewRequest(http.MethodGet, "http://shop.example.test:8443/page", nil)
+	req.Host = "shop.example.test:8443"
+	if err := req.Write(client); err != nil {
+		t.Fatal(err)
+	}
+	resp := readResponse(t, client)
+	if resp.StatusCode != http.StatusMovedPermanently {
+		t.Fatalf("status=%d, want 301", resp.StatusCode)
+	}
+	if resp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("Cache-Control=%q, want no-store（跳转开关守卫不得被策略头挤掉）", resp.Header.Get("Cache-Control"))
+	}
+	if loc := resp.Header.Get("Location"); loc != "https://shop.example.test:8443/page" {
+		t.Fatalf("Location=%q（策略头不得影响跳转语义）", loc)
+	}
+	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("X-Content-Type-Options=%q, want nosniff（301 必须随带托管头）", got)
+	}
+	if got := resp.Header.Get("Referrer-Policy"); got != "strict-origin-when-cross-origin" {
+		t.Fatalf("Referrer-Policy=%q（301 上不随响应下发会让隐私语义落空）", got)
+	}
+	wantCSP := "default-src 'self'; connect-src https://shop.example.test:8443 http://shop.example.test:8443"
+	if got := resp.Header.Get("Content-Security-Policy"); got != wantCSP {
+		t.Fatalf("CSP=%q, want %q（占位符按请求 Host 原值展开）", got, wantCSP)
+	}
+
+	// 未绑定策略的域名保持既有形状。
+	client2 := dialRaw(t, ln)
+	req2, _ := http.NewRequest(http.MethodGet, "http://other.example.test:8443/", nil)
+	req2.Host = "other.example.test:8443"
+	if err := req2.Write(client2); err != nil {
+		t.Fatal(err)
+	}
+	resp2 := readResponse(t, client2)
+	if resp2.StatusCode != http.StatusMovedPermanently {
+		t.Fatalf("status=%d, want 301", resp2.StatusCode)
+	}
+	if resp2.Header.Get("X-Content-Type-Options") != "" {
+		t.Fatalf("未绑定策略域名不得携带托管头: %v", resp2.Header)
+	}
+}
+
+// Host 未带端口（非浏览器客户端形态）：主机占位符展开为不带端口的 Host 原值
+// （CSP 显式主机源匹配默认端口，与浏览器形态语义一致）。
+func TestHTTPSRedirectSplit_managedHeadersHostPlaceholderWithoutPort(t *testing.T) {
+	ln := newRedirectSplitListener(t, 443, []string{"shop.example.test"}, map[string]map[string]string{
+		"shop.example.test": {"Content-Security-Policy": "connect-src https://{http.request.hostport} http://{http.request.hostport}"},
+	})
+	startAccept(t, ln)
+
+	client := dialRaw(t, ln)
+	req, _ := http.NewRequest(http.MethodGet, "http://shop.example.test/", nil)
+	req.Host = "shop.example.test"
+	if err := req.Write(client); err != nil {
+		t.Fatal(err)
+	}
+	resp := readResponse(t, client)
+	if resp.StatusCode != http.StatusMovedPermanently {
+		t.Fatalf("status=%d, want 301", resp.StatusCode)
+	}
+	want := "connect-src https://shop.example.test http://shop.example.test"
+	if got := resp.Header.Get("Content-Security-Policy"); got != want {
+		t.Fatalf("CSP=%q, want %q", got, want)
+	}
+}
+
+// 头集配置 fail-closed：头名/值携带 CRLF、白名单外域名键、空头名一律 Provision
+// 拒绝——跳转应答是连接层裸写，坏头集会把注入面直接写进响应。
+func TestHTTPSRedirectSplitWrapper_provisionRejectsBadHeaderConfig(t *testing.T) {
+	ctx, cancel := caddy.NewContextWithCause(caddy.Context{Context: context.Background()})
+	t.Cleanup(func() { cancel(nil) })
+	for name, headers := range map[string]map[string]string{
+		"crlf-name":  {"X-Bad\r\nHeader": "v"},
+		"crlf-value": {"X-Ok": "v\r\nSet-Cookie: x"},
+		"empty-name": {"": "v"},
+		"colon-name": {"X-Bad:Colon": "v"},
+	} {
+		p := &HTTPSRedirectSplitWrapper{
+			HTTPSPort: 8443,
+			Domains:   []string{"shop.example.test"},
+			HeadersByDomain: map[string]map[string]string{
+				"shop.example.test": headers,
+			},
+		}
+		if err := p.Provision(ctx); err == nil {
+			t.Fatalf("%s: 坏头集必须被 Provision 拒绝", name)
+		}
+	}
+	// 白名单外域名键不得夹带（与 Domains 白名单同一防反射语义）。
+	p := &HTTPSRedirectSplitWrapper{
+		HTTPSPort: 8443,
+		Domains:   []string{"shop.example.test"},
+		HeadersByDomain: map[string]map[string]string{
+			"evil.example.test": {"X-Content-Type-Options": "nosniff"},
+		},
+	}
+	if err := p.Provision(ctx); err == nil {
+		t.Fatal("白名单外域名键必须被 Provision 拒绝")
+	}
+	// 合法配置必须通过。
+	ok := &HTTPSRedirectSplitWrapper{
+		HTTPSPort: 8443,
+		Domains:   []string{"shop.example.test"},
+		HeadersByDomain: map[string]map[string]string{
+			"shop.example.test": {"X-Content-Type-Options": "nosniff"},
+		},
+	}
+	if err := ok.Provision(ctx); err != nil {
+		t.Fatalf("合法头集不得拒绝: %v", err)
 	}
 }
 

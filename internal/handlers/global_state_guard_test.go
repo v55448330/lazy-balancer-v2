@@ -262,6 +262,7 @@ func captureHandlerGlobalSeams() map[string]any {
 		"createSecurityCustomRulePreLockHook":       handlerGlobalPointer(createSecurityCustomRulePreLockHook),
 		"querySecurityPolicy24hCounts":              handlerGlobalPointer(querySecurityPolicy24hCounts),
 		"toastSummaryBetweenMaxAndAggregateForTest": handlerGlobalPointer(toastSummaryBetweenMaxAndAggregateForTest),
+		"securityTestPolicyGapForTest":              handlerGlobalPointer(securityTestPolicyGapForTest),
 		"ipListCommitTxForTest":                     handlerGlobalPointer(ipListCommitTxForTest),
 		"beforeSystemTaskLogDBQuery":                handlerGlobalPointer(beforeSystemTaskLogDBQuery),
 		"beforeSystemTaskStart":                     handlerGlobalPointer(beforeSystemTaskStart),

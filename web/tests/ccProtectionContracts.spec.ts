@@ -127,6 +127,14 @@ test('CC 未配页/策略页行文案：无直接封禁宣称，封禁走自动�
   const statusNote = zhSec.match(/"ccStatusResponseNote": "([^"]*)"/)
   assert.ok(statusNote, 'ccStatusResponseNote 必须在场')
   assert.doesNotMatch(statusNote![1], /封禁/, '阶段 2 只读说明不得宣称挑战页承载封禁')
+  // 状态码口径必须区分客户端形态：「返回 200」只对浏览器导航成立——API/XHR
+  // 形态挑战为 401/403、排队为 429（词条必须如实写出，旧口径对旧代码判红）。
+  assert.match(statusNote![1], /401/, '必须披露 API 形态挑战 401')
+  assert.match(statusNote![1], /403/, '必须披露非幂等请求 403')
+  assert.match(statusNote![1], /浏览器访问时/, '200 必须限定浏览器导航形态')
+  const enStatusNote = enSec.match(/"ccStatusResponseNote": "([^"]*)"/)
+  assert.ok(enStatusNote, 'en ccStatusResponseNote 必须在场')
+  assert.match(enStatusNote![1], /401 or 403/, 'en must disclose API-shaped challenge codes')
   // pageOnStage2：发起挑战时渲染（无封禁语义）
   assert.match(zhView, /'pageOnStage2': '\{name\}（发起挑战时渲染）'/)
   assert.match(enView, /'pageOnStage2': '\{name\} \(rendered when a challenge is issued\)'/)

@@ -2811,15 +2811,42 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 				domains = append(domains, d)
 			}
 			sort.Strings(domains)
+			// 受管响应安全头按「归一域名 → 头集」注入包装器（明文 301 与正常
+			// 代理/拦截页同待遇管头；未绑定的域名零头集=既有形状）。键与
+			// domains 同归一口径；头值占位符由包装器按请求 Host 展开。
+			headersByDomain := make(map[string]interface{}, len(tlsRedirectDomains))
+			for _, ru := range rules {
+				r := ru.rule
+				if r.Protocol != "http" || !r.EnableTLS || !r.TLSHTTPRedirect {
+					continue
+				}
+				values := responseHeaderValuesForRule(securityCtx, r.CaddyID)
+				if values == nil {
+					continue
+				}
+				// 跳转通道口径（与 :80 路由同源 RedirectManagedHeaders）：剔除
+				// HSTS/CSP；nosniff 等保留。
+				managed := values.Normalized().RedirectManagedHeaders()
+				if len(managed) == 0 {
+					continue
+				}
+				for _, d := range splitAndTrim(r.Domain) {
+					headersByDomain[normalizeHostForMatcher(d)] = managed
+				}
+			}
+			wrapper := map[string]interface{}{
+				// wrapper 值=命名空间后缀：加载器自动加 caddy.listeners. 前缀
+				// （全 ID 会导致双重前缀 unknown module——v2.4.3-beta 首发
+				// 缺陷实证，保存门拦截回滚后修正）。
+				"wrapper":    "lb_https_redirect",
+				"https_port": port,
+				"domains":    domains,
+			}
+			if len(headersByDomain) > 0 {
+				wrapper["headers_by_domain"] = headersByDomain
+			}
 			server["listener_wrappers"] = []interface{}{
-				map[string]interface{}{
-					// wrapper 值=命名空间后缀：加载器自动加 caddy.listeners. 前缀
-					// （全 ID 会导致双重前缀 unknown module——v2.4.3-beta 首发
-					// 缺陷实证，保存门拦截回滚后修正）。
-					"wrapper":    "lb_https_redirect",
-					"https_port": port,
-					"domains":    domains,
-				},
+				wrapper,
 				map[string]interface{}{"wrapper": "tls"},
 			}
 		}
@@ -2977,6 +3004,26 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 				for _, host := range domainHosts {
 					redirectDiagnosticDomains[host] = struct{}{}
 				}
+				// 托管响应安全头与正常代理/拦截页同待遇管（Referrer-Policy 等
+				// 在 301 上不随响应下发会让隐私语义落空）；未绑定策略时保持既有
+				// 形状（仅 Location + no-store）。占位符由 static_response 的运行期
+				// replacer 展开（与 httpsRedirectLocation 同机制）。
+				policyValues := responseHeaderValuesForRule(securityCtx, r.CaddyID)
+				redirectHeaders := map[string]interface{}{
+					"Location": []string{httpsRedirectLocation(r.ListenPort)},
+					// 跳转受规则开关控制：可缓存的 301 会被浏览器永久缓存，
+					// 开关关闭后仍沿用旧跳转（「关了也没用」）。恒由跳转通道
+					// 自有语义保留（受管头集不含该名）。
+					"Cache-Control": []string{"no-store"},
+				}
+				if policyValues != nil {
+					// 跳转通道口径：HSTS 不随明文响应下发（RFC 6797 §7.2）、CSP
+					// 在 301 上无文档消费者——RedirectManagedHeaders 单点剔除；
+					// nosniff/XFO/Referrer-Policy 保留。
+					for name, value := range policyValues.Normalized().RedirectManagedHeaders() {
+						redirectHeaders[name] = []string{value}
+					}
+				}
 				redirectRoutes = append(redirectRoutes, map[string]interface{}{
 					"@id":      r.CaddyID + "_redirect",
 					"terminal": true,
@@ -2993,12 +3040,7 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 						map[string]interface{}{
 							"handler":     "static_response",
 							"status_code": 301,
-							"headers": map[string]interface{}{
-								"Location": []string{httpsRedirectLocation(r.ListenPort)},
-								// 跳转受规则开关控制：可缓存的 301 会被浏览器永久缓存，
-								// 开关关闭后仍沿用旧跳转（「关了也没用」）。
-								"Cache-Control": []string{"no-store"},
-							},
+							"headers":     redirectHeaders,
 						},
 					},
 				})
@@ -3536,6 +3578,17 @@ const forwardedHTTPSHeaderPattern = "(?i)^\\s*https\\s*(,|$)"
 // httpsRedirectLoopDiagnosticRouteID 是 :80 上「已是 HTTPS 不再跳转」诊断路由的
 // @id：紧跟全部跳转路由、位于落地页之前，域名并集限定在开跳转的域名内。
 const httpsRedirectLoopDiagnosticRouteID = "lb_https_redirect_loop_diagnostic"
+
+// ReservedRouteIDConflict 报告 ruleID 是否占用内部保留路由 @id（诊断路由）。
+// 该 @id 由本文件在任一规则启用 HTTP→HTTPS 跳转时无条件发射；规则主路由占用
+// 同名 @id 会让 Caddy 运行期加载（caddy run → indexConfigObjects）以 duplicate
+// ID 拒绝整份配置——caddy validate 对 duplicate @id 盲，写/导入/集群快照侧
+// 预检必须用本谓词在字段层点名。判定为精确等于（与引擎 ID 索引的字符串精确
+// 比较同语义）：大小写变体对引擎是不同 ID（且被规则 ID 字母表门拒绝），
+// 前后缀相似与生成式子路由形态不冲突（诊断路由不生成子路由）。
+func ReservedRouteIDConflict(ruleID string) bool {
+	return ruleID == httpsRedirectLoopDiagnosticRouteID
+}
 
 // httpsRedirectLoopBody 是诊断响应正文（明文，与监听包装器同一字面量）。
 const httpsRedirectLoopBody = "HTTP to HTTPS redirect skipped: this request already arrived over HTTPS (X-Forwarded-Proto: https), so redirecting to the same https:// address again would loop.\nThe HTTPS site for this host is served on this instance's TLS port. Forward requests to that port over HTTPS from the proxy or CDN in front (\"Full\" SSL mode), or turn off \"HTTP to HTTPS redirect\" on the rule.\n"

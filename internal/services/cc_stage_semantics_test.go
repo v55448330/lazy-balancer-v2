@@ -44,16 +44,22 @@ func TestInferPolicyType_fourStage(t *testing.T) {
 		want string
 	}{
 		{"human only", models.SecurityPolicy{HumanVerifyMode: "auto"}, models.PolicyTypeStage2},
-		{"cc detect only", models.SecurityPolicy{CCDetectEnabled: true}, models.PolicyTypeStage2},
+		// 载体口径：CC 检测必须有 lb_human 载体（human_verify_mode 非 off）才
+		// 构成阶段 2 能力；cc_detect_enabled=1 而 human 空/off 是矛盾形态
+		//（渲染静默失效），不推断为 stage2，零特征回落 stage3。
+		{"cc detect with carrier", models.SecurityPolicy{CCDetectEnabled: true, HumanVerifyMode: "auto"}, models.PolicyTypeStage2},
+		{"cc without carrier (empty human)", models.SecurityPolicy{CCDetectEnabled: true}, models.PolicyTypeStage3},
+		{"cc without carrier (human off)", models.SecurityPolicy{CCDetectEnabled: true, HumanVerifyMode: "off"}, models.PolicyTypeStage3},
 		{"waf only", models.SecurityPolicy{Mode: "blocking"}, models.PolicyTypeStage3},
 		{"empty", models.SecurityPolicy{Mode: "off"}, models.PolicyTypeStage3},
 		{"trust only", models.SecurityPolicy{IPWhitelistEnabled: true, IPWhitelist: []byte(`["10.0.0.1"]`)}, models.PolicyTypeStage0},
 		{"human + acl", models.SecurityPolicy{HumanVerifyMode: "auto", IPACLEnabled: true, IPACLMode: "deny", IPACLList: `["10.0.0.0/8"]`}, models.PolicyTypeMixed},
 		{"human + waf", models.SecurityPolicy{HumanVerifyMode: "auto", Mode: "blocking"}, models.PolicyTypeMixed},
+		{"cc without carrier + waf", models.SecurityPolicy{CCDetectEnabled: true, Mode: "blocking"}, models.PolicyTypeStage3},
 	}
 	for _, tc := range cases {
 		if got := models.InferPolicyType(&tc.p); got != tc.want {
-			t.Fatalf("%s: InferPolicyType=%q，want %q", tc.name, got, tc.want)
+			t.Fatalf("%s: InferPolicyType=%q，want %q（载体口径：孤立 cc 位不构成阶段 2 能力）", tc.name, got, tc.want)
 		}
 	}
 	if models.NormalizePolicyType(models.PolicyTypeStage4) != models.PolicyTypeStage3 {

@@ -125,13 +125,100 @@ func TestCCTriggerAction_jsonClient429(t *testing.T) {
 			if w.Code != http.StatusTooManyRequests {
 				t.Fatalf("API 客户端 %s status=%d, want 429", action, w.Code)
 			}
-			if w.Header().Get("Retry-After") != "15" {
-				t.Fatalf("API Retry-After=%q, want 15", w.Header().Get("Retry-After"))
+			// queue 消费显式等待秒数（15）；reject 恒取 CC 窗口（10）——
+			// cc_queue_wait_sec 只属于 queue 动作，切动作后的残留值不进 reject。
+			want := "15"
+			if action == "reject" {
+				want = "10"
+			}
+			if w.Header().Get("Retry-After") != want {
+				t.Fatalf("API %s Retry-After=%q, want %s", action, w.Header().Get("Retry-After"), want)
 			}
 			if !strings.Contains(w.Body.String(), "rate_limited") {
 				t.Fatal("API 响应必须含 rate_limited code")
 			}
 		})
+	}
+}
+
+// cc_queue_wait_sec 只属于 queue 动作：界面仅在排队动作子参数区展示该字段，
+// queue→reject 切换后的残留值不得泄漏进 reject 的 429 响应头。reject 的
+// Retry-After 恒取 CC 窗口（窗口过期计数自然清零，是「何时可重试」的唯一定时
+// 基准）；窗口未配置时下限 1（与 queueWaitSec 同底）。
+func TestCCTriggerAction_rejectRetryAfterIgnoresQueueWaitSec(t *testing.T) {
+	h := &HumanHandler{HumanConfig{
+		Mode: "auto", Type: "js", TTLMinutes: 30, Secret: "0123456789abcdef0123456789abcdef",
+		CCEnabled: true, CCRPSLimit: 5, CCWindowSec: 10,
+		CCTriggerAction: "reject", CCQueueWaitSec: 60,
+		RuleID: "rule-reject-wait",
+	}}
+	key := h.RuleID + "|" + normalizeIP("203.0.113.60")
+	// 真 RPS 语义：5 rps × 10s 窗口 = 50；记 60 请求触发。
+	for range 60 {
+		ccRecord(key, h.CCWindowSec, false, "ua1")
+	}
+	r := httptest.NewRequest(http.MethodGet, "https://example.com/page", nil)
+	r.RemoteAddr = "203.0.113.60:1234"
+	r.Header.Set("Accept", "text/html")
+	w := httptest.NewRecorder()
+	if err := h.ServeHTTP(w, r, caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error { t.Fatal("触发后不得直通"); return nil })); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("reject status=%d, want 429", w.Code)
+	}
+	if got := w.Header().Get("Retry-After"); got != "10" {
+		t.Fatalf("reject Retry-After=%q, want CC 窗口 10（cc_queue_wait_sec=60 只属于 queue 动作）", got)
+	}
+}
+
+func TestCCTriggerAction_rejectJSONRetryAfterTakesWindow(t *testing.T) {
+	h, r := ccTriggerFixture(t, "reject", 60)
+	r.Header.Set("Accept", "application/json")
+	w := httptest.NewRecorder()
+	if err := h.ServeHTTP(w, r, caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error { return nil })); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.Header().Get("Retry-After"); got != "10" {
+		t.Fatalf("reject JSON Retry-After=%q, want CC 窗口 10（等待秒数 60 只属于 queue 动作）", got)
+	}
+	if !strings.Contains(w.Body.String(), `"retry_after":10`) {
+		t.Fatalf("reject JSON 正文 retry_after 必须同取窗口: %s", w.Body.String())
+	}
+}
+
+func TestCCTriggerAction_queueJSONRetryAfterStillUsesWaitSec(t *testing.T) {
+	// 对照组：queue 动作的 Retry-After 仍消费 cc_queue_wait_sec（显式 60）。
+	h, r := ccTriggerFixture(t, "queue", 60)
+	r.Header.Set("Accept", "application/json")
+	w := httptest.NewRecorder()
+	if err := h.ServeHTTP(w, r, caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error { return nil })); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.Header().Get("Retry-After"); got != "60" {
+		t.Fatalf("queue JSON Retry-After=%q, want 显式等待秒数 60", got)
+	}
+}
+
+// rejectRetryAfter 等待基准（ServeHTTP 触发路径无法构造窗口 0——窗口 0 不触发，
+// 直接钉 helper 的取值契约）：恒取 CC 窗口、不消费 cc_queue_wait_sec；窗口缺省
+// 下限 1（Retry-After: 0 等于叫客户端立即重试）。queueWaitSec 对照：显式等待
+// 仍然优先（queue 动作的既有语义不变）。
+func TestRejectRetryAfter_takesWindowNotQueueWait(t *testing.T) {
+	h := &HumanHandler{HumanConfig{CCWindowSec: 0, CCQueueWaitSec: 0}}
+	if got := h.rejectRetryAfter(); got != 1 {
+		t.Fatalf("窗口缺省时 rejectRetryAfter=%d, want 下限 1", got)
+	}
+	h.CCWindowSec = 10
+	if got := h.rejectRetryAfter(); got != 10 {
+		t.Fatalf("rejectRetryAfter=%d, want CC 窗口 10", got)
+	}
+	h.CCQueueWaitSec = 60
+	if got := h.rejectRetryAfter(); got != 10 {
+		t.Fatalf("rejectRetryAfter=%d, 不得消费 cc_queue_wait_sec（want 10）", got)
+	}
+	if got := h.queueWaitSec(); got != 60 {
+		t.Fatalf("queueWaitSec=%d, queue 动作仍须消费显式等待秒数（want 60）", got)
 	}
 }
 

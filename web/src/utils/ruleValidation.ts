@@ -188,6 +188,36 @@ export const validatePathRules = (rules: readonly PathRuleInput[]): string | nul
   return null
 }
 
+// ── 认证网关预校验单源（与后端保存门同判据）──
+
+/**
+ * 认证网关地址的显式端口越界判定：显式端口必须 1-65535，缺省（80/443）不经此门。
+ * 与后端 services.ValidateForwardAuthGatewayAddress / ForwardAuthGatewayPortError
+ * 同判据——越界端口 Caddy 加载接受、到运行期每个认证子请求才 502（invalid start
+ * port），必须前置拒绝。地址不可解析（如非数字端口）按端口错误判（后端 Atoi
+ * 失败同走 ForwardAuthGatewayPortError）。
+ */
+export const forwardAuthGatewayPortOutOfRange = (address: string): boolean => {
+  try {
+    const port = new URL(address.trim()).port
+    if (port === '') return false
+    const n = Number(port)
+    return !Number.isInteger(n) || n < 1 || n > 65535
+  } catch {
+    return true
+  }
+}
+
+/**
+ * 认证网关身份头名的 RFC 9110 token 判定（HTTP 字段名字符集：字母/数字与
+ * !#$%&'*+-.^_`|~）。与后端 services.ValidForwardAuthIdentityHeader 同判据
+ * （x/net httpguts.ValidHeaderFieldName）：空白、冒号、/、@、反斜杠、括号、
+ * 控制字节、非 ASCII 一律非法——非法名不是合法 HTTP 头字段，合规网关无法按
+ * 该名回传，「认证后注入身份」会静默落空。
+ */
+export const isValidForwardAuthIdentityHeader = (header: string): boolean =>
+  header !== '' && /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(header)
+
 // ── 数值边界单源（表单控件 ↔ 后端写侧门）──
 // 控件边界此前各自写死且与写侧门漂移（间隔 min 5 vs 后端 ≥1、超时 max 30 vs
 // 后端无上限、重试间隔 max 10000 vs 后端 60000、最大连接 max 100000 vs 后端

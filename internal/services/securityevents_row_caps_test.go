@@ -12,6 +12,20 @@ import (
 // TestSecurityEventsParseTransaction_clipsTextFields 钉住单行体积契约：URI 与
 // rule_msg 与头/体同门裁剪，超限按 UTF-8 边界截断并追加可观测标记；解析后的
 // 记录整体不超过披露的单行上限（插入与改判 UPDATE 共享该记录）。
+// TestSecurityEventsRowMaxBytes_includesCCEvidenceCap 行帽披露口径必须计入
+// 人机通道 CC 触发证据上限（单一常量）：缺项时「四门全满 + 16KiB 证据」的
+// 满额行实际落库字节会超出披露值 16KiB（157741 vs 141357）。
+func TestSecurityEventsRowMaxBytes_includesCCEvidenceCap(t *testing.T) {
+	if SecurityEventsCCEvidenceCapBytes != 16384 {
+		t.Fatalf("CC 证据摄取上限=%d, want 16384（人机写侧与披露侧单一常量）", SecurityEventsCCEvidenceCapBytes)
+	}
+	// 硬数钉：四门（64KB+64KB+8KB+2KB）+ 3 个截断标记 + 16KiB CC 证据。
+	want := int64(157741)
+	if got := securityEventsRowMaxBytes(); got != want {
+		t.Fatalf("securityEventsRowMaxBytes=%d, want %d（必须计入 %d 字节 CC 证据上限）", got, want, SecurityEventsCCEvidenceCapBytes)
+	}
+}
+
 func TestSecurityEventsParseTransaction_clipsTextFields(t *testing.T) {
 	longURI := "/" + strings.Repeat("a", securityEventsURICap*2)
 	longMsg := strings.Repeat("m", securityEventsRuleMsgCap*3)

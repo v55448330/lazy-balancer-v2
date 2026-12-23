@@ -472,6 +472,12 @@ func validateRuleFeatures(input ruleFeatureInput) error {
 			}
 		}
 		if err := services.ValidateForwardAuthGatewayAddressForWrite(input.ForwardAuthUpstream); err != nil {
+			// 显式端口越界走稳定键（渲染门同判据前置拒绝；越界端口 Caddy 加载
+			// 接受、运行期认证子请求才 502）。
+			var portErr *services.ForwardAuthGatewayPortError
+			if errors.As(err, &portErr) {
+				return newConfigValidationErrorf("rule.forwardAuthGatewayPortInvalid", portErr.Port)
+			}
 			return fmt.Errorf("认证网关地址无效: %w", err)
 		}
 		if input.ForwardAuthURI == "" || !strings.HasPrefix(input.ForwardAuthURI, "/") || strings.ContainsAny(input.ForwardAuthURI, "\r\n") {
@@ -486,8 +492,11 @@ func validateRuleFeatures(input ruleFeatureInput) error {
 				continue
 			}
 			headerCount++
-			if strings.ContainsAny(header, " \t\r\n:") {
-				return fmt.Errorf("认证网关身份头 %q 含非法字符（空白/冒号/换行）", header)
+			// RFC 9110 token 字符集（HTTP 字段名）：/、@、反斜杠、非 ASCII、
+			// 控制字符的头名不是合法头字段——合规网关无法按该名回传，此前
+			// 放行会让「认证后注入身份」静默落空。与渲染门共用 services 单源。
+			if !services.ValidForwardAuthIdentityHeader(header) {
+				return newConfigValidationErrorf("rule.forwardAuthHeaderNameInvalid", header)
 			}
 			if seenHeaders[header] {
 				return fmt.Errorf("认证网关身份头 %q 重复", header)

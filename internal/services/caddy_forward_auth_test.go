@@ -14,6 +14,7 @@ package services
 // force_http1 的 versions 字段）；ntlm=0 行为逐字节不变。
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -523,6 +524,80 @@ func TestBuildHTTPHandleChain_ntlmTransportPlainHTTPUpstreams(t *testing.T) {
 	}
 }
 
+// 显式端口必须落在 1-65535：此前越界端口（:0/:65536）写门与渲染门都放行、
+// Caddy 加载接受，运行期每个认证子请求才 502（invalid start port），症状呈现
+// 为「认证网关不可用」。两门共用本函数同一结论；缺省 80/443 行为不变。
+func TestValidateForwardAuthGatewayAddress_portRangeRejected(t *testing.T) {
+	// 写门口径（渲染门宽容见 baseIsRenderLenient / buildForwardAuthHandler warn）。
+	for _, invalid := range []string{
+		"http://gw.internal:0",
+		"http://gw.internal:65536",
+		"https://gw.internal:70000",
+		"http://gw.internal:99999",
+	} {
+		err := ValidateForwardAuthGatewayAddressForWrite(invalid)
+		var portErr *ForwardAuthGatewayPortError
+		if !errors.As(err, &portErr) {
+			t.Fatalf("write gate must reject %q with ForwardAuthGatewayPortError, got %v", invalid, err)
+		}
+		if portErr.Port == "" {
+			t.Fatalf("port error must carry the offending port: %v", portErr)
+		}
+	}
+	for _, valid := range []string{
+		"http://gw.internal:1",
+		"http://gw.internal:65535",
+		"https://gw.internal:7000",
+		"https://gw.internal",
+		"http://gw.internal",
+	} {
+		if _, _, err := ValidateForwardAuthGatewayAddress(valid); err != nil {
+			t.Fatalf("valid address %q rejected: %v", valid, err)
+		}
+	}
+}
+
+// 身份头名必须是 RFC 9110 token（HTTP 字段名字符集）：含 /、@、反斜杠、非
+// ASCII、控制字符的名称不是合法头名——此前写门与渲染门都放行并逐字发射
+// 占位符，合规网关无法按该名称回传头，认证后身份注入静默落空。合法 tchar
+// 标点（点/加号/波浪线）不得误拒。
+func TestBuildForwardAuthHandler_identityHeaderMustBeHTTPToken(t *testing.T) {
+	for _, invalid := range []string{
+		"Remote/User",
+		"Remote@User",
+		"Remote\\User",
+		"Remote(1)",
+		"Rémote-User",
+		"Remote\xffUser",
+		"Remote User",
+		"Remote:User",
+		"Remote;User",
+		"Remote=User",
+		"Remote?User",
+	} {
+		rule := forwardAuthRule()
+		rule.ForwardAuthCopyHeaders = "Remote-User," + invalid
+		if _, err := buildForwardAuthHandler(rule); err == nil {
+			t.Fatalf("identity header %q must be rejected (not an HTTP token)", invalid)
+		}
+	}
+	for _, valid := range []string{
+		"Remote-User",
+		"X-Auth-Token-1",
+		"X.User.Info",
+		"Remote+Session",
+		"X_Auth_Name",
+		"X-Real~Name",
+		"!Custom#Header",
+	} {
+		rule := forwardAuthRule()
+		rule.ForwardAuthCopyHeaders = valid
+		if _, err := buildForwardAuthHandler(rule); err != nil {
+			t.Fatalf("legal token header %q must be accepted: %v", valid, err)
+		}
+	}
+}
+
 func TestValidateForwardAuthGatewayAddressForWrite_pathQueryRejected(t *testing.T) {
 	for _, valid := range []string{"http://gw.internal:7000", "https://gw.internal", "http://gw.internal:7000/"} {
 		if err := ValidateForwardAuthGatewayAddressForWrite(valid); err != nil {
@@ -537,5 +612,36 @@ func TestValidateForwardAuthGatewayAddressForWrite_pathQueryRejected(t *testing.
 		if err := ValidateForwardAuthGatewayAddressForWrite(invalid); err == nil {
 			t.Fatalf("address %q with path/query/fragment must be rejected（渲染层会静默丢弃）", invalid)
 		}
+	}
+}
+
+// 端口越界只进写门：渲染门保持宽容（库内存量越界行随渲染警告留痕，单规则
+// 运行期 502 仍在，但不得把整份配置生成拖垮——与「渲染层宽容，避免旧数据在
+// 配置生成期整份失败」的文件自述一致）；写门（保存/导入/启用）前置 400。
+func TestValidateForwardAuthGatewayAddress_baseIsRenderLenient(t *testing.T) {
+	for _, outOfRange := range []string{"http://gw.internal:0", "http://gw.internal:65536"} {
+		if _, _, err := ValidateForwardAuthGatewayAddress(outOfRange); err != nil {
+			t.Fatalf("渲染门对越界端口 %q 必须宽容（存量行不得拖垮配置生成），got %v", outOfRange, err)
+		}
+		if err := ValidateForwardAuthGatewayAddressForWrite(outOfRange); err == nil {
+			t.Fatalf("写门对越界端口 %q 必须拒绝", outOfRange)
+		} else {
+			var portErr *ForwardAuthGatewayPortError
+			if !errors.As(err, &portErr) {
+				t.Fatalf("写门拒绝必须携带 ForwardAuthGatewayPortError: %v", err)
+			}
+		}
+	}
+}
+
+func TestBuildForwardAuthHandler_outOfRangePortRendersWithWarn(t *testing.T) {
+	rule := forwardAuthRule()
+	rule.ForwardAuthUpstream = "http://gw.internal:0"
+	handler, err := buildForwardAuthHandler(rule)
+	if err != nil {
+		t.Fatalf("渲染门必须宽容越界端口（存量行形态）: %v", err)
+	}
+	if handler["upstreams"] == nil {
+		t.Fatal("宽容渲染仍须产出 upstreams（运行期由网关拨号失败承载）")
 	}
 }

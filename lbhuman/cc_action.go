@@ -7,7 +7,9 @@ package lbhuman
 //   - reject：429 拒绝（HTML 拦截页由渲染链 errors 路由承载——插件侧直接
 //     429+Retry-After，浏览器拿内置等待/拒绝页，API 拿 JSON）。
 //
-// 等待秒数：cc_queue_wait_sec=0 自动取 CC 窗口（窗口过期自然放行）；
+// 等待秒数：cc_queue_wait_sec 只属于 queue 动作（界面仅在排队动作子参数区
+// 展示该字段），0 自动取 CC 窗口；reject 的 Retry-After 恒取 CC 窗口——
+// queue→reject 切换后的残留值不得泄漏进 reject 响应头。
 // 客户端指数退避（N→2N→4N 封顶 300s）在 queue_widget JS 内实现，服务端
 // 零队列状态——强制力在「仍超限→仍等待页」，退避只是重试风暴防护。
 
@@ -20,11 +22,19 @@ import (
 	"strings"
 )
 
-// queueWaitSec 生效等待秒数：显式值优先，0=自动取 CC 窗口（下限 1s）。
+// queueWaitSec 生效等待秒数（queue 动作专用）：显式值优先，0=自动取 CC 窗口
+// （下限 1s）。
 func (h *HumanHandler) queueWaitSec() int {
 	if h.CCQueueWaitSec > 0 {
 		return h.CCQueueWaitSec
 	}
+	return h.rejectRetryAfter()
+}
+
+// rejectRetryAfter 拒绝动作的 Retry-After 基准：恒取 CC 窗口（窗口过期计数
+// 自然清零，是「何时可重试」的唯一定时基准），不消费 cc_queue_wait_sec；
+// 窗口未配置时下限 1s（Retry-After: 0 等于叫客户端立即重试）。
+func (h *HumanHandler) rejectRetryAfter() int {
 	if h.CCWindowSec > 0 {
 		return h.CCWindowSec
 	}
@@ -66,10 +76,11 @@ func (h *HumanHandler) serveQueueWait(w http.ResponseWriter, r *http.Request, ip
 	_, _ = io.WriteString(w, fmt.Sprintf(queueWaitPage, widget))
 }
 
-// serveRateReject 限流拒绝：429+Retry-After。浏览器文档导航拿内置拒绝页
-// （策略拦截页由渲染链承载；插件侧回退内置页），API 拿 JSON。
+// serveRateReject 限流拒绝：429+Retry-After（恒取 CC 窗口，见 rejectRetryAfter）。
+// 浏览器文档导航拿内置拒绝页（策略拦截页由渲染链承载；插件侧回退内置页），
+// API 拿 JSON。
 func (h *HumanHandler) serveRateReject(w http.ResponseWriter, r *http.Request, ip string) {
-	wait := h.queueWaitSec()
+	wait := h.rejectRetryAfter()
 	if !isIdempotentMethod(r.Method) || wantsJSONRequest(r) {
 		h.serveRateJSON(w, r, ip, wait, "reject")
 		return

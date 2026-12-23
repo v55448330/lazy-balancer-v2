@@ -288,8 +288,9 @@ func TestGetRulesCertInfo_rejects_more_than_200_caddy_ids(t *testing.T) {
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%q, want 400", response.Code, response.Body.String())
 	}
-	if !strings.Contains(response.Body.String(), "invalid_request") || !strings.Contains(response.Body.String(), "200") {
-		t.Fatalf("body=%q, want invalid_request limit message", response.Body.String())
+	if !strings.Contains(response.Body.String(), "cert.ruleCertInfoCaddyIdsTooMany") ||
+		!strings.Contains(response.Body.String(), "caddy_ids 数量不能超过 200") {
+		t.Fatalf("body=%q, want message_key=cert.ruleCertInfoCaddyIdsTooMany 与上限文案（caddy_ids 数量不能超过 200）", response.Body.String())
 	}
 }
 

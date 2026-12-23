@@ -1324,6 +1324,7 @@ import {
 } from '@/utils/responseHeadersPolicy'
 import {
   buildResponseSecurityCSPValue,
+  normalizeLegacyDisabledWebSocketCSPValue,
   defaultResponseSecurityCSPConfig,
   serializeResponseSecurityCSPConfig,
   type ResponseSecurityCSPMode,
@@ -3758,6 +3759,10 @@ async function openDialog(row?: PolicySummary) {
         cc_queue_wait_sec: d.cc_queue_wait_sec ?? 0,
         ...normalizeResponseHeadersPolicy(d),
     }
+    // 存量旧「禁用 WebSocket」CSP 的加载映射（与后端发射点归一同判据）：必须在
+    // wizardSnapshot 之前落到表单——否则子组件挂载归一（或本行后置）都会让
+    // 「未保存更改」误判脏；只读/禁用态同样在快照前收敛，关闭不弹确认。
+    form.value.response_headers_csp_value = normalizeLegacyDisabledWebSocketCSPValue(form.value.response_headers_csp_value)
     ipACLList.value = parseIPList(d.ip_acl_list)
     ipWhitelist.value = parseIPList(d.ip_whitelist)
     ipACLListRefs.value = parseRefIds(d.ip_acl_list_refs)
@@ -4282,13 +4287,25 @@ const handleSave = async () => {
       editingPolicyType.value = createPolicyType.value
     }
     // 商业规则包选择（专业版）：策略行已落库，选择经独立端点整体替换。未获授权或
-    // 选择未变化不提交；失败时对话框保持打开以便重试（策略本体已保存）。
+    // 选择未变化不提交。响应契约（后端单源）：渲染拒绝=400
+    // security.caddyValidationFailedNotSaved（选择未落库不 bump——基线不动，表单保持
+    // 未保存态，重开编辑器仍显示旧选择）；传输失败=退化提交 200
+    // security.savedButCaddyApplyFailed（DB 已落 Caddy 未应用——基线照常更新，最终提示
+    // 用该键词条，不被策略本体成功提示掩盖）。
+    let rulePackDegraded: { message?: string; messageKey?: string } | undefined
     if (rulePackLicensed.value && JSON.stringify(editorRulePackSelections()) !== savedRulePackSelections) {
       try {
-        await request.put(`/security/policies/${editingId.value}/rule-packs`, { rule_pack_refs: editorRulePackSelections() })
+        const rulePackRes: APIResponse<{ message?: string; messageKey?: string }> = await request.put(`/security/policies/${editingId.value}/rule-packs`, { rule_pack_refs: editorRulePackSelections() })
         savedRulePackSelections = JSON.stringify(editorRulePackSelections())
-      } catch {
-        toast.warning(t('app.security.policies.msg.rulePackSaveFailed'))
+        if (rulePackRes.messageKey === 'security.savedButCaddyApplyFailed') {
+          rulePackDegraded = { message: rulePackRes.message, messageKey: rulePackRes.messageKey }
+        }
+      } catch (error) {
+        // 渲染拒绝 400：该键文案已由全局拦截器按界面语言 toast（词条走 apiMessages
+        // 映射），这里不再叠固定措辞；其余失败（网络等）回落既有措辞。
+        if (!(error instanceof ApiRequestError && error.messageKey === 'security.caddyValidationFailedNotSaved')) {
+          toast.warning(t('app.security.policies.msg.rulePackSaveFailed'))
+        }
         return
       }
     }
@@ -4385,9 +4402,10 @@ const handleSave = async () => {
       toast.warning(t('app.security.policies.msg.orderSkipped', { notes: skippedOrderNotes.join(t('app.security.policies.common.sepSemi')) }))
     }
     // 保存结果单条呈现：服务端 message 与退化语义键原样保留（语言无关判定）。
+    // 规则包选择退化提交时最终提示取该退化信封（策略本体已成功，不掩盖退化）。
     showSaveResult(
-      { message: saveRes?.message || t('app.security.policies.common.saveSuccess'), messageKey: saveRes?.messageKey },
-      t('app.security.policies.common.saveSuccess'),
+      rulePackDegraded ?? { message: saveRes?.message || t('app.security.policies.common.saveSuccess'), messageKey: saveRes?.messageKey },
+      rulePackDegraded ? '' : t('app.security.policies.common.saveSuccess'),
     )
     // bind/执行序的退化 200 也需可见（有退化才弹，无退化不重复 toast）；
     // 汇总全部分片而非末片，判定走语言无关单源。

@@ -139,10 +139,15 @@ func TestGetSecurityOverview_aggregateIterationFailureReturns500(t *testing.T) {
 // securityRowsErrConnector：按语句路由的假库——让批量绑定/拆分迁移的前置
 // 查询成功返回既定行，仅 security_policy_bindings 的迭代「语句成功、迭代即
 // 报错」，用于钉住「迭代失败必须显式 500、不得以零绑定继续」。
-type securityRowsErrConnector struct{}
+type securityRowsErrConnector struct {
+	// bindingNextCalls 非 nil 时记录绑定迭代注入点的 Next 消费次数：钉测必须
+	// 断言注入点被真正执行过——夹具行错位使策略 Scan 提前失败时，迭代注入
+	// 从未到达，同一 500 会让用例假绿。
+	bindingNextCalls *int
+}
 
-func (securityRowsErrConnector) Connect(context.Context) (driver.Conn, error) {
-	return securityRowsErrConn{}, nil
+func (c securityRowsErrConnector) Connect(context.Context) (driver.Conn, error) {
+	return securityRowsErrConn{bindingNextCalls: c.bindingNextCalls}, nil
 }
 
 func (securityRowsErrConnector) Driver() driver.Driver { return securityRowsErrDriver{} }
@@ -151,7 +156,7 @@ type securityRowsErrDriver struct{}
 
 func (securityRowsErrDriver) Open(string) (driver.Conn, error) { return securityRowsErrConn{}, nil }
 
-type securityRowsErrConn struct{}
+type securityRowsErrConn struct{ bindingNextCalls *int }
 
 func (securityRowsErrConn) Prepare(string) (driver.Stmt, error) {
 	return nil, errors.New("unexpected prepare")
@@ -165,7 +170,7 @@ func (securityRowsErrConn) ExecContext(_ context.Context, _ string, _ []driver.N
 	return rowsErrNoOpResult{}, nil
 }
 
-func (securityRowsErrConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
+func (connRefs securityRowsErrConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
 	switch {
 	case strings.Contains(query, "SELECT COUNT(*), COALESCE(MAX(protocol)"):
 		return &rowsErrFixedRows{cols: []string{"c", "p"}, rows: [][]driver.Value{{int64(1), "http"}}}, nil
@@ -179,7 +184,7 @@ func (securityRowsErrConn) QueryContext(_ context.Context, query string, _ []dri
 			"[]", "[]", "[]", int64(0), int64(0), int64(1), int64(0), "", "",
 			"[]", "off", int64(0), "[]", int64(0), int64(0), "[]", "[]", "mixed", int64(0),
 			"off", "slider", int64(30), "[]",
-			int64(0), int64(40), int64(10), int64(70), int64(0), int64(5), "challenge", int64(0), "auto",
+			int64(0), int64(40), int64(10), int64(70), int64(30), int64(9), int64(0), int64(5), "challenge", int64(0), "auto",
 			"off", "off", "off", int64(0), int64(0), int64(0), "off", "", "custom", "{}",
 		}}}, nil
 	case strings.Contains(query, "FROM security_policies WHERE name=? AND policy_type=?"):
@@ -189,7 +194,7 @@ func (securityRowsErrConn) QueryContext(_ context.Context, query string, _ []dri
 		// 全局策略数量门：0 条 → 不触上限。
 		return &rowsErrFixedRows{cols: []string{"c"}, rows: [][]driver.Value{{int64(0)}}}, nil
 	case strings.Contains(query, "FROM security_policy_bindings"):
-		return rowsErrFailingRows{cols: []string{"x"}}, nil
+		return &rowsErrFailingRows{cols: []string{"x"}, nextCalls: connRefs.bindingNextCalls}, nil
 	default:
 		return nil, fmt.Errorf("unexpected query: %s", query)
 	}
@@ -264,12 +269,19 @@ func (r *rowsErrFixedRows) Next(dest []driver.Value) error {
 	return nil
 }
 
-type rowsErrFailingRows struct{ cols []string }
+type rowsErrFailingRows struct {
+	cols []string
+	// nextCalls 非 nil 时统计 Next 被消费的次数（注入点到达哨兵）。
+	nextCalls *int
+}
 
-func (r rowsErrFailingRows) Columns() []string { return r.cols }
-func (r rowsErrFailingRows) Close() error      { return nil }
+func (r *rowsErrFailingRows) Columns() []string { return r.cols }
+func (r *rowsErrFailingRows) Close() error      { return nil }
 
-func (r rowsErrFailingRows) Next([]driver.Value) error {
+func (r *rowsErrFailingRows) Next([]driver.Value) error {
+	if r.nextCalls != nil {
+		*r.nextCalls++
+	}
 	return errors.New("注入的策略绑定迭代失败")
 }
 
@@ -337,7 +349,8 @@ func TestSplitSecurityPolicy_emptyFeaturesRejectsBeforeAnyQuery(t *testing.T) {
 // 全量重映射并删除原策略，静默丢防护绑定。
 func TestSplitSecurityPolicy_ruleIterationFailureReturns500(t *testing.T) {
 	handler, _ := newStageBatchTestHandlers(t)
-	broken := sql.OpenDB(securityRowsErrConnector{})
+	bindingNextCalls := 0
+	broken := sql.OpenDB(securityRowsErrConnector{bindingNextCalls: &bindingNextCalls})
 	t.Cleanup(func() { _ = broken.Close() })
 	orig := db.DB
 	db.DB = broken
@@ -357,5 +370,10 @@ func TestSplitSecurityPolicy_ruleIterationFailureReturns500(t *testing.T) {
 	// 错误原文由 serverErrMsg 落日志。
 	if strings.Contains(recorder.Body.String(), "注入的策略绑定迭代失败") {
 		t.Fatalf("body=%s, 不得向调用方回传存储层错误原文", recorder.Body.String())
+	}
+	// 注入点到达哨兵：夹具行错位（列 55 / 值 53）会让策略行 Scan 提前失败、
+	// 迭代注入从未执行，同一 500 判据下本用例假绿——必须断言 Next 被消费。
+	if bindingNextCalls == 0 {
+		t.Fatalf("绑定迭代注入点未被消费（next=%d）：夹具行错位会让本用例在策略 Scan 阶段就以 500 假绿", bindingNextCalls)
 	}
 }

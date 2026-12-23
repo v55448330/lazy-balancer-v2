@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"sync"
 
@@ -238,6 +239,20 @@ func humanChallengeFallbackPage(ctx *securityPolicyContext, policies []*models.S
 func buildHumanHandler(ruleCaddyID string, policies []*models.SecurityPolicy, challengePage ...string) map[string]interface{} {
 	mode, typ, ttl, exemptPaths := humanPolicyMerged(policies)
 	if mode == "off" {
+		// cc_detect_enabled=true 而 human_verify_mode=off（仅 API/MCP/导入可造；
+		// 界面归一恒成对）时 CC 检测运行在 lb_human 内、无载体即静默失效，而
+		// 模拟面板与处理流程仍按 cc_detect_enabled 显示 CC 阶段——渲染侧 warn
+		// 留痕（点名规则与策略；60s 限流与同族渲染守卫一致），不无声吞掉
+		// 「面板宣称与引擎产物分叉」的形态。lb_human 仍不发射（human off 语义
+		// 不变；面板口径由模拟/流程展示侧同门收敛）。
+		for _, p := range policies {
+			if p == nil || !p.CCDetectEnabled {
+				continue
+			}
+			if msg := fmt.Sprintf("人机验证：规则 %s 的策略 %q（#%d）cc_detect_enabled=true 而 human_verify_mode=off——CC 检测无 lb_human 载体，CC 防护静默失效", ruleCaddyID, p.Name, p.ID); auditFailureShouldLog(msg) {
+				Logf("warn", "%s", msg)
+			}
+		}
 		return nil
 	}
 	secret := getHumanSecret()

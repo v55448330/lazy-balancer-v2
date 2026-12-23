@@ -58,11 +58,22 @@ func PolicyTypeFeatures(p *SecurityPolicy) PolicyFeatureSet {
 	fs.G1 = (p.IPACLEnabled && (jsonListNonEmpty([]byte(p.IPACLList)) || jsonListNonEmpty([]byte(p.IPACLListRefs)))) ||
 		jsonListNonEmpty(p.IPBlacklist) ||
 		(p.GeoIPMode != "" && p.GeoIPMode != "off" && jsonListNonEmpty(p.GeoIPCountries))
-	// G2 = 阶段 2 能力（CC 防护）：人机验证开启或 CC 检测启用（配额限流已下线）。
-	fs.G2 = (p.HumanVerifyMode != "" && p.HumanVerifyMode != "off") || p.CCDetectEnabled
+	// G2 = 阶段 2 能力（CC 防护）：与渲染载体同门（CCDetectCarrierOn）——
+	// 人机验证开启即载体在场；cc_detect_enabled=true 而 human_verify_mode=off
+	// 的矛盾形态无 lb_human 载体、渲染层静默失效，不得构成阶段 2 能力。
+	fs.G2 = CCDetectCarrierOn(p)
 	fs.G3 = p.Mode == "blocking" || p.Mode == "detection" || p.Mode == "custom_only" || CustomRulesRefCount(p.CustomRules) > 0
 	fs.GResponse = p.ResponseHeaderPolicyValues().HasNonDefault()
 	return fs
+}
+
+// CCDetectCarrierOn 判定 CC 检测是否有运行时载体（单源）：lb_human 只在
+// human_verify_mode 非 off 时发射（services buildHumanHandler 同门），
+// cc_detect_enabled=true 而 human_verify_mode=off 的矛盾形态（仅 API/导入/
+// 带外可造；表单与写侧已归一成对）在渲染层静默失效——G2 特征、类型推断、
+// 测试面板摘要位等消费面必须经本判据，不得以孤立的 cc 位宣称「CC 防护」。
+func CCDetectCarrierOn(p *SecurityPolicy) bool {
+	return p.HumanVerifyMode != "" && p.HumanVerifyMode != "off"
 }
 
 // CustomRulesRefCount 返回策略的自定义规则引用条目数（不看启用态与发射
@@ -88,8 +99,7 @@ func InferPolicyType(p *SecurityPolicy) string {
 		return PolicyTypeStage3
 	}
 	fs := PolicyTypeFeatures(p)
-	humanOn := p.HumanVerifyMode != "" && p.HumanVerifyMode != "off"
-	ccStage := humanOn || p.CCDetectEnabled
+	ccStage := CCDetectCarrierOn(p)
 	// 全关的响应策略仍是显式响应策略；零请求特征不得把它重推断成空 WAF。
 	if p.PolicyType == PolicyTypeResponseHeaders && !(fs.G0 || fs.G1 || ccStage || fs.G3) {
 		return PolicyTypeResponseHeaders

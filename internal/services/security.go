@@ -302,11 +302,18 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	if ruleCaddyID == "" {
 		return "", fmt.Errorf("u-trust12 引擎投影缺少规则身份（ruleCaddyID 为空）——id:12 逐规则渲染，scope 必须编入规则身份（历史 HP-1）")
 	}
-	// 商业规则包的指令行在写任何字节之前取齐：授权能力报错时整条策略渲染失败，
-	// 不留下半份指令。
-	rulePackLines, err := policyRulePackIncludeLines(p.ID, p.Name, store)
-	if err != nil {
-		return "", err
+	// crsActive 先于规则包求值：规则包指令行的唯一消费点在 blocking/detection
+	// 段末（下方），off/custom_only 不消费规则包——商业规则包（授权能力）故障
+	// 不得连坐阻断与它无关的模式渲染/保存；blocking/detection 仍 fail-visible
+	// （报错即整条策略渲染失败，不留下半份指令）。
+	crsActive := p.Mode == "blocking" || p.Mode == "detection"
+	var rulePackLines []string
+	if crsActive {
+		lines, linesErr := policyRulePackIncludeLines(p.ID, p.Name, store)
+		if linesErr != nil {
+			return "", linesErr
+		}
+		rulePackLines = lines
 	}
 	// 渲染守卫（带外直写/旧快照残留）：mode 非四态枚举时下方 switch 静默落入
 	// 「仅 IP 控制/空串」分支——blocking 宣称与实际零 WAF 发射漂移。写侧/导入
@@ -383,7 +390,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	//   detection:CRS 检测不拦,自定义 deny 仍拦(下方 DetectionOnly 切换只作用于
 	//             CRS——切换在自定义规则之后、CRS Include 之前发出);
 	//   blocking:CRS 拦截,自定义规则按规则内动作执行。
-	crsActive := p.Mode == "blocking" || p.Mode == "detection"
+	// （crsActive 已在函数头规则包求值门前按同一表达式计算——单一出处。）
 	customActive := p.Mode == "custom_only" || crsActive
 	switch {
 	case crsActive:

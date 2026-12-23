@@ -751,8 +751,11 @@ export const buildStageModel = (
     // 阶段 2 · CC 防护（2026-11-12 用户裁定）：只有阶段 2 策略（或携带 CC/人机
     // 能力的混合策略）进入本组；阶段 3 策略即便配了拦截页也不得串场。
     const humanOn = !!policy?.human_verify_mode && policy.human_verify_mode !== 'off'
-    const s2Capable = !!policy
-      && (inferPolicyType(policy) === 'stage2' || humanOn || policy.cc_detect_enabled === true)
+    // CC 阶段组与渲染载体同门：lb_human 只在 human_verify_mode 非 off 时发射，
+    // cc_detect_enabled=true 而 human_verify_mode=off 的组合没有 CC 载体，
+    // 处理流程不得再为该组合画 CC 阶段组（与模拟面板 siteTestNotSimulated 同门）。
+    // humanOn 本身即载体门：孤立的 cc_detect_enabled 不得作为独立成立条件。
+    const s2Capable = !!policy && (inferPolicyType(policy) === 'stage2' || humanOn)
     if (s2Capable) {
       const s2rows: StageRow[] = []
       if (policy?.human_verify_mode && policy.human_verify_mode !== 'off') {

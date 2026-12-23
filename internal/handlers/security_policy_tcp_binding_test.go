@@ -185,26 +185,49 @@ func policyTCPBindingsDropped(t *testing.T, body []byte) float64 {
 	return v
 }
 
-// 启用 CC 防护=同一收口：零特征空壳策略可绑 TCP，随后打开 CC 检测即携带 L4 不支持
-// 的能力。
-func TestUpdateSecurityPolicy_prunesTCPBindingsOnCCEnable(t *testing.T) {
+// 启用 CC 防护=同一收口，且以渲染载体为门（human_verify_mode 非 off 才有
+// lb_human）：带载体打开 CC 检测=携带 L4 不支持的能力，绑定裁剪+审计留痕；
+// 无载体形态（human off）写侧归一 cc=off——策略实际仍是零特征，绑定保留、
+// 零裁剪（孤立 cc 位不再宣称 CC 防护）。
+func TestUpdateSecurityPolicy_prunesTCPBindingsOnCarrierCCEnable(t *testing.T) {
 	h, _, _ := newAuditRuleHandlers(t, 0)
 	router := securityPolicyShapeRouter(h)
 	seedTCPRuleForExplicitInput(t, "lb_pol_cc", 19134, true, "weighted_round_robin", "")
 	shell := createTestPolicy(t, router, map[string]any{"name": "pol-cc", "policy_type": "stage3", "mode": "off", "enabled": true})
 	bindPolicyForShapeTest(t, router, shell, "lb_pol_cc")
 
-	// When 打开 CC 检测
+	// When 无载体形态打开 CC 检测（终态 human=off）
 	rec := putJSON(t, router, "/security/policies/"+strconv.Itoa(shell), map[string]any{"cc_detect_enabled": true})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("cc enable PUT: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("carrier-less cc PUT: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// Then
-	if bound := queryBoundPolicyIDs(t, "lb_pol_cc"); len(bound) != 0 {
-		t.Fatalf("TCP 规则绑定=%v, want 空（策略已启用 CC 防护）", bound)
+	// Then：cc 被归一为 off，绑定保留、零裁剪
+	if bound := queryBoundPolicyIDs(t, "lb_pol_cc"); len(bound) != 1 {
+		t.Fatalf("TCP 规则绑定=%v, want 1（无载体形态不构成 CC 能力，绑定不得裁剪）", bound)
 	}
-	if got := policyTCPBindingsDropped(t, rec.Body.Bytes()); got != 1 {
+	if got := policyTCPBindingsDropped(t, rec.Body.Bytes()); got != 0 {
+		t.Fatalf("无载体形态响应 data.tcp_bindings_dropped=%v, want 0", got)
+	}
+	var ccEnabled int
+	if err := db.DB.QueryRow(`SELECT cc_detect_enabled FROM security_policies WHERE id=?`, shell).Scan(&ccEnabled); err != nil {
+		t.Fatal(err)
+	}
+	if ccEnabled != 0 {
+		t.Fatalf("无载体形态 cc_detect_enabled=%d, want 0（写侧归一为一致形态）", ccEnabled)
+	}
+
+	// When 带载体打开 CC 检测（human=force + cc=true）
+	recarrier := putJSON(t, router, "/security/policies/"+strconv.Itoa(shell), map[string]any{"cc_detect_enabled": true, "human_verify_mode": "force"})
+	if recarrier.Code != http.StatusOK {
+		t.Fatalf("carrier cc PUT: %d %s", recarrier.Code, recarrier.Body.String())
+	}
+
+	// Then：构成 L4 不支持能力，绑定裁剪 + 审计留痕
+	if bound := queryBoundPolicyIDs(t, "lb_pol_cc"); len(bound) != 0 {
+		t.Fatalf("TCP 规则绑定=%v, want 空（策略已启用带载体的 CC 防护）", bound)
+	}
+	if got := policyTCPBindingsDropped(t, recarrier.Body.Bytes()); got != 1 {
 		t.Fatalf("响应 data.tcp_bindings_dropped=%v, want 1", got)
 	}
 	waitPolicyAuditDetailContaining(t, "更新", "安全策略", "已解除 1 条")

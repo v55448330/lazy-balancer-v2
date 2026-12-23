@@ -1161,3 +1161,27 @@ func TestSimulateRuleSecurity_textOperatorTrimsPatternLikeEngine(t *testing.T) {
 		}
 	}
 }
+
+// 模拟面板「将下发」与线上一致：CSP 值里的主机占位符按示例请求 Host 展开
+// （{http.request.hostport}=Host 原值含非默认端口，与引擎 headers 处理器同语义），
+// 不把占位符原文展示给用户。
+func TestSiteTestManagedResponseHeaders_expandsLiveHostPlaceholders(t *testing.T) {
+	p := &models.SecurityPolicy{PolicyType: models.PolicyTypeResponseHeaders, Enabled: true,
+		ResponseHeadersXContentTypeOptions: "nosniff",
+		ResponseHeadersCSPMode:             "enforce",
+		ResponseHeadersCSPValue:            "connect-src https://{http.request.hostport} http://{http.request.hostport}"}
+	out := siteTestManagedResponseHeaders(p, "example.test:8443")
+	for _, header := range out {
+		if header.Name == "Content-Security-Policy" {
+			if strings.Contains(header.Value, "{") {
+				t.Fatalf("模拟面板不得展示占位符原文: %q", header.Value)
+			}
+			if header.Value != "connect-src https://example.test:8443 http://example.test:8443" {
+				t.Fatalf("CSP=%q, want 按示例 Host 展开后的值", header.Value)
+			}
+			if header.Status != SiteTestStatusWillSet {
+				t.Fatalf("status=%q, want will_set", header.Status)
+			}
+		}
+	}
+}

@@ -611,6 +611,7 @@ import LogStorageBar from '@/components/LogStorageBar.vue'
 import TriggerDetailDialog from '@/components/events/TriggerDetailDialog.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import { formatDurationUs, isWafDurationFamily, triggerStageFamily } from '@/utils/securityStages'
+import { hasOwn } from '@/utils/hasOwn'
 import { TRIGGERED_CATEGORIES, serializeTriggeredFilter } from '@/utils/triggeredFilter'
 import { ANOMALY_SCORE_HIGH, ANOMALY_SCORE_MID } from '@/utils/severityScale'
 import { DEEP_LINK_PARAMS, pageUrl, parseSecurityEventsDeepLink } from '@/utils/deepLink'
@@ -1126,7 +1127,9 @@ const TRIGGER_TYPE_KEYS: Record<string, string> = {
 }
 const triggerTypeLabel = (raw?: string): string => {
   if (!raw) return '—'
-  const k = TRIGGER_TYPE_KEYS[raw]
+  // trigger_type 是库值（外部字符串键）：裸下标命中原型链会返回函数并绕过回落，
+  // 与本文件「未登记值回落原文」的注释契约冲突——hasOwn 守卫与全站词表扫描同判据。
+  const k = hasOwn(TRIGGER_TYPE_KEYS, raw) ? TRIGGER_TYPE_KEYS[raw] : undefined
   return k ? t(`app.security.events.triggerType.${k}`) : raw
 }
 

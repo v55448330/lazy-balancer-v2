@@ -148,6 +148,38 @@ test('接线：策略保存成功后经独立端点整体替换；失败时对�
   assert.ok(close > rulePackPut, '关闭对话框在规则包替换之后')
 })
 
+// 响应契约接线（后端单源：渲染拒绝=400 security.caddyValidationFailedNotSaved 选择未
+// 落库；传输失败=退化提交 200 security.savedButCaddyApplyFailed DB 已落 Caddy 未应用）：
+//   ① 400 分支只对该键静默（拦截器已按界面语言 toast 键文案）并 return——基线
+//      （savedRulePackSelections）不得更新，表单保持未保存态；
+//   ② 退化 200 更新基线（重开不再重发）并把退化信封透传到最终 showSaveResult——
+//      最终提示取 security.savedButCaddyApplyFailed 词条，不被策略本体成功提示掩盖；
+//   ③ 全流程不再读取 config_reloaded（成功响应已不再携带该键）。
+// 判别自检：旧实现 catch 无条件 toast 固定措辞、退化 200 无差别更新基线且最终
+// 提示取策略本体结果——以下断言对旧代码逐条判红。
+test('接线：规则包保存响应契约——渲染拒绝保持未保存态，退化提交更新基线并透传退化提示', () => {
+  const src = view()
+  const rulePackPut = src.indexOf('request.put(`/security/policies/${editingId.value}/rule-packs`, { rule_pack_refs: editorRulePackSelections() })')
+  const bindings = src.indexOf('/bindings/bulk`', rulePackPut)
+  const branch = src.slice(src.lastIndexOf('let rulePackDegraded', rulePackPut), bindings)
+  assert.match(branch, /rulePackRes\.messageKey === 'security.savedButCaddyApplyFailed'/, '退化 200 必须按 messageKey 识别')
+  assert.ok(branch.indexOf('savedRulePackSelections = JSON.stringify(editorRulePackSelections())') > branch.indexOf('rulePackRes'), '退化/成功两态都更新基线（重开不重发）')
+  assert.match(branch, /error\.messageKey === 'security.caddyValidationFailedNotSaved'/, '渲染拒绝键必须被显式判别')
+  assert.ok(branch.indexOf("error.messageKey === 'security.caddyValidationFailedNotSaved'") < branch.indexOf("toast.warning(t('app.security.policies.msg.rulePackSaveFailed'))"), '渲染拒绝不得叠固定措辞（拦截器已按键 toast）')
+  assert.ok(branch.includes('return') && branch.indexOf('return') > branch.indexOf('security.caddyValidationFailedNotSaved'), '渲染拒绝即中止（不更新基线、不走到绑定）')
+  const tail = src.slice(src.indexOf('showSaveResult(', bindings))
+  assert.match(tail, /rulePackDegraded \?\? \{ message: saveRes\?\.message/, '最终提示在退化时取规则包退化信封')
+  assert.match(tail, /rulePackDegraded \? '' : t\('app\.security\.policies\.common\.saveSuccess'\)/, '退化时不得回落成功文案')
+  assert.doesNotMatch(src, /config_reloaded/, '成功响应已不携带 config_reloaded，前端不得读取')
+  // 词条成对在场（apiMessages 映射两侧由生成器与 en json 维护）。
+  const zhApi = code('src/i18n/apiMessages.ts')
+  const enApi = code('src/locales/apiMessages.en.json')
+  for (const key of ['security.caddyValidationFailedNotSaved', 'security.savedButCaddyApplyFailed']) {
+    assert.ok(zhApi.includes(`"${key}"`), `zh apiMessages 缺 ${key}`)
+    assert.ok(enApi.includes(`"${key}"`), `en apiMessages 缺 ${key}`)
+  }
+})
+
 test('接线：打开编辑从详情的 rule_pack_refs 初始化，复位表单时清空', () => {
   const src = view()
   assert.ok(src.includes('initRulePackEditor(d.rule_pack_refs ?? [])'), '编辑态由详情回带初始化')

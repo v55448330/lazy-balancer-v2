@@ -36,6 +36,7 @@ var productionInjectionSeams = map[string]string{
 	"caddyMetricsSnapshotDoBeforeForTest":       "面板指标抓取在请求发出前注入观测/失败",
 	"threatRuleNamePointQueriesForTest":         "威胁大屏按 id 点查计数（只增观测）",
 	"toastSummaryBetweenMaxAndAggregateForTest": "toast 聚合区间注入并发切换",
+	"securityTestPolicyGapForTest":              "安全策略测试解析与装配两读间隙注入删除",
 	"securityOverviewMutatedRebuildHookForTest": "安全总览脏标志重建注入并发置位窗口（generation CAS 回归）",
 	// *Hook 族（测试专用钩子，无 ForTest 后缀）：生产读取后按 nil 判定
 	// 是否跳过，故只能留在产品文件——同样必须逐条登记。
