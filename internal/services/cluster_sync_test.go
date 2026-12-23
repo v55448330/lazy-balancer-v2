@@ -1834,6 +1834,13 @@ func TestSyncService_run_clampsInvalidSyncInterval(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := NewSyncService(database, &config.Config{DataDir: t.TempDir()}, NewCaddyService(caddy.URL))
+	// 钉住时钟远离统计上报日槽（00:05）：等待收口取「既定等待与到槽点」的
+	// 更小值，挂钟贴近槽点时本用例会随真实时间缩窄——断言必须与时刻无关。
+	if _, err := ConfigureLocation("UTC"); err != nil {
+		t.Fatal(err)
+	}
+	clock := &fakeClock{now: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}
+	service.nodeStatsNow = clock.Now
 	delays := make(chan time.Duration, 4)
 	service.waitRunDelay = func(_ context.Context, d time.Duration) bool {
 		delays <- d
@@ -1874,6 +1881,12 @@ func TestSyncService_run_clampsSubMinimumSyncInterval(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := NewSyncService(database, &config.Config{DataDir: t.TempDir()}, NewCaddyService(caddy.URL))
+	// 同口径钉钟：距日槽远，收口不影响既定 60s（见上一用例注释）。
+	if _, err := ConfigureLocation("UTC"); err != nil {
+		t.Fatal(err)
+	}
+	clock := &fakeClock{now: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}
+	service.nodeStatsNow = clock.Now
 	delays := make(chan time.Duration, 4)
 	service.waitRunDelay = func(_ context.Context, d time.Duration) bool {
 		delays <- d

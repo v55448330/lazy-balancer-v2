@@ -677,5 +677,8 @@ func init() {
 	Register("backup.importInProgressUpdateThreatLibSettings", "配置导入进行中，暂不能修改威胁情报库设置")
 	Register("backup.importInProgressUpdateRuleLibAutoUpdate", "配置导入进行中，暂不能修改规则库自动更新设置")
 	Register("backup.importInProgressUpdateIPLibraryAutoUpdate", "配置导入进行中，暂不能修改 IP 地址库自动更新设置")
+	// 集群同步授权修订号回退冲突（从节点保留较新授权、其余节照常同步）的
+	// last_sync_error 警示文案：告知原因、影响与两条解除路径。
+	Register("cluster.licenseRevisionAhead", "主节点下发的授权修订号低于本节点当前授权（常见于主节点从旧备份恢复）：本节点已保留较新授权，其余配置照常同步。处理办法：在主节点导入最新授权，或在本节点导入与主节点一致的授权。")
 
 }

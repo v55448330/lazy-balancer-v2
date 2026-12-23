@@ -23,6 +23,23 @@ const CommunitySlaveNodeLimit = 1
 // 错误文本保持稳定，避免把既有 API 错误映射改坏。
 var ErrNotSupported = errors.New("license activation is not available in this build")
 
+// LicenseRevisionStaleError 集群同步授权修订号回退冲突：待应用声明的
+// license_revision 低于本节点在位记录（签名有效、同一 license key）。
+// 类型在主仓声明，Pro 叠加层的哨兵 ErrLicenseRevisionStale 是本类型的值——
+// 主仓不能 import Pro 包，集群同步按 errors.As 类型识别冲突（禁止按错误
+// 文案子串分类），保留本节点较新授权并继续应用其余节。
+type LicenseRevisionStaleError struct{}
+
+func (e *LicenseRevisionStaleError) Error() string {
+	return "授权修订号低于当前记录：拒绝旧授权降级"
+}
+
+// IsLicenseRevisionStale 报告 err 链上是否存在授权修订号回退冲突。
+func IsLicenseRevisionStale(err error) bool {
+	var stale *LicenseRevisionStaleError
+	return errors.As(err, &stale)
+}
+
 // 授权声明可携带的特性标识，与签发侧的清单逐一对应。
 const (
 	FeatureUnlimitedNodes = "unlimited_nodes"

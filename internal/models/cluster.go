@@ -327,6 +327,10 @@ const (
 	SyncErrorCodeValidationFailed SyncErrorCode = "validation_failed"
 	SyncErrorCodeApplyFailed      SyncErrorCode = "apply_failed"
 	SyncErrorCodeTransportError   SyncErrorCode = "transport_error"
+	// LicenseRevisionConflict 主节点下发的授权修订号低于从节点在位授权
+	// （主节点从旧备份恢复的典型形态）：快照其余节照常应用，冲突以独立
+	// 警示码上表面 last_sync_error，不作为同步失败中止。
+	SyncErrorCodeLicenseRevisionConflict SyncErrorCode = "license_revision_conflict"
 )
 
 type ClusterHealth struct {
@@ -377,7 +381,7 @@ type ClusterReport struct {
 	Health        ClusterHealth `json:"health"`
 	LastSyncAt    string        `json:"last_sync_at"`
 	LastSyncError string        `json:"last_sync_error"`
-	SyncErrorCode SyncErrorCode `json:"sync_error_code,omitempty" binding:"omitempty,oneof=schema_too_new schema_too_old signature_invalid pin_mismatch validation_failed apply_failed transport_error"`
+	SyncErrorCode SyncErrorCode `json:"sync_error_code,omitempty" binding:"omitempty,oneof=schema_too_new schema_too_old signature_invalid pin_mismatch validation_failed apply_failed transport_error license_revision_conflict"`
 	// SectionHashes 携带从节点 cluster_applied_sections 的已应用节哈希（本地
 	// 当前已落库口径），供主节点聚合 per-section 同步状态。旧版本从节点不上
 	// 报（nil，omitempty 省略字段），主节点据此展示「旧版本从节点」占位。

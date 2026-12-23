@@ -172,6 +172,18 @@ type SyncService struct {
 	// 每 10 轮），防止 Caddy /load 持续故障时每同步周期全量重拉+全表重写+
 	// 强制重载+2 条审计记录的次生负载（间隔下限实为 10s，非 60s）。
 	reloadRepullFailures atomic.Int32
+	// 从节点统计上报子步骤（cluster-sync 循环内）的状态与测试注入口。
+	// nodeStatsNow 供循环测试注入口钟（生产恒 nil → time.Now）；
+	// nodeStatsReportedDate 是最近一次成功上报的日期键（配置时区）：
+	// 仅 run 循环 goroutine 读写，进程重启即失忆——同日重发无害
+	// （主端按 (date,node) upsert），与「单飞单次」共同保证每日恰一次。
+	nodeStatsNow          func() time.Time
+	nodeStatsReportedDate string
+	// licenseRevisionConflict 从节点「授权修订号高于主节点下发」冲突的在途
+	// 标记：写侧在 applySnapshot（Pull 的 pullMu 临界区），读侧含 run 循环
+	// 周期末与 Pull defer 两个无 pullMu 通道——与 wafRepullFailures 同款
+	// atomic 口径。置位由 applySnapshot 按本轮授权步结果单写。
+	licenseRevisionConflict atomic.Bool
 	// wakePending 记录「已请求唤醒但尚未进入等待」的事件。
 	// 仅靠 close+replacement 的 wakeCh 只能唤醒此刻已 select 在该通道上的
 	// 等待者：Wake 若落在 run 的 Pull/Report 收尾期间（下次 waitDelay 尚未
@@ -1744,6 +1756,12 @@ func (s *SyncService) recordSyncError(ctx context.Context, pullErr, reportErr er
 		if s.syncPostCommitFailureMarkerPresent(ctx) {
 			return
 		}
+		// 授权修订号回退冲突在途期间同样不清空：告警必须保持到「首个无冲突
+		// 的应用周期」——清除由 applySnapshot 事务内 last_sync_error='' 承担
+		// （无冲突应用时写入），304 稳态轮不得抹掉。
+		if s.licenseRevisionConflict.Load() {
+			return
+		}
 		// 安全数据/爬虫运行快照持续失败期间（达到连续失败阈值）：
 		// 不清空 last_sync_error，保持专项失败消息在节点页面可见。
 		if s.wafRepullPersistentlyFailed() || s.crawlerSnapshotPersistentlyFailed() {
@@ -2022,6 +2040,9 @@ func (s *SyncService) run(ctx context.Context) {
 				return
 			}
 		} else {
+			// 从节点统计上报子步骤（每日一报）：先于本轮拉取评估——长快照
+			// 拉取不得吞掉当日报槽宽限窗；失败处理见 reportNodeStatsIfDue。
+			s.reportNodeStatsIfDue(ctx)
 			// 304「配置无变化」是稳态事件，不留审计（曾按周期刷屏，移除）；
 			// 有意义的状态跃迁（漂移自愈、失败）仍在各自路径留痕。
 			pullRes, pullErr := s.Pull(ctx)
@@ -2098,6 +2119,12 @@ func (s *SyncService) run(ctx context.Context) {
 				delay = configured
 			}
 		}
+		// 统计上报子步骤的等待收口：下一上报槽更近时把本轮等待压到槽点前
+		// （长 sync_interval 下循环仍按日槽醒来）；宽限窗内失败按短重试等待
+		// 重投。注册轮询与失败退避的更短等待不受影响（只取更小值）。
+		if capDelay := s.nodeStatsWaitCap(s.nodeStatsNowTime()); capDelay > 0 && capDelay < delay {
+			delay = capDelay
+		}
 		if !waitDelay(ctx, delay) {
 			return
 		}
@@ -2108,6 +2135,86 @@ func (s *SyncService) run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// nodeStatsSyncRetryDelay 统计上报子步骤在槽宽限窗内的重试等待：窗内失败后
+// 尽快重投；窗口关闭（nodeStatsSlotAt 返回次日槽）后自然停止、顺延次日槽，
+// 与既有任务语义（1 分钟宽限）同源。
+const nodeStatsSyncRetryDelay = 10 * time.Second
+
+// nodeStatsLocation 统计上报子步骤的时区单源：与 nextNodeStatsSlot 同口径
+// （配置时区；未配置回退本地时区）。日期键与槽点必须同一时区，否则容器
+// TZ≠配置时区时「到期判定」与「当日已报」会互相矛盾。
+func nodeStatsLocation() *time.Location {
+	if loc := CurrentLocation(); loc != nil {
+		return loc
+	}
+	return time.Local
+}
+
+// nodeStatsDateKey 当日日期键（loc 口径）。
+func nodeStatsDateKey(now time.Time, loc *time.Location) string {
+	return now.In(loc).Format("2006-01-02")
+}
+
+// nodeStatsReportDue 判定从节点统计上报在 now 是否到期（cluster-sync 循环
+// 子步骤单源）。槽语义与既有 nodeStatsSlotAt 同源：每日 00:05（配置时区）
+// + 1 分钟宽限；lastReported 为最近一次成功上报的日期键——到期槽（≤now）
+// 且当日尚未成功上报才到期，宽限窗内的多轮循环靠该键保证单飞单次。
+func nodeStatsReportDue(now time.Time, loc *time.Location, lastReported string) bool {
+	slot := nodeStatsSlotAt(now, loc)
+	if slot.After(now) {
+		return false // 当日槽未到；或已过宽限（函数返回次日槽）——当日放弃
+	}
+	return nodeStatsDateKey(now, loc) != lastReported
+}
+
+// nodeStatsNowTime 子步骤时钟（测试注入口，生产 time.Now）。
+func (s *SyncService) nodeStatsNowTime() time.Time {
+	if s.nodeStatsNow != nil {
+		return s.nodeStatsNow()
+	}
+	return time.Now()
+}
+
+// reportNodeStatsIfDue cluster-sync 循环的从节点统计上报子步骤：到期即采集
+// 昨日统计块并 POST 主节点（链路自带 5s 有界超时）。循环体串行执行——
+// 天然单飞，绝不与自身并发。失败只留本任务日志告警：不得影响同步轮结果、
+// 不得落 last_sync_error、不得改动 SyncResult；宽限窗内下一轮重试。
+// 主节点角色到不了这里（run 在角色门返回）；守护停止即 ctx 取消，不再上报。
+func (s *SyncService) reportNodeStatsIfDue(ctx context.Context) {
+	now := s.nodeStatsNowTime()
+	loc := nodeStatsLocation()
+	if !nodeStatsReportDue(now, loc, s.nodeStatsReportedDate) {
+		return
+	}
+	stats, err := notify.CollectNodeStats(ctx, now)
+	if err == nil {
+		err = notify.ReportNodeStatsToMaster(ctx, stats)
+	}
+	if err != nil {
+		TaskLogfWarn("cluster-sync", "sync", "节点统计上报失败（不影响本轮同步，稍后重试）: %v", err)
+		return
+	}
+	s.nodeStatsReportedDate = nodeStatsDateKey(now, loc)
+	TaskLogf("cluster-sync", "sync", "节点统计已上报: %s", s.nodeStatsReportedDate)
+}
+
+// nodeStatsWaitCap 统计上报子步骤对本轮等待的收口：
+//   - 下一日槽在未来：取「到槽点」等待（长 sync_interval 下循环仍按日槽醒来）；
+//   - 已入槽宽限窗且当日尚未成功上报：取窗内短重试等待（失败后的重投节奏）；
+//   - 其余形态返回 0（不收口）。
+//
+// 调用方只取 min(收口, 既定等待)，不改变注册轮询/失败退避的更短等待。
+func (s *SyncService) nodeStatsWaitCap(now time.Time) time.Duration {
+	slot := nextNodeStatsSlot(now)
+	if slot.After(now) {
+		return slot.Sub(now)
+	}
+	if nodeStatsReportDue(now, nodeStatsLocation(), s.nodeStatsReportedDate) {
+		return nodeStatsSyncRetryDelay
+	}
+	return 0
 }
 
 func (s *SyncService) pollRegistration(ctx context.Context) {

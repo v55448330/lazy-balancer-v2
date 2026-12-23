@@ -126,14 +126,25 @@ func TestSyncService_run_clampsExcessiveSyncInterval(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := NewSyncService(database, &config.Config{DataDir: t.TempDir()}, NewCaddyService(caddy.URL))
+	// 新契约（统计上报子步骤成为循环等待的收口）：sync_interval=1000000 先被
+	// normalizeSyncInterval 上取整到 86400s，再被「下一日槽」收口取更小值——
+	// 时钟 23:00 UTC 时下一槽为次日 00:05（时区钉 UTC），delay=1h5m。
+	// 24h 上限本身仍由 normalizeSyncInterval 单源承担（超限值在收口前已钳到
+	// 86400，收口只取更小值、绝不放大）；收口到槽点的形态由
+	// TestSyncService_run_capsWaitDelayToNodeStatsSlot 钉住。
+	if _, err := ConfigureLocation("UTC"); err != nil {
+		t.Fatal(err)
+	}
+	clock := &fakeClock{now: time.Date(2026, 12, 23, 23, 0, 0, 0, time.UTC)}
+	service.nodeStatsNow = clock.Now
 	var delay time.Duration
 	service.waitRunDelay = func(_ context.Context, got time.Duration) bool {
 		delay = got
 		return false
 	}
 	service.run(context.Background())
-	if delay != 86400*time.Second {
-		t.Fatalf("run delay=%v, want upper clamp %v", delay, 86400*time.Second)
+	if want := 65 * time.Minute; delay != want {
+		t.Fatalf("run delay=%v, want %v（超限 sync_interval 钳 24h 后按下一统计上报槽收口）", delay, want)
 	}
 }
 

@@ -920,6 +920,7 @@
   "cluster.eventBatchTooLarge": "Too many events in a single batch (limit 100)",
   "cluster.fingerprintClearSlaveOnly": "The master node does not need fingerprint clearing (this endpoint is for slave nodes only)",
   "cluster.issueServiceControlTicketFailed": "Failed to issue the service control ticket",
+  "cluster.licenseRevisionAhead": "The license revision delivered by the master node is lower than the one already on this node (usually because the master was restored from an older backup): this node keeps its newer license and everything else keeps syncing. To resolve: import the newest license on the master node, or import a license matching the master's on this node.",
   "cluster.loginTicketInvalidOrExpired": "The login ticket is invalid or has expired",
   "cluster.loginTicketIssueFailed": "Failed to generate the login ticket",
   "cluster.loginTicketNodeNotFound": "The target node does not exist (it may have been deleted); refresh the node list and retry",

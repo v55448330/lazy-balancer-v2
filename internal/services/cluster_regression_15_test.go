@@ -175,6 +175,16 @@ func newSyncRunFixture(t *testing.T, syncInterval int, snapshotStatus, reportSta
 		t.Fatal(err)
 	}
 	service := NewSyncService(database, &config.Config{DataDir: t.TempDir()}, NewCaddyService(caddy.URL))
+	// 统计上报子步骤的等待收口按真实墙钟会随挂钟时刻缩窄首轮等待（最近
+	// 日槽 < 既定等待时取槽点）。本夹具钉住时钟远离日槽（12:00 UTC，距
+	// 00:05 槽 12h05m），使退避/间隔契约的断言与挂钟时刻无关；收口本身由
+	// TestSyncService_run_capsWaitDelayToNodeStatsSlot / capsWaitDelayToRetry
+	// InsideGraceWindow 专测覆盖。
+	if _, err := ConfigureLocation("UTC"); err != nil {
+		t.Fatal(err)
+	}
+	clock := &fakeClock{now: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}
+	service.nodeStatsNow = clock.Now
 	delays := make(chan time.Duration, 8)
 	service.waitRunDelay = func(_ context.Context, d time.Duration) bool {
 		delays <- d

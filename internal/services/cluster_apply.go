@@ -17,6 +17,7 @@ import (
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/dnsprovider/ownership"
 	"lazy-balancer-v2/internal/entitlement"
+	"lazy-balancer-v2/internal/i18n"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -244,11 +245,23 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 	// 授权文件是外部原子状态，不能随 SQL 事务回滚；在任何数据库替换前完成，
 	// 失败则本轮不落 applied_version，下一轮同一快照仍会重试。Provider 负责
 	// 验签并保留本节点 enroll 凭据，主节点 token 永不进入该载荷。
+	// 例外：修订号回退冲突（本节点在位授权比主节点下发的新——主节点从旧
+	// 备份恢复的典型形态）不中止快照：保留本节点较新授权，其余节照常应用，
+	// 冲突以独立警示码随事务写入 last_sync_error；首个无冲突的应用周期由
+	// 事务内 last_sync_error='' 清除。其余授权错误仍中止整份快照。
+	licenseConflict := false
 	if snapshot.ClusterLicense != nil {
 		if supported, err := entitlement.ApplyClusterLicense(*snapshot.ClusterLicense); supported && err != nil {
-			return fmt.Errorf("应用集群签名授权: %w", err)
+			if !entitlement.IsLicenseRevisionStale(err) {
+				return fmt.Errorf("应用集群签名授权: %w", err)
+			}
+			licenseConflict = true
+			Logf("warn", "集群同步：主节点下发的授权修订号低于本节点在位授权，保留本节点授权，其余节照常同步: %v", err)
 		}
 	}
+	// 冲突标记是跨锁读的（周期末 recordSyncError 在 run 循环、Pull defer 在
+	// pullMu 临界区两处读）：与 wafRepullFailures 同款 atomic 口径。
+	s.licenseRevisionConflict.Store(licenseConflict)
 	// 规则轴不同步、安全节本轮重放：保留的本地绑定命中的策略对象会被主端
 	// 同 id 载荷整表镜像替换（保护语义静默改变）。检查必须在事务内、删除前
 	// 读本地面（见 warnPreservedBindingPolicyOverrides）。
@@ -299,7 +312,11 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 			return errors.Join(fmt.Errorf("写入同步 DNS 所有权状态: %w", err), s.restoreSnapshotArtifacts(previous, snapshot))
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE global_config SET applied_version=?, cluster_version=?, sync_fingerprint=?, last_sync=datetime('now'), last_sync_error='' WHERE id=1`, snapshot.Version, snapshot.Version, snapshot.Fingerprint); err != nil {
+	syncErrorStored := ""
+	if licenseConflict {
+		syncErrorStored = encodeSyncError(i18n.T("cluster.licenseRevisionAhead"), models.SyncErrorCodeLicenseRevisionConflict)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE global_config SET applied_version=?, cluster_version=?, sync_fingerprint=?, last_sync=datetime('now'), last_sync_error=? WHERE id=1`, snapshot.Version, snapshot.Version, snapshot.Fingerprint, syncErrorStored); err != nil {
 		return errors.Join(
 			fmt.Errorf("记录同步状态: %w", err),
 			s.restoreSnapshotArtifacts(previous, snapshot),
