@@ -538,4 +538,3 @@ func waitHealthy(ctx context.Context, health func(context.Context) bool, interva
 		}
 	}
 }
-

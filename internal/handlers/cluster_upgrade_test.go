@@ -331,6 +331,7 @@ func TestClusterNodeUpgrade_checkRefusesWhenTheSlaveVersionIsUnknown(t *testing.
 		t.Fatalf("unknown slave version: status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 }
+
 // 读取节点事实失败（节点不存在 / 版本未知 / 读取失败）时主节点审计同样留痕：
 // 端点自述「所有失败路径留主节点审计（与通用服务控制端点同口径）」，这三条
 // 路径此前直接返回、零审计。

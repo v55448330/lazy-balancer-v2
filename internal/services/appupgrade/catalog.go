@@ -108,6 +108,26 @@ func fetchOfficialCatalog(ctx context.Context, rawURL string) (officialCatalog, 
 	return sanitizeCatalog(catalog), nil
 }
 
+// sanitizeCatalog 在目录进入消费面前剔除版本不可解析的条目并逐条留痕。判据与
+// 版本比较同一套 parseVersion——不在两处各写一套文法。否则同通道第一条畸形
+// 版本会占据 newest：检查升级与替从节点列版本都以「已是最新」结束，ManifestFor
+// 对合法版本报选项不存在，该通道全部合法更新被隐藏。空版本条目不在此处理
+// （newest 本就跳过它们，无隐藏更新的效果）。
+func sanitizeCatalog(catalog officialCatalog) officialCatalog {
+	kept := make([]catalogEntry, 0, len(catalog.Versions))
+	for _, entry := range catalog.Versions {
+		if entry.Version != "" {
+			if _, _, ok := parseVersion(entry.Version); !ok {
+				catalogWarnLog("官网版本目录条目版本不可解析，已跳过不参与最新竞争（channel=%s version=%q）", entry.Channel, entry.Version)
+				continue
+			}
+		}
+		kept = append(kept, entry)
+	}
+	catalog.Versions = kept
+	return catalog
+}
+
 // newest 返回指定通道里版本最高的一条：按版本比较，不按数组顺序；别的通道
 // （含 retired）不参与。
 func (c officialCatalog) newest(channel string) (catalogEntry, bool) {
