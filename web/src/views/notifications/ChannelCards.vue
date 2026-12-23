@@ -294,7 +294,7 @@ import { safeLocalStorageGet, safeLocalStorageSet } from '@/utils/safeWebStorage
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
 import { useAuthStore } from '@/stores/auth'
 import {
-  buildChannelStyleConfig, channelStyleExtras, channelStyleFormFrom, emptyChannelStyleForm, parseStyleConfig,
+  buildChannelStyleConfig, channelStyleExtras, channelStyleFormFrom, effectiveEmailBodyFormat, emailBodyFormatStored, emptyChannelStyleForm, parseStyleConfig,
 } from '@/utils/channelStyle'
 import { channelEditPayload, channelTargetKey } from '@/utils/channelEdit'
 import { channelTypeLabel } from '@/utils/channelType'
@@ -414,7 +414,13 @@ const transportSummary = (ch: NotificationChannel): string => {
   let sc: Record<string, string> = {}
   try { sc = JSON.parse(ch.style_config || '{}') as Record<string, string> } catch { sc = {} }
   if (ch.type === 'webhook') return (sc.method || 'POST').toUpperCase()
-  if (ch.type === 'email') return sc.body_format === 'html' ? 'HTML' : t('app.notification.channels.styleFormatText')
+  // 正文格式摘要两种口径如实表达：显式落库值（text/html）直显；缺省键是
+  // 推导态（有事件正文模板实发纯文本、否则默认 HTML 卡片），注明「未设置」
+  // 并标明实发格式——原缺陷（显示纯文本、实发 HTML）不得回潮。
+  if (ch.type === 'email') {
+    const label = effectiveEmailBodyFormat(ch.style_config) === 'html' ? 'HTML' : t('app.notification.channels.styleFormatText')
+    return emailBodyFormatStored(ch.style_config) === '' ? t('app.notification.channels.bodyFormatUnset', { format: label }) : label
+  }
   if (ch.type === 'feishu') {
     if (sc.msg_type === 'post') return t('app.notification.channels.styleMsgPost')
     if (sc.msg_type === 'text') return t('app.notification.channels.styleMsgText')
@@ -1138,7 +1144,11 @@ const openEdit = (ch: NotificationChannel): void => {
     fsPairJustConfirmed.value = false
   }
   // 回填既有样式（style_config JSON → 表单；缺省键=默认形态；未知键进
-  // styleExtras 原样带回，保存不得抹掉）
+  // styleExtras 原样带回，保存不得抹掉）。邮件正文格式初值=显式存量
+  // （channelStyleFormFrom；缺省键=未设置空选）：初值与写值分离——推导出的
+  // 有效格式只用于摘要展示，落进表单会让仅改收件人的保存把缺省键固化成
+  // 显式 text，日报模板模式复用同一事件键判 Content-Type，该通道日报邮件
+  // 从 HTML 静默降为纯文本。
   const s = channelStyleFormFrom(ch.style_config)
   const rows: HeaderRow[] = []
   const parsedHeaders = parseStyleConfig(ch.style_config).headers

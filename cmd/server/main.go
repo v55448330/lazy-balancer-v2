@@ -66,10 +66,11 @@ func runMain(args []string, healthcheck func() int, serve func() error) int {
 	if err := serve(); err != nil {
 		var startupFailure *startupError
 		if errors.As(err, &startupFailure) {
+			// 落库由 run 内的启动失败收尾 defer 承担（Bootstrap 之后、总线
+			// 与数据库仍可用时同步落 pending 行）；此处只记日志分类——
+			// runMain 看到错误时清理 defer 已全部执行完，再发布只会进丢弃
+			// 计数，永不可能落库。
 			services.Logf("error", "startup failed: %v", startupFailure.err)
-			// 启动期失败通知（库装配前的失败 Publish 安全丢弃——分发循环
-			// 未启动/无队列时入 default 分支计数，绝不阻塞失败退出路径）。
-			notify.PublishStartupAbnormal(startupFailure.err.Error())
 		} else {
 			services.Logf("error", "HTTP server stopped unexpectedly: %v", err)
 		}
@@ -78,7 +79,7 @@ func runMain(args []string, healthcheck func() int, serve func() error) int {
 	return 0
 }
 
-func run() error {
+func run() (err error) {
 	// Parse flags
 	configPath := flag.String("config", "", "Config file path")
 	initDB := flag.Bool("init", false, "Initialize database")
@@ -134,6 +135,20 @@ func run() error {
 	// 「测试进程内总线未装配」（Publish 计入 DroppedCount 供发布条数断言），
 	// 不要在其它地方（尤其测试）调用 notify.Start/Bootstrap/Stop。
 	notify.Bootstrap()
+	// 启动失败收尾：Bootstrap 之后、监听之前的失败（端口占用/管理 TLS 装配
+	// 失败等）必须在总线与库仍可用时发布 sys.startup_abnormal——runMain 在
+	// 全部 defer 之后才看到错误，彼时发布只进丢弃计数、零落库。同步分发
+	// （PublishStartupAbnormal 不走队列，Stop 的关停优先会整批丢弃队列积压），
+	// 落 pending 行后返回；行随进程保留，下次启动由 pending 重投兜底接力外发。
+	defer func() {
+		if err == nil {
+			return
+		}
+		var startupFailure *startupError
+		if errors.As(err, &startupFailure) {
+			notify.PublishStartupAbnormal(startupFailure.err.Error())
+		}
+	}()
 	// 主节点事件标签（2026-11-22 用户裁定：主从事件都要可辨识——主节点带
 	// 出站 IP+面板端口，从节点由上报端点按 nodes 表拼「从节点 name(ip:port)」）。
 	host, _ := os.Hostname()

@@ -24,7 +24,11 @@ interface ChannelStyleForm {
 
 export const emptyChannelStyleForm = (): ChannelStyleForm => ({
   payload_template: '', subject_template: '', body_template: '', content_template: '',
-  body_format: 'text', daily_format: '', method: 'POST', msg_type: 'interactive',
+  // body_format 空串=「未设置」（三态：''/text/html）：邮件正文格式只有显式
+  // 选择才落键——未设置形态若被推导值（有效格式）冒充，仅改收件人的保存也
+  // 会把缺省键固化成显式 text，日报模板模式复用同一事件键判 Content-Type，
+  // 该通道日报邮件会从 HTML 静默降为纯文本。
+  body_format: '', daily_format: '', method: 'POST', msg_type: 'interactive',
 })
 
 // 表单可编辑键 + 由通道类型/协议派生写入的键（headers 由请求头行重建，
@@ -66,6 +70,29 @@ export const channelStyleFormFrom = (raw: string | undefined): ChannelStyleForm 
   return form
 }
 
+// 邮件事件邮件的有效正文格式（与后端 emailHTMLBody 事件分支同口径）：
+//   显式 html → HTML；显式 text → 纯文本；缺省键 → 有通道正文模板=纯文本，
+//   无正文模板=HTML 卡片（全站精美同口径——缺省不是「纯文本」）。
+// 表单初值与卡片摘要共用本单源：缺省键曾固定显示「纯文本」，与真实 SMTP
+// Content-Type 相反；编辑抽屉用它回显有效值，保存即落显式键（见
+// buildChannelStyleConfig 的 email 分支）。
+export const effectiveEmailBodyFormat = (raw: string | undefined): 'text' | 'html' => {
+  const parsed = parseStyleConfig(raw)
+  if (parsed.body_format === 'text') return 'text'
+  if (parsed.body_format === 'html') return 'html'
+  const tpl = parsed.body_template
+  return typeof tpl === 'string' && tpl.trim() ? 'text' : 'html'
+}
+
+// 显式落库的正文格式（''=缺省键/未知值=未设置推导态）：与
+// effectiveEmailBodyFormat（推导出的实发格式）是两种口径——卡片摘要按本
+// 函数区分「显式选择直显」与「未设置（实发 X）」，编辑抽屉初值只取显式值
+// （未设置=空选，用户主动选择才落键）。
+export const emailBodyFormatStored = (raw: string | undefined): 'text' | 'html' | '' => {
+  const stored = parseStyleConfig(raw).body_format
+  return stored === 'text' || stored === 'html' ? stored : ''
+}
+
 // 表单 → style_config（全量覆盖体）：先铺未知键，再按通道类型写表单已知键；
 // 留空的已知键不写入=移除该键（清空模板回退默认链）。
 export const buildChannelStyleConfig = (
@@ -82,7 +109,10 @@ export const buildChannelStyleConfig = (
   } else if (typ === 'email') {
     if (form.subject_template.trim()) out.subject_template = form.subject_template
     if (form.body_template.trim()) out.body_template = form.body_template
-    if (form.body_format === 'html') out.body_format = 'html'
+    // 正文格式如实落库：text 与 html 都是显式选择。旧实现只写 html（选纯
+    // 文本=删键）：无正文模板时后端缺省是 HTML 卡片，「选择纯文本」不生效，
+    // 存量显式 text 行经前端再保存一次即被改写。
+    if (form.body_format === 'text' || form.body_format === 'html') out.body_format = form.body_format
   } else {
     // 机器人协议：QQ 恒 markdown（msg_type 键单源）；飞书暂时只开放卡片形态
     // （2026-12-08 用户裁定，后端白名单同口径——单源在此，表单值不参与）。

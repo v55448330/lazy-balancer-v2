@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"lazy-balancer-v2/internal/db"
 )
 
 // ---- 目录：新增/改写条目（级别+默认订阅+文案） ----
@@ -222,12 +224,31 @@ func TestPublishStartupCompletedOnce(t *testing.T) {
 	}
 }
 
-func TestPublishStartupAbnormal(t *testing.T) {
+// TestPublishStartupAbnormal_landsPendingRowWithoutBus 启动失败通知不走异步
+// 队列：分发循环停止（Stop 之后）库仍可用时，事件必须同步落为 pending 投递行
+// ——启动失败是进程最后一条事件，走队列会被「关停优先」整批丢弃、永不落库。
+func TestPublishStartupAbnormal_landsPendingRowWithoutBus(t *testing.T) {
 	ensureBusStoppedForTest(t)
-	before := DroppedCount()
+	newDailyTestDBs(t)
+	// 日报夹具没有订阅表：dispatch 的订阅者查询需要它（空表=全按目录默认集）。
+	if _, err := db.DB.Exec(`CREATE TABLE notification_subscriptions (
+		user_id INTEGER NOT NULL, event_type TEXT NOT NULL, min_level TEXT NOT NULL DEFAULT 'info',
+		body_template TEXT NOT NULL DEFAULT '', channel_ids TEXT NOT NULL DEFAULT '',
+		channel_templates TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1,
+		updated_at DATETIME DEFAULT (datetime('now')), updated_by INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (user_id, event_type))`); err != nil {
+		t.Fatal(err)
+	}
+	seedDailyDeliverableUser(t, db.DB, 7)
+
 	PublishStartupAbnormal("initialize database: disk full")
-	if got := DroppedCount() - before; got != 1 {
-		t.Fatalf("startup_abnormal 发布 %d 条, want 1", got)
+
+	var rows int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_deliveries WHERE event_type=? AND user_id=7 AND status='pending'`, EvtStartupAbnormal).Scan(&rows); err != nil {
+		t.Fatalf("count deliveries: %v", err)
+	}
+	if rows != 1 {
+		t.Fatalf("总线停止后 sys.startup_abnormal 落库行数=%d, want 1（同步分发不依赖分发循环）", rows)
 	}
 }
 

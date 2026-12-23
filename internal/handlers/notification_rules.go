@@ -993,10 +993,12 @@ func (h *Handlers) GetDeliveryTrend(c *gin.Context) {
 		Rate  float64 `json:"rate"`
 	}
 	out := make([]dayStat, 0, 7)
-	for i := 6; i >= 0; i-- {
-		// created_at 以 UTC 落库（evt.Time.UTC()/datetime('now')），日桶须同用 UTC，
-		// 否则本地时区午夜窗口（如 UTC+8 00:00-08:00）会漏计当日投递。
-		day := time.Now().UTC().AddDate(0, 0, -i).Format("2006-01-02")
+	// created_at 以 UTC 落库（evt.Time.UTC()/datetime('now')），日桶须同用 UTC，
+	// 否则本地时区午夜窗口（如 UTC+8 00:00-08:00）会漏计当日投递。
+	// 7 个日桶由同一时间快照派生（deliveryTrendDayBuckets）：循环内逐次取当前
+	// 时间会在跨 UTC 午夜的请求里输出不连续序列（缺当日、多出明日），前端对
+	// 全部行求和后概览卡少计一整天。
+	for _, day := range deliveryTrendDayBuckets(time.Now().UTC()) {
 		var total, sent int
 		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM notification_deliveries WHERE substr(created_at,1,10)=?`+scope,
 			append([]any{day}, args...)...).Scan(&total); err != nil {
@@ -1015,6 +1017,18 @@ func (h *Handlers) GetDeliveryTrend(c *gin.Context) {
 		out = append(out, dayStat{Date: day, Total: total, Sent: sent, Rate: rate})
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"trend": out}})
+}
+
+// deliveryTrendDayBuckets 由单一时间快照派生投递趋势的 7 个日桶（[D-6, D]，
+// 含输入日在内）。日期序列必须同源：循环内逐次读时钟会在跨 UTC 午夜时把
+// 序列切出「缺一日 + 多一日」的不连续输出，前端逐行求和的近 7 天投递量与
+// 成功率随之漏计。固定时刻钉测见 notification_delivery_trend_test.go。
+func deliveryTrendDayBuckets(nowUTC time.Time) []string {
+	days := make([]string, 0, 7)
+	for i := 6; i >= 0; i-- {
+		days = append(days, nowUTC.AddDate(0, 0, -i).Format("2006-01-02"))
+	}
+	return days
 }
 
 // GetDeliveryStats GET /notification/delivery-stats——投递分布统计（概览图表数据源）。

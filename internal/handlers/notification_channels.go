@@ -1050,13 +1050,25 @@ func validateRuleChannelTemplates(database *sql.DB, userID int64, tpls map[strin
 	// 不拦。
 	byChannel := make(map[int64]string, len(tpls))
 	idArgs := make([]any, 0, len(tpls))
+	dupIDs := map[int64]bool{}
 	for id, tpl := range tpls {
 		chID, err := strconv.ParseInt(id, 10, 64)
 		if err != nil || chID <= 0 {
 			continue
 		}
+		if _, dup := byChannel[chID]; dup {
+			// 同数值别名（"1"/"01" 指向同一通道）：后写覆盖先写——哪份值
+			// 通过校验取决于 map 遍历序，「通过校验的值」与派发侧实际选中的
+			// 值可能不同，非法载荷能借别名键在保存 200 后进入真实投递。
+			// 归一后重复的通道 ID 一律拒绝（合法/非法两个方向都稳定 400，
+			// 合法模板之间也不得随机选一）。
+			dupIDs[chID] = true
+		}
 		byChannel[chID] = tpl
 		idArgs = append(idArgs, chID)
+	}
+	if len(dupIDs) > 0 {
+		return &ruleTemplateValidationError{key: "notify.ruleTemplateDuplicateChannel"}
 	}
 	if len(idArgs) == 0 {
 		return nil

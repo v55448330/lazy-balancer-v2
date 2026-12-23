@@ -544,7 +544,24 @@ func CollectDailyData(ctx context.Context, now time.Time) (DailyData, error) {
 	scanDailyCount(ctx, db.MetricsDB, &d.Allowed, "放行次数", `SELECT COUNT(*) FROM security_events WHERE event_time>=? AND event_time<? AND action='allowed'`, u0, u1)
 	scanDailyCount(ctx, db.MetricsDB, &d.Logged, "观察次数", `SELECT COUNT(*) FROM security_events WHERE event_time>=? AND event_time<? AND action='logged'`, u0, u1)
 	scanDailyCount(ctx, db.MetricsDB, &d.DistinctIPs, "独立 IP 数", `SELECT COUNT(DISTINCT client_ip) FROM security_events WHERE event_time>=? AND event_time<?`, u0, u1)
-	if e := db.MetricsDB.QueryRowContext(ctx, `SELECT rule_name FROM security_events WHERE event_time>=? AND event_time<? GROUP BY rule_name ORDER BY COUNT(*) DESC LIMIT 1`, u0, u1).Scan(&d.TopRule); e != nil {
+	// 攻击 TOP 规则逐字镜像全仓攻击口径单源 services.SecurityEventCountsAsAttack
+	// 的 SQL 形态（2026-11-12 用户裁定：信任记录与人机挑战不是攻击证据，
+	// action != logged 即计入攻击——blocked/allowed 与 logged 同为攻击证据）：
+	//   - 维度：优先攻击规则标识 rule_triggered（WAF/CRS/自定义规则 ID），
+	//     无归属才回退负载规则名——rule_name 是 lb_rules 身份（「电商站点」），
+	//     直接拿它当攻击规则名会张冠李戴；
+	//   - 过滤：信任（trust）与人机挑战（challenged）不计；logged 中保留检测
+	//     （固定 id:12）与爬虫豁免族（6 位数字且落在豁免段 [810016,850000)）
+	//     是可见性记录而非攻击。爬虫豁免段界与 services 的 SQL 谓词单源
+	//     （CrawlerExemptRuleIDSQLPredicate，BETWEEN 段起+引擎槽位数 与 伪装段基-1）
+	//     同数值——notify 反向依赖 services 会成环，段界改动须两处同步。
+	if e := db.MetricsDB.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(rule_triggered,''), rule_name) FROM security_events
+		WHERE event_time>=? AND event_time<?
+			AND action IN ('blocked','allowed','logged')
+			AND COALESCE(NULLIF(rule_triggered,''), rule_name)<>''
+			AND NOT (action='logged' AND (rule_triggered='12'
+				OR (rule_triggered GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]' AND CAST(rule_triggered AS INTEGER) BETWEEN 810016 AND 849999)))
+		GROUP BY COALESCE(NULLIF(rule_triggered,''), rule_name) ORDER BY COUNT(*) DESC LIMIT 1`, u0, u1).Scan(&d.TopRule); e != nil {
 		d.TopRule = "无"
 	}
 	// 自动封禁次数：audit_log 的「自动封禁」系统动作行（与 UI 状态卡
@@ -627,39 +644,50 @@ func collectNodesSummary(ctx context.Context, date string, master ...DailyData) 
 	rows, err := db.DB.QueryContext(ctx, `SELECT name, COALESCE(ip_address,''), COALESCE(port,0)
 		FROM nodes
 		WHERE COALESCE(mode,'slave')='slave' AND COALESCE(is_approved,0)=1
-		ORDER BY name`)
+		ORDER BY name, ip_address, port`)
 	if err != nil {
 		taskLogWarn(ctx, "daily", "各节点统计查询失败（date=%s）: %v", date, err)
 		return "节点统计读取失败（详见任务日志）"
 	}
 	defer rows.Close()
-	var lines []string
-	seen := map[string]bool{}
+	// 节点名无 UNIQUE 约束（写侧统计键就是 name(ip:port)）：同名从节点必须
+	// 各占一行，标签用可区分的身份标签；唯一名称节点保持裸名展示不变。
+	type slaveNodeRow struct {
+		name, ip string
+		port     int
+	}
+	var slaves []slaveNodeRow
+	nameCount := map[string]int{}
 	for rows.Next() {
 		var node, ip string
 		var port int
 		if err := rows.Scan(&node, &ip, &port); err != nil {
 			continue
 		}
-		if seen[node] {
-			continue // 节点名无 UNIQUE 约束；同名行只报一次
-		}
-		seen[node] = true
-		raw := strings.TrimSpace(statsByKey[SlaveNodeLabel(node, ip, port)])
-		if raw == "" {
-			lines = append(lines, node+"：未上报")
-			continue
-		}
-		var st ClusterNodeStats
-		if err := json.Unmarshal([]byte(raw), &st); err != nil {
-			lines = append(lines, fmt.Sprintf("%s：数据损坏", node))
-			continue
-		}
-		lines = append(lines, formatNodeStatsLine(node, st))
+		slaves = append(slaves, slaveNodeRow{name: node, ip: ip, port: port})
+		nameCount[node]++
 	}
 	if err := rows.Err(); err != nil {
 		taskLogWarn(ctx, "daily", "各节点统计读取中断（date=%s）: %v", date, err)
 		return "节点统计读取失败（详见任务日志）"
+	}
+	var lines []string
+	for _, s := range slaves {
+		label := s.name
+		if nameCount[s.name] > 1 {
+			label = SlaveNodeLabel(s.name, s.ip, s.port)
+		}
+		raw := strings.TrimSpace(statsByKey[SlaveNodeLabel(s.name, s.ip, s.port)])
+		if raw == "" {
+			lines = append(lines, label+"：未上报")
+			continue
+		}
+		var st ClusterNodeStats
+		if err := json.Unmarshal([]byte(raw), &st); err != nil {
+			lines = append(lines, fmt.Sprintf("%s：数据损坏", label))
+			continue
+		}
+		lines = append(lines, formatNodeStatsLine(label, st))
 	}
 	if len(lines) == 0 {
 		return ""

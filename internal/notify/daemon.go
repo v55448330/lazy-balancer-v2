@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"sync"
@@ -542,10 +543,8 @@ func subscriptionChannelSelectionsFor(eventType string, userIDs []int64) (map[in
 		if tplRaw != "" {
 			var m map[string]string
 			if json.Unmarshal([]byte(tplRaw), &m) == nil {
-				for k, v := range m {
-					if id, err := strconv.ParseInt(k, 10, 64); err == nil && v != "" {
-						sel.templates[id] = v
-					}
+				if conflicts := applyChannelTemplateAliases(sel.templates, m); conflicts > 0 {
+					log.Printf("WARN: notify 订阅通道模板存在同数值别名键（user=%d event=%s，冲突通道 %d 个）——确定性放弃该批通道模板，回默认链", uid, eventType, conflicts)
 				}
 			}
 		}
@@ -563,6 +562,31 @@ type channelSelection struct {
 	ids           map[int64]bool
 	templates     map[int64]string
 	explicitEmpty bool
+}
+
+// applyChannelTemplateAliases 把 channel_templates 的原始键值对按数值归一进
+// 模板表（与保存侧 strconv.ParseInt 同口径），返回同数值别名冲突的通道数。
+// 冲突处置（确定性，不依赖 JSON map 遍历序）：同一数值通道 ID 出现多个键
+// （"1"/"01"/"001"）时放弃该通道的全部模板——回事件模板/通道样式/默认链，
+// 并由调用方 WARN 留痕。随机保留一份会让「通过校验的值」与「实际派发的值」
+// 分叉（保存侧已拒绝新写入的重复键，这里只兜存量行）。空值与不可解析键
+// 不入表（既有口径：无法解析的键派发侧永不命中）。
+func applyChannelTemplateAliases(templates map[int64]string, raw map[string]string) int {
+	conflicts := map[int64]bool{}
+	for k, v := range raw {
+		id, err := strconv.ParseInt(k, 10, 64)
+		if err != nil || v == "" {
+			continue
+		}
+		if _, dup := templates[id]; dup {
+			conflicts[id] = true
+		}
+		templates[id] = v
+	}
+	for id := range conflicts {
+		delete(templates, id)
+	}
+	return len(conflicts)
 }
 
 // subscriptionChannelSelectionFor 读订阅通道选择+每通道模板。返回三态口径：
@@ -600,10 +624,8 @@ func subscriptionChannelSelectionFor(userID int64, eventType string) (channelSel
 	if tplRaw != "" {
 		var m map[string]string
 		if json.Unmarshal([]byte(tplRaw), &m) == nil {
-			for k, v := range m {
-				if id, err := strconv.ParseInt(k, 10, 64); err == nil && v != "" {
-					out.templates[id] = v
-				}
+			if conflicts := applyChannelTemplateAliases(out.templates, m); conflicts > 0 {
+				log.Printf("WARN: notify 订阅通道模板存在同数值别名键（user=%d event=%s，冲突通道 %d 个）——确定性放弃该批通道模板，回默认链", userID, eventType, conflicts)
 			}
 		}
 	}

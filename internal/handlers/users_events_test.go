@@ -82,6 +82,18 @@ func TestHandlersTestsNeverAssembleNotifyBus(t *testing.T) {
 	}
 }
 
+// TestUserUpdatedEventLevel_roleChangeMapsToWarn 用户资料变更事件的级别映射
+// （R-6 交叉积，roleChanged 两个取值逐一钉住）：改角色=警告（只订阅警告及
+// 以上的用户必须收到权限变更通知）、仅改显示名=信息。
+func TestUserUpdatedEventLevel_roleChangeMapsToWarn(t *testing.T) {
+	if got := userUpdatedEventLevel(true); got != notify.LevelWarn {
+		t.Fatalf("改角色事件级别=%v, want warn", got)
+	}
+	if got := userUpdatedEventLevel(false); got != notify.LevelInfo {
+		t.Fatalf("仅改显示名事件级别=%v, want info", got)
+	}
+}
+
 func TestUpdateUser_publishesProfileChangeOnly(t *testing.T) {
 	delta := func(t *testing.T, body string) int64 {
 		t.Helper()

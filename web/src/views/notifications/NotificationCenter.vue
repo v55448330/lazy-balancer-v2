@@ -166,6 +166,14 @@
               </el-select>
             </div>
           </template>
+          <el-alert v-if="channelsLoadError" type="warning" :closable="false" show-icon class="polling-error-alert error-banner">
+            <template #title>
+              <div class="polling-error-title">
+                <span>{{ t('app.notification.rules.channelsLoadFailed') }}</span>
+                <el-button size="default" link type="warning" @click="() => fetchRules(false)">{{ t('common.app.views.audit.retryNow') }}</el-button>
+              </div>
+            </template>
+          </el-alert>
           <el-alert v-if="rulesLoadError" type="error" :closable="false" show-icon class="polling-error-alert error-banner">
             <template #title>
               <div class="polling-error-title">
@@ -195,7 +203,10 @@
                         <div class="notif-level-head">{{ t(`app.notification.subs.levels.${sec.level}`) }}</div>
                         <div class="notif-level-items">
                           <el-tooltip v-for="ev in sec.events" :key="ev" :content="eventDescription(asRule(row), ev)" placement="top" :show-after="200">
-                            <el-checkbox :value="ev" border size="small">{{ eventTitle(asRule(row), ev) }}</el-checkbox>
+                            <el-checkbox :value="ev" border size="small">
+                              {{ eventTitle(asRule(row), ev) }}
+                              <span v-if="isDefaultSubscribedEvent(asRule(row), ev)" class="notif-default-sub-mark">{{ t('app.notification.rules.defaultSubscribedMark') }}</span>
+                            </el-checkbox>
                           </el-tooltip>
                         </div>
                       </div>
@@ -441,9 +452,10 @@ interface Rule {
   body_template: string; enabled: boolean
   updated_at?: string; updated_by?: number; updated_by_name?: string
   items?: string[]; formats?: Record<string, string>
+  subscribed?: boolean
 }
 // 事件目录行（rules 端点返回；内联事件选项数据源，按 group 分组）
-interface CatalogEvent { id: string; title: string; level: string; group: string; description?: string }
+interface CatalogEvent { id: string; title: string; level: string; group: string; description?: string; default_subscribed?: boolean }
 
 // 事件可读标题多语言（规则浮层）：词条映射优先，回退该组后端 catalog title，再回退
 // 事件键（映射与回退链见 notificationEventTitle）。禁止裸键展示。
@@ -451,6 +463,20 @@ const eventTitle = (row: Rule, ev: string): string => {
   const titles = row.event_titles
   return notificationEventTitle(tm, ev, (titles && hasOwn(titles, ev) ? titles[ev] : '') || ev)
 }
+
+// 目录默认订阅集（投递侧契约）：无显式订阅行的用户按目录 DefaultSubscribed
+// 兜底投递。规则页维持「显式配置态」显示——零行组显示关+空选，但实际照常
+// 投递；事件勾选项给「默认订阅中」标识消歧。仅在行无显式订阅（subscribed
+// 为假）时标注：已有显式行的组显示的就是生效配置，未勾选=显式停用。
+const defaultSubscribedEventSet = computed<Set<string>>(() => {
+  const out = new Set<string>()
+  for (const e of eventCatalog.value) {
+    if (e.default_subscribed) out.add(e.id)
+  }
+  return out
+})
+const isDefaultSubscribedEvent = (rule: Rule, ev: string): boolean =>
+  !rule.subscribed && defaultSubscribedEventSet.value.has(ev)
 
 const MULTI_LEVEL_AGGREGATE_EVENTS = ['sec.blocked_aggregate', 'sec.challenge_summary'] as const
 const isMultiLevelEvent = (ev: string): boolean => (MULTI_LEVEL_AGGREGATE_EVENTS as readonly string[]).includes(ev)
@@ -967,6 +993,18 @@ const fetchChannels = async (): Promise<NotificationChannel[] | null> => {
 const rulesReadSession = createLatestReadSession()
 // 规则取数失败态：错误条 + 重试（不得静默落成「暂无数据」）
 const rulesLoadError = ref(false)
+// 通道读取失败态：全量通道集合保留上一视角是已披露契约（只返回不写入），
+// 但失败态必须可见且阻断写入类操作——管理员切换代管用户后若新用户通道读取
+// 失败，旧属主集合会进入日报模板保存并按展示的通道 ID 直写（管理员权限可越
+// 过属主门），误改上一位用户的通道。
+const channelsLoadError = ref(false)
+// 写操作闸：通道读取失败时不得按展示集合发写请求。返回 true=已拦截（提示后
+// 直接返回），写入方在确认框之前调用。
+const guardChannelsLoadError = (): boolean => {
+  if (!channelsLoadError.value) return false
+  toast.error(t('app.notification.rules.channelsLoadFailed'))
+  return true
+}
 // 强制播种的意图跨会话粘滞：带强制标志的会话被作废时（切用户的强制刷新在
 // 途，保存后刷新/回到规则页的非强制刷新后发先至），胜出会话必须继承——否则
 // 落地的 seedDrafts(false) 会按规则 id 保留上一位用户的行内草稿，点保存即写
@@ -1001,6 +1039,11 @@ const fetchRules = (reseedDrafts: boolean): Promise<void> => {
         if (payload.channels !== null) {
           dailyFullChannels.value = payload.channels
           allChannels.value = payload.channels.map(c => ({ id: c.id, type: c.type, name: c.name, enabled: c.enabled, last_test_ok: c.last_test_ok }))
+          channelsLoadError.value = false
+        } else {
+          // null=本会话通道读取失败：集合保留上一视角（契约），失败态置位——
+          // 可见错误条 + 写操作闸生效，直到下一次成功读取复位。
+          channelsLoadError.value = true
         }
         seedDailyTplDrafts()
         const owner = rulesOwnerUserId.value
@@ -1035,6 +1078,7 @@ const ruleWriteUrl = (ruleId: string): string =>
 
 const toggleRule = async (rule: Rule): Promise<void> => {
   // 启停写操作需确认；取消/失败时回拨开关（switch 的 @change 已先行改值）
+  if (guardChannelsLoadError()) return
   const confirmText = rule.enabled ? t('app.notification.rules.enableConfirm') : t('app.notification.rules.disableConfirm')
   try { await ElMessageBox.confirm(confirmText, t('app.notification.rules.confirmTitle'), { type: 'warning' }) }
   catch { rule.enabled = !rule.enabled; return }
@@ -1183,6 +1227,7 @@ const anyRuleDirty = computed<boolean>(() => eventRules.value.some(r => ruleDraf
 const saveAllRuleDrafts = async (): Promise<void> => {
   const dirty = eventRules.value.map(asRule).filter(r => ruleDraftDirty(r))
   if (!dirty.length || savingAllRules.value) return
+  if (guardChannelsLoadError()) return
   // 确认文案带勾选集总量：events 现为「已订阅子集」，空勾选=取消订阅本组
   // 全部事件（合法保存，不拦截）；非空时显式提示将启用 N 个事件订阅。
   const eventsToEnable = dirty.reduce((n, r) => n + (ruleDrafts.value[r.id]?.events.length ?? 0), 0)
@@ -1231,6 +1276,7 @@ const saveDailyDraft = async (): Promise<void> => {
   const r = dailyRule.value
   const d = dailyDraft.value
   if (!r || !d || savingDaily.value) return
+  if (guardChannelsLoadError()) return
   if (d.items.length === 0) { toast.warning(t('app.notification.daily.itemsRequired')); return }
   try { await ElMessageBox.confirm(t('app.notification.daily.saveDailyConfirm'), t('app.notification.rules.confirmTitle'), { type: 'warning' }) }
   catch { return }
@@ -1606,6 +1652,9 @@ const onTplLangChange = (v: string | number | boolean | undefined): void => {
 // （预置升级继续生效）。所有 PUT 成功（后端确认）后才提示并关闭弹框。
 const saveDailyTplFromDialog = async (): Promise<void> => {
   if (savingDailyTpl.value) return
+  // 日报模板按展示的通道 ID 直写：通道读取失败态必须阻断（旧属主集合不得
+  // 进入写入——管理员权限可越过属主门，E1 已复现跨属主误写）。
+  if (guardChannelsLoadError()) return
   const plans: { ch: RuleChannel; style: Record<string, unknown> }[] = []
   for (const ch of tplTabChannels.value) {
     const full = dailyFullChannels.value.find(c => c.id === ch.id)
@@ -1678,6 +1727,7 @@ const editTemplate = async (rule: Rule): Promise<void> => {
 
 const saveTemplate = async (): Promise<void> => {
   if (!tplEditingRule.value || savingTpl.value) return
+  if (guardChannelsLoadError()) return
   // 长度预检（与后端保存门同口径）：超长的通道直接点名并切过去，不发请求。
   for (const ch of tplTabChannels.value) {
     const limit = channelTemplateByteLimit(ch.type)
@@ -1887,6 +1937,8 @@ watch(activeTab, v => {
 .notif-agg-levels { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--border-subtle); padding-top: 12px; }
 .notif-agg-level-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .notif-agg-level-name { font-size: 12px; color: var(--text-regular); font-weight: 500; }
+/* 默认订阅中标识（勾选项内联小字）：投递侧目录默认兜底的可见消歧 */
+.notif-default-sub-mark { margin-left: 6px; font-size: 12px; color: var(--text-secondary); }
 /* 弹框体限高与内部滚动走全局单源（DESIGN_SPEC §26-2，main.css 的
    .el-dialog .el-dialog__body）。此处只补「预览弹框禁横向滚动条」（§16）——
    自写 max-height 公式（曾为 100dvh − 180px / 100vh − 300px）一律废止。 */

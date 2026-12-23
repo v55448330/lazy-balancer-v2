@@ -187,7 +187,9 @@ func (h *Handlers) UpdateNotificationSettings(c *gin.Context) {
 }
 
 // TestSMTPSettings POST /notification/settings/smtp-test——SMTP 连通性测试
-// （管理员）：test_to 非空时发标记邮件到指定收件人，空=仅握手+AUTH。
+// （管理员）：真实发送一封标记测试邮件。test_to 空=发给发件人自己（from），
+// 非空=发给指定收件人——「空=仅握手+AUTH 不投递」是旧注释口径，与实现相反；
+// host 非空=用表单草稿（测试先于保存），空密码沿用已保存密码。
 func (h *Handlers) TestSMTPSettings(c *gin.Context) {
 	if !isAdminRequest(c) {
 		c.JSON(http.StatusForbidden, apimsg.Envelope(403, "notify.settingsAdminOnly"))

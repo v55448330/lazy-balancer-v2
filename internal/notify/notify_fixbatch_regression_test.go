@@ -106,7 +106,8 @@ func newDailyTestDBs(t *testing.T) {
 	}
 	metricsDDL := []string{
 		`CREATE TABLE security_events (id INTEGER PRIMARY KEY AUTOINCREMENT, event_time TEXT NOT NULL,
-			rule_name TEXT DEFAULT '', client_ip TEXT DEFAULT '', uri TEXT DEFAULT '',
+			rule_name TEXT DEFAULT '', rule_triggered TEXT DEFAULT '', rule_msg TEXT DEFAULT '',
+			client_ip TEXT DEFAULT '', uri TEXT DEFAULT '',
 			event_type TEXT DEFAULT '', action TEXT DEFAULT '')`,
 		`CREATE TABLE metrics_history (id INTEGER PRIMARY KEY AUTOINCREMENT, rule_id TEXT,
 			timestamp TEXT NOT NULL, requests_total INTEGER DEFAULT 0,

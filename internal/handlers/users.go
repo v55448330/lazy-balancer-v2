@@ -261,7 +261,9 @@ func (h *Handlers) UpdateUser(c *gin.Context) {
 		// 审计记旧→新(角色降权等高敏变更可取证重建;密码只记名)。
 		changed = append(changed, "用户名："+oldUsername+"→"+*req.Username)
 	}
+	roleChanged := false
 	if req.Role != nil && *req.Role != "" && *req.Role != oldRole {
+		roleChanged = true
 		sets = append(sets, "role = ?")
 		args = append(args, *req.Role)
 		changed = append(changed, "角色："+oldRole+"→"+*req.Role)
@@ -355,15 +357,11 @@ func (h *Handlers) UpdateUser(c *gin.Context) {
 		recordAudit(c, "更新", "用户", services.FormatAuditDetail(services.AuditUserPart(id, user.Username), services.AuditTextPart("audit.changeSummary", strings.Join(changed, "、"))))
 	}
 	// 角色/显示名变更通知（纯启停继续走 auth.user_status_changed，不双发）。
+	// 级别判定消费结构化 roleChanged（userUpdatedEventLevel），不反解中文摘要
+	// ——「角色：a→b」整串与「角色」比较恒假，改角色的警告通知会被降为 info，
+	// 只订阅警告及以上的用户收不到权限变更。
 	if len(profileChanged) > 0 {
-		level := notify.LevelInfo // 仅改显示名（含管理员）属常规信息
-		for _, f := range profileChanged {
-			if f == "角色" {
-				level = notify.LevelWarn // 权限变更需醒目
-				break
-			}
-		}
-		notify.Publish(notify.Event{Type: notify.EvtUserUpdated, Level: level,
+		notify.Publish(notify.Event{Type: notify.EvtUserUpdated, Level: userUpdatedEventLevel(roleChanged),
 			Fields: map[string]string{
 				"1": c.GetString("username"),
 				"2": user.Username,
@@ -372,6 +370,16 @@ func (h *Handlers) UpdateUser(c *gin.Context) {
 	}
 	response := models.NewUserResponse(user, meta.MFAEnabled)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Message: apimsg.T("user.updated"), MessageKey: "user.updated", Data: response})
+}
+
+// userUpdatedEventLevel 用户资料变更事件（auth.user_updated）的级别单源：
+// 改角色=警告（权限变更需醒目——目录说明「改角色按警告，改显示名按信息」
+// 的既有契约）；仅改显示名（含管理员代改与自助）=信息。
+func userUpdatedEventLevel(roleChanged bool) notify.Level {
+	if roleChanged {
+		return notify.LevelWarn
+	}
+	return notify.LevelInfo
 }
 
 // authProviderOf 读取用户身份来源（单源：isOIDCUser 与
