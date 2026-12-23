@@ -608,7 +608,9 @@ export function createThreatGlobe(container: HTMLElement, opts?: ThreatSceneOpti
     setHexHover(null)
   }
 
-  const HOVER_DOT_COLOR = new THREE.Color(0.56, 0.9, 1)
+  // 悬停点色走令牌单源（DS-TS-2）：曾为浮点三元组裸值 0.56/0.9/1（≈accentMid 同值
+  // 不同源），调大屏令牌时此处不跟随；THREE.Color 接受 CSS 颜色字符串。
+  const HOVER_DOT_COLOR = new THREE.Color(threatTokens.hoverDot)
 
   function updateDotColors(): void {
     if (!dotsPoints || !activeDots) return

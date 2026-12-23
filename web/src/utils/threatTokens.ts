@@ -32,6 +32,9 @@ export const threatTokens = {
   accentSoft: '#9fdcff',
   accentBright: '#e0f7ff',
   accentMid: '#8fe6ff',
+  // 大屏地球引擎悬停点高亮（旧为 THREE.Color(0.56, 0.9, 1) 浮点三元组裸值，
+  // 与 accentMid 同值不同源——换肤不跟随；DS-TS-2 令牌化收敛）
+  hoverDot: '#8fe6ff',
   sky: '#7dd3fc',
   blue: '#38bdf8',
   cyan: '#5fe1ff',

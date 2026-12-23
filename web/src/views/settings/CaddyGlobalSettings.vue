@@ -165,6 +165,10 @@
             :disabled="formFrozen"
             :placeholder="t('app.settings.caddy.accessLog.mappingPlaceholder')"
           />
+          <!-- 实时两道门（后端 validateAccessLogFormatSize 同口径）：textarea 的
+               maxlength 按字符计且无行数门，超限要到保存才 400——字节/行数在
+               行内即时计数，超限标红（语义见下方 mappingLimitHint 说明块） -->
+          <div class="format-usage" :class="{ 'is-over': accessLogFormatOverLimit }">{{ accessLogFormatUsage.bytes }} / 16384 · {{ accessLogFormatUsage.lines }} / 200</div>
           <el-button link type="primary" size="small" :disabled="formFrozen" @click="settings.access_log_format = DEFAULT_ACCESS_LOG_FORMAT">{{ t('app.settings.caddy.accessLog.resetFormatBtn') }}</el-button>
           <!-- 两段说明块（每分区最多一条，段内分段）：上限口径 + 映射语法参考 -->
           <FormNote block scope="field">
@@ -395,6 +399,25 @@ const onAccessLogJsonToggle = (enabled: string | number | boolean): void => {
   if (formFrozen.value) return
   settings.value.access_log_format = accessLogFormatOnToggle(enabled === true)
 }
+
+// 访问日志格式规模门（前端镜像，后端单源 internal/handlers/caddy.go
+// validateAccessLogFormatSize）：UTF-8 字节数 ≤ 16384、行数 ≤ 200。
+// 行数口径照抄后端：非空白 = 去尾随换行后按换行计数 + 1；空白 = 纯换行计数（0 折 1），
+// 纯空格/纯换行超限同样拦。字节数按 UTF-8 计——中文映射键一处即 3 字节，
+// maxlength（字符）挡不住字节超限；超限行内标红，保存门仍以后端为准。
+const ACCESS_LOG_FORMAT_MAX_BYTES = 16 * 1024
+const ACCESS_LOG_FORMAT_MAX_LINES = 200
+const accessLogFormatUsage = computed(() => {
+  const format = settings.value.access_log_format
+  const bytes = new TextEncoder().encode(format).length
+  const lines = format.trim() === ''
+    ? Math.max((format.match(/\n/g) ?? []).length, 1)
+    : format.replace(/\n+$/, '').split('\n').length
+  return { bytes, lines }
+})
+const accessLogFormatOverLimit = computed(() =>
+  accessLogFormatUsage.value.bytes > ACCESS_LOG_FORMAT_MAX_BYTES || accessLogFormatUsage.value.lines > ACCESS_LOG_FORMAT_MAX_LINES,
+)
 
 const onTrustedHeadersEdit = (values: string[]): void => {
   trustedPresetKey.value = ''
@@ -801,6 +824,9 @@ onUnmounted(() => logTail.stop())
 .trusted-save-list-btn { flex-shrink: 0; margin-top: 4px; }
 .trusted-preset-field { width: var(--form-control-w-mid); } /* 一般单选下拉 = 中档 320（§27.35） */
 .format-field { width: 100%; min-width: 0; }
+/* 格式规模实时计数：默认弱化展示，超限转警示色（令牌 --danger） */
+.format-usage { font-size: 12px; line-height: 1; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.format-usage.is-over { color: var(--danger); font-weight: 600; }
 /* 说明块内的文档链接随正文（.form-note-block 已把 el-link 归一到 inherit；
    原生 a 同口径）。 */
 .form-note-block a { color: var(--primary); text-decoration: none; }

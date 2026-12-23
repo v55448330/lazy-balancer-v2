@@ -216,7 +216,9 @@ const fetchManagedDefenseTask = async (): Promise<void> => {
 const managedDefenseTaskKnown = computed(() => managedDefenseTaskLoaded.value && !managedDefenseTaskError.value && managedDefenseTask.value !== null)
 const managedDefenseNextUpdate = computed(() => {
   const task = managedDefenseTask.value
-  return managedDefenseTaskKnown.value && task?.loop_on === true && task.role_applicable !== false ? task.next_run_at || '—' : '—'
+  // 「下次更新」与其余时间列同走 formatDate 单源：后端 UTC 原文直出会被读错时区，
+  // 与相邻「上次检查」列（managedLatestUpdateSnapshot）口径不一致。
+  return managedDefenseTaskKnown.value && task?.loop_on === true && task.role_applicable !== false ? formatDate(task.next_run_at) || '—' : '—'
 })
 
 // —— 定时更新排程（与威胁情报库 / 爬虫库弹框同构：星期 + 时间；保存即生效）——
@@ -462,6 +464,9 @@ const toggleManagedSourceAutoUpdate = async (row: ManagedContentRow, value: bool
     await request.put('/license/managed-defense/auto-update', { source, auto_update: value })
     mfaAwareSuccess(t('common.app.views.secRules.msgs.updated'))
     await fetchCommercialLibraries()
+  } catch {
+    // 失败收口与任务级开关同口径：全局拦截器已 toast；开关显示值绑定服务端状态
+    //（无乐观翻转），请求失败即无状态变化，不再重拉。
   } finally {
     managedSourceAutoUpdateSaving.value.delete(row.key)
   }

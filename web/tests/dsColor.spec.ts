@@ -35,15 +35,22 @@ const SOURCE_WHITELIST: Record<string, string> = {
 
 const HEX = /#[0-9a-fA-F]{3,8}\b/g
 const RGB = /\b(?:rgba?|hsla?)\([^)]*\)/g
+// THREE.Color(r,g,b) 浮点三元组：Canvas/Three 域的裸色值形态，hex/rgb/hsl 正则看不见
+// （DS-TS-2 令牌化契约的守卫盲区，补模式后与 hex/rgb 同扫）。
+const THREE_COLOR = /\bnew\s+THREE\.Color\(\s*(?:0(?:\.\d+)?|1(?:\.0+)?)\s*,\s*(?:0(?:\.\d+)?|1(?:\.0+)?)\s*,\s*(?:0(?:\.\d+)?|1(?:\.0+)?)\s*\)/g
 
 /** 字面色值判定（自检与全仓断言共用；返回命中片段）。 */
-const colorLiterals = (text: string): string[] => [...(text.match(HEX) ?? []), ...(text.match(RGB) ?? [])]
+const colorLiterals = (text: string): string[] => [...(text.match(HEX) ?? []), ...(text.match(RGB) ?? []), ...(text.match(THREE_COLOR) ?? [])]
 
-test('DS-COL-1：白名单外不得出现色值字面量（hex/rgb/hsl）', () => {
+test('DS-COL-1：白名单外不得出现色值字面量（hex/rgb/hsl/THREE.Color 三元组）', () => {
   // 自检（R-1 变异）：同一检测函数必须能命中坏样本、放行令牌引用
   assert.deepEqual(colorLiterals('.a { color: #ff0000; background: rgb(1 2 3); }'), ['#ff0000', 'rgb(1 2 3)'])
   assert.deepEqual(colorLiterals('.a { color: var(--primary); background: color-mix(in srgb, var(--danger) 10%, transparent); }'), [])
   assert.deepEqual(colorLiterals('const c = tokens.primary'), [])
+  // THREE.Color 浮点三元组必须命中（旧正则盲区）；令牌取色与无参构造放行
+  assert.deepEqual(colorLiterals('const c = new THREE.Color(0.56, 0.9, 1)'), ['new THREE.Color(0.56, 0.9, 1)'], 'THREE.Color 浮点三元组必须命中')
+  assert.deepEqual(colorLiterals('const c = new THREE.Color(threatTokens.hoverDot)'), [])
+  assert.deepEqual(colorLiterals('const c = new THREE.Color()'), [])
 
   const bad = SOURCE_FILES.filter((f) => !SOURCE_WHITELIST[f]).flatMap((f) =>
     colorLiterals(code(f)).map((lit) => `${f}: ${lit}`),

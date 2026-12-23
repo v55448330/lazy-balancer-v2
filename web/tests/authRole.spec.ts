@@ -80,7 +80,7 @@ test('mfa_write_guard 随 /config 投影单源：Users 页不再单独整取 GET
   // fetchConfig 之后新增的函数会落进切片，让断言被相邻函数满足）。
   const fetchBody = member(authSrc, 'async function fetchConfig')
   // /config 投影复用 GlobalConfigData 声明（Pick），mfa_write_guard 键由该接口提供
-  assert.match(authSrc, /Pick<GlobalConfigData, 'timezone' \| 'cert_renewal_days' \| 'mfa_write_guard'>/, '/config 投影必须 Pick GlobalConfigData（单一事实源）')
+  assert.match(authSrc, /Pick<GlobalConfigData, 'timezone' \| 'cert_renewal_days' \| 'cert_renewal_attempts' \| 'mfa_write_guard'>/, '/config 投影必须 Pick GlobalConfigData（单一事实源；cert_renewal_attempts 与 cert_renewal_days 同通道，证书页不再为单键整取）')
   assert.match(fetchBody, /mfaWriteGuard\.value = res\.data\.mfa_write_guard === true/)
   assert.match(authSrc, /const mfaWriteGuard = ref\(false\)/, '首值 false = 守卫关闭的保守形态')
   assert.match(authSrc, /^\s+mfaWriteGuard,$/m, 'store 对外暴露 ref')

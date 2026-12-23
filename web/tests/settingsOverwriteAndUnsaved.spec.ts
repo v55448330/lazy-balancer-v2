@@ -255,7 +255,7 @@ test('Settings.vue 三张卡各传自己的回填版本并在卸载前拦截刷�
   for (const revision of ['basicRevision', 'caddyRevision', 'certRevision']) {
     assert.ok(fetchAll.includes(`${revision}.value++`), `整包回填必须推进 ${revision}`)
   }
-  assert.match(section(page, 'const handleSaveCertificates', 'const syncActiveTabFromPage'), /refreshConfigSection\(applyCertKeys, certRevision\)/, '证书卡保存回填推进自己的版本，不借用基础卡版本')
+  assert.match(section(page, 'const handleSaveCertificates', 'const syncActiveTabFromPage'), /refreshConfigSection\('cert', applyCertKeys, certRevision\)/, '证书卡保存回填推进自己的版本，不借用基础卡版本')
   assert.match(page, /beforeunload/)
   assert.match(page, /hasDirtySettingsForm\(\)/)
   assert.match(page, /removeEventListener\('beforeunload'/)

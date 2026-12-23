@@ -188,7 +188,7 @@ import { tokens } from '@/designTokens'
 import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import type { APIResponse, CertJobsPage, CertJobListItem } from '@/types'
-import { certJobManualNeeded, certJobRowStatusLabel, certJobStatusHover, certJobCooldownCell, certManualBannerFingerprint, loadCertManualBannerDismissed, saveCertManualBannerDismissed, CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK } from '@/utils/certJobStatus'
+import { certJobManualNeeded, certJobRowStatusLabel, certJobStatusHover, certJobCooldownCell, certManualBannerFingerprint, loadCertManualBannerDismissed, saveCertManualBannerDismissed } from '@/utils/certJobStatus'
 import { storedMessageText } from '@/utils/storedMessage'
 
 const { t } = useI18n()
@@ -226,10 +226,10 @@ const coolingHint = (row: CertJob): string => {
 
 // ── 续签语境派生口径（2026-10-30 裁定，单源 utils/certJobStatus）─────────
 
-// 续签重试上限（hover「上限 M」/需人工判定/横幅门）。auth store 的 /config 投影
-// 只携带 cert_renewal_days（投影面不含 cert_renewal_attempts），这里一次性拉取
-// （非轮询；任意登录用户可读，失败保持兜底值=db.DefaultCertRenewalAttempts 同值）。
-const renewalAttemptsCap = ref(CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK)
+// 续签重试上限（hover「上限 M」/需人工判定/横幅门）：与 cert_renewal_days 同走
+// auth store 的 /config 投影（投影面含 cert_renewal_attempts；曾在此挂载整取
+// /config 只为这一个标量）。≤0/读取失败由 store 回落兜底（同 db.DefaultCertRenewalAttempts）。
+const renewalAttemptsCap = computed(() => authStore.certRenewalAttempts)
 
 // 配置时区 HH:mm（冷却列「时刻」与 hover「下次自动重试」共用）：ca_available_after
 // 是 RFC3339/UTC 族，走 formatDate 换算配置时区后截取时分。
@@ -515,14 +515,6 @@ const retryJobsPolling = async (): Promise<void> => {
 onMounted(() => {
   void jobsPolling.run()
   jobsPolling.start()
-  // 续签重试上限（cert_renewal_attempts）：一次性 /config 拉取，失败保持兜底值
-  // CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK（db.DefaultCertRenewalAttempts 同值）。
-  request.get<APIResponse<{ cert_renewal_attempts?: number }>>('/config', { silent: true, signal: jobsPolling.signal })
-    .then((res) => {
-      const attempts = res.data?.cert_renewal_attempts
-      if (typeof attempts === 'number' && attempts > 0) renewalAttemptsCap.value = attempts
-    })
-    .catch(() => { /* 读取失败保持兜底上限 */ })
   // 容器宽度观测：驱动列让位（避免任何宽度下出现水平滚动条）
   const wrap = tableWrapRef.value
   if (!wrap) return

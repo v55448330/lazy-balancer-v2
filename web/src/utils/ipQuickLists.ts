@@ -85,6 +85,26 @@ export const buildIpQuickModel = (
   const matchesIp = createIpMatcher(ip)
   const ipLower = ip.toLowerCase()
   const listById = new Map(lists.map((list) => [list.id, list]))
+  // 名单级单次遍历 + 记忆化：同一名单被多条策略（或 deny/allow/trust 三侧）引用时，
+  // 每次击键只对它做一次全量扫描——旧实现放在「策略 × 侧」双重循环里按引用次数
+  // 重复全扫（5 万条名单 × 3 策略时每击键 7ms 级）。exact 判定折进同一趟遍历，
+  // 不再命中后二次 some 全扫。首条命中语义与旧 find 一致（按条目顺序取首条）。
+  const listScanCache = new Map<number, { matchedEntry: string | null; exact: boolean }>()
+  const scanList = (listId: number): { matchedEntry: string | null; exact: boolean } => {
+    const cached = listScanCache.get(listId)
+    if (cached) return cached
+    const listEntries = entries[listId] ?? []
+    let matchedEntry: string | null = null
+    let exact = false
+    for (const entry of listEntries) {
+      if (matchedEntry === null && matchesIp(entry)) matchedEntry = entry
+      if (!exact && entry.toLowerCase() === ipLower) exact = true
+      if (matchedEntry !== null && exact) break
+    }
+    const scan = { matchedEntry, exact }
+    listScanCache.set(listId, scan)
+    return scan
+  }
   const result: Record<IpQuickSide, { sources: IpQuickSource[]; targets: IpQuickTarget[] }> = {
     deny: { sources: [], targets: [] },
     allow: { sources: [], targets: [] },
@@ -118,9 +138,8 @@ export const buildIpQuickModel = (
         const list = listById.get(listId)
         if (!list || list.system) continue
         writableRefCount += 1
-        const listEntries = entries[listId] ?? []
-        const matchedEntry = listEntries.find(matchesIp)
-        if (matchedEntry) {
+        const scan = scanList(listId)
+        if (scan.matchedEntry !== null) {
           sideHit = true
           const key = `list:${listId}`
           const existing = sourceMap.get(key)
@@ -132,13 +151,13 @@ export const buildIpQuickModel = (
               name: list.name,
               listId,
               entryCount: list.entry_count,
-              exact: listEntries.some((e) => e.toLowerCase() === ipLower),
-              matchedEntry,
+              exact: scan.exact,
+              matchedEntry: scan.matchedEntry,
               policies: list.ref_policies?.length ? [...list.ref_policies] : [{ id: policy.id, name: policy.name }],
             })
           }
         }
-        if (!matchedEntry) {
+        if (scan.matchedEntry === null) {
           const key = `list:${listId}`
           if (!targetMap.has(key)) {
             targetMap.set(key, {

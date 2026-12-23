@@ -804,6 +804,16 @@ const dnsVerifyVisible = ref(false)
 const dnsVerifyDomain = ref('')
 const dnsVerifyError = ref('')
 const dnsVerifyIsSave = ref(false)
+// 与后端签发门同口径（internal/services/certissuer.go isValidACMEIssuanceDomain：
+// ≥2 个 LDH 标签、标签不以连字符开头/结尾、后端归一化时已 lower+trim）。旧正则
+// 要求末标签纯字母，punycode 顶级域（如 example.xn--fiqs8s）在 DNS 挑战弹框
+// 未发请求前就被误报格式错误——后端实际接受。
+const isValidIssuanceDomainShape = (domain: string): boolean => {
+  const labels = domain.split('.')
+  if (labels.length < 2) return false
+  return labels.every((label) => /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label))
+}
+
 let dnsVerifyResolver: ((domain: string | null) => void) | null = null
 
 const dnsVerifySubtitle = computed(() => dnsVerifyIsSave.value
@@ -824,7 +834,7 @@ const confirmDnsVerify = (): void => {
     dnsVerifyError.value = t('app.settings.freeCerts.dns.domainPlaceholder')
     return
   }
-  if (!/^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/.test(domain)) {
+  if (!isValidIssuanceDomainShape(domain)) {
     dnsVerifyError.value = t('app.settings.freeCerts.dns.domainInvalid')
     return
   }

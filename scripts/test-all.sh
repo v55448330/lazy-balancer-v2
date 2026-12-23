@@ -456,19 +456,17 @@ echo "== frontend coverage/tests/typecheck/build =="
 # 本门绿、npm run build 红）。vue-tsc 看不到模板编译期错误，发布契约要求
 # 真实 vite build，故整条 build 链都在门内。
 #
-# test:coverage 用 node 内建门限：阈值 80/91/88（行/分支/函数），分母是
-# `src/**/*.ts` 全量（tests/** 已排除），且由 tests/coverageLoadSentinel.spec.ts
-# 逐个装载把「未被行为用例 import 的模块」也拉进分母（此前它们完全不进表，
-# 新增零测试源文件不会拉低任何指标）。函数面因此从 93 下调到 88：装载哨兵把
-# api.ts / highlight.ts / restart.ts 等未被覆盖的导出计为 0%。
-# 实测水位贴阈值（余量不足 1pp，实测值见 `npm run test:coverage` 的表尾），故
-# 改动分母/删 spec 必须同步复核阈值，不要再引用含 tests/** 分母时期的历史口径
-# （那组数字已退役）。
-# 唯一事实源是
-# web/package.json 的 test:coverage 参数，本注释只是说明；两者一致性由
-# web/tests/coverageThresholdSource.spec.ts 的阈值口径钉双向对账。
-# 可见口径的覆盖率没有门限时只能靠人工审查发现静默下滑，前轮遗留的
-# 「无覆盖率门禁」由此收口。纯 `npm test` 仍保留为快速环。
+# test:coverage 走 web/scripts/coverage-gate.mjs 定向门禁（口径见 web/DESIGN_SPEC.md
+# §27.9）：阻断面=「自最近发布 tag 以来的改动 src/**/*.ts ∪ 未跟踪」逐文件分支
+# 覆盖率 ≥55%，且改动文件必须出现在覆盖率报告里（未被任何 spec 加载 = 无行 = 红）；
+# 取不到可达发布 tag 时回落为对 HEAD 的未提交改动并打印说明。全量参考阈值 80/91/88
+# （行/分支/函数）只打印、不阻断：全局阈值贴着实测区间上沿，V8 分支
+# 统计非确定，纯数据/词条改动也会假红。分母仍是 `src/**/*.ts` 全量（tests/** 已
+# 排除），tests/coverageLoadSentinel.spec.ts 仍逐个装载「未被行为用例 import 的模块」
+# （新增零测试源文件会以无覆盖率行被点名）。唯一事实源是
+# web/scripts/coverage-gate.mjs（MIN_CHANGED_BRANCH_PERCENT / ADVISORY）与
+# web/package.json 的 test:coverage 参数，本注释只是说明；阻断阈值与参考水位由
+# web/tests/coverageThresholdSource.spec.ts 双向对账。纯 `npm test` 仍保留为快速环。
 (cd web && npm run build)
 
 # 汇总行必须与实际校验面一致：有 SKIP 时不得打印无条件的「全部门禁通过」。

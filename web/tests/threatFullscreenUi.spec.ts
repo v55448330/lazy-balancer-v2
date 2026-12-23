@@ -27,6 +27,17 @@ test('大屏全屏分支不进 AppLayout（侧栏顶栏不得渲染）', () => {
   assert.ok(PAGE_IDS.includes('threat-screen'), '页面键缺 threat-screen（深链/刷新恢复会失效）')
 })
 
+// DS-TS-8：主舞台容器可感知名称——role=img + aria-label（自绘图形可达名契约）。
+// 判别自检：generic div 上的裸 aria-label（旧形态）必须被下面的 role 断言抓红。
+test('主舞台容器 role=img + aria-label（DS-TS-8）', () => {
+  const page = code('src/views/security/ThreatScreen.vue')
+  const m = page.match(/<div class="globe-wrap[^>]*>/)
+  assert.ok(m, 'globe-wrap 主舞台容器必须存在')
+  assert.doesNotMatch('<div class="globe-wrap hud" :aria-label="x">', /role="img"/, '自检：无 role 的旧形态必须不匹配')
+  assert.match(m[0] ?? '', /role="img"/, '主舞台必须带 role=img（generic div 的 aria-label 不进无障碍树）')
+  assert.match(m[0] ?? '', /:aria-label=/, 'role=img 必须配 aria-label')
+})
+
 // ---- 组件接线钉（间隔调度行为见 visibilityIntervals.spec.ts） ----
 test('ThreatScreen 经 createVisibilityIntervals 接管 hidden 停摆', () => {
   const page = code('src/views/security/ThreatScreen.vue')

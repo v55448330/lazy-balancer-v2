@@ -312,7 +312,13 @@ const fetchOnce = async (roundSignal?: AbortSignal, isCurrent?: () => boolean): 
 
 // 弹框级轮询：pause/resume 非终态（关闭重开可反复），stop 终态清理由
 // usePollingTask 内置 onUnmounted 兜底。autoRefresh 关闭只 pause 定时器。
-const polling = usePollingTask(async ({ signal, isCurrent }) => { await fetchOnce(signal, isCurrent) }, { interval: 2000 })
+// canRun 退避门（usePollingErrorState 共享契约）：连续契约类错误（TypeError）时
+// 按 30s→300s 指数退避跳过轮次——fetchOnce 自行捕获错误不会触发 usePollingTask
+// 的 onError，退避门必须在闭包入口自持，否则异常期间仍每 2s 空打后端。
+const polling = usePollingTask(async ({ signal, isCurrent }) => {
+  if (!loadError.canRun()) return
+  await fetchOnce(signal, isCurrent)
+}, { interval: 2000 })
 
 watch(
   () => props.visible,
@@ -341,8 +347,12 @@ watch(filterCats, (cats) => {
   }
 })
 
-// 手动「立即刷新」：经 run() 与在途轮次去重（单飞），不另起裸请求。
-const refreshNow = (): void => { void polling.run() }
+// 手动「立即刷新」：经 run() 与在途轮次去重（单飞），不另起裸请求；手动触发
+// 即重置退避（与其他消费页 retryXxx 同口径），否则退避期内按钮点了也没请求。
+const refreshNow = async (): Promise<void> => {
+  loadError.resetBackoff()
+  await polling.run()
+}
 
 defineExpose({ refreshNow })
 </script>

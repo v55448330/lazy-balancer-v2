@@ -184,7 +184,7 @@ test('保存后配置回读失败复用可见横幅且不被旧请求污染', ()
   const refresh = section(text, 'const refreshConfigSection', 'const handleSaveBasic')
   const catchAt = refresh.indexOf('} catch (error) {')
   assert.ok(catchAt > 0, '配置回读必须保留失败分支')
-  assert.match(refresh.slice(catchAt), /if \(requestSeq === settingsRequestSeq\) configLoadFailed\.value = true/, '最新回读失败必须置位既有横幅；过期失败不得污染新状态')
+  assert.match(refresh.slice(catchAt), /if \(requestSeq === settingsSectionSeqs\[section\]\) configLoadFailed\.value = true/, '本卡最新回读失败必须置位既有横幅；过期失败不得污染新状态（各卡独立序号）')
   assert.match(text, /configBannerVisible = computed\(\(\) => configLoadFailed\.value && settingsTabConsumesConfig\(activeTab\.value\)\)/, '横幅仍只出现在消费配置的标签页')
   assert.match(refresh, /configLoadFailed\.value = false/, '后续成功回读必须恢复并收起横幅')
 })
@@ -302,18 +302,24 @@ test('死代码清理（灰 tone/死 CSS/死字段/解析器单源）', () => {
   assert.match(code('src/utils/securityStages.ts'), /export const parseUnknownIds|export function parseUnknownIds/)
 })
 
-test('build 门禁：先跑测试与覆盖率门限、再跑 src 基线与 tests 类型检查', () => {
+test('build 门禁：覆盖率走改动文件定向口径、再跑 src 基线与 tests 类型检查', () => {
   const pkg = JSON.parse(code('package.json')) as { scripts: Record<string, string> }
   assert.ok(
     pkg.scripts.build.startsWith('npm run test:coverage && npm run typecheck:src && npm run typecheck:test &&'),
-    `build 必须先执行覆盖率门限下的测试、typecheck:src 与 typecheck:test，实际: ${pkg.scripts.build}`,
+    `build 必须先执行覆盖率定向门禁、typecheck:src 与 typecheck:test，实际: ${pkg.scripts.build}`,
   )
-  // 覆盖率必须带阈值：只开 --experimental-test-coverage 会打报告但不拦下滑，
-  // 与「可见口径无门禁」等价。三项阈值（行/分支/函数）缺一即弱点。
+  // 定向口径（契约见 DESIGN_SPEC §27.9 与 scripts/coverage-gate.mjs 头注）：
+  // 全局分支阈值 91 贴实测区间上沿（V8 分支统计非确定，纯数据/词条改动假红），
+  // 阻断项改为「本轮改动 src/**/*.ts 逐文件分支覆盖率 ≥ 55 + 改动文件必须有覆盖率行」；
+  // 全量 80/91/88 只在脚本里作参考打印，不进 npm script 阻断位。
   const coverage = pkg.scripts['test:coverage']
-  for (const flag of ['--experimental-test-coverage', '--test-coverage-lines=', '--test-coverage-branches=', '--test-coverage-functions=']) {
-    assert.ok(coverage.includes(flag), `test:coverage 缺少 ${flag}: ${coverage}`)
+  assert.equal(coverage, 'node scripts/coverage-gate.mjs', `test:coverage 必须走定向门禁脚本: ${coverage}`)
+  // 断言对象全是剥注释后仍在的代码字符串（头注里的口径描述不算契约）。
+  for (const frag of ['MIN_CHANGED_BRANCH_PERCENT', 'resolveChangedFiles', 'testRunExitCode', '无覆盖率行', 'below.length > 0', 'missing.length > 0']) {
+    assert.match(code('scripts/coverage-gate.mjs'), new RegExp(frag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `coverage-gate 缺少契约要素: ${frag}`)
   }
+  const threshold = code('scripts/coverage-gate.mjs').match(/MIN_CHANGED_BRANCH_PERCENT = (\d+)/)?.[1]
+  assert.ok(threshold && Number(threshold) >= 55 && Number(threshold) < 91, `定向阈值必须在 [55, 91)（91 是旧全局贴线教训）: ${threshold}`)
   // 反向：build 不得退回无覆盖率门限的裸 npm test（快速环仍保留 npm test）。
   assert.doesNotMatch(pkg.scripts.build, /(^|&& )npm test( |$)/, `build 不得退回裸 npm test: ${pkg.scripts.build}`)
   // src 基线门（lib ES2020）与 tests 门（lib ES2024）必须是两个 project：
@@ -654,14 +660,16 @@ test('设置页：分页初值即由页键派生，且仅消费方分页拉 /con
 })
 
 test('usePollingErrorState 全部消费点同口径接线（退避门 + 立即重试重置）', () => {
-  // 4 个消费页共 5 个状态：任一页漏接 canRun 会在契约违约时继续每秒打后端；
-  // 漏接 resetBackoff 会让横幅「重试」按钮无效（退避仍在）。
+  // 4 个消费页共 5 个状态 + 连接监控弹框（第 6 个状态）：任一页漏接 canRun 会在
+  // 契约违约时继续按原间隔打后端；漏接 resetBackoff 会让「立即刷新/重试」按钮
+  // 无效（退避仍在）。
   const sites: Array<[string, string]> = [
     ['src/views/Rules.vue', 'healthPollingError'],
     ['src/views/Rules.vue', 'certPollingError'],
     ['src/views/settings/CertJobs.vue', 'jobsPollingError'],
     ['src/views/settings/ClusterSettings.vue', 'clusterPollingError'],
     ['src/views/settings/TaskMonitor.vue', 'pollingError'],
+    ['src/components/ConnectionsDialog.vue', 'loadError'],
   ]
   const cache = new Map<string, string>()
   for (const [path, state] of sites) {
@@ -671,6 +679,42 @@ test('usePollingErrorState 全部消费点同口径接线（退避门 + 立即�
     assert.match(text, new RegExp(`if \\(!${state}\\.canRun\\(\\)\\) return`), `${path} 轮询闭包缺 canRun 退避门`)
     assert.match(text, new RegExp(`${state}\\.resetBackoff\\(\\)`), `${path} “立即重试”未重置退避`)
   }
+})
+
+test('规则集页三处列表拉取乱序守卫（名单/自定义规则/用户名册）', () => {
+  const page = code('src/views/security/SecurityRules.vue')
+  // 判别自检：旧形态（无 seq 早退，直接写回）必须被逐字段判据抓红
+  const stale = 'const res = await request.get(…)\n  ipLists.value = res.data || []'
+  assert.doesNotMatch(stale, /if \(requestSeq !== \w+\) return/, '自检：无守卫的写回必须不匹配')
+  for (const [seq, dataRef] of [
+    ['ipListsRequestSeq', 'ipLists.value'],
+    ['customRulesRequestSeq', 'customRules.value'],
+    ['usersRequestSeq', 'users.value'],
+  ] as Array<[string, string]>) {
+    assert.match(page, new RegExp(`const requestSeq = \\+\\+${seq}`), `缺请求序号自增：${seq}`)
+    const guard = new RegExp(`if \\(requestSeq !== ${seq}\\) return\\n    ${dataRef.replace('.', '\\.')} = res\\.data`)
+    assert.match(page, guard, `${dataRef} 写回前必须过乱序守卫（慢响应晚到不得覆盖新数据）`)
+  }
+})
+
+test('证书 DNS 挑战域名门与后端签发门同口径（punycode 顶级域放行）', () => {
+  const page = code('src/views/settings/FreeCertificates.vue')
+  // 判别自检：旧正则把 punycode 顶级域（如 example.xn--fiqs8s）在未发 DNS 请求
+  // 前就报格式错误，而后端签发门接受——修复前形态必须红。
+  const OLD = /^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/
+  assert.equal(OLD.test('example.xn--fiqs8s'), false, '自检：旧正则必须拒绝 punycode 顶级域（这就是要修的形态）')
+  assert.match(page, /const isValidIssuanceDomainShape = \(domain: string\): boolean =>/, '域名门必须走与后端同口径的形状判定')
+  assert.doesNotMatch(page, /\^?\(\?\:\[a-zA-Z0-9-\]\+\\\.\)\+\[a-zA-Z\]\{2,\}\$?/, '旧的「末标签纯字母」正则必须移除')
+  // 行为验证直接取源码里的标签正则运行（单源，不在 spec 里重抄判定）：
+  const shapeSrc = member(page, 'const isValidIssuanceDomainShape')
+  const labelReBody = shapeSrc.match(/\/(\^\[A-Za-z0-9\][^/]+)\/\.test\(/)?.[1]
+  assert.ok(labelReBody, '标签判定正则缺失')
+  const labelRe = new RegExp(labelReBody as string)
+  assert.equal(labelRe.test('xn--fiqs8s'), true, 'punycode 顶级域标签必须放行')
+  assert.equal(labelRe.test('com'), true)
+  assert.equal(labelRe.test('-bad'), false, '连字符开头的标签必须拒绝')
+  assert.equal(labelRe.test('bad-'), false, '连字符结尾的标签必须拒绝')
+  assert.match(shapeSrc, /labels\.length < 2/, '单标签域名必须拒绝（与后端 ≥2 标签同口径）')
 })
 
 test('用户页：OIDC 状态请求与消费面同门（非管理员不发 403 请求）', () => {

@@ -254,9 +254,12 @@ test('CertJobs.vue 消费面接线：派生 hover/failed-only 重试列/冷却�
   assert.match(page, /certManualBannerFingerprint/, '横幅指纹必须用单源')
   assert.match(page, /saveCertManualBannerDismissed/, '关闭必须持久化指纹')
   assert.match(page, /manualFilterActive/, '查看必须接筛选')
-  // 续签重试上限：一次性 /config 拉取 + 兜底常量
-  assert.match(page, /cert_renewal_attempts/, '上限必须读 /config')
-  assert.match(page, /CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK/, '读取失败时用兜底上限')
+  // 续签重试上限：走 auth store 的 /config 投影（与 cert_renewal_days 同通道），
+  // 不再为这一个标量挂载整取 /config——兜底归一在 store 侧。
+  assert.match(code('src/stores/auth.ts'), /cert_renewal_attempts/, '投影面必须携带上限字段')
+  assert.match(code('src/stores/auth.ts'), /CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK/, '投影读取异常时兜底上限')
+  assert.match(page, /const renewalAttemptsCap = computed\(\(\) => authStore\.certRenewalAttempts\)/, '上限必须读投影（不得整取 /config）')
+  assert.doesNotMatch(page, /request\.get<[^>]*>\('\/config'/, '证书页不得再挂载整取 /config')
 })
 
 test('需人工横幅关闭必须响应式（指纹集合是 ref，非普通 let）', () => {

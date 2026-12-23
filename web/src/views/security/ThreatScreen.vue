@@ -1,6 +1,8 @@
 <template>
   <div class="threat-screen" :class="{ 'is-paused': paused, 'mode-globe': isGlobeMode }">
-    <div class="globe-wrap hud" :aria-label="t('app.security.threat.attackMapAria')">
+    <!-- role=img 让 aria-label 进入无障碍树（generic div 的 aria-label 不被读屏
+         感知，DS-TS-8 的可达名契约对主舞台生效；canvas 由容器统一命名） -->
+    <div class="globe-wrap hud" role="img" :aria-label="t('app.security.threat.attackMapAria')">
       <!-- 引擎专用挂载点：globe.gl 构造时会清空容器 innerHTML，
            绝不可与 HUD 覆盖层同容器（曾致 hud-tl/ticker/返回按钮被清） -->
       <div ref="mapHost" class="stage-mount"></div>

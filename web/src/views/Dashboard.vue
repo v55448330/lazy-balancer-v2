@@ -276,7 +276,7 @@
                 <el-radio-button value="requests">{{ t('common.app.dashboard.byRequests') }}</el-radio-button>
                 <el-radio-button value="bytes">{{ t('common.app.dashboard.byTraffic') }}</el-radio-button>
               </el-radio-group>
-              <span class="rules-count" :title="t('common.app.dashboard.rulesCountTitle', { n: rules.length })">{{ rules.length }}</span>
+              <span class="rules-count" :title="t('common.app.dashboard.rulesCountTitle', { n: formatInt(rules.length) })">{{ formatInt(rules.length) }}</span>
           </template>
           <el-table class="ds-table"
             v-loading="initialLoading"
@@ -339,11 +339,13 @@
                 <div v-else-if="row.protocol === 'tcp'" class="text-secondary">-</div>
                 <span v-else-if="ruleMetricsUnavailable[row.caddy_id]" class="text-secondary">{{ t('common.app.dashboard.loadFailed') }}</span>
                 <div v-else-if="hasRuleRequests(row.caddy_id)" class="status-codes">
-                  <span class="status-code status-2xx" :title="t('common.app.dashboard.title2xx', { n: ruleMetrics[row.caddy_id].status_2xx })">2xx {{ ruleMetrics[row.caddy_id].status_2xx }}</span>
-                  <span class="status-code status-3xx" :title="t('common.app.dashboard.title3xx', { n: ruleMetrics[row.caddy_id].status_3xx })">3xx {{ ruleMetrics[row.caddy_id].status_3xx }}</span>
-                  <span class="status-code status-4xx" :title="t('common.app.dashboard.title4xx', { n: ruleMetrics[row.caddy_id].status_4xx })">4xx {{ ruleMetrics[row.caddy_id].status_4xx }}</span>
-                  <span class="status-code status-5xx" :title="t('common.app.dashboard.title5xx', { n: ruleMetrics[row.caddy_id].status_5xx })">5xx {{ ruleMetrics[row.caddy_id].status_5xx }}</span>
-                  <span class="status-code status-blocked" :title="t('common.app.dashboard.titleBlocked', { n: ruleMetrics[row.caddy_id].blocked ?? 0 })">Block {{ ruleMetrics[row.caddy_id].blocked ?? 0 }}</span>
+                  <!-- 状态码徽章与右上角规则计数与「请求数」列同走 formatInt 千分位单源：
+                       同卡多种读数口径（1,234,567 与 1234567 并存）会被读成两类数字 -->
+                  <span class="status-code status-2xx" :title="t('common.app.dashboard.title2xx', { n: formatInt(ruleMetrics[row.caddy_id].status_2xx) })">2xx {{ formatInt(ruleMetrics[row.caddy_id].status_2xx) }}</span>
+                  <span class="status-code status-3xx" :title="t('common.app.dashboard.title3xx', { n: formatInt(ruleMetrics[row.caddy_id].status_3xx) })">3xx {{ formatInt(ruleMetrics[row.caddy_id].status_3xx) }}</span>
+                  <span class="status-code status-4xx" :title="t('common.app.dashboard.title4xx', { n: formatInt(ruleMetrics[row.caddy_id].status_4xx) })">4xx {{ formatInt(ruleMetrics[row.caddy_id].status_4xx) }}</span>
+                  <span class="status-code status-5xx" :title="t('common.app.dashboard.title5xx', { n: formatInt(ruleMetrics[row.caddy_id].status_5xx) })">5xx {{ formatInt(ruleMetrics[row.caddy_id].status_5xx) }}</span>
+                  <span class="status-code status-blocked" :title="t('common.app.dashboard.titleBlocked', { n: formatInt(ruleMetrics[row.caddy_id].blocked ?? 0) })">Block {{ formatInt(ruleMetrics[row.caddy_id].blocked ?? 0) }}</span>
                 </div>
                 <span v-else class="text-secondary">-</span>
               </template>
@@ -1167,11 +1169,6 @@ onUnmounted(() => {
 
 
 
-.caddy-icon { color: var(--success); }
-.resource-icon { color: var(--accent); }
-.chart-icon { color: var(--warning); }
-.rules-icon { color: var(--primary); }
-
 .header-actions { display: flex; align-items: center; gap: 12px; }
 
 .status-tag {
@@ -1202,7 +1199,6 @@ onUnmounted(() => {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 24px;
 }
-.resource-item { padding: 4px 0; min-width: 0; }
 /* i18n:英文标签比中文宽 30-80%（Process quota 等）——标头允许换行（label 与数值分两行），
    数值组自身仍 nowrap 不拆数；禁止整组溢出撑破 minmax(0,1fr) 网格列。 */
 .resource-label-group { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }

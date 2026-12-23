@@ -158,6 +158,9 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
   const onOpened = async () => {
     options.onOpen?.()
     await refreshStatus()
+    // 快速「打开→关闭」：await 期间弹框已关闭时不得再起轮询——否则留下一个每轮
+    // 被 visible 守卫空跑的定时器直到组件卸载（与 confirmUpdate 同判据）。
+    if (!visible.value) return
     // 打开即持续轮询（终态也续，空闲节奏）；autoRefresh 关闭时只保留本次快照。
     startPolling()
   }

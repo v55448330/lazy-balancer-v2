@@ -7,6 +7,7 @@ import { isTokenExpired, request, ApiRequestError } from '@/utils/api'
 import { isPageId, type PageId } from '@/utils/pageIds'
 import { readHashQuery } from '@/utils/hashQuery'
 import { DEFAULT_CERT_RENEWAL_DAYS } from '@/utils/configValues'
+import { CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK } from '@/utils/certJobStatus'
 import { advanceSessionGeneration, currentSessionGeneration, isSameTokenIdentity } from '@/utils/sessionIdentity'
 
 // 展示串经 tSafe 词条安全 t():签名/判定不动,仅文案进 common.app.views.auth 词条
@@ -57,6 +58,10 @@ export const useAuthStore = defineStore('auth', () => {
   // ≤0（含 0）时按 DEFAULT_CERT_RENEWAL_DAYS 展示，与后端口径对齐
   // （默认值单源在 utils/configValues，跨栈钉住 db.DefaultCertRenewalDays）。
   const certRenewalDays = ref(DEFAULT_CERT_RENEWAL_DAYS)
+  // cert_renewal_attempts（证书续签重试上限）与 cert_renewal_days 同通道：
+  // 随 /config 投影下发（CertJobs 页曾为这一个标量挂载整取 /config）。≤0 视为
+  // 读取异常，回落 CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK（=db.DefaultCertRenewalAttempts）。
+  const certRenewalAttempts = ref(CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK)
   // 与 cert_renewal_days 同源：mfa_write_guard 随 /config 投影（Users 页曾为此
   // 单独挂载整取 GET /config 单键，与 15s 轮询的 /config 请求重复）。
   // 首值 false = 守卫关闭的保守形态（读取失败/未就绪时对话框维持验码形态）。
@@ -255,7 +260,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   // /config 投影 = GlobalConfigData 消费字段子集 + 集群专属 is_master。
-  type ConfigProjection = { readonly is_master: boolean } & Partial<Pick<GlobalConfigData, 'timezone' | 'cert_renewal_days' | 'mfa_write_guard'>>
+  type ConfigProjection = { readonly is_master: boolean } & Partial<Pick<GlobalConfigData, 'timezone' | 'cert_renewal_days' | 'cert_renewal_attempts' | 'mfa_write_guard'>>
 
   async function fetchConfig(silent = false) {
     if (!token.value || configFetchInFlight) return
@@ -274,6 +279,8 @@ export const useAuthStore = defineStore('auth', () => {
         if (res.data.timezone) timezone.value = res.data.timezone
         const renewalDays = res.data.cert_renewal_days ?? DEFAULT_CERT_RENEWAL_DAYS
         certRenewalDays.value = renewalDays > 0 ? renewalDays : DEFAULT_CERT_RENEWAL_DAYS
+        const renewalAttempts = res.data.cert_renewal_attempts ?? CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK
+        certRenewalAttempts.value = renewalAttempts > 0 ? renewalAttempts : CERT_JOB_RENEWAL_ATTEMPTS_FALLBACK
         mfaWriteGuard.value = res.data.mfa_write_guard === true
         scheduleConfigRetry()
       } else {
@@ -480,6 +487,7 @@ interface LoginResult {
     nodeMode,
     timezone,
     certRenewalDays,
+    certRenewalAttempts,
     mfaWriteGuard,
     loading,
     intentionalLogout,

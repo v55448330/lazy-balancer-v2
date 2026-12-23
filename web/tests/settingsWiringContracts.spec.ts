@@ -27,7 +27,25 @@ test('basic save awaits the parent config refresh while the form stays frozen', 
   assert.match(page, /const formFrozen = computed\(\(\) => isReadOnly\.value \|\| saving\.value\)/)
   const parent = code('src/views/Settings.vue')
   // 必须带本卡片的修订号（basicRevision）：只回填本卡片的键，另一张卡的未保存编辑不得被标成已保存
-  assert.match(section(parent, 'const handleSaveBasic = async', 'const handleSaveCaddy'), /await refreshConfigSection\(applyBasicKeys, basicRevision\)/)
+  assert.match(section(parent, 'const handleSaveBasic = async', 'const handleSaveCaddy'), /await refreshConfigSection\('basic', applyBasicKeys, basicRevision\)/)
+})
+
+test('三张设置卡各持独立请求序号：连续保存两卡不互相作废回填', () => {
+  const parent = code('src/views/Settings.vue')
+  // 判别自检：共享单一序号的旧写法（一个计数器管三张卡）必须判红——后保存的卡
+  // 会把前一张卡在途的 /config 回填作废，前卡的「已保存」基线停在保存前。
+  assert.doesNotMatch(parent, /let settingsRequestSeq = 0/)
+  assert.match(parent, /const settingsSectionSeqs/)
+  const fetch = section(parent, 'const fetchSettings = async', 'const refreshConfigSection')
+  assert.match(fetch, /bumpAllSectionSeqs\(\)/)
+  assert.match(fetch, /allSectionsCurrent\(seqs\)/)
+  const refresh = section(parent, 'const refreshConfigSection = async', 'const handleSaveBasic')
+  assert.match(refresh, /nextSectionSeq\(section\)/)
+  assert.match(refresh, /requestSeq === settingsSectionSeqs\[section\]/)
+  for (const [handler, key] of [['handleSaveBasic', 'basic'], ['handleSaveCaddy', 'caddy'], ['handleSaveCertificates', 'cert']] as const) {
+    const save = section(parent, `const ${handler} = async`, 'const syncActiveTabFromPage')
+    assert.match(save, new RegExp(`refreshConfigSection\\('${key}', `))
+  }
 })
 
 test('Caddy and ACME saves await parent refreshes before unfreezing', () => {

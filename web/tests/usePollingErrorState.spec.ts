@@ -1,6 +1,7 @@
 // 轮询错误退避/横幅状态行为验收（Rules/CertJobs/ClusterSettings/TaskMonitor
-// 四页共用）：仅 TypeError（契约违约）指数退避 30s→300s 封顶、错误文案 30s 节流、
-// canRun/resetBackoff 门。此前只有一条源码文本钉，退避语义回归无行为拦截。
+// 四页 + ConnectionsDialog 弹框共用）：仅 TypeError（契约违约）指数退避 30s→300s
+// 封顶、错误文案 30s 节流、canRun/resetBackoff 门。此前只有一条源码文本钉，
+// 退避语义回归无行为拦截。
 //
 // 时间源用 mock.timers 控制 Date.now()——真实等待会让用例分钟级。
 //

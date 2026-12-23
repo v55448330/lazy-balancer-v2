@@ -152,7 +152,21 @@ const pageDesc = computed(() => settingsTabDesc(activeTab.value))
 // 并在切页重挂后仍能识别未保存编辑（本地 ref 会随卸载丢失）。
 const savedThreatScreenMode = ref<'map' | 'globe'>('map')
 const savedThreatTrafficSampleN = ref(-1)
-let settingsRequestSeq = 0
+
+type ConfigSection = 'basic' | 'caddy' | 'cert'
+// 三张设置卡各持独立请求序号：快速连续保存两张卡时，前一张卡保存后的 /config
+// 回填不得被后一张卡的新序号作废——共享序号会让前卡的修订号不自增、「已保存」
+// 基线停在保存前（脏态指示灯说谎，直到下一次成功回填才自愈）。整页回填
+//（首屏 / 确认放弃未保存改动重拉）推进全部三档，作废所有在途分区回填。
+const settingsSectionSeqs: Record<ConfigSection, number> = { basic: 0, caddy: 0, cert: 0 }
+const nextSectionSeq = (section: ConfigSection): number => ++settingsSectionSeqs[section]
+const bumpAllSectionSeqs = (): Record<ConfigSection, number> => ({
+  basic: ++settingsSectionSeqs.basic,
+  caddy: ++settingsSectionSeqs.caddy,
+  cert: ++settingsSectionSeqs.cert,
+})
+const allSectionsCurrent = (seqs: Record<ConfigSection, number>): boolean =>
+  seqs.basic === settingsSectionSeqs.basic && seqs.caddy === settingsSectionSeqs.caddy && seqs.cert === settingsSectionSeqs.cert
 
 // Each card owns a subset of the shared `settings`/`global` objects. Apply
 // helpers merge only the saved card's keys back from the server so sibling
@@ -237,11 +251,11 @@ const certRevision = ref(0)
 // 横幅只在消费 /config 的分页成立（集群/任务监控不读它，文案会误导）
 const configBannerVisible = computed(() => configLoadFailed.value && settingsTabConsumesConfig(activeTab.value))
 const fetchSettings = async () => {
-  const requestSeq = ++settingsRequestSeq
+  const seqs = bumpAllSectionSeqs()
   configLoaded.value = false
   try {
     const res = await request.get('/config')
-    if (requestSeq === settingsRequestSeq && res.data) {
+    if (allSectionsCurrent(seqs) && res.data) {
       applyBasicKeys(res.data)
       applyCaddyKeys(res.data)
       applyCertKeys(res.data)
@@ -253,15 +267,15 @@ const fetchSettings = async () => {
     }
   } catch (error) {
     console.error('Failed to fetch settings:', error)
-    if (requestSeq === settingsRequestSeq) configLoadFailed.value = true
+    if (allSectionsCurrent(seqs)) configLoadFailed.value = true
   }
 }
 
-const refreshConfigSection = async (apply: (data: ConfigPayload) => void, revision?: { value: number }) => {
-  const requestSeq = ++settingsRequestSeq
+const refreshConfigSection = async (section: ConfigSection, apply: (data: ConfigPayload) => void, revision?: { value: number }) => {
+  const requestSeq = nextSectionSeq(section)
   try {
     const res = await request.get('/config')
-    if (requestSeq === settingsRequestSeq && res.data) {
+    if (requestSeq === settingsSectionSeqs[section] && res.data) {
       apply(res.data)
       // 任一成功读取即恢复保存门——首屏瞬时失败后经卡片保存后刷新
       // 成功的路径不再让 Basic/Caddy 保存永久禁用（原只有 fetchSettings 置 true）。
@@ -271,20 +285,20 @@ const refreshConfigSection = async (apply: (data: ConfigPayload) => void, revisi
     }
   } catch (error) {
     console.error('Failed to fetch settings:', error)
-    if (requestSeq === settingsRequestSeq) configLoadFailed.value = true
+    if (requestSeq === settingsSectionSeqs[section]) configLoadFailed.value = true
   }
 }
 
 const handleSaveBasic = async () => {
-  await refreshConfigSection(applyBasicKeys, basicRevision)
+  await refreshConfigSection('basic', applyBasicKeys, basicRevision)
 }
 
 const handleSaveCaddy = async () => {
-  await refreshConfigSection(applyCaddyKeys, caddyRevision)
+  await refreshConfigSection('caddy', applyCaddyKeys, caddyRevision)
 }
 
 const handleSaveCertificates = async () => {
-  await refreshConfigSection(applyCertKeys, certRevision)
+  await refreshConfigSection('cert', applyCertKeys, certRevision)
 }
 
 const syncActiveTabFromPage = () => {
