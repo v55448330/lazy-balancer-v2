@@ -47,9 +47,19 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const IMPORT_MAX_BYTES = 128 * 1024 * 1024
 const fileInput = ref<HTMLInputElement | null>(null)
-const fileContent = ref<string | Blob>('')
-const fileIsLbbak = ref(false)
 let fileReadSeq = 0
+
+/**
+ * 还原数据源快照：文件读取结果就地固化（payload/格式/指纹一起捕获），适配器只
+ * 消费自己那一份——连续选择两份备份时旧读取的迟到完成不得覆盖新选择（否则
+ * 预览显示新文件名、还原发送旧文件内容）。
+ */
+interface LocalFileSource {
+  readonly name: string
+  readonly payload: string | Blob
+  readonly isLbbak: boolean
+  readonly fingerprint: string
+}
 
 const flow = useBackupRestoreFlow({
   disabled: () => props.disabled,
@@ -85,18 +95,18 @@ const serverAdapter = (backup: { id: number; filename: string }): RestoreAdapter
   ),
 })
 
-const fileAdapter = (name: string, fingerprint: string): RestoreAdapter => ({
+const fileAdapter = (source: LocalFileSource): RestoreAdapter => ({
   kind: 'import',
   sourceType: 'file',
-  sourceName: name,
-  fingerprint,
+  sourceName: source.name,
+  fingerprint: source.fingerprint,
   restrictSectionsToSummary: false,
   validate: async (sections, signal) => {
     const res = await request.post<APIResponse<RestorePreview>>(
       `/config/import/validate?sections=${encodeURIComponent(sections.join(','))}`,
-      fileContent.value,
+      source.payload,
       {
-        headers: { 'Content-Type': fileIsLbbak.value ? 'application/octet-stream' : 'application/json' },
+        headers: { 'Content-Type': source.isLbbak ? 'application/octet-stream' : 'application/json' },
         timeout: 0,
         signal,
       },
@@ -106,23 +116,22 @@ const fileAdapter = (name: string, fingerprint: string): RestoreAdapter => ({
   restore: (sections) => {
     const v1 = preview.value?.type === 'v1'
     const endpoint = v1 ? '/config/import/v1' : `/config/import?sections=${encodeURIComponent(sections.join(','))}`
-    return request.post<RestoreResponse>(endpoint, fileContent.value, {
-      headers: { 'Content-Type': fileIsLbbak.value ? 'application/octet-stream' : 'application/json' },
+    return request.post<RestoreResponse>(endpoint, source.payload, {
+      headers: { 'Content-Type': source.isLbbak ? 'application/octet-stream' : 'application/json' },
       timeout: 0,
     })
   },
 })
 
 const releaseFile = (): void => {
+  // 读取代际号推进即作废在途读取（无共享文件状态可清）。
   fileReadSeq++
-  fileContent.value = ''
-  fileIsLbbak.value = false
 }
 
 const openSource = (): void => {
   releaseFile()
   if (props.serverBackup) flow.begin(serverAdapter(props.serverBackup))
-  else flow.begin(fileAdapter('', 'local-file'), false)
+  else flow.begin(fileAdapter({ name: '', payload: '', isLbbak: false, fingerprint: 'local-file' }), false)
 }
 
 watch(() => [props.visible, props.serverBackup?.id, props.serverBackup?.filename] as const, ([visible]) => {
@@ -145,23 +154,23 @@ const handleFile = async (event: Event): Promise<void> => {
   input.value = ''
   if (!file) return
   const readSeq = ++fileReadSeq
-  fileContent.value = ''
-  fileIsLbbak.value = false
-  flow.begin(fileAdapter(file.name, `pending:${file.name}`), false)
+  flow.begin(fileAdapter({ name: file.name, payload: '', isLbbak: false, fingerprint: `pending:${file.name}` }), false)
   if (file.size > IMPORT_MAX_BYTES) {
     flow.showError(t('app.settings.basic.import.tooLarge'))
     return
   }
   validating.value = true
   try {
+    // BOM / 格式 / payload 全部落局部值，序号检查先于任何提交——后选文件的适配器
+    // 只捕获自己的 payload，旧读取的迟到完成（无论内容还是指纹）都不再污染新选择。
     const bomProbe = new Uint8Array(await file.slice(0, 3).arrayBuffer())
     const bomLen = bomProbe[0] === 0xef && bomProbe[1] === 0xbb && bomProbe[2] === 0xbf ? 3 : 0
     const head = new Uint8Array(await file.slice(bomLen, bomLen + 2).arrayBuffer())
-    fileIsLbbak.value = head[0] === 0x1f && head[1] === 0x8b
-    fileContent.value = fileIsLbbak.value ? file.slice(bomLen) : await file.slice(bomLen).text()
-    const fingerprint = await importPreviewFingerprint(fileContent.value)
+    const isLbbak = head[0] === 0x1f && head[1] === 0x8b
+    const payload: string | Blob = isLbbak ? file.slice(bomLen) : await file.slice(bomLen).text()
+    const fingerprint = await importPreviewFingerprint(payload)
     if (readSeq !== fileReadSeq) return
-    flow.begin(fileAdapter(file.name, fingerprint), false)
+    flow.begin(fileAdapter({ name: file.name, payload, isLbbak, fingerprint }), false)
     await flow.startValidation()
   } catch {
     if (readSeq === fileReadSeq) flow.showError(t('app.restore.validateRequestFail'))

@@ -142,10 +142,13 @@ func TestValidateV2BackupCertJobs_domain_matching(t *testing.T) {
 			tables: acmeJobTablesShared("BAK-ACME.example.test ", "queued"),
 		},
 		{
+			// issued 行须携带可解析且配对的 PEM（导入期与运行期证书选择同语义），
+			// 域名契约本身由任务行 domain 字段承担（旧域行仍按「旧域」拒绝）。
 			name: "错域行 + 匹配行并存被拒绝",
 			tables: func() map[string][]map[string]any {
 				tables := acmeJobTablesShared("other.example.test", "queued")
-				tables["cert_jobs"] = append(tables["cert_jobs"], map[string]any{"rule_id": "lb_bak_acme", "domain": "bak-acme.example.test", "status": "issued", "cert_pem": "CERT", "key_pem": "KEY"})
+				certPEM, keyPEM := certMaterialTestPair(t)
+				tables["cert_jobs"] = append(tables["cert_jobs"], map[string]any{"rule_id": "lb_bak_acme", "domain": "bak-acme.example.test", "status": "issued", "cert_pem": certPEM, "key_pem": keyPEM})
 				return tables
 			}(),
 			wantErrText: "旧域",

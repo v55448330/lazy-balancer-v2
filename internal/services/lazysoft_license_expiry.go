@@ -136,25 +136,3 @@ func ptrTimeOrZero(t *time.Time) time.Time {
 	}
 	return *t
 }
-
-// licenseExpiryStatusText 任务监控里的状态行。
-func licenseExpiryStatusText() string {
-	reconcileLicenseRuntimeObservation()
-	status := entitlement.CurrentStatus()
-	if !status.Active {
-		return ""
-	}
-	if status.TermType == "perpetual" {
-		if status.UpdateServiceExpired {
-			return "更新服务已到期"
-		}
-		if status.UpdateServiceUntil != nil {
-			return "更新服务至 " + status.UpdateServiceUntil.UTC().Format("2006-01-02")
-		}
-		return "永久授权"
-	}
-	if status.ExpiresAt != nil {
-		return "有效期至 " + status.ExpiresAt.UTC().Format("2006-01-02")
-	}
-	return ""
-}

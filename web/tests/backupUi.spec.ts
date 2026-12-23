@@ -99,11 +99,33 @@ test('新文件入口先清旧内容，超大拒绝不可回用旧备份', () =>
   const oversized = body.indexOf('if (file.size > IMPORT_MAX_BYTES)')
   assert.ok(oversized > 0)
   const beforeReject = body.slice(0, oversized)
-  for (const reset of ["fileContent.value = ''", 'fileIsLbbak.value = false', 'flow.begin(fileAdapter(file.name', 'const readSeq = ++fileReadSeq']) {
+  // 新选择立即 begin 空载荷的占位适配器（旧预览即刻失效，超大文件不可回用旧备份），
+  // 读取代际号同步递增——迟到读取不得落地。
+  for (const reset of ['flow.begin(fileAdapter({ name: file.name, payload:', 'const readSeq = ++fileReadSeq']) {
     assert.ok(beforeReject.includes(reset), `missing pre-reject reset: ${reset}`)
   }
   assert.match(local, /const IMPORT_MAX_BYTES = 128 \* 1024 \* 1024/)
   assert.doesNotMatch(body, /48MB|48 \* 1024/)
+})
+
+test('还原数据源不可变：适配器捕获提交时 payload，迟到读取不得覆盖新选择', () => {
+  // 判别自检（连续选择两份备份的竞态）：旧实现把读取结果先写入共享
+  // fileContent/fileIsLbbak 再查序号——旧文件的迟到读取会覆盖新选择，预览显示
+  // 新文件名、还原发送旧文件内容。共享可变文件状态必须清零。
+  const adapter = section(local, 'const fileAdapter', 'const releaseFile')
+  assert.match(adapter, /const fileAdapter = \(source: LocalFileSource\): RestoreAdapter =>/)
+  assert.match(adapter, /source\.payload/)
+  assert.match(adapter, /source\.isLbbak/)
+  assert.doesNotMatch(adapter, /fileContent\.value|fileIsLbbak\.value/, '适配器不得再读共享可变文件状态')
+  assert.match(local, /interface LocalFileSource[\s\S]*?payload: string \| Blob/, '数据源快照必须以不可变形状声明')
+  const handle = section(local, 'const handleFile', 'const onResultClose')
+  // BOM/格式/payload 全部落局部值，序号检查先于携带真实内容的 flow.begin。
+  assert.match(handle, /const payload: string \| Blob = isLbbak \? file\.slice\(bomLen\) : await file\.slice\(bomLen\)\.text\(\)/)
+  assert.match(handle, /flow\.begin\(fileAdapter\(\{ name: file\.name, payload, isLbbak, fingerprint \}\), false\)/)
+  const seqAt = handle.indexOf('if (readSeq !== fileReadSeq) return')
+  const beginAt = handle.indexOf('flow.begin(fileAdapter({ name: file.name, payload, isLbbak')
+  assert.ok(seqAt > 0 && beginAt > seqAt, '序号检查必须先于携带真实内容的 flow.begin')
+  assert.doesNotMatch(local, /const fileContent = ref|const fileIsLbbak = ref/, '共享可变文件 ref 已删除，不得回潮')
 })
 
 test('导入大小上限与后端 maxConfigImportBytes 同源', () => {
@@ -115,9 +137,9 @@ test('导入大小上限与后端 maxConfigImportBytes 同源', () => {
 
 test('lbbak 以 Blob 直传，不复制成第二个 ArrayBuffer', () => {
   const body = section(local, 'const handleFile', 'const onResultClose')
-  assert.match(body, /fileContent\.value = fileIsLbbak\.value \? file\.slice\(bomLen\)/)
+  assert.match(body, /const payload: string \| Blob = isLbbak \? file\.slice\(bomLen\)/)
   assert.doesNotMatch(body, /file\.slice\(bomLen\)\.arrayBuffer\(\)/)
-  assert.match(local, /ref<string \| Blob>\(''\)/)
+  assert.match(local, /payload: string \| Blob/, '直传形状收在数据源快照类型上')
 })
 
 test('还原入口打开导入弹框（服务器备份），失败行不显示下载', () => {
@@ -142,7 +164,7 @@ test('还原入口打开导入弹框（服务器备份），失败行不显示�
 test('DS-IM-11 本地与云端页签共用同一份计划表单与历史表，云端只多恢复密钥与取回', () => {
   const dialog = section(page, '<el-tabs v-model="backupTab" class="backup-tabs">', '</el-tabs>')
   const localPane = section(dialog, 'name="local">', 'name="cloud">')
-  assert.match(localPane, /<BackupPlanForm v-model:plan="autoBackupForm" v-model:sections="autoBackupSections" \/>/)
+  assert.match(localPane, /<BackupPlanForm v-model:plan="autoBackupForm" v-model:sections="autoBackupSections" :saving="autoBackupSaving" \/>/)
   assert.match(localPane, /<BackupHistoryTable[\s\S]*?:rows="autoBackupHistoryRows"[\s\S]*?@delete="onHistoryDelete"/)
   assert.doesNotMatch(localPane, /<el-form[\s\S]*?v-model="autoBackupForm/, '本地页签不再内联第二份计划表单')
   assert.doesNotMatch(localPane, /<el-table/, '本地页签不再内联第二份历史表')
@@ -250,7 +272,28 @@ test('立即备份按已保存范围门控，60 秒无结果有提示', () => {
   assert.match(run, /t\('app\.settings\.basic\.autoBackup\.resultTimeout'\)/)
   assert.ok(code('src/locales/zh/settings.ts').includes('"resultTimeout": "60 秒内未检测到本次备份结果'), 'zh 母本须保留 60 秒无结果提示原文')
   const saved = section(page, 'const saveAutoBackupSettings', 'const runAutoBackupNow')
-  assert.match(saved, /autoBackupSavedSections\.value = \[\.\.\.autoBackupSections\.value\]/)
+  // 已保存范围=提交时快照：响应后读到的当前值可能是保存期间的新编辑（旧写法把
+  // 未提交的 S2 冒充「已保存」，界面显示值与服务端实际值分叉且不自愈）。
+  assert.match(saved, /const sectionsSnapshot = \[\.\.\.autoBackupSections\.value\]/)
+  assert.match(saved, /await request\.put\('\/settings\/auto-backup', \{ \.\.\.planSnapshot, sections: sectionsSnapshot \}\)/)
+  assert.match(saved, /autoBackupSavedSections\.value = sectionsSnapshot/)
+  assert.doesNotMatch(saved, /autoBackupSavedSections\.value = \[\.\.\.autoBackupSections\.value\]/)
+})
+
+test('DS-IM-11 计划表单保存中整体冻结，分类 chip 与全选/全不选不得绕过', () => {
+  // 表单级 :disabled 覆盖 el-switch/radio/select/time-select/input-number；
+  // 原生 button（chip）与 el-button 不随表单级 disabled 级联——逐个禁用并在
+  // toggleSection 函数体复查在途门（不能只靠按钮 disabled）。
+  const planForm = code('src/components/settings/BackupPlanForm.vue')
+  assert.match(planForm, /<el-form label-position="left" label-width="auto" class="backup-plan-form" :disabled="planFrozen">/)
+  assert.match(planForm, /const planFrozen = computed\(\(\) => props\.disabled \|\| props\.saving\)/)
+  const chips = section(planForm, 'class="section-chips backup-plan-chips"', '</el-form-item>')
+  assert.match(chips, /'is-disabled': planFrozen/)
+  assert.match(chips, /:disabled="planFrozen"/)
+  const toggle = section(planForm, 'const toggleSection', '</script>')
+  assert.match(toggle, /if \(planFrozen\.value\) return/)
+  const page = code('src/views/settings/BasicSettings.vue')
+  assert.match(page, /<BackupPlanForm v-model:plan="autoBackupForm" v-model:sections="autoBackupSections" :saving="autoBackupSaving" \/>/)
 })
 
 // 点「立即备份」后切到其它设置页（组件卸载）：轮询只以弹框可见为门时，

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -186,6 +187,34 @@ func TestCloudCommandHost_syncPolicy(t *testing.T) {
 	}
 	if _, err := host.SyncIPLists(json.RawMessage(`{"blacklist":["203.0.113.1/32"]}`)); err == nil {
 		t.Fatal("从节点必须拒绝云端下发的名单写入")
+	}
+}
+
+// bind_all_sites 在站点数超过面板批量绑定单次上限时必须仍然全部绑定：云端适配层
+// 分批调用，不把面板单请求上限变成云端指令的功能失败——策略此刻已创建/更新，
+// 绑定必败会留下「云端收失败、本地已建未绑」的分叉。
+func TestCloudCommandHost_syncPolicyBindAllSitesBatchesBeyondPanelBulkLimit(t *testing.T) {
+	h := newBackupTestHandlers(t)
+	host := cloudCommandHost{h: h}
+	if _, err := host.SyncIPLists(json.RawMessage(`{"blacklist":["203.0.113.0/24"]}`)); err != nil {
+		t.Fatalf("seed cloud lists: %v", err)
+	}
+	for i := range 101 {
+		seedCommittedRuleForApplyTest(t, fmt.Sprintf("lb_cloud_%03d", i), fmt.Sprintf("s%d.example.test", i))
+	}
+
+	result, err := host.SyncPolicy(json.RawMessage(`{"name":"cloud-wide","policy_type":"stage1","cloud_blacklist":true,"bind_all_sites":true}`))
+	if err != nil {
+		t.Fatalf("101 站点不得让 bind_all_sites 失败: %v", err)
+	}
+	first, _ := result.(map[string]any)
+	if first["bound_rules"] != 101 {
+		t.Fatalf("回执必须覆盖全部站点: %+v", first)
+	}
+	policyID := first["policy_id"].(int64)
+	var bound int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE policy_id=?`, policyID).Scan(&bound); err != nil || bound != 101 {
+		t.Fatalf("bind_all_sites 必须绑定全部 101 个站点，实际 %d err=%v", bound, err)
 	}
 }
 

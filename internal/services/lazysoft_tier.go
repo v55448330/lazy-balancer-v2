@@ -212,7 +212,13 @@ func (s *commercialTierStore) put(source string, cached commercialTierCached) {
 		}
 	}
 	nextV6 := wafiplist.AggregateParsedPrefixes(merged)
-	if len(nextV4) != len(s.hintV4) || len(nextV6) != len(s.hintV6) {
+	// 代数跟随聚合后的集合内容而非段数：聚合会做覆盖剔除与兄弟归并
+	// （「内容变了但段数不变」真实存在，如 10.0.0.0/24+10.0.2.0/24 →
+	// 10.0.0.0/22+新段）。只比长度的话落点备忘不作废，新成为商业网段的
+	// 条目会被明文写进持久磁盘投影且路径留在渲染引用集不被孤儿 GC 回收。
+	// 两侧都是 AggregateParsedPrefixes 的产物（升序、去重、不相交），
+	// 直接按集合相等比较。
+	if !slices.Equal(nextV4, s.hintV4) || !slices.Equal(nextV6, s.hintV6) {
 		s.generation++
 	}
 	s.hintV4, s.hintV6 = nextV4, nextV6

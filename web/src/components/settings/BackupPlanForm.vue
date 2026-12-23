@@ -3,7 +3,10 @@
        字段、控件与说明全部同源；云端只覆写开关行的说明、保留份数的说明。
        开关行标签两个页签同词、不开放覆写：label-width="auto" 的标签列随最长标签变化，
        覆写会让两个页签的控件列错位。 -->
-  <el-form label-position="left" label-width="auto" class="backup-plan-form">
+  <!-- 保存/读取在途整体冻结（DS-IM-11）：表单级 :disabled 覆盖开关/频率/日期/
+       时间/保留份数；分类 chip 是原生 button、全选/全不选是 el-button，不随表单级
+       disabled 级联——各自 :disabled 并在 toggleSection 函数体复查在途门。 -->
+  <el-form label-position="left" label-width="auto" class="backup-plan-form" :disabled="planFrozen">
     <el-form-item :label="t('app.settings.basic.autoBackup.enable')">
       <el-switch v-model="plan.enabled" :disabled="disabled" />
       <FormNote :text="enableHint" />
@@ -36,13 +39,14 @@
         <button
           v-for="sec in BACKUP_SECTIONS" :key="sec.key"
           type="button" class="section-chip"
-          :class="{ 'is-active': sections.includes(sec.key) }"
+          :class="{ 'is-active': sections.includes(sec.key), 'is-disabled': planFrozen }"
+          :disabled="planFrozen"
           @click="toggleSection(sec.key)"
         >{{ sec.label }}</button>
       </div>
       <div class="backup-plan-chips-actions">
-        <el-button size="small" plain @click="sections = []">{{ t('app.settings.basic.export.noneBtn') }}</el-button>
-        <el-button size="small" plain @click="sections = BACKUP_SECTIONS.map((s) => s.key)">{{ t('app.settings.basic.export.allBtn') }}</el-button>
+        <el-button size="small" plain :disabled="planFrozen" @click="sections = []">{{ t('app.settings.basic.export.noneBtn') }}</el-button>
+        <el-button size="small" plain :disabled="planFrozen" @click="sections = BACKUP_SECTIONS.map((s) => s.key)">{{ t('app.settings.basic.export.allBtn') }}</el-button>
         <FormNote :text="t('app.settings.basic.autoBackup.scopeHint')" />
       </div>
     </el-form-item>
@@ -67,11 +71,14 @@ const props = withDefaults(defineProps<{
   /** 保留份数上限：云端 90（与用户端共同的硬上限，超出按最旧优先滚动覆盖），本地 30。 */
   keepMax?: number
   disabled?: boolean
+  /** 保存/读取在途冻结（DS-IM-11）：保存以提交时快照回填已保存范围，在途不得编辑。 */
+  saving?: boolean
 }>(), {
   enableHint: undefined,
   keepHint: undefined,
   keepMax: 30,
   disabled: false,
+  saving: false,
 })
 
 /** 计划与备份范围都直接写宿主的状态：两个页签各自绑定自己的设置，表单不另存一份。 */
@@ -83,6 +90,10 @@ const uid = useId()
 
 const enableHint = computed(() => props.enableHint ?? t('app.settings.basic.autoBackup.enableHint'))
 const keepHint = computed(() => props.keepHint ?? t('app.settings.basic.autoBackup.keepHint'))
+
+// 冻结口径与写表单「保存中冻结」同族（formFrozen = 只读门 || 在途）：props.disabled
+// 是宿主的节点/只读门，saving 是保存/读取在途。
+const planFrozen = computed(() => props.disabled || props.saving)
 
 const weekdays = computed(() => [
   t('app.settings.basic.autoBackup.mon'), t('app.settings.basic.autoBackup.tue'), t('app.settings.basic.autoBackup.wed'),
@@ -96,6 +107,8 @@ watch(() => plan.value.frequency, (frequency) => {
 })
 
 const toggleSection = (key: string): void => {
+  // 函数级在途门：chip 是原生 button，冻结不能只靠 disabled 属性。
+  if (planFrozen.value) return
   sections.value = sections.value.includes(key)
     ? sections.value.filter((k) => k !== key)
     : [...sections.value, key]

@@ -105,7 +105,6 @@ import { copyText } from '@/utils/copy'
 import { formatDate } from '@/utils/date'
 import { saveBlob } from '@/utils/download'
 import { toast } from '@/utils/feedback'
-import { formatBytes } from '@/utils/formatBytes'
 import { storedMessageText } from '@/utils/storedMessage'
 
 defineOptions({ name: 'CloudBackupPanel' })
@@ -171,18 +170,9 @@ const lastRunText = computed(() => {
   })
 })
 const nextRunLabel = computed(() => status.value?.next_run_at ? formatDate(status.value.next_run_at) : '—')
-const usageLabel = computed(() => {
-  const used = status.value?.cloud_usage_bytes
-  if (!used || used <= 0) return ''
-  const quota = status.value?.cloud_quota_bytes
-  const usedText = formatBytes(used)
-  return quota && quota > 0 ? t('app.settings.cloudBackup.usageValue', { used: usedText, quota: formatBytes(quota) }) : usedText
-})
-// 历史区标题行：上次（带结果）/ 下次备份，云端有用量时接在后面。
-const cloudHistorySummary = computed(() => {
-  const summary = t('app.settings.cloudBackup.historySummary', { last: lastRunText.value, next: nextRunLabel.value })
-  return usageLabel.value ? `${summary} · ${usageLabel.value}` : summary
-})
+// 历史区标题行：上次（带结果）/ 下次备份。
+const cloudHistorySummary = computed(() =>
+  t('app.settings.cloudBackup.historySummary', { last: lastRunText.value, next: nextRunLabel.value }))
 const emptyText = computed(() => t(loadFailed.value ? 'app.settings.cloudBackup.restoreLoadFailed' : 'app.settings.cloudBackup.restoreEmpty'))
 
 // 云端备份映射成与本地历史同一形态：云端只保留上传成功的备份，状态恒为成功。

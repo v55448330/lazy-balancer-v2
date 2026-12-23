@@ -196,6 +196,7 @@
         @cloud-opt-in="setCloudOptIn"
         @crowd-opt-in="onCrowdToggle"
         @crowd-view-consent="openCrowdConsentDialog(true)"
+        @crowd-reconfirm="onCrowdReconfirm"
         @cloud-visible="onCloudDialogVisible"
       />
     </AppUpgradePanel>
@@ -380,7 +381,7 @@
         <el-tab-pane :label="t('app.settings.basic.autoBackup.tabLocal')" name="local">
           <DialogSectionHeader :title="t('app.settings.basic.autoBackup.planHeading')" />
           <!-- 计划表单与历史表和云端页签共用同一份组件（DS-IM-11）；云端只多恢复密钥与取回。 -->
-          <BackupPlanForm v-model:plan="autoBackupForm" v-model:sections="autoBackupSections" />
+          <BackupPlanForm v-model:plan="autoBackupForm" v-model:sections="autoBackupSections" :saving="autoBackupSaving" />
           <section class="auto-backup-list-section">
             <DialogSectionHeader
               :title="t('app.settings.basic.autoBackup.history')"
@@ -837,8 +838,14 @@ const saveAutoBackupSettings = async (): Promise<boolean> => {
         type: 'warning', confirmButtonText: t('app.settings.basic.actions.confirmSave'), cancelButtonText: t('app.settings.basic.actions.cancel'),
       })
     } catch { return false }
-    await request.put('/settings/auto-backup', { ...autoBackupForm.value, sections: autoBackupSections.value })
-    autoBackupSavedSections.value = [...autoBackupSections.value]
+    // 提交时快照：saved 状态只随本次请求实际提交的值走——响应后读到的当前值可能
+    // 已被继续编辑（防御纵深，正常路径保存期间表单已整体冻结），不得把未提交的
+    // 新值冒充「已保存」（否则界面显示的已保存范围与服务端实际值分叉且不自愈，
+    // 「立即备份」的范围门也会按假范围放行）。
+    const planSnapshot = { ...autoBackupForm.value }
+    const sectionsSnapshot = [...autoBackupSections.value]
+    await request.put('/settings/auto-backup', { ...planSnapshot, sections: sectionsSnapshot })
+    autoBackupSavedSections.value = sectionsSnapshot
     autoBackupNextRunAt.value = null
     await fetchAutoBackup(true)
     mfaAwareSuccess(t('app.settings.basic.autoBackup.saved'))
@@ -1049,7 +1056,8 @@ const loadLicenseSnapshot = async (): Promise<boolean> => {
     crowdState.value = licenseOverview.value.crowd_telemetry ?? emptyCrowdState()
     licenseSnapshotConfirmed.value = true
     // 隐私文本已实质性更新而本节点的确认记录落后：云服务处于暂停状态，引导重新确认（确认后自动恢复）。
-    if (licenseOverview.value.consent_stale && cloudManagementLicensed.value && !cloudConsentVisible.value) openCloudConsentDialog(false)
+    // 离线授权节点没有可操作云服务开关（后端会拒绝确认并收敛残留开启值），不弹确认框。
+    if (licenseOverview.value.consent_stale && cloudManagementLicensed.value && licenseOverview.value.cloud_opt_in_available !== false && !cloudConsentVisible.value) openCloudConsentDialog(false)
     pro = isProLicense.value
   } catch {
     if (generation !== licenseSnapshotGeneration) return isProLicense.value
@@ -1321,6 +1329,14 @@ const openCrowdConsentDialog = (view: boolean): void => {
   crowdConsentView.value = view
   crowdConsentVisible.value = true
   if (!crowdConsentInfo.value) void fetchCrowdConsentInfo()
+}
+
+// 众包同意记录落后当前文本版本（开关仍开着）时的「重新确认」入口：确认时对已
+// 开启的开关原样提交 opt_in:true——后端对已开启的开关不重算水位，暂停期间的
+// 观测保留，确认后上报自动恢复。
+const onCrowdReconfirm = (): void => {
+  if (crowdSaving.value) return
+  openCrowdConsentDialog(false)
 }
 
 // 开关变化：ON → 同意弹框（DS-DG-12 勾选后才可确认）；OFF → 二选一确认框。

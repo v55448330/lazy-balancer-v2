@@ -58,6 +58,7 @@ type CrowdTelemetryState struct {
 	LastSkipped  int                `json:"last_skipped"`
 	Consent      CrowdConsentRecord `json:"consent"`
 	Region       string             `json:"region,omitempty"`
+	ConsentStale bool               `json:"consent_stale"`
 	Watermark    int64              `json:"-"`
 }
 
@@ -89,6 +90,9 @@ func CrowdTelemetryStatus() CrowdTelemetryState {
 		Logf("warn", "读取众包上报状态失败: %v", err)
 	}
 	state.OptIn = optIn == 1
+	// 开关开着但同意记录不是当前文本版本（含完全没有同意记录）：文本已实质变更，
+	// 旧同意不能继续消费新文本时代的观测——界面据此引导重新确认。
+	state.ConsentStale = state.OptIn && state.Consent.Version != CrowdConsentTextVersion
 	return state
 }
 
@@ -111,12 +115,21 @@ func ConsentCrowdTelemetry(locale string) error {
 	if !crowdTelemetryEligible() {
 		return ErrLazySoftCrowdUnavailable
 	}
-	if err := setCrowdOptInRaw(true); err != nil {
-		return err
-	}
 	database := db.GetDB()
 	if database == nil {
 		return errors.New("数据库未初始化")
+	}
+	var optIn int
+	if err := database.QueryRow(`SELECT COALESCE(opt_in,0) FROM lazysoft_crowd_state WHERE id=1`).Scan(&optIn); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	// 只有首次开启（0→1）才把水位落在同意时刻——「只报自愿之后的观测」锚定在
+	// 第一次自愿那一刻。文本升版后的重新确认不是新的自愿起点：暂停外发期间的
+	// 观测仍属已同意范围，重算水位会把它们永久丢弃。
+	if optIn != 1 {
+		if err := setCrowdOptInRaw(true); err != nil {
+			return err
+		}
 	}
 	if _, err := database.Exec(`UPDATE lazysoft_crowd_state SET consent_version=?, consented_at=?, consent_locale=? WHERE id=1`,
 		CrowdConsentTextVersion, time.Now().UTC().Format(crsTimeLayout), strings.TrimSpace(locale)); err != nil {
@@ -166,20 +179,28 @@ func setCrowdOptInRaw(optIn bool) error {
 		_, err := database.Exec(`UPDATE lazysoft_crowd_state SET opt_in=0 WHERE id=1`)
 		return err
 	}
-	_, err := database.Exec(`UPDATE lazysoft_crowd_state SET opt_in=1, watermark=? WHERE id=1`, latestSecurityEventID())
+	// 水位必须先读成功才能开启：读取失败时落库开启（水位 0）会让下一轮按 id>0
+	// 把同意之前的历史拦截全部外发，违反「只报自愿之后的观测」——fail-closed，
+	// 不写任何状态，错误原样返回给调用方，恢复后重试即可。
+	watermark, err := latestSecurityEventID()
+	if err != nil {
+		return err
+	}
+	_, err = database.Exec(`UPDATE lazysoft_crowd_state SET opt_in=1, watermark=? WHERE id=1`, watermark)
 	return err
 }
 
-// latestSecurityEventID 指标库里最后一条安全事件的 id（指标库未装配时为 0）。
-func latestSecurityEventID() int64 {
+// latestSecurityEventID 指标库里最后一条安全事件的 id。读取失败必须能被感知：
+// 水位未知就不能证明「只报同意之后的观测」，调用方据此放弃开启而不是写 0。
+func latestSecurityEventID() (int64, error) {
 	if db.MetricsDB == nil {
-		return 0
+		return 0, errors.New("指标库未装配，无法确定安全事件水位")
 	}
 	var id int64
 	if err := db.MetricsDB.QueryRow(`SELECT COALESCE(MAX(id),0) FROM security_events`).Scan(&id); err != nil {
-		Logf("warn", "读取安全事件水位失败: %v", err)
+		return 0, fmt.Errorf("读取安全事件水位失败: %w", err)
 	}
-	return id
+	return id, nil
 }
 
 // crowdTelemetryScheduleState 众包任务的调度门：用户已自愿且节点具备资格。
@@ -246,9 +267,11 @@ func runCrowdTelemetryReport(ctx context.Context) error {
 		return nil
 	}
 	consent := LazySoftCrowdConsent{TextVersion: state.Consent.Version, ConsentedAt: state.Consent.ConsentedAt, Locale: state.Consent.Locale}
-	if consent.TextVersion == "" {
-		// 没有同意记录却处于开启态（旧版本遗留）：不上报，等用户重新确认。
-		TaskLogf("crowd-telemetry-report", "report", "缺少隐私授权记录，暂不上报：请重新确认授权")
+	if consent.TextVersion != CrowdConsentTextVersion {
+		// 同意记录不是当前文本版本（没有记录，或文本升版后未重新确认）：旧同意
+		// 不能消费新文本时代的观测——不上报、水位不动，等用户重新确认。这与
+		// 全局云服务的 stale-consent 门同形：确认到当前版本后自动恢复。
+		TaskLogf("crowd-telemetry-report", "report", "隐私授权记录不是当前文本版本，暂不上报：请重新确认授权")
 		return nil
 	}
 	summary, err := client.ReportCrowdConsented(ctx, crowdReporterHash(entitlement.Fingerprint()), items, consent)

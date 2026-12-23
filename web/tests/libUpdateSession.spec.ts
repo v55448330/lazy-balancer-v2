@@ -310,6 +310,53 @@ test('弹框打开期间持续轮询：终态不停表，autoRefresh 关即停�
   }
 })
 
+// 快速「打开→关闭」：onOpened 的 await 期间弹框已关闭。旧实现在 await 后无条件
+// startPolling()，留下一个每轮被 visible 守卫空跑的定时器直到组件卸载。判别法：
+// 关闭后重开——旧实现遗留的定时器先于新会话自己节奏的首次 tick 提前发请求
+//（遗留定时器挂在关闭-恢复时刻，新会话的定时器挂在重开时刻）。
+test('打开后立刻关闭：await 期间关闭不得遗留空转轮询定时器', async () => {
+  const browser = installBrowserHost({ visibility: true })
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const pending = deferred()
+  g.__get = () => pending.promise
+  g.__gets = []
+  const dialog = makeDialog()
+  try {
+    dialog.open()
+    const opened = dialog.onOpened()
+    await flushMicrotasks()
+    assert.equal(statusCalls(), 1, '前置：打开已发出一次状态拉取（在途）')
+    dialog.close()
+    dialog.onClosed()
+    pending.resolve({ data: { running: true } })
+    await opened
+    await flushMicrotasks()
+    // 先推进 1s 再重开：遗留定时器（挂在关闭-恢复时刻）的重开时刻比新会话自己的
+    // 定时器（挂在重开时刻）早 1s——两者的首次 tick 才能区分开。
+    mock.timers.tick(1000)
+    await flushMicrotasks()
+    g.__get = async () => ({ data: { running: false } })
+    g.__gets = []
+    dialog.open()
+    await dialog.onOpened()
+    assert.equal(statusCalls(), 1, '前置：重开拉取一次状态')
+    mock.timers.tick(1999)
+    await flushMicrotasks()
+    // 重开时刻是 mock 时间 t=1000：新会话重开后状态已取到，空闲节奏（5s）首次
+    // tick 在 t=6000；旧实现的遗留定时器挂在关闭-恢复时刻（t=0，status=null 时
+    // 的 2s 快节奏），在 t=2000 就提前发一轮——t=2999 处计数必须仍是 1（旧实现红）。
+    assert.equal(statusCalls(), 1, '重开 +2s 内不得有上一会话遗留定时器的提前 tick（旧实现此处红）')
+    mock.timers.tick(3001)
+    await flushMicrotasks()
+    assert.equal(statusCalls(), 2, '新会话自己的节奏在重开 +5s 起轮询')
+  } finally {
+    dialog.dispose()
+    mock.timers.reset()
+    browser.restore()
+    g.__get = async () => ({ data: { running: false } })
+  }
+})
+
 test('终态成功的联动刷新对同一运行只触发一次；新运行再触发', async () => {
   const browser = installBrowserHost({ visibility: true })
   let startedAt = 'run-1'

@@ -678,6 +678,9 @@ var backupBooleanConfigKeys = []string{
 	// 威胁库/爬虫库任务总闸同为 INTEGER 0/1 语义列——
 	// 字符串形态落库后被 Scan(&int) fail-closed 关闭，UI 却显示启用。
 	"threat_auto_update", "crawler_auto_update",
+	// Lazy 托管内容逐源自动更新开关同语义列（随 users 节同步、随备份导出，
+	// 偏好随配置备份迁移——升主/迁移接管后保持用户选择）。
+	"lazysoft_rule_packs_auto_update", "lazysoft_ip_feed_auto_update",
 }
 
 func isBackupBooleanColumn(table, column string) bool {
@@ -2846,6 +2849,13 @@ func validateV2BackupRules(tables map[string][]map[string]any, portGates ...func
 		if !services.ValidCertRuleID(ruleID) {
 			return fmt.Errorf("规则 #%d：caddy_id %q 含证书路径不支持的字符（仅允许小写字母、数字、_ 与 -，长度 1-64）", index+1, ruleID)
 		}
+		// 内部保留路由 @id（HTTP→HTTPS 跳转自环诊断路由）与生成式子路由同门：
+		// 任一规则启用跳转时诊断路由以该 @id 发射，占用的规则主路由会在 Caddy
+		// 运行期加载被 duplicate ID 整份拒绝（caddy validate 对此盲），导入期
+		// 字段层点名（判据与集群快照侧同源：services.ReservedRouteIDConflict）。
+		if services.ReservedRouteIDConflict(ruleID) {
+			return fmt.Errorf("规则 #%d：caddy_id %q 占用内部保留路由 ID（HTTP→HTTPS 跳转自环诊断路由）：任一规则启用跳转时整份配置会被 Caddy 以 duplicate ID 拒绝，请修改该 ID", index+1, ruleID)
+		}
 		if conflict := services.RuleIDNamespaceConflict(ruleID, backupRuleIDs); conflict != "" {
 			return fmt.Errorf("规则 #%d：caddy_id %q 与规则 %q 的子路由 @id 命名空间冲突（子路由 @id 形如 <规则ID>_path_<序号>/_geoip/_redirect），请修改其中一个 ID", index+1, ruleID, conflict)
 		}
@@ -3081,10 +3091,14 @@ func certJobShapesByRule(jobs []map[string]any, writeBackCanonical bool) map[str
 		}
 		if ruleID, ok := job["rule_id"].(string); ok && ruleID != "" {
 			status := backupString(job["status"])
-			// issued/downloaded 必须带可用证书材料；空 PEM 的 issued 会让
-			// 启用规则在 TLS 端口无证书运行，且 EnableRule/续期都按到期日
-			// 跳过补签。
-			hasMaterial := backupString(job["cert_pem"]) != "" && backupString(job["key_pem"]) != ""
+			// issued/downloaded 必须带可用证书材料：空 PEM 或「非空但不可解析/
+			// 证书私钥不配对」的 issued 都会让启用规则在 TLS 端口无证书运行
+			//（渲染侧整条 TLS 规则不发布），且未来 expires_at 又会让续期扫描
+			// 跳过补签——导入期按运行期证书选择语义（tls.X509KeyPair 单源
+			// services.ParseCertificateLeaf）校验可解析与配对，拒绝在预览/导入
+			// 处而非留给运行期。
+			certPEM, keyPEM := backupString(job["cert_pem"]), backupString(job["key_pem"])
+			hasMaterial := certPEM != "" && keyPEM != "" && services.ParseCertificateLeaf(certPEM, keyPEM) != nil
 			jobsByRule[ruleID] = append(jobsByRule[ruleID], certJobShape{domain: domain, status: status, pem: hasMaterial})
 		}
 	}
@@ -3324,7 +3338,7 @@ func validateV2BackupCertJobsWithQuerier(ctx context.Context, tables map[string]
 		}
 		if !matched {
 			if emptyMaterial {
-				return nil, fmt.Errorf("规则 #%d（%s）：证书任务标记为已签发但证书材料为空，导入后 TLS 端口将无证书可用", index+1, backupString(rule["name"]))
+				return nil, fmt.Errorf("规则 #%d（%s）：证书任务标记为已签发但证书材料为空或不可解析（须为可解析且证书私钥配对的 PEM），导入后 TLS 端口将无证书可用", index+1, backupString(rule["name"]))
 			}
 			return nil, fmt.Errorf("规则 #%d（%s）：证书任务域名与规则域名不一致，导入后将无法自动续签", index+1, backupString(rule["name"]))
 		}
@@ -3691,6 +3705,16 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 			} else {
 				policy["cc_queue_wait_sec"] = int64(ccQueueWaitOrDefault(int(n)))
 			}
+		}
+		// CC 检测载体导入门（与写侧 normalizeCCDetectCarrierCreate 同判据单源
+		// ccCarrierDetectSuppressedByHumanMode）：cc_detect_enabled=true 而
+		// human_verify_mode 终态为 off/空/缺省的组合只在渲染层静默失效——
+		// 「宣称防护、零强制」（仅 API/MCP/导入可造）。导入无指针终态合并
+		// 问题，直接按行归一 cc_detect_enabled=false（restore 写 0，审计 delta
+		// 如实）；键缺失时保持缺失（restore 的 NULL→默认通道本就落 0，不制造
+		// 多余键）。human 合法模式（auto/force）与 cc=1 组合原样保留。
+		if ccOn, ok := policy["cc_detect_enabled"].(bool); ok && ccOn && ccCarrierDetectSuppressedByHumanMode(backupString(policy["human_verify_mode"])) {
+			policy["cc_detect_enabled"] = false
 		}
 		// CC 数值四列导入门（导入不宽于保存侧——三态列已设门，数值列同批补齐）：
 		// 复用保存侧 cc*OrDefault 单源钳制。运行期护栏兜底（lbhuman evalCC 对
@@ -7204,6 +7228,7 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 			configColumns = append(configColumns, column)
 		}
 		sort.Strings(configColumns)
+		lazyPrefKeptOffWarned := false
 		for _, column := range configColumns {
 			value := backup.Config[column]
 			if configBackupProtectedConfigKeys[column] || !valid[column] {
@@ -7213,6 +7238,28 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 			// 规范与 legacy 均已在行级门拒绝字符串，此处只转换合法 bool/0/1。
 			if isBackupBooleanConfigKey(column) {
 				value = normalizeBackupBooleanValue(value)
+			}
+			// 云备份开关与保存路径同一道门：当前节点不满足云备份条件（云服务关闭、
+			// 授权不含云端能力或没有节点凭据）时，备份里的开启值不落库（本地现状
+			// 保持不变——授权过期后的存量设置与集群镜像都不被导入冲掉），并记一条
+			// 结构化警告，避免授权恢复后云备份未经保存路径门自行开始。
+			if column == "cloud_backup_enabled" && value == int64(1) && !services.CloudBackupLicensed() {
+				skipWarnings = append(skipWarnings, importWarn("backup.importCloudBackupKeptOff"))
+				continue
+			}
+			// 两类 Lazy 内容同步偏好与保存路径同一道门（cloudServicesUsable，
+			// SetManagedDefenseAutoUpdate 的 ErrCloudServicesDisabled 判据）：持有
+			// 云端凭据的在线节点在云服务关闭期间，备份里的开启值不落库——否则云
+			// 服务重新开启前自动更新绕过保存路径门自行开始，违背「云服务关闭后
+			// 各项不自动恢复、逐项重开」裁定。无凭据节点（社区版/离线授权）没有
+			// 开关概念，开关可写（执行面出站门保证零出站）。两条偏好共用一条
+			// 结构化警告，不逐列重复。
+			if (column == "lazysoft_rule_packs_auto_update" || column == "lazysoft_ip_feed_auto_update") && value == int64(1) && !services.CloudServicesUsable() {
+				if !lazyPrefKeptOffWarned {
+					skipWarnings = append(skipWarnings, importWarn("backup.importLazyAutoUpdateKeptOff"))
+					lazyPrefKeptOffWarned = true
+				}
+				continue
 			}
 			sets = append(sets, `"`+column+`"=?`)
 			values = append(values, value)

@@ -268,6 +268,28 @@ test('卡头健康标签组包含 Lazy 威胁库，由子组件用同一标签�
   assert.match(section(parent, 'const libHealthTags = computed', 'const libSummaryWarn'), includesLazy)
 })
 
+test('Lazy 主行「下次更新」与其余时间列同走 formatDate 单源', () => {
+  const src = libraries()
+  const next = section(src, 'const managedDefenseNextUpdate = computed', 'const SCHEDULE_UNKNOWN_HINT')
+  // 判别自检：直出后端 UTC 原文的旧写法必须判红——同表「上次检查」列经
+  // formatDate（本地时区），下次更新直出会相差 8 小时。
+  assert.match(next, /formatDate\(task\.next_run_at\) \|\| '—'/)
+  assert.doesNotMatch(next, /task\?\.next_run_at \|\| '—'/)
+  assert.doesNotMatch(next, /task\.next_run_at \|\| '—'/)
+})
+
+test('来源级自动更新开关失败收口与任务级开关同口径（失败不再逃逸为未处理拒绝）', () => {
+  const src = libraries()
+  const save = section(src, 'managedSourceAutoUpdateSaving.value.add(row.key)', 'const managedSourceRows = computed')
+  // 判别自检：旧写法 try/finally 无 catch——保存请求失败时 Promise 拒绝逃逸出
+  // 模板事件处理器（全局拦截器已 toast，但同族两开关失败语义分叉）。
+  assert.match(save, /try \{[\s\S]*await fetchCommercialLibraries\(\)[\s\S]*\} catch \{[\s\S]*\} finally \{\s*managedSourceAutoUpdateSaving\.value\.delete\(row\.key\)/)
+  // 失败收口后不得重拉状态（开关显示值绑定服务端状态，请求失败即无状态变化；
+  // 与任务级开关「回滚乐观值后 return」同口径）。
+  const failure = section(save, '} catch {', '} finally {')
+  assert.doesNotMatch(failure, /fetchCommercialLibraries\(\)/)
+})
+
 test('安全总览「防护运行状态」的库列表包含 Lazy 威胁库，状态口径与规则集页一致', () => {
   const overview = code('src/views/security/SecurityOverview.vue')
   const card = section(overview, '<div class="status-lib">', '</SectionCard>')

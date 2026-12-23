@@ -24,6 +24,70 @@ func TestValidateV2BackupSecurityPolicies_ccColumnsNormalized(t *testing.T) {
 	}
 }
 
+// CC 检测载体导入门（与写侧 normalizeCCDetectCarrierCreate 同判据单源）：
+// cc_detect_enabled=true 而 human_verify_mode 终态为 off/空/缺省的组合只在
+// 渲染层静默失效——「宣称防护、零强制」（仅 API/MCP/导入可造）。导入无指针
+// 终态合并问题，按行归一 cc_detect_enabled=false（落库 0，审计 delta 如实）；
+// human 合法模式（auto/force）与 cc=1 的组合原样保留。
+func TestValidateV2BackupSecurityPolicies_ccCarrierNormalizedByHumanOff(t *testing.T) {
+	run := func(human any, cc any) any {
+		t.Helper()
+		tables := map[string][]map[string]any{
+			"security_policies": {{
+				"name": "cc-carrier", "mode": "blocking",
+				"human_verify_mode": human, "cc_detect_enabled": cc,
+			}},
+		}
+		if err := validateV2BackupSecurityPolicies(tables, false); err != nil {
+			t.Fatalf("human=%v cc=%v 应接受（归一而非硬拒）: %v", human, cc, err)
+		}
+		return tables["security_policies"][0]["cc_detect_enabled"]
+	}
+
+	// 归一形状：human 终态 off（显式 off/空串/缺省键）⇒ cc_detect_enabled=false。
+	for _, tc := range []struct {
+		name  string
+		human any
+		cc    any
+	}{
+		{"human off 显式 true", "off", true},
+		{"human 空串显式 true", "", true},
+		{"human 缺省键显式 true", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := run(tc.human, tc.cc); !isBackupFalseValue(got) {
+				t.Fatalf("human=%v 时 cc_detect_enabled 应归一 false，实际 %v（%T）——「宣称防护、零强制」坏组合不得落库", tc.human, got, got)
+			}
+		})
+	}
+
+	// 保留形状：human 合法模式 + cc=1 原样；human off + cc 缺省/已 false 幂等。
+	if got := run("auto", true); !isBackupTrueValue(got) {
+		t.Fatalf("human=auto 时 cc_detect_enabled 应保持 true，实际 %v（%T）", got, got)
+	}
+	if got := run("force", true); !isBackupTrueValue(got) {
+		t.Fatalf("human=force 时 cc_detect_enabled 应保持 true，实际 %v（%T）", got, got)
+	}
+	if got := run("off", false); !isBackupFalseValue(got) {
+		t.Fatalf("human=off + cc=false 应保持 false，实际 %v（%T）", got, got)
+	}
+}
+
+// isBackupTrueValue/isBackupFalseValue 判读导入门行的布尔语义值（JSON 解码
+// 域内为 bool；nil=缺省键语义走 NULL→默认通道）。
+func isBackupTrueValue(v any) bool {
+	b, ok := v.(bool)
+	return ok && b
+}
+
+func isBackupFalseValue(v any) bool {
+	if v == nil {
+		return true // 缺省键：NULL→默认通道落 0，等同归一后形态
+	}
+	b, ok := v.(bool)
+	return ok && !b
+}
+
 func TestValidateV2BackupSecurityPolicies_ccValidPreserved(t *testing.T) {
 	tables := map[string][]map[string]any{
 		"security_policies": {{

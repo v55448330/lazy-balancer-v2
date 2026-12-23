@@ -40,6 +40,10 @@ const CloudBackupTaskID = "cloud-backup"
 // cloudBackupChunkSize 单个分块的明文上限。
 const cloudBackupChunkSize = 8 << 20
 
+// cloudBackupMaxPlaintext 明文大小的硬上限，与下载侧的读取上限一致（超过该值的
+// 备份体在下载时就会被截断，解密层不可能完整收到）。
+const cloudBackupMaxPlaintext = int64(4) << 30
+
 // 云端备份失败的稳定键（面板按界面语言展示）。
 const (
 	CloudBackupErrorQuota               = "cloudbackup.quotaExceeded"
@@ -440,9 +444,17 @@ func EnsureTenantKey(ctx context.Context) (recoveryKey string, created bool, err
 		return "", false, err
 	}
 	pubB64 := base64.StdEncoding.EncodeToString(priv.PublicKey().Bytes())
+	// 先落本地、再上传云端：本地写盘失败时云端还没有记录，故障解除后重试会重新
+	// 生成并成功取得私钥。若先上传后落盘，本地失败会让私钥随内存丢弃，而云端已有
+	// 公钥——之后只能得到「密钥只显示一次」，私钥永久不可得。
+	pubPath := filepath.Join(cloudBackupDataDir, "license", "tenant_pub")
+	if err := writeSecretFile(pubPath, []byte(pubB64+"\n")); err != nil {
+		return "", false, err
+	}
 	if err := client.CloudBackupPutTenantKey(ctx, pubB64); err != nil {
 		var cloudErr *LazySoftCloudError
 		if errors.As(err, &cloudErr) && (cloudErr.Status == http.StatusConflict || cloudErr.Code == "backup_key_exists") {
+			// 云端已有另一把公钥（其他节点先完成了生成）：本地尚未使用的公钥按云端为准覆盖。
 			found, syncErr := syncTenantPublicKey(ctx, client)
 			if syncErr != nil {
 				return "", false, syncErr
@@ -451,10 +463,6 @@ func EnsureTenantKey(ctx context.Context) (recoveryKey string, created bool, err
 				return "", false, nil
 			}
 		}
-		return "", false, err
-	}
-	pubPath := filepath.Join(cloudBackupDataDir, "license", "tenant_pub")
-	if err := writeSecretFile(pubPath, []byte(pubB64+"\n")); err != nil {
 		return "", false, err
 	}
 	return FormatRecoveryKey(priv), true, nil
@@ -551,7 +559,13 @@ func openChunk(key, aad, sealed []byte, index int) ([]byte, error) {
 		return nil, err
 	}
 	nonce := cloudBackupChunkNonce(index)
-	return gcm.Open(nil, nonce[:], sealed, aad)
+	plain, err := gcm.Open(nil, nonce[:], sealed, aad)
+	if err != nil {
+		// 分块认证失败按完整性错误收敛：密钥不正确与备份被改写都不该伪装成
+		// 「云端备份不可用」。
+		return nil, fmt.Errorf("%w: %v", ErrCloudBackupIntegrity, err)
+	}
+	return plain, nil
 }
 
 func mustAES(key []byte) cipher.Block {
@@ -601,7 +615,13 @@ func openDataKey(priv *ecdh.PrivateKey, wrapped, wrapName string) ([]byte, error
 	if err != nil {
 		return nil, fmt.Errorf("%w: 密钥不匹配", ErrCloudBackupIntegrity)
 	}
-	return openWith(hkdfWrapKey(shared, wrapName), []byte("lazysoft-backup-dk-v1:"+wrapName), sealed)
+	dataKey, err := openWith(hkdfWrapKey(shared, wrapName), []byte("lazysoft-backup-dk-v1:"+wrapName), sealed)
+	if err != nil {
+		// 包装记录能解析、协商也成功，但数据密钥解不开 = 密钥不匹配或记录被改写，
+		// 统一归入完整性错误。
+		return nil, fmt.Errorf("%w: 数据密钥解包失败", ErrCloudBackupIntegrity)
+	}
+	return dataKey, nil
 }
 
 // cloudBackupHeaderHash 头的规范化散列：作为每个分块的附加认证数据，头被改写即解不开。
@@ -655,17 +675,71 @@ func SealCloudBackup(plaintext []byte, meta CloudBackupMeta, devicePriv *ecdh.Pr
 	return header, chunks, nil
 }
 
+// validateCloudBackupHeader 头的容量声明校验：格式、版本与分块大小必须是支持值，
+// 分块数与明文大小必须非负、不超硬上限且互相一致（分块数 = ceil(明文/分块)）。
+// 必须在任何按头整数分配内存之前调用——被改写或损坏的备份在此按完整性错误拒绝，
+// 而不是触发 makeslice panic 或先按头整数预分配巨量内存。明文硬上限与下载侧的
+// 读取上限一致：更大的备份在传输层就不可能完整到达。
+func validateCloudBackupHeader(header CloudBackupHeader) error {
+	if header.Format != "lbcbackup" || header.Version != 1 {
+		return ErrCloudBackupIntegrity
+	}
+	if header.ChunkSize != cloudBackupChunkSize {
+		return ErrCloudBackupIntegrity
+	}
+	if header.ChunkCount < 0 || header.PlaintextSize < 0 {
+		return ErrCloudBackupIntegrity
+	}
+	if header.PlaintextSize > cloudBackupMaxPlaintext {
+		return ErrCloudBackupIntegrity
+	}
+	if expected := (header.PlaintextSize + cloudBackupChunkSize - 1) / cloudBackupChunkSize; header.ChunkCount != int(expected) {
+		return ErrCloudBackupIntegrity
+	}
+	return nil
+}
+
+// cloudBackupChunkTagSize 每个密文分块的 GCM 认证标签长度；块明文 = 块长 − 标签。
+const cloudBackupChunkTagSize = 16
+
+// cloudBackupDerivedPlaintextSize 按分块密文实际帧长推算明文总长（每块明文 = 块长 −
+// 认证标签）：推算总长必须与头声明一致，否则这份备份的容量声明不可信，按完整性
+// 错误拒绝。逐块只做加法与帧长下限核对，不按块序强校验块长——分块错序的检测仍由
+// 分块认证（AAD 绑定索引）承担，这里只负责让头的容量声明有实际帧长背书。
+func cloudBackupDerivedPlaintextSize(header CloudBackupHeader, chunks [][]byte) (int64, error) {
+	derived := int64(0)
+	for _, chunk := range chunks {
+		if len(chunk) < cloudBackupChunkTagSize {
+			return 0, ErrCloudBackupIntegrity
+		}
+		derived += int64(len(chunk) - cloudBackupChunkTagSize)
+	}
+	if derived != header.PlaintextSize {
+		return 0, ErrCloudBackupIntegrity
+	}
+	return derived, nil
+}
+
 // OpenCloudBackup 解密一份备份：优先用设备密钥，其次用用户输入的恢复密钥。
 func OpenCloudBackup(header CloudBackupHeader, chunks [][]byte, devicePriv *ecdh.PrivateKey, recoveryKey string) ([]byte, error) {
-	if header.Format != "lbcbackup" || header.Version != 1 || len(chunks) != header.ChunkCount {
+	if err := validateCloudBackupHeader(header); err != nil {
+		return nil, err
+	}
+	if len(chunks) != header.ChunkCount {
 		return nil, ErrCloudBackupIntegrity
+	}
+	// 头校验只保证「声明自洽」；这里再按各密文分块的实际帧长推算明文总长并与声明
+	// 核对——「凑块数 + 巨量声明」的伪造形态在分配前即被拒绝，一致才按推算值分配。
+	derived, err := cloudBackupDerivedPlaintextSize(header, chunks)
+	if err != nil {
+		return nil, err
 	}
 	dataKey, err := cloudBackupUnwrapDataKey(header, devicePriv, recoveryKey)
 	if err != nil {
 		return nil, err
 	}
 	headerHash := cloudBackupHeaderHash(header)
-	out := make([]byte, 0, header.PlaintextSize)
+	out := make([]byte, 0, derived)
 	for index, chunk := range chunks {
 		plain, err := openChunk(dataKey, chunkAAD(headerHash, index), chunk, index)
 		if err != nil {
@@ -692,7 +766,9 @@ func cloudBackupUnwrapDataKey(header CloudBackupHeader, devicePriv *ecdh.Private
 	if recoveryKey != "" && header.WrapTenant != "" {
 		priv, err := ParseRecoveryKey(recoveryKey)
 		if err != nil {
-			return nil, err
+			// 格式错误的密钥也是完整性语义：HTTP 层与面板把它归入「密钥不正确或
+			// 备份被改写」，而不是云端不可用。
+			return nil, fmt.Errorf("%w: %v", ErrCloudBackupIntegrity, err)
 		}
 		return openDataKey(priv, header.WrapTenant, "tenant")
 	}
@@ -726,6 +802,10 @@ func DecodeCloudBackup(raw []byte) (CloudBackupHeader, [][]byte, error) {
 	}
 	if err := json.Unmarshal(raw[4:4+headerLen], &header); err != nil {
 		return header, nil, ErrCloudBackupIntegrity
+	}
+	// 容量声明先于任何分配：畸形头的整数不得驱动 make。
+	if err := validateCloudBackupHeader(header); err != nil {
+		return header, nil, err
 	}
 	chunks := make([][]byte, 0, header.ChunkCount)
 	for offset := 4 + headerLen; offset < len(raw); {
@@ -871,15 +951,6 @@ func mapCloudBackupError(err error) error {
 		return fmt.Errorf("%w: %s", ErrCloudBackupQuotaExceeded, cloudErr.Message)
 	}
 	return err
-}
-
-// cloudBackupStatusText 任务监控里的状态行。
-func cloudBackupStatusText() string {
-	state, err := CloudBackupRunState()
-	if err != nil || state.LastRunAt == "" {
-		return ""
-	}
-	return fmt.Sprintf("上次备份 %s（%s）", state.LastRunAt, state.LastResult)
 }
 
 // ---- 云端接口 ----

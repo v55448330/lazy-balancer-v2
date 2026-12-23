@@ -411,11 +411,22 @@ const ClusterReportMaxBytes = 64 << 10
 // Earliest 是本批里最早的事件发生时间（RFC3339Nano）：主节点按自己的固定窗口
 // 规则取舍——最早的一条仍在窗口内则整批计入，已过期则整批丢弃（与主节点对
 // 积压回放的口径一致）。Confirmed/Suspicion 恒为非负；任一为 0 合法。
+//
+// BatchID 是证据批的稳定幂等键（新版本从节点携带）：取数时整批共用一个随机
+// 批次号，未确认（响应丢失/主端拒绝）则原批原号重发；主节点按 (节点, 批次号)
+// 只并入一次。旧版本从节点不带（空串），主节点保持既有纯加法语义（协议向后
+// 兼容：新字段 omitempty，旧主节点按未知键忽略）。
+//
+// Reasons 是本批按触发原因类别（主节点原因单源的有限键域）的计数分布，
+// 供主节点落名单备注与本机触发同口径归因；omitempty——旧版本从节点不携带，
+// 主节点行为不变。
 type ClusterAutobanEvidence struct {
-	Identity  string `json:"identity"`
-	Confirmed int    `json:"confirmed"`
-	Suspicion int    `json:"suspicion"`
-	Earliest  string `json:"earliest"`
+	Identity  string         `json:"identity"`
+	Confirmed int            `json:"confirmed"`
+	Suspicion int            `json:"suspicion"`
+	Earliest  string         `json:"earliest"`
+	BatchID   string         `json:"batch_id,omitempty"`
+	Reasons   map[string]int `json:"reasons,omitempty"`
 }
 
 // ClusterSectionSyncStatus 是主节点状态端点聚合的单个同步节比对结果：
@@ -531,6 +542,19 @@ type ClusterBasicSettings struct {
 	CrawlerAutoUpdate   *bool   `json:"crawler_auto_update,omitempty"`
 	CrawlerScheduleDays *string `json:"crawler_schedule_days,omitempty"`
 	CrawlerScheduleTime *string `json:"crawler_schedule_time,omitempty"`
+	// Lazy 托管内容（规则库/地址库）逐源自动更新开关随 users 节同步——管理员
+	// 持久化偏好，升主/迁移接管后保持用户选择（此前存 lazysoft_ip_feed 节点
+	// 本地运行态表，不进快照不随备份，升主后恢复默认开启可重开已关闭的源）。
+	// 指针+omitempty 缺席语义同 threat_* 组：旧主端快照缺字段时从端跳过写入
+	// 保留本地值；新主端装载恒非 nil（COALESCE 兜底），快照恒携带。
+	LazySoftRulePacksAutoUpdate *bool `json:"lazysoft_rule_packs_auto_update,omitempty"`
+	LazySoftIPFeedAutoUpdate    *bool `json:"lazysoft_ip_feed_auto_update,omitempty"`
+	// Lazy 威胁库更新排程两列随 users 节同步——任务只在主节点运行，从节点
+	// 升主后下一槽按原主排程求值，而不是本地旧值或默认 04:00。指针+omitempty
+	// 缺席语义同 threat_* 组：旧主端快照缺字段时从端跳过写入保留本地值；
+	// 新主端装载恒非 nil（COALESCE 兜底），快照恒携带。
+	LazySoftScheduleDays *string `json:"lazysoft_schedule_days,omitempty"`
+	LazySoftScheduleTime *string `json:"lazysoft_schedule_time,omitempty"`
 	// 自动封禁七项配置随 users 节同步——从节点提升为主节点
 	// 后调度按主端配置直接生效（镜像自动备份组/ 威胁排程组）。
 	// 指针+omitempty 缺席语义：旧主端快照缺该组时从端 apply 跳过写入、保留本地

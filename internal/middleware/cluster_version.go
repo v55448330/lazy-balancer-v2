@@ -161,6 +161,13 @@ var globalConfigSyncedColumns = []string{
 	"trusted_proxy_headers", "trusted_proxy_strict",
 	"threat_auto_update", "threat_schedule_days", "threat_schedule_time",
 	"crawler_auto_update", "crawler_schedule_days", "crawler_schedule_time",
+	// Lazy 托管内容逐源自动更新开关（models.ClusterBasicSettings）——管理员
+	// 持久化偏好随 users 节同步：仅写该列的端点/直改 SQL 也须 bump，否则
+	// 偏好变更经 304 门滞留主节点，升主后自动轮按默认开启重同步已关闭的源。
+	"lazysoft_rule_packs_auto_update", "lazysoft_ip_feed_auto_update",
+	// Lazy 威胁库更新排程两列（models.ClusterBasicSettings）——仅写该列的端点
+	// /直改 SQL 也须 bump，否则排程变更经 304 门滞留主节点，升主后按旧值调度。
+	"lazysoft_schedule_days", "lazysoft_schedule_time",
 	"autoban_enabled", "autoban_threshold", "autoban_window_minutes",
 	"autoban_duration", "autoban_scope", "autoban_dry_run",
 	// 累犯升级第七列随 users 节同步（models.ClusterBasicSettings）——

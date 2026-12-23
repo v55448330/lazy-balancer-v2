@@ -180,8 +180,9 @@ func managedDefenseErrorCode(err error) string {
 	}
 }
 
-// SetManagedDefenseAutoUpdate 持久化一个托管内容源的自动更新选择。两个源共用
-// rule-pack-update 任务与节点本地状态表；显式立即更新不读这些自动运行开关。
+// SetManagedDefenseAutoUpdate 持久化一个托管内容源的自动更新选择（global_config
+// 同步列：随集群快照 users 节与配置备份传播）。两个源共用 rule-pack-update 任务；
+// 显式立即更新不读这些自动运行开关。
 func SetManagedDefenseAutoUpdate(source string, enabled bool) error {
 	database := db.GetDB()
 	if database == nil {
@@ -190,9 +191,9 @@ func SetManagedDefenseAutoUpdate(source string, enabled bool) error {
 	var column string
 	switch source {
 	case "rule_packs":
-		column = "rule_packs_auto_update"
+		column = "lazysoft_rule_packs_auto_update"
 	case "ip_feed":
-		column = "ip_feed_auto_update"
+		column = "lazysoft_ip_feed_auto_update"
 	default:
 		return fmt.Errorf("%w: %q", ErrManagedDefenseInvalidSource, source)
 	}
@@ -201,7 +202,10 @@ func SetManagedDefenseAutoUpdate(source string, enabled bool) error {
 	if enabled && !cloudServicesUsable() {
 		return ErrCloudServicesDisabled
 	}
-	_, err := database.Exec(`UPDATE lazysoft_ip_feed SET `+column+`=? WHERE id=1`, enabled)
+	// 偏好随 global_config 集群同步列传播（升主/迁移接管后保持用户选择，不再
+	// 存 lazysoft_ip_feed 节点本地运行态表）；写列在版本触发器 OF 清单内，
+	// 主端保存即 bump 集群版本，同值写零 bump。
+	_, err := database.Exec(`UPDATE global_config SET `+column+`=? WHERE id=1`, enabled)
 	return err
 }
 
@@ -210,7 +214,7 @@ func managedDefenseAutoUpdateFlags() (rulePacks, ipFeed bool, err error) {
 	if database == nil {
 		return false, false, errors.New("数据库未初始化")
 	}
-	err = database.QueryRow(`SELECT COALESCE(rule_packs_auto_update,1),COALESCE(ip_feed_auto_update,1) FROM lazysoft_ip_feed WHERE id=1`).Scan(&rulePacks, &ipFeed)
+	err = database.QueryRow(`SELECT COALESCE(lazysoft_rule_packs_auto_update,1),COALESCE(lazysoft_ip_feed_auto_update,1) FROM global_config WHERE id=1`).Scan(&rulePacks, &ipFeed)
 	return rulePacks, ipFeed, err
 }
 
@@ -524,10 +528,14 @@ func policyRulePackIncludeLines(policyID int, policyName string, store caddyConf
 		return nil, nil
 	}
 	// 单策略路径（非批量预载）传 nil store：与 resolvePolicyCustomRules 同约定
-	// 回退全局库；库未装配（极早窗口）时无选择可读。
+	// 回退全局库；库未装配（极早窗口）时无选择可读。句柄先以具体类型判空再
+	// 装接口——nil *sql.DB 装进接口后接口非 nil（typed nil），按接口判空守卫
+	// 永不成立，会对 nil 句柄 QueryRow 直接 panic。
 	if store == nil {
-		if store = db.GetDB(); store == nil {
+		if database := db.GetDB(); database == nil {
 			return nil, nil
+		} else {
+			store = database
 		}
 	}
 	var raw string

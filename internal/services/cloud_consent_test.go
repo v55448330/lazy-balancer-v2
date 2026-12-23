@@ -81,8 +81,8 @@ func TestWithdrawCloudOptIn_stopsServiceAndRetainsHistoricalRecord(t *testing.T)
 func TestCloudOptIn_staleConsentPausesOutboundUntilReconfirmed(t *testing.T) {
 	setupIsolatedDB(t)
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
-	if CloudConsentTextVersion != "v2" {
-		t.Fatalf("当前文本版本 = %q：本次补列心跳字段属实质性变更，应递增到 v2", CloudConsentTextVersion)
+	if CloudConsentTextVersion != "v3" {
+		t.Fatalf("当前文本版本 = %q：补列诊断回执字段属实质性变更，应递增到 v3", CloudConsentTextVersion)
 	}
 	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)

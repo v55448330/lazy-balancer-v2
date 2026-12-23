@@ -100,10 +100,11 @@ func TestLicenseRuntimeVerification_convergesHardExpiryWhenHousekeepingStopped(t
 	EntitlementChanged()
 	TaskEngine().StopLoop(LicenseExpiryCheckTaskID)
 
-	// When 硬到期后走到任务监控既有的 Provider 状态核验路径，而不是依赖周期任务。
+	// When 硬到期后走到任务监控业务摘要读取路径（proTaskBusinessDetail 的
+	// 读取前置收敛，与退役的业务文本状态镜像同一 Provider 状态核验入口）。
 	provider.inactive = true
-	if got := licenseExpiryStatusText(); got != "" {
-		t.Fatalf("硬到期后的状态镜像应为空，实际 %q", got)
+	if got := proTaskBusinessDetail(LicenseExpiryCheckTaskID); got != nil {
+		t.Fatalf("硬到期后的业务摘要应为空，实际 %+v", got)
 	}
 
 	// Then 运行期校验主动完成一次收敛，周期任务保持停止。
@@ -118,8 +119,8 @@ func TestLicenseRuntimeVerification_convergesHardExpiryWhenHousekeepingStopped(t
 	if err := runLicenseExpiryCheckTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "schedule"}); !errors.Is(err, taskengine.ErrTaskSkipped) {
 		t.Fatal(err)
 	}
-	if got := licenseExpiryStatusText(); got != "" {
-		t.Fatalf("重复 inactive 状态镜像仍应为空，实际 %q", got)
+	if got := proTaskBusinessDetail(LicenseExpiryCheckTaskID); got != nil {
+		t.Fatalf("重复 inactive 业务摘要仍应为空，实际 %+v", got)
 	}
 	if reloads != 1 {
 		t.Fatalf("重复 inactive 检查不得再次重载，实际总计 %d", reloads)
@@ -149,8 +150,8 @@ func TestLicenseRuntimeVerification_failedReloadRetriesUntilSuccess(t *testing.T
 	if err := runLicenseExpiryCheckTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "schedule"}); !errors.Is(err, taskengine.ErrTaskSkipped) {
 		t.Fatal(err)
 	}
-	if got := licenseExpiryStatusText(); got != "" {
-		t.Fatalf("inactive 状态镜像应为空，实际 %q", got)
+	if got := proTaskBusinessDetail(LicenseExpiryCheckTaskID); got != nil {
+		t.Fatalf("inactive 业务摘要应为空，实际 %+v", got)
 	}
 	EntitlementChanged()
 

@@ -220,14 +220,14 @@ test('组件接线：预览经会话复用，请求带 abort signal，关闭/换
   assert.doesNotMatch(revalidate, /current\.validate\(sections\.value/, '分类切换不得直接重传备份')
 
   const upload = section(local, 'const handleFile', 'const onResultClose')
-  assert.match(upload, /const fingerprint = await importPreviewFingerprint\(fileContent\.value\)/, '会话键来自内容指纹')
+  assert.match(upload, /const fingerprint = await importPreviewFingerprint\(payload\)/, '会话键来自内容指纹（数据源快照的局部值）')
   const start = section(flow, 'const startValidation = async', 'const revalidate = async')
   assert.match(start, /createImportPreviewSession<RestorePreview>\(\{\s*fingerprint: current\.fingerprint,/)
   assert.match(start, /send: \(selected, signal\) => current\.validate\(selected, signal\)/)
 
   // 换文件与重新打开都经 flow.begin 作废旧会话和模块级缓存；关闭经 reset 走同一清理。
   assert.match(section(flow, 'const begin =', 'const reset ='), /invalidateImportPreviews\(\)/)
-  assert.match(upload, /flow\.begin\(fileAdapter\(file\.name, fingerprint\), false\)/)
+  assert.match(upload, /flow\.begin\(fileAdapter\(\{ name: file\.name, payload, isLbbak, fingerprint \}\), false\)/, '适配器捕获提交时快照（迟到读取不得覆盖新选择）')
   const closed = section(local, 'watch\(\(\) => \[props\.visible', 'const close =')
   assert.match(closed, /releaseFile\(\)/)
   assert.match(closed, /flow\.reset\(\)/)

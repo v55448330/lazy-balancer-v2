@@ -800,6 +800,26 @@ func (s *ClusterService) loadSnapshotGlobalSettings(ctx context.Context, store s
 	snapshot.BasicSettings.CrawlerAutoUpdate = &crawlerAuto
 	snapshot.BasicSettings.CrawlerScheduleDays = &crawlerDays
 	snapshot.BasicSettings.CrawlerScheduleTime = &crawlerTime
+	// Lazy 托管内容逐源自动更新开关随 users 节同步（镜像爬虫组：指针装载 +
+	// COALESCE 兜底恒携带，升主/迁移接管后保持主端用户选择）。
+	var lazyRulePacksAuto, lazyIPFeedAuto bool
+	if err := store.QueryRowContext(ctx, `SELECT COALESCE(lazysoft_rule_packs_auto_update,1),
+		COALESCE(lazysoft_ip_feed_auto_update,1)
+		FROM global_config WHERE id=1`).Scan(&lazyRulePacksAuto, &lazyIPFeedAuto); err != nil {
+		return fmt.Errorf("读取托管内容自动更新设置: %w", err)
+	}
+	snapshot.BasicSettings.LazySoftRulePacksAutoUpdate = &lazyRulePacksAuto
+	snapshot.BasicSettings.LazySoftIPFeedAutoUpdate = &lazyIPFeedAuto
+	// Lazy 威胁库更新排程两列随 users 节同步（镜像爬虫组：指针装载 + COALESCE
+	// 兜底恒携带，升主后下一槽按原主排程求值）。
+	var lazyScheduleDays, lazyScheduleTime string
+	if err := store.QueryRowContext(ctx, `SELECT COALESCE(lazysoft_schedule_days,''),
+		COALESCE(lazysoft_schedule_time,'')
+		FROM global_config WHERE id=1`).Scan(&lazyScheduleDays, &lazyScheduleTime); err != nil {
+		return fmt.Errorf("读取 Lazy 威胁库更新排程: %w", err)
+	}
+	snapshot.BasicSettings.LazySoftScheduleDays = &lazyScheduleDays
+	snapshot.BasicSettings.LazySoftScheduleTime = &lazyScheduleTime
 	// v2.3.8：安全事件保留与大屏采样随 users 节同步（从节点/升主后口径一致）。
 	var seDays, seCap, trafficSample, ndDays int
 	var screenMode string

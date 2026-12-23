@@ -76,13 +76,15 @@ func ApplyOfflineIPFeed(snapshot LazySoftIPFeedSnapshot, contentKey []byte) (IPF
 	if err := validateCommercialContentKey(contentKey); err != nil {
 		return IPFeedApplyResult{}, err
 	}
+	// 离线导入持导入锁（导入窗口全部配置写入被拒绝）：失败恢复照旧回退集群
+	// 版本（原语义，见 applyOfflineIPFeedAtomic 契约）。
 	return applyOfflineIPFeedAtomic(&CommercialIPFeed{
 		Version:     snapshot.Version,
 		GeneratedAt: snapshot.UpdatedAt,
 		Tier1CIDRs:  snapshot.Tier1CIDRs,
 		Tier2CIDRs:  snapshot.Tier2CIDRs,
 		SHA256:      offlineIPFeedDigest(snapshot),
-	}, contentKey)
+	}, contentKey, true)
 }
 
 // offlineIPFeedDigest 离线快照没有自己的签名，内容摘要按网段集合计算（与顺序无关），

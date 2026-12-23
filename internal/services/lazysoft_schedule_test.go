@@ -188,7 +188,12 @@ func TestLazySoftSchedule_failClosedWhenFlagsUnreadable(t *testing.T) {
 	if err := SetManagedDefenseAutoUpdate("ip_feed", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.DB.Exec(`DROP TABLE lazysoft_ip_feed`); err != nil {
+	// 开关已迁 global_config 同步列：同手法把两列一起移除制造「开关不可读」
+	//（原先 DROP TABLE lazysoft_ip_feed 的等价破坏，仅换目标）。
+	if _, err := db.DB.Exec(`ALTER TABLE global_config DROP COLUMN lazysoft_rule_packs_auto_update`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`ALTER TABLE global_config DROP COLUMN lazysoft_ip_feed_auto_update`); err != nil {
 		t.Fatal(err)
 	}
 

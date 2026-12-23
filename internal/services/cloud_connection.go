@@ -24,7 +24,10 @@ var ErrCloudConsentRequired = errors.New("cloud privacy consent is required")
 // CloudConsentTextVersion 当前云服务隐私确认文本版本；实质性变更时递增。
 // v2：心跳字段明细与真实线上格式对齐（补列 node_name / cluster_role / lb_version / cluster_id /
 // node_key，删去并不上报的 uptime_seconds / node_mode / tasks），属多披露，已同意 v1 的节点需重新确认。
-const CloudConsentTextVersion = "v2"
+// v3：补列云端诊断指令（collect_diagnostics）回执的完整字段清单（uptime_seconds / version /
+// node_mode / tasks 及其子项 / metrics / ip_feed 及其子项）——回执是真实存在的传输路径，
+// 披露必须逐字覆盖，属多披露，已同意 v2 的节点需重新确认。
+const CloudConsentTextVersion = "v3"
 
 // CloudConsentRecord 记录一次明确确认；关闭后保留该历史记录，但不据此自动重开。
 type CloudConsentRecord struct {
@@ -110,10 +113,19 @@ func CloudConsentStale() bool {
 // ConsentCloudOptIn 在一次数据库写入中持久化当前文本确认与开启状态，
 // 避免确认记录写失败却留下已开启的云连接。
 func ConsentCloudOptIn(consentVersion, locale string) error {
+	// 残留开启收敛（幂等，条件不满足即零操作）：节点当前不具备云服务条件时，
+	// 旧版本允许保存的 cloud_opt_in=1 不得滞留——它会让界面恒「待重新确认」。
+	normalizeUnusableCloudOptIn()
 	if strings.TrimSpace(consentVersion) != CloudConsentTextVersion {
 		return ErrCloudConsentRequired
 	}
 	if !entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) {
+		return ErrCloudOptInUnavailable
+	}
+	// 离线授权节点（已激活、无任何云端凭据）没有可用的云服务开关：出站门恒关，
+	// 保存开启只会得到「已开启/未配置」的自相矛盾状态——拒绝且不写开关与确认
+	// 记录。持有代理令牌或集群注册身份的在线形态照常可用。
+	if !CloudOptInAvailable() {
 		return ErrCloudOptInUnavailable
 	}
 	database := db.GetDB()
@@ -171,7 +183,7 @@ func disableCloudServices() error {
 	for _, query := range []string{
 		`UPDATE lazysoft_crowd_state SET cloud_opt_in=0, opt_in=0 WHERE id=1`,
 		`UPDATE global_config SET cloud_backup_enabled=0 WHERE id=1`,
-		`UPDATE lazysoft_ip_feed SET rule_packs_auto_update=0, ip_feed_auto_update=0 WHERE id=1`,
+		`UPDATE global_config SET lazysoft_rule_packs_auto_update=0, lazysoft_ip_feed_auto_update=0 WHERE id=1`,
 	} {
 		if _, err := tx.Exec(query); err != nil {
 			return err
@@ -233,6 +245,37 @@ func cloudOutboundAllowed() bool {
 // CloudOutboundAllowed 本节点此刻是否可以向云端发起请求（接口层据此区分「云服务已关闭」
 // 与「离线授权没有云端通道」）。
 func CloudOutboundAllowed() bool { return cloudOutboundAllowed() }
+
+// normalizeUnusableCloudOptIn 把残留的云服务开启值收敛为关闭并级联收拢依赖项：
+// 节点当前不具备云服务条件（授权不含 cloud_mgmt，或已激活却没有任何云端凭据）
+// 时，旧版本允许保存的 cloud_opt_in=1 会让升版后的「待重新确认」状态无法恢复。
+// 收敛与「关闭云服务」同一路径（disableCloudServices 事务内级联），历史确认记录
+// 保留供展示与审计。幂等：条件满足或本就关闭时零操作。读失败按关闭处理时
+// cloudOptInState 也给 false，天然跳过。
+func normalizeUnusableCloudOptIn() {
+	enabled, _ := cloudOptInState()
+	if !enabled {
+		return
+	}
+	if entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && cloudCredentialsPresent() {
+		return
+	}
+	if err := disableCloudServices(); err != nil {
+		Logf("warn", "收敛不可用的云服务开关失败: %v", err)
+	}
+}
+
+// NormalizeUnusableCloudOptIn 面板读取授权状态时的同一判定收敛入口（幂等），
+// GET /license 据此在无需用户操作的情况下收敛残留开启值。
+func NormalizeUnusableCloudOptIn() { normalizeUnusableCloudOptIn() }
+
+// CloudOptInAvailable 本节点此刻能否操作云服务开关：授权含 cloud_mgmt 且节点持有
+// 云端凭据（代理令牌，或集群注册身份）。这是开关可操作性的稳定投影，供界面置灰
+// 离线授权节点的开关；与 cloud_services_usable 语义不同——离线节点为了使用本地
+// 授权内容，后者可以为 true。
+func CloudOptInAvailable() bool {
+	return entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && cloudCredentialsPresent()
+}
 
 // CloudManagementLicensed 当前授权是否包含云端纳管能力——只看授权本身，不看本节点的
 // 云服务开关与凭据。接口层据此排序拒绝原因：未激活或授权不含该能力的节点应得到各自的

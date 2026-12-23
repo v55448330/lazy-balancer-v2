@@ -20,6 +20,7 @@ import (
 
 	"lazy-balancer-v2/internal/apimsg"
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
 	"lazy-balancer-v2/internal/taskengine"
@@ -114,13 +115,30 @@ func (h *Handlers) CloudBackupSettings(c *gin.Context) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: data})
 }
 
-// cloudBackupUnavailableKey 云备份不可用的稳定键：云服务被开关关住时说明真实原因，
-// 其余情形才是授权或节点条件不具备（未激活、离线授权没有云端凭据）。
+// cloudBackupOfflineLicensed 节点已激活专业版但没有任何云端凭据（离线授权）：它没有
+// 「云服务」开关、也不与云端通信，409 原因要与「授权含能力但没开云服务」区分开。
+// 凭据口径与 services.cloudCredentialsPresent 一致（代理令牌，或集群注册凭据）。
+func cloudBackupOfflineLicensed() bool {
+	if !entitlement.CurrentStatus().Active {
+		return false
+	}
+	if strings.TrimSpace(entitlement.AgentToken()) != "" {
+		return false
+	}
+	cluster := strings.TrimSpace(entitlement.ClusterID()) != "" && strings.TrimSpace(entitlement.EnrollmentToken()) != ""
+	return !cluster
+}
+
+// cloudBackupUnavailableKey 云备份不可用的稳定键：先授权、后离线、后开关——未激活
+// 或授权不含云端能力的节点是授权原因；已激活但没有云端凭据的离线授权节点没有
+// 「云服务」开关，用专门的离线键；授权含该能力、有凭据却没开云服务的节点才是
+// 云服务原因。
 func cloudBackupUnavailableKey() string {
-	// 先授权、后开关：未激活或授权不含云端能力的节点是授权原因；授权含该能力、但本节点
-	// 没有可用的云端通道（在线节点未开云服务）才是云服务原因。
 	if !services.CloudManagementLicensed() {
 		return "cloudbackup.notLicensed"
+	}
+	if cloudBackupOfflineLicensed() {
+		return "license.offlineLicensedNoSync"
 	}
 	return "license.cloudServicesOff"
 }
@@ -233,6 +251,12 @@ func (h *Handlers) fetchCloudBackup(c *gin.Context, req cloudBackupRestoreReques
 	if !requireMasterNode(c) {
 		return nil, false
 	}
+	// 云备份取回共用一道授权门：关闭云服务或授权失效后，节点既发的 Agent Token
+	// 不得再用于向云端取回备份（还原预览、正式还原与下载三个消费方同口径）。
+	if !services.CloudBackupLicensed() {
+		c.JSON(http.StatusConflict, apimsg.Envelope(409, cloudBackupUnavailableKey()))
+		return nil, false
+	}
 	if req.BackupID == "" {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.invalidRequestParams"))
 		return nil, false
@@ -319,10 +343,6 @@ func (h *Handlers) CloudBackupDownload(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.invalidRequestParams"))
-		return
-	}
-	if !services.CloudBackupLicensed() {
-		c.JSON(http.StatusConflict, apimsg.Envelope(409, cloudBackupUnavailableKey()))
 		return
 	}
 	plaintext, ok := h.fetchCloudBackup(c, req)

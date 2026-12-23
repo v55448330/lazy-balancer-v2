@@ -451,6 +451,13 @@ func (h *Handlers) beginConfigImportWithPrelock(c *gin.Context, ctx context.Cont
 			return nil, errImportTaskDrainIncomplete
 		}
 	}
+	// 证书签发泵的补扫子步骤不是引擎在途 Run（泵常驻、子步骤自有 goroutine
+	// 收尾）——WaitInFlightRuns 覆盖不到；导入 begin 前有界等待其在途落定，
+	// 避免其写点落在导入事务之后（last-writer-wins：requeueWaitingCAJobs 的
+	// 孤儿 disabled 分支可把导入后已绑定规则的同行误置 disabled）。超时由
+	// helper 留痕后继续：随后 BeginConfigImportHold 粘性屏障会拦住下一拍补扫
+	// 启动（certIssuanceRescanStep 的 hold 门）。
+	services.WaitCertIssuanceRescanIdle(importInFlightDrainTimeout)
 	// CA 队列 PauseAndDrain 必须先于 caddyOpMu——在途
 	// 证书部署需要 CaddyOpLock（部署临界区入口即取锁，
 	// certissuer.go deployIssuedCertificate/快速路径）；旧顺序「先持锁再排空」

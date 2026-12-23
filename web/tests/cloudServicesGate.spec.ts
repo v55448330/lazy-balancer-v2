@@ -45,6 +45,19 @@ test('DS-DG-17：关闭云服务先经影响确认弹框，弹框只发确认事
   for (const effect of [cloudOff.items.connectionEffect, cloudOff.items.lazyLibraryEffect, cloudOff.items.cloudBackupEffect, cloudOff.items.crowdEffect, cloudOff.items.reportsEffect]) {
     assert.match(effect, /^关闭后将/, `后果说明写明是关闭之后：${effect}`)
   }
+  // 2026-12-21 裁定：版本检查与在线升级不以云服务为前置——关闭影响弹框不得宣称
+  // 升级随之不可用，且要如实说明它们不受影响（zh/en 成对）。
+  const staleCopy = '关闭后将停止规则命中统计上报与新版本检查，在线升级不可用'
+  const upgradeUnavailable = /升级.{0,8}不可用|不可用.{0,8}升级|停止[^；。]*升级|升级[^；。]*停止/
+  assert.match(staleCopy, upgradeUnavailable, '判别自检：旧文案（宣称升级不可用）必须被同一判据判红')
+  for (const [localeName, localeSettings] of [['zh', zhSettings], ['en', enSettings]] as const) {
+    const label = localeSettings.app.settings.cloudOff.items.reports
+    const effect = localeSettings.app.settings.cloudOff.items.reportsEffect
+    assert.doesNotMatch(`${label} ${effect}`, upgradeUnavailable, `${localeName} 关闭影响不得把版本检查/在线升级说成受影响`)
+    assert.doesNotMatch(`${label} ${effect}`, /新版本检查|new-version checks/iu, `${localeName} 不得把新版本检查列入停止清单`)
+    assert.doesNotMatch(label, /version checks/iu, `${localeName} 条目名不得再宣称版本检查受管`)
+    assert.match(effect, localeName === 'zh' ? /版本检查与在线升级不依赖云服务/ : /version checks and online upgrade do not depend on cloud services/i, `${localeName} 必须如实说明升级不受影响`)
+  }
   const idleKeys = ['disconnected', 'notInstalled', 'off']
   assert.deepEqual(Object.keys(cloudOff.idleEffects).sort(), idleKeys, '未在用项的说明齐备')
   assert.deepEqual(Object.keys(enSettings.app.settings.cloudOff.idleEffects).sort(), idleKeys, '中英成对')
@@ -115,7 +128,10 @@ test('隐私文本升版（DS-LIC-7）：版本号不写死；确认记录落后
   assert.doesNotMatch(host, /consent_version: 'v\d+'|text-version="v\d+"/, '文本版本随隐私文本递增，界面不得写死')
   assert.match(host, /consent_version: licenseOverview\.value\.consent_text_version/, '开启请求携带 /license 给出的当前文本版本')
   assert.match(host, /:text-version="licenseOverview\.consent_text_version \?\? ''"/, '勾选确认框显示当前文本版本')
-  assert.match(host, /licenseOverview\.value\.consent_stale && cloudManagementLicensed\.value && !cloudConsentVisible\.value\) openCloudConsentDialog\(false\)/, '确认记录落后时自动弹出确认框')
+  // 确认记录落后且云服务可用时自动弹框；离线授权节点没有可操作开关（后端拒绝
+  // 确认且会收敛残留开启值），不得弹框形成「确认必败」循环。
+  assert.match(host, /licenseOverview\.value\.consent_stale && cloudManagementLicensed\.value && licenseOverview\.value\.cloud_opt_in_available !== false && !cloudConsentVisible\.value\) openCloudConsentDialog\(false\)/, '确认记录落后且云服务可用时自动弹出确认框')
+  assert.match(host, /cloud_opt_in_available !== false/, '判别自检：离线节点（可用性投影 false）不得进入自动弹框')
   const label = section(host, 'const cloudServiceLabel = computed', 'const licenseLoadFailed')
   assert.match(label, /consent_stale\) return t\('app\.settings\.cloudService\.stateStale'\)/, '开关开着但确认落后显示「待重新确认」，不是「未开启」')
   for (const file of ['src/locales/zh/settings.ts', 'src/locales/en/settings.ts']) assert.match(code(file), /"stateStale": "[^"]+"/, `${file}: 待重新确认词条`)

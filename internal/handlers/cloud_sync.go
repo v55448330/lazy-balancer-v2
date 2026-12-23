@@ -416,12 +416,19 @@ func (host cloudCommandHost) SyncPolicy(payload json.RawMessage) (any, error) {
 			}
 		}
 		_ = rows.Close()
+		// 面板批量绑定端点单次最多 maxBulkBindings 条；bind 语义是增量绑定，
+		// 分批调用即可覆盖全部站点。
+		// 不分批会让 bind_all_sites 在超过上限的节点上必败——策略此刻已创建/更新，
+		// 云端收到失败回执而本地留下未绑定的部分生效状态。
 		if len(ruleIDs) > 0 {
 			idValue := strconv.FormatInt(policyID, 10)
-			status, envelope := host.h.cloudCall(context.Background(), http.MethodPost, "/api/v1/security/policies/"+idValue+"/bindings/bulk",
-				gin.Params{{Key: "id", Value: idValue}}, map[string]any{"bind": ruleIDs}, host.h.BulkUpdatePolicyBindings)
-			if status >= http.StatusBadRequest {
-				return nil, cloudFailure(envelope, errors.New("绑定站点失败"))
+			for start := 0; start < len(ruleIDs); start += maxBulkBindings {
+				end := min(start+maxBulkBindings, len(ruleIDs))
+				status, envelope := host.h.cloudCall(context.Background(), http.MethodPost, "/api/v1/security/policies/"+idValue+"/bindings/bulk",
+					gin.Params{{Key: "id", Value: idValue}}, map[string]any{"bind": ruleIDs[start:end]}, host.h.BulkUpdatePolicyBindings)
+				if status >= http.StatusBadRequest {
+					return nil, cloudFailure(envelope, errors.New("绑定站点失败"))
+				}
 			}
 		}
 		result["bound_rules"] = len(ruleIDs)

@@ -80,6 +80,8 @@ interface CrowdTelemetryState {
   last_skipped: number
   /** 最近一次同意记录（C9：crowd_telemetry 块增 consent）。 */
   consent?: CrowdConsentRecord
+  /** 开关开着但同意记录落后于当前文本版本（或缺失）：外发已暂停，界面引导重新确认。 */
+  consent_stale?: boolean
 }
 
 /** 商业 IP 情报库最近一次成功同步的状态。 */
@@ -175,7 +177,10 @@ export interface LicenseOverview {
   manifest_key_configured: boolean
   /** 旧响应字段：仅作传输兼容，界面禁止展示。 */
   cloud_url: string
+  /** 云服务开关的活状态：LicenseCard 的开关控件与基础设置的云服务状态标签都消费它。 */
   cloud_opt_in: boolean
+  /** 此刻能否操作云服务开关：授权含 cloud_mgmt 且持有云端凭据；离线授权节点为 false，界面据此置灰。 */
+  cloud_opt_in_available?: boolean
   /** 云功能此刻是否不受云服务开关阻拦（离线授权节点没有可用开关，恒为 true）。 */
   cloud_services_usable?: boolean
   /** 当前云服务隐私确认文本版本：开启云服务的请求与确认框必须携带它，界面不得写死。 */
@@ -235,10 +240,6 @@ export interface CloudBackupSettingsResponse {
   /** 云备份任务此刻是否在运行（恒下发）：「立即备份」按它停转圈。 */
   running?: boolean
   next_run_at?: string
-  cloud_usage_bytes?: number
-  cloud_quota_bytes?: number
-  /** 恢复密钥是否已生成（首次开启时生成；密钥本体只显示一次）。 */
-  recovery_key_issued?: boolean
   backups?: CloudBackupItem[]
   /** 云端备份清单读取失败时的稳定错误键（清单可缺省，其余状态照常渲染）。 */
   backups_error_key?: string

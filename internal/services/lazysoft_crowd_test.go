@@ -302,6 +302,112 @@ func TestRunCrowdTelemetryReport_largeBacklogIsReportedInBatches(t *testing.T) {
 	}
 }
 
+// 水位读取失败必须中止开启（fail-closed）：不能确定「同意时刻的最后一条事件」时
+// 落库开启，会让下一轮按 id>0 把同意之前的历史拦截全部外发。开关与同意记录都
+// 不写，错误原样返回给调用方；水位恢复后走既有成功路径正常开启。
+func TestCrowdTelemetryOptIn_metricsReadFailureKeepsOptInOffAndWritesNothing(t *testing.T) {
+	setupIsolatedDBWithMetrics(t)
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
+	insertSecurityEventForCrowd(t, "203.0.113.7", "waf", "blocked", "949110", "/before-consent")
+
+	// 注入真实读失败：关掉指标库句柄，水位查询必然失败。
+	if err := db.MetricsDB.Close(); err != nil {
+		t.Fatalf("inject metrics read failure: %v", err)
+	}
+
+	if err := SetCrowdTelemetryOptIn(true); err == nil {
+		t.Fatal("水位读取失败时 SetCrowdTelemetryOptIn(true) 必须失败（fail-closed）")
+	}
+	if err := ConsentCrowdTelemetry("zh-CN"); err == nil {
+		t.Fatal("水位读取失败时 ConsentCrowdTelemetry 必须失败（fail-closed）")
+	}
+	state := CrowdTelemetryStatus()
+	if state.OptIn {
+		t.Fatalf("开启失败后开关必须仍为关: %+v", state)
+	}
+	if state.Watermark != 0 || state.Consent.Version != "" || state.Consent.ConsentedAt != "" {
+		t.Fatalf("开启失败不得写水位或同意记录: %+v", state)
+	}
+}
+
+// 隐私文本升版后，旧版本的同意不能再消费新文本时代的观测：周期任务带着
+// opt_in=1 与过期 consent_version 运行时必须暂停外发、保持水位不动，等管理员
+// 重新确认（与全局云服务的 stale-consent 门同形）。
+func TestRunCrowdTelemetryReport_staleConsentVersionPausesOutboundAndKeepsWatermark(t *testing.T) {
+	setupIsolatedDBWithMetrics(t)
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
+	capture := &crowdCapture{}
+	server := httptest.NewServer(http.HandlerFunc(capture.handler))
+	defer server.Close()
+	ConfigureLazySoftCloud(server.URL, "")
+	t.Cleanup(func() { ConfigureLazySoftCloud("", "") })
+
+	if err := ConsentCrowdTelemetry("zh-CN"); err != nil {
+		t.Fatal(err)
+	}
+	insertSecurityEventForCrowd(t, "203.0.113.7", "waf", "blocked", "949110", "/after-upgrade")
+	before := CrowdTelemetryStatus().Watermark
+
+	// 模拟文本升版后未重新确认：同意记录停在旧版本。
+	if _, err := db.DB.Exec(`UPDATE lazysoft_crowd_state SET consent_version='v0' WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := runCrowdTelemetryReport(context.Background()); err != nil {
+		t.Fatalf("过期同意应按跳过处理而非报错: %v", err)
+	}
+	if capture.count() != 0 {
+		t.Fatalf("旧版本同意不得外发，实际请求云端 %d 次", capture.count())
+	}
+	if after := CrowdTelemetryStatus().Watermark; after != before {
+		t.Fatalf("暂停外发时水位不得推进: %d → %d", before, after)
+	}
+
+	// 重新确认到当前版本后恢复上报，同一批观测不丢。
+	if err := ConsentCrowdTelemetry("zh-CN"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCrowdTelemetryReport(context.Background()); err != nil {
+		t.Fatalf("重新确认后应恢复上报: %v", err)
+	}
+	if capture.count() != 1 {
+		t.Fatalf("重新确认后应恰好上报一次，实际 %d", capture.count())
+	}
+	if items := capture.items(t, 0); len(items) != 1 || items[0].SourceIP != "203.0.113.7" {
+		t.Fatalf("恢复后上报内容不符: %+v", items)
+	}
+}
+
+// 开关开着但同意记录落后于当前文本版本（或没有同意记录）时，状态投影必须如实
+// 标记待重新确认，界面据此引导；确认到当前版本后标记清除。
+func TestCrowdTelemetryStatus_marksConsentStaleUntilReconfirmed(t *testing.T) {
+	setupIsolatedDBWithMetrics(t)
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1"})
+
+	if err := ConsentCrowdTelemetry("zh-CN"); err != nil {
+		t.Fatal(err)
+	}
+	if state := CrowdTelemetryStatus(); state.ConsentStale {
+		t.Fatalf("同意记录为当前版本时不得标记过期: %+v", state)
+	}
+
+	// 开关开着 + 同意版本落后 → stale。
+	if _, err := db.DB.Exec(`UPDATE lazysoft_crowd_state SET consent_version='v0' WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	if state := CrowdTelemetryStatus(); !state.ConsentStale {
+		t.Fatalf("同意版本落后当前文本时必须标记待重新确认: %+v", state)
+	}
+
+	// 开关关着时不是 stale（没有外发在进行，无需引导）。
+	if err := SetCrowdTelemetryOptIn(false); err != nil {
+		t.Fatal(err)
+	}
+	if state := CrowdTelemetryStatus(); state.ConsentStale {
+		t.Fatalf("开关关闭时不得标记待重新确认: %+v", state)
+	}
+}
+
 func TestRunCrowdTelemetryReport_skipsWhenNotOptedInNotLicensedOrSlave(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
 	capture := &crowdCapture{}

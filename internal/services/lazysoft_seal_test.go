@@ -425,6 +425,58 @@ func TestIPListScopeSealed_memoIsInvalidatedWhenTheLibraryChanges(t *testing.T) 
 	}
 }
 
+// Given 提示索引已有两个不相交前缀（10.0.0.0/24、10.0.2.0/24），本轮渲染已供出商业条目。
+// When 商业名单更新为 10.0.0.0/22 + 192.0.2.0/24：旧两段被 /22 覆盖、新增一段——聚合后
+// v4 段数不变（2→2）。Then 落点备忘必须按聚合后的集合内容作废（不是按长度）：同一份
+// 投影（含新商业网段 192.0.2.0/24）必须改判内存盘，已落盘的明文副本在提交后的引用面
+// 收敛中被一次孤儿回收清除。
+func TestIPListScopeSealed_memoInvalidatedWhenAggregatedHintCountStaysTheSame(t *testing.T) {
+	setupIsolatedDB(t)
+	restore := OverrideThreatWafDirForTest(t.TempDir())
+	defer restore()
+	useLazySoftContentKeyForTest(t)
+	clearSealedIPListDirForTest(t)
+	scope, merged := "ch-same-len-acl", []string{"192.0.2.0/24"}
+
+	feed := CommercialIPFeed{Version: "v1", Tier1CIDRs: []string{"10.0.0.0/24", "10.0.2.0/24"}}
+	if _, err := applyCommercialIPFeed(&feed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readThreatIplistEntries(db.CommercialSystemLists()[0].Name); err != nil {
+		t.Fatal(err)
+	}
+	path, err := writeIPListFile(scope, merged)
+	if err != nil || filepath.Dir(path) != IPListDataDir {
+		t.Fatalf("与商业网段无交集的投影应落磁盘目录: path=%s err=%v", path, err)
+	}
+	diskCopy := path
+
+	// When 商业名单更新：聚合后段数不变（2→2），但集合已含 192.0.2.0/24。
+	feed.Version = "v2"
+	feed.Tier1CIDRs = []string{"10.0.0.0/22", "192.0.2.0/24"}
+	if _, err := applyCommercialIPFeed(&feed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readThreatIplistEntries(db.CommercialSystemLists()[0].Name); err != nil {
+		t.Fatal(err)
+	}
+
+	// Then 同一内容改判内存盘；旧磁盘副本不再是已提交配置的引用，孤儿回收清掉它。
+	path, err = writeIPListFile(scope, merged)
+	if err != nil || filepath.Dir(path) != sealedIPListDir() {
+		t.Fatalf("提示索引集合已变（长度未变）后同一投影必须改判内存盘: path=%s err=%v", path, err)
+	}
+	noteCommittedProjectionPaths([]byte(`{"routes":[{"match":{"@ipListFast":"` + path + `"}}]}`))
+	// 同进程内此前用例写入的其它投影也可能被回收（差集按当前提示索引与
+	// 已提交引用集判定）；终态判据是本用例落盘的副本必须消失。
+	if removed := purgeCommercialPlaintextProjections(); removed < 1 {
+		t.Fatalf("已落盘的商业明文投影应被孤儿回收清除，实际 %d: %s", removed, diskCopy)
+	}
+	if _, err := os.Stat(diskCopy); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("磁盘上的商业明文副本应已删除: %s err=%v", diskCopy, err)
+	}
+}
+
 // 从未装载商业名单（社区版、未激活）时：投影落点判定零成本放行，不查内存盘。
 func TestWriteIPListFile_withoutCommercialLibraryNeverTouchesRAMDisk(t *testing.T) {
 	useDiskBackedRAMForTest(t)

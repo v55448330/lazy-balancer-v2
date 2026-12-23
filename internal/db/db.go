@@ -1211,9 +1211,7 @@ func createTables() error {
 		tier2_count INTEGER NOT NULL DEFAULT 0,
 		tier1_hash TEXT NOT NULL DEFAULT '',
 		tier2_hash TEXT NOT NULL DEFAULT '',
-		synced_at TEXT NOT NULL DEFAULT '',
-		rule_packs_auto_update BOOLEAN NOT NULL DEFAULT TRUE,
-		ip_feed_auto_update BOOLEAN NOT NULL DEFAULT TRUE
+		synced_at TEXT NOT NULL DEFAULT ''
 	);
 	INSERT OR IGNORE INTO lazysoft_ip_feed (id) VALUES (1);
 	CREATE TABLE IF NOT EXISTS lazysoft_crowd_state (
@@ -1780,9 +1778,9 @@ var newColumnsRegistry = map[string]string{
 	// 商业规则包选择列（专业版）：JSON 数组文本，每项=一条策略对某个商业规则包的
 	// 使用方式（包、版本、分组/规则选择、排除、仅检测）。刻意可空——读路径一律
 	// COALESCE(...,'[]') 归一（同上口径）；社区版恒为空数组。
-	"security_policies.rule_pack_refs":        "TEXT DEFAULT '[]'",
-	"lazysoft_ip_feed.rule_packs_auto_update": "BOOLEAN NOT NULL DEFAULT TRUE",
-	"lazysoft_ip_feed.ip_feed_auto_update":    "BOOLEAN NOT NULL DEFAULT TRUE",
+	"security_policies.rule_pack_refs": "TEXT DEFAULT '[]'",
+	// （逐源自动更新开关已迁 global_config.lazysoft_rule_packs_auto_update /
+	// lazysoft_ip_feed_auto_update——旧列由启动迁移删除，见 deadColumnDrops。）
 	// 众包隐私授权记录（节点本地）：同意的授权文本版本、时间与界面语言，以及云端
 	// 回报的上报区域。节点本地表：不进集群快照、不随配置备份。
 	"lazysoft_crowd_state.consent_version": "TEXT NOT NULL DEFAULT ''",
@@ -1959,6 +1957,11 @@ func runMigrations() error {
 		newColumnBackfills[col] = stmt
 	}
 	if err := ensureNewColumns(newColumns, newColumnBackfills); err != nil {
+		return err
+	}
+	// 逐源自动更新偏好迁移须在「global_config 新列已补齐」之后、「旧列删除」
+	// 之前执行（旧列值是迁移的唯一来源），见 migrateLazySoftAutoUpdatePrefs。
+	if err := migrateLazySoftAutoUpdatePrefs(); err != nil {
 		return err
 	}
 	if err := migrateCloudBackupPlanColumns(); err != nil {
@@ -2628,6 +2631,11 @@ func runMigrations() error {
 		{"global_config", "cc_rps_window"},
 		{"global_config", "cc_4xx_ratio"},
 		{"global_config", "cc_session_anomaly"},
+		// 逐源自动更新开关退役列（值已迁 global_config.lazysoft_*_auto_update，
+		// 迁移见 migrateLazySoftAutoUpdatePrefs）：该表其余列仍是节点本地
+		// 运行态，仅这两列升格为随快照/备份传播的用户偏好，随列删除。
+		{"lazysoft_ip_feed", "rule_packs_auto_update"},
+		{"lazysoft_ip_feed", "ip_feed_auto_update"},
 	}
 	for _, drop := range deadColumnDrops {
 		dropped, err := dropColumnIfExists(drop.table, drop.column)
@@ -2722,6 +2730,46 @@ func runMigrations() error {
 // 周计划的日期，其余间隔归一为每天。旧列只在部分存量库存在，而 SQLite 在解析期
 // 解析列名——静态回填不能引用一个可能不存在的列，所以按本库实况拼语句：没有旧列
 // 就不引用它（DDL 默认即每天 / 1 日）。
+// migrateLazySoftAutoUpdatePrefs 存量库一次性迁移：逐源自动更新偏好自
+// lazysoft_ip_feed 运行态表迁入 global_config（随集群快照 users 节与配置备份
+// 传播，升主/迁移接管后保持用户选择）。旧列仍在（迁移前的存量库）时把存量值
+// 原样迁入；有真实变化时递增 cluster_version——此刻版本触发器尚未安装（安装点
+// 在 main 的 middleware 初始化），不显式 bump 会让已关闭的源等到下一次无关语义
+// 变更才传播，升主窗口内自动轮仍按默认开启重同步。fresh 库与已迁移库旧列不在，
+// 零迁移（幂等：重跑时值已一致，零 bump）。
+func migrateLazySoftAutoUpdatePrefs() error {
+	var legacyColumns int
+	if err := DB.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('lazysoft_ip_feed')
+		WHERE name IN ('rule_packs_auto_update','ip_feed_auto_update')`).Scan(&legacyColumns); err != nil {
+		return fmt.Errorf("failed to inspect lazysoft_ip_feed legacy columns: %w", err)
+	}
+	if legacyColumns < 2 {
+		return nil
+	}
+	var migratedColumns int
+	if err := DB.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('global_config')
+		WHERE name IN ('lazysoft_rule_packs_auto_update','lazysoft_ip_feed_auto_update')`).Scan(&migratedColumns); err != nil {
+		return fmt.Errorf("failed to inspect global_config migrated columns: %w", err)
+	}
+	if migratedColumns < 2 {
+		return nil
+	}
+	result, err := DB.Exec(`UPDATE global_config SET
+		lazysoft_rule_packs_auto_update=(SELECT rule_packs_auto_update FROM lazysoft_ip_feed WHERE id=1),
+		lazysoft_ip_feed_auto_update=(SELECT ip_feed_auto_update FROM lazysoft_ip_feed WHERE id=1)
+		WHERE id=1 AND (lazysoft_rule_packs_auto_update IS NOT (SELECT rule_packs_auto_update FROM lazysoft_ip_feed WHERE id=1)
+			OR lazysoft_ip_feed_auto_update IS NOT (SELECT ip_feed_auto_update FROM lazysoft_ip_feed WHERE id=1))`)
+	if err != nil {
+		return fmt.Errorf("failed to migrate lazysoft auto-update preferences: %w", err)
+	}
+	if affected, _ := result.RowsAffected(); affected > 0 {
+		if _, err := DB.Exec(`UPDATE global_config SET cluster_version=COALESCE(cluster_version,0)+1 WHERE id=1`); err != nil {
+			return fmt.Errorf("failed to bump cluster version after lazysoft preference migration: %w", err)
+		}
+	}
+	return nil
+}
+
 func cloudBackupPlanBackfills() (map[string]string, error) {
 	var legacy int
 	if err := DB.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('global_config') WHERE name='cloud_backup_interval_hours'`).Scan(&legacy); err != nil {
@@ -5155,6 +5203,24 @@ func migrateSecurityPoliciesNullable() error {
 		if hasCol("is_default_policy") {
 			defaultPolicySel = "COALESCE(is_default_policy,0)"
 		}
+		// rule_pack_refs 与 CC 阈值两列同属补列通道：直接调本迁移的 legacy 库
+		// 可能尚未补列，SELECT 侧按列存在性取列值或 fresh DDL 默认值
+		//（与上方 CC/默认策略列同法）。拷贝清单缺列会把显式值静默重置为
+		// fresh DDL 默认（rule_pack 引用清空、CC 阈值回默认），机器守卫
+		// （TestSecurityPoliciesRebuild_copylistCoversAllColumns）钉「拷贝清单
+		// =表列全集」。
+		rulePackRefsSel := "'[]'"
+		if hasCol("rule_pack_refs") {
+			rulePackRefsSel = "COALESCE(rule_pack_refs,'[]')"
+		}
+		ccMinReqSel := fmt.Sprintf("%d", DefaultCCMinRequests)
+		if hasCol("cc_min_requests") {
+			ccMinReqSel = fmt.Sprintf("COALESCE(cc_min_requests,%d)", DefaultCCMinRequests)
+		}
+		cc4xxCountSel := fmt.Sprintf("%d", DefaultCC4xxCount)
+		if hasCol("cc_4xx_count") {
+			cc4xxCountSel = fmt.Sprintf("COALESCE(cc_4xx_count,%d)", DefaultCC4xxCount)
+		}
 		// 响应安全头十列同属补列通道：直接调本迁移的 legacy 库可能尚未补列，
 		// SELECT 侧按列存在性取列值或 fresh DDL 默认值（与上方 CC/默认策略列同法）。
 		responseHeaderSels := make([]string, 0, 10)
@@ -5241,25 +5307,26 @@ func migrateSecurityPoliciesNullable() error {
 		);
 		INSERT INTO security_policies_new (id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,
 			ip_whitelist,ip_blacklist,crs_rule_groups,crs_excluded_rules,
-			custom_rules,block_page_id,block_status_code,block_response_mode,enabled,updated_by,created_at,updated_at,ip_whitelist_enabled,geoip_countries,geoip_mode,waf_check_response,
+			custom_rules,block_page_id,block_status_code,block_response_mode,rule_pack_refs,enabled,updated_by,created_at,updated_at,ip_whitelist_enabled,geoip_countries,geoip_mode,waf_check_response,
 			log_request_body,ip_acl_list_refs,ip_whitelist_refs,policy_type,trust_detection,geoip_crawler_exempt,geoip_crawler_engines,
 			human_verify_mode,human_verify_type,human_verify_ttl,human_exempt_paths,
-			cc_detect_enabled,cc_rps_limit,cc_rps_window,cc_4xx_ratio,cc_session_anomaly,cc_session_ua_threshold,cc_trigger_action,cc_queue_wait_sec,is_default_policy,
+			cc_detect_enabled,cc_rps_limit,cc_rps_window,cc_4xx_ratio,cc_min_requests,cc_4xx_count,cc_session_anomaly,cc_session_ua_threshold,cc_trigger_action,cc_queue_wait_sec,is_default_policy,
 			response_headers_x_content_type_options,response_headers_referrer_policy,response_headers_x_frame_options,
 			response_headers_hsts_enabled,response_headers_hsts_max_age,response_headers_hsts_include_subdomains,
 			response_headers_csp_mode,response_headers_csp_value,response_headers_csp_template,response_headers_csp_config)
 		SELECT id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,
 			ip_whitelist,ip_blacklist,crs_rule_groups,crs_excluded_rules,
-			custom_rules,block_page_id,block_status_code,COALESCE(block_response_mode,'auto'),enabled,updated_by,created_at,updated_at,COALESCE(ip_whitelist_enabled,1),geoip_countries,geoip_mode,waf_check_response,
+			custom_rules,block_page_id,block_status_code,COALESCE(block_response_mode,'auto'),%s,enabled,updated_by,created_at,updated_at,COALESCE(ip_whitelist_enabled,1),geoip_countries,geoip_mode,waf_check_response,
 			COALESCE(log_request_body,0),COALESCE(ip_acl_list_refs,'[]'),COALESCE(ip_whitelist_refs,'[]'),policy_type,COALESCE(trust_detection,0),COALESCE(geoip_crawler_exempt,0),COALESCE(geoip_crawler_engines,'[]'),
 			COALESCE(human_verify_mode,'off'),COALESCE(human_verify_type,'%s'),COALESCE(human_verify_ttl,%d),COALESCE(human_exempt_paths,'[]'),
-			COALESCE(cc_detect_enabled,0),COALESCE(cc_rps_limit,%d),COALESCE(cc_rps_window,%d),COALESCE(cc_4xx_ratio,%d),COALESCE(cc_session_anomaly,0),COALESCE(cc_session_ua_threshold,%d),%s,%s,%s,
+			COALESCE(cc_detect_enabled,0),COALESCE(cc_rps_limit,%d),COALESCE(cc_rps_window,%d),COALESCE(cc_4xx_ratio,%d),%s,%s,COALESCE(cc_session_anomaly,0),COALESCE(cc_session_ua_threshold,%d),%s,%s,%s,
 			%s
 		FROM security_policies;
 		DROP TABLE security_policies;
 		ALTER TABLE security_policies_new RENAME TO security_policies;`, DefaultAnomalyThreshold,
 			DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCMinRequests, DefaultCC4xxCount, DefaultCCSessionUAThreshold,
-			DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCSessionUAThreshold,
+			rulePackRefsSel, DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio,
+			ccMinReqSel, cc4xxCountSel, DefaultCCSessionUAThreshold,
 			ccActionSel, ccWaitSel, defaultPolicySel, strings.Join(responseHeaderSels, ","))); err != nil {
 			return fmt.Errorf("rebuild security_policies table: %w", err)
 		}

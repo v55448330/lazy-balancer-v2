@@ -150,9 +150,11 @@
               :loading="cloudOptInSaving"
               :disabled="busy || !cloudManagementLicensed"
               :aria-label="t('app.settings.license.cloudOptInLabel')"
-              @change="emit('cloud-opt-in', $event === true)"
+              @change="onCloudSwitchChange"
             />
             <FormNote v-if="!cloudManagementLicensed" :text="t('app.settings.license.cloudOptInUnavailable')" />
+            <!-- 离线授权节点没有云端凭据：没有可用的云服务开关（后端同步拒绝开启）。 -->
+            <FormNote v-else-if="cloudOptInOffline" :text="t('app.settings.license.cloudOptInOffline')" />
           </div>
         </el-form-item>
         <el-form-item :label="t('app.settings.license.connLabel')">
@@ -201,6 +203,14 @@
           <FormNote block scope="field">
             <p>{{ t('app.settings.license.privacyHint') }}</p>
             <p>{{ crowdHint }}</p>
+            <!-- 同意记录落后当前文本版本（文本升版后未重新确认）：上报已暂停，如实说明并给「重新确认」动作
+                 ——确认时对已开启的开关原样提交 opt_in:true，后端保持水位不动、上报恢复。 -->
+            <p v-if="crowdStale">
+              {{ t('app.settings.license.crowdStaleHint') }}
+              <el-button size="small" link type="primary" @click="emit('crowd-reconfirm')">
+                {{ t('app.settings.license.crowdReconfirmBtn') }}
+              </el-button>
+            </p>
             <!-- 同意时间缺失（存量记录）时不得留空成「已于 同意」，退化为不带时间的表述。 -->
             <p v-if="crowdConsentRecord && crowdConsentRecord.consented_at">{{ t('app.settings.basic.security.crowdConsentedAt', { time: formatDate(crowdConsentRecord.consented_at), version: crowdConsentRecord.version }) }}</p>
             <p v-else-if="crowdConsentRecord">{{ t('app.settings.basic.security.crowdConsented', { version: crowdConsentRecord.version }) }}</p>
@@ -267,6 +277,7 @@ const emit = defineEmits<{
   (e: 'cloud-opt-in', enabled: boolean): void
   (e: 'crowd-opt-in', enabled: boolean): void
   (e: 'crowd-view-consent'): void
+  (e: 'crowd-reconfirm'): void
   /** 云服务弹框打开 / 关闭：宿主据此重新读取连接状态并在「连接中」期间轮询。 */
   (e: 'cloud-visible', visible: boolean): void
 }>()
@@ -281,6 +292,18 @@ const cloudManagementLicensed = computed(() => isProLicense.value && licenseFeat
 const managedDefenseLicensed = computed(() => isProLicense.value && (licenseFeatureEnabled(props.overview, 'commercial_waf') || licenseFeatureEnabled(props.overview, 'commercial_ip')))
 // 云服务是云端功能的统一前置门：被开关关住时同步、共享等入口置灰并说明原因。
 const cloudServicesOff = computed(() => props.snapshotConfirmed && props.overview.cloud_services_usable === false)
+// 离线授权节点（已激活、无云端凭据）没有可用的云服务开关：开关置灰并说明，
+// 与 cloud_services_usable（离线节点为使用本地内容可为 true）不是同一语义。
+const cloudOptInOffline = computed(() => props.snapshotConfirmed && props.overview.cloud_opt_in_available === false)
+// 众包同意记录落后当前文本版本（或缺失）而开关仍开着：上报已暂停，引导重新确认。
+const crowdStale = computed(() => props.overview.crowd_telemetry.consent_stale === true)
+// 云服务开关只有「开」方向受可用性投影约束：离线授权节点没有可操作开关（后端
+// 也会拒绝），「关」方向保持可用——残留的开启值必须始终可以被手动关闭。
+const onCloudSwitchChange = (value: string | number | boolean): void => {
+  if (value === true && props.overview.cloud_opt_in_available === false) return
+  emit('cloud-opt-in', value === true)
+}
+
 const crowdHint = computed(() => {
   if (cloudServicesOff.value) return t('app.settings.license.crowdCloudOffHint')
   return props.overview.crowd_telemetry.eligible ? t('app.settings.license.crowdDataHint') : t('app.settings.license.crowdUnavailable')

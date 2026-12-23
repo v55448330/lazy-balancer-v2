@@ -31,9 +31,14 @@ func adminUserRowShared() map[string]any {
 	return map[string]any{"id": 1, "username": "backup-admin", "password_hash": "hash", "role": "admin", "is_enabled": 1}
 }
 
-// acmeJobRowShared 与 backupACMERuleShared 域名匹配的终态任务行(避开重排队列)。
-func acmeJobRowShared() map[string]any {
-	return map[string]any{"rule_id": "lb_bak_acme", "domain": "bak-acme.example.test", "status": "issued", "cert_pem": "CERT", "key_pem": "KEY"}
+// acmeJobRowShared 携带可解析且配对的真实 PEM：导入材料门按运行期证书选择
+// 语义校验 issued 行（空/不可解析/不配对一律 400），字面量占位形态已被该门
+// 拒绝——本文件四个用例钉的是分类选择/悬挂引用语义，材料必须合法才能让
+// 这些语义走到断言点。
+func acmeJobRowShared(t *testing.T) map[string]any {
+	t.Helper()
+	certPEM, keyPEM := certMaterialTestPair(t)
+	return map[string]any{"rule_id": "lb_bak_acme", "domain": "bak-acme.example.test", "status": "issued", "cert_pem": certPEM, "key_pem": keyPEM}
 }
 
 // 形状①:坏行在未选分类——sections 过滤前置后,未选「负载规则」
@@ -90,7 +95,7 @@ func fullBackupWithACMEPairShared(t *testing.T, sections []string) string {
 	return portsBackupJSON(t, sections, map[string][]map[string]any{
 		"users":               {adminUserRowShared()},
 		"lb_rules":            {backupACMERuleShared(7)},
-		"cert_jobs":           {acmeJobRowShared()},
+		"cert_jobs":           {acmeJobRowShared(t)},
 		"certificate_configs": {{"id": 7, "name": "dns", "dns_provider": "dnspod", "dns_credentials": "", "enabled": 1}},
 		"ca_providers":        {},
 	}, nil)
@@ -145,7 +150,7 @@ func TestImportConfigBackup_rulesOnlyBackupLiveDanglingACMEWarns(t *testing.T) {
 	}
 	backup := portsBackupJSON(t, []string{"rules"}, map[string][]map[string]any{
 		"lb_rules":  {backupACMERuleShared(7)},
-		"cert_jobs": {acmeJobRowShared()},
+		"cert_jobs": {acmeJobRowShared(t)},
 	}, nil)
 
 	// When
@@ -178,7 +183,7 @@ func TestImportConfigBackup_rulesOnlyBackupDefaultSectionsLiveDanglingRejected(t
 	}
 	backup := portsBackupJSON(t, nil, map[string][]map[string]any{
 		"lb_rules":  {backupACMERuleShared(7)},
-		"cert_jobs": {acmeJobRowShared()},
+		"cert_jobs": {acmeJobRowShared(t)},
 	}, nil)
 
 	// When
@@ -266,7 +271,7 @@ func TestValidateConfigImport_rulesOnlyBackupLiveDanglingACMEWarns(t *testing.T)
 	h := newBackupTestHandlers(t)
 	backup := portsBackupJSON(t, []string{"rules"}, map[string][]map[string]any{
 		"lb_rules":  {backupACMERuleShared(7)},
-		"cert_jobs": {acmeJobRowShared()},
+		"cert_jobs": {acmeJobRowShared(t)},
 	}, nil)
 
 	// When

@@ -191,6 +191,10 @@ type licenseStatusView struct {
 }
 
 func (h *Handlers) licenseStatusData() gin.H {
+	// 残留开启收敛（幂等）：节点不具备云服务条件（未授权/离线无凭据）时，旧版本
+	// 允许保存的 cloud_opt_in=1 在面板读取授权状态时即被收敛为关闭并级联——
+	// 与 ConsentCloudOptIn 拒绝是同一判定，避免「待重新确认」状态无入口恢复。
+	services.NormalizeUnusableCloudOptIn()
 	feed, _ := services.CommercialIPFeedState()
 	status := entitlement.CurrentStatus()
 	status.ActivationSupported = h.licenseActivationSupported()
@@ -204,6 +208,7 @@ func (h *Handlers) licenseStatusData() gin.H {
 	return gin.H{
 		"status":                  licenseStatusView{Status: status, FeatureCatalog: entitlement.FeatureCatalog()},
 		"cloud_opt_in":            services.CloudOptInSwitch(),
+		"cloud_opt_in_available":  services.CloudOptInAvailable(),
 		"cloud_services_usable":   services.CloudOutboundAllowed(),
 		"consent_text_version":    services.CloudConsentTextVersion,
 		"consent_stale":           services.CloudConsentStale(),
@@ -232,24 +237,28 @@ func (h *Handlers) LicenseCloudOptIn(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Enabled        bool   `json:"enabled"`
+		Enabled        *bool  `json:"enabled"`
 		ConsentVersion string `json:"consent_version,omitempty"`
 		Locale         string `json:"locale,omitempty"`
 	}
 	if !guardConfiguredJSONBody(c) {
 		return
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
+	// enabled 必须显式给出：非指针布尔会把「缺字段 / null」静默解释成显式关闭，
+	// 级联关掉云备份、共享与两类自动更新——调用方可能只是键名漂移或发了部分更新
+	// （与托管内容开关同一形态）。
+	if err := c.ShouldBindJSON(&req); err != nil || req.Enabled == nil {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
 		return
 	}
+	enabled := *req.Enabled
 	// 关闭云服务会一并收拢依赖它的开关：审计详情如实记下其中原本开着的，便于事后核对。
 	var turnedOff []string
-	if !req.Enabled {
+	if !enabled {
 		turnedOff = services.CloudDependentsOn()
 	}
 	var err error
-	if req.Enabled {
+	if enabled {
 		err = services.ConsentCloudOptIn(req.ConsentVersion, req.Locale)
 	} else {
 		err = services.WithdrawCloudOptIn()
@@ -269,7 +278,7 @@ func (h *Handlers) LicenseCloudOptIn(c *gin.Context) {
 	if len(turnedOff) > 0 {
 		detail += "（同时关闭：" + strings.Join(turnedOff, "、") + "）"
 	}
-	if req.Enabled {
+	if enabled {
 		detail = "云端服务：开启"
 	}
 	recordAudit(c, "更新", "授权", services.AuditRawDetail(detail) /* audit-detail raw */)
@@ -395,7 +404,7 @@ func (h *Handlers) LicenseCrowdTelemetry(c *gin.Context) {
 		return
 	}
 	var req struct {
-		OptIn          bool   `json:"opt_in"`
+		OptIn          *bool  `json:"opt_in"`
 		ConsentVersion string `json:"consent_version,omitempty"`
 		DeleteReported bool   `json:"delete_reported,omitempty"`
 		Locale         string `json:"locale,omitempty"`
@@ -403,15 +412,24 @@ func (h *Handlers) LicenseCrowdTelemetry(c *gin.Context) {
 	if !guardConfiguredJSONBody(c) {
 		return
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
+	// opt_in 必须显式给出：非指针布尔会把「缺字段 / null」静默解释成显式撤回——
+	// 调用方可能只是键名漂移或发了部分更新（与云服务开关同一形态）。
+	if err := c.ShouldBindJSON(&req); err != nil || req.OptIn == nil {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
 		return
 	}
-	if req.OptIn && !services.CrowdTelemetryEligible() {
-		// 原因按「先授权、后开关」排序：未激活或授权不含该能力的节点说明授权原因；
-		// 「云服务已关闭」只说明给授权含该能力、却没开云服务的节点。
+	optIn := *req.OptIn
+	if optIn && !services.CrowdTelemetryEligible() {
+		// 原因按「先授权、后离线、后开关」排序：未激活或授权不含该能力的节点说明
+		// 授权原因；已激活但没有云端凭据的离线授权节点没有「云服务」开关，用专门
+		// 的离线键（凭据口径与云备份离线判别一致）；「云服务已关闭」只说明给授权
+		// 含该能力、有凭据却没开云服务的节点。
 		if !services.CloudManagementLicensed() {
 			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.crowdTelemetryUnavailable"))
+			return
+		}
+		if cloudBackupOfflineLicensed() {
+			c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.offlineLicensedNoSync"))
 			return
 		}
 		if !services.CloudOutboundAllowed() {
@@ -421,13 +439,13 @@ func (h *Handlers) LicenseCrowdTelemetry(c *gin.Context) {
 		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "license.crowdTelemetryUnavailable"))
 		return
 	}
-	if req.OptIn && strings.TrimSpace(req.ConsentVersion) != services.CrowdConsentTextVersion {
+	if optIn && strings.TrimSpace(req.ConsentVersion) != services.CrowdConsentTextVersion {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.crowdConsentRequired"))
 		return
 	}
 	deleted := 0
 	var err error
-	if req.OptIn {
+	if optIn {
 		err = services.ConsentCrowdTelemetry(req.Locale)
 	} else {
 		deleted, err = services.WithdrawCrowdTelemetry(req.DeleteReported)
@@ -444,14 +462,14 @@ func (h *Handlers) LicenseCrowdTelemetry(c *gin.Context) {
 		return
 	}
 	detail := "众包情报上报：关闭"
-	if req.OptIn {
+	if optIn {
 		detail = "众包情报上报：同意隐私授权并开启"
 	} else if req.DeleteReported {
 		detail = "众包情报上报：关闭并请求删除已上报记录"
 	}
 	recordAudit(c, "更新", "授权", services.AuditRawDetail(detail) /* audit-detail raw */)
 	data := gin.H{"crowd_telemetry": services.CrowdTelemetryStatus(), "consent": services.CrowdConsentStatus()}
-	if !req.OptIn {
+	if !optIn {
 		data["delete_requested"] = deleted
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: data})

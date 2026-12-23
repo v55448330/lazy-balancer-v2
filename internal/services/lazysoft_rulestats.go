@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -71,15 +72,40 @@ func aggregateRuleHits(ctx context.Context, day string) ([]CloudRuleHit, error) 
 	if err != nil {
 		return nil, fmt.Errorf("统计日期无效: %w", err)
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	// 统计口径按规则动作取数：canary / default_action=log 的试点规则只产生
+	// logged 事件，deny 规则只产生 blocked 事件——固定 WHERE action='blocked'
+	// 会让试点规则命中永远进不了统计与心跳。规则号先按实际动作分两组，
+	// 两组分别限定各自的事件动作（试点规则即便带外出现 blocked 也不冒充拦截数）。
+	var denyIDs, logIDs []string
+	for _, id := range ids {
+		if ruleHitAction(meta[id]) == "log" {
+			logIDs = append(logIDs, id)
+		} else {
+			denyIDs = append(denyIDs, id)
+		}
+	}
+	conditions := make([]string, 0, 2)
 	args := make([]any, 0, len(ids)+3)
 	args = append(args, day, start.Format("2006-01-02 15:04:05"), start.AddDate(0, 0, 1).Format("2006-01-02 15:04:05"))
-	for _, id := range ids {
-		args = append(args, id)
+	for _, group := range []struct {
+		action string
+		ids    []string
+	}{{"blocked", denyIDs}, {"logged", logIDs}} {
+		if len(group.ids) == 0 {
+			continue
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(group.ids)), ",")
+		conditions = append(conditions, "(action='"+group.action+"' AND COALESCE(rule_triggered,'') IN ("+placeholders+"))")
+		for _, id := range group.ids {
+			args = append(args, id)
+		}
+	}
+	if len(conditions) == 0 {
+		return ruleHitsForDay(ctx, day)
 	}
 	if _, err := db.MetricsDB.ExecContext(ctx, `INSERT INTO lazysoft_rule_hit_stats (day, rule_id, hits, false_positives)
 		SELECT ?, COALESCE(rule_triggered,''), COUNT(*), 0 FROM security_events
-		WHERE action='blocked' AND event_time >= ? AND event_time < ? AND COALESCE(rule_triggered,'') IN (`+placeholders+`)
+		WHERE event_time >= ? AND event_time < ? AND (`+strings.Join(conditions, " OR ")+`)
 		GROUP BY rule_triggered
 		ON CONFLICT(day, rule_id) DO UPDATE SET hits=excluded.hits`, args...); err != nil {
 		return nil, fmt.Errorf("汇总规则命中失败: %w", err)
@@ -119,7 +145,11 @@ func recentRuleHits(days int) []CloudRuleHit {
 		return nil
 	}
 	since := time.Now().UTC().AddDate(0, 0, -(days - 1)).Format("2006-01-02")
-	rows, err := db.MetricsDB.Query(`SELECT day, rule_id, hits, false_positives FROM lazysoft_rule_hit_stats WHERE day >= ? ORDER BY day, rule_id LIMIT 4000`, since)
+	// 截断方向必须最新优先：三天合计超过 4000 行时升序截断会用旧日期占满
+	// 额度，最新一天整日落出心跳（云端据此评审试点效果与误报，最新数据
+	// 才是评审对象）。取出后保持（day, rule_id）升序——线格式稳定，云端
+	// 幂等入库不依赖顺序，但既有载荷顺序不因截断方向翻新而改变。
+	rows, err := db.MetricsDB.Query(`SELECT day, rule_id, hits, false_positives FROM lazysoft_rule_hit_stats WHERE day >= ? ORDER BY day DESC, rule_id LIMIT 4000`, since)
 	if err != nil {
 		return nil
 	}
@@ -135,6 +165,12 @@ func recentRuleHits(days int) []CloudRuleHit {
 			out = append(out, hit)
 		}
 	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Day != out[j].Day {
+			return out[i].Day < out[j].Day
+		}
+		return out[i].RuleID < out[j].RuleID
+	})
 	return out
 }
 
@@ -179,24 +215,17 @@ func runRuleStatsReportTask(rc taskengine.RunContext) error {
 		TaskLogfWarnContext(rc.Ctx, RuleStatsReportTaskID, "aggregate", "汇总规则命中失败: %v", err)
 		return err
 	}
-	var hits int64
+	// 命中按规则动作分列：试点（仅记录）规则的 logged 命中不是拦截，
+	// 不得在任务日志里表述成拦截数。
+	var hits, blocked, logged int64
 	for _, row := range rows {
 		hits += row.Hits
+		if row.Action == "log" {
+			logged += row.Hits
+		} else {
+			blocked += row.Hits
+		}
 	}
-	TaskLogfContext(rc.Ctx, RuleStatsReportTaskID, "aggregate", "已汇总 %s 的规则命中：%d 条规则，共 %d 次拦截", day, len(rows), hits)
+	TaskLogfContext(rc.Ctx, RuleStatsReportTaskID, "aggregate", "已汇总 %s 的规则命中：%d 条规则，共 %d 次命中（拦截 %d / 仅记录 %d）", day, len(rows), hits, blocked, logged)
 	return nil
-}
-
-// ruleStatsStatusText 任务监控里的状态行。
-func ruleStatsStatusText() string {
-	if db.MetricsDB == nil {
-		return ""
-	}
-	var latest sql.NullString
-	var rows int
-	_ = db.MetricsDB.QueryRow(`SELECT MAX(day), COUNT(*) FROM lazysoft_rule_hit_stats`).Scan(&latest, &rows)
-	if !latest.Valid || rows == 0 {
-		return ""
-	}
-	return fmt.Sprintf("最近统计 %s（%d 条规则）", latest.String, rows)
 }

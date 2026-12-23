@@ -168,7 +168,9 @@ func TestRulePackUpdateTask_scheduledRunPropagatesFlagReadFailure(t *testing.T) 
 	defer cloud.Close()
 	ConfigureLazySoftCloud(cloud.URL, "unused")
 	t.Cleanup(func() { ConfigureLazySoftCloud("", "") })
-	if _, err := db.DB.Exec(`ALTER TABLE lazysoft_ip_feed DROP COLUMN rule_packs_auto_update`); err != nil {
+	// 开关已迁 global_config 同步列（lazysoft_rule_packs_auto_update /
+	// lazysoft_ip_feed_auto_update）：同手法破坏新存储位制造「不可读」。
+	if _, err := db.DB.Exec(`ALTER TABLE global_config DROP COLUMN lazysoft_rule_packs_auto_update`); err != nil {
 		t.Fatal(err)
 	}
 

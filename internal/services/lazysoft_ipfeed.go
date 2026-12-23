@@ -222,15 +222,17 @@ func syncCommercialIPFeed(ctx context.Context) (IPFeedSyncResult, error) {
 var commercialIPFeedMu sync.Mutex
 
 // applyCommercialIPFeed 把验签后的清单落成两个内置只读名单并记录同步状态。
-// 内容未变（哈希一致且名单文件可用）零写入。
+// 内容未变（哈希一致且名单文件可用）零写入。与离线导入同口径的原子应用：
+// 两级顺序写（建名单行+递增集群版本 → 密封落盘）任一失败都恢复进入本轮前的
+// 真实字节、名单行与集群版本——在线路径此前只顺序写，第二级 I/O 失败会残留
+// 已建名单行与已递增的集群版本。
 func applyCommercialIPFeed(feed *CommercialIPFeed) (IPFeedApplyResult, error) {
 	contentKey, err := commercialContentKey()
 	if err != nil {
 		return IPFeedApplyResult{}, err
 	}
-	commercialIPFeedMu.Lock()
-	defer commercialIPFeedMu.Unlock()
-	return applyCommercialIPFeedLocked(feed, contentKey)
+	// 在线同步不持锁：失败恢复不回退集群版本（见 applyOfflineIPFeedAtomic 契约）。
+	return applyOfflineIPFeedAtomic(feed, contentKey, false)
 }
 
 func applyCommercialIPFeedLocked(feed *CommercialIPFeed, contentKey []byte) (IPFeedApplyResult, error) {
@@ -350,7 +352,7 @@ func captureCommercialIPFeed() (commercialIPFeedSnapshot, error) {
 	return snapshot, nil
 }
 
-func restoreCommercialIPFeed(snapshot commercialIPFeedSnapshot) error {
+func restoreCommercialIPFeed(snapshot commercialIPFeedSnapshot, restoreClusterVersion bool) error {
 	var errs []error
 	for _, entry := range snapshot.files {
 		if entry.exists {
@@ -386,19 +388,30 @@ func restoreCommercialIPFeed(snapshot commercialIPFeedSnapshot) error {
 	if err != nil {
 		errs = append(errs, err)
 	}
-	if _, err := database.Exec(`UPDATE global_config SET cluster_version=? WHERE id=1`, snapshot.clusterVersion); err != nil {
-		errs = append(errs, err)
+	// 集群版本恢复只对持锁的离线路径执行（见 applyOfflineIPFeedAtomic 的
+	// restoreClusterVersionOnRollback 契约）：在线路径跳过，失败后的 phantom
+	// bump 无害（从节点拉一轮内容未变的快照即收敛）。
+	if restoreClusterVersion {
+		if _, err := database.Exec(`UPDATE global_config SET cluster_version=? WHERE id=1`, snapshot.clusterVersion); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	// 信封字节已被回写：内存里的名单按回写后的信封重新解封。
 	commercialTiers.dropAll()
 	return errors.Join(errs...)
 }
 
-// applyOfflineIPFeedAtomic 在两个名单文件与同步态之间提供失败回滚。所有输入
-// 已先经 ValidateOfflineIPFeed 校验；任一后续写失败都恢复进入本轮前的真实字节与行。
-// contentKey 由离线导入方从已验签的归档授权里取——此刻导入尚未提交，运行期授权
-// 仍是导入前的那一份，不能从这里现取。
-func applyOfflineIPFeedAtomic(feed *CommercialIPFeed, contentKey []byte) (IPFeedApplyResult, error) {
+// applyOfflineIPFeedAtomic 在两个名单文件与同步态之间提供失败回滚（在线同步与
+// 离线导入共用的原子应用实现）：任一后续写失败都恢复进入本轮前的真实字节与行。
+// contentKey 由调用方提供——离线导入传归档授权里的密钥（此刻导入尚未提交，
+// 运行期授权仍是导入前的那一份，不能现取）；在线同步传运行期内容密钥
+// commercialContentKey()。
+// restoreClusterVersionOnRollback 由调用方按锁界声明：离线导入持导入锁
+// （导入窗口全部配置写入被拒绝，无并发 bump），失败恢复照旧把集群版本写回
+// 快照值；在线同步不持锁，恢复窗口内的并发 bump 不得被抹掉（版本回退会让
+// 从节点经 304 门滞留旧值），跳过版本恢复——多 bump 无害（从节点拉一轮
+// 内容未变的快照，节哈希比对跳过）。
+func applyOfflineIPFeedAtomic(feed *CommercialIPFeed, contentKey []byte, restoreClusterVersionOnRollback bool) (IPFeedApplyResult, error) {
 	commercialIPFeedMu.Lock()
 	defer commercialIPFeedMu.Unlock()
 	snapshot, err := captureCommercialIPFeed()
@@ -409,7 +422,7 @@ func applyOfflineIPFeedAtomic(feed *CommercialIPFeed, contentKey []byte) (IPFeed
 	if applyErr == nil {
 		return out, nil
 	}
-	if restoreErr := restoreCommercialIPFeed(snapshot); restoreErr != nil {
+	if restoreErr := restoreCommercialIPFeed(snapshot, restoreClusterVersionOnRollback); restoreErr != nil {
 		return IPFeedApplyResult{}, errors.Join(applyErr, fmt.Errorf("恢复原商业 IP 情报库失败: %w", restoreErr))
 	}
 	return IPFeedApplyResult{}, applyErr

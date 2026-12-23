@@ -108,6 +108,34 @@ test('激活与离线导入在弹框独立动作区，同步失败也刷新逐�
   assert.match(sync, /finally \{[\s\S]*await loadLicenseSnapshot\(\)/)
 })
 
+test('离线授权节点开关只禁「开」方向；众包同意过期给出重新确认动作', () => {
+  const src = card()
+  // 开关本体保持可点（「关」方向永远可用——残留开启值必须能被手动关闭），
+  // 离线说明仍以 FormNote 呈现。
+  assert.match(src, /:disabled="busy \|\| !cloudManagementLicensed"/)
+  assert.match(src, /<FormNote v-else-if="cloudOptInOffline" :text="t\('app\.settings\.license\.cloudOptInOffline'\)" \/>/)
+  const gate = section(src, 'const onCloudSwitchChange = (value: string | number | boolean): void => {', '\n}', )
+  assert.match(gate, /value === true && props\.overview\.cloud_opt_in_available === false/, '「开」方向必须被可用性投影拦下')
+  assert.match(gate, /emit\('cloud-opt-in', value === true\)/)
+  // 判别自检：把「开」方向守卫删掉（回退旧形态）必须被同一判据判红。
+  const regressedGate = gate.replace('if (value === true && props.overview.cloud_opt_in_available === false) return\n  ', '')
+  assert.doesNotMatch(regressedGate, /cloud_opt_in_available === false\) return/, '判别自检：无守卫的处理函数必须被同一判据判红')
+
+  // 众包同意记录落后当前文本版本：上报已暂停——说明文案之外必须有「重新确认」动作，
+  // 确认时对已开启的开关原样提交 opt_in:true（不经关→开切换，水位由后端保持）。
+  const crowdStale = section(src, 'const crowdStale = computed', 'const crowdHint = computed')
+  assert.match(crowdStale, /crowd_telemetry\.consent_stale === true/)
+  assert.match(src, /<p v-if="crowdStale">[\s\S]*?t\('app\.settings\.license\.crowdStaleHint'\)[\s\S]*?emit\('crowd-reconfirm'\)[\s\S]*?<\/p>/)
+  assert.match(src, /\(e: 'crowd-reconfirm'\): void/)
+
+  const host = basic()
+  assert.match(host, /@crowd-reconfirm="onCrowdReconfirm"/)
+  const reconfirm = section(host, 'const onCrowdReconfirm = (): void => {', '\n}')
+  assert.match(reconfirm, /openCrowdConsentDialog\(false\)/, '重新确认打开确认弹框（confirm 形态）')
+  const confirmPath = section(host, 'const confirmCrowdConsent = async (): Promise<void> => {', 'const crowdOptOutFlow')
+  assert.match(confirmPath, /opt_in: true/, '确认提交原样 opt_in:true（开关已开时后端保持水位）')
+})
+
 test('授权与云服务写函数有函数体自门，不只依赖 disabled', () => {
   const src = basic()
   assert.match(section(src, 'const activate = async', 'const onOfflineFile = async'), /!status\.value\.activation_supported/)

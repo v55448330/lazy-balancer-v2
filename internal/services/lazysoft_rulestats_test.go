@@ -7,6 +7,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -29,18 +30,23 @@ func insertSecurityEventAt(t *testing.T, ruleID, action, eventTime string) {
 	}
 }
 
-func TestAggregateRuleHits_countsBlockedCommercialRulesPerDay(t *testing.T) {
+// canary/仅记录规则的真实动作形态是 logged（专业版引擎试点规则不中断请求）：
+// 统计按规则动作取数——canary 只认 logged、deny 只认 blocked，夹具不得替引擎
+// 伪造动作（否则测错对象，试点规则命中永远进不了统计）。
+func TestAggregateRuleHits_countsHitsByRuleAction(t *testing.T) {
 	setupIsolatedDBWithMetrics(t)
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1", catalog: commercialCatalogForStats})
 	const day = "2026-12-14"
 	for i := range 3 {
-		insertSecurityEventAt(t, "98011", "blocked", day+" 0"+string(rune('1'+i))+":00:00")
+		insertSecurityEventAt(t, "98011", "logged", day+" 0"+string(rune('1'+i))+":00:00") // canary：仅记录
 	}
 	insertSecurityEventAt(t, "98012", "blocked", day+" 05:00:00")
 	insertSecurityEventAt(t, "913100", "blocked", day+" 05:00:00") // CRS：不计
-	insertSecurityEventAt(t, "98011", "allowed", day+" 06:00:00")  // 未拦截：不计
-	insertSecurityEventAt(t, "98011", "blocked", "2026-12-13 23:59:59")
-	insertSecurityEventAt(t, "98011", "blocked", "2026-12-15 00:00:00")
+	insertSecurityEventAt(t, "98011", "allowed", day+" 06:00:00")  // 未命中：不计
+	insertSecurityEventAt(t, "98011", "blocked", day+" 07:00:00")  // canary 不产生拦截：不计
+	insertSecurityEventAt(t, "98012", "logged", day+" 08:00:00")   // deny 规则的观察事件：不计
+	insertSecurityEventAt(t, "98011", "logged", "2026-12-13 23:59:59")
+	insertSecurityEventAt(t, "98011", "logged", "2026-12-15 00:00:00")
 
 	// When: 汇总 2026-12-14
 	rows, err := aggregateRuleHits(context.Background(), day)
@@ -48,15 +54,74 @@ func TestAggregateRuleHits_countsBlockedCommercialRulesPerDay(t *testing.T) {
 		t.Fatalf("aggregate: %v", err)
 	}
 	got := map[string]int64{}
+	action := map[string]string{}
 	for _, row := range rows {
 		got[row.RuleID] = row.Hits
+		action[row.RuleID] = row.Action
 	}
 	if got["98011"] != 3 || got["98012"] != 1 || len(rows) != 2 {
-		t.Fatalf("应只计当天被拦截的商业规则命中: %+v", rows)
+		t.Fatalf("应按规则动作计入当天命中（canary=logged、deny=blocked）: %+v", rows)
+	}
+	if action["98011"] != "log" || action["98012"] != "deny" {
+		t.Fatalf("统计行动作应与规则动作一致: %+v", rows)
 	}
 	for _, row := range rows {
 		if row.Day != day {
 			t.Fatalf("统计行应带日期: %+v", row)
+		}
+	}
+}
+
+// Given 三天合计 6000 行（每天 2000 条「日期×规则号」）。When 心跳取最近三天。
+// Then 最新一天必须完整上报（不得按日期升序硬截断把最新一天整日挤出行外）。
+func TestRecentRuleHits_keepsNewestDayWhenThreeDaysExceedQuota(t *testing.T) {
+	setupIsolatedDBWithMetrics(t)
+	const dayCount, rulesPerDay = 3, 2000
+	catalog := []entitlement.RulePackInfo{{PackID: "pack-big"}}
+	for i := range rulesPerDay {
+		catalog[0].Rules = append(catalog[0].Rules, entitlement.RuleMeta{RuleID: "990" + fmt.Sprintf("%04d", i)})
+	}
+	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1", catalog: catalog})
+	today := time.Now().UTC()
+	for d := range dayCount {
+		day := today.AddDate(0, 0, -d).Format("2006-01-02")
+		for i := range rulesPerDay {
+			if _, err := db.MetricsDB.Exec(`INSERT OR IGNORE INTO lazysoft_rule_hit_stats (day, rule_id, hits, false_positives) VALUES (?,?,1,0)`,
+				day, "990"+fmt.Sprintf("%04d", i)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	// When
+	rows := recentRuleHits(dayCount)
+
+	// Then：配额恒 4000 行，且最新一天的行必须在场（升序截断会让它整日落出；
+	// 最新优先把截断缺口移到最旧一天——云端评审的正是最新试点效果）。
+	if len(rows) != 4000 {
+		t.Fatalf("心跳配额应恒为 4000 行，实际 %d", len(rows))
+	}
+	newestDay := today.Format("2006-01-02")
+	oldestDay := today.AddDate(0, 0, -(dayCount - 1)).Format("2006-01-02")
+	seenNewest, seenOldest := 0, 0
+	for _, row := range rows {
+		switch row.Day {
+		case newestDay:
+			seenNewest++
+		case oldestDay:
+			seenOldest++
+		}
+	}
+	if seenNewest != rulesPerDay {
+		t.Fatalf("最新一天 %s 应完整上报 %d 行，实际 %d（升序截断把最新一天挤出了）", newestDay, rulesPerDay, seenNewest)
+	}
+	if seenOldest != 0 {
+		t.Fatalf("最新优先语义下最旧一天 %s 应整日落出配额，实际 %d 行", oldestDay, seenOldest)
+	}
+	// 线格式稳定：按日期升序、日内按规则号升序。
+	for i := 1; i < len(rows); i++ {
+		if rows[i-1].Day > rows[i].Day || (rows[i-1].Day == rows[i].Day && rows[i-1].RuleID > rows[i].RuleID) {
+			t.Fatalf("心跳载荷应保持（day, rule_id）升序: %v … %v", rows[i-1], rows[i])
 		}
 	}
 }
@@ -139,8 +204,9 @@ func TestRuleStatsReportTask_aggregatesYesterdayAndLogsCount(t *testing.T) {
 	newTaskLogDir(t)
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1", catalog: commercialCatalogForStats})
 	yesterday := time.Now().UTC().Add(-24 * time.Hour).Format("2006-01-02")
-	insertSecurityEventAt(t, "98011", "blocked", yesterday+" 01:00:00")
-	insertSecurityEventAt(t, "98011", "blocked", yesterday+" 02:00:00")
+	insertSecurityEventAt(t, "98011", "logged", yesterday+" 01:00:00")
+	insertSecurityEventAt(t, "98011", "logged", yesterday+" 02:00:00")
+	insertSecurityEventAt(t, "98012", "blocked", yesterday+" 03:00:00")
 
 	if err := runRuleStatsReportTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "manual"}); err != nil {
 		t.Fatalf("run: %v", err)
@@ -152,8 +218,9 @@ func TestRuleStatsReportTask_aggregatesYesterdayAndLogsCount(t *testing.T) {
 	if hits != 2 {
 		t.Fatalf("昨日命中应为 2，实际 %d", hits)
 	}
-	if !strings.Contains(readTaskLog(t, RuleStatsReportTaskID), "1 条规则，共 2 次拦截") {
-		t.Fatal("任务日志应写明汇总的规则条数与拦截次数")
+	// 试点（仅记录）规则的命中不得被表述成拦截：任务日志按动作分列。
+	if !strings.Contains(readTaskLog(t, RuleStatsReportTaskID), "2 条规则，共 3 次命中（拦截 1 / 仅记录 2）") {
+		t.Fatalf("任务日志应写明汇总条数并按动作分列命中: %s", readTaskLog(t, RuleStatsReportTaskID))
 	}
 }
 
