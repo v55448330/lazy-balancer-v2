@@ -252,6 +252,11 @@ func parseSecurityTestSample(c *gin.Context, req *securityTestRequest) (services
 // TestSecuritySimulate 模拟请求：按所选策略的配置对示例请求做判定（不编译规则引擎，
 // 求值范围与中断判定跟引擎同判据）；不碰运行配置、不产生安全事件。未绑定的策略排在
 // 绑定策略之后（绑定执行序优先）。
+// securityTestPolicyGapForTest 仅测试注入的并发窗口钩子：在请求解析的存在性
+// 检查与模拟装配的二次装载之间执行，钉「两读之间策略被删除」的竞态窗口
+// （生产恒为 nil）。
+var securityTestPolicyGapForTest func()
+
 func (h *Handlers) TestSecuritySimulate(c *gin.Context) {
 	in, ok := h.parseSecurityTestRequest(c, false)
 	if !ok {

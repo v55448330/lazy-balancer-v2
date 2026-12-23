@@ -346,7 +346,10 @@ func TestSplitSecurityPolicy_emptyFeaturesRejectsBeforeAnyQuery(t *testing.T) {
 	}
 }
 
-// 全量重映射并删除原策略，静默丢防护绑定。
+// 全量重映射并删除原策略，静默丢防护绑定。夹具行值与列清单逐列对齐
+// （含 cc_min_requests/cc_4xx_count 两列的值）：策略行 Scan 必须成功，
+// 注入点必须是真正的「绑定迭代失败」而不是行错位造成的策略 Scan 失败——
+// 末尾断言注入点的 Next 确实被消费过。
 func TestSplitSecurityPolicy_ruleIterationFailureReturns500(t *testing.T) {
 	handler, _ := newStageBatchTestHandlers(t)
 	bindingNextCalls := 0

@@ -556,6 +556,41 @@ func TestSimulateRuleSecurity_trustListPassthrough(t *testing.T) {
 	}
 }
 
+// 模拟与线上同一 HTTP 解析口径：真实请求的头值经解析层裁掉首尾 SP/HTAB
+// （net/textproto trim）后才进引擎，引擎拿到的是裁剪值；模拟若按原样值判定，
+// 同一份样例「面板放行、线上拦截」。裁剪只去首尾空白（" \t"），不用
+// TrimSpace——HTTP 解析不裁 Unicode 空白，内部空白也不动。
+func TestSiteTestHeaderValues_trimLikeHTTPParsing(t *testing.T) {
+	req := CustomRuleSampleRequest{
+		Method: "GET", URI: "/",
+		Headers: []CustomRuleSampleHeader{
+			{Name: "X-Probe", Value: " abc "},
+			{Name: "X-Tab", Value: "\tabc\t"},
+			{Name: "User-Agent", Value: " abc "},
+			{Name: "X-Keep", Value: "a b"},
+		},
+	}
+	body := siteTestBody{}
+	cases := []struct {
+		cond models.CustomRuleCondition
+		want bool
+	}{
+		{models.CustomRuleCondition{Target: "headers", Operator: "equals", Pattern: "abc", HeaderName: "X-Probe"}, true},
+		{models.CustomRuleCondition{Target: "headers", Operator: "starts_with", Pattern: "abc", HeaderName: "X-Probe"}, true},
+		{models.CustomRuleCondition{Target: "headers", Operator: "equals", Pattern: "abc", HeaderName: "X-Tab"}, true},
+		{models.CustomRuleCondition{Target: "user_agent", Operator: "equals", Pattern: "abc"}, true},
+		{models.CustomRuleCondition{Target: "user_agent", Operator: "starts_with", Pattern: "abc"}, true},
+		{models.CustomRuleCondition{Target: "headers", Operator: "equals", Pattern: "a b", HeaderName: "X-Keep"}, true},
+		{models.CustomRuleCondition{Target: "headers", Operator: "equals", Pattern: "abc", HeaderName: "X-Keep"}, false},
+		{models.CustomRuleCondition{Target: "headers", Operator: "equals", Pattern: "abc", HeaderName: "X-Missing"}, false},
+	}
+	for i, c := range cases {
+		if got := siteTestConditionHit(c.cond, req, body, "203.0.113.1", false); got != c.want {
+			t.Fatalf("case %d %+v: hit=%v, want %v（头值必须按 HTTP 解析口径裁剪首尾空白）", i, c.cond, got, c.want)
+		}
+	}
+}
+
 // 全链路对照：头值带空白的样例在模拟里必须与线上同判（equals 命中并拦截），
 // 不再出现「模拟未命中、真实 403」的口径分叉。
 func TestSimulateRuleSecurity_headerWhitespaceMatchesEngineParsing(t *testing.T) {
