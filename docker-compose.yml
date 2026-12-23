@@ -41,7 +41,7 @@ services:
   # README「快速开始」的 Docker Desktop 命令（bridge + -p 8000/80/443/443-udp
   # + named volume）启动，而非直接 docker compose up。
   lazy-balancer:
-    image: v55448330/lazy-balancer-v2:v2.5.1-beta
+    image: v55448330/lazy-balancer-v2:v2.5.2-beta
     logging: *common-logging
     build:
       context: .
@@ -59,7 +59,7 @@ services:
         # 单轨口径（2026-12-01 用户裁定）：全部版本位 = 当前发布的镜像 tag——
         # 测试版带 -beta 后缀（如 vX.Y.Z-beta），正式版不带（如 vX.Y.Z）；APP_VERSION
         # 与镜像 tag 逐字相同（契约钉测 cmd/server/version_consistency_test.go）。
-        VERSION: v2.5.1-beta
+        VERSION: v2.5.2-beta
     container_name: lazy-balancer
     network_mode: host
     # Port mapping is not used with host network; Caddy binds directly to host ports.
@@ -101,7 +101,7 @@ services:
   # 单容器（docker run）部署没有本服务：面板只提示、不排队。
   # 从节点有自己的守护容器（lazy-balancer-slave-updater，见文件末尾）。
   lazy-balancer-updater:
-    image: v55448330/lazy-balancer-v2:v2.5.1-beta
+    image: v55448330/lazy-balancer-v2:v2.5.2-beta
     logging: *common-logging
     container_name: lazy-balancer-updater
     entrypoint: ["/usr/local/bin/lazy-balancer-updater", "watch", "--root", "/app/data/app-upgrades"]
@@ -148,7 +148,7 @@ services:
   # Desktop 的默认注入。Docker < 20.10 不认 host-gateway 时，改填宿主 LAN 地址，
   # 例如 http://192.168.1.10:8000（host 网络下主节点直接监听宿主端口）。
   lazy-balancer-slave:
-    image: v55448330/lazy-balancer-v2:v2.5.1-beta
+    image: v55448330/lazy-balancer-v2:v2.5.2-beta
     logging: *common-logging
     container_name: lazy-balancer-slave
     # 宿主网关别名：bridge 网络内解析 host.docker.internal 到宿主，Linux 宿主
@@ -187,7 +187,7 @@ services:
   #（8001，即上方 ports 映射的宿主端口）。主节点经集群服务控制通道下发签名清单，
   # 从节点自行验签、校验运行形态后由本容器执行。不需要在线升级的从节点可删掉本服务。
   lazy-balancer-slave-updater:
-    image: v55448330/lazy-balancer-v2:v2.5.1-beta
+    image: v55448330/lazy-balancer-v2:v2.5.2-beta
     logging: *common-logging
     container_name: lazy-balancer-slave-updater
     entrypoint: ["/usr/local/bin/lazy-balancer-updater", "watch", "--root", "/app/data/app-upgrades"]
