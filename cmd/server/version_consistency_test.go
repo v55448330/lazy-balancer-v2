@@ -38,8 +38,11 @@ var versionAnchors = []versionAnchor{
 	{
 		file:        "docker-compose.yml",
 		pattern:     regexp.MustCompile(`image:\s*v55448330/lazy-balancer-v2:(` + versionTagShape + `)`),
-		minimumHits: 2,
-		note:        "compose 三处 image tag（主/从/升级守护）",
+		// 恰好四处：主容器/主节点守护/从节点容器/从节点守护。下限=4——静默
+		// 删掉任一服务的 image 行（该服务改拉任意/更旧 tag）即红；值漂移由
+		// 逐命中比对另判。
+		minimumHits: 4,
+		note:        "compose 四处 image tag（主/主守护/从/从守护）",
 	},
 	{
 		file:        "docker-compose.yml",

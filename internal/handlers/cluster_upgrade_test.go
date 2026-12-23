@@ -331,3 +331,54 @@ func TestClusterNodeUpgrade_checkRefusesWhenTheSlaveVersionIsUnknown(t *testing.
 		t.Fatalf("unknown slave version: status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 }
+// 读取节点事实失败（节点不存在 / 版本未知 / 读取失败）时主节点审计同样留痕：
+// 端点自述「所有失败路径留主节点审计（与通用服务控制端点同口径）」，这三条
+// 路径此前直接返回、零审计。
+func TestUpgradeClusterNode_factsFailureLeavesMasterAudit(t *testing.T) {
+	withIsolatedGlobal(t)
+	setupClusterServiceControlDB(t)
+	const clusterToken = "lb_cluster_ctl-facts-audit"
+	seedControlNode(t, clusterToken, nil)
+	handler := &Handlers{cfg: &config.Config{DataDir: t.TempDir(), Version: "v9.9.9"}, clusterService: services.NewClusterService(db.DB, "")}
+	router := gin.New()
+	router.POST("/cluster/nodes/:id/app-upgrade", handler.UpgradeClusterNode)
+
+	tests := []struct {
+		name       string
+		prepare    func(t *testing.T)
+		path       string
+		wantStatus int
+	}{
+		{name: "missing node", path: "/cluster/nodes/999/app-upgrade", wantStatus: http.StatusNotFound},
+		{name: "version unknown", path: "/cluster/nodes/21/app-upgrade", wantStatus: http.StatusConflict},
+		{name: "read failure", prepare: func(t *testing.T) {
+			if _, err := db.DB.Exec(`DROP TABLE nodes`); err != nil {
+				t.Fatal(err)
+			}
+		}, path: "/cluster/nodes/21/app-upgrade", wantStatus: http.StatusInternalServerError},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if test.prepare != nil {
+				test.prepare(t)
+			}
+			before := countNodeServiceAuditForTest(t)
+			recorder := postUpgradeJSON(router, test.path, `{"channel":"stable","version":"v2.5.0"}`)
+			if recorder.Code != test.wantStatus {
+				t.Fatalf("%s: status=%d body=%s, want %d", test.name, recorder.Code, recorder.Body.String(), test.wantStatus)
+			}
+			if got := countNodeServiceAuditForTest(t); got != before+1 {
+				t.Fatalf("%s: 读取节点事实失败必须留恰好一条主节点审计: before=%d after=%d", test.name, before, got)
+			}
+		})
+	}
+}
+
+func countNodeServiceAuditForTest(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := db.AuditDB.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action='服务控制' AND resource='节点服务'`).Scan(&n); err != nil {
+		t.Fatalf("count audit: %v", err)
+	}
+	return n
+}

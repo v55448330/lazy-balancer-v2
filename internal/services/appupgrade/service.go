@@ -252,8 +252,12 @@ func (s *Service) Activate(id string) error {
 	if status.State == StateRunning && validUpdaterStage(status.Stage) {
 		return nil
 	}
+	// 终态计划不可再次交接：任务监控的通用「运行」入口对已完成/已回滚计划重复
+	// 触发时，这里返回失败——运行按引擎通用 oneshot 语义落 failed 行（失败审计与
+	// 通知），而不是产出一次不含任何新交接的成功行。在途交接的幂等重试
+	//（awaiting_updater / updater 活跃阶段）保留。
 	if (status.State == StateCompleted && status.Stage == StageCompleted) || (status.State == StateRolledBack && status.Stage == StageRolledBack) {
-		return nil
+		return errorf(ErrorPlanNotFound, nil)
 	}
 	if status.State != StateQueued || status.Stage != StagePrepared {
 		return errorf(ErrorUpgradeActive, nil)

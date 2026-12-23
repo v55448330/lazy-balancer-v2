@@ -19,6 +19,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -331,10 +332,88 @@ func TestExecute_rejectsNonAllowlistedContainer(t *testing.T) {
 	}
 }
 
+// Given 停原容器失败且回读 inspect 不可达（走「重启原容器兜底」分支），原容器已恢复
+// 在跑但健康门未通过。
+// When 一次性执行器收尾。
+// Then 返回错误与持久化状态的原因键都必须是真实原因 healthGateFailed——不再一律写
+// dockerUnavailable 把排障方向引去 Docker 链路。
+func TestExecute_stopFailureWithRecoveredOriginalPersistsRealCause(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, public := writeRequestForTest(t, private)
+	engine := &stopFailInspectDownEngine{uncertainEngine: newUncertainEngine()}
+	deps := uncertainDependencies(engine.uncertainEngine)
+	deps.engine = engine
+	deps.health = func(context.Context) bool { return false }
+
+	runErr := execute(context.Background(), path, public, deps)
+
+	var upgradeErr *appupgrade.Error
+	if !errors.As(runErr, &upgradeErr) || upgradeErr.Key != appupgrade.ErrorHealthGate {
+		t.Fatalf("返回错误应携带真实原因键 healthGateFailed: %v", runErr)
+	}
+	status, readErr := appupgrade.ReadStatus(filepath.Dir(path))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if status.State != appupgrade.StateFailed || status.ErrorKey != appupgrade.ErrorHealthGate {
+		t.Fatalf("持久化原因键必须如实: state=%s key=%s, want %s", status.State, status.ErrorKey, appupgrade.ErrorHealthGate)
+	}
+}
+
+// stopFailInspectDownEngine 包裹 uncertainEngine：StopContainer 恒失败；InspectContainer
+// 第 1 次（execute 前置只读 inspect）放行、第 2 次（stop 失败后的回读）返回传输层错误、
+// 第 3 次（兜底启动后的身份复核）放行——构成「stop 失败 + inspect 不可达 + 启动成功 +
+// 健康门失败」的恢复分支组合。
+type stopFailInspectDownEngine struct {
+	*uncertainEngine
+	inspectCalls atomic.Int32
+}
+
+func (e *stopFailInspectDownEngine) StopContainer(ctx context.Context, name string) error {
+	return errors.New("stop transport failed")
+}
+
+func (e *stopFailInspectDownEngine) InspectContainer(ctx context.Context, name string) (containerSpec, error) {
+	if e.inspectCalls.Add(1) == 2 {
+		return containerSpec{}, errors.New("inspect transport failed")
+	}
+	return e.uncertainEngine.InspectContainer(ctx, name)
+}
+
+// 交接目录不可入（宿主 systemd 单元清空能力集，root 也进不去 0700 的数据目录链）时，
+// 启动前显式探测并以 storageUnavailable 报可操作的原因，而不是等读请求失败误报
+// requestInvalid、或写状态半路失败。
+func TestExecute_unwritableHandoffDirFailsWithStorageKey(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root（带 DAC_OVERRIDE）无视权限位；本用例需要非 root 运行面")
+	}
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, public := writeRequestForTest(t, private)
+	jobDir := filepath.Dir(path)
+	if err := os.Chmod(jobDir, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(jobDir, 0o700) })
+	var events []string
+
+	runErr := execute(context.Background(), path, public, dependenciesForTest(&fakeEngine{}, true, &events))
+
+	var upgradeErr *appupgrade.Error
+	if !errors.As(runErr, &upgradeErr) || upgradeErr.Key != appupgrade.ErrorStorage {
+		t.Fatalf("不可入的交接目录必须报 %s: %v", appupgrade.ErrorStorage, runErr)
+	}
+}
+
 func TestMaintenanceHandler_bilingualStatusWithoutSensitiveLogs(t *testing.T) {
 	dir := t.TempDir()
 	status := appupgrade.Status{ID: strings.Repeat("1", 32), State: appupgrade.StateRunning, Stage: appupgrade.StagePulling, TargetVersion: "v2.5.0"}
-	if err := writeStatusForUpdater(dir, status); err != nil {
+	if err := appupgrade.WriteStatus(dir, status); err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(newMaintenanceHandler(dir))

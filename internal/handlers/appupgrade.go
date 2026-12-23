@@ -130,7 +130,9 @@ func (h *Handlers) StartAppUpgrade(c *gin.Context) {
 		respondTaskEngineUnavailable(c)
 		return
 	}
-	actx := triggerAuditContext(c, "系统", "应用版本升级")
+	// 专用审计上下文（与从节点工单路径同口径）：明细在「手动触发任务」之外点名
+	// 目标版本与通道——事后要知道这一次装的是哪个版本。
+	actx := appUpgradeTriggerAuditContext(c, manifest)
 	if err := services.TriggerTaskAsync(te, services.AppUpgradeTaskID, actx); err != nil {
 		_ = service.MarkFailed(plan.ID, appupgrade.ErrorUpdaterUnavailable)
 		respondTaskTriggerAdmissionError(c, err)

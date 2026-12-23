@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/lazysoftsig"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
@@ -271,6 +272,41 @@ func TestAppUpgradeTriggerAuditContext_namesTargetVersion(t *testing.T) {
 	}
 	if !strings.Contains(actx.Detail.Key(), "audit.appUpgradeTarget") {
 		t.Fatalf("目标版本必须是带键的明细片段（前端按界面语言渲染）: %q", actx.Detail.Key())
+	}
+}
+
+// 本节点升级的成功触发审计必须用专用审计上下文（appUpgradeTriggerAuditContext）：
+// 明细在「手动触发任务」之外点名目标版本与通道——事后要知道这一次装的是哪个版本。
+// 从节点路径（集群升级工单）已用同一上下文。
+func TestStartAppUpgrade_successAuditNamesTargetVersion(t *testing.T) {
+	h, _, _ := setupAppUpgradeHandlerTest(t)
+	router := newAppUpgradeRouter(h)
+
+	_, _, result := runCheck(t, router)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/upgrade", strings.NewReader(`{"preflight_token":"`+result.Options[0].Preflight.PreflightToken+`"}`)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	// 审计在异步触发回调落库——轮询等稳定。
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		var detailKey, detailParams string
+		err := db.AuditDB.QueryRow(`SELECT detail_key, detail_params FROM audit_log WHERE action=? AND resource=?`, "触发", "系统").Scan(&detailKey, &detailParams)
+		if err == nil && strings.Contains(detailKey, "audit.appUpgradeTarget") {
+			if !strings.Contains(detailParams, result.Options[0].Version) || !strings.Contains(detailParams, result.Options[0].Channel) {
+				t.Fatalf("目标版本/通道必须进审计参数: key=%q params=%q", detailKey, detailParams)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			if err != nil {
+				t.Fatalf("成功触发审计未落库: %v", err)
+			}
+			t.Fatalf("成功触发审计未点名目标版本/通道: key=%q params=%q", detailKey, detailParams)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

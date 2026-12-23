@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -235,6 +236,76 @@ func TestOfficialCatalog_newestPicksOnlyTheChannel(t *testing.T) {
 	}
 	if _, ok := catalog.newest("nightly"); ok {
 		t.Fatal("目录里没有的通道不得凭空选出一个条目")
+	}
+}
+
+// 版本目录的版本文法门：不可解析的版本条目在目录进入消费面前被剔除并逐条留痕。
+// 否则同通道第一条畸形版本会占据 newest——检查升级与替从节点列版本都以「已是
+// 最新」结束，ManifestFor 对合法版本报选项不存在，该通道全部合法更新被隐藏。
+func TestOfficialCatalog_unparseableEntriesNeverOccupyNewest(t *testing.T) {
+	// Given 同通道第一条版本字段不可解析（发布脚本缺陷或目录被篡改），其后是合法的新版本。
+	var warnings []string
+	previous := catalogWarnLog
+	catalogWarnLog = func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) }
+	t.Cleanup(func() { catalogWarnLog = previous })
+	url := serveCatalog(t, []map[string]any{
+		{"channel": "stable", "version": "garbage"},
+		{"channel": "stable", "version": "v2.5.0", "tag": "v2.5.0"},
+	}, nil)
+
+	// When the node fetches the catalog.
+	catalog, err := fetchOfficialCatalog(context.Background(), url)
+	if err != nil {
+		t.Fatalf("抓取目录: %v", err)
+	}
+
+	// Then the malformed entry is skipped with a trace and the valid version wins.
+	entry, ok := catalog.newest(ChannelStable)
+	if !ok || entry.Version != "v2.5.0" {
+		t.Fatalf("不可解析条目占据了最新位: got %q (found=%v), want v2.5.0", entry.Version, ok)
+	}
+	if len(catalog.Versions) != 1 {
+		t.Fatalf("不可解析条目应被剔除: %d 条", len(catalog.Versions))
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "garbage") {
+		t.Fatalf("跳过畸形条目必须留痕: %q", warnings)
+	}
+}
+
+// Given 同通道畸形条目在前、合法新版本在后（版本文法门把畸形条目挡在消费面外）。
+// When 检查升级、替从节点列可选版本、替从节点取选定清单。
+// Then 三条链都只认合法新版本：不再「已是最新」，合法清单取得到。
+func TestServiceCheckAndManifestFor_skipsUnparseableEntriesAndReachValidUpdate(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	garbage := signedCatalogEntry(t, private, "stable", "garbage")
+	url := serveCatalog(t, []map[string]any{garbage, signedCatalogEntry(t, private, "stable", "v2.5.0")}, nil)
+	service := newCatalogServiceForTest(t, private.Public().(ed25519.PublicKey), "v2.4.6", url, true)
+
+	result, err := service.Check(context.Background())
+	if err != nil {
+		t.Fatalf("检查升级: %v", err)
+	}
+	if len(result.Options) != 1 || result.Options[0].Version != "v2.5.0" {
+		t.Fatalf("畸形条目不得把合法更新挡成「已是最新」: %+v", result.Options)
+	}
+
+	options, err := service.OptionsFor(context.Background(), "v2.4.6", "")
+	if err != nil {
+		t.Fatalf("替从节点列版本: %v", err)
+	}
+	if len(options.Options) != 1 || options.Options[0].Version != "v2.5.0" {
+		t.Fatalf("替从节点列版本应列出合法新版本: %+v", options.Options)
+	}
+
+	manifest, err := service.ManifestFor(context.Background(), "v2.4.6", ChannelStable, "v2.5.0")
+	if err != nil {
+		t.Fatalf("合法版本必须取得到清单: %v", err)
+	}
+	if manifest.Version != "v2.5.0" {
+		t.Fatalf("清单版本=%q, want v2.5.0", manifest.Version)
 	}
 }
 

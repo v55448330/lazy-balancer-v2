@@ -40,20 +40,23 @@ func clusterNodeUpgradeID(c *gin.Context) (int, bool) {
 	return nodeID, true
 }
 
-// clusterNodeUpgradeFacts 读从节点上报的应用版本与升级状态；失败时已写出响应。
-func (h *Handlers) clusterNodeUpgradeFacts(c *gin.Context, nodeID int) (string, *models.ClusterNodeAppUpgradeStatus, bool) {
+// clusterNodeUpgradeFacts 读从节点上报的应用版本与升级状态；失败时已写出响应，
+// 第三个返回值是该失败的稳定键（成功时为空）——调用方据此留主节点审计。
+func (h *Handlers) clusterNodeUpgradeFacts(c *gin.Context, nodeID int) (string, *models.ClusterNodeAppUpgradeStatus, string, bool) {
 	version, upgrade, err := h.clusterService.NodeUpgradeFacts(c.Request.Context(), nodeID)
 	switch {
 	case err == nil:
-		return version, upgrade, true
+		return version, upgrade, "", true
 	case errors.Is(err, services.ErrNodeNotFound):
 		c.JSON(http.StatusNotFound, clusterErrorKeyedResponse(http.StatusNotFound, "cluster.upgradeNodeNotFound", err))
+		return "", nil, "cluster.upgradeNodeNotFound", false
 	case errors.Is(err, services.ErrNodeVersionUnknown):
 		c.JSON(http.StatusConflict, clusterErrorKeyedResponse(http.StatusConflict, "cluster.nodeVersionUnknown", nil))
+		return "", nil, "cluster.nodeVersionUnknown", false
 	default:
 		c.JSON(http.StatusInternalServerError, clusterErrorKeyedResponse(http.StatusInternalServerError, "cluster.nodeUpgradeFactsReadFailed", err))
+		return "", nil, "cluster.nodeUpgradeFactsReadFailed", false
 	}
-	return "", nil, false
 }
 
 // CheckClusterNodeUpgrade 主节点端点：替某个从节点检查升级。只按该节点上报的版本筛选，
@@ -66,7 +69,7 @@ func (h *Handlers) CheckClusterNodeUpgrade(c *gin.Context) {
 	if !ok {
 		return
 	}
-	version, upgrade, ok := h.clusterNodeUpgradeFacts(c, nodeID)
+	version, upgrade, _, ok := h.clusterNodeUpgradeFacts(c, nodeID)
 	if !ok {
 		return
 	}
@@ -120,8 +123,10 @@ func (h *Handlers) UpgradeClusterNode(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
 		return
 	}
-	version, _, ok := h.clusterNodeUpgradeFacts(c, nodeID)
+	version, _, factsKey, ok := h.clusterNodeUpgradeFacts(c, nodeID)
 	if !ok {
+		// 端点自述「所有失败路径留主节点审计」：读取节点事实失败同样留痕。
+		auditFailure(nodeID, services.AuditRawPart(factsKey))
 		return
 	}
 	service, err := h.upgradeService()

@@ -25,6 +25,18 @@ mutation. Requests expire after 15 minutes; the updater derives the actual curre
 version and channel from the original container's immutable `APP_VERSION`, requires
 the request to match it, and accepts only a strictly newer signed target.
 
+Before touching the handoff the updater probes that the job directory (under the
+host path mounted at the container's `/app/data`, i.e. `app-upgrades/jobs/<id>`)
+is readable and writable. These units run with a **minimal capability set**
+(`CapabilityBoundingSet=` is empty — the systemd equivalent of the compose
+guardian's `cap_drop: [ALL]`, and without that container's single retained
+`DAC_OVERRIDE`). If the data directory chain contains `0700` directories owned by
+another user, even root cannot traverse them and the probe fails with
+`upgrade.storageUnavailable` (state directory unavailable) instead of a misleading
+`upgrade.requestInvalid` or a half-started run. Re-own the data directory chain to
+the user running the unit (or make the chain group/other-traversable for it); do
+not widen the unit's capability set to work around it.
+
 After starting an upgrade in the panel, run:
 
 ```sh

@@ -195,6 +195,41 @@ func TestServiceActivate_handsOffExactlyCurrentPlan(t *testing.T) {
 	}
 }
 
+// 终态计划（已完成/已回滚）不可重复触发：任务监控的通用「运行」入口再次触发时，
+// 按失败落行留痕（引擎通用 oneshot 失败语义：失败运行行 + 失败审计 + 失败通知），
+// 而不是产出一次不含任何新交接的成功行与成功审计。无计划（current 为空）的语义
+// 在任务体，维持引擎通用契约，不在此处理。
+func TestServiceActivate_rejectsTerminalPlan(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newComposeServiceForTest(t, private.Public().(ed25519.PublicKey))
+	plan, err := service.CreatePlan(signedManifestForTest(t, private), []byte("backup"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, terminal := range [][2]string{
+		{StateCompleted, StageCompleted},
+		{StateRolledBack, StageRolledBack},
+	} {
+		status := plan.Status
+		status.State, status.Stage = terminal[0], terminal[1]
+		if err := WriteStatus(filepath.Join(service.Root(), "jobs", plan.ID), status); err != nil {
+			t.Fatal(err)
+		}
+		err := service.Activate(plan.ID)
+		var upgradeErr *Error
+		if !errors.As(err, &upgradeErr) || upgradeErr.Key != ErrorPlanNotFound {
+			t.Fatalf("终态计划 %s 重复触发必须拒绝: %v", terminal[0], err)
+		}
+		after, err := ReadStatus(filepath.Join(service.Root(), "jobs", plan.ID))
+		if err != nil || after.State != terminal[0] || after.Stage != terminal[1] {
+			t.Fatalf("被拒绝的触发不得改写终态: %+v err=%v", after, err)
+		}
+	}
+}
+
 func TestServiceActivate_acceptsWatcherAlreadyRunning(t *testing.T) {
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

@@ -51,10 +51,11 @@ services:
         pro: ${PRO_REPO:-../lazy-balancer-pro}
       args:
         # 版本号硬编码点之一（本行即 compose build.args.VERSION）。全仓其余
-        # 位置=Dockerfile ARG VERSION、本文件两处 image tag、README 两版
-        # docker build 示例（--build-arg VERSION 与镜像 tag）、
-        # web/src/utils/branding.ts 的 appVersion 回退值；发布时另需 buildx
-        # --build-arg 显式传参。以上各处须同步递增。
+        # 位置=Dockerfile ARG VERSION、本文件四处 image tag（主容器/主节点守护/
+        # 从节点容器/从节点守护）、README 两版 docker build 示例
+        #（--build-arg VERSION 与镜像 tag）、web/src/utils/branding.ts 的
+        # appVersion 回退值；发布时另需 buildx --build-arg 显式传参。以上各处
+        # 须同步递增。
         # 单轨口径（2026-12-01 用户裁定）：全部版本位 = 当前发布的镜像 tag——
         # 测试版带 -beta 后缀（如 vX.Y.Z-beta），正式版不带（如 vX.Y.Z）；APP_VERSION
         # 与镜像 tag 逐字相同（契约钉测 cmd/server/version_consistency_test.go）。

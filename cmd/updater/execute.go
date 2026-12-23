@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"lazy-balancer-v2/internal/services/appupgrade"
@@ -66,6 +68,14 @@ func execute(ctx context.Context, requestPath, publicKeyB64 string, deps depende
 	}
 	if deps.now == nil {
 		deps.now = time.Now
+	}
+
+	// 启动前显式探测交接目录可入性：宿主 systemd 单元把能力集清空（无
+	// DAC_OVERRIDE），数据目录链是 0700 且属主各异的目录链时 root 同样进不去——
+	// 与 compose 守护容器（特意保留该能力，探测恒通过、行为不变）相反。在这里
+	// 给可操作的原因键，而不是等读请求失败误报 requestInvalid、或写状态半路失败。
+	if err := probeHandoffWritable(filepath.Dir(requestPath)); err != nil {
+		return failureWithCause(appupgrade.ErrorStorage, err)
 	}
 
 	request, err := readUpgradeRequest(requestPath, deps.expectedContainerName())
@@ -158,7 +168,9 @@ func execute(ctx context.Context, requestPath, publicKeyB64 string, deps depende
 		return err
 	}
 	if err := stopOriginalWithReadback(ctx, deps, request.ContainerName, spec.ID); err != nil {
-		_ = transition(appupgrade.StageFailed, appupgrade.StateFailed, appupgrade.ErrorDockerUnavailable)
+		// 该路径唯一可能返回其它键的分支是「原容器已恢复但健康门未通过」——
+		// 持久化原因键必须如实（排障方向），解析不到类型化键才回落 Docker 不可用。
+		_ = transition(appupgrade.StageFailed, appupgrade.StateFailed, stopFailureKey(err))
 		return err
 	}
 	// Once downtime begins, finish the candidate/rollback sequence even if the
@@ -348,6 +360,31 @@ func readUpgradeRequest(path, containerName string) (appupgrade.Request, error) 
 	return request, nil
 }
 
+// stopFailureKey 从停原容器失败路径的返回错误解析类型化稳定键（与守护循环补写
+// failed 的 errors.As 口径同源）；本分支其余返回形态的键都是 Docker 不可用。
+func stopFailureKey(err error) string {
+	var uerr *appupgrade.Error
+	if errors.As(err, &uerr) && uerr.Key != "" {
+		return uerr.Key
+	}
+	return appupgrade.ErrorDockerUnavailable
+}
+
+// unixAccessReadWrite 是 access(2) 的 R_OK|W_OK（值为 POSIX 固定值；darwin 的
+// syscall 包不带这两个常量）。
+const unixAccessReadWrite = 0x4 | 0x2
+
+// probeHandoffWritable 探测升级 job 目录可读写（request/backup/image.tar 读、
+// status.json 写都落在这里）。按有效 uid 判定：能力集被清空的进程对 0700 且非
+// 本用户属主的目录拿不到 R_OK|W_OK——这正是 deploy/updater/README.md 路径约束
+// 说明对应要报给运维的形态。
+func probeHandoffWritable(jobDir string) error {
+	if err := syscall.Access(jobDir, unixAccessReadWrite); err != nil {
+		return fmt.Errorf("交接目录 %s: %w", jobDir, err)
+	}
+	return nil
+}
+
 func stopOriginalWithReadback(ctx context.Context, deps dependencies, name, originalID string) error {
 	stopErr := deps.engine.StopContainer(ctx, name)
 	if stopErr == nil {
@@ -502,6 +539,3 @@ func waitHealthy(ctx context.Context, health func(context.Context) bool, interva
 	}
 }
 
-func writeStatusForUpdater(jobDir string, status appupgrade.Status) error {
-	return appupgrade.WriteStatus(jobDir, status)
-}

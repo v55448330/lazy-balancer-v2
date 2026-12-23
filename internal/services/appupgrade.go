@@ -56,7 +56,9 @@ func RunAppUpgradeTask(rc taskengine.RunContext) error {
 	if err := service.Activate(status.ID); err != nil {
 		return err
 	}
-	TaskLogfContext(rc.Ctx, AppUpgradeTaskID, "handoff", "签名升级计划与一致性备份已由主机一次性更新器接收（计划 %s，目标 %s）", status.ID, status.TargetVersion)
+	// 如实按状态边界记录：本任务只把计划与一致性备份落盘并置于「等待更新器接收」；
+	// 守护容器接手（进入 verifying）是下一步，不在这里声称。
+	TaskLogfContext(rc.Ctx, AppUpgradeTaskID, "handoff", "签名升级计划与一致性备份已落盘，等待主机更新器接收（计划 %s，目标 %s）", status.ID, status.TargetVersion)
 	return nil
 }
 

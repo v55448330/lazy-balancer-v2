@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -20,6 +21,18 @@ const OfficialCatalogURL = "https://www.lazybalancer.org/versions.json"
 
 // maxCatalogBytes 目录响应的大小上限（官网目录目前约 26KB）。
 const maxCatalogBytes = 1 << 20
+
+// catalogWarnLog 目录解析告警输出接缝：包边界不允许导入 services 的分级 Logf，
+// 默认写标准库 log；services 侧 init 注入 Logf("warn", ...)（同 dnsproviders 接缝），
+// 使告警与全局日志级别过滤/JSON 输出同形态。
+var catalogWarnLog = func(format string, args ...any) { log.Printf("warn: "+format, args...) }
+
+// SetWarnLogger 注入分级告警输出（生产由 services 包 init 调用；nil 忽略）。
+func SetWarnLogger(fn func(format string, args ...any)) {
+	if fn != nil {
+		catalogWarnLog = fn
+	}
+}
 
 // catalogFetchTimeout 拉目录的总超时：检查由用户点按钮触发，失败必须尽快返回。
 const catalogFetchTimeout = 5 * time.Second
@@ -92,7 +105,7 @@ func fetchOfficialCatalog(ctx context.Context, rawURL string) (officialCatalog, 
 	if err := json.Unmarshal(body, &catalog); err != nil {
 		return officialCatalog{}, errorf(ErrorCatalogUnavailable, err)
 	}
-	return catalog, nil
+	return sanitizeCatalog(catalog), nil
 }
 
 // newest 返回指定通道里版本最高的一条：按版本比较，不按数组顺序；别的通道
