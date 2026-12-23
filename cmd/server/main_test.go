@@ -143,6 +143,18 @@ func TestMainHelperProcess(t *testing.T) {
 	}
 	flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
 	os.Args = []string{os.Args[0], "-config", os.Getenv("LAZY_BALANCER_TEST_CONFIG")}
+	if probe := os.Getenv("LAZY_BALANCER_TEST_HOOK_PROBE"); probe != "" {
+		// 钩子探针形态：按给定参数以真实 main() 跑一次。错误处理必须是生产一致的
+		// ExitOnError（未知参数在 flag 解析处退出 2），两组钩子各换成写标记文件。
+		flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
+		os.Args = append([]string{os.Args[0]}, strings.Split(os.Getenv("LAZY_BALANCER_TEST_ARGS"), hookProbeArgSep)...)
+		runBootstrapHooks = append(runBootstrapHooks, func() {
+			_ = os.WriteFile(probe+".bootstrap", []byte("1"), 0o600)
+		})
+		longRunStartHooks = append(longRunStartHooks, func() {
+			_ = os.WriteFile(probe+".longrun", []byte("1"), 0o600)
+		})
+	}
 	main()
 	os.Exit(0)
 }

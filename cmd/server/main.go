@@ -54,6 +54,37 @@ func main() {
 	os.Exit(runMain(os.Args, runHealthcheck, run))
 }
 
+// 面板进程里由镜像构建期的叠加层登记的装配钩子（公共构建里两组都为空）。面板只在
+// 确认进入相应形态后执行；叠加层自己不得在 init() 里启动任何监听——短命调用形态
+// （--help、未知参数、-init、启动桥）与常驻面板共用数据卷，init 里先 unlink 再监听、
+// 随即退出，会让常驻面板的同名监听失联且日志无痕。
+var (
+	// runBootstrapHooks 能力装配：flag 解析成功之后、读取配置之前执行一次；启动桥
+	// 形态在进入桥接逻辑之前执行同一组（它要取授权声明里的内容密钥）。
+	runBootstrapHooks []func()
+	// longRunStartHooks 长驻装配：只有长驻服务形态执行（-init 只初始化数据库）。
+	longRunStartHooks []func()
+)
+
+func runBootstrap() {
+	for _, hook := range runBootstrapHooks {
+		hook()
+	}
+}
+
+// runAfterFlagParse 是 flag 解析成功后的装配前置。走到这里意味着调用形态已经确定：
+// --help 与未知参数已在 flag.Parse 内退出，--healthcheck 与 --restore-ram-projections
+// 由 runMain 在 serve 之前分流。
+func runAfterFlagParse(initDBOnly bool) {
+	runBootstrap()
+	if initDBOnly {
+		return
+	}
+	for _, hook := range longRunStartHooks {
+		hook()
+	}
+}
+
 // runMain 把健康检查分流放在正常启动的唯一入口之前；serve 包含 flag 解析、
 // 配置读取与 DB 装配，注入替身即可证明探针路径不会触碰这些启动依赖。
 func runMain(args []string, healthcheck func() int, serve func() error) int {
@@ -61,6 +92,7 @@ func runMain(args []string, healthcheck func() int, serve func() error) int {
 		return healthcheck()
 	}
 	if restoreProjectionsRequested(args) {
+		runBootstrap()
 		return runRestoreProjections(args)
 	}
 	if err := serve(); err != nil {
@@ -84,6 +116,7 @@ func run() (err error) {
 	configPath := flag.String("config", "", "Config file path")
 	initDB := flag.Bool("init", false, "Initialize database")
 	flag.Parse()
+	runAfterFlagParse(*initDB)
 
 	// Load configuration。启动期告警先收集（此刻日志尚未接入运行日志文件与
 	// 级别门，直接打印只到容器 stdout），日志装配完成后统一重放。
