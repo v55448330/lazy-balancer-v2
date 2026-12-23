@@ -10,10 +10,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync/atomic"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/taskengine"
 )
 
@@ -68,6 +70,12 @@ type TaskInfo struct {
 	// 按 updated_at 起算扣减，waiting_ca 取 CA 退避到期时刻），非证书行恒 0
 	// （引擎族无证书重试冷却概念）。
 	RetryCooldownSeconds *int64 `json:"retry_cooldown_seconds"`
+	// BusinessDetail 业务摘要（业务事实位，不进状态列）：版本摘要/最近上报/
+	// 最近备份/授权状态/最近统计等业务事实经稳定键+参数下发，文案在前端
+	// 词条（zh/en）。空=该任务族当前无业务事实可展示（社区版/未产生过
+	// 业务数据）。业务串不进状态镜像——执行态词表归一会把它丢弃并记
+	// 虚假装配告警（产出/消费两侧同守 running/idle/failed）。
+	BusinessDetail *TaskBusinessDetail `json:"business_detail,omitempty"`
 	// CertJobCACooldownActive 行是否处于 CA 退避窗口（services.
 	// CertJobCAcooldownActive 单源判定，无 omitempty：恒下发）。剩余秒数区分
 	// 不了「通用冷却（触发请求放行，审计留痕）」与「CA 退避窗（未 force 默认
@@ -89,7 +97,6 @@ var taskDisplayKeys = map[string]string{
 	SecurityLibraryUpdateTaskID:      "task.libraryUpdate",
 	"cert-scan":                      "task.certScanReconcile",
 	"cert-manual-poll":               "task.manualCertSweep",
-	"cert-waiting-ca":                "task.caRescan",
 	"security-events-ingestion":      "task.secEventCollect",
 	"cert-issuance":                  "task.certIssue",
 	"cluster-sync":                   "task.clusterSync",
@@ -117,9 +124,75 @@ var taskDisplayKeys = map[string]string{
 	"license-expiry-check":   "task.licenseExpiryCheck",
 }
 
+// TaskBusinessDetail 任务行业务摘要（稳定键 + 参数；展示文案归前端词条）。
+// Key 是 `business.` 前缀 + 前端词条后缀（app.settings.taskMonitor.business.<后缀>），
+// 与任务显示名的稳定码（task.<后缀>）同一形态；未知码前端不渲染。
+type TaskBusinessDetail struct {
+	Key  string            `json:"key"`
+	Args map[string]string `json:"args,omitempty"`
+}
+
 // taskDisplayKey 返回任务族显示名稳定码；未登记返回空串（前端回落中文母本名）。
 func taskDisplayKey(taskID string) string {
 	return taskDisplayKeys[taskID]
+}
+
+// proTaskBusinessDetail 专业版任务族业务摘要（nil=当前无业务事实可展示）。
+// 数据源与退役的业务文本状态镜像相同（版本摘要/最近上报/最近备份/授权状态/
+// 最近统计），但改走独立结构化字段——业务事实不进 StatusMirror（执行态词表
+// 契约），展示通道=任务详情弹框业务摘要项（状态列只承载执行三态）。
+func proTaskBusinessDetail(taskID string) *TaskBusinessDetail {
+	switch taskID {
+	case RulePackUpdateTaskID:
+		if v := ManagedDefenseStatus().PolicyVersion; v != "" {
+			return &TaskBusinessDetail{Key: "business.rulePackVersion", Args: map[string]string{"version": v}}
+		}
+	case CrowdTelemetryTaskID:
+		state := CrowdTelemetryStatus()
+		if state.LastReportAt != "" {
+			return &TaskBusinessDetail{Key: "business.crowdTelemetryLastReport", Args: map[string]string{
+				"time": state.LastReportAt, "accepted": strconv.Itoa(state.LastAccepted)}}
+		}
+	case CloudBackupTaskID:
+		if state, err := CloudBackupRunState(); err == nil && state.LastRunAt != "" {
+			return &TaskBusinessDetail{Key: "business.cloudBackupLastRun", Args: map[string]string{
+				"time": state.LastRunAt, "result": state.LastResult}}
+		}
+	case LicenseExpiryCheckTaskID:
+		// 业务摘要读取前完成时间型失权收敛（原借业务文本状态闭包携带的副作用，
+		// 移到明确的查询前置步骤）：周期检查被停时读取仍能收敛硬到期运行态。
+		reconcileLicenseRuntimeObservation()
+		status := entitlement.CurrentStatus()
+		if !status.Active {
+			return nil
+		}
+		if status.TermType == "perpetual" {
+			if status.UpdateServiceExpired {
+				return &TaskBusinessDetail{Key: "business.licenseUpdateExpired"}
+			}
+			if status.UpdateServiceUntil != nil {
+				return &TaskBusinessDetail{Key: "business.licenseUpdateServiceUntil",
+					Args: map[string]string{"date": status.UpdateServiceUntil.UTC().Format("2006-01-02")}}
+			}
+			return &TaskBusinessDetail{Key: "business.licensePerpetual"}
+		}
+		if status.ExpiresAt != nil {
+			return &TaskBusinessDetail{Key: "business.licenseExpiresAt",
+				Args: map[string]string{"date": status.ExpiresAt.UTC().Format("2006-01-02")}}
+		}
+	case RuleStatsReportTaskID:
+		if db.MetricsDB == nil {
+			return nil
+		}
+		var latest sql.NullString
+		var rules int
+		_ = db.MetricsDB.QueryRow(`SELECT MAX(day), COUNT(*) FROM lazysoft_rule_hit_stats`).Scan(&latest, &rules)
+		if latest.Valid && rules > 0 {
+			return &TaskBusinessDetail{Key: "business.ruleStatsLatest", Args: map[string]string{
+				"day": latest.String, "rules": strconv.Itoa(rules)}}
+		}
+	}
+	return nil
 }
 
 // zeroRetryCooldown 是非证书任务行的统一下发值：引擎族没有证书重试冷却，
@@ -356,8 +429,9 @@ const certJobRowsLimit = 100
 // 避免 5s 轮询在库故障期间刷 WARNING 洪峰）。
 const taskMonitorCertJobsLogKey = "task-monitor-cert-jobs"
 
-// taskMonitorWaitingCALogKey cert-waiting-ca 下次可用时间查询失败态转换键
-// （同族节流口径：首报警告、恢复补一条）。
+// taskMonitorWaitingCALogKey 「下次 CA 可用时间」展示查询失败态转换键（原挂在
+// cert-waiting-ca 行，该任务并入 cert-issuance 泵后展示查询挂在 cert-issuance
+// 行；键名保留——同族节流口径：首报警告、恢复补一条）。
 const taskMonitorWaitingCALogKey = "task-monitor-waiting-ca"
 
 // taskMonitorDaemonBootLogKey 常驻族最近 boot 时刻查询失败态转换键
@@ -373,8 +447,8 @@ const taskIP2RegionStatusLogKey = "task-ip2region-status"
 // 回归测试使用。
 var beforeTaskMonitorCertJobsQuery = func() {}
 
-// beforeTaskMonitorWaitingCAQuery 保留 cert-waiting-ca 下次可用时间查询前
-// 注入缝，供关停交错回归测试使用。
+// beforeTaskMonitorWaitingCAQuery 保留「下次 CA 可用时间」展示查询前注入缝，
+// 供关停交错回归测试使用（查询挂在 cert-issuance 行——原 cert-waiting-ca 已并入泵）。
 var beforeTaskMonitorWaitingCAQuery = func() {}
 
 // CloudBackupTaskView returns the cloud-backup row from the same task-monitor projection
@@ -397,7 +471,7 @@ func CloudBackupTaskView() (TaskInfo, bool) {
 // 来自 task_runs，下次时间兜底 last+interval）。
 func collectEngineFamilies(te *taskengine.Engine) []TaskInfo {
 	var out []TaskInfo
-	// 关停竞态守卫：视图层唯一的裸库读取（cert-waiting-ca
+	// 关停竞态守卫：视图层唯一的裸库读取（「下次 CA 可用时间」
 	// 分支）用单次快照到底，判空与解引用之间不得再读包级 db.DB。
 	database := db.GetDB()
 	// 最近运行与 24h 统计一次批量取（修复前逐任务 LatestRun+Stats24h
@@ -416,6 +490,8 @@ func collectEngineFamilies(te *taskengine.Engine) []TaskInfo {
 			ScheduleStoppedReason: m.ScheduleStoppedReason,
 			// 引擎族没有证书重试冷却概念：恒 0（现在即可运行），不得留 null。
 			RetryCooldownSeconds: newZeroRetryCooldown(),
+			// 业务摘要按任务族读取（nil=无业务事实）；与状态列分离，不进状态镜像。
+			BusinessDetail: proTaskBusinessDetail(m.ID),
 		}
 		// 节奏：循环=间隔，定时=排程槽，常驻=自管理，触发=手动
 		switch m.Kind {
@@ -433,7 +509,7 @@ func collectEngineFamilies(te *taskengine.Engine) []TaskInfo {
 			ti.Cadence = "手动触发"
 		}
 		// 最近运行与 24h 统计：单次批量取（曾每任务两查）——nil 库守卫在
-		// RunOverview/Lookup 内部，本层不裸用 db.DB（下方 cert-waiting-ca
+		// RunOverview/Lookup 内部，本层不裸用 db.DB（下方「下次 CA 可用时间」
 		// 分支是唯一显式守卫点）。
 		latestRun := latestRuns[m.ID]
 		// staleRunning 标记「task_runs 仍是 running 但进程内已无在途执行」的
@@ -515,11 +591,12 @@ func collectEngineFamilies(te *taskengine.Engine) []TaskInfo {
 				ti.NextRunAt = m.NextSlot
 			}
 		}
-		if m.ID == "cert-waiting-ca" && m.RoleApplicable && database != nil {
-			// 仅展示「下次 CA 可用时间」，不参与 Periodic 调度；Descriptor 不再携带
-			// Scheduled 专用 NextSlotFn。扫描口径=「仍有待消费的退避窗口」：
-			// failed 是统一失败语义后的现役形态（窗口到期前由 cert-waiting-ca
-			// 补扫重排），waiting_ca 仅覆盖旧备份/导入存量遗留行；且只统计窗口
+		if m.ID == "cert-issuance" && m.RoleApplicable && database != nil {
+			// 仅展示「下次 CA 可用时间」（原 cert-waiting-ca 行的展示——该任务并入
+			// cert-issuance 泵后随行展示，用户可见信息不因合并丢失）；不参与调度。
+			// 扫描口径=「仍有待消费的退避窗口」：
+			// failed 是统一失败语义后的现役形态（窗口到期前由 cert-issuance 泵的
+			// 补扫子步骤重排），waiting_ca 仅覆盖旧备份/导入存量遗留行；且只统计窗口
 			// 仍在未来的行——已到期窗口即将被重排，展示成「下次可用」会误导。
 			// attempts 门与补扫谓词（scanWaitingCACandidates）/活跃判定
 			// （certJobsActive）单源对齐：配置下调后超限 failed 行不再被任何

@@ -112,7 +112,7 @@ test('深翻页文案 zh/en 成对且带 {limit}', () => {
 
 // ── 引擎停调 vs 手动停止 ─────────────────────────────────────────────
 
-test('停调恢复入口：六个业务驱动任务 id 与后端唯一清单同集', () => {
+test('停调恢复入口：五个业务驱动任务 id 与后端唯一清单同集', () => {
   const wire = repoCode('internal/services/taskengine_wire.go')
   const drivers = section(wire, 'var businessTaskDrivers = []businessTaskDriver{', '\nfunc businessTaskIDForAutoUpdatePrefix')
   const autobanID = repoCode('internal/services/autoban.go').match(/AutobanTaskID = "([^"]+)"/)?.[1]

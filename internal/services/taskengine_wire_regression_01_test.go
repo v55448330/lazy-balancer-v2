@@ -23,7 +23,7 @@ func TestApplyTaskLoopPrefs_consumesProvidedSnapshot(t *testing.T) {
 	if prefs := loadTaskLoopPrefs(); len(prefs) != 0 {
 		t.Fatalf("基线表应为空, got %v", prefs)
 	}
-	applyTaskLoopPrefs(te, map[string]bool{"maintenance-retention": false})
+	applyTaskLoopPrefs(te, map[string]bool{"maintenance-retention": false}, nil)
 	if meta, _ := te.Lookup("maintenance-retention"); meta.LoopOn {
 		t.Fatal("applyTaskLoopPrefs 必须消费调用方快照（旧实现内部重查表会无视该偏好）")
 	}

@@ -29,14 +29,18 @@ import (
 
 // RecordTaskLoopPref 记录用户显式启停偏好（幂等 upsert）。
 // 业务驱动任务拒绝写入——业务字段是唯一事实源。
+// 句柄单次快照到底：判空与解引用之间不得再读包级 db.DB——关停窗口
+// （SetDB(nil)+DB=nil）会把两次读取撕开，第二次命中 nil 即对 nil *sql.DB
+// 解引用 panic。快照之后句柄被关闭由驱动层返回错误（fail-closed），不再 panic。
 func RecordTaskLoopPref(taskID string, enabled bool) error {
-	if db.DB == nil {
+	database := db.GetDB()
+	if database == nil {
 		return fmt.Errorf("任务调度偏好：数据库未初始化")
 	}
 	if IsBusinessDrivenTask(taskID) {
 		return fmt.Errorf("任务调度偏好：%s 为业务驱动任务，调度由业务开关决定", taskID)
 	}
-	return upsertTaskLoopPref(db.DB, taskID, enabled)
+	return upsertTaskLoopPref(database, taskID, enabled)
 }
 
 // taskLoopPrefExecutor 让偏好写入既能单点落库，也能并入调用方的事务。
@@ -58,12 +62,14 @@ func upsertTaskLoopPref(exec taskLoopPrefExecutor, taskID string, enabled bool) 
 }
 
 // TaskLoopPreference 读取单任务偏好，供启动失败时恢复原状。
+// 句柄单次快照到底（判空与解引用之间不得二次读包级句柄，见 RecordTaskLoopPref）。
 func TaskLoopPreference(taskID string) (enabled, found bool, err error) {
-	if db.DB == nil {
+	database := db.GetDB()
+	if database == nil {
 		return false, false, fmt.Errorf("任务调度偏好：数据库未初始化")
 	}
 	var raw int
-	err = db.DB.QueryRow(`SELECT enabled FROM task_loop_prefs WHERE task_id=?`, taskID).Scan(&raw)
+	err = database.QueryRow(`SELECT enabled FROM task_loop_prefs WHERE task_id=?`, taskID).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
 	}
@@ -74,12 +80,14 @@ func TaskLoopPreference(taskID string) (enabled, found bool, err error) {
 }
 
 // RestoreTaskLoopPref 在启动被拒绝或引擎停止时恢复原偏好；found=false 删除本次写入。
+// 句柄单次快照到底（判空与解引用之间不得二次读包级句柄，见 RecordTaskLoopPref）。
 func RestoreTaskLoopPref(taskID string, enabled, found bool) error {
 	if !found {
-		if db.DB == nil {
+		database := db.GetDB()
+		if database == nil {
 			return fmt.Errorf("任务调度偏好：数据库未初始化")
 		}
-		_, err := db.DB.Exec(`DELETE FROM task_loop_prefs WHERE task_id=?`, taskID)
+		_, err := database.Exec(`DELETE FROM task_loop_prefs WHERE task_id=?`, taskID)
 		return err
 	}
 	return RecordTaskLoopPref(taskID, enabled)
@@ -89,14 +97,23 @@ func RestoreTaskLoopPref(taskID string, enabled, found bool) error {
 // 映射（按默认启动清单运行）；调用方不得把它当作「全部关闭」。
 // 单任务生产读取/回滚使用 TaskLoopPreference / RestoreTaskLoopPref；测试取多键仍经本函数。
 func loadTaskLoopPrefs() map[string]bool {
+	prefs, _ := loadTaskLoopPrefsWithMigrationFailures()
+	return prefs
+}
+
+// loadTaskLoopPrefsWithMigrationFailures 同 loadTaskLoopPrefs，另返回「折算结果
+// 未能落盘」的旧任务 ID 清单：这些旧行仍是该选择的唯一持久化载体，调用方的
+// 残留清理必须跳过它们（否则迁移写失败+旧行被删=用户选择永久丢失，见
+// applyTaskLoopPrefs）。
+func loadTaskLoopPrefsWithMigrationFailures() (map[string]bool, []string) {
 	prefs := map[string]bool{}
 	if db.DB == nil {
-		return prefs
+		return prefs, nil
 	}
 	rows, err := db.DB.Query(`SELECT task_id, enabled FROM task_loop_prefs`)
 	if err != nil {
 		Logf("warn", "任务调度偏好读取失败，按默认启动清单运行: %v", err)
-		return prefs
+		return prefs, nil
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -111,17 +128,25 @@ func loadTaskLoopPrefs() map[string]bool {
 	if err := rows.Err(); err != nil {
 		Logf("warn", "任务调度偏好遍历失败: %v", err)
 	}
-	normalizeMergedTaskLoopPrefs(prefs)
-	return prefs
+	failed := normalizeMergedTaskLoopPrefs(prefs)
+	return prefs, failed
 }
 
 // normalizeMergedTaskLoopPrefs 把「被并入其他任务的旧 ID」上的用户选择折算到合并任务：
 // 任一旧任务被显式停止，合并任务即视为被显式停止（宁可少刷新，不可把用户停掉的东西
-// 复活）；合并任务自己已有偏好行时以它为准（用户升级后做过显式选择）。装配期所有消费方
+// 复活）；合并任务自己已有偏好行时以它为准（用户升级后做过显式选择）。「默认关闭」
+// 旧任务（见 mergedTaskStartOnlyTargets）只传播显式开启。装配期所有消费方
 // （默认启动清单、偏好套用）读的都是这份归一后的快照，口径单源。
-func normalizeMergedTaskLoopPrefs(prefs map[string]bool) {
+// 返回「折算结果未能落盘」的旧任务 ID 清单：调用方（残留清理）必须跳过这些旧行——
+// 它们仍是该选择的唯一持久化载体，删掉=下次启动迁移永久丢失（本轮内存态已按
+// 折算值尊重用户选择，下一次装配会重试迁移）。
+func normalizeMergedTaskLoopPrefs(prefs map[string]bool) []string {
 	// 同一合并任务的多个旧 ID 里只要有一个被显式停止，就以停止为准。
-	stopped := map[string]bool{}
+	type migrationPlan struct {
+		enabled bool
+		oldIDs  []string
+	}
+	planned := map[string]*migrationPlan{}
 	for oldID, merged := range mergedTaskTargets {
 		enabled, found := prefs[oldID]
 		if !found {
@@ -130,21 +155,34 @@ func normalizeMergedTaskLoopPrefs(prefs map[string]bool) {
 		if _, own := prefs[merged]; own {
 			continue
 		}
-		if existing, seen := stopped[merged]; seen && !existing {
+		// 旧任务为「默认关闭」形态（见 mergedTaskStartOnlyTargets）时，enabled=0
+		// 行是自停回写的默认态而非用户显式停止——不折算（否则会把默认开启的
+		// 合并任务整体停掉）；enabled=1 照常折算。
+		if !enabled && mergedTaskStartOnlyTargets[oldID] {
 			continue
 		}
-		stopped[merged] = enabled
+		plan := planned[merged]
+		if plan == nil {
+			plan = &migrationPlan{enabled: enabled}
+			planned[merged] = plan
+		} else if plan.enabled && !enabled {
+			plan.enabled = false // 任一旧任务被显式停止，合并任务即视为被显式停止
+		}
+		plan.oldIDs = append(plan.oldIDs, oldID)
 	}
-	for merged, enabled := range stopped {
-		prefs[merged] = enabled
+	var failedOldIDs []string
+	for merged, plan := range planned {
+		prefs[merged] = plan.enabled
 		// 旧行随后会按注册表外残留被清理，折算结果必须落到合并任务自己的偏好行上，
-		// 否则下次启动这次迁移就丢了。
-		if err := RecordTaskLoopPref(merged, enabled); err != nil {
+		// 否则下次启动这次迁移就丢了；落盘失败时旧行保留（返回清单交给清理层）。
+		if err := RecordTaskLoopPref(merged, plan.enabled); err != nil {
 			Logf("warn", "调度偏好迁移到合并任务失败（%s）: %v", merged, err)
+			failedOldIDs = append(failedOldIDs, plan.oldIDs...)
 			continue
 		}
-		Logf("info", "调度偏好已由旧任务迁移到合并任务：%s（enabled=%v）", merged, enabled)
+		Logf("info", "调度偏好已由旧任务迁移到合并任务：%s（enabled=%v）", merged, plan.enabled)
 	}
+	return failedOldIDs
 }
 
 // mergedTaskTargets 被并入其他任务的旧任务 ID → 合并后的任务 ID。调度偏好套用时据此
@@ -158,6 +196,21 @@ var mergedTaskTargets = map[string]string{
 	// 请求面轻量清扫（2026-12-22）：两个 60s 清扫任务合并为一个。
 	"ratelimit-bucket-sweep": SurfaceSweepTaskID,
 	"apikey-usage-flusher":   SurfaceSweepTaskID,
+	// 通知投递保留清理并入保留期清理（五合一轮的第 6 步）：显式停止「保留历史
+	// 投递记录」的选择由整个保留期清理任务继承（默认开启任务，停止是真实
+	// 用户意愿，按「任一停止即停止」折算）。
+	"notification-delivery-retention": maintenanceRetentionTaskID,
+	// CA 等待补扫并入证书签发泵（2026-12-22）：该旧任务默认调度关闭——旧行多为
+	// 自停回写产物而非用户显式停止，折算只传播「显式开启」（见
+	// mergedTaskStartOnlyTargets），enabled=0 行按残留清理、不停签发泵。
+	"cert-waiting-ca": "cert-issuance",
+}
+
+// mergedTaskStartOnlyTargets 旧任务为「默认关闭」形态的迁移登记：enabled=0 行
+// 是自停回写的默认态而非用户显式停止——不把「停止」折算到合并任务；enabled=1
+// 照常折算（合并任务自己已有偏好行时仍以其为准）。
+var mergedTaskStartOnlyTargets = map[string]bool{
+	"cert-waiting-ca": true,
 }
 
 func mergedTaskTarget(oldID string) (string, bool) {
@@ -167,13 +220,15 @@ func mergedTaskTarget(oldID string) (string, bool) {
 
 // applyTaskLoopPrefs 把已读取的持久化偏好套用到刚从默认清单启动的引擎：
 //   - enabled=0 → StopLoop（覆盖默认启动）
-//   - enabled=1 → StartLoop（恢复默认关闭的任务，如 cert-waiting-ca）
+//   - enabled=1 → StartLoop（恢复默认关闭的任务，如 rule-pack-update 的手动准入）
 //
 // prefs 由调用方经 loadTaskLoopPrefs 一次性读取传入——
 // 此前函数内部二次查询同一表（装配期两份读取可能看到不同快照，且重复 I/O）。
 // 业务驱动任务与 Oneshot 任务跳过；未注册任务（版本差异残留行）跳过。
+// migrationFailedOldIDs=折算未能落盘的旧任务 ID：残留清理跳过它们（旧行保留
+// 到下次装配重试迁移；删掉=用户显式选择永久丢失）。
 // 幂等：重复调用结果一致。
-func applyTaskLoopPrefs(te *taskengine.Engine, prefs map[string]bool) {
+func applyTaskLoopPrefs(te *taskengine.Engine, prefs map[string]bool, migrationFailedOldIDs []string) {
 	if te == nil {
 		return
 	}
@@ -205,6 +260,19 @@ func applyTaskLoopPrefs(te *taskengine.Engine, prefs map[string]bool) {
 		} else {
 			te.StopLoop(taskID)
 		}
+	}
+	if len(migrationFailedOldIDs) > 0 {
+		keep := make(map[string]bool, len(migrationFailedOldIDs))
+		for _, id := range migrationFailedOldIDs {
+			keep[id] = true
+		}
+		filtered := make([]string, 0, len(stale))
+		for _, id := range stale {
+			if !keep[id] {
+				filtered = append(filtered, id)
+			}
+		}
+		stale = filtered
 	}
 	purgeStaleTaskLoopPrefs(stale)
 }

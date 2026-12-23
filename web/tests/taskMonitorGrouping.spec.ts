@@ -101,5 +101,5 @@ test('DS-TB-28 分组行样式：只走令牌，不画底色 / 图标 / 折叠',
   assert.doesNotMatch(page, /toggleGroup|collapsedGroups|groupExpanded/, '分组行不做折叠')
   // 后端任务总数与分组口径无关（分组是纯前端展示），这里顺带钉住合并后的任务数契约。
   const guard = repoCode('internal/services/taskengine_scope_guards_test.go')
-  assert.match(guard, /const wantTotal = 29 /, '任务聚合（四库合一 + 两清扫合一 + 看门狗并入热刷新）后注册任务数应为 29')
+  assert.match(guard, /const wantTotal = 28 /, '任务聚合（四库合一 + 两清扫合一 + 看门狗并入热刷新 + CA 补扫并入签发泵）后注册任务数应为 28')
 })

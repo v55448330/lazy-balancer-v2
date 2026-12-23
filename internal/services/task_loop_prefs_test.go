@@ -5,6 +5,9 @@ package services
 // 不写偏好。内部自动唤醒可以临时恢复运行，但不得改写用户偏好。
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -48,19 +51,25 @@ func TestTaskLoopPrefs_stoppedTaskSurvivesReinitWithoutFirstRun(t *testing.T) {
 	}
 }
 
-// Given 用户主动开启默认关闭的 cert-waiting-ca；When 重新初始化；
-// Then 恢复为运行态。
+// Given 用户主动开启默认关闭的 cert-waiting-ca；When 升级到泵子步骤形态并
+// 重新初始化两次；Then 「显式开启」折算为 cert-issuance 偏好行 enabled=1 落库，
+// 泵在两次重启后都保持运行（折算结果持久化、可重复套用）。
 func TestTaskLoopPrefs_userEnabledNonDefaultTaskStartsAfterReinit(t *testing.T) {
-	te := newWireTestEngine(t)
-	if te.IsRunning("cert-waiting-ca") {
-		t.Fatal("前置态：cert-waiting-ca 默认关闭")
-	}
+	newWireTestEngine(t)
 	if err := RecordTaskLoopPref("cert-waiting-ca", true); err != nil {
 		t.Fatalf("record pref: %v", err)
 	}
 	te2 := reinitTaskEngineForTest(t)
-	if !te2.IsRunning("cert-waiting-ca") {
-		t.Fatal("用户主动开启的 cert-waiting-ca 应在重启后恢复调度")
+	if !te2.IsRunning("cert-issuance") {
+		t.Fatal("显式开启的补扫随签发泵应保持运行")
+	}
+	var ones int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='cert-issuance' AND enabled=1`).Scan(&ones); err != nil || ones != 1 {
+		t.Fatalf("折算结果未落 cert-issuance 偏好行: ones=%d err=%v", ones, err)
+	}
+	te3 := reinitTaskEngineForTest(t)
+	if !te3.IsRunning("cert-issuance") {
+		t.Fatal("折算行再次装配后泵应保持运行")
 	}
 }
 
@@ -73,30 +82,304 @@ func TestTaskLoopPrefs_businessDrivenTaskIgnoresPreference(t *testing.T) {
 		t.Fatal(err)
 	}
 	was := te.IsRunning("threat")
-	applyTaskLoopPrefs(te, loadTaskLoopPrefs())
+	applyTaskLoopPrefs(te, loadTaskLoopPrefs(), nil)
 	if got := te.IsRunning("threat"); got != was {
 		t.Fatalf("业务驱动任务 threat 的调度被偏好改写：%v -> %v", was, got)
 	}
 }
 
-// Given 用户停止 cert-waiting-ca 并落偏好；When 入队唤醒临时恢复运行；
-// Then 偏好仍为停止，重新初始化后回到停止态（自动唤醒不得改写用户偏好）。
+// Given 用户显式停止 cert-issuance（含并入的补扫子步骤）并落偏好；
+// When 入队成功路径唤醒（WakeCertWaitingCAForEnqueuedJob——补扫标记为待执行）；
+// Then 偏好仍为停止、调度不被复活；重新初始化后仍为停止（自动提示不得改写
+// 用户偏好，也不得隐式打开用户手动停止的调度——标准 §0.3）。
 func TestTaskLoopPrefs_internalWakeDoesNotRewritePreference(t *testing.T) {
 	te := newWireTestEngine(t)
-	te.StopLoop("cert-waiting-ca")
-	if err := RecordTaskLoopPref("cert-waiting-ca", false); err != nil {
+	te.StopLoop("cert-issuance")
+	waitForCond(t, 2*time.Second, func() bool { return !te.IsRunning("cert-issuance") })
+	if err := RecordTaskLoopPref("cert-issuance", false); err != nil {
 		t.Fatalf("record pref: %v", err)
 	}
+	ResetCertIssuanceRescanStateForTest()
+	t.Cleanup(ResetCertIssuanceRescanStateForTest)
 	WakeCertWaitingCAForEnqueuedJob()
-	if !te.IsRunning("cert-waiting-ca") {
-		t.Fatal("有活唤醒应临时恢复运行（现有 历史问题 语义）")
+	if !CertWaitingCARescanRequestedForTest() {
+		t.Fatal("有活唤醒应把补扫标记为待执行（泵下次启动消费）")
 	}
-	if enabled, ok := loadTaskLoopPrefs()["cert-waiting-ca"]; !ok || enabled {
+	if te.IsRunning("cert-issuance") {
+		t.Fatal("内部唤醒不得复活用户显式停止的签发泵调度")
+	}
+	if enabled, ok := loadTaskLoopPrefs()["cert-issuance"]; !ok || enabled {
 		t.Fatalf("内部唤醒不得改写用户偏好：enabled=%v found=%v", enabled, ok)
 	}
 	te2 := reinitTaskEngineForTest(t)
-	if te2.IsRunning("cert-waiting-ca") {
+	if te2.IsRunning("cert-issuance") {
 		t.Fatal("重新初始化后应回到用户停止态")
+	}
+}
+
+// —— 合并任务的停止偏好继承（notification-delivery-retention →
+// maintenance-retention）——投递记录保留清理并入保留期清理后，升级前显式
+// 停止「通知投递保留清理」的用户（以保留历史投递记录）不得随合并任务复活：
+// 合并任务按默认清单恢复调度后，下一轮保留清理会真实删除过期投递记录。
+
+// Given 升级前用户显式停止 notification-delivery-retention。
+// When 升级到合并形态后重新装配引擎（同一库——真实升级路径）。
+// Then 合并任务保持停止（LoopOn=false 且无运行态）；折算结果持久化到合并
+// 任务自己的偏好行，旧行迁移后按残留清理。
+func TestTaskLoopPrefs_deliveryRetentionStopPrefInheritsIntoMaintenanceRetention(t *testing.T) {
+	// Given：升级前形态（旧任务 ID 上的显式停止偏好）。
+	StopTaskEngine()
+	newWireTestEngine(t)
+	if err := RecordTaskLoopPref("notification-delivery-retention", false); err != nil {
+		t.Fatalf("seed pref: %v", err)
+	}
+
+	// When：升级后重新装配（库不变）。
+	StopTaskEngine()
+	te := InitTaskEngine("", t.TempDir()+"/app.log")
+
+	// Then：合并任务保持用户停止态——调度关、无运行态。
+	meta, ok := te.Lookup(maintenanceRetentionTaskID)
+	if !ok {
+		t.Fatalf("%s 未注册", maintenanceRetentionTaskID)
+	}
+	if meta.LoopOn {
+		t.Fatal("升级前显式停止的投递保留清理随合并任务复活（下一轮保留清理会删除过期投递记录）")
+	}
+	if te.IsRunning(maintenanceRetentionTaskID) {
+		t.Fatal("合并任务不得以运行态复活")
+	}
+
+	// And：折算结果落到合并任务行；旧行迁移后清理。
+	var mergedEnabled int
+	if err := db.DB.QueryRow(`SELECT enabled FROM task_loop_prefs WHERE task_id=?`, maintenanceRetentionTaskID).Scan(&mergedEnabled); err != nil {
+		t.Fatalf("合并任务偏好行未落库: %v", err)
+	}
+	if mergedEnabled != 0 {
+		t.Fatalf("合并任务行 enabled=%d, want 0", mergedEnabled)
+	}
+	var oldRows int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='notification-delivery-retention'`).Scan(&oldRows); err != nil {
+		t.Fatal(err)
+	}
+	if oldRows != 0 {
+		t.Fatalf("旧任务偏好行迁移后未清理: %d", oldRows)
+	}
+}
+
+// —— 迁移写失败必须保住旧行（残留清理不得抢跑）——
+
+// Given 旧任务（runtime-log-threshold）显式停止、合并任务偏好行的 upsert
+// 被真实写失败（SQLite 触发器注入约束失败——瞬时存储故障形态）。
+// When 升级后首轮装配。
+// Then ①本轮内存态仍按旧选择保持停止；②旧偏好行必须保留（迁移未落盘就删
+// 旧行=下次启动该选择永久丢失）；③写恢复后再次装配：迁移补齐、合并任务保持
+// 停止，旧行此时才清理。
+func TestTaskLoopPrefs_migrationWriteFailureKeepsOldRowUntilRetry(t *testing.T) {
+	StopTaskEngine()
+	newWireTestEngine(t)
+	if err := RecordTaskLoopPref("runtime-log-threshold", false); err != nil {
+		t.Fatalf("seed pref: %v", err)
+	}
+	if _, err := db.DB.Exec(`CREATE TRIGGER pref_migration_inject_fail
+		BEFORE INSERT ON task_loop_prefs
+		WHEN NEW.task_id='runtime-config-refresh'
+		BEGIN SELECT RAISE(ABORT, 'injected upsert failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.DB.Exec(`DROP TRIGGER IF EXISTS pref_migration_inject_fail`)
+	})
+
+	// When：写故障窗口内升级重启。
+	StopTaskEngine()
+	te := InitTaskEngine("", t.TempDir()+"/app.log")
+
+	// Then ①：本轮按旧选择保持停止（宁可少刷新，不可把用户停掉的东西复活）。
+	if meta, ok := te.Lookup("runtime-config-refresh"); !ok || meta.LoopOn {
+		t.Fatalf("迁移写失败轮合并任务 LoopOn=%v ok=%v（应按旧选择保持停止）", meta.LoopOn, ok)
+	}
+
+	// Then ②：旧行必须保留——它现在仍是该选择的唯一持久化载体。
+	var oldRows int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='runtime-log-threshold'`).Scan(&oldRows); err != nil {
+		t.Fatal(err)
+	}
+	if oldRows != 1 {
+		t.Fatal("迁移写失败后旧行被当残留清理——下次启动用户显式停止的选择将永久丢失")
+	}
+
+	// When ③：写恢复后再次装配（同一库重装——迁移重试入口）。
+	if _, err := db.DB.Exec(`DROP TRIGGER pref_migration_inject_fail`); err != nil {
+		t.Fatal(err)
+	}
+	StopTaskEngine()
+	te2 := InitTaskEngine("", t.TempDir()+"/app.log")
+
+	// Then ③：迁移补齐且终态一致。
+	if meta, ok := te2.Lookup("runtime-config-refresh"); !ok || meta.LoopOn {
+		t.Fatalf("迁移重试后合并任务 LoopOn=%v ok=%v, want 停止", meta.LoopOn, ok)
+	}
+	var mergedEnabled int
+	if err := db.DB.QueryRow(`SELECT enabled FROM task_loop_prefs WHERE task_id='runtime-config-refresh'`).Scan(&mergedEnabled); err != nil {
+		t.Fatalf("迁移重试未落合并任务行: %v", err)
+	}
+	if mergedEnabled != 0 {
+		t.Fatalf("合并任务行 enabled=%d, want 0", mergedEnabled)
+	}
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='runtime-log-threshold'`).Scan(&oldRows); err != nil {
+		t.Fatal(err)
+	}
+	if oldRows != 0 {
+		t.Fatalf("迁移成功后旧行未清理: %d", oldRows)
+	}
+}
+
+// —— CA 等待补扫并入 cert-issuance 泵后的偏好折算 ——
+
+// Given 升级前 cert-waiting-ca 的偏好行（自停回写的 enabled=0 或用户显式开启
+// 的 enabled=1）。
+// When 升级到泵子步骤形态后重新装配引擎。
+// Then 旧行迁移后清理；折算只传播「显式开启」——该旧任务默认关闭，enabled=0
+// 行是自停回写产物而非用户显式停止，不得把默认开启的签发泵整体停掉（否则
+// 证书续期静默停摆）；合并任务自己已有偏好行时以它为准。
+func TestTaskLoopPrefs_waitingCARowMigratesWithoutStoppingIssuancePump(t *testing.T) {
+	cases := []struct {
+		name           string
+		oldEnabled     bool
+		wantMergedRow  bool
+		wantMergedOnes int
+	}{
+		{name: "自停回写行（enabled=0）不停泵且不落合并任务行", oldEnabled: false, wantMergedRow: false},
+		{name: "用户显式开启行折算为开启", oldEnabled: true, wantMergedRow: true, wantMergedOnes: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			StopTaskEngine()
+			newWireTestEngine(t)
+			if err := RecordTaskLoopPref("cert-waiting-ca", tc.oldEnabled); err != nil {
+				t.Fatalf("seed pref: %v", err)
+			}
+			StopTaskEngine()
+			te := InitTaskEngine("", t.TempDir()+"/app.log")
+
+			meta, ok := te.Lookup("cert-issuance")
+			if !ok || !meta.LoopOn {
+				t.Fatalf("签发泵 LoopOn=%v ok=%v（旧补扫偏好不得把默认开启的泵停掉）", meta.LoopOn, ok)
+			}
+			var oldRows int
+			if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='cert-waiting-ca'`).Scan(&oldRows); err != nil {
+				t.Fatal(err)
+			}
+			if oldRows != 0 {
+				t.Fatalf("旧任务偏好行迁移后未清理: %d", oldRows)
+			}
+			var ones int
+			err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='cert-issuance' AND enabled=1`).Scan(&ones)
+			if tc.wantMergedRow {
+				if err != nil {
+					t.Fatalf("显式开启行折算未落合并任务行: %v", err)
+				}
+				if ones != tc.wantMergedOnes {
+					t.Fatalf("合并任务行 enabled=1 计数=%d, want %d", ones, tc.wantMergedOnes)
+				}
+			} else if err == nil && ones != 0 {
+				t.Fatalf("自停回写行不得落合并任务偏好行（enabled=1 计数=%d）", ones)
+			}
+		})
+	}
+
+	// 合并任务自己的偏好行优先：用户显式停止过 cert-issuance 时，旧补扫开启
+	// 行不得把泵拉回。
+	t.Run("合并任务自己的停止偏好优先", func(t *testing.T) {
+		StopTaskEngine()
+		newWireTestEngine(t)
+		if err := RecordTaskLoopPref("cert-issuance", false); err != nil {
+			t.Fatal(err)
+		}
+		if err := RecordTaskLoopPref("cert-waiting-ca", true); err != nil {
+			t.Fatal(err)
+		}
+		StopTaskEngine()
+		te := InitTaskEngine("", t.TempDir()+"/app.log")
+		if meta, ok := te.Lookup("cert-issuance"); !ok || meta.LoopOn {
+			t.Fatalf("用户显式停止的签发泵被旧补扫开启行复活: LoopOn=%v ok=%v", meta.LoopOn, ok)
+		}
+	})
+}
+
+// —— nil 句柄 fail-closed（回归形状）——
+
+// Given 数据库句柄已置 nil（关停窗口）。
+// When 调用偏好读/写/回滚公共入口。
+// Then 返回已知错误而非 panic（Gin recovery 之外不得把管理请求打成崩溃）。
+func TestTaskLoopPrefs_nilHandleFailsClosedWithoutPanic(t *testing.T) {
+	StopTaskEngine()
+	setupIsolatedDB(t)
+	handle := db.DB
+	if handle == nil {
+		t.Fatal("前置态：DB 未初始化")
+	}
+	db.SetDB(nil)
+	db.DB = nil
+	t.Cleanup(func() {
+		db.SetDB(handle)
+		db.DB = handle
+	})
+	autobanRequireNoPanic(t, func() {
+		if err := RecordTaskLoopPref(maintenanceRetentionTaskID, true); err == nil {
+			t.Error("nil 句柄写入必须报错（不得静默成功）")
+		}
+		if _, _, err := TaskLoopPreference(maintenanceRetentionTaskID); err == nil {
+			t.Error("nil 句柄读取必须报错（不得静默成功）")
+		}
+		if err := RestoreTaskLoopPref(maintenanceRetentionTaskID, true, false); err == nil {
+			t.Error("nil 句柄回滚必须报错（不得静默成功）")
+		}
+	})
+}
+
+// —— 句柄单次快照守卫（AST 钉测）——
+
+// 偏好公共入口的句柄读取必须单次快照到底：判空与解引用之间二次读包级
+// db.DB，关停窗口（SetDB(nil)+DB=nil）会把两次读取撕开——第二次命中 nil
+// 即对 nil *sql.DB 解引用 panic。守卫按 AST 钉住三个入口内 db.DB/db.GetDB
+// 恰好出现一次（0=守卫失效，>1=二次读包级句柄）。
+func TestGuard_TaskLoopPrefsSingleHandleReadPerEntry(t *testing.T) {
+	parsed, err := parser.ParseFile(token.NewFileSet(), "task_loop_prefs.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := map[string]int{
+		"RecordTaskLoopPref":  0,
+		"TaskLoopPreference":  0,
+		"RestoreTaskLoopPref": 0,
+	}
+	ast.Inspect(parsed, func(n ast.Node) bool {
+		fn, ok := n.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			return true
+		}
+		if _, want := entries[fn.Name.Name]; !want {
+			return true
+		}
+		ast.Inspect(fn.Body, func(m ast.Node) bool {
+			if sel, ok := m.(*ast.SelectorExpr); ok {
+				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "db" && (sel.Sel.Name == "DB" || sel.Sel.Name == "GetDB") {
+					entries[fn.Name.Name]++
+				}
+			}
+			return true
+		})
+		return false
+	})
+	for name, reads := range entries {
+		if reads == 0 {
+			t.Errorf("%s 没有句柄读取——入口被改走其他取句柄形态时须同步本守卫", name)
+		}
+		if reads > 1 {
+			t.Errorf("%s 内 db.DB/db.GetDB 出现 %d 次——判空与解引用之间二次读包级句柄，关停窗口可 nil panic（应单次快照到底）", name, reads)
+		}
 	}
 }
 
@@ -122,7 +405,7 @@ func TestTaskLoopPrefs_concurrentWriteAndRepeatedInitIdempotent(t *testing.T) {
 		}
 	}
 	for range 3 {
-		applyTaskLoopPrefs(te, loadTaskLoopPrefs())
+		applyTaskLoopPrefs(te, loadTaskLoopPrefs(), nil)
 	}
 	var n int
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id=?`, id).Scan(&n); err != nil {
@@ -167,7 +450,7 @@ func TestTaskLoopPrefs_staleRowPurgedAndTimestampUsesConfigWallClock(t *testing.
 	if _, err := db.DB.Exec(`INSERT INTO task_loop_prefs (task_id, enabled, updated_at) VALUES ('removed-task-from-old-version', 1, '2000-01-01 00:00:00')`); err != nil {
 		t.Fatal(err)
 	}
-	applyTaskLoopPrefs(te, loadTaskLoopPrefs())
+	applyTaskLoopPrefs(te, loadTaskLoopPrefs(), nil)
 	var stale int
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='removed-task-from-old-version'`).Scan(&stale); err != nil {
 		t.Fatal(err)

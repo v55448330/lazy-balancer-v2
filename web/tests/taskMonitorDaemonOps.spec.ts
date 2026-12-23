@@ -14,6 +14,16 @@ const opsColumn = section(vue, '<el-table-column :label="t(\'app.settings.taskMo
 const scheduleColumn = section(vue, '<el-table-column :label="t(\'app.settings.taskMonitor.col.schedule\')"', '</el-table-column>')
 const nextColumn = section(vue, '<el-table-column :label="t(\'app.settings.taskMonitor.detail.nextRun\')"', '</el-table-column>')
 
+test('下次执行：带 next_run_at 的常驻行（cert-issuance 泵的下次 CA 可用时间）不被 daemon 门挡掉', () => {
+  // 列表列与详情弹框同门：后端把「下次 CA 可用时间」挂在 cert-issuance（daemon）行的
+  // next_run_at（原 cert-waiting-ca 行的展示随任务并入泵）——旧门 `kind !== 'daemon'`
+  // 会把它恒挡成「—」，用户可见信息因合并丢失。
+  assert.match(vue, /row\.next_run_at && row\.loop_on && row\.role_applicable !== false/, '列表列必须放行带 next_run_at 的常驻行')
+  assert.match(vue, /detailTask\.next_run_at && detailTask\.loop_on && detailTask\.role_applicable !== false/, '详情弹框必须与列表列同门')
+  assert.doesNotMatch(vue, /row\.kind !== 'daemon' && row\.role_applicable/, '列表列旧 daemon 门必须移除（常驻行恒「—」=CA 可用时间不可见）')
+  assert.doesNotMatch(vue, /detailTask\.kind !== 'daemon' && detailTask\.role_applicable/, '详情弹框旧 daemon 门必须移除')
+})
+
 test('常驻行：controllable 派生「重启」按钮，走 control restart', () => {
   assert.match(opsColumn, /row\.controllable/, '重启按钮必须以 controllable 字段为门（引擎元数据派生）')
   assert.match(opsColumn, /onRestart\(row as TaskInfo\)/)
@@ -21,7 +31,7 @@ test('常驻行：controllable 派生「重启」按钮，走 control restart', 
   assert.match(vue, /\{ action: 'restart' \}/)
 })
 
-// 通用调度分支（cert-waiting-ca 之外）：标签以 schedule_stopped_reason 为门、
+// 通用调度分支（cert-scan 等 Periodic 族）：标签以 schedule_stopped_reason 为门、
 // 开关以 isBusinessDrivenTask 为门——两个门互不引用，才能同时表达
 // 「业务驱动停调行=只有标签」与「其余停调行=标签 + 开关」。
 const scheduleBranch = section(scheduleColumn, 'v-else-if="row.kind !== \'oneshot\'"', '</el-tooltip>')
@@ -43,8 +53,11 @@ test('非业务驱动行停调：「已停调」标签与开关并存（开关�
   assert.match(scheduleBranch, /:content="scheduleStoppedTip\(row as TaskInfo\) \|\|/, '停调行的提示指向本页开关恢复')
 })
 
-test('常驻行无下次执行：下次执行列显「—」', () => {
-  assert.match(nextColumn, /row\.kind !== 'daemon'/, '常驻行不展示下次执行时刻')
+test('常驻行下次执行：无 next_run_at 显「—」；带 next_run_at（cert-issuance 泵行）照常展示', () => {
+  // cert-issuance 泵行承载原 cert-waiting-ca 的「下次 CA 可用时间」（并入后
+  // 用户可见信息不丢失）：门不再排除常驻 Kind，只看后端是否下发 next_run_at。
+  assert.doesNotMatch(nextColumn, /row\.kind !== 'daemon'/, '旧 daemon 排除门必须移除（常驻行恒「—」=CA 可用时间不可见）')
+  assert.match(nextColumn, /row\.next_run_at && row\.loop_on && row\.role_applicable !== false/, '门=后端下发时刻 ∧ 调度开 ∧ 角色适用')
   assert.match(nextColumn, /tm-dim/)
   assert.match(nextColumn, /—/)
 })

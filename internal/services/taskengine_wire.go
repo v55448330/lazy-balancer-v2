@@ -1,10 +1,9 @@
 package services
 
 // 任务引擎接线（v2.0 四类型标准）：Kind 决定调度/记录/日志——零 flag。
-// 注册全集 29：定时(6)/常驻(12)/循环(9)/触发(2)——含 taskengine_wire_runtime.go
+// 注册全集 28：定时(6)/常驻(12)/循环(8)/触发(2)——含 taskengine_wire_runtime.go
 // 的运行期常驻族与 registerNotificationTasks 的通知族；以 DescribeAll 输出为准。
-// 触发(1)：仅手动/代码触发
-// 默认调度关闭——入队时唤醒，全部终态自动停。
+// 触发(2)：仅手动/代码触发。
 
 import (
 	"context"
@@ -145,12 +144,12 @@ func daemonLifecycleRun(rc taskengine.RunContext, start, stop func()) error {
 // certJobsActiveFn 测试缝；生产=certJobsActive。
 var certJobsActiveFn = certJobsActive
 
-// rearmCertWaitingCAAfterFailure 失败写窗后唤醒 cert-waiting-ca 补扫的入口
-// （测试缝；生产=经 TaskEngine().RearmLoop 有活唤醒——确有窗口待消费时越过
-// 「已停止」态，hasWork=false 零动作不隐式开启调度）。
+// rearmCertWaitingCAAfterFailure 失败写窗后提示补扫的入口（测试缝；生产=把
+// 补扫标记为待执行——补扫已并入 cert-issuance 泵节拍，确有窗口待消费时下一拍
+// 即补扫；hasWork=false 零动作，不隐式改变调度态）。
 var rearmCertWaitingCAAfterFailure = func(hasWork bool) {
-	if te := TaskEngine(); te != nil {
-		te.RearmLoop("cert-waiting-ca", hasWork)
+	if hasWork {
+		markCertWaitingCARescanRequested()
 	}
 }
 
@@ -493,17 +492,14 @@ func runMaintenanceRetentionRound(ctx context.Context, runtimeLogFile string) er
 
 // runCertScanRound 证书扫描与对账两步合一的单轮执行体。
 //
-// 续期扫描在前（临期入队），随后唤醒 CA 等待补扫（默认调度关闭；仅在确有
-// 在途任务时越过停止态）。两步各自失败留痕（各 Once 内部写摘要行），轮末
-// 汇总：真失败优先落 failed；仅跳过（角色降级/服务未运行/库未就绪）时保留
-// 跳过哨兵，整轮不得记 success。
+// 续期扫描在前（临期入队），随后把 CA 等待补扫标记为待执行（补扫已并入
+// cert-issuance 泵节拍——仅在确有在途任务时标记，泵下一拍即补扫）。
+// 两步各自失败留痕（各 Once 内部写摘要行），轮末汇总：真失败优先落 failed；
+// 仅跳过（角色降级/服务未运行/库未就绪）时保留跳过哨兵，整轮不得记 success。
 func runCertScanRound(ctx context.Context) error {
-	// 长跑期间 StopTaskEngine 可能把全局置 nil；先固定句柄，收尾唤醒不会
-	// nil 解引用。
-	te := TaskEngine()
 	scanErr := CertRenewalScanOnce(ctx)
-	if te != nil {
-		te.RearmLoop("cert-waiting-ca", certJobsActiveFn())
+	if certJobsActiveFn() {
+		markCertWaitingCARescanRequested()
 	}
 	reconcileErr := CertReconcileOnce(ctx)
 
@@ -534,7 +530,7 @@ func runCertScanRound(ctx context.Context) error {
 	return nil
 }
 
-// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 29 任务（本文件 +
+// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 28 任务（本文件 +
 // taskengine_wire_runtime.go 运行期族 6 + 通知装配 6 + 云端任务族）并启动默认循环；实时全集以 DescribeAll 为准。
 // 非幂等——调用方保证单次装配；重复调用前须先
 // StopTaskEngine（否则旧 scheduleLoop goroutine 泄漏、双引擎双写 task_runs）。
@@ -592,11 +588,10 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		normalizeUnregisteredThreatSourceSlots()
 	}
 
-	// ============ 循环（4）============
+	// ============ 循环（3）============
 	// 节标题=节内注册实数（四节同一惯例）；Kind 族口径按类型而非分节：
-	// 全局循环（Periodic）族 8=本节 Periodic 5（crawlerbot-update 属
-	// Scheduled，计入定时族）+定时节的 autoban 1+通知节 2（投递保留/
-	// API Key 临期）。
+	// 全局循环（Periodic）族 8=本节 Periodic 3+定时节的 autoban 1+通知节 1
+	//（API Key 临期）+云端节 3（众包/规则命中统计/授权到期）。
 
 	// 配置漂移看门狗已并入运行态巡检 runtime-config-refresh（2026-12-22 用户裁定任务聚合）：
 	// 每 60s 的漂移检查由它的 30s 节拍每两拍执行一次，子步骤带独立超时。
@@ -638,50 +633,12 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		Run: func(rc taskengine.RunContext) error { return CertManualCheckOnce(rc.Ctx) },
 	})
 
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID: "cert-waiting-ca", Family: "certificates", Name: "CA 等待补扫",
-		Description: "证书任务在途时的兜底补扫：CA 冷却到期重排、滞留 queued 重入队、断链部署重试重建。默认调度关闭——续期扫描入队时自动开启，全部终态自动停止",
-		Category:    "证书", Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
-		IntervalFn: func() time.Duration { return 30 * time.Second },
-		Run: func(rc taskengine.RunContext) error {
-			te := TaskEngine()
-			if !certJobsActiveFn() {
-				// 全部终态——自动关闭调度（回到默认关闭态）。
-				// StopLoop 后复检——首查（T0）到停调度
-				// 之间的入队若经入队侧 StartLoop 先落地，会被本次 StopLoop
-				// 覆盖成「任务活跃但调度已停」死态；复检捕获则重新拉回（复检
-				// 之后的新入队由入队侧 StartLoop 承担，窗口闭合）。
-				if te != nil {
-					te.StopLoop("cert-waiting-ca")
-				}
-				if certJobsActiveFn() {
-					if te != nil {
-						te.RearmLoop("cert-waiting-ca", true) // 确有新活才越过停止态
-					}
-					return nil
-				}
-				TaskLogfContext(rc.Ctx, "cert-waiting-ca", "idle", "证书任务全部终态，自动停止补扫")
-				// 审计项：用户显式开启该任务时，本轮自停会覆盖引擎内存
-				// loopEnabled，但 task_loop_prefs 仍记 enabled=1——重启后按偏好
-				// 复活、下一轮又因无活自停（空转）。自停即把偏好同步写回关闭，
-				// 并留一行说明；证书任务入队会经 RearmLoop(hasWork=true) 越过
-				// 停止态自动唤醒，不损失补扫能力。仅在偏好行确为开启时写
-				// （无记录=默认关闭，不新建行；业务驱动任务不适用本任务）。
-				if prefs := loadTaskLoopPrefs(); prefs["cert-waiting-ca"] {
-					if err := RecordTaskLoopPref("cert-waiting-ca", false); err != nil {
-						TaskLogfWarnContext(rc.Ctx, "cert-waiting-ca", "idle", "写回调度偏好失败（重启后可能空转一轮）：%v", err)
-					} else {
-						TaskLogfContext(rc.Ctx, "cert-waiting-ca", "idle", "已把用户开启的调度偏好同步回关闭：无在途证书任务；有任务入队时自动唤醒")
-					}
-				}
-				return nil
-			}
-			// 三路扫描的读失败上抛（task_runs 失败终态）——此前恒 return nil，
-			// 持续性读故障下证书自动恢复停摆而任务监控全绿。
-			// ctx 传入：本轮窗口内的降级/取消由逐写点门收口（从节点零写）。
-			return CertWaitingCATickOnce(rc.Ctx)
-		},
-	})
+	// CA 等待补扫已并入证书签发泵 cert-issuance（2026-12-22 用户裁定任务聚合）：
+	// 每 30s 的补扫由泵节拍按墙钟间隔执行为子步骤（带独立超时，一次卡住的补扫
+	// 不得饿死派发），唤醒改经 markCertWaitingCARescanRequested 把补扫标记为待
+	// 执行（泵下一拍即补扫）。工作体 CertWaitingCATickOnce 与补扫结论行日志
+	// （tasks/cert-waiting-ca.log）不变；用户裁定已接受失去该任务的独立启停
+	// 开关与逐轮运行历史。见 taskengine_cert_pump.go。
 
 	// ============ 常驻（3）============
 
@@ -704,25 +661,32 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// CAQueueManager.Wake() 提示。停下时按 stopCertIssuanceLifecycle 既有
 	// 语义收尾（StopACME→queue.Stop→PauseAndDrain 有界等待在途执行退出）。
 	// RunsOn=MasterOnly：从节点禁签发——daemon 不在从节点启动（promote 经
-	// SetRole 自动拉起），状态显示实态（从节点=空闲）。
+	// SetRole 自动拉起），状态显示实态（从节点=空闲）。2026-12-22 并入原
+	// cert-waiting-ca（CA 等待补扫）：补扫作为泵节拍体内的子步骤按原 30s 间隔
+	// 执行（墙钟计时），带独立超时；入队/失败写窗的唤醒把补扫标记为待执行。
 	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          "cert-issuance",
 		Family:      "certificates",
 		Name:        "证书签发",
-		Description: "ACME 证书签发队列——含新签发与续签（由证书任务队列调度，活跃任务显示为动态行；仅主节点运行，从节点只读镜像）",
+		Description: "ACME 证书签发队列——含新签发与续签（由证书任务队列调度，活跃任务显示为动态行；仅主节点运行，从节点只读镜像）。并入原「CA 等待补扫」：每 30s 对 CA 冷却到期/滞留/断链部署的证书任务做一次兜底补扫，入队即提示，无活跃任务时零扫描",
 		Category:    "证书",
 		Kind:        taskengine.KindDaemon,
 		RunsOn:      taskengine.RoleMasterOnly,
 		Run: func(rc taskengine.RunContext) error {
 			// 启动经导入屏障门（导入期间延迟，结束后补启动）；stop 恒执行
-			// （deferred）：start 半启动后 panic 也必须清理——已启动的 ACME
+			//（deferred）：start 半启动后 panic 也必须清理——已启动的 ACME
 			// 队列不得残留运行。
 			defer stopCertIssuanceLifecycle()
 			startCertIssuanceLifecycle()
 			// 派发泵归口引擎节拍：唤醒通道由队列管理器单源提供；管理器未装配
-			//（nil）时 WakeCh/DispatchOnce 均安全退化为纯节拍空转。
+			//（nil）时 WakeCh/DispatchOnce 均安全退化为纯节拍空转。每个节拍先
+			// 派发再补扫（certIssuanceRescanStep）——补扫卡住时由其独立超时放行，
+			// 不饿死同节拍/后续节拍的派发（裁定附加约束）。
 			qm := GetCAQueueManager()
-			taskengine.RunTicker(rc.Ctx, 100*time.Millisecond, qm.WakeCh(), qm.DispatchOnce)
+			taskengine.RunTicker(rc.Ctx, 100*time.Millisecond, qm.WakeCh(), func(ctx context.Context) {
+				qm.DispatchOnce(ctx)
+				certIssuanceRescanStep(ctx)
+			})
 			return nil
 		},
 		// 只读投影（CAQueueStatusSnapshot）：有在途执行或待派发任务时镜像
@@ -859,17 +823,19 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// config-watchdog 曾被白名单遗漏致循环任务无「运行」操作）：
 	// 定时/循环/触发均可手动调度；常驻族恒不可（启停即可，启停由调度开关+重启承担）。
 
-	// 默认调度启动（本文件内置清单；运行期族 7 个的默认启动在
+	// 默认调度启动（本文件内置清单；运行期族 6 个的默认启动在
 	// registerRuntimeLifecycleTasks 内同口径执行）：
-	// - 循环共 8 个，本清单默认启动 6 个（cert-waiting-ca 除外——默认关闭，
-	//   证书扫描唤醒；autoban 除外——调度唯一前提=业务启用，见下）
-	// - 常驻共 13 个，本清单启动 6 个（系统启动即运行；关闭调度=启动也不运行；
-	//   其余 7 个运行期常驻在 registerRuntimeLifecycleTasks 启动）
-	// - 定时共 7 个，本清单启动 6 个（threat/crs/ip2region/auto-backup——
+	// - 循环共 8 个：本清单 StartLoop 4 个（maintenance-retention/cert-scan/
+	//   cert-manual-poll/notification-apikey-expiry）；autoban 由业务开关对齐
+	//   启停；crowd-telemetry-report/rule-stats-report/license-expiry-check（强制
+	//   安全任务，Community 亦运行）由授权/业务驱动对齐拉起，不在本清单
+	// - 常驻共 12 个，本清单启动 6 个（系统启动即运行；关闭调度=启动也不运行；
+	//   其余 6 个运行期常驻在 registerRuntimeLifecycleTasks 启动）
+	// - 定时共 6 个，本清单启动 4 个（security-library-update/auto-backup——
 	//   EnabledFn/NextSlotFn 内含开关判断；notification-daily-report；
 	//   notification-node-stats-report——RunsOn=SlaveOnly，主节点由角色门拦停，
-	//   从节点必须默认开启上报；crawlerbot-update 不在本清单，调度由
-	//   SyncBusinessTaskDrivers 按业务开关对齐）
+	//   从节点必须默认开启上报；rule-pack-update/cloud-backup 不在本清单——
+	//   前者由授权∩逐源自动更新开关对齐，后者由业务开关对齐）
 	// 默认启动前先读偏好——显式停止的 daemon 必须在任何
 	// StartLoop 副作用（启动记录/首轮执行）之前跳过；否则先启动再 StopLoop
 	// 会留下假启动记录并可能实际跑一轮。
@@ -877,7 +843,9 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// 任务即服务：通知出站发送闸门注入调度器真实运行态（engine.IsRunning），
 	// 停止连接任务=发送直接失败；notify 不反向依赖 services，经探针倒置。
 	notify.SetTaskRunningProbe(te.IsRunning)
-	taskLoopPrefs := loadTaskLoopPrefs()
+	// 迁移失败的旧 ID 交给 applyTaskLoopPrefs：残留清理跳过（旧行保留到下次
+	// 装配重试迁移——迁移写失败+旧行被删=用户显式选择永久丢失）。
+	taskLoopPrefs, prefMigrationFailedOld := loadTaskLoopPrefsWithMigrationFailures()
 	// 装配期服务屏障：部署面常驻任务（cert-issuance）的 Run 体起步即真实接管
 	// 服务（cert-issuance → StartACME → CA 队列/证书部署重试 → Caddy /load），
 	// 而本循环先于 startup:config-load（规则库载入 → 证书物化 → Caddy
@@ -937,7 +905,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// 同样先于偏好套用注册并消费同一份偏好快照。
 	registerAppUpgradeTask(te)
 	registerLazySoftTasks(te, taskLoopPrefs)
-	applyTaskLoopPrefs(te, taskLoopPrefs)
+	applyTaskLoopPrefs(te, taskLoopPrefs, prefMigrationFailedOld)
 	// 授权任务先按有效特性对齐；业务驱动任务随后按自己的开关对齐，
 	// 因此云备份/众包不会因 Pro 激活被隐式开启。
 	SyncEntitlementTaskDrivers()
@@ -1063,7 +1031,9 @@ var businessDriverSyncPending atomic.Bool
 // 次遍历必然是完整的，其结论对整个驱动集成立。
 var businessDriverSyncMu sync.Mutex
 
-// SyncBusinessTaskDrivers 按当前 DB 实态统一对齐七个业务驱动任务调度。
+// SyncBusinessTaskDrivers 按当前 DB 实态统一对齐业务驱动任务调度
+// （businessTaskDrivers 清单 8 行：四个规则/情报库各一行折算到同一合并任务 +
+// auto-backup/autoban/crowd-telemetry-report/cloud-backup——去重后五个任务）。
 // 启动装配、配置导入、无待重试时的周期对账与 Promote 共用，避免只恢复其中
 // 一族。读失败（known=false）的任务保持现有调度态并登记重试：tick 侧
 // EnabledFn 本身 fail-closed（本轮不跑、下轮重新求值），无需在对齐层
@@ -1158,7 +1128,8 @@ func syncTaskLoop(id string, enabled bool) {
 
 // applyPromoteTaskSideEffects 升主后的任务面收尾单源（集群 Promote 与角色
 // 对账的升主分支共用）：
-//   - 按库实态统一对齐六个业务驱动任务的调度（开启启用、关闭停止）；
+//   - 按库实态统一对齐业务驱动任务的调度（开启启用、关闭停止；清单 8 行
+//     去重后五个任务，见 SyncBusinessTaskDrivers 注释）；
 //   - 补重装四个规则库首槽：从节点期间规则库更新任务由角色门停跑，版本行
 //     可能残留「auto_update 开、next_update 空」形态——不重装则 NextSlotFn
 //     永不到期，升主节点静默停更，只能靠重启恢复。
@@ -1169,15 +1140,12 @@ func applyPromoteTaskSideEffects() {
 	RearmSecurityLibrarySlots()
 }
 
-// WakeCertWaitingCAForEnqueuedJob 已知任务入队成功时的唤醒。
+// WakeCertWaitingCAForEnqueuedJob 已知任务入队成功时的唤醒（补扫已并入
+// cert-issuance 泵节拍——这里把补扫标记为待执行，泵下一拍即补扫）。
 // 不重查 certJobsActive：队列可能在本调用前已快速失败并把状态置 failed，
 // 但「入队成功」本身即真实工作——重查会把刚入队的工作误判为无活而漏唤醒。
 func WakeCertWaitingCAForEnqueuedJob() {
-	te := TaskEngine()
-	if te == nil {
-		return
-	}
-	te.RearmLoop("cert-waiting-ca", true)
+	markCertWaitingCARescanRequested()
 }
 
 // CertJobsActive 是 certJobsActive 的导出入口（导入恢复链唤醒判据消费）：
@@ -1212,7 +1180,7 @@ func clusterSyncStatusMirror() string {
 // 先固定引擎句柄再读角色——StopTaskEngine 在
 // engine.Stop() 的 drain 超时后置全局 taskEngine=nil，daemon goroutine 若在
 // 超时后首次进入 Run，裸读全局会 nil 解引用 panic（同族 cert-scan /
-// cert-waiting-ca 已按 固定句柄）。句柄为空=引擎已停机/换代
+// cert-issuance 泵工作体已按 固定句柄）。句柄为空=引擎已停机/换代
 // 直接退出，不得把「无引擎」误判成从节点去拉起同步生命周期。
 func clusterSyncDaemonRun(rc taskengine.RunContext) error {
 	te := TaskEngine()

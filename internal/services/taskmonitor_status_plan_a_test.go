@@ -53,47 +53,36 @@ func TestCollectSystemTasks_statusColumnExecutionOnly(t *testing.T) {
 	}
 }
 
-// cert-waiting-ca（Periodic）不再以业务活跃数生成 StatusMirror；空库由执行实态得 idle。
-func TestCertWaitingCAStatus_usesExecutionStateWhenNoActiveJobs(t *testing.T) {
+// cert-issuance 的状态列=执行实态/队列镜像（CA 等待补扫并入泵后证书域只剩这一行）：
+// 空队列时镜像为空串（回落执行实态），不得把业务活跃数恒置为 running。
+func TestCertIssuanceStatus_usesExecutionStateAndQueueMirror(t *testing.T) {
 	te := newWireTestEngine(t)
-	meta, ok := te.Lookup("cert-waiting-ca")
+	meta, ok := te.Lookup("cert-issuance")
 	if !ok {
-		t.Fatal("cert-waiting-ca 未注册")
+		t.Fatal("cert-issuance 未注册")
 	}
 	if meta.StatusMirror != "" {
-		t.Fatalf("cert-waiting-ca 不得携带业务 StatusMirror，got %q", meta.StatusMirror)
+		t.Fatalf("空队列时 cert-issuance 镜像应为空串（回落执行实态），got %q", meta.StatusMirror)
 	}
-	ti := findTaskInfo(t, collectEngineFamilies(te), "cert-waiting-ca")
-	if ti.Status != TaskStatusIdle {
-		t.Fatalf("空库无活跃任务应为 idle，got %s", ti.Status)
+	ti := findTaskInfo(t, collectEngineFamilies(te), "cert-issuance")
+	if ti.Status != TaskStatusRunning {
+		t.Fatalf("泵常驻运行中应为 running，got %s", ti.Status)
 	}
 }
 
 func TestCertTasksStatus_businessActivityDoesNotOverrideStoppedExecution(t *testing.T) {
-	// Given：有活跃 cert_jobs，但两个证书任务的调度均已停止。
+	// Given：有活跃 cert_jobs，但证书签发泵（含并入的补扫子步骤）调度已停止。
 	te := newWireTestEngine(t)
 	if _, err := db.DB.Exec(`INSERT INTO cert_jobs (rule_id, domain, status) VALUES ('r1','a.test','pending')`); err != nil {
 		t.Fatal(err)
 	}
-	te.StopLoop("cert-waiting-ca")
 	te.StopLoop("cert-issuance")
 	waitForCond(t, 2*time.Second, func() bool { return !te.IsRunning("cert-issuance") })
 
 	// When/Then：状态列只承载执行实态，不得被业务活跃镜像覆盖为 running。
-	seen := map[string]bool{}
-	for _, ti := range collectEngineFamilies(te) {
-		if ti.ID != "cert-issuance" && ti.ID != "cert-waiting-ca" {
-			continue
-		}
-		seen[ti.ID] = true
-		if ti.Status != TaskStatusIdle {
-			t.Errorf("%s 调度已停但 status=%q，want idle（业务活跃≠任务执行中）", ti.ID, ti.Status)
-		}
-	}
-	for _, id := range []string{"cert-issuance", "cert-waiting-ca"} {
-		if !seen[id] {
-			t.Errorf("任务视图缺少 %s 行", id)
-		}
+	ti := findTaskInfo(t, collectEngineFamilies(te), "cert-issuance")
+	if ti.Status != TaskStatusIdle {
+		t.Errorf("cert-issuance 调度已停但 status=%q，want idle（业务活跃≠任务执行中）", ti.Status)
 	}
 }
 

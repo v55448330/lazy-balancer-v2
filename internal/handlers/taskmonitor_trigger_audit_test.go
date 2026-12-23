@@ -5,7 +5,7 @@ package handlers
 // 现状（以 taskTriggerSelfAuditIDs 为唯一清单）：16 个可触发族中 6 族自记
 // （threat/crs/ip2region/crawlerbot-update/auto-backup/startup:config-load），
 // 其余 10 族任务体零审计（config-watchdog/maintenance-retention/cert-scan/
-// cert-manual-poll/cert-waiting-ca/autoban/notification-daily-report/
+// cert-manual-poll/autoban/notification-daily-report/
 // notification-apikey-expiry/（投递保留清理已并入 maintenance-retention）/
 // notification-node-stats-report）。自动执行有审计
 // （自记族）而手动（更高特权）反而无痕的倒挂随 trigger 路由整族豁免固化。

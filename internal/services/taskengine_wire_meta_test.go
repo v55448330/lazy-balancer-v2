@@ -157,30 +157,32 @@ func TestTaskEngineWire_SecurityLibrariesFirstSlotArmed(t *testing.T) {
 }
 
 // Given 存在 failed 证书任务（统一失败语义后的现役形态）且退避窗口仍在未来。
-// When 读取 Descriptor 与任务视图。
-// Then Periodic 不携带 NextSlotFn；视图层仍解析最近 CA 可用时间。
+// When 读取 Descriptor 与任务视图（CA 等待补扫并入 cert-issuance 泵后，
+// 「下次 CA 可用时间」展示随行挂在 cert-issuance 上）。
+// Then 常驻 Descriptor 不携带 Scheduled 专用 NextSlotFn；视图层仍解析最近
+// CA 可用时间到 cert-issuance 行。
 func TestTaskEngineWire_CertWaitingCANextSlotResolves(t *testing.T) {
 	te := newWireTestEngine(t)
 	future := time.Now().UTC().Add(2 * time.Hour).Format(crsTimeLayout)
 	if _, err := db.DB.Exec(`INSERT INTO cert_jobs (rule_id, domain, status, ca_available_after) VALUES ('r1','a.example.com','failed',?)`, future); err != nil {
 		t.Fatal(err)
 	}
-	meta, ok := te.Lookup("cert-waiting-ca")
+	meta, ok := te.Lookup("cert-issuance")
 	if !ok {
-		t.Fatal("cert-waiting-ca 未注册")
+		t.Fatal("cert-issuance 未注册")
 	}
-	if meta.Kind != taskengine.KindPeriodic || meta.NextSlot != "" {
-		t.Fatalf("Periodic 不得携带 Scheduled 专用 NextSlotFn/NextSlot: kind=%s next=%q", meta.Kind, meta.NextSlot)
+	if meta.Kind != taskengine.KindDaemon || meta.NextSlot != "" {
+		t.Fatalf("常驻不得携带 Scheduled 专用 NextSlotFn/NextSlot: kind=%s next=%q", meta.Kind, meta.NextSlot)
 	}
 	for _, ti := range collectEngineFamilies(te) {
-		if ti.ID == "cert-waiting-ca" {
+		if ti.ID == "cert-issuance" {
 			if ti.NextRunAt == "" {
-				t.Fatal("failed 行携带未到期窗口时视图 NextRunAt 应非空（最近 CA 可用时间）")
+				t.Fatal("failed 行携带未到期窗口时视图 NextRunAt 应非空（最近 CA 可用时间，挂在 cert-issuance 行）")
 			}
 			return
 		}
 	}
-	t.Fatal("cert-waiting-ca 未注册")
+	t.Fatal("cert-issuance 未注册")
 }
 
 // Given 引擎完成全量注册（2026-10-03 裁定后）。
@@ -256,7 +258,7 @@ func TestTaskEngineWire_PeriodicIntervalAndScheduledSlotPresent(t *testing.T) {
 		"maintenance-retention":      86400,
 		"notification-apikey-expiry": 86400,
 		"cert-scan":                  21600, "cert-manual-poll": 600,
-		"cert-waiting-ca": 30, "autoban": 60,
+		"autoban": 60,
 		// 云端任务族（专业版）：版本检查 6h，众包上报 10min，规则命中统计与授权到期
 		// 每天一次；云备份与托管内容更新 rule-pack-update 是定时任务（按计划到点排程），
 		// 不在本表。
@@ -338,7 +340,7 @@ func TestTaskEngineWire_canTriggerDerivedFromKind(t *testing.T) {
 
 // StopTaskEngine 先 engine.Stop()（drain 超时即放弃等待）再置全局
 // taskEngine=nil；daemon goroutine 若在超时后首次进入 Run，裸读 taskEngine
-// 会 nil 解引用 panic。同族 cert-scan / cert-waiting-ca 已固定句柄
+// 会 nil 解引用 panic。同族 cert-scan / cert-issuance 泵已固定句柄
 // 本处为第三处。
 func TestClusterSyncDaemonRun_nilEngineReturnsWithoutPanic(t *testing.T) {
 	old := TaskEngine()

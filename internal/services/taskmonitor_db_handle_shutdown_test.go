@@ -7,7 +7,8 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// 任务监控视图的裸库读取（cert-job 行 / cert-waiting-ca 下次可用时间）在
+// 任务监控视图的裸库读取（cert-job 行 / cert-issuance 行的下次 CA 可用时间——
+// 原 cert-waiting-ca 展示查询随任务并入泵后挂在其行上）在
 // 关停窗口内必须 fail-visible 而非 panic：db.Close 的 SetDB(nil)+DB=nil
 // 落在「判空」与「解引用」之间时，旧实现二次读包级 db.DB 会把 nil *sql.DB
 // 当接收者解引用——/system/tasks 轮询与后台采集都会被整进程退出。
@@ -69,9 +70,9 @@ func TestCollectEngineFamilies_shutdownBeforeWaitingCAQueryDoesNotPanic(t *testi
 	var rows []TaskInfo
 	autobanRequireNoPanic(t, func() { rows = collectEngineFamilies(te) })
 	if !called {
-		t.Fatal("cert-waiting-ca query interleaving was not exercised")
+		t.Fatal("waiting-ca query interleaving was not exercised")
 	}
-	ti := findTaskInfo(t, rows, "cert-waiting-ca")
+	ti := findTaskInfo(t, rows, "cert-issuance")
 	if ti.NextRunAt != "" {
 		t.Fatalf("关闭句柄的查询失败不得给出下次可用时间, got %q", ti.NextRunAt)
 	}

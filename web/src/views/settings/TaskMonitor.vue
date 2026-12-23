@@ -164,15 +164,10 @@
                  方案 A（2026-10-12）：开关只看 loop_on（TaskMeta.Enabled 字段已删除）——
                  业务关时调度态由业务页开关停调度承载（business_driven 行开关只读），
                  状态列不再用 disabled 表达 -->
-            <!-- cert-waiting-ca 默认调度关闭、续期扫描入队
-                 唤醒——开关上加 tooltip 说明自动唤醒语义（页内既有 tooltip 范式） -->
             <!-- 角色不适用（从节点上的 master-only 族）：调度开关在本节点
                  不可用——显性标注原因，避免把「永不投递」误读为开关故障 -->
             <el-tooltip v-if="roleScopeOf(row as TaskInfo) !== 'any'" :content="roleScopeTip(row as TaskInfo)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <StatusTag tone="info">{{ roleScopeTag(row as TaskInfo) }}</StatusTag>
-            </el-tooltip>
-            <el-tooltip v-else-if="row.id === 'cert-waiting-ca'" :content="scheduleStoppedTip(row as TaskInfo) || t('app.settings.taskMonitor.schedule.certWakeHint')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
-              <el-switch :model-value="!!row.loop_on" :disabled="!canOperate" @change="(v: string | number | boolean) => onToggle(row as TaskInfo, !!v)" />
             </el-tooltip>
             <el-tooltip v-else-if="row.kind !== 'oneshot'" :content="scheduleStoppedTip(row as TaskInfo) || (isBusinessDrivenTask(row as TaskInfo) ? t('app.settings.taskMonitor.schedule.businessDriven') : t('app.settings.taskMonitor.schedule.toggle'))" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <!-- 引擎自行停调（连续失败未推进排程槽）与用户主动停止必须可区分：
@@ -210,7 +205,10 @@
         </el-table-column>
         <el-table-column :label="t('app.settings.taskMonitor.detail.nextRun')" class-name="is-time" width="180">
           <template #default="{ row }">
-            <span v-if="row.next_run_at && row.loop_on && row.kind !== 'daemon' && row.role_applicable !== false">{{ row.next_run_at }}</span>
+            <!-- 带后端下发 next_run_at 的常驻行同样展示（cert-issuance 泵行承载
+                 原 cert-waiting-ca 的「下次 CA 可用时间」——并入后用户可见信息
+                 不丢失；无 next_run_at 的常驻行仍显「—」） -->
+            <span v-if="row.next_run_at && row.loop_on && row.role_applicable !== false">{{ row.next_run_at }}</span>
             <span v-else class="tm-dim">—</span>
           </template>
         </el-table-column>
@@ -294,12 +292,17 @@
           <el-descriptions-item v-if="detailTask.schedule_stopped_reason" :label="t('app.settings.taskMonitor.detail.stopReason')">
             <span class="tm-bad">{{ scheduleStoppedTip(detailTask) }}</span>
           </el-descriptions-item>
-          <!-- 与列表「下次执行」列同门（loop_on 且非常驻且角色适用）——停用
-               任务的排程槽是陈旧预约值，详情无条件显示会与列表「—」口径分叉 -->
-          <el-descriptions-item :label="t('app.settings.taskMonitor.detail.nextRun')">{{ (detailTask.next_run_at && detailTask.loop_on && detailTask.kind !== 'daemon' && detailTask.role_applicable !== false) ? detailTask.next_run_at : '—' }}</el-descriptions-item>
+          <!-- 与列表「下次执行」列同门（loop_on 且角色适用；带后端下发
+               next_run_at 的常驻行同显）——停用任务的排程槽是陈旧预约值，详情
+               无条件显示会与列表「—」口径分叉 -->
+          <el-descriptions-item :label="t('app.settings.taskMonitor.detail.nextRun')">{{ (detailTask.next_run_at && detailTask.loop_on && detailTask.role_applicable !== false) ? detailTask.next_run_at : '—' }}</el-descriptions-item>
           <el-descriptions-item :label="t('app.settings.taskMonitor.detail.runs24h')">
             <span class="tm-ok">{{ detailTask.success_24h }}</span> / <span :class="{ 'tm-bad': detailTask.fail_24h > 0 }">{{ detailTask.fail_24h }}</span>
           </el-descriptions-item>
+          <!-- 业务摘要（业务事实位）：专业版任务族的版本/最近上报/最近备份/
+               授权状态/最近统计在详情弹框展示——状态列词表=执行三态，业务串
+               不进状态列（2026-10-22 通用任务视图裁定不变）。 -->
+          <el-descriptions-item v-if="detailBusinessText" :label="t('app.settings.taskMonitor.detail.businessSummary')">{{ detailBusinessText }}</el-descriptions-item>
           <el-descriptions-item v-if="detailTask.kind === 'daemon'" :label="t('app.settings.taskMonitor.detail.startedAt')">{{ fmtTime(detailTask.started_at) || '—' }}</el-descriptions-item>
           <el-descriptions-item v-if="detailTask.last_run" :label="t('app.settings.taskMonitor.detail.startTime')">{{ fmtTime(detailTask.last_run.started_at) || '—' }}</el-descriptions-item>
           <el-descriptions-item v-if="detailTask.last_run" :label="t('app.settings.taskMonitor.detail.finishedAt')">{{ detailTask.status === 'running' ? t('app.settings.taskMonitor.status.inProgress') : fmtTime(detailTask.last_run.finished_at) || '—' }}</el-descriptions-item>
@@ -437,7 +440,11 @@ interface TaskInfo {
   role_applicable?: boolean // 本节点角色是否允许该任务运行（false=仅另一角色节点运行；方向由本节点角色补全——utils/taskRole）
   retry_cooldown_seconds?: number | null // 证书行剩余重试冷却（秒，0=可运行；null=永久不可重试；其它行为 0）
   cert_job_ca_cooldown_active?: boolean // 后端判定：行处于 CA 退避窗口（区别于仅通用冷却——后者触发放行）
+  business_detail?: TaskBusinessDetail // 业务摘要（详情弹框业务摘要项；空=当前无业务事实）
 }
+// 业务摘要（业务事实位——状态列只承载执行三态）：后端只下发稳定键 + 参数，
+// 文案在本组件词条（zh/en 成对）；键=后端稳定码后缀（app.settings.taskMonitor.business.<后缀>）。
+interface TaskBusinessDetail { key: string; args?: Record<string, string> }
 interface RunRecord {
   id: number; task_id: string; family: string; trigger: string; operator?: string; status: string
   started_at: string; finished_at: string; duration_ms: number
@@ -694,6 +701,34 @@ const fetchCertQueue = async (signal?: AbortSignal): Promise<CertQueueRead> => {
 // 表见 internal/services/taskmonitor.go 的 taskDisplayKeys）——码去前缀即
 // common.app.taskNames/taskDesc 的词条后缀。动态命名行（cert-job:<id>，
 // name_key 为空）保留原文，其中"ACME 签发"前缀经词条翻译。
+
+// 业务摘要稳定码词表：后端只下发稳定键 + 参数；未知码不渲染（后端键名漂移
+// 不得把原始键串当业务事实展示，fail-visible warn 同任务名稳定码口径）。
+const taskBusinessDetailKeys: Record<string, true> = {
+  rulePackVersion: true,
+  crowdTelemetryLastReport: true,
+  cloudBackupLastRun: true,
+  licenseUpdateExpired: true,
+  licenseUpdateServiceUntil: true,
+  licensePerpetual: true,
+  licenseExpiresAt: true,
+  ruleStatsLatest: true,
+}
+// 备份结果值（success/failed）单独键化——结果词不能随参数原文直出；未知值回显原文。
+const backupResultKeys: Record<string, true> = { success: true, failed: true }
+
+const businessDetailText = (detail?: TaskBusinessDetail): string => {
+  if (!detail) return ''
+  if (!(hasOwn(taskBusinessDetailKeys, detail.key) ? taskBusinessDetailKeys[detail.key] : false)) {
+    console.warn(`[task] business_detail 不是稳定码：${detail.key}`)
+    return ''
+  }
+  const args: Record<string, unknown> = { ...(detail.args ?? {}) }
+  if (detail.key === 'cloudBackupLastRun' && typeof args.result === 'string' && (hasOwn(backupResultKeys, args.result) ? backupResultKeys[args.result] : false)) {
+    args.result = t(`app.settings.taskMonitor.business.backupResult.${args.result}`)
+  }
+  return t(`app.settings.taskMonitor.business.${detail.key}`, args)
+}
 
 /** 任务稳定码 → 词条后缀；非稳定码返回 null（fail-visible 由调用处 warn）。 */
 const taskKeySuffix = (nameKey?: string): string | null => {
@@ -996,6 +1031,8 @@ const detailTask = computed<TaskInfo | null>(() => {
   return tasks.value.find(t => t.id === id) ?? detailSeed.value
 })
 const history = ref<RunRecord[]>([])
+// 详情弹框业务摘要文本（业务事实位，键化渲染；无摘要/未知码=空串不渲染条目）。
+const detailBusinessText = computed(() => businessDetailText(detailTask.value?.business_detail))
 const detailIcon = computed(() => (detailTask.value?.category === '证书' ? Lock : detailTask.value?.category === '备份' ? Box : Monitor))
 const detailTone = computed((): 'primary' | 'success' | 'warning' | 'danger' | undefined => {
   const st = detailTask.value?.status

@@ -27,7 +27,6 @@ func wireSecurityLibraryFamilies() {
 	registerSecurityLibraryFamilies([]securityLibraryFamily{
 		{
 			id:           "threat",
-			name:         "威胁情报库",
 			enabled:      ThreatAutoUpdateEnabled,
 			enabledState: func() (bool, bool) { return globalTaskAutoUpdateState("threat") },
 			nextSlot:     func() time.Time { return parseUTCSlot(earliestThreatNextUpdate()) },
@@ -65,7 +64,6 @@ func wireSecurityLibraryFamilies() {
 		},
 		{
 			id:           "crs",
-			name:         "CRS 规则库",
 			enabled:      func() bool { return versionTableAutoUpdateEnabled("security_crs_version") },
 			enabledState: func() (bool, bool) { return versionTableAutoUpdateState("security_crs_version") },
 			nextSlot:     func() time.Time { return parseUTCSlot(versionTableNextUpdate("security_crs_version")) },
@@ -75,7 +73,6 @@ func wireSecurityLibraryFamilies() {
 		},
 		{
 			id:           "ip2region",
-			name:         "IP2Region 地理库",
 			enabled:      func() bool { return versionTableAutoUpdateEnabled("security_ip2region_version") },
 			enabledState: func() (bool, bool) { return versionTableAutoUpdateState("security_ip2region_version") },
 			nextSlot:     func() time.Time { return parseUTCSlot(versionTableNextUpdate("security_ip2region_version")) },
@@ -85,7 +82,6 @@ func wireSecurityLibraryFamilies() {
 		},
 		{
 			id:           "crawlerbot-update",
-			name:         "爬虫地址库",
 			enabled:      CrawlerAutoUpdateEnabled,
 			enabledState: func() (bool, bool) { return globalTaskAutoUpdateState("crawler") },
 			nextSlot:     func() time.Time { return parseUTCSlot(earliestCrawlerNextUpdate()) },

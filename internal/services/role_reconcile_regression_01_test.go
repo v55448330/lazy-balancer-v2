@@ -138,7 +138,7 @@ func TestReconcileTaskEngineRole_demoteAppliesSideEffects(t *testing.T) {
 	}
 	// 用户停止态在引擎内存的投影：把偏好应用到引擎（等价启动时 applyTaskLoopPrefs
 	// 已把「显式停止」落到 loopEnabled=false），随后对账才走 demote 分支。
-	applyTaskLoopPrefs(te, loadTaskLoopPrefs())
+	applyTaskLoopPrefs(te, loadTaskLoopPrefs(), nil)
 	waitForCond(t, 2*time.Second, func() bool {
 		for _, meta := range te.DescribeAll() {
 			if meta.ID == "cluster-sync" && !meta.Running && !meta.LoopOn {

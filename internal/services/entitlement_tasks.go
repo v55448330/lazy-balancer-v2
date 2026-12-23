@@ -150,6 +150,11 @@ func withEntitlementTaskAdmission(id string, run func(taskengine.RunContext) err
 				TaskLogfContext(rc.Ctx, id, "admission", "离线授权节点不与云端通信，本轮跳过")
 			case errors.Is(err, ErrCloudServicesDisabled):
 				TaskLogfContext(rc.Ctx, id, "admission", "云服务已关闭，任务已停止")
+			case errors.Is(err, ErrLazySoftContentFrozen):
+				// 内容冻结（永久授权的更新服务已到期）不是「能力未获授权」：与
+				// 手动触发/toggle 的 license.contentUpdateExpired 同一事实口径，
+				// 跳过原因必须指向更新服务期而非授权能力。
+				TaskLogfContext(rc.Ctx, id, "admission", "内容更新服务已到期，本轮跳过")
 			default:
 				TaskLogfContext(rc.Ctx, id, "admission", "当前授权不包含该任务所需能力，本轮跳过")
 			}

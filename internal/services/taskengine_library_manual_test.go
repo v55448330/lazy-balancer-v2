@@ -60,7 +60,7 @@ func TestSecurityLibraryRun_convergenceGateAppliesToAutoRunsOnly(t *testing.T) {
 	//（= 执行了却没推进）。
 	original := securityLibraryFamilies
 	family := securityLibraryFamily{
-		id: "crs", name: "CRS 规则库",
+		id:           "crs",
 		enabled:      func() bool { return true },
 		enabledState: func() (bool, bool) { return true, true },
 		nextSlot:     func() time.Time { return t0.Add(-time.Hour) },

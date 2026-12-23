@@ -162,7 +162,6 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 		"autoban":                            "安全防护",
 		"cert-scan":                          "证书",
 		"cert-manual-poll":                   "证书",
-		"cert-waiting-ca":                    "证书",
 		"cert-issuance":                      "证书",
 		"auto-backup":                        "备份",
 		"cluster-sync":                       "集群",

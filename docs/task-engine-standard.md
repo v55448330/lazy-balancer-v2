@@ -16,7 +16,7 @@
 | 何时执行（节拍/槽/间隔） | ✅ `RunTicker` / `IntervalFn` / `NextSlotFn` | ❌ 不得自建 ticker |
 | 启停/取消/角色翻转/导入屏障/单飞 | ✅ StartLoop/StopLoop/Cancel/SetRole | ❌ 不得自起常驻 goroutine |
 | 运行历史、日志滚动、`[start]/[done]` | ✅ | 只经 `TaskLogf`/`TeeTaskLog` 写业务行 |
-| 状态镜像（running/pending/next） | ✅ `StatusFn` | 提供纯只读投影 |
+| 状态镜像（执行态词表：idle/running/failed，空=回落实态；业务事实不走镜像，走任务监控 `business_detail` 稳定键+参数） | ✅ `StatusFn` | 提供纯只读投影 |
 | 业务判定、准入闸门、外部 API、业务写入 | ❌ | ✅ |
 
 ### 0.2 唯一许可的四种执行形态
@@ -158,7 +158,7 @@ type Descriptor struct {
 
 已删除：`SilentProbes`/`RecordFailuresOnly`/`SignalledWork`/`AsKind`/`Cadence`/`Singleton`——Kind 单独决定全部行为；`ToggleFn`/`ToggleName`（2026-10-11）——v2.0 调度开关统一（StartLoop/StopLoop）后声明族零消费退役，TaskMeta/TaskInfo 的 `toggleable`/`toggle_name` 序列化字段一并删除；`ManualRun`（勘误）——手动触发能力由 Kind 派生（DescribeAll `CanTrigger`），声明字段无消费；`TaskMeta.Enabled`（任务监控只认 `loop_on`，`Lookup/DescribeAll` 不再求值 `EnabledFn`）——`Descriptor.EnabledFn` 仍保留为 Scheduled/Periodic 调度门。
 
-## 2. 任务清单（29 注册任务；实时全集以 `DescribeAll` 为准）
+## 2. 任务清单（28 注册任务；实时全集以 `DescribeAll` 为准）
 
 ### 定时（6）——排程槽驱动，Run 纯业务
 
@@ -187,7 +187,7 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 |---|---|---|
 | security-events-ingestion | `runIngestionLoop(ctx)`（形态② 自管理循环，内部 2s ticker） | 尾读 coraza 审计日志 |
 | cloud-agent | `runCloudAgentLoop(ctx)`（形态② 自管理阻塞循环：资格满足时运行专业版注入的出向长连接）——scope-exempt: daemon-run-body-loop | 专业版云端集中纳管：逐节点确认开启后经同一代理 enroll/心跳/执行云端指令并回执；**RunsOn=RoleAny**。`SyncCloudAgentTaskDriver` 以有效授权、opt-in、凭据和 agent 装配为调度前提；未满足即真实 `StopLoop`，显式用户停止优先，运行中失权/关闭即取消连接 |
-| cert-issuance | daemonLifecycleRun（真实 StartACME/StopACME 挂钩——B 完全标准化）+ `RunTicker(100ms, WakeCh, DispatchOnce)` 派发泵 | CAQueueManager+证书 worker（引擎 daemon 即生命周期所有者）——**RunsOn=MasterOnly** |
+| cert-issuance | daemonLifecycleRun（真实 StartACME/StopACME 挂钩——B 完全标准化）+ `RunTicker(100ms, WakeCh, DispatchOnce)` 派发泵 + 补扫子步骤（每 30s 一次、异步收尾不阻塞节拍；2026-12-22 并入原 cert-waiting-ca，见 §3） | CAQueueManager+证书 worker + CA 冷却/滞留/断链补扫（引擎 daemon 即生命周期所有者）——**RunsOn=MasterOnly** |
 | cluster-sync | Run 体按角色分流：从节点=daemonLifecycleRun（真实 SyncService.Start/Stop 挂钩，Halted/Resume 内部状态机保留）；主节点=masterSyncServingLifecycleRun（服务面巡检：节点在线/版本滞后，`masterSyncServingLoop` 内部 ticker） | **RunsOn=RoleAny + RestartOnRoleFlip**（2026-10-03 裁定：两角色同启停语义，角色翻转换代重启使 Run 分支与角色同步切换；原「RunsOn=SlaveOnly」口径已随主节点巡检引入过期） |
 | metrics-collector | `RunTicker(cfg.MetricsInterval)`（bootstrap 立即首轮） | Caddy admin `/metrics` 抓取与仪表盘聚合 |
 | threat-rollup-warmer | `RunTicker(60s)`（启动即首轮） | 威胁大屏分钟级 rollup 预固化（就绪后请求路径不再懒固化） |
@@ -221,13 +221,12 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 且状态列呈现 `failed`（修复前恒 `idle`「空闲」，采集/签发静默停摆无信号）；
 显式停止调度后回 `idle`。
 
-### 循环（9）——固定间隔，每轮独立执行+记录
+### 循环（8）——固定间隔，每轮独立执行+记录
 
 | 任务 | 间隔 |
 |---|---|
-| cert-scan | 6h（续期扫描入队时唤醒 cert-waiting-ca；同轮执行状态对账） |
+| cert-scan | 6h（续期扫描入队时把 CA 补扫标记为待执行——补扫已并入 cert-issuance 泵节拍，见 §3；同轮执行状态对账） |
 | cert-manual-poll | 10min |
-| cert-waiting-ca | 30s（**默认调度关闭**——见 §3） |
 | maintenance-retention | 24h（六步一轮：日志轮转清理、审计与 90 天任务历史保留、安全事件保留、指标历史（含 L4 与日聚合）、孤儿规则指标、通知投递记录保留（原独立任务 notification-delivery-retention 并入，仅主节点执行）；单步失败留痕后继续其余步骤，轮末汇总失败步骤；RunsOn=RoleAny） |
 | notification-apikey-expiry | 24h（扫描 7 天内到期的启用 API 密钥，发布 apikey.expiry_warning 临期预警） |
 | autoban | 60s（调度唯一前提=业务启用：PUT 保存联动启停+启动按库实态对齐，Descriptor 无 EnabledFn；观察模式默认开） |
@@ -264,32 +263,45 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 | startup:config-load | 引擎 BootSync 启动单次 + 手动重载 + `caddy-restart` 自愈触发 |
 | app-upgrade | 任意角色（`RoleAny`）：主节点由面板「升级到此版本」手动触发；从节点由主节点经集群服务控制通道下发的签名升级工单触发（从节点自行验签）。把已验签镜像摘要、版本与一致性备份组成一次性计划交给本机的主机更新器；任务成功只表示交接完成，容器替换、健康门禁与回滚阶段由升级面板的持久状态文件呈现，从节点的进度经节点上报带回主节点 |
 
-## 3. cert-waiting-ca 特例（默认关闭 + 唤醒/自停）
+## 3. CA 等待补扫并入 cert-issuance 泵（2026-12-22 用户裁定任务聚合）
+
+原 `cert-waiting-ca`（Periodic 30s，默认关闭 + 唤醒/自停）并入 `cert-issuance`
+派发泵（Daemon，`RunTicker(100ms, WakeCh, DispatchOnce)`）为节拍体内的补扫子步骤
+（`taskengine_cert_pump.go`）：
 
 ```
-默认：调度关闭（不在默认 StartLoop 清单）——引擎不 tick，页面状态列「空闲」+开关列「已停止」（方案 A，2026-10-12）
-唤醒（勘误：非单点——四处入队成功路径各自唤醒）：
-      cert-scan 的续期扫描步入队后 → `RearmLoop("cert-waiting-ca", certJobsActive())`
-      CreateOrRequeueCertJobWithChange 成功路径（规则写路径 Create/Retry/Renew 收敛点）
-      RetryCertJob 成功路径（handlers/certjobs.go）
-      DeleteCertJob 删除失败恢复重入队成功路径（handlers/certjobs.go）
-      后三处入队成功入口=`services.WakeCertWaitingCAForEnqueuedJob()`
-      （RearmLoop(..., true)，以入队成功为工作事实，不重查 certJobsActive）
-自停：Run 体发现 certJobsActive()==false → StopLoop（回到默认关闭态）
-      certJobsActive 的 failed 分支与补扫谓词单源对齐：failed+窗口非空+
-      renewal_attempts 未达 cert_renewal_attempts 上限才计活跃——配置下调后
-      超限行不再被任何自动通道消费，不得让补扫永续空转/调度永不自停
+节奏：按原 30s 间隔（墙钟计时，不随派发唤醒节拍加速）；泵启动首拍对齐一次
+门控：certJobsActive()==false → 零扫描零动作（原任务的无活门控保留；
+      failed 分支与补扫谓词单源对齐——配置下调后超限行不再被任何自动通道消费）；
+      「全部终态自停」随独立任务退役——泵常驻，门控即空闲
+唤醒（四处入队成功路径，入口不变）：
+      cert-scan 的续期扫描步入队后 → `markCertWaitingCARescanRequested()`
+      CreateOrRequeueCertJobWithChange / RetryCertJob / DeleteCertJob 成功路径
+      （后三处=`services.WakeCertWaitingCAForEnqueuedJob()`）→ 同一标记
+      → 泵下一拍（≤100ms）立即补扫，不等 30s 间隔
+节拍不等补扫：子步骤异步收尾（RunTicker 单线程——同步等待会让卡住的补扫阻塞
+      后续 DispatchOnce 最长一个超时窗），单飞标记保证不叠加并发补扫；
+      certIssuanceRescanTimeout 是 watchdog 留痕阈值（超时留一行说明，不强制
+      清标记——清掉会让卡住的补扫与下一拍叠加）
+导入屏障：BeginConfigImportHold 持有期间补扫不启动（导入事务期间零写入）；
+      导入 begin 在 WaitInFlightRuns 之后有界等待在途补扫落定
+      （WaitCertIssuanceRescanIdle，超时留痕后继续）——补扫写点不得落在导入
+      事务之后（requeueWaitingCAJobs 的孤儿 disabled 分支可误置导入后已绑定
+      规则的同行）
+失败可见性：原 task_runs 逐轮行随合并退役（用户裁定接受）；失败由两层日志
+      留痕承担——工作体失败摘要行（tasks/cert-waiting-ca.log）+ 泵日志
+      「CA 补扫未完成」提示行（tasks/cert-issuance.log）
 ```
 
-唤醒语义：`RearmLoop(..., true)` 越过「已停止」态恢复调度并立即补跑，
-`false` 零动作；唤醒不改写 `task_loop_prefs` 用户偏好。续期扫描以
-`certJobsActive()` 作为 hasWork，无活零动作；已确认入队成功的路径经
-`WakeCertWaitingCAForEnqueuedJob()` 直接传 `true`，避免任务快速转为 failed 后
-重查活跃态造成漏唤醒。禁止唤醒路径直调 `StartLoop`——那会把用户手动停止的
-调度隐式打开，且停止只在重启前有效。服务就绪补跑形态（无 hasWork 实参）仍只在
-调度已开启时重置节拍。
-
-30s 循环为循环任务正常定义；调度关闭期间零执行零记录。`NextRunAt` 仅由视图层查询 `cert_jobs.ca_available_after` 作为「下次 CA 可用时间」展示；Periodic 描述符不携带 Scheduled 专用 `NextSlotFn`。
+- 用户裁定已接受：补扫失去独立启停开关与逐轮运行历史；显式停止
+  `cert-issuance` 即同时停止派发与补扫。唤醒只把补扫标记为待执行，不改写
+  `task_loop_prefs`、不复活用户停止的调度（标准 §0.3）。
+- `NextRunAt`：原 cert-waiting-ca 行的「下次 CA 可用时间」展示查询（视图层查
+  `cert_jobs.ca_available_after`）随合并挂在 cert-issuance 行上，用户可见信息
+  不因合并丢失。
+- 偏好迁移：cert-waiting-ca 旧行按「默认关闭任务」折算——只传播显式开启
+  （`task_loop_prefs.go` mergedTaskStartOnlyTargets）；enabled=0 行多为自停
+  回写产物而非用户显式停止，按残留清理、不停签发泵。
 
 ## 4. 控制面（API + 页面）
 
@@ -322,7 +334,7 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 启动，再套用偏好覆盖：
 
 - `enabled=0`：即使属于默认启动清单，进程重启/角色翻转后保持停止；
-- `enabled=1`：恢复默认关闭任务的调度（如用户主动开启 `cert-waiting-ca`）；
+- `enabled=1`：恢复未列入默认清单任务的调度（如用户显式开启 `rule-pack-update`）；
 - 无记录：保持 §2 默认启动清单（现行默认）。
 
 边界：
@@ -331,8 +343,9 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
   autoban / crowd-telemetry-report / cloud-backup）不写偏好、套用时跳过——业务开关是唯一
   事实源，任务监控开关只读；
 - 触发类（Oneshot）不可调度，不写偏好；
-- 内部自动唤醒（证书入队 `WakeCertWaitingCAForEnqueuedJob` 等）只恢复运行态，
-  不改写偏好；只有用户显式 Toggle/Control 才写入（Control restart 终态为运行）；
+- 内部自动提示（证书入队 `WakeCertWaitingCAForEnqueuedJob` 把补扫标记为待执行等）
+  只影响工作执行，不改写偏好、不复活用户停止的调度；只有用户显式 Toggle/Control
+  才写入（Control restart 终态为运行）；
 - `task_loop_prefs` 为节点本地表，不进入集群快照与配置备份/导入。
 
 ### 4.2 业务开关与调度开关同源（2026-10-17 用户裁定）
@@ -340,7 +353,7 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 五个业务驱动任务（security-library-update/auto-backup/autoban/crowd-telemetry-report/cloud-backup）的业务启用状态**就是调度任务本身**，因此业务开关与引擎调度开关必须双向同源。其中规则与情报库更新由四个库的开关共同驱动：任一库开启即调度，四个全关才停——`applyBusinessTaskLoop` 把库 id 折算到合并任务后读合并态（三态：任一库开启→开启可判定；全关→关闭可判定；无库开启且有库读不到→不可判定，保持上一次调度态）：
 
 - 业务页开启 → 写业务字段后立即 `StartLoop`；关闭 → 立即 `StopLoop`。
-- 任务监控的七个业务驱动任务调度开关**只读**：只允许查看 `loop_on`，不得从引擎或任务监控反写业务配置；非业务驱动任务仍可由任务监控启停。任务清单唯一事实源=`businessTaskDrivers`。
+- 任务监控的业务驱动任务（五个，`businessTaskDrivers` 清单 8 行去重）调度开关**只读**：只允许查看 `loop_on`，不得从引擎或任务监控反写业务配置；非业务驱动任务仍可由任务监控启停。任务清单唯一事实源=`businessTaskDrivers`。
 - 启动装配按业务实态对齐 `loop_on`；首槽武装必须覆盖全部四个规则库源表，缺槽时开启业务即补槽。
 - `EnabledFn` 仅作执行面纵深校验，不向任务视图暴露额外「业务开关」字段；`TaskMeta.Enabled` 已删除，任务监控与详情只展示 `loop_on` 调度开关（`Lookup/DescribeAll` 不求值 `EnabledFn`），另以只读 `business_driven` 标记驱动 toggle 禁用（不是第二个开关）。
 - 对齐时的读取分三态（`known`）：库瞬断/未初始化（`known=false`）**不得**落 `StopLoop`——保留上一次生效的调度态并登记待重试，由 60s 角色对账周期重对齐，读恢复即收敛到业务实态；tick 侧 `EnabledFn` 仍按二态 fail-closed（读错本轮不跑、下轮重新求值），两者不得混用同一口径。

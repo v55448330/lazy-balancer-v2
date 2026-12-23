@@ -102,15 +102,16 @@ func TestCollectCertJobRows_throttlesReadFailureLogs(t *testing.T) {
 
 // Given cert_jobs 不可读（锁/迁移窗口形态：表被重命名）。
 // When 连续两轮聚合引擎任务族视图。
-// Then cert-waiting-ca「下次执行」查询失败按状态转换留痕（首报一条、持续静默），
-// 表恢复后补一条恢复日志——此前错误分支零留痕，页面「—」与「无 waiting_ca
-// 任务」不可区分，读取故障无处排障。
+// Then cert-issuance 行的「下次 CA 可用时间」查询失败按状态转换留痕（首报一条、
+// 持续静默），表恢复后补一条恢复日志——此前错误分支零留痕，页面「—」与
+// 「无 waiting_ca 任务」不可区分，读取故障无处排障。（原 cert-waiting-ca 行的
+// 展示查询随任务并入 cert-issuance 泵后挂在其行上。）
 func TestCollectEngineFamilies_logsWaitingCAQueryFailure(t *testing.T) {
 	te := newWireTestEngine(t)
 	te.SetRole(true)
-	meta, ok := te.Lookup("cert-waiting-ca")
+	meta, ok := te.Lookup("cert-issuance")
 	if !ok || !meta.RoleApplicable {
-		t.Fatalf("cert-waiting-ca 主节点适用前提未成立: ok=%v meta=%+v", ok, meta)
+		t.Fatalf("cert-issuance 主节点适用前提未成立: ok=%v meta=%+v", ok, meta)
 	}
 	buf := captureServiceLog(t)
 	resetLogStateTransitionForTest(taskMonitorWaitingCALogKey)
@@ -188,7 +189,7 @@ func TestDaemonLatestBootStartedAt_logsReadFailureTransitions(t *testing.T) {
 // Given 配置上限=3；cert_jobs 三行未来退避窗口：超限 failed（attempts=3，
 // 窗口较近）/未超限 failed（attempts=1，窗口较远）/遗留 waiting_ca（NULL
 // attempts，窗口最远）。
-// When 聚合引擎任务族视图（cert-waiting-ca 的「下次 CA 可用时间」展示查询）。
+// When 聚合引擎任务族视图（cert-issuance 行的「下次 CA 可用时间」展示查询）。
 // Then 超限行不得进入展示（配置下调后该行不再被任何自动通道消费，仅手动
 // 重试可达——展示其重排时刻会误导运维等待）；未超限 failed 与遗留
 // waiting_ca 行照常展示，取未超限行中最早窗口（与 scanWaitingCACandidates/
@@ -216,7 +217,7 @@ func TestCollectEngineFamilies_waitingCADisplaySkipsAttemptExhaustedRows(t *test
 		t.Fatal(err)
 	}
 
-	info := findTaskInfo(t, collectEngineFamilies(te), "cert-waiting-ca")
+	info := findTaskInfo(t, collectEngineFamilies(te), "cert-issuance")
 	want := base.Add(2 * time.Hour).In(CurrentLocation()).Format("2006-01-02 15:04:05")
 	if info.NextRunAt != want {
 		t.Fatalf("下次 CA 可用时间=%q, want %q（超限 failed 行的窗口不得展示；未超限 failed 与遗留 waiting_ca 照常）", info.NextRunAt, want)
@@ -226,7 +227,7 @@ func TestCollectEngineFamilies_waitingCADisplaySkipsAttemptExhaustedRows(t *test
 	if _, err := db.DB.Exec(`DELETE FROM cert_jobs WHERE rule_id IN ('lb_wca_active','lb_wca_legacy')`); err != nil {
 		t.Fatal(err)
 	}
-	info = findTaskInfo(t, collectEngineFamilies(te), "cert-waiting-ca")
+	info = findTaskInfo(t, collectEngineFamilies(te), "cert-issuance")
 	if info.NextRunAt != "" {
 		t.Fatalf("仅剩超限 failed 行时不得展示下次 CA 可用时间, got %q", info.NextRunAt)
 	}

@@ -45,8 +45,7 @@ func TestCollectCertJobRows_TerminalCounts(t *testing.T) {
 // 两角色统一生命周期，镜像废除——主节点上真实启动）。
 // When CollectSystemTasks 视图聚合。
 // Then 常驻族 started_at=最近 boot 行（真实运行者非空；主节点 cluster-sync
-// 亦真实启动，取本代 boot 行而非任何镜像兜底）；循环/定时族 started_at 为空；
-// cert-waiting-ca 默认 loop_on=false。
+// 亦真实启动，取本代 boot 行而非任何镜像兜底）；循环/定时族 started_at 为空。
 func TestCollectSystemTasks_ContinuousStartedAtAndLoopOn(t *testing.T) {
 	te := newWireTestEngine(t)
 	got := map[string]TaskInfo{}
@@ -81,9 +80,6 @@ func TestCollectSystemTasks_ContinuousStartedAtAndLoopOn(t *testing.T) {
 	}
 	if got["threat"].StartedAt != "" {
 		t.Fatal("定时族 started_at 应为空")
-	}
-	if got["cert-waiting-ca"].LoopOn {
-		t.Fatal("cert-waiting-ca 默认调度应关闭（loop_on=false）")
 	}
 }
 

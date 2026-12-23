@@ -329,9 +329,24 @@ func TestTaskEngineWire_certTasksPropagateRunFailures(t *testing.T) {
 		t.Fatal("cert-scan Run 未上抛续期扫描/状态对账读失败（任务监控会显示 success）")
 	}
 	// 30s 补扫承担 waiting_ca 冷却重排 / 滞留 queued 重入队 / 断链部署重试的
-	// 唯一属主：三路读失败同样必须上抛（此前 Run 恒 return nil）。
-	if err := te.Trigger("cert-waiting-ca", "manual", ""); err == nil {
-		t.Fatal("cert-waiting-ca Run 未上抛补扫读失败（任务监控会显示 success）")
+	// 唯一属主（并入 cert-issuance 泵节拍后无独立 task_runs 行——用户裁定接受；
+	// 失败可见性改由两层日志留痕承担）。经合并任务的补扫子步骤断言同一契约：
+	// 失败不得无信号。
+	ResetCertIssuanceRescanStateForTest()
+	certIssuanceRescanStep(context.Background())
+	// 泵日志有「CA 补扫未完成」提示行（异步收尾——轮询等待补扫 goroutine 落盘）；
+	// cert-waiting-ca 日志有失败摘要行。
+	var pumpLog, waitingLog []byte
+	waitForCond(t, 2*time.Second, func() bool {
+		pumpLog, _ = os.ReadFile(taskengine.TaskLogPath("cert-issuance"))
+		waitingLog, _ = os.ReadFile(taskengine.TaskLogPath("cert-waiting-ca"))
+		return strings.Contains(string(pumpLog), "CA 补扫未完成") && strings.Contains(string(waitingLog), "补扫失败")
+	})
+	if !strings.Contains(string(pumpLog), "CA 补扫未完成") {
+		t.Fatalf("泵日志缺少补扫未完成提示行: %q", string(pumpLog))
+	}
+	if !strings.Contains(string(waitingLog), "补扫失败") {
+		t.Fatalf("cert-waiting-ca 日志缺少补扫失败摘要行: %q", string(waitingLog))
 	}
 }
 

@@ -1210,6 +1210,11 @@ func (e *Engine) IsRunning(id string) bool {
 // beforeTaskRunsRead/taskRunTerminalExec 注入缝先例）。
 var daemonStartHookForTest func() time.Time
 
+// runTerminalGateForTest 生产恒 nil 的测试缝：Run 返回后、终态登记临界区之前
+// 调用——把「取消与失败终态登记并发」的交错变成确定性用例（同
+// daemonStartHookForTest 注入缝先例）。
+var runTerminalGateForTest func(id string)
+
 func (e *Engine) startDaemon(id string, r *registration, ctx context.Context, cancel context.CancelCauseFunc) bool {
 	e.mu.RLock()
 	if e.stopped.Load() {
@@ -1805,8 +1810,17 @@ func (e *Engine) executeRun(res *runReservation, id, trigger, operator string) (
 		taskLogAppendContext(ctx, id, "[start] Caddy重启触发")
 	}
 	runErr := runGuarded(r.desc.Run, rc)
-	status := terminalStatus(ctx, runErr)
+	if runTerminalGateForTest != nil {
+		runTerminalGateForTest(id)
+	}
+	// 终态计算与登记在同一临界区：取消若落在「Run 已返回、终态未定案」的窗口
+	// 内，要么取消先取得锁——ctx 已取消，终态如实落 cancelled（取消赢了窗口，
+	// 槽按取消语义消费，状态自洽）；要么登记先取得锁——consumeCancelledSlotLocked
+	// 看到 runTerminalStatus 已非空，不消费失败槽，退避到期后照常重投。曾把
+	// terminalStatus 放在锁外：已判 failed、尚未登记的窗口内取消生效，会把当前
+	// 到期槽标成已消费，随后失败槽被水位永久压住，退避到期也不再重投。
 	r.mu.Lock()
+	status := terminalStatus(ctx, runErr)
 	r.runTerminalStatus = status
 	r.mu.Unlock()
 	dur := time.Since(start).Milliseconds()

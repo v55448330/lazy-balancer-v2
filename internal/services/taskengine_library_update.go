@@ -23,8 +23,9 @@ const SecurityLibraryUpdateTaskID = "security-library-update"
 
 // securityLibraryFamily 一个库在合并任务里的登记：开关、槽与执行体都从这里读取。
 type securityLibraryFamily struct {
+	// id 是库的稳定标识（threat / crs / ip2region / crawlerbot-update）；展示名归前端词条，
+	// 后端不保存中文显示名（任务失败原因里用 id 指称）。
 	id      string
-	name    string
 	enabled func() bool
 	// enabledState 三态读取该库的自动更新开关（读不到 → known=false）；调度对齐用。
 	enabledState func() (enabled, known bool)
@@ -178,7 +179,7 @@ func runSecurityLibraryUpdateTask(rc taskengine.RunContext) error {
 	// 只看执行体自己的返回，不看槽。
 	if rc.Trigger == "auto" {
 		if converged, pending := securityLibraryRoundConverged(due, now); !converged {
-			return fmt.Errorf("%s 的排程槽没有推进，本轮按失败重投", securityLibraryFamilyByID[pending].name)
+			return fmt.Errorf("库 %s 的排程槽没有推进，本轮按失败重投", pending)
 		}
 	}
 	return nil

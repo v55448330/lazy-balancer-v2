@@ -133,7 +133,7 @@ func TestTaskTriggerSelfRecordsAudit_familySplit(t *testing.T) {
 		}
 	}
 	// When/Then 非自记可触发族报告 false（handler 显式补记「触发/任务监控」）
-	handlerRecorded := []string{"config-watchdog", "maintenance-retention", "cert-scan", "cert-manual-poll", "cert-waiting-ca", "autoban", "notification-daily-report", "notification-apikey-expiry", "notification-node-stats-report",
+	handlerRecorded := []string{"config-watchdog", "maintenance-retention", "cert-scan", "cert-manual-poll", "autoban", "notification-daily-report", "notification-apikey-expiry", "notification-node-stats-report",
 		// 云端循环族任务体零审计，手动触发由 handler 补记。
 		"rule-pack-update", "crowd-telemetry-report",
 		"rule-stats-report", "cloud-backup", "license-expiry-check",

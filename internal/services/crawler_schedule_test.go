@@ -170,7 +170,7 @@ func TestInitTaskEngine_nonExemptTasksLoopOn(t *testing.T) {
 	// notification-node-stats-report 不在豁免内：RoleSlaveOnly 只由引擎角色门
 	// 在执行面拦停主节点，不能用 loopEnabled 代替角色门。
 	// crowd-telemetry-report/cloud-backup 是业务驱动任务，只看各自的业务开关。
-	exempt := map[string]bool{"cert-waiting-ca": true, "autoban": true, "auto-backup": true, CrowdTelemetryTaskID: true, CloudBackupTaskID: true}
+	exempt := map[string]bool{"autoban": true, "auto-backup": true, CrowdTelemetryTaskID: true, CloudBackupTaskID: true}
 	assertLoops := func(entitled bool) {
 		t.Helper()
 		for _, meta := range te.DescribeAll() {

@@ -602,6 +602,9 @@ func watchCloudAgentEligibility(ctx context.Context, cancel context.CancelFunc) 
 
 // ---- 循环任务体 ----
 
+// 专业版任务族不挂业务文本 StatusFn（状态镜像=执行态词表，业务事实的展示
+// 走任务监控的业务摘要通道，见 taskmonitor.go 的 TaskBusinessDetail）。
+
 func lazySoftContentEnabled(feature string) bool {
 	return cloudServicesUsable() && entitlement.FeatureEnabled(feature) && !lazySoftContentFrozen() && strings.TrimSpace(entitlement.AgentToken()) != ""
 }
@@ -634,14 +637,6 @@ func runRulePackUpdateTask(rc taskengine.RunContext) error {
 	return nil
 }
 
-func rulePackStatusText() string {
-	status := ManagedDefenseStatus()
-	if status.PolicyVersion == "" {
-		return ""
-	}
-	return status.PolicyVersion
-}
-
 func runCrowdTelemetryTask(rc taskengine.RunContext) error {
 	if err := runCrowdTelemetryReport(rc.Ctx); err != nil {
 		if !errors.Is(err, taskengine.ErrTaskSkipped) {
@@ -650,14 +645,6 @@ func runCrowdTelemetryTask(rc taskengine.RunContext) error {
 		return err
 	}
 	return nil
-}
-
-func crowdTelemetryStatusText() string {
-	state := CrowdTelemetryStatus()
-	if state.LastReportAt == "" {
-		return ""
-	}
-	return fmt.Sprintf("上次上报 %s（云端接收 %d）", state.LastReportAt, state.LastAccepted)
 }
 
 // rulePackUpdateAutoUpdateEnabled 是 rule-pack-update 的调度门：至少一个
@@ -720,7 +707,6 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		RunsOn:      taskengine.RoleMasterOnly,
 		NextSlotFn:  lazySoftNextUpdateSlot,
 		EnabledFn:   rulePackUpdateAutoUpdateEnabled,
-		StatusFn:    rulePackStatusText,
 		Run:         withEntitlementTaskAdmission(RulePackUpdateTaskID, runRulePackUpdateTask),
 	})
 
@@ -733,7 +719,6 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleMasterOnly,
 		IntervalFn:  func() time.Duration { return crowdTelemetryInterval },
-		StatusFn:    crowdTelemetryStatusText,
 		Run:         runCrowdTelemetryTask,
 	})
 
@@ -752,7 +737,6 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 			return time.Time{}
 		},
 		EnabledFn: func() bool { on, _ := CloudBackupEnabledState(); return on },
-		StatusFn:  cloudBackupStatusText,
 		Run:       runCloudBackupTask,
 	})
 
@@ -765,7 +749,6 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleAny,
 		IntervalFn:  func() time.Duration { return 24 * time.Hour },
-		StatusFn:    licenseExpiryStatusText,
 		Run:         withEntitlementTaskAdmission(LicenseExpiryCheckTaskID, runLicenseExpiryCheckTask),
 	})
 
@@ -778,7 +761,6 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Kind:        taskengine.KindPeriodic,
 		RunsOn:      taskengine.RoleMasterOnly,
 		IntervalFn:  func() time.Duration { return 24 * time.Hour },
-		StatusFn:    ruleStatsStatusText,
 		Run:         withEntitlementTaskAdmission(RuleStatsReportTaskID, runRuleStatsReportTask),
 	})
 

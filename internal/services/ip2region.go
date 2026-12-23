@@ -231,7 +231,9 @@ var rebuildRegionTreeCacheAfterConverge = RebuildRegionTreeCacheForSync
 // 设置页以外的路径改动而各入口没收住时，在这里收敛。形态未变是空操作（几次 stat +
 // 一次开关点读）；重建失败按状态转换记一次，下一拍重试。
 func RefreshIP2RegionOnce() {
-	if db.DB == nil {
+	// 句柄走原子快照：本函数在运行态巡检的节拍 goroutine 里执行，测试进程会在
+	// 用例之间关闭并重建库句柄——直读包级变量与重建写入构成数据竞争。
+	if db.GetDB() == nil {
 		return
 	}
 	if !IP2RegionSourceStale() {

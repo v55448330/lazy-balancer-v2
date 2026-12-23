@@ -179,8 +179,8 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	"auto-backup":               taskengine.KindScheduled,
 	"maintenance-retention":     taskengine.KindPeriodic,
 	"cert-scan":                 taskengine.KindPeriodic,
-	"cert-manual-poll":          taskengine.KindPeriodic, "cert-waiting-ca": taskengine.KindPeriodic,
-	"autoban": taskengine.KindPeriodic,
+	"cert-manual-poll":          taskengine.KindPeriodic,
+	"autoban":                   taskengine.KindPeriodic,
 	// 云端任务族（专业版）：纳管代理常驻 + 定时族（托管内容更新，与其它规则库
 	// 同一星期 + 时间排程）+ 循环族
 	"cloud-agent":            taskengine.KindDaemon,
@@ -211,7 +211,8 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 
 // Given v2.0 四类型标准全量注册。
 // When DescribeAll。
-// Then Kind 映射：定时 6、循环 10、常驻 13、触发 2；cert-waiting-ca 默认 LoopOn=false。
+// Then Kind 映射：定时 6、循环 8、常驻 12、触发 2（CA 等待补扫并入 cert-issuance 泵后，
+// 证书域的补扫不再有独立 Periodic 任务）。
 func TestTaskEngineWire_KindMapping(t *testing.T) {
 	te := newWireTestEngine(t)
 	got := map[string]taskengine.TaskMeta{}
@@ -228,9 +229,6 @@ func TestTaskEngineWire_KindMapping(t *testing.T) {
 		if m.Kind != kind {
 			t.Errorf("%s Kind=%s, want %s", id, m.Kind, kind)
 		}
-	}
-	if m, ok := got["cert-waiting-ca"]; ok && m.LoopOn {
-		t.Error("cert-waiting-ca 默认调度应关闭（LoopOn=false，续期扫描唤醒）")
 	}
 }
 

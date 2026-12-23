@@ -1,0 +1,159 @@
+package services
+
+// 证书签发泵补扫子步骤：CA 等待补扫（原 cert-waiting-ca，Periodic 30s）并入
+// cert-issuance 派发泵（Daemon，RunTicker 100ms）——2026-12-22 用户裁定任务聚合。
+// 泵每个节拍先派发（DispatchOnce），随后按原 30s 间隔执行一次补扫（墙钟计时，
+// 不随派发唤醒节拍加速）；入队/失败写窗/续期扫描的唤醒把补扫标记为待执行，
+// 泵下一拍（≤100ms）即补扫。无活跃证书任务时零扫描零动作（certJobsActive 门
+// 保留；原任务的「全部终态自停」随独立任务退役——泵常驻，门控即空闲）。
+//
+// 裁定附加约束：一次卡住的补扫（DB 长忙/服务门卡死）不得饿死同节拍/后续节拍
+// 的派发工作——RunTicker 单线程，节拍不等补扫（子步骤异步收尾），单飞标记保证
+// 不叠加并发补扫（与原任务的单飞语义同口径）；certIssuanceRescanTimeout 是
+// watchdog 留痕阈值（补扫停摆可见，不强制清标记）。配置导入屏障持有期间补扫
+// 不启动，导入 begin 有界等待在途补扫落定（WaitCertIssuanceRescanIdle）——其
+// 写点不得落在导入事务之后。补扫的业务结论行仍写在 tasks/cert-waiting-ca.log
+//（工作体 CertWaitingCATickOnce 未改写日志归属）。
+
+import (
+	"context"
+	"runtime/debug"
+	"sync/atomic"
+	"time"
+)
+
+var (
+	// certIssuanceRescanInterval 补扫节奏（原 cert-waiting-ca 的 Periodic 间隔）。
+	// var 形态仅为同包测试可压缩节拍；生产恒 30s。
+	certIssuanceRescanInterval = 30 * time.Second
+	// certIssuanceRescanTimeout 在途补扫的 watchdog 留痕阈值：超过即留一行说明
+	//（补扫停摆可见），节拍早已返回、不被拖死；单飞标记不清除（补扫体内的
+	// DB/HTTP 调用各自有更短超时，这里是兜底可观测性）。
+	certIssuanceRescanTimeout = 30 * time.Second
+	// certIssuanceRescan 补扫工作体（包级函数变量，便于替换；生产=CertWaitingCATickOnce）。
+	certIssuanceRescan = func(ctx context.Context) error { return CertWaitingCATickOnce(ctx) }
+	// certIssuanceRescanRequested 唤醒侧置位的「补扫待执行」标记：下一拍立即补扫
+	//（原 RearmLoop(hasWork=true) 的「立即补跑」语义）。泵被用户显式停止时标记
+	// 留待泵下次启动消费——业务事件不得复活用户停止的调度。
+	certIssuanceRescanRequested atomic.Bool
+	// certIssuanceRescanLastTick 上次补扫节拍（unix nano；含门控跳过轮——原任务
+	// 每 30s 一拍的节奏按墙钟保持）。0=泵启动后尚未对齐，首拍即补扫一次。
+	certIssuanceRescanLastTick atomic.Int64
+	// certIssuanceRescanRunning 在途补扫单飞标记：超时放行后补扫仍在跑时，
+	// 后续节拍不叠加新的补扫（原任务的单飞 CAS 语义）。
+	certIssuanceRescanRunning atomic.Bool
+)
+
+// markCertWaitingCARescanRequested 入队/失败写窗/续期扫描唤醒：把补扫标记为
+// 待执行。不改写调度态——补扫并入泵后没有独立调度可开停。
+func markCertWaitingCARescanRequested() {
+	certIssuanceRescanRequested.Store(true)
+}
+
+// CertWaitingCARescanRequestedForTest 读取「补扫待执行」标记（handlers 测试跨包
+// 消费：入队成功路径断言——补扫并入泵后没有独立任务的 IsRunning 可断言）。
+// testseam: certIssuanceRescanRequested
+func CertWaitingCARescanRequestedForTest() bool {
+	return certIssuanceRescanRequested.Load()
+}
+
+// ResetCertIssuanceRescanStateForTest 复位补扫子步骤状态（标记/节拍/单飞），
+// 供跨包测试隔离（进程级标记不复位会串用例）。
+// testseam: certIssuanceRescanRequested
+func ResetCertIssuanceRescanStateForTest() {
+	certIssuanceRescanRequested.Store(false)
+	certIssuanceRescanLastTick.Store(0)
+	certIssuanceRescanRunning.Store(false)
+}
+
+// WaitCertIssuanceRescanIdle 有界等待在途补扫落定（导入排空用：补扫不是引擎
+// 在途 Run，WaitInFlightRuns 覆盖不到；其写点若落在导入事务之后=last-writer-wins
+// ——导入重插 cert_jobs 保留原 id 时可把导入后已绑定规则的同行误置 disabled）。
+// 超时留痕后返回 false（调用方继续：BeginConfigImportHold 粘性屏障会拦住下一拍
+// 补扫启动，见 certIssuanceRescanStep 的 hold 门）。
+func WaitCertIssuanceRescanIdle(timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for certIssuanceRescanRunning.Load() {
+		if time.Now().After(deadline) {
+			Logf("warn", "导入排空：在途 CA 补扫未在 %s 内落定（继续导入；粘性屏障将拦住后续补扫写入）", timeout)
+			return false
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	return true
+}
+
+// certIssuanceRescanStep 泵节拍的补扫子步骤：调用方先派发（DispatchOnce）再调
+// 本函数。「补扫不得饿死派发」由本函数立即返回承担——RunTicker 单线程，同步
+// 等待会让卡住的补扫阻塞后续节拍的 DispatchOnce 最长一个超时窗；补扫在自有
+// goroutine 收尾并留痕，下一拍发现单飞标记即跳过。
+func certIssuanceRescanStep(ctx context.Context) {
+	if certIssuanceRescanRunning.Load() {
+		return // 上一轮补扫仍在途（异步收尾中）——不叠加并发补扫
+	}
+	if configImportHoldActive() {
+		// 配置导入屏障持有：补扫不启动（导入事务期间零写入，与其它写门同口径
+		// ——requeueWaitingCAJobs 的孤儿 disabled 分支等写点不得落在导入事务之后；
+		// 排空窗口的在途补扫由导入 begin 的 WaitCertIssuanceRescanIdle 覆盖）。
+		return
+	}
+	if !certIssuanceRescanDue() {
+		return
+	}
+	certIssuanceRescanLastTick.Store(time.Now().UnixNano())
+	certIssuanceRescanRequested.Store(false)
+	if !certJobsActiveFn() {
+		// 原 cert-waiting-ca 的零扫描门控保留：无非终态证书任务零动作；
+		// 不再自停——泵常驻，门控即空闲。
+		return
+	}
+	runCertIssuanceRescanAsync(ctx)
+}
+
+// certIssuanceRescanDue 到点判定：被唤醒 → 立即；否则距上次补扫节拍 ≥ 原间隔
+// （墙钟计时，派发唤醒节拍不影响节奏）。
+func certIssuanceRescanDue() bool {
+	if certIssuanceRescanRequested.Load() {
+		return true
+	}
+	last := certIssuanceRescanLastTick.Load()
+	if last == 0 {
+		return true
+	}
+	return time.Since(time.Unix(0, last)) >= certIssuanceRescanInterval
+}
+
+// runCertIssuanceRescanAsync 启动在途补扫（异步收尾——节拍立即返回）：单飞标记
+// 同步置位（调用方返回后即可观测在途，导入排空经 WaitCertIssuanceRescanIdle
+// 等它落定）；补扫 goroutine 自行收尾并留痕。certIssuanceRescanTimeout 降级为
+// watchdog 留痕阈值：超过即留一行说明（补扫停摆可见），但不清单飞标记——清除
+// 会让卡住的补扫与下一拍叠加并发写 cert_jobs。
+func runCertIssuanceRescanAsync(ctx context.Context) {
+	certIssuanceRescanRunning.Store(true)
+	warned := &atomic.Bool{}
+	//scope-exempt: one-shot-deadline-callback —— 补扫 watchdog 单次延迟留痕（Stop 收口，不跨调用自续）
+	watchdog := time.AfterFunc(certIssuanceRescanTimeout, func() {
+		if certIssuanceRescanRunning.Load() && warned.CompareAndSwap(false, true) {
+			TaskLogfWarn("cert-issuance", "rescan", "CA 补扫子步骤超过 %s 未结束（在途自行收尾；单飞标记保持——清除会让卡住的补扫与下一拍叠加）", certIssuanceRescanTimeout)
+		}
+	})
+	go func() {
+		defer func() {
+			watchdog.Stop()
+			// 补扫子步骤 panic 必须留痕后隔离（与超时留痕同口径）：静默吞掉会让
+			// 证书补扫停摆无信号；泵不倒（节拍照常派发），随后清单飞标记恢复
+			// 后续补扫资格（引擎调度层拦 Run 体 panic 之外，这里是子步骤兜底）。
+			if r := recover(); r != nil {
+				TaskLogfWarn("cert-issuance", "rescan", "CA 补扫子步骤 panic（已隔离，泵节拍继续）: %v\n%s", r, debug.Stack())
+			}
+			certIssuanceRescanRunning.Store(false)
+		}()
+		rescanErr := certIssuanceRescan(ctx)
+		if rescanErr != nil {
+			// 原独立任务的 task_runs 失败行随合并退役（用户裁定接受）；失败可见性
+			// 由两层留痕承担：工作体的失败摘要行（cert-waiting-ca 日志）+ 泵日志
+			// 本行——证书恢复停摆不得无信号。
+			TaskLogfWarn("cert-issuance", "rescan", "CA 补扫未完成（部分计数与分项摘要见 cert-waiting-ca 日志）: %v", rescanErr)
+		}
+	}()
+}
