@@ -40,7 +40,7 @@ func TestAggregateRuleHits_countsHitsByRuleAction(t *testing.T) {
 	for i := range 3 {
 		insertSecurityEventAt(t, "98011", "logged", day+" 0"+string(rune('1'+i))+":00:00") // canary：仅记录
 	}
-	insertSecurityEventAt(t, "98012", "blocked", day+" 05:00:00")
+	insertSecurityEventAt(t, "98012", "blocked", day+" 05:00:00")  // deny：拦截
 	insertSecurityEventAt(t, "913100", "blocked", day+" 05:00:00") // CRS：不计
 	insertSecurityEventAt(t, "98011", "allowed", day+" 06:00:00")  // 未命中：不计
 	insertSecurityEventAt(t, "98011", "blocked", day+" 07:00:00")  // canary 不产生拦截：不计

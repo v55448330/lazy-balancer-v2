@@ -1611,16 +1611,19 @@ var newColumnsRegistry = map[string]string{
 	"global_config.crawler_schedule_days": "TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7'",
 	"global_config.crawler_schedule_time": "TEXT NOT NULL DEFAULT '04:00'",
 	// Lazy 威胁库（规则包 + 地址库）更新任务排程：与威胁库/爬虫库同一
-	// 「星期集 + HH:MM」形态，列前缀隔离配置；逐源自动更新开关在
-	// lazysoft_ip_feed。
-	"global_config.lazysoft_schedule_days": "TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7'",
-	"global_config.lazysoft_schedule_time": "TEXT NOT NULL DEFAULT '04:00'",
-	"cert_jobs.ca_provider_id":             "INTEGER DEFAULT 0",
-	"cert_jobs.renewal_attempts":           "INTEGER DEFAULT 0",
-	"cert_jobs.ca_available_after":         "DATETIME",
-	"cert_jobs.last_error_code":            "VARCHAR(20)",
-	"cert_jobs.deployment_attempts":        "INTEGER DEFAULT 0",
-	"cert_jobs.deployment_available_after": "DATETIME",
+	// 「星期集 + HH:MM」形态，列前缀隔离配置；逐源自动更新开关同在
+	// global_config（管理员持久化偏好，随集群快照 users 节与配置备份传播——
+	// 此前存 lazysoft_ip_feed 节点本地运行态表，升主/迁移接管后恢复默认开启）。
+	"global_config.lazysoft_schedule_days":          "TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7'",
+	"global_config.lazysoft_schedule_time":          "TEXT NOT NULL DEFAULT '04:00'",
+	"global_config.lazysoft_rule_packs_auto_update": "BOOLEAN NOT NULL DEFAULT TRUE",
+	"global_config.lazysoft_ip_feed_auto_update":    "BOOLEAN NOT NULL DEFAULT TRUE",
+	"cert_jobs.ca_provider_id":                      "INTEGER DEFAULT 0",
+	"cert_jobs.renewal_attempts":                    "INTEGER DEFAULT 0",
+	"cert_jobs.ca_available_after":                  "DATETIME",
+	"cert_jobs.last_error_code":                     "VARCHAR(20)",
+	"cert_jobs.deployment_attempts":                 "INTEGER DEFAULT 0",
+	"cert_jobs.deployment_available_after":          "DATETIME",
 	// 任务消息键化（2026-11-25 裁定）：message 继续写中文母本（历史行/日志/审计
 	// 回落），message_key + message_params 供前端按界面语言渲染。可空无默认：
 	// 存量行与未键化阶段细节保持 NULL，读侧按「无键回落原文」处理。
