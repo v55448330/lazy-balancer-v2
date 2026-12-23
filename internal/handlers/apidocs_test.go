@@ -1678,12 +1678,143 @@ func TestAPIDocs_securityEventsExampleKeysMatchImplementation(t *testing.T) {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 	var impl struct {
-		Data map[string]any `json:"data"`
+		Data struct {
+			Events []map[string]any `json:"events"`
+		} `json:"data"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &impl); err != nil {
 		t.Fatalf("parse implementation response: %v", err)
 	}
-	assertKeySetsEqual(t, "GET /security/events", mapKeysOf(docResponseExample(t, "GET /security/events")), mapKeysOf(impl.Data))
+	doc := docResponseExample(t, "GET /security/events")
+	var implEnvelope struct {
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &implEnvelope); err != nil {
+		t.Fatalf("parse implementation envelope: %v", err)
+	}
+	assertKeySetsEqual(t, "GET /security/events", mapKeysOf(doc), mapKeysOf(implEnvelope.Data))
+
+	// 嵌套字段对账（不只是外层键集）：events[] 项键集对结构体（必填键必须
+	// 披露；cc_evidence 等 omitempty 键在结构定义内即算披露），实现项键与
+	// 类型不得漂移出文档示例。
+	docEvents, ok := doc["events"].([]any)
+	if !ok || len(docEvents) == 0 {
+		t.Fatalf("GET /security/events 示例缺 events[] 样例项（cc_evidence 等嵌套字段无处披露）")
+	}
+	docItem := docEvents[0].(map[string]any)
+	assertStructKeysDocumented(t, "GET /security/events events[]", mapKeysOf(docItem), models.SecurityEvent{})
+	if cc, documented := docItem["cc_evidence"]; !documented || cc == nil {
+		t.Fatalf("GET /security/events 示例未披露 cc_evidence（CC 触发事件的窗口证据）")
+	}
+	for _, raw := range impl.Data.Events {
+		item := raw
+		for key := range item {
+			if _, ok := docItem[key]; !ok {
+				t.Errorf("GET /security/events 实现事件键 %q 未在文档示例项中", key)
+			}
+		}
+		assertNestedFieldTypesMatch(t, "GET /security/events events[]", docItem, item)
+	}
+}
+
+// assertNestedFieldTypesMatch 对同键字段比较 JSON 解码后的 Go 类型（string vs
+// []any vs float64 等）：键集对账抓不到「文档写裸数组、实现返回 JSON 字符串」
+// 的类型漂移。
+func assertNestedFieldTypesMatch(t *testing.T, context string, docItem, implItem map[string]any) {
+	t.Helper()
+	for key, docValue := range docItem {
+		implValue, ok := implItem[key]
+		if !ok {
+			continue
+		}
+		if reflect.TypeOf(docValue) != reflect.TypeOf(implValue) {
+			t.Errorf("%s：字段 %q 文档示例类型 %T 与实现 %T 不一致", context, key, docValue, implValue)
+		}
+	}
+}
+
+// 策略列表/详情文档的 human_exempt_paths 必须呈现 JSON 字符串形态（实现返回
+// RawMessage 序列化文本），并对账列表实现响应的字段类型——键集对账抓不到
+// 「文档写裸数组、实现返回字符串」的漂移。
+func TestAPIDocs_securityPoliciesHumanExemptPathsDocumentedAsString(t *testing.T) {
+	for _, key := range []string{"GET /security/policies", "GET /security/policies/:id"} {
+		response := routesEntry(t, key).Response
+		if strings.Contains(response, `"human_exempt_paths":[]`) || strings.Contains(response, `"human_exempt_paths": [`) {
+			t.Errorf("%s 示例 human_exempt_paths 仍写裸数组（实现是 JSON 字符串）: %s", key, response)
+		}
+		if !strings.Contains(response, `"human_exempt_paths":"`) {
+			t.Errorf("%s 示例 human_exempt_paths 未按字符串形态披露: %s", key, response)
+		}
+	}
+	h := newBackupTestHandlers(t)
+	router := gin.New()
+	router.GET("/security/policies", h.ListSecurityPolicies)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/security/policies", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	var impl struct {
+		Data []map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &impl); err != nil {
+		t.Fatalf("decode: %v body=%s", err, recorder.Body.String())
+	}
+	if len(impl.Data) == 0 {
+		// 夹具库无策略时播种一行（类型对账需要至少一条实现行）。
+		if _, err := db.DB.Exec(`INSERT INTO security_policies (name, mode, enabled, policy_type) VALUES ('doc-type-probe','blocking',1,'stage3')`); err != nil {
+			t.Fatalf("seed probe policy: %v", err)
+		}
+		recorder = httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/security/policies", nil))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("relist status=%d body=%s", recorder.Code, recorder.Body.String())
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &impl); err != nil {
+			t.Fatalf("decode: %v body=%s", err, recorder.Body.String())
+		}
+		if len(impl.Data) == 0 {
+			t.Fatal("实现策略列表为空，无法对账")
+		}
+	}
+	docList := docResponseExample(t, "GET /security/policies")
+	docItems, ok := docList["data"].([]any)
+	if !ok || len(docItems) == 0 {
+		t.Fatalf("GET /security/policies 示例缺 data[] 样例项")
+	}
+	assertNestedFieldTypesMatch(t, "GET /security/policies data[]", docItems[0].(map[string]any), impl.Data[0])
+}
+
+// SMTP 测试端点文档必须如实：test_to 空=向发件人真实投递一封测试邮件（并非
+// 仅握手+AUTH）；host 等连接字段非空时使用请求草稿（密码留空沿用已保存密码）。
+func TestAPIDocs_smtpTestDocumentsDraftDeliverySemantics(t *testing.T) {
+	description := routesEntry(t, "POST /notification/settings/smtp-test").Description
+	if strings.Contains(description, "空=仅握手") {
+		t.Errorf("SMTP 测试文档仍宣称 test_to 空=仅握手+AUTH（实现是真实投递）: %s", description)
+	}
+	if !strings.Contains(description, "发件人") || !strings.Contains(description, "草稿") {
+		t.Errorf("SMTP 测试文档缺「向发件人真实投递」与「请求草稿」契约: %s", description)
+	}
+}
+
+// 安全总览 active_policies 统计口径如实：仅统计阶段 0–3 特征策略，纯响应安全头
+// 策略不计入；字段已从界面退役仅为 API 兼容。
+func TestAPIDocs_securityOverviewActivePoliciesScopeDocumented(t *testing.T) {
+	description := routesEntry(t, "GET /security/overview").Description
+	if !strings.Contains(description, "active_policies") || !strings.Contains(description, "响应安全头") {
+		t.Errorf("安全总览文档未披露 active_policies 统计口径: %s", description)
+	}
+}
+
+// 集群快照文档如实描述版本回退语义：验签通过即照常应用（仅告警），不拒绝。
+func TestAPIDocs_clusterSnapshotDocumentsVersionRollbackFollow(t *testing.T) {
+	description := routesEntry(t, "GET /cluster/sync/snapshot").Description
+	if strings.Contains(description, "拒绝版本回退") {
+		t.Errorf("集群快照文档仍宣称拒绝版本回退（实现是接受回退并告警跟随）: %s", description)
+	}
+	if !strings.Contains(description, "回退") || !strings.Contains(description, "跟随主节点") {
+		t.Errorf("集群快照文档缺「回退不拒绝、继续跟随」语义: %s", description)
+	}
 }
 
 // Caddy 状态：statusData 七键（含 pid 与 background_apply_error）——示例缺
@@ -1787,6 +1918,22 @@ func TestAPIDocs_systemTasksExampleKeysMatchImplementation(t *testing.T) {
 	for key := range mapKeysOf(lastRun) {
 		if !runAll[key] {
 			t.Errorf("GET /system/tasks 示例 last_run 键 %q 不在 TaskRunInfo", key)
+		}
+	}
+	// business_detail（omitempty）契约：键必须登记于 TaskInfo；描述必须披露
+	// 稳定键形态与「前端按语言渲染」的消费方式。示例 threat 族属非专业业务族，
+	// 永不下发该字段——示例缺该键是真实形态，不得补假样例；键集对账
+	// （taskAll）已把 business_detail 纳入全集，实现出现该键时不会漏对账。
+	if !taskAll["business_detail"] {
+		t.Fatal("TaskInfo 已无 business_detail 字段——本钉测需同步")
+	}
+	if _, exists := item["business_detail"]; exists {
+		t.Error("GET /system/tasks 示例 threat 族不得携带 business_detail（该族无业务事实，omitempty 缺席才是真实形态）")
+	}
+	docDescription := routesEntry(t, "GET /system/tasks").Description
+	for _, marker := range []string{"business_detail", "稳定键", "business.rulePackVersion", "taskBusinessDetailKeys"} {
+		if !strings.Contains(docDescription, marker) {
+			t.Errorf("GET /system/tasks 描述缺 business_detail 契约句 %q", marker)
 		}
 	}
 }
@@ -2982,7 +3129,7 @@ func TestAPIDocsBindingEndpointsMatchTCPGateShape(t *testing.T) {
 	if strings.Contains(batchBind.Response, "不经过安全链") {
 		t.Errorf("batch-bind skipped 示例仍断言 TCP 旧行为: %s", batchBind.Response)
 	}
-	if !strings.Contains(batchBind.Response, "含 TCP 不支持的能力（CC 防护/WAF）") {
+	if !strings.Contains(batchBind.Response, "含 TCP 不支持的能力（CC 防护/WAF/响应安全头）") {
 		t.Errorf("batch-bind skipped 示例未呈现能力门文案: %s", batchBind.Response)
 	}
 	if !strings.Contains(batchBind.Description, "能力门") {
@@ -2990,6 +3137,9 @@ func TestAPIDocsBindingEndpointsMatchTCPGateShape(t *testing.T) {
 	}
 
 	bind := routesEntry(t, "POST /security/policies/:id/bind")
+	if !strings.Contains(bind.Errors[2], "security.tcpPolicyCapabilityUnsupported") {
+		t.Errorf("单条 bind 400 列表项未按 message_key 形态呈现 TCP 能力门: %v", bind.Errors)
+	}
 	for _, marker := range []string{"混合策略", "CC 防护", "TCP"} {
 		found := false
 		for _, entry := range bind.Errors {

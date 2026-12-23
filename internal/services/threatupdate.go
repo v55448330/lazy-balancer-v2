@@ -704,6 +704,13 @@ const (
 // updateOneSource 下载→解析→写内置名单→更新行状态；失败仅影响该源。
 // 返回（名单内容是否变化，是否失败，写门中止原因）。
 func (m *ThreatUpdateManager) updateOneSource(ctx context.Context, source threatSourceRow, trigger string, runStartedAt string) (bool, bool, threatSourceAbort) {
+	// 角色写门前置于任何写库之前（含源行 running 开始态）：任务起点的角色复查
+	// 到首个源写库之间存在降级竞态窗口——先写 running 再过写门会让从节点源行
+	// 被写回开始态，打破「从节点零写」不变量。降级/不可判定/取消统一走
+	// threatWriteGateAbort 收口（零写，中止原因由返回值交回运行级状态机）。
+	if gerr := updateRunWriteGate(ctx); gerr != nil {
+		return threatWriteGateAbort(source.name, gerr)
+	}
 	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='running', message='', trigger=?, started_at=?, last_checked=?, updated_at=datetime('now') WHERE id=?`,
 		trigger, runStartedAt, runStartedAt, source.id); err != nil {
 		Logf("error", "威胁情报库: 标记源 %s 运行中失败: %v", source.name, err)
@@ -862,10 +869,11 @@ func (m *ThreatUpdateManager) updateOneSource(ctx context.Context, source threat
 	return changed, false, threatSourceAbortNone
 }
 
-// threatWriteGateAbort 成功写路径复核（updateRunWriteGate）未通过的统一处置：
+// threatWriteGateAbort 角色写门（updateRunWriteGate）未通过的统一处置：
 // 已降级/手动取消=零写中止（failed=false，中止原因由返回值直接交给 run）；
 // 角色不可判定=按源失败（failed=true + roleLost，任务可见且不收敛）。
-// 三态语义与爬虫族下载期归因同一口径。
+// 三态语义与爬虫族下载期归因同一口径；入口（任何写库前，含 running 开始态）、
+// 快/慢成功写路径前的复核共用本收口。
 func threatWriteGateAbort(source string, gerr error) (bool, bool, threatSourceAbort) {
 	switch {
 	case errors.Is(gerr, errRunRoleUndecidable):

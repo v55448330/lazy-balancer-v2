@@ -458,18 +458,24 @@ func rotateAuditLogIfNeeded(ctx context.Context) (total int, rotErr error) {
 		throttledAuditFailureLogf("audit log rotation: write pending delta marker failed, aborting rotation without truncate: %v", err)
 		return total, fmt.Errorf("write pending delta marker (aborting rotation without truncate): %w", err)
 	}
-	// 截断失败不影响数据安全（下次轮转会重试），仅记录日志。
+	// offset 归零必须先于 truncate（活文件完整性的前置门）：旧序「先截断再归零，
+	// 归零失败仅告警」在 offset 持久化失败（只读目录/磁盘满/瞬时 I/O 故障）时
+	// 把 offset 悬挂在旧文件大小上——活文件同 inode 再增长超过旧 offset 后，
+	// size 比较兜底不再触发（size≥offset），续读从旧 offset 开始，前缀区间的
+	// 新安全事件被永久跳过（补采窗口只覆盖 .1 归档，覆盖不到活文件前缀）。
+	// 归零失败在此中止轮转：活文件完整、pending 标记移除（未截断无补采责任），
+	// 与「标记写失败绝不无标记截断」同一设计取向。
+	if err := securityEventsWriteOffset(securityEventsOffsetPath, 0); err != nil {
+		_ = os.Remove(securityEventsPendingDeltaPath())
+		throttledAuditFailureLogf("audit log rotation: reset offset to 0 before truncate failed, aborting rotation without truncate: %v", err)
+		return total, fmt.Errorf("reset offset to 0 before truncate (aborting rotation without truncate): %w", err)
+	}
+	// 截断失败不影响数据安全：offset 已为 0，下轮尾读从 0 重放旧日志，
+	// transaction_id 唯一索引 + 请求级去重表保证事件与提交后副作用不重复。
 	if err := os.Truncate(auditLogPath, 0); err != nil {
 		_ = os.Remove(securityEventsPendingDeltaPath())
 		throttledAuditFailureLogf("audit log rotation: truncate failed (will retry next cycle): %v", err)
 		return total, fmt.Errorf("truncate failed (will retry next cycle): %w", err)
-	}
-	// （2026-09-05 审计）：truncate 成功后立即把持久化 offset 归零——此前
-	// 依赖下次读取时的 size 比较（新 size < 旧 offset）才回退，窗口期内 offset
-	// 悬挂在旧文件大小上；写入失败仅告警不中断轮转（size 比对仍兜底）。
-	if err := securityEventsWriteOffset(securityEventsOffsetPath, 0); err != nil {
-		throttledAuditFailureLogf("audit log rotation: reset offset to 0 after truncate failed: %v", err)
-		noteErr(fmt.Errorf("reset offset to 0 after truncate: %w", err))
 	}
 	Logf("info", "audit log rotation: rotated %s (%d bytes → %s.1)", auditLogPath, info.Size(), base)
 	// 补采轮转窗口：归档大小可能因复制期间的新写入大于 stat 时的 size，

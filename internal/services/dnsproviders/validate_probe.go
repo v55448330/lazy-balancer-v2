@@ -61,11 +61,34 @@ func runValidateProbe(ctx context.Context, provider dnsprovider.Provider, testDo
 	}
 	presentCtx, presentCancel := context.WithTimeout(ctx, dnsProviderValidateTimeout*retryEnvelopeFactor)
 	defer presentCancel()
-	if err := provider.Present(presentCtx, zone, challengeName, probeValue, 600); err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("DNS 写入测试超时（DNS API 响应过慢或重试退避耗尽写入预算 %s）: %w", dnsProviderValidateTimeout*retryEnvelopeFactor, err)
+	// 进入 Present 前的取消快照：请求 ctx 此前已取消时传输层立即失败、
+	// 未发起任何服务端写入——无须按值清理（避免拿独立清理预算去删一条
+	// 不存在的记录）；Present 内部发生的取消不属此列（Record.Create 可能
+	// 已落记录）。
+	preCancelled := ctx.Err() != nil
+	presentErr := provider.Present(presentCtx, zone, challengeName, probeValue, 600)
+	if presentErr != nil {
+		// Present 报错不能证明服务端未建记录：Record.Create 成功但响应
+		// 超时/解码失败同样走错误返回（与 ACME 签发链同形态，issuer 对
+		// Present 错误也登记 deferred 清理）。未预取消时一律执行独立预算的
+		// 按值清理；清理失败在错误文案附加残留提示，原写入错误仍是判定错误。
+		cleanupErr := error(nil)
+		if !preCancelled {
+			cleanupErr = probeCleanupByValue(provider, zone, challengeName, probeValue)
+			if cleanupErr != nil {
+				warnLog("%s 验证清理失败，测试记录 %s 可能残留，请手动清理: %v", probeLabel, challengeName, cleanupErr)
+			}
 		}
-		return fmt.Errorf("DNS 写入测试失败: %w", err)
+		if errors.Is(presentErr, context.DeadlineExceeded) {
+			if cleanupErr != nil {
+				return fmt.Errorf("DNS 写入测试超时（DNS API 响应过慢或重试退避耗尽写入预算 %s）: %w（按值清理同样失败，测试记录可能已残留，请登录 DNS 控制台手动清理 %s TXT 记录）", dnsProviderValidateTimeout*retryEnvelopeFactor, presentErr, strings.TrimSuffix(challengeName, "."))
+			}
+			return fmt.Errorf("DNS 写入测试超时（DNS API 响应过慢或重试退避耗尽写入预算 %s）: %w", dnsProviderValidateTimeout*retryEnvelopeFactor, presentErr)
+		}
+		if cleanupErr != nil {
+			return fmt.Errorf("DNS 写入测试失败: %w（按值清理同样失败，测试记录可能已残留，请登录 DNS 控制台手动清理 %s TXT 记录）", presentErr, strings.TrimSuffix(challengeName, "."))
+		}
+		return fmt.Errorf("DNS 写入测试失败: %w", presentErr)
 	}
 	// 清理必须用独立预算——共用 Present 的 ctx 时，传输层重试包络
 	// （429/5xx 3 次 × 30s 退避）耗尽预算后 CleanUp 立即因 ctx.Err() 失败，
@@ -73,18 +96,25 @@ func runValidateProbe(ctx context.Context, provider dnsprovider.Provider, testDo
 	// 要覆盖重试包络（retryEnvelopeFactor）：清理链含多次网络往返，只用基础
 	// 30s 时慢/限流 provider 会在删除已成功或即将成功的路径上被 ctx 截断，
 	// 把「可能已删除」误报成「清理失败」。
-	cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), dnsProviderValidateTimeout*retryEnvelopeFactor)
-	defer cleanupCancel()
-	// 按值清理（能力分派）：探针值每次随机，并发验证同一域名时按名清理会
-	// 删掉另一个请求仍在传播检查中的记录。无 ValueCleaner 的 provider 回退按名。
-	if err := dnsprovider.CleanUpChallenge(cleanupCtx, provider, zone, challengeName, probeValue); err != nil {
+	cleanupErr := probeCleanupByValue(provider, zone, challengeName, probeValue)
+	if cleanupErr != nil {
 		// 清理失败时测试 TXT 记录可能已残留——记告警
 		// 并在错误文案点名手动清理路径；返回错误语义不变（验证仍判失败）。
-		warnLog("%s 验证清理失败，测试记录 %s 可能残留，请手动清理: %v", probeLabel, challengeName, err)
-		if errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("DNS 清理测试超时（DNS API 响应过慢或重试退避耗尽清理预算 %s，删除可能已完成或仍在服务端排队）: %w（若残留请登录 DNS 控制台手动清理 %s TXT 记录）", dnsProviderValidateTimeout*retryEnvelopeFactor, err, strings.TrimSuffix(challengeName, "."))
+		warnLog("%s 验证清理失败，测试记录 %s 可能残留，请手动清理: %v", probeLabel, challengeName, cleanupErr)
+		if errors.Is(cleanupErr, context.DeadlineExceeded) {
+			return fmt.Errorf("DNS 清理测试超时（DNS API 响应过慢或重试退避耗尽清理预算 %s，删除可能已完成或仍在服务端排队）: %w（若残留请登录 DNS 控制台手动清理 %s TXT 记录）", dnsProviderValidateTimeout*retryEnvelopeFactor, cleanupErr, strings.TrimSuffix(challengeName, "."))
 		}
-		return fmt.Errorf("DNS 清理测试失败: %w（测试记录可能已残留，请登录 DNS 控制台手动清理 %s TXT 记录）", err, strings.TrimSuffix(challengeName, "."))
+		return fmt.Errorf("DNS 清理测试失败: %w（测试记录可能已残留，请登录 DNS 控制台手动清理 %s TXT 记录）", cleanupErr, strings.TrimSuffix(challengeName, "."))
 	}
 	return nil
+}
+
+// probeCleanupByValue 按值清理（能力分派）：探针值每次随机，并发验证同一
+// 域名时按名清理会删掉另一个请求仍在传播检查中的记录。无 ValueCleaner 的
+// provider 回退按名。独立预算（不继承请求 ctx——请求 ctx 已取消时仍要尽力
+// 删掉测试记录；也覆盖传输层重试包络）。
+func probeCleanupByValue(provider dnsprovider.Provider, zone, challengeName, probeValue string) error {
+	cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), dnsProviderValidateTimeout*retryEnvelopeFactor)
+	defer cleanupCancel()
+	return dnsprovider.CleanUpChallenge(cleanupCtx, provider, zone, challengeName, probeValue)
 }

@@ -45,8 +45,9 @@ func TestGetCurrentCertJobs_rejects_more_than_200_rule_ids(t *testing.T) {
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%q, want 400", response.Code, response.Body.String())
 	}
-	if !strings.Contains(response.Body.String(), "invalid_request") || !strings.Contains(response.Body.String(), "200") {
-		t.Fatalf("body=%q, want Chinese invalid_request limit message", response.Body.String())
+	if !strings.Contains(response.Body.String(), "cert.currentJobsRuleIdsTooMany") ||
+		!strings.Contains(response.Body.String(), "rule_ids 数量不能超过 200") {
+		t.Fatalf("body=%q, want message_key=cert.currentJobsRuleIdsTooMany 与上限文案（rule_ids 数量不能超过 200）", response.Body.String())
 	}
 }
 
@@ -246,14 +247,16 @@ func TestRetryCertJob_concurrent_status_change_returns_refresh_message(t *testin
 	}
 }
 
-// 手动重试成功路径必须唤醒 cert-waiting-ca（默认调度关闭——
-// waiting_ca 重排唯一属主）。此前 retry 直入队无唤醒，任务滞留至多 6h
-// （cert-scan 间隔）才被周期路径拾起。
+// 手动重试成功路径必须把补扫标记为待执行（CA 等待补扫已并入 cert-issuance 泵
+// 节拍——waiting_ca 重排的提示入口保留，重试不再滞留至多 6h 才被周期路径拾起）。
 func TestRetryCertJob_wakesCertWaitingCA(t *testing.T) {
 	initTaskEngineForTest(t)
 	h := newBackupTestHandlers(t)
 	te := services.TaskEngine()
-	te.StopLoop("cert-waiting-ca") // 前置态：默认关闭（Given）
+	// 前置态：停泵调度，使补扫待执行标记不被泵节拍消费（断言稳定）。
+	te.StopLoop("cert-issuance")
+	services.ResetCertIssuanceRescanStateForTest()
+	t.Cleanup(services.ResetCertIssuanceRescanStateForTest)
 
 	services.ResetCAQueueManagerForTest()
 	services.InitCAQueueManager(func() error { return nil }, t.TempDir())
@@ -265,8 +268,8 @@ func TestRetryCertJob_wakesCertWaitingCA(t *testing.T) {
 		INSERT INTO cert_jobs (rule_id,domain,status,updated_at) VALUES ('lb_wake','wake.example.test','failed',datetime('now','-10 minutes'))`); err != nil {
 		t.Fatalf("seed rule and job: %v", err)
 	}
-	if te.IsRunning("cert-waiting-ca") {
-		t.Fatal("前置态：cert-waiting-ca 应为关闭")
+	if services.CertWaitingCARescanRequestedForTest() {
+		t.Fatal("前置态：补扫待执行标记应为复位")
 	}
 
 	router := gin.New()
@@ -276,9 +279,9 @@ func TestRetryCertJob_wakesCertWaitingCA(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s, want 200", response.Code, response.Body.String())
 	}
-	// Then：成功入队即唤醒（StartLoop——调度开）
-	if !te.IsRunning("cert-waiting-ca") {
-		t.Fatal("retry 200 后应唤醒 cert-waiting-ca（StartLoop）——唤醒缺口未修")
+	// Then：成功入队即把补扫标记为待执行（泵下一拍即补扫）。
+	if !services.CertWaitingCARescanRequestedForTest() {
+		t.Fatal("retry 200 后应把补扫标记为待执行——唤醒缺口未修")
 	}
 }
 

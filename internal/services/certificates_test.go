@@ -1667,8 +1667,11 @@ func TestCertificateService_CheckExpiration_includes_issued_missing_expiry(t *te
 	}
 }
 
-func TestCertificateService_CheckExpiration_compares_offset_and_fractional_timestamps_as_datetimes(t *testing.T) {
-	// Given
+func TestCertificateService_CheckExpiration_offsetAndFractionalExpiryFormatsEnterRepairScan(t *testing.T) {
+	// Given：候选查询不再按 expires_at 窗口预筛（无可用候选的行必须立即进
+	// 修复路径），偏移/小数秒等非标准时间戳格式不再构成 SQL 层的排除判据。
+	// 本用例钉新契约：异形时间戳行可被扫描（零 scanErr/零 skip），无材料行
+	// 无论到期远近与格式如何都进入续期候选——格式差异不再是修复逃逸口。
 	_, database := newClusterTestService(t)
 	if _, err := database.Exec("UPDATE global_config SET cert_renewal_days=1 WHERE id=1"); err != nil {
 		t.Fatalf("set renewal window: %v", err)
@@ -1676,19 +1679,15 @@ func TestCertificateService_CheckExpiration_compares_offset_and_fractional_times
 	threshold := time.Now().UTC().Add(24 * time.Hour)
 	positiveOffset := time.FixedZone("plus-fourteen", 14*60*60)
 	negativeOffset := time.FixedZone("minus-twelve", -12*60*60)
-	// want=false 的两行放「窗口+抖动上界(+6h)」之外：预筛放宽后 (窗口, 窗口+6h]
-	// 区间由逐行抖动闸门判定（专测见 certjitter_test.go），本用例只钉时间戳
-	// 格式（偏移/小数秒）按 datetime 语义比较——两行在 WHERE 里仍被解析比较，
-	// 确定性排除不受抖动影响。
 	tests := []struct {
 		ruleID    string
 		expiresAt string
 		want      bool
 	}{
 		{ruleID: "lb_due_positive_offset", expiresAt: threshold.Add(-30 * time.Minute).In(positiveOffset).Format("2006-01-02 15:04:05-07:00"), want: true},
-		{ruleID: "lb_future_negative_offset", expiresAt: threshold.Add(6 * time.Hour).Add(30 * time.Minute).In(negativeOffset).Format("2006-01-02 15:04:05-07:00"), want: false},
+		{ruleID: "lb_future_negative_offset", expiresAt: threshold.Add(6 * time.Hour).Add(30 * time.Minute).In(negativeOffset).Format("2006-01-02 15:04:05-07:00"), want: true},
 		{ruleID: "lb_due_fraction", expiresAt: threshold.Add(-time.Hour).Format("2006-01-02 15:04:05.999"), want: true},
-		{ruleID: "lb_future_fraction", expiresAt: threshold.Add(6 * time.Hour).Add(time.Minute).Format("2006-01-02 15:04:05.001"), want: false},
+		{ruleID: "lb_future_fraction", expiresAt: threshold.Add(6 * time.Hour).Add(time.Minute).Format("2006-01-02 15:04:05.001"), want: true},
 	}
 	for _, test := range tests {
 		domain := test.ruleID + ".example.com"

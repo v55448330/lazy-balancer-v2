@@ -11,9 +11,10 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// 降级零写 裁定（从节点零写优先）：节点降级途中的中止不再给源行落终态——
-// 从节点 DB 由集群同步收敛，中止仅以任务日志「降级中止」留痕；源行滞留
-// running 由下次主节点同步覆盖（旧形态写 skipped 终态，违反从节点只读不变量）。
+// 降级零写 裁定（从节点零写优先）：节点降级途中的中止不给源行落任何库写——
+// 从节点 DB 由集群同步收敛，中止仅以任务日志「降级中止」留痕。零写覆盖
+// running 开始态写入本身：角色写门先于源行任何写库（旧形态先写 running 再过
+// 写门，会把从节点源行写回开始态）。
 func TestThreatUpdate_demoteMidRun_doesNotWriteSourceRow(t *testing.T) {
 	overrideWafDirForTest(t)
 	newClusterTestService(t)
@@ -28,6 +29,10 @@ func TestThreatUpdate_demoteMidRun_doesNotWriteSourceRow(t *testing.T) {
 	if err := db.DB.QueryRow(`SELECT id, url FROM security_threat_sources WHERE name='ustc'`).Scan(&id, &url); err != nil {
 		t.Fatal(err)
 	}
+	// 前置状态显式置 idle：被测函数不得写入 running 开始态，也不得写任何终态。
+	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='idle' WHERE id=?`, id); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -40,10 +45,10 @@ func TestThreatUpdate_demoteMidRun_doesNotWriteSourceRow(t *testing.T) {
 	if err := db.DB.QueryRow(`SELECT update_status, COALESCE(message,'') FROM security_threat_sources WHERE id=?`, id).Scan(&status, &message); err != nil {
 		t.Fatal(err)
 	}
-	// 源行保持中止前由 running 标记写入的状态——降级中止零写（ skipped
-	// 终态落库已随「从节点零写优先」裁定退役）。
-	if status != "running" {
-		t.Fatalf("status=%q, want running（demote 中止不得写源行终态，从节点零写）", status)
+	// 前置 idle 原样保留——降级中止对源行零写（不写开始态、不写 skipped/
+	// failed 终态，从节点 DB 由集群同步收敛）。
+	if status != "idle" {
+		t.Fatalf("status=%q, want idle（demote 中止对源行零写：不写开始态、不写终态）", status)
 	}
 	if message != "" {
 		t.Fatalf("message=%q, want 空（降级中止不写库，留痕仅走任务日志）", message)

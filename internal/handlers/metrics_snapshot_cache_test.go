@@ -244,6 +244,89 @@ func TestLoadCaddyMetricsSnapshot_callerPolicyControlsFailureReuse(t *testing.T)
 	}
 }
 
+// Given 面板（cacheFailure=false）是 single-flight leader 且抓取阻塞中，
+// /metrics 类（cacheFailure=true）请求经 group.Do 合并进同一趟抓取；上游
+// 失败（非自身超时/取消）。
+// When leader 释放返回失败后，true 调用再次请求。
+// Then true 调用命中失败负缓存（抓取总数保持 1）——失败写入与合并请求的
+// 来源解耦，不由 leader 的 cacheFailure 决定；随后 false 调用绕过该失败
+// 条目重新抓取（读侧策略不变，总数 2）。
+func TestLoadCaddyMetricsSnapshot_falseLeaderStillCachesFailureForTrueWaiters(t *testing.T) {
+	withIsolatedGlobal(t)
+	resetCaddyMetricsSnapshotCacheForTest()
+	t.Cleanup(resetCaddyMetricsSnapshotCacheForTest)
+
+	const url = "http://snap.invalid/leader-policy-metrics"
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	var fetches atomic.Int32
+	overrideDashboardFetch(t, func(context.Context, string) ([]byte, error) {
+		fetches.Add(1)
+		once.Do(func() { close(started) })
+		<-release
+		return nil, errors.New("upstream down")
+	})
+
+	// 屏障而非墙钟：hook 计数到第 2 次＝true waiter 已到达 group.Do（false
+	// leader 正在抓取中持飞），此刻释放才真正验证「合并进 leader 的趟次」。
+	var doCalls atomic.Int32
+	joined := make(chan struct{})
+	caddyMetricsSnapshotDoBeforeForTest = func() {
+		if doCalls.Add(1) == 2 {
+			close(joined)
+		}
+	}
+	t.Cleanup(func() { caddyMetricsSnapshotDoBeforeForTest = nil })
+
+	type snapResult struct {
+		body []byte
+		err  error
+	}
+	leaderDone := make(chan snapResult, 1)
+	go func() {
+		body, err := loadCaddyMetricsSnapshot(context.Background(), url, false)
+		leaderDone <- snapResult{body, err}
+	}()
+	<-started
+	waiterDone := make(chan snapResult, 1)
+	go func() {
+		body, err := loadCaddyMetricsSnapshot(context.Background(), url, true)
+		waiterDone <- snapResult{body, err}
+	}()
+	select {
+	case <-joined:
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiter 未进入 single-flight（屏障超时，无法证明合并同一趟抓取）")
+	}
+	close(release)
+
+	leaderRes := <-leaderDone
+	waiterRes := <-waiterDone
+	if leaderRes.err == nil || waiterRes.err == nil {
+		t.Fatalf("leader/waiter 必须都收到上游失败: leader=%v waiter=%v", leaderRes.err, waiterRes.err)
+	}
+	// 合并了 true waiter：失败必须落负缓存（判定与 leader 来源解耦）。
+	if _, err := loadCaddyMetricsSnapshot(context.Background(), url, true); err == nil {
+		t.Fatal("负缓存命中仍须返回失败")
+	}
+	if got := fetches.Load(); got != 1 {
+		t.Fatalf("true 请求在故障窗口内抓取 %d 次, want 1（false leader 合并趟次也须落失败负缓存）", got)
+	}
+	// 读侧策略不变：面板（false）绕过失败条目重新抓取。
+	overrideDashboardFetch(t, func(context.Context, string) ([]byte, error) {
+		fetches.Add(1)
+		return []byte("ok 1\n"), nil
+	})
+	body, err := loadCaddyMetricsSnapshot(context.Background(), url, false)
+	if err != nil || string(body) != "ok 1\n" {
+		t.Fatalf("面板策略 body=%q err=%v, want 绕过失败条目重新抓取成功", string(body), err)
+	}
+	if got := fetches.Load(); got != 2 {
+		t.Fatalf("面板策略下抓取累计=%d, want 2", got)
+	}
+}
+
 func TestLoadCaddyMetricsSnapshot_canceledLeaderDoesNotFailWaiters(t *testing.T) {
 	withIsolatedGlobal(t)
 	// 并发消费面共用一个 single-flight：leader 客户端断开不得把 ctx 错误交给

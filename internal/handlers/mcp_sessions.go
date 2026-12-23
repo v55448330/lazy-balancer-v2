@@ -141,9 +141,12 @@ func (h *Handlers) GetMCPStats(c *gin.Context) {
 	}
 
 	// 近 7 天趋势：先取库内有数的日期，再按日历补零——缺数日呈现 0 而非缺口。
-	weekStart := mcpserver.DayKey(time.Now().AddDate(0, 0, -6))
+	// 7 个日桶由同一时间快照派生（mcpToolCallTrendDayBuckets）：循环内逐次取
+	// 当前时间会在跨午夜请求里输出不连续序列（缺当日、多出明日），与投递趋势
+	// deliveryTrendDayBuckets 同形。
+	trendDays := mcpToolCallTrendDayBuckets(time.Now())
 	trendRows, err := db.DB.Query(`SELECT date, SUM(calls) FROM mcp_tool_stats
-		WHERE date>=? GROUP BY date`, weekStart)
+		WHERE date>=? GROUP BY date`, trendDays[0])
 	if err != nil {
 		writeInternalErrorKey(c, http.StatusInternalServerError, "apikey.mcpStatsLoadFailed", err)
 		return
@@ -158,8 +161,7 @@ func (h *Handlers) GetMCPStats(c *gin.Context) {
 		}
 	}
 	trend := make([]mcpTrendPointDTO, 0, 7)
-	for i := 6; i >= 0; i-- {
-		date := mcpserver.DayKey(time.Now().AddDate(0, 0, -i))
+	for _, date := range trendDays {
 		trend = append(trend, mcpTrendPointDTO{Date: date, Calls: byDate[date]})
 	}
 
@@ -170,4 +172,15 @@ func (h *Handlers) GetMCPStats(c *gin.Context) {
 		"top_tools":       topTools,
 		"trend":           trend,
 	}})
+}
+
+// mcpToolCallTrendDayBuckets 由单一时间快照派生 MCP 工具调用趋势的 7 个日桶
+// （[D-6, D]，升序最旧→今日）。日键单源 mcpserver.DayKey（配置时区推导），
+// 与写侧落键同推导。
+func mcpToolCallTrendDayBuckets(now time.Time) []string {
+	days := make([]string, 0, 7)
+	for i := 6; i >= 0; i-- {
+		days = append(days, mcpserver.DayKey(now.AddDate(0, 0, -i)))
+	}
+	return days
 }

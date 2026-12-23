@@ -64,12 +64,13 @@ func seedJitterGateJob(t *testing.T, database interface {
 	}
 }
 
-// 扫描侧抖动闸门（2026-10-30 裁定）：入队判据 = expires_at − renewalDays −
-// jitter(rule_id) ≤ now，不足则本轮跳过。规则 rule-1 的抖动为 7281s（固定向量，
-// <4h，保证用例边界都落在「窗口+6h」预筛可达范围内）。预筛按「窗口+抖动上界」
-// 放宽、逐行闸门按各规则抖动收敛——两条在旧窗口外、新放宽区间内的行走向相反
-// 结果，共同钉住「放宽准入 + 逐行闸门」的配合：早于自身抖动槽的行跳过，晚于
-// 自身抖动槽的行入队（旧行为对这两行完全无感知）。
+// 扫描侧抖动闸门（2026-10-30 裁定）：有可用证书候选的行按 PEM 实际 NotAfter
+// 判定，入队判据 = NotAfter − renewalDays − jitter(rule_id) ≤ now，不足则本轮
+// 跳过。规则 rule-1 的抖动为 7281s（固定向量，<4h）。同一规则、同为未到期、
+// 仅差 2 分钟的两行走向相反结果：早于自身抖动槽 60s 的行已到抖动槽（入队），
+// 晚于自身抖动槽 60s 的行未到（本轮跳过，下轮扫描进入）。无可用候选的行不归
+// 抖动闸门管——TLS 规则此刻就已无法发布，必须立即进入修复路径（由不可解析/
+// 缺失材料的续期逃逸用例钉住）。
 func TestCheckExpiration_renewalJitterGatesEnqueue(t *testing.T) {
 	const window = 30 * 24 * time.Hour
 	const jitter = int64(7281) // rule-1 固定向量
@@ -81,12 +82,9 @@ func TestCheckExpiration_renewalJitterGatesEnqueue(t *testing.T) {
 	}{
 		// 既有窗口内：无论抖动多大都照常入队（回归形状——不得破坏原口径）。
 		{"legacy window interior", -time.Hour, true},
-		// 放宽预筛准入后的两行：同一规则、同在旧窗口外、仅差 2 分钟，结果相反。
-		// 抖动把入队时刻提前到「到期 − 窗口 − jitter」：早于自身抖动槽 60s 的行
-		// 已到期（入队），晚于自身抖动槽 60s 的行未到（本轮跳过，下轮扫描进入）。
 		{"within jitter offset (past own slot)", time.Duration(jitter-60) * time.Second, true},
 		{"within jitter offset (before own slot)", time.Duration(jitter+60) * time.Second, false},
-		// 抖动上界之外：SQL 预筛直接排除（行为与旧窗口外一致）。
+		// 抖动上界之外：照常跳过（抖动闸门按 NotAfter 收敛，与到期日远近无关）。
 		{"beyond jitter window", 7 * time.Hour, false},
 	}
 	for _, tc := range cases {
@@ -94,6 +92,12 @@ func TestCheckExpiration_renewalJitterGatesEnqueue(t *testing.T) {
 			_, database := newClusterTestService(t)
 			setRenewalDays(t, database, 30)
 			seedJitterGateJob(t, database, "rule-1", "jitter.example.com", time.Now().Add(window+tc.extra))
+			// 行带可用材料（覆盖规则域名的有效证书，NotAfter=expires_at）：
+			// 抖动闸门走运行期候选的真实 NotAfter 路径。
+			certPEM, keyPEM := certificatePairForDomains(t, time.Now().Add(-90*24*time.Hour), time.Now().Add(window+tc.extra), "jitter.example.com")
+			if _, err := database.Exec(`UPDATE cert_jobs SET cert_pem=?, key_pem=? WHERE rule_id='rule-1'`, certPEM, keyPEM); err != nil {
+				t.Fatalf("seed material: %v", err)
+			}
 
 			jobs, _, err := (&CertificateService{}).CheckExpiration(context.Background())
 			if err != nil {

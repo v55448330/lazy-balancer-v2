@@ -35,6 +35,12 @@ func TestThreatUpdateOneSource_demoteAtWriteGate_zeroWrite(t *testing.T) {
 	if err := db.DB.QueryRow(`SELECT id, url FROM security_threat_sources WHERE name='ustc'`).Scan(&id, &url); err != nil {
 		t.Fatal(err)
 	}
+	// 前置状态显式置 idle：区分「调用前已有 running 残量」与「被测函数自己
+	// 写入开始态」——角色写门必须先于源行任何写库（含 running 开始态），
+	// 降级窗口内从节点对源行零写。
+	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='idle' WHERE id=?`, id); err != nil {
+		t.Fatal(err)
+	}
 
 	changed, failed, _ := GetThreatUpdateManager().updateOneSource(context.Background(), threatSourceRow{id: id, name: "ustc", url: url}, "manual", "2026.10.22 00:00:00")
 
@@ -51,17 +57,17 @@ func TestThreatUpdateOneSource_demoteAtWriteGate_zeroWrite(t *testing.T) {
 	if err := db.DB.QueryRow(`SELECT update_status FROM security_threat_sources WHERE id=?`, id).Scan(&status); err != nil {
 		t.Fatal(err)
 	}
-	// 精确断言：源行必须滞留 running——只比 !=success 会让写 failed/skipped
-	// 等错误终态同样通过（写门本应在任何写库前中止）。
-	if status != "running" {
-		t.Fatalf("status=%q, want running（降级窗口不写任何终态，源行由集群同步收敛）", status)
+	// 精确断言：前置 idle 必须原样保留——被测函数不得写入 running 开始态，
+	// 也不得写 failed/skipped 等任何终态（写门本应在任何写库前中止）。
+	if status != "idle" {
+		t.Fatalf("status=%q, want idle（降级窗口对源行零写：不写开始态、不写终态）", status)
 	}
 }
 
 // Given 主节点下载成功，但写库前角色读取失败（global_config 行缺失→不可判定；
 // 威胁源表读写仍可用——区分「复核未写」与「写了但失败」）。
-// When updateOneSource 走到成功写路径。
-// Then 不写库（名单文件不落盘、源行滞留 running），按源失败返回
+// When updateOneSource 进入入口角色写门（任何写库之前）。
+// Then 零写（名单文件不落盘、源行不写开始态/终态），按源失败返回
 // （failed=true，任务可见）——不得并入降级/取消。
 func TestThreatUpdateOneSource_roleUndecidableAtWriteGate_failsLoudly(t *testing.T) {
 	overrideWafDirForTest(t)
@@ -74,6 +80,11 @@ func TestThreatUpdateOneSource_roleUndecidableAtWriteGate_failsLoudly(t *testing
 		t.Fatal(err)
 	}
 	// 角色不可判定形态：global_config 行缺失（RoleOf ErrNoRows），其余表正常。
+	// 前置状态显式置 idle（区分「调用前已有 running 残量」与「被测函数自己
+	// 写入开始态」），再删 global_config 行制造角色不可判定。
+	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='idle' WHERE id=?`, id); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.DB.Exec(`DELETE FROM global_config WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
@@ -90,8 +101,8 @@ func TestThreatUpdateOneSource_roleUndecidableAtWriteGate_failsLoudly(t *testing
 	if err := db.DB.QueryRow(`SELECT update_status FROM security_threat_sources WHERE id=?`, id).Scan(&status); err != nil {
 		t.Fatal(err)
 	}
-	if status != "running" {
-		t.Fatalf("status=%q, want running（不可判定不落任何终态）", status)
+	if status != "idle" {
+		t.Fatalf("status=%q, want idle（不可判定对源行零写：不写开始态、不落任何终态）", status)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -285,6 +286,55 @@ func TestGetMCPStatsAggregatesShape(t *testing.T) {
 	}
 	if trendSum != 17 {
 		t.Errorf("trend 合计=%d, want 17（12 今日+5 三天前；8 天前窗外不计）", trendSum)
+	}
+}
+
+// MCP 工具调用趋势的 7 日桶日期序列契约：7 个日桶必须由同一时间快照派生——
+// 循环体内逐次取当前时间会在跨午夜的请求里输出不连续序列（缺当日、多出明日），
+// 与投递趋势（deliveryTrendDayBuckets）同形缺陷。日键单源 mcpserver.DayKey
+// （配置时区推导），时区切换后序列整体平移。
+func TestMCPToolCallTrendDayBuckets_contiguousFromSingleSnapshot(t *testing.T) {
+	if _, err := services.ConfigureLocation("UTC"); err != nil {
+		t.Fatalf("configure location: %v", err)
+	}
+	t.Cleanup(func() { _, _ = services.ConfigureLocation("Asia/Shanghai") })
+
+	cases := []struct {
+		name string
+		now  time.Time
+		want []string
+	}{
+		{
+			name: "普通日",
+			now:  time.Date(2026, 12, 20, 9, 30, 0, 0, time.UTC),
+			want: []string{"2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"},
+		},
+		{
+			name: "跨年午夜",
+			now:  time.Date(2027, 1, 1, 0, 0, 30, 0, time.UTC),
+			want: []string{"2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := mcpToolCallTrendDayBuckets(tc.now)
+			if len(got) != 7 {
+				t.Fatalf("日桶数=%d, want 7", len(got))
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("日桶序列=%v, want %v（单一时间快照派生、逐日递增、末日=输入日）", got, tc.want)
+			}
+		})
+	}
+
+	// 时区跟随：配置时区决定日历日（DayKey 单源），非服务器本地时区。
+	if _, err := services.ConfigureLocation("Etc/GMT+12"); err != nil {
+		t.Fatalf("configure location: %v", err)
+	}
+	got := mcpToolCallTrendDayBuckets(time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
+	want := []string{"2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("配置时区下日桶序列=%v, want %v", got, want)
 	}
 }
 

@@ -3016,10 +3016,14 @@ func scanRenewalCandidates(ctx context.Context, rows *sql.Rows, days int, warnPr
 				materialJitterChecked = true
 			}
 		}
-		// 无材料/无法确认材料归属的行仍按 expires_at 抖动门（首次签发重试
-		// 等无 expires_at 行旁路）。有材料行已在上面按实际 NotAfter 完成同一门，
-		// 不得再用可能陈旧/不同口径的 cert_jobs.expires_at 二次拦截。
-		if !materialJitterChecked && j.ExpiresAt.Valid && j.ExpiresAt.Time.After(now.Add(window).Add(certRenewalJitter(j.RuleID))) {
+		// 无可用候选（材料缺失/不可解析/私钥不配对/已过期/不覆盖规则域名）=
+		// 运行期选择语义下 TLS 规则此刻就无法发布，属存量坏行修复范畴：
+		// 不得再用可能陈旧/不同口径的 cert_jobs.expires_at 二次拦截，否则
+		// 远期到期日会挡住修复（续期逃逸），按既有续期路径重签。有候选但
+		// 无法确认材料归属（候选域不可规范化）的行仍按 expires_at 抖动门
+		// （首次签发重试等无 expires_at 行旁路）；有候选行已在上面按实际
+		// NotAfter 完成同一门。
+		if !materialJitterChecked && selected && j.ExpiresAt.Valid && j.ExpiresAt.Time.After(now.Add(window).Add(certRenewalJitter(j.RuleID))) {
 			continue
 		}
 		jobs = append(jobs, j)
@@ -3045,30 +3049,28 @@ func (s *CertificateService) CheckExpiration(ctx context.Context) ([]models.Cert
 	// 告警 + 非正回退语义收敛于 GetCertRenewalDays。
 	days := GetCertRenewalDays()
 
-	// 历史/导入的 issued + NULL expires_at 也必须进入候选扫描。
-	// scanRenewalCandidates 会按 PEM 的真实 NotAfter 跳过仍在窗口外的证书；
-	// 临期或材料缺失的行则进入续期，不再因 NULL 永久失联。
+	// 全量 issued/failed 行都进入候选扫描：是否「到期/需要修复」由
+	// scanRenewalCandidates 按运行期证书选择语义逐行裁决（候选有效→按 PEM
+	// 真实 NotAfter 的窗口门跳过；无任何可用候选——材料缺失/不可解析/
+	// 私钥不配对/已过期/不覆盖规则域名——无论 cert_jobs.expires_at 是否仍在
+	// 未来都进入续期，存量坏行不得凭远期到期日逃逸修复）。SQL 不再按
+	// expires_at 预筛：坏材料的到期日与可用性无关，按窗口预筛会让
+	// 「远期到期日 + 坏材料」的规则永远不进扫描。
 	//
-	// 预筛窗口按「窗口 + 抖动上界」放宽 +6h（certRenewalJitter，2026-10-30 裁定）：
-	// 各规则的入队时刻按 rule_id 确定性提前最多 6h，预筛不放宽会把这些行整轮
-	// 排除、抖动沦为死字母；逐行闸门在 scanRenewalCandidates 按各规则自身抖动收敛。
+	// B2 失败语义统一：waiting_ca 退役。failed 行按退避窗口门控——窗口在
+	// 未来的行（含 429 Retry-After，最长 3h）不进入续期候选，退避已到期的行
+	// 照常选出。首次签发失败（expires_at 为 NULL 的 failed 行）不进本查询：
+	// 它们的重试契约（冷却门/重试上限/入队钩子）单属于 checkFailedFirstIssuance，
+	// 在此重复选出会让同一行走续期分支而绕开首发重试路径的入队钩子。
 	rows, err := db.DB.QueryContext(ctx, `
 		SELECT j.id, j.rule_id, j.domain, j.status, j.expires_at, COALESCE(j.ca_provider_id,0), COALESCE(j.renewal_attempts,0), j.ca_available_after, COALESCE(j.last_error_code,''),r.domain
 		FROM cert_jobs j
 		JOIN lb_rules r ON r.caddy_id=j.rule_id
-		WHERE (
-			(j.expires_at IS NOT NULL
-			 AND datetime(j.expires_at) <= datetime('now', '+' || ? || ' days', '+' || ? || ' seconds')
-			 AND j.status IN ('issued', 'failed'))
-			OR (j.expires_at IS NULL AND j.status = 'issued')
-		  )
-		  -- B2 失败语义统一：waiting_ca 退役。failed 行按退避窗口门控——
-		  -- 窗口在未来的行（含 429 Retry-After，最长 3h）不进入续期候选，
-		  -- 到期（或 NULL=已达上限，仅告警不重排）的行照常选出。
+		WHERE (j.status = 'issued' OR (j.status = 'failed' AND j.expires_at IS NOT NULL))
 		  AND (j.status != 'failed' OR j.ca_available_after IS NULL OR datetime(j.ca_available_after) <= datetime('now'))
 		  AND r.enabled=1 AND r.enable_tls=1 AND r.tls_source='acme_dns'
 		ORDER BY j.expires_at ASC
-	`, days, certRenewalJitterWindowSeconds)
+	`)
 	if err != nil {
 		// 查询失败显式上抛（此前 return nil 被巡检当成「无候选」
 		// 并写假成功摘要）。

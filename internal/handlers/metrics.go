@@ -177,12 +177,14 @@ var caddyMetricsSnapshotDoBeforeForTest func()
 // 自身超时/取消错误不写负缓存（下一次健康请求立刻重抓），避免把一次瞬时
 // 超时固化成同窗内的上游失败。
 //
-// cacheFailure 控制失败是否也短缓存：面板已有自己的负缓存窗口（其重试节奏
-// 是产品语义的一部分，不能被更长的上游负缓存悄悄收窄），故面板传 false——
-// 成功快照仍共享，失败每次都重新抓取。该策略在入口缓存检查与 single-flight
-// 闭包内复核**两处**都生效：否则其他端点（true）刚写入的失败条目会让面板的
-// 「重新抓取」在闭包内被静默吞掉。其余指标端点传 true（避免失败窗口内多客户端
-// 反复击穿 Caddy）。
+// cacheFailure 只控制读侧策略（入口缓存检查与 single-flight 闭包内复核**两处**）：
+// 面板已有自己的负缓存窗口（其重试节奏是产品语义的一部分，不能被更长的上游负
+// 缓存悄悄收窄），故面板传 false——读不到失败条目、每次重新抓取，成功快照仍
+// 共享。失败负缓存的**写入**与来源解耦（对非自身超时/取消的失败统一写）：
+// single-flight 仅以 URL 合并，写与不写不能由先到者的 cacheFailure 决定，否则
+// false leader 合并 true waiter 的趟次失败后不落负缓存，故障窗口内 true 请求
+// 每次重新击穿故障中的 Caddy。其余指标端点读侧传 true（命中负缓存，避免失败
+// 窗口内多客户端反复击穿 Caddy）。
 func loadCaddyMetricsSnapshot(ctx context.Context, url string, cacheFailure bool) ([]byte, error) {
 	if body, err, ok := readCaddyMetricsSnapshot(url, time.Now()); ok && (err == nil || cacheFailure) {
 		return body, err
@@ -214,7 +216,13 @@ func loadCaddyMetricsSnapshot(ctx context.Context, url string, cacheFailure bool
 			storeCaddyMetricsSnapshot(url, body, nil, time.Now())
 		// fetchCtx 是抓取唯一的截止时间来源（HTTP 客户端不设 Client.Timeout），
 		// 因此「自身超时/取消」在此处真实可达：到期即不写负缓存。
-		case cacheFailure && fetchCtx.Err() == nil:
+		// 负缓存写入与合并请求的来源解耦：single-flight 仅以 URL 合并，
+		// 先到者（可能是 cacheFailure=false 的面板）不能替 true 请求决定
+		// 「失败不缓存」——否则故障窗口内 true 请求每次重新击穿故障中的
+		// Caddy。统一对非自身超时/取消的失败写短负缓存；cacheFailure 只
+		// 控制读侧（入口与闭包复核两处）：面板 false 读不到失败条目，不被
+		// 他人负缓存拖住，其重试节奏仍是面板自己的负缓存窗口。
+		case fetchCtx.Err() == nil:
 			storeCaddyMetricsSnapshot(url, nil, err, time.Now())
 		}
 		return snapshotResult{body: body, err: err}, nil
