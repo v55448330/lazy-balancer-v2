@@ -22,7 +22,7 @@ func TestApplySnapshot_autobanColumnChangeResetsCounters(t *testing.T) {
 	if autobanWindowCountForRoleTest() == 0 {
 		t.Fatal("前置失败：陈旧计数未种入")
 	}
-	newWindow := 10
+	newWindow := 15 // 与库默认 10 不同的真实值变更（清缓冲判据=值比较，与主端同口径）
 	snapshot := models.ClusterSnapshot{Version: 2}
 	snapshot.BasicSettings.AutobanWindowMinutes = &newWindow
 	if err := service.applySnapshot(ctx, snapshot); err != nil {

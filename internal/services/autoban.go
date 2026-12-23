@@ -28,7 +28,9 @@ package services
 
 import (
 	"context"
+	crand "crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -976,6 +978,10 @@ type autobanSlaveEvidenceItem struct {
 	// ⇒ 整批按主节点对积压回放的同一口径丢弃。一个时间戳即可表达取舍，
 	// 不必逐条上送（大流量下单身份一周期内可达上千条）。
 	Earliest time.Time
+	// Reasons 窗口内按触发原因类别计数（键域=autobanBanReasonOrder 同源，有限
+	// 集合）。随证据批上送，主节点并入桶 Reasons 后落名单备注与本机同口径；
+	// nil=无可用归因（主端回落既有占位符）。
+	Reasons map[string]int
 }
 
 // AutobanCounterSnapshot 是计数桶的值拷贝（AutobanBucketForTest 的返回形态；
@@ -995,6 +1001,9 @@ func resetAutobanState() {
 	defer autobanMu.Unlock()
 	autobanWindows = make(map[string]*autobanCounter)
 	autobanSlaveEvidence = make(map[string]*autobanSlaveEvidenceItem)
+	autobanSlaveOutbox = nil
+	autobanMergedEvidenceBatches = make(map[int]*autobanEvidenceBatchSeenSet)
+	autobanMergeFloorVersion = 0
 	autobanSuggestions = nil
 	autobanReloadPending = false
 	autobanLastReload = time.Time{}
@@ -1039,46 +1048,90 @@ func autobanBufferSlaveEvidence(cfg AutobanConfig, scopeSet map[string]bool, ip,
 	if item.Earliest.IsZero() || at.Before(item.Earliest) {
 		item.Earliest = at
 	}
+	// 原因归因与计数同批累积（有限键域，与主节点桶 Reasons 同源同形）。
+	if reason := autobanBanReason(action, ruleTriggered); reason != "" {
+		if item.Reasons == nil {
+			item.Reasons = make(map[string]int, 2)
+		}
+		item.Reasons[reason]++
+	}
 }
 
 // autobanMergeSlaveEvidence 把从节点上报的自动封禁证据并入主节点计数桶
 // （2026-12-20 用户裁定：从节点不判定，主节点合并主从两侧证据后判定）。
 //
-// 纯加法：同一身份的 Confirmed/Suspicion 直接相加，Count 跟随；身份经
+// 加法但按批幂等：同一身份的 Confirmed/Suspicion 直接相加，Count 跟随；身份经
 // autobanNormalizeIP 归一后入桶（从节点上送未归一的 IPv6 也按 /64 合并）。
-// 窗口取舍与主节点对积压回放同口径：条目的 earliest 早于当前窗口 ⇒ 整批丢弃。
-// 入桶后按当前配置重算 Reached（classic/evidence 各自既有公式）——Reached 只
-// 服务展示/过期摘要，封禁仍由 Run 周期的实时候选评估完成，判定逻辑零改动。
+// 带批次号（新版本从节点）的条目按 (nodeID, BatchID) 只并入一次——从节点
+// 「已合并但响应丢失」后重发同一增量不得重复计数；旧版本从节点不带批次号，
+// 保持既有纯加法语义。窗口取舍与主节点对积压回放同口径：条目的 earliest
+// 早于当前窗口 ⇒ 整批丢弃。入桶后按当前配置重算 Reached（classic/evidence
+// 各自既有公式）——Reached 只服务展示/过期摘要，封禁仍由 Run 周期的实时候选
+// 评估完成，判定逻辑零改动。
 //
-// 条目级问题（空身份 / 负数 / 全零 / 非法时间 / 超龄）逐条丢弃，绝不 panic、
-// 不返回错误：合并是节点状态上报的附带动作，不得让上报本身失败。
+// 代际门：从节点快照代落后于「主节点最后一次计数代际重置时所处的
+// cluster_version」（applied_version < autobanMergeFloorVersion）的整份证据
+// 直接跳过——旧口径证据不得并入重置后的新口径桶。
+//
+// 返回值契约：
+//   - nil：证据已按其内容处置完毕（含全部条目畸形/超龄/重复批的逐条跳过），
+//     调用方可安全应答成功，从节点据此确认在途批；
+//   - 非 nil：合并未能进行（当前仅配置读取等瞬时失败）——证据**未入桶**，
+//     调用方必须应答可重试失败，让从节点保留本批重发；此时不产生任何去重
+//     记录，重发不会被误判为重复。
+//
+// 条目级问题（空身份 / 负数 / 全零 / 非法时间 / 超龄）逐条丢弃，绝不 panic。
 // MergeSlaveAutobanEvidence 是 autobanMergeSlaveEvidence 的导出入口（节点上报
 // handler 调用；合并语义见该函数注释）。
-func MergeSlaveAutobanEvidence(evidence []models.ClusterAutobanEvidence) {
-	autobanMergeSlaveEvidence(evidence)
+func MergeSlaveAutobanEvidence(nodeID int, appliedVersion int, evidence []models.ClusterAutobanEvidence) error {
+	return autobanMergeSlaveEvidence(nodeID, appliedVersion, evidence)
 }
 
-func autobanMergeSlaveEvidence(evidence []models.ClusterAutobanEvidence) {
+func autobanMergeSlaveEvidence(nodeID int, appliedVersion int, evidence []models.ClusterAutobanEvidence) error {
 	if len(evidence) == 0 {
-		return
+		return nil
 	}
 	// 与喂入路径同一把配置替换读锁：替换写锁内会清桶，合并不得落到正在被
 	// 清空的桶上（读 cfg 与写桶同一临界区，锁序 RLock→autobanMu 既有方向）。
 	autobanConfigReplaceMu.RLock()
 	defer autobanConfigReplaceMu.RUnlock()
 	cfg, err := GetAutobanConfig()
-	if err != nil || !cfg.Enabled {
-		return
+	if err != nil {
+		// 瞬时基础设施失败：证据未入桶，返回错误让调用方拒绝 ACK——若此刻
+		// 仍应答成功，从节点会把整批未合并证据当已接收清掉（假确认丢证据，
+		// 且库恢复后无从补回）。用户停用（下方分支）才是「可确认清空」。
+		return fmt.Errorf("读取自动封禁配置失败: %w", err)
+	}
+	if !cfg.Enabled {
+		return nil
 	}
 	window := time.Duration(cfg.WindowMinutes) * time.Minute
 	if window <= 0 {
-		return
+		return nil
 	}
 	now := autobanNow()
 	evidenceMode := cfg.CountingMode == AutobanCountingEvidence
 
 	autobanMu.Lock()
 	defer autobanMu.Unlock()
+	// 代际门：从节点快照代落后于主节点最后一次计数代际重置时的 cluster_version
+	// ⇒ 整份证据是旧口径产物，跳过（按 ACK 处置：旧证据不该重发，只该消失）。
+	if autobanMergeFloorVersion > 0 && appliedVersion < autobanMergeFloorVersion {
+		return nil
+	}
+	// 批次幂等：同一 (节点, 批次号) 只并入一次（响应丢失后的重发同批）。
+	// 「已登记」必须在循环前一次性快照：一份载荷里同批条目共用同一批次号
+	//（多身份同批是现网常态），批内条目互相**不**判重——若逐条即时登记，
+	// 第 2 条起会被第 1 条的登记误判为重复批而丢弃，随后 200 确认让从节点
+	// 清掉在途批，批内其余身份的证据永久丢失。
+	seenBefore := map[string]bool{}
+	for _, item := range evidence {
+		if batchID := strings.TrimSpace(item.BatchID); batchID != "" && !seenBefore[batchID] {
+			seenBefore[batchID] = autobanEvidenceBatchSeen(nodeID, batchID)
+		}
+	}
+	// 本次调用里真正并入过条目的批次，循环结束后统一登记（批级登记，一次）。
+	mergedBatches := make([]string, 0, len(seenBefore))
 	for _, item := range evidence {
 		identity := strings.TrimSpace(item.Identity)
 		if identity == "" || item.Confirmed < 0 || item.Suspicion < 0 || (item.Confirmed == 0 && item.Suspicion == 0) {
@@ -1090,6 +1143,10 @@ func autobanMergeSlaveEvidence(evidence []models.ClusterAutobanEvidence) {
 		}
 		// 早于当前窗口的证据不计数（积压/离线期间攒下的旧证据按到达即丢弃）。
 		if now.Sub(earliest) > window {
+			continue
+		}
+		batchID := strings.TrimSpace(item.BatchID)
+		if batchID != "" && seenBefore[batchID] {
 			continue
 		}
 		identity = autobanNormalizeIP(identity)
@@ -1118,8 +1175,61 @@ func autobanMergeSlaveEvidence(evidence []models.ClusterAutobanEvidence) {
 				w.Reached = true
 			}
 		}
+		autobanMergeEvidenceReasons(w, item)
 		if last := earliest; last.After(w.LastSeen) {
 			w.LastSeen = last
+		}
+		// 批内任一条目入桶即代表本批已处置；登记延迟到循环外（见上方注释）。
+		if batchID != "" {
+			duplicated := false
+			for _, registered := range mergedBatches {
+				if registered == batchID {
+					duplicated = true
+					break
+				}
+			}
+			if !duplicated {
+				mergedBatches = append(mergedBatches, batchID)
+			}
+		}
+	}
+	// 去重登记放在成功入桶之后统一落账：合并未发生的批（全部条目被逐条跳过）
+	// 不登记——主节点重启/登记淘汰后的极晚重发最多按内容重复计数，语义回到
+	// 既有纯加法（见交付披露的去重登记有界性与崩溃一致性边界）。
+	for _, batchID := range mergedBatches {
+		autobanMarkEvidenceBatchSeen(nodeID, batchID)
+	}
+	return nil
+}
+
+// autobanMergeEvidenceReasons 把证据行的原因分布并入桶 Reasons（候选主原因
+// 归因数据源）。键域钉在 autobanBanReasonOrder（有限集合，未知键忽略——
+// 备注值域与自动条目判据共用该词表）；每个键的计数钳在
+// Confirmed+Suspicion 之内（防止畸形分布把无此事件的类别抬成主原因）。
+// 旧版本从节点不带分布（nil）⇒ 桶 Reasons 保持原样，备注回落既有占位符。
+func autobanMergeEvidenceReasons(w *autobanCounter, item models.ClusterAutobanEvidence) {
+	if len(item.Reasons) == 0 {
+		return
+	}
+	budget := item.Confirmed + item.Suspicion
+	if budget <= 0 {
+		return
+	}
+	if w.Reasons == nil {
+		w.Reasons = make(map[string]int, len(autobanBanReasonOrder))
+	}
+	for _, reason := range autobanBanReasonOrder {
+		count := item.Reasons[reason]
+		if count <= 0 {
+			continue
+		}
+		if count > budget {
+			count = budget
+		}
+		budget -= count
+		w.Reasons[reason] += count
+		if budget == 0 {
+			break
 		}
 	}
 }
@@ -1130,67 +1240,212 @@ func autobanMergeSlaveEvidence(evidence []models.ClusterAutobanEvidence) {
 // 离线，宁可分多个周期送。
 const autobanSlaveEvidenceBudget = models.ClusterReportMaxBytes - 16<<10
 
-// autobanTakeSlaveEvidence 按字节预算取走一批待上送证据。装不下的身份**留在
-// 缓冲里**随下一周期继续上送（增量语义不破、证据不丢）。只在上报成功后调用
-// autobanForgetSlaveEvidence 清掉已上送的身份。
-//
-// 排序=最早证据优先（最接近主节点窗口过期、最可能已达阈值的先送），同时间按
-// 证据量降序。洪峰下每轮能送的条数受预算硬约束：若按身份字典序送，排在后面的
-// 证据等轮到时早已过期、被主节点整批丢弃——盲区会在洪峰下重现。truncated 为真
-// 表示缓冲里还有未送出的身份。
-func autobanTakeSlaveEvidence(budget int) (out []models.ClusterAutobanEvidence, sent []string, truncated bool) {
-	autobanMu.Lock()
-	defer autobanMu.Unlock()
-	if len(autobanSlaveEvidence) == 0 || budget <= 0 {
-		return nil, nil, false
-	}
-	identities := make([]string, 0, len(autobanSlaveEvidence))
-	for identity := range autobanSlaveEvidence {
-		identities = append(identities, identity)
-	}
-	sort.Slice(identities, func(i, j int) bool {
-		a, b := autobanSlaveEvidence[identities[i]], autobanSlaveEvidence[identities[j]]
-		if !a.Earliest.Equal(b.Earliest) {
-			return a.Earliest.Before(b.Earliest)
-		}
-		if wa, wb := a.Confirmed+a.Suspicion, b.Confirmed+b.Suspicion; wa != wb {
-			return wa > wb
-		}
-		return identities[i] < identities[j]
-	})
-	used := 0
-	for _, identity := range identities {
-		item := autobanSlaveEvidence[identity]
-		candidate := models.ClusterAutobanEvidence{
-			Identity:  identity,
-			Confirmed: item.Confirmed,
-			Suspicion: item.Suspicion,
-			Earliest:  item.Earliest.UTC().Format(time.RFC3339Nano),
-		}
-		// 逐条精确计量：条目 JSON 字节数（含字段名与标点）+ 逗号分隔符。
-		encoded, _ := json.Marshal(candidate)
-		need := len(encoded) + 1
-		if used+need > budget {
-			truncated = true
-			break
-		}
-		out = append(out, candidate)
-		sent = append(sent, identity)
-		used += need
-	}
-	return out, sent, truncated
+// autobanSlaveEvidenceBatch 一批已出队的在途证据：取数时从活动缓冲整批移出，
+// 冻结（条目为值拷贝，含 Reasons 拷贝），携带稳定批次号。上报成功前一直保留，
+// 失败/响应丢失则原批原号随下轮重发（主端按 (节点, 批次号) 幂等去重）。
+type autobanSlaveEvidenceBatch struct {
+	ID    string
+	Items []models.ClusterAutobanEvidence
+	Bytes int
 }
 
-// autobanForgetSlaveEvidence 清掉已成功上送的身份（其余保留）。
-func autobanForgetSlaveEvidence(identities []string) {
-	if len(identities) == 0 {
+// autobanSlaveOutbox 在途证据批队列（创建序=最旧优先）。主节点恒为空。
+// 受 autobanMu 保护；总量经 take 的出队闸受控（见 autobanSlaveOutboxBudget）。
+var autobanSlaveOutbox []*autobanSlaveEvidenceBatch
+
+// autobanSlaveOutboxBudget 在途批总量字节闸：未确认的在途批累计超过单轮预算
+// 时不再从活动缓冲取新批（活动缓冲按身份上限自治），把内存上界钉在
+// ~2×autobanSlaveEvidenceBudget 量级。主节点长期不可达时证据停在上限内逐轮
+// 重发，不随攻击流量无界增长。
+const autobanSlaveOutboxBudget = autobanSlaveEvidenceBudget
+
+// autobanMergeFloorVersion 主端合并代际地板：最后一次计数代际重置
+// （ResetAutobanCounters）时本节点所处的 cluster_version。从节点上报里的
+// applied_version 低于该值 ⇒ 整份证据产生于旧口径，直接跳过。0=无门
+// （从未重置过/库不可读，保持既有合并语义）。受 autobanMu 保护。
+var autobanMergeFloorVersion int
+
+// autobanMergedEvidenceBatches 主端批次幂等登记：nodeID → 已并入批次号集合
+// （FIFO 有界，见 autobanMergedBatchKeysPerNode）。主节点进程内状态；重启后
+// 清空——崩溃窗口的语义边界见交付披露（从节点重发窗口与重启窗口的交集）。
+var autobanMergedEvidenceBatches = map[int]*autobanEvidenceBatchSeenSet{}
+
+const autobanMergedBatchKeysPerNode = 1024
+
+// autobanEvidenceBatchSeenSet 单节点的已并入批次号（set + FIFO 淘汰序）。
+type autobanEvidenceBatchSeenSet struct {
+	seen  map[string]struct{}
+	order []string
+}
+
+func autobanEvidenceBatchSeen(nodeID int, batchID string) bool {
+	set, ok := autobanMergedEvidenceBatches[nodeID]
+	if !ok {
+		return false
+	}
+	_, ok = set.seen[batchID]
+	return ok
+}
+
+func autobanMarkEvidenceBatchSeen(nodeID int, batchID string) {
+	set, ok := autobanMergedEvidenceBatches[nodeID]
+	if !ok {
+		set = &autobanEvidenceBatchSeenSet{seen: make(map[string]struct{}, 8)}
+		autobanMergedEvidenceBatches[nodeID] = set
+	}
+	if _, exists := set.seen[batchID]; exists {
+		return
+	}
+	set.seen[batchID] = struct{}{}
+	set.order = append(set.order, batchID)
+	for len(set.order) > autobanMergedBatchKeysPerNode {
+		oldest := set.order[0]
+		set.order = set.order[1:]
+		delete(set.seen, oldest)
+	}
+}
+
+// newAutobanEvidenceBatchID 生成批次号：随机 24 位十六进制（跨进程重启唯一
+// ——从节点重启后在途批丢失，主端残留登记不会误吞新进程的同号批次）。
+// 随机源不可用时回退纳秒时间戳（仍满足跨重启唯一性）。
+func newAutobanEvidenceBatchID() string {
+	var buf [12]byte
+	if _, err := crand.Read(buf[:]); err == nil {
+		return hex.EncodeToString(buf[:])
+	}
+	return "t" + strconv.FormatUint(uint64(time.Now().UnixNano()), 16)
+}
+
+// autobanTakeSlaveEvidence 按字节预算取出本轮上送的证据（**出队到在途批**）：
+//  1. 先重发未确认的在途批（创建序=最旧优先，整批发送，装不下的整批留下轮）；
+//  2. 余量充足且在途总量未超闸时，从活动缓冲取新批（新批次号）：排序=最早
+//     证据优先（最接近主节点窗口过期、最可能已达阈值的先送），同时间按证据量
+//     降序。洪峰下每轮能送的条数受预算硬约束：若按身份字典序送，排在后面的
+//     证据等轮到时早已过期、被主节点整批丢弃——盲区会在洪峰下重现。
+//
+// 被选中的身份整批**移出活动缓冲**（不是拷贝）：在途期间同身份新事件落进新的
+// 活动项，成功确认只丢弃在途批本身，未上送的新证据留待下一批（增量语义不破、
+// 证据不丢、不重不漏）。上报失败时**什么都不清**：在途批保留原批次号重发。
+// 只在收到成功应答后调用 autobanAckSlaveEvidenceBatches 确认本载荷携带的批次。
+//
+// 返回的 batchIDs 是本载荷携带的在途批+新批的批次号集合（成功后逐一确认）。
+// truncated 为真表示仍有未送出的证据（活动缓冲非空或在途批未全部装下）。
+func autobanTakeSlaveEvidence(budget int) (out []models.ClusterAutobanEvidence, batchIDs []string, truncated bool) {
+	autobanMu.Lock()
+	defer autobanMu.Unlock()
+	used := 0
+	// 1) 未确认的在途批先走（整批原子：要么整批进载荷，要么整批留下轮）。
+	for _, batch := range autobanSlaveOutbox {
+		if batch.Bytes > budget-used {
+			truncated = true
+			continue
+		}
+		out = append(out, batch.Items...)
+		batchIDs = append(batchIDs, batch.ID)
+		used += batch.Bytes
+	}
+	// 2) 余量与在途总量闸都允许时，从活动缓冲取新批。闸看**未确认在途积压
+	// 总量**（不是本轮载荷量）：主节点长期不确认时证据停在上限内重发。
+	outboxBacklog := 0
+	for _, batch := range autobanSlaveOutbox {
+		outboxBacklog += batch.Bytes
+	}
+	if len(autobanSlaveEvidence) > 0 && budget > 0 && outboxBacklog < autobanSlaveOutboxBudget {
+		identities := make([]string, 0, len(autobanSlaveEvidence))
+		for identity := range autobanSlaveEvidence {
+			identities = append(identities, identity)
+		}
+		sort.Slice(identities, func(i, j int) bool {
+			a, b := autobanSlaveEvidence[identities[i]], autobanSlaveEvidence[identities[j]]
+			if !a.Earliest.Equal(b.Earliest) {
+				return a.Earliest.Before(b.Earliest)
+			}
+			if wa, wb := a.Confirmed+a.Suspicion, b.Confirmed+b.Suspicion; wa != wb {
+				return wa > wb
+			}
+			return identities[i] < identities[j]
+		})
+		batchID := newAutobanEvidenceBatchID()
+		var items []models.ClusterAutobanEvidence
+		newBatchBytes := 0
+		for _, identity := range identities {
+			item := autobanSlaveEvidence[identity]
+			candidate := models.ClusterAutobanEvidence{
+				Identity:  identity,
+				Confirmed: item.Confirmed,
+				Suspicion: item.Suspicion,
+				Earliest:  item.Earliest.UTC().Format(time.RFC3339Nano),
+				BatchID:   batchID,
+			}
+			if len(item.Reasons) > 0 {
+				candidate.Reasons = make(map[string]int, len(item.Reasons))
+				for reason, count := range item.Reasons {
+					if count > 0 {
+						candidate.Reasons[reason] = count
+					}
+				}
+			}
+			// 逐条精确计量：条目 JSON 字节数（含字段名与标点）+ 逗号分隔符。
+			encoded, _ := json.Marshal(candidate)
+			need := len(encoded) + 1
+			if used+newBatchBytes+need > budget {
+				truncated = true
+				break
+			}
+			items = append(items, candidate)
+			newBatchBytes += need
+			// 出队：整批移出活动缓冲，后续新事件落进新的活动项。
+			delete(autobanSlaveEvidence, identity)
+		}
+		if len(items) > 0 {
+			batch := &autobanSlaveEvidenceBatch{ID: batchID, Items: items, Bytes: newBatchBytes}
+			autobanSlaveOutbox = append(autobanSlaveOutbox, batch)
+			out = append(out, items...)
+			batchIDs = append(batchIDs, batchID)
+		}
+	}
+	if !truncated {
+		if len(autobanSlaveEvidence) > 0 {
+			truncated = true
+		} else {
+			sent := make(map[string]struct{}, len(batchIDs))
+			for _, id := range batchIDs {
+				sent[id] = struct{}{}
+			}
+			for _, batch := range autobanSlaveOutbox {
+				if _, ok := sent[batch.ID]; !ok {
+					truncated = true
+					break
+				}
+			}
+		}
+	}
+	return out, batchIDs, truncated
+}
+
+// autobanAckSlaveEvidenceBatches 确认已成功上送的在途批（其余保留重发）。
+// 不触碰活动缓冲：在途确认与新证据累积彼此隔离。
+func autobanAckSlaveEvidenceBatches(batchIDs []string) {
+	if len(batchIDs) == 0 {
 		return
 	}
 	autobanMu.Lock()
 	defer autobanMu.Unlock()
-	for _, identity := range identities {
-		delete(autobanSlaveEvidence, identity)
+	if len(autobanSlaveOutbox) == 0 {
+		return
 	}
+	wanted := make(map[string]struct{}, len(batchIDs))
+	for _, id := range batchIDs {
+		wanted[id] = struct{}{}
+	}
+	kept := autobanSlaveOutbox[:0]
+	for _, batch := range autobanSlaveOutbox {
+		if _, ok := wanted[batch.ID]; ok {
+			continue
+		}
+		kept = append(kept, batch)
+	}
+	autobanSlaveOutbox = kept
 }
 
 // autobanSuggestions 上一轮观察建议（dry-run；/status 建议列表数据源）。
@@ -1261,12 +1516,39 @@ func autobanReportFeedHealth(degraded bool, reason string) {
 // ResetAutobanCounters 清空计数器（口径/窗口变更/测试用）：计数桶+上一轮
 // 观察建议一并清空——建议是同一窗口口径下的观察输出，口径变更/名单全量
 // 替换后旧建议对现状失真（同款 ≤1 tick 展示残留，历史定性并入）。
+//
+// 从节点待上报证据缓冲与在途批一并清空（计数代际重置的唯一入口，保存/
+// 导入/集群 apply/角色翻转/累犯重置共用）：旧口径证据不得跨代际上送，否则
+// 重启用后旧证据并入新口径桶可达阈值——「关闭后旧计数复活」。同时推进
+// 主端合并代际地板（读当前 cluster_version）：对快照代落后于本次重置的
+// 从节点在途证据，主端按旧代跳过（堵「重置前已发出、重置后才到达」的
+// 在途窗口）。
 func ResetAutobanCounters() {
+	version := readAutobanClusterVersion()
 	autobanMu.Lock()
 	defer autobanMu.Unlock()
 	autobanWindows = make(map[string]*autobanCounter)
 	autobanSuggestions = nil
 	autobanCapWarned = false
+	autobanSlaveEvidence = make(map[string]*autobanSlaveEvidenceItem)
+	autobanSlaveOutbox = nil
+	if version > autobanMergeFloorVersion {
+		autobanMergeFloorVersion = version
+	}
+}
+
+// readAutobanClusterVersion 读当前集群版本（代际地板用）。库未装配/读失败
+// 返回 0（地板保持原值——max 推进语义下不会误堵新证据）。
+func readAutobanClusterVersion() int {
+	database := db.GetDB()
+	if database == nil {
+		return 0
+	}
+	var version int
+	if err := database.QueryRow(`SELECT COALESCE(cluster_version,0) FROM global_config WHERE id=1`).Scan(&version); err != nil || version < 0 {
+		return 0
+	}
+	return version
 }
 
 // HumanObserveItem 人机事件批量喂入的最小形态（IPC 提交点按批提交）。

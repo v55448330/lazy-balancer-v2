@@ -38,7 +38,7 @@ func TestAutobanMergeSlaveEvidence_reachesThreshold(t *testing.T) {
 	clock := installAutobanFixture(t, "2026-12-20 12:00:00")
 	setAutobanConfigRaw(t, true, 3, 10, "1h", "blocked,logged", false)
 
-	autobanMergeSlaveEvidence([]models.ClusterAutobanEvidence{slaveEvidence("45.33.32.30", 3, 0, clock.Now())})
+	autobanMergeSlaveEvidence(0, 0, []models.ClusterAutobanEvidence{slaveEvidence("45.33.32.30", 3, 0, clock.Now())})
 
 	w := masterBucket("45.33.32.30")
 	if w == nil || w.Count != 3 || !w.Reached {
@@ -54,7 +54,7 @@ func TestAutobanMergeSlaveEvidence_addsToMasterLocalEvidence(t *testing.T) {
 	setAutobanConfigRaw(t, true, 3, 10, "1h", "blocked,logged", false)
 
 	autobanObserveEventScopedAt(mustAutobanConfig(t), AutobanScopeSet("blocked,logged"), "45.33.32.31", "blocked", "900100", clock.Now())
-	autobanMergeSlaveEvidence([]models.ClusterAutobanEvidence{slaveEvidence("45.33.32.31", 2, 0, clock.Now())})
+	autobanMergeSlaveEvidence(0, 0, []models.ClusterAutobanEvidence{slaveEvidence("45.33.32.31", 2, 0, clock.Now())})
 
 	w := masterBucket("45.33.32.31")
 	if w == nil || w.Count != 3 || !w.Reached {
@@ -69,7 +69,7 @@ func TestAutobanMergeSlaveEvidence_dropsEvidenceOlderThanWindow(t *testing.T) {
 	clock := installAutobanFixture(t, "2026-12-20 12:00:00")
 	setAutobanConfigRaw(t, true, 3, 10, "1h", "blocked,logged", false)
 
-	autobanMergeSlaveEvidence([]models.ClusterAutobanEvidence{slaveEvidence("45.33.32.32", 5, 0, clock.Now().Add(-11*time.Minute))})
+	autobanMergeSlaveEvidence(0, 0, []models.ClusterAutobanEvidence{slaveEvidence("45.33.32.32", 5, 0, clock.Now().Add(-11*time.Minute))})
 
 	if w := masterBucket("45.33.32.32"); w != nil {
 		t.Fatalf("早于窗口的证据必须整批丢弃, got %+v", w)
@@ -83,7 +83,7 @@ func TestAutobanMergeSlaveEvidence_skipsMalformedEntries(t *testing.T) {
 	clock := installAutobanFixture(t, "2026-12-20 12:00:00")
 	setAutobanConfigRaw(t, true, 3, 10, "1h", "blocked,logged", false)
 
-	autobanMergeSlaveEvidence([]models.ClusterAutobanEvidence{
+	autobanMergeSlaveEvidence(0, 0, []models.ClusterAutobanEvidence{
 		slaveEvidence("45.33.32.33", -1, 0, clock.Now()),                // negative confirmed
 		slaveEvidence("", 2, 0, clock.Now()),                            // empty identity
 		slaveEvidence("45.33.32.34", 2, 0, clock.Now()),                 // valid
@@ -115,7 +115,7 @@ func TestAutobanMergeSlaveEvidence_normalisesIPv6(t *testing.T) {
 	clock := installAutobanFixture(t, "2026-12-20 12:00:00")
 	setAutobanConfigRaw(t, true, 3, 10, "1h", "blocked,logged", false)
 
-	autobanMergeSlaveEvidence([]models.ClusterAutobanEvidence{
+	autobanMergeSlaveEvidence(0, 0, []models.ClusterAutobanEvidence{
 		slaveEvidence("2606:4700:abcd:1234::1", 1, 0, clock.Now()),
 		slaveEvidence("2606:4700:abcd:1234::ffff", 2, 0, clock.Now()),
 	})
@@ -137,7 +137,7 @@ func TestAutobanMergeSlaveEvidence_evidenceModeSplits(t *testing.T) {
 	}
 	now := autobanNow()
 
-	autobanMergeSlaveEvidence([]models.ClusterAutobanEvidence{slaveEvidence("45.33.32.37", 2, 10, now)})
+	autobanMergeSlaveEvidence(0, 0, []models.ClusterAutobanEvidence{slaveEvidence("45.33.32.37", 2, 10, now)})
 
 	w := masterBucket("45.33.32.37")
 	if w == nil || w.Confirmed != 2 || w.Suspicion != 10 {
@@ -159,7 +159,7 @@ func TestAutobanMergeSlaveEvidence_evidenceModeKeepsFloor(t *testing.T) {
 	}
 	now := autobanNow()
 
-	autobanMergeSlaveEvidence([]models.ClusterAutobanEvidence{slaveEvidence("45.33.32.38", 1, 4, now)})
+	autobanMergeSlaveEvidence(0, 0, []models.ClusterAutobanEvidence{slaveEvidence("45.33.32.38", 1, 4, now)})
 
 	w := masterBucket("45.33.32.38")
 	if w == nil || w.Confirmed != 1 || w.Suspicion != 4 {

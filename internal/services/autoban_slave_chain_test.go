@@ -79,8 +79,10 @@ func TestAutobanSlaveChain_attackOnSlaveGetsBannedViaMaster(t *testing.T) {
 	if !autobanIsMaster() {
 		t.Fatal("夹具前提：主节点身份")
 	}
-	MergeSlaveAutobanEvidence(evidence)
-	autobanForgetSlaveEvidence(sent)
+	if err := MergeSlaveAutobanEvidence(0, 0, evidence); err != nil {
+		t.Fatalf("merge evidence: %v", err)
+	}
+	autobanAckSlaveEvidenceBatches(sent)
 	chainRunCycle(t)
 
 	// 主节点名单里有它。

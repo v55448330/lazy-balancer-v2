@@ -2210,6 +2210,18 @@ func (s *SyncService) pollRegistration(ctx context.Context) {
 		s.bumpRegistrationConfirmFailure(ctx, "主节点已拒绝该注册（节点记录不存在）")
 		return
 	}
+	if envelope.Data.Status == "approved" && envelope.Data.ClusterToken == "" {
+		// approved 但未携带集群令牌：解析器对其余畸形响应均 fail-visible
+		//（未知 status / 超限 / 解析失败走各自可重试错误通道），该不完整成功态
+		// 却静默空转——节点页持续「注册中」且无失败原因，每 10s 零留痕重轮询。
+		// 走现有可重试失败通道留痕（自愈类语义，保留重载失败标记）；注册密钥
+		// 保留、不推进五连败终止轨道（畸形响应不得拥有摧毁注册态的能力）。
+		// 响应恢复合法后自愈：下轮 approved+token 分支照常落令牌并完成
+		// confirm，last_sync_error 由后续成功拉取的 recordSyncError 清空。
+		s.combineOrReplaceSyncError(ctx, "主节点已批准注册但响应未携带集群令牌（主节点可能被前置代理替换响应），稍后自动重试", models.SyncErrorCodeTransportError)
+		TaskLogfStateCtx(ctx, "cluster-sync", "sync", "warn", "注册状态轮询：响应 status=approved 但缺少 cluster_token，本周期未处理，稍后自动重试")
+		return
+	}
 	if envelope.Data.Status == "approved" && envelope.Data.ClusterToken != "" {
 		// 令牌落库先于 confirm——主节点 confirm 成功即消费
 		// registration_secret（cluster_snapshot.go ConfirmRegistration 置 NULL），

@@ -1000,12 +1000,14 @@ func insertSnapshotUsersAndKeys(ctx context.Context, tx *sql.Tx, snapshot models
 	for _, key := range snapshot.APIKeys {
 		// 旧主端快照无 api_enabled 字段（nil）→按启用（升级零行为漂移）
 		apiEnabled := key.APIEnabled == nil || *key.APIEnabled
-		// 空白名单落 ''(与主端 encodeMCPIPWhitelist
-		// 同语义)——json.Marshal(nil) 产字面量 "null",中间件白名单守卫把
-		// 非空串当配置(Unmarshal null 成功但 0 CIDR)→ 无白名单 Key 在
-		// 从节点全来源 403。
+		// nil 与非 nil 空切片是两种语义：nil（主端 ''，无白名单）落 ''——
+		// json.Marshal(nil) 产字面量 "null"，中间件白名单守卫把非空串当配置
+		// (Unmarshal null 成功但 0 CIDR)→ 无白名单 Key 在从节点全来源 403；
+		// 非 nil 空切片（主端显式 '[]'，deny-all）必须序列化并落显式 '[]'——
+		// 塌缩成 '' 会把该 Key 从「拒绝所有来源」翻转成「不限制来源」，且主从
+		// users 节哈希恒不一致。
 		whitelistJSON := []byte("")
-		if len(key.MCPIPWhitelist) > 0 {
+		if key.MCPIPWhitelist != nil {
 			// 快照不经 REST 写侧校验：逐条规范化，无法解析的条目丢弃并留痕
 			// （丢弃=收紧允许来源）。全部条目都非法时写显式 "[]" —— 中间件
 			// 解析成功但 0 条网络，恒不匹配即 deny-all；绝不能落 ''（等同
@@ -1019,7 +1021,7 @@ func insertSnapshotUsersAndKeys(ctx context.Context, tx *sql.Tx, snapshot models
 			if err != nil {
 				return fmt.Errorf("序列化快照密钥 %d 的 MCP IP 白名单: %w", key.ID, err)
 			}
-			if len(normalized) == 0 {
+			if len(normalized) == 0 && len(key.MCPIPWhitelist) > 0 {
 				Logf("warn", "同步密钥 %d：MCP IP 白名单全部条目无法解析，落显式 deny-all（该 Key 在从节点拒绝所有来源）", key.ID)
 			}
 		}
@@ -2072,6 +2074,13 @@ func insertSnapshotRules(ctx context.Context, tx *sql.Tx, rules []models.LbRule)
 		idSet[rule.CaddyID] = struct{}{}
 	}
 	for _, rule := range rules {
+		// 内部保留路由 @id（HTTP→HTTPS 跳转自环诊断路由）同门（与 v2 导入同判据
+		// ReservedRouteIDConflict）：任一规则开跳转时诊断路由以该 @id 发射，
+		// 占用它的规则主路由会在从端 Caddy 运行期加载被 duplicate ID 整份拒绝
+		// （caddy validate 盲），落库前点名，避免主从错误文案分叉。
+		if ReservedRouteIDConflict(rule.CaddyID) {
+			return fmt.Errorf("快照规则 %q 占用内部保留路由 ID（HTTP→HTTPS 跳转自环诊断路由）：任一规则启用跳转时整份配置会被 Caddy 以 duplicate ID 拒绝", rule.CaddyID)
+		}
 		if parent := generatedRouteParentID(rule.CaddyID); parent != "" {
 			if _, ok := idSet[parent]; ok {
 				return fmt.Errorf("快照规则 %q 与规则 %q 的子路由 @id 命名空间冲突", rule.CaddyID, parent)
@@ -2376,6 +2385,26 @@ func updateSnapshotSettings(ctx context.Context, tx *sql.Tx, snapshot models.Clu
 		settingClauses = append(settingClauses, "crawler_schedule_time=?")
 		settingArgs = append(settingArgs, *settings.CrawlerScheduleTime)
 	}
+	// Lazy 托管内容逐源自动更新开关同口径入块（指针缺席=旧主端快照未携带——
+	// 跳过写入保留从端本地值，不清零；新主端恒携带全组）。
+	if settings.LazySoftRulePacksAutoUpdate != nil {
+		settingClauses = append(settingClauses, "lazysoft_rule_packs_auto_update=?")
+		settingArgs = append(settingArgs, *settings.LazySoftRulePacksAutoUpdate)
+	}
+	if settings.LazySoftIPFeedAutoUpdate != nil {
+		settingClauses = append(settingClauses, "lazysoft_ip_feed_auto_update=?")
+		settingArgs = append(settingArgs, *settings.LazySoftIPFeedAutoUpdate)
+	}
+	// Lazy 威胁库更新排程两列同口径入块（指针缺席=旧主端快照未携带——跳过
+	// 写入保留从端本地值，不清零；新主端恒携带全组）。
+	if settings.LazySoftScheduleDays != nil {
+		settingClauses = append(settingClauses, "lazysoft_schedule_days=?")
+		settingArgs = append(settingArgs, *settings.LazySoftScheduleDays)
+	}
+	if settings.LazySoftScheduleTime != nil {
+		settingClauses = append(settingClauses, "lazysoft_schedule_time=?")
+		settingArgs = append(settingArgs, *settings.LazySoftScheduleTime)
+	}
 	// 自动封禁十项配置同口径入块（指针缺席=旧主端快照未
 	// 携带——跳过写入保留从端本地值，不清零；新主端恒携带全组，升主即生效）。
 	// 安全事件保留/采样三列已在上方经 normalizeSnapshotSecurityRetentionSettings
@@ -2456,16 +2485,58 @@ func updateSnapshotSettings(ctx context.Context, tx *sql.Tx, snapshot models.Clu
 		settingClauses = append(settingClauses, "autoban_confirm_floor_ratio=?")
 		settingArgs = append(settingArgs, *settings.AutobanConfirmFloorRatio)
 	}
-	// autoban 配置列经快照变更 ⇒ 清内存计数器（与 SetAutobanConfig 的
-	// autobanConfigReplaceEffects.resetCounters 同口径）：旧计数不可与新口径
-	// 混算。从端 apply 绕过 SetAutobanConfig，须在此补清桶不变量。
-	autobanChanged := settings.AutobanEnabled != nil || settings.AutobanThreshold != nil ||
-		settings.AutobanWindowMinutes != nil || settings.AutobanDuration != nil ||
-		settings.AutobanScope != nil || settings.AutobanDryRun != nil ||
-		settings.AutobanEscalation != nil || settings.AutobanCountingMode != nil ||
-		settings.AutobanSuspicionMultiplier != nil || settings.AutobanConfirmFloorRatio != nil
-	if autobanChanged {
-		ResetAutobanCounters()
+	// autoban 配置列经快照**值**变更 ⇒ 清内存计数器（与主端 SetAutobanConfig
+	// 的 autobanConfigReplaceEffects.resetCounters / disableFlush 同口径）：
+	// 旧计数不可与新口径混算。从端 apply 绕过 SetAutobanConfig，须在此补清桶
+	// 不变量——但判据必须是「本地旧值 vs 快照新值」的值比较，不得用「指针非
+	// nil」：新主端快照恒携带自动封禁全组，users 节任意重放（与自动封禁无关
+	// 的变更）若按指针判变更，会让从节点平白丢掉 ≤1 个同步周期的待上报证据。
+	// resetCounters（窗口/口径/证据分层）或 disableFlush（停用）才清；
+	// 仅阈值变化走主端同款「保留桶、只重算 Reached」路径。
+	oldAutoban, err := ReadAutobanConfigFrom(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("读取本地自动封禁配置: %w", err)
+	}
+	newAutoban := oldAutoban
+	if settings.AutobanEnabled != nil {
+		newAutoban.Enabled = *settings.AutobanEnabled
+	}
+	if settings.AutobanThreshold != nil {
+		newAutoban.Threshold = *settings.AutobanThreshold
+	}
+	if settings.AutobanWindowMinutes != nil {
+		newAutoban.WindowMinutes = *settings.AutobanWindowMinutes
+	}
+	if settings.AutobanDuration != nil {
+		newAutoban.Duration = *settings.AutobanDuration
+	}
+	if settings.AutobanScope != nil {
+		newAutoban.Scope = *settings.AutobanScope
+	}
+	if settings.AutobanDryRun != nil {
+		newAutoban.DryRun = *settings.AutobanDryRun
+	}
+	if settings.AutobanEscalation != nil {
+		newAutoban.Escalation = *settings.AutobanEscalation
+	}
+	if settings.AutobanCountingMode != nil {
+		newAutoban.CountingMode = *settings.AutobanCountingMode
+	}
+	if settings.AutobanSuspicionMultiplier != nil {
+		newAutoban.SuspicionMultiplier = *settings.AutobanSuspicionMultiplier
+	}
+	if settings.AutobanConfirmFloorRatio != nil {
+		newAutoban.ConfirmFloorRatio = *settings.AutobanConfirmFloorRatio
+	}
+	// 清缓冲只在配置**值**真的变化时发生（十列相同的重放=无操作）：disableFlush
+	// 是状态旗（新配置停用）而非变更旗，本地本就停用时不得把它当变更清缓冲。
+	if oldAutoban != newAutoban {
+		effect := autobanConfigReplaceEffectsOf(oldAutoban, newAutoban)
+		if effect.resetCounters || effect.disableFlush {
+			ResetAutobanCounters()
+		} else if effect.recomputeReached {
+			autobanRecomputeReached(newAutoban)
+		}
 	}
 	if len(settingClauses) > 0 {
 		if _, err := tx.ExecContext(ctx, `UPDATE global_config SET `+strings.Join(settingClauses, ",")+` WHERE id=1`, settingArgs...); err != nil {

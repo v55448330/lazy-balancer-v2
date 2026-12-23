@@ -134,9 +134,10 @@ func (s *SyncService) Report(ctx context.Context) error {
 	// 入口），有升级在途或已有结果时带状态与进度。
 	report.Health.AppUpgrade = reportAppUpgradeStatus(s.cfg.DataDir, time.Now())
 	// 自动封禁证据增量（从节点不判定，只上送本地事件让主节点合并判定）：
-	// 按字节预算取一批，装不下的身份留在缓冲里。只取不清——上报失败时这批
-	// 也留在缓冲里随下一周期重发。
-	evidence, sentIdentities, truncated := autobanTakeSlaveEvidence(autobanSlaveEvidenceBudget)
+	// 按字节预算出队到在途批（稳定批次号），装不下的证据留在缓冲/在途批里。
+	// 只取不清——上报失败时什么都不清：在途批保留原批次号随下一周期重发
+	// （主端按 (节点, 批次号) 幂等去重，重发不重复计数）。
+	evidence, evidenceBatchIDs, truncated := autobanTakeSlaveEvidence(autobanSlaveEvidenceBudget)
 	report.AutobanEvidence = evidence
 	report.AutobanEvidenceTruncated = truncated
 	payload, err := json.Marshal(report)
@@ -212,9 +213,10 @@ func (s *SyncService) Report(ctx context.Context) error {
 	s.reportAuditMu.Lock()
 	s.lastReportFailureMsg = ""
 	s.reportAuditMu.Unlock()
-	// 上报已被主节点接受：已上送的身份清掉，下一周期只发未送出的与新增的
-	//（增量语义；被预算截断的身份继续留在缓冲）。
-	autobanForgetSlaveEvidence(sentIdentities)
+	// 上报已被主节点接受：本载荷携带的**在途批**整批确认，下一周期只发未
+	// 确认的在途批与新增证据（增量语义）。不按身份清活动缓冲——上报在途
+	// 期间同身份的新事件留在缓冲里随下一批上送，不得随旧批的确认被清掉。
+	autobanAckSlaveEvidenceBatches(evidenceBatchIDs)
 	return nil
 }
 

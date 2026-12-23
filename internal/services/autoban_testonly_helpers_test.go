@@ -24,9 +24,9 @@ func autobanObserveEventScoped(cfg AutobanConfig, ip, action, ruleTriggered stri
 }
 
 // autobanSlaveEvidenceSnapshotForTest 是**测试缝**（同包测试专用）：返回从节点
-// 待上送证据缓冲的只读副本。生产路径只经 autobanTakeSlaveEvidence /
-// autobanForgetSlaveEvidence 访问缓冲，不留观测入口；宿主必须是 *_test.go，
-// 并由 testonly_symbols_test.go 的绊线清单登记防回迁。
+// 待上送证据缓冲的只读副本。生产路径只经 autobanTakeSlaveEvidence（出队到
+// 在途批）/ autobanAckSlaveEvidenceBatches（按批确认）访问缓冲，不留观测入口；
+// 宿主必须是 *_test.go，并由 testonly_symbols_test.go 的绊线清单登记防回迁。
 func autobanSlaveEvidenceSnapshotForTest() map[string]*autobanSlaveEvidenceItem {
 	autobanMu.Lock()
 	defer autobanMu.Unlock()

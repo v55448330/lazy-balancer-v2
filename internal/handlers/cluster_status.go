@@ -110,8 +110,19 @@ func (h *Handlers) ReportClusterNode(c *gin.Context) {
 	}
 	// 自动封禁证据合并（从节点不判定，主节点合并主从两侧证据后判定）：节点
 	// 身份与令牌已在 clusterTokenAuth 钉扎，载荷来自已认证的从节点。放在状态
-	// 落库成功之后、应答之前——合并是附带动作，条目级问题在合并函数内逐条
-	// 丢弃，绝不让节点状态上报失败（否则从节点会被误判离线）。
-	services.MergeSlaveAutobanEvidence(req.AutobanEvidence)
+	// 落库成功之后、应答之前。
+	//
+	// 两种「不得 ACK」严格分开：
+	//   - 条目级问题（畸形/超龄/重复批/用户停用）在合并函数内逐条消化并返回
+	//     nil——合并是附带动作，绝不让节点状态上报失败（否则从节点会被误判
+	//     离线），重复批/停用证据按已处置 ACK，从节点清在途批；
+	//   - 合并未能进行（配置读取等瞬时失败）返回错误：此刻证据未入桶，若仍
+	//     应答 200，从节点会把整批未合并证据当已接收清掉（假确认丢证据，库
+	//     恢复后无从补回）。以 503+稳定键应答，从节点保留本批原批次号重发，
+	//     主端按 (节点, 批次号) 幂等去重，恢复后重发恰好计一次。
+	if err := services.MergeSlaveAutobanEvidence(nodeID, req.AppliedVersion, req.AutobanEvidence); err != nil {
+		c.JSON(http.StatusServiceUnavailable, clusterErrorKeyedResponse(http.StatusServiceUnavailable, "cluster.autobanEvidenceMergeUnavailable", err))
+		return
+	}
 	c.JSON(http.StatusOK, apimsg.Envelope(0, "cluster.nodeStatusUpdated"))
 }
