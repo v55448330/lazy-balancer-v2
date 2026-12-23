@@ -11,7 +11,6 @@ export default {
       certIssue: '证书签发',
       manualCertSweep: '手动证书到期巡检',
       certScanReconcile: '证书扫描与状态对账',
-      caRescan: 'CA 等待补扫',
       autoBackup: '自动备份',
       appUpgrade: '应用版本升级',
       clusterSync: '集群同步',

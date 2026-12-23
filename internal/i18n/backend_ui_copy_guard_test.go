@@ -146,7 +146,7 @@ var allowedContexts = []struct {
 			`loadIP2RegionDistReadOnly|wafFileStartupWritesAllowed|throttledAuditFailureLogf|` +
 			`WriteCertJobLog|cleanupLog|warnLog|DiscardClusterForwardSpool|` +
 			`checkClusterReportStatus|awaitChannelWithin|runWithin|` +
-			`ipListsReferencedByEnabledPolicyLabeled)$`),
+			`ipListsReferencedByEnabledPolicyLabeled|catalogWarnLog)$`),
 		reason: "开发者日志与日志标签：不出现在界面（超时等待主题/作用域/日志域标签同族）",
 	},
 	{

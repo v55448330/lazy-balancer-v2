@@ -133,11 +133,13 @@ func scanMessageKeyUses(packages map[string][]string) (uses []messageKeyUse, che
 			}
 			return "", false
 		}
-		// 枚举显示码（ruleset./task./block_page.）不是消息键：后端按裁定只下发
+		// 枚举显示码（ruleset./task./block_page./business.）不是消息键：后端按裁定只下发
 		// 语言无关标识，文案由前端词条渲染（web/src/locales），T() 不参与；它们的
-		// 跨栈覆盖由 internal/services/enum_display_keys_guard_test.go 钉住。
+		// 跨栈覆盖由 internal/services/enum_display_keys_guard_test.go 钉住
+		// （business. 前缀=任务监控 business_detail 业务摘要稳定键：键值集合由
+		// web/tests/taskMonitorBusinessDetail.spec.ts 与前端词条白名单对表钉住）。
 		isEnumDisplayCode := func(key string) bool {
-			for _, prefix := range []string{"ruleset.", "task.", "block_page."} {
+			for _, prefix := range []string{"ruleset.", "task.", "block_page.", "business."} {
 				if strings.HasPrefix(key, prefix) {
 					return true
 				}

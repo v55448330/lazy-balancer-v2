@@ -1,7 +1,6 @@
 package i18n
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
@@ -24,39 +23,10 @@ func TestCatalogLookup(t *testing.T) {
 	}
 }
 
-// 重复 Register(同键)为 map 覆盖语义，单边编辑副本会静默分叉——守卫必须对
-// Register 调用计数（生成文件里重复的 Register 行），而不是遍历 map 键
-// （map 键天然唯一，恒真）。
-func TestCatalogKeysUnique(t *testing.T) {
-	source, err := os.ReadFile("catalog_gen.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]bool{}
-	dups := 0
-	for _, line := range strings.Split(string(source), "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "Register(") {
-			continue
-		}
-		key := strings.TrimPrefix(line, "Register(")
-		if i := strings.IndexByte(key, ','); i >= 0 {
-			key = key[:i]
-		}
-		key = strings.Trim(key, `"`)
-		if seen[key] {
-			dups++
-			continue
-		}
-		seen[key] = true
-	}
-	if len(seen) == 0 {
-		t.Fatal("catalog_gen.go 未扫到任何 Register 调用——守卫对象漂移")
-	}
-	if dups != 0 {
-		t.Fatalf("catalog_gen.go 存在 %d 处重复 Register 键——单边编辑副本将静默分叉", dups)
-	}
-}
+// 重复 Register(同键)为 map 覆盖语义，单边编辑副本会静默分叉——该缺陷类由
+// semantic_keys_test.go 的 TestCatalogKeys_areSemantic 以 AST 解析全部
+// catalog_*.go（含 catalog_gen.go 与 catalog_manual.go）后按 seen map 计数钉住，
+// 扫描面与解析强度均强于旧的「单文件前缀文本匹配」守卫，旧守卫属弱化冗余已删。
 
 // 生成管线的转义回归:含双引号的词条在用户侧必须是裸引号,
 // 不得出现反斜杠(双重转义会让用户看到 {\"all\": true})。

@@ -472,6 +472,20 @@ export default {
         "system": "System",
         "notifications": "Notifications",
       },
+        "business": {
+          "rulePackVersion": "Rule pack version {version}",
+          "crowdTelemetryLastReport": "Last report {time} ({accepted} accepted)",
+          "cloudBackupLastRun": "Last backup {time} ({result})",
+          "backupResult": {
+            "success": "success",
+            "failed": "failed"
+          },
+          "licenseUpdateExpired": "Update service expired",
+          "licenseUpdateServiceUntil": "Update service until {date}",
+          "licensePerpetual": "Perpetual license",
+          "licenseExpiresAt": "Valid until {date}",
+          "ruleStatsLatest": "Latest stats {day} ({rules} rules)"
+        },
         "loadFailPrefix": "Failed to load task monitor: ",
         "retryNowBtn": "Retry now",
         "cadencePrefix": "Cadence: ",
@@ -539,7 +553,6 @@ export default {
           "slaveOnlyTag": "Slave only",
           "roleUnknownTag": "Role unknown",
           "roleUnknownTip": "This node's role is not determined yet: the schedule switch is hidden to avoid misreading",
-          "certWakeHint": "Wakes automatically when a certificate job is queued",
           "businessDriven": "Controlled by automatic updates on the business page",
           "toggle": "Stop/resume scheduling",
           "stoppedTag": "Descheduled",
@@ -556,6 +569,7 @@ export default {
           "finishedAt": "Finished at",
           "nextRun": "Next run",
           "infoTitle": "Task info",
+          "businessSummary": "Business summary",
           "cadence": "Cadence",
           "roleApplicability": "Role applicability",
           "masterOnlyRun": "Runs on master only (not scheduled here)",
@@ -1012,7 +1026,10 @@ export default {
         "connTestBtn": "Test connection",
         "connTestDone": "Cloud connection OK; content synced",
         "cloudOptInLabel": "Cloud services",
+        "cloudOptInOffline": "Offline-licensed nodes have no cloud credentials, so the cloud services switch is unavailable; local Pro features are not affected",
         "cloudServicesOffNote": "Cloud services are turned off, so this is unavailable. Turn them on under Basic settings › System maintenance › Cloud services.",
+        "crowdStaleHint": "The privacy notice has been updated: reporting is paused and resumes automatically after you confirm again",
+        "crowdReconfirmBtn": "Confirm again",
         "cloudOffDone": "Cloud services turned off",
         "crowdCloudOffHint": "Cloud services are turned off; threat data sharing cannot be enabled",
         "cloudOptInSaved": "Cloud service setting saved",
@@ -1093,7 +1110,6 @@ export default {
         "saved": "Cloud backup settings saved",
         "deleteConfirm": "After deletion this backup can no longer be restored from the cloud. Delete it?",
         "deleted": "Cloud backup deleted",
-        "usageValue": "{used} / {quota}",
         "lastSuccess": "Success",
         "lastFailed": "Failed",
         "lastFailedWithReason": "{time} (failed: {reason})",
@@ -1127,8 +1143,8 @@ export default {
           "cloudBackupEffect": "Turning it off stops scheduled cloud backups and cloud restore; local backups are not affected",
           "crowd": "Threat data sharing",
           "crowdEffect": "Turning it off stops reporting blocked-attack observations",
-          "reports": "Statistics and version checks",
-          "reportsEffect": "Turning it off stops rule hit statistics and new-version checks; online upgrade is unavailable"
+          "reports": "Statistics reporting",
+          "reportsEffect": "Turning it off stops rule hit statistics reporting; version checks and online upgrade do not depend on cloud services and keep working"
         },
         "states": {
           "on": "On",

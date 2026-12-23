@@ -472,6 +472,20 @@ export default {
         "system": "系统",
         "notifications": "通知",
       },
+        "business": {
+          "rulePackVersion": "规则包版本 {version}",
+          "crowdTelemetryLastReport": "上次上报 {time}（云端接收 {accepted}）",
+          "cloudBackupLastRun": "上次备份 {time}（{result}）",
+          "backupResult": {
+            "success": "成功",
+            "failed": "失败"
+          },
+          "licenseUpdateExpired": "更新服务已到期",
+          "licenseUpdateServiceUntil": "更新服务至 {date}",
+          "licensePerpetual": "永久授权",
+          "licenseExpiresAt": "有效期至 {date}",
+          "ruleStatsLatest": "最近统计 {day}（{rules} 条规则）"
+        },
         "loadFailPrefix": "任务监控加载失败：",
         "retryNowBtn": "立即重试",
         "cadencePrefix": "节奏：",
@@ -539,7 +553,6 @@ export default {
           "slaveOnlyTag": "仅从节点",
           "roleUnknownTag": "角色未判定",
           "roleUnknownTip": "本节点角色尚未判定：暂不展示调度开关，避免误读",
-          "certWakeHint": "有证书任务入队时自动唤醒",
           "businessDriven": "由对应业务页自动更新控制",
           "toggle": "停止/恢复调度",
           "stoppedTag": "已停调",
@@ -556,6 +569,7 @@ export default {
           "finishedAt": "完成时间",
           "nextRun": "下次执行",
           "infoTitle": "任务信息",
+          "businessSummary": "业务摘要",
           "cadence": "运行节奏",
           "roleApplicability": "角色适用性",
           "masterOnlyRun": "仅主节点运行（本节点不调度）",
@@ -1012,7 +1026,10 @@ export default {
         "connTestBtn": "测试连接",
         "connTestDone": "云端连接正常，内容已同步",
         "cloudOptInLabel": "云服务",
+        "cloudOptInOffline": "离线授权的节点没有云端凭据，云服务开关不可用；不影响本地专业版功能",
         "cloudServicesOffNote": "云服务已关闭，该功能不可用。请在基础设置 › 系统维护 › 云服务中开启。",
+        "crowdStaleHint": "隐私授权文本已更新：上报已暂停，请重新确认授权后自动恢复",
+        "crowdReconfirmBtn": "重新确认",
         "cloudOffDone": "云服务已关闭",
         "crowdCloudOffHint": "云服务已关闭，威胁数据共享不可开启",
         "cloudOptInSaved": "云服务设置已保存",
@@ -1093,7 +1110,6 @@ export default {
         "saved": "云备份设置已保存",
         "deleteConfirm": "删除后无法再从云端还原这份备份。确定删除？",
         "deleted": "云端备份已删除",
-        "usageValue": "{used} / {quota}",
         "lastSuccess": "成功",
         "lastFailed": "失败",
         "lastFailedWithReason": "{time}（失败：{reason}）",
@@ -1127,8 +1143,8 @@ export default {
           "cloudBackupEffect": "关闭后将停止自动云备份与云端恢复；本地备份不受影响",
           "crowd": "威胁数据共享",
           "crowdEffect": "关闭后将停止上报拦截观测",
-          "reports": "上报与检查",
-          "reportsEffect": "关闭后将停止规则命中统计上报与新版本检查，在线升级不可用"
+          "reports": "统计上报",
+          "reportsEffect": "关闭后将停止规则命中统计上报；版本检查与在线升级不依赖云服务，不受影响"
         },
         "states": {
           "on": "已开启",

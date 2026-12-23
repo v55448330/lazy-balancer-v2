@@ -1222,7 +1222,7 @@ export default {
     'sub2': 'Human challenge · CC anomaly detection',
     'sub3': 'Custom rules · CRS',
     'tcpNotSupported': 'Not supported',
-    'tcpUnsupportedReason': 'This policy includes capabilities TCP does not support (CC protection / WAF)',
+    'tcpUnsupportedReason': 'This policy includes capabilities TCP does not support (CC protection / WAF / response security headers)',
     'title0': 'Stage 0 · Trust list',
     'title1': 'Stage 1 · IP access control',
     'title2': 'Stage 2 · CC protection',

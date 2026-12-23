@@ -36,7 +36,7 @@ const responseSecurityCSP = {
   invalidSource: '每项必须是独立有效的 HTTPS 来源，不得包含空白、分号、引号或控制字符。',
   websocketLabel: 'WebSocket',
   websocketDisable: '禁用',
-  websocketDisableNote: '默认允许（仅 WSS）；页面不使用 WebSocket 时勾选禁用。',
+  websocketDisableNote: "默认允许（仅 WSS）。页面不使用 WebSocket 时勾选：所有 WebSocket 连接（含同源 wss 与 ws）都会被拦截，站点自身的同源连接请求不受影响。预览中的占位符 {'{'}http.request.hostport{'}'} 由网关按实际访问主机（含非默认端口）替换，多域名规则按访客到达的主机生效。",
   dataLabel: 'Data 图像',
   blobLabel: 'Blob 图像',
   allow: '允许',

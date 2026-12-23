@@ -1220,7 +1220,7 @@ export default {
       "ccQueueWaitTip": "Seconds; 0 = auto (equals the counting window, {sec} s). Doubles on retry while still over the limit, up to 300 s",
       "queuePageTip": "The wait page must contain the queue widget placeholder; the built-in wait page already includes it. For a custom page, insert the widget in the block page editor.",
       "rejectPageTip": "The reject action uses a plain block page (no verification/queue widget needed); the built-in rate-limit block page (429) is used when none is configured.",
-      "ccStatusResponseNote": "Status code and response format follow the action: verification/queue return 200, reject returns 429; the response auto-matches the client (HTML for browsers, JSON for APIs) — no separate configuration needed.",
+      "ccStatusResponseNote": "Status codes depend on both the action and the client: browser navigation gets 200 for verification and queue, and 429 for reject; script/API clients get 401 or 403 for verification, and 429 with Retry-After for queue and reject. The response format auto-matches the client (HTML for browsers, JSON for APIs) — no separate configuration needed.",
       "whenLabel": "Protection mode",
       "whenNone": "Off",
       "whenAlways": "Always verify",

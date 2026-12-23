@@ -36,7 +36,7 @@ const responseSecurityCSP = {
   invalidSource: 'Each entry must be one valid HTTPS source without whitespace, semicolons, quotes, or control characters.',
   websocketLabel: 'WebSocket',
   websocketDisable: 'Disable',
-  websocketDisableNote: 'Allowed by default (WSS only); tick to disable when the site does not use WebSockets.',
+  websocketDisableNote: "Allowed by default (WSS only). Tick when the site does not use WebSockets: every WebSocket connection (including same-origin wss and ws) is blocked, while the site's own same-origin requests are unaffected. The {'{'}http.request.hostport{'}'} placeholder in the preview is replaced by the gateway with the actual host being visited (including non-default ports), so multi-domain rules follow the host each visitor reaches.",
   dataLabel: 'Data images',
   blobLabel: 'Blob images',
   allow: 'Allow',

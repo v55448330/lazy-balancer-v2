@@ -1221,7 +1221,7 @@ export default {
     'sub2': '人机挑战 · CC 异常检测',
     'sub3': '自定义 · CRS',
     'tcpNotSupported': '不支持',
-    'tcpUnsupportedReason': '该策略含 TCP 不支持的能力（CC 防护/WAF）',
+    'tcpUnsupportedReason': '该策略含 TCP 不支持的能力（CC 防护/WAF/响应安全头）',
     'title0': '阶段 0 · 信任名单',
     'title1': '阶段 1 · IP 访问控制',
     'title2': '阶段 2 · CC 防护',

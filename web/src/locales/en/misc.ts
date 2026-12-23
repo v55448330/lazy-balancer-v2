@@ -9,7 +9,6 @@ export default {
       certIssue: 'Certificate issuance',
       manualCertSweep: 'Manual certificate expiry sweep',
       certScanReconcile: 'Certificate scan & state reconciliation',
-      caRescan: 'CA wait rescan',
       autoBackup: 'Auto backup',
       appUpgrade: 'Application upgrade',
       clusterSync: 'Cluster sync',

@@ -97,6 +97,7 @@ func init() {
 	Register("security.customRuleTestRequestInvalid", "测试请求不完整：请填写请求方法与路径")
 	Register("security.customRuleTestClientIpInvalid", "请求 IP 不是合法的 IP 地址")
 	Register("security.testPolicyNotBound", "策略 #%d 没有绑定到这条规则：真实请求只能选已绑定的策略")
+	Register("security.testPolicyRefMissing", "策略 %s（#%d）引用的 IP 名单装载失败：生产渲染已跳过该策略，无法模拟")
 	Register("security.testPolicyNotFound", "策略 #%d 不存在或已停用")
 	Register("security.testPolicyRequired", "这条规则没有启用中的安全策略，请先绑定策略")
 	Register("security.testSourceIPRequired", "真实请求需要填写合法的请求 IP 地址")
@@ -142,6 +143,9 @@ func init() {
 	// 机器人/邮件=文本模板长度上限）。
 	Register("notify.ruleTemplateInvalidJson", "规则模板不是合法 JSON（占位符替换后仍需可解析）")
 	Register("notify.ruleTemplateTooLong", "规则模板过长（机器人通道 ≤2000 字节，邮件 ≤4000 字节）")
+	// 同数值别名键（"1"/"01" 指向同一通道）归一后重复：后写覆盖先写会让
+	// 「通过校验的值」与派发侧实际选中的值分叉，一律拒绝。
+	Register("notify.ruleTemplateDuplicateChannel", "通道模板存在指向同一通道的多个编号写法（如 1 与 01），请每通道只保留一个键")
 	// 任务监控：畸形 cert-job ID 的 400（此前硬编码英文 "Invalid job ID"，
 	// message_key 缺失导致双语界面切换对该提示无效）。
 	Register("system.taskIdInvalid", "无效的任务 ID")
@@ -180,6 +184,8 @@ func init() {
 	// 渲染，操作审计明细恒取中文母本。带「导入/还原」动作词的整句各登记一条
 	// （动作词在两种语言里的句中形态不同，不做词级拼接）。
 	Register("backup.importPlainJsonThreatSourcesKeptLocal", "纯 JSON 备份不携带威胁名单文件，已保留本地威胁源配置与名单")
+	Register("backup.importCloudBackupKeptOff", "当前节点不满足云备份条件：云服务未开启或授权不含云端能力——备份携带的云备份开关未随导入生效")
+	Register("backup.importLazyAutoUpdateKeptOff", "当前节点云服务已关闭：备份携带的规则包/地址库自动更新开关未随导入生效——重新开启云服务后请逐项打开")
 	Register("backup.importRuleEmptyDomainSkipped", "规则 %s 的域名为空，已跳过导入")
 	Register("backup.importEmptyDomainRulePolicyBindingsSkipped", "%d 条安全策略绑定随空域名规则一并跳过")
 	Register("backup.importBlockPageEmptyContentSkipped", "拦截页面 %s 的内容为空，已跳过导入")
@@ -365,6 +371,7 @@ func init() {
 	Register("cluster.ticketMfaStatusLoadFailed", "读取 MFA 状态失败")
 	Register("cluster.ticketMfaNotEnabled", "登录从节点需先启用 MFA（在“系统设置 → 用户管理”中对自己的账号绑定）")
 	Register("cluster.ticketMfaStepUpRequired", "登录从节点需要 MFA 验证")
+	Register("cluster.autobanEvidenceMergeUnavailable", "自动封禁证据暂未并入（主节点瞬时故障），本批将从节点重新上报")
 
 	// 规则域「应用失败」响应（动作词在句子里，模板只做字符串填槽，参数无法按语言
 	// 渲染，因此按动作各有一键）：Unchanged = 配置被拒且错误详情作唯一槽；
@@ -398,6 +405,8 @@ func init() {
 	Register("rule.tlsSourceRequired", "启用 TLS 时必须选择证书来源（manual 或 acme_dns）")
 	Register("rule.dynamicDnsSingleUpstream", "动态 DNS 模式仅支持一个启用的上游")
 	Register("rule.configGenerationFailed", "生成规则配置失败: %s")
+	Register("rule.forwardAuthHeaderNameInvalid", "认证网关身份头 %q 不是合法 HTTP 头名（只能用字母、数字及 RFC 9110 允许的符号）")
+	Register("rule.forwardAuthGatewayPortInvalid", "认证网关地址端口 %s 越界（须为 1-65535）")
 
 	// 导入/还原响应按动作词拆键（动作词不能作为模板参数下传：英文界面会残留中文）。
 	// 母本渲染结果与拆分前的「配置已%s…」逐字一致。
@@ -615,6 +624,7 @@ func init() {
 	Register("security.policyCreated", "安全策略创建成功")
 	Register("security.responseHeadersInvalid", "响应安全头配置无效：字段 %s，原因 %s，允许值 %s")
 	Register("security.responseHeadersPolicyConflict", "规则 %s 已绑定响应安全头策略 #%d（%s），请先解绑")
+	Register("security.tcpPolicyCapabilityUnsupported", "策略 %s（#%d）含 TCP 不支持的能力（CC 防护/WAF/响应安全头），仅阶段 0/1 特征策略可绑定 TCP 规则")
 	Register("security.responseHeadersHSTSTLSRequired", "规则 %s 绑定 HSTS 响应安全头策略前必须启用 TLS")
 	Register("security.splitResponseHeadersUnsupported", "含响应安全头的存量混合策略请手动拆分，避免配置丢失")
 	Register("security.policyUpdated", "安全策略更新成功")
@@ -667,4 +677,5 @@ func init() {
 	Register("backup.importInProgressUpdateThreatLibSettings", "配置导入进行中，暂不能修改威胁情报库设置")
 	Register("backup.importInProgressUpdateRuleLibAutoUpdate", "配置导入进行中，暂不能修改规则库自动更新设置")
 	Register("backup.importInProgressUpdateIPLibraryAutoUpdate", "配置导入进行中，暂不能修改 IP 地址库自动更新设置")
+
 }
