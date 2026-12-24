@@ -74,11 +74,15 @@ const clusterForwardSpoolDirName = "notify-forward-spool"
 var (
 	clusterForwardRoleMu       sync.RWMutex
 	clusterForwardRoleDetector = func() (isMaster bool, masterURL, token, nodeName string, err error) {
-		if db.DB == nil {
+		// 转发 / 落盘队列 worker 是后台 goroutine：读库走与 Close / SetDB 同步的
+		// GetDB()（db 包对后台循环的约定）。直读裸全局 db.DB 会与句柄清零构成数据
+		// 竞争——worker 上的角色判定晚于事件源所在的请求 / 用例生命周期。
+		database := db.GetDB()
+		if database == nil {
 			return true, "", "", "", nil // 库未装配=按主节点处理（零转发）
 		}
 		var isMasterInt int
-		if err := db.DB.QueryRow(`SELECT COALESCE(is_master,1), COALESCE(master_url,''), COALESCE(cluster_token,'') FROM global_config WHERE id=1`).Scan(&isMasterInt, &masterURL, &token); err != nil {
+		if err := database.QueryRow(`SELECT COALESCE(is_master,1), COALESCE(master_url,''), COALESCE(cluster_token,'') FROM global_config WHERE id=1`).Scan(&isMasterInt, &masterURL, &token); err != nil {
 			return true, "", "", "", err // 探测失败=保守按主节点（不转发）
 		}
 		return isMasterInt != 0, masterURL, token, LocalNodeName(), nil
