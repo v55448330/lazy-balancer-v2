@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { formatSyncErrorDisplay } from '../src/utils/syncErrorDisplay.ts'
+import { i18n } from '../src/i18n/index.ts'
 
 import { repoCode } from './_helpers.ts'
 
@@ -69,4 +70,26 @@ test('机内标记与后端 cluster_sync.go / models 逐字对齐（跨栈钉）
   assert.ok(go.includes('"apply_ok_reload_failed"'), 'cluster_sync.go 不再产生 apply_ok_reload_failed 标记')
   const models = repoCode('internal/models/cluster.go')
   assert.match(models, /SyncErrorCodeApplyFailed\s+SyncErrorCode\s*=\s*"apply_failed"/, 'apply_failed 码漂移')
+})
+
+test('授权修订回退冲突：按稳定码取 API 消息词条，英文界面不透出后端中文', () => {
+  // 后端只存中文母本 + 稳定码 license_revision_conflict；展示文案取自 API 消息词条
+  // （cluster.licenseRevisionAhead，zh/en 成对），英文界面不得出现后端中文。
+  const status = { sync_error_code: 'license_revision_conflict', last_sync_error: '主节点下发的授权修订号低于本节点当前授权：本节点已保留较新授权' }
+  const previous = i18n.global.locale.value
+  try {
+    i18n.global.locale.value = 'en'
+    const en = formatSyncErrorDisplay(status)
+    assert.match(en, /^The license revision delivered by the master node/, '英文界面必须渲染英文词条')
+    assert.doesNotMatch(en, /[\u4e00-\u9fff]/, '英文界面不得出现后端中文')
+    i18n.global.locale.value = 'zh-CN'
+    const zh = formatSyncErrorDisplay(status)
+    assert.match(zh, /^主节点下发的授权修订号低于本节点/, '中文界面渲染中文词条')
+    assert.ok(zh.includes('其余配置照常同步'), '中文词条必须带影响说明')
+  } finally {
+    i18n.global.locale.value = previous
+  }
+  // 该稳定码与后端 models 逐字对齐（跨栈钉）：码漂移即退回原文透出。
+  const models = repoCode('internal/models/cluster.go')
+  assert.match(models, /SyncErrorCodeLicenseRevisionConflict\s+SyncErrorCode\s*=\s*"license_revision_conflict"/, 'license_revision_conflict 码漂移')
 })

@@ -342,7 +342,7 @@ export interface ClusterNode {
 }
 
 /** 集群同步错误码（后端下发 health.sync_error_code 的已知值域，驱动错误文案翻译） */
-type ClusterSyncErrorCode = 'schema_too_new' | 'schema_too_old' | 'signature_invalid' | 'pin_mismatch' | 'validation_failed' | 'apply_failed' | 'transport_error'
+type ClusterSyncErrorCode = 'schema_too_new' | 'schema_too_old' | 'signature_invalid' | 'pin_mismatch' | 'validation_failed' | 'apply_failed' | 'transport_error' | 'license_revision_conflict'
 
 type ClusterHealthWithSyncError = ClusterHealth & { readonly sync_error_code?: ClusterSyncErrorCode }
 
