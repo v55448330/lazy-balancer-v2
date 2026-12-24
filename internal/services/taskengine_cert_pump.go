@@ -12,8 +12,8 @@ package services
 // 不叠加并发补扫（与原任务的单飞语义同口径）；certIssuanceRescanTimeout 是
 // watchdog 留痕阈值（补扫停摆可见，不强制清标记）。配置导入屏障持有期间补扫
 // 不启动，导入 begin 有界等待在途补扫落定（WaitCertIssuanceRescanIdle）——其
-// 写点不得落在导入事务之后。补扫的业务结论行仍写在 tasks/cert-waiting-ca.log
-//（工作体 CertWaitingCATickOnce 未改写日志归属）。
+// 写点不得落在导入事务之后。补扫的业务结论行写进宿主任务日志 tasks/cert-issuance.log
+//（并入的子步骤不得再写已退役任务的日志——任务监控只读各注册任务自己的文件）。
 
 import (
 	"context"
@@ -42,6 +42,15 @@ var (
 	// certIssuanceRescanRunning 在途补扫单飞标记：超时放行后补扫仍在跑时，
 	// 后续节拍不叠加新的补扫（原任务的单飞 CAS 语义）。
 	certIssuanceRescanRunning atomic.Bool
+
+	// certIssuanceHeartbeatInterval 签发泵的心跳间隔：泵 100ms 一拍，健康节点上派发
+	// 与 CA 补扫都只在有事时留痕，宿主日志只剩启停行；无事件时每小时一条心跳行
+	// 给出补扫轮数与队列快照。var 仅为同包测试可压缩。
+	certIssuanceHeartbeatInterval = time.Hour
+	// certIssuanceHeartbeatNextDue 下一条心跳到期 UnixNano（0=未对齐：首个节拍对齐）。
+	certIssuanceHeartbeatNextDue atomic.Int64
+	// certIssuanceRescanRounds 心跳窗口内真实执行的补扫轮数（写出后归零）。
+	certIssuanceRescanRounds atomic.Int64
 )
 
 // markCertWaitingCARescanRequested 入队/失败写窗/续期扫描唤醒：把补扫标记为
@@ -130,6 +139,7 @@ func certIssuanceRescanDue() bool {
 // 会让卡住的补扫与下一拍叠加并发写 cert_jobs。
 func runCertIssuanceRescanAsync(ctx context.Context) {
 	certIssuanceRescanRunning.Store(true)
+	certIssuanceRescanRounds.Add(1)
 	warned := &atomic.Bool{}
 	//scope-exempt: one-shot-deadline-callback —— 补扫 watchdog 单次延迟留痕（Stop 收口，不跨调用自续）
 	watchdog := time.AfterFunc(certIssuanceRescanTimeout, func() {
@@ -151,9 +161,28 @@ func runCertIssuanceRescanAsync(ctx context.Context) {
 		rescanErr := certIssuanceRescan(ctx)
 		if rescanErr != nil {
 			// 原独立任务的 task_runs 失败行随合并退役（用户裁定接受）；失败可见性
-			// 由两层留痕承担：工作体的失败摘要行（cert-waiting-ca 日志）+ 泵日志
+			// 由两层留痕承担：工作体的失败摘要行（同一任务日志的补扫行）+ 泵日志
 			// 本行——证书恢复停摆不得无信号。
-			TaskLogfWarn("cert-issuance", "rescan", "CA 补扫未完成（部分计数与分项摘要见 cert-waiting-ca 日志）: %v", rescanErr)
+			TaskLogfWarn("cert-issuance", "rescan", "CA 补扫未完成（分项摘要见上方补扫行）: %v", rescanErr)
 		}
 	}()
+}
+
+// certIssuanceHeartbeat 签发泵的心跳：泵每个节拍调用，未到期立即返回；到期写一行
+// ——补扫轮数取窗口计数，队列快照取当前待派发 / 执行中数量（snapshot 为 nil 时按 0）。
+func certIssuanceHeartbeat(now time.Time, snapshot func() CAQueueStatusSnapshot) {
+	if certIssuanceHeartbeatNextDue.Load() == 0 {
+		certIssuanceHeartbeatNextDue.Store(now.Add(certIssuanceHeartbeatInterval).UnixNano())
+		return
+	}
+	if now.UnixNano() < certIssuanceHeartbeatNextDue.Load() {
+		return
+	}
+	certIssuanceHeartbeatNextDue.Store(now.Add(certIssuanceHeartbeatInterval).UnixNano())
+	var snap CAQueueStatusSnapshot
+	if snapshot != nil {
+		snap = snapshot()
+	}
+	TaskLogf("cert-issuance", "heartbeat", "签发心跳（近 %s）：CA 补扫 %d 轮；当前待派发 %d、执行中 %d",
+		heartbeatWindowText(certIssuanceHeartbeatInterval), certIssuanceRescanRounds.Swap(0), snap.Pending, snap.Running)
 }

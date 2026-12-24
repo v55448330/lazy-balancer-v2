@@ -96,7 +96,7 @@ func TestTaskLogf_WatchdogSummaryShape(t *testing.T) {
 			t.Fatalf("watchdog round %d: %v", i, err)
 		}
 	}
-	log := readTaskLog(t, "config-watchdog")
+	log := readTaskLog(t, RuntimeConfigRefreshTaskID)
 	if got := strings.Count(log, "配置一致（心跳，近 60 轮无漂移）"); got != 1 {
 		t.Fatalf("watchdog 心跳行=%d, want 1（接线断或心跳窗口失准）: %q", got, log)
 	}

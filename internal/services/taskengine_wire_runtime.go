@@ -152,6 +152,7 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 			// 首拍（RunTicker 的 bootstrap，Run 内同步执行）即参数刷新、重启探测与清扫一轮
 			//——保持原「装配期同步首跑」口径；漂移检查满 60s 才做。
 			runtimePatrolRearm()
+			logRuntimePatrolStarted()
 			taskengine.RunTicker(rc.Ctx, runtimePatrolTickInterval, nil, func(ctx context.Context) {
 				if err := runtimePatrolTick(ctx); err != nil {
 					TaskLogfWarn(RuntimeConfigRefreshTaskID, "watchdog", "漂移检查未完成: %v", err)
@@ -200,6 +201,38 @@ var (
 	threatRollupWarmerRoundRunning atomic.Bool
 )
 
+// ---- 安全事件采集的心跳 ----
+
+var (
+	// ingestionHeartbeatInterval 采集任务的心跳间隔：健康且无流量的节点上，摄取与
+	// 威胁大屏预热都只在有事时留痕，宿主日志只剩启停行；无事件时每小时一条心跳行
+	// 给出窗口内的摄取总数与预热轮数。var 仅为同包测试可压缩。
+	ingestionHeartbeatInterval = time.Hour
+	// ingestionHeartbeatNextDue 下一条心跳到期 UnixNano（0=未对齐：首个采集节拍对齐）。
+	ingestionHeartbeatNextDue atomic.Int64
+	// ingestionHeartbeatIngested / ingestionHeartbeatRollupRounds 心跳窗口计数（写出后归零）。
+	ingestionHeartbeatIngested     atomic.Int64
+	ingestionHeartbeatRollupRounds atomic.Int64
+)
+
+// ingestionHeartbeat 采集循环每个节拍调用：累计本摄入库条数，未到期立即返回；到期写
+// 一条心跳行（预热轮数由 threatRollupWarmerStep 计入）。
+func ingestionHeartbeat(ingested int, now time.Time) {
+	if ingested > 0 {
+		ingestionHeartbeatIngested.Add(int64(ingested))
+	}
+	if ingestionHeartbeatNextDue.Load() == 0 {
+		ingestionHeartbeatNextDue.Store(now.Add(ingestionHeartbeatInterval).UnixNano())
+		return
+	}
+	if now.UnixNano() < ingestionHeartbeatNextDue.Load() {
+		return
+	}
+	ingestionHeartbeatNextDue.Store(now.Add(ingestionHeartbeatInterval).UnixNano())
+	TaskLogf(securityEventsIngestionTaskID, "heartbeat", "采集心跳（近 %s）：摄取 %d 条安全事件、威胁大屏预热 %d 轮",
+		heartbeatWindowText(ingestionHeartbeatInterval), ingestionHeartbeatIngested.Swap(0), ingestionHeartbeatRollupRounds.Swap(0))
+}
+
 // threatRollupWarmerStep 采集循环节拍的预热子步骤（墙钟 60s 门控）。异步收尾——
 // 卡住的轮（rollup 大事务）不得阻塞 2s 摄取节拍；ctx 取消（采集 daemon 停止）
 // 后不再开新轮，在途轮自然收尾（原 RunTicker 同步契约的等价形态：轮内不自续）。
@@ -221,6 +254,7 @@ func threatRollupWarmerStep(ctx context.Context) {
 		return // 上一轮预热仍在途（异步收尾中）——不叠加并发轮
 	}
 	threatRollupWarmerRoundLastTick.Store(time.Now().UnixNano())
+	ingestionHeartbeatRollupRounds.Add(1)
 	warned := &atomic.Bool{}
 	//scope-exempt: one-shot-deadline-callback —— 预热轮 watchdog 单次延迟留痕（Stop 收口，不跨调用自续）
 	watchdog := time.AfterFunc(threatRollupWarmerRoundTimeout, func() {

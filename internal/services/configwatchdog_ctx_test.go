@@ -116,10 +116,10 @@ func TestWatchdogCheckOnce_cancelAfterCheckSkipsBookkeeping(t *testing.T) {
 	if streak != 1 {
 		t.Fatalf("中段取消轮必须回滚 streak：得到 %d，want 1", streak)
 	}
-	if data, readErr := os.ReadFile(taskengine.TaskLogPath("config-watchdog")); readErr == nil && len(data) != 0 {
+	if data, readErr := os.ReadFile(taskengine.TaskLogPath(RuntimeConfigRefreshTaskID)); readErr == nil && len(data) != 0 {
 		t.Fatalf("中段取消轮不得写任务日志: %q", string(data))
 	}
-	if data, readErr := os.ReadFile(taskengine.TaskLogPath("config-watchdog")); readErr == nil && strings.Contains(string(data), "配置漂移") {
+	if data, readErr := os.ReadFile(taskengine.TaskLogPath(RuntimeConfigRefreshTaskID)); readErr == nil && strings.Contains(string(data), "配置漂移") {
 		t.Fatalf("中段取消轮不得输出漂移结论: %q", string(data))
 	}
 	// 对账留痕必须与状态同一判定点产出：审计 append-only，回滚撤不回已落库的行，
@@ -254,7 +254,7 @@ func TestWatchdogCheckOnce_liveCtxChecksNormally(t *testing.T) {
 	if drift := CurrentConfigDrift(); drift.Consistent {
 		t.Fatal("活 ctx 主节点轮应照常检查（两轮不一致置漂移态）")
 	}
-	if data, err := os.ReadFile(taskengine.TaskLogPath("config-watchdog")); err != nil {
+	if data, err := os.ReadFile(taskengine.TaskLogPath(RuntimeConfigRefreshTaskID)); err != nil {
 		t.Fatalf("read task log: %v", err)
 	} else if !strings.Contains(string(data), "配置漂移") {
 		t.Fatalf("确认漂移轮必须输出漂移结论行: %q", string(data))
@@ -306,7 +306,7 @@ func TestWatchdogCheckOnce_roleReadCancelSkipsBookkeeping(t *testing.T) {
 	if skipped != 0 || heartbeatSkipped != 0 {
 		t.Fatalf("角色读取取消不得计入跳过轮: skipped=%d heartbeatSkipped=%d", skipped, heartbeatSkipped)
 	}
-	if data, readErr := os.ReadFile(taskengine.TaskLogPath("config-watchdog")); readErr == nil && len(data) != 0 {
+	if data, readErr := os.ReadFile(taskengine.TaskLogPath(RuntimeConfigRefreshTaskID)); readErr == nil && len(data) != 0 {
 		t.Fatalf("角色读取取消不得写任务日志: %q", string(data))
 	}
 }

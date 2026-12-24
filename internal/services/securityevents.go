@@ -3966,6 +3966,7 @@ func runIngestionLoop(ctx context.Context) error {
 			return nil
 		case <-ticker.C:
 			ingested, rotErr := securityEventsPollOnce(ctx)
+			ingestionHeartbeat(ingested, time.Now())
 			// 威胁大屏 rollup 预热子步骤（原 threat-rollup-warmer daemon 并入，
 			// 2026-12-23 用户裁定任务聚合）：墙钟 60s 门控 + 异步收尾——慢轮/卡轮
 			// 不阻塞 2s 摄取节拍；采集 daemon 停止即不再开新轮（实现见

@@ -186,6 +186,83 @@ func cloudAgentCredentialsReady() bool {
 		entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && cloudCredentialsPresent()
 }
 
+// cloudAgentIneligibleReason 不满足连接条件的第一道闸门（写进任务日志的可读原因）；
+// 判定顺序：授权 → 云服务开关 → 凭据 → 代理运行体。
+func cloudAgentIneligibleReason() string {
+	switch {
+	case !entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt):
+		return "未获云端纳管授权"
+	case !CloudOptIn():
+		return "云服务未开启"
+	case !cloudCredentialsPresent():
+		return "缺少云端凭据"
+	default:
+		return "当前安装不含云端代理"
+	}
+}
+
+// cloudAgentNodeQualified 节点侧的连接条件（授权、云服务开关、凭据）是否满足——不含
+// 代理运行体是否已注入：运行体由专业版叠加层注入，循环体会在体内等到它。
+func cloudAgentNodeQualified() bool {
+	return entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && CloudOptIn() && cloudCredentialsPresent()
+}
+
+var (
+	// cloudAgentHeartbeatInterval 云端集中纳管的心跳间隔：连接只在断开时留痕，健康
+	// 节点上任务日志只有启停行；运行期间每小时一条心跳行给出连接状态。
+	cloudAgentHeartbeatInterval = time.Hour
+	// cloudAgentHeartbeatNextDue 下一条心跳到期 UnixNano（0=未对齐：首次调用对齐）。
+	cloudAgentHeartbeatNextDue atomic.Int64
+)
+
+// cloudAgentHeartbeat 云端集中纳管的心跳：连接期间由资格复核节拍驱动、等待条件期间
+// 由循环体驱动；未到期立即返回，到期按代理回报的实测状态写一行。
+func cloudAgentHeartbeat(now time.Time) {
+	if cloudAgentHeartbeatNextDue.Load() == 0 {
+		cloudAgentHeartbeatNextDue.Store(now.Add(cloudAgentHeartbeatInterval).UnixNano())
+		return
+	}
+	if now.UnixNano() < cloudAgentHeartbeatNextDue.Load() {
+		return
+	}
+	cloudAgentHeartbeatNextDue.Store(now.Add(cloudAgentHeartbeatInterval).UnixNano())
+	conn := CloudConnection()
+	if conn.Connected {
+		TaskLogf(CloudAgentTaskID, "heartbeat", "云端心跳：已连接（最近心跳 %s）", cloudHeartbeatClockText(conn.LastHeartbeatAt))
+		return
+	}
+	TaskLogf(CloudAgentTaskID, "heartbeat", "云端心跳：未连接（%s）", cloudConnectionStateText(conn.State))
+}
+
+// cloudHeartbeatClockText 代理最近心跳时刻（RFC3339，UTC）转面板时区的时分秒；解析不了
+// 时返回原值。
+func cloudHeartbeatClockText(rfc3339 string) string {
+	at, err := time.Parse(time.RFC3339, rfc3339)
+	if err != nil {
+		return rfc3339
+	}
+	return at.In(CurrentLocation()).Format("15:04:05")
+}
+
+// cloudConnectionStateText 连接状态键的中文说明（任务日志是中文母本；界面展示走前端
+// 词条，不取这里的文本）。未登记的键原样返回。
+func cloudConnectionStateText(state string) string {
+	switch state {
+	case "online":
+		return "已连接"
+	case "connecting":
+		return "连接中"
+	case "not_configured":
+		return "未配置"
+	case "unauthorized":
+		return "未授权"
+	case "disabled":
+		return "已关闭"
+	default:
+		return state
+	}
+}
+
 // ---- 云端管理指令（目录=云端控制台 commandCatalog，九条）----
 
 // cloudObjectPayload 云端写指令的载荷必须是 JSON 对象（空载荷按 {} 处理）。
@@ -549,6 +626,7 @@ func runCloudAgentLoop(ctx context.Context) error {
 		// 众包情报上报子步骤（原 crowd-telemetry-report 任务并入）：同形——墙钟 10min
 		// 门控、资格门、异步收尾；用户撤回同意后资格门恒关，不再外发。
 		cloudAgentCrowdTelemetryStep(ctx)
+		cloudAgentHeartbeat(time.Now())
 		run := currentCloudAgentRun()
 		if run == nil || !cloudAgentEligible() {
 			select {
@@ -600,6 +678,7 @@ func watchCloudAgentEligibility(ctx context.Context, cancel context.CancelFunc) 
 				// 资格复核节拍顺带推进（墙钟门控 + 单飞保证不叠加）。
 				cloudAgentRuleStatsStep(ctx)
 				cloudAgentCrowdTelemetryStep(ctx)
+				cloudAgentHeartbeat(time.Now())
 				if !cloudAgentEligible() {
 					cancel()
 					return
@@ -746,6 +825,12 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 	// rule-pack-update 刻意不在默认启动清单：只有用户明确开启才周期执行。
 	for _, id := range []string{CloudAgentTaskID, CloudBackupTaskID} {
 		if enabled, found := taskLoopPrefs[id]; found && !enabled {
+			continue
+		}
+		if id == CloudAgentTaskID && !cloudAgentNodeQualified() {
+			// 未授权 / 未开启云服务 / 缺凭据的节点不启动（未授权即关闭）：此前先启动
+			// 再由授权对账停止，日志里只有一对 0ms 的启停行且没有原因。
+			TaskLogf(CloudAgentTaskID, "eligibility", "不满足连接条件，本轮不启动调度：%s；条件满足后自动启动", cloudAgentIneligibleReason())
 			continue
 		}
 		te.StartLoop(id)

@@ -763,8 +763,8 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// CA 等待补扫已并入证书签发泵 cert-issuance（2026-12-22 用户裁定任务聚合）：
 	// 每 30s 的补扫由泵节拍按墙钟间隔执行为子步骤（带独立超时，一次卡住的补扫
 	// 不得饿死派发），唤醒改经 markCertWaitingCARescanRequested 把补扫标记为待
-	// 执行（泵下一拍即补扫）。工作体 CertWaitingCATickOnce 与补扫结论行日志
-	// （tasks/cert-waiting-ca.log）不变；用户裁定已接受失去该任务的独立启停
+	// 执行（泵下一拍即补扫）。工作体 CertWaitingCATickOnce 不变，补扫结论行改写进
+	// 宿主任务日志；用户裁定已接受失去该任务的独立启停
 	// 开关与逐轮运行历史。见 taskengine_cert_pump.go。
 
 	// ============ 常驻（3）============
@@ -815,6 +815,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 			taskengine.RunTicker(rc.Ctx, 100*time.Millisecond, qm.WakeCh(), func(ctx context.Context) {
 				qm.DispatchOnce(ctx)
 				certIssuanceRescanStep(ctx)
+				certIssuanceHeartbeat(time.Now(), qm.StatusSnapshot)
 			})
 			return nil
 		},

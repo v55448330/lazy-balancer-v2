@@ -181,7 +181,7 @@ func WatchdogCheckOnce(ctx context.Context) (runErr error) {
 		configDriftMu.Lock()
 		recordUndeterminedRoundLocked()
 		configDriftMu.Unlock()
-		TaskLogfWarn("config-watchdog", "skipped", "配置检查未完成：角色读取失败（%v），本轮未判定，不计入一致轮", roleErr)
+		TaskLogfWarn(RuntimeConfigRefreshTaskID, "skipped", "配置检查未完成：角色读取失败（%v），本轮未判定，不计入一致轮", roleErr)
 		return fmt.Errorf("角色读取失败: %w", roleErr)
 	}
 	if lvl := logStateTransition("config-watchdog-role", false); lvl != "" {
@@ -193,7 +193,7 @@ func WatchdogCheckOnce(ctx context.Context) (runErr error) {
 	defer func() {
 		if r := recover(); r != nil {
 			Logf("error", "配置一致性看门狗：检查 panic: %v", r)
-			TaskLogfWarn("config-watchdog", "check", "检查异常（panic 已拦，明细见运行日志）")
+			TaskLogfWarn(RuntimeConfigRefreshTaskID, "check", "检查异常（panic 已拦，明细见运行日志）")
 			// panic 轮没有任何判定证据，必须像其他未判定出口一样打断
 			// 「连续两轮不一致」窗口，避免 panic 前后的两轮被拼成连续证据。
 			configDriftMu.Lock()
@@ -275,21 +275,21 @@ func WatchdogCheckOnce(ctx context.Context) (runErr error) {
 		if checkErr != nil {
 			reason = checkErr.Error()
 		}
-		TaskLogfWarn("config-watchdog", "skipped", "配置检查未完成：%s（本轮未判定，不计入一致轮）", reason)
+		TaskLogfWarn(RuntimeConfigRefreshTaskID, "skipped", "配置检查未完成：%s（本轮未判定，不计入一致轮）", reason)
 		if checkErr != nil {
 			return fmt.Errorf("配置一致性检查未完成: %w", checkErr)
 		}
 		return errors.New("配置一致性检查未完成: " + reason)
 	case heartbeat:
 		if skipped > 0 {
-			TaskLogf("config-watchdog", "check", "配置一致（心跳，近 60 轮有效检查无漂移；期间跳过 %d 轮未判定）", skipped)
+			TaskLogf(RuntimeConfigRefreshTaskID, "check", "配置一致（心跳，近 60 轮有效检查无漂移；期间跳过 %d 轮未判定）", skipped)
 		} else {
-			TaskLogf("config-watchdog", "check", "配置一致（心跳，近 60 轮无漂移）")
+			TaskLogf(RuntimeConfigRefreshTaskID, "check", "配置一致（心跳，近 60 轮无漂移）")
 		}
 	case status.Consistent:
 		return nil
 	default:
-		TaskLogf("config-watchdog", "check", "配置漂移：缺失 %d 条 / 多余 %d 条（自 %s）", len(status.Missing), len(status.Extra), status.Since)
+		TaskLogf(RuntimeConfigRefreshTaskID, "check", "配置漂移：缺失 %d 条 / 多余 %d 条（自 %s）", len(status.Missing), len(status.Extra), status.Since)
 	}
 	return nil
 }

@@ -1165,7 +1165,7 @@ func (s *CertificateService) requeueLostMaterialCertJob(jobID int, ruleID, domai
 	if !changed {
 		return nil
 	}
-	TaskLogf("cert-waiting-ca", "rescan", "证书任务 %d（规则 %s）：%s 行缺证书材料，已重新排队签发", jobID, ruleID, fromStatus)
+	TaskLogf("cert-issuance", "rescan", "证书任务 %d（规则 %s）：%s 行缺证书材料，已重新排队签发", jobID, ruleID, fromStatus)
 	RecordAuditLog("system", "重新签发", "证书任务",
 		FormatAuditDetail(AuditJobPart(jobID), AuditRulePart(ruleID), AuditSourcePart("deployment_material_lost")), "")
 	return nil
@@ -1353,7 +1353,7 @@ func CertWaitingCATickOnce(ctx context.Context) error {
 			(ctx != nil && ctx.Err() != nil)
 	}
 	var tickErr error
-	withActiveCertServiceTick("cert-waiting-ca", "rescan", func(s *CertificateService) {
+	withActiveCertServiceTick("cert-issuance", "rescan", func(s *CertificateService) {
 		var requeued, disabled, stranded, redeployed int
 		var waitingErr, strandedErr, rescanErr error
 		if gateErr := writeGate(); gateErr != nil {
@@ -1379,17 +1379,17 @@ func CertWaitingCATickOnce(ctx context.Context) error {
 		tickErr = errors.Join(waitingErr, strandedErr, rescanErr)
 		if tickErr != nil {
 			if aborted(tickErr) {
-				TaskLogf("cert-waiting-ca", "skipped", "补扫中止：%v（部分计数：CA 冷却重排 %d、孤儿禁用 %d、滞留重入队 %d、部署重建 %d——恢复后下一周期重做）",
+				TaskLogf("cert-issuance", "skipped", "补扫中止：%v（部分计数：CA 冷却重排 %d、孤儿禁用 %d、滞留重入队 %d、部署重建 %d——恢复后下一周期重做）",
 					tickErr, requeued, disabled, stranded, redeployed)
 				return
 			}
 			// 失败轮结果不可信：摘要如实标注「部分完成」并附原因。
-			TaskLogf("cert-waiting-ca", "rescan", "补扫失败（部分计数不可信，下一周期重试）：CA 冷却重排 %d、孤儿禁用 %d、滞留重入队 %d、部署重建 %d：%v",
+			TaskLogf("cert-issuance", "rescan", "补扫失败（部分计数不可信，下一周期重试）：CA 冷却重排 %d、孤儿禁用 %d、滞留重入队 %d、部署重建 %d：%v",
 				requeued, disabled, stranded, redeployed, tickErr)
 			return
 		}
 		if requeued+disabled+stranded+redeployed > 0 {
-			TaskLogf("cert-waiting-ca", "rescan", "补扫完成：CA 冷却重排 %d、孤儿禁用 %d、滞留重入队 %d、部署重建 %d", requeued, disabled, stranded, redeployed)
+			TaskLogf("cert-issuance", "rescan", "补扫完成：CA 冷却重排 %d、孤儿禁用 %d、滞留重入队 %d、部署重建 %d", requeued, disabled, stranded, redeployed)
 		}
 	})
 	return tickErr

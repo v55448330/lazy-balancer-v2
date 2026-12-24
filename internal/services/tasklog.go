@@ -16,7 +16,7 @@ func TaskLogf(taskID, stage, format string, args ...any) {
 
 // TaskLogfContext 是 TaskLogf 的任务上下文形态，日志阈值读取随任务取消。
 func TaskLogfContext(ctx context.Context, taskID, stage, format string, args ...any) {
-	taskengine.TeeTaskLogTimeContext(ctx, taskID, "INFO", stage, fmt.Sprintf(format, args...))
+	writeTaskLog(ctx, taskID, "INFO", stage, fmt.Sprintf(format, args...))
 }
 
 // TaskLogfWarn 业务告警行（WARN 级；状态变化/失败类信号使用）。
@@ -26,6 +26,37 @@ func TaskLogfWarn(taskID, stage, format string, args ...any) {
 
 func TaskLogfWarnContext(ctx context.Context, taskID, stage, format string, args ...any) {
 	taskengine.TeeTaskLogTimeContext(ctx, taskID, "WARN", stage, fmt.Sprintf(format, args...))
+}
+
+// taskLogHosts 被并入任务的日志归属：键=并入前的任务 ID（子步骤代码仍以它为日志
+// 目标），值=承载该子步骤的宿主任务。任务聚合后宿主任务的日志只剩启停行、业务行
+// 全落在已退役任务的文件里（任务监控只读注册任务自己的文件，用户看不到）。四库的
+// 更新流水另被规则集页「更新详情」按库读取（任务日志文件即更新日志），所以不能
+// 改走，只能同时写进宿主日志；其余被并入的子步骤一律直接改写宿主任务 ID，不进
+// 本表（新登记须说明为什么原文件必须保留）。
+var taskLogHosts = map[string]string{
+	"crs":         SecurityLibraryUpdateTaskID,
+	"ip2region":   SecurityLibraryUpdateTaskID,
+	"threat":      SecurityLibraryUpdateTaskID,
+	CrawlerTaskID: SecurityLibraryUpdateTaskID,
+}
+
+// writeTaskLog 落一行任务日志的单一出口：目标登记在 taskLogHosts 时，同一行同时
+// 写进宿主任务日志（stage 前缀子步骤 ID，如 crs.checking），库自己的文件照旧保留。
+func writeTaskLog(ctx context.Context, taskID, level, stage, message string) {
+	taskengine.TeeTaskLogTimeContext(ctx, taskID, level, stage, message)
+	if host := taskLogHosts[taskID]; host != "" {
+		taskengine.TeeTaskLogTimeContext(ctx, host, level, taskID+"."+stage, message)
+	}
+}
+
+// heartbeatWindowText 常驻任务心跳行的窗口说明（整点小时写「1 小时」，否则写「30
+// 分钟」）。各宿主任务的心跳文案共用，间隔改动时文案随之同步。
+func heartbeatWindowText(d time.Duration) string {
+	if d%time.Hour == 0 {
+		return fmt.Sprintf("%d 小时", int64(d/time.Hour))
+	}
+	return fmt.Sprintf("%d 分钟", int64(d/time.Minute))
 }
 
 // TaskLogfState 状态转换口径任务日志行：lvl 来自 logStateTransition
@@ -67,8 +98,9 @@ func TaskLogfStateCtx(ctx context.Context, taskID, stage, lvl, format string, ar
 // writeUpdateLog 更新流水日志单实现（时间戳/级别/阶段口径唯一来源——
 // TeeTaskLogTime 与引擎生命周期行同用 engineLogTimeStr 斜杠形态）。
 // 三族导出名保持（调用方零改动），禁止再复制「自算时间戳+TeeTaskLog」形态。
+// 四库 ID 都登记在 taskLogHosts：每行同时进宿主任务 security-library-update 的日志。
 func writeUpdateLog(taskID, level, stage, message string) {
-	taskengine.TeeTaskLogTime(taskID, level, stage, message)
+	writeTaskLog(context.Background(), taskID, level, stage, message)
 }
 
 // WriteCRSUpdateLog CRS 更新流水（单一日志入口，统一 tee 到 tasks/crs.log）。

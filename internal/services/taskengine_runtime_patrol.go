@@ -41,6 +41,10 @@ var (
 	runtimePatrolRefreshInterval  = 30 * time.Second
 	runtimePatrolWatchdogInterval = time.Minute
 	runtimePatrolSweepInterval    = time.Minute
+	// runtimePatrolHeartbeatInterval 心跳间隔：参数刷新与请求面清扫只在状态变化时
+	// 留痕，健康节点上宿主日志只剩启停行；无事件时每小时一条心跳行给出这两个
+	// 子步骤的执行次数（口径同配置漂移检查、集群同步的小时级心跳）。
+	runtimePatrolHeartbeatInterval = time.Hour
 	// runtimePatrolClock 子步骤共用的墙钟（测试缝：冻结 / 推进虚拟时钟；生产=time.Now）。
 	runtimePatrolClock = time.Now
 
@@ -62,6 +66,13 @@ var (
 
 	// runtimePatrolCaddyRestartRunning Caddy 重启处理在途单飞标记。
 	runtimePatrolCaddyRestartRunning atomic.Bool
+
+	// 心跳窗口计数（自上一条心跳以来；写出后归零）与下一条心跳到期 UnixNano
+	// （0=未对齐：runtimePatrolRearm 启动时对齐）。
+	runtimePatrolRefreshRuns      atomic.Int64
+	runtimePatrolSweepRuns        atomic.Int64
+	runtimePatrolSweptBuckets     atomic.Int64
+	runtimePatrolHeartbeatNextDue atomic.Int64
 )
 
 // runtimePatrolRearm 每轮 Run 启动时按当前墙钟对齐各子步骤的首次到期：重启探测、参数
@@ -72,6 +83,11 @@ func runtimePatrolRearm() {
 	runtimePatrolRefreshNextDue.Store(now.UnixNano())
 	runtimePatrolWatchdogNextDue.Store(now.Add(runtimePatrolWatchdogInterval).UnixNano())
 	runtimePatrolSweepNextDue.Store(now.UnixNano())
+	// 心跳自本轮启动起满一个间隔才写第一条；窗口计数从零开始。
+	runtimePatrolHeartbeatNextDue.Store(now.Add(runtimePatrolHeartbeatInterval).UnixNano())
+	runtimePatrolRefreshRuns.Store(0)
+	runtimePatrolSweepRuns.Store(0)
+	runtimePatrolSweptBuckets.Store(0)
 }
 
 // runtimePatrolDue 墙钟闸门：未到期返回 false；到期则把下次到期推到 now+interval 并返回
@@ -86,13 +102,14 @@ func runtimePatrolDue(nextDue *atomic.Int64, now time.Time, interval time.Durati
 
 // runtimePatrolTick 一个节拍：Caddy 重启触发文件探测逐拍执行；参数刷新（30s）、漂移检查
 // （60s）、请求面清扫（60s）按墙钟到期执行，各自带独立超时，同拍到期的子步骤互不省略。
-// 返回漂移检查的错误（仅用于日志——常驻任务的 fn 不落运行行，看门狗自己的结论行写在
-// tasks/config-watchdog.log；被超时放行的轮按未完成上报）。
+// 返回漂移检查的错误（仅用于日志——常驻任务的 fn 不落运行行，看门狗自己的结论行
+// 写在本任务日志；被超时放行的轮按未完成上报）。满一个心跳间隔时写一条心跳行。
 func runtimePatrolTick(ctx context.Context) error {
 	now := runtimePatrolClock()
 	runtimePatrolCaddyRestartStep(ctx)
 	if runtimePatrolDue(&runtimePatrolRefreshNextDue, now, runtimePatrolRefreshInterval) {
 		runWithStepTimeout(ctx, "refresh", func() { runtimePatrolRefresh() })
+		runtimePatrolRefreshRuns.Add(1)
 	}
 	var watchErr, watchResult error
 	if runtimePatrolDue(&runtimePatrolWatchdogNextDue, now, runtimePatrolWatchdogInterval) {
@@ -110,8 +127,35 @@ func runtimePatrolTick(ctx context.Context) error {
 	}
 	if runtimePatrolDue(&runtimePatrolSweepNextDue, now, runtimePatrolSweepInterval) {
 		runtimePatrolSweepStep(ctx)
+		runtimePatrolSweepRuns.Add(1)
 	}
+	runtimePatrolHeartbeat(now)
 	return watchResult
+}
+
+// logRuntimePatrolStarted 启动行：Run 启动时写一行节奏说明（同集群同步的启动行），
+// 让日志在首条心跳（一小时后）之前就有业务内容。
+func logRuntimePatrolStarted() {
+	secs := func(d time.Duration) int64 { return int64(d / time.Second) }
+	TaskLogf(RuntimeConfigRefreshTaskID, "startup", "巡检启动：每 %d 秒探测 Caddy 重启；参数刷新 %d 秒、配置漂移检查 %d 秒、请求面清扫 %d 秒；无事件时每 %s 一条心跳",
+		secs(runtimePatrolTickInterval), secs(runtimePatrolRefreshInterval), secs(runtimePatrolWatchdogInterval),
+		secs(runtimePatrolSweepInterval), heartbeatWindowText(runtimePatrolHeartbeatInterval))
+}
+
+// runtimePatrolHeartbeat 无事件时每小时一条心跳行：给出参数刷新与请求面清扫在窗口内
+// 的执行次数、清扫掉的过期登录限流桶个数（漂移检查与 Caddy 重启处理有自己的心跳 /
+// 事件行）。未经 runtimePatrolRearm 对齐时只对齐不写。
+func runtimePatrolHeartbeat(now time.Time) {
+	if runtimePatrolHeartbeatNextDue.Load() == 0 {
+		runtimePatrolHeartbeatNextDue.Store(now.Add(runtimePatrolHeartbeatInterval).UnixNano())
+		return
+	}
+	if !runtimePatrolDue(&runtimePatrolHeartbeatNextDue, now, runtimePatrolHeartbeatInterval) {
+		return
+	}
+	TaskLogf(RuntimeConfigRefreshTaskID, "heartbeat", "巡检心跳（近 %s）：参数刷新 %d 次、请求面清扫 %d 次（清理过期登录限流桶 %d 个）",
+		heartbeatWindowText(runtimePatrolHeartbeatInterval),
+		runtimePatrolRefreshRuns.Swap(0), runtimePatrolSweepRuns.Swap(0), runtimePatrolSweptBuckets.Swap(0))
 }
 
 // runtimePatrolCaddyRestartStep Caddy 重启触发文件探测（逐拍）。未接线（测试 / 极早窗口）
@@ -157,7 +201,7 @@ func runtimePatrolSweepStep(ctx context.Context) {
 	sweep := currentRateLimitBucketSweep()
 	runWithStepTimeout(ctx, "surface-sweep", func() {
 		if sweep != nil {
-			_ = sweep()
+			runtimePatrolSweptBuckets.Add(int64(sweep()))
 		}
 		runtimePatrolSweepFlush(ctx)
 	})

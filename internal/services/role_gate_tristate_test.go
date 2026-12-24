@@ -203,7 +203,7 @@ func TestWatchdogCheckOnce_roleReadFailureCountsSkippedAndFails(t *testing.T) {
 	if !drift.Consistent {
 		t.Fatalf("角色读失败不得置漂移/不一致结论（未判定≠不一致）: %+v", drift)
 	}
-	if logText := readTaskLog(t, "config-watchdog"); !strings.Contains(logText, "角色读取失败") {
+	if logText := readTaskLog(t, RuntimeConfigRefreshTaskID); !strings.Contains(logText, "角色读取失败") {
 		t.Fatalf("看门狗任务日志缺少“角色读取失败”留痕:\n%s", logText)
 	}
 }

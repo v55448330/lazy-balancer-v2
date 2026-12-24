@@ -128,7 +128,7 @@ func TestConfigWatchdog_slaveSkipsWholeRound(t *testing.T) {
 	}
 
 	// Then 零任务日志（无假心跳）+ 心跳计数零累积 + 零漂移态（整轮短路）
-	if data, err := os.ReadFile(taskengine.TaskLogPath("config-watchdog")); err == nil && len(strings.TrimSpace(string(data))) > 0 {
+	if data, err := os.ReadFile(taskengine.TaskLogPath(RuntimeConfigRefreshTaskID)); err == nil && len(strings.TrimSpace(string(data))) > 0 {
 		t.Fatalf("从节点应零任务日志行, got %q", data)
 	}
 	configDriftMu.Lock()
@@ -230,7 +230,7 @@ func TestConfigWatchdog_heartbeatGatesConsistentRounds(t *testing.T) {
 	// 心跳计数（零日志轮文件尚不存在——直调 WatchdogCheckOnce 无引擎 [start]/
 	// [done] 记账行，文件由首条 TaskLogf 创建）。
 	heartbeats := func() int {
-		data, err := os.ReadFile(taskengine.TaskLogPath("config-watchdog"))
+		data, err := os.ReadFile(taskengine.TaskLogPath(RuntimeConfigRefreshTaskID))
 		if err != nil {
 			return 0
 		}
@@ -255,7 +255,7 @@ func TestConfigWatchdog_heartbeatGatesConsistentRounds(t *testing.T) {
 	for i := 3; i <= 60; i++ {
 		WatchdogCheckOnce(context.Background())
 	}
-	log := readTaskLog(t, "config-watchdog")
+	log := readTaskLog(t, RuntimeConfigRefreshTaskID)
 	if got := strings.Count(log, "配置一致（心跳，近 60 轮无漂移）"); got != 1 {
 		t.Fatalf("心跳行=%d, want 1（历史一条）: %q", got, log)
 	}
@@ -296,7 +296,7 @@ func TestConfigWatchdog_heartbeatRetainsSkippedCountAcrossCleanWindow(t *testing
 	if got := currentSkippedRounds(); got != 0 {
 		t.Fatalf("status skipped rounds=%d, want 0 after real checks", got)
 	}
-	log := readTaskLog(t, "config-watchdog")
+	log := readTaskLog(t, RuntimeConfigRefreshTaskID)
 	if !strings.Contains(log, "期间跳过 1 轮未判定") {
 		t.Fatalf("heartbeat lost its skipped-round window: %q", log)
 	}
@@ -318,7 +318,7 @@ func TestConfigWatchdog_heartbeatWindowResetsOnDrift(t *testing.T) {
 	// 两轮漂移：历史置漂移态，逐轮漂移行照旧；一致轮零行。
 	WatchdogCheckOnce(context.Background())
 	WatchdogCheckOnce(context.Background())
-	log := readTaskLog(t, "config-watchdog")
+	log := readTaskLog(t, RuntimeConfigRefreshTaskID)
 	if got := strings.Count(log, "配置漂移"); got != 1 {
 		t.Fatalf("漂移行=%d, want 1（防抖首轮静默，置漂移轮起逐轮留痕）: %q", got, log)
 	}
@@ -333,11 +333,11 @@ func TestConfigWatchdog_heartbeatWindowResetsOnDrift(t *testing.T) {
 	for i := 2; i <= 59; i++ {
 		WatchdogCheckOnce(context.Background())
 	}
-	if got := strings.Count(readTaskLog(t, "config-watchdog"), "配置一致"); got != 0 {
+	if got := strings.Count(readTaskLog(t, RuntimeConfigRefreshTaskID), "配置一致"); got != 0 {
 		t.Fatalf("恢复后历史仍应静默, got %d 条心跳", got)
 	}
 	WatchdogCheckOnce(context.Background())
-	if got := strings.Count(readTaskLog(t, "config-watchdog"), "配置一致"); got != 1 {
+	if got := strings.Count(readTaskLog(t, RuntimeConfigRefreshTaskID), "配置一致"); got != 1 {
 		t.Fatalf("恢复后历史应发一条心跳, got %d", got)
 	}
 }
@@ -357,7 +357,7 @@ func TestConfigWatchdog_skippedRoundsDoNotEmitHeartbeat(t *testing.T) {
 		WatchdogCheckOnce(context.Background())
 	}
 
-	if data, err := os.ReadFile(taskengine.TaskLogPath("config-watchdog")); err == nil && strings.Contains(string(data), "配置一致") {
+	if data, err := os.ReadFile(taskengine.TaskLogPath(RuntimeConfigRefreshTaskID)); err == nil && strings.Contains(string(data), "配置一致") {
 		t.Fatalf("跳过轮不得输出一致心跳: %q", string(data))
 	}
 	configDriftMu.Lock()
@@ -400,7 +400,7 @@ func TestConfigWatchdog_debounceRoundDoesNotCountOrHeartbeat(t *testing.T) {
 	// Then：不写心跳，干净轮归零（防抖轮已观测到不一致：既不是一致证据，
 	// 也不得让窗口跨过它继续累计——否则凑满 60 个干净轮即发出「近 60 轮无漂移」
 	// 的反事实心跳）
-	if data, err := os.ReadFile(taskengine.TaskLogPath("config-watchdog")); err == nil && strings.Contains(string(data), "配置一致") {
+	if data, err := os.ReadFile(taskengine.TaskLogPath(RuntimeConfigRefreshTaskID)); err == nil && strings.Contains(string(data), "配置一致") {
 		t.Fatalf("防抖轮不得输出“配置一致”心跳: %q", string(data))
 	}
 	configDriftMu.RLock()
@@ -536,7 +536,7 @@ func TestConfigWatchdog_heartbeatSkippedWindowRestartsAtDriftObservation(t *test
 	for range configWatchdogHeartbeatRounds {
 		WatchdogCheckOnce(context.Background())
 	}
-	log := readTaskLog(t, "config-watchdog")
+	log := readTaskLog(t, RuntimeConfigRefreshTaskID)
 	if !strings.Contains(log, "配置一致（心跳，近 60 轮无漂移）") {
 		t.Fatalf("恢复后满窗口应发无跳过计数的历史心跳: %q", log)
 	}
@@ -751,7 +751,7 @@ func TestConfigWatchdog_uncheckedRoundIsReported(t *testing.T) {
 		t.Fatal("整轮未判定必须返回错误（否则与「真实检查且一致」不可区分）")
 	}
 	// And：看门狗的任务日志有业务摘要行，说明本轮未完成判定
-	logText := readTaskLog(t, "config-watchdog")
+	logText := readTaskLog(t, RuntimeConfigRefreshTaskID)
 	if !strings.Contains(logText, "配置检查未完成") {
 		t.Fatalf("任务日志缺少未判定摘要行:\n%s", logText)
 	}

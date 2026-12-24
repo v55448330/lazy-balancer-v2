@@ -135,7 +135,7 @@ func TestRescanRequeuesDeploymentLifecycleWithoutMaterial(t *testing.T) {
 	if status != "queued" {
 		t.Fatalf("job status=%q，want queued（部署生命周期+无材料应重新排队签发）", status)
 	}
-	if logContent := readTaskLog(t, "cert-waiting-ca"); !strings.Contains(logContent, "缺证书材料") {
+	if logContent := readTaskLog(t, "cert-issuance"); !strings.Contains(logContent, "缺证书材料") {
 		t.Fatalf("补扫必须落业务摘要:\n%s", logContent)
 	}
 	if action, detail := lastAuditRow(t, "证书任务"); action != "重新签发" || !strings.Contains(detail, "证书材料丢失") {

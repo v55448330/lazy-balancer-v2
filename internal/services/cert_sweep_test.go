@@ -166,7 +166,7 @@ func TestCertWaitingCATickOnce_skipLineGatedOnActiveJobs(t *testing.T) {
 	// 有非终态任务：门控放行，服务未运行 → 跳过行
 	jobID := seedOrphanCertJob(t, "lb_ghost_tick", "ghost-tick.example.test", "queued")
 	CertWaitingCATickOnce(context.Background())
-	data, err := os.ReadFile(taskengine.TaskLogPath("cert-waiting-ca"))
+	data, err := os.ReadFile(taskengine.TaskLogPath("cert-issuance"))
 	if err != nil {
 		t.Fatalf("read task log: %v", err)
 	}
@@ -179,7 +179,7 @@ func TestCertWaitingCATickOnce_skipLineGatedOnActiveJobs(t *testing.T) {
 		t.Fatalf("disable job: %v", err)
 	}
 	CertWaitingCATickOnce(context.Background())
-	data, err = os.ReadFile(taskengine.TaskLogPath("cert-waiting-ca"))
+	data, err = os.ReadFile(taskengine.TaskLogPath("cert-issuance"))
 	if err != nil {
 		t.Fatalf("reread task log: %v", err)
 	}
@@ -339,7 +339,7 @@ func TestTaskEngineWire_certTasksPropagateRunFailures(t *testing.T) {
 	var pumpLog, waitingLog []byte
 	waitForCond(t, 2*time.Second, func() bool {
 		pumpLog, _ = os.ReadFile(taskengine.TaskLogPath("cert-issuance"))
-		waitingLog, _ = os.ReadFile(taskengine.TaskLogPath("cert-waiting-ca"))
+		waitingLog, _ = os.ReadFile(taskengine.TaskLogPath("cert-issuance"))
 		return strings.Contains(string(pumpLog), "CA 补扫未完成") && strings.Contains(string(waitingLog), "补扫失败")
 	})
 	if !strings.Contains(string(pumpLog), "CA 补扫未完成") {
@@ -370,7 +370,7 @@ func TestCertWaitingCATickOnce_propagates_scan_read_failures(t *testing.T) {
 		t.Fatal("CertWaitingCATickOnce err=nil, want 补扫读故障上抛（fail-visible）")
 	}
 	// Then 2：失败轮任务日志必须写失败摘要（不得谎报「补扫完成」）
-	data, readErr := os.ReadFile(taskengine.TaskLogPath("cert-waiting-ca"))
+	data, readErr := os.ReadFile(taskengine.TaskLogPath("cert-issuance"))
 	if readErr != nil {
 		t.Fatalf("read task log: %v", readErr)
 	}
@@ -475,7 +475,7 @@ func TestCertWaitingCATickOnce_summaryLineOnlyOnActions(t *testing.T) {
 	CertWaitingCATickOnce(context.Background())
 
 	// Then：无摘要行
-	logPath := taskengine.TaskLogPath("cert-waiting-ca")
+	logPath := taskengine.TaskLogPath("cert-issuance")
 	if data, err := os.ReadFile(logPath); err == nil && strings.Contains(string(data), "补扫完成") {
 		t.Fatalf("零动作轮不得写补扫摘要行: %q", string(data))
 	}

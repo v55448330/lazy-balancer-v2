@@ -304,8 +304,8 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
       事务之后（requeueWaitingCAJobs 的孤儿 disabled 分支可误置导入后已绑定
       规则的同行）
 失败可见性：原 task_runs 逐轮行随合并退役（用户裁定接受）；失败由两层日志
-      留痕承担——工作体失败摘要行（tasks/cert-waiting-ca.log）+ 泵日志
-      「CA 补扫未完成」提示行（tasks/cert-issuance.log）
+      留痕承担——工作体失败摘要行 + 泵日志「CA 补扫未完成」提示行（两行都在
+      宿主任务日志 tasks/cert-issuance.log，见 §5「并入子步骤的日志归属」）
 ```
 
 - 用户裁定已接受：补扫失去独立启停开关与逐轮运行历史；显式停止
@@ -411,6 +411,25 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 
 task_runs 保留 90 天（maintenance-retention 每日清理）。`Engine.Stop` 先取消全部运行，再等待 Scheduled/Periodic/Oneshot 在途 Run 与全部 daemon 落定终态；停止后新的 Trigger/RunSync 返回 `ErrEngineStopped`。
 
+**并入子步骤的日志归属**（2026-12-24 用户反馈「运行态巡检只有启停、没有业务日志」）：
+被并入任务的业务行必须能在宿主任务的日志里看到——任务监控只读各注册任务自己的
+文件，写进已退役任务 ID 的行用户永远看不到。
+
+- 子步骤一律改写宿主任务 ID：漂移检查 → `runtime-config-refresh`，CA 补扫 →
+  `cert-issuance`。
+- 原文件另有界面在读的才登记 `taskLogHosts`（四库更新流水被规则集页「更新详情」按库
+  读取），由 `writeTaskLog`（任务日志单一出口）把同一行同时写进宿主日志，stage 前缀
+  子步骤 ID（如 `crs.checking`）。新登记须在表前注释里写明原文件为什么必须保留。
+- 并入过子步骤的常驻任务（`runtime-config-refresh` / `security-events-ingestion` /
+  `cert-issuance` / `cloud-agent`）无事件时每小时一条心跳行，覆盖只在状态变化时留痕
+  的子步骤；事件行照旧立即写。心跳口径沿用「一致轮不逐轮记录、收敛为小时级心跳」。
+- 守卫：`TestTaskLogTargets_areRegisteredTasks`——非测试源码里以字面量任务 ID 为
+  日志目标的调用，目标必须是注册任务或 `taskLogHosts` 的键，且宿主本身必须是注册任务。
+
+**未授权不启动**：`cloud-agent` 在默认启动清单里按节点侧连接条件（授权、云服务开关、
+凭据）判定——不满足时不启动并留一行原因（未授权即关闭；不再先启动再由授权对账
+停止，那种形态只留下一对 0ms 的启停行）。运行中因条件失效被对账停止时同样留原因行。
+
 **配置导入暂停/排空**：`PauseScheduling` 与 `ResumeScheduling` 成对使用，均在 `e.mu` 内提交暂停状态，与 `runNow` 的 `inFlight` 登记严格定序。暂停后 tick 不再派发，`Trigger`、`RunSync` 及已越过入口检查的迟到 `runNow` 均返回 `ErrSchedulingPaused`；仅装配期 BootSync（`trigger=startup`）豁免。因此除该启动路径外，暂停返回后 `inFlight` 只减不增，导入可安全排空在途执行；恢复同样在 `e.mu` 内提交，暂停/恢复边界不留下登记窗口。
 
 **装配期启动屏障**：`Options.StartPaused` 只覆盖 tick 投递与 `Trigger`/`RunSync`/`runNow` 登记，**不覆盖常驻族启停**——默认清单里 `security-events-ingestion`/`cert-issuance`/`cluster-sync` 先于 `startup:config-load` 被 `StartLoop` 拉起，其 Run 体起步即真实接管服务（证书签发 → `StartACME` → CA 队列 / 证书部署重试 → Caddy `/load`）。其中只有 `cert-issuance` 写部署面。因此装配方在启动默认清单**之前**进入配置屏障（`BeginConfigImportHold`），BootSync（规则库载入 → 证书物化 → Caddy 渲染/应用）完成后 `EndConfigImportHold` 兑现被延迟的队列与生命周期启动：配置载入前面板不得已有证书部署写入运行配置。**屏障的实际覆盖范围只有部署面**（`startCertIssuanceLifecycle` 与 `caqueue` 的 `configImportHoldActive` 门）：`security-events-ingestion`（只读尾读）与 `cluster-sync` 照常先启动，行为与引入屏障前一致（从节点快照应用由快照应用自身收敛），不得据此宣称「全部常驻族被挡在配置载入之后」。不得把常驻启停并入 `schedPaused`（会与 `loopEnabled`/`pendingRestart` 语义纠缠）。
@@ -421,7 +440,7 @@ task_runs 保留 90 天（maintenance-retention 每日清理）。`Engine.Stop` 
 
 ## 6. 业务侧 helper
 
-- `TaskLogf(taskID, stage, format, ...)` — 业务摘要行（tee 到任务日志）
+- `TaskLogf(taskID, stage, format, ...)` — 业务摘要行（经 `writeTaskLog` 单一出口落任务日志；`taskLogHosts` 登记的子步骤 ID 同时写宿主日志）
 - `taskengine.TeeTaskLog` — 分阶段流水
 - `taskRunStartedAt(rc)` — 业务状态表开始/检查时刻唯一时间源：回读 `task_runs.started_at` 并归一 UTC；threat/CRS/IP2Region/crawler 共用
 

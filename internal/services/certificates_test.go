@@ -1321,7 +1321,7 @@ func TestCertWaitingCATickOnce_scanRowFailureWritesFailureSummary(t *testing.T) 
 		t.Fatal("CertWaitingCATickOnce err=nil, want 单行扫描失败上抛")
 	}
 	// Then 2：失败轮摘要不得谎报「补扫完成」
-	data, readErr := os.ReadFile(taskengine.TaskLogPath("cert-waiting-ca"))
+	data, readErr := os.ReadFile(taskengine.TaskLogPath("cert-issuance"))
 	if readErr != nil {
 		t.Fatalf("read task log: %v", readErr)
 	}

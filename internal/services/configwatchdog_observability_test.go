@@ -100,7 +100,7 @@ func TestConfigWatchdog_panicIsWrappedLoggedAndBreaksDriftStreak(t *testing.T) {
 	if got := strings.Count(logs.String(), "检查 panic"); got != 1 {
 		t.Fatalf("运行日志 panic 留痕=%d, want 1: %s", got, logs.String())
 	}
-	if logText := readTaskLog(t, "config-watchdog"); !strings.Contains(logText, "检查异常（panic 已拦") {
+	if logText := readTaskLog(t, RuntimeConfigRefreshTaskID); !strings.Contains(logText, "检查异常（panic 已拦") {
 		t.Fatalf("任务日志缺少 panic 留痕行:\n%s", logText)
 	}
 	// And：panic 轮没有判定证据，必须打断连续窗口并计入跳过轮。

@@ -192,6 +192,11 @@ func SyncCloudAgentTaskDriver() {
 		return
 	}
 	if !enabled {
+		if meta.LoopOn {
+			// 停止必须留下原因：只有一对 [start]/[done] 启停行，用户看不出是未授权、
+			// 未开启云服务还是缺凭据。
+			TaskLogf(CloudAgentTaskID, "eligibility", "不满足连接条件，调度已停止：%s", cloudAgentIneligibleReason())
+		}
 		te.StopLoop(CloudAgentTaskID)
 		return
 	}
