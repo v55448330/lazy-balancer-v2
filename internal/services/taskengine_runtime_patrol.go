@@ -137,7 +137,7 @@ func runtimePatrolTick(ctx context.Context) error {
 // 让日志在首条心跳（一小时后）之前就有业务内容。
 func logRuntimePatrolStarted() {
 	secs := func(d time.Duration) int64 { return int64(d / time.Second) }
-	TaskLogf(RuntimeConfigRefreshTaskID, "startup", "巡检启动：每 %d 秒探测 Caddy 重启；参数刷新 %d 秒、配置漂移检查 %d 秒、请求面清扫 %d 秒；无事件时每%s一条心跳",
+	TaskLogf(RuntimeConfigRefreshTaskID, "startup", "巡检启动：每 %d 秒探测 Caddy 重启；参数刷新 %d 秒、配置漂移检查 %d 秒、请求面清扫 %d 秒；无事件时每 %s一条心跳",
 		secs(runtimePatrolTickInterval), secs(runtimePatrolRefreshInterval), secs(runtimePatrolWatchdogInterval),
 		secs(runtimePatrolSweepInterval), heartbeatWindowText(runtimePatrolHeartbeatInterval))
 }

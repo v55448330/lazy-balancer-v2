@@ -56,6 +56,18 @@ func TestRuntimePatrol_heartbeatCoversSilentSteps(t *testing.T) {
 	}
 }
 
+// Given 巡检 Run 启动时写一行节奏说明。When 窗口说明由 heartbeatWindowText 拼接。
+// Then 文案读起来是「每 1 小时一条心跳」——格式串与窗口说明的衔接不得连写或双空格
+// （实录：两次改格式串分别得到「每 1 小时 一条」与「每1 小时一条」）。
+func TestRuntimePatrol_startedLineReadsNaturally(t *testing.T) {
+	newTaskLogDir(t)
+	logRuntimePatrolStarted()
+	line := readTaskLog(t, RuntimeConfigRefreshTaskID)
+	if want := "无事件时每 1 小时一条心跳"; !strings.Contains(line, want) {
+		t.Fatalf("启动行文案 want 含 %q，got %q", want, strings.TrimSpace(line))
+	}
+}
+
 // ---- 云端集中纳管 ----
 
 // Given 社区版节点上调度被拉起（启动早于授权对账）。
