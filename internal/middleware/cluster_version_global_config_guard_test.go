@@ -76,15 +76,19 @@ func TestClusterVersionTrigger_globalConfigSameValueWriteDoesNotBump(t *testing.
 // 漏列（旧钉测用 col=col 同值写探 OF 成员资格，与值守卫语义冲突，改为
 // 真实值变化探测）。
 func TestGlobalConfigSyncedColumns_OFMembershipIndependentOfValueGuard(t *testing.T) {
+	// 全部同步列共用一个库：每列做一次真实值变更，断言版本恰推进一版。各列的
+	// 断言互不依赖（只要求「本次变更恰好 bump 一次」），不必逐列重建全量
+	// schema——逐列建库在竞态检测下每列约 4 秒，这一条曾占整包竞态耗时的三成。
+	database := newClusterVersionTestDB(t)
+	if err := InstallClusterVersionTriggers(database); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec("UPDATE global_config SET is_master=1, cluster_version=100 WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
 	for _, column := range globalConfigSyncedColumns {
 		t.Run(column, func(t *testing.T) {
-			database := newClusterVersionTestDB(t)
-			if err := InstallClusterVersionTriggers(database); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := database.Exec("UPDATE global_config SET is_master=1, cluster_version=100 WHERE id=1"); err != nil {
-				t.Fatal(err)
-			}
+			before := clusterVersion(t, database)
 			// 构造与现值不同的新值：数值列取域内安全值（0/1 互换，避开
 			// CHECK/枚举约束）；文本列置哨兵串（现值恰为哨兵时换另一哨兵）；
 			// NULL 现值直接置哨兵即变化。
@@ -108,8 +112,8 @@ func TestGlobalConfigSyncedColumns_OFMembershipIndependentOfValueGuard(t *testin
 			if _, err := database.Exec("UPDATE global_config SET " + column + " = " + newValue + " WHERE id=1"); err != nil {
 				t.Fatalf("update %s: %v", column, err)
 			}
-			if got := clusterVersion(t, database); got != 101 {
-				t.Fatalf("cluster_version=%d after real change of %s, want 101 (column missing from OF list)", got, column)
+			if got := clusterVersion(t, database); got != before+1 {
+				t.Fatalf("cluster_version=%d after real change of %s, want %d (column missing from OF list)", got, column, before+1)
 			}
 		})
 	}

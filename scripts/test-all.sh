@@ -79,8 +79,21 @@ fi
 #      （拼错二进制名时 sh -n 恒绿）；
 #   ② 清单来源 fail-closed：`git ls-files` 失败（无 .git）或清单为空即失败，
 #      不再在进程替换里静默得到「0 个脚本 + rc=0」。
+# —— 分步计时：每个分节头顺带结算上一节的耗时与累计耗时。全量门禁十余分钟，
+# 没有分步数字就无法判断慢在哪一段（此前只能靠包级 ok 行反推，且看不到静态
+# 检查与前端各占多少）。只增加输出，不改任何门的判定。
+_script_started=$SECONDS
+_step_started=$SECONDS
+_step_name="前置自检"
+step() {
+  printf '== %s == [%s | 上一节「%s」%ss | 累计 %ss]\n' "$*" "$(date +%H:%M:%S)" \
+    "$_step_name" "$((SECONDS - _step_started))" "$((SECONDS - _script_started))"
+  _step_name="$*"
+  _step_started=$SECONDS
+}
+
 # 未跟踪脚本同样入面：「先写脚本 → 跑门禁 → 再 git add」是常见顺序。
-echo "== startup chain (entrypoint syntax + exec targets + scripts syntax) =="
+step "startup chain (entrypoint syntax + exec targets + scripts syntax)"
 ./scripts/check-startup-chain.sh
 ./scripts/tests/startup-chain-gate-selftest.sh
 
@@ -97,7 +110,7 @@ skipped_gates=""
 skip_gate() {
   skipped_gates+="${skipped_gates:+, }$1"
 }
-echo "== bootstrap Caddyfile engine validation =="
+step "bootstrap Caddyfile engine validation"
 if command -v caddy >/dev/null 2>&1; then
   caddy validate --config config/Caddyfile --adapter caddyfile
 else
@@ -108,7 +121,7 @@ fi
 # 部署工件静态校验：compose 的锚点引用/键名拼错只在 compose up 时暴露
 # （logging/ulimits/healthcheck 走 YAML 锚点，extra_hosts 等键名同理）。
 # docker 或 compose 子命令不可用时显式 SKIP（不静默通过）。
-echo "== compose config validation =="
+step "compose config validation"
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   docker compose config --quiet
 else
@@ -169,12 +182,12 @@ fi
 # 门禁本体按 `^FROM ... AS <stage>` 切块，只断言 backend 阶段：xcaddy-builder
 # 阶段也 COPY 同名模块目录（--with 载体），整文件汇总会掩盖 backend 侧的漏项。
 # 自检在临时夹具仓里验证该边界（删 backend 的 wafiplist/geoipnames 必红）。
-echo "== Dockerfile backend COPY manifest =="
+step "Dockerfile backend COPY manifest"
 ./scripts/check-dockerfile-copy-manifest.sh
 ./scripts/tests/dockerfile-copy-gate-selftest.sh
 
 for module in "${modules[@]}"; do
-  echo "== go vet ./... ($module) =="
+  step "go vet ./... ($module)"
   (cd "$module" && go vet ./...)
 done
 
@@ -228,7 +241,7 @@ for module in "${modules[@]}"; do
   fi
 done
 
-echo "== gofmt (${gofmt_targets[*]}) =="
+step "gofmt (${gofmt_targets[*]})"
 unformatted="$(gofmt -l "${gofmt_targets[@]}")"
 if [[ -n "$unformatted" ]]; then
   echo "gofmt required:" >&2
@@ -290,7 +303,7 @@ if [[ "${FAST:-0}" != "0" ]]; then
     [[ ${#module_files[@]} -eq 0 ]] && continue
     if affected_module_dependency_changed "$module" "${fast_changed[@]}"; then
       # 依赖图位移：整模块全量（--fast 最贵的一档，但正确性优先）。
-      echo "== [fast] go test ./... ($module, go.mod/go.sum changed) =="
+      step "[fast] go test ./... ($module, go.mod/go.sum changed)"
       (cd "$module" && go test ./... -count=1 -shuffle="$canonical_shuffle_seed")
       fast_scope+=" $module(全量)"
       ran_any_go=1
@@ -310,7 +323,7 @@ if [[ "${FAST:-0}" != "0" ]]; then
       unattributed+=" $module:[${module_files[*]}]"
       continue
     fi
-    echo "== [fast] go test ${targets[*]} ($module) =="
+    step "[fast] go test ${targets[*]} ($module)"
     (cd "$module" && go test -count=1 -shuffle="$canonical_shuffle_seed" "${targets[@]}")
     fast_scope+=" $module(${#targets[@]} 包)"
     ran_any_go=1
@@ -329,7 +342,7 @@ if [[ "${FAST:-0}" != "0" ]]; then
     esac
   done
   if [[ "$web_changed" == "1" ]]; then
-    echo "== [fast] npm test (web) =="
+    step "[fast] npm test (web)"
     (cd web && npm test)
     fast_scope+=" web(npm test)"
   fi
@@ -345,7 +358,7 @@ for module in "${modules[@]}"; do
   # -p 4：限制包并行度——全量并行下 SQLite/资源争用曾把 taskengine 时钟敏感
   # 测饿到连 120s 天花板都不够（执行 goroutine 真实阻塞而非慢）；包并行降档
   # 换套件稳定性，总时长增幅有限（包数少、单包内并行不变）。
-  echo "== go test ./... -count=1 -p 4 -shuffle=${canonical_shuffle_seed} ($module) =="
+  step "go test ./... -count=1 -p 4 -shuffle=${canonical_shuffle_seed} ($module)"
   (cd "$module" && go test ./... -count=1 -p 4 -shuffle="$canonical_shuffle_seed")
 done
 
@@ -373,7 +386,7 @@ fi
 # 跑一次 go build（见发布流程）。
 # 根模块是 main 包，产物丢 /dev/null；嵌套模块用 go install 配临时 GOBIN，
 # 不落仓库（库模块本不产二进制，未来出现 main 包也不会污染工作树）。
-echo "== cross-build equivalence (GOOS=linux CGO_ENABLED=0 go build) =="
+step "cross-build equivalence (GOOS=linux CGO_ENABLED=0 go build)"
 cross_base="${TMPDIR:-/tmp}"; cross_base="${cross_base%/}"
 cross_bin="$(mktemp -d "$cross_base/lb-crossbuild.XXXXXX")"
 for module in "${modules[@]}"; do
@@ -390,7 +403,7 @@ rm -rf "$cross_bin"
 # tidy -diff 才是等价且可用的检查。
 # caddydeps 刻意排除：该模块不提供功能代码，其 go.mod 的注释块记录 MVS floor
 # 理由，tidy 会把注释整块剥掉（差异恒存在且无害，不代表依赖漂移）。
-echo "== go mod tidy -diff (module graph consistency) =="
+step "go mod tidy -diff (module graph consistency)"
 for module in "${modules[@]}"; do
   # caddydeps 的注释型 MVS floor 同上排除；其余嵌套模块自动入列。
   [[ "$module" == "caddydeps" ]] && continue
@@ -420,7 +433,7 @@ done
 # 写。两个叶子模块全包 -race 可接受，故不裁剪。
 # -p 4：与上方全量同口径的包并行度降档——默认并行下 SQLite/资源争用会把
 # taskengine 时钟敏感测试饿到超时，-race 放大争用，不降档该段会更不稳。
-echo "== go test -race (concurrency cores) =="
+step "go test -race (concurrency cores)"
 go test -race -count=1 -p 4 ./internal/taskengine ./internal/middleware ./internal/notify ./cmd/...
 # -run 是手写前缀清单：用例改名后「匹配 0 个」仍以 0 退出，该门会静默空转。
 # 逐前缀断言至少匹配到一个用例（go test -list 只列出名字，不执行）。
@@ -449,7 +462,7 @@ for module in wafiplist caddygeoip; do
   (cd "$module" && go test -race -count=1 -timeout=10m ./...)
 done
 
-echo "== frontend coverage/tests/typecheck/build =="
+step "frontend coverage/tests/typecheck/build"
 # 单一入口 npm run build = test:coverage + typecheck:src + typecheck:test + vite build。
 # 此前拆跑 npm test + typecheck:test + build:vite，漏掉更严的 typecheck:src
 # （src 基线 tsconfig.json 与测试基线的 lib 阈值不同：用 ES2021+ lib API 时
@@ -468,6 +481,8 @@ echo "== frontend coverage/tests/typecheck/build =="
 # web/package.json 的 test:coverage 参数，本注释只是说明；阻断阈值与参考水位由
 # web/tests/coverageThresholdSource.spec.ts 双向对账。纯 `npm test` 仍保留为快速环。
 (cd web && npm run build)
+
+printf '== 分步计时：最后一节「%s」%ss；总耗时 %ss ==\n' "$_step_name" "$((SECONDS - _step_started))" "$((SECONDS - _script_started))"
 
 # 汇总行必须与实际校验面一致：有 SKIP 时不得打印无条件的「全部门禁通过」。
 # FULL=1 轮次（发版/夜间）不接受 SKIP——发布前必须先把缺失工具补齐重跑。
