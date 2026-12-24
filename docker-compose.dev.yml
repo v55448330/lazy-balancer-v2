@@ -1,17 +1,21 @@
-# 开发专用叠加文件：在同一台机器上再跑一个从节点（含它的升级守护容器），用于本地
-# 联调集群功能。生产不加载本文件——用户每台机器只用 docker-compose.yml 部署
-# 「单节点 + 升级守护」，在面板里把节点切换为从节点加入集群（2026-12-24 用户裁定）。
+# 本地集群文件（开发专用）：在同一台机器上跑「主节点 + 主节点升级守护 + 从节点 +
+# 从节点升级守护」四个容器，用于联调集群功能。生产不使用本文件——用户每台机器只用
+# docker-compose.yml 部署「单节点 + 升级守护」，在面板里把节点切换为从节点加入
+# 集群（2026-12-24 用户裁定）。
 #
-# 用法（三个文件按序叠加，并显式启用 dev profile；不带这些参数时从节点不存在）：
-#   docker compose -f docker-compose.yml -f docker-compose.dev.yml \
-#     -f docker-compose.override.yml --profile dev up -d
-# 两个从节点服务各自声明 profiles: ["dev"]：即使本文件被显式加载，不启用 profile
-# 也不会被拉起。本机的版本覆盖文件（docker-compose.override.yml，gitignored）里的
-# 从节点段落同样要带 profiles: ["dev"]——否则不带参数的 docker compose up 会凭
-# 「只有 image 的从节点段」建出残缺容器。
+# 本文件是独立文件，一条命令即可启动本地集群，不需要叠加别的文件、不需要 profile：
+#   docker compose -f docker-compose.dev.yml up -d
+# 构建本地镜像后再启动：
+#   docker compose -f docker-compose.dev.yml build lazy-balancer && docker compose -f docker-compose.dev.yml up -d
+# 不带 -f 的 docker compose up -d 只启动生产形态（docker-compose.yml 的两个服务），
+# 不会拉起从节点；它在同一目录执行时会提示从节点容器是孤儿容器，属预期，不加
+# --remove-orphans 就不会动它们。
 #
-# 顶部三个公共锚点必须与 docker-compose.yml 逐字一致（YAML 锚点不能跨文件引用，
-# 所以这里只能各带一份）：机器守卫见 cmd/server/version_consistency_test.go。
+# 主节点与主节点守护两个服务段、顶部三个公共锚点都必须与 docker-compose.yml 逐字
+# 一致（本地联调的主节点就是生产形态；YAML 锚点不能跨文件引用，这里只能各带一
+# 份）。两者由 cmd/server/version_consistency_test.go 机器守卫钉住——改生产文件的
+# 这两段时同步改这里。
+
 x-common-logging: &common-logging
   driver: json-file
   options:
@@ -45,13 +49,125 @@ x-common-healthcheck: &common-healthcheck
   start_period: 90s
 
 services:
+  # 下面两个服务（节点 + 升级守护）就是一台机器上要跑的全部：用户每台机器都用
+  # 它们部署，在面板里把节点切换为从节点加入集群。镜像 tag 与 Docker Hub 推送的
+  # 一致。不带参数的 docker compose up -d 启动的就是这两个服务。
+  # docker-compose.dev.yml 逐字带上同样的两个服务，另加一台从节点，用于在同一台
+  # 机器上联调集群（开发形态；机器守卫见 cmd/server/version_consistency_test.go）。
+  #
+  # 平台口径：主节点固定 network_mode: host，仅适用于 Linux 宿主。
+  # Docker Desktop（macOS/Windows）的 host 网络支持依版本/设置而异，默认请按
+  # README「快速开始」的 Docker Desktop 命令（bridge + -p 8000/80/443/443-udp
+  # + named volume）启动，而非直接 docker compose up。
+  lazy-balancer:
+    image: v55448330/lazy-balancer-v2:v2.5.2-beta
+    logging: *common-logging
+    build:
+      context: .
+      # 统一镜像必须编译 Pro overlay 与 lbpro；默认使用同级私有仓，可用
+      # PRO_REPO=/path/to/lazy-balancer-pro 覆盖。授权仍在运行期激活。
+      additional_contexts:
+        pro: ${PRO_REPO:-../lazy-balancer-pro}
+      args:
+        # 版本号硬编码点之一（本行即 compose build.args.VERSION）。全仓其余
+        # 位置=Dockerfile ARG VERSION、本文件两处 image tag（主容器/主节点守护）、
+        # 本地集群文件四处（主/主守护/从/从守护）、README 两版 docker build 示例
+        #（--build-arg VERSION 与镜像 tag）、web/src/utils/branding.ts 的
+        # appVersion 回退值；发布时另需 buildx --build-arg 显式传参。以上各处
+        # 须同步递增。
+        # 单轨口径（2026-12-01 用户裁定）：全部版本位 = 当前发布的镜像 tag——
+        # 测试版带 -beta 后缀（如 vX.Y.Z-beta），正式版不带（如 vX.Y.Z）；APP_VERSION
+        # 与镜像 tag 逐字相同（契约钉测 cmd/server/version_consistency_test.go）。
+        VERSION: v2.5.2-beta
+    container_name: lazy-balancer
+    network_mode: host
+    # Port mapping is not used with host network; Caddy binds directly to host ports.
+    volumes:
+      - lb-data:/app/data # named volume：SQLite WAL 不经宿主共享层（gRPC FUSE/VirtioFS 丢页族根治，2026-09-20 两次事故后裁定）
+      - ./logs:/app/logs
+      - ./certs:/app/certs
+      - ./waf:/app/waf
+      # 自动备份落盘目录（v2.3.x，仅主节点调度写入；测试环境两容器共享目录无竞争）
+      - ./backup:/app/backup
+    tmpfs:
+      # 商业地址库（Lazy 地址库）引用面：磁盘上只保存该库的密文，引用它的策略名单
+      # 投影只驻这块内存盘。缺少此挂载时该库在策略里不可选（不会退回明文落盘）；
+      # 引用规模大、投影写满时可调大 size。
+      - /app/waf/ip-lists/ram:size=128m,mode=0755
+    environment:
+      - NODE_NAME=master
+      - LOG_FILE=/app/logs/lazy-balancer.log
+    restart: unless-stopped
+    # 面板进程退出前 POST Caddy admin /stop 排水在途连接，
+    # grace period 覆盖 HTTP ≤10s Shutdown + Caddy 排水窗口。
+    stop_grace_period: 30s
+    healthcheck: *common-healthcheck
+    ulimits: *common-ulimits
+    # PID 配额（按线程计数）默认 4096：面板 + Caddy + 定时任务在高连接场景
+    # 下线程数可达数百，Docker 默认值偏紧；配额打满时容器内无法 fork。
+    pids_limit: 4096
+
+  # 应用升级守护容器（2026-12-20 用户裁定）：compose 形态下由它接手签名应用升级。
+  # 同一镜像、只跑 lazy-balancer-updater watch：每 10s 写一次心跳到共享数据卷
+  #（主容器据心跳判定「compose 形态、可自动升级」），发现等更新器的升级计划就执行
+  # 一次 apply（拉签名摘要→重建主容器→健康门→失败回滚；维护页期间接管管理端口）。
+  # 特权面刻意收窄：只挂 Docker socket 与共享数据卷、根文件系统只读、丢弃全部
+  # capabilities、禁止提权；更新器只认签名清单与宿主配置指名的容器名
+  #（LB_UPGRADE_CONTAINER_NAME，主节点缺省 lazy-balancer），除维护页外无监听、
+  # 无任意镜像/命令接口。网络取宿主网络：容器替换期间要在管理端口上顶替面板提供
+  # 维护页，并对 127.0.0.1 的管理端口做健康门探测（无网络模式下两者都不可达，
+  # 健康门恒失败并回滚）；更新器自身只访问回环地址，镜像拉取经 Docker socket。
+  # 单容器（docker run）部署没有本服务：面板只提示、不排队。
+  # 从节点的生产部署就是同一份文件：在面板里切到从节点模式后，主节点面板经
+  # 集群通道下发升级，由该节点自己的守护容器执行。
+  lazy-balancer-updater:
+    image: v55448330/lazy-balancer-v2:v2.5.2-beta
+    logging: *common-logging
+    container_name: lazy-balancer-updater
+    entrypoint: ["/usr/local/bin/lazy-balancer-updater", "watch", "--root", "/app/data/app-upgrades"]
+    # 守护容器不提供面板 HTTP 口，不能继承镜像 HEALTHCHECK（那是主应用的探针，
+    # 在这里恒失败：守护进程心跳正常，docker ps 却永久 unhealthy）。探针是 updater
+    # 自带的 healthcheck 子命令（exec 形式、零 shell，与主应用同一约定），判定与
+    # 主容器判运行形态同源：watch 写的这枚心跳是否新鲜——不新鲜即「主容器即将
+    # 失去自动升级」的先兆。守护循环启动首轮即写心跳，不需要主应用的冷启动宽限。
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/lazy-balancer-updater", "healthcheck", "--root", "/app/data/app-upgrades"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    # 宿主网络：维护页与回环健康探测都要落在节点的管理端口上（见上方说明）。
+    network_mode: host
+    volumes:
+      - lb-data:/app/data # 与主容器同一命名卷：读 request/current，写 status 与心跳
+      - /var/run/docker.sock:/var/run/docker.sock # 重建主容器的唯一 Docker 通道
+    environment:
+      # 信任根与主容器同源：.env 可覆盖，缺省回落镜像内置的官方根公钥。
+      - LAZYSOFT_PUBLIC_KEY=${LAZYSOFT_PUBLIC_KEY:-h/Y9J+3i0zjbe2z7iDOChzVsanPi2O2huvYvX5SCI8M=}
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+      - /run/lock:size=1m,noexec,nosuid # 宿主锁（跨进程互斥）落在这里
+    cap_drop: [ALL]
+    # 唯一保留的能力：越过文件权限位检查。数据卷在既有部署里是 0700 且属主各异的
+    # 目录链（/app/data 属 uid 1000、app-upgrades 属 root），没有任何能力的 root 连
+    # 目录都进不去，守护容器会静默写不出心跳（面板随即判成单容器形态、停用升级）。
+    # 该能力只影响文件访问检查，不带来挂载/网络/进程/内核权限。
+    cap_add: [DAC_OVERRIDE]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      - lazy-balancer
+
   # 从节点测试实例：bridge 网络，仅将容器 8000 映射到宿主机 8001，避免与主节点(host 网络)端口冲突
   # 注册主节点地址时填 http://host.docker.internal:8000——下方 extra_hosts 把该主机名
   # 解析到宿主网关，Linux 宿主（本文件唯一支持的平台）同样可达，不再依赖 Docker
   # Desktop 的默认注入。Docker < 20.10 不认 host-gateway 时，改填宿主 LAN 地址，
   # 例如 http://192.168.1.10:8000（host 网络下主节点直接监听宿主端口）。
   lazy-balancer-slave:
-    profiles: ["dev"]
     image: v55448330/lazy-balancer-v2:v2.5.2-beta
     logging: *common-logging
     container_name: lazy-balancer-slave
@@ -89,9 +205,8 @@ services:
   # 容器同一镜像、同一收窄的特权面，只是接管从节点——共享从节点的数据卷，只重建
   # lazy-balancer-slave 这一个容器；维护页与健康探测落在从节点的宿主侧管理端口
   #（8001，即上方 ports 映射的宿主端口）。主节点经集群服务控制通道下发签名清单，
-  # 从节点自行验签、校验运行形态后由本容器执行。不需要在线升级的从节点可删掉本服务。
+  # 从节点自行验签、校验运行形态后由本容器执行。
   lazy-balancer-slave-updater:
-    profiles: ["dev"]
     image: v55448330/lazy-balancer-v2:v2.5.2-beta
     logging: *common-logging
     container_name: lazy-balancer-slave-updater
@@ -126,4 +241,5 @@ services:
       - lazy-balancer-slave
 
 volumes:
+  lb-data:
   lb-data-slave:

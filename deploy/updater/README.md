@@ -8,7 +8,8 @@ inspect → pull/load → stop → rename → create → start → health sequen
 ## The guardian container
 
 The checked-in `docker-compose.yml` deploys one node plus its guardian `lazy-balancer-updater`; every
-node of a cluster uses that same file. The development-only overlay `docker-compose.dev.yml` adds a
+node of a cluster uses that same file. The development-only `docker-compose.dev.yml` is a standalone
+file (`docker compose -f docker-compose.dev.yml up -d`) that runs those same two services plus a
 second (replica) node on the same machine with its own guardian `lazy-balancer-slave-updater`. Each
 guardian runs the same image as the application container, with:
 

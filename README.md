@@ -121,7 +121,17 @@ Lazy Balancer V2 把**反向代理 / 负载均衡 / WAF / 证书 / 多节点同�
 
 ## 快速开始
 
-**推荐 Docker Compose**（Linux 宿主）：仓库根目录的 `docker-compose.yml` 已带在线升级守护容器（主容器自己不接触 Docker），之后在面板里点「检查升级」就能在线升级；可直接使用的 compose 文件见官网文档「部署」一节。下面的单容器命令给不用 compose 的场景——**单容器形态不能在线升级**，需要手工升级（见「升级」一节）。
+两种启动方式，按版本通道选一种。
+
+**Docker Compose（推荐，Linux 宿主）——当前发布的版本**：仓库根目录的 `docker-compose.yml` 就是部署文件，自带在线升级守护容器（主容器自己不接触 Docker），之后在面板里点「检查升级」就能在线升级：
+
+```bash
+docker compose up -d
+```
+
+它钉的是**当前发布**的 tag（单轨口径，与 VERSION 构建参数、前端版本回退值逐字相同）：测试版周期内是测试版，正式版发布后就是正式版。不带参数的这条命令只启动「单节点 + 升级守护」两个服务。
+
+**正式版 · 单容器**（`latest` 指向最近一次正式版；要用测试版把 tag 换成 `:vX.Y.Z-beta`）——**单容器形态不能在线升级**，需要手工升级（见「升级」一节）。
 
 **Linux（host 网络）**：
 
@@ -158,6 +168,16 @@ docker run -d --name lazy-balancer \
 
 打开 `http://localhost:8000` 进入管理面板。首次访问进入初始化向导，**无默认凭据**。
 
+### 本地开发集群
+
+需要在一台机器上同时跑主节点和从节点来联调集群功能时（仅开发环境），用仓库里的本地集群文件——独立文件，四个容器：主节点、主节点升级守护、从节点、从节点升级守护：
+
+```bash
+docker compose -f docker-compose.dev.yml up -d
+```
+
+不带 `-f` 的 `docker compose up -d` 只启动生产形态（单节点 + 升级守护），不会拉起从节点。
+
 ### 镜像标签
 
 `latest` 指向最近一次**正式版**（无通道后缀）；测试版标签带 `-beta` 后缀（形如 `:vX.Y.Z-beta`），需要尝鲜或复现问题时请显式指定该标签。
@@ -184,7 +204,7 @@ docker run -d --name lazy-balancer \
 > **host 网络**仅推荐 Linux 宿主。Docker Desktop 的 host 网络支持依版本 / 设置而异，请用上面的 `-p` 命令，并把 `/app/data` 放在 named volume（`lb-data`）：bind mount 经 FUSE 共享层有 SQLite WAL 丢页风险（Linux 宿主 bind mount 无此问题）。仓库 `docker-compose.yml` 的主节点固定 host 网络，仅适用于 Linux 开发 / 部署场景。
 
 <details>
-<summary>Docker Compose / 从源码构建</summary>
+<summary>从源码构建</summary>
 
 ```bash
 # 1) 前端产物（镜像构建的必选前置：Dockerfile 只 COPY 预构建的 web/dist；
@@ -202,13 +222,8 @@ git rev-parse HEAD && cat web/dist/build-info.json
 #    统一镜像始终编译 Pro overlay/lbpro：将 lazy-balancer-pro 私有仓放在主仓同级，
 #    或设置 PRO_REPO=/path/to/lazy-balancer-pro；社区版运行不需要该仓库——
 #    未激活授权的实例即社区版，激活与离线导入也不需要重建镜像。
-# 2) Docker Compose（Linux；主节点为 host 网络）
-#    注意通道：仓库里的 docker-compose.yml 钉的是**当前发布**的 tag（单轨口径，
-#    与 VERSION 构建参数、前端版本回退值逐字相同）——测试版周期内是 vX.Y.Z-beta，
-#    正式版发布后是 vX.Y.Z；要最近正式版请用 `:latest`。
-#    这份文件只有「单节点 + 升级守护」：集群里每台机器都用它，在面板里把节点
-#    加入集群。同一台机器上跑主从两个节点只是开发形态（docker-compose.dev.yml）。
-docker compose up -d
+# 2) 构建镜像（compose 文件里带 VERSION 构建参数，产出就是该文件钉的当前发布 tag）
+docker compose build lazy-balancer
 
 # 3) 或直接构建并推送镜像：VERSION 与镜像 tag 逐字相同（测试版带 -beta 后缀，
 #    面板显示带 -beta 后缀；正式版不带）——判定口径「tag == APP_VERSION」

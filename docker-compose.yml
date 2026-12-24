@@ -33,10 +33,11 @@ x-common-healthcheck: &common-healthcheck
   start_period: 90s
 
 services:
-  # 镜像 tag 与 Docker Hub 推送的一致。本文件只有「单节点 + 升级守护」两个服务：
-  # 用户每台机器都用它部署，在面板里把节点切换为从节点加入集群。同一台机器
-  # 上的主从双节点只是开发形态，见 docker-compose.dev.yml。
-  # 本地开发迭代时执行：docker compose build lazy-balancer && docker compose up -d
+  # 下面两个服务（节点 + 升级守护）就是一台机器上要跑的全部：用户每台机器都用
+  # 它们部署，在面板里把节点切换为从节点加入集群。镜像 tag 与 Docker Hub 推送的
+  # 一致。不带参数的 docker compose up -d 启动的就是这两个服务。
+  # docker-compose.dev.yml 逐字带上同样的两个服务，另加一台从节点，用于在同一台
+  # 机器上联调集群（开发形态；机器守卫见 cmd/server/version_consistency_test.go）。
   #
   # 平台口径：主节点固定 network_mode: host，仅适用于 Linux 宿主。
   # Docker Desktop（macOS/Windows）的 host 网络支持依版本/设置而异，默认请按
@@ -54,7 +55,7 @@ services:
       args:
         # 版本号硬编码点之一（本行即 compose build.args.VERSION）。全仓其余
         # 位置=Dockerfile ARG VERSION、本文件两处 image tag（主容器/主节点守护）、
-        # 开发叠加文件两处（从节点/从节点守护）、README 两版 docker build 示例
+        # 本地集群文件四处（主/主守护/从/从守护）、README 两版 docker build 示例
         #（--build-arg VERSION 与镜像 tag）、web/src/utils/branding.ts 的
         # appVersion 回退值；发布时另需 buildx --build-arg 显式传参。以上各处
         # 须同步递增。

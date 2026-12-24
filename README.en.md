@@ -121,7 +121,17 @@ The project ships as **Community** and **Pro** layers on the same image, switche
 
 ## Quick Start
 
-**Docker Compose is recommended** (Linux hosts): the repository's `docker-compose.yml` already includes the online-upgrade guardian container (the main container never touches Docker), so upgrades are done from the panel via "Check for updates"; a ready-to-use compose file is in the "Deployment" section of the website docs. The single-container commands below are for setups without compose — **the single-container form cannot upgrade online** and must be upgraded by hand (see "Upgrades").
+Two ways to start, by release channel.
+
+**Docker Compose (recommended, Linux hosts) — the current release**: the repository's `docker-compose.yml` is the deployment file. It already includes the online-upgrade guardian container (the main container never touches Docker), so upgrades are done from the panel via "Check for updates":
+
+```bash
+docker compose up -d
+```
+
+It pins the **current release** tag (single-track: identical to the VERSION build arg and the frontend version fallback) — the beta during a beta cycle, the stable release once it is out. Without arguments this command starts exactly two services: the node plus its upgrade guardian.
+
+**Stable release · single container** (`latest` points at the most recent stable release; swap the tag for `:vX.Y.Z-beta` to run the beta) — **the single-container form cannot upgrade online** and must be upgraded by hand (see "Upgrades").
 
 **Linux (host network)**:
 
@@ -158,6 +168,16 @@ docker run -d --name lazy-balancer \
 
 Open `http://localhost:8000` for the admin panel. First visit starts an initialization wizard; there are **no default credentials**.
 
+### Local development cluster
+
+To run a primary and a replica on one machine while developing cluster features (development only), use the repository's local-cluster file — a standalone file with four containers: primary, primary guardian, replica, replica guardian:
+
+```bash
+docker compose -f docker-compose.dev.yml up -d
+```
+
+`docker compose up -d` without `-f` starts only the production form (one node plus its upgrade guardian); it never starts the replica.
+
 ### Image tags
 
 `latest` points at the most recent **stable release** (no channel suffix); pre-release tags carry a `-beta` suffix (e.g. `:vX.Y.Z-beta`). Pin that exact tag when you need a pre-release or a reproducible install.
@@ -184,7 +204,7 @@ Open `http://localhost:8000` for the admin panel. First visit starts an initiali
 > **Host networking** is recommended on Linux hosts only. Docker Desktop support for host networking varies by version/settings — use the `-p` command above and keep `/app/data` on a named volume (`lb-data`): bind mounts go through the FUSE sharing layer and risk SQLite WAL page loss (bind mounts on Linux hosts are unaffected). The repository `docker-compose.yml` pins the primary node to host networking and is intended for Linux development/deployment only.
 
 <details>
-<summary>Docker Compose / Build from source</summary>
+<summary>Build from source</summary>
 
 ```bash
 # 1) Frontend artifacts (required before an image build: the Dockerfile only
@@ -206,15 +226,9 @@ git rev-parse HEAD && cat web/dist/build-info.json
 #    The community edition does not need that repository at runtime — an
 #    unactivated instance is the community edition, and activation or offline
 #    import never requires an image rebuild.
-# 2) Docker Compose (Linux; the primary node uses host networking)
-#    Mind the channel: the checked-in docker-compose.yml pins the **current
-#    release** tag (single-track: identical to the VERSION build arg and the
-#    frontend version fallback) - vX.Y.Z-beta during a beta cycle, vX.Y.Z once
-#    the stable release is out; use `:latest` for the most recent stable.
-#    This file deploys one node plus its upgrade guardian — every machine in a
-#    cluster uses it and joins from the panel. Running a primary and a replica on
-#    the same machine is a development-only setup (docker-compose.dev.yml).
-docker compose up -d
+# 2) Build the image (the compose file carries the VERSION build arg, so the
+#    result is tagged as the current release pinned by that file)
+docker compose build lazy-balancer
 
 # 3) Or build and push the image directly: VERSION equals the image tag verbatim
 #    (beta carries the -beta suffix and the panel shows it; stable has no

@@ -48,9 +48,10 @@ var versionAnchors = []versionAnchor{
 	{
 		file:    "docker-compose.dev.yml",
 		pattern: regexp.MustCompile(`image:\s*v55448330/lazy-balancer-v2:(` + versionTagShape + `)`),
-		// 开发叠加文件两处：从节点/从节点守护——与本机开发集群同镜像，随发布同步。
-		minimumHits: 2,
-		note:        "开发叠加文件两处 image tag（从/从守护）",
+		// 本地集群文件四处：主节点/主守护/从节点/从守护——它是独立文件（一条命令
+		// 起本地集群），四个服务各自带 image 行，随发布同步。
+		minimumHits: 4,
+		note:        "本地集群文件四处 image tag（主/主守护/从/从守护）",
 	},
 	{
 		file:        "docker-compose.yml",
@@ -161,11 +162,14 @@ func TestVersionAnchorsCaptureChannelSuffix(t *testing.T) {
 	}
 }
 
-// TestComposeSplitProductionAndDevOverlay 生产 compose 只含「单节点 + 升级守护」；
-// 同机双节点只存在于开发叠加文件（2026-12-24 用户裁定：用户每台机器用同一份
-// compose，在面板里加入集群；主从同机只是开发环境形态）。生产文件里不出现
-// 从节点；开发文件里的两个从节点服务各自声明 dev profile，只在显式启用时拉起。
-func TestComposeSplitProductionAndDevOverlay(t *testing.T) {
+// TestComposeSplitProductionAndLocalClusterFile 生产 compose 只含「单节点 + 升级守护」，
+// 不带参数的 docker compose up -d 启动的就是它（2026-12-24 用户裁定：用户每台机器用
+// 同一份 compose，在面板里加入集群；主从同机只是开发环境形态）。生产文件里不出现
+// 从节点。docker-compose.dev.yml 用于启动本地集群，是独立文件：一条
+// docker compose -f docker-compose.dev.yml up -d 即可，不需要再叠加生产文件、不需要
+// profile——其中的主节点与守护容器两个服务段必须与生产文件逐字一致，否则本地联调
+// 的不是生产形态。
+func TestComposeSplitProductionAndLocalClusterFile(t *testing.T) {
 	root := repoRootForVersionTest(t)
 	production, err := os.ReadFile(filepath.Join(root, "docker-compose.yml"))
 	if err != nil {
@@ -173,7 +177,7 @@ func TestComposeSplitProductionAndDevOverlay(t *testing.T) {
 	}
 	dev, err := os.ReadFile(filepath.Join(root, "docker-compose.dev.yml"))
 	if err != nil {
-		t.Fatalf("read docker-compose.dev.yml: %v（开发叠加文件缺失——主从同机的形态只允许放在这里）", err)
+		t.Fatalf("read docker-compose.dev.yml: %v（本地集群文件缺失——主从同机的形态只允许放在这里）", err)
 	}
 	slaveService := regexp.MustCompile(`(?m)^\s{2}lazy-balancer-slave(-updater)?:\s*$`)
 	slaveVolume := regexp.MustCompile(`(?m)^\s{2}lb-data-slave:\s*$`)
@@ -191,9 +195,32 @@ func TestComposeSplitProductionAndDevOverlay(t *testing.T) {
 	if !slaveVolume.MatchString(string(dev)) {
 		t.Errorf("docker-compose.dev.yml 缺少从节点数据卷 lb-data-slave")
 	}
-	// 只数真实的属性行（注释里也会出现同样字样）。
-	if got := len(regexp.MustCompile(`(?m)^\s+profiles: \["dev"\]\s*$`).FindAllString(string(dev), -1)); got != 2 {
-		t.Errorf("docker-compose.dev.yml 的两个从节点服务必须各自声明 dev profile（不带 --profile dev 时不被拉起），发现 %d 处", got)
+	// 独立文件：恰好四个服务（主节点、主守护、从节点、从守护），不设 profile
+	//（文件本身就是开发范围；带 profile 就又得在命令行上点名）。
+	serviceName := regexp.MustCompile(`(?m)^  ([a-z][a-z0-9-]*):\s*$`)
+	servicesBlock := func(src string) string {
+		start := strings.Index(src, "\nservices:\n")
+		end := strings.Index(src, "\nvolumes:\n")
+		if start < 0 || end < 0 || end <= start {
+			t.Fatalf("compose 文件缺少 services: … volumes: 段")
+		}
+		return src[start+1 : end+1]
+	}
+	devServices, prodServices := servicesBlock(string(dev)), servicesBlock(string(production))
+	var got []string
+	for _, m := range serviceName.FindAllStringSubmatch(devServices, -1) {
+		got = append(got, m[1])
+	}
+	if want := []string{"lazy-balancer", "lazy-balancer-updater", "lazy-balancer-slave", "lazy-balancer-slave-updater"}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("docker-compose.dev.yml 的服务应为 %v，发现 %v", want, got)
+	}
+	if hits := regexp.MustCompile(`(?m)^\s+profiles:`).FindAllString(devServices, -1); len(hits) != 0 {
+		t.Errorf("docker-compose.dev.yml 是独立文件，不得声明 profile（发现 %d 处）", len(hits))
+	}
+	// 主节点与守护容器两个服务段必须与生产文件逐字一致：本地集群里联调的主节点
+	// 就是生产形态（卷、网络、资源上限、升级守护的收窄特权面都不得分叉）。
+	if !strings.Contains(devServices, prodServices) {
+		t.Errorf("docker-compose.dev.yml 的主节点与守护容器两个服务段必须与 docker-compose.yml 的 services 段逐字一致")
 	}
 	// YAML 锚点不能跨文件引用，开发文件只能自带一份 logging/ulimits/healthcheck
 	// 锚点定义——两份必须逐字一致，否则主从容器的日志轮转、fd 上限与健康探针
