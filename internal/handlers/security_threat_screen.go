@@ -1034,9 +1034,10 @@ func ensureThreatRollupWithYields(hours int) error {
 }
 
 // threatRollupWarmerStarted 后台固化已接管标志（原子）。启动后大屏请求
-// 路径不再懒固化（避免与 warmer 抢写锁/重复回填）；未启动（测试/旧路径）
+// 路径不再懒固化（避免与预热抢写锁/重复回填）；未启动（测试/旧路径）
 // 保持请求路径懒固化。置位点唯一：RunThreatRollupWarmerRound 入口——节拍
-// 归 threat-rollup-warmer daemon（RunTicker 60s），本包不再自建循环。
+// 归 security-events-ingestion 的预热子步骤（原 threat-rollup-warmer daemon
+// 并入，2026-12-23 用户裁定任务聚合），本包不再自建循环。
 var threatRollupWarmerStarted atomic.Bool
 
 // threatRollupReadyAt 最近一次成功固化的 UnixNano（0=从未成功，历史
@@ -1150,8 +1151,9 @@ func threatRollupCoverageReaches(hours int) bool {
 	return !coveredFrom.After(horizon)
 }
 
-// RunThreatRollupWarmerRound 单轮 rollup 预固化（threat-rollup-warmer daemon
-// 的 RunTicker 工作体；main 经 services.SetThreatRollupWarmerRound 注入）。
+// RunThreatRollupWarmerRound 单轮 rollup 预固化（security-events-ingestion 采集
+// 循环的预热子步骤工作体——原 threat-rollup-warmer daemon 的 RunTicker 工作体，
+// 2026-12-23 并入；main 经 services.SetThreatRollupWarmerRound 注入）。
 // 启动即预固化 7 天（UI 最大窗口），赶在保留期/行帽裁剪之前；只预热 24h 会让
 // 升级后 24h–7d 区间在裁剪后永久少计。单次调用按 25 批有界推进，后续轮次续做。
 // 入口置位 threatRollupWarmerStarted（幂等）：置位后请求路径不再常规懒固化，

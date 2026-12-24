@@ -36,9 +36,9 @@ func countCertJobsByRule(t *testing.T, ruleID string) int {
 
 func readCertReconcileLog(t *testing.T) string {
 	t.Helper()
-	data, err := os.ReadFile(taskengine.TaskLogPath("cert-scan"))
+	data, err := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if err != nil {
-		t.Fatalf("read cert-scan task log: %v", err)
+		t.Fatalf("read expiry-check task log: %v", err)
 	}
 	return string(data)
 }

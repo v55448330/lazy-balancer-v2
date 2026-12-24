@@ -11,9 +11,10 @@ import (
 )
 
 // cloudDependentTasks 依赖云服务的任务：云服务关闭后一律不得执行、不得手动拉起。
+// 规则命中统计（2026-12-23）与众包情报上报（2026-12-24）已并入 cloud-agent 子步骤——
+// 云服务关闭时由子步骤资格门（CrowdTelemetryEligible）一并拦住，不再单列。
 var cloudDependentTasks = []string{
-	RulePackUpdateTaskID, RuleStatsReportTaskID,
-	CrowdTelemetryTaskID, CloudBackupTaskID, CloudAgentTaskID,
+	RulePackUpdateTaskID, CloudBackupTaskID, CloudAgentTaskID,
 }
 
 // Given 云服务开启。When 关闭云服务。Then 云任务准入、内容同步、渲染门、云备份与众包
@@ -52,7 +53,7 @@ func TestCloudServicesOff_gatesTasksContentBackupAndCrowd(t *testing.T) {
 			t.Fatalf("cloud off: %s admission = %v, want ErrCloudServicesDisabled", id, err)
 		}
 	}
-	if err := CheckTaskEntitlement(LicenseExpiryCheckTaskID); err != nil {
+	if err := CheckTaskEntitlement(expiryCheckTaskID); err != nil {
 		t.Fatalf("license-expiry-check must not depend on cloud services: %v", err)
 	}
 	if RulePackFeatureEnabled() || lazySoftContentEnabled(entitlement.FeatureCommercialIP) || rulePackUpdateAutoUpdateEnabled() {
@@ -233,7 +234,7 @@ func TestCloudServicesOff_stopsCloudLoopsAndLeavesTaskLogLines(t *testing.T) {
 	t.Cleanup(func() { SetCloudAgentRun(nil) })
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
 
-	scheduled := []string{CloudAgentTaskID, RuleStatsReportTaskID}
+	scheduled := []string{CloudAgentTaskID}
 	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
@@ -275,10 +276,7 @@ func TestCloudServicesOff_stopsCloudLoopsAndLeavesTaskLogLines(t *testing.T) {
 	if log := readTaskLog(t, RulePackUpdateTaskID); !strings.Contains(log, "云服务已关闭，任务已停止") {
 		t.Fatalf("cloud off: library update task log must state the stop; log=%q", log)
 	}
-	// And 关闭期间无法手动拉起。
-	if te.StartLoopIf(RuleStatsReportTaskID, func() bool { return CheckTaskEntitlement(RuleStatsReportTaskID) == nil }) {
-		t.Fatal("cloud off: rule-stats-report must not be startable by hand")
-	}
+	// And 并入 cloud-agent 的规则命中统计子步骤随之停摆（宿主调度关=子步骤停）。
 
 	// And 重新开启后自动对账恢复调度。
 	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {

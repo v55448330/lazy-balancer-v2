@@ -54,7 +54,7 @@ func TestEntitlementTaskDrivers_managedDefenseRequiresExplicitScheduling(t *test
 		t.Fatal("授权自动对账不得改写用户偏好")
 	}
 
-	for _, id := range []string{CloudBackupTaskID, CrowdTelemetryTaskID} {
+	for _, id := range []string{CloudBackupTaskID} {
 		if meta, _ := te.Lookup(id); meta.LoopOn {
 			t.Fatalf("业务驱动任务 %s 不得被授权对账自动开启", id)
 		}
@@ -69,7 +69,7 @@ func TestLazySoftPeriodicTasks_haveNoHiddenEntitlementGate(t *testing.T) {
 	SyncEntitlementTaskDrivers()
 	// 调度资格只由授权表达：离线授权节点的授权驱动任务同样开着（联网或复权后才能按
 	// 用户偏好恢复）；它们真正不与云端通信，是执行面的出站门在拦（见下）。
-	for _, id := range []string{RuleStatsReportTaskID, LicenseExpiryCheckTaskID} {
+	for _, id := range []string{expiryCheckTaskID} {
 		meta, ok := te.Lookup(id)
 		if !ok || meta.Kind != taskengine.KindPeriodic || !meta.LoopOn {
 			t.Errorf("%s 必须是已开启的 Periodic 任务: ok=%v meta=%+v", id, ok, meta)
@@ -82,7 +82,7 @@ func TestLazySoftPeriodicTasks_haveNoHiddenEntitlementGate(t *testing.T) {
 			t.Errorf("离线授权节点零出站，%s 准入必须被拒绝", id)
 		}
 	}
-	for _, id := range []string{RulePackUpdateTaskID, RuleStatsReportTaskID, CrowdTelemetryTaskID, CloudBackupTaskID} {
+	for _, id := range []string{RulePackUpdateTaskID, CloudBackupTaskID} {
 		if err := CheckTaskEntitlement(id); !errors.Is(err, ErrCloudServicesDisabled) {
 			t.Errorf("离线授权节点 %s 准入应为云服务不可用: %v", id, err)
 		}

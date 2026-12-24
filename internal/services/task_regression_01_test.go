@@ -203,19 +203,28 @@ func TestVersionTaskClosures_singleSourceSemantics(t *testing.T) {
 	}
 }
 
-// cert-manual-poll 文案必须与执行体（CertManualCheckOnce=手动上传
-// 证书到期巡检）一致。
-func TestCertManualPoll_copyMatchesExecution(t *testing.T) {
+// expiry-check 文案必须与执行体一致：手动上传证书到期巡检
+// （CertManualCheckOnce）已作为子步骤并入合并轮，描述须点名全部四个子步骤
+// 与每小时节奏。
+func TestExpiryCheckTask_copyMatchesExecution(t *testing.T) {
 	te := newWireTestEngine(t)
-	m, ok := te.Lookup("cert-manual-poll")
+	m, ok := te.Lookup(expiryCheckTaskID)
 	if !ok {
-		t.Fatal("cert-manual-poll 未注册")
+		t.Fatal("expiry-check 未注册")
 	}
-	if m.Name != "手动证书到期巡检" {
-		t.Errorf("Name=%q want 手动证书到期巡检", m.Name)
+	if m.Name != "到期检查" {
+		t.Errorf("Name=%q want 到期检查", m.Name)
 	}
-	if !strings.Contains(m.Description, "10 分钟") || !strings.Contains(m.Description, "过期") {
-		t.Errorf("Description=%q 未描述真实执行语义（每 10 分钟检查过期/临期）", m.Description)
+	if !strings.Contains(m.Description, "每小时") || !strings.Contains(m.Description, "过期") {
+		t.Errorf("Description=%q 未描述真实执行语义（每小时检查过期/临期）", m.Description)
+	}
+	for _, step := range expiryCheckSubStepNames {
+		if !strings.Contains(m.Description, step) {
+			t.Errorf("Description=%q 未点名子步骤 %q", m.Description, step)
+		}
+	}
+	if !strings.Contains(m.Description, "不可停止") || !strings.Contains(m.Description, "强制安全") {
+		t.Errorf("Description=%q 未披露强制安全属性", m.Description)
 	}
 }
 

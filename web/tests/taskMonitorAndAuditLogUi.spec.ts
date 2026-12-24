@@ -112,7 +112,7 @@ test('深翻页文案 zh/en 成对且带 {limit}', () => {
 
 // ── 引擎停调 vs 手动停止 ─────────────────────────────────────────────
 
-test('停调恢复入口：五个业务驱动任务 id 与后端唯一清单同集', () => {
+test('停调恢复入口：四个业务驱动任务 id 与后端唯一清单同集', () => {
   const wire = repoCode('internal/services/taskengine_wire.go')
   const drivers = section(wire, 'var businessTaskDrivers = []businessTaskDriver{', '\nfunc businessTaskIDForAutoUpdatePrefix')
   const autobanID = repoCode('internal/services/autoban.go').match(/AutobanTaskID = "([^"]+)"/)?.[1]
@@ -135,8 +135,8 @@ test('停调恢复入口：五个业务驱动任务 id 与后端唯一清单同�
   // 四个规则 / 情报库合并为一个排程任务：后端登记四行（各库开关仍各自登记），但只驱动
   // 一个任务；去重后的任务 id 集合才是前端恢复入口映射要覆盖的集合。
   const uniqueBackendIDs = [...new Set(backendIDs)].sort()
-  assert.equal(backendIDs.length, 8, `后端业务驱动清单解析到 ${backendIDs.length} 项（四库各一行 + 其余四个）`)
-  assert.equal(uniqueBackendIDs.length, 5, `后端业务驱动任务去重后 ${uniqueBackendIDs.length} 项（库更新 + 自动备份 + 自动封禁 + 威胁数据共享 + 云备份）`)
+  assert.equal(backendIDs.length, 7, `后端业务驱动清单解析到 ${backendIDs.length} 项（四库各一行 + 其余三个）`)
+  assert.equal(uniqueBackendIDs.length, 4, `后端业务驱动任务去重后 ${uniqueBackendIDs.length} 项（库更新 + 自动备份 + 自动封禁 + 云备份）`)
   assert.deepEqual(uniqueBackendIDs, Object.keys(BUSINESS_TASK_RECOVERY_KEYS).sort(), '前端恢复入口映射必须覆盖且仅覆盖后端业务驱动任务')
 })
 
@@ -149,7 +149,7 @@ test('停调恢复入口：按 id 取词条键，未登记/原型键返回 null'
   assert.equal(businessTaskRecoveryTargetKey('cert-renew-scan'), null)
 })
 
-test('停调恢复文案：模板带 {target}，六个入口词条成对且指向各自的页面/开关', () => {
+test('停调恢复文案：模板带 {target}，入口词条成对且指向各自的页面/开关', () => {
   const zh = treeOf('zh-CN')
   const en = treeOf('en')
   const zhTip = at(zh, 'settings.taskMonitor.stopTip') as Record<string, unknown>
@@ -160,8 +160,9 @@ test('停调恢复文案：模板带 {target}，六个入口词条成对且指�
   const zhTargets = at(zh, 'settings.taskMonitor.stopTip.recoveryTargets') as Record<string, string>
   const enTargets = at(en, 'settings.taskMonitor.stopTip.recoveryTargets') as Record<string, string>
   assert.deepEqual(Object.keys(zhTargets).sort(), Object.keys(enTargets).sort())
-  // 四个规则集库合并为一个任务后只剩一个入口词条；五个业务驱动任务 = 五个入口词条。
-  assert.equal(Object.keys(zhTargets).length, 5)
+  // 四个规则集库合并为一个任务后只剩一个入口词条；四个业务驱动任务 = 四个入口词条
+  //（威胁数据共享已并入 cloud-agent 子步骤，不再是业务驱动任务）。
+  assert.equal(Object.keys(zhTargets).length, 4)
   // 规则与情报库更新（四个库合并为一个排程任务）：恢复入口是规则集页里各库的自动更新开关，
   // 文案必须把四个库都点名——用户关掉的是其中一个库，提示要能让他找到那个库。
   assert.match(zhTargets.libraryUpdate!, /^“规则集”页里各库的“自动更新”开关（.+）$/)
@@ -180,13 +181,13 @@ test('停调恢复文案：模板带 {target}，六个入口词条成对且指�
   assert.match(zhTargets.autoban!, /“事件日志”页的“自动封禁”开关$/)
   assert.doesNotMatch(zhTargets.autoban!, /自动更新/)
   assert.match(enTargets.autoban!, /"Event logs" page$/)
-  // 云备份与威胁数据共享（专业版业务驱动任务）：入口分别是备份与还原弹框的云备份页签、
-  // 授权卡片的云服务弹框。此前这两个任务不在映射里——旧解析器漏掉常量写法的 id，
-  // 「同集」断言一直在比较一个不完整的集合。
+  // 云备份（专业版业务驱动任务）：入口是备份与还原弹框的云备份页签。此前它不在映射里——
+  // 旧解析器漏掉常量写法的 id，「同集」断言一直在比较一个不完整的集合。威胁数据共享
+  // 已并入 cloud-agent 子步骤（2026-12-24），不再是业务驱动任务，不再有恢复入口映射。
   assert.match(zhTargets.cloudBackup!, /“备份与还原”弹框“云备份”页签里的“启用”开关/)
-  assert.match(zhTargets.crowdSharing!, /“云服务”弹框里的“威胁数据共享”开关/)
   assert.match(enTargets.cloudBackup!, /"Cloud backup" tab of the "Backup and restore" dialog/)
-  assert.match(enTargets.crowdSharing!, /"Threat data sharing" switch in the "Cloud services" dialog/)
+  assert.equal(zhTargets.crowdSharing, undefined, '威胁数据共享已并入 cloud-agent 子步骤，恢复入口词条须退役')
+  assert.equal(enTargets.crowdSharing, undefined, 'en 恢复入口词条同样退役（zh/en 成对）')
 })
 
 test('停调恢复提示接线：业务驱动行按 id 取入口，未登记回落通用文案，其余走本页开关', () => {

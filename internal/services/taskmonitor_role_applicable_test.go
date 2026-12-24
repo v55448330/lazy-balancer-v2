@@ -14,9 +14,10 @@ import (
 
 func TestCollectEngineFamilies_roleApplicability(t *testing.T) {
 	te := newWireTestEngine(t)
-	// 四个规则 / 情报库合并为一个排程任务（RunsOn=RoleMasterOnly 不变）。
-	masterOnly := []string{SecurityLibraryUpdateTaskID, "cert-scan", "autoban", "auto-backup"}
-	roleAny := []string{"cluster-sync", securityEventsIngestionTaskID}
+	// 四个规则 / 情报库合并为一个排程任务（RunsOn=RoleMasterOnly 不变）；
+	// 证书续期扫描已并入 expiry-check（RoleAny）。
+	masterOnly := []string{SecurityLibraryUpdateTaskID, "cloud-backup", "autoban", "auto-backup"}
+	roleAny := []string{"cluster-sync", expiryCheckTaskID, securityEventsIngestionTaskID}
 
 	check := func(wantApplicable bool, label string) {
 		t.Helper()
@@ -46,8 +47,22 @@ func TestCollectEngineFamilies_roleApplicability(t *testing.T) {
 // Then 不推算「下次执行」（该族永不投递，推算出的具体时间与角色不适用标注
 // 自相矛盾）；主节点同形态照常推算。
 func TestCollectEngineFamilies_masterOnlyNextRunAtGatedByRole(t *testing.T) {
-	te := newWireTestEngine(t)
-	const id = "cert-scan"
+	// 证书续期扫描并入 expiry-check（RoleAny）后，视图侧的角色门钉测改用
+	// 合成的主节点专属 Periodic 描述符（与下方 Triggerable 钉测同构）。
+	setupIsolatedDB(t)
+	te := taskengine.NewEngine(taskengine.Options{TickInterval: time.Hour})
+	t.Cleanup(te.Stop)
+	te.SetRole(true)
+	const id = "master-only-periodic"
+	mustRegisterTask(te, taskengine.Descriptor{
+		ID: id, Family: "certificates", Name: "仅主节点周期钉测", Category: "证书",
+		Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
+		IntervalFn: func() time.Duration { return time.Hour },
+		Run:        func(taskengine.RunContext) error { return nil },
+	})
+	// 视图的兜底推算只对 loop_on=true 的任务生效——合成引擎开启调度但不投递
+	//（tick 间隔 1h，测试窗口内零执行）。
+	te.StartLoop(id)
 	if _, err := db.DB.Exec(`INSERT INTO task_runs (task_id, family, trigger, status, started_at)
 		VALUES (?, 'cert', 'auto', 'success', ?)`, id, time.Now().In(CurrentLocation()).Format("2006-01-02 15:04:05")); err != nil {
 		t.Fatal(err)
@@ -108,9 +123,21 @@ func TestCollectEngineFamilies_scheduledNextRunAtGatedByRole(t *testing.T) {
 // Then 「下次执行」不得展示已过去的兜底推算时刻（会误导运维「该跑没跑」）；
 // 兜底仅在推算值落在未来时采用。
 func TestCollectEngineFamilies_periodicFallbackSkipsPastNextRun(t *testing.T) {
-	te := newWireTestEngine(t)
+	// 同上：合成的主节点专属 Periodic 描述符（cert-scan 已并入 RoleAny 的
+	// expiry-check，不再是该契约的载体）。
+	setupIsolatedDB(t)
+	te := taskengine.NewEngine(taskengine.Options{TickInterval: time.Hour})
+	t.Cleanup(te.Stop)
 	te.SetRole(true)
-	const id = "cert-scan"
+	const id = "master-only-periodic"
+	mustRegisterTask(te, taskengine.Descriptor{
+		ID: id, Family: "certificates", Name: "仅主节点周期钉测", Category: "证书",
+		Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
+		IntervalFn: func() time.Duration { return time.Hour },
+		Run:        func(taskengine.RunContext) error { return nil },
+	})
+	// 同上：loop_on=true 但 tick 间隔 1h，测试窗口内零投递。
+	te.StartLoop(id)
 	past := time.Now().In(CurrentLocation()).Add(-72 * time.Hour).Format("2006-01-02 15:04:05")
 	if _, err := db.DB.Exec(`INSERT INTO task_runs (task_id, family, trigger, status, started_at)
 		VALUES (?, 'cert', 'auto', 'success', ?)`, id, past); err != nil {

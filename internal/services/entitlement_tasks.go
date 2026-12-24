@@ -17,16 +17,21 @@ type entitlementTaskDriver struct {
 	auto     bool     // 是否允许授权对账自动开启；false 只开放手动准入与失权收敛
 }
 
-// license-expiry-check 刻意不在此列：它是免费的失权清理/提醒 housekeeping，
-// 必须在 active→inactive 之后仍越过执行准入完成 Caddy 与商业名单收敛。
+// expiry-check（原 license-expiry-check 的授权子步骤）刻意不在此列：它是免费的
+// 失权清理/提醒 housekeeping，必须在 active→inactive 之后仍越过执行准入完成
+// Caddy 与商业名单收敛——合并任务整体不进授权驱动与云依赖清单（社区节点照常
+// 跑证书与 API 密钥子步骤）。
+// rule-stats-report 已并入 cloud-agent 子步骤（2026-12-23 用户裁定任务聚合）：
+// 其授权门（commercial_waf）由子步骤自身承担，不再有独立的授权驱动调度面。
 var entitlementTaskDrivers = []entitlementTaskDriver{
 	{id: RulePackUpdateTaskID, features: []string{entitlement.FeatureCommercialWAF, entitlement.FeatureCommercialIP}},
-	{id: RuleStatsReportTaskID, features: []string{entitlement.FeatureCommercialWAF}, auto: true},
 }
 
 // IsMandatorySafetyTask 报告任务是否承担不可由用户停用的安全收敛。
 // 引擎正常 Stop/Shutdown 不受影响；该谓词只用于用户偏好与通用调度写入口。
-func IsMandatorySafetyTask(id string) bool { return id == LicenseExpiryCheckTaskID }
+// 授权到期检查并入 expiry-check（2026-12-24 任务聚合）后，合并任务整体继承
+// 强制安全属性（失权收敛+证书/API 密钥到期告警都不可由用户停用）。
+func IsMandatorySafetyTask(id string) bool { return id == expiryCheckTaskID }
 
 // ErrTaskNotEntitled 是授权驱动任务的稳定手动准入错误。HTTP 层据 errors.Is
 // 映射稳定消息键，不能依赖任务体各自返回的云端/本地错误文本。
@@ -35,8 +40,7 @@ var ErrTaskNotEntitled = errors.New("当前授权不包含该任务所需能力"
 // cloudDependentTaskIDs 依赖本节点云服务的任务。云服务是它们共同的前置条件：关闭后
 // 一律不得执行、不得手动拉起，调度由对账收起（不写用户偏好）。
 var cloudDependentTaskIDs = []string{
-	CloudAgentTaskID, RulePackUpdateTaskID, CrowdTelemetryTaskID, CloudBackupTaskID,
-	RuleStatsReportTaskID,
+	CloudAgentTaskID, RulePackUpdateTaskID, CloudBackupTaskID,
 }
 
 func cloudDependentTask(id string) bool { return slices.Contains(cloudDependentTaskIDs, id) }

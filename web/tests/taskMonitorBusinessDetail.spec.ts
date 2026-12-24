@@ -33,6 +33,11 @@ test('详情弹框业务摘要项消费 business_detail（键化渲染，未知�
   assert.match(vue, /detail\.businessSummary/, '详情弹框须有业务摘要条目（detail.businessSummary）')
   assert.match(vue, /const taskBusinessDetailKeys: Record<string, true> = \{/, '稳定码词表须显式登记（未知码不渲染）')
   assert.match(vue, /const detailBusinessText = computed/, '详情弹框消费 computed 业务摘要文本')
+  // 宿主行可携带并入子步骤的次要摘要（extra）：详情弹框按序逐行渲染（并入的原任务业务事实不丢）。
+  const extraRendering = /extra\?: TaskBusinessDetail\[\]/
+  assert.match(vue, extraRendering, 'TaskBusinessDetail 须声明次要摘要（extra）')
+  assert.match(vue, /detailTask\.value\?\.business_detail\?\.extra/, '详情弹框须渲染次要摘要（extra）')
+  assert.doesNotMatch('interface TaskBusinessDetail { key: string; args?: Record<string, string> }', extraRendering, '判别自检：旧的单摘要结构必须被这条断言拒绝')
   assert.match(vue, /business_detail 不是稳定码/, '未知稳定码 fail-visible（warn + 不渲染），不得回显原始键串')
 })
 

@@ -46,7 +46,7 @@ func TestRunManualCertExpiryCheck_doesNotClaimCleanWhenAbnormal(t *testing.T) {
 	}
 
 	// 该轮（异常但已去重、无新增告警）按去重门保持静默——日志文件可能不存在。
-	logContent := readTaskLogIfExists(t, "cert-manual-poll")
+	logContent := readTaskLogIfExists(t, expiryCheckTaskID)
 	if strings.Contains(logContent, "无过期无临期") {
 		t.Fatalf("异常轮写出与事实相反的摘要:\n%s", logContent)
 	}
@@ -76,7 +76,7 @@ func TestRunManualCertExpiryCheck_cleanRoundStillReports(t *testing.T) {
 	if err := runManualCertExpiryCheck(context.Background(), newManualCertExpiryAlertGate()); err != nil {
 		t.Fatalf("manual check: %v", err)
 	}
-	logContent := readTaskLog(t, "cert-manual-poll")
+	logContent := readTaskLog(t, expiryCheckTaskID)
 	if !strings.Contains(logContent, "无过期无临期") || !strings.Contains(logContent, "解析失败") {
 		t.Fatalf("纯解析失败轮必须留如实摘要:\n%s", logContent)
 	}

@@ -9,17 +9,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
-	"lazy-balancer-v2/internal/taskengine"
 )
-
-// RuleStatsReportTaskID 每日汇总规则命中的任务。
-const RuleStatsReportTaskID = "rule-stats-report"
 
 // ruleHitRetentionDays 心跳携带的统计天数：云端幂等入库，多带几天补漏。
 const ruleHitRetentionDays = 3
@@ -203,16 +201,14 @@ func SecurityEventRuleID(id int64) (string, error) {
 	return ruleID, err
 }
 
-// runRuleStatsReportTask 任务体：汇总昨天的商业规则命中。社区版（没有商业 WAF
-// 能力）直接跳过。
-func runRuleStatsReportTask(rc taskengine.RunContext) error {
-	if !entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF) {
-		return taskengine.ErrTaskSkipped
-	}
+// runRuleStatsAggregation 每日汇总工作体：汇总昨天的商业规则命中并按动作分列
+// 写结论行（结论行归属宿主任务 cloud-agent——原任务日志随任务退役）。社区版
+// （没有商业 WAF 能力）由 cloudAgentRuleStatsStep 的授权门拦截，到不了这里。
+func runRuleStatsAggregation(ctx context.Context) error {
 	day := time.Now().UTC().AddDate(0, 0, -1).Format("2006-01-02")
-	rows, err := aggregateRuleHits(rc.Ctx, day)
+	rows, err := aggregateRuleHits(ctx, day)
 	if err != nil {
-		TaskLogfWarnContext(rc.Ctx, RuleStatsReportTaskID, "aggregate", "汇总规则命中失败: %v", err)
+		TaskLogfWarnContext(ctx, CloudAgentTaskID, "rule-stats", "汇总规则命中失败: %v", err)
 		return err
 	}
 	// 命中按规则动作分列：试点（仅记录）规则的 logged 命中不是拦截，
@@ -226,6 +222,76 @@ func runRuleStatsReportTask(rc taskengine.RunContext) error {
 			blocked += row.Hits
 		}
 	}
-	TaskLogfContext(rc.Ctx, RuleStatsReportTaskID, "aggregate", "已汇总 %s 的规则命中：%d 条规则，共 %d 次命中（拦截 %d / 仅记录 %d）", day, len(rows), hits, blocked, logged)
+	TaskLogfContext(ctx, CloudAgentTaskID, "rule-stats", "已汇总 %s 的规则命中：%d 条规则，共 %d 次命中（拦截 %d / 仅记录 %d）", day, len(rows), hits, blocked, logged)
 	return nil
+}
+
+// —— 每日规则命中汇总子步骤（原 rule-stats-report 任务，2026-12-23 用户裁定任务聚合）——
+// 挂 cloud-agent 常驻循环（循环顶部 + 连接期资格复核节拍两个调用点）：墙钟 24h
+// 门控（daemon 启动后首轮即做）+ 独立超时 + 单飞；汇总与上传解耦——上传本身已随
+// 心跳（CloudHeartbeatMetrics.RuleHits）。失败的汇总只向 tasks/cloud-agent.log 留
+// WARN，永不致命到连接循环。
+
+var (
+	// cloudAgentRuleStatsInterval 汇总节奏（原任务 Periodic 24h）。var 仅为同包测试可压缩；生产恒 24h。
+	cloudAgentRuleStatsInterval = 24 * time.Hour
+	// cloudAgentRuleStatsTimeout 在途汇总的 watchdog 留痕阈值：超过即向 cloud-agent
+	// 任务日志留一行说明（汇总停摆可见）；单飞标记不强制清除（清除会让卡住的
+	// 汇总与下一拍叠加并发写统计表）。
+	cloudAgentRuleStatsTimeout = 5 * time.Minute
+	// cloudAgentRuleStatsLastTick 上次汇总节拍（unix nano；0=daemon 启动后尚未对齐
+	// ——首拍即汇总一轮，与原任务「默认启动即首轮」同口径）。
+	cloudAgentRuleStatsLastTick atomic.Int64
+	// cloudAgentRuleStatsRunning 在途汇总单飞标记：循环顶部与资格复核节拍两个
+	// 调用点可能并发到达，CAS 保证不叠加并发汇总。
+	cloudAgentRuleStatsRunning atomic.Bool
+	// cloudAgentRuleStatsAggregate 汇总工作体（包级函数变量，便于替换；生产=runRuleStatsAggregation）。
+	cloudAgentRuleStatsAggregate = runRuleStatsAggregation
+)
+
+// cloudAgentRuleStatsStep cloud-agent 循环节拍的每日汇总子步骤（墙钟 24h 门控）。
+// 异步收尾——卡住的汇总（指标库长忙）不得拖住连接/资格复核/唤醒处理；ctx 取消
+// （daemon 停止/换代）后不再开新汇总，在途轮随自身超时上下文收尾。
+func cloudAgentRuleStatsStep(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
+	// 授权门与原任务体同源：仅 commercial_waf；社区版静默跳过（原 ErrTaskSkipped
+	// 语义收窄为子步骤静默门——子步骤不落 task_runs）。
+	if !entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF) {
+		return
+	}
+	last := cloudAgentRuleStatsLastTick.Load()
+	if last != 0 && time.Since(time.Unix(0, last)) < cloudAgentRuleStatsInterval {
+		return
+	}
+	if !cloudAgentRuleStatsRunning.CompareAndSwap(false, true) {
+		return // 上一轮汇总仍在途（异步收尾中）——不叠加并发汇总
+	}
+	cloudAgentRuleStatsLastTick.Store(time.Now().UnixNano())
+	warned := &atomic.Bool{}
+	//scope-exempt: one-shot-deadline-callback —— 汇总 watchdog 单次延迟留痕（Stop 收口，不跨调用自续）
+	watchdog := time.AfterFunc(cloudAgentRuleStatsTimeout, func() {
+		if cloudAgentRuleStatsRunning.Load() && warned.CompareAndSwap(false, true) {
+			TaskLogfWarn(CloudAgentTaskID, "rule-stats", "规则命中汇总子步骤超过 %s 未结束（在途自行收尾；单飞标记保持——清除会让卡住的汇总与下一拍叠加）", cloudAgentRuleStatsTimeout)
+		}
+	})
+	go func() {
+		defer func() {
+			watchdog.Stop()
+			// 汇总子步骤 panic 必须留痕后隔离（与超时留痕同口径）：静默吞掉会让
+			// 每日汇总停摆无信号；连接循环不倒（证书泵子步骤同款兜底）。
+			if r := recover(); r != nil {
+				TaskLogfWarn(CloudAgentTaskID, "rule-stats", "规则命中汇总子步骤 panic（已隔离，连接循环继续）: %v\n%s", r, debug.Stack())
+			}
+			cloudAgentRuleStatsRunning.Store(false)
+		}()
+		aggCtx, cancel := context.WithTimeout(ctx, cloudAgentRuleStatsTimeout)
+		defer cancel()
+		if err := cloudAgentRuleStatsAggregate(aggCtx); err != nil && !errors.Is(err, context.Canceled) && ctx.Err() == nil {
+			// 失败不致命：只留任务日志 WARN（runRuleStatsAggregation 已写失败行，
+			// 这里按停摆口径再留一行可见性提示；daemon 停止导致的取消不刷屏）。
+			TaskLogfWarn(CloudAgentTaskID, "rule-stats", "规则命中汇总未完成（次日节拍自动重试）: %v", err)
+		}
+	}()
 }

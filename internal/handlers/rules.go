@@ -1923,6 +1923,11 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 	notify.Publish(notify.Event{Type: notify.EvtRuleCreated,
 		Fields: map[string]string{"1": c.GetString("username"), "2": req.Name}})
 	reloadNote.finalize()
+	// 手动证书随规则落库即唤醒到期检查（与面板证书上传、配置导入同口径）：
+	// 新证书的到期巡检下一 tick 即跑，不等整点；无参唤醒不复活用户显式停止的调度。
+	if req.EnableTLS && req.TLSSource == "manual" {
+		services.WakeExpiryCheck()
+	}
 	createData := gin.H{
 		"caddy_id": caddyID,
 	}
@@ -3114,6 +3119,10 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 		}
 	}
 
+	// 本次更新是否携带新的手动证书材料：落库后唤醒到期检查的判据。同模式
+	// 未改证书的更新与从库回退的材料都不算（没有新的到期日需要巡检）。
+	manualCertUploaded := req.TLSSource == "manual" && strings.TrimSpace(req.TLSCert) != "" && strings.TrimSpace(req.TLSKey) != ""
+
 	// 端口类 400 前移至快照/validate 之前（与 CreateRule 的
 	// validateRuleListenPortForSave/validatePortFromDB 前置顺序对齐）
 	// ——TCP 候选 server 名含端口，validate 经 /load 真实加载会把同端口启用中规则 B
@@ -3925,6 +3934,11 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	notify.Publish(notify.Event{Type: notify.EvtRuleUpdated,
 		Fields: map[string]string{"1": c.GetString("username"), "2": req.Name}})
 	reloadNote.finalize()
+	if manualCertUploaded {
+		// 手动证书随规则落库即唤醒到期检查（与创建路径、面板证书上传、
+		// 配置导入同口径）：新证书的到期巡检下一 tick 即跑，不等整点。
+		services.WakeExpiryCheck()
+	}
 	// 握手失败类证书警告（域名不匹配/链不完整）与可用性变更同通道返回面板；
 	// 审计已由上方「证书警告」单列留痕，过期/未生效不进响应。
 	updateWarnings = append(updateWarnings, certWarningsForResponse(certWarnings)...)

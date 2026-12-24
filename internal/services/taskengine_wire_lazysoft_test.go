@@ -516,7 +516,6 @@ func TestLazySoftTasks_registeredWithExpectedContracts(t *testing.T) {
 		CloudAgentTaskID: {taskengine.KindDaemon, taskengine.RoleAny, 0, false},
 		// 定时任务（星期 + 时间排程）不带固定间隔：下一槽由 NextSlotFn 给出。
 		RulePackUpdateTaskID: {taskengine.KindScheduled, taskengine.RoleMasterOnly, 0, true},
-		CrowdTelemetryTaskID: {taskengine.KindPeriodic, taskengine.RoleMasterOnly, crowdTelemetryInterval, true},
 	}
 	for id, expect := range want {
 		meta, ok := te.Lookup(id)
@@ -530,8 +529,8 @@ func TestLazySoftTasks_registeredWithExpectedContracts(t *testing.T) {
 			t.Errorf("%s loop_on=true，want false（社区版 Pro 周期任务与无资格 cloud-agent 都必须真实停调）", id)
 		}
 	}
-	if !IsBusinessDrivenTask(CrowdTelemetryTaskID) {
-		t.Error("众包上报应是业务驱动任务（任务页开关只读）")
+	if _, ok := te.Lookup("crowd-telemetry-report"); ok {
+		t.Error("众包上报已并入 cloud-agent 子步骤，不应仍注册为独立任务")
 	}
 	if _, ok := te.Lookup("commercial-ip-feed"); ok {
 		t.Fatal("商业情报不得再有独立的引擎任务；它与规则包共用托管防护更新任务")

@@ -110,7 +110,7 @@ func TestRuntimeLifecycle_ShutdownWithTimeoutBoundsBlockingStop(t *testing.T) {
 
 // StopACME 必须与 StartACME 的注入对称，
 // 清除 services 侧 active 指针——否则 demote/停机后任务引擎证书单轮体
-// （cert-manual-poll 等）继续驱动已停服务（重复到期日志/无角色门补扫）。
+// （到期检查的手动证书巡检步等）继续驱动已停服务（重复到期日志/无角色门补扫）。
 // 可观察口径：注入生效时 CertManualCheckOnce 真实消费服务（到期汇总日志），
 // StopACME 后同一入口零行为。
 func TestRuntimeLifecycle_StopACME_clearsActiveCertificateService(t *testing.T) {
@@ -150,7 +150,7 @@ func TestRuntimeLifecycle_StopACME_clearsActiveCertificateService(t *testing.T) 
 
 	// Then ①：active 指针已清除——续期扫描回到 skipped 哨兵
 	if err := services.CertRenewalScanOnce(context.Background()); !errors.Is(err, taskengine.ErrTaskSkipped) {
-		t.Fatalf("active certificate service survived StopACME: cert-scan would keep driving a stopped service, err=%v", err)
+		t.Fatalf("active certificate service survived StopACME: the expiry check would keep driving a stopped service, err=%v", err)
 	}
 	// Then ②（交叉断言）：手动到期巡检不依赖实例，停机后照常执行——停机
 	// 不得把「手动证书即将到期」这条唯一信号一起关掉。

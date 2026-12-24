@@ -1,105 +1,112 @@
 /**
- * DS-TB-28 任务监控按场景分组的分组行（DESIGN_SPEC §27.41）。
+ * DS-TB-28 任务监控按场景分组 = 分类页签导航（DESIGN_SPEC §27.41）。
  *
- * 分组是「展示归拢」，不是数据变换：任务表仍然只有一份数据行（分页 / 筛选 / 排序 / row-key
- * 全部沿用），分组行由 span-method 在每个分类的第一条数据行之前跨列渲染。
+ * 2026-12-23 修订。分组行曾是表格 data 的成员、经 span-method 跨列渲染：被跨列的行其余列照样渲染，
+ * 单元格宽度为 0，但里面的开关 / 标签 /「日志」「详情」按钮会溢出到表格右缘——页面被撑出横向滚动条；
+ * 点中那些按钮就是对一条没有 id / name 的「行」执行打开详情 / 日志（黑遮罩 + TypeError reading 'match'）。
+ * 现在分类是任务表上方的页签（带计数），表格 data 只含任务行。
  *
- * 本规格钉三件事：
- *   1. 分组逻辑（纯函数）：按 categoryOrder 排序、同分类相邻、每条数据行恰好属于一个分组；
- *   2. 结构：任务表挂 span-method，分组行跨全部列，不新增第二张表，不把分组行塞进数据行；
- *   3. 分组行文案：分类名 + 该组任务数，中英成对。
+ * 本规格钉四件事：
+ *   1. 页签集合（纯函数）：`全部` 在首位 + 各分类按 categoryOrder 排序（未登记分类排最后），计数取自筛选后的行；
+ *   2. 结构：任务表 data 只有任务行，页面不再有分组行 / span-method；分类页签直接绑定分类筛选；
+ *   3. 页签文案：分类名走既有 categories 词条，数量经 .tm-count 显示，zh/en 成对；
+ *   4. 强制安全任务（DS-TB-29）：调度列显示「必须运行」标签，不渲染开关。
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { code, repoCode, section } from './_helpers.ts'
-import { categoryOrder, groupTasksByCategory } from '../src/utils/taskGrouping.ts'
+import { categoryOrder, listTaskCategories } from '../src/utils/taskGrouping.ts'
 
 const page = code('src/views/settings/TaskMonitor.vue')
 
-test('DS-TB-28 分组逻辑：同分类相邻、按 categoryOrder 排序、每行恰好属于一个分组', () => {
+test('DS-TB-28 页签集合：全部在首位，分类按 categoryOrder 排序，计数取自筛选后的行', () => {
   const row = (id: string, category: string) => ({ id, category })
   // 乱序输入：通知先于安全防护、同分类不连续、含未登记分类。
-  const rows = [
-    row('n1', '通知'), row('s1', '安全防护'), row('sys1', '系统'), row('s2', '安全防护'),
-    row('zzz', '未登记分类'), row('c1', '证书'), row('n2', '通知'),
-  ]
-  const groups = groupTasksByCategory(rows)
-  // 分组顺序 = categoryOrder；未登记分类排最后。
-  assert.deepEqual(groups.map((g) => g.category), ['安全防护', '证书', '系统', '通知', '未登记分类'])
-  // 同分类归拢，组内保持原相对顺序（稳定）。
-  assert.deepEqual(groups.find((g) => g.category === '安全防护')!.rows.map((r) => r.id), ['s1', 's2'])
-  assert.deepEqual(groups.find((g) => g.category === '通知')!.rows.map((r) => r.id), ['n1', 'n2'])
-  // 每条数据行恰好出现一次（分组不丢行、不重复行）。
-  const seen = groups.flatMap((g) => g.rows.map((r) => r.id))
-  assert.deepEqual([...seen].sort(), rows.map((r) => r.id).sort())
-  // 空输入 → 空分组（不出空分组行）。
-  assert.deepEqual(groupTasksByCategory([]), [])
-  // categoryOrder 是分组顺序的单源（与页面排序共用），登记的六个分类齐全。
-  for (const key of ['安全防护', '证书', '备份', '集群', '系统', '通知']) {
+  const all = [row('n1', '通知'), row('s1', '安全防护'), row('n2', '通知'), row('c1', '系统'), row('b1', '备份'), row('k1', '集群'), row('ce1', '证书'), row('x1', '未登记分类')]
+  // 当前筛选（类型 / 关键词）后只剩两行：计数随之变化；被筛空的分类页签仍在（计数 0），
+  // 否则选中的页签会在筛选时凭空消失。
+  const visible = [row('s1', '安全防护'), row('n1', '通知')]
+  const tabs = listTaskCategories(all, visible)
+  // 页签集合取自全部任务行里出现过的分类（这里是 7 个，没有云服务行），顺序 = categoryOrder；未登记分类排最后。
+  assert.deepEqual(tabs.map((t) => t.key), ['all', '安全防护', '证书', '备份', '集群', '系统', '通知', '未登记分类'])
+  assert.deepEqual(tabs.map((t) => t.count), [2, 1, 0, 0, 0, 0, 1, 0])
+  // 只有出现过的分类才有页签：空列表只剩「全部」（计数 0）。
+  assert.deepEqual(listTaskCategories([], []), [{ key: 'all', count: 0 }])
+  // categoryOrder 是页签顺序的单源，登记的七个分类齐全；云服务排在备份之后、集群之前。
+  for (const key of ['安全防护', '证书', '备份', '云服务', '集群', '系统', '通知']) {
     assert.ok(key in categoryOrder, `categoryOrder 缺 ${key}`)
   }
+  assert.ok(categoryOrder['备份']! < categoryOrder['云服务']! && categoryOrder['云服务']! < categoryOrder['集群']!, '云服务分类应紧随备份')
 })
 
-test('DS-TB-28 结构：分组行经 span-method 跨全部列渲染，不新增第二张表，数据行零改动', () => {
-  // 表格绑定的是「数据行 + 分组行」的派生集合，span-method 挂在表上。
-  const table = section(page, '<el-table :data="pagedTasksWithGroups"', '</el-table>')
-  assert.match(table, /:span-method="groupSpanMethod"/, '任务表必须经 span-method 渲染分组行')
-  // 分组行来自 computed 派生（分组逻辑走单源 groupTasksByCategory），不手写第二份归拢逻辑。
-  assert.match(page, /const groupedTasks = computed\(\(\) => groupTasksByCategory\(filteredTasks\.value\)\)/)
-  assert.match(page, /const pagedTasksWithGroups = computed<TaskTableRow\[\]>/, '分组行集合必须是派生值，不得写回数据行')
-  // 分组行带稳定的 group:<分类> 行键，与数据行的 id 不冲突（row-key 走 taskRowKey 单源）。
-  assert.match(page, /:row-key="taskRowKey"/)
-  assert.match(page, /isGroupRow\(row\) \? `group:\$\{row\.group\}` : String\(\(row as TaskInfo\)\.id\)/)
-  // 分组行跨全部列（9 列），数据行不跨。
-  assert.match(page, /isGroupRow\(row\) \? \{ rowspan: 1, colspan: 9 \} : undefined/)
-  // 数据行零改动：分页仍只数数据行（分组行不占名额）。
+test('DS-TB-28 结构：任务表 data 只有任务行，分类页签绑定分类筛选，不再有分组行 / span-method', () => {
+  // 页签直接绑定分类筛选（v-model），页签集合是派生值（纯函数单源 listTaskCategories）。
+  assert.match(page, /<el-tabs v-model="categoryFilter" class="tm-category-tabs">/, '分类页签必须直接绑定分类筛选')
+  assert.match(page, /v-for="tab in categoryTabs"/)
+  assert.match(page, /const categoryTabs = computed\(\(\) => listTaskCategories\(tasks\.value, categoryCountBase\.value\)\)/)
+  assert.match(page, /\.filter\(t => categoryFilter\.value === 'all' \|\| !categoryFilter\.value \|\| t\.category === categoryFilter\.value\)/, '分类筛选仍是 filteredTasks 的最后一道')
+  // 分类下拉由页签取代。
+  assert.doesNotMatch(page, /tm-category-filter|categoryOptions/, '分类下拉由页签取代')
+  // 任务表绑定分页后的任务行；页面里不再有分组行与 span-method。
+  const table = section(page, '<el-table :data="pagedTasks"', '</el-table>')
+  assert.match(table, /:data="pagedTasks"/, '任务表 data 必须直接绑定任务行')
+  assert.doesNotMatch(table, /span-method/, '任务表不得再用 span-method 渲染分组行')
+  assert.doesNotMatch(page, /pagedTasksWithGroups|groupSpanMethod|GroupRow|tm-group-row|groupTasksByCategory/, '分组行不得再出现在页面里')
+  // 数据行零改动：分页仍只数数据行。
   assert.match(page, /useClampedPagination\(filteredTasks, page, pageSize\)/)
-  // 不新增第二张表：页面里绑定任务行的表仍只有一张。
-  assert.equal((page.match(/<el-table :data="pagedTasks(WithGroups)?"/g) ?? []).length, 1, '任务表只能有一张')
-  // 判别自检：没有 span-method 的旧写法必须被判出。
-  assert.doesNotMatch('<el-table :data="pagedTasks" row-key="id">', /:span-method="groupSpanMethod"/, '判别自检：旧写法必须无 span-method')
+  // 判别自检：旧写法（分组行塞进 data）必须被上面的断言判出。
+  const oldTable = '<el-table :data="pagedTasksWithGroups" :span-method="groupSpanMethod">'
+  assert.match(oldTable, /span-method/, '判别自检：旧写法必须含 span-method')
+  assert.doesNotMatch(oldTable, /:data="pagedTasks"/, '判别自检：旧写法不得匹配直接绑定任务行')
 })
 
-test('DS-TB-28 分组行文案：分类名 + 该组任务数，中英成对，分类名走既有 categories 词条', () => {
-  assert.match(page, /groupRowLabel\(/, '分组行文案必须经 groupRowLabel 单源生成')
-  const fn = section(page, 'const groupRowLabel = ', '\n}\n')
-  // 数量来自分组本身的行数，不另数一遍。
-  assert.match(fn, /rows\.length/)
-  // 分类名沿用 categoryLabel（同一份 categories 词条），不另写一份映射。
-  assert.match(fn, /categoryLabel\(/)
-  // 中英各一条模板词条（带 {category} {count} 两个参数）。
-  for (const [file, needle] of [
-    ['src/locales/zh/settings.ts', /\{category\} · \{count\}/],
-    ['src/locales/en/settings.ts', /\{category\} · \{count\}/],
-  ] as const) {
-    const locale = code(file)
-    assert.match(locale, needle, `${file} 分组行文案模板缺失`)
-  }
-  const zh = code('src/locales/zh/settings.ts')
-  assert.match(zh, /"groupRow": "\{category\} · \{count\}"/, 'zh groupRow 必须是独立词条')
-  const en = code('src/locales/en/settings.ts')
-  assert.match(en, /"groupRow": "\{category\} · \{count\}"/, 'en groupRow 必须与 zh 同键同参数')
-  // 判别自检：写死中文数量的旧写法必须被判出。
-  assert.doesNotMatch('const groupRowLabel = (c) => `${c} 共 6 个`', /categoryLabel\(/, '判别自检：写死文案必须没有 categoryLabel')
-})
-
-test('DS-TB-28 分组行样式：只走令牌，不画底色 / 图标 / 折叠', () => {
+test('DS-TB-28 页签文案：分类名走 categories 词条，数量经 .tm-count 显示，zh/en 成对', () => {
+  const tabs = section(page, '<el-tabs v-model="categoryFilter"', '</el-tabs>')
+  assert.match(tabs, /categoryLabel\(tab\.key\)/, '分类名沿用 categoryLabel（同一份 categories 词条）')
+  assert.match(tabs, /class="tm-count tm-tab-count">\{\{ tab\.count \}\}/, '数量经 .tm-count 显示')
+  // 页签只做导航（内容在页签下方的任务表）：不渲染空的内容区。
   const css = section(page, '<style', '</style>')
-  const rule = css.split('\n').find((l) => l.includes('.tm-group-row'))
-  assert.ok(rule, '缺少 .tm-group-row 样式类')
-  const block = (() => {
-    const at = css.indexOf('.tm-group-row')
-    const end = css.indexOf('}', at)
-    return css.slice(at, end)
-  })()
-  assert.match(block, /font-weight: 500/, '字重沿用本表任务名字重（500）')
-  assert.match(block, /color: var\(--el-text-color-regular\)/, '颜色必须走令牌')
-  assert.match(block, /padding: var\(--cell-pad-y\) 0/, '上下内边距必须走表格单元格内边距令牌')
-  assert.doesNotMatch(block, /background/, '分组行不画底色')
-  // 不做可折叠：没有分组行的点击展开 / 收起。
-  assert.doesNotMatch(page, /toggleGroup|collapsedGroups|groupExpanded/, '分组行不做折叠')
-  // 后端任务总数与分组口径无关（分组是纯前端展示），这里顺带钉住合并后的任务数契约。
+  assert.match(css, /\.tm-category-tabs :deep\(\.el-tabs__content\) \{ display: none; \}/, '空内容区不得占高度')
+  // 云服务分类（专业版云端任务族）可翻译。
+  assert.match(page, /'云服务': 'cloud'/, 'categoryLabel 必须登记云服务分类')
+  assert.ok(code('src/locales/zh/settings.ts').includes('"cloud": "云服务"'))
+  assert.ok(code('src/locales/en/settings.ts').includes('"cloud": "Cloud services"'))
+})
+
+test('DS-TB-29 强制安全任务：调度列显示「必须运行」标签，不渲染开关', () => {
+  // 后端对强制任务的关闭请求恒 409——开关看起来可点却必然失败，属「界面说的和实际做的不一致」。
+  assert.match(page, /mandatory_safety\?: boolean/)
+  const tag = section(page, 'v-if="row.mandatory_safety"', '</el-tooltip>')
+  assert.match(tag, /t\('app\.settings\.taskMonitor\.schedule\.mandatoryTag'\)/, '必须渲染「必须运行」标签')
+  assert.doesNotMatch(tag, /el-switch/, '强制任务不渲染开关')
+  assert.match(tag, /mandatoryTip/, '标签带说明')
+  const zh = code('src/locales/zh/settings.ts')
+  const en = code('src/locales/en/settings.ts')
+  assert.match(zh, /"mandatoryTag": "必须运行"/)
+  assert.match(en, /"mandatoryTag": "Always on"/)
+  // 判别自检：旧写法（无条件渲染开关）必须没有该分支。
+  assert.doesNotMatch('<el-switch v-if="!isBusinessDrivenTask(row)" />', /mandatory_safety/, '判别自检：旧写法必须没有 mandatory_safety')
+})
+
+test('任务聚合后的注册任务数契约（跨栈钉测）：三处并入 + 四项到期检查合并 + 运行态巡检四合一与众包上报并入后为 19', () => {
   const guard = repoCode('internal/services/taskengine_scope_guards_test.go')
-  assert.match(guard, /const wantTotal = 28 /, '任务聚合（四库合一 + 两清扫合一 + 看门狗并入热刷新 + CA 补扫并入签发泵）后注册任务数应为 28')
+  assert.match(guard, /const wantTotal = 19 /, '规则命中统计并入云端集中纳管、rollup 预热并入安全事件采集、节点统计上报并入集群同步，四项到期检查合并为到期检查，Caddy 重启自愈监听与请求面轻量清扫并入运行态巡检、众包情报上报并入云端集中纳管后，注册任务数应为 19')
+})
+
+test('DS-TB-30 标签列宽按语言取值：英文标签加宽到不溢进相邻列', () => {
+  // 英文标签在按中文设计的 92px 列里放不下（1920 实测 Cloud services 102px、Scheduled 78px、Always on 75px），
+  // 会贴到相邻列的标签上；中文最长「安全防护」66px 不受影响。与操作日志表同一口径：zh 设计宽 / en 加宽。
+  const col = (name: string) => section(page, `:label="t('app.settings.taskMonitor.col.${name}')"`, '</el-table-column>')
+  for (const [name, enWidth] of [['category', 128], ['kind', 104], ['schedule', 104]] as const) {
+    assert.match(col(name), new RegExp(`^:label="[^"]+" :width="isEn \\? ${enWidth} : \\d+"`), `${name} 列宽必须按语言取值（en ${enWidth}）`)
+  }
+  assert.match(page, /const isEn = computed\(\(\) => locale\.value === 'en'\)/, 'isEn 与操作日志表同一口径')
+  // 成功/失败列是自定义表头：en「Success/Failure ⓘ」在 140px 里被截成「Success/Failur…」。
+  const headerColumnWidth = /<el-table-column :width="isEn \? 156 : 140">\s*<template #header>/
+  assert.match(page, headerColumnWidth, '成功/失败列宽必须按语言取值（en 156）')
+  // 判别自检：旧写法（定宽 140）必须被这条断言拒绝。
+  assert.doesNotMatch('<el-table-column width="140">\n          <template #header>', headerColumnWidth)
+  // 判别自检：旧写法（定宽 92）必须被这条断言拒绝。
+  assert.doesNotMatch(`:label="t('app.settings.taskMonitor.col.category')" width="92">`, /^:label="[^"]+" :width="isEn \? 128 : \d+"/)
 })

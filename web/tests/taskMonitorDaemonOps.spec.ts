@@ -31,7 +31,7 @@ test('常驻行：controllable 派生「重启」按钮，走 control restart', 
   assert.match(vue, /\{ action: 'restart' \}/)
 })
 
-// 通用调度分支（cert-scan 等 Periodic 族）：标签以 schedule_stopped_reason 为门、
+// 通用调度分支（autoban 等 Periodic 族）：标签以 schedule_stopped_reason 为门、
 // 开关以 isBusinessDrivenTask 为门——两个门互不引用，才能同时表达
 // 「业务驱动停调行=只有标签」与「其余停调行=标签 + 开关」。
 const scheduleBranch = section(scheduleColumn, 'v-else-if="row.kind !== \'oneshot\'"', '</el-tooltip>')

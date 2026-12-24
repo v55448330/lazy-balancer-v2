@@ -4,7 +4,7 @@
 //  2) 事件规则浮层：events=已订阅子集后，选项源必须仍是组内全量
 //     （catalog.group 优先，回退 event_titles 键集），events 只作订阅态回显；
 //     空勾选=全不选合法保存，非空时确认文案提示将启用 N 个事件；
-//  3) 任务监控：通知任务族 6 项的显示名/描述/分类排序与 zh/en 词条齐全。
+//  3) 任务监控：通知任务族的显示名/描述/分类排序与 zh/en 词条齐全。
 //
 // 运行：cd web && npm test
 
@@ -75,7 +75,7 @@ test('事件规则保存：空勾选合法（不拦截），非空确认文案�
 
 test('任务监控：通知任务族映射后端注册名（Go Descriptor 扫描对表，缺/多均红）', () => {
   const { ids, keys } = notificationTasks()
-  assert.ok(ids.length >= 6, `Go 通知任务族解析异常（${ids.length}）——扫描器失效`)
+  assert.ok(ids.length >= 4, `Go 通知任务族解析异常（${ids.length}）——扫描器失效`)
   assert.deepEqual(keys, notificationTasks().keys, '重复调用必须稳定')
   assert.equal(new Set(keys).size, keys.length, '通知任务族词条键不得重复')
   for (const key of keys) assert.match(key, /^[a-z][A-Za-z0-9]*$/, `词条键必须是驼峰标识符（${key}）`)
@@ -91,12 +91,12 @@ test('事件规则草稿不承载组级 min_level：仅承载多级聚合事件�
 test('任务监控：通知分类可翻译且排入分类序（不落 9 号兜底）', () => {
   assert.match(TASK_MONITOR, /'通知': 'notifications'/, 'categoryLabel 必须登记通知分类')
   // categoryOrder 单源迁到 utils/taskGrouping.ts（任务监控按场景分组与其排序共用）。
-  assert.match(code('src/utils/taskGrouping.ts'), /categoryOrder: Record<string, number> = \{[^}]*'通知': 5/, '通知类必须有显式排序位')
+  assert.match(code('src/utils/taskGrouping.ts'), /categoryOrder: Record<string, number> = \{[^}]*'通知': 6/, '通知类必须有显式排序位')
   assert.ok(code('src/locales/zh/settings.ts').includes('"notifications": "通知"'))
   assert.ok(code('src/locales/en/settings.ts').includes('"notifications": "Notifications"'))
 })
 
-test('任务监控：6 项显示名与描述 zh/en 成对（不回落后端中文原文）', () => {
+test('任务监控：通知任务族显示名与描述 zh/en 成对（不回落后端中文原文）', () => {
   const { keys } = notificationTasks()
   for (const locale of ['zh', 'en']) {
     const names = code(`src/locales/${locale}/misc.ts`)

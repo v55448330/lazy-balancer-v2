@@ -53,7 +53,7 @@ func TestRunManualCertExpiryCheck_taskLogSummaryDeduped(t *testing.T) {
 			t.Fatalf("round %d: %v", round, err)
 		}
 	}
-	logContent := readTaskLog(t, "cert-manual-poll")
+	logContent := readTaskLog(t, expiryCheckTaskID)
 	if got := strings.Count(logContent, "手动证书到期检查"); got != 1 {
 		t.Fatalf("摘要行出现 %d 次, want 1（重复轮必须与告警去重门同源）:\n%s", got, logContent)
 	}
@@ -829,48 +829,9 @@ func TestCertificateService_Stop_waits_for_deployment_retry_callback(t *testing.
 	<-stopDone
 }
 
-func TestSetActiveCertificateService_rearmsPeriodicTasks(t *testing.T) {
-	// Given：两个长间隔证书周期任务已完成首轮，lastCheck 已推进。
-	te := taskengine.NewEngine(taskengine.Options{TickInterval: 5 * time.Millisecond})
-	SetTaskEngineForTest(te)
-	t.Cleanup(func() {
-		StopTaskEngine()
-		SetActiveCertificateService(nil)
-	})
-	counts := map[string]*atomic.Int32{}
-	for _, id := range []string{"cert-scan", "cert-manual-poll"} {
-		id := id
-		counts[id] = &atomic.Int32{}
-		mustRegisterTask(te, taskengine.Descriptor{
-			ID: id, Family: "certificates", Name: id, Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
-			IntervalFn: func() time.Duration { return time.Hour },
-			Run: func(taskengine.RunContext) error {
-				counts[id].Add(1)
-				return nil
-			},
-		})
-		te.StartLoop(id)
-	}
-	waitForCond(t, 2*time.Second, func() bool {
-		return counts["cert-scan"].Load() == 1 && counts["cert-manual-poll"].Load() == 1
-	})
-
-	// When：证书服务就绪（active 指针注入）后再次 tick。
-	SetActiveCertificateService(NewCertificateService())
-	waitForCond(t, 100*time.Millisecond, func() bool {
-		return counts["cert-scan"].Load() == 2 && counts["cert-manual-poll"].Load() == 2
-	})
-
-	// Then：服务就绪必须重置节拍并立即补首轮，不得静默等到 6h/10min 后。
-	for _, id := range []string{"cert-scan", "cert-manual-poll"} {
-		if got := counts[id].Load(); got != 2 {
-			t.Errorf("%s 服务就绪后执行次数=%d, want 2（重置首轮）", id, got)
-		}
-	}
-}
-
-func TestSetActiveCertificateService_preservesStoppedTasks(t *testing.T) {
-	// Given：用户明确停止两个非业务驱动周期任务。
+func TestSetActiveCertificateService_rearmsExpiryCheck(t *testing.T) {
+	// Given：长间隔到期检查任务已完成首轮，lastCheck 已推进（证书扫描与手动
+	// 巡检并入 expiry-check 后只剩这一个被 RearmLoop 的周期任务）。
 	te := taskengine.NewEngine(taskengine.Options{TickInterval: 5 * time.Millisecond})
 	SetTaskEngineForTest(te)
 	t.Cleanup(func() {
@@ -878,25 +839,55 @@ func TestSetActiveCertificateService_preservesStoppedTasks(t *testing.T) {
 		SetActiveCertificateService(nil)
 	})
 	var runs atomic.Int32
-	for _, id := range []string{"cert-scan", "cert-manual-poll"} {
-		id := id
-		mustRegisterTask(te, taskengine.Descriptor{
-			ID: id, Family: "certificates", Name: id, Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
-			IntervalFn: func() time.Duration { return time.Hour },
-			Run:        func(taskengine.RunContext) error { runs.Add(1); return nil },
-		})
-		te.StopLoop(id)
+	mustRegisterTask(te, taskengine.Descriptor{
+		ID: expiryCheckTaskID, Family: "certificates", Name: expiryCheckTaskID, Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
+		IntervalFn: func() time.Duration { return time.Hour },
+		Run: func(taskengine.RunContext) error {
+			runs.Add(1)
+			return nil
+		},
+	})
+	te.StartLoop(expiryCheckTaskID)
+	waitForCond(t, 2*time.Second, func() bool {
+		return runs.Load() == 1
+	})
+
+	// When：证书服务就绪（active 指针注入）后再次 tick。
+	SetActiveCertificateService(NewCertificateService())
+	waitForCond(t, 100*time.Millisecond, func() bool {
+		return runs.Load() == 2
+	})
+
+	// Then：服务就绪必须重置节拍并立即补首轮，不得静默等到 1h 后。
+	if got := runs.Load(); got != 2 {
+		t.Errorf("%s 服务就绪后执行次数=%d, want 2（重置首轮）", expiryCheckTaskID, got)
 	}
+}
+
+func TestSetActiveCertificateService_preservesStoppedExpiryCheck(t *testing.T) {
+	// Given：用户明确停止到期检查（强制安全任务经 API 不可停；此钉测锁的是
+	// 无参 RearmLoop 的引擎级边界——直调 StopLoop 后 active 注入不得越过）。
+	te := taskengine.NewEngine(taskengine.Options{TickInterval: 5 * time.Millisecond})
+	SetTaskEngineForTest(te)
+	t.Cleanup(func() {
+		StopTaskEngine()
+		SetActiveCertificateService(nil)
+	})
+	var runs atomic.Int32
+	mustRegisterTask(te, taskengine.Descriptor{
+		ID: expiryCheckTaskID, Family: "certificates", Name: expiryCheckTaskID, Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
+		IntervalFn: func() time.Duration { return time.Hour },
+		Run:        func(taskengine.RunContext) error { runs.Add(1); return nil },
+	})
+	te.StopLoop(expiryCheckTaskID)
 
 	// When：cert-issuance 就绪触发 active 注入。
 	SetActiveCertificateService(NewCertificateService())
 
 	// Then：只能重置已开启任务的节拍，不得重新打开用户停止的调度或执行 Run。
-	for _, id := range []string{"cert-scan", "cert-manual-poll"} {
-		meta, ok := te.Lookup(id)
-		if !ok || meta.LoopOn {
-			t.Errorf("%s 被 active 注入重新启用（用户停止态被覆盖）", id)
-		}
+	meta, ok := te.Lookup(expiryCheckTaskID)
+	if !ok || meta.LoopOn {
+		t.Errorf("%s 被 active 注入重新启用（用户停止态被覆盖）", expiryCheckTaskID)
 	}
 	if got := runs.Load(); got != 0 {
 		t.Fatalf("停止任务被执行 %d 次, want 0", got)
@@ -1139,7 +1130,7 @@ func TestCertificateService_renewExpiringCertificates_summaryTiersCappedJobs(t *
 	NewCertificateService().renewExpiringCertificates(context.Background())
 
 	// Then：N=2 其中 M=1 分档可见（修复前两任务混入同一「待重试」口径）
-	data, err := os.ReadFile(taskengine.TaskLogPath("cert-scan"))
+	data, err := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if err != nil {
 		t.Fatalf("read task log: %v", err)
 	}
@@ -1200,7 +1191,7 @@ func TestCertificateService_renewExpiringCertificates_summaryKeepsPlainFormWitho
 	resetCertificateServiceForTest(t)
 	NewCertificateService().renewExpiringCertificates(context.Background())
 
-	data, err := os.ReadFile(taskengine.TaskLogPath("cert-scan"))
+	data, err := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if err != nil {
 		t.Fatalf("read task log: %v", err)
 	}
@@ -2930,7 +2921,7 @@ func TestRenewalScanRechecksRoleBeforeEachEnqueue(t *testing.T) {
 	if statusB != "issued" {
 		t.Fatalf("demote 后第二个任务 status=%q, want issued（从节点不得继续入队）", statusB)
 	}
-	data, err := os.ReadFile(taskengine.TaskLogPath("cert-scan"))
+	data, err := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if err != nil {
 		t.Fatalf("read renewal task log: %v", err)
 	}

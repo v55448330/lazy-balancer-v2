@@ -556,6 +556,10 @@ func (h *Handlers) UpdateAdminTLS(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "system.adminTlsNotPersisted"))
 		return
 	}
+	// 上传材料落库即唤醒到期检查（复位节拍、下一 tick 即跑——新证书不必等
+	// 到整点；本端点保存后随即重启进程，唤醒对停机中的引擎是安全空操作，
+	// 重启后由默认启动清单接管；无参 RearmLoop 不复活用户显式停止的调度）。
+	services.WakeExpiryCheck()
 
 	modePart := ""
 	if mode != "" { // 禁用路径未提交 mode——空值段不拼

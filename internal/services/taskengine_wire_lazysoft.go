@@ -6,7 +6,9 @@ package services
 //   - cloud-agent（常驻，任意角色）：与云端保持一条出向长连接——心跳上报节点
 //     状态、执行云端下发的管理指令并回执。连接与协议实现属于专业版模块，经
 //     SetCloudAgentRun 注入；这里只管生命周期：未激活或授权不含该特性时空闲
-//     等待，激活/清除/opt-in 后经 WakeCloudAgent 重新评估。
+//     等待，激活/清除/opt-in 后经 WakeCloudAgent 重新评估。每日规则命中汇总
+//     （原 rule-stats-report 任务，2026-12-23 并入）作为墙钟门控子步骤随循环
+//     执行，汇总结果随心跳上报（见 lazysoft_rulestats.go）。
 //   - rule-pack-update（定时：星期 + 时间，主节点）：唯一托管防护内容更新任务，
 //     协调规则包与 IP 情报；排程与其它规则库同一形态，逐源自动更新开关全关时
 //     不调度；安装或激活本身不开启调度。
@@ -37,10 +39,8 @@ import (
 const (
 	CloudAgentTaskID     = "cloud-agent"
 	RulePackUpdateTaskID = "rule-pack-update"
-	CrowdTelemetryTaskID = "crowd-telemetry-report"
 
 	lazySoftContentInterval = 6 * time.Hour
-	crowdTelemetryInterval  = 10 * time.Minute
 	cloudAgentMaxBackoff    = 30 * time.Second
 )
 
@@ -543,6 +543,12 @@ func runCloudAgentLoop(ctx context.Context) error {
 	//scope-exempt: daemon-run-body-loop —— §0.2 形态②：Run 体自管理阻塞循环（ctx 取消即退）
 	backoff := time.Second
 	for ctx.Err() == nil {
+		// 每日规则命中汇总子步骤（原 rule-stats-report 任务并入）：墙钟 24h 门控、
+		// 异步收尾——卡住的汇总不拖住连接/资格复核/唤醒处理，失败只留任务日志。
+		cloudAgentRuleStatsStep(ctx)
+		// 众包情报上报子步骤（原 crowd-telemetry-report 任务并入）：同形——墙钟 10min
+		// 门控、资格门、异步收尾；用户撤回同意后资格门恒关，不再外发。
+		cloudAgentCrowdTelemetryStep(ctx)
 		run := currentCloudAgentRun()
 		if run == nil || !cloudAgentEligible() {
 			select {
@@ -590,6 +596,10 @@ func watchCloudAgentEligibility(ctx context.Context, cancel context.CancelFunc) 
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				// 连接可能存续超过 24h——循环顶部的汇总调用点只在连接间隙执行，
+				// 资格复核节拍顺带推进（墙钟门控 + 单飞保证不叠加）。
+				cloudAgentRuleStatsStep(ctx)
+				cloudAgentCrowdTelemetryStep(ctx)
 				if !cloudAgentEligible() {
 					cancel()
 					return
@@ -637,16 +647,6 @@ func runRulePackUpdateTask(rc taskengine.RunContext) error {
 	return nil
 }
 
-func runCrowdTelemetryTask(rc taskengine.RunContext) error {
-	if err := runCrowdTelemetryReport(rc.Ctx); err != nil {
-		if !errors.Is(err, taskengine.ErrTaskSkipped) {
-			TaskLogfWarnContext(rc.Ctx, CrowdTelemetryTaskID, "report", "众包情报上报失败: %v", err)
-		}
-		return err
-	}
-	return nil
-}
-
 // rulePackUpdateAutoUpdateEnabled 是 rule-pack-update 的调度门：至少一个
 // 「已获授权且逐源自动更新开启」的内容源才调度。两个开关都关闭（或开关
 // 表不可读——fail-closed）时引擎整支跳过，任务不空转也不落运行记录；显式
@@ -682,14 +682,14 @@ func lazySoftNextUpdateSlot() time.Time {
 // ---- 装配 ----
 
 // registerLazySoftTasks 注册云端任务族，并按默认启动清单拉起（用户显式停止的
-// 按偏好保持停止；众包上报是业务驱动任务，由 SyncBusinessTaskDrivers 对齐）。
+// 按偏好保持停止）。
 func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool) {
 	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          CloudAgentTaskID,
 		Family:      "cloud",
 		Name:        "云端集中纳管",
-		Description: "专业版：本节点明确开启云端服务后与 LazySoft 云端保持一条出向长连接（enroll、心跳、执行云端指令并回执）；未开启、未激活或授权不含该特性时空闲等待",
-		Category:    "系统",
+		Description: "专业版：本节点明确开启云端服务后与 LazySoft 云端保持一条出向长连接（enroll、心跳、执行云端指令并回执），每日汇总一次规则命中统计随心跳上报；用户开启威胁数据共享后每 10 分钟把已拦截的公网来源 IP 脱敏后上报（只含来源 IP、攻击类别、规则号、命中数与时间，不含域名、URI 与请求内容）；未开启、未激活或授权不含该特性时空闲等待",
+		Category:    "云服务",
 		Kind:        taskengine.KindDaemon,
 		RunsOn:      taskengine.RoleAny,
 		Run: func(rc taskengine.RunContext) error {
@@ -702,7 +702,7 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Family:      "cloud",
 		Name:        "Lazy 威胁库更新",
 		Description: "专业版：按定时更新排程（星期 + 时间，与其它规则库一致）依逐源自动更新开关协调 Lazy 规则库与 Lazy 地址库；两个开关都关闭时不调度。逐类保留稳定版本、错误与 last-known-good，规则包变化后只重下发一次配置",
-		Category:    "安全防护",
+		Category:    "云服务",
 		Kind:        taskengine.KindScheduled,
 		RunsOn:      taskengine.RoleMasterOnly,
 		NextSlotFn:  lazySoftNextUpdateSlot,
@@ -710,24 +710,16 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Run:         withEntitlementTaskAdmission(RulePackUpdateTaskID, runRulePackUpdateTask),
 	})
 
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          CrowdTelemetryTaskID,
-		Family:      "cloud",
-		Name:        "众包情报上报",
-		Description: "专业版（需在本节点自愿开启）：每 10 分钟把已拦截的公网来源 IP 脱敏后报给 LazySoft 云端——只含来源 IP、攻击类别、规则号、命中数与时间，不含域名、URI 与请求内容",
-		Category:    "安全防护",
-		Kind:        taskengine.KindPeriodic,
-		RunsOn:      taskengine.RoleMasterOnly,
-		IntervalFn:  func() time.Duration { return crowdTelemetryInterval },
-		Run:         runCrowdTelemetryTask,
-	})
-
+	// 众包情报上报已并入 cloud-agent 常驻循环的墙钟子步骤（2026-12-24 用户裁定任务
+	// 聚合；原 crowd-telemetry-report 任务退役，无兼容别名——它是业务驱动任务，不写
+	// 调度偏好，旧行按注册表外残行清理；开关写入经 crowdTelemetryOptInChanged 对齐
+	// 子步骤）。
 	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          CloudBackupTaskID,
 		Family:      "cloud",
 		Name:        "云备份",
 		Description: "按备份计划（每天 / 每周 / 每月 + 备份时间）把所选范围的配置备份加密后上传到 LazySoft 云端（专业版）；云端无法解密，恢复时在本节点或凭恢复密钥还原",
-		Category:    "系统",
+		Category:    "云服务",
 		Kind:        taskengine.KindScheduled,
 		RunsOn:      taskengine.RoleMasterOnly,
 		NextSlotFn: func() time.Time {
@@ -740,36 +732,21 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Run:       runCloudBackupTask,
 	})
 
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          LicenseExpiryCheckTaskID,
-		Family:      "cloud",
-		Name:        "授权到期检查",
-		Description: "每天检查授权有效期、提醒续期并执行失权收敛；这是不可停止的强制安全任务",
-		Category:    "系统",
-		Kind:        taskengine.KindPeriodic,
-		RunsOn:      taskengine.RoleAny,
-		IntervalFn:  func() time.Duration { return 24 * time.Hour },
-		Run:         withEntitlementTaskAdmission(LicenseExpiryCheckTaskID, runLicenseExpiryCheckTask),
-	})
+	// 授权到期检查已并入到期检查 expiry-check（2026-12-24 用户裁定任务聚合）：
+	// 工作体 runLicenseExpiryCheckTask 不变（提醒去重在发布侧 24h 窗），作为
+	// RoleAny 子步骤随 1h 轮执行；强制安全属性（用户不可停止）与失权收敛随合并
+	// 任务迁移——IsMandatorySafetyTask 单源改指 expiry-check。合并任务不在授权
+	// 驱动清单（失权收敛必须越过授权门执行），也不在本文件默认启动清单（由
+	// taskengine_wire.go 默认清单按强制安全任务启动，偏好停止态不拦截）。
 
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          RuleStatsReportTaskID,
-		Family:      "cloud",
-		Name:        "规则命中统计",
-		Description: "每天汇总商业规则的命中次数与误报反馈（不含 IP、域名与 URI）报给云端，用于规则评审",
-		Category:    "安全防护",
-		Kind:        taskengine.KindPeriodic,
-		RunsOn:      taskengine.RoleMasterOnly,
-		IntervalFn:  func() time.Duration { return 24 * time.Hour },
-		Run:         withEntitlementTaskAdmission(RuleStatsReportTaskID, runRuleStatsReportTask),
-	})
+	// 每日规则命中统计已并入 cloud-agent 常驻循环的墙钟子步骤（2026-12-23 用户
+	// 裁定任务聚合；原 rule-stats-report 任务退役，无兼容别名——旧调度偏好行由
+	// applyTaskLoopPrefs 按注册表外残行清理，不折算停止态）。
 
 	// rule-pack-update 刻意不在默认启动清单：只有用户明确开启才周期执行。
-	for _, id := range []string{CloudAgentTaskID, RuleStatsReportTaskID, CloudBackupTaskID, LicenseExpiryCheckTaskID} {
-		if !IsMandatorySafetyTask(id) {
-			if enabled, found := taskLoopPrefs[id]; found && !enabled {
-				continue
-			}
+	for _, id := range []string{CloudAgentTaskID, CloudBackupTaskID} {
+		if enabled, found := taskLoopPrefs[id]; found && !enabled {
+			continue
 		}
 		te.StartLoop(id)
 	}

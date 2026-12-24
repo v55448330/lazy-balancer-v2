@@ -178,9 +178,9 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	// 任务监控（v2.3.4）：toggle/cancel/control 三操作 handler 均显式留痕。
 	// 任务触发：升为 Explicit——Skip 前提「任务体 defer
 	// 单记」随 v2.0 可触发族扩容失效（时仅 3 自记族；现注册全集以 DescribeAll 为准，其中
-	// 可手动触发 16 族=6 自记+10 非自记，非自记族任务体零审计：
-	// config-watchdog/maintenance-retention/cert-scan/cert-manual-poll/
-	// cert-waiting-ca 等，全量分流清单见 audit_policy_test.go 的族对表钉测）。
+	// 可手动触发族=6 自记+其余非自记，非自记族任务体零审计：
+	// config-watchdog/maintenance-retention/expiry-check 等，全量分流清单见
+	// audit_policy_test.go 的族对表钉测）。
 	// handler 按 TaskTriggerSelfRecordsAudit 分流：非自记族显式补记「触发」，
 	// 自记族跳过（保 任务体单记裁定，operator 经 RunContext 归人）。
 	"POST /api/v1/system/tasks/:id/trigger": AuditPolicyExplicit,
@@ -324,10 +324,10 @@ func ClassifyAuditRoute(method, path string) AuditPolicy {
 //   - auto-backup：备份执行器（handlers/autobackup.go）按结果记「备份/备份失败」；
 //   - startup:config-load：runConfigLoad 载入审计（启动与手动同体）。
 //
-// 其余 10 个可手动触发 Periodic 族（config-watchdog/maintenance-retention/
-// cert-scan/cert-manual-poll/cert-waiting-ca/autoban/notification-daily-report/
-// notification-apikey-expiry/（投递保留清理已并入 maintenance-retention）/
-// notification-node-stats-report）
+// 其余可手动触发 Periodic 族（config-watchdog（已并入 runtime-config-refresh 巡检）/
+// maintenance-retention/expiry-check（cert-scan/cert-manual-poll/
+// notification-apikey-expiry/license-expiry-check 四项合并，任务体零审计不变）/
+// autoban/notification-daily-report/（投递保留清理已并入 maintenance-retention））
 // 任务体零 RecordAuditLog，由 trigger handler 显式补记。常驻（daemon）族恒不可
 // 手动触发（CanTrigger=Kind!=daemon，启停语义由调度开关承担），不在本分流面。
 // 新增可触发族时必须评估本集合

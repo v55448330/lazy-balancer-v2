@@ -98,12 +98,12 @@ func TestLicenseRuntimeVerification_convergesHardExpiryWhenHousekeepingStopped(t
 	SetLazySoftReloader(func() error { reloads++; return nil })
 	t.Cleanup(func() { SetLazySoftReloader(nil) })
 	EntitlementChanged()
-	TaskEngine().StopLoop(LicenseExpiryCheckTaskID)
+	TaskEngine().StopLoop(expiryCheckTaskID)
 
 	// When 硬到期后走到任务监控业务摘要读取路径（proTaskBusinessDetail 的
 	// 读取前置收敛，与退役的业务文本状态镜像同一 Provider 状态核验入口）。
 	provider.inactive = true
-	if got := proTaskBusinessDetail(LicenseExpiryCheckTaskID); got != nil {
+	if got := proTaskBusinessDetail(expiryCheckTaskID); got != nil {
 		t.Fatalf("硬到期后的业务摘要应为空，实际 %+v", got)
 	}
 
@@ -111,15 +111,17 @@ func TestLicenseRuntimeVerification_convergesHardExpiryWhenHousekeepingStopped(t
 	if reloads != 1 {
 		t.Fatalf("housekeeping 停止时运行期校验仍须重载一次，实际 %d", reloads)
 	}
-	if meta, _ := TaskEngine().Lookup(LicenseExpiryCheckTaskID); meta.LoopOn {
+	if meta, _ := TaskEngine().Lookup(expiryCheckTaskID); meta.LoopOn {
 		t.Fatal("运行期收敛不得复活用户已停止的 housekeeping")
 	}
 
 	// 后续 inactive 检查与授权读取均已收敛，不得重复重载。
+	// （授权子步骤的社区/失权跳过仍以 ErrTaskSkipped 哨兵直达调用方；整轮
+	// 视角下该跳过属正常稳态，见 runExpiryCheckRound 的轮末汇总契约。）
 	if err := runLicenseExpiryCheckTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "schedule"}); !errors.Is(err, taskengine.ErrTaskSkipped) {
 		t.Fatal(err)
 	}
-	if got := proTaskBusinessDetail(LicenseExpiryCheckTaskID); got != nil {
+	if got := proTaskBusinessDetail(expiryCheckTaskID); got != nil {
 		t.Fatalf("重复 inactive 业务摘要仍应为空，实际 %+v", got)
 	}
 	if reloads != 1 {
@@ -150,7 +152,7 @@ func TestLicenseRuntimeVerification_failedReloadRetriesUntilSuccess(t *testing.T
 	if err := runLicenseExpiryCheckTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "schedule"}); !errors.Is(err, taskengine.ErrTaskSkipped) {
 		t.Fatal(err)
 	}
-	if got := proTaskBusinessDetail(LicenseExpiryCheckTaskID); got != nil {
+	if got := proTaskBusinessDetail(expiryCheckTaskID); got != nil {
 		t.Fatalf("inactive 业务摘要应为空，实际 %+v", got)
 	}
 	EntitlementChanged()
@@ -166,7 +168,7 @@ func TestLicenseExpiryMandatoryTask_legacyStoppedPrefRunsWithoutStatusRead(t *te
 	resetLicenseRuntimeObservationForTest(t)
 	setupIsolatedDB(t)
 	newTaskLogDir(t)
-	if _, err := db.DB.Exec(`INSERT INTO task_loop_prefs (task_id,enabled) VALUES (?,0)`, LicenseExpiryCheckTaskID); err != nil {
+	if _, err := db.DB.Exec(`INSERT INTO task_loop_prefs (task_id,enabled) VALUES (?,0)`, expiryCheckTaskID); err != nil {
 		t.Fatal(err)
 	}
 	provider := &lazysoftFakeProvider{token: "tok-1"}
@@ -181,12 +183,15 @@ func TestLicenseExpiryMandatoryTask_legacyStoppedPrefRunsWithoutStatusRead(t *te
 	// When 走真实启动装配，随后硬到期并由注册任务以 auto 触发；全程不读 StatusFn。
 	te := InitTaskEngine("", t.TempDir()+"/runtime.log")
 	t.Cleanup(StopTaskEngine)
-	if meta, _ := te.Lookup(LicenseExpiryCheckTaskID); !meta.LoopOn {
+	if meta, _ := te.Lookup(expiryCheckTaskID); !meta.LoopOn {
 		t.Fatal("强制安全任务不得继承 legacy disabled 偏好")
 	}
 	provider.inactive = true
-	if err := te.Trigger(LicenseExpiryCheckTaskID, "auto", ""); !errors.Is(err, taskengine.ErrTaskSkipped) {
-		t.Fatalf("失权轮应 skipped，实际 %v", err)
+	// 硬到期经真实注册表整轮触发（原授权任务行已并入 expiry-check）：失权
+	// 子步骤照常越过授权门完成收敛；整轮哨兵不再表达单步跳过（其余子步骤
+	// 真实执行，见 runExpiryCheckRound 轮末汇总契约），收敛由下方 reloads 断言。
+	if err := te.Trigger(expiryCheckTaskID, "auto", ""); err != nil {
+		t.Fatalf("失权轮不应失败（失权收敛仍须执行）: %v", err)
 	}
 
 	// Then 不依赖任务监控读取，也完成一次真实收敛。
@@ -231,12 +236,15 @@ func TestRunLicenseExpiryCheckTask_hardExpiryReloadsWithoutCommercialRules(t *te
 		return nil
 	})
 	t.Cleanup(func() { SetLazySoftReloader(nil) })
-	// 经真实注册表与 withEntitlementTaskAdmission 执行，而不是直调原始工作体。
-	err = TaskEngine().Trigger(LicenseExpiryCheckTaskID, "schedule", "scheduler")
+	// 经真实注册表整轮执行（原授权任务行已并入 expiry-check——触发打在合并
+	// 轮上；授权子步骤的硬到期跳过属轮内稳态，不再以整轮哨兵呈现，收敛
+	// 由下方 reload/配置断言承担）。
+	err = TaskEngine().Trigger(expiryCheckTaskID, "schedule", "scheduler")
 
-	// Then 任务如实跳过，同时真实重渲染/重载已从运行配置移除商业规则。
-	if !errors.Is(err, taskengine.ErrTaskSkipped) {
-		t.Fatalf("硬到期后任务应 skipped，实际 %v", err)
+	// Then 整轮不失败（其余子步骤真实执行），且真实重渲染/重载已从运行配置
+	// 移除商业规则。
+	if err != nil {
+		t.Fatalf("硬到期轮不应失败（授权子步骤跳过属稳态）: %v", err)
 	}
 	if reloads != 1 {
 		t.Fatalf("硬到期必须触发一次配置重载，实际 %d", reloads)
@@ -255,7 +263,7 @@ func TestRunLicenseExpiryCheckTask_logsReminderForExpiringLicense(t *testing.T) 
 	if err := runLicenseExpiryCheckTask(taskengine.RunContext{Ctx: context.Background(), Trigger: "manual"}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if !strings.Contains(readTaskLog(t, LicenseExpiryCheckTaskID), "授权将于") {
+	if !strings.Contains(readTaskLog(t, expiryCheckTaskID), "授权将于") {
 		t.Fatal("临期应在任务日志里写明到期日")
 	}
 }

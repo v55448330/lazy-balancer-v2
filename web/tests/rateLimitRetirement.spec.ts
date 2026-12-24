@@ -128,20 +128,23 @@ test('请求频次保护（登录/集群/MCP）保持原命名——不属阶段
     assert.match(mw, new RegExp(`func ${name}\\(`), `在役限流 ${name} 必须保持原名（用户界定：其它位置的限流不受影响）`)
   }
   assert.doesNotMatch(mw, /func (loginThrottle|clusterThrottle|SweepThrottleBuckets)\(/, '不得把在役限流改名为 throttle')
-  // 桶清扫任务已并入「请求面轻量清扫」（surface-sweep）。它的旧 ID 是 task_loop_prefs 主键：
-  // 改名/合并必须有偏好迁移，否则用户显式停止的调度设置会丢。
-  assert.match(repoCode('internal/services/taskengine_wire_runtime.go'), /ID:\s+"surface-sweep"/, '合并后的清扫任务必须在役')
+  // 桶清扫任务先并入「请求面轻量清扫」（surface-sweep，2026-12-22），再并入运行态巡检
+  //（runtime-config-refresh，2026-12-24）。旧 ID 是 task_loop_prefs 主键：改名/合并必须有
+  // 偏好迁移，否则用户显式停止的调度设置会丢。
+  assert.match(repoCode('internal/services/taskengine_wire_runtime.go'), /ID:\s+"runtime-config-refresh",[\s\S]*?RunTicker\(rc\.Ctx, runtimePatrolTickInterval,/, '运行态巡检必须在役且承载清扫节拍')
+  assert.match(repoCode('internal/services/taskengine_runtime_patrol.go'), /runtimePatrolSweepFlush\(ctx\)/, '清扫子步骤必须在巡检节拍体里真实执行')
   const prefs = repoCode('internal/services/task_loop_prefs.go')
-  assert.match(prefs, /"ratelimit-bucket-sweep":\s+SurfaceSweepTaskID/, '桶清扫的旧 ID 必须登记偏好迁移（落库主键）')
+  for (const oldID of ['ratelimit-bucket-sweep', 'apikey-usage-flusher', 'surface-sweep']) {
+    assert.match(prefs, new RegExp(`"${oldID}":\\s+"runtime-config-refresh"`), `${oldID} 的旧 ID 必须登记偏好迁移（落库主键）`)
+  }
 })
 
 test('CA 的 ACME 429 退避保持原命名——CA 侧真实 rate limit', () => {
   assert.match(repoCode('internal/acme/issuer.go'), /func isACMERRateLimit\(/, 'CA 429 判定必须保持原名')
   assert.match(repoCode('internal/services/certissuer.go'), /type CAProviderRateLimitError struct/, 'CA 限流错误类型必须保持原名')
   assert.match(code('src/locales/zh/common.ts'), /issueRateLimited/, 'CA 签发限流词条不得删除')
-  // 桶清扫任务已并入「请求面轻量清扫」（2026-12-22 任务聚合）：不再有独立的限流桶清扫任务行。
-  assert.match(code('src/locales/zh/misc.ts'), /surfaceSweep: '请求面轻量清扫'/, '合并后的清扫任务显示名在位')
-  assert.doesNotMatch(code('src/locales/zh/misc.ts'), /rateLimitSweep/, '独立的限流桶清扫任务行已退役')
+  // 桶清扫任务已并入运行态巡检（2026-12-22/24 任务聚合）：不再有独立的限流桶清扫任务行。
+  assert.doesNotMatch(code('src/locales/zh/misc.ts'), /surfaceSweep|rateLimitSweep/, '独立的限流桶清扫 / 请求面清扫任务行已退役')
 })
 
 test('历史标识不动：rate_limit_* 列名是迁移与备份裁剪依据', () => {

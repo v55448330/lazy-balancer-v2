@@ -1,10 +1,15 @@
 package services
 
 // taskengine_wire_runtime.go —— 运行期生命周期任务（runtime lifecycle daemons）
-// 的注册与装配：把 7 项曾游离在引擎外的自建循环（metrics 采集/rollup warmer/
+// 的注册与装配：把曾游离在引擎外的自建循环（metrics 采集/rollup warmer/
 // caddy-restart 监听/限流桶清扫/apikey usage flusher/运行日志阈值 + 时区刷新）
 // 按 task-engine 标准 v2.2 归口为注册任务。唯一许可的执行形态=Daemon +
-// taskengine.RunTicker（或 Periodic）。
+// taskengine.RunTicker（或 Periodic）。rollup warmer 的 60s 节拍 2026-12-23 并入
+// security-events-ingestion 的自管理循环（threatRollupWarmerStep 子步骤，本文件
+// 保留钩子与子步骤实现）。Caddy 重启自愈监听（原 2s）与请求面轻量清扫（原 60s）
+// 2026-12-24 并入运行态巡检的 2s 节拍（墙钟门控子步骤，任务体在
+// taskengine_runtime_patrol.go）；本族现余两个注册任务：metrics-collector 与
+// runtime-config-refresh。
 //
 // 【由 InitTaskEngine 调用】registerRuntimeLifecycleTasks(te, taskLoopPrefs)。
 // 插入点：默认启动清单 StartLoop 之后、applyTaskLoopPrefs 之前——消费调用方
@@ -23,17 +28,19 @@ package services
 //   - SetCaddyRestartWatcherRound   handlers.CaddyRestartWatcherOnce 闭包
 //   - SetRateLimitBucketSweep       middleware.SweepRateLimitBuckets 闭包
 //
-// 钩子未接线（测试/极早窗口）时 daemon Run 以空载体阻塞至 ctx.Done——零
-// task_runs 噪音，也不得以「立即净返回」制造 premature-exit 异常信号（烧自愈
-// 预算→停调）。生产 main 在 InitTaskEngine 之前完成全部注入，空载体仅在测试
-// /极早窗口出现；db 直连工作体（apikey flusher/时区/日志阈值）无钩子、恒工作。
+// 钩子未接线（测试/极早窗口）时：metrics-collector 的 Run 以空载体阻塞至
+// ctx.Done——零 task_runs 噪音，也不得以「立即净返回」制造 premature-exit 异常
+// 信号（烧自愈预算→停调）；运行态巡检里依赖钩子的两个子步骤（Caddy 重启探测、
+// 限流桶清扫）静默跳过，同节拍的 db 直连工作体（时区/日志阈值/API Key 落库）
+// 照常执行。生产 main 在 InitTaskEngine 之前完成全部注入，空载体仅在测试
+// /极早窗口出现。
 
 import (
 	"context"
+	"runtime/debug"
 	"sync/atomic"
 	"time"
 
-	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/taskengine"
 )
 
@@ -129,92 +136,24 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 		},
 	})
 
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          "threat-rollup-warmer",
-		Family:      "security",
-		Name:        "威胁大屏 rollup 预热",
-		Description: "每 60s 预固化威胁大屏分钟级聚合（启动立即一轮，按持久 coverage 续做到 7d/请求窗口）；就绪后请求路径不再懒固化",
-		Category:    "安全防护",
-		Kind:        taskengine.KindDaemon,
-		Run: func(rc taskengine.RunContext) error {
-			round := currentThreatRollupWarmerRound()
-			if round == nil {
-				// 未接线（测试/极早窗口）：空载体阻塞至停止（零噪音、不触发自愈重拉）。
-				<-rc.Ctx.Done()
-				return nil
-			}
-			taskengine.RunTicker(rc.Ctx, time.Minute, nil, func(context.Context) {
-				if err := round(); err != nil {
-					TaskLogfWarn("threat-rollup-warmer", "rollup", "预聚合预热轮失败: %v", err)
-				}
-			})
-			return nil
-		},
-	})
-
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          "caddy-restart-watcher",
-		Family:      "system",
-		Name:        "Caddy 重启自愈监听",
-		Description: "每 2s 探测监督器写入的 Caddy 重启触发文件，命中后经任务引擎以 caddy-restart 触发执行与启动一致的配置载入（失败指数退避 2s→30s、落行降频）",
-		Category:    "系统",
-		Kind:        taskengine.KindDaemon,
-		Run: func(rc taskengine.RunContext) error {
-			round := currentCaddyRestartWatcherRound()
-			if round == nil {
-				// 未接线（测试/极早窗口）：空载体阻塞至停止（零噪音、不触发自愈重拉）。
-				<-rc.Ctx.Done()
-				return nil
-			}
-			taskengine.RunTicker(rc.Ctx, 2*time.Second, nil, func(context.Context) { round() })
-			return nil
-		},
-	})
-
-	// 请求面轻量清扫（2026-12-22 用户裁定「任务聚合全部采纳」）：限流桶清扫与 API Key 使用
-	// 时间落库两个 60s 常驻任务合并为一个——同一节拍、同为 RoleAny、无业务开关、都是纯卫生
-	// 清扫，与下方 runtime-config-refresh 三合一同形。一个节拍里先清扫限流桶再落库；限流桶
-	// 清扫未接线（测试 / 极早窗口）时只跳过它，不阻塞同一节拍里的落库（合并前它是「空载体
-	// 阻塞」，照搬会让整个合并任务都不动）。
-	mustRegisterTask(te, taskengine.Descriptor{
-		// ID 写字面量而不写常量：scope 守卫按「ID 行 → 描述符闭合」窗口定位 Run 体，常量写法找不到锚点。
-		ID:          "surface-sweep",
-		Family:      "system",
-		Name:        "请求面轻量清扫",
-		Description: "每 60s 清理已过窗的登录限流内存桶，并把 API Key 的最近使用时间批量落库；每小时顺带清理过期吊销的 JWT 与过期的集群注册密钥",
-		Category:    "系统",
-		Kind:        taskengine.KindDaemon,
-		Run: func(rc taskengine.RunContext) error {
-			sweep := currentRateLimitBucketSweep()
-			taskengine.RunTicker(rc.Ctx, time.Minute, nil, func(ctx context.Context) {
-				if sweep != nil {
-					_ = sweep()
-				}
-				surfaceSweepTick(ctx)
-			})
-			return nil
-		},
-	})
-
-	// 运行态巡检（2026-12-22 用户裁定「任务聚合」有条件可选项 D）：配置漂移看门狗（原
-	// Periodic 60s）并入运行参数热刷新（原 Daemon 30s）。每个 30s 节拍先刷新运行参数
-	//（运行日志滚动阈值 / 面板时区 / IP 地理库来源形态），每两个节拍做一次漂移检查（保持原
-	// 60s 节奏）；两个子步骤各自带独立超时——Caddy 不可达时卡住的看门狗不得饿死参数刷新。
-	// 任务体见 taskengine_runtime_patrol.go。
+	// 运行态巡检（2026-12-24 用户裁定任务聚合，代码级合并）：配置漂移看门狗（原 Periodic
+	// 60s）、运行参数热刷新（原 Daemon 30s）、Caddy 重启自愈监听（原 Daemon 2s）、请求面
+	// 轻量清扫（限流桶清扫 + API Key 使用时间落库，原 Daemon 60s）四合一。节拍取最快子步骤
+	//（2s），其余按墙钟各保持原节奏并带独立超时/单飞——互不饿死。任务体见
+	// taskengine_runtime_patrol.go。
 	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          "runtime-config-refresh",
 		Family:      "system",
 		Name:        "运行态巡检",
-		Description: "每 30s 读取配置并应用到进程（运行日志滚动阈值、面板时区、IP 地理库来源形态），每 60s 比对运行中 Caddy 配置与数据库期望配置，漂移时面板横幅告警",
+		Description: "每 2s 探测 Caddy 重启触发文件，命中后经任务引擎重新载入配置（失败指数退避 2s→30s）；每 30s 读取配置并应用到进程（运行日志滚动阈值、面板时区、IP 地理库来源形态）；每 60s 比对运行中 Caddy 配置与数据库期望配置（漂移时面板横幅告警），并清理已过窗的登录限流内存桶、落库 API Key 最近使用时间；每小时顺带清理过期吊销的 JWT 与过期的集群注册密钥",
 		Category:    "系统",
 		Kind:        taskengine.KindDaemon,
 		Run: func(rc taskengine.RunContext) error {
-			// 装配期同步首跑：参数刷新立即对齐一次库值（原 runtime-config-refresh 的口径）。
-			runtimePatrolRefreshStep(rc.Ctx)
-			tick := 0
-			taskengine.RunTicker(rc.Ctx, 30*time.Second, nil, func(ctx context.Context) {
-				tick++
-				if err := runtimePatrolTick(ctx, tick); err != nil {
+			// 首拍（RunTicker 的 bootstrap，Run 内同步执行）即参数刷新、重启探测与清扫一轮
+			//——保持原「装配期同步首跑」口径；漂移检查满 60s 才做。
+			runtimePatrolRearm()
+			taskengine.RunTicker(rc.Ctx, runtimePatrolTickInterval, nil, func(ctx context.Context) {
+				if err := runtimePatrolTick(ctx); err != nil {
 					TaskLogfWarn(RuntimeConfigRefreshTaskID, "watchdog", "漂移检查未完成: %v", err)
 				}
 			})
@@ -225,10 +164,10 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 	// 默认启动清单（常驻/循环族默认运行；用户显式停止的按偏好保持停止，
 	// 语义与 InitTaskEngine 内置默认清单一致——先查偏好再 StartLoop，
 	// 不留假启动记录；偏好来自调用方传入的快照，函数内不二次查表）。
+	// threat-rollup-warmer 已并入 security-events-ingestion 子步骤（2026-12-23
+	// 用户裁定任务聚合），随该注册表一并退役。
 	for _, id := range []string{
 		"metrics-collector",
-		"threat-rollup-warmer", "caddy-restart-watcher",
-		SurfaceSweepTaskID,
 		"runtime-config-refresh",
 	} {
 		if enabled, found := taskLoopPrefs[id]; found && !enabled {
@@ -238,40 +177,69 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 	}
 }
 
-// ---- 请求面轻量清扫：API Key 落库子步骤 ----
+// ---- 威胁大屏 rollup 预热子步骤（原 threat-rollup-warmer daemon，2026-12-23
+// 用户裁定任务聚合）——挂 security-events-ingestion 的自管理 2s 循环
+//（runIngestionLoop 的节拍体内调用）：墙钟 60s 门控（启动即首轮）+ 异步收尾 +
+// 独立超时留痕。慢轮/卡轮不得饿死事件摄取（循环节拍不等子步骤）；采集 daemon
+// 停止即不再开新轮；工作体仍是 handlers.RunThreatRollupWarmerRound（main 经
+// SetThreatRollupWarmerRound 注入——钩子与注入路径不变）。
 
-// apiKeyAuxCleanupInterval 附表清理节拍（原 db 包 1h cleanupTicker 口径）。
-const apiKeyAuxCleanupInterval = time.Hour
+var (
+	// threatRollupWarmerRoundInterval 预热节奏（原独立 daemon 的 RunTicker 60s）。
+	// var 仅为同包测试可压缩；生产恒 60s。
+	threatRollupWarmerRoundInterval = time.Minute
+	// threatRollupWarmerRoundTimeout 在途轮的 watchdog 留痕阈值：超过即向采集任务
+	// 日志留一行说明（轮停摆可见）；单飞标记不强制清除（清除会让卡住的轮与下一拍
+	// 叠加并发写 rollup 表）。
+	threatRollupWarmerRoundTimeout = time.Minute
+	// threatRollupWarmerRoundLastTick 上次预热节拍（unix nano；0=采集循环启动后
+	// 尚未对齐——首拍立即预热一轮，与原 daemon「启动即首轮」同口径）。
+	threatRollupWarmerRoundLastTick atomic.Int64
+	// threatRollupWarmerRoundRunning 在途轮单飞标记：60s 轮慢于 2s 节拍时，
+	// 后续节拍不得叠加并发轮。
+	threatRollupWarmerRoundRunning atomic.Bool
+)
 
-// apiKeyAuxCleanupNextDue 附表清理下次到期 Unix 秒（0=未安排）。Run 启动时
-// 对齐旧「1h 后首轮」节拍；失败同样顺延（不 hot-loop）。到期判定在 RunTicker
-// fn 内做业务闸门——节拍仍由宿主 daemon 唯一驱动，无第二个调度源。
-var apiKeyAuxCleanupNextDue atomic.Int64
-
-// SurfaceSweepTaskID 请求面轻量清扫任务（限流桶清扫 + API Key 使用时间落库合并）。
-const SurfaceSweepTaskID = "surface-sweep"
-
-// surfaceSweepTick 一个节拍里的落库部分：API Key 最近使用时间批量落库，并按小时顺带清理
-// 过期吊销 JWT 与过期集群注册密钥（附表清理自合并任务启动 1h 后开始；落库则由合并任务
-// 节拍的 bootstrap 立即执行一次——脏表为空时零写）。日志仍按子步骤写（flush / aux-cleanup）。
-func surfaceSweepTick(ctx context.Context) {
-	// 首轮对齐旧节拍：附表清理自 1h 后开始（CAS，只在首次到达时武装）。
-	apiKeyAuxCleanupNextDue.CompareAndSwap(0, time.Now().Add(apiKeyAuxCleanupInterval).Unix())
-	if err := db.FlushAPIKeyLastUsed(); err != nil {
-		if lvl := logStateTransition("apikey-usage-flush", true); lvl != "" {
-			TaskLogfState(SurfaceSweepTaskID, "flush", lvl, "flush API key usage: %v", err)
-		}
-	} else if lvl := logStateTransition("apikey-usage-flush", false); lvl != "" {
-		TaskLogfState(SurfaceSweepTaskID, "flush", lvl, "flush API key usage recovered")
+// threatRollupWarmerStep 采集循环节拍的预热子步骤（墙钟 60s 门控）。异步收尾——
+// 卡住的轮（rollup 大事务）不得阻塞 2s 摄取节拍；ctx 取消（采集 daemon 停止）
+// 后不再开新轮，在途轮自然收尾（原 RunTicker 同步契约的等价形态：轮内不自续）。
+// 失败仅向 tasks/security-events-ingestion.log 留 WARN（rollup 幂等，下一轮自愈）。
+func threatRollupWarmerStep(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
 	}
-	if now := time.Now(); now.Unix() >= apiKeyAuxCleanupNextDue.Load() {
-		apiKeyAuxCleanupNextDue.Store(now.Add(apiKeyAuxCleanupInterval).Unix())
-		if err := db.CleanupAPIKeyAuxTables(ctx); err != nil {
-			if lvl := logStateTransition("apikey-aux-cleanup", true); lvl != "" {
-				TaskLogfState(SurfaceSweepTaskID, "aux-cleanup", lvl, "%v", err)
+	round := currentThreatRollupWarmerRound()
+	if round == nil {
+		// 未接线（测试/极早窗口）：零动作（不推进节拍指针——接线后仍是「启动即首轮」）。
+		return
+	}
+	last := threatRollupWarmerRoundLastTick.Load()
+	if last != 0 && time.Since(time.Unix(0, last)) < threatRollupWarmerRoundInterval {
+		return
+	}
+	if !threatRollupWarmerRoundRunning.CompareAndSwap(false, true) {
+		return // 上一轮预热仍在途（异步收尾中）——不叠加并发轮
+	}
+	threatRollupWarmerRoundLastTick.Store(time.Now().UnixNano())
+	warned := &atomic.Bool{}
+	//scope-exempt: one-shot-deadline-callback —— 预热轮 watchdog 单次延迟留痕（Stop 收口，不跨调用自续）
+	watchdog := time.AfterFunc(threatRollupWarmerRoundTimeout, func() {
+		if threatRollupWarmerRoundRunning.Load() && warned.CompareAndSwap(false, true) {
+			TaskLogfWarn(securityEventsIngestionTaskID, "rollup", "威胁大屏 rollup 预热轮超过 %s 未结束（在途自行收尾；单飞标记保持——清除会让卡住的轮与下一拍叠加）", threatRollupWarmerRoundTimeout)
+		}
+	})
+	go func() {
+		defer func() {
+			watchdog.Stop()
+			// 预热子步骤 panic 必须留痕后隔离：静默吞掉会让大屏预热停摆无信号；
+			// 采集循环不倒（证书泵子步骤同款兜底）。
+			if r := recover(); r != nil {
+				TaskLogfWarn(securityEventsIngestionTaskID, "rollup", "威胁大屏 rollup 预热轮 panic（已隔离，事件摄取继续）: %v\n%s", r, debug.Stack())
 			}
-		} else if lvl := logStateTransition("apikey-aux-cleanup", false); lvl != "" {
-			TaskLogfState(SurfaceSweepTaskID, "aux-cleanup", lvl, "cleanup revoked JWT IDs / cluster registration secrets recovered")
+			threatRollupWarmerRoundRunning.Store(false)
+		}()
+		if err := round(); err != nil {
+			TaskLogfWarn(securityEventsIngestionTaskID, "rollup", "威胁大屏 rollup 预热轮失败: %v", err)
 		}
-	}
+	}()
 }

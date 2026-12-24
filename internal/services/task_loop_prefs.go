@@ -191,11 +191,16 @@ func normalizeMergedTaskLoopPrefs(prefs map[string]bool) []string {
 var mergedTaskTargets = map[string]string{
 	"runtime-log-threshold": "runtime-config-refresh",
 	"runtime-tz-refresh":    "runtime-config-refresh",
-	// 运行态巡检（2026-12-22）：配置漂移看门狗并入运行参数热刷新。
-	"config-watchdog": "runtime-config-refresh",
-	// 请求面轻量清扫（2026-12-22）：两个 60s 清扫任务合并为一个。
-	"ratelimit-bucket-sweep": SurfaceSweepTaskID,
-	"apikey-usage-flusher":   SurfaceSweepTaskID,
+	// 运行态巡检（2026-12-22 / 2026-12-24）：配置漂移看门狗、Caddy 重启自愈监听、请求面
+	// 轻量清扫先后并入运行参数热刷新。被并入任务的显式停止由合并任务继承（任一停止即
+	// 停止，与既有折算口径一致——任务改名/合并必须带偏好迁移，否则用户显式停止的调度
+	// 设置会丢；合并任务可在任务页重新开启）。
+	"config-watchdog":       "runtime-config-refresh",
+	"caddy-restart-watcher": "runtime-config-refresh",
+	"surface-sweep":         "runtime-config-refresh",
+	// 请求面轻量清扫（2026-12-22 由两个 60s 清扫任务合并，2026-12-24 并入运行态巡检）。
+	"ratelimit-bucket-sweep": "runtime-config-refresh",
+	"apikey-usage-flusher":   "runtime-config-refresh",
 	// 通知投递保留清理并入保留期清理（五合一轮的第 6 步）：显式停止「保留历史
 	// 投递记录」的选择由整个保留期清理任务继承（默认开启任务，停止是真实
 	// 用户意愿，按「任一停止即停止」折算）。

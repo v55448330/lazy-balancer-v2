@@ -17,9 +17,10 @@ import (
 )
 
 // 「watcher 自建 goroutine 启停/退出等待」钉测随 StartCaddyRestartWatcher
-// 归口退役：caddy-restart-watcher daemon 的节拍与启停由任务引擎承担
-// （RunTicker 2s；注册/首跑/停止语义由 services 的 wire-runtime 测试钉住），
-// 本文件保留单轮工作体（caddyRestartWatcherOnce）的行为钉测。
+// 归口退役：重启触发文件探测是运行态巡检（runtime-config-refresh）2s 节拍里的
+// 子步骤，节拍与启停由任务引擎承担（注册/首跑/停止/单飞语义由 services 的
+// wire-runtime 与 runtime-patrol 测试钉住），本文件保留单轮工作体
+// （caddyRestartWatcherOnce）的行为钉测。
 
 func countCaddyRestartRuns(t *testing.T) int {
 	t.Helper()

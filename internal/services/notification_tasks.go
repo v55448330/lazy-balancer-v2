@@ -1,6 +1,6 @@
 package services
 
-// 通知中心 4 任务的注册点（通知中心方案：全部纳入统一 taskengine，
+// 通知中心任务注册点（通知中心方案：全部纳入统一 taskengine，
 // 零外部队列组件）。事件目录与发布见 internal/notify。
 
 import (
@@ -11,7 +11,8 @@ import (
 	"lazy-balancer-v2/internal/taskengine"
 )
 
-// registerNotificationTasks 注册通知相关任务（由 InitTaskEngine 调用）。
+// registerNotificationTasks 注册通知相关任务（由 InitTaskEngine 调用；API Key
+// 临期预警已并入 expiry-check，原独立任务随注册表退役）。
 func registerNotificationTasks(te *taskengine.Engine) {
 	// 日报「API 调用(今日)」数据源注入（避免 notify→services 循环依赖）。
 	notify.DailyRESTCalls = func() int64 { return GetRESTCallOverview().TodayCalls }
@@ -82,28 +83,8 @@ func registerNotificationTasks(te *taskengine.Engine) {
 		},
 	})
 
-	// 从节点日报统计上报（2026-11-22 主节点集中汇聚）：每日 00:05 把本节点
-	// 昨日统计块上报主节点（(date,node) upsert），主节点日报「各节点摘要」
-	// 由此渲染。仅从节点运行（RoleSlaveOnly，引擎角色门拦停主节点）；本任务
-	// 在默认 StartLoop 清单内（角色门只拦执行，不设 loopEnabled——不列入清单
-	// 会让从节点侧永不调度，统计永远缺失）。
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          "notification-node-stats-report",
-		Family:      "notification",
-		Name:        "节点统计上报",
-		Description: "从节点每日上报本节点昨日统计块（请求/拦截/攻击 TOP/CC/封禁）至主节点，供主节点日报的集群各节点摘要使用",
-		Category:    "通知",
-		Kind:        taskengine.KindScheduled,
-		RunsOn:      taskengine.RoleSlaveOnly,
-		NextSlotFn:  func() time.Time { return nextNodeStatsSlot(time.Now()) },
-		Run: func(rc taskengine.RunContext) error {
-			stats, err := notify.CollectNodeStats(rc.Ctx, time.Now())
-			if err != nil {
-				return err
-			}
-			return notify.ReportNodeStatsToMaster(rc.Ctx, stats)
-		},
-	})
+	// 节点统计上报任务已并入 cluster-sync 从节点同步循环（2026-12-23 用户裁定
+	// 任务聚合；排程槽 helper 由从节点循环消费，见下方 nextNodeStatsSlot）。
 
 	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          "qq-bot-connection",
@@ -141,21 +122,9 @@ func registerNotificationTasks(te *taskengine.Engine) {
 		},
 	})
 
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID:          "notification-apikey-expiry",
-		Family:      "notification",
-		Name:        "API 密钥临期预警",
-		Description: "每日扫描 7 天内到期的启用 API 密钥，发布临期预警事件（apikey.expiry_warning）",
-		Category:    "通知",
-		Kind:        taskengine.KindPeriodic,
-		// 单次执行只发布一条预警（去重语义由主节点单点承担）：从节点若也跑，
-		// 同一把临期密钥会在各节点各发一遍。
-		RunsOn:     taskengine.RoleMasterOnly,
-		IntervalFn: func() time.Duration { return 24 * time.Hour },
-		Run: func(rc taskengine.RunContext) error {
-			return notify.CheckAPIKeyExpiry()
-		},
-	})
+	// API 密钥临期预警已并入到期检查 expiry-check（2026-12-24 用户裁定任务
+	// 聚合）：发布体 notify.CheckAPIKeyExpiry 不变，作为仅主节点子步骤随
+	// 1h 轮执行，每日至多一次由任务体的内存日门承担（原 24h 周期即其去重）。
 }
 
 // nextDailyReportSlot 日报定时任务的排程槽（NextSlotFn 唯一实现）。
@@ -185,6 +154,9 @@ func registerNotificationTasks(te *taskengine.Engine) {
 // 注意口径：本任务每日单槽只报「昨日」块，没有补报队列——昨日之后更早的
 // 日期不会由自动任务补报（主端 [今日-2, 今日] 接收窗口只服务于时区边界与
 // 手动/延迟重试调用，见 handlers 的 clusterNodeStatsDateInWindow）。
+// 本组槽 helper（nextNodeStatsSlot/nodeStatsSlotAt/nodeStatsSlotGrace）由并入
+// 后的 cluster-sync 从节点同步循环消费（原独立任务 notification-node-stats-report
+// 已退役，2026-12-23 用户裁定任务聚合）。
 func nextNodeStatsSlot(now time.Time) time.Time {
 	loc := CurrentLocation()
 	if loc == nil {

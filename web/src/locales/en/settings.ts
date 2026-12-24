@@ -463,11 +463,11 @@ export default {
         }
       },
       "taskMonitor": {
-        "groupRow": "{category} · {count}",
       "categories": {
         "security": "Security",
         "certs": "Certificates",
         "backup": "Backup",
+        "cloud": "Cloud services",
         "cluster": "Cluster",
         "system": "System",
         "notifications": "Notifications",
@@ -557,6 +557,8 @@ export default {
           "toggle": "Stop/resume scheduling",
           "stoppedTag": "Descheduled",
           "oneshotTip": "Trigger-type tasks cannot be scheduled — they run only on manual/code triggers",
+          "mandatoryTag": "Always on",
+          "mandatoryTip": "This task handles license expiry and revocation and cannot be stopped",
           "masterOnlyEffect": "Effective on master only",
           "slaveOnlyEffect": "Effective on slave only",
           "roleUnknownEffect": "Role not determined",
@@ -645,7 +647,6 @@ export default {
             "libraryUpdate": "the \"automatic update\" switches of each library on the \"Rule sets\" page (CRS rules / IP geolocation / threat intel / crawler addresses)",
             "autoBackup": "the \"Enable\" switch in the \"Automatic backup\" dialog on \"System settings › Basic settings\"",
             "cloudBackup": "the \"Enable\" switch on the \"Cloud backup\" tab of the \"Backup and restore\" dialog on \"System settings › Basic settings\" (cloud services must be on)",
-            "crowdSharing": "the \"Threat data sharing\" switch in the \"Cloud services\" dialog of the license card on \"System settings › Basic settings\"",
             "autoban": "the \"Auto-ban\" switch on the \"Event logs\" page"
           }
         },

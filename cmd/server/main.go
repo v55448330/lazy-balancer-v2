@@ -436,9 +436,9 @@ func run() (err error) {
 	// 引擎收尾统一交由下方 tail defer（StopTaskEngine 幂等）；此处不再重复
 	// defer（双 defer 依赖幂等，收敛单点收尾）。
 
-	// 威胁大屏 rollup 后台固化已归口 threat-rollup-warmer daemon
-	// （registerRuntimeLifecycleTasks；工作体经 SetThreatRollupWarmerRound 注入，
-	// 启动即一轮 + 60s 节拍）——main 不再有独立 warmer 生命周期。
+	// 威胁大屏 rollup 后台固化已并入 security-events-ingestion 采集循环的预热
+	// 子步骤（2026-12-23 用户裁定任务聚合；工作体经 SetThreatRollupWarmerRound
+	// 注入，循环启动即一轮 + 墙钟 60s 门控）——main 不再有独立 warmer 生命周期。
 
 	// Setup router
 	router := middleware.SetupRouter(h, cfg)

@@ -255,16 +255,13 @@ func TestTaskEngineWire_PeriodicIntervalAndScheduledSlotPresent(t *testing.T) {
 		t.Fatal("DescribeAll empty")
 	}
 	wantPeriodic := map[string]int{
-		"maintenance-retention":      86400,
-		"notification-apikey-expiry": 86400,
-		"cert-scan":                  21600, "cert-manual-poll": 600,
-		"autoban": 60,
-		// 云端任务族（专业版）：版本检查 6h，众包上报 10min，规则命中统计与授权到期
-		// 每天一次；云备份与托管内容更新 rule-pack-update 是定时任务（按计划到点排程），
-		// 不在本表。
-		"crowd-telemetry-report": 600,
-		"rule-stats-report":      86400,
-		"license-expiry-check":   86400,
+		"maintenance-retention": 86400,
+		expiryCheckTaskID:       3600,
+		"autoban":               60,
+		// 云端任务族（专业版）：众包情报上报与规则命中统计已并入 cloud-agent 子步骤、
+		// 四个到期检查已合并为 expiry-check（2026-12-23/24 任务聚合，均不再是独立
+		// Periodic 任务）；云备份与托管内容更新 rule-pack-update 是定时任务
+		//（按计划到点排程），不在本表。
 	}
 	seen := map[string]bool{}
 	for _, m := range metas {
@@ -316,7 +313,7 @@ func TestTaskEngineWire_MasterOnlyFamiliesTriggerRejectedOnSlave(t *testing.T) {
 		t.Fatal(err)
 	}
 	te.SetRole(false) // 从节点
-	for _, id := range []string{"cert-scan", "auto-backup", "cloud-backup"} {
+	for _, id := range []string{"auto-backup", "cloud-backup"} {
 		err := te.Trigger(id, "manual", "tester")
 		if err == nil || !strings.Contains(err.Error(), "主节点") {
 			t.Fatalf("从节点 Trigger %s 应被角色门拒绝，得到 err=%v", id, err)
@@ -340,7 +337,7 @@ func TestTaskEngineWire_canTriggerDerivedFromKind(t *testing.T) {
 
 // StopTaskEngine 先 engine.Stop()（drain 超时即放弃等待）再置全局
 // taskEngine=nil；daemon goroutine 若在超时后首次进入 Run，裸读 taskEngine
-// 会 nil 解引用 panic。同族 cert-scan / cert-issuance 泵已固定句柄
+// 会 nil 解引用 panic。同族 expiry-check / cert-issuance 泵已固定句柄
 // 本处为第三处。
 func TestClusterSyncDaemonRun_nilEngineReturnsWithoutPanic(t *testing.T) {
 	old := TaskEngine()

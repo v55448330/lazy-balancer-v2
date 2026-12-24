@@ -12,9 +12,9 @@ import (
 	"lazy-balancer-v2/internal/taskengine"
 )
 
-// LicenseExpiryCheckTaskID 授权到期检查任务。
-const LicenseExpiryCheckTaskID = "license-expiry-check"
-
+// 授权到期检查已并入 expiry-check（expiryCheckTaskID，taskengine_wire.go）：
+// 本文件只保留工作体 runLicenseExpiryCheckTask 与失权收敛/提醒判定，任务日志
+// 随合并任务 tasks/expiry-check.log。
 // licenseExpiryReminderDays 到期前多少天开始提醒。
 const licenseExpiryReminderDays = 30
 
@@ -120,12 +120,12 @@ func runLicenseExpiryCheckTask(rc taskengine.RunContext) error {
 	switch {
 	case expiring:
 		notify.PublishLicenseExpiringSoon(*status.ExpiresAt, now)
-		TaskLogfContext(rc.Ctx, LicenseExpiryCheckTaskID, "check", "授权将于 %s 到期，已提醒续期", status.ExpiresAt.UTC().Format(time.RFC3339))
+		TaskLogfContext(rc.Ctx, expiryCheckTaskID, "check", "授权将于 %s 到期，已提醒续期", status.ExpiresAt.UTC().Format(time.RFC3339))
 	case frozen:
 		notify.PublishLicenseUpdateServiceExpired(ptrTimeOrZero(status.UpdateServiceUntil), now)
-		TaskLogfContext(rc.Ctx, LicenseExpiryCheckTaskID, "check", "更新服务已到期：功能保留，规则包与情报库不再更新")
+		TaskLogfContext(rc.Ctx, expiryCheckTaskID, "check", "更新服务已到期：功能保留，规则包与情报库不再更新")
 	default:
-		TaskLogfContext(rc.Ctx, LicenseExpiryCheckTaskID, "check", "授权状态正常")
+		TaskLogfContext(rc.Ctx, expiryCheckTaskID, "check", "授权状态正常")
 	}
 	return nil
 }

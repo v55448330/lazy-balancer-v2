@@ -42,9 +42,10 @@ func TestTaskWriteHandlers_rejectUnentitledProTasks(t *testing.T) {
 	entitlement.SetProvider(nil)
 	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
 	router, _ := taskMonitorRouter()
+	// 规则命中统计已并入 cloud-agent 子步骤（2026-12-23 任务聚合）：无独立调度面
+	// 与手动触发，授权准入用例只剩托管内容更新任务。
 	ids := []string{
 		services.RulePackUpdateTaskID,
-		services.RuleStatsReportTaskID,
 	}
 	for _, id := range ids {
 		t.Run("trigger "+id, func(t *testing.T) {
@@ -80,33 +81,38 @@ func TestTaskWriteHandlers_rejectUnentitledProTasks(t *testing.T) {
 	}
 }
 
-// 授权到期检查是免费的失权清理 housekeeping：Community 也可手动触发与恢复调度；
-// 触发执行后以 skipped 落定（无提醒可发），Start 则真实开启并持久化用户偏好。
-func TestTaskWriteHandlers_allowLicenseExpiryHousekeepingWithoutEntitlement(t *testing.T) {
+// 授权到期检查是免费的失权清理 housekeeping（已并入 expiry-check 合并轮）：
+// Community 也可手动触发与恢复调度；触发执行后整轮以 success 落定（授权子步骤
+// 静默跳过属轮内稳态，证书巡检等其余子步骤真实执行），Start 则真实开启并持久化
+// 用户偏好。
+func TestTaskWriteHandlers_allowExpiryCheckHousekeepingWithoutEntitlement(t *testing.T) {
 	newBackupTestHandlers(t)
 	initTaskEngineForTest(t)
 	entitlement.SetProvider(nil)
 	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
 	router, _ := taskMonitorRouter()
-	id := services.LicenseExpiryCheckTaskID
+	id := "expiry-check"
 
-	// Trigger：准入放行并返回 200 running；真实工作体执行后落 manual/skipped。
+	// Trigger：准入放行并返回 200 running；合并轮真实执行后落 manual 终态行。
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/system/tasks/"+id+"/trigger", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"status":"running"`) {
 		t.Fatalf("housekeeping Trigger status=%d body=%s, want 200 running", response.Code, response.Body.String())
 	}
 	deadline := time.Now().Add(3 * time.Second)
+	var trigger, status string
 	for {
-		var trigger, status string
 		err := db.DB.QueryRow(`SELECT COALESCE(trigger,''),COALESCE(status,'') FROM task_runs WHERE task_id=? ORDER BY id DESC LIMIT 1`, id).Scan(&trigger, &status)
-		if err == nil && trigger == "manual" && status == "skipped" {
+		if err == nil && trigger == "manual" && status != "running" {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("housekeeping 未落定 manual/skipped: trigger=%q status=%q err=%v", trigger, status, err)
+			t.Fatalf("housekeeping 未落定 manual 终态: trigger=%q status=%q err=%v", trigger, status, err)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+	if status != "success" {
+		t.Fatalf("社区节点到期检查轮 status=%q, want success（授权子步骤跳过属稳态，其余子步骤真实执行）", status)
 	}
 
 	// Start：从停止态恢复必须返回 200、loop_on=true，并落 enabled=1 偏好。
@@ -149,18 +155,20 @@ func TestToggleSystemTask_entitledUserStartStillWorks(t *testing.T) {
 	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
 	router, _ := taskMonitorRouter()
 	te := services.TaskEngine()
-	te.StopLoop(services.RuleStatsReportTaskID)
+	// 规则命中统计已并入 cloud-agent 子步骤（2026-12-23 任务聚合）：获权显式
+	// Start 用例改用 rule-pack-update（同为授权驱动的默认关闭任务）。
+	te.StopLoop(services.RulePackUpdateTaskID)
 
 	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, "/system/tasks/"+services.RuleStatsReportTaskID+"/toggle", strings.NewReader(`{"enabled":true}`))
+	request := httptest.NewRequest(http.MethodPost, "/system/tasks/"+services.RulePackUpdateTaskID+"/toggle", strings.NewReader(`{"enabled":true}`))
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
 		t.Fatalf("获权 Start status=%d body=%s, want 200", response.Code, response.Body.String())
 	}
-	if meta, _ := te.Lookup(services.RuleStatsReportTaskID); !meta.LoopOn {
+	if meta, _ := te.Lookup(services.RulePackUpdateTaskID); !meta.LoopOn {
 		t.Fatal("获权用户显式 Start 必须开启调度")
 	}
-	if enabled, found := taskLoopPrefRow(t, services.RuleStatsReportTaskID); !found || enabled != 1 {
+	if enabled, found := taskLoopPrefRow(t, services.RulePackUpdateTaskID); !found || enabled != 1 {
 		t.Fatalf("获权 Start 应保存 enabled=1: enabled=%d found=%v", enabled, found)
 	}
 }

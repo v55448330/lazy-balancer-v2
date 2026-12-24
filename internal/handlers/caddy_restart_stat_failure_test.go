@@ -10,17 +10,19 @@ import (
 	"testing"
 	"time"
 
+	"lazy-balancer-v2/internal/services"
 	"lazy-balancer-v2/internal/taskengine"
 )
 
-// captureCaddyTaskLog 隔离任务日志目录并返回读取闭包（watcher 业务行经
-// services.TaskLogfState 落 tasks/caddy-restart-watcher.log，不再走标准 log）。
+// captureCaddyTaskLog 隔离任务日志目录并返回读取闭包（重启自愈的业务行经
+// services.TaskLogfState 落宿主任务 tasks/runtime-config-refresh.log——探测已并入
+// 运行态巡检的 2s 节拍，不再走标准 log，也不再有独立的 watcher 任务日志）。
 func captureCaddyTaskLog(t *testing.T) func() string {
 	t.Helper()
 	taskengine.SetLogDir(t.TempDir())
 	t.Cleanup(func() { taskengine.SetLogDir("") })
 	return func() string {
-		d, _ := os.ReadFile(taskengine.TaskLogPath("caddy-restart-watcher"))
+		d, _ := os.ReadFile(taskengine.TaskLogPath(services.RuntimeConfigRefreshTaskID))
 		return string(d)
 	}
 }

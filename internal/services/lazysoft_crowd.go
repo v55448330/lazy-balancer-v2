@@ -17,6 +17,8 @@ import (
 	"net/netip"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
@@ -135,7 +137,7 @@ func ConsentCrowdTelemetry(locale string) error {
 		CrowdConsentTextVersion, time.Now().UTC().Format(crsTimeLayout), strings.TrimSpace(locale)); err != nil {
 		return err
 	}
-	applyBusinessTaskLoop(CrowdTelemetryTaskID, true)
+	crowdTelemetryOptInChanged(true)
 	return nil
 }
 
@@ -164,8 +166,9 @@ func SetCrowdTelemetryOptIn(optIn bool) error {
 	if err := setCrowdOptInRaw(optIn); err != nil {
 		return err
 	}
-	// 业务开关与调度开关同源：写入后立即对齐任务调度（读库值，不信任入参）。
-	applyBusinessTaskLoop(CrowdTelemetryTaskID, optIn)
+	// 业务开关与子步骤同源：写入后立即对齐 cloud-agent 的上报子步骤（读库值的资格门
+	// 在每个节拍重新判定，不信任入参）。
+	crowdTelemetryOptInChanged(optIn)
 	return nil
 }
 
@@ -203,7 +206,7 @@ func latestSecurityEventID() (int64, error) {
 	return id, nil
 }
 
-// crowdTelemetryScheduleState 众包任务的调度门：用户已自愿且节点具备资格。
+// crowdTelemetryScheduleState 众包子步骤的资格门：用户已自愿且节点具备资格。
 // 读库失败返回 known=false（调度面保持上一次生效态，不得把读失败固化成关闭）。
 func crowdTelemetryScheduleState() (enabled, known bool) {
 	database := db.GetDB()
@@ -222,6 +225,110 @@ func crowdTelemetryScheduleState() (enabled, known bool) {
 	return optIn == 1 && crowdTelemetryEligible(), true
 }
 
+// ---- cloud-agent 子步骤（原 crowd-telemetry-report 任务，2026-12-24 用户裁定任务聚合）----
+// 挂 cloud-agent 常驻循环（循环顶部 + 连接期资格复核节拍两个调用点，与每日规则命中汇总
+// 同形）：墙钟 10min 门控 + 独立超时 + 单飞。异步收尾——卡住的上报不得拖住连接 / 资格
+// 复核 / 唤醒处理；cloud-agent 停止（ctx 取消）后不再开新轮。
+
+var (
+	// crowdTelemetryInterval 上报节奏（原任务 Periodic 10min）。var 仅为同包测试可压缩。
+	crowdTelemetryInterval = 10 * time.Minute
+	// crowdTelemetryTimeout 在途上报的独立超时与 watchdog 留痕阈值：超过即向 cloud-agent
+	// 任务日志留一行说明（上报停摆可见）；单飞标记不强制清除（清除会让卡住的上报与
+	// 下一拍叠加并发外发同一批观测）。
+	crowdTelemetryTimeout = 5 * time.Minute
+	// crowdTelemetryNextDue 下次到期 UnixNano（0=未对齐：cloud-agent 首个节拍即到期）。
+	crowdTelemetryNextDue atomic.Int64
+	// crowdTelemetryRunning 在途上报单飞标记（两个调用点可能并发到达）。
+	crowdTelemetryRunning atomic.Bool
+	// crowdTelemetryAdmitted 资格门（生产=主节点 ∧ 用户已自愿 ∧ 节点具备资格——与原任务
+	// RunsOn=MasterOnly + 业务驱动调度门同源；读库失败保持上一生效态，本拍不报）。
+	crowdTelemetryAdmitted = func() bool {
+		te := TaskEngine()
+		if te == nil || !te.IsMaster() {
+			return false
+		}
+		enabled, known := crowdTelemetryScheduleState()
+		return known && enabled
+	}
+	// crowdTelemetryReport 上报工作体（生产=runCrowdTelemetryReport；测试可替换）。
+	crowdTelemetryReport = runCrowdTelemetryReport
+
+	crowdTelemetryRunMu     sync.Mutex
+	crowdTelemetryRunCancel context.CancelFunc
+)
+
+// cloudAgentCrowdTelemetryStep cloud-agent 循环节拍的众包上报子步骤（墙钟 10min 门控）。
+// 资格不具备时静默跳过且不推进到期标记——资格出现（用户开启 / 云服务恢复）后的下一拍
+// 即到期。失败只留任务日志 WARN，永不致命到连接循环。
+func cloudAgentCrowdTelemetryStep(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
+	if next := crowdTelemetryNextDue.Load(); next != 0 && time.Now().UnixNano() < next {
+		return
+	}
+	if !crowdTelemetryAdmitted() {
+		return
+	}
+	if !crowdTelemetryRunning.CompareAndSwap(false, true) {
+		return // 上一轮上报仍在途（异步收尾中）——不叠加并发外发
+	}
+	crowdTelemetryNextDue.Store(time.Now().Add(crowdTelemetryInterval).UnixNano())
+	warned := &atomic.Bool{}
+	watchdog := time.AfterFunc(crowdTelemetryTimeout, func() { crowdTelemetryStuck(warned) }) //scope-exempt: one-shot-deadline-callback —— 上报 watchdog 单次延迟留痕（Stop 收口，不跨调用自续）
+	runCtx, cancel := context.WithTimeout(ctx, crowdTelemetryTimeout)
+	crowdTelemetrySetCancel(cancel)
+	go func() {
+		defer func() {
+			watchdog.Stop()
+			cancel()
+			crowdTelemetrySetCancel(nil)
+			// 上报子步骤 panic 必须留痕后隔离：静默吞掉会让共享停摆无信号。
+			if r := recover(); r != nil {
+				TaskLogfWarn(CloudAgentTaskID, "crowd-report", "众包情报上报子步骤 panic（已隔离，连接循环继续）: %v", r)
+			}
+			crowdTelemetryRunning.Store(false)
+		}()
+		if err := crowdTelemetryReport(runCtx); err != nil && !errors.Is(err, taskengine.ErrTaskSkipped) &&
+			!errors.Is(err, context.Canceled) && ctx.Err() == nil {
+			// ErrTaskSkipped=本轮无可上报（常态，不留痕）；daemon 停止导致的取消不刷屏。
+			TaskLogfWarn(CloudAgentTaskID, "crowd-report", "众包情报上报未完成（下个节拍自动重试）: %v", err)
+		}
+	}()
+}
+
+// crowdTelemetryStuck 在途上报超过独立超时时的留痕（同一轮只留一行）。
+func crowdTelemetryStuck(warned *atomic.Bool) {
+	if crowdTelemetryRunning.Load() && warned.CompareAndSwap(false, true) {
+		TaskLogfWarn(CloudAgentTaskID, "crowd-report", "众包情报上报子步骤超过 %s 未结束（在途自行收尾；单飞标记保持——清除会让卡住的上报与下一拍叠加）", crowdTelemetryTimeout)
+	}
+}
+
+// crowdTelemetrySetCancel 登记在途上报的取消函数（nil=无在途轮）。
+func crowdTelemetrySetCancel(cancel context.CancelFunc) {
+	crowdTelemetryRunMu.Lock()
+	crowdTelemetryRunCancel = cancel
+	crowdTelemetryRunMu.Unlock()
+}
+
+// crowdTelemetryOptInChanged 威胁数据共享开关写入后对齐上报子步骤：开启 → 下一拍即到期
+// 并唤醒 cloud-agent（原任务「开启即首轮」）；关闭 → 中止在途上报（撤回后不得再把观测
+// 外发；原任务由 StopLoop 取消在途 Run 的等价形态）。
+func crowdTelemetryOptInChanged(optIn bool) {
+	if optIn {
+		crowdTelemetryNextDue.Store(0)
+		WakeCloudAgent()
+		return
+	}
+	crowdTelemetryRunMu.Lock()
+	cancel := crowdTelemetryRunCancel
+	crowdTelemetryRunMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
 // crowdObservation 一条待归组的拦截观测。
 type crowdObservation struct {
 	id        int64
@@ -231,8 +338,9 @@ type crowdObservation struct {
 	eventTime string
 }
 
-// runCrowdTelemetryReport 众包上报任务体：读水位之后已拦截的事件 → 过滤脱敏
-// → 归组 → 上报 → 推进水位。云端失败时水位不动，下一轮补报。
+// runCrowdTelemetryReport 众包上报工作体（cloud-agent 子步骤）：读水位之后已拦截的事件
+// → 过滤脱敏 → 归组 → 上报 → 推进水位。云端失败时水位不动，下一轮补报。结论行写进
+// 宿主任务日志（tasks/cloud-agent.log，阶段 crowd-report）。
 func runCrowdTelemetryReport(ctx context.Context) error {
 	if err := updateRunWriteGate(ctx); err != nil {
 		return err
@@ -263,7 +371,7 @@ func runCrowdTelemetryReport(ctx context.Context) error {
 				return err
 			}
 		}
-		TaskLogf("crowd-telemetry-report", "report", "没有可上报的新增拦截观测")
+		TaskLogf(CloudAgentTaskID, "crowd-report", "没有可上报的新增拦截观测")
 		return nil
 	}
 	consent := LazySoftCrowdConsent{TextVersion: state.Consent.Version, ConsentedAt: state.Consent.ConsentedAt, Locale: state.Consent.Locale}
@@ -271,7 +379,7 @@ func runCrowdTelemetryReport(ctx context.Context) error {
 		// 同意记录不是当前文本版本（没有记录，或文本升版后未重新确认）：旧同意
 		// 不能消费新文本时代的观测——不上报、水位不动，等用户重新确认。这与
 		// 全局云服务的 stale-consent 门同形：确认到当前版本后自动恢复。
-		TaskLogf("crowd-telemetry-report", "report", "隐私授权记录不是当前文本版本，暂不上报：请重新确认授权")
+		TaskLogf(CloudAgentTaskID, "crowd-report", "隐私授权记录不是当前文本版本，暂不上报：请重新确认授权")
 		return nil
 	}
 	summary, err := client.ReportCrowdConsented(ctx, crowdReporterHash(entitlement.Fingerprint()), items, consent)
@@ -285,7 +393,7 @@ func runCrowdTelemetryReport(ctx context.Context) error {
 		maxID, time.Now().UTC().Format(crsTimeLayout), summary.Accepted, summary.Skipped, summary.Region); err != nil {
 		return err
 	}
-	TaskLogf("crowd-telemetry-report", "report", "已上报 %d 组拦截观测（云端接收 %d，跳过 %d）", len(items), summary.Accepted, summary.Skipped)
+	TaskLogf(CloudAgentTaskID, "crowd-report", "已上报 %d 组拦截观测（云端接收 %d，跳过 %d）", len(items), summary.Accepted, summary.Skipped)
 	return nil
 }
 

@@ -638,8 +638,9 @@ func (h *Handlers) retryCertJobByID(c *gin.Context, id int) {
 		return
 	}
 	// 手动重试入队成功=有在途证书工作——唤醒 cert-waiting-ca
-	// （默认调度关闭，waiting_ca 冷却重排/滞留重入队的唯一属主；此前重试
-	// 绕过单点唤醒，任务滞留至 cert-scan 周期至多 6h）。
+	// （该补扫并入证书签发泵后是 waiting_ca 冷却重排/滞留重入队的唯一属主；
+	// 此前重试绕过单点唤醒，任务只能等证书扫描周期兜底——当时 6h，
+	// 现为到期检查 expiry-check 每小时一轮）。
 	// 入队成功即真实工作，唤醒入口不重查活跃态（队列可能已快速失败）。
 	services.WakeCertWaitingCAForEnqueuedJob()
 	auditParts := []services.AuditPart{services.AuditJobPart(id), services.AuditRulePart(ruleID), services.AuditRawPart(domain), services.AuditTextPart("audit.previousState", status)}

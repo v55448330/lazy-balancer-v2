@@ -285,5 +285,7 @@ func TestStartupTimezoneShapes(t *testing.T) {
 }
 
 // 关停链的 warmer 等待缝（WaitThreatRollupWarmer）已随 warmer 归口退役：
-// threat-rollup-warmer daemon 的停止与在途排空由引擎排空段统一承担
-// （RunTicker 同步执行契约——Run 返回即无在途轮）。
+// rollup 预热现为 security-events-ingestion 采集循环的子步骤（原独立
+// threat-rollup-warmer daemon 已并入，2026-12-23 用户裁定任务聚合）——采集
+// daemon 的停止与在途排空由引擎排空段统一承担；在途预热轮异步自行收尾
+// （引擎停止不再开新轮，卡住的轮由子步骤 watchdog 留痕）。

@@ -140,7 +140,7 @@ func TestCertTicks_skippedRenewalScanIsVisibleAndManualPollStillRuns(t *testing.
 			t.Fatalf("round %d err=%v, want ErrTaskSkipped", round, err)
 		}
 	}
-	data, err := os.ReadFile(taskengine.TaskLogPath("cert-scan"))
+	data, err := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if err != nil {
 		t.Fatalf("read task log: %v", err)
 	}
@@ -152,8 +152,8 @@ func TestCertTicks_skippedRenewalScanIsVisibleAndManualPollStillRuns(t *testing.
 	if err := CertManualCheckOnce(context.Background()); err != nil {
 		t.Fatalf("manual check without service: %v", err)
 	}
-	if data, err := os.ReadFile(taskengine.TaskLogPath("cert-manual-poll")); err == nil && strings.Contains(string(data), "证书服务未运行") {
-		t.Fatalf("cert-manual-poll 不得再以服务缺失为由跳过: %q", string(data))
+	if data, err := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID)); err == nil && strings.Contains(string(data), "证书服务未运行") {
+		t.Fatalf("expiry-check 巡检步不得以服务缺失为由跳过: %q", string(data))
 	}
 }
 
@@ -207,7 +207,7 @@ func TestCertReconcileOnce_propagates_read_failure(t *testing.T) {
 		t.Fatal("CertReconcileOnce err=nil, want 对账读故障上抛（fail-visible）")
 	}
 	// Then 2：失败轮摘要不得写「完成」
-	data, readErr := os.ReadFile(taskengine.TaskLogPath("cert-scan"))
+	data, readErr := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if readErr != nil {
 		t.Fatalf("read task log: %v", readErr)
 	}
@@ -246,7 +246,7 @@ func TestCertReconcileOnce_failureSummaryIncludesBackfillCount(t *testing.T) {
 	if err == nil {
 		t.Fatal("CertReconcileOnce err=nil, want 对账读故障上抛")
 	}
-	data, readErr := os.ReadFile(taskengine.TaskLogPath("cert-scan"))
+	data, readErr := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if readErr != nil {
 		t.Fatalf("read task log: %v", readErr)
 	}
@@ -263,7 +263,7 @@ func TestCertReconcileOnce_healthy_round_reports_completion(t *testing.T) {
 	if err := CertReconcileOnce(context.Background()); err != nil {
 		t.Fatalf("CertReconcileOnce err=%v, want nil", err)
 	}
-	data, err := os.ReadFile(taskengine.TaskLogPath("cert-scan"))
+	data, err := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if err != nil {
 		t.Fatalf("read task log: %v", err)
 	}
@@ -290,7 +290,7 @@ func TestCertRenewalScanOnce_propagates_scan_failure(t *testing.T) {
 	if err == nil {
 		t.Fatal("CertRenewalScanOnce err=nil, want 扫描读故障上抛（fail-visible）")
 	}
-	if data, readErr := os.ReadFile(taskengine.TaskLogPath("cert-scan")); readErr == nil && strings.Contains(string(data), "扫描完成") {
+	if data, readErr := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID)); readErr == nil && strings.Contains(string(data), "扫描完成") {
 		t.Fatalf("失败轮摘要谎报完成: %q", string(data))
 	}
 }
@@ -304,7 +304,7 @@ func TestCertRenewalScanOnce_service_missing_landsSkipped(t *testing.T) {
 	if !errors.Is(err, taskengine.ErrTaskSkipped) {
 		t.Fatalf("err=%v, want ErrTaskSkipped（服务未运行=跳过，不是成功）", err)
 	}
-	data, readErr := os.ReadFile(taskengine.TaskLogPath("cert-scan"))
+	data, readErr := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if readErr != nil {
 		t.Fatalf("read task log: %v", readErr)
 	}
@@ -325,8 +325,8 @@ func TestTaskEngineWire_certTasksPropagateRunFailures(t *testing.T) {
 	}
 
 	// Then：合并任务的 Run 必须把任一步失败上抛（不得因另一步成功而记 success）
-	if err := te.Trigger("cert-scan", "manual", ""); err == nil {
-		t.Fatal("cert-scan Run 未上抛续期扫描/状态对账读失败（任务监控会显示 success）")
+	if err := te.Trigger(expiryCheckTaskID, "manual", ""); err == nil {
+		t.Fatal("expiry-check 轮 Run 未上抛续期扫描/状态对账读失败（任务监控会显示 success）")
 	}
 	// 30s 补扫承担 waiting_ca 冷却重排 / 滞留 queued 重入队 / 断链部署重试的
 	// 唯一属主（并入 cert-issuance 泵节拍后无独立 task_runs 行——用户裁定接受；
@@ -384,7 +384,7 @@ func TestCertWaitingCATickOnce_propagates_scan_read_failures(t *testing.T) {
 
 // 手动证书到期巡检读失败必须上抛（此前仅应用日志 Logf+return，
 // Run 恒 nil，task_runs 落 success——任务监控呈现假健康）。对齐
-// cert-scan 的续期扫描/状态对账两步同族口径。
+// expiry-check 轮内续期扫描/状态对账两步同族口径。
 func TestCertManualCheckOnce_propagates_query_failure(t *testing.T) {
 	useCertSweepTickTestEnv(t)
 	resetCertificateServiceForTest(t)
@@ -402,7 +402,7 @@ func TestCertManualCheckOnce_propagates_query_failure(t *testing.T) {
 		t.Fatal("CertManualCheckOnce err=nil, want 巡检读故障上抛（fail-visible）")
 	}
 	// Then 2：失败轮任务日志必须有失败行
-	data, readErr := os.ReadFile(taskengine.TaskLogPath("cert-manual-poll"))
+	data, readErr := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if readErr != nil {
 		t.Fatalf("read task log: %v", readErr)
 	}
@@ -426,7 +426,7 @@ func TestCertManualCheckOnce_honorsCanceledContext(t *testing.T) {
 	}
 }
 
-// 接线钉：cert-manual-poll 的 Run 必须上抛 Once 的失败——
+// 接线钉：expiry-check 轮的 Run 必须上抛巡检 Once 的失败——
 // task_runs 终态与任务监控依赖该返回值（此前 Run 恒 return nil）。
 func TestTaskEngineWire_certManualPollPropagatesRunFailure(t *testing.T) {
 	te := newWireTestEngine(t)
@@ -439,8 +439,8 @@ func TestTaskEngineWire_certManualPollPropagatesRunFailure(t *testing.T) {
 	}
 
 	// Then
-	if err := te.Trigger("cert-manual-poll", "manual", ""); err == nil {
-		t.Fatal("cert-manual-poll Run 未上抛巡检读失败（任务监控会显示 success）")
+	if err := te.Trigger(expiryCheckTaskID, "manual", ""); err == nil {
+		t.Fatal("expiry-check 轮 Run 未上抛巡检读失败（任务监控会显示 success）")
 	}
 }
 
@@ -555,7 +555,7 @@ func TestCertManualCheckOnce_runsWithoutCertificateService(t *testing.T) {
 	}
 
 	// Then：巡检真实执行并落摘要（1 张临期）
-	data, err := os.ReadFile(taskengine.TaskLogPath("cert-manual-poll"))
+	data, err := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if err != nil {
 		t.Fatalf("read task log: %v", err)
 	}

@@ -39,7 +39,7 @@ func readTaskLog(t *testing.T, taskID string) string {
 
 // Given 空库（无临期证书、无过期审计、配置一致无从判定——cert 域最简可测形）。
 // When 证书扫描任务体写入摘要行。
-// Then tasks/cert-scan.log 含「无临期证书」业务结论行。
+// Then tasks/expiry-check.log 含「无临期证书」业务结论行。
 func TestTaskLogf_CertRenewalScanNoExpiringSummary(t *testing.T) {
 	newTaskLogDir(t)
 	setupIsolatedDB(t)
@@ -47,9 +47,9 @@ func TestTaskLogf_CertRenewalScanNoExpiringSummary(t *testing.T) {
 	// 有 jobs 的循环内消费——空路径不依赖队列）
 	s := &CertificateService{}
 	s.renewExpiringCertificates(context.Background())
-	log := readTaskLog(t, "cert-scan")
+	log := readTaskLog(t, expiryCheckTaskID)
 	if !strings.Contains(log, "无临期证书") {
-		t.Fatalf("cert-scan 摘要行缺失: %q", log)
+		t.Fatalf("expiry-check 摘要行缺失: %q", log)
 	}
 }
 
@@ -105,7 +105,7 @@ func TestTaskLogf_WatchdogSummaryShape(t *testing.T) {
 	}
 }
 
-// 收敛（2026-10-03 裁定）：cert-manual-poll 全正常轮（无过期无临期）零任务
+// 收敛（2026-10-03 裁定）：手动证书巡检全正常轮（无过期无临期）零任务
 // 日志行；仅异常轮（过期或临期>0）记一行带计数的业务结论行。
 func TestTaskLogf_CertManualPoll_exceptionRoundsOnly(t *testing.T) {
 	_, database := newClusterTestService(t)
@@ -122,7 +122,7 @@ func TestTaskLogf_CertManualPoll_exceptionRoundsOnly(t *testing.T) {
 
 	// When：全正常轮。Then：零任务日志行（原「共 N 张，无过期无临期」行删除）。
 	CertManualCheckOnce(context.Background())
-	if data, err := os.ReadFile(taskengine.TaskLogPath("cert-manual-poll")); err == nil && strings.Contains(string(data), "手动证书到期检查") {
+	if data, err := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID)); err == nil && strings.Contains(string(data), "手动证书到期检查") {
 		t.Fatalf("全正常轮不得写任务日志行: %q", string(data))
 	}
 
@@ -134,7 +134,7 @@ func TestTaskLogf_CertManualPoll_exceptionRoundsOnly(t *testing.T) {
 
 	// When：异常轮。Then：恰一行带计数结论。
 	CertManualCheckOnce(context.Background())
-	logStr := readTaskLog(t, "cert-manual-poll")
+	logStr := readTaskLog(t, expiryCheckTaskID)
 	if got := strings.Count(logStr, "手动证书到期检查"); got != 1 {
 		t.Fatalf("异常轮结论行=%d, want 1: %q", got, logStr)
 	}
@@ -164,7 +164,7 @@ func TestTaskLogf_CertManualPoll_parseFailureCountedInSummary(t *testing.T) {
 	}
 
 	// Then：恰一行结论，含解析失败计数
-	logStr := readTaskLog(t, "cert-manual-poll")
+	logStr := readTaskLog(t, expiryCheckTaskID)
 	if got := strings.Count(logStr, "手动证书到期检查"); got != 1 {
 		t.Fatalf("解析失败轮结论行=%d, want 1: %q", got, logStr)
 	}
@@ -178,41 +178,36 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	SecurityLibraryUpdateTaskID: taskengine.KindScheduled,
 	"auto-backup":               taskengine.KindScheduled,
 	"maintenance-retention":     taskengine.KindPeriodic,
-	"cert-scan":                 taskengine.KindPeriodic,
-	"cert-manual-poll":          taskengine.KindPeriodic,
+	expiryCheckTaskID:           taskengine.KindPeriodic,
 	"autoban":                   taskengine.KindPeriodic,
 	// 云端任务族（专业版）：纳管代理常驻 + 定时族（托管内容更新，与其它规则库
-	// 同一星期 + 时间排程）+ 循环族
-	"cloud-agent":            taskengine.KindDaemon,
-	"rule-pack-update":       taskengine.KindScheduled,
-	"crowd-telemetry-report": taskengine.KindPeriodic,
-	"rule-stats-report":      taskengine.KindPeriodic,
-	"cloud-backup":           taskengine.KindScheduled,
-	"license-expiry-check":   taskengine.KindPeriodic,
-	// 运行期常驻族归口（引擎外调度器 → 注册任务）
+	// 同一星期 + 时间排程）；规则命中统计与众包情报上报已并入 cloud-agent 子步骤、
+	// 授权到期检查已并入 expiry-check——2026-12-23/24 用户裁定任务聚合
+	"cloud-agent":      taskengine.KindDaemon,
+	"rule-pack-update": taskengine.KindScheduled,
+	"cloud-backup":     taskengine.KindScheduled,
+	// 运行期常驻族归口（引擎外调度器 → 注册任务；rollup 预热已并入
+	// security-events-ingestion 的循环子步骤）
 	"metrics-collector":         taskengine.KindDaemon,
-	"threat-rollup-warmer":      taskengine.KindDaemon,
-	"caddy-restart-watcher":     taskengine.KindDaemon,
-	SurfaceSweepTaskID:          taskengine.KindDaemon,
 	"runtime-config-refresh":    taskengine.KindDaemon,
 	"security-events-ingestion": taskengine.KindDaemon, "cert-issuance": taskengine.KindDaemon,
 	"cluster-sync":        taskengine.KindDaemon,
 	"startup:config-load": taskengine.KindOneshot,
 	AppUpgradeTaskID:      taskengine.KindOneshot,
-	// 通知中心（2026-11-18）：投递常驻/日报定时/QQ+飞书长连出站
+	// 通知中心（2026-11-18）：投递常驻/日报定时/QQ+飞书长连出站；节点统计上报
+	// 已并入 cluster-sync 从节点循环（2026-12-23 用户裁定任务聚合）
 	"notification-delivery":     taskengine.KindDaemon,
 	"qq-bot-connection":         taskengine.KindDaemon,
 	"feishu-bot-connection":     taskengine.KindDaemon,
 	"notification-daily-report": taskengine.KindScheduled,
-	// 集群集中汇聚（2026-11-22）：从节点每日 00:05 上报本节点昨日统计块
-	"notification-node-stats-report": taskengine.KindScheduled,
-	"notification-apikey-expiry":     taskengine.KindPeriodic,
 }
 
 // Given v2.0 四类型标准全量注册。
 // When DescribeAll。
-// Then Kind 映射：定时 6、循环 8、常驻 12、触发 2（CA 等待补扫并入 cert-issuance 泵后，
-// 证书域的补扫不再有独立 Periodic 任务）。
+// Then Kind 映射：定时 5、循环 4、常驻 11、触发 2（CA 等待补扫并入 cert-issuance 泵后，
+// 证书域的补扫不再有独立 Periodic 任务；规则命中统计/rollup 预热/节点统计上报
+// 三处并入宿主子步骤，cert-scan/cert-manual-poll/notification-apikey-expiry/
+// license-expiry-check 四个到期检查合并为 expiry-check，均随注册表退役）。
 func TestTaskEngineWire_KindMapping(t *testing.T) {
 	te := newWireTestEngine(t)
 	got := map[string]taskengine.TaskMeta{}

@@ -3935,7 +3935,9 @@ func securityEventsPollOnce(ctx context.Context) (int, error) {
 
 // runIngestionLoop 常驻自管理摄取循环（v2.0 Daemon 标准）：2s 节拍尾读 +
 // 轮转跟随，阻塞直到 ctx 取消。引擎 StartLoop 时启动一次（Run=本函数），
-// StopLoop 时 ctx 取消返回。
+// StopLoop 时 ctx 取消返回。节拍体顺带驱动威胁大屏 rollup 预热子步骤
+// （threatRollupWarmerStep——原 threat-rollup-warmer daemon 的 60s 节拍，
+// 2026-12-23 并入；异步收尾，慢轮不饿死摄取，daemon 停止即不再开新轮）。
 func runIngestionLoop(ctx context.Context) error {
 	//scope-exempt: daemon-run-body-loop —— §0.2 形态② daemon Run 体自管理阻塞循环（2s 尾读+轮转跟随，ctx 取消即退）
 	ticker := time.NewTicker(securityEventsPollInterval)
@@ -3964,6 +3966,11 @@ func runIngestionLoop(ctx context.Context) error {
 			return nil
 		case <-ticker.C:
 			ingested, rotErr := securityEventsPollOnce(ctx)
+			// 威胁大屏 rollup 预热子步骤（原 threat-rollup-warmer daemon 并入，
+			// 2026-12-23 用户裁定任务聚合）：墙钟 60s 门控 + 异步收尾——慢轮/卡轮
+			// 不阻塞 2s 摄取节拍；采集 daemon 停止即不再开新轮（实现见
+			// taskengine_wire_runtime.go，工作体仍由 main 经 SetThreatRollupWarmerRound 注入）。
+			threatRollupWarmerStep(ctx)
 			if ingested > 0 {
 				TaskLogf("security-events-ingestion", "ingest", "摄取 %d 条安全事件", ingested)
 			}

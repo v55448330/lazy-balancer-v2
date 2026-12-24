@@ -25,8 +25,9 @@ func TestThreatRollup_wideWindowBackfillsUnderWarmer(t *testing.T) {
 	// 30h 前的事件：在 24h 常态窗口之外、7d 窗口之内。
 	seedThreatScreenEvent(t, utcStringAgo(30*time.Hour), "93.184.216.7", "942100", "SQL Injection", "blocked")
 
-	// warmer 单轮工作体同步执行（节拍归 threat-rollup-warmer daemon）：
-	// 入口置位已接管标志，请求路径按持久 coverage 续做。
+	// warmer 单轮工作体同步执行（节拍归 security-events-ingestion 的预热子步骤
+	// ——原 threat-rollup-warmer daemon 已并入采集循环）：入口置位已接管标志，
+	// 请求路径按持久 coverage 续做。
 	if err := RunThreatRollupWarmerRound(); err != nil {
 		t.Fatalf("warmer round: %v", err)
 	}

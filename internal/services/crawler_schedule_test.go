@@ -160,17 +160,16 @@ func TestInitTaskEngine_nonExemptTasksLoopOn(t *testing.T) {
 	t.Cleanup(func() { entitlement.SetProvider(nil) })
 	te := newWireTestEngine(t)
 	// 付费内容/更新任务在社区版默认真实停调；获权后由同一默认装配开启。
-	// license-expiry-check 是强制失权收敛安全任务，Community 也必须 loop_on=true。
-	entitlementDriven := map[string]bool{
-		RuleStatsReportTaskID: true,
-	}
-	mandatorySafety := map[string]bool{LicenseExpiryCheckTaskID: true}
+	// expiry-check（授权到期检查并入）是强制失权收敛安全任务，Community 也必须 loop_on=true。
+	// 规则命中统计已并入 cloud-agent 子步骤（2026-12-23 用户裁定任务聚合），
+	// 社区版下子步骤由授权门静默跳过，无独立调度面可断言。
+	entitlementDriven := map[string]bool{}
+	mandatorySafety := map[string]bool{expiryCheckTaskID: true}
 	// cloud-agent 还必须有本节点 opt-in、凭据与专业装配，不能只凭授权默认常驻。
 	optInDriven := map[string]bool{CloudAgentTaskID: true, RulePackUpdateTaskID: true}
-	// notification-node-stats-report 不在豁免内：RoleSlaveOnly 只由引擎角色门
-	// 在执行面拦停主节点，不能用 loopEnabled 代替角色门。
-	// crowd-telemetry-report/cloud-backup 是业务驱动任务，只看各自的业务开关。
-	exempt := map[string]bool{"autoban": true, "auto-backup": true, CrowdTelemetryTaskID: true, CloudBackupTaskID: true}
+	// cloud-backup 是业务驱动任务，只看自己的业务开关（众包情报上报已并入 cloud-agent 子步骤，
+	// 由子步骤资格门按节拍判定）。
+	exempt := map[string]bool{"autoban": true, "auto-backup": true, CloudBackupTaskID: true}
 	assertLoops := func(entitled bool) {
 		t.Helper()
 		for _, meta := range te.DescribeAll() {

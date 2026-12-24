@@ -110,10 +110,6 @@
       <template #actions>
         <div class="tm-filter-group">
               <el-input v-model="taskSearch" size="small" clearable :prefix-icon="Search" :placeholder="t('app.settings.taskMonitor.table.searchPlaceholder')" class="tm-search-input" />
-              <el-select v-model="categoryFilter" size="small" clearable :placeholder="t('app.settings.taskMonitor.table.allCategories')" class="tm-category-filter" @change="page = 1">
-                <el-option :label="t('app.settings.taskMonitor.table.allCategories')" value="all" />
-                <el-option v-for="c in categoryOptions" :key="c" :label="categoryLabel(c)" :value="c" />
-              </el-select>
               <el-radio-group v-model="kindFilter" size="small">
                 <el-radio-button value="all">{{ t('app.settings.taskMonitor.triggerFamily.all') }}</el-radio-button>
                 <el-radio-button value="scheduled">{{ t('app.settings.taskMonitor.triggerFamily.scheduled') }}</el-radio-button>
@@ -123,13 +119,20 @@
               </el-radio-group>
             </div>
       </template>
-      <!-- DS-TB-28 按场景分组：分组行是表格 data 的成员，经 span-method 跨全部列渲染成一行；
-           数据行零改动（row-key / 操作列 / tooltip 全部沿用）。 -->
-      <el-table :data="pagedTasksWithGroups" v-loading="!loaded" size="default" :row-key="taskRowKey" :span-method="groupSpanMethod" class="ds-table tm-nowrap-table">
+      <!-- DS-TB-28 按场景分组：分类是页签（全部 + 各分类，带计数），表格 data 只含任务行。
+           分组行曾是 data 的成员并经 span-method 跨列——被跨列行其余列照样渲染，单元格里的
+           开关 / 标签 / 按钮溢出到表格右缘（页面横滚 + 点中即对无 id 的行开详情 → TypeError）。 -->
+      <el-tabs v-model="categoryFilter" class="tm-category-tabs">
+        <el-tab-pane v-for="tab in categoryTabs" :key="tab.key" :name="tab.key">
+          <template #label>
+            <span>{{ tab.key === 'all' ? t('app.settings.taskMonitor.table.allCategories') : categoryLabel(tab.key) }}<span class="tm-count tm-tab-count">{{ tab.count }}</span></span>
+          </template>
+        </el-tab-pane>
+      </el-tabs>
+      <el-table :data="pagedTasks" v-loading="!loaded" size="default" row-key="id" class="ds-table tm-nowrap-table">
         <el-table-column :label="t('app.settings.taskMonitor.col.task')" min-width="128" show-overflow-tooltip>
           <template #default="{ row }">
-            <div v-if="isGroupRow(row)" class="tm-group-row">{{ row.groupLabel }}</div>
-            <el-tooltip v-else :disabled="!row.description" placement="top" :offset="8" :show-after="200" :show-arrow="false" popper-class="tm-name-tip">
+            <el-tooltip :disabled="!row.description" placement="top" :offset="8" :show-after="200" :show-arrow="false" popper-class="tm-name-tip">
               <template #content>
                 <div class="tm-tip-title">{{ taskDisplayName(row as TaskInfo) }}</div>
                 <div v-if="row.cadence" class="tm-tip-cadence">{{ t('app.settings.taskMonitor.cadencePrefix') }}{{ cadenceText(row.cadence) }}</div>
@@ -139,12 +142,13 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.taskMonitor.col.category')" width="92">
+        <!-- DS-TB-30 标签列宽按语言取值：zh 设计宽 / en 加宽（英文标签更宽，定宽会顶到相邻列） -->
+        <el-table-column :label="t('app.settings.taskMonitor.col.category')" :width="isEn ? 128 : 92">
           <template #default="{ row }">
             <StatusTag :tone="taskCategoryTone(row.category)">{{ categoryLabel(row.category) }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.taskMonitor.col.kind')" width="92">
+        <el-table-column :label="t('app.settings.taskMonitor.col.kind')" :width="isEn ? 104 : 92">
           <template #default="{ row }">
             <StatusTag :tone="taskKindTone(row.kind)">{{ kindLabel(row.kind) }}</StatusTag>
           </template>
@@ -157,8 +161,13 @@
             <span class="tm-status" :data-status="row.status"><span class="tm-dot"></span>{{ statusLabel(row.status) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.settings.taskMonitor.col.schedule')" width="92">
+        <el-table-column :label="t('app.settings.taskMonitor.col.schedule')" :width="isEn ? 104 : 92">
           <template #default="{ row }">
+            <!-- DS-TB-29 强制安全任务：后端对关闭请求恒 409，开关看起来可点却必然失败——
+                 显示「必须运行」标签，不渲染开关。 -->
+            <el-tooltip v-if="row.mandatory_safety" :content="t('app.settings.taskMonitor.schedule.mandatoryTip')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+              <StatusTag tone="info">{{ t('app.settings.taskMonitor.schedule.mandatoryTag') }}</StatusTag>
+            </el-tooltip>
             <!-- v2.0 调度开关统一：定时/循环=停止/恢复调度、
                  常驻=启停自管理循环——绑定 loop_on 走 /toggle（后端按 Kind 路由）。
                  方案 A（2026-10-12）：开关只看 loop_on（TaskMeta.Enabled 字段已删除）——
@@ -166,7 +175,7 @@
                  状态列不再用 disabled 表达 -->
             <!-- 角色不适用（从节点上的 master-only 族）：调度开关在本节点
                  不可用——显性标注原因，避免把「永不投递」误读为开关故障 -->
-            <el-tooltip v-if="roleScopeOf(row as TaskInfo) !== 'any'" :content="roleScopeTip(row as TaskInfo)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+            <el-tooltip v-else-if="roleScopeOf(row as TaskInfo) !== 'any'" :content="roleScopeTip(row as TaskInfo)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <StatusTag tone="info">{{ roleScopeTag(row as TaskInfo) }}</StatusTag>
             </el-tooltip>
             <el-tooltip v-else-if="row.kind !== 'oneshot'" :content="scheduleStoppedTip(row as TaskInfo) || (isBusinessDrivenTask(row as TaskInfo) ? t('app.settings.taskMonitor.schedule.businessDriven') : t('app.settings.taskMonitor.schedule.toggle'))" placement="top" :offset="8" :show-after="200" :show-arrow="false">
@@ -212,7 +221,7 @@
             <span v-else class="tm-dim">—</span>
           </template>
         </el-table-column>
-        <el-table-column width="140">
+        <el-table-column :width="isEn ? 156 : 140">
           <template #header>
             <el-tooltip :show-after="200" :content="t('app.settings.taskMonitor.col.successFailTip')" placement="top" :show-arrow="false">
               <span>{{ t('app.settings.taskMonitor.col.successFail') }}</span>
@@ -302,7 +311,9 @@
           <!-- 业务摘要（业务事实位）：专业版任务族的版本/最近上报/最近备份/
                授权状态/最近统计在详情弹框展示——状态列词表=执行三态，业务串
                不进状态列（2026-10-22 通用任务视图裁定不变）。 -->
-          <el-descriptions-item v-if="detailBusinessText" :label="t('app.settings.taskMonitor.detail.businessSummary')">{{ detailBusinessText }}</el-descriptions-item>
+          <el-descriptions-item v-if="detailBusinessText" :label="t('app.settings.taskMonitor.detail.businessSummary')">
+            <div v-for="(line, index) in detailBusinessTexts" :key="index">{{ line }}</div>
+          </el-descriptions-item>
           <el-descriptions-item v-if="detailTask.kind === 'daemon'" :label="t('app.settings.taskMonitor.detail.startedAt')">{{ fmtTime(detailTask.started_at) || '—' }}</el-descriptions-item>
           <el-descriptions-item v-if="detailTask.last_run" :label="t('app.settings.taskMonitor.detail.startTime')">{{ fmtTime(detailTask.last_run.started_at) || '—' }}</el-descriptions-item>
           <el-descriptions-item v-if="detailTask.last_run" :label="t('app.settings.taskMonitor.detail.finishedAt')">{{ detailTask.status === 'running' ? t('app.settings.taskMonitor.status.inProgress') : fmtTime(detailTask.last_run.finished_at) || '—' }}</el-descriptions-item>
@@ -411,7 +422,7 @@ import { hasOwn } from '@/utils/hasOwn'
 import { statusColor } from '@/utils/chartTheme'
 import { axisChartBase, chartPalette, lineSeries, pieChartBase } from '@/utils/chartBase'
 import { businessTaskRecoveryTargetKey } from '@/utils/businessTaskRecovery'
-import { categoryOrder, groupTasksByCategory } from '@/utils/taskGrouping'
+import { categoryOrder, listTaskCategories } from '@/utils/taskGrouping'
 import { CERT_QUEUE_VISIBLE_JOBS, certQueueHasLive, certQueueIsBusy, certQueueMoreCount } from '@/utils/certQueue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
@@ -423,7 +434,11 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import { certQueueTone, loopTone, roleScopeTone, taskCategoryTone, taskKindTone, taskResultTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+
+// 列宽语言策略（zh 固定设计宽/en 加宽防断词，同操作日志表 isEn 口径）：分类 / 类型 /
+// 调度三列的标签在英文下更宽（Cloud services、Scheduled、Always on）。
+const isEn = computed(() => locale.value === 'en')
 
 
 interface TaskRunInfo { started_at: string; finished_at: string; duration_ms: number; trigger: string; operator?: string; result: string; message?: string; message_key?: string; message_params?: string[] }
@@ -440,11 +455,17 @@ interface TaskInfo {
   role_applicable?: boolean // 本节点角色是否允许该任务运行（false=仅另一角色节点运行；方向由本节点角色补全——utils/taskRole）
   retry_cooldown_seconds?: number | null // 证书行剩余重试冷却（秒，0=可运行；null=永久不可重试；其它行为 0）
   cert_job_ca_cooldown_active?: boolean // 后端判定：行处于 CA 退避窗口（区别于仅通用冷却——后者触发放行）
-  business_detail?: TaskBusinessDetail // 业务摘要（详情弹框业务摘要项；空=当前无业务事实）
+  mandatory_safety?: boolean // 强制安全任务（授权到期收敛）：不可停止，调度列显示标签而非开关
+  business_detail?: TaskBusinessDetail // 业务摘要（详情弹框业务摘要项；空=当前无业务事实；extra=并入子步骤的次要摘要）
 }
 // 业务摘要（业务事实位——状态列只承载执行三态）：后端只下发稳定键 + 参数，
 // 文案在本组件词条（zh/en 成对）；键=后端稳定码后缀（app.settings.taskMonitor.business.<后缀>）。
-interface TaskBusinessDetail { key: string; args?: Record<string, string> }
+interface TaskBusinessDetail {
+  key: string
+  args?: Record<string, string>
+  // 宿主行携带的并入子步骤次要摘要（如 cloud-agent 行上的众包上报进度）：按序逐行渲染。
+  extra?: TaskBusinessDetail[]
+}
 interface RunRecord {
   id: number; task_id: string; family: string; trigger: string; operator?: string; status: string
   started_at: string; finished_at: string; duration_ms: number
@@ -817,22 +838,24 @@ const fail24h = computed(() => tasks.value.reduce((s, t) => s + (isCertJobRow(t.
 
 // ===== 筛选 + 分页 =====
 const kindFilter = ref('all')
-// 分类筛选原为 el-table 列级 filter（作用在 pagedTasks 切片上=
-// 只过滤当前页），现提升到 filteredTasks 参与计数/分页。
+// 分类筛选由分类页签承载（v-model），参与计数/分页。
 const categoryFilter = ref('all')
 // 关键字搜索（2026-11-26 用户批准）：匹配任务显示名/任务标识/描述，纯客户端过滤。
 const taskSearch = ref('')
-const categoryOptions = computed(() => [...new Set(tasks.value.map(t => t.category))].sort())
-const filteredTasks = computed(() => {
+// 类型 / 关键词筛选（不含分类）——分类页签的计数口径。
+const categoryCountBase = computed(() => {
   const kw = taskSearch.value.trim().toLowerCase()
-  const list = tasks.value
+  return tasks.value
     .filter(t => kindFilter.value === 'all' || t.kind === kindFilter.value)
-    .filter(t => categoryFilter.value === 'all' || !categoryFilter.value || t.category === categoryFilter.value)
     .filter(t => !kw
       || t.id.toLowerCase().includes(kw)
       || taskDisplayName(t).toLowerCase().includes(kw)
       || (taskDesc(t) || '').toLowerCase().includes(kw))
-  // 默认按分类排序（安全防护→证书→备份→集群→系统），类内稳定
+})
+const filteredTasks = computed(() => {
+  const list = categoryCountBase.value
+    .filter(t => categoryFilter.value === 'all' || !categoryFilter.value || t.category === categoryFilter.value)
+  // 默认按分类排序（categoryOrder 单源），类内稳定
   return [...list].sort((a, b) =>
     (hasOwn(categoryOrder, a.category) ? categoryOrder[a.category] : 9)
     - (hasOwn(categoryOrder, b.category) ? categoryOrder[b.category] : 9))
@@ -844,33 +867,10 @@ const pageSize = ref(20)
 // 变化复位。
 const { pagedItems: pagedTasks } = useClampedPagination(filteredTasks, page, pageSize)
 
-// ===== 按场景分组（DS-TB-28）=====
-// 分组行是 data 的成员：带 group 字段与稳定的 group:<分类> 行键；数据行原样。
-interface GroupRow { group: string; groupLabel: string }
-type TaskTableRow = TaskInfo | GroupRow
-const isGroupRow = (row: unknown): row is GroupRow => typeof row === 'object' && row !== null && 'group' in row
-const taskRowKey = (row: TaskTableRow): string => (isGroupRow(row) ? `group:${row.group}` : String((row as TaskInfo).id))
-// 分组行跨全部列；数据行不跨（返回 undefined = 默认 1×1）。
-const groupSpanMethod = ({ row }: { row: TaskTableRow }): { rowspan: number; colspan: number } | undefined =>
-  isGroupRow(row) ? { rowspan: 1, colspan: 9 } : undefined
-// 分组行文案：分类名（沿用 categories 词条）+ 筛选后该分类的数据行总数（不是本页条数）。
-const groupRowLabel = (category: string, rows: readonly unknown[]): string =>
-  t('app.settings.taskMonitor.groupRow', { category: categoryLabel(category), count: rows.length })
-// 页内每个分类的首条数据行前插一条分组行；分页只数数据行（分组行不占名额）。
-const groupedTasks = computed(() => groupTasksByCategory(filteredTasks.value))
-const pagedTasksWithGroups = computed<TaskTableRow[]>(() => {
-  const rowsOf = new Map(groupedTasks.value.map((g) => [g.category, g.rows]))
-  const out: TaskTableRow[] = []
-  const seen = new Set<string>()
-  for (const task of pagedTasks.value) {
-    if (!seen.has(task.category)) {
-      seen.add(task.category)
-      out.push({ group: task.category, groupLabel: groupRowLabel(task.category, rowsOf.get(task.category) ?? []) })
-    }
-    out.push(task)
-  }
-  return out
-})
+// ===== 分类页签（DS-TB-28）=====
+// 页签集合取自全部任务行里出现过的分类（顺序 categoryOrder 单源）；计数取类型 / 关键词
+// 筛选后、分类筛选前的行——筛空的分类页签仍在（计数 0），否则选中的页签会凭空消失。
+const categoryTabs = computed(() => listTaskCategories(tasks.value, categoryCountBase.value))
 // 筛选条件变化回第 1 页（避免高页码 + 收窄结果落在空页）
 watch([kindFilter, categoryFilter, taskSearch], () => { page.value = 1 })
 
@@ -1031,8 +1031,12 @@ const detailTask = computed<TaskInfo | null>(() => {
   return tasks.value.find(t => t.id === id) ?? detailSeed.value
 })
 const history = ref<RunRecord[]>([])
-// 详情弹框业务摘要文本（业务事实位，键化渲染；无摘要/未知码=空串不渲染条目）。
-const detailBusinessText = computed(() => businessDetailText(detailTask.value?.business_detail))
+// 详情弹框业务摘要文本（业务事实位，键化渲染；无摘要/未知码=空串不渲染条目）。主摘要之后
+// 按序渲染宿主行携带的次要摘要（并入子步骤的业务事实，如 cloud-agent 行上的众包上报进度）。
+const detailBusinessTexts = computed(() =>
+  [detailTask.value?.business_detail, ...(detailTask.value?.business_detail?.extra ?? [])].map(businessDetailText).filter(Boolean),
+)
+const detailBusinessText = computed(() => detailBusinessTexts.value.join('\n'))
 const detailIcon = computed(() => (detailTask.value?.category === '证书' ? Lock : detailTask.value?.category === '备份' ? Box : Monitor))
 const detailTone = computed((): 'primary' | 'success' | 'warning' | 'danger' | undefined => {
   const st = detailTask.value?.status
@@ -1171,9 +1175,9 @@ const scheduleStoppedTip = (row: TaskInfo) => {
     : t('app.settings.taskMonitor.stopTip.businessDrivenGeneric', { head })
 }
 
-// 分类显示名映射(后端 category 为 zh 码;徽标/下拉经此翻译)
+// 分类显示名映射(后端 category 为 zh 码;分类页签与徽标经此翻译)
 const categoryLabel = (c: string): string => {
-  const keys: Record<string, string> = { '安全防护': 'security', '证书': 'certs', '备份': 'backup', '集群': 'cluster', '系统': 'system', '通知': 'notifications' }
+  const keys: Record<string, string> = { '安全防护': 'security', '证书': 'certs', '备份': 'backup', '云服务': 'cloud', '集群': 'cluster', '系统': 'system', '通知': 'notifications' }
   return hasOwn(keys, c) ? t(`app.settings.taskMonitor.categories.${keys[c]}`) : c
 }
 
@@ -1211,7 +1215,6 @@ const fmtDuration = (ms?: number) => {
 </script>
 
 <style scoped>
-.tm-category-filter { width: 150px; }
 .tm-filter-group { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 .tm-search-input { width: 220px; }
 /* 卡片/横幅标题图标 16px——不得写裸 .title-icon（会压小全局 20px 页头图标，
@@ -1249,8 +1252,11 @@ const fmtDuration = (ms?: number) => {
 :deep(.tm-nowrap-table .tm-op-cell .el-button) { margin-left: 0; }
 .tm-op-trigger { display: inline-flex; align-items: center; }
 .tm-task-name { font-weight: 500; }
-/* DS-TB-28 分组行：只走令牌，不画底色 / 图标 / 折叠 */
-.tm-group-row { font-weight: 500; color: var(--el-text-color-regular); padding: var(--cell-pad-y) 0; }
+/* DS-TB-28 分类页签：页签只做导航（任务表在页签下方），空内容区不占高度；
+   页签栏下边距取间距令牌。 */
+.tm-category-tabs :deep(.el-tabs__content) { display: none; }
+.tm-category-tabs :deep(.el-tabs__header) { margin-bottom: var(--sp-16); }
+.tm-tab-count { margin-left: var(--sp-8); }
 .tm-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
 .tm-dot { width: 8px; height: 8px; border-radius: 0; background: var(--tm-c, var(--text-muted)); box-shadow: 0 0 6px var(--tm-c, transparent); }
 .tm-status[data-status="running"] { --tm-c: var(--primary); }

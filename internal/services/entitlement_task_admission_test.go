@@ -26,7 +26,6 @@ func TestEntitlementTasks_manualTriggerWithoutEntitlementSkipsBeforeCloud(t *tes
 
 	for _, id := range []string{
 		RulePackUpdateTaskID,
-		RuleStatsReportTaskID,
 	} {
 		t.Run(id, func(t *testing.T) {
 			before := cloud.requests()
@@ -83,7 +82,6 @@ func TestCheckTaskEntitlement_requiresEachDriversSpecificFeature(t *testing.T) {
 		secondFeature string
 	}{
 		{id: RulePackUpdateTaskID, feature: entitlement.FeatureCommercialWAF, secondFeature: entitlement.FeatureCommercialIP},
-		{id: RuleStatsReportTaskID, feature: entitlement.FeatureCommercialWAF},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			entitlement.SetProvider(&featureDeniedEntitlementProvider{Provider: base, denied: tc.feature, deniedSecond: tc.secondFeature})
@@ -105,11 +103,11 @@ func TestCheckTaskEntitlement_requiresEachDriversSpecificFeature(t *testing.T) {
 	// 到期检查是免费 housekeeping：有效 Pro 与已经失权的 Community 都必须放行，
 	// 否则已失权状态会在准入层短路，永远到不了清理/重载工作体。
 	entitlement.SetProvider(&featureDeniedEntitlementProvider{Provider: base, denied: entitlement.FeatureCommercialWAF})
-	if err := CheckTaskEntitlement(LicenseExpiryCheckTaskID); err != nil {
+	if err := CheckTaskEntitlement(expiryCheckTaskID); err != nil {
 		t.Fatalf("有效 Pro 的授权到期检查应放行: %v", err)
 	}
 	entitlement.SetProvider(nil)
-	if err := CheckTaskEntitlement(LicenseExpiryCheckTaskID); err != nil {
+	if err := CheckTaskEntitlement(expiryCheckTaskID); err != nil {
 		t.Fatalf("Community 的失权清理也必须放行: %v", err)
 	}
 }

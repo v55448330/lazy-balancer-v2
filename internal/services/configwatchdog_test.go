@@ -740,8 +740,11 @@ func TestConfigWatchdog_uncheckedRoundIsReported(t *testing.T) {
 	t.Cleanup(func() { watchdogAdminURLValue = oldURL })
 	watchdogAdminURLValue = "http://127.0.0.1:1"
 
-	// When：合并任务的一个「漂移检查拍」（偶数拍）——Caddy 不可达 → 本轮无法判定
-	err := runtimePatrolTick(context.Background(), 2)
+	// When：合并任务的一个「漂移检查拍」（墙钟满 60s）——Caddy 不可达 → 本轮无法判定
+	clock := freezeRuntimePatrolClock(t)
+	runtimePatrolRearm()
+	clock.Advance(time.Minute)
+	err := runtimePatrolTick(context.Background())
 
 	// Then：这一拍返回错误（未判定不得伪装成成功）
 	if err == nil {
@@ -752,9 +755,9 @@ func TestConfigWatchdog_uncheckedRoundIsReported(t *testing.T) {
 	if !strings.Contains(logText, "配置检查未完成") {
 		t.Fatalf("任务日志缺少未判定摘要行:\n%s", logText)
 	}
-	// 奇数拍不做漂移检查：不请求 Caddy，直接成功。
-	if err := runtimePatrolTick(context.Background(), 1); err != nil {
-		t.Fatalf("奇数拍不跑漂移检查，不应返回错误: %v", err)
+	// 漂移检查未到期的节拍不请求 Caddy，直接成功。
+	if err := runtimePatrolTick(context.Background()); err != nil {
+		t.Fatalf("未到期的节拍不跑漂移检查，不应返回错误: %v", err)
 	}
 }
 
@@ -768,7 +771,10 @@ func TestConfigWatchdog_checkedRoundSucceeds(t *testing.T) {
 	t.Cleanup(func() { watchdogAdminURLValue = oldURL })
 	watchdogAdminURLValue = server.URL
 
-	if err := runtimePatrolTick(context.Background(), 2); err != nil {
+	clock := freezeRuntimePatrolClock(t)
+	runtimePatrolRearm()
+	clock.Advance(time.Minute)
+	if err := runtimePatrolTick(context.Background()); err != nil {
 		t.Fatalf("真实完成的一致轮必须成功: %v", err)
 	}
 }

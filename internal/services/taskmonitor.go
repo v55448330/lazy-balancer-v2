@@ -43,7 +43,7 @@ type TaskInfo struct {
 	Name           string          `json:"name"`
 	Description    string          `json:"description,omitempty"` // 任务作用说明（任务名 hover 提示）
 	Cadence        string          `json:"cadence,omitempty"`     // 运行节奏（如「每 6 小时」；非下次时间）
-	Category       string          `json:"category"`              // 安全防护/证书/备份/集群/系统
+	Category       string          `json:"category"`              // 安全防护/证书/备份/云服务/集群/系统/通知
 	Kind           taskengine.Kind `json:"kind"`
 	Status         TaskStatus      `json:"status"`
 	Cancellable    bool            `json:"cancellable"`          // 运行中可手动取消（仅下载类）
@@ -56,6 +56,11 @@ type TaskInfo struct {
 	// 角色值）。从节点上 master-only 族的 LoopOn/NextRunAt 仍是主节点语义的
 	// 值——视图据此标注「仅主节点运行」并解释调度开关不可用。
 	RoleApplicable bool `json:"role_applicable"`
+	// MandatorySafety 强制安全任务（IsMandatorySafetyTask 单源）：承担不可由
+	// 用户停用的安全收敛——关闭请求恒 409（system.taskMandatorySafety），调度列
+	// 渲染「必须运行」标签而非开关（形态见前端设计规范表格条款）。当前仅授权到期检查；其余行
+	// omitempty 不下发。
+	MandatorySafety bool `json:"mandatory_safety,omitempty"`
 	// ScheduleStoppedReason 引擎自行停止调度的来源标记（taskengine.
 	// ScheduleStopReason*），空=非引擎停调。业务驱动任务的调度开关在本页只读，
 	// 视图据此把「引擎停调」与「用户关闭业务开关」分开呈现并指向业务页恢复入口。
@@ -93,35 +98,27 @@ type TaskInfo struct {
 // Description 字段只作中文母本（任务日志、审计、通知消息），不作展示依据。
 // 注册新任务族必须在此登记（守卫：task_display_key_guard_test.go）。
 var taskDisplayKeys = map[string]string{
-	"maintenance-retention":          "task.retentionCleanup",
-	SecurityLibraryUpdateTaskID:      "task.libraryUpdate",
-	"cert-scan":                      "task.certScanReconcile",
-	"cert-manual-poll":               "task.manualCertSweep",
-	"security-events-ingestion":      "task.secEventCollect",
-	"cert-issuance":                  "task.certIssue",
-	"cluster-sync":                   "task.clusterSync",
-	"autoban":                        "task.autoban",
-	"auto-backup":                    "task.autoBackup",
-	AppUpgradeTaskID:                 "task.appUpgrade",
-	"startup:config-load":            "task.configLoad",
-	"metrics-collector":              "task.metricsCollect",
-	"threat-rollup-warmer":           "task.rollupWarmup",
-	"caddy-restart-watcher":          "task.caddyWatch",
-	SurfaceSweepTaskID:               "task.surfaceSweep",
-	"runtime-config-refresh":         "task.runtimeConfigRefresh",
-	"notification-delivery":          "task.notificationDelivery",
-	"notification-daily-report":      "task.notificationDailyReport",
-	"notification-node-stats-report": "task.notificationNodeStatsReport",
-	"qq-bot-connection":              "task.qqBotConnection",
-	"feishu-bot-connection":          "task.feishuBotConnection",
-	"notification-apikey-expiry":     "task.apikeyExpiryWarning",
-	// 云端任务族（专业版）
-	"cloud-agent":            "task.cloudAgent",
-	"rule-pack-update":       "task.managedDefenseUpdate",
-	"crowd-telemetry-report": "task.crowdTelemetry",
-	"rule-stats-report":      "task.ruleStatsReport",
-	"cloud-backup":           "task.cloudBackup",
-	"license-expiry-check":   "task.licenseExpiryCheck",
+	"maintenance-retention":     "task.retentionCleanup",
+	SecurityLibraryUpdateTaskID: "task.libraryUpdate",
+	"expiry-check":              "task.expiryCheck",
+	"security-events-ingestion": "task.secEventCollect",
+	"cert-issuance":             "task.certIssue",
+	"cluster-sync":              "task.clusterSync",
+	"autoban":                   "task.autoban",
+	"auto-backup":               "task.autoBackup",
+	AppUpgradeTaskID:            "task.appUpgrade",
+	"startup:config-load":       "task.configLoad",
+	"metrics-collector":         "task.metricsCollect",
+	"runtime-config-refresh":    "task.runtimeConfigRefresh",
+	"notification-delivery":     "task.notificationDelivery",
+	"notification-daily-report": "task.notificationDailyReport",
+	"qq-bot-connection":         "task.qqBotConnection",
+	"feishu-bot-connection":     "task.feishuBotConnection",
+	// 云端任务族（专业版，三项同归「云服务」分类；授权到期检查已并入 expiry-check，
+	// 众包情报上报已并入 cloud-agent 子步骤）
+	"cloud-agent":      "task.cloudAgent",
+	"rule-pack-update": "task.managedDefenseUpdate",
+	"cloud-backup":     "task.cloudBackup",
 }
 
 // TaskBusinessDetail 任务行业务摘要（稳定键 + 参数；展示文案归前端词条）。
@@ -130,6 +127,8 @@ var taskDisplayKeys = map[string]string{
 type TaskBusinessDetail struct {
 	Key  string            `json:"key"`
 	Args map[string]string `json:"args,omitempty"`
+	// Extra 同一行上并入子步骤的次要业务摘要（随宿主行下发，按序渲染；空=无）。
+	Extra []TaskBusinessDetail `json:"extra,omitempty"`
 }
 
 // taskDisplayKey 返回任务族显示名稳定码；未登记返回空串（前端回落中文母本名）。
@@ -147,18 +146,12 @@ func proTaskBusinessDetail(taskID string) *TaskBusinessDetail {
 		if v := ManagedDefenseStatus().PolicyVersion; v != "" {
 			return &TaskBusinessDetail{Key: "business.rulePackVersion", Args: map[string]string{"version": v}}
 		}
-	case CrowdTelemetryTaskID:
-		state := CrowdTelemetryStatus()
-		if state.LastReportAt != "" {
-			return &TaskBusinessDetail{Key: "business.crowdTelemetryLastReport", Args: map[string]string{
-				"time": state.LastReportAt, "accepted": strconv.Itoa(state.LastAccepted)}}
-		}
 	case CloudBackupTaskID:
 		if state, err := CloudBackupRunState(); err == nil && state.LastRunAt != "" {
 			return &TaskBusinessDetail{Key: "business.cloudBackupLastRun", Args: map[string]string{
 				"time": state.LastRunAt, "result": state.LastResult}}
 		}
-	case LicenseExpiryCheckTaskID:
+	case expiryCheckTaskID:
 		// 业务摘要读取前完成时间型失权收敛（原借业务文本状态闭包携带的副作用，
 		// 移到明确的查询前置步骤）：周期检查被停时读取仍能收敛硬到期运行态。
 		reconcileLicenseRuntimeObservation()
@@ -180,17 +173,31 @@ func proTaskBusinessDetail(taskID string) *TaskBusinessDetail {
 			return &TaskBusinessDetail{Key: "business.licenseExpiresAt",
 				Args: map[string]string{"date": status.ExpiresAt.UTC().Format("2006-01-02")}}
 		}
-	case RuleStatsReportTaskID:
-		if db.MetricsDB == nil {
-			return nil
+	case CloudAgentTaskID:
+		// 规则命中统计（原 rule-stats-report，2026-12-23）与众包情报上报（原
+		// crowd-telemetry-report，2026-12-24）先后并入 cloud-agent 子步骤（用户裁定任务
+		// 聚合）：两条业务事实随宿主行下发——最近统计为主摘要，上次上报为次要摘要；
+		// 任一为空则不占位（汇总子步骤见 lazysoft_rulestats.go，上报子步骤见
+		// lazysoft_crowd.go）。
+		var crowd *TaskBusinessDetail
+		if state := CrowdTelemetryStatus(); state.LastReportAt != "" {
+			crowd = &TaskBusinessDetail{Key: "business.crowdTelemetryLastReport", Args: map[string]string{
+				"time": state.LastReportAt, "accepted": strconv.Itoa(state.LastAccepted)}}
 		}
-		var latest sql.NullString
-		var rules int
-		_ = db.MetricsDB.QueryRow(`SELECT MAX(day), COUNT(*) FROM lazysoft_rule_hit_stats`).Scan(&latest, &rules)
-		if latest.Valid && rules > 0 {
-			return &TaskBusinessDetail{Key: "business.ruleStatsLatest", Args: map[string]string{
-				"day": latest.String, "rules": strconv.Itoa(rules)}}
+		if db.MetricsDB != nil {
+			var latest sql.NullString
+			var rules int
+			_ = db.MetricsDB.QueryRow(`SELECT MAX(day), COUNT(*) FROM lazysoft_rule_hit_stats`).Scan(&latest, &rules)
+			if latest.Valid && rules > 0 {
+				stats := &TaskBusinessDetail{Key: "business.ruleStatsLatest", Args: map[string]string{
+					"day": latest.String, "rules": strconv.Itoa(rules)}}
+				if crowd != nil {
+					stats.Extra = []TaskBusinessDetail{*crowd}
+				}
+				return stats
+			}
 		}
+		return crowd
 	}
 	return nil
 }
@@ -486,6 +493,7 @@ func collectEngineFamilies(te *taskengine.Engine) []TaskInfo {
 			// 引擎角色门恒拒（且 ErrNotMaster 哨兵文案方向相反）、多记一条「触发失败」审计。
 			Controllable: m.Controllable, Cancellable: m.Cancelable, Triggerable: m.CanTrigger && m.RoleApplicable,
 			LoopOn: m.LoopOn, BusinessDriven: IsBusinessDrivenTask(m.ID),
+			MandatorySafety:       IsMandatorySafetyTask(m.ID),
 			RoleApplicable:        m.RoleApplicable,
 			ScheduleStoppedReason: m.ScheduleStoppedReason,
 			// 引擎族没有证书重试冷却概念：恒 0（现在即可运行），不得留 null。
@@ -636,7 +644,7 @@ func collectEngineFamilies(te *taskengine.Engine) []TaskInfo {
 			// RoleApplicable 门：从节点上 master-only 族的 LoopOn 仍是主节点
 			// 语义的值（引擎侧有意直传，由 RoleApplicable 解释「仅主节点运行」）。
 			// 此处是服务层自行推算的第二条路径，必须继承同一约定——否则从节点
-			// 对 cert-scan 等任务展示一个具体「下次执行」时间而实际永不
+			// 对 security-library-update 等任务展示一个具体「下次执行」时间而实际永不
 			// 投递，与同行的角色不适用标注自相矛盾。
 			if ti.NextRunAt == "" && m.IntervalSec > 0 && m.LoopOn && m.RoleApplicable && m.Kind == taskengine.KindPeriodic {
 				if t, err := time.ParseInLocation("2006-01-02 15:04:05", latestRun.StartedAt, CurrentLocation()); err == nil {

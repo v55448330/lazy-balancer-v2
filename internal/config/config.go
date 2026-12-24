@@ -69,7 +69,8 @@ type Config struct {
 
 	// AppUpgrade: 本节点应用容器的名字与宿主侧管理端口——在线升级的更新器只重建这个名字的
 	// 容器，容器替换期间的维护页与健康探测都落在这个端口上。缺省是主节点口径
-	// （lazy-balancer / 8000）；compose 里的从节点经同名环境变量指明（lazy-balancer-slave / 8001）。
+	// （lazy-balancer / 8000）；开发叠加文件（docker-compose.dev.yml）里的从节点经同名
+	// 环境变量指明（lazy-balancer-slave / 8001）。
 	AppUpgradeContainerName string `json:"app_upgrade_container_name"`
 	AppUpgradePort          int    `json:"app_upgrade_port"`
 }

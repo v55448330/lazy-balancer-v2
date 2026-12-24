@@ -1192,10 +1192,10 @@ func SetActiveCertificateService(svc *CertificateService) {
 	activeCertService.svc = svc
 	if svc != nil {
 		// active 注入前引擎可能已首轮跳过（服务未运行）；就绪时重置节拍，
-		// 避免续期/手动轮询静默等待完整 6h/10min 周期。
+		// 避免续期/手动巡检静默等待完整 1h 周期（证书上传/导入另有
+		// WakeExpiryCheck 唤醒，见 handlers）。
 		if te := TaskEngine(); te != nil {
-			te.RearmLoop(certScanTaskID)
-			te.RearmLoop("cert-manual-poll")
+			te.RearmLoop(expiryCheckTaskID)
 		}
 	}
 }
@@ -1246,14 +1246,14 @@ func CertRenewalScanOnce(ctx context.Context) error {
 		ctx = context.Background()
 	}
 	if !certScanDatabaseReady() {
-		TaskLogf(certScanTaskID, "scan", "数据库未就绪：本轮续期扫描已跳过（装配完成后由周期节拍重试）")
+		TaskLogf(expiryCheckTaskID, "scan", "数据库未就绪：本轮续期扫描已跳过（装配完成后由周期节拍重试）")
 		return taskengine.ErrTaskSkipped
 	}
 	activeCertService.Lock()
 	svc := activeCertService.svc
 	activeCertService.Unlock()
 	if svc == nil {
-		TaskLogf(certScanTaskID, "scan", "证书签发任务未运行：本轮续期扫描已跳过（停止期间不会自动续签，请恢复调度以免证书到期）")
+		TaskLogf(expiryCheckTaskID, "scan", "证书签发任务未运行：本轮续期扫描已跳过（停止期间不会自动续签，请恢复调度以免证书到期）")
 		return taskengine.ErrTaskSkipped
 	}
 	return svc.renewExpiringCertificates(ctx)
@@ -1263,6 +1263,9 @@ func CertRenewalScanOnce(ctx context.Context) error {
 // 巡检只读 lb_rules 的手动证书并用告警门去重，不依赖 CA 队列/服务实例——
 // 停止「证书签发」调度时手动证书没有自动续签，告警是唯一信号，巡检因此照常
 // 执行（服务实例缺失时使用包级去重门）。巡检读失败必须上抛。
+// 角色门内嵌（合并轮以子步骤形态从 RoleAny 轮内到达，不再依赖描述符角色门）：
+// 仅主节点执行——从节点不投递告警（通知单点在主节点），角色读失败按失败轮
+// 上抛（fail-visible，与续期扫描入口同口径）。
 // ctx 来自引擎轮次（taskengine RunContext）：取消后面板停机/超时不应再跑完
 // 整轮扫描——查询走 QueryContext，被取消即以 ctx 错误收尾。
 func CertManualCheckOnce(ctx context.Context) error {
@@ -1270,7 +1273,15 @@ func CertManualCheckOnce(ctx context.Context) error {
 		ctx = context.Background()
 	}
 	if !certScanDatabaseReady() {
-		TaskLogfContext(ctx, "cert-manual-poll", "check", "数据库未就绪：本轮手动证书到期检查已跳过（装配完成后由周期节拍重试）")
+		TaskLogfContext(ctx, expiryCheckTaskID, "check", "数据库未就绪：本轮手动证书到期检查已跳过（装配完成后由周期节拍重试）")
+		return taskengine.ErrTaskSkipped
+	}
+	isMaster, roleErr := RoleOf(ctx, db.DB)
+	if roleErr != nil {
+		TaskLogfContext(ctx, expiryCheckTaskID, "check", "巡检失败：读取节点角色失败（%v），本轮未执行到期检查，下一周期重试", roleErr)
+		return fmt.Errorf("读取节点角色: %w", roleErr)
+	}
+	if !isMaster {
 		return taskengine.ErrTaskSkipped
 	}
 	activeCertService.Lock()
@@ -1647,7 +1658,7 @@ func reconcileUncoveredIssuedCertJobs(ctx context.Context) (int, error) {
 // certReconcileWriteGate 复核——长轮次内节点降级不得继续写库。
 func CertReconcileOnce(ctx context.Context) error {
 	if !certScanDatabaseReady() {
-		TaskLogf(certScanTaskID, "skipped", "数据库未就绪：本轮状态对账已跳过（装配完成后由周期节拍重试）")
+		TaskLogf(expiryCheckTaskID, "skipped", "数据库未就绪：本轮状态对账已跳过（装配完成后由周期节拍重试）")
 		return taskengine.ErrTaskSkipped
 	}
 	rebuilt, reconcileErr := reconcileMissingCertFiles(ctx, db.DB)
@@ -1672,13 +1683,13 @@ func CertReconcileOnce(ctx context.Context) error {
 			errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
 			(ctx != nil && ctx.Err() != nil)
 		if aborted {
-			TaskLogf(certScanTaskID, "skipped", "状态对账中止：%v（已收敛 %d 个断链、%d 个到期回填、%d 个孤儿、%d 个补建、%d 个 SAN 不覆盖重签——均为部分计数，恢复后下一周期重做）", err, rebuilt, filledExpiry, swept, created, uncoveredRequeued)
+			TaskLogf(expiryCheckTaskID, "skipped", "状态对账中止：%v（已收敛 %d 个断链、%d 个到期回填、%d 个孤儿、%d 个补建、%d 个 SAN 不覆盖重签——均为部分计数，恢复后下一周期重做）", err, rebuilt, filledExpiry, swept, created, uncoveredRequeued)
 			return err
 		}
-		TaskLogf(certScanTaskID, "reconcile", "状态对账失败：%v（失败轮结果不可信，下一周期重试；已收敛 %d 个断链、%d 个到期回填、%d 个孤儿、%d 个补建、%d 个 SAN 不覆盖重签——均为部分计数）", err, rebuilt, filledExpiry, swept, created, uncoveredRequeued)
+		TaskLogf(expiryCheckTaskID, "reconcile", "状态对账失败：%v（失败轮结果不可信，下一周期重试；已收敛 %d 个断链、%d 个到期回填、%d 个孤儿、%d 个补建、%d 个 SAN 不覆盖重签——均为部分计数）", err, rebuilt, filledExpiry, swept, created, uncoveredRequeued)
 		return err
 	}
-	TaskLogf(certScanTaskID, "reconcile", "状态对账完成：断链重建 %d 个、到期回填 %d 个、孤儿清理 %d 个、任务补建 %d 个、SAN 不覆盖重签 %d 个（一致时为 0）", rebuilt, filledExpiry, swept, created, uncoveredRequeued)
+	TaskLogf(expiryCheckTaskID, "reconcile", "状态对账完成：断链重建 %d 个、到期回填 %d 个、孤儿清理 %d 个、任务补建 %d 个、SAN 不覆盖重签 %d 个（一致时为 0）", rebuilt, filledExpiry, swept, created, uncoveredRequeued)
 	return nil
 }
 
@@ -1854,7 +1865,7 @@ func (s *CertificateService) recoverCertJobs(ctx context.Context) {
 // reconcileMissingCertFiles 巡检已签发（issued/downloaded）的 ACME 证书任务，若其磁盘
 // 证书/私钥文件缺失，则从数据库 cert_pem/key_pem 重建，避免容器重建或磁盘清理后 Caddy
 // 因缺证书文件而拒绝加载。仅覆盖 ACME 任务：手动证书内联在 lb_rules.tls_cert，由启动时
-// MaterializeAllCertsFromDB 物化；本函数随证书服务（仅主节点）每 6 小时对账一次。
+// MaterializeAllCertsFromDB 物化；本函数随到期检查（仅主节点）每小时对账一次。
 // 查询/迭代失败必须返回 error（CertReconcileOnce 上抛 → task_runs 失败终态，
 // 摘要不再谎报「对账完成」）；单行 Scan 失败仍跳过（该行不可信，其余行可继续收敛），
 // 但迭代错误表明结果集不完整，按失败处理。
@@ -2113,7 +2124,7 @@ func certJobRuleApplicable(ruleBound bool, ruleDomain, jobDomain string) bool {
 }
 
 // sweepOrphanedCertJobs 禁用规则已不再引用的非终态证书任务（域名迁移/规则停用/删除后
-// 遗留，启动恢复 requeueNonTerminalCertJobs 只在重启时处理一次），随 6 小时对账巡检执行，
+// 遗留，启动恢复 requeueNonTerminalCertJobs 只在重启时处理一次），随到期检查的对账步执行，
 // 避免孤儿任务滞留到重启或被 waiting_ca 重排队白白签发。
 //
 // 收口面如实：只处理**非终态**行（JobIsTerminal 过滤，issued/failed/disabled
@@ -2551,13 +2562,13 @@ func (s *CertificateService) renewExpiringCertificates(ctx context.Context) erro
 		Logf("error", "cert expiration loop: failed to read cluster role, skipping this cycle: %v", err)
 		// 角色读取失败=本轮什么都没做，必须进入任务失败终态
 		// （此前只落应用日志，任务监控显示 success）。
-		TaskLogf(certScanTaskID, "scan", "扫描失败：读取节点角色失败（%v），本轮未执行续期，下一周期重试", err)
+		TaskLogf(expiryCheckTaskID, "scan", "扫描失败：读取节点角色失败（%v），本轮未执行续期，下一周期重试", err)
 		return fmt.Errorf("读取节点角色: %w", err)
 	}
 	if !isMaster {
 		// 降级终态统一为 skipped 哨兵（与 crs/threat 同构）：从节点中止非故障，
 		// 但 return nil 会把「未执行」记成 success（任务监控假健康）。
-		TaskLogf(certScanTaskID, "skipped", "节点为从节点，本轮续期扫描未执行（从节点不签发）")
+		TaskLogf(expiryCheckTaskID, "skipped", "节点为从节点，本轮续期扫描未执行（从节点不签发）")
 		return taskengine.ErrTaskSkipped
 	}
 
@@ -2580,10 +2591,10 @@ func (s *CertificateService) renewExpiringCertificates(ctx context.Context) erro
 		// WaitInFlightRuns）与停机都会取消 ctx，摘要必须与「查询/遍历出错」区分，
 		// 否则一次正常排空在任务监控里呈现为续期扫描失败。
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			TaskLogf(certScanTaskID, "scan", "续期中止：扫描阶段已取消（%v），本轮未入队任何任务", ctxErr)
+			TaskLogf(expiryCheckTaskID, "scan", "续期中止：扫描阶段已取消（%v），本轮未入队任何任务", ctxErr)
 			return detail
 		}
-		TaskLogf(certScanTaskID, "scan", "扫描失败：续期候选查询/遍历出错（%v），本轮未执行续期，下一周期重试", detail)
+		TaskLogf(expiryCheckTaskID, "scan", "扫描失败：续期候选查询/遍历出错（%v），本轮未执行续期，下一周期重试", detail)
 		return detail
 	}
 	jobs = append(jobs, firstIssuance...)
@@ -2593,7 +2604,7 @@ func (s *CertificateService) renewExpiringCertificates(ctx context.Context) erro
 		skippedNote = fmt.Sprintf("（另 %d 行扫描失败已跳过）", scanSkipped)
 	}
 	if len(jobs) == 0 {
-		TaskLogf(certScanTaskID, "scan", "扫描完成：无临期证书、无待重试签发任务%s", skippedNote)
+		TaskLogf(expiryCheckTaskID, "scan", "扫描完成：无临期证书、无待重试签发任务%s", skippedNote)
 		return nil
 	}
 	domains := make([]string, 0, len(jobs))
@@ -2608,9 +2619,9 @@ func (s *CertificateService) renewExpiringCertificates(ctx context.Context) erro
 	// 自动重试不可达），摘要须分档标注——否则「待重试」口径失真。全部未达
 	// 上限时保持原文案（不追加空括注）。
 	if capped > 0 {
-		TaskLogf(certScanTaskID, "scan", "检测到 %d 个临期/待重试证书任务（其中 %d 个已达重试上限，仅手动重签可达）：%s%s", len(jobs), capped, strings.Join(domains, "、"), skippedNote)
+		TaskLogf(expiryCheckTaskID, "scan", "检测到 %d 个临期/待重试证书任务（其中 %d 个已达重试上限，仅手动重签可达）：%s%s", len(jobs), capped, strings.Join(domains, "、"), skippedNote)
 	} else {
-		TaskLogf(certScanTaskID, "scan", "检测到 %d 个临期/待重试证书任务：%s%s", len(jobs), strings.Join(domains, "、"), skippedNote)
+		TaskLogf(expiryCheckTaskID, "scan", "检测到 %d 个临期/待重试证书任务：%s%s", len(jobs), strings.Join(domains, "、"), skippedNote)
 	}
 	var actionErr error
 
@@ -2622,9 +2633,9 @@ func (s *CertificateService) renewExpiringCertificates(ctx context.Context) erro
 		if gateErr := certRenewalWriteGate(ctx); gateErr != nil {
 			remaining := len(jobs) - idxRenewalJob
 			if errors.Is(gateErr, taskengine.ErrTaskSkipped) {
-				TaskLogf(certScanTaskID, "scan", "续期中止：扫描期间节点已切换为从节点，剩余 %d 个任务本轮未入队（从节点不签发）", remaining)
+				TaskLogf(expiryCheckTaskID, "scan", "续期中止：扫描期间节点已切换为从节点，剩余 %d 个任务本轮未入队（从节点不签发）", remaining)
 			} else {
-				TaskLogf(certScanTaskID, "scan", "续期中止：写前复核失败（%v），剩余 %d 个任务本轮未执行，下一周期重试", gateErr, remaining)
+				TaskLogf(expiryCheckTaskID, "scan", "续期中止：写前复核失败（%v），剩余 %d 个任务本轮未执行，下一周期重试", gateErr, remaining)
 			}
 			Logf("warn", "Renewal: 写前门拦截（任务 %d，剩余 %d 个未处理）: %v", j.ID, remaining, gateErr)
 			if errors.Is(gateErr, taskengine.ErrTaskSkipped) {
@@ -2647,7 +2658,7 @@ func (s *CertificateService) renewExpiringCertificates(ctx context.Context) erro
 
 		if qm == nil {
 			Logf("error", "Renewal: CA queue manager not initialized")
-			TaskLogf(certScanTaskID, "scan", "续期中止：CA 队列未初始化，剩余 %d 个任务本轮未入队", len(jobs)-idxRenewalJob)
+			TaskLogf(expiryCheckTaskID, "scan", "续期中止：CA 队列未初始化，剩余 %d 个任务本轮未入队", len(jobs)-idxRenewalJob)
 			return errors.Join(actionErr, errors.New("CA 队列未初始化"))
 		}
 		message := JobMessage("cert.jobWaitingQueueRenewal")
@@ -2699,7 +2710,7 @@ func (s *CertificateService) renewExpiringCertificates(ctx context.Context) erro
 var manualCertExpiryCheckMu sync.Mutex
 
 // manualCertExpiryFallbackGate 服务实例缺失时的手动证书告警去重门：巡检不
-// 依赖队列/服务实例，停止「证书签发」调度不应让 10 分钟一次的巡检失去去重。
+// 依赖队列/服务实例，停止「证书签发」调度不应让到点巡检失去去重。
 var manualCertExpiryFallbackGate = newManualCertExpiryAlertGate()
 
 // runManualCertExpiryCheck 是手动证书到期巡检的包级实现：只读 lb_rules 的
@@ -2722,7 +2733,7 @@ func runManualCertExpiryCheck(ctx context.Context, gate *manualCertExpiryAlertGa
 	// all manual certificates into memory, then close cursor before parsing
 	// 与其余全部扫描/渲染口径对齐（enabled=1）——禁用规则的证书
 	// 不进入任何 TLS 连接策略，此前漏筛 enabled 会每天对禁用规则产出
-	// 问题「证书已过期」并每 10 分钟计数一次，稀释真实告警。
+	// 问题「证书已过期」并逐轮计数一次，稀释真实告警。
 	rows, err := db.DB.QueryContext(ctx, `
 		SELECT caddy_id, name, domain, tls_cert 
 		FROM lb_rules 
@@ -2731,10 +2742,10 @@ func runManualCertExpiryCheck(ctx context.Context, gate *manualCertExpiryAlertGa
 	`)
 	if err != nil {
 		Logf("error", "Failed to query TLS certificates for expiration check: %v", err)
-		// 读失败上抛（对齐 cert-scan 的续期扫描/状态对账）——失败轮
+		// 读失败上抛（对齐续期扫描/状态对账的失败轮口径）——失败轮
 		// 结果不可信，任务日志留失败行 + 返回 error（task_runs 失败终态）；
 		// 此前仅应用日志 + return，任务监控呈现假健康。
-		TaskLogfContext(ctx, "cert-manual-poll", "check", "巡检失败：手动证书查询出错（%v），本轮未执行到期检查，下一周期重试", err)
+		TaskLogfContext(ctx, expiryCheckTaskID, "check", "巡检失败：手动证书查询出错（%v），本轮未执行到期检查，下一周期重试", err)
 		return fmt.Errorf("查询手动证书: %w", err)
 	}
 	type certInfo struct {
@@ -2761,7 +2772,7 @@ func runManualCertExpiryCheck(ctx context.Context, gate *manualCertExpiryAlertGa
 	if err := rows.Err(); err != nil {
 		Logf("warn", "cert expiration check: iteration error: %v", err)
 		// 迭代失败结果集不可信——失败行 + 上抛（同查询失败口径）。
-		TaskLogfContext(ctx, "cert-manual-poll", "check", "巡检失败：手动证书遍历出错（%v），本轮结果不可信，下一周期重试", err)
+		TaskLogfContext(ctx, expiryCheckTaskID, "check", "巡检失败：手动证书遍历出错（%v），本轮结果不可信，下一周期重试", err)
 		_ = rows.Close()
 		return fmt.Errorf("遍历手动证书: %w", err)
 	}
@@ -2772,7 +2783,7 @@ func runManualCertExpiryCheck(ctx context.Context, gate *manualCertExpiryAlertGa
 	now := time.Now()
 	var expiredCount, expiringSoonCount, parseFailCount int
 	// alerted 表示本轮有告警真正越过去重门（首次/加深）——任务日志摘要必须与
-	// 应用日志同门：异常持续期每 10 分钟一轮的重复摘要会把同任务的事件行挤掉
+	// 应用日志同门：异常持续期到点巡检的重复摘要会把同任务的事件行挤掉
 	// （任务日志只保留 5 代），而告警本身已按日去重。
 	alerted := false
 
@@ -2833,12 +2844,12 @@ func runManualCertExpiryCheck(ctx context.Context, gate *manualCertExpiryAlertGa
 		// SPEC §6.5：业务结论镜像到任务日志。收敛与告警同一去重门——异常
 		// 持续期只在首次/加深轮留一行，全正常轮与重复轮零日志（原「每 10
 		// 分钟一条摘要」会把任务日志真正的事件行挤掉）。
-		TaskLogfContext(ctx, "cert-manual-poll", "check", "手动证书到期检查：%d 张已过期、%d 张临期（阈值 %d 天）%s", expiredCount, expiringSoonCount, warnDays, skippedNote)
+		TaskLogfContext(ctx, expiryCheckTaskID, "check", "手动证书到期检查：%d 张已过期、%d 张临期（阈值 %d 天）%s", expiredCount, expiringSoonCount, warnDays, skippedNote)
 	} else if (parseFailCount > 0 || scanFailCount > 0) && expiredCount == 0 && expiringSoonCount == 0 {
 		// 「无过期无临期」是对事实的断言，只有统计真为 0 才允许说：此前本分支
 		// 只看 parseFailCount，当异常证书当日已告警（alerted=false）而同轮另有
 		// 解析失败行时会写出与本轮事实相反的结论。
-		TaskLogfContext(ctx, "cert-manual-poll", "check", "手动证书到期检查：无过期无临期（阈值 %d 天）%s", warnDays, skippedNote)
+		TaskLogfContext(ctx, expiryCheckTaskID, "check", "手动证书到期检查：无过期无临期（阈值 %d 天）%s", warnDays, skippedNote)
 	}
 	// 单行读失败让本轮进入失败终态（同族 rescan/对账口径）：摘要已如实标注跳过
 	// 行数，返回值再把「结果不可信」交给 task_runs——只靠摘要文案时自动化监控

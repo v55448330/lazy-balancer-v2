@@ -43,9 +43,6 @@ var scopeExemptCategories = []string{
 // 工作体函数体含该调用。
 var daemonRunTickerContracts = map[string]string{
 	"metrics-collector":      "internal/services/taskengine_wire_runtime.go",
-	"threat-rollup-warmer":   "internal/services/taskengine_wire_runtime.go",
-	"caddy-restart-watcher":  "internal/services/taskengine_wire_runtime.go",
-	SurfaceSweepTaskID:       "internal/services/taskengine_wire_runtime.go",
 	"runtime-config-refresh": "internal/services/taskengine_wire_runtime.go",
 	"cert-issuance":          "internal/services/taskengine_wire.go",
 }
@@ -263,14 +260,27 @@ func guardCheckCategory(t *testing.T, cat, path string, line int) {
 // （全集逐项对账由 expectedTaskKinds 钉测承载，此处只钉「文档口径=注册表」）。
 func TestGuard_DescribeAllMatchesStandardSection2(t *testing.T) {
 	te := newWireTestEngine(t)
-	const wantTotal = 28 // 定时 6 / 常驻 12 / 循环 8 / 触发 2（含 app-upgrade；2026-12-21 裁定删除 release-check；2026-12-22 四个规则包与 IP 情报共用 rule-pack-update；
+	const wantTotal = 19 // 定时 5 / 常驻 9 / 循环 3 / 触发 2（含 app-upgrade；2026-12-21 裁定删除 release-check；2026-12-22 四个规则包与 IP 情报共用 rule-pack-update；
 	// 2026-12-20 合并：投递保留清理并入 maintenance-retention，日志阈值与时区刷新并入 runtime-config-refresh；
-	// 2026-12-22 合并：两清扫并入 surface-sweep、看门狗并入运行态巡检、CA 等待补扫并入 cert-issuance 泵）
+	// 2026-12-22 合并：两清扫并入 surface-sweep、看门狗并入运行态巡检、CA 等待补扫并入 cert-issuance 泵；
+	// 2026-12-23 合并：规则命中统计并入 cloud-agent 子步骤、rollup 预热并入 security-events-ingestion 子步骤、
+	// 节点统计上报并入 cluster-sync 从节点循环；
+	// 2026-12-24 合并：cert-scan/cert-manual-poll/notification-apikey-expiry/license-expiry-check
+	// 四个到期检查合并为 expiry-check；caddy-restart-watcher 与 surface-sweep 并入运行态巡检子步骤、
+	// crowd-telemetry-report 并入 cloud-agent 子步骤）
 	if got := len(te.DescribeAll()); got != wantTotal {
 		t.Fatalf("DescribeAll 总数=%d, want %d（与标准文档 §2 计数同步）", got, wantTotal)
 	}
+	// 并入宿主子步骤/合并任务的旧任务随注册表退役（不许留兼容别名再注册）。
+	for _, merged := range []string{"rule-stats-report", "threat-rollup-warmer", "notification-node-stats-report",
+		"cert-scan", "cert-manual-poll", "notification-apikey-expiry", "license-expiry-check",
+		"caddy-restart-watcher", "surface-sweep", "crowd-telemetry-report"} {
+		if _, ok := te.Lookup(merged); ok {
+			t.Errorf("已并入子步骤的任务 %s 不应仍注册于引擎", merged)
+		}
+	}
 	doc := guardReadRepoFile(t, filepath.Join("docs", "task-engine-standard.md"))
-	for _, heading := range []string{"任务清单（28 注册任务", "定时（6）", "常驻（12）", "循环（8）", "触发（2）"} {
+	for _, heading := range []string{"任务清单（19 注册任务", "定时（5）", "常驻（9）", "循环（3）", "触发（2）"} {
 		if !strings.Contains(doc, heading) {
 			t.Errorf("标准文档 §2 缺 %q——注册表与文档计数失同步", heading)
 		}
@@ -282,7 +292,10 @@ func TestGuard_DescribeAllMatchesStandardSection2(t *testing.T) {
 // 不耗自愈预算、不改变调度态。
 func TestRuntimeLifecycleUnwiredHookCarrier_blocksQuietlyUntilStop(t *testing.T) {
 	te := newRuntimeLifecycleTestEngine(t) // 钩子全 nil：空载体形态
-	const id = "threat-rollup-warmer"
+	// rollup 预热已并入 security-events-ingestion 子步骤（2026-12-23 任务聚合），
+	// 重启自愈监听与请求面轻量清扫已并入运行态巡检子步骤（2026-12-24；未接线时
+	// 静默跳过），空载体契约的钩子型主体改用 metrics-collector（Set* 钩子 daemon）。
+	const id = "metrics-collector"
 	waitForCond(t, 2*time.Second, func() bool {
 		meta, ok := te.Lookup(id)
 		return ok && meta.Running

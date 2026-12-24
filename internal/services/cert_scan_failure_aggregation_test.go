@@ -70,7 +70,7 @@ func TestRunManualCertExpiryCheck_scanFailureInSummaryAndError(t *testing.T) {
 	if !strings.Contains(err.Error(), "读取失败") {
 		t.Fatalf("err=%v, want 归因到行读取失败", err)
 	}
-	summary, readErr := os.ReadFile(taskengine.TaskLogPath("cert-manual-poll"))
+	summary, readErr := os.ReadFile(taskengine.TaskLogPath(expiryCheckTaskID))
 	if readErr != nil {
 		t.Fatalf("read manual poll task log: %v", readErr)
 	}

@@ -1525,6 +1525,12 @@ func materializeImportCertificates(certificates []importCertificate) error {
 			return fmt.Errorf("写入规则 %s 的证书文件: %w", certificate.ruleID, err)
 		}
 	}
+	// 导入携带证书材料即唤醒到期检查（复位节拍、下一 tick 即跑，刚导入的证书
+	// 不必等到整点；无参 RearmLoop 不复活用户显式停止的调度，无证书材料的
+	// 导入零唤醒）。
+	if len(certificates) > 0 {
+		services.WakeExpiryCheck()
+	}
 	return nil
 }
 

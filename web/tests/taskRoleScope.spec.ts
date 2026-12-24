@@ -35,7 +35,9 @@ test('页面按 scope 分文案：master-only/slave-only/unknown 各有标签与
 
 test('调度列与详情经 scope 渲染（不再硬编码「仅主节点」方向）', () => {
   const scheduleColumn = section(vue, '<el-table-column :label="t(\'app.settings.taskMonitor.col.schedule\')"', '</el-table-column>')
-  assert.match(scheduleColumn, /v-if="roleScopeOf\(row as TaskInfo\) !== 'any'"/)
+  // 角色分支排在强制任务分支（DS-TB-29）之后，三者互斥。
+  assert.match(scheduleColumn, /v-else-if="roleScopeOf\(row as TaskInfo\) !== 'any'"/)
+  assert.ok(scheduleColumn.indexOf('v-if="row.mandatory_safety"') < scheduleColumn.indexOf("roleScopeOf(row as TaskInfo) !== 'any'"), '强制任务分支必须先于角色分支')
   assert.match(scheduleColumn, /:content="roleScopeTip\(row as TaskInfo\)"/)
   assert.match(scheduleColumn, /\{\{ roleScopeTag\(row as TaskInfo\) \}\}/)
   assert.ok(!/masterOnlyTip/.test(scheduleColumn), '调度列不得直写 master-only 文案（方向由 scope 决定）')

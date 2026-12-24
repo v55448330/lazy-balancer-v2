@@ -132,12 +132,13 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 	var payload struct {
 		Data struct {
 			Tasks []struct {
-				ID             string `json:"id"`
-				Name           string `json:"name"`
-				Category       string `json:"category"`
-				Kind           string `json:"kind"`
-				Status         string `json:"status"`
-				BusinessDriven bool   `json:"business_driven"`
+				ID              string `json:"id"`
+				Name            string `json:"name"`
+				Category        string `json:"category"`
+				Kind            string `json:"kind"`
+				Status          string `json:"status"`
+				BusinessDriven  bool   `json:"business_driven"`
+				MandatorySafety bool   `json:"mandatory_safety"`
 			} `json:"tasks"`
 		} `json:"data"`
 	}
@@ -160,8 +161,7 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 		// 规则与情报库更新：threat/crs/ip2region/crawlerbot-update 四库合并为一个排程任务。
 		services.SecurityLibraryUpdateTaskID: "安全防护",
 		"autoban":                            "安全防护",
-		"cert-scan":                          "证书",
-		"cert-manual-poll":                   "证书",
+		"expiry-check":                       "证书",
 		"cert-issuance":                      "证书",
 		"auto-backup":                        "备份",
 		"cluster-sync":                       "集群",
@@ -170,10 +170,12 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 		"maintenance-retention":     "系统",
 		"security-events-ingestion": "系统",
 		"startup:config-load":       "系统",
-		// 云端任务族（专业版）
-		"cloud-agent":            "系统",
-		"rule-pack-update":       "安全防护",
-		"crowd-telemetry-report": "安全防护",
+		// 云端任务族（专业版）：三项同归「云服务」分类（分类以页签呈现，见前端设计规范表格条款；
+		// 授权到期检查已并入 expiry-check，分类随合并任务改「证书」；众包情报上报已并入
+		// cloud-agent 子步骤）。
+		"cloud-agent":      "云服务",
+		"rule-pack-update": "云服务",
+		"cloud-backup":     "云服务",
 	}
 	for id, wantCategory := range wantCategories {
 		category, ok := got[id]
@@ -183,6 +185,36 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 		if category != wantCategory {
 			t.Fatalf("任务族 %s 分类=%q, want %q", id, category, wantCategory)
 		}
+	}
+	// 并入宿主 daemon 子步骤/合并轮的任务（2026-12-23/24 用户裁定任务聚合）随
+	// 注册表一并退役：响应与注册表都不应再出现。
+	for _, merged := range []string{"rule-stats-report", "threat-rollup-warmer", "notification-node-stats-report",
+		"cert-scan", "cert-manual-poll", "notification-apikey-expiry", "license-expiry-check"} {
+		if _, ok := got[merged]; ok {
+			t.Fatalf("已并入子步骤的任务 %s 不应再出现在任务视图", merged)
+		}
+		if _, ok := services.TaskEngine().Lookup(merged); ok {
+			t.Fatalf("已并入子步骤的任务 %s 不应仍注册于引擎", merged)
+		}
+	}
+	// mandatory_safety 只授权到期检查为 true（强制安全任务在调度列显示标签，见前端设计规范；检查并入 expiry-check
+	// 后该行继承强制安全属性）：其余行该字段缺席（omitempty 不下发）——线上
+	// 响应原文里 true 恰好出现一次。
+	mandatoryCount := 0
+	for _, tk := range payload.Data.Tasks {
+		if !tk.MandatorySafety {
+			continue
+		}
+		mandatoryCount++
+		if tk.ID != "expiry-check" {
+			t.Errorf("任务 %s mandatory_safety=true, want 仅到期检查", tk.ID)
+		}
+	}
+	if mandatoryCount != 1 {
+		t.Errorf("mandatory_safety=true 的行数=%d, want 1（expiry-check）", mandatoryCount)
+	}
+	if n := strings.Count(resp.Body.String(), `"mandatory_safety":true`); n != 1 {
+		t.Errorf("响应原文 mandatory_safety=true 出现 %d 次, want 1（其余行 omitempty 缺席）", n)
 	}
 	metas := services.TaskEngine().DescribeAll()
 	if len(metas) == 0 {
@@ -268,10 +300,10 @@ func TestTriggerSystemTask_gatesAndMapping(t *testing.T) {
 	// 类型派生可触发 → 200；常驻族（cluster-sync daemon）恒不可触发 →
 	// 400「不支持手动触发（常驻族启停即可/镜像族）」。
 	resp := httptest.NewRecorder()
-	// config-watchdog 已并入常驻的运行态巡检（不可手动触发）；循环族的类型派生可触发改用 cert-manual-poll 验证。
-	r.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/system/tasks/cert-manual-poll/trigger", nil))
+	// config-watchdog 已并入常驻的运行态巡检（不可手动触发）；循环族的类型派生可触发改用 expiry-check 验证。
+	r.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/system/tasks/expiry-check/trigger", nil))
 	if resp.Code != http.StatusOK {
-		t.Fatalf("cert-manual-poll（循环，类型派生可触发）触发应 200, got %d: %s", resp.Code, resp.Body.String())
+		t.Fatalf("expiry-check（循环，类型派生可触发）触发应 200, got %d: %s", resp.Code, resp.Body.String())
 	}
 	respDaemon := httptest.NewRecorder()
 	r.ServeHTTP(respDaemon, httptest.NewRequest(http.MethodPost, "/system/tasks/cluster-sync/trigger", nil))

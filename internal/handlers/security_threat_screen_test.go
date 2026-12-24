@@ -1614,8 +1614,8 @@ func TestGetSecurityThreatScreen_topTargetsQueryFailureReturns500(t *testing.T) 
 }
 
 func TestThreatRollupWarmer_takesOverFixation(t *testing.T) {
-	// Given: 窗口内 1 条事件；「warmer 已接管但首轮从未成功」形态（daemon
-	// 首轮失败即此状态）——启动标志 ≠ 已有可用覆盖，请求路径必须
+	// Given: 窗口内 1 条事件；「预热已接管但首轮从未成功」形态（采集循环的
+	// 预热子步骤首轮失败即此状态）——启动标志 ≠ 已有可用覆盖，请求路径必须
 	// 沿用懒固化（不得返回全零「无攻击」大屏）。
 	setupSecurityPolicyTestDB(t)
 	t.Cleanup(resetThreatRollupWarmerForTest)
@@ -1665,7 +1665,7 @@ func TestThreatRollupWarmerRound_fixatesImmediately(t *testing.T) {
 	t.Cleanup(resetThreatRollupWarmerForTest)
 	seedThreatScreenEvent(t, utcStringAgo(2*time.Minute), "93.184.216.7", "942100", "SQL Injection", "blocked")
 
-	// When: warmer 单轮工作体同步执行（daemon RunTicker bootstrap 的立即首跑
+	// When: warmer 单轮工作体同步执行（采集循环预热子步骤 bootstrap 的立即首跑
 	// 语义等价——不等首个 60s 节拍）。
 	if err := RunThreatRollupWarmerRound(); err != nil {
 		t.Fatalf("warmer round: %v", err)

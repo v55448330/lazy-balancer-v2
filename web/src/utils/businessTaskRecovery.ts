@@ -15,7 +15,6 @@ export const BUSINESS_TASK_RECOVERY_KEYS: Record<string, string> = {
   'security-library-update': 'libraryUpdate',
   'auto-backup': 'autoBackup',
   autoban: 'autoban',
-  'crowd-telemetry-report': 'crowdSharing',
   'cloud-backup': 'cloudBackup',
 }
 

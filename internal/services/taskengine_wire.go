@@ -1,9 +1,13 @@
 package services
 
 // 任务引擎接线（v2.0 四类型标准）：Kind 决定调度/记录/日志——零 flag。
-// 注册全集 28：定时(6)/常驻(12)/循环(8)/触发(2)——含 taskengine_wire_runtime.go
+// 注册全集 22：定时(5)/常驻(11)/循环(4)/触发(2)——含 taskengine_wire_runtime.go
 // 的运行期常驻族与 registerNotificationTasks 的通知族；以 DescribeAll 输出为准。
 // 触发(2)：仅手动/代码触发。
+// 2026-12-23 任务聚合：规则命中统计并入 cloud-agent 子步骤、rollup 预热并入
+// security-events-ingestion 子步骤、节点统计上报并入 cluster-sync 从节点循环。
+// 2026-12-24 任务聚合：cert-scan/cert-manual-poll/notification-apikey-expiry/
+// license-expiry-check 四个到期检查合并为 expiry-check（1h/RoleAny/强制安全）。
 
 import (
 	"context"
@@ -34,8 +38,10 @@ const (
 	// maintenanceRetentionTaskID 保留期清理五合一：日志轮转、审计与任务历史
 	// 保留、安全事件保留、指标历史、孤儿规则指标。
 	maintenanceRetentionTaskID = "maintenance-retention"
-	// certScanTaskID 证书续期扫描与状态对账二合一。
-	certScanTaskID = "cert-scan"
+	// expiryCheckTaskID 到期检查四合一：证书续期扫描与对账、手动证书到期巡检、
+	// API 密钥临期预警、授权到期检查（原 cert-scan/cert-manual-poll/
+	// notification-apikey-expiry/license-expiry-check，2026-12-24 用户裁定）。
+	expiryCheckTaskID = "expiry-check"
 )
 
 // configLoadRerun 系统配置载入手动重载钩子（main 注入：DB 渲染→强制应用）。
@@ -530,8 +536,127 @@ func runCertScanRound(ctx context.Context) error {
 	return nil
 }
 
-// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 28 任务（本文件 +
-// taskengine_wire_runtime.go 运行期族 6 + 通知装配 6 + 云端任务族）并启动默认循环；实时全集以 DescribeAll 为准。
+// expiryCheckSubStepNames 合并轮的四个子步骤名（单源：轮末失败汇总按名点名）。
+var expiryCheckSubStepNames = []string{
+	"证书续期扫描与对账", "手动证书到期巡检", "API 密钥临期预警", "授权到期检查",
+}
+
+// runExpiryCheckRound 到期检查四合一的单轮执行体（引擎 Periodic 1h，RoleAny）。
+//
+// 四个子步骤彼此独立、按序各跑各的（引擎轮次 goroutine 内串行，无引擎外
+// 节拍）：单步失败留痕后继续，轮末汇总失败步骤——真失败优先落 failed；
+// 四步全部跳过（从节点的角色门/未装钥匙的服务缺失/无授权）时保留跳过哨兵
+// （整轮未做任何事，不得记 success）；部分子步骤跳过属正常稳态（从节点角色门、
+// API 密钥日门、社区版无授权），有任一子步骤真实执行即整轮成功——1h 节拍下
+// 日门压住与社区版授权跳过是常态，逐轮 skipped 行只会制造假警报。
+//
+// 角色分工：①②③ 仅主节点（①在体内、②入口内嵌角色门、③子步骤门），
+// ④ 任意角色（失权收敛在从节点同样要跑）。手动触发只越过 ③ 的每日一次门，
+// 其余子步骤语义不变。
+func runExpiryCheckRound(rc taskengine.RunContext) error {
+	ran, skipped, failed := 0, []string{}, []string{}
+	record := func(name string, executed bool, err error) {
+		switch {
+		case err == nil:
+			if executed {
+				ran++
+			}
+		case errors.Is(err, taskengine.ErrTaskSkipped):
+			skipped = append(skipped, name)
+		default:
+			failed = append(failed, name+": "+err.Error())
+		}
+	}
+
+	// ① 证书续期扫描与对账（体内自带角色门与写前门）。
+	err := runCertScanRound(rc.Ctx)
+	record(expiryCheckSubStepNames[0], true, err)
+
+	// ② 手动证书到期巡检（入口内嵌角色门；逐证书按日去重告警在巡检体内）。
+	record(expiryCheckSubStepNames[1], true, CertManualCheckOnce(rc.Ctx))
+
+	// ③ API 密钥临期预警（仅主节点；每日至多一次，手动触发越过日门）。
+	ranAPIKey, apiKeyErr := runAPIKeyExpiryWarnStep(rc)
+	record(expiryCheckSubStepNames[2], ranAPIKey, apiKeyErr)
+
+	// ④ 授权到期检查（任意角色；提醒去重在发布侧 24h 窗）。
+	record(expiryCheckSubStepNames[3], true, runLicenseExpiryCheckTask(rc))
+
+	if len(failed) > 0 {
+		return fmt.Errorf("到期检查部分失败（%d/%d 步）：%s", len(failed), len(expiryCheckSubStepNames), strings.Join(failed, "；"))
+	}
+	if ran == 0 && len(skipped) == len(expiryCheckSubStepNames) {
+		return fmt.Errorf("%s本轮跳过: %w", strings.Join(skipped, "、"), taskengine.ErrTaskSkipped)
+	}
+	return nil
+}
+
+// runAPIKeyExpiryWarnStep API 密钥临期预警子步骤：仅主节点；发布侧无自去重
+// （原 24h 周期承担去重），合并为 1h 节拍后由内存日门补上「每配置时区日历日
+// 至多一次」。发布成功才记日——发布失败下一小时重试，不丢整日预警；重启丢门
+// （当日可再提醒一次）与授权提醒的内存 24h 窗同一边界，用户裁定接受。手动
+// 触发越过日门真实扫描（运维显式点「运行」就要最新结论），扫描成功同样记日，
+// 否则其后每个整点自动轮会重复发布。
+func runAPIKeyExpiryWarnStep(rc taskengine.RunContext) (ran bool, err error) {
+	isMaster, roleErr := RoleOf(rc.Ctx, db.DB)
+	if roleErr != nil {
+		return false, fmt.Errorf("读取节点角色: %w", roleErr)
+	}
+	if !isMaster {
+		return false, taskengine.ErrTaskSkipped
+	}
+	now := time.Now()
+	loc := CurrentLocation()
+	if rc.Trigger != "manual" && !apiKeyExpiryWarnGate.due(now, loc) {
+		// 今日已预警：无事可做（执行步，非跳过——每小时轮的常态）。
+		return true, nil
+	}
+	if err := notify.CheckAPIKeyExpiry(); err != nil {
+		return true, err
+	}
+	apiKeyExpiryWarnGate.mark(now, loc)
+	return true, nil
+}
+
+// calendarDayGate 按配置时区日历日「至多一次」的内存门（到期检查域共用形态）。
+type calendarDayGate struct {
+	mu  sync.Mutex
+	day string
+}
+
+func (g *calendarDayGate) due(now time.Time, loc *time.Location) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.day != now.In(loc).Format("2006-01-02")
+}
+
+func (g *calendarDayGate) mark(now time.Time, loc *time.Location) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.day = now.In(loc).Format("2006-01-02")
+}
+
+// reset 清空门状态（测试夹具用；生产路径门随进程生命周期）。
+func (g *calendarDayGate) reset() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.day = ""
+}
+
+// apiKeyExpiryWarnGate API 密钥临期预警的每日一次门（进程内存态）。
+var apiKeyExpiryWarnGate = &calendarDayGate{}
+
+// WakeExpiryCheck 手动证书上传/导入后的到期检查唤醒：复位节拍，下一 tick
+// 立即跑一轮，新证书不必等到整点。无参 RearmLoop——用户显式停止的调度不
+// 复活（标准 §0.3 唤醒协议：复位节拍，不改写偏好、不越过停止态）。
+func WakeExpiryCheck() {
+	if te := TaskEngine(); te != nil {
+		te.RearmLoop(expiryCheckTaskID)
+	}
+}
+
+// InitTaskEngine 建引擎、恢复孤儿运行、注册全部 22 任务（本文件 +
+// taskengine_wire_runtime.go 运行期族 4 + 通知装配 4 + 云端任务族）并启动默认循环；实时全集以 DescribeAll 为准。
 // 非幂等——调用方保证单次装配；重复调用前须先
 // StopTaskEngine（否则旧 scheduleLoop goroutine 泄漏、双引擎双写 task_runs）。
 // 测试环境须先 db.Initialize。
@@ -588,10 +713,11 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		normalizeUnregisteredThreatSourceSlots()
 	}
 
-	// ============ 循环（3）============
+	// ============ 循环（2）============
 	// 节标题=节内注册实数（四节同一惯例）；Kind 族口径按类型而非分节：
-	// 全局循环（Periodic）族 8=本节 Periodic 3+定时节的 autoban 1+通知节 1
-	//（API Key 临期）+云端节 3（众包/规则命中统计/授权到期）。
+	// 全局循环（Periodic）族 4=本节 Periodic 2+定时节的 autoban 1+云端节 1
+	//（众包上报——规则命中统计已并入 cloud-agent 子步骤、四个到期检查已合并为
+	// expiry-check，2026-12-23/24 用户裁定任务聚合）。
 
 	// 配置漂移看门狗已并入运行态巡检 runtime-config-refresh（2026-12-22 用户裁定任务聚合）：
 	// 每 60s 的漂移检查由它的 30s 节拍每两拍执行一次，子步骤带独立超时。
@@ -616,21 +742,22 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		},
 	})
 
+	// 到期检查四合一（2026-12-24 用户裁定：统一频率、合并全部到期检查）——
+	// 原 cert-scan（6h）/cert-manual-poll（10min）/notification-apikey-expiry
+	//（24h）/license-expiry-check（24h，强制安全）合并为每小时一轮：四个子
+	// 步骤按序各跑各的，单步失败留痕后继续（见 runExpiryCheckRound）。
+	// RunsOn=RoleAny：授权到期检查（失权收敛）在从节点同样要跑；仅主节点的
+	// 三个子步骤由体内/入口角色门跳过。强制安全任务（IsMandatorySafetyTask
+	// 唯一 true）：用户停止 409、启动与偏好套用忽略停止态；证书与 API 密钥
+	// 子步骤不依赖授权（社区节点照常），授权子步骤自行按授权态跳过。
 	mustRegisterTask(te, taskengine.Descriptor{
-		ID: certScanTaskID, Family: "certificates", Name: "证书扫描与状态对账",
-		Description: "每 6 小时扫描全部证书配置的到期时间（临期自动入队续签，入队时唤醒 CA 等待补扫），并核对证书文件与数据库状态一致性、修复中断任务残留的中间态；两步各自失败留痕，轮末汇总",
-		Category:    "证书", Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
-		IntervalFn: func() time.Duration { return 6 * time.Hour },
-		Run:        func(rc taskengine.RunContext) error { return runCertScanRound(rc.Ctx) },
-	})
-
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID: "cert-manual-poll", Family: "certificates", Name: "手动证书到期巡检",
-		Description: "每 10 分钟检查手动上传证书的过期/临期并按日去重告警",
-		Category:    "证书", Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
-		IntervalFn: func() time.Duration { return 10 * time.Minute },
-		// 巡检读失败上抛（task_runs 失败终态），不再恒 return nil。
-		Run: func(rc taskengine.RunContext) error { return CertManualCheckOnce(rc.Ctx) },
+		ID:          expiryCheckTaskID,
+		Family:      "certificates",
+		Name:        "到期检查",
+		Description: "每小时依次执行四项到期检查（仅主节点的三项在从节点自动跳过）：证书续期扫描与对账（临期自动入队续签）；手动证书到期巡检（过期/临期按日去重告警）；API 密钥临期预警（每日至多一次扫描 7 天内到期的启用密钥，手动触发不受限）；授权到期检查（提醒续期并执行失权收敛，不可停止的强制安全任务）。单步失败留痕后继续，轮末汇总；上传/导入证书后即时唤醒",
+		Category:    "证书", Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleAny,
+		IntervalFn: func() time.Duration { return time.Hour },
+		Run:        runExpiryCheckRound,
 	})
 
 	// CA 等待补扫已并入证书签发泵 cert-issuance（2026-12-22 用户裁定任务聚合）：
@@ -643,12 +770,14 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// ============ 常驻（3）============
 
 	// 安全事件摄取：IPC 主路径（Caddy 写侧经 Unix socket 直接投递）+ 旧
-	// audit.log 存量跟随 + fallback spool 补采，自管理 2s 循环（引擎仅管生命周期）
+	// audit.log 存量跟随 + fallback spool 补采，自管理 2s 循环（引擎仅管生命周期）。
+	// 节拍体顺带驱动威胁大屏 rollup 预热子步骤（原 threat-rollup-warmer daemon，
+	// 2026-12-23 并入；墙钟 60s 门控、异步收尾，慢轮不饿死摄取）。
 	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          securityEventsIngestionTaskID,
 		Family:      "system",
 		Name:        "安全事件采集",
-		Description: "摄取安全事件为安全日志（安全总览/事件页的数据源）：IPC 主路径入库，另跟随旧审计日志存量与 fallback spool 待补采文件",
+		Description: "摄取安全事件为安全日志（安全总览/事件页的数据源）：IPC 主路径入库，另跟随旧审计日志存量与 fallback spool 待补采文件；每 60s 顺带预固化威胁大屏分钟级聚合",
 		Category:    "系统",
 		Kind:        taskengine.KindDaemon,
 		Run:         func(rc taskengine.RunContext) error { return runIngestionLoop(rc.Ctx) },
@@ -823,19 +952,20 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// config-watchdog 曾被白名单遗漏致循环任务无「运行」操作）：
 	// 定时/循环/触发均可手动调度；常驻族恒不可（启停即可，启停由调度开关+重启承担）。
 
-	// 默认调度启动（本文件内置清单；运行期族 6 个的默认启动在
+	// 默认调度启动（本文件内置清单；运行期族 4 个的默认启动在
 	// registerRuntimeLifecycleTasks 内同口径执行）：
-	// - 循环共 8 个：本清单 StartLoop 4 个（maintenance-retention/cert-scan/
-	//   cert-manual-poll/notification-apikey-expiry）；autoban 由业务开关对齐
-	//   启停；crowd-telemetry-report/rule-stats-report/license-expiry-check（强制
-	//   安全任务，Community 亦运行）由授权/业务驱动对齐拉起，不在本清单
-	// - 常驻共 12 个，本清单启动 6 个（系统启动即运行；关闭调度=启动也不运行；
-	//   其余 6 个运行期常驻在 registerRuntimeLifecycleTasks 启动）
-	// - 定时共 6 个，本清单启动 4 个（security-library-update/auto-backup——
+	// - 循环共 4 个：本清单 StartLoop 2 个（maintenance-retention/expiry-check
+	//   ——后者是强制安全任务，偏好停止态不拦截）；autoban 由业务开关对齐
+	//   启停；crowd-telemetry-report 由业务驱动对齐拉起，不在本清单（规则命中
+	//   统计已并入 cloud-agent 子步骤，无独立调度面）
+	// - 常驻共 11 个，本清单启动 6 个（系统启动即运行；关闭调度=启动也不运行；
+	//   其余 4 个运行期常驻在 registerRuntimeLifecycleTasks 启动——rollup 预热
+	//   已并入本清单 security-events-ingestion 的循环）
+	// - 定时共 5 个，本清单启动 3 个（security-library-update/auto-backup——
 	//   EnabledFn/NextSlotFn 内含开关判断；notification-daily-report；
-	//   notification-node-stats-report——RunsOn=SlaveOnly，主节点由角色门拦停，
-	//   从节点必须默认开启上报；rule-pack-update/cloud-backup 不在本清单——
-	//   前者由授权∩逐源自动更新开关对齐，后者由业务开关对齐）
+	//   rule-pack-update/cloud-backup 不在本清单——前者由授权∩逐源自动更新
+	//   开关对齐，后者由业务开关对齐；节点统计上报已并入 cluster-sync 从节点
+	//   循环，2026-12-23 用户裁定任务聚合）
 	// 默认启动前先读偏好——显式停止的 daemon 必须在任何
 	// StartLoop 副作用（启动记录/首轮执行）之前跳过；否则先启动再 StopLoop
 	// 会留下假启动记录并可能实际跑一轮。
@@ -861,17 +991,19 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	BeginConfigImportHold()
 	for _, id := range []string{
 		maintenanceRetentionTaskID,
-		certScanTaskID, "cert-manual-poll",
+		expiryCheckTaskID,
 		"security-events-ingestion", "cert-issuance", "cluster-sync",
 		SecurityLibraryUpdateTaskID, "auto-backup",
 		// 通知中心（2026-11-18）：投递常驻/日报定时/QQ+飞书长连出站
 		"notification-delivery", "notification-daily-report",
-		"qq-bot-connection", "feishu-bot-connection", "notification-apikey-expiry",
-		// 从节点统计上报（RunsOn=SlaveOnly：主节点 roleAllows 拦停，从节点默认开启）
-		"notification-node-stats-report",
+		"qq-bot-connection", "feishu-bot-connection",
 	} {
-		if enabled, found := taskLoopPrefs[id]; found && !enabled {
-			continue
+		// 强制安全任务不吃偏好停止态（API Key 临期预警并入后 expiry-check 是
+		// 唯一一个；套用阶段同门再保底一次）。
+		if !IsMandatorySafetyTask(id) {
+			if enabled, found := taskLoopPrefs[id]; found && !enabled {
+				continue
+			}
 		}
 		te.StartLoop(id)
 	}
@@ -895,9 +1027,10 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// 套用用户显式启停偏好——覆盖默认启动清单（停止态不复活；
 	// 用户主动开启的默认关闭任务恢复调度）；业务驱动任务跳过。
 	// 复用上方已读取的偏好快照，不再二次查表。
-	// 运行期常驻族（metrics 采集/清理、rollup 预热、caddy-restart 监听、
-	// 限流桶清扫、API-Key 用量落盘、日志阈值、时区刷新）——标准 v2.2 §6.5
-	// 归口项；描述符与工作体在同包 taskengine_wire_runtime.go。注册必须先于
+	// 运行期常驻族（metrics 采集/清理、caddy-restart 监听、限流桶清扫、
+	// API-Key 用量落盘、日志阈值、时区刷新）——标准 v2.2 §6.5 归口项；
+	// rollup 预热已并入 security-events-ingestion 的循环子步骤（2026-12-23 用户
+	// 裁定任务聚合）。描述符与工作体在同包 taskengine_wire_runtime.go。注册必须先于
 	// 偏好套用并消费同一份偏好快照：显式停止的 daemon 注册即保持停止；偏好行
 	// 也因此已归属注册表内任务，不会被套用阶段当注册表外残行清理。
 	registerRuntimeLifecycleTasks(te, taskLoopPrefs)
@@ -1002,8 +1135,8 @@ var businessTaskDrivers = []businessTaskDriver{
 	{id: SecurityLibraryUpdateTaskID, globalAutoUpdatePrefix: "crawler", stateFn: securityLibraryAnyEnabledState},
 	{id: "auto-backup", stateFn: AutoBackupEnabledState},
 	{id: AutobanTaskID, stateFn: autobanEnabledState},
-	// 众包情报上报：调度唯一前提=用户在本节点自愿且授权含该特性。
-	{id: CrowdTelemetryTaskID, stateFn: crowdTelemetryScheduleState},
+	// 众包情报上报已并入 cloud-agent 子步骤（2026-12-24 用户裁定任务聚合）：资格门在
+	// 子步骤内按节拍判定（crowdTelemetryAdmitted），不再是独立的业务驱动任务。
 	// 云备份：调度唯一前提=设置开启且授权含云端能力并有节点凭据。
 	{id: CloudBackupTaskID, stateFn: CloudBackupEnabledState},
 }
@@ -1179,7 +1312,7 @@ func clusterSyncStatusMirror() string {
 // 闭包抽出，便于对「引擎句柄固定」契约直接钉测）。
 // 先固定引擎句柄再读角色——StopTaskEngine 在
 // engine.Stop() 的 drain 超时后置全局 taskEngine=nil，daemon goroutine 若在
-// 超时后首次进入 Run，裸读全局会 nil 解引用 panic（同族 cert-scan /
+// 超时后首次进入 Run，裸读全局会 nil 解引用 panic（同族 expiry-check /
 // cert-issuance 泵工作体已按 固定句柄）。句柄为空=引擎已停机/换代
 // 直接退出，不得把「无引擎」误判成从节点去拉起同步生命周期。
 func clusterSyncDaemonRun(rc taskengine.RunContext) error {

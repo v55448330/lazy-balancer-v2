@@ -463,11 +463,11 @@ export default {
         }
       },
       "taskMonitor": {
-        "groupRow": "{category} · {count}",
       "categories": {
         "security": "安全防护",
         "certs": "证书",
         "backup": "备份",
+        "cloud": "云服务",
         "cluster": "集群",
         "system": "系统",
         "notifications": "通知",
@@ -557,6 +557,8 @@ export default {
           "toggle": "停止/恢复调度",
           "stoppedTag": "已停调",
           "oneshotTip": "触发类任务不可调度——仅手动/代码触发执行",
+          "mandatoryTag": "必须运行",
+          "mandatoryTip": "该任务负责授权到期与失权收敛，不能停止",
           "masterOnlyEffect": "仅主节点生效",
           "slaveOnlyEffect": "仅从节点生效",
           "roleUnknownEffect": "角色未判定",
@@ -645,7 +647,6 @@ export default {
             "libraryUpdate": "“规则集”页里各库的“自动更新”开关（CRS 规则库 / IP 地理库 / 威胁情报库 / 爬虫地址库）",
             "autoBackup": "“系统设置 › 基础设置”页“自动备份”弹框里的“启用”开关",
             "cloudBackup": "“系统设置 › 基础设置”页“备份与还原”弹框“云备份”页签里的“启用”开关（需先开启云服务）",
-            "crowdSharing": "“系统设置 › 基础设置”页授权卡片的“云服务”弹框里的“威胁数据共享”开关",
             "autoban": "“事件日志”页的“自动封禁”开关"
           }
         },

@@ -39,7 +39,7 @@ type Role string
 const (
 	RoleAny        Role = "any"
 	RoleMasterOnly Role = "master-only"
-	RoleSlaveOnly  Role = "slave-only" // 仅从节点运行（生产消费者：notification-node-stats-report；角色门拦执行，不设 loopEnabled）
+	RoleSlaveOnly  Role = "slave-only" // 仅从节点运行（当前注册表无 RoleSlaveOnly 任务——节点统计上报已并入 cluster-sync 从节点循环；角色门语义保留：拦执行，不设 loopEnabled）
 )
 
 // RunContext 交给任务体的执行上下文。

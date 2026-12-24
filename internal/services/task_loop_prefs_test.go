@@ -5,9 +5,13 @@ package services
 // 不写偏好。内部自动唤醒可以临时恢复运行，但不得改写用户偏好。
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"log"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -450,6 +454,33 @@ func TestTaskLoopPrefs_staleRowPurgedAndTimestampUsesConfigWallClock(t *testing.
 	if _, err := db.DB.Exec(`INSERT INTO task_loop_prefs (task_id, enabled, updated_at) VALUES ('removed-task-from-old-version', 1, '2000-01-01 00:00:00')`); err != nil {
 		t.Fatal(err)
 	}
+	// 三处并入宿主子步骤的任务（2026-12-23 用户裁定任务聚合）不留迁移登记：
+	// 显式停止旧任务（enabled=0）不得折算成停止宿主 daemon（cloud-agent /
+	// security-events-ingestion / cluster-sync）——旧行按注册表外残留清理，
+	// 且每个 ID 各留一条清理日志（审计可见，一次性）。
+	mergedOldIDs := []string{"rule-stats-report", "threat-rollup-warmer", "notification-node-stats-report"}
+	for _, id := range mergedOldIDs {
+		if _, err := db.DB.Exec(`INSERT INTO task_loop_prefs (task_id, enabled, updated_at) VALUES (?, 0, '2000-01-01 00:00:00')`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// cloud-agent 的调度由 SyncCloudAgentTaskDriver 按资格收敛（测试夹具无
+	// 授权/opt-in/agent 注入 → 真实 StopLoop），只断言「仍注册」；摄取与集群
+	// 同步在默认清单恒运行。
+	for _, id := range []string{securityEventsIngestionTaskID, "cluster-sync"} {
+		if meta, ok := te.Lookup(id); !ok || !meta.LoopOn {
+			t.Fatalf("前置态：宿主 daemon %s 应在默认清单运行（loop_on=true）", id)
+		}
+	}
+	for _, id := range []string{CloudAgentTaskID} {
+		if _, ok := te.Lookup(id); !ok {
+			t.Fatalf("前置态：宿主 daemon %s 应已注册", id)
+		}
+	}
+	mergedHosts := []string{securityEventsIngestionTaskID, "cluster-sync"}
+	var logBuf bytes.Buffer
+	log.SetOutput(&logBuf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	applyTaskLoopPrefs(te, loadTaskLoopPrefs(), nil)
 	var stale int
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='removed-task-from-old-version'`).Scan(&stale); err != nil {
@@ -457,6 +488,26 @@ func TestTaskLoopPrefs_staleRowPurgedAndTimestampUsesConfigWallClock(t *testing.
 	}
 	if stale != 0 {
 		t.Fatalf("注册表外残留行未被清理: %d", stale)
+	}
+	for _, id := range mergedOldIDs {
+		var n int
+		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id=?`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Fatalf("已并入子步骤的任务 %s 的旧偏好行未被清理", id)
+		}
+		if got := strings.Count(logBuf.String(), "已清理未注册任务的调度偏好残留（"+id+"）"); got != 1 {
+			t.Fatalf("任务 %s 的残留清理日志=%d 条, want 1（一次性留痕）", id, got)
+		}
+	}
+	for _, id := range mergedHosts {
+		if meta, _ := te.Lookup(id); !meta.LoopOn {
+			t.Fatalf("旧任务停止偏好不得折算成停止宿主 daemon：%s loop_on=false", id)
+		}
+	}
+	if _, ok := te.Lookup(CloudAgentTaskID); !ok {
+		t.Fatal("旧任务停止偏好不得注销宿主 daemon：cloud-agent 应仍在注册表")
 	}
 
 	// 时间列与同域口径同源：写入值必须接近当前配置时区墙钟（±1 分钟），
@@ -480,8 +531,9 @@ func TestTaskLoopPrefs_staleRowPurgedAndTimestampUsesConfigWallClock(t *testing.
 // Given 用户显式停止 runtime 生命周期 daemon（metrics-collector、
 // runtime-tz-refresh）并落偏好；When 经完整 InitTaskEngine 装配路径重启引擎；
 // Then ①偏好行仍在（装配期不得把已注册任务的停止偏好当注册表外残行删除）
-// ②两个任务保持停止态（loop_on=false、无新执行行）③默认应启动的 runtime
-// 任务（请求面轻量清扫 surface-sweep）正常拉起且首跑执行。
+// ②两个任务保持停止态（loop_on=false、无新执行行）③被显式停止的运行态巡检里，
+// 依赖钩子的子步骤零执行（请求面轻量清扫已并入运行态巡检：巡检停止后它的限流桶
+// 清扫子步骤不得再跑）。
 func TestInitTaskEngine_runtimeDaemonStopPrefSurvivesReinit(t *testing.T) {
 	te := newWireTestEngine(t)
 	for _, id := range []string{"metrics-collector", "runtime-config-refresh"} {
@@ -538,10 +590,9 @@ func TestInitTaskEngine_runtimeDaemonStopPrefSurvivesReinit(t *testing.T) {
 		}
 	}
 
-	// ③ 默认应启动的 runtime 任务正常拉起且首跑执行（bootstrap 立即一轮）。
-	meta, ok := te2.Lookup(SurfaceSweepTaskID)
-	if !ok || !meta.LoopOn {
-		t.Fatalf("默认启动的 runtime 任务 surface-sweep 未拉起（registered=%v loop_on=%v）", ok, meta.LoopOn)
+	// ③ 巡检被显式停止后，并入它的清扫子步骤不再执行（限流桶清扫零调用）。
+	time.Sleep(300 * time.Millisecond)
+	if got := sweeps.Load(); got != 0 {
+		t.Fatalf("显式停止的运行态巡检仍执行了清扫子步骤：%d 次", got)
 	}
-	waitForCond(t, 3*time.Second, func() bool { return sweeps.Load() >= 1 })
 }
