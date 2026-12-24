@@ -70,10 +70,11 @@ func execute(ctx context.Context, requestPath, publicKeyB64 string, deps depende
 		deps.now = time.Now
 	}
 
-	// 启动前显式探测交接目录可入性：宿主 systemd 单元把能力集清空（无
-	// DAC_OVERRIDE），数据目录链是 0700 且属主各异的目录链时 root 同样进不去——
-	// 与 compose 守护容器（特意保留该能力，探测恒通过、行为不变）相反。在这里
-	// 给可操作的原因键，而不是等读请求失败误报 requestInvalid、或写状态半路失败。
+	// 启动前显式探测交接目录可入性：调用方以最小能力集运行时——受限服务账号，
+	// 或清空能力集（无 DAC_OVERRIDE）的容器——数据目录链是 0700 且属主各异的
+	// 目录链时连 root 也进不去（compose 守护容器特意保留该能力，探测恒通过、
+	// 行为不变）。在这里给可操作的原因键，而不是等读请求失败误报 requestInvalid、
+	// 或写状态半路失败。
 	if err := probeHandoffWritable(filepath.Dir(requestPath)); err != nil {
 		return failureWithCause(appupgrade.ErrorStorage, err)
 	}

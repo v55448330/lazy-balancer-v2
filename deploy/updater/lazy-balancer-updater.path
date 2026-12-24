@@ -1,9 +1,0 @@
-[Unit]
-Description=Watch Lazy Balancer signed upgrade handoff
-
-[Path]
-PathChanged=/var/lib/lazy-balancer/app-upgrades/current
-Unit=lazy-balancer-updater.service
-
-[Install]
-WantedBy=multi-user.target

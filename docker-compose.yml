@@ -33,7 +33,9 @@ x-common-healthcheck: &common-healthcheck
   start_period: 90s
 
 services:
-  # 主从两个容器共用同一镜像（image 标签与 Docker Hub 推送的一致）。
+  # 镜像 tag 与 Docker Hub 推送的一致。本文件只有「单节点 + 升级守护」两个服务：
+  # 用户每台机器都用它部署，在面板里把节点切换为从节点加入集群。同一台机器
+  # 上的主从双节点只是开发形态，见 docker-compose.dev.yml。
   # 本地开发迭代时执行：docker compose build lazy-balancer && docker compose up -d
   #
   # 平台口径：主节点固定 network_mode: host，仅适用于 Linux 宿主。
@@ -51,8 +53,8 @@ services:
         pro: ${PRO_REPO:-../lazy-balancer-pro}
       args:
         # 版本号硬编码点之一（本行即 compose build.args.VERSION）。全仓其余
-        # 位置=Dockerfile ARG VERSION、本文件四处 image tag（主容器/主节点守护/
-        # 从节点容器/从节点守护）、README 两版 docker build 示例
+        # 位置=Dockerfile ARG VERSION、本文件两处 image tag（主容器/主节点守护）、
+        # 开发叠加文件两处（从节点/从节点守护）、README 两版 docker build 示例
         #（--build-arg VERSION 与镜像 tag）、web/src/utils/branding.ts 的
         # appVersion 回退值；发布时另需 buildx --build-arg 显式传参。以上各处
         # 须同步递增。
@@ -99,7 +101,8 @@ services:
   # 维护页，并对 127.0.0.1 的管理端口做健康门探测（无网络模式下两者都不可达，
   # 健康门恒失败并回滚）；更新器自身只访问回环地址，镜像拉取经 Docker socket。
   # 单容器（docker run）部署没有本服务：面板只提示、不排队。
-  # 从节点有自己的守护容器（lazy-balancer-slave-updater，见文件末尾）。
+  # 从节点的生产部署就是同一份文件：在面板里切到从节点模式后，主节点面板经
+  # 集群通道下发升级，由该节点自己的守护容器执行。
   lazy-balancer-updater:
     image: v55448330/lazy-balancer-v2:v2.5.2-beta
     logging: *common-logging
@@ -142,84 +145,5 @@ services:
     depends_on:
       - lazy-balancer
 
-  # 从节点测试实例：bridge 网络，仅将容器 8000 映射到宿主机 8001，避免与主节点(host 网络)端口冲突
-  # 注册主节点地址时填 http://host.docker.internal:8000——下方 extra_hosts 把该主机名
-  # 解析到宿主网关，Linux 宿主（本文件唯一支持的平台）同样可达，不再依赖 Docker
-  # Desktop 的默认注入。Docker < 20.10 不认 host-gateway 时，改填宿主 LAN 地址，
-  # 例如 http://192.168.1.10:8000（host 网络下主节点直接监听宿主端口）。
-  lazy-balancer-slave:
-    image: v55448330/lazy-balancer-v2:v2.5.2-beta
-    logging: *common-logging
-    container_name: lazy-balancer-slave
-    # 宿主网关别名：bridge 网络内解析 host.docker.internal 到宿主，Linux 宿主
-    # 需要它（Docker Desktop 才默认提供），注册主节点地址依赖该主机名。
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    ports:
-      - "8001:8000"
-    volumes:
-      - lb-data-slave:/app/data # 同上（从节点独立卷）
-      - ./logs-slave:/app/logs
-      - ./certs-slave:/app/certs
-      # 独立 WAF 目录：两节点的 CRS/IP2Region 每日更新会并发写共享目录，存在竞争
-      - ./waf-slave:/app/waf
-      # 与主节点共享备份目录：从节点不调度写入，仅目录存在以保配置路径一致
-      - ./backup:/app/backup
-    tmpfs:
-      # 同主节点：从节点各自渲染策略名单，商业地址库的投影同样只驻内存盘。
-      - /app/waf/ip-lists/ram:size=128m,mode=0755
-    environment:
-      - NODE_NAME=slave-test
-      - LOG_FILE=/app/logs/lazy-balancer.log
-      # 在线升级（主节点面板 › 集群管理 › 升级版本）：本节点应用容器的名字与宿主侧
-      # 管理端口，必须与下方 lazy-balancer-slave-updater 的同名配置一致。
-      - LB_UPGRADE_CONTAINER_NAME=lazy-balancer-slave
-      - LB_UPGRADE_PORT=8001
-    ulimits: *common-ulimits
-    pids_limit: 4096
-    restart: unless-stopped
-    stop_grace_period: 30s
-    healthcheck: *common-healthcheck
-
-  # 从节点的升级守护容器（2026-12-21 用户裁定：主节点面板可升级从节点）：与主节点守护
-  # 容器同一镜像、同一收窄的特权面，只是接管从节点——共享从节点的数据卷，只重建
-  # lazy-balancer-slave 这一个容器；维护页与健康探测落在从节点的宿主侧管理端口
-  #（8001，即上方 ports 映射的宿主端口）。主节点经集群服务控制通道下发签名清单，
-  # 从节点自行验签、校验运行形态后由本容器执行。不需要在线升级的从节点可删掉本服务。
-  lazy-balancer-slave-updater:
-    image: v55448330/lazy-balancer-v2:v2.5.2-beta
-    logging: *common-logging
-    container_name: lazy-balancer-slave-updater
-    entrypoint: ["/usr/local/bin/lazy-balancer-updater", "watch", "--root", "/app/data/app-upgrades"]
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/lazy-balancer-updater", "healthcheck", "--root", "/app/data/app-upgrades"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
-    network_mode: host
-    volumes:
-      - lb-data-slave:/app/data # 与从节点容器同一命名卷
-      - /var/run/docker.sock:/var/run/docker.sock # 重建从节点容器的唯一 Docker 通道
-    environment:
-      # 信任根与从节点容器同源；容器名与端口必须与从节点容器的一致（两侧各自校验）。
-      - LAZYSOFT_PUBLIC_KEY=${LAZYSOFT_PUBLIC_KEY:-h/Y9J+3i0zjbe2z7iDOChzVsanPi2O2huvYvX5SCI8M=}
-      - LB_UPGRADE_CONTAINER_NAME=lazy-balancer-slave
-      - LB_UPGRADE_PORT=8001
-    read_only: true
-    tmpfs:
-      - /tmp:size=16m,noexec,nosuid
-      - /run/lock:size=1m,noexec,nosuid # 宿主锁（跨进程互斥）落在这里
-    cap_drop: [ALL]
-    cap_add: [DAC_OVERRIDE] # 同主节点守护容器：数据卷目录链的属主各异，越过权限位检查
-    security_opt:
-      - no-new-privileges:true
-    pids_limit: 64
-    restart: unless-stopped
-    stop_grace_period: 30s
-    depends_on:
-      - lazy-balancer-slave
-
 volumes:
   lb-data:
-  lb-data-slave:

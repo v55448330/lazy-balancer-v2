@@ -211,6 +211,9 @@ git rev-parse HEAD && cat web/dist/build-info.json
 #    release** tag (single-track: identical to the VERSION build arg and the
 #    frontend version fallback) - vX.Y.Z-beta during a beta cycle, vX.Y.Z once
 #    the stable release is out; use `:latest` for the most recent stable.
+#    This file deploys one node plus its upgrade guardian — every machine in a
+#    cluster uses it and joins from the panel. Running a primary and a replica on
+#    the same machine is a development-only setup (docker-compose.dev.yml).
 docker compose up -d
 
 # 3) Or build and push the image directly: VERSION equals the image tag verbatim
@@ -230,17 +233,11 @@ docker buildx build --platform linux/amd64,linux/arm64 \
 
 A compose deployment ships an upgrade guardian container (`lazy-balancer-updater`, same image as the primary). In the panel, open "Settings › Basic › Version & upgrades" and click "Check for updates"; after confirmation the guardian executes the upgrade: pull the image at the digest pinned by the official **signed manifest** → recreate the primary container → health check, with automatic rollback on failure; a maintenance page takes over the admin port during the switch. Upgrade requests and image digests are both verified with Ed25519 signatures, and the guardian runs with a narrowed privilege footprint (read-only root filesystem, all capabilities dropped except DAC_OVERRIDE, only the Docker socket and the shared data volume mounted).
 
-Each replica node has its own guardian container, so upgrades can be dispatched from the primary's panel cluster-wide.
+Replica nodes are deployed with the same `docker-compose.yml` and carry their own guardian container, so upgrades can be dispatched from the primary's panel cluster-wide.
 
 ### Manual upgrade (single-container deployments)
 
 Non-compose deployments cannot self-upgrade: pull the new image and recreate the container following the website documentation — keep the mount directories unchanged to preserve your data and license.
-
-### Optional host-side systemd units
-
-`deploy/updater/` ships host-side systemd units (a `.path` unit watching the upgrade hand-off file plus a `.service` executing the upgrade) for deployments that prefer the host to perform upgrades instead of the guardian container.
-
-> **Path constraint of the optional host-side upgrade unit**: the systemd units in `deploy/updater/` run with a minimal capability set (empty bounding set). The host data directory mounted at `/app/data`, together with its whole parent chain, must be readable and writable by the user running the unit (a consistently owned chain is simplest). If the chain contains `0700` directories owned by another user, the updater probes accessibility before starting and fails with `upgrade.storageUnavailable` — re-own the data directory chain to the running user instead of widening the unit's capability set. The compose guardian container is not affected (it deliberately keeps the single `DAC_OVERRIDE` capability for permission-bit checks).
 
 ## Documentation
 

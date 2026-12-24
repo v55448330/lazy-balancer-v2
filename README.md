@@ -206,6 +206,8 @@ git rev-parse HEAD && cat web/dist/build-info.json
 #    注意通道：仓库里的 docker-compose.yml 钉的是**当前发布**的 tag（单轨口径，
 #    与 VERSION 构建参数、前端版本回退值逐字相同）——测试版周期内是 vX.Y.Z-beta，
 #    正式版发布后是 vX.Y.Z；要最近正式版请用 `:latest`。
+#    这份文件只有「单节点 + 升级守护」：集群里每台机器都用它，在面板里把节点
+#    加入集群。同一台机器上跑主从两个节点只是开发形态（docker-compose.dev.yml）。
 docker compose up -d
 
 # 3) 或直接构建并推送镜像：VERSION 与镜像 tag 逐字相同（测试版带 -beta 后缀，
@@ -224,17 +226,11 @@ docker buildx build --platform linux/amd64,linux/arm64 \
 
 compose 部署自带一个升级守护容器（`lazy-balancer-updater`，与主容器同一镜像）。面板「系统设置 › 基础设置 › 版本与升级」点「检查升级」，确认后由守护容器执行：拉取官方**签名清单指定摘要**的镜像 → 重建主容器 → 健康检查，失败自动回滚；升级期间维护页接管管理端口。升级请求与镜像摘要均经 Ed25519 验签，守护容器特权面收窄（根文件系统只读、丢弃全部 capabilities（仅保留 DAC_OVERRIDE）、只挂 Docker socket 与共享数据卷）。
 
-从节点同样有各自的守护容器，可在主节点面板统一下发升级。
+从节点用同一份 `docker-compose.yml` 部署，同样自带守护容器，可在主节点面板统一下发升级。
 
 ### 单容器手工升级
 
 非 compose 部署无法自动升级：拉取新镜像后按官网说明重建容器，挂载目录保持不变即可保留数据与授权。
-
-### 宿主侧 systemd 单元（可选）
-
-`deploy/updater/` 提供宿主侧 systemd 单元（`.path` 监听升级交接文件 + `.service` 执行升级），适合希望由宿主直接执行升级、不经守护容器的部署形态。
-
-> **主机侧升级单元（可选）的路径约束**：`deploy/updater/` 的 systemd 单元以最小能力运行（能力集清空）。挂载到 `/app/data` 的宿主数据目录及其上级目录链，必须可被运行该单元的用户读写（属主一致的目录链最简单）；若目录链为其他用户属主的 `0700` 目录，更新器会在启动前显式探测并报 `upgrade.storageUnavailable`（状态目录不可用）——请把数据目录链改归运行用户，不要为此放宽单元能力面。compose 守护容器不受此约束（它特意保留了 `DAC_OVERRIDE` 单能力越过权限位检查）。
 
 ## 文档
 

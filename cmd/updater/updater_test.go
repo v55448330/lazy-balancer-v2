@@ -383,9 +383,9 @@ func (e *stopFailInspectDownEngine) InspectContainer(ctx context.Context, name s
 	return e.uncertainEngine.InspectContainer(ctx, name)
 }
 
-// 交接目录不可入（宿主 systemd 单元清空能力集，root 也进不去 0700 的数据目录链）时，
-// 启动前显式探测并以 storageUnavailable 报可操作的原因，而不是等读请求失败误报
-// requestInvalid、或写状态半路失败。
+// 交接目录不可入（调用方以最小能力集运行——受限服务账号或清空能力集的容器——
+// root 也进不去 0700 的数据目录链）时，启动前显式探测并以 storageUnavailable 报
+// 可操作的原因，而不是等读请求失败误报 requestInvalid、或写状态半路失败。
 func TestExecute_unwritableHandoffDirFailsWithStorageKey(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root（带 DAC_OVERRIDE）无视权限位；本用例需要非 root 运行面")

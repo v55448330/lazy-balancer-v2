@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -38,11 +39,18 @@ var versionAnchors = []versionAnchor{
 	{
 		file:    "docker-compose.yml",
 		pattern: regexp.MustCompile(`image:\s*v55448330/lazy-balancer-v2:(` + versionTagShape + `)`),
-		// 恰好四处：主容器/主节点守护/从节点容器/从节点守护。下限=4——静默
-		// 删掉任一服务的 image 行（该服务改拉任意/更旧 tag）即红；值漂移由
-		// 逐命中比对另判。
-		minimumHits: 4,
-		note:        "compose 四处 image tag（主/主守护/从/从守护）",
+		// 生产文件恰好两处：主容器/主节点守护（2026-12-24 用户裁定：生产只部署
+		// 单节点 + 升级守护，主从同机是开发形态）。下限=2——静默删掉任一服务的
+		// image 行（该服务改拉任意/更旧 tag）即红；值漂移由逐命中比对另判。
+		minimumHits: 2,
+		note:        "compose 两处 image tag（主/主守护）",
+	},
+	{
+		file:    "docker-compose.dev.yml",
+		pattern: regexp.MustCompile(`image:\s*v55448330/lazy-balancer-v2:(` + versionTagShape + `)`),
+		// 开发叠加文件两处：从节点/从节点守护——与本机开发集群同镜像，随发布同步。
+		minimumHits: 2,
+		note:        "开发叠加文件两处 image tag（从/从守护）",
 	},
 	{
 		file:        "docker-compose.yml",
@@ -136,6 +144,7 @@ func TestVersionAnchorsCaptureChannelSuffix(t *testing.T) {
 	const suffixed = "v2.3.10-beta"
 	samples := map[string]string{
 		"docker-compose.yml":        "image: v55448330/lazy-balancer-v2:" + suffixed + "\n      VERSION: " + suffixed + "\n",
+		"docker-compose.dev.yml":    "image: v55448330/lazy-balancer-v2:" + suffixed + "\n",
 		"Dockerfile":                "ARG VERSION=" + suffixed + "\n",
 		"README.md":                 "docker buildx build --build-arg VERSION=" + suffixed + " -t v55448330/lazy-balancer-v2:" + suffixed + " .",
 		"README.en.md":              "docker buildx build --build-arg VERSION=" + suffixed + " -t v55448330/lazy-balancer-v2:" + suffixed + " .",
@@ -149,6 +158,56 @@ func TestVersionAnchorsCaptureChannelSuffix(t *testing.T) {
 		if hit[1] != suffixed {
 			t.Errorf("%s 的“%s”锚点捕获到 %q，want 完整 tag %q（不得丢通道后缀）", anchor.file, anchor.note, hit[1], suffixed)
 		}
+	}
+}
+
+// TestComposeSplitProductionAndDevOverlay 生产 compose 只含「单节点 + 升级守护」；
+// 同机双节点只存在于开发叠加文件（2026-12-24 用户裁定：用户每台机器用同一份
+// compose，在面板里加入集群；主从同机只是开发环境形态）。生产文件里不出现
+// 从节点；开发文件里的两个从节点服务各自声明 dev profile，只在显式启用时拉起。
+func TestComposeSplitProductionAndDevOverlay(t *testing.T) {
+	root := repoRootForVersionTest(t)
+	production, err := os.ReadFile(filepath.Join(root, "docker-compose.yml"))
+	if err != nil {
+		t.Fatalf("read docker-compose.yml: %v", err)
+	}
+	dev, err := os.ReadFile(filepath.Join(root, "docker-compose.dev.yml"))
+	if err != nil {
+		t.Fatalf("read docker-compose.dev.yml: %v（开发叠加文件缺失——主从同机的形态只允许放在这里）", err)
+	}
+	slaveService := regexp.MustCompile(`(?m)^\s{2}lazy-balancer-slave(-updater)?:\s*$`)
+	slaveVolume := regexp.MustCompile(`(?m)^\s{2}lb-data-slave:\s*$`)
+	for name, hits := range map[string][]string{
+		"从节点服务":  slaveService.FindAllString(string(production), -1),
+		"从节点数据卷": slaveVolume.FindAllString(string(production), -1),
+	} {
+		if len(hits) != 0 {
+			t.Errorf("生产 docker-compose.yml 不得定义%s，发现 %d 处（主从同机是开发形态，放 docker-compose.dev.yml）", name, len(hits))
+		}
+	}
+	if got := len(slaveService.FindAllString(string(dev), -1)); got != 2 {
+		t.Errorf("docker-compose.dev.yml 应定义从节点与从节点守护两个服务，发现 %d 个", got)
+	}
+	if !slaveVolume.MatchString(string(dev)) {
+		t.Errorf("docker-compose.dev.yml 缺少从节点数据卷 lb-data-slave")
+	}
+	// 只数真实的属性行（注释里也会出现同样字样）。
+	if got := len(regexp.MustCompile(`(?m)^\s+profiles: \["dev"\]\s*$`).FindAllString(string(dev), -1)); got != 2 {
+		t.Errorf("docker-compose.dev.yml 的两个从节点服务必须各自声明 dev profile（不带 --profile dev 时不被拉起），发现 %d 处", got)
+	}
+	// YAML 锚点不能跨文件引用，开发文件只能自带一份 logging/ulimits/healthcheck
+	// 锚点定义——两份必须逐字一致，否则主从容器的日志轮转、fd 上限与健康探针
+	// 会悄悄分叉（改一侧忘另一侧）。
+	anchorsBlock := func(name, src string) string {
+		start := strings.Index(src, "x-common-logging:")
+		end := strings.Index(src, "\nservices:")
+		if start < 0 || end < 0 || end <= start {
+			t.Fatalf("%s 缺少公共锚点段（x-common-logging … services:）", name)
+		}
+		return src[start:end]
+	}
+	if productionAnchors, devAnchors := anchorsBlock("docker-compose.yml", string(production)), anchorsBlock("docker-compose.dev.yml", string(dev)); productionAnchors != devAnchors {
+		t.Errorf("docker-compose.dev.yml 的公共锚点（logging/ulimits/healthcheck）必须与 docker-compose.yml 逐字一致")
 	}
 }
 

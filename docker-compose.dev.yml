@@ -1,0 +1,129 @@
+# 开发专用叠加文件：在同一台机器上再跑一个从节点（含它的升级守护容器），用于本地
+# 联调集群功能。生产不加载本文件——用户每台机器只用 docker-compose.yml 部署
+# 「单节点 + 升级守护」，在面板里把节点切换为从节点加入集群（2026-12-24 用户裁定）。
+#
+# 用法（三个文件按序叠加，并显式启用 dev profile；不带这些参数时从节点不存在）：
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml \
+#     -f docker-compose.override.yml --profile dev up -d
+# 两个从节点服务各自声明 profiles: ["dev"]：即使本文件被显式加载，不启用 profile
+# 也不会被拉起。本机的版本覆盖文件（docker-compose.override.yml，gitignored）里的
+# 从节点段落同样要带 profiles: ["dev"]——否则不带参数的 docker compose up 会凭
+# 「只有 image 的从节点段」建出残缺容器。
+#
+# 顶部三个公共锚点必须与 docker-compose.yml 逐字一致（YAML 锚点不能跨文件引用，
+# 所以这里只能各带一份）：机器守卫见 cmd/server/version_consistency_test.go。
+x-common-logging: &common-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+x-common-ulimits: &common-ulimits
+  # 生产 fd 上限：每个连接一个 fd（含 TLS/日志），默认 1024 在 LB 场景必炸。
+  # 详见 docs/production-tuning.zh-CN.md §1
+  nofile:
+    soft: 1048576
+    hard: 1048576
+  # 进程/线程上限：容器内 RLIMIT_NPROC（ulimit -u）；与下方 pids_limit
+  # 取较低值生效。宿主系统 ulimit 无需修改。
+  nproc:
+    soft: 4096
+    hard: 4096
+x-common-healthcheck: &common-healthcheck
+  # 与镜像 HEALTHCHECK 同一实现：二进制自带子命令（exec 形式，零 shell）。
+  # 旧 CMD-SHELL 形态每 30s 派生 sh + HTTP 客户端子进程，在 PID 1 不回收孤儿
+  # 的容器里会持续累积僵尸并打满 cgroup pids 配额（生产实证）。
+  # 语义：HTTPS 先行 → 明文回落，只认第一跳 200、不跟随跳转。
+  # 端口同镜像：容器内面板口恒为 8000（entrypoint 不传 -config，数据库/文件里的
+  # port 只对裸机自定义启动生效）；改探针端口须与 Dockerfile HEALTHCHECK 同步。
+  test: ["CMD", "/usr/local/bin/lazy-balancer", "--healthcheck"]
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  # 与镜像 HEALTHCHECK --start-period=90s 对齐（compose healthcheck 会整体替换
+  # 镜像定义）：冷启动含 CRS 种子/证书物化/启动回放，30s 宽限在慢盘下必然
+  # 探针失败，容器在预期启动窗口内误显 unhealthy。
+  start_period: 90s
+
+services:
+  # 从节点测试实例：bridge 网络，仅将容器 8000 映射到宿主机 8001，避免与主节点(host 网络)端口冲突
+  # 注册主节点地址时填 http://host.docker.internal:8000——下方 extra_hosts 把该主机名
+  # 解析到宿主网关，Linux 宿主（本文件唯一支持的平台）同样可达，不再依赖 Docker
+  # Desktop 的默认注入。Docker < 20.10 不认 host-gateway 时，改填宿主 LAN 地址，
+  # 例如 http://192.168.1.10:8000（host 网络下主节点直接监听宿主端口）。
+  lazy-balancer-slave:
+    profiles: ["dev"]
+    image: v55448330/lazy-balancer-v2:v2.5.2-beta
+    logging: *common-logging
+    container_name: lazy-balancer-slave
+    # 宿主网关别名：bridge 网络内解析 host.docker.internal 到宿主，Linux 宿主
+    # 需要它（Docker Desktop 才默认提供），注册主节点地址依赖该主机名。
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8001:8000"
+    volumes:
+      - lb-data-slave:/app/data # 同上（从节点独立卷）
+      - ./logs-slave:/app/logs
+      - ./certs-slave:/app/certs
+      # 独立 WAF 目录：两节点的 CRS/IP2Region 每日更新会并发写共享目录，存在竞争
+      - ./waf-slave:/app/waf
+      # 与主节点共享备份目录：从节点不调度写入，仅目录存在以保配置路径一致
+      - ./backup:/app/backup
+    tmpfs:
+      # 同主节点：从节点各自渲染策略名单，商业地址库的投影同样只驻内存盘。
+      - /app/waf/ip-lists/ram:size=128m,mode=0755
+    environment:
+      - NODE_NAME=slave-test
+      - LOG_FILE=/app/logs/lazy-balancer.log
+      # 在线升级（主节点面板 › 集群管理 › 升级版本）：本节点应用容器的名字与宿主侧
+      # 管理端口，必须与下方 lazy-balancer-slave-updater 的同名配置一致。
+      - LB_UPGRADE_CONTAINER_NAME=lazy-balancer-slave
+      - LB_UPGRADE_PORT=8001
+    ulimits: *common-ulimits
+    pids_limit: 4096
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck: *common-healthcheck
+
+  # 从节点的升级守护容器（2026-12-21 用户裁定：主节点面板可升级从节点）：与主节点守护
+  # 容器同一镜像、同一收窄的特权面，只是接管从节点——共享从节点的数据卷，只重建
+  # lazy-balancer-slave 这一个容器；维护页与健康探测落在从节点的宿主侧管理端口
+  #（8001，即上方 ports 映射的宿主端口）。主节点经集群服务控制通道下发签名清单，
+  # 从节点自行验签、校验运行形态后由本容器执行。不需要在线升级的从节点可删掉本服务。
+  lazy-balancer-slave-updater:
+    profiles: ["dev"]
+    image: v55448330/lazy-balancer-v2:v2.5.2-beta
+    logging: *common-logging
+    container_name: lazy-balancer-slave-updater
+    entrypoint: ["/usr/local/bin/lazy-balancer-updater", "watch", "--root", "/app/data/app-upgrades"]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/lazy-balancer-updater", "healthcheck", "--root", "/app/data/app-upgrades"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    network_mode: host
+    volumes:
+      - lb-data-slave:/app/data # 与从节点容器同一命名卷
+      - /var/run/docker.sock:/var/run/docker.sock # 重建从节点容器的唯一 Docker 通道
+    environment:
+      # 信任根与从节点容器同源；容器名与端口必须与从节点容器的一致（两侧各自校验）。
+      - LAZYSOFT_PUBLIC_KEY=${LAZYSOFT_PUBLIC_KEY:-h/Y9J+3i0zjbe2z7iDOChzVsanPi2O2huvYvX5SCI8M=}
+      - LB_UPGRADE_CONTAINER_NAME=lazy-balancer-slave
+      - LB_UPGRADE_PORT=8001
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+      - /run/lock:size=1m,noexec,nosuid # 宿主锁（跨进程互斥）落在这里
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE] # 同主节点守护容器：数据卷目录链的属主各异，越过权限位检查
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      - lazy-balancer-slave
+
+volumes:
+  lb-data-slave:
