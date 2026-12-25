@@ -8,7 +8,6 @@ export default {
       autoban: '自动封禁',
       libraryUpdate: '规则与情报库更新',
       certIssue: '证书签发',
-      expiryCheck: '到期检查',
       autoBackup: '自动备份',
       appUpgrade: '应用版本升级',
       clusterSync: '集群同步',
@@ -107,6 +106,8 @@ export default {
       "errMissingSubject": "提供商未返回用户标识(sub)",
       "errAccountNotAllowed": "账号不在允许登录的范围，请联系管理员",
       "errAccountDisabled": "账号已被禁用",
+      "errAccountPending": "账号已创建，需管理员启用并分配角色后方可登录",
+      "errFirstLoginMasterOnly": "首次登录，请使用主节点，并联系管理员确认用户状态",
       "errUserProvisionFailed": "创建 OIDC 用户失败，请稍后重试",
       "errUserLookupFailed": "查询用户失败",
       "errTokenSignFailed": "签发登录令牌失败"
@@ -181,6 +182,22 @@ export default {
     "oidcAllowList": {
       "maxEntries": "{label}最多 {max} 条（当前 {current} 条）",
       "entryTooLong": "{label}单条最多 {max} 个字符"
+    },
+    "oidcLoginRestriction": {
+      "label": {
+        "allowedEmails": "允许邮箱",
+        "allowedEmailDomains": "允许邮箱域",
+        "allowedGroups": "允许用户组",
+        "deniedEmails": "拒绝邮箱",
+        "deniedEmailDomains": "拒绝邮箱域",
+        "deniedGroups": "拒绝用户组",
+        "allowAll": "允许全体"
+      },
+      "allowAllRequired": "请选择“允许全体用户”，或至少配置一项登录限制（允许或拒绝名单）",
+      "allowAllWithRestriction": "“允许全体用户”不能与登录限制同时设置：请关闭允许全体，或清空限制名单",
+      "invalidDomain": "邮箱域 {entry} 无效（应形如 example.com）",
+      "invalidEmail": "邮箱 {entry} 无效（应形如 user{'@'}example.com）",
+      "deniedGroupSeparator": "拒绝的用户组 {entry} 不能包含空格、逗号或分号（否则该条永远不会生效）"
     },
     "apiKeyWhitelist": {
       "rowInvalid": "第 {row} 行 IP 或 CIDR 格式不正确"

@@ -247,8 +247,22 @@ func TestGetSecurityPolicyForRule_roundTripsIPWhitelistAndBlacklist(t *testing.T
 // ——coraza 对零匹配 Include 静默接受，blocking 模式该组规则将静默缺失。
 // 同行走同一变量，一并断言。
 func TestBuildCorazaDirectives_trimsLegacyCRSGroupWhitespace(t *testing.T) {
-	// Given 一条历史遗留策略行：组号含首尾空白（模拟绕过校验直接落库的旧数据）
-	useCRSDirectivesDir(t, t.TempDir())
+	// Given 一条历史遗留策略行：组号含首尾空白（模拟绕过校验直接落库的旧数据），且该组
+	// 在当前规则库里存在（组号已消失时渲染侧跳过、不输出 Include——那是另一条契约）
+	crsDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(crsDir, "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(crsDir, "rules", "REQUEST-942-APPLICATION-ATTACK-SQLI.conf"),
+		[]byte("SecRule ARGS \"@rx (?i)union.*select\" \"id:942100,phase:2,block,msg:'SQLi'\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// 规则索引读的是 CRSRuleIndexDir（与发射目录是两个变量）：一并指过去，否则索引
+	// 指向默认路径 /app/waf/crs/rules（本机不存在）→ 组 42 被判为已消失而不输出。
+	oldIndexDir := CRSRuleIndexDir
+	CRSRuleIndexDir = filepath.Join(crsDir, "rules")
+	t.Cleanup(func() { CRSRuleIndexDir = oldIndexDir })
+	useCRSDirectivesDir(t, crsDir)
 	_, database := newClusterTestService(t)
 	result, err := database.Exec(`INSERT INTO security_policies (name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,ip_whitelist,ip_blacklist,
 		block_status_code,crs_rule_groups,crs_excluded_rules,custom_rules,block_page_id,enabled,waf_check_response)

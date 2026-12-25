@@ -1,7 +1,7 @@
 package services
 
 // 任务合并回归钉：五个日清理任务合一为 maintenance-retention、证书续期扫描与
-// 状态对账合一（后进一步并入到期检查 expiry-check）。断言旧 ID 不再注册
+// 状态对账合一（后进一步归位为证书签发泵的子步骤）。断言旧 ID 不再注册
 //（不留双注册/兼容别名）、新任务角色/周期固定、合并任务逐个执行子步骤且
 // 单步失败不阻断其余步骤并汇总进 error。
 
@@ -45,28 +45,27 @@ func TestTaskEngineWire_mergedTaskIDsRegisteredAndOldIDsGone(t *testing.T) {
 	if !retention.LoopOn {
 		t.Errorf("%s 必须在默认启动清单（每日清理默认开启）", maintenanceRetentionTaskID)
 	}
-	expiry, ok := te.Lookup(expiryCheckTaskID)
+	// 到期类检查不再有独立任务：授权到期检查是运行态巡检（强制安全任务）的
+	// 子步骤——默认运行、任意角色（从节点也要做授权到期判定）。
+	patrol, ok := te.Lookup(RuntimeConfigRefreshTaskID)
 	if !ok {
-		t.Fatalf("合并任务 %s 未注册", expiryCheckTaskID)
+		t.Fatalf("%s 未注册", RuntimeConfigRefreshTaskID)
 	}
-	if expiry.Kind != taskengine.KindPeriodic {
-		t.Errorf("%s Kind=%s, want periodic", expiryCheckTaskID, expiry.Kind)
+	if !patrol.LoopOn {
+		t.Errorf("%s 必须在默认启动清单（强制安全任务默认运行）", RuntimeConfigRefreshTaskID)
 	}
-	if expiry.IntervalSec != int(time.Hour/time.Second) {
-		t.Errorf("%s IntervalSec=%d, want 1h", expiryCheckTaskID, expiry.IntervalSec)
-	}
-	if !expiry.LoopOn {
-		t.Errorf("%s 必须在默认启动清单（强制安全任务默认运行）", expiryCheckTaskID)
+	if !IsMandatorySafetyTask(patrol.ID) {
+		t.Errorf("%s 必须是强制安全任务（IsMandatorySafetyTask 单源）", RuntimeConfigRefreshTaskID)
 	}
 
-	// 角色：保留期清理与到期检查都是 RoleAny（两角色都要本地清理/授权到期
+	// 角色：保留期清理与运行态巡检都是 RoleAny（两角色都要本地清理/授权到期
 	// 检查；仅主节点的子步骤由体内/入口角色门跳过）。角色门经 RoleApplicable 派生。
 	te.SetRole(false)
 	if m, _ := te.Lookup(maintenanceRetentionTaskID); !m.RoleApplicable {
 		t.Errorf("%s 必须 RoleAny（从节点仍需本地保留期清理）", maintenanceRetentionTaskID)
 	}
-	if m, _ := te.Lookup(expiryCheckTaskID); !m.RoleApplicable {
-		t.Errorf("%s 必须 RoleAny（从节点也要跑授权到期检查）", expiryCheckTaskID)
+	if m, _ := te.Lookup(RuntimeConfigRefreshTaskID); !m.RoleApplicable {
+		t.Errorf("%s 必须 RoleAny（从节点也要跑授权到期检查）", RuntimeConfigRefreshTaskID)
 	}
 }
 
@@ -143,8 +142,7 @@ func TestMaintenanceRetentionRound_singleStepFailureKeepsGoing(t *testing.T) {
 // 续期扫描步跳过（证书服务未运行）时，状态对账步照常执行；整轮保留跳过
 // 哨兵（task_runs=skipped），不得因对账成功而谎报 success。
 func TestCertScanRound_skippedScanStillRunsReconcile(t *testing.T) {
-	te := newWireTestEngine(t)
-	te.StopLoop(expiryCheckTaskID) // 关闭周期调度，仅本用例同步驱动
+	newWireTestEngine(t) // 同时初始化隔离数据库
 	newTaskLogDir(t)
 	resetCertificateServiceForTest(t)
 	SetActiveCertificateService(nil) // 服务未运行 → 续期扫描步跳过
@@ -165,8 +163,7 @@ func TestCertScanRound_skippedScanStillRunsReconcile(t *testing.T) {
 
 // 两步都真失败时汇总 error 同时点名两步（失败优先于跳过）。
 func TestCertScanRound_aggregatesBothStepFailures(t *testing.T) {
-	te := newWireTestEngine(t)
-	te.StopLoop(expiryCheckTaskID)
+	newWireTestEngine(t) // 同时初始化隔离数据库
 	newTaskLogDir(t)
 	resetCertificateServiceForTest(t)
 	SetActiveCertificateService(NewCertificateService())

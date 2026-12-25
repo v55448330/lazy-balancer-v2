@@ -75,6 +75,9 @@ func initTaskEngineForTest(t *testing.T) {
 	services.InitTaskEngine("", t.TempDir()+"/app.log")
 }
 
+// 任务监控的四个写路由（trigger / toggle / cancel / control）与列表同在此注册：
+// 生产路由组有的处理器这里都要有——漏掉的那个（曾是 control）在测试里不可达，
+// 围绕它的守卫测试要么写不出来，要么以 404 假红收场。
 func taskMonitorRouter() (*gin.Engine, *Handlers) {
 	gin.SetMode(gin.TestMode)
 	h := &Handlers{}
@@ -83,6 +86,7 @@ func taskMonitorRouter() (*gin.Engine, *Handlers) {
 	r.POST("/system/tasks/:id/trigger", h.TriggerSystemTask)
 	r.POST("/system/tasks/:id/toggle", h.ToggleSystemTask)
 	r.POST("/system/tasks/:id/cancel", h.CancelSystemTask)
+	r.POST("/system/tasks/:id/control", h.ControlSystemTask)
 	return r, h
 }
 
@@ -161,7 +165,6 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 		// 规则与情报库更新：threat/crs/ip2region/crawlerbot-update 四库合并为一个排程任务。
 		services.SecurityLibraryUpdateTaskID: "安全防护",
 		"autoban":                            "安全防护",
-		"expiry-check":                       "证书",
 		"cert-issuance":                      "证书",
 		"auto-backup":                        "备份",
 		"cluster-sync":                       "集群",
@@ -171,8 +174,7 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 		"security-events-ingestion": "系统",
 		"startup:config-load":       "系统",
 		// 云端任务族（专业版）：三项同归「云服务」分类（分类以页签呈现，见前端设计规范表格条款；
-		// 授权到期检查已并入 expiry-check，分类随合并任务改「证书」；众包情报上报已并入
-		// cloud-agent 子步骤）。
+		// 授权到期检查已并入运行态巡检（系统分类）；众包情报上报已并入 cloud-agent 子步骤）。
 		"cloud-agent":      "云服务",
 		"rule-pack-update": "云服务",
 		"cloud-backup":     "云服务",
@@ -189,7 +191,7 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 	// 并入宿主 daemon 子步骤/合并轮的任务（2026-12-23/24 用户裁定任务聚合）随
 	// 注册表一并退役：响应与注册表都不应再出现。
 	for _, merged := range []string{"rule-stats-report", "threat-rollup-warmer", "notification-node-stats-report",
-		"cert-scan", "cert-manual-poll", "notification-apikey-expiry", "license-expiry-check"} {
+		"cert-scan", "cert-manual-poll", "notification-apikey-expiry", "license-expiry-check", "expiry-check"} {
 		if _, ok := got[merged]; ok {
 			t.Fatalf("已并入子步骤的任务 %s 不应再出现在任务视图", merged)
 		}
@@ -197,21 +199,21 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 			t.Fatalf("已并入子步骤的任务 %s 不应仍注册于引擎", merged)
 		}
 	}
-	// mandatory_safety 只授权到期检查为 true（强制安全任务在调度列显示标签，见前端设计规范；检查并入 expiry-check
-	// 后该行继承强制安全属性）：其余行该字段缺席（omitempty 不下发）——线上
-	// 响应原文里 true 恰好出现一次。
+	// mandatory_safety 只有运行态巡检为 true（授权到期检查与失权收敛是它的子步骤；
+	// 界面上只禁用调度开关、不新增状态标签，见前端设计规范任务监控的强制安全任务
+	// 条款）：其余行该字段缺席（omitempty 不下发）——线上响应原文里 true 恰好出现一次。
 	mandatoryCount := 0
 	for _, tk := range payload.Data.Tasks {
 		if !tk.MandatorySafety {
 			continue
 		}
 		mandatoryCount++
-		if tk.ID != "expiry-check" {
-			t.Errorf("任务 %s mandatory_safety=true, want 仅到期检查", tk.ID)
+		if tk.ID != services.RuntimeConfigRefreshTaskID {
+			t.Errorf("任务 %s mandatory_safety=true, want 仅运行态巡检", tk.ID)
 		}
 	}
 	if mandatoryCount != 1 {
-		t.Errorf("mandatory_safety=true 的行数=%d, want 1（expiry-check）", mandatoryCount)
+		t.Errorf("mandatory_safety=true 的行数=%d, want 1（运行态巡检）", mandatoryCount)
 	}
 	if n := strings.Count(resp.Body.String(), `"mandatory_safety":true`); n != 1 {
 		t.Errorf("响应原文 mandatory_safety=true 出现 %d 次, want 1（其余行 omitempty 缺席）", n)
@@ -300,10 +302,11 @@ func TestTriggerSystemTask_gatesAndMapping(t *testing.T) {
 	// 类型派生可触发 → 200；常驻族（cluster-sync daemon）恒不可触发 →
 	// 400「不支持手动触发（常驻族启停即可/镜像族）」。
 	resp := httptest.NewRecorder()
-	// config-watchdog 已并入常驻的运行态巡检（不可手动触发）；循环族的类型派生可触发改用 expiry-check 验证。
-	r.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/system/tasks/expiry-check/trigger", nil))
+	// config-watchdog 已并入常驻的运行态巡检（不可手动触发）；到期检查已不再
+	// 是独立任务——循环族的类型派生可触发改用保留期清理验证。
+	r.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/system/tasks/maintenance-retention/trigger", nil))
 	if resp.Code != http.StatusOK {
-		t.Fatalf("expiry-check（循环，类型派生可触发）触发应 200, got %d: %s", resp.Code, resp.Body.String())
+		t.Fatalf("maintenance-retention（循环，类型派生可触发）触发应 200, got %d: %s", resp.Code, resp.Body.String())
 	}
 	respDaemon := httptest.NewRecorder()
 	r.ServeHTTP(respDaemon, httptest.NewRequest(http.MethodPost, "/system/tasks/cluster-sync/trigger", nil))

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -47,9 +48,11 @@ func TestOIDCLoginFlow_worksWithUnnormalizedStoredIssuer(t *testing.T) {
 		t.Fatalf("raw write oidc config: %v", err)
 	}
 
+	// 这份直接落库的配置没有 allow_all_users 键、名单为空 = 存量形态，按允许全体迁移；
+	// 首登建号为待启用（读侧归一让带尾斜杠的 issuer 也能命中发现文档）。
 	front := runOIDCLoginFlow(t, router)
-	if !strings.Contains(front, "#/oidc/callback?token=") {
-		t.Fatalf("带尾斜杠的库内 issuer 必须能登录（读侧归一），got redirect: %s", front)
+	if strings.Contains(front, "token=") || !strings.Contains(front, url.QueryEscape("auth.oidcAccountPending")) {
+		t.Fatalf("带尾斜杠的库内 issuer 必须能登录（读侧归一；首登回待启用），got redirect: %s", front)
 	}
 }
 
@@ -58,7 +61,7 @@ func TestOIDCLoginFlow_worksWithUnnormalizedStoredIssuer(t *testing.T) {
 func TestOIDCSettingsTest_usesNormalizedIssuerCacheKey(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"super-secret-123","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"super-secret-123","enabled":true,"allow_all_users":true}`)
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/settings/oidc/test", strings.NewReader(`{}`))
@@ -86,8 +89,10 @@ func TestOIDCSettingsTest_usesNormalizedIssuerCacheKey(t *testing.T) {
 		`{"enabled":true,"issuer":"`+idp.issuer+`/","client_id":"test-client","client_secret":"super-secret-123"}`); err != nil {
 		t.Fatalf("raw write oidc config: %v", err)
 	}
+	// 直接落库的带尾斜杠配置是存量形态（无 allow_all_users 键、名单为空）→ 按允许
+	// 全体迁移；首登回待启用。能走到建号即证明登录链命中了归一后的缓存键。
 	front := runOIDCLoginFlow(t, router)
-	if !strings.Contains(front, "#/oidc/callback?token=") {
+	if strings.Contains(front, "token=") || !strings.Contains(front, url.QueryEscape("auth.oidcAccountPending")) {
 		t.Fatalf("登录链未使用归一 issuer（缓存未命中/发现失败），got: %s", front)
 	}
 }
@@ -259,7 +264,7 @@ func TestOIDCSettingsUpdate_reportsStaleIdentitiesOnIssuerChange(t *testing.T) {
 	oldIDP := newMockIdP(t)
 	newIDP := newMockIdP(t)
 	router, _ := setupOIDCTest(t, oldIDP)
-	putOIDCConfig(t, router, `{"issuer":"`+oldIDP.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+oldIDP.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 	if _, err := db.DB.Exec(`INSERT INTO users (username,password_hash,role,is_enabled,auth_provider,oidc_subject,oidc_issuer)
 		VALUES ('old-oidc-admin','','admin',0,'oidc','user-sub-1',?)`, oldIDP.issuer); err != nil {
 		t.Fatalf("seed old issuer identity: %v", err)
@@ -291,17 +296,19 @@ func TestOIDCSettingsUpdate_reportsStaleIdentitiesOnIssuerChange(t *testing.T) {
 		t.Fatalf("审计未提示换 issuer 的身份行后果：%q", detail)
 	}
 
+	// 新 issuer 首登沿用 JIT 契约建出一行新身份：普通角色、待启用（新登录的 OIDC
+	// 用户首登不发会话——用户裁定 2026-12-25），回待启用提示。
 	front := runOIDCLoginFlow(t, router)
-	if !strings.Contains(front, "#/oidc/callback?token=") {
-		t.Fatalf("新 issuer 首登应沿用 JIT 契约，got redirect: %s", front)
+	if strings.Contains(front, "token=") || !strings.Contains(front, url.QueryEscape("auth.oidcAccountPending")) {
+		t.Fatalf("新 issuer 首登应沿用 JIT 契约并回待启用，got redirect: %s", front)
 	}
 	var role string
 	var enabled int
 	if err := db.DB.QueryRow(`SELECT role,is_enabled FROM users WHERE auth_provider='oidc' AND oidc_issuer=?`, newIDP.issuer).Scan(&role, &enabled); err != nil {
 		t.Fatalf("read new issuer JIT row: %v", err)
 	}
-	if role != "user" || enabled != 1 {
-		t.Fatalf("new JIT row role=%q enabled=%d, want user/1", role, enabled)
+	if role != "user" || enabled != 0 {
+		t.Fatalf("new JIT row role=%q enabled=%d, want user/0（待启用）", role, enabled)
 	}
 }
 

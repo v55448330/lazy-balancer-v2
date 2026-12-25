@@ -7,12 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/models"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"lazy-balancer-v2/internal/db"
 )
 
 func TestOIDCSettingsUpdate_rejectsOversizedFreeTextFields(t *testing.T) {
@@ -72,15 +72,22 @@ func TestOIDCSettingsUpdate_rejectsOversizedAllowLists(t *testing.T) {
 		}
 		return "[" + strings.Join(items, ",") + "]"
 	}
+	// 错误按「稳定键 + 参数」返回（后端不出展示文案）：键区分三类超限，参数带
+	// 实际上限 / 当前值，前端用自己的词条按界面语言渲染。
 	cases := []struct {
-		name string
-		body string
-		want string
+		name    string
+		body    string
+		wantKey string
+		params  []string
 	}{
-		{"allowed_email_domains 条目数超限", `{"allowed_email_domains":` + domainList(oidcAllowListMaxEntries+1) + `}`, "允许的 email 域"},
-		{"allowed_groups 条目数超限", `{"allowed_groups":` + groupList(oidcAllowListMaxEntries+1) + `}`, "允许的组"},
-		{"allowed_email_domains 单项超长", `{"allowed_email_domains":["` + strings.Repeat("a", oidcAllowListEntryMaxRunes) + `.com"]}`, "允许的 email 域"},
-		{"allowed_groups 单项超长", `{"allowed_groups":["` + strings.Repeat("g", oidcAllowListEntryMaxRunes+1) + `"]}`, "允许的组"},
+		{"allowed_email_domains 条目数超限", `{"allowed_email_domains":` + domainList(oidcAllowListMaxEntries+1) + `}`,
+			"auth.oidcListTooMany", []string{"100", "101"}},
+		{"allowed_groups 条目数超限", `{"allowed_groups":` + groupList(oidcAllowListMaxEntries+1) + `}`,
+			"auth.oidcListTooMany", []string{"100", "101"}},
+		{"allowed_email_domains 单项超长", `{"allowed_email_domains":["` + strings.Repeat("a", oidcAllowListEntryMaxRunes) + `.com"]}`,
+			"auth.oidcListEntryTooLong", []string{"128"}},
+		{"allowed_groups 单项超长", `{"allowed_groups":["` + strings.Repeat("g", oidcAllowListEntryMaxRunes+1) + `"]}`,
+			"auth.oidcListEntryTooLong", []string{"128"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -91,8 +98,15 @@ func TestOIDCSettingsUpdate_rejectsOversizedAllowLists(t *testing.T) {
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status=%d body=%s, want 400", rec.Code, rec.Body.String())
 			}
-			if !strings.Contains(rec.Body.String(), tc.want) {
-				t.Fatalf("message=%s, want 点名 %q", rec.Body.String(), tc.want)
+			var resp models.APIResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatalf("decode: %v body=%s", err, rec.Body.String())
+			}
+			if resp.MessageKey != tc.wantKey {
+				t.Fatalf("message_key=%q, want %q body=%s", resp.MessageKey, tc.wantKey, rec.Body.String())
+			}
+			if strings.Join(resp.MessageParams, ",") != strings.Join(tc.params, ",") {
+				t.Fatalf("message_params=%v, want %v", resp.MessageParams, tc.params)
 			}
 		})
 	}

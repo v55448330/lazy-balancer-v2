@@ -83,6 +83,26 @@ func Bootstrap() {
 	requeueStalePending()
 }
 
+// publishedCounts 按事件类型的发布计数（目录校验通过即计 1，含随后入队、转发与
+// 丢弃的）。与 DroppedCount 同属总线只读观测计数，不改变发布流程；产品文件不带
+// 可注入的测试钩子。
+var publishedCounts sync.Map // map[string]*atomic.Int64
+
+// PublishedCount 某事件类型自进程启动以来的发布次数（监控/测试用）——DroppedCount
+// 只能证明条数，分不出类型。
+func PublishedCount(eventType string) int64 {
+	if v, ok := publishedCounts.Load(eventType); ok {
+		return v.(*atomic.Int64).Load()
+	}
+	return 0
+}
+
+// notePublished 发布计数自增（类型来自目录，条目数有界）。
+func notePublished(eventType string) {
+	actual, _ := publishedCounts.LoadOrStore(eventType, &atomic.Int64{})
+	actual.(*atomic.Int64).Add(1)
+}
+
 // DroppedCount 已丢弃事件计数（监控/测试用）。
 // testseam: 导出只读计数供用例观测「是否发布」（队列未装配时 Publish 计入此处）。
 func DroppedCount() int64 { return droppedCount.Load() }
@@ -96,6 +116,7 @@ func Publish(evt Event) {
 		log.Printf("WARN: notify.Publish 事件 %q 不在目录中，已丢弃", evt.Type)
 		return
 	}
+	notePublished(evt.Type) // 先于转发 / 入队 / 丢弃：三种去向都算已发布
 	noteAuthEvent(evt.Type) // 日报认证日计数（集群合计：主+全从——从节点事件经转发入主节点总线同样累加）
 	if evt.Time.IsZero() {
 		evt.Time = time.Now()

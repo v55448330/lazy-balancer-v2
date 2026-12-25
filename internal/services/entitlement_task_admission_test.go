@@ -100,15 +100,16 @@ func TestCheckTaskEntitlement_requiresEachDriversSpecificFeature(t *testing.T) {
 	if err := CheckTaskEntitlement(RulePackUpdateTaskID); err != nil {
 		t.Fatalf("仅含 commercial_waf 时必须允许统一更新任务: %v", err)
 	}
-	// 到期检查是免费 housekeeping：有效 Pro 与已经失权的 Community 都必须放行，
-	// 否则已失权状态会在准入层短路，永远到不了清理/重载工作体。
+	// 授权到期检查是免费 housekeeping（运行态巡检的子步骤）：有效 Pro 与已经
+	// 失权的 Community 都必须放行，否则已失权状态会在准入层短路，永远到不了
+	// 清理/重载工作体。
 	entitlement.SetProvider(&featureDeniedEntitlementProvider{Provider: base, denied: entitlement.FeatureCommercialWAF})
-	if err := CheckTaskEntitlement(expiryCheckTaskID); err != nil {
-		t.Fatalf("有效 Pro 的授权到期检查应放行: %v", err)
+	if err := CheckTaskEntitlement(RuntimeConfigRefreshTaskID); err != nil {
+		t.Fatalf("有效 Pro 的授权到期检查（运行态巡检）应放行: %v", err)
 	}
 	entitlement.SetProvider(nil)
-	if err := CheckTaskEntitlement(expiryCheckTaskID); err != nil {
-		t.Fatalf("Community 的失权清理也必须放行: %v", err)
+	if err := CheckTaskEntitlement(RuntimeConfigRefreshTaskID); err != nil {
+		t.Fatalf("Community 的失权清理（运行态巡检）也必须放行: %v", err)
 	}
 }
 

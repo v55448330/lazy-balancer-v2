@@ -29,6 +29,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -63,6 +64,23 @@ type OIDCConfig struct {
 	// 不静默放行。登录每次回调都判定（IdP 侧变更即时生效），不止首登 JIT。
 	AllowedEmailDomains []string `json:"allowed_email_domains,omitempty"`
 	AllowedGroups       []string `json:"allowed_groups,omitempty"`
+	// 登录限制（用户裁定 2026-12-25）：开 OIDC 必须显式选择「允许全体」或配置至少
+	// 一项限制——不允许默认对 IdP 全体可认证用户开门。存量配置（没有这些字段、
+	// 两项名单都空）按允许全体迁移，不把已部署用户锁在外面（见 allowsAll）。
+	//
+	// AllowAllUsers 三态：nil = 升级前的存量配置从未做过选择（按允许全体迁移，
+	// 与历史「两项名单都空=不限制」同义）；true = 允许全体；false = 明确不允许全体，
+	// 必须配置至少一项限制。用指针而不是布尔，才能把「旧配置没有这个键」与
+	// 「带外写入 / 导入进来的明确关闭」区分开——两者若都读成 false，后者会被当成
+	// 存量而开门。为 true 时任何限制都不得并存（限制会被全体放行架空，保存侧拒绝）。
+	AllowAllUsers *bool `json:"allow_all_users,omitempty"`
+	// AllowedEmails 精确邮箱允许名单：信任的是「IdP 已验证邮箱归属」，判定叠加
+	// email_verified（未验证时任何人可改邮箱声明冒充，与域名单同一理由）。
+	AllowedEmails []string `json:"allowed_emails,omitempty"`
+	// 拒绝名单三类，优先于全部允许规则：命中即拒登。
+	DeniedEmails       []string `json:"denied_emails,omitempty"`
+	DeniedEmailDomains []string `json:"denied_email_domains,omitempty"`
+	DeniedGroups       []string `json:"denied_groups,omitempty"`
 	// rawIssuer 是库中 issuer 的原值（loadOIDCConfig 归一前的形态），不参与
 	// JSON 序列化。仅用于历史身份行兼容查询：JIT 行按 (auth_issuer,auth_subject)
 	// 建键，归一后直接查会 miss 并重复开户（带外写入的带尾斜杠 issuer）。
@@ -343,69 +361,181 @@ type oidcAccessClaims struct {
 	GroupsMalformed bool
 }
 
-// oidcAccessAllowed 访问白名单判定（单源，OIDC 回调每次登录调用）。
-// 两项名单均空=不限制（历史行为）。配置了 email 域名单 → email 声明必须
-// 存在、email_verified 必须为 true 且其域（@ 后部分，大小写不敏感）在名单内；
-// 配置了组名单 → groups 声明必须存在且交集非空。IdP 不返回对应声明 = fail-visible
-// 拒登，不静默放行。
+// legacyEmptyListsMeanAllowAll 存量兼容判定：升级前保存的配置没有 allow_all_users
+// 键（nil）且各项名单都为空——历史语义是「不限制」，按允许全体迁移。任何一项限制
+// 存在、或该键有值（管理员已做过选择 / 带外写入了明确关闭）时不再视为允许全体。
+func legacyEmptyListsMeanAllowAll(cfg OIDCConfig) bool {
+	return cfg.AllowAllUsers == nil &&
+		len(cfg.AllowedEmailDomains) == 0 && len(cfg.AllowedGroups) == 0 && len(cfg.AllowedEmails) == 0 &&
+		len(cfg.DeniedEmails) == 0 && len(cfg.DeniedEmailDomains) == 0 && len(cfg.DeniedGroups) == 0
+}
+
+// allowAll 显式「允许全体」是否被选中（nil 视为未选）。
+func (cfg OIDCConfig) allowAll() bool { return cfg.AllowAllUsers != nil && *cfg.AllowAllUsers }
+
+// allowsAll 是否对 IdP 全体可认证用户开门：显式允许全体，或存量配置（名单都空、
+// 从未做过选择）按历史语义迁移。
+func (cfg OIDCConfig) allowsAll() bool {
+	return cfg.allowAll() || legacyEmptyListsMeanAllowAll(cfg)
+}
+
+// hasRestriction 是否配置了任一登录限制（允许或拒绝名单）。
+func (cfg OIDCConfig) hasRestriction() bool {
+	return len(cfg.AllowedEmailDomains) > 0 || len(cfg.AllowedGroups) > 0 || len(cfg.AllowedEmails) > 0 ||
+		len(cfg.DeniedEmails) > 0 || len(cfg.DeniedEmailDomains) > 0 || len(cfg.DeniedGroups) > 0
+}
+
+// loginRestrictionError 保存侧校验：启用 OIDC 时必须显式允许全体，或配置至少一项
+// 限制；允许全体不得与任何限制并存（限制会被全体放行架空）。
+// loginRestrictionErrorKey 保存侧校验，返回稳定消息键（空串 = 通过）与参数：
+//   - 允许全体与限制并存 → 拒绝（限制会被全体放行架空）；
+//   - 既未显式允许全体、也没有任何限制 → 拒绝。
 //
-// 域名单必须叠加 email_verified：白名单是面板侧唯一收口，若 IdP 允许用户
-// 自定义邮箱且不做验证（自建 Keycloak/Authentik 的常见配置），任何可登录该
-// IdP 的人把邮箱改成 someone@被允许域即通过域比对。返回 (false, reason) 时
-// reason 供审计留痕。
+// 存量兼容只认一种情形：升级前**已启用**的配置（没有 allow_all_users 键、名单为空）。
+// 由调用方用 before.Enabled 判定后传 legacyEnabled——未启用的 OIDC 不保留配置（停用即
+// 清空），所以「填好但从未启用」的配置不存在；库里若出现（导入 / 带外写入）同样按
+// 「须显式选择」拒绝。
+func (cfg OIDCConfig) loginRestrictionErrorKey(legacyEnabled bool) (key string, args []any) {
+	if cfg.allowAll() && cfg.hasRestriction() {
+		return "auth.oidcAllowAllWithRestriction", nil
+	}
+	if !cfg.allowAll() && !cfg.hasRestriction() && !legacyEnabled {
+		return "auth.oidcAllowAllRequired", nil
+	}
+	return "", nil
+}
+
+// materialiseLegacyAllowAll 存量已启用的配置在本次保存时把 allow_all_users 显式写成
+// true：消除 nil 态，之后它就是一个明确的选择（局部更新不再被当成存量）。
+func (cfg *OIDCConfig) materialiseLegacyAllowAll(before OIDCConfig) {
+	if cfg.AllowAllUsers == nil && !cfg.hasRestriction() && before.Enabled && legacyEmptyListsMeanAllowAll(before) {
+		v := true
+		cfg.AllowAllUsers = &v
+	}
+}
+
+// deniedGroupHasSeparator 拒绝组条目是否含分隔符。IdP 以单字符串返回 groups 时按空白 /
+// 逗号 / 分号切分，含分隔符的拒绝组永远不会命中——拒绝名单下这是放行。允许名单下同一
+// 特性只是误拒（安全方向），不在此限。
+func deniedGroupHasSeparator(group string) bool {
+	return strings.ContainsFunc(group, func(r rune) bool {
+		return r == ',' || r == ';' || unicode.IsSpace(r)
+	})
+}
+
+// oidcListErrorEnvelope 把名单规范化错误映射成「稳定键 + 参数」的信封。
+// 不加工任何整句：条目形态 / 长度 / 条数三类各有自己的键，参数是出错条目、
+// 长度上限或「上限 / 当前」计数。名单名不进参数——这个 400 只在绕过前端本地
+// 校验时出现，管理员看得到自己刚提交的字段。
+func oidcListErrorEnvelope(err error) models.APIResponse {
+	var listErr *oidcListError
+	if !errors.As(err, &listErr) {
+		return models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)}
+	}
+	switch listErr.kind {
+	case oidcListEntryInvalid:
+		return apimsg.EnvelopeKeyed(400, "auth.oidcListEntryInvalid", listErr.params)
+	case oidcListEntryTooLong:
+		return apimsg.EnvelopeKeyed(400, "auth.oidcListEntryTooLong", listErr.params)
+	case oidcListTooMany:
+		return apimsg.EnvelopeKeyed(400, "auth.oidcListTooMany", listErr.params)
+	}
+	return models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)}
+}
+
+// oidcEmailDomain 取邮箱的域（@ 后部分，小写、去空白）。
+func oidcEmailDomain(email string) string {
+	if at := strings.LastIndex(email, "@"); at >= 0 {
+		return strings.ToLower(strings.TrimSpace(email[at+1:]))
+	}
+	return ""
+}
+
+// oidcAccessAllowed 登录限制判定（单源，OIDC 回调每次登录调用）。
+//
+// 顺序：拒绝名单优先——命中拒绝的邮箱 / 邮箱域 / 用户组即拒登，不论是否同时命中
+// 允许规则。随后按允许规则：
+//   - 允许全体（显式，或存量配置迁移）→ 放行；
+//   - 配置了允许名单 → 必须命中至少一项（邮箱域、用户组、精确邮箱任一）；
+//   - 既不允许全体、也没有允许名单（只配了拒绝名单）→ 未被拒即放行。
+//
+// fail-visible：配置了邮箱类名单而 IdP 未返回 email / email_verified，或配置了组
+// 名单而未返回 groups → 拒登，不静默放行。返回 (false, reason) 时 reason 供审计留痕。
 func oidcAccessAllowed(cfg OIDCConfig, claims oidcAccessClaims) (bool, string) {
-	if len(cfg.AllowedEmailDomains) > 0 {
-		if strings.TrimSpace(claims.Email) == "" {
-			return false, "IdP 未返回 email 声明（已配置域名单）"
+	// ── 拒绝名单（优先） ──
+	needEmail := len(cfg.DeniedEmails) > 0 || len(cfg.DeniedEmailDomains) > 0 ||
+		len(cfg.AllowedEmailDomains) > 0 || len(cfg.AllowedEmails) > 0
+	email := strings.TrimSpace(claims.Email)
+	domain := oidcEmailDomain(email)
+	if needEmail {
+		if email == "" {
+			return false, "IdP 未返回 email 声明（已配置邮箱类名单）"
 		}
 		if !claims.EmailVerifiedSeen {
-			return false, "IdP 未返回 email_verified 声明（已配置域名单）"
+			return false, "IdP 未返回 email_verified 声明（已配置邮箱类名单）"
 		}
 		if !claims.EmailVerified {
 			return false, "email 未经 IdP 验证（email_verified=false）"
 		}
-		domain := ""
-		if at := strings.LastIndex(claims.Email, "@"); at >= 0 {
-			domain = strings.ToLower(strings.TrimSpace(claims.Email[at+1:]))
-		}
-		matched := false
-		for _, d := range cfg.AllowedEmailDomains {
-			// 读侧再规范化（写侧 normalizeOIDCAllowedDomains 已 trim+小写）：
-			// 带外写入/旧值（未小写、带空格）时逐字比较会永远不匹配 →
-			// 全员拒登。比较两侧同口径，成本可忽略。
-			if domain == strings.ToLower(strings.TrimSpace(d)) {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			return false, "email 域不在允许范围"
+	}
+	needGroups := len(cfg.DeniedGroups) > 0 || len(cfg.AllowedGroups) > 0
+	if needGroups && claims.GroupsMalformed {
+		return false, "groups 声明类型不支持（需字符串数组或以空白/逗号分隔的字符串）"
+	}
+	if needGroups && len(claims.Groups) == 0 {
+		return false, "IdP 未返回 groups 声明（已配置组名单）"
+	}
+	for _, d := range cfg.DeniedEmailDomains {
+		if domain != "" && domain == strings.ToLower(strings.TrimSpace(d)) {
+			return false, "email 域在拒绝范围"
 		}
 	}
-	if len(cfg.AllowedGroups) > 0 {
-		if claims.GroupsMalformed {
-			return false, "groups 声明类型不支持（需字符串数组或以空白/逗号分隔的字符串）"
-		}
-		if len(claims.Groups) == 0 {
-			return false, "IdP 未返回 groups 声明（已配置组名单）"
-		}
-		matched := false
-		for _, want := range cfg.AllowedGroups {
-			for _, got := range claims.Groups {
-				if got == want {
-					matched = true
-					break
-				}
-			}
-			if matched {
-				break
-			}
-		}
-		if !matched {
-			return false, "groups 不在允许范围"
+	for _, e := range cfg.DeniedEmails {
+		if email != "" && strings.EqualFold(email, strings.TrimSpace(e)) {
+			return false, "email 在拒绝范围"
 		}
 	}
-	return true, ""
+	for _, denied := range cfg.DeniedGroups {
+		for _, got := range claims.Groups {
+			if got == denied {
+				return false, "groups 在拒绝范围"
+			}
+		}
+	}
+
+	// ── 允许规则 ──
+	if cfg.allowsAll() {
+		return true, ""
+	}
+	hasAllow := len(cfg.AllowedEmailDomains) > 0 || len(cfg.AllowedGroups) > 0 || len(cfg.AllowedEmails) > 0
+	if !hasAllow {
+		// 只配置了拒绝名单：未被拒即放行。必须真的有拒绝名单——「明确关闭允许全体
+		// 且无任何名单」是保存侧拒绝的形态，但可经导入 / 带外写入出现，这里必须
+		// fail-visible 拒登，不能开门。
+		hasDeny := len(cfg.DeniedEmails) > 0 || len(cfg.DeniedEmailDomains) > 0 || len(cfg.DeniedGroups) > 0
+		if hasDeny {
+			return true, ""
+		}
+		return false, "未配置任何登录限制（请选择允许全体，或配置限制名单）"
+	}
+	for _, d := range cfg.AllowedEmailDomains {
+		if domain != "" && domain == strings.ToLower(strings.TrimSpace(d)) {
+			return true, ""
+		}
+	}
+	for _, e := range cfg.AllowedEmails {
+		if email != "" && strings.EqualFold(email, strings.TrimSpace(e)) {
+			return true, ""
+		}
+	}
+	for _, want := range cfg.AllowedGroups {
+		for _, got := range claims.Groups {
+			if got == want {
+				return true, ""
+			}
+		}
+	}
+	return false, "不在允许登录的范围"
 }
 
 // oidcEmailVerified 解析 email_verified 声明：布尔或 "true"/"false" 字符串
@@ -476,6 +606,31 @@ func normalizeOIDCGroupValues(raw []string) []string {
 // 不含 @ 与空白）。规范化在写入侧完成（trim+小写+去空），校验失败 400。
 var oidcAllowedDomainRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 
+// oidcListErrorKind 名单规范化的三类错误。
+type oidcListErrorKind int
+
+const (
+	oidcListEntryInvalid oidcListErrorKind = iota
+	oidcListEntryTooLong
+	oidcListTooMany
+)
+
+// oidcListError 规范化失败的类型化错误：kind 决定稳定键，params 是该键的模板
+// 参数。规范化函数不产生面向用户的文案，也不把参数藏进 error 字符串——调用处
+// 直接按 kind 取键（oidcListErrorEnvelope），前端用自己的词条按界面语言渲染。
+type oidcListError struct {
+	kind   oidcListErrorKind
+	params []string
+}
+
+func (e *oidcListError) Error() string {
+	return fmt.Sprintf("oidc list invalid: kind=%d params=%q", e.kind, e.params)
+}
+
+func oidcListErrorf(kind oidcListErrorKind, params ...string) error {
+	return &oidcListError{kind: kind, params: params}
+}
+
 // normalizeOIDCAllowedDomains 写入侧规范化 email 域名单：trim+小写、去空去重、
 // 逐条形态校验、条目数与单项长度预算。顺序保持（管理语义：列表即配置）。
 func normalizeOIDCAllowedDomains(raw []string) ([]string, error) {
@@ -487,10 +642,10 @@ func normalizeOIDCAllowedDomains(raw []string) ([]string, error) {
 			continue
 		}
 		if truncateRunes(d, oidcAllowListEntryMaxRunes) != d {
-			return nil, fmt.Errorf("允许的 email 域条目过长（最多 %d 字符）", oidcAllowListEntryMaxRunes)
+			return nil, oidcListErrorf(oidcListEntryTooLong, strconv.Itoa(oidcAllowListEntryMaxRunes))
 		}
 		if !oidcAllowedDomainRe.MatchString(d) || strings.Contains(d, "..") {
-			return nil, fmt.Errorf("允许的 email 域 %q 无效（应形如 example.com）", item)
+			return nil, oidcListErrorf(oidcListEntryInvalid, item)
 		}
 		if _, dup := seen[d]; dup {
 			continue
@@ -499,7 +654,7 @@ func normalizeOIDCAllowedDomains(raw []string) ([]string, error) {
 		out = append(out, d)
 	}
 	if len(out) > oidcAllowListMaxEntries {
-		return nil, fmt.Errorf("允许的 email 域最多 %d 条（当前 %d 条）", oidcAllowListMaxEntries, len(out))
+		return nil, oidcListErrorf(oidcListTooMany, strconv.Itoa(oidcAllowListMaxEntries), strconv.Itoa(len(out)))
 	}
 	return out, nil
 }
@@ -515,7 +670,7 @@ func normalizeOIDCAllowedGroups(raw []string) ([]string, error) {
 			continue
 		}
 		if truncateRunes(g, oidcAllowListEntryMaxRunes) != g {
-			return nil, fmt.Errorf("允许的组条目过长（最多 %d 字符）", oidcAllowListEntryMaxRunes)
+			return nil, oidcListErrorf(oidcListEntryTooLong, strconv.Itoa(oidcAllowListEntryMaxRunes))
 		}
 		if _, dup := seen[g]; dup {
 			continue
@@ -524,7 +679,45 @@ func normalizeOIDCAllowedGroups(raw []string) ([]string, error) {
 		out = append(out, g)
 	}
 	if len(out) > oidcAllowListMaxEntries {
-		return nil, fmt.Errorf("允许的组最多 %d 条（当前 %d 条）", oidcAllowListMaxEntries, len(out))
+		return nil, oidcListErrorf(oidcListTooMany, strconv.Itoa(oidcAllowListMaxEntries), strconv.Itoa(len(out)))
+	}
+	return out, nil
+}
+
+// nonNilStrings 把 nil 切片回成稳定空数组（JSON 回显用：null 与 [] 对前端是两种值）。
+func nonNilStrings(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
+}
+
+// normalizeOIDCAllowedEmails 写入侧规范化精确邮箱名单：trim、去空去重（邮箱
+// 按不区分大小写去重与匹配）、条目数与单项长度预算；必须含 @ 且 @ 两侧非空。
+func normalizeOIDCAllowedEmails(raw []string) ([]string, error) {
+	out := make([]string, 0, len(raw))
+	seen := map[string]struct{}{}
+	for _, item := range raw {
+		e := strings.TrimSpace(item)
+		if e == "" {
+			continue
+		}
+		if truncateRunes(e, oidcAllowListEntryMaxRunes) != e {
+			return nil, oidcListErrorf(oidcListEntryTooLong, strconv.Itoa(oidcAllowListEntryMaxRunes))
+		}
+		local, domain, found := strings.Cut(e, "@")
+		if !found || strings.TrimSpace(local) == "" || !oidcAllowedDomainRe.MatchString(strings.ToLower(domain)) || strings.Contains(e, " ") {
+			return nil, oidcListErrorf(oidcListEntryInvalid, item)
+		}
+		key := strings.ToLower(e)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, e)
+	}
+	if len(out) > oidcAllowListMaxEntries {
+		return nil, oidcListErrorf(oidcListTooMany, strconv.Itoa(oidcAllowListMaxEntries), strconv.Itoa(len(out)))
 	}
 	return out, nil
 }
@@ -1028,6 +1221,10 @@ type oidcIdentity struct {
 	role            string
 	isEnabled       int
 	passwordVersion int64
+	// neverLoggedIn：last_login 为空。与 is_enabled=0 合用区分「待启用（建号后从未
+	// 成功登录）」与「被管理员禁用」——两者在库里同为 is_enabled=0。边界：管理员启用
+	// 后用户尚未登录即被禁用，会按待启用提示；提示同样指向联系管理员，不加列区分。
+	neverLoggedIn bool
 }
 
 // lookupOIDCIdentity 按 (issuer,subject) 查身份行（命中分支、JIT 并发回退
@@ -1037,7 +1234,17 @@ func lookupOIDCIdentity(issuer, subject string) (oidcIdentity, error) {
 	err := db.DB.QueryRow(`SELECT id, username, role, COALESCE(is_enabled,0), COALESCE(password_version,0)
 		FROM users WHERE auth_provider='oidc' AND oidc_issuer=? AND oidc_subject=?`, issuer, subject).
 		Scan(&ident.id, &ident.username, &ident.role, &ident.isEnabled, &ident.passwordVersion)
-	return ident, err
+	if err != nil {
+		return ident, err
+	}
+	// 「从未成功登录」只用于区分待启用 / 已禁用的提示语：单独容错读取，读不到按
+	// 「非待启用」处理——不得让身份主查询依赖这一列（列缺失 / 视图形态下查询
+	// 失败会把准确的「账号已禁用」变成含糊的「查询失败」）。
+	var neverNull sql.NullBool
+	if qErr := db.DB.QueryRow(`SELECT last_login IS NULL FROM users WHERE id=?`, ident.id).Scan(&neverNull); qErr == nil {
+		ident.neverLoggedIn = neverNull.Bool
+	}
+	return ident, nil
 }
 
 // lookupOIDCIdentityCompat 读侧归一后的身份查询：库中原值可能与归一值不同
@@ -1136,7 +1343,9 @@ func createOIDCUserWithRetry(ctx context.Context, issuer, subject, base, display
 		}
 		if err == nil {
 			// password_hash 置空:bcrypt 对空哈希恒败,OIDC 用户密码登录天然不可用。
-			res, err = db.DB.ExecContext(ctx, "INSERT INTO users (username, password_hash, role, display_name, is_enabled, auth_provider, oidc_subject, oidc_issuer) VALUES (?, '', 'user', ?, 1, 'oidc', ?, ?)",
+			// 新登录的 OIDC 用户一律建为「禁用 + 普通角色」（用户裁定 2026-12-25）：
+			// 角色与启用由管理员在用户管理里决定，首登不发会话。
+			res, err = db.DB.ExecContext(ctx, "INSERT INTO users (username, password_hash, role, display_name, is_enabled, auth_provider, oidc_subject, oidc_issuer) VALUES (?, '', 'user', ?, 0, 'oidc', ?, ?)",
 				candidate, displayName, subject, issuer)
 		}
 		if err == nil {
@@ -1144,7 +1353,7 @@ func createOIDCUserWithRetry(ctx context.Context, issuer, subject, base, display
 			if idErr != nil {
 				return oidcIdentity{}, false, idErr
 			}
-			return oidcIdentity{id: int(newID), username: candidate, role: "user", isEnabled: 1}, true, nil
+			return oidcIdentity{id: int(newID), username: candidate, role: "user", isEnabled: 0}, true, nil
 		}
 		if !isUniqueConstraintError(err) {
 			return oidcIdentity{}, false, err
@@ -1331,6 +1540,12 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 	case err == nil:
 		if ident.isEnabled != 1 {
 			services.RecordAuditLog(ident.username, "登录失败", "用户认证", services.FormatAuditDetail(services.AuditTextPart("audit.oidcLoginDisabled", services.AuditUserPart(ident.id, ident.username)), services.AuditResultPart("failure")), c.ClientIP())
+			// 待启用（建号后从未成功登录）与被禁用在库里同为 is_enabled=0：按
+			// last_login 是否为空区分提示语。
+			if ident.neverLoggedIn {
+				fail("auth.oidcAccountPending", services.AuditDetail{})
+				return
+			}
 			fail("auth.oidcAccountDisabled", services.AuditDetail{})
 			return
 		}
@@ -1344,6 +1559,16 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 		// 用户名同样只在值确实变化时落库。
 		refreshOIDCDisplayName(c.Request.Context(), ident.id, ident.username, oidcDisplayName(claims.Name, ident.username))
 	case errors.Is(err, sql.ErrNoRows):
+		// 从节点禁止首登（用户裁定 2026-12-25）：待启用账号只能在主节点建——管理员
+		// 在主节点的用户管理里才看得到它、才能启用；从节点建的行会被下一次同步抹掉，
+		// 用户每次重试都算首登、提醒反复发。已启用的老用户走上面的命中分支，不受影响。
+		// 角色读取失败按从节点处理（fail-closed：宁可让用户去主节点，也不在错误的节点建号）。
+		isMaster, roleErr := db.IsMasterNode(c.Request.Context(), db.DB)
+		if roleErr != nil || !isMaster {
+			services.Logf("warn", "OIDC 首登在从节点被拒绝（请到主节点登录）: role=%v err=%v", isMaster, roleErr)
+			fail("auth.oidcFirstLoginMasterOnly", services.AuditDetail{})
+			return
+		}
 		// JIT 开户:默认普通角色;用户名取 preferred_username→email 本地部分→sub,
 		// 冲突时后缀去重(不绑定本地账号,同名共存)。TrimSpace 先于空值兜底
 		// （纯空白 preferred_username 不得穿过兜底产出空用户名)。
@@ -1374,13 +1599,25 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 			fail("auth.oidcUserProvisionFailed", services.AuditRawDetail("OIDC JIT 开户失败"))
 			return
 		}
-		if ident.isEnabled != 1 {
-			services.RecordAuditLog(ident.username, "登录失败", "用户认证", services.FormatAuditDetail(services.AuditTextPart("audit.oidcLoginDisabled", services.AuditUserPart(ident.id, ident.username)), services.AuditResultPart("failure")), c.ClientIP())
-			fail("auth.oidcAccountDisabled", services.AuditDetail{})
+		if created {
+			// 首登：账号已建为待启用——审计留痕、发一次「OIDC 新用户待启用」事件
+			//（走通知事件规则），回待启用提示，不发会话（用户裁定 2026-12-25）。
+			services.RecordAuditLog(ident.username, "创建", "用户认证", services.FormatAuditDetail(services.AuditTextPart("audit.oidcFirstLoginProvisioned", cfg.Issuer), services.AuditResultPart("success")), c.ClientIP())
+			notify.Publish(notify.Event{Type: notify.EvtOIDCUserPending,
+				Fields: map[string]string{"1": ident.username}})
+			fail("auth.oidcAccountPending", services.AuditDetail{})
 			return
 		}
-		if created {
-			services.RecordAuditLog(ident.username, "创建", "用户认证", services.FormatAuditDetail(services.AuditTextPart("audit.oidcFirstLoginProvisioned", cfg.Issuer), services.AuditResultPart("success")), c.ClientIP())
+		if ident.isEnabled != 1 {
+			services.RecordAuditLog(ident.username, "登录失败", "用户认证", services.FormatAuditDetail(services.AuditTextPart("audit.oidcLoginDisabled", services.AuditUserPart(ident.id, ident.username)), services.AuditResultPart("failure")), c.ClientIP())
+			// 待启用（建号后从未成功登录）回「账号已创建，需管理员启用并分配角色」；
+			// 管理员禁用的账号回「账号已被禁用」。
+			if ident.neverLoggedIn {
+				fail("auth.oidcAccountPending", services.AuditDetail{})
+				return
+			}
+			fail("auth.oidcAccountDisabled", services.AuditDetail{})
+			return
 		}
 	default:
 		fail("auth.oidcUserLookupFailed", services.AuditDetail{})
@@ -1447,6 +1684,14 @@ func (h *Handlers) OIDCSettings(c *gin.Context) {
 		// 访问白名单回显（admin 端点，值非敏感——域/组名本就是配置面数据）。
 		"allowed_email_domains": allowedEmailDomains,
 		"allowed_groups":        allowedGroups,
+		// 登录限制回显：名单未配置为稳定空数组（前端整表回送时不会把已存名单变成
+		// null）；allow_all_users 保留三态——nil（存量未选择）回 null，前端据此区分
+		// 「存量」与「显式关闭」。
+		"allow_all_users":      cfg.AllowAllUsers,
+		"allowed_emails":       nonNilStrings(cfg.AllowedEmails),
+		"denied_emails":        nonNilStrings(cfg.DeniedEmails),
+		"denied_email_domains": nonNilStrings(cfg.DeniedEmailDomains),
+		"denied_groups":        nonNilStrings(cfg.DeniedGroups),
 		// OIDC 属专业版能力：前端据此决定表单是否可写。
 		"pro_feature_available": oidcEntitled(),
 	}})
@@ -1471,6 +1716,11 @@ func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
 		DisplayName         *string   `json:"display_name"`
 		AllowedEmailDomains *[]string `json:"allowed_email_domains"`
 		AllowedGroups       *[]string `json:"allowed_groups"`
+		AllowAllUsers       *bool     `json:"allow_all_users"`
+		AllowedEmails       *[]string `json:"allowed_emails"`
+		DeniedEmails        *[]string `json:"denied_emails"`
+		DeniedEmailDomains  *[]string `json:"denied_email_domains"`
+		DeniedGroups        *[]string `json:"denied_groups"`
 	}
 	if !guardConfiguredJSONBody(c) {
 		return
@@ -1559,7 +1809,7 @@ func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
 	if req.AllowedEmailDomains != nil {
 		domains, derr := normalizeOIDCAllowedDomains(*req.AllowedEmailDomains)
 		if derr != nil {
-			c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(derr)})
+			c.JSON(http.StatusBadRequest, oidcListErrorEnvelope(derr))
 			return
 		}
 		cfg.AllowedEmailDomains = domains
@@ -1567,11 +1817,61 @@ func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
 	if req.AllowedGroups != nil {
 		groups, gerr := normalizeOIDCAllowedGroups(*req.AllowedGroups)
 		if gerr != nil {
-			c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(gerr)})
+			c.JSON(http.StatusBadRequest, oidcListErrorEnvelope(gerr))
 			return
 		}
 		cfg.AllowedGroups = groups
 	}
+	// 登录限制（用户裁定 2026-12-25）：nil=不动，空数组=清除。
+	if req.AllowAllUsers != nil {
+		v := *req.AllowAllUsers
+		cfg.AllowAllUsers = &v
+	}
+	for _, list := range []struct {
+		raw  *[]string
+		norm func([]string) ([]string, error)
+		dst  *[]string
+	}{
+		{req.AllowedEmails, normalizeOIDCAllowedEmails, &cfg.AllowedEmails},
+		{req.DeniedEmails, normalizeOIDCAllowedEmails, &cfg.DeniedEmails},
+		{req.DeniedEmailDomains, normalizeOIDCAllowedDomains, &cfg.DeniedEmailDomains},
+		{req.DeniedGroups, normalizeOIDCAllowedGroups, &cfg.DeniedGroups},
+	} {
+		if list.raw == nil {
+			continue
+		}
+		// 拒绝组条目不得含分隔符（见 deniedGroupHasSeparator）。
+		if list.dst == &cfg.DeniedGroups {
+			for _, group := range *list.raw {
+				if deniedGroupHasSeparator(group) {
+					c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "auth.oidcDeniedGroupSeparator", group))
+					return
+				}
+			}
+		}
+		normalized, lerr := list.norm(*list.raw)
+		if lerr != nil {
+			c.JSON(http.StatusBadRequest, oidcListErrorEnvelope(lerr))
+			return
+		}
+		*list.dst = normalized
+	}
+	// 未启用即清空（用户裁定 2026-12-25）：关闭 OIDC 不保留任何表单与配置——
+	// 「填好但没开」的配置因此不存在。清空同时让 provider 缓存失效。
+	if !cfg.Enabled {
+		if cfg.Issuer != "" {
+			oidcProviderInvalidate(cfg.Issuer)
+		}
+		cfg = OIDCConfig{}
+	}
+	// 启用时登录限制必须成立：显式允许全体，或至少一项限制；二者不得并存。
+	if cfg.Enabled {
+		if key, args := cfg.loginRestrictionErrorKey(before.Enabled); key != "" {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, key, args...))
+			return
+		}
+	}
+	cfg.materialiseLegacyAllowAll(before)
 	// 启用前置门与公开状态共用 usable：issuer 合规且 client_id/secret 齐备。
 	if cfg.Enabled {
 		if err := cfg.usable(); err != nil {
@@ -1679,6 +1979,31 @@ func oidcConfigUpdateAuditDetail(before, after OIDCConfig) services.AuditDetail 
 	}
 	if !slices.Equal(before.AllowedGroups, after.AllowedGroups) {
 		changed = append(changed, services.AuditTextPart("audit.oidcAllowedGroupsChanged", listText(before.AllowedGroups), listText(after.AllowedGroups)))
+	}
+	// 登录限制字段的变化必须进审计：「不允许全体 → 允许全体」或删掉一条拒绝组，
+	// 是这个配置面上最敏感的改动。
+	allowAll := func(cfg OIDCConfig) bool { return cfg.allowAll() || legacyEmptyListsMeanAllowAll(cfg) }
+	allowAllText := func(on bool) services.AuditPart {
+		if on {
+			return services.AuditTextPart("audit.oidcAllowAllOn")
+		}
+		return services.AuditTextPart("audit.oidcAllowAllOff")
+	}
+	if allowAll(before) != allowAll(after) {
+		changed = append(changed, services.AuditTextPart("audit.oidcAllowAllChanged", allowAllText(allowAll(before)), allowAllText(allowAll(after))))
+	}
+	for _, pair := range []struct {
+		key           string
+		before, after []string
+	}{
+		{"audit.oidcAllowedEmailsChanged", before.AllowedEmails, after.AllowedEmails},
+		{"audit.oidcDeniedEmailsChanged", before.DeniedEmails, after.DeniedEmails},
+		{"audit.oidcDeniedEmailDomainsChanged", before.DeniedEmailDomains, after.DeniedEmailDomains},
+		{"audit.oidcDeniedGroupsChanged", before.DeniedGroups, after.DeniedGroups},
+	} {
+		if !slices.Equal(pair.before, pair.after) {
+			changed = append(changed, services.AuditTextPart(pair.key, listText(pair.before), listText(pair.after)))
+		}
 	}
 	if len(changed) == 0 {
 		return services.AuditTextDetail("audit.oidcNoFieldChanged")

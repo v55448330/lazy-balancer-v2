@@ -61,7 +61,15 @@
         </template>
         <el-table-column prop="name" :label="t('app.security.policies.table.name')" min-width="200">
           <template #default="{ row }">
+            <div class="policy-name-cell">
               <AccessibleLink type="primary" @click="openDialog(row as PolicySummary)">{{ presetName(row as PolicySummary) }}</AccessibleLink>
+              <!-- DS-TG-14 外部库更新后的失效选择标记：所选规则组 / 排除的规则在当前 CRS
+                   中已不存在（后端 crs_stale_selections，判定与渲染侧「失效条目跳过」同源）。
+                   这部分保护已静默失效，列表必须可见。 -->
+              <el-tooltip v-if="row.crs_stale_selections" :content="t('app.security.policies.table.staleSelectionTip')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+                <StatusTag tone="warning" disable-transitions class="policy-stale-tag">{{ t('app.security.policies.table.staleSelectionTag') }}</StatusTag>
+              </el-tooltip>
+            </div>
           </template>
         </el-table-column>
         <el-table-column class-name="is-num" :label="t('app.security.policies.table.relatedRules')" width="112">
@@ -1587,7 +1595,7 @@ const goToIpLists = () => { window.open(pageUrl('security-rules', { [DEEP_LINK_P
 
 const blockPages = ref<BlockPage[]>([])
 
-interface PolicySummary extends ResponseHeadersPolicyData { id: number; name: string; name_key?: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
+interface PolicySummary extends ResponseHeadersPolicyData { crs_stale_selections?: boolean; id: number; name: string; name_key?: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
 
 
 
@@ -4773,6 +4781,9 @@ onMounted(async () => {
 .policy-summary-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .policy-summary-text { font-size: 13px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .policy-trigger-tag { font-variant-numeric: tabular-nums; }
+/* DS-TG-14 名称 + 失效标记同格：与规则表 .rule-name-cell 同一布局（行高不变，DS-TB-4）。 */
+.policy-name-cell { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; white-space: nowrap; min-height: 24px; }
+.policy-stale-tag { flex: 0 0 auto; }
 /* 状态列启停开关：与规则列表状态开关同形（默认尺寸、开关核心无外边距） */
 .policy-toggle-switch :deep(.el-switch__core) { margin: 0; }
 

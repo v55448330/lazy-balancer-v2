@@ -69,11 +69,10 @@ func TestLazySoftPeriodicTasks_haveNoHiddenEntitlementGate(t *testing.T) {
 	SyncEntitlementTaskDrivers()
 	// 调度资格只由授权表达：离线授权节点的授权驱动任务同样开着（联网或复权后才能按
 	// 用户偏好恢复）；它们真正不与云端通信，是执行面的出站门在拦（见下）。
-	for _, id := range []string{expiryCheckTaskID} {
-		meta, ok := te.Lookup(id)
-		if !ok || meta.Kind != taskengine.KindPeriodic || !meta.LoopOn {
-			t.Errorf("%s 必须是已开启的 Periodic 任务: ok=%v meta=%+v", id, ok, meta)
-		}
+	// 授权到期检查是运行态巡检（常驻）的小时级子步骤：离线授权节点上巡检照常运行，
+	// 不藏授权 EnabledFn。
+	if meta, ok := te.Lookup(RuntimeConfigRefreshTaskID); !ok || meta.Kind != taskengine.KindDaemon || !meta.LoopOn {
+		t.Errorf("%s 必须是已开启的常驻任务: ok=%v meta=%+v", RuntimeConfigRefreshTaskID, ok, meta)
 	}
 	// 执行面：离线授权节点零出站——依赖云服务的任务在准入处一律被拦下并留痕（原因键按
 	// 任务而异：代理任务缺凭据是「授权不含该能力」，其余是「云服务不可用」）。

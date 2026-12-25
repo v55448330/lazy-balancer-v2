@@ -3214,17 +3214,47 @@ func CRSStaleGroupSelections(raw json.RawMessage, index *CRSRuleIndex) bool {
 		return false
 	}
 	for _, g := range groups {
-		trimmed := strings.TrimSpace(g)
-		switch {
-		case IsCRSRuleIDTarget(trimmed):
-			if !index.Has(trimmed) {
-				return true
-			}
-		case IsCRSGroupCode(trimmed):
-			if !index.HasGroup(trimmed) {
-				return true
-			}
+		if crsTargetMissing(g, index) {
+			return true
 		}
+	}
+	return false
+}
+
+// CRSStaleExclusions 报告 crs_excluded_rules 是否含本地规则索引中已不存在的组号 /
+// 规则 ID：排除的规则在 CRS 更新后消失时排除自然落空，该规则恢复拦截——这是用户没有
+// 预料到的行为变化，必须与「所选规则失效」同样可见。旧 []string 与新 []object 两种
+// 载荷都经 ParseCRSExcludedRules 归一后判定；解析失败按无失效处理。
+func CRSStaleExclusions(raw string, index *CRSRuleIndex) bool {
+	if index == nil {
+		return false
+	}
+	for _, entry := range ParseCRSExcludedRules(raw) {
+		if crsTargetMissing(entry.Target, index) {
+			return true
+		}
+	}
+	return false
+}
+
+// CRSStaleSelections 统一判定：所选规则组或排除的规则任一已不在本地规则索引中。
+// 列表标记（crs_stale_selections）与更新后对账共用——判定单源，UI 标注与渲染侧
+// 跳过同一口径。
+func CRSStaleSelections(groupsRaw json.RawMessage, excludedRaw json.RawMessage, index *CRSRuleIndex) bool {
+	return CRSStaleGroupSelections(groupsRaw, index) ||
+		CRSStaleExclusions(strings.TrimSpace(string(excludedRaw)), index)
+}
+
+// crsTargetMissing 判定单个选择 / 排除目标是否已不在索引中。只判两位组号与六位
+// 规则 ID 两种形态；遗留文件名、区间等其它形态不属「库更新后消失」（它们由渲染侧
+// 的防御跳过处理），不判失效。
+func crsTargetMissing(target string, index *CRSRuleIndex) bool {
+	trimmed := strings.TrimSpace(target)
+	switch {
+	case IsCRSRuleIDTarget(trimmed):
+		return !index.Has(trimmed)
+	case IsCRSGroupCode(trimmed):
+		return !index.HasGroup(trimmed)
 	}
 	return false
 }
@@ -3727,9 +3757,14 @@ func emitCRSRuleGroupSelection(sb *strings.Builder, p *models.SecurityPolicy, gr
 		}
 		seenGroup[g] = struct{}{}
 		if !chainIndex().HasGroup(g) {
-			if msg := fmt.Sprintf("CRS 规则组 %q（策略 %q）不存在于本地规则索引，Include 可能零匹配", g, p.Name); auditFailureShouldLog(msg) {
+			// 库更新后消失的组号：跳过，不输出 Include——与失效规则 ID 的 skip 同口径。
+			// 此前只写 WARN 然后照样输出，留下一条匹配零文件的空引用（该组保护
+			// 静默失效，且配置里带着看似生效的 Include）。失效可见性由列表标记
+			//（crs_stale_selections）与更新后对账承担。
+			if msg := fmt.Sprintf("跳过陈旧 CRS 规则组 %q（策略 %q）：不存在于本地规则索引", g, p.Name); auditFailureShouldLog(msg) {
 				Logf("warn", "%s", msg)
 			}
+			continue
 		}
 		groupSet[g] = struct{}{}
 		sb.WriteString(fmt.Sprintf("Include /app/waf/crs/rules/REQUEST-9%[1]s-*.conf\n", g))

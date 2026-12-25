@@ -356,7 +356,7 @@ func TestTaskDisplayKeysCoverRegisteredTasks(t *testing.T) {
 			t.Errorf("taskDisplayKeys 登记了未注册的任务 id %q（死条目）", id)
 		}
 	}
-	if len(registered) < 19 {
+	if len(registered) < 18 {
 		t.Fatalf("注册任务仅 %d 个，注册表未装载完整——守卫会假绿", len(registered))
 	}
 

@@ -4,7 +4,10 @@ package services
 // 通知中心提醒一次（去重在发布侧）；续期或清除授权后自然不再提醒。
 
 import (
+	"context"
+	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"lazy-balancer-v2/internal/entitlement"
@@ -12,9 +15,9 @@ import (
 	"lazy-balancer-v2/internal/taskengine"
 )
 
-// 授权到期检查已并入 expiry-check（expiryCheckTaskID，taskengine_wire.go）：
-// 本文件只保留工作体 runLicenseExpiryCheckTask 与失权收敛/提醒判定，任务日志
-// 随合并任务 tasks/expiry-check.log。
+// 授权到期检查是运行态巡检的小时级子步骤（taskengine_runtime_patrol.go）：本文件
+// 只保留工作体 runLicenseExpiryCheckTask 与失权收敛/提醒判定，结论行写运行态巡检
+// 日志 tasks/runtime-config-refresh.log。
 // licenseExpiryReminderDays 到期前多少天开始提醒。
 const licenseExpiryReminderDays = 30
 
@@ -108,27 +111,50 @@ func licenseNoticeDecisions(status entitlement.Status, now time.Time) (expiring,
 	return days <= licenseExpiryReminderDays, false
 }
 
-func runLicenseExpiryCheckTask(rc taskengine.RunContext) error {
+func runLicenseExpiryCheckTask(ctx context.Context) error {
 	// 周期入口与状态读取共用 transition 判据；fresh/repeated Community 零重载。
 	reconcileLicenseRuntimeObservation()
 	status := entitlement.CurrentStatus()
 	if !status.Active {
+		licenseCheckLogState.Store(licenseCheckStateInactive)
 		return taskengine.ErrTaskSkipped
 	}
 	now := time.Now()
 	expiring, frozen := licenseNoticeDecisions(status, now)
+	var line string
+	state := licenseCheckStateNormal
 	switch {
 	case expiring:
 		notify.PublishLicenseExpiringSoon(*status.ExpiresAt, now)
-		TaskLogfContext(rc.Ctx, expiryCheckTaskID, "check", "授权将于 %s 到期，已提醒续期", status.ExpiresAt.UTC().Format(time.RFC3339))
+		line = fmt.Sprintf("授权将于 %s 到期，已提醒续期", status.ExpiresAt.UTC().Format(time.RFC3339))
+		state = licenseCheckStateExpiring
 	case frozen:
 		notify.PublishLicenseUpdateServiceExpired(ptrTimeOrZero(status.UpdateServiceUntil), now)
-		TaskLogfContext(rc.Ctx, expiryCheckTaskID, "check", "更新服务已到期：功能保留，规则包与情报库不再更新")
+		line = "更新服务已到期：功能保留，规则包与情报库不再更新"
+		state = licenseCheckStateFrozen
 	default:
-		TaskLogfContext(rc.Ctx, expiryCheckTaskID, "check", "授权状态正常")
+		// 每小时一轮，「状态正常」只在从未正常变为正常时留一行（否则纯噪音）。
+		if licenseCheckLogState.Swap(licenseCheckStateNormal) == licenseCheckStateNormal {
+			return nil
+		}
+		line = "授权状态正常"
 	}
+	licenseCheckLogState.Store(state)
+	TaskLogfContext(ctx, RuntimeConfigRefreshTaskID, "license", "%s", line)
 	return nil
 }
+
+// licenseCheckLogState 上一次授权检查留痕时所处的状态——用于「状态变化才留痕」。
+// 0=尚未留痕过（进程启动后首个正常轮会写一行「授权状态正常」作为基线）。
+var licenseCheckLogState atomic.Int32
+
+const (
+	licenseCheckStateUnlogged int32 = iota
+	licenseCheckStateNormal
+	licenseCheckStateExpiring
+	licenseCheckStateFrozen
+	licenseCheckStateInactive
+)
 
 func ptrTimeOrZero(t *time.Time) time.Time {
 	if t == nil {

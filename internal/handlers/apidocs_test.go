@@ -1004,10 +1004,10 @@ func TestAPIDocs_oidcSettingsAndProbeExamplesMatchImplementation(t *testing.T) {
 	}
 	settings := decodeData(t, settingsResponse)
 	assertKeySetsEqual(t, "GET /settings/oidc", mapKeysOf(docResponseExample(t, "GET /settings/oidc")), mapKeysOf(settings))
-	for _, key := range []string{"allowed_email_domains", "allowed_groups"} {
+	for _, key := range []string{"allowed_emails", "allowed_email_domains", "allowed_groups", "denied_emails", "denied_email_domains", "denied_groups"} {
 		values, ok := settings[key].([]any)
 		if !ok || len(values) != 0 {
-			t.Errorf("未配置白名单 %s=%#v, want 稳定空数组", key, settings[key])
+			t.Errorf("未配置名单 %s=%#v, want 稳定空数组", key, settings[key])
 		}
 	}
 

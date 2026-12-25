@@ -14,6 +14,7 @@ var catalogDescriptions = map[string]string{
 	"auth.user_deleted":              "管理员删除用户时提醒。",
 	"auth.user_status_changed":       "管理员启用或禁用用户时提醒。",
 	"auth.user_updated":              "管理员修改用户角色或显示名，或用户修改自己的显示名时提醒；改角色按警告，改显示名按信息。",
+	"auth.oidc_user_pending":         "OIDC 新用户首次登录、账号已创建但未启用时提醒。",
 	"auth.password_reset":            "管理员重置用户密码时提醒。",
 	"auth.apikey_created":            "创建 API 密钥时提醒。",
 	"auth.apikey_deleted":            "删除 API 密钥时提醒。",

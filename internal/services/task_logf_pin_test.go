@@ -178,11 +178,10 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	SecurityLibraryUpdateTaskID: taskengine.KindScheduled,
 	"auto-backup":               taskengine.KindScheduled,
 	"maintenance-retention":     taskengine.KindPeriodic,
-	expiryCheckTaskID:           taskengine.KindPeriodic,
 	"autoban":                   taskengine.KindPeriodic,
 	// 云端任务族（专业版）：纳管代理常驻 + 定时族（托管内容更新，与其它规则库
 	// 同一星期 + 时间排程）；规则命中统计与众包情报上报已并入 cloud-agent 子步骤、
-	// 授权到期检查已并入 expiry-check——2026-12-23/24 用户裁定任务聚合
+	// 授权到期检查已并入运行态巡检子步骤——2026-12-23/24 用户裁定任务聚合
 	"cloud-agent":      taskengine.KindDaemon,
 	"rule-pack-update": taskengine.KindScheduled,
 	"cloud-backup":     taskengine.KindScheduled,

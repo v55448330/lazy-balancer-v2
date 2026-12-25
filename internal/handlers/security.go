@@ -1080,7 +1080,7 @@ func (h *Handlers) ListSecurityPolicies(c *gin.Context) {
 			IPBlacklist:        rawJSONString(p.IPBlacklist),
 			CRSExcludedCount:   loadedPolicies[i].crsExcludedCount,
 			CRSRuleGroups:      p.CRSRuleGroups,
-			CRSStaleSelections: services.CRSStaleGroupSelections(p.CRSRuleGroups, crsIndex),
+			CRSStaleSelections: services.CRSStaleSelections(p.CRSRuleGroups, p.CRSExcludedRules, crsIndex),
 			CustomRulesCount:   customRulesCount,
 			// 阶段 3 判定口径（引用非空，含禁用条目）——前端与 G3 逐字对齐。
 			CustomRulesRefCount: models.CustomRulesRefCount(p.CustomRules),

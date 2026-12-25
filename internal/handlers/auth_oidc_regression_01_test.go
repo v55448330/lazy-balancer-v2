@@ -48,7 +48,9 @@ func TestOIDCSettingsUpdate_rejectsNonHTTPScheme(t *testing.T) {
 func TestOIDCSettingsUpdate_blankClientSecretKeepsStoredSecret(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"super-secret-123"}`)
+	// 未启用的保存会把配置整份清空（用户裁定：只有启用才保存），所以「保持现值」
+	// 只在启用状态下成立——基线设为启用 + 显式不允许全体 + 一个允许组。
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"super-secret-123","enabled":true,"allow_all_users":false,"allowed_groups":["staff"]}`)
 	putRaw := func(body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPut, "/api/v1/settings/oidc", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")

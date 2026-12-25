@@ -424,6 +424,13 @@ func (h *Handlers) ControlSystemTask(c *gin.Context) {
 	}
 	taskControlMu.Lock()
 	defer taskControlMu.Unlock()
+	// 强制安全任务不可停：stop 与 restart（内部先 StopLoop）同样会把它停下并落
+	// 停止偏好——与调度开关（ToggleSystemTask）同一把锁、同一个键。start 放行：
+	// 它是被意外停掉后唯一能拉回来的入口。判定必须在偏好落库之前，拒绝不得写脏偏好。
+	if services.IsMandatorySafetyTask(id) && req.Action != "start" {
+		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "system.taskMandatorySafety"))
+		return
+	}
 	if req.Action != "stop" {
 		if err := services.CheckTaskEntitlement(id); err != nil {
 			respondTaskTriggerAdmissionError(c, err)

@@ -829,68 +829,73 @@ func TestCertificateService_Stop_waits_for_deployment_retry_callback(t *testing.
 	<-stopDone
 }
 
-func TestSetActiveCertificateService_rearmsExpiryCheck(t *testing.T) {
-	// Given：长间隔到期检查任务已完成首轮，lastCheck 已推进（证书扫描与手动
-	// 巡检并入 expiry-check 后只剩这一个被 RearmLoop 的周期任务）。
-	te := taskengine.NewEngine(taskengine.Options{TickInterval: 5 * time.Millisecond})
-	SetTaskEngineForTest(te)
-	t.Cleanup(func() {
-		StopTaskEngine()
-		SetActiveCertificateService(nil)
-	})
+func TestSetActiveCertificateService_rearmsCertExpirySteps(t *testing.T) {
+	// Given：证书到期类步骤首轮已跑过（下次到期在一小时后）——它是证书签发泵的
+	// 子步骤，没有独立任务。
+	resetCertificateServiceForTest(t)
+	t.Cleanup(func() { SetActiveCertificateService(nil) })
 	var runs atomic.Int32
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID: expiryCheckTaskID, Family: "certificates", Name: expiryCheckTaskID, Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
-		IntervalFn: func() time.Duration { return time.Hour },
-		Run: func(taskengine.RunContext) error {
-			runs.Add(1)
-			return nil
-		},
-	})
-	te.StartLoop(expiryCheckTaskID)
-	waitForCond(t, 2*time.Second, func() bool {
-		return runs.Load() == 1
-	})
+	oldScan := certExpiryScanStep
+	certExpiryScanStep = func(context.Context) error { runs.Add(1); return nil }
+	t.Cleanup(func() { certExpiryScanStep = oldScan })
+	start := time.Now()
+	certExpiryStepsRearm(start)
+	tick := func(at time.Time) {
+		certExpiryStepsTick(context.Background(), at)
+		waitForCond(t, 5*time.Second, func() bool { return !certIssuanceRescanRunning.Load() })
+	}
+	tick(start)
+	if runs.Load() != 1 {
+		t.Fatalf("启动首轮执行=%d, want 1", runs.Load())
+	}
+	// 首轮时证书服务未就绪（步骤体内跳过）——半小时后不到期，不会补跑。
+	tick(start.Add(30 * time.Minute))
+	if runs.Load() != 1 {
+		t.Fatalf("首轮后半小时即补跑：执行=%d, want 1", runs.Load())
+	}
 
-	// When：证书服务就绪（active 指针注入）后再次 tick。
+	// When：证书服务就绪（active 指针注入）。
 	SetActiveCertificateService(NewCertificateService())
-	waitForCond(t, 100*time.Millisecond, func() bool {
-		return runs.Load() == 2
-	})
 
-	// Then：服务就绪必须重置节拍并立即补首轮，不得静默等到 1h 后。
+	// Then：下次到期被拉到当前——泵的下一拍立即补一轮，不得静默等到 1h 后。
+	tick(start.Add(31 * time.Minute))
 	if got := runs.Load(); got != 2 {
-		t.Errorf("%s 服务就绪后执行次数=%d, want 2（重置首轮）", expiryCheckTaskID, got)
+		t.Errorf("证书服务就绪后执行次数=%d, want 2（就绪即补跑，不等整点）", got)
 	}
 }
 
-func TestSetActiveCertificateService_preservesStoppedExpiryCheck(t *testing.T) {
-	// Given：用户明确停止到期检查（强制安全任务经 API 不可停；此钉测锁的是
-	// 无参 RearmLoop 的引擎级边界——直调 StopLoop 后 active 注入不得越过）。
-	te := taskengine.NewEngine(taskengine.Options{TickInterval: 5 * time.Millisecond})
-	SetTaskEngineForTest(te)
+func TestSetActiveCertificateService_wakeDoesNotStartStoppedHost(t *testing.T) {
+	// Given：用户显式停止了证书签发（证书到期类步骤的宿主）。
+	var scans atomic.Int32
+	oldScan, oldManual := certExpiryScanStep, certExpiryManualStep
+	certExpiryScanStep = func(context.Context) error { scans.Add(1); return nil }
+	certExpiryManualStep = func(context.Context) error { return nil }
+	t.Cleanup(func() { certExpiryScanStep, certExpiryManualStep = oldScan, oldManual })
+	te := newWireTestEngine(t)
+	newTaskLogDir(t)
+	resetCertificateServiceForTest(t)
 	t.Cleanup(func() {
-		StopTaskEngine()
 		SetActiveCertificateService(nil)
+		te.StartLoop("cert-issuance")
 	})
-	var runs atomic.Int32
-	mustRegisterTask(te, taskengine.Descriptor{
-		ID: expiryCheckTaskID, Family: "certificates", Name: expiryCheckTaskID, Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
-		IntervalFn: func() time.Duration { return time.Hour },
-		Run:        func(taskengine.RunContext) error { runs.Add(1); return nil },
-	})
-	te.StopLoop(expiryCheckTaskID)
+	te.StopLoop("cert-issuance")
+	waitForCond(t, 5*time.Second, func() bool { return !te.IsRunning("cert-issuance") })
 
-	// When：cert-issuance 就绪触发 active 注入。
+	// When：证书服务就绪触发唤醒（把步骤的下次到期拉到当前）。
 	SetActiveCertificateService(NewCertificateService())
+	WakeExpiryCheck()
+	// 宿主已停：没有节拍。给足时间，确认不会凭空执行。
+	time.Sleep(300 * time.Millisecond)
 
-	// Then：只能重置已开启任务的节拍，不得重新打开用户停止的调度或执行 Run。
-	meta, ok := te.Lookup(expiryCheckTaskID)
-	if !ok || meta.LoopOn {
-		t.Errorf("%s 被 active 注入重新启用（用户停止态被覆盖）", expiryCheckTaskID)
+	// Then：唤醒只改「下次到期」，不启动宿主循环——用户停止的调度不被越过。
+	if meta, ok := te.Lookup("cert-issuance"); !ok || meta.LoopOn {
+		t.Fatalf("证书服务就绪的唤醒重新启用了用户停止的证书签发（停止态被覆盖）: %+v", meta)
 	}
-	if got := runs.Load(); got != 0 {
-		t.Fatalf("停止任务被执行 %d 次, want 0", got)
+	if te.IsRunning("cert-issuance") {
+		t.Fatal("证书服务就绪的唤醒启动了用户停止的证书签发")
+	}
+	if got := scans.Load(); got != 0 {
+		t.Fatalf("宿主已停止却被唤醒执行了证书步骤 %d 次", got)
 	}
 }
 

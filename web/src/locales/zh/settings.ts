@@ -393,7 +393,7 @@ export default {
         "subtitleDisabled": "已配置未启用",
         "subtitleUnconfigured": "配置企业认证服务,本地账号登录始终保留",
         "loadFailBannerTitle": "OIDC 配置读取失败——当前按“未配置”展示，读取成功前无法保存；请关闭弹框后重试",
-        "unconfiguredNote": "通过企业认证服务（OIDC）登录——必需配置 3 项，端点自动发现；访问白名单可选；本地账号登录始终保留。",
+        "unconfiguredNote": "通过企业认证服务（OIDC）登录——必需配置 3 项，端点自动发现；可按用户、邮箱域或用户组限制登录；本地账号登录始终保留。",
         "proRequiredBanner": "OIDC 单点登录需要专业版授权：激活授权后即可启用（系统设置 › 基础设置）。",
         "enabledBanner": "OIDC 已启用（{name}）——登录页默认展示认证服务入口，本地账号可折叠进入。",
         "steps": {
@@ -401,7 +401,26 @@ export default {
           "issuerPlaceholder": "https://auth.example.com（企业认证服务地址）",
           "createApp": "在认证服务后台创建应用，填入以下信息",
           "credentials": "应用凭证",
-          "allowList": "访问白名单（选填）"
+          "loginRestriction": "登录限制"
+        },
+        "enableLabel": "启用 OIDC 登录",
+        "enableHint": "开启后填写以下配置；关闭开关将清空已填写的配置",
+        "restrictionHint": {
+          "allowedEmails": "仅这些邮箱可登录；邮箱还须由认证服务标记为已验证",
+          "allowedEmailDomains": "仅这些邮箱域的用户可登录（自动去空白、转小写、去重）",
+          "allowedGroups": "仅这些用户组的成员可登录（组名大小写敏感，可含空格）",
+          "deniedEmails": "这些邮箱不可登录，优先于允许名单",
+          "deniedEmailDomains": "这些邮箱域的用户不可登录，优先于允许名单",
+          "deniedGroups": "这些用户组的成员不可登录，优先于允许名单（条目不能含空格、逗号或分号）"
+        },
+        "restrictionBudget": "名单每项最多 {max} 条、单条 {chars} 字符",
+        "restrictionPlaceholder": {
+          "allowedEmails": "alice{'@'}example.com, bob{'@'}example.com",
+          "allowedEmailDomains": "example.com, corp.example.org",
+          "allowedGroups": "ops, Domain Admins",
+          "deniedEmails": "eve{'@'}example.com",
+          "deniedEmailDomains": "spam.example.org",
+          "deniedGroups": "contractors, blocked-team"
         },
         "probe": {
           "ok": "发现成功：{name} · 授权/令牌/JWKS 端点已自动获取",
@@ -418,24 +437,14 @@ export default {
         "clientSecretPlaceholder": "认证服务后台的 Client Secret",
         "displayNameLabel": "按钮显示名",
         "displayNamePlaceholder": "选填，默认取服务域名",
-        "emailDomainsLabel": "邮箱域",
-        "emailDomainsPlaceholder": "example.com, corp.example.org（逗号分隔；留空=不限制）",
-        "emailDomainsHint": "仅这些邮箱域的用户可登录（写入侧自动去空白、转小写并去重）；邮箱还须由认证服务标记为已验证（email_verified=true），未验证的邮箱一律拒登；最多 {max} 条、单条 ≤{chars} 个字符",
-        "groupsLabel": "用户组",
-        "groupsPlaceholder": "ops, Domain Admins（逗号分隔；留空=不限制）",
-        "groupsHint": "仅这些 IdP 用户组的成员可登录（组名大小写敏感；组名可含空格，仅按逗号/分号/换行分隔）；最多 {max} 条、单条 ≤{chars} 个字符",
-        "bothRequiredNote": "两项都填写时须同时满足；IdP 未返回 email/groups 声明时直接拒登（fail-visible），不会静默放行",
         "callbackLocal": "回调地址（本节点）",
         "callbackNode": "回调地址（{name}）",
         "testOk": "连接正常：{name}{cred}",
         "testFail": "连接失败：{error}",
         "testBtn": "测试连接",
-        "pauseBtn": "暂停使用",
         "deleteBtn": "删除配置",
         "updateBtn": "更新配置",
         "saveEnableBtn": "保存并启用",
-        "allowEmailDomainsLabel": "允许的 email 域",
-        "allowGroupsLabel": "允许的组",
         "actions": {
           "cancel": "取消"
         },
@@ -450,16 +459,16 @@ export default {
           "changedRetest": "配置已变更，请重新测试连接后再保存",
           "enabledDone": "OIDC 已启用——登录页将出现认证服务入口",
           "updatedDone": "配置已更新",
-          "pauseConfirm": "暂停后 OIDC 用户将无法通过该入口登录，本地账号登录不受影响。确认暂停？",
-          "pauseTitle": "暂停 OIDC",
-          "confirmPause": "确认暂停",
           "enabled": "已启用",
-          "paused": "已暂停（本地账号登录不受影响）",
           "deleteConfirm": "删除后 OIDC 登录入口消失，已创建的 OIDC 用户将保留但无法登录。重新配置同一 issuer 可恢复原身份绑定；改用不同 issuer 会重新开户。确认删除？",
           "deleteTitle": "删除 OIDC 配置",
           "deleted": "已删除",
           "copied": "已复制",
-          "copyFail": "复制失败，请手动复制"
+          "copyFail": "复制失败，请手动复制",
+          "disableFormConfirm": "关闭开关将清空已填写的配置（保存后生效）。确认关闭？",
+          "disableTitle": "停用并清空 OIDC",
+          "disableConfirm": "停用后 OIDC 用户将无法通过该入口登录，已保存的配置将被清空，本地账号登录不受影响。确认停用？",
+          "disabled": "已停用，配置已清空",
         }
       },
       "taskMonitor": {
@@ -557,8 +566,7 @@ export default {
           "toggle": "停止/恢复调度",
           "stoppedTag": "已停调",
           "oneshotTip": "触发类任务不可调度——仅手动/代码触发执行",
-          "mandatoryTag": "必须运行",
-          "mandatoryTip": "该任务负责授权到期与失权收敛，不能停止",
+          "mandatoryTip": "该任务的调度不可关闭",
           "masterOnlyEffect": "仅主节点生效",
           "slaveOnlyEffect": "仅从节点生效",
           "roleUnknownEffect": "角色未判定",

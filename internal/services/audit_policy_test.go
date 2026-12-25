@@ -133,9 +133,9 @@ func TestTaskTriggerSelfRecordsAudit_familySplit(t *testing.T) {
 		}
 	}
 	// When/Then 非自记可触发族报告 false（handler 显式补记「触发/任务监控」）
-	handlerRecorded := []string{"config-watchdog", "maintenance-retention", expiryCheckTaskID, "autoban", "notification-daily-report",
+	handlerRecorded := []string{"config-watchdog", "maintenance-retention", "autoban", "notification-daily-report",
 		// 云端循环族任务体零审计，手动触发由 handler 补记（规则命中统计已并入
-		// cloud-agent 子步骤、四个到期检查已合并为 expiry-check——均无独立
+		// cloud-agent 子步骤、到期类检查已归位为宿主任务子步骤——均无独立
 		// 手动触发审计语义变化）。
 		"rule-pack-update",
 		"cloud-backup",
@@ -192,7 +192,7 @@ func TestTaskTriggerSelfRecordsAudit_familySplit(t *testing.T) {
 			t.Errorf("常驻族 %s CanTrigger=true——类型派生规则失效，分流面会被 daemon 污染", meta.ID)
 		}
 	}
-	if checked < 10 {
-		t.Fatalf("反向对表仅覆盖 %d 个可触发族（注册表未装载完整？），期望 ≥10", checked)
+	if checked < 9 {
+		t.Fatalf("反向对表仅覆盖 %d 个可触发族（注册表未装载完整？），期望 ≥9", checked)
 	}
 }

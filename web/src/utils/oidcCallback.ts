@@ -136,6 +136,8 @@ const OIDC_BACKEND_MESSAGES: Record<string, string> = {
   'auth.oidcMissingSubject': 'common.app.oidc.errMissingSubject',
   'auth.oidcAccountNotAllowed': 'common.app.oidc.errAccountNotAllowed',
   'auth.oidcAccountDisabled': 'common.app.oidc.errAccountDisabled',
+  'auth.oidcAccountPending': 'common.app.oidc.errAccountPending',
+  'auth.oidcFirstLoginMasterOnly': 'common.app.oidc.errFirstLoginMasterOnly',
   'auth.oidcUserProvisionFailed': 'common.app.oidc.errUserProvisionFailed',
   'auth.oidcUserLookupFailed': 'common.app.oidc.errUserLookupFailed',
   'auth.oidcTokenSignFailed': 'common.app.oidc.errTokenSignFailed',

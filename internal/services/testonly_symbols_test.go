@@ -31,12 +31,16 @@ var testOnlyEntryList = map[string]bool{
 	// 跨包消费——补扫并入泵后没有独立任务的 IsRunning 可断言，改读待执行标记）。
 	"CertWaitingCARescanRequestedForTest": true,
 	"ResetCertIssuanceRescanStateForTest": true,
-	"StopLogRotate":                       true,
-	"logCleanupSummaryLine":               true,
-	"taskLogsHousekeeping":                true,
-	"parseRuleLabelMetrics":               true,
-	"storeRuleMetricsText":                true,
-	"updateOverview":                      true,
+	// 证书到期类子步骤测试缝（同上：到期检查并入签发泵后没有独立任务可断言，
+	// 导出入口被 handlers 测试跨包消费——读「下次到期」证明证书上传 / 导入 / 规则
+	// 保存后的唤醒真的发生）。
+	"CertExpiryStepsNextDueForTest": true,
+	"StopLogRotate":                 true,
+	"logCleanupSummaryLine":         true,
+	"taskLogsHousekeeping":          true,
+	"parseRuleLabelMetrics":         true,
+	"storeRuleMetricsText":          true,
+	"updateOverview":                true,
 	// 已迁到 *_test.go 的入口登记为绊线：搬回产品文件（含方法形态，
 	// FuncDecl 同时覆盖 Recv!=nil）即报错。
 	"parsePrometheusMetrics":     true,

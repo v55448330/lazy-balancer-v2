@@ -158,7 +158,7 @@ type Descriptor struct {
 
 已删除：`SilentProbes`/`RecordFailuresOnly`/`SignalledWork`/`AsKind`/`Cadence`/`Singleton`——Kind 单独决定全部行为；`ToggleFn`/`ToggleName`（2026-10-11）——v2.0 调度开关统一（StartLoop/StopLoop）后声明族零消费退役，TaskMeta/TaskInfo 的 `toggleable`/`toggle_name` 序列化字段一并删除；`ManualRun`（勘误）——手动触发能力由 Kind 派生（DescribeAll `CanTrigger`），声明字段无消费；`TaskMeta.Enabled`（任务监控只认 `loop_on`，`Lookup/DescribeAll` 不再求值 `EnabledFn`）——`Descriptor.EnabledFn` 仍保留为 Scheduled/Periodic 调度门。
 
-## 2. 任务清单（19 注册任务；实时全集以 `DescribeAll` 为准）
+## 2. 任务清单（18 注册任务；实时全集以 `DescribeAll` 为准）
 
 ### 定时（5）——排程槽驱动，Run 纯业务
 
@@ -186,10 +186,10 @@ failed 行（没有执行就没有 task_runs 记录）。该形态的可观测�
 |---|---|---|
 | security-events-ingestion | `runIngestionLoop(ctx)`（形态② 自管理循环，内部 2s ticker）+ rollup 预热子步骤（原 threat-rollup-warmer daemon 并入，2026-12-23 任务聚合：墙钟 60s 门控/启动即首轮、异步收尾、独立超时留痕，慢轮不饿死摄取；daemon 停止即不再开新轮） | 尾读 coraza 审计日志；每 60s 预固化威胁大屏分钟级聚合（工作体 `handlers.RunThreatRollupWarmerRound` 经 `SetThreatRollupWarmerRound` 注入） |
 | cloud-agent | `runCloudAgentLoop(ctx)`（形态② 自管理阻塞循环：资格满足时运行专业版注入的出向长连接）——scope-exempt: daemon-run-body-loop + 规则命中汇总子步骤（原 rule-stats-report 任务并入，2026-12-23 任务聚合：墙钟 24h 门控/启动后首轮即做、异步收尾、独立超时+单飞，失败只留任务日志；授权门=commercial_waf，与原任务体同源）+ 众包情报上报子步骤（原 crowd-telemetry-report 任务并入，2026-12-24 任务聚合：循环顶部与资格复核节拍两个调用点、墙钟 10min 门控、独立超时+单飞、异步收尾；资格门=主节点 ∧ 用户已自愿 ∧ 节点具备资格，与原 RunsOn=MasterOnly + 业务驱动调度门同源；撤回同意中止在途轮，重新开启下一拍即到期并唤醒代理） | 专业版云端集中纳管：逐节点确认开启后经同一代理 enroll/心跳/执行云端指令并回执，每日汇总规则命中统计随心跳上报（工作体 `runRuleStatsAggregation`，上传本身已随心跳）；用户开启威胁数据共享后每 10 分钟上报脱敏后的拦截观测（工作体 `runCrowdTelemetryReport`，只含来源 IP、攻击类别、规则号、命中数与时间）；**RunsOn=RoleAny**。`SyncCloudAgentTaskDriver` 以有效授权、opt-in、凭据和 agent 装配为调度前提；未满足即真实 `StopLoop`，显式用户停止优先，运行中失权/关闭即取消连接 |
-| cert-issuance | daemonLifecycleRun（真实 StartACME/StopACME 挂钩——B 完全标准化）+ `RunTicker(100ms, WakeCh, DispatchOnce)` 派发泵 + 补扫子步骤（每 30s 一次、异步收尾不阻塞节拍；2026-12-22 并入原 cert-waiting-ca，见 §3） | CAQueueManager+证书 worker + CA 冷却/滞留/断链补扫（引擎 daemon 即生命周期所有者）——**RunsOn=MasterOnly** |
+| cert-issuance | daemonLifecycleRun（真实 StartACME/StopACME 挂钩——B 完全标准化）+ `RunTicker(100ms, WakeCh, DispatchOnce)` 派发泵 + 补扫子步骤（每 30s 一次、异步收尾不阻塞节拍；2026-12-22 并入原 cert-waiting-ca，见 §3）+ 证书到期类子步骤（每 1h 一次：续期扫描与对账、手动证书到期巡检——原到期检查任务的前两步，2026-12-24 归位；与补扫共用单飞标记与导入屏障，见 `taskengine_cert_expiry_steps.go`） | CAQueueManager+证书 worker + CA 冷却/滞留/断链补扫（引擎 daemon 即生命周期所有者）——**RunsOn=MasterOnly** |
 | cluster-sync | Run 体按角色分流：从节点=daemonLifecycleRun（真实 SyncService.Start/Stop 挂钩，Halted/Resume 内部状态机保留）；主节点=masterSyncServingLifecycleRun（服务面巡检：节点在线/版本滞后，`masterSyncServingLoop` 内部 ticker） | **RunsOn=RoleAny + RestartOnRoleFlip**（2026-10-03 裁定：两角色同启停语义，角色翻转换代重启使 Run 分支与角色同步切换；原「RunsOn=SlaveOnly」口径已随主节点巡检引入过期） |
 | metrics-collector | `RunTicker(cfg.MetricsInterval)`（bootstrap 立即首轮） | Caddy admin `/metrics` 抓取与仪表盘聚合 |
-| runtime-config-refresh | `RunTicker(2s)`（四合一，2026-12-20/22/24 三轮任务聚合；节拍取最快子步骤，其余子步骤按墙钟各保持原节奏，到期判定在节拍体内做业务闸门，非第二调度源）：① Caddy 重启触发文件探测逐拍执行（原 caddy-restart-watcher daemon 2s；单飞+异步收尾，在途轮不与下一拍叠加）；② 参数刷新 30s、首拍即首轮（原 runtime-log-threshold 与 runtime-tz-refresh daemon，同为「读 global_config 单行并应用到进程」）；③ 配置漂移检查 60s、满 60s 才做首轮（原 config-watchdog Periodic）；④ 请求面清扫 60s、首拍即首轮（原 surface-sweep daemon，2026-12-22 由 ratelimit-bucket-sweep 与 apikey-usage-flusher 合并；附表清理 1h 业务闸门）。慢子步骤各自带独立超时，任一子步骤卡住不饿死其余子步骤；任务体 `taskengine_runtime_patrol.go` | 运行态巡检：① 探测监督器 Caddy 重启触发文件 → `caddy-restart` 触发执行与启动一致的配置载入（失败退避 2s→30s，工作体 `handlers.CaddyRestartWatcherOnce`）；② `RefreshRuntimeLogSizeOnce`（运行日志滚动阈值）+ `RefreshTimezoneOnce`（面板/任务/审计展示时区）+ `RefreshIP2RegionOnce`（IP 地理库来源形态兜底对账）；③ `WatchdogCheckOnce`（比对运行中 Caddy 配置与数据库期望配置，漂移时面板横幅告警），stage=watchdog；④ 清理已过窗的登录限流内存桶、`api_keys.last_used` 批量落库并按小时清理过期吊销 JWT / 集群注册密钥 |
+| runtime-config-refresh | `RunTicker(2s)`（四合一，2026-12-20/22/24 三轮任务聚合；节拍取最快子步骤，其余子步骤按墙钟各保持原节奏，到期判定在节拍体内做业务闸门，非第二调度源）：⓪ 授权到期检查（任意角色）与 API 密钥临期预警（仅主节点，步内每日一次门）每 1h 一轮（原到期检查任务的后两步，2026-12-24 归位；**强制安全任务**——调度开关不可关闭，不新增状态词）；① Caddy 重启触发文件探测逐拍执行（原 caddy-restart-watcher daemon 2s；单飞+异步收尾，在途轮不与下一拍叠加）；② 参数刷新 30s、首拍即首轮（原 runtime-log-threshold 与 runtime-tz-refresh daemon，同为「读 global_config 单行并应用到进程」）；③ 配置漂移检查 60s、满 60s 才做首轮（原 config-watchdog Periodic）；④ 请求面清扫 60s、首拍即首轮（原 surface-sweep daemon，2026-12-22 由 ratelimit-bucket-sweep 与 apikey-usage-flusher 合并；附表清理 1h 业务闸门）。慢子步骤各自带独立超时，任一子步骤卡住不饿死其余子步骤；任务体 `taskengine_runtime_patrol.go` | 运行态巡检：① 探测监督器 Caddy 重启触发文件 → `caddy-restart` 触发执行与启动一致的配置载入（失败退避 2s→30s，工作体 `handlers.CaddyRestartWatcherOnce`）；② `RefreshRuntimeLogSizeOnce`（运行日志滚动阈值）+ `RefreshTimezoneOnce`（面板/任务/审计展示时区）+ `RefreshIP2RegionOnce`（IP 地理库来源形态兜底对账）；③ `WatchdogCheckOnce`（比对运行中 Caddy 配置与数据库期望配置，漂移时面板横幅告警），stage=watchdog；④ 清理已过窗的登录限流内存桶、`api_keys.last_used` 批量落库并按小时清理过期吊销 JWT / 集群注册密钥 |
 | notification-delivery | 自管理循环（10s tick+唤醒通道）——scope-exempt: daemon-run-body-loop | 投递队列扫描：pending→按用户启用通道发送（webhook/邮件/QQ/飞书/MCP 推送），失败重试；MCP 会话超时清理（本循环不含通道健康探测） |
 | qq-bot-connection | 自管理阻塞循环（WebSocket 长连：鉴权/心跳/Resume 重连）——scope-exempt: daemon-run-body-loop | QQ 官方机器人事件网关（绑定指令收）；**RunsOn=MasterOnly**，掉线触发 notify_channel_down 告警 |
 | feishu-bot-connection | 自管理阻塞循环（WS 长连：事件分发/断线指数退避重连）——scope-exempt: daemon-run-body-loop | 飞书应用机器人事件长连接（接收配对绑定指令）；**RunsOn=MasterOnly**，无凭据时空转等待配对 |
@@ -217,12 +217,11 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 且状态列呈现 `failed`（修复前恒 `idle`「空闲」，采集/签发静默停摆无信号）；
 显式停止调度后回 `idle`。
 
-### 循环（3）——固定间隔，每轮独立执行+记录
+### 循环（2）——固定间隔，每轮独立执行+记录
 
 | 任务 | 间隔 |
 |---|---|
 | maintenance-retention | 24h（六步一轮：日志轮转清理、审计与 90 天任务历史保留、安全事件保留、指标历史（含 L4 与日聚合）、孤儿规则指标、通知投递记录保留（原独立任务 notification-delivery-retention 并入，仅主节点执行）；单步失败留痕后继续其余步骤，轮末汇总失败步骤；RunsOn=RoleAny） |
-| expiry-check | 1h（**强制安全任务，用户不可停止**；RunsOn=RoleAny；Community 同样运行。四合一（2026-12-24，原 cert-scan 6h/cert-manual-poll 10min/notification-apikey-expiry 24h/license-expiry-check 24h）：① 证书续期扫描与对账（仅主节点，体内角色门+写前门；入队时把 CA 补扫标记为待执行，见 §3）；② 手动证书到期巡检（仅主节点，入口内嵌角色门；逐证书按日去重告警）；③ API 密钥临期预警（仅主节点；内存日门按配置时区日历日至多一次，手动触发越过日门并同样记日）；④ 授权到期检查（任意角色；提醒去重在发布侧 24h 窗，硬到期执行商业规则/情报失权收敛）。单步失败留痕后继续，轮末汇总失败步骤；四步全跳过才落 skipped，部分跳过属稳态（角色门/日门/无授权）。legacy disabled 偏好不折算——四个旧 ID 的偏好行按注册表外残留清理；上传/导入证书与 SetActiveCertificateService 经无参 `RearmLoop` 复位节拍（不复活用户停止态） |
 | autoban | 60s（调度唯一前提=业务启用：PUT 保存联动启停+启动按库实态对齐，Descriptor 无 EnabledFn；观察模式默认开） |
 
 > 节点统计上报（原 `notification-node-stats-report`，每日 00:05 上报昨日统计块）已并入
@@ -231,13 +230,16 @@ failed 行（真实时长与错误）；取消/正常停止不增行。启动行
 > （原 `threat-rollup-warmer`）分别并入 cloud-agent 与 security-events-ingestion 的
 > 宿主 daemon 子步骤（见 §2 常驻表）；三者失去独立启停开关与逐轮运行历史
 >（用户裁定接受），旧调度偏好行按注册表外残留清理、不折算宿主停止态。
-> 到期检查四合一（2026-12-24）：cert-scan/cert-manual-poll/notification-apikey-expiry/
-> license-expiry-check → expiry-check（四个子步骤逐轮真实执行，非宿主 daemon 墙钟
-> 子步骤形态；各子步骤原工作体、告警去重门与任务日志摘要行全部保留，只共用
-> tasks/expiry-check.log）。唤醒面：手动证书上传（UpdateAdminTLS 落库后）、备份导入
-> 携带证书材料（materializeImportCertificates）与 SetActiveCertificateService
-> 均调 `services.WakeExpiryCheck()`（无参 RearmLoop 复位节拍，不越过用户停止态）。
-> 旧调度偏好行按注册表外残留清理（合并任务是强制安全任务，旧行不折算停止态）。
+> 到期类检查归位（2026-12-24 用户裁定：任务列表不出现「到期检查」任务）：先合并出的
+> expiry-check（cert-scan/cert-manual-poll/notification-apikey-expiry/license-expiry-check
+> 四合一）已取消注册，四个子步骤按业务归位到各自宿主——证书续期扫描与对账、手动
+> 证书到期巡检挂证书签发泵（每 1h，墙钟计时）；授权到期检查与 API 密钥临期预警挂
+> 运行态巡检（每 1h）。各子步骤原工作体与告警去重门全部保留：证书步骤的结论行仍写
+> `tasks/expiry-check.log`（该文件只是日志归属，不再是任务），授权与密钥步骤的结论行
+> 写 `tasks/runtime-config-refresh.log`。唤醒面不变：手动证书上传（UpdateAdminTLS 落库
+> 后）、备份导入携带证书材料（materializeImportCertificates）与 SetActiveCertificateService
+> 均调 `services.WakeExpiryCheck()`（把证书步骤的下次到期拉到当前，泵下一拍执行）。
+> 旧调度偏好行按注册表外残留清理（授权到期检查是强制安全子步骤，旧行不折算停止态）。
 > 运行态巡检四合一与众包上报并入（2026-12-24）：caddy-restart-watcher（2s daemon）、
 > surface-sweep（60s daemon，含其前身 ratelimit-bucket-sweep / apikey-usage-flusher）
 > → runtime-config-refresh 的墙钟子步骤（节拍 2s）；crowd-telemetry-report（10min
@@ -290,7 +292,7 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
       failed 分支与补扫谓词单源对齐——配置下调后超限行不再被任何自动通道消费）；
       「全部终态自停」随独立任务退役——泵常驻，门控即空闲
 唤醒（四处入队成功路径，入口不变）：
-      expiry-check 的续期扫描步入队后 → `markCertWaitingCARescanRequested()`
+      证书签发泵的续期扫描子步骤入队后 → `markCertWaitingCARescanRequested()`
       CreateOrRequeueCertJobWithChange / RetryCertJob / DeleteCertJob 成功路径
       （后三处=`services.WakeCertWaitingCAForEnqueuedJob()`）→ 同一标记
       → 泵下一拍（≤100ms）立即补扫，不等 30s 间隔
@@ -383,7 +385,7 @@ crs/ip2region 状态镜像仅在对应 manager 本进程在途时采纳——持
 ### 4.4 授权驱动任务的自动启停（2026-12-16 用户裁定）
 
 - `rule-pack-update` 的调度由当前签名授权驱动：失权自动 `StopLoop`，有效授权恢复自动 `StartLoop`。激活、刷新、清除、集群授权应用立即收敛，**不新增调度器**。规则命中统计（原 `rule-stats-report`）已并入 cloud-agent 子步骤（2026-12-23 任务聚合）：授权门（`commercial_waf`）由子步骤自身承担，无独立调度面，也不再进 `entitlementTaskDrivers`。
-- `expiry-check`（授权到期检查并入后的合并任务）是强制安全任务：Community 也默认运行；用户停止返回 `system.taskMandatorySafety`，启动与偏好套用忽略 legacy `enabled=0`，引擎正常关停与手动 Trigger 语义不变。硬到期的规则/feed 收敛不新增调度器。授权子步骤不在授权驱动清单：失权收敛越过授权门执行，Community 节点上证书与 API 密钥子步骤照常运行。
+- `runtime-config-refresh`（运行态巡检）是强制安全任务：授权到期检查与失权收敛是它的小时级子步骤（2026-12-24 归位），Community 也默认运行；用户关闭其调度返回 `system.taskMandatorySafety`，启动与偏好套用忽略 legacy `enabled=0`，引擎正常关停与手动 Trigger 语义不变。界面上只禁用调度开关，不新增状态词。硬到期的规则/feed 收敛不新增调度器。授权子步骤不在授权驱动清单：失权收敛越过授权门执行，Community 节点上证书与 API 密钥子步骤照常运行。
 - 自动启停不写 `task_loop_prefs`。用户显式 `enabled=0` 永远优先，跨失权→复权→进程重启均保持停止；自动恢复只适用于无显式停止记录或用户显式开启的任务。
 - 上述描述符不得用授权型 `EnabledFn` 制造 `loop_on=true` 却永久零执行的隐藏态。内容冻结、凭据缺失、云端拒绝等只能形成真实运行结果/日志，或真实停止调度。
 - 未获权时，通用任务监控的手动 Trigger 与恢复调度 Start 同步返回 `409 license.taskUnavailable`，不落运行行、不写 `enabled=1` 偏好；执行体另有同一授权门，准入后失权或其他代码入口直跑时返回 `ErrTaskSkipped`，由引擎落真实 `skipped` 运行记录与任务日志。
@@ -523,6 +525,8 @@ task_runs 保留 90 天（maintenance-retention 每日清理）。`Engine.Stop` 
 | 9 | legacy `RecordRunStart/Finish` | 删除该兜底：`engineRunID<=0` 时响亮失败，不再自写 `task_runs` | 已完成（`internal/taskengine` 符号删除，`task_runs` 唯一写方=引擎终态路径） |
 
 ## 7. 修订记录
+
+- **v2.8（2026-12-24，到期检查任务取消）**：注册全集 19 → 18——`expiry-check` 不再注册（用户裁定任务列表不出现「到期检查」任务）：证书续期扫描与对账、手动证书到期巡检归位为证书签发泵的小时级子步骤；授权到期检查、API 密钥临期预警归位为运行态巡检的小时级子步骤。强制安全任务由 `expiry-check` 改指 `runtime-config-refresh`（`IsMandatorySafetyTask` 单源）。四个工作体、告警去重门与唤醒面（`WakeExpiryCheck`）不变。
 
 - **v2.7（2026-12-24，任务聚合：运行态巡检四合一 + 众包上报并入）**：注册全集 22 → 19——① `caddy-restart-watcher`（2s daemon）与 `surface-sweep`（60s daemon）并入 `runtime-config-refresh`：节拍取最快子步骤（2s），参数刷新 30s / 漂移检查 60s / 清扫 60s 按墙钟门控，慢子步骤独立超时、重启处理单飞+异步收尾（§2 常驻表）；② `crowd-telemetry-report`（10min 循环）并入 `cloud-agent`：循环顶部与资格复核节拍两个调用点，墙钟 10min 门控，资格门与原任务同源（§2 常驻表）。都是代码级合并——原工作体在宿主节拍里真实执行；五个旧任务失去独立启停开关与逐轮运行历史（用户裁定接受）。调度偏好折算见 §2 循环表后注。
 

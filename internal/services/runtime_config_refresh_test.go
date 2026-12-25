@@ -28,17 +28,18 @@ func TestRuntimeConfigRefresh_singleDaemonReplacesTheTwoRefreshTasks(t *testing.
 	}
 }
 
-// 用户对旧任务的显式停止偏好不能因合并而丢失：任一旧 ID 被显式停止，合并后的任务在
-// 重新装配后也保持停止（宁可少刷新，不可把用户停掉的东西复活）；未被显式停止的照常启动。
-func TestRuntimeConfigRefresh_inheritsExplicitStopFromEitherOldTask(t *testing.T) {
+// 运行态巡检是强制安全任务（用户不可停止）：旧任务上的显式停止偏好不得让它停摆——
+// 授权到期检查、配置漂移看门狗等子步骤停了，失权收敛与漂移修复在重启后随之停摆。
+// 旧行照常迁移清理（不残留、不反复折算），只是合并任务不折算「停止」。
+// 「显式停止在合并后保持」这条通用契约由保留期清理承接（见 task_loop_prefs_test.go）。
+func TestRuntimeConfigRefresh_mandatoryIgnoresLegacyExplicitStop(t *testing.T) {
 	cases := []struct {
-		name       string
-		stopped    []string
-		wantLoopOn bool
+		name    string
+		stopped []string
 	}{
-		{name: "no explicit stop → runs", stopped: nil, wantLoopOn: true},
-		{name: "log-threshold stopped → merged task stays stopped", stopped: []string{"runtime-log-threshold"}, wantLoopOn: false},
-		{name: "tz-refresh stopped → merged task stays stopped", stopped: []string{"runtime-tz-refresh"}, wantLoopOn: false},
+		{name: "no explicit stop → runs", stopped: nil},
+		{name: "log-threshold stopped → merged task still runs", stopped: []string{"runtime-log-threshold"}},
+		{name: "tz-refresh stopped → merged task still runs", stopped: []string{"runtime-tz-refresh"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -54,13 +55,19 @@ func TestRuntimeConfigRefresh_inheritsExplicitStopFromEitherOldTask(t *testing.T
 			// When 升级后重新装配引擎（库不变）。
 			StopTaskEngine()
 			te := InitTaskEngine("", t.TempDir()+"/app.log")
-			// Then 合并任务的调度态与用户意愿一致。
+			// Then 强制安全任务无视历史停止选择：照常运行。
 			meta, ok := te.Lookup("runtime-config-refresh")
 			if !ok {
 				t.Fatal("runtime-config-refresh 必须注册")
 			}
-			if meta.LoopOn != tc.wantLoopOn {
-				t.Fatalf("LoopOn=%v, want %v (stopped=%v)", meta.LoopOn, tc.wantLoopOn, tc.stopped)
+			if !meta.LoopOn || !te.IsRunning("runtime-config-refresh") {
+				t.Fatalf("强制安全任务被旧停止偏好停摆：LoopOn=%v running=%v (stopped=%v)", meta.LoopOn, te.IsRunning("runtime-config-refresh"), tc.stopped)
+			}
+			// And 旧行迁移后清理（不残留、不反复折算）。
+			for _, id := range tc.stopped {
+				if _, found, err := TaskLoopPreference(id); err != nil || found {
+					t.Fatalf("旧偏好行 %s 未迁移清理：found=%v err=%v", id, found, err)
+				}
 			}
 		})
 	}

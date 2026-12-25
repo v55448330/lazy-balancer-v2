@@ -33,6 +33,27 @@ const divBlockEnd = (text: string, openTagEnd: number): number => {
 }
 
 /**
+ * 入口前后那段兄弟标记是否「各自成节点」：标签栈全程不为负、最终归零（没有未闭合的开标签
+ * 把入口包进去），且其中带条件 / 插值指令的元素都是自闭合的（一个带 v-if 的容器哪怕碰巧
+ * 配平，也会让入口随形态消失——那正是要拒的包裹形态）。
+ */
+const balancedSiblingMarkup = (markup: string): boolean => {
+  const token = /<(\/?)([a-zA-Z][\w-]*)([^>]*)>/g
+  const stack: string[] = []
+  for (let hit = token.exec(markup); hit; hit = token.exec(markup)) {
+    const [, closing, name, attrs] = hit
+    const selfClosing = /\/\s*$/.test(attrs)
+    if (closing) {
+      if (stack.pop() !== name) return false
+    } else {
+      if (!selfClosing && /\sv-[\w-]+/.test(attrs)) return false
+      if (!selfClosing) stack.push(name)
+    }
+  }
+  return stack.length === 0
+}
+
+/**
  * 登录页语言切换入口的结构判定（纯函数，输入为剥注释后的 Login.vue 源码）。
  * 合格形态：`.login-locale` 是 `.login-container` 的直接子节点、紧邻登录卡片之前、
  * 自身与内部都没有条件/状态指令，内部恰有一个 <LanguageSwitcher />。
@@ -61,8 +82,11 @@ const localeAnchorVerdict = (login: string): Verdict => {
   if (inner.replace(SWITCH_TAG, '').trim() !== '') {
     return { ok: false, reason: '语言切换入口内不得再包一层节点（条件包裹会让入口在部分形态下消失）' }
   }
-  const around = `${head.slice(0, anchor.index)}${head.slice(anchorEnd)}`
-  if (around.trim() !== '') {
+  // 入口前后的兄弟节点：允许存在（装饰层等同样挂在容器直接子级），但它们必须各自标签配平——
+  // 即都是完整的独立节点。若有未闭合的开标签，说明入口被包进了某个元素（条件包裹会让入口在
+  // 部分形态下消失）。判据是「标签配平」，不是「没有兄弟节点」：后者会把无害的兄弟节点误判成包裹。
+  const around = `${head.slice(0, anchor.index)}${head.slice(anchorEnd)}`.replace(/<!--[\s\S]*?-->/g, '').trim()
+  if (around !== '' && !balancedSiblingMarkup(around)) {
     return { ok: false, reason: '语言切换入口必须是 .login-container 的直接子节点（不得被条件节点包裹）' }
   }
   const total = [...template.matchAll(SWITCH_TAG)].length
@@ -74,6 +98,23 @@ test('登录页 / 首次初始化页常驻语言切换入口：卡片之外、�
   const login = code('src/views/Login.vue')
   assert.deepEqual(localeAnchorVerdict(login), { ok: true }, '语言切换入口结构不合格')
   assert.match(login, /import LanguageSwitcher from '@\/components\/LanguageSwitcher\.vue'/, '必须复用主界面的语言切换组件')
+})
+
+test('兄弟节点判据：完整的兄弟节点放行，未闭合包裹与带指令的容器拒绝', () => {
+  // 判据是「标签配平」而不是「没有兄弟节点」：装饰层等无害的兄弟节点不得被误判成包裹。
+  assert.equal(balancedSiblingMarkup('<div class="login-grid" aria-hidden="true"></div>'), true, '完整的兄弟 div')
+  assert.equal(balancedSiblingMarkup('<div class="a"><span></span></div><i class="b"></i>'), true, '嵌套完整的兄弟节点')
+  assert.equal(balancedSiblingMarkup('<img src="x" />'), true, '自闭合兄弟节点')
+  assert.equal(balancedSiblingMarkup(''), true, '没有兄弟节点')
+  // 要拒的形态：入口被包进去（前有未闭合的开标签、后有孤立的闭标签）。
+  assert.equal(balancedSiblingMarkup('<template v-if="setupMode">'), false, '未闭合的 template 开标签')
+  assert.equal(balancedSiblingMarkup('<section class="wrap">'), false, '未闭合的普通容器')
+  assert.equal(balancedSiblingMarkup('</div>'), false, '孤立的闭标签（栈下溢）')
+  assert.equal(balancedSiblingMarkup('<div><span></div>'), false, '标签交叉不配对')
+  // 带指令的容器即使配平也拒：它会让入口随形态消失。
+  assert.equal(balancedSiblingMarkup('<div v-if="ready"><i></i></div>'), false, '带 v-if 的容器')
+  // 自闭合且带 v-if 的节点不包裹任何东西，放行。
+  assert.equal(balancedSiblingMarkup('<br v-if="x" />'), true, '自闭合 + v-if')
 })
 
 test('入口判定对已知劣化形态必须判不合格（判定空转即红）', () => {
@@ -111,7 +152,9 @@ test('入口判定对已知劣化形态必须判不合格（判定空转即红�
     live.replace(anchor, anchor.replace(SWITCH_TAG, '<template v-if="!checkingSetup"><LanguageSwitcher /></template>')),
     /不得再包一层/,
   )
-  rejected('卡片之前并排两个入口', live.replace(anchor, `${anchor}${anchor}`), /直接子节点/)
+  // 并排两个入口：两个都是完整的直接子节点（兄弟节点判据放行），它被拒的真实原因是多渲染了
+  // 一个入口——拒绝理由必须指向这个，而不是笼统的「不是直接子节点」。
+  rejected('卡片之前并排两个入口', live.replace(anchor, `${anchor}${anchor}`), /只渲染一个/)
   rejected(
     '首次初始化形态内另渲染一个入口',
     live.replace(/(<el-form v-if="setupMode"[^>]*>)/, `$1<LanguageSwitcher />`),

@@ -932,7 +932,9 @@ export default {
      "summary": "内容摘要",
      "trigger24h": "24h 触发",
      "updatedAt": "更新时间",
-     "updatedBy": "更新者"
+     "updatedBy": "更新者",
+     "staleSelectionTag": "规则已失效",
+     "staleSelectionTip": "所选规则组或排除的规则在当前规则库中已不存在，该部分保护不再生效"
     },
     "migrate": {
      "capRisk": "上限风险：{names} 迁移后将超过每条规则 {max} 条绑定上限——这些规则保持原绑定并进入跳过清单",

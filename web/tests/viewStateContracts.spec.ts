@@ -66,10 +66,14 @@ test('弹框保存中禁止关闭（遮罩/ESC/关闭按钮与取消一致）', 
 
 test('OIDC 保存在探测与二次确认前即进入在途态', () => {
   const oidc = code('src/views/settings/OIDCSettings.vue')
-  const save = section(oidc, 'const save = async () => {', 'const toggleEnabled')
-  const savingAt = save.indexOf('saving.value = true')
-  const probeAt = save.indexOf('await runProbe()')
-  const confirmAt = save.indexOf('ElMessageBox.confirm')
+  // 「暂停使用」入口已撤销：save 之后紧跟 remove。取到下一个顶层声明为止。
+  const save = section(oidc, 'const save = async () => {', 'const remove = async')
+  // save 有两条写路径：停用（!form.enabled，无探测，由 settingsConfirmationGuards 钉
+  // 占位先于确认）与启用（探测 + 确认）。本条钉启用路径：从停用分支之后比起。
+  const enabling = save.slice(save.indexOf('if (!form.issuer.trim())'))
+  const savingAt = enabling.indexOf('saving.value = true')
+  const probeAt = enabling.indexOf('await runProbe()')
+  const confirmAt = enabling.indexOf('ElMessageBox.confirm')
   assert.ok(savingAt > 0 && probeAt > savingAt && confirmAt > probeAt, '在途门必须早于探测与确认')
 })
 

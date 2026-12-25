@@ -81,6 +81,7 @@ const (
 	EvtIngestDegraded         = "sec.ingest_degraded"           // 安全事件摄取健康降级（聚合原因）
 	EvtIngestRecovered        = "sec.ingest_recovered"          // 安全事件摄取健康恢复
 	EvtUserUpdated            = "auth.user_updated"             // 管理员修改用户角色/显示名
+	EvtOIDCUserPending        = "auth.oidc_user_pending"        // OIDC 新用户首次登录建号为待启用（需管理员启用并分配角色）
 	EvtLibSettingsChanged     = "sec.lib_settings_changed"      // 安全库自动更新/定时/v6 开关
 	EvtClusterServiceControl  = "cluster.service_control"       // 主节点控制从节点服务（启停 Caddy/重启面板）
 	EvtClusterLoginTicket     = "cluster.login_ticket"          // 集群登录票据签发（主节点侧）
@@ -113,6 +114,7 @@ var catalog = []catalogEntry{
 	{EvtUserDeleted, LevelWarn, true, "用户已删除", "管理员 %s 删除了用户“%s”"},
 	{EvtUserStatusChanged, LevelWarn, true, "用户状态变更", "管理员 %s 将用户“%s”%s"},
 	{EvtUserUpdated, LevelWarn, true, "用户配置变更", "用户 %s 修改了用户“%s”（%s）"},
+	{EvtOIDCUserPending, LevelWarn, true, "OIDC 新用户待启用", "用户“%s”通过 OIDC 首次登录，账号已创建但未启用，请在用户管理中启用并分配角色"},
 	{EvtPasswordReset, LevelWarn, true, "密码已重置", "管理员 %s 重置了用户“%s”的密码"},
 	{EvtAPIKeyCreated, LevelInfo, false, "API 密钥已创建", "用户 %s 创建了 API 密钥“%s”"},
 	{EvtAPIKeyDeleted, LevelWarn, true, "API 密钥已删除", "用户 %s 删除了 API 密钥“%s”"},

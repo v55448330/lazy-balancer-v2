@@ -17,9 +17,10 @@ import (
 )
 
 // crs_rule_groups 重复组号：渲染必须去重——重复 Include 同一 glob 会让
-// coraza 报 duplicated rule id 拒绝整份配置。
+// coraza 报 duplicated rule id 拒绝整份配置。夹具带 42 组的规则索引：库更新后
+// 消失的组号会被跳过（不输出 Include），去重断言针对的是仍存在的组。
 func TestRenderCRSGroups_dedupesRepeatedGroupCodes(t *testing.T) {
-	seedInfraCRSFiles(t)
+	scopedExclusionFixture(t)
 	p := &models.SecurityPolicy{AnomalyThreshold: 5, Mode: "blocking", CRSRuleGroups: json.RawMessage(`["42","42"]`)}
 	d := mustDirectives(BuildCorazaDirectives(p, nil, "", false, 0, "lb_test"))
 	if got := strings.Count(d, "Include /app/waf/crs/rules/REQUEST-942-*.conf"); got != 1 {

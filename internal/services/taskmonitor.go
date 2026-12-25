@@ -100,7 +100,6 @@ type TaskInfo struct {
 var taskDisplayKeys = map[string]string{
 	"maintenance-retention":     "task.retentionCleanup",
 	SecurityLibraryUpdateTaskID: "task.libraryUpdate",
-	"expiry-check":              "task.expiryCheck",
 	"security-events-ingestion": "task.secEventCollect",
 	"cert-issuance":             "task.certIssue",
 	"cluster-sync":              "task.clusterSync",
@@ -114,8 +113,8 @@ var taskDisplayKeys = map[string]string{
 	"notification-daily-report": "task.notificationDailyReport",
 	"qq-bot-connection":         "task.qqBotConnection",
 	"feishu-bot-connection":     "task.feishuBotConnection",
-	// 云端任务族（专业版，三项同归「云服务」分类；授权到期检查已并入 expiry-check，
-	// 众包情报上报已并入 cloud-agent 子步骤）
+	// 云端任务族（专业版，三项同归「云服务」分类；授权到期检查已并入运行态巡检
+	// 子步骤，众包情报上报已并入 cloud-agent 子步骤）
 	"cloud-agent":      "task.cloudAgent",
 	"rule-pack-update": "task.managedDefenseUpdate",
 	"cloud-backup":     "task.cloudBackup",
@@ -151,9 +150,10 @@ func proTaskBusinessDetail(taskID string) *TaskBusinessDetail {
 			return &TaskBusinessDetail{Key: "business.cloudBackupLastRun", Args: map[string]string{
 				"time": state.LastRunAt, "result": state.LastResult}}
 		}
-	case expiryCheckTaskID:
+	case RuntimeConfigRefreshTaskID:
+		// 授权域业务摘要（原挂到期检查行，随授权到期检查子步骤归位到运行态巡检）。
 		// 业务摘要读取前完成时间型失权收敛（原借业务文本状态闭包携带的副作用，
-		// 移到明确的查询前置步骤）：周期检查被停时读取仍能收敛硬到期运行态。
+		// 移到明确的查询前置步骤）：巡检不在运行时读取仍能收敛硬到期运行态。
 		reconcileLicenseRuntimeObservation()
 		status := entitlement.CurrentStatus()
 		if !status.Active {

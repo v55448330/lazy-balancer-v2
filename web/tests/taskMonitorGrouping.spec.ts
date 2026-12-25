@@ -74,24 +74,45 @@ test('DS-TB-28 页签文案：分类名走 categories 词条，数量经 .tm-cou
   assert.ok(code('src/locales/en/settings.ts').includes('"cloud": "Cloud services"'))
 })
 
-test('DS-TB-29 强制安全任务：调度列显示「必须运行」标签，不渲染开关', () => {
-  // 后端对强制任务的关闭请求恒 409——开关看起来可点却必然失败，属「界面说的和实际做的不一致」。
+test('DS-TB-29 强制安全任务：调度列渲染禁用的开关，不新增状态标签', () => {
+  // 后端对强制任务的关闭请求恒 409。用户裁定（2026-12-24）：任务状态标准没有「必须运行」这个状态，
+  // 允许系统禁用调度按钮——所以调度列渲染保持开启态的禁用开关 + 说明，不渲染任何状态标签。
   assert.match(page, /mandatory_safety\?: boolean/)
-  const tag = section(page, 'v-if="row.mandatory_safety"', '</el-tooltip>')
-  assert.match(tag, /t\('app\.settings\.taskMonitor\.schedule\.mandatoryTag'\)/, '必须渲染「必须运行」标签')
-  assert.doesNotMatch(tag, /el-switch/, '强制任务不渲染开关')
-  assert.match(tag, /mandatoryTip/, '标签带说明')
+  const cell = section(page, 'v-if="row.mandatory_safety"', '</el-tooltip>')
+  assert.match(cell, /<el-switch[^>]*:model-value="true"[^>]*disabled/, '强制任务渲染保持开启态的禁用开关')
+  assert.doesNotMatch(cell, /StatusTag/, '强制任务不渲染状态标签（不新增状态词）')
+  assert.match(cell, /mandatoryTip/, '禁用开关带说明')
+  // 「必须运行」词条必须删除——留着就会被再次渲染成标签。
   const zh = code('src/locales/zh/settings.ts')
   const en = code('src/locales/en/settings.ts')
-  assert.match(zh, /"mandatoryTag": "必须运行"/)
-  assert.match(en, /"mandatoryTag": "Always on"/)
-  // 判别自检：旧写法（无条件渲染开关）必须没有该分支。
-  assert.doesNotMatch('<el-switch v-if="!isBusinessDrivenTask(row)" />', /mandatory_safety/, '判别自检：旧写法必须没有 mandatory_safety')
+  assert.doesNotMatch(zh, /mandatoryTag/, 'zh 不得保留 mandatoryTag 词条')
+  assert.doesNotMatch(en, /mandatoryTag/, 'en 不得保留 mandatoryTag 词条')
+  // 说明文案只说明调度不可关闭，不点名具体业务（业务会随任务聚合变化）。
+  assert.match(zh, /"mandatoryTip": "该任务的调度不可关闭"/)
+  assert.match(en, /"mandatoryTip": "Scheduling for this task cannot be turned off"/)
+  // 判别自检：旧写法（标签形态）必须被这条断言拒绝。
+  assert.doesNotMatch('<el-tooltip v-if="row.mandatory_safety"><StatusTag tone="info">{{ t(\'app.settings.taskMonitor.schedule.mandatoryTag\') }}</StatusTag></el-tooltip>', /<el-switch[^>]*disabled/, '判别自检：旧写法（标签）必须没有禁用开关')
 })
 
-test('任务聚合后的注册任务数契约（跨栈钉测）：三处并入 + 四项到期检查合并 + 运行态巡检四合一与众包上报并入后为 19', () => {
+test('DS-TB-29 强制安全任务：操作列「重启」同样不可操作（后端 control stop/restart 恒 409）', () => {
+  // 2026-12-25 隔离实例实录：调度开关守住了（toggle 409），但「重启」走 control restart——
+  // 内部先 StopLoop 再起、还会落停止偏好，对强制任务一发就停。后端三条路已同一把锁
+  // （task_entitlement_admission_test TestControlSystemTask_mandatorySafetyTaskCannotBeStopped）；
+  // 前端不得留一个点了必然 409 的按钮——与调度列同款：禁用 + 同一条说明，不新增词条。
+  // 强制任务：说明包裹的禁用按钮（禁用的按钮不触发 tooltip 事件，说明必须包在外层——与调度列同一结构）。
+  const mandatory = section(page, 'v-if="row.controllable && row.mandatory_safety === true"', '</el-tooltip>')
+  assert.match(mandatory, /schedule\.mandatoryTip/, '复用调度列的同一条说明（不新增词条）')
+  assert.match(mandatory, /<el-button[^>]*disabled[^>]*>\{\{ t\('app\.settings\.taskMonitor\.actions\.restart'\) \}\}<\/el-button>/, '强制任务的「重启」是无处理器的禁用按钮')
+  assert.doesNotMatch(mandatory, /@click/, '强制任务的重启不得绑定点击处理器')
+  // 普通任务：可点的「重启」只对非强制任务渲染（两个分支互斥，不会出现两个按钮）。
+  const plain = section(page, 'v-if="row.controllable && !row.mandatory_safety"', '</el-button>')
+  assert.match(plain, /@click="onRestart\(row as TaskInfo\)"/)
+  assert.match(plain, /:disabled="!canOperate \|\| taskActionPendingId !== null"/)
+})
+
+test('任务聚合后的注册任务数契约（跨栈钉测）：到期检查任务取消后为 18', () => {
   const guard = repoCode('internal/services/taskengine_scope_guards_test.go')
-  assert.match(guard, /const wantTotal = 19 /, '规则命中统计并入云端集中纳管、rollup 预热并入安全事件采集、节点统计上报并入集群同步，四项到期检查合并为到期检查，Caddy 重启自愈监听与请求面轻量清扫并入运行态巡检、众包情报上报并入云端集中纳管后，注册任务数应为 19')
+  assert.match(guard, /const wantTotal = 18 /, '到期检查任务取消（证书两项并入证书签发、授权到期与 API 密钥预警并入运行态巡检）后注册任务数应为 18')
 })
 
 test('DS-TB-30 标签列宽按语言取值：英文标签加宽到不溢进相邻列', () => {

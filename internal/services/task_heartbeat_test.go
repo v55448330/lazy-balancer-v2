@@ -7,11 +7,13 @@ package services
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"lazy-balancer-v2/internal/entitlement"
+	"lazy-balancer-v2/internal/taskengine"
 )
 
 // ---- 运行态巡检 ----
@@ -113,8 +115,9 @@ func TestSyncCloudAgentTaskDriver_eligibleNodeWritesNoStopReason(t *testing.T) {
 }
 
 // Given 社区版节点启动。When 默认启动清单执行。
-// Then 云端集中纳管不启动（未授权即关闭），日志留一行原因；不再出现「启动后立刻
-// 停止」的启停行对。
+// Then 云端集中纳管不启动（未授权即关闭），它的任务日志一个字都不写——没有启停
+// 行对，也没有原因行。装配段不得往一个没在运行的任务日志里写业务行：用户看到
+// 「调度开关关着的任务出现了新日志」会以为调度被绕过（2026-12-24 用户实录）。
 func TestCloudAgent_communityBootLogsReasonWithoutStartStopPair(t *testing.T) {
 	newTaskLogDir(t)
 	entitlement.SetProvider(nil)
@@ -125,12 +128,8 @@ func TestCloudAgent_communityBootLogsReasonWithoutStartStopPair(t *testing.T) {
 	if meta, _ := te.Lookup(CloudAgentTaskID); meta.LoopOn {
 		t.Fatal("社区版节点的云端集中纳管不应启动")
 	}
-	log := readTaskLog(t, CloudAgentTaskID)
-	if strings.Contains(log, "[start]") {
-		t.Fatalf("未授权节点不应留下启停行对:\n%s", log)
-	}
-	if want := "不满足连接条件，本轮不启动调度：未获云端纳管授权"; !strings.Contains(log, want) {
-		t.Fatalf("缺未启动原因行，want %q，log:\n%s", want, log)
+	if data, err := os.ReadFile(taskengine.TaskLogPath(CloudAgentTaskID)); err == nil && len(data) > 0 {
+		t.Fatalf("未授权节点的云端集中纳管日志不得有任何内容（任务从未启动），实际:\n%s", data)
 	}
 }
 

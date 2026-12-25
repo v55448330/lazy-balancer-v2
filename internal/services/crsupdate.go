@@ -648,6 +648,8 @@ func (m *CRSUpdateManager) runWithContext(runCtx context.Context, trigger string
 	m.state.finishedAt = time.Now().UTC()
 	m.mu.Unlock()
 	WriteCRSUpdateLog("INFO", string(CRSStatusSuccess), fmt.Sprintf("CRS 已更新到 %s", tag))
+	// 新库已生效：对账已配置的策略，失效的所选 / 排除条目写进更新日志（可见而非静默）。
+	reconcileCRSAfterUpdate()
 	// 复审裁定 3：清理之前版本残留在 live 目录的瞬态工件（仅更新成功后执行）
 	m.cleanupLegacyCRSTransient()
 }

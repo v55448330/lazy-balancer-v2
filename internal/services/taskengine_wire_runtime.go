@@ -145,7 +145,7 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 		ID:          "runtime-config-refresh",
 		Family:      "system",
 		Name:        "运行态巡检",
-		Description: "每 2s 探测 Caddy 重启触发文件，命中后经任务引擎重新载入配置（失败指数退避 2s→30s）；每 30s 读取配置并应用到进程（运行日志滚动阈值、面板时区、IP 地理库来源形态）；每 60s 比对运行中 Caddy 配置与数据库期望配置（漂移时面板横幅告警），并清理已过窗的登录限流内存桶、落库 API Key 最近使用时间；每小时顺带清理过期吊销的 JWT 与过期的集群注册密钥",
+		Description: "每 2s 探测 Caddy 重启触发文件，命中后经任务引擎重新载入配置（失败指数退避 2s→30s）；每 30s 读取配置并应用到进程（运行日志滚动阈值、面板时区、IP 地理库来源形态）；每 60s 比对运行中 Caddy 配置与数据库期望配置（漂移时面板横幅告警），并清理已过窗的登录限流内存桶、落库 API Key 最近使用时间；每小时清理过期吊销的 JWT 与过期的集群注册密钥，并检查授权到期（提醒续期、到期后回到社区版）与 API 密钥临期（每日至多提醒一次）。调度不可关闭",
 		Category:    "系统",
 		Kind:        taskengine.KindDaemon,
 		Run: func(rc taskengine.RunContext) error {
@@ -167,12 +167,16 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 	// 不留假启动记录；偏好来自调用方传入的快照，函数内不二次查表）。
 	// threat-rollup-warmer 已并入 security-events-ingestion 子步骤（2026-12-23
 	// 用户裁定任务聚合），随该注册表一并退役。
+	// 运行态巡检是强制安全任务（授权到期检查与失权收敛是它的小时级子步骤）：
+	// 不吃偏好停止态——与 InitTaskEngine 内置清单同一道门。
 	for _, id := range []string{
 		"metrics-collector",
 		"runtime-config-refresh",
 	} {
-		if enabled, found := taskLoopPrefs[id]; found && !enabled {
-			continue
+		if !IsMandatorySafetyTask(id) {
+			if enabled, found := taskLoopPrefs[id]; found && !enabled {
+				continue
+			}
 		}
 		te.StartLoop(id)
 	}

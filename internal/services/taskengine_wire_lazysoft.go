@@ -811,12 +811,11 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Run:       runCloudBackupTask,
 	})
 
-	// 授权到期检查已并入到期检查 expiry-check（2026-12-24 用户裁定任务聚合）：
-	// 工作体 runLicenseExpiryCheckTask 不变（提醒去重在发布侧 24h 窗），作为
-	// RoleAny 子步骤随 1h 轮执行；强制安全属性（用户不可停止）与失权收敛随合并
-	// 任务迁移——IsMandatorySafetyTask 单源改指 expiry-check。合并任务不在授权
-	// 驱动清单（失权收敛必须越过授权门执行），也不在本文件默认启动清单（由
-	// taskengine_wire.go 默认清单按强制安全任务启动，偏好停止态不拦截）。
+	// 授权到期检查是运行态巡检的小时级子步骤（任意角色；提醒去重在发布侧 24h
+	// 窗）：工作体 runLicenseExpiryCheckTask 不变。强制安全属性（用户不可停止）与
+	// 失权收敛随宿主迁移——IsMandatorySafetyTask 单源改指运行态巡检。运行态巡检
+	// 不在授权驱动清单（失权收敛必须越过授权门执行），由 taskengine_runtime.go
+	// 默认清单启动（强制安全任务不吃偏好停止态）。
 
 	// 每日规则命中统计已并入 cloud-agent 常驻循环的墙钟子步骤（2026-12-23 用户
 	// 裁定任务聚合；原 rule-stats-report 任务退役，无兼容别名——旧调度偏好行由
@@ -828,9 +827,10 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 			continue
 		}
 		if id == CloudAgentTaskID && !cloudAgentNodeQualified() {
-			// 未授权 / 未开启云服务 / 缺凭据的节点不启动（未授权即关闭）：此前先启动
-			// 再由授权对账停止，日志里只有一对 0ms 的启停行且没有原因。
-			TaskLogf(CloudAgentTaskID, "eligibility", "不满足连接条件，本轮不启动调度：%s；条件满足后自动启动", cloudAgentIneligibleReason())
+			// 未授权 / 未开启云服务 / 缺凭据的节点不启动（未授权即关闭）。装配段不
+			// 往任务日志写原因——该任务此刻并未运行，写它的日志会让开关关闭的
+			// 任务出现新行；「为什么没启动」由授权对账在停止一个在跑的循环时留痕，
+			// 以及任务视图的业务摘要承担。
 			continue
 		}
 		te.StartLoop(id)

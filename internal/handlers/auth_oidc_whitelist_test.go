@@ -38,16 +38,44 @@ func runOIDCLoginFlow(t *testing.T, router http.Handler) string {
 	return rec.Header().Get("Location")
 }
 
-// 域名单命中 → 正常 JIT 开户登录。
+// enableOIDCUsersForTest 模拟管理员在用户管理里启用 OIDC 账号（新登录的 OIDC 用户
+// 首登一律建为待启用，管理员启用后才能登录——需要会话的用例在首登之后调用）。
+func enableOIDCUsersForTest(t *testing.T) {
+	t.Helper()
+	if _, err := db.DB.Exec("UPDATE users SET is_enabled=1 WHERE auth_provider='oidc'"); err != nil {
+		t.Fatalf("enable oidc users: %v", err)
+	}
+}
+
+// seedEnabledOIDCUserForTest 直接种一个「管理员已启用」的 OIDC 账号（等价于首登建号
+// 后管理员启用）：只关心会话 / 令牌 / 状态绑定等行为的用例用它绕开待启用前提，
+// 断言一个字都不用改。last_login 置为当前时间 = 已成功登录过（提示语按「已禁用」
+// 而非「待启用」）。
+func seedEnabledOIDCUserForTest(t *testing.T, issuer, subject, username string) {
+	t.Helper()
+	if _, err := db.DB.Exec(`INSERT INTO users (username, password_hash, role, display_name, is_enabled, auth_provider, oidc_subject, oidc_issuer, last_login)
+		VALUES (?, '', 'user', ?, 1, 'oidc', ?, ?, datetime('now'))`, username, username, subject, issuer); err != nil {
+		t.Fatalf("seed enabled oidc user: %v", err)
+	}
+}
+
+// assertOIDCAllowedAsPending 断言「命中名单」在新规则下的可观测结果：建号成功并回
+// 待启用（新登录的 OIDC 用户首登不发会话，管理员启用后才能登录）。
+func assertOIDCAllowedAsPending(t *testing.T, front string) {
+	t.Helper()
+	if strings.Contains(front, "token=") || !strings.Contains(front, url.QueryEscape("auth.oidcAccountPending")) {
+		t.Fatalf("命中名单应建号并回待启用（首登不发会话），got redirect: %s", front)
+	}
+}
+
+// 域名单命中 → 建号成功（待启用）。
 func TestOIDCCallback_whitelistDomainAllowed(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
 	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allowed_email_domains":["example.com"]}`)
 
 	front := runOIDCLoginFlow(t, router)
-	if !strings.Contains(front, "#/oidc/callback?token=") {
-		t.Fatalf("whitelisted domain must login, got redirect: %s", front)
-	}
+	assertOIDCAllowedAsPending(t, front)
 	var cnt int
 	if err := db.DB.QueryRow("SELECT COUNT(*) FROM users WHERE auth_provider='oidc'").Scan(&cnt); err != nil {
 		t.Fatal(err)
@@ -99,15 +127,32 @@ func TestOIDCCallback_whitelistGroupsMissingClaimRejected(t *testing.T) {
 }
 
 // 白名单缺省（不配置）→ 不限制，历史行为不变。
-func TestOIDCCallback_noWhitelistUnchanged(t *testing.T) {
+// 升级前的存量配置（没有 allow_all_users 键、两项名单都空）= 历史上的「不限制」。
+// 新规则要求显式选择允许全体或配置限制，但存量配置按允许全体迁移——已部署用户
+// 不被锁在外面。保存侧不再接受这种配置，所以这里直接落库旧形态。
+func TestOIDCCallback_legacyNoRestrictionConfigStillAdmits(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
-
-	front := runOIDCLoginFlow(t, router)
-	if !strings.Contains(front, "#/oidc/callback?token=") {
-		t.Fatalf("no whitelist must keep historical behavior, got: %s", front)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"denied_groups":["nobody"]}`)
+	var raw string
+	if err := db.DB.QueryRow(`SELECT COALESCE(oidc_config,'') FROM global_config WHERE id=1`).Scan(&raw); err != nil {
+		t.Fatal(err)
 	}
+	cfg := OIDCConfig{}
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.DeniedGroups = nil
+	cfg.AllowAllUsers = nil // 旧形态：没有这个键
+	rawBytes, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`UPDATE global_config SET oidc_config=? WHERE id=1`, string(rawBytes)); err != nil {
+		t.Fatal(err)
+	}
+
+	assertOIDCAllowedAsPending(t, runOIDCLoginFlow(t, router))
 }
 
 // 写侧：无效域条目 400；规范化（trim/小写/去重）生效；GET 回显白名单；
@@ -115,7 +160,7 @@ func TestOIDCCallback_noWhitelistUnchanged(t *testing.T) {
 func TestOIDCSettings_whitelistValidationAndEcho(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":false,"allowed_groups":["seed"]}`)
 
 	// 无效域条目 → 400
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/settings/oidc", strings.NewReader(`{"allowed_email_domains":["bad domain!"]}`))
@@ -150,7 +195,8 @@ func TestOIDCSettings_whitelistValidationAndEcho(t *testing.T) {
 	}
 
 	// 空数组=清除（恢复不限制）
-	putOIDCConfig(t, router, `{"allowed_email_domains":[],"allowed_groups":[]}`)
+	// 清空白名单 = 不再有任何限制：必须同时切回允许全体（否则是「不允许全体且无限制」）。
+	putOIDCConfig(t, router, `{"allowed_email_domains":[],"allowed_groups":[],"allow_all_users":true}`)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/settings/oidc", nil))
 	if strings.Contains(rec.Body.String(), "example.com") {
@@ -268,10 +314,7 @@ func TestOIDCCallback_groupsDelimitedStringAccepted(t *testing.T) {
 	router, _ := setupOIDCTest(t, idp)
 	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allowed_groups":["dev"]}`)
 
-	front := runOIDCLoginFlow(t, router)
-	if !strings.Contains(front, "#/oidc/callback?token=") {
-		t.Fatalf("分隔字符串形态的 groups 必须命中白名单并登录, got: %s", front)
-	}
+	assertOIDCAllowedAsPending(t, runOIDCLoginFlow(t, router))
 }
 
 // 数组元素逐项 trim：IdP 的 " ops " 不得因逐字比较失败拒登。
@@ -281,10 +324,7 @@ func TestOIDCCallback_groupsArrayTrimmed(t *testing.T) {
 	router, _ := setupOIDCTest(t, idp)
 	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allowed_groups":["ops"]}`)
 
-	front := runOIDCLoginFlow(t, router)
-	if !strings.Contains(front, "#/oidc/callback?token=") {
-		t.Fatalf("数组元素 trim 后必须命中白名单, got: %s", front)
-	}
+	assertOIDCAllowedAsPending(t, runOIDCLoginFlow(t, router))
 }
 
 // groups 声明存在但形态不可解析（数字/对象）→ 拒登，且审计 reason 与「未返回

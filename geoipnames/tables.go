@@ -117,10 +117,13 @@ var autonomousPrefectures = map[string]string{
 // overseasCountries 海外国家名归一表（域 G）。xdb 国家列（region
 // 第 1 列）非「中国」的行发射国名：v3.18.0 实测形态为完整英文国名（240 个
 // 国家列值中 238 个 ASCII 规范名，探针全量扫描），与省列的「ASCII=拼音残片」
-// 语义不同——国名列 ASCII 是规范形态，不做 ASCII 过滤。本表只处理已知异体：
+// 语义不同——国名列 ASCII 是规范形态，不做 ASCII 过滤。本表处理两类值：
 //
-//   - 「美国」：v3.18.0 存在唯一中文段（美国国防部）与 2 万余英文段并存，
-//     折叠为规范名 United States，选项树与发射变量同归一才能命中；
+//   - 中文写法的国名 → 规范英文名：xdb 上游偶发把国家列写成中文（v3.18.0 有
+//     「美国」78 段；v3.19.0 另有「印度」2 段），不折叠就会在地域树里分裂出
+//     第二个节点，且已选规范名的策略匹配不到这些段——地址库更新后，用户已
+//     配置的地域规则必须照常生效。这部分**不手写**：由 CountryNamesCN 反向
+//     生成（每个中文简称 → 规范英文名），新增国名只改显示表一处，不可能漏补。
 //   - 「Reserved」：文档/保留段（RFC 5737 等）不是国家，映射空串——树不入
 //     该条目、发射回落「海外」哨兵（fail-closed 兜底）。
 //
@@ -128,9 +131,16 @@ var autonomousPrefectures = map[string]string{
 // NormalizeCountry，同进同出，不存在「树提供某国而发射变量发另一形态」的
 // 漂移面（单源立场）。
 // 只读：禁止修改（全局单份）。
-var overseasCountries = map[string]string{
-	"美国":       "United States",
-	"Reserved": "",
+var overseasCountries = buildOverseasCountries()
+
+// buildOverseasCountries 由显示表反向生成折叠表，并并入非国家值。
+func buildOverseasCountries() map[string]string {
+	table := make(map[string]string, len(CountryNamesCN)+1)
+	for en, zh := range CountryNamesCN {
+		table[zh] = en
+	}
+	table["Reserved"] = ""
+	return table
 }
 
 // NormalizeCountry 规范 xdb 国家列原始值：空白/「0」占位/「中国」（国内分支

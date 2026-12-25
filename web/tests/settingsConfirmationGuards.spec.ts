@@ -65,11 +65,16 @@ test('创建 API 密钥先占位再确认明文与权限范围', () => {
   assert.match(body, /finally \{\s*creating\.value = false/, '取消与请求结束都必须释放占位')
 })
 
-test('只有暂停 OIDC 的分支才说明认证入口影响', () => {
-  const body = section(code('src/views/settings/OIDCSettings.vue'), 'const toggleEnabled = async', 'const remove = async')
-  const disabling = section(body, 'if (!on) {', 'saving.value = true')
+test('停用 OIDC（清空配置）的分支才说明认证入口影响；保存启用不叠加', () => {
+  // 「暂停使用」入口已撤销：未启用的保存会把配置整份清空，停用统一走 save 的 !form.enabled 分支。
+  const body = section(code('src/views/settings/OIDCSettings.vue'), 'const save = async () => {', 'const remove = async')
+  const disabling = section(body, 'if (!form.enabled) {', 'saving.value = true')
   assert.match(disabling, /await ElMessageBox\.confirm\(/)
-  assert.match(disabling, /app\.settings\.oidc\.messages\.pauseConfirm/)
+  assert.match(disabling, /app\.settings\.oidc\.messages\.disableConfirm/)
+  assert.match(disabling, /request\.put\('\/settings\/oidc', \{ enabled: false \}\)/)
+  // 启用路径只有「更新 / 保存并启用」一个确认，文案不得是停用文案。
+  const enabling = body.slice(body.indexOf('saving.value = true'))
+  assert.doesNotMatch(enabling, /disableConfirm/, '启用保存不得复用停用确认')
 })
 
 test('IP 快捷写入的确认链单源在 useIpListAdd（共享链行为由组件契约 spec 钉）', () => {

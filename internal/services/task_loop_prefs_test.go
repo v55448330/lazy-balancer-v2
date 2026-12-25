@@ -13,7 +13,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -173,13 +172,79 @@ func TestTaskLoopPrefs_deliveryRetentionStopPrefInheritsIntoMaintenanceRetention
 
 // —— 迁移写失败必须保住旧行（残留清理不得抢跑）——
 
-// Given 旧任务（runtime-log-threshold）显式停止、合并任务偏好行的 upsert
-// 被真实写失败（SQLite 触发器注入约束失败——瞬时存储故障形态）。
+// Given 旧任务（notification-delivery-retention）显式停止、合并任务（保留期清理）
+// 偏好行的 upsert 被真实写失败（SQLite 触发器注入约束失败——瞬时存储故障形态）。
 // When 升级后首轮装配。
 // Then ①本轮内存态仍按旧选择保持停止；②旧偏好行必须保留（迁移未落盘就删
 // 旧行=下次启动该选择永久丢失）；③写恢复后再次装配：迁移补齐、合并任务保持
 // 停止，旧行此时才清理。
 func TestTaskLoopPrefs_migrationWriteFailureKeepsOldRowUntilRetry(t *testing.T) {
+	StopTaskEngine()
+	newWireTestEngine(t)
+	if err := RecordTaskLoopPref("notification-delivery-retention", false); err != nil {
+		t.Fatalf("seed pref: %v", err)
+	}
+	if _, err := db.DB.Exec(`CREATE TRIGGER pref_migration_inject_fail
+		BEFORE INSERT ON task_loop_prefs
+		WHEN NEW.task_id='maintenance-retention'
+		BEGIN SELECT RAISE(ABORT, 'injected upsert failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.DB.Exec(`DROP TRIGGER IF EXISTS pref_migration_inject_fail`)
+	})
+
+	// When：写故障窗口内升级重启。
+	StopTaskEngine()
+	te := InitTaskEngine("", t.TempDir()+"/app.log")
+
+	// Then ①：本轮按旧选择保持停止（宁可少刷新，不可把用户停掉的东西复活）。
+	if meta, ok := te.Lookup(maintenanceRetentionTaskID); !ok || meta.LoopOn {
+		t.Fatalf("迁移写失败轮合并任务 LoopOn=%v ok=%v（应按旧选择保持停止）", meta.LoopOn, ok)
+	}
+
+	// Then ②：旧行必须保留——它现在仍是该选择的唯一持久化载体。
+	var oldRows int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='notification-delivery-retention'`).Scan(&oldRows); err != nil {
+		t.Fatal(err)
+	}
+	if oldRows != 1 {
+		t.Fatal("迁移写失败后旧行被当残留清理——下次启动用户显式停止的选择将永久丢失")
+	}
+
+	// When ③：写恢复后再次装配（同一库重装——迁移重试入口）。
+	if _, err := db.DB.Exec(`DROP TRIGGER pref_migration_inject_fail`); err != nil {
+		t.Fatal(err)
+	}
+	StopTaskEngine()
+	te2 := InitTaskEngine("", t.TempDir()+"/app.log")
+
+	// Then ③：迁移补齐且终态一致。
+	if meta, ok := te2.Lookup(maintenanceRetentionTaskID); !ok || meta.LoopOn {
+		t.Fatalf("迁移重试后合并任务 LoopOn=%v ok=%v, want 停止", meta.LoopOn, ok)
+	}
+	var mergedEnabled int
+	if err := db.DB.QueryRow(`SELECT enabled FROM task_loop_prefs WHERE task_id='maintenance-retention'`).Scan(&mergedEnabled); err != nil {
+		t.Fatalf("迁移重试未落合并任务行: %v", err)
+	}
+	if mergedEnabled != 0 {
+		t.Fatalf("合并任务行 enabled=%d, want 0", mergedEnabled)
+	}
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='notification-delivery-retention'`).Scan(&oldRows); err != nil {
+		t.Fatal(err)
+	}
+	if oldRows != 0 {
+		t.Fatalf("迁移成功后旧行未清理: %d", oldRows)
+	}
+}
+
+// Given 旧任务（runtime-log-threshold）显式停止、强制安全任务（运行态巡检）偏好行的
+// upsert 被真实写失败。
+// When 升级后首轮装配。
+// Then ①合并任务照常运行（强制安全任务不折算停止）；②旧偏好行同样必须保留——迁移
+// 未落盘就删旧行，写恢复后的重试就丢了用户的原始选择；③写恢复后再次装配：迁移补齐、
+// 旧行清理，合并任务仍运行。
+func TestTaskLoopPrefs_migrationWriteFailureOnMandatoryTaskKeepsOldRowUntilRetry(t *testing.T) {
 	StopTaskEngine()
 	newWireTestEngine(t)
 	if err := RecordTaskLoopPref("runtime-log-threshold", false); err != nil {
@@ -199,37 +264,30 @@ func TestTaskLoopPrefs_migrationWriteFailureKeepsOldRowUntilRetry(t *testing.T) 
 	StopTaskEngine()
 	te := InitTaskEngine("", t.TempDir()+"/app.log")
 
-	// Then ①：本轮按旧选择保持停止（宁可少刷新，不可把用户停掉的东西复活）。
-	if meta, ok := te.Lookup("runtime-config-refresh"); !ok || meta.LoopOn {
-		t.Fatalf("迁移写失败轮合并任务 LoopOn=%v ok=%v（应按旧选择保持停止）", meta.LoopOn, ok)
+	// Then ①：强制安全任务照常运行。
+	if meta, ok := te.Lookup("runtime-config-refresh"); !ok || !meta.LoopOn {
+		t.Fatalf("迁移写失败轮强制安全任务 LoopOn=%v ok=%v（应照常运行）", meta.LoopOn, ok)
 	}
 
-	// Then ②：旧行必须保留——它现在仍是该选择的唯一持久化载体。
+	// Then ②：旧行必须保留。
 	var oldRows int
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='runtime-log-threshold'`).Scan(&oldRows); err != nil {
 		t.Fatal(err)
 	}
 	if oldRows != 1 {
-		t.Fatal("迁移写失败后旧行被当残留清理——下次启动用户显式停止的选择将永久丢失")
+		t.Fatal("迁移写失败后旧行被当残留清理——用户显式停止的原始选择在重试前丢失")
 	}
 
-	// When ③：写恢复后再次装配（同一库重装——迁移重试入口）。
+	// When ③：写恢复后再次装配。
 	if _, err := db.DB.Exec(`DROP TRIGGER pref_migration_inject_fail`); err != nil {
 		t.Fatal(err)
 	}
 	StopTaskEngine()
 	te2 := InitTaskEngine("", t.TempDir()+"/app.log")
 
-	// Then ③：迁移补齐且终态一致。
-	if meta, ok := te2.Lookup("runtime-config-refresh"); !ok || meta.LoopOn {
-		t.Fatalf("迁移重试后合并任务 LoopOn=%v ok=%v, want 停止", meta.LoopOn, ok)
-	}
-	var mergedEnabled int
-	if err := db.DB.QueryRow(`SELECT enabled FROM task_loop_prefs WHERE task_id='runtime-config-refresh'`).Scan(&mergedEnabled); err != nil {
-		t.Fatalf("迁移重试未落合并任务行: %v", err)
-	}
-	if mergedEnabled != 0 {
-		t.Fatalf("合并任务行 enabled=%d, want 0", mergedEnabled)
+	// Then ③：迁移补齐、旧行清理，合并任务仍运行。
+	if meta, ok := te2.Lookup("runtime-config-refresh"); !ok || !meta.LoopOn {
+		t.Fatalf("迁移重试后强制安全任务 LoopOn=%v ok=%v, want 运行", meta.LoopOn, ok)
 	}
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_loop_prefs WHERE task_id='runtime-log-threshold'`).Scan(&oldRows); err != nil {
 		t.Fatal(err)
@@ -528,71 +586,54 @@ func TestTaskLoopPrefs_staleRowPurgedAndTimestampUsesConfigWallClock(t *testing.
 	}
 }
 
-// Given 用户显式停止 runtime 生命周期 daemon（metrics-collector、
-// runtime-tz-refresh）并落偏好；When 经完整 InitTaskEngine 装配路径重启引擎；
-// Then ①偏好行仍在（装配期不得把已注册任务的停止偏好当注册表外残行删除）
-// ②两个任务保持停止态（loop_on=false、无新执行行）③被显式停止的运行态巡检里，
-// 依赖钩子的子步骤零执行（请求面轻量清扫已并入运行态巡检：巡检停止后它的限流桶
-// 清扫子步骤不得再跑）。
+// Given 用户显式停止 runtime 生命周期 daemon（metrics-collector）并落偏好；When 经完整
+// InitTaskEngine 装配路径重启引擎；Then ①偏好行仍在（装配期不得把已注册任务的停止偏好
+// 当注册表外残行删除）②任务保持停止态（loop_on=false、无新执行行）。
+// 运行态巡检带同表停止偏好行重启时相反：它是强制安全任务（用户不可停止），照常运行
+// ——授权到期检查与配置漂移修复不得因旧版本 / 带外写入的 enabled=0 在重启后停摆。
 func TestInitTaskEngine_runtimeDaemonStopPrefSurvivesReinit(t *testing.T) {
+	const stoppable, mandatory = "metrics-collector", "runtime-config-refresh"
 	te := newWireTestEngine(t)
-	for _, id := range []string{"metrics-collector", "runtime-config-refresh"} {
+	for _, id := range []string{stoppable, mandatory} {
 		if !te.IsRunning(id) {
 			t.Fatalf("前置态：%s 应在默认启动清单内运行", id)
 		}
 	}
-	for _, id := range []string{"metrics-collector", "runtime-config-refresh"} {
-		te.StopLoop(id)
-		if err := RecordTaskLoopPref(id, false); err != nil {
-			t.Fatalf("record pref(%s): %v", id, err)
-		}
+	te.StopLoop(stoppable)
+	if err := RecordTaskLoopPref(stoppable, false); err != nil {
+		t.Fatalf("record pref(%s): %v", stoppable, err)
 	}
-	var sweeps atomic.Int32
-	SetRateLimitBucketSweep(func() int { sweeps.Add(1); return 0 })
-	t.Cleanup(func() { SetRateLimitBucketSweep(nil) })
+	// 强制安全任务的停止偏好只能来自旧版本或带外写入（接口拒绝对它落停止态）——直写模拟。
+	if err := RecordTaskLoopPref(mandatory, false); err != nil {
+		t.Fatalf("record pref(%s): %v", mandatory, err)
+	}
 
 	// 基线在上一代引擎完全停机、执行行全部落定之后捕获：daemon 取消完成时
 	// 的落行是异步的，停机前快照会把 te1 自己的收尾行误记为复活执行。
 	StopTaskEngine()
-	before := map[string]int{
-		"metrics-collector":      taskRunCountForTest(t, "metrics-collector"),
-		"runtime-config-refresh": taskRunCountForTest(t, "runtime-config-refresh"),
-	}
+	before := taskRunCountForTest(t, stoppable)
 
 	te2 := InitTaskEngine("", t.TempDir()+"/app.log")
 
 	// ① 偏好行仍在：装配期不得把已注册任务的停止偏好当注册表外残行删除。
-	prefs := loadTaskLoopPrefs()
-	for _, id := range []string{"metrics-collector", "runtime-config-refresh"} {
-		enabled, ok := prefs[id]
-		if !ok {
-			t.Fatalf("偏好行丢失：%s 的显式停止偏好被装配期清理误删", id)
-		}
-		if enabled {
-			t.Fatalf("偏好行 %s 应为停止（enabled=0），实际 enabled=1", id)
-		}
+	if enabled, ok := loadTaskLoopPrefs()[stoppable]; !ok || enabled {
+		t.Fatalf("偏好行 %s 应为停止（enabled=0），实际 found=%v enabled=%v", stoppable, ok, enabled)
 	}
 
 	// ② 停止态保持：默认启动清单与注册期拉起都不得复活显式停止的 daemon。
-	for _, id := range []string{"metrics-collector", "runtime-config-refresh"} {
-		meta, ok := te2.Lookup(id)
-		if !ok {
-			t.Fatalf("任务 %s 未注册", id)
-		}
-		if meta.LoopOn {
-			t.Fatalf("显式停止的 %s 重启后被复活（loop_on=true）", id)
-		}
-		if te2.IsRunning(id) {
-			t.Fatalf("显式停止的 %s 重启后处于运行态", id)
-		}
-		if after := taskRunCountForTest(t, id); after != before[id] {
-			t.Fatalf("停止态 %s 不得产生新执行行：task_runs %d -> %d", id, before[id], after)
-		}
+	meta, ok := te2.Lookup(stoppable)
+	if !ok {
+		t.Fatalf("任务 %s 未注册", stoppable)
+	}
+	if meta.LoopOn || te2.IsRunning(stoppable) {
+		t.Fatalf("显式停止的 %s 重启后被复活（loop_on=%v running=%v）", stoppable, meta.LoopOn, te2.IsRunning(stoppable))
+	}
+	if after := taskRunCountForTest(t, stoppable); after != before {
+		t.Fatalf("停止态 %s 不得产生新执行行：task_runs %d -> %d", stoppable, before, after)
 	}
 
-	// ③ 巡检被显式停止后，并入它的清扫子步骤不再执行（限流桶清扫零调用）。
-	time.Sleep(300 * time.Millisecond)
-	if got := sweeps.Load(); got != 0 {
-		t.Fatalf("显式停止的运行态巡检仍执行了清扫子步骤：%d 次", got)
+	// ③ 强制安全任务带停止偏好行重启后照常运行（装配期一律 StartLoop）。
+	if meta, ok := te2.Lookup(mandatory); !ok || !meta.LoopOn || !te2.IsRunning(mandatory) {
+		t.Fatalf("运行态巡检是强制安全任务，带停止偏好行重启后仍应运行：found=%v loop_on=%v running=%v", ok, meta.LoopOn, te2.IsRunning(mandatory))
 	}
 }

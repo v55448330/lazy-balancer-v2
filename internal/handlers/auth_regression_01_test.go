@@ -278,7 +278,8 @@ func TestMFAVerifyLogin_storageErrorDoesNotCountAsCredentialFailure(t *testing.T
 func TestOIDCCallback_refreshesDisplayNameFromIdP(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
+	seedEnabledOIDCUserForTest(t, idp.issuer, "user-sub-1", "oidcalice")
 
 	oidcLoginAndGetClaims(t, router)
 	var display, username, role string
@@ -286,7 +287,7 @@ func TestOIDCCallback_refreshesDisplayNameFromIdP(t *testing.T) {
 		t.Fatal(err)
 	}
 	if display != "oidcalice" {
-		t.Fatalf("first login display_name=%q, want preferred_username fallback", display)
+		t.Fatalf("login display_name=%q, want preferred_username fallback", display)
 	}
 
 	idp.claimName.Store("Alice Renamed")
@@ -314,7 +315,7 @@ func TestOIDCLogin_stateReservationAtomicUnderConcurrency(t *testing.T) {
 	withIsolatedGlobal(t)
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 
 	oidcStates.Range(func(k, _ any) bool { oidcStates.Delete(k); return true })
 	oidcStateCount.Store(0)
@@ -535,7 +536,7 @@ func TestCreateOIDCUserWithRetry_survivesUsernameRace(t *testing.T) {
 func TestOIDCSettingsTest_distinguishesMalformedFromEmptyBody(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 
 	post := func(body string) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()

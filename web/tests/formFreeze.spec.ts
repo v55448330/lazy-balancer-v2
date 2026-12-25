@@ -48,7 +48,8 @@ test('免费证书：ACME 卡与 DNS 配置弹框在保存中冻结', () => {
 test('OIDC 弹框：整表单 formFrozen + 保存中不可 ESC/X 关闭', () => {
   const page = code('src/views/settings/OIDCSettings.vue')
   assert.match(page, /const formFrozen = computed\(\(\) => isReadOnly\.value \|\| saving\.value\)/)
-  assert.match(page, /<el-form :disabled="formFrozen">/)
+  // 启用开关关闭时整表单同样禁用（开关本身在表单之外，不受此影响）。
+  assert.match(page, /<el-form :disabled="formFrozen \|\| !form\.enabled">/)
   assert.ok(openTags(page, 'el-dialog').some((tag) => tag.includes(':close-on-press-escape="!saving"') && tag.includes(':show-close="!saving"')))
 })
 

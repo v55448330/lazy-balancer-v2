@@ -20,7 +20,8 @@ import (
 func TestOIDCCallback_displayNameRefreshFailureDoesNotBlockLogin(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
+	seedEnabledOIDCUserForTest(t, idp.issuer, "user-sub-1", "oidcalice")
 	doLogin := func() *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/login", nil))
@@ -38,7 +39,7 @@ func TestOIDCCallback_displayNameRefreshFailureDoesNotBlockLogin(t *testing.T) {
 		return name
 	}
 
-	// 首登 JIT 开户；再登录一次走「既有身份 + 刷新」分支，落一个已知旧值。
+	// 账号已启用（等价于首登后管理员启用）；两次登录都走「既有身份 + 刷新」分支，落一个已知旧值。
 	idp.claimName.Store("初始显示名")
 	if rec := doLogin(); rec.Code != http.StatusFound {
 		t.Fatalf("first login status=%d body=%s", rec.Code, rec.Body.String())
@@ -88,7 +89,8 @@ func TestOIDCCallback_displayNameRefreshFailureDoesNotBlockLogin(t *testing.T) {
 func TestOIDCCallback_displayNameBlankClaimsNormalized(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
+	seedEnabledOIDCUserForTest(t, idp.issuer, "user-sub-1", "oidcalice")
 	doLogin := func() *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/login", nil))
@@ -109,7 +111,7 @@ func TestOIDCCallback_displayNameBlankClaimsNormalized(t *testing.T) {
 	// ① 首登即空白 name：回退 JIT 用户名，不得落空白。
 	idp.claimName.Store("   ")
 	if rec := doLogin(); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "token=") {
-		t.Fatalf("first login status=%d location=%q body=%s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+		t.Fatalf("login status=%d location=%q body=%s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
 	}
 	if got := readDisplayName(); got != "oidcalice" {
 		t.Fatalf("display_name=%q, want 回退用户名 oidcalice（空白 name 不得落库）", got)

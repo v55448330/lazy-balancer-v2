@@ -47,12 +47,14 @@ func seedBusinessDetailProStates(t *testing.T) {
 	}
 }
 
-// proBusinessDetailTaskIDs 四个专业版任务族（业务摘要的消费对象）。规则命中统计
+// proBusinessDetailTaskIDs 四个带业务摘要的任务族（业务摘要的消费对象）。规则命中统计
 // （2026-12-23）与众包情报上报（2026-12-24）随原任务并入 cloud-agent（任务聚合）：
 // ruleStatsLatest 摘要挂宿主行为主摘要，crowdTelemetryLastReport 为次要摘要。
+// 授权到期检查（2026-12-25）随「到期检查」取消注册归位到运行态巡检：授权域摘要
+// 挂 runtime-config-refresh 宿主行。
 var proBusinessDetailTaskIDs = []string{
 	RulePackUpdateTaskID, CloudBackupTaskID,
-	expiryCheckTaskID, CloudAgentTaskID,
+	RuntimeConfigRefreshTaskID, CloudAgentTaskID,
 }
 
 // Given 专业版已激活（离线形态即可）且五族业务状态均非空。
@@ -105,8 +107,8 @@ func TestProTasks_businessDetailStableKeysAndArgs(t *testing.T) {
 		d.Args["time"] != "2026-12-20 03:00:00" || d.Args["result"] != "success" {
 		t.Fatalf("cloud-backup 业务摘要 = %+v, want business.cloudBackupLastRun + time/result 参数", d)
 	}
-	if d := businessDetailOf(rows, expiryCheckTaskID); d == nil || d.Key != "business.licensePerpetual" {
-		t.Fatalf("expiry-check 业务摘要（授权域） = %+v, want business.licensePerpetual", d)
+	if d := businessDetailOf(rows, RuntimeConfigRefreshTaskID); d == nil || d.Key != "business.licensePerpetual" {
+		t.Fatalf("运行态巡检（授权到期检查子步骤）业务摘要 = %+v, want business.licensePerpetual", d)
 	}
 	// cloud-agent 宿主行：最近统计为主摘要；并入的众包上报「上次上报」为次要摘要（Extra）。
 	d := businessDetailOf(rows, CloudAgentTaskID)
@@ -146,25 +148,25 @@ func TestProTasks_businessDetailEmptyWithoutBusinessState(t *testing.T) {
 
 // Given 永久授权但更新服务已到期（内容冻结）。
 // When 聚合任务监控视图。
-// Then expiry-check 业务摘要（授权域）=更新服务已到期（与内容冻结语义一致）。
+// Then 运行态巡检（授权到期检查子步骤）业务摘要=更新服务已到期（与内容冻结语义一致）。
 func TestProTasks_businessDetailFrozenLicense(t *testing.T) {
 	te := newBusinessDetailWireEngine(t)
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{frozen: true})
 	te.SetRole(true)
-	if d := businessDetailOf(collectEngineFamilies(te), expiryCheckTaskID); d == nil || d.Key != "business.licenseUpdateExpired" {
+	if d := businessDetailOf(collectEngineFamilies(te), RuntimeConfigRefreshTaskID); d == nil || d.Key != "business.licenseUpdateExpired" {
 		t.Fatalf("frozen license 业务摘要 = %+v, want business.licenseUpdateExpired", d)
 	}
 }
 
 // Given 按年授权（带到期时刻）。
 // When 聚合任务监控视图。
-// Then expiry-check 业务摘要（授权域）=有效期至 + 到期日（UTC 日期）参数。
+// Then 运行态巡检（授权到期检查子步骤）业务摘要=有效期至 + 到期日（UTC 日期）参数。
 func TestProTasks_businessDetailAnnualLicense(t *testing.T) {
 	te := newBusinessDetailWireEngine(t)
 	exp := time.Date(2027, 3, 4, 5, 6, 7, 0, time.UTC)
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{expiresAt: &exp})
 	te.SetRole(true)
-	d := businessDetailOf(collectEngineFamilies(te), expiryCheckTaskID)
+	d := businessDetailOf(collectEngineFamilies(te), RuntimeConfigRefreshTaskID)
 	if d == nil || d.Key != "business.licenseExpiresAt" || d.Args["date"] != "2027-03-04" {
 		t.Fatalf("annual license 业务摘要 = %+v, want business.licenseExpiresAt + date=2027-03-04", d)
 	}

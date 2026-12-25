@@ -68,6 +68,36 @@ func TestLocFor_threeStates(t *testing.T) {
 	}
 }
 
+// xdb 国家列存在中文写法的异体（v3.19.0 实测：「印度」2 段，「美国」78 段）：选项树与
+// 请求匹配键同走本归一，异体未折叠就会在地域树里多出一个节点，且选了规范名的策略
+// 匹配不到这些段。显示层（CountryNamesCN）每个中文简称都必须能折叠回规范英文名。
+func TestCountryForEmit_foldsChineseSpellingsToCanonicalEnglish(t *testing.T) {
+	cases := map[string]string{
+		"印度": "India", " 印度": "India",
+		"美国": "United States",
+	}
+	for raw, want := range cases {
+		if got := CountryForEmit(raw); got != want {
+			t.Errorf("CountryForEmit(%q)=%q，应为 %q", raw, got, want)
+		}
+	}
+	// 折叠后显示层仍给出中文简称（用户在地域树里看到的是「印度」，不是两个节点）。
+	if got := CountryChinese(CountryForEmit("印度")); got != "印度" {
+		t.Errorf("折叠后的显示名=%q，应为 印度", got)
+	}
+}
+
+// 显示表里的每个中文简称都必须能被归一表折叠回它的规范英文名——否则 xdb 里一旦
+// 出现该国的中文写法（上游数据瑕疵，实测已有先例），地域树就会分裂出第二个节点。
+// 新增 CountryNamesCN 条目时若漏补 overseasCountries，本用例红。
+func TestCountryForEmit_everyChineseDisplayNameFoldsBack(t *testing.T) {
+	for en, zh := range CountryNamesCN {
+		if got := CountryForEmit(zh); got != en {
+			t.Errorf("CountryNamesCN[%q]=%q，但 CountryForEmit(%q)=%q（应为 %q）——请在 overseasCountries 补 %q: %q", en, zh, zh, got, en, zh, en)
+		}
+	}
+}
+
 // CountryForEmit：TrimSpace；「中国」保留；中文异体折叠为规范名；空 / 0 / Reserved 归空串。
 func TestCountryForEmit_normalizesVariants(t *testing.T) {
 	cases := map[string]string{

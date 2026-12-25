@@ -136,13 +136,17 @@ func TestGeoipNames_countryChineseTableAndFallback(t *testing.T) {
 	}
 }
 
-// 域 G：海外国家名归一表 + NormalizeCountry 行为钉。表内容数据
-// 驱动——dev 容器 v3.18.0 xdb 全量扫描（240 个国家列值）：238 个英文规范名
-// 原样通过、中文异体「美国」（美国国防部段）折叠为规范名、非国家值
-// 「Reserved」（文档/保留段）映射空串（按海外兜底，不入树、不发国名）。
+// 域 G：海外国家名归一表 + NormalizeCountry 行为钉。表内容数据驱动——真实
+// xdb 全量扫描：238 个英文规范名原样通过；中文写法的国名（v3.18.0「美国」
+// 78 段、v3.19.0「印度」2 段）折叠为规范名；非国家值「Reserved」（文档/保留
+// 段）映射空串（按海外兜底，不入树、不发国名）。折叠表由显示表反向生成：
+// 条目数 = 显示表 238 + Reserved。
 func TestGeoipNames_overseasCountriesTableAndNormalize(t *testing.T) {
-	if len(overseasCountries) != 2 {
-		t.Errorf("overseasCountries entries=%d; want 2（表内容变动须显式更新本钉）", len(overseasCountries))
+	if len(overseasCountries) != len(CountryNamesCN)+1 {
+		t.Errorf("overseasCountries entries=%d; want %d（显示表每个中文简称一条 + Reserved）", len(overseasCountries), len(CountryNamesCN)+1)
+	}
+	if got := overseasCountries["印度"]; got != "India" {
+		t.Errorf("overseasCountries[印度]=%q; want India（v3.19.0 实测的中文写法异体）", got)
 	}
 	if got := overseasCountries["美国"]; got != "United States" {
 		t.Errorf("overseasCountries[美国]=%q; want United States（中文异体折叠）", got)

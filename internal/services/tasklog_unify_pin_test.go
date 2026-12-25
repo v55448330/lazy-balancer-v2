@@ -70,8 +70,9 @@ func TestCollectSystemTasks_ContinuousStartedAtAndLoopOn(t *testing.T) {
 	if !got["cluster-sync"].LoopOn {
 		t.Fatal("cluster-sync loop_on 应 true（调度开关保留）")
 	}
-	// 循环族样本用 cert-manual-poll（config-watchdog 已并入常驻的运行态巡检，不再是循环任务）。
-	w := got[expiryCheckTaskID]
+	// 循环族样本用保留期清理（config-watchdog 已并入常驻的运行态巡检，到期检查
+	// 已取消注册、子步骤归位到签发泵与运行态巡检，都不是循环任务）。
+	w := got[maintenanceRetentionTaskID]
 	if w.StartedAt != "" {
 		t.Fatal("循环族 started_at 应为空（仅常驻族有启动时刻）")
 	}

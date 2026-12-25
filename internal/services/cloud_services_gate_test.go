@@ -53,8 +53,9 @@ func TestCloudServicesOff_gatesTasksContentBackupAndCrowd(t *testing.T) {
 			t.Fatalf("cloud off: %s admission = %v, want ErrCloudServicesDisabled", id, err)
 		}
 	}
-	if err := CheckTaskEntitlement(expiryCheckTaskID); err != nil {
-		t.Fatalf("license-expiry-check must not depend on cloud services: %v", err)
+	// 授权到期检查是运行态巡检的子步骤：巡检不得依赖云服务。
+	if err := CheckTaskEntitlement(RuntimeConfigRefreshTaskID); err != nil {
+		t.Fatalf("runtime patrol (hosts license expiry check) must not depend on cloud services: %v", err)
 	}
 	if RulePackFeatureEnabled() || lazySoftContentEnabled(entitlement.FeatureCommercialIP) || rulePackUpdateAutoUpdateEnabled() {
 		t.Fatal("cloud off: Lazy content must neither render nor sync nor schedule")

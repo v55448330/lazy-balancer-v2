@@ -61,9 +61,10 @@ func oidcLoginAndGetClaims(t *testing.T, router *gin.Engine) jwt.MapClaims {
 func TestOIDCCallback_token_carries_pwd_ver(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
+	seedEnabledOIDCUserForTest(t, idp.issuer, "user-sub-1", "oidcalice")
 
-	// Given:首次登录(password_version=0)——claim 必须存在且等于 0
+	// Given:password_version=0 的账号登录——claim 必须存在且等于 0
 	claims := oidcLoginAndGetClaims(t, router)
 	v, ok := claims["pwd_ver"]
 	if !ok || v != float64(0) {
@@ -113,7 +114,8 @@ func TestSessionJWT_passwordAndOIDCClaimSetsMatch(t *testing.T) {
 	}
 	localClaims := localToken.Claims.(jwt.MapClaims)
 
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
+	seedEnabledOIDCUserForTest(t, idp.issuer, "user-sub-1", "oidcalice")
 	oidcClaims := oidcLoginAndGetClaims(t, router)
 	keySet := func(claims jwt.MapClaims) map[string]struct{} {
 		keys := make(map[string]struct{}, len(claims))
@@ -140,7 +142,8 @@ func TestOIDCUserStatusToggle_bumpsSessionVersionAcrossReenable(t *testing.T) {
 	idp := newMockIdP(t)
 	router, h := setupOIDCTest(t, idp)
 	seedUserAuditTest(t, 999, "status-admin", "admin", true)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
+	seedEnabledOIDCUserForTest(t, idp.issuer, "user-sub-1", "oidcalice")
 	claims := oidcLoginAndGetClaims(t, router)
 	if got := claims["pwd_ver"]; got != float64(0) {
 		t.Fatalf("initial pwd_ver=%v, want 0", got)
@@ -167,7 +170,7 @@ func TestOIDCLogin_state_entries_capped(t *testing.T) {
 	withIsolatedGlobal(t)
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 
 	// 隔离:清空全局在册状态(其他场景可能遗留未回调的 login state)
 	oidcStates.Range(func(k, _ any) bool { oidcStates.Delete(k); return true })
@@ -251,9 +254,12 @@ func TestOIDCCallback_jit_blank_username_falls_back(t *testing.T) {
 	idp.usePref = true
 	idp.prefUsername = "   "
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 
-	oidcLoginAndGetClaims(t, router)
+	// 首登建号（新规则下不发会话）：本用例只看建出的用户名。
+	if front := runOIDCLoginFlow(t, router); !strings.Contains(front, url.QueryEscape("auth.oidcAccountPending")) {
+		t.Fatalf("首登应建号并回待启用，got %s", front)
+	}
 
 	var username string
 	var cnt int
@@ -300,7 +306,7 @@ func TestUpdateUser_setup_admin_cannot_be_demoted(t *testing.T) {
 func TestOIDCCallback_failure_redirects_to_frontend(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/callback?code=x&state=forged", nil))
@@ -384,7 +390,7 @@ func TestOIDCLogin_failure_redirects_to_login_page(t *testing.T) {
 		http.Error(w, "not found", http.StatusNotFound)
 	}))
 	t.Cleanup(dead.Close)
-	putOIDCConfig(t, router, `{"issuer":"`+dead.URL+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+dead.URL+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/login", nil))
 	assertLoginErrorRedirect(rec)
@@ -399,7 +405,7 @@ func TestOIDCLogin_failure_redirects_to_login_page(t *testing.T) {
 		oidcStates.Range(func(k, _ any) bool { oidcStates.Delete(k); return true })
 		oidcStateCount.Store(0)
 	})
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 	oidcProviderInvalidate(idp.issuer)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/login", nil))
@@ -411,7 +417,7 @@ func TestOIDCLogin_failure_redirects_to_login_page(t *testing.T) {
 func TestOIDCCallback_error_param_sanitized(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 
 	loginState := func() string {
 		rec := httptest.NewRecorder()
@@ -455,7 +461,7 @@ func TestOIDCCallback_jit_username_rune_safe_truncation(t *testing.T) {
 		idp.usePref = true
 		idp.prefUsername = pref
 		router, _ := setupOIDCTest(t, idp)
-		putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+		putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 		if seedCollision != "" {
 			if _, err := db.DB.Exec("INSERT INTO users (username, password_hash, role, is_enabled, auth_provider) VALUES (?, '', 'user', 1, 'local')", seedCollision); err != nil {
 				t.Fatalf("seed collision user: %v", err)
@@ -467,8 +473,9 @@ func TestOIDCCallback_jit_username_rune_safe_truncation(t *testing.T) {
 		code := simulateIdPIssuesCode(t, u.String())
 		rec = httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/callback?code="+code+"&state="+u.Query().Get("state"), nil))
-		if rec.Code != http.StatusFound || strings.Contains(rec.Header().Get("Location"), "error=") {
-			t.Fatalf("callback should succeed, got %d %s", rec.Code, rec.Header().Get("Location"))
+		// 首登建号：回待启用、不带会话（建号成功即可，本用例只看截断后的用户名）。
+		if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), url.QueryEscape("auth.oidcAccountPending")) {
+			t.Fatalf("callback should create the account as pending, got %d %s", rec.Code, rec.Header().Get("Location"))
 		}
 		var name string
 		if err := db.DB.QueryRow("SELECT username FROM users WHERE auth_provider='oidc'").Scan(&name); err != nil {
@@ -516,7 +523,7 @@ func TestOIDCLogin_failureMessageDoesNotLeakProviderDetail(t *testing.T) {
 	}))
 	t.Cleanup(dead.Close)
 	oidcProviderInvalidate(dead.URL)
-	putOIDCConfig(t, router, `{"issuer":"`+dead.URL+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+dead.URL+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/login", nil))
@@ -544,7 +551,7 @@ func TestOIDCLogin_failureMessageDoesNotLeakProviderDetail(t *testing.T) {
 func TestOIDCCallback_failureMessageDoesNotLeakProviderDetail(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 
 	// 先取一个合法 state，再切到不可达 issuer——回调在 provider 构建阶段失败。
 	login := httptest.NewRecorder()
@@ -555,7 +562,7 @@ func TestOIDCCallback_failureMessageDoesNotLeakProviderDetail(t *testing.T) {
 	}))
 	t.Cleanup(dead.Close)
 	oidcProviderInvalidate(dead.URL)
-	putOIDCConfig(t, router, `{"issuer":"`+dead.URL+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+dead.URL+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/callback?code=x&state="+state.Query().Get("state"), nil))

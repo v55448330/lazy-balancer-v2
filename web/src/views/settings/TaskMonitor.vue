@@ -163,10 +163,11 @@
         </el-table-column>
         <el-table-column :label="t('app.settings.taskMonitor.col.schedule')" :width="isEn ? 104 : 92">
           <template #default="{ row }">
-            <!-- DS-TB-29 强制安全任务：后端对关闭请求恒 409，开关看起来可点却必然失败——
-                 显示「必须运行」标签，不渲染开关。 -->
+            <!-- DS-TB-29 强制安全任务：后端对关闭请求恒 409——调度列渲染保持开启态的
+                 禁用开关 + 说明。不新增状态标签：任务状态词表仍是执行三态，「强制」
+                 只是调度开关不可操作（2026-12-24 用户裁定）。 -->
             <el-tooltip v-if="row.mandatory_safety" :content="t('app.settings.taskMonitor.schedule.mandatoryTip')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
-              <StatusTag tone="info">{{ t('app.settings.taskMonitor.schedule.mandatoryTag') }}</StatusTag>
+              <el-switch :model-value="true" disabled />
             </el-tooltip>
             <!-- v2.0 调度开关统一：定时/循环=停止/恢复调度、
                  常驻=启停自管理循环——绑定 loop_on 走 /toggle（后端按 Kind 路由）。
@@ -248,9 +249,17 @@
               link type="danger" size="small" :disabled="!canOperate || taskActionPendingId !== null"
               @click="onCancel(row as TaskInfo)"
             >{{ t('app.settings.taskMonitor.actions.cancel') }}</el-button>
-            <!-- 常驻行启停已由调度列开关承担（loop_on 同源）——操作列改「重启」-->
+            <!-- 常驻行启停已由调度列开关承担（loop_on 同源）——操作列改「重启」。
+                 强制安全任务（DS-TB-29）：后端对 control stop / restart 恒 409（与调度开关同一把锁），
+                 这里渲染禁用的「重启」+ 同一条说明，不留点了必然失败的按钮。禁用的按钮不触发
+                 tooltip 事件，说明包在外层。-->
+            <el-tooltip v-if="row.controllable && row.mandatory_safety === true" :content="t('app.settings.taskMonitor.schedule.mandatoryTip')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+              <span class="btn-wrap">
+                <el-button link type="primary" size="small" disabled>{{ t('app.settings.taskMonitor.actions.restart') }}</el-button>
+              </span>
+            </el-tooltip>
             <el-button
-              v-if="row.controllable"
+              v-if="row.controllable && !row.mandatory_safety"
               link type="primary" size="small"
               :disabled="!canOperate || taskActionPendingId !== null"
               @click="onRestart(row as TaskInfo)"
@@ -455,7 +464,7 @@ interface TaskInfo {
   role_applicable?: boolean // 本节点角色是否允许该任务运行（false=仅另一角色节点运行；方向由本节点角色补全——utils/taskRole）
   retry_cooldown_seconds?: number | null // 证书行剩余重试冷却（秒，0=可运行；null=永久不可重试；其它行为 0）
   cert_job_ca_cooldown_active?: boolean // 后端判定：行处于 CA 退避窗口（区别于仅通用冷却——后者触发放行）
-  mandatory_safety?: boolean // 强制安全任务（授权到期收敛）：不可停止，调度列显示标签而非开关
+  mandatory_safety?: boolean // 强制安全任务：调度不可关闭，调度列渲染禁用的开关（DS-TB-29）
   business_detail?: TaskBusinessDetail // 业务摘要（详情弹框业务摘要项；空=当前无业务事实；extra=并入子步骤的次要摘要）
 }
 // 业务摘要（业务事实位——状态列只承载执行三态）：后端只下发稳定键 + 参数，
@@ -891,6 +900,8 @@ const statusPieOption = computed<EChartsOption>((): EChartsOption => {
 // 用户裁定方案 A）：任务名柱状图被手动证书任务高频执行压扁其他任务；时间
 // 序列既消除频次压制，又新增「何时跑/何时挂」的分布信息。数据源
 // GET /system/tasks/stats-24h-series（配置时区墙面小时，24 桶升序零填）。
+// 失败序列堆在成功之上且只画面积不描边（DS-CH-15）：带描边时，零失败的那条线
+// 与成功曲线逐点重合并盖在上面，健康实例的成功曲线整条是红的。
 const statsBarOption = computed<EChartsOption>((): EChartsOption => {
   const buckets = series24h.value
   const successName = t('app.settings.taskMonitor.result.success')
@@ -898,7 +909,7 @@ const statsBarOption = computed<EChartsOption>((): EChartsOption => {
   return {
     ...axisChartBase([successName, failedName], buckets.map(b => b.hour.slice(11, 16)), [
       lineSeries(successName, chartPalette[1], buckets.map(b => b.success), { stack: 'runs', symbol: 'none', areaStyle: { opacity: 0.35 }, itemStyle: { color: chartPalette[1] } }),
-      lineSeries(failedName, chartPalette[4], buckets.map(b => b.failed), { stack: 'runs', symbol: 'none', areaStyle: { opacity: 0.35 }, itemStyle: { color: chartPalette[4] } }),
+      lineSeries(failedName, chartPalette[4], buckets.map(b => b.failed), { stack: 'runs', symbol: 'none', lineStyle: { width: 0 }, areaStyle: { opacity: 0.35 }, itemStyle: { color: chartPalette[4] } }),
     ], { legendTop: true, xAxisExtra: { boundaryGap: false, axisLabel: { interval: 3 } }, yExtra: { minInterval: 1 } }),
     animation: false,
   }

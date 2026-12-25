@@ -932,7 +932,9 @@ export default {
      "summary": "Summary",
      "trigger24h": "24h Hits",
      "updatedAt": "Updated At",
-     "updatedBy": "Updated By"
+     "updatedBy": "Updated By",
+     "staleSelectionTag": "Rules unavailable",
+     "staleSelectionTip": "Selected rule groups or excluded rules no longer exist in the current rule set; that part of the protection is no longer in effect"
     },
     "migrate": {
      "capRisk": "Cap risk: after migration {names} would exceed the {max}-binding-per-rule limit — these rules keep their original bindings and enter the skip list",

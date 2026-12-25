@@ -1,9 +1,10 @@
 package handlers
 
-// 到期检查唤醒钉：手动证书上传/导入后必须复位 expiry-check 的节拍（无参
-// RearmLoop），新证书的到期巡检不等整点。可观察口径=task_runs 里
-// expiry-check 的 auto 轮计数推进（引擎 tick 1s，唤醒后下一 tick 即跑；
-// 1h 间隔下计数在无唤醒时恒稳定，不存在自发轮干扰断言）。
+// 到期检查唤醒钉：手动证书上传/导入后必须唤醒证书到期类步骤（原独立任务
+// expiry-check 的无参 RearmLoop；归位后是证书签发泵的子步骤），新证书的到期
+// 巡检不等整点。可观察口径=证书步骤的「下次到期」被拉到当前
+//（services.CertExpiryStepsNextDueForTest）：1h 节奏下无唤醒时该值恒不变，
+// 不存在自发干扰断言。
 
 import (
 	"net/http"
@@ -14,43 +15,38 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/services"
 )
 
-// waitForExpiryCheckRuns 等待 expiry-check 的 auto 轮数达到 wantMin 并返回当前计数。
-func waitForExpiryCheckRuns(t *testing.T, wantMin int64) int64 {
+// waitForCertExpiryStepsArmed 等证书步骤的「下次到期」对齐到一小时后（泵已启动
+// 并跑过首轮），返回该值作为基线。
+func waitForCertExpiryStepsArmed(t *testing.T) int64 {
 	t.Helper()
 	deadline := time.Now().Add(8 * time.Second)
 	for {
-		var n int64
-		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_runs WHERE task_id='expiry-check' AND trigger='auto'`).Scan(&n); err != nil {
-			t.Fatalf("read expiry-check runs: %v", err)
-		}
-		if n >= wantMin {
-			return n
+		due := services.CertExpiryStepsNextDueForTest()
+		// 对齐后：下次到期在「现在 + 1h」附近（允许tick 抖动）；未对齐时为 0 或已过期。
+		if due > time.Now().Add(55*time.Minute).UnixNano() {
+			return due
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("expiry-check auto 轮数=%d, want ≥%d（首轮未在 tick 窗口内落定）", n, wantMin)
+			t.Fatalf("证书到期类步骤未在一小时节奏上对齐（nextDue=%d）", due)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 }
 
-// waitExpiryCheckRunGrowth 等待计数越过 before（唤醒生效=新轮落库）。
-func waitExpiryCheckRunGrowth(t *testing.T, before int64) {
+// waitCertExpiryStepsWoken 等待「下次到期」被拉到当前（唤醒生效）。
+func waitCertExpiryStepsWoken(t *testing.T, baseline int64) {
 	t.Helper()
 	deadline := time.Now().Add(8 * time.Second)
 	for {
-		var n int64
-		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM task_runs WHERE task_id='expiry-check' AND trigger='auto'`).Scan(&n); err != nil {
-			t.Fatalf("read expiry-check runs: %v", err)
-		}
-		if n > before {
+		due := services.CertExpiryStepsNextDueForTest()
+		if due < baseline && due <= time.Now().Add(time.Minute).UnixNano() {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("唤醒后 expiry-check 未在 tick 窗口内补跑（计数 %d 未越过 %d）——证书上传/导入后巡检将等待至多 1 小时", n, before)
+			t.Fatalf("唤醒后证书到期类步骤的下次到期未被拉到当前（nextDue=%d 基线=%d）——证书上传/导入后巡检将等待至多 1 小时", due, baseline)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -60,7 +56,7 @@ func TestUpdateAdminTLS_uploadWakesExpiryCheck(t *testing.T) {
 	withIsolatedGlobal(t) // 改写 exitProcess seam：泄漏须归因到本用例
 	newBackupTestHandlers(t)
 	initTaskEngineForTest(t)
-	baseline := waitForExpiryCheckRuns(t, 1)
+	baseline := waitForCertExpiryStepsArmed(t)
 
 	oldExit := exitProcess
 	exited := make(chan struct{}, 1)
@@ -82,13 +78,22 @@ func TestUpdateAdminTLS_uploadWakesExpiryCheck(t *testing.T) {
 		t.Fatalf("upload status=%d body=%s, want 200", response.Code, response.Body.String())
 	}
 
-	waitExpiryCheckRunGrowth(t, baseline)
+	waitCertExpiryStepsWoken(t, baseline)
+
+	// 保存面板 TLS 会调度「500ms 后退出」的进程重启：必须在桩还生效时等到这次
+	// 退出信号——否则延迟退出会落在 Cleanup 还原 exitProcess 之后，变成真实的
+	// os.Exit 打死后面 unrelated 的用例（本用例提速后暴露）。
+	select {
+	case <-exited:
+	case <-time.After(3 * time.Second):
+		t.Fatal("保存面板 TLS 后未调度进程重启")
+	}
 }
 
 func TestMaterializeImportCertificates_wakesExpiryCheck(t *testing.T) {
 	newBackupTestHandlers(t)
 	initTaskEngineForTest(t)
-	baseline := waitForExpiryCheckRuns(t, 1)
+	baseline := waitForCertExpiryStepsArmed(t)
 
 	certPEM, keyPEM, err := generateTestCert("import-wake.example.test", time.Now().Add(-time.Hour), time.Now().Add(24*time.Hour))
 	if err != nil {
@@ -107,7 +112,7 @@ func TestMaterializeImportCertificates_wakesExpiryCheck(t *testing.T) {
 		t.Fatalf("materialize: %v", err)
 	}
 
-	waitExpiryCheckRunGrowth(t, baseline)
+	waitCertExpiryStepsWoken(t, baseline)
 }
 
 // jsonEscape 把 PEM 塞进 JSON 字符串字面量（\n 转义）。

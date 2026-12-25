@@ -28,6 +28,7 @@ import (
 
 	"lazy-balancer-v2/internal/config"
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/notify"
 	"lazy-balancer-v2/internal/services"
 )
 
@@ -55,6 +56,11 @@ type mockIdP struct {
 	// groupsClaim 以原始 JSON 覆盖 id_token 的 groups 声明（未设置=不返回）：
 	// 覆盖数组、分隔字符串、不可解析形态三种 IdP 风格。
 	groupsClaim atomic.Value
+	// emailClaim / subClaim 以覆盖值替换 id_token 的 email / sub（未设置=默认
+	// oidc@example.com / user-sub-1）：登录限制钉测据此造「精确邮箱命中 / 拒绝
+	// 名单命中 / 另一个首次登录的主体」。
+	emailClaim atomic.Value
+	subClaim   atomic.Value
 	// nonceByChallenge:PKCE challenge → nonce——并发双登录各自 authorize 后,
 	// 令牌交换按 code_verifier 派生 challenge 回查本登录的 nonce(单登录场景
 	// lastNonce 兜底同值)。
@@ -153,9 +159,16 @@ func newMockIdP(t *testing.T) *mockIdP {
 		}
 		now := time.Now()
 		name, _ := m.claimName.Load().(string)
+		email, sub := "oidc@example.com", "user-sub-1"
+		if v, _ := m.emailClaim.Load().(string); v != "" {
+			email = v
+		}
+		if v, _ := m.subClaim.Load().(string); v != "" {
+			sub = v
+		}
 		idClaims := jwt.MapClaims{
-			"iss": m.issuer, "aud": "test-client", "sub": "user-sub-1",
-			"email": "oidc@example.com", "preferred_username": pref, "name": name,
+			"iss": m.issuer, "aud": "test-client", "sub": sub,
+			"email": email, "preferred_username": pref, "name": name,
 			"nonce": nonce, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
 		}
 		switch mode, _ := m.emailVerifiedMode.Load().(string); mode {
@@ -257,7 +270,7 @@ func putOIDCConfig(t *testing.T, router *gin.Engine, body string) {
 func TestOIDCSettings_crud_masks_secret(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"super-secret-123","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"super-secret-123","enabled":true,"allow_all_users":true}`)
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/settings/oidc", nil))
@@ -324,31 +337,39 @@ func TestOIDCCallback_full_flow_jit(t *testing.T) {
 	if _, err := db.DB.Exec("INSERT INTO users (username, password_hash, role, is_enabled) VALUES ('oidcalice', 'x', 'admin', 1)"); err != nil {
 		t.Fatal(err)
 	}
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 
-	// 第一步:login 跳转(提取 state)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/login", nil))
-	if rec.Code != http.StatusFound {
-		t.Fatalf("login should redirect, got %d %s", rec.Code, rec.Body.String())
-	}
-	authURL := rec.Header().Get("Location")
-	u, _ := url.Parse(authURL)
-	state := u.Query().Get("state")
-	if state == "" {
-		t.Fatal("authorize url missing state")
-	}
+	doFlow := func() string {
+		// 第一步:login 跳转(提取 state)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/login", nil))
+		if rec.Code != http.StatusFound {
+			t.Fatalf("login should redirect, got %d %s", rec.Code, rec.Body.String())
+		}
+		authURL := rec.Header().Get("Location")
+		u, _ := url.Parse(authURL)
+		state := u.Query().Get("state")
+		if state == "" {
+			t.Fatal("authorize url missing state")
+		}
 
-	// 第二步:真实 HTTP 打 mock authorize,取 302 回调地址中的 code
-	code := simulateIdPIssuesCode(t, authURL)
+		// 第二步:真实 HTTP 打 mock authorize,取 302 回调地址中的 code
+		code := simulateIdPIssuesCode(t, authURL)
 
-	// 第三步:callback
-	rec = httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/callback?code="+code+"&state="+state, nil))
-	if rec.Code != http.StatusFound {
-		t.Fatalf("callback should redirect with token, got %d body=%s", rec.Code, rec.Body.String())
+		// 第三步:callback
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/callback?code="+code+"&state="+state, nil))
+		if rec.Code != http.StatusFound {
+			t.Fatalf("callback should redirect, got %d body=%s", rec.Code, rec.Body.String())
+		}
+		return rec.Header().Get("Location")
 	}
-	front := rec.Header().Get("Location")
+	// 首登：建号为待启用，不发会话（用户裁定 2026-12-25）。
+	if first := doFlow(); strings.Contains(first, "token=") || !strings.Contains(first, url.QueryEscape("auth.oidcAccountPending")) {
+		t.Fatalf("first login must create a pending account without a session, got %s", first)
+	}
+	enableOIDCUsersForTest(t)
+	front := doFlow()
 	if !strings.Contains(front, "#/oidc/callback?token=") {
 		t.Fatalf("redirect missing token fragment: %s", front)
 	}
@@ -399,7 +420,11 @@ func TestOIDCCallback_full_flow_jit(t *testing.T) {
 func TestOIDCCallback_lastLoginWriteFailureLoggedButLoginSucceeds(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
+	// 种一个已启用的 OIDC 账号——必须在改名 last_login 之前：新登录的 OIDC 用户首登
+	// 建号为待启用，本用例要的是「已启用账号登录」；同时「从未登录」判定读取
+	// last_login 一列，列被改名后必须容错（读不到按非待启用），不得挡住登录。
+	seedEnabledOIDCUserForTest(t, idp.issuer, "user-sub-1", "oidcalice")
 	if _, err := db.DB.Exec("ALTER TABLE users RENAME COLUMN last_login TO last_login_unwritable"); err != nil {
 		t.Fatalf("break last_login column: %v", err)
 	}
@@ -429,7 +454,7 @@ func TestOIDCCallback_lastLoginWriteFailureLoggedButLoginSucceeds(t *testing.T) 
 func TestOIDCCallback_repeat_and_disabled(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 	doLoginRec := func() *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/login", nil))
@@ -450,8 +475,9 @@ func TestOIDCCallback_repeat_and_disabled(t *testing.T) {
 	if cnt != 1 {
 		t.Fatalf("repeat setup: expected 1 oidc user, got %d", cnt)
 	}
-	// 提权为 admin 后重复登录——角色保持
-	db.DB.Exec("UPDATE users SET role='admin' WHERE auth_provider='oidc'")
+	// 管理员启用并提权为 admin 后重复登录——角色保持（新登录的 OIDC 用户首登
+	// 建号为待启用，管理员启用后才能登录）
+	db.DB.Exec("UPDATE users SET role='admin', is_enabled=1 WHERE auth_provider='oidc'")
 	if c := doLogin(); c != http.StatusFound {
 		t.Fatalf("second login failed: %d", c)
 	}
@@ -462,7 +488,8 @@ func TestOIDCCallback_repeat_and_disabled(t *testing.T) {
 	if role != "admin" {
 		t.Fatalf("role must persist across logins, got %q", role)
 	}
-	// 禁用后拒绝（浏览器导航形态,失败 302 回前端错误页；不得带 token)
+	// 禁用后拒绝（浏览器导航形态,失败 302 回前端错误页；不得带 token)。该用户已
+	// 成功登录过，提示是「账号已被禁用」而不是「等待启用」。
 	db.DB.Exec("UPDATE users SET is_enabled=0 WHERE auth_provider='oidc'")
 	rec := doLoginRec()
 	if rec.Code != http.StatusFound {
@@ -526,7 +553,7 @@ func TestOIDCStatus_failureWarningIsThrottled(t *testing.T) {
 func TestOIDCCallback_bad_state_rejected(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/callback?code=x&state=forged", nil))
 	if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "#/oidc/callback?error=") {
@@ -548,7 +575,7 @@ func TestOIDCCallback_bad_state_rejected(t *testing.T) {
 func TestOIDC_requestOrigin_forwarded(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/login", nil)
 	req.RemoteAddr = "10.0.0.1:44300"
@@ -634,7 +661,7 @@ func TestOIDC_requestOrigin_forwardedProtoSchemeWhitelist(t *testing.T) {
 func TestOIDC_login_redirectURI_ignoresForwardedFromPublicRemote(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/login", nil)
 	req.RemoteAddr = "203.0.113.10:9000"
@@ -841,7 +868,7 @@ func TestOIDCSettingsTest_verifiesClientCredentials(t *testing.T) {
 func TestOIDCCallback_jit_race_conflict_falls_back_to_existing_row(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 
 	loginOnce := func() (code, state string) {
 		rec := httptest.NewRecorder()
@@ -849,6 +876,10 @@ func TestOIDCCallback_jit_race_conflict_falls_back_to_existing_row(t *testing.T)
 		u, _ := url.Parse(rec.Header().Get("Location"))
 		return simulateIdPIssuesCode(t, u.String()), u.Query().Get("state")
 	}
+	// 并发首登只建一个账号：「OIDC 新用户待启用」事件必须只发一次（输家回退到已存在
+	// 的行，created=false）——否则管理员会收到两条重复提醒。
+	pendingBefore := notify.PublishedCount(notify.EvtOIDCUserPending)
+
 	codeA, stateA := loginOnce()
 	codeB, stateB := loginOnce()
 
@@ -889,17 +920,22 @@ func TestOIDCCallback_jit_race_conflict_falls_back_to_existing_row(t *testing.T)
 	if cnt != 1 {
 		t.Fatalf("concurrent JIT must yield exactly 1 identity row, got %d", cnt)
 	}
+	// 两个回调都是首登：新规则下都回「待启用」、不发会话。这里钉的是输家回退到
+	// 已存在的行并正常收口（不是 500、不重复建号），不是会话。
 	for i, r := range results {
 		if r.code != http.StatusFound {
 			t.Fatalf("callback #%d code=%d body=%s, want 302", i, r.code, r.location)
 		}
-		if !strings.Contains(r.location, "#/oidc/callback?token=") {
-			t.Fatalf("callback #%d must redirect with token (UNIQUE loser must fall back to existing row), got %s", i, r.location)
+		if strings.Contains(r.location, "token=") || !strings.Contains(r.location, url.QueryEscape("auth.oidcAccountPending")) {
+			t.Fatalf("callback #%d must settle as pending without a session (UNIQUE loser must fall back to existing row), got %s", i, r.location)
 		}
 	}
 	var username string
 	if err := db.DB.QueryRow("SELECT username FROM users WHERE auth_provider='oidc' AND oidc_subject='user-sub-1'").Scan(&username); err != nil || username == "" {
 		t.Fatalf("identity row must exist with username, got %q err=%v", username, err)
+	}
+	if pendingEvents := notify.PublishedCount(notify.EvtOIDCUserPending) - pendingBefore; pendingEvents != 1 {
+		t.Fatalf("并发首登只建一个账号，「待启用」事件应只发一次，实际 %d 次", pendingEvents)
 	}
 }
 
@@ -932,7 +968,9 @@ func TestOIDCCallback_stateBoundToBrowser(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
 	oidcStateBindingEnabled = true // setupOIDCTest 默认关闭，本测试显式开启
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
+	// 本用例钉 state↔浏览器绑定，与账号状态无关：种一个已启用的 OIDC 账号。
+	seedEnabledOIDCUserForTest(t, idp.issuer, "user-sub-1", "oidcalice")
 
 	login := func() (state, code string, cookie *http.Cookie) {
 		rec := httptest.NewRecorder()
@@ -1036,7 +1074,7 @@ func TestOIDCSettingsUpdate_readFailureDoesNotOverwriteConfig(t *testing.T) {
 func TestOIDCSettings_auditFieldDelta(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"client-a","client_secret":"secret-before","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"client-a","client_secret":"secret-before","enabled":true,"allow_all_users":true}`)
 	helperSuccess := func(body string) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodPut, "/api/v1/settings/oidc", strings.NewReader(body))
@@ -1048,7 +1086,10 @@ func TestOIDCSettings_auditFieldDelta(t *testing.T) {
 		}
 	}
 	helperSuccess(`{"display_name":"SSO 登录","client_secret":"secret-after"}`)
+	// 启用状态的变更必须进审计：禁用一次。未启用的保存会把配置整份清空（用户裁定），
+	// 所以随后重新启用并填回配置，让「删除前快照含原配置」在启用状态下成立。
 	helperSuccess(`{"enabled":false}`)
+	helperSuccess(`{"issuer":"` + idp.issuer + `","client_id":"client-a","client_secret":"secret-after","enabled":true,"allow_all_users":true}`)
 
 	rows, err := db.AuditDB.Query(`SELECT detail FROM audit_log WHERE action='更新' AND resource='OIDC 配置' ORDER BY id`)
 	if err != nil {
@@ -1066,7 +1107,7 @@ func TestOIDCSettings_auditFieldDelta(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(details, "\n")
-	for _, fragment := range []string{"展示名称：（空）→SSO 登录", "Client Secret：已更换", "启用状态：启用→禁用"} {
+	for _, fragment := range []string{"展示名称：（空）→SSO 登录", "Client Secret：已更换", "启用状态：启用→禁用", "启用状态：禁用→启用"} {
 		if !strings.Contains(joined, fragment) {
 			t.Errorf("audit details=%v, want contains %q", details, fragment)
 		}
@@ -1085,7 +1126,7 @@ func TestOIDCSettings_auditFieldDelta(t *testing.T) {
 	if err := db.AuditDB.QueryRow(`SELECT detail FROM audit_log WHERE action='删除' AND resource='OIDC 配置' ORDER BY id DESC LIMIT 1`).Scan(&deleteDetail); err != nil {
 		t.Fatal(err)
 	}
-	for _, fragment := range []string{"删除前", idp.issuer, "Client ID client-a", "Client Secret 已配置", "启用状态 禁用"} {
+	for _, fragment := range []string{"删除前", idp.issuer, "Client ID client-a", "Client Secret 已配置", "启用状态 启用"} {
 		if !strings.Contains(deleteDetail, fragment) {
 			t.Errorf("delete audit=%q, want contains %q", deleteDetail, fragment)
 		}
@@ -1172,7 +1213,7 @@ func TestOIDCStatus_invalidStoredIssuerLogsAndDisables(t *testing.T) {
 func TestOIDCCallback_nullEnabledIdentityFailsClosed(t *testing.T) {
 	idp := newMockIdP(t)
 	router, _ := setupOIDCTest(t, idp)
-	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true}`)
+	putOIDCConfig(t, router, `{"issuer":"`+idp.issuer+`","client_id":"test-client","client_secret":"s","enabled":true,"allow_all_users":true}`)
 	if _, err := db.DB.Exec(`
 		ALTER TABLE users RENAME TO users_rows;
 		CREATE VIEW users AS

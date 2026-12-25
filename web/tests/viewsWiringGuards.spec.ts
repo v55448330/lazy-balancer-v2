@@ -518,7 +518,10 @@ test('各写函数入口自带只读/在途守卫（纵深防御）', () => {
   assert.match(section(basic, 'const openAdminTlsDialog = () => {', '\nconst '), /if \(isReadOnly\.value\) return/)
   const oidc = code('src/views/settings/OIDCSettings.vue')
   assert.match(section(oidc, 'const save = async', '\nconst '), /if \(isReadOnly\.value \|\| saving\.value\) return/)
-  assert.match(section(oidc, 'const toggleEnabled = async', '\nconst '), /if \(isReadOnly\.value \|\| saving\.value \|\| loadFailed\.value\) return/)
+  // 局部启用 / 暂停入口（toggleEnabled）已撤销：未启用的保存会清空配置，
+  // 「暂停」按钮成了会静默删光配置的入口。停用走 save 的 !form.enabled 分支，
+  // 同样在函数级守卫之后（isReadOnly / saving / loadFailed）。
+  assert.match(section(oidc, 'const save = async', '\nconst '), /if \(loadFailed\.value\) \{ toast\.warning/)
   assert.match(section(oidc, 'const remove = async', '\nconst '), /if \(isReadOnly\.value \|\| saving\.value \|\| loadFailed\.value\) return/)
   // TaskMonitor：四个写动作（触发/启停/取消/重启）共用 runTaskAction，唯一的下发
   // 通道必须自带权限门——按钮 :disabled 只是入口层，角色/只读态可在页面停留期间
@@ -589,9 +592,18 @@ test('OIDC GET 失败清空为未配置态并禁止保存（不得回填上一�
   const failureAt = load.indexOf('onError: () => {')
   assert.ok(failureAt > 0, 'load 缺最新会话 onError 分支')
   const failureBlock = load.slice(failureAt)
-  for (const cleared of ['enabled.value = false', 'hasSecret.value = false', 'hasFetchedConfig.value = false', "form.issuer = ''", 'loadFailed.value = true']) {
+  // 表单字段的清空收在 resetForm（与「关闭启用开关」共用一份清单）：这里同时钉
+  // 「onError 调用了它」和「它确实清掉每个字段」——两处任一漏清都会红。
+  for (const cleared of ['enabled.value = false', 'hasSecret.value = false', 'hasFetchedConfig.value = false', 'form.enabled = false', 'resetForm()', 'loadFailed.value = true']) {
     assert.ok(failureBlock.includes(cleared), `load onError 未复位 ${cleared}——父级会回填陈旧状态`)
   }
+  const reset = section(page, 'const resetForm = (): void => {', '\n}')
+  for (const field of ['issuer', 'clientId', 'clientSecret', 'displayName', 'allowAllUsers']) {
+    assert.ok(reset.includes(`form.${field} =`), `resetForm 未清 ${field}`)
+  }
+  // 六个名单字段整块清空（清单单源 emptyRestrictionText）。
+  assert.match(reset, /Object\.assign\(form, emptyRestrictionText\(\)\)/)
+  assert.doesNotMatch(reset, /allowedEmails = ''|deniedGroups = ''/, '名单字段不得逐个手写清空（应整块赋值，避免新增字段时漏清）')
   assert.match(page, /v-if="loadFailed" type="error"/)
   assert.match(section(page, 'const save = async', '\nconst '), /if \(loadFailed\.value\)/)
 })
@@ -760,36 +772,8 @@ test('安全事件：tooltip 死条件删除，crawler 族展示词单源，旧 
   assert.match(page, /switch \(triggerStageFamily\(trig\)\)/)
 })
 
-test('OIDC 设置卡：访问白名单字段（email 域 / 用户组）读回显与整表保存', () => {
-  const page = code('src/views/settings/OIDCSettings.vue')
-  // 解析器已抽到 utils/oidcAllowList（域/组分隔口径不同，行为由 oidcAllowList.spec
-  // 覆盖）：SFC 只做接线，不得再内联第二份正则。
-  assert.match(page, /from '@\/utils\/oidcAllowList'/)
-  assert.match(page, /parseDomainAllowList/)
-  assert.match(page, /parseGroupAllowList/)
-  assert.doesNotMatch(page, /raw\.split\(\/\[\\s,;，、\]\+\//, '不得回退到 SFC 内联分隔正则')
-  const load = section(page, 'const load = async', 'let probeInFlight')
-  assert.match(load, /form\.allowedEmailDomains = formatAllowList\(res\.data\.allowed_email_domains\)/)
-  assert.match(load, /form\.allowedGroups = formatAllowList\(res\.data\.allowed_groups\)/)
-  const save = section(page, 'const save = async', '\nconst ')
-  // 白名单在保存前只解析一次（预算校验与载荷共用同一份解析结果，避免
-  // 「校验的是旧文本、提交的是新文本」）。
-  assert.match(save, /const allowedEmailDomains = parseDomainAllowList\(form\.allowedEmailDomains\)/)
-  assert.match(save, /const allowedGroups = parseGroupAllowList\(form\.allowedGroups\)/)
-  assert.match(save, /allowed_email_domains: allowedEmailDomains/)
-  assert.match(save, /allowed_groups: allowedGroups/)
-  // 预算校验必须在提交前拦住（后端同样 400，但保存门会先跑一次 discovery 探测）
-  assert.match(save, /validateAllowList\(t\('app\.settings\.oidc\.allowEmailDomainsLabel'\), allowedEmailDomains\)/)
-  assert.match(save, /validateAllowList\(t\('app\.settings\.oidc\.allowGroupsLabel'\), allowedGroups\)/)
-  // 局部 PUT（启用/暂停/删除）不得携带键——契约：缺省=不动、[]=清除
-  const toggle = section(page, 'const toggleEnabled', '\nconst ')
-  assert.match(toggle, /request\.put\('\/settings\/oidc', \{ enabled: on \}\)/)
-  assert.doesNotMatch(toggle, /allowed_/)
-  // 表单区可见（步骤 4）
-  assert.match(page, /v-model="form\.allowedEmailDomains"/)
-  assert.match(page, /v-model="form\.allowedGroups"/)
-})
-
+// OIDC 设置卡的读回显 / 整表保存 / 停用清空契约已整体迁到 tests/oidcLoginRestrictionForm.spec.ts
+// （两字段白名单 → 六字段登录限制 + 启用开关；「暂停使用」入口撤销）。同一不变量不在两处维护。
 test('CA 提供商测试成功后刷新列表（陈旧凭证表单不得覆盖刚申请的 EAB）', () => {
   // testCAProvider 会触发 ZeroSSL EAB 自动申请并写库；列表不刷新时后续
   // 「编辑 → 保存」提交的是测试前的空 EAB 快照，会把刚拿到的凭证覆盖为空。

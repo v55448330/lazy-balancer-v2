@@ -29,9 +29,10 @@ var entitlementTaskDrivers = []entitlementTaskDriver{
 
 // IsMandatorySafetyTask 报告任务是否承担不可由用户停用的安全收敛。
 // 引擎正常 Stop/Shutdown 不受影响；该谓词只用于用户偏好与通用调度写入口。
-// 授权到期检查并入 expiry-check（2026-12-24 任务聚合）后，合并任务整体继承
-// 强制安全属性（失权收敛+证书/API 密钥到期告警都不可由用户停用）。
-func IsMandatorySafetyTask(id string) bool { return id == expiryCheckTaskID }
+// 授权到期检查归位为运行态巡检的小时级子步骤后，宿主任务继承强制安全属性
+// （失权收敛不可由用户停用；巡检本身关掉还会停掉 Caddy 重启自愈与配置漂移检查）。
+// 界面不新增状态词：调度列渲染禁用的开关，不出现「必须运行」之类标签。
+func IsMandatorySafetyTask(id string) bool { return id == RuntimeConfigRefreshTaskID }
 
 // ErrTaskNotEntitled 是授权驱动任务的稳定手动准入错误。HTTP 层据 errors.Is
 // 映射稳定消息键，不能依赖任务体各自返回的云端/本地错误文本。

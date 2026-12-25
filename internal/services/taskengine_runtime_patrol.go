@@ -18,11 +18,13 @@ package services
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/taskengine"
 )
 
 // RuntimeConfigRefreshTaskID 运行态巡检任务（运行参数热刷新、配置漂移看门狗、Caddy 重启
@@ -63,6 +65,22 @@ var (
 	runtimePatrolRefreshNextDue  atomic.Int64
 	runtimePatrolWatchdogNextDue atomic.Int64
 	runtimePatrolSweepNextDue    atomic.Int64
+	// 两个小时级到期子步骤（原到期检查任务的后两步，用户裁定任务列表不出现该
+	// 任务）：授权到期检查（任意角色）与 API 密钥临期预警（仅主节点，步内有
+	// 每日一次门）。同一到期时刻，共用一个 nextDue。
+	runtimePatrolExpiryStepsInterval = time.Hour
+	runtimePatrolExpiryStepsNextDue  atomic.Int64
+	// 子步骤工作体（包级函数变量，便于替换）。
+	runtimePatrolLicenseStep = func(ctx context.Context) {
+		if err := runLicenseExpiryCheckTask(ctx); err != nil && !errors.Is(err, taskengine.ErrTaskSkipped) {
+			TaskLogfWarn(RuntimeConfigRefreshTaskID, "license", "授权到期检查未完成: %v", err)
+		}
+	}
+	runtimePatrolAPIKeyStep = func(ctx context.Context) {
+		if err := runAPIKeyExpiryWarnStep(ctx); err != nil && !errors.Is(err, taskengine.ErrTaskSkipped) {
+			TaskLogfWarn(RuntimeConfigRefreshTaskID, "apikey-expiry", "API 密钥临期预警未完成: %v", err)
+		}
+	}
 
 	// runtimePatrolCaddyRestartRunning Caddy 重启处理在途单飞标记。
 	runtimePatrolCaddyRestartRunning atomic.Bool
@@ -83,6 +101,9 @@ func runtimePatrolRearm() {
 	runtimePatrolRefreshNextDue.Store(now.UnixNano())
 	runtimePatrolWatchdogNextDue.Store(now.Add(runtimePatrolWatchdogInterval).UnixNano())
 	runtimePatrolSweepNextDue.Store(now.UnixNano())
+	// 两个到期子步骤启动后满一小时才首轮（原周期任务的口径；授权状态在启动期
+	// 已由授权对账收敛，这里不抢启动期的资源）。
+	runtimePatrolExpiryStepsNextDue.Store(now.Add(runtimePatrolExpiryStepsInterval).UnixNano())
 	// 心跳自本轮启动起满一个间隔才写第一条；窗口计数从零开始。
 	runtimePatrolHeartbeatNextDue.Store(now.Add(runtimePatrolHeartbeatInterval).UnixNano())
 	runtimePatrolRefreshRuns.Store(0)
@@ -129,6 +150,11 @@ func runtimePatrolTick(ctx context.Context) error {
 		runtimePatrolSweepStep(ctx)
 		runtimePatrolSweepRuns.Add(1)
 	}
+	if runtimePatrolDue(&runtimePatrolExpiryStepsNextDue, now, runtimePatrolExpiryStepsInterval) {
+		// 授权到期检查先于密钥预警：失权收敛要先落定，预警再按当前授权态发出。
+		runWithStepTimeout(ctx, "license", func() { runtimePatrolLicenseStep(ctx) })
+		runWithStepTimeout(ctx, "apikey-expiry", func() { runtimePatrolAPIKeyStep(ctx) })
+	}
 	runtimePatrolHeartbeat(now)
 	return watchResult
 }
@@ -137,9 +163,9 @@ func runtimePatrolTick(ctx context.Context) error {
 // 让日志在首条心跳（一小时后）之前就有业务内容。
 func logRuntimePatrolStarted() {
 	secs := func(d time.Duration) int64 { return int64(d / time.Second) }
-	TaskLogf(RuntimeConfigRefreshTaskID, "startup", "巡检启动：每 %d 秒探测 Caddy 重启；参数刷新 %d 秒、配置漂移检查 %d 秒、请求面清扫 %d 秒；无事件时每 %s一条心跳",
+	TaskLogf(RuntimeConfigRefreshTaskID, "startup", "巡检启动：每 %d 秒探测 Caddy 重启；参数刷新 %d 秒、配置漂移检查 %d 秒、请求面清扫 %d 秒；授权到期检查与 API 密钥临期预警每 %s一轮；无事件时每 %s一条心跳",
 		secs(runtimePatrolTickInterval), secs(runtimePatrolRefreshInterval), secs(runtimePatrolWatchdogInterval),
-		secs(runtimePatrolSweepInterval), heartbeatWindowText(runtimePatrolHeartbeatInterval))
+		secs(runtimePatrolSweepInterval), heartbeatWindowText(runtimePatrolExpiryStepsInterval), heartbeatWindowText(runtimePatrolHeartbeatInterval))
 }
 
 // runtimePatrolHeartbeat 无事件时每小时一条心跳行：给出参数刷新与请求面清扫在窗口内

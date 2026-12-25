@@ -15,9 +15,10 @@ import (
 func TestCollectEngineFamilies_roleApplicability(t *testing.T) {
 	te := newWireTestEngine(t)
 	// 四个规则 / 情报库合并为一个排程任务（RunsOn=RoleMasterOnly 不变）；
-	// 证书续期扫描已并入 expiry-check（RoleAny）。
+	// 授权到期检查已并入运行态巡检（强制安全任务，两种角色都运行）；证书到期两步
+	// 挂仅主节点的证书签发泵（巡检内部本就只有主节点投递告警）。
 	masterOnly := []string{SecurityLibraryUpdateTaskID, "cloud-backup", "autoban", "auto-backup"}
-	roleAny := []string{"cluster-sync", expiryCheckTaskID, securityEventsIngestionTaskID}
+	roleAny := []string{"cluster-sync", RuntimeConfigRefreshTaskID, securityEventsIngestionTaskID}
 
 	check := func(wantApplicable bool, label string) {
 		t.Helper()
@@ -47,8 +48,8 @@ func TestCollectEngineFamilies_roleApplicability(t *testing.T) {
 // Then 不推算「下次执行」（该族永不投递，推算出的具体时间与角色不适用标注
 // 自相矛盾）；主节点同形态照常推算。
 func TestCollectEngineFamilies_masterOnlyNextRunAtGatedByRole(t *testing.T) {
-	// 证书续期扫描并入 expiry-check（RoleAny）后，视图侧的角色门钉测改用
-	// 合成的主节点专属 Periodic 描述符（与下方 Triggerable 钉测同构）。
+	// 证书域不再有主节点专属的 Periodic 任务（到期两步已挂仅主节点的签发泵）后，
+	// 视图侧的角色门钉测改用合成的主节点专属 Periodic 描述符（与下方 Triggerable 钉测同构）。
 	setupIsolatedDB(t)
 	te := taskengine.NewEngine(taskengine.Options{TickInterval: time.Hour})
 	t.Cleanup(te.Stop)
@@ -123,8 +124,8 @@ func TestCollectEngineFamilies_scheduledNextRunAtGatedByRole(t *testing.T) {
 // Then 「下次执行」不得展示已过去的兜底推算时刻（会误导运维「该跑没跑」）；
 // 兜底仅在推算值落在未来时采用。
 func TestCollectEngineFamilies_periodicFallbackSkipsPastNextRun(t *testing.T) {
-	// 同上：合成的主节点专属 Periodic 描述符（cert-scan 已并入 RoleAny 的
-	// expiry-check，不再是该契约的载体）。
+	// 同上：合成的主节点专属 Periodic 描述符（cert-scan 已挂仅主节点的证书签发泵，
+	// 不再是该契约的载体）。
 	setupIsolatedDB(t)
 	te := taskengine.NewEngine(taskengine.Options{TickInterval: time.Hour})
 	t.Cleanup(te.Stop)

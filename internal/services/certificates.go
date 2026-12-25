@@ -1191,12 +1191,10 @@ func SetActiveCertificateService(svc *CertificateService) {
 	defer activeCertService.Unlock()
 	activeCertService.svc = svc
 	if svc != nil {
-		// active 注入前引擎可能已首轮跳过（服务未运行）；就绪时重置节拍，
-		// 避免续期/手动巡检静默等待完整 1h 周期（证书上传/导入另有
-		// WakeExpiryCheck 唤醒，见 handlers）。
-		if te := TaskEngine(); te != nil {
-			te.RearmLoop(expiryCheckTaskID)
-		}
+		// active 注入前泵可能已首轮跳过（服务未运行）；就绪时把证书到期类步骤的
+		// 下次到期拉到当前，泵下一拍即补跑——避免续期/手动巡检静默等待完整 1h
+		// 周期（证书上传/导入走同一个唤醒入口，见 handlers）。
+		WakeExpiryCheck()
 	}
 }
 

@@ -153,7 +153,7 @@ func init() {
 	// 拆分——运行中的不可取消任务不得报「未在运行」（与监控页显示自相矛盾）。
 	Register("system.taskCancelNotSupported", "该任务不支持手动取消")
 	// 授权到期/失权收敛是强制安全生命周期；通用任务开关不得停止它。
-	Register("system.taskMandatorySafety", "授权到期与失权收敛是强制安全任务，不可停止")
+	Register("system.taskMandatorySafety", "该任务的调度不可关闭")
 
 	// 保存基础/Caddy 全局设置的成功响应（此前中文字面量直出，en 界面显示中文）。
 	// base 键区分「已应用」与「仅落库」，格式清空说明用模板键接在后面。
@@ -499,6 +499,14 @@ func init() {
 	Register("auth.oidcMissingSubject", "提供商未返回用户标识(sub)")
 	Register("auth.oidcAccountNotAllowed", "账号不在允许登录的范围，请联系管理员")
 	Register("auth.oidcAccountDisabled", "账号已被禁用")
+	Register("auth.oidcAccountPending", "账号已创建，需管理员启用并分配角色后方可登录")
+	Register("auth.oidcFirstLoginMasterOnly", "首次登录，请使用主节点，并联系管理员确认用户状态")
+	Register("auth.oidcAllowAllRequired", "请选择“允许全体用户”，或至少配置一项登录限制（允许或拒绝名单）")
+	Register("auth.oidcAllowAllWithRestriction", "“允许全体用户”不能与登录限制同时设置：请关闭允许全体，或清空限制名单")
+	Register("auth.oidcDeniedGroupSeparator", "拒绝的组条目不能包含空格、逗号或分号：%s")
+	Register("auth.oidcListEntryInvalid", "名单条目 %s 无效，请检查格式")
+	Register("auth.oidcListEntryTooLong", "名单条目不能超过 %s 个字符")
+	Register("auth.oidcListTooMany", "名单最多 %s 条（当前 %s 条）")
 	Register("auth.oidcUserProvisionFailed", "创建 OIDC 用户失败，请稍后重试")
 	Register("auth.oidcUserLookupFailed", "查询用户失败")
 	Register("auth.oidcTokenSignFailed", "签发登录令牌失败")

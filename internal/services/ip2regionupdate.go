@@ -617,6 +617,8 @@ func (m *IP2RegionUpdateManager) runWithContext(runCtx context.Context, trigger 
 	if err := SetIP2RegionVersion(tag); err != nil {
 		Logf("error", "ip2region update: failed to store version: %v", err)
 	}
+	// 新库已生效：对账已配置的地域规则，失效条目写进更新日志（可见而非静默）。
+	reconcileGeoAfterIP2RegionUpdate()
 	// v6 源终态落库：本次安装段尝试过 v6（needV6）时按结果写——成功=版本行
 	// +sidecar+源状态 success；失败已在安装段记 failed（不反噬 v4 的 success）。
 	// 未尝试（关闭或已最新）不动 v6 状态。v6 版本行写失败仅留痕（下次成功
@@ -1265,6 +1267,8 @@ func (m *IP2RegionUpdateManager) successAfterReloadFailOpen(tag string, reloadEr
 	if err := SetIP2RegionVersion(tag); err != nil {
 		Logf("error", "ip2region update: failed to store version: %v", err)
 	}
+	// fail-open 成功同样是新库生效：对账口径与 success() 一致。
+	reconcileGeoAfterIP2RegionUpdate()
 	// fail-open 成功同样补写 sidecar（与 success() 同因）。
 	if err := rewriteVersionIfMissingOrStale(ip2regionLivePath+".version", tag); err != nil {
 		Logf("error", "ip2region update: failed to write .version sidecar: %v", err)

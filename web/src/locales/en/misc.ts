@@ -6,7 +6,6 @@ export default {
       autoban: 'Auto-ban list update',
       libraryUpdate: 'Rules & intelligence update',
       certIssue: 'Certificate issuance',
-      expiryCheck: 'Expiry check',
       autoBackup: 'Auto backup',
       appUpgrade: 'Application upgrade',
       clusterSync: 'Cluster sync',
@@ -105,6 +104,8 @@ export default {
       "errMissingSubject": "The provider did not return a user identifier (sub)",
       "errAccountNotAllowed": "This account is not allowed to sign in; contact an administrator",
       "errAccountDisabled": "The account has been disabled",
+      "errAccountPending": "Your account has been created; an administrator must enable it and assign a role before you can sign in",
+      "errFirstLoginMasterOnly": "First-time sign-in must be done on the master node; please sign in there and contact an administrator to confirm your account status",
       "errUserProvisionFailed": "Failed to create the OIDC user, please try again later",
       "errUserLookupFailed": "Failed to look up the user",
       "errTokenSignFailed": "Failed to issue the sign-in token"
@@ -179,6 +180,22 @@ export default {
     "oidcAllowList": {
       "maxEntries": "{label} allows at most {max} entries ({current} now)",
       "entryTooLong": "{label} allows at most {max} characters per entry"
+    },
+    "oidcLoginRestriction": {
+      "label": {
+        "allowedEmails": "Allowed emails",
+        "allowedEmailDomains": "Allowed email domains",
+        "allowedGroups": "Allowed groups",
+        "deniedEmails": "Denied emails",
+        "deniedEmailDomains": "Denied email domains",
+        "deniedGroups": "Denied groups",
+        "allowAll": "Allow all users"
+      },
+      "allowAllRequired": "Choose \u201cAllow all users\u201d, or configure at least one sign-in restriction (an allow or deny list)",
+      "allowAllWithRestriction": "\u201cAllow all users\u201d cannot be combined with sign-in restrictions: turn off Allow all users, or clear the restriction lists",
+      "invalidDomain": "Email domain {entry} is invalid (expected a form such as example.com)",
+      "invalidEmail": "Email address {entry} is invalid (expected a form such as user{'@'}example.com)",
+      "deniedGroupSeparator": "Denied group {entry} cannot contain spaces, commas or semicolons (otherwise it would never match)"
     },
     "apiKeyWhitelist": {
       "rowInvalid": "Row {row}: invalid IP or CIDR format"

@@ -315,7 +315,7 @@ func TestCertRenewalScanOnce_service_missing_landsSkipped(t *testing.T) {
 
 // Run 体必须上抛 Once 的失败——task_runs 终态与任务监控依赖该返回值。
 func TestTaskEngineWire_certTasksPropagateRunFailures(t *testing.T) {
-	te := newWireTestEngine(t)
+	newWireTestEngine(t) // 同时初始化隔离数据库（下方要制造读故障）
 	resetCertificateServiceForTest(t)
 	SetActiveCertificateService(NewCertificateService())
 	t.Cleanup(func() { SetActiveCertificateService(nil) })
@@ -324,9 +324,15 @@ func TestTaskEngineWire_certTasksPropagateRunFailures(t *testing.T) {
 		t.Fatalf("drop cert_jobs: %v", err)
 	}
 
-	// Then：合并任务的 Run 必须把任一步失败上抛（不得因另一步成功而记 success）
-	if err := te.Trigger(expiryCheckTaskID, "manual", ""); err == nil {
-		t.Fatal("expiry-check 轮 Run 未上抛续期扫描/状态对账读失败（任务监控会显示 success）")
+	// Then：证书到期类步骤并入证书签发泵后没有独立 task_runs 行——失败不得
+	// 无信号：必须在证书签发日志留 WARN。
+	newTaskLogDir(t)
+	certExpiryStepsRearm(time.Now())
+	certExpiryStepsNextDue.Store(time.Now().UnixNano())
+	certExpiryStepsTick(context.Background(), time.Now())
+	waitForCond(t, 5*time.Second, func() bool { return !certIssuanceRescanRunning.Load() })
+	if log := readTaskLog(t, "cert-issuance"); !strings.Contains(log, "证书续期扫描未完成") {
+		t.Fatalf("续期扫描/状态对账读失败未在证书签发日志留痕（任务监控会看不出失败）: %q", log)
 	}
 	// 30s 补扫承担 waiting_ca 冷却重排 / 滞留 queued 重入队 / 断链部署重试的
 	// 唯一属主（并入 cert-issuance 泵节拍后无独立 task_runs 行——用户裁定接受；
@@ -426,10 +432,10 @@ func TestCertManualCheckOnce_honorsCanceledContext(t *testing.T) {
 	}
 }
 
-// 接线钉：expiry-check 轮的 Run 必须上抛巡检 Once 的失败——
-// task_runs 终态与任务监控依赖该返回值（此前 Run 恒 return nil）。
+// 接线钉：手动证书巡检 Once 的失败必须在证书签发日志留 WARN——并入泵节拍后
+// 没有独立 task_runs 行，日志留痕是唯一的失败可见性。
 func TestTaskEngineWire_certManualPollPropagatesRunFailure(t *testing.T) {
-	te := newWireTestEngine(t)
+	newWireTestEngine(t) // 同时初始化隔离数据库（下方要制造读故障）
 	resetCertificateServiceForTest(t)
 	SetActiveCertificateService(NewCertificateService())
 	t.Cleanup(func() { SetActiveCertificateService(nil) })
@@ -439,8 +445,13 @@ func TestTaskEngineWire_certManualPollPropagatesRunFailure(t *testing.T) {
 	}
 
 	// Then
-	if err := te.Trigger(expiryCheckTaskID, "manual", ""); err == nil {
-		t.Fatal("expiry-check 轮 Run 未上抛巡检读失败（任务监控会显示 success）")
+	newTaskLogDir(t)
+	certExpiryStepsRearm(time.Now())
+	certExpiryStepsNextDue.Store(time.Now().UnixNano())
+	certExpiryStepsTick(context.Background(), time.Now())
+	waitForCond(t, 5*time.Second, func() bool { return !certIssuanceRescanRunning.Load() })
+	if log := readTaskLog(t, "cert-issuance"); !strings.Contains(log, "手动证书到期巡检未完成") {
+		t.Fatalf("巡检读失败未在证书签发日志留痕: %q", log)
 	}
 }
 

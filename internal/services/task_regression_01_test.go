@@ -203,28 +203,30 @@ func TestVersionTaskClosures_singleSourceSemantics(t *testing.T) {
 	}
 }
 
-// expiry-check 文案必须与执行体一致：手动上传证书到期巡检
-// （CertManualCheckOnce）已作为子步骤并入合并轮，描述须点名全部四个子步骤
-// 与每小时节奏。
-func TestExpiryCheckTask_copyMatchesExecution(t *testing.T) {
+// 到期类检查归位后，宿主任务的文案必须点名并入的子步骤与每小时节奏——否则
+// 用户在任务页找不到「到期检查去哪了」。
+func TestHostedExpirySteps_hostCopyNamesTheSteps(t *testing.T) {
 	te := newWireTestEngine(t)
-	m, ok := te.Lookup(expiryCheckTaskID)
-	if !ok {
-		t.Fatal("expiry-check 未注册")
-	}
-	if m.Name != "到期检查" {
-		t.Errorf("Name=%q want 到期检查", m.Name)
-	}
-	if !strings.Contains(m.Description, "每小时") || !strings.Contains(m.Description, "过期") {
-		t.Errorf("Description=%q 未描述真实执行语义（每小时检查过期/临期）", m.Description)
-	}
-	for _, step := range expiryCheckSubStepNames {
-		if !strings.Contains(m.Description, step) {
-			t.Errorf("Description=%q 未点名子步骤 %q", m.Description, step)
+	for _, tc := range []struct {
+		id    string
+		steps []string
+	}{
+		{"cert-issuance", []string{"证书续期扫描", "手动证书到期巡检", "每小时"}},
+		{RuntimeConfigRefreshTaskID, []string{"授权到期", "API 密钥临期", "每小时"}},
+	} {
+		m, ok := te.Lookup(tc.id)
+		if !ok {
+			t.Fatalf("%s 未注册", tc.id)
+		}
+		for _, step := range tc.steps {
+			if !strings.Contains(m.Description, step) {
+				t.Errorf("%s Description=%q 未点名 %q", tc.id, m.Description, step)
+			}
 		}
 	}
-	if !strings.Contains(m.Description, "不可停止") || !strings.Contains(m.Description, "强制安全") {
-		t.Errorf("Description=%q 未披露强制安全属性", m.Description)
+	// 强制安全属性在宿主行上披露：调度不可关闭。
+	if m, _ := te.Lookup(RuntimeConfigRefreshTaskID); !strings.Contains(m.Description, "不可关闭") {
+		t.Errorf("运行态巡检 Description=%q 未披露调度不可关闭", m.Description)
 	}
 }
 

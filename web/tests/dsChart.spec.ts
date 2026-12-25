@@ -135,3 +135,45 @@ test('DS-CH-14：轴扩展参数禁顶层 formatter/interval，chartBase 强类�
   assert.doesNotMatch(base, /yExtra\?: Record<string, unknown>/, 'axisChartBase.yExtra 必须使用 ECharts 强类型')
   assert.doesNotMatch(base, /xAxisExtra\?: Record<string, unknown>/, 'axisChartBase.xAxisExtra 必须使用 ECharts 强类型')
 })
+
+test('DS-CH-15：堆叠折线面积只给底层序列描边（上层全零时不得盖住下层曲线）', () => {
+  // 堆叠折线里上层序列的线画在「下层 + 本层」的高度上：本层全零时它与下层曲线逐点重合，
+  // 后绘制者覆盖先绘制者，下层曲线整条被改色（零失败的成功曲线带红边，读起来像一直有失败）。
+  const NO_STROKE = /lineStyle:\s*\{\s*width:\s*0\s*\}/
+  /** 取出文本里每个 lineSeries( … ) 调用的完整文本（括号配平，参数里含 buckets.map(…) 这类嵌套）。 */
+  const lineSeriesCalls = (text: string): string[] => {
+    const calls: string[] = []
+    let from = text.indexOf('lineSeries(')
+    while (from >= 0) {
+      let depth = 0
+      let end = from
+      for (; end < text.length; end++) {
+        if (text[end] === '(') depth++
+        else if (text[end] === ')' && --depth === 0) break
+      }
+      calls.push(text.slice(from, end + 1))
+      from = text.indexOf('lineSeries(', end + 1)
+    }
+    return calls
+  }
+  /** 每张图（一个 axisChartBase( 调用）里，带 stack 的折线序列除第一个外都必须 lineStyle.width = 0。 */
+  const offenders = (text: string): string[] => {
+    const bad: string[] = []
+    text.split('axisChartBase(').slice(1).forEach((chart, i) => {
+      const stacked = lineSeriesCalls(chart).filter((call) => /\bstack\s*:/.test(call))
+      stacked.slice(1).filter((call) => !NO_STROKE.test(call)).forEach((call) => {
+        bad.push(`第 ${i + 1} 张图的上层堆叠折线仍描边：${call.slice(0, 60)}`)
+      })
+    })
+    return bad
+  }
+  // 判别自检：上层堆叠折线描边必须命中，宽度 0 与非堆叠折线必须放行，两张图各自独立计数
+  assert.equal(offenders("axisChartBase([], [], [lineSeries('a', c, d, { stack: 's' }), lineSeries('b', c, d, { stack: 's' })])").length, 1)
+  assert.equal(offenders("axisChartBase([], [], [lineSeries('a', c, d, { stack: 's' }), lineSeries('b', c, d, { stack: 's', lineStyle: { width: 0 } })])").length, 0)
+  assert.equal(offenders("axisChartBase([], [], [lineSeries('a', c, rows.map((r) => r.success), { stack: 's' }), lineSeries('b', c, rows.map((r) => r.failed), { stack: 's', lineStyle: { width: 0 } })])").length, 0)
+  assert.equal(offenders("axisChartBase([], [], [lineSeries('a', c, d, { stack: 's' })]); axisChartBase([], [], [lineSeries('b', c, d, { stack: 's' })])").length, 0)
+  assert.equal(offenders("axisChartBase([], [], [lineSeries('a', c, d), lineSeries('b', c, d)])").length, 0)
+
+  const bad = CHART_PAGES.flatMap((f) => offenders(code(f)).map((line) => `${f}: ${line}`))
+  assert.deepEqual(bad, [], bad.join('\n'))
+})

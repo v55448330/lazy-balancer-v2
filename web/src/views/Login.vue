@@ -1,5 +1,9 @@
 <template>
   <div class="login-container">
+    <!-- 装饰背景：静态网格 + 缓慢扫过的流光。两层都在卡片之下，不拦截点击、不进无障碍树；
+         纯 CSS 动画；系统开了「减弱动态效果」时停成一道淡光。 -->
+    <div class="login-grid" aria-hidden="true"></div>
+    <div class="login-sweep" aria-hidden="true"></div>
     <!-- 语言切换放在卡片之外：卡片整体处于初始化探测的加载态，内部再分
          首次初始化 / MFA / 登录三形态——同级节点在探测期与三种形态下都可用。 -->
     <div class="login-locale">
@@ -485,15 +489,57 @@ onMounted(async () => {
   justify-content: center;
   background: linear-gradient(135deg, var(--surface-head) 0%, var(--text-code) 100%);
   position: relative;
+  /* 裁剪装饰层：流光从视口外进出，不得撑出横向滚动条。 */
+  overflow: hidden;
   /* 上下对称留出右上角语言切换所在的一行：卡片仍在页面居中，矮视口下入口不压卡片 */
   padding: 32px 20px;
 }
 
-/* 页面右上角的语言切换（与主界面顶栏共用 LanguageSwitcher） */
+/* 装饰背景两层。颜色由 --primary 经 color-mix 派生，不写死色值；
+   动画只动 transform，不触发布局。 */
+.login-grid,
+.login-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* 静态网格：两向 1px 线，48px 间距，叠在页面渐变之上。 */
+.login-grid {
+  z-index: 0;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--primary) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--primary) 7%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+/* 流光：240px 宽的竖向光带，略倾斜呼应页面的 135° 渐变；12s 匀速从左外扫到右外。
+   用 translateX 而不是 left：只动合成层。渐变主色占比 28%，在浅色背景上是一道淡光。 */
+.login-sweep {
+  z-index: 1;
+  width: 240px;
+  transform: translateX(-240px) skewX(-18deg);
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--primary) 28%, transparent) 50%, transparent 100%);
+  animation: login-sweep 12s linear infinite;
+  will-change: transform;
+}
+@keyframes login-sweep {
+  0%   { transform: translateX(-240px) skewX(-18deg); }
+  100% { transform: translateX(calc(100vw + 240px)) skewX(-18deg); }
+}
+/* 系统开了「减弱动态效果」：停成一道淡光，位置与倾斜保持——页面仍是完整的一张，不是空白。 */
+@media (prefers-reduced-motion: reduce) {
+  .login-sweep {
+    animation: none;
+    transform: translateX(0) skewX(-18deg);
+    opacity: 0.25;
+  }
+}
+
+/* 页面右上角的语言切换（与主界面顶栏共用 LanguageSwitcher）——在装饰层之上 */
 .login-locale {
   position: absolute;
   top: 16px;
   right: 16px;
+  z-index: 2;
 }
 
 .login-card {
@@ -501,6 +547,7 @@ onMounted(async () => {
   max-width: 400px;
   border-radius: 0;
   box-shadow: var(--shadow-card);
+  z-index: 2;
 }
 
 .login-header {
