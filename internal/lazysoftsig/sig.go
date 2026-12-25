@@ -20,6 +20,11 @@ import (
 // 按验签失败处理，不得区分「格式错」与「不匹配」——两者对外都是不可信。
 var ErrSignatureInvalid = errors.New("signature invalid")
 
+// DefaultReleasePublicKeyB64 官方 Ed25519「发布清单专用」公钥（key id 6763b3f73f66）。
+// 只用于校验自动更新的版本清单；授权、规则包与情报库用的是另一把根公钥——自动更新
+// 与它们是不同的业务，钥匙分开（2026-12-26 用户裁定）。公钥可以公开；私钥不在节点侧。
+const DefaultReleasePublicKeyB64 = "hS9dyANrd6Dj75Ex3yg/JGDJl4AHRvBwyqxMWM5VNWM="
+
 // IPFeedManifest 参与 IP 情报库摘要的字段（与云端签发侧的字段集逐一对应）。
 type IPFeedManifest struct {
 	Version        string

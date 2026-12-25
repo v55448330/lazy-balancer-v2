@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"lazy-balancer-v2/internal/atomicfile"
+	"lazy-balancer-v2/internal/lazysoftsig"
 )
 
 const defaultLogFile = "/app/logs/lazy-balancer.log"
@@ -56,14 +57,19 @@ type Config struct {
 	BackupDir string `json:"backup_dir"`
 
 	// LazySoft: LazySoftCloudURL 是授权激活、商业规则包与威胁情报分发、集中纳管
-	// 唯一的云端源；LazySoftPublicKeyB64 是校验云端签名（授权、规则包、情报库、
-	// 版本清单）的 Ed25519 公钥（base64）。默认锚定官方公钥，环境变量仅供隔离测试
-	// 或明确的信任锚覆盖；任何云端下发物仍必须验签。
+	// 唯一的云端源；LazySoftPublicKeyB64 是校验云端签名（授权、规则包、情报库）的
+	// Ed25519 根公钥（base64）。默认锚定官方根公钥，环境变量仅供隔离测试或明确的
+	// 信任锚覆盖；任何云端下发物仍必须验签。
 	LazySoftCloudURL     string `json:"lazysoft_cloud_url"`
 	LazySoftPublicKeyB64 string `json:"lazysoft_public_key_b64"`
 
+	// LazySoftReleaseKeyB64 校验自动更新「发布清单」的 Ed25519 专用公钥（base64）。
+	// 自动更新与授权、规则库是不同的业务，钥匙分开（2026-12-26 用户裁定）：发布清单只由
+	// 专用密钥签发，节点只按这把公钥验。默认锚定官方专用公钥；环境变量仅供隔离测试覆盖。
+	LazySoftReleaseKeyB64 string `json:"lazysoft_release_key_b64"`
+
 	// LazySoftCatalogURL 官网版本目录地址（「检查升级」的唯一来源）；空 = 内置官网地址。
-	// 内网镜像部署可覆盖：目录里的每条版本仍必须经 LazySoftPublicKeyB64 验签，
+	// 内网镜像部署可覆盖：目录里的每条版本仍必须经 LazySoftReleaseKeyB64 验签，
 	// 明文地址不降低完整性，所以 http / https 都接受；其余取值回落缺省并在启动日志告警。
 	LazySoftCatalogURL string `json:"lazysoft_catalog_url"`
 
@@ -379,6 +385,7 @@ func load(path string, warnf configWarnf) *Config {
 	}
 	cfg.LazySoftCloudURL = resolveLazySoftCloudURL(getEnv("LAZYSOFT_CLOUD_URL", ""), warnf)
 	cfg.LazySoftPublicKeyB64 = strings.TrimSpace(getEnv("LAZYSOFT_PUBLIC_KEY", defaultLazySoftPublicKeyB64))
+	cfg.LazySoftReleaseKeyB64 = strings.TrimSpace(getEnv("LAZYSOFT_RELEASE_PUBLIC_KEY", lazysoftsig.DefaultReleasePublicKeyB64))
 	cfg.LazySoftCatalogURL = resolveLazySoftCatalogURL(getEnv("LAZYSOFT_CATALOG_URL", ""), warnf)
 	// 应用升级的容器名与管理端口来自宿主配置：非法值回落主节点缺省并告警，不带着可疑配置启动。
 	cfg.AppUpgradeContainerName = strings.TrimSpace(getEnv("LB_UPGRADE_CONTAINER_NAME", defaultAppUpgradeContainerName))

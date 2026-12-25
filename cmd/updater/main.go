@@ -20,6 +20,7 @@ import (
 	"time"
 
 	lbconfig "lazy-balancer-v2/internal/config"
+	"lazy-balancer-v2/internal/lazysoftsig"
 	"lazy-balancer-v2/internal/services/appupgrade"
 )
 
@@ -29,7 +30,17 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	os.Exit(run(os.Args[1:], os.Getenv("LAZYSOFT_PUBLIC_KEY"), cfg, os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], trustRootFromEnv(), cfg, os.Stdout, os.Stderr))
+}
+
+// trustRootFromEnv 更新器验发布清单用的信任根：自动更新的清单只由专用密钥签发（与授权、
+// 规则库的根密钥是两把钥匙），所以读 LAZYSOFT_RELEASE_PUBLIC_KEY；没配时用镜像内置的
+// 官方专用公钥——沿用旧 compose 文件的部署不至于因为变量名变了而无法升级。
+func trustRootFromEnv() string {
+	if key := strings.TrimSpace(os.Getenv("LAZYSOFT_RELEASE_PUBLIC_KEY")); key != "" {
+		return key
+	}
+	return lazysoftsig.DefaultReleasePublicKeyB64
 }
 
 // updaterConfig 更新器自己的宿主配置：只重建这个名字的容器；容器替换期间的维护页与健康

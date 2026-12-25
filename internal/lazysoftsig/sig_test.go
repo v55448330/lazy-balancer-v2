@@ -16,6 +16,28 @@ func signForTest(t *testing.T, priv ed25519.PrivateKey, digest []byte) string {
 	return base64.StdEncoding.EncodeToString(ed25519.Sign(priv, digest))
 }
 
+// 官网目录里 v2.5.2-beta 的真实条目（2026-12-26 用自动更新专用密钥重新签发）。
+// 专用公钥必须验得过；签授权与规则库的根公钥必须验不过——两把钥匙各管各的业务。
+func TestReleaseManifest_officialEntryVerifiesWithDedicatedKeyOnly(t *testing.T) {
+	digest := ReleaseDigest("beta", "v2.5.2-beta", "v2.5.2-beta", "v55448330/lazy-balancer-v2",
+		"sha256:8ddb4d7d19909b9b21b488f3c3e26865dd0b5719fc27c45b8aef6b30cd818d6c")
+	signature := "zxAf2VUe+Sf7aal9ItiJH8Xa2j9ObxO2o+NUmxqdBspqraIBNgdpS2jqSiw3K5o4v7xVmoN3j7U2rrz47KwoCA=="
+	dedicated, err := ParsePublicKey(DefaultReleasePublicKeyB64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(dedicated, digest, signature); err != nil {
+		t.Fatalf("专用公钥应验过官网目录里的真实条目：%v", err)
+	}
+	root, err := ParsePublicKey("h/Y9J+3i0zjbe2z7iDOChzVsanPi2O2huvYvX5SCI8M=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(root, digest, signature); err == nil {
+		t.Fatal("根公钥（授权 / 规则库）不应验过发布清单")
+	}
+}
+
 // 摘要的规范字节必须与云端签发侧逐字节一致：这里用与签发侧同形的匿名结构体
 // 经 encoding/json 独立重建一次，钉住协议（字段顺序、键名、空数组形态）。
 func TestIPFeedDigest_matchesCloudCanonicalBytes(t *testing.T) {

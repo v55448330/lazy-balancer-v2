@@ -63,6 +63,7 @@ func TestDeploymentDocs_documentLazySoftCloudEnvironment(t *testing.T) {
 	}{
 		{name: "LAZYSOFT_CLOUD_URL", mustMention: []string{"https://cloud.lazysoft.io", "https"}},
 		{name: "LAZYSOFT_PUBLIC_KEY", mustMention: []string{"Ed25519", "内置官方公钥", "覆盖"}},
+		{name: "LAZYSOFT_RELEASE_PUBLIC_KEY", mustMention: []string{"Ed25519", "内置", "专用", "发布清单", "覆盖"}},
 	} {
 		row := deploymentDocEnvRow(t, variable.name)
 		if row == "" {

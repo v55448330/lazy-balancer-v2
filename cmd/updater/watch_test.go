@@ -254,7 +254,7 @@ func seedJob(t *testing.T, root, id, stage, state string) string {
 
 // ---- CLI：watch 子命令 ----
 
-// Given 守护容器启动，但没有配公钥（LAZYSOFT_PUBLIC_KEY 为空）。
+// Given 守护容器启动，但没有配公钥（信任根为空；入口在没配 LAZYSOFT_RELEASE_PUBLIC_KEY 时会补内置专用公钥）。
 // When 运行 watch。
 // Then 立即以签名错误退出（退出码 1），不进入循环——没有信任根的守护容器不能接手任何 job。
 func TestRun_watchRequiresTrustRoot(t *testing.T) {
