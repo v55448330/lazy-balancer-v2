@@ -175,14 +175,14 @@ const { t } = useI18n()
 .lib-name-text { min-width: 0; }
 .lib-name-main { font-weight: 600; color: var(--el-text-color-primary); }
 /* 次行（更新地址 / 说明）恒单行：超宽省略并在 title 里给全文，行高不随地址长短变化。 */
-.lib-name-sub { color: var(--text-secondary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lib-version { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 12px; white-space: nowrap; }
+.lib-name-sub { color: var(--text-secondary); font-size: var(--fs-note); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-version { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: var(--fs-note); white-space: nowrap; }
 /* 表头恒单行：英文「Auto-update」「Count / Size」不得折成两行把表头撑高。 */
 :deep(.el-table__header .cell) { white-space: nowrap; }
 .lib-count { font-variant-numeric: tabular-nums; }
 /* 日志区高度五个库同一档（原先 CRS / IP 地理库比其余三个高出一截）。 */
 .update-log-container { min-height: 200px; max-height: 240px; overflow: auto; background: var(--surface-code-soft); padding: 12px; }
-.update-log-content { margin: 0; color: var(--border); font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
+.update-log-content { margin: 0; color: var(--border); font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace; font-size: var(--fs-note); line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
 .rule-lib-update-dialog__footer { display: flex; align-items: center; }
 .rule-lib-update-dialog__storage { margin-right: auto; }
 .rule-lib-update-dialog__footer .el-button + .el-button { margin-left: 8px; }

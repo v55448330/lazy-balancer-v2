@@ -45,7 +45,7 @@ defineProps<{
   display: inline-flex;
   align-items: center;
   color: var(--primary);
-  font-size: 20px;
+  font-size: var(--icon-md);
   line-height: 26px;
   flex: none;
 }

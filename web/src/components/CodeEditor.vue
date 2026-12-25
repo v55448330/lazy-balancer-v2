@@ -72,7 +72,7 @@ const onScroll = (e: Event) => {
   padding: 16px;
   border: none;
   font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.6;
   letter-spacing: normal;
   tab-size: 4;

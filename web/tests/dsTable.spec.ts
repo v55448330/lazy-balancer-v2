@@ -279,9 +279,9 @@ test('DS-TB-7：分页单源（el-pagination 只在 TablePager；layout/page-siz
   assert.equal(noteBesidePager('<div class="row">\n  <FormNote :text="count" />\n  <TablePager :total="1" small />\n</div>'), true)
   assert.equal(noteBesidePager('<div class="row">\n  <LogStorageBar log-key="audit" />\n  <TablePager :total="1" />\n</div>'), true, '日志统计条直接放在分页器旁必须判红')
   assert.equal(noteBesidePager('<TablePager :total="1">\n  <template #notes>\n    <FormNote :text="count" />\n  </template>\n</TablePager>'), false)
-  // 日志统计与分页共用同一行高/字号；统计条不再自行降到 12px。
-  assert.match(pagerCss, /\.ds-table__pager-notes \{[^}]*font-size: 13px;/, '分页说明位与分页器统一 13px')
-  assert.match(pagerCss, /\.ds-table__pager \.el-pagination \{ font-size: 13px; \}/, '分页器本身也必须显式使用 13px，不能依赖 EP 默认值')
+  // 日志统计与分页共用同一行高/字号；统计条不再自行降到 12px（字号取正文令牌，§27.58 DS-TX-2）。
+  assert.match(pagerCss, /\.ds-table__pager-notes \{[^}]*font-size: var\(--fs-body\);/, '分页说明位与分页器统一为正文档')
+  assert.match(pagerCss, /\.ds-table__pager \.el-pagination \{ font-size: var\(--fs-body\); \}/, '分页器本身也必须显式使用正文档，不能依赖 EP 默认值')
   assert.match(pagerCss, /\.ds-table__pager \.ds-table__pager-notes \.log-storage-bar,\s*\.ds-table__pager \.ds-table__pager-notes \.el-text \{ font-size: inherit; \}/, '统计与说明必须覆盖 scoped 样式的后置优先级')
   for (const file of ['src/views/AuditLog.vue', 'src/views/security/SecurityEvents.vue']) {
     assert.doesNotMatch(code(file), /<LogStorageBar[^>]*margin-right:\s*auto/, `${file} 不得再用外边距拼接统计与分页`)

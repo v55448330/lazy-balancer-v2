@@ -76,7 +76,7 @@ withDefaults(defineProps<{
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: var(--icon-ms);
   flex: none;
 }
 .sc-icon.is-blue { background: var(--primary-bg); color: var(--primary); }
@@ -90,7 +90,7 @@ withDefaults(defineProps<{
 .stat-card.is-split .sc-line { flex-wrap: wrap; justify-content: space-between; }
 /* 三层字号/字重（DS-SC-1）：数值 20/600 + 等宽数字；单位 13/600。 */
 .sc-value {
-  font-size: 20px;
+  font-size: var(--fs-stat);
   font-weight: 600;
   line-height: 1.2;
   color: var(--text-primary);
@@ -103,12 +103,12 @@ withDefaults(defineProps<{
 .sc-value.is-red { color: var(--el-color-danger-dark-2); }
 .sc-value.is-cyan { color: var(--cyan); }
 .sc-value.is-amber { color: var(--el-color-warning-dark-2); }
-.sc-unit { font-size: 13px; font-weight: 600; margin-left: 2px; }
+.sc-unit { font-size: var(--fs-body); font-weight: 600; margin-left: 2px; }
 /* 附值（如 / 总量、百分比）：12 号弱化，不参与三层主层级。 */
-:deep(.sc-total) { font-size: 12px; font-weight: 400; color: var(--text-muted); margin-left: 4px; }
+:deep(.sc-total) { font-size: var(--fs-note); font-weight: 400; color: var(--text-muted); margin-left: 4px; }
 /* 指标名 12/400 灰字（从属于数值）；辅助说明 12 muted。 */
 .sc-label {
-  font-size: 12px;
+  font-size: var(--fs-note);
   font-weight: 400;
   line-height: 1.35;
   color: var(--text-muted);
@@ -120,5 +120,5 @@ withDefaults(defineProps<{
    实测 0 间距「文字与进度条贴在一起」）。进度条与下一项之间的间隔由消费方栅格
    （.resource-grid gap 24）承担，组件不再叠加外边距。 */
 .stat-card.is-split :deep(.el-progress) { margin-top: 8px; }
-.sc-hint { font-size: 12px; line-height: 1.35; color: var(--text-muted); margin-top: 2px; }
+.sc-hint { font-size: var(--fs-note); line-height: 1.35; color: var(--text-muted); margin-top: 2px; }
 </style>

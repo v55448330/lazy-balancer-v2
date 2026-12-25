@@ -83,8 +83,8 @@
   --fs-note: 12px;     /* 说明文字、次级信息 */
   --fs-body: 13px;     /* 表格、表单、密集正文（面板默认） */
   --fs-base: 14px;     /* body 基线、卡头标题 */
-  --fs-heading: 16px;  /* 弹框标题、段落标题 */
-  --fs-page: 18px;     /* 页头标题 */
+  --fs-heading: 16px;  /* 段落标题（正文内小节） */
+  --fs-page: 18px;     /* 页头标题、弹框标题（§27.58 DS-TX） */
   --fs-stat: 20px;     /* 统计数值 */
   --fs-display: 24px;  /* 空态/单页大数字 */
 
@@ -148,7 +148,9 @@
   --chart-h-lg: 480px;
 
   /* ── 图标 / 焦点 / 动效 / 提示（DS-IC、DS-ST、DS-NT） ─────────── */
+  --icon-xs: 14px;     /* 辅助小图标（字段帮助问号） */
   --icon-sm: 16px;
+  --icon-ms: 18px;     /* 统计卡图标 */
   --icon-md: 20px;
   --icon-lg: 24px;
   --icon-btn: 28px;
@@ -293,7 +295,11 @@ body {
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--bg-secondary);
   color: var(--text-regular);
-  line-height: 1.5;
+  /* 正文默认（§27.58 DS-TX-1，2026-12-26 用户裁定）：面板里没写字号的文字一律按正文档，
+     不再回落到浏览器默认 16px；各类别的默认生效处见 DESIGN_SPEC §27.58。 */
+  font-size: var(--fs-body);
+  font-weight: 400;
+  line-height: var(--lh-base);
 }
 
 /* Scrollbar */
@@ -356,7 +362,7 @@ body {
 
 .text-secondary {
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--fs-body);
 }
 
 /* ===== 表单描述标准样式（全项目统一，禁止组件内重复定义或新写） =====
@@ -430,7 +436,7 @@ body {
 :is(.dlg-form, .page-form) .el-form-item { margin-bottom: var(--form-row-gap); padding: 0; }
 :is(.dlg-form, .page-form) .el-form-item:last-child { margin-bottom: 0; }
 :is(.dlg-form, .page-form) .el-form-item .el-form-item__label {
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.25;          /* 折行标签行高收紧，纵向节奏不被打散 */
   padding-right: var(--form-label-pad);
   /* 文字左对齐（§27.35，2026-11-30 用户裁定）：标签左缘 = 分区标题 / 说明块的左缘，
@@ -531,7 +537,7 @@ body {
   /* 最少 3 个字符宽：同行控件多时不被挤成一条竖排（1 字/行的观感事故）。 */
   min-width: 3em;
   margin-left: var(--form-note-gap);
-  font-size: 12px;
+  font-size: var(--fs-note);
   line-height: 1.35;
   color: var(--text-muted, #6b7280);
   white-space: normal;
@@ -579,7 +585,7 @@ body {
    * ACME 卡因此变成「每项一条虚线」，用户实测指为把配置项和它的描述割开。 */
   margin: 4px 0 0;
   padding-top: 0;
-  font-size: 12px;
+  font-size: var(--fs-note);
   line-height: 1.35;
   color: var(--text-muted, #6b7280);
 }
@@ -602,7 +608,7 @@ body {
   display: block;
   flex: 0 0 100%;
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--fs-note);
   line-height: 1.35;
   color: var(--text-muted, #6b7280);
   overflow-wrap: anywhere;
@@ -714,7 +720,7 @@ body {
   border-radius: 0;
   background: var(--el-fill-color-blank);
   color: var(--el-text-color-regular);
-  font-size: 12.5px;
+  font-size: var(--fs-note);
   padding: 4px 16px;
   cursor: pointer;
   transition: all .15s ease;
@@ -888,9 +894,9 @@ body {
 
 /* 分页唯一容器：右对齐、上距 16（TablePager.vue 是唯一实现）。 */
 .ds-table__pager { display: flex; justify-content: flex-end; flex-wrap: nowrap; margin-top: var(--sp-16); }
-.ds-table__pager .el-pagination { font-size: 13px; }
+.ds-table__pager .el-pagination { font-size: var(--fs-body); }
 /* 分页行说明位（DS-TB-7）：只经 TablePager 的 #notes 插槽；说明只在位内换行，分页器恒在行尾。 */
-.ds-table__pager-notes { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; line-height: 1.5; }
+.ds-table__pager-notes { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-body); line-height: 1.5; }
 /* 日志统计/缓存说明与分页器同一字号和中线；统计内部仍负责长文省略。 */
 .ds-table__pager .ds-table__pager-notes .log-storage-bar,
 .ds-table__pager .ds-table__pager-notes .el-text { font-size: inherit; }
@@ -907,16 +913,16 @@ body > .el-popper[role='tooltip'] { max-width: var(--tooltip-max-w); }
    与各页 bare el-alert 共用。两行形态（主行+meta 次行）meta 贴合主行。 */
 .error-banner.el-alert { padding-top: 12px; padding-bottom: 12px; }
 .error-banner .el-alert__title { line-height: 1.5; }
-.error-banner .error-banner-meta { display: block; font-size: 12px; margin-top: 0; line-height: 1.5; }
+.error-banner .error-banner-meta { display: block; font-size: var(--fs-note); margin-top: 0; line-height: 1.5; }
 
 /* 轮询错误横幅行内件：Rules/CertJobs/ClusterSettings/AppLayout
    四处模板共用；容器间距声明统一收敛到下方 .polling-error-alert（此前 7 处
    页面引用该类却全仓无定义，间距靠各自 mb-5/本地 scoped 分叉）。 */
 .polling-error-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
-.polling-error-meta { font-size: 12px; }
+.polling-error-meta { font-size: var(--fs-note); }
 .polling-error-alert { margin-bottom: 16px; }
 /* 图表陈旧提示（Dashboard/TaskMonitor 共用）：失败时保留上次曲线并显式标注。 */
-.chart-stale-hint { margin-bottom: 6px; font-size: 12px; color: var(--el-color-warning); }
+.chart-stale-hint { margin-bottom: 6px; font-size: var(--fs-note); color: var(--el-color-warning); }
 
 /* ===== 图表卡契约（DESIGN_SPEC §27 DS-CH-4/9/12） =====
  * SectionCard.chart-card > .chart-body--{sm|md|lg}：容器高度只有三档令牌，
@@ -985,9 +991,9 @@ body .el-radio-button .el-radio-button__inner {
 
 /* 信息说明横幅统一模式（2026-09-25 用户裁定）：全站信息说明框同形——虚线边框
    浅灰底、12px 600 主文字、无图标 */
-.info-note-bar { box-sizing: border-box; margin: 8px 0 12px; padding: 8px 12px; background: var(--surface-note); border: 1px dashed var(--border); font-size: 12px; line-height: 1.55; }
+.info-note-bar { box-sizing: border-box; margin: 8px 0 12px; padding: 8px 12px; background: var(--surface-note); border: 1px dashed var(--border); font-size: var(--fs-note); line-height: 1.55; }
 .info-note-bar:has(.info-note-dismiss) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.info-note-bar .info-note-dismiss { flex: none; border: 1px solid var(--border-strong); background: var(--surface-card); color: var(--primary); font-size: 12px; cursor: pointer; padding: 2px 12px; }
+.info-note-bar .info-note-dismiss { flex: none; border: 1px solid var(--border-strong); background: var(--surface-card); color: var(--primary); font-size: var(--fs-note); cursor: pointer; padding: 2px 12px; }
 .info-note-bar .info-note-dismiss:hover { border-color: var(--primary); background: var(--primary-bg); }
 .info-note-bar:first-child { margin-top: 0; }
 .info-note-desc { font-weight: 600; color: var(--text-regular); line-height: 1.55; }
@@ -1053,7 +1059,7 @@ body .el-radio-button .el-radio-button__inner {
 .el-input-number.el-input-number:not(.el-input-number--large) .el-input__wrapper { height: 28px; box-sizing: border-box; padding-right: 32px; }
 .el-input-number.el-input-number:not(.el-input-number--large) .el-input__inner {
   text-align: left;
-  font-size: 13px;
+  font-size: var(--fs-body);
   height: 26px;
   line-height: 26px;
 }
@@ -1064,7 +1070,7 @@ body .el-radio-button .el-radio-button__inner {
   width: 32px;
   height: 13px;
   line-height: 13px;
-  font-size: 12px;
+  font-size: var(--fs-note);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1116,14 +1122,14 @@ body .el-radio-button .el-radio-button__inner {
 }
 .el-select.el-select:not(.el-select--large) .el-select__selected-item,
 .el-select.el-select:not(.el-select--large) .el-select__placeholder {
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 26px;
 }
 /* 普通文本输入框与数字/下拉同高（用户裁定：表格行内输入框高度一致）——
  * 非 large 输入 wrapper 28px border-box，inner 26px/13px。数字框内部输入
  * 由上方 el-input-number 规则同口径覆盖，不冲突。 */
 .el-input.el-input:not(.el-input--large) .el-input__wrapper { height: 28px; box-sizing: border-box; }
-.el-input.el-input:not(.el-input--large) .el-input__inner { height: 26px; line-height: 26px; font-size: 13px; }
+.el-input.el-input:not(.el-input--large) .el-input__inner { height: 26px; line-height: 26px; font-size: var(--fs-body); }
 /* 日期/时间选择器外层也钉 28：EP 给 .el-date-editor.el-input 钉 height: --el-input-height(32)，
  * 内壳被上面的规则压到 28 后外层仍是 32 → 挨着 28 的下拉时整体高 2px、错位（用户实测
  * 规则库弹框“时间选择框和日期选择框没对齐”的根因）。 */
@@ -1237,7 +1243,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 .el-message-box__title,
 .el-drawer__title {
   color: var(--el-text-color-primary, #1f2937);
-  font-size: 16px;
+  font-size: var(--fs-heading);
   font-weight: 600;
 }
 
@@ -1501,7 +1507,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   padding-bottom: 8px;
   color: var(--el-text-color-primary, #1f2937);
   border-bottom: 1px solid var(--el-border-color-lighter, #edf0f4);
-  font-size: 13px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
@@ -1510,7 +1516,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: var(--fs-micro);
   font-weight: 700;
   color: var(--text-on-accent);
   background: linear-gradient(135deg, var(--primary) 0%, var(--el-color-primary-dark-2) 100%);

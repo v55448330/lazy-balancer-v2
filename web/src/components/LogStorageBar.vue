@@ -196,7 +196,7 @@ const tooltipContent = computed(() => {
    (用户实证:事件日志页点第 5 页后分页器溢出卡片右缘 ~30-195px)。
    全部五处父级(事件日志/操作日志/规则日志弹窗/规则集更新弹窗/证书任务弹窗)
    共用同一 flex+margin-right:auto 模式,组件级一处修复全覆盖。 */
-.log-storage-bar { font-size: 12px; color: var(--text-secondary); min-width: 0; }
+.log-storage-bar { font-size: var(--fs-note); color: var(--text-secondary); min-width: 0; }
 .bar-body { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
 .name { white-space: nowrap; }
 .sizes { white-space: nowrap; color: var(--text-regular); }

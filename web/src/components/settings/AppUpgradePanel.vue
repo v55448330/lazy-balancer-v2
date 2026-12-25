@@ -196,6 +196,4 @@ onUnmounted(() => polling.stop())
 .upgrade-summary { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px 0; }
 .upgrade-current { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .upgrade-state { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
-/* 标签后的文字是正文：字号与字重显式取令牌，不靠继承（裸 span 会继承浏览器默认 16px）。 */
-.upgrade-state-text { font-size: var(--fs-body); font-weight: 400; color: var(--text-regular); }
 </style>

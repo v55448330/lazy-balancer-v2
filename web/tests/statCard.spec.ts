@@ -16,14 +16,14 @@ test('R-1 判别自检：数值与说明同字号必须判红', () => {
   assert.equal(sameSize(code(CARD)), false)
 })
 
-test('DS-SC-1 三层字号：数值 20/600 等宽数字、单位 13/600、指标名 12/400 灰字、辅助 12', () => {
+test('DS-SC-1 三层字号：数值 20/600 等宽数字、单位 13/600、指标名 12/400 灰字、辅助 12（字号取 §27.58 类别令牌）', () => {
   const s = code(CARD)
-  assert.match(s, /\.sc-value \{[^}]*font-size: 20px;[^}]*font-weight: 600;[^}]*font-variant-numeric: tabular-nums/s)
-  assert.match(s, /\.sc-unit \{[^}]*font-size: 13px;[^}]*font-weight: 600/s)
+  assert.match(s, /\.sc-value \{[^}]*font-size: var\(--fs-stat\);[^}]*font-weight: 600;[^}]*font-variant-numeric: tabular-nums/s)
+  assert.match(s, /\.sc-unit \{[^}]*font-size: var\(--fs-body\);[^}]*font-weight: 600/s)
   // 2026-11-30 用户裁定「描述文字不应和数字一样大，喧宾夺主」：指标名从 13/500 深色
   // 降为 12/400 灰字——汉字占满字高，13px 深色指标名与 20px 数字视觉上同大。
-  assert.match(s, /\.sc-label \{[^}]*font-size: 12px;[^}]*font-weight: 400;[^}]*color: var\(--text-muted\)/s)
-  assert.match(s, /\.sc-hint \{[^}]*font-size: 12px/s)
+  assert.match(s, /\.sc-label \{[^}]*font-size: var\(--fs-note\);[^}]*font-weight: 400;[^}]*color: var\(--text-muted\)/s)
+  assert.match(s, /\.sc-hint \{[^}]*font-size: var\(--fs-note\)/s)
   assert.match(s, /border-radius: 0/, 'KPI 卡直角')
 })
 

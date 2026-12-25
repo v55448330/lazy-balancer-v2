@@ -35,13 +35,13 @@ const iconClass = computed(() => [props.tone ? `dh-icon--${props.tone}` : '', pr
   width: 38px; height: 38px; border-radius: 0;
   display: flex; align-items: center; justify-content: center;
   background: var(--el-color-primary-light-8); color: var(--el-color-primary-dark-2); border: 1px solid var(--el-color-primary-light-7);
-  font-size: 18px; flex-shrink: 0;
+  flex-shrink: 0;
 }
 .dh-icon--success { background: var(--el-color-success-light-8); color: var(--el-color-success-dark-2); border: 1px solid var(--el-color-success-light-7); }
 .dh-icon--warning { background: var(--el-color-warning-light-8); color: var(--el-color-warning-dark-2); border: 1px solid var(--el-color-warning-light-7); }
 .dh-icon--danger { background: var(--el-color-danger-light-8); color: var(--el-color-danger-dark-2); border: 1px solid var(--el-color-danger-light-7); }
 .dh-copy { min-width: 0; }
 /* 弹框标题标准（§26 修订版，2026-11-26）：标题 18/600、副标题 13 muted，间距 4。 */
-.dh-title { font-size: 18px; font-weight: 600; color: var(--el-text-color-primary); line-height: 1.3; }
-.dh-sub { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+.dh-title { font-size: var(--fs-page); font-weight: 600; color: var(--el-text-color-primary); line-height: 1.3; }
+.dh-sub { font-size: var(--fs-body); color: var(--text-muted); margin-top: 4px; }
 </style>

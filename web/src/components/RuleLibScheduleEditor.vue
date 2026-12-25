@@ -104,8 +104,8 @@ const emitSave = () => {
   background: var(--surface-head);
 }
 .schedule-editor__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.schedule-editor__title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
-.schedule-editor__hint { font-size: 12px; color: var(--text-secondary); }
+.schedule-editor__title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); }
+.schedule-editor__hint { font-size: var(--fs-note); color: var(--text-secondary); }
 /* 控件行两输入框严格同高（2026-11-22 用户裁定：「不接受一行两个输入框一高一低」）：
  * 统一 32px——多选框单行标签的**自然高度**就是 32（不压扁、不裁标签），
  * 时间框把全局 28px 输入壳覆写回 32 填满 .el-date-editor 外层（此前 28 顶对齐
@@ -121,6 +121,6 @@ const emitSave = () => {
 .schedule-editor .schedule-editor__controls :deep(.el-select__wrapper) { height: 28px; min-height: 28px; }
 .schedule-editor__controls :deep(.el-select__selection) { flex-wrap: nowrap; overflow: hidden; }
 .schedule-editor .schedule-editor__controls :deep(.el-input__wrapper) { height: 28px; box-sizing: border-box; }
-.schedule-editor__tip { margin-top: 8px; font-size: 12px; color: var(--text-secondary); line-height: 1.6; }
+.schedule-editor__tip { margin-top: 8px; font-size: var(--fs-note); color: var(--text-secondary); line-height: 1.6; }
 .schedule-editor__tip--error { color: var(--el-color-danger); }
 </style>

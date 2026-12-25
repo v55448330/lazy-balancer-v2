@@ -26,7 +26,7 @@ const { highlighted } = useDebouncedHighlight(() => props.content, () => props.l
   padding: 16px;
   background: var(--surface-code-soft);
   font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.6;
   overflow: auto;
   max-height: 70vh;

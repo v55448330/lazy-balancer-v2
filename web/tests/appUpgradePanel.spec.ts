@@ -62,7 +62,7 @@ test('AppUpgradePanel keeps real stages and visibility polling, with no stored r
   assert.match(summary, /<span v-if="upgradeStateText" class="upgrade-state-text">\{\{ upgradeStateText \}\}<\/span>/)
   assert.match(panel, /appUpgrade\.targetVersion/)
   assert.match(panel, /\.filter\(Boolean\)\.join\(' · '\)/, '目标版本与时间以「·」分隔')
-  assert.match(panel, /\.upgrade-state-text \{[^}]*font-size: var\(--fs-body\);[^}]*font-weight: 400;/, '状态行文字用正文令牌与常规字重')
+  assert.doesNotMatch(panel, /\.upgrade-state-text \{[^}]*font-size/, '状态行文字不自写字号——正文默认由应用根与表单值列给出（DS-TX-1/2）')
   assert.doesNotMatch(summary, /<span v-if="upgradeTargetVersion">|<span v-if="upgradeStateTime">/, '目标版本与时间不再各占一个未设字号的 span')
   assert.match(panel, /const hasUpgradeActivity = computed\(\(\) => status\.value\.state !== 'idle' \|\| Boolean\(status\.value\.target_version\) \|\| Boolean\(status\.value\.error_key\)\)/)
   assert.match(panel, /const upgradeActivityVisible = computed\(\(\) => hasUpgradeActivity\.value\)/)

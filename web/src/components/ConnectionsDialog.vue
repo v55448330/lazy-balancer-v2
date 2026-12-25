@@ -371,23 +371,23 @@ defineExpose({ refreshNow })
 .conn-stat.is-closing { border-left-color: var(--el-color-warning); }
 .conn-stat.is-closed { border-left-color: var(--el-color-info); }
 .conn-stat.is-waf { border-left-color: var(--el-color-danger); }
-.conn-stat-num { font-size: 24px; font-weight: 700; color: var(--el-color-primary); line-height: 1; font-variant-numeric: tabular-nums; }
+.conn-stat-num { font-size: var(--fs-display); font-weight: 700; color: var(--el-color-primary); line-height: 1; font-variant-numeric: tabular-nums; }
 .conn-stat.is-closing .conn-stat-num { color: var(--el-color-warning); }
 .conn-stat.is-closed .conn-stat-num { color: var(--text-secondary); }
 .conn-stat.is-waf .conn-stat-num { color: var(--el-color-danger); }
-.conn-stat-label { font-size: 12px; color: var(--text-regular); }
+.conn-stat-label { font-size: var(--fs-note); color: var(--text-regular); }
 
 /* 工具行：筛选（左）/ 域名聚合+刷新+更新时间（右），单行 space-between */
 .conn-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .conn-filter { flex-shrink: 0; }
 .conn-toolbar-right { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; overflow: hidden; }
-.conn-toolbar-label { font-size: 12px; color: var(--text-secondary); }
-.conn-toolbar-updated { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.conn-toolbar-label { font-size: var(--fs-note); color: var(--text-secondary); }
+.conn-toolbar-updated { font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .conn-toolbar-divider { width: 1px; height: 14px; background: var(--el-border-color); }
 .conn-refresh-btn { padding: 0 4px; }
 
 .conn-domain-chip {
-  font-size: 11px; color: var(--text-regular); background: var(--el-fill-color-lighter);
+  font-size: var(--fs-caption); color: var(--text-regular); background: var(--el-fill-color-lighter);
   border: 1px solid var(--el-border-color-lighter); border-radius: 0; padding: 2px 8px;
   font-variant-numeric: tabular-nums; white-space: nowrap;
   max-width: 160px; overflow: hidden; text-overflow: ellipsis;
@@ -401,13 +401,13 @@ defineExpose({ refreshNow })
 }
 .conn-domain-arrow:disabled { color: var(--el-border-color); cursor: not-allowed; }
 .conn-domain-arrow:not(:disabled):hover { color: var(--el-color-primary); border-color: var(--el-color-primary); }
-.conn-domain-pageinfo { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; margin-left: 2px; }
+.conn-domain-pageinfo { font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; margin-left: 2px; }
 .conn-domain-chip b { color: var(--el-color-primary); font-weight: 600; margin-left: 2px; }
 
 .conn-filter { display: flex; gap: 0; }
 .conn-filter-btn {
   border: 1px solid var(--el-border-color); border-left-width: 0; border-radius: 0;
-  background: transparent; color: var(--text-regular); font-size: 12px;
+  background: transparent; color: var(--text-regular); font-size: var(--fs-note);
   padding: 4px 16px; cursor: pointer; line-height: 1.4;
 }
 .conn-filter-btn:first-child { border-left-width: 1px; }
@@ -416,11 +416,11 @@ defineExpose({ refreshNow })
 .conn-table { width: 100%; }
 .conn-table :deep(.cell) { white-space: nowrap; }
 .conn-host { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.conn-mono { font-family: var(--el-font-family-mono, monospace); font-size: 12px; }
-.conn-country { margin-left: 6px; font-size: 11px; color: var(--text-secondary); }
+.conn-mono { font-family: var(--el-font-family-mono, monospace); font-size: var(--fs-note); }
+.conn-country { margin-left: 6px; font-size: var(--fs-caption); color: var(--text-secondary); }
 .conn-ip { white-space: nowrap; }
-.conn-ua { font-size: 11px; color: var(--text-secondary); }
-.conn-cat-badge { font-size: 11px; padding: 1px 8px; border: 1px solid var(--el-border-color); white-space: nowrap; }
+.conn-ua { font-size: var(--fs-caption); color: var(--text-secondary); }
+.conn-cat-badge { font-size: var(--fs-caption); padding: 1px 8px; border: 1px solid var(--el-border-color); white-space: nowrap; }
 .conn-cat-badge.is-active { color: var(--el-color-primary); border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
 .conn-cat-badge.is-closing { color: var(--el-color-warning); border-color: var(--el-color-warning); background: var(--el-color-warning-light-9); }
 .conn-cat-badge.is-closed { color: var(--text-secondary); border-color: var(--el-border-color); background: var(--el-fill-color-light); }

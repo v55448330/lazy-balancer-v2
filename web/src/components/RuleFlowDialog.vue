@@ -987,10 +987,10 @@ const retryCertInfo = (): void => {
 .tl-row.is-off .tl-title,
 .tl-row.is-off .tl-sub { color: var(--text-muted); }
 .tl-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.tl-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.tl-title { font-size: var(--fs-base); font-weight: 600; color: var(--text-primary); }
 .tl-chip {
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--el-color-primary-dark-2);
   padding: 1px 8px;
   white-space: nowrap;
@@ -1001,7 +1001,7 @@ const retryCertInfo = (): void => {
   color: var(--el-color-success);
   font-variant-numeric: tabular-nums;
 }
-.tl-sub { font-size: 12px; color: var(--text-secondary); }
+.tl-sub { font-size: var(--fs-note); color: var(--text-secondary); }
 
 /* 卡片+面板同列容器：面板展开时整行撑高，轨道连接线随之连续（用户报告：面板
    在行间时连接线断开——面板必须是行内成员才能让 flex 轨道线贯穿） */
@@ -1012,7 +1012,7 @@ const retryCertInfo = (): void => {
 /* ── 信息区：定义列表双列栅格 + 字级层次 ── */
 .flow-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .flow-panel-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-.flow-panel-stats { font-size: 12px; color: var(--el-color-primary-dark-2); margin-bottom: 8px; }
+.flow-panel-stats { font-size: var(--fs-note); color: var(--el-color-primary-dark-2); margin-bottom: 8px; }
 .flow-kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-8) var(--sp-24); }
 .flow-kv { display: flex; align-items: baseline; gap: var(--sp-12); font-size: var(--fs-body); line-height: 1.8; min-width: 0; }
 .flow-kv--wide { grid-column: 1 / -1; }
@@ -1032,15 +1032,15 @@ const retryCertInfo = (): void => {
 .flow-policy-order { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .flow-policy-name { color: var(--text-primary); }
 .flow-detail-toggle { margin-left: auto; }
-.flow-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: 13px; line-height: 1.8; }
+.flow-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: var(--fs-body); line-height: 1.8; }
 .flow-row-label { color: var(--text-secondary); flex-shrink: 0; }
 .flow-row-detail { color: var(--text-primary); text-align: right; overflow: hidden; text-overflow: ellipsis; }
-.flow-stage-empty { font-size: 13px; color: var(--text-muted); padding: 8px 0; }
+.flow-stage-empty { font-size: var(--fs-body); color: var(--text-muted); padding: 8px 0; }
 .flow-upstream-table { width: 100%; }
-.flow-upstream-addr { font-family: monospace; font-size: 12px; color: var(--text-primary); }
+.flow-upstream-addr { font-family: monospace; font-size: var(--fs-note); color: var(--text-primary); }
 
 /* ── 上游面板「路由分发」分组：「match(类型) → 启用上游列表(健康 tag)」行 ── */
-.flow-route-row { display: flex; align-items: baseline; gap: 8px; font-size: 12px; line-height: 1.9; }
+.flow-route-row { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-note); line-height: 1.9; }
 .flow-route-match { font-family: monospace; color: var(--text-primary); flex-shrink: 0; }
 .flow-route-type { font-style: normal; font-family: inherit; color: var(--text-muted); margin-left: 4px; }
 .flow-route-arrow { color: var(--text-muted); flex-shrink: 0; }
@@ -1052,15 +1052,15 @@ const retryCertInfo = (): void => {
 
 /* ── 二级明细区（max-height 滚动） ── */
 .flow-policy-details { max-height: 260px; overflow-y: auto; margin-top: 6px; border-top: 1px dashed var(--border); padding-top: 8px; }
-.flow-detail-block-title { font-size: 12px; font-weight: 600; color: var(--text-regular); margin: 8px 0 4px; }
+.flow-detail-block-title { font-size: var(--fs-note); font-weight: 600; color: var(--text-regular); margin: 8px 0 4px; }
 .flow-detail-block-title:first-child { margin-top: 0; }
-.flow-detail-entry { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px; line-height: 1.8; }
+.flow-detail-entry { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: var(--fs-note); line-height: 1.8; }
 .flow-detail-entry.is-disabled { opacity: 0.45; }
 .flow-detail-value { color: var(--text-primary); font-family: monospace; }
-.flow-detail-score { margin-left: 6px; font-family: inherit; font-size: 11px; color: var(--text-muted); }
+.flow-detail-score { margin-left: 6px; font-family: inherit; font-size: var(--fs-caption); color: var(--text-muted); }
 .flow-detail-meta { color: var(--text-muted); text-align: right; }
 .flow-detail-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.flow-detail-line { font-size: 12px; color: var(--text-secondary); line-height: 1.8; }
+.flow-detail-line { font-size: var(--fs-note); color: var(--text-secondary); line-height: 1.8; }
 
 /* 动效无障碍：系统「减少动态效果」下取消装饰性动画——竖向连接线的 0.7s
    循环流动与卡片错峰进场（弹框常驻直到关闭，循环动效对前庭敏感用户不友好）。

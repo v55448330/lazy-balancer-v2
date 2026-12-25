@@ -202,7 +202,7 @@ const confirmRecoverySaved = async (): Promise<void> => {
 .mfa-code-input {
   width: 240px;
   text-align: center;
-  font-size: 18px;
+  font-size: var(--fs-page);
   letter-spacing: 6px;
 }
 .mfa-recovery-column {
@@ -218,7 +218,7 @@ const confirmRecoverySaved = async (): Promise<void> => {
 }
 .mfa-recovery-code {
   font-family: monospace;
-  font-size: 14px;
+  font-size: var(--fs-base);
   background: var(--el-fill-color-light);
   padding: 6px 12px;
   text-align: center;

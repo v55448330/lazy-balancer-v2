@@ -72,7 +72,7 @@ const forceBelow = computed(() => props.hintPosition === 'below' || props.width 
   align-items: center;
   min-height: 32px;
   padding-right: var(--form-label-pad, 12px);
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.25;
   text-align: left;
   color: var(--text-regular);
@@ -87,7 +87,8 @@ const forceBelow = computed(() => props.hintPosition === 'below' || props.width 
 /* 首行 32px 带：标签中心 = 带中心 = 任何高度首控件中心。 */
 .fr-line { display: flex; align-items: center; gap: 4px; min-height: 32px; flex-wrap: wrap; row-gap: 4px; }
 
-.fr-control { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* 值列文字是正文（§27.58 DS-TX-2）：字号、字重、颜色显式取令牌，不靠继承。 */
+.fr-control { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-body); font-weight: 400; color: var(--text-regular); }
 .fr-control.is-short { --fr-w: var(--form-control-w-short, 160px); }
 .fr-control.is-mid { --fr-w: var(--form-control-w-mid, 320px); }
 .fr-control.is-full { width: 100%; }
@@ -109,7 +110,7 @@ const forceBelow = computed(() => props.hintPosition === 'below' || props.width 
   flex: none;
   display: inline-flex;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--fs-note);
   line-height: 1;
   color: var(--text-muted);
 }

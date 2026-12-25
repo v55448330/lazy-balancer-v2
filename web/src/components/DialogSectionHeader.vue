@@ -29,6 +29,6 @@ withDefaults(defineProps<{
 .dsh-mark.is-success { background: var(--el-color-success, var(--el-color-success-dark-2)); }
 .dsh-mark.is-warning { background: var(--el-color-warning, var(--warning)); }
 .dsh-copy { min-width: 0; }
-.dsh-copy h3 { margin: 0; color: var(--el-text-color-primary, var(--text-primary)); font-size: 14px; font-weight: 600; line-height: 1.35; }
-.dsh-copy p { margin: 2px 0 0; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: 11px; line-height: 1.45; }
+.dsh-copy h3 { margin: 0; color: var(--el-text-color-primary, var(--text-primary)); font-size: var(--fs-base); font-weight: 600; line-height: 1.35; }
+.dsh-copy p { margin: 2px 0 0; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: var(--fs-caption); line-height: 1.45; }
 </style>

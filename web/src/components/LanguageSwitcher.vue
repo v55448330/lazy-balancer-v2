@@ -37,7 +37,7 @@ const onPick = (l: Locale) => {
   color: inherit;
   cursor: pointer;
   padding: 4px 6px;
-  font-size: 13px;
+  font-size: var(--fs-body);
 }
 .lang-switch:hover { opacity: 0.8; }
 </style>
