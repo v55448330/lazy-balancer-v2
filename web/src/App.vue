@@ -206,7 +206,7 @@ onMounted(async () => {
 }
 .app-loading__text {
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 @keyframes app-loading-spin {
   to { transform: rotate(360deg); }

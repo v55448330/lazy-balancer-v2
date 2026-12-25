@@ -1087,18 +1087,18 @@ onMounted(() => {
 .key-name-cell :deep(> span) { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .status-cell { display: inline-flex; align-items: center; gap: 6px; }
 .cell-tags { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.cell-time { color: var(--text-secondary); font-size: 13px; }
+.cell-time { color: var(--text-secondary); font-size: var(--fs-body); }
 /* 操作列版式走全局 .row-actions（DESIGN_SPEC §26-16）。 */
 /* API/MCP 接入卡（双协议同构：端点/鉴权/用途三行） */
 .access-card :deep(.el-card__body) { padding: 16px 16px; }
 .access-proto { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
-.access-proto-icon { color: var(--el-color-primary); font-size: 16px; }
+.access-proto-icon { color: var(--el-color-primary); font-size: var(--icon-sm); }
 .access-rows { display: flex; flex-direction: column; gap: 12px; }
 .access-row { display: flex; align-items: baseline; gap: 12px; }
-.access-row-label { flex: none; width: 64px; font-size: 12px; color: var(--text-secondary); }
-.access-row-value { font-size: 13px; word-break: break-all; }
+.access-row-label { flex: none; width: 64px; font-size: var(--fs-note); color: var(--text-secondary); }
+.access-row-value { font-size: var(--fs-body); word-break: break-all; }
 code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light); }
-.access-row-desc .access-row-value { color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.access-row-desc .access-row-value { color: var(--text-secondary); font-size: var(--fs-note); line-height: 1.6; }
 /* 停用提示占位槽：两卡常驻等高（提示出现/消失不改变卡片高度） */
 .access-note-slot { min-height: 46px; }
 .access-note-slot .info-note-bar { margin: 8px 0 0; }
@@ -1109,15 +1109,15 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 .perm-col { border: 1px solid var(--surface-hover); padding: 12px 16px; min-width: 0; }
 .perm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .perm-row + .perm-row { margin-top: 4px; }
-.perm-row-label { font-size: 13px; font-weight: 500; color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
+.perm-row-label { font-size: var(--fs-body); font-weight: 500; color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
 .perm-row :deep(.el-switch) { flex: none; }
 /* 上置标签：与控件间距 6（全局单源），此处只压缩字段间距（单列紧凑）。 */
 .key-create-form .el-form-item,
 .key-feature-form .el-form-item { margin-bottom: 12px; }
 .key-section { margin: 24px 0 8px; }
-.perm-col-title { font-size: 13px; font-weight: 600; color: var(--text-regular); margin-bottom: 8px; }
-.section-label { font-size: 14px; font-weight: 600; color: var(--text-regular); margin: 20px 0 12px; }
-.switch-hint { margin-left: 12px; font-size: 12px; color: var(--text-secondary); }
+.perm-col-title { font-size: var(--fs-body); font-weight: 600; color: var(--text-regular); margin-bottom: 8px; }
+.section-label { font-size: var(--fs-base); font-weight: 600; color: var(--text-regular); margin: 20px 0 12px; }
+.switch-hint { margin-left: 12px; font-size: var(--fs-note); color: var(--text-secondary); }
 
 .key-col { margin-bottom: 20px; }
 
@@ -1134,14 +1134,14 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 .key-actions :deep(.el-icon) { margin-right: 4px; }
 
 .mcp-agent-guide { margin-bottom: 20px; }
-.mcp-guide-text { color: var(--el-text-color-regular); font-size: 13px; line-height: 1.6; }
-.mcp-guide-pre, .mcp-schema-pre { background: var(--surface-head); border-radius: 0; padding: 12px; font-family: 'SF Mono', Menlo, monospace; font-size: 12px; line-height: 1.55; overflow-x: auto; white-space: pre; }
+.mcp-guide-text { color: var(--el-text-color-regular); font-size: var(--fs-body); line-height: 1.6; }
+.mcp-guide-pre, .mcp-schema-pre { background: var(--surface-head); border-radius: 0; padding: 12px; font-family: 'SF Mono', Menlo, monospace; font-size: var(--fs-note); line-height: 1.55; overflow-x: auto; white-space: pre; }
 .mcp-schema-pre { max-height: 320px; overflow-y: auto; }
 .mcp-config-json { margin-top: 12px; }
-.mcp-config-json :deep(textarea) { font-family: 'SF Mono', Menlo, monospace; font-size: 12px; }
+.mcp-config-json :deep(textarea) { font-family: 'SF Mono', Menlo, monospace; font-size: var(--fs-note); }
 .mcp-config-toolbar { display: flex; justify-content: flex-end; margin-top: 8px; }
 .mcp-tool-expand { padding: 4px 12px 12px; }
-.mcp-tool-usage { font-size: 13px; line-height: 1.6; margin-bottom: 8px; }
+.mcp-tool-usage { font-size: var(--fs-body); line-height: 1.6; margin-bottom: 8px; }
 .mcp-expand-label { font-weight: 600; }
 .mcp-table-scroll-hint { display: none; }
 .mcp-tools-table { min-height: 120px; overflow-x: auto; }
@@ -1152,7 +1152,7 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 
 .created-key-box { display: flex; align-items: center; gap: 12px; margin-top: 20px; }
 
-.created-key-text { flex: 1; min-width: 0; color: var(--text-primary); font-family: 'SF Mono', monospace; font-size: 12px; word-break: break-all; }
+.created-key-text { flex: 1; min-width: 0; color: var(--text-primary); font-family: 'SF Mono', monospace; font-size: var(--fs-note); word-break: break-all; }
 
 
 @media (max-width: 767px) {

@@ -675,7 +675,7 @@ onMounted(() => {
 
 <style scoped>
 .lb-fields { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
-.lb-field__label { font-size: 13px; color: var(--text-regular); margin-bottom: 6px; }
+.lb-field__label { font-size: var(--fs-body); color: var(--text-regular); margin-bottom: 6px; }
 .oidc-entry-inline { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
 .form-card { margin-bottom: 20px; }
@@ -695,8 +695,8 @@ onMounted(() => {
   background: var(--primary-bg);
 }
 
-.user-name { font-weight: 500; color: var(--text-primary); font-size: 14px; }
-.user-display { font-size: 12px; color: var(--text-muted); }
+.user-name { font-weight: 500; color: var(--text-primary); font-size: var(--fs-base); }
+.user-display { font-size: var(--fs-note); color: var(--text-muted); }
 
 
 /* 操作列横向一行（与 Rules.vue 同款 flex 布局；禁用项保持占位 + hover 原因） */

@@ -587,7 +587,7 @@ onUnmounted(() => {
 .lib-icon--crawler { background: var(--warning-bg); color: var(--el-color-warning-dark-2); }
 .lib-name-text { min-width: 0; }
 .lib-name-main { font-weight: 600; color: var(--el-text-color-primary); }
-.lib-name-sub { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
-.lib-version { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 12px; white-space: nowrap; }
+.lib-name-sub { color: var(--text-secondary); font-size: var(--fs-note); overflow-wrap: anywhere; }
+.lib-version { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: var(--fs-note); white-space: nowrap; }
 .lib-count { font-variant-numeric: tabular-nums; }
 </style>

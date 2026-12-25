@@ -1161,7 +1161,7 @@ onUnmounted(() => {
 }
 
 .rules-count {
-  font-size: 13px;
+  font-size: var(--fs-body);
   font-weight: 600;
   color: var(--el-color-primary);
   line-height: 1;
@@ -1189,7 +1189,7 @@ onUnmounted(() => {
 }
 
 .network-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--surface-hover); }
-.section-label { font-size: 13px; color: var(--text-secondary); margin-bottom: 12px; }
+.section-label { font-size: var(--fs-body); color: var(--text-secondary); margin-bottom: 12px; }
 .network-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .network-tag { background: var(--surface-hover); }
 
@@ -1224,7 +1224,7 @@ onUnmounted(() => {
   gap: 4px;
 }
 .status-code {
-  font-size: 10px;
+  font-size: var(--fs-micro);
   padding: 1px 4px;
   border-radius: 0;
   font-weight: 500;

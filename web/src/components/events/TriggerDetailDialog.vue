@@ -1022,14 +1022,14 @@ watch(() => props.modelValue, (v) => {
 <style scoped>
 /* ① 命中概览：共享面板承载布局，类型着色仅覆盖边框与底色 */
 .trg-hero-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.trg-hero-stage { font-weight: 700; font-size: 14px; }
+.trg-hero-stage { font-weight: 700; font-size: var(--fs-base); }
 .trg-hero-ip-row { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; min-width: 0; flex-wrap: wrap; }
 .trg-hero-ip { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; overflow-wrap: anywhere; }
 .trg-hero-policy { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.trg-hero-policy-name { font-weight: 600; font-size: 13px; }
-.trg-hero-hit { font-size: 13px; margin-top: 4px; color: var(--el-text-color-primary); }
-.trg-hero-time { font-size: 12px; margin-top: 4px; color: var(--el-text-color-secondary); }
-.trg-hero-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--el-text-color-secondary); flex-wrap: wrap; }
+.trg-hero-policy-name { font-weight: 600; font-size: var(--fs-body); }
+.trg-hero-hit { font-size: var(--fs-body); margin-top: 4px; color: var(--el-text-color-primary); }
+.trg-hero-time { font-size: var(--fs-note); margin-top: 4px; color: var(--el-text-color-secondary); }
+.trg-hero-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: var(--fs-note); color: var(--el-text-color-secondary); flex-wrap: wrap; }
 /* ① 来源卡与命中概览：类型着色（全类型同构，仅色相区分） */
 .trg-hero.trg-source--geo { border-color: var(--el-color-warning-light-7); background: var(--el-color-warning-light-9); }
 .trg-hero.trg-source--crawler { border-color: var(--el-color-info-light-7); background: var(--el-color-info-light-9); }
@@ -1042,20 +1042,20 @@ watch(() => props.modelValue, (v) => {
    触发 id 恒落某族，缺配色会让这两族退化成默认白底（与「全类型同构」不符）。 */
 .trg-hero.trg-source--human { border-color: var(--el-color-primary-light-7); background: var(--el-color-primary-light-9); }
 .trg-hero.trg-source--other { border-color: var(--el-color-info-light-7); background: var(--el-color-info-light-9); }
-.trg-source-geo { color: var(--el-text-color-secondary); font-size: 12px; }
+.trg-source-geo { color: var(--el-text-color-secondary); font-size: var(--fs-note); }
 /* ② 信息卡：KV 行 */
-.trg-kv { display: flex; gap: 8px; font-size: 13px; padding: 4px 0; }
+.trg-kv { display: flex; gap: 8px; font-size: var(--fs-body); padding: 4px 0; }
 .trg-kv .k { color: var(--el-text-color-secondary); flex-shrink: 0; width: 96px; }
 .trg-evidence .trg-kv .k { width: 176px; }
 .trg-evidence .trg-kv span:last-child { min-width: 0; overflow-wrap: anywhere; }
-.trg-cond { font-size: 13px; }
+.trg-cond { font-size: var(--fs-body); }
 /* CRS 源码折叠 + 排除组（自 SecurityEvents 迁入，风格对齐卡片） */
-.crs-snippet-toggle { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--el-color-primary); cursor: pointer; margin-top: 8px; }
+.crs-snippet-toggle { display: flex; align-items: center; gap: 6px; font-size: var(--fs-note); color: var(--el-color-primary); cursor: pointer; margin-top: 8px; }
 /* 折叠头是键盘入口（Enter/Space）：焦点必须可见 */
 /* 焦点环走 main.css 全局单源（DS-ST-2）。 */
 .crs-snippet-toggle-icon { transition: transform .2s; }
 .crs-snippet-toggle-icon.is-expanded { transform: rotate(90deg); }
 .crs-snippet-toggle-file { color: var(--el-text-color-secondary); }
 .crs-snippet-body { margin-top: 8px; border: 1px solid var(--el-border-color-lighter); padding: 8px; max-height: 260px; overflow: auto; background: var(--el-fill-color-light); }
-.crs-snippet-empty { font-size: 12px; color: var(--el-text-color-secondary); }
+.crs-snippet-empty { font-size: var(--fs-note); color: var(--el-text-color-secondary); }
 </style>

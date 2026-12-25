@@ -296,13 +296,13 @@ const onWeightChange = (rule: PathRule, index: number): void => {
 .path-rule-card :deep(.el-card__body) { padding: 12px; }
 /* 层次一：徽标 + 行内操作，动作列固定右上不随字段挤压 */
 .path-rule-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.path-rule-order { padding: 4px 8px; border: 1px solid var(--border); background: var(--bg-secondary); color: var(--text-secondary); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.path-rule-order { padding: 4px 8px; border: 1px solid var(--border); background: var(--bg-secondary); color: var(--text-secondary); font-size: var(--fs-note); font-weight: 600; white-space: nowrap; }
 /* 匹配行：三字段同一基线，start 对齐——校验文案只在字段下方出现，不再推移输入框 */
 .path-rule-match-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 12px; }
 /* flex-start：control 含 18px 预留带高于 input，center 会让标签相对输入行上浮；
    顶对齐后 24px 标签与首行 24px 输入框（size=small，2026-09-25 用户裁定紧凑化）中线恒对齐 */
 .rule-field { display: flex; min-width: 0; align-items: flex-start; gap: 8px; }
-.rule-field-label { display: inline-flex; align-items: center; flex-shrink: 0; gap: 4px; height: 24px; color: var(--el-text-color-regular); font-size: 13px; }
+.rule-field-label { display: inline-flex; align-items: center; flex-shrink: 0; gap: 4px; height: 24px; color: var(--el-text-color-regular); font-size: var(--fs-body); }
 .match-type-select { width: 128px; }
 /* 报错间距恒定预留（2026-09-21 用户裁定）：错误/提示文案绝对定位于字段下方预留带内,
    出现与否不改变任何兄弟区块位置,三字段基线对齐恒定 */
@@ -314,14 +314,14 @@ const onWeightChange = (rule: PathRule, index: number): void => {
 .path-rule-response-row { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
 /* 层次二/三：开关行单句说明 + 满宽次级卡片（左右贴齐外层卡片内容缘，双侧同 padding），行距统一 12px */
 .custom-upstream-toggle { display: flex; align-items: center; gap: 8px; min-height: 24px; }
-.custom-upstream-title { color: var(--el-text-color-regular); font-size: 13px; }
+.custom-upstream-title { color: var(--el-text-color-regular); font-size: var(--fs-body); }
 .custom-upstream-editor { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .upstream-grid { display: grid; grid-template-columns: minmax(0, 0.45fr) minmax(0, 1fr) minmax(0, 0.4fr) minmax(0, 0.4fr) 48px; align-items: center; gap: 8px; }
-.upstream-grid-header { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
+.upstream-grid-header { color: var(--text-secondary); font-size: var(--fs-note); font-weight: 500; }
 .upstream-field { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .upstream-field :deep(.el-input-number) { width: 100%; }
 .upstream-field :deep(.el-select) { width: 100%; }
-.mobile-field-label { display: none; color: var(--text-regular); font-size: 13px; font-weight: 500; }
+.mobile-field-label { display: none; color: var(--text-regular); font-size: var(--fs-body); font-weight: 500; }
 .add-upstream-button { align-self: flex-start; }
 .add-upstream-actions { display: flex; align-items: center; gap: 8px; }
 
@@ -342,7 +342,7 @@ const onWeightChange = (rule: PathRule, index: number): void => {
   top: calc(100% + 2px);
   left: 0;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--fs-note);
   line-height: 1;
   color: var(--el-color-danger);
 }
@@ -351,7 +351,7 @@ const onWeightChange = (rule: PathRule, index: number): void => {
   top: calc(100% + 2px);
   left: 0;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--fs-note);
   line-height: 1;
   color: var(--el-color-warning);
 }

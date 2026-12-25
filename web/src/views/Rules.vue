@@ -4580,12 +4580,12 @@ onUnmounted(() => {
 /* Updater column */
 .updater-name {
   color: var(--text-regular);
-  font-size: 13px;
+  font-size: var(--fs-body);
 }
 
 .updated-time {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-note);
 }
 
 /* Health tag */
@@ -4595,7 +4595,7 @@ onUnmounted(() => {
 
 /* Health tooltip */
 .health-tooltip {
-  font-size: 12px !important;
+  font-size: var(--fs-note) !important;
   padding: 0 !important;
   margin: 0 !important;
   width: 100% !important;
@@ -4620,7 +4620,7 @@ onUnmounted(() => {
 .upstream-address {
   color: var(--text-regular);
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--fs-note);
   line-height: 1;
   flex: 1 !important;
   overflow: hidden;
@@ -4632,7 +4632,7 @@ onUnmounted(() => {
   color: var(--el-color-warning);
 }
 .upstream-na {
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--el-text-color-secondary);
 }
 
@@ -4642,7 +4642,7 @@ onUnmounted(() => {
 }
 
 /* 路径规则自定义上游分组（健康 hover，2026-09-21 用户裁定） */
-.path-rule-health-title { font-size: 11px; color: var(--text-muted); margin: 6px 0 2px; }
+.path-rule-health-title { font-size: var(--fs-caption); color: var(--text-muted); margin: 6px 0 2px; }
 
 .upstream-item-row {
   display: flex;
@@ -4659,7 +4659,7 @@ onUnmounted(() => {
 }
 
 .upstream-fails {
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--danger);
   font-weight: 500;
   line-height: 1;
@@ -4667,12 +4667,12 @@ onUnmounted(() => {
 
 .upstream-healthy {
   color: var(--success);
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 .upstream-unhealthy {
   color: var(--danger);
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 
@@ -4700,7 +4700,7 @@ onUnmounted(() => {
 .cert-textarea :deep(.el-textarea__inner) {
   min-height: 160px !important;
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--fs-note);
 }
 .paste-btn {
   align-self: flex-end;
@@ -4884,7 +4884,7 @@ onUnmounted(() => {
   flex: 0 0 16px;
   background: var(--el-fill-color-light);
   color: var(--el-text-color-secondary);
-  font-size: 16px;
+  font-size: var(--icon-sm);
   transition: background-color 0.18s ease, color 0.18s ease;
 }
 
@@ -4893,7 +4893,7 @@ onUnmounted(() => {
   min-width: 0;
   font-weight: 500;
   color: var(--el-text-color-primary);
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 18px;
   white-space: nowrap;
   overflow: hidden;
@@ -4911,11 +4911,11 @@ onUnmounted(() => {
 
 .strategy-check-icon {
   color: var(--el-color-primary);
-  font-size: 14px;
+  font-size: var(--icon-xs);
 }
 
 .strategy-card-desc {
-  font-size: 12px;
+  font-size: var(--fs-note);
   color: var(--text-muted);
   line-height: 16px;
   /* 说明允许折行、不截断（D-4）；最长 EN 说明 2 行。 */
@@ -4952,7 +4952,7 @@ onUnmounted(() => {
 
 .strategy-lock-icon {
   color: var(--el-color-primary);
-  font-size: 14px;
+  font-size: var(--icon-xs);
 }
 
 .active-check-control {
@@ -4974,7 +4974,7 @@ onUnmounted(() => {
 
 /* Config view dialog */
 .config-view {
-  font-size: 13px;
+  font-size: var(--fs-body);
   width: 100%;
 }
 
@@ -5026,7 +5026,7 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: flex-start;
   margin-bottom: 6px;
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.4;
   gap: 8px;
 }
@@ -5086,12 +5086,12 @@ onUnmounted(() => {
 .rule-lock-popper { padding: 12px 12px !important; max-height: 62vh; overflow-y: auto; }
 .rule-lock-popper .lock-summary { display: flex; flex-direction: column; gap: 8px; }
 .rule-lock-popper .lock-stage { border: 1px solid var(--border); padding: 6px 12px; background: var(--surface-card); }
-.rule-lock-popper .lock-stage-head { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.rule-lock-popper .lock-stage-head { font-size: var(--fs-note); font-weight: 600; margin-bottom: 4px; }
 .rule-lock-popper .lock-stage-head--s0 { color: var(--el-color-success); }
 .rule-lock-popper .lock-stage-head--s1 { color: var(--el-color-primary); }
 .rule-lock-popper .lock-stage-head--s2 { color: var(--el-color-warning); }
 .rule-lock-popper .lock-stage-head--s3 { color: var(--el-color-danger); }
-.rule-lock-popper .lock-stage-line { font-size: 12px; color: var(--text-regular); line-height: 1.8; }
+.rule-lock-popper .lock-stage-line { font-size: var(--fs-note); color: var(--text-regular); line-height: 1.8; }
 .rule-lock-popper .lock-stage-empty { color: var(--text-muted); }
 /* 策略小组：多策略同阶段时框式分区；单策略（is-compact）免框保持紧凑不加重层级 */
 .rule-lock-popper .lock-policy-group { border: 1px solid var(--surface-hover); padding: 4px 8px; }
@@ -5099,15 +5099,15 @@ onUnmounted(() => {
 .rule-lock-popper .lock-policy-group.is-compact { border: none; padding: 0; }
 .rule-lock-popper .lock-policy-group.is-disabled { opacity: 0.45; }
 .rule-lock-popper .lock-policy-head { display: flex; align-items: center; gap: 6px; margin-bottom: 1px; }
-.rule-lock-popper .lock-policy-name { font-size: 12px; font-weight: 500; color: var(--text-primary); }
-.rule-lock-popper .lock-stage-row { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--text-regular); line-height: 1.7; }
+.rule-lock-popper .lock-policy-name { font-size: var(--fs-note); font-weight: 500; color: var(--text-primary); }
+.rule-lock-popper .lock-stage-row { display: flex; align-items: baseline; gap: 6px; font-size: var(--fs-note); color: var(--text-regular); line-height: 1.7; }
 .rule-lock-popper .lock-row-label { flex: 0 0 auto; color: var(--text-muted); }
 .rule-lock-popper .lock-row-detail { min-width: 0; color: var(--text-regular); word-break: break-all; }
-.rule-lock-popper .lock-summary-hint { font-size: 12px; color: var(--text-muted); border-top: 1px dashed var(--border); padding-top: 6px; }
+.rule-lock-popper .lock-summary-hint { font-size: var(--fs-note); color: var(--text-muted); border-top: 1px dashed var(--border); padding-top: 6px; }
 /* NTLM 帮助 tooltip：popper 挂 body，须非 scoped */
-.ntlm-help-popper .ntlm-help-line { font-size: 12px; line-height: 1.7; }
+.ntlm-help-popper .ntlm-help-line { font-size: var(--fs-note); line-height: 1.7; }
 .ntlm-confirm-body { padding: 2px 4px; }
-.ntlm-confirm-title { font-size: 13px; color: var(--el-text-color-regular); margin-bottom: 6px; }
-.ntlm-confirm-list { margin: 0 0 4px; padding-left: 16px; font-size: 13px; line-height: 2; color: var(--el-text-color-regular); }
+.ntlm-confirm-title { font-size: var(--fs-body); color: var(--el-text-color-regular); margin-bottom: 6px; }
+.ntlm-confirm-list { margin: 0 0 4px; padding-left: 16px; font-size: var(--fs-body); line-height: 2; color: var(--el-text-color-regular); }
 .ntlm-confirm-list b { color: var(--el-text-color-primary); }
 </style>

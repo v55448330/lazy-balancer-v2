@@ -291,7 +291,7 @@ onMounted(() => {
   text-overflow: ellipsis;
   vertical-align: bottom;
 }
-.operator-email { font-size: 11.5px; color: var(--el-text-color-secondary); }
+.operator-email { font-size: var(--fs-caption); color: var(--el-text-color-secondary); }
 
 /* .filter-bar / .filter-actions 已收敛 main.css（DS-FT 单源，组件禁写 flex/gap）。 */
 /* .polling-error-alert 已收敛 main.css（三处 scoped 逐字重复删除） */

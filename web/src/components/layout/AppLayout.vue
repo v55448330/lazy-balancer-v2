@@ -466,7 +466,7 @@ onUnmounted(() => {
 }
 
 .logo-text {
-  font-size: 16px;
+  font-size: var(--fs-heading);
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -498,7 +498,7 @@ onUnmounted(() => {
 .layout-menu :deep(.el-menu-item .el-icon),
 .layout-menu :deep(.el-sub-menu__title .el-icon) {
   margin-right: 12px;
-  font-size: 18px;
+  font-size: var(--icon-ms);
   width: 18px;
   text-align: center;
 }
@@ -546,7 +546,7 @@ onUnmounted(() => {
 
 .layout-menu :deep(.el-sub-menu .el-menu-item .el-icon) {
   margin-right: 8px;
-  font-size: 17px;
+  font-size: var(--icon-sm);
   width: 17px;
 }
 
@@ -616,7 +616,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 
@@ -628,14 +628,14 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 500;
   color: var(--text-primary);
   line-height: 1.3;
 }
 
 .user-role {
-  font-size: 12px;
+  font-size: var(--fs-note);
   color: var(--text-muted);
   line-height: 1.3;
   margin-top: 0;
@@ -662,7 +662,7 @@ onUnmounted(() => {
   gap: 6px;
   padding: 6px 16px;
   border-radius: 0;
-  font-size: 13px;
+  font-size: var(--fs-body);
   font-weight: 500;
   border: 1px solid transparent;
 }
@@ -680,7 +680,7 @@ onUnmounted(() => {
 }
 
 .node-tag .el-icon {
-  font-size: 14px;
+  font-size: var(--icon-xs);
 }
 
 .layout-main {
@@ -692,7 +692,7 @@ onUnmounted(() => {
   height: 44px;
   line-height: 44px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--fs-body);
   font-weight: 500;
   color: var(--el-text-color-regular);
   letter-spacing: 0.2px;
@@ -719,7 +719,7 @@ onUnmounted(() => {
 }
 
 .user-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.user-source-tag { flex-shrink: 0; height: 18px; padding: 0 6px; font-size: 11px; line-height: 16px; }
+.user-source-tag { flex-shrink: 0; height: 18px; padding: 0 6px; font-size: var(--fs-caption); line-height: 16px; }
 
 /* 布局顶栏左侧（面包屑）占满剩余宽：原全局 .header-left 已随页头类废止 */
 .layout-header-left { flex: 1; min-width: 0; }

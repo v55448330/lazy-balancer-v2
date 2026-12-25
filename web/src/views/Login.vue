@@ -595,7 +595,7 @@ onMounted(async () => {
 }
 
 .login-title {
-  font-size: 22px;
+  font-size: var(--fs-display);
   font-weight: 600;
   color: var(--text-primary);
   margin: 0 0 6px;
@@ -607,7 +607,7 @@ onMounted(async () => {
 
 
 .login-subtitle {
-  font-size: 14px;
+  font-size: var(--fs-base);
   color: var(--text-secondary);
   margin: 0;
 }
@@ -619,7 +619,7 @@ onMounted(async () => {
 .login-btn {
   width: 100%;
   height: 42px;
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 500;
 }
 
@@ -647,13 +647,13 @@ onMounted(async () => {
 .oidc-sso-btn:disabled { opacity: .75; cursor: default; }
 
 
-.oidc-sso-title { font-size: 15px; font-weight: 600; letter-spacing: .3px; }
-.oidc-sso-sub { font-size: 11.5px; opacity: .82; }
+.oidc-sso-title { font-size: var(--fs-base); font-weight: 600; letter-spacing: .3px; }
+.oidc-sso-sub { font-size: var(--fs-caption); opacity: .82; }
 
 .login-alt-divider {
   display: flex; align-items: center; gap: 12px;
   margin: 20px 0 6px;
-  color: var(--text-muted); font-size: 12.5px;
+  color: var(--text-muted); font-size: var(--fs-note);
 }
 .login-alt-divider::before, .login-alt-divider::after {
   content: ''; flex: 1; height: 1px; background: var(--border);
@@ -669,13 +669,13 @@ onMounted(async () => {
 }
 
 .version {
-  font-size: 12px;
+  font-size: var(--fs-note);
   color: var(--text-muted);
 }
 
 .mfa-step-title {
   text-align: center;
-  font-size: 16px;
+  font-size: var(--fs-heading);
   font-weight: 600;
   margin-bottom: 20px;
   color: var(--el-text-color-primary);
