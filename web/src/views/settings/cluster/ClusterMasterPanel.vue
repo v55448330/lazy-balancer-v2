@@ -331,7 +331,7 @@ const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => 
 :deep(.el-table td.node-status-col .cell:has(.offline-duration)) { display: block; }
 
 :deep(.el-card__body), .el-card { height: 100%; }
-.card-tip { font-size: 12px; color: var(--text-muted); white-space: nowrap; flex-shrink: 0; }
+.card-tip { font-size: var(--fs-note); color: var(--text-muted); white-space: nowrap; flex-shrink: 0; }
 /* i18n:zh 短文案的设计 nowrap 在 en 长文案下全部裁切——统一解除,恢复自然折行(对齐控件列) */
 .settings-form :deep(.el-form-item__label) { white-space: normal; word-break: keep-all; overflow-wrap: break-word; }
 .settings-form :deep(.el-form-item__content) { flex-wrap: wrap; }
@@ -343,14 +343,14 @@ const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => 
 /* stale 分支三元素可超 170px——该分支恢复 wrap,主分支
    (两元素版本号+标签)保持 nowrap 消除换行。 */
 .version-nums { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.offline-duration { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-.section-sync-stale { font-size: 12px; color: var(--text-muted); }
+.offline-duration { font-size: var(--fs-note); color: var(--text-muted); margin-top: 2px; }
+.section-sync-stale { font-size: var(--fs-note); color: var(--text-muted); }
 .section-sync-panel { display: flex; flex-direction: column; gap: 6px; }
-.section-sync-row { display: flex; flex-direction: column; gap: 2px; font-size: 12px; padding: 4px 0; }
+.section-sync-row { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-note); padding: 4px 0; }
 .section-sync-row + .section-sync-row { border-top: 1px dashed var(--el-border-color-lighter); }
 .section-sync-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .section-sync-label { color: var(--text-primary); }
-.section-sync-hash { font-size: 11px; color: var(--text-muted); word-break: break-all; line-height: 1.5; }
+.section-sync-hash { font-size: var(--fs-caption); color: var(--text-muted); word-break: break-all; line-height: 1.5; }
 .section-sync-hash-master { color: var(--el-color-warning); }
 /* 操作列版式走全局 .row-actions（DESIGN_SPEC §27 / DS-TB-8）。 */
 

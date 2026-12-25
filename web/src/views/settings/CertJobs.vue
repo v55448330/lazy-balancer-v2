@@ -580,7 +580,7 @@ onUnmounted(() => {
 .cell-sub {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--fs-caption);
   line-height: 1.2;
   color: var(--text-muted);
 }
@@ -606,7 +606,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-note);
   color: var(--text-secondary);
   white-space: nowrap;
 }

@@ -387,7 +387,7 @@
       </div>
       <template #footer>
         <div style="display: flex; align-items: center;">
-          <span v-if="logsLoadError" style="font-size: 12px; color: var(--el-color-danger); margin-right: 12px;">{{ t('app.settings.taskMonitor.log.loadFailRetry') }}</span>
+          <span v-if="logsLoadError" style="font-size: var(--fs-note); color: var(--el-color-danger); margin-right: 12px;">{{ t('app.settings.taskMonitor.log.loadFailRetry') }}</span>
           <!-- 自动刷新开关（照 Caddy 日志查看器范式）：关=停轮询（内容停留，便于
                上翻/复制），开=重新装定时器并立即拉一轮。上翻不再被轮询拉回底部
                由 useLogTailPolling 的贴底判定保证。 -->
@@ -1237,9 +1237,9 @@ const fmtDuration = (ms?: number) => {
 /* 队列横幅 */
 .tm-cq-banner :deep(.el-card__body) { padding: 12px 20px; }
 .tm-cq-banner-inner { display: flex; align-items: center; gap: 16px; }
-.tm-cq-banner-title { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+.tm-cq-banner-title { display: flex; align-items: center; gap: 6px; font-size: var(--fs-base); font-weight: 600; color: var(--text-primary); white-space: nowrap; }
 .tm-cq-banner-stats { display: flex; gap: 12px; }
-.tm-cq-chip { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; }
+.tm-cq-chip { font-size: var(--fs-note); color: var(--text-secondary); white-space: nowrap; }
 .tm-cq-chip b { font-weight: 700; color: var(--text-primary); margin-left: 2px; }
 .tm-c-run { color: var(--primary) !important; } .tm-c-wait { color: var(--cyan) !important; }
 .tm-cq-banner-live { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
@@ -1248,11 +1248,11 @@ const fmtDuration = (ms?: number) => {
 .tm-cq-dot { width: 8px; height: 8px; border-radius: 0; background: var(--primary); }
 .tm-cq-dot--queued, .tm-cq-dot--pending { background: var(--warning); }
 .tm-cq-dot--waiting_ca { background: var(--cyan); }
-.tm-cq-idle { font-size: 12.5px; color: var(--text-muted); }
-.tm-cq-more { font-size: 12px; color: var(--text-muted); text-align: center; padding-top: 4px; }
+.tm-cq-idle { font-size: var(--fs-note); color: var(--text-muted); }
+.tm-cq-more { font-size: var(--fs-note); color: var(--text-muted); text-align: center; padding-top: 4px; }
 
 /* 图表容器与骨架高度由全局 .chart-body--sm / .chart-skeleton 契约提供（DS-CH-4/9/12）。 */
-.tm-count { font-size: 12px; color: var(--text-secondary); font-weight: 400; background: var(--surface-hover); border-radius: 0; padding: 1px 8px; }
+.tm-count { font-size: var(--fs-note); color: var(--text-secondary); font-weight: 400; background: var(--surface-hover); border-radius: 0; padding: 1px 8px; }
 
 /* 表格 */
 :deep(.tm-nowrap-table .cell) { white-space: nowrap; }
@@ -1268,7 +1268,7 @@ const fmtDuration = (ms?: number) => {
 .tm-category-tabs :deep(.el-tabs__content) { display: none; }
 .tm-category-tabs :deep(.el-tabs__header) { margin-bottom: var(--sp-16); }
 .tm-tab-count { margin-left: var(--sp-8); }
-.tm-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.tm-status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-note); }
 .tm-dot { width: 8px; height: 8px; border-radius: 0; background: var(--tm-c, var(--text-muted)); box-shadow: 0 0 6px var(--tm-c, transparent); }
 .tm-status[data-status="running"] { --tm-c: var(--primary); }
 .tm-status[data-status="failed"] { --tm-c: var(--danger); }
@@ -1283,8 +1283,8 @@ const fmtDuration = (ms?: number) => {
 /* tooltip 提示 */
 :global(.tm-name-tip) { max-width: 380px; }
 .tm-tip-title { font-weight: 600; margin-bottom: 4px; }
-.tm-tip-cadence { font-size: 12px; opacity: .85; margin-bottom: 2px; }
-.tm-tip-desc { font-size: 12px; line-height: 1.6; }
+.tm-tip-cadence { font-size: var(--fs-note); opacity: .85; margin-bottom: 2px; }
+.tm-tip-desc { font-size: var(--fs-note); line-height: 1.6; }
 .tm-tip-sep { height: 6px; }
 
 /* 详情弹框（DESIGN_SPEC §27.32 / DS-DG-9，2026-11-26 第四轮用户裁定）：
@@ -1310,11 +1310,11 @@ const fmtDuration = (ms?: number) => {
 .tm-detail-descs :deep(.el-descriptions__label) { white-space: nowrap; }
 .tm-detail-descs :deep(.el-descriptions__content .el-tag) { vertical-align: middle; margin-left: 4px; }
 .tm-inline-flex { display: inline-flex; align-items: center; gap: 2px; }
-.tm-detail-msg { font-size: 12.5px; color: var(--el-text-color-secondary); }
+.tm-detail-msg { font-size: var(--fs-note); color: var(--el-text-color-secondary); }
 
 /* 日志：容器/工具条/提示行几何与色彩全部收敛 main.css（DS-LG 单源）；
    本页只保留 footer 内的开关/提示语义类。 */
-.tm-log-auto-refresh { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); margin-right: 12px; }
-.tm-log-refresh-hint { font-size: 12px; color: var(--text-muted); }
+.tm-log-auto-refresh { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-note); color: var(--text-secondary); margin-right: 12px; }
+.tm-log-refresh-hint { font-size: var(--fs-note); color: var(--text-muted); }
 </style>
 

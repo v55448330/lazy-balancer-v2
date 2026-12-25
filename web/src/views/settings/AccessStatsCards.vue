@@ -158,6 +158,6 @@ const mcpTrendOption = computed<EChartsOption>(() => trendOption(mcpTrend.value,
 .el-card { --el-card-border-color: var(--border); }
 .chart-icon { color: var(--warning); }
 .pie-icon { color: var(--accent); }
-.card-subtitle { font-size: 12px; color: var(--text-secondary); font-weight: 400; }
+.card-subtitle { font-size: var(--fs-note); color: var(--text-secondary); font-weight: 400; }
 .chart-card :deep(.el-card__body) { padding: 16px; box-sizing: border-box; }
 </style>

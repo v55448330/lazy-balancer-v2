@@ -931,7 +931,7 @@ onUnmounted(() => {
 .token-box { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
 .token-expiry { margin-top: var(--form-note-gap); }
 
-.token-box code { flex: 1; min-width: 0; color: var(--text-primary); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; word-break: break-all; }
+.token-box code { flex: 1; min-width: 0; color: var(--text-primary); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: var(--fs-note); word-break: break-all; }
 
 /* ── 服务控制弹框 ── */
 .service-control-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -956,10 +956,10 @@ onUnmounted(() => {
 .is-warning .service-control-card-icon { color: var(--el-color-warning, var(--warning)); background: var(--el-color-warning-light-9, var(--warning-bg)); }
 
 .service-control-card-body { flex: 1; min-width: 0; }
-.service-control-card-title { font-size: 14px; font-weight: 500; color: var(--text-primary); line-height: 1.4; }
-.service-control-card-desc { font-size: 12px; color: var(--text-tertiary, var(--text-secondary)); line-height: 1.4; margin-top: 2px; }
+.service-control-card-title { font-size: var(--fs-base); font-weight: 500; color: var(--text-primary); line-height: 1.4; }
+.service-control-card-desc { font-size: var(--fs-note); color: var(--text-tertiary, var(--text-secondary)); line-height: 1.4; margin-top: 2px; }
 
-.service-control-card-check { position: absolute; top: 8px; right: 8px; color: var(--el-color-primary, var(--primary)); font-size: 14px; }
+.service-control-card-check { position: absolute; top: 8px; right: 8px; color: var(--el-color-primary, var(--primary)); font-size: var(--icon-xs); }
 .is-success .service-control-card-check { color: var(--el-color-success, var(--success)); }
 .is-danger .service-control-card-check { color: var(--el-color-danger, var(--danger)); }
 .is-warning .service-control-card-check { color: var(--el-color-warning, var(--warning)); }

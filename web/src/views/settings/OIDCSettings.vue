@@ -535,19 +535,19 @@ const copy = async (text: string) => {
   width: var(--step-badge); height: var(--step-badge); border-radius: 0; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   background: var(--el-color-primary); color: var(--surface-card);
-  font-size: 13px; font-weight: 600;
+  font-size: var(--fs-body); font-weight: 600;
 }
 .oidc-step-body { flex: 1; min-width: 0; padding-right: 32px; }
-.step-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.step-title { font-size: var(--fs-body); font-weight: 600; margin-bottom: 6px; }
 .cred-form { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; }
-.probe-ok { margin-top: 6px; font-size: 12.5px; color: var(--el-color-success); }
-.probe-err { margin-top: 6px; font-size: 12.5px; color: var(--el-color-danger); }
+.probe-ok { margin-top: 6px; font-size: var(--fs-note); color: var(--el-color-success); }
+.probe-err { margin-top: 6px; font-size: var(--fs-note); color: var(--el-color-danger); }
 .reg-info { margin-top: 4px; }
 .reg-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
 .reg-row + .reg-row { border-top: 1px dashed var(--el-border-color-lighter); }
-.reg-label { font-size: 12.5px; color: var(--el-text-color-secondary); word-break: break-all; }
+.reg-label { font-size: var(--fs-note); color: var(--el-text-color-secondary); word-break: break-all; }
 .reg-value-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.reg-value { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--el-color-primary); word-break: break-all; min-width: 0; }
+.reg-value { font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-note); color: var(--el-color-primary); word-break: break-all; min-width: 0; }
 .mt8 { margin-top: 8px; }
 .dialog-footer { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .footer-aux { margin-right: auto; }

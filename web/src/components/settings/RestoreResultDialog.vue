@@ -139,27 +139,27 @@ const warningLines = computed(() => [...props.ruleWarnings.map(renderVisible), .
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   background: var(--el-fill-color-light); padding: 12px 4px 8px;
 }
-.rr-stat-num { font-size: 20px; font-weight: 700; color: var(--el-color-primary); line-height: 1.1; font-variant-numeric: tabular-nums; }
-.rr-stat-label { font-size: 12px; color: var(--text-regular); }
+.rr-stat-num { font-size: var(--fs-stat); font-weight: 700; color: var(--el-color-primary); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.rr-stat-label { font-size: var(--fs-note); color: var(--text-regular); }
 
 .rr-notices { display: flex; flex-direction: column; gap: 8px; }
 .rr-notice {
-  display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.55;
+  display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-body); line-height: 1.55;
   color: var(--text-regular); background: var(--el-color-info-light-9);
   border-left: 3px solid var(--el-color-info-light-5); padding: 8px 12px;
 }
-.rr-notice-icon { flex: none; margin-top: 4px; color: var(--el-color-info); font-size: 15px; }
+.rr-notice-icon { flex: none; margin-top: 4px; color: var(--el-color-info); font-size: var(--icon-xs); }
 
 .rr-warnings {
   display: flex; flex-direction: column; gap: 6px;
   max-height: 220px; overflow-y: auto; padding-right: 4px;
 }
 .rr-warning {
-  display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5;
+  display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-body); line-height: 1.5;
   color: var(--text-regular); background: var(--el-color-warning-light-9);
   border-left: 3px solid var(--el-color-warning-light-5); padding: 8px 12px;
 }
-.rr-warning-icon { flex: none; margin-top: 2px; color: var(--el-color-warning); font-size: 15px; }
+.rr-warning-icon { flex: none; margin-top: 2px; color: var(--el-color-warning); font-size: var(--icon-xs); }
 .rr-warning-text { word-break: break-word; }
 
 .rr-footer-btn { width: 100%; }

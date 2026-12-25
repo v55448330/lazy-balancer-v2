@@ -140,10 +140,10 @@ const unavailableReason = (option: AppUpgradeReleaseOption): string => {
 
 <style scoped>
 .release-version-row { display: flex; align-items: center; gap: 8px; }
-.release-version { font-size: 20px; font-weight: 600; color: var(--el-text-color-primary); }
-.release-theme { margin: 6px 0 0; font-size: 12.5px; color: var(--el-text-color-secondary); line-height: 1.6; }
+.release-version { font-size: var(--fs-stat); font-weight: 600; color: var(--el-text-color-primary); }
+.release-theme { margin: 6px 0 0; font-size: var(--fs-note); color: var(--el-text-color-secondary); line-height: 1.6; }
 .release-notes { margin: 12px 0 0; padding: 0; list-style: none; max-height: 300px; overflow-y: auto; }
-.release-notes li { padding: 8px 0; font-size: 12.5px; color: var(--el-text-color-regular); line-height: 1.65; border-bottom: 1px dashed var(--el-border-color-lighter, var(--border)); }
+.release-notes li { padding: 8px 0; font-size: var(--fs-note); color: var(--el-text-color-regular); line-height: 1.65; border-bottom: 1px dashed var(--el-border-color-lighter, var(--border)); }
 .release-notes li:last-child { border-bottom: none; }
 .release-upgrade { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
 /* 不可升级的原因与可升级分区落在同一位置：同样的分隔线，读起来是结论而不是更新说明的续行。 */

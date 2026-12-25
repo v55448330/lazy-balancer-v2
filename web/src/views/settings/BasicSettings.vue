@@ -2136,7 +2136,7 @@ const handleSave = async () => {
   border-bottom: 1px solid var(--border-subtle);
 }
 .info-item:last-child { border-bottom: none; }
-.info-label { color: var(--text-secondary); font-size: 13px; }
+.info-label { color: var(--text-secondary); font-size: var(--fs-body); }
 .info-value { grid-column: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .info-value .el-input { max-width: 100%; }
 .btn-text { margin-left: 4px; }
@@ -2146,7 +2146,7 @@ const handleSave = async () => {
 /* .log-toolbar / .log-viewer 已收敛 main.css（DS-LG 单源）。 */
 
 .mfa-scope-items {
-  font-size: 12px;
+  font-size: var(--fs-note);
   color: var(--text-regular);
   line-height: 1.8;
 }
@@ -2154,7 +2154,7 @@ const handleSave = async () => {
 /* 「支持的操作」链接与描述文字同色（info），保留可点击/hover 链接语义*/
 :deep(.tip-link.el-link) {
   color: var(--el-text-color-secondary);
-  font-size: 12px;
+  font-size: var(--fs-note);
 }
 :deep(.tip-link.el-link:hover) {
   color: var(--el-color-info);
@@ -2177,9 +2177,9 @@ const handleSave = async () => {
 
 /* HTTPS 证书配置弹框：文件选择=按钮+文件名展示；证书信息使用共享详情面板。 */
 .tls-file-field { display: flex; align-items: center; gap: 12px; width: 100%; }
-.tls-file-name { font-size: 12px; color: var(--text-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tls-file-name { font-size: var(--fs-note); color: var(--text-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tls-file-name.is-empty { color: var(--text-muted); }
-.tls-cert-info { display: flex; flex-direction: column; gap: 2px; width: 100%; font-size: 12px; line-height: 1.8; }
+.tls-cert-info { display: flex; flex-direction: column; gap: 2px; width: 100%; font-size: var(--fs-note); line-height: 1.8; }
 .tls-cert-info-row { display: flex; gap: 8px; }
 .tls-cert-info-label { flex: 0 0 60px; color: var(--text-secondary); }
 .tls-cert-info-row .is-expired { color: var(--el-color-danger); font-weight: 600; }

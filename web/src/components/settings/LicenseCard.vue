@@ -389,9 +389,9 @@ const onOfflineFile = (event: Event): void => {
 .license-controls { min-width: 0; padding-right: 24px; border-right: 1px solid var(--border-subtle); }
 .license-catalog { min-width: 0; padding: 4px 0; }
 .license-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.license-secondary { color: var(--text-muted); font-size: 12px; }
+.license-secondary { color: var(--text-muted); font-size: var(--fs-note); }
 .license-code { overflow-wrap: anywhere; }
-.license-fingerprint { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 12px; white-space: nowrap; }
+.license-fingerprint { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: var(--fs-note); white-space: nowrap; }
 .license-activation-actions { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .license-activation-actions .el-button + .el-button { margin-left: 0; }
 /* 两段之间的分隔线：上方承接字段自带的行距，下方与下一分区标题拉开。 */
@@ -400,9 +400,9 @@ const onOfflineFile = (event: Event): void => {
 .license-feature-group { margin-top: 20px; }
 .license-features { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
 .license-feature { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-height: 48px; padding: 12px 0; border-bottom: 1px solid var(--border-subtle); }
-.license-feature-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
+.license-feature-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: var(--fs-body); }
 .license-feature-name { color: var(--text-regular); font-weight: 600; }
-.license-feature-description, .license-feature-includes { color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
+.license-feature-description, .license-feature-includes { color: var(--text-secondary); font-size: var(--fs-note); line-height: 1.55; }
 .license-feature-includes { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .managed-content { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .license-dialog-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }

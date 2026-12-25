@@ -75,6 +75,6 @@ const syncErrorDisplay = computed<string>(() => formatSyncErrorDisplay(props.sta
 <style scoped>
 .state-alert { margin-bottom: 16px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.promote-tip { font-size: 12px; color: var(--el-text-color-secondary); line-height: 1; }
+.promote-tip { font-size: var(--fs-note); color: var(--el-text-color-secondary); line-height: 1; }
 .actions :deep(.el-button + .el-button) { margin-left: 0; }
 </style>

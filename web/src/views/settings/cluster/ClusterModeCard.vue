@@ -242,7 +242,7 @@ const submitRegistration = async (): Promise<void> => {
 
 <style scoped>
 .registration-warnings :deep(.el-alert__icon) {
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 .registration-warnings {
   display: flex;

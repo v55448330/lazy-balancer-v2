@@ -139,7 +139,7 @@ const onClosed = (): void => {
 <style scoped>
 .privacy-intro {
   margin: 0 0 var(--sp-12);
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.7;
   color: var(--text-primary);
 }
@@ -158,14 +158,14 @@ const onClosed = (): void => {
 }
 .privacy-point-title {
   margin: 0 0 var(--sp-4);
-  font-size: 13px;
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.5;
   color: var(--text-primary);
 }
 .privacy-point-text {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.7;
   color: var(--text-secondary);
 }
@@ -178,14 +178,14 @@ const onClosed = (): void => {
   margin-top: var(--sp-12);
 }
 .privacy-detail-title {
-  font-size: 13px;
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.5;
   color: var(--text-primary);
 }
 .privacy-detail-text {
   margin: var(--sp-4) 0 0;
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.7;
   color: var(--text-secondary);
 }
@@ -199,7 +199,7 @@ const onClosed = (): void => {
 .privacy-field {
   padding: 0 var(--sp-6);
   font-family: 'SF Mono', 'Monaco', 'Menlo', monospace;
-  font-size: 12px;
+  font-size: var(--fs-note);
   line-height: 20px;
   color: var(--text-regular);
   background: var(--surface-hover);

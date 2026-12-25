@@ -16,7 +16,7 @@ const RAW_PX = /font-size:\s*[0-9.]+px/g
 const countRawPx = (text: string): number => (text.match(RAW_PX) ?? []).length
 
 /** 棘轮基线：各文件当前的裸像素字号数量（2026-12-26 立规时 397 处；公共组件收敛后 385 处；
- *  批次 1（全局样式与公共组件）收敛后 341 处）。只减不增。 */
+ *  批次 1（全局样式与公共组件）收敛后 341 处；批次 2（设置页）收敛后 284 处）。只减不增。 */
 const BASELINE = new Map<string, number>([
   ['src/App.vue', 1],
   ['src/components/events/TriggerDetailDialog.vue', 10],
@@ -24,10 +24,6 @@ const BASELINE = new Map<string, number>([
   ['src/components/rules/PathRulesEditor.vue', 7],
   ['src/components/security/RecidivismTable.vue', 2],
   ['src/components/security/RuleExclusionEditor.vue', 3],
-  ['src/components/settings/LicenseCard.vue', 4],
-  ['src/components/settings/PrivacyConsentDialog.vue', 6],
-  ['src/components/settings/RestoreResultDialog.vue', 6],
-  ['src/components/settings/UpgradeOptionsDialog.vue', 3],
   ['src/views/AuditLog.vue', 1],
   ['src/views/Dashboard.vue', 3],
   ['src/views/Keys.vue', 14],
@@ -46,16 +42,6 @@ const BASELINE = new Map<string, number>([
   ['src/views/security/SecurityRules.vue', 8],
   ['src/views/security/SecurityTestDialog.vue', 6],
   ['src/views/security/ThreatScreen.vue', 49],
-  ['src/views/settings/AccessStatsCards.vue', 1],
-  ['src/views/settings/BasicSettings.vue', 5],
-  ['src/views/settings/CaddyGlobalSettings.vue', 1],
-  ['src/views/settings/CertJobs.vue', 2],
-  ['src/views/settings/ClusterSettings.vue', 4],
-  ['src/views/settings/OIDCSettings.vue', 6],
-  ['src/views/settings/TaskMonitor.vue', 12],
-  ['src/views/settings/cluster/ClusterMasterPanel.vue', 5],
-  ['src/views/settings/cluster/ClusterModeCard.vue', 1],
-  ['src/views/settings/cluster/ClusterSlavePanel.vue', 1],
 ])
 
 test('DS-TX-1 正文默认落在应用根上：body 取正文令牌', () => {

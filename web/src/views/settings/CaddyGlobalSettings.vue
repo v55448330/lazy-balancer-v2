@@ -825,7 +825,7 @@ onUnmounted(() => logTail.stop())
 .trusted-preset-field { width: var(--form-control-w-mid); } /* 一般单选下拉 = 中档 320（§27.35） */
 .format-field { width: 100%; min-width: 0; }
 /* 格式规模实时计数：默认弱化展示，超限转警示色（令牌 --danger） */
-.format-usage { font-size: 12px; line-height: 1; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.format-usage { font-size: var(--fs-note); line-height: 1; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .format-usage.is-over { color: var(--danger); font-weight: 600; }
 /* 说明块内的文档链接随正文（.form-note-block 已把 el-link 归一到 inherit；
    原生 a 同口径）。 */
