@@ -1,8 +1,8 @@
-// 通知规则页两个失败/缺省可见性契约（接线钉，判别自检=旧实现红）：
-//  1) 默认订阅标识：投递侧对无显式订阅行的用户按目录 DefaultSubscribed 兜底
-//     投递，规则页维持「显式配置态」显示——零行组显示关+空选。事件勾选项
-//     必须给「默认订阅中」标识消歧（仅 subscribed=false 的行标注：已有显式
-//     行的组显示的就是生效配置，未勾选=显式停用，不得误标）。
+// 通知规则页两个契约（接线钉，判别自检=旧实现红）：
+//  1) 默认配置原样渲染（2026-12-26 用户裁定）：没有显式订阅行的组，目录默认订阅的事件
+//     就是「已勾选」——由 rules 端点在聚合视图里直接给出（后端
+//     TestGetNotificationRules_zeroRowGroupRendersDefaultConfigAsChecked 钉住），
+//     规则页正常渲染即可：不得出现「默认订阅中」之类的解释性标识，也不得在前端另算默认集。
 //  2) 通道读取失败态：全量通道集合保留上一视角是已披露契约，但失败态必须
 //     可见（告警条）且阻断写入类操作（启停/行内保存/日报保存/两处模板保存
 //     在确认框之前走写操作闸）——否则管理员代管视角下旧属主通道集合会进入
@@ -12,12 +12,16 @@ import assert from 'node:assert/strict'
 
 import { code } from './_helpers.ts'
 
-test('默认订阅标识：目录 default_subscribed 进前端 + 仅无显式行时标注', () => {
+test('默认配置原样渲染：前端不另算默认订阅集、不渲染解释性标识', () => {
+  const legacyPattern = /defaultSubscribedMark|isDefaultSubscribedEvent|defaultSubscribedEventSet|default_subscribed|notif-default-sub-mark/
   const text = code('src/views/notifications/NotificationCenter.vue')
-  assert.match(text, /default_subscribed\?: boolean/, 'CatalogEvent 必须承载目录默认订阅位（rules 端点已返回）')
-  assert.match(text, /!rule\.subscribed && defaultSubscribedEventSet\.value\.has\(ev\)/, '标识判据必须含「无显式订阅行」门——显式停用的默认事件不得误标')
-  assert.match(text, /isDefaultSubscribedEvent\(asRule\(row\), ev\)/, '事件勾选项必须消费标识判据')
-  assert.match(text, /defaultSubscribedMark/, '勾选项必须渲染默认订阅词条')
+  assert.doesNotMatch(text, legacyPattern, '规则页不得自算默认订阅集或渲染「默认订阅中」标识——勾选态直接取 rules 端点返回的配置')
+  for (const locale of ['src/locales/zh/notifications.ts', 'src/locales/en/notifications.ts']) {
+    assert.doesNotMatch(code(locale), /defaultSubscribedMark/, `${locale} 不得残留标识词条`)
+  }
+  // 判别自检：旧实现（前端自算默认集并在勾选项上渲染标识）会被同一判据判红。
+  const legacy = "const isDefaultSubscribedEvent = (rule: Rule, ev: string): boolean =>\n  !rule.subscribed && defaultSubscribedEventSet.value.has(ev)\n{{ t('app.notification.rules.defaultSubscribedMark') }}"
+  assert.match(legacy, legacyPattern)
 })
 
 test('通道读取失败态：失败置位/复位 + 可见告警条 + 写操作闸覆盖五处写入', () => {

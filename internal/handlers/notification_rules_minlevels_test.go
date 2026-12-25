@@ -32,14 +32,23 @@ func TestNotificationRules_eventMinLevelsReadAndWrite(t *testing.T) {
 	r := newRulesTestRouter(h, 7, "user")
 	const gid = "group:安全"
 
-	// 未配置时：安全组无 event_min_levels（无启用行），顶层仍带三档阈值
+	// 未配置时：安全组的 event_min_levels 恰为默认配置（目录默认订阅事件→目录级别，
+	// 非默认事件不带；2026-12-26 用户裁定），顶层仍带三档阈值
 	status, out := doNotifyRequest(t, r, http.MethodGet, "/notification/rules", "")
 	if status != http.StatusOK {
 		t.Fatalf("GET status=%d", status)
 	}
 	row := rulesRowFrom(t, out, gid)
-	if _, has := row["event_min_levels"]; has {
-		t.Fatalf("未配置行不该带回 event_min_levels: %v", row["event_min_levels"])
+	lv, _ := row["event_min_levels"].(map[string]any)
+	for _, ev := range groupEvents(t, gid[len("group:"):]) {
+		defaultSub, level := catalogDefault(t, ev)
+		got, has := lv[ev]
+		if defaultSub && (!has || got != level) {
+			t.Fatalf("未配置时默认订阅事件 %s 的 event_min_levels=%v, want 目录级别 %q", ev, got, level)
+		}
+		if !defaultSub && has {
+			t.Fatalf("未配置时非默认订阅事件 %s 不该带回 event_min_levels: %v", ev, lv)
+		}
 	}
 	th, _ := out["data"].(map[string]any)["attack_thresholds"].(map[string]any)
 	if th == nil || th["info_at"].(float64) != 10 || th["warn_at"].(float64) != 50 || th["critical_at"].(float64) != 200 {
@@ -58,7 +67,7 @@ func TestNotificationRules_eventMinLevelsReadAndWrite(t *testing.T) {
 		t.Fatalf("GET after enable status=%d", status)
 	}
 	row = rulesRowFrom(t, out, gid)
-	lv, _ := row["event_min_levels"].(map[string]any)
+	lv, _ = row["event_min_levels"].(map[string]any)
 	if lv == nil || lv["sec.blocked_aggregate"] != "warn" {
 		t.Fatalf("event_min_levels=%v, want sec.blocked_aggregate=warn（起始门槛）", row["event_min_levels"])
 	}

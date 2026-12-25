@@ -89,7 +89,13 @@ func TestGetNotificationRules_eventsAreEnabledSubscriptionSubset(t *testing.T) {
 		}
 	}
 
-	// 无启用行（另一用户）：events 必须是 []（前端显示全不选），不是 null。
+	// 显式全停用（另一用户，显式退订）：events 必须是 []（前端显示全不选），不是 null。
+	// 零行用户不属于这一形态——默认配置就是已勾选，见
+	// TestGetNotificationRules_zeroRowGroupRendersDefaultConfigAsChecked。
+	if _, err := db.DB.Exec(`INSERT INTO notification_subscriptions (user_id, event_type, min_level, enabled) VALUES
+		(9, 'cert.failed', 'warn', 0)`); err != nil {
+		t.Fatalf("seed user9 opt-out: %v", err)
+	}
 	r9 := newRulesTestRouter(h, 9, "user")
 	status, out = doNotifyRequest(t, r9, http.MethodGet, "/notification/rules", "")
 	if status != http.StatusOK {
@@ -98,13 +104,13 @@ func TestGetNotificationRules_eventsAreEnabledSubscriptionSubset(t *testing.T) {
 	data9, _ := out["data"].(map[string]any)
 	rule9 := findRule(t, data9, gid)
 	if raw, ok := rule9["events"]; !ok || raw == nil {
-		t.Fatalf("无启用行时 events 必须为 [] 而非 null: %v", rule9["events"])
+		t.Fatalf("显式全停用时 events 必须为 [] 而非 null: %v", rule9["events"])
 	}
 	if got := jsonStrings(t, rule9["events"]); len(got) != 0 {
-		t.Fatalf("无启用行时 events=%v, want 空数组", got)
+		t.Fatalf("显式全停用时 events=%v, want 空数组", got)
 	}
 	if enabled, _ := rule9["enabled"].(bool); enabled {
-		t.Fatalf("无启用行时规则 enabled 应为 false")
+		t.Fatalf("显式全停用时规则 enabled 应为 false")
 	}
 }
 

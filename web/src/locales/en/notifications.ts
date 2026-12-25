@@ -256,7 +256,6 @@ export default {
       overviewLoadFailed: "Failed to load overview data",
       rulesLoadFailed: "Failed to load notification rules",
       channelsLoadFailed: "Failed to load channels; saving and other write actions are paused (the channel list shown may belong to the previous user). Please retry",
-      defaultSubscribedMark: "Default-subscribed",
       ruleTemplateTooLong: "Rule template too long (≤2000 bytes for bots, ≤4000 bytes for email)",
       smtpTab: "Notification settings",
       aggLevelTitle: "Aggregate event subscription level",

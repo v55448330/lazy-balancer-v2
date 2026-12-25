@@ -264,9 +264,25 @@ func (h *Handlers) GetNotificationRules(c *gin.Context) {
 		} else {
 			rule.Channels = allChannels
 		}
-		rule.Subscribed = hasSub
-		// 启用态=存在启用行；无行或全停用=未激活（更新信息仍保留）。
-		rule.Enabled = hasEnabled
+		// 默认配置（2026-12-26 用户裁定）：整组没有任何显式订阅行时，目录默认订阅的事件
+		// 就是「已勾选」——聚合视图按这份配置原样返回（开关开、事件勾选、逐事件级别=目录
+		// 级别），规则页正常渲染即可，不另加解释性标识。默认没有通知通道，不会真的投递；
+		// 投递侧对零行用户的默认兜底与这里同源（CatalogExport 的 DefaultSubscribed）。
+		if !hasSub {
+			for _, e := range entries {
+				if !e.DefaultSubscribed {
+					continue
+				}
+				rule.Events = append(rule.Events, e.ID)
+				if rule.EventMinLevels == nil {
+					rule.EventMinLevels = map[string]string{}
+				}
+				rule.EventMinLevels[e.ID] = string(e.Level)
+			}
+		}
+		rule.Subscribed = hasSub || len(rule.Events) > 0
+		// 启用态=存在启用行，或零行组的默认配置带默认订阅事件；全停用=未激活（更新信息仍保留）。
+		rule.Enabled = hasEnabled || (!hasSub && len(rule.Events) > 0)
 		rules = append(rules, rule)
 	}
 

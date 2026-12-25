@@ -264,7 +264,6 @@ export default {
       overviewLoadFailed: "概览数据加载失败",
       rulesLoadFailed: "通知规则加载失败",
       channelsLoadFailed: "通道列表读取失败，保存与写入操作已暂停（当前展示的通道集合可能属于上一位用户），请重试",
-      defaultSubscribedMark: "默认订阅中",
       ruleTemplateTooLong: "规则模板过长（机器人通道 ≤2000 字节，邮件 ≤4000 字节）",
       smtpTab: "通知设置",
       aggLevelTitle: "聚合事件订阅级别",

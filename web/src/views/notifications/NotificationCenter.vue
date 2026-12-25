@@ -205,7 +205,6 @@
                           <el-tooltip v-for="ev in sec.events" :key="ev" :content="eventDescription(asRule(row), ev)" placement="top" :show-after="200">
                             <el-checkbox :value="ev" border size="small">
                               {{ eventTitle(asRule(row), ev) }}
-                              <span v-if="isDefaultSubscribedEvent(asRule(row), ev)" class="notif-default-sub-mark">{{ t('app.notification.rules.defaultSubscribedMark') }}</span>
                             </el-checkbox>
                           </el-tooltip>
                         </div>
@@ -455,7 +454,7 @@ interface Rule {
   subscribed?: boolean
 }
 // 事件目录行（rules 端点返回；内联事件选项数据源，按 group 分组）
-interface CatalogEvent { id: string; title: string; level: string; group: string; description?: string; default_subscribed?: boolean }
+interface CatalogEvent { id: string; title: string; level: string; group: string; description?: string }
 
 // 事件可读标题多语言（规则浮层）：词条映射优先，回退该组后端 catalog title，再回退
 // 事件键（映射与回退链见 notificationEventTitle）。禁止裸键展示。
@@ -463,20 +462,6 @@ const eventTitle = (row: Rule, ev: string): string => {
   const titles = row.event_titles
   return notificationEventTitle(tm, ev, (titles && hasOwn(titles, ev) ? titles[ev] : '') || ev)
 }
-
-// 目录默认订阅集（投递侧契约）：无显式订阅行的用户按目录 DefaultSubscribed
-// 兜底投递。规则页维持「显式配置态」显示——零行组显示关+空选，但实际照常
-// 投递；事件勾选项给「默认订阅中」标识消歧。仅在行无显式订阅（subscribed
-// 为假）时标注：已有显式行的组显示的就是生效配置，未勾选=显式停用。
-const defaultSubscribedEventSet = computed<Set<string>>(() => {
-  const out = new Set<string>()
-  for (const e of eventCatalog.value) {
-    if (e.default_subscribed) out.add(e.id)
-  }
-  return out
-})
-const isDefaultSubscribedEvent = (rule: Rule, ev: string): boolean =>
-  !rule.subscribed && defaultSubscribedEventSet.value.has(ev)
 
 const MULTI_LEVEL_AGGREGATE_EVENTS = ['sec.blocked_aggregate', 'sec.challenge_summary'] as const
 const isMultiLevelEvent = (ev: string): boolean => (MULTI_LEVEL_AGGREGATE_EVENTS as readonly string[]).includes(ev)
@@ -1937,8 +1922,6 @@ watch(activeTab, v => {
 .notif-agg-levels { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--border-subtle); padding-top: 12px; }
 .notif-agg-level-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .notif-agg-level-name { font-size: 12px; color: var(--text-regular); font-weight: 500; }
-/* 默认订阅中标识（勾选项内联小字）：投递侧目录默认兜底的可见消歧 */
-.notif-default-sub-mark { margin-left: 6px; font-size: 12px; color: var(--text-secondary); }
 /* 弹框体限高与内部滚动走全局单源（DESIGN_SPEC §26-2，main.css 的
    .el-dialog .el-dialog__body）。此处只补「预览弹框禁横向滚动条」（§16）——
    自写 max-height 公式（曾为 100dvh − 180px / 100vh − 300px）一律废止。 */
