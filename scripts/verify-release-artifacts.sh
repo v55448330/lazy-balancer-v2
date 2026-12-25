@@ -90,7 +90,7 @@ check_bin "modernc.org/sqlite@v1.64.0" "内嵌 SQLite 引擎 v1.64.0（二进制
 check_asset "升级到此版本" "检查升级弹框：按通道列出可选版本与升级结论"
 check_asset "未通过验签" "检查升级弹框：清单未通过验签的版本不给在线升级"
 check_asset "升级版本" "集群节点列表的应用版本列与升级入口"
-check_asset "tm-group-row" "任务监控按场景分组"
+check_asset "tm-category-tabs" "任务监控按场景分组（分类页签）"
 check_asset "光可疑不会封" "自动封禁新增严格档（证据分层）"
 check_asset "认证网关地址端口须为 1-65535" "认证网关端口与身份头名写门校验"
 check_asset "该策略含 TCP 不支持的能力" "TCP 绑定不支持能力的拒绝原因走稳定键"
@@ -98,7 +98,7 @@ check_asset "默认订阅中" "默认订阅事件显示标识"
 check_bin "LAZYSOFT_CATALOG_URL" "版本目录地址可指向内网镜像"
 check_bin "autoban_evidence_truncated" "从节点自动封禁证据按批上报（截断标记键）"
 check_bin "运行态巡检" "配置漂移看门狗并入运行参数热刷新"
-check_bin "请求面轻量清扫" "两个 60 秒清扫任务合并"
+check_bin "请求面清扫" "两个 60 秒清扫任务合并"
 check_bin "官网版本目录条目版本不可解析" "官网版本目录剔除不可解析条目并留痕"
 # 2026-12-25 起（OIDC 登录限制、强制安全任务的停止守卫、到期检查归位、外部库更新后的
 # 策略对账、登录页动态背景、任务监控 24 小时图）：选串=产线构建幸存的字面量（模板静态
