@@ -100,6 +100,27 @@ check_bin "autoban_evidence_truncated" "从节点自动封禁证据按批上报�
 check_bin "运行态巡检" "配置漂移看门狗并入运行参数热刷新"
 check_bin "请求面轻量清扫" "两个 60 秒清扫任务合并"
 check_bin "官网版本目录条目版本不可解析" "官网版本目录剔除不可解析条目并留痕"
+# 2026-12-25 起（OIDC 登录限制、强制安全任务的停止守卫、到期检查归位、外部库更新后的
+# 策略对账、登录页动态背景、任务监控 24 小时图）：选串=产线构建幸存的字面量（模板静态
+# 类名、词条键与文案、JSON 键、稳定键、日志文本）。
+check_asset "oidc-body" "OIDC 设置弹框：主开关在表单之外的包裹层"
+check_asset "oidcLoginRestriction" "OIDC 登录限制：名单表单词条键"
+check_asset "允许全体" "OIDC 登录限制：允许全体开关词条"
+check_asset "auth.oidcFirstLoginMasterOnly" "OIDC 首次登录须在主节点：回调页映射键"
+check_bin "auth.oidcFirstLoginMasterOnly" "OIDC 首次登录须在主节点：后端稳定键"
+check_bin "denied_email_domains" "OIDC 登录限制：拒绝邮箱域（后端 json tag）"
+check_asset "OIDC 新用户待启用" "OIDC 新用户待启用通知事件词条"
+check_bin "auth.oidc_user_pending" "OIDC 新用户待启用通知事件类型"
+check_asset "mandatory_safety" "强制安全任务：调度开关与重启按钮禁用的依据字段"
+check_bin "system.taskMandatorySafety" "强制安全任务：关调度 / 停止 / 重启统一拒绝键"
+check_bin "授权到期检查与 API 密钥临期预警" "授权到期检查并入运行态巡检的启动行"
+check_bin "手动证书到期巡检未完成" "证书到期类子步骤挂证书签发泵"
+check_asset "policy-stale-tag" "策略列表：规则库更新后的失效选择标记"
+check_bin "crs_stale_selections" "规则库更新后的失效选择标记（后端 json tag）"
+check_bin "地域规则引用的条目已不在当前地址库" "地址库更新后的地域策略对账留痕"
+check_bin "该部分保护不再生效，排除的规则恢复拦截" "规则库更新后的策略对账留痕"
+check_asset "login-sweep" "登录页动态背景：流光层"
+check_asset "lineStyle:{width:0}" "任务监控 24 小时图：失败序列只画面积不描边"
 # 特征串选串规则：只允许产线构建幸存的字面量（API JSON 键、用户可见文案）；
 # 压缩混淆会改写局部标识符（todayDetectedSplit/heatLegendTicks 即误选例）。
 # 批次身份由 build-info.json 的 commit 字段承载（必须=本批次 commit）。
