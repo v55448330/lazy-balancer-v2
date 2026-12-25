@@ -1,9 +1,11 @@
 <template>
   <div class="login-container">
-    <!-- 装饰背景：静态网格 + 缓慢扫过的流光。两层都在卡片之下，不拦截点击、不进无障碍树；
-         纯 CSS 动画；系统开了「减弱动态效果」时停成一道淡光。 -->
+    <!-- 装饰背景：静态网格 + 网格交点上错峰呼吸的小点。两层都在卡片之下，不拦截点击、不进无障碍树；
+         纯 CSS 动画、只动透明度；系统开了「减弱动态效果」时停成静态（DS-AU-9）。 -->
     <div class="login-grid" aria-hidden="true"></div>
-    <div class="login-sweep" aria-hidden="true"></div>
+    <div class="login-nodes" aria-hidden="true">
+      <i v-for="node in LOGIN_NODES" :key="`${node.column}:${node.row}`" :style="{ gridColumn: node.column, gridRow: node.row, animationDelay: node.delay }" />
+    </div>
     <!-- 语言切换放在卡片之外：卡片整体处于初始化探测的加载态，内部再分
          首次初始化 / MFA / 登录三形态——同级节点在探测期与三种形态下都可用。 -->
     <div class="login-locale">
@@ -175,6 +177,16 @@ interface SetupStatusResponse {
   code: number
   data: { needs_setup: boolean }
 }
+
+// 装饰小点落在 48px 网格的交点上（列、行号从 1 起），位置避开中央的登录卡；
+// 负的 animation-delay 让各点错峰呼吸；视口放不下的点被容器裁掉。
+const LOGIN_NODES = [
+  { column: 4, row: 3, delay: '0s' }, { column: 9, row: 2, delay: '-2.3s' }, { column: 13, row: 6, delay: '-4.1s' },
+  { column: 20, row: 2, delay: '-1.2s' }, { column: 27, row: 4, delay: '-5s' }, { column: 33, row: 7, delay: '-3.4s' },
+  { column: 37, row: 11, delay: '-0.8s' }, { column: 34, row: 16, delay: '-2.9s' }, { column: 29, row: 20, delay: '-4.6s' },
+  { column: 21, row: 22, delay: '-1.7s' }, { column: 12, row: 21, delay: '-5.6s' }, { column: 31, row: 2, delay: '-0.4s' },
+  { column: 37, row: 21, delay: '-3.1s' }, { column: 2, row: 9, delay: '-1.5s' },
+]
 
 const authStore = useAuthStore()
 const { t } = useI18n()
@@ -489,48 +501,57 @@ onMounted(async () => {
   justify-content: center;
   background: linear-gradient(135deg, var(--surface-head) 0%, var(--text-code) 100%);
   position: relative;
-  /* 裁剪装饰层：流光从视口外进出，不得撑出横向滚动条。 */
+  /* 裁剪装饰层：视口放不下的交点小点不得撑出滚动条。 */
   overflow: hidden;
   /* 上下对称留出右上角语言切换所在的一行：卡片仍在页面居中，矮视口下入口不压卡片 */
   padding: 32px 20px;
 }
 
 /* 装饰背景两层。颜色由 --primary 经 color-mix 派生，不写死色值；
-   动画只动 transform，不触发布局。 */
+   动画只动透明度，不触发布局，也没有横扫 / 移动的光带（DS-AU-9）。 */
 .login-grid,
-.login-sweep {
+.login-nodes {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-/* 静态网格：两向 1px 线，48px 间距，叠在页面渐变之上。 */
+/* 静态网格：两向 1px 线，48px 间距，叠在页面渐变之上；卡片周围让开，网格只在页面外围清晰。 */
 .login-grid {
   z-index: 0;
   background-image:
     linear-gradient(color-mix(in srgb, var(--primary) 7%, transparent) 1px, transparent 1px),
     linear-gradient(90deg, color-mix(in srgb, var(--primary) 7%, transparent) 1px, transparent 1px);
   background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(75% 70% at 50% 50%, color-mix(in srgb, var(--text-primary) 15%, transparent) 0%, var(--text-primary) 75%);
+  mask-image: radial-gradient(75% 70% at 50% 50%, color-mix(in srgb, var(--text-primary) 15%, transparent) 0%, var(--text-primary) 75%);
 }
-/* 流光：240px 宽的竖向光带，略倾斜呼应页面的 135° 渐变；12s 匀速从左外扫到右外。
-   用 translateX 而不是 left：只动合成层。渐变主色占比 28%，在浅色背景上是一道淡光。 */
-.login-sweep {
+/* 交点小方块：这一层是一张与网格同间距的隐式网格，小方块贴在指定单元格的右下角，
+   再向外位移半个身位，中心正好落在网格线交点上。取直角，与全站容器同一口径（§26-10）。 */
+.login-nodes {
   z-index: 1;
-  width: 240px;
-  transform: translateX(-240px) skewX(-18deg);
-  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--primary) 28%, transparent) 50%, transparent 100%);
-  animation: login-sweep 12s linear infinite;
-  will-change: transform;
+  display: grid;
+  grid-auto-columns: 48px;
+  grid-auto-rows: 48px;
 }
-@keyframes login-sweep {
-  0%   { transform: translateX(-240px) skewX(-18deg); }
-  100% { transform: translateX(calc(100vw + 240px)) skewX(-18deg); }
+.login-nodes i {
+  width: 6px;
+  height: 6px;
+  place-self: end;
+  translate: 3px 3px;
+  background: color-mix(in srgb, var(--primary) 70%, transparent);
+  box-shadow: 0 0 14px 5px color-mix(in srgb, var(--primary) 24%, transparent);
+  animation: login-node-pulse 7s ease-in-out infinite;
 }
-/* 系统开了「减弱动态效果」：停成一道淡光，位置与倾斜保持——页面仍是完整的一张，不是空白。 */
+/* 7 秒一次呼吸；各点的起点由行内的 animation-delay 错开。 */
+@keyframes login-node-pulse {
+  0%, 100% { opacity: 0.12; }
+  50%      { opacity: 0.9; }
+}
+/* 系统开了「减弱动态效果」：停成静态的低透明度小点——页面仍是完整的一张，不是空白。 */
 @media (prefers-reduced-motion: reduce) {
-  .login-sweep {
+  .login-nodes i {
     animation: none;
-    transform: translateX(0) skewX(-18deg);
-    opacity: 0.25;
+    opacity: 0.35;
   }
 }
 
