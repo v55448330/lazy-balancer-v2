@@ -210,3 +210,37 @@ affected_go_targets() {
     printf '%s\n' "$pattern"
   done
 }
+
+# affected_replace_dependents <module> <modules...>
+#   输出 go.mod 里以本地 replace 指向 <module> 的其它模块（根模块输出 "."）。
+#   用途：反向依赖闭包只在模块内计算，带不出跨模块的依赖方——改 geoipnames 会让
+#   经 replace 引用它的 caddygeoip / caddyl4sec 与根模块回归，只测 geoipnames 自己
+#   会漏。调用方把这些模块升级为整模块测试。
+affected_replace_dependents() {
+  local target="$1"; shift
+  local module gomod esc
+  esc="$(printf '%s' "$target" | sed 's/\./\\./g')"
+  for module in "$@"; do
+    [[ "$module" == "$target" ]] && continue
+    if [[ "$module" == "." ]]; then gomod="go.mod"; else gomod="$module/go.mod"; fi
+    if grep -Eq "^[[:space:]]*replace[[:space:]]+[^[:space:]]+[[:space:]]*=>[[:space:]]*(\.\./|\./)${esc}([[:space:]]|\$)" "$gomod" 2>/dev/null; then
+      printf '%s\n' "$module"
+    fi
+  done
+}
+
+# affected_mandatory_guards <file...>
+#   根模块的后端 Go 文件一旦有变更，必须随行加跑的两个守卫包（后端文案守卫 /
+#   消息键登记——它们扫描的是全后端，改动不在它们的目录也会红）：
+#   ./internal/i18n/ 与 ./internal/apimsg/。判定取宽：internal/** 与 cmd/** 下的
+#   任何 .go 变更都带，两个包的测试只要几秒。
+affected_mandatory_guards() {
+  local file
+  for file in "$@"; do
+    if [[ "$file" =~ ^(internal|cmd)/(.*/)?[^/]+\.go$ ]]; then
+      printf './internal/i18n/\n./internal/apimsg/\n'
+      return 0
+    fi
+  done
+  return 0
+}

@@ -7,7 +7,10 @@ repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 gate_source="$repo_root/scripts/test-shuffle.sh"
 check_test_all_wiring() {
   local source="$1" want='-shuffle="$canonical_shuffle_seed"'
-  grep -F 'canonical_shuffle_seed="${CANONICAL_SHUFFLE_SEED:-1}"' "$source" >/dev/null &&
+  # 门禁脚本必须真的调用这两步（库里有命令、脚本不调用 = 接线断了）。
+  grep -F 'gate_run "go test" gate_go_test' "$repo_root/scripts/test-all.sh" >/dev/null &&
+    grep -F 'gate_run "shuffle" gate_shuffle' "$repo_root/scripts/test-all.sh" >/dev/null &&
+    grep -F 'canonical_shuffle_seed="${CANONICAL_SHUFFLE_SEED:-1}"' "$source" >/dev/null &&
     grep -F './scripts/test-shuffle.sh' "$source" >/dev/null &&
     # 每一条「非 -race 的 go test -count=1」循环行都必须带固定 seed 的 -shuffle
     # （默认全量与 --fast 两档同等对待；-race 行与 -list 行不走乱序，显式排除），
@@ -30,21 +33,25 @@ check_test_all_wiring() {
       END { exit (seen > 0 && bad == 0 && full > 0) ? 0 : 1 }
     ' "$source"
 }
-if ! check_test_all_wiring "$repo_root/scripts/test-all.sh"; then
+tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/shuffle-gate-selftest.XXXXXX")"
+trap 'rm -rf "$tmp_root"' EXIT
+# 接线面 = 门禁脚本 + 它的验证步骤库：go test 循环在库里，门禁脚本负责调用；
+# 检查与下方的变异都针对这份拼接文本。
+wiring_file="$tmp_root/test-all-wiring.sh"
+cat "$repo_root/scripts/test-all.sh" "$repo_root/scripts/lib/gate-phases.sh" >"$wiring_file"
+if ! check_test_all_wiring "$wiring_file"; then
   echo "FAIL [shuffle gate wiring] test-all main loop must use CANONICAL_SHUFFLE_SEED and invoke the shuffle gate" >&2
   exit 1
 fi
 
-tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/shuffle-gate-selftest.XXXXXX")"
-trap 'rm -rf "$tmp_root"' EXIT
 mkdir -p "$tmp_root/scripts" "$tmp_root/order" "$tmp_root/clean"
 cp "$gate_source" "$tmp_root/scripts/test-shuffle.sh"
 # 反例必须走同一个检查函数：主循环删掉 -shuffle 后，自测自身必须判红。
 mutated_test_all="$tmp_root/test-all-no-shuffle.sh"
 while IFS= read -r line; do
   printf '%s\n' "${line/ -shuffle=\"\$canonical_shuffle_seed\"/}"
-done <"$repo_root/scripts/test-all.sh" >"$mutated_test_all"
-if cmp -s "$repo_root/scripts/test-all.sh" "$mutated_test_all"; then
+done <"$wiring_file" >"$mutated_test_all"
+if cmp -s "$wiring_file" "$mutated_test_all"; then
   echo "FAIL [shuffle wiring mutation] fixture did not remove the main-loop shuffle argument" >&2
   exit 1
 fi
@@ -64,7 +71,7 @@ while IFS= read -r line; do
   else
     printf '%s\n' "$line"
   fi
-done <"$repo_root/scripts/test-all.sh" >"$mutated_full_loop"
+done <"$wiring_file" >"$mutated_full_loop"
 if [[ $full_loop_touched -eq 0 ]]; then
   echo "FAIL [shuffle wiring mutation] fixture did not touch the default full-loop line" >&2
   exit 1
@@ -84,7 +91,7 @@ while IFS= read -r line; do
   else
     printf '%s\n' "$line"
   fi
-done <"$repo_root/scripts/test-all.sh" >"$mutated_fast"
+done <"$wiring_file" >"$mutated_fast"
 if [[ $fast_touched -eq 0 ]]; then
   echo "FAIL [shuffle wiring mutation] fixture did not touch the --fast loop lines" >&2
   exit 1
@@ -96,7 +103,7 @@ fi
 
 # 新增循环行漏带 -shuffle 同样判红：接线断言是全量覆盖而非只锚已知行。
 mutated_new_line="$tmp_root/test-all-new-loop-without-shuffle.sh"
-{ cat "$repo_root/scripts/test-all.sh"; printf '%s\n' '(cd "$module" && go test -count=1 ./...)'; } >"$mutated_new_line"
+{ cat "$wiring_file"; printf '%s\n' '(cd "$module" && go test -count=1 ./...)'; } >"$mutated_new_line"
 if check_test_all_wiring "$mutated_new_line" 2>/dev/null; then
   echo "FAIL [shuffle wiring mutation] newly added loop line without -shuffle survived" >&2
   exit 1

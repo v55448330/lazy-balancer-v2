@@ -9,11 +9,18 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-source_file="$repo_root/scripts/test-all.sh"
+tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/race-gate-selftest.XXXXXX")"
+trap 'rm -rf "$tmp_root"' EXIT
+# 接线面 = 门禁脚本 + 它的验证步骤库：-race 段的命令在库里，门禁脚本负责调用；
+# 检查与下方的变异都针对这份拼接文本。
+source_file="$tmp_root/test-all-wiring.sh"
+cat "$repo_root/scripts/test-all.sh" "$repo_root/scripts/lib/gate-phases.sh" >"$source_file"
 
 check_race_gate_wiring() {
   local source="$1"
-  grep -F 'go test -race -count=1 -p 4 ./internal/taskengine ./internal/middleware ./internal/notify ./cmd/...' "$source" >/dev/null &&
+  # 门禁脚本必须真的调用这一步（库里有命令、脚本不调用 = 接线断了）。
+  grep -F 'gate_run "go test -race" gate_race' "$repo_root/scripts/test-all.sh" >/dev/null &&
+    grep -F 'go test -race -count=1 -p 4 ./internal/taskengine ./internal/middleware ./internal/notify ./cmd/...' "$source" >/dev/null &&
     grep -F 'for module in wafiplist caddygeoip; do' "$source" >/dev/null &&
     grep -F '(cd "$module" && go test -race -count=1 -timeout=10m ./...)' "$source" >/dev/null &&
     grep -F 'race_listed="$(go test -list "^${prefix}" ./internal/services)"' "$source" >/dev/null &&
@@ -26,9 +33,6 @@ if ! check_race_gate_wiring "$source_file"; then
   echo "FAIL [race gate wiring] test-all.sh 必须覆盖根模块并发核心、嵌套模块 wafiplist/caddygeoip，并按前缀断言 -run 清单非空" >&2
   exit 1
 fi
-
-tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/race-gate-selftest.XXXXXX")"
-trap 'rm -rf "$tmp_root"' EXIT
 
 # 变异体 A：删掉嵌套模块的 -race 循环（wafiplist/caddygeoip 退回非竞态运行）。
 mutated_nested="$tmp_root/test-all-no-nested-race.sh"

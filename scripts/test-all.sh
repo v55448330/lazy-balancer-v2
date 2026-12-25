@@ -22,9 +22,9 @@ for arg in "$@"; do
       awk 'NR==1 {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "$0"
       echo
       echo "用法: $0 [--fast|--fast-deep|--full]"
-      echo "  默认        全量门禁（提交前/发版判据，含 -race/交叉编译/覆盖率/vite build）"
-      echo "  --fast      快检：变更包测试 + 全模块依赖面编译/静态检查 + 前端快速环（数十秒）"
-      echo "  --fast-deep 深检：变更包 + 反向依赖闭包测试（跨域断言级回归，根模块改动约 4 分钟）"
+      echo "  默认        全量门禁（发版前 / 跨包公共接口变更判据，含 -race/交叉编译/覆盖率/vite build）"
+      echo "  --fast      快检：变更包测试 + 全模块依赖面编译/静态检查 + 前端快速环（数十秒）；迭代用"
+      echo "  --fast-deep 深检：变更包 + 反向依赖闭包测试（跨域断言级回归，根模块改动约 4 分钟）；每批收口 / 提交前判据"
       echo "  --full      等同 FULL=1：不接受跳过的门禁，再加乱序轮"
       exit 0
       ;;
@@ -60,6 +60,9 @@ fi
 # --fast 档判据本体（变更面 -> 包 + 反向依赖闭包）自检：映射退化表现为
 # 「快检恒绿」（少测），必须在这里先红，而不是等到跨域断裂回流到合并树。
 ./scripts/tests/affected-packages-selftest.sh
+# 验证步骤失败累积的自检：退化形态是「一处失败后全部中止」或更糟的「失败被吞、
+# 汇总仍绿」，用桩命令制造失败来钉，不真跑全量。
+./scripts/tests/gate-phases-selftest.sh
 # 修复声称反向核对（R-4b）：台账 -> 代码/测试事实。自检常开；带台账时
 # （FIX_LEDGER=<file> [FIX_COMMIT=<rev>] ./scripts/test-all.sh）逐条验证
 # code:path:line:token 与 test:Name 仍存在，并核对提交 message 的 Fixes: 声明。
@@ -186,10 +189,7 @@ step "Dockerfile backend COPY manifest"
 ./scripts/check-dockerfile-copy-manifest.sh
 ./scripts/tests/dockerfile-copy-gate-selftest.sh
 
-for module in "${modules[@]}"; do
-  step "go vet ./... ($module)"
-  (cd "$module" && go vet ./...)
-done
+# go vet 与 gofmt 在格式目标派生之后执行，走失败累积（见 scripts/lib/gate-phases.sh）。
 
 # gofmt 目标由模块清单派生：根模块的 Go 包目录取自 git 跟踪 + 未跟踪（未被
 # .gitignore 忽略）的 .go 文件（排除嵌套模块前缀），嵌套模块直接扫模块目录本身。
@@ -241,13 +241,13 @@ for module in "${modules[@]}"; do
   fi
 done
 
-step "gofmt (${gofmt_targets[*]})"
-unformatted="$(gofmt -l "${gofmt_targets[@]}")"
-if [[ -n "$unformatted" ]]; then
-  echo "gofmt required:" >&2
-  echo "$unformatted" >&2
-  exit 1
-fi
+# 验证步骤失败累积：vet / gofmt 红不中止，后续验证步骤照常跑完，末尾统一汇总
+# （一轮暴露全部问题；口径见 scripts/lib/gate-phases.sh 文件头）。
+# shellcheck source=lib/gate-phases.sh
+. ./scripts/lib/gate-phases.sh
+gate_phases_init
+gate_run "go vet" gate_go_vet
+gate_run "gofmt" gate_gofmt
 
 # 全量测试本身即以固定 shuffle seed 运行：文件声明顺序只是一个任意排列，
 # 用固定 seed 的乱序跑同时承担「全量通过」与「固定排列通过」两件事，避免
@@ -266,13 +266,19 @@ canonical_shuffle_seed="${CANONICAL_SHUFFLE_SEED:-1}"
 #
 # 为什么默认快检不含闭包：本仓依赖图极密（几乎全包依赖 services/handlers），
 # 闭包等于全量。跨域**断言级**漂移（本轮 handlers 陈旧断言）只有全量/深检能抓，
-# 因此：迭代用 --fast，合并树收口用 --fast-deep 或默认全量，发版用默认全量。
+# 因此：迭代用 --fast，每批收口与提交前用 --fast-deep，发版用默认全量。
 #
 # 明确的取舍（写清楚，避免被当成等价替代）：
 #   * 依赖图位移（go.mod/go.sum 变更）一律按**整模块全量**处理：按包裁剪在
 #     依赖图变化时没有意义。
-#   * 不做 -race / cross-build / npm run build：快检绿 **不能** 作为提交/发版
-#     判据，提交前与发布前仍须跑默认档（无参数）。
+#   * 不做 -race / cross-build / npm run build：--fast 绿只是迭代信号；--fast-deep 绿
+#     即 AGENTS.md「门禁清单」T2 的提交判据（受影响包 + 直接消费方包）。默认全量只在
+#     三种情况跑：发版前（增量含 Go 代码 / schema / i18n / apimsg / 同步列）、跨包
+#     公共接口变更、用户要求——分级门禁（2026-12-01 用户裁定），不为小改动重复跑。
+#   * 嵌套模块的 Go 变更会把经本地 replace 引用它的模块（含根模块）升级为整模块
+#     测试：模块内闭包带不出跨模块依赖方（改地址库模块只测它自己，会漏 caddygeoip）。
+#   * 根模块后端（internal/**、cmd/**）的任何 Go 变更都随行加跑 internal/i18n 与
+#     internal/apimsg 两个守卫包——它们扫描全后端，改动不在它们的目录也会红。
 #   * Go 测试缓存：本仓用例大量使用 t.Setenv/TMPDIR 切换，Go 的测试缓存基本
 #     失效（实测二次运行仅快约 8%），故仍显式 -count=1，不制造「缓存命中」的
 #     假象。
@@ -288,9 +294,33 @@ if [[ "${FAST:-0}" != "0" ]]; then
   done < <(affected_changed_files)
   if [[ ${#fast_changed[@]} -eq 0 ]]; then
     echo "fast gate: 工作树无变更（相对 HEAD 且无未跟踪文件），只跑了静态门禁"
+    gate_summary || exit 1
     echo "all verification gates passed (fast scope: no changes)"
     exit 0
   fi
+
+  # 嵌套模块的 Go 变更：经本地 replace 引用它的模块（含根模块）升级为整模块测试——
+  # 模块内闭包带不出跨模块依赖方（改地址库模块只测它自己，会漏 caddygeoip）。
+  # 用「模块=被依赖模块」的索引数组而不是关联数组：本脚本在 bash 3.2 下也要能跑。
+  fast_force_full=()
+  for module in "${modules[@]}"; do
+    [[ "$module" == "." ]] && continue
+    if [[ -n "$(affected_module_changed_files "$module" "${fast_changed[@]}")" ]]; then
+      while IFS= read -r dependent; do
+        if [[ -n "$dependent" ]]; then fast_force_full+=("$dependent=$module"); fi
+      done < <(affected_replace_dependents "$module" "${modules[@]}")
+    fi
+  done
+  # fast_forced_by <模块>：输出该模块因哪个嵌套模块的变更而须整模块测试（无则空）。
+  fast_forced_by() {
+    local entry
+    for entry in ${fast_force_full[@]+"${fast_force_full[@]}"}; do
+      if [[ "${entry%%=*}" == "$1" ]]; then
+        printf '%s\n' "${entry#*=}"
+        return 0
+      fi
+    done
+  }
 
   unattributed=""
   fast_scope=""
@@ -309,6 +339,15 @@ if [[ "${FAST:-0}" != "0" ]]; then
       ran_any_go=1
       continue
     fi
+    forced_by="$(fast_forced_by "$module")"
+    if [[ -n "$forced_by" ]]; then
+      # 经 replace 依赖的嵌套模块有 Go 变更：闭包只在模块内算，带不出这类跨模块依赖。
+      step "[fast] go test ./... ($module, replace → $forced_by changed)"
+      (cd "$module" && go test ./... -count=1 -shuffle="$canonical_shuffle_seed")
+      fast_scope+=" $module(全量·依赖 $forced_by)"
+      ran_any_go=1
+      continue
+    fi
     targets=()
     while IFS= read -r line; do
       if [[ -n "$line" ]]; then targets+=("$line"); fi
@@ -319,6 +358,12 @@ if [[ "${FAST:-0}" != "0" ]]; then
         affected_module_changed_packages "$module" "${module_files[@]}"
       fi | LC_ALL=C sort -u
     )
+    if [[ "$module" == "." ]]; then
+      # 后端 Go 变更随行加跑扫描全后端的两个守卫包（见 scripts/lib/affected-packages.sh）。
+      while IFS= read -r guard; do
+        if [[ -n "$guard" ]]; then targets+=("$guard"); fi
+      done < <(affected_mandatory_guards "${module_files[@]}")
+    fi
     if [[ ${#targets[@]} -eq 0 ]]; then
       unattributed+=" $module:[${module_files[*]}]"
       continue
@@ -350,24 +395,21 @@ if [[ "${FAST:-0}" != "0" ]]; then
   if [[ "$ran_any_go" == "0" && "$web_changed" == "0" ]]; then
     echo "fast gate: 变更面不含 Go/前端代码（仅文档/配置），只跑了静态门禁"
   fi
+  gate_summary || exit 1
   echo "all verification gates passed (scope:${fast_scope:- 静态面})"
   exit 0
 fi
 
-for module in "${modules[@]}"; do
-  # -p 4：限制包并行度——全量并行下 SQLite/资源争用曾把 taskengine 时钟敏感
-  # 测饿到连 120s 天花板都不够（执行 goroutine 真实阻塞而非慢）；包并行降档
-  # 换套件稳定性，总时长增幅有限（包数少、单包内并行不变）。
-  step "go test ./... -count=1 -p 4 -shuffle=${canonical_shuffle_seed} ($module)"
-  (cd "$module" && go test ./... -count=1 -p 4 -shuffle="$canonical_shuffle_seed")
-done
+# -p 4：限制包并行度——全量并行下 SQLite/资源争用曾把 taskengine 时钟敏感
+# 测饿到连 120s 天花板都不够（执行 goroutine 真实阻塞而非慢）；包并行降档
+# 换套件稳定性，总时长增幅有限（包数少、单包内并行不变）。
+# 失败累积：某个模块红不再跳过其余模块，也不中止后面的验证步骤。
+gate_run "go test" gate_go_test
 
 # 额外排列面：默认 0 轮（上面的固定 seed 已覆盖乱序）；FULL=1（发版/夜间）
 # 追加 1 个随机 seed，SHUFFLE_GATE_SEEDS 可显式指定多轮。五个持有进程级全局
 # 态的包共用 900s 超时；自测用「声明顺序安全、乱序失败」的夹具包验证鉴别力。
-if [[ "${FULL:-0}" == "1" || -n "${SHUFFLE_GATE_SEEDS:-}" ]]; then
-  ./scripts/test-shuffle.sh
-fi
+gate_run "shuffle" gate_shuffle
 
 # 声明序盲区：internal/handlers 的 suite 级全局态守卫**只比较终态**——「某用例
 # 泄漏 → 后续用例顺手修回」在固定 seed 下判绿，只有把两者顺序打乱才暴露。
@@ -386,16 +428,7 @@ fi
 # 跑一次 go build（见发布流程）。
 # 根模块是 main 包，产物丢 /dev/null；嵌套模块用 go install 配临时 GOBIN，
 # 不落仓库（库模块本不产二进制，未来出现 main 包也不会污染工作树）。
-step "cross-build equivalence (GOOS=linux CGO_ENABLED=0 go build)"
-cross_base="${TMPDIR:-/tmp}"; cross_base="${cross_base%/}"
-cross_bin="$(mktemp -d "$cross_base/lb-crossbuild.XXXXXX")"
-for module in "${modules[@]}"; do
-  case "$module" in
-    .) CGO_ENABLED=0 GOOS=linux go build -o /dev/null ./cmd/server ;;
-    *) (cd "$module" && GOBIN="$cross_bin" CGO_ENABLED=0 GOOS=linux go install ./...) ;;
-  esac
-done
-rm -rf "$cross_bin"
+gate_run "cross-build" gate_cross_build
 
 # 模块图一致性：go.mod/go.sum 必须与实际 import 集合一致（只读，-diff 不写盘）。
 # 注意 go.mod 有两处本地 replace（./wafiplist、./geoipnames），本地模块不在
@@ -403,12 +436,7 @@ rm -rf "$cross_bin"
 # tidy -diff 才是等价且可用的检查。
 # caddydeps 刻意排除：该模块不提供功能代码，其 go.mod 的注释块记录 MVS floor
 # 理由，tidy 会把注释整块剥掉（差异恒存在且无害，不代表依赖漂移）。
-step "go mod tidy -diff (module graph consistency)"
-for module in "${modules[@]}"; do
-  # caddydeps 的注释型 MVS floor 同上排除；其余嵌套模块自动入列。
-  [[ "$module" == "caddydeps" ]] && continue
-  (cd "$module" && go mod tidy -diff)
-done
+gate_run "go mod tidy" gate_mod_tidy
 
 # 竞态门：并发核心（任务引擎 + 中间件限流/白名单缓存 + 进程内 Caddy 协作/
 # 监督器探测）此前只在本地手工跑 -race，且 middleware 不在覆盖内——限流桶
@@ -433,36 +461,11 @@ done
 # 写。两个叶子模块全包 -race 可接受，故不裁剪。
 # -p 4：与上方全量同口径的包并行度降档——默认并行下 SQLite/资源争用会把
 # taskengine 时钟敏感测试饿到超时，-race 放大争用，不降档该段会更不稳。
-step "go test -race (concurrency cores)"
-go test -race -count=1 -p 4 ./internal/taskengine ./internal/middleware ./internal/notify ./cmd/...
-# -run 是手写前缀清单：用例改名后「匹配 0 个」仍以 0 退出，该门会静默空转。
-# 逐前缀断言至少匹配到一个用例（go test -list 只列出名字，不执行）。
-race_run_prefixes=(
-  Test_Lookup_concurrent_with_Reload
-  TestRecordDownloadIntegrity_
-  TestTrustedProxyDegradation_
-  TestApplyConfigWithOptions_callsIPListGCOnlyAfterSuccessfulApply
-  TestInitTaskEngine_
-  TestStartRoleReconciler_
-  Test_GetSetIP2RegionVersion_roundtrip
-)
-for prefix in "${race_run_prefixes[@]}"; do
-  # 先取全量名字再 grep：`go test -list | grep -q` 在 pipefail 下会因 grep 提前
-  # 退出让 go test 收到 SIGPIPE（141），把「匹配到了」误判成失败。
-  race_listed="$(go test -list "^${prefix}" ./internal/services)"
-  if ! grep -q "^${prefix}" <<<"$race_listed"; then
-    echo "FAIL: -race 定向前缀 ${prefix} 未匹配到任何用例（改名后竞态门会静默空转）" >&2
-    exit 1
-  fi
-done
-race_run_filter="$(IFS='|'; echo "${race_run_prefixes[*]}")"
-go test -race -timeout=10m -count=1 -run "${race_run_filter}" ./internal/services
-for module in wafiplist caddygeoip; do
-  echo "-- -race ${module}"
-  (cd "$module" && go test -race -count=1 -timeout=10m ./...)
-done
+# 步骤体（含 -run 前缀清单与其逐前缀匹配断言）见 scripts/lib/gate-phases.sh 的
+# gate_race——前缀匹配失败与任一 -race 失败都只记录，不中止后面的前端步骤。
+gate_run "go test -race" gate_race
 
-step "frontend coverage/tests/typecheck/build"
+# 步骤体见 scripts/lib/gate-phases.sh 的 gate_frontend（失败累积）。
 # 单一入口 npm run build = test:coverage + typecheck:src + typecheck:test + vite build。
 # 此前拆跑 npm test + typecheck:test + build:vite，漏掉更严的 typecheck:src
 # （src 基线 tsconfig.json 与测试基线的 lib 阈值不同：用 ES2021+ lib API 时
@@ -480,9 +483,12 @@ step "frontend coverage/tests/typecheck/build"
 # web/scripts/coverage-gate.mjs（MIN_CHANGED_BRANCH_PERCENT / ADVISORY）与
 # web/package.json 的 test:coverage 参数，本注释只是说明；阻断阈值与参考水位由
 # web/tests/coverageThresholdSource.spec.ts 双向对账。纯 `npm test` 仍保留为快速环。
-(cd web && npm run build)
+gate_run "frontend" gate_frontend
 
 printf '== 分步计时：最后一节「%s」%ss；总耗时 %ss ==\n' "$_step_name" "$((SECONDS - _step_started))" "$((SECONDS - _script_started))"
+
+# 失败累积的汇总：任何一步失败都在这里统一以非零退出（各步的失败输出见上方）。
+gate_summary || exit 1
 
 # 汇总行必须与实际校验面一致：有 SKIP 时不得打印无条件的「全部门禁通过」。
 # FULL=1 轮次（发版/夜间）不接受 SKIP——发布前必须先把缺失工具补齐重跑。

@@ -89,4 +89,23 @@ affected_module_dependency_changed caddygeoip caddygeoip/go.sum ||
 bogus_targets="$(affected_go_targets . internal/definitely-not-a-package/x.go)"
 [[ -z "$bogus_targets" ]] || fail "不可解析的目录应输出为空（交由调用方 fail-closed），got=$bogus_targets"
 
+# ⑥ 跨模块依赖方：经本地 replace 引用变更模块的模块必须被列出——模块内闭包带不出
+#    它们（改地址库模块、只测它自己，会让引用它的 caddygeoip 漏测）。
+dep_geo="$(affected_replace_dependents geoipnames "${module_list[@]}" | LC_ALL=C sort | tr '\n' ' ')"
+[[ "$dep_geo" == ". caddygeoip caddyl4sec " ]] ||
+  fail "geoipnames 的 replace 依赖方='$dep_geo', want '. caddygeoip caddyl4sec '"
+dep_waf="$(affected_replace_dependents wafiplist "${module_list[@]}" | LC_ALL=C sort | tr '\n' ' ')"
+[[ "$dep_waf" == ". caddygeoip " ]] || fail "wafiplist 的 replace 依赖方='$dep_waf', want '. caddygeoip '"
+[[ -z "$(affected_replace_dependents caddydeps "${module_list[@]}")" ]] ||
+  fail "无人 replace 的模块不得凭空带出依赖方"
+
+# ⑦ 后端变更必带的守卫包：internal/** 与 cmd/** 下的 .go 变更带出 i18n 与 apimsg
+#    （它们扫描全后端）；前端、文档与嵌套模块的变更不带。
+guards="$(affected_mandatory_guards web/src/a.ts internal/services/x.go | tr '\n' ' ')"
+[[ "$guards" == "./internal/i18n/ ./internal/apimsg/ " ]] ||
+  fail "后端变更应带出两个守卫包，got='$guards'"
+[[ -n "$(affected_mandatory_guards cmd/server/main.go)" ]] || fail "cmd 下的 Go 变更也应带出守卫包"
+[[ -z "$(affected_mandatory_guards web/src/a.ts docs/x.md geoipnames/tables.go)" ]] ||
+  fail "非后端变更不得带出守卫包"
+
 echo "affected-packages selftest OK (modules: ${module_list[*]})"
