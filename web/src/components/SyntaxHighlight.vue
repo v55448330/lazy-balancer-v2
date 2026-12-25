@@ -20,7 +20,7 @@ const { highlighted } = useDebouncedHighlight(() => props.content, () => props.l
 </script>
 
 <style scoped>
-/* 直角：main.css `#app :is(.prism-code)` 单源（DESIGN_SPEC §26-10）。 */
+/* 直角：main.css `#app :is(.prism-code)` 单源（设计规范 §26-10）。 */
 .prism-code {
   margin: 0;
   padding: 16px;

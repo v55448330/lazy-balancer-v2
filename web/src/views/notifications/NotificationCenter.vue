@@ -1823,7 +1823,7 @@ watch(activeTab, v => {
 </script>
 
 <style scoped>
-/* Dashboard 卡片规范同构（DESIGN_SPEC.md §2：边框 var(--border)）。
+/* Dashboard 卡片规范同构（设计规范 §2：边框 var(--border)）。
  * tab 内容区 overflow:hidden 会裁剪卡片四周阴影——padding 留出阴影空间。 */
 :deep(.el-tabs__content) { overflow: visible; }
 .chart-icon { color: var(--warning); }
@@ -1888,7 +1888,7 @@ watch(activeTab, v => {
 .daily-label { font-size: var(--fs-body); color: var(--text-regular); flex: none; width: 70px; line-height: 24px; }
 .daily-items { flex: 1; min-width: 0; }
 .daily-ch-select { flex: 1; min-width: 0; }
-/* 空选警告常驻占位槽（DESIGN_SPEC §13：条件提示 min-height 保证卡片等高） */
+/* 空选警告常驻占位槽（设计规范 §13：条件提示 min-height 保证卡片等高） */
 .daily-warn-slot { min-height: 38px; }
 .daily-warn-slot .form-note-block { margin: 0; }
 /* 日报预览弹窗 */
@@ -1922,7 +1922,7 @@ watch(activeTab, v => {
 .notif-agg-levels { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--border-subtle); padding-top: 12px; }
 .notif-agg-level-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .notif-agg-level-name { font-size: var(--fs-note); color: var(--text-regular); font-weight: 500; }
-/* 弹框体限高与内部滚动走全局单源（DESIGN_SPEC §26-2，main.css 的
+/* 弹框体限高与内部滚动走全局单源（设计规范 §26-2，main.css 的
    .el-dialog .el-dialog__body）。此处只补「预览弹框禁横向滚动条」（§16）——
    自写 max-height 公式（曾为 100dvh − 180px / 100vh − 300px）一律废止。 */
 .rule-edit-dialog .el-dialog__body { overflow-x: hidden; }

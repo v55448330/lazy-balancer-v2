@@ -1,4 +1,4 @@
-// 全仓前端设计守卫（DESIGN_SPEC.md 的机器化落地，用户裁定 2026-11-19 第四轮）：
+// 全仓前端设计守卫（设计规范的机器化落地，用户裁定 2026-11-19 第四轮）：
 // 后续任何前端新增/修改违反设计标准即红、无法交付。规则与豁免同口径：
 // 豁免必须登记理由（legacy 内嵌面板/百分号输入），条目失效（文件改合规）即红。
 //
@@ -10,12 +10,12 @@ import assert from 'node:assert/strict'
 import { code, webFiles } from './_helpers.ts'
 
 // shadow="never" 豁免：对话框内嵌面板（dialog-panel--flush），非页面级卡片。
-// 页面级 list-card/图表卡一律默认 always（DESIGN_SPEC §2）。
+// 页面级 list-card/图表卡一律默认 always（设计规范 §2）。
 const SHADOW_NEVER_EXEMPT = [
   'src/components/rules/PathRulesEditor.vue', // 规则编辑弹框内嵌路径面板
 ]
 // v-model.number 豁免：权重百分号输入（el-input-number 无 % suffix 形态）。
-// 其余数字输入一律 el-input-number（DESIGN_SPEC §8）。
+// 其余数字输入一律 el-input-number（设计规范 §8）。
 const VMODEL_NUMBER_EXEMPT = [
   'src/components/rules/PathRulesEditor.vue', // upstream.weight 带 % suffix
 ]
@@ -23,7 +23,7 @@ const VMODEL_NUMBER_EXEMPT = [
 test('设计守卫：禁止 window.confirm/window.alert（确认一律 ElMessageBox）', () => {
   for (const f of webFiles('src', ['.vue', '.ts'])) {
     const src = code(f)
-    assert.ok(!/window\.(confirm|alert)\(/.test(src), `${f} 使用 window.confirm/alert，违反 DESIGN_SPEC §7`)
+    assert.ok(!/window\.(confirm|alert)\(/.test(src), `${f} 使用 window.confirm/alert，违反设计规范 §7`)
   }
 })
 
@@ -33,7 +33,7 @@ test('设计守卫：v-chart 必须经 chartBase/统一 echarts 注册（禁手�
     if (!src.includes('<v-chart')) continue
     assert.ok(
       src.includes('chartBase') || src.includes('utils/echarts'),
-      `${f} 使用 v-chart 但未导入 chartBase/utils/echarts，违反 DESIGN_SPEC §4`,
+      `${f} 使用 v-chart 但未导入 chartBase/utils/echarts，违反设计规范 §4`,
     )
   }
 })
@@ -44,7 +44,7 @@ test('设计守卫：shadow="never" 仅限登记的内嵌面板（页面卡默�
     if (code(f).includes('shadow="never"')) hits.push(f)
   }
   for (const f of hits) {
-    assert.ok(SHADOW_NEVER_EXEMPT.includes(f), `${f} shadow="never" 未登记豁免，违反 DESIGN_SPEC §2`)
+    assert.ok(SHADOW_NEVER_EXEMPT.includes(f), `${f} shadow="never" 未登记豁免，违反设计规范 §2`)
   }
   // 豁免条目必须仍在违规（改合规后应删除条目，防豁免漂移）
   for (const f of SHADOW_NEVER_EXEMPT) {
@@ -58,7 +58,7 @@ test('设计守卫：v-model.number 仅限登记的百分号输入（其余 el-i
     if (code(f).includes('v-model.number')) hits.push(f)
   }
   for (const f of hits) {
-    assert.ok(VMODEL_NUMBER_EXEMPT.includes(f), `${f} v-model.number 未登记豁免，违反 DESIGN_SPEC §8`)
+    assert.ok(VMODEL_NUMBER_EXEMPT.includes(f), `${f} v-model.number 未登记豁免，违反设计规范 §8`)
   }
   for (const f of VMODEL_NUMBER_EXEMPT) {
     assert.ok(hits.includes(f), `豁免 ${f} 已无 v-model.number，请从 VMODEL_NUMBER_EXEMPT 删除`)
@@ -90,7 +90,7 @@ test('设计守卫：通知面标准（描述类/分区竖条/弹框体高度/�
   // 分区标题彩色竖条：DialogSectionHeader
   assert.match(nc, /import DialogSectionHeader from '@\/components\/DialogSectionHeader\.vue'/, '分区标题必须用 DialogSectionHeader')
   assert.match(nc, /<DialogSectionHeader :title="tplEditorLabel" \/>/, '内容模板分区标题带竖条')
-  // 弹框体限高与内部滚动走全局单源（DESIGN_SPEC §26-2）：组件自写的 max-height 公式
+  // 弹框体限高与内部滚动走全局单源（设计规范 §26-2）：组件自写的 max-height 公式
   // （曾有 100dvh − 180px / 100vh − 300px 两份，后者静默覆盖前者）一律废止。
   assert.ok(!/\.rule-edit-dialog[^}]*max-height/.test(nc), '模板弹框体限高必须走全局（禁自写公式）')
   assert.match(nc, /\.rule-edit-dialog \.el-dialog__body \{ overflow-x: hidden; \}/, '预览弹框体禁横向滚动（§16）')
@@ -103,7 +103,7 @@ test('设计守卫：通知面标准（描述类/分区竖条/弹框体高度/�
   assert.ok(!/link type="primary" :loading="savingDaily"/.test(nc), '每日摘要保存必须为实体按钮（与规则卡头一致）')
 })
 
-test('设计守卫：保存/删除确认的后果清单（DESIGN_SPEC §20）', () => {
+test('设计守卫：保存/删除确认的后果清单（设计规范 §20）', () => {
   const rules = code('src/views/Rules.vue')
   // 规则删除确认必须列出后端真实级联对象（不得只有一句「确定删除吗」）
   assert.match(rules, /ruleDeleteScopeLead/, '删除确认必须引导查看级联清单')
@@ -126,7 +126,7 @@ test('设计守卫：保存/删除确认的后果清单（DESIGN_SPEC §20）', 
   assert.match(css, /\.confirm-scope-list \{/, '.confirm-scope-list 必须定义在 main.css')
   assert.match(css, /\.confirm-scope-lead \{/, '.confirm-scope-lead 必须定义在 main.css')
   for (const f of webFiles('src', ['.vue'])) {
-    assert.ok(!/^\.confirm-scope-(list|lead) \{/m.test(code(f)), `${f} 重复定义 .confirm-scope-* 全局类（DESIGN_SPEC §20 单源）`)
+    assert.ok(!/^\.confirm-scope-(list|lead) \{/m.test(code(f)), `${f} 重复定义 .confirm-scope-* 全局类（设计规范 §20 单源）`)
   }
 })
 
@@ -186,7 +186,7 @@ test('设计守卫：空白名单策略绑定入口必须警示并确认', () =>
   assert.match(editor, /h\('ul', \{ class: 'confirm-scope-list' \}, names\.map/, '确认清单必须用标准清单类')
 })
 
-test('设计守卫：说明块内的行内链接随正文字号（DESIGN_SPEC §21-1）', () => {
+test('设计守卫：说明块内的行内链接随正文字号（设计规范 §21-1）', () => {
   const css = code('src/styles/main.css')
   // 说明形态收敛后只剩两种容器：FormNote 块（.form-note-block）与页面级信息条。
   assert.match(css, /\.form-note-block \.el-link \{[^}]*font-size: inherit;/, '说明块内的 el-link 必须 font-size: inherit')
@@ -194,7 +194,7 @@ test('设计守卫：说明块内的行内链接随正文字号（DESIGN_SPEC §
   assert.doesNotMatch(css, /\.form-tip-(?:line|inline) \{/, 'legacy form-tip-* 声明必须删除（DS-NT-1）')
 })
 
-test('设计守卫：证书有效期文案单源，负数天数不上屏（DESIGN_SPEC §21-2）', () => {
+test('设计守卫：证书有效期文案单源，负数天数不上屏（设计规范 §21-2）', () => {
   const rules = code('src/views/Rules.vue')
   assert.match(code('src/utils/certExpiry.ts'), /daysUntilExpiry < 0[\s\S]*?expiredDaysAgo[\s\S]*?expiresToday[\s\S]*?expiresInDays/, '有效期结论必须由 utils/certExpiry 的 certExpiryConclusion 单源给出')
   assert.match(rules, /certExpiryConclusion\(certInfo\.daysUntilExpiry\)\.text/, '向导预览行与 TLS 步提示框必须消费单源')
@@ -206,7 +206,7 @@ test('设计守卫：证书有效期文案单源，负数天数不上屏（DESIG
   assert.match(code('src/locales/zh/rules.ts'), /expiredDaysAgo: '已过期 \{n\} 天'/, '过期文案必须是“已过期 N 天”')
 })
 
-test('设计守卫：从节点 / 只读页面的写表单整体禁用（DESIGN_SPEC §21-3）', () => {
+test('设计守卫：从节点 / 只读页面的写表单整体禁用（设计规范 §21-3）', () => {
   const creds = code('src/views/notifications/SystemCredentials.vue')
   assert.match(creds, /<el-form [^>]*:disabled="saving \|\| nodeWriteBlocked"/, 'SMTP 凭据表单必须在从节点整体禁用')
   // 表单级禁用会被控件上的显式 :disabled="false" 压过（用户实测：「跳过证书校验」开关在从节点仍可拨）
@@ -218,7 +218,7 @@ test('设计守卫：从节点 / 只读页面的写表单整体禁用（DESIGN_S
   assert.doesNotMatch(keys + creds, /:disabled="!(isAdmin|form\.smtpTls)" \/>/, '显式 :disabled 不得压过表单级只读')
 })
 
-test('设计守卫：规则选择器次行提示对齐与间距（DESIGN_SPEC §21-4）', () => {
+test('设计守卫：规则选择器次行提示对齐与间距（设计规范 §21-4）', () => {
   const policies = code('src/views/security/SecurityPolicies.vue')
   assert.match(policies, /\.rule-binding-preview \{[^}]*margin: 2px 0 4px 0; \}/, '预览行与行首协议徽标同缩进（条目 16，无额外左距）')
   assert.match(policies, /\.rule-picker-item \{[^}]*padding: 8px 16px;/, '条目缩进 16（徽标/描述共用左缘）')
@@ -231,7 +231,7 @@ test('设计守卫：规则选择器次行提示对齐与间距（DESIGN_SPEC §
   assert.match(editor, /class="picker-rule-detail" :class="\{ 'is-empty': \(bindings\[rule\.caddy_id\] \|\| \[\]\)\.length === 0 \}"/, '绑定规则弹框空态必须落 is-empty')
 })
 
-test('设计守卫：策略状态列即开关 / 删除策略只报绑定数量 / 深链过值域（DESIGN_SPEC §22、§24-1）', () => {
+test('设计守卫：策略状态列即开关 / 删除策略只报绑定数量 / 深链过值域（设计规范 §22、§24-1）', () => {
   const policies = code('src/views/security/SecurityPolicies.vue')
   const statusColumn = /<el-table-column :label="t\('app\.security\.policies\.table\.status'\)"[\s\S]*?<\/el-table-column>/.exec(policies)?.[0] ?? ''
   assert.match(statusColumn, /<el-switch\s+v-model="row\.enabled"/, '状态列直接放启停开关（用户裁定：开关替代状态标签，不另设列）')
@@ -254,7 +254,7 @@ test('设计守卫：规则列表的刷新轮询与日志直达入口已按用�
   assert.doesNotMatch(rules, /protocolSwitchImpact|ElMessageBox\.confirm\(\s*h\('div', \[\s*h\('p', \{ class: 'confirm-scope-lead' \}, t\('common\.app\.rules\.msgs\.switchTcpClearsLead/, '向导切协议前不弹确认框（用户裁定过度设计）')
 })
 
-test('设计守卫：全站直角——登录卡片 / SSO 按钮 / 侧栏菜单项 / 节点标签 / 导入面板标签与分组框（DESIGN_SPEC §1）', () => {
+test('设计守卫：全站直角——登录卡片 / SSO 按钮 / 侧栏菜单项 / 节点标签 / 导入面板标签与分组框（设计规范 §1）', () => {
   // 基线钉测：这些选择器已按用户裁定归零（此前登录卡片 12px、SSO 按钮 10px、
   // 侧栏菜单项 6px、节点标签 8px、导入面板标签胶囊形），守卫防止回潮。
   const ruleBody = (file: string, selector: RegExp): string => {

@@ -1,6 +1,6 @@
 /* Global Styles - Refined Design System */
 
-/* ===== 设计令牌（单源，DESIGN_SPEC §27 / 方案 .omp/local/design-system-v1.md §2）=====
+/* ===== 设计令牌（单源，设计规范 §27 / 方案 .omp/local/design-system-v1.md §2）=====
  * 本块是**唯一**的令牌声明处：组件不得再声明 :root 变量、不得自造 --local-* 色。
  * 值改动只改这里，两侧消费方（CSS 与图表 JS）由 tests/dsTokens.spec.ts 机械对表：
  *   · src/designTokens.ts 与本文件同名令牌必须逐值相等（缺失/多余/值不同均红）；
@@ -8,7 +8,7 @@
  *     （mix(#fff, base, N×10%) / mix(#000, base, 20%)，四舍五入半上）。
  * 取色口径（2026-11-26 项目所有者拍定）：语义色用现有品牌色体系
  * （#3b82f6/#10b981/#f59e0b/#ef4444/#8b5cf6），Element Plus 向品牌色对齐；
- * 卡片边框定案 --border = #ebeef5（不改观感，DESIGN_SPEC §2 原值）。
+ * 卡片边框定案 --border = #ebeef5（不改观感，设计规范 §2 原值）。
  */
 :root {
   /* ds-tokens:begin —— 颜色/面/线令牌区：由 tests/dsTokens.spec.ts 与
@@ -132,7 +132,7 @@
   --card-pad: 32px;             /* 卡片正文与卡头左右留白（2026-11-30 用户裁定：20 太贴边） */
   --card-head-pad-y: 16px;
 
-  /* ── 表格几何（DESIGN_SPEC §27 / DS-TB-4） ───────────────────── */
+  /* ── 表格几何（设计规范 §27 / DS-TB-4） ───────────────────── */
   /* 行高 52 = 操作列 28（.row-actions）+ 2×12（--cell-pad-y）——操作列不再撑高； */
   /* 表头 44；单元格纵横内边距 12/16。全站唯一来源，组件内禁止再写行高/内边距。 */
   --row-h: 52px;
@@ -247,7 +247,7 @@
   --el-box-shadow-light: var(--shadow-card);
   --el-box-shadow-lighter: var(--shadow-card);
 
-/* 弹框与表单节奏令牌（DESIGN_SPEC §26-14 / §27.35，2026-11-30；62 处弹框消费）：
+/* 弹框与表单节奏令牌（设计规范 §26-14 / §27.35，2026-11-30；62 处弹框消费）：
  * 语义别名，值集中在 --sp-* 集合内（唯一例外 --form-row-gap-narrow: 12px 只在 <560 生效）。
  * 语义：三段式留白 20/32/16 · 字段行距 12 · 分区间距 24 · 标签列按内容自适应（最长标签 + 12）·
  * 字段宽度按内容四档 短 160 / 中 320 / 长 480 / 满字段列 · 说明块上下 8。 */
@@ -278,7 +278,7 @@
   --el-border-radius-small: 0;
   --el-border-radius-round: 0;
 
-  /* 圆角尺度变量已删除：全站直角（DESIGN_SPEC §1/§26-10），白名单外的圆角
+  /* 圆角尺度变量已删除：全站直角（设计规范 §1/§26-10），白名单外的圆角
      一律写 0，不再提供「小/中圆角」这类可取用的非零档位。 */
 }
 
@@ -298,7 +298,7 @@ body {
   background-color: var(--bg-secondary);
   color: var(--text-regular);
   /* 正文默认（§27.58 DS-TX-1，2026-12-26 用户裁定）：面板里没写字号的文字一律按正文档，
-     不再回落到浏览器默认 16px；各类别的默认生效处见 DESIGN_SPEC §27.58。 */
+     不再回落到浏览器默认 16px；各类别的默认生效处见设计规范 §27.58。 */
   font-size: var(--fs-body);
   font-weight: 400;
   line-height: var(--lh-base);
@@ -323,7 +323,7 @@ body {
   background: var(--text-muted);
 }
 
-/* Common Page Styles（DESIGN_SPEC §27 / DS-P-1~4：根容器唯一） */
+/* Common Page Styles（设计规范 §27 / DS-P-1~4：根容器唯一） */
 /* 页面根容器：唯一形态。纵向节奏只由 gap 提供——页面内区块禁止再写纵向 margin
  * （写 = 双倍间距，守卫 tests/dsPageSkeleton.spec.ts 拦）。 */
 .page {
@@ -341,7 +341,7 @@ body {
   gap: var(--page-gap);
 }
 
-/* 卡片基线（DESIGN_SPEC §27 / DS-C-2、C-3）：直角 + 1px --border + always 阴影 +
+/* 卡片基线（设计规范 §27 / DS-C-2、C-3）：直角 + 1px --border + always 阴影 +
  * 20px 正文留白。无卡头的 <el-card class="ds-card"> 与 SectionCard 共用这一段；
  * 卡头/标题/图标/操作区的内部形态只在 components/common/SectionCard.vue（单源）。 */
 .ds-card {
@@ -368,7 +368,7 @@ body {
 }
 
 /* ===== 表单描述标准样式（全项目统一，禁止组件内重复定义或新写） =====
- * 现行标准（DESIGN_SPEC §26-5，2026-11-26 修订）：说明文字只有两种形态，统一由
+ * 现行标准（设计规范 §26-5，2026-11-26 修订）：说明文字只有两种形态，统一由
  * components/common/FormNote.vue 渲染，不写裸类名：
  *   行内右置（默认）  <FormNote :text="…" />        → .form-hint-inline
  *   分区级说明块      <FormNote block>…</FormNote>  → .form-note-block
@@ -376,7 +376,7 @@ body {
  * 历史裸类 form-tip-inline / form-tip-line 已于 2026-11-26（B3）全部迁移到
  * FormNote 并删除声明——守卫 tests/dsForm.spec.ts 断言二者出现次数为 0。 */
 
-/* ===== 弹框表单基座（DESIGN_SPEC §26 修订版，2026-11-26；全站单源） =====
+/* ===== 弹框表单基座（设计规范 §26 修订版，2026-11-26；全站单源） =====
  * 分层（2026-11-26 二次修订，用户实测「编辑消息模板」语言行贴头后确立）：
  *   ① 三段留白钉在 Element 部件上（见下方「弹框三段式」）——任何弹框，不论是否
  *      挂 .dlg-form、是否自带 tabs/编辑器/预览，留白一律一致，不存在「漏挂类就裸奔」；
@@ -527,7 +527,7 @@ body {
 .el-form-item__content:has(> .code-editor),
 .el-form-item__content:has(> .el-table) { align-items: flex-start; }
 
-/* ── 表单形态唯一口径（DESIGN_SPEC §27.34，2026-11-30 用户裁定）────────────────
+/* ── 表单形态唯一口径（设计规范 §27.34，2026-11-30 用户裁定）────────────────
  * 全站只有一种表单形态：标签在左（112/144 右对齐）、与控件同行——弹框（.dlg-form）与
  * 页面卡片（.page-form）相同，不存在「标签放到控件上方」的第二形态（2026-11-26 的
  * 上置口径已撤回）。守卫 tests/dsFormShape.spec.ts：任何 el-form 不得把标签放到控件
@@ -564,7 +564,7 @@ body {
 :is(.dlg-form, .page-form) .el-form-item:has(> .el-form-item__content > .form-hint-below) > :is(.el-form-item__label, .el-form-item__label-wrap) { align-self: flex-start; }
 :is(.dlg-form, .page-form) .el-form-item:has(> .el-form-item__content > .form-hint-below) > .el-form-item__content { align-content: flex-start; }
 
-/* 说明块两档作用域（DESIGN_SPEC §27.32，2026-11-26 用户裁定）：
+/* 说明块两档作用域（设计规范 §27.32，2026-11-26 用户裁定）：
  *   分区级（默认，scope=section）：描述整个分区/分组 → 整宽块，左缘 = 分区标题左缘
  *     （正文内边距 24），宽度 = 内容区全宽；**用满剩余宽**（70ch 可读宽上限已废止——
  *     用户实测「说明提前折行/像被截断」）。放在分区标题下、字段组前/后。
@@ -800,7 +800,7 @@ body {
 .cond-chip .cond-sep { margin: 0 6px; color: var(--text-secondary); }
 .cond-chip .cond-op { color: var(--el-color-primary); font-weight: 500; }
 
-/* ===== 表格单源（DESIGN_SPEC §27 / DS-TB-1~4、TB-7~10） =====
+/* ===== 表格单源（设计规范 §27 / DS-TB-1~4、TB-7~10） =====
  * 表头/行/单元格的几何与配色只在本节声明：
  *   · 表头 44（--row-h-head）、13px/600、左对齐、底 --surface-head；
  *   · 行 52（--row-h）= 操作列 28（.row-actions）+ 2×12（--cell-pad-y），
@@ -926,7 +926,7 @@ body > .el-popper[role='tooltip'] { max-width: var(--tooltip-max-w); }
 /* 图表陈旧提示（Dashboard/TaskMonitor 共用）：失败时保留上次曲线并显式标注。 */
 .chart-stale-hint { margin-bottom: 6px; font-size: var(--fs-note); color: var(--el-color-warning); }
 
-/* ===== 图表卡契约（DESIGN_SPEC §27 DS-CH-4/9/12） =====
+/* ===== 图表卡契约（设计规范 §27 DS-CH-4/9/12） =====
  * SectionCard.chart-card > .chart-body--{sm|md|lg}：容器高度只有三档令牌，
  * 页面禁写 px、禁自建 .chart-container/.tm-chart（B5 已全部迁入本契约）。
  * 骨架（加载态）与容器同档高，空态由 EmptyState 承担（禁裸 el-empty/纯文字）。 */
@@ -1020,7 +1020,7 @@ body .el-radio-button .el-radio-button__inner {
   border: 1px solid var(--el-border-color-lighter, #e4e9f0);
   box-shadow: 0 18px 50px rgb(15 23 42 / 14%), 0 3px 12px rgb(15 23 42 / 6%);
 }
-/* 弹框顶边一律 6vh（DESIGN_SPEC §26-1）：全局单源，组件不再逐个写 top。
+/* 弹框顶边一律 6vh（设计规范 §26-1）：全局单源，组件不再逐个写 top。
  * Element 的默认值 15vh 与各弹框自写的 5vh/8vh 均已废止。双类名提高特异性，
  * 不依赖 Element Plus 样式表的加载先后。 */
 .el-dialog.el-dialog {
@@ -1220,7 +1220,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 ) { border-radius: 0; }
 
 #app .threat-screen :is(.chip, .act, .empty-state) { border-radius: 0; }
-/* 焦点环全站单源（DESIGN_SPEC §27 / DS-ST-2）：键盘焦点只此一条
+/* 焦点环全站单源（设计规范 §27 / DS-ST-2）：键盘焦点只此一条
  * （outline 取 --focus-ring = 2px solid --primary，偏移 2px）。
  * 选择器不带 #app 前缀：弹框/抽屉 teleport 到 body，前缀会漏掉它们。
  * 组件内禁止再写 :focus-visible 的 outline/box-shadow——白名单只有暗色大屏
@@ -1249,7 +1249,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   font-weight: 600;
 }
 
-/* 弹框体一律限高 + 内部滚动（DESIGN_SPEC §26-2）：页脚始终留在视口内。
+/* 弹框体一律限高 + 内部滚动（设计规范 §26-2）：页脚始终留在视口内。
  * 三段留白（header/body/footer 的 padding）已在上方「弹框三段式」钉死，这里只补
  * 限高与滚动；组件自写的 100vh − 300px / 90vh − 130px 一类公式一律删除。 */
 .el-dialog .el-dialog__body {
@@ -1257,7 +1257,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   max-height: calc(100vh - 260px);
   overflow-y: auto;
 }
-/* 遮罩层级（DESIGN_SPEC §26-11）：弹框遮罩必须覆盖到视口底部，并高于页脚与侧栏
+/* 遮罩层级（设计规范 §26-11）：弹框遮罩必须覆盖到视口底部，并高于页脚与侧栏
  * 底部用户区。Element Plus 的 `.el-overlay` 是 `position: fixed; inset: 0`
  * （视口全覆盖，不足视口高度不会出现），z-index 从 2000 起逐次递增。因此：
  *   - 布局级固定层（侧栏窄屏浮层与其承接遮罩）一律取 2000 以下的号段，
@@ -1276,7 +1276,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
  * 只覆写限高与滚动，不改三段 padding（R6 允许的内部滚动区例外）。 */
 .block-page-preview-dialog .el-dialog__body { max-height: calc(100vh - 200px); }
 
-/* ===== 表格操作列标准（DESIGN_SPEC §26-16，2026-11-26 用户实测「日志」上偏 1-2px） =====
+/* ===== 表格操作列标准（设计规范 §26-16，2026-11-26 用户实测「日志」上偏 1-2px） =====
  * 行内所有可交互元素只在一条中线上：行高由单元格决定，元素不参与 baseline 计算。
  * 组件侧只写 class="row-actions"，间距/高度/对齐全在此处（守卫
  * tests/tableRowActions.spec.ts + scripts/check-table-row-align.mjs）。
@@ -1375,7 +1375,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 .el-dialog .dialog-panel + .dialog-panel { margin-top: 12px; }
 .el-dialog .dialog-panel--flush { padding: 0; overflow: hidden; }
 
-/* ===== 筛选工具栏 / 日志查看器（DESIGN_SPEC §27.11 + §27.28，DS-FT / DS-LG 单源）=====
+/* ===== 筛选工具栏 / 日志查看器（设计规范 §27.11 + §27.28，DS-FT / DS-LG 单源）=====
  * 组件内禁止再写这两类容器的 flex/间距/高度/底色/等宽字体——页面侧只留语义修饰
  * （如 .keyword-hint）。违规由 tests/dsLayout12.spec.ts 拦截。
  * .filter-bar    = 筛选行：按控件类型的令牌宽参与整行分配（DS-FT-9）
@@ -1489,7 +1489,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 .el-message-box__header { padding: 20px 20px 12px; }
 .el-message-box__container { padding: 0 20px; }
 .el-message-box__btns { padding: 16px 20px 20px; }
-/* 保存/删除确认的后果清单（DESIGN_SPEC §20 单源）——组件内禁止另写列表样式 */
+/* 保存/删除确认的后果清单（设计规范 §20 单源）——组件内禁止另写列表样式 */
 .confirm-scope-lead {
   margin: 12px 0 0;
   color: var(--el-text-color-regular, #4b5563);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { source, webFiles, stripComments } from './_helpers.ts'
 import { tokens } from '../src/designTokens.ts'
 
-// 设计令牌一致性守卫（DESIGN_SPEC §27 / 方案 §2、§5.1 ds-tokens）。
+// 设计令牌一致性守卫（设计规范 §27 / 方案 §2、§5.1 ds-tokens）。
 //
 // 断言三件（每条都是机制，不靠人记）：
 //   ① src/styles/main.css 的 `ds-tokens:begin…end` 区与 src/designTokens.ts 的 tokens
@@ -155,7 +155,7 @@ test('语义浅底与面/线令牌齐备（图标块与卡头/表格底色不得
   assert.equal(region.get('--primary'), '#3b82f6', '主色 = 品牌蓝 #3b82f6')
 })
 
-// DS-COL-7（DESIGN_SPEC §27.28.8）：无回退值的 var(--token) 引用的令牌必须已在
+// DS-COL-7（设计规范 §27.28.8）：无回退值的 var(--token) 引用的令牌必须已在
 // 样式源里声明。未声明的令牌不会「回落到组件库默认」——声明本身仍赢层叠，按 unset
 // 计算：规则表固定操作列曾引用从未定义的 --surface，压掉 Element Plus 的不透明
 // 背景，横向滚动时隔行与表头的操作列变透明、透出状态列。

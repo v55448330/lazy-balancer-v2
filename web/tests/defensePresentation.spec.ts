@@ -87,10 +87,3 @@ test('商业 umbrella 统一命名与稳定任务 key 有双语词条', () => {
     else assert.ok(src.includes('Managed Defense Service'))
   }
 })
-
-test('§27.47 条款与守卫同时存在', () => {
-  const spec = code('DESIGN_SPEC.md')
-  for (const id of ['DS-P-12', 'DS-LIC-1', 'DS-PRIV-1', 'DS-MD-1', 'DS-LIB-2']) {
-    assert.ok(spec.includes(id), `设计规范缺 ${id}`)
-  }
-})

@@ -50,7 +50,7 @@ export const useIpListAdd = () => {
     try {
       try {
         const confirmMessage = t('common.app.views.ipAdd.confirmMessage', { ip, verb, list: list.name })
-        // DESIGN_SPEC §20 同口径：不可逆处置（封禁）必须在确认框内披露后果，
+        // 设计规范 §20 同口径：不可逆处置（封禁）必须在确认框内披露后果，
         // 与调用方传来的附加说明（IPv6 /64 连带范围）合并成同一段。
         const noteParts = [options.note, options.ban ? t('common.app.views.ipAdd.banNote') : undefined].filter(Boolean)
         await ElMessageBox.confirm(

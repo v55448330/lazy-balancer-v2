@@ -15,7 +15,7 @@
 </template>
 
 <script setup lang="ts">
-// 纯图标按钮唯一形态（DESIGN_SPEC §27 / DS-IC-4、DS-IC-8、DS-BT-3）。
+// 纯图标按钮唯一形态（设计规范 §27 / DS-IC-4、DS-IC-8、DS-BT-3）。
 //   · 28×28 正方形（--icon-btn），图标 16（--icon-sm）；
 //   · label 必填 → aria-label + title（无可见文字时的可访问名）；
 //   · hover 底 --surface-hover，focus 环走全局 :focus-visible，disabled 无 hover；

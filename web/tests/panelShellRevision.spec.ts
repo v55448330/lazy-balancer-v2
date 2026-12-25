@@ -1,4 +1,4 @@
-// 面板壳修订（DESIGN_SPEC §27.48）：双栏设置、版本/版本授权合并卡、
+// 面板壳修订（设计规范 §27.48）：双栏设置、版本/版本授权合并卡、
 // 授权与云服务分框、常显能力目录，以及 CRS/托管/自定义规则共用排除编辑器。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

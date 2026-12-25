@@ -49,12 +49,9 @@ if [[ -z "${LB_GATE_KEEP_TMPDIR:-}" ]]; then
   trap 'chmod -R u+rwX "$gate_tmp" 2>/dev/null || true; rm -rf "$gate_tmp"' EXIT
 fi
 
-# 守卫本体 + 守卫自检（审计产物/批量编辑两个守卫的自检在临时夹具仓里验证命中面
-# 与误报边界——守卫的模式退化必须在这里先红，而不是等到审计产物真的混进公网仓库）。
-./scripts/check-no-audit-artifacts.sh
-./scripts/check-bulk-edit-safety.sh
-./scripts/tests/guard-selftest.sh
-./scripts/tests/bulk-edit-safety-selftest.sh
+# 门禁自检：顺序依赖门与竞态门在临时夹具里验证命中面与误报边界——门禁的模式退化
+# 必须在这里先红。审计产物守卫、批量编辑守卫、修复台账对账已迁出公开仓（2026-12-26），
+# 在私有审计仓的 process-scripts/ 下运行，不再由本脚本调用。
 ./scripts/tests/shuffle-gate-selftest.sh
 ./scripts/tests/race-gate-selftest.sh
 # --fast 档判据本体（变更面 -> 包 + 反向依赖闭包）自检：映射退化表现为
@@ -63,17 +60,6 @@ fi
 # 验证步骤失败累积的自检：退化形态是「一处失败后全部中止」或更糟的「失败被吞、
 # 汇总仍绿」，用桩命令制造失败来钉，不真跑全量。
 ./scripts/tests/gate-phases-selftest.sh
-# 修复声称反向核对（R-4b）：台账 -> 代码/测试事实。自检常开；带台账时
-# （FIX_LEDGER=<file> [FIX_COMMIT=<rev>] ./scripts/test-all.sh）逐条验证
-# code:path:line:token 与 test:Name 仍存在，并核对提交 message 的 Fixes: 声明。
-./scripts/check-fix-claims.sh --self-test
-if [ -n "${FIX_LEDGER:-}" ]; then
-  if [ -n "${FIX_COMMIT:-}" ]; then
-    ./scripts/check-fix-claims.sh --ledger "$FIX_LEDGER" --commit "$FIX_COMMIT"
-  else
-    ./scripts/check-fix-claims.sh --ledger "$FIX_LEDGER"
-  fi
-fi
 
 # 启动链工件：docker-entrypoint.sh 是每次部署的唯一入口（语法/exec 目标错误 =
 # 面板不可用，且只在容器启动时暴露）。门禁本体在 scripts/check-startup-chain.sh
@@ -472,7 +458,7 @@ gate_run "go test -race" gate_race
 # 本门绿、npm run build 红）。vue-tsc 看不到模板编译期错误，发布契约要求
 # 真实 vite build，故整条 build 链都在门内。
 #
-# test:coverage 走 web/scripts/coverage-gate.mjs 定向门禁（口径见 web/DESIGN_SPEC.md
+# test:coverage 走 web/scripts/coverage-gate.mjs 定向门禁（口径见设计规范
 # §27.9）：阻断面=「自最近发布 tag 以来的改动 src/**/*.ts ∪ 未跟踪」逐文件分支
 # 覆盖率 ≥55%，且改动文件必须出现在覆盖率报告里（未被任何 spec 加载 = 无行 = 红）；
 # 取不到可达发布 tag 时回落为对 HEAD 的未提交改动并打印说明。全量参考阈值 80/91/88

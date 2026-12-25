@@ -1,4 +1,4 @@
-// 响应消息按键渲染的边界（web/DESIGN_SPEC.md §25-8）。
+// 响应消息按键渲染的边界（设计规范 §25-8）。
 //
 // 渲染必须逐字复现后端 apimsg.Tf 的输出：切换文案来源时用户看到的文字不变。
 // 两侧对等靠一份共享夹具（tests/fixtures/apiMessage_format.json）：后端侧由

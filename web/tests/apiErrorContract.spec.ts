@@ -87,7 +87,7 @@ const ENVELOPE_LITERAL = /^(?:models\.APIResponse\{\s*Code:|gin\.H\{\s*"(?:code|
 /**
  * 构造入口形态：`apimsg.Envelope(<业务码>, "键"[, 参数…])`——状态在 `c.JSON`
  * 首实参、业务码在构造函数首实参，二者在同一调用里，配对比字面量更直接。
- * 带键响应统一经此构造（DESIGN_SPEC §25-8），不认它会把 800 余个站点误当非信封站点。
+ * 带键响应统一经此构造（设计规范 §25-8），不认它会把 800 余个站点误当非信封站点。
  * `EnvelopeKeyed` 与 `Envelope` 同构（业务码同为第一实参，键/参数由错误对象携带），
  * 两形态都必须在扫描面内——只认其一会把键化校验错误站点整体降级成「不可判定」。
  */
@@ -308,7 +308,7 @@ const pairConsistent = (pair: Envelope): boolean | undefined => {
 test('前端业务码失败分支携带 HTTP status（api.ts 契约）', () => {
   const api = code('src/utils/api.ts')
   const branch = section(api, 'if (res.code !== undefined && res.code !== 0 && res.code !== 200) {', 'return res')
-  // 提示文字的取值顺序（DESIGN_SPEC §25-8）：前端按 message_key 渲染 → 回落后端 message → 通用兜底。
+  // 提示文字的取值顺序（设计规范 §25-8）：前端按 message_key 渲染 → 回落后端 message → 通用兜底。
   assert.match(branch, /const shown = apiMessageText\(res, apiLocale\(\)\) \|\| res\.message \|\| t\('common\.app\.api\.requestFailed'\)/, '提示文字必须先按键渲染、再回落后端 message')
   assert.match(branch, /new ApiRequestError\(shown, response\.status(?:, res)?\)/, '必须携带 response.status')
   assert.doesNotMatch(branch, /new ApiRequestError\([^)]*,\s*res\.code\)/, '不得改携带业务码（调用方按 status 分类）')

@@ -1,4 +1,4 @@
-// 规则表列宽预算单源（三档 × 两语言）——DESIGN_SPEC §27.41 DS-TB-26。
+// 规则表列宽预算单源（三档 × 两语言）——设计规范 §27.41 DS-TB-26。
 //
 // 档位按视口宽推导；表容器宽 = 视口 − 326（侧栏 220 + 页边 + 滚动条槽）：
 //   宽档   zh ≥1580 / en ≥1660  2026-12-01 方案 B 预算原样；
@@ -56,7 +56,7 @@ const TIME_COLUMN_WIDTH = 144
 
 export const RULES_TABLE_COLUMNS: readonly RulesTableColumn[] = [
   // 短列宽度 = max(表头宽, 单元格最长内容宽) + 单元格内边距 12（中/宽档留余量）；
-  // 紧凑档按 1280 容器 954 逐列压到内容下限，依据见 DESIGN_SPEC §27.41 预算表。
+  // 紧凑档按 1280 容器 954 逐列压到内容下限，依据见设计规范 §27.41 预算表。
   // 弹性列的最小宽之比 = 剩余宽度的分配比（Element Plus 按 min-width 等比分配），域名列须分到 ≥60%（TB-23）。
   { id: 'name', labelKey: 'common.app.rules.common.ruleName', kind: 'content',
     zh: { wide: 96, mid: 88, compact: 64 }, en: { wide: 96, mid: 84, compact: 56 } },

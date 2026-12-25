@@ -879,7 +879,7 @@ const autobanEnableConfirmHtml = computed(() => `
   </div>
   <div class="autoban-confirm-howto"><span class="autoban-confirm-howto-label">${t('app.security.events.enableHowtoLabel')}</span>${t('app.security.events.enableHowtoText')}</div>
 </div>`)
-// 停用二次确认（DESIGN_SPEC §20）：既有文案只说「未到期条目保留至到期」，
+// 停用二次确认（设计规范 §20）：既有文案只说「未到期条目保留至到期」，
 // 但时长为「永久」的条目没有到期日——禁用后仍持续封禁该 IP。以标准清单
 // (.confirm-scope-list) 把「永久条目不会解除」「禁用期间不再新增」写清楚。
 // 纯静态文案、无用户输入插值，无注入面（与启用确认同形态）。
@@ -1528,7 +1528,7 @@ const refreshPage = (): void => {
   flex: 0 0 auto;
 }
 
-/* 弹框体限高走全局单源（DESIGN_SPEC §26-2）：三个弹框不再各自写 100vh/90vh 公式；
+/* 弹框体限高走全局单源（设计规范 §26-2）：三个弹框不再各自写 100vh/90vh 公式；
    请求上下文弹框的正文内部滚动由 .ctx-body-pre（320px）承担。 */
 /* 请求上下文弹框正文留白由全局三段式统一提供（main.css「弹框三段式」，钉在
    .el-dialog__body 部件上）——append-to-body teleport 场景 scoped :deep 不可靠，

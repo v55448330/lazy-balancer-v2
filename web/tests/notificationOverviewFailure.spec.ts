@@ -60,7 +60,7 @@ test('通道测试：投递记录写失败的回执不说「发送失败」', ()
   assert.match(text, /if \(e instanceof ApiRequestError && e\.messageKey === 'notify\.testDeliveryRecordFailed'\) toast\.warning\(e\.message\)/)
 })
 
-test('通道测试：发送前就能判定的原因按键渲染后的文案提示（DESIGN_SPEC §25-8）', () => {
+test('通道测试：发送前就能判定的原因按键渲染后的文案提示（设计规范 §25-8）', () => {
   const text = code('src/views/notifications/ChannelCards.vue')
   assert.match(text, /import \{[^}]*ApiRequestError[^}]*\} from '@\/utils\/api'/)
   // 消息已外发、只是投递记录没落下：提示「发送失败」会让用户重发（重复外发）。

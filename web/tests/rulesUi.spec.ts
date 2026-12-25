@@ -152,7 +152,7 @@ test('规则更新成功后展示后端 data.warnings（可用性变更不能只
   // 距离窗口只证明「两段文字在同页且相距 ≤220 字符」——文案换到别的元素/别处
   // 的 `submitWarnings.map` 仍会绿。
   const disclosure = member(wizard, 'if (submitWarnings.length > 0) {')
-  // DESIGN_SPEC §20：披露清单统一 .confirm-scope-list（ul/li），创建与更新同口径。
+  // 设计规范 §20：披露清单统一 .confirm-scope-list（ul/li），创建与更新同口径。
   assert.match(disclosure, /ElMessageBox\.alert\(\s*h\('ul', \{ class: 'confirm-scope-list' \}, submitWarnings\.map\(/, '披露必须逐条成行（alert 消息由 warnings 逐条生成）')
   // 钉三元形态本身：只要求键出现过的话，把「更新走 created、创建走 updated」写反也绿。
   assert.match(disclosure, /t\(wasEditing \? '[^']*ruleUpdatedNotice' : '[^']*ruleCreatedNotice'\)/, '披露标题：更新走 ruleUpdatedNotice、创建走 ruleCreatedNotice（三元不得写反）')

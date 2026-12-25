@@ -1,4 +1,4 @@
-// 授权入口与版本/维护分卡（DESIGN_SPEC §27.48 DS-P-13/DS-DG-14）：
+// 授权入口与版本/维护分卡（设计规范 §27.48 DS-P-13/DS-DG-14）：
 // 版本、版本标签与升级合并；授权管理、云服务分属两个弹框。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

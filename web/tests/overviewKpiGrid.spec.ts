@@ -37,7 +37,7 @@ test('三 KPI 等分栅格：拦截/检测/正常请求 同构三列，挑战移
 test('每列同构：标签 / 今日主数值 / 昨日对比 / 协议拆分 / 通过率', () => {
   const page = code('src/views/security/SecurityOverview.vue')
   const [blocked, detected, normal] = guardCols()
-  // 卡头统一 SectionCard（DESIGN_SPEC §27 / DS-C-1）：title/图标走 prop 与 #icon 插槽
+  // 卡头统一 SectionCard（设计规范 §27 / DS-C-1）：title/图标走 prop 与 #icon 插槽
   const card = section(page, '<SectionCard class="overview-card status-strip-card"', '<div class="status-strip">')
   assert.match(card, /<template #icon><el-icon><Stopwatch \/><\/el-icon><\/template>/, '卡头图标 Stopwatch（SectionCard #icon 插槽）')
   // 卡头（与其他卡片同构）：SectionCard title prop + 语义图标 + 「防护运行状态」。

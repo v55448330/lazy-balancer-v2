@@ -1,4 +1,4 @@
-// 2026-11-26 用户实测 12 项纠正的静态守卫（DESIGN_SPEC §27.30）。
+// 2026-11-26 用户实测 12 项纠正的静态守卫（设计规范 §27.30）。
 //
 // 条款 → 断言映射：
 //   COR-1  列表/工具条不渲染实时状态徽标      → test 1（无 LiveBadge/.live-badge；词条保留）
@@ -162,7 +162,7 @@ test('COR-8：内容防护步骤按「模式→阈值/规则组→商业规则�
   const waf = slice(POLICIES, 'currentStep === WIZARD_STEP.WAF_RULES', 'currentStep === WIZARD_STEP.IP_ACL')
   const headers = waf.match(/<DialogSectionHeader/g) ?? []
   // 第五个分区=商业规则包（专业版，2026-12-15）：与 CRS 规则组同一套级联选择交互，
-  // 位于规则组之后、响应检查之前（DESIGN_SPEC §27.34.2）。
+  // 位于规则组之后、响应检查之前（设计规范 §27.34.2）。
   assert.equal(headers.length, 5, `应为 5 个分区标题（实际 ${headers.length}）`)
   // 顺序：WAF 模式 → 阈值/规则组 → 商业规则包 → 响应检查 → 自定义/排除。
   const order = [

@@ -255,7 +255,7 @@ test('错误横幅：统一 polling-error-alert error-banner，el-alert 不再�
   assert.deepEqual([...new Set(offenders)], [], 'el-alert 的间距由 polling-error-alert 单源承担')
   const css = code('src/styles/main.css')
   assert.equal(cssDeclarations(css, '.polling-error-alert').get('margin-bottom'), '16px')
-  // 页面纵向节奏单源（DESIGN_SPEC §27 / DS-P-4）：.mb-5 工具类已废止，
+  // 页面纵向节奏单源（设计规范 §27 / DS-P-4）：.mb-5 工具类已废止，
   // 间距只由 .page/.page-stack 的 gap: var(--page-gap) 提供（20px）。
   assert.doesNotMatch(css, /\.mb-5\b/, 'mb-5 工具类已废止（间距归 .page gap）')
   assert.equal(cssDeclarations(css, '.page').get('gap'), 'var(--page-gap)', '.page 区块间距走 token')

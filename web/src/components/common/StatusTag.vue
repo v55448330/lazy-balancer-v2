@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 状态标签唯一实现（DESIGN_SPEC §27 DS-TG-1/2/4/5）。
+// 状态标签唯一实现（设计规范 §27 DS-TG-1/2/4/5）。
 //
 //   · tone 只接受 5 个语义值（primary/success/warning/danger/info），由
 //     utils/statusTone 的函数产出；组件**不接受**调用方传 type/color。

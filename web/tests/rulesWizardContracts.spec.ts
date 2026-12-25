@@ -251,7 +251,7 @@ test('K TLS 证书详情重试成功后触发解析（验证块与预览不得�
 test('P 关闭自定义路由先列清单确认（取消回弹开关），空清单直接清', () => {
   // 关闭即清空是后端有意语义（保存显式提交空集）；但已配置的路径规则不得在表单
   // 层零提示蒸发——镜像同文件 dynamic_dns 上游清理形态：列条数与清单确认、取消
-  // 回弹开关（DESIGN_SPEC §20 后果披露）。
+  // 回弹开关（设计规范 §20 后果披露）。
   const body = section(page, 'const onCustomRoutesToggle', 'const updateRuleProxyTimeout')
   assert.match(body, /if \(enabled\) return/, '开启分支零动作（播种单源在 PathRulesEditor）')
   assert.match(body, /wizardForm\.path_rules\.length === 0/, '空清单直接清：无对象可披露，不算零提示清空')
@@ -318,7 +318,7 @@ test('N 统计单飞锁在重试入口移交所有权（重试后不得永久冻
 
 
 test('O PROXY V2 长说明挂在 PROXY V2 字段（字段级块），连接重试分区标题下无说明块', () => {
-  // 说明三形态唯一口径（DESIGN_SPEC §27.36.1 第 1 条）：说明挂它解释的字段——
+  // 说明三形态唯一口径（设计规范 §27.36.1 第 1 条）：说明挂它解释的字段——
   // 多句长说明=字段级块放该字段内容区；分区标题后不再挂说明块（此前整段说明
   // 压在「连接重试」标题下，读起来像在解释重试配置）。行内/成行旧形态仍禁。
   const item = section(page, 'label="PROXY V2"', '</el-form-item>')

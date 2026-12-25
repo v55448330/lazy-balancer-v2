@@ -4,7 +4,7 @@ import { compileTemplate, parse as parseSfc } from '@vue/compiler-sfc'
 import type { ElementNode, RootNode, TemplateChildNode } from '@vue/compiler-core'
 import { code, cssDeclarations, source, webFiles } from './_helpers.ts'
 
-// 页面骨架与卡片守卫（DESIGN_SPEC §27 / 方案 .omp/local/design-system-v1.md §4.1、§4.2、§5.1 dsPageSkeleton）。
+// 页面骨架与卡片守卫（设计规范 §27 / 方案 .omp/local/design-system-v1.md §4.1、§4.2、§5.1 dsPageSkeleton）。
 //
 // 条款 → 断言映射（§5.5 要求守卫内维护，未映射视为未落地）：
 //   DS-P-1 视图根唯一且 .page     → test 1（模板 AST 顶层根 + 视图登记表）
@@ -206,7 +206,7 @@ test('DS-P-2 页头唯一形态：手写 page-header 结构归零，整页必须
     if (/class="page-header"/.test(body)) offenders.push(`${file}: class="page-header"`)
     if (/class="(?:page-title|page-desc|header-left)"/.test(body)) offenders.push(`${file}: 手写页头子元素类`)
   }
-  assert.deepEqual(offenders, [], '手写页头结构已废止（DESIGN_SPEC §27 / DS-P-2：一律 components/common/PageHeader.vue）')
+  assert.deepEqual(offenders, [], '手写页头结构已废止（设计规范 §27 / DS-P-2：一律 components/common/PageHeader.vue）')
   for (const file of PAGE_VIEWS) {
     let found = false
     walkElements(templateAst(file).children, (node) => {

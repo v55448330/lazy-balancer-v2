@@ -1,4 +1,4 @@
-// 状态 → 语义色调的唯一入口（DESIGN_SPEC §27 DS-TG-3 / 附录 C）。
+// 状态 → 语义色调的唯一入口（设计规范 §27 DS-TG-3 / 附录 C）。
 //
 // 约束（守卫 tests/dsTag.spec.ts 逐条钉住）：
 //   · 全站标签只经 components/common/StatusTag.vue 渲染，tone 只接受 5 值：

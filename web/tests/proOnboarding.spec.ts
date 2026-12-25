@@ -1,4 +1,4 @@
-// 专业版可选服务引导（DESIGN_SPEC §27.46 DS-DG-13）。
+// 专业版可选服务引导（设计规范 §27.46 DS-DG-13）。
 // 弹框只产出明确选择；云服务与众包分别进入独立隐私同意弹框。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

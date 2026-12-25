@@ -48,7 +48,7 @@
         <div v-for="item in recoveryCodes" :key="item" class="mfa-recovery-code">{{ item }}</div>
       </div>
     </div>
-    <!-- 页脚顺序（DESIGN_SPEC §26-3/§26-13 U4）：辅助动作在前、主操作在最后。
+    <!-- 页脚顺序（设计规范 §26-3/§26-13 U4）：辅助动作在前、主操作在最后。
          三步互斥（v-if），所以文档序里「上一步 / 复制恢复码」也必须排在所有
          primary 之前，才不会在任一可见步里出现在主操作右侧。 -->
     <template #footer>

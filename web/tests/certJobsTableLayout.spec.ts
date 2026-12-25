@@ -53,7 +53,7 @@ const COLUMN_IDS: Record<string, CertJobColumnId> = {
 }
 
 /** 固定宽列（不参与「宽容器占满」的均分）；其余为弹性 min-width 列。
- *  时间列（自动重签 / 更新时间）固定宽：DESIGN_SPEC §27.37.1——剩余宽度只给文本列。 */
+ *  时间列（自动重签 / 更新时间）固定宽：设计规范 §27.37.1——剩余宽度只给文本列。 */
 const FIXED_COLUMNS: Partial<Record<CertJobColumnId, true>> = { status: true, attempts: true, actions: true, renewal: true, updated: true }
 
 test('状态列 hover=派生口径（2026-10-30 裁定）：CA 原文只在「日志」对话框', () => {
@@ -137,7 +137,7 @@ test('时间列显示完整时间戳 YYYY-MM-DD HH:mm:ss（配置时区）', () 
     ['app.settings.certJobs.colUpdated', 'updated'],
   ] as const) {
     const body = columnBody(label)
-    // 时间列固定 width（DESIGN_SPEC §27.37.1：不参与弹性分配），宽度仍取单源常量。
+    // 时间列固定 width（设计规范 §27.37.1：不参与弹性分配），宽度仍取单源常量。
     assert.match(body, new RegExp(`(?<!min-)width="${CERT_JOB_COLUMN_WIDTHS[id]}"`), `列「${label}」固定宽度须取单源常量`)
     assert.match(body, /\{\{ formatDate\(/, `列「${label}」必须显示配置时区的完整时间戳`)
     assert.doesNotMatch(body, /toLocaleString|toLocaleDateString|toLocaleTimeString/, `列「${label}」不得绕过配置时区`)

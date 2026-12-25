@@ -585,7 +585,7 @@ test('阶段 2 复用拦截页步骤：挑战页选择与页面内滑块/JS 组�
   assert.doesNotMatch(text, /ccResponseLabel/, '响应方式标签已退役')
   assert.match(text, /challengePageTip/, '挑战页需说明验证组件占位符')
   assert.match(text, /<el-form-item :label="t\('app\.security\.policies\.bp\.pageLabel'\)">/, '挑战页选择器')
-  // 2026-11-26 第四轮修订（DESIGN_SPEC §27.32 DS-CC-1）：CC 步骤的「防护模式 / 触发后动作」
+  // 2026-11-26 第四轮修订（设计规范 §27.32 DS-CC-1）：CC 步骤的「防护模式 / 触发后动作」
   // 升级为带彩条的**分区标题**，控件左缘与标题同缘（弹框表单 label 上置，不再有 144px
   // 标签列把控件推到右边）；说明落在单选组下方（§27.36，2026-11-30），不得用 info-note-bar 冒充、不得自加内缩。
   // 2026-12-19 用户裁定（DS-CC-4）：单选组与阶段 3「WAF 检测模式」同形——普通 el-radio、

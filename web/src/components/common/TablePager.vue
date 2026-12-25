@@ -21,7 +21,7 @@
 import { tokens } from '@/designTokens'
 import { tokens } from '@/designTokens'
 <script setup lang="ts">
-// 分页唯一形态（DESIGN_SPEC §27 / DS-TB-7、DS-WD-6）。
+// 分页唯一形态（设计规范 §27 / DS-TB-7、DS-WD-6）。
 //   · layout 只有一种：total, sizes, prev, pager, next, jumper（含跳页）；
 //   · page-sizes 只有一组：10/20/50/100；
 //   · 容器类只有 .ds-table__pager（右对齐、上距 16）——页面不得再自建 *-pagination；

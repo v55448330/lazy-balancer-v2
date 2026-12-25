@@ -496,7 +496,7 @@ const confirmEmptyAllow = async (lead: string, names: string[]): Promise<boolean
 }
 // 清空全部策略的保存确认：规则模式的保存是按提交集全量替换，把四阶段分区全部
 // 取消勾选后保存 = WAF / CC 防护 / 信任名单 / IP 访问控制整族对该规则失效。
-// 披露形态同 DESIGN_SPEC §20 后果清单（.confirm-scope-lead / .confirm-scope-list
+// 披露形态同设计规范 §20 后果清单（.confirm-scope-lead / .confirm-scope-list
 // 全局单源，逐条独立成行）；取消 = 不提交、弹框由 ElMessageBox 自行保持。
 const confirmUnbindAll = async (rule: BindingEditorRule): Promise<boolean> => {
   try {

@@ -60,7 +60,7 @@ interface RequestClient {
 // 去重与「刚弹码验证」抑制。
 const mfaGrace = createMfaGraceTracker()
 
-// 响应消息按键渲染用的当前语言（DESIGN_SPEC §25-8）。拦截器四处取值必须一致。
+// 响应消息按键渲染用的当前语言（设计规范 §25-8）。拦截器四处取值必须一致。
 const apiLocale = (): ApiMessageLocale => i18n.global.locale.value as ApiMessageLocale
 
 // （用户裁决）：写操作成功提示的统一 MFA 装饰——宽限窗内（用户不知情）

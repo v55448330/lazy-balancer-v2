@@ -995,7 +995,7 @@ const onToggle = async (row: TaskInfo, enabled: boolean): Promise<void> => {
     toast.warning(t('app.settings.taskMonitor.messages.businessDrivenWarn'))
     return
   }
-  // 停止定时/循环/常驻调度一律二次确认（DESIGN_SPEC §14）：停止后任务不再自动
+  // 停止定时/循环/常驻调度一律二次确认（设计规范 §14）：停止后任务不再自动
   // 执行，而偏好已落库（重启不复活）——静默停调的影响与常驻族同级。常驻族沿用
   // stopConfirm（功能中断），定时/循环用 scheduleStopConfirm（不再自动执行）；
   // 开启方向不确认（恢复动作无破坏性）。
@@ -1287,7 +1287,7 @@ const fmtDuration = (ms?: number) => {
 .tm-tip-desc { font-size: var(--fs-note); line-height: 1.6; }
 .tm-tip-sep { height: 6px; }
 
-/* 详情弹框（DESIGN_SPEC §27.32 / DS-DG-9，2026-11-26 第四轮用户裁定）：
+/* 详情弹框（设计规范 §27.32 / DS-DG-9，2026-11-26 第四轮用户裁定）：
  * 宽=按内容收缩（fit-content，上限 900）、高 80vh（正文自滚）、运行历史视口 ≥10 行。
  * class 落在 .el-dialog 本体上（不是它的祖先、也不是本组件根元素），而 scoped 样式
  * 只给根元素加 data-v —— 必须用 :global 命中；旧写法 `.tm-detail-dialog .el-dialog`

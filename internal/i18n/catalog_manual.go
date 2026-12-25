@@ -39,7 +39,7 @@ func init() {
 	Register("notify.smtpPortInvalid", "SMTP 端口必须为 1-65535 的数字")
 	Register("notify.attackThresholdsInvalid", "拦截告警阈值需满足 1 ≤ 信息 < 警告 < 严重")
 	Register("notify.settingsSaved", "通知设置已保存")
-	// 投递行原因（web/docs/I18N.md 第 0 节方案 C）：发送前终止原因是一组封闭集合，
+	// 投递行原因（多语言标准第 0 节方案 C）：发送前终止原因是一组封闭集合，
 	// 落库为「稳定键 + 槽位参数」+ 中文母本（notification_deliveries.error_key /
 	// error_params / error），前端按键用界面语言渲染。键描述是哪条原因、不含措辞；
 	// 母本与键化前的文案逐字相同（用户看到的文字不变）。

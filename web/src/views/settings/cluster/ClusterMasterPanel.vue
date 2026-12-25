@@ -352,7 +352,7 @@ const versionIncompatibilityError = (node: ClusterNodeWithSyncError): string => 
 .section-sync-label { color: var(--text-primary); }
 .section-sync-hash { font-size: var(--fs-caption); color: var(--text-muted); word-break: break-all; line-height: 1.5; }
 .section-sync-hash-master { color: var(--el-color-warning); }
-/* 操作列版式走全局 .row-actions（DESIGN_SPEC §27 / DS-TB-8）。 */
+/* 操作列版式走全局 .row-actions（设计规范 §27 / DS-TB-8）。 */
 
 
 </style>

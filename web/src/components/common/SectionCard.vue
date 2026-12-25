@@ -19,7 +19,7 @@
 import { tokens } from '@/designTokens'
 import { tokens } from '@/designTokens'
 <script setup lang="ts">
-// 页面/弹框卡片唯一形态（DESIGN_SPEC §27 / DS-C-1~5）。取代 28 处 .card-header +
+// 页面/弹框卡片唯一形态（设计规范 §27 / DS-C-1~5）。取代 28 处 .card-header +
 // 19 处 .card-title + 10 处 .title-icon 局部定义。
 // 卡头契约：高 48（中线对齐）、标题 14/600、图标 16、操作区右置 24px 按钮、
 // 底线 --border-subtle、边框 --border、直角、阴影恒 always（禁 never/none）。

@@ -34,7 +34,7 @@ test('页签清单：apikeys 保留原键，独立授权页按裁定移除', () 
 
 test('Keys.vue 页头与侧栏文案仍走词条单源（不改字面量）', () => {
   const text = code('src/views/Keys.vue')
-  // 页头文案单源（DESIGN_SPEC §27 / DS-P-2）：手写 page-title/page-desc 已废止，
+  // 页头文案单源（设计规范 §27 / DS-P-2）：手写 page-title/page-desc 已废止，
   // 文案经 PageHeader 的 title/desc prop 传入，仍是词条键、不写字面量。
   assert.match(text, /<PageHeader\s+:title="t\('common\.app\.views\.keys\.pageTitle'\)"\s+:desc="t\('common\.app\.views\.keys\.pageDesc'\)">/)
   assert.doesNotMatch(text, /class="page-title"/, '手写页头结构已废止（必须 PageHeader）')
@@ -127,6 +127,6 @@ test('接入全局开关对称：API/MCP 最小 PUT + 停用提示（Keys.vue �
   assert.match(text, /v-model="createForm\.api_enabled"/, '创建弹窗必须有 Key 级 API 开关')
   assert.match(text, /v-model="featureForm\.api_read_only"/, '功能配置必须有 API 只读开关')
   assert.match(text, /v-model="featureForm\.mcp_read_only"/, '功能配置必须有 MCP 只读开关')
-  // 密钥表操作列=文字按钮（DESIGN_SPEC §6）
+  // 密钥表操作列=文字按钮（设计规范 §6）
   assert.match(text, /size="small" link type="primary"[^>]*@click="openFeatureDialog/, '操作列必须文字按钮')
 })

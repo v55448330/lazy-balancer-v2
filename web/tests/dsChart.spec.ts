@@ -1,4 +1,4 @@
-// 图表守卫（DESIGN_SPEC §27 家族「图表」DS-CH-1/2/3/4/8/9/10/12；B5 批）。
+// 图表守卫（设计规范 §27 家族「图表」DS-CH-1/2/3/4/8/9/10/12；B5 批）。
 //
 // 条款 → 断言映射：
 //   DS-CH-1 只经 v-chart + chartBase（禁 echarts.init / 手搓 div）        → test 1

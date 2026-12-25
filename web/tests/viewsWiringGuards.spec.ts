@@ -308,7 +308,7 @@ test('build 门禁：覆盖率走改动文件定向口径、再跑 src 基线与
     pkg.scripts.build.startsWith('npm run test:coverage && npm run typecheck:src && npm run typecheck:test &&'),
     `build 必须先执行覆盖率定向门禁、typecheck:src 与 typecheck:test，实际: ${pkg.scripts.build}`,
   )
-  // 定向口径（契约见 DESIGN_SPEC §27.9 与 scripts/coverage-gate.mjs 头注）：
+  // 定向口径（契约见设计规范 §27.9 与 scripts/coverage-gate.mjs 头注）：
   // 全局分支阈值 91 贴实测区间上沿（V8 分支统计非确定，纯数据/词条改动假红），
   // 阻断项改为「本轮改动 src/**/*.ts 逐文件分支覆盖率 ≥ 55 + 改动文件必须有覆盖率行」；
   // 全量 80/91/88 只在脚本里作参考打印，不进 npm script 阻断位。
@@ -790,7 +790,7 @@ test('集群主节点同步开关 en 说明可行内（说明在帮助图标右�
   // 主节点同步卡该行行内可用宽 ≈478px；旧句 "(certificate files follow this switch
   // too)" 自然宽 ≈492px → 判下置，而 check:layout NOTE 组的探针从开关右缘起量
   // （≈500px）→ 反过来报「可用宽度可容单行却下置」。缩到 ≈454px 后两侧一致，
-  // 说明与「System data」行同为行内形态（§27.35.1 说明行内优先；I18N.md §2.4：
+  // 说明与「System data」行同为行内形态（§27.35.1 说明行内优先；多语言标准 §2.4：
   // 放不下先精简文案）。改词条前先在 1920 实测行内形态，勿凭语感加长。
   const en = code('src/locales/en/views.ts')
   const shortTip = /'syncLbRulesTip': 'Rules, upstreams, path rules and certificate jobs \(cert files follow this switch too\)'/

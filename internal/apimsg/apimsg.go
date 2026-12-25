@@ -4,7 +4,7 @@
 //
 // 后端只下发「稳定键 + 中文母本 + 结构化参数」，不按 Accept-Language 渲染：英文等
 // 展示文案由前端按 message_key 用自己的词条渲染（2026-11-25 项目所有者裁定，
-// web/docs/I18N.md 第 0 节）。
+// 多语言标准第 0 节）。
 package apimsg
 
 import (

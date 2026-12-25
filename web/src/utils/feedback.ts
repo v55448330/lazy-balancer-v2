@@ -1,4 +1,4 @@
-// 顶部消息提示（ElMessage）唯一入口（DESIGN_SPEC §27 DS-WD-7）。
+// 顶部消息提示（ElMessage）唯一入口（设计规范 §27 DS-WD-7）。
 //
 // 单源三类参数：offset 20（页面顶部 20）、duration 3000（唯一的普通时长；
 // duration:0 只用于必须持续可见的阻塞式警告，经 toast.block）、grouping:true

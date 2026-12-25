@@ -1,4 +1,4 @@
-// 全站图表基线（DESIGN_SPEC §27 DS-CH / 设计系统 v1.1 §2.1）：所有 ECharts 图必须
+// 全站图表基线（设计规范 §27 DS-CH / 设计系统 v1.1 §2.1）：所有 ECharts 图必须
 // 经本模块构建 option——tooltip / legend / grid / 轴 / 序列参数只有这里一套。
 //
 // 规则（守卫 tests/dsChart.spec.ts 逐条钉住）：

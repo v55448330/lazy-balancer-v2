@@ -133,7 +133,7 @@ const warningLines = computed(() => [...props.ruleWarnings.map(renderVisible), .
 <style scoped>
 .restore-result { display: flex; flex-direction: column; gap: 16px; }
 
-/* 统计徽章/提示条/警告条一律直角（DESIGN_SPEC §26-10：徽章、提示条 0 圆角）。 */
+/* 统计徽章/提示条/警告条一律直角（设计规范 §26-10：徽章、提示条 0 圆角）。 */
 .rr-stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .rr-stat-chip {
   display: flex; flex-direction: column; align-items: center; gap: 2px;

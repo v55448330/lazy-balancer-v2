@@ -10,7 +10,7 @@
 import { tokens } from '@/designTokens'
 import { tokens } from '@/designTokens'
 <script setup lang="ts">
-// 空态唯一形态（DESIGN_SPEC §27 / DS-TB-6、DS-CH-8）。
+// 空态唯一形态（设计规范 §27 / DS-TB-6、DS-CH-8）。
 //   表格空态：#empty 槽内放 <EmptyState variant="table" :description="…" />
 //   卡内空态：variant="card"（默认）；整页空态：variant="page"；行内小空态：variant="inline"
 // 禁止裸 <el-empty> 与 empty-text=""（守卫 tests/dsTable.spec.ts 拦）。

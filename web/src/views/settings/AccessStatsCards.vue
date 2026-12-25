@@ -1,6 +1,6 @@
 <template>
   <div class="page-stack">
-    <!-- 统计卡（统一走 StatCard，DESIGN_SPEC §27.31 DS-SC） -->
+    <!-- 统计卡（统一走 StatCard，设计规范 §27.31 DS-SC） -->
     <SectionCard class="access-stats-card" :title="t('app.notification.keysAccess.statsCardTitle')">
       <template #icon><el-icon><DataAnalysis /></el-icon></template>
       <template #actions>
@@ -154,7 +154,7 @@ const mcpTrendOption = computed<EChartsOption>(() => trendOption(mcpTrend.value,
 </script>
 
 <style scoped>
-/* Dashboard 卡片规范同构（DESIGN_SPEC.md §2：边框 var(--border)） */
+/* Dashboard 卡片规范同构（设计规范 §2：边框 var(--border)） */
 .el-card { --el-card-border-color: var(--border); }
 .chart-icon { color: var(--warning); }
 .pie-icon { color: var(--accent); }

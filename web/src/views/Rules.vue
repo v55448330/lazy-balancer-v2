@@ -1502,7 +1502,7 @@ import { rulesTableColumnWidths, rulesTableTier } from '@/utils/rulesTableLayout
 const { t, locale } = useI18n()
 const isEn = computed(() => locale.value === 'en')
 
-// 规则表列宽三档（宽 / 中 / 紧凑，DESIGN_SPEC §27.41 DS-TB-26）：预算表与断点单源在
+// 规则表列宽三档（宽 / 中 / 紧凑，设计规范 §27.41 DS-TB-26）：预算表与断点单源在
 // utils/rulesTableLayout.ts，按视口与语言取档；时间列另按内容自适应（updatedAtColumnWidth）。
 // 档位同时写到表格根节点 data-tier，供 check:layout 取弹性列基准（TB-23）与按档判定（TB-26）。
 const { width: viewportWidth } = useWindowSize()
@@ -3846,7 +3846,7 @@ const submitWizard = async () => {
     wizardVisible.value = false
     fetchRules()
     if (submitWarnings.length > 0) {
-      // DESIGN_SPEC §20：披露清单统一 .confirm-scope-list 逐条独立成行，用户必须
+      // 设计规范 §20：披露清单统一 .confirm-scope-list 逐条独立成行，用户必须
       // 确认后才消失（可用性变化/握手失败不是可忽略的提示条）；创建与更新同口径。
       await ElMessageBox.alert(
         h('ul', { class: 'confirm-scope-list' }, submitWarnings.map((warning) => h('li', warning))),
@@ -3982,7 +3982,7 @@ const toggleRule = async (rule: Rule) => {
   const action = rule.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.common.disable')
   ruleTogglePending.value[rule.caddy_id] = true
   try {
-    // DESIGN_SPEC §20：禁用同样是对外可用性的不可逆变更（流量立即中断），
+    // 设计规范 §20：禁用同样是对外可用性的不可逆变更（流量立即中断），
     // 确认框必须披露影响面，不得只问「确定要禁用吗」。
     // 注意开关 v-model 先行翻转：进入本函数时 rule.enabled 已是**目标状态**
     // （nextEnabled）——目标是「禁用」才披露影响面。按当前态判断会把条件写反
@@ -4027,7 +4027,7 @@ const deleteRule = async (rule: Rule) => {
   if (deletingRuleId.value !== null) return
   deletingRuleId.value = rule.caddy_id
   try {
-    // DESIGN_SPEC §20：删除确认必须列出后端真实级联删除的对象（DELETE FROM
+    // 设计规范 §20：删除确认必须列出后端真实级联删除的对象（DELETE FROM
     // cert_jobs / security_policy_bindings / upstreams / path_rules / lb_rules +
     // metrics_history），用户必须看见这次删除会带走什么。
     const deleteScopeItems: string[] = []
@@ -4682,7 +4682,7 @@ onUnmounted(() => {
 }
 
 /* Operation buttons */
-/* 操作列版式走全局 .row-actions（DESIGN_SPEC §26-16，表格行内垂直居中标准）；
+/* 操作列版式走全局 .row-actions（设计规范 §26-16，表格行内垂直居中标准）；
    组件内不再自定义操作列间距/高度。 */
 
 /* Description input */

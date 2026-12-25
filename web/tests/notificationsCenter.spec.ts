@@ -50,7 +50,7 @@ test('通知页五 tab 投影：概览/规则/通道/投递/通知设置', () =>
   // 概览=仪表盘（stat 卡+ECharts 趋势+通道分布），非简易 div bar
   assert.match(text, /v-chart/, '概览趋势必须用 ECharts（全站图表规范）')
   assert.match(text, /axisChartBase|pieChartBase/, '图表必须经共享基线构建')
-  assert.match(text, /<StatCard :icon=/, '概览统计卡必须走 StatCard 单源（DESIGN_SPEC §27.31 / §27.37.3）')
+  assert.match(text, /<StatCard :icon=/, '概览统计卡必须走 StatCard 单源（设计规范 §27.31 / §27.37.3）')
   assert.doesNotMatch(text, /class="stat-item"|\.stat-value\s*\{/, '概览不得再自写统计卡（与接入统计两套样式）')
   assert.match(text, /DialogHeader/, '模板编辑弹窗必须用 DialogHeader')
   for (const comp of ['DeliveryLog', 'ChannelCards', 'SystemCredentials']) {
@@ -68,7 +68,7 @@ test('通道卡 REST 契约：卡片网格+测试/启停/删除+样式编辑', (
   assert.match(text, /request\.put\(`\/notification\/channels\/\$\{ch\.id\}`/, '启停/编辑')
   assert.match(text, /request\.delete\(`\/notification\/channels\/\$\{ch\.id\}`\)/)
   // 卡片网格形态（非表格）
-  // 卡片网格形态（非表格）：ch-card 语义类 + ds-card 卡片基线（DESIGN_SPEC §27 / DS-C-1）
+  // 卡片网格形态（非表格）：ch-card 语义类 + ds-card 卡片基线（设计规范 §27 / DS-C-1）
   assert.match(text, /class="ds-card ch-card"/, '通道必须为卡片网格形态')
   assert.match(text, /class="ch-icon/, '卡片必须有类型彩色图标')
   // 消息样式编辑（style_config 全量覆盖；键白名单与后端一致）
@@ -322,7 +322,7 @@ test('日报渲染模式显式开关与消息卡预览样式', () => {
   assert.match(nc, /:readonly="tplMode === 'daily' && tplDailyMode === 'modules'"/, '模块拼装模式编辑器必须只读')
   assert.match(nc, /modeModulesPreviewHint/, '模块拼装预览提示必须在位')
   assert.match(nc, /seedDailyModes/, '弹窗打开必须按存量/显式值播种渲染模式')
-  // 每日摘要卡描述统一走 FormNote（DESIGN_SPEC §26-5 修订：说明只有行内右置与
+  // 每日摘要卡描述统一走 FormNote（设计规范 §26-5 修订：说明只有行内右置与
   // 分区级块两种形态，旧 form-tip-line/form-hint 一律废止）：
   // 模块/投递时间/发送至全部迁移，且发送至仍是两条文案合并的单个说明。
   assert.match(nc, /<FormNote :text="t\('app\.notification\.daily\.modulesHint'\)" \/>/, '模块描述=FormNote 行内形态')
@@ -393,7 +393,7 @@ test('通知中心样式块：同选择器单声明 + 死类清零', () => {
   const declCount = (selector: RegExp): number => (nc.match(selector) || []).length
   assert.equal(declCount(/^\.tpl-html-preview \{/gm), 1, '.tpl-html-preview 只允许一条声明')
   assert.equal(declCount(/^\.rule-edit-dialog \.el-dialog__body \{/gm), 1, '弹框体覆写只允许一条（禁横向滚动）')
-  // 弹框体限高/滚动走全局单源（DESIGN_SPEC §26-2）：组件自写 max-height 会在同选择器上
+  // 弹框体限高/滚动走全局单源（设计规范 §26-2）：组件自写 max-height 会在同选择器上
   // 静默覆盖全局值（本节注释的「弹框体 240→100dvh」正是此形态），驻留即红。
   assert.equal(declCount(/^\.rule-edit-dialog[^\n]*\{[^\n]*max-height/gm), 0, '弹框体限高禁自写公式')
   assert.equal(declCount(/^\.notif-level-head \{/gm), 1, '级别段标题只允许一条声明')
