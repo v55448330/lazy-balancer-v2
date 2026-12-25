@@ -172,15 +172,10 @@ func TestInitTaskEngine_nonExemptTasksLoopOn(t *testing.T) {
 	// 由子步骤资格门按节拍判定）。
 	exempt := map[string]bool{"autoban": true, "auto-backup": true, CloudBackupTaskID: true}
 	// 分类清单必须指向已注册任务：退役 ID 留在清单里，对应那一类断言会静默空转。
-	for label, class := range map[string]map[string]bool{
-		"强制安全": mandatorySafety, "opt-in 驱动": optInDriven, "豁免": exempt, "授权驱动": entitlementDriven,
-	} {
-		for id := range class {
-			if _, ok := te.Lookup(id); !ok {
-				t.Fatalf("%s清单里的任务 %s 未注册（清单指向了退役任务）", label, id)
-			}
-		}
-	}
+	assertRegisteredTaskIDs(t, te, "强制安全", mandatorySafety)
+	assertRegisteredTaskIDs(t, te, "opt-in 驱动", optInDriven)
+	assertRegisteredTaskIDs(t, te, "豁免", exempt)
+	assertRegisteredTaskIDs(t, te, "授权驱动", entitlementDriven)
 	assertLoops := func(entitled bool) {
 		t.Helper()
 		for _, meta := range te.DescribeAll() {

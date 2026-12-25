@@ -397,3 +397,16 @@ func TestTaskEngineWire_sectionHeadingCountsMatchSectionRegistrations(t *testing
 		}
 	}
 }
+
+// assertRegisteredTaskIDs 断言清单里的每个任务 ID 都在注册表里。测试里以任务 ID 为键的
+// 分类清单（强制安全 / opt-in 驱动 / 豁免 / 授权驱动）必须过这一关：任务退役或改名后，
+// 指向它的断言会静默空转——循环永远命中不到，用例绿着却什么都没验。
+// 清单语义本就是「已退役任务」时不要用它（那种清单应显式断言其未注册）。
+func assertRegisteredTaskIDs(t *testing.T, te *taskengine.Engine, label string, ids map[string]bool) {
+	t.Helper()
+	for id := range ids {
+		if _, ok := te.Lookup(id); !ok {
+			t.Fatalf("%s清单指向了未注册的任务 %s——任务已退役或改名时清单必须跟着更新，否则对应断言静默空转", label, id)
+		}
+	}
+}

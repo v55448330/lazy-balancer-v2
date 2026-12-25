@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -88,6 +89,67 @@ func taskMonitorRouter() (*gin.Engine, *Handlers) {
 	r.POST("/system/tasks/:id/cancel", h.CancelSystemTask)
 	r.POST("/system/tasks/:id/control", h.ControlSystemTask)
 	return r, h
+}
+
+// 夹具路由器与生产路由对齐：生产在 /system/tasks 前缀下注册的每一条写路由
+// （POST/PUT/DELETE/PATCH），夹具 taskMonitorRouter 都要注册（方法 + 路径逐字），
+// 夹具也不得多出生产没有的路由。漏掉的那条在测试里不可达——围绕它的守卫测试
+// 要么写不出来，要么以 404 假红收场（control 路由曾是这样）。生产侧从路由装配
+// 源码读取：handlers 包不能 import middleware（循环依赖）。
+func TestTaskMonitorFixture_matchesProductionWriteRoutes(t *testing.T) {
+	pattern := regexp.MustCompile(`\.(GET|POST|PUT|DELETE|PATCH)\("(/system/tasks[^"]*)"`)
+	productionRoutes := func(source string) map[string]bool {
+		out := map[string]bool{}
+		for _, line := range strings.Split(source, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "//") {
+				continue
+			}
+			for _, m := range pattern.FindAllStringSubmatch(line, -1) {
+				out[m[1]+" "+m[2]] = true
+			}
+		}
+		return out
+	}
+	// 判别自检：注释掉的行与别的前缀不入面，方法与路径成对提取。
+	probe := productionRoutes(strings.Join([]string{
+		`admin.POST("/system/tasks/:id/control", h.ControlSystemTask)`,
+		`// business.GET("/system/tasks/fake", h.X)`,
+		`business.GET("/system/tasks", h.ListSystemTasks)`,
+		`other.GET("/rules", h.X)`,
+	}, "\n"))
+	if len(probe) != 2 || !probe["POST /system/tasks/:id/control"] || !probe["GET /system/tasks"] {
+		t.Fatalf("路由提取判定退化: %v", probe)
+	}
+
+	source, err := os.ReadFile(filepath.Join("..", "middleware", "middleware.go"))
+	if err != nil {
+		t.Fatalf("读取生产路由装配源码: %v", err)
+	}
+	want := productionRoutes(string(source))
+	writes := 0
+	for route := range want {
+		if !strings.HasPrefix(route, "GET ") {
+			writes++
+		}
+	}
+	if writes < 4 {
+		t.Fatalf("生产路由装配里 /system/tasks 的写路由只有 %d 条——读取源漂移", writes)
+	}
+	router, _ := taskMonitorRouter()
+	have := map[string]bool{}
+	for _, route := range router.Routes() {
+		have[route.Method+" "+route.Path] = true
+	}
+	for route := range want {
+		if !strings.HasPrefix(route, "GET ") && !have[route] {
+			t.Errorf("夹具缺少生产写路由 %s——围绕它的守卫在测试里不可达", route)
+		}
+	}
+	for route := range have {
+		if !want[route] {
+			t.Errorf("夹具多出生产没有的路由 %s", route)
+		}
+	}
 }
 
 // 历史端点与 trigger/toggle 同口径做注册存在性门；
