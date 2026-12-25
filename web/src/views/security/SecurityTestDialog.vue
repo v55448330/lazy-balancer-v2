@@ -317,20 +317,20 @@ const run = async () => {
 .st-header-add { align-self: flex-start; }
 .st-selected { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .st-selected-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.st-selected-stage { font-size: 12px; color: var(--text-secondary); flex: none; }
+.st-selected-stage { font-size: var(--fs-note); color: var(--text-secondary); flex: none; }
 .st-opt { display: inline-flex; align-items: center; gap: 6px; }
-.st-opt-summary { margin-left: 8px; font-size: 12px; color: var(--text-secondary); }
+.st-opt-summary { margin-left: 8px; font-size: var(--fs-note); color: var(--text-secondary); }
 .st-result-head { margin-top: 8px; }
 .st-result { border: 1px solid var(--border); background: var(--surface-head); padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
 .st-result-summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.st-result-by { font-size: 13px; color: var(--text-primary); }
-.st-result-meta { font-size: 12px; color: var(--text-secondary); }
+.st-result-by { font-size: var(--fs-body); color: var(--text-primary); }
+.st-result-meta { font-size: var(--fs-note); color: var(--text-secondary); }
 .st-copy { margin-left: auto; }
 .st-policy { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .st-policy:first-of-type { border-top: 0; padding-top: 0; }
 .st-policy-head { display: flex; align-items: center; gap: 8px; }
-.st-policy-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
-.st-rule { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.st-policy-name { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); }
+.st-rule { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-note); }
 .st-rule-name { color: var(--text-primary); }
 .st-rule-msg { color: var(--text-secondary); }
 .st-conds { display: flex; gap: 12px; flex-wrap: wrap; width: 100%; padding-left: 8px; }

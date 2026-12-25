@@ -196,9 +196,9 @@ const removeRecord = async (row: RecidivismRecord): Promise<void> => {
 /* 工具行：筛选（左）/ 定期清理披露（右），窄视口换行不挤压。 */
 .recid-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .recid-filters { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.recid-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-regular); white-space: nowrap; }
+.recid-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-note); color: var(--text-regular); white-space: nowrap; }
 .recid-ip-input { width: 220px; }
-.recid-cleanup { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); min-width: 0; line-height: 1.5; }
+.recid-cleanup { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-note); color: var(--text-secondary); min-width: 0; line-height: 1.5; }
 .recid-cleanup .el-icon { flex: none; }
 .recid-next-duration { cursor: help; border-bottom: 1px dashed var(--text-muted); }
 .recid-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; flex-wrap: wrap; }

@@ -147,21 +147,21 @@ const onIpsChange = (row: CrsExcludedRow, value: string[]): void => {
 .exclusion-body { width: 100%; min-width: 0; }
 .exclusion-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; }
 .exclusion-empty > .el-button { margin-top: 4px; }
-.exclusion-empty-tip { flex: 1; min-width: 0; font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+.exclusion-empty-tip { flex: 1; min-width: 0; font-size: var(--fs-note); color: var(--text-muted); line-height: 1.5; }
 .exclusion-table { flex: 1 1 auto; min-width: 0; }
 .exclusion-table :deep(td.el-table__cell) { vertical-align: top; }
 .exclusion-row-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 28px; }
 .exclusion-row-cell :deep(.exclusion-target-select) { flex: 2 1 240px; min-width: 200px; max-width: 100%; }
 .exclusion-row-cell :deep(.exclusion-target-ghost) { flex: 0 1 auto; min-width: 0; margin-top: 0; }
 .exclusion-row-cell :deep(.exclusion-target-ghost .el-tag__content) { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.exclusion-row-cell :deep(.exclusion-conflict-icon) { flex: 0 0 auto; font-size: 16px; color: var(--warning); cursor: help; vertical-align: middle; }
+.exclusion-row-cell :deep(.exclusion-conflict-icon) { flex: 0 0 auto; font-size: var(--fs-heading); color: var(--warning); cursor: help; vertical-align: middle; }
 .exclusion-row-cell :deep(.exclusion-scope-radios) { flex: 0 0 auto; }
 .exclusion-row-cell :deep(.exclusion-scope-radios .el-radio) { margin-right: 8px; }
 .exclusion-row-cell :deep(.exclusion-scope-radios .el-radio:last-child) { margin-right: 0; }
 .exclusion-row-cell :deep(.exclusion-scope-control-ip) { flex: 1 1 200px; min-width: 160px; max-width: 300px; }
 .exclusion-row-cell :deep(.exclusion-scope-control-list) { flex: 1 1 200px; min-width: 160px; max-width: 240px; }
 .exclusion-row-cell :deep(.exclusion-scope-control-path) { flex: 1 1 200px; min-width: 160px; max-width: 300px; }
-.exclusion-row-cell :deep(.exclusion-scope-all) { flex: 1 1 200px; min-width: 160px; max-width: 240px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.exclusion-row-cell :deep(.exclusion-scope-all) { flex: 1 1 200px; min-width: 160px; max-width: 240px; font-size: var(--fs-note); color: var(--text-muted); white-space: nowrap; }
 .exclusion-toolbar { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin-top: 8px; }
 .exclusion-count { margin-left: auto; }
 </style>

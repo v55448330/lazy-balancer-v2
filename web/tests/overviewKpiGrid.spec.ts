@@ -77,13 +77,13 @@ test('每列同构：标签 / 今日主数值 / 昨日对比 / 协议拆分 / �
   // 主数值排版钉测：24px/800；三列主题色（拦截红/检测橙/正常 #303133）；
   // 标签 13px/600（用户裁定：稍大并加粗）；「昨日」标签词 700 加粗
   const value = cssDeclarations(page, '.strip-value')
-  assert.equal(value.get('font-size'), '24px')
+  assert.equal(value.get('font-size'), 'var(--fs-display)')
   assert.equal(value.get('font-weight'), '800')
   assert.equal(value.get('color'), 'var(--text-primary)')
   assert.equal(cssDeclarations(page, '.strip-value.is-danger').get('color'), 'var(--danger)')
   assert.equal(cssDeclarations(page, '.strip-value.is-warning').get('color'), 'var(--warning)')
   const label = cssDeclarations(page, '.strip-label')
-  assert.equal(label.get('font-size'), '13px')
+  assert.equal(label.get('font-size'), 'var(--fs-body)')
   assert.equal(label.get('font-weight'), '600')
   assert.doesNotMatch(page, /strip-label-dot/, '色点样式已整体移除')
   assert.equal(cssDeclarations(page, '.strip-sub-label').get('font-weight'), '700')

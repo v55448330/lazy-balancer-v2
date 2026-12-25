@@ -2279,7 +2279,7 @@ onUnmounted(() => {
 /* 来源 IP 值区：名单多选在上、直接填写多行框在下，纵向排列 */
 .client-ip-col { display: flex; flex-direction: column; gap: 6px; }
 .method-select { width: 100%; }
-.count-tip { font-size: 12px; vertical-align: -1px; margin-left: 2px; color: var(--text-secondary); cursor: help; }
+.count-tip { font-size: var(--fs-note); vertical-align: -1px; margin-left: 2px; color: var(--text-secondary); cursor: help; }
 /* 条件列（rule-cond-cell）的多条件布局已收敛到 styles/main.css
    （.rule-cond-cell/.cond-chip-list/.cond-chip 与其他表格全局规则同源），
    本页不再保留本地覆盖。 */
@@ -2310,19 +2310,19 @@ onUnmounted(() => {
   background: none; border: 0; font: inherit; text-align: left;
 }
 /* 焦点环走 main.css 全局单源（DS-ST-2）。 */
-.preset-toggle { font-size: 12px; color: var(--text-secondary); }
+.preset-toggle { font-size: var(--fs-note); color: var(--text-secondary); }
 .preset-tags-block { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: var(--surface-card); border: 1px dashed var(--border); margin-left: 0; }
 .preset-group { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
-.preset-group-label { font-size: 12px; color: var(--text-secondary); flex: 0 0 56px; text-align: right; line-height: 1; }
+.preset-group-label { font-size: var(--fs-note); color: var(--text-secondary); flex: 0 0 56px; text-align: right; line-height: 1; }
 .preset-group-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; flex: 1; align-items: center; }
 .preset-group-tags .el-tag { margin: 0; }
 .preset-group-tags .preset-tag { cursor: pointer; }
 .regex-extras { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding: 6px 8px; background: var(--surface-card); border: 1px dashed var(--border); box-sizing: border-box; }
 .regex-presets { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 4px; }
-.regex-preset-link { font-size: 12px; }
+.regex-preset-link { font-size: var(--fs-note); }
 .regex-tester { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .regex-test-input { width: 240px; }
-.regex-test-result { font-size: 12px; font-weight: 500; white-space: nowrap; }
+.regex-test-result { font-size: var(--fs-note); font-weight: 500; white-space: nowrap; }
 .regex-test-result.regex-match { color: var(--success); }
 .regex-test-result.regex-nomatch { color: var(--danger); }
 .regex-test-result.regex-invalid { color: var(--warning); }
@@ -2340,7 +2340,7 @@ onUnmounted(() => {
 .entries-toolbar { display: flex; align-items: center; margin-top: 8px; }
 .entries-toolbar-right { margin-left: auto; }
 .entries-import-input { display: none; }
-.ip-entry-text { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: 13px; }
+.ip-entry-text { font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; font-size: var(--fs-body); }
 /* 内置名单弹框的预置名称/描述/分类：只读展示（按 name_key 渲染），与表单
    输入行同视觉基线 */
 .ip-list-preset-value { min-height: 32px; line-height: 32px; color: var(--el-text-color-regular); overflow-wrap: anywhere; }
@@ -2357,9 +2357,9 @@ onUnmounted(() => {
 .ip2region-sources { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
 .lib-summary-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .lib-health-tag { margin: 0; }
-.lib-summary-warn-text { color: var(--el-color-danger-dark-2); font-weight: 600; font-size: 12px; margin-left: 4px; }
+.lib-summary-warn-text { color: var(--el-color-danger-dark-2); font-weight: 600; font-size: var(--fs-note); margin-left: 4px; }
 
-.lib-summary { color: var(--text-secondary); font-size: 12px; font-weight: 400; }
+.lib-summary { color: var(--text-secondary); font-size: var(--fs-note); font-weight: 400; }
 </style>
 
 <!-- el-tooltip popper 挂载到 body，scoped 样式无法命中，单独非 scoped 块 -->

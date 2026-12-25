@@ -250,6 +250,6 @@ test('规则选择器落点提示独占一行：标签区与提示是兄弟块�
   assert.match(page, /\.rule-binding-chips \{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; \}/, '标签区间距 8（与落点提示同一间距尺）')
   // 选择器不再分页（2026-11-26 用户裁定）：底部分页器删除，清单内部滚动。
   assert.doesNotMatch(page, /pickerPagedRules|PICKER_PAGE_SIZE/, '选择器不得再分页（无分页器/页大小常量）')
-  assert.match(page, /\.rule-binding-landing \{ display: block; margin-top: 8px; font-size: 12px; color: var\(--text-secondary\); }/, '提示块级独占一行，与标签区留稳定 8px')
+  assert.match(page, /\.rule-binding-landing \{ display: block; margin-top: 8px; font-size: var\(--fs-note\); color: var\(--text-secondary\); \}/, '提示块级独占一行，与标签区留稳定 8px')
   assert.match(page, /\.rule-binding-preview\.is-empty \.rule-binding-landing \{ margin-top: 0; \}/, '无已绑策略时不叠加间距（行距由 .is-empty 承担）')
 })

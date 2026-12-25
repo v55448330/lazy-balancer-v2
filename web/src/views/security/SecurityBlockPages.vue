@@ -395,8 +395,8 @@ onMounted(fetchData)
 /* 验证组件插入：单行工具条（前缀标签 + 三按钮 + ⓘ），长描述移入悬浮
    tooltip，省出高度给代码编辑器（用户裁定：组件区不得挤占编辑空间）。 */
 .block-widget-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-.block-widget-label { font-size: 12px; color: var(--text-secondary); }
-.block-widget-info { font-size: 14px; color: var(--text-secondary, var(--text-muted)); cursor: help; }
+.block-widget-label { font-size: var(--fs-note); color: var(--text-secondary); }
+.block-widget-info { font-size: var(--fs-base); color: var(--text-secondary, var(--text-muted)); cursor: help; }
 
 /* 弹框高度约束（2026-11-12 用户反馈：原弹框超出屏幕）：
    表单区内滚，编辑器随标签页切换按需占用高度；弹框自身不超出视口。

@@ -883,7 +883,7 @@ test('TCP 绑定门谓词与文案单源（securityStages）', () => {
   // 2026-11-26 用户裁定：TCP 注记与协议标签同左缘、12px warning、与列表 gap 4。
   assert.match(policies, /v-if="hasTcpBoundRule" class="tcp-warn-note"/)
   const tcpCss = code('src/views/security/SecurityPolicies.vue')
-  assert.match(tcpCss, /\.tcp-warn-note \{[^}]*font-size: 12px[^}]*color: var\(--warning\)/)
+  assert.match(tcpCss, /\.tcp-warn-note \{[^}]*font-size: var\(--fs-note\)[^}]*color: var\(--warning\)/)
   assert.ok(code('src/locales/zh/security.ts').includes('TCP 规则拦截=断连（无拦截页）；CDN 回源需开启 PROXY protocol'), 'TCP 注记原文必须在 zh 母本词条中')
 })
 

@@ -4629,7 +4629,7 @@ onMounted(async () => {
 .cc-choice-group { flex-wrap: wrap; row-gap: 4px; }
 .cc-choice-group :deep(.el-radio__label) { white-space: nowrap; }
 .wizard-steps { margin-bottom: var(--form-section-gap); }
-.wizard-steps :deep(.el-step__title) { white-space: nowrap; font-size: 13px; }
+.wizard-steps :deep(.el-step__title) { white-space: nowrap; font-size: var(--fs-body); }
 .wizard-steps.is-clickable :deep(.el-step) { cursor: pointer; }
 
 /* 内联名单行：select 占满剩余宽度，「提取为列表」链接按钮贴右侧（仅内联非空时出现） */
@@ -4637,7 +4637,7 @@ onMounted(async () => {
 .acl-inline-row .acl-inline-select { flex: 1; min-width: 0; }
 .acl-extract-btn { flex-shrink: 0; margin-left: auto; }
 
-.extract-source { font-size: 13px; color: var(--text-secondary); }
+.extract-source { font-size: var(--fs-body); color: var(--text-secondary); }
 
 /* 步骤正文不再自写视口限高公式（§26-2）：弹框体由全局 max-height 单源滚动。 */
 /* 弹框正文左右留白 24/24 由 .el-dialog__body 单源；此处右侧不再额外缩 8px
@@ -4677,7 +4677,7 @@ onMounted(async () => {
   border: 1px solid var(--border);
   background: var(--surface-card);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fs-body);
   color: var(--text-regular);
   box-sizing: border-box;
   transition: border-color 0.2s ease;
@@ -4685,7 +4685,7 @@ onMounted(async () => {
 .rule-picker-trigger:hover { border-color: var(--text-muted); }
 /* 焦点环走 main.css 全局单源（DS-ST-2）。 */
 .rule-picker-placeholder { color: var(--text-muted); }
-.rule-picker-arrow { color: var(--text-muted); font-size: 12px; }
+.rule-picker-arrow { color: var(--text-muted); font-size: var(--fs-note); }
 
 .bound-rule-list { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
 /* TCP 断连说明（§27.32，2026-11-26 用户裁定）：左缘与下方行的协议徽标同缘
@@ -4695,7 +4695,7 @@ onMounted(async () => {
 .tcp-warn-note {
   /* 左缘 = 卡片边框 1 + 内边距 12（两项都在间距令牌尺上，避免越档字面量）。 */
   margin: 8px 0 0 calc(1px + 12px);
-  font-size: 12px;
+  font-size: var(--fs-note);
   line-height: 1.35;
   color: var(--warning);
   overflow-wrap: anywhere;
@@ -4704,7 +4704,7 @@ onMounted(async () => {
 .policy-wizard-dialog .bound-rule-list { max-height: 40vh; min-height: 200px; overflow-y: auto; padding-right: 4px; }
 .bound-rule-row { border: 1px solid var(--border); padding: 12px; }
 .bound-rule-head { display: flex; align-items: center; gap: 8px; }
-.bound-rule-name { font-weight: 500; color: var(--text-primary); font-size: 13px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bound-rule-name { font-weight: 500; color: var(--text-primary); font-size: var(--fs-body); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bound-rule-remove { margin-left: 6px; }
 .bound-rule-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 
@@ -4713,7 +4713,7 @@ onMounted(async () => {
    统一为 el-form-item 包裹（EP label-width 自动对齐控件列，零 CSS 覆盖）
    单条缩进规则（宽度随容器自适应，无第二种弹框样式）。 */
 
-.binding-order-chip { font-size: 12px; padding: 0 8px; background: var(--surface-hover); color: var(--text-regular); border: 1px solid var(--border); display: inline-flex; align-items: center; line-height: 18px; vertical-align: middle; }
+.binding-order-chip { font-size: var(--fs-note); padding: 0 8px; background: var(--surface-hover); color: var(--text-regular); border: 1px solid var(--border); display: inline-flex; align-items: center; line-height: 18px; vertical-align: middle; }
 .binding-order-chip.is-self { font-weight: 700; box-shadow: inset 0 0 0 1px currentColor; }
 .binding-order-chip.is-disabled { opacity: 0.55; text-decoration: line-through; }
 /* 同阶段同色（阶段语义靠颜色区分，文案只保留序号）。 */
@@ -4729,9 +4729,9 @@ onMounted(async () => {
 .rule-binding-preview.is-empty { margin-top: 8px; }
 .rule-binding-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* 「本策略排第 x 位」恒独占一行、与 chips 列表之间 8px，不紧贴最后一个 chip。 */
-.rule-binding-landing { display: block; margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
+.rule-binding-landing { display: block; margin-top: 8px; font-size: var(--fs-note); color: var(--text-secondary); }
 .rule-binding-preview.is-empty .rule-binding-landing { margin-top: 0; }
-.rule-binding-limit { font-size: 12px; color: var(--warning); }
+.rule-binding-limit { font-size: var(--fs-note); color: var(--warning); }
 
 .rule-picker-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .rule-picker-toolbar .rule-picker-search { flex: 1; margin-bottom: 0; }
@@ -4744,7 +4744,7 @@ onMounted(async () => {
   margin-bottom: 8px;
   padding: 0 4px;
 }
-.rule-picker-header-meta { font-size: 12px; color: var(--text-muted); }
+.rule-picker-header-meta { font-size: var(--fs-note); color: var(--text-muted); }
 
 .rule-picker-list {
   min-height: 120px;
@@ -4768,18 +4768,18 @@ onMounted(async () => {
 .rule-picker-name { font-weight: 500; color: var(--text-primary); }
 .rule-picker-item :deep(.el-checkbox__label) { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .rule-picker-proto { margin: 0; flex-shrink: 0; min-width: 48px; justify-content: center; }
-.rule-picker-meta { margin-left: 8px; font-size: 12px; color: var(--text-muted); font-family: monospace; }
+.rule-picker-meta { margin-left: 8px; font-size: var(--fs-note); color: var(--text-muted); font-family: monospace; }
 
 
 .picker-footer { display: flex; align-items: center; justify-content: space-between; }
-.picker-count { font-size: 13px; color: var(--text-secondary); }
+.picker-count { font-size: var(--fs-body); color: var(--text-secondary); }
 .picker-footer-buttons { display: flex; gap: 12px; }
 
 /* ── 实体单职化：类型 tab / 阶段 chips / 生效投影 / 行内阶段页编辑 / 流水线预览 ── */
 .policy-type-tabs { margin-bottom: 4px; }
 .policy-type-tabs :deep(.el-tabs__header) { margin-bottom: 12px; }
 .policy-summary-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.policy-summary-text { font-size: 13px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.policy-summary-text { font-size: var(--fs-body); color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .policy-trigger-tag { font-variant-numeric: tabular-nums; }
 /* DS-TG-14 名称 + 失效标记同格：与规则表 .rule-name-cell 同一布局（行高不变，DS-TB-4）。 */
 .policy-name-cell { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; white-space: nowrap; min-height: 24px; }
@@ -4799,22 +4799,22 @@ onMounted(async () => {
 .preview-response-rule { display: block; overflow-wrap: anywhere; }
 .binding-order-chip.response_headers { background: var(--primary-bg); color: var(--el-color-primary-dark-2); border-color: var(--el-color-primary-light-5); }
 .preview-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 20px 12px; }
-.preview-meta-name { font-size: 15px; font-weight: 600; color: var(--text-primary); }
-.preview-meta-desc { font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
+.preview-meta-name { font-size: var(--fs-base); font-weight: 600; color: var(--text-primary); }
+.preview-meta-desc { font-size: var(--fs-note); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
 .preview-pipeline { display: flex; flex-direction: column; gap: 12px; margin: 0 20px; }
 .preview-bindings-card { margin: 12px 20px 0; }
 .preview-stage-card.is-disabled > .dialog-panel { background: var(--surface-stripe); border-style: dashed; }
-.preview-stage-empty { font-size: 12px; color: var(--text-muted); }
+.preview-stage-empty { font-size: var(--fs-note); color: var(--text-muted); }
 .preview-policy-rows { margin-top: 0; }
-.preview-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: 13px; line-height: 1.8; }
+.preview-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: var(--fs-body); line-height: 1.8; }
 .preview-row-label { color: var(--text-secondary); flex-shrink: 0; }
 .preview-row-detail { color: var(--text-primary); text-align: right; overflow: hidden; text-overflow: ellipsis; }
-.preview-stage-footnote { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
+.preview-stage-footnote { margin-top: 6px; font-size: var(--fs-note); color: var(--text-muted); }
 
 .migrate-preview { display: flex; flex-direction: column; gap: 16px; }
 
 .migrate-preview-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.migrate-preview-rule { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.8; }
+.migrate-preview-rule { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-body); line-height: 1.8; }
 .migrate-preview-rule-name { color: var(--text-primary); font-weight: 500; }
 
 /* 策略类型：与 el-form-item 完全同构的纵向独立 radio 列表（首行 32px 与输入框基线对齐） */
@@ -4822,17 +4822,17 @@ onMounted(async () => {
 .policy-type-radio-list :deep(.el-radio) { margin-right: 0; height: 32px; }
 .policy-type-radio-list :deep(.el-radio__label) { white-space: normal; }
 .policy-type-tabs :deep(.el-tabs__item) { white-space: nowrap; }
-.migrate-preview-rule-meta { color: var(--text-muted); font-size: 12px; }
-.migrate-preview-empty { font-size: 12px; color: var(--text-muted); }
+.migrate-preview-rule-meta { color: var(--text-muted); font-size: var(--fs-note); }
+.migrate-preview-empty { font-size: var(--fs-note); color: var(--text-muted); }
 
 /* 混合策略只读查看（共享分区头 + 详情面板） */
 /* 查看弹框正文不再自写限高（§26-2）：全局弹框体 max-height 单源滚动。 */
 .view-policy-body { min-height: 120px; }
 .view-policy-section { margin-bottom: 12px; }
-.view-policy-row { display: flex; align-items: baseline; gap: 12px; font-size: 13px; line-height: 1.9; }
+.view-policy-row { display: flex; align-items: baseline; gap: 12px; font-size: var(--fs-body); line-height: 1.9; }
 .view-policy-label { color: var(--text-secondary); flex: 0 0 96px; }
 .view-policy-value { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; }
-.view-policy-empty { font-size: 12px; color: var(--text-muted); }
+.view-policy-empty { font-size: var(--fs-note); color: var(--text-muted); }
 /* 排除规则下拉选项：名称 + 试点标记（DS-ST-9 StatusTag）同行——popper 挂 body，
  * scoped 命中不了，视觉在下方非 scoped 块（.rule-pack-rule-option）。 */
 </style>
@@ -4868,7 +4868,7 @@ onMounted(async () => {
 
 /* 已关联规则行的协议徽标（TCP 青/HTTP 蓝全局单源 + 间距）。 */
 .rule-proto-badge { margin-right: 8px; vertical-align: middle; flex-shrink: 0; }
-.policy-rules-popper .el-dropdown-menu__item { font-size: 12px; line-height: 1.6; }
+.policy-rules-popper .el-dropdown-menu__item { font-size: var(--fs-note); line-height: 1.6; }
 /* reference 是真按钮（原为无激活行为的 span）：清掉 UA 按钮外观，保留文本外观
    与焦点环；键盘激活交给 el-dropdown 的 click 触发 */
 .policy-rule-count {
@@ -4889,19 +4889,19 @@ onMounted(async () => {
 /* 排除目标自动补全（el-autocomplete，面板 teleported 到 body）：两列建议——左列
    规则 ID 定宽等宽字体，右列「描述（文件名）」单行省略；item 内建 title 悬浮全文 */
 .crs-rule-popper .crs-rule-suggestion { display: flex; align-items: baseline; gap: 12px; padding: 2px 0; }
-.crs-rule-popper .crs-rule-suggestion-id { flex: 0 0 auto; min-width: 52px; font-family: monospace; font-size: 13px; color: var(--text-primary); }
-.crs-rule-popper .crs-rule-suggestion-desc { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crs-rule-popper .crs-rule-suggestion-id { flex: 0 0 auto; min-width: 52px; font-family: monospace; font-size: var(--fs-body); color: var(--text-primary); }
+.crs-rule-popper .crs-rule-suggestion-desc { flex: 1 1 auto; min-width: 0; font-size: var(--fs-note); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 两行规则叶节点：el-cascader-node 默认 34px 定高 / label 单行省略会裁切副行——
    含 .crs-rule-option 的节点覆写为高度自适应 + label 允许换行；单行组节点不受影响 */
 .crs-rule-popper .el-cascader-node:has(.crs-rule-option) { height: auto; line-height: 1.4; padding-top: 4px; padding-bottom: 4px; }
 .crs-rule-popper .el-cascader-node:has(.crs-rule-option) .el-cascader-node__label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.4; }
 .crs-rule-option { display: flex; flex-direction: column; line-height: 1.4; padding: 4px 0 4px; }
-.crs-rule-option-label { font-size: 13px; }
-.crs-rule-option-meta { font-size: 12px; color: var(--text-muted); }
+.crs-rule-option-label { font-size: var(--fs-body); }
+.crs-rule-option-meta { font-size: var(--fs-note); color: var(--text-muted); }
 </style>
 
 <style scoped>
-.placeholder-code { padding: 0 4px; background: var(--el-fill-color-light); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.placeholder-code { padding: 0 4px; background: var(--el-fill-color-light); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-note); }
 
 /* 默认策略弹框（第六轮：折叠行交互）；正文限高走全局单源（§26-2）。 */
 .defaults-dialog-body .dsh-head { margin-top: 16px; }
@@ -4912,15 +4912,15 @@ onMounted(async () => {
 .defaults-row.is-open { background: var(--el-fill-color-lighter, var(--surface-stripe)); }
 .defaults-row + .defaults-row { border-top: 1px solid var(--el-border-color-lighter, var(--border)); }
 .defaults-row-head { display: flex; align-items: center; gap: 8px; padding: 4px 12px; min-height: 32px; }
-.defaults-chevron { font-size: 12px; color: var(--el-text-color-secondary); transition: transform 0.2s; }
+.defaults-chevron { font-size: var(--fs-note); color: var(--el-text-color-secondary); transition: transform 0.2s; }
 .defaults-row.is-open .defaults-chevron { transform: rotate(90deg); }
-.defaults-row-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--el-text-color-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.defaults-row-name { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 600; color: var(--el-text-color-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .defaults-row-detail { padding: 2px 12px 12px 32px; display: flex; flex-direction: column; gap: 6px; }
 .defaults-detail-line { display: flex; align-items: flex-start; gap: 12px; }
-.defaults-detail-label { flex: none; font-size: 12px; color: var(--el-text-color-secondary); }
-.defaults-detail-text { font-size: 12px; color: var(--el-text-color-primary); line-height: 1.6; }
+.defaults-detail-label { flex: none; font-size: var(--fs-note); color: var(--el-text-color-secondary); }
+.defaults-detail-text { font-size: var(--fs-note); color: var(--el-text-color-primary); line-height: 1.6; }
 .defaults-detail-refs { display: flex; flex-wrap: wrap; gap: 4px; }
 .defaults-done-tip { margin-top: 12px; }
-.defaults-done-tip :deep(.el-link) { font-size: 12px; vertical-align: baseline; }
+.defaults-done-tip :deep(.el-link) { font-size: var(--fs-note); vertical-align: baseline; }
 .defaults-failed-names { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 </style>

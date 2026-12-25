@@ -283,9 +283,9 @@ test('DS-AU-1/2/3/5/6：登录卡 400、large 白名单、错误单通道、语�
 
 test('DS-TS-3/4/5/6/7：KPI 档位、aria-pressed、域令牌隔离、减少动效', () => {
   const page = code('src/views/security/ThreatScreen.vue')
-  assert.match(page, /\.kpi-value\s*\{[^}]*font-size:\s*32px[^}]*font-weight:\s*700/)
+  assert.match(page, /\.kpi-value\s*\{[^}]*font-size:\s*var\(--ts-fs-kpi\)[^}]*font-weight:\s*700/)
   assert.match(page, /\.kpi-value\s*\{[^}]*font-variant-numeric:\s*tabular-nums/)
-  assert.match(page, /\.kpi-label\s*\{[^}]*font-size:\s*11px/)
+  assert.match(page, /\.kpi-label\s*\{[^}]*font-size:\s*var\(--ts-fs-caption\)/)
   assert.match(page, /aria-pressed/)
   assert.match(page, /@media \(prefers-reduced-motion: reduce\)/)
   assert.match(page, /role="group"/, 'severity 过滤器成组（带 aria-label）')

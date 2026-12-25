@@ -1420,7 +1420,7 @@ const refreshPage = (): void => {
 </script>
 
 <style scoped>
-.autoban-section-desc { font-size: 13px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 12px; }
+.autoban-section-desc { font-size: var(--fs-body); color: var(--text-secondary); line-height: 1.5; margin-bottom: 12px; }
 /* 自动封禁状态卡——*/
 .autoban-card { margin-bottom: 16px; }
 .autoban-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -1430,9 +1430,9 @@ const refreshPage = (): void => {
 .autoban-main:hover { background: var(--surface-head); }
 .autoban-main.is-disabled { cursor: default; }
 .autoban-main.is-disabled:hover { background: transparent; }
-.autoban-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-primary); flex-shrink: 0; }
-.autoban-title .autoban-icon { font-size: 16px; color: var(--primary); }
-.autoban-stats { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; font-size: 12px; color: var(--text-secondary); }
+.autoban-title { display: flex; align-items: center; gap: 8px; font-size: var(--fs-base); font-weight: 600; color: var(--text-primary); flex-shrink: 0; }
+.autoban-title .autoban-icon { font-size: var(--fs-heading); color: var(--primary); }
+.autoban-stats { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; font-size: var(--fs-note); color: var(--text-secondary); }
 .autoban-stat b { color: var(--text-primary); font-weight: 600; margin-left: 2px; }
 .autoban-danger { color: var(--danger) !important; }
 /* 累犯记录入口与禁用/编辑按钮同组同规格（small plain），间距由组 gap 统一 */
@@ -1442,22 +1442,22 @@ const refreshPage = (): void => {
 
 /* 预设档位卡片：全项目直角令（main.css --el-border-radius-base:0），不得圆角。
    选中态=描边+浅底+「当前」角标；顶部说明行取代悬空自定义徽标。 */
-.autoban-preset-hint { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+.autoban-preset-hint { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: var(--fs-note); color: var(--text-secondary); margin-bottom: 6px; }
 .autoban-dryrun-inline { display: inline-flex; align-items: center; gap: 6px; }
-.autoban-dryrun-label { font-size: 13px; font-weight: 500; color: var(--text-primary, var(--text-regular)); }
-.autoban-dryrun-info { font-size: 14px; color: var(--text-secondary, var(--text-muted)); cursor: help; }
+.autoban-dryrun-label { font-size: var(--fs-body); font-weight: 500; color: var(--text-primary, var(--text-regular)); }
+.autoban-dryrun-info { font-size: var(--fs-base); color: var(--text-secondary, var(--text-muted)); cursor: help; }
 .autoban-preset-row { display: flex; gap: 12px; align-items: stretch; margin-bottom: 12px; }
 .autoban-preset-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 12px 12px; border: 1px solid var(--el-border-color, var(--border)); border-radius: 0; background: var(--el-fill-color-blank, var(--surface-card)); cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
 .autoban-preset-card:hover { border-color: var(--el-color-primary, var(--primary)); }
 .autoban-preset-card.active { border-color: var(--el-color-primary, var(--primary)); background: var(--el-color-primary-light-9, var(--primary-bg)); }
 .autoban-preset-card:disabled { cursor: default; opacity: .6; }
-.autoban-preset-name { font-size: 14px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; }
-.autoban-preset-current { font-size: 10px; font-weight: 600; color: var(--el-color-primary, var(--primary)); border: 1px solid currentColor; padding: 0 4px; line-height: 1.5; }
-.autoban-preset-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
+.autoban-preset-name { font-size: var(--fs-base); font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; }
+.autoban-preset-current { font-size: var(--fs-micro); font-weight: 600; color: var(--el-color-primary, var(--primary)); border: 1px solid currentColor; padding: 0 4px; line-height: 1.5; }
+.autoban-preset-desc { font-size: var(--fs-note); color: var(--text-secondary); line-height: 1.45; }
 /* 观察模式已上移合并预设说明行（autoban-dryrun-inline），独立 form-item 退役。 */
 /* 高级参数折叠 + 两列网格（标签在左、与控件同行）：短项两两一行，宽项（口径/阶梯）跨全列。 */
 .autoban-advanced { border-top: none; border-bottom: none; margin-top: 4px; }
-.autoban-advanced :deep(.el-collapse-item__header) { font-size: 14px; font-weight: 600; color: var(--text-primary, var(--text-regular)); height: 40px; line-height: 40px; }
+.autoban-advanced :deep(.el-collapse-item__header) { font-size: var(--fs-base); font-weight: 600; color: var(--text-primary, var(--text-regular)); height: 40px; line-height: 40px; }
 .autoban-advanced :deep(.el-collapse-item__content) { padding-bottom: 8px; }
 /* 表单是正文末元素（底部提示已并入「统计时间窗」字段说明）：沿用原说明块的下外边距 8，
  * 让末元素距正文底 ≥16（DS-DG-3）。 */
@@ -1478,16 +1478,16 @@ const refreshPage = (): void => {
 /* 口径两组走全站表单形态（左标签 + 行内选项 + 字段级说明，无组件内样式）。 */
 /* 升级阶梯预览：跨全列独立行，单行紧凑徽标（直角，无负 margin）。 */
 .autoban-ladder { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
-.autoban-ladder-label { font-size: 13px; color: var(--text-secondary); }
-.autoban-ladder-step { font-size: 12px; color: var(--text-secondary); background: var(--el-fill-color-light, var(--surface-head)); border-radius: 0; padding: 2px 8px; line-height: 1.6; }
+.autoban-ladder-label { font-size: var(--fs-body); color: var(--text-secondary); }
+.autoban-ladder-step { font-size: var(--fs-note); color: var(--text-secondary); background: var(--el-fill-color-light, var(--surface-head)); border-radius: 0; padding: 2px 8px; line-height: 1.6; }
 /* 封禁与累犯合并弹框：搜索框/底部行 + evidence 双分数。 */
 .ban-query-input { width: 240px; }
 /* 底栏只有 TablePager 一个子元素：计数说明走 #notes、分页器占行尾（DS-TB-7 分页行说明位）。 */
 .ban-console-bottom { margin-top: 12px; }
 .recid-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .recid-filters { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.autoban-score-confirmed { display: block; font-size: 11px; color: var(--danger); font-weight: 600; }
-.autoban-score-suspicion { display: block; font-size: 11px; color: var(--warning); }
+.autoban-score-confirmed { display: block; font-size: var(--fs-caption); color: var(--danger); font-weight: 600; }
+.autoban-score-suspicion { display: block; font-size: var(--fs-caption); color: var(--warning); }
 
 /* .table-toolbar/.filter-bar/.filter-actions 已收敛 main.css（DS-FT 单源）。
    本页筛选行改用 .filter-bar：可换行（原先 nowrap+横向滚动在窄视口藏掉按钮）。 */
@@ -1500,12 +1500,12 @@ const refreshPage = (): void => {
 /* —— 请求上下文详情弹框 —— */
 .ctx-detail-section + .ctx-detail-section { margin-top: 16px; }
 .ctx-banner { margin-bottom: 8px; }
-.ctx-info-line { font-size: 12px; color: var(--text-muted); line-height: 1.6; margin-bottom: 6px; }
+.ctx-info-line { font-size: var(--fs-note); color: var(--text-muted); line-height: 1.6; margin-bottom: 6px; }
 .dialog-panel--flush .ctx-info-line { padding-right: 12px; padding-left: 12px; }
 .dialog-panel--flush .ctx-info-line:first-child { padding-top: 12px; }
-.ctx-empty { font-size: 12px; color: var(--text-muted); }
+.ctx-empty { font-size: var(--fs-note); color: var(--text-muted); }
 .ctx-header-value-cell { display: flex; align-items: center; gap: 6px; }
-.ctx-header-value { flex: 1; min-width: 0; word-break: break-all; font-family: monospace; font-size: 12px; }
+.ctx-header-value { flex: 1; min-width: 0; word-break: break-all; font-family: monospace; font-size: var(--fs-note); }
 .ctx-reveal-btn { flex-shrink: 0; }
 /* 请求体滚动区：限高 320px 内部滚动，长行预格式换行 */
 .ctx-body-pre {
@@ -1514,7 +1514,7 @@ const refreshPage = (): void => {
   white-space: pre-wrap;
   word-break: break-all;
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--fs-note);
   line-height: 1.6;
   padding: 12px;
   margin: 0;
@@ -1550,20 +1550,20 @@ const refreshPage = (): void => {
 .autoban-confirm { text-align: left; }
 .autoban-confirm-hero { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
 .autoban-confirm-icon { flex: none; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; background: var(--el-color-warning-light-9, var(--warning-bg)); color: var(--el-color-warning, var(--warning)); }
-.autoban-confirm-heading { font-size: 15px; font-weight: 600; color: var(--el-text-color-primary, var(--text-primary)); line-height: 1.5; }
-.autoban-confirm-sub { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular, var(--text-regular)); }
+.autoban-confirm-heading { font-size: var(--fs-heading); font-weight: 600; color: var(--el-text-color-primary, var(--text-primary)); line-height: 1.5; }
+.autoban-confirm-sub { margin-top: 4px; font-size: var(--fs-body); line-height: 1.6; color: var(--el-text-color-regular, var(--text-regular)); }
 .autoban-confirm-notes { margin: 0 0 16px; padding: 12px 16px; background: var(--el-fill-color-light, var(--surface-head)); border: 1px solid var(--el-border-color-lighter, var(--border)); }
-.autoban-confirm-note { display: flex; align-items: baseline; gap: 12px; font-size: 12.5px; line-height: 2; color: var(--el-text-color-regular, var(--text-regular)); }
+.autoban-confirm-note { display: flex; align-items: baseline; gap: 12px; font-size: var(--fs-note); line-height: 2; color: var(--el-text-color-regular, var(--text-regular)); }
 .autoban-confirm-dot { flex: none; width: 8px; height: 8px; border-radius: 0; background: var(--el-color-warning, var(--warning)); transform: translateY(-2px); }
-.autoban-confirm-howto { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; line-height: 1.7; color: var(--el-text-color-secondary, var(--text-secondary)); }
-.autoban-confirm-howto-label { flex: none; font-size: 11px; padding: 1px 8px; color: var(--el-color-primary, var(--primary)); background: var(--el-color-primary-light-9, var(--primary-bg)); }
+.autoban-confirm-howto { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-note); line-height: 1.7; color: var(--el-text-color-secondary, var(--text-secondary)); }
+.autoban-confirm-howto-label { flex: none; font-size: var(--fs-caption); padding: 1px 8px; color: var(--el-color-primary, var(--primary)); background: var(--el-color-primary-light-9, var(--primary-bg)); }
 /* MessageBox 四区统一版式：外框零内边距，标题/正文/按钮区各自 24px 侧距——
    与 Element Plus 默认窄内边距（15px）整体覆盖，视觉边距一致。
    本块已是非 scoped 全局作用域：`:global()` 只在 scoped/module 块内有效，
    写在普通 <style> 里会原样输出成非法选择器、整条规则被浏览器丢弃。 */
 .autoban-confirm-box { padding: 0; }
 .autoban-confirm-box .el-message-box__header { padding: 20px 24px 8px; }
-.autoban-confirm-box .el-message-box__title { padding: 0; font-size: 16px; font-weight: 600; }
+.autoban-confirm-box .el-message-box__title { padding: 0; font-size: var(--fs-heading); font-weight: 600; }
 .autoban-confirm-box .el-message-box__container { padding: 0 24px; }
 .autoban-confirm-box .el-message-box__message { display: block; padding: 4px 0 0; }
 .autoban-confirm-box .el-message-box__btns { padding: 16px 24px 20px 0; }

@@ -948,9 +948,9 @@ onMounted(() => { void reloadAll() })
 }
 .guard-item:first-child { padding-left: 0; }
 .strip-divider { width: 1px; background: var(--surface-hover); margin: 0 32px; flex-shrink: 0; }
-.strip-label { font-size: 13px; font-weight: 600; color: var(--text-secondary); display: flex; align-items: center; }
+.strip-label { font-size: var(--fs-body); font-weight: 600; color: var(--text-secondary); display: flex; align-items: center; }
 .strip-value {
-  font-size: 24px;
+  font-size: var(--fs-display);
   font-weight: 800;
   line-height: 1.25;
   margin-top: 6px;
@@ -961,7 +961,7 @@ onMounted(() => { void reloadAll() })
 }
 .strip-value.is-danger { color: var(--danger); }
 .strip-value.is-warning { color: var(--warning); }
-.strip-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.strip-sub { display: flex; align-items: center; gap: 6px; font-size: var(--fs-note); color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .strip-sub .proto-split-item--tcp { margin-left: 12px; }
 .strip-sub-num { color: var(--text-secondary); }
 .strip-sub:first-of-type { margin-top: 2px; }
@@ -974,7 +974,7 @@ onMounted(() => { void reloadAll() })
 .proto-dot--http { background: var(--primary); }
 .proto-dot--tcp { background: var(--cyan); }
 .status-lib { flex: 0 0 430px; border-left: 1px solid var(--surface-hover); padding-left: 32px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
-.lib-row { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+.lib-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); min-width: 0; }
 .status-dot { width: 8px; height: 8px; border-radius: 0; flex-shrink: 0; }
 .status-dot.is-up { background: var(--success); }
 .status-dot.is-down { background: var(--danger); }
@@ -984,7 +984,7 @@ onMounted(() => { void reloadAll() })
 @media (max-width: 1500px) {
   .guard-item { padding: 4px 20px 0; }
   .strip-divider { margin: 0 20px; }
-  .strip-value { font-size: 22px; }
+  .strip-value { font-size: var(--fs-stat); }
   .status-lib { flex-basis: 360px; padding-left: 20px; }
 }
 @media (max-width: 1400px) {
@@ -1003,28 +1003,28 @@ onMounted(() => { void reloadAll() })
 .cc-card :deep(.el-card__body) { flex: 1; display: flex; flex-direction: column; }
 .challenge-live-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 /* 实时挑战弹框：头部走 DialogHeader（§27.33 DD-1）；刷新开关/更新时间/重试与计数、范围同一工具行。 */
-.challenge-live-updated { font-size: 12px; color: var(--text-secondary); }
-.challenge-live-auto-label { font-size: 12px; color: var(--text-secondary); }
+.challenge-live-updated { font-size: var(--fs-note); color: var(--text-secondary); }
+.challenge-live-auto-label { font-size: var(--fs-note); color: var(--text-secondary); }
 .challenge-live-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .challenge-live-divider { width: 1px; height: 14px; background: var(--el-border-color); }
 /* 实时挑战区加载失败条与下表间距：显式声明（全站只有 .mb-5，无 mb-3 工具类，
    原 class="mb-3" 恒 0 间距——错误条贴住工具栏）。 */
 .challenge-live-alert { margin-bottom: 12px; }
 /* 等待中计数是工具行左槽（DS-TL-2 两槽，§27.38 工具行系统）：吃掉剩余宽度，刷新控件与范围页签靠右成簇。 */
-.challenge-live-counter { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 0; background: var(--surface-head); color: var(--text-secondary); font-size: 12px; margin-right: auto; }
-.challenge-live-counter strong { font-size: 20px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-regular); }
+.challenge-live-counter { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 0; background: var(--surface-head); color: var(--text-secondary); font-size: var(--fs-note); margin-right: auto; }
+.challenge-live-counter strong { font-size: var(--fs-stat); line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-regular); }
 .challenge-live-counter.is-active strong { color: var(--primary); }
 .challenge-live-countdown { display: flex; flex-direction: column; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .challenge-live-countdown strong { color: var(--primary); font-weight: 700; }
-.challenge-live-countdown span { font-size: 11px; color: var(--text-secondary); }
+.challenge-live-countdown span { font-size: var(--fs-caption); color: var(--text-secondary); }
 /* 已通过行的放行倒计时用绿色（与通过图例/圆环通过段同色），区别于等待验证的蓝色。 */
 .challenge-live-countdown.is-pass strong { color: var(--el-color-success-dark-2); }
 .challenge-live-status { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.challenge-live-attempts { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.challenge-live-attempts { font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .challenge-live-attribution { display: flex; flex-direction: column; line-height: 1.3; }
-.challenge-live-attribution span:last-child { font-size: 11px; color: var(--text-secondary); }
+.challenge-live-attribution span:last-child { font-size: var(--fs-caption); color: var(--text-secondary); }
 .challenge-live-method { display: inline-block; min-width: 38px; font-weight: 600; color: var(--text-secondary); }
-.challenge-live-footer { margin-top: 8px; text-align: right; font-size: 12px; color: var(--text-secondary); }
+.challenge-live-footer { margin-top: 8px; text-align: right; font-size: var(--fs-note); color: var(--text-secondary); }
 .cc-hero { flex: 1; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 24px; padding: 4px 4px 6px; }
 .cc-donut { position: relative; width: 136px; height: 136px; flex: none; }
 .cc-donut svg { width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -1032,25 +1032,25 @@ onMounted(() => { void reloadAll() })
 .cc-donut-value { fill: none; stroke: var(--success); stroke-width: 3.4; stroke-linecap: butt; transition: stroke-dasharray .4s ease; }
 .cc-donut-fail { fill: none; stroke: var(--danger); stroke-width: 3.4; stroke-linecap: butt; transition: stroke-dasharray .4s ease, stroke-dashoffset .4s ease; }
 .cc-donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: var(--text-primary); }
-.cc-rate-value { font-size: 22px; font-weight: 700; line-height: 1; }
-.cc-rate-label { font-size: 10px; color: var(--text-secondary); line-height: 1.4; }
+.cc-rate-value { font-size: var(--fs-stat); font-weight: 700; line-height: 1; }
+.cc-rate-label { font-size: var(--fs-micro); color: var(--text-secondary); line-height: 1.4; }
 .cc-meta { display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 1; }
 .cc-meta-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 12px; border-radius: 0; background: var(--surface-head); }
-.cc-meta-label { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
-.cc-meta-value { font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cc-meta-label { font-size: var(--fs-note); color: var(--text-secondary); white-space: nowrap; }
+.cc-meta-value { font-size: var(--fs-stat); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .cc-meta-value.is-primary { color: var(--primary); }
 .cc-meta-value.is-pass { color: var(--success); }
 .cc-meta-value.is-fail { color: var(--danger); }
 .cc-dist { margin-top: 8px; }
 .cc-triggers { margin-top: 8px; }
-.cc-dist-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px 6px; font-size: 12px; color: var(--text-secondary); }
+.cc-dist-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px 6px; font-size: var(--fs-note); color: var(--text-secondary); }
 .cc-dist-head > span:first-child { font-weight: 600; color: var(--text-primary); }
 .cc-stack { display: flex; height: 10px; border-radius: 0; overflow: hidden; background: var(--border-subtle); margin: 0 4px 8px; }
 .cc-stack span { display: block; height: 100%; transition: width .4s ease; }
 .cc-stack-pass { background: var(--success); }
 .cc-stack-fail { background: var(--danger); }
 .cc-stack-pending { background: var(--border-strong); }
-.cc-legend { display: flex; flex-wrap: wrap; gap: 12px 16px; padding: 0 4px; font-size: 12px; color: var(--text-secondary); }
+.cc-legend { display: flex; flex-wrap: wrap; gap: 12px 16px; padding: 0 4px; font-size: var(--fs-note); color: var(--text-secondary); }
 .cc-legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .cc-legend-item i { width: 8px; height: 8px; border-radius: 0; display: inline-block; }
 .cc-legend-item i.is-pass { background: var(--success); }
@@ -1067,22 +1067,22 @@ onMounted(() => { void reloadAll() })
 /* 四统计卡恒一行（桌面）：grid 4 列；配置摘要独占次行 */
 .autoban-stats { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: stretch; align-content: flex-start; }
 .autoban-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px; border-radius: 0; background: var(--surface-head); min-width: 0; }
-.autoban-stat-label { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.autoban-stat-value { font-size: 24px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.autoban-stat-label { font-size: var(--fs-note); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.autoban-stat-value { font-size: var(--fs-display); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--text-primary); }
 .autoban-stat-value.is-ban { color: var(--danger); }
 /* 累犯升级下钻入口：link 按钮承载统计数值（去按钮内边距，观感同普通数值） */
 .autoban-stat-link { height: auto; padding: 0; border: none; justify-content: flex-start; }
 .autoban-stat-link .autoban-stat-value { color: inherit; }
 .autoban-stat-link:not(:disabled) .autoban-stat-value { color: var(--el-color-primary); }
 .autoban-stat-link:not(:disabled):hover .autoban-stat-value { text-decoration: underline; }
-.autoban-config-summary { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; padding: 4px 8px; font-size: 12px; color: var(--text-secondary); justify-content: center; }
+.autoban-config-summary { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; padding: 4px 8px; font-size: var(--fs-note); color: var(--text-secondary); justify-content: center; }
 .autoban-config-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 建议区定宽 420 不伸缩（min-width 0 防内容撑破），标题 ellipsis+tooltip；
    窄桌面由下方断点整卡堆叠，不在中间宽度带里把建议表挤到不可读 */
 .autoban-suggestions { flex: 0 0 420px; min-width: 0; border-left: 1px solid var(--el-border-color-lighter); padding-left: 20px; }
-.autoban-suggestions-title { font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.autoban-suggestions-empty { font-size: 12px; color: var(--text-secondary); padding: 12px 0; }
-.autoban-escalation-tier { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.autoban-suggestions-title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.autoban-suggestions-empty { font-size: var(--fs-note); color: var(--text-secondary); padding: 12px 0; }
+.autoban-escalation-tier { font-size: var(--fs-note); color: var(--text-secondary); white-space: nowrap; }
 /* 窄桌面（侧栏展开后内容区放不下「四统计列 + 420 建议区」）提前堆叠，
    避免观察建议被挤成窄条；768 以下同形态。 */
 @media (max-width: 1200px) {

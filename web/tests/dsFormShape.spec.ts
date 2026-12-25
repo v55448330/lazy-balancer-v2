@@ -159,7 +159,7 @@ const tcpNoteViolations = (text: string): string[] => {
   const rule = /\.tcp-warn-note \{[^}]*\}/s.exec(text)?.[0] ?? ''
   if (!rule) return ['缺少 .tcp-warn-note 声明']
   if (!/margin: 8px 0 0 (?:13px|calc\(1px \+ 12px\))/.test(rule)) out.push('左缘 = 卡片边框 1 + 内边距 12（13px）')
-  if (!/font-size: 12px/.test(rule)) out.push('12px')
+  if (!/font-size: var\(--fs-note\)/.test(rule)) out.push('说明档 12')
   if (!/color: var\(--warning\)/.test(rule)) out.push('warning 色')
   if (/white-space: nowrap/.test(rule)) out.push('不得 nowrap（英文长句会溢出/与相邻文本重叠）')
   if (!/overflow-wrap: anywhere/.test(rule)) out.push('必须允许长词折行')

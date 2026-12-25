@@ -506,7 +506,7 @@ const retryAll = (): void => { void loadAll() }
 .ip-clickable:hover .ip-text { color: var(--el-color-primary, var(--primary)); }
 .ip-clickable:active { background: var(--el-color-primary-light-8); }
 .ip-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
-.ip-loc { font-size: 11px; color: var(--text-secondary); white-space: nowrap; max-width: 72px; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.ip-loc { font-size: var(--fs-caption); color: var(--text-secondary); white-space: nowrap; max-width: 72px; overflow: hidden; text-overflow: ellipsis; flex: none; }
 </style>
 
 <style>
@@ -520,7 +520,7 @@ const retryAll = (): void => { void loadAll() }
 .ip-quick-popper .ipm-shell {
   color: var(--el-text-color-primary, var(--text-primary));
   background: var(--el-bg-color, var(--surface-card));
-  font-size: 12px;
+  font-size: var(--fs-note);
 }
 .ip-quick-popper .ipm-header {
   display: flex;
@@ -534,13 +534,13 @@ const retryAll = (): void => { void loadAll() }
 .ip-quick-popper .ipm-kicker {
   margin-bottom: 4px;
   color: var(--el-text-color-secondary, var(--text-secondary));
-  font-size: 11px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   letter-spacing: 1px;
 }
 .ip-quick-popper .ipm-ip {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 21px;
+  font-size: var(--fs-stat);
   font-weight: 700;
   letter-spacing: -.4px;
   line-height: 1.25;
@@ -556,7 +556,7 @@ const retryAll = (): void => { void loadAll() }
   border-radius: 0;
   white-space: nowrap;
 }
-.ip-quick-popper .ipm-event-count strong { margin-right: 2px; color: var(--el-color-primary, var(--primary)); font-size: 15px; }
+.ip-quick-popper .ipm-event-count strong { margin-right: 2px; color: var(--el-color-primary, var(--primary)); font-size: var(--fs-base); }
 .ip-quick-popper .ipm-body { max-height: min(620px, 66vh); padding: 8px 16px; overflow-y: auto; }
 .ip-quick-popper .ipm-section { padding: 12px 6px 12px; border-bottom: 1px solid var(--el-border-color-lighter, var(--border)); }
 .ip-quick-popper .ipm-section:last-child { border-bottom: 0; }
@@ -567,8 +567,8 @@ const retryAll = (): void => { void loadAll() }
 .ip-quick-popper .is-trust .ipm-section-mark { background: var(--el-color-success-dark-2); }
 .ip-quick-popper .is-autoban .ipm-section-mark { background: var(--warning); }
 .ip-quick-popper .ipm-section-title { min-width: 0; flex: 1; }
-.ip-quick-popper .ipm-section-title h3 { margin: 0; font-size: 13px; font-weight: 650; line-height: 1.35; }
-.ip-quick-popper .ipm-section-title p { margin: 2px 0 0; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: 11px; }
+.ip-quick-popper .ipm-section-title h3 { margin: 0; font-size: var(--fs-body); font-weight: 650; line-height: 1.35; }
+.ip-quick-popper .ipm-section-title p { margin: 2px 0 0; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: var(--fs-caption); }
 .ip-quick-popper button { font: inherit; }
 .ip-quick-popper .ipm-add {
   display: inline-flex;
@@ -599,8 +599,8 @@ const retryAll = (): void => { void loadAll() }
 .ip-quick-popper .ipm-source:hover { background: var(--el-bg-color, var(--surface-card)); border-color: var(--el-border-color, var(--border)); }
 .ip-quick-popper .ipm-source.is-clickable { cursor: pointer; }
 .ip-quick-popper .ipm-source-main { min-width: 0; flex: 1; }
-.ip-quick-popper .ipm-source-name { overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.ip-quick-popper .ipm-source-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: 11px; }
+.ip-quick-popper .ipm-source-name { overflow: hidden; font-size: var(--fs-note); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ip-quick-popper .ipm-source-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: var(--fs-caption); }
 .ip-quick-popper .ipm-cidr { color: var(--warning); }
 .ip-quick-popper .ipm-source-actions { display: flex; flex: none; align-self: flex-start; align-items: center; gap: 4px; }
 .ip-quick-popper .ipm-remove, .ip-quick-popper .ipm-text-button {
@@ -615,10 +615,10 @@ const retryAll = (): void => { void loadAll() }
 .ip-quick-popper .ipm-remove { padding: 4px 8px; color: var(--el-color-danger-dark-2); background: var(--el-color-danger-light-9, var(--danger-bg)); border: 1px solid var(--el-color-danger-light-7, var(--el-color-danger-light-5)); font-weight: 500; }
 .ip-quick-popper .ipm-remove:hover:not(:disabled), .ip-quick-popper .ipm-text-button:hover { background: var(--surface-hover); color: var(--el-text-color-primary, var(--text-regular)); }
 .ip-quick-popper .ipm-ref-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.ip-quick-popper .ipm-ref-title { flex-basis: 100%; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: 10px; }
-.ip-quick-popper .ipm-ref-list span { padding: 2px 6px; background: var(--el-bg-color, var(--surface-card)); border: 1px solid var(--el-border-color-lighter, var(--border)); border-radius: 0; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: 10px; }
+.ip-quick-popper .ipm-ref-title { flex-basis: 100%; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: var(--fs-micro); }
+.ip-quick-popper .ipm-ref-list span { padding: 2px 6px; background: var(--el-bg-color, var(--surface-card)); border: 1px solid var(--el-border-color-lighter, var(--border)); border-radius: 0; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: var(--fs-micro); }
 .ip-quick-popper .ipm-target-panel { margin: 12px 0 4px; padding: 12px; background: color-mix(in srgb, var(--primary) 4%, transparent); border: 1px solid color-mix(in srgb, var(--primary) 14%, transparent); border-radius: 0; }
-.ip-quick-popper .ipm-target-title { margin-bottom: 8px; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: 11px; }
+.ip-quick-popper .ipm-target-title { margin-bottom: 8px; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: var(--fs-caption); }
 .ip-quick-popper .ipm-target { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid transparent; border-radius: 0; cursor: pointer; }
 .ip-quick-popper .ipm-target.is-selected { background: var(--el-bg-color, var(--surface-card)); border-color: color-mix(in srgb, var(--primary) 24%, transparent); }
 .ip-quick-popper .ipm-target input { accent-color: var(--el-color-primary, var(--primary)); }
@@ -631,10 +631,10 @@ const retryAll = (): void => { void loadAll() }
 .ip-quick-popper .ipm-button.is-primary { color: var(--surface-card); background: var(--el-color-primary, var(--primary)); border-color: var(--el-color-primary, var(--primary)); }
 .ip-quick-popper .ipm-no-target { display: grid; gap: 4px; color: var(--el-text-color-secondary, var(--text-secondary)); line-height: 1.6; }
 .ip-quick-popper .ipm-no-target a { display: inline-block; margin-left: 0; color: var(--el-color-primary, var(--primary)); }
-.ip-quick-popper .ipm-ban-state { margin-left: 6px; padding: 2px 4px; color: var(--el-color-warning-dark-2); background: color-mix(in srgb, var(--warning) 10%, transparent); border-radius: 0; font-size: 10px; font-weight: 500; }
+.ip-quick-popper .ipm-ban-state { margin-left: 6px; padding: 2px 4px; color: var(--el-color-warning-dark-2); background: color-mix(in srgb, var(--warning) 10%, transparent); border-radius: 0; font-size: var(--fs-micro); font-weight: 500; }
 .ip-quick-popper .ipm-autoban-hit { background: color-mix(in srgb, var(--warning) 5%, transparent); border-color: color-mix(in srgb, var(--warning) 18%, transparent); }
 .ip-quick-popper .ipm-autoban-error { display: flex; justify-content: space-between; padding: 12px 0 0 16px; color: var(--warning); }
 .ip-quick-popper .ipm-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 20px; color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); }
 .ip-quick-popper .ipm-error button { padding: 0; color: inherit; background: none; border: 0; text-decoration: underline; cursor: pointer; }
-.ip-quick-popper .ipm-footer { padding: 12px 20px; color: var(--el-text-color-secondary, var(--text-secondary)); background: var(--el-fill-color-lighter, var(--surface-head)); border-top: 1px solid var(--el-border-color-lighter, var(--border)); font-size: 11px; text-align: center; }
+.ip-quick-popper .ipm-footer { padding: 12px 20px; color: var(--el-text-color-secondary, var(--text-secondary)); background: var(--el-fill-color-lighter, var(--surface-head)); border-top: 1px solid var(--el-border-color-lighter, var(--border)); font-size: var(--fs-caption); text-align: center; }
 </style>

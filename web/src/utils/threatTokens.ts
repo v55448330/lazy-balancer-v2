@@ -51,6 +51,14 @@ export const threatTokens = {
   roseLight: '#ff7a7a',
   amber: '#ffb020',
   green: '#3ddc84',
+  // 展示字号七档（与 threat-screen-tokens.css 的 --ts-fs-* 逐键同值；大屏是独立的展示尺度，不并入面板字号档位）。
+  fsCaption: '11px',
+  fsNote: '12px',
+  fsBody: '13px',
+  fsHeading: '16px',
+  fsStat: '20px',
+  fsDisplay: '24px',
+  fsKpi: '32px',
 } as const
 
 /** 透明度派生：Canvas 侧没有 color-mix，统一在这里换算（唯一实现）。 */
