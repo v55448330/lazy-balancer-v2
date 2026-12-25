@@ -1832,15 +1832,15 @@ watch(activeTab, v => {
 .overview-charts { margin-bottom: 16px; }
 .chart-card :deep(.el-card__body) { padding: 16px; box-sizing: border-box; }
 .user-pick { display: inline-flex; align-items: center; gap: 8px; }
-.user-pick-label { font-size: 13px; color: var(--text-regular); }
+.user-pick-label { font-size: var(--fs-body); color: var(--text-regular); }
 .rule-name-text { font-weight: 600; }
-.ev-more { font-size: 11px; color: var(--text-secondary); }
+.ev-more { font-size: var(--fs-caption); color: var(--text-secondary); }
 /* 表格多选触发器（事件/发送至）：摘要 + 展开箭头，点击弹 bordered 复选组 */
 .pick-trigger {
   display: flex; align-items: center; gap: 6px; width: 100%; max-width: 100%;
   height: 24px; padding: 0 8px; background: var(--surface-card);
   border: 1px solid var(--border); border-radius: 0; color: var(--text-primary);
-  font-family: inherit; font-size: 12px; line-height: 1; cursor: pointer; text-align: left;
+  font-family: inherit; font-size: var(--fs-note); line-height: 1; cursor: pointer; text-align: left;
 }
 .pick-trigger:hover { border-color: var(--primary); }
 /* 焦点环走 main.css 全局单源（DS-ST-2）。 */
@@ -1849,7 +1849,7 @@ watch(activeTab, v => {
 .pick-trigger--channels { min-width: 300px; }
 .pick-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-summary.is-empty { color: var(--text-muted); }
-.pick-caret { flex: none; font-size: 12px; color: var(--text-secondary); }
+.pick-caret { flex: none; font-size: var(--icon-2xs); color: var(--text-secondary); }
 .tpl-lang-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 /* 间距单源（§27.33 DS-DESC-1）：容器已有 8px gap 时，行内说明不再叠加自身 8px margin
    （否则实测 16px）。 */
@@ -1859,14 +1859,14 @@ watch(activeTab, v => {
 .tpl-field { margin-bottom: 12px; }
 .tpl-section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .tpl-format-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.tpl-format-label { flex: none; font-size: 12px; color: var(--text-secondary); }
+.tpl-format-label { flex: none; font-size: var(--fs-note); color: var(--text-secondary); }
 .ph-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ph-tag { cursor: pointer; user-select: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .tpl-hints { margin-top: 6px; }
 /* 渲染模式字段行：与上方格式行同节奏（12px）。 */
 .tpl-mode-form { margin-bottom: var(--form-row-gap); }
 .tpl-mode-form .el-form-item { margin-bottom: 0; }
-.tpl-preview { background: var(--surface-head); padding: 12px; font-size: 12px; font-family: ui-monospace, monospace; white-space: pre-wrap; margin: 0; height: 360px; max-height: 46vh; overflow: auto; }
+.tpl-preview { background: var(--surface-head); padding: 12px; font-size: var(--fs-note); font-family: ui-monospace, monospace; white-space: pre-wrap; margin: 0; height: 360px; max-height: 46vh; overflow: auto; }
 /* Markdown 预览（marked+DOMPurify）：容器只负责布局（底色/边框/高度/滚动），
    正文/标题/表格/引用的排版单源 main.css .md-preview（DS-WD Markdown 预览）。 */
 .tpl-md-preview { background: var(--surface-head); padding: 16px; border: 1px solid var(--border); height: 360px; max-height: 46vh; overflow: auto; }
@@ -1874,18 +1874,18 @@ watch(activeTab, v => {
 .tpl-html-preview { width: 100%; height: 300px; max-height: 46vh; border: 1px solid var(--border); background: var(--surface-card); }
 /* 预览折叠区：默认折叠防超屏；头仿节标题形态，去默认边框 */
 .tpl-preview-collapse { border: none; --el-collapse-header-height: 36px; }
-.tpl-preview-collapse :deep(.el-collapse-item__header) { font-size: 13px; font-weight: 600; color: var(--text-regular); border-bottom: none; }
+.tpl-preview-collapse :deep(.el-collapse-item__header) { font-size: var(--fs-body); font-weight: 600; color: var(--text-regular); border-bottom: none; }
 .tpl-preview-collapse :deep(.el-collapse-item__wrap) { border-bottom: none; }
 .tpl-preview-collapse :deep(.el-collapse-item__content) { padding-bottom: 0; }
-.scope-hint { font-size: 12px; color: var(--text-muted); }
+.scope-hint { font-size: var(--fs-note); color: var(--text-muted); }
 .daily-card { margin-bottom: 16px; }
 .daily-icon { color: var(--accent); }
 .daily-body { display: flex; flex-direction: column; gap: 12px; }
-.daily-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.daily-meta { display: flex; align-items: center; gap: 8px; font-size: var(--fs-note); color: var(--text-secondary); }
 .daily-meta b { font-weight: 600; color: var(--text-primary); }
 .daily-meta-sep { color: var(--border-strong); }
 .daily-field { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.daily-label { font-size: 13px; color: var(--text-regular); flex: none; width: 70px; line-height: 24px; }
+.daily-label { font-size: var(--fs-body); color: var(--text-regular); flex: none; width: 70px; line-height: 24px; }
 .daily-items { flex: 1; min-width: 0; }
 .daily-ch-select { flex: 1; min-width: 0; }
 /* 空选警告常驻占位槽（DESIGN_SPEC §13：条件提示 min-height 保证卡片等高） */
@@ -1907,13 +1907,13 @@ watch(activeTab, v => {
 .notif-pick-group .el-checkbox.is-bordered { height: auto; min-height: 24px; padding: 2px 12px; margin: 0; }
 .notif-pick-group .el-checkbox.is-bordered .el-checkbox__label { padding-left: 0; white-space: normal; line-height: 1.35; word-break: break-word; }
 .notif-pick-panel { display: flex; flex-direction: column; gap: 12px; max-height: 380px; overflow-y: auto; padding-top: 2px; }
-.notif-pick-hint { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+.notif-pick-hint { font-size: var(--fs-note); color: var(--text-secondary); line-height: 1.5; }
 .nd-pick-popper.el-popover { padding: 16px 16px 16px; box-sizing: border-box; }
 /* 事件浮层按级别分区（严重/警告/信息）：中性样式，仅节标题分组，不着色 */
 .notif-pick-group.notif-pick-sections { display: flex; flex-direction: column; gap: 16px; }
 .notif-level-section { display: flex; flex-direction: column; gap: 8px; }
 .notif-level-section + .notif-level-section { border-top: 1px dashed var(--border-subtle); padding-top: 12px; }
-.notif-level-head { position: relative; padding-left: 12px; font-size: 12px; font-weight: 600; color: var(--text-secondary); line-height: 1.4; margin-bottom: 2px; }
+.notif-level-head { position: relative; padding-left: 12px; font-size: var(--fs-note); font-weight: 600; color: var(--text-secondary); line-height: 1.4; margin-bottom: 2px; }
 .notif-level-items { display: flex; flex-wrap: wrap; gap: 8px; }
 .notif-level-head::before { content: ''; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; background: var(--el-color-primary, var(--primary)); }
 .notif-level-section.is-critical .notif-level-head::before { background: var(--el-color-danger, var(--danger)); }
@@ -1921,7 +1921,7 @@ watch(activeTab, v => {
 .notif-level-section.is-info .notif-level-head::before { background: var(--el-color-primary, var(--primary)); }
 .notif-agg-levels { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--border-subtle); padding-top: 12px; }
 .notif-agg-level-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.notif-agg-level-name { font-size: 12px; color: var(--text-regular); font-weight: 500; }
+.notif-agg-level-name { font-size: var(--fs-note); color: var(--text-regular); font-weight: 500; }
 /* 弹框体限高与内部滚动走全局单源（DESIGN_SPEC §26-2，main.css 的
    .el-dialog .el-dialog__body）。此处只补「预览弹框禁横向滚动条」（§16）——
    自写 max-height 公式（曾为 100dvh − 180px / 100vh − 300px）一律废止。 */

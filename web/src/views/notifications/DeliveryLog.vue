@@ -276,18 +276,18 @@ defineExpose({ fetchDeliveries })
 .el-card { --el-card-border-color: var(--border); }
 .status-select { width: 130px; }
 .deliveries-footer { margin-top: 16px; display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex-wrap: nowrap; }
-.ch-result { font-size: 13px; font-weight: 600; }
+.ch-result { font-size: var(--fs-body); font-weight: 600; }
 .ch-result .ch-ok { color: var(--success); }
 .ch-result .ch-sep { color: var(--text-muted); margin: 0 2px; }
 .ch-result .ch-fail { color: var(--danger); }
-.ev-more { font-size: 11px; color: var(--text-secondary); }
+.ev-more { font-size: var(--fs-caption); color: var(--text-secondary); }
 /* 展开行：分通道投递结果（通道-状态-错误一一对应） */
 .ch-expand { padding: 4px 12px 8px 32px; display: flex; flex-direction: column; gap: 6px; }
 .ch-expand-row { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .ch-expand-type { flex: none; }
-.ch-expand-name { flex: none; max-width: 220px; font-size: 13px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-expand-name { flex: none; max-width: 220px; font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.ch-expand-dur { flex: none; color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
-.ch-expand-error { font-size: 12px; line-height: 1.5; color: var(--text-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+.ch-expand-dur { flex: none; color: var(--text-secondary); font-size: var(--fs-note); font-variant-numeric: tabular-nums; }
+.ch-expand-error { font-size: var(--fs-note); line-height: 1.5; color: var(--text-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 .ch-expand-error-failed { color: var(--el-color-danger-dark-2); }
 </style>

@@ -16,7 +16,8 @@ const RAW_PX = /font-size:\s*[0-9.]+px/g
 const countRawPx = (text: string): number => (text.match(RAW_PX) ?? []).length
 
 /** 棘轮基线：各文件当前的裸像素字号数量（2026-12-26 立规时 397 处；公共组件收敛后 385 处；
- *  批次 1（全局样式与公共组件）收敛后 341 处；批次 2（设置页）收敛后 284 处）。只减不增。 */
+ *  批次 1（全局样式与公共组件）收敛后 341 处；批次 2（设置页）收敛后 284 处；批次 3（通知中心）收敛后
+ *  258 处，其中 6 处是预置邮件模板的内联样式——邮件客户端不解析样式变量，长期豁免）。只减不增。 */
 const BASELINE = new Map<string, number>([
   ['src/App.vue', 1],
   ['src/components/events/TriggerDetailDialog.vue', 10],
@@ -31,9 +32,7 @@ const BASELINE = new Map<string, number>([
   ['src/views/Rules.vue', 25],
   ['src/views/SecurityRuleSets.vue', 2],
   ['src/views/Users.vue', 3],
-  ['src/views/notifications/ChannelCards.vue', 8],
-  ['src/views/notifications/DeliveryLog.vue', 5],
-  ['src/views/notifications/NotificationCenter.vue', 19],
+  ['src/views/notifications/NotificationCenter.vue', 6], // 预置邮件模板的内联样式，长期豁免（见上）
   ['src/views/security/IPLocationAction.vue', 14],
   ['src/views/security/SecurityBlockPages.vue', 2],
   ['src/views/security/SecurityEvents.vue', 25],

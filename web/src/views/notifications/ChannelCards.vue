@@ -1273,7 +1273,7 @@ defineExpose({ fetchChannels })
 
 /* 飞书配对码：大号等宽展示（6 位数字），居中 */
 .fs-pair-code {
-  font-size: 28px;
+  font-size: var(--fs-hero);
   font-weight: 700;
   letter-spacing: 6px;
   color: var(--text-primary);
@@ -1284,10 +1284,10 @@ defineExpose({ fetchChannels })
 .fs-pair-row { display: flex; align-items: center; gap: 8px; }
 
 /* 配对等待说明：单行居中（加粗「绑定 码」段），与 QQ bind-tip 同形 */
-.bind-await-line { font-size: 12px; color: var(--text-regular); margin: 0; text-align: center; }
+.bind-await-line { font-size: var(--fs-note); color: var(--text-regular); margin: 0; text-align: center; }
 
 .ch-head-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.ch-name { font-size: 14px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-name { font-size: var(--fs-base); font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-tags { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 
 /* 信息区：接收者+传输摘要两行紧凑排布，间距统一 */
@@ -1299,15 +1299,15 @@ defineExpose({ fetchChannels })
   background: var(--el-fill-color-extra-light);
   border-radius: 0;
 }
-.ch-target-label { flex: none; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
-.ch-target-value { font-size: 12px; color: var(--text-regular); word-break: break-all; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-target-label { flex: none; font-size: var(--fs-caption); font-weight: 600; color: var(--text-secondary); }
+.ch-target-value { font-size: var(--fs-note); color: var(--text-regular); word-break: break-all; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-transport { display: flex; align-items: baseline; gap: 8px; }
-.ch-transport-label { flex: none; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
-.ch-transport-value { font-size: 12px; color: var(--text-regular); }
+.ch-transport-label { flex: none; font-size: var(--fs-caption); font-weight: 600; color: var(--text-secondary); }
+.ch-transport-value { font-size: var(--fs-note); color: var(--text-regular); }
 
 /* 底栏：测试态（左）+文字操作（右），分隔线收口，margin-top:auto 齐高 */
 .ch-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--el-border-color-extra-light); padding-top: 8px; margin-top: auto; }
-.ch-verified { font-size: 12px; color: var(--text-secondary); margin-right: auto; }
+.ch-verified { font-size: var(--fs-note); color: var(--text-secondary); margin-right: auto; }
 
 .ch-actions { display: flex; align-items: center; gap: 4px; }
 
