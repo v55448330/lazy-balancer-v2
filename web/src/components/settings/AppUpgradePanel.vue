@@ -71,7 +71,7 @@ import {
   appUpgradeErrorKey, checkAppUpgrade, emptyAppUpgradeStatus, getAppUpgrade, startAppUpgrade,
   type AppUpgradeOverview, type AppUpgradeReleaseOption, type AppUpgradeStatus,
 } from '@/api/appUpgrade'
-import { appUpgradeStageLabel } from '@/utils/appUpgradeStageLabel'
+import { appUpgradeStageLabel, reachedUpgradeTarget } from '@/utils/appUpgradeStageLabel'
 import { formatDate } from '@/utils/date'
 import { toast } from '@/utils/feedback'
 import { mfaAwareSuccess } from '@/utils/api'
@@ -102,8 +102,14 @@ const checking = ref(false)
 const starting = ref(false)
 const loadFailed = ref(false)
 const active = computed(() => status.value.state === 'queued' || status.value.state === 'running')
+// 升级完成后的稳态（DS-UP-1，2026-12-26 用户裁定）：运行版本已是目标版本 → 标签「已是最新版本」、
+// 文字只留时间；运行版本反而低于目标版本（升级没留住）时不冒充「已是最新」，维持「升级完成 · 目标版本」。
+const settledOnTarget = computed(() =>
+  status.value.stage === 'completed' && reachedUpgradeTarget(props.currentVersion, status.value.target_version || ''),
+)
 const displayKey = computed(() => {
   if (status.value.state === 'running' && status.value.stage === 'rolling_back') return 'rolling_back'
+  if (settledOnTarget.value) return 'latest'
   return status.value.error_key || status.value.stage || status.value.state
 })
 
@@ -119,9 +125,11 @@ const upgradeTargetVersion = computed(() => status.value.target_version || '')
 const upgradeStateTime = computed(() => (status.value.updated_at ? formatDate(status.value.updated_at) : ''))
 
 // 状态行文字按 DS-UP-1：「目标版本 x · 时间」合成一段正文；缺哪段就不出现哪段及其分隔点。
+// 已是目标版本的稳态下只剩时间。
 const upgradeStateText = computed(() =>
-  [upgradeTargetVersion.value ? `${t('app.settings.appUpgrade.targetVersion')} ${upgradeTargetVersion.value}` : '', upgradeStateTime.value]
-    .filter(Boolean).join(' · '),
+  settledOnTarget.value
+    ? upgradeStateTime.value
+    : [upgradeTargetVersion.value ? `${t('app.settings.appUpgrade.targetVersion')} ${upgradeTargetVersion.value}` : '', upgradeStateTime.value].filter(Boolean).join(' · '),
 )
 const upgradeStateLabel = computed(() => localizedKey(displayKey.value))
 

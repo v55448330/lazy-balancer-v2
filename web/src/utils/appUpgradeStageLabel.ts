@@ -12,3 +12,19 @@ export function appUpgradeStageLabel(value: string, t: Translate, te: HasTransla
   const key = `app.settings.appUpgrade.stages.${normalized}`
   return te(key) ? t(key) : normalized
 }
+
+// 升级完成后的稳态判据（DS-UP-1，2026-12-26 用户裁定）：运行版本与目标版本相同，或版本号前三段
+// 严格更新，才算「已是最新版本」。不借用 compareVersion：它把预发布段按字典序比较，会把同号的
+// 正式版判成高于测试版。
+export function reachedUpgradeTarget(current: string, target: string): boolean {
+  if (!current || !target) return false
+  if (current.trim() === target.trim()) return true
+  const currentTriple = /^v?(\d+)\.(\d+)\.(\d+)/i.exec(current)
+  const targetTriple = /^v?(\d+)\.(\d+)\.(\d+)/i.exec(target)
+  if (!currentTriple || !targetTriple) return false
+  for (let i = 1; i <= 3; i++) {
+    const delta = Number(currentTriple[i]) - Number(targetTriple[i])
+    if (delta !== 0) return delta > 0
+  }
+  return false
+}

@@ -1200,6 +1200,7 @@ export default {
           "queued": "等待执行",
           "running": "执行中",
           "completed": "升级完成",
+          "latest": "已是最新版本",
           "failed": "升级失败",
           "rolled_back": "已回滚",
           "prepared": "计划已准备",

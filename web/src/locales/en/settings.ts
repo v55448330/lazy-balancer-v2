@@ -1200,6 +1200,7 @@ export default {
           "queued": "Queued",
           "running": "Running",
           "completed": "Upgrade completed",
+          "latest": "Up to date",
           "failed": "Upgrade failed",
           "rolled_back": "Rolled back",
           "prepared": "Plan prepared",

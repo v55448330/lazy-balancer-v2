@@ -4,8 +4,8 @@
 // 四道守卫，都是「基线钉」——当前数量必须恰好等于基线：变多 = 新增违规；变少 =
 // 基线过松，请在同一提交里把基线调低。存量随界面统一分批改掉。
 //
-//   U1 弹框宽度：width 只能是 §26-1 六种写法之一 min(480|520|640|760|960|1200px, 94vw)
-//      （480 = 48 + 标签 112 + 字段列 320；520 只用于无左标签列的内容，见 dsForm DS-IN-11）。
+//   U1 弹框宽度：按内容取值，写法只认 min(<像素宽>px, 94vw) 或 fit-content（2026-12-26 用户裁定：
+//      宽度不设固定标准，§26-1 的档位表只作参考）。
 //   U2 分区标题：分隔线式标题（<el-divider class="section-divider">）废止，改用
 //      DialogSectionHeader。
 //   U3 直角：样式里白名单外的非零圆角选择器。白名单 = 规范 §26-10 的四个语义图形
@@ -19,8 +19,9 @@ import assert from 'node:assert/strict'
 
 import { code, openTags, webFiles } from './_helpers.ts'
 
-// 内容自适应（fit-content）是 §27.31 新增的合法写法（任务详情按内容收缩）。
-const CANONICAL_DIALOG_WIDTH = /^(?:min\((480|520|640|760|960|1200)px, 94vw\)|fit-content)$/
+// 宽度按内容取值（2026-12-26 用户裁定：弹框宽度不设固定标准），只钉写法：min(<像素宽>, 94vw)——
+// 窄屏上限不能丢；fit-content 是 §27.31 新增的合法写法（任务详情按内容收缩）。
+const CANONICAL_DIALOG_WIDTH = /^(?:min\(\d+px, 94vw\)|fit-content)$/
 
 /** 弹框开标签里不合规的宽度写法。 */
 const nonCanonicalDialogWidths = (tag: string): string[] => {
@@ -129,12 +130,13 @@ const BASELINE_SECTION_DIVIDER = 0
 const BASELINE_RADIUS = 0
 const BASELINE_FOOTER_ORDER = 0
 
-test('判别自检：弹框宽度只认六种写法', () => {
+test('判别自检：弹框宽度按内容取值，只钉写法 min(像素宽, 94vw) 或 fit-content', () => {
   assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog width="min(640px, 94vw)" top="6vh">`), [])
-  assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog width="min(1200px, 94vw)">`), [])
+  assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog width="min(800px, 94vw)">`), [])
+  assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog width="fit-content">`), [])
   assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog width="min(620px, 92vw)">`), ['min(620px, 92vw)'])
-  assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog width="min(560px, 94vw)">`), ['min(560px, 94vw)'])
   assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog width="min(900px, 96vw)">`), ['min(900px, 96vw)'])
+  assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog width="800px">`), ['800px'])
   assert.deepEqual(nonCanonicalDialogWidths(`<el-dialog :model-value="visible">`), ['(未设 width)'])
 })
 
@@ -154,12 +156,12 @@ test('判别自检：分隔线式分区标题、白名单外圆角、页脚顺�
   assert.deepEqual(footerButtonsAfterPrimary(`<el-button type="primary">确定</el-button>`), [])
 })
 
-test('U1 弹框宽度：只允许 §26-1 的五种写法（基线钉）', () => {
+test('U1 弹框宽度：一律写作 min(像素宽, 94vw) 或 fit-content（基线钉）', () => {
   const offenders = collectDialogWidths()
   assert.equal(
     offenders.length,
     BASELINE_DIALOG_WIDTH,
-    `宽度不合规的弹框现有 ${offenders.length} 个，基线 ${BASELINE_DIALOG_WIDTH} 个。变多了=新增违规：宽度写作 min(520|640|760|960|1200px, 94vw)；` +
+    `宽度不合规的弹框现有 ${offenders.length} 个，基线 ${BASELINE_DIALOG_WIDTH} 个。变多了=新增违规：宽度写作 min(<像素宽>px, 94vw) 或 fit-content；` +
       `变少了=请把基线调到 ${offenders.length}。清单：\n${offenders.join('\n')}`,
   )
 })

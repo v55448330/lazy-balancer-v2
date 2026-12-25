@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="modelValue"
     class="dlg-form upgrade-options-dialog"
-    width="min(960px, 94vw)"
+    width="min(800px, 94vw)"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <template #header>
@@ -29,13 +29,13 @@
             <li v-for="note in option.notes" :key="note">{{ note }}</li>
           </ul>
 
-          <!-- 在线升级结论：可升级 → 停机提示 + 「升级到此版本」；否则说明原因，官网更新日志始终是手工路径。 -->
+          <!-- 在线升级结论：可升级 → 签名摘要 + 「升级到此版本」；否则说明原因，官网更新日志始终是手工路径。
+               停机提示不放在这里（2026-12-26 用户裁定）：它只出现在点击后的升级确认框里。 -->
           <div v-if="option.preflight.ready" class="release-upgrade">
             <DialogSectionHeader :title="t('app.settings.appUpgrade.preflightTitle')" />
             <FormRow :label="t('app.settings.appUpgrade.signedDigest')">
               <code class="upgrade-digest">{{ option.preflight.image_digest }}</code>
             </FormRow>
-            <el-alert type="warning" :closable="false" show-icon :title="t('app.settings.appUpgrade.downtimeNotice')" />
             <div class="upgrade-actions">
               <el-button size="default" type="primary" :loading="starting" :disabled="disabled || active" @click="confirmStart(option)">
                 {{ t('app.settings.appUpgrade.startBtn') }}
