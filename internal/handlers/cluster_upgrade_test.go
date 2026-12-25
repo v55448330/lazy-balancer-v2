@@ -93,7 +93,7 @@ func TestClusterServiceControl_upgrade_verifiesManifestAndQueuesLocalUpgrade(t *
 	ticket := issueControlTicketOnTestDB(t, 21, clusterToken, models.ClusterServiceActionUpgrade)
 	publicB64, private, service := newUpgradeCapableSlave(t, 21, clusterToken)
 	_, router := newSlaveTestHandler(&config.Config{DataDir: filepath.Dir(service.Root()), Version: "v2.4.6",
-		LazySoftPublicKeyB64: publicB64, AppUpgradeContainerName: "lazy-balancer-slave"})
+		LazySoftReleaseKeyB64: publicB64, AppUpgradeContainerName: "lazy-balancer-slave"})
 
 	manifest := signedUpgradeManifest(t, private, "v2.5.0", strings.Repeat("a", 64))
 	response := postServiceControlUpgrade(router, ticket, "admin-x", &manifest)
@@ -146,7 +146,7 @@ func TestClusterServiceControl_upgrade_refusesTamperedManifestWithoutQueuing(t *
 	seedControlNode(t, clusterToken, nil)
 	ticket := issueControlTicketOnTestDB(t, 21, clusterToken, models.ClusterServiceActionUpgrade)
 	publicB64, private, service := newUpgradeCapableSlave(t, 21, clusterToken)
-	_, router := newSlaveTestHandler(&config.Config{DataDir: filepath.Dir(service.Root()), Version: "v2.4.6", LazySoftPublicKeyB64: publicB64})
+	_, router := newSlaveTestHandler(&config.Config{DataDir: filepath.Dir(service.Root()), Version: "v2.4.6", LazySoftReleaseKeyB64: publicB64})
 
 	manifest := signedUpgradeManifest(t, private, "v2.5.0", strings.Repeat("a", 64))
 	manifest.ImageDigest = "sha256:" + strings.Repeat("c", 64)
@@ -169,7 +169,7 @@ func TestClusterServiceControl_upgrade_withoutManifestIsRejected(t *testing.T) {
 	seedControlNode(t, clusterToken, nil)
 	ticket := issueControlTicketOnTestDB(t, 21, clusterToken, models.ClusterServiceActionUpgrade)
 	publicB64, _, service := newUpgradeCapableSlave(t, 21, clusterToken)
-	_, router := newSlaveTestHandler(&config.Config{DataDir: filepath.Dir(service.Root()), Version: "v2.4.6", LazySoftPublicKeyB64: publicB64})
+	_, router := newSlaveTestHandler(&config.Config{DataDir: filepath.Dir(service.Root()), Version: "v2.4.6", LazySoftReleaseKeyB64: publicB64})
 
 	response := postServiceControlUpgrade(router, ticket, "", nil)
 	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "cluster.upgradeManifestRequired") {
@@ -245,7 +245,7 @@ func TestClusterNodeUpgrade_checkListsNewerVersionsForTheSlaveAndStartHandsSigne
 		return &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	t.Cleanup(func() { clusterServiceControlClientFactory = oldFactory })
-	handler := &Handlers{cfg: &config.Config{DataDir: t.TempDir(), Version: "v9.9.9", LazySoftPublicKeyB64: publicB64},
+	handler := &Handlers{cfg: &config.Config{DataDir: t.TempDir(), Version: "v9.9.9", LazySoftReleaseKeyB64: publicB64},
 		clusterService: services.NewClusterService(db.DB, "")}
 	router := gin.New()
 	router.POST("/cluster/nodes/:id/app-upgrade/check", handler.CheckClusterNodeUpgrade)

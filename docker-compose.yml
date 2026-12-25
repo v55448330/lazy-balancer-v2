@@ -126,8 +126,8 @@ services:
       - lb-data:/app/data # 与主容器同一命名卷：读 request/current，写 status 与心跳
       - /var/run/docker.sock:/var/run/docker.sock # 重建主容器的唯一 Docker 通道
     environment:
-      # 信任根与主容器同源：.env 可覆盖，缺省回落镜像内置的官方根公钥。
-      - LAZYSOFT_PUBLIC_KEY=${LAZYSOFT_PUBLIC_KEY:-h/Y9J+3i0zjbe2z7iDOChzVsanPi2O2huvYvX5SCI8M=}
+      # 发布清单的信任根：只验自动更新的清单（专用钥匙，与授权 / 规则库的根公钥不同）；.env 可覆盖，缺省为镜像内置的官方专用公钥。
+      - LAZYSOFT_RELEASE_PUBLIC_KEY=${LAZYSOFT_RELEASE_PUBLIC_KEY:-hS9dyANrd6Dj75Ex3yg/JGDJl4AHRvBwyqxMWM5VNWM=}
     read_only: true
     tmpfs:
       - /tmp:size=16m,noexec,nosuid

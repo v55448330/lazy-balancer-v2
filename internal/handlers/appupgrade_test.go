@@ -38,7 +38,7 @@ func setupAppUpgradeHandlerTest(t *testing.T) (*Handlers, *appUpgradeCatalog, *t
 		t.Fatal(err)
 	}
 	public := base64.StdEncoding.EncodeToString(private.Public().(ed25519.PublicKey))
-	h.cfg.LazySoftPublicKeyB64 = public
+	h.cfg.LazySoftReleaseKeyB64 = public
 	catalog := startAppUpgradeCatalog(t, private)
 	catalog.serve(catalog.stable("v2.5.0"))
 	service, err := appupgrade.NewService(appupgrade.Config{DataDir: h.cfg.DataDir, CurrentVersion: h.cfg.Version, ContainerName: "lazy-balancer", PublicKeyB64: public, CatalogURL: catalog.url})
@@ -173,6 +173,44 @@ func TestCheckAppUpgrade_readsCatalogFromConfiguredMirror(t *testing.T) {
 	}
 	if !result.Options[0].Preflight.Ready {
 		t.Fatalf("镜像目录里的已签名版本应得到 Ready 的结论（验签公钥不变）: %s", body)
+	}
+}
+
+// Given 节点同时配了两把钥匙：授权 / 规则库用的根公钥（LazySoftPublicKeyB64）与发布清单专用公钥
+// （LazySoftReleaseKeyB64）；目录条目由专用密钥签发（2026-12-26 用户裁定：自动更新的清单只由专用密钥签）。
+// When 用户点「检查升级」。
+// Then 验签只看专用公钥：专用公钥配对 → Ready；只有根公钥配对 → 该版本不可在线升级（签名检查项 failed、不签发令牌）。
+func TestCheckAppUpgrade_verifiesCatalogWithReleaseKeyNotRootKey(t *testing.T) {
+	h, catalog, _ := setupAppUpgradeHandlerTest(t)
+	services.SetAppUpgradeService(nil)
+	h.cfg.AppUpgradeContainerName = "lazy-balancer"
+	h.cfg.LazySoftCatalogURL = catalog.url
+	catalog.serve(catalog.stable("v2.5.0"))
+	_, rootPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootPublic := base64.StdEncoding.EncodeToString(rootPrivate.Public().(ed25519.PublicKey))
+	releasePublic := base64.StdEncoding.EncodeToString(catalog.key.Public().(ed25519.PublicKey))
+
+	// 专用公钥与目录签名配对、根公钥是另一把：验签通过。
+	h.cfg.LazySoftPublicKeyB64, h.cfg.LazySoftReleaseKeyB64 = rootPublic, releasePublic
+	_, body, result := runCheck(t, newAppUpgradeRouter(h))
+	if len(result.Options) != 1 || !result.Options[0].Preflight.Ready {
+		t.Fatalf("目录由专用密钥签发，专用公钥配对应得到 Ready: %s", body)
+	}
+
+	// 根公钥与目录签名配对、专用公钥是另一把：验签失败——两把钥匙各管各的业务。
+	// 上一步按第一份配置建好的升级服务被缓存成了全局服务，先清掉，让这一步按新配置重建。
+	services.SetAppUpgradeService(nil)
+	h.cfg.LazySoftPublicKeyB64, h.cfg.LazySoftReleaseKeyB64 = releasePublic, rootPublic
+	code, body, result := runCheck(t, newAppUpgradeRouter(h))
+	report := result.Options[0].Preflight
+	if code != http.StatusOK || len(result.Options) != 1 || report.Ready || report.PreflightToken != "" {
+		t.Fatalf("根公钥不应验过发布清单：不得 Ready、不得签发令牌: %s", body)
+	}
+	if !strings.Contains(body, `"key":"upgrade.checkSignedManifest","status":"failed"`) {
+		t.Fatalf("签名检查项应为 failed: %s", body)
 	}
 }
 

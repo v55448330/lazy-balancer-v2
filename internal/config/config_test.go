@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"lazy-balancer-v2/internal/lazysoftsig"
 )
 
 // loadForTest 是测试侧的单返回值加载包装：生产唯一入口是
@@ -800,6 +802,31 @@ func TestLoad_lazysoftCloudURLRejectsPlainHTTPBeyondLoopback(t *testing.T) {
 	cfg, _ = LoadCollectWarnings("")
 	if cfg.LazySoftCloudURL != "http://127.0.0.1:8091" {
 		t.Fatalf("回环明文地址应被接受（本机联调），实际 %q", cfg.LazySoftCloudURL)
+	}
+}
+
+// 发布清单专用公钥：缺省是内置的专用钥匙，与授权 / 规则库的根公钥互不影响；隔离测试各自可覆盖。
+func TestLoad_releasePublicKeyIsDedicated(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("LAZYSOFT_PUBLIC_KEY", "")
+	t.Setenv("LAZYSOFT_RELEASE_PUBLIC_KEY", "")
+	loaded := loadForTest("")
+	if loaded.LazySoftReleaseKeyB64 != lazysoftsig.DefaultReleasePublicKeyB64 {
+		t.Fatalf("LazySoftReleaseKeyB64=%q, want 内置的发布清单专用公钥", loaded.LazySoftReleaseKeyB64)
+	}
+	if loaded.LazySoftReleaseKeyB64 == loaded.LazySoftPublicKeyB64 {
+		t.Fatal("发布清单专用公钥不得与根公钥相同")
+	}
+	t.Setenv("LAZYSOFT_PUBLIC_KEY", "YWJj")
+	if loaded := loadForTest(""); loaded.LazySoftReleaseKeyB64 != lazysoftsig.DefaultReleasePublicKeyB64 {
+		t.Fatalf("覆盖根公钥不应影响发布清单公钥，实际 %q", loaded.LazySoftReleaseKeyB64)
+	}
+	t.Setenv("LAZYSOFT_PUBLIC_KEY", "")
+	t.Setenv("LAZYSOFT_RELEASE_PUBLIC_KEY", "  ZGVm  ")
+	loaded = loadForTest("")
+	if loaded.LazySoftReleaseKeyB64 != "ZGVm" || loaded.LazySoftPublicKeyB64 != defaultLazySoftPublicKeyB64 {
+		t.Fatalf("发布清单公钥应取去空白后的覆盖值且不影响根公钥，实际 release=%q root=%q",
+			loaded.LazySoftReleaseKeyB64, loaded.LazySoftPublicKeyB64)
 	}
 }
 

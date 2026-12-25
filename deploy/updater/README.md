@@ -18,8 +18,9 @@ guardian runs the same image as the application container, with:
   heartbeat) plus `/var/run/docker.sock` as the only Docker channel;
 - host networking, so the maintenance page and loopback health probe reach the node's management
   port during container replacement;
-- `LAZYSOFT_PUBLIC_KEY` as the Ed25519 trust root (defaults to the official root public key built
-  into the image; override via `.env`);
+- `LAZYSOFT_RELEASE_PUBLIC_KEY` as the Ed25519 trust root for release manifests (defaults to the
+  official release-manifest public key built into the image — a dedicated key, separate from the
+  licensing / rule-pack root; override via `.env`);
 - `LB_UPGRADE_CONTAINER_NAME` / `LB_UPGRADE_PORT` matching the application container (defaults
   `lazy-balancer`/`8000`; the dev overlay's replica uses `lazy-balancer-slave`/`8001`); plans naming other containers are
   rejected, invalid values abort the watcher at startup;
