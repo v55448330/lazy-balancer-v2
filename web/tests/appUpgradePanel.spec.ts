@@ -56,7 +56,14 @@ test('AppUpgradePanel keeps real stages and visibility polling, with no stored r
   // 升级状态合并为一行，且只在有事可说时出现：任务在途/已有结果。
   assert.equal((summary.match(/<FormRow\b/g) || []).length, 2, '当前版本 + 升级状态两行；目标版本/阶段/时间不再各占一行')
   assert.match(summary, /<FormRow v-if="upgradeActivityVisible" :label="t\('app\.settings\.appUpgrade\.stateRow'\)"/)
-  for (const label of ['currentVersion', 'stateRow', 'targetVersion']) assert.match(summary, new RegExp(`appUpgrade\\.${label}`))
+  for (const label of ['currentVersion', 'stateRow']) assert.match(summary, new RegExp(`appUpgrade\\.${label}`))
+  // 状态行文字（DS-UP-1：状态标签 · 目标版本 x · 时间）合并成一段正文，以「·」分隔，字号取面板
+  // 正文令牌——不再靠继承（此前两个裸 span 继承了浏览器默认 16px；2026-12-26 用户裁定修正）。
+  assert.match(summary, /<span v-if="upgradeStateText" class="upgrade-state-text">\{\{ upgradeStateText \}\}<\/span>/)
+  assert.match(panel, /appUpgrade\.targetVersion/)
+  assert.match(panel, /\.filter\(Boolean\)\.join\(' · '\)/, '目标版本与时间以「·」分隔')
+  assert.match(panel, /\.upgrade-state-text \{[^}]*font-size: var\(--fs-body\);[^}]*font-weight: 400;/, '状态行文字用正文令牌与常规字重')
+  assert.doesNotMatch(summary, /<span v-if="upgradeTargetVersion">|<span v-if="upgradeStateTime">/, '目标版本与时间不再各占一个未设字号的 span')
   assert.match(panel, /const hasUpgradeActivity = computed\(\(\) => status\.value\.state !== 'idle' \|\| Boolean\(status\.value\.target_version\) \|\| Boolean\(status\.value\.error_key\)\)/)
   assert.match(panel, /const upgradeActivityVisible = computed\(\(\) => hasUpgradeActivity\.value\)/)
   assert.doesNotMatch(panel, /appUpgrade\.(stage|updatedAt)\b/, 'merged row shows the time and target inline; the standalone labels are gone')

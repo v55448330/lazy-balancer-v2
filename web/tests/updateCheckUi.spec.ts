@@ -33,7 +33,15 @@ test('接线钉：可升级的页签才出现「升级到此版本」；不可�
   const verdict = section(dialog, '<div class="dialog-panel release-panel">', '</el-tab-pane>')
   assert.ok(verdict.includes('<div v-if="option.preflight.ready" class="release-upgrade">'))
   assert.ok(verdict.includes('<el-alert type="warning" :closable="false" show-icon :title="t(\'app.settings.appUpgrade.downtimeNotice\')" />'), '可升级时给出停机提示')
-  assert.ok(verdict.includes(':disabled="disabled || active" @click="emit(\'start\', option)"'), '升级按钮受宿主的只读/在途状态约束，点击交回所选选项')
+  assert.ok(verdict.includes(':disabled="disabled || active" @click="confirmStart(option)"'), '升级按钮受宿主的只读/在途状态约束；点击先确认（2026-12-26 用户裁定），不直接交给宿主')
+  assert.doesNotMatch(verdict, /@click="emit\('start'/, '升级会停机替换容器，是不可逆动作：不得点击即启动')
+  // 确认框：警告类型，标题点名目标版本，正文沿用停机提示；确认之后才把所选选项交给宿主。
+  const confirmBlock = section(dialog, 'const confirmStart = async', '\n}\n')
+  assert.match(confirmBlock, /ElMessageBox\.confirm\(/)
+  assert.match(confirmBlock, /t\('app\.settings\.appUpgrade\.downtimeNotice'\)/, '确认框正文沿用停机提示')
+  assert.match(confirmBlock, /startConfirmTitle', \{ version: option\.version \}\)/, '确认框标题点名目标版本')
+  assert.match(confirmBlock, /type: 'warning'/)
+  assert.ok(confirmBlock.indexOf('ElMessageBox.confirm(') < confirmBlock.indexOf("emit('start', option)"), '确认在前，启动在后')
   // 不可升级：与可升级分区落在同一位置，同样有分隔线（<template v-else> 分支，符合弹框节奏守卫的分支约定）。
   assert.match(verdict, /<template v-else>\s*<div class="release-unavailable">\s*<FormNote block>/, '不可升级时是带分隔的说明块而不是按钮')
   assert.ok(verdict.includes('{{ unavailableReason(option) }}'))
@@ -65,6 +73,20 @@ test('措辞钉：页签叫正式版 / 测试版，按钮点名升级到此版�
     assert.doesNotMatch(shape, /下方|below|卡片中的命令/)
     for (const key of ['non-compose', 'unknown']) assert.match(section(shape, `"${key}": "`, '"'), card)
   }
+})
+
+test('接线钉：弹框宽 960（签名摘要单行），预检全部通过时不逐条列出（2026-12-26 用户裁定）', () => {
+  const dialog = code(dialogPath)
+  assert.match(dialog, /width="min\(960px, 94vw\)"/, '规范档位；640 档签名摘要会折成两行')
+  // 未通过时仍要用 checks 找出失败项并说明原因（unavailableReason），所以只禁「逐条列出的清单」本身。
+  assert.doesNotMatch(dialog, /upgrade-checks|v-for="check in option\.preflight\.checks"/, '全部通过的预检项不再逐条列出')
+  assert.match(dialog, /const failed = option\.preflight\.checks\.find\(\(check\) => check\.status !== 'passed'\)/, '未通过时仍定位失败项说明原因')
+  const verdict = section(dialog, '<div class="dialog-panel release-panel">', '</el-tab-pane>')
+  assert.ok(verdict.includes('<code class="upgrade-digest">{{ option.preflight.image_digest }}</code>'), '签名摘要保留')
+  // 判别自检：旧实现（640 宽 + 逐条列出通过项）会被同一组判据判红。
+  const legacy = '<el-dialog width="min(640px, 94vw)"><div class="upgrade-checks"><FormNote v-for="check in option.preflight.checks" :key="check.key" block>'
+  assert.match(legacy, /upgrade-checks|preflight\.checks/)
+  assert.doesNotMatch(legacy, /min\(960px, 94vw\)/)
 })
 
 test('接线钉：弹框自己不发请求——检查、启动与状态都在宿主', () => {

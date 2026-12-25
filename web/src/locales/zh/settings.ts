@@ -1191,6 +1191,7 @@ export default {
         "signedDigest": "签名摘要",
         "downtimeNotice": "拉取与验签在停机前完成。容器替换期间代理流量短暂中断；管理容器停止和启动时维护页也有短暂空窗，浏览器会自动重连。",
         "startBtn": "升级到此版本",
+        "startConfirmTitle": "升级到 {version}？",
         "unverifiedManifest": "该版本的清单未通过验签，不能在线升级；可按官网说明手动更新",
         "notUpgradable": "当前无法在线升级到该版本：{reason}。可按官网说明手动更新",
         "handoffStarted": "签名升级计划已交给任务引擎",

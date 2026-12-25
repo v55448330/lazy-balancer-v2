@@ -28,8 +28,7 @@
       <FormRow v-if="upgradeActivityVisible" :label="t('app.settings.appUpgrade.stateRow')">
         <div class="upgrade-state">
           <StatusTag :tone="upgradeActivityTone(status.state)">{{ upgradeStateLabel }}</StatusTag>
-          <span v-if="upgradeTargetVersion">{{ t('app.settings.appUpgrade.targetVersion') }} {{ upgradeTargetVersion }}</span>
-          <span v-if="upgradeStateTime">{{ upgradeStateTime }}</span>
+          <span v-if="upgradeStateText" class="upgrade-state-text">{{ upgradeStateText }}</span>
         </div>
       </FormRow>
     </div>
@@ -118,6 +117,12 @@ const hasUpgradeActivity = computed(() => status.value.state !== 'idle' || Boole
 const upgradeActivityVisible = computed(() => hasUpgradeActivity.value)
 const upgradeTargetVersion = computed(() => status.value.target_version || '')
 const upgradeStateTime = computed(() => (status.value.updated_at ? formatDate(status.value.updated_at) : ''))
+
+// 状态行文字按 DS-UP-1：「目标版本 x · 时间」合成一段正文；缺哪段就不出现哪段及其分隔点。
+const upgradeStateText = computed(() =>
+  [upgradeTargetVersion.value ? `${t('app.settings.appUpgrade.targetVersion')} ${upgradeTargetVersion.value}` : '', upgradeStateTime.value]
+    .filter(Boolean).join(' · '),
+)
 const upgradeStateLabel = computed(() => localizedKey(displayKey.value))
 
 const load = async (background = false): Promise<void> => {
@@ -191,4 +196,6 @@ onUnmounted(() => polling.stop())
 .upgrade-summary { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px 0; }
 .upgrade-current { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .upgrade-state { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+/* 标签后的文字是正文：字号与字重显式取令牌，不靠继承（裸 span 会继承浏览器默认 16px）。 */
+.upgrade-state-text { font-size: var(--fs-body); font-weight: 400; color: var(--text-regular); }
 </style>

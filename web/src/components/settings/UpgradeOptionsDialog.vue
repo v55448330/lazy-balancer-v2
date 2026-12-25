@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="modelValue"
     class="dlg-form upgrade-options-dialog"
-    width="min(640px, 94vw)"
+    width="min(960px, 94vw)"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <template #header>
@@ -35,14 +35,9 @@
             <FormRow :label="t('app.settings.appUpgrade.signedDigest')">
               <code class="upgrade-digest">{{ option.preflight.image_digest }}</code>
             </FormRow>
-            <div class="upgrade-checks">
-              <FormNote v-for="check in option.preflight.checks" :key="check.key" block>
-                <p>{{ appUpgradeStageLabel(check.key, t, te) }}</p>
-              </FormNote>
-            </div>
             <el-alert type="warning" :closable="false" show-icon :title="t('app.settings.appUpgrade.downtimeNotice')" />
             <div class="upgrade-actions">
-              <el-button size="default" type="primary" :loading="starting" :disabled="disabled || active" @click="emit('start', option)">
+              <el-button size="default" type="primary" :loading="starting" :disabled="disabled || active" @click="confirmStart(option)">
                 {{ t('app.settings.appUpgrade.startBtn') }}
               </el-button>
             </div>
@@ -69,6 +64,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { ElMessageBox } from 'element-plus'
 import { RefreshRight } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
@@ -98,6 +94,25 @@ const emit = defineEmits<{
 }>()
 
 const { t, te } = useI18n()
+
+// 「升级到此版本」会停机并替换容器，是不可逆动作：先经警告确认，确认后才把所选选项
+// 交给宿主启动（2026-12-26 用户裁定）。主节点与从节点两条升级路径都经过这里。
+const confirmStart = async (option: AppUpgradeReleaseOption): Promise<void> => {
+  try {
+    await ElMessageBox.confirm(
+      t('app.settings.appUpgrade.downtimeNotice'),
+      t('app.settings.appUpgrade.startConfirmTitle', { version: option.version }),
+      {
+        confirmButtonText: t('app.settings.appUpgrade.startBtn'),
+        cancelButtonText: t('app.settings.basic.actions.cancel'),
+        type: 'warning',
+      },
+    )
+  } catch {
+    return
+  }
+  emit('start', option)
+}
 const activeTab = ref('stable')
 const subtitle = t('app.settings.basic.update.subtitle')
 const headerSubtitle = computed(() => props.subject ? `${props.subject} · ${subtitle}` : subtitle)
@@ -134,7 +149,6 @@ const unavailableReason = (option: AppUpgradeReleaseOption): string => {
 /* 不可升级的原因与可升级分区落在同一位置：同样的分隔线，读起来是结论而不是更新说明的续行。 */
 .release-unavailable { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
 .upgrade-digest { overflow-wrap: anywhere; }
-.upgrade-checks { margin: 8px 0 16px; }
 .upgrade-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .release-footer { display: flex; align-items: center; justify-content: space-between; }
 </style>

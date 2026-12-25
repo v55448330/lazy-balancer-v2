@@ -1191,6 +1191,7 @@ export default {
         "signedDigest": "Signed digest",
         "downtimeNotice": "Pull and signature checks finish before downtime. Proxy traffic is briefly interrupted during container replacement; the maintenance page also has short gaps while the manager stops and starts, and the browser retries automatically.",
         "startBtn": "Upgrade to this version",
+        "startConfirmTitle": "Upgrade to {version}?",
         "unverifiedManifest": "This release failed signature verification, so it cannot be installed online; update manually following the website guide",
         "notUpgradable": "This release cannot be installed online right now: {reason}. Update manually following the website guide",
         "handoffStarted": "Signed upgrade plan handed to the task engine",
