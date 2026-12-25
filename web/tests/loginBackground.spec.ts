@@ -66,16 +66,16 @@ test('DS-AU-9: 呼吸只动透明度，颜色只由主色派生；减弱动态�
     '小点颜色只能由 --primary 派生，不得写死色值',
   )
 
-  // 熄灭必须比亮起快（2026-12-26 用户裁定：方块消失得慢了）：从最亮的关键帧回到很暗，
-  // 所占的进度必须小于从起点亮到最亮所占的进度。
+  // 亮起与熄灭等长（2026-12-26 用户裁定）：从最亮的关键帧回到很暗所占的进度，
+  // 必须等于从起点亮到最亮所占的进度。
   const frames = [...pulse.matchAll(/([0-9.,\s%]+)\{\s*opacity:\s*([0-9.]+)/g)].flatMap((hit) =>
     (hit[1]!.match(/[0-9.]+/g) ?? []).map((stop) => ({ at: Number(stop), opacity: Number(hit[2]) })),
   )
   const peak = Math.max(...frames.map((frame) => frame.opacity))
   const litAt = frames.find((frame) => frame.opacity === peak)!.at
   const dimAt = frames.find((frame) => frame.at > litAt && frame.opacity <= 0.2)!.at
-  assert.ok(dimAt - litAt < litAt, `熄灭（${dimAt - litAt}% 轮）必须快于亮起（${litAt}% 轮）`)
-  assert.match(node, /animation:\s*login-node-pulse 5s ease-in-out infinite/)
+  assert.ok(Math.abs(dimAt - litAt * 2) <= 0.5, `熄灭（${dimAt - litAt}% 轮）必须与亮起（${litAt}% 轮）等长`)
+  assert.match(node, /animation:\s*login-node-pulse 6s ease-in-out infinite/)
 
   const reduced = style.indexOf('@media (prefers-reduced-motion: reduce)')
   assert.ok(reduced >= 0, '必须有减弱动态效果的分支')

@@ -540,15 +540,15 @@ onMounted(async () => {
   translate: 3px 3px;
   background: color-mix(in srgb, var(--primary) 70%, transparent);
   box-shadow: 0 0 14px 5px color-mix(in srgb, var(--primary) 24%, transparent);
-  animation: login-node-pulse 5s ease-in-out infinite;
+  animation: login-node-pulse 6s ease-in-out infinite;
 }
-/* 5 秒一轮：约 1.5 秒亮起、约 1 秒熄灭，其余时间保持很暗——熄灭必须比亮起快
-   （2026-12-26 用户裁定：方块消失得慢了）；各点的起点由行内的 animation-delay 错开。 */
+/* 6 秒一轮：亮起 2 秒、熄灭 2 秒、保持很暗 2 秒——亮起与熄灭等长
+   （2026-12-26 用户裁定）；各点的起点由行内的 animation-delay 错开。 */
 @keyframes login-node-pulse {
-  0%       { opacity: 0.12; }
-  30%, 32% { opacity: 0.9; }
-  50%      { opacity: 0.12; }
-  100%     { opacity: 0.12; }
+  0%     { opacity: 0.12; }
+  33.33% { opacity: 0.9; }
+  66.67% { opacity: 0.12; }
+  100%   { opacity: 0.12; }
 }
 /* 系统开了「减弱动态效果」：停成静态的低透明度小点——页面仍是完整的一张，不是空白。 */
 @media (prefers-reduced-motion: reduce) {
