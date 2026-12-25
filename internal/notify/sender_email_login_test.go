@@ -104,8 +104,8 @@ func (s *loginOnlySMTP) handle(conn net.Conn) {
 func TestSendSMTPMailAuthLoginOnlyServer(t *testing.T) {
 	srv := newLoginOnlySMTP(t)
 	host, port, _ := net.SplitHostPort(srv.ln.Addr().String())
-	err := sendSMTPMail(context.Background(), host, port, "noreply@xiaobao.cool", "secret",
-		"noreply@xiaobao.cool", "ops@example.com", "SMTP LOGIN 测试", "正文", false, false, false)
+	err := sendSMTPMail(context.Background(), host, port, "noreply@example.com", "secret",
+		"noreply@example.com", "ops@example.com", "SMTP LOGIN 测试", "正文", false, false, false)
 	if err != nil {
 		t.Fatalf("仅宣告 LOGIN 的服务器认证+投递应成功（Office365 形态），got: %v", err)
 	}

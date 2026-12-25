@@ -17,17 +17,17 @@ func TestClusterAccessURLTargetsNode(t *testing.T) {
 		port int
 		want bool
 	}{
-		{name: "loopback literal", url: "http://127.0.0.1:8000", ip: "192.168.50.2", port: 8000, want: true},
-		{name: "localhost", url: "http://localhost:8000", ip: "192.168.50.2", port: 8000, want: true},
-		{name: "IPv6 loopback", url: "https://[::1]:8000", ip: "192.168.50.2", port: 8000, want: true},
-		{name: "outbound IP", url: "http://192.168.50.2:8000", ip: "192.168.50.2", port: 8000, want: true},
-		{name: "different port", url: "http://192.168.50.2:8001", ip: "192.168.50.2", port: 8000, want: false},
-		{name: "different host", url: "http://192.168.50.3:8000", ip: "192.168.50.2", port: 8000, want: false},
-		{name: "default HTTP port match", url: "http://192.168.50.2", ip: "192.168.50.2", port: 80, want: true},
-		{name: "default HTTPS port match", url: "https://192.168.50.2", ip: "192.168.50.2", port: 443, want: true},
-		{name: "default port mismatch", url: "https://192.168.50.2", ip: "192.168.50.2", port: 8000, want: false},
-		{name: "hostname alias remains best effort", url: "http://example.com:8000", ip: "192.168.50.2", port: 8000, want: false},
-		{name: "invalid URL", url: "://bad", ip: "192.168.50.2", port: 8000, want: false},
+		{name: "loopback literal", url: "http://127.0.0.1:8000", ip: "10.0.0.2", port: 8000, want: true},
+		{name: "localhost", url: "http://localhost:8000", ip: "10.0.0.2", port: 8000, want: true},
+		{name: "IPv6 loopback", url: "https://[::1]:8000", ip: "10.0.0.2", port: 8000, want: true},
+		{name: "outbound IP", url: "http://10.0.0.2:8000", ip: "10.0.0.2", port: 8000, want: true},
+		{name: "different port", url: "http://10.0.0.2:8001", ip: "10.0.0.2", port: 8000, want: false},
+		{name: "different host", url: "http://10.0.0.3:8000", ip: "10.0.0.2", port: 8000, want: false},
+		{name: "default HTTP port match", url: "http://10.0.0.2", ip: "10.0.0.2", port: 80, want: true},
+		{name: "default HTTPS port match", url: "https://10.0.0.2", ip: "10.0.0.2", port: 443, want: true},
+		{name: "default port mismatch", url: "https://10.0.0.2", ip: "10.0.0.2", port: 8000, want: false},
+		{name: "hostname alias remains best effort", url: "http://example.com:8000", ip: "10.0.0.2", port: 8000, want: false},
+		{name: "invalid URL", url: "://bad", ip: "10.0.0.2", port: 8000, want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := ClusterAccessURLTargetsNode(tc.url, tc.ip, tc.port); got != tc.want {

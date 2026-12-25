@@ -95,7 +95,7 @@ func (s *cramOnlySMTP) handle(conn net.Conn) {
 			mac := hmac.New(md5.New, []byte("secret"))
 			mac.Write([]byte(cramChallenge))
 			want := hex.EncodeToString(mac.Sum(nil))
-			if len(parts) == 2 && parts[0] == "noreply@xiaobao.cool" && hmac.Equal([]byte(parts[1]), []byte(want)) {
+			if len(parts) == 2 && parts[0] == "noreply@example.com" && hmac.Equal([]byte(parts[1]), []byte(want)) {
 				s.mu.Lock()
 				s.authOK = true
 				s.mu.Unlock()
@@ -120,8 +120,8 @@ func (s *cramOnlySMTP) handle(conn net.Conn) {
 func TestSendSMTPMailAuthCramMD5OnlyServer(t *testing.T) {
 	srv := newCramOnlySMTP(t)
 	host, port, _ := net.SplitHostPort(srv.ln.Addr().String())
-	err := sendSMTPMail(context.Background(), host, port, "noreply@xiaobao.cool", "secret",
-		"noreply@xiaobao.cool", "ops@example.com", "SMTP CRAM-MD5 测试", "正文", false, false, false)
+	err := sendSMTPMail(context.Background(), host, port, "noreply@example.com", "secret",
+		"noreply@example.com", "ops@example.com", "SMTP CRAM-MD5 测试", "正文", false, false, false)
 	if err != nil {
 		t.Fatalf("仅宣告 CRAM-MD5 的服务器认证+投递应成功，got: %v", err)
 	}
