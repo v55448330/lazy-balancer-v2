@@ -485,7 +485,8 @@ gate_run "go test -race" gate_race
 # web/tests/coverageThresholdSource.spec.ts 双向对账。纯 `npm test` 仍保留为快速环。
 gate_run "frontend" gate_frontend
 
-printf '== 分步计时：最后一节「%s」%ss；总耗时 %ss ==\n' "$_step_name" "$((SECONDS - _step_started))" "$((SECONDS - _script_started))"
+# 验证步骤的每步用时由 gate_run 结算（见 scripts/lib/gate-phases.sh）；这里只打总耗时。
+printf '== 总耗时 %ss ==\n' "$((SECONDS - _script_started))"
 
 # 失败累积的汇总：任何一步失败都在这里统一以非零退出（各步的失败输出见上方）。
 gate_summary || exit 1

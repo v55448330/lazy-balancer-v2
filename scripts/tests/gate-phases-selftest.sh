@@ -11,10 +11,10 @@ cd "$(dirname "$0")/../.."
 
 fail() {
   echo "gate-phases selftest FAIL: $*" >&2
-  # 场景运行时的 stderr（桩命令的失败输出、gate_fail 的 FAIL 行）默认收进文件，
+  # 场景运行时的全部输出（桩命令的失败输出、FAIL 行、计时行）默认收进文件，
   # 不让它出现在通过的门禁日志里；断言失败时才带出来。
   local log
-  for log in "$stub_bin"/*.stderr; do
+  for log in "$stub_bin"/*.log; do
     if [[ -e "$log" ]]; then
       echo "--- $(basename "$log"):" >&2
       cat "$log" >&2
@@ -75,7 +75,6 @@ STUB
 chmod +x "$stub_bin/go" "$stub_bin/npm"
 export PATH="$stub_bin:$PATH"
 
-step() { :; }
 canonical_shuffle_seed=1
 root_dir="$(basename "$PWD")"
 
@@ -97,7 +96,7 @@ export STUB_FAILS="vet wafiplist|test caddygeoip|install caddygeoip"
 export STUB_FAIL_NPM=1
 modules=(. caddygeoip wafiplist)
 
-run_all_steps 2>"$stub_bin/scenario-1.stderr"
+run_all_steps >>"$stub_bin/scenario-1.log" 2>&1
 
 # ① 失败清单逐字相等。
 failures=()
@@ -128,7 +127,7 @@ fi
 export STUB_FAILS=""
 export STUB_FAIL_NPM=0
 : > "$STUB_CALL_LOG"
-run_all_steps 2>"$stub_bin/scenario-2.stderr"
+run_all_steps >>"$stub_bin/scenario-2.log" 2>&1
 if ! gate_summary; then
   fail "全绿时汇总必须返回 0"
 fi

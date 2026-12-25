@@ -29,6 +29,14 @@ gate_fail() {
   printf 'FAIL（后续步骤继续执行）：%s\n' "$1" >&2
 }
 
+# gate_step_header <名称>
+#   验证步骤与其内部子步骤（逐模块）的分节头。步骤体在子 shell 里执行，改不了主
+#   shell 的计时变量，所以这里只打名称与时刻；每一步的用时由 gate_run 回到主 shell
+#   后结算打印。
+gate_step_header() {
+  printf '== %s == [%s]\n' "$*" "$(date +%H:%M:%S)"
+}
+
 # gate_run <步骤名> <函数> [参数...]
 #   在子 shell 里以 errexit 执行步骤体；失败只记录，不中止门禁。
 #
@@ -39,7 +47,7 @@ gate_fail() {
 #   if 语句体里，&& 列表里的 set -e 不即时生效）。
 gate_run() {
   local name="$1"; shift
-  local rc=0 outer=0
+  local rc=0 outer=0 started=$SECONDS
   if [[ "$-" == *e* ]]; then outer=1; fi
   set +e
   ( set -e; "$@" )
@@ -48,18 +56,20 @@ gate_run() {
   if (( rc != 0 )); then
     gate_fail "$name"
   fi
+  printf '== 「%s」用时 %ss | 累计 %ss%s ==\n' "$name" "$((SECONDS - started))" \
+    "$((SECONDS - ${_script_started:-0}))" "$([[ $rc -ne 0 ]] && printf ' | 失败（后续步骤继续）')"
 }
 
 gate_go_vet() {
   local module
   for module in "${modules[@]}"; do
-    step "go vet ./... ($module)"
+    gate_step_header "go vet ./... ($module)"
     (cd "$module" && go vet ./...) || gate_fail "go vet ($module)"
   done
 }
 
 gate_gofmt() {
-  step "gofmt (${gofmt_targets[*]})"
+  gate_step_header "gofmt (${gofmt_targets[*]})"
   local unformatted
   unformatted="$(gofmt -l "${gofmt_targets[@]}")"
   if [[ -n "$unformatted" ]]; then
@@ -72,7 +82,7 @@ gate_gofmt() {
 gate_go_test() {
   local module
   for module in "${modules[@]}"; do
-    step "go test ./... -count=1 -p 4 -shuffle=${canonical_shuffle_seed} ($module)"
+    gate_step_header "go test ./... -count=1 -p 4 -shuffle=${canonical_shuffle_seed} ($module)"
     (cd "$module" && go test ./... -count=1 -p 4 -shuffle="$canonical_shuffle_seed") \
       || gate_fail "go test ($module)"
   done
@@ -85,7 +95,7 @@ gate_shuffle() {
 }
 
 gate_cross_build() {
-  step "cross-build equivalence (GOOS=linux CGO_ENABLED=0 go build)"
+  gate_step_header "cross-build equivalence (GOOS=linux CGO_ENABLED=0 go build)"
   local cross_base="${TMPDIR:-/tmp}"; cross_base="${cross_base%/}"
   local cross_bin
   cross_bin="$(mktemp -d "$cross_base/lb-crossbuild.XXXXXX")"
@@ -100,7 +110,7 @@ gate_cross_build() {
 }
 
 gate_mod_tidy() {
-  step "go mod tidy -diff (module graph consistency)"
+  gate_step_header "go mod tidy -diff (module graph consistency)"
   local module
   for module in "${modules[@]}"; do
     # caddydeps 的注释型 MVS floor 会被 tidy 剥掉，差异恒存在且无害，排除。
@@ -110,7 +120,7 @@ gate_mod_tidy() {
 }
 
 gate_race() {
-  step "go test -race (concurrency cores)"
+  gate_step_header "go test -race (concurrency cores)"
   go test -race -count=1 -p 4 ./internal/taskengine ./internal/middleware ./internal/notify ./cmd/... \
     || gate_fail "go test -race (taskengine/middleware/notify/cmd)"
   # -run 是手写前缀清单：用例改名后「匹配 0 个」仍以 0 退出，该门会静默空转。
@@ -145,7 +155,7 @@ gate_race() {
 }
 
 gate_frontend() {
-  step "frontend coverage/tests/typecheck/build"
+  gate_step_header "frontend coverage/tests/typecheck/build"
   (cd web && npm run build)
 }
 
