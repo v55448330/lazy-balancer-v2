@@ -181,11 +181,16 @@ interface SetupStatusResponse {
 // 装饰小点落在 48px 网格的交点上（列、行号从 1 起），位置避开中央的登录卡；
 // 负的 animation-delay 让各点错峰呼吸；视口放不下的点被容器裁掉。
 const LOGIN_NODES = [
-  { column: 4, row: 3, delay: '0s' }, { column: 9, row: 2, delay: '-2.3s' }, { column: 13, row: 6, delay: '-4.1s' },
-  { column: 20, row: 2, delay: '-1.2s' }, { column: 27, row: 4, delay: '-5s' }, { column: 33, row: 7, delay: '-3.4s' },
-  { column: 37, row: 11, delay: '-0.8s' }, { column: 34, row: 16, delay: '-2.9s' }, { column: 29, row: 20, delay: '-4.6s' },
-  { column: 21, row: 22, delay: '-1.7s' }, { column: 12, row: 21, delay: '-5.6s' }, { column: 31, row: 2, delay: '-0.4s' },
-  { column: 37, row: 21, delay: '-3.1s' }, { column: 2, row: 9, delay: '-1.5s' },
+  { column: 2, row: 9, delay: '-1.5s' }, { column: 3, row: 13, delay: '-4.7s' }, { column: 4, row: 3, delay: '0s' },
+  { column: 5, row: 20, delay: '-2.6s' }, { column: 6, row: 6, delay: '-3.8s' }, { column: 8, row: 17, delay: '-1.4s' },
+  { column: 9, row: 2, delay: '-2.3s' }, { column: 11, row: 3, delay: '-0.6s' }, { column: 12, row: 21, delay: '-5.6s' },
+  { column: 13, row: 6, delay: '-4.1s' }, { column: 14, row: 19, delay: '-3.3s' }, { column: 16, row: 2, delay: '-4.9s' },
+  { column: 17, row: 21, delay: '-5.9s' }, { column: 20, row: 2, delay: '-1.2s' }, { column: 21, row: 22, delay: '-1.7s' },
+  { column: 24, row: 2, delay: '-2.7s' }, { column: 25, row: 19, delay: '-3.6s' }, { column: 27, row: 4, delay: '-5s' },
+  { column: 29, row: 6, delay: '-1.9s' }, { column: 29, row: 20, delay: '-4.6s' }, { column: 31, row: 2, delay: '-0.4s' },
+  { column: 31, row: 17, delay: '-0.9s' }, { column: 33, row: 7, delay: '-3.4s' }, { column: 34, row: 16, delay: '-2.9s' },
+  { column: 35, row: 4, delay: '-5.2s' }, { column: 36, row: 14, delay: '-4.4s' }, { column: 37, row: 11, delay: '-0.8s' },
+  { column: 37, row: 21, delay: '-3.1s' }, { column: 38, row: 8, delay: '-0.2s' }, { column: 38, row: 18, delay: '-2.1s' },
 ]
 
 const authStore = useAuthStore()
