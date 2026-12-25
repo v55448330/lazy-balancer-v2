@@ -15,7 +15,7 @@
 
 English · [简体中文](README.md)
 
-<img src="docs/screenshots/dashboard.webp" alt="Lazy Balancer dashboard" width="920">
+<img src="docs/screenshots/shot-threat.webp" alt="Lazy Balancer security threat screen" width="920">
 
 </div>
 
@@ -34,10 +34,16 @@ The official image ships every component out of the box, with no external depend
 
 | | |
 |---|---|
-| <img src="docs/screenshots/dashboard.webp" alt="Dashboard" width="440"> | <img src="docs/screenshots/rules.webp" alt="Load balancing rules" width="440"> |
-| <img src="docs/screenshots/security-policies.webp" alt="Security policies" width="440"> | <img src="docs/screenshots/security-events.webp" alt="Security event log" width="440"> |
-| <img src="docs/screenshots/rule-sets.webp" alt="Rule sets" width="440"> | <img src="docs/screenshots/certificates.webp" alt="Free certificates" width="440"> |
-| <img src="docs/screenshots/cluster.webp" alt="Cluster management" width="440"> | <img src="docs/screenshots/tasks.webp" alt="Task monitor" width="440"> |
+| <img src="docs/screenshots/shot-dashboard.webp" alt="Dashboard" width="440"> | <img src="docs/screenshots/shot-overview.webp" alt="Security overview" width="440"> |
+| <img src="docs/screenshots/shot-policies.webp" alt="Security policies" width="440"> | <img src="docs/screenshots/shot-ruleset.webp" alt="Rule sets" width="440"> |
+| <img src="docs/screenshots/shot-customrule.png" alt="Custom rule editor" width="440"> | <img src="docs/screenshots/shot-events.webp" alt="Security event log" width="440"> |
+| <img src="docs/screenshots/shot-blockpages.webp" alt="Block page management and a live block" width="440"> | <img src="docs/screenshots/shot-rules.webp" alt="Load balancing rules" width="440"> |
+| <img src="docs/screenshots/shot-flow.webp" alt="Rule processing flow" width="440"> | <img src="docs/screenshots/shot-certs.webp" alt="Free certificates" width="440"> |
+| <img src="docs/screenshots/shot-cluster.webp" alt="Cluster management" width="440"> | <img src="docs/screenshots/shot-users.webp" alt="Users and authentication" width="440"> |
+| <img src="docs/screenshots/shot-auditlog.webp" alt="Audit log" width="440"> | <img src="docs/screenshots/shot-login.webp" alt="Login" width="440"> |
+| <img src="docs/screenshots/shot-geo.png" alt="Geo blocking configuration" width="440"> | <img src="docs/screenshots/shot-quickip.png" alt="Quick IP action from the event log" width="440"> |
+| <img src="docs/screenshots/shot-doc-iplist.webp" alt="IP address lists" width="440"> | <img src="docs/screenshots/shot-doc-ruleset.webp" alt="Rule library" width="440"> |
+| <img src="docs/screenshots/shot-doc-threat.webp" alt="Threat intelligence update" width="440"> | <img src="docs/screenshots/shot-doc-trustedproxy.webp" alt="Trusted proxies" width="440"> |
 
 For the screenshot manifest (page paths and redaction rules), see [docs/screenshots/README.md](docs/screenshots/README.md).
 

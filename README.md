@@ -15,7 +15,7 @@
 
 [English](README.en.md) · 简体中文
 
-<img src="docs/screenshots/dashboard.webp" alt="Lazy Balancer 仪表盘" width="920">
+<img src="docs/screenshots/shot-threat.webp" alt="Lazy Balancer 安全威胁大屏" width="920">
 
 </div>
 
@@ -34,10 +34,16 @@ Lazy Balancer V2 把**反向代理 / 负载均衡 / WAF / 证书 / 多节点同�
 
 | | |
 |---|---|
-| <img src="docs/screenshots/dashboard.webp" alt="仪表盘" width="440"> | <img src="docs/screenshots/rules.webp" alt="负载均衡规则" width="440"> |
-| <img src="docs/screenshots/security-policies.webp" alt="安全策略" width="440"> | <img src="docs/screenshots/security-events.webp" alt="安全事件日志" width="440"> |
-| <img src="docs/screenshots/rule-sets.webp" alt="规则集" width="440"> | <img src="docs/screenshots/certificates.webp" alt="免费证书" width="440"> |
-| <img src="docs/screenshots/cluster.webp" alt="集群管理" width="440"> | <img src="docs/screenshots/tasks.webp" alt="任务监控" width="440"> |
+| <img src="docs/screenshots/shot-dashboard.webp" alt="仪表盘" width="440"> | <img src="docs/screenshots/shot-overview.webp" alt="安全总览" width="440"> |
+| <img src="docs/screenshots/shot-policies.webp" alt="安全策略" width="440"> | <img src="docs/screenshots/shot-ruleset.webp" alt="规则集" width="440"> |
+| <img src="docs/screenshots/shot-customrule.png" alt="自定义规则编辑" width="440"> | <img src="docs/screenshots/shot-events.webp" alt="事件日志" width="440"> |
+| <img src="docs/screenshots/shot-blockpages.webp" alt="拦截页面管理与拦截效果" width="440"> | <img src="docs/screenshots/shot-rules.webp" alt="负载均衡规则" width="440"> |
+| <img src="docs/screenshots/shot-flow.webp" alt="规则处理流程" width="440"> | <img src="docs/screenshots/shot-certs.webp" alt="免费证书" width="440"> |
+| <img src="docs/screenshots/shot-cluster.webp" alt="集群管理" width="440"> | <img src="docs/screenshots/shot-users.webp" alt="用户认证" width="440"> |
+| <img src="docs/screenshots/shot-auditlog.webp" alt="操作日志" width="440"> | <img src="docs/screenshots/shot-login.webp" alt="登录页" width="440"> |
+| <img src="docs/screenshots/shot-geo.png" alt="地域拦截配置" width="440"> | <img src="docs/screenshots/shot-quickip.png" alt="事件日志 IP 快捷处置" width="440"> |
+| <img src="docs/screenshots/shot-doc-iplist.webp" alt="IP 地址列表" width="440"> | <img src="docs/screenshots/shot-doc-ruleset.webp" alt="规则库" width="440"> |
+| <img src="docs/screenshots/shot-doc-threat.webp" alt="威胁情报库更新" width="440"> | <img src="docs/screenshots/shot-doc-trustedproxy.webp" alt="受信代理" width="440"> |
 
 截图清单（页面路径与脱敏口径）见 [docs/screenshots/README.md](docs/screenshots/README.md)。
 
