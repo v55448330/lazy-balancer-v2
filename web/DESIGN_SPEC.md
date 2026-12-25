@@ -792,7 +792,7 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 |---|---|---|---|---|
 | S-01 | 自绘 chip / 徽标 / 状态点 | DS-TG-9…12 | A/C | 同 G-14 |
 | S-02 | 元素内嵌表格（弹框内 small 表） | DS-TB-1…14 + **DS-FL-4** | B | 沿用表格条款；弹框内表 height 只 240/360/480 |
-| S-03 | 双列卡片 + 页面级断点 | **DS-SH-6 / 27.26-11** | B | 栅格比 5.2:6.8、断点 1100/560 冻结（页面级组合，不抽通用件） |
+| S-03 | 双列卡片 + 页面级断点 | **DS-P-13 / DS-P-14**（DS-SH-6） | B | 设置双栏等宽、按列独立堆叠，≤1280 断点回落单列顺序（页面级组合，不抽通用件） |
 | S-04 | 代码编辑器 / 高亮 | DS-WD-9 | ✅ 既有 | 不改 |
 | S-05 | 富文本 / HTML 预览 iframe | §16 + 27.26-12 | B | 三口径（16:9 / 360 / 46vh）登记，不统一 |
 | S-06 | 图形化大屏 | DS-TS | A/C | 同 G-03 |
@@ -816,7 +816,7 @@ npm run check:row-align -- --base <实例> --user <u> --password <p>
 - **DS-SH-3** 激活态 = `--primary-bg` 底 + `--primary` 字；hover = `--surface-hover`；只允许 `:deep()` 覆写 EP，禁内联色值。（源 + dsColor）
 - **DS-SH-4** 选中态与折叠态必须对读屏可见：折叠入口带 `aria-expanded` + `aria-controls="app-sidebar-nav"`；折叠后用户块保留可见首字 + `aria-label`（退出登录唯一入口在用户下拉里）。（源）
 - **DS-SH-5** 窄屏 ≤768 默认折叠；展开走浮层（`position:fixed`）且层级 **1901 / 遮罩 1900**，恒 < 2000（EP 遮罩号段，§26-11）。守卫：`tests/layerStacking.spec.ts` + 本节 dsPatterns。（源）
-- **DS-SH-6** 基础设置采用全宽单列主轨道：基础配置与 Caddy 配置依次铺满内容宽，禁止恢复 5.2:6.8 的左侧窄列。版本与升级、授权、系统维护组成 `.settings-status-grid`，宽屏三等分、≤1280 单列；集群服务控制仍可 1:1 双列并保留 560 断点。页面按自身内容密度定义栅格，不抽通用栅格件。守卫：`tests/licenseSettings.spec.ts` + 1920×1080 实拍几何。
+- **DS-SH-6** 设置页布局以 DS-P-13 / DS-P-14 为准（2026-12-20 用户裁定）：基础设置域是等宽双栏外壳（`minmax(0, 1fr) minmax(0, 1fr)`），左列依次为基础设置、版本与升级，右列依次为 Caddy 全局设置、系统维护，两列各自独立纵向堆叠；禁止退回全宽单列，也禁止恢复 5.2:6.8 的左窄列。集群服务控制仍可 1:1 双列并保留 560 断点。页面按自身内容密度定义栅格，不抽通用栅格件。守卫：`tests/panelShellRevision.spec.ts` + `tests/settingsPages.spec.ts`。
 - **DS-SH-7** 语言切换唯一实现 `components/LanguageSwitcher.vue`，只出现在外壳与登录页两处；页脚/顶栏不得再放语言入口。（源）
 - **DS-SH-8** 全局提示条（配置漂移/应用失败/Caddy 停摆/同步失败）只经 main.css `.error-banner` / `.info-note-bar`；外壳不新增自绘提示样式。（源）
 
