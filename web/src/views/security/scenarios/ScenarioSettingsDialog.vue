@@ -117,6 +117,15 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.capacity')" />
       </el-form-item>
 
+      <!-- 地域模式：拦截所选（其他放行）/ 仅允许所选（其他拦截）。放在地区之前——它决定地区清单的含义。 -->
+      <el-form-item v-if="has('regions')" :label="t('app.security.scenarios.settings.label.geo_mode')">
+        <el-radio-group v-model="draft.geo_mode" :aria-label="t('app.security.scenarios.settings.label.geo_mode')">
+          <el-radio-button value="deny">{{ t('app.security.policies.geo.modeDeny') }}</el-radio-button>
+          <el-radio-button value="allow">{{ t('app.security.policies.geo.modeAllow') }}</el-radio-button>
+        </el-radio-group>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.geo_mode')" />
+      </el-form-item>
+
       <el-form-item v-if="has('regions')" :label="t('app.security.scenarios.settings.label.regions')">
         <el-select v-model="draft.regions" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.regions')" style="width: 100%" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.regions')" />
@@ -180,6 +189,7 @@ interface ScenarioSettingsDraft {
   max_active: number
   capacity: number
   regions: string[]
+  geo_mode: 'deny' | 'allow'
   admin_paths: string[]
   allowed_addresses: string[]
 }
@@ -218,6 +228,7 @@ const draft = reactive<ScenarioSettingsDraft>({
   max_active: 500,
   capacity: 5000,
   regions: [],
+  geo_mode: 'deny',
   admin_paths: [],
   allowed_addresses: [],
 })
@@ -271,6 +282,7 @@ watch(
     draft.max_active = asNumber(params.max_active, 500)
     draft.capacity = asNumber(params.capacity, 5000)
     draft.regions = asStringList(params.regions)
+    draft.geo_mode = params.geo_mode === 'allow' ? 'allow' : 'deny'
     draft.admin_paths = asStringList(params.admin_paths)
     draft.allowed_addresses = asStringList(params.allowed_addresses)
   },
@@ -307,7 +319,10 @@ const confirmSettings = (): void => {
     else if (key === 'max_requests') params.max_requests = draft.max_requests
     else if (key === 'max_active') params.max_active = draft.max_active
     else if (key === 'capacity') params.capacity = draft.capacity
-    else if (key === 'regions') params.regions = draft.regions.map((item) => item.trim()).filter((item) => item !== '')
+    else if (key === 'regions') {
+      params.regions = draft.regions.map((item) => item.trim()).filter((item) => item !== '')
+      params.geo_mode = draft.geo_mode
+    }
     else if (key === 'admin_paths') params.admin_paths = draft.admin_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
     else if (key === 'allowed_addresses') params.allowed_addresses = draft.allowed_addresses.map((item) => item.trim()).filter((item) => item !== '')
   }

@@ -269,6 +269,107 @@ export const addScenarioExcludedRuleIds = (current: readonly string[], additions
 /** 排除清单移除一个规则 ID；不存在时原样返回。 */
 export const removeScenarioExcludedRuleId = (current: readonly string[], id: string): string[] => current.filter((v) => v !== id)
 
+// ---- 站点适配表的筛选（DS-SN-12）----
+//
+// 筛选只影响显示，不改意图：按站点名或域名（不分大小写）、协议（all / http / tcp）、
+// 是否未参与（excludedKeys = intent.scope.excluded）。
+
+export interface ScenarioSiteFilterLike {
+  caddy_id: string
+  name: string
+  domain: string
+  protocol: string
+}
+
+export const filterScenarioSites = <T extends ScenarioSiteFilterLike>(
+  sites: readonly T[],
+  search: string,
+  protocol: string,
+  onlyExcluded: boolean,
+  excludedKeys: readonly string[],
+): T[] => {
+  const q = search.trim().toLowerCase()
+  const excluded = new Set(excludedKeys)
+  return sites.filter((site) => {
+    if (protocol !== 'all' && site.protocol !== protocol) return false
+    if (onlyExcluded && !excluded.has(site.caddy_id)) return false
+    if (q !== '' && !site.name.toLowerCase().includes(q) && !site.domain.toLowerCase().includes(q)) return false
+    return true
+  })
+}
+
+// ---- 站点级配置（DS-SN-13）----
+//
+// 继承全局、可覆盖开关：intent.sites[站点] = { scale?, enabled? }。enabled 只记与全局
+// 不同的项（不写 = 跟随全局）；选回「跟随全局」即删除该键。弹框里只出现开关，不出现参数。
+
+/** intent.sites[站点] 的条目形状（与后端 scenarioSiteParams 同形）。 */
+export interface ScenarioSiteIntent {
+  scale?: string
+  enabled?: Record<string, boolean>
+}
+
+export type ScenarioSiteOverrideChoice = 'follow' | 'on' | 'off'
+
+/** 该站点某个场景的覆盖状态；无记录 = 跟随全局。 */
+export const scenarioSiteOverrideState = (site: ScenarioSiteIntent, scenarioKey: string): ScenarioSiteOverrideChoice => {
+  const v = site.enabled?.[scenarioKey]
+  return v === undefined ? 'follow' : v ? 'on' : 'off'
+}
+
+/** 返回新的站点条目（不改入参）：设置某场景的覆盖；follow = 删除该键，无剩余覆盖时不留 enabled。 */
+export const setScenarioSiteOverride = (site: ScenarioSiteIntent, scenarioKey: string, choice: ScenarioSiteOverrideChoice): ScenarioSiteIntent => {
+  const enabled: Record<string, boolean> = { ...(site.enabled ?? {}) }
+  if (choice === 'follow') delete enabled[scenarioKey]
+  else enabled[scenarioKey] = choice === 'on'
+  const next: ScenarioSiteIntent = { ...site }
+  if (Object.keys(enabled).length === 0) delete next.enabled
+  else next.enabled = enabled
+  return next
+}
+
+/** 覆盖的场景键（按对象键序）。 */
+export const siteOverrideKeys = (site: ScenarioSiteIntent): string[] => Object.keys(site.enabled ?? {})
+
+/** 该站点是否有任何覆盖。 */
+export const siteHasOverride = (site: ScenarioSiteIntent): boolean => siteOverrideKeys(site).length > 0
+
+/** 目录里与站点级配置有关的三个事实（与后端目录同源）：有卡片的场景、是否支持 TCP。
+ * 自动封禁是全局配置（没有站点绑定），不进站点级弹框。 */
+export const SCENARIO_CATALOG_PROPS: readonly { key: string; has_card: boolean; supports_tcp: boolean }[] = [
+  { key: 'webAttack', has_card: true, supports_tcp: false },
+  { key: 'dataLeak', has_card: true, supports_tcp: false },
+  { key: 'sensitiveFiles', has_card: true, supports_tcp: false },
+  { key: 'hotlink', has_card: true, supports_tcp: false },
+  { key: 'csrf', has_card: true, supports_tcp: false },
+  { key: 'falsePositive', has_card: true, supports_tcp: false },
+  { key: 'cc', has_card: true, supports_tcp: false },
+  { key: 'pathRateLimit', has_card: true, supports_tcp: false },
+  { key: 'loginProtect', has_card: true, supports_tcp: false },
+  { key: 'errorRateLimit', has_card: true, supports_tcp: false },
+  { key: 'waitingRoom', has_card: true, supports_tcp: false },
+  { key: 'autoban', has_card: true, supports_tcp: true },
+  { key: 'threatIntel', has_card: true, supports_tcp: true },
+  { key: 'geo', has_card: true, supports_tcp: true },
+  { key: 'adminProtect', has_card: true, supports_tcp: false },
+]
+
+/** 弹框行：该站点支持的每个场景一行（TCP 站点不列内容防护类）；has_card=false 的场景不列。 */
+export interface ScenarioSiteConfigRow {
+  key: string
+  supported: boolean
+  choice: ScenarioSiteOverrideChoice
+}
+
+export const scenarioSiteConfigRows = (
+  catalog: readonly { key: string; has_card: boolean; supports_tcp: boolean }[],
+  site: { protocol: string },
+  siteIntent: ScenarioSiteIntent,
+): ScenarioSiteConfigRow[] =>
+  catalog
+    .filter((entry) => entry.has_card && (site.protocol !== 'tcp' || entry.supports_tcp))
+    .map((entry) => ({ key: entry.key, supported: true, choice: scenarioSiteOverrideState(siteIntent, entry.key) }))
+
 /** 零值意图（internal/models DefaultSecurityScenarioIntent 同形）：标准强度、
  * 拦截模式、全站范围，集合为空。首屏数据未返回时页面以它承载骨架。 */
 export const emptyScenarioIntent = (): SecurityScenarioIntent => ({

@@ -65,10 +65,22 @@
     <ScenarioSitesTable
       :sites="view?.sites ?? []"
       :excluded-keys="intent.scope?.excluded ?? []"
+      :site-intents="intent.sites"
       :can-write="canWrite"
       @scale="(site, scale) => setSiteScale(site.caddy_id, scale)"
       @scale-auto="(site) => clearSiteScale(site.caddy_id)"
       @scope="(site, on) => toggleSiteScope(site.caddy_id, on)"
+      @open-config="openSiteConfig"
+    />
+
+    <ScenarioSiteConfigDialog
+      v-model:visible="siteConfigVisible"
+      :site-name="siteConfigSite?.name ?? ''"
+      :site-protocol="siteConfigSite?.protocol ?? 'http'"
+      :site-intent="siteConfigIntent"
+      :global-enabled="intent.enabled"
+      :can-write="canWrite"
+      @save-config="applySiteConfig"
     />
 
     <ScenarioRulesDialog v-model:visible="rulesVisible" :scenario-key="rulesKey" :params="rulesParams" @save-rules="applyRules" />
@@ -94,6 +106,7 @@ import {
   type SecurityScenarioApplyResult,
   type SecurityScenarioCatalogEntry,
   type SecurityScenarioIntent,
+  type SecurityScenarioSite,
   type SecurityScenarioView,
 } from '@/api/securityScenarios'
 import {
@@ -107,12 +120,14 @@ import {
   strengthLevelLabel,
   scenarioRulesSummary,
   type ScenarioRuleParams,
+  type ScenarioSiteIntent,
 } from './scenarios/scenarioVocabulary.ts'
 import { isScenarioDirty, registerScenarioDiscard, setScenarioDirty } from '@/composables/useScenarioLeaveGuard'
 import ScenarioCard from './scenarios/ScenarioCard.vue'
 import ScenarioStrengthDialog from './scenarios/ScenarioStrengthDialog.vue'
 import ScenarioSettingsDialog from './scenarios/ScenarioSettingsDialog.vue'
 import ScenarioRulesDialog from './scenarios/ScenarioRulesDialog.vue'
+import ScenarioSiteConfigDialog from './scenarios/ScenarioSiteConfigDialog.vue'
 import ScenarioApplyDialog from './scenarios/ScenarioApplyDialog.vue'
 import { issueCrsIndexSession, useCrsRuleIndex } from '@/composables/useCrsRuleIndex.ts'
 import ScenarioSitesTable from './scenarios/ScenarioSitesTable.vue'
@@ -243,6 +258,29 @@ const applyRules = (params: ScenarioRuleParams): void => {
   if (rulesKey.value === '') return
   // 只合并规则选择两键，同场景的其它设置项保持原值。
   intent.value.params[rulesKey.value] = { ...(intent.value.params[rulesKey.value] ?? {}), ...params }
+}
+
+// 站点级配置（DS-SN-13）：继承全局、可覆盖开关。弹框保存只写本地意图的该站点条目
+// （保留同条目里的规模覆盖），进未应用提示条（DS-SN-3）。
+const siteConfigVisible = ref(false)
+const siteConfigSite = ref<SecurityScenarioSite | null>(null)
+const siteConfigIntent = computed<ScenarioSiteIntent>(() => (siteConfigSite.value === null ? {} : (intent.value.sites[siteConfigSite.value.caddy_id] ?? {})))
+const openSiteConfig = (site: SecurityScenarioSite): void => {
+  siteConfigSite.value = site
+  siteConfigVisible.value = true
+}
+const applySiteConfig = (siteIntent: ScenarioSiteIntent): void => {
+  if (siteConfigSite.value === null) return
+  const caddyId = siteConfigSite.value.caddy_id
+  const merged: ScenarioSiteIntent = { ...(intent.value.sites[caddyId] ?? {}), ...siteIntent }
+  // 规模覆盖仍取原条目（弹框不改它）；两样都没有时删掉条目，保持意图干净。
+  if (siteIntent.scale === undefined && intent.value.sites[caddyId]?.scale !== undefined) merged.scale = intent.value.sites[caddyId]?.scale
+  if (merged.scale === undefined && (merged.enabled === undefined || Object.keys(merged.enabled).length === 0)) {
+    delete intent.value.sites[caddyId]
+    return
+  }
+  if (merged.scale === undefined) delete merged.scale
+  intent.value.sites[caddyId] = merged
 }
 
 // 恢复标准是服务端动作（DS-SN-2）：调用恢复标准接口并重新读取页面数据。

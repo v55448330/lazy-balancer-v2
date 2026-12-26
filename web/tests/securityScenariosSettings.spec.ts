@@ -46,8 +46,12 @@ test('DS-SN-5 字段按目录 settings 渲染：14 个契约键逐一 v-if 守�
     assert.match(dialog, new RegExp(`v-if="has\\('${key}'\\)"`), `设置项 ${key} 必须按目录键 v-if 渲染`)
     assert.match(dialog, new RegExp(`:label="t\\('app\\.security\\.scenarios\\.settings\\.label\\.${key}'\\)"`), `设置项 ${key} 标签走词条`)
   }
-  // 判别自检：无条件渲染的字段（缺 has 守卫）必须被同一判据判红
-  const unguarded = dialog.replace(/v-if="has\('regions'\)" /, '')
+  // 地域设置项是两个字段同生：模式（拦截所选 / 仅允许所选）+ 地区，共用 has('regions') 守卫。
+  assert.match(dialog, /<el-form-item v-if="has\('regions'\)" :label="t\('app\.security\.scenarios\.settings\.label\.geo_mode'\)">/, '地域模式字段与地区同生')
+  assert.match(dialog, /<el-radio-button value="deny">\{\{ t\('app\.security\.policies\.geo\.modeDeny'\) \}\}/, '模式文案复用策略向导的地域词条（拦截所选区域）')
+  assert.match(dialog, /<el-radio-button value="allow">\{\{ t\('app\.security\.policies\.geo\.modeAllow'\) \}\}/, '模式文案复用策略向导的地域词条（仅允许所选区域）')
+  // 判别自检：无条件渲染的字段（两处 has 守卫都去掉）必须被同一判据判红
+  const unguarded = dialog.replace(/v-if="has\('regions'\)" /g, '')
   assert.doesNotMatch(unguarded, /v-if="has\('regions'\)"/)
 })
 
@@ -60,8 +64,8 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
   const dialog = code(DIALOG)
   assert.equal((dialog.match(/<el-form /g) ?? []).length, 1, '一个弹框一个 el-form')
   assert.match(dialog, /<el-form label-position="left" label-width="auto">/)
-  // 每个字段的说明 = FormNote 强制控件下方（DS-NS），14 键全带
-  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length)
+  // 每个字段的说明 = FormNote 强制控件下方（DS-NS），14 键全带；地域的模式字段多一条
+  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 1)
   // 判别自检：label-position=top 的合成表单必须被同一判据判红
   assert.doesNotMatch(dialog, /label-position="top"/)
 })

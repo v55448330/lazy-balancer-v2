@@ -8,6 +8,8 @@
 //   DS-TB-31 弹性列逐表登记                          → test 4（本表弹性列=站点；
 //                                                     其余固定宽 300/96/120）
 //   DS-TB-6 空态                                     → test 5（非空纯文本，禁裸 el-empty）
+//   DS-SN-12 筛选行 + 分页 + 多选批量                  → test 7/8/9（搜索 320、协议筛选、仅看未参与；
+//                                                     TablePager 每页 20；首列多选 + 批量操作）
 //
 // 运行：cd web && node --test tests/securityScenariosSites.spec.ts
 
@@ -18,19 +20,22 @@ import { code } from './_helpers.ts'
 import { i18n } from '../src/i18n/index.ts'
 import { SCENARIO_SCALE_KEYS, scenarioScaleLabel } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 import { stateTone } from '../src/utils/statusTone.ts'
+import { filterScenarioSites, type ScenarioSiteFilterLike } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 
 const TABLE = 'src/views/security/scenarios/ScenarioSitesTable.vue'
 const PAGE = 'src/views/security/SecurityScenarios.vue'
 
 test('DS-SN-7 四列结构与列宽登记', () => {
   const table = code(TABLE)
-  assert.match(table, /<el-table class="ds-table scenario-sites-table" :data="sites" stripe :empty-text="t\('app\.security\.scenarios\.sites\.empty'\)" :row-class-name="rowClass">/)
+  // 数据源 = 分页后的行（DS-SN-12）；多选列在首列，其后是参与防护
+  assert.match(table, /<el-table class="ds-table scenario-sites-table" :data="pagedSites" stripe :empty-text="t\('app\.security\.scenarios\.sites\.empty'\)" :row-class-name="rowClass" @selection-change="onSelectionChange">/)
+  assert.match(table, /<el-table-column type="selection" width="48" \/>/, '首列多选框（定宽）')
   for (const col of ['colSite', 'colScale', 'colProtected', 'colUnsupported']) {
     assert.match(table, new RegExp(`t\\('app\\.security\\.scenarios\\.sites\\.${col}'\\)`), `缺列头词条 ${col}`)
   }
   // 弹性列 = 站点（min-width 220）；参与防护/规模/受保护/不支持项固定宽（DS-TB-31 本表登记：
   // 96/300/96/120，合计 612；表头四字 84 ≤ 96）
-  assert.match(table, /<el-table-column :label="t\('app\.security\.scenarios\.sites\.colScope'\)" width="96">/, '参与防护是第一列')
+  assert.match(table, /<el-table-column :label="t\('app\.security\.scenarios\.sites\.colScope'\)" width="96">/, '参与防护列（多选列之后）')
   assert.match(table, /<el-table-column :label="t\('app\.security\.scenarios\.sites\.colSite'\)" min-width="220" show-overflow-tooltip>/)
   assert.match(table, /:label="t\('app\.security\.scenarios\.sites\.colScale'\)" width="300">/)
   // 数值列只挂 is-num（表头与内容一律左对齐，禁 align，DS-TB-2/3 现行口径）
@@ -103,4 +108,43 @@ test('规模档词表与来源色调（DS-SN-9 映射面，运行期）', () => 
   assert.equal(i18n.global.t('app.security.scenarios.sites.source.auto'), '自动估计')
   assert.equal(stateTone('manual'), 'primary', '手动指定 → primary（DS-TG-8 manual）')
   assert.equal(stateTone('auto'), 'info', '未登记的 auto 取 info（DS-TG-8 未列出取 info）')
+})
+
+test('DS-SN-12 筛选行：搜索 320、协议筛选、仅看未参与；筛选只影响显示', () => {
+  const table = code(TABLE)
+  assert.match(table, /class="filter-bar"/, '筛选行用 .filter-bar（DS-FT-1），组件不写 flex/gap')
+  assert.match(table, /<el-input v-model="search"[^>]*style="width: 320px"[^>]*clearable/, '搜索框定宽 320（DS-IN-2 中档）、可清空')
+  assert.match(table, /<el-radio-group v-model="protocolFilter"/, '协议筛选')
+  assert.match(table, /<el-checkbox v-model="onlyExcluded"/, '仅看未参与')
+  // 纯函数过滤：按名称/域名（不分大小写）、协议、是否未参与
+  const sites: ScenarioSiteFilterLike[] = [
+    { caddy_id: 'a', name: 'Shop', domain: 'shop.example.com', protocol: 'http' },
+    { caddy_id: 'b', name: 'Db', domain: 'db.internal', protocol: 'tcp' },
+    { caddy_id: 'c', name: 'Api', domain: 'api.example.com', protocol: 'http' },
+  ]
+  assert.deepEqual(filterScenarioSites(sites, '', 'all', false, []).map((x) => x.caddy_id), ['a', 'b', 'c'], '无条件 = 全部')
+  assert.deepEqual(filterScenarioSites(sites, 'shop', 'all', false, []).map((x) => x.caddy_id), ['a'], '按域名搜（不分大小写）')
+  assert.deepEqual(filterScenarioSites(sites, 'DB', 'all', false, []).map((x) => x.caddy_id), ['b'], '按名称搜（不分大小写）')
+  assert.deepEqual(filterScenarioSites(sites, '', 'tcp', false, []).map((x) => x.caddy_id), ['b'], '协议筛选')
+  assert.deepEqual(filterScenarioSites(sites, '', 'all', true, ['a', 'c']).map((x) => x.caddy_id), ['a', 'c'], '仅看未参与')
+  assert.deepEqual(filterScenarioSites(sites, 'nothing', 'all', false, []).length, 0, '无匹配 = 空（触发空态）')
+})
+
+test('DS-SN-12 分页：统一分页器，每页 20，筛选变化回第 1 页', () => {
+  const table = code(TABLE)
+  assert.match(table, /<TablePager[\s\S]*?v-model:current-page="currentPage"[\s\S]*?v-model:page-size="pageSize"/, '统一分页器')
+  assert.match(table, /const pageSize = ref\(20\)/, '默认每页 20')
+  assert.match(table, /useClampedPagination\(/, '分页夹紧（筛选后页码不越界）')
+  assert.match(table, /watch\(\[search, protocolFilter, onlyExcluded\], \(\) => \{\s*currentPage\.value = 1/, '筛选变化回第 1 页')
+})
+
+test('DS-SN-12 多选批量：选中后出现批量操作，只改本地意图的排除名单', () => {
+  const table = code(TABLE)
+  assert.match(table, /v-if="selectedSites\.length > 0" class="table-toolbar"|class="table-toolbar" v-if="selectedSites\.length > 0"/, '批量操作行仅在有选中时出现')
+  assert.match(table, /t\('app\.security\.scenarios\.sites\.bulkInclude'\)/, '批量「参与防护」')
+  assert.match(table, /t\('app\.security\.scenarios\.sites\.bulkExclude'\)/, '批量「移出防护」')
+  // 批量只 emit 每行的 scope 事件（复用既有单行路径），不自己写意图、不调写接口
+  const bulk = table.slice(table.indexOf('const bulkSetScope'), table.indexOf('</script>'))
+  assert.match(bulk, /emit\('scope', site, on\)/, '逐行复用 scope 事件')
+  assert.doesNotMatch(bulk, /applySecurityScenarios|resetSecurityScenario|await request/, '不调写接口')
 })

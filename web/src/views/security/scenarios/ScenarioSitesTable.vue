@@ -1,8 +1,24 @@
 <template>
-  <SectionCard :title="t('app.security.scenarios.sites.title')" :subtitle="t('app.security.scenarios.sites.subtitle')">
+  <SectionCard :title="t('app.security.scenarios.sites.title')" :subtitle="countSummary">
+    <!-- 筛选行（DS-SN-12 / DS-FT-1）：搜索、协议、仅看未参与；只影响显示，不改意图。 -->
+    <div class="filter-bar">
+      <el-input v-model="search" style="width: 320px" clearable :placeholder="t('app.security.scenarios.sites.searchPh')" :aria-label="t('app.security.scenarios.sites.searchPh')" />
+      <el-radio-group v-model="protocolFilter" :aria-label="t('app.security.scenarios.sites.protocolAll')">
+        <el-radio-button value="all">{{ t('app.security.scenarios.sites.protocolAll') }}</el-radio-button>
+        <el-radio-button value="http">{{ t('app.security.scenarios.sites.protocolHttp') }}</el-radio-button>
+        <el-radio-button value="tcp">{{ t('app.security.scenarios.sites.protocolTcp') }}</el-radio-button>
+      </el-radio-group>
+      <el-checkbox v-model="onlyExcluded" :aria-label="t('app.security.scenarios.sites.onlyExcluded')">{{ t('app.security.scenarios.sites.onlyExcluded') }}</el-checkbox>
+      <!-- 批量操作：有选中时出现；只对选中行生效，仍是未应用的本地变更（DS-SN-3）。 -->
+      <div v-if="selectedSites.length > 0" class="table-toolbar">
+        <el-button size="small" :disabled="!canWrite" @click="bulkSetScope(true)">{{ t('app.security.scenarios.sites.bulkInclude') }}</el-button>
+        <el-button size="small" :disabled="!canWrite" @click="bulkSetScope(false)">{{ t('app.security.scenarios.sites.bulkExclude') }}</el-button>
+      </div>
+    </div>
     <!-- 空态：非空 :empty-text 纯文本（DS-TB-6 认可的两形态之一）。
-         参与防护是第一列（DS-SN-7 列序）；被排除的站点整行弱化，规模与受保护照常显示事实。 -->
-    <el-table class="ds-table scenario-sites-table" :data="sites" stripe :empty-text="t('app.security.scenarios.sites.empty')" :row-class-name="rowClass">
+         首列多选（DS-SN-12），其后是参与防护（DS-SN-7 列序）；被排除的站点整行弱化，规模与受保护照常显示事实。 -->
+    <el-table class="ds-table scenario-sites-table" :data="pagedSites" stripe :empty-text="t('app.security.scenarios.sites.empty')" :row-class-name="rowClass" @selection-change="onSelectionChange">
+      <el-table-column type="selection" width="48" />
       <el-table-column :label="t('app.security.scenarios.sites.colScope')" width="96">
         <template #default="{ row }">
           <!-- 默认开 = 不在排除名单；关 = 排除名单加 caddy_id（未应用本地变更）。 -->
@@ -17,7 +33,13 @@
       <el-table-column :label="t('app.security.scenarios.sites.colSite')" min-width="220" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="site-name-cell">
-            <span class="site-name">{{ row.name }}</span>
+            <span class="site-name-line">
+              <span class="site-name">{{ row.name }}</span>
+              <!-- 有站点级覆盖时带标记，悬停列出覆盖的场景（DS-SN-13）。 -->
+              <el-tooltip v-if="siteHasOverride(siteIntentOf(row as SecurityScenarioSite))" :content="overrideSummary(row as SecurityScenarioSite)" placement="top" :show-after="200">
+                <StatusTag tone="warning" disable-transitions>{{ t('app.security.scenarios.sites.overrideBadge') }}</StatusTag>
+              </el-tooltip>
+            </span>
             <span class="site-domain">{{ row.domain }}</span>
           </div>
         </template>
@@ -59,7 +81,15 @@
           </el-tooltip>
         </template>
       </el-table-column>
+      <el-table-column :label="t('app.security.scenarios.sites.colActions')" width="96">
+        <template #default="{ row }">
+          <div class="row-actions">
+            <el-button size="small" link type="primary" :disabled="!canWrite" @click="emit('open-config', row as SecurityScenarioSite)">{{ t('app.security.scenarios.sites.configure') }}</el-button>
+          </div>
+        </template>
+      </el-table-column>
     </el-table>
+    <TablePager v-model:current-page="currentPage" v-model:page-size="pageSize" :total="filteredSites.length" />
   </SectionCard>
 </template>
 
@@ -67,17 +97,22 @@
 // 站点适配表（DS-SN-7）：列 = 站点 / 规模 / 受保护 / 不支持项。规模可就地改为
 // 手动指定（四档下拉，写 intent.sites），手动指定后可「恢复自动」；不支持项为空
 // 显示「—」，非空显示数量、悬停列出原因。TCP 站点不置灰场景卡，原因只落在本行。
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SectionCard from '@/components/common/SectionCard.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
+import TablePager from '@/components/common/TablePager.vue'
+import { useClampedPagination } from '@/composables/useClampedPagination'
 import { stateTone } from '@/utils/statusTone'
-import { SCENARIO_SCALE_KEYS, scenarioNameLabel, scenarioScaleLabel, scenarioWord } from './scenarioVocabulary.ts'
+import { SCENARIO_SCALE_KEYS, filterScenarioSites, scenarioNameLabel, scenarioScaleLabel, scenarioWord, siteHasOverride, siteOverrideKeys, type ScenarioSiteIntent } from './scenarioVocabulary.ts'
 import type { SecurityScenarioSite } from '@/api/securityScenarios'
 
 const props = defineProps<{
   sites: SecurityScenarioSite[]
   /** intent.scope.excluded（caddy_id 列表，DS-SN-7）。 */
   excludedKeys: string[]
+  /** intent.sites（站点级条目：规模覆盖 + 开关覆盖，DS-SN-13）。 */
+  siteIntents: Record<string, ScenarioSiteIntent>
   canWrite: boolean
 }>()
 
@@ -85,11 +120,44 @@ const emit = defineEmits<{
   scope: [site: SecurityScenarioSite, on: boolean]
   scale: [site: SecurityScenarioSite, scale: string]
   'scale-auto': [site: SecurityScenarioSite]
+  'open-config': [site: SecurityScenarioSite]
 }>()
 
 const { t } = useI18n()
 
 const sourceLabel = (source: string): string => scenarioWord(`app.security.scenarios.sites.source.${source}`, source)
+
+// 筛选 / 分页 / 多选（DS-SN-12）：全部是显示态，不写意图。
+const search = ref('')
+const protocolFilter = ref<'all' | 'http' | 'tcp'>('all')
+const onlyExcluded = ref(false)
+const filteredSites = computed(() => filterScenarioSites(props.sites, search.value, protocolFilter.value, onlyExcluded.value, props.excludedKeys))
+const currentPage = ref(1)
+const pageSize = ref(20)
+const { pagedItems: pagedSites } = useClampedPagination(filteredSites, currentPage, pageSize)
+// 筛选变化回第 1 页（否则停在一个可能已不存在的页码上）。
+watch([search, protocolFilter, onlyExcluded], () => {
+  currentPage.value = 1
+})
+const selectedSites = ref<SecurityScenarioSite[]>([])
+const onSelectionChange = (rows: SecurityScenarioSite[]): void => {
+  selectedSites.value = rows
+}
+// 批量只对选中行逐个复用单行的 scope 事件（页面写意图的同一条路径）。
+const bulkSetScope = (on: boolean): void => {
+  for (const site of selectedSites.value) emit('scope', site, on)
+}
+// 站点级覆盖（DS-SN-13）：读该站点的意图条目；悬停列出覆盖的场景与方向。
+const siteIntentOf = (site: SecurityScenarioSite): ScenarioSiteIntent => props.siteIntents[site.caddy_id] ?? {}
+const overrideSummary = (site: SecurityScenarioSite): string => {
+  const intent = siteIntentOf(site)
+  return siteOverrideKeys(intent)
+    .map((key) => `${scenarioNameLabel(key)}：${scenarioWord(`app.security.scenarios.sites.override.${intent.enabled?.[key] ? 'forceOn' : 'forceOff'}`, '')}`)
+    .join('；')
+}
+const countSummary = computed(() =>
+  t('app.security.scenarios.sites.countSummary', { total: props.sites.length, shown: filteredSites.value.length }),
+)
 
 const isIncluded = (site: SecurityScenarioSite): boolean => !props.excludedKeys.includes(site.caddy_id)
 
@@ -99,6 +167,7 @@ const rowClass = ({ row }: { row: unknown }): string =>
 
 <style scoped>
 .site-name-cell { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.site-name-line { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .site-name { font-size: var(--fs-body); color: var(--text-primary); }
 .site-domain { font-size: var(--fs-caption); color: var(--text-secondary); }
 .site-scale-cell { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
