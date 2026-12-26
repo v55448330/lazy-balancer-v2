@@ -26,7 +26,7 @@
 // 用于「设置页/弹框里非 el-form-item 的行」：label + 控件 + 单位/说明。
 //
 // 几何保证（组件承担，调用方不再写 align/height）：
-//   · 标签 112|144 右对齐；标签盒 32 高、文字 flex 居中 → 与首行控件中线恒等；
+//   · 标签 112|144 两档、文字左对齐；标签盒 32 高、文字 flex 居中 → 与首行控件中线恒等；
 //   · 首行 32px 高带 align-items:center → 20px 开关 / 24px 按钮 / 28px 紧凑控件 /
 //     32px 默认控件全部在带内居中（旧实现 label height:28 让开关偏上 4px）；
 //   · 多行控件（multiline 或内含 textarea）→ 标签顶对齐，文字中心落在首行 32 带；
@@ -41,7 +41,7 @@ import FormNote from '@/components/common/FormNote.vue'
 const props = withDefaults(
   defineProps<{
     label: string
-    /** 标签宽档：'112px'（短标签）| '144px'（长标签），与 el-form 同档。 */
+    /** 标签宽档：'112px'（短标签）| '144px'（长标签）。这两档只属于 FormRow；el-form 的标签列按内容自适应。 */
     labelWidth?: string
     /** 控件宽档：short=160 / mid=320 / full=满宽。决定说明位置。 */
     width?: 'short' | 'mid' | 'full'
