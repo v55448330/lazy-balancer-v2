@@ -44,7 +44,7 @@ const MAX_DY = Number(args.get('max-dy') || 0.5)
 const MAX_LINES = Number(args.get('max-lines') || 2)
 // 语言：zh（默认）或 en。英文标签/说明更长，是折行判据的主要目标场景。
 const LANG = args.get('lang') || 'zh'
-const PAGES = (args.get('pages') || 'rules,security-policies,security-rules,security-events,users,audit-log,settings-tasks,settings-apikeys')
+const PAGES = (args.get('pages') || 'rules,security-policies,security-rules,security-scenarios,security-events,users,audit-log,settings-tasks,settings-apikeys')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean)

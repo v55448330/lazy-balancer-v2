@@ -35,19 +35,21 @@
         width="140"
       >
         <template #default="{ row }">
+          <!-- 数值格：当前档列可编辑（微调写 overrides），其余四列只读展示该档基准值；
+               每格取值/可编辑性来自纯函数 strengthCellState（DS-SN-4）。 -->
           <el-input-number
-            v-if="isEditableRow(row as EditableRow) && (row as EditableRow).level === workLevel"
-            :model-value="effectiveValue(row as EditableRow)"
+            v-if="cellOf(row as EditableRow, level).editable"
+            :model-value="cellOf(row as EditableRow, level).value"
             :min="(row as EditableRow).min"
             :max="(row as EditableRow).max"
             :step="(row as EditableRow).step"
-            :value-on-clear="row.min"
+            :value-on-clear="(row as EditableRow).min"
             controls-position="right"
             size="small"
-            :aria-label="(row as EditableRow).label"
-            @update:model-value="setOverride(row as EditableRow, $event)"
+            :aria-label="`${(row as EditableRow).label} · ${strengthLevelLabel(level.level)}`"
+            @update:model-value="setOverride(row as EditableRow, level.level, $event)"
           />
-          <span v-else :class="{ 'strength-cell-current': (row as EditableRow).level === workLevel }">{{ cellText(row as EditableRow, level) }}</span>
+          <span v-else :class="{ 'strength-cell-current': level.level === workLevel }">{{ cellText(row as EditableRow, level) }}</span>
         </template>
       </el-table-column>
     </el-table>
@@ -69,11 +71,10 @@ import { ElMessageBox } from 'element-plus'
 import { Odometer } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import { STRENGTH_PARAM_ROWS, strengthCellText, strengthLevelLabel, type StrengthParamRow } from './scenarioVocabulary.ts'
+import { STRENGTH_PARAM_ROWS, strengthCellState, strengthCellText, strengthLevelLabel, type StrengthCellState, type StrengthParamRow } from './scenarioVocabulary.ts'
 import type { SecurityScenarioStrengthLevel } from '@/api/securityScenarios'
 
 interface EditableRow extends StrengthParamRow {
-  level: string
   label: string
 }
 
@@ -104,7 +105,7 @@ watch(
 )
 
 const rows = computed<EditableRow[]>(() =>
-  STRENGTH_PARAM_ROWS.map((row) => ({ ...row, level: workLevel.value, label: t(row.labelKey) })),
+  STRENGTH_PARAM_ROWS.map((row) => ({ ...row, label: t(row.labelKey) })),
 )
 
 const hasOverrides = computed(() => Object.keys(workOverrides.value).length > 0)
@@ -118,21 +119,16 @@ const dialogTitle = computed(() =>
 /** 行数据里当前基准档的参数原值（对照表其它列的展示口径）。 */
 const levelByKey = (level: string): Partial<SecurityScenarioStrengthLevel> => props.levels.find((entry) => entry.level === level) ?? {}
 
-const isEditableRow = (row: EditableRow): boolean => row.overrideKey !== null
-
 const cellText = (row: EditableRow, level: SecurityScenarioStrengthLevel): string => strengthCellText(row, level)
 
-/** 微调生效值：覆盖键存在取覆盖值，否则取当前档原值。 */
-const effectiveValue = (row: EditableRow): number => {
-  const override = row.overrideKey === null ? undefined : workOverrides.value[row.overrideKey]
-  if (typeof override === 'number') return override
-  const base = row.overrideKey === null ? undefined : (levelByKey(workLevel.value) as Record<string, unknown>)[row.overrideKey]
-  return typeof base === 'number' ? base : 0
-}
+/** 数值格状态：每列绑定该档自己的取值；微调只在当前档列生效。 */
+const cellOf = (row: EditableRow, columnLevel: Partial<SecurityScenarioStrengthLevel>): StrengthCellState =>
+  strengthCellState(row, columnLevel, workLevel.value, workOverrides.value)
 
-const setOverride = (row: EditableRow, value: number | undefined): void => {
-  if (row.overrideKey === null || typeof value !== 'number' || !Number.isFinite(value)) return
-  const base = (levelByKey(workLevel.value) as Record<string, unknown>)[row.overrideKey]
+const setOverride = (row: EditableRow, columnLevel: string, value: number | undefined): void => {
+  if (row.overrideKey === null || columnLevel !== workLevel.value) return
+  if (typeof value !== 'number' || !Number.isFinite(value)) return
+  const base = (levelByKey(columnLevel) as Record<string, unknown>)[row.overrideKey]
   if (typeof base === 'number' && base === value) delete workOverrides.value[row.overrideKey]
   else workOverrides.value[row.overrideKey] = value
 }

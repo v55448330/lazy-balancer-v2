@@ -21,10 +21,12 @@ import {
   STRENGTH_PARAM_ROWS,
   autobanProfileLabel,
   requestGroupsLabel,
+  strengthCellState,
   strengthCellText,
   strengthLevelLabel,
   type StrengthParamRow,
 } from '../src/views/security/scenarios/scenarioVocabulary.ts'
+import type { SecurityScenarioStrengthLevel } from '../src/api/securityScenarios.ts'
 
 const DIALOG = 'src/views/security/scenarios/ScenarioStrengthDialog.vue'
 
@@ -78,19 +80,54 @@ test('DS-SN-4 参数对照表：行 = 参数，列 = 五档，当前档整列高
   assert.match(dialog, /\.strength-param-table :deep\(\.is-current-level\) \{ background: var\(--primary-bg\); \}/)
 })
 
-test('DS-SN-4 数值参数仅当前档列出微调控件；不可数值参数不出控件', () => {
+test('DS-SN-4 数值格绑定：每列取该档自己的值，微调只在当前档列', () => {
   const dialog = code(DIALOG)
-  assert.match(dialog, /v-if="isEditableRow\(row as EditableRow\) && \(row as EditableRow\)\.level === workLevel"/)
-  assert.match(dialog, /<el-input-number[\s\S]*?@update:model-value="setOverride\(row as EditableRow, \$event\)"/)
+  // 组件只消费纯函数 strengthCellState（cellOf），不再自算绑定值
+  assert.match(dialog, /v-if="cellOf\(row as EditableRow, level\)\.editable"/)
+  assert.match(dialog, /:model-value="cellOf\(row as EditableRow, level\)\.value"/)
+  assert.match(dialog, /@update:model-value="setOverride\(row as EditableRow, level\.level, \$event\)"/)
   assert.match(dialog, /<span v-else[\s\S]*?\{\{ cellText\(row as EditableRow, level\) \}\}/)
-  // 微调写 overrides：等于档位原值时撤销覆盖，否则记录覆盖
+  // 微调写 overrides：仅当前档列可写入；等于档位原值时撤销覆盖
   const overrideBody = dialog.slice(dialog.indexOf('const setOverride'), dialog.indexOf('const cellClass'))
+  assert.match(overrideBody, /columnLevel !== workLevel\.value/) 
   assert.match(overrideBody, /workOverrides\.value\[row\.overrideKey\] = value/)
   assert.match(overrideBody, /delete workOverrides\.value\[row\.overrideKey\]/)
-  // 生效值：覆盖优先，其次当前档原值
-  const effectiveBody = dialog.slice(dialog.indexOf('const effectiveValue'), dialog.indexOf('const setOverride'))
-  assert.match(effectiveBody, /workOverrides\.value\[row\.overrideKey\]/)
-  assert.match(effectiveBody, /levelByKey\(workLevel\.value\)/)
+  // 行数据不得再携带「当前档」标记（历史缺陷：五列全命中当前档分支）
+  assert.doesNotMatch(dialog, /level: workLevel\.value/)
+})
+
+test('strengthCellState 逐格取值（五档 × 四个可数值参数，行为钉）', () => {
+  const levels: Partial<SecurityScenarioStrengthLevel>[] = [
+    { level: 'relaxed', waf_anomaly_threshold: 15, cc_multiplier: 2, login_failures: 20, waiting_room_multiplier: 2 },
+    { level: 'lenient', waf_anomaly_threshold: 10, cc_multiplier: 1.5, login_failures: 15, waiting_room_multiplier: 1.5 },
+    { level: 'standard', waf_anomaly_threshold: 5, cc_multiplier: 1, login_failures: 10, waiting_room_multiplier: 1 },
+    { level: 'strict', waf_anomaly_threshold: 3, cc_multiplier: 0.75, login_failures: 8, waiting_room_multiplier: 0.75 },
+    { level: 'tightest', waf_anomaly_threshold: 1, cc_multiplier: 0.5, login_failures: 5, waiting_room_multiplier: 0.5 },
+  ]
+  const numericRows = STRENGTH_PARAM_ROWS.filter((entry) => entry.overrideKey !== null)
+  assert.equal(numericRows.length, 4)
+  // 无微调：每格 = 该档基准值；只有当前档列可编辑
+  for (const row of numericRows) {
+    const key = row.overrideKey as keyof SecurityScenarioStrengthLevel
+    for (const columnLevel of levels) {
+      const cell = strengthCellState(row, columnLevel, 'standard', {})
+      assert.equal(cell.value, columnLevel[key], `${columnLevel.level}/${row.overrideKey} 应显示 ${String(columnLevel[key])}`)
+      assert.equal(cell.editable, columnLevel.level === 'standard')
+      assert.equal(cell.overridden, false)
+    }
+  }
+  // 当前档有微调：只有当前档列显示微调值；其余列仍是各自基准值
+  const wafRow = numericRows.find((entry) => entry.overrideKey === 'waf_anomaly_threshold') as StrengthParamRow
+  const overrides = { waf_anomaly_threshold: 7 }
+  assert.deepEqual(strengthCellState(wafRow, levels[2]!, 'standard', overrides), { value: 7, editable: true, overridden: true })
+  assert.equal(strengthCellState(wafRow, levels[3]!, 'standard', overrides).value, 3)
+  assert.equal(strengthCellState(wafRow, levels[3]!, 'standard', overrides).editable, false)
+  assert.equal(strengthCellState(wafRow, levels[0]!, 'standard', overrides).value, 15)
+  // 非当前档有微调也不显示（微调只属于工作档）
+  assert.equal(strengthCellState(wafRow, levels[0]!, 'strict', overrides).value, 15)
+  // 不可数值行永不编辑
+  const groupsRow = STRENGTH_PARAM_ROWS.find((entry) => entry.overrideKey === null) as StrengthParamRow
+  assert.equal(strengthCellState(groupsRow, levels[2]!, 'standard', overrides).editable, false)
 })
 
 test('DS-SN-4 已有微调时切档先经确认：确认 = 丢弃微调并切档', () => {

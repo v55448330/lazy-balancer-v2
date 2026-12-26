@@ -116,6 +116,31 @@ export const STRENGTH_PARAM_ROWS: readonly StrengthParamRow[] = [
   { param: 'waitingRoom', overrideKey: 'waiting_room_multiplier', labelKey: `${NS}.strength.param.waiting_room_multiplier`, min: 0.1, max: 10, step: 0.05 },
 ]
 
+/** 对照表数值格状态：value=该格应显示的取值（该档基准值；仅当前档且有微调时
+ * 为微调值）、editable=仅当前档列的可数值参数可编辑、overridden=当前档微调生效。
+ * 纯函数：组件只消费它，绑定错档在 node --test 行为用例里逐格暴露。 */
+export interface StrengthCellState {
+  value: number
+  editable: boolean
+  overridden: boolean
+}
+
+export const strengthCellState = (
+  row: StrengthParamRow,
+  columnLevel: Partial<SecurityScenarioStrengthLevel>,
+  workLevel: string,
+  overrides: Record<string, number>,
+): StrengthCellState => {
+  const base = row.overrideKey === null ? undefined : (columnLevel as Record<string, unknown>)[row.overrideKey]
+  const isCurrentColumn = columnLevel.level === workLevel && row.overrideKey !== null
+  const override = isCurrentColumn ? overrides[row.overrideKey ?? ''] : undefined
+  return {
+    value: typeof override === 'number' ? override : (typeof base === 'number' ? base : 0),
+    editable: isCurrentColumn,
+    overridden: typeof override === 'number',
+  }
+}
+
 /** 对照表单元格文本：数值参数显示数值（倍率带 × 前缀），枚举参数显示档名；
  * 未知档键回落显示键本身（DS-SN-9）。 */
 export const strengthCellText = (row: StrengthParamRow, level: Partial<SecurityScenarioStrengthLevel>): string => {

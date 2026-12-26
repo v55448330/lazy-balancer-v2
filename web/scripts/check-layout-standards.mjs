@@ -998,6 +998,8 @@ const main = async () => {
   const DESC_RECIPES = [
     { id: '规则向导（编辑）', page: 'rules', open: [['编辑', 'Edit']], steps: true },
     { id: '策略向导（编辑）', page: 'security-policies', open: [['编辑', 'Edit']], steps: true },
+    { id: '场景强度', page: 'security-scenarios', open: [['调整', 'Adjust']] },
+    { id: '场景设置', page: 'security-scenarios', open: [['设置', 'Settings']] },
     { id: '自定义规则', page: 'security-rules', tab: ['自定义规则', 'Custom Rules', 'Custom rules'], open: [['新建规则', 'New rule']] },
     { id: 'IP 名单', page: 'security-rules', tab: ['IP 名单', 'IP Lists', 'IP lists'], open: [['新建 IP 名单', 'New list', '新建', 'New']] },
     { id: '拦截页编辑', page: 'security-block-pages', open: [['新建', 'New']] },
@@ -1462,7 +1464,7 @@ const main = async () => {
 
   // ── TB-21：全页面表格操作列不裁 / 无横向滚动 ─────────────────────────
   await run('TB 全页面表格操作列/横向滚动', async () => {
-    const pages = ['rules', 'security-events', 'security-policies', 'security-rules', 'users', 'settings-tasks', 'audit-log']
+    const pages = ['rules', 'security-events', 'security-policies', 'security-rules', 'security-scenarios', 'users', 'settings-tasks', 'audit-log']
     const out = []
     for (const pageId of pages) {
       await nav(pageId)
