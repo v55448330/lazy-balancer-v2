@@ -1,4 +1,4 @@
-// 状态 → 语义色调的唯一入口（设计规范 §27 DS-TG-3 / 附录 C）。
+// 状态 → 语义色调的唯一入口（设计规范 DS-TG-3；口径表见 DS-TG-8 附表）。
 //
 // 约束（守卫 tests/dsTag.spec.ts 逐条钉住）：
 //   · 全站标签只经 components/common/StatusTag.vue 渲染，tone 只接受 5 值：
@@ -6,7 +6,7 @@
 //   · 模板里的 `:tone` 动态实参必须是**本模块导出的函数调用**，禁止页面内
 //     三元表达式与裸色调字面量（2026-11-26 前有 90 处 / 80 种写法，同一「停用」
 //     在不同页面呈灰/橙/红三种颜色）；
-//   · 同一枚举值只映射一个 tone（附录 C 的规范表见 STATE_TONES）。
+//   · 同一枚举值只映射一个 tone（规范口径表见 STATE_TONES，与 DS-TG-8 附表一致）。
 //
 // 域内已有单源（审计动作词 / 证书任务 / 规则健康 / 库状态 / 投递状态）继续在各自
 // utils 内维护映射表，本模块只做转出——标签消费面统一从这里 import，页面不再
@@ -28,7 +28,7 @@ export type Tone = 'primary' | 'success' | 'warning' | 'danger' | 'info'
 
 export { eventActionTone }
 
-/** 附录 C 规范表：状态族 → tone（同一枚举值只能命中一个 tone）。 */
+/** 规范口径表（DS-TG-8 附表）：状态族 → tone（同一枚举值只能命中一个 tone）。 */
 const STATE_TONES: Record<string, Tone> = {
   // 正常/生效
   enabled: 'success',

@@ -340,7 +340,7 @@ body {
 }
 
 /* 卡片基线（设计规范 §27 / DS-C-2、C-3）：直角 + 1px --border + always 阴影 +
- * 20px 正文留白。无卡头的 <el-card class="ds-card"> 与 SectionCard 共用这一段；
+ * 32px 正文留白（--card-pad）。无卡头的 <el-card class="ds-card"> 与 SectionCard 共用这一段；
  * 卡头/标题/图标/操作区的内部形态只在 components/common/SectionCard.vue（单源）。 */
 .ds-card {
   border-radius: 0;

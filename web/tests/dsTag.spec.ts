@@ -126,7 +126,7 @@ test('DS-TG-4：effect 只 plain（light 白名单，dark 废止）', () => {
 })
 
 test('DS-TG-8：同一状态跨页同色（规范表机械抽样）', () => {
-  // 附录 C：状态族 → tone 的唯一口径（跨页由同一函数产出，此处钉抽样矩阵）
+  // DS-TG-8 附表：状态族 → tone 的唯一口径（跨页由同一函数产出，此处钉抽样矩阵）
   assert.equal(stateTone('enabled'), 'success')
   assert.equal(stateTone('running'), 'success')
   assert.equal(stateTone('disabled'), 'info')

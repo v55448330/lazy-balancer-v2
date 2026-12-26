@@ -53,7 +53,7 @@ test('DS-FT-1 / DS-LG-1/2：工具栏与日志容器样式只在 main.css 声明
     assert.match(css, new RegExp(`^\\s*\\.${cls}\\s*\\{`, 'm'), `main.css 缺 .${cls} 契约`)
   }
   // 主源值（DS-FT/DS-LG 表格）
-  // DS-FT-12（2026-11-26 收口）：日期区间 280、下拉 140、文本 160（可压缩 96）——单行预算。
+  // DS-FT-9 的槽宽令牌（2026-11-26 收口）：日期区间 280、下拉 140、文本 160（可压缩 96）；单行预算见 DS-TB-24。
   assert.match(css, /^\s*--filter-w:\s*160px;/m)
   assert.match(css, /^\s*--filter-date-w:\s*260px;/m)
   assert.match(css, /^\s*--filter-datetime-w:\s*280px;/m)

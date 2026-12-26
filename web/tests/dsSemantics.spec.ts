@@ -1,7 +1,7 @@
 // 语义色与图表基线的行为覆盖（设计规范 §27 DS-TG-3 / DS-CH；B4/B5 批）。
 //
 // 机械断言只证明「调用点收敛」，本 spec 证明**单源函数本身**的行为：
-//   · statusTone：每个导出函数的返回必须是 5 值之一且按附录 C 口径；
+//   · statusTone：每个导出函数的返回必须是 5 值之一且按 DS-TG-8 附表口径；
 //   · chartBase：三档基线（轴/饼/横向）与图例滚动、tooltip 单源；
 //   · feedback：三类默认参数（offset 20 / duration 3000 / grouping）；
 //   · threatTokens：Canvas 侧 alpha 派生。
@@ -23,7 +23,7 @@ const assertTone = (value: string): void => {
   assert.ok(TONES[value], `tone 必须为 5 语义值：${value}`)
 }
 
-test('statusTone：状态族与布尔/协议/角色映射按附录 C', () => {
+test('statusTone：状态族与布尔/协议/角色映射按 DS-TG-8 附表口径', () => {
   for (const s of ['enabled', 'running', 'online', 'success', 'disabled', 'unknown', 'failed', 'expired', 'degraded', 'dry-run', 'constructor', '']) assertTone(tone.stateTone(s))
   assert.equal(tone.stateTone('enabled'), 'success')
   assertTone(tone.boolTone(true))
