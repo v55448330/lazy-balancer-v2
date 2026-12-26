@@ -704,8 +704,11 @@ type ClusterSnapshot struct {
 	// AutobanRecidivism 累犯表（自动封禁渐进升级持久记账）：随 security 节
 	// 同步（主只写，从端整表替换）。缺席=旧主端未携带，从端保留本地；
 	// 携带空数组 [] = 显式清空；携带即全量替换（与威胁源/爬虫源同口径）。
-	AutobanRecidivism json.RawMessage   `json:"autoban_recidivism,omitempty"`
-	SectionHashes     map[string]string `json:"section_hashes,omitempty"`
+	AutobanRecidivism json.RawMessage `json:"autoban_recidivism,omitempty"`
+	// SecurityScenarioState 场景防护意图单行表（批次 B）：随 security 节同步。
+	// 缺席=旧主端未携带，从端保留本地；携带即整表替换（与累犯表同口径）。
+	SecurityScenarioState json.RawMessage   `json:"security_scenario_state,omitempty"`
+	SectionHashes         map[string]string `json:"section_hashes,omitempty"`
 	// MasterSyncSwitches 为主节点三类同步开关（users/rules/security，2026-09-19
 	// 三分类归一；修正「五类」陈旧注释），随快照下发；从节点跳过判定
 	// 以此为准（从节点本地开关列不参与，避免永远默认全开导致开关失效）。

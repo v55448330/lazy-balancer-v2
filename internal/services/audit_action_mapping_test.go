@@ -667,7 +667,10 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// +1 Explicit（2026-12-21）：主节点替从节点提交升级 POST /cluster/nodes/:id/app-upgrade
 		//（下发签名清单，handler 显式留痕节点/目标版本/操作人）；+1 Skip：替从节点检查升级
 		// POST /cluster/nodes/:id/app-upgrade/check（只读官网目录与节点上报状态，不签发令牌）。
-		wantExplicit = 139
+		// +2 Explicit −1：场景防护应用/恢复（PUT /security/scenarios/apply、
+		// POST /security/scenarios/:key/reset，handler 显式留痕）入表；默认策略
+		// 逐项创建 apply-defaults 随该接口下线删除（场景防护取代）。
+		wantExplicit = 141
 		wantGeneric  = 8
 		wantSkip     = 25
 	)

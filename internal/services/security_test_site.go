@@ -80,6 +80,8 @@ type CustomRuleConditionResult struct {
 	Index  int    `json:"index"`
 	Target string `json:"target"`
 	Hit    bool   `json:"hit"`
+	// Negated 条件带「不匹配」开关：界面摘要据此标示取反（缺省 false 不序列化）。
+	Negated bool `json:"negated,omitempty"`
 }
 
 // SiteTestRuleHit 一条命中规则。
@@ -595,7 +597,7 @@ func siteTestCustomRules(p *models.SecurityPolicy, req CustomRuleSampleRequest, 
 			// 结果里不解释它为什么没中断
 			readsBody = readsBody || cond.Target == "body"
 			hit := siteTestConditionHit(cond, req, body, clientIP, bodyPhase)
-			conds = append(conds, CustomRuleConditionResult{Index: i, Target: cond.Target, Hit: hit})
+			conds = append(conds, CustomRuleConditionResult{Index: i, Target: cond.Target, Hit: hit, Negated: cond.Negate})
 			if !hit {
 				allHit = false
 			}
@@ -660,18 +662,19 @@ func anyHit(conds []CustomRuleConditionResult) bool {
 }
 
 // siteTestConditionHit 一条自定义规则条件对示例请求是否命中（与引擎同一语义：
-// contains / starts_with / equals 区分大小写；regex 为正则；集合类条件为属于 / 不属于）。
-// bodyPhase 表示该条件是否在第 2 阶段求值（此时 ARGS 同时含查询参数与请求体参数的值）。
+// contains / starts_with / equals 区分大小写；regex 为正则；集合类条件为属于 / 不属于；
+// negate=true = 判定取非，与「不属于」叠加即双重否定）。bodyPhase 表示该条件是否在
+// 第 2 阶段求值（此时 ARGS 同时含查询参数与请求体参数的值）。
 func siteTestConditionHit(cond models.CustomRuleCondition, req CustomRuleSampleRequest, body siteTestBody, clientIP string, bodyPhase bool) bool {
 	switch cond.Target {
 	case "method":
-		return setMember(strings.Split(cond.Pattern, ","), strings.ToUpper(strings.TrimSpace(req.Method))) == (cond.Operator == "in")
+		return setMember(strings.Split(cond.Pattern, ","), strings.ToUpper(strings.TrimSpace(req.Method))) == ((cond.Operator == "in") != cond.Negate)
 	case "client_ip":
 		entries := append([]string{}, cond.ResolvedIPEntries...)
 		entries = append(entries, splitSiteTestIPs(cond.Pattern)...)
-		return ipInEntryRanges(clientIP, entries) == (cond.Operator == "in")
+		return ipInEntryRanges(clientIP, entries) == ((cond.Operator == "in") != cond.Negate)
 	}
-	return siteTestTextHit(cond.Operator, cond.Pattern, siteTestTextValues(cond.Target, cond.HeaderName, req, body, bodyPhase))
+	return siteTestTextHit(cond.Operator, cond.Pattern, siteTestTextValues(cond.Target, cond.HeaderName, req, body, bodyPhase), cond.Negate)
 }
 
 func setMember(items []string, want string) bool {
@@ -687,11 +690,13 @@ func splitSiteTestIPs(pattern string) []string {
 	return strings.FieldsFunc(pattern, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == ' ' })
 }
 
-// siteTestTextHit 文本运算符对取值集合是否命中（任一取值命中即命中；与引擎同一语义：
-// 先对模式执行 strings.TrimSpace 与引擎 RuleParser.ParseOperator 对齐，contains /
-// starts_with / equals 区分大小写，regex 走 siteTestCompileRegex 与引擎 @rx 同口径，
-// 非法正则 = 不命中）。正则只编译一次——请求体的取值可能有上千个。
-func siteTestTextHit(operator, pattern string, values []string) bool {
+// siteTestTextHit 文本运算符对取值集合是否命中（任一取值命中即命中；negated=true =
+// 引擎按值翻转算子结果（coraza rule.go executeOperator）：任一取值不匹配即命中、全部
+// 取值命中才不命中；与引擎同一语义：先对模式执行 strings.TrimSpace 与引擎
+// RuleParser.ParseOperator 对齐，contains / starts_with / equals 区分大小写，regex 走
+// siteTestCompileRegex 与引擎 @rx 同口径，非法正则 = 不命中）。正则只编译一次——
+// 请求体的取值可能有上千个。
+func siteTestTextHit(operator, pattern string, values []string, negated bool) bool {
 	// 引擎 RuleParser.ParseOperator（coraza v3.8.2 internal/seclang/rule_parser.go）只去操作数
 	// 开头的空白；contains / regex / equals / starts_with（@contains/@rx/@streq/@beginsWith，
 	// keepsTrailingBlank 名单）连结尾空白也保留为模式的一部分。
@@ -699,28 +704,24 @@ func siteTestTextHit(operator, pattern string, values []string) bool {
 	var matchRegex func(string) bool
 	if operator == "regex" {
 		var ok bool
-		if matchRegex, ok = siteTestCompileRegex(pattern); !ok {
+		if matchRegex, ok = siteTestCompileRegex(pattern, negated); !ok {
 			return false
 		}
 	}
 	for _, v := range values {
+		var hit bool
 		switch operator {
 		case "contains":
-			if strings.Contains(v, pattern) {
-				return true
-			}
+			hit = strings.Contains(v, pattern)
 		case "starts_with":
-			if strings.HasPrefix(v, pattern) {
-				return true
-			}
+			hit = strings.HasPrefix(v, pattern)
 		case "equals":
-			if v == pattern {
-				return true
-			}
+			hit = v == pattern
 		case "regex":
-			if matchRegex(v) {
-				return true
-			}
+			hit = matchRegex(v)
+		}
+		if hit != negated {
+			return true
 		}
 	}
 	return false
@@ -729,20 +730,26 @@ func siteTestTextHit(operator, pattern string, values []string) bool {
 // siteTestCompileRegex 按引擎 @rx（coraza newStaticRX）的同一逻辑编译自定义规则正则：
 // 先做两处 PCRE 口径的模式预变换（\s/\S 含垂直制表符、(?i) 仅 ASCII 折叠，见
 // siteTestPCRESpaceClasses / siteTestASCIIFold），再默认前置 (?sm)（多行锚定 + 点匹配
-// 换行）；含字节转义（\xNN / \x{NN} / 八进制，且转义出 ≥0x80 的字节或解码后不是合法
-// UTF-8）时走引擎同款二进制正则分支（rsc.io/binaryregexp）——v3.8.2 起旗标前缀在分支
-// 判定之前，二进制分支同样带 (?sm)，按原始字节匹配。非法正则返回 ok=false。
-func siteTestCompileRegex(pattern string) (func(string) bool, bool) {
+// 换行）；negated=true 与引擎 !@rx 同口径——解析期先给模式加 (?-m)（整值锚定，
+// rule_parser.go），rx 再统一前置 (?sm)，最终形态 (?sm)(?-m)；含字节转义（\xNN /
+// \x{NN} / 八进制，且转义出 ≥0x80 的字节或解码后不是合法 UTF-8）时走引擎同款二进制
+// 正则分支（rsc.io/binaryregexp）——v3.8.2 起旗标前缀在分支判定之前，二进制分支同样带
+// 旗标前缀，按原始字节匹配。非法正则返回 ok=false。
+func siteTestCompileRegex(pattern string, negated bool) (func(string) bool, bool) {
+	prefix := "(?sm)"
+	if negated {
+		prefix = "(?sm)(?-m)"
+	}
 	pattern = siteTestPCRESpaceClasses(pattern)
 	pattern = siteTestASCIIFold(pattern)
-	if siteTestRegexMatchesArbitraryBytes("(?sm)" + pattern) {
-		re, err := binaryregexp.Compile("(?sm)" + pattern)
+	if siteTestRegexMatchesArbitraryBytes(prefix + pattern) {
+		re, err := binaryregexp.Compile(prefix + pattern)
 		if err != nil {
 			return nil, false
 		}
 		return re.MatchString, true
 	}
-	re, err := regexp.Compile("(?sm)" + pattern)
+	re, err := regexp.Compile(prefix + pattern)
 	if err != nil {
 		return nil, false
 	}

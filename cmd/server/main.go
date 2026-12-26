@@ -405,6 +405,10 @@ func run() (err error) {
 	// Run 落 success（威胁库永不更新且缺陷不可见）。与 auto-backup executor
 	// 同型：任务体依赖的运行期钩子一律前置。
 	services.SetThreatReloader(services.TrackBackgroundReload(services.BackgroundApplyThreat, caddyReloader))
+	// 场景防护应用/恢复（计划第 4 节）提交事务后的强制重载：服务层调用点不持
+	// CaddyOpLock——必须注入自取锁变体（InLock 变体在服务层临界区内重入=死锁，
+	// 见 internal/services/security_scenarios_apply.go 契约注释）。
+	services.SetSecurityScenarioReloader(caddyService.GenerateAndApplyConfigForce)
 	// 投影热路径（2026-10-15 约定：威胁库重载门退役）——名单内容变化的
 	// 引用面收敛改走投影重写（零 /load，@ipListFast 匹配器与受信代理网段
 	// tp.txt/lb_file ≤1s stat 热感知）；threatReloader 仅残留热路径未证实

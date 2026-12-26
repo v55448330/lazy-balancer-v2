@@ -88,6 +88,7 @@ func TestGetMCPTools_returns_complete_public_registry(t *testing.T) {
 		"create_security_policy",
 		"update_security_policy",
 		"delete_security_policy",
+		"duplicate_security_policy",
 		"bind_security_policy",
 		"unbind_security_policy",
 		"set_rule_security_policies",

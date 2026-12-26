@@ -1,0 +1,628 @@
+package services
+
+// 场景防护应用与迁移的不变量钉测（计划第 2/4/5 节；任务书第 6 条）：
+//   - 幂等：同一意图连续应用两次，第二次 actions 为空；
+//   - 迁移：旧默认行原地升级、绑定保留、不产生重复行；被停用的行不改字段；
+//   - 冲突不覆盖：单选位被自建策略占用时跳过并提示，自建绑定不变；
+//   - 范围：范围外站点不改动、移出范围解绑；
+//   - dry_run：不写库、不重载，与随后的实做逐项一致；
+//   - TCP 站点：不支持的场景不绑定并提示；
+//   - 全流程序列：空库默认 → 全开 → 观察模式 → 关闭某场景 → 改范围 → 恢复标准。
+
+import (
+	"encoding/json"
+	"testing"
+
+	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/models"
+)
+
+// ---- 夹具 ----
+
+type scenarioReloadSpy struct{ count int }
+
+func scenarioTestEnv(t *testing.T) *scenarioReloadSpy {
+	t.Helper()
+	setupIsolatedDB(t)
+	spy := &scenarioReloadSpy{}
+	SetSecurityScenarioReloader(func() error { spy.count++; return nil })
+	t.Cleanup(func() { SetSecurityScenarioReloader(nil) })
+	return spy
+}
+
+func seedScenarioSite(t *testing.T, id int, caddyID, protocol, domain string) {
+	t.Helper()
+	_, err := db.DB.Exec(`INSERT INTO lb_rules (id, caddy_id, name, protocol, domain, listen_port, enabled)
+		VALUES (?,?,?,?,?,?,1)`, id, caddyID, "site-"+caddyID, protocol, domain, 8000+id)
+	if err != nil {
+		t.Fatalf("seed site %s: %v", caddyID, err)
+	}
+}
+
+func seedScenarioLegacyPolicy(t *testing.T, id int, name, scenarioKey, policyType string, enabled bool) {
+	t.Helper()
+	_, err := db.DB.Exec(`INSERT INTO security_policies (id, name, mode, policy_type, enabled, scenario_key, managed_hash)
+		VALUES (?,?,?,?,?,?, '')`, id, name, "off", policyType, enabled, scenarioKey)
+	if err != nil {
+		t.Fatalf("seed legacy policy #%d %s: %v", id, name, err)
+	}
+}
+
+func bindScenarioPolicy(t *testing.T, caddyID string, policyID int) {
+	t.Helper()
+	if _, err := db.DB.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id, policy_id, rank) VALUES (?, ?, 0)`, caddyID, policyID); err != nil {
+		t.Fatalf("seed binding %s→#%d: %v", caddyID, policyID, err)
+	}
+}
+
+func scenarioPolicyRowByID(t *testing.T, id int64) *models.SecurityPolicy {
+	t.Helper()
+	row, err := scanScenarioManagedRow(db.DB.QueryRow(`SELECT `+scenarioPolicyRowColumns+` FROM security_policies WHERE id=?`, id))
+	if err != nil {
+		t.Fatalf("load policy #%d: %v", id, err)
+	}
+	return row
+}
+
+func scenarioPolicyIDsByScenarioKey(t *testing.T, scenarioKey string) []int64 {
+	t.Helper()
+	rows, err := db.DB.Query(`SELECT id FROM security_policies WHERE COALESCE(scenario_key,'')=? ORDER BY id`, scenarioKey)
+	if err != nil {
+		t.Fatalf("query policies by scenario: %v", err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			t.Fatalf("scan policy id: %v", err)
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+func scenarioBoundPolicyIDs(t *testing.T, caddyID string) map[int64]bool {
+	t.Helper()
+	rows, err := db.DB.Query(`SELECT policy_id FROM security_policy_bindings WHERE rule_caddy_id=?`, caddyID)
+	if err != nil {
+		t.Fatalf("query bindings of %s: %v", caddyID, err)
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			t.Fatalf("scan binding: %v", err)
+		}
+		out[id] = true
+	}
+	return out
+}
+
+func scenarioHasAction(res *SecurityScenarioApplyResult, op, scenario string) bool {
+	for _, a := range res.Actions {
+		if a.Op == op && (scenario == "" || a.Scenario == scenario) {
+			return true
+		}
+	}
+	return false
+}
+
+func scenarioHasNotice(res *SecurityScenarioApplyResult, code string) bool {
+	for _, n := range res.Notices {
+		if n.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+func scenarioCountPolicies(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policies`).Scan(&n); err != nil {
+		t.Fatalf("count policies: %v", err)
+	}
+	return n
+}
+
+func scenarioCountBindings(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings`).Scan(&n); err != nil {
+		t.Fatalf("count bindings: %v", err)
+	}
+	return n
+}
+
+// ---- 幂等 + 推荐组合 ----
+
+func TestSecurityScenarioApplyRecommendedAndIdempotent(t *testing.T) {
+	spy := scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
+
+	res, err := ApplySecurityScenarios(models.DefaultSecurityScenarioIntent(), false, 7)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if !res.Applied || !res.Reloaded {
+		t.Fatalf("applied=%v reloaded=%v, want true/true", res.Applied, res.Reloaded)
+	}
+	if spy.count != 1 {
+		t.Fatalf("reloads=%d, want 1", spy.count)
+	}
+	if scenarioHasNotice(res, ScenarioNoticeReloadFailed) {
+		t.Fatalf("unexpected reload failure notice")
+	}
+	// 推荐组合（DefaultOn）：webAttack/sensitiveFiles/falsePositive/cc/threatIntel/listLinkage。
+	if got := len(scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioCC)); got != 4 {
+		t.Fatalf("cc rows=%d, want 4", got)
+	}
+	if got := len(scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioWebAttack)); got != 1 {
+		t.Fatalf("webAttack rows=%d, want 1", got)
+	}
+	waf := scenarioPolicyRowByID(t, scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioWebAttack)[0])
+	if waf.Mode != models.SecurityScenarioModeBlocking || waf.AnomalyThreshold != 5 || waf.CRSDirection != models.CRSDirectionRequest {
+		t.Fatalf("webAttack fields off: mode=%s threshold=%d direction=%s", waf.Mode, waf.AnomalyThreshold, waf.CRSDirection)
+	}
+	if waf.ManagedHash == "" {
+		t.Fatalf("managed hash must be written on apply")
+	}
+	// 绑定：threatIntel + 三条名单联动 + webAttack + sensitiveFiles + cc（personal 档）。
+	bound := scenarioBoundPolicyIDs(t, "lb_a")
+	if len(bound) == 0 {
+		t.Fatalf("site lb_a must be bound to scenario policies")
+	}
+	if !bound[int64(waf.ID)] {
+		t.Fatalf("webAttack must be bound to lb_a")
+	}
+	if !scenarioHasAction(res, ScenarioActionCreatePolicy, models.SecurityScenarioWebAttack) {
+		t.Fatalf("missing create action for webAttack")
+	}
+	if !scenarioHasAction(res, ScenarioActionBind, models.SecurityScenarioThreatIntel) {
+		t.Fatalf("missing bind action for threatIntel")
+	}
+
+	// 幂等：同一意图再应用一次，actions 为空、不再重载。
+	res2, err := ApplySecurityScenarios(models.DefaultSecurityScenarioIntent(), false, 7)
+	if err != nil {
+		t.Fatalf("re-apply: %v", err)
+	}
+	if len(res2.Actions) != 0 {
+		t.Fatalf("second apply actions=%v, want empty", res2.Actions)
+	}
+	if spy.count != 1 {
+		t.Fatalf("reloads after idempotent apply=%d, want 1", spy.count)
+	}
+}
+
+// ---- 迁移：旧默认行原地升级 ----
+
+func TestSecurityScenarioApplyMigratesLegacyDefaults(t *testing.T) {
+	spy := scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
+	// 旧默认行：scenario_key 已回填、managed_hash 空；带着旧选择与绑定。
+	seedScenarioLegacyPolicy(t, 5, db.SecurityScenarioPolicyNameWebAttack, models.SecurityScenarioWebAttack, models.PolicyTypeStage3, true)
+	if _, err := db.DB.Exec(`UPDATE security_policies SET crs_rule_groups=?, block_page_id=1 WHERE id=5`,
+		`["05","11","13","20","21","22","30","31","32","33","34","41","42","43","44"]`); err != nil {
+		t.Fatalf("seed legacy groups: %v", err)
+	}
+	bindScenarioPolicy(t, "lb_a", 5)
+	// 被用户停用的旧行（threatIntel 属推荐组合，会被处理）：不改字段。
+	seedScenarioLegacyPolicy(t, 6, db.SecurityScenarioPolicyNameThreatIntel, models.SecurityScenarioThreatIntel, models.PolicyTypeStage1, false)
+	if _, err := db.DB.Exec(`UPDATE security_policies SET ip_acl_mode='off' WHERE id=6`); err != nil {
+		t.Fatalf("seed disabled row: %v", err)
+	}
+
+	res, err := ApplySecurityScenarios(models.DefaultSecurityScenarioIntent(), false, 7)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if !scenarioHasAction(res, ScenarioActionRetemplatePolicy, models.SecurityScenarioWebAttack) {
+		t.Fatalf("legacy webAttack must be retemplated, actions=%v", res.Actions)
+	}
+	row := scenarioPolicyRowByID(t, 5)
+	if row.Name != db.SecurityScenarioPolicyNameWebAttack || row.ID != 5 {
+		t.Fatalf("legacy row identity changed: id=%d name=%s", row.ID, row.Name)
+	}
+	if string(row.CRSRuleGroups) != "[]" || row.CRSDirection != models.CRSDirectionRequest || row.ManagedHash == "" {
+		t.Fatalf("legacy row not migrated to template: groups=%s direction=%s hash=%q", row.CRSRuleGroups, row.CRSDirection, row.ManagedHash)
+	}
+	if !scenarioBoundPolicyIDs(t, "lb_a")[5] {
+		t.Fatalf("legacy binding must be preserved")
+	}
+	if got := len(scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioWebAttack)); got != 1 {
+		t.Fatalf("webAttack rows=%d, want 1 (no duplicates)", got)
+	}
+	// 被停用的行不改字段。
+	disabled := scenarioPolicyRowByID(t, 6)
+	if disabled.Enabled || disabled.IPACLMode != "off" || disabled.ManagedHash != "" {
+		t.Fatalf("disabled legacy row must stay untouched: %+v", disabled)
+	}
+	if !scenarioHasNotice(res, ScenarioNoticePolicyDisabled) {
+		t.Fatalf("policy_disabled notice expected")
+	}
+	_ = spy
+}
+
+// ---- 冲突不覆盖：单选位被自建策略占用 ----
+
+func TestSecurityScenarioApplySlotOccupiedByCustom(t *testing.T) {
+	spy := scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
+	seedScenarioSite(t, 2, "lb_b", "http", "b.test")
+	// 自建 CC（stage2）策略占住 lb_a 的单选位。
+	seedScenarioLegacyPolicy(t, 9, "自建 CC", "", models.PolicyTypeStage2, true)
+	bindScenarioPolicy(t, "lb_a", 9)
+
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioCC] = true
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if !scenarioHasNotice(res, ScenarioNoticeSlotOccupied) {
+		t.Fatalf("slot_occupied notice expected, notices=%v", res.Notices)
+	}
+	// 自建策略绑定不变；该站点不得绑任何托管 CC 行（冲突不覆盖）。
+	boundA := scenarioBoundPolicyIDs(t, "lb_a")
+	if !boundA[9] {
+		t.Fatalf("custom policy binding must stay untouched on lb_a, got %v", boundA)
+	}
+	for _, id := range scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioCC) {
+		if boundA[id] {
+			t.Fatalf("occupied slot must not bind managed CC row #%d", id)
+		}
+	}
+	// lb_b 无占用：正常绑定 personal 档 CC 行。
+	ccIDs := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioCC)
+	boundB := scenarioBoundPolicyIDs(t, "lb_b")
+	boundCC := false
+	for _, id := range ccIDs {
+		if boundB[id] {
+			boundCC = true
+		}
+	}
+	if !boundCC {
+		t.Fatalf("lb_b must bind its scale CC policy, bindings=%v", boundB)
+	}
+	_ = spy
+}
+
+// ---- 范围：排除站点解绑、范围外不改动 ----
+
+func TestSecurityScenarioApplyScopeExclusion(t *testing.T) {
+	spy := scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
+	seedScenarioSite(t, 2, "lb_b", "http", "b.test")
+
+	if _, err := ApplySecurityScenarios(models.DefaultSecurityScenarioIntent(), false, 7); err != nil {
+		t.Fatalf("first apply: %v", err)
+	}
+	before := scenarioPolicyRowByID(t, scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioWebAttack)[0])
+
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Scope.Excluded = []string{"lb_b"}
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("scope apply: %v", err)
+	}
+	if !scenarioHasAction(res, ScenarioActionUnbind, models.SecurityScenarioWebAttack) {
+		t.Fatalf("unbind actions expected, actions=%v", res.Actions)
+	}
+	if bound := scenarioBoundPolicyIDs(t, "lb_b"); len(bound) != 0 {
+		t.Fatalf("excluded site must lose all managed bindings, got %v", bound)
+	}
+	// 站点行本身不改动（策略行仍在，仅解绑）。
+	if got := len(scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioWebAttack)); got != 1 {
+		t.Fatalf("policy rows must survive scope change, got %d", got)
+	}
+	after := scenarioPolicyRowByID(t, scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioWebAttack)[0])
+	if after.ID != before.ID || after.ManagedHash != before.ManagedHash {
+		t.Fatalf("in-scope policy must stay untouched on scope-only change")
+	}
+	_ = spy
+}
+
+// ---- dry_run：不写库、不重载，与实做逐项一致 ----
+
+func TestSecurityScenarioApplyDryRunMatchesReal(t *testing.T) {
+	spy := scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
+
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioGeo] = true
+
+	dry, err := ApplySecurityScenarios(intent, true, 7)
+	if err != nil {
+		t.Fatalf("dry run: %v", err)
+	}
+	if dry.DryRun != true || dry.Applied || dry.Reloaded {
+		t.Fatalf("dry run flags off: %+v", dry)
+	}
+	if len(dry.Actions) == 0 {
+		t.Fatalf("dry run must produce preview actions")
+	}
+	if scenarioCountPolicies(t) != 0 || scenarioCountBindings(t) != 0 {
+		t.Fatalf("dry run must not write db (policies=%d bindings=%d)", scenarioCountPolicies(t), scenarioCountBindings(t))
+	}
+	if spy.count != 0 {
+		t.Fatalf("dry run must not reload")
+	}
+
+	real, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("real apply: %v", err)
+	}
+	if len(dry.Actions) != len(real.Actions) {
+		t.Fatalf("preview actions=%d real=%d", len(dry.Actions), len(real.Actions))
+	}
+	for i := range dry.Actions {
+		if dry.Actions[i] != real.Actions[i] {
+			t.Fatalf("action[%d] differs: preview %+v real %+v", i, dry.Actions[i], real.Actions[i])
+		}
+	}
+	if scenarioCountPolicies(t) == 0 {
+		t.Fatalf("real apply must write policies")
+	}
+	if spy.count != 1 {
+		t.Fatalf("real apply reloads=%d, want 1", spy.count)
+	}
+	// 意图已保存：geo=true。
+	stored, err := LoadSecurityScenarioIntent()
+	if err != nil {
+		t.Fatalf("load intent: %v", err)
+	}
+	if !stored.Enabled[models.SecurityScenarioGeo] {
+		t.Fatalf("intent must be saved with geo=true")
+	}
+}
+
+// ---- TCP 站点：不支持的场景不绑定并提示 ----
+
+func TestSecurityScenarioApplyTCPSiteUnsupported(t *testing.T) {
+	spy := scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_http", "http", "h.test")
+	seedScenarioSite(t, 2, "lb_tcp", "tcp", "")
+
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioWebAttack] = true
+	intent.Enabled[models.SecurityScenarioCC] = true
+	intent.Enabled[models.SecurityScenarioHotlink] = true
+	intent.Enabled[models.SecurityScenarioThreatIntel] = true
+
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	// TCP 站点只绑支持面（threatIntel / 名单联动），其余给 unsupported 提示。
+	for b := range scenarioBoundPolicyIDs(t, "lb_tcp") {
+		row := scenarioPolicyRowByID(t, b)
+		switch row.ScenarioKey {
+		case models.SecurityScenarioThreatIntel, models.SecurityScenarioListLinkage:
+		default:
+			t.Fatalf("tcp site must not bind scenario %s", row.ScenarioKey)
+		}
+	}
+	if !scenarioHasNotice(res, ScenarioNoticeUnsupportedSite) {
+		t.Fatalf("unsupported_site notice expected")
+	}
+	// HTTP 站点有站点规则行（hotlink 启用）且绑定。
+	siteRules := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioSiteRule)
+	if len(siteRules) != 1 {
+		t.Fatalf("site rule rows=%d, want 1 (http site only)", len(siteRules))
+	}
+	row := scenarioPolicyRowByID(t, siteRules[0])
+	if !scenarioSiteRuleHasRule(row, scenarioRuleNameHotlink) || scenarioSiteRuleHasRule(row, scenarioRuleNameCSRF) {
+		t.Fatalf("site rule must contain hotlink only, rules=%s", row.CustomRules)
+	}
+	if !scenarioBoundPolicyIDs(t, "lb_http")[siteRules[0]] {
+		t.Fatalf("site rule must be bound to http site")
+	}
+	_ = spy
+}
+
+// ---- 已自定义识别与覆盖提示 ----
+
+func TestSecurityScenarioApplyCustomizedOverwrite(t *testing.T) {
+	spy := scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
+
+	if _, err := ApplySecurityScenarios(models.DefaultSecurityScenarioIntent(), false, 7); err != nil {
+		t.Fatalf("first apply: %v", err)
+	}
+	wafID := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioWebAttack)[0]
+	if _, err := db.DB.Exec(`UPDATE security_policies SET anomaly_threshold=15 WHERE id=?`, wafID); err != nil {
+		t.Fatalf("simulate user edit: %v", err)
+	}
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("view: %v", err)
+	}
+	for _, s := range view.Scenarios {
+		if s.Key == models.SecurityScenarioWebAttack && !s.Customized {
+			t.Fatalf("webAttack must be detected as customized")
+		}
+	}
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioWebAttack] = true
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("overwrite apply: %v", err)
+	}
+	if !scenarioHasNotice(res, ScenarioNoticeCustomizedOverwrite) {
+		t.Fatalf("customized_overwritten notice expected, notices=%v", res.Notices)
+	}
+	row := scenarioPolicyRowByID(t, wafID)
+	if row.AnomalyThreshold != 5 {
+		t.Fatalf("apply must retemplate customized row, threshold=%d", row.AnomalyThreshold)
+	}
+	_ = spy
+}
+
+// ---- 全流程序列 ----
+
+func TestSecurityScenarioApplyFullFlow(t *testing.T) {
+	spy := scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
+	seedScenarioSite(t, 2, "lb_b", "http", "b.test")
+
+	// ① 空库默认 = 推荐组合。
+	if _, err := ApplySecurityScenarios(models.DefaultSecurityScenarioIntent(), false, 1); err != nil {
+		t.Fatalf("step1 apply: %v", err)
+	}
+	if got := len(scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioWebAttack)); got != 1 {
+		t.Fatalf("step1 webAttack rows=%d", got)
+	}
+
+	// ② 全开（含家族与站点规则、adminProtect 名单、autoban）。
+	intent := models.DefaultSecurityScenarioIntent()
+	for _, key := range SecurityScenarioCatalogKeys() {
+		intent.Enabled[key] = true
+	}
+	intent.Params[models.SecurityScenarioPathRateLimit], _ = json.Marshal(map[string]any{
+		"entries": []map[string]any{{
+			"path_prefixes": []string{"/api"}, "methods": []string{"GET"},
+			"window_sec": 60, "max_requests": 100, "action": "reject",
+		}},
+	})
+	intent.Params[models.SecurityScenarioAdminProtect], _ = json.Marshal(map[string]any{
+		"admin_paths":       []string{"/admin"},
+		"allowed_addresses": []string{"203.0.113.9"},
+	})
+	res, err := ApplySecurityScenarios(intent, false, 1)
+	if err != nil {
+		t.Fatalf("step2 apply: %v", err)
+	}
+	if !scenarioHasAction(res, ScenarioActionSaveIntent, "") {
+		t.Fatalf("step2 must save intent, actions=%v", res.Actions)
+	}
+	if !scenarioHasAction(res, ScenarioActionUpsertIPList, models.SecurityScenarioAdminProtect) {
+		t.Fatalf("step2 must upsert managed ip list, actions=%v", res.Actions)
+	}
+	if !scenarioHasAction(res, ScenarioActionSetAutoban, models.SecurityScenarioAutoban) {
+		t.Fatalf("step2 must set autoban config")
+	}
+	// CC 家族合并：路径规则三条贡献都在。
+	ccRow := scenarioPolicyRowByID(t, scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioCC)[0])
+	ids := scenarioPathRuleIDsOf(ccRow)
+	if len(ids) != 3 {
+		t.Fatalf("step2 merged path rules=%v, want 3", ids)
+	}
+	if !models.QueueConfigWaitingRoomOn(ccRow.QueueConfig) {
+		t.Fatalf("step2 waiting room config expected")
+	}
+	// 站点规则：两个子场景的规则都在。
+	siteRules := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioSiteRule)
+	if len(siteRules) != 2 {
+		t.Fatalf("step2 site rule rows=%d, want 2", len(siteRules))
+	}
+	siteRule := scenarioPolicyRowByID(t, siteRules[0])
+	if !scenarioSiteRuleHasRule(siteRule, scenarioRuleNameHotlink) || !scenarioSiteRuleHasRule(siteRule, scenarioRuleNameCSRF) {
+		t.Fatalf("step2 site rule must contain both rules")
+	}
+	// 托管名单已建且 id 注入 adminProtect 策略。
+	var listID int64
+	var listEntries string
+	if err := db.DB.QueryRow(`SELECT id, entries FROM security_ip_lists WHERE scenario_key=?`, models.SecurityScenarioAdminProtect).Scan(&listID, &listEntries); err != nil {
+		t.Fatalf("step2 managed list: %v", err)
+	}
+	adminID := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioAdminProtect)[0]
+	adminRow := scenarioPolicyRowByID(t, adminID)
+	injected := false
+	for _, rule := range scenarioCustomRulesOf(adminRow) {
+		for _, cond := range rule.Conditions {
+			if cond.Target == "client_ip" {
+				for _, ref := range cond.IPListIDs {
+					if ref == listID {
+						injected = true
+					}
+				}
+			}
+		}
+	}
+	if !injected {
+		t.Fatalf("step2 managed list id must be injected into adminProtect conditions")
+	}
+	// autoban 已启用（标准档）。
+	var autobanEnabled int
+	if err := db.DB.QueryRow(`SELECT autoban_enabled FROM global_config WHERE id=1`).Scan(&autobanEnabled); err != nil {
+		t.Fatalf("step2 autoban read: %v", err)
+	}
+	if autobanEnabled != 1 {
+		t.Fatalf("step2 autoban must be enabled, got %d", autobanEnabled)
+	}
+	stored, _ := LoadSecurityScenarioIntent()
+	if !stored.Enabled[models.SecurityScenarioGeo] || !stored.Enabled[models.SecurityScenarioCSRF] {
+		t.Fatalf("step2 intent must persist enabled map")
+	}
+
+	// ③ 观察模式：WAF 行进 detection、autoban 演练态。
+	observe := stored
+	observe.Mode = "detection"
+	if _, err := ApplySecurityScenarios(observe, false, 1); err != nil {
+		t.Fatalf("step3 apply: %v", err)
+	}
+	wafRow := scenarioPolicyRowByID(t, scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioWebAttack)[0])
+	if wafRow.Mode != "detection" {
+		t.Fatalf("step3 waf mode=%s, want detection", wafRow.Mode)
+	}
+	var autobanDry int
+	if err := db.DB.QueryRow(`SELECT autoban_dry_run FROM global_config WHERE id=1`).Scan(&autobanDry); err != nil {
+		t.Fatalf("step3 autoban read: %v", err)
+	}
+	if autobanDry != 1 {
+		t.Fatalf("step3 autoban must be dry-run under observation mode, got %d", autobanDry)
+	}
+
+	// ④ 关闭 geo：策略行不动、托管绑定解除。
+	off := observe
+	off.Enabled[models.SecurityScenarioGeo] = false
+	res, err = ApplySecurityScenarios(off, false, 1)
+	if err != nil {
+		t.Fatalf("step4 apply: %v", err)
+	}
+	if !scenarioHasAction(res, ScenarioActionUnbind, models.SecurityScenarioGeo) {
+		t.Fatalf("step4 geo unbind expected, actions=%v", res.Actions)
+	}
+	if got := len(scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioGeo)); got != 1 {
+		t.Fatalf("step4 geo row must survive disable, got %d", got)
+	}
+
+	// ⑤ 改范围：排除 site2 → site2 托管绑定全部解除、site1 不动。
+	narrowed := off
+	narrowed.Scope.Excluded = []string{"lb_b"}
+	if _, err = ApplySecurityScenarios(narrowed, false, 1); err != nil {
+		t.Fatalf("step5 apply: %v", err)
+	}
+	if bound := scenarioBoundPolicyIDs(t, "lb_b"); len(bound) != 0 {
+		t.Fatalf("step5 excluded site must be unbound, got %v", bound)
+	}
+	if bound := scenarioBoundPolicyIDs(t, "lb_a"); len(bound) == 0 {
+		t.Fatalf("step5 in-scope site must keep bindings")
+	}
+
+	// ⑥ 恢复标准：geo 行回到当前意图模板（绑定不动、开关不动）。
+	geoID := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioGeo)[0]
+	if _, err := db.DB.Exec(`UPDATE security_policies SET geoip_countries=? WHERE id=?`, `["日本","韩国"]`, geoID); err != nil {
+		t.Fatalf("step6 simulate edit: %v", err)
+	}
+	resetRes, err := ResetSecurityScenario(models.SecurityScenarioGeo, 1)
+	if err != nil {
+		t.Fatalf("step6 reset: %v", err)
+	}
+	if !resetRes.Applied {
+		t.Fatalf("step6 reset applied expected")
+	}
+	geoRow := scenarioPolicyRowByID(t, geoID)
+	if string(geoRow.GeoIPCountries) != scenarioGeoDefaultCountries {
+		t.Fatalf("step6 geo countries=%s, want template default", geoRow.GeoIPCountries)
+	}
+	if !scenarioBoundPolicyIDs(t, "lb_a")[geoID] == false {
+		t.Fatalf("step6 geo binding must be untouched by reset")
+	}
+	if spy.count < 1 {
+		t.Fatalf("reload hook must have been exercised")
+	}
+}

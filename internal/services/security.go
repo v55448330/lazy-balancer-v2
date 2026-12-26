@@ -1441,8 +1441,10 @@ func customRuleSecOperand(cond models.CustomRuleCondition, scope string) (string
 		}
 		// 锚定正则做整值匹配：@within 是子串包含（"POS"/"T" 会被当成 POST/GET 的
 		// 片段命中或漏拦），与界面「命中其中任意一个方法」不符。
+		// 取反 = 判定取非（Coraza 算子前置 !，按值翻转结果）：not_in 与 negate
+		// 叠加即双重否定=属于，不特殊处理。
 		op := "@rx"
-		if cond.Operator == "not_in" {
+		if (cond.Operator == "not_in") != cond.Negate {
 			op = "!@rx"
 		}
 		return op + " ^(?:" + strings.Join(methods, "|") + ")$", nil
@@ -1453,9 +1455,13 @@ func customRuleSecOperand(cond models.CustomRuleCondition, scope string) (string
 		}
 		// 空名单照样发射（与策略 IP 名单「始终发射」同口径）：属于=空集永不命中，
 		// 不属于=全部命中——跳过发射会让「不属于→拦截」静默失效。
-		return ipListRuleOperand(scope, merged, cond.Operator == "not_in")
+		return ipListRuleOperand(scope, merged, (cond.Operator == "not_in") != cond.Negate)
 	}
-	return customRuleOperators[cond.Operator] + " " + escapeCorazaPattern(cond.Pattern), nil
+	op := customRuleOperators[cond.Operator] + " " + escapeCorazaPattern(cond.Pattern)
+	if cond.Negate {
+		op = "!" + op
+	}
+	return op, nil
 }
 
 // customRuleIPLocations 来源 IP 条件的名单位置全集：引用名单解析出的条目 ∪ 直接填写

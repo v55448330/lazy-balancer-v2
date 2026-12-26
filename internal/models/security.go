@@ -233,6 +233,12 @@ type SecurityPolicy struct {
 	CCPathRules  json.RawMessage `json:"cc_path_rules"`
 	QueueConfig  json.RawMessage `json:"queue_config"`
 	CRSDirection string          `json:"crs_direction"`
+	// 场景防护（批次 B）：托管身份两列。ScenarioKey 是旧默认策略回填/场景
+	// 应用写入的场景标识，ManagedHash 是场景应用上次写入的模板字段哈希
+	// （''=尚未被场景应用写过，即未自定义）；两者只由场景应用链写入，不进
+	// 用户创建/更新请求。库默认 ''。
+	ScenarioKey string `json:"scenario_key"`
+	ManagedHash string `json:"managed_hash"`
 
 	IPACLListRefs   string `json:"ip_acl_list_refs"`
 	IPWhitelistRefs string `json:"ip_whitelist_refs"`
@@ -343,8 +349,10 @@ type SecurityPolicySummary struct {
 	IPACLListRefs       string `json:"ip_acl_list_refs"`
 	IPWhitelistRefs     string `json:"ip_whitelist_refs"`
 	PolicyType          string `json:"policy_type"`
-	TrustDetection      bool   `json:"trust_detection"`
-	Blocked24h          int    `json:"blocked_24h"`
+	// ScenarioKey 场景托管身份（与详情 DTO 同名同义；非托管策略为空串）。
+	ScenarioKey    string `json:"scenario_key"`
+	TrustDetection bool   `json:"trust_detection"`
+	Blocked24h     int    `json:"blocked_24h"`
 	// Trigger24h：近 24h 归因该策略的 blocked+logged 事件数（「24h 触发」列，
 	// 归因口径同 Blocked24h：policy_id>0）。
 	Trigger24h                           int    `json:"trigger_24h"`
@@ -757,6 +765,10 @@ type CustomRuleCondition struct {
 	// IPListIDs 仅 target=client_ip 时消费：引用的 security_ip_lists id；与 pattern
 	// 里直接填写的 IP/网段（逗号分隔）取并集。
 	IPListIDs []int64 `json:"ip_list_ids,omitempty"`
+	// Negate 取反开关：该条件的判定结果取非，对全部算子统一生效（Coraza 算子
+	// 前置 !，引擎按值翻转算子结果；与 not_in 叠加即双重否定=属于，不特殊处理）。
+	// 存量规则缺键=false，渲染结果逐字节不变。
+	Negate bool `json:"negate,omitempty"`
 	// IPRefsResolved / ResolvedIPEntries 是渲染期由引用解析填充的内部字段（不序列化）：
 	// ResolvedIPEntries=引用名单条目的并集；IPRefsResolved=本条件已完成解析。
 	IPRefsResolved    bool     `json:"-"`

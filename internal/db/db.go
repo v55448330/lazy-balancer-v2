@@ -1067,7 +1067,10 @@ func createTables() error {
 		created_at TEXT DEFAULT '',
 		updated_by INTEGER DEFAULT 0,
 		updated_at TEXT DEFAULT '',
-		system INTEGER NOT NULL DEFAULT 0
+		system INTEGER NOT NULL DEFAULT 0,
+		-- 场景托管名单身份（计划第 2 节）：场景应用链写入的名单行
+		--（如管理后台允许地址）；''=非托管。
+		scenario_key TEXT NOT NULL DEFAULT ''
 	);
 
 	-- 预置「自动封禁名单」行在 runMigrations 播种（威胁名单种子同位）
@@ -1121,7 +1124,9 @@ func createTables() error {
 	response_headers_csp_config TEXT NOT NULL DEFAULT '{}',
 	cc_path_rules TEXT NOT NULL DEFAULT '[]',
 	queue_config TEXT NOT NULL DEFAULT '{}',
-	crs_direction TEXT NOT NULL DEFAULT 'both'
+	crs_direction TEXT NOT NULL DEFAULT 'both',
+	scenario_key TEXT NOT NULL DEFAULT '',
+	managed_hash TEXT NOT NULL DEFAULT ''
 	);
 	CREATE TABLE IF NOT EXISTS security_policy_bindings (
 		rule_caddy_id TEXT NOT NULL,
@@ -1129,6 +1134,18 @@ func createTables() error {
 		rank INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (rule_caddy_id, policy_id)
 	);
+
+	-- 场景防护意图单行表（计划第 2 节）：用户想要什么（强度/模式/范围/各场景
+	-- 开关/参数），id=1 恒单行；「已启用」不存此处（从站点绑定事实推导）。
+	-- state JSON 形状=models.SecurityScenarioIntent；零值语义在读侧补默认
+	-- （标准强度、拦截模式、全站范围）。
+	CREATE TABLE IF NOT EXISTS security_scenario_state (
+		id INTEGER PRIMARY KEY,
+		state TEXT NOT NULL DEFAULT '{}',
+		updated_by INTEGER NOT NULL DEFAULT 0,
+		updated_at TEXT NOT NULL DEFAULT ''
+	);
+	INSERT OR IGNORE INTO security_scenario_state (id) VALUES (1);
 	CREATE INDEX IF NOT EXISTS idx_lb_rules_enabled ON lb_rules(enabled);
 	CREATE TABLE IF NOT EXISTS security_crs_version (
 		id INTEGER PRIMARY KEY,
@@ -1526,6 +1543,10 @@ var newColumnsRegistry = map[string]string{
 	"security_policies.cc_path_rules": "TEXT NOT NULL DEFAULT '[]'",
 	"security_policies.queue_config":  "TEXT NOT NULL DEFAULT '{}'",
 	"security_policies.crs_direction": "TEXT NOT NULL DEFAULT 'both'",
+	// 场景防护身份两列（批次 B）：托管场景标识与模板哈希，只由场景应用链
+	// 写入；读侧 COALESCE 与发射默认同值（''）。
+	"security_policies.scenario_key": "TEXT NOT NULL DEFAULT ''",
+	"security_policies.managed_hash": "TEXT NOT NULL DEFAULT ''",
 	// 默认策略身份列（2026-11-21）：1=面板「默认策略」
 	// 创建/重建的行。apply/catalog/reset 按「名 + 本列」匹配——用户自建同名
 	// 策略不再被复用/删除/冒充 exists；reset 只删本列=1 行。存量行由
@@ -1578,6 +1599,8 @@ var newColumnsRegistry = map[string]string{
 	"global_config.threat_list_takeover_skip_fp": "TEXT NOT NULL DEFAULT ''",
 	"global_config.oidc_dup_identity_fp":         "TEXT NOT NULL DEFAULT ''",
 	"security_ip_lists.system":                   "INTEGER NOT NULL DEFAULT 0",
+	// 场景托管名单身份（计划第 2 节）：场景应用链写入的名单行。
+	"security_ip_lists.scenario_key": "TEXT NOT NULL DEFAULT ''",
 	// MFA 登录挑战绑定签发时密码版本。
 	"mfa_challenges.password_version":      "INTEGER NOT NULL DEFAULT 0",
 	"path_rules.upstream_path":             "TEXT NOT NULL DEFAULT ''",
@@ -5263,6 +5286,16 @@ func migrateSecurityPoliciesNullable() error {
 		if hasCol("crs_direction") {
 			crsDirectionSel = "COALESCE(crs_direction,'both')"
 		}
+		// 场景防护身份两列同属补列通道：直接调本迁移的 legacy 库可能尚未补列，
+		// SELECT 侧按列存在性取列值或 fresh DDL 默认（''）。
+		scenarioKeySel := "''"
+		if hasCol("scenario_key") {
+			scenarioKeySel = "COALESCE(scenario_key,'')"
+		}
+		managedHashSel := "''"
+		if hasCol("managed_hash") {
+			managedHashSel = "COALESCE(managed_hash,'')"
+		}
 		cc4xxCountSel := fmt.Sprintf("%d", DefaultCC4xxCount)
 		if hasCol("cc_4xx_count") {
 			cc4xxCountSel = fmt.Sprintf("COALESCE(cc_4xx_count,%d)", DefaultCC4xxCount)
@@ -5352,7 +5385,9 @@ func migrateSecurityPoliciesNullable() error {
 			response_headers_csp_config TEXT NOT NULL DEFAULT '{}',
 			cc_path_rules TEXT NOT NULL DEFAULT '[]',
 			queue_config TEXT NOT NULL DEFAULT '{}',
-			crs_direction TEXT NOT NULL DEFAULT 'both'
+			crs_direction TEXT NOT NULL DEFAULT 'both',
+			scenario_key TEXT NOT NULL DEFAULT '',
+			managed_hash TEXT NOT NULL DEFAULT ''
 		);
 		INSERT INTO security_policies_new (id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,
 			ip_whitelist,ip_blacklist,crs_rule_groups,crs_excluded_rules,
@@ -5363,14 +5398,14 @@ func migrateSecurityPoliciesNullable() error {
 			response_headers_x_content_type_options,response_headers_referrer_policy,response_headers_x_frame_options,
 			response_headers_hsts_enabled,response_headers_hsts_max_age,response_headers_hsts_include_subdomains,
 			response_headers_csp_mode,response_headers_csp_value,response_headers_csp_template,response_headers_csp_config,
-			cc_path_rules,queue_config,crs_direction)
+			cc_path_rules,queue_config,crs_direction,scenario_key,managed_hash)
 		SELECT id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,
 			ip_whitelist,ip_blacklist,crs_rule_groups,crs_excluded_rules,
 			custom_rules,block_page_id,block_status_code,COALESCE(block_response_mode,'auto'),%s,enabled,updated_by,created_at,updated_at,COALESCE(ip_whitelist_enabled,1),geoip_countries,geoip_mode,waf_check_response,
 			COALESCE(log_request_body,0),COALESCE(ip_acl_list_refs,'[]'),COALESCE(ip_whitelist_refs,'[]'),policy_type,COALESCE(trust_detection,0),COALESCE(geoip_crawler_exempt,0),COALESCE(geoip_crawler_engines,'[]'),
 			COALESCE(human_verify_mode,'off'),COALESCE(human_verify_type,'%s'),COALESCE(human_verify_ttl,%d),COALESCE(human_exempt_paths,'[]'),
 			COALESCE(cc_detect_enabled,0),COALESCE(cc_rps_limit,%d),COALESCE(cc_rps_window,%d),COALESCE(cc_4xx_ratio,%d),%s,%s,COALESCE(cc_session_anomaly,0),COALESCE(cc_session_ua_threshold,%d),%s,%s,%s,
-			%s,%s,%s,%s
+			%s,%s,%s,%s,%s,%s
 		FROM security_policies;
 		DROP TABLE security_policies;
 		ALTER TABLE security_policies_new RENAME TO security_policies;`, DefaultAnomalyThreshold,
@@ -5378,7 +5413,7 @@ func migrateSecurityPoliciesNullable() error {
 			rulePackRefsSel, DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio,
 			ccMinReqSel, cc4xxCountSel, DefaultCCSessionUAThreshold,
 			ccActionSel, ccWaitSel, defaultPolicySel, strings.Join(responseHeaderSels, ","),
-			ccPathRulesSel, queueConfigSel, crsDirectionSel)); err != nil {
+			ccPathRulesSel, queueConfigSel, crsDirectionSel, scenarioKeySel, managedHashSel)); err != nil {
 			return fmt.Errorf("rebuild security_policies table: %w", err)
 		}
 		return nil
@@ -7325,19 +7360,10 @@ func repairPolicyStageMergeV2() error {
 	return nil
 }
 
-// ── 默认策略目录与按需创建（约定 2026-11-20）──
-// 启动不再自动播种；面板「默认策略」按钮驱动 ApplyDefaultSecurityPolicies：
-// 逐项检查地址列表与策略——缺失创建、已存在复用、脏引用（引用的列表已删）
-// 删除重建。地址列表只建列表与引用关系，不填条目。
-
-type DefaultApplyItem struct {
-	Kind    string `json:"kind"` // "list" | "policy"
-	Name    string `json:"name"`
-	NameKey string `json:"name_key"` // 预置内容的显示键（models.DefaultCatalogPresetIdentities 单源；空=未登记）
-	Stage   string `json:"stage,omitempty"`
-	Status  string `json:"status"` // created | exists | rebuilt | updated | disabled（updated=默认定义更新后按新定义重建）
-	ID      int64  `json:"id"`
-}
+// ── 默认策略种子与身份回填 ──
+// 种子清单是回填与场景对号的唯一来源（BackfillDefaultPolicyMarkers /
+// DefaultPolicyScenarioKey 消费）；默认策略目录弹框与按需创建已随
+// 场景防护下线（身份与引用事实仍由本节维护）。
 
 type DefaultCatalogList struct {
 	Key      string `json:"key"`
@@ -7348,32 +7374,9 @@ type DefaultCatalogList struct {
 	Status   string `json:"status"` // missing | exists
 }
 
-type DefaultCatalogPolicy struct {
-	Name           string   `json:"name"`
-	NameKey        string   `json:"name_key"` // 显示键（只下发；身份按 Name + is_default_policy 匹配）
-	Desc           string   `json:"desc"`
-	PolicyType     string   `json:"policy_type"`
-	Content        string   `json:"content"` // 策略内容一行（展开详情）
-	Status         string   `json:"status"`  // missing | exists | dirty | disabled | outdated（默认定义已更新，待 apply 更新）
-	ListRefs       []string `json:"list_refs"`
-	SystemListRefs []string `json:"system_list_refs"`
-}
-
-// DefaultCatalogSystemList 内置系统名单的身份（策略 system_list_refs 里
-// "sys:<名>" 的展示键查找表；名字本身是 refs 键的组成部分，不得改动）。
-type DefaultCatalogSystemList struct {
-	Name    string `json:"name"`
-	NameKey string `json:"name_key"`
-}
-
-type DefaultSecurityCatalog struct {
-	Lists       []DefaultCatalogList       `json:"lists"`
-	Policies    []DefaultCatalogPolicy     `json:"policies"`
-	SystemLists []DefaultCatalogSystemList `json:"system_lists"`
-}
-
 type defaultPolicySeed struct {
 	name, desc, ptype    string
+	scenarioKey          string   // 场景标识（计划第 5 节对号；''=无对应场景）
 	legacyNames          []string // 模板曾用名：改名后按旧名匹配存量默认行并只改标签（不改行为字段），避免同名默认策略重复创建
 	content              string
 	mode                 string
@@ -7403,12 +7406,12 @@ var defaultIPListSeeds = []DefaultCatalogList{
 var defaultPolicySeeds = []defaultPolicySeed{
 	{
 		name: "信任名单", content: "名单内 IP 直通上游，跳过全部安全阶段", desc: "[默认规则] 引用“信任名单地址列表”，名单内 IP 跳过全部安全阶段；地址可经安全事件页 IP 快捷弹框快速添加/移除",
-		ptype: "stage0", mode: "off",
+		ptype: "stage0", mode: "off", scenarioKey: models.SecurityScenarioListLinkage,
 		ipWLEnabled: 1, ipWLRefKeys: []string{"trust"},
 	},
 	{
 		name: "威胁情报拦截", content: "命中威胁名单 IP 即拒绝（403）", desc: "[默认规则] 拒绝内置威胁情报名单（中科大/FireHOL/ET/NetAPI 失陷主机）中的已知恶意 IP；威胁库可经规则集页面更新",
-		ptype: "stage1", mode: "off",
+		ptype: "stage1", mode: "off", scenarioKey: models.SecurityScenarioThreatIntel,
 		ipACLEnabled: 1, ipACLMode: "deny",
 		// sys: 引用取内置威胁名单单源（threatlists.go），禁止第二份字面量。
 		ipACLRefKeys: ThreatSystemListRefKeys(),
@@ -7416,25 +7419,25 @@ var defaultPolicySeeds = []defaultPolicySeed{
 	},
 	{
 		name: "手动黑名单", content: "命中名单 IP/网段即拒绝（403）", desc: "[默认规则] 引用“手动黑名单地址列表”，手动添加需封禁的 IP/网段；地址可经安全事件页 IP 快捷弹框快速添加/移除",
-		ptype: "stage1", mode: "off",
+		ptype: "stage1", mode: "off", scenarioKey: models.SecurityScenarioListLinkage,
 		ipACLEnabled: 1, ipACLMode: "deny", ipACLRefKeys: []string{"manual_blacklist"},
 		blockPageID: 1,
 	},
 	{
 		name: "自动封禁联动", content: "命中自动封禁名单即拒绝（403）", desc: "[默认规则] 引用“自动封禁名单”，自动封禁触发的 IP 由本策略拦截；需在安全事件页手动开启自动封禁功能后生效",
-		ptype: "stage1", mode: "off",
+		ptype: "stage1", mode: "off", scenarioKey: models.SecurityScenarioListLinkage,
 		ipACLEnabled: 1, ipACLMode: "deny", ipACLRefKeys: []string{SystemListRefKey(AutobanPresetListName)},
 		blockPageID: 1,
 	},
 	{
 		name: "地域拦截", content: "海外区域流量拒绝，其他放行", desc: "[默认规则] 拦截所选海外区域（其他放行）；IP 库可经规则集页面更新；地理库 IPv6 未启用时 IPv6 客户端同样按海外拦截",
-		ptype: "stage1", mode: "off",
+		ptype: "stage1", mode: "off", scenarioKey: models.SecurityScenarioGeo,
 		geoipMode: "deny", geoipCountries: `["海外"]`,
 		blockPageID: 1,
 	},
 	{
 		name: "基础 CC 防护", content: "突刺/4xx/多 UA 任一命中触发滑块挑战，通过后放行", desc: "[默认规则] 突刺/4xx/多 UA 任一命中即触发人机验证",
-		ptype: "stage2", mode: "off",
+		ptype: "stage2", mode: "off", scenarioKey: models.SecurityScenarioCC,
 		humanMode: "auto", humanType: "slider", ccEnabled: 1,
 		// 文案宣称「多 UA」触发：会话异常检测必须随种子启用
 		// ——此前只开 cc_detect_enabled，多 UA 维度实际未生效）。
@@ -7443,7 +7446,7 @@ var defaultPolicySeeds = []defaultPolicySeed{
 	},
 	{
 		name: "WAF 请求防护", content: "CRS 请求方向 15 组规则阻断", desc: "[默认规则] CRS 阻断模式，全选请求方向规则组；请求体记录默认关闭（命中记录可能含敏感信息，排障期间再开启）",
-		ptype: "stage3", mode: "blocking",
+		ptype: "stage3", mode: "blocking", scenarioKey: models.SecurityScenarioWebAttack,
 		// 基础设施组 49（请求评估）/59（响应评估）由渲染与写侧强制包含/剥离，
 		// 种子不得再宣称。
 		crsGroups:   `["05","11","13","20","21","22","30","31","32","33","34","41","42","43","44"]`,
@@ -7451,13 +7454,13 @@ var defaultPolicySeeds = []defaultPolicySeed{
 	},
 	{
 		name: "WAF 响应防护", legacyNames: []string{"WAF 响应检测"}, content: "CRS 响应方向 8 组规则阻断，检查响应体", desc: "[默认规则] CRS 阻断模式，全选响应方向规则组；开启响应体检查",
-		ptype: "stage3", mode: "blocking",
+		ptype: "stage3", mode: "blocking", scenarioKey: models.SecurityScenarioDataLeak,
 		crsGroups: `["50","51","52","53","54","55","56","80"]`, wafCheckResp: 1,
 		blockPageID: 1,
 	},
 	{
 		name: "基础响应安全头", content: "设置 nosniff、严格来源引用策略与 SAMEORIGIN 框架保护", desc: "[默认规则] 响应安全头基线；HSTS 与 CSP 默认关闭；创建后需手动绑定规则",
-		ptype: models.PolicyTypeResponseHeaders, mode: "off",
+		ptype: models.PolicyTypeResponseHeaders, mode: "off", scenarioKey: models.SecurityScenarioDataLeak,
 		responseHeaders: models.SecurityHeaderValues{
 			XContentTypeOptions: models.SecurityHeadersNosniff,
 			ReferrerPolicy:      "strict-origin-when-cross-origin",
@@ -7466,214 +7469,9 @@ var defaultPolicySeeds = []defaultPolicySeed{
 	},
 }
 
-// GetDefaultSecurityCatalog 返回默认策略目录（预览弹框数据源）。
-// Status 为实时库态：列表按名+system=0；策略按名+is_default_policy=1，
-// missing/exists/dirty/disabled（dirty=引用的列表已删，apply 会删除重建；
-// disabled=默认策略被用户禁用，apply 不改写，重置可恢复）。
-// 存在性探测只把 sql.ErrNoRows 当「缺席」，其余库错误上抛——读故障不得被
-// 静默呈现成「未创建」。
-func GetDefaultSecurityCatalog() (DefaultSecurityCatalog, error) {
-	cat := DefaultSecurityCatalog{}
-	for _, l := range defaultIPListSeeds {
-		item := l
-		item.NameKey = models.DefaultCatalogPresetKey(l.Name)
-		item.Status = "missing"
-		found, err := rowExists(DB, `SELECT 1 FROM security_ip_lists WHERE name=? AND system=0`, l.Name)
-		if err != nil {
-			return DefaultSecurityCatalog{}, fmt.Errorf("inspect default IP list %q: %w", l.Name, err)
-		}
-		if found {
-			item.Status = "exists"
-		}
-		cat.Lists = append(cat.Lists, item)
-	}
-	for _, sd := range defaultPolicySeeds {
-		// ListRefs/SystemListRefs 恒空切片起底——nil 会序列化为 null，
-		// 前端展开 ...null 直接崩渲染（2026-11-20 实测）。
-		cp := DefaultCatalogPolicy{Name: sd.name, NameKey: models.DefaultCatalogPresetKey(sd.name), Desc: sd.desc, PolicyType: sd.ptype, Content: sd.content, ListRefs: []string{}, SystemListRefs: []string{}, Status: "missing"}
-		cp.ListRefs = append(cp.ListRefs, sd.ipWLRefKeys...)
-		cp.ListRefs = append(cp.ListRefs, sd.ipACLRefKeys...)
-		var pid int64
-		var enabled int
-		err := DB.QueryRow(`SELECT id, COALESCE(enabled,1) FROM security_policies WHERE name=? AND is_default_policy=1`, sd.name).Scan(&pid, &enabled)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			// missing（同名用户自建行不匹配）
-		case err != nil:
-			return DefaultSecurityCatalog{}, fmt.Errorf("inspect default policy %q: %w", sd.name, err)
-		default:
-			cp.Status = "exists"
-			if enabled == 0 {
-				// 用户禁用的默认策略：apply 不改写（保留用户意图），重置可恢复。
-				cp.Status = "disabled"
-			} else if valid, verr := policyRefsValid(DB, pid); verr != nil {
-				return DefaultSecurityCatalog{}, fmt.Errorf("validate default policy %q refs: %w", sd.name, verr)
-			} else if !valid {
-				cp.Status = "dirty"
-			} else if match, merr := policyRefsMatchSeed(DB, pid, sd); merr != nil {
-				return DefaultSecurityCatalog{}, fmt.Errorf("compare default policy %q refs with seed: %w", sd.name, merr)
-			} else if !match {
-				// 默认定义有更新（如新增内置威胁名单）而库内策略仍是旧引用：有效但过期。
-				// 跟进动作由用户在默认策略弹框触发（apply 更新引用，reset 全量重建）。
-				cp.Status = "outdated"
-			}
-		}
-		// 系统名单引用面：信任名单/ACL 两个 refs 列都可能携带 sys: 键
-		// （此前只扫 ipACLRefKeys，未来 sys: 进白名单列会漏展示）。
-		for _, refs := range [][]string{sd.ipWLRefKeys, sd.ipACLRefKeys} {
-			for _, r := range refs {
-				if name, ok := parseSystemListRef(r); ok {
-					cp.SystemListRefs = append(cp.SystemListRefs, name)
-				}
-			}
-		}
-		// 纯系统引用不进 ListRefs（预览只展示用户可建列表）
-		userOnly := make([]string, 0, len(cp.ListRefs))
-		for _, r := range cp.ListRefs {
-			if _, ok := parseSystemListRef(r); ok {
-				continue
-			}
-			userOnly = append(userOnly, r)
-		}
-		cp.ListRefs = userOnly
-		cat.Policies = append(cat.Policies, cp)
-	}
-	// 内置系统名单展示键查找表：策略 system_list_refs 里 "sys:<名>" 的名字本身
-	// 是 refs 键（不改动），界面按本表的 name_key 渲染。来源=实际播种源
-	// （威胁情报库三源 + 自动封禁预置名单），不另立清单。
-	cat.SystemLists = make([]DefaultCatalogSystemList, 0, len(threatSystemLists)+1)
-	for _, sl := range threatSystemLists {
-		cat.SystemLists = append(cat.SystemLists, DefaultCatalogSystemList{Name: sl.Name, NameKey: models.DefaultCatalogPresetKey(sl.Name)})
-	}
-	cat.SystemLists = append(cat.SystemLists, DefaultCatalogSystemList{Name: AutobanPresetListName, NameKey: models.DefaultCatalogPresetKey(AutobanPresetListName)})
-	return cat, nil
-}
-
-// parseSystemListRef 解析策略 refs 的 "sys:<名单名>" 系统名单引用键。
-func parseSystemListRef(ref string) (string, bool) {
-	if !strings.HasPrefix(ref, systemListRefPrefix) {
-		return "", false
-	}
-	name := strings.TrimPrefix(ref, systemListRefPrefix)
-	if name == "" {
-		return "", false
-	}
-	return name, true
-}
-
 // tableQuerier 是只读探测的最小查询面（*sql.DB 与 *sql.Tx 共用）。
 type tableQuerier interface {
 	QueryRow(query string, args ...any) *sql.Row
-}
-
-// policyRefsMatchSeed 判断已存在的默认策略两列 refs 是否与默认定义（种子）一致。
-// 种子键解析为名单 id（"sys:"→系统名单名；其余→用户列表名，缺失的键不计），与库内
-// refs 按排序后的 id 列表逐列比对（与顺序无关）。用于目录的 outdated 判定与 apply 的更新。
-func policyRefsMatchSeed(q tableQuerier, policyID int64, sd defaultPolicySeed) (bool, error) {
-	resolve := func(keys []string) ([]int64, error) {
-		ids := make([]int64, 0, len(keys))
-		for _, key := range keys {
-			var query string
-			var name string
-			if sysName, ok := parseSystemListRef(key); ok {
-				query, name = `SELECT id FROM security_ip_lists WHERE name=? AND system=1`, sysName
-			} else {
-				found := false
-				for _, l := range defaultIPListSeeds {
-					if l.Key == key {
-						query, name, found = `SELECT id FROM security_ip_lists WHERE name=? AND system=0`, l.Name, true
-						break
-					}
-				}
-				if !found {
-					continue
-				}
-			}
-			var id int64
-			err := q.QueryRow(query, name).Scan(&id)
-			if errors.Is(err, sql.ErrNoRows) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-		}
-		return ids, nil
-	}
-	wantWL, err := resolve(sd.ipWLRefKeys)
-	if err != nil {
-		return false, err
-	}
-	wantACL, err := resolve(sd.ipACLRefKeys)
-	if err != nil {
-		return false, err
-	}
-	var wlRaw, aclRaw string
-	if err := q.QueryRow(`SELECT COALESCE(ip_whitelist_refs,'[]'), COALESCE(ip_acl_list_refs,'[]') FROM security_policies WHERE id=?`, policyID).Scan(&wlRaw, &aclRaw); err != nil {
-		return false, err
-	}
-	var gotWL, gotACL []int64
-	if err := json.Unmarshal([]byte(wlRaw), &gotWL); err != nil {
-		return false, fmt.Errorf("ip_whitelist_refs: %w", err)
-	}
-	if err := json.Unmarshal([]byte(aclRaw), &gotACL); err != nil {
-		return false, fmt.Errorf("ip_acl_list_refs: %w", err)
-	}
-	slices.Sort(wantWL)
-	slices.Sort(gotWL)
-	slices.Sort(wantACL)
-	slices.Sort(gotACL)
-	return slices.Equal(wantWL, gotWL) && slices.Equal(wantACL, gotACL), nil
-}
-
-// rowExists 只读存在性探测：sql.ErrNoRows=缺席，其余错误上抛。
-func rowExists(q tableQuerier, query string, args ...any) (bool, error) {
-	var one int
-	if err := q.QueryRow(query, args...).Scan(&one); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
-}
-
-// policyRefsValid 校验策略两个 refs JSON 数组里的列表 id 全部存在。
-// 空串/空白 refs 视为合法空集（与渲染端 parseIPListRefsChecked 的
-// TrimSpace→空集 同口径，2026-11-21）；畸形 JSON
-// 判非法（数据问题而非库故障）；行缺失判非法；库故障上抛。
-func policyRefsValid(q tableQuerier, policyID int64) (bool, error) {
-	var wlRefs, aclRefs string
-	err := q.QueryRow(`SELECT COALESCE(ip_whitelist_refs,'[]'), COALESCE(ip_acl_list_refs,'[]') FROM security_policies WHERE id=?`, policyID).Scan(&wlRefs, &aclRefs)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	for _, raw := range []string{wlRefs, aclRefs} {
-		if strings.TrimSpace(raw) == "" {
-			continue
-		}
-		var ids []int64
-		if err := json.Unmarshal([]byte(raw), &ids); err != nil {
-			return false, nil
-		}
-		for _, id := range ids {
-			if id <= 0 {
-				return false, nil
-			}
-			exists, err := rowExists(q, `SELECT 1 FROM security_ip_lists WHERE id=?`, id)
-			if err != nil {
-				return false, err
-			}
-			if !exists {
-				return false, nil
-			}
-		}
-	}
-	return true, nil
 }
 
 // BackfillDefaultPolicyMarkers 幂等补标 is_default_policy：种子名 + 种子描述
@@ -7695,7 +7493,53 @@ func BackfillDefaultPolicyMarkers() error {
 		return err
 	}
 	log.Printf("启动迁移：默认策略身份补标 %d 行（is_default_policy）", pending)
+	// 身份标记就位后同批回填场景标识（计划第 5 节）；备份导入收尾也走本函数
+	//（config_import_coordinator），旧备份恢复行同样补齐。
+	return backfillDefaultPolicyScenarioKeys(DB)
+}
+
+// backfillDefaultPolicyScenarioKeys 幂等回填存量默认行的 scenario_key：身份
+// 判据=补标后的 is_default_policy=1 + 种子名（含曾用名）——用户自建同名行
+// （恒 is_default_policy=0）永不回填。managed_hash 不写（”=尚未被场景应用
+// 写过），绑定与其余字段原样保留。逐种子读探针门：收敛库零命中零写。
+func backfillDefaultPolicyScenarioKeys(q tableQuerier) error {
+	for _, sd := range defaultPolicySeeds {
+		if sd.scenarioKey == "" {
+			continue
+		}
+		names := append([]string{sd.name}, sd.legacyNames...)
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(names)), ",")
+		args := make([]any, 0, len(names))
+		for _, name := range names {
+			args = append(args, name)
+		}
+		var pending int
+		if err := q.QueryRow(`SELECT COUNT(*) FROM security_policies
+			WHERE COALESCE(is_default_policy,0)=1 AND COALESCE(scenario_key,'')='' AND name IN (`+placeholders+`)`, args...).Scan(&pending); err != nil {
+			return fmt.Errorf("统计待回填场景标识的默认策略: %w", err)
+		}
+		if pending == 0 {
+			continue
+		}
+		updateArgs := append([]any{sd.scenarioKey}, args...)
+		if _, err := DB.Exec(`UPDATE security_policies SET scenario_key=?
+			WHERE COALESCE(is_default_policy,0)=1 AND COALESCE(scenario_key,'')='' AND name IN (`+placeholders+`)`, updateArgs...); err != nil {
+			return fmt.Errorf("回填默认策略场景标识: %w", err)
+		}
+		log.Printf("启动迁移：默认策略场景标识回填 %d 行（scenario_key=%s）", pending, sd.scenarioKey)
+	}
 	return nil
+}
+
+// DefaultPolicyScenarioKey 把默认策略名（含曾用名）映射到场景标识（计划
+// 第 5 节对号，种子单源）；其余名称（用户自建/带外）返回 ”。纯函数。
+func DefaultPolicyScenarioKey(name string) string {
+	for _, sd := range defaultPolicySeeds {
+		if sd.name == name || slices.Contains(sd.legacyNames, name) {
+			return sd.scenarioKey
+		}
+	}
+	return ""
 }
 
 // countLegacyDefaultPolicyRows 统计待补标行（只读探测，收敛库零命中）。
@@ -7734,252 +7578,6 @@ func legacyDefaultPolicyMarkSQL() string {
 	return `UPDATE security_policies SET is_default_policy=1 WHERE ` + legacyDefaultPolicyWhere()
 }
 
-// markLegacyDefaultPoliciesTx 在 apply 事务内先补标：备份恢复（旧备份不带
-// is_default_policy）后立即点「默认策略」时，真默认行尚未被启动迁移标记——
-// 不补标会把它们当用户行并重复创建同名策略。与启动补标同一谓词单源。
-func markLegacyDefaultPoliciesTx(tx *sql.Tx) error {
-	if _, err := tx.Exec(legacyDefaultPolicyMarkSQL(), legacyDefaultPolicyMarkArgs()...); err != nil {
-		return fmt.Errorf("mark legacy default policies: %w", err)
-	}
-	return nil
-}
-
-// renameLegacyDefaultPoliciesTx 把曾用名的存量默认行改名为当前模板名：只改
-// 标签（enabled/策略字段一律不动），且仅当新名尚无同名行时执行——避免 apply
-// 因模板改名重复创建一条默认策略，也不与用户自建同名行撞名。
-func renameLegacyDefaultPoliciesTx(tx *sql.Tx) error {
-	for _, sd := range defaultPolicySeeds {
-		for _, legacy := range sd.legacyNames {
-			if _, err := tx.Exec(`UPDATE security_policies SET name=?
-				WHERE name=? AND policy_type=? AND COALESCE(is_default_policy,0)=1
-				  AND substr(COALESCE(description,''),1,length(?))=?
-				  AND NOT EXISTS (SELECT 1 FROM security_policies WHERE name=?)`,
-				sd.name, legacy, sd.ptype, defaultPolicySeedDescPrefix, defaultPolicySeedDescPrefix, sd.name); err != nil {
-				return fmt.Errorf("rename legacy default policy %q: %w", legacy, err)
-			}
-		}
-	}
-	return nil
-}
-
 // defaultPolicySeedDescPrefix 是默认策略种子的描述前缀（身份标记，见
 // BackfillDefaultPolicyMarkers 与 seeds 的 desc 字段）。
 const defaultPolicySeedDescPrefix = "[默认规则]"
-
-// ApplyDefaultSecurityPolicies 逐项创建/复用/重建默认地址列表与策略。
-// 单事务贯穿列表+策略+绑定迁移+悬空清理：中途
-// 失败整体回滚，不留下半批默认行；并发调用由写锁互斥（handler 侧另持
-// caddyOpMu 串行化用户请求）。actorID 落 updated_by。
-func ApplyDefaultSecurityPolicies(actorID int64) ([]DefaultApplyItem, error) {
-	return applyDefaultSecurityPolicies(actorID, false)
-}
-
-// ApplyDefaultSecurityPoliciesReset 重新创建（约定 2026-11-21）：全部默认
-// 策略（is_default_policy=1）删除重建（恢复默认字段值，绑定迁移到新 id，
-// status=rebuilt）；删除按「名 + 本列」覆盖全部命中行（历史重复默认行一并
-// 收敛为一行）；地址列表不动（保留用户条目），用户自建同名策略不动。
-// 用于「全部已存在」时的重置默认策略入口。
-func ApplyDefaultSecurityPoliciesReset(actorID int64) ([]DefaultApplyItem, error) {
-	return applyDefaultSecurityPolicies(actorID, true)
-}
-
-func applyDefaultSecurityPolicies(actorID int64, reset bool) ([]DefaultApplyItem, error) {
-	items := make([]DefaultApplyItem, 0, len(defaultIPListSeeds)+len(defaultPolicySeeds))
-	err := withWriteTx("apply default security policies", func(tx *sql.Tx) error {
-		items = items[:0]
-		// 旧备份恢复等形态：真默认行尚未带身份标记——同事务补标，避免把
-		// 它们当用户同名行重复创建。
-		if err := markLegacyDefaultPoliciesTx(tx); err != nil {
-			return err
-		}
-		// 模板改名（名称对齐行为）：存量默认行按曾用名匹配后只改标签，不改
-		// 任何行为字段，也不重复创建同名默认策略。必须在补标之后（曾用名行
-		// 需先带身份标记）。
-		if err := renameLegacyDefaultPoliciesTx(tx); err != nil {
-			return err
-		}
-		// 1) 用户地址列表：按名复用，缺失创建（空条目）。列表侧维持按名匹配
-		// （风险低：reset 从不动列表；同名=同一意图，策略引用语义不变）。
-		listIDs := make(map[string]int64, len(defaultIPListSeeds))
-		for _, l := range defaultIPListSeeds {
-			var id int64
-			status := "exists"
-			err := tx.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? AND system=0`, l.Name).Scan(&id)
-			switch {
-			case errors.Is(err, sql.ErrNoRows):
-				res, ierr := tx.Exec(`INSERT INTO security_ip_lists (name,description,category,entries,system,created_at,updated_at) VALUES (?,?,?,?,0,datetime('now'),datetime('now'))`,
-					l.Name, l.Desc, l.Category, `[]`)
-				if ierr != nil {
-					return fmt.Errorf("create list %q: %w", l.Name, ierr)
-				}
-				id, _ = res.LastInsertId()
-				status = "created"
-			case err != nil:
-				return fmt.Errorf("inspect list %q: %w", l.Name, err)
-			}
-			listIDs[l.Key] = id
-			items = append(items, DefaultApplyItem{Kind: "list", Name: l.Name, NameKey: models.DefaultCatalogPresetKey(l.Name), Status: status, ID: id})
-		}
-		// 2) 策略
-		for _, sd := range defaultPolicySeeds {
-			var wlIDs, aclIDs []int64
-			for _, key := range sd.ipWLRefKeys {
-				if id, ok := listIDs[key]; ok {
-					wlIDs = append(wlIDs, id)
-				}
-			}
-			for _, ref := range sd.ipACLRefKeys {
-				if sysName, ok := parseSystemListRef(ref); ok {
-					var id int64
-					err := tx.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? AND system=1`, sysName).Scan(&id)
-					switch {
-					case errors.Is(err, sql.ErrNoRows):
-						// 系统名单缺失（威胁源未初始化）不阻塞创建，引用留空
-					case err != nil:
-						return fmt.Errorf("inspect system list %q: %w", sysName, err)
-					default:
-						aclIDs = append(aclIDs, id)
-					}
-					continue
-				}
-				if id, ok := listIDs[ref]; ok {
-					aclIDs = append(aclIDs, id)
-				}
-			}
-			wlJSON, _ := json.Marshal(wlIDs)
-			aclJSON, _ := json.Marshal(aclIDs)
-
-			var existingID int64
-			var existingEnabled int
-			status := "created"
-			// 重建前捕获旧绑定（rule_caddy_id, rank）——重建后重指到新 id，否则
-			// 绑定悬空、渲染层静默跳过该策略（2026-11-21 实测安全链不生成）。
-			type boundRule struct {
-				ruleCaddyID string
-				rank        int64
-			}
-			var oldBindings []boundRule
-			rebuild := false
-			// 身份匹配 = 名 + is_default_policy=1：用户自建同名行不匹配。历史
-			// 脏态可能有同名默认行多条（旧版本重复创建）——任一启用行即按启用
-			// 处理（排序取启用行优先、id 序稳定），避免把仍有生效行的策略误判
-			// disabled 而跳过修复。
-			err := tx.QueryRow(`SELECT id, COALESCE(enabled,1) FROM security_policies WHERE name=? AND COALESCE(is_default_policy,0)=1 ORDER BY COALESCE(enabled,1) DESC, id LIMIT 1`, sd.name).Scan(&existingID, &existingEnabled)
-			switch {
-			case errors.Is(err, sql.ErrNoRows):
-				// create
-			case err != nil:
-				return fmt.Errorf("inspect default policy %q: %w", sd.name, err)
-			default:
-				valid, verr := policyRefsValid(tx, existingID)
-				if verr != nil {
-					return fmt.Errorf("validate refs of %q: %w", sd.name, verr)
-				}
-				outdated := false
-				if existingEnabled != 0 && valid {
-					match, merr := policyRefsMatchSeed(tx, existingID, sd)
-					if merr != nil {
-						return fmt.Errorf("compare refs of %q with seed: %w", sd.name, merr)
-					}
-					outdated = !match
-				}
-				switch {
-				// 用户禁用优先于引用已脏/过期：disabled 的默认策略
-				// 即使引用的列表被删也不重建不改写（保留用户意图），仅 reset
-				// 恢复——与目录 status 判定序一致（disabled 压过 dirty/outdated）。
-				case reset || (existingEnabled != 0 && (!valid || outdated)):
-					// 删除覆盖全部同名默认行（不只选中的单行）：
-					// 历史重复默认行随重建一并收敛；绑定从全部命中行捕获迁移。
-					rows, qerr := tx.Query(`SELECT rule_caddy_id, COALESCE(rank,0) FROM security_policy_bindings
-						WHERE policy_id IN (SELECT id FROM security_policies WHERE name=? AND COALESCE(is_default_policy,0)=1)`, sd.name)
-					if qerr != nil {
-						return fmt.Errorf("read bindings of %q: %w", sd.name, qerr)
-					}
-					for rows.Next() {
-						var br boundRule
-						if e := rows.Scan(&br.ruleCaddyID, &br.rank); e != nil {
-							rows.Close()
-							return fmt.Errorf("scan binding of %q: %w", sd.name, e)
-						}
-						oldBindings = append(oldBindings, br)
-					}
-					if e := rows.Err(); e != nil {
-						rows.Close()
-						return fmt.Errorf("iterate bindings of %q: %w", sd.name, e)
-					}
-					rows.Close()
-					if _, derr := tx.Exec(`DELETE FROM security_policies WHERE name=? AND COALESCE(is_default_policy,0)=1`, sd.name); derr != nil {
-						return fmt.Errorf("clean dirty policy %q: %w", sd.name, derr)
-					}
-					status = "rebuilt"
-					if !reset && valid && outdated {
-						// 默认定义更新后的跟进：按新定义重建（绑定迁移同重建路径），结果报「已更新」。
-						status = "updated"
-					}
-					rebuild = true
-				case existingEnabled == 0:
-					// 用户禁用的默认策略：保留原貌（不改写用户意图，即使引用
-					// 已脏也不重建）；重置路径（reset）已在上分支重建恢复。
-					status = "disabled"
-				default:
-					status = "exists"
-				}
-			}
-			if status != "exists" && status != "disabled" {
-				res, ierr := tx.Exec(`INSERT INTO security_policies
-					(name, description, mode, policy_type, enabled, is_default_policy, updated_by,
-					 ip_whitelist_enabled, ip_whitelist_refs,
-					 ip_acl_enabled, ip_acl_mode, ip_acl_list_refs,
-					 geoip_mode, geoip_countries,
-					 crs_rule_groups, waf_check_response, log_request_body,
-					 human_verify_mode, human_verify_type, human_verify_ttl,
-					cc_detect_enabled, cc_session_anomaly, cc_session_ua_threshold,
-					cc_rps_limit, cc_rps_window, cc_4xx_ratio, cc_min_requests, cc_4xx_count, block_page_id,
-					response_headers_x_content_type_options, response_headers_referrer_policy, response_headers_x_frame_options,
-					response_headers_hsts_enabled, response_headers_hsts_max_age, response_headers_hsts_include_subdomains,
-					response_headers_csp_mode, response_headers_csp_value)
-				VALUES (`+strings.TrimSuffix(strings.Repeat("?,", 37), ",")+`)`,
-					sd.name, sd.desc, sd.mode, sd.ptype, 1, 1, actorID,
-					sd.ipWLEnabled, string(wlJSON),
-					sd.ipACLEnabled, orString(sd.ipACLMode, "deny"), string(aclJSON),
-					orString(sd.geoipMode, "off"), orString(sd.geoipCountries, "[]"),
-					orString(sd.crsGroups, "[]"), sd.wafCheckResp, sd.logReqBody,
-					orString(sd.humanMode, "off"), orString(sd.humanType, DefaultHumanVerifyType), DefaultHumanVerifyTTL,
-					sd.ccEnabled, sd.ccSessionAnomaly, sd.ccSessionUAThreshold,
-					DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCMinRequests, DefaultCC4xxCount, sd.blockPageID,
-					orString(sd.responseHeaders.XContentTypeOptions, models.SecurityHeadersOff), orString(sd.responseHeaders.ReferrerPolicy, models.SecurityHeadersOff), orString(sd.responseHeaders.XFrameOptions, models.SecurityHeadersOff),
-					sd.responseHeaders.HSTSEnabled, sd.responseHeaders.HSTSMaxAge, sd.responseHeaders.HSTSIncludeSubdomains,
-					orString(sd.responseHeaders.CSPMode, models.SecurityHeadersOff), sd.responseHeaders.CSPValue)
-				if ierr != nil {
-					return fmt.Errorf("create policy %q: %w", sd.name, ierr)
-				}
-				existingID, _ = res.LastInsertId()
-				if rebuild {
-					for _, br := range oldBindings {
-						if _, berr := tx.Exec(`INSERT OR REPLACE INTO security_policy_bindings (rule_caddy_id,policy_id,rank) VALUES (?,?,?)`, br.ruleCaddyID, existingID, br.rank); berr != nil {
-							return fmt.Errorf("migrate binding %s→%q: %w", br.ruleCaddyID, sd.name, berr)
-						}
-					}
-				}
-			}
-			items = append(items, DefaultApplyItem{Kind: "policy", Name: sd.name, NameKey: models.DefaultCatalogPresetKey(sd.name), Stage: sd.ptype, Status: status, ID: existingID})
-		}
-		// 悬空绑定清理（指向已删除策略的历史行——含本批重建残留与更早的孤儿）
-		if _, derr := tx.Exec(`DELETE FROM security_policy_bindings WHERE policy_id NOT IN (SELECT id FROM security_policies)`); derr != nil {
-			return fmt.Errorf("clean dangling bindings: %w", derr)
-		}
-		return nil
-	})
-	if err != nil {
-		// 单事务回滚：部分成功不可能，返回空进度避免误导「已建 N 项」。
-		return nil, err
-	}
-	return items, nil
-}
-
-func orString(v, fallback string) string {
-	if v == "" {
-		return fallback
-	}
-	return v
-}

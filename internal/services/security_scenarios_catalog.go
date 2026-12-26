@@ -1,0 +1,209 @@
+package services
+
+// 场景防护目录（计划第 1 节）：16 个场景键的稳定事实单源——页签、默认开、
+// 落地成什么（Produces 稳定标识）、设置项键、共用策略与 TCP 站点支持面。
+// 纯函数层：不读写数据库、不做接口；名称等展示文案归前端词条（按 Key 配置）。
+//
+// 消费方：场景应用/迁移（按 Produces 与 SharesPolicyWith 组装托管策略行）、
+// 接口层（GET /security/scenarios 目录下发）、前端（按 Key 配词条）。
+
+import (
+	"encoding/json"
+
+	"lazy-balancer-v2/internal/models"
+)
+
+// Produces 稳定标识（场景落地物）：目录与模板层的接口契约，前端按码渲染。
+const (
+	SecurityScenarioProduceWAF             = "waf"              // WAF 请求方向策略（CRS 规则组留空=请求全集）
+	SecurityScenarioProduceWAFResponse     = "waf_response"     // WAF 响应方向策略
+	SecurityScenarioProduceResponseHeaders = "response_headers" // 基础响应安全头策略
+	SecurityScenarioProduceCustomRules     = "custom_rules"     // 自定义规则策略（内嵌规则）
+	SecurityScenarioProduceSiteRules       = "site_rules"       // 每站点「站点规则」（防盗链+CSRF 合并）
+	SecurityScenarioProduceCC              = "cc"               // CC 策略（家族四档共用）
+	SecurityScenarioProduceAutoban         = "autoban"          // 全局自动封禁配置（非策略行）
+	SecurityScenarioProduceAccessControl   = "access_control"   // 访问控制策略（ACL/GeoIP/名单联动）
+	SecurityScenarioProduceCRSExclusions   = "crs_exclusions"   // 写进 WAF 策略的 CRS 规则排除
+)
+
+// 设置项键（场景设置弹框的稳定码；参数 JSON 形状见 SecurityScenarioDefaultParams）。
+const (
+	ScenarioSettingAttackTypes         = "attack_types"         // webAttack：攻击类型勾选
+	ScenarioSettingProtectedExtensions = "protected_extensions" // hotlink：保护扩展名
+	ScenarioSettingAllowedOrigins      = "allowed_origins"      // hotlink/csrf：允许来源
+	ScenarioSettingMethods             = "methods"              // csrf：校验方法
+	ScenarioSettingTriggerAction       = "trigger_action"       // cc：触发动作
+	ScenarioSettingEntries             = "entries"              // pathRateLimit：条目表
+	ScenarioSettingLoginPaths          = "login_paths"          // loginProtect：登录路径
+	ScenarioSettingStatusCodes         = "status_codes"         // errorRateLimit：状态码
+	ScenarioSettingWindowSec           = "window_sec"           // errorRateLimit：窗口
+	ScenarioSettingMaxRequests         = "max_requests"         // errorRateLimit：次数
+	ScenarioSettingMaxActive           = "max_active"           // waitingRoom：站点进入名额
+	ScenarioSettingCapacity            = "capacity"             // waitingRoom：队列上限
+	ScenarioSettingRegions             = "regions"              // geo：地区
+	ScenarioSettingAdminPaths          = "admin_paths"          // adminProtect：后台路径
+	ScenarioSettingAllowedAddresses    = "allowed_addresses"    // adminProtect：允许地址
+)
+
+// SecurityScenarioCatalogEntry 目录条目：一个场景的稳定事实。
+type SecurityScenarioCatalogEntry struct {
+	// Key 场景稳定键（models.SecurityScenario* 常量）。
+	Key string
+	// Tab 页签（models.SecurityScenarioTab*；名单联动无卡片=空串）。
+	Tab string
+	// DefaultOn 首次推荐的默认开。
+	DefaultOn bool
+	// HasCard 是否有独立场景卡片（名单联动自动随任一场景、无卡片）。
+	HasCard bool
+	// Produces 落地物稳定标识（SecurityScenarioProduce*）。
+	Produces []string
+	// Settings 设置项键（ScenarioSetting*；nil=无业务设置项）。
+	Settings []string
+	// SharesPolicyWith 共用策略指向的场景键：CC 家族四场景都写进 cc 的四条
+	// 策略（每站点 CC 是单选位），不出独立策略；其余为空。
+	SharesPolicyWith string
+	// SupportsTCP TCP 站点支持：内容防护、CC 与响应安全头不支持；
+	// 访问控制里的名单类（威胁情报/自动封禁/名单联动）支持，GeoIP 与按路径
+	// 匹配的规则不支持（TCP 无 HTTP 语义）。
+	SupportsTCP bool
+}
+
+// securityScenarioCatalog 是目录的唯一清单（顺序=计划第 1 节目录序）。
+var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
+	{Key: models.SecurityScenarioWebAttack, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
+		Produces: []string{SecurityScenarioProduceWAF}, Settings: []string{ScenarioSettingAttackTypes}},
+	{Key: models.SecurityScenarioDataLeak, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
+		Produces: []string{SecurityScenarioProduceWAFResponse, SecurityScenarioProduceResponseHeaders}},
+	{Key: models.SecurityScenarioSensitiveFiles, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
+		Produces: []string{SecurityScenarioProduceCustomRules}},
+	{Key: models.SecurityScenarioHotlink, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
+		Produces: []string{SecurityScenarioProduceSiteRules},
+		Settings: []string{ScenarioSettingProtectedExtensions, ScenarioSettingAllowedOrigins}},
+	{Key: models.SecurityScenarioCSRF, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
+		Produces: []string{SecurityScenarioProduceSiteRules}, Settings: []string{ScenarioSettingMethods}},
+	{Key: models.SecurityScenarioFalsePositive, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: false,
+		Produces: []string{SecurityScenarioProduceCRSExclusions}},
+	{Key: models.SecurityScenarioCC, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
+		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingTriggerAction}},
+	{Key: models.SecurityScenarioPathRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
+		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingEntries},
+		SharesPolicyWith: models.SecurityScenarioCC},
+	{Key: models.SecurityScenarioLoginProtect, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
+		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingLoginPaths},
+		SharesPolicyWith: models.SecurityScenarioCC},
+	{Key: models.SecurityScenarioErrorRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
+		Produces:         []string{SecurityScenarioProduceCC},
+		Settings:         []string{ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests},
+		SharesPolicyWith: models.SecurityScenarioCC},
+	{Key: models.SecurityScenarioWaitingRoom, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
+		Produces:         []string{SecurityScenarioProduceCC},
+		Settings:         []string{ScenarioSettingMaxActive, ScenarioSettingCapacity},
+		SharesPolicyWith: models.SecurityScenarioCC},
+	{Key: models.SecurityScenarioAutoban, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: false,
+		Produces: []string{SecurityScenarioProduceAutoban}, SupportsTCP: true},
+	{Key: models.SecurityScenarioThreatIntel, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
+		Produces: []string{SecurityScenarioProduceAccessControl}, SupportsTCP: true},
+	{Key: models.SecurityScenarioGeo, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
+		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingRegions}},
+	{Key: models.SecurityScenarioAdminProtect, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
+		Produces: []string{SecurityScenarioProduceCustomRules},
+		Settings: []string{ScenarioSettingAdminPaths, ScenarioSettingAllowedAddresses}},
+	{Key: models.SecurityScenarioListLinkage, DefaultOn: true, HasCard: false,
+		Produces: []string{SecurityScenarioProduceAccessControl}, SupportsTCP: true},
+}
+
+// SecurityScenarioCatalog 返回目录全量（副本；调用方可自由排序/改写）。
+func SecurityScenarioCatalog() []SecurityScenarioCatalogEntry {
+	out := make([]SecurityScenarioCatalogEntry, len(securityScenarioCatalog))
+	copy(out, securityScenarioCatalog)
+	return out
+}
+
+// SecurityScenarioCatalogByKey 按稳定键取目录条目；未登记键返回 false。
+func SecurityScenarioCatalogByKey(key string) (SecurityScenarioCatalogEntry, bool) {
+	for _, e := range securityScenarioCatalog {
+		if e.Key == key {
+			return e, true
+		}
+	}
+	return SecurityScenarioCatalogEntry{}, false
+}
+
+// SecurityScenarioCatalogKeys 返回全部场景稳定键（目录序）。
+func SecurityScenarioCatalogKeys() []string {
+	out := make([]string, 0, len(securityScenarioCatalog))
+	for _, e := range securityScenarioCatalog {
+		out = append(out, e.Key)
+	}
+	return out
+}
+
+// scenarioGeoDefaultRegion / scenarioGeoDefaultCountries 地域拦截场景的默认
+// 地区（与 db 默认策略种子同值；常量形态脱离调用上下文，展示词条归前端按
+// 场景键渲染）。
+const (
+	scenarioGeoDefaultRegion    = "海外"
+	scenarioGeoDefaultCountries = `["海外"]`
+)
+
+// hotlinkDefaultProtectedExtensions 防盗链默认保护扩展名：图片、字体、音视频、
+// 文档、压缩包五类（模板据此构建扩展名正则；前端设置弹框同源展示）。
+var hotlinkDefaultProtectedExtensions = []string{
+	// 图片
+	"jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "ico",
+	// 字体
+	"woff", "woff2", "ttf", "otf", "eot",
+	// 音视频
+	"mp4", "webm", "mov", "avi", "mkv", "flv", "wmv", "mp3", "wav", "ogg", "flac", "aac",
+	// 文档
+	"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv",
+	// 压缩包
+	"zip", "rar", "7z", "tar", "gz",
+}
+
+// SecurityScenarioDefaultParams 返回场景业务参数的默认值（JSON 形状与
+// intent.Params[场景键] 及模板解析一致；前端设置弹框与模板同源）。
+// 未登记参数的场景返回 ok=false。
+func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
+	marshal := func(v any) json.RawMessage {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return json.RawMessage("{}")
+		}
+		return raw
+	}
+	switch scenarioKey {
+	case models.SecurityScenarioWebAttack:
+		return json.RawMessage("{}"), true
+	case models.SecurityScenarioHotlink:
+		return marshal(map[string]any{
+			"protected_extensions": hotlinkDefaultProtectedExtensions,
+			"allowed_origins":      []string{},
+		}), true
+	case models.SecurityScenarioCSRF:
+		return marshal(map[string]any{"methods": []string{"POST", "PUT", "PATCH", "DELETE"}}), true
+	case models.SecurityScenarioCC:
+		return marshal(map[string]any{"trigger_action": "challenge"}), true
+	case models.SecurityScenarioPathRateLimit:
+		return marshal(map[string]any{"entries": []any{}}), true
+	case models.SecurityScenarioLoginProtect:
+		return marshal(map[string]any{"login_paths": []string{"/login"}}), true
+	case models.SecurityScenarioErrorRateLimit:
+		return marshal(map[string]any{
+			"status_codes": []int{401, 403, 404, 429},
+			"window_sec":   60,
+			"max_requests": 60,
+		}), true
+	case models.SecurityScenarioWaitingRoom:
+		// 名额/容量按规模档×强度在模板层计算，无需用户参数默认。
+		return json.RawMessage("{}"), true
+	case models.SecurityScenarioGeo:
+		return marshal(map[string]any{"regions": []string{scenarioGeoDefaultRegion}}), true
+	case models.SecurityScenarioAdminProtect:
+		return marshal(map[string]any{
+			"admin_paths":       []string{"/admin"},
+			"allowed_addresses": []string{},
+		}), true
+	}
+	return nil, false
+}

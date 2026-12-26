@@ -1,0 +1,1095 @@
+package services
+
+// 场景防护模板（计划第 1/8a 节）：把每个场景落地成 models.SecurityPolicy 的
+// 字段值。纯函数：不读写数据库、不做接口；除读模块缓存与源码外无 I/O。
+//
+// 契约要点（供「应用与迁移」「接口」批次直接使用）：
+//   - 全局策略模板不含 id、不含绑定；Name 取 internal/db/security_scenario_names.go
+//     的中文常量；其余字段一律取读侧 COALESCE 归一后的生效值（模板行与
+//     读回行逐字段一致，托管哈希因此稳定）。
+//   - CC 家族共用一条策略：cc 出四条（按规模，personal/business/heavy/api）；
+//     pathRateLimit / loginProtect / errorRateLimit / waitingRoom 只往这四条的
+//     CCPathRules / QueueConfig 写规则贡献，不出独立策略——应用层以 cc 模板
+//     为基线、把启用家族场景的规则贡献合并到同四行（基础字段逐字段一致，
+//     合并即拼接 CCPathRules 并按 QueueConfig 覆盖）。
+//   - 路径规则/等待室的值域以写侧唯一口径为准（internal/handlers/security.go
+//     validateAndNormalizeCCPathRules / validateAndNormalizeQueueConfig，只读）：
+//     条数 ≤50、id ^[a-z0-9_-]{1,32}$ 唯一、前缀 1–8 条且以 / 开头、方法枚举
+//     （CustomRuleConditionOptions 单源）、窗口 [1,86400]、次数 [1,100000]、
+//     状态码 [400,499]、动作 challenge/queue/reject、max_active/capacity
+//     [0,1000000] 且启用时 ttl_minutes [1,1440]。规则 id 以场景键小写为前缀，
+//     避免多场景贡献合并后互相撞 id。
+//   - adminProtect 的「管理后台允许地址」名单由后续批次创建（稳定名单名
+//     db.SecurityScenarioPolicyNameAdminProtect 对应的托管名单）；模板只产出
+//     内联地址条件，应用层创建名单后把名单 id 追加进 client_ip 条件的
+//     IPListIDs（与内联地址取并集，语义不变）。
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"math"
+	"regexp"
+	"strings"
+
+	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/models"
+)
+
+// SecurityScenarioSiteFacts 站点规则模板的站点事实（应用层从站点行提取）。
+type SecurityScenarioSiteFacts struct {
+	SiteID     int      // 站点 id
+	Domain     string   // 主域名
+	AltDomains []string // 其它域名
+}
+
+// scenarioPathRule cc_path_rules 数组元素：与写侧 ccPathRulePayload（handlers，
+// 值域唯一口径）同形状；面板侧只校验值域，形状消费在引擎。
+type scenarioPathRule struct {
+	ID           string   `json:"id"`
+	PathPrefixes []string `json:"path_prefixes"`
+	Methods      []string `json:"methods"`
+	WindowSec    int      `json:"window_sec"`
+	MaxRequests  int      `json:"max_requests"`
+	StatusCodes  []int    `json:"status_codes"`
+	Action       string   `json:"action"`
+}
+
+// scenarioQueueConfig queue_config 对象（与写侧 ccQueueConfigPayload 同形状）。
+type scenarioQueueConfig struct {
+	MaxActive  int `json:"max_active"`
+	Capacity   int `json:"capacity"`
+	TTLMinutes int `json:"ttl_minutes"`
+}
+
+var scenarioValidActions = map[string]bool{"challenge": true, "queue": true, "reject": true}
+
+// scenarioStage3Modes stage3 策略的处置模式枚举（写侧 validateSecurityPolicyEnums）。
+var scenarioStage3Modes = map[string]bool{"off": true, "blocking": true, "detection": true, "custom_only": true}
+
+// SecurityScenarioPolicyTemplates 场景的全局策略模板（不含 id、不含绑定）。
+// 未知场景键返回错误；allowed_addresses 为空的 adminProtect 返回零策略
+// （场景视为未启用，非错误）；autoban / falsePositive 不产独立策略（空切片）。
+func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
+	intent = intent.Normalized()
+	if !scenarioStage3Modes[intent.Mode] {
+		return nil, &ValidationError{Key: "security.scenarioModeInvalid", Args: []any{intent.Mode}}
+	}
+	strength, err := SecurityScenarioResolveStrength(intent)
+	if err != nil {
+		return nil, err
+	}
+	switch scenarioKey {
+	case models.SecurityScenarioWebAttack:
+		return scenarioWebAttackTemplate(intent, strength)
+	case models.SecurityScenarioDataLeak:
+		return scenarioDataLeakTemplates(intent, strength)
+	case models.SecurityScenarioSensitiveFiles:
+		return scenarioSensitiveFilesTemplate()
+	case models.SecurityScenarioCC, models.SecurityScenarioPathRateLimit,
+		models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit,
+		models.SecurityScenarioWaitingRoom:
+		return scenarioCCFamilyTemplates(scenarioKey, intent, strength)
+	case models.SecurityScenarioThreatIntel:
+		return []models.SecurityPolicy{scenarioThreatIntelTemplate()}, nil
+	case models.SecurityScenarioGeo:
+		return scenarioGeoTemplate(intent)
+	case models.SecurityScenarioAdminProtect:
+		return scenarioAdminProtectTemplates(intent)
+	case models.SecurityScenarioListLinkage:
+		return scenarioListLinkageTemplates(), nil
+	case models.SecurityScenarioAutoban, models.SecurityScenarioFalsePositive:
+		// 自动封禁是全局配置（SecurityScenarioAutobanTemplate）；误报优化
+		// 写进 webAttack 策略的规则排除——两者都无独立策略行。
+		return []models.SecurityPolicy{}, nil
+	}
+	return nil, &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{scenarioKey}}
+}
+
+// scenarioBasePolicy 场景托管策略的基线：全字段取读侧 COALESCE 生效值
+// （模板行 == 读回行，托管哈希稳定）。
+func scenarioBasePolicy(name, policyType string) models.SecurityPolicy {
+	return models.SecurityPolicy{
+		Name:                 name,
+		Mode:                 "off",
+		AnomalyThreshold:     5,
+		IPACLList:            "[]",
+		IPWhitelist:          json.RawMessage("[]"),
+		IPWhitelistEnabled:   true,
+		IPBlacklist:          json.RawMessage("[]"),
+		CRSRuleGroups:        json.RawMessage("[]"),
+		CRSExcludedRules:     json.RawMessage("[]"),
+		CustomRules:          json.RawMessage("[]"),
+		BlockResponseMode:    "auto",
+		Enabled:              true,
+		GeoIPCountries:       json.RawMessage("[]"),
+		GeoIPMode:            "off",
+		GeoIPCrawlerEngines:  json.RawMessage("[]"),
+		IPACLListRefs:        "[]",
+		IPWhitelistRefs:      "[]",
+		PolicyType:           policyType,
+		HumanVerifyMode:      "off",
+		HumanVerifyType:      db.DefaultHumanVerifyType,
+		HumanVerifyTTL:       db.DefaultHumanVerifyTTL,
+		HumanExemptPaths:     json.RawMessage("[]"),
+		CCDetectEnabled:      false,
+		CCRPSLimit:           db.DefaultCCRPSLimit,
+		CCRPSWindow:          db.DefaultCCRPSWindow,
+		CC4xxRatio:           db.DefaultCC4xxRatio,
+		CCMinRequests:        db.DefaultCCMinRequests,
+		CC4xxCount:           db.DefaultCC4xxCount,
+		CCSessionUAThreshold: db.DefaultCCSessionUAThreshold,
+		CCTriggerAction:      "challenge",
+		CCPathRules:          json.RawMessage("[]"),
+		QueueConfig:          json.RawMessage("{}"),
+		CRSDirection:         models.CRSDirectionBoth,
+		// 响应安全头列取读侧 COALESCE 默认（未配置=off/custom/{}），模板行与
+		// 读回行逐字段一致（托管哈希稳定）。
+		ResponseHeadersXContentTypeOptions: "off",
+		ResponseHeadersReferrerPolicy:      "off",
+		ResponseHeadersXFrameOptions:       "off",
+		ResponseHeadersCSPMode:             "off",
+		ResponseHeadersCSPTemplate:         "custom",
+		ResponseHeadersCSPConfig:           "{}",
+	}
+}
+
+// scenarioRequestGroupCategory 组号 → CRS 分类稳定码（CategorizeCRSFile 单源）：
+// 合成文件名走同一归类器，禁止另抄一份组号→码映射。
+func scenarioRequestGroupCategory(group string) string {
+	return CategorizeCRSFile("REQUEST-9" + group + "-INDEX.conf")
+}
+
+// scenarioRequestGroupSet 请求方向组号集合（合并排除时的成员判定）。
+var scenarioRequestGroupSet = func() map[string]bool {
+	out := make(map[string]bool, len(scenarioRequestGroupsAllCodes))
+	for _, group := range scenarioRequestGroupsAllCodes {
+		out[group] = true
+	}
+	return out
+}()
+
+// scenarioAttackTypeGroups 分类稳定码 → 组号（请求方向 15 组，包级初始化一次）。
+var scenarioAttackTypeGroups = func() map[string]string {
+	out := make(map[string]string, len(scenarioRequestGroupsAllCodes))
+	for _, group := range scenarioRequestGroupsAllCodes {
+		out[scenarioRequestGroupCategory(group)] = group
+	}
+	return out
+}()
+
+// scenarioDisabledAttackTypeGroups 解析 webAttack 的 attack_types 设置项
+// （intent.params.webAttack.attack_types：启用的攻击类型稳定码数组，稳定码=
+// CategorizeCRSFile；缺省或空=全部启用）。返回被关闭攻击类型的组号集合
+// ——按组规则排除表达（crs_rule_groups 恒留空=方向全集，规则库升级新增组
+// 自动覆盖，计划 1a）。
+func scenarioDisabledAttackTypeGroups(intent models.SecurityScenarioIntent) (map[string]bool, error) {
+	const key = models.SecurityScenarioWebAttack
+	raw, ok := intent.Params[key]
+	if !ok || len(raw) == 0 {
+		return nil, nil
+	}
+	var params struct {
+		AttackTypes []string `json:"attack_types"`
+	}
+	if err := json.Unmarshal(raw, &params); err != nil {
+		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+	}
+	if len(params.AttackTypes) == 0 {
+		return nil, nil
+	}
+	enabled := make(map[string]bool, len(params.AttackTypes))
+	for _, code := range params.AttackTypes {
+		if _, known := scenarioAttackTypeGroups[code]; !known {
+			return nil, &ValidationError{Key: "security.scenarioAttackTypeInvalid", Args: []any{code}}
+		}
+		enabled[code] = true
+	}
+	disabled := make(map[string]bool)
+	for _, group := range scenarioRequestGroupsAllCodes {
+		if !enabled[scenarioRequestGroupCategory(group)] {
+			disabled[group] = true
+		}
+	}
+	return disabled, nil
+}
+
+// attackGroupExclusions 被关闭攻击类型的组号集合 → 全量作用域排除条目
+// （按请求方向组序输出，顺序确定）。
+func attackGroupExclusions(groups map[string]bool) []CRSExcludedEntry {
+	if len(groups) == 0 {
+		return nil
+	}
+	out := make([]CRSExcludedEntry, 0, len(groups))
+	for _, group := range scenarioRequestGroupsAllCodes {
+		if groups[group] {
+			out = append(out, CRSExcludedEntry{Target: group, Scope: "all", ListRefs: []int64{}})
+		}
+	}
+	return out
+}
+
+// mergeScenarioGroupExclusions 合并多路组排除：组号条目去重后按请求方向组序
+// 规范输出，非组号条目（规则 ID 作用域条目等）保留原相对顺序排在组条目之后
+// ——排除清单参与托管哈希，顺序必须稳定。
+func mergeScenarioGroupExclusions(lists ...[]CRSExcludedEntry) []CRSExcludedEntry {
+	groups := map[string]bool{}
+	var others []CRSExcludedEntry
+	for _, list := range lists {
+		for _, e := range list {
+			if scenarioRequestGroupSet[e.Target] {
+				groups[e.Target] = true
+				continue
+			}
+			others = append(others, e)
+		}
+	}
+	out := make([]CRSExcludedEntry, 0, len(groups)+len(others))
+	for _, group := range scenarioRequestGroupsAllCodes {
+		if groups[group] {
+			out = append(out, CRSExcludedEntry{Target: group, Scope: "all", ListRefs: []int64{}})
+		}
+	}
+	out = append(out, others...)
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// scenarioWebAttackTemplate WAF 请求方向全集策略：规则组留空，强度分组与
+// attack_types 关闭的攻击类型都用规则排除表达（取并集），误报优化的规则
+// 排除按开关并入。
+func scenarioWebAttackTemplate(intent models.SecurityScenarioIntent, strength SecurityScenarioStrength) ([]models.SecurityPolicy, error) {
+	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameWebAttack, models.PolicyTypeStage3)
+	p.Mode = intent.Mode
+	p.AnomalyThreshold = strength.WAFAnomalyThreshold
+	p.CRSDirection = models.CRSDirectionRequest
+	p.BlockPageID = models.BlockPageDefaultID
+	attackExcluded, err := scenarioDisabledAttackTypeGroups(intent)
+	if err != nil {
+		return nil, err
+	}
+	exclusions := mergeScenarioGroupExclusions(
+		scenarioRequestGroupExclusions(strength.RequestGroups),
+		attackGroupExclusions(attackExcluded),
+	)
+	if intent.Enabled[models.SecurityScenarioFalsePositive] {
+		exclusions = append(exclusions,
+			CRSExcludedEntry{Target: "920273", Scope: "all", ListRefs: []int64{}},
+			CRSExcludedEntry{Target: "942431", Scope: "all", ListRefs: []int64{}},
+		)
+	}
+	if len(exclusions) > 0 {
+		raw, err := json.Marshal(exclusions)
+		if err != nil {
+			return nil, err
+		}
+		p.CRSExcludedRules = raw
+	}
+	return []models.SecurityPolicy{p}, nil
+}
+
+// scenarioDataLeakTemplates 信息防泄漏两条：WAF 响应方向全集 + 基础响应安全头。
+func scenarioDataLeakTemplates(intent models.SecurityScenarioIntent, strength SecurityScenarioStrength) ([]models.SecurityPolicy, error) {
+	waf := scenarioBasePolicy(db.SecurityScenarioPolicyNameDataLeakWAFResponse, models.PolicyTypeStage3)
+	waf.Mode = intent.Mode
+	waf.AnomalyThreshold = strength.WAFAnomalyThreshold
+	waf.CRSDirection = models.CRSDirectionResponse
+	waf.WAFCheckResponse = true
+	waf.BlockPageID = models.BlockPageDefaultID
+	// 响应安全头基线 = 「基础响应安全头」种子值。
+	headers := scenarioBasePolicy(db.SecurityScenarioPolicyNameDataLeakHeaders, models.PolicyTypeResponseHeaders)
+	headers.ResponseHeadersXContentTypeOptions = models.SecurityHeadersNosniff
+	headers.ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"
+	headers.ResponseHeadersXFrameOptions = "SAMEORIGIN"
+	return []models.SecurityPolicy{waf, headers}, nil
+}
+
+// scenarioSensitiveFileCategory 敏感文件清单分类（命中样例供测试逐类钉）。
+var scenarioSensitiveFileCategory = []struct {
+	Category string
+	Pattern  string
+}{
+	{"version_control", `(^|/)\.(?:git|svn|hg|bzr)(?:/|$)`},
+	{"env", `(^|/)\.env(?:[.?]|$)`},
+	{"htpasswd", `(^|/)\.htpasswd(?:\?|$)`},
+	{"key_dirs", `(^|/)\.(?:ssh|aws)/`},
+	{"editor", `(^|/)\.(?:idea|vscode)(?:/|$)|\.DS_Store(?:\?|$)|\.swp(?:\?|$)`},
+	{"dump", `\.(?:sql|bak|old|orig|save)(?:\?|$)`},
+	{"exposed_entry", `wp-config\.php(?:\?|$)|phpinfo\.php(?:\?|$)|(^|/)(?:server-status|actuator|WEB-INF|META-INF)(?:/|$)`},
+}
+
+// scenarioSensitiveFilePattern 敏感文件拦截的 URI 正则（REQUEST_URI 含查询串，
+// 路径结尾锚用 (?:\?|$)；忽略大小写）。规则形状过 validateCustomRulePattern。
+func scenarioSensitiveFilePattern() string {
+	parts := make([]string, 0, len(scenarioSensitiveFileCategory))
+	for _, item := range scenarioSensitiveFileCategory {
+		parts = append(parts, item.Pattern)
+	}
+	return "(?i)(?:" + strings.Join(parts, "|") + ")"
+}
+
+// scenarioSensitiveFilesTemplate 敏感文件防护：custom_only 策略内嵌一条拦截规则。
+func scenarioSensitiveFilesTemplate() ([]models.SecurityPolicy, error) {
+	pattern := scenarioSensitiveFilePattern()
+	if err := validateCustomRulePattern("regex", pattern); err != nil {
+		return nil, err
+	}
+	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameSensitiveFiles, models.PolicyTypeStage3)
+	p.Mode = "custom_only"
+	p.BlockPageID = models.BlockPageDefaultID
+	rule := models.CustomRule{
+		ID:      1,
+		Name:    "scenario.sensitivefiles",
+		Enabled: true,
+		Conditions: []models.CustomRuleCondition{{
+			Target:   "uri",
+			Operator: "regex",
+			Pattern:  pattern,
+		}},
+		ConditionLogic: "and",
+		Action:         "block",
+		Score:          5,
+	}
+	raw, err := json.Marshal([]models.CustomRule{rule})
+	if err != nil {
+		return nil, err
+	}
+	p.CustomRules = raw
+	return []models.SecurityPolicy{p}, nil
+}
+
+// scenarioCCScaleSuffixes CC 四条策略的规模名后缀（与规模档同序）。
+var scenarioCCScaleSuffixes = []string{
+	db.SecurityScenarioPolicyNameCCScalePersonal,
+	db.SecurityScenarioPolicyNameCCScaleBusiness,
+	db.SecurityScenarioPolicyNameCCScaleHeavy,
+	db.SecurityScenarioPolicyNameCCScaleAPI,
+}
+
+// scenarioCCFamilyTemplates CC 家族：四条规模档策略；非 cc 场景把各自的
+// 路径规则/等待室贡献写进 CCPathRules / QueueConfig。
+func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenarioIntent, strength SecurityScenarioStrength) ([]models.SecurityPolicy, error) {
+	triggerAction := "challenge"
+	if scenarioKey == models.SecurityScenarioCC {
+		raw, ok := intent.Params[models.SecurityScenarioCC]
+		if ok && len(raw) > 0 {
+			var params struct {
+				TriggerAction string `json:"trigger_action"`
+			}
+			if err := json.Unmarshal(raw, &params); err != nil {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
+			}
+			if params.TriggerAction != "" {
+				if !scenarioValidActions[params.TriggerAction] {
+					return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
+				}
+				triggerAction = params.TriggerAction
+			}
+		}
+	}
+	family := make([]models.SecurityPolicy, 0, 4)
+	for i, scaleKey := range []string{
+		models.SecurityScenarioScalePersonal, models.SecurityScenarioScaleBusiness,
+		models.SecurityScenarioScaleHeavy, models.SecurityScenarioScaleAPI,
+	} {
+		baseline, err := SecurityScenarioScaleProfileFor(scaleKey, 1)
+		if err != nil {
+			return nil, err
+		}
+		p := scenarioBasePolicy(db.SecurityScenarioPolicyNameCC+scenarioCCScaleSuffixes[i], models.PolicyTypeStage2)
+		p.HumanVerifyMode = "auto"
+		p.HumanVerifyType = "slider"
+		p.CCDetectEnabled = true
+		p.CCSessionAnomaly = baseline.SessionAnomaly
+		p.CCSessionUAThreshold = baseline.UAThreshold
+		p.CCRPSWindow = baseline.Window
+		p.CCRPSLimit = scenarioScaledThreshold(baseline.RPSLimit, strength.CCMultiplier)
+		p.CC4xxRatio = baseline.Ratio4xx
+		p.CC4xxCount = baseline.Count4xx
+		p.CCTriggerAction = triggerAction
+		p.BlockPageID = models.BlockPageHumanSliderID
+		family = append(family, p)
+	}
+	switch scenarioKey {
+	case models.SecurityScenarioPathRateLimit:
+		rules, err := scenarioPathRateLimitRules(intent)
+		if err != nil {
+			return nil, err
+		}
+		return injectScenarioPathRules(family, rules)
+	case models.SecurityScenarioLoginProtect:
+		rules, err := scenarioLoginProtectRules(strength, intent)
+		if err != nil {
+			return nil, err
+		}
+		return injectScenarioPathRules(family, rules)
+	case models.SecurityScenarioErrorRateLimit:
+		rules, err := scenarioErrorRateLimitRules(intent)
+		if err != nil {
+			return nil, err
+		}
+		return injectScenarioPathRules(family, rules)
+	case models.SecurityScenarioWaitingRoom:
+		return scenarioInjectWaitingRoom(family, strength, intent)
+	}
+	return family, nil
+}
+
+// scenarioScaledThreshold 强度倍率乘在规模基准阈值上（向上取整，下限 1；
+// 上界对齐写侧 cc_rps_limit 钳制 100000）。
+func scenarioScaledThreshold(base int, multiplier float64) int {
+	scaled := int(math.Ceil(float64(base) * multiplier))
+	if scaled < 1 {
+		scaled = 1
+	}
+	if scaled > 100000 {
+		scaled = 100000
+	}
+	return scaled
+}
+
+func injectScenarioPathRules(family []models.SecurityPolicy, rules []scenarioPathRule) ([]models.SecurityPolicy, error) {
+	if len(rules) == 0 {
+		return family, nil
+	}
+	raw, err := json.Marshal(rules)
+	if err != nil {
+		return nil, err
+	}
+	for i := range family {
+		family[i].CCPathRules = raw
+	}
+	return family, nil
+}
+
+// scenarioValidatePathPrefixes 前缀值域（写侧唯一口径：1–8 条且以 / 开头）。
+func scenarioValidatePathPrefixes(prefixes []string, scenarioKey string) error {
+	if len(prefixes) < 1 || len(prefixes) > 8 {
+		return &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{scenarioKey}}
+	}
+	for _, prefix := range prefixes {
+		if !strings.HasPrefix(prefix, "/") || strings.TrimSpace(prefix) == "" {
+			return &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{scenarioKey}}
+		}
+	}
+	return nil
+}
+
+// scenarioPathRateLimitRules 分路径限流：用户条目（路径+方法+窗口+次数+动作，
+// 按请求数计数）；id 由模板按场景键前缀编号。
+func scenarioPathRateLimitRules(intent models.SecurityScenarioIntent) ([]scenarioPathRule, error) {
+	const key = models.SecurityScenarioPathRateLimit
+	raw, ok := intent.Params[key]
+	if !ok || len(raw) == 0 {
+		return nil, nil
+	}
+	var params struct {
+		Entries []struct {
+			PathPrefixes []string `json:"path_prefixes"`
+			Methods      []string `json:"methods"`
+			WindowSec    int      `json:"window_sec"`
+			MaxRequests  int      `json:"max_requests"`
+			Action       string   `json:"action"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal(raw, &params); err != nil {
+		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+	}
+	allowed := map[string]bool{}
+	for _, m := range CustomRuleConditionOptions().Methods {
+		allowed[m] = true
+	}
+	rules := make([]scenarioPathRule, 0, len(params.Entries))
+	for i, entry := range params.Entries {
+		if err := scenarioValidatePathPrefixes(entry.PathPrefixes, key); err != nil {
+			return nil, err
+		}
+		for _, method := range entry.Methods {
+			if !allowed[method] {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+			}
+		}
+		if entry.WindowSec < 1 || entry.WindowSec > 86400 || entry.MaxRequests < 1 || entry.MaxRequests > 100000 {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+		}
+		if !scenarioValidActions[entry.Action] {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+		}
+		rules = append(rules, scenarioPathRule{
+			ID:           fmt.Sprintf("pathratelimit-%d", i+1),
+			PathPrefixes: append([]string{}, entry.PathPrefixes...),
+			Methods:      append([]string{}, entry.Methods...),
+			WindowSec:    entry.WindowSec,
+			MaxRequests:  entry.MaxRequests,
+			Action:       entry.Action,
+		})
+	}
+	return rules, nil
+}
+
+// scenarioLoginProtectRules 登录防爆破：登录路径 + POST + 401/403 + 次数随强度
+// （10 分钟窗口）；动作拒绝。
+func scenarioLoginProtectRules(strength SecurityScenarioStrength, intent models.SecurityScenarioIntent) ([]scenarioPathRule, error) {
+	const key = models.SecurityScenarioLoginProtect
+	paths := []string{"/login"}
+	raw, ok := intent.Params[key]
+	if ok && len(raw) > 0 {
+		var params struct {
+			LoginPaths []string `json:"login_paths"`
+		}
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+		}
+		if len(params.LoginPaths) > 0 {
+			paths = params.LoginPaths
+		}
+	}
+	if err := scenarioValidatePathPrefixes(paths, key); err != nil {
+		return nil, err
+	}
+	return []scenarioPathRule{{
+		ID:           "loginprotect-login",
+		PathPrefixes: paths,
+		Methods:      []string{"POST"},
+		WindowSec:    600,
+		MaxRequests:  strength.LoginFailures,
+		StatusCodes:  []int{401, 403},
+		Action:       "reject",
+	}}, nil
+}
+
+// scenarioErrorRateLimitRules 4xx 异常限流：全站路径 + 状态码命中计数
+// （窗口/次数/状态码为场景设置项）。
+func scenarioErrorRateLimitRules(intent models.SecurityScenarioIntent) ([]scenarioPathRule, error) {
+	const key = models.SecurityScenarioErrorRateLimit
+	statusCodes := []int{401, 403, 404, 429}
+	windowSec, maxRequests := 60, 60
+	raw, ok := intent.Params[key]
+	if ok && len(raw) > 0 {
+		var params struct {
+			StatusCodes []int `json:"status_codes"`
+			WindowSec   int   `json:"window_sec"`
+			MaxRequests int   `json:"max_requests"`
+		}
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+		}
+		if len(params.StatusCodes) > 0 {
+			statusCodes = params.StatusCodes
+		}
+		if params.WindowSec > 0 {
+			windowSec = params.WindowSec
+		}
+		if params.MaxRequests > 0 {
+			maxRequests = params.MaxRequests
+		}
+	}
+	if windowSec < 1 || windowSec > 86400 || maxRequests < 1 || maxRequests > 100000 {
+		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+	}
+	for _, code := range statusCodes {
+		if code < 400 || code > 499 {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+		}
+	}
+	return []scenarioPathRule{{
+		ID:           "errorratelimit-site",
+		PathPrefixes: []string{"/"},
+		WindowSec:    windowSec,
+		MaxRequests:  maxRequests,
+		StatusCodes:  statusCodes,
+		Action:       "reject",
+	}}, nil
+}
+
+// scenarioInjectWaitingRoom 等待室：名额 = 规模档基准 × 强度倍率；容量/有效期
+// 取基准（容量是队列上限不是灵敏度旋钮）。意图参数可整组覆盖名额与容量。
+func scenarioInjectWaitingRoom(family []models.SecurityPolicy, strength SecurityScenarioStrength, intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
+	const key = models.SecurityScenarioWaitingRoom
+	var overrides *scenarioQueueConfig
+	raw, ok := intent.Params[key]
+	if ok && len(raw) > 0 && string(raw) != "{}" {
+		var params scenarioQueueConfig
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+		}
+		overrides = &params
+	}
+	scales := []string{
+		models.SecurityScenarioScalePersonal, models.SecurityScenarioScaleBusiness,
+		models.SecurityScenarioScaleHeavy, models.SecurityScenarioScaleAPI,
+	}
+	for i, scaleKey := range scales {
+		baseline, err := SecurityScenarioWaitingRoomBaseline(scaleKey, strength.WaitingRoomMultiplier)
+		if err != nil {
+			return nil, err
+		}
+		cfg := scenarioQueueConfig{MaxActive: baseline.MaxActive, Capacity: baseline.QueueCapacity, TTLMinutes: baseline.QueueTTLMinutes}
+		if overrides != nil {
+			if overrides.MaxActive < 0 || overrides.MaxActive > 1000000 || overrides.Capacity < 0 || overrides.Capacity > 1000000 {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+			}
+			if overrides.MaxActive > 0 {
+				cfg.MaxActive = overrides.MaxActive
+			}
+			if overrides.Capacity > 0 {
+				cfg.Capacity = overrides.Capacity
+			}
+		}
+		if cfg.MaxActive > 0 && (cfg.Capacity < 1 || cfg.TTLMinutes < 1 || cfg.TTLMinutes > 1440) {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+		}
+		queued, err := json.Marshal(cfg)
+		if err != nil {
+			return nil, err
+		}
+		family[i].QueueConfig = queued
+	}
+	return family, nil
+}
+
+// scenarioThreatIntelTemplate 威胁情报拦截 = 种子形态（ACL deny + 内置威胁名单引用）。
+func scenarioThreatIntelTemplate() models.SecurityPolicy {
+	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameThreatIntel, models.PolicyTypeStage1)
+	p.IPACLEnabled = true
+	p.IPACLMode = "deny"
+	// sys: 引用取内置威胁名单单源（threatlists.go），禁止第二份字面量。
+	refs, _ := json.Marshal(db.ThreatSystemListRefKeys())
+	p.IPACLListRefs = string(refs)
+	p.BlockPageID = models.BlockPageDefaultID
+	return p
+}
+
+// scenarioGeoTemplate 地域拦截 = 种子形态（deny + 海外），regions 设置可覆盖。
+func scenarioGeoTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
+	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameGeo, models.PolicyTypeStage1)
+	p.GeoIPMode = "deny"
+	p.GeoIPCountries = json.RawMessage(scenarioGeoDefaultCountries)
+	p.BlockPageID = models.BlockPageDefaultID
+	raw, ok := intent.Params[models.SecurityScenarioGeo]
+	if ok && len(raw) > 0 {
+		var params struct {
+			Regions []string `json:"regions"`
+		}
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioGeo}}
+		}
+		if len(params.Regions) > 0 {
+			for _, region := range params.Regions {
+				if strings.TrimSpace(region) == "" {
+					return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioGeo}}
+				}
+			}
+			encoded, err := json.Marshal(params.Regions)
+			if err != nil {
+				return nil, err
+			}
+			p.GeoIPCountries = encoded
+		}
+	}
+	return []models.SecurityPolicy{p}, nil
+}
+
+// scenarioListLinkageTemplates 名单联动三条（信任名单 stage0 / 手动黑名单 /
+// 自动封禁联动），与默认策略种子同形。
+func scenarioListLinkageTemplates() []models.SecurityPolicy {
+	trust := scenarioBasePolicy(db.SecurityScenarioPolicyNameTrustList, models.PolicyTypeStage0)
+	trust.IPWhitelistEnabled = true
+	trust.IPWhitelistRefs = `["trust"]`
+
+	blacklist := scenarioBasePolicy(db.SecurityScenarioPolicyNameManualBlacklist, models.PolicyTypeStage1)
+	blacklist.IPACLEnabled = true
+	blacklist.IPACLMode = "deny"
+	blacklist.IPACLListRefs = `["manual_blacklist"]`
+	blacklist.BlockPageID = models.BlockPageDefaultID
+
+	autoban := scenarioBasePolicy(db.SecurityScenarioPolicyNameAutobanLinkage, models.PolicyTypeStage1)
+	autoban.IPACLEnabled = true
+	autoban.IPACLMode = "deny"
+	refs, _ := json.Marshal([]string{db.SystemListRefKey(db.AutobanPresetListName)})
+	autoban.IPACLListRefs = string(refs)
+	autoban.BlockPageID = models.BlockPageDefaultID
+
+	return []models.SecurityPolicy{trust, blacklist, autoban}
+}
+
+// scenarioAdminProtectTemplates 管理后台保护：每个后台路径一条规则
+// （路径前缀 AND 客户端 IP 不在允许来源）。allowed_addresses 为空时场景视为
+// 未启用（零策略）；名单本体由后续批次创建，应用层把名单 id 追加进
+// client_ip 条件的 IPListIDs。
+func scenarioAdminProtectTemplates(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
+	const key = models.SecurityScenarioAdminProtect
+	paths := []string{"/admin"}
+	var addresses []string
+	raw, ok := intent.Params[key]
+	if ok && len(raw) > 0 {
+		var params struct {
+			AdminPaths       []string `json:"admin_paths"`
+			AllowedAddresses []string `json:"allowed_addresses"`
+		}
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+		}
+		if len(params.AdminPaths) > 0 {
+			paths = params.AdminPaths
+		}
+		addresses = params.AllowedAddresses
+	}
+	if err := scenarioValidatePathPrefixes(paths, key); err != nil {
+		return nil, err
+	}
+	// 空地址（含全空白条目）= 未启用。
+	trimmed := make([]string, 0, len(addresses))
+	for _, addr := range addresses {
+		if strings.TrimSpace(addr) == "" {
+			continue
+		}
+		trimmed = append(trimmed, strings.TrimSpace(addr))
+	}
+	if len(trimmed) == 0 {
+		return []models.SecurityPolicy{}, nil
+	}
+	inline, err := customRuleParseInlineIPs(strings.Join(trimmed, ","))
+	if err != nil {
+		return nil, err
+	}
+	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameAdminProtect, models.PolicyTypeStage3)
+	p.Mode = "custom_only"
+	p.BlockPageID = models.BlockPageDefaultID
+	rules := make([]models.CustomRule, 0, len(paths))
+	for i, path := range paths {
+		rules = append(rules, models.CustomRule{
+			ID:      i + 1,
+			Name:    fmt.Sprintf("scenario.adminProtect.%d", i+1),
+			Enabled: true,
+			Conditions: []models.CustomRuleCondition{
+				{Target: "uri", Operator: "starts_with", Pattern: path},
+				{Target: "client_ip", Operator: "not_in", Pattern: strings.Join(inline, ","), IPListIDs: []int64{}},
+			},
+			ConditionLogic: "and",
+			Action:         "block",
+			Score:          5,
+		})
+	}
+	encoded, err := json.Marshal(rules)
+	if err != nil {
+		return nil, err
+	}
+	p.CustomRules = encoded
+	return []models.SecurityPolicy{p}, nil
+}
+
+// scenarioRefererExistsCondition 「Referer 存在」条件（@rx .+；空 Referer 不命中）。
+func scenarioRefererExistsCondition() models.CustomRuleCondition {
+	return models.CustomRuleCondition{
+		Target:     "headers",
+		HeaderName: "Referer",
+		Operator:   "regex",
+		Pattern:    ".+",
+	}
+}
+
+// scenarioRefererOutsideCondition 「Referer 主机不在允许来源内」：允许来源
+// 逐个元字符转义后拼锚定正则，Negate 取反（不在来源内=真）。
+func scenarioRefererOutsideCondition(origins []string) (models.CustomRuleCondition, error) {
+	pattern, err := scenarioRefererOriginPattern(origins)
+	if err != nil {
+		return models.CustomRuleCondition{}, err
+	}
+	return models.CustomRuleCondition{
+		Target:     "headers",
+		HeaderName: "Referer",
+		Operator:   "regex",
+		Pattern:    pattern,
+		Negate:     true,
+	}, nil
+}
+
+// scenarioRefererOriginPattern 允许来源 → 正则：scheme 归一（去 http(s):// 与
+// 尾斜杠），主机逐个 QuoteMeta（来源含正则元字符不得改变匹配范围），锚定
+// ^https?://主机[:端口][/?#|$]。形状过 validateCustomRulePattern（宏/控制字符/
+// 畸形引号在此拒绝）。
+func scenarioRefererOriginPattern(origins []string) (string, error) {
+	alts := make([]string, 0, len(origins))
+	for _, origin := range origins {
+		host := strings.TrimSpace(origin)
+		if lower := strings.ToLower(host); strings.HasPrefix(lower, "http://") {
+			host = host[len("http://"):]
+		} else if strings.HasPrefix(lower, "https://") {
+			host = host[len("https://"):]
+		}
+		host = strings.TrimSuffix(host, "/")
+		if strings.TrimSpace(host) == "" {
+			return "", &ValidationError{Key: "security.scenarioOriginInvalid"}
+		}
+		alts = append(alts, regexp.QuoteMeta(host))
+	}
+	if len(alts) == 0 {
+		return "", &ValidationError{Key: "security.scenarioOriginInvalid"}
+	}
+	pattern := "(?i)^https?://(?:" + strings.Join(alts, "|") + ")(?::\\d{1,5})?(?:[/?#]|$)"
+	if err := validateCustomRulePattern("regex", pattern); err != nil {
+		return "", err
+	}
+	return pattern, nil
+}
+
+// scenarioHotlinkExtensionPattern 保护扩展名 → URI 正则（REQUEST_URI 含查询串）。
+func scenarioHotlinkExtensionPattern(extensions []string) (string, error) {
+	cleaned := make([]string, 0, len(extensions))
+	for _, ext := range extensions {
+		ext = strings.ToLower(strings.TrimSpace(ext))
+		if ext == "" || strings.ContainsAny(ext, ".?*+()[]{}|^$\\") {
+			return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioHotlink}}
+		}
+		cleaned = append(cleaned, regexp.QuoteMeta(ext))
+	}
+	if len(cleaned) == 0 {
+		return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioHotlink}}
+	}
+	pattern := "(?i)\\.(?:" + strings.Join(cleaned, "|") + ")(?:\\?|$)"
+	if err := validateCustomRulePattern("regex", pattern); err != nil {
+		return "", err
+	}
+	return pattern, nil
+}
+
+// scenarioStringListParam 读场景参数里的字符串数组（缺键返回 nil）。
+func scenarioStringListParam(intent models.SecurityScenarioIntent, key, field string) ([]string, error) {
+	raw, ok := intent.Params[key]
+	if !ok || len(raw) == 0 {
+		return nil, nil
+	}
+	var params map[string][]string
+	if err := json.Unmarshal(raw, &params); err != nil {
+		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+	}
+	return params[field], nil
+}
+
+// SecurityScenarioSiteRuleTemplate 每站点「站点规则」（防盗链 + CSRF 合并成
+// 同一条策略）：防盗链规则（保护扩展名的 GET/HEAD + Referer 存在 + Referer
+// 主机不在允许来源 → 拒绝；不带 Referer 放行）与 CSRF 规则（校验方法 + 同
+// Referer 判定）按意图开关各出一条内嵌规则。两个子场景都未启用返回错误。
+func SecurityScenarioSiteRuleTemplate(site SecurityScenarioSiteFacts, intent models.SecurityScenarioIntent) (*models.SecurityPolicy, error) {
+	intent = intent.Normalized()
+	if strings.TrimSpace(site.Domain) == "" {
+		return nil, &ValidationError{Key: "security.scenarioSiteInvalid", Args: []any{site.SiteID}}
+	}
+	hotlinkOn := intent.Enabled[models.SecurityScenarioHotlink]
+	csrfOn := intent.Enabled[models.SecurityScenarioCSRF]
+	if !hotlinkOn && !csrfOn {
+		return nil, &ValidationError{Key: "security.scenarioSiteRuleDisabled"}
+	}
+	p := scenarioBasePolicy(fmt.Sprintf("%s %s", db.SecurityScenarioPolicyNameSiteRulePrefix, strings.TrimSpace(site.Domain)), models.PolicyTypeStage3)
+	p.Mode = "custom_only"
+	p.BlockPageID = models.BlockPageDefaultID
+
+	rules := make([]models.CustomRule, 0, 2)
+	if hotlinkOn {
+		extensions, err := scenarioStringListParam(intent, models.SecurityScenarioHotlink, "protected_extensions")
+		if err != nil {
+			return nil, err
+		}
+		if len(extensions) == 0 {
+			var defaults struct {
+				ProtectedExtensions []string `json:"protected_extensions"`
+			}
+			raw, _ := SecurityScenarioDefaultParams(models.SecurityScenarioHotlink)
+			if err := json.Unmarshal(raw, &defaults); err != nil {
+				return nil, err
+			}
+			extensions = defaults.ProtectedExtensions
+		}
+		extPattern, err := scenarioHotlinkExtensionPattern(extensions)
+		if err != nil {
+			return nil, err
+		}
+		origins, err := scenarioSiteAllowedOrigins(site, intent, models.SecurityScenarioHotlink)
+		if err != nil {
+			return nil, err
+		}
+		outside, err := scenarioRefererOutsideCondition(origins)
+		if err != nil {
+			return nil, err
+		}
+		rules = append(rules, models.CustomRule{
+			ID:      1,
+			Name:    "scenario.hotlink",
+			Enabled: true,
+			Conditions: []models.CustomRuleCondition{
+				{Target: "method", Operator: "in", Pattern: "GET,HEAD"},
+				{Target: "uri", Operator: "regex", Pattern: extPattern},
+				scenarioRefererExistsCondition(),
+				outside,
+			},
+			ConditionLogic: "and",
+			Action:         "block",
+			Score:          5,
+		})
+	}
+	if csrfOn {
+		methods, err := scenarioStringListParam(intent, models.SecurityScenarioCSRF, "methods")
+		if err != nil {
+			return nil, err
+		}
+		if len(methods) == 0 {
+			methods = []string{"POST", "PUT", "PATCH", "DELETE"}
+		}
+		joined := strings.ToUpper(strings.Join(methods, ","))
+		if _, err := customRuleParseMethods(joined); err != nil {
+			return nil, err
+		}
+		origins, err := scenarioSiteAllowedOrigins(site, intent, models.SecurityScenarioCSRF)
+		if err != nil {
+			return nil, err
+		}
+		outside, err := scenarioRefererOutsideCondition(origins)
+		if err != nil {
+			return nil, err
+		}
+		rules = append(rules, models.CustomRule{
+			ID:      2,
+			Name:    "scenario.csrf",
+			Enabled: true,
+			Conditions: []models.CustomRuleCondition{
+				{Target: "method", Operator: "in", Pattern: joined},
+				scenarioRefererExistsCondition(),
+				outside,
+			},
+			ConditionLogic: "and",
+			Action:         "block",
+			Score:          5,
+		})
+	}
+	encoded, err := json.Marshal(rules)
+	if err != nil {
+		return nil, err
+	}
+	p.CustomRules = encoded
+	return &p, nil
+}
+
+// scenarioSiteAllowedOrigins 站点自己的全部域名 ∪ 场景参数的允许来源。
+func scenarioSiteAllowedOrigins(site SecurityScenarioSiteFacts, intent models.SecurityScenarioIntent, scenarioKey string) ([]string, error) {
+	origins := []string{strings.TrimSpace(site.Domain)}
+	for _, alt := range site.AltDomains {
+		if trimmed := strings.TrimSpace(alt); trimmed != "" {
+			origins = append(origins, trimmed)
+		}
+	}
+	extra, err := scenarioStringListParam(intent, scenarioKey, "allowed_origins")
+	if err != nil {
+		return nil, err
+	}
+	for _, origin := range extra {
+		if trimmed := strings.TrimSpace(origin); trimmed != "" {
+			origins = append(origins, trimmed)
+		}
+	}
+	return origins, nil
+}
+
+// ---- 托管哈希 ----
+
+// scenarioHashRawMessage RawMessage 规范化：nil → null，其余紧凑化（空白不参与哈希）。
+func scenarioHashRawMessage(raw json.RawMessage) (json.RawMessage, error) {
+	if len(raw) == 0 {
+		return json.RawMessage("null"), nil
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, raw); err != nil {
+		return nil, err
+	}
+	return json.RawMessage(buf.Bytes()), nil
+}
+
+// scenarioManagedHashFields 托管哈希的字段集：全部模板写入字段（读侧 JSON 键名）。
+// 排除：id、name_key、description、enabled、updated_by/created_at/updated_at、
+// scenario_key、managed_hash、内部缓存（json:"-"）——启用/备注/审计字段不参与
+// 「已自定义」判定。RawMessage 形态字段取紧凑化值。
+func scenarioManagedHashFields(p models.SecurityPolicy) (map[string]any, error) {
+	raw := func(r json.RawMessage) any {
+		v, err := scenarioHashRawMessage(r)
+		if err != nil {
+			return string(r)
+		}
+		return v
+	}
+	rawString := func(s string) any {
+		if strings.TrimSpace(s) == "" {
+			return json.RawMessage("null")
+		}
+		v, err := scenarioHashRawMessage(json.RawMessage(s))
+		if err != nil {
+			return s
+		}
+		return v
+	}
+	return map[string]any{
+		"name": p.Name, "mode": p.Mode, "policy_type": p.PolicyType,
+		"anomaly_threshold": p.AnomalyThreshold,
+		"block_page_id":     p.BlockPageID, "block_status_code": p.BlockStatusCode,
+		"block_response_mode": p.BlockResponseMode,
+		"ip_acl_mode":         p.IPACLMode, "ip_acl_enabled": p.IPACLEnabled,
+		"ip_acl_list": rawString(p.IPACLList), "ip_acl_list_refs": rawString(p.IPACLListRefs),
+		"ip_whitelist_enabled": p.IPWhitelistEnabled,
+		"ip_whitelist":         raw(p.IPWhitelist), "ip_whitelist_refs": rawString(p.IPWhitelistRefs),
+		"ip_blacklist":    raw(p.IPBlacklist),
+		"geoip_countries": raw(p.GeoIPCountries), "geoip_mode": p.GeoIPMode,
+		"geoip_crawler_exempt": p.GeoIPCrawlerExempt, "geoip_crawler_engines": raw(p.GeoIPCrawlerEngines),
+		"waf_check_response": p.WAFCheckResponse, "log_request_body": p.LogRequestBody,
+		"crs_rule_groups": raw(p.CRSRuleGroups), "crs_excluded_rules": raw(p.CRSExcludedRules),
+		"crs_direction": p.CRSDirection, "custom_rules": raw(p.CustomRules),
+		"human_verify_mode": p.HumanVerifyMode, "human_verify_type": p.HumanVerifyType,
+		"human_verify_ttl": p.HumanVerifyTTL, "human_exempt_paths": raw(p.HumanExemptPaths),
+		"cc_detect_enabled": p.CCDetectEnabled,
+		"cc_rps_limit":      p.CCRPSLimit, "cc_rps_window": p.CCRPSWindow,
+		"cc_4xx_ratio": p.CC4xxRatio, "cc_min_requests": p.CCMinRequests, "cc_4xx_count": p.CC4xxCount,
+		"cc_session_anomaly": p.CCSessionAnomaly, "cc_session_ua_threshold": p.CCSessionUAThreshold,
+		"cc_trigger_action": p.CCTriggerAction, "cc_queue_wait_sec": p.CCQueueWaitSec,
+		"cc_path_rules": raw(p.CCPathRules), "queue_config": raw(p.QueueConfig),
+		"trust_detection":                          p.TrustDetection,
+		"response_headers_x_content_type_options":  p.ResponseHeadersXContentTypeOptions,
+		"response_headers_referrer_policy":         p.ResponseHeadersReferrerPolicy,
+		"response_headers_x_frame_options":         p.ResponseHeadersXFrameOptions,
+		"response_headers_hsts_enabled":            p.ResponseHeadersHSTSEnabled,
+		"response_headers_hsts_max_age":            p.ResponseHeadersHSTSMaxAge,
+		"response_headers_hsts_include_subdomains": p.ResponseHeadersHSTSIncludeSubdomains,
+		"response_headers_csp_mode":                p.ResponseHeadersCSPMode,
+		"response_headers_csp_value":               p.ResponseHeadersCSPValue,
+		"response_headers_csp_template":            p.ResponseHeadersCSPTemplate,
+		"response_headers_csp_config":              rawString(p.ResponseHeadersCSPConfig),
+	}, nil
+}
+
+// SecurityScenarioManagedHash 场景托管哈希：模板字段的规范化 JSON 的 SHA-256
+// （场景键入载荷，跨场景隔离）。应用层写入行时保存本值；「已自定义」=
+// 当前行模板字段重算哈希与 ManagedHash 不同。
+func SecurityScenarioManagedHash(scenarioKey string, p models.SecurityPolicy) string {
+	fields, err := scenarioManagedHashFields(p)
+	if err != nil {
+		// RawMessage 畸形（带外行）：退化按原文参与哈希——仍可判定「改动」，
+		// 不因哈希失败阻塞读路径。
+		fields = map[string]any{"hash_error": true}
+	}
+	payload, err := json.Marshal(map[string]any{"scenario": scenarioKey, "fields": fields})
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(payload)
+	return fmt.Sprintf("%x", sum)
+}
+
+// SecurityScenarioIsCustomized 「已自定义」判定：”=尚未被场景应用写过（未
+// 自定义，见 models.SecurityPolicy.ManagedHash 注释）；否则当前行模板字段
+// 重算哈希与 ManagedHash 不同即为已自定义。
+func SecurityScenarioIsCustomized(scenarioKey string, current models.SecurityPolicy) bool {
+	if current.ManagedHash == "" {
+		return false
+	}
+	return SecurityScenarioManagedHash(scenarioKey, current) != current.ManagedHash
+}

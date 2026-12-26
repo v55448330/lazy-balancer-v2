@@ -92,12 +92,12 @@ func TestListSecurityPolicies_presetNameKeyOnlyForDefaultRows(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := newSecurityRouter(t)
 
-	// 用户先建了同名策略（apply 前），随后 apply 创建默认行。
-	if _, err := db.DB.Exec(`INSERT INTO security_policies (name, description, mode, policy_type, is_default_policy) VALUES ('信任名单','用户自建同名','off','stage0',0)`); err != nil {
+	// 用户先建了同名策略，随后预置默认行（直插，等价默认策略产物；场景键取种子单源）。
+	if _, err := db.DB.Exec(`INSERT INTO security_policies (name, description, mode, policy_type, is_default_policy, scenario_key) VALUES ('信任名单','用户自建同名','off','stage0',0,'')`); err != nil {
 		t.Fatalf("insert user policy: %v", err)
 	}
-	if _, err := db.ApplyDefaultSecurityPolicies(1); err != nil {
-		t.Fatalf("apply default policies: %v", err)
+	if _, err := db.DB.Exec(`INSERT INTO security_policies (name, description, mode, policy_type, is_default_policy, scenario_key) VALUES ('信任名单', '[默认规则] 引用“信任名单地址列表”，名单内 IP 跳过全部安全阶段；地址可经安全事件页 IP 快捷弹框快速添加/移除', 'off', 'stage0', 1, ?)`, db.DefaultPolicyScenarioKey("信任名单")); err != nil {
+		t.Fatalf("insert default policy: %v", err)
 	}
 	var userID, defaultID int
 	if err := db.DB.QueryRow(`SELECT id FROM security_policies WHERE name='信任名单' AND is_default_policy=0`).Scan(&userID); err != nil {
@@ -139,11 +139,11 @@ func TestListSecurityPolicies_presetNameKeyOnlyForDefaultRows(t *testing.T) {
 
 func TestGetAllSecurityBindings_presetNameKeyOnlyForDefaultRows(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
-	if _, err := db.DB.Exec(`INSERT INTO security_policies (name, description, mode, policy_type, is_default_policy) VALUES ('信任名单','用户自建同名','off','stage0',0)`); err != nil {
+	if _, err := db.DB.Exec(`INSERT INTO security_policies (name, description, mode, policy_type, is_default_policy, scenario_key) VALUES ('信任名单','用户自建同名','off','stage0',0,'')`); err != nil {
 		t.Fatalf("insert user policy: %v", err)
 	}
-	if _, err := db.ApplyDefaultSecurityPolicies(1); err != nil {
-		t.Fatalf("apply default policies: %v", err)
+	if _, err := db.DB.Exec(`INSERT INTO security_policies (name, description, mode, policy_type, is_default_policy, scenario_key) VALUES ('信任名单', '[默认规则] 引用“信任名单地址列表”，名单内 IP 跳过全部安全阶段；地址可经安全事件页 IP 快捷弹框快速添加/移除', 'off', 'stage0', 1, ?)`, db.DefaultPolicyScenarioKey("信任名单")); err != nil {
+		t.Fatalf("insert default policy: %v", err)
 	}
 	var userID, defaultID int
 	if err := db.DB.QueryRow(`SELECT id FROM security_policies WHERE name='信任名单' AND is_default_policy=0`).Scan(&userID); err != nil {

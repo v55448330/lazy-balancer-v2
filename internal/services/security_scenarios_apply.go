@@ -1,0 +1,1862 @@
+package services
+
+// 场景防护应用与迁移（计划第 2/4/5 节）：把用户意图落成托管策略、托管名单、
+// 绑定与全局自动封禁配置。
+//
+// 契约：
+//   - 「已启用」不存意图——从绑定事实推导（视图与应用共用同一推导）；意图只存
+//     用户想要什么，缺省开关由目录 DefaultOn 承接（零值意图=推荐组合）。
+//   - 预览与实做共用同一份「期望 vs 现状」差分（dry_run 只算不写），预览即结果；
+//     动作条目对新建行 policy_id=0（两形态一致），稳定身份=scenario+name。
+//   - 旧默认策略（scenario_key 已回填、managed_hash 为空）首次应用原地升级为
+//     新模板并保留绑定；被用户停用的行不改字段（policy_disabled 提示）。
+//   - 托管治理门（handlers）禁止经普通接口解绑/删除托管策略，本层是唯一写侧：
+//     绑定与策略行直写 SQL，事务提交后强制重载；重载失败按
+//     security.savedButCaddyReloadFailed 口径（internal/i18n/catalog_manual.go:9）
+//     返回 reload_failed 提示（Applied=true、Reloaded=false）。
+//   - 重载经 SetSecurityScenarioReloader 注入的回调（生产装配
+//     CaddyService.GenerateAndApplyConfigForce 自取锁变体；调用点不持 CaddyOpLock）。
+//
+// 稳定码（notices/conflicts 的 code 与 actions 的 op，一经发布不得改）：
+//   slot_occupied_by_custom / site_domain_changed / legacy_policy_outdated /
+//   unsupported_site / customized_overwritten / policy_disabled /
+//   autoban_untouched / reload_failed；
+//   create_policy / update_policy / retemplate_policy / bind / unbind /
+//   upsert_ip_list / set_autoban / save_intent。
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/models"
+)
+
+// notices/conflicts 稳定码。
+const (
+	ScenarioNoticeSlotOccupied        = "slot_occupied_by_custom"
+	ScenarioNoticeSiteDomainChanged   = "site_domain_changed"
+	ScenarioNoticeLegacyOutdated      = "legacy_policy_outdated"
+	ScenarioNoticeUnsupportedSite     = "unsupported_site"
+	ScenarioNoticeCustomizedOverwrite = "customized_overwritten"
+	ScenarioNoticePolicyDisabled      = "policy_disabled"
+	ScenarioNoticeAutobanUntouched    = "autoban_untouched"
+	ScenarioNoticeReloadFailed        = "reload_failed"
+)
+
+// actions 的 op 稳定码。
+const (
+	ScenarioActionCreatePolicy     = "create_policy"
+	ScenarioActionUpdatePolicy     = "update_policy"
+	ScenarioActionRetemplatePolicy = "retemplate_policy"
+	ScenarioActionBind             = "bind"
+	ScenarioActionUnbind           = "unbind"
+	ScenarioActionUpsertIPList     = "upsert_ip_list"
+	ScenarioActionSetAutoban       = "set_autoban"
+	ScenarioActionSaveIntent       = "save_intent"
+)
+
+// scale_source 稳定值。
+const (
+	ScenarioScaleSourceAuto   = "auto"
+	ScenarioScaleSourceManual = "manual"
+)
+
+// SecurityScenarioNotice 提示/冲突条目（视图 conflicts 与结果 notices 同形；
+// code 一经发布不得改）。site_id/policy_id=0 表示不适用；detail 携带策略名/
+// 域名/错误原文等事实数据，不做键化翻译。
+type SecurityScenarioNotice struct {
+	Code     string `json:"code"`
+	Scenario string `json:"scenario"`
+	SiteID   int    `json:"site_id"`
+	PolicyID int64  `json:"policy_id"`
+	Detail   string `json:"detail"`
+}
+
+// SecurityScenarioAction 应用动作条目（op 稳定码见文件头；预览与实做同形）。
+type SecurityScenarioAction struct {
+	Op       string `json:"op"`
+	Scenario string `json:"scenario"`
+	PolicyID int64  `json:"policy_id"`
+	SiteID   int    `json:"site_id"`
+	Name     string `json:"name"`
+}
+
+// SecurityScenarioApplyResult 应用结果：dry_run=true 时 Applied/Reloaded 恒
+// false；实做零动作（幂等重放）时跳过重载、Reloaded=false 且无提示。
+type SecurityScenarioApplyResult struct {
+	DryRun   bool                     `json:"dry_run"`
+	Applied  bool                     `json:"applied"`
+	Reloaded bool                     `json:"reloaded"`
+	Actions  []SecurityScenarioAction `json:"actions"`
+	Notices  []SecurityScenarioNotice `json:"notices"`
+}
+
+// securityScenarioReloader 场景应用后的强制重载回调（生产装配
+// GenerateAndApplyConfigForce；nil=未装配，重载按失败提示上报）。
+var securityScenarioReloader func() error
+
+// SetSecurityScenarioReloader 注册场景应用重载回调（nil=清除）。
+func SetSecurityScenarioReloader(fn func() error) { securityScenarioReloader = fn }
+
+// securityScenarioAdminProtectListName 托管名单「管理后台允许地址」的名单名
+// （场景应用链持有；scenario_key=adminProtect 是名单的托管身份）。
+const securityScenarioAdminProtectListName = "管理后台允许地址"
+
+// ---- 现状装载 ----
+
+// scenarioPolicyRowColumns 托管策略整行列清单：securityPolicyRowColumns（services
+// 读侧单源）追加 scenario_key/managed_hash 两列。列序与 scanScenarioManagedRow
+// 逐列对应；securityPolicyRowColumns 变更时本 Scan 必须同步（Scan 目标数不匹配
+// 会在运行期响亮失败）。
+var scenarioPolicyRowColumns = securityPolicyRowColumns + `, COALESCE(scenario_key,''), COALESCE(managed_hash,'')`
+
+// scanScenarioManagedRow 按 scenarioPolicyRowColumns 列序扫描一行托管策略。
+func scanScenarioManagedRow(scanner securityPolicyRowScanner) (*models.SecurityPolicy, error) {
+	var p models.SecurityPolicy
+	var ipWhitelist, ipBlacklist, crsRuleGroups, crsExcludedRules, customRules, geoipCountries, crawlerEnginesRaw string
+	var humanExemptPaths, ccPathRules, queueConfig string
+	if err := scanner.Scan(&p.ID, &p.Name, &p.Description, &p.Mode, &p.AnomalyThreshold,
+		&p.IPACLMode, &p.IPACLList, &p.IPACLEnabled,
+		&p.IPWhitelistEnabled, &ipWhitelist, &ipBlacklist,
+		&crsRuleGroups, &crsExcludedRules, &customRules,
+		&p.BlockPageID, &p.BlockStatusCode, &p.Enabled, &p.CreatedAt, &p.UpdatedAt,
+		&geoipCountries, &p.GeoIPMode, &p.GeoIPCrawlerExempt, &crawlerEnginesRaw,
+		&p.WAFCheckResponse, &p.LogRequestBody,
+		&p.IPACLListRefs, &p.IPWhitelistRefs, &p.PolicyType, &p.TrustDetection,
+		&p.HumanVerifyMode, &p.HumanVerifyType, &p.HumanVerifyTTL,
+		&humanExemptPaths,
+		&p.CCDetectEnabled, &p.CCRPSLimit, &p.CCRPSWindow, &p.CC4xxRatio, &p.CCMinRequests, &p.CC4xxCount, &p.CCSessionAnomaly, &p.CCSessionUAThreshold,
+		&p.CCTriggerAction, &p.CCQueueWaitSec,
+		&p.BlockResponseMode,
+		&p.ResponseHeadersXContentTypeOptions, &p.ResponseHeadersReferrerPolicy, &p.ResponseHeadersXFrameOptions,
+		&p.ResponseHeadersHSTSEnabled, &p.ResponseHeadersHSTSMaxAge, &p.ResponseHeadersHSTSIncludeSubdomains,
+		&p.ResponseHeadersCSPMode, &p.ResponseHeadersCSPValue, &p.ResponseHeadersCSPTemplate, &p.ResponseHeadersCSPConfig,
+		&ccPathRules, &queueConfig, &p.CRSDirection,
+		&p.ScenarioKey, &p.ManagedHash); err != nil {
+		return nil, err
+	}
+	p.IPWhitelist = json.RawMessage(ipWhitelist)
+	p.IPBlacklist = json.RawMessage(ipBlacklist)
+	p.CRSRuleGroups = json.RawMessage(crsRuleGroups)
+	p.CRSExcludedRules = json.RawMessage(crsExcludedRules)
+	p.CustomRules = json.RawMessage(customRules)
+	p.GeoIPCountries = json.RawMessage(geoipCountries)
+	p.GeoIPCrawlerEngines = json.RawMessage(crawlerEnginesRaw)
+	p.HumanExemptPaths = json.RawMessage(humanExemptPaths)
+	p.CCPathRules = json.RawMessage(ccPathRules)
+	p.QueueConfig = json.RawMessage(queueConfig)
+	return &p, nil
+}
+
+// scenarioSite 站点行（应用与视图共用的现状事实）。
+type scenarioSite struct {
+	ID         int
+	CaddyID    string
+	Name       string
+	Protocol   string
+	Domain     string
+	AltDomains []string
+}
+
+// scenarioBindingRow 绑定行（JOIN 策略行取托管身份与类型，供单选位判定）。
+type scenarioBindingRow struct {
+	RuleCaddyID string
+	PolicyID    int64
+	ScenarioKey string
+	PolicyType  string
+	Enabled     bool
+	Name        string
+}
+
+// scenarioCurrentState 应用/视图共用的现状快照（一次装载，只读消费）。
+type scenarioCurrentState struct {
+	sites    []scenarioSite
+	rows     []*models.SecurityPolicy // scenario_key 非空的托管策略行
+	bindings map[string][]scenarioBindingRow
+	requests map[string]float64
+	nodes    int
+	autoban  AutobanConfig
+	intent   models.SecurityScenarioIntent
+}
+
+// loadScenarioCurrentState 一次装载全部现状事实。
+func loadScenarioCurrentState() (*scenarioCurrentState, error) {
+	state := &scenarioCurrentState{
+		bindings: map[string][]scenarioBindingRow{},
+		requests: securityScenarioRequests7D(),
+		nodes:    securityScenarioNodeCount(),
+	}
+	if db.DB == nil {
+		return nil, fmt.Errorf("场景防护: 数据库未装配")
+	}
+	siteRows, err := db.DB.Query(`SELECT id, caddy_id, name, COALESCE(protocol,''), COALESCE(domain,'') FROM lb_rules ORDER BY id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("读取站点清单: %w", err)
+	}
+	defer siteRows.Close()
+	for siteRows.Next() {
+		var site scenarioSite
+		var domains string
+		if err := siteRows.Scan(&site.ID, &site.CaddyID, &site.Name, &site.Protocol, &domains); err != nil {
+			return nil, fmt.Errorf("扫描站点行: %w", err)
+		}
+		// domain 列为逗号分隔域名清单：首段=主域名，其余=别名。
+		for _, part := range strings.Split(domains, ",") {
+			trimmed := strings.TrimSpace(part)
+			if trimmed == "" {
+				continue
+			}
+			if site.Domain == "" {
+				site.Domain = trimmed
+				continue
+			}
+			site.AltDomains = append(site.AltDomains, trimmed)
+		}
+		state.sites = append(state.sites, site)
+	}
+	if err := siteRows.Err(); err != nil {
+		return nil, fmt.Errorf("迭代站点清单: %w", err)
+	}
+
+	policyRows, err := db.DB.Query(`SELECT ` + scenarioPolicyRowColumns + ` FROM security_policies WHERE COALESCE(scenario_key,'')<>'' ORDER BY id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("读取托管策略行: %w", err)
+	}
+	defer policyRows.Close()
+	for policyRows.Next() {
+		row, err := scanScenarioManagedRow(policyRows)
+		if err != nil {
+			return nil, fmt.Errorf("扫描托管策略行: %w", err)
+		}
+		state.rows = append(state.rows, row)
+	}
+	if err := policyRows.Err(); err != nil {
+		return nil, fmt.Errorf("迭代托管策略行: %w", err)
+	}
+
+	bindingRows, err := db.DB.Query(`SELECT b.rule_caddy_id, b.policy_id, COALESCE(p.scenario_key,''),
+		COALESCE(p.policy_type,''), COALESCE(p.enabled,1), COALESCE(p.name,'')
+		FROM security_policy_bindings b JOIN security_policies p ON p.id=b.policy_id`)
+	if err != nil {
+		return nil, fmt.Errorf("读取策略绑定: %w", err)
+	}
+	defer bindingRows.Close()
+	for bindingRows.Next() {
+		var row scenarioBindingRow
+		if err := bindingRows.Scan(&row.RuleCaddyID, &row.PolicyID, &row.ScenarioKey, &row.PolicyType, &row.Enabled, &row.Name); err != nil {
+			return nil, fmt.Errorf("扫描策略绑定: %w", err)
+		}
+		state.bindings[row.RuleCaddyID] = append(state.bindings[row.RuleCaddyID], row)
+	}
+	if err := bindingRows.Err(); err != nil {
+		return nil, fmt.Errorf("迭代策略绑定: %w", err)
+	}
+
+	cfg, err := GetAutobanConfig()
+	if err != nil {
+		return nil, fmt.Errorf("读取自动封禁配置: %w", err)
+	}
+	state.autoban = cfg
+
+	intent, err := LoadSecurityScenarioIntent()
+	if err != nil {
+		return nil, err
+	}
+	state.intent = intent
+	return state, nil
+}
+
+// rowsByScenario 按 scenario_key 分组（保持行序）。
+func (s *scenarioCurrentState) rowsByScenario(key string) []*models.SecurityPolicy {
+	var out []*models.SecurityPolicy
+	for _, row := range s.rows {
+		if row.ScenarioKey == key {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+// scopeExcludedSet 意图范围的排除集。语义（models.SecurityScenarioScope 注释 +
+// 任务书裁定）：Excluded 恒为排除名单，All 不引入「仅这些站点」语义——
+// 排除集外即在范围内。
+func scopeExcludedSet(intent models.SecurityScenarioIntent) map[string]bool {
+	excluded := map[string]bool{}
+	if intent.Scope != nil {
+		for _, id := range intent.Scope.Excluded {
+			excluded[id] = true
+		}
+	}
+	return excluded
+}
+
+// inScope 站点是否在意图范围内。
+func (s *scenarioCurrentState) inScope(site scenarioSite, intent models.SecurityScenarioIntent) bool {
+	return !scopeExcludedSet(intent)[site.CaddyID]
+}
+
+// scenarioSiteIsTCP 站点是否 TCP（L4）。
+func scenarioSiteIsTCP(site *scenarioSite) bool { return site.Protocol == "tcp" }
+
+// ---- 场景事实推导（视图与应用共用） ----
+
+// scenarioFamilyKeys CC 家族成员（与 cc 共用四条规模策略；cc 本身不在内）。
+var scenarioFamilyKeys = []string{
+	models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect,
+	models.SecurityScenarioErrorRateLimit, models.SecurityScenarioWaitingRoom,
+}
+
+// scenarioRuleNameHotlink / CSRF 站点规则内嵌规则的稳定名（模板单源）。
+const (
+	scenarioRuleNameHotlink = "scenario.hotlink"
+	scenarioRuleNameCSRF    = "scenario.csrf"
+)
+
+// scenarioOwnedRowKeys 场景键拥有的策略行 scenario_key 集合：CC 家族共用
+// "cc"；防盗链/CSRF 共用合并行 "siteRule"；其余即场景键本身。
+func scenarioOwnedRowKeys(key string) []string {
+	if key == models.SecurityScenarioCC {
+		return []string{models.SecurityScenarioCC}
+	}
+	for _, member := range scenarioFamilyKeys {
+		if key == member {
+			return []string{models.SecurityScenarioCC}
+		}
+	}
+	if key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF {
+		return []string{models.SecurityScenarioSiteRule}
+	}
+	return []string{key}
+}
+
+// scenarioCustomRulesOf 解析策略行的内嵌规则（畸形按空处理——带外脏行不阻塞事实推导）。
+func scenarioCustomRulesOf(p *models.SecurityPolicy) []models.CustomRule {
+	var rules []models.CustomRule
+	if len(p.CustomRules) == 0 {
+		return nil
+	}
+	_ = json.Unmarshal(p.CustomRules, &rules)
+	return rules
+}
+
+// scenarioSiteRuleHasRule 站点规则行是否含指定稳定名内嵌规则。
+func scenarioSiteRuleHasRule(p *models.SecurityPolicy, ruleName string) bool {
+	for _, rule := range scenarioCustomRulesOf(p) {
+		if rule.Name == ruleName {
+			return true
+		}
+	}
+	return false
+}
+
+// scenarioPathRuleIDsOf 解析策略行的 CC 路径规则 id（畸形按空处理）。
+func scenarioPathRuleIDsOf(p *models.SecurityPolicy) []string {
+	var rules []scenarioPathRule
+	if len(p.CCPathRules) == 0 {
+		return nil
+	}
+	_ = json.Unmarshal(p.CCPathRules, &rules)
+	ids := make([]string, 0, len(rules))
+	for _, rule := range rules {
+		ids = append(ids, rule.ID)
+	}
+	return ids
+}
+
+// scenarioBoundOnSite 单站点 × 单场景的绑定事实（「已启用」的站点级推导）：
+//   - cc 家族成员：绑定的 CC 策略（启用）带该场景的规则贡献（路径规则 id
+//     前缀 / 等待室名额）；cc 本身=绑定了任意启用 CC 行；
+//   - 防盗链/CSRF：绑定的站点规则行（启用）内含对应稳定名规则；
+//   - 其余：绑定了该场景任一启用托管行。
+func (s *scenarioCurrentState) scenarioBoundOnSite(site scenarioSite, key string) bool {
+	rows := s.bindings[site.CaddyID]
+	ownedSet := map[string]bool{}
+	for _, k := range scenarioOwnedRowKeys(key) {
+		ownedSet[k] = true
+	}
+	hasBoundRow := func(match func(p *models.SecurityPolicy) bool) bool {
+		for _, b := range rows {
+			if !b.Enabled || !ownedSet[b.ScenarioKey] {
+				continue
+			}
+			for _, p := range s.rows {
+				if p.ID == int(b.PolicyID) && (match == nil || match(p)) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	switch key {
+	case models.SecurityScenarioHotlink:
+		return hasBoundRow(func(p *models.SecurityPolicy) bool { return scenarioSiteRuleHasRule(p, scenarioRuleNameHotlink) })
+	case models.SecurityScenarioCSRF:
+		return hasBoundRow(func(p *models.SecurityPolicy) bool { return scenarioSiteRuleHasRule(p, scenarioRuleNameCSRF) })
+	case models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit:
+		prefix := strings.ToLower(key) + "-"
+		return hasBoundRow(func(p *models.SecurityPolicy) bool {
+			for _, id := range scenarioPathRuleIDsOf(p) {
+				if strings.HasPrefix(id, prefix) {
+					return true
+				}
+			}
+			return false
+		})
+	case models.SecurityScenarioWaitingRoom:
+		return hasBoundRow(func(p *models.SecurityPolicy) bool { return models.QueueConfigWaitingRoomOn(p.QueueConfig) })
+	default:
+		return hasBoundRow(nil)
+	}
+}
+
+// scenarioFalsePositiveActive 误报优化事实：启用中的 webAttack 行规则排除含
+// 两枚种子规则（920273/942431）之一。
+func (s *scenarioCurrentState) scenarioFalsePositiveActive() bool {
+	for _, row := range s.rowsByScenario(models.SecurityScenarioWebAttack) {
+		if !row.Enabled {
+			continue
+		}
+		for _, e := range ParseCRSExcludedRules(string(row.CRSExcludedRules)) {
+			if e.Target == "920273" || e.Target == "942431" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// scenarioPolicyIDs 场景的托管策略行 id（含禁用行；家族成员/站点规则两键
+// 返回其共用行的 id）。
+func (s *scenarioCurrentState) scenarioPolicyIDs(key string) []int64 {
+	var out []int64
+	for _, owned := range scenarioOwnedRowKeys(key) {
+		for _, row := range s.rowsByScenario(owned) {
+			out = append(out, int64(row.ID))
+		}
+	}
+	return out
+}
+
+// scenarioEffectiveEnabled 生效开关：意图显式项优先，缺省按目录 DefaultOn
+// 承接（零值意图=推荐组合）。
+func scenarioEffectiveEnabled(intent models.SecurityScenarioIntent) map[string]bool {
+	out := make(map[string]bool, len(securityScenarioCatalog))
+	for _, entry := range securityScenarioCatalog {
+		if v, ok := intent.Enabled[entry.Key]; ok {
+			out[entry.Key] = v
+		} else {
+			out[entry.Key] = entry.DefaultOn
+		}
+	}
+	return out
+}
+
+// scenarioSiteScale 站点规模：意图 sites 手动指定优先（scale_source=manual），
+// 否则按近 7 天请求数自动估计（auto）。返回规模键、来源与每节点 rps 展示值。
+// 手动档的 rps 仍按实测流量计算（规模档不改变流量事实）。
+func scenarioSiteScale(site scenarioSite, intent models.SecurityScenarioIntent, requests map[string]float64, nodes int) (scale, source string, rps float64, err error) {
+	scale, rps = SecurityScenarioScaleFor(requests[site.CaddyID], nodes)
+	if raw, ok := intent.Sites[site.CaddyID]; ok && len(raw) > 0 {
+		var params struct {
+			Scale string `json:"scale"`
+		}
+		if err := json.Unmarshal(raw, &params); err == nil && params.Scale != "" {
+			if _, err := SecurityScenarioScaleProfileFor(params.Scale, nodes); err != nil {
+				return "", "", 0, err
+			}
+			return params.Scale, ScenarioScaleSourceManual, rps, nil
+		}
+	}
+	return scale, ScenarioScaleSourceAuto, rps, nil
+}
+
+// ---- 意图规范化 ----
+
+// normalizeScenarioIntent 应用入口的意图规范化与校验：目录键封闭（未知场景
+// 键/参数键报错）、站点规模覆盖仅认四档、范围排除项去空白去重、模式与强度
+// 经既有单源校验。
+func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.SecurityScenarioIntent, error) {
+	intent := input.Normalized()
+	catalogKeys := map[string]bool{}
+	for _, key := range SecurityScenarioCatalogKeys() {
+		catalogKeys[key] = true
+	}
+	validateKey := func(key string) error {
+		if !catalogKeys[key] {
+			return &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{key}}
+		}
+		return nil
+	}
+	for key := range intent.Enabled {
+		if err := validateKey(key); err != nil {
+			return intent, err
+		}
+	}
+	for key := range intent.CustomizeAllowed {
+		if err := validateKey(key); err != nil {
+			return intent, err
+		}
+	}
+	for key := range intent.Params {
+		if err := validateKey(key); err != nil {
+			return intent, err
+		}
+	}
+	// 站点规模手动覆盖：形状 {"scale": 档位}；空 caddy_id 或缺 scale 的条目
+	// 无语义，丢弃（规范化后统一重编码，形状稳定）。
+	for caddyID, raw := range intent.Sites {
+		if strings.TrimSpace(caddyID) == "" {
+			delete(intent.Sites, caddyID)
+			continue
+		}
+		var params struct {
+			Scale string `json:"scale"`
+		}
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return intent, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{caddyID}}
+		}
+		if params.Scale == "" {
+			delete(intent.Sites, caddyID)
+			continue
+		}
+		if _, err := SecurityScenarioScaleProfileFor(params.Scale, 1); err != nil {
+			return intent, err
+		}
+		intent.Sites[caddyID], _ = json.Marshal(map[string]string{"scale": params.Scale})
+	}
+	if intent.Scope != nil {
+		cleaned := make([]string, 0, len(intent.Scope.Excluded))
+		seen := map[string]bool{}
+		for _, id := range intent.Scope.Excluded {
+			id = strings.TrimSpace(id)
+			if id == "" || seen[id] {
+				continue
+			}
+			seen[id] = true
+			cleaned = append(cleaned, id)
+		}
+		intent.Scope.Excluded = cleaned
+	}
+	if !scenarioStage3Modes[intent.Mode] {
+		return intent, &ValidationError{Key: "security.scenarioModeInvalid", Args: []any{intent.Mode}}
+	}
+	if _, err := SecurityScenarioResolveStrength(intent); err != nil {
+		return intent, err
+	}
+	return intent, nil
+}
+
+// ---- 应用计划 ----
+
+// scenarioPlanPolicyWrite 一条策略行的期望写入（id=0 新建）。
+type scenarioPlanPolicyWrite struct {
+	scenarioKey string                // 托管哈希载荷键（场景键或 siteRule 合并键）
+	op          string                // create/update/retemplate
+	id          int64                 // 既有行 id；0=新建
+	policy      models.SecurityPolicy // 模板字段（含 Name；不含 id/enabled/审计列）
+	managedHash string
+	listInject  bool                   // adminProtect：执行期注入托管名单 id 后重算哈希
+	row         *models.SecurityPolicy // 匹配到的既有行（nil=新建）
+}
+
+// scenarioPlanBindingOp 一条绑定操作（write 非空时 policy_id 执行期回填）。
+type scenarioPlanBindingOp struct {
+	op       string // bind / unbind
+	scenario string
+	write    *scenarioPlanPolicyWrite // 新建行引用（nil=既有行）
+	policyID int64
+	siteID   int
+	caddyID  string
+	name     string
+}
+
+// scenarioPlanIPList 托管名单写入（管理后台允许地址）。
+type scenarioPlanIPList struct {
+	id      int64 // 0=新建
+	name    string
+	entries string
+}
+
+// scenarioPlan 应用计划（差分产物：预览与实做共同驱动）。
+type scenarioPlan struct {
+	policyWrites []*scenarioPlanPolicyWrite
+	bindingOps   []*scenarioPlanBindingOp
+	ipList       *scenarioPlanIPList
+	autoban      *AutobanConfig
+	autobanPrev  *AutobanConfig
+	saveIntent   *models.SecurityScenarioIntent
+	conflicts    []SecurityScenarioNotice
+	actions      []SecurityScenarioAction
+	// 计划期辅助：新建行引用表（name→write）与绑定去重键。
+	writeByName map[string]*scenarioPlanPolicyWrite // scenarioKey+"\x00"+name
+	bindKeys    map[string]bool
+}
+
+// notice 追加提示（同 code+scenario+site+policy 去重）。
+func (p *scenarioPlan) notice(code, scenario string, siteID int, policyID int64, detail string) {
+	for _, existing := range p.conflicts {
+		if existing.Code == code && existing.Scenario == scenario && existing.SiteID == siteID && existing.PolicyID == policyID {
+			return
+		}
+	}
+	p.conflicts = append(p.conflicts, SecurityScenarioNotice{Code: code, Scenario: scenario, SiteID: siteID, PolicyID: policyID, Detail: detail})
+}
+
+// queueBinding 追加绑定操作（同 op+站点+策略去重）。
+func (p *scenarioPlan) queueBinding(op *scenarioPlanBindingOp) {
+	key := op.dedupeKey()
+	if p.bindKeys[key] {
+		return
+	}
+	p.bindKeys[key] = true
+	p.bindingOps = append(p.bindingOps, op)
+}
+
+// policyRefID 计划期可得的策略 id（新建行返回 0）。
+func (op *scenarioPlanBindingOp) policyRefID() int64 {
+	if op.write != nil {
+		return 0
+	}
+	return op.policyID
+}
+
+// dedupeKey 绑定去重键：新建行按引用身份（场景+名称），既有行按策略 id。
+func (op *scenarioPlanBindingOp) dedupeKey() string {
+	if op.write != nil {
+		return op.op + "\x00" + op.caddyID + "\x00w:" + op.write.scenarioKey + ":" + op.write.policy.Name
+	}
+	return op.op + "\x00" + op.caddyID + "\x00p:" + fmt.Sprint(op.policyID)
+}
+
+// finalizeActions 把计划构件折叠为动作清单（顺序：策略行 → 绑定 → 名单 →
+// 自动封禁 → 意图；新建行 policy_id 恒 0——预览与实做逐项一致，稳定身份=
+// scenario+name）。
+func (p *scenarioPlan) finalizeActions() {
+	p.actions = make([]SecurityScenarioAction, 0,
+		len(p.policyWrites)+len(p.bindingOps)+3)
+	for _, w := range p.policyWrites {
+		p.actions = append(p.actions, SecurityScenarioAction{Op: w.op, Scenario: w.scenarioKey, PolicyID: w.id, Name: w.policy.Name})
+	}
+	for _, b := range p.bindingOps {
+		p.actions = append(p.actions, SecurityScenarioAction{Op: b.op, Scenario: b.scenario, PolicyID: b.policyRefID(), SiteID: b.siteID, Name: b.name})
+	}
+	if p.ipList != nil {
+		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionUpsertIPList, Scenario: models.SecurityScenarioAdminProtect, PolicyID: p.ipList.id, Name: p.ipList.name})
+	}
+	if p.autoban != nil {
+		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSetAutoban, Scenario: models.SecurityScenarioAutoban})
+	}
+	if p.saveIntent != nil {
+		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSaveIntent})
+	}
+}
+
+// applyNotices 结果 notices：应用真正消费/需要用户注意的子集（legacy_policy_outdated
+// 与 site_domain_changed 属视图状态——应用以 retemplate 动作或重生成回应，
+// 不在结果里复述）。
+func (p *scenarioPlan) applyNotices() []SecurityScenarioNotice {
+	reportable := map[string]bool{
+		ScenarioNoticeSlotOccupied:        true,
+		ScenarioNoticeUnsupportedSite:     true,
+		ScenarioNoticePolicyDisabled:      true,
+		ScenarioNoticeCustomizedOverwrite: true,
+		ScenarioNoticeAutobanUntouched:    true,
+	}
+	out := make([]SecurityScenarioNotice, 0, len(p.conflicts))
+	for _, n := range p.conflicts {
+		if reportable[n.Code] {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// scenarioPolicyChanged 模板 vs 现状的差异判定：空 managed_hash 的旧默认行恒
+// 视为待升级；否则托管哈希不等即有变化。
+func scenarioPolicyChanged(scenarioKey string, template, current *models.SecurityPolicy) bool {
+	if current.ManagedHash == "" {
+		return true
+	}
+	return SecurityScenarioManagedHash(scenarioKey, *template) != SecurityScenarioManagedHash(scenarioKey, *current)
+}
+
+// matchScenarioRows 为模板清单找目标行：先全量按名精确匹配（未占用且启用），
+// 再对未匹配模板采用场景下首个空闲启用行（旧默认策略曾用名/迁移改名形态；
+// 被停用的行不参与匹配——policy_disabled 行不改字段）。返回与模板等长的
+// 行切片（nil=需新建）。
+func matchScenarioRows(templates []models.SecurityPolicy, rows []*models.SecurityPolicy) []*models.SecurityPolicy {
+	out := make([]*models.SecurityPolicy, len(templates))
+	used := map[*models.SecurityPolicy]bool{}
+	for i := range templates {
+		for _, row := range rows {
+			if used[row] || !row.Enabled {
+				continue
+			}
+			if row.Name == templates[i].Name {
+				out[i] = row
+				used[row] = true
+				break
+			}
+		}
+	}
+	for i := range templates {
+		if out[i] != nil {
+			continue
+		}
+		for _, row := range rows {
+			if used[row] || !row.Enabled {
+				continue
+			}
+			out[i] = row
+			used[row] = true
+			break
+		}
+	}
+	return out
+}
+
+// planScenarioPolicyWrites 为一个场景的全局策略模板产出写入计划（幂等：字段
+// 无变化不产生写入条目；停用行不参与匹配也不改字段，只提示）。
+func (p *scenarioPlan) planScenarioPolicyWrites(scenarioKey string, templates []models.SecurityPolicy, rows []*models.SecurityPolicy) {
+	// policy_disabled：场景启用但其托管行被用户停用（匹配与写入都跳过）。
+	for _, row := range rows {
+		if !row.Enabled {
+			p.notice(ScenarioNoticePolicyDisabled, scenarioKey, 0, int64(row.ID), row.Name)
+		}
+	}
+	matched := matchScenarioRows(templates, rows)
+	for i, template := range templates {
+		row := matched[i]
+		write := &scenarioPlanPolicyWrite{scenarioKey: scenarioKey, policy: template, row: row}
+		switch {
+		case row == nil:
+			write.op = ScenarioActionCreatePolicy
+		case !row.Enabled:
+			p.notice(ScenarioNoticePolicyDisabled, scenarioKey, 0, int64(row.ID), row.Name)
+			continue
+		case row.ManagedHash == "":
+			write.op = ScenarioActionRetemplatePolicy
+		default:
+			write.op = ScenarioActionUpdatePolicy
+		}
+		if row != nil {
+			write.id = int64(row.ID)
+			if SecurityScenarioIsCustomized(scenarioKey, *row) {
+				p.notice(ScenarioNoticeCustomizedOverwrite, scenarioKey, 0, int64(row.ID), row.Name)
+			}
+			if !scenarioPolicyChanged(scenarioKey, &template, row) {
+				continue
+			}
+		}
+		write.managedHash = SecurityScenarioManagedHash(scenarioKey, template)
+		p.addWrite(write)
+	}
+}
+
+// addWrite 登记写入计划并建名称索引（绑定计划引用新建行用）。
+func (p *scenarioPlan) addWrite(write *scenarioPlanPolicyWrite) {
+	if p.writeByName == nil {
+		p.writeByName = map[string]*scenarioPlanPolicyWrite{}
+	}
+	p.writeByName[write.scenarioKey+"\x00"+write.policy.Name] = write
+	p.policyWrites = append(p.policyWrites, write)
+}
+
+// resolvePolicyRef 解析场景下指定名称的策略引用：优先计划中的新建行，其次
+// 现状行（两者互斥）。
+func (p *scenarioPlan) resolvePolicyRef(scenarioKey, name string, state *scenarioCurrentState) (*scenarioPlanPolicyWrite, *models.SecurityPolicy) {
+	if write, ok := p.writeByName[scenarioKey+"\x00"+name]; ok {
+		return write, nil
+	}
+	for _, row := range state.rowsByScenario(scenarioKey) {
+		if row.Name == name && row.Enabled {
+			return nil, row
+		}
+	}
+	return nil, nil
+}
+
+// scenarioCCFamilyMerged 组装 CC 家族合并模板：cc 基线（四条规模档）+ 启用
+// 家族场景的路径规则贡献（拼接）与等待室配置（覆盖）。模板契约：家族四条
+// 基础字段逐字段一致，只差 CCPathRules 与 QueueConfig。
+func scenarioCCFamilyMerged(intent models.SecurityScenarioIntent, strength SecurityScenarioStrength, effective map[string]bool) ([]models.SecurityPolicy, error) {
+	family, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioCC, intent)
+	if err != nil {
+		return nil, err
+	}
+	for _, member := range scenarioFamilyKeys[:3] { // pathRateLimit / loginProtect / errorRateLimit
+		if !effective[member] {
+			continue
+		}
+		contrib, err := SecurityScenarioPolicyTemplates(member, intent)
+		if err != nil {
+			return nil, err
+		}
+		if len(contrib) != len(family) {
+			return nil, fmt.Errorf("场景防护: CC 家族模板契约破损 (%s)", member)
+		}
+		for i := range family {
+			merged, err := scenarioMergePathRules(family[i].CCPathRules, contrib[i].CCPathRules)
+			if err != nil {
+				return nil, err
+			}
+			family[i].CCPathRules = merged
+		}
+	}
+	if effective[models.SecurityScenarioWaitingRoom] {
+		contrib, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWaitingRoom, intent)
+		if err != nil {
+			return nil, err
+		}
+		if len(contrib) != len(family) {
+			return nil, fmt.Errorf("场景防护: CC 家族模板契约破损 (waitingRoom)")
+		}
+		for i := range family {
+			if len(contrib[i].QueueConfig) > 0 && string(contrib[i].QueueConfig) != "{}" {
+				family[i].QueueConfig = contrib[i].QueueConfig
+			}
+		}
+	}
+	return family, nil
+}
+
+// scenarioMergePathRules 拼接两份路径规则 JSON（契约：规则 id 带场景前缀，不撞）。
+func scenarioMergePathRules(base, extra json.RawMessage) (json.RawMessage, error) {
+	if len(extra) == 0 || string(extra) == "[]" {
+		if len(base) == 0 {
+			return json.RawMessage("[]"), nil
+		}
+		return base, nil
+	}
+	var merged []scenarioPathRule
+	if len(base) > 0 && string(base) != "[]" {
+		if err := json.Unmarshal(base, &merged); err != nil {
+			return nil, fmt.Errorf("场景防护: 解析基线路径规则失败: %w", err)
+		}
+	}
+	var addition []scenarioPathRule
+	if err := json.Unmarshal(extra, &addition); err != nil {
+		return nil, fmt.Errorf("场景防护: 解析路径规则贡献失败: %w", err)
+	}
+	merged = append(merged, addition...)
+	raw, err := json.Marshal(merged)
+	if err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+// scenarioTemplateForEnabled 一个场景的全局模板清单（autoban/falsePositive 无
+// 独立策略行 → 空；adminProtect 地址为空 → 空=场景视为未启用）。
+func scenarioTemplateForEnabled(key string, intent models.SecurityScenarioIntent, strength SecurityScenarioStrength, effective map[string]bool) ([]models.SecurityPolicy, error) {
+	switch key {
+	case models.SecurityScenarioAutoban, models.SecurityScenarioFalsePositive:
+		return nil, nil
+	case models.SecurityScenarioHotlink, models.SecurityScenarioCSRF:
+		// 每站点「站点规则」由 SecurityScenarioSiteRuleTemplate 另行产出，
+		// 无全局模板；此处只为构建期参数校验占位。
+		return nil, nil
+	case models.SecurityScenarioCC, models.SecurityScenarioPathRateLimit,
+		models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit,
+		models.SecurityScenarioWaitingRoom:
+		return scenarioCCFamilyMerged(intent, strength, effective)
+	default:
+		return SecurityScenarioPolicyTemplates(key, intent)
+	}
+}
+
+// planAdminProtectIPList 管理后台允许地址的托管名单计划：scenario_key 定位
+// 既有行，条目取意图 allowed_addresses（IP 形态复用模板同款解析校验）。返回
+// 最终名单 id（新建行执行期回填，返回 0）。
+func (p *scenarioPlan) planAdminProtectIPList(intent models.SecurityScenarioIntent) (int64, error) {
+	addresses, err := scenarioStringListParam(intent, models.SecurityScenarioAdminProtect, "allowed_addresses")
+	if err != nil {
+		return 0, err
+	}
+	inline, err := customRuleParseInlineIPs(strings.Join(addresses, ","))
+	if err != nil {
+		return 0, err
+	}
+	entries := make([]models.IPListEntry, 0, len(inline))
+	for _, value := range inline {
+		entries = append(entries, models.IPListEntry{Value: value, Remark: ""})
+	}
+	raw, err := json.Marshal(entries)
+	if err != nil {
+		return 0, err
+	}
+	var existingID int64
+	var existingEntries string
+	err = db.DB.QueryRow(`SELECT id, COALESCE(entries,'[]') FROM security_ip_lists WHERE scenario_key=? ORDER BY id ASC LIMIT 1`, models.SecurityScenarioAdminProtect).Scan(&existingID, &existingEntries)
+	switch {
+	case err == sql.ErrNoRows:
+		p.ipList = &scenarioPlanIPList{name: securityScenarioAdminProtectListName, entries: string(raw)}
+		return 0, nil
+	case err != nil:
+		return 0, fmt.Errorf("读取托管名单: %w", err)
+	}
+	if normalizeIPListEntriesJSONForHash(existingEntries) != normalizeIPListEntriesJSONForHash(string(raw)) {
+		p.ipList = &scenarioPlanIPList{id: existingID, name: securityScenarioAdminProtectListName, entries: string(raw)}
+		return existingID, nil
+	}
+	return existingID, nil
+}
+
+// normalizeIPListEntriesJSONForHash 名单条目 JSON 的紧凑规范化（空白不参与比对）。
+func normalizeIPListEntriesJSONForHash(raw string) string {
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, []byte(raw)); err != nil {
+		return raw
+	}
+	return buf.String()
+}
+
+// injectAdminProtectListID 把托管名单 id 注入 adminProtect 模板 client_ip 条件
+// 的 IPListIDs（与内联地址取并集，语义不变；模板契约），返回新 custom_rules JSON。
+func injectAdminProtectListID(p *models.SecurityPolicy, listID int64) (json.RawMessage, error) {
+	rules := scenarioCustomRulesOf(p)
+	for i := range rules {
+		for j := range rules[i].Conditions {
+			cond := &rules[i].Conditions[j]
+			if cond.Target != "client_ip" {
+				continue
+			}
+			found := false
+			for _, id := range cond.IPListIDs {
+				if id == listID {
+					found = true
+					break
+				}
+			}
+			if !found {
+				cond.IPListIDs = append(cond.IPListIDs, listID)
+			}
+		}
+	}
+	raw, err := json.Marshal(rules)
+	if err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+// scenarioSiteRuleName 站点规则行的期望名（模板契约：前缀 + 空格 + 主域名）。
+func scenarioSiteRuleName(domain string) string {
+	return fmt.Sprintf("%s %s", db.SecurityScenarioPolicyNameSiteRulePrefix, strings.TrimSpace(domain))
+}
+
+// scenarioRowBoundToSite 行是否绑定在站点上。
+func scenarioRowBoundToSite(state *scenarioCurrentState, row *models.SecurityPolicy, caddyID string) bool {
+	for _, b := range state.bindings[caddyID] {
+		if b.PolicyID == int64(row.ID) {
+			return true
+		}
+	}
+	return false
+}
+
+// scenarioAutobanConfigChanged 自动封禁十列是否有变化。
+func scenarioAutobanConfigChanged(current, template AutobanConfig) bool {
+	return current.Enabled != template.Enabled || current.Threshold != template.Threshold ||
+		current.WindowMinutes != template.WindowMinutes || current.Duration != template.Duration ||
+		current.Scope != template.Scope || current.DryRun != template.DryRun ||
+		current.Escalation != template.Escalation || current.CountingMode != template.CountingMode ||
+		current.SuspicionMultiplier != template.SuspicionMultiplier || current.ConfirmFloorRatio != template.ConfirmFloorRatio
+}
+
+// scenarioIntentJSON 意图的规范化 JSON（保存判定与落库共用）。
+func scenarioIntentJSON(intent models.SecurityScenarioIntent) string {
+	raw, err := json.Marshal(intent)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+// planScenarioApply 计算应用差分（纯读：期望状态 vs 现状）。dry_run 与实做
+// 共用本函数（预览即结果）。
+func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurrentState) (*scenarioPlan, error) {
+	strength, err := SecurityScenarioResolveStrength(intent)
+	if err != nil {
+		return nil, err
+	}
+	effective := scenarioEffectiveEnabled(intent)
+	plan := &scenarioPlan{bindKeys: map[string]bool{}}
+
+	// 全局策略模板：构建即校验（mode/强度/参数在此报错）。
+	templatesByKey := map[string][]models.SecurityPolicy{}
+	for _, entry := range securityScenarioCatalog {
+		if !effective[entry.Key] {
+			continue
+		}
+		templates, err := scenarioTemplateForEnabled(entry.Key, intent, strength, effective)
+		if err != nil {
+			return nil, err
+		}
+		templatesByKey[entry.Key] = templates
+	}
+
+	// 管理后台允许地址：托管名单先行（既有 id 可注入模板；新建行执行期回填）。
+	if list, ok := templatesByKey[models.SecurityScenarioAdminProtect]; ok && len(list) > 0 {
+		listID, err := plan.planAdminProtectIPList(intent)
+		if err != nil {
+			return nil, err
+		}
+		if listID != 0 {
+			raw, err := injectAdminProtectListID(&list[0], listID)
+			if err != nil {
+				return nil, err
+			}
+			list[0].CustomRules = raw
+		}
+		// adminProtect 写入计划（名单新建时 listInject=true，执行期注入）。
+		plan.planAdminProtectWrite(models.SecurityScenarioAdminProtect, list[0], state, listID)
+	}
+
+	// 全局策略行写入计划（站点规则按站点另行处理；家族成员已并入 cc 模板）。
+	for _, entry := range securityScenarioCatalog {
+		key := entry.Key
+		templates := templatesByKey[key]
+		if len(templates) == 0 || key == models.SecurityScenarioAdminProtect {
+			continue
+		}
+		if key == models.SecurityScenarioCC {
+			plan.planScenarioPolicyWrites(key, templates, state.rowsByScenario(models.SecurityScenarioCC))
+			continue
+		}
+		if scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC {
+			continue
+		}
+		var rows []*models.SecurityPolicy
+		for _, owned := range scenarioOwnedRowKeys(key) {
+			rows = append(rows, state.rowsByScenario(owned)...)
+		}
+		plan.planScenarioPolicyWrites(key, templates, rows)
+	}
+
+	// 范围内站点（Excluded 恒为排除名单）。
+	inScope := make([]*scenarioSite, 0, len(state.sites))
+	for i := range state.sites {
+		if state.inScope(state.sites[i], intent) {
+			inScope = append(inScope, &state.sites[i])
+		}
+	}
+
+	// ② 站点规则（hotlink/csrf 任一启用；每个有主域名的 HTTP 站点一条）。
+	siteRuleWanted := effective[models.SecurityScenarioHotlink] || effective[models.SecurityScenarioCSRF]
+	siteRuleRows := state.rowsByScenario(models.SecurityScenarioSiteRule)
+	usedSiteRuleRows := map[*models.SecurityPolicy]bool{}
+	siteRuleWriteBySite := map[int]*scenarioPlanPolicyWrite{}
+	siteRuleRowBySite := map[int]*models.SecurityPolicy{}
+	if siteRuleWanted {
+		for _, site := range inScope {
+			if scenarioSiteIsTCP(site) || strings.TrimSpace(site.Domain) == "" {
+				continue
+			}
+			template, err := SecurityScenarioSiteRuleTemplate(SecurityScenarioSiteFacts{SiteID: site.ID, Domain: site.Domain, AltDomains: site.AltDomains}, intent)
+			if err != nil {
+				return nil, err
+			}
+			// 匹配：绑定在本站点的行优先，其次同名行（域名一致）；其余行
+			// 不采用（避免把 A 站点的行划给 B）。
+			var row *models.SecurityPolicy
+			for _, candidate := range siteRuleRows {
+				if usedSiteRuleRows[candidate] || !candidate.Enabled {
+					continue
+				}
+				if scenarioRowBoundToSite(state, candidate, site.CaddyID) {
+					row = candidate
+					break
+				}
+			}
+			if row == nil {
+				for _, candidate := range siteRuleRows {
+					if usedSiteRuleRows[candidate] || !candidate.Enabled {
+						continue
+					}
+					if candidate.Name == template.Name {
+						row = candidate
+						break
+					}
+				}
+			}
+			if row != nil {
+				usedSiteRuleRows[row] = true
+				siteRuleRowBySite[site.ID] = row
+				if row.Name != template.Name {
+					plan.notice(ScenarioNoticeSiteDomainChanged, models.SecurityScenarioHotlink, site.ID, int64(row.ID), row.Name)
+				}
+				if SecurityScenarioIsCustomized(models.SecurityScenarioSiteRule, *row) {
+					plan.notice(ScenarioNoticeCustomizedOverwrite, models.SecurityScenarioHotlink, site.ID, int64(row.ID), row.Name)
+				}
+				if !row.Enabled {
+					plan.notice(ScenarioNoticePolicyDisabled, models.SecurityScenarioHotlink, site.ID, int64(row.ID), row.Name)
+					continue
+				}
+			}
+			write := &scenarioPlanPolicyWrite{scenarioKey: models.SecurityScenarioSiteRule, policy: *template, row: row}
+			if row == nil {
+				write.op = ScenarioActionCreatePolicy
+			} else {
+				write.id = int64(row.ID)
+				if row.ManagedHash == "" {
+					write.op = ScenarioActionRetemplatePolicy
+				} else {
+					write.op = ScenarioActionUpdatePolicy
+				}
+				if !scenarioPolicyChanged(models.SecurityScenarioSiteRule, template, row) {
+					continue // 幂等：行已与模板一致
+				}
+			}
+			write.managedHash = SecurityScenarioManagedHash(models.SecurityScenarioSiteRule, *template)
+			plan.addWrite(write)
+			siteRuleWriteBySite[site.ID] = write
+		}
+	}
+
+	// unsupported 提示：意图启用但站点不支持（TCP 无 HTTP 语义）。
+	for _, site := range inScope {
+		if !scenarioSiteIsTCP(site) {
+			continue
+		}
+		for _, entry := range securityScenarioCatalog {
+			if entry.SupportsTCP || !effective[entry.Key] {
+				continue
+			}
+			plan.notice(ScenarioNoticeUnsupportedSite, entry.Key, site.ID, 0, site.Domain)
+		}
+	}
+
+	// ④ 绑定：范围内站点绑定启用场景的托管行。
+	for _, site := range inScope {
+		siteScale, _, _, err := scenarioSiteScale(*site, intent, state.requests, state.nodes)
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range securityScenarioCatalog {
+			key := entry.Key
+			if !effective[key] {
+				continue
+			}
+			if scenarioSiteIsTCP(site) && !entry.SupportsTCP {
+				continue // unsupported 提示已产出
+			}
+			switch {
+			case key == models.SecurityScenarioCC || scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC:
+				// CC 家族：绑定站点规模档对应的那一条。单选位被自建策略
+				// 占用时跳过（冲突不覆盖）；绑定到其他启用托管 CC 行先解绑
+				//（单选位不变量；含迁移期遗留的错档托管行）。
+				target := plan.resolveCCPolicyForScale(state, siteScale)
+				if target == nil {
+					continue
+				}
+				if scenarioSlotOccupied(state, site.CaddyID, models.PolicyTypeStage2, target.id) {
+					plan.notice(ScenarioNoticeSlotOccupied, models.SecurityScenarioCC, site.ID,
+						scenarioSlotOccupantID(state, site.CaddyID, models.PolicyTypeStage2),
+						scenarioSlotOccupantName(state, site.CaddyID, models.PolicyTypeStage2))
+					continue
+				}
+				plan.queueFamilyBinding(state, site, key, target)
+			case key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF:
+				row := siteRuleRowBySite[site.ID]
+				write := siteRuleWriteBySite[site.ID]
+				if row == nil && write == nil {
+					// 无写入计划时按站点定位既有行（绑定匹配优先，其次同名）。
+					for _, candidate := range siteRuleRows {
+						if candidate.Enabled && (scenarioRowBoundToSite(state, candidate, site.CaddyID) || candidate.Name == scenarioSiteRuleName(site.Domain)) {
+							row = candidate
+							break
+						}
+					}
+				}
+				if (row == nil && write == nil) || (row != nil && !row.Enabled) {
+					continue
+				}
+				if !state.scenarioBoundOnSite(*site, key) {
+					op := &scenarioPlanBindingOp{op: ScenarioActionBind, scenario: key, siteID: site.ID, caddyID: site.CaddyID}
+					if row != nil {
+						op.policyID = int64(row.ID)
+						op.name = row.Name
+					} else {
+						op.write = write
+						op.name = write.policy.Name
+					}
+					plan.queueBinding(op)
+				}
+			case key == models.SecurityScenarioAdminProtect:
+				write, row := plan.adminProtectRef(state)
+				if write == nil && row == nil {
+					continue
+				}
+				if write != nil || !state.scenarioBoundOnSite(*site, key) {
+					op := &scenarioPlanBindingOp{op: ScenarioActionBind, scenario: key, siteID: site.ID, caddyID: site.CaddyID}
+					if row != nil {
+						op.policyID = int64(row.ID)
+						op.name = row.Name
+					} else {
+						op.write = write
+						op.name = write.policy.Name
+					}
+					plan.queueBinding(op)
+				}
+			default:
+				// 绑定目标 = 既有启用行 ∪ 本次新建行（行不在现状里，经计划
+				// 引用执行期回填 id）。
+				type bindTarget struct {
+					write *scenarioPlanPolicyWrite
+					row   *models.SecurityPolicy
+				}
+				targets := make([]bindTarget, 0, 2)
+				for _, row := range state.rowsByScenario(key) {
+					if row.Enabled {
+						targets = append(targets, bindTarget{row: row})
+					}
+				}
+				// 本次新建行按写入计划序（动作清单顺序确定——预览与实做逐项一致）。
+				for _, write := range plan.policyWrites {
+					if write.scenarioKey == key && write.row == nil {
+						targets = append(targets, bindTarget{write: write})
+					}
+				}
+				for _, target := range targets {
+					if target.row != nil {
+						// 响应安全头是单选位（绑定模型唯一约束）：被自建策略
+						// 占用时跳过（冲突不覆盖）。
+						if target.row.PolicyType == models.PolicyTypeResponseHeaders &&
+							scenarioSlotOccupied(state, site.CaddyID, models.PolicyTypeResponseHeaders, int64(target.row.ID)) {
+							plan.notice(ScenarioNoticeSlotOccupied, models.SecurityScenarioDataLeak, site.ID,
+								scenarioSlotOccupantID(state, site.CaddyID, models.PolicyTypeResponseHeaders),
+								scenarioSlotOccupantName(state, site.CaddyID, models.PolicyTypeResponseHeaders))
+							continue
+						}
+						if !state.scenarioBoundOnSite(*site, key) {
+							plan.queueBinding(&scenarioPlanBindingOp{op: ScenarioActionBind, scenario: key, policyID: int64(target.row.ID), siteID: site.ID, caddyID: site.CaddyID, name: target.row.Name})
+						}
+						continue
+					}
+					plan.queueBinding(&scenarioPlanBindingOp{op: ScenarioActionBind, scenario: key, write: target.write, siteID: site.ID, caddyID: site.CaddyID, name: target.write.policy.Name})
+				}
+			}
+		}
+	}
+
+	// 关闭场景 = 解绑该场景的托管绑定（范围内站点）。家族成员共用 CC 行：
+	// 贡献由重模板移除，绑定不动；合并站点规则两子场景都关才解绑。
+	for _, entry := range securityScenarioCatalog {
+		key := entry.Key
+		if effective[key] {
+			continue
+		}
+		if key != models.SecurityScenarioCC && scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC {
+			continue
+		}
+		if key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF {
+			if effective[models.SecurityScenarioHotlink] || effective[models.SecurityScenarioCSRF] {
+				continue
+			}
+		}
+		ownedSet := map[string]bool{}
+		for _, k := range scenarioOwnedRowKeys(key) {
+			ownedSet[k] = true
+		}
+		for _, site := range inScope {
+			for _, b := range state.bindings[site.CaddyID] {
+				if !ownedSet[b.ScenarioKey] {
+					continue
+				}
+				plan.queueBinding(&scenarioPlanBindingOp{op: ScenarioActionUnbind, scenario: key, policyID: b.PolicyID, siteID: site.ID, caddyID: site.CaddyID, name: b.Name})
+			}
+		}
+	}
+
+	// 范围外站点不保留任何场景托管绑定。
+	inScopeSet := map[string]int{}
+	for _, site := range inScope {
+		inScopeSet[site.CaddyID] = site.ID
+	}
+	siteIDByCaddy := map[string]int{}
+	for i := range state.sites {
+		siteIDByCaddy[state.sites[i].CaddyID] = state.sites[i].ID
+	}
+	for caddyID, rows := range state.bindings {
+		if _, ok := inScopeSet[caddyID]; ok {
+			continue
+		}
+		for _, b := range rows {
+			if b.ScenarioKey == "" {
+				continue
+			}
+			plan.queueBinding(&scenarioPlanBindingOp{op: ScenarioActionUnbind, scenario: b.ScenarioKey, policyID: b.PolicyID, siteID: siteIDByCaddy[caddyID], caddyID: caddyID, name: b.Name})
+		}
+	}
+
+	// ⑤ 自动封禁：启用写模板（观察模式用演练态）；关闭不动现有配置。
+	if effective[models.SecurityScenarioAutoban] {
+		cfg := SecurityScenarioAutobanTemplate(strength)
+		cfg.DryRun = intent.Mode != models.SecurityScenarioModeBlocking
+		if scenarioAutobanConfigChanged(state.autoban, cfg) {
+			prev := state.autoban
+			plan.autobanPrev = &prev
+			plan.autoban = &cfg
+		}
+	} else if state.autoban.Enabled {
+		plan.notice(ScenarioNoticeAutobanUntouched, models.SecurityScenarioAutoban, 0, 0, "")
+	}
+
+	// ⑥ 保存意图（内容无变化则跳过——幂等重放零动作）。
+	if scenarioIntentJSON(state.intent) != scenarioIntentJSON(intent) {
+		saved := intent
+		plan.saveIntent = &saved
+	}
+
+	// 视图级状态冲突：旧默认行待升级（legacy_policy_outdated）。
+	for _, row := range state.rows {
+		if row.ManagedHash != "" || !row.Enabled {
+			continue
+		}
+		plan.notice(ScenarioNoticeLegacyOutdated, row.ScenarioKey, 0, int64(row.ID), row.Name)
+	}
+
+	plan.finalizeActions()
+	return plan, nil
+}
+
+// planAdminProtectWrite adminProtect 的写入计划：名单新建（listID=0）时视为
+// 有变化（执行期注入名单 id 后重算哈希）。
+func (p *scenarioPlan) planAdminProtectWrite(scenarioKey string, template models.SecurityPolicy, state *scenarioCurrentState, listID int64) {
+	matched := matchScenarioRows([]models.SecurityPolicy{template}, state.rowsByScenario(scenarioKey))
+	row := matched[0]
+	write := &scenarioPlanPolicyWrite{scenarioKey: scenarioKey, policy: template, row: row, listInject: listID == 0}
+	switch {
+	case row == nil:
+		write.op = ScenarioActionCreatePolicy
+	case !row.Enabled:
+		p.notice(ScenarioNoticePolicyDisabled, scenarioKey, 0, int64(row.ID), row.Name)
+		return
+	case row.ManagedHash == "":
+		write.op = ScenarioActionRetemplatePolicy
+	default:
+		write.op = ScenarioActionUpdatePolicy
+	}
+	if row != nil {
+		write.id = int64(row.ID)
+		if SecurityScenarioIsCustomized(scenarioKey, *row) {
+			p.notice(ScenarioNoticeCustomizedOverwrite, scenarioKey, 0, int64(row.ID), row.Name)
+		}
+		if listID != 0 && !scenarioPolicyChanged(scenarioKey, &template, row) {
+			return // 幂等：模板（含名单引用）无变化
+		}
+	}
+	write.managedHash = SecurityScenarioManagedHash(scenarioKey, template)
+	p.addWrite(write)
+}
+
+// adminProtectRef adminProtect 绑定目标：计划中的新建行（write 引用，执行期
+// 回填 id）或现状启用行。
+func (p *scenarioPlan) adminProtectRef(state *scenarioCurrentState) (*scenarioPlanPolicyWrite, *models.SecurityPolicy) {
+	if write, ok := p.writeByName[models.SecurityScenarioAdminProtect+"\x00"+db.SecurityScenarioPolicyNameAdminProtect]; ok {
+		if write.row != nil {
+			return nil, write.row
+		}
+		return write, nil
+	}
+	for _, row := range state.rowsByScenario(models.SecurityScenarioAdminProtect) {
+		if row.Enabled {
+			return nil, row
+		}
+	}
+	return nil, nil
+}
+
+// resolveCCPolicyForScale 规模档对应的 CC 行引用：计划中的写入行优先（含新
+// 建行），其次现状启用行。
+func (p *scenarioPlan) resolveCCPolicyForScale(state *scenarioCurrentState, scale string) *scenarioPlanPolicyWrite {
+	name := db.SecurityScenarioPolicyNameCC
+	switch scale {
+	case models.SecurityScenarioScalePersonal:
+		name += db.SecurityScenarioPolicyNameCCScalePersonal
+	case models.SecurityScenarioScaleBusiness:
+		name += db.SecurityScenarioPolicyNameCCScaleBusiness
+	case models.SecurityScenarioScaleHeavy:
+		name += db.SecurityScenarioPolicyNameCCScaleHeavy
+	case models.SecurityScenarioScaleAPI:
+		name += db.SecurityScenarioPolicyNameCCScaleAPI
+	default:
+		return nil
+	}
+	if write, ok := p.writeByName[models.SecurityScenarioCC+"\x00"+name]; ok && write.row == nil {
+		return write // 新建行
+	}
+	for _, row := range state.rowsByScenario(models.SecurityScenarioCC) {
+		if row.Name == name && row.Enabled {
+			return &scenarioPlanPolicyWrite{scenarioKey: models.SecurityScenarioCC, id: int64(row.ID), policy: models.SecurityPolicy{Name: name}, row: row}
+		}
+	}
+	return nil
+}
+
+// queueFamilyBinding CC 家族绑定入队：目标行未绑定则补绑；绑定到其他启用
+// 托管 CC 行（迁移期错档遗留）先解绑——单选位不变量。
+func (p *scenarioPlan) queueFamilyBinding(state *scenarioCurrentState, site *scenarioSite, key string, target *scenarioPlanPolicyWrite) {
+	targetID := target.id
+	bindOp := &scenarioPlanBindingOp{op: ScenarioActionBind, scenario: key, siteID: site.ID, caddyID: site.CaddyID, name: target.policy.Name}
+	if target.row != nil {
+		bindOp.policyID = int64(target.row.ID)
+		targetID = target.id
+	} else {
+		bindOp.write = target
+	}
+	boundToTarget := false
+	for _, b := range state.bindings[site.CaddyID] {
+		if int64(targetID) != 0 && b.PolicyID == int64(targetID) {
+			boundToTarget = true
+			continue
+		}
+		if b.ScenarioKey == models.SecurityScenarioCC && b.Enabled && b.PolicyID != int64(targetID) && b.PolicyID != bindOp.policyID {
+			p.queueBinding(&scenarioPlanBindingOp{op: ScenarioActionUnbind, scenario: key, policyID: b.PolicyID, siteID: site.ID, caddyID: site.CaddyID, name: b.Name})
+		}
+	}
+	if !boundToTarget {
+		p.queueBinding(bindOp)
+	}
+}
+
+// scenarioSlotOccupied 单选位是否被自建策略占用（scenario_key 为空的同类型
+// 绑定行；目标行本身不算占用）。
+func scenarioSlotOccupied(state *scenarioCurrentState, caddyID, policyType string, selfID int64) bool {
+	for _, b := range state.bindings[caddyID] {
+		if b.PolicyType != policyType || b.ScenarioKey != "" || b.PolicyID == selfID {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func scenarioSlotOccupantID(state *scenarioCurrentState, caddyID, policyType string) int64 {
+	for _, b := range state.bindings[caddyID] {
+		if b.PolicyType == policyType && b.ScenarioKey == "" {
+			return b.PolicyID
+		}
+	}
+	return 0
+}
+
+func scenarioSlotOccupantName(state *scenarioCurrentState, caddyID, policyType string) string {
+	for _, b := range state.bindings[caddyID] {
+		if b.PolicyType == policyType && b.ScenarioKey == "" {
+			return b.Name
+		}
+	}
+	return ""
+}
+
+// ---- 执行 ----
+
+// scenarioRawOr RawMessage 落库文本（空按缺省形态兜底——模板恒非空，兜底只防带外）。
+func scenarioRawOr(r json.RawMessage, fallback string) string {
+	if len(r) == 0 {
+		return fallback
+	}
+	return string(r)
+}
+
+// insertScenarioPolicy 写入新建托管策略行（含托管身份两列）。
+func insertScenarioPolicy(tx *sql.Tx, w *scenarioPlanPolicyWrite, updatedBy int64) (int64, error) {
+	p := &w.policy
+	result, err := tx.Exec(`INSERT INTO security_policies (
+		name, description, mode, anomaly_threshold, ip_acl_mode, ip_acl_list, ip_acl_enabled,
+		ip_whitelist, ip_whitelist_enabled, ip_blacklist, crs_rule_groups, crs_excluded_rules,
+		custom_rules, block_page_id, block_status_code, block_response_mode, enabled, updated_by,
+		geoip_countries, geoip_mode, geoip_crawler_exempt, geoip_crawler_engines,
+		waf_check_response, log_request_body, ip_acl_list_refs, ip_whitelist_refs,
+		policy_type, trust_detection, human_verify_mode, human_verify_type, human_verify_ttl,
+		human_exempt_paths, cc_detect_enabled, cc_rps_limit, cc_rps_window, cc_4xx_ratio,
+		cc_min_requests, cc_4xx_count, cc_session_anomaly, cc_session_ua_threshold,
+		cc_trigger_action, cc_queue_wait_sec, cc_path_rules, queue_config, crs_direction,
+		scenario_key, managed_hash)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		p.Name, "", p.Mode, p.AnomalyThreshold, p.IPACLMode, p.IPACLList, p.IPACLEnabled,
+		scenarioRawOr(p.IPWhitelist, "[]"), p.IPWhitelistEnabled, scenarioRawOr(p.IPBlacklist, "[]"),
+		scenarioRawOr(p.CRSRuleGroups, "[]"), scenarioRawOr(p.CRSExcludedRules, "[]"),
+		scenarioRawOr(p.CustomRules, "[]"), p.BlockPageID, p.BlockStatusCode, p.BlockResponseMode,
+		updatedBy,
+		scenarioRawOr(p.GeoIPCountries, "[]"), p.GeoIPMode, p.GeoIPCrawlerExempt, scenarioRawOr(p.GeoIPCrawlerEngines, "[]"),
+		p.WAFCheckResponse, p.LogRequestBody, p.IPACLListRefs, p.IPWhitelistRefs,
+		p.PolicyType, p.TrustDetection, p.HumanVerifyMode, p.HumanVerifyType, p.HumanVerifyTTL,
+		scenarioRawOr(p.HumanExemptPaths, "[]"), p.CCDetectEnabled, p.CCRPSLimit, p.CCRPSWindow,
+		p.CC4xxRatio, p.CCMinRequests, p.CC4xxCount, p.CCSessionAnomaly, p.CCSessionUAThreshold,
+		p.CCTriggerAction, p.CCQueueWaitSec, scenarioRawOr(p.CCPathRules, "[]"),
+		scenarioRawOr(p.QueueConfig, "{}"), p.CRSDirection, w.scenarioKey, w.managedHash)
+	if err != nil {
+		return 0, fmt.Errorf("写入托管策略行: %w", err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("读取托管策略行 id: %w", err)
+	}
+	return id, nil
+}
+
+// updateScenarioPolicy 原地更新既有托管策略行的模板字段（name/托管哈希参与
+// 更新；enabled/description/审计列不动——停用行不进入本路径）。
+func updateScenarioPolicy(tx *sql.Tx, w *scenarioPlanPolicyWrite, updatedBy int64) error {
+	p := &w.policy
+	if _, err := tx.Exec(`UPDATE security_policies SET
+		name=?, mode=?, anomaly_threshold=?, ip_acl_mode=?, ip_acl_list=?, ip_acl_enabled=?,
+		ip_whitelist=?, ip_whitelist_enabled=?, ip_blacklist=?, crs_rule_groups=?, crs_excluded_rules=?,
+		custom_rules=?, block_page_id=?, block_status_code=?, block_response_mode=?, updated_by=?,
+		geoip_countries=?, geoip_mode=?, geoip_crawler_exempt=?, geoip_crawler_engines=?,
+		waf_check_response=?, log_request_body=?, ip_acl_list_refs=?, ip_whitelist_refs=?,
+		policy_type=?, trust_detection=?, human_verify_mode=?, human_verify_type=?, human_verify_ttl=?,
+		human_exempt_paths=?, cc_detect_enabled=?, cc_rps_limit=?, cc_rps_window=?, cc_4xx_ratio=?,
+		cc_min_requests=?, cc_4xx_count=?, cc_session_anomaly=?, cc_session_ua_threshold=?,
+		cc_trigger_action=?, cc_queue_wait_sec=?, cc_path_rules=?, queue_config=?, crs_direction=?,
+		managed_hash=?, updated_at=datetime('now')
+		WHERE id=?`,
+		p.Name, p.Mode, p.AnomalyThreshold, p.IPACLMode, p.IPACLList, p.IPACLEnabled,
+		scenarioRawOr(p.IPWhitelist, "[]"), p.IPWhitelistEnabled, scenarioRawOr(p.IPBlacklist, "[]"),
+		scenarioRawOr(p.CRSRuleGroups, "[]"), scenarioRawOr(p.CRSExcludedRules, "[]"),
+		scenarioRawOr(p.CustomRules, "[]"), p.BlockPageID, p.BlockStatusCode, p.BlockResponseMode,
+		updatedBy,
+		scenarioRawOr(p.GeoIPCountries, "[]"), p.GeoIPMode, p.GeoIPCrawlerExempt, scenarioRawOr(p.GeoIPCrawlerEngines, "[]"),
+		p.WAFCheckResponse, p.LogRequestBody, p.IPACLListRefs, p.IPWhitelistRefs,
+		p.PolicyType, p.TrustDetection, p.HumanVerifyMode, p.HumanVerifyType, p.HumanVerifyTTL,
+		scenarioRawOr(p.HumanExemptPaths, "[]"), p.CCDetectEnabled, p.CCRPSLimit, p.CCRPSWindow,
+		p.CC4xxRatio, p.CCMinRequests, p.CC4xxCount, p.CCSessionAnomaly, p.CCSessionUAThreshold,
+		p.CCTriggerAction, p.CCQueueWaitSec, scenarioRawOr(p.CCPathRules, "[]"),
+		scenarioRawOr(p.QueueConfig, "{}"), p.CRSDirection, w.managedHash, w.id); err != nil {
+		return fmt.Errorf("更新托管策略行 #%d: %w", w.id, err)
+	}
+	return nil
+}
+
+// executeScenarioPlan 在事务内执行应用计划（调用方负责提交/回滚）。动作清单
+// 与预览一致（计划期已定）；新建行的 id 只落库不回填动作（预览即结果）。
+func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error {
+	// 托管名单先行（adminProtect 模板注入需要 id）。
+	listID := int64(0)
+	if plan.ipList != nil {
+		listID = plan.ipList.id
+		if plan.ipList.id == 0 {
+			result, err := tx.Exec(`INSERT INTO security_ip_lists (name, description, category, entries, created_by, created_at, updated_by, updated_at, scenario_key)
+				VALUES (?, '', '', ?, ?, datetime('now'), ?, datetime('now'), ?)`,
+				plan.ipList.name, plan.ipList.entries, updatedBy, updatedBy, models.SecurityScenarioAdminProtect)
+			if err != nil {
+				return fmt.Errorf("创建托管名单: %w", err)
+			}
+			listID, err = result.LastInsertId()
+			if err != nil {
+				return fmt.Errorf("读取托管名单 id: %w", err)
+			}
+		} else if _, err := tx.Exec(`UPDATE security_ip_lists SET entries=?, updated_by=?, updated_at=datetime('now') WHERE id=?`,
+			plan.ipList.entries, updatedBy, plan.ipList.id); err != nil {
+			return fmt.Errorf("更新托管名单: %w", err)
+		}
+	}
+	// 策略行（adminProtect 新建名单注入在写入前完成）。
+	for _, w := range plan.policyWrites {
+		if w.listInject {
+			raw, err := injectAdminProtectListID(&w.policy, listID)
+			if err != nil {
+				return err
+			}
+			w.policy.CustomRules = raw
+			w.managedHash = SecurityScenarioManagedHash(w.scenarioKey, w.policy)
+		}
+		switch w.op {
+		case ScenarioActionCreatePolicy:
+			newID, err := insertScenarioPolicy(tx, w, updatedBy)
+			if err != nil {
+				return err
+			}
+			w.id = newID // 绑定操作经 write 引用解析新行 id
+		default:
+			if err := updateScenarioPolicy(tx, w, updatedBy); err != nil {
+				return err
+			}
+		}
+	}
+	// 绑定（新建行引用回填 id）。
+	for _, b := range plan.bindingOps {
+		policyID := b.policyID
+		if b.write != nil {
+			if b.write.id == 0 {
+				return fmt.Errorf("场景防护: 绑定引用的新建行尚未落库 (%s)", b.write.policy.Name)
+			}
+			policyID = b.write.id
+		}
+		switch b.op {
+		case ScenarioActionBind:
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO security_policy_bindings (rule_caddy_id, policy_id, rank) VALUES (?, ?, 0)`, b.caddyID, policyID); err != nil {
+				return fmt.Errorf("写入绑定 %s→#%d: %w", b.caddyID, policyID, err)
+			}
+		case ScenarioActionUnbind:
+			if _, err := tx.Exec(`DELETE FROM security_policy_bindings WHERE rule_caddy_id=? AND policy_id=?`, b.caddyID, policyID); err != nil {
+				return fmt.Errorf("删除绑定 %s→#%d: %w", b.caddyID, policyID, err)
+			}
+		}
+	}
+	// 自动封禁（全局配置十列，观察模式=演练态）。
+	if plan.autoban != nil {
+		cfg := *plan.autoban
+		en, dry := 0, 0
+		if cfg.Enabled {
+			en = 1
+		}
+		if cfg.DryRun {
+			dry = 1
+		}
+		if _, err := tx.Exec(`UPDATE global_config SET autoban_enabled=?, autoban_threshold=?, autoban_window_minutes=?, autoban_duration=?, autoban_scope=?, autoban_dry_run=?, autoban_escalation=?, autoban_counting_mode=?, autoban_suspicion_multiplier=?, autoban_confirm_floor_ratio=? WHERE id=1`,
+			en, cfg.Threshold, cfg.WindowMinutes, cfg.Duration, cfg.Scope, dry, cfg.Escalation, cfg.CountingMode, cfg.SuspicionMultiplier, cfg.ConfirmFloorRatio); err != nil {
+			return fmt.Errorf("写入自动封禁配置: %w", err)
+		}
+	}
+	// 意图（单行 upsert，与 SaveSecurityScenarioIntent 同语句）。
+	if plan.saveIntent != nil {
+		if _, err := tx.Exec(`INSERT INTO security_scenario_state (id,state,updated_by,updated_at) VALUES (1,?,?,datetime('now'))
+			ON CONFLICT(id) DO UPDATE SET state=excluded.state, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
+			scenarioIntentJSON(*plan.saveIntent), updatedBy); err != nil {
+			return fmt.Errorf("写入场景防护意图: %w", err)
+		}
+	}
+	return nil
+}
+
+// finishScenarioApply 事务提交后的收尾：自动封禁运行期收敛 + 强制重载。
+// reloadNeeded=false（零动作幂等重放）时跳过重载。
+func finishScenarioApply(plan *scenarioPlan, result *SecurityScenarioApplyResult) {
+	if plan.autoban != nil && plan.autobanPrev != nil {
+		ReconcileAutobanRuntimeAfterConfigReplace(*plan.autobanPrev, *plan.autoban)
+	}
+	if len(result.Actions) == 0 {
+		return
+	}
+	if securityScenarioReloader == nil {
+		result.Notices = append(result.Notices, SecurityScenarioNotice{
+			Code: ScenarioNoticeReloadFailed, Scenario: "", Detail: "scenario reloader hook is not configured",
+		})
+		return
+	}
+	if err := securityScenarioReloader(); err != nil {
+		result.Notices = append(result.Notices, SecurityScenarioNotice{
+			Code: ScenarioNoticeReloadFailed, Detail: err.Error(),
+		})
+		return
+	}
+	result.Reloaded = true
+}
+
+// ApplySecurityScenarios 应用场景意图（计划第 4 节 PUT /security/scenarios/apply
+// 的服务层）：dry_run=true 只计算不写库、不重载；实做为单事务（策略/名单/
+// 绑定/自动封禁/意图）+ 提交后强制重载。
+func ApplySecurityScenarios(input models.SecurityScenarioIntent, dryRun bool, updatedBy int64) (*SecurityScenarioApplyResult, error) {
+	intent, err := normalizeScenarioIntent(input)
+	if err != nil {
+		return nil, err
+	}
+	state, err := loadScenarioCurrentState()
+	if err != nil {
+		return nil, err
+	}
+	plan, err := planScenarioApply(intent, state)
+	if err != nil {
+		return nil, err
+	}
+	result := &SecurityScenarioApplyResult{
+		DryRun:  dryRun,
+		Actions: plan.actions,
+		Notices: plan.applyNotices(),
+	}
+	if dryRun {
+		return result, nil
+	}
+	CaddyOpLock.Lock()
+	tx, err := db.DB.Begin()
+	if err != nil {
+		CaddyOpLock.Unlock()
+		return nil, fmt.Errorf("开启场景防护应用事务: %w", err)
+	}
+	if err := executeScenarioPlan(tx, plan, updatedBy); err != nil {
+		_ = tx.Rollback()
+		CaddyOpLock.Unlock()
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		CaddyOpLock.Unlock()
+		return nil, fmt.Errorf("提交场景防护应用事务: %w", err)
+	}
+	CaddyOpLock.Unlock()
+	result.Applied = true
+	finishScenarioApply(plan, result)
+	return result, nil
+}
+
+// ResetSecurityScenario 恢复标准（计划第 4 节 POST /security/scenarios/:key/reset
+// 的服务层）：该场景的托管策略回到「当前意图」的模板值并重算 managed_hash
+// （已自定义消失）；不改场景开关、不改绑定。
+func ResetSecurityScenario(key string, updatedBy int64) (*SecurityScenarioApplyResult, error) {
+	entry, ok := SecurityScenarioCatalogByKey(key)
+	if !ok {
+		return nil, &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{key}}
+	}
+	intent, err := LoadSecurityScenarioIntent()
+	if err != nil {
+		return nil, err
+	}
+	strength, err := SecurityScenarioResolveStrength(intent)
+	if err != nil {
+		return nil, err
+	}
+	state, err := loadScenarioCurrentState()
+	if err != nil {
+		return nil, err
+	}
+	plan := &scenarioPlan{bindKeys: map[string]bool{}}
+
+	switch {
+	case key == models.SecurityScenarioAutoban:
+		// 全局配置回模板：enabled 保留现值（不改开关），观察模式用演练态。
+		cfg := SecurityScenarioAutobanTemplate(strength)
+		cfg.DryRun = intent.Mode != models.SecurityScenarioModeBlocking
+		cfg.Enabled = state.autoban.Enabled
+		if scenarioAutobanConfigChanged(state.autoban, cfg) {
+			prev := state.autoban
+			plan.autobanPrev = &prev
+			plan.autoban = &cfg
+		}
+	case key == models.SecurityScenarioFalsePositive:
+		// 误报优化的落地面=webAttack 策略的规则排除。
+		templates, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent)
+		if err != nil {
+			return nil, err
+		}
+		plan.resetScenarioRows(models.SecurityScenarioWebAttack, templates, state)
+	case key == models.SecurityScenarioCC || scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC:
+		// CC 家族：四条规模行按当前意图的合并模板恢复（家族成员贡献并入）。
+		effective := scenarioEffectiveEnabled(intent)
+		if key != models.SecurityScenarioCC {
+			effective[key] = true // 恢复该成员的贡献
+		}
+		templates, err := scenarioCCFamilyMerged(intent, strength, effective)
+		if err != nil {
+			return nil, err
+		}
+		plan.resetScenarioRows(models.SecurityScenarioCC, templates, state)
+	case key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF:
+		// 合并行按站点重渲染（能定位到站点的行）。
+		for _, row := range state.rowsByScenario(models.SecurityScenarioSiteRule) {
+			site := scenarioSiteForRuleRow(state, row)
+			if site == nil {
+				continue
+			}
+			template, err := SecurityScenarioSiteRuleTemplate(SecurityScenarioSiteFacts{SiteID: site.ID, Domain: site.Domain, AltDomains: site.AltDomains}, intent)
+			if err != nil {
+				return nil, err
+			}
+			plan.resetRow(models.SecurityScenarioSiteRule, *template, row)
+		}
+	case key == models.SecurityScenarioAdminProtect:
+		templates, err := SecurityScenarioPolicyTemplates(key, intent)
+		if err != nil {
+			return nil, err
+		}
+		if len(templates) > 0 {
+			listID, err := plan.planAdminProtectIPList(intent)
+			if err != nil {
+				return nil, err
+			}
+			if listID != 0 {
+				raw, err := injectAdminProtectListID(&templates[0], listID)
+				if err != nil {
+					return nil, err
+				}
+				templates[0].CustomRules = raw
+			}
+			plan.resetScenarioRows(key, templates, state)
+		}
+	default:
+		templates, err := SecurityScenarioPolicyTemplates(key, intent)
+		if err != nil {
+			return nil, err
+		}
+		plan.resetScenarioRows(key, templates, state)
+	}
+	_ = entry
+
+	plan.finalizeActions()
+	result := &SecurityScenarioApplyResult{Actions: plan.actions}
+	if len(plan.actions) == 0 {
+		return result, nil
+	}
+	CaddyOpLock.Lock()
+	tx, err := db.DB.Begin()
+	if err != nil {
+		CaddyOpLock.Unlock()
+		return nil, fmt.Errorf("开启场景防护恢复事务: %w", err)
+	}
+	if err := executeScenarioPlan(tx, plan, updatedBy); err != nil {
+		_ = tx.Rollback()
+		CaddyOpLock.Unlock()
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		CaddyOpLock.Unlock()
+		return nil, fmt.Errorf("提交场景防护恢复事务: %w", err)
+	}
+	CaddyOpLock.Unlock()
+	result.Applied = true
+	finishScenarioApply(plan, result)
+	return result, nil
+}
+
+// resetScenarioRows 恢复标准的一组行（只更新既有行，不新建、不动绑定与开关）。
+func (p *scenarioPlan) resetScenarioRows(scenarioKey string, templates []models.SecurityPolicy, state *scenarioCurrentState) {
+	matched := matchScenarioRows(templates, state.rowsByScenario(scenarioKey))
+	for i, template := range templates {
+		row := matched[i]
+		if row == nil || !row.Enabled {
+			continue
+		}
+		p.resetRow(scenarioKey, template, row)
+	}
+}
+
+// resetRow 单行恢复：模板值原地写回并重算托管哈希。
+func (p *scenarioPlan) resetRow(scenarioKey string, template models.SecurityPolicy, row *models.SecurityPolicy) {
+	if !scenarioPolicyChanged(scenarioKey, &template, row) {
+		return
+	}
+	write := &scenarioPlanPolicyWrite{scenarioKey: scenarioKey, policy: template, row: row, id: int64(row.ID)}
+	if row.ManagedHash == "" {
+		write.op = ScenarioActionRetemplatePolicy
+	} else {
+		write.op = ScenarioActionUpdatePolicy
+	}
+	write.managedHash = SecurityScenarioManagedHash(scenarioKey, template)
+	p.addWrite(write)
+}
+
+// scenarioSiteForRuleRow 定位站点规则行所属站点：绑定优先，其次按名称内嵌
+// 域名对号。定位不到返回 nil（站点已删除的孤儿行不动）。
+func scenarioSiteForRuleRow(state *scenarioCurrentState, row *models.SecurityPolicy) *scenarioSite {
+	for i := range state.sites {
+		if scenarioRowBoundToSite(state, row, state.sites[i].CaddyID) {
+			return &state.sites[i]
+		}
+	}
+	suffix := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(row.Name), db.SecurityScenarioPolicyNameSiteRulePrefix))
+	if suffix == "" {
+		return nil
+	}
+	for i := range state.sites {
+		if state.sites[i].Domain == suffix {
+			return &state.sites[i]
+		}
+	}
+	return nil
+}

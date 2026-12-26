@@ -93,11 +93,19 @@ func (h *Handlers) replacePolicyRulePacks(c *gin.Context, policyID string, selec
 	// 先判 err 再判存在性：读故障不得被误报成「策略不存在」。
 	var exists int
 	var policyType string
-	if err := tx.QueryRowContext(caddyWriteCtx(c), "SELECT COUNT(*), COALESCE(MAX(policy_type),'') FROM security_policies WHERE id=?", policyID).Scan(&exists, &policyType); err != nil {
+	var policyScenarioKey string
+	if err := tx.QueryRowContext(caddyWriteCtx(c), "SELECT COUNT(*), COALESCE(MAX(policy_type),''), COALESCE(MAX(scenario_key),'') FROM security_policies WHERE id=?", policyID).Scan(&exists, &policyType, &policyScenarioKey); err != nil {
 		return internal(err)
 	}
 	if exists == 0 {
 		c.JSON(http.StatusNotFound, apimsg.Envelope(http.StatusNotFound, "security.policyNotFound"))
+		return errRulePackRefused
+	}
+	// 托管策略治理门（计划 1a 节：托管策略的规则包引用归场景链管理）：
+	// rule_pack_refs 是策略参数面，与通用更新同门——未开「允许自定义」拒绝
+	// （含清空：统一口径，不区分载荷），开启后放行。置于阶段白名单之前，
+	// 托管行的规则包请求统一以治理门口径拒绝。
+	if rejectManagedScenarioPolicy(c, policyScenarioKey, policyID, true) {
 		return errRulePackRefused
 	}
 	if !rulePackPolicyTypeAllowed(policyType) {

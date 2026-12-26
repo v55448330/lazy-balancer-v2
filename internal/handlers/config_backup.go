@@ -32,7 +32,7 @@ import (
 	"lazy-balancer-v2/internal/services/dnsproviders"
 )
 
-var configBackupTables = []string{"lb_rules", "upstreams", "path_rules", "users", "api_keys", "ca_providers", "certificate_configs", "cert_jobs", "security_policies", "security_policy_bindings", "security_custom_rules", "security_block_pages", "security_ip_lists", "security_crs_version", "security_ip2region_version", "security_threat_sources", "security_crawler_sources", "nodes"}
+var configBackupTables = []string{"lb_rules", "upstreams", "path_rules", "users", "api_keys", "ca_providers", "certificate_configs", "cert_jobs", "security_policies", "security_policy_bindings", "security_custom_rules", "security_block_pages", "security_ip_lists", "security_crs_version", "security_ip2region_version", "security_threat_sources", "security_crawler_sources", "security_scenario_state", "nodes"}
 
 // configBackupRuntimeTables 备份面之外的表（运行时/统计/会话/本地凭据），值=不
 // 随备份的理由。与 configBackupTables 互补且必须覆盖 schema 全集——由
@@ -96,9 +96,9 @@ var configBackupRuntimeTables = map[string]string{
 // 残留或主键冲突）。security_ip_lists 先删/先插 security_policies——refs 是
 // 策略行上的 JSON 引用（无外键，顺序本自由），固定 lists→policies 与集群
 // apply 侧一致，保证插入后引用即时指向存在行。
-var configBackupDeleteOrder = []string{"security_policy_bindings", "security_crs_version", "security_ip2region_version", "security_threat_sources", "security_crawler_sources", "security_custom_rules", "security_block_pages", "security_ip_lists", "security_policies", "api_keys", "path_rules", "upstreams", "cert_jobs", "lb_rules", "users", "ca_providers", "certificate_configs", "nodes"}
+var configBackupDeleteOrder = []string{"security_policy_bindings", "security_crs_version", "security_ip2region_version", "security_threat_sources", "security_crawler_sources", "security_scenario_state", "security_custom_rules", "security_block_pages", "security_ip_lists", "security_policies", "api_keys", "path_rules", "upstreams", "cert_jobs", "lb_rules", "users", "ca_providers", "certificate_configs", "nodes"}
 
-var configBackupInsertOrder = []string{"users", "lb_rules", "ca_providers", "certificate_configs", "api_keys", "upstreams", "path_rules", "cert_jobs", "security_ip_lists", "security_policies", "security_crs_version", "security_ip2region_version", "security_threat_sources", "security_crawler_sources", "security_block_pages", "security_custom_rules", "security_policy_bindings", "nodes"}
+var configBackupInsertOrder = []string{"users", "lb_rules", "ca_providers", "certificate_configs", "api_keys", "upstreams", "path_rules", "cert_jobs", "security_ip_lists", "security_policies", "security_crs_version", "security_ip2region_version", "security_threat_sources", "security_crawler_sources", "security_scenario_state", "security_block_pages", "security_custom_rules", "security_policy_bindings", "nodes"}
 
 // importVersionSeedSentinel 标记本次导入为「未导入版本表且导入前无行」临时
 // 插入的占位行：rearm 看到 id=1 已存在便不再补真实种子；提交后仅以该哨兵
@@ -127,6 +127,8 @@ var configBackupLateTables = map[string]struct{}{
 	"security_threat_sources": {},
 	// 爬虫地址库（v2.3.8 起入导出清单）——更早备份缺席=保留本地。
 	"security_crawler_sources": {},
+	// 场景防护意图单行表（批次 B 起入导出清单）——更早备份缺席=保留本地。
+	"security_scenario_state": {},
 	// 节点拓扑（本轮起入导出清单）——更早备份缺席=保留本地节点表。
 	"nodes": {},
 }
@@ -144,7 +146,7 @@ var configBackupSections = []struct {
 }{
 	{Key: "users", Label: "系统数据", Tables: []string{"users", "api_keys", "ca_providers", "certificate_configs"}, Global: true},
 	{Key: "rules", Label: "负载规则", Tables: []string{"lb_rules", "upstreams", "path_rules", "cert_jobs"}},
-	{Key: "security", Label: "安全防护", Tables: []string{"security_policies", "security_policy_bindings", "security_custom_rules", "security_block_pages", "security_ip_lists", "security_crs_version", "security_ip2region_version", "security_threat_sources", "security_crawler_sources"}},
+	{Key: "security", Label: "安全防护", Tables: []string{"security_policies", "security_policy_bindings", "security_custom_rules", "security_block_pages", "security_ip_lists", "security_crs_version", "security_ip2region_version", "security_threat_sources", "security_crawler_sources", "security_scenario_state"}},
 	{Key: "cluster", Label: "节点拓扑", Tables: []string{"nodes"}},
 }
 
@@ -604,6 +606,8 @@ var backupTableNullDefaults = map[string]map[string]any{
 		"cc_trigger_action": "challenge", "cc_queue_wait_sec": int64(0),
 		// 场景防护三列（批次 A）：NULL 行按列默认归一（与集群 dump 侧 COALESCE 同值）。
 		"cc_path_rules": "[]", "queue_config": "{}", "crs_direction": "both",
+		// 场景防护身份两列（批次 B）：NULL 归 ''（托管身份缺省=非托管/未自定义）。
+		"scenario_key": "", "managed_hash": "",
 		"response_headers_x_content_type_options": models.SecurityHeadersOff, "response_headers_referrer_policy": models.SecurityHeadersOff,
 		"response_headers_x_frame_options": models.SecurityHeadersOff, "response_headers_hsts_enabled": int64(0),
 		"response_headers_hsts_max_age": int64(0), "response_headers_hsts_include_subdomains": int64(0),
@@ -623,7 +627,13 @@ var backupTableNullDefaults = map[string]map[string]any{
 	"security_ip_lists": {
 		"description": "", "category": "", "entries": "[]",
 		"created_by": int64(0), "created_at": "", "updated_by": int64(0), "updated_at": "",
-		"system": int64(0), // v2.3.2 名单化：NULL 归一 0（非内置）
+		"system":       int64(0), // v2.3.2 名单化：NULL 归一 0（非内置）
+		"scenario_key": "",       // 场景托管名单身份（批次 B）：NULL 归 ''（非托管）
+	},
+	// 场景防护意图单行表（批次 B）：NULL 归一列默认（state '{}'、审计 0/''），
+	// 与集群 dump 侧（四列全 NOT NULL）同口径。
+	"security_scenario_state": {
+		"state": "{}", "updated_by": int64(0), "updated_at": "",
 	},
 	"security_crs_version": {
 		"updated_at": "", "auto_update": int64(1), "schedule_days": db.DefaultScheduleDays, "schedule_time": db.DefaultScheduleTime, "update_status": "idle", "message": "",
@@ -8084,6 +8094,8 @@ var importCountsLabels = []struct {
 	{"security_ip2region_version", "backup.restoredIp2RegionVersions", "条"},
 	{"security_threat_sources", "backup.restoredThreatSources", "条"},
 	{"security_crawler_sources", "backup.restoredCrawlerSources", "条"},
+	// 场景防护意图单行表（批次 B）：行数恒 1，汇总句照常装配。
+	{"security_scenario_state", "backup.restoredScenarioState", "行"},
 	// 节点拓扑分类（nodes）补入汇总——此前仅选「节点拓扑」时
 	// countsSummary 为空串（导入响应尾冒号、自动备份 message 无节点计数）。
 	{"nodes", "backup.restoredNodes", "个"},

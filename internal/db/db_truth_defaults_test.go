@@ -843,6 +843,9 @@ var freshOriginalColumns = map[string][]string{
 	"security_block_pages":       {"id", "name", "description", "content", "is_default", "created_at", "updated_at"},
 	"security_crawler_sources":   {"id", "name", "display_name", "url", "format", "update_enabled", "entry_count", "version", "update_status", "message", "last_checked", "next_update", "trigger", "started_at", "finished_at", "consecutive_failures", "created_at", "updated_at"},
 	"security_crs_version":       {"id", "version", "updated_at", "auto_update"},
+	// 场景防护意图单行表（批次 B）：随建表脚本整表创建（存量库同样执行
+	// CREATE TABLE IF NOT EXISTS + 播种 id=1），四列首发进基线。
+	"security_scenario_state":    {"id", "state", "updated_by", "updated_at"},
 	"security_custom_rules":      {"id", "name", "description", "conditions", "action", "score", "enabled", "created_at", "updated_at"},
 	"security_ip2region_version": {"id", "version", "updated_at", "auto_update"},
 	"security_ip_lists":          {"id", "name", "description", "category", "entries", "created_by", "created_at", "updated_by", "updated_at"},

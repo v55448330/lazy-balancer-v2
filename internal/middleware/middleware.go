@@ -1104,7 +1104,6 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.POST("/notification/settings/smtp-test", noStoreResponse(), h.TestSMTPSettings)
 
 				// Security (admin write)
-				admin.POST("/security/policies/apply-defaults", h.ApplyDefaultPolicies)
 				admin.POST("/security/policies", h.CreateSecurityPolicy)
 				admin.PUT("/security/policies/:id", h.UpdateSecurityPolicy)
 				admin.PUT("/security/policies/:id/rule-packs", h.UpdateSecurityPolicyRulePacks)
@@ -1115,6 +1114,12 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.PUT("/security/rules/:caddy_id/policies", h.SetRuleSecurityPolicies)
 				admin.POST("/security/policies/batch-bind", h.BatchBindSecurityPolicies)
 				admin.POST("/security/policies/:id/split", h.SplitSecurityPolicy)
+				admin.POST("/security/policies/:id/duplicate", h.DuplicateSecurityPolicy)
+				// 场景防护写族（计划第 4 节）：应用意图（?dry_run=true 只算不写）
+				// 与单场景恢复标准；服务层自取 CaddyOpLock，重载经
+				// SetSecurityScenarioReloader 注入（cmd/server/main.go）。
+				admin.PUT("/security/scenarios/apply", h.ApplySecurityScenarios)
+				admin.POST("/security/scenarios/:key/reset", h.ResetSecurityScenario)
 				admin.PUT("/security/crs/auto-update", h.UpdateCRSAutoUpdate)
 				admin.PUT("/security/crs/schedule", h.UpdateCRSSchedule)
 				admin.POST("/security/crs/update", h.StartCRSUpdate)
@@ -1272,8 +1277,9 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 
 				// Security (read for all, write for admin)
 				business.GET("/security/policies", h.ListSecurityPolicies)
-				business.GET("/security/policies/default-catalog", h.GetDefaultPolicyCatalog)
 				business.GET("/security/policies/:id", h.GetSecurityPolicy)
+				// 场景防护页视图（纯读，只读 Key/从节点可用）。
+				business.GET("/security/scenarios", h.ListSecurityScenarios)
 				business.GET("/security/overview", h.GetSecurityOverview)
 				// 威胁大屏：聚合 + 增量事件流（只读，从节点可读）
 				business.GET("/security/overview/threat-screen", h.GetSecurityThreatScreen)

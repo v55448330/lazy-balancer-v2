@@ -919,7 +919,8 @@ var securityPolicySelectColumns = `id, name, COALESCE(description,''), COALESCE(
 	COALESCE(response_headers_x_content_type_options,'off'), COALESCE(response_headers_referrer_policy,'off'), COALESCE(response_headers_x_frame_options,'off'),
 	COALESCE(response_headers_hsts_enabled,0), COALESCE(response_headers_hsts_max_age,0), COALESCE(response_headers_hsts_include_subdomains,0),
 	COALESCE(response_headers_csp_mode,'off'), COALESCE(response_headers_csp_value,''), COALESCE(response_headers_csp_template,'custom'), COALESCE(response_headers_csp_config,'{}'),
-	COALESCE(cc_path_rules,'[]'), COALESCE(queue_config,'{}'), COALESCE(crs_direction,'both')`
+	COALESCE(cc_path_rules,'[]'), COALESCE(queue_config,'{}'), COALESCE(crs_direction,'both'),
+	COALESCE(scenario_key,''), COALESCE(managed_hash,'')`
 
 func (h *Handlers) ListSecurityPolicies(c *gin.Context) {
 	// 过滤条件按「主查询列名」与「绑定计数查询的限定列名」成对给出：绑定计数
@@ -1099,6 +1100,7 @@ func (h *Handlers) ListSecurityPolicies(c *gin.Context) {
 			IPACLListRefs:                      p.IPACLListRefs,
 			IPWhitelistRefs:                    p.IPWhitelistRefs,
 			PolicyType:                         models.NormalizePolicyType(p.PolicyType),
+			ScenarioKey:                        p.ScenarioKey,
 			ResponseHeadersXContentTypeOptions: p.ResponseHeadersXContentTypeOptions, ResponseHeadersReferrerPolicy: p.ResponseHeadersReferrerPolicy,
 			ResponseHeadersXFrameOptions: p.ResponseHeadersXFrameOptions, ResponseHeadersHSTSEnabled: p.ResponseHeadersHSTSEnabled,
 			ResponseHeadersHSTSMaxAge: p.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: p.ResponseHeadersHSTSIncludeSubdomains,
@@ -1187,6 +1189,78 @@ type policyQueryRower interface {
 // 判定（rejectMixedPolicies）在写事务内执行。
 type policyRowQueryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// scenarioCustomizeAllowed 读取场景意图中该场景键的「允许自定义」（缺省 false）。
+// 意图读取失败按锁定处理（fail-closed）：治理门宁拒勿放，库级故障会随即在
+// 调用方的读写路径上以同因暴露。
+func scenarioCustomizeAllowed(scenarioKey string) bool {
+	if scenarioKey == "" {
+		return false
+	}
+	intent, err := services.LoadSecurityScenarioIntent()
+	if err != nil {
+		return false
+	}
+	return intent.CustomizeAllowed[scenarioKey]
+}
+
+// rejectManagedScenarioPolicy 托管策略治理门（计划第 4 节表格）：scenario_key
+// 非空的策略受场景防护治理。allowWhenCustomizable=true 的操作（改参数/启停）
+// 在该场景开启「允许自定义」后放行；false 的操作（删除/解绑/拆分）一律拒绝。
+// 拒绝时写出 400 键化信封（security.scenarioPolicyLocked，参数=场景键、策略 id）
+// 并返回 true，调用方直接 return。
+func rejectManagedScenarioPolicy(c *gin.Context, scenarioKey, policyID string, allowWhenCustomizable bool) bool {
+	if scenarioKey == "" {
+		return false
+	}
+	if allowWhenCustomizable && scenarioCustomizeAllowed(scenarioKey) {
+		return false
+	}
+	c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.scenarioPolicyLocked", scenarioKey, policyID))
+	return true
+}
+
+// scenarioUnbindTargetTx 解绑门判定单源：查询 ruleCaddyIDs 现有绑定中「场景托管
+// 且不在提交保留集内」的首个策略（返回场景键与策略 id）。keepIDs 为空表示提交
+// 集为空（全部托管绑定都视为被移除）。供原子替换（单规则）与批量绑定 replace
+// 模式共用；merge 模式合并后是现有绑定的超集，不存在解绑，不进入本判定。
+// JOIN lb_rules 把悬挂绑定（规则已删）排除在拒绝面外——批量端点对不存在规则
+// 走 skipped，不因悬挂行拒绝整批。
+func scenarioUnbindTargetTx(ctx context.Context, tx *sql.Tx, ruleCaddyIDs []string, keepIDs []int) (string, int64, bool, error) {
+	if len(ruleCaddyIDs) == 0 {
+		return "", 0, false, nil
+	}
+	placeholders := make([]string, len(ruleCaddyIDs))
+	args := make([]any, len(ruleCaddyIDs))
+	for i, id := range ruleCaddyIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	query := `SELECT COALESCE(p.scenario_key,''), b.policy_id
+		FROM security_policy_bindings b
+		JOIN security_policies p ON p.id=b.policy_id
+		JOIN lb_rules r ON r.caddy_id=b.rule_caddy_id
+		WHERE b.rule_caddy_id IN (` + strings.Join(placeholders, ",") + `)
+		AND COALESCE(p.scenario_key,'')<>''`
+	if len(keepIDs) > 0 {
+		keepPlaceholders := make([]string, len(keepIDs))
+		for i, id := range keepIDs {
+			keepPlaceholders[i] = "?"
+			args = append(args, id)
+		}
+		query += ` AND b.policy_id NOT IN (` + strings.Join(keepPlaceholders, ",") + `)`
+	}
+	query += ` ORDER BY b.policy_id LIMIT 1`
+	var scenarioKey string
+	var policyID int64
+	if err := tx.QueryRowContext(ctx, query, args...).Scan(&scenarioKey, &policyID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", 0, false, nil
+		}
+		return "", 0, false, err
+	}
+	return scenarioKey, policyID, true, nil
 }
 
 // rejectMixedPolicies 判定给定策略 id 集合是否含 mixed（兼容旧版形态）。混合
@@ -1326,163 +1400,9 @@ func validatePolicyReferenceExistence(q policyQueryRower, blockPageID int, custo
 	return "", nil
 }
 
-func countApplyStatus(items []db.DefaultApplyItem, status string) int {
-	n := 0
-	for _, it := range items {
-		if it.Status == status {
-			n++
-		}
-	}
-	return n
-}
-
-// countApplyRebuilt 汇总「重建」项：rebuilt（脏引用删除重建）与 updated
-// （默认定义更新后的跟进重建）都是删除重建，审计汇总与 defaultApplyNotifyEvents
-// 的通知计数同口径——漏计 updated 会让审计显示「重建 0 项」而策略实际已被
-// 删除重建，误导排障与合规核对。
-func countApplyRebuilt(items []db.DefaultApplyItem) int {
-	return countApplyStatus(items, "rebuilt") + countApplyStatus(items, "updated")
-}
-
 // notifyPublish 是安全域写收尾事件发布的测试缝（生产=notify.Publish）。
 // 与 txCommitForTest 同格：测试替换后恢复，禁止生产路径绕过。
 var notifyPublish = notify.Publish
-
-// GetDefaultPolicyCatalog 默认策略目录（「默认策略」弹框预览数据，只读）。
-func (h *Handlers) GetDefaultPolicyCatalog(c *gin.Context) {
-	cat, err := db.GetDefaultSecurityCatalog()
-	if err != nil {
-		// 存在性探测/refs 校验的库故障不得被呈现成「未创建」——上抛 500。
-		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "security.defaultPolicyCatalogReadFailed", err).WithData(nil))
-		return
-	}
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: cat})
-}
-
-// defaultApplyNotifyEvents 按 apply 结果构造通知事件（事件与文案单源，
-// 供 handler 发布与测试断言）：策略侧发 EvtPolicyChanged（动作=创建/重置 +
-// 汇总计数），列表侧发 EvtIPListChanged（动作=创建了默认名单 + 名单名）。
-// 全 exists/disabled（零实际变更）不发事件。
-func defaultApplyNotifyEvents(username string, items []db.DefaultApplyItem, reset bool) []notify.Event {
-	var createdPolicies, rebuiltPolicies int
-	var createdListNames []string
-	for _, it := range items {
-		switch it.Kind {
-		case "policy":
-			switch it.Status {
-			case "created":
-				createdPolicies++
-			case "rebuilt", "updated":
-				// updated=默认定义更新后的重建（refs 变更同样是策略变更，必须通知/重渲染）
-				rebuiltPolicies++
-			}
-		case "list":
-			if it.Status == "created" {
-				createdListNames = append(createdListNames, it.Name)
-			}
-		}
-	}
-	events := make([]notify.Event, 0, 2)
-	if createdPolicies+rebuiltPolicies > 0 {
-		action := "创建了默认策略"
-		if reset {
-			action = "重置了默认策略"
-		}
-		events = append(events, notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{
-			"1": username,
-			"2": action,
-			"3": fmt.Sprintf("新建 %d 项 / 重建 %d 项", createdPolicies, rebuiltPolicies),
-		}})
-	}
-	if len(createdListNames) > 0 {
-		events = append(events, notify.Event{Type: notify.EvtIPListChanged, Fields: map[string]string{
-			"1": username,
-			"2": "创建了默认名单",
-			"3": strings.Join(createdListNames, "、"),
-		}})
-	}
-	return events
-}
-
-// ApplyDefaultPolicies 逐项创建/复用/重建默认地址列表与策略（约定
-// 2026-11-20 第五轮：启动不再自动播种，面板按钮驱动；脏引用删除重建；
-// reset=全部默认策略删除重建）。
-//
-// 写路径纪律：
-//   - 导入窗口内 409 fast-fail（全量替代表会被导入覆盖/阻塞）；
-//   - 请求体走统一大小门，空 body 兼容、畸形 JSON 400（不得静默丢弃 reset）；
-//   - 全程持 caddyOpMu（与 finishTxApply 同序：库写与 Caddy 应用串行，
-//     apply 内部另有单事务——并发双击不产生重复默认行）；
-//   - 成功后按结果发布 EvtPolicyChanged/EvtIPListChanged。
-func (h *Handlers) ApplyDefaultPolicies(c *gin.Context) {
-	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyWrite") {
-		return
-	}
-	if !guardConfiguredJSONBody(c) {
-		return
-	}
-	var req struct {
-		Reset bool `json:"reset"`
-	}
-	// 空 body 兼容（存量调用方/测试不发 body）：EOF 不是畸形；其余解析错误
-	// 400（此前 _ = ShouldBindJSON 把畸形 body 的 reset 静默丢弃，用户点
-	// 「重置」却跑了普通 apply）。
-	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.invalidRequestParams"))
-		return
-	}
-	auditVerb := "默认策略批量创建"
-	if req.Reset {
-		auditVerb = "默认策略重置"
-	}
-	// 与 finishTxApply 同序：先锁（导入持有本锁、写路径全程串行），再库写+
-	// Caddy 应用；禁止调用 applyCaddyConfigE（其内部重取同锁会自死锁）。
-	h.caddyOpMu.Lock()
-	defer h.caddyOpMu.Unlock()
-	var items []db.DefaultApplyItem
-	var err error
-	actorID := contextUserID(c)
-	if req.Reset {
-		items, err = db.ApplyDefaultSecurityPoliciesReset(actorID)
-	} else {
-		items, err = db.ApplyDefaultSecurityPolicies(actorID)
-	}
-	if err != nil {
-		// 单事务整体回滚：失败时没有可展示的部分进度。（操作标签字面量直写——
-		// audit_vocabulary 守卫禁动态表达式。）
-		if req.Reset {
-			recordAudit(c, "重置失败", "安全策略", services.FormatAuditDetail(services.AuditRawPart(auditVerb+"：失败") /* audit-detail manual */, services.AuditResultPart("tx_rolled_back")))
-		} else {
-			recordAudit(c, "创建失败", "安全策略", services.FormatAuditDetail(services.AuditRawPart(auditVerb+"：失败") /* audit-detail manual */, services.AuditResultPart("tx_rolled_back")))
-		}
-		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "security.defaultPolicyCreateFailed", err).WithData(items))
-		return
-	}
-	if req.Reset {
-		recordAudit(c, "重置", "安全策略", services.AuditRawDetail(fmt.Sprintf("%s：新建 %d 项 / 复用 %d 项 / 重建 %d 项",
-			auditVerb, countApplyStatus(items, "created"), countApplyStatus(items, "exists"), countApplyRebuilt(items))) /* audit-detail raw */)
-	} else {
-		recordAudit(c, "创建", "安全策略", services.AuditRawDetail(fmt.Sprintf("%s：新建 %d 项 / 复用 %d 项 / 重建 %d 项",
-			auditVerb, countApplyStatus(items, "created"), countApplyStatus(items, "exists"), countApplyRebuilt(items))) /* audit-detail raw */)
-	}
-	// 新建/重建的策略可能已被立即绑定（含既有绑定指向同名新行）——必须重渲染
-	// 配置，否则 Caddy 侧无安全链（创建成功≠生效）。
-	applyErr := h.caddyService.GenerateAndApplyConfigForceInLock() // 已持 caddyOpMu——InLock 变体防重入死锁
-	h.recordCaddyApplyResult(applyErr)
-	if applyErr != nil {
-		// DB 已提交（默认策略行已落库）、运行配置未生效——与 finishTxApply
-		// 退化提交分支同口径：事件随「已保存」事实发布（此前只发成功分支）。
-		for _, evt := range defaultApplyNotifyEvents(c.GetString("username"), items, req.Reset) {
-			notifyPublish(evt)
-		}
-		c.JSON(http.StatusOK, apimsg.Envelope(0, "security.savedButCaddyReloadFailed", services.RedactCaddyAdminEndpoint(applyErr.Error())).WithData(items))
-		return
-	}
-	for _, evt := range defaultApplyNotifyEvents(c.GetString("username"), items, req.Reset) {
-		notifyPublish(evt)
-	}
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: items})
-}
 
 func responseHeaderPolicyValuesFromCreate(req *models.CreateSecurityPolicyRequest) models.ResponseHeaderPolicyValues {
 	return models.ResponseHeaderPolicyValues{
@@ -1587,6 +1507,96 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 	}
 	h.caddyOpMu.Lock()
 	defer h.caddyOpMu.Unlock()
+	h.createSecurityPolicyInLock(c, req, false)
+}
+
+// DuplicateSecurityPolicy（计划第 4 节）：POST /security/policies/:id/duplicate
+// 把任意策略（托管或自建）复制为自建策略：新行身份两列（scenario_key/
+// managed_hash）为空、不带任何绑定（创建路径本就不写绑定）；名称沿用仓库复制
+// 惯例「原名（副本）」（超长截断基名，与规则复制同一形态）。写侧校验/管理员
+// 权限/审计/从节点只读守卫与创建共用同一实现（createSecurityPolicyInLock），
+// 响应返回新策略详情（形态同 GET /security/policies/:id）。
+func (h *Handlers) DuplicateSecurityPolicy(c *gin.Context) {
+	if rejectWriteDuringImport(c, "backup.importInProgressSecurityPolicyWrite") {
+		return
+	}
+	if _, ok := parsePositiveNumericID(c.Param("id")); !ok {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.invalidPolicyId"))
+		return
+	}
+	h.caddyOpMu.Lock()
+	defer h.caddyOpMu.Unlock()
+	id := c.Param("id")
+	// 源行读取进 BEGIN IMMEDIATE（导入窗口不持 caddyOpMu，消除读-复制间漂移）；
+	// 只读事务读完即回滚，写侧由 createSecurityPolicyInLock 重新开事务。
+	tx, err := beginCaddyWriteTx(c)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.dbTransactionBeginFailed"))
+		return
+	}
+	var source models.SecurityPolicy
+	if err := scanSecurityPolicyRow(tx.QueryRowContext(caddyWriteCtx(c), `SELECT `+securityPolicySelectColumns+` FROM security_policies WHERE id=?`, id), &source); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, apimsg.Envelope(404, "security.policyNotFound"))
+		} else {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		}
+		return
+	}
+	_ = tx.Rollback()
+	h.createSecurityPolicyInLock(c, securityPolicyDuplicateRequest(&source), true)
+}
+
+// policyDuplicateName 生成副本名「原名（副本）」；源名超长时截断基名保证总长
+// 不突破策略名上限（截基名不截后缀，否则后缀被截掉副本名不可辨识）——与规则
+// 复制（ruleDuplicateName）同一惯例。
+func policyDuplicateName(sourceName string) string {
+	const suffix = "（副本）"
+	base := []rune(sourceName)
+	if limit := securityNameMaxRunes - utf8.RuneCountInString(suffix); len(base) > limit {
+		base = base[:limit]
+	}
+	return string(base) + suffix
+}
+
+// securityPolicyDuplicateRequest 把存量策略行投影为创建请求（复制为自建）：
+// 业务字段逐一随源；身份两列（scenario_key/managed_hash）与绑定不在创建请求
+// 结构内，天然为空/不带。policy_type 经 NormalizePolicyType 归一旧编号（stage4
+// →stage3），”（待推断存量态）原样传空走内容推断。显式 mixed 由创建侧的
+// 「存量混合策略不可新建」既有口径拒绝（迁移入口=拆分）。
+func securityPolicyDuplicateRequest(p *models.SecurityPolicy) models.CreateSecurityPolicyRequest {
+	return models.CreateSecurityPolicyRequest{
+		Name: policyDuplicateName(p.Name), Description: p.Description, Mode: p.Mode,
+		AnomalyThreshold: p.AnomalyThreshold, IPACLMode: p.IPACLMode,
+		IPACLList: p.IPACLList, IPACLEnabled: p.IPACLEnabled,
+		IPWhitelist: string(p.IPWhitelist), IPWhitelistEnabled: &p.IPWhitelistEnabled,
+		IPBlacklist:   string(p.IPBlacklist),
+		CRSRuleGroups: string(p.CRSRuleGroups), CRSExcludedRules: string(p.CRSExcludedRules), CustomRules: string(p.CustomRules),
+		BlockPageID: p.BlockPageID, BlockStatusCode: p.BlockStatusCode, BlockResponseMode: p.BlockResponseMode,
+		Enabled:        &p.Enabled,
+		GeoIPCountries: string(p.GeoIPCountries), GeoIPMode: p.GeoIPMode,
+		GeoIPCrawlerExempt: p.GeoIPCrawlerExempt, GeoIPCrawlerEngines: string(p.GeoIPCrawlerEngines),
+		WAFCheckResponse: p.WAFCheckResponse, LogRequestBody: p.LogRequestBody,
+		PolicyType: models.NormalizePolicyType(p.PolicyType), TrustDetection: p.TrustDetection,
+		HumanVerifyMode: p.HumanVerifyMode, HumanVerifyType: p.HumanVerifyType, HumanVerifyTTL: p.HumanVerifyTTL, HumanExemptPaths: string(p.HumanExemptPaths),
+		CCDetectEnabled: p.CCDetectEnabled, CCRPSLimit: p.CCRPSLimit, CCRPSWindow: p.CCRPSWindow,
+		CC4xxRatio: &p.CC4xxRatio, CCMinRequests: p.CCMinRequests, CC4xxCount: p.CC4xxCount,
+		CCSessionAnomaly: p.CCSessionAnomaly, CCSessionUAThreshold: p.CCSessionUAThreshold,
+		CCTriggerAction: p.CCTriggerAction, CCQueueWaitSec: p.CCQueueWaitSec,
+		CCPathRules: string(p.CCPathRules), QueueConfig: string(p.QueueConfig), CRSDirection: p.CRSDirection,
+		IPACLListRefs: p.IPACLListRefs, IPWhitelistRefs: p.IPWhitelistRefs,
+		ResponseHeadersXContentTypeOptions: p.ResponseHeadersXContentTypeOptions, ResponseHeadersReferrerPolicy: p.ResponseHeadersReferrerPolicy,
+		ResponseHeadersXFrameOptions: p.ResponseHeadersXFrameOptions, ResponseHeadersHSTSEnabled: p.ResponseHeadersHSTSEnabled,
+		ResponseHeadersHSTSMaxAge: p.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: p.ResponseHeadersHSTSIncludeSubdomains,
+		ResponseHeadersCSPMode: p.ResponseHeadersCSPMode, ResponseHeadersCSPValue: p.ResponseHeadersCSPValue,
+		ResponseHeadersCSPTemplate: p.ResponseHeadersCSPTemplate, ResponseHeadersCSPConfig: p.ResponseHeadersCSPConfig,
+	}
+}
+
+// createSecurityPolicyInLock 创建写路径的共享实现（持 caddyOpMu 调用）：创建
+// 端点与复制为自建（DuplicateSecurityPolicy）共用同一校验、事务、审计与渲染
+// 推进。withDetail=true 时响应 Data 携带新行详情（形态同 GET 详情）。
+func (h *Handlers) createSecurityPolicyInLock(c *gin.Context, req models.CreateSecurityPolicyRequest, withDetail bool) {
 	if strings.TrimSpace(req.Name) == "" {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.policyNameRequired"))
 		return
@@ -1815,13 +1825,23 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		return
 	}
 	id, _ := result.LastInsertId()
+	// 复制端点的响应契约是新策略详情（计划第 4 节）：同事务回读刚插入的行。
+	// 主键回读失败在创建路径不可能发生（Exec 成功后同事务按主键取行），失败
+	// 时回落 {"id"}（行已创建，渲染/提交照常推进）。
+	data := gin.H{"id": id}
+	if withDetail {
+		var row models.SecurityPolicy
+		if scanErr := scanSecurityPolicyRow(tx.QueryRowContext(caddyWriteCtx(c), `SELECT `+securityPolicySelectColumns+` FROM security_policies WHERE id=?`, id), &row); scanErr == nil {
+			data = gin.H{"policy": newSecurityPolicyDetail(&row), "bindings": []string{}}
+		}
+	}
 	h.finishTxApply(c, tx, txApplyFinish{
 		Resource: "安全策略", AuditAction: "创建",
 		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "创建了", "3": req.Name}},
 		AuditDetail: fmt.Sprintf("名称：%s（#%d）", req.Name, id),
 		SuccessMsg:  apimsg.T("security.policyCreated"),
 		MessageKey:  "security.policyCreated",
-		Data:        gin.H{"id": id},
+		Data:        data,
 	})
 }
 
@@ -2433,6 +2453,12 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 		} else {
 			c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.policyCurrentValuesLoadFailed"))
 		}
+		return
+	}
+	// 托管策略治理门：改参数与启用/停用同走本端点（enabled 是请求字段），未开
+	// 「允许自定义」即拒绝；开启后放行。置于全部业务校验之前——锁定策略的任何
+	// 提交都以治理门口径拒绝，不泄漏字段级校验差异。
+	if rejectManagedScenarioPolicy(c, stored.ScenarioKey, id, true) {
 		return
 	}
 	if req.PolicyType == nil && stored.PolicyType == models.PolicyTypeResponseHeaders {
@@ -3275,8 +3301,14 @@ func (h *Handlers) DeleteSecurityPolicy(c *gin.Context) {
 	// 再查恒空，通知/审计只能回落「#id」。若改回 db.DB 读则依赖连接池快照
 	// 隔离的偶然性（共享缓存/单连接形态直接失效）。
 	var policyDisplayName string
-	if err := tx.QueryRow(`SELECT COALESCE(name,'') FROM security_policies WHERE id=?`, id).Scan(&policyDisplayName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var policyScenarioKey string
+	if err := tx.QueryRow(`SELECT COALESCE(name,''), COALESCE(scenario_key,'') FROM security_policies WHERE id=?`, id).Scan(&policyDisplayName, &policyScenarioKey); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
+	// 托管策略删除一律拒绝（与「允许自定义」无关）：场景的停用/解绑走场景应用
+	// 链路，托管行不提供删除出口。
+	if rejectManagedScenarioPolicy(c, policyScenarioKey, id, false) {
 		return
 	}
 	result, err := tx.Exec("DELETE FROM security_policies WHERE id=?", id)
@@ -3509,6 +3541,15 @@ func (h *Handlers) SetRuleSecurityPolicies(c *gin.Context) {
 	target, targetErr := loadRuleBindingTarget(caddyWriteCtx(c), tx, ruleCaddyID)
 	if targetErr != nil {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.policyBindingsReadWriteFailed"))
+		return
+	}
+	// 托管策略解绑门（原子替换）：现有托管绑定不在提交集内即拒绝；托管项保留
+	// 在提交集内的替换不是解绑，放行。
+	if scenarioKey, managedID, hit, gateErr := scenarioUnbindTargetTx(caddyWriteCtx(c), tx, []string{ruleCaddyID}, policyIDs); gateErr != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", gateErr))
+		return
+	} else if hit {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.scenarioPolicyLocked", scenarioKey, managedID))
 		return
 	}
 	conflict, hstsTLSConflict, gateErr := responseHeaderRuleReplacementGate(caddyWriteCtx(c), tx, ruleCaddyID, target, policyIDs)
@@ -4104,15 +4145,20 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback()
-	// 策略存在性 + 类型（mixed 判定与 stage2 唯一门消费）。
+	// 策略存在性 + 类型（mixed 判定与 stage2 唯一门消费）+ 托管身份（解绑门消费）。
 	var policyExists int
 	var policyType string
-	if err := tx.QueryRowContext(caddyWriteCtx(c), "SELECT COUNT(*), COALESCE(MAX(policy_type),'') FROM security_policies WHERE id=?", policyID).Scan(&policyExists, &policyType); err != nil {
+	var policyScenarioKey string
+	if err := tx.QueryRowContext(caddyWriteCtx(c), "SELECT COUNT(*), COALESCE(MAX(policy_type),''), COALESCE(MAX(scenario_key),'') FROM security_policies WHERE id=?", policyID).Scan(&policyExists, &policyType, &policyScenarioKey); err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 		return
 	}
 	if policyExists == 0 {
 		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "security.policyNotFound"))
+		return
+	}
+	// 托管策略解绑门（bind/orders 不移除绑定，不触发）：unbind 列表非空即拒绝。
+	if len(unbindIDs) > 0 && rejectManagedScenarioPolicy(c, policyScenarioKey, strconv.Itoa(policyID), false) {
 		return
 	}
 	if policyType == models.PolicyTypeResponseHeaders {
@@ -4506,6 +4552,17 @@ func (h *Handlers) BatchBindSecurityPolicies(c *gin.Context) {
 	} else if msg != nil {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: *msg})
 		return
+	}
+	// 托管策略解绑门（replace=全量替换会移除未提交的托管绑定，任一目标规则命中
+	// 即整批拒绝；merge 合并后是现有绑定的超集，不存在解绑，不进入判定）。
+	if req.Mode == "replace" {
+		if scenarioKey, managedID, hit, gateErr := scenarioUnbindTargetTx(caddyWriteCtx(c), tx, req.RuleIDs, uniqueIDs); gateErr != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", gateErr))
+			return
+		} else if hit {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.scenarioPolicyLocked", scenarioKey, managedID))
+			return
+		}
 	}
 	// CC 防护策略唯一绑定：提交集含 ≥2 条 stage2 即 400（存量多条绑定不受影响，
 	// 收敛后提交即可）。
@@ -4945,6 +5002,12 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 		return
 	}
+	// 托管策略治理门：拆分会删除原行并把全部绑定重映射到子策略（等价删除+解绑），
+	// 与删除同门一律拒绝，先于 mixed 前置检查——托管行的拆分请求统一以治理门
+	// 口径拒绝。
+	if rejectManagedScenarioPolicy(c, p.ScenarioKey, id, false) {
+		return
+	}
 	if p.PolicyType != models.PolicyTypeMixed {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.splitOnlyForHybridPolicy"))
 		return
@@ -5361,6 +5424,15 @@ func (h *Handlers) UnbindRuleFromPolicy(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback()
+	// 托管策略解绑一律拒绝（幂等形态同样拒绝：绑定调整只能走场景应用链路）。
+	var policyScenarioKey string
+	if err := tx.QueryRowContext(caddyWriteCtx(c), `SELECT COALESCE(scenario_key,'') FROM security_policies WHERE id=?`, policyID).Scan(&policyScenarioKey); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
+	if rejectManagedScenarioPolicy(c, policyScenarioKey, policyID, false) {
+		return
+	}
 	res, err := tx.ExecContext(caddyWriteCtx(c), "DELETE FROM security_policy_bindings WHERE rule_caddy_id=? AND policy_id=?", ruleCaddyID, policyID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
@@ -7374,7 +7446,8 @@ func scanSecurityPolicyInto(scan func(dest ...any) error, p *models.SecurityPoli
 		&p.ResponseHeadersXContentTypeOptions, &p.ResponseHeadersReferrerPolicy, &p.ResponseHeadersXFrameOptions,
 		&p.ResponseHeadersHSTSEnabled, &p.ResponseHeadersHSTSMaxAge, &p.ResponseHeadersHSTSIncludeSubdomains,
 		&p.ResponseHeadersCSPMode, &p.ResponseHeadersCSPValue, &p.ResponseHeadersCSPTemplate, &p.ResponseHeadersCSPConfig,
-		&ccPathRules, &queueConfig, &p.CRSDirection); err != nil {
+		&ccPathRules, &queueConfig, &p.CRSDirection,
+		&p.ScenarioKey, &p.ManagedHash); err != nil {
 		return err
 	}
 	p.CCPathRules = json.RawMessage(ccPathRules)
@@ -7476,6 +7549,9 @@ type securityPolicyDetail struct {
 	ResponseHeadersCSPValue              string          `json:"response_headers_csp_value"`
 	ResponseHeadersCSPTemplate           string          `json:"response_headers_csp_template"`
 	ResponseHeadersCSPConfig             string          `json:"response_headers_csp_config"`
+	// 场景托管身份（只由场景应用链写入，不进 Create/Update 请求结构）。
+	ScenarioKey string `json:"scenario_key"`
+	ManagedHash string `json:"managed_hash"`
 }
 
 func newSecurityPolicyDetail(p *models.SecurityPolicy) securityPolicyDetail {
@@ -7526,6 +7602,7 @@ func newSecurityPolicyDetail(p *models.SecurityPolicy) securityPolicyDetail {
 		ResponseHeadersHSTSMaxAge: p.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: p.ResponseHeadersHSTSIncludeSubdomains,
 		ResponseHeadersCSPMode: p.ResponseHeadersCSPMode, ResponseHeadersCSPValue: p.ResponseHeadersCSPValue,
 		ResponseHeadersCSPTemplate: p.ResponseHeadersCSPTemplate, ResponseHeadersCSPConfig: p.ResponseHeadersCSPConfig,
+		ScenarioKey: p.ScenarioKey, ManagedHash: p.ManagedHash,
 	}
 }
 

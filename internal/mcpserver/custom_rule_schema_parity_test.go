@@ -112,10 +112,14 @@ func TestCustomRuleSchema_matchesBackendConditionContract(t *testing.T) {
 			}
 		}
 		// 直接填写不再是必填：来源 IP 条件可以只给名单引用
-		for _, field := range []string{"pattern", "header_name"} {
+		for _, field := range []string{"pattern", "header_name", "negate"} {
 			if _, ok := digSchema(items, "properties", field); !ok {
 				t.Errorf("%s：缺 %s", name, field)
 			}
+		}
+		// negate 取反开关：布尔、可选（缺省 false=存量规则行为不变）
+		if negate, ok := digSchema(items, "properties", "negate"); !ok || negate["type"] != "boolean" {
+			t.Errorf("%s：negate 应登记为 boolean（条件取反开关）: %v", name, items["properties"])
 		}
 		if required, _ := items["required"].([]any); slices.Contains(required, "pattern") {
 			t.Errorf("%s：pattern 仍在 required 里——只给 ip_list_ids 的来源 IP 条件会被 schema 挡住", name)

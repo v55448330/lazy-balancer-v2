@@ -4,8 +4,8 @@ package db
 // 实际播种源双向一致（2026-11-25 多语言约定——预置内容是产品内容，不是用户数据，
 // 界面按 name_key 渲染；漏登记=英文界面直出中文，死条目=清单漂移成空壳）。
 //
-//   - 地址列表：defaultIPListSeeds（apply 创建，system=0 行，按名认行）
-//   - 阶段策略：defaultPolicySeeds（apply 创建，is_default_policy=1 行，按名认行）
+//   - 地址列表：defaultIPListSeeds（预置地址列表身份，system=0 行，按名认行）
+//   - 阶段策略：defaultPolicySeeds（默认策略身份，is_default_policy=1 行，按名认行）
 //   - 系统名单：ThreatSystemLists() + AutobanPresetListName（system=1 行，策略 refs 的 sys: 键）
 //   - 威胁源展示名：threatSourceSeeds（security_threat_sources.display_name，规则库更新弹框）
 
