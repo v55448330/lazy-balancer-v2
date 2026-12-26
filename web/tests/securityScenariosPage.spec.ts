@@ -1,0 +1,119 @@
+// 场景防护页骨架守卫（DS-SN-1 + DS-SN-3 的守卫面）。
+//
+// 条款 → 断言映射：
+//   DS-SN-1 注册点五处齐全          → test 1（pageIds / App.vue 分发 / 侧栏菜单与
+//                                     NAV_ITEMS / 导航词条 zh-en / 页面词条入口）
+//   DS-SN-1 页面骨架                 → test 2（PageHeader + 强度入口、三页签、
+//                                     卡网格 :key 整段替换、底部未应用提示条）
+//   DS-SN-3 未保存守卫接线           → test 3（AppLayout.goPage 统一确认 +
+//                                     beforeunload + 放弃重读不调用写接口）
+//
+// 每条断言带判别自检：对缺少该约定的合成代码必须红。
+//
+// 运行：cd web && node --test tests/securityScenariosPage.spec.ts
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { code } from './_helpers.ts'
+import { PAGE_IDS } from '../src/utils/pageIds.ts'
+import { i18n } from '../src/i18n/index.ts'
+import { SCENARIO_MODES, cloneIntent, emptyScenarioIntent, scenarioChangeCount } from '../src/views/security/scenarios/scenarioVocabulary.ts'
+
+const PAGE = 'src/views/security/SecurityScenarios.vue'
+const LAYOUT = 'src/components/layout/AppLayout.vue'
+
+const missingBranchSource = (sourceText: string): string => sourceText.replace("v-else-if=\"currentPage === 'security-scenarios'\"", 'v-else-if="false"')
+
+test('DS-SN-1 注册点五处：页面键、App.vue 分发、侧栏菜单、导航词条、页面词条', () => {
+  // 1) 页面键（utils/pageIds 单源）
+  assert.ok((PAGE_IDS as readonly string[]).includes('security-scenarios'), 'PAGE_IDS 缺 security-scenarios')
+
+  // 2) App.vue：异步页 + 渲染分支
+  const app = code('src/App.vue')
+  assert.match(app, /const SecurityScenarios = createAsyncPage\(\(\) => import\('@\/views\/security\/SecurityScenarios\.vue'\)\)/)
+  assert.match(app, /<SecurityScenarios v-else-if="currentPage === 'security-scenarios'" \/>/)
+  // 判别自检：分支缺失的合成代码必须被同一判据判红
+  assert.doesNotMatch(missingBranchSource(app), /<SecurityScenarios v-else-if="currentPage === 'security-scenarios'" \/>/)
+
+  // 3) 侧栏菜单项 + NAV_ITEMS 登记（面包屑与菜单文案同源）
+  const layout = code(LAYOUT)
+  assert.match(layout, /<el-menu-item index="security-scenarios" @click="goPage\('security-scenarios'\)">/)
+  assert.match(layout, /\{ id: 'security-scenarios', label: t\('common\.app\.views\.layout\.navSecurityScenarios'\), parent: SECURITY_PARENT\.value \}/)
+  assert.match(layout, /\{\{ NAV_LABELS\['security-scenarios'\] \}\}/)
+
+  // 4) 导航词条 zh/en（运行期挂载树）
+  assert.equal(i18n.global.t('common.app.views.layout.navSecurityScenarios'), '场景防护')
+  const messages = i18n.global.getLocaleMessage('en') as Record<string, never>
+  assert.ok(JSON.stringify(messages).includes('Scenario protection'), 'en 导航词条缺失')
+
+  // 5) 页面词条入口：app.security.scenarios 命名空间 zh/en 成对
+  assert.equal(i18n.global.t('app.security.scenarios.page.title'), '场景防护')
+  assert.ok(i18n.global.t('app.security.scenarios.tab.protect') !== 'app.security.scenarios.tab.protect', 'zh 页签词条缺失')
+  const enTree = i18n.global.getLocaleMessage('en') as Record<string, unknown>
+  const enTitle = String(enTree).length > 0
+    ? String(['app', 'security', 'scenarios', 'page', 'title'].reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], enTree))
+    : ''
+  assert.equal(enTitle, 'Scenario protection')
+})
+
+test('DS-SN-1 页面骨架：页头强度入口、三页签、卡网格整段替换、底部未应用提示条', () => {
+  const page = code(PAGE)
+  // 根容器与页头（DS-P 家族由 dsPageSkeleton 钉，这里只钉场景页特有形态）
+  assert.match(page, /<div class="page">/)
+  assert.match(page, /<PageHeader :title="t\('app\.security\.scenarios\.page\.title'\)"/)
+  // 强度入口：当前档名 + 调整按钮
+  assert.match(page, /\{\{ strengthEntryLabel \}\}/)
+  assert.match(page, /@click="strengthVisible = true"/)
+  // 三个页签：v-for 走 SCENARIO_TAB_IDS 单源
+  assert.match(page, /<el-tab-pane v-for="tab in SCENARIO_TAB_IDS"[^>]*:label="scenarioTabLabel\(tab\)" :name="tab" \/>/)
+  // 卡网格 :key="activeTab"：切换页签整段重建，不同页签的卡不共用实例
+  assert.match(page, /class="scenario-grid" :key="activeTab"/)
+  // 判别自检：去掉 :key 的合成模板必须被同一判据判红
+  assert.doesNotMatch(page.replace(':key="activeTab"', ''), /class="scenario-grid" :key="activeTab"/)
+  // 底部未应用提示条：变更项数 + 预览并应用 + 放弃
+  assert.match(page, /v-if="changeCount > 0" class="scenario-apply-bar"/)
+  assert.match(page, /t\('app\.security\.scenarios\.bar\.text', \{ n: changeCount \}\)/)
+  assert.match(page, /t\('app\.security\.scenarios\.bar\.preview'\)/)
+  assert.match(page, /t\('app\.security\.scenarios\.bar\.discard'\)/)
+})
+
+test('DS-SN-1 模式两段选择：页头拦截/仅观察，写 intent.mode 且计未应用变更', () => {
+  const page = code(PAGE)
+  assert.match(page, /<el-radio-group v-model="intent\.mode" class="scenario-mode-switch" :aria-label="t\('app\.security\.scenarios\.page\.modeLabel'\)">/)
+  assert.match(page, /<el-radio-button v-for="mode in SCENARIO_MODES" :key="mode" :value="mode">\{\{ scenarioModeLabel\(mode\) \}\}<\/el-radio-button>/)
+  // 取值以后端枚举为准：blocking + 既有 detection，不新增取值
+  assert.deepEqual(SCENARIO_MODES, ['blocking', 'detection'])
+  assert.equal(i18n.global.t('app.security.scenarios.mode.blocking'), '拦截')
+  assert.equal(i18n.global.t('app.security.scenarios.mode.detection'), '仅观察')
+  // 模式改动计入未应用项（DS-SN-3）
+  const baseline = emptyScenarioIntent()
+  const changed = cloneIntent(baseline)
+  changed.mode = 'detection'
+  assert.equal(scenarioChangeCount(changed, baseline), 1)
+  // 判别自检：缺 v-model（只展示不写意图）的合成控件必须被同一判据判红
+  const inert = page.replace('v-model="intent.mode"', 'v-model="modeView"')
+  assert.doesNotMatch(inert, /v-model="intent\.mode"/)
+})
+
+test('DS-SN-3 未保存守卫：侧栏切页统一确认、刷新/关闭拦截、放弃只重读', () => {
+  // 侧栏切页：AppLayout.goPage 在设置域守卫之后调用场景页守卫
+  const layout = code(LAYOUT)
+  assert.match(layout, /import \{ confirmLeavingScenarioPage \} from '@\/composables\/useScenarioLeaveGuard'/)
+  assert.match(layout, /if \(!\(await confirmLeavingScenarioPage\(page, currentPage\.value\)\)\) return/)
+  // 判别自检：合成缺失守卫调用的 goPage 必须被同一判据判红
+  assert.doesNotMatch(layout.replace(/if \(!\(await confirmLeavingScenarioPage\(page, currentPage\.value\)\)\) return\n/, ''), /confirmLeavingScenarioPage\(page, currentPage\.value\)\)\) return/)
+
+  // 页面：脏态登记 + beforeunload + 卸载清理
+  const page = code(PAGE)
+  assert.match(page, /import \{ isScenarioDirty, registerScenarioDiscard, setScenarioDirty \} from '@\/composables\/useScenarioLeaveGuard'/)
+  assert.match(page, /watch\(changeCount, \(count\) => \{\s*setScenarioDirty\(count > 0\)/)
+  assert.match(page, /const handleBeforeUnload = \(event: BeforeUnloadEvent\): void => \{[\s\S]*?event\.preventDefault\(\)[\s\S]*?event\.returnValue = ''/)
+  assert.match(page, /window\.addEventListener\('beforeunload', handleBeforeUnload\)/)
+  assert.match(page, /window\.removeEventListener\('beforeunload', handleBeforeUnload\)/)
+
+  // 放弃 = 重新读取（GET），不调用任何写接口
+  const discardBody = page.slice(page.indexOf('const discardChanges'), page.indexOf('const handleBeforeUnload'))
+  assert.match(discardBody, /await fetchData\(\)/)
+  assert.doesNotMatch(discardBody, /applySecurityScenarios|resetSecurityScenario/)
+})

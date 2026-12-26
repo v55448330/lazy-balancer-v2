@@ -231,11 +231,13 @@ test('设计守卫：规则选择器次行提示对齐与间距（设计规范 �
   assert.match(editor, /class="picker-rule-detail" :class="\{ 'is-empty': \(bindings\[rule\.caddy_id\] \|\| \[\]\)\.length === 0 \}"/, '绑定规则弹框空态必须落 is-empty')
 })
 
-test('设计守卫：策略状态列即开关 / 删除策略只报绑定数量 / 深链过值域（设计规范 §22、§24-1）', () => {
+test('设计守卫：策略状态列=锁定只读标签或启停开关 / 删除策略只报绑定数量 / 深链过值域（§22、§24-1、DS-SN-8）', () => {
   const policies = code('src/views/security/SecurityPolicies.vue')
   const statusColumn = /<el-table-column :label="t\('app\.security\.policies\.table\.status'\)"[\s\S]*?<\/el-table-column>/.exec(policies)?.[0] ?? ''
-  assert.match(statusColumn, /<el-switch\s+v-model="row\.enabled"/, '状态列直接放启停开关（约定：开关替代状态标签，不另设列）')
-  assert.doesNotMatch(statusColumn, /<StatusTag/, '状态列不再并列“启用/禁用”标签')
+  // DS-SN-8：未锁定行=启停开关；锁定（未开「允许自定义」）的托管行=只读状态标签，开关不渲染（不是禁用）。
+  assert.match(statusColumn, /<el-switch\s+v-model="row\.enabled"/, '未锁定行直接放启停开关')
+  assert.match(statusColumn, /<StatusTag v-if="policyLocked\(row as PolicySummary\)"/, '锁定行的只读状态标签必须以 policyLocked 为条件')
+  assert.doesNotMatch(statusColumn, /<el-switch[^>]*disabled="policyLocked|v-if="policyLocked[^>]*>\s*<el-switch/, '锁定行不得渲染开关（不是禁用）')
   assert.equal([...policies.matchAll(/<el-switch\s+v-model="row\.enabled"/g)].length, 1, '行内启停开关全页只此一个（操作列不得再有）')
   assert.doesNotMatch(policies, /policyListStatus|POLICY_LIST_STATUS_TAG|enabledUnbound/, '“启用 · 未关联规则”复合状态已按约定回退，不得重做（列表已有关联规则数量列）')
   assert.match(policies, /policyDeleteScope\(/, '删除策略的绑定解除数量必须经单源计算')

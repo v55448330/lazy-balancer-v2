@@ -44,6 +44,10 @@
             <el-icon><DataAnalysis /></el-icon>
             <template #title>{{ NAV_LABELS['security-overview'] }}</template>
           </el-menu-item>
+          <el-menu-item index="security-scenarios" @click="goPage('security-scenarios')">
+            <el-icon><Grid /></el-icon>
+            <template #title>{{ NAV_LABELS['security-scenarios'] }}</template>
+          </el-menu-item>
           <el-menu-item index="security-policies" @click="goPage('security-policies')">
             <el-icon><Lock /></el-icon>
             <template #title>{{ NAV_LABELS['security-policies'] }}</template>
@@ -225,7 +229,7 @@ import { useAuthStore } from '@/stores/auth'
 import { accountInitial, accountTriggerLabel, sidebarCollapsed, sidebarOverlay, sidebarWidth, toggleSidebarState } from '@/utils/sidebarLayout'
 import type { PageId } from '@/utils/pageIds'
 import { request } from '@/utils/api'
-import {Timer,  DataAnalysis, List, Setting, Cpu, User, Connection, Lock, Key, Document, Warning, Notebook, Bell } from '@element-plus/icons-vue'
+import {Timer,  DataAnalysis, List, Setting, Cpu, User, Connection, Lock, Key, Document, Warning, Notebook, Bell, Grid } from '@element-plus/icons-vue'
 import ProfileDialog from '@/components/ProfileDialog.vue'
 import AppLogo from '@/components/AppLogo.vue'
 import { appName, footerHtml } from '@/utils/branding'
@@ -233,6 +237,7 @@ import { restartServiceWithFeedback } from '@/utils/restart'
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
 import { SETTINGS_TAB_IDS, settingsBreadcrumbParent, settingsTabTitle } from '@/utils/settingsPages'
 import { confirmLeavingSettingsPage } from '@/composables/useSettingsLeaveGuard'
+import { confirmLeavingScenarioPage } from '@/composables/useScenarioLeaveGuard'
 import { activateOnce } from '@/utils/keyboardActivate'
 import { hasOwn } from '@/utils/hasOwn'
 import { useI18n } from 'vue-i18n'
@@ -291,6 +296,7 @@ const NAV_ITEMS = computed<ReadonlyArray<{ id: string; label: string; parent?: s
   { id: 'dashboard', label: t('common.app.views.layout.navDashboard') },
   { id: 'rules', label: t('common.app.views.layout.navRules') },
   { id: 'security-overview', label: t('common.app.views.layout.navSecurityOverview'), parent: SECURITY_PARENT.value },
+  { id: 'security-scenarios', label: t('common.app.views.layout.navSecurityScenarios'), parent: SECURITY_PARENT.value },
   { id: 'security-policies', label: t('common.app.views.layout.navSecurityPolicies'), parent: SECURITY_PARENT.value },
   { id: 'security-rules', label: t('common.app.views.layout.navSecurityRules'), parent: SECURITY_PARENT.value },
   { id: 'security-block-pages', label: t('common.app.views.layout.navSecurityBlockPages'), parent: SECURITY_PARENT.value },
@@ -318,6 +324,8 @@ const pageTitle = computed<Record<string, string>>(() => ({
 const goPage = async (page: PageId): Promise<void> => {
   // 设置域有未保存改动时先确认（含切到设置内其它分页）；「留在本页」不切页。
   if (!(await confirmLeavingSettingsPage(page, currentPage.value))) return
+  // 场景防护页有未应用意图时同样先确认（DS-SN-3）；「放弃并离开」回填重读。
+  if (!(await confirmLeavingScenarioPage(page, currentPage.value))) return
   authStore.setCurrentPage(page)
   // 窄屏浮层选完页面即收起（否则浮层挡住新页内容）
   if (isNarrowViewport.value) narrowExpanded.value = false

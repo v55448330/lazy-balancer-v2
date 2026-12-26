@@ -5,8 +5,8 @@ import { toast } from '@/utils/feedback'
 
 interface SaveResultLike {
   message?: string
-  /** 后端 message_key 透传（稳定语义键，语言无关）。退化 200 是双键集：
-   *  security.savedButCaddyApplyFailed=通用写端点；security.savedButCaddyReloadFailed=安全策略/默认策略 apply（重载失败）。
+  /** 后端 message_key 透传（稳定语义键，语言无关）。退化 200 双键：
+   *  security.savedButCaddyApplyFailed=通用写端点；security.savedButCaddyReloadFailed=IP 库开关等重载类端点。
    *  判定单源在 utils/bulkApplyResult.isCaddyApplyDegraded，勿按单键硬编码。 */
   messageKey?: string
 }

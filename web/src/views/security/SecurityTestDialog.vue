@@ -106,7 +106,7 @@
             <div v-if="r.conditions.length" class="st-conds">
               <span v-for="c in r.conditions" :key="c.index" class="st-cond">
                 <StatusTag :tone="securityTestCondTone(c.hit)">{{ c.hit ? t('app.security.policies.test.condHit') : t('app.security.policies.test.condMiss') }}</StatusTag>
-                <span>{{ c.target }}</span>
+                <span>{{ c.target }}{{ c.negated ? t('common.app.views.secRules.ruleDialog.negateMark') : '' }}</span>
               </span>
             </div>
           </div>
@@ -148,7 +148,7 @@ const visible = defineModel<boolean>({ default: false })
 const props = defineProps<{ readOnly?: boolean }>()
 const { t } = useI18n()
 
-interface ConditionRow { index: number; target: string; hit: boolean }
+interface ConditionRow { index: number; target: string; hit: boolean; negated?: boolean }
 interface RuleRow { stage: string; rule_id: number; name: string; message: string; disruptive: boolean; status: number; is_custom: boolean; conditions?: ConditionRow[] }
 interface ResponseHeaderResult { name: string; value?: string; status: 'will_set' | 'unmanaged' | 'observed' }
 interface EventRow { policy_id: number; policy_name: string; rule_id: string; rule_name: string; rule_msg: string; action: string; event_type: string; client_ip: string }

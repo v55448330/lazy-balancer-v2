@@ -192,6 +192,8 @@ export const AUDIT_RESOURCE_KEYS: Record<string, string> = {
   '安全数据': 'securityData',
   '安全策略': 'securityPolicy',
   '安全事件': 'securityEvent',
+  // 场景防护（security_scenarios.go：应用/恢复标准写点）
+  '场景防护': 'scenarioProtection',
   '完整性记录': 'integrityRecord',
   '恢复码': 'recoveryCodes',
   '拦截页面': 'blockPage',

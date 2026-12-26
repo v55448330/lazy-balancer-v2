@@ -197,6 +197,8 @@ test('MFA 清单反查：middleware 全部写路由族均有清单锚点', () =>
     ['/api/v1/auto-backup', '自动备份'],
     ['/api/v1/settings/oidc', 'OIDC 配置'],
     ['/api/v1/security/policies', '安全策略'],
+    // 场景防护写族（apply/reset）：复用「安全策略」族（MFA 保护清单既有项）
+    ['/api/v1/security/scenarios/', '安全策略'],
     ['/api/v1/security/rules/', '安全策略'],
     ['/api/v1/security/crs/', 'CRS'],
     ['/api/v1/security/ip2region/', 'IP 库'],

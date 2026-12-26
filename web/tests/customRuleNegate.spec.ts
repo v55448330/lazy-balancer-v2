@@ -1,0 +1,70 @@
+// 自定义规则条件「不匹配」（negate）开关契约钉：
+//   - 后端条件模型带 negate（omitempty：存量规则缺键=false，渲染逐字节不变）；
+//   - 规则编辑器每条条件行可勾选（EP 常驻标签开关，缺省关）；
+//   - 条件摘要（chip 操作词与悬停整句同源 conditionOperatorText）标示取反；
+//   - 面板条件类型透传 negate；词条 zh/en 成对。
+// 判别自检：删掉开关 v-model 或 negateMark 组合 → 对应判据必红。
+//
+// 运行：cd web && node --test tests/customRuleNegate.spec.ts
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { code, repoCode, section } from './_helpers.ts'
+
+const page = code('src/views/security/SecurityRules.vue')
+const stages = code('src/utils/securityStages.ts')
+const goModel = repoCode('internal/models/security.go')
+
+test('后端条件模型带 negate（omitempty：存量渲染不变）', () => {
+  assert.match(goModel, /Negate bool `json:"negate,omitempty"`/)
+})
+
+test('编辑器每条条件行带「不匹配」开关（缺省关、常驻标签）', () => {
+  assert.match(page, /v-model="cond\.negate"/, '开关必须绑定 cond.negate')
+  assert.match(page, /:active-text="t\('common\.app\.views\.secRules\.ruleDialog\.negate'\)"/, '开启态标签')
+  assert.match(page, /:inactive-text="t\('common\.app\.views\.secRules\.ruleDialog\.negate'\)"/, '关闭态标签（常驻可见）')
+  // 条件类型带可选 negate；新建条件工厂不写 negate 键（缺省=关）
+  assert.match(page, /ip_list_ids\?: number\[\]; negate\?: boolean \}/)
+  assert.doesNotMatch(page, /negate: (false|true)/)
+})
+
+test('条件摘要标示取反（chip 操作词段与悬停整句同源）', () => {
+  const fn = section(page, 'const conditionOperatorText', '\n}')
+  assert.match(fn, /cond\.negate/, '取反判定必须在 conditionOperatorText 内')
+  assert.match(fn, /ruleDialog\.negateMark/, '取反标记必须走词条')
+  // chip 操作词段来自 conditionChipParts → conditionOperatorText，摘要整句共用
+  assert.match(page, /operator: conditionOperatorText\(cond\)/)
+  assert.match(page, /\$\{conditionOperatorText\(cond\)\}\$\{value\}/)
+})
+
+test('面板条件类型透传 negate（securityStages）', () => {
+  assert.match(stages, /header_name\?: string; negate\?: boolean \}/)
+})
+
+test('策略测试面板逐条件展示取反标记（后端 negated → 复用 negateMark 词条）', () => {
+  const dialog = code('src/views/security/SecurityTestDialog.vue')
+  const goResult = repoCode('internal/services/security_test_site.go')
+  // 模型字段 → 展示标记的链路逐环钉住：后端结果带 negated、面板类型透传、展示走词条
+  assert.match(goResult, /Negated bool `json:"negated,omitempty"`/)
+  assert.match(dialog, /interface ConditionRow \{ index: number; target: string; hit: boolean; negated\?: boolean \}/)
+  assert.match(dialog, /c\.negated \? t\('common\.app\.views\.secRules\.ruleDialog\.negateMark'\) : ''/)
+})
+
+test('「不匹配」开关下方常驻说明（DS-NS：说明落在控件下方）', () => {
+  // 存在性 + 位置：FormNote 紧随开关（同一包裹块内），常驻（开关→说明片断内无 v-if/隐藏态）
+  assert.match(page, /<el-switch v-model="cond\.negate"[^>]*\/>\s*<FormNote :text="t\('common\.app\.views\.secRules\.ruleDialog\.negateTip'\)" \/>/)
+  const cell = page.slice(page.indexOf('<el-switch v-model="cond.negate"'), page.indexOf('negateTip') + 60)
+  assert.doesNotMatch(cell, /v-if=/)
+})
+
+test('词条 zh/en 成对（negate + negateMark）', () => {
+  const zh = code('src/locales/zh/views.ts')
+  const en = code('src/locales/en/views.ts')
+  assert.ok(zh.includes("'negate': '不匹配'"), 'zh 缺 negate 词条')
+  assert.ok(zh.includes("'negateMark': '（不匹配）'"), 'zh 缺 negateMark 词条')
+  assert.ok(en.includes("'negate': 'Negate'"), 'en 缺 negate 词条')
+  assert.ok(en.includes("'negateMark': ' (negated)'"), 'en 缺 negateMark 词条')
+  assert.ok(zh.includes("'negateTip': '多值目标上任一取值不匹配即命中'"), 'zh 缺 negateTip 词条')
+  assert.ok(en.includes("'negateTip': 'On multi-value targets, a condition hits when any single value does not match'"), 'en 缺 negateTip 词条')
+})

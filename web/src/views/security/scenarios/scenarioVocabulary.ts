@@ -1,0 +1,175 @@
+// 场景防护页面词汇与意图工具（DS-SN-2…9）。
+//
+// 后端只下发语言无关的稳定键（场景键 / 页签键 / 设置项键 / 动作码 / 原因码 /
+// 强度与规模档键），展示文案归前端词条；词表读取一律过 hasOwn（I18N §2.1，
+// 原型键不命中），未知标识回落显示标识本身并 console.warn（fail-visible，
+// DS-SN-9 / I18N §2.2）。场景名单源 = 策略页已建的
+// app.security.policies.managed.scenario.*（16 键，zh/en 成对）。
+
+import { tSafe } from '../../../i18n/tSafe.ts'
+import type { SecurityScenarioIntent, SecurityScenarioStrengthLevel } from '../../../api/securityScenarios.ts'
+
+const NS = 'app.security.scenarios'
+
+/** 稳定键 → 词条；未登记的键回落显示键本身并告警（DS-SN-9）。 */
+export const scenarioWord = (keyPath: string, fallback: string): string => {
+  const label = tSafe(keyPath)
+  if (label === keyPath) {
+    console.warn(`[scenarios] 词条缺失，回落显示稳定标识：${keyPath}`)
+    return fallback
+  }
+  return label
+}
+
+/** 场景名（单源：策略页 managed.scenario.*，DS-SN-9）。 */
+export const scenarioNameLabel = (key: string): string => scenarioWord(`app.security.policies.managed.scenario.${key}`, key)
+
+/** 页签名（tab 稳定键 protect/traffic/access）。 */
+export const scenarioTabLabel = (tab: string): string => scenarioWord(`${NS}.tab.${tab}`, tab)
+
+/** 场景页三页签顺序（目录按 tab 分组渲染）。 */
+export const SCENARIO_TAB_IDS: readonly string[] = ['protect', 'traffic', 'access']
+
+/** 强度档名（relaxed/lenient/standard/strict/tightest）。 */
+export const strengthLevelLabel = (level: string): string => scenarioWord(`${NS}.strength.levelNames.${level}`, level)
+
+/** 请求方向规则组三档（internal/services SecurityScenarioRequestGroups*）。 */
+export const requestGroupsLabel = (value: string): string => scenarioWord(`${NS}.strength.requestGroups.${value}`, value)
+
+/** 自动封禁档（宽松档 enabled=false → 显示「关闭」）。 */
+export const autobanProfileLabel = (enabled: boolean, profile: string): string => {
+  const key = enabled ? profile : 'off'
+  return scenarioWord(`${NS}.strength.autobanProfile.${key}`, key)
+}
+
+/** 规模档名（personal/business/heavy/api）。 */
+export const scenarioScaleLabel = (scale: string): string => scenarioWord(`${NS}.scale.${scale}`, scale)
+
+/** 处置模式两段（internal/models SecurityScenarioModeBlocking + 既有 detection；
+ * 不新增取值）。 */
+export const SCENARIO_MODES: readonly string[] = ['blocking', 'detection']
+
+/** 模式名（blocking=拦截 / detection=仅观察）。 */
+export const scenarioModeLabel = (mode: string): string => scenarioWord(`${NS}.mode.${mode}`, mode)
+
+/** 应用动作码 → 词条。 */
+export const scenarioActionLabel = (op: string): string => scenarioWord(`${NS}.actions.${op}`, op)
+
+/** 提示/原因码 → 词条；未知码回落显示码本身。 */
+export const scenarioNoticeLabel = (code: string): string => scenarioWord(`${NS}.notices.${code}`, code)
+
+/** 场景设置项标签与说明（键 = 目录 settings 稳定键）。 */
+export const scenarioSettingLabel = (key: string): string => scenarioWord(`${NS}.settings.label.${key}`, key)
+export const scenarioSettingNote = (key: string): string => scenarioWord(`${NS}.settings.note.${key}`, key)
+
+/** webAttack 攻击类型选项：请求方向 15 组的 CRS 分类稳定码（组号序；
+ * 单源 internal/services/security_scenarios_strength.go scenarioRequestGroupsAllCodes
+ * 经 CategorizeCRSFile 归类）。 */
+export const SCENARIO_ATTACK_TYPE_CODES: readonly string[] = [
+  'ruleset.genericAnomalies',
+  'ruleset.methodRestrictions',
+  'ruleset.crawlerDetection',
+  'ruleset.protocolAnomalies',
+  'ruleset.protocolAttacks',
+  'ruleset.multipartAbuse',
+  'ruleset.lfi',
+  'ruleset.rfi',
+  'ruleset.rce',
+  'ruleset.phpAttacks',
+  'ruleset.genericAttacks',
+  'ruleset.xss',
+  'ruleset.sqli',
+  'ruleset.sessionFixation',
+  'ruleset.javaAttacks',
+]
+
+/** HTTP 方法枚举（CustomRuleConditionOptions().Methods 同域）。 */
+export const SCENARIO_HTTP_METHODS: readonly string[] = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']
+
+/** 处置动作枚举（scenarioValidActions）。 */
+export const SCENARIO_ACTIONS: readonly string[] = ['challenge', 'queue', 'reject']
+
+/** 状态码多选预设（400–499 内常用值；允许手输）。 */
+export const SCENARIO_STATUS_CODE_OPTIONS: readonly number[] = [400, 401, 403, 404, 405, 408, 414, 429, 431]
+
+/** 规模四档（models SecurityScenarioScale* 同序）。 */
+export const SCENARIO_SCALE_KEYS: readonly string[] = ['personal', 'business', 'heavy', 'api']
+
+/** 强度对照表行。param 是行判别；overrideKey 非空 = 可数值微调（写
+ * intent.strength_overrides），min/max/step 为取值域（internal/services
+ * strength 覆盖值域：阈值上界 20、倍率 (0,10]、失败次数 [1,100000]）。 */
+export interface StrengthParamRow {
+  param: 'wafThreshold' | 'requestGroups' | 'autoban' | 'ccMultiplier' | 'loginFailures' | 'waitingRoom'
+  overrideKey: 'waf_anomaly_threshold' | 'cc_multiplier' | 'login_failures' | 'waiting_room_multiplier' | null
+  labelKey: string
+  min?: number
+  max?: number
+  step?: number
+}
+
+export const STRENGTH_PARAM_ROWS: readonly StrengthParamRow[] = [
+  { param: 'wafThreshold', overrideKey: 'waf_anomaly_threshold', labelKey: `${NS}.strength.param.waf_anomaly_threshold`, min: 1, max: 20, step: 1 },
+  { param: 'requestGroups', overrideKey: null, labelKey: `${NS}.strength.param.request_groups` },
+  { param: 'autoban', overrideKey: null, labelKey: `${NS}.strength.param.autoban` },
+  { param: 'ccMultiplier', overrideKey: 'cc_multiplier', labelKey: `${NS}.strength.param.cc_multiplier`, min: 0.1, max: 10, step: 0.05 },
+  { param: 'loginFailures', overrideKey: 'login_failures', labelKey: `${NS}.strength.param.login_failures`, min: 1, max: 100000, step: 1 },
+  { param: 'waitingRoom', overrideKey: 'waiting_room_multiplier', labelKey: `${NS}.strength.param.waiting_room_multiplier`, min: 0.1, max: 10, step: 0.05 },
+]
+
+/** 对照表单元格文本：数值参数显示数值（倍率带 × 前缀），枚举参数显示档名；
+ * 未知档键回落显示键本身（DS-SN-9）。 */
+export const strengthCellText = (row: StrengthParamRow, level: Partial<SecurityScenarioStrengthLevel>): string => {
+  const value = row.overrideKey === null ? undefined : (level as Record<string, unknown>)[row.overrideKey]
+  switch (row.param) {
+    case 'requestGroups':
+      return requestGroupsLabel(String(level.request_groups ?? ''))
+    case 'autoban':
+      return autobanProfileLabel(level.autoban_enabled === true, String(level.autoban_profile ?? ''))
+    case 'ccMultiplier':
+    case 'waitingRoom':
+      return typeof value === 'number' ? `×${value}` : '—'
+    default:
+      return typeof value === 'number' ? String(value) : '—'
+  }
+}
+
+const sameRecordJson = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+const keyedDiffCount = (left: Record<string, unknown>, right: Record<string, unknown>, same: (a: unknown, b: unknown) => boolean): number => {
+  const keys = new Set([...Object.keys(left ?? {}), ...Object.keys(right ?? {})])
+  let count = 0
+  for (const key of keys) if (!same((left ?? {})[key], (right ?? {})[key])) count++
+  return count
+}
+
+/** 本地意图相对服务端基线的变更项数（DS-SN-3 底部提示条）：strength /
+ * strength_overrides / mode / scope 各计 1 项；enabled / customize_allowed /
+ * params / sites 按键计数（增、删、改都算）。 */
+export const scenarioChangeCount = (intent: SecurityScenarioIntent, baseline: SecurityScenarioIntent): number => {
+  let count = 0
+  if (intent.strength !== baseline.strength) count++
+  if (!sameRecordJson(intent.strength_overrides, baseline.strength_overrides)) count++
+  if (intent.mode !== baseline.mode) count++
+  if (!sameRecordJson(intent.scope, baseline.scope)) count++
+  count += keyedDiffCount(intent.enabled ?? {}, baseline.enabled ?? {}, (a, b) => a === b)
+  count += keyedDiffCount(intent.customize_allowed ?? {}, baseline.customize_allowed ?? {}, (a, b) => a === b)
+  count += keyedDiffCount(intent.params ?? {}, baseline.params ?? {}, sameRecordJson)
+  count += keyedDiffCount(intent.sites ?? {}, baseline.sites ?? {}, sameRecordJson)
+  return count
+}
+
+/** 意图深拷贝（本地可编辑副本的建立与放弃恢复共用）。 */
+export const cloneIntent = (intent: SecurityScenarioIntent): SecurityScenarioIntent => JSON.parse(JSON.stringify(intent)) as SecurityScenarioIntent
+
+/** 零值意图（internal/models DefaultSecurityScenarioIntent 同形）：标准强度、
+ * 拦截模式、全站范围，集合为空。首屏数据未返回时页面以它承载骨架。 */
+export const emptyScenarioIntent = (): SecurityScenarioIntent => ({
+  strength: 'standard',
+  strength_overrides: {},
+  mode: 'blocking',
+  scope: { all: true, excluded: [] },
+  enabled: {},
+  customize_allowed: {},
+  params: {},
+  sites: {},
+})

@@ -247,6 +247,7 @@ export default {
     securityData: '安全数据',
     securityPolicy: '安全策略',
     securityEvent: '安全事件',
+    scenarioProtection: '场景防护',
     integrityRecord: '完整性记录',
     recoveryCodes: '恢复码',
     blockPage: '拦截页面',

@@ -12,13 +12,11 @@ import { tSafe as t } from '../i18n/tSafe.ts'
 /** 后端退化 200 的稳定语义键（后端 message_key，语言无关）：DB 已提交、Caddy
  *  应用失败。判定首选此键——message 是中文母本、字面量比较会随文案漂移。
  *
- *  两个键语义同为「已提交但 Caddy 未生效」，只是后端端点族不同：
- *    security.savedButCaddyApplyFailed=「已保存；但 Caddy 配置应用失败」（通用写端点）
- *    security.savedButCaddyReloadFailed=「已保存，但重载 Caddy 配置失败」（安全策略/默认策略 apply 端点，
- *               如 POST /security/policies/apply-defaults；待下次成功重载生效）
- *  只登记其一 = 另一族端点的失败对 UI 不可见（apply-defaults 曾把重载失败当成功）。 */
+ *  security.savedButCaddyApplyFailed=「已保存；但 Caddy 配置应用失败」（通用写端点，
+ *  含安全策略写/批量绑定/地址名单写）。「已保存，但重载失败」（savedButCaddyReloadFailed）
+ *  只由 IP 库开关端点下发，消费方（SecurityRules）直读 messageKey，不经本模块。 */
 const CADDY_APPLY_FAILED_MESSAGE_KEY = 'security.savedButCaddyApplyFailed'
-const CADDY_APPLY_FAILED_MESSAGE_KEYS = [CADDY_APPLY_FAILED_MESSAGE_KEY, 'security.savedButCaddyReloadFailed'] as const
+const CADDY_APPLY_FAILED_MESSAGE_KEYS = [CADDY_APPLY_FAILED_MESSAGE_KEY] as const
 
 /** 后端退化 200 的 zh message 标记（DB 已提交、Caddy 应用失败）。仅作无键旧响应
  *  的兜底判据（分类语义同 utils/mfaErrors 的白名单）；不得作为唯一判据。 */

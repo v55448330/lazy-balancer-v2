@@ -28,7 +28,7 @@ export const BACKUP_SECTION_TABLES: Readonly<Record<string, readonly string[]>> 
   security: [
     'security_policies', 'security_policy_bindings', 'security_custom_rules', 'security_block_pages',
     'security_ip_lists', 'security_crs_version', 'security_ip2region_version', 'security_threat_sources',
-    'security_crawler_sources',
+    'security_crawler_sources', 'security_scenario_state',
   ],
   cluster: ['nodes'],
 }

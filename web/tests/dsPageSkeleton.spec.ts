@@ -30,6 +30,7 @@ const PAGE_VIEWS = [
   'src/views/security/SecurityOverview.vue',
   'src/views/security/SecurityPolicies.vue',
   'src/views/security/SecurityRules.vue',
+  'src/views/security/SecurityScenarios.vue',
 ]
 
 /**
@@ -102,6 +103,12 @@ const NON_PAGE_VIEWS: Record<string, true> = {
   'src/views/settings/cluster/ClusterNodeConfigDialog.vue': true,
   'src/views/settings/cluster/ClusterSlavePanel.vue': true,
   'src/views/settings/cluster/ClusterStatusCard.vue': true,
+  // 场景防护页的子组件：卡网格/弹框/站点表由页面承载，不另持页面根。
+  'src/views/security/scenarios/ScenarioCard.vue': true,
+  'src/views/security/scenarios/ScenarioStrengthDialog.vue': true,
+  'src/views/security/scenarios/ScenarioSettingsDialog.vue': true,
+  'src/views/security/scenarios/ScenarioApplyDialog.vue': true,
+  'src/views/security/scenarios/ScenarioSitesTable.vue': true,
 }
 
 /**

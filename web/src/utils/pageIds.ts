@@ -12,6 +12,7 @@ const CORE_PAGE_IDS = [
   'security-rules',
   'security-block-pages',
   'security-overview',
+  'security-scenarios',
   'security-events',
   'threat-screen',
   'caddy',

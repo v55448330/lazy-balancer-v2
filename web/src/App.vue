@@ -13,6 +13,7 @@
     <AppLayout v-else>
       <Dashboard v-if="currentPage === 'dashboard'" />
       <Rules v-else-if="currentPage === 'rules'" />
+      <SecurityScenarios v-else-if="currentPage === 'security-scenarios'" />
       <SecurityPolicies v-else-if="currentPage === 'security-policies'" />
       <SecurityRules v-else-if="currentPage === 'security-rules'" />
       <SecurityBlockPages v-else-if="currentPage === 'security-block-pages'" />
@@ -66,6 +67,7 @@ const createAsyncPage = (loader: AsyncComponentLoader) => defineAsyncComponent({
 
 const Dashboard = createAsyncPage(() => import('@/views/Dashboard.vue'))
 const Rules = createAsyncPage(() => import('@/views/Rules.vue'))
+const SecurityScenarios = createAsyncPage(() => import('@/views/security/SecurityScenarios.vue'))
 const SecurityPolicies = createAsyncPage(() => import('@/views/security/SecurityPolicies.vue'))
 const SecurityRules = createAsyncPage(() => import('@/views/security/SecurityRules.vue'))
 const SecurityBlockPages = createAsyncPage(() => import('@/views/security/SecurityBlockPages.vue'))

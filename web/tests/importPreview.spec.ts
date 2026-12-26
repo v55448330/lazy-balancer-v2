@@ -334,6 +334,7 @@ test('摘要标签词条键化：调用点钉键,zh 母本钉原文,运行时直
     ['security_ip2region_version', 'tblIp2regionVersion', 'IP2Region 版本'],
     ['security_threat_sources', 'tblThreatSources', '威胁情报源'],
     ['security_crawler_sources', 'tblCrawlerSources', '爬虫地址源'],
+    ['security_scenario_state', 'tblScenarioState', '场景防护意图'],
     ['nodes', 'tblNodes', '节点拓扑'],
     ['rules', 'tblRules', '规则'],
     ['tls_rules', 'tblTlsRules', '其中 TLS 规则'],

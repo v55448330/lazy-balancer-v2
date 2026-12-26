@@ -305,13 +305,6 @@ export const policyTypeTone = (type: string): Tone => (type === 'mixed' ? 'warni
 /** 条件逻辑：or=warning（任一命中面更大）、and=info。 */
 export const logicTone = (logic: string): Tone => (logic === 'or' ? 'warning' : 'info')
 
-/** 默认策略落地状态：missing/exists=info、created=success、其余（需重建/已禁用）=warning。 */
-export const defaultsPolicyTone = (status: string): Tone => {
-  if (status === 'missing' || status === 'exists') return 'info'
-  if (status === 'created') return 'success'
-  return 'warning'
-}
-
 /** ip2region 数据源更新状态：success=success、failed=danger、cancelled/skipped=warning、其余 info。 */
 export const ip2regionSourceTone = (status: string): Tone => {
   if (status === 'success') return 'success'

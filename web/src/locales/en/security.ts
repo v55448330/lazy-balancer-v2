@@ -209,7 +209,7 @@ export default {
     "actionDisable": "Disable",
     "actionEdit": "Edit",
     "actionEnable": "Enable",
-    "ineffectiveNotice": "The \"Auto-ban list\" is not referenced by an enabled IP access control (blacklist) policy; create \"Auto-ban linkage\" via Default Policies on the security policies page, or reference it manually in \"Security Rules → IP lists\".",
+    "ineffectiveNotice": "The \"Auto-ban list\" is not referenced by an enabled IP access control (blacklist) policy; check that \"List linkage\" is enabled on the scenario protection page, or reference it manually in \"Security Rules → IP lists\".",
     "ineffectiveBindingNotice": "The \"Auto-ban linkage\" policy is ready and references the list, but is not bound to any load balancing rule yet — bind rules in the policy editor's rule binding step to take effect",
     "ineffectiveBoundNotice": "The \"Auto-ban linkage\" policy is bound to {n} rule(s), but none of them currently forwards traffic (TLS-only, disabled, or without an enabled upstream) — auto-ban is not in effect yet",
     "goToBindingRules": "Go to rule binding",
@@ -525,7 +525,7 @@ export default {
      "escalationOffShort": "Off",
      "escalationStandardShort": "Standard",
      "escalationAggressiveShort": "Aggressive",
-     "ineffective": "The auto-ban list is not referenced by an enabled blacklist policy; create it via Default Policies",
+     "ineffective": "The auto-ban list is not referenced by an enabled blacklist policy; check \"List linkage\" on the scenario protection page",
      "ineffectiveBinding": "The \"Auto-ban linkage\" policy is ready but not bound to any load balancing rule — bind rules to take effect",
      "feedDegraded": "Counting feed is degraded; auto-ban counts may be lower than actual",
      "durationEscalatesTip": "Recidivism escalation is on: the actual ban duration escalates with this identity's offense count (first offense = configured duration)",
@@ -666,6 +666,180 @@ export default {
     "weekdaySat": "Sat",
     "clockDateFormat": "{date} {day}",
     "provinceLoadFailedMsg": "Province boundaries failed to load; drill-down not expanded — click the country again to retry"
+   },
+   "scenarios": {
+    "page": {
+     "title": "Scenario protection",
+     "desc": "Deploy site protection per scenario: toggles, strength and site scales in one place, applied after preview",
+     "adjustStrength": "Adjust",
+     "modeLabel": "Mode",
+     "loadFailed": "Failed to load scenario data"
+    },
+    "common": { "cancel": "Cancel", "confirm": "OK", "close": "Close", "retry": "Retry" },
+    "tab": { "protect": "Website protection", "traffic": "Traffic & bans", "access": "Access control" },
+    "mode": { "blocking": "Blocking", "detection": "Observe only" },
+    "card": {
+     "statusEnabled": "Enabled",
+     "statusDisabled": "Disabled",
+     "statusCustomized": "Customized",
+     "settings": "Settings",
+     "more": "More",
+     "allowCustomize": "Allow customization",
+     "restoreStandard": "Restore standard",
+     "restoreDone": "Restored to standard configuration"
+    },
+    "desc": {
+     "webAttack": "Covers SQL injection, XSS, command execution and other common web attacks; sensitivity follows the strength level",
+     "dataLeak": "Inspects response bodies and security headers to reduce leakage of source code and error details",
+     "sensitiveFiles": "Blocks probes for backups, configuration files and secret keys",
+     "hotlink": "Validates referers to stop other sites from hotlinking your images and static assets",
+     "csrf": "Validates origins of state-changing requests to reduce cross-site request forgery",
+     "cc": "Detects abnormal request bursts per site scale and triggers challenges or rate limits",
+     "pathRateLimit": "Applies per-path rate limits to chosen path prefixes",
+     "loginProtect": "Limits failed attempts on login paths against credential stuffing",
+     "errorRateLimit": "Rate-limits sources that keep producing error responses",
+     "waitingRoom": "Queues new visitors above the admission quota to keep the site responsive",
+      "threatIntel": "Blocks sources flagged by threat intel and managed block entries (includes list linkage)",
+     "geo": "Allows or blocks visitors by province, city or country",
+     "adminProtect": "Restricts admin panel paths to allowed addresses"
+    },
+    "strength": {
+     "currentLevel": "Current",
+     "customizedTitle": "Customized (based on {level})",
+     "paramColumn": "Parameter",
+     "overrideNote": "Numeric parameters can be fine-tuned on top of the current level; customized values take effect as custom, and switching levels discards them.",
+     "switchConfirmTitle": "Switch strength level",
+     "switchConfirmText": "There are fine-tuned parameters. Switching to “{level}” discards them and refills the whole set. Continue?",
+     "levelNames": { "relaxed": "Relaxed", "lenient": "Lenient", "standard": "Standard", "strict": "Strict", "tightest": "Tightest" },
+     "levelDesc": {
+      "relaxed": "Blocks a few high-risk attacks with the fewest false positives",
+      "lenient": "Blocks common attacks with low false positives",
+      "standard": "Recommended baseline covering all rule groups",
+      "strict": "Higher sensitivity, more aggressive blocking",
+      "tightest": "Highest sensitivity for high-risk sites"
+     },
+     "param": {
+      "waf_anomaly_threshold": "WAF threshold",
+      "request_groups": "Detection scope",
+      "autoban": "Auto-ban",
+      "cc_multiplier": "CC threshold ×",
+      "login_failures": "Login failures",
+      "waiting_room_multiplier": "Queue quota ×"
+     },
+     "requestGroups": { "injection_and_rce": "Injection and RCE", "plus_protocol": "Injection + protocol", "all": "All rule groups" },
+     "autobanProfile": { "off": "Off", "conservative": "Conservative", "standard": "Standard", "strict": "Strict", "enhanced": "Enhanced" }
+    },
+    "settings": {
+     "dialogTitle": "{name} settings",
+     "action": { "challenge": "Challenge", "queue": "Queue", "reject": "Reject" },
+     "label": {
+      "attack_types": "Attack types",
+      "protected_extensions": "Protected types",
+      "allowed_origins": "Allowed origins",
+      "methods": "Methods",
+      "trigger_action": "Action",
+      "entries": "Entries",
+      "login_paths": "Login paths",
+      "status_codes": "Status codes",
+      "window_sec": "Window",
+      "max_requests": "Max count",
+      "max_active": "Quota",
+      "capacity": "Queue size",
+      "regions": "Regions",
+      "admin_paths": "Admin paths",
+      "allowed_addresses": "Allowed IPs"
+     },
+     "note": {
+      "attack_types": "Nothing selected = all attack types enabled; selected types only.",
+      "protected_extensions": "Empty = protect common static asset types (images, videos, archives).",
+      "allowed_origins": "Domains allowed to embed this site's assets; empty = no external embedding allowed.",
+      "methods": "Requests with these methods are validated.",
+      "trigger_action": "What happens when the limit triggers.",
+      "entries": "Each entry = path prefixes + methods + window + count + action; up to 50 entries, prefixes start with /.",
+      "login_paths": "Empty = protect the default login path /login; up to 8 prefixes.",
+      "status_codes": "Empty = count all responses; when set, only these status codes count (400–499).",
+      "window_sec": "Statistics window in seconds.",
+      "max_requests": "Maximum requests/attempts within the window.",
+      "max_active": "Concurrent sessions admitted per node; nodes are independent.",
+      "capacity": "Maximum queued visitors; beyond it new visitors are rejected.",
+      "regions": "Province, country or Overseas (= all overseas).",
+      "admin_paths": "Empty = protect the default admin path /admin.",
+      "allowed_addresses": "IPs or CIDRs allowed to reach the admin panel; empty = scenario inactive."
+     },
+     "entry": {
+      "prefix": "Path prefixes",
+      "methods": "Methods",
+      "window": "Window (s)",
+      "count": "Count",
+      "codes": "Status codes",
+      "action": "Action",
+      "colActions": "Actions",
+      "add": "Add entry",
+      "remove": "Remove"
+     },
+     "ph": {
+      "attackTypes": "None = all types",
+      "extensions": "e.g. .jpg, press Enter",
+      "origins": "e.g. https://cdn.example.com, press Enter",
+      "methods": "Select methods",
+      "prefix": "e.g. /api/assets, press Enter",
+      "codes": "e.g. 404, press Enter",
+      "paths": "Start with /, press Enter",
+      "addresses": "e.g. 203.0.113.0/24, press Enter",
+      "regions": "e.g. Guangdong, press Enter"
+     }
+    },
+    "sites": {
+     "title": "Site fit",
+     "subtitle": "Site scale is estimated from the last 7 days of traffic and can be set manually",
+     "colScope": "In scope",
+     "colSite": "Site",
+     "colScale": "Scale",
+     "colProtected": "Protected",
+     "colUnsupported": "Unsupported",
+     "empty": "No sites",
+     "restoreAuto": "Auto",
+     "source": { "auto": "Estimated", "manual": "Manual" }
+    },
+    "scale": { "personal": "Personal", "business": "Business", "heavy": "Heavy", "api": "API" },
+    "bar": { "text": "{n} pending changes", "preview": "Preview & apply", "discard": "Discard" },
+    "apply": {
+     "previewTitle": "Apply preview",
+     "resultTitle": "Apply result",
+     "noChanges": "No changes to apply",
+     "confirmApply": "Apply",
+     "willExecute": "To execute ({n})",
+     "needsAttention": "Needs attention ({n})",
+     "noActions": "No configuration changes",
+     "reloadBanner": "Saved but not effective: reloading failed; check the node status and retry"
+    },
+    "actions": {
+     "create_policy": "Create policy",
+     "update_policy": "Update policy",
+     "retemplate_policy": "Retemplate",
+     "bind": "Bind site",
+     "unbind": "Unbind site",
+     "upsert_ip_list": "Update managed list",
+     "set_autoban": "Update auto-ban",
+     "save_intent": "Save intent"
+    },
+    "notices": {
+     "slot_occupied_by_custom": "Slot occupied by a custom policy",
+     "site_domain_changed": "Site domain changed; site rules need re-apply",
+     "legacy_policy_outdated": "Legacy default policy will be updated to the new template",
+     "unsupported_site": "Site does not support this scenario",
+     "customized_overwritten": "Custom changes will be overwritten by the template",
+     "policy_disabled": "Policy is disabled and stays disabled",
+     "autoban_untouched": "Auto-ban configuration untouched",
+     "reload_failed": "Reloading failed"
+    },
+    "result": { "success": "Success", "skipped": "Skipped", "ineffective": "Not effective" },
+    "leave": {
+     "title": "Unapplied changes",
+     "message": "Scenario protection has unapplied changes that will be discarded.",
+     "discard": "Discard and leave",
+     "stay": "Stay on this page"
+    }
    },
    "policies": {
     "action": {
@@ -1386,42 +1560,6 @@ export default {
      "crsOverlapNow": "{names} already select the same CRS rule groups ({groups}); binding both to the same rule would inspect the same request twice — keep only one"
     },
     "defaults": {
-     "btn": "Default Policies",
-     "title": "Create Default Policies",
-     "subtitle": "Recommended request-stage and response security header policies · IP lists start empty",
-     "previewTip": "Click a row to expand purpose, policy content and referenced IP lists; existing items are reused, broken ones rebuilt, items whose default definition changed (needs update) are updated to it; the dialog stays open during creation",
-     "refsLabel": "References: ",
-     "listsTitle": "IP lists (edit entries in the \"IP Lists\" tab after creation)",
-     "emptyListTip": "Created empty; takes effect after adding addresses",
-     "start": "Start",
-     "reCreate": "Recreate",
-     "applyConfirm": "This will create missing default policies and IP lists (existing items reused, broken ones rebuilt, outdated ones updated to the new definition). The dialog cannot be closed during creation. Start?",
-     "reConfirm": "This will delete and recreate all default policies (custom modifications lost; rule bindings kept, IP list entries untouched). The dialog cannot be closed during creation. Reset?",
-     "reConfirmWithDisabled": "This will delete and recreate all default policies, including disabled ones (they return enabled with default fields restored; custom modifications lost; rule bindings kept, IP list entries untouched). The dialog cannot be closed during creation. Reset?",
-     "disabledTip": "{count} default policy item(s) are disabled: \"Start\" leaves them untouched; once everything exists, \"Recreate\" restores them enabled",
-     "status": {
-      "missing": "Not created",
-      "created": "Created",
-      "exists": "Exists",
-      "disabled": "Exists (disabled)",
-      "dirty": "Needs rebuild",
-      "rebuilt": "Rebuilt",
-      "outdated": "Needs update",
-      "updated": "Updated"
-     },
-     "detailPurpose": "Purpose",
-     "detailContent": "Policy content",
-     "detailRefs": "Referenced IP lists",
-     "doneBindTip": "Done. To bind load balancing rules: open the policy editor's rule binding step, or",
-     "goRules": "back to policy list",
-     "doneListTip": ". To add addresses: edit the IP list directly, or",
-     "goLists": "open IP lists",
-     "doneToast": "Default policies created",
-     "failedItemsTip": "{count} item(s) were not created; existing items are reused on retry:",
-     "statusUnknownTip": "This run failed without returning results, so the current state of each default policy is unknown. Please retry.",
-     "retry": "Retry",
-     "loadFailed": "Failed to load default policy catalog",
-     "applyFailed": "Failed to apply default policies (created items recover on retry)",
      "presets": {
       "trustList": { "name": "Trusted list addresses", "desc": "Default rule: internal/trusted IP ranges; add or remove IPs via the quick dialog on the Security Events page; referenced by the \"Trusted list\" policy" },
       "manualBlacklistList": { "name": "Manual blacklist addresses", "desc": "Default rule: manually maintained blocked IPs/ranges; add or remove IPs via the quick dialog on the Security Events page; referenced by the \"Manual blacklist\" policy" },
@@ -1451,6 +1589,30 @@ export default {
       "sourceFirehol": { "name": "FireHOL Level 1" },
       "sourceEt": { "name": "Emerging Threats Compromised" },
       "sourceNetapi": { "name": "NetAPI Attackers" }
+     }
+    },
+    "managed": {
+     "tag": "Scenario",
+     "scenarioLabel": "Scenario",
+     "duplicate": "Duplicate",
+     "duplicated": "Duplicated as a custom policy",
+     "scenario": {
+      "webAttack": "Web attack protection",
+      "dataLeak": "Data leak protection",
+      "sensitiveFiles": "Sensitive file protection",
+      "hotlink": "Hotlink protection",
+      "csrf": "CSRF protection",
+      "falsePositive": "False positive tuning",
+      "cc": "CC traffic protection",
+      "pathRateLimit": "Path rate limit",
+      "loginProtect": "Login protection",
+      "errorRateLimit": "Error rate limit",
+      "waitingRoom": "Waiting room",
+      "autoban": "Auto ban",
+      "threatIntel": "Threat intel blocking",
+      "geo": "Geo restrictions",
+      "adminProtect": "Admin panel protection",
+      "listLinkage": "List linkage"
      }
     },
     "stageName": {

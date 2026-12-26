@@ -10,10 +10,6 @@
             <span>{{ t('app.security.policies.page.testBtn') }}</span>
           </el-button>
           <template v-if="!isReadOnly">
-            <el-button size="default" :disabled="loading" @click="openDefaultsDialog">
-              <el-icon><MagicStick /></el-icon>
-              <span>{{ t('app.security.policies.defaults.btn') }}</span>
-            </el-button>
             <el-button size="default" type="primary" :disabled="loading" @click="openDialog()">
               <el-icon><Plus /></el-icon>
               <span>{{ t('app.security.policies.page.create') }}</span>
@@ -69,6 +65,11 @@
               <el-tooltip v-if="row.crs_stale_selections" :content="t('app.security.policies.table.staleSelectionTip')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
                 <StatusTag tone="warning" disable-transitions class="policy-stale-tag">{{ t('app.security.policies.table.staleSelectionTag') }}</StatusTag>
               </el-tooltip>
+              <!-- DS-SN-8 托管标记：scenario_key 非空的策略名称旁「场景」chip（DS-TG），悬停显示所属场景名
+                   （DS-SN-9：场景名是前端词条按稳定键映射，未知键回落键本身）。 -->
+              <el-tooltip v-if="row.scenario_key" :content="scenarioLabel(row.scenario_key)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+                <StatusTag tone="primary" disable-transitions class="policy-managed-tag">{{ t('app.security.policies.managed.tag') }}</StatusTag>
+              </el-tooltip>
             </div>
           </template>
         </el-table-column>
@@ -120,7 +121,10 @@
         </el-table-column>
         <el-table-column :label="t('app.security.policies.table.status')" width="72">
           <template #default="{ row }">
-            <el-tooltip :show-after="200" :disabled="!isReadOnly" :content="readOnlyMessage">
+            <!-- DS-SN-8：锁定（未开「允许自定义」）时启用/停用开关不渲染（不是禁用），
+                 只读展示当前状态；开了「允许自定义」后恢复开关。 -->
+            <StatusTag v-if="policyLocked(row as PolicySummary)" :tone="boolTone(row.enabled)" disable-transitions>{{ row.enabled ? t('app.security.policies.status.enabled') : t('app.security.policies.status.disabled') }}</StatusTag>
+            <el-tooltip v-else :show-after="200" :disabled="!isReadOnly" :content="readOnlyMessage">
               <div>
                 <el-switch
                   v-model="row.enabled"
@@ -143,10 +147,13 @@
         <el-table-column v-if="!isReadOnly" :label="t('app.security.policies.table.actions')" min-width="230" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
-            <el-button size="small" link type="primary" @click="openDialog(row as PolicySummary)">{{ policyTypeOf(row as PolicySummary) === 'mixed' ? t('app.security.policies.action.view') : t('app.security.policies.action.edit') }}</el-button>
-            <el-button v-if="policyTypeOf(row as PolicySummary) !== 'mixed'" size="small" link type="primary" :disabled="securityBindingsLoading || securityBindingsFailed || bindRulesOpening" :title="securityBindingsLoading ? t('app.security.policies.bind.loadingTitle') : securityBindingsFailed ? t('app.security.policies.bind.failedTitle') : ''" @click="openBindRulesDialog(row as PolicySummary)">{{ t('app.security.policies.action.bindRules') }}</el-button>
-            <el-button v-if="policyTypeOf(row as PolicySummary) === 'mixed'" size="small" link type="warning" @click="openMigrateDialog(row as PolicySummary)">{{ t('app.security.policies.action.migrate') }}</el-button>
-            <el-button size="small" link type="danger" @click="handleDelete(row as PolicySummary)">{{ t('app.security.policies.common.delete') }}</el-button>
+            <!-- DS-SN-8：锁定时编辑/绑定（解绑）不渲染；「复制」只对托管策略出现（复制为自建策略）。 -->
+            <el-button v-if="!policyLocked(row as PolicySummary)" size="small" link type="primary" @click="openDialog(row as PolicySummary)">{{ policyTypeOf(row as PolicySummary) === 'mixed' ? t('app.security.policies.action.view') : t('app.security.policies.action.edit') }}</el-button>
+            <el-button v-if="!policyLocked(row as PolicySummary) && policyTypeOf(row as PolicySummary) !== 'mixed'" size="small" link type="primary" :disabled="securityBindingsLoading || securityBindingsFailed || bindRulesOpening" :title="securityBindingsLoading ? t('app.security.policies.bind.loadingTitle') : securityBindingsFailed ? t('app.security.policies.bind.failedTitle') : ''" @click="openBindRulesDialog(row as PolicySummary)">{{ t('app.security.policies.action.bindRules') }}</el-button>
+            <el-button v-if="!isManagedPolicy(row as PolicySummary) && policyTypeOf(row as PolicySummary) === 'mixed'" size="small" link type="warning" @click="openMigrateDialog(row as PolicySummary)">{{ t('app.security.policies.action.migrate') }}</el-button>
+            <!-- 删除/拆分迁移对托管策略一律不渲染：治理门两态都拒绝（删除始终不允许），渲染必得 400。 -->
+            <el-button v-if="!isManagedPolicy(row as PolicySummary)" size="small" link type="danger" @click="handleDelete(row as PolicySummary)">{{ t('app.security.policies.common.delete') }}</el-button>
+            <el-button v-if="isManagedPolicy(row as PolicySummary)" size="small" link type="primary" :loading="duplicatingPolicyId === row.id" @click="duplicatePolicy(row as PolicySummary)">{{ t('app.security.policies.managed.duplicate') }}</el-button>
             </div>
           </template>
         </el-table-column>
@@ -1206,94 +1213,6 @@
     />
   </div>
 
-    <!-- 默认策略弹框（交互约定）：地址列表区前置 + 可折叠行（展开显
-         用途/策略内容/引用列表）+ 行尾实时状态标签；结果态同构复用行布局。 -->
-    <el-dialog
-      v-model="defaultsVisible"
-      class="dlg-form"
-      width="min(760px, 94vw)"
-      :close-on-click-modal="false"
-      :close-on-press-escape="!defaultsRunning"
-      :show-close="!defaultsRunning"
->
-      <template #header>
-        <DialogHeader :icon="MagicStick" :title="t('app.security.policies.defaults.title')" :subtitle="t('app.security.policies.defaults.subtitle')" tone="primary" />
-      </template>
-      <div class="defaults-dialog-body">
-        <div v-if="!defaultsCatalog && defaultsLoadFailed" class="info-note-bar"><span class="info-note-desc">{{ t('app.security.policies.defaults.loadFailed') }}</span></div>
-        <FormNote block>
-          <p>{{ t('app.security.policies.defaults.previewTip') }}</p>
-          <p v-if="defaultsDisabledCount > 0"><FormNote tone="warning" :text="t('app.security.policies.defaults.disabledTip', { count: defaultsDisabledCount })" /></p>
-        </FormNote>
-        <template v-for="section in defaultsSections" :key="section.key">
-          <DialogSectionHeader :title="section.label" :tone="section.tone" />
-          <div class="dialog-panel defaults-panel">
-            <div
-              v-for="row in section.rows"
-              :key="section.key + row.name"
-              class="defaults-row"
-              :class="{ 'is-open': defaultsExpanded.has(section.key + row.name) }"
-              role="button"
-              :tabindex="0"
-              :aria-expanded="defaultsExpanded.has(section.key + row.name)"
-              @click="toggleDefaultsRow(section.key + row.name)"
-              @keydown.enter.prevent="activateOnce($event, () => toggleDefaultsRow(section.key + row.name))"
-              @keydown.space.prevent="activateOnce($event, () => toggleDefaultsRow(section.key + row.name))"
->
-              <div class="defaults-row-head">
-                <el-icon class="defaults-chevron"><ArrowRight /></el-icon>
-                <span class="defaults-row-name" :title="defaultPresetRowLabel(row, 'desc', t)">{{ defaultPresetRowLabel(row, 'name', t) }}</span>
-                <StatusTag :tone="defaultsPolicyTone(row.status)">{{ t(`app.security.policies.defaults.status.${row.status}`) }}</StatusTag>
-              </div>
-              <div v-if="defaultsExpanded.has(section.key + row.name)" class="defaults-row-detail" @click.stop>
-                <div class="defaults-detail-line">
-                  <span class="defaults-detail-label">{{ t('app.security.policies.defaults.detailPurpose') }}</span>
-                  <span class="defaults-detail-text">{{ defaultPresetRowLabel(row, 'desc', t) }}</span>
-                </div>
-                <div v-if="row.content" class="defaults-detail-line">
-                  <span class="defaults-detail-label">{{ t('app.security.policies.defaults.detailContent') }}</span>
-                  <span class="defaults-detail-text">{{ defaultPresetRowLabel(row, 'content', t) }}</span>
-                </div>
-                <div v-if="(row.listRefs?.length ?? 0) > 0 || (row.systemRefs?.length ?? 0) > 0" class="defaults-detail-line">
-                  <span class="defaults-detail-label">{{ t('app.security.policies.defaults.detailRefs') }}</span>
-                  <span class="defaults-detail-refs">
-                    <StatusTag v-for="r in row.listRefs ?? []" :key="r" tone="info">{{ refName(r) }}</StatusTag>
-                    <StatusTag v-for="r in row.systemRefs ?? []" :key="r" tone="info">{{ defaultPresetSystemListLabel(r, defaultsCatalog?.system_lists, t) }}</StatusTag>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </template>
-        <div v-if="defaultsPhase === 'done'" class="info-note-bar defaults-done-tip">
-          <span v-if="defaultsApplyFailed && defaultsFailedItems.length" class="info-note-desc">{{ t('app.security.policies.defaults.failedItemsTip', { count: defaultsFailedItems.length }) }}</span>
-          <span v-else-if="defaultsApplyFailed" class="info-note-desc">{{ t('app.security.policies.defaults.statusUnknownTip') }}</span>
-          <span v-else class="info-note-desc">
-            {{ t('app.security.policies.defaults.doneBindTip') }}
-              <AccessibleLink type="primary" size="small" @click="defaultsVisible = false">{{ t('app.security.policies.defaults.goRules') }}</AccessibleLink>
-            {{ t('app.security.policies.defaults.doneListTip') }}
-              <AccessibleLink type="primary" size="small" @click="goToIpLists">{{ t('app.security.policies.defaults.goLists') }}</AccessibleLink>
-          </span>
-        </div>
-        <div v-if="defaultsPhase === 'done' && defaultsApplyFailed && defaultsFailedItems.length" class="defaults-failed-names">
-          <StatusTag v-for="n in defaultsFailedItems" :key="n.kind + n.name" tone="danger">{{ defaultPresetRowLabel(n, 'name', t) }}</StatusTag>
-        </div>
-      </div>
-      <template #footer>
-        <template v-if="!defaultsCatalog && defaultsLoadFailed">
-          <el-button size="default" :disabled="defaultsLoading" @click="defaultsVisible = false">{{ t('app.security.policies.common.cancel') }}</el-button>
-          <el-button size="default" type="primary" :loading="defaultsLoading" @click="loadDefaultsCatalog">{{ t('app.security.policies.defaults.retry') }}</el-button>
-        </template>
-        <template v-else-if="defaultsPhase !== 'done'">
-          <el-button size="default" :disabled="defaultsRunning" @click="defaultsVisible = false">{{ t('app.security.policies.common.cancel') }}</el-button>
-          <el-button size="default" type="primary" :loading="defaultsRunning" :disabled="!defaultsCatalog" @click="runApplyDefaults">{{ t(defaultsAllExist ? 'app.security.policies.defaults.reCreate' : 'app.security.policies.defaults.start') }}</el-button>
-        </template>
-        <template v-else>
-          <el-button size="default" v-if="defaultsApplyFailed" :loading="defaultsRunning" @click="runApplyDefaults">{{ t('app.security.policies.defaults.retry') }}</el-button>
-          <el-button size="default" type="primary" @click="defaultsVisible = false">{{ t('app.security.policies.common.close') }}</el-button>
-        </template>
-      </template>
-    </el-dialog>
     <SecurityTestDialog v-model="securityTestVisible" :read-only="isReadOnly" />
 </template>
 
@@ -1304,14 +1223,13 @@ import { ref, onMounted, onUnmounted, computed, watch, h, reactive } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import { cityEnName } from '@/utils/cityEnNames'
 import { useI18n } from 'vue-i18n'
-import { Aim, Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document, MagicStick } from '@element-plus/icons-vue'
+import { Aim, Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import type { CascaderNode, CascaderProps } from 'element-plus'
 import { request, ApiRequestError, mfaAwareSuccess } from '@/utils/api'
 import { CC_DEFAULT_PROFILE, ccMatchProfile, ccRecommendValues, type CCRecommendValues, type CCSiteProfile } from '@/utils/ccRecommend'
 import { showSaveResult } from '@/utils/saveResult'
-import { defaultsFlowOpening, defaultsFlowSettled, defaultsFlowStarting, failedDefaultItems, type DefaultFailedItem } from '@/utils/defaultPolicyApply'
-import { defaultPresetRowLabel, defaultPresetSystemListLabel } from '@/utils/defaultPresets'
+import { defaultPresetRowLabel } from '@/utils/defaultPresets'
 import { isCaddyApplyDegraded, mergeBulkResults } from '@/utils/bulkApplyResult'
 import { isValidCidr } from '@/utils/ipAddress'
 import { popperViewportSafe } from '@/utils/popper'
@@ -1385,18 +1303,39 @@ import { buildPolicyPayload, ccDetectWithoutHumanWarning, ccEffectiveAction, ccF
 import { activateOnce } from '@/utils/keyboardActivate'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
-import { boolTone, defaultsPolicyTone, migrateChildTone, policyTypeTone } from '@/utils/statusTone'
+import { boolTone, migrateChildTone, policyTypeTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
 
 const { t, locale } = useI18n()
 // 策略测试弹框（安全策略页主入口）
 const securityTestVisible = ref(false)
-// 预置内容的显示名：默认策略/预置名单由服务端按身份下发 name_key（语言无关
+// 预置内容的显示名：预置策略/预置名单由服务端按身份下发 name_key（语言无关
 // 稳定码，单源 internal/models/default_presets.go），界面按词条渲染；用户自建
 // （无键）显示原文。未知键 fail-visible（见 utils/defaultPresets）。
 const presetName = (row: { name: string; name_key?: string }): string => defaultPresetRowLabel(row, 'name', t)
 
-interface PolicyDetail extends ResponseHeadersPolicyData { id: number; name: string; name_key?: string; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_min_requests?: number; cc_4xx_count?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number;  rule_pack_refs?: RulePackSelection[] }
+// ── 场景防护托管（DS-SN-8 / DS-SN-9）──
+// 锁定判据取自场景目录 intent.customize_allowed（页面加载时取一次；取不到按锁定处理）。
+interface SecurityScenarioIntentView { customize_allowed?: Record<string, boolean> }
+const scenarioCustomizeAllowed = ref<Record<string, boolean>>({})
+const isManagedPolicy = (row: PolicySummary): boolean => (row.scenario_key ?? '') !== ''
+// 锁定 = 托管且该场景未开「允许自定义」；未知场景键同样按锁定处理（映射表无该键）。
+const policyLocked = (row: PolicySummary): boolean =>
+  isManagedPolicy(row) && scenarioCustomizeAllowed.value[row.scenario_key as string] !== true
+// 场景名：前端词条按稳定键映射（DS-SN-9），未知键回落显示键本身，不报错不空白。
+const scenarioLabel = (key: string): string => {
+  const path = `app.security.policies.managed.scenario.${key}`
+  const label = t(path)
+  return label === path ? key : label
+}
+const loadScenarioCustomize = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<{ intent?: SecurityScenarioIntentView }>>('/security/scenarios', { silent: true })
+    scenarioCustomizeAllowed.value = res.data?.intent?.customize_allowed ?? {}
+  } catch { scenarioCustomizeAllowed.value = {} }
+}
+
+interface PolicyDetail extends ResponseHeadersPolicyData { id: number; name: string; name_key?: string; scenario_key?: string; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_min_requests?: number; cc_4xx_count?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number;  rule_pack_refs?: RulePackSelection[] }
 // 规则行消费面（关联规则行内执行序/投影数据源；协议与域名等展示字段）
 interface Rule { caddy_id: string; name: string; domain: string; listen_port: number; protocol: string; enable_tls?: boolean }
 // v2.2.0 多策略绑定：/security/bindings 的值从单 BindingInfo 改为数组（rank 序=执行序；
@@ -1406,196 +1345,9 @@ interface ChainEntry { policyId: number | null; name: string; name_key?: string;
 interface BoundRuleRow { caddyId: string; name: string; protocol: string; domain: string; listenPort: number; enableTls: boolean; chain: ChainEntry[]; showPerfTip: boolean }
 interface BlockPage { id: number; name: string; content?: string; name_key?: string }
 
-// ── 默认策略弹框（约定 2026-11-20）──
-// name_key 是预置内容的语言无关稳定码（internal/models/default_presets.go 单源）：
-// 库内中文名只作身份判据/审计母本，界面按码查词条渲染。
-interface DefaultCatalogList { key: string; name: string; name_key?: string; desc: string; category: string; status: string }
-interface DefaultCatalogPolicy { name: string; name_key?: string; desc: string; policy_type: string; content: string; status: string; list_refs: string[]; system_list_refs: string[] }
-interface DefaultCatalogSystemList { name: string; name_key?: string }
-interface DefaultCatalog { lists: DefaultCatalogList[]; policies: DefaultCatalogPolicy[]; system_lists?: DefaultCatalogSystemList[] }
-interface DefaultApplyItem { kind: string; name: string; name_key?: string; stage?: string; status: string; id: number }
-const defaultsVisible = ref(false)
-const defaultsPhase = ref<'preview' | 'running' | 'done'>('preview')
-const defaultsRunning = computed(() => defaultsPhase.value === 'running')
-const defaultsCatalog = ref<DefaultCatalog | null>(null)
-const defaultsItems = ref<DefaultApplyItem[]>([])
-// 应用失败态：失败即完成态（phase=done，弹框可关），但结果区必须显性区分
-// 「全部成功」——单事务失败整体回滚且失败信封不带已建项，故失败面呈现
-// 「状态未知」而非穷举名单（见 utils/defaultPolicyApply.failedDefaultItems）。
-const defaultsApplyFailed = ref(false)
-// 目录加载态：失败时弹框内必须能重拉（重试按钮），不能只有打开那一次 GET。
-const defaultsLoadFailed = ref(false)
-const defaultsLoading = ref(false)
-const defaultsExpanded = ref(new Set<string>())
-const toggleDefaultsRow = (key: string): void => {
-  const next = new Set(defaultsExpanded.value)
-  if (next.has(key)) next.delete(key)
-  else next.add(key)
-  defaultsExpanded.value = next
-}
-// 阶段分区 tone（语义色）：信任=success / IP 控制=primary / CC=warning / WAF=danger
-const DEFAULTS_STAGE_TONE: Record<'stage0' | 'stage1' | 'stage2' | 'stage3' | 'response_headers', 'primary' | 'success' | 'warning' | 'danger'> = {
-  stage0: 'success', stage1: 'primary', stage2: 'warning', stage3: 'danger', response_headers: 'primary',
-}
-interface DefaultsRow { name: string; name_key?: string; desc: string; content: string; status: string; listRefs: string[]; systemRefs: string[] }
-interface DefaultsSection { key: string; label: string; tone: 'primary' | 'success' | 'warning' | 'danger'; rows: DefaultsRow[] }
-// apply 结果状态覆盖（created/exists/rebuilt → 行标签实时翻新）
-const defaultsAppliedStatus = computed(() => {
-  const map = new Map<string, string>()
-  for (const it of defaultsItems.value) map.set(it.kind + it.name, it.status)
-  return map
-})
-const rowStatus = (kind: string, name: string, catalogStatus: string): string =>
-  defaultsAppliedStatus.value.get(kind + name) ?? catalogStatus
-// 失败项=目录里有、结果项里没有的条目（kind+name 复合键，utils 纯函数单源）。
-// 无结果集（单事务回滚/请求失败）时返回空——此时状态未知，不做全目录差集。
-const defaultsFailedItems = computed<DefaultFailedItem[]>(() =>
-  failedDefaultItems(defaultsCatalog.value, defaultsItems.value))
-const defaultsSections = computed<DefaultsSection[]>(() => {
-  if (!defaultsCatalog.value) return []
-  const sections: DefaultsSection[] = []
-  const listRows = defaultsCatalog.value.lists.map((l) => ({
-    name: l.name, name_key: l.name_key, desc: l.desc, content: '', listRefs: [] as string[], systemRefs: [] as string[],
-    status: rowStatus('list', l.name, l.status),
-  }))
-  if (listRows.length > 0) {
-    sections.push({ key: 'lists', label: t('app.security.policies.defaults.listsTitle'), tone: 'success', rows: listRows })
-  }
-  const byStage = new Map<string, DefaultCatalogPolicy[]>()
-  for (const pol of defaultsCatalog.value.policies) {
-    const arr = byStage.get(pol.policy_type) ?? []
-    arr.push(pol)
-    byStage.set(pol.policy_type, arr)
-  }
-  for (const [stage, policies] of byStage) {
-    const opt = POLICY_TYPE_CREATE_OPTIONS.find((o) => o.value === stage)
-    if (!opt) continue // 未知阶段不入组（fail-safe）
-    sections.push({
-      key: stage,
-      label: opt.label,
-      tone: DEFAULTS_STAGE_TONE[opt.value],
-      rows: policies.map((pol) => ({
-        name: pol.name, name_key: pol.name_key, desc: pol.desc, content: pol.content,
-        listRefs: pol.list_refs ?? [], systemRefs: pol.system_list_refs ?? [],
-        status: rowStatus('policy', pol.name, pol.status),
-      })),
-    })
-  }
-  return sections
-})
-// 预置名称渲染单源：库内中文名只作身份判据，界面在模板里按 name_key 查词条
-// （utils/defaultPresets；未知码 fail-visible 原样显示码）；未登记的行
-// （用户自建/旧后端无键）显示后端原文。
-// §15 状态标签语义：未创建/已存在=info·success、创建后=success、需重建/已重建/已禁用=warning
-  status === 'missing' || status === 'exists' ? 'info' : status === 'created' ? 'success' : 'warning'
-// disabled=行存在但 enabled=0（用户手动禁用）。apply（非 reset）不改写它——既不算
-// exists 也不算 missing；reset 才删除重建恢复 enabled=1。故「可执行动作」判据必须
-// 把 disabled 视为已存在（否则含禁用项时永远停在「开始创建」，而 apply 是空操作，
-// 「重新创建/reset」入口彻底不可达=禁用态不可恢复）。
-const defaultsAllExist = computed(() => {
-  const cat = defaultsCatalog.value
-  if (!cat) return false
-  const present = (s: string): boolean => s === 'exists' || s === 'disabled'
-  return cat.lists.every((l) => present(l.status)) && cat.policies.every((p) => present(p.status))
-})
-// 禁用项提示：非 reset 的 apply 对它们零动作，必须在确认前告知「重置才恢复」。
-const defaultsDisabledCount = computed(() => {
-  const cat = defaultsCatalog.value
-  if (!cat) return 0
-  return cat.lists.filter((l) => l.status === 'disabled').length
-    + cat.policies.filter((p) => p.status === 'disabled').length
-})
-// 用户列表引用：按目录 name_key 渲染（预置列表=键化名称；用户自建列表无键=原文）。
-const refName = (ref: string): string => {
-  const row = defaultsCatalog.value?.lists.find((l) => l.key === ref)
-  return defaultPresetRowLabel(row ?? { name: ref }, 'name', t)
-}
-const loadDefaultsCatalog = async (): Promise<void> => {
-  defaultsLoading.value = true
-  try {
-    const res = await request.get<APIResponse<DefaultCatalog>>('/security/policies/default-catalog')
-    defaultsCatalog.value = res.data ?? null
-    defaultsLoadFailed.value = defaultsCatalog.value === null
-  } catch {
-    defaultsCatalog.value = null
-    defaultsLoadFailed.value = true
-    toast.error(t('app.security.policies.defaults.loadFailed'))
-  } finally {
-    defaultsLoading.value = false
-  }
-}
-const openDefaultsDialog = async (): Promise<void> => {
-  const flow = defaultsFlowOpening()
-  defaultsPhase.value = flow.phase
-  defaultsApplyFailed.value = flow.failed
-  defaultsItems.value = []
-  // 先清快照再拉取：打开瞬间不得渲染上一次的目录（状态可能已过期——
-  // 别处刚创建/禁用同名策略，旧快照会把行标签显示成已过时的「未创建」）。
-  defaultsCatalog.value = null
-  defaultsLoadFailed.value = false
-  defaultsVisible.value = true
-  await loadDefaultsCatalog()
-}
-const runApplyDefaults = async (): Promise<void> => {
-  // §14 操作确认：批量创建/重建为状态变更操作，取消不执行；全部已存在时走
-  // 重新创建（reset）——删除重建全部默认策略（自定义修改丢失，绑定保留）。
-  const reset = defaultsAllExist.value
-  try {
-    await ElMessageBox.confirm(
-      t(reset
-        ? (defaultsDisabledCount.value > 0
-          ? 'app.security.policies.defaults.reConfirmWithDisabled'
-          : 'app.security.policies.defaults.reConfirm')
-        : 'app.security.policies.defaults.applyConfirm'),
-      t('app.security.policies.common.confirmTitle'),
-      { type: 'warning' },
-    )
-  } catch {
-    return
-  }
-  const starting = defaultsFlowStarting()
-  defaultsPhase.value = starting.phase
-  defaultsApplyFailed.value = starting.failed
-  try {
-    const res = await request.post<APIResponse<DefaultApplyItem[]>>('/security/policies/apply-defaults', { reset })
-    defaultsItems.value = res.data ?? []
-    const settled = defaultsFlowSettled(true)
-    defaultsPhase.value = settled.phase
-    defaultsApplyFailed.value = settled.failed
-    // 退化 200（security.savedButCaddyReloadFailed：DB 已提交但重载 Caddy 失败）必须走 showSaveResult
-    // 的常驻警告——原实现恒 ElMessage.success，重载失败被伪装成成功、用户
-    // 无从得知策略尚未生效。普通成功仍走 MFA 感知提示。
-    showSaveResult(res, t('app.security.policies.defaults.doneToast'))
-    void fetchData()
-    // 目录重拉：行标签从「未创建/需重建」实时翻成「已存在」
-    try {
-      const cat = await request.get<APIResponse<DefaultCatalog>>('/security/policies/default-catalog')
-      defaultsCatalog.value = cat.data ?? defaultsCatalog.value
-    } catch { /* 目录刷新失败不覆盖结果态——apply 状态仍已覆盖行标签 */ }
-  } catch {
-    // 单事务整体回滚：失败面没有已建项（后端错误信封的 Data 恒空），不伪造
-    // 部分进度——结果集保持为空，失败名单回落「状态未知」文案。
-    const settled = defaultsFlowSettled(false)
-    defaultsPhase.value = settled.phase
-    defaultsApplyFailed.value = settled.failed
-    toast.error(t('app.security.policies.defaults.applyFailed'))
-  } finally {
-    // 兜底：任何未走到 done 的路径都必须退出 running（失败即完成态，可关框、
-    // 可重试）。否则 running 会永久锁死弹框（show-close / escape / 取消全被禁）。
-    if (defaultsPhase.value === 'running') {
-      const settled = defaultsFlowSettled(false)
-      defaultsPhase.value = settled.phase
-      defaultsApplyFailed.value = settled.failed
-    }
-  }
-}
-// 指引链接：同款深链 window.open（goToBlockPagesPage 同范式）。「返回策略列表」不经
-// 此处——用户就在策略列表页，关闭弹框即回到列表，不新开同页标签。
-const goToIpLists = () => { window.open(pageUrl('security-rules', { [DEEP_LINK_PARAMS.securityRulesTab]: 'ip-lists' }), '_blank', 'noopener') }
-
 const blockPages = ref<BlockPage[]>([])
 
-interface PolicySummary extends ResponseHeadersPolicyData { crs_stale_selections?: boolean; id: number; name: string; name_key?: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
+interface PolicySummary extends ResponseHeadersPolicyData { crs_stale_selections?: boolean; scenario_key?: string; id: number; name: string; name_key?: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
 
 
 
@@ -2111,6 +1863,8 @@ const viewPolicySections = computed<ViewPolicySection[]>(() => {
       title: t('app.security.policies.step.basic'),
       rows: [
         { label: t('app.security.policies.editor.nameLabel'), value: d.name },
+        // DS-SN-8：详情面披露所属场景（托管策略），与列表「场景」chip 同一词条单源。
+        ...(d.scenario_key ? [{ label: t('app.security.policies.managed.scenarioLabel'), value: scenarioLabel(d.scenario_key) }] : []),
         { label: t('app.security.policies.editor.descLabel'), value: d.description || '-' },
         { label: t('app.security.policies.view.typeLabel'), value: POLICY_TYPE_LABELS.mixed },
         { label: t('app.security.policies.editor.enabledLabel'), value: d.enabled ? t('app.security.policies.status.enabled') : t('app.security.policies.status.disabled') },
@@ -4446,6 +4200,25 @@ const policyDeleteMessage = (row: PolicySummary) => {
   const count = policyDeleteScope(row.rule_count, securityBindingsFailed.value ? 0 : policyBoundRules(row.id).length)
   return count === 0 ? confirm : h('div', [h('div', confirm), h('p', { class: 'confirm-scope-lead' }, t('app.security.policies.msg.deleteScopeLead', { n: count }))])
 }
+// DS-SN-8「复制」：托管策略复制为自建策略（不带绑定），成功后顶部动态提示并打开新策略；
+// 治理门拒绝（HTTP 400，security.scenarioPolicyLocked）由全局拦截器按既有通道提示，此处不另写文案。
+const duplicatingPolicyId = ref<number | null>(null)
+const duplicatePolicy = async (row: PolicySummary): Promise<void> => {
+  if (duplicatingPolicyId.value !== null) return
+  duplicatingPolicyId.value = row.id
+  try {
+    const res = await request.post<APIResponse<{ id: number }>>(`/security/policies/${row.id}/duplicate`)
+    showSaveResult(res, t('app.security.policies.managed.duplicated'))
+    await fetchData()
+    const created = policies.value.find((p) => p.id === res.data?.id)
+    if (created) {
+      activeTypeTab.value = policyTypeOf(created)
+      await openDialog(created)
+    }
+  } catch { /* 失败已由全局拦截器 toast（含托管拒绝的稳定键） */ }
+  finally { duplicatingPolicyId.value = null }
+}
+
 function handleDelete(row: PolicySummary) {
   // 重入守卫(快速双击叠加双确认框→双 DELETE 误报)+
   // 取消与失败分离(原空 catch 同时吞掉网络失败,行滞留至下轮)。
@@ -4576,6 +4349,7 @@ onMounted(async () => {
   const openIpFeed = query.get(DEEP_LINK_PARAMS.policyIpFeed) === '1'
   const openWafExclusions = query.get(DEEP_LINK_PARAMS.policyWafExclusions) === '1'
   if (search || query.has(DEEP_LINK_PARAMS.policyId) || query.has(DEEP_LINK_PARAMS.policyIpFeed) || query.has(DEEP_LINK_PARAMS.policyWafExclusions)) window.history.replaceState(null, '', window.location.pathname)
+  void loadScenarioCustomize()
   const loaded = await fetchData()
   await loadRulePackCatalog()
   // 首屏默认落在第一个非空类型（全空回落阶段 1）——硬编码阶段 1 会让只部署
@@ -4903,24 +4677,6 @@ onMounted(async () => {
 <style scoped>
 .placeholder-code { padding: 0 4px; background: var(--el-fill-color-light); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-note); }
 
-/* 默认策略弹框（第六轮：折叠行交互）；正文限高走全局单源（§26-2）。 */
-.defaults-dialog-body .dsh-head { margin-top: 16px; }
-.defaults-dialog-body .dsh-head:first-of-type { margin-top: 0; }
-.defaults-panel { padding: 4px 0; }
-.defaults-row { padding: 0; cursor: pointer; transition: background-color 0.15s; }
-.defaults-row:hover { background: var(--el-fill-color-light, var(--surface-head)); }
-.defaults-row.is-open { background: var(--el-fill-color-lighter, var(--surface-stripe)); }
-.defaults-row + .defaults-row { border-top: 1px solid var(--el-border-color-lighter, var(--border)); }
-.defaults-row-head { display: flex; align-items: center; gap: 8px; padding: 4px 12px; min-height: 32px; }
-.defaults-chevron { font-size: var(--fs-note); color: var(--el-text-color-secondary); transition: transform 0.2s; }
-.defaults-row.is-open .defaults-chevron { transform: rotate(90deg); }
-.defaults-row-name { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 600; color: var(--el-text-color-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.defaults-row-detail { padding: 2px 12px 12px 32px; display: flex; flex-direction: column; gap: 6px; }
-.defaults-detail-line { display: flex; align-items: flex-start; gap: 12px; }
-.defaults-detail-label { flex: none; font-size: var(--fs-note); color: var(--el-text-color-secondary); }
-.defaults-detail-text { font-size: var(--fs-note); color: var(--el-text-color-primary); line-height: 1.6; }
-.defaults-detail-refs { display: flex; flex-wrap: wrap; gap: 4px; }
-.defaults-done-tip { margin-top: 12px; }
-.defaults-done-tip :deep(.el-link) { font-size: var(--fs-note); vertical-align: baseline; }
-.defaults-failed-names { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+/* DS-SN-8 托管标记 chip（名称列，随 stale-tag 同形） */
+.policy-managed-tag { flex: 0 0 auto; }
 </style>

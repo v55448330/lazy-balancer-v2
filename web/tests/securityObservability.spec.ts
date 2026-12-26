@@ -36,14 +36,15 @@ const overview = code('src/views/security/SecurityOverview.vue')
 
 // ── 策略列表「状态」列：启停开关 ──
 
-test('策略列表状态｜状态单元格是绑定启用态的开关，不按关联规则数改判', () => {
+test('策略列表状态｜未锁定行是启用开关，锁定行只读标签；不按关联规则数改判', () => {
   const labelAt = policies.indexOf(`:label="t('app.security.policies.table.status')"`)
   assert.ok(labelAt > 0, '状态列必须在场')
   const column = elementSlice(policies, policies.lastIndexOf('<el-table-column', labelAt), 'el-table-column')
-  assert.match(column, /<el-switch\s+v-model="row\.enabled"/, '状态列直接渲染绑定启用态的开关')
-  assert.doesNotMatch(column, /el-tag|policies\.status\.(enabled|disabled)/, '状态列不再显示启用/禁用标签')
+  assert.match(column, /<el-switch\s+v-model="row\.enabled"/, '未锁定行渲染绑定启用态的开关')
+  // DS-SN-8：锁定（未开「允许自定义」）的托管行开关不渲染，只读 StatusTag 展示当前状态。
+  assert.match(column, /<StatusTag v-if="policyLocked\(row as PolicySummary\)" :tone="boolTone\(row\.enabled\)"/, '锁定行只读展示启用态')
   assert.doesNotMatch(column, /rule_count/, '状态列不得按关联规则数改判（关联规则数在独立列）')
-  // 行启停开关只此一处：操作列不得再放一个
+  // 行启停开关只此一处：操作列不得再放一个（锁定分支无开关）
   assert.equal((policies.match(/v-model="row\.enabled"/g) ?? []).length, 1, '列表行启停开关只能有一个（状态列）')
 })
 
@@ -147,14 +148,10 @@ test('策略启停｜词条：zh/en 成对，确认文案一句话', () => {
 
 // ── 跳转与深链 ──
 
-test('策略页跳转｜“查看自动封禁配置”带配置意图深链；“返回策略列表”只关闭弹框', () => {
+test('策略页跳转｜“查看自动封禁配置”带配置意图深链', () => {
   const goToAutoban = section(policies, 'const goToAutobanConfig = ', '\n')
   assert.match(goToAutoban, /pageUrl\('security-events', \{ \[DEEP_LINK_PARAMS\.eventsAutoban\]: EVENTS_AUTOBAN_CONFIG \}\)/)
-  // 「返回策略列表」：用户就在策略列表页，关闭弹框即回到列表（与弹框 footer 的
-  // 「关闭」同一写法），不新开同页标签。
-  const doneTip = section(policies, 'class="info-note-bar defaults-done-tip"', '</div>')
-  assert.match(doneTip, /<AccessibleLink type="primary" size="small" @click="defaultsVisible = false">\{\{ t\('app\.security\.policies\.defaults\.goRules'\) \}\}<\/AccessibleLink>/)
-  assert.doesNotMatch(policies, /window\.open\(pageUrl\('security-policies'\)/, '返回列表不得新开同页标签')
+  assert.doesNotMatch(policies, /window\.open\(pageUrl\('security-policies'\)/, '同页跳转不得新开同页标签')
 })
 
 test('事件页深链消费｜挂载时按意图打开自动封禁配置弹框，消费后清除 query；不带动作筛选', () => {

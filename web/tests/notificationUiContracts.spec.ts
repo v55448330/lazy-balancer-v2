@@ -1,5 +1,4 @@
 // 通知中心 / 安全策略 / 威胁大屏的交互与可访问性契约：
-//   - 默认策略折叠行键盘可达（role/tabindex/aria-expanded/Enter+Space 去重）
 //   - 秒级刷新的大屏主时钟不得是 live region（读屏每秒播报）
 //   - 混合策略查看弹框体限高 + 内部滚动（§16，与同文件另两个弹框同口径）
 //   - 通知面表单描述必须用 §16 标准类（form-tip-inline/form-tip-line）
@@ -28,20 +27,6 @@ const openTagWith = (text: string, tag: string, marker: RegExp): string => {
   return hit
 }
 
-// ── 默认策略折叠行的键盘可达性 ──
-test('默认策略折叠行：role=button + tabindex + aria-expanded + Enter/Space 去重激活', () => {
-  const policies = code(POLICIES)
-  const row = openTagWith(policies, 'div', /class="defaults-row"/)
-  assert.match(row, /role="button"/, '可点击行必须声明按钮语义')
-  assert.match(row, /:tabindex="0"/, '行必须进入 Tab 序（纯键盘用户可达）')
-  assert.match(row, /:aria-expanded="defaultsExpanded\.has\(section\.key \+ row\.name\)"/, '展开态必须暴露给读屏')
-  assert.match(row, /@keydown\.enter\.prevent="activateOnce\(\$event,/, 'Enter 激活且长按去重')
-  assert.match(row, /@keydown\.space\.prevent="activateOnce\(\$event,/, 'Space 激活且阻止页面滚动')
-  assert.match(row, /@click="toggleDefaultsRow\(section\.key \+ row\.name\)"/, '鼠标路径保持原有行为')
-  // 同文件既有 a11y 范式（rule-picker-trigger）必须在位，两处同形
-  assert.match(openTagWith(policies, 'div', /class="rule-picker-trigger"/), /role="button" tabindex="0"/)
-})
-
 // ── 大屏主时钟不是 live region ──
 test('秒级刷新主时钟不得标 role=status（读屏每秒播报）', () => {
   const threat = code(THREAT)
@@ -54,13 +39,13 @@ test('秒级刷新主时钟不得标 role=status（读屏每秒播报）', () =>
 })
 
 // ── 弹框体高度门（§26-2：全局单源限高）──
-test('安全策略三个弹框：正文不再自写限高公式，统一走全局单源', () => {
+test('安全策略弹框：正文不再自写限高公式，统一走全局单源', () => {
   const policies = code(POLICIES)
   const dialog = openTagWith(policies, 'el-dialog', /v-model="viewPolicyVisible"/)
   assert.match(dialog, /class="[^"]*\bdlg-form\b/, '只读弹框必须挂 dlg-form（表单行/标签/说明语义）')
   // 2026-11-25 §26-2 约定：弹框体限高只允许全局 .el-dialog .el-dialog__body 一处，
   // 组件自写的 100vh − 300px 一类公式一律删除——否则同一弹框出现两条滚动区。
-  for (const selector of ['.view-policy-body', '.wizard-content', '.defaults-dialog-body']) {
+  for (const selector of ['.view-policy-body', '.wizard-content']) {
     assert.doesNotMatch(
       policies,
       new RegExp(`\\${selector}\\s*\\{[^}]*max-height`),

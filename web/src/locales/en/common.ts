@@ -247,6 +247,7 @@ export default {
     securityData: 'Security data',
     securityPolicy: 'Security policy',
     securityEvent: 'Security event',
+    scenarioProtection: 'Scenario protection',
     integrityRecord: 'Integrity record',
     recoveryCodes: 'Recovery codes',
     blockPage: 'Block page',

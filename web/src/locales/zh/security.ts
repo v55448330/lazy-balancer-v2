@@ -209,7 +209,7 @@ export default {
     "actionDisable": "禁用",
     "actionEdit": "编辑",
     "actionEnable": "启用",
-    "ineffectiveNotice": "“自动封禁名单”尚未被启用中的 IP 访问控制（黑名单）策略引用；可经安全策略页“默认策略”创建“自动封禁联动”，或到“安全规则 → IP 名单”手动引用",
+    "ineffectiveNotice": "“自动封禁名单”尚未被启用中的 IP 访问控制（黑名单）策略引用；可在场景防护页确认“名单联动”已启用，或到“安全规则 → IP 名单”手动引用",
     "ineffectiveBindingNotice": "“自动封禁联动”策略已就绪并引用了名单，但尚未关联负载均衡规则——在策略编辑的“关联规则”步骤绑定规则后生效",
     "ineffectiveBoundNotice": "“自动封禁联动”策略已关联 {n} 条规则，但这些规则当前没有转发流量（TLS 类、已禁用或没有启用的上游），自动封禁暂不生效",
     "goToBindingRules": "前往绑定规则",
@@ -525,7 +525,7 @@ export default {
      "escalationOffShort": "关闭",
      "escalationStandardShort": "标准",
      "escalationAggressiveShort": "激进",
-     "ineffective": "“自动封禁名单”未被启用中的 IP 访问控制（黑名单）策略引用；可经“默认策略”创建“自动封禁联动”",
+     "ineffective": "“自动封禁名单”未被启用中的 IP 访问控制（黑名单）策略引用；可在场景防护页确认“名单联动”已启用",
      "ineffectiveBinding": "“自动封禁联动”策略已就绪，但尚未关联负载均衡规则——绑定规则后生效",
      "feedDegraded": "计数喂入源降级，自动封禁计数可能偏少",
      "durationEscalatesTip": "累犯升级已开启：实际封禁时长按该身份的累计封禁次数升档（首次=配置时长）",
@@ -666,6 +666,180 @@ export default {
     "weekdaySat": "六",
     "clockDateFormat": "{date} 星期{day}",
     "provinceLoadFailedMsg": "省界数据加载失败，本次下钻未展开；可再次点击国家重试"
+   },
+   "scenarios": {
+    "page": {
+     "title": "场景防护",
+     "desc": "按场景部署站点安全防护：开关、强度与站点规模统一调整，预览确认后一次性应用",
+     "adjustStrength": "调整",
+     "modeLabel": "模式",
+     "loadFailed": "场景数据读取失败"
+    },
+    "common": { "cancel": "取消", "confirm": "确定", "close": "关闭", "retry": "重试" },
+    "tab": { "protect": "网站防护", "traffic": "流量与封禁", "access": "访问控制" },
+    "mode": { "blocking": "拦截", "detection": "仅观察" },
+    "card": {
+     "statusEnabled": "已启用",
+     "statusDisabled": "未启用",
+     "statusCustomized": "已自定义",
+     "settings": "设置",
+     "more": "更多",
+     "allowCustomize": "允许自定义",
+     "restoreStandard": "恢复标准",
+     "restoreDone": "已恢复标准配置"
+    },
+    "desc": {
+     "webAttack": "覆盖 SQL 注入、XSS、命令执行等常见 Web 攻击，灵敏度随强度档位调整",
+     "dataLeak": "检查响应内容与安全响应头，降低源码、报错等敏感信息外泄风险",
+     "sensitiveFiles": "拦截对备份、配置、密钥等敏感文件路径的探测请求",
+     "hotlink": "校验来源头，阻止其他网站盗用站点的图片等静态资源",
+     "csrf": "对状态变更请求校验来源，降低跨站伪造提交风险",
+     "cc": "按站点规模识别请求异常并触发验证或限流，缓解 CC 攻击",
+     "pathRateLimit": "对指定路径前缀单独限制请求速率",
+     "loginProtect": "对登录路径限制失败尝试次数，缓解撞库与爆破",
+     "errorRateLimit": "对持续产生异常状态码的来源限流",
+     "waitingRoom": "流量超过名额时让新访客排队进入，保护站点不被压垮",
+     "threatIntel": "拦截威胁情报库与恶意地址名单中的来源（含名单联动）",
+     "geo": "按省、市或国家放行或拦截来源",
+     "adminProtect": "限制管理后台路径仅允许指定地址访问"
+    },
+    "strength": {
+     "currentLevel": "当前",
+     "customizedTitle": "自定义（基于 {level} 档）",
+     "paramColumn": "参数",
+     "overrideNote": "数值参数可在当前档基础上微调，微调后按自定义生效；切换档位会丢弃微调并整组回填。",
+     "switchConfirmTitle": "切换强度档位",
+     "switchConfirmText": "已有微调参数，切换到“{level}”将丢弃微调并整组回填。是否继续？",
+     "levelNames": { "relaxed": "宽松", "lenient": "偏宽", "standard": "标准", "strict": "偏严", "tightest": "严格" },
+     "levelDesc": {
+      "relaxed": "只拦高危攻击，误报最少",
+      "lenient": "拦常见攻击，误报较低",
+      "standard": "推荐基线，覆盖全部规则组",
+      "strict": "灵敏度更高，拦截更激进",
+      "tightest": "最高灵敏度，适合高风险站点"
+     },
+     "param": {
+      "waf_anomaly_threshold": "WAF 异常阈值",
+      "request_groups": "检测范围",
+      "autoban": "自动封禁",
+      "cc_multiplier": "CC 阈值倍率",
+      "login_failures": "登录失败次数",
+      "waiting_room_multiplier": "名额倍率"
+     },
+     "requestGroups": { "injection_and_rce": "注入与命令执行类", "plus_protocol": "注入 + 协议类", "all": "全部规则组" },
+     "autobanProfile": { "off": "关闭", "conservative": "保守", "standard": "标准", "strict": "严格", "enhanced": "增强" }
+    },
+    "settings": {
+     "dialogTitle": "{name}设置",
+     "action": { "challenge": "人机验证", "queue": "排队等待", "reject": "拒绝" },
+     "label": {
+      "attack_types": "攻击类型",
+      "protected_extensions": "受保护类型",
+      "allowed_origins": "允许来源",
+      "methods": "校验方法",
+      "trigger_action": "触发动作",
+      "entries": "限流条目",
+      "login_paths": "登录路径",
+      "status_codes": "状态码",
+      "window_sec": "统计窗口",
+      "max_requests": "触发次数",
+      "max_active": "进入名额",
+      "capacity": "队列上限",
+      "regions": "地区",
+      "admin_paths": "后台路径",
+      "allowed_addresses": "允许地址"
+     },
+     "note": {
+      "attack_types": "不勾选 = 启用全部攻击类型检测；勾选后只检测所选类型。",
+      "protected_extensions": "留空 = 保护常见静态资源类型（图片、视频、压缩包等）。",
+      "allowed_origins": "填入允许引用本站资源的域名；留空 = 不允许任何外部引用。",
+      "methods": "勾选需要校验来源的请求方法。",
+      "trigger_action": "触发限流后的处置方式。",
+      "entries": "每条 = 路径前缀 + 方法 + 窗口 + 次数 + 动作；最多 50 条，前缀以 / 开头。",
+      "login_paths": "留空 = 保护默认登录路径 /login；最多 8 个前缀。",
+      "status_codes": "留空 = 按全部响应计数；填写后只统计所选状态码（400–499）。",
+      "window_sec": "统计窗口时长（秒）。",
+      "max_requests": "窗口内允许的最大请求/次数。",
+      "max_active": "单节点同时进入的会话名额；各节点独立。",
+      "capacity": "排队等待的最大人数，超出直接拒绝。",
+      "regions": "填入省名、国名或“海外”（= 全部海外）。",
+      "admin_paths": "留空 = 保护默认后台路径 /admin。",
+      "allowed_addresses": "填入允许访问后台的 IP 或 CIDR；留空 = 场景不生效。"
+     },
+     "entry": {
+      "prefix": "路径前缀",
+      "methods": "方法",
+      "window": "窗口（秒）",
+      "count": "次数",
+      "codes": "状态码",
+      "action": "动作",
+      "colActions": "操作",
+      "add": "添加条目",
+      "remove": "删除"
+     },
+     "ph": {
+      "attackTypes": "不选 = 全部类型",
+      "extensions": "如 .jpg，回车添加",
+      "origins": "如 https://cdn.example.com，回车添加",
+      "methods": "选择请求方法",
+      "prefix": "如 /api/assets，回车添加",
+      "codes": "如 404，回车添加",
+      "paths": "以 / 开头，回车添加",
+      "addresses": "如 203.0.113.0/24，回车添加",
+      "regions": "如 广东，回车添加"
+     }
+    },
+    "sites": {
+     "title": "站点适配",
+     "subtitle": "按近 7 天流量自动估计站点规模，可手动指定",
+     "colScope": "参与防护",
+     "colSite": "站点",
+     "colScale": "规模",
+     "colProtected": "受保护",
+     "colUnsupported": "不支持项",
+     "empty": "暂无站点",
+     "restoreAuto": "恢复自动",
+     "source": { "auto": "自动估计", "manual": "手动指定" }
+    },
+    "scale": { "personal": "小型", "business": "企业", "heavy": "大型", "api": "API" },
+    "bar": { "text": "有 {n} 项修改待应用", "preview": "预览并应用", "discard": "放弃" },
+    "apply": {
+     "previewTitle": "应用预览",
+     "resultTitle": "应用结果",
+     "noChanges": "没有需要应用的变更",
+     "confirmApply": "确认应用",
+     "willExecute": "将执行（{n}）",
+     "needsAttention": "需要注意（{n}）",
+     "noActions": "没有配置变更",
+     "reloadBanner": "已保存但未生效：配置重载失败，请检查节点状态后重试"
+    },
+    "actions": {
+     "create_policy": "创建策略",
+     "update_policy": "更新策略",
+     "retemplate_policy": "恢复模板",
+     "bind": "绑定站点",
+     "unbind": "解绑站点",
+     "upsert_ip_list": "更新托管名单",
+     "set_autoban": "更新自动封禁",
+     "save_intent": "保存配置"
+    },
+    "notices": {
+     "slot_occupied_by_custom": "单选位已被自建策略占用",
+     "site_domain_changed": "站点域名已变更，站点规则需重新应用",
+     "legacy_policy_outdated": "旧默认策略将按新模板更新",
+     "unsupported_site": "站点不支持该场景",
+     "customized_overwritten": "自定义改动将被模板覆盖",
+     "policy_disabled": "策略已停用，将保持停用",
+     "autoban_untouched": "自动封禁配置未改动",
+     "reload_failed": "配置重载失败"
+    },
+    "result": { "success": "成功", "skipped": "跳过", "ineffective": "未生效" },
+    "leave": {
+     "title": "有未应用的修改",
+     "message": "场景防护有未应用的修改，离开后将丢弃。",
+     "discard": "放弃并离开",
+     "stay": "留在本页"
+    }
    },
    "policies": {
     "action": {
@@ -1386,42 +1560,6 @@ export default {
      "crsOverlapNow": "{names}已选择相同的 CRS 规则组（{groups}），绑定到同一规则时将被重复检测，建议只保留一个"
     },
     "defaults": {
-     "btn": "默认策略",
-     "title": "创建默认策略",
-     "subtitle": "请求阶段与响应安全头内置推荐策略 · IP 名单只建骨架不填条目",
-     "previewTip": "点击行可展开用途、策略内容与引用的 IP 名单；已存在的项直接复用，引用失效的项会删除重建，默认定义有更新的项（需更新）会按新定义更新；创建过程不可关闭弹框",
-     "refsLabel": "引用：",
-     "listsTitle": "IP 名单（创建后可在“IP 名单”页签编辑条目）",
-     "emptyListTip": "创建空名单，添加地址后生效",
-     "start": "开始创建",
-     "reCreate": "重新创建",
-     "applyConfirm": "将创建缺失的默认策略与 IP 名单（已存在项直接复用，引用失效项删除重建，需更新项按新定义更新）。创建过程不可关闭弹框，确认开始？",
-     "reConfirm": "将删除并重建全部默认策略（恢复默认配置，自定义修改将丢失；规则绑定保留，IP 名单条目不动）。创建过程不可关闭弹框，确认重置？",
-     "reConfirmWithDisabled": "将删除并重建全部默认策略（含已禁用项，重建后恢复启用并还原默认字段；自定义修改将丢失；规则绑定保留，IP 名单条目不动）。创建过程不可关闭弹框，确认重置？",
-     "disabledTip": "{count} 项默认策略已被禁用：“开始创建”不会改写它们；全部已存在时用“重新创建”可恢复启用",
-     "status": {
-      "missing": "未创建",
-      "created": "已创建",
-      "exists": "已存在",
-      "disabled": "已存在（已禁用）",
-      "dirty": "需重建",
-      "rebuilt": "已删除重建",
-      "outdated": "需更新",
-      "updated": "已更新"
-     },
-     "detailPurpose": "用途",
-     "detailContent": "策略内容",
-     "detailRefs": "引用的 IP 名单",
-     "doneBindTip": "创建完成。要关联负载均衡规则：打开策略编辑的“关联规则”步骤，或",
-     "goRules": "返回策略列表",
-     "doneListTip": "。要添加地址：直接编辑 IP 名单，或",
-     "goLists": "打开 IP 名单",
-     "doneToast": "默认策略创建完成",
-     "failedItemsTip": "本次有 {count} 项未创建成功；重试时已创建项会自动复用：",
-     "statusUnknownTip": "本次操作失败且未返回结果项，无法确认各项默认策略的当前状态；请重试",
-     "retry": "重试",
-     "loadFailed": "默认策略目录加载失败",
-     "applyFailed": "默认策略创建失败（已创建项可重跑恢复）",
      "presets": {
       "trustList": { "name": "信任名单地址列表", "desc": "[默认规则] 内网/可信 IP 网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“信任名单”策略引用" },
       "manualBlacklistList": { "name": "手动黑名单地址列表", "desc": "[默认规则] 手动维护的拒绝 IP/网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“手动黑名单”策略引用" },
@@ -1451,6 +1589,30 @@ export default {
       "sourceFirehol": { "name": "FireHOL Level 1" },
       "sourceEt": { "name": "Emerging Threats Compromised" },
       "sourceNetapi": { "name": "NetAPI Attackers" }
+     }
+    },
+    "managed": {
+     "tag": "场景",
+     "scenarioLabel": "所属场景",
+     "duplicate": "复制",
+     "duplicated": "已复制为自建策略",
+     "scenario": {
+      "webAttack": "Web 攻击防护",
+      "dataLeak": "信息防泄漏",
+      "sensitiveFiles": "敏感文件防护",
+      "hotlink": "防盗链",
+      "csrf": "CSRF 防护",
+      "falsePositive": "常见误报优化",
+      "cc": "CC 流量防护",
+      "pathRateLimit": "分路径限流",
+      "loginProtect": "登录防爆破",
+      "errorRateLimit": "4xx 异常限流",
+      "waitingRoom": "排队等待室",
+      "autoban": "自动封禁",
+      "threatIntel": "威胁情报拦截",
+      "geo": "地域访问限制",
+      "adminProtect": "管理后台保护",
+      "listLinkage": "名单联动"
      }
     },
     "stageName": {

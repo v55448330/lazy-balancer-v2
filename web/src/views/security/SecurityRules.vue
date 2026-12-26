@@ -280,6 +280,13 @@
                 <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opEquals')" value="equals" />
                 <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opStartsWith')" value="starts_with" />
               </el-select>
+              <!-- 「不匹配」= 该条件判定取非（与后端 negate 同义，对全部算子统一生效；
+                   常驻标签用 active/inactive-text 同词，缺省关闭=存量行为不变）。
+                   说明常驻在开关下方（多值目标的按值翻转语义与单值直觉不同） -->
+              <div>
+                <el-switch v-model="cond.negate" :active-text="t('common.app.views.secRules.ruleDialog.negate')" :inactive-text="t('common.app.views.secRules.ruleDialog.negate')" :aria-label="t('common.app.views.secRules.ruleDialog.negate')" />
+                <FormNote :text="t('common.app.views.secRules.ruleDialog.negateTip')" />
+              </div>
               <el-input
                 v-if="cond.target === 'headers'"
                 v-model="cond.header_name"
@@ -1088,7 +1095,7 @@ const threatSourceRowsOf = (sources: ThreatSource[], library: SourceFlagLibrary)
 const threatSourceRows = computed<RuleLibSourceRow[]>(() => threatSourceRowsOf(threatSources.value, 'threat'))
 const crawlerSourceRows = computed<RuleLibSourceRow[]>(() => threatSourceRowsOf(crawlerSources.value, 'crawler'))
 interface CRSRuleFile { filename: string; category: string; size: number; updated_at: string }
-interface CustomRuleCondition { target: string; operator: string; pattern: string; header_name?: string; ip_list_ids?: number[] }
+interface CustomRuleCondition { target: string; operator: string; pattern: string; header_name?: string; ip_list_ids?: number[]; negate?: boolean }
 // 规则列表条件摘要（2026-11-30 约定）：列里只放「目标 + 匹配方式」（如“User-Agent 正则匹配”
 // “请求头 Content-Encoding 包含”），具体匹配内容进 tooltip；多条件只显示第一条 + 条数。
 // 词条与规则编辑器的目标/操作符下拉同源；未知 token（历史/带外写入）原样显示。
@@ -1114,7 +1121,9 @@ const conditionTargetText = (cond: CustomRuleCondition): string => {
 }
 const conditionOperatorText = (cond: CustomRuleCondition): string => {
   const operatorKey = hasOwn(CONDITION_OPERATOR_LABEL_KEYS, cond.operator) ? CONDITION_OPERATOR_LABEL_KEYS[cond.operator] : undefined
-  return operatorKey ? t(operatorKey) : cond.operator
+  const label = operatorKey ? t(operatorKey) : cond.operator
+  // 取反条件在摘要里可辨：操作词后缀标记（chip 操作词段与悬停整句同源）
+  return cond.negate ? `${label}${t('common.app.views.secRules.ruleDialog.negateMark')}` : label
 }
 const conditionSummary = (cond: CustomRuleCondition): string => {
   const scope = cond.target === 'headers' && cond.header_name ? ` ${cond.header_name}` : ''

@@ -35,6 +35,7 @@ const IMPORT_SUMMARY_LABELS: Readonly<Record<string, string>> = {
   security_ip2region_version: t('common.app.views.impexp.tblIp2regionVersion'),
   security_threat_sources: t('common.app.views.impexp.tblThreatSources'),
   security_crawler_sources: t('common.app.views.impexp.tblCrawlerSources'),
+  security_scenario_state: t('common.app.views.impexp.tblScenarioState'),
   // 集群
   nodes: t('common.app.views.impexp.tblNodes'),
   // 旧版预览的派生键（非表名）：保留以免旧响应回退成英文键

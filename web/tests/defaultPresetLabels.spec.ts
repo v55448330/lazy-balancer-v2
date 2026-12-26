@@ -1,10 +1,11 @@
-// 默认策略弹框（「默认策略」预览）预置名称的多语言口径（2026-11-25 约定：
-// 英文界面不得出现中文，产品预置内容与内置拦截页同口径键化）。
+// 预置内容名称的多语言口径（2026-11-25 约定：英文界面不得出现中文，
+// 产品预置内容与内置拦截页同口径键化）。默认策略弹框已下线（DS-RH-12，
+// 目录/重置入口由场景防护页取代），本文件只钉仍存活的键化渲染面。
 //
 // 钉两件事：
-//  1) 渲染路径：弹框里的名称/描述/策略内容/系统名单引用一律经
-//     utils/defaultPresets 的键化函数渲染，`{{ row.name }}` 这类直出后端中文
-//     的写法必须消失（键=后端下发的 name_key，词条在
+//  1) 渲染路径：策略/名单行名称与用途一律经 utils/defaultPresets 的键化
+//     函数渲染，`{{ row.name }}` 这类直出后端中文的写法必须消失
+//     （键=后端下发的 name_key，词条在
 //     src/locales/{zh,en}/security.ts 的 app.security.policies.defaults.presets）。
 //  2) 未知码 fail-visible：码格式不对或缺词条时原样显示码并 console.warn，
 //     不静默回落中文（回落会让「后端加了预置、前端没加词条」在英文界面无声漏译）。
@@ -17,7 +18,6 @@ import { code, member, section } from './_helpers.ts'
 import {
   defaultPresetLabel,
   defaultPresetRowLabel,
-  defaultPresetSystemListLabel,
 } from '../src/utils/defaultPresets.ts'
 
 const POLICIES = code('src/views/security/SecurityPolicies.vue')
@@ -55,11 +55,10 @@ test('预置文案：按 name_key 查词条；无键行显示后端原文', () =
   assert.equal(defaultPresetLabel('', 'name', fakeT, '用户自建名单'), '用户自建名单')
 })
 
-test('预置文案：行对象按字段取键，三个字段共用同一 name_key', () => {
-  const row = { name: '信任名单', name_key: 'default_preset.trust', desc: '[默认规则] …', content: '原内容' }
+test('预置文案：行对象按字段取键，name/desc 共用同一 name_key', () => {
+  const row = { name: '信任名单', name_key: 'default_preset.trust', desc: '[默认规则] …' }
   assert.equal(defaultPresetRowLabel(row, 'name', fakeT), 'Trusted list')
   assert.equal(defaultPresetRowLabel(row, 'desc', fakeT), 'Default rule: trusted IPs')
-  assert.equal(defaultPresetRowLabel(row, 'content', fakeT), 'IPs skip all stages')
 })
 
 test('未知码 fail-visible：格式不合规或缺词条 → 原样显示码并告警，不回落中文', () => {
@@ -78,47 +77,6 @@ test('未知码 fail-visible：格式不合规或缺词条 → 原样显示码�
   assert.equal(missing, 'default_preset.notRegistered', '缺词条时显示码本身（界面暴露缺键，便于定位）')
   assert.equal(warnedMissing.length, 1)
   assert.match(warnedMissing[0], /预置稳定码缺少词条/)
-})
-
-test('系统名单引用：目录 system_lists 的 name→name_key 映射；查不到回落后端原文', () => {
-  const systemLists = [{ name: '自动封禁名单', name_key: 'default_preset.autobanLink' }]
-  const t = (key: string): string =>
-    key === 'app.security.policies.defaults.presets.autobanLink.name' ? 'Auto-ban enforcement' : key
-  assert.equal(defaultPresetSystemListLabel('自动封禁名单', systemLists, t), 'Auto-ban enforcement')
-  assert.equal(defaultPresetSystemListLabel('用户自建名单', systemLists, t), '用户自建名单')
-  assert.equal(defaultPresetSystemListLabel('自动封禁名单', undefined, t), '自动封禁名单')
-})
-
-test('弹框渲染路径：名称/描述/内容/系统引用一律走键化函数，不直出后端中文字段', () => {
-  const dialog = section(POLICIES, 'v-model="defaultsVisible"', '</el-dialog>')
-  // 直出后端中文的四种写法必须消失（row.desc 的工具提示也算展示面）
-  assert.doesNotMatch(dialog, /\{\{\s*row\.name\s*\}\}/, '名称必须经 defaultPresetRowLabel 键化渲染')
-  assert.doesNotMatch(dialog, /\{\{\s*row\.desc\s*\}\}/, '用途必须经 defaultPresetRowLabel 键化渲染')
-  assert.doesNotMatch(dialog, /\{\{\s*row\.content\s*\}\}/, '策略内容必须经 defaultPresetRowLabel 键化渲染')
-  assert.doesNotMatch(dialog, /:title="row\.desc"/, '用途工具提示同样不得直出中文')
-  assert.doesNotMatch(dialog, /\{\{\s*r\s*\}\}/, '系统名单引用必须经 defaultPresetSystemListLabel 渲染')
-  // 键化路径在位
-  assert.match(dialog, /\{\{ defaultPresetRowLabel\(row, 'name', t\) \}\}/)
-  assert.match(dialog, /:title="defaultPresetRowLabel\(row, 'desc', t\)"/)
-  assert.match(dialog, /\{\{ defaultPresetRowLabel\(row, 'content', t\) \}\}/)
-  assert.match(dialog, /\{\{ defaultPresetSystemListLabel\(r, defaultsCatalog\?\.system_lists, t\) \}\}/)
-  // 失败项点名同样按语言渲染
-  assert.match(dialog, /\{\{ defaultPresetRowLabel\(n, 'name', t\) \}\}/)
-})
-
-test('目录行视图模型带回 name_key（单源=models.DefaultCatalogPresetIdentities）', () => {
-  const sections = member(POLICIES, 'const defaultsSections = computed')
-  assert.match(sections, /name_key: l\.name_key/, '地址列表行必须带回 name_key')
-  assert.match(sections, /name_key: pol\.name_key/, '策略行必须带回 name_key')
-  const refName = member(POLICIES, 'const refName = ')
-  assert.match(refName, /defaultPresetRowLabel\(/, '用户列表引用同样按 name_key 渲染')
-})
-
-test('后端目录与结果项类型声明 name_key（只下发字段，缺失时按原文渲染）', () => {
-  assert.match(POLICIES, /interface DefaultCatalogList \{[^}]*name_key\?: string/)
-  assert.match(POLICIES, /interface DefaultCatalogPolicy \{[^}]*name_key\?: string/)
-  assert.match(POLICIES, /interface DefaultCatalog \{ lists: DefaultCatalogList\[\]; policies: DefaultCatalogPolicy\[\]; system_lists\?: DefaultCatalogSystemList\[\] \}/)
-  assert.match(POLICIES, /interface DefaultApplyItem \{[^}]*name_key\?: string/)
 })
 
 test('英文预置词条不含旧叫法（address list / ACL / spike / forwarding rule）', () => {

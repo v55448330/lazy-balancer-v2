@@ -78,7 +78,6 @@ test('statusTone：状态族与布尔/协议/角色映射按 DS-TG-8 附表口�
   assertTone(tone.migrateChildTone(true))
   assertTone(tone.policyTypeTone('mixed'))
   assertTone(tone.logicTone('or'))
-  assertTone(tone.defaultsPolicyTone('created'))
   assertTone(tone.ip2regionSourceTone('skipped'))
   assertTone(tone.customActionTone('pass'))
   assertTone(tone.sourceTone('waf-crs'))

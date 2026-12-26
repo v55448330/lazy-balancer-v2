@@ -1,11 +1,10 @@
 /**
- * 默认策略目录（「默认策略」预览弹框）预置名称的多语言单源。
+ * 预置内容名称的多语言渲染单源（策略/名单行按后端下发的 name_key 键化显示）。
  *
- * 后端的预置身份=库存中文名（列表按 name+system=0、策略按 name+is_default_policy=1
- * 认行），清单见 internal/models/default_presets.go 的
- * DefaultCatalogPresetIdentities；目录接口为预置行下发 name_key（`default_preset.<后缀>`），
+ * 后端的预置身份=库存中文名，清单见 internal/models/default_presets.go 的
+ * DefaultCatalogPresetIdentities；列表/策略行下发 name_key（`default_preset.<后缀>`），
  * 界面文案由前端词条按码渲染——码去掉 `default_preset.` 前缀即
- * app.security.policies.defaults.presets.<后缀> 的 name/desc/content。
+ * app.security.policies.defaults.presets.<后缀> 的 name/desc。
  *
  * 库内中文名只作身份判据与审计母本，不作展示依据；未登记的行（用户自建/未来新增
  * 未登记）name_key 为空，显示后端原文。
@@ -15,16 +14,10 @@
  */
 const PRESET_PREFIX = 'default_preset.'
 
-type DefaultPresetField = 'name' | 'desc' | 'content'
+type DefaultPresetField = 'name' | 'desc'
 
 /** 预置行最小时需要的最小形状（目录行与 apply 结果项共用）。 */
 interface DefaultPresetLike {
-  name: string
-  name_key?: string
-}
-
-/** 内置系统名单的身份（目录 system_lists；name 是策略 refs 的匹配键）。 */
-interface DefaultPresetSystemListLike {
   name: string
   name_key?: string
 }
@@ -54,25 +47,13 @@ export const defaultPresetLabel = (
   return translated
 }
 
-/** 预置行按行取字段文案（name/desc/content 共用同一 name_key）。 */
+/** 预置行按行取字段文案（name/desc 共用同一 name_key）。 */
 export const defaultPresetRowLabel = (
-  row: DefaultPresetLike & { desc?: string; content?: string },
+  row: DefaultPresetLike & { desc?: string },
   field: DefaultPresetField,
   t: (key: string) => string,
 ): string => {
-  const fallback = field === 'name' ? row.name : field === 'desc' ? (row.desc ?? '') : (row.content ?? '')
+  const fallback = field === 'name' ? row.name : (row.desc ?? '')
   return defaultPresetLabel(row.name_key, field, t, fallback)
 }
 
-/**
- * 策略引用的内置系统名单名：按目录 system_lists 的 name→name_key 映射渲染；
- * 查不到（旧后端未下发该表）回落后端原文。
- */
-export const defaultPresetSystemListLabel = (
-  name: string,
-  systemLists: ReadonlyArray<DefaultPresetSystemListLike> | undefined,
-  t: (key: string) => string,
-): string => {
-  const key = systemLists?.find((item) => item.name === name)?.name_key
-  return defaultPresetLabel(key, 'name', t, name)
-}

@@ -61,16 +61,16 @@ test('参数键常量与消费侧解析一致', () => {
   assert.equal(EVENTS_AUTOBAN_CONFIG, 'config')
 })
 
-test('深链交接入口：11 个 window.open 调用点全部走 pageUrl，视图内无 /?page= 字面量', () => {
+test('深链交接入口：10 个 window.open 调用点全部走 pageUrl，视图内无 /?page= 字面量', () => {
   // 调用点名册（逐个正向断言）：仅断言「无字面量」时，整行 window.open 被删
-  // （入口消失）仍全绿。pageUrl 生产调用点共 11 处（总览自动封禁配置入口已随
+  // （入口消失）仍全绿。pageUrl 生产调用点共 10 处（总览自动封禁配置入口已随
   // NAT 移除批退役；事件页一键启用拦截深链随 2026-11-21 约定退役——默认策略
-  // 流程取代；默认策略弹框的「返回策略列表」改为关闭弹框、不再新开标签；
-  // 事件 4 + 总览 2（含未生效黄条「前往绑定规则」1 处）+ 策略 5（含默认策略弹框完成指引 1 处））。
+  // 流程取代；默认策略弹框整体下线（DS-RH-12），其「打开 IP 名单」深链随之移除；
+  // 事件 4 + 总览 2（含未生效黄条「前往绑定规则」1 处）+ 策略 4）。
   const callSites: Array<{ path: string; expected: number }> = [
     { path: 'src/views/security/SecurityEvents.vue', expected: 4 },
     { path: 'src/views/security/SecurityOverview.vue', expected: 2 },
-    { path: 'src/views/security/SecurityPolicies.vue', expected: 5 },
+    { path: 'src/views/security/SecurityPolicies.vue', expected: 4 },
   ]
   for (const { path, expected } of callSites) {
     const text = code(path)
@@ -97,9 +97,8 @@ test('深链交接入口：11 个 window.open 调用点全部走 pageUrl，视�
   assert.match(policies, /window\.open\(pageUrl\('rules', \{ \[DEEP_LINK_PARAMS\.ruleSearch\]: caddyId \}\)/)
   // 「查看自动封禁配置」必须带配置意图（事件页进页后自动打开配置弹框）
   assert.match(policies, /window\.open\(pageUrl\('security-events', \{ \[DEEP_LINK_PARAMS\.eventsAutoban\]: EVENTS_AUTOBAN_CONFIG \}\)/)
-  // 默认策略弹框完成指引：IP 名单 tab 深链保留；「返回策略列表」不再新开标签
-  assert.match(policies, /window\.open\(pageUrl\('security-rules', \{ \[DEEP_LINK_PARAMS\.securityRulesTab\]: 'ip-lists' \}\)/)
-  assert.doesNotMatch(policies, /window\.open\(pageUrl\('security-policies'\)/, '「返回策略列表」必须关闭弹框回到当前列表，不得新开同页标签')
+  assert.doesNotMatch(policies, /window\.open\(pageUrl\('security-policies'\)/, '同页跳转不得新开同页标签')
+  assert.doesNotMatch(policies, /securityRulesTab\]: 'ip-lists'/, '默认策略弹框的「打开 IP 名单」深链随弹框下线移除（DS-RH-12），不得复活')
   // 消费侧参数名同样走常量
   assert.match(code('src/views/Rules.vue'), /get\(DEEP_LINK_PARAMS\.ruleSearch\)/)
   assert.match(code('src/views/security/SecurityRules.vue'), /get\(DEEP_LINK_PARAMS\.securityRulesTab\)/)
