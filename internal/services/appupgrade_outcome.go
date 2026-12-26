@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"lazy-balancer-v2/internal/atomicfile"
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/i18n"
 	"lazy-balancer-v2/internal/notify"
@@ -230,21 +231,16 @@ func readAppUpgradeOutcomeMarker(root string) appUpgradeOutcomeMarker {
 	return marker
 }
 
-// writeAppUpgradeOutcomeMarker 原子写标记；失败留 WARN（内存缓存仍会记住，
-// 不至于逐拍重发；重启后可能补发一次）。
+// writeAppUpgradeOutcomeMarker 原子写标记（internal/atomicfile，与升级状态
+// 文件同一落盘通道）；失败留 WARN（内存缓存仍会记住，不至于逐拍重发；
+// 重启后可能补发一次）。
 func writeAppUpgradeOutcomeMarker(root string, marker appUpgradeOutcomeMarker) {
 	raw, err := json.Marshal(marker)
 	if err != nil {
 		return
 	}
-	tmp := filepath.Join(root, "."+outcomeNotifiedFile+".tmp")
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+	if err := atomicfile.WriteAtomic(filepath.Join(root, outcomeNotifiedFile), raw, 0o600); err != nil {
 		log.Printf("WARN: 写应用升级已通知标记失败: %v", err)
-		return
-	}
-	if err := os.Rename(tmp, filepath.Join(root, outcomeNotifiedFile)); err != nil {
-		_ = os.Remove(tmp)
-		log.Printf("WARN: 应用升级已通知标记落盘失败: %v", err)
 	}
 }
 
