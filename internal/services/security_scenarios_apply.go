@@ -1385,26 +1385,29 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		}
 	}
 
-	// 关闭场景 = 解绑该场景的托管绑定（范围内站点）。家族成员共用 CC 行：
-	// 贡献由重模板移除，绑定不动；合并站点规则两子场景都关才解绑。
+	// 关闭场景 = 解绑该场景的托管绑定（范围内站点），逐站点按生效开关判断：
+	// 全局关 → 全部范围内站点解绑；全局开但某站点强制关 → 只对该站点解绑
+	// （站点级覆盖，scenarioSiteEnabledFor）。家族成员共用 CC 行：贡献由重模板移除，
+	// 绑定不动；合并站点规则两子场景在该站点都关才解绑。
 	for _, entry := range securityScenarioCatalog {
 		key := entry.Key
-		if effective[key] {
-			continue
-		}
 		if key != models.SecurityScenarioCC && scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC {
 			continue
-		}
-		if key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF {
-			if effective[models.SecurityScenarioHotlink] || effective[models.SecurityScenarioCSRF] {
-				continue
-			}
 		}
 		ownedSet := map[string]bool{}
 		for _, k := range scenarioOwnedRowKeys(key) {
 			ownedSet[k] = true
 		}
 		for _, site := range inScope {
+			siteEffective := scenarioSiteEnabledFor(intent, site.CaddyID, effective)
+			if siteEffective[key] {
+				continue
+			}
+			if key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF {
+				if siteEffective[models.SecurityScenarioHotlink] || siteEffective[models.SecurityScenarioCSRF] {
+					continue
+				}
+			}
 			for _, b := range state.bindings[site.CaddyID] {
 				if !ownedSet[b.ScenarioKey] {
 					continue

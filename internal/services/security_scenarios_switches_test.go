@@ -387,3 +387,86 @@ func TestSecurityScenarioApplyGeoMode(t *testing.T) {
 		t.Fatalf("未知模式应报参数无效")
 	}
 }
+
+// TestSecurityScenarioApplySiteOverrideUnbindsExisting 站点级强制关必须解绑「已经绑上」的托管策略。
+// 真实使用顺序：先全局开并应用 → 再给某个站点强制关 → 应用。此前只有「全局关」会解绑，
+// 站点强制关只是不再新建绑定，已绑的行留在站点上（隔离实例实证：动作为空、绑定仍在）。
+func TestSecurityScenarioApplySiteOverrideUnbindsExisting(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_ou_a", "http", "ou-a.test")
+	seedScenarioSite(t, 2, "lb_ou_b", "http", "ou-b.test")
+
+	// 第一次应用：推荐组合（CC 开、地域关），两站点都绑上 CC 与威胁情报。
+	if _, err := ApplySecurityScenarios(models.DefaultSecurityScenarioIntent(), false, 7); err != nil {
+		t.Fatalf("first apply: %v", err)
+	}
+	ccRows := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioCC)
+	if len(ccRows) == 0 {
+		t.Fatalf("CC 场景应有托管策略行")
+	}
+	boundCC := func(caddyID string) []int64 {
+		var out []int64
+		for id := range scenarioBoundPolicyIDs(t, caddyID) {
+			if row := scenarioPolicyRowByID(t, id); row.ScenarioKey == models.SecurityScenarioCC {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	if len(boundCC("lb_ou_a")) == 0 || len(boundCC("lb_ou_b")) == 0 {
+		t.Fatalf("首次应用后两站点都应绑定 CC")
+	}
+
+	// 第二次应用：站点 B 强制关 CC（全局仍开）。
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Sites = map[string]json.RawMessage{"lb_ou_b": json.RawMessage(`{"enabled":{"cc":false}}`)}
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("second apply: %v", err)
+	}
+
+	// 目标：B 的 CC 绑定被解绑，动作清单里有对应的 unbind。
+	if got := boundCC("lb_ou_b"); len(got) != 0 {
+		t.Fatalf("站点 B 强制关 CC 后仍绑着 CC 策略 %v", got)
+	}
+	found := false
+	for _, a := range res.Actions {
+		if a.Op == ScenarioActionUnbind && a.Scenario == models.SecurityScenarioCC && a.SiteID == 2 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("动作清单应有站点 B 的 unbind cc：%+v", res.Actions)
+	}
+	// 回归：A 不受影响；B 的其它场景（威胁情报）绑定保留。
+	if len(boundCC("lb_ou_a")) == 0 {
+		t.Fatalf("站点 A 跟随全局，CC 绑定不应被解")
+	}
+	boundB := scenarioBoundPolicyIDs(t, "lb_ou_b")
+	tiRows := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioThreatIntel)
+	if len(tiRows) == 0 || !boundB[int64(tiRows[0])] {
+		t.Fatalf("站点 B 的威胁情报绑定应保留（bound=%v）", boundB)
+	}
+
+	// 回归：多选位场景同样生效——站点 A 强制关敏感文件防护后解绑。
+	intent.Sites["lb_ou_a"] = json.RawMessage(`{"enabled":{"sensitiveFiles":false}}`)
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("third apply: %v", err)
+	}
+	sfRows := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioSensitiveFiles)
+	if len(sfRows) == 0 || scenarioBoundPolicyIDs(t, "lb_ou_a")[int64(sfRows[0])] {
+		t.Fatalf("站点 A 强制关敏感文件防护后应解绑")
+	}
+	if !scenarioBoundPolicyIDs(t, "lb_ou_b")[int64(sfRows[0])] {
+		t.Fatalf("站点 B 跟随全局，敏感文件防护绑定应保留")
+	}
+
+	// 回归：选回跟随全局 → 恢复绑定。
+	intent.Sites = map[string]json.RawMessage{}
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("fourth apply: %v", err)
+	}
+	if len(boundCC("lb_ou_b")) == 0 {
+		t.Fatalf("取消站点覆盖后 B 应重新绑定 CC")
+	}
+}
