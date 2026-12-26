@@ -518,6 +518,32 @@ func TestSecurityScenarioApplyObservationMode(t *testing.T) {
 	if ccRow.HumanVerifyMode != "off" || ccRow.CCDetectEnabled || string(ccRow.CCPathRules) != "[]" || string(ccRow.QueueConfig) != "{}" {
 		t.Fatalf("observe cc carrier must be off: mode=%s detect=%v rules=%s queue=%s", ccRow.HumanVerifyMode, ccRow.CCDetectEnabled, ccRow.CCPathRules, ccRow.QueueConfig)
 	}
+	// 自定义规则动作：观察模式全部 log，无任何 action=block 的托管全局模板
+	//（站点规则另行检查，见下方 siteRuleTpl）。
+	for _, key := range []string{
+		models.SecurityScenarioSensitiveFiles, models.SecurityScenarioAdminProtect,
+	} {
+		templates, err := SecurityScenarioPolicyTemplates(key, observe)
+		if err != nil {
+			t.Fatalf("observe templates %s: %v", key, err)
+		}
+		for _, tpl := range templates {
+			for _, rule := range scenarioCustomRulesOf(&tpl) {
+				if rule.Action == "block" {
+					t.Fatalf("observe %s must not carry block action, rule=%s", key, rule.Name)
+				}
+			}
+		}
+	}
+	siteRuleTpl, err := SecurityScenarioSiteRuleTemplate(SecurityScenarioSiteFacts{SiteID: 1, Domain: "a.test"}, observe)
+	if err != nil {
+		t.Fatalf("observe site rule template: %v", err)
+	}
+	for _, rule := range scenarioCustomRulesOf(siteRuleTpl) {
+		if rule.Action == "block" {
+			t.Fatalf("observe site rule must not carry block action, rule=%s", rule.Name)
+		}
+	}
 	// 访问控制：拦截开关不下发（威胁情报/黑名单）。
 	threat = scenarioPolicyRowByID(t, int64(threat.ID))
 	if threat.IPACLEnabled || threat.IPACLMode == "deny" {
@@ -551,6 +577,35 @@ func TestSecurityScenarioApplyObservationMode(t *testing.T) {
 		t.Fatalf("restore sensitive files custom_only expected")
 	}
 	_ = spy
+}
+
+// TestSecurityScenarioObservationEngineBehavior：面板模板 vs 活引擎一致性
+// （照 security_customrules_negate_test.go 的真实事务写法）——观察模式敏感
+// 文件防护的规则命中 /.git/config 只留记录（不中断），拦截模式同一请求被拒。
+func TestSecurityScenarioObservationEngineBehavior(t *testing.T) {
+	observeIntent := models.DefaultSecurityScenarioIntent()
+	observeIntent.Mode = "detection"
+	observePolicies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioSensitiveFiles, observeIntent)
+	if err != nil {
+		t.Fatalf("observe template: %v", err)
+	}
+	observeRules := scenarioCustomRulesOf(&observePolicies[0])
+	if len(observeRules) != 1 {
+		t.Fatalf("observe template rules=%d, want 1", len(observeRules))
+	}
+	if interrupted, matched := runRuleAgainstRequest(t, observeRules[0], sampleRequest{Method: "GET", URI: "/.git/config", ClientIP: "203.0.113.5"}); interrupted || !matched {
+		t.Fatalf("observe mode must log without interruption: interrupted=%v matched=%v", interrupted, matched)
+	}
+
+	blockIntent := models.DefaultSecurityScenarioIntent()
+	blockPolicies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioSensitiveFiles, blockIntent)
+	if err != nil {
+		t.Fatalf("blocking template: %v", err)
+	}
+	blockRules := scenarioCustomRulesOf(&blockPolicies[0])
+	if interrupted, matched := runRuleAgainstRequest(t, blockRules[0], sampleRequest{Method: "GET", URI: "/.git/config", ClientIP: "203.0.113.5"}); !interrupted || !matched {
+		t.Fatalf("blocking mode must interrupt: interrupted=%v matched=%v", interrupted, matched)
+	}
 }
 
 // ---- 全流程序列 ----

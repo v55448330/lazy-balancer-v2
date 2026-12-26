@@ -93,6 +93,16 @@ func scenarioAllCRSGroupExclusions() []CRSExcludedEntry {
 	return out
 }
 
+// scenarioCustomRuleAction 自定义规则的动作：观察模式下用 log（引擎对
+// action=block 直接发射 deny，先于 id:6 的 DetectionOnly SecAction 生效，
+// security.go:1728/:618——动作层必须自己切 log 才真正只记录）；拦截模式 block。
+func scenarioCustomRuleAction(intent models.SecurityScenarioIntent) string {
+	if scenarioObservationMode(intent) {
+		return "log"
+	}
+	return "block"
+}
+
 // scenarioApplyObservationCustomPolicy 自定义规则策略的观察形态：Mode 改
 // detection（只记录）并把 CRS 全组排除（只留自定义规则检测，不与 webAttack
 // 重复）。拦截模式回到 custom_only。
@@ -390,7 +400,7 @@ func scenarioSensitiveFilesTemplate(intent models.SecurityScenarioIntent) ([]mod
 			Pattern:  pattern,
 		}},
 		ConditionLogic: "and",
-		Action:         "block",
+		Action:         scenarioCustomRuleAction(intent),
 		Score:          5,
 	}
 	raw, err := json.Marshal([]models.CustomRule{rule})
@@ -837,7 +847,7 @@ func scenarioAdminProtectTemplates(intent models.SecurityScenarioIntent) ([]mode
 				{Target: "client_ip", Operator: "not_in", Pattern: strings.Join(inline, ","), IPListIDs: []int64{}},
 			},
 			ConditionLogic: "and",
-			Action:         "block",
+			Action:         scenarioCustomRuleAction(intent),
 			Score:          5,
 		})
 	}
@@ -995,7 +1005,7 @@ func SecurityScenarioSiteRuleTemplate(site SecurityScenarioSiteFacts, intent mod
 				outside,
 			},
 			ConditionLogic: "and",
-			Action:         "block",
+			Action:         scenarioCustomRuleAction(intent),
 			Score:          5,
 		})
 	}
@@ -1029,7 +1039,7 @@ func SecurityScenarioSiteRuleTemplate(site SecurityScenarioSiteFacts, intent mod
 				outside,
 			},
 			ConditionLogic: "and",
-			Action:         "block",
+			Action:         scenarioCustomRuleAction(intent),
 			Score:          5,
 		})
 	}
