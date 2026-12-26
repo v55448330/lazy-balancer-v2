@@ -119,7 +119,12 @@ func TestWakeExpiryCheck_runsCertStepsOnNextTick(t *testing.T) {
 	certExpiryScanStep = func(context.Context) error { scanRuns.Add(1); return nil }
 	certExpiryManualStep = func(context.Context) error { return nil }
 	t.Cleanup(func() { certExpiryScanStep, certExpiryManualStep = oldScan, oldManual })
+	// 冻结证书步骤的墙钟：唤醒在内部再取一次时钟写「下次到期」，不冻结时它比
+	// 这里的 now 晚若干纳秒，按 now 判定的下一拍就未到期（真实时钟必然前进）。
 	now := time.Now()
+	oldStepsClock := certExpiryStepsClock
+	certExpiryStepsClock = func() time.Time { return now }
+	t.Cleanup(func() { certExpiryStepsClock = oldStepsClock })
 	certExpiryStepsRearm(now)
 
 	WakeExpiryCheck()
