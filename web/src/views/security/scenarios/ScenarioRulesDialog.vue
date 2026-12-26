@@ -159,15 +159,19 @@ const confirmRules = (): void => {
 </script>
 
 <style scoped>
-.scenario-rules-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--sp-16); margin-top: var(--sp-8); }
-.scenario-rules-groups, .scenario-rules-list { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
-.scenario-rules-col-title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--border); }
+.scenario-rules-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--sp-16); margin-top: var(--sp-8); align-items: start; }
+.scenario-rules-groups, .scenario-rules-list { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.scenario-rules-col-title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); padding-bottom: var(--sp-4); margin-bottom: var(--sp-4); border-bottom: 1px solid var(--border); }
+/* 两栏各自限高滚动：规则组 15 行与规则 397 条都不会把底部说明顶出弹框。 */
+.scenario-rules-groups { max-height: 420px; overflow-y: auto; }
+.scenario-rules-list-scroll { max-height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
 .scenario-rules-group { height: var(--control-h); }
 .scenario-rules-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scenario-rules-group-count { color: var(--text-secondary); margin-left: var(--sp-8); }
-.scenario-rules-list-scroll { max-height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
-.scenario-rules-rule { height: auto; min-height: var(--control-h); align-items: flex-start; }
-.scenario-rules-rule-id { color: var(--text-primary); min-width: 72px; font-variant-numeric: tabular-nums; }
-.scenario-rules-rule-msg { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scenario-rules-group-count { color: var(--text-secondary); margin-left: var(--sp-8); font-variant-numeric: tabular-nums; }
+/* 规则行撑满右栏：复选框标签占满整行，ID 定宽、说明占余量并可截断（全文经 title 悬浮）。 */
+.scenario-rules-rule { width: 100%; min-height: var(--control-h); height: auto; }
+.scenario-rules-rule :deep(.el-checkbox__label) { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: var(--sp-8); white-space: normal; }
+.scenario-rules-rule-id { color: var(--text-primary); min-width: 64px; font-variant-numeric: tabular-nums; flex: none; }
+.scenario-rules-rule-msg { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .scenario-rules-list-state { min-height: 120px; }
 </style>

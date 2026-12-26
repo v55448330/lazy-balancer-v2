@@ -46,8 +46,13 @@ test('DS-SN-11 规则行：「安全」按钮旁显示「受 N 项场景保护�
 
 test('DS-SN-11 绑定弹框：托管策略在下拉选项里带「场景」标记（与策略页同一场景名词典）', () => {
   const editor = code(EDITOR)
-  // 选项里：scenario_key 非空 → 场景标记
-  assert.match(editor, /v-if="policy\.scenario_key"[^>]*tone="primary"/, '托管策略选项带场景标记')
+  // 选项里：scenario_key 非空 → 「场景」标记（与策略页 DS-SN-8 同一词条 managed.tag，悬停显示场景名）。
+  // 钉词条而不是钉标签形态：取错词条（例如用了字段标签 scenarioLabel=「所属场景」）必须在这里被拦下。
+  assert.match(editor, /<el-tooltip v-if="policy\.scenario_key" :content="scenarioLabel\(policy\.scenario_key\)"[\s\S]*?<StatusTag tone="primary"[^>]*>\{\{ t\('app\.security\.policies\.managed\.tag'\) \}\}<\/StatusTag>/, '托管策略选项带「场景」标记，悬停为场景名')
+  assert.doesNotMatch(editor, /managed\.scenarioLabel'\) \}\}/, '标记不得用字段标签词条（所属场景）')
+  // 判别自检：把标记词条换成字段标签，同一判据必须判红
+  const wrongTag = editor.replace("t('app.security.policies.managed.tag')", "t('app.security.policies.managed.scenarioLabel')")
+  assert.match(wrongTag, /managed\.scenarioLabel'\) \}\}/)
   // 场景名走与策略页共用的 scenarioLabel（同一词典 managed.scenario.*，不另起词条也不各写一份）
   assert.match(editor, /import \{[^}]*\bscenarioLabel\b[^}]*\} from '@\/utils\/scenarioBinding\.ts'/, '场景名复用策略页同一词典')
   assert.match(editor, /:aria-label="scenarioLabel\(policy\.scenario_key\)"/, '标记的无障碍名 = 场景名')

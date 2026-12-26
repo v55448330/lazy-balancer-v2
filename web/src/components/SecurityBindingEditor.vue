@@ -44,7 +44,9 @@
           <el-option v-for="policy in section.options" :key="policy.id" :value="policy.id" :label="defaultPresetRowLabel(policy, 'name', t)" :disabled="section.tcpLocked === true || isManagedLocked(policy)">
             <span>{{ defaultPresetRowLabel(policy, 'name', t) }}</span>
             <!-- 托管策略（DS-SN-11）：带「场景」标记、一律禁选——已绑定的取消不了，未绑定的选不了。 -->
-            <StatusTag v-if="policy.scenario_key" tone="primary" effect="light" class="bind-state-tag" :aria-label="scenarioLabel(policy.scenario_key)">{{ t('app.security.policies.managed.scenarioLabel') }}</StatusTag>
+            <el-tooltip v-if="policy.scenario_key" :content="scenarioLabel(policy.scenario_key)" placement="top" :show-after="200">
+              <StatusTag tone="primary" effect="light" class="bind-state-tag" :aria-label="scenarioLabel(policy.scenario_key)">{{ t('app.security.policies.managed.tag') }}</StatusTag>
+            </el-tooltip>
             <StatusTag v-if="policy.acl_empty_allow" tone="warning" effect="light" class="bind-state-tag">{{ t('common.app.views.secBinding.emptyAllowTag') }}</StatusTag>
             <StatusTag :tone="boolTone(policy.enabled)" class="bind-state-tag">{{ policy.enabled ? t('common.app.views.secBinding.enabledTag') : t('common.app.views.secBinding.disabledTag') }}</StatusTag>
           </el-option>
