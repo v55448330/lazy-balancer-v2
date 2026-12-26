@@ -282,6 +282,54 @@ func scenarioDisabledAttackTypeGroups(intent models.SecurityScenarioIntent) (map
 	return disabled, nil
 }
 
+// scenarioExcludedRuleIDs 解析 webAttack 的 excluded_rule_ids 设置项
+// （intent.params.webAttack.excluded_rule_ids：被单条排除的规则 ID 字符串数组；
+// 缺省 = 无排除）。口径与策略写侧的排除校验一致：移除基础设施规则的 ID
+// （CRSExclusionTargetRemovesInfra，901 初始化）拒收；规则索引可用时校验 ID 存在。
+// 输出保持输入顺序并去重（排除清单参与托管哈希，顺序必须稳定）。
+func scenarioExcludedRuleIDs(intent models.SecurityScenarioIntent) ([]string, error) {
+	raw, ok := intent.Params[models.SecurityScenarioWebAttack]
+	if !ok || len(raw) == 0 {
+		return nil, nil
+	}
+	var params struct {
+		ExcludedRuleIDs []string `json:"excluded_rule_ids"`
+	}
+	if err := json.Unmarshal(raw, &params); err != nil {
+		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioWebAttack}}
+	}
+	if len(params.ExcludedRuleIDs) == 0 {
+		return nil, nil
+	}
+	index := GetCRSRuleIndex()
+	seen := make(map[string]bool, len(params.ExcludedRuleIDs))
+	out := make([]string, 0, len(params.ExcludedRuleIDs))
+	for _, id := range params.ExcludedRuleIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		if CRSExclusionTargetRemovesInfra(id) || (index != nil && !index.Has(id)) {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioWebAttack}}
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+// scenarioRuleIDExclusions 单条排除的规则 ID → 全量作用域排除条目（保持传入顺序）。
+func scenarioRuleIDExclusions(ids []string) []CRSExcludedEntry {
+	out := make([]CRSExcludedEntry, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, CRSExcludedEntry{Target: id, Scope: "all", ListRefs: []int64{}})
+	}
+	return out
+}
+
 // attackGroupExclusions 被关闭攻击类型的组号集合 → 全量作用域排除条目
 // （按请求方向组序输出，顺序确定）。
 func attackGroupExclusions(groups map[string]bool) []CRSExcludedEntry {
@@ -338,9 +386,14 @@ func scenarioWebAttackTemplate(intent models.SecurityScenarioIntent, strength Se
 	if err != nil {
 		return nil, err
 	}
+	excludedRuleIDs, err := scenarioExcludedRuleIDs(intent)
+	if err != nil {
+		return nil, err
+	}
 	exclusions := mergeScenarioGroupExclusions(
 		scenarioRequestGroupExclusions(strength.RequestGroups),
 		attackGroupExclusions(attackExcluded),
+		scenarioRuleIDExclusions(excludedRuleIDs),
 	)
 	if intent.Enabled[models.SecurityScenarioFalsePositive] {
 		exclusions = append(exclusions,

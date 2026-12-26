@@ -76,7 +76,7 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		shares   string
 		tcp      bool
 	}{
-		{models.SecurityScenarioWebAttack, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceWAF}, []string{"attack_types"}, "", false},
+		{models.SecurityScenarioWebAttack, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceWAF}, nil, "", false},
 		{models.SecurityScenarioDataLeak, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceWAFResponse, SecurityScenarioProduceResponseHeaders}, nil, "", false},
 		{models.SecurityScenarioSensitiveFiles, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCustomRules}, nil, "", false},
 		{models.SecurityScenarioHotlink, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"protected_extensions", "allowed_origins"}, "", false},

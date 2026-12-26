@@ -1012,3 +1012,75 @@ func equalInts(a, b []int) bool {
 	}
 	return true
 }
+
+// TestSecurityScenarioTemplatesWebAttackExcludedRuleIds：excluded_rule_ids 设置项
+// 被模板消费（场景关联规则：允许排除单条规则 ID）——
+// 被排除的规则 ID 以全量作用域条目写进排除清单，与按组排除、强度排除、误报优化
+// 排除并存；缺省无排除；初始化规则（901xxx，后端硬拒）与不存在的规则 ID 报参数无效。
+func TestSecurityScenarioTemplatesWebAttackExcludedRuleIds(t *testing.T) {
+	// 规则索引来自规则库文件：种一份带 942100 等真实 ID 的夹具并清缓存（写侧校验同款）。
+	seedCRSRuleIndexFixture(t)
+	resetCRSRuleIndexCacheForHardeningTest(t)
+	excludedTargets := func(t *testing.T, intent models.SecurityScenarioIntent) map[string]bool {
+		t.Helper()
+		out := map[string]bool{}
+		for _, e := range ParseCRSExcludedRules(string(mustTemplate(t, models.SecurityScenarioWebAttack, intent).CRSExcludedRules)) {
+			out[e.Target] = true
+		}
+		return out
+	}
+	knownID := "942100" // REQUEST-942 组里真实存在的规则 ID
+	for _, e := range ParseCRSExcludedRules(`[]`) {
+		_ = e
+	}
+
+	// 目标：单条排除进清单。
+	intent := defaultIntent()
+	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"excluded_rule_ids":["` + knownID + `"]}`)
+	got := excludedTargets(t, intent)
+	if !got[knownID] {
+		t.Fatalf("被排除的规则 %s 应写进排除清单: %v", knownID, got)
+	}
+
+	// 回归：与按组排除并存——组号条目与规则 ID 条目都在，组条目在前（顺序稳定，参与托管哈希）。
+	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(
+		`{"attack_types":["ruleset.protocolAnomalies"],"excluded_rule_ids":["` + knownID + `"]}`)
+	policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent)
+	if err != nil {
+		t.Fatalf("模板构建失败: %v", err)
+	}
+	entries := ParseCRSExcludedRules(string(policies[0].CRSExcludedRules))
+	var groupIdx, ruleIdx = -1, -1
+	for i, e := range entries {
+		if e.Target == "42" && groupIdx < 0 {
+			groupIdx = i
+		}
+		if e.Target == knownID {
+			ruleIdx = i
+		}
+	}
+	if groupIdx < 0 || ruleIdx < 0 || ruleIdx < groupIdx {
+		t.Fatalf("组排除与单条排除应并存且组条目在前: %v", entries)
+	}
+
+	// 回归：缺省无单条排除；空数组等同缺省。
+	if got := excludedTargets(t, defaultIntent()); got[knownID] {
+		t.Fatalf("缺省不应有单条排除: %v", got)
+	}
+
+	// 畸形：初始化规则后端硬拒，模板必须报参数无效而不是静默放行。
+	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"excluded_rule_ids":["9011600"]}`)
+	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent); err == nil {
+		t.Fatalf("排除初始化规则应报错")
+	}
+	// 畸形：不存在的规则 ID。
+	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"excluded_rule_ids":["999999"]}`)
+	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent); err == nil {
+		t.Fatalf("排除不存在的规则 ID 应报错")
+	}
+	// 畸形：非字符串项。
+	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"excluded_rule_ids":[942100]}`)
+	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent); err == nil {
+		t.Fatalf("非字符串的规则 ID 应报错")
+	}
+}

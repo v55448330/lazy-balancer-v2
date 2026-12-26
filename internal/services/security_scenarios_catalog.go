@@ -28,7 +28,6 @@ const (
 
 // 设置项键（场景设置弹框的稳定码；参数 JSON 形状见 SecurityScenarioDefaultParams）。
 const (
-	ScenarioSettingAttackTypes         = "attack_types"         // webAttack：攻击类型勾选
 	ScenarioSettingProtectedExtensions = "protected_extensions" // hotlink：保护扩展名
 	ScenarioSettingAllowedOrigins      = "allowed_origins"      // hotlink/csrf：允许来源
 	ScenarioSettingMethods             = "methods"              // csrf：校验方法
@@ -71,8 +70,10 @@ type SecurityScenarioCatalogEntry struct {
 
 // securityScenarioCatalog 是目录的唯一清单（顺序=计划第 1 节目录序）。
 var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
+	// webAttack 没有设置弹框项：它的全部可配置项是规则选择（按组 / 按条），归场景
+	// 规则弹框；intent.params.webAttack.attack_types 仍由模板消费。
 	{Key: models.SecurityScenarioWebAttack, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceWAF}, Settings: []string{ScenarioSettingAttackTypes}},
+		Produces: []string{SecurityScenarioProduceWAF}},
 	{Key: models.SecurityScenarioDataLeak, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceWAFResponse, SecurityScenarioProduceResponseHeaders}},
 	{Key: models.SecurityScenarioSensitiveFiles, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
