@@ -39,7 +39,7 @@
 | 15 | `shot-login.webp` | 登录页 |
 | 16 | `shot-geo.png` | 地域拦截配置 |
 | 17 | `shot-quickip.png` | 事件日志 IP 快捷处置弹框 |
-| 18 | `shot-doc-iplist.webp` | IP 地址列表 |
+| 18 | `shot-doc-iplist.webp` | IP 名单编辑 |
 | 19 | `shot-doc-ruleset.webp` | 规则库 |
 | 20 | `shot-doc-threat.webp` | 威胁情报库更新 |
 | 21 | `shot-doc-trustedproxy.webp` | 受信代理 |

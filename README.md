@@ -42,7 +42,7 @@ Lazy Balancer V2 把**反向代理 / 负载均衡 / WAF / 证书 / 多节点同�
 | <img src="docs/screenshots/shot-cluster.webp" alt="集群管理" width="440"> | <img src="docs/screenshots/shot-users.webp" alt="用户认证" width="440"> |
 | <img src="docs/screenshots/shot-auditlog.webp" alt="操作日志" width="440"> | <img src="docs/screenshots/shot-login.webp" alt="登录页" width="440"> |
 | <img src="docs/screenshots/shot-geo.png" alt="地域拦截配置" width="440"> | <img src="docs/screenshots/shot-quickip.png" alt="事件日志 IP 快捷处置" width="440"> |
-| <img src="docs/screenshots/shot-doc-iplist.webp" alt="IP 地址列表" width="440"> | <img src="docs/screenshots/shot-doc-ruleset.webp" alt="规则库" width="440"> |
+| <img src="docs/screenshots/shot-doc-iplist.webp" alt="IP 名单编辑" width="440"> | <img src="docs/screenshots/shot-doc-ruleset.webp" alt="规则库" width="440"> |
 | <img src="docs/screenshots/shot-doc-threat.webp" alt="威胁情报库更新" width="440"> | <img src="docs/screenshots/shot-doc-trustedproxy.webp" alt="受信代理" width="440"> |
 
 截图清单（页面路径与脱敏口径）见 [docs/screenshots/README.md](docs/screenshots/README.md)。

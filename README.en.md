@@ -42,7 +42,7 @@ The official image ships every component out of the box, with no external depend
 | <img src="docs/screenshots/shot-cluster.webp" alt="Cluster management" width="440"> | <img src="docs/screenshots/shot-users.webp" alt="Users and authentication" width="440"> |
 | <img src="docs/screenshots/shot-auditlog.webp" alt="Audit log" width="440"> | <img src="docs/screenshots/shot-login.webp" alt="Login" width="440"> |
 | <img src="docs/screenshots/shot-geo.png" alt="Geo blocking configuration" width="440"> | <img src="docs/screenshots/shot-quickip.png" alt="Quick IP action from the event log" width="440"> |
-| <img src="docs/screenshots/shot-doc-iplist.webp" alt="IP address lists" width="440"> | <img src="docs/screenshots/shot-doc-ruleset.webp" alt="Rule library" width="440"> |
+| <img src="docs/screenshots/shot-doc-iplist.webp" alt="IP list editor" width="440"> | <img src="docs/screenshots/shot-doc-ruleset.webp" alt="Rule library" width="440"> |
 | <img src="docs/screenshots/shot-doc-threat.webp" alt="Threat intelligence update" width="440"> | <img src="docs/screenshots/shot-doc-trustedproxy.webp" alt="Trusted proxies" width="440"> |
 
 For the screenshot manifest (page paths and redaction rules), see [docs/screenshots/README.md](docs/screenshots/README.md).
