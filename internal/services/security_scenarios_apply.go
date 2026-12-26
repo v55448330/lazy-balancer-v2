@@ -45,6 +45,7 @@ const (
 	ScenarioNoticePolicyDisabled      = "policy_disabled"
 	ScenarioNoticeAutobanUntouched    = "autoban_untouched"
 	ScenarioNoticeReloadFailed        = "reload_failed"
+	ScenarioNoticeObserveNotEnforced  = "observe_mode_not_enforced"
 )
 
 // actions 的 op 稳定码。
@@ -305,6 +306,17 @@ func (s *scenarioCurrentState) inScope(site scenarioSite, intent models.Security
 func scenarioSiteIsTCP(site *scenarioSite) bool { return site.Protocol == "tcp" }
 
 // ---- 场景事实推导（视图与应用共用） ----
+
+// scenarioObserveNotEnforcedKeys 观察模式下没有只记录形态、不下发拦截配置的
+// 场景：CC 家族（人机验证/CC 检测/路径规则/等待室）与访问控制的拦截类
+// （威胁情报/地域/黑名单/自动封禁联动；信任名单只放行不拦截，随名单联动一并提示）。
+var scenarioObserveNotEnforcedKeys = []string{
+	models.SecurityScenarioCC,
+	models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect,
+	models.SecurityScenarioErrorRateLimit, models.SecurityScenarioWaitingRoom,
+	models.SecurityScenarioThreatIntel, models.SecurityScenarioGeo,
+	models.SecurityScenarioListLinkage,
+}
 
 // scenarioFamilyKeys CC 家族成员（与 cc 共用四条规模策略；cc 本身不在内）。
 var scenarioFamilyKeys = []string{
@@ -667,6 +679,7 @@ func (p *scenarioPlan) applyNotices() []SecurityScenarioNotice {
 		ScenarioNoticePolicyDisabled:      true,
 		ScenarioNoticeCustomizedOverwrite: true,
 		ScenarioNoticeAutobanUntouched:    true,
+		ScenarioNoticeObserveNotEnforced:  true,
 	}
 	out := make([]SecurityScenarioNotice, 0, len(p.conflicts))
 	for _, n := range p.conflicts {
@@ -1307,6 +1320,16 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		}
 	} else if state.autoban.Enabled {
 		plan.notice(ScenarioNoticeAutobanUntouched, models.SecurityScenarioAutoban, 0, 0, "")
+	}
+
+	// 观察模式：无只记录形态的场景不下发拦截配置（模板已按观察形态产出），
+	// 逐场景给出 observe_mode_not_enforced 提示。
+	if intent.Mode == scenarioModeDetection {
+		for _, key := range scenarioObserveNotEnforcedKeys {
+			if effective[key] {
+				plan.notice(ScenarioNoticeObserveNotEnforced, key, 0, 0, "")
+			}
+		}
 	}
 
 	// ⑥ 保存意图（内容无变化则跳过——幂等重放零动作）。

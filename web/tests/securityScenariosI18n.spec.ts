@@ -74,6 +74,18 @@ test('DS-SN-9 稳定键 → 词条：全族映射运行期取值', () => {
   assert.equal(t('app.security.scenarios.leave.discard'), '放弃并离开')
 })
 
+test('卡说明覆盖全部 15 张卡（zh=en）；新提示码有词条', () => {
+  const descZh = subtree('zh-CN', 'app.security.scenarios.desc')
+  const descEn = subtree('en', 'app.security.scenarios.desc')
+  const keys = Object.keys(descZh).sort()
+  assert.equal(keys.length, 15, '目录 15 张卡都要一句说明')
+  assert.deepEqual(Object.keys(descEn).sort(), keys, 'desc 键集 zh=en')
+  assert.ok(keys.includes('falsePositive') && keys.includes('autoban'), 'falsePositive/autoban 已是卡片')
+  assert.notEqual(scenarioNoticeLabel('observe_mode_not_enforced'), 'observe_mode_not_enforced', '新提示码缺词条')
+  // 判别自检：说明键只减不增的口径——多出的键会被键集相等断言抓住
+  assert.deepEqual(keys.filter((key) => key === 'listLinkage'), [], '名单联动无卡片，不应有说明')
+})
+
 test('DS-SN-9 未知标识回落显示标识本身（fail-visible），不报错不空白', () => {
   const warnings: string[] = []
   const originalWarn = console.warn

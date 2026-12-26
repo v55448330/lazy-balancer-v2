@@ -701,7 +701,9 @@ export default {
      "waitingRoom": "流量超过名额时让新访客排队进入，保护站点不被压垮",
      "threatIntel": "拦截威胁情报库与恶意地址名单中的来源（含名单联动）",
      "geo": "按省、市或国家放行或拦截来源",
-     "adminProtect": "限制管理后台路径仅允许指定地址访问"
+     "adminProtect": "限制管理后台路径仅允许指定地址访问",
+     "falsePositive": "豁免两类常见的误报规则，减少正常请求被拦",
+     "autoban": "按阈值自动封禁异常来源，细调在安全事件页"
     },
     "strength": {
      "currentLevel": "当前",
@@ -831,7 +833,8 @@ export default {
      "customized_overwritten": "自定义改动将被模板覆盖",
      "policy_disabled": "策略已停用，将保持停用",
      "autoban_untouched": "自动封禁配置未改动",
-     "reload_failed": "配置重载失败"
+     "reload_failed": "配置重载失败",
+     "observe_mode_not_enforced": "观察模式下该场景不生效：无法只记录不拦截的场景在观察期不下发拦截配置"
     },
     "result": { "success": "成功", "skipped": "跳过", "ineffective": "未生效" },
     "leave": {

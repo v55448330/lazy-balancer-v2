@@ -701,7 +701,9 @@ export default {
      "waitingRoom": "Queues new visitors above the admission quota to keep the site responsive",
       "threatIntel": "Blocks sources flagged by threat intel and managed block entries (includes list linkage)",
      "geo": "Allows or blocks visitors by province, city or country",
-     "adminProtect": "Restricts admin panel paths to allowed addresses"
+     "adminProtect": "Restricts admin panel paths to allowed addresses",
+     "falsePositive": "Exempts two common false-positive rule groups so legitimate requests are less likely to be blocked",
+     "autoban": "Auto-bans abnormal sources at thresholds; fine-tune it on the security events page"
     },
     "strength": {
      "currentLevel": "Current",
@@ -831,7 +833,8 @@ export default {
      "customized_overwritten": "Custom changes will be overwritten by the template",
      "policy_disabled": "Policy is disabled and stays disabled",
      "autoban_untouched": "Auto-ban configuration untouched",
-     "reload_failed": "Reloading failed"
+     "reload_failed": "Reloading failed",
+     "observe_mode_not_enforced": "Scenario inactive in observe mode: rules that cannot log-only are not deployed during observation"
     },
     "result": { "success": "Success", "skipped": "Skipped", "ineffective": "Not effective" },
     "leave": {

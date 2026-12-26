@@ -461,6 +461,98 @@ func TestSecurityScenarioApplyCustomizedOverwrite(t *testing.T) {
 	_ = spy
 }
 
+// TestSecurityScenarioApplyObservationMode：观察模式落地口径（主审补充）——
+// 能只记录的场景只记录（自定义规则策略 detection + CRS 全组排除；WAF 已由
+// 意图模式直传），无只记录形态的场景不下发拦截配置并提示
+// observe_mode_not_enforced；恢复拦截模式回到原状。
+func TestSecurityScenarioApplyObservationMode(t *testing.T) {
+	spy := scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
+
+	intent := models.DefaultSecurityScenarioIntent()
+	for _, key := range SecurityScenarioCatalogKeys() {
+		intent.Enabled[key] = true
+	}
+	intent.Params[models.SecurityScenarioAdminProtect], _ = json.Marshal(map[string]any{
+		"admin_paths":       []string{"/admin"},
+		"allowed_addresses": []string{"203.0.113.9"},
+	})
+	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
+		t.Fatalf("blocking apply: %v", err)
+	}
+	// 拦截基线：CC 行人机验证开启；威胁情报 deny；敏感文件 custom_only。
+	ccRow := scenarioPolicyRowByID(t, scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioCC)[0])
+	if ccRow.HumanVerifyMode != "auto" || !ccRow.CCDetectEnabled {
+		t.Fatalf("blocking baseline cc carrier expected")
+	}
+	threat := scenarioPolicyRowByID(t, scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioThreatIntel)[0])
+	if !threat.IPACLEnabled || threat.IPACLMode != "deny" {
+		t.Fatalf("blocking baseline threat intel deny expected")
+	}
+	sensitive := scenarioPolicyRowByID(t, scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioSensitiveFiles)[0])
+	if sensitive.Mode != "custom_only" || string(sensitive.CRSExcludedRules) != "[]" {
+		t.Fatalf("blocking baseline sensitive files custom_only expected")
+	}
+
+	// 观察模式。
+	observe := intent
+	observe.Mode = "detection"
+	res, err := ApplySecurityScenarios(observe, false, 1)
+	if err != nil {
+		t.Fatalf("observe apply: %v", err)
+	}
+	if !scenarioHasNotice(res, ScenarioNoticeObserveNotEnforced) {
+		t.Fatalf("observe_mode_not_enforced notices expected, notices=%v", res.Notices)
+	}
+	// 自定义规则策略：detection + CRS 全组排除（23 组）。
+	sensitive = scenarioPolicyRowByID(t, int64(sensitive.ID))
+	if sensitive.Mode != "detection" {
+		t.Fatalf("observe sensitive files mode=%s, want detection", sensitive.Mode)
+	}
+	entries := ParseCRSExcludedRules(string(sensitive.CRSExcludedRules))
+	if len(entries) != len(scenarioRequestGroupsAllCodes)+8 {
+		t.Fatalf("observe sensitive files exclusions=%d, want all 23 groups", len(entries))
+	}
+	// CC 家族：拦截载体不下发（人机验证关、CC 检测关、无路径规则、无等待室）。
+	ccRow = scenarioPolicyRowByID(t, int64(ccRow.ID))
+	if ccRow.HumanVerifyMode != "off" || ccRow.CCDetectEnabled || string(ccRow.CCPathRules) != "[]" || string(ccRow.QueueConfig) != "{}" {
+		t.Fatalf("observe cc carrier must be off: mode=%s detect=%v rules=%s queue=%s", ccRow.HumanVerifyMode, ccRow.CCDetectEnabled, ccRow.CCPathRules, ccRow.QueueConfig)
+	}
+	// 访问控制：拦截开关不下发（威胁情报/黑名单）。
+	threat = scenarioPolicyRowByID(t, int64(threat.ID))
+	if threat.IPACLEnabled || threat.IPACLMode == "deny" {
+		t.Fatalf("observe threat intel must not enforce")
+	}
+	// 视图 conflicts 含 observe_mode_not_enforced。
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("view: %v", err)
+	}
+	found := false
+	for _, c := range view.Conflicts {
+		if c.Code == ScenarioNoticeObserveNotEnforced && c.Scenario == models.SecurityScenarioCC {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("view conflicts must carry observe_mode_not_enforced for cc")
+	}
+
+	// 恢复拦截模式回到原状。
+	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
+		t.Fatalf("restore apply: %v", err)
+	}
+	ccRow = scenarioPolicyRowByID(t, int64(ccRow.ID))
+	if ccRow.HumanVerifyMode != "auto" || !ccRow.CCDetectEnabled {
+		t.Fatalf("restore cc carrier expected")
+	}
+	sensitive = scenarioPolicyRowByID(t, int64(sensitive.ID))
+	if sensitive.Mode != "custom_only" {
+		t.Fatalf("restore sensitive files custom_only expected")
+	}
+	_ = spy
+}
+
 // ---- 全流程序列 ----
 
 func TestSecurityScenarioApplyFullFlow(t *testing.T) {
@@ -558,7 +650,7 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 		t.Fatalf("step2 intent must persist enabled map")
 	}
 
-	// ③ 观察模式：WAF 行进 detection、autoban 演练态。
+	// ③ 观察模式：WAF 行进 detection、autoban 演练态；CC 拦截载体不下发。
 	observe := stored
 	observe.Mode = "detection"
 	if _, err := ApplySecurityScenarios(observe, false, 1); err != nil {
@@ -574,6 +666,10 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 	}
 	if autobanDry != 1 {
 		t.Fatalf("step3 autoban must be dry-run under observation mode, got %d", autobanDry)
+	}
+	ccRow = scenarioPolicyRowByID(t, int64(ccRow.ID))
+	if ccRow.HumanVerifyMode != "off" || ccRow.CCDetectEnabled || string(ccRow.CCPathRules) != "[]" {
+		t.Fatalf("step3 cc carrier must be off under observation mode")
 	}
 
 	// ④ 关闭 geo：策略行不动、托管绑定解除。
@@ -603,8 +699,18 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 		t.Fatalf("step5 in-scope site must keep bindings")
 	}
 
-	// ⑥ 恢复标准：geo 行回到当前意图模板（绑定不动、开关不动）。
+	// ⑥ 恢复拦截模式回原状，再恢复标准：geo 行回到当前意图模板（绑定不动）。
+	final := narrowed
+	final.Mode = "blocking"
+	final.Enabled[models.SecurityScenarioGeo] = true // 步骤④已关闭，恢复拦截时一并打开
+	if _, err = ApplySecurityScenarios(final, false, 1); err != nil {
+		t.Fatalf("step6 restore blocking: %v", err)
+	}
 	geoID := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioGeo)[0]
+	geoBefore := scenarioPolicyRowByID(t, geoID)
+	if geoBefore.GeoIPMode != "deny" {
+		t.Fatalf("step6 blocking restore must re-enable geo deny, got %s", geoBefore.GeoIPMode)
+	}
 	if _, err := db.DB.Exec(`UPDATE security_policies SET geoip_countries=? WHERE id=?`, `["日本","韩国"]`, geoID); err != nil {
 		t.Fatalf("step6 simulate edit: %v", err)
 	}
@@ -619,7 +725,7 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 	if string(geoRow.GeoIPCountries) != scenarioGeoDefaultCountries {
 		t.Fatalf("step6 geo countries=%s, want template default", geoRow.GeoIPCountries)
 	}
-	if !scenarioBoundPolicyIDs(t, "lb_a")[geoID] == false {
+	if !scenarioBoundPolicyIDs(t, "lb_a")[geoID] {
 		t.Fatalf("step6 geo binding must be untouched by reset")
 	}
 	if spy.count < 1 {

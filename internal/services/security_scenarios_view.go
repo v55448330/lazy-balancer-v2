@@ -200,6 +200,14 @@ func buildScenarioConflicts(state *scenarioCurrentState, inScope []*scenarioSite
 			add(ScenarioNoticeLegacyOutdated, row.ScenarioKey, 0, int64(row.ID), row.Name)
 		}
 	}
+	// observe_mode_not_enforced：观察模式下无只记录形态的场景不下发拦截配置。
+	if intent.Mode == scenarioModeDetection {
+		for _, key := range scenarioObserveNotEnforcedKeys {
+			if effective[key] {
+				add(ScenarioNoticeObserveNotEnforced, key, 0, 0, "")
+			}
+		}
+	}
 	// customized_overwritten / policy_disabled：意图启用场景的托管行状态。
 	for _, entry := range securityScenarioCatalog {
 		key := entry.Key
