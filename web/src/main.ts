@@ -21,9 +21,9 @@ window.addEventListener('unhandledrejection', (event) => reportGlobalError('unha
 
 app.use(pinia)
 app.use(i18n)
-// 表单 label 宽度：全语言固定两档 112/144（设计规范 §27 / DS-IN-2 标签口径），
-// 英文长标签按整词折行（最多 2 行），不再按语言运行时加宽——$flw helper 已删除
-// （B3 表单批：语言无关的宽度档由机制保证，`data-locale` 只影响文案不改变布局）。
+// 表单 label 宽度：按内容自适应（label-width="auto"，与语言无关；DS-IN-2 / DS-IN-20），
+// 英文长标签按整词折行（最多 2 行），不按语言运行时加宽——$flw helper 已删除
+// （`data-locale` 只影响文案不改变布局）。
 // 首屏优先：branding 是装饰性请求（含 30s 全局超时），
 // 原 `void loadBranding().finally(() => app.mount('#app'))` 让后端抖动/超时
 // 时白屏最长 30s。现先挂载（品牌名/版本到达后由响应式状态自然刷新）。

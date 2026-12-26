@@ -17,9 +17,9 @@ test('请求模块不发送 Accept-Language（响应与请求语言无关）', (
   assert.doesNotMatch(api, /lb_locale/, '请求模块不得直接读语言存储键')
 })
 
-test('表单标签宽固定两档（$flw 运行时语言加宽已删除，DS-IN-2）', () => {
+test('表单标签宽与语言无关（按内容自适应；$flw 运行时语言加宽已删除，DS-IN-2）', () => {
   const main = code('src/main.ts')
-  // B3：标签宽 112/144 与语言无关；英文长标签靠整词折行，不再按 locale 改宽度。
+  // 标签列按内容自适应，宽度与语言无关；英文长标签靠整词折行，不按 locale 改宽度。
   assert.doesNotMatch(main, /\$flw/, '$flw helper 必须删除')
   assert.doesNotMatch(main, /lb_locale/, '入口不得直接读语言存储键')
   const flw = webFiles('src', ['.vue']).filter((file) => code(file).includes('$flw'))
