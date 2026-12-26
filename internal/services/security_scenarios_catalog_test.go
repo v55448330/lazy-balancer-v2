@@ -89,7 +89,7 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		{models.SecurityScenarioWaitingRoom, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"max_active", "capacity"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioAutoban, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceAutoban}, nil, "", true},
 		{models.SecurityScenarioThreatIntel, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, nil, "", true},
-		{models.SecurityScenarioGeo, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceAccessControl}, []string{"regions"}, "", false},
+		{models.SecurityScenarioGeo, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceAccessControl}, []string{"regions"}, "", true},
 		{models.SecurityScenarioAdminProtect, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceCustomRules}, []string{"admin_paths", "allowed_addresses"}, "", false},
 		{models.SecurityScenarioListLinkage, "", true, false, []string{SecurityScenarioProduceAccessControl}, nil, "", true},
 	}

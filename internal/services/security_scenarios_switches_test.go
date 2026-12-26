@@ -1,0 +1,232 @@
+package services
+
+import (
+	"testing"
+
+	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/models"
+)
+
+// 开关即事实（重设计一期）：视图下发的意图必须就是应用时采用的意图。
+//
+// 两条缺陷的共用根因：存储的意图只含「用户改过的项」，视图原样下发，而
+// 应用时按「缺键=目录默认」补齐——两个口径。没被用户动过的场景，页面上
+// 显示关、实际是目录默认。
+
+// TestSecurityScenarioView_intentSwitchesMatchApply 已有意图（用过场景页）：
+// 视图下发的开关覆盖全部场景且 = 应用采用的集合——缺的键补成目录默认，
+// 用户显式设置的键保持原值。
+func TestSecurityScenarioView_intentSwitchesMatchApply(t *testing.T) {
+	setupIsolatedDB(t)
+	seedScenarioSite(t, 1, "lb-switch-a", "http", "switch-a.example.test")
+	// 用过页面：用户显式关掉了目录默认开的 Web 攻击防护，其余没动过。
+	stored := models.DefaultSecurityScenarioIntent()
+	stored.Enabled = map[string]bool{models.SecurityScenarioWebAttack: false}
+	if err := SaveSecurityScenarioIntent(stored, 1); err != nil {
+		t.Fatalf("seed intent: %v", err)
+	}
+
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("build view: %v", err)
+	}
+	if view.Intent.Enabled[models.SecurityScenarioWebAttack] {
+		t.Fatalf("用户显式关闭的 Web 攻击防护被改写为开")
+	}
+	want := scenarioEffectiveEnabled(stored)
+	for key, on := range want {
+		got, ok := view.Intent.Enabled[key]
+		if !ok {
+			t.Fatalf("视图意图缺场景 %s 的开关：页面上无从显示，应用却按 %v 采用", key, on)
+		}
+		if got != on {
+			t.Fatalf("场景 %s：页面开关=%v，应用采用=%v", key, got, on)
+		}
+	}
+}
+
+// TestSecurityScenarioView_zeroIntentStaysRecommendedIntent 全新实例（没有意图
+// 也没有绑定）：页面显示推荐组合——每个开关 = 目录默认，与应用采用的集合
+// 逐项相同。
+func TestSecurityScenarioView_zeroIntentStaysRecommendedIntent(t *testing.T) {
+	setupIsolatedDB(t)
+	seedScenarioSite(t, 1, "lb-zero-a", "http", "zero-a.example.test")
+
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("build view: %v", err)
+	}
+	want := scenarioEffectiveEnabled(models.DefaultSecurityScenarioIntent())
+	for key, on := range want {
+		if got := view.Intent.Enabled[key]; got != on {
+			t.Fatalf("全新实例 场景 %s：页面开关=%v，推荐组合=%v", key, got, on)
+		}
+	}
+}
+
+// TestSecurityScenarioView_intentInitializedFromLegacyBindings 存量部署（已有
+// 策略绑定、从未用过场景页）：开关按现有绑定事实初始化——已绑的开、没绑的
+// 关；不能按目录默认显示（否则首次应用会把现状改写成推荐组合）。
+func TestSecurityScenarioView_intentInitializedFromLegacyBindings(t *testing.T) {
+	setupIsolatedDB(t)
+	seedScenarioSite(t, 1, "lb-legacy-a", "http", "legacy-a.example.test")
+	// 已绑：地域拦截（目录默认关）；未绑：Web 攻击防护（目录默认开）。
+	seedScenarioLegacyPolicy(t, 7, "地域拦截", models.SecurityScenarioGeo, "access_control", true)
+	bindScenarioPolicy(t, "lb-legacy-a", 7)
+
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("build view: %v", err)
+	}
+	if !view.Intent.Enabled[models.SecurityScenarioGeo] {
+		t.Fatalf("地域拦截已绑定现有站点，开关必须显示为开")
+	}
+	if view.Intent.Enabled[models.SecurityScenarioWebAttack] {
+		t.Fatalf("Web 攻击防护没有任何现有绑定，开关必须显示为关")
+	}
+}
+
+// TestSecurityScenarioView_intentInitializedAutobanFromConfig 自动封禁没有策略
+// 行：开关按全局配置的启用位初始化，卡片上的标签与开关一致。
+func TestSecurityScenarioView_intentInitializedAutobanFromConfig(t *testing.T) {
+	setupIsolatedDB(t)
+	seedScenarioSite(t, 1, "lb-autoban-a", "http", "autoban-a.example.test")
+	stored, err := GetAutobanConfig()
+	if err != nil {
+		t.Fatalf("load autoban: %v", err)
+	}
+	stored.Enabled = true
+	if err := SetAutobanConfig(stored); err != nil {
+		t.Fatalf("seed autoban: %v", err)
+	}
+
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("build view: %v", err)
+	}
+	status := scenarioViewStatus(view, models.SecurityScenarioAutoban)
+	if status == nil || !status.Enabled {
+		t.Fatalf("自动封禁已启用，状态应为已启用")
+	}
+	if !view.Intent.Enabled[models.SecurityScenarioAutoban] {
+		t.Fatalf("自动封禁卡片：标签=已启用，开关=%v", view.Intent.Enabled[models.SecurityScenarioAutoban])
+	}
+}
+
+// TestSecurityScenarioApply_firstApplyKeepsLegacyIntent 开关即事实的落点：存量
+// 部署在未改动任何开关的情况下应用，已绑的地域拦截不得被解绑。
+func TestSecurityScenarioApply_firstApplyKeepsLegacyIntent(t *testing.T) {
+	setupIsolatedDB(t)
+	seedScenarioSite(t, 1, "lb-keep-a", "http", "keep-a.example.test")
+	seedScenarioLegacyPolicy(t, 7, "地域拦截", models.SecurityScenarioGeo, "access_control", true)
+	bindScenarioPolicy(t, "lb-keep-a", 7)
+
+	// 用户进页面看到现状后直接点应用：前端提交的就是视图下发的那份意图。
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("build view: %v", err)
+	}
+	if _, err := ApplySecurityScenarios(view.Intent, false, 1); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	var bound int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE rule_caddy_id='lb-keep-a' AND policy_id=7`).Scan(&bound); err != nil {
+		t.Fatalf("count bindings: %v", err)
+	}
+	if bound != 1 {
+		t.Fatalf("未改动开关的首次应用解绑了现有的地域拦截（剩余绑定=%d）", bound)
+	}
+}
+
+// TestSecurityScenarioApplyTCPGeo TCP 站点支持地域访问限制（重设计一期，用户
+// 原话「我想给tcp规则开启地域访问规则……怎么办」）。引擎侧 L4 安全路由逐策略
+// 消费 GeoIP（l4_security_render.go ⑤ 段）、绑定能力门也放行——此前只是场景
+// 目录把地域标成了不支持 TCP。应用后：绑定真的建立，且不再给「不支持」提示。
+func TestSecurityScenarioApplyTCPGeo(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_tcp-geo", "tcp", "")
+
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled = map[string]bool{models.SecurityScenarioGeo: true}
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	bound := scenarioBoundPolicyIDs(t, "lb_tcp-geo")
+	geoRows := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioGeo)
+	if len(geoRows) == 0 {
+		t.Fatalf("地域场景启用后应有托管策略行")
+	}
+	if !bound[int64(geoRows[0])] {
+		t.Fatalf("TCP 站点必须绑定地域托管策略（bound=%v geo=%d）", bound, geoRows[0])
+	}
+	for _, n := range res.Notices {
+		if n.Code == ScenarioNoticeUnsupportedSite && n.Scenario == models.SecurityScenarioGeo {
+			t.Fatalf("地域对 TCP 站点不再是不支持项，不应给 unsupported_site 提示")
+		}
+	}
+}
+
+// TestSecurityScenarioApplyTCPGeo_rendersL4GeoipRoute 衔接实证（配置生成的验证
+// 终点是引擎接受）：场景应用落库的策略行经 TCP 站点渲染后，L4 路由里确实有
+// 地域匹配器——「应用写了绑定」与「引擎真的执行地域判定」两端接得上。
+func TestSecurityScenarioApplyTCPGeo_rendersL4GeoipRoute(t *testing.T) {
+	stubSecurityLibsAvailable(t)
+	oldDir := IPListDataDir
+	IPListDataDir = t.TempDir()
+	t.Cleanup(func() { IPListDataDir = oldDir })
+	ResetIPListProjectionStateForTest()
+	t.Cleanup(ResetIPListProjectionStateForTest)
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_tcp-render", "tcp", "")
+
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled = map[string]bool{models.SecurityScenarioGeo: true}
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+
+	// 用生产同款入口取该站点绑定的策略，走真实 TCP 渲染。
+	server, err := buildTCPServer(l4SecTestRule("lb_tcp-render"), &tcpSecurityRenderInput{policies: GetSecurityPoliciesForRule("lb_tcp-render")})
+	if err != nil {
+		t.Fatalf("buildTCPServer: %v", err)
+	}
+	routes, ok := server["routes"].([]interface{})
+	if !ok || len(routes) < 2 {
+		t.Fatalf("routes=%d, want ≥2（地域 + 兜底）", len(routes))
+	}
+	for _, r := range routes[:len(routes)-1] {
+		for _, set := range l4SecRouteMatchers(t, r) {
+			if geo, ok := set["lb_geoip"].(map[string]interface{}); ok {
+				mode, _ := geo["mode"].(string)
+				countries, _ := geo["countries"].([]string)
+				// 引擎契约（caddyl4sec geoip.go Provision）：mode 省略或 "deny" = 拒绝模式，
+				// 渲染侧在拒绝模式下省略该字段以保持字节稳定。
+				if (mode == "" || mode == "deny") && len(countries) > 0 {
+					return // 地域匹配器已进入 TCP 站点的 L4 路由
+				}
+				t.Fatalf("lb_geoip 形态不符: mode=%q countries=%v", mode, countries)
+			}
+		}
+	}
+	t.Fatalf("TCP 站点渲染结果里没有 lb_geoip 匹配器: %#v", routes)
+}
+
+// TestSecurityScenarioView_tcpSupportedSet TCP 站点的「不支持项」= 目录里
+// SupportsTCP=false 的场景；地域必须在支持面里。
+func TestSecurityScenarioView_tcpSupportedSet(t *testing.T) {
+	setupIsolatedDB(t)
+	seedScenarioSite(t, 1, "lb_tcp-view", "tcp", "")
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("build view: %v", err)
+	}
+	if len(view.Sites) != 1 {
+		t.Fatalf("sites=%d, want 1", len(view.Sites))
+	}
+	for _, s := range view.Sites[0].Unsupported {
+		if s == models.SecurityScenarioGeo {
+			t.Fatalf("TCP 站点的「不支持项」仍含地域访问限制: %v", view.Sites[0].Unsupported)
+		}
+	}
+}

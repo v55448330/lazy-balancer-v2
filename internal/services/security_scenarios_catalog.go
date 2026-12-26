@@ -62,9 +62,10 @@ type SecurityScenarioCatalogEntry struct {
 	// SharesPolicyWith 共用策略指向的场景键：CC 家族四场景都写进 cc 的四条
 	// 策略（每站点 CC 是单选位），不出独立策略；其余为空。
 	SharesPolicyWith string
-	// SupportsTCP TCP 站点支持：内容防护、CC 与响应安全头不支持；
-	// 访问控制里的名单类（威胁情报/自动封禁/名单联动）支持，GeoIP 与按路径
-	// 匹配的规则不支持（TCP 无 HTTP 语义）。
+	// SupportsTCP TCP 站点支持：内容防护、CC 与响应安全头不支持（TCP 无 HTTP
+	// 语义）；访问控制里的名单类（威胁情报/自动封禁/名单联动）与 GeoIP 支持
+	// ——L4 安全路由逐策略消费 GeoIP（l4_security_render.go）、绑定能力门放行
+	// （security.go tcpSecurityBindingGate 只拒 CC/WAF/响应安全头）。
 	SupportsTCP bool
 }
 
@@ -104,7 +105,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	{Key: models.SecurityScenarioThreatIntel, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceAccessControl}, SupportsTCP: true},
 	{Key: models.SecurityScenarioGeo, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingRegions}},
+		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingRegions}, SupportsTCP: true},
 	{Key: models.SecurityScenarioAdminProtect, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCustomRules},
 		Settings: []string{ScenarioSettingAdminPaths, ScenarioSettingAllowedAddresses}},

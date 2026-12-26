@@ -175,13 +175,14 @@ type scenarioBindingRow struct {
 
 // scenarioCurrentState 应用/视图共用的现状快照（一次装载，只读消费）。
 type scenarioCurrentState struct {
-	sites    []scenarioSite
-	rows     []*models.SecurityPolicy // scenario_key 非空的托管策略行
-	bindings map[string][]scenarioBindingRow
-	requests map[string]float64
-	nodes    int
-	autoban  AutobanConfig
-	intent   models.SecurityScenarioIntent
+	sites              []scenarioSite
+	rows               []*models.SecurityPolicy // scenario_key 非空的托管策略行
+	bindings           map[string][]scenarioBindingRow
+	requests           map[string]float64
+	nodes              int
+	autoban            AutobanConfig
+	intent             models.SecurityScenarioIntent
+	neverWrittenIntent bool
 }
 
 // loadScenarioCurrentState 一次装载全部现状事实。
@@ -265,12 +266,63 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 	}
 	state.autoban = cfg
 
-	intent, err := LoadSecurityScenarioIntent()
+	intent, neverWritten, err := loadSecurityScenarioIntent()
 	if err != nil {
 		return nil, err
 	}
-	state.intent = intent
+	state.neverWrittenIntent = neverWritten
+	state.intent = state.resolveIntent(intent, neverWritten)
 	return state, nil
+}
+
+// resolveIntent 开关即事实：视图下发的意图就是应用采用的意图（同一入口，
+// 一个口径）。
+//
+//   - 读侧恒补齐成完整开关集：视图下发的意图覆盖全部场景，前端不再自己算
+//     默认。用户显式设置的键保持原值；缺的键取目录默认（与
+//     scenarioEffectiveEnabled 同口径）。
+//   - 例外——意图从未写过、且库里已有策略绑定的存量部署：缺的键取**现状**
+//     而不是目录默认。否则进页面看到的是推荐组合而不是现状，未改动任何
+//     开关的首次应用会把现状改写（解绑已有保护）。判据必须是「从未写过」
+//     而不是「有绑定」——场景防护自己应用后也会产生绑定。
+//   - 自动封禁没有策略行，绑定推导不到它：现状看全局配置的启用位。
+func (s *scenarioCurrentState) resolveIntent(stored models.SecurityScenarioIntent, neverWritten bool) models.SecurityScenarioIntent {
+	intent := stored
+	if intent.Enabled == nil {
+		intent.Enabled = map[string]bool{}
+	}
+	legacy := neverWritten && len(s.bindings) > 0
+	for _, entry := range securityScenarioCatalog {
+		if _, ok := intent.Enabled[entry.Key]; ok {
+			continue
+		}
+		on := entry.DefaultOn
+		if legacy || entry.Key == models.SecurityScenarioAutoban {
+			if current, has := s.scenarioCurrentSwitch(entry.Key); has {
+				on = current
+			}
+		}
+		intent.Enabled[entry.Key] = on
+	}
+	return intent
+}
+
+// scenarioCurrentSwitch 场景在库里的现状开关。自动封禁看全局配置；其余看
+// 是否有范围内站点绑定了该场景的启用托管行。has=false 表示无从判断（没有
+// 站点也没有全局配置），由调用方回落目录默认。
+func (s *scenarioCurrentState) scenarioCurrentSwitch(key string) (on bool, has bool) {
+	switch key {
+	case models.SecurityScenarioAutoban:
+		return s.autoban.Enabled, true
+	case models.SecurityScenarioFalsePositive:
+		return s.scenarioFalsePositiveActive(), true
+	}
+	for i := range s.sites {
+		if s.scenarioBoundOnSite(s.sites[i], key) {
+			return true, true
+		}
+	}
+	return false, len(s.sites) > 0
 }
 
 // rowsByScenario 按 scenario_key 分组（保持行序）。
@@ -465,6 +517,16 @@ func scenarioEffectiveEnabled(intent models.SecurityScenarioIntent) map[string]b
 		} else {
 			out[entry.Key] = entry.DefaultOn
 		}
+	}
+	return out
+}
+
+// scenarioEnabledSetFrom 生效开关集合 → 意图 Enabled 映射（完整开关集，目录序
+// 无关——按 map 比较）。
+func scenarioEnabledSetFrom(effective map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(securityScenarioCatalog))
+	for _, entry := range securityScenarioCatalog {
+		out[entry.Key] = effective[entry.Key]
 	}
 	return out
 }
@@ -1333,9 +1395,15 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 	}
 
 	// ⑥ 保存意图（内容无变化则跳过——幂等重放零动作）。
-	if scenarioIntentJSON(state.intent) != scenarioIntentJSON(intent) {
-		saved := intent
-		plan.saveIntent = &saved
+	// 两侧都按补齐后的口径比：现状意图经读侧补齐成完整开关集，请求意图也补成
+	// 应用实际采用的集合（effective）。零值请求与已落库的推荐组合语义相同，
+	// 不得因此多出一个保存动作。
+	resolved := intent
+	resolved.Enabled = scenarioEnabledSetFrom(effective)
+	// 意图从未写过时首次应用总是落库：读侧靠「从未写过」区分存量部署与全新
+	// 实例，应用后这个事实必须消失，否则下一次应用会被误判为存量部署。
+	if state.neverWrittenIntent || scenarioIntentJSON(state.intent) != scenarioIntentJSON(resolved) {
+		plan.saveIntent = &resolved
 	}
 
 	// 视图级状态冲突：旧默认行待升级（legacy_policy_outdated）。

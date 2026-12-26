@@ -17,20 +17,28 @@ import (
 // 返回默认意图；JSON 损坏记 WARN 并回落默认意图（不得 panic——意图损坏只应
 // 表现为「回到标准档」，不能抬走安全页）；库级错误原样上抛。
 func LoadSecurityScenarioIntent() (models.SecurityScenarioIntent, error) {
-	var raw string
-	err := db.DB.QueryRow(`SELECT state FROM security_scenario_state WHERE id=1`).Scan(&raw)
+	intent, _, err := loadSecurityScenarioIntent()
+	return intent, err
+}
+
+// loadSecurityScenarioIntent 读出意图，并告知它是否**从未写过**：建表播种的
+// 空行 updated_at 为空，应用写回意图时总会带上时间戳。场景页据此区分「存量
+// 部署从未用过场景页」（开关按现状初始化）与「全新实例」（推荐组合）。
+func loadSecurityScenarioIntent() (models.SecurityScenarioIntent, bool, error) {
+	var raw, updatedAt string
+	err := db.DB.QueryRow(`SELECT state, COALESCE(updated_at,'') FROM security_scenario_state WHERE id=1`).Scan(&raw, &updatedAt)
 	switch {
 	case err == sql.ErrNoRows:
-		return models.DefaultSecurityScenarioIntent(), nil
+		return models.DefaultSecurityScenarioIntent(), true, nil
 	case err != nil:
-		return models.SecurityScenarioIntent{}, fmt.Errorf("读取场景防护意图: %w", err)
+		return models.SecurityScenarioIntent{}, false, fmt.Errorf("读取场景防护意图: %w", err)
 	}
 	var intent models.SecurityScenarioIntent
 	if jsonErr := json.Unmarshal([]byte(raw), &intent); jsonErr != nil {
 		log.Printf("WARN: 场景防护意图 JSON 损坏，回落默认意图: %v", jsonErr)
-		return models.DefaultSecurityScenarioIntent(), nil
+		return models.DefaultSecurityScenarioIntent(), true, nil
 	}
-	return intent.Normalized(), nil
+	return intent.Normalized(), updatedAt == "", nil
 }
 
 // SaveSecurityScenarioIntent 单行 upsert（事务内）：id=1 恒单行。写入侧不做
