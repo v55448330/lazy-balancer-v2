@@ -53,10 +53,12 @@ test('策略测试面板逐条件展示取反标记（后端 negated → 复用 
 
 test('「不匹配」开关下方常驻说明（DS-NS + D-1：整行块内下置，占满控件列宽）', () => {
   // 存在性 + 位置：开关块与 UA 快捷标签/正则模板块同族（preset-section 整行块，
-  // flex:1 1 100% + margin-top 4），FormNote 紧随开关，说明占满整行宽（≥240）
-  assert.match(page, /<div class="preset-section">\s*<el-switch v-model="cond\.negate"/)
-  assert.match(page, /<el-switch v-model="cond\.negate"[^>]*\/>\s*<FormNote :text="t\('common\.app\.views\.secRules\.ruleDialog\.negateTip'\)" \/>/)
-  const cell = page.slice(page.indexOf('<div class="preset-section">\n                <el-switch v-model="cond.negate"'), page.indexOf('negateTip') + 60)
+  // flex:1 1 100% + margin-top 4），FormNote 紧随开关，说明占满整行宽（≥240）。
+  // 开关行必须是 flex 行类（pattern-input-row）：块流行盒的字形下伸会把 belowGap
+  // 撑到 10.7（D-1 上限 10）；flex 行行高=开关实高，说明只剩 margin-top 4。
+  assert.match(page, /<div class="preset-section">\s*<div class="pattern-input-row">\s*<el-switch v-model="cond\.negate"/)
+  assert.match(page, /<\/div>\s*<FormNote :text="t\('common\.app\.views\.secRules\.ruleDialog\.negateTip'\)" \/>/)
+  const cell = page.slice(page.indexOf('<div class="preset-section">'), page.indexOf('negateTip') + 60)
   assert.doesNotMatch(cell, /v-if=/)
 })
 

@@ -283,9 +283,12 @@
               <!-- 「不匹配」= 该条件判定取非（与后端 negate 同义，对全部算子统一生效；
                    常驻标签用 active/inactive-text 同词，缺省关闭=存量行为不变）。
                    说明常驻在开关下方（多值目标的按值翻转语义与单值直觉不同）；
-                   块形态与 UA 快捷标签/正则模板块同族（整行块，说明占满控件列宽） -->
+                   块形态与 UA 快捷标签/正则模板块同族（整行块，说明占满控件列宽）；
+                   开关行用 flex 行类（行高=开关实高，无块流行盒下伸），说明紧贴 4px -->
               <div class="preset-section">
-                <el-switch v-model="cond.negate" :active-text="t('common.app.views.secRules.ruleDialog.negate')" :inactive-text="t('common.app.views.secRules.ruleDialog.negate')" :aria-label="t('common.app.views.secRules.ruleDialog.negate')" />
+                <div class="pattern-input-row">
+                  <el-switch v-model="cond.negate" :active-text="t('common.app.views.secRules.ruleDialog.negate')" :inactive-text="t('common.app.views.secRules.ruleDialog.negate')" :aria-label="t('common.app.views.secRules.ruleDialog.negate')" />
+                </div>
                 <FormNote :text="t('common.app.views.secRules.ruleDialog.negateTip')" />
               </div>
               <el-input
