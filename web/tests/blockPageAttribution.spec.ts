@@ -137,7 +137,7 @@ test('接线：SecurityPolicies 逐阶段归因消费 resolveBlockPageAttributio
   // 规则级覆盖层入参与暂存读路径必须退役（触发归因无第三参）
   assert.doesNotMatch(text, /overrideFor/)
   assert.doesNotMatch(text, /rule-override/)
-  assert.doesNotMatch(text, /rowAttributionBadge/, '逐行徽标判定已随拦截页必选退役（用户裁定：常态无信息量）')
+  assert.doesNotMatch(text, /rowAttributionBadge/, '逐行徽标判定已随拦截页必选退役（约定：常态无信息量）')
 })
 
 test('拦截页步骤：只保留本步骤配置提醒（页面失效 + 能力门），归属汇总不与关联规则步骤重复', () => {

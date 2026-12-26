@@ -160,7 +160,7 @@ test('绑定执行序：暂存上移/下移，保存收尾随批量端点 orders
   // i18n 后按调用点定位:「顺序待保存」tag 键必须在「上移」按钮键之前（验收约定）
   const tagAt = orderBar.indexOf("t('app.security.policies.bind.orderPending')")
   const upAt = orderBar.indexOf("t('app.security.policies.common.moveUp')")
-  assert.ok(tagAt > -1 && upAt > tagAt, '“顺序待保存”提示必须在按钮左侧（用户验收裁定）')
+  assert.ok(tagAt > -1 && upAt > tagAt, '“顺序待保存”提示必须在按钮左侧（验收约定）')
   assert.match(orderBar, /bindingOrderPending\(row\.caddyId\)/)
 })
 

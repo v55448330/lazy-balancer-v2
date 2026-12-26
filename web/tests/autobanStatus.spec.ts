@@ -366,7 +366,7 @@ test('首封时长：弹框标签随 escalation 切换（阶梯口径在下拉�
   const durationItem = elementSlice(page, page.lastIndexOf('<el-form-item>', page.indexOf('<template #label><span>{{ t(autobanFormEscalationOn')), 'el-form-item')
   assert.match(durationItem, /t\(autobanFormEscalationOn \? 'app\.security\.events\.firstBanDuration' : 'app\.security\.events\.durationLabel'\)/, '时长标签必须按 escalation 档位切换')
   assert.match(durationItem, /v-model="autobanForm\.duration"/, '切片必须是时长配置项本体')
-  assert.doesNotMatch(durationItem, /FieldHelpIcon/, '时长项不挂角标图标（用户裁定移除无用叹号）')
+  assert.doesNotMatch(durationItem, /FieldHelpIcon/, '时长项不挂角标图标（约定移除无用叹号）')
   // 判据单源：状态卡与弹框各自消费实态/表单的 escalation，仅 standard/aggressive 算开启
   assert.match(page, /const autobanStatusEscalationOn = computed\(\(\) =>\s*autobanStatus\.value\.escalation === 'standard' \|\| autobanStatus\.value\.escalation === 'aggressive'\)/)
   assert.match(page, /const autobanFormEscalationOn = computed\(\(\) =>\s*autobanForm\.value\.escalation === 'standard' \|\| autobanForm\.value\.escalation === 'aggressive'\)/)

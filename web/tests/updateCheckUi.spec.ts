@@ -32,8 +32,8 @@ test('接线钉：可升级的页签才出现「升级到此版本」；不可�
   const dialog = code(dialogPath)
   const verdict = section(dialog, '<div class="dialog-panel release-panel">', '</el-tab-pane>')
   assert.ok(verdict.includes('<div v-if="option.preflight.ready" class="release-upgrade">'))
-  assert.ok(!verdict.includes('downtimeNotice'), '发现弹框里不放停机提示：它只出现在点击后的升级确认框里（2026-12-26 用户裁定）')
-  assert.ok(verdict.includes(':disabled="disabled || active" @click="confirmStart(option)"'), '升级按钮受宿主的只读/在途状态约束；点击先确认（2026-12-26 用户裁定），不直接交给宿主')
+  assert.ok(!verdict.includes('downtimeNotice'), '发现弹框里不放停机提示：它只出现在点击后的升级确认框里（2026-12-26 约定）')
+  assert.ok(verdict.includes(':disabled="disabled || active" @click="confirmStart(option)"'), '升级按钮受宿主的只读/在途状态约束；点击先确认（2026-12-26 约定），不直接交给宿主')
   assert.doesNotMatch(verdict, /@click="emit\('start'/, '升级会停机替换容器，是不可逆动作：不得点击即启动')
   // 确认框：警告类型，标题点名目标版本，正文沿用停机提示；确认之后才把所选选项交给宿主。
   const confirmBlock = section(dialog, 'const confirmStart = async', '\n}\n')
@@ -75,9 +75,9 @@ test('措辞钉：页签叫正式版 / 测试版，按钮点名升级到此版�
   }
 })
 
-test('接线钉：弹框宽 800（按内容取宽，签名摘要单行），预检全部通过时不逐条列出（2026-12-26 用户裁定）', () => {
+test('接线钉：弹框宽 800（按内容取宽，签名摘要单行），预检全部通过时不逐条列出（2026-12-26 约定）', () => {
   const dialog = code(dialogPath)
-  assert.match(dialog, /width="min\(800px, 94vw\)"/, '宽度按内容取 800（2026-12-26 用户裁定）；窄屏上限不丢')
+  assert.match(dialog, /width="min\(800px, 94vw\)"/, '宽度按内容取 800（2026-12-26 约定）；窄屏上限不丢')
   // 未通过时仍要用 checks 找出失败项并说明原因（unavailableReason），所以只禁「逐条列出的清单」本身。
   assert.doesNotMatch(dialog, /upgrade-checks|v-for="check in option\.preflight\.checks"/, '全部通过的预检项不再逐条列出')
   assert.match(dialog, /const failed = option\.preflight\.checks\.find\(\(check\) => check\.status !== 'passed'\)/, '未通过时仍定位失败项说明原因')

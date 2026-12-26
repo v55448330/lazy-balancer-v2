@@ -234,24 +234,24 @@ test('设计守卫：规则选择器次行提示对齐与间距（设计规范 �
 test('设计守卫：策略状态列即开关 / 删除策略只报绑定数量 / 深链过值域（设计规范 §22、§24-1）', () => {
   const policies = code('src/views/security/SecurityPolicies.vue')
   const statusColumn = /<el-table-column :label="t\('app\.security\.policies\.table\.status'\)"[\s\S]*?<\/el-table-column>/.exec(policies)?.[0] ?? ''
-  assert.match(statusColumn, /<el-switch\s+v-model="row\.enabled"/, '状态列直接放启停开关（用户裁定：开关替代状态标签，不另设列）')
+  assert.match(statusColumn, /<el-switch\s+v-model="row\.enabled"/, '状态列直接放启停开关（约定：开关替代状态标签，不另设列）')
   assert.doesNotMatch(statusColumn, /<StatusTag/, '状态列不再并列“启用/禁用”标签')
   assert.equal([...policies.matchAll(/<el-switch\s+v-model="row\.enabled"/g)].length, 1, '行内启停开关全页只此一个（操作列不得再有）')
-  assert.doesNotMatch(policies, /policyListStatus|POLICY_LIST_STATUS_TAG|enabledUnbound/, '“启用 · 未关联规则”复合状态已按用户裁定回退，不得重做（列表已有关联规则数量列）')
+  assert.doesNotMatch(policies, /policyListStatus|POLICY_LIST_STATUS_TAG|enabledUnbound/, '“启用 · 未关联规则”复合状态已按约定回退，不得重做（列表已有关联规则数量列）')
   assert.match(policies, /policyDeleteScope\(/, '删除策略的绑定解除数量必须经单源计算')
   const deleteMessage = /const policyDeleteMessage = \(row: PolicySummary\) => \{[\s\S]*?\n\}/.exec(policies)?.[0] ?? ''
   assert.match(deleteMessage, /policies\.msg\.deleteScopeLead', \{ n: count \}\)/, '删除策略确认必须写明将解除绑定的规则数量')
-  assert.doesNotMatch(deleteMessage, /confirm-scope-list|h\('li'|names/, '只报数量，不列规则名（用户裁定）')
+  assert.doesNotMatch(deleteMessage, /confirm-scope-list|h\('li'|names/, '只报数量，不列规则名（约定）')
   const overview = code('src/views/security/SecurityOverview.vue')
-  assert.doesNotMatch(overview, /createVisibilityIntervals\(|overviewRefresh|page\.refresh/, '安全总览的刷新按钮与自动刷新已按用户裁定回退，不得重做（数据量大时正在看会被刷新）')
+  assert.doesNotMatch(overview, /createVisibilityIntervals\(|overviewRefresh|page\.refresh/, '安全总览的刷新按钮与自动刷新已按约定回退，不得重做（数据量大时正在看会被刷新）')
   assert.match(code('src/views/security/SecurityEvents.vue'), /parseSecurityEventsDeepLink\(window\.location\.search\)/, '事件页必须消费深链解析单源')
 })
 
-test('设计守卫：规则列表的刷新轮询与日志直达入口已按用户裁定回退，不得重做', () => {
+test('设计守卫：规则列表的刷新轮询与日志直达入口已按约定回退，不得重做', () => {
   const rules = code('src/views/Rules.vue')
-  assert.doesNotMatch(rules, /refreshRuleList|ruleListRefresh|ruleListPollPaused|RULE_LIST_POLL_MS/, '规则列表不加刷新按钮、不做轮询（用户裁定过度设计）')
-  assert.doesNotMatch(rules, /logEnableEntry|openWizardForAccessLog|unpublishedRecoverHint/, '日志未开启时不给“去开启”入口、“未发布”不给恢复指引（用户裁定过度设计）')
-  assert.doesNotMatch(rules, /protocolSwitchImpact|ElMessageBox\.confirm\(\s*h\('div', \[\s*h\('p', \{ class: 'confirm-scope-lead' \}, t\('common\.app\.rules\.msgs\.switchTcpClearsLead/, '向导切协议前不弹确认框（用户裁定过度设计）')
+  assert.doesNotMatch(rules, /refreshRuleList|ruleListRefresh|ruleListPollPaused|RULE_LIST_POLL_MS/, '规则列表不加刷新按钮、不做轮询（约定：不做过度设计）')
+  assert.doesNotMatch(rules, /logEnableEntry|openWizardForAccessLog|unpublishedRecoverHint/, '日志未开启时不给“去开启”入口、“未发布”不给恢复指引（约定：不做过度设计）')
+  assert.doesNotMatch(rules, /protocolSwitchImpact|ElMessageBox\.confirm\(\s*h\('div', \[\s*h\('p', \{ class: 'confirm-scope-lead' \}, t\('common\.app\.rules\.msgs\.switchTcpClearsLead/, '向导切协议前不弹确认框（约定：不做过度设计）')
 })
 
 test('设计守卫：全站直角——登录卡片 / SSO 按钮 / 侧栏菜单项 / 节点标签 / 导入面板标签与分组框（设计规范 §1）', () => {

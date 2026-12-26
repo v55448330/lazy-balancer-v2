@@ -49,7 +49,7 @@ test('提交后并发冲突（放锁窗口内被删除/并发修改）同样回�
   assert.match(conflict, /fetchRules\(/)
 })
 
-test('实时统计先灌最近 ≤1000 行历史，再从 EOF 增量叠加（2026-10-30 用户裁定）', () => {
+test('实时统计先灌最近 ≤1000 行历史，再从 EOF 增量叠加（2026-10-30 约定）', () => {
   // 结构边界：花括号配对取函数体（下一条函数声明作终点会让后插的语句落进
   // 切片，断言可能被相邻函数满足）。
   const body = stripComments(member(page, 'const startLogStats = async'))

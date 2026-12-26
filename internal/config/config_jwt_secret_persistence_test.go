@@ -154,8 +154,8 @@ func TestConfigProductionSourcesHaveNoDirectFileWrite(t *testing.T) {
 		"services/waffiles_sync.go":       "WAF 文件树同步专用实现",
 		"taskengine/engine.go":            "任务追加日志",
 		"testsupport/tmpdir.go":           "测试环境临时目录可写探针",
-		"services/appupgrade/service.go":  "Ruling: 仅零字节预检可写探针直建直删；request/backup/status 均由 atomicfile 持久化",
-		"../cmd/updater/lock.go":          "Ruling: 无内容且永不替换的 flock 进程锁 inode；原子 rename 会破坏跨进程互斥",
+		"services/appupgrade/service.go":  "约定: 仅零字节预检可写探针直建直删；request/backup/status 均由 atomicfile 持久化",
+		"../cmd/updater/lock.go":          "约定: 无内容且永不替换的 flock 进程锁 inode；原子 rename 会破坏跨进程互斥",
 	}
 	scanned := 0
 	cmdScanned := 0
@@ -185,7 +185,7 @@ func TestConfigProductionSourcesHaveNoDirectFileWrite(t *testing.T) {
 				t.Logf("%s: %d direct-write call(s), exemption: %s", rel, len(calls), reason)
 				return nil
 			}
-			t.Errorf("%s 出现直写落盘 %v：快照必须走 internal/atomicfile，专用形态须登记 Ruling", rel, calls)
+			t.Errorf("%s 出现直写落盘 %v：快照必须走 internal/atomicfile，专用形态须登记约定", rel, calls)
 			return nil
 		})
 	}

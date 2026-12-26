@@ -1533,7 +1533,7 @@ func TestAutobanRunGate_AutoTriggerWhileDisabledLogsAutoWording(t *testing.T) {
 
 func TestAutobanListEntryCap_raisedTo2000(t *testing.T) {
 	if AutobanListEntryCap != 2000 {
-		t.Fatalf("AutobanListEntryCap=%d, want 2000（2026-10-14 用户裁定设大值）", AutobanListEntryCap)
+		t.Fatalf("AutobanListEntryCap=%d, want 2000（2026-10-14 约定设大值）", AutobanListEntryCap)
 	}
 }
 

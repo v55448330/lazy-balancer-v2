@@ -124,34 +124,34 @@ var antiFallbackScanTargets = map[string][]string{
 // 类型②省略型/范围外字段的现行兜底，逐条披露于批 1+2/批 3 约定 报告。
 var antiFallbackAllowlist = map[string]map[string]string{
 	"resolveCustomRuleIPRefs": {
-		`return ""`: "空串=无待解析的名单引用/解析无问题（非库值兜底）：返回非空原因时调用方整条规则跳过发射并留痕——Ruling 2026-12-09",
+		`return ""`: "空串=无待解析的名单引用/解析无问题（非库值兜底）：返回非空原因时调用方整条规则跳过发射并留痕——约定 2026-12-09",
 	},
 	"defaultBlockPageJSONMessage": {
-		`msg = "Request blocked"`: "页面 HTML 无 <title> 时的 JSON 默认消息（非 DB 列兜底；页面正文唯一的可读消息源缺失）——Ruling 2026-11-12",
+		`msg = "Request blocked"`: "页面 HTML 无 <title> 时的 JSON 默认消息（非 DB 列兜底；页面正文唯一的可读消息源缺失）——约定 2026-11-12",
 	},
 	"getHumanSecret": {
-		`return ""`: "cookie 签名密钥缺失（DB 不可达/生成失败）→ 空串，buildHumanHandler 据此跳过 lb_human 渲染（fail-visible，见 services 日志）——Ruling 2026-11-12",
+		`return ""`: "cookie 签名密钥缺失（DB 不可达/生成失败）→ 空串，buildHumanHandler 据此跳过 lb_human 渲染（fail-visible，见 services 日志）——约定 2026-11-12",
 	},
 	// 人机验证默认值（2026-11-12 约定）：类型②省略型——human_verify_type/
 	// ttl 空值=未配置，DB DEFAULT 为单源，渲染层承担省略替换；回退右值必须
 	// 绑定 db.DefaultHumanVerify* 治理常量（字面量私抄由 db 包消费侧钉测拦截）。
 	"humanPolicyMerged": {
-		"typ = db.DefaultHumanVerifyType": "human_verify_type 空=未配置→治理常量（类型②省略型，DB DEFAULT 单源绑定）——Ruling 2026-11-12",
-		"ttl = db.DefaultHumanVerifyTTL":  "human_verify_ttl<=0→治理常量（类型②省略型，DB DEFAULT 单源绑定）——Ruling 2026-11-12",
+		"typ = db.DefaultHumanVerifyType": "human_verify_type 空=未配置→治理常量（类型②省略型，DB DEFAULT 单源绑定）——约定 2026-11-12",
+		"ttl = db.DefaultHumanVerifyTTL":  "human_verify_ttl<=0→治理常量（类型②省略型，DB DEFAULT 单源绑定）——约定 2026-11-12",
 	},
 	// TCP 拦截提示品牌回退（2026-11-06 约定）：该功能无 DB 字段——
 	// 文案 = "Connection blocked by " + branding app_name；app_name 空/未
 	// 注入回退默认品牌是产品语义（默认文案形态），不是「库值静默替值」：
 	// 渲染层唯一真相是 branding 内存快照 + 约定默认，非省略型兜底（约定 2026-11-06）。
 	"buildTCPBlockNotice": {
-		"brand = tcpBlockNoticeFallbackBrand": "branding app_name 空/未注入 → 默认品牌 'Lazy Balancer v2'：功能无配置项，默认文案即裁定行为——Ruling 2026-11-06",
+		"brand = tcpBlockNoticeFallbackBrand": "branding app_name 空/未注入 → 默认品牌 'Lazy Balancer v2'：功能无配置项，默认文案即约定行为——约定 2026-11-06",
 	},
 	"generateCaddyConfigWithCertSource": {
 		"weight = 1": "上游权重 weight<=0→1：upstreams.weight 非本批治理字段清单（范围外），原状保留；Caddy WRR 亦不接受零权重",
 		// 字符串列缺省（类型②省略型）：空串=未配置，默认值由 DB DEFAULT/写侧
 		// 归一保证；渲染层必须替换以实现「省略」语义（否则引擎收到空值）。
-		`r.Strategy = "weighted_round_robin"`: "负载策略空串=未配置→默认加权轮询：类型②省略型（写侧归一+DB DEFAULT 单源，渲染层承担省略替换）——G3 Ruling 披露",
-		`protocol = "http"`:                   "上游协议空串=未配置→http：类型②省略型（写侧允许空并声明默认）——G3 Ruling 披露",
+		`r.Strategy = "weighted_round_robin"`: "负载策略空串=未配置→默认加权轮询：类型②省略型（写侧归一+DB DEFAULT 单源，渲染层承担省略替换）——已披露",
+		`protocol = "http"`:                   "上游协议空串=未配置→http：类型②省略型（写侧允许空并声明默认）——已披露",
 		// 同端口 http→https 跳转包装器挂载（v2.4.3-beta 约定）：判据=
 		// tls_http_redirect 开启规则的域名归一并集（库值驱动发射面，非库值替值/
 		// 非省略型兜底）；domains 空集不挂载（len>0 守卫）；443 豁免（80→443
@@ -162,25 +162,25 @@ var antiFallbackAllowlist = map[string]map[string]string{
 		`server["listener_wrappers"] = []interface{}{
 	wrapper,
 	map[string]interface{}{"wrapper": "tls"},
-}`: "TLS 端口同端口跳转包装器：开启跳转规则的域名并集驱动挂载（库值发射面）；wrapper 变量组装 domains 并集与 RedirectManagedHeaders 跳转口径头集，非库值兜底——Ruling 2026-11-08",
+}`: "TLS 端口同端口跳转包装器：开启跳转规则的域名并集驱动挂载（库值发射面）；wrapper 变量组装 domains 并集与 RedirectManagedHeaders 跳转口径头集，非库值兜底——约定 2026-11-08",
 		// :80 跳转 static_response 的托管头集逐项写入（值来自 RedirectManaged
 		// Headers() 派生：库内响应安全头策略值经跳转通道口径过滤），非字面量兜底。
-		`redirectHeaders[name] = []string{value}`: "明文跳转通道托管头集按 RedirectManagedHeaders() 派生逐项写入（值=库内策略值的跳转口径子集：剔除 HSTS/CSP），非库值兜底——Ruling 2026-12-23",
+		`redirectHeaders[name] = []string{value}`: "明文跳转通道托管头集按 RedirectManagedHeaders() 派生逐项写入（值=库内策略值的跳转口径子集：剔除 HSTS/CSP），非库值兜底——约定 2026-12-23",
 	},
 	"trustedProxyServerFields": {
-		`degraded = "受信代理已启用但没有任何有效网段（内联条目全部非法/过宽，或引用名单为空/全部悬空）：真实 IP 还原未生效，依赖真实 IP 的 IP 访问控制/CC 防护/GeoIP 均按回源地址判定"`: "受信代理 enabled=1 但零有效网段：这是用户可见降级信号文案（字段形态不变，仅附加提示），不是用默认值替换无效库值；写侧允许该形态且需显性告知——Ruling 2026-10-28",
+		`degraded = "受信代理已启用但没有任何有效网段（内联条目全部非法/过宽，或引用名单为空/全部悬空）：真实 IP 还原未生效，依赖真实 IP 的 IP 访问控制/CC 防护/GeoIP 均按回源地址判定"`: "受信代理 enabled=1 但零有效网段：这是用户可见降级信号文案（字段形态不变，仅附加提示），不是用默认值替换无效库值；写侧允许该形态且需显性告知——约定 2026-10-28",
 	},
 	"buildCaddyLogging": {
-		"level = \"info\"": "日志级别空串=未配置→info：类型②省略型（字符串缺省，写侧校验非空枚举但存量空值合法）——G3 Ruling 披露",
+		"level = \"info\"": "日志级别空串=未配置→info：类型②省略型（字符串缺省，写侧校验非空枚举但存量空值合法）——已披露",
 	},
 	"formatFlushInterval": {
-		"return \"-1s\"": "负值哨兵映射：Caddy flush_interval=-1s 表示“立即刷新”，v<0 映射为哨兵字符串而非库值兜底——G3 Ruling 披露",
+		"return \"-1s\"": "负值哨兵映射：Caddy flush_interval=-1s 表示“立即刷新”，v<0 映射为哨兵字符串而非库值兜底——已披露",
 	},
 	"GenerateSingleRuleCaddyConfig": {
-		`rule.Strategy = "weighted_round_robin"`: "负载策略空串=未配置→默认加权轮询：类型②省略型（与全量渲染同口径，单规则预览不得分叉）——G3 Ruling 披露",
+		`rule.Strategy = "weighted_round_robin"`: "负载策略空串=未配置→默认加权轮询：类型②省略型（与全量渲染同口径，单规则预览不得分叉）——已披露",
 	},
 	"generateHTTPRouteObjects": {
-		`rule.Strategy = "weighted_round_robin"`: "负载策略空串=未配置→默认加权轮询：类型②省略型（与全量渲染同口径）——G3 Ruling 披露",
+		`rule.Strategy = "weighted_round_robin"`: "负载策略空串=未配置→默认加权轮询：类型②省略型（与全量渲染同口径）——已披露",
 	},
 	"buildHTTPHandleChain": {
 		"weight = 1": "上游权重 weight<=0→1：同上（范围外：分组层归一删除后链构建层唯一存留点）",
@@ -189,56 +189,56 @@ var antiFallbackAllowlist = map[string]map[string]string{
 		// UI/文档），行为不变的非治理形态；TCP 侧同列 0/-1 走显性报错/显式禁用，
 		// 协议分叉为披露语义非写死兜底。td==-1 分支发射 retries=0 为「显式禁用
 		// 重试」语义载体（cond 非零值守卫，不在扫描命中面）。
-		`loadBalancing["try_duration"] = "5s"`:    "HTTP 侧 try_duration==0→5s：存量 HTTP 行恒 0（0=默认重试窗口语义），方案 C 协议分叉+UI 已披露——G3 Ruling 披露",
-		`loadBalancing["try_interval"] = "250ms"`: "HTTP 侧 try_interval==0→250ms：同上（与 5s 窗口成对发射）——G3 Ruling 披露",
-		`hcPath = "/"`:                     "主动健康检查路径空串=未配置→/：类型②省略型（字符串缺省，写侧允许空）——G3 Ruling 披露",
-		`serverName = "{lb.upstream_sni}"`: "逐上游回源域名在场时 SNI 改走占位符（逐连接展开实证）——host_header 缺省形态的发射形态切换（占位符 vs 静态值），非无效库值兜底；upstream-sni-host 方案披露——G3 Ruling 披露",
-		`hostFallback = "{http.reverse_proxy.upstream.hostport}"`: "Host 回退 TLS 池形态：host_header 未配置时绑定上游 hostport 占位符（池形态分流），类型②省略型同族——G3 Ruling 披露",
-		`hostFallback = "{http.request.hostport}"`:                "Host 回退常规池形态：host_header 未配置时绑定原始请求 hostport 占位符（现状复现）——G3 Ruling 披露",
-		`sniFallback = "{http.reverse_proxy.upstream.host}"`:      "SNI 回退：host_header 未配置时绑定上游 host 占位符（stdlib 空 server_name 默认的同义载体）——G3 Ruling 披露",
+		`loadBalancing["try_duration"] = "5s"`:    "HTTP 侧 try_duration==0→5s：存量 HTTP 行恒 0（0=默认重试窗口语义），方案 C 协议分叉+UI 已披露——已披露",
+		`loadBalancing["try_interval"] = "250ms"`: "HTTP 侧 try_interval==0→250ms：同上（与 5s 窗口成对发射）——已披露",
+		`hcPath = "/"`:                     "主动健康检查路径空串=未配置→/：类型②省略型（字符串缺省，写侧允许空）——已披露",
+		`serverName = "{lb.upstream_sni}"`: "逐上游回源域名在场时 SNI 改走占位符（逐连接展开实证）——host_header 缺省形态的发射形态切换（占位符 vs 静态值），非无效库值兜底；upstream-sni-host 方案披露——已披露",
+		`hostFallback = "{http.reverse_proxy.upstream.hostport}"`: "Host 回退 TLS 池形态：host_header 未配置时绑定上游 hostport 占位符（池形态分流），类型②省略型同族——已披露",
+		`hostFallback = "{http.request.hostport}"`:                "Host 回退常规池形态：host_header 未配置时绑定原始请求 hostport 占位符（现状复现）——已披露",
+		`sniFallback = "{http.reverse_proxy.upstream.host}"`:      "SNI 回退：host_header 未配置时绑定上游 host 占位符（stdlib 空 server_name 默认的同义载体）——已披露",
 	},
 	// 批 3 约定：block_status_code=类型②省略型（0=未设置，跟随默认 403）。
 	// static_response 必须显式携带状态码，「省略」只能以默认值替换实现；写侧
 	// 0 为合法值（枚举 400/401/403/404/503 仅约束非零），非兜底写死常量。
 	"buildBlockPageAttributionRoute": {
-		"statusCode = 403": "block_status_code=0→403：类型②省略型（0=未设置跟随默认 403），写侧 0 合法——批 3 Ruling 披露",
+		"statusCode = 403": "block_status_code=0→403：类型②省略型（0=未设置跟随默认 403），写侧 0 合法——已披露",
 	},
 	"buildBlockPageErrorRoute": {
-		"statusCode = 403": "block_status_code=0→403：同 buildBlockPageAttributionRoute（类型②省略型）——批 3 Ruling 披露",
+		"statusCode = 403": "block_status_code=0→403：同 buildBlockPageAttributionRoute（类型②省略型）——已披露",
 	},
 	// 命中面扩展（常量/选择器右值）后新增可见点：空值与白名单外值统一归一
 	// 内置 html——这是内容类型白名单的双保险（带外通道脏值不得原样进响应头），
 	// 且空值语义=未配置（类型②省略型），由 models.DefaultBlockPageContentType
 	// 单源提供，渲染层不另写字面量——约定 2026-10-28。
 	"blockPageContentType": {
-		"return models.DefaultBlockPageContentType": "content_type 空/白名单外→内置 html：白名单双保险 + 空值省略型，默认值由 models 单源提供（写侧已归一，此处防带外脏值）——Ruling 2026-10-28",
+		"return models.DefaultBlockPageContentType": "content_type 空/白名单外→内置 html：白名单双保险 + 空值省略型，默认值由 models 单源提供（写侧已归一，此处防带外脏值）——约定 2026-10-28",
 	},
 	// 覆盖面扫描新发现：路径规则 static_response 的状态码
 	// 缺省形态（写侧允许 0=未配置，声明默认 200；空字符串守卫不在扫描命中面）。
 	"buildStaticResponseHandler": {
-		"status = 200":               "path rule ResponseStatus=0→200：类型②省略型（写侧允许 0=未配置并声明默认），非无效库值兜底——见该处 Ruling 披露",
-		`contentType = "text/plain"`: "path rule ResponseContentType 空=未配置→text/plain：类型②省略型（写侧允许空并声明默认），非无效库值兜底——G3 Ruling 披露",
+		"status = 200":               "path rule ResponseStatus=0→200：类型②省略型（写侧允许 0=未配置并声明默认），非无效库值兜底——见该处约定",
+		`contentType = "text/plain"`: "path rule ResponseContentType 空=未配置→text/plain：类型②省略型（写侧允许空并声明默认），非无效库值兜底——已披露",
 	},
 	"buildTCPProxyHandler": {
-		`strategy = "weighted_round_robin"`: "TCP 负载策略空串=未配置→默认加权轮询：类型②省略型（写侧归一单源，渲染层承担省略替换；cookie 策略对 layer4 不可用另行归一）——G3 Ruling 披露",
+		`strategy = "weighted_round_robin"`: "TCP 负载策略空串=未配置→默认加权轮询：类型②省略型（写侧归一单源，渲染层承担省略替换；cookie 策略对 layer4 不可用另行归一）——已披露",
 	},
 	"formatRuleCertInfo": {
-		`info.Error = "ACME 证书尚未签发或不存在"`: "展示层占位文案：ACME 证书未签发时证书卡说明（非配置投影）——G3 Ruling 披露",
-		`info.Error = "证书不存在"`:           "展示层占位文案：manual 源无证书时证书卡说明（非配置投影）——G3 Ruling 披露",
-		`info.Issuer = "-"`:              "展示层占位：签发者不可解析时以“-”占位（非配置投影）——G3 Ruling 披露",
+		`info.Error = "ACME 证书尚未签发或不存在"`: "展示层占位文案：ACME 证书未签发时证书卡说明（非配置投影）——已披露",
+		`info.Error = "证书不存在"`:           "展示层占位文案：manual 源无证书时证书卡说明（非配置投影）——已披露",
+		`info.Issuer = "-"`:              "展示层占位：签发者不可解析时以“-”占位（非配置投影）——已披露",
 	},
 	// buildIPPrecheckDirectives 的 `denyStatus = 403` 条目已随规则级阶段页停用
 	// 退役（481 抬码与 denyStatus 参数删除；逐策略链固定显式 status）。
 	// 可达性扫描登记（调用图内辅助函数的赋值形态兜底）：
 	"decodePathUpstreams": {
-		`protocol = "http"`: "路径规则上游存储投影缺省协议→http：类型②省略型（写侧允许空并在渲染层替换为具体值，否则引擎收到空协议）——可达性 Ruling 披露",
+		`protocol = "http"`: "路径规则上游存储投影缺省协议→http：类型②省略型（写侧允许空并在渲染层替换为具体值，否则引擎收到空协议）——可达性已验证",
 	},
 	"ValidateForwardAuthGatewayAddress": {
-		`port = "80"`:  "认证网关地址省略端口→按 RFC 3986 scheme 缺省端口补全（http→80）：URL 规范语义的省略型（写侧白名单允许无端口形态，dial 必须显式端口），非无效库值兜底——可达性 Ruling 披露",
-		`port = "443"`: "认证网关地址省略端口→按 RFC 3986 scheme 缺省端口补全（https→443）：URL 规范语义的省略型（写侧白名单允许无端口形态，dial 必须显式端口），非无效库值兜底——可达性 Ruling 披露",
+		`port = "80"`:  "认证网关地址省略端口→按 RFC 3986 scheme 缺省端口补全（http→80）：URL 规范语义的省略型（写侧白名单允许无端口形态，dial 必须显式端口），非无效库值兜底——可达性已验证",
+		`port = "443"`: "认证网关地址省略端口→按 RFC 3986 scheme 缺省端口补全（https→443）：URL 规范语义的省略型（写侧白名单允许无端口形态，dial 必须显式端口），非无效库值兜底——可达性已验证",
 	},
 	"ParseCRSExcludedRules": {
-		`entry.Scope = "all"`: "CRS 排除项 scope 缺省→all：旧格式/缺字段（集群同步、带外改库、降级版本写入）的防御归一到全局限定，属类型②省略型归一而非无效库值兜底——可达性 Ruling 披露",
+		`entry.Scope = "all"`: "CRS 排除项 scope 缺省→all：旧格式/缺字段（集群同步、带外改库、降级版本写入）的防御归一到全局限定，属类型②省略型归一而非无效库值兜底——可达性已验证",
 	},
 	// WAF 活跃规则的 SecRequestBodyLimit 夹取（常量夹取形态，守卫是范围上限
 	// 而非零值守卫）：min(用户限额, 1GiB) 与 coraza 引擎 Validate 上限对齐，
@@ -246,7 +246,7 @@ var antiFallbackAllowlist = map[string]map[string]string{
 	// 只是防止用户限额超引擎上限时 413 语义被压平（发射点注释同口径）。
 	// 函数局部 const（corazaMax）随局部常量并入扫描常量表后进入命中面。
 	"buildWafHandlerWithIndex": {
-		"limitBytes = corazaMax": "WAF 请求体上限夹取 min(用户值, coraza Validate 上限 1GiB)：守卫为范围上限夹取（非零值守卫），上限=引擎硬约束非库值替值——Ruling 治理范围外",
+		"limitBytes = corazaMax": "WAF 请求体上限夹取 min(用户值, coraza Validate 上限 1GiB)：守卫为范围上限夹取（非零值守卫），上限=引擎硬约束非库值替值——不在治理范围",
 	},
 	// buildCorazaDirectivesWithIndex 的「信任名单 + 绕过」复合条件条目已退役：
 	// 该函数改为用单源布尔 emitTrustControl 开分支（不再以库值复合条件包裹
@@ -294,7 +294,7 @@ func TestRenderLayer_hasNoHardcodedZeroFallbacks(t *testing.T) {
 		funcName, assign := splitScanKey(key)
 		allowed := antiFallbackAllowlist[funcName]
 		if _, allowedAssign := allowed[assign]; !allowedAssign {
-			t.Errorf("渲染函数 %s 出现清单外写死兜底 %q（%v）——库值唯一真相治理禁止在渲染层以字面量兜底无效库值；若为类型②省略型/范围外字段，请携 Ruling 加入 antiFallbackAllowlist", funcName, assign, positions)
+			t.Errorf("渲染函数 %s 出现清单外写死兜底 %q（%v）——库值唯一真相治理禁止在渲染层以字面量兜底无效库值；若为类型②省略型/范围外字段，请携约定 加入 antiFallbackAllowlist", funcName, assign, positions)
 			continue
 		}
 		// 允许列表按「赋值文本」登记，同文本出现多处时必须收窄后才可登记：
@@ -369,7 +369,7 @@ func TestRenderLayer_hasNoHardcodedZeroFallbacks(t *testing.T) {
 				continue
 			}
 			for assign, positions := range fallbackAssignmentsInFunction(fset, fn, fileConsts) {
-				t.Errorf("渲染族函数 %s（%s）含兜底 %q（%v）但未登记 antiFallbackScanTargets——新增渲染函数必须纳入扫描面或携 Ruling 说明非渲染用途", fn.Name.Name, path, assign, positions)
+				t.Errorf("渲染族函数 %s（%s）含兜底 %q（%v）但未登记 antiFallbackScanTargets——新增渲染函数必须纳入扫描面或携约定 说明非渲染用途", fn.Name.Name, path, assign, positions)
 			}
 		}
 	}

@@ -58,13 +58,13 @@ func TestAccountKeyLifecycle_hasNoUnreachableStaleCleanup(t *testing.T) {
 	for name, declared := range retired {
 		if declared {
 			t.Errorf("client.go 仍声明 %s：账户密钥路径公式下其删除分支恒不可达，"+
-				"陈旧密钥永不回收——清理机制应整体退役（裁定：%s）", name, accountKeyRetentionRuling)
+				"陈旧密钥永不回收——清理机制应整体退役（约定：%s）", name, accountKeyRetentionRuling)
 		}
 	}
 	if metadataDoc == "" {
 		t.Fatal("accountKeyMetadata 缺少文档注释：保留裁定必须在该类型上留痕")
 	}
 	if !strings.Contains(metadataDoc, accountKeyRetentionRuling) {
-		t.Errorf("accountKeyMetadata 文档未重申“%s”裁定: %q", accountKeyRetentionRuling, metadataDoc)
+		t.Errorf("accountKeyMetadata 文档未重申“%s”约定: %q", accountKeyRetentionRuling, metadataDoc)
 	}
 }

@@ -188,7 +188,7 @@ const keysShapeViolations = (text: string): string[] => {
   if (!/\.perm-row :deep\(\.el-switch\) \{ flex: none; \}/.test(text)) out.push('开关不参与拉伸')
   if ((text.match(/<div class="perm-row">/g) ?? []).length < 8) out.push('两个弹框各有 4 个权限行')
   if (/\.form-section-head/.test(text)) out.push('旧的分区标题包裹层已收敛（DialogSectionHeader 直接挂）')
-  if ((text.match(/width="min\(640px, 94vw\)"/g) ?? []).length < 2) out.push('创建/功能配置弹框 640（480 时权限卡比例不协调，用户裁定加宽）')
+  if ((text.match(/width="min\(640px, 94vw\)"/g) ?? []).length < 2) out.push('创建/功能配置弹框 640（480 时权限卡比例不协调，约定加宽）')
   if ((text.match(/<el-form-item :label="t\('common\.app\.views\.keys\.permSection'\)">/g) ?? []).length !== 2) out.push('权限两卡是「权限」字段的控件（占满字段列 480）')
   if ((text.match(/style="width: var\(--form-control-w-long\)"/g) ?? []).length < 5) out.push('密钥名称 / 过期时间 / IP 白名单同为长档 480（同一表单同类同档）')
   if (/label-width="(112|144)px"/.test(text)) out.push('密钥页不得再写固定标签宽')

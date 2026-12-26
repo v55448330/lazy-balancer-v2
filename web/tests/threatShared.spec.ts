@@ -135,7 +135,7 @@ test('B 弧线端点：终点跟随当前本站坐标（构造期常量即失效
 // 台湾归一/短名/计数合并此前零断言——热力、命中、下钻三处都靠它们。
 // 失效时台湾点阵不与大陆同色、下钻/命中回退 FALLBACK_CENTROID（中太平洋），
 // 且没有任何测试会拦住。
-test('台湾归一：Taiwan/台湾 → 中国，其他国名原样（用户裁定 2026-10-18）', () => {
+test('台湾归一：Taiwan/台湾 → 中国，其他国名原样（约定 2026-10-18）', () => {
   assert.equal(normalizeCountryName('Taiwan'), '中国')
   assert.equal(normalizeCountryName('台湾'), '中国')
   assert.equal(normalizeCountryName('中国'), '中国')

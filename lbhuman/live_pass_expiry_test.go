@@ -198,7 +198,7 @@ func TestPassedSession_retainedUntilCredentialExpiry(t *testing.T) {
 // 上限必须显著大于旧值 200，且仍为有限值（热路径不得无界增长）。
 func TestChallengeSessionCap_raisedButBounded(t *testing.T) {
 	if challengeSessionCap <= 200 {
-		t.Fatalf("challengeSessionCap=%d，用户裁定要求提高上限", challengeSessionCap)
+		t.Fatalf("challengeSessionCap=%d，约定提高上限", challengeSessionCap)
 	}
 	if challengeSessionCap > 100000 {
 		t.Fatalf("challengeSessionCap=%d 过大，热路径内存必须有界", challengeSessionCap)

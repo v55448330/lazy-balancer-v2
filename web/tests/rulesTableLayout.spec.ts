@@ -118,7 +118,7 @@ test('宽档像素表按 2026-12-01 方案 B 钉值（zh 合计 1248 / en 1332�
     en: [96, 140, 84, 100, 52, 116, 88, 96, 92, 72, 252],
   }
   for (const lang of LANGS) {
-    assert.deepEqual(RULES_TABLE_COLUMNS.map((col) => col[lang].wide), widePins[lang], `${lang} 宽档像素表变了（改值须走 DS-TB-21-2/3 并经用户裁定）`)
+    assert.deepEqual(RULES_TABLE_COLUMNS.map((col) => col[lang].wide), widePins[lang], `${lang} 宽档像素表变了（改值须走 DS-TB-21-2/3 并经约定）`)
   }
   assert.equal(rulesTableTierTotal(RULES_TABLE_COLUMNS, 'wide', false), 1248)
   assert.equal(rulesTableTierTotal(RULES_TABLE_COLUMNS, 'wide', true), 1332)

@@ -211,7 +211,7 @@ test('投递记录消费 deliveries 契约：恒全量+用户/通道维度+失�
   assert.match(text, /params\.set\('page', String\(page\.value\)\)/, '分页契约：page')
   assert.match(text, /total\.value = res\.data\?\.total/, '底部统计 total 必须消费')
   assert.match(text, /params\.set\('status', statusFilter\.value\)/)
-  assert.doesNotMatch(text, /allScope/, '全平台开关已删（投递记录恒全量，用户裁定）')
+  assert.doesNotMatch(text, /allScope/, '全平台开关已删（投递记录恒全量，约定）')
   assert.match(text, /request\.get<NotificationDeliveriesResponse>\(`\/notification\/deliveries\?/)
   assert.match(text, /request\.post\(`\/notification\/deliveries\/\$\{row\.id\}\/resend`\)/)
   // 用户维度列在位；投递通道列改为「成功/失败」计数（细节在展开行）；裸事件键列禁止回潮

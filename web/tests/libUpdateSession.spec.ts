@@ -215,7 +215,7 @@ test('onOpened 状态取数失败（status=null）→ 靠轮询收敛；终态�
     const settled = statusCalls()
     mock.timers.tick(5000)
     await flushMicrotasks()
-    assert.ok(statusCalls() > settled, '终态后应按空闲节奏继续轮询（2026-12-02 用户裁定：持续自动刷新）')
+    assert.ok(statusCalls() > settled, '终态后应按空闲节奏继续轮询（2026-12-02 约定：持续自动刷新）')
     dialog.autoRefresh.value = false
     mock.timers.tick(10000)
     await flushMicrotasks()

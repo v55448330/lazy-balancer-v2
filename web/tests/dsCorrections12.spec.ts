@@ -39,7 +39,7 @@ const openTags = (text: string, tag: string): string[] =>
 
 test('COR-1：列表/工具条不渲染实时状态徽标（组件与类名全仓归零，词条保留）', () => {
   const hits = VUE.filter((f) => /LiveBadge|live-badge/.test(code(f)))
-  assert.deepEqual(hits, [], `实时状态徽标已撤（2026-11-26 用户裁定：过度设计）：${hits.join(', ')}`)
+  assert.deepEqual(hits, [], `实时状态徽标已撤（2026-11-26 约定：过度设计）：${hits.join(', ')}`)
   assert.ok(!code('src/utils/statusTone.ts').includes('liveTone'), 'liveTone 已无消费方，不得残留')
   // 判别自测：同一检测器必须抓到合成实例。
   const synthetic = [['x.vue', '<LiveBadge :paused="!on" />'], ['y.vue', '<span class="live-badge" />']]
@@ -95,7 +95,7 @@ test('COR-4：接管标记是 StatusTag 样式标签（控件右缘 gap 8）', (
 
 test('COR-5：关联规则弹框——描述与协议徽标同缩进 16、无分页器、落点距 chips 8', () => {
   const picker = slice(POLICIES, '<el-dialog v-model="rulePickerVisible"', '<el-dialog v-model="extractDialogVisible"')
-  assert.doesNotMatch(picker, /<TablePager/, '选择器底部分页器删除（用户裁定：无效且多余）')
+  assert.doesNotMatch(picker, /<TablePager/, '选择器底部分页器删除（约定：无效且多余）')
   assert.match(picker, /v-for="rule in pickerFilteredRules"/, '候选全量渲染（内部滚动）')
   assert.ok(!POLICIES.includes('pickerPagedRules'), '分页派生计算必须删除')
   assert.match(POLICIES, /\.rule-picker-item \{[\s\S]*?padding: 8px 16px;/, '条目缩进 16（徽标与描述同一左缘）')
@@ -176,7 +176,7 @@ test('COR-8：内容防护步骤按「模式→阈值/规则组→商业规则�
     assert.ok(at >= 0, `分区标题缺 ${key}`)
     return at
   })
-  assert.deepEqual([...order].sort((a, b) => a - b), order, '分区顺序必须与用户裁定一致')
+  assert.deepEqual([...order].sort((a, b) => a - b), order, '分区顺序必须与约定一致')
   // 「生效范围」分区只有投影条一句，已随投影条撤销（2026-11-30 约定）。
   assert.doesNotMatch(waf, /preview\.scopeLabel|stage-projection-bar/, '生效范围分区与投影条不得残留')
   // 说明块按字段拆分（§27.36）：阈值块只含阈值口径，CRS 口径单独一块挂在规则组下，

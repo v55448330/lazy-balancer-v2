@@ -106,7 +106,7 @@ test('② 不写死中文：展示文案一律 t() 键，键在 zh-CN 与 en 挂
   assert.deepEqual(hardcodedCjk('<el-button>复制</el-button>'), ['复制'], '判别自检失效：模板写死中文未判红')
 })
 
-test('②b zh 文案 = 2026-11-26 用户批准文案（复制/已复制/暂停/继续）', () => {
+test('②b zh 文案 = 2026-11-26 约定文案（复制/已复制/暂停/继续）', () => {
   const messages = i18n.global.messages.value as Record<string, Tree>
   const zh = messages['zh-CN']
   assert.ok(zh, 'i18n 实例必须已挂载 zh-CN 词条树')

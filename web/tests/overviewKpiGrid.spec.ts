@@ -45,7 +45,7 @@ test('每列同构：标签 / 今日主数值 / 昨日对比 / 协议拆分 / �
   assert.match(card, /:title="t\('app\.security\.overview\.status\.cardTitle'\)"/, '卡头标题「防护运行状态」')
   assert.ok(code('src/locales/zh/security.ts').includes('防护运行状态'), '卡头标题原文必须在 zh 母本词条中')
   // 列 1 拦截：红主题 + 今日合计 + 昨日门 + 双胶囊拆分（HTTP=合计−TCP）
-  assert.match(blocked, /class="strip-label">\s*\{\{ t\('app\.security\.overview\.status\.blocked'\) \}\}/, '标签无色点（用户裁定撤回），13px/600')
+  assert.match(blocked, /class="strip-label">\s*\{\{ t\('app\.security\.overview\.status\.blocked'\) \}\}/, '标签无色点（约定撤回），13px/600')
   assert.match(blocked, /<el-tooltip[^>]*:content="todayCountTip"/, '拦截列保留既有口径 tooltip')
   assert.match(blocked, /class="strip-value is-danger">\{\{ fmtStatNum\(overview\.today_blocked\) \}\}/)
   assert.match(blocked, /v-if="yesterdayBlocked !== null" class="strip-sub"><span class="strip-sub-label">\{\{ t\('app\.security\.overview\.status\.yesterday'\) \}\}<\/span>/)
@@ -56,7 +56,7 @@ test('每列同构：标签 / 今日主数值 / 昨日对比 / 协议拆分 / �
   // logged——可能产生数据就如实显示；HTTP=today_detected 自身，trust 不在攻击口径合计）
   assert.match(detected, /class="strip-label">\{\{ t\('app\.security\.overview\.status\.detected'\) \}\}/)
   assert.doesNotMatch(detected, /el-tooltip/, '重设计后仅拦截列带 tooltip')
-  assert.doesNotMatch(detected, /strip-label-dot/, '标签色点已按用户裁定撤回')
+  assert.doesNotMatch(detected, /strip-label-dot/, '标签色点已按约定撤回')
   assert.match(detected, /class="strip-value is-warning">\{\{ fmtStatNum\(overview\.today_detected\) \}\}/)
   assert.match(detected, /v-if="yesterdayDetected !== null" class="strip-sub"><span class="strip-sub-label">\{\{ t\('app\.security\.overview\.status\.yesterday'\) \}\}<\/span>/)
   assert.match(detected, /v-if="todayDetectedSplit" class="strip-sub">/)

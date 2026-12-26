@@ -47,7 +47,7 @@ test('安全总览 Top10 源 IP 展示近 10 分钟/近 1 小时/近 24 小时�
   assert.match(page, /prop="detected" :label="t\('app\.security\.overview\.status\.detected'\)" width="100"/)
   assert.match(page, /prop="recent_10m" :label="t\('app\.security\.overview\.topIps\.colRecent10m'\)" width="120"/)
   assert.match(page, /prop="recent_1h" :label="t\('app\.security\.overview\.topIps\.colRecent1h'\)" width="128"/)
-  assert.match(page, /prop="recent_24h" :label="t\('app\.security\.overview\.topIps\.colRecent24h'\)" width="110"/, '近 24 小时列（用户要求 110 宽）')
+  assert.match(page, /prop="recent_24h" :label="t\('app\.security\.overview\.topIps\.colRecent24h'\)" width="110"/, '近 24 小时列（要求 110 宽）')
   assert.ok(code('src/locales/zh/security.ts').includes('"colRecent10m": "近10分钟"'), '近10分钟列头原文必须钉在 colRecent10m 键上')
   assert.ok(code('src/locales/zh/security.ts').includes('"colRecent1h": "近1小时"'), '近1小时列头原文必须钉在 colRecent1h 键上')
   assert.ok(code('src/locales/zh/security.ts').includes('"colRecent24h": "近24小时"'), '近24小时列头原文必须钉在 colRecent24h 键上')
@@ -57,7 +57,7 @@ test('安全总览 Top10 源 IP 展示近 10 分钟/近 1 小时/近 24 小时�
   assert.ok(code('src/locales/zh/security.ts').includes('"IP 地址"'), 'IP 地址列头原文必须在 zh 母本词条中')
 })
 
-test('策略向导 WAF 步骤：排除行撑满内容列，记录请求体警示条对齐控件列（2026-11-03 用户验收反馈）', () => {
+test('策略向导 WAF 步骤：排除行撑满内容列，记录请求体警示条对齐控件列（2026-11-03 验收反馈）', () => {
   const page = code('src/views/security/SecurityPolicies.vue')
 
   // 1) 排除规则行编辑器外层容器必须撑满表单内容列：el-form-item__content 是 flex
